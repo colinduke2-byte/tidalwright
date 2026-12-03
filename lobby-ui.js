@@ -58,8 +58,9 @@ const CSS = `
 .twl-list span { overflow: hidden; text-overflow: ellipsis; }
 .twl-list small { margin-left: auto; padding-left: 8px; color: #a9cbe0; font-size: 11.5px; }
 .twl-list small.bad { color: #ffb4a0; }
-.twl-toasts { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(16px, env(safe-area-inset-top)) + 140px); z-index: 70;
+.twl-toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 112px); z-index: 70;
   display: grid; gap: 6px; justify-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+.twl-toasts.low { bottom: max(16px, env(safe-area-inset-bottom)); }
 .twl-toast { padding: 7px 13px; border-radius: 10px; background: rgba(8,30,46,0.82); color: #eaf7ff; text-align: center;
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition: opacity .3s; }
 .twl-toast.out { opacity: 0; }
@@ -178,6 +179,7 @@ export function createLobbyUI({ net, state, menu }) {
     from = fromView === 'title' ? 'title' : 'pause';
     isOpen = true; activeLobby = onKey;
     if (menu) menu.suspend = true;
+    menuEl(true); toastsEl.classList.add('low');
     msg = ''; copied = '';
     view = net.available ? sessionView() : 'checking';
     render();
@@ -186,6 +188,7 @@ export function createLobbyUI({ net, state, menu }) {
   function close(toGame = false) {
     if (!isOpen) return;
     isOpen = false; activeLobby = null; root.classList.remove('on');
+    menuEl(false); toastsEl.classList.remove('low');
     if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
     if (menu) {
       menu.suspend = false;
@@ -196,6 +199,8 @@ export function createLobbyUI({ net, state, menu }) {
     }
   }
 
+  // the menu stays open underneath; hide it so the two panels do not show through each other
+  function menuEl(hide) { const m = document.getElementById('twm'); if (m) m.style.visibility = hide ? 'hidden' : ''; }
   function readIdentity() {
     const n = col.querySelector('#twlName');
     if (n) prefs.name = cleanName(n.value);

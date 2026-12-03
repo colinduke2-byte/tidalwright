@@ -4,12 +4,13 @@ import { createRequire } from 'module';
 import fs from 'fs';
 const require = createRequire('/opt/node-tools/node_modules/');
 const { chromium } = require('playwright');
-const page_ = process.argv[2] || 'index-crew.html', out = process.argv[3] || '/dev/stdout';
+const page_ = process.argv[2] || 'index-crew.html', out = process.argv[3] || '/dev/stdout', port = process.argv[4] || 8772;
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', (e) => errs.push(String(e)));
-await p.addInitScript(() => { localStorage.clear(); });
-await p.goto(`http://localhost:8772/${page_}?play=1`);
+// freeze from the very first frame, so no real-time frame runs before the script (that would make runs differ)
+await p.addInitScript(() => { localStorage.clear(); let tw; Object.defineProperty(window, '__tw', { configurable: true, get: () => tw, set: (v) => { v.freeze = true; v.noRender = true; tw = v; } }); });
+await p.goto(`http://localhost:${port}/${page_}?play=1&${process.argv[5] || ""}`);
 await p.waitForFunction(() => window.__tw && window.__tw.fishing, null, { timeout: 60000 });
 const res = await p.evaluate(() => {
   const tw = window.__tw; tw.freeze = true; tw.noRender = true;

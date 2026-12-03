@@ -93,6 +93,10 @@ import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
 import { createBoatMarker } from './boat-marker.js';
 import { createMap } from './map.js';
+import { createNet } from './net.js';
+import { createLobbyUI } from './lobby-ui.js';
+import { createCrew } from './crew.js';
+import { createRemotePlayers, localAvatarState } from './remote-players.js';
 
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
@@ -146,6 +150,17 @@ const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
+
+// ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
+const net = await createNet({ state });
+const lobby = createLobbyUI({ net, state, menu });
+const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
+const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => net.myPal || 'islander' });
+const remote = createRemotePlayers({ scene, net, ocean, world, boat, camera });
+const catchEv = [];   // last few catches, shown to friends as "Sam caught a 41 kg tuna"
+let catchId = 0;
+log.onChange((e) => { catchEv.push({ id: ++catchId, k: 'catch', name: String(e.name).slice(0, 32), kg: Math.round(e.weight * 10) / 10 }); if (catchEv.length > 4) catchEv.shift(); if (net.mode !== 'solo') net.setPresence({ ev: catchEv }); });
+const _noKeys = new Set();
 const SPAWN = { x: boat.position.x, z: boat.position.z, heading: boat.heading };
 function resetWorld() {
   boat.position.set(SPAWN.x, 0, SPAWN.z); boat.heading = SPAWN.heading; boat.speed = 0;
@@ -249,7 +264,7 @@ function hintFor() {
   }
   const board = '';
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
-  if (m === 'walk') {
+  if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${K('Left mouse')} to hook and reel · ${K('Esc')} reel in`;
     return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${K('Esc')} menu`;
   }
@@ -264,8 +279,10 @@ function step(dt) {
     if (menu.onTitle) orbit += dt * 0.08;
     clock.t += dt; SHARED.time.value = clock.t;
     focus.copy(player.mode === 'helm' ? boat.position : player.position);
+    if (net.mode !== 'solo') crew.update(dt, clock.t, { keys: _noKeys, pressed: _noKeys });   // the shared boat keeps sailing while you are in a menu
     ocean.update(clock.t, focus); world.update(clock.t, focus);
     view(dt);
+    remote.update(dt);
     return;
   }
   clock.t += dt;
@@ -276,12 +293,12 @@ function step(dt) {
   market.update(dt, player);
 
   // Boat: sailed from the helm; with nobody aboard her sails come down and she drifts to a stop.
-  const helm = player.mode === 'helm';
-  boat.crewed = helm;
-  boat.update(dt, t, helm ? {
-    rudder: (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0),
-    trim: (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0),
-  } : null);
+  // Co-op clock: the host shares the time of day; guests follow it while in a session.
+  if (net.mode === 'host') sharedW.clock = { day: state.g.day, time: Math.round(state.g.time) };
+  else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; } }
+  // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
+  crew.update(dt, t, { keys, pressed });
+  if (player.mode === 'crew') camYaw += crew.yawDelta;   // on deck the view turns with the boat
 
   player.update(dt, t, { keys, pressed, camYaw, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
   if (player.mode !== lastMode && player.mode !== 'helm') dive = false;
@@ -292,11 +309,12 @@ function step(dt) {
     hand.getWorldPosition(_origin);
     const cancel = pressed.has('Escape') || player.tool !== lastTool || player.mode !== lastMode;
     fishing.update(dt, t, {
-      enabled: player.tool === 'rod' && (m === 'walk' || (atHelm && Math.abs(boat.speed) < 1)),
+      enabled: player.tool === 'rod' && (m === 'walk' || ((atHelm || m === 'crew') && Math.abs(boat.speed) < 1)),
       hand, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,
       press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
     });
   }
+  if (net.mode !== 'solo') net.setPresence({ pl: localAvatarState(player, fishing, crew.mySeat) });
   lastMode = player.mode; lastTool = player.tool;
   pressed.clear();
 
@@ -306,6 +324,7 @@ function step(dt) {
   world.update(t, focus);
   life.update(dt, t, player.position);
   view(dt);
+  remote.update(dt);   // after the camera so name tags line up
 }
 
 function view(dt) {
@@ -325,7 +344,7 @@ function view(dt) {
     camYaw += dh * Math.min(1, dt * 1.6);
   } else orbit = 0;
   const helmDist = THREE.MathUtils.lerp(78, 46, diveMix) * zoom;
-  const footBase = player.mode === 'walk' ? 19 : player.mode === 'swim' ? 21 : 23 + (state.stat('spearRange') - 8) * 1.1;
+  const footBase = player.mode === 'crew' ? 16 : player.mode === 'walk' ? 19 : player.mode === 'swim' ? 21 : 23 + (state.stat('spearRange') - 8) * 1.1;
   footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
   const dist = THREE.MathUtils.lerp(helmDist, footDistS * footZoom, footMix);
   const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.62, 1.15, diveMix), THREE.MathUtils.lerp(0.6, 1.12, diveMix), footMix);   // on foot: low enough to see well ahead; diving: steep so the aim plane reads
@@ -339,7 +358,7 @@ function view(dt) {
     lead.lerp(camLook, Math.min(1, dt * (fl ? 1.5 : 2)));
   }
   else lead.set(Math.sin(camYaw), 0, Math.cos(camYaw)).multiplyScalar(THREE.MathUtils.lerp(0.32, 0.05, diveMix) * dist);
-  const footY = player.mode === 'dive' ? player.position.y : player.mode === 'walk' ? player.position.y + 0.8 : 0;
+  const footY = player.mode === 'dive' ? player.position.y : player.mode === 'walk' || player.mode === 'crew' ? player.position.y + 0.8 : 0;
   lookY += (THREE.MathUtils.lerp(THREE.MathUtils.lerp(0, -6, diveMix), footY, footMix) - lookY) * Math.min(1, dt * 3);
   camLook.set(focus.x + lead.x, lookY, focus.z + lead.z);
   camPos.set(camLook.x + Math.sin(yaw) * Math.cos(pitch) * dist, lookY + Math.sin(pitch) * dist, camLook.z + Math.cos(yaw) * Math.cos(pitch) * dist);
@@ -398,14 +417,16 @@ function frame(now) {
   inv.update(dt);
   boatMarker.update(dt);
   map.update(dt);
+  net.update(dt);
+  lobby.update(dt);
   menu.update(dt);
-  renderer.render(scene, camera);
+  if (!window.__tw?.noRender) renderer.render(scene, camera);   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
-window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker,
+window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

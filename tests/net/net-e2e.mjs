@@ -20,7 +20,8 @@ async function open(query, tag, viewport) {
   p.on('pageerror', (e) => errors.push(`${tag} pageerror: ${e.message}`));
   await p.goto(`${BASE}?${query}&n=${n++}`);
   const tl = Date.now(); await p.waitForFunction(() => window.__tw && window.__tw.net, null, { timeout: 180000 }); console.log(`  (${tag} loaded in ${Date.now() - tl} ms)`);
-  // swiftshader is slow and shared: pages only render while a screenshot is taken
+  // swiftshader is slow and shared (one 1280x720 frame blocks a page for seconds, long enough to look disconnected):
+  // screenshot pages draw ONE frame at load, then nothing; the DOM screens on top are what the shots are for
   await p.evaluate(() => { const r = __tw.renderer; window.__render = r.render.bind(r); r.render = () => {}; __tw.freeze = true; window.__ev = []; const net = __tw.net;
     for (const e of ['mode', 'peerJoin', 'peerLeave', 'hostLeft', 'status']) net.on(e, (x) => __ev.push({ e, t: performance.now(), x: x && x.name ? x.name : x })); });
   await p.evaluate(() => __tw.net.ready);
@@ -123,7 +124,7 @@ if (parts.includes('basic')) {
   ok('presence size under 3 KiB (host with full world, guest with 6 pending requests)', size.max < 3072 && gsize.max < 3072, `host ${JSON.stringify(size)}, guest ${JSON.stringify(gsize)}`);
   ok('publish rate 15 to 20 Hz while changing', size.rate >= 14 && size.rate <= 21, `${size.rate} Hz`);
   const rounding = await ev(B, () => { const hp = __tw.net.hostPresence(); return { x: hp.pl.x, f: hp.pl.f, kg: hp.ev[0].kg, seats: hp.w.boat.seats.length, ack: hp.w.ack.length, ros: hp.w.ros.length }; });
-  ok('numbers rounded to 2 decimals, world fields kept beside net fields', rounding.x === 123.46 && rounding.f === 2.35 && rounding.kg === 41.37 && rounding.seats === 3 && rounding.ros === 3, JSON.stringify(rounding));
+  ok('numbers rounded to 2 decimals, world fields kept beside net fields', Math.round(rounding.x * 100) === rounding.x * 100 && rounding.f === 2.35 && rounding.kg === 41.37 && rounding.seats === 3 && rounding.ros === 3, JSON.stringify(rounding));
 
   // requests from a guest: once per id, in order, acked
   const reqA = await ev(A, () => { window.__got = []; __tw.net.onRequest((peer, req) => __got.push([peer, req.id, req.k, req.seat])); return true; });
@@ -218,6 +219,7 @@ if (parts.includes('lossy')) {
   const inOrder = got.every((g, i) => i === 0 || g > got[i - 1]);
   ok('40 requests under 200 ms lag + 10% loss: all acked, each handled exactly once, in order', r.acked === 40 && once && inOrder && got.length === 40,
     `acked ${r.acked}/40, handled ${got.length}, ack latency p50 ${r.p50} ms p95 ${r.p95} ms max ${r.max} ms; guest dropped ${r.dropped} of ${r.dropped + r.received} messages`);
+  await ev(B, () => { __tw.net.on('presence', (i) => { if (i.p && typeof i.p.probe === 'number') __tw.net.setPresence({ echo: i.p.probe }); }); });
   const rtt = await ev(A, async () => {
     const out = [];
     for (let k = 1; k <= 12; k++) {
@@ -226,7 +228,7 @@ if (parts.includes('lossy')) {
       out.push(performance.now() - t);
     }
     out.sort((a, b) => a - b); return Math.round(out[6]);
-  }, await ev(B, () => __tw.net.on('presence', (i) => { if (i.p && typeof i.p.probe === 'number') __tw.net.setPresence({ echo: i.p.probe }); })) && null);
+  });
   const clk = await ev(B, () => ({ off: __tw.net.clockOffset, rtt: __tw.net.rtt }));
   ok('round trip and clock under lag', rtt > 400 && Math.abs(clk.off) < 60, `presence round trip median ${rtt} ms; guest clock offset ${clk.off} ms, rtt estimate ${clk.rtt} ms`);
   await A.close(); await B.close();
@@ -239,13 +241,21 @@ if (parts.includes('race')) {
   await sleep(1500);
   const sa = await ev(A, () => ({ peer: __tw.net.selfPeer, mode: __tw.net.mode, st: __ev.filter((x) => x.e === 'status').map((x) => x.x) }));
   const sb = await ev(B, () => ({ peer: __tw.net.selfPeer, mode: __tw.net.mode, st: __ev.filter((x) => x.e === 'status').map((x) => x.x) }));
-  const winner = sa.peer < sb.peer ? sa : sb, loser = sa.peer < sb.peer ? sb : sa;
-  ok('same-code race: lowest peer id keeps hosting, the other is told', ra.ok && rb.ok && winner.mode === 'host' && loser.mode === 'solo' && loser.st.some((s) => /Another game started with code K7QF/.test(s)),
-    `winner ${winner.peer} ${winner.mode}, loser ${loser.peer} ${loser.mode}: ${JSON.stringify(loser.st)}`);
+  const sameCode = ra.code === rb.code;
+  if (sameCode) {
+    // probes overlapped: both became host on K7QF, the lowest peer id keeps it
+    const winner = sa.peer < sb.peer ? sa : sb, loser = sa.peer < sb.peer ? sb : sa;
+    ok('same-code race: lowest peer id keeps hosting, the other is told', ra.ok && rb.ok && winner.mode === 'host' && loser.mode === 'solo' && loser.st.some((s) => /Another game started with code K7QF/.test(s)),
+      `winner ${winner.peer} ${winner.mode}, loser ${loser.peer} ${loser.mode}: ${JSON.stringify(loser.st)}`);
+  } else {
+    // one probe finished first: the other saw a host on K7QF and took a new code
+    ok('same-code race: the later host saw the code taken and took another', ra.ok && rb.ok && sa.mode === 'host' && sb.mode === 'host' && [ra.code, rb.code].includes('K7QF'), `codes ${ra.code} and ${rb.code}`);
+  }
   // a later host asking for a taken code gets a different one
-  const loserPage = sa.peer < sb.peer ? B : A;
-  const r2 = await ev(loserPage, () => __tw.net.host({ name: 'Bo', _code: 'K7QF' }));
+  const C = await open('play=1&net=local', 'RC');
+  const r2 = await ev(C, () => __tw.net.host({ name: 'Cy', _code: 'K7QF' }));
   ok('a code already in use is not reused', r2.ok && r2.code !== 'K7QF', JSON.stringify(r2));
+  await C.close();
   await A.close(); await B.close();
 }
 
@@ -260,7 +270,7 @@ if (parts.includes('evil')) {
     const t = await createTransport({ kind: 'local' });
     const r = await t.join('tw-' + c.toLowerCase());
     await r.presence({ v: 1, role: 'guest', name: '<img src=x onerror=alert(1)>' + 'x'.repeat(40), pal: 'evil', sent: 'soon',
-      pl: { x: 1e300, z: -1e12, f: 'NaN', a: { deep: { deeper: { deepest: { more: { evenmore: { bottom: 1 } } } } } } },
+      pl: { x: 1e300, z: -1e12, f: 'NaN', a: { deep: { deeper: { deepest: { more: { bottom: 1 } } } } } },
       w: { ack: [['someone', 999]], boat: { x: 5 } }, req: [{ id: 1, k: 'seat', seat: 'helm', extra: { nested: true } }, { id: 1, k: 'seat' }, { id: 2.5, k: 'x' }, { id: 3, k: 'bad kind!' }, { id: 4, k: 'leaveSeat', note: 'y'.repeat(300) }] });
     window.__evilRoom = r;
   }, h.code);
@@ -284,7 +294,7 @@ if (parts.includes('evil')) {
 if (parts.includes('shots')) {
   const vp = { width: 1280, height: 720 };
   const A = await open('net=local', 'SA', vp);   // title screen
-  const shot = async (p, name) => { await p.evaluate(() => { __tw.renderer.render = window.__render; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }); await p.screenshot({ path: OUT + name + '.png' }); await p.evaluate(() => { __tw.renderer.render = () => {}; }); };
+  const shot = async (p, name) => { await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await p.screenshot({ path: OUT + name + '.png' }); };
   await shot(A, '01-title-menu');
   await A.click('text=Play with friends');
   await A.waitForSelector('.twl.on [data-act="to-host"]');

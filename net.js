@@ -105,7 +105,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
 
   const net = {
     available: false, ready: null,
-    get mode() { return mode; }, get selfPeer() { return selfPeer; }, get code() { return code; },
+    get mode() { return mode; }, get selfPeer() { return selfPeer; }, get myPal() { return myPal; }, get myName() { return myName; }, get code() { return code; },
     clockOffset: 0, rtt: 0, stats, maxPlayers: MAX_PLAYERS,
     host, join, leave, setPresence, peers: () => list, hostPresence, request, onRequest, on, off, update,
     get transportKind() { return transport ? transport.kind : null; },
@@ -117,6 +117,9 @@ export async function createNet({ state = null, palettes = null } = {}) {
   function off(ev, fn) { const s = handlers.get(ev); if (s) s.delete(fn); }
   function onRequest(fn) { reqHandlers.add(fn); return () => reqHandlers.delete(fn); }
   function status(text) { emit('status', text); }
+  // A guest hears "X left" a moment late: when the host goes, the other guests drop out first, and those lines are noise.
+  const leftLater = [];
+  function leftStatus(name) { if (mode === 'guest') leftLater.push([now() + 700, name]); else status(`${name} left.`); }
   function setMode(m) { if (m === mode) return; mode = m; emit('mode', m); }
 
   // ---------- availability (never blocks startup) ----------
@@ -125,6 +128,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
       ? { kind: 'local', lag: clampNum(Number(q.get('lag')), 0, 5000), jit: clampNum(Number(q.get('jit')), 0, 5000),
           loss: clampNum(Number(q.get('loss')), 0, 0.95), digitFirst: q.get('pid') === 'num' }
       : { kind: 'room' });
+    if (!palettes) { try { palettes = (await import('./character.js')).PALETTES; } catch (e) { palettes = null; } }   // known palette keys
     net.available = !!transport;
     emit('available', net.available);
     return net.available;
@@ -205,7 +209,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
         if (i.inSession) emit('presence', i);
       }
     }
-    for (let k = all.length - 1; k >= 0; k--) if (!seen.has(all[k].peer)) dropPeer(all[k].peer, all[k], 'gone');
+    for (let k = all.length - 1; k >= 0; k--) { const i = all[k]; if (i && !seen.has(i.peer)) dropPeer(i.peer, i, 'gone'); }
   }
   function dropPeer(peer, i, why) {
     infos.delete(peer);
@@ -216,7 +220,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
       handled.delete(peer); heardSent.delete(peer); refused.delete(peer);
       dirty = true;
     }
-    if (i.inSession) { i.inSession = false; i.conn = 'gone'; rebuildList(); emit('peerLeave', i); status(`${i.name} left.`); }
+    if (i.inSession) { i.inSession = false; i.conn = 'gone'; rebuildList(); emit('peerLeave', i); if (!(mode === 'guest' && peer === hostPeer)) leftStatus(i.name); }
     if (mode === 'guest' && peer === hostPeer) hostGone(why);
   }
   function rebuildList() {
@@ -292,7 +296,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
       const i = all[k];
       const should = i === h || (i.role === 'guest' && ros.includes(i.peer));
       if (should && !i.inSession) { i.inSession = true; changed = true; rebuildList(); emit('peerJoin', i); if (i !== h) status(`${i.name} joined.`); }
-      else if (!should && i.inSession) { i.inSession = false; changed = true; rebuildList(); emit('peerLeave', i); status(`${i.name} left.`); }
+      else if (!should && i.inSession) { i.inSession = false; changed = true; rebuildList(); emit('peerLeave', i); leftStatus(i.name); }
     }
     if (changed) rebuildList();
     // acks
@@ -306,9 +310,11 @@ export async function createNet({ state = null, palettes = null } = {}) {
       }
     }
     // clock: NTP-style from our own `sent` echoed back by the host
-    if (w && Array.isArray(w.tp) && selfPeer && h.recvAt === t) {
-      for (let x = 0; x < w.tp.length; x++) {
-        const e = w.tp[x];
+    // (read from the raw presence: the generic sanitizer clamps numbers to 1e6, too small for clock times)
+    const rw = h.raw && h.raw.w && typeof h.raw.w === 'object' ? h.raw.w : null;
+    if (rw && Array.isArray(rw.tp) && selfPeer && h.recvAt === t) {
+      for (let x = 0, n = Math.min(rw.tp.length, 8); x < n; x++) {
+        const e = rw.tp[x];
         if (!Array.isArray(e) || e[0] !== selfPeer) continue;
         const t0 = clampNum(e[1], 0, 1e15), t1 = clampNum(e[2], 0, 1e15), t2 = h.sent, t3 = clockNow();
         if (!t0 || !t1 || !t2) break;
@@ -378,6 +384,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
     if (mode === 'guest' && hostPeer && !joinWaiter && !infos.has(hostPeer)) { hostGone('gone'); return; }
     // requests made on the host itself (or in solo) go straight to the handlers
     if (localReqs.length) dispatchLocal();
+    while (leftLater.length && t >= leftLater[0][0]) status(`${leftLater.shift()[1]} left.`);
     if (t >= nextPub && (dirty || t - lastPub >= IDLE_PUBLISH_MS)) { nextPub = t - nextPub > PUBLISH_MS ? t + PUBLISH_MS : nextPub + PUBLISH_MS; publish(t); }
   }
   function dispatchLocal() {
@@ -413,7 +420,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
     const leaving = all.filter((i) => i.inSession);
     infos.clear(); all.length = 0; list = Object.freeze([]);
     admitted.length = 0; refused.clear(); handled.clear(); heardSent.clear(); myReqs.length = 0;
-    net.clockOffset = 0; net.rtt = 0; bestRtt = Infinity;
+    net.clockOffset = 0; net.rtt = 0; bestRtt = Infinity; leftLater.length = 0;
     for (const k of ['role', 'w', 'req', 'in']) delete own[k];
     for (const i of leaving) { i.inSession = false; emit('peerLeave', i); }
     if (r) r.leave().catch(() => {});

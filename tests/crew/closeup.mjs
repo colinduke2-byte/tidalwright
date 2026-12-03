@@ -1,0 +1,22 @@
+import { launch, run, press } from './lib.mjs';
+const L = await launch();
+const q = 'lag=150&jit=40&hour=10';
+const A = await L.open(`fnet=host&peer=A&name=Ana&${q}&seed=11`, 'A');
+const B = await L.open(`fnet=guest&peer=B&name=Ben&pal=coral&${q}&seed=22`, 'B');
+const C = await L.open(`fnet=guest&peer=C&name=Cy&pal=moss&${q}&seed=33`, 'C');
+const all = [A, B, C];
+const put = (p, x, z) => p.evaluate(([x, z]) => { const m = window.__tw.crew.debug.my; m.lx = x; m.lz = z; }, [x, z]);
+await A.evaluate(() => { const tw = window.__tw; tw.boat.position.set(-60, 0, -260); });
+await run(all, 2);
+await press(A, 'KeyE'); await run(all, 0.5); await put(A, 0.8, 0.9);      // host on the side deck, boat stopped and level
+await put(B, 0, -2.0); await run(all, 0.3); await press(B, 'KeyE');
+await put(C, 0, -1.2); await run(all, 1); await press(C, 'KeyE');
+await run(all, 4);
+await A.bringToFront();
+await A.evaluate(() => new Promise((r) => { const tw = window.__tw, b = tw.boat, h = b.heading; tw.noRender = false;
+  const orig = tw.renderer.render.bind(tw.renderer);
+  tw.renderer.render = (s, c) => { c.position.set(b.position.x + Math.cos(h) * 6 - Math.sin(h) * 3.5, 3.2, b.position.z - Math.sin(h) * 6 - Math.cos(h) * 3.5); c.lookAt(b.position.x - Math.sin(h) * 0.8, 1.3, b.position.z - Math.cos(h) * 0.8); orig(s, c); };
+  requestAnimationFrame(() => requestAnimationFrame(() => r())); }));
+await A.screenshot({ path: 'p2shots/crew/07-closeup-remote-helm-and-sails.png' });
+console.log('errors', L.errors.length, L.errors.slice(0, 3));
+await L.browser.close();

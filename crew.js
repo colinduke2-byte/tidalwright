@@ -95,7 +95,11 @@ function poseTrimmer(rig, pull = 0) {
 export function createCrew({ net = null, boat, player, ocean = null, world = null, state = null, w = null, palette = null, loneHelmAutoTrim = true } = {}) {
   void ocean; void world; void state;
   const me = () => (net && net.selfPeer) || 'self';
-  const netMode = () => (net && (net.mode === 'host' || net.mode === 'guest') ? net.mode : 'solo');
+  // In a session only once net.js has announced it ('mode' event): while a join is still waiting for the host, net.mode
+  // already reads 'guest', and the player must keep their own boat until they are let in.
+  let announced = net ? net.mode : 'solo';
+  if (net && net.on) net.on('mode', (m) => { announced = m; });
+  const netMode = () => (net && (net.mode === 'host' || net.mode === 'guest') && announced === net.mode ? net.mode : 'solo');
   const say = (text) => { if (player.say) player.say(text); };
   const transitTo = () => player.debug?.st?.transit?.toMode ?? null;
 
@@ -106,6 +110,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const W = w || {};
   const snap = { t: 0, x: 0, z: 0, xr: 0, zr: 0, h: 0, hq: 0, spd: 0, sheet: 0, hoist: 1, boom: 0, heel: 0, yr: 0, rud: 0, crew: seats };
   const inMsg = { seat: 'helm', rudder: 0, trim: 0, seq: 0 }, crMsg = { s: null, x: 0, z: 0, f: 0 };
+  const pW = { w: W }, pIn = { in: inMsg }, pCr = { cr: crMsg }, pNoIn = { in: null }, pNoCr = { cr: null };   // reused patches: nothing allocated per frame
   let sentIn = false, sentCr = false;
   const ins = new Map();   // host: peer -> { seq, at } for input staleness
   const _v = new THREE.Vector3(), _p = { x: 0, z: 0 };
@@ -490,7 +495,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       snap.sheet = r2(boat.sheet); snap.hoist = r2(boat.hoist); snap.boom = r2(boat.boomAngle); snap.heel = r2(boat.heel);
       snap.yr = Math.round((boat.yawRate || 0) * 10000); snap.rud = r2(rudder);
       W.boat = snap;
-      net.setPresence({ w: W });
+      net.setPresence(pW);
     } else {
       readHost();
       // what the host says about me
@@ -521,8 +526,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       // inputs to the host while we hold a station
       if (atHelm || atSails) {
         inMsg.seat = my.seat; inMsg.rudder = boatInput.rudder; inMsg.trim = boatInput.trim; inMsg.seq = (inSeq = (inSeq + 1) % 100000);
-        net.setPresence({ in: inMsg }); sentIn = true;
-      } else if (sentIn) { net.setPresence({ in: null }); sentIn = false; }
+        net.setPresence(pIn); sentIn = true;
+      } else if (sentIn) { net.setPresence(pNoIn); sentIn = false; }
     }
     crew.yawDelta = wrapPi(boat.heading - h0);
 
@@ -531,8 +536,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (s) {
       const seatP = s === 'helm' ? HELM : s === 'sails' ? SAILS : null;
       crMsg.s = s; crMsg.x = r2(seatP ? seatP.x : my.lx); crMsg.z = r2(seatP ? seatP.z : my.lz); crMsg.f = r2(seatP ? 0 : wrapPi(player.facing - boat.heading));
-      net.setPresence({ cr: crMsg }); sentCr = true;
-    } else if (sentCr) { net.setPresence({ cr: null }); sentCr = false; }
+      net.setPresence(pCr); sentCr = true;
+    } else if (sentCr) { net.setPresence(pNoCr); sentCr = false; }
 
     syncVisuals(dt);
   }

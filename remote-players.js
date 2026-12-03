@@ -781,7 +781,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       if (e.stamp !== frame) e.leaving = true;
       updateEntry(e, dt, t);
       if (e.leaving && e.alpha <= 0) { disposeEntry(e); continue; }
-      if (!e.leaving) n++;
+      if (!e.leaving && e.n > 0) n++;
     }
     api.count = n;
     // toasts
