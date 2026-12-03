@@ -337,7 +337,9 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   function hideFish() { if (fishMesh) { fishMesh.mesh.visible = false; fishMesh = null; } }
 
   // ------------------------------------------------------------------ state
-  const api = { active: false, get state() { return state; } };
+  const api = { active: false, get state() { return state; },
+    // Where the camera should also look while fishing: the bobber once it is out, the cast marker while aiming, else null.
+    get lookAt() { return bobber.visible ? bobber.position : marker.visible ? marker.position : null; } };
   let state = 'idle', st = 0, clockT = 0;   // st = seconds in the current state
   let power = 0, castYaw = 0, yaw = 0, pitch = 0.95, bend = 0, bendTarget = 0, heldTime = 0, reeling = false, reelRate = 0, reelSpin = 0;
   let msg = '', msgT = 0, msgTone = '', msgSub = '';

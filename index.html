@@ -318,13 +318,19 @@ function view(dt) {
     camYaw += dh * Math.min(1, dt * 1.6);
   } else orbit = 0;
   const helmDist = THREE.MathUtils.lerp(78, 46, diveMix) * zoom;
-  const footBase = player.mode === 'walk' ? 17 : player.mode === 'swim' ? 20 : 23 + (state.stat('spearRange') - 8) * 1.1;
+  const footBase = player.mode === 'walk' ? 19 : player.mode === 'swim' ? 21 : 23 + (state.stat('spearRange') - 8) * 1.1;
   footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
   const dist = THREE.MathUtils.lerp(helmDist, footDistS * footZoom, footMix);
-  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.62, 1.15, diveMix), THREE.MathUtils.lerp(0.9, 1.12, diveMix), footMix);
+  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.62, 1.15, diveMix), THREE.MathUtils.lerp(0.6, 1.12, diveMix), footMix);   // on foot: low enough to see well ahead; diving: steep so the aim plane reads
   const yaw = camYaw + Math.PI;
   const v = player.velocity;
-  if (onFoot) lead.lerp(camLook.set(v.x, 0, v.z).multiplyScalar(0.45).clampLength(0, 0.12 * dist), Math.min(1, dt * 2));
+  if (onFoot) {
+    // Look ahead of the player: where they face and move, or toward the line while fishing.
+    const fl = fishing && fishing.active ? fishing.lookAt : null;
+    if (fl) camLook.set((fl.x - focus.x) * 0.5, 0, (fl.z - focus.z) * 0.5).clampLength(0, 0.42 * dist);
+    else camLook.set(Math.sin(player.facing) * 0.16 * dist * (1 - diveMix) + v.x * 0.45, 0, Math.cos(player.facing) * 0.16 * dist * (1 - diveMix) + v.z * 0.45).clampLength(0, 0.24 * dist);
+    lead.lerp(camLook, Math.min(1, dt * (fl ? 1.5 : 2)));
+  }
   else lead.set(Math.sin(camYaw), 0, Math.cos(camYaw)).multiplyScalar(THREE.MathUtils.lerp(0.32, 0.05, diveMix) * dist);
   const footY = player.mode === 'dive' ? player.position.y : player.mode === 'walk' ? player.position.y + 0.8 : 0;
   lookY += (THREE.MathUtils.lerp(THREE.MathUtils.lerp(0, -6, diveMix), footY, footMix) - lookY) * Math.min(1, dt * 3);

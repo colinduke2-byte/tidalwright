@@ -4,3 +4,5 @@ p1shots/
 node_modules/
 *.bak
 *.log
+index-*.html
+p2shots/
