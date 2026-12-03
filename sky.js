@@ -56,7 +56,7 @@ const DUSK = {
 const NIGHT = {
   bg: '#0e1d3c', hemiSky: '#5670b4', hemiGround: '#0e2236', key: '#a8c2ff', shallow: '#22607e', mid: '#143f66', deep: '#081c3a',
   foam: '#7088b4', glint: '#b8cdf2', sky: '#2e4880', uwShallow: '#103650', uwDeep: '#030a1c', caustic: '#7090c0',
-  hemiI: 0.85, keyI: 1.0, skyK: 0.16, causticK: 0.35, clarity: 0.4, sail: 0.2, lamp: 1, bio: 1, stars: 1, fogNear: 25, fogRange: 380,
+  hemiI: 0.62, keyI: 0.72, skyK: 0.16, causticK: 0.25, clarity: 0.4, sail: 0.2, lamp: 1, bio: 1, stars: 1, fogNear: 25, fogRange: 380,
 };
 const SCHEDULE = [
   [0, NIGHT], [4.6, NIGHT], [5.2, PREDAWN], [5.85, DAWN], [7.2, MORNING], [9, DAY], [16.2, DAY], [18.2, GOLDEN],

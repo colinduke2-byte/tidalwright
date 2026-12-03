@@ -379,7 +379,7 @@ function updateUI(dt) {
 
 function frame(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 1 / 20)); last = now;
-  step(dt);
+  if (!window.__tw?.freeze) step(dt);   // tests set __tw.freeze to drive the sim only through advance()
   updateUI(dt);
   settings.update(dt);
   inv.update(dt);

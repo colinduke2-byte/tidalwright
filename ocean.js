@@ -161,8 +161,8 @@ const WATER_FRAG = /* glsl */`
     float tilt = dot(N.xz, normalize(uSun.xz));
     float b1 = smoothstep(0.030, 0.042, tilt), b2 = smoothstep(0.085, 0.100, tilt), bd = smoothstep(0.035, 0.050, -tilt);
     vec3 col = mix(uMid, uShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
-    col = mix(col, mix(uShallow, vec3(1.0), 0.18), b1 * 0.55);
-    col = mix(col, mix(uShallow, vec3(1.0), 0.50), b2 * 0.65);
+    col = mix(col, mix(uShallow, uFoam, 0.18), b1 * 0.55);   // highlight bands take the time-of-day foam colour (white by day)
+    col = mix(col, mix(uShallow, uFoam, 0.50), b2 * 0.65);
     col = mix(col, mix(uDeep, uMid, 0.45), bd * 0.5);
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12;
 

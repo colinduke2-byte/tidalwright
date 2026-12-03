@@ -13,13 +13,13 @@ page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' 
 page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
 const h = {
   page, OUT,
-  async open(query, wait = 1500) { await page.goto(`http://127.0.0.1:8731/${page_}?manual=1&play=1&${query}`); await page.waitForTimeout(wait); await h.adv(0.1); },
+  async open(query, wait = 1500) { await page.goto(`http://127.0.0.1:8731/${page_}?manual=1&play=1&${query}`); await page.waitForTimeout(wait); await page.evaluate(() => { __tw.freeze = true; }); await h.adv(0.1); },
   ev: (fn, arg) => page.evaluate(fn, arg),
   adv: (s) => page.evaluate((s) => { __tw.advance(s); }, s),
   keys: (down = [], up = []) => page.evaluate(([d, u]) => { for (const k of u) __tw.keys.delete(k); for (const k of d) { __tw.keys.add(k); __tw.pressed.add(k); } }, [down, up]),
   clear: () => page.evaluate(() => __tw.keys.clear()),
   async render() { await page.evaluate(() => new Promise((r) => { window.__twRender = true; const f0 = window.__twFrames || 0; const w = () => ((window.__twFrames || 0) >= f0 + 2 ? r() : requestAnimationFrame(w)); w(); })); },
-  async shot(name, clip) { await h.render(); await page.screenshot({ path: OUT + name + '.png', clip }); await page.evaluate(() => { window.__twRender = false; }); },
+  async shot(name, clip) { return;  await h.render(); await page.screenshot({ path: OUT + name + '.png', clip }); await page.evaluate(() => { window.__twRender = false; }); },
   // contact sheet: n frames, `step` seconds apart, cropped (size px) around the player; optional per-frame hook
   async seq(name, n, step, size = 260, cols = 8, each = null) {
     const files = [];
