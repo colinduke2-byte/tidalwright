@@ -346,6 +346,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     crewMove: null,                                     // (dt, t, input, want, position, velocity) => yaw change; moves us on the deck in mode 'crew'
     board,                                              // (toMode, lx, lz, ly): hop or climb aboard to a spot given in boat space
     aimTarget: A.target, aimLocked: false, aimInReach: false,   // where a throw would go; valid while charge > 0
+    aimRay: null,                                       // camera.js: { origin, direction } to aim along instead of the cursor (mouse captured), else null
     breathWarn: false, captain,
     say(text, t) { player.message = text; player.messageAt = t ?? player._t ?? 0; },
     _t: 0,
@@ -471,6 +472,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const reachAt = (charge) => A.full * (0.5 + 0.5 * charge);
   const speedAt = (charge) => SPEAR_V * stat('spearSpeed', 1) * (0.65 + 0.35 * charge);
 
+  // camera.js: point `ray` along player.aimRay (the screen-centre ray, set while the mouse is captured) or, without one,
+  // through the cursor. False when there is neither.
+  function aimFromRay() {
+    const r = player.aimRay;
+    if (r) { ray.ray.origin.copy(r.origin); ray.ray.direction.copy(r.direction); return true; }
+    if (!mouse.has) return false;
+    ray.setFromCamera(mouse.ndc, camera); return true;
+  }
+
   // Work out where a throw would go. The cursor gives a ray from the camera. We aim at the fish nearest that ray
   // (or within a narrow cone of the plain aim line); with no fish there, at the cursor's point at the diver's depth
   // (diving) or on the shallow seabed (from the surface or the shore).
@@ -478,8 +488,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const m = player.mode, dive = m === 'dive';
     A.full = fullRange(); A.reach = reachAt(st.charge);
     let haveRay = false;
-    if (mouse.has) {
-      ray.setFromCamera(mouse.ndc, camera); haveRay = true;
+    if (aimFromRay()) {   // camera.js: the crosshair ray while the mouse is captured, else the cursor ray
+      haveRay = true;
       if (dive) { plane.constant = -position.y; if (!ray.ray.intersectPlane(plane, A.raw)) haveRay = false; }
       else {
         plane.constant = 0;
@@ -854,6 +864,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     position.x += velocity.x * dt; position.z += velocity.z * dt;
     collideBoat(position);
+    // reef rock the height field cannot hold (arch, cave, ledges, overhangs): push the diver out and let them slide
+    if (player.mode === 'dive' && world.reefCollide && world.reefCollide(position, 0.45)) st.vy *= 0.5;
     if (player.mode === 'dive') {
       const floor = g + 0.45;
       if (position.y < floor) { position.y = floor; st.vy = Math.max(0, st.vy); }
@@ -998,9 +1010,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (pressed.has('Digit2')) { if (player.tool !== 'rod') player.say('Rod ready.', t); player.tool = 'rod'; st.charging = false; st.wantCharge = false; }
 
     // aim (shared with the rod): the point under the cursor on the plane at the diver's depth, or the sea surface
-    if (mouse.has) {
+    if (aimFromRay()) {   // camera.js: the crosshair ray while the mouse is captured, else the cursor ray
       plane.constant = -(player.mode === 'dive' ? position.y : 0);
-      ray.setFromCamera(mouse.ndc, camera);
       player.aim = ray.ray.intersectPlane(plane, aimPt) ? aimPt : null;
     }
 

@@ -1,7 +1,8 @@
 // Tidewright rod-and-line fishing.
 // createFishing({ scene, ocean, world, life, log, camera, state }) -> { update(dt, t, ctx), active, state, debug }
 // ctx (every frame): { enabled, hand, origin (Vector3, world pos of the hand), facing, aim (Vector3 on y=0 or null),
-//                      press, held, release, cancel }
+//                      press, held, release, cancel,
+//                      aimRay ({ origin, direction } or null: with it, the cast lands where that ray meets the water) }
 // States: idle, charge, whip, flight, wait (approach + nibbles), bite, fight, landed, retract.
 // Cast: hold and release left mouse (casts toward land snap to the nearest water on the cast line).
 // Hook: click when the bobber is pulled under. Fight: hold to reel, let go while the fish runs; keep the line in the green.
@@ -505,6 +506,16 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     return out;
   }
   function castRange(p) { const maxR = stat('castRange', 28); return MIN_RANGE + (maxR - MIN_RANGE) * p; }
+  // camera.js: with ctx.aimRay (the crosshair ray, mouse captured) the cast goes to where that ray meets the water,
+  // kept within the cast range; without it the distance comes from how long the button was held, as before.
+  function castDist(ctx) {
+    const r = ctx.aimRay;
+    if (r && r.direction.y < -1e-4) {
+      const k = -r.origin.y / r.direction.y;
+      if (k > 0) return clamp(Math.hypot(r.origin.x + r.direction.x * k - ctx.origin.x, r.origin.z + r.direction.z * k - ctx.origin.z), MIN_RANGE, castRange(1));
+    }
+    return r ? castRange(1) : castRange(power);   // a ray that never meets the water (looking at the sky) is a full cast
+  }
   function groundClear(x, z, t) { const g = standY(x, z); return Math.max(g, surfaceY(x, z, t)); }
 
   // ------------------------------------------------------------------ rod pose
@@ -620,7 +631,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       case 'charge': {
         if (!dbg.pinCharge) power = Math.min(1, power + dt / CHARGE_TIME);
         castYaw += wrap(aimYaw(ctx) - castYaw) * Math.min(1, dt * 12);
-        resolveLanding(ctx.origin, castYaw, castRange(power), castRange(1), aimRes);
+        resolveLanding(ctx.origin, castYaw, castDist(ctx), castRange(1), aimRes);
         if ((ctx.release || !held) && !dbg.pinCharge) {
           if (!aimRes.ok) { reset(); say('No water within reach that way', 2.8, 'warn', 'Turn toward the sea and cast again.'); note('nowater'); break; }
           fl.started = false; setState('whip'); say('', 0);
@@ -630,7 +641,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       case 'whip':
         if (st >= 0.13 && !fl.started) {
           fl.started = true;
-          resolveLanding(ctx.origin, castYaw, castRange(power), castRange(1), aimRes);
+          resolveLanding(ctx.origin, castYaw, castDist(ctx), castRange(1), aimRes);
           if (!aimRes.ok) { reset(); say('No water within reach that way', 2.8, 'warn', 'Turn toward the sea and cast again.'); note('nowater'); break; }
           fl.sx = tip.x; fl.sy = tip.y; fl.sz = tip.z; fl.tx = aimRes.x; fl.tz = aimRes.z;
           fl.dur = 0.5 + aimRes.d * 0.025; fl.apex = 1.2 + aimRes.d * 0.13;
@@ -821,7 +832,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     else if (state === 'charge') {
       text = aimRes.ok ? (power > 0.97 ? 'Full power. Release to cast' : 'Release to cast') : 'No water within reach that way';
       tone = aimRes.ok ? '' : 'warn';
-      sub = !aimRes.ok ? 'Turn toward the sea.' : aimRes.snapped ? `Lands in the nearest water, ${Math.round(aimRes.d)} m out.` : `${Math.round(aimRes.d)} m. Hold longer to cast farther.`;
+      sub = !aimRes.ok ? 'Turn toward the sea.' : aimRes.snapped ? `Lands in the nearest water, ${Math.round(aimRes.d)} m out.` : ctx.aimRay ? `${Math.round(aimRes.d)} m, at the crosshair.` : `${Math.round(aimRes.d)} m. Hold longer to cast farther.`;
     } else if (state === 'flight') { text = ' '; sub = ''; }
     else if (state === 'wait') {
       const Z = ZONES[zone];
