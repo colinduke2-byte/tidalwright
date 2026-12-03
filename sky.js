@@ -1,0 +1,315 @@
+// Tidewright: day and night. One day = 20 real minutes (state.hour()).
+// createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat?, player? }) -> { update(dt, focus), ... }
+// Drives the key light (the sun by day, the moon at night), the hemisphere light, background, distance fog,
+// the water and underwater colours, the lanterns (hut, dock end, boat stern), the campfire glow, a diver's lamp
+// and bioluminescence. Everything is uniforms and light values: nothing recompiles while time passes.
+import * as THREE from 'three';
+import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
+
+const { clamp, lerp } = THREE.MathUtils;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+export const SUNRISE = 5.5, SUNSET = 20.0;           // hours
+const ARC_C = Math.cos(0.913), ARC_S = Math.sin(0.913);   // turns the arcs so midday matches the original sun azimuth
+const MOON_UP = 20.3, MOON_DOWN = 5.35;               // the key light swaps between sun and moon at these hours (when it is dim)
+
+// ───────────────────────── Hand-tuned palette per time of day ─────────────────────────
+// Colours: bg (background and fog), hemiSky, hemiGround, key (sun or moon colour), shallow, mid, deep (water surface),
+// foam, glint, sky (reflected at grazing angles), uwShallow, uwDeep (underwater tint), caustic.
+// Numbers: hemiI, keyI, skyK, causticK, clarity (underwater visibility), sail (sail self-light), lamp (lanterns 0..1),
+// bio (bioluminescence 0..1), stars (reflected stars 0..1), fogNear (m beyond the focus), fogRange (m).
+const DAY = {
+  bg: '#8cc8dc', hemiSky: '#bfe6ff', hemiGround: '#2a6f86', key: '#fff1d6', shallow: '#38c9c0', mid: '#1b8fb2', deep: '#0d3550',
+  foam: '#f4fbff', glint: '#f4fbff', sky: '#bfe6ff', uwShallow: '#38c9c0', uwDeep: '#0d3550', caustic: '#d8fff6',
+  hemiI: 1.1, keyI: 2.2, skyK: 0, causticK: 1, clarity: 1, sail: 0.62, lamp: 0, bio: 0, stars: 0, fogNear: 90, fogRange: 700,
+};
+const MORNING = { ...DAY,
+  bg: '#a9d3e4', hemiSky: '#d8ecff', hemiGround: '#2f6a86', key: '#ffe6c4', shallow: '#3cc5c0', mid: '#1e88b0', deep: '#10375a',
+  foam: '#fbfaf4', glint: '#fff3dc', sky: '#ffe2c6', hemiI: 1.02, keyI: 1.9, skyK: 0.06, causticK: 0.9, sail: 0.6,
+  fogNear: 80, fogRange: 650,
+};
+const PREDAWN = {
+  bg: '#3c3c72', hemiSky: '#7c7cbc', hemiGround: '#2a3860', key: '#b4bcff', shallow: '#2a6c8c', mid: '#1c4874', deep: '#0c1d42',
+  foam: '#8e90c0', glint: '#d6d0ff', sky: '#8c7cc4', uwShallow: '#1c4c68', uwDeep: '#071434', caustic: '#7c8cbc',
+  hemiI: 0.95, keyI: 0.55, skyK: 0.2, causticK: 0.3, clarity: 0.65, sail: 0.24, lamp: 0.9, bio: 0.7, stars: 0.5, fogNear: 30, fogRange: 420,
+};
+const DAWN = {
+  bg: '#f0b2a4', hemiSky: '#ffc6b6', hemiGround: '#485a80', key: '#ffb27e', shallow: '#4cb4b8', mid: '#2c78a2', deep: '#1a305e',
+  foam: '#ffeee6', glint: '#ffcc94', sky: '#ffb2a0', uwShallow: '#38a2aa', uwDeep: '#0d2448', caustic: '#ffd8b8',
+  hemiI: 1.05, keyI: 1.25, skyK: 0.1, causticK: 0.55, clarity: 0.85, sail: 0.46, lamp: 0.35, bio: 0.12, stars: 0.04, fogNear: 50, fogRange: 520,
+};
+const GOLDEN = { ...DAY,
+  bg: '#f4c484', hemiSky: '#ffdcae', hemiGround: '#2e6a7a', key: '#ffc88e', shallow: '#3ccab4', mid: '#1b80ac', deep: '#163c56',
+  foam: '#fff4dc', glint: '#ffd486', sky: '#ffcc80', uwShallow: '#34bcb0', uwDeep: '#10334e', caustic: '#ffe8cc',
+  hemiI: 1.0, keyI: 2.0, skyK: 0.06, sail: 0.6, fogNear: 70, fogRange: 600,
+};
+const SUNSET_P = {
+  bg: '#ea8a6c', hemiSky: '#f6a88e', hemiGround: '#3a4668', key: '#ff8648', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
+  foam: '#ffe2d4', glint: '#ffa070', sky: '#ff9a78', uwShallow: '#2c8a98', uwDeep: '#0e2648', caustic: '#ffc8a0',
+  hemiI: 0.9, keyI: 1.3, skyK: 0.12, causticK: 0.7, clarity: 0.9, sail: 0.46, lamp: 0.3, bio: 0.05, stars: 0, fogNear: 50, fogRange: 520,
+};
+const DUSK = {
+  bg: '#4e3e7e', hemiSky: '#8e6ebe', hemiGround: '#2a2a52', key: '#c494c4', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
+  foam: '#a496c8', glint: '#ecb4e2', sky: '#8c66c2', uwShallow: '#1e5272', uwDeep: '#0a1638', caustic: '#9a88c8',
+  hemiI: 0.95, keyI: 0.45, skyK: 0.2, causticK: 0.35, clarity: 0.7, sail: 0.26, lamp: 0.9, bio: 0.6, stars: 0.3, fogNear: 30, fogRange: 420,
+};
+const NIGHT = {
+  bg: '#0e1d3c', hemiSky: '#5670b4', hemiGround: '#0e2236', key: '#a8c2ff', shallow: '#22607e', mid: '#143f66', deep: '#081c3a',
+  foam: '#7088b4', glint: '#b8cdf2', sky: '#2e4880', uwShallow: '#103650', uwDeep: '#030a1c', caustic: '#7090c0',
+  hemiI: 0.85, keyI: 1.0, skyK: 0.16, causticK: 0.35, clarity: 0.4, sail: 0.2, lamp: 1, bio: 1, stars: 1, fogNear: 25, fogRange: 380,
+};
+const SCHEDULE = [
+  [0, NIGHT], [4.6, NIGHT], [5.2, PREDAWN], [5.85, DAWN], [7.2, MORNING], [9, DAY], [16.2, DAY], [18.2, GOLDEN],
+  [19.45, SUNSET_P], [20.15, DUSK], [21.3, NIGHT], [24, NIGHT],
+];
+const COLOR_KEYS = ['bg', 'hemiSky', 'hemiGround', 'key', 'shallow', 'mid', 'deep', 'foam', 'glint', 'sky', 'uwShallow', 'uwDeep', 'caustic'];
+const NUM_KEYS = ['hemiI', 'keyI', 'skyK', 'causticK', 'clarity', 'sail', 'lamp', 'bio', 'stars', 'fogNear', 'fogRange'];
+const KEYS = SCHEDULE.map(([h, p]) => {
+  const k = { h };
+  for (const c of COLOR_KEYS) k[c] = new THREE.Color(p[c]);
+  for (const n of NUM_KEYS) k[n] = p[n];
+  return k;
+});
+
+/** Palette at an hour (0..24) into `out` (Colors are reused, nothing is allocated). */
+export function paletteAt(hour, out) {
+  const h = ((hour % 24) + 24) % 24;
+  let i = 0;
+  while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
+  const a = KEYS[i], b = KEYS[i + 1], t = sstep(0, 1, (h - a.h) / Math.max(1e-6, b.h - a.h));
+  for (const c of COLOR_KEYS) out[c].copy(a[c]).lerp(b[c], t);
+  for (const n of NUM_KEYS) out[n] = lerp(a[n], b[n], t);
+  return out;
+}
+export function newPalette() {
+  const o = {};
+  for (const c of COLOR_KEYS) o[c] = new THREE.Color();
+  for (const n of NUM_KEYS) o[n] = 0;
+  return o;
+}
+
+/** 0 by day, 1 at full night; smooth through dusk and dawn. */
+export function nightAt(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  return 1 - sstep(5.0, 6.4, h) * (1 - sstep(19.6, 21.0, h));
+}
+
+/** Key light direction (towards the light) for an hour: the sun from SUNRISE to MOON_UP, otherwise the moon. */
+export function keyDirAt(hour, out) {
+  const h = ((hour % 24) + 24) % 24;
+  const moon = h >= MOON_UP || h < MOON_DOWN;
+  let x, y, z;
+  if (!moon) {
+    // Sun: rises on one side, sets on the other, never lower than about 11° (low light leaves the seabed murky), about 57° high around 13:00 where it matches the old fixed sun
+    // (the water's toon bands are tuned to that azimuth).
+    const phi = Math.PI * clamp((h - SUNRISE) / (SUNSET - SUNRISE), -0.03, 1.03);
+    x = Math.cos(phi); y = 0.2 + Math.max(0, Math.sin(phi)) * 0.7; z = 0.18 + Math.sin(phi) * 0.4;
+  } else {
+    // Moon: crosses the night sky, never lower than about 20° so moonlit shadows stay short and readable.
+    const len = 24 - MOON_UP + MOON_DOWN, u = ((h - MOON_UP + 24) % 24) / len, phi = Math.PI * u;
+    x = Math.cos(phi) * 0.85; y = 0.38 + 0.52 * Math.sin(phi); z = 0.12 + 0.3 * Math.sin(phi);
+  }
+  return out.set(x * ARC_C + z * ARC_S, y, -x * ARC_S + z * ARC_C).normalize();
+}
+
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.75)');
+  gr.addColorStop(0.45, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Lamp slots in SHARED.lampPos / lampCol.
+const SLOT = { boat: 0, hut: 1, dock: 2, fire: 3, diver: 4 };   // slot 5 is free for other modules
+const WARM = new THREE.Color('#ffb45e'), FIRE = new THREE.Color('#ff8a3a'), COOL = new THREE.Color('#d6ecff');
+const GLASS_OFF = new THREE.Color('#5a4a32'), GLASS_ON = new THREE.Color('#ffd98a');
+
+export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat = null, player = null }) {
+  const P = newPalette();
+  const look = ocean?.look, ou = ocean?.uniforms;
+  scene.fog = new THREE.Fog(DAY.bg, 200, 900);        // created once: materials compile with fog from the first frame
+  if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color(DAY.bg);
+  const glowTex = glowTexture();
+  const group = new THREE.Group(); group.name = 'tw-sky'; scene.add(group);
+
+  // ---- lanterns on land: hut porch and the end of the dock
+  const lanternMats = [];
+  const mDark = makeToonMaterial({ color: '#3b3631', key: 'tw-lantern' });
+  const capGeo = new THREE.CylinderGeometry(0.04, 0.2, 0.14, 6), baseGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.06, 6);
+  const glassGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.36, 6);
+  function makeLantern(x, y, z) {
+    const g = new THREE.Group(); g.position.set(x, y, z);
+    const glass = new THREE.MeshBasicMaterial({ color: GLASS_OFF.clone() }); lanternMats.push(glass);
+    const cap = new THREE.Mesh(capGeo, mDark); cap.position.y = 0.46; cap.castShadow = true;
+    const base = new THREE.Mesh(baseGeo, mDark); base.position.y = 0.03; base.castShadow = true;
+    const gl = new THREE.Mesh(glassGeo, glass); gl.position.y = 0.21;
+    g.add(cap, base, gl); group.add(g);
+    return new THREE.Vector3(x, y + 0.22, z);
+  }
+  const sprites = [];
+  function makeGlow(size, color) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    s.scale.setScalar(size); s.renderOrder = 5;   // always visible (opacity 0 by day) so it never compiles mid-game group.add(s); sprites.push(s);
+    return s;
+  }
+
+  const gnd = (x, z) => (world?.groundAt ? world.groundAt(x, z) : 0);
+  const lamps = {};   // name -> { pos: Vector3, glow: Sprite, size }
+  if (world?.hut && world?.dock) {
+    // Same layout maths as world.js addHut: the hut faces the dock root; floor 1.5 m above the highest ground around it.
+    const hx = world.hut.x, hz = world.hut.z, ry = Math.atan2(world.dock.x - hx, world.dock.zroot - hz);
+    const fl = Math.max(gnd(hx, hz), gnd(hx + 2, hz), gnd(hx - 2, hz), gnd(hx, hz + 2), gnd(hx, hz - 2)) + 1.5;
+    const R = (lx, lz) => [hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry)];
+    const [px, pz] = R(1.4, 3.0);                                  // on top of the right porch post
+    lamps.hut = { pos: makeLantern(px, fl + 1.05, pz), glow: makeGlow(2.4, WARM), reach: 9, col: WARM, k: 1.5 };
+    // Warm windows (thin glowing panes just outside the two side windows).
+    const winMat = new THREE.MeshBasicMaterial({ color: GLASS_OFF.clone() }); lanternMats.push(winMat);
+    const winGeo = new THREE.PlaneGeometry(0.78, 0.66).rotateY(Math.PI / 2);
+    for (const sx of [-1.84, 1.84]) {
+      const [wx, wz] = R(sx, 0); const w = new THREE.Mesh(winGeo, winMat);
+      w.position.set(wx, fl + 1.4, wz); w.rotation.y = ry; w.material.side = THREE.DoubleSide; group.add(w);
+    }
+    // Dock end: on the outer end post (world.js addDock: x0 + 2.35, zend - 0.1, top at deck top + 0.84).
+    const deckY = world.dockDeck?.y ?? world.dock.y + 0.06;
+    lamps.dock = { pos: makeLantern(world.dock.x + 2.35, deckY + 0.84, world.dock.zend - 0.1), glow: makeGlow(2.4, WARM), reach: 8.5, col: WARM, k: 1.5 };
+  }
+  if (world?.fire) {
+    const fy = gnd(world.fire.x, world.fire.z);
+    lamps.fire = { pos: new THREE.Vector3(world.fire.x, fy + 0.9, world.fire.z), glow: makeGlow(4.2, FIRE), reach: 11, col: FIRE, k: 1.7 };
+  }
+  const boatGlow = boat?.lantern ? makeGlow(1.9, WARM) : null;
+  const boatPos = new THREE.Vector3();
+
+  // ---- bioluminescent sparks around a swimmer or diver (a small fixed pool of points)
+  const SPARKS = 48;
+  const spPos = new Float32Array(SPARKS * 3), spLife = new Float32Array(SPARKS), spAttr = new THREE.BufferAttribute(spLife, 1);
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3)); spGeo.setAttribute('aLife', spAttr);
+  const spMat = new THREE.ShaderMaterial({
+    uniforms: { uCol: look ? look.bioCol : { value: new THREE.Color('#5cffd8') }, uK: { value: 0 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`attribute float aLife; varying float vL; uniform float uK;
+      void main() { vL = aLife; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = aLife > 0.0 ? (6.0 + 10.0 * aLife) * uK * 60.0 / -mv.z : 0.0; }`,
+    fragmentShader: /* glsl */`uniform vec3 uCol; uniform float uK; varying float vL;
+      void main() { float d = length(gl_PointCoord - 0.5); if (vL <= 0.0 || d > 0.5) discard;
+        gl_FragColor = vec4(uCol * 1.4, (1.0 - d * 2.0) * vL * uK);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sparks = new THREE.Points(spGeo, spMat); sparks.frustumCulled = false; sparks.renderOrder = 6; group.add(sparks);
+  let spNext = 0, spDebt = 0, seed = 987;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  const lastFocus = new THREE.Vector3(), diverPos = new THREE.Vector3();
+  let firstFrame = true, focusSpeed = 0;
+
+  function setLamp(slot, pos, reach, col, k) {
+    const p = SHARED.lampPos.value[slot], c = SHARED.lampCol.value[slot];
+    if (k <= 0.001) { p.w = 0; c.set(0, 0, 0); return; }
+    p.set(pos.x, pos.y, pos.z, reach); c.set(col.r * k, col.g * k, col.b * k);
+  }
+
+  const sky = {
+    hour: 0, night: 0, isNight: false, lamp: 0, palette: P,
+    update(dt, focus) {
+      const hour = state ? state.hour() : 13;
+      const t = SHARED.time.value;
+      sky.hour = hour;
+      paletteAt(hour, P);
+      const night = nightAt(hour);
+      sky.night = night; sky.isNight = state?.isNight ? state.isNight() : night > 0.5; sky.lamp = P.lamp;
+      SHARED.night.value = night;
+
+      // Key light: direction follows the sun or moon; it fades to almost nothing where the two swap.
+      keyDirAt(hour, SHARED.sunDir.value);
+      const h = ((hour % 24) + 24) % 24;
+      const swap = Math.min(sstep(0, 0.3, Math.abs(h - MOON_UP)), sstep(0, 0.3, Math.abs(h - MOON_DOWN)));
+      if (sun) { sun.color.copy(P.key); sun.intensity = P.keyI * (0.06 + 0.94 * swap); }
+      if (hemi) { hemi.color.copy(P.hemiSky); hemi.groundColor.copy(P.hemiGround); hemi.intensity = P.hemiI; }
+
+      // Background and fog: the haze starts just beyond the focus, wherever the camera is.
+      if (scene.background?.isColor) scene.background.copy(P.bg);
+      const camDist = camera && focus ? camera.position.distanceTo(focus) : 100;
+      scene.fog.color.copy(P.bg); scene.fog.near = camDist + P.fogNear; scene.fog.far = camDist + P.fogNear + P.fogRange;
+
+      // Water.
+      if (ou) { ou.uShallow.value.copy(P.shallow); ou.uMid.value.copy(P.mid); ou.uDeep.value.copy(P.deep); }
+      if (look) {
+        look.foam.value.copy(P.foam); look.glint.value.copy(P.glint); look.skyCol.value.copy(P.sky); look.skyK.value = P.skyK;
+        look.fogCol.value.copy(P.bg); look.fogNear.value = scene.fog.near; look.fogFar.value = scene.fog.far;
+        look.stars.value = P.stars; look.bio.value = P.bio; look.sailGlow.value = P.sail;
+        look.spray.copy(P.foam).lerp(look.bioCol.value, P.bio * 0.85);
+      }
+      SHARED.waterShallow.value.copy(P.uwShallow); SHARED.waterDeep.value.copy(P.uwDeep);
+      SHARED.caustic.value.copy(P.caustic).multiplyScalar(P.causticK);
+      SHARED.clarity.value = P.clarity;
+
+      // Lanterns: glass glows, a halo sprite, and a fake light pool (SHARED lamps) on everything nearby.
+      const L = P.lamp, flick = 0.92 + 0.05 * Math.sin(t * 9.1) + 0.03 * Math.sin(t * 23.7);
+      for (const m of lanternMats) m.color.copy(GLASS_OFF).lerp(GLASS_ON, L);
+      for (const s of sprites) s.material.opacity = L * 0.85;
+      if (lamps.hut) setLamp(SLOT.hut, lamps.hut.pos, lamps.hut.reach, WARM, lamps.hut.k * L * flick), lamps.hut.glow.position.copy(lamps.hut.pos);
+      if (lamps.dock) setLamp(SLOT.dock, lamps.dock.pos, lamps.dock.reach, WARM, lamps.dock.k * L * flick), lamps.dock.glow.position.copy(lamps.dock.pos);
+      if (lamps.fire) {
+        const ff = 0.8 + 0.12 * Math.sin(t * 13) + 0.08 * Math.sin(t * 7.3 + 1.0);
+        setLamp(SLOT.fire, lamps.fire.pos, lamps.fire.reach, FIRE, lamps.fire.k * L * ff);
+        lamps.fire.glow.position.copy(lamps.fire.pos); lamps.fire.glow.material.opacity = L * 0.7 * ff;
+      }
+      if (boat?.lantern) {
+        boat.lantern.anchor.getWorldPosition(boatPos);
+        boat.lantern.glass.color.copy(GLASS_OFF).lerp(GLASS_ON, L);
+        setLamp(SLOT.boat, boatPos, 6.5, WARM, 1.6 * L * flick);
+        boatGlow.position.copy(boatPos);
+      }
+
+      // Diver's lamp: underwater at night, a soft cool pool around the diver.
+      const under = player ? (player.mode === 'dive' || player.underwater) : false;
+      const dk = (under ? 1 : 0) * L * SHARED.diveMix.value;
+      if (dk > 0.01 && player) {
+        diverPos.copy(player.position); diverPos.y += 2.4;
+        setLamp(SLOT.diver, diverPos, 9.5, COOL, 0.85 * dk);
+      } else setLamp(SLOT.diver, diverPos, 0, COOL, 0);
+
+      // Bioluminescence: the boat stirs the sea up with speed; a swimmer or diver too.
+      if (look) {
+        const B = look.bioPts.value;
+        if (boat) B[0].set(boat.position.x, boat.position.z, 5.5, P.bio > 0 ? sstep(0.4, 2.6, Math.abs(boat.speed)) : 0);
+        else B[0].w = 0;
+        const swimmer = player && (player.mode === 'swim' || player.mode === 'dive');
+        const v = swimmer && player.velocity ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
+        if (swimmer && player.mode === 'swim') B[1].set(player.position.x, player.position.z, 2.6, P.bio > 0 ? 0.35 + 0.65 * sstep(0.2, 2.0, v) : 0);
+        else B[1].w = 0;
+      }
+      // Sparks drift off a moving swimmer or diver.
+      if (focus) {
+        if (firstFrame) { lastFocus.copy(focus); firstFrame = false; }
+        focusSpeed += ((dt > 0 ? lastFocus.distanceTo(focus) / dt : 0) - focusSpeed) * Math.min(1, dt * 4);
+        lastFocus.copy(focus);
+      }
+      const swimming = player && (player.mode === 'swim' || player.mode === 'dive');
+      spMat.uniforms.uK.value = P.bio;
+      if (swimming && P.bio > 0.02) {
+        spDebt += dt * (4 + 26 * sstep(0.3, 2.5, focusSpeed)) * P.bio;
+        const pp = player.position, top = player.mode === 'swim';
+        while (spDebt >= 1) {
+          spDebt -= 1;
+          const i = spNext; spNext = (spNext + 1) % SPARKS;
+          const a = rnd() * Math.PI * 2, r = 0.3 + rnd() * 1.1;
+          spPos[i * 3] = pp.x + Math.cos(a) * r; spPos[i * 3 + 1] = (top ? -0.05 - rnd() * 0.4 : pp.y + (rnd() - 0.5) * 1.2); spPos[i * 3 + 2] = pp.z + Math.sin(a) * r;
+          spLife[i] = 1;
+        }
+      }
+      let alive = false;
+      for (let i = 0; i < SPARKS; i++) if (spLife[i] > 0) { spLife[i] = Math.max(0, spLife[i] - dt * 0.8); spPos[i * 3 + 1] += dt * 0.15; alive = true; }
+      if (alive) { spGeo.attributes.position.needsUpdate = true; spAttr.needsUpdate = true; }
+
+    },
+  };
+  sky.update(0, null);
+  return sky;
+}

@@ -1,0 +1,6 @@
+*.png
+shots/
+p1shots/
+node_modules/
+*.bak
+*.log

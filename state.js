@@ -1,0 +1,169 @@
+// Game state hub for Phase 1. Owned by the lead. Every module reads and changes game data through this.
+// createGameState() -> state (see PHASE1.md for the contract).
+
+export const SAVE_KEY = 'tidewright.save.v1';
+export const SAVE_VERSION = 1;
+export const DAY_SECONDS = 20 * 60;          // one in-game day = 20 real minutes
+
+// Upgrade levels 0..3. Each stat is read with state.stat(name).
+export const UPGRADES = {
+  rod:   { name: 'Fishing rod', levels: ['Bamboo rod', 'Fibreglass rod', 'Carbon rod', 'Deep-sea rod'], price: [0, 120, 400, 1200] },
+  spear: { name: 'Spear',       levels: ['Wooden spear', 'Barbed spear', 'Sling spear', 'Speargun'],  price: [0, 100, 350, 1000] },
+  fins:  { name: 'Fins and mask', levels: ['Bare feet', 'Short fins', 'Long fins', 'Freediving set'], price: [0, 80, 300, 900] },
+  sails: { name: 'Sails',       levels: ['Patched canvas', 'New canvas', 'Racing cut', 'Laminate'],    price: [0, 150, 500, 1500] },
+  hold:  { name: 'Fish hold',   levels: ['Crate', 'Ice box', 'Insulated hold', 'Large hold'],         price: [0, 90, 300, 900] },
+  bag:   { name: 'Fish bag',    levels: ['Small bag', 'Shoulder bag', 'Dive bag', 'Large dive bag'],  price: [0, 60, 200, 600] },
+};
+const STATS = {
+  castRange:    ['rod',   [28, 34, 40, 46]],          // max rod cast, m
+  lineStrength: ['rod',   [1, 1.25, 1.55, 1.9]],      // multiplies snap threshold
+  reelSpeed:    ['rod',   [1, 1.15, 1.3, 1.5]],
+  spearRange:   ['spear', [8, 10, 12.5, 15]],         // underwater throw, m
+  spearSpeed:   ['spear', [1, 1.15, 1.3, 1.5]],
+  swimSpeed:    ['fins',  [1, 1.15, 1.3, 1.45]],
+  breathSeconds:['fins',  [45, 60, 75, 95]],
+  sailDrive:    ['sails', [1, 1.07, 1.14, 1.22]],     // multiplies sail force
+  holdKg:       ['hold',  [60, 150, 350, 800]],       // boat fish hold capacity, kg
+  bagSlots:     ['bag',   [6, 9, 12, 16]],            // fish carried on foot/swimming
+};
+
+function emptyGame() {
+  return {
+    version: SAVE_VERSION,
+    money: 25,
+    time: 7 / 24 * DAY_SECONDS,                // seconds into the current day (starts 07:00)
+    day: 1,
+    upgrades: { rod: 0, spear: 0, fins: 0, sails: 0, hold: 0, bag: 0 },
+    bag: [],                                   // fish items carried by the player
+    hold: [],                                  // fish items in the boat's hold
+    stats: { caught: 0, sold: 0, earned: 0, best: {} },   // best: speciesId -> heaviest kg
+    world: null,                               // { boat:{x,z,heading}, player:{mode,x,y,z,facing} } written by the lead on save
+  };
+}
+
+let nextId = 1;
+
+export function createGameState() {
+  const listeners = new Map();
+  const interactables = [];
+  const S = {
+    g: emptyGame(),
+    paused: false,                              // menus set this; the main loop stops simulating while true
+    UPGRADES,
+
+    // ---- events: 'change' (any data change), 'catch' (item), 'money', 'upgrade' (key, level), 'time' (hour int), 'load', 'message' (text)
+    on(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); return () => S.off(ev, fn); },
+    off(ev, fn) { const a = listeners.get(ev); if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); } },
+    emit(ev, ...args) { for (const fn of listeners.get(ev) ?? []) { try { fn(...args); } catch (e) { console.error(e); } } },
+
+    // ---- stats from upgrades
+    stat(name) { const [k, vals] = STATS[name]; return vals[Math.min(vals.length - 1, S.g.upgrades[k] ?? 0)]; },
+    upgradeLevel(k) { return S.g.upgrades[k] ?? 0; },
+    nextUpgrade(k) { const lv = S.upgradeLevel(k), U = UPGRADES[k]; return lv + 1 < U.levels.length ? { level: lv + 1, name: U.levels[lv + 1], price: U.price[lv + 1] } : null; },
+    buyUpgrade(k) {
+      const n = S.nextUpgrade(k); if (!n) return { ok: false, reason: 'Already at the best one.' };
+      if (S.g.money < n.price) return { ok: false, reason: `Not enough money: it costs ${n.price} coins and you have ${S.g.money}.` };
+      S.g.money -= n.price; S.g.upgrades[k] = n.level;
+      S.emit('money', S.g.money); S.emit('upgrade', k, n.level); S.emit('change'); S.save();
+      return { ok: true };
+    },
+
+    // ---- money
+    addMoney(n) { S.g.money = Math.round(S.g.money + n); S.emit('money', S.g.money); S.emit('change'); },
+
+    // ---- fish items. item = { id, speciesId, name, length, weight, method, caughtDay, caughtTime }
+    holdKgUsed() { return S.g.hold.reduce((a, f) => a + f.weight, 0); },
+    bagFull() { return S.g.bag.length >= S.stat('bagSlots'); },
+    /** Add a catch. Goes to the bag; if the bag is full and nearBoat, to the hold if it fits. Returns 'bag' | 'hold' | null (no room). */
+    addCatch(entry, { nearBoat = false } = {}) {
+      const item = { id: nextId++, speciesId: entry.speciesId, name: entry.name, length: entry.length, weight: entry.weight,
+        method: entry.method, caughtDay: S.g.day, caughtTime: S.g.time };
+      let where = null;
+      if (!S.bagFull()) { S.g.bag.push(item); where = 'bag'; }
+      else if (nearBoat && S.holdKgUsed() + item.weight <= S.stat('holdKg')) { S.g.hold.push(item); where = 'hold'; }
+      if (!where) { S.emit('message', 'Your fish bag is full. Put fish in the boat\'s hold or sell them.'); return null; }
+      S.g.stats.caught++;
+      const b = S.g.stats.best; b[item.speciesId] = Math.max(b[item.speciesId] ?? 0, item.weight);
+      S.emit('catch', item, where); S.emit('change');
+      return where;
+    },
+    /** Move items between 'bag' and 'hold'. Returns number moved (stops when the destination is full). */
+    moveFish(ids, from, to) {
+      let n = 0;
+      for (const id of ids) {
+        const src = S.g[from], i = src.findIndex((f) => f.id === id); if (i < 0) continue;
+        const f = src[i];
+        if (to === 'bag' && S.bagFull()) break;
+        if (to === 'hold' && S.holdKgUsed() + f.weight > S.stat('holdKg')) break;
+        src.splice(i, 1); S.g[to].push(f); n++;
+      }
+      if (n) S.emit('change');
+      return n;
+    },
+    removeFish(ids) {
+      const set = new Set(ids); let n = 0;
+      for (const k of ['bag', 'hold']) { const before = S.g[k].length; S.g[k] = S.g[k].filter((f) => !set.has(f.id)); n += before - S.g[k].length; }
+      if (n) S.emit('change');
+      return n;
+    },
+    /** Freshness 1..0.4: fish lose value over in-game days. */
+    freshness(item) { const age = (S.g.day - item.caughtDay) + (S.g.time - item.caughtTime) / DAY_SECONDS; return Math.max(0.4, 1 - Math.max(0, age - 0.5) * 0.3); },
+
+    // ---- time of day
+    hour() { return S.g.time / DAY_SECONDS * 24; },
+    clockText() { const h = S.hour(), hh = Math.floor(h), mm = Math.floor((h - hh) * 60); return `Day ${S.g.day}, ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`; },
+    isNight() { const h = S.hour(); return h < 5.5 || h > 20; },
+    advanceTime(dt) {
+      const before = Math.floor(S.hour());
+      S.g.time += dt;
+      while (S.g.time >= DAY_SECONDS) { S.g.time -= DAY_SECONDS; S.g.day++; }
+      const after = Math.floor(S.hour());
+      if (after !== before) S.emit('time', after);
+    },
+    /** Sleep until 06:00 next morning (or today if before 6). Autosaves. */
+    sleep() {
+      const h = S.hour(); if (h >= 6) S.g.day++;
+      S.g.time = 6 / 24 * DAY_SECONDS; S.emit('time', 6); S.emit('change'); S.save();
+    },
+
+    // ---- interactables: anything the player can use with E (market stall, hut bed, ...)
+    // { id, x, z, r (reach, m), label (e.g. 'E open the market'), enabled?: () => bool, use: () => void }
+    interactables,
+    addInteractable(it) { interactables.push(it); return () => { const i = interactables.indexOf(it); if (i >= 0) interactables.splice(i, 1); }; },
+    nearestInteractable(x, z) {
+      let best = null, bd = Infinity;
+      for (const it of interactables) {
+        if (it.enabled && !it.enabled()) continue;
+        const d = Math.hypot(x - it.x, z - it.z); if (d <= it.r && d < bd) { bd = d; best = it; }
+      }
+      return best;
+    },
+
+    // ---- save / load (localStorage, wrapped: storage can be blocked)
+    writeWorld: null,          // the lead sets this: () => ({ boat, player }) captured into g.world on save
+    save() {
+      try { if (S.writeWorld) S.g.world = S.writeWorld(); localStorage.setItem(SAVE_KEY, JSON.stringify(S.g)); S.emit('saved'); return true; }
+      catch (e) { return false; }
+    },
+    hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } },
+    load() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
+        const g = migrate(JSON.parse(raw)); if (!g) return false;
+        S.g = g; nextId = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id));
+        S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
+      } catch (e) { return false; }
+    },
+    newGame() { S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
+    deleteSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ } },
+  };
+  return S;
+}
+
+function migrate(g) {
+  if (!g || typeof g !== 'object') return null;
+  const base = emptyGame();
+  if ((g.version ?? 0) > SAVE_VERSION) return null;    // from a newer build: refuse rather than corrupt
+  return { ...base, ...g, upgrades: { ...base.upgrades, ...(g.upgrades ?? {}) }, stats: { ...base.stats, ...(g.stats ?? {}) },
+    bag: Array.isArray(g.bag) ? g.bag : [], hold: Array.isArray(g.hold) ? g.hold : [], version: SAVE_VERSION };
+}

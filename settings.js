@@ -1,0 +1,173 @@
+// Tidewright graphics settings: a small collapsible panel (gear button, bottom-right) with an FPS counter,
+// resolution scale, shadow switch and quality, antialiasing choice and presets. Choices persist in localStorage.
+// Usage: const settings = createSettings({ renderer, scene, sun, camera }); call settings.update(dt) once per frame.
+// Optional: import { savedAntialias } from './settings.js' and pass it to `new THREE.WebGLRenderer({ antialias })`.
+const KEY = 'tidewright.graphics.v1';
+const PRESETS = {
+  low: { scale: 0.5, shadows: false, shadowSize: 1024 },
+  medium: { scale: 0.75, shadows: true, shadowSize: 1024 },
+  high: { scale: 1, shadows: true, shadowSize: 2048 },
+  ultra: { scale: 1, shadows: true, shadowSize: 4096 },
+};
+const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, antialias: true, fps: true, open: false };
+
+function load() {
+  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') return { ...DEFAULTS, ...o }; } catch (e) { /* storage blocked */ }
+  return { ...DEFAULTS };
+}
+function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } }
+
+/** The antialiasing choice saved by the panel (it only takes effect when the renderer is created). */
+export function savedAntialias() { return load().antialias !== false; }
+
+const CSS = `
+.twg, .twg * { box-sizing: border-box; }
+.twg-gear { position: fixed; right: 16px; bottom: 70px; z-index: 60; width: 40px; height: 40px; border-radius: 10px; border: 0; padding: 0;
+  background: rgba(8,30,46,0.72); color: #eaf7ff; cursor: pointer; backdrop-filter: blur(4px); display: grid; place-items: center; }
+.twg-gear:hover, .twg-gear[aria-expanded="true"] { color: #ffd27a; }
+.twg-gear:focus-visible, .twg-panel :focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
+.twg-gear svg { width: 22px; height: 22px; }
+.twg-panel { position: fixed; right: 16px; bottom: 118px; z-index: 60; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow: auto;
+  padding: 12px 14px 14px; border-radius: 10px; background: rgba(8,30,46,0.72); color: #eaf7ff; backdrop-filter: blur(4px);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: none; }
+.twg-panel.open { display: block; }
+.twg-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; }
+.twg-panel h2 small { font-weight: 400; font-size: 11.5px; color: #a9cbe0; }
+.twg-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; margin: 9px 0 0; }
+.twg-row label { color: #eaf7ff; }
+.twg-row .twg-full { grid-column: 1 / -1; }
+.twg-val { color: #ffd27a; font-variant-numeric: tabular-nums; }
+.twg-note { color: #a9cbe0; font-size: 11.5px; margin: 3px 0 0; }
+.twg-panel select { background: rgba(255,255,255,0.1); color: #eaf7ff; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.twg-panel select option { color: #07202f; }
+.twg-panel input[type=range] { width: 100%; accent-color: #ffd27a; margin: 0; }
+.twg-panel input[type=checkbox] { accent-color: #ffd27a; width: 16px; height: 16px; margin: 0; }
+.twg-stats { display: flex; gap: 16px; padding: 7px 0 2px; border-bottom: 1px solid rgba(255,255,255,0.14); padding-bottom: 9px; }
+.twg-stats b { display: block; font-size: 17px; color: #ffd27a; font-variant-numeric: tabular-nums; }
+.twg-stats span { color: #a9cbe0; font-size: 11.5px; }
+.twg-fps { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 60; padding: 4px 10px; border-radius: 8px; pointer-events: none;
+  background: rgba(8,30,46,0.72); color: #eaf7ff; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; display: none; white-space: nowrap; }
+.twg-fps.on { display: block; }
+.twg-fps b { color: #ffd27a; font-weight: 600; }
+@media (pointer: coarse) { .twg-gear { bottom: 150px; } .twg-panel { bottom: 198px; } }
+`;
+
+export function createSettings({ renderer, scene, sun, camera }) {
+  const st = load();
+  const native = () => window.devicePixelRatio || 1;
+
+  // ---------- applying settings ----------
+  function applyScale() {
+    renderer.setPixelRatio(native() * st.scale);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (camera && camera.isPerspectiveCamera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); }
+  }
+  function applyShadows() {
+    sun.castShadow = st.shadows;
+    if (sun.shadow.mapSize.x !== st.shadowSize) {
+      sun.shadow.mapSize.set(st.shadowSize, st.shadowSize);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } // three re-creates it at the new size next frame
+    }
+  }
+  applyScale(); applyShadows();
+
+  // ---------- DOM ----------
+  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  const root = document.createElement('div'); root.className = 'twg';
+  root.innerHTML = `
+    <div class="twg-fps" id="twgFps"></div>
+    <button class="twg-gear" id="twgGear" type="button" aria-label="Graphics settings" aria-expanded="false" aria-controls="twgPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2"/>
+        <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/>
+      </svg>
+    </button>
+    <div class="twg-panel" id="twgPanel" role="group" aria-label="Graphics settings">
+      <h2>Graphics <small>F3 shows or hides the fps readout</small></h2>
+      <div class="twg-stats">
+        <div><b id="twgFpsNow">0</b><span>frames per second</span></div>
+        <div><b id="twgFpsLow">0</b><span>1% low</span></div>
+        <div><b id="twgFrameMs">0</b><span>ms per frame</span></div>
+      </div>
+      <div class="twg-row"><label for="twgPreset">Preset</label>
+        <select id="twgPreset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option><option value="custom">Custom</option></select></div>
+      <div class="twg-row"><label for="twgScale">Resolution scale</label><span class="twg-val" id="twgScaleVal"></span>
+        <input class="twg-full" id="twgScale" type="range" min="50" max="100" step="5">
+        <div class="twg-note twg-full" id="twgSize"></div></div>
+      <div class="twg-row"><label for="twgShadows">Shadows</label><input id="twgShadows" type="checkbox"></div>
+      <div class="twg-row"><label for="twgShadowQ">Shadow quality</label>
+        <select id="twgShadowQ"><option value="1024">1024</option><option value="2048">2048</option><option value="4096">4096</option></select></div>
+      <div class="twg-row"><label for="twgAA">Antialiasing</label>
+        <select id="twgAA"><option value="1">On</option><option value="0">Off</option></select>
+        <div class="twg-note twg-full" id="twgAANote"></div></div>
+      <div class="twg-row"><label for="twgShowFps">Show fps readout</label><input id="twgShowFps" type="checkbox"></div>
+    </div>`;
+  document.body.appendChild(root);
+  const $ = (id) => root.querySelector('#' + id);
+  const el = { fps: $('twgFps'), gear: $('twgGear'), panel: $('twgPanel'), now: $('twgFpsNow'), low: $('twgFpsLow'), ms: $('twgFrameMs'), preset: $('twgPreset'),
+    scale: $('twgScale'), scaleVal: $('twgScaleVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps') };
+
+  // Keep game input and panel input apart. Only the panel's own events are stopped; key-up and pointer-up are left alone so
+  // the game never misses a release (a stuck key or a stuck right-drag would be worse than a stray event).
+  for (const node of [el.panel, el.gear]) {
+    for (const t of ['keydown', 'pointerdown', 'mousedown', 'wheel', 'contextmenu', 'click', 'dblclick']) node.addEventListener(t, (e) => e.stopPropagation());
+  }
+  const release = (e) => { if (e.target && e.target.blur && e.target.tagName !== 'BUTTON') e.target.blur(); }; // hand the keyboard back to the game
+  for (const c of [el.preset, el.shadows, el.shadowQ, el.aa, el.showFps]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
+el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+  el.scale.addEventListener('pointerup', release);
+
+  function sync() {
+    el.preset.value = st.preset; el.scale.value = Math.round(st.scale * 100); el.scaleVal.textContent = Math.round(st.scale * 100) + '%';
+    el.shadows.checked = st.shadows; el.shadowQ.value = String(st.shadowSize); el.shadowQ.disabled = !st.shadows;
+    el.aa.value = st.antialias ? '1' : '0'; el.showFps.checked = st.fps;
+    el.fps.classList.toggle('on', st.fps);
+    el.panel.classList.toggle('open', st.open); el.gear.setAttribute('aria-expanded', String(st.open));
+    let actual = true; try { actual = renderer.getContext().getContextAttributes().antialias; } catch (e) { /* ignore */ }
+    el.aaNote.textContent = actual === (st.antialias)
+      ? 'Antialiasing is fixed when the page loads. Changing it needs a reload.'
+      : 'Reload the page to apply this change. It is ' + (actual ? 'on' : 'off') + ' right now.';
+    showSize();
+  }
+  function showSize() {
+    const c = renderer.domElement;
+    el.size.textContent = `Rendering at ${c.width} × ${c.height} pixels`;
+  }
+  function matchPreset() { st.preset = Object.keys(PRESETS).find((k) => { const p = PRESETS[k]; return Math.abs(p.scale - st.scale) < 0.001 && p.shadows === st.shadows && p.shadowSize === st.shadowSize; }) || 'custom'; }
+  function commit() { matchPreset(); save(st); sync(); }
+
+  el.gear.addEventListener('click', () => { st.open = !st.open; save(st); sync(); });
+  el.preset.addEventListener('change', () => {
+    const p = PRESETS[el.preset.value]; if (!p) { sync(); return; }
+    Object.assign(st, p); applyScale(); applyShadows(); commit();
+  });
+  el.scale.addEventListener('input', () => { st.scale = Number(el.scale.value) / 100; applyScale(); commit(); });
+  el.shadows.addEventListener('change', () => { st.shadows = el.shadows.checked; applyShadows(); commit(); });
+  el.shadowQ.addEventListener('change', () => { st.shadowSize = Number(el.shadowQ.value); applyShadows(); commit(); });
+  el.aa.addEventListener('change', () => { st.antialias = el.aa.value === '1'; commit(); });
+  el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F3' && !e.repeat) { e.preventDefault(); st.fps = !st.fps; commit(); }
+  }, true); // capture phase so F3 works even while a panel control has focus
+  window.addEventListener('resize', () => { applyScale(); showSize(); }); // setSize in the game's own handler keeps our pixel ratio
+
+  matchPreset(); sync();
+
+  // ---------- frame statistics (real time between update calls, so the game's dt clamp does not hide slow frames) ----------
+  const N = 240, ring = new Float32Array(N); let rn = 0, rc = 0, ema = 1 / 60, lastT = performance.now(), textT = 0, lastEma = 0, lastLow = 0;
+  const sorted = new Float32Array(N);
+  function update() {
+    const now = performance.now(), ft = Math.min((now - lastT) / 1000, 1); lastT = now;
+    if (ft <= 0) return;
+    ema += (ft - ema) * Math.min(1, ft / 0.5); // roughly a half-second smoothing window
+    ring[rn] = ft; rn = (rn + 1) % N; rc = Math.min(rc + 1, N);
+    textT -= ft; if (textT > 0) return; textT = 0.25;
+    lastEma = 1 / ema;
+    const a = sorted.subarray(0, rc); a.set(ring.subarray(0, rc)); a.sort();
+    const p99 = a[Math.min(rc - 1, Math.floor(rc * 0.99))]; lastLow = 1 / Math.max(p99, 1e-4);
+    const fps = Math.round(lastEma), low = Math.round(lastLow);
+    if (st.fps) el.fps.innerHTML = `<b>${fps}</b> fps · 1% low <b>${low}</b>`;
+    if (st.open) { el.now.textContent = fps; el.low.textContent = low; el.ms.textContent = (ema * 1000).toFixed(1); showSize(); }
+  }
+  return { update, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); sync(); } };
+}

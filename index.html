@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidewright Sea Demo</title>
+<style>
+  :root { --bg: #0d3550; --panel: rgba(8, 30, 46, 0.72); --ink: #eaf7ff; --quiet: #a9cbe0; --accent: #ffd27a; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas { display: block; }
+  .hud { position: fixed; left: 16px; top: 16px; padding: 12px 14px; background: var(--panel); border-radius: 10px;
+    max-width: min(300px, calc(100vw - 64px)); backdrop-filter: blur(4px); }
+  .hud h1 { margin: 0 0 4px; font-size: 16px; }
+  .hud p { margin: 0; color: var(--quiet); font-size: 12.5px; }
+  .stats { position: fixed; right: 16px; top: 16px; padding: 10px 12px; background: var(--panel); border-radius: 10px;
+    display: flex; gap: 14px; align-items: center; }
+  .stat b { display: block; font-size: 15px; }
+  .stat span { color: var(--quiet); font-size: 11.5px; }
+  #windArrow { width: 44px; height: 44px; }
+  .keys { position: fixed; left: 16px; bottom: 16px; padding: 10px 12px; background: var(--panel); border-radius: 10px;
+    font-size: 12.5px; color: var(--quiet); max-width: calc(100vw - 64px); }
+  .keys kbd { background: rgba(255,255,255,0.12); color: var(--ink); border-radius: 4px; padding: 1px 5px; font: inherit; }
+  .hint { position: fixed; left: 16px; bottom: 16px; padding: 10px 12px; background: var(--panel); border-radius: 10px;
+    font-size: 12.5px; color: var(--quiet); max-width: calc(100vw - 64px); }
+  .hint kbd { background: rgba(255,255,255,0.12); color: var(--ink); border-radius: 4px; padding: 1px 5px; font: inherit; }
+  .hint .warn { color: #ffb4a0; }
+  .tool { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 6px; padding: 6px; background: var(--panel); border-radius: 10px; }
+  .tool div { padding: 5px 10px; border-radius: 7px; color: var(--quiet); font-size: 12.5px; }
+  .tool div.on { background: rgba(255, 210, 122, 0.22); color: var(--ink); }
+  .tool kbd { color: var(--accent); font: inherit; margin-right: 4px; }
+  .breath { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); width: min(260px, 50vw); padding: 7px 10px 8px;
+    background: var(--panel); border-radius: 10px; font-size: 11.5px; color: var(--quiet); text-align: center; display: none; }
+  .breath .bar { height: 8px; margin-top: 5px; border-radius: 4px; background: rgba(255,255,255,0.14); overflow: hidden; }
+  .breath .bar i { display: block; height: 100%; width: 100%; background: #8fe3ff; transform-origin: 0 50%; border-radius: 4px; }
+  .breath.low .bar i { background: #ff7b6b; }
+  .breath.low { color: #ffb4a0; animation: tw-pulse 0.8s ease-in-out infinite alternate; }
+  @keyframes tw-pulse { from { opacity: 1; } to { opacity: 0.65; } }
+  .sailhint { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 6px 12px; background: var(--panel);
+    border-radius: 10px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+  .sailhint:empty { display: none; }
+  .sailhint.warn { color: #ffd27a; }
+  .msg { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border-radius: 10px;
+    font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: calc(100vw - 64px); }
+  .msg.show { opacity: 1; }
+  .aimdot { position: fixed; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid rgba(255, 210, 122, 0.9);
+    border-radius: 50%; pointer-events: none; display: none; }
+  .touch { position: fixed; right: 16px; bottom: 16px; display: none; gap: 8px; }
+  .touch button { width: 56px; height: 56px; border-radius: 12px; border: 0; background: var(--panel); color: var(--ink); font-size: 18px; }
+  @media (pointer: coarse) { .touch { display: grid; grid-template-columns: repeat(3, 56px); } .hint, .tool { display: none; } }
+  #err { position: fixed; inset: auto 16px 16px 16px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="hud">
+  <h1>Tidewright · Demo 1</h1>
+  <p>A day on the water: fish, sell at the market by the dock, upgrade, go again.</p>
+</div>
+<div class="stats">
+  <svg id="windArrow" viewBox="-22 -22 44 44" aria-label="Wind direction">
+    <circle r="20" fill="none" stroke="#a9cbe0" stroke-opacity="0.5"/>
+    <g id="windRot"><path d="M0 -15 L6 4 L0 0 L-6 4 Z" fill="#ffd27a"/></g>
+  </svg>
+  <div class="stat"><b id="windSpd">0</b><span>wind, knots</span></div>
+  <div class="stat"><b id="boatSpd">0</b><span>boat, knots</span></div>
+  <div class="stat"><b id="depth">0</b><span id="depthLabel">depth, m</span></div>
+</div>
+<div class="sailhint" id="sailHint"></div>
+<div class="hint" id="hint"></div>
+<div class="breath" id="breath">Breath<div class="bar"><i></i></div></div>
+<div class="msg" id="msg"></div>
+<div class="aimdot" id="aimdot"></div>
+<div class="touch">
+  <button data-k="KeyW">▲</button><button data-k="Space">◎</button><button data-k="KeyS">▼</button>
+  <button data-k="KeyA">◀</button><span></span><button data-k="KeyD">▶</button>
+</div>
+<div id="err"></div>
+
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { PALETTE, SHARED } from './shared.js';
+import { createOcean, createBoat } from './ocean.js';
+import { createWorld } from './world.js';
+import { createSeaLife } from './sealife.js';
+import { createCatchLog } from './catch.js';
+import { createPlayer } from './player.js';
+import { createSettings, savedAntialias } from './settings.js';
+import { createGameState, DAY_SECONDS } from './state.js';
+import { createSky } from './sky.js';
+import { createInventoryUI } from './inventory-ui.js';
+import { createMarket } from './market.js';
+import { createMenu } from './menu.js';
+
+const errBox = document.getElementById('err');
+window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
+
+const renderer = new THREE.WebGLRenderer({ antialias: savedAntialias(), powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 2000);
+
+const hemi = new THREE.HemisphereLight(PALETTE.sky, '#2a6f86', 1.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(PALETTE.sun, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera; sc.left = sc.bottom = -90; sc.right = sc.top = 90;
+sun.shadow.normalBias = 0.05; sc.near = 1; sc.far = 300;
+sun.shadow.bias = -0.0008;
+scene.add(sun, sun.target);
+
+const world = createWorld(scene);
+const ocean = createOcean(scene);
+// The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
+const dock = world.dock;
+const boatWorld = Object.assign(Object.create(world), {
+  groundAt(x, z) {
+    if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
+    return world.groundAt(x, z);
+  },
+});
+const boat = createBoat(scene, ocean, boatWorld);
+const life = createSeaLife(scene, world);
+const state = createGameState();
+let player = null;
+const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
+const log = createCatchLog(state, { nearBoat });
+player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state);
+const settings = createSettings({ renderer, scene, sun, camera });
+const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
+const market = createMarket({ scene, world, state, camera, boat });
+const inv = createInventoryUI({ state, player, boat, log });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) });
+const SPAWN = { x: boat.position.x, z: boat.position.z, heading: boat.heading };
+function resetWorld() {
+  boat.position.set(SPAWN.x, 0, SPAWN.z); boat.heading = SPAWN.heading; boat.speed = 0;
+  player.setMode('helm'); camYaw = boat.heading; first = true;
+}
+state.writeWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading },
+  player: { mode: player.mode === 'helm' ? 'helm' : 'walk', x: player.position.x, z: player.position.z } });
+function applyWorld() {
+  const w = state.g.world; resetWorld(); if (!w) return;
+  if (w.boat) { boat.position.set(w.boat.x, 0, w.boat.z); boat.heading = w.boat.heading; camYaw = boat.heading; }
+  // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
+  if (w.player && w.player.mode === 'walk' && world.groundAt(w.player.x, w.player.z) > -0.75) player.setMode('walk', { x: w.player.x, z: w.player.z });
+}
+menu.onNewGame = () => resetWorld();
+menu.onContinue = () => applyWorld();
+setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave every minute of play
+
+// Rod fishing is optional: the demo runs without fishing.js.
+let fishing = null;
+import('./fishing.js').then((m) => { fishing = m.createFishing({ scene, ocean, world, life, log, camera, state }); window.__tw.fishing = fishing; })
+  .catch((e) => console.info('Rod fishing not loaded:', e.message));
+// At the helm the rod is held at the stern, beside the sailor.
+const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45); boat.group.add(sternHand);
+const _origin = new THREE.Vector3();
+
+// Input
+const keys = new Set(), pressed = new Set();
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Escape'];
+const down = (k) => { if (k === 'Space' && player.mode === 'helm') dive = !dive; keys.add(k); pressed.add(k); };
+window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); if (!e.repeat) down(e.code); });
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+document.querySelectorAll('.touch button').forEach((b) => {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(b.dataset.k); });
+  b.addEventListener('pointerup', () => keys.delete(b.dataset.k));
+  b.addEventListener('pointerleave', () => keys.delete(b.dataset.k));
+});
+let dive = false, diveMix = 0, footMix = 0;
+// Orbit with the RIGHT mouse button; the left button is the action button.
+let zoom = 1.5, footZoom = 1, footDistS = 17, orbit = 0, dragging = false, lastX = 0;
+window.addEventListener('wheel', (e) => { const k = 1 + Math.sign(e.deltaY) * 0.1;
+  if (player.mode === 'helm') zoom = THREE.MathUtils.clamp(zoom * k, 0.45, 2.4); else footZoom = THREE.MathUtils.clamp(footZoom * k, 0.6, 2.2); }, { passive: true });
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', (e) => { if (e.button === 2) { dragging = true; lastX = e.clientX; } });
+window.addEventListener('pointerup', (e) => { if (e.button === 2) dragging = false; });
+window.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const d = (e.clientX - lastX) * 0.005; lastX = e.clientX;
+  if (player.mode === 'helm') orbit -= d; else camYaw -= d;
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Test hooks for automated screenshots: ?t=seconds jumps the clock; ?dive=1 starts in dive view;
+// ?x=&z= moves the boat start; ?h= sets heading; ?zoom= sets zoom.
+// On foot: ?mode=walk|swim|dive (&px=&pz=&py= position, &face= yaw, &cam= camera yaw, &tool=spear|rod).
+// Defaults: walk on the dock, swim beside the boat, dive over the reef.
+const q = new URLSearchParams(location.search);
+const clock = { t: Number(q.get('t') || 0) };
+if (q.get('dive') === '1') { dive = true; diveMix = 1; }
+if (q.get('zoom')) zoom = Number(q.get('zoom'));
+if (q.get('x')) boat.position.set(Number(q.get('x')), 0, Number(q.get('z') || 0));
+if (q.get('h')) boat.heading = Number(q.get('h'));
+let camYaw = q.get('cam') ? Number(q.get('cam')) : boat.heading;
+// ?play=1 (or any ?mode=) skips the title screen, for tests and quick checks.
+if (q.has('play') || q.has('mode')) menu.skipTitle();
+const startMode = q.get('mode');
+if (startMode && startMode !== 'helm') {
+  const def = { walk: [dock.x, dock.zroot - 8], swim: [boat.position.x + 3, boat.position.z], dive: [world.reef.x, world.reef.z] }[startMode] ?? [0, -30];
+  const px = q.get('px') ? Number(q.get('px')) : def[0], pz = q.get('pz') ? Number(q.get('pz')) : def[1];
+  const opts = { x: px, z: pz, facing: q.get('face') ? Number(q.get('face')) : camYaw };
+  if (q.get('py')) opts.y = Number(q.get('py'));
+  player.setMode(startMode, opts);
+  footMix = 1;
+  if (startMode === 'dive') diveMix = 1;
+}
+if (q.get('tool')) player.tool = q.get('tool');
+if (q.get('hour')) state.g.time = (Number(q.get('hour')) % 24) / 24 * DAY_SECONDS;
+
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), focus = new THREE.Vector3(), lead = new THREE.Vector3();
+let lookY = 0;
+const windRot = document.getElementById('windRot');
+const ui = { wind: document.getElementById('windSpd'), boat: document.getElementById('boatSpd'), depth: document.getElementById('depth'),
+  depthLabel: document.getElementById('depthLabel'), hint: document.getElementById('hint'), tool: document.getElementById('tool'),
+  breath: document.getElementById('breath'), breathFill: document.querySelector('#breath i'), msg: document.getElementById('msg'),
+  aim: document.getElementById('aimdot'), sailHint: document.getElementById('sailHint') };
+const cache = { sail: null, hint: '', tool: '', depthLabel: '', breath: null, low: null, msg: '', msgOn: false, aim: false };
+let last = performance.now(), uiTimer = 0, first = true, lastMode = player.mode, lastTool = player.tool;
+
+const K = (k) => `<kbd>${k}</kbd>`;
+function hintFor() {
+  const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
+  const act = rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : `${K('Left mouse')} hold to aim, release to throw`;
+  if (m === 'helm') {
+    const e = N.shore ? `${K('E')} step ashore` : N.shoreFast ? 'slow down to step ashore' : `${K('E')} jump overboard`;
+    const fish = rod ? (Math.abs(boat.speed) < 1 ? ` · ${act}` : ' · slow to fish') : '';
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('Esc')} menu`;
+  }
+  const board = '';
+  const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
+  if (m === 'walk') {
+    if (fishOn) return `Fishing: ${K('Left mouse')} to hook and reel · ${K('Esc')} reel in`;
+    return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('Esc')} menu`;
+  }
+  const spear = rod ? `${K('1')} spear` : act;
+  if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} fast · ${K('C')} dive · ${spear}${board}`;
+  const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
+  return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${low}`;
+}
+
+function step(dt) {
+  if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
+    if (menu.onTitle) orbit += dt * 0.08;
+    clock.t += dt; SHARED.time.value = clock.t;
+    focus.copy(player.mode === 'helm' ? boat.position : player.position);
+    ocean.update(clock.t, focus); world.update(clock.t, focus);
+    view(dt);
+    return;
+  }
+  clock.t += dt;
+  const t = clock.t;
+  SHARED.time.value = t;
+  state.advanceTime(dt);
+  boat.driveMult = state.stat('sailDrive');
+  market.update(dt, player);
+
+  // Boat: sailed from the helm; with nobody aboard her sails come down and she drifts to a stop.
+  const helm = player.mode === 'helm';
+  boat.crewed = helm;
+  boat.update(dt, t, helm ? {
+    rudder: (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0),
+    trim: (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0),
+  } : null);
+
+  player.update(dt, t, { keys, pressed, camYaw, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
+  if (player.mode !== lastMode && player.mode !== 'helm') dive = false;
+
+  if (fishing) {
+    const m = player.mode, atHelm = m === 'helm';
+    const hand = atHelm ? sternHand : player.hand;
+    hand.getWorldPosition(_origin);
+    const cancel = pressed.has('Escape') || player.tool !== lastTool || player.mode !== lastMode;
+    fishing.update(dt, t, {
+      enabled: player.tool === 'rod' && (m === 'walk' || (atHelm && Math.abs(boat.speed) < 1)),
+      hand, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,
+      press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
+    });
+  }
+  lastMode = player.mode; lastTool = player.tool;
+  pressed.clear();
+
+  const onFoot = player.mode !== 'helm';
+  focus.copy(onFoot ? player.position : boat.position);
+  ocean.update(t, focus);
+  world.update(t, focus);
+  life.update(dt, t, player.position);
+  view(dt);
+}
+
+function view(dt) {
+  const onFoot = player.mode !== 'helm';
+
+  // View blend: dive view at the helm is the Space toggle; on foot it follows the diver underwater.
+  const diveT = onFoot ? (player.underwater ? 1 : 0) : (dive ? 1 : 0);
+  diveMix += (diveT - diveMix) * Math.min(1, dt * 3);
+  SHARED.diveMix.value = diveMix;
+  footMix += ((onFoot ? 1 : 0) - footMix) * Math.min(1, dt * 2);
+
+  // Camera. Helm: trails behind the boat's heading. On foot: keeps its yaw, closer and steeper, leads the movement.
+  if (!onFoot) {
+    if (!dragging && !state.paused) orbit *= Math.max(0, 1 - dt * 0.6);   // a dragged view drifts back behind the boat
+    let dh = boat.heading + orbit - camYaw;
+    dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    camYaw += dh * Math.min(1, dt * 1.6);
+  } else orbit = 0;
+  const helmDist = THREE.MathUtils.lerp(78, 46, diveMix) * zoom;
+  const footBase = player.mode === 'walk' ? 17 : player.mode === 'swim' ? 20 : 23 + (state.stat('spearRange') - 8) * 1.1;
+  footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
+  const dist = THREE.MathUtils.lerp(helmDist, footDistS * footZoom, footMix);
+  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.62, 1.15, diveMix), THREE.MathUtils.lerp(0.9, 1.12, diveMix), footMix);
+  const yaw = camYaw + Math.PI;
+  const v = player.velocity;
+  if (onFoot) lead.lerp(camLook.set(v.x, 0, v.z).multiplyScalar(0.45).clampLength(0, 0.12 * dist), Math.min(1, dt * 2));
+  else lead.set(Math.sin(camYaw), 0, Math.cos(camYaw)).multiplyScalar(THREE.MathUtils.lerp(0.32, 0.05, diveMix) * dist);
+  const footY = player.mode === 'dive' ? player.position.y : player.mode === 'walk' ? player.position.y + 0.8 : 0;
+  lookY += (THREE.MathUtils.lerp(THREE.MathUtils.lerp(0, -6, diveMix), footY, footMix) - lookY) * Math.min(1, dt * 3);
+  camLook.set(focus.x + lead.x, lookY, focus.z + lead.z);
+  camPos.set(camLook.x + Math.sin(yaw) * Math.cos(pitch) * dist, lookY + Math.sin(pitch) * dist, camLook.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+  if (first) { camera.position.copy(camPos); first = false; } else camera.position.lerp(camPos, Math.min(1, dt * THREE.MathUtils.lerp(2.5, 6, footMix)));
+  camera.lookAt(camLook);
+
+  sky.update(dt, focus);
+  const texel = 180 / sun.shadow.mapSize.x;   // snap to shadow texels so shadows don't shimmer
+  const sfx = Math.round(focus.x / texel) * texel, sfz = Math.round(focus.z / texel) * texel;
+  sun.position.set(sfx + SHARED.sunDir.value.x * 120, SHARED.sunDir.value.y * 120, sfz + SHARED.sunDir.value.z * 120);
+  sun.target.position.set(sfx, 0, sfz);
+}
+
+function updateUI(dt) {
+  // per frame: breath bar, aim ring, message
+  const showBreath = player.mode === 'dive' || (player.mode === 'swim' && player.breath < 0.999);
+  if (cache.breath !== showBreath) { cache.breath = showBreath; ui.breath.style.display = showBreath ? 'block' : 'none'; }
+  if (showBreath) {
+    ui.breathFill.style.transform = `scaleX(${player.breath.toFixed(3)})`;
+    if (cache.low !== player.breathWarn) { cache.low = player.breathWarn; ui.breath.classList.toggle('low', player.breathWarn); }
+  }
+  const charging = false;   // the spear draws its own 3D aim line now
+  if (cache.aim !== !!charging) { cache.aim = !!charging; ui.aim.style.display = charging ? 'block' : 'none'; }
+  if (charging) {
+    _origin.copy(player.aim).project(camera);
+    const s = 1.6 - player.charge;
+    ui.aim.style.transform = `translate(${((_origin.x + 1) / 2 * window.innerWidth).toFixed(1)}px, ${((1 - _origin.y) / 2 * window.innerHeight).toFixed(1)}px) scale(${s.toFixed(2)})`;
+  }
+  const msgOn = clock.t - player.messageAt < 3.2 && !!player.message;
+  if (cache.msg !== player.message) { cache.msg = player.message; ui.msg.textContent = player.message; }
+  if (cache.msgOn !== msgOn) { cache.msgOn = msgOn; ui.msg.classList.toggle('show', msgOn); }
+
+  uiTimer -= dt;
+  if (uiTimer > 0) return;
+  uiTimer = 0.2;
+  const w = ocean.wind;
+  windRot.setAttribute('transform', `rotate(${(-(w.dir + camYaw) * 180 / Math.PI + 180).toFixed(1)})`);
+  ui.wind.textContent = (w.speed * 1.944).toFixed(0);
+  ui.boat.textContent = (boat.speed * 1.944).toFixed(1);
+  const inWater = player.mode === 'swim' || player.mode === 'dive';
+  const label = inWater ? 'your depth, m' : 'depth, m';
+  if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
+  ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
+  const sh = player.mode === 'helm' ? `${boat.pointOfSail}${boat.sailHint ? ' · ' + boat.sailHint : ''}` : '';
+  if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
+  ui.sailHint.classList.toggle('warn', !!boat.sailHint);
+  const h = hintFor();
+  if (h !== cache.hint) { cache.hint = h; ui.hint.innerHTML = h; }
+}
+
+function frame(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 1 / 20)); last = now;
+  step(dt);
+  updateUI(dt);
+  settings.update(dt);
+  inv.update(dt);
+  menu.update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
+function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
+window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky,
+  get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
+</script>
+</body>
+</html>

@@ -1,0 +1,348 @@
+// Tidewright menus: title screen, pause menu, controls card, settings hand-off, save toasts.
+// Usage: const menu = createMenu({ state, settings, renderer, canOpen: () => bool });  call menu.update(dt) once per frame.
+//   menu.onNewGame / menu.onContinue / menu.onQuit  callbacks the lead wires (called after state.newGame() / state.load()).
+//   menu.isOpen   true while any menu or the title screen is showing (getter, not a function).
+//   menu.onTitle  true while the title screen (or a card opened from it) is showing: orbit the camera, hide the HUD, etc.
+// The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
+import { SAVE_KEY } from './state.js';
+
+const CSS = `
+.twm, .twm * { box-sizing: border-box; }
+.twm { --u: clamp(14px, calc(0.35vw + 0.35vh + 9px), 36px); position: fixed; inset: 0; z-index: 50; display: none; color: #eaf7ff;
+  font: 400 var(--u)/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+.twm.on { display: block; animation: twmIn .22s ease-out; }
+@keyframes twmIn { from { opacity: 0; } to { opacity: 1; } }
+.twm-bg { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, rgba(6,26,40,0.18), rgba(3,14,22,0.74) 100%), linear-gradient(to bottom, rgba(8,30,46,0.10), rgba(8,30,46,0.5)); }
+.twm[data-view="pause"] .twm-bg, .twm[data-view="controls"][data-base="pause"] .twm-bg, .twm[data-view="confirm-quit"] .twm-bg { background: rgba(4,16,26,0.62); }
+.twm[data-view="controls"] .twm-bg { background: rgba(4,16,26,0.55); }
+.twm[data-view="settings"] .twm-bg { background: none; }
+.twm-scroll { position: absolute; inset: 0; overflow: auto; display: flex; overscroll-behavior: contain;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.twm-col { margin: auto; width: min(24em, 100%); display: flex; flex-direction: column; gap: 1em; }
+.twm[data-view="controls"] .twm-col { width: min(52em, 100%); }
+.twm[data-view="settings"] .twm-col { width: min(34em, 100%); margin: 0 auto auto; }
+.twm-brand { text-align: center; }
+.twm h1 { margin: 0; font-weight: 300; font-size: 3.3em; line-height: 1.1; letter-spacing: 0.07em; text-shadow: 0 2px 28px rgba(0,0,0,0.5); }
+.twm[data-view="pause"] h1, .twm[data-view^="confirm"] h1 { font-size: 2em; letter-spacing: 0.03em; }
+.twm-brand p { margin: .5em 0 0; color: #eaf7ff; opacity: .92; text-shadow: 0 1px 12px rgba(0,0,0,0.6); }
+.twm-wave { height: 1.7em; margin: 0 auto .4em; width: min(100%, 17em); overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.twm-wave svg { display: block; width: 100%; height: 100%; }
+.twm-wave g { animation: twmDrift 11s linear infinite; }
+.twm-wave g + g { animation-duration: 17s; animation-direction: reverse; }
+@keyframes twmDrift { to { transform: translateX(-480px); } }
+.twm-panel { background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .55em; display: grid; gap: .4em; }
+.twm-btn { appearance: none; border: 0; border-radius: 8px; min-height: max(40px, 2.7em); padding: .35em 1em; width: 100%; cursor: pointer;
+  background: rgba(255,255,255,0.08); color: #eaf7ff; font: inherit; font-size: 1.05em; text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: background .12s; }
+.twm-btn:hover { background: rgba(255,255,255,0.17); }
+.twm-btn:active { background: rgba(255,255,255,0.24); }
+.twm-btn small { font-size: .78em; font-weight: 400; opacity: .8; font-variant-numeric: tabular-nums; }
+.twm-btn.primary { background: #ffd27a; color: #10293a; font-weight: 600; }
+.twm-btn.primary:hover { background: #ffdd96; }
+.twm-btn.danger { color: #ffc9bd; box-shadow: inset 0 0 0 1px rgba(255,160,140,0.45); }
+.twm-btn.slim { width: auto; flex: none; min-width: 6em; }
+.twm-btn:focus-visible, .twm.kb .twm-btn:focus { outline: 3px solid #ffd27a; outline-offset: 2px; }
+.twm-btn.primary:focus-visible, .twm.kb .twm-btn.primary:focus { outline-color: #fff; }
+.twm-note { margin: 0; padding: .1em .5em .3em; color: #a9cbe0; font-size: .85em; text-align: center; }
+.twm-msg { margin: 0; padding: .55em .8em; border-radius: 8px; background: rgba(255,170,150,0.14); color: #ffd3c8; font-size: .92em; }
+.twm-msg:empty { display: none; }
+.twm-foot { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
+.twm-text { margin: 0; padding: .2em .6em .4em; text-align: center; color: #eaf7ff; }
+.twm-bar { display: flex; align-items: center; gap: 1em; justify-content: space-between; flex-wrap: wrap; background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .6em .7em .6em 1em; }
+.twm-bar h1 { font-size: 1.5em; letter-spacing: 0.02em; text-shadow: none; font-weight: 500; }
+.twm-bar p { margin: .15em 0 0; color: #a9cbe0; font-size: .88em; }
+.twm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: .7em; }
+.twm-sec { background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .8em 1em 1em; }
+.twm-sec h2 { margin: 0 0 .5em; font-size: 1em; font-weight: 600; color: #ffd27a; }
+.twm-sec div { display: grid; grid-template-columns: 8.2em 1fr; gap: .6em; padding: .28em 0; border-top: 1px solid rgba(255,255,255,0.08); align-items: baseline; }
+.twm-sec div:first-of-type { border-top: 0; }
+.twm-sec dt { margin: 0; white-space: normal; }
+.twm-sec dd { margin: 0; color: #cfe6f3; font-size: .93em; }
+.twm kbd { display: inline-block; background: rgba(255,255,255,0.13); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 .45em; margin: 0 .12em .12em 0; font: inherit; font-size: .9em; color: #eaf7ff; white-space: nowrap; }
+.twm-toast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 80; max-width: min(26em, calc(100vw - 32px));
+  padding: .5em .9em; border-radius: 10px; background: rgba(8,30,46,0.82); color: #eaf7ff; pointer-events: none; opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .18s;
+  font: 400 clamp(13px, calc(0.2vw + 0.2vh + 10.5px), 22px)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.twm-toast.on { opacity: 1; transform: none; }
+.twm-toast.save::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .55em; border-radius: 50%; background: #ffd27a; vertical-align: .05em; }
+.twm-toast.done::before { background: #8fe3b0; }
+.twm-toast.bad { background: rgba(70,22,16,0.9); color: #ffd3c8; }
+.twm-pause { position: fixed; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 49; width: 44px; height: 44px; border: 0; border-radius: 10px; padding: 0;
+  background: rgba(8,30,46,0.72); color: #eaf7ff; display: none; place-items: center; cursor: pointer; }
+.twm-pause svg { width: 20px; height: 20px; }
+.twm-pause:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
+@media (pointer: coarse) { .twm-foot { display: none; } .twm-pause.show { display: grid; } .twm-toast { right: calc(max(16px, env(safe-area-inset-right)) + 56px); } }
+@media (max-height: 520px) { .twm h1 { font-size: 2.3em; } .twm-wave { height: 1.2em; margin-bottom: 0; } .twm-col { gap: .6em; } .twm-brand p { display: none; } }
+@media (max-width: 460px) { .twm-sec div { grid-template-columns: 1fr; gap: .1em; } }
+@media (prefers-reduced-motion: reduce) { .twm.on { animation: none; } .twm-wave g { animation: none; } .twm-toast { transition: none; } }
+`;
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const kbd = (...k) => k.map((x) => `<kbd>${esc(x)}</kbd>`).join('');
+
+function wavePath(amp, period, phase, y) {
+  let d = '';
+  for (let x = 0; x <= 960; x += 8) d += (x ? 'L' : 'M') + x + ',' + (y + amp * Math.sin((x / period) * Math.PI * 2 + phase)).toFixed(2);
+  return d;
+}
+const WAVE = `<div class="twm-wave" aria-hidden="true"><svg viewBox="0 0 480 28" preserveAspectRatio="none" fill="none" stroke-linecap="round">
+  <g><path d="${wavePath(5, 120, 0, 12)}" stroke="#a9cbe0" stroke-width="1.6" opacity=".9"/></g>
+  <g><path d="${wavePath(4, 160, 1.7, 18)}" stroke="#ffd27a" stroke-width="1.2" opacity=".65"/></g></svg></div>`;
+
+const CONTROLS = [
+  ['Helm', [[kbd('A', 'D'), 'Steer'], [kbd('W', 'S'), 'Trim the sails'], [kbd('Space'), 'Switch to the underwater view'],
+    [kbd('E'), 'Step ashore when you are close to land, or jump overboard'], [kbd('Left mouse'), 'Hold to cast the rod once the boat is slow']]],
+  ['On foot', [[kbd('W', 'A', 'S', 'D'), 'Walk'], [kbd('Shift'), 'Run'], [kbd('E'), 'Use what is nearby: board the boat, open the market, sleep in the hut'],
+    [kbd('Left mouse'), 'Use your tool']]],
+  ['Swimming and diving', [[kbd('W', 'A', 'S', 'D'), 'Swim'], [kbd('Shift'), 'Swim faster (it scares fish underwater)'], [kbd('C'), 'Dive, and keep going down'],
+    [kbd('Space'), 'Swim up while diving'], [kbd('E'), 'Climb back into the boat']]],
+  ['Tools', [[kbd('1'), 'Spear: hold the left mouse button to aim, release to throw'], [kbd('2'), 'Rod: hold the left mouse button to cast, click to hook and reel in'],
+    [kbd('Esc'), 'Reel in a line that is out']]],
+  ['Inventory and menus', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('Esc') + ' ' + kbd('P'), 'Pause menu'],
+    [kbd('F3'), 'Show or hide the frame rate']]],
+  ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
+];
+
+export function createMenu({ state, settings, renderer, canOpen = () => true }) {
+  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  const root = document.createElement('div'); root.className = 'twm'; root.id = 'twm';
+  root.innerHTML = '<div class="twm-bg"></div><div class="twm-scroll"><section class="twm-col" role="dialog" aria-modal="true" aria-labelledby="twmH"></section></div>';
+  const col = root.querySelector('.twm-col');
+  const scroller = root.querySelector('.twm-scroll');
+  const toastEl = document.createElement('div'); toastEl.className = 'twm-toast'; toastEl.setAttribute('role', 'status'); toastEl.setAttribute('aria-live', 'polite');
+  const pauseBtn = document.createElement('button'); pauseBtn.type = 'button'; pauseBtn.className = 'twm-pause'; pauseBtn.setAttribute('aria-label', 'Open the pause menu');
+  pauseBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  document.body.append(root, toastEl, pauseBtn);
+
+  const api = { onNewGame: null, onContinue: null, onQuit: null, update, open: openPause, close: closeMenu, showTitle: toTitle,
+    get isOpen() { return open; }, skipTitle() { startPlaying(); }, get onTitle() { return onTitle; }, get view() { return view; } };
+
+  let open = true, onTitle = true, view = 'title', base = 'title', resumeTo = false, status = '';
+  let settingsWasOpen = false;
+  let suppressSaved = false;
+  state.paused = true;
+
+  // ---------- storage helpers ----------
+  function peekSave() {                      // read the saved Day and money once, without touching state.g
+    try {
+      const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
+      const g = JSON.parse(raw);
+      if (!g || typeof g !== 'object') return { bad: true };
+      return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null };
+    } catch (e) { return { bad: true }; }
+  }
+  /** Why saving would fail, in plain words, or '' when storage works. */
+  function storageProblem() {
+    try {
+      const k = 'tidewright.probe'; localStorage.setItem(k, JSON.stringify(state.g)); localStorage.removeItem(k); return '';
+    } catch (e) {
+      if (e && (e.name === 'QuotaExceededError' || e.code === 22)) return 'the browser storage for this page is full';
+      if (e && e.name === 'SecurityError') return 'the browser is blocking storage for this page (private browsing or blocked site data)';
+      return `the browser refused to store data (${e && e.name ? e.name : 'unknown error'})`;
+    }
+  }
+  const saveFailText = (why) => why ? `The game could not be saved because ${why}. You can keep playing, but progress will be lost when you close the page.`
+    : 'The game could not be saved for an unknown reason. You can keep playing, but progress may be lost when you close the page.';
+  const coins = (n) => `${Math.round(n).toLocaleString('en-US')} coin${Math.round(n) === 1 ? '' : 's'}`;
+
+  // ---------- toasts ----------
+  let toastTtl = 0, toastNext = null;
+  function toast(text, kind = '', secs = 2.2, next = null) {
+    toastEl.textContent = text; toastEl.className = 'twm-toast on ' + kind; toastTtl = secs; toastNext = next;
+  }
+  function update(dt) {
+    if (toastTtl > 0) {
+      toastTtl -= dt;
+      if (toastTtl <= 0) { if (toastNext) { const n = toastNext; toast(n.text, n.kind, n.secs); } else toastEl.classList.remove('on'); }
+    }
+    const show = !open && !!canOpen();
+    if (show !== pauseShown) { pauseShown = show; pauseBtn.classList.toggle('show', show); }
+  }
+  let pauseShown = false;
+  state.on('saved', () => { if (!suppressSaved) toast('Saving…', 'save', 0.45, { text: 'Saved', kind: 'save done', secs: 1.6 }); });
+
+  // ---------- views ----------
+  const btn = (act, label, { primary, danger, sub, id } = {}) =>
+    `<button type="button" class="twm-btn${primary ? ' primary' : ''}${danger ? ' danger' : ''}" data-act="${act}"${id ? ` data-id="${id}"` : ''}>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+
+  function html() {
+    if (view === 'title') {
+      const pk = state.hasSave() ? peekSave() : null, prob = storageProblem();
+      let sub = '';
+      if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : ''].filter(Boolean).join(', ');
+      else if (pk) sub = 'Saved game found';
+      return `<header class="twm-brand">${WAVE}<h1 id="twmH">Tidewright</h1><p>Sail out, fish the reef, and bring the catch home before dark.</p></header>
+        <div class="twm-panel">
+          ${pk ? btn('continue', 'Continue', { primary: true, sub }) : ''}
+          ${btn('new', 'New game', { primary: !pk })}
+          ${btn('settings', 'Settings')}
+          ${btn('controls', 'Controls')}
+          <p class="twm-msg" role="alert">${esc(status)}</p>
+          ${prob ? `<p class="twm-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
+        </div>
+        <p class="twm-foot">Press Esc or P in the game to pause.</p>`;
+    }
+    if (view === 'pause') {
+      const prob = storageProblem();
+      return `<header class="twm-brand">${WAVE}<h1 id="twmH">Paused</h1><p>${esc(state.clockText())}, ${esc(coins(state.g.money))}</p></header>
+        <div class="twm-panel">
+          ${btn('resume', 'Resume', { primary: true })}
+          ${btn('save', 'Save game')}
+          ${btn('controls', 'Controls')}
+          ${btn('settings', 'Settings')}
+          ${btn('quit', 'Quit to title')}
+          <p class="twm-msg" role="alert">${esc(status)}</p>
+          ${prob && !status ? `<p class="twm-note">Saving will fail because ${esc(prob)}.</p>` : ''}
+        </div>`;
+    }
+    if (view === 'controls') {
+      return `<div class="twm-bar"><h1 id="twmH">Controls</h1>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>
+        <div class="twm-grid">${CONTROLS.map(([h, rows]) => `<section class="twm-sec"><h2>${esc(h)}</h2>${rows.map(([k, t]) => `<div><dt>${k}</dt><dd>${esc(t)}</dd></div>`).join('')}</section>`).join('')}</div>`;
+    }
+    if (view === 'settings') {
+      return `<div class="twm-bar"><div><h1 id="twmH">Graphics settings</h1><p>The panel is open at the bottom right. Changes apply right away.</p></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
+    }
+    if (view === 'confirm-new') {
+      return `<header class="twm-brand"><h1 id="twmH">Start a new game?</h1></header>
+        <div class="twm-panel"><p class="twm-text">This replaces your saved game.</p>
+          ${btn('back', 'Keep my saved game', { primary: true })}
+          ${btn('new-yes', 'Replace it and start over', { danger: true })}</div>`;
+    }
+    if (view === 'confirm-quit') {
+      return `<header class="twm-brand"><h1 id="twmH">Save before quitting?</h1></header>
+        <div class="twm-panel"><p class="twm-text">Progress since your last save is lost if you quit without saving.</p>
+          ${btn('quit-save', 'Save and quit', { primary: true })}
+          ${btn('quit-now', 'Quit without saving', { danger: true })}
+          ${btn('back', 'Cancel')}
+          <p class="twm-msg" role="alert">${esc(status)}</p></div>`;
+    }
+    return '';
+  }
+
+  function render(focusAct) {
+    root.dataset.view = view; root.dataset.base = base;
+    col.innerHTML = html();
+    root.classList.toggle('on', open);
+    scroller.scrollTop = 0;
+    if (open) {
+      const target = (focusAct && col.querySelector(`[data-act="${focusAct}"]`)) || col.querySelector('.twm-btn');
+      if (target) target.focus({ preventScroll: true });
+    }
+  }
+  function go(v, focusAct) {
+    // leaving the settings view: close the graphics panel again if we were the ones who opened it
+    if (view === 'settings' && v !== 'settings') setSettingsPanel(settingsWasOpen);
+    status = ''; view = v;
+    if (v === 'settings') { settingsWasOpen = settingsPanelOpen(); setSettingsPanel(true); }
+    render(focusAct);
+  }
+
+  // ---------- graphics panel hand-off ----------
+  // settings.js has no open/close method, so we drive its gear button (its public DOM). Preferred: settings.setOpen(bool) and settings.isOpen.
+  const gear = () => document.getElementById('twgGear');
+  function settingsPanelOpen() {
+    if (settings && typeof settings.isOpen === 'boolean') return settings.isOpen;
+    if (settings && settings.settings && typeof settings.settings.open === 'boolean') return settings.settings.open;
+    const g = gear(); return !!g && g.getAttribute('aria-expanded') === 'true';
+  }
+  function setSettingsPanel(want) {
+    if (settings && typeof settings.setOpen === 'function') { settings.setOpen(want); return; }
+    if (settingsPanelOpen() !== want) { const g = gear(); if (g) g.click(); }
+  }
+
+  // ---------- actions ----------
+  function startPlaying() { open = false; onTitle = false; state.paused = false; root.classList.remove('on'); }
+  function closeMenu() {
+    if (!open || onTitle) return;
+    open = false; state.paused = resumeTo; status = ''; root.classList.remove('on');
+    if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
+  }
+  function openPause() {
+    if (open) return;
+    open = true; resumeTo = state.paused; state.paused = true; base = 'pause'; status = ''; view = 'pause'; render();
+  }
+  function toTitle() {
+    open = true; onTitle = true; state.paused = true; base = 'title'; status = ''; view = 'title'; render();
+  }
+  function manualSave() {
+    suppressSaved = true; let ok = false;
+    try { ok = state.save(); } finally { suppressSaved = false; }
+    if (ok) { status = ''; toast('Game saved', 'save done', 2.2); const m = col.querySelector('.twm-msg'); if (m) m.textContent = ''; return true; }
+    const t = saveFailText(storageProblem()); status = t; toast(t, 'bad', 6);
+    const m = col.querySelector('.twm-msg'); if (m) m.textContent = t;
+    return false;
+  }
+  function act(a) {
+    switch (a) {
+      case 'continue':
+        if (!state.load()) { status = 'The saved game could not be loaded. It may be damaged or from a newer version of the game.'; render('continue'); return; }
+        startPlaying(); if (api.onContinue) api.onContinue(); return;
+      case 'new': if (state.hasSave()) go('confirm-new', 'back'); else act('new-yes'); return;
+      case 'new-yes': state.newGame(); startPlaying(); if (api.onNewGame) api.onNewGame(); return;
+      case 'resume': closeMenu(); return;
+      case 'save': manualSave(); return;
+      case 'controls': go('controls', 'back'); return;
+      case 'settings': go('settings', 'back'); return;
+      case 'quit': go('confirm-quit', 'quit-save'); return;
+      case 'quit-save': if (manualSave()) { toTitle(); if (api.onQuit) api.onQuit(); } else { status = saveFailText(storageProblem()); render('quit-now'); } return;
+      case 'quit-now': toTitle(); if (api.onQuit) api.onQuit(); return;
+      case 'back': go(base, view === 'confirm-new' ? 'new' : view === 'confirm-quit' ? 'quit' : view); return;
+    }
+  }
+  function back() {
+    if (view === 'controls' || view === 'settings' || view === 'confirm-new' || view === 'confirm-quit') act('back');
+    else if (view === 'pause') closeMenu();
+  }
+
+  root.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-act]'); if (b) { root.classList.remove('kb'); act(b.dataset.act); } });
+  pauseBtn.addEventListener('click', () => { if (!open && canOpen()) openPause(); });
+  for (const n of [pauseBtn]) for (const t of ['pointerdown', 'mousedown', 'dblclick']) n.addEventListener(t, (e) => e.stopPropagation());
+
+  // ---------- keeping input apart from the game ----------
+  // Pointer: the overlay covers the canvas; its own events stop here. pointerup is left alone so a drag that began in the game still ends.
+  for (const t of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'touchstart']) root.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'contextmenu') e.preventDefault(); });
+  root.addEventListener('wheel', (e) => { e.stopPropagation(); if (view !== 'controls') e.preventDefault(); }, { passive: false });
+  root.addEventListener('mousemove', () => root.classList.remove('kb'));
+
+  const typing = (t) => t && t.closest && (t.closest('.twg') || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);
+  function focusables() { return Array.from(col.querySelectorAll('.twm-btn')); }
+  function move(d) {
+    const f = focusables(); if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    f[i < 0 ? (d > 0 ? 0 : f.length - 1) : (i + d + f.length) % f.length].focus({ preventScroll: false });
+  }
+  // Keys: keydown is swallowed for the game while a menu is open; keyup goes through so nothing sticks.
+  window.addEventListener('keydown', (e) => {
+    if (!open) {
+      if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && canOpen()) {
+        e.preventDefault(); e.stopImmediatePropagation(); openPause();
+      }
+      return;
+    }
+    if (e.code === 'F3') return;                                   // the graphics panel owns F3
+    if (typing(e.target) && e.code !== 'Escape') return;          // graphics panel controls handle their own keys (and stop them)
+    e.stopImmediatePropagation();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;               // browser shortcuts stay with the browser
+    const c = e.code;
+    root.classList.add('kb');
+    if (c === 'Escape') { e.preventDefault(); if (!e.repeat) { if (typing(e.target) && e.target.blur) e.target.blur(); back(); } return; }
+    if (c === 'KeyP') { e.preventDefault(); if (!e.repeat && view === 'pause') closeMenu(); return; }
+    if (c === 'Tab' && view === 'settings') return;               // let Tab walk through the graphics panel
+    if (view === 'controls' && (c === 'ArrowUp' || c === 'ArrowDown' || c === 'PageUp' || c === 'PageDown')) {
+      e.preventDefault(); scroller.scrollBy({ top: (c.endsWith('Up') ? -1 : 1) * (c.startsWith('Page') ? scroller.clientHeight * 0.8 : 60) }); return;
+    }
+    if (c === 'ArrowUp' || c === 'ArrowLeft' || (c === 'Tab' && e.shiftKey)) { e.preventDefault(); move(-1); return; }
+    if (c === 'ArrowDown' || c === 'ArrowRight' || c === 'Tab') { e.preventDefault(); move(1); return; }
+    if (c === 'Home' || c === 'End') { e.preventDefault(); const f = focusables(); if (f.length) f[c === 'Home' ? 0 : f.length - 1].focus(); return; }
+    if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') {
+      e.preventDefault(); if (e.repeat) return;
+      const a = document.activeElement;
+      if (a && a.dataset && a.dataset.act && root.contains(a)) act(a.dataset.act); else { const f = focusables(); if (f[0]) f[0].focus(); }
+      return;
+    }
+    if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
+  }, true);
+
+  render();
+  return api;
+}
