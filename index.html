@@ -97,6 +97,7 @@ import { createNet } from './net.js';
 import { createLobbyUI } from './lobby-ui.js';
 import { createCrew } from './crew.js';
 import { createRemotePlayers, localAvatarState } from './remote-players.js';
+import { createReefLife } from './reef-life.js';
 
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
@@ -135,6 +136,7 @@ const boatWorld = Object.assign(Object.create(world), {
 });
 const boat = createBoat(scene, ocean, boatWorld);
 const life = createSeaLife(scene, world);
+const reefLife = createReefLife({ scene, world, ocean, anchors: world.reefAnchors, camera });   // ambient reef creatures (not catchable)
 const state = createGameState();
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
@@ -282,6 +284,7 @@ function step(dt) {
     if (net.mode !== 'solo') crew.update(dt, clock.t, { keys: _noKeys, pressed: _noKeys });   // the shared boat keeps sailing while you are in a menu
     ocean.update(clock.t, focus); world.update(clock.t, focus);
     view(dt);
+    reefLife.update(dt, clock.t, player.position, 'helm');
     remote.update(dt);
     return;
   }
@@ -324,6 +327,7 @@ function step(dt) {
   world.update(t, focus);
   life.update(dt, t, player.position);
   view(dt);
+  reefLife.update(dt, t, player.position, player.mode);
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -426,7 +430,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
-window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote,
+window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

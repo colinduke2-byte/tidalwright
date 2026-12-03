@@ -3,6 +3,7 @@
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
+import { planReef, buildReef } from './reef.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -27,6 +28,7 @@ const HALF = 600, GRID = 500, WARP = 0.34;     // 1200 m square, dense near the 
 const REEF = { x: 60, z: -84, rx: 58, rz: 44 };
 const WRECK_DIR = new V3(0.82, 0, -0.57).normalize();
 const wreck = { x: 0, z: 0, h: -13.5, heading: 0, padR: 15 };
+let REEF_PLAN = null;   // reef.js: fore-reef shaping (crest, spurs and grooves, wall) and solid rock heads; set in createWorld
 
 // ---------- terrain height function ----------
 function coastS(x, z) { // signed distance to coast (negative inland), irregular with a cove to the south
@@ -75,7 +77,7 @@ function baseHeight(x, z) { // terrain without sand ripples and without the wrec
     const d = Math.abs(x - channelCx(z)), w = Math.exp(-(d / 17) * (d / 17)) * sm(-26, -66, z);
     h = mix(h, Math.min(h, -4.4 - 0.03 * (-z - 40) - 0.4 * N(x * 0.1, z * 0.1)), w);
   }
-  return h;
+  return REEF_PLAN ? REEF_PLAN.relief(x, z, h) : h;
 }
 function ripple(x, z, h) { // sand ripples, -1..1, strongest on the open shallows
   const d = -h; if (d < 0.3) return 0;
@@ -88,7 +90,8 @@ function padBlend(x, z, h) {
   const d = Math.hypot(x - wreck.x, z - wreck.z); if (d > wreck.padR + 8) return h;
   return mix(wreck.h, h, sm(wreck.padR - 6, wreck.padR + 8, d) * 0.98 + 0.0);
 }
-function groundAt(x, z) { const h = padBlend(x, z, baseHeight(x, z)); return h + 0.15 * ripple(x, z, h); }
+function terrainAt(x, z) { const h = padBlend(x, z, baseHeight(x, z)); return h + 0.15 * ripple(x, z, h); }
+function groundAt(x, z) { const h = terrainAt(x, z); return REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h; }   // terrain plus the reef's rock heads
 
 // ---------- terrain colours ----------
 const K = {
@@ -116,6 +119,7 @@ function paint(x, z, h, ny, out) {
     out.lerp(K.algae, rm * sm(0.35, 0.65, N(x * 0.08 + 3, z * 0.08)) * 0.55);
   }
   const sg = seagrassMask(x, z) * sm(1.0, 2.0, d) * (1 - sm(6, 8, d)); if (sg > 0) out.lerp(K.sgFloor, sg * 0.75);
+  if (REEF_PLAN) REEF_PLAN.paint(x, z, h, ny, out);
   out.lerp(K.deep, sm(5, 24, d) * 0.85);
   out.lerp(K.wet, 1 - sm(0.0, 0.8, d));
   out.lerp(_o.copy(K.rubble).lerp(K.deepRock, sm(6, 22, d)), sm(0.9, 0.7, ny) * 0.8);
@@ -125,7 +129,7 @@ function paint(x, z, h, ny, out) {
 function buildTerrain() {
   const n = GRID + 1, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), cs = new Float32Array(n);
   for (let i = 0; i < n; i++) { const u = (i / GRID) * 2 - 1; cs[i] = HALF * (WARP * u + (1 - WARP) * u * u * u); }
-  for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++, p += 3) { pos[p] = cs[i]; pos[p + 2] = cs[j]; pos[p + 1] = groundAt(cs[i], cs[j]); }
+  for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++, p += 3) { pos[p] = cs[i]; pos[p + 2] = cs[j]; pos[p + 1] = terrainAt(cs[i], cs[j]); }
   const idx = new Uint32Array(GRID * GRID * 6);
   for (let j = 0, k = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
     const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
@@ -388,66 +392,7 @@ function buildProps(spots) {
 
 // ---------- underwater scenery geometry ----------
 const gray = (v) => new THREE.Color().setRGB(v, v, v);
-const CORAL_COLS = ['#ff5f8a', '#ff9a3c', '#b45cf5', '#19c9bb', '#ffd24a', '#ff6a4d', '#f55cc4', '#3fd8c4'].map((h) => C(h).multiplyScalar(1.25));
-function branchCoral(seed) {
-  const b = new Builder(seed), r = b.rng, tc = new THREE.Color();
-  const grow = (p, dir, len, rad, depth) => {
-    const e = p.clone().addScaledVector(dir, len);
-    b.add(tubeGeo([p, e], [rad, rad * 0.7], 4, true), null, (v) => gray(0.8 + Math.min(0.6, v.y * 0.3)), { jitter: 0.1 });
-    if (depth > 0) for (let i = 0, n = 2 + (r() < 0.35 ? 1 : 0); i < n; i++) {
-      const d = dir.clone().add(new V3((r() - 0.5) * 1.3, (r() - 0.3) * 0.4, (r() - 0.5) * 1.3)).normalize(); d.y = Math.max(d.y, 0.3);
-      grow(e, d.normalize(), len * 0.75, rad * 0.72, depth - 1);
-    }
-  };
-  for (let i = 0; i < 3; i++) { const a = i * 2.1 + r(); grow(new V3(Math.sin(a) * 0.12, -0.05, Math.cos(a) * 0.12), new V3(Math.sin(a) * 0.5, 1, Math.cos(a) * 0.5).normalize(), 0.62, 0.12, 3); }
-  return b.geometry();
-}
-function fingerCoral(seed) {
-  const b = new Builder(seed), r = b.rng;
-  for (let i = 0; i < 9; i++) {
-    const a = r() * TAU, d = 0.05 + r() * 0.5, h = 0.5 + r() * 0.9, bx = Math.sin(a) * d, bz = Math.cos(a) * d, lean = (r() - 0.5) * 0.4;
-    b.add(tubeGeo([new V3(bx, -0.05, bz), new V3(bx + lean * 0.5, h * 0.5, bz), new V3(bx + lean, h, bz + lean * 0.3)], [0.14, 0.13, 0.11], 5, true), null, (v) => gray(0.85 + Math.min(0.55, v.y * 0.5)), { jitter: 0.12 });
-  }
-  return b.geometry();
-}
-function tableCoral(seed) {
-  const b = new Builder(seed);
-  b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0.05, 0.4, 0), new V3(0, 0.8, 0)], [0.28, 0.2, 0.2], 6, false), null, gray(0.6));
-  for (const [y, rr] of [[0.8, 1.0], [1.12, 0.62]]) {
-    const g = new THREE.CylinderGeometry(rr, rr * 0.78, 0.16, 14, 1), p = g.attributes.position, v = new V3();
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.13 * Math.sin(a * 5 + y * 3) + 0.07 * Math.sin(a * 9); v.x *= k; v.z *= k; v.y += 0.06 * Math.sin(a * 4) * Math.hypot(v.x, v.z); p.setXYZ(i, v.x, v.y, v.z); }
-    b.add(g, mat(0, y, 0), (q) => gray((0.72 + 0.35 * Math.hypot(q.x, q.z) / rr + 0.18 * Math.sin(Math.atan2(q.z, q.x) * 12 + Math.hypot(q.x, q.z) * 6)) * (q.y > y + 0.04 ? 1 : 0.45)), { jitter: 0.08 });
-  }
-  return b.geometry();
-}
-const groove = (x, z) => Math.sin(10 * N(x * 1.4 + 2, z * 1.4));
-function brainCoral() {
-  const b = new Builder(4), g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(1 + 0.07 * groove(v.x, v.z)); v.y = Math.max(v.y * 0.62, -0.08); p.setXYZ(i, v.x, v.y, v.z); }
-  b.add(g, null, (q) => gray(0.72 + 0.4 * groove(q.x, q.z) + 0.15 * q.y));
-  return b.geometry();
-}
-function seaFan() {
-  const b = new Builder(6), R = 5, A = 18, pos = [];
-  const P = (i, j) => { const a = (j / A - 0.5) * 2.4, r = i / R * 1.0; return new V3(Math.sin(a) * r * 1.15, 0.3 + Math.cos(a) * r, 0.1 * Math.sin(r * 7 + a * 3)); };
-  const cf = (v) => { const a = Math.atan2(v.x, v.y - 0.3), ray = Math.abs(Math.sin(a * 9 * 1.0 * (2.4 / 2.4) * 0.5 * 2)) ; return gray(0.45 + 0.8 * Math.pow(ray, 0.6)); };
-  for (let i = 1; i <= R; i++) for (let j = 0; j < A; j++) {
-    if (i === 1) { pos.push(new V3(0, 0.3, 0), P(i, j), P(i, j + 1)); continue; }
-    const a = P(i - 1, j), c = P(i, j), d = P(i, j + 1), e = P(i - 1, j + 1); pos.push(a, c, d, a, d, e);
-  }
-  b.add(new THREE.BufferGeometry().setFromPoints(pos), null, cf, { double: true });
-  b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0, 0.35, 0)], [0.07, 0.05], 4, false), null, gray(0.6));
-  return b.geometry();
-}
-function anemone() {
-  const b = new Builder(8), r = b.rng;
-  b.add(new THREE.CylinderGeometry(0.2, 0.28, 0.3, 8).translate(0, 0.1, 0), null, gray(0.5));
-  for (const [n, rad, h] of [[7, 0.06, 0.55], [12, 0.15, 0.5]]) for (let i = 0; i < n; i++) {
-    const a = i / n * TAU + r(), dx = Math.sin(a), dz = Math.cos(a), hh = h * (0.8 + r() * 0.4);
-    b.add(tubeGeo([new V3(dx * rad, 0.2, dz * rad), new V3(dx * (rad + 0.1), 0.2 + hh * 0.55, dz * (rad + 0.1)), new V3(dx * (rad + 0.2), 0.2 + hh, dz * (rad + 0.2))], [0.045, 0.036, 0.02], 4, true), null, (v) => gray(0.7 + (v.y - 0.2) * 1.4));
-  }
-  return b.geometry();
-}
+// Coral, sponges, anemones and reef rock live in reef.js.
 function seagrassClump() {
   const b = new Builder(10), r = b.rng, dark = C('#3b8a52'), light = C('#a9e47c'), tc = new THREE.Color();
   for (let i = 0; i < 9; i++) {
@@ -560,10 +505,12 @@ const pick = (rng, arr) => arr[(rng() * arr.length) | 0];
 
 export function createWorld(scene) {
   const rng = mulberry(2024), root = new THREE.Group(); root.name = 'world'; scene.add(root);
+  REEF_PLAN = null;
   // wreck site: walk out from the reef centre until the drop-off reaches ~13.5 m, then lay the hull along the contour
   for (let d = 30; d < 300; d += 1) { const x = REEF.x + WRECK_DIR.x * d, z = REEF.z + WRECK_DIR.z * d; if (baseHeight(x, z) < -13.5) { wreck.x = x; wreck.z = z; break; } }
   wreck.h = baseHeight(wreck.x, wreck.z);
   { const gx = baseHeight(wreck.x + 2, wreck.z) - baseHeight(wreck.x - 2, wreck.z), gz = baseHeight(wreck.x, wreck.z + 2) - baseHeight(wreck.x, wreck.z - 2); wreck.heading = Math.atan2(-gz, gx); }
+  REEF_PLAN = planReef({ REEF, wreck, baseHeight, reefMask });   // after the wreck is sited, so it stays where it was
 
   root.add(buildTerrain());
 
@@ -587,27 +534,14 @@ export function createWorld(scene) {
   // underwater instanced scenery
   const solid = makeToonMaterial({ vertexColors: true, key: 'tw-solid' }), solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'tw-solid2' });
   const nearDock = (x, z) => Math.abs(x - dock.x) < 5 && z < dock.zroot + 2 && z > dock.zend - 4;
-  const reefReg = { x: REEF.x, z: REEF.z, rx: REEF.rx * 1.25, rz: REEF.rz * 1.25 }, wide = { x: 0, z: -20, rx: 300, rz: 290 };
+  const wide = { x: 0, z: -20, rx: 300, rz: 290 };
   const wr = { x: wreck.x, z: wreck.z, rx: 13, rz: 13 };
-  const cluster = (x, z, k) => sm(0.0, 0.5, N(x * 0.085 + k, z * 0.085 - k * 2));
-  const coralOK = (x, z, h, lo, hi, p) => { const d = -h, m = reefMask(x, z); return d > lo && d < hi && !nearDock(x, z) && rng() < m * p * (0.06 + 0.94 * cluster(x, z, lo)); };
-  const mk = (extra) => (x, z, h) => ({ ry: rng() * TAU, s: 0.8 + rng() * 0.9, c: pick(rng, CORAL_COLS), ...(extra ? extra() : {}) });
   const add = (mesh) => { root.add(mesh); return mesh; };
-  add(instanced(branchCoral(21), solid, scatter(700, rng, reefReg, (x, z, h) => coralOK(x, z, h, 2.0, 9.5, 0.95) && mk(() => ({ s: 0.8 + rng() * 1.0 }))(x, z, h))));
-  const bommie = (lo, hi, p) => (x, z, h) => { const d = -h; return d > lo && d < hi && !nearDock(x, z) && rng() < p * sm(0.1, 0.5, N(x * 0.05 + 8, z * 0.05)) && reefMask(x, z) < 0.5 ? { ry: rng() * TAU, s: 0.6 + rng() * 0.8, c: pick(rng, CORAL_COLS) } : null; };
-  const flatReg = { x: 30, z: -50, rx: 230, rz: 230 };
-  add(instanced(branchCoral(24), solid, scatter(110, rng, flatReg, bommie(2, 9, 0.5), 200)));
-  add(instanced(fingerCoral(22), solid, scatter(330, rng, reefReg, (x, z, h) => coralOK(x, z, h, 1.5, 8, 0.9) && mk(() => ({ s: 0.8 + rng() * 0.9 }))(x, z, h))));
-  add(instanced(tableCoral(23), solid, scatter(120, rng, reefReg, (x, z, h) => coralOK(x, z, h, 4, 11, 0.9) && mk(() => ({ s: 1.0 + rng() * 1.1, tilt: (rng() - 0.5) * 0.2, c: pick(rng, [C('#ff9f45'), C('#22c7bb'), C('#b86bf0'), C('#ffd166'), C('#ff6f91')]) }))(x, z, h))));
-  add(instanced(brainCoral(), solid, scatter(240, rng, reefReg, (x, z, h) => coralOK(x, z, h, 1.5, 8, 0.8) && mk(() => ({ s: 0.6 + rng() * 0.9, sx: 1 + rng() * 0.4, c: pick(rng, [C('#e8b25a'), C('#6fd3a8'), C('#f08fb0'), C('#c49be8'), C('#e6d36b')]) }))(x, z, h))));
-  const fanCols = [C('#ff5d7a'), C('#c04dd8'), C('#ff9340'), C('#ffd166')];
-  const fanItems = scatter(200, rng, reefReg, (x, z, h) => coralOK(x, z, h, 4.5, 14, 0.8) && mk(() => ({ s: 0.8 + rng() * 0.8, c: pick(rng, fanCols), sink: 0.02 }))(x, z, h))
-    .concat(scatter(70, rng, wr, (x, z, h) => ({ ry: rng() * TAU, s: 0.9 + rng() * 0.9, c: pick(rng, fanCols), sink: 0.02 })));
-  add(instanced(seaFan(), solid2, fanItems));
-  const anCols = [C('#ff6fb0'), C('#b57dff'), C('#3fe0c8'), C('#ff9f45')];
-  add(instanced(anemone(), swayMaterial('tw-anem', 1.4, 2.2), scatter(200, rng, reefReg, (x, z, h) => coralOK(x, z, h, 1.5, 8, 0.9) && mk(() => ({ s: 0.7 + rng() * 0.8, c: pick(rng, anCols) }))(x, z, h)).concat(scatter(25, rng, wr, () => ({ ry: rng() * TAU, s: 0.8 + rng(), c: pick(rng, anCols) }))), { cast: false }));
+  // the reef: rock heads, arch, cave, wall ledges and ~20 kinds of coral and reef dwellers (reef.js)
+  const reef = buildReef(REEF_PLAN, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx });
+  root.add(reef.group);
   const rockCols = ['#8a8f99', '#9a9488', '#767f8c', '#a89c8a', '#6e7a80'].map(C);
-  const rocks = scatter(380, rng, wide, (x, z, h) => { const d = -h, m = reefMask(x, z); if (d < 0.4 || d > 24 || nearDock(x, z) || rng() > 0.12 + m * 0.8) return null; return { ry: rng() * 6, s: 0.4 + Math.pow(rng(), 3) * 2.4 * (0.6 + m), sy: 0.6 + rng() * 0.5, c: pick(rng, rockCols), sink: 0.3 }; }, 140)
+  const rocks = scatter(380, rng, wide, (x, z, h) => { const d = -h, m = reefMask(x, z); if (d < 0.4 || d > 24 || nearDock(x, z) || rng() > 0.12 + m * 0.25) return null; return { ry: rng() * 6, s: 0.4 + Math.pow(rng(), 3) * 2.4 * (0.6 + m), sy: 0.6 + rng() * 0.5, c: pick(rng, rockCols), sink: 0.3 }; }, 140)
     .concat(scatter(100, rng, wr, (x, z) => ({ ry: rng() * 6, s: 0.3 + rng() * 0.8, sy: 0.7, c: pick(rng, rockCols), sink: 0.3 })));
   add(instanced(new Builder(31).add(blobGeo(1, 0.3, 3.3, -0.4), null, (v) => lerpC(gray(0.78), gray(1.1), v.y * 0.7 + 0.3, _o)).geometry(), solid, rocks));
   add(instanced(shellGeo(), solid, scatter(300, rng, { x: 0, z: -10, rx: 180, rz: 180 }, (x, z, h) => { if (h > 0.6 || h < -3.6 || nearDock(x, z) || rng() > 0.35) return null; return { ry: rng() * 6, s: 0.22 + rng() * 0.2, c: pick(rng, [C('#fff0e0'), C('#ffc9b0'), C('#f7a8c0'), C('#ffd9a0'), C('#e6d8ff')]), sink: 0.0, tilt: (rng() - 0.5) * 0.4 }; }, 200), { cast: false }));
@@ -621,8 +555,12 @@ export function createWorld(scene) {
 
   // spawn: ~45 m off the end of the dock, heading along the island (east)
   const spawn = { x: dock.x - 3, z: dock.zend - 45, heading: 1.15 };
+  let lastT = 0;
   const api = {
-    spawn, groundAt, update(t) { const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2; },
+    spawn, groundAt, update(t, focus) {
+      const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2;
+      const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t; reef.update(dt, focus);   // focus = the diver when on foot
+    },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },
     hut: { x: hut.x, z: hut.z }, fire: { x: fire.x, z: fire.z }, channelCx,
@@ -633,6 +571,8 @@ export function createWorld(scene) {
     // Exact dock deck top height and extents; `segments` lists the exact rectangles (narrow walkway + wider head).
     dockDeck: { x0: deck.x0, x1: deck.x1, z0: deck.z0, z1: deck.z1, y: deck.y, segments: deck.segments },
     // Standing surface height: the dock deck top where on the dock, otherwise the terrain.
+    // Reef (reef.js): anchors for reef life, 3D rock the height field cannot hold (arch, cave, ledges, overhangs) and stats.
+    reefAnchors: reef.anchors, reefColliders: reef.colliders, reefCollide: reef.collide, reefStats: reef.stats, reefApi: reef,
     walkHeight(x, z) { for (const s of deck.segments) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return deck.y; return groundAt(x, z); },
   };
   return api;
