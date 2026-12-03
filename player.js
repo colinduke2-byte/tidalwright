@@ -217,6 +217,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     forceUp: false, scareT: 0, nearT: 0, transit: null, lastMode: 'helm', blendT: 0,
     yawRate: 0, accF: 0, lastHs: 0, stepHalf: 0, strokeHalf: 0, bubbleT: 2, hitT: 0, lowAirSaid: false, wade: 0, slope: 0,
     grounded: true, glide: 0, action: null, dockClimb: false,
+    boardAt: { x: 0, y: 0.8, z: -2.15 },   // target of a transit to mode 'crew', in boat space
   };
   const pose = { pelvisY: 0.86, pitch: 0, roll: 0, twist: 0, neck: 0,
     aLx: 0, aLz: 0.08, aRx: 0, aRz: -0.08, eL: -0.15, eR: -0.15, lLx: 0, lRx: 0, kL: 0.05, kR: 0.05, lLz: 0, lRz: 0 };
@@ -338,6 +339,12 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     get reloading() { return st.reloadT > 0; },
     mouse, message: '', messageAt: -99, near: { boat: false, shore: false, shoreFast: false, deep: false, dock: false, use: null },
     prompt: '',                                         // what E does right now ('' if nothing), for the HUD
+    // Co-op hooks, all set by crew.js and unused in solo. Mode 'crew' = aboard and on your feet (not seated).
+    seat: { x: 0, z: -2.15 },                           // where mode 'helm' sits, in boat space (the helm; crew.js moves it for the sails seat)
+    onInteract: null,                                   // (t) => true if crew.js handled E
+    onNear: null,                                       // () => called after `near` and `prompt` are refreshed, to adjust the prompt
+    crewMove: null,                                     // (dt, t, input, want, position, velocity) => yaw change; moves us on the deck in mode 'crew'
+    board,                                              // (toMode, lx, lz, ly): hop or climb aboard to a spot given in boat space
     aimTarget: A.target, aimLocked: false, aimInReach: false,   // where a throw would go; valid while charge > 0
     breathWarn: false, captain,
     say(text, t) { player.message = text; player.messageAt = t ?? player._t ?? 0; },
@@ -385,7 +392,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // A scripted move (step ashore, climb aboard, climb the dock, jump in). kind: 'hop' | 'climb'.
   function startTransit(toMode, x, y, z, dur, arc, kind = 'hop') {
     st.transit = { toMode, fx: position.x, fy: position.y, fz: position.z, x, y, z, t: 0, dur, arc, kind };
-    if (player.mode === 'helm') { setMode('walk'); position.set(st.transit.fx, st.transit.fy, st.transit.fz); }
+    if (player.mode === 'helm' || player.mode === 'crew') { setMode('walk'); position.set(st.transit.fx, st.transit.fy, st.transit.fz); }
     st.charging = false; st.wantCharge = false;
   }
 
@@ -393,20 +400,23 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // Boat actions first (step ashore, jump overboard, board), then the dock climb, then anything registered with state.
   function interact(t) {
     const m = player.mode, N = player.near;
-    if (m === 'helm') {
-      boatLocal(0, -2.15, _b); position.set(_b.x, boat.position.y + 0.8, _b.z);
+    if (player.onInteract && player.onInteract(t)) return;
+    if (m === 'helm' || m === 'crew') {
+      if (m === 'helm') { boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + 0.8, _b.z); }
+      else { _b.x = position.x; _b.z = position.z; }
       if (N.shore) {
         st.yaw = player.facing = Math.atan2(_land.x - _b.x, _land.z - _b.z); ch.root.rotation.y = st.yaw;
         startTransit('walk', _land.x, _land.y, _land.z, 0.55, 0.8);
       } else {
-        const side = 1, h = boat.heading;
+        const h = boat.heading;   // from the helm over the port side; from the deck over the nearer side
+        const side = m === 'crew' && (position.x - boat.position.x) * Math.cos(h) - (position.z - boat.position.z) * Math.sin(h) < 0 ? -1 : 1;
         const tx = _b.x + Math.cos(h) * 2.2 * side, tz = _b.z - Math.sin(h) * 2.2 * side;
         st.yaw = player.facing = h + Math.PI / 2; ch.root.rotation.y = st.yaw;
         startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.1, tz, 0.6, 1.0);
         player.say('Over the side. Swim back to the boat and press E to climb aboard.', t);
       }
     } else if (N.boat) {
-      boatLocal(0, -2.15, _b);
+      boatLocal(player.seat.x, player.seat.z, _b);
       const d = Math.hypot(_b.x - position.x, _b.z - position.z), wet = m !== 'walk';
       startTransit('helm', _b.x, boat.position.y + 0.8, _b.z, wet ? 0.55 + d * 0.08 : 0.5, wet ? 0.45 : 0.7, wet ? 'climb' : 'hop');
       if (wet) ring(position.x, position.z, t, 0.3, 1.3, 0.8);
@@ -418,15 +428,25 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       N.use.use();
     }
   }
+  // crew.js: hop (from land) or climb (from the water) aboard, to the spot (lx, lz) in boat space, ly above the boat's origin.
+  function board(toMode, lx, lz, ly = 0.8) {
+    if (st.transit) return;
+    st.boardAt.x = lx; st.boardAt.y = ly; st.boardAt.z = lz;
+    boatLocal(lx, lz, _b);
+    const d = Math.hypot(_b.x - position.x, _b.z - position.z), wet = player.mode !== 'walk';
+    startTransit(toMode, _b.x, boat.position.y + ly, _b.z, wet ? 0.55 + d * 0.08 : 0.5, wet ? 0.45 : 0.7, wet ? 'climb' : 'hop');
+    if (wet) ring(position.x, position.z, player._t, 0.3, 1.3, 0.8);
+  }
 
   function refreshNear() {
     const N = player.near, m = player.mode;
     N.dock = false; N.use = null;
-    if (m === 'helm') {
+    if (m === 'helm' || m === 'crew') {
       N.boat = false;
       const land = findLanding(_land);
       N.shore = land && Math.abs(boat.speed) < 1.5; N.shoreFast = land && !N.shore;
       player.prompt = N.shore ? 'E step ashore' : 'E jump overboard';
+      if (player.onNear) player.onNear();
       return;
     }
     N.shore = N.shoreFast = false;
@@ -434,6 +454,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (m === 'swim' && deckRects.length) N.dock = nearestDeck(position.x, position.z, 0.5, _d) < 2.4;   // within about 1.9 m of any deck edge
     if (!N.boat && !N.dock && m !== 'dive' && state?.nearestInteractable) N.use = state.nearestInteractable(position.x, position.z) ?? null;
     player.prompt = N.boat ? 'E board the boat' : N.dock ? 'E climb onto the dock' : N.use ? (N.use.label ?? 'E use') : '';
+    if (player.onNear) player.onNear();
   }
 
   // ---------------- spear ----------------
@@ -990,7 +1011,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.transit) {
       const T = st.transit; T.t += dt;
       const u = clamp(T.t / T.dur, 0, 1), e = smooth(u);
-      if (T.toMode === 'helm') { boatLocal(0, -2.15, _b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + 0.8; }
+      if (T.toMode === 'helm') { boatLocal(player.seat.x, player.seat.z, _b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + 0.8; }
+      else if (T.toMode === 'crew') { boatLocal(st.boardAt.x, st.boardAt.z, _b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + st.boardAt.y; }
       if (T.kind === 'climb') {   // up first, then over the edge
         const eu = smooth(clamp(u / 0.7, 0, 1)), eh = smooth(clamp((u - 0.25) / 0.75, 0, 1));
         position.set(lerp(T.fx, T.x, eh), lerp(T.fy, T.y, eu) + Math.sin(Math.PI * u) * T.arc, lerp(T.fz, T.z, eh));
@@ -1013,7 +1035,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (pressed.has('KeyE')) { interact(t); if (st.transit) { animate(0, t); return; } }
 
     if (player.mode === 'helm') {
-      boatLocal(0, -2.15, _b); position.set(_b.x, boat.position.y + 0.8, _b.z);
+      boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + 0.8, _b.z);
       player.facing = st.yaw = boat.heading;
       st.charging = false; st.wantCharge = false; spear.visible = false; tether.visible = false; aimG.visible = false;
       if (spearSt.state !== 'hand') { spearSt.state = 'hand'; if (spearSt.fishMesh) spearSt.fishMesh.visible = false; spearSt.hit = null; }
@@ -1043,14 +1065,18 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const want = moveInput(input, _wantV);
     const yaw0 = st.yaw;
     if (player.mode === 'walk') updateWalk(dt, t, input, want);
+    else if (player.mode === 'crew') {   // on deck: crew.js moves us with the boat
+      st.yaw += (player.crewMove && player.crewMove(dt, t, input, want, position, velocity)) || 0;
+      st.wade = 0; st.slope = 0; st.grounded = true; st.vy = 0;
+    }
     else updateSwim(dt, t, input, want);
 
     // facing: toward the aim while charging (or fishing), otherwise toward the stick
     const mode = player.mode;
     if (st.charging) st.yaw += wrap(Math.atan2(A.dir.x, A.dir.z) - st.yaw) * damp(16, dt);
     else if (input.faceAim && player.tool === 'rod' && player.aim) st.yaw += wrap(Math.atan2(player.aim.x - position.x, player.aim.z - position.z) - st.yaw) * damp(14, dt);
-    else if (want.lengthSq() > 0.01 && !(mode === 'walk' && input.locked)) {
-      st.yaw += wrap(Math.atan2(want.x, want.z) - st.yaw) * damp(mode === 'walk' ? WALK_TURN * (1 - 0.4 * st.wade) : mode === 'swim' ? SWIM_TURN : DIVE_TURN, dt);
+    else if (want.lengthSq() > 0.01 && !((mode === 'walk' || mode === 'crew') && input.locked)) {
+      st.yaw += wrap(Math.atan2(want.x, want.z) - st.yaw) * damp(mode === 'walk' || mode === 'crew' ? WALK_TURN * (1 - 0.4 * st.wade) : mode === 'swim' ? SWIM_TURN : DIVE_TURN, dt);
     }
     st.yaw = wrap(st.yaw);
     if (dt > 0) st.yawRate += (wrap(st.yaw - yaw0) / dt - st.yawRate) * damp(10, dt);

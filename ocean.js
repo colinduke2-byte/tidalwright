@@ -661,6 +661,10 @@ export function createBoat(scene, ocean, world) {
     // (update's input.crewed === false does the same for one call). autoTrim: true = the sheet trims itself
     // whenever W/S are not held.
     crewed: true, autoTrim: false,
+    // puppet (crew.js, co-op guests): null, or { x, z, h, spd, sheet, hoist, yawRate }. While set, the host sails her:
+    // update() takes position, heading, speed and sheet from it instead of sailing, and still draws rig, heel, swell and wake.
+    puppet: null,
+    get yawRate() { return st.yawRate; },         // rad/s, for the host's snapshot of the boat
     get sheet() { return st.sheet; }, set sheet(v) { st.sheet = clamp(+v || 0, SHEET_MIN, SHEET_MAX); },   // boom limit, rad
     get heel() { return st.heel; },
     get luffing() { return st.luff; },            // 0..1, how hard the sails are flapping
@@ -676,6 +680,8 @@ export function createBoat(scene, ocean, world) {
       const crewed = boat.crewed && input?.crewed !== false;
       const rudder = crewed ? clamp(input?.rudder || 0, -1, 1) : 0, trim = crewed ? clamp(input?.trim || 0, -1, 1) : 0;
       st.hoist = clamp(st.hoist + (crewed ? dt : -dt) / HOIST_TIME, 0, 1);
+      const pup = boat.puppet;
+      if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; if (pup.hoist >= 0) st.hoist = clamp(pup.hoist, 0, 1); }
       const hoist = st.hoist * st.hoist * (3 - 2 * st.hoist);
       const wind = windOf(t);
       const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading), lx = fz, lz = -fx;   // forward, port
@@ -700,6 +706,7 @@ export function createBoat(scene, ocean, world) {
       }
       st.ideal += (ideal - st.ideal) * Math.min(1, dt * 6);
       if (boat.autoTrim && crewed && trim === 0) st.sheet += clamp(st.ideal - st.sheet, -0.5 * SHEET_RATE * dt, 0.5 * SHEET_RATE * dt);
+      if (pup) st.sheet = clamp(+pup.sheet || SHEET_MIN, SHEET_MIN, SHEET_MAX);
       const boomAngle = Math.min(st.sheet, Math.abs(awa));
       sailForces(aws, awa, boomAngle, power * hoist, F);
       const drive = F.drive * (Number.isFinite(boat.driveMult) ? boat.driveMult : 1);
@@ -732,12 +739,13 @@ export function createBoat(scene, ocean, world) {
       if (Math.abs(twa) < NO_GO_IN + 0.1 && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
       st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5);
       boat.heading += st.yawRate * dt;
+      if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; st.lee = 0; }
 
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
       const nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
-      for (const o of [3.5, 0, -3.1]) if (!hit && groundAt(nx + fx * o, nz + fz * o) > -0.8) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      for (const o of [3.5, 0, -3.1]) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -0.8) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);
@@ -747,6 +755,7 @@ export function createBoat(scene, ocean, world) {
         if (boat.speed * hit > 0) boat.speed *= st.bump <= 0 ? -0.35 : 0;
         st.lee = 0; st.bump = 0.6;
       } else { pos.x = nx; pos.z = nz; }
+      if (pup) { pos.x = pup.x; pos.z = pup.z; }
 
       // Buoyancy: sample the swell under the hull and spring toward it.
       const hB = ocean.heightAt(pos.x + fx * 3.0, pos.z + fz * 3.0, t), hS = ocean.heightAt(pos.x - fx * 2.8, pos.z - fz * 2.8, t);

@@ -1,0 +1,21 @@
+import { open } from './lib.mjs';
+const { browser, page, logs } = await open('mode=walk&play=1&px=22&pz=-16', { width: 1280, height: 720 }, ['--js-flags=--expose-gc']);
+await page.evaluate(async () => {
+  const { walkPath } = await import('/tests/avatars/fakenet.js');
+  const { world, scene, camera } = __tw;
+  const mk = (id, pal, tool) => ({ peer: id, isMe: false, name: id, pal, p: { sent: 1e6, pl: { m: 'walk', x: 22, y: 2, z: -16, f: 0, vx: 3, vz: 0, tool, seat: null, a: tool === 'rod' ? { rs: 6, rt: 0.7, rf: 2, bx: 22, by: 0, bz: -30 } : { c: 0.5 } } } });
+  window.__peers = [mk('p1', 'coral', 'spear'), mk('p2', 'moss', 'rod'), mk('p3', 'dusk', 'spear')];
+  const { createRemotePlayers } = await import('/remote-players.js');
+  window.__rp = createRemotePlayers({ scene, net: { peers: () => window.__peers }, ocean: __tw.ocean, world, boat: __tw.boat, camera });
+  window.__tick = (n) => { for (let i = 0; i < n; i++) { for (const p of window.__peers) { p.p.sent += 16.67; p.p.pl.x += 0.05; p.p.pl.z += 0.01; p.p.pl.f += 0.001; } window.__rp.update(1 / 60); } };
+  window.__tick(300);
+});
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('HeapProfiler.enable');
+await cdp.send('HeapProfiler.startSampling', { samplingInterval: 128, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+await page.evaluate(() => window.__tick(4000));
+const { profile } = await cdp.send('HeapProfiler.stopSampling');
+const agg = new Map();
+(function walk(n) { const self = n.selfSize; if (self) { const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`; agg.set(k, (agg.get(k) || 0) + self); } n.children.forEach(walk); })(profile.head);
+console.log([...agg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${(v / 4000).toFixed(0).padStart(6)} B/frame  ${k}`).join('\n'));
+await browser.close();

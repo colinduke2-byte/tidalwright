@@ -91,6 +91,8 @@ import { createSky } from './sky.js';
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
+import { createBoatMarker } from './boat-marker.js';
+import { createMap } from './map.js';
 
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
@@ -138,7 +140,12 @@ const settings = createSettings({ renderer, scene, sun, camera });
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
 const market = createMarket({ scene, world, state, camera, boat });
 const inv = createInventoryUI({ state, player, boat, log });
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) });
+let map = null;   // created below; the pause menu must not open on the Esc that closes the map
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) });
+const boatMarker = createBoatMarker({ scene, camera, boat, player });
+map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
+  canOpen: () => !menu.isOpen && !market.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
+  onOpen: () => { keys.clear(); pressed.clear(); } });
 const SPAWN = { x: boat.position.x, z: boat.position.z, heading: boat.heading };
 function resetWorld() {
   boat.position.set(SPAWN.x, 0, SPAWN.z); boat.heading = SPAWN.heading; boat.speed = 0;
@@ -238,13 +245,13 @@ function hintFor() {
   if (m === 'helm') {
     const e = N.shore ? `${K('E')} step ashore` : N.shoreFast ? 'slow down to step ashore' : `${K('E')} jump overboard`;
     const fish = rod ? (Math.abs(boat.speed) < 1 ? ` · ${act}` : ' · slow to fish') : '';
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('Esc')} menu`;
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${K('Esc')} menu`;
   }
   const board = '';
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
   if (m === 'walk') {
     if (fishOn) return `Fishing: ${K('Left mouse')} to hook and reel · ${K('Esc')} reel in`;
-    return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('Esc')} menu`;
+    return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${K('Esc')} menu`;
   }
   const spear = rod ? `${K('1')} spear` : act;
   if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} fast · ${K('C')} dive · ${spear}${board}`;
@@ -389,6 +396,8 @@ function frame(now) {
   updateUI(dt);
   settings.update(dt);
   inv.update(dt);
+  boatMarker.update(dt);
+  map.update(dt);
   menu.update(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -396,7 +405,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
-window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky,
+window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

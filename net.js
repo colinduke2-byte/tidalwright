@@ -1,0 +1,503 @@
+// Tidewright co-op session: host / join with a short code, presence publishing, requests to the host, peer liveness.
+// Contract: docs/PHASE2.md. Transport: net-transport.js (artifact room capability, or ?net=local for the fake).
+//
+// const net = await createNet({ state });   // resolves at once; never throws; solo when no transport
+// net.available / net.ready (Promise<bool>, settles once we know) / net.mode / net.selfPeer / net.code
+// net.host({ name, pal }) -> Promise<{ ok, code, reason }>
+// net.join(code, { name, pal }) -> Promise<{ ok, reason }>
+// net.leave()
+// net.setPresence(patch)    merge top-level fields into own presence; published coalesced at about 18 Hz
+// net.peers()               others in the session: [{ peer, isMe, role, name, pal, p, recvAt, conn }] (same array until it changes)
+// net.hostPresence()        latest host presence (sanitized) or null; on the host, its own presence
+// net.request(kind, args)   queue a request for the host; returns its id. Resent (it rides in presence) until acked.
+//                           On the host itself (and in solo) the request goes straight to onRequest with peer = net.selfPeer || 'self'.
+// net.onRequest(fn)         host: fn(peer, req) once per req id per peer. Return value ignored; net acks.
+// net.on(ev, fn)            'mode'(mode) 'peerJoin'(info) 'peerLeave'(info) 'hostLeft'() 'status'(text)
+//                           extras: 'available'(bool) 'presence'(info) when a peer's presence changes, 'connection'(bool)
+// net.update(dt)            once per frame (an internal 20 Hz timer also runs, so background tabs and frozen tests keep going)
+// net.clockOffset           host clock minus local clock, ms;  net.rtt  round trip to the host, ms
+// net.stats                 { bytes, maxBytes, sends, sendRate } of our own published presence
+//
+// Wire notes (presence keys must be identifiers on the real room, and peer ids are opaque, so peer ids are never keys):
+//   host w.ack = [[peer, lastReqId], ...]   w.ros = [peer, ...] admitted guests   w.no = [peer, ...] refused (game full)
+//   host w.tp  = [[peer, peerSent, hostRecvClock], ...] for the clock estimate
+//   Fields the host's game code puts in `w` are kept; net adds its own four when it publishes.
+import { createTransport, jsonBytes } from './net-transport.js';
+
+export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I
+const MAX_PLAYERS = 4;
+const PUBLISH_MS = 55;          // about 18 Hz (scheduled, so a 50 ms timer and 60 fps frames both average out)
+const IDLE_PUBLISH_MS = 400;    // heartbeat while nothing changes
+const PEER_TIMEOUT = 8000, HOST_SILENT = 5000, JOIN_WAIT = 6000, HOST_PROBE = 1200;
+const LOST_AFTER = 2000, GIVE_UP_AFTER = 25000;
+const MAX_REQ = 8;
+const PRESENCE_BUDGET = 3072;
+
+const clampNum = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const CTRL = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁤﻿]/g;
+export function cleanName(s) {
+  if (typeof s !== 'string') return '';
+  return s.replace(CTRL, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+}
+export function normalizeCode(c) { return typeof c === 'string' ? c.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''; }
+export function validCode(c) { return c.length === 4 && [...c].every((ch) => CODE_ALPHABET.includes(ch)); }
+function makeCode() {
+  const a = new Uint8Array(4); crypto.getRandomValues(a);
+  let s = ''; for (let i = 0; i < 4; i++) s += CODE_ALPHABET[a[i] % CODE_ALPHABET.length];
+  return s;
+}
+
+// Untrusted presence from others -> a plain, bounded copy: finite clamped numbers, short clean strings, small arrays.
+function sanitize(v, depth) {
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.min(1e6, Math.max(-1e6, v)) : 0;
+  if (typeof v === 'string') return v.length > 64 ? v.slice(0, 64).replace(CTRL, '') : v.replace(CTRL, '');
+  if (depth >= 6 || typeof v !== 'object') return null;
+  if (Array.isArray(v)) { const n = Math.min(v.length, 32), out = new Array(n); for (let i = 0; i < n; i++) out[i] = sanitize(v[i], depth + 1); return out; }
+  const out = {}; let n = 0;
+  for (const k in v) { if (!Object.prototype.hasOwnProperty.call(v, k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue; if (++n > 48) break; out[k] = sanitize(v[k], depth + 1); }
+  return out;
+}
+// Outgoing: numbers rounded to 2 decimals (integers stay exact).
+function rounded(v, depth = 0) {
+  if (typeof v === 'number') return Number.isInteger(v) ? v : Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+  if (v === null || typeof v !== 'object' || depth > 8) return v;
+  if (Array.isArray(v)) return v.map((x) => rounded(x, depth + 1));
+  const out = {}; for (const k in v) if (v[k] !== undefined) out[k] = rounded(v[k], depth + 1);
+  return out;
+}
+
+export async function createNet({ state = null, palettes = null } = {}) {
+  const q = new URLSearchParams(location.search);
+  const localKind = q.get('net') === 'local';
+  const palOk = (p) => typeof p === 'string' && /^[a-z]{1,16}$/.test(p) && (!palettes || Object.prototype.hasOwnProperty.call(palettes, p));
+  const now = () => performance.now();
+  const clockNow = () => Math.round(performance.timeOrigin + performance.now());   // sender clock in `sent`
+
+  const handlers = new Map();
+  const emit = (ev, ...a) => { const s = handlers.get(ev); if (s) for (const fn of s) { try { fn(...a); } catch (e) { console.error(e); } } };
+  const reqHandlers = new Set();
+
+  let transport = null, room = null, unPeers = null, unConn = null;
+  let mode = 'solo', selfPeer = null, code = null, hostPeer = null;
+  let own = {}, dirty = false, lastPub = -1e9, nextPub = 0, pubTimes = [];
+  let lastSnapshot = null, myName = '', myPal = 'islander';
+  const infos = new Map();        // peer -> info for everyone we track in the room (admitted or not)
+  const all = [];                 // the same infos as an array, so per-frame loops allocate nothing
+  const EMPTY = Object.freeze([]);
+  let list = Object.freeze([]);   // net.peers() result
+  let hostInfo = null;
+  // requests
+  let reqSeq = 0; const myReqs = [];   // guest: pending {id, k, ...}
+  const localReqs = [];               // host/solo: requests to dispatch locally
+  const handled = new Map();          // host: peer -> last handled id
+  // host bookkeeping
+  const admitted = [];                // guest peers in admission order
+  const refused = new Set();
+  const heardSent = new Map();        // host: peer -> [peerSent, hostRecvClock]
+  // connection
+  let conn = true, connDownAt = 0, lostShown = false;
+  // clock
+  let bestRtt = Infinity, bestAt = 0;
+  let joinWaiter = null;
+  const stats = { bytes: 0, maxBytes: 0, sends: 0, sendRate: 0, refused: 0 };
+  let warnedSize = false;
+
+  const net = {
+    available: false, ready: null,
+    get mode() { return mode; }, get selfPeer() { return selfPeer; }, get code() { return code; },
+    clockOffset: 0, rtt: 0, stats, maxPlayers: MAX_PLAYERS,
+    host, join, leave, setPresence, peers: () => list, hostPresence, request, onRequest, on, off, update,
+    get transportKind() { return transport ? transport.kind : null; },
+    get room() { return room; },
+    get connected() { return mode === 'solo' ? true : conn; },
+  };
+
+  function on(ev, fn) { if (!handlers.has(ev)) handlers.set(ev, new Set()); handlers.get(ev).add(fn); return () => off(ev, fn); }
+  function off(ev, fn) { const s = handlers.get(ev); if (s) s.delete(fn); }
+  function onRequest(fn) { reqHandlers.add(fn); return () => reqHandlers.delete(fn); }
+  function status(text) { emit('status', text); }
+  function setMode(m) { if (m === mode) return; mode = m; emit('mode', m); }
+
+  // ---------- availability (never blocks startup) ----------
+  net.ready = (async () => {
+    transport = await createTransport(localKind
+      ? { kind: 'local', lag: clampNum(Number(q.get('lag')), 0, 5000), jit: clampNum(Number(q.get('jit')), 0, 5000),
+          loss: clampNum(Number(q.get('loss')), 0, 0.95), digitFirst: q.get('pid') === 'num' }
+      : { kind: 'room' });
+    net.available = !!transport;
+    emit('available', net.available);
+    return net.available;
+  })();
+
+  // ---------- presence ----------
+  function setPresence(patch) {
+    if (!patch || typeof patch !== 'object') return;
+    for (const k in patch) { if (patch[k] === null || patch[k] === undefined) delete own[k]; else own[k] = patch[k]; }
+    dirty = true;
+  }
+  function buildOut() {
+    own.v = 1; own.sent = clockNow();
+    const out = rounded(own);
+    out.req = myReqs.length && mode === 'guest' ? myReqs.slice() : undefined;
+    if (out.req === undefined) delete out.req;
+    if (mode === 'host') {
+      const w = (own.w && typeof own.w === 'object') ? out.w : {};
+      const ack = [];
+      for (const [p, id] of handled) if (admitted.includes(p)) ack.push([p, id]);
+      w.ack = ack; w.ros = admitted.slice(); w.no = [...refused].slice(-8);
+      const tp = [];
+      for (const p of admitted) { const h = heardSent.get(p); if (h) tp.push([p, h[0], h[1]]); }
+      w.tp = tp;
+      out.w = w;
+    } else delete out.w;
+    return out;
+  }
+  function publish(t) {
+    if (!room || mode === 'solo') return;
+    const out = buildOut();
+    const bytes = jsonBytes(out);
+    stats.bytes = bytes; if (bytes > stats.maxBytes) stats.maxBytes = bytes;
+    if (bytes > PRESENCE_BUDGET && !warnedSize) { warnedSize = true; console.warn(`Co-op presence is ${bytes} bytes, over the 3 KiB budget.`); }
+    dirty = false; lastPub = t; stats.sends++;
+    pubTimes.push(t); while (pubTimes.length && t - pubTimes[0] > 1000) pubTimes.shift();
+    stats.sendRate = pubTimes.length;
+    const r = room;
+    r.presence(out).catch((e) => {
+      if (r !== room) return;
+      stats.refused++;
+      if (stats.refused === 1) { console.warn('Co-op presence refused:', e && e.message); status('Your game state could not be sent: ' + ((e && e.message) || 'the room refused it') + '.'); }
+    });
+  }
+
+  // ---------- peers ----------
+  function infoFor(peer) {
+    let i = infos.get(peer);
+    if (!i) { i = { peer, isMe: false, role: null, name: 'Sailor', pal: 'islander', p: null, raw: null, recvAt: now(), firstAt: now(), conn: 'ok', inSession: false, sent: 0 }; infos.set(peer, i); all.push(i); }
+    return i;
+  }
+  function readPresence(i, raw) {
+    i.raw = raw;
+    const role = raw.role === 'host' || raw.role === 'guest' ? raw.role : null;
+    i.role = role;
+    i.name = cleanName(raw.name) || 'Sailor';
+    i.pal = palOk(raw.pal) ? raw.pal : 'islander';
+    i.sent = clampNum(raw.sent, 0, 1e15, 0);
+    const p = sanitize(raw, 0);
+    if (role !== 'host') delete p.w;   // only the host speaks for the world
+    i.p = p;
+  }
+  function processPeers(t) {
+    const snap = room.peers();
+    if (snap === lastSnapshot) return;
+    lastSnapshot = snap;
+    const seen = new Set();
+    for (const pr of snap) {
+      if (!pr || typeof pr.peer !== 'string') continue;
+      if (pr.sameTab) { selfPeer = pr.peer; continue; }
+      seen.add(pr.peer);
+      const i = infoFor(pr.peer);
+      const raw = pr.presence && typeof pr.presence === 'object' ? pr.presence : null;
+      if (raw && raw !== i.raw) {
+        readPresence(i, raw);
+        i.recvAt = t;
+        if (mode === 'host' && i.role === 'guest') heardSent.set(pr.peer, [i.sent, clockNow()]);
+        if (i.inSession) emit('presence', i);
+      }
+    }
+    for (let k = all.length - 1; k >= 0; k--) if (!seen.has(all[k].peer)) dropPeer(all[k].peer, all[k], 'gone');
+  }
+  function dropPeer(peer, i, why) {
+    infos.delete(peer);
+    const at = all.indexOf(i); if (at >= 0) all.splice(at, 1);
+    if (mode === 'host') {
+      const k = admitted.indexOf(peer);
+      if (k >= 0) admitted.splice(k, 1);
+      handled.delete(peer); heardSent.delete(peer); refused.delete(peer);
+      dirty = true;
+    }
+    if (i.inSession) { i.inSession = false; i.conn = 'gone'; rebuildList(); emit('peerLeave', i); status(`${i.name} left.`); }
+    if (mode === 'guest' && peer === hostPeer) hostGone(why);
+  }
+  function rebuildList() {
+    const arr = [];
+    for (let k = 0; k < all.length; k++) if (all[k].inSession) arr.push(all[k]);
+    list = Object.freeze(arr);
+  }
+
+  // Host: admit guests in order of arrival, up to MAX_PLAYERS in all; a second host on our code is resolved here too.
+  function hostTick(t) {
+    for (let ix = 0; ix < all.length; ix++) {
+      const i = all[ix], peer = i.peer;
+      if (i.role === 'host' && i.raw) {
+        // two hosts on one code: the lowest peer id keeps it
+        if (selfPeer && peer < selfPeer) { lostCodeRace(); return; }
+        continue;
+      }
+      if (i.role !== 'guest') continue;
+      if (!admitted.includes(peer) && !refused.has(peer)) {
+        if (admitted.length < MAX_PLAYERS - 1) { admitted.push(peer); dirty = true; }
+        else { refused.add(peer); dirty = true; }
+      }
+      if (admitted.includes(peer) && !i.inSession) { i.inSession = true; rebuildList(); emit('peerJoin', i); status(`${i.name} joined.`); }
+      if (i.inSession) {
+        // requests: once per id per peer, in order
+        const reqs = i.raw && Array.isArray(i.raw.req) ? i.raw.req : null;
+        if (reqs) {
+          let last = handled.get(peer) || 0;
+          const n = Math.min(reqs.length, MAX_REQ);
+          for (let k = 0; k < n; k++) {
+            const r = reqs[k];
+            if (!r || typeof r !== 'object' || !Number.isInteger(r.id) || r.id <= last || r.id > last + 10000) continue;
+            if (typeof r.k !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(r.k)) { last = r.id; continue; }
+            last = r.id; handled.set(peer, last); dirty = true;
+            const req = cleanReq(r);
+            for (const fn of reqHandlers) { try { fn(peer, req); } catch (e) { console.error(e); } }
+          }
+        }
+      }
+    }
+  }
+  function cleanReq(r) {
+    const out = { id: r.id, k: r.k };
+    let n = 0;
+    for (const key in r) {
+      if (key === 'id' || key === 'k' || !Object.prototype.hasOwnProperty.call(r, key) || ++n > 12) continue;
+      const v = r[key];
+      if (typeof v === 'number') out[key] = clampNum(v, -1e6, 1e6, 0);
+      else if (typeof v === 'string') out[key] = v.replace(CTRL, '').slice(0, 64);
+      else if (typeof v === 'boolean' || v === null) out[key] = v;
+    }
+    return out;
+  }
+
+  // Guest: follow the host (lowest peer id among hosts), learn who is in the session from its roster, read acks.
+  function guestTick(t) {
+    let h = null;
+    for (let k = 0; k < all.length; k++) { const i = all[k]; if (i.role === 'host' && i.raw && (!h || i.peer < h.peer)) h = i; }
+    if (!h) return;
+    if (hostPeer && h.peer !== hostPeer && infos.has(hostPeer)) h = infos.get(hostPeer);
+    hostPeer = h.peer; hostInfo = h;
+    const w = h.p && h.p.w && typeof h.p.w === 'object' ? h.p.w : null;
+    const ros = w && Array.isArray(w.ros) ? w.ros : EMPTY;
+    const no = w && Array.isArray(w.no) ? w.no : EMPTY;
+    if (joinWaiter) {
+      if (selfPeer && ros.includes(selfPeer)) { const j = joinWaiter; joinWaiter = null; j({ ok: true }); }
+      else if (selfPeer && no.includes(selfPeer)) { const j = joinWaiter; joinWaiter = null; j({ ok: false, reason: `This game is full (${MAX_PLAYERS} players).` }); }
+      return;
+    }
+    // session membership: the host plus everyone on its roster
+    let changed = false;
+    for (let k = 0; k < all.length; k++) {
+      const i = all[k];
+      const should = i === h || (i.role === 'guest' && ros.includes(i.peer));
+      if (should && !i.inSession) { i.inSession = true; changed = true; rebuildList(); emit('peerJoin', i); if (i !== h) status(`${i.name} joined.`); }
+      else if (!should && i.inSession) { i.inSession = false; changed = true; rebuildList(); emit('peerLeave', i); status(`${i.name} left.`); }
+    }
+    if (changed) rebuildList();
+    // acks
+    if (w && Array.isArray(w.ack) && selfPeer) {
+      for (let x = 0; x < w.ack.length; x++) {
+        const a = w.ack[x];
+        if (Array.isArray(a) && a[0] === selfPeer && Number.isInteger(a[1])) {
+          let k = 0; while (k < myReqs.length && myReqs[k].id <= a[1]) k++;
+          if (k) { myReqs.splice(0, k); dirty = true; }
+        }
+      }
+    }
+    // clock: NTP-style from our own `sent` echoed back by the host
+    if (w && Array.isArray(w.tp) && selfPeer && h.recvAt === t) {
+      for (let x = 0; x < w.tp.length; x++) {
+        const e = w.tp[x];
+        if (!Array.isArray(e) || e[0] !== selfPeer) continue;
+        const t0 = clampNum(e[1], 0, 1e15), t1 = clampNum(e[2], 0, 1e15), t2 = h.sent, t3 = clockNow();
+        if (!t0 || !t1 || !t2) break;
+        const rtt = (t3 - t0) - (t2 - t1);
+        if (rtt < 0 || rtt > 20000) break;
+        const off = ((t1 - t0) + (t2 - t3)) / 2;
+        // keep the tightest recent sample; let it age so a changed path is picked up
+        if (rtt <= bestRtt || t - bestAt > 10000) { bestRtt = rtt; bestAt = t; net.clockOffset = Math.round(off); }
+        net.rtt = Math.round(net.rtt ? net.rtt * 0.8 + rtt * 0.2 : rtt);
+        break;
+      }
+    }
+  }
+  function hostGone(why) {
+    if (mode !== 'guest') return;
+    const name = hostInfo ? hostInfo.name : 'The host';
+    teardown();
+    setMode('solo');
+    emit('hostLeft', { why, name });
+    status(why === 'lost' ? "Connection lost. You're sailing on your own now." : "The host left. You're sailing on your own now.");
+  }
+  function lostCodeRace() {
+    const c = code;
+    teardown(); setMode('solo');
+    status(`Another game started with code ${c} at the same moment. Host again to get a new code.`);
+  }
+
+  // ---------- the pump: publish, liveness, timeouts (from update() and a 20 Hz timer) ----------
+  let lastPump = -1e9;
+  function pump() {
+    const t = now();
+    if (t - lastPump < 25) return;
+    lastPump = t;
+    if (!room) return;
+    processPeers(t);
+    if (!room) return;   // the host may have just gone
+    // own connection
+    const c = room.connected();
+    if (c !== conn) {
+      conn = c; emit('connection', c);
+      if (!c) { connDownAt = t; lostShown = false; }
+      else {
+        if (lostShown) status('Connected again.');
+        for (let k = 0; k < all.length; k++) all[k].recvAt = t;   // grace after a reconnect
+      }
+    }
+    if (!conn) {
+      if (!lostShown && t - connDownAt > LOST_AFTER && mode !== 'solo') { lostShown = true; status('Connection lost, trying again.'); }
+      if (t - connDownAt > GIVE_UP_AFTER && mode === 'guest') { hostGone('lost'); }
+      else if (t - connDownAt > GIVE_UP_AFTER && mode === 'host') { teardown(); setMode('solo'); status("Connection lost. You're sailing on your own now."); }
+      return;
+    }
+    if (mode === 'host') hostTick(t);
+    else if (mode === 'guest') guestTick(t);
+    if (!room) return;   // a tick can end the session
+    // silent peers and a silent host
+    for (let k = all.length - 1; k >= 0; k--) {
+      const i = all[k], peer = i.peer;
+      if (!i) continue;
+      const age = t - i.recvAt;
+      const cs = age > 4000 ? 'lost' : age > 1500 ? 'slow' : 'ok';
+      if (cs !== i.conn) i.conn = cs;
+      if (mode === 'guest' && peer === hostPeer && !joinWaiter && age > HOST_SILENT) { hostGone('silent'); return; }
+      if (age > PEER_TIMEOUT) dropPeer(peer, i, 'silent');
+      if (!room) return;
+    }
+    if (mode === 'guest' && hostPeer && !joinWaiter && !infos.has(hostPeer)) { hostGone('gone'); return; }
+    // requests made on the host itself (or in solo) go straight to the handlers
+    if (localReqs.length) dispatchLocal();
+    if (t >= nextPub && (dirty || t - lastPub >= IDLE_PUBLISH_MS)) { nextPub = t - nextPub > PUBLISH_MS ? t + PUBLISH_MS : nextPub + PUBLISH_MS; publish(t); }
+  }
+  function dispatchLocal() {
+    const me = selfPeer || 'self';
+    while (localReqs.length) { const r = localReqs.shift(); for (const fn of reqHandlers) { try { fn(me, r); } catch (e) { console.error(e); } } }
+  }
+  setInterval(() => { pump(); if (!room && localReqs.length) dispatchLocal(); }, 50);
+  function update() { pump(); }
+
+  // ---------- requests ----------
+  function request(kind, args) {
+    const id = ++reqSeq;
+    const r = Object.assign({}, args || {}, { id, k: String(kind) });
+    if (mode === 'guest') {
+      myReqs.push(cleanReq(r));
+      if (myReqs.length > MAX_REQ) { myReqs.shift(); console.warn('Co-op request queue full: the oldest request was dropped.'); }
+      dirty = true;
+    } else localReqs.push(cleanReq(r));
+    return id;
+  }
+
+  // ---------- sessions ----------
+  async function openRoom(c) {
+    room = await transport.join('tw-' + c.toLowerCase());
+    lastSnapshot = null; conn = room.connected(); connDownAt = now(); lostShown = false;
+    unPeers = room.onPeers(() => pump());
+    unConn = room.onConnection(() => pump());
+  }
+  function teardown() {
+    const r = room;
+    room = null; code = null; hostPeer = null; hostInfo = null; lastSnapshot = null;
+    if (unPeers) unPeers(); if (unConn) unConn(); unPeers = unConn = null;
+    const leaving = all.filter((i) => i.inSession);
+    infos.clear(); all.length = 0; list = Object.freeze([]);
+    admitted.length = 0; refused.clear(); handled.clear(); heardSent.clear(); myReqs.length = 0;
+    net.clockOffset = 0; net.rtt = 0; bestRtt = Infinity;
+    for (const k of ['role', 'w', 'req', 'in']) delete own[k];
+    for (const i of leaving) { i.inSession = false; emit('peerLeave', i); }
+    if (r) r.leave().catch(() => {});
+  }
+  function identity(opts) {
+    myName = cleanName(opts && opts.name) || 'Sailor';
+    myPal = palOk(opts && opts.pal) ? opts.pal : 'islander';
+    own.name = myName; own.pal = myPal;
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function host(opts = {}) {
+    await net.ready;
+    if (!transport) return { ok: false, code: null, reason: 'Co-op is not available on this page.' };
+    if (mode !== 'solo') return { ok: false, code: null, reason: mode === 'host' ? 'You are already hosting a game.' : 'Leave the game you are in first.' };
+    identity(opts);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const forced = attempt === 0 && typeof opts._code === 'string' ? normalizeCode(opts._code) : '';   // tests only
+      const c = forced && validCode(forced) ? forced : makeCode();
+      try { await openRoom(c); } catch (e) {
+        teardown();
+        return { ok: false, code: null, reason: `The game could not be opened (${(e && (e.code || e.message)) || 'unknown error'}). Try again in a moment.` };
+      }
+      code = c;
+      // is somebody already hosting on this code? late joiners get current presence within a moment
+      own.role = 'guest-probe'; dirty = true; mode = 'probe';
+      const until = now() + HOST_PROBE;
+      let taken = false;
+      while (now() < until) {
+        await wait(100);
+        processPeers(now());
+        for (let k = 0; k < all.length; k++) if (all[k].role === 'host') taken = true;
+        if (taken) break;
+      }
+      mode = 'solo';
+      if (taken) { teardown(); continue; }
+      own.role = 'host'; dirty = true; hostPeer = selfPeer;
+      setMode('host');
+      pump();
+      return { ok: true, code: c, reason: '' };
+    }
+    return { ok: false, code: null, reason: 'Could not find a free game code. Try again in a moment.' };
+  }
+
+  async function join(rawCode, opts = {}) {
+    await net.ready;
+    const c = normalizeCode(rawCode);
+    if (!transport) return { ok: false, reason: 'Co-op is not available on this page.' };
+    if (mode !== 'solo') return { ok: false, reason: mode === 'host' ? 'Stop hosting before you join another game.' : 'You are already in a game.' };
+    if (!c) return { ok: false, reason: 'Type the 4-letter code your friend sees on their screen.' };
+    if (!validCode(c)) return { ok: false, reason: `${c.slice(0, 8)} is not a game code. Codes have 4 letters and digits, like K7QF.` };
+    identity(opts);
+    try { await openRoom(c); } catch (e) {
+      teardown();
+      return { ok: false, reason: `Could not reach the game (${(e && (e.code || e.message)) || 'unknown error'}). Try again in a moment.` };
+    }
+    code = c;
+    own.role = 'guest'; dirty = true;
+    mode = 'guest';   // quietly: 'mode' fires once we are admitted
+    const res = await new Promise((resolve) => {
+      joinWaiter = resolve;
+      setTimeout(() => {
+        if (joinWaiter !== resolve) return;
+        joinWaiter = null;
+        resolve(hostPeer ? { ok: false, reason: `The game with code ${c} did not let you in. Try again in a moment.` }
+          : { ok: false, reason: `No game with code ${c} is running. Check the code with your friend.` });
+      }, JOIN_WAIT);
+      pump();
+    });
+    if (!res.ok) { mode = 'solo'; teardown(); return res; }
+    mode = 'solo'; setMode('guest');
+    for (let k = 0; k < all.length; k++) all[k].recvAt = now();
+    pump();
+    return res;
+  }
+
+  function leave() {
+    if (!room && mode === 'solo') return;
+    teardown(); setMode('solo');
+  }
+  function hostPresence() {
+    if (mode === 'host') return own;
+    return hostInfo && mode === 'guest' ? hostInfo.p : null;
+  }
+
+  return net;
+}

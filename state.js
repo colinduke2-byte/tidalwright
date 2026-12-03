@@ -37,6 +37,8 @@ function emptyGame() {
     bag: [],                                   // fish items carried by the player
     hold: [],                                  // fish items in the boat's hold
     stats: { caught: 0, sold: 0, earned: 0, best: {} },   // best: speciesId -> heaviest kg
+    explored: '',                              // map fog of war (map.js format "e1:cell:half:base64")
+    waypoint: null,                            // { x, z } placed on the map
     world: null,                               // { boat:{x,z,heading}, player:{mode,x,y,z,facing} } written by the lead on save
   };
 }

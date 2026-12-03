@@ -98,7 +98,7 @@ const CONTROLS = [
     [kbd('Space'), 'Swim up while diving'], [kbd('E'), 'Climb back into the boat']]],
   ['Tools', [[kbd('1'), 'Spear: hold the left mouse button to aim, release to throw'], [kbd('2'), 'Rod: hold the left mouse button to cast, click to hook and reel in'],
     [kbd('Esc'), 'Reel in a line that is out']]],
-  ['Inventory and menus', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('Esc') + ' ' + kbd('P'), 'Pause menu'],
+  ['Inventory and menus', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('M'), 'Map: drag to pan, wheel to zoom, click to set a waypoint'], [kbd('Esc') + ' ' + kbd('P'), 'Pause menu'],
     [kbd('F3'), 'Show or hide the frame rate']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
@@ -115,7 +115,11 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   document.body.append(root, toastEl, pauseBtn);
 
   const api = { onNewGame: null, onContinue: null, onQuit: null, update, open: openPause, close: closeMenu, showTitle: toTitle,
-    get isOpen() { return open; }, skipTitle() { startPlaying(); }, get onTitle() { return onTitle; }, get view() { return view; } };
+    get isOpen() { return open; }, skipTitle() { startPlaying(); }, get onTitle() { return onTitle; }, get view() { return view; },
+    // Hook for other screens (co-op lobby): extra buttons on the title and pause menus, `act(name)` runs a menu action,
+    // `suspend` = true hands the keyboard to that screen, `refresh()` redraws.
+    extras: [], act: (a) => act(a), suspend: false, refresh: () => { if (open) render(); } };
+  const extraBtns = () => api.extras.map((x, i) => btn('x' + i, x.label, { sub: x.sub })).join('');
 
   let open = true, onTitle = true, view = 'title', base = 'title', resumeTo = false, status = '';
   let settingsWasOpen = false;
@@ -175,6 +179,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
         <div class="twm-panel">
           ${pk ? btn('continue', 'Continue', { primary: true, sub }) : ''}
           ${btn('new', 'New game', { primary: !pk })}
+          ${extraBtns()}
           ${btn('settings', 'Settings')}
           ${btn('controls', 'Controls')}
           <p class="twm-msg" role="alert">${esc(status)}</p>
@@ -188,6 +193,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
         <div class="twm-panel">
           ${btn('resume', 'Resume', { primary: true })}
           ${btn('save', 'Save game')}
+          ${extraBtns()}
           ${btn('controls', 'Controls')}
           ${btn('settings', 'Settings')}
           ${btn('quit', 'Quit to title')}
@@ -286,6 +292,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       case 'quit': go('confirm-quit', 'quit-save'); return;
       case 'quit-save': if (manualSave()) { toTitle(); if (api.onQuit) api.onQuit(); } else { status = saveFailText(storageProblem()); render('quit-now'); } return;
       case 'quit-now': toTitle(); if (api.onQuit) api.onQuit(); return;
+      default: if (/^x\d+$/.test(a) && api.extras[+a.slice(1)]) api.extras[+a.slice(1)].run(view); return;
       case 'back': go(base, view === 'confirm-new' ? 'new' : view === 'confirm-quit' ? 'quit' : view); return;
     }
   }
@@ -313,6 +320,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   }
   // Keys: keydown is swallowed for the game while a menu is open; keyup goes through so nothing sticks.
   window.addEventListener('keydown', (e) => {
+    if (api.suspend) return;
     if (!open) {
       if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && canOpen()) {
         e.preventDefault(); e.stopImmediatePropagation(); openPause();
