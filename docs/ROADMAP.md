@@ -35,6 +35,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | More fishing spots and fishing events | W | running |
 | Aurora and meteor nights seen from the open sea | W | running |
 | Mission board for extra money: daily jobs (deliver 3 kg of snapper, one live lionfish, salvage, surveys, courier runs, co-op jobs), reputation unlocks; boards at Gullhaven and home | V | running |
+| Better spearfishing: gear progression (pole spear, sling, band guns, tips, float line), hunting craft (stillness, approach, shot placement), feel and feedback | Y | queued |
 | Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | running |
 
 ## Phase 5: town building
