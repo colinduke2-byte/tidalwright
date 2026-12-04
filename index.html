@@ -90,14 +90,19 @@ import { createSeaLife, SITES as LIFE_SITES } from './sealife.js';
 import { createCatchLog } from './catch.js';
 import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
+import { music } from './music.js';                                   // calm generated sea music (music.js)
+import { createDiscs } from './discs.js';                              // music discs to find in the world and play from the journal
 import { createGameState, DAY_SECONDS } from './state.js';
 import { createSky } from './sky.js';
+import { createPost } from './post.js';                                  // the filmic look: bloom, highlight roll-off, colour grade
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
-import { createStarNav } from './starnav.js';
+import { createStarNav, getStarNav } from './starnav.js';
+import { createHud } from './hud.js';
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
 import { createBoatMarker } from './boat-marker.js';
+import { boatsound } from './boatsound.js';   // sound that follows the boat: water, hull, rig, sails (docs/AUDIO.md, Boat)
 import { createMap } from './map.js';
 import { createCamera } from './camera.js';
 import { createNet } from './net.js';
@@ -132,10 +137,12 @@ import { createCoralReefs } from './corals.js';                         // P
 import { createBaitGathering } from './tackle-look.js';                 // R: digging bait
 import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
+import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
 import { createMangroves } from './mangroves.js';                       // U
 import { createTown } from './town.js';                                 // V: Gullhaven town
 import { createMissions } from './missions.js';                         // V: job boards
+import { createStarVoyage } from './starvoyage.js';                    // night voyage job: sail by the stars, no compass
 import { createEvents } from './events.js';                             // W: fishing spots, fishing and sky events
 import { createLighthouse } from './lighthouse.js';                     // X (importing it hands the Lantern Cays tower to it)
 import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
@@ -154,6 +161,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
+const post = createPost(renderer);   // post.js: draws the scene off screen, then bloom and the grade (falls back to a plain draw)
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(PALETTE.background);
@@ -202,7 +210,9 @@ const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites
 const state = createGameState();
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
-const log = createCatchLog(state, { nearBoat });
+// any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
+const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen);
+const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
 let myPalette = 'islander';
 try { const p = JSON.parse(localStorage.getItem('tidewright.coop') || '{}')?.pal; if (typeof p === 'string' && /^[a-z]{1,16}$/.test(p)) myPalette = p; } catch (e) { /* storage blocked: the default look */ }
@@ -214,6 +224,7 @@ const dive = createDive({ scene, camera, renderer, player, ocean, world, state, 
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
+post.use(sky);   // the grade follows the sky's time of day and weather (sky.post for tests)
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
 player.spearKit.connect({ market });   // Y: the Spear gear tab
@@ -229,7 +240,7 @@ const encounters = createEncounters({ scene, world, ocean, camera, player, boat,
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 addChartsTab(market, state);   // Charts tab in the market (charts.js)
-createStarNav({ state, stars, journal, camera });   // star charts in the journal, constellation overlay and sextant reading (K)
+createStarNav({ state, stars, journal, camera, uiOpen: panelOpen });   // star charts in the journal, constellation overlay and sextant reading (K)
 const compass = createCompass({ camera, boat, player, ocean, state, map,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
 
@@ -246,7 +257,7 @@ menu.refresh();
 const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
 const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => net.myPal || 'islander' });
 // K: boat tiers and upgrades. After crew.js: it wraps boat.update. Keys: G next sail group (helm), V wind vane, B flare, Z sleep aboard.
-const yard = createShipyard({ scene, world, state, boat, player, ocean, camera, life, log, net, w: sharedW, market, getFishing: () => fishing,
+const yard = createShipyard({ scene, world, state, boat, player, ocean, camera, life, log, net, w: sharedW, market, getFishing: () => fishing, blind: () => !!compass.blind,
   uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });
 const remote = createRemotePlayers({ scene, net, ocean, world, boat, camera });
 const weather = createWeather({ scene, camera, ocean, sky, state, boat, player, net });
@@ -287,10 +298,13 @@ isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, dange
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
 missions = createMissions({ state, world, boat, player, net, journal, sharedW });   // V: before the lighthouse
+createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, missions, starnav: getStarNav(), uiOpen: panelOpen });   // night voyage offered on the boards
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
 town.install();
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
+const hudCol = createHud({ state, player, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
+const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...isle.places);   // T: the Emberpeak trail, crater lake and springs, the Gullhaven arches and cave (journal)
 // The sea floor places and island places you have found go on the map too (world.mapPlaces is the list map.js draws).
@@ -529,7 +543,7 @@ function step(dt) {
   discoveries.update(dt, t, focus);
   ruins.update(dt, t, focus);
   landmarks.update(dt, t, focus);
-  isle.update(dt, t, focus, camera);
+  isle.update(dt, t, focus, camera); updateTidePools(isle.tides);
   mangroves.update(dt, t, focus);
   seafloor.update(dt, t, focus);
   refreshBommies(dt);
@@ -619,6 +633,9 @@ function frame(now) {
   if (!window.__tw?.freeze) step(dt);   // tests set __tw.freeze to drive the sim only through advance()
   updateUI(dt);
   settings.update(dt);
+  boatsound.update(dt, boat, { aboard: nearBoat(), camera, wave: weather.state.wave });
+  { const tl = town && town.layout; music.update(dt, state.hour(), weather.state.storm, weather.state.rain, weather.state.wind.speed, dive.under, !!tl && Math.hypot(focus.x - tl.centre.x, focus.z - tl.centre.z) < 380); }   // music.js: mood from time, weather, underwater, town
+  discs.update(dt);   // music discs: placement, the glints, the Discs page (also while paused)
   inv.update(dt);
   boatMarker.update(dt);
   map.update(dt);
@@ -628,7 +645,7 @@ function frame(now) {
   menu.update(dt);
   journal.update(dt);
   if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
-  if (!window.__tw?.noRender) renderer.render(scene, camera);   // tests skip drawing so slow software frames don't stall the network
+  if (!window.__tw?.noRender) post.render(scene, camera);   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -640,7 +657,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, sharks, schools, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
   town, missions, events, lighthouse, yard, seafloor, hemi, sun, settings,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };

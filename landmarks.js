@@ -19,6 +19,7 @@
 // pickups are saved in state.g.found ('lm:<id>' and the pickup ids), like discoveries.js.
 // Cost: one or two draw calls per built place (P.Batch merges every prop), one per far version; nothing per frame allocates.
 import * as THREE from 'three';
+import { audio } from './audio.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import * as TERRAIN from './terrain.js';
 import { CHARTS } from './charts.js';
@@ -1099,22 +1100,18 @@ export function createLandmarks({ scene, world, state, player = null, ocean = nu
 // The bell's voice: a struck bell from a few inharmonic partials, made with Web Audio after the first click or key
 // ---------------------------------------------------------------------------------------------------------------------
 function makeBell() {
-  let ac = null, out = null;
-  const wake = () => {
-    if (ac) return;
-    try { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; ac = new AC(); out = ac.createGain(); out.gain.value = 0.5; out.connect(ac.destination); } catch (e) { ac = null; }
-  };
-  addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
+  let ac = null, out = null;   // the shared context (audio.js), taken on the first ring after the first click or key
   return (globalThis.__twAudio ??= {}).bell = {
     ring(k, under) {
-      if (!ac || k < 0.01 || ac.state !== 'running') return;
-      const D = window.__tw?.dive?.audio; if (D && D.muted) return;
-      const now = ac.currentTime, vol = k * 0.22 * (D && Number.isFinite(D.volume) ? D.volume : 1) * (under ? 0.35 : 1);
+      if (k < 0.01 || audio.muted) return;
+      if (!ac) { ac = audio.ctx; if (!ac) return; out = ac.createGain(); out.gain.value = 0.5; out.connect(audio.out); }
+      if (ac.state !== 'running') return;
+      const now = ac.currentTime, vol = k * 0.22 * 0.5 * (under ? 0.35 : 1);   // (0.5: the level the dive volume default used to give; the player's volume is on the master bus)
       const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = under ? 700 : 4200; lp.Q.value = 0.5; lp.connect(out);
       // the fundamental is doubled a couple of hertz apart so the ring beats slowly, as a real cast bell does; a 12 ms strike (5 ms clicked)
       for (const [f, a, d, det] of [[1, 0.65, 3.2, 0], [1, 0.45, 3.0, 1.7], [2.76, 0.5, 1.8, 0], [5.4, 0.28, 0.9, 0], [8.93, 0.12, 0.45, 0]]) {
         const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 410 * f + det; o.connect(g); g.connect(lp);
-        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * a, now + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+        g.gain.value = 0; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * a, now + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
         o.start(now); o.stop(now + d + 0.05);
       }
     },

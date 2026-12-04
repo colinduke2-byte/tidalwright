@@ -23,6 +23,8 @@
 //     sx sy sz   unit direction of the last throw (2 decimals)
 //     sv  m/s    launch speed of the last throw (1 decimal)
 //     sr  m      range of the last throw, tip travel (1 decimal)
+//     g   1..3   spear gear when it is not the pole spear: 1 sling, 2 band gun, 3 pneumatic gun (missing = pole spear)
+//     hl  1|2    head lamp: 1 owned and off, 2 on (missing = none). Old clients ignore both fields; a missing field is 0.
 //     rs  int    rod state: 0 idle 1 charge 2 whip 3 flight 4 wait 5 bite 6 fight 7 landed 8 retract
 //                (= index in fishing.debug.state: idle charge whip flight wait bite fight landed retract)
 //     rt  0..1.2 line tension (fishing.debug.tension), drives the rod bend and the line colour
@@ -51,7 +53,7 @@ const BASE_DELAY = 0.12;        // s behind the sender's clock
 const MAX_DELAY = 0.26;
 const MAX_EXTRAP = 0.25;        // s of extrapolation on a gap
 const SNAP_DIST = 8;            // m
-const CAP = 32, STR = 28;       // ring buffer: samples per peer, floats per sample
+const CAP = 32, STR = 30;       // ring buffer: samples per peer, floats per sample
 const FADE_IN = 2.5, FADE_OUT = 1.8, FADE_SEAT = 7;
 const NAME_MAX = 16, FISH_NAME_MAX = 24;
 const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
@@ -59,11 +61,12 @@ const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
 // sample channels
 const T = 0, X = 1, Y = 2, Z = 3, F = 4, VX = 5, VZ = 6;                // interpolated
 const C = 7, RT = 8, BX = 9, BY = 10, BZ = 11, TU = 12, KN = 13;        // interpolated
-const M = 14, TOOL = 15, SEAT = 16, SN = 17, SX = 18, SY = 19, SZ = 20, SV = 21, SR = 22, RS = 23, RF = 24, TK = 25, AIR = 26, HAS = 27;   // discrete
+const M = 14, TOOL = 15, SEAT = 16, SN = 17, SX = 18, SY = 19, SZ = 20, SV = 21, SR = 22, RS = 23, RF = 24, TK = 25, AIR = 26, GEAR = 27, HL = 28, HAS = 29;   // discrete
 const KINDS = [null, 'hop', 'dive', 'climb', 'tumble'], KIND_IX = { hop: 1, dive: 2, climb: 3, tumble: 4 };
 
 const MODES = { walk: 0, swim: 1, dive: 2, helm: 3, crew: 4 };
 const TOOLS = { spear: 1, rod: 2 };
+const GEAR_IX = { sling: 1, gun: 2, pneu: 3 };
 const ROD_STATES = ['idle', 'charge', 'whip', 'flight', 'wait', 'bite', 'fight', 'landed', 'retract'];
 
 // ---- validation of untrusted numbers ----
@@ -96,6 +99,7 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
     tr.last = sp.state;
   }
   if (tr.sn > 0) { a.sn = tr.sn; a.sx = r2(tr.dx); a.sy = r2(tr.dy); a.sz = r2(tr.dz); a.sv = r1(tr.v); a.sr = r1(tr.r); }
+  { const gi = GEAR_IX[player.spearKit?.gear?.id]; if (gi) a.g = gi; if (player.lampState) a.hl = player.lampState; }
   if (pl.tool === 'spear') { const c = player.charge; if (c > 0.005) a.c = r2(c); }
   else if (fishing && fishing.debug) {
     const d = fishing.debug, rs = ROD_STATES.indexOf(d.state);
@@ -233,6 +237,38 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
   // shared tool geometry (one copy, never disposed per peer)
   const spearGeo = buildSpearGeo(), bobberGeo = buildBobberGeo();
+  // Guns: copies of the local kit's gun models (spear.js builds them once and names the groups; geometry and materials are
+  // shared, nothing here disposes them). The 9 band meshes at the end of the band gun are dropped: they are placed by the
+  // loading code and have no meaning on a copy.
+  let gunTpl = null;
+  function gunCopy(id) {
+    if (!gunTpl) gunTpl = scene.getObjectByName('spear-gun') ?? null;
+    const src = gunTpl?.getObjectByName(id === 2 ? 'band-gun' : 'pneu-gun');
+    if (!src) return null;
+    const g = src.clone(true); g.visible = true;
+    if (id === 2) for (let i = 0; i < 9; i++) g.remove(g.children[g.children.length - 1]);
+    const o = new THREE.Group(); o.add(g); o.visible = false; o.frustumCulled = false; o.userData.gear = id; scene.add(o); return o;
+  }
+  const loopMat = makeToonMaterial({ color: '#c23a28', key: 'player' });
+  const lensMat = new THREE.MeshBasicMaterial({ color: '#fff1c8', fog: false, toneMapped: false });
+  const lampDark = makeToonMaterial({ color: '#232c33', key: 'headlamp' });
+  const glowMat = new THREE.ShaderMaterial({
+    uniforms: { uK: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: 'varying vec2 vU; void main() { vU = position.xy * 2.0; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * 0.3; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uK; varying vec2 vU; void main() { float r2 = dot(vU, vU); float a = exp(-r2 * 5.0) * (1.0 - smoothstep(0.7, 1.0, r2)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * a * uK, 1.0); }',
+  });
+  // a head lamp on a strap over the mask, the same look as the local diver's (dive.js); the glow shows while it is on
+  function addLamp(e) {
+    const host = e.rig.mask ?? e.rig.head, g = new THREE.Group(); g.name = 'rp-head-lamp';
+    const Y = 0.082, RX = 0.118, RZ = 0.128, ZC = -0.006, pts = [];
+    for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; pts.push(new THREE.Vector3(Math.sin(a) * RX, Y, ZC + Math.cos(a) * RZ)); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 20, 0.0065, 5, true), lampDark));
+    const zf = ZC + RZ;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.024, 0.038, 12).rotateX(Math.PI / 2), lampDark); body.position.set(0, Y + 0.004, zf + 0.012); g.add(body);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.019, 12), lensMat); lens.position.set(0, Y + 0.004, zf + 0.0325); g.add(lens);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat); glow.position.set(0, Y + 0.004, zf + 0.045); glow.frustumCulled = false; glow.renderOrder = 5; glow.visible = false; g.add(glow);
+    host.add(g); e.lamp = g; e.lampGlow = glow; e.lampLens = lens;
+  }
 
   const byId = new Map(), entries = [];
   let clock = 0, frame = 0;
@@ -302,7 +338,9 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       e.rig = null;
     }
     if (e.mat) { e.mat.dispose(); e.mat = null; }
-    for (const k of ['spearMesh', 'rodMesh', 'bobMesh', 'lineMesh']) {
+    if (e.sling && e.sling.isMesh) e.sling.geometry.dispose();   // the sling's rubber loop (its material is shared)
+    e.lamp = e.lampGlow = e.lampLens = null; e.sling = false;
+    for (const k of ['spearMesh', 'rodMesh', 'bobMesh', 'lineMesh', 'gunMesh']) {
       const m = e[k]; if (!m) continue;
       scene.remove(m);
       if (k === 'rodMesh' || k === 'lineMesh') m.geometry.dispose();
@@ -333,10 +371,11 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       B[o + SN] = Math.floor(num(a.sn, 0, 1e9)); B[o + SX] = num(a.sx, -1, 1); B[o + SY] = num(a.sy, -1, 1); B[o + SZ] = num(a.sz, -1, 1, 1);
       B[o + SV] = num(a.sv, 0, 80); B[o + SR] = num(a.sr, 0, 60);
       B[o + RS] = Math.floor(num(a.rs, 0, 8)); B[o + RF] = Math.floor(num(a.rf, 0, 2));
+      B[o + GEAR] = Math.floor(num(a.g, 0, 3)); B[o + HL] = Math.floor(num(a.hl, 0, 2));
       B[o + TK] = Math.floor(num(a.tk, 0, 31)); B[o + TU] = num(a.tu, 0, 1); B[o + AIR] = a.ar ? 1 : 0; B[o + KN] = num(a.kn, 0, 1);
     } else {
       B[o + C] = 0; B[o + RT] = 0; B[o + BX] = 0; B[o + BY] = 0; B[o + BZ] = 0; B[o + SN] = 0; B[o + SX] = 0; B[o + SY] = 0; B[o + SZ] = 1;
-      B[o + SV] = 0; B[o + SR] = 0; B[o + RS] = 0; B[o + RF] = 0; B[o + TK] = 0; B[o + TU] = 0; B[o + AIR] = 0; B[o + KN] = 0;
+      B[o + SV] = 0; B[o + SR] = 0; B[o + RS] = 0; B[o + RF] = 0; B[o + GEAR] = 0; B[o + HL] = 0; B[o + TK] = 0; B[o + TU] = 0; B[o + AIR] = 0; B[o + KN] = 0;
     }
     B[o + HAS] = 1;
     e.head = (e.head + 1) % CAP; if (e.n < CAP) e.n++;
@@ -381,7 +420,9 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     handleEvents(e, p.ev);
     const pl = p.pl;
     if (!pl || typeof pl !== 'object') { e.firstView = false; return; }
-    let sent = typeof p.sent === 'number' && p.sent === p.sent ? p.sent : clock * 1000;
+    // the sender's clock stamp: net.js keeps it on the peer record (`pe.sent`); the copy inside the sanitised presence is clamped
+    // to the +-1e6 range of every number in it, which froze the avatar after its first sample
+    let sent = typeof pe.sent === 'number' && pe.sent > 1e6 ? pe.sent : typeof p.sent === 'number' && p.sent === p.sent ? p.sent : clock * 1000;
     if (sent === e.lastSent) { e.firstView = false; return; }
     const t = sent / 1000;
     if (e.n > 0) {
@@ -486,7 +527,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
   function updateTools(e, dt, t, m, tool, rs, rf, rt, c, cur) {
     const rig = e.rig, sp = e.sp, vis = e.alpha > 0.002;
-    if (e.spearMesh) e.spearMesh.visible = false;
+    if (e.spearMesh) { e.spearMesh.visible = false; e.spearMesh.scale.z = 1; }
+    if (e.gunMesh) e.gunMesh.visible = false;
     if (e.rodMesh) { e.rodMesh.visible = false; e.bobMesh.visible = false; e.lineMesh.visible = false; }
     if (!vis) return;
     rig.hand.getWorldPosition(_hand);
@@ -504,6 +546,16 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
         if (c > 0.02) e.spearMesh.position.addScaledVector(_v, -0.4 * c + (c >= 1 ? Math.sin(t * 40) * 0.012 : 0));
         e.spearMesh.quaternion.setFromUnitVectors(ZAX, _v);
         e.spearMesh.visible = true;
+        const gi = cur[GEAR] | 0;
+        if (gi >= 2) {   // a gun: the gun in the hand, the shaft lying in it (the pole spear's shaft is the same length as a gun's flight)
+          if (!e.gunMesh || e.gunMesh.userData.gear !== gi) { if (e.gunMesh) scene.remove(e.gunMesh); e.gunMesh = gunCopy(gi); }
+          if (e.gunMesh) {
+            e.gunMesh.position.copy(_hand); e.gunMesh.quaternion.setFromUnitVectors(ZAX, _v); e.gunMesh.visible = true;
+            e.spearMesh.scale.z = 0.72; _w.set(0, gi === 3 ? 0.076 : 0.115, 0.35).applyQuaternion(e.gunMesh.quaternion); e.spearMesh.position.copy(_hand).add(_w);   // a gun's shaft is shorter: tail 0.12 behind the grip, in the track
+          }
+        }
+        if (gi === 1 && !e.sling) { const loop = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 5, 10), lampDark); loop.position.z = -0.65; loop.material = loopMat; e.spearMesh.add(loop); e.sling = loop; }
+        else if (gi !== 1 && e.sling) { if (e.sling.isMesh) { e.spearMesh.remove(e.sling); e.sling.geometry.dispose(); } e.sling = null; }   // back to the pole spear or a gun: the rubber loop comes off (its material is shared)
       } else {
         if (sp.state === 1) {
           const u = clamp(sp.d / sp.range, 0, 1), v = Math.max(2.5, sp.v0 * (1 - 0.8 * u * u));
@@ -687,6 +739,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     rig.root.visible = true;
     rig.root.position.set(e.dx, e.dy, e.dz);
     rig.root.rotation.y = e.fAng;
+    { const hl = cur[HL] | 0; if (hl && !e.lamp) addLamp(e); if (e.lamp) { e.lamp.visible = hl > 0; e.lampGlow.visible = hl === 2; } }
     animate(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, hs, c, rs, rf, rt);
     rig.root.updateMatrixWorld(true);
     updateTools(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, rs, rf, rt, c, cur);
@@ -736,7 +789,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     get(peer) {
       const e = byId.get(peer); if (!e) return null;
       return { x: e.dx, y: e.dy, z: e.dz, f: e.fAng, rt: e.rt, delay: e.delay, extrap: e.extrap, gap: e.gap, snaps: e.snaps, alpha: e.alpha,
-        speed: e.speed, hidden: e.hidden, mode: e.cur[M], samples: e.n, off: e.off, ivl: e.ivl, dev: e.dev, spear: e.sp.state, rig: e.rig,
+        speed: e.speed, hidden: e.hidden, mode: e.cur[M], samples: e.n, off: e.off, ivl: e.ivl, dev: e.dev, spear: e.sp.state, rig: e.rig, gun: e.gunMesh, lamp: e.lamp, lampGlow: e.lampGlow, gear: e.cur[GEAR], hl: e.cur[HL],
         tagShown: e.tagShown, tag: e.tag, rod: e.rodMesh, bob: e.bobMesh, line: e.lineMesh, spearMesh: e.spearMesh, rodBend: e.rBend };
     },
     toastText() { const out = []; for (const s of toasts) if (s.on) out.push(s.el.textContent); return out; },

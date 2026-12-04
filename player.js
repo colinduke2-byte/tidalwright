@@ -10,6 +10,7 @@
 // Scripted moves (st.transit): 'hop' (step ashore, hop aboard), 'dive' (jump overboard), 'climb' (out of the water onto
 // the boat or the dock: reach, pull up, knee over the edge), 'tumble' (knocked overboard by a wave).
 import * as THREE from 'three';
+import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
@@ -1086,6 +1087,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     ring(x, z, t, 0.4, 1.4 + 1.6 * s, 1.0, 0.8); ring(x, z, t, 0.2, 0.9 + 0.9 * s, 0.7);
     spray(Math.round(6 + 16 * s), x, y + 0.1, z, 0.3 + 0.2 * s, 2 + 2.6 * s, 0.8 + s);
     bubbles(Math.round(5 + 7 * s), x, -0.5, z, 0.5);
+    sfx.splash(s);
   }
   // Duck-dive (C at the surface): the head goes down, the legs come up out of the water and their weight drives you under.
   // A tap takes you about 2.5 m down and leaves you hanging there; holding C keeps going.
@@ -1099,7 +1101,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     ring(position.x, position.z, t, 0.3, 1.8, 0.9);
     if (vy > 1) {
       const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
-      ring(position.x, position.z, t, 0.15, 1.0, 0.6);
+      ring(position.x, position.z, t, 0.15, 1.0, 0.6); sfx.splash(0.35);
       spray(7, position.x + fx * 0.5, position.y + 0.15, position.z + fz * 0.5, 0.25, 2.2, 0.9);
       SW.gaspT = 1; player.breath = Math.min(1, player.breath + 0.12); st.vy = Math.min(vy * 1.5, 3.4);   // head and shoulders clear the water
     }
@@ -1290,6 +1292,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // splashes: a ring per wading step, one where each crawl stroke enters, slow ones while treading water
     const half = Math.floor(anim.st.ph / Math.PI);
     if (!water) {
+      if (half !== Math.floor(ph0 / Math.PI) && hs > 0.5 && st.grounded) {   // a footstep: wood on a deck or the dock, wet in the shallows, sand on the beach, otherwise ground
+        const gy = world.groundAt(position.x, position.z);
+        sfx.step(st.wade > 0.12 ? 'water' : (m === 'crew' || onDeck(position.x, position.z) || position.y - gy > 0.25) ? 'wood' : gy < 1.6 ? 'sand' : 'ground', clamp(0.35 + hs / 8, 0.3, 1) * (st.wade > 0.12 ? 0.5 + 0.5 * st.wade : 1));
+      }
       if (half !== Math.floor(ph0 / Math.PI) && st.wade > 0.12 && hs > 0.5) ring(position.x + Math.sin(st.yaw) * 0.3, position.z + Math.cos(st.yaw) * 0.3, t, 0.15, 0.5 + 0.7 * st.wade, 0.7, 0.5);
     } else if (m === 'swim' && half !== st.strokeHalf) {
       st.strokeHalf = half;
@@ -1297,11 +1303,11 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (SW.plunge > 0.2) { /* under for a moment after a jump in */ }
       else if (SW.stroke >= 2) {   // crawl: a ring (and in a sprint a few drops) where each hand goes in
         const side = half % 2 ? 0.3 : -0.3, hx = position.x + fx * 0.9 + fz * side, hz = position.z + fz * 0.9 - fx * side;
-        ring(hx, hz, t, 0.12, 0.6, 0.6, 0.55);
+        ring(hx, hz, t, 0.12, 0.6, 0.6, 0.55); sfx.stroke('crawl');
         if (SW.stroke === 3) spray(2, hx, position.y + 0.12, hz, 0.1, 1.3, 0.5);
       }
-      else if (SW.stroke === 1) { if (half % 2 === 0) ring(position.x + fx * 0.7, position.z + fz * 0.7, t, 0.3, 1.0, 0.9, 0.4); }   // breaststroke: one as the arms sweep
-      else if (half % 2 === 0) ring(position.x, position.z, t, 0.35, 1.0, 1.3, 0.3);
+      else if (SW.stroke === 1) { if (half % 2 === 0) { ring(position.x + fx * 0.7, position.z + fz * 0.7, t, 0.3, 1.0, 0.9, 0.4); sfx.stroke('breast'); } }   // breaststroke: one as the arms sweep
+      else if (half % 2 === 0) { ring(position.x, position.z, t, 0.35, 1.0, 1.3, 0.3); sfx.stroke('tread'); }
     }
   }
   // The seated sailor (the boat's own, shown in mode 'helm'): a hand on the tiller, the other trims; looks around.

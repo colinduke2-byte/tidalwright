@@ -2,7 +2,10 @@
 import { createRequire } from 'module';
 const require = createRequire('/opt/node-tools/node_modules/');
 const { chromium } = require('playwright');
-export const PORT = 8772, H = 1 / 30;
+// Run it through the routing hook (no web server): node --import ./tests/zone/on-index.mjs tests/crew/coop.mjs
+// index-crew.html carries the fake network (fnet=), so the hook must keep that page instead of sending it to index.html.
+process.env.TW_KEEP_PAGE ??= '1';
+export const PORT = Number(process.env.PORT) || 8772, H = 1 / 30;
 export async function launch() {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
@@ -12,7 +15,7 @@ export async function launch() {
     p.on('console', (m) => { if (m.type() === 'error') errors.push(`${tag}: ${m.text()}`); });
     p.on('pageerror', (e) => errors.push(`${tag}: ${e}`));
     await p.addInitScript(() => { try { localStorage.clear(); } catch (e) { /* */ } });
-    await p.goto(`http://localhost:${PORT}/index-crew.html?play=1&${query}`);
+    await p.goto(`http://127.0.0.1:${PORT}/index-crew.html?play=1&${query}`, { timeout: 120000 });
     await p.waitForFunction(() => window.__tw && window.__tw.fishing, null, { timeout: 90000 });
     await p.evaluate(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true;
       tw.sample = () => { const b = tw.boat, pl = tw.player; return { t: tw.clock.t, x: b.position.x, z: b.position.z, y: b.position.y, h: b.heading, spd: b.speed, sheet: b.sheet, hoist: b.hoist,

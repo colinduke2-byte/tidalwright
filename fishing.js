@@ -21,6 +21,8 @@
 // rodState (for the character's arms): { bend, tip, reel, phase, hand, butt, reelHandle, tension, lineOut }.
 // Upgrades are read live from state.stat: castRange, lineStrength, reelSpeed.
 import * as THREE from 'three';
+import { audio } from './audio.js';
+import { sfx } from './sfx.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { zoneAt as atlasZoneAt } from './atlas.js';
@@ -541,12 +543,12 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   // A soft tonal click (a damped 2.6 kHz ping, not raw noise), capped at 34 clicks a second; above that the clicks blur
   // into a smooth drag buzz (looped noise through a moving band-pass) that fades in and out with ramps, never jumps.
   const sound = { ac: null, gain: null, clickGain: null, buf: null, buzz: null, band: null, buzzGain: null, next: 0, nextSplash: 0, sfx: null, on: true, live: false };
-  function initSound(e) {
-    if (sound.ac || !e.isTrusted) return;
+  function initSound() {
+    if (sound.ac) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      const ac = sound.ac = new AC(), sr = ac.sampleRate;
-      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5; lp.connect(ac.destination);
+      if (!audio.ctx) return;   // the shared context (audio.js), made on the first click or key
+      const ac = sound.ac = audio.ctx, sr = ac.sampleRate;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5; lp.connect(audio.out);
       // (0.09: the softer click is a few dB quieter than the old ping at the same gain)
       sound.gain = ac.createGain(); sound.gain.gain.value = 0.09; sound.gain.connect(lp);
       sound.clickGain = ac.createGain(); sound.clickGain.gain.value = 0.55; sound.clickGain.connect(sound.gain);
@@ -557,13 +559,13 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       const nb = ac.createBuffer(1, sr, sr), nd = nb.getChannelData(0);
       let last = 0; for (let i = 0; i < sr; i++) { last = last * 0.75 + (Math.random() * 2 - 1) * 0.25; nd[i] = last * 1.6; }
       sound.noise = nb;
-      sound.sfx = ac.createGain(); sound.sfx.gain.value = 0.35; const sl = ac.createBiquadFilter(); sl.type = 'lowpass'; sl.frequency.value = 3800; sl.Q.value = 0.5; sound.sfx.connect(sl); sl.connect(ac.destination);
+      sound.sfx = ac.createGain(); sound.sfx.gain.value = 0.35; const sl = ac.createBiquadFilter(); sl.type = 'lowpass'; sl.frequency.value = 3800; sl.Q.value = 0.5; sound.sfx.connect(sl); sl.connect(audio.out);
       sound.band = ac.createBiquadFilter(); sound.band.type = 'bandpass'; sound.band.frequency.value = 1300; sound.band.Q.value = 1.4;
       sound.buzzGain = ac.createGain(); sound.buzzGain.gain.value = 0; sound.band.connect(sound.buzzGain); sound.buzzGain.connect(sound.gain);
     } catch (err) { sound.ac = null; }
   }
   (globalThis.__twAudio ??= {}).fishing = { sound, updateSound, soundSplash };   // (the offline audio test renders the reel from here)
-  window.addEventListener('pointerdown', initSound, { capture: true }); window.addEventListener('keydown', initSound, { capture: true });
+  audio.onReady(initSound);
   // Every visible splash makes a sound, scaled by how many drops it throws and how far it is from the camera: a soft low thump
   // for the heavier ones under a burst of water (dark noise, brightness falling away). Rate-limited so a running fish is a patter.
   function soundSplash(x, z, n, speed) {
@@ -575,11 +577,11 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     const t0 = now + 0.01, dur = 0.22 + 0.55 * v, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     src.buffer = sound.noise; src.playbackRate.value = 0.8 + Math.random() * 0.5;
     f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(1100 + 1500 * v, t0); f.frequency.exponentialRampToValueAtTime(260, t0 + dur);
-    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.9 * v, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.9 * v, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(f); f.connect(g); g.connect(sound.sfx); src.start(t0, Math.random() * 0.5, dur + 0.05);
     if (n >= 14) {
       const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(150 + Math.random() * 40, t0); o.frequency.exponentialRampToValueAtTime(60, t0 + 0.14);
-      og.gain.setValueAtTime(0.0001, t0); og.gain.linearRampToValueAtTime(0.5 * v, t0 + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      og.gain.value = 0; og.gain.setValueAtTime(0.0001, t0); og.gain.linearRampToValueAtTime(0.5 * v, t0 + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
       o.connect(og); og.connect(sound.sfx); o.start(t0); o.stop(t0 + 0.2);
     }
   }
@@ -719,7 +721,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   let lastCtx = null, aboard = false, boatSpeed = 0;
 
   function say(s, secs = 2.4, tone = '', sub = '') { msg = s; msgT = secs; msgTone = tone; msgSub = sub; }
-  function setState(s) { state = s; st = 0; api.active = s !== 'idle'; }
+  function setState(s) {
+    const was = state; state = s; st = 0; api.active = s !== 'idle';
+    if (s !== was) { try { if (s === 'flight') sfx.cast(power); else if (s === 'bite') sfx.bite(); else if (s === 'fight' && was !== 'gaff') sfx.hook(); } catch (e) { /* sound is a nicety */ } }
+  }
   function surfaceY(x, z, t) { return ocean.heightAt(x, z, t); }
   function note(ev) { dbg.events.push(ev); if (dbg.events.length > 40) dbg.events.shift(); }
   const boatRef = () => boat ?? lastCtx?.boat ?? null;
@@ -1546,7 +1551,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         bite.gap -= dt;
         if (bite.gap <= 0) {
           if (bite.nibbles > 0) {
-            bite.nibbles--; bobDip = 0.5; twitch = 1;
+            bite.nibbles--; bobDip = 0.5; twitch = 1; sfx.nibble();
             if (bottom) spawnRing(bob.x, bob.z, 0.6, 0.4); else { spawnRing(bob.x, bob.z, 1.0, 0.6); splash(bob.x, bob.y - 0.08, bob.z, 3, 0.9); }
             bite.gap = bite.nibbles > 0 ? rand(0.6, 1.4) : rand(0.6, 1.2);
           } else { beginBite(); return; }

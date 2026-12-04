@@ -28,6 +28,7 @@
 // player in co-op (not synced).
 // One InstancedMesh per species (built the first time one appears), one draw call each plus the shadow pass; nothing is
 // allocated per frame.
+import { audio } from './audio.js';
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { ISLANDS, zoneAt } from './atlas.js';
@@ -400,11 +401,10 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
 
   // ---------------- sound cues (the dive module's audio context when there is one) ----------------
   const snd = (() => {
-    let own = null;
-    const ctxOf = () => dive?.audio?.context ?? own;
-    const ok = () => { const c = ctxOf(); return !!c && c.state === 'running' && !dive?.audio?.muted; };
-    if (!dive && globalThis.window) window.addEventListener('pointerdown', () => { try { if (!own) { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (AC) own = new AC(); } } catch (e) { own = null; } }, { once: true });
-    const vol = () => (dive?.audio?.volume ?? 0.5) * 2;
+    if (dive?.audio) audio.attachDive(dive.audio);   // dive.js plays through the shared master; its mute flag follows the master's
+    const ctxOf = () => audio.ctx;   // the shared context (null before the first click or key)
+    const ok = () => { const c = ctxOf(); return !!c && c.state === 'running' && !audio.muted; };
+    const vol = () => 1;   // the master bus carries the player's volume
     // every cue goes through one small bus per context: a gentle lowpass (it is heard through water) and a soft limiter, so a bite on top of a rush cannot clip
     const buses = new WeakMap(), noiseOf = new WeakMap();
     function bus(c) {
@@ -413,7 +413,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
         const lp = c.createBiquadFilter(), g = c.createGain(), lim = c.createDynamicsCompressor();
         lp.type = 'lowpass'; lp.frequency.value = 2200; lp.Q.value = 0.5; g.gain.value = 0.7;
         lim.threshold.value = -12; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.15;
-        lp.connect(g); g.connect(lim); lim.connect(c.destination);
+        lp.connect(g); g.connect(lim); lim.connect(audio.out);
         buses.set(c, b = lp);
       }
       return b;
@@ -426,7 +426,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     function tone(at, f0, f1, dur, gain, type = 'sine') {
       const c = ctxOf(), o = c.createOscillator(), g = c.createGain();
       o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
-      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * vol(), at + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      g.gain.value = 0; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * vol(), at + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
       let out = bus(c);
       if (type === 'sawtooth' || type === 'square') {   // a raw saw is buzzy: take the top off and let the filter follow the pitch
         const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6;
@@ -437,14 +437,14 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       if (type === 'sine' && f0 < 140) {   // a note under 120 Hz is felt more than heard (laptop and phone speakers drop it): an octave above, quieter, makes it audible
         const h = c.createOscillator(), hg = c.createGain();
         h.type = 'sine'; h.frequency.setValueAtTime(f0 * 2, at); h.frequency.exponentialRampToValueAtTime(Math.max(40, f1 * 2), at + dur);
-        hg.gain.setValueAtTime(0.0001, at); hg.gain.exponentialRampToValueAtTime(gain * vol() * 0.35, at + dur * 0.2); hg.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        hg.gain.value = 0; hg.gain.setValueAtTime(0.0001, at); hg.gain.exponentialRampToValueAtTime(gain * vol() * 0.35, at + dur * 0.2); hg.gain.exponentialRampToValueAtTime(0.0001, at + dur);
         h.connect(hg); hg.connect(out); h.start(at); h.stop(at + dur + 0.03);
       }
     }
     function noise(at, dur, f, gain) {   // filtered noise with a soft attack and an exponential tail (it used to be a raw white burst with a linear fade)
       const c = ctxOf(), s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(), att = Math.min(0.02, dur * 0.2);
       s.buffer = noiseBuf(c); fl.type = 'lowpass'; fl.frequency.setValueAtTime(f, at); fl.frequency.exponentialRampToValueAtTime(Math.max(120, f * 0.45), at + dur); fl.Q.value = 0.5;
-      g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain * vol() * 0.8, at + att); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      g.gain.value = 0; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain * vol() * 0.8, at + att); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
       s.connect(fl); fl.connect(g); g.connect(bus(c)); s.start(at, Math.random() * 0.8, dur + 0.05);
     }
     const A = { played: 0, last: '' };

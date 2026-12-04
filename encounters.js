@@ -18,6 +18,7 @@
 // on guests): same kind, seed, start conditions and age, so everyone sees the same whale breach at the same place.
 // Conventions: y up, sea level 0, metres, forward = (sin a, 0, cos a). Model nose toward +z.
 import * as THREE from 'three';
+import { audio } from './audio.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { ISLANDS, zoneAt } from './atlas.js';
@@ -221,17 +222,16 @@ function createSound() {
   function start() {
     if (ctx || failed) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { failed = true; return; }
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+      ctx = audio.ctx; if (!ctx) { failed = true; return; }   // the shared context (audio.js)
+      master = ctx.createGain(); master.gain.value = 0.55; master.connect(audio.out);
       const len = ctx.sampleRate * 2, d = new Float32Array(len); let s = 12345;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
       noise = ctx.createBuffer(1, len, ctx.sampleRate); noise.copyToChannel(d, 0);
     } catch (e) { failed = true; ctx = null; }
   }
-  const wake = () => { start(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
-  window.addEventListener('pointerdown', wake); window.addEventListener('keydown', wake);
-  const ok = () => ctx && ctx.state === 'running';
-  const env = (g, t0, a, peak, dur) => { g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); };
+  audio.onReady(start);
+  const ok = () => ctx && ctx.state === 'running' && !audio.muted;
+  const env = (g, t0, a, peak, dur) => { g.gain.value = 0; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); };
   function hiss(vol, dur, freq, type = 'lowpass', rate = 1) {
     const t0 = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = rate;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 0.7;

@@ -18,6 +18,7 @@
 // then eased over tens of seconds, the sea building slowest, and handed to ocean.setWeather and sky.setWeather.
 // With no cell overhead every output is exactly the fair-weather default, so a calm day is untouched.
 import * as THREE from 'three';
+import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { CLIMATE, WORLD_HALF, islandNear } from './atlas.js';
 
@@ -284,10 +285,8 @@ function createAudio() {
   function start() {
     if (ctx || failed) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { failed = true; return; }
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = A.volume; master.connect(ctx.destination);
+      ctx = sharedAudio.ctx; if (!ctx) { failed = true; return; }   // the shared context (audio.js)
+      master = ctx.createGain(); master.gain.value = A.volume; master.connect(sharedAudio.out);
       // Four seconds of brown noise, shared by everything.
       const len = ctx.sampleRate * 4, data = new Float32Array(len);
       let b = 0, s = 99991;
@@ -323,8 +322,7 @@ function createAudio() {
       A.ready = true;
     } catch (e) { failed = true; ctx = null; }
   }
-  const wake = () => { start(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
-  window.addEventListener('pointerdown', wake); window.addEventListener('keydown', wake);
+  sharedAudio.onReady(start);
   A.update = (rain, windSpeed, t, muffled, sea = 1) => {
     if (!A.ready) return;
     const now = ctx.currentTime, m = muffled ? 0.25 : 1;
@@ -344,7 +342,7 @@ function createAudio() {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
     lp.frequency.setValueAtTime(260 + 900 * near, t0); lp.frequency.exponentialRampToValueAtTime(70, t0 + dur * 0.8);
     const g = ctx.createGain(), peak = 0.3 + 0.35 * near;
-    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.06);
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + 0.06);
     for (let k = 1; k <= 3; k++) g.gain.linearRampToValueAtTime(peak * (0.25 + 0.5 * Math.random()) * (1 - k / 4.5), t0 + dur * k / 4.5);   // rolling
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(lp); lp.connect(g); g.connect(master);

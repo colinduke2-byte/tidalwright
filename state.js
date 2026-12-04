@@ -165,7 +165,7 @@ export function createGameState() {
       try {
         const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
         const g = migrate(JSON.parse(raw)); if (!g) return false;
-        S.g = g; nextId = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id));
+        S.g = g; nextId = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));
         S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
       } catch (e) { return false; }
     },
@@ -173,6 +173,12 @@ export function createGameState() {
     deleteSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ } },
   };
   return S;
+}
+
+/** Fish aboard the boats that are not being sailed (shipyard.js keeps them in g.yard.fleet[tier].hold): their ids count for nextId. */
+function otherHolds(g) {
+  const fl = g.yard && g.yard.fleet; if (!fl || typeof fl !== 'object') return [];
+  return Object.values(fl).flatMap((b) => (b && Array.isArray(b.hold) ? b.hold.filter((f) => f && Number.isFinite(f.id)) : []));
 }
 
 function migrate(g) {

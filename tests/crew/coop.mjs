@@ -1,5 +1,5 @@
 // Co-op boat test: host A, guest B (150 ms +- 40 ms each way), later guest C. Prints the numbers for the report.
-// node tests/crew/coop.mjs [lag] [jit]
+// node --import ./tests/zone/on-index.mjs tests/crew/coop.mjs [lag] [jit]   (no web server: pages are served from the repo by the routing hook)
 import { launch, run, press, hold, lift, sample, wrapPi, rms, max, f, H } from './lib.mjs';
 const lag = Number(process.argv[2] ?? 150), jit = Number(process.argv[3] ?? 40), loss = Number(process.argv[4] ?? 0), only2 = process.argv[5] === 'view';
 const L = await launch();
