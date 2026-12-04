@@ -210,7 +210,8 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     }
     if (view === 'controls') {
       return `<div class="twm-bar"><h1 id="twmH">Controls</h1>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>
-        <div class="twm-grid">${CONTROLS.map(([h, rows]) => `<section class="twm-sec"><h2>${esc(h)}</h2>${rows.map(([k, t]) => `<div><dt>${k}</dt><dd>${esc(t)}</dd></div>`).join('')}</section>`).join('')}</div>`;
+        <div class="twm-grid">${CONTROLS.map(([h, rows]) => `<section class="twm-sec"><h2>${esc(h)}</h2>${rows.map(([k, t]) => `<div><dt>${k}</dt><dd>${esc(t)}</dd></div>`).join('')}</section>`).join('')}</div>
+        <p class="twm-note">Star data from the HYG database by David Nash (CC BY-SA 4.0). Constellation lines from d3-celestial by Olaf Frohn (BSD licence).</p>`;
     }
     if (view === 'settings') {
       return `<div class="twm-bar"><div><h1 id="twmH">Graphics settings</h1><p>The panel is open at the bottom right. Changes apply right away.</p></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
