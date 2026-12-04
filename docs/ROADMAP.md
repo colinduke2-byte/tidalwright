@@ -113,7 +113,7 @@ upgraded in steps, shown on the map and used as fast places to rest on long voya
 Night fishing with lights (player's pick): hang a lamp over the side at night to draw squid and baitfish into the
 glow, then predators after them; lamp upgrades. A pet (player's pick): a ship's cat, a parrot or a dog that rides
 on the boat, reacts to catches, birds and storms, and can be fed and named.
-Land rework (player's ask): improve every island and the land and water around it. Better shapes and silhouettes
+Land rework (player's ask): improve every island and the land and water around it. From a distance islands must look as good as up close: today a far island (Emberpeak from a few km) sits on the sea with a straight cut where land meets water, with no beach, surf line or haze; give far islands a shoreline, surf and distance haze that match the near version. Better shapes and silhouettes
 (headlands, bays, coves, cliffs, ridges, valleys), richer ground (soil, rock, sand and grass blending, erosion, rock
 strata), much more and better plants per island (jungle layers, palms, ferns, grasses and flowers that sway in the
 wind), streams, waterfalls and pools, paths and trails, land caves, rock pools and reefs at the shore, smooth beaches
