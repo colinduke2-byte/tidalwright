@@ -99,7 +99,7 @@ function arrowTexture() {
   return tex;
 }
 
-export function createBoatMarker({ scene, camera, boat, player }) {
+export function createBoatMarker({ scene, camera, boat, player, ground = false }) {
   const tex = arrowTexture();
   const geo = new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2);          // lies flat, texture "up" points to +z
   const group = new THREE.Group(); group.name = 'boat-marker'; group.visible = false; group.renderOrder = 30;
@@ -136,7 +136,7 @@ export function createBoatMarker({ scene, camera, boat, player }) {
       if (group.visible) group.visible = false;
       debug.alpha = 0;
     } else {
-      group.visible = true;
+      group.visible = ground;   // the arrows on the ground are off by default: the compass and the edge marker show the way
       const yaw = Math.atan2(dx, dz);
       debug.yaw = yaw;
       group.position.set(player.position.x, player.position.y + 0.12, player.position.z);
