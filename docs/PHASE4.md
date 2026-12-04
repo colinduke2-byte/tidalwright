@@ -28,6 +28,9 @@ Run `node tests/perf/views.mjs <label>` before and after and report the numbers.
 | F, Fable: swimming | the swim/dive movement and animation code in `player.js` and `character.js`, swim camera in `camera.js` (surface swim only; the underwater dive rig is done, keep it) | Swimming that feels as good as sailing |
 | G, Opus: shore walking | the ground-following/step-up code in `player.js`; shore profiles in `islands/*.js`, `shore.js`, home terrain in `world.js`/`terrain.js` | Walk out of the water onto every beach smoothly |
 | H, Opus: leftovers | `state.js` save fields, `ocean.js` mainsail shape (sail section only), `encounters.js`, `weather.js` lightning sync | Fixes from the backlog |
+| I, Fable: character | the model builders in `character.js` (body, face, hair, clothes, palettes; NOT the animation clips, F owns those) | A more detailed, impressive character with a calm neutral face instead of the big cartoon smile |
+| J, Opus: sea landmarks | new `landmarks.js`, new `pelagic.js` | Unique landmarks across the open sea (surface and underwater) and open-water creatures around them so no stretch of sea feels empty |
+| K, Fable: shipyard | new `shipyard.js` (upgrade data, shipyard UI, boat tiers), the hull/rig builders in `ship.js`, a per-tier physics parameter hook in `ocean.js` (the base boat stays bit-identical) | Deep boat upgrades: larger hulls with more masts and sails, and many functional and cosmetic upgrades |
 | Lead | `index.html`, `atlas.js`, `menu.js`, integration, publishing | |
 
 Shared files (`sealife.js`, `player.js`, `ocean.js`, `zones.js`, `state.js`, `catch.js`, `market.js`): re-read right before
@@ -60,10 +63,10 @@ functions.
 Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, Tab, 1, 2. Ask the lead for any new key.
 
 ## Testing (every agent)
-- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808
+- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811
   (`python3 -m http.server <port>`; if starting a server is blocked, serve through Playwright routing like
   `tests/zone/harness.mjs`). Copy `index.html` once to `index-<tag>.html` (tags: species, shark, school, wreck, ency,
-  swim, shore, fix), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
+  swim, shore, fix, char, mark, yard), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
 - `?play=1` skips the title; `window.__tw` has everything (advance, freeze, noRender, teleport via `__twTeleport(x, z,
   mode)`). Headless is software GL at 1-2 fps: test numerically, look at your screenshots critically.
 - Before reporting: zero console errors on your page and on `index.html?play=1`; `node tests/zone/eloop.mjs` (core
