@@ -31,6 +31,9 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
 - **Art direction:** a richer version of today's stylised look. It keeps the painterly toon style and the colours, and
   adds much more detail, lighting, materials and animation. It is upgraded step by step, starting with the boats and
   the water in Phase 5.
+- **Visuals:** truly impressive, from the ocean and the lighting to the land and everything between. A visual
+  overhaul track runs through every phase (light and water first, then materials and people, then the land, then the
+  technology step to WebGPU), always inside the performance budget with quality presets.
 - **Co-op:** up to 4 players.
 - **Fishing is a highlight** (player's direction): every fishing mechanic gets much better, to the same standard as
   sailing: casting, lures and bait, bites, hooking, the fight, landing, the rod and line, the sounds, and fish that

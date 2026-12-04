@@ -11,6 +11,22 @@ hull reacting to each other, boat models at one high standard with nothing clipp
 swimming overhaul, a speargun that works like a real gun. New features must not make them worse: the sailing feel
 test, the clipping test and the performance budget are checked before every demo.
 
+## Visual overhaul (player's ask: truly impressive visuals in the ocean, the lighting, the land and everything between)
+A track that runs through every phase, in the richer stylised art direction, measured against the performance budget
+and checked at dawn, noon, dusk, night, fog, rain and storm, above and below the water.
+- Phase 5, light and water: a physically based sky and sun with atmosphere and haze, soft shadows that reach the
+  horizon, sky light that colours shadows, a filmic look (tone mapping, colour grading per time of day and weather,
+  gentle bloom on the sun, lanterns and glitter), light shafts in the air and the water, reflections of sky, sun,
+  islands and boats in the sea, refraction and depth colour in clear water, foam and spray with life, caustics,
+  clouds with shape and depth that light up at sunset.
+- Phase 6, materials and people: richer materials (wood grain, wet and dry, worn paint, rope, canvas, metal),
+  ambient occlusion so things sit in the world, better characters and faces, cloth that moves.
+- Phase 8, land: terrain that blends rock, soil, sand and grass with detail up close; dense plants that sway in the
+  wind with layers (canopy, shrubs, ground cover, grass); wet sand and rock at the waterline; mist in valleys; islands
+  that look as good on the horizon as up close; weather on the land (rain darkening, puddles, wind in the trees).
+- Phase 9, the technology step: WebGPU and the desktop build for more of all of the above (longer view distance,
+  more plants and fish, higher shadow and reflection quality), with quality presets so mid-range PCs still run well.
+
 ## Phase 4: life in the sea (done, Demo 4)
 Agents and their briefs: `docs/PHASE4.md`.
 
