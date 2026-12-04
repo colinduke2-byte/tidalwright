@@ -61,6 +61,8 @@ function hullOf(tier) {
 }
 
 // Each tier's cabin: the sole, the ends, the furniture lines. Heights are in boat space (waterline y = 0).
+// The sole sits where the hull mask is true to the real hull (within 2 cm); lower down, in the bilge, the mask is wider
+// than the hull, so a lower sole would poke out through her bottom (tests/ship/clip.mjs checks it).
 //   sole      the cabin floor          za, zf   aft and forward bulkheads (inner faces)
 //   xs        the settee and bunk fronts (half the width of the sole you walk on)
 //   seat      settee seat height       shelf  the shelf behind the settee      berth  bunk top (mattress under the quilt)
@@ -68,9 +70,9 @@ function hullOf(tier) {
 //   sit       true: no standing headroom, you sit on the berth (the sloop)
 //   walkZ1    the last standing place forward (under the house roof)
 const SPECS = {
-  0: { sole: -0.36, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.0, shelf: 0.34, berth: 0.0, ladder: 0.0, hatch: 0.57, sit: true },
-  1: { sole: -0.58, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.15, shelf: 0.28, berth: -0.11, ladder: 0.12, hatch: 0.58, walkZ1: 1.78 },
-  2: { sole: -0.6, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.16, shelf: 0.3, berth: -0.12, ladder: 0.12, hatch: 0.58, walkZ1: 1.22 },
+  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true },
+  1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.78 },
+  2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22 },
 };
 
 // ───────────────────────────── Materials ─────────────────────────────

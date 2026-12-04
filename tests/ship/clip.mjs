@@ -222,7 +222,8 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
         const keep = inv.clone(); inv.identity(); cab.group.updateMatrixWorld(true);
         const cp = {}; cab.group.traverse((o) => { if (o.isMesh && o.userData.parts && o.name !== 'cabin-glass') partsOf(o, 'cabin', cp); });
         inv.copy(keep);
-        const CMOUNT = [['cabin-companion', 'house*'], ['cabin-ports', 'house*'], ['cabin-skylight', 'house*'], ['cabin-skylight', 'bunk'], ['cabin-ports', 'glass'], ['cabin-skylight', 'glass'], ['cabin-stove', 'stove']];
+        const CMOUNT = [['cabin-companion', 'house*'], ['cabin-ports', 'house*'], ['cabin-skylight', 'house*'], ['cabin-skylight', 'bunk'], ['cabin-ports', 'glass'], ['cabin-skylight', 'glass'], ['cabin-stove', 'stove'],
+          ['cabin-*', 'nav']];   // the boat's own sidelights are hidden while you are below (cabins.js hideNav)
         const cm = (a, c) => CMOUNT.some(([p, q]) => match(p, a) && match(q, c));
         const pl = staticParts || { parts: {}, grids: {}, names: [] };
         // (the 'inside' box, the whole room, is left out: it hides the moving ropes, and the hull there must not clash)
@@ -234,7 +235,16 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
           for (const b of C.boxes) if (b[5] !== 'inside' && ax < b[0] && y > b[1] && y < b[2] && z > b[3] && z < b[4]) return true;
           return false;
         };
-        const gc = {}; for (const c of pl.names) { const ts = pl.parts[c].filter((t) => !inCut(t)); gc[c] = ts.length === pl.parts[c].length ? pl.grids[c] : ts.length ? grid(ts) : null; }
+        // big triangles (a deck plank run, a hull panel) are split near the cabin until they are small, so the cut is
+        // judged piece by piece
+        const cb = boxOf([].concat(...Object.values(cp))), near = (t) => overlap(box(t), cb);
+        const split = (t, out) => {
+          const e = Math.max(Math.hypot(t[3] - t[0], t[4] - t[1], t[5] - t[2]), Math.hypot(t[6] - t[3], t[7] - t[4], t[8] - t[5]), Math.hypot(t[0] - t[6], t[1] - t[7], t[2] - t[8]));
+          if (e < 0.06 || !near(t)) { if (!inCut(t)) out.push(t); return; }
+          const m = (i, j) => [(t[i] + t[j]) / 2, (t[i + 1] + t[j + 1]) / 2, (t[i + 2] + t[j + 2]) / 2], a = t.slice(0, 3), b = t.slice(3, 6), c = t.slice(6, 9), ab = m(0, 3), bc = m(3, 6), ca = m(6, 0);
+          for (const q of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) split(Float64Array.from(q.flat()), out);
+        };
+        const gc = {}; for (const c of pl.names) { const ts = []; for (const t of pl.parts[c]) split(t, ts); gc[c] = ts.length ? grid(ts) : null; }
         for (const a of Object.keys(cp)) { if (!cp[a].length) continue; const ga = grid(cp[a]);
           for (const c of pl.names) { const gb = gc[c]; if (!gb || cm(a, c) || c === 'captain' || !overlap(ga.box, gb.box)) continue; clash.at = null; const n = clash(cp[a], gb), at = where(); if (n) out.push({ tier, kind: 'cabin', a, b: c, n, where: 'static' + at }); } }
         cab.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
