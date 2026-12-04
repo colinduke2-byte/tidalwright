@@ -22,7 +22,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | The wall, canyons, shifting dunes, volcanic floor, lava tubes, brine waterfall, arches, pinnacles | L | running |
 | Hermit crabs, octopus, seahorses, eels, buried rays, cleaners, curious fish, animals that remember you, animal-led secret spots | N | running |
 | Many types of coral and reefs | P | running |
-| Hundreds of creatures to catch and explore (target 250+) | A (format, done), batches 1-6 | 260 so far; invertebrates batch running |
+| Hundreds of creatures to catch and explore (target 250+) | A, batches 1-6 | done in data: see validator count; waiting for integration |
 | Ocean colours fade smoothly, no hard edges | lead (first pass), Q | running |
 | Beautiful waves and water | Q | running |
 | More lures and bait | R | running |
@@ -35,7 +35,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | More fishing spots and fishing events | W | running |
 | Aurora and meteor nights seen from the open sea | W | running |
 | Mission board for extra money: daily jobs (deliver 3 kg of snapper, one live lionfish, salvage, surveys, courier runs, co-op jobs), reputation unlocks; boards at Gullhaven and home | V | running |
-| Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | queued |
+| Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | running |
 
 ## Phase 5: town building
 Claim your island, buildings, crafting and cooking, settlers. Demo: from a camp to a village.
