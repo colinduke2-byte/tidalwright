@@ -4,6 +4,13 @@ The player sends ideas as they come; the lead files each one here under a phase 
 **running** (an agent is on it), **queued** (brief written, waits for a free agent slot), **later** (planned for a
 later phase), **done** (in a demo).
 
+## The showcase (player's direction, applies to every phase)
+The boats, the ocean and the base mechanics (sailing, swimming, diving, fishing, spearfishing, walking) are the
+showcase of the game and come before new content. Each phase starts with them: the horizon and sky, the water and the
+hull reacting to each other, boat models at one high standard with nothing clipping, natural animal movement, the
+swimming overhaul, a speargun that works like a real gun. New features must not make them worse: the sailing feel
+test, the clipping test and the performance budget are checked before every demo.
+
 ## Phase 4: life in the sea (done, Demo 4)
 Agents and their briefs: `docs/PHASE4.md`.
 
@@ -48,6 +55,7 @@ fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand a
 townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
 
 ## Phase 5: your island and village (demo: from a camp to a village)
+First, the showcase work below (horizon, water and ship, boats, animal movement, swimming), then the island and village.
 Horizon fix (player's ask, first job of the phase, from the player's dusk screenshot): the sea must run all the way
 to the sky with no visible edge. (1) The ocean surface stops short and its wavy outer edge shows against the sky:
 extend it to the true horizon with a flat far ring, waves fading out with distance. (2) Sky and sea meet in a hard
