@@ -41,6 +41,16 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
 - **People:** a cast of named characters with personalities and small stories (the shipwright, the scientist, the
   keeper, traders and more). People you rescue from wrecked and sinking ships can join you: as crew on your boats and
   as the islanders who make your home island a village.
+- **Seasons:** a year of in-game seasons with whale and turtle migrations, spawning runs, a storm season, festivals in
+  town, and fish that move with the water temperature.
+- **Animals beyond catching:** photography and research for the encyclopedia and the scientist (rare shots earn
+  rewards); rescue and care (free tangled turtles and whales, nurse injured animals and release them, a rescue log); an
+  aquarium at home that visitors pay to see.
+- **Co-op together:** a shared home island and fleet with crew stations on big boats; friendly competition (contests,
+  races, catch boards); trading and gifting items and boat parts and a shared stall; and each player keeps their own
+  world, with co-op as visiting a friend's world.
+- **Cadence:** one published demo link per phase, with smaller fix updates in between when the player sends
+  screenshots.
 - **Platforms:** Steam on PC, with a playable browser link kept alive.
 - **Technology:** web now, decide later. Stay on three.js for quick demo links, then move to WebGPU and a desktop
   wrapper for Steam. In Phase 9 a technology review decides, with measurements, whether the huge world stays on the

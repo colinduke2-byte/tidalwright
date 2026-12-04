@@ -113,6 +113,9 @@ player aboard or at home, with an option for music on or off. Open: the player's
 
 ## Phase 6: home and life at sea (Demo 6)
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
+Animals beyond catching (player's picks): photography and research for the encyclopedia and the scientist, rescue
+and care of tangled or injured animals with a rescue log, and the home aquarium visitors pay to see. Co-op: a shared
+home island and fleet, crew stations on big boats (one steers, one trims, one fishes).
 Fishing as a highlight (player's direction): rework every fishing mechanic to the sailing standard: the cast (arc, wind,
 accuracy), lures and bait that swim and act like the real thing, bites and strikes that differ by species, hooking,
 a fight with runs, jumps, line tension and drag that feels like a real fish, landing with net or gaff, a rod and line
@@ -155,6 +158,7 @@ campfire nights on a beach to sleep, cook and hear a story or rumour.
 
 ## Phase 7: trade, fleet and the found story (Demo 7)
 Markets and traders, the bigger fleet from docs/BOATS.md, and the light story you piece together from finds, with an ending you can reach (free play goes on after it).
+Co-op trading and gifting (player's pick): trade catches and items, gift boat parts, run a shared stall.
 
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
 traders (player's note: up close today they are grey placeholder shapes, a box hull and two flat sails in one colour, unlit at night, not riding the waves; give them real hulls and rigs from the ship builder with a cheap far version, running lights and lit cabins at night, motion on the waves, wakes, steering clear of you, and the option to hail them, trade and take jobs); more boat types from docs/BOATS.md (catamaran, junk-rigged trader, fishing smack, racing yacht, expedition ketch) and their work rooms; crew stations per mast; a light story tying the lost
@@ -162,6 +166,9 @@ civilisation, the lighthouse keeper, Captain Hale and the lost submarine togethe
 
 ## Phase 8: the home sea complete (Demo 8)
 Everything in the current 16 km sea finished to the AA standard before the world grows.
+Seasons (player's pick): a year of in-game seasons with whale and turtle migrations, spawning runs, a storm season,
+town festivals, and fish that follow the water temperature. Friendly competition in co-op: contests, races and catch
+boards between friends.
 
 Land rework (player's ask): improve every island and the land and water around it. From a distance islands must look as good as up close: today a far island (Emberpeak from a few km) sits on the sea with a straight cut where land meets water, with no beach, surf line or haze; give far islands a shoreline, surf and distance haze that match the near version. Better shapes and silhouettes
 (headlands, bays, coves, cliffs, ridges, valleys), richer ground (soil, rock, sand and grass blending, erosion, rock
@@ -184,6 +191,7 @@ and co-op races between friends.
 
 ## Phase 9: technology review, polish and closed beta
 Technology review (player's choice: web now, decide later): measure what three.js on WebGPU in a desktop wrapper can do for the huge world (streaming, view distance, water, crowds of fish, 4 players), and decide whether to stay on the web code or port to a full engine before the far regions. The decision and its evidence go in docs/TECH.md. The browser link stays playable either way.
+Own worlds and visits (player's pick): each player keeps their own world, and co-op means visiting a friend's.
 
 Photo mode (player's pick): pause the game, fly the camera freely, set the time of day, depth of field and
 filters, hide the HUD, and save a picture. Music and real sounds; a tutorial; accessibility; controller support; graphics quality settings and real 4K GPU
