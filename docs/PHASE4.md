@@ -40,6 +40,7 @@ Run `node tests/perf/views.mjs <label>` before and after and report the numbers.
 | P, Opus: corals and reef types | new `corals.js`, the coral/reef dressing in `reef-life.js` (not its fish) | Many coral species and distinct reef types (fringing, barrier, patch, pinnacle, atoll lagoon, deep mesophotic) so every reef looks different |
 | Q, Fable: water | the water look in `ocean.js` (surface shader, foam, shore, depth colour, spray visuals; NOT boat physics or the wave height function the boat reads) and the underwater surface/fog look in `dive.js` with care | Beautiful waves and water; smooth colour fades between shallows, zones and deep water |
 | R, Opus: tackle | new `tackle.js` (lure and bait data), the tackle/bait sections of `fishing.js`, tackle items in `market.js` | Many more lures and baits, each with a look, action and target species |
+| S, Opus: birds | new `birds.js`, the bird sections of `island-life.js` | Many native birds per island and at sea, better flight, birds as clues to bait and land |
 | Lead | `index.html`, `atlas.js`, `menu.js`, integration, publishing | |
 
 Shared files (`sealife.js`, `player.js`, `ocean.js`, `zones.js`, `state.js`, `catch.js`, `market.js`): re-read right before
@@ -72,10 +73,10 @@ functions.
 Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, Tab, 1, 2. Ask the lead for any new key.
 
 ## Testing (every agent)
-- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811, L 8812, M 8813, N 8814, O 8815, P 8816, Q 8817, R 8818
+- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811, L 8812, M 8813, N 8814, O 8815, P 8816, Q 8817, R 8818, S 8819
   (`python3 -m http.server <port>`; if starting a server is blocked, serve through Playwright routing like
   `tests/zone/harness.mjs`). Copy `index.html` once to `index-<tag>.html` (tags: species, shark, school, wreck, ency,
-  swim, shore, fix, char, mark, yard, geo, ruins, critter, kelp, coral, water, tackle), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
+  swim, shore, fix, char, mark, yard, geo, ruins, critter, kelp, coral, water, tackle, birds), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
 - `?play=1` skips the title; `window.__tw` has everything (advance, freeze, noRender, teleport via `__twTeleport(x, z,
   mode)`). Headless is software GL at 1-2 fps: test numerically, look at your screenshots critically.
 - Before reporting: zero console errors on your page and on `index.html?play=1`; `node tests/zone/eloop.mjs` (core
