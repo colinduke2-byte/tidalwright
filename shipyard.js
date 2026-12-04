@@ -23,7 +23,7 @@
 // sold, wait in Y.store. Moving a part to another boat costs a little labour (partLabour). A save from before this (one shared
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
-import { RIG, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF } from './ship.js';
+import { RIG, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
 
 const TAU = Math.PI * 2;
@@ -60,37 +60,53 @@ export const TIERS = [
     tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 4.0, accel: 3.6, heel: 22 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
+// Most parts come in three: basic, good and best, each a different thing to see on the boat (ship.js buildPartTiers) and each priced
+// about three times the one before (docs/PROGRESSION.md). The crane and the bunk are one of a kind.
+export const TIER_WORDS = ['Basic', 'Good', 'Best'];
 export const UPGRADES = {
   keel:     { name: 'Keel and ballast', does: 'Less heel, less leeway, and she points closer to the wind.',
-    levels: [{ name: 'Lead ballast', price: 600, text: 'Heels 12% less, slips sideways 20% less and points 2 degrees closer to the wind.' }, { name: 'Deep keel', price: 1800, text: 'Heels 22% less, slips sideways 38% less and points 4 degrees closer to the wind.' }] },
+    levels: [{ name: 'Lead ballast', price: 600, text: 'Heels 12% less, slips sideways 20% less and points 2 degrees closer to the wind.' }, { name: 'Deep keel', price: 1800, text: 'Heels 22% less, slips sideways 38% less and points 4 degrees closer to the wind.' },
+      { name: 'Bulb keel', price: 5400, text: 'A lead bulb with wings under the deep keel. Heels 30% less, slips sideways 50% less and points 5 degrees closer to the wind.' }] },
   rudder:   { name: 'Rudder', does: 'Turns faster, and answers the helm at low speed.',
-    levels: [{ name: 'Balanced rudder', price: 400, text: 'Turns 14% faster.' }, { name: 'Racing rudder', price: 1200, text: 'Turns 28% faster and steers at a crawl.' }] },
-  copper:   { name: 'Copper bottom', does: 'A slick hull: a higher top speed and quicker to get going.',
-    levels: [{ name: 'Copper sheathing', price: 1500, text: 'Top speed 5% higher, and 8% quicker to gather way.' }] },
+    levels: [{ name: 'Balanced rudder', price: 400, text: 'Turns 14% faster.' }, { name: 'Racing rudder', price: 1200, text: 'Turns 28% faster and steers at a crawl.' },
+      { name: 'Deep spade rudder', price: 3600, text: 'A deeper blade on bronze hangings. Turns 40% faster and steers when she is barely moving.' }] },
+  copper:   { name: 'Bottom sheathing', does: 'A slick metal bottom: a higher top speed and quicker to get going. The metal shows in place of the bottom paint.',
+    levels: [{ name: 'Copper sheathing', price: 1500, text: 'Top speed 5% higher, and 8% quicker to gather way.' }, { name: 'Yellow metal sheathing', price: 4500, text: 'Bright brass plates. Top speed 7% higher, and 11% quicker to gather way.' },
+      { name: 'Bronze bottom', price: 12000, text: 'Polished bronze, the slickest there is. Top speed 9% higher, and 14% quicker to gather way.' }] },
   winch:    { name: 'Winches', does: 'Sheets come in faster. Self-tailing winches trim every sail for you while W and S are at rest.',
-    levels: [{ name: 'Two-speed winches', price: 500, text: 'Sheets move 50% faster.' }, { name: 'Self-tailing winches', price: 2000, text: 'Sheets move more than twice as fast, and every sail trims itself.' }] },
+    levels: [{ name: 'Two-speed winches', price: 500, text: 'Sheets move 50% faster.' }, { name: 'Self-tailing winches', price: 2000, text: 'Sheets move more than twice as fast, and every sail trims itself.' },
+      { name: 'Bronze self-tailing winches', price: 6000, text: 'Big bronze drums on pedestals. Sheets move three times as fast, and the sails trim themselves twice as quickly.' }] },
   vane:     { name: 'Wind vane steering', does: 'Press V at the helm and she holds her course to the wind. Steer to take over.',
-    levels: [{ name: 'Wind vane', price: 1400, text: 'A vane and servo oar on the transom.' }] },
+    levels: [{ name: 'Wind vane', price: 1400, text: 'A vane and servo oar on the transom.' },
+      { name: 'Vane and course keeper', price: 4200, text: 'A bigger vane with a compass in a brass binnacle. Press V a second time and she holds a compass course instead of an angle to the wind.' }] },
   sonar:    { name: 'Sounder', does: 'Shows the depth and the bottom under the boat. The fish finder also shows fish and how deep they are.',
-    levels: [{ name: 'Depth sounder', price: 900, text: 'Depth and bottom profile.' }, { name: 'Fish finder', price: 2600, text: 'Fish under and around the boat.' }] },
+    levels: [{ name: 'Depth sounder', price: 900, text: 'Depth and bottom profile.' }, { name: 'Fish finder', price: 2600, text: 'Fish under and around the boat.' },
+      { name: 'Scanning sonar', price: 7800, text: 'A second screen and a scanning head. Finds fish twice as far out, and reports the nearest wreck or bait ball within 600 metres.' }] },
   rods:     { name: 'Rod holders', does: 'Extra lines troll by themselves while you sail. Fish under 12 kg go straight to the hold; bigger ones break the line.',
-    levels: [{ name: 'Two rod holders', price: 450, text: 'Two more lines astern: a fish every few minutes under sail.' }, { name: 'Four rod holders', price: 1100, text: 'Four more lines astern.' }] },
-  livewell: { name: 'Livewell', does: 'Fish under 3 kg in the hold stay alive and sell at full price.',
-    levels: [{ name: 'Livewell', price: 800, text: 'A tank of running sea water on deck.' }] },
-  icebox:   { name: 'Ice chest', does: 'Fish in the hold lose value half as fast.',
-    levels: [{ name: 'Ice chest', price: 700, text: 'A big insulated chest of ice.' }] },
-  platform: { name: 'Dive platform', does: 'A platform and ladder at the stern: a swimmer can climb aboard from 5.5 metres away instead of 3.5.',
-    levels: [{ name: 'Dive platform', price: 600, text: 'Platform and ladder on the transom.' }] },
+    levels: [{ name: 'Two rod holders', price: 450, text: 'Two more lines astern: a fish every few minutes under sail.' }, { name: 'Four rod holders', price: 1100, text: 'Four more lines astern.' },
+      { name: 'Four rods and outriggers', price: 3300, text: 'Bamboo outriggers spread four heavy lines wide of the wake. They land fish up to 20 kg.' }] },
+  livewell: { name: 'Livewell', does: 'Small fish in the hold stay alive and sell at full price.',
+    levels: [{ name: 'Livewell', price: 800, text: 'A tank of running sea water on deck. Keeps fish under 3 kg alive.' }, { name: 'Large livewell', price: 2400, text: 'A longer tank with a pump. Keeps fish under 6 kg alive.' },
+      { name: 'Twin livewell', price: 7200, text: 'Two bronze-bound tanks with glass ports. Keeps fish under 10 kg alive.' }] },
+  icebox:   { name: 'Ice chest', does: 'Fish in the hold lose value more slowly.',
+    levels: [{ name: 'Ice chest', price: 700, text: 'A big insulated chest of ice. Fish lose value half as fast.' }, { name: 'Zinc-lined ice chest', price: 2100, text: 'A longer chest with a zinc lining. Fish lose value a third as fast.' },
+      { name: 'Cold store', price: 6300, text: 'A double chest with a brass-bound lid. Fish lose value a fifth as fast.' }] },
+  platform: { name: 'Dive platform', does: 'A platform and ladder at the stern: a swimmer can climb aboard from further away than the 3.5 metres of a bare hull.',
+    levels: [{ name: 'Dive platform', price: 600, text: 'Platform and ladder on the transom. Climb aboard from 5.5 metres.' }, { name: 'Teak dive platform', price: 1800, text: 'A teak grating with a hand rail. Climb aboard from 7 metres.' },
+      { name: 'Dive platform with lamp', price: 5400, text: 'A long ladder and a dive lamp on the rail. Climb aboard from 8.5 metres.' }] },
   crane:    { name: 'Salvage crane', does: 'Lifts heavy wreck cargo aboard when the boat is anchored over it.',
     levels: [{ name: 'Davit and winch', price: 2200, text: 'Lifts 400 kg on the sloop, and half as much again for each bigger boat.' }] },
   lights:   { name: 'Deck lanterns', does: 'Lanterns and masthead lights: a wide pool of light around the boat at night.',
-    levels: [{ name: 'Lanterns and masthead lights', price: 500, text: 'Lit from dusk to dawn.' }] },
+    levels: [{ name: 'Lanterns and masthead lights', price: 500, text: 'Lit from dusk to dawn.' }, { name: 'Brass lanterns', price: 1500, text: 'Polished brass lanterns on every mast. The pool of light is a quarter wider.' },
+      { name: 'Great bronze lanterns', price: 4500, text: 'Big bronze lanterns with tall glasses. The pool of light is half as wide again, and brighter.' }] },
   bunk:     { name: 'Cabin bunk', does: 'Sleep aboard after dark, stopped or at anchor: go below (E at the hatch) and turn in, or press Z. Sleeping saves the game where you are.',
     levels: [{ name: 'Bunk and stove', price: 1200, text: 'A made-up bunk below. The cutter and the bigger boats also get a cabin stove; the sloop\'s cuddy has no room for one.' }] },
   signal:   { name: 'Signal gun', does: 'Press B to fire a flare. Friends in your game see it from far away.',
-    levels: [{ name: 'Brass signal gun', price: 350, text: 'A swivel gun on the port quarter.' }] },
+    levels: [{ name: 'Brass signal gun', price: 350, text: 'A swivel gun on the port quarter.' }, { name: 'Long signal gun', price: 1000, text: 'A longer barrel on a brass pedestal. The flare climbs a third higher and burns for 13 seconds.' },
+      { name: 'Bronze signal cannon', price: 3000, text: 'A bronze cannon on a carriage. The flare climbs twice as high and burns for 18 seconds.' }] },
   nest:     { name: 'Crow\'s nest', does: 'A lookout aloft calls out bait balls, big fish and wrecks from far off, with a bearing.',
-    levels: [{ name: 'Crow\'s nest', price: 1600, text: 'On the tallest mast.' }] },
+    levels: [{ name: 'Crow\'s nest', price: 1600, text: 'On the tallest mast.' }, { name: 'Railed crow\'s nest', price: 4800, text: 'A taller tub with a rail and a spyglass. The lookout sees half as far again.' },
+      { name: 'Great top', price: 12000, text: 'A second lookout platform above the nest with a long glass. The lookout sees more than twice as far.' }] },
 };
 export const UP_KEYS = Object.keys(UPGRADES);
 // Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
@@ -143,11 +159,18 @@ export const LOOKS = {
   hull:    { name: 'Hull paint', price: 200, opts: [['Cream', null], ['Navy', '#2c4a6e'], ['Forest green', '#2f6b52'], ['Black', '#2b2a2e'], ['Sky blue', '#8cc4dd'], ['Barn red', '#a8443a'], ['Sunflower', '#e8c14e']] },
   stripe:  { name: 'Sheer stripe and trim', price: 120, opts: [['Red', null], ['Gold', '#e2b84a'], ['White', '#f6f3ea'], ['Teal', '#2a9d8f'], ['Navy', '#27496b'], ['Black', '#2b2a2e']] },
   bottom:  { name: 'Bottom paint', price: 120, opts: [['Sea blue', null], ['Oxide red', '#9a3d30'], ['Black', '#26282c'], ['Green', '#2f6d4f']] },
-  sail:    { name: 'Sail colour', price: 300, opts: [['Canvas', null], ['Tanbark', '#b5523a'], ['Sky', '#bfe1f2'], ['Saffron', '#f0c75e'], ['Sea green', '#9fd8c0'], ['Charcoal', '#4c4f59'], ['Rose', '#f2b8b0']] },
+  sail:    { name: 'Sail colour', price: 300, opts: [['Natural', null], ['Brick red', '#b5523a'], ['Sky', '#bfe1f2'], ['Saffron', '#f0c75e'], ['Sea green', '#9fd8c0'], ['Charcoal', '#4c4f59'], ['Rose', '#f2b8b0']] },
   pattern: { name: 'Sail pattern', price: 250, opts: [['Two bands', 0], ['Plain', 1], ['Sunburst panels', 2], ['Coloured foot', 3]] },
   figure:  { name: 'Figurehead', price: 600, opts: [['None', 0], ['Dolphin', 1], ['Mermaid', 2], ['Sea horse', 3]] },
   flag:    { name: 'Ensign', price: 100, opts: [['Red', null], ['Blue', '#2f6fb5'], ['Green', '#2e9a5b'], ['Gold', '#f0c040'], ['White', '#f4f1ea'], ['Black', '#26262a'], ['Pink', '#ef7fa6']] },
+  // (new keys go at the end: the co-op string lists the looks in this order, and a shorter one from an older build reads as "as built")
+  boot:    { name: 'Boot top', price: 120, opts: [['White', null], ['Red', '#c0483a'], ['Black', '#26282c'], ['Gold', '#e2b84a'], ['Navy', '#27496b'], ['Green', '#2f6d4f']] },
+  finish:  { name: 'Topsides finish', price: 800, opts: [['Painted', 0, SHIP_C.hull], ['Varnished mahogany', 1, WOODS[1]], ['Varnished teak', 2, WOODS[2]], ['Oiled pine', 3, WOODS[3]]] },
+  cloth:   { name: 'Sail cloth', price: 600, opts: [['Canvas', 0, SHIP_C.main], ['Tanbark', 1, CLOTHS[1]], ['Modern white', 2, CLOTHS[2]]] },
+  rope:    { name: 'Rope', price: 150, opts: [['Manila', null], ['Tarred hemp', '#4a3a2a'], ['White cotton', '#f1ede2'], ['Navy', '#2f4d78'], ['Red', '#b8463a'], ['Green', '#3d7a58']] },
 };
+// The Paint tab's order and headings (the co-op string keeps LOOK_KEYS' order).
+export const LOOK_GROUPS = [['Hull', ['finish', 'hull', 'stripe', 'boot', 'bottom']], ['Sails and rope', ['cloth', 'sail', 'pattern', 'rope']], ['Flags and carving', ['flag', 'figure']]];
 export const LOOK_KEYS = Object.keys(LOOKS);
 const CODE = '0123456789abcdefghijklmnopqrstuvwxyz';
 
@@ -250,7 +273,7 @@ export function decodeYard(s) {
 export function specOf(y, cloth = 0) {
   const look = {};
   for (const k of LOOK_KEYS) { const o = LOOKS[k].opts[y.look[k] | 0]; if (o && o[1] != null && o[1] !== 0) look[k] = o[1]; }
-  if (look.sail) look.band = look.stripe || SHIP_C.stripe;
+  if (look.sail || look.cloth) look.band = look.stripe || SHIP_C.stripe;
   if (y.name) look.name = y.name;
   return { tier: y.tier, up: { ...y.up, cloth }, look };
 }
@@ -275,10 +298,11 @@ export function applyTune(boat, tier, up = {}) {
     T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
   } else T.probes = PROBES0;
   const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
-  if (keel) { T.heel *= [1, 0.88, 0.78][keel]; T.lee *= [1, 0.8, 0.62][keel]; T.point += [0, 0.04, 0.07][keel]; T.knock *= [1, 0.85, 0.7][keel]; }
-  if (rud) { T.turn *= [1, 1.14, 1.28][rud]; T.turnLag *= [1, 1.2, 1.4][rud]; T.flow *= [1, 0.85, 0.7][rud]; }
-  if (up.copper) { T.hull *= 1.05; T.acc *= 1.08; }
-  if (winch) T.sheetRate *= [1, 1.5, 2.2][winch];
+  const cu = up.copper | 0;
+  if (keel) { T.heel *= [1, 0.88, 0.78, 0.7][keel]; T.lee *= [1, 0.8, 0.62, 0.5][keel]; T.point += [0, 0.04, 0.07, 0.09][keel]; T.knock *= [1, 0.85, 0.7, 0.6][keel]; }
+  if (rud) { T.turn *= [1, 1.14, 1.28, 1.4][rud]; T.turnLag *= [1, 1.2, 1.4, 1.6][rud]; T.flow *= [1, 0.85, 0.7, 0.58][rud]; }
+  if (cu) { T.hull *= [1, 1.05, 1.07, 1.09][cu]; T.acc *= [1, 1.08, 1.11, 1.14][cu]; }
+  if (winch) T.sheetRate *= [1, 1.5, 2.2, 3][winch];
 }
 
 // The sail plan of a larger rig: the sheets and reefs of every sail that is not ocean.js's own mainsail, and what they
@@ -308,7 +332,7 @@ export function createSailPlan(boat, tier) {
     const f = G.masts[G.masts.length - 1];
     for (let k = 0; k < G.heads.length; k++) { const s = { area: (f.area ? 0.5 * f.area : 0.42 * f.s * f.sy) * (1 - 0.12 * k), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: true, order: k }; g.sails.push(s); sails.push(s); total += s.area; }
     groups.push(g); }
-  const plan = { tier, groups, select: -1, auto: false, booms: sails.filter((s) => !s.head), heads: sails.filter((s) => s.head), share0: area0 / total,
+  const plan = { tier, groups, select: -1, auto: false, autoRate: 0.4, booms: sails.filter((s) => !s.head), heads: sails.filter((s) => s.head), share0: area0 / total,
     names: [G.masts[0].name, ...groups.map((g) => g.name)], quality: 1, dt: 1 / 60,   // dt: the step about to run (the caller sets it)
     /** W/S for the selected group this frame (trim -1..1), before boat.update. */
     trim(trim, dt, rate = 0.7) { plan.trimGroup(plan.select, trim, dt, rate); },
@@ -330,7 +354,7 @@ export function createSailPlan(boat, tier) {
         for (let k = 0; k <= 12; k++) { const b = lerp(SHEET_MIN, Math.max(SHEET_MIN, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
         g.ideal += (ideal - g.ideal) * 0.3; g.best = best;
       }
-      if (plan.auto && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off += clamp(g.ideal - main - g.off, -0.4 * dt, 0.4 * dt);   // (a co-op guest's sheets are the host's)
+      if (plan.auto && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off += clamp(g.ideal - main - g.off, -plan.autoRate * dt, plan.autoRate * dt);   // (a co-op guest's sheets are the host's)
       g.sheet = clamp(main + g.off, SHEET_MIN, SHEET_MAX);
       sailForces(aws, Ag, Math.min(g.sheet, Ag), power, fo);
       g.luff = fo.luff; g.quality = g.best > 0.02 ? clamp(fo.drive / g.best, 0, 1) : 1;
@@ -350,7 +374,10 @@ export function createSailPlan(boat, tier) {
 }
 
 // ───────────────────────────── The shipyard at sea and ashore ─────────────────────────────
-const BIG_KG = 12, LIVE_KG = 3, CRANE_KG = 400, BOARD_REACH = 5.5;
+const CRANE_KG = 400;
+// What each tier of a part does (index = level).
+export const BIG_KG = [12, 12, 12, 20], LIVE_KG = [0, 3, 6, 10], ICE_LOSS = [1, 0.5, 1 / 3, 0.2], BOARD_REACH = [3.5, 5.5, 7, 8.5];
+export const LAMP_REACH = [0, 1, 1.25, 1.5], LAMP_GLOW = [0, 1, 1.15, 1.35], FLARE_UP = [0, 34, 40, 50], FLARE_SEC = [0, 9, 13, 18], NEST_RANGE = [0, 1, 1.5, 2.2];
 // The flats skiff: over water shallower than SKIFF_SHALLOW metres the wait for a bite is this much shorter from her quiet hull,
 // and shorter still when the cast is made standing on her poling platform (you see the fish before they see you).
 export const SKIFF_SHALLOW = 3.5, SKIFF_QUIET = 0.8, SKIFF_SIGHT = 0.62;
@@ -378,8 +405,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   state.freshness = (item) => {
     const f = baseFresh(item);
     if (f >= 1 || item.loot || (!Y.up.icebox && !Y.up.livewell) || !state.g.hold.includes(item)) return f;
-    if (Y.up.livewell && item.weight < LIVE_KG) return 1;
-    return Y.up.icebox ? 1 - (1 - f) * 0.5 : f;
+    if (Y.up.livewell && item.weight < LIVE_KG[Y.up.livewell]) return 1;
+    return Y.up.icebox ? 1 - (1 - f) * ICE_LOSS[Y.up.icebox] : f;
   };
 
   /** On the flats skiff's poling platform (standing, aft of the helm, well above the deck). */
@@ -401,7 +428,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (lad) lad.position.x = rec.tier ? 0.44 * (1 + 0.22 * rec.tier) + 0.22 : 0.5;
     plan = createSailPlan(boat, rec.tier);
     boat.plan = plan;                                                        // crew.js: the sail groups are crew stations
-    if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.followReef(boat.reef); }
+    if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.autoRate = (rec.up.winch | 0) >= 3 ? 0.8 : 0.4; plan.followReef(boat.reef); }
     boat.hullBow = rec.tier ? RIG[rec.tier].bow - 0.2 : undefined;          // player.js: how far forward the hull reaches
     boat.hullShape = rec.tier ? { c: (RIG[rec.tier].bow - 3.3) / 2, a: (RIG[rec.tier].bow + 3.3) / 2 + 0.25, b: RIG[rec.tier].small ? 0.27 + 1.0 * RIG[rec.tier].beamK : 1.45 * RIG[rec.tier].beamK } : undefined;   // player.js, camera.js: keep swimmers and the camera out of the hull
     { // What the sloop's code assumes about the rig and the stern, put right for a small open boat (and back again).
@@ -413,7 +440,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       boat.rowGeom = small ? RIG[rec.tier].locks : undefined;                // rowing.js: where her rowlocks are, how long her oars
       boat.helmY = small ? model.captain.position.y + 0.02 : undefined;      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
     }
-    boat.boardReach = rec.up.platform ? BOARD_REACH : undefined;             // player.js: how close a swimmer must be to climb aboard
+    boat.boardReach = rec.up.platform ? BOARD_REACH[rec.up.platform] : undefined;             // player.js: how close a swimmer must be to climb aboard
     boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on
     if (setDeck) setDeck(boat.deck); else import('./crew.js').then((m) => { setDeck = m.setDeck || (() => {}); setDeck(boat.deck); }).catch(() => {});
     pilot.on = false;
@@ -430,7 +457,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     T.hull *= 1 - WEAR_HULL_SPEED * h - WEAR_SAIL_SPEED * sl; T.acc *= 1 - WEAR_SAIL_ACC * sl;
   }
   // ───────── boat.update: the helm's extra hands, then the rest of the rig ─────────
-  const pilot = { on: false, twa: 0 };
+  const pilot = { on: false, twa: 0, compass: false, hdg: 0 };   // compass: hold the heading hdg (the course keeper), else the wind angle twa
   const baseUpdate = boat.update, baseReef = boat.cycleReef;
   boat.update = (dt, t, input) => {
     let trim0 = null, rud0 = null;
@@ -444,7 +471,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (pilot.on) {
       if (!input || !boat.crewed || boat.anchored || !up('vane')) pilot.on = false;
       else if (input.rudder) { pilot.on = false; say('You have the helm.'); }
-      else { rud0 = input.rudder; input.rudder = clamp(2.6 * wrapPi(boat.twa - pilot.twa) - 1.4 * boat.yawRate, -1, 1); }
+      else { rud0 = input.rudder; input.rudder = clamp(2.6 * (pilot.compass ? wrapPi(pilot.hdg - boat.heading) : wrapPi(boat.twa - pilot.twa)) - 1.4 * boat.yawRate, -1, 1); }
     }
     const h0 = boat.heading;
     baseUpdate(dt, t, input);
@@ -474,8 +501,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!up('vane')) { say('No wind vane fitted. The shipyard sells one.'); return; }
     if (mode() === 'guest') { say('Only the host\'s helm can set the wind vane.'); return; }
     if (player.mode !== 'helm' || boat.anchored) return;
-    pilot.on = !pilot.on; pilot.twa = boat.twa;
-    say(pilot.on ? `Wind vane set: holding ${Math.round(Math.abs(boat.twa) * 180 / Math.PI)} degrees off the wind. Steer to take over.` : 'Wind vane off. You have the helm.');
+    // V: wind angle, then (with the course keeper) compass course, then off
+    if (!pilot.on) { pilot.on = true; pilot.compass = false; pilot.twa = boat.twa; }
+    else if (!pilot.compass && up('vane') >= 2) { pilot.compass = true; pilot.hdg = boat.heading; }
+    else pilot.on = false;
+    say(!pilot.on ? 'Wind vane off. You have the helm.' : pilot.compass ? `Course keeper set: holding ${compassDeg(pilot.hdg)} degrees by the compass. Steer to take over.`
+      : `Wind vane set: holding ${Math.round(Math.abs(boat.twa) * 180 / Math.PI)} degrees off the wind. Steer to take over.`);
     hud.dirty = true;
   }
   function sleepAboard() {
@@ -498,10 +529,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
 
   // ───────── signal flares (B): mine, and those of friends ─────────
   const flares = [], flareTex = makeGlowTexture();
-  function flareAt(x, y, z) {
+  function flareAt(x, y, z, lv = 1) {
+    lv = clamp(lv | 0, 1, 3);
     let f = flares.find((q) => q.t <= 0);
     if (!f) { if (flares.length >= 4 || !flareTex) return; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex, color: '#ff5a3c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.visible = false; sp.renderOrder = 5; scene.add(sp); f = { sp, t: 0, vy: 0 }; flares.push(f); }
-    f.sp.position.set(x, y, z); f.t = 9; f.vy = 34; f.sp.visible = true;
+    f.sp.position.set(x, y, z); f.t = FLARE_SEC[lv]; f.vy = FLARE_UP[lv]; f.sp.visible = true;
   }
   let flareId = 0, flareAtT = -99;
   const seenFlare = new Map();
@@ -509,10 +541,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!up('signal')) { say('No signal gun aboard. The shipyard sells one.'); return; }
     if (clockT - flareAtT < 3) return;
     flareAtT = clockT;
-    const p = boat.position; flareAt(p.x, p.y + 2, p.z);
+    const p = boat.position, lv = up('signal'); flareAt(p.x, p.y + 2, p.z, lv);
     try { boat.debug.sound.clunk(0.9); } catch (e) { /* no sound */ }
     say('Signal flare away.');
-    if (net && mode() !== 'solo') net.setPresence({ fl: { id: ++flareId, x: Math.round(p.x), z: Math.round(p.z) } });
+    if (net && mode() !== 'solo') net.setPresence({ fl: { id: ++flareId, x: Math.round(p.x), z: Math.round(p.z), lv } });
   }
 
   // ───────── rod holders: lines that fish by themselves while she sails ─────────
@@ -525,7 +557,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const lines = [], table = { ids: [], w: [], W: 0, mean: Infinity };
   let bigToldT = -999;
   function stepLines(dt) {
-    const n = (Y.up.rods | 0) * 2;
+    const n = Math.min(2, Y.up.rods | 0) * 2, bigKg = BIG_KG[Y.up.rods | 0];
     if (!n || S !== Y || !aboard() || !log) return;
     if (!FM || !SL) { needFish(); return; }
     while (lines.length < n) lines.push({ t: 0, sec: 90 + Math.random() * 240 });
@@ -545,7 +577,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       for (let tries = 0; tries < 3 && !got; tries++) {   // the big ones break a line nobody is holding
         const id = FM.pickFrom(table), fsp = SL.speciesById(id) || FM.rodSpecies().find((q) => q.id === id); if (!fsp) continue;
         const len = fsp.length * lerp(0.7, 1.05, (Math.random() + Math.random()) / 2), wt = SL.weightOf(fsp, len);
-        if (wt >= BIG_KG) big = fsp; else got = { speciesId: fsp.id, name: fsp.name, length: len, weight: wt, method: 'rod', prefer: 'hold' };
+        if (wt >= bigKg) big = fsp; else got = { speciesId: fsp.id, name: fsp.name, length: len, weight: wt, method: 'rod', prefer: 'hold' };
       }
       if (got) log.add(got);
       else if (big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
@@ -561,6 +593,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const sonarHist = new Float32Array(60).fill(-1), blips = [];
   let sonarT = 0, lookT = 0, lookText = '', sailsText = '', clockT = 0;
   const CARD = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const compassDeg = (h) => Math.round((Math.atan2(Math.sin(h), -Math.cos(h)) * 180 / Math.PI + 360) % 360) % 360;   // 0 north (-z), 90 east
   const bearingText = (dx, dz) => {
     const rel = wrapPi(Math.atan2(dx, dz) - boat.heading), a = Math.abs(rel) * 180 / Math.PI;   // + = to port
     const side = rel > 0 ? 'port' : 'starboard';
@@ -572,7 +605,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   // The nearest thing worth steering for: the crow's nest's report, and a crew lookout's at the bow (crew.js, the 'look'
   // station: a shorter view without the nest, a longer one with it). Returns { x, z, what, d } or null.
   function sight(station = false) {
-    const p = boat.position, range = (up('nest') ? 420 : 300) + 60 * S.tier + (station ? 120 : 0);
+    const p = boat.position, range = (420 + 60 * S.tier) * NEST_RANGE[up('nest')] + (station ? 120 : 0);
     let best = null, bd = range;
     const consider = (x, z, what) => { const d = Math.hypot(x - p.x, z - p.z); if (d < bd && d > 25) { bd = d; best = { x, z, what }; } };
     if (!SL) needFish();
@@ -597,10 +630,17 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     blips.length = 0;
     let top = null;
     if (up('sonar') >= 2 && life && life.fishNear) {
-      const hits = life.fishNear(p.x, -depth * 0.5, p.z, Math.min(45, Math.max(14, depth * 0.5 + 12)));
+      const hits = life.fishNear(p.x, -depth * 0.5, p.z, Math.min(45, Math.max(14, depth * 0.5 + 12)) * (up('sonar') >= 3 ? 2 : 1));
       for (let i = 0; i < hits.length && blips.length < 24; i++) { const h = hits[i]; if (h.y > -0.3) continue; blips.push(h.y, h.weight); if (!top || h.weight > top.weight) top = h; }
     }
-    sonarF.textContent = up('sonar') < 2 ? '' : top ? `${blips.length / 2} fish. Biggest: ${String(top.species.name).toLowerCase()}, about ${top.weight >= 10 ? Math.round(top.weight) : top.weight.toFixed(1)} kg at ${Math.round(-top.y)} m.` : 'No fish under the boat.';
+    let scanText = '';
+    if (up('sonar') >= 3) {   // the scanning head: the nearest wreck or bait ball within 600 m
+      if (!SL) needFish();
+      let bd = 600, best = null;
+      if (SL && SL.SITES) for (const [kind, what] of [['wreck', 'Wreck'], ['baitball', 'Bait ball']]) for (const b of SL.SITES[kind] || []) { const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < bd) { bd = d; best = { x: b.x, z: b.z, what }; } }
+      if (best) scanText = bd < 25 ? ` ${best.what} right under the boat.` : ` ${best.what} ${fmtM(bd)} ${bearingText(best.x - p.x, best.z - p.z)}.`;
+    }
+    sonarF.textContent = up('sonar') < 2 ? '' : (top ? `${blips.length / 2} fish. Biggest: ${String(top.species.name).toLowerCase()}, about ${top.weight >= 10 ? Math.round(top.weight) : top.weight.toFixed(1)} kg at ${Math.round(-top.y)} m.` : 'No fish under the boat.') + scanText;
     hud.sonar.dataset.fish = top ? '1' : '';   // hud.js: off the helm the sounder shows only while it has fish to report
     const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(sonarCv.clientWidth * dpr), H = Math.round(sonarCv.clientHeight * dpr);
     if (!W || !H) return;
@@ -637,7 +677,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const g = plan.groups[plan.select], pct = (q) => `${Math.round(q * 100)}%`;
       text = (g ? `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on W and S. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' <kbd>G</kbd> next sail';
     }
-    if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. <kbd>V</kbd> off`;
+    if (pilot.on && pilot.compass) text += `${text ? '<br>' : ''}<b>Course keeper</b> holding ${compassDeg(pilot.hdg)}° by the compass. <kbd>V</kbd> off`;
+    else if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. <kbd>V</kbd> ${up('vane') >= 2 ? 'compass course' : 'off'}`;
     else if (up('vane') && player.mode === 'helm' && mode() !== 'guest') text += `${text ? '<br>' : ''}<kbd>V</kbd> wind vane`;
     if (up('signal')) text += `${text ? ' · ' : ''}<kbd>B</kbd> flare`;
     if (Y.up.bunk && S === Y && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}<kbd>Z</kbd> sleep aboard`;
@@ -677,10 +718,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     // lanterns: a pool of light in the free lamp slot, as bright as the stern lantern's glass
     if (shared) {
       const P = shared.lampPos.value[5], Cc = shared.lampCol.value[5];
-      const L = up('lights') ? clamp((model.lanternMat.color.r - GLASS_OFF_R) / (GLASS_ON_R - GLASS_OFF_R), 0, 1) : 0;
+      const lv = up('lights'), L = lv ? clamp((model.lanternMat.color.r - GLASS_OFF_R) / (GLASS_ON_R - GLASS_OFF_R), 0, 1) : 0;
       if (L > 0.01) {
         const G = RIG[S.tier]; lampPos.set(0, 3.2, G.cz + 0.5).applyEuler(boat.group.rotation).add(boat.position);
-        P.set(lampPos.x, lampPos.y, lampPos.z, 13 + 0.9 * G.L); Cc.set(1.0, 0.45, 0.11).multiplyScalar(1.5 * L);
+        P.set(lampPos.x, lampPos.y, lampPos.z, (13 + 0.9 * G.L) * LAMP_REACH[lv]); Cc.set(1.0, 0.45, 0.11).multiplyScalar(1.5 * L * LAMP_GLOW[lv]);
         hud.lampOn = true;
       } else if (hud.lampOn) { P.w = 0; Cc.set(0, 0, 0); hud.lampOn = false; }
     }
@@ -691,7 +732,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         if (list[i].isMe || !list[i].p) continue;
         const f = list[i].p.fl, id = f && typeof f === 'object' ? f.id | 0 : 0, who = list[i].peer;
         if (!seenFlare.has(who)) seenFlare.set(who, id);            // a flare fired before I met them is not replayed
-        else if (id !== seenFlare.get(who)) { seenFlare.set(who, id); if (id) flareAt(+f.x || 0, 2, +f.z || 0); }
+        else if (id !== seenFlare.get(who)) { seenFlare.set(who, id); if (id) flareAt(+f.x || 0, 2, +f.z || 0, f.lv); }
       }
     }
     for (let i = 0; i < flares.length; i++) {
@@ -952,9 +993,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       if (!partFits(Y.tier, k)) continue;   // a small boat is only offered the parts made for her
       const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv], can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
       const stored = Y.store.filter((q) => q.k === k).length;
-      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}${U.levels.length > 1 && lv ? `, level ${lv} of ${U.levels.length}` : ''}</small></div>
-        ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : '<div class="twy-tag">Fitted</div>'}</div>
-        <p>${esc(U.does)}${nx ? `<br><span>Next: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
+      // the tiers of this part: a chip each (basic, good, best), filled up to the one fitted
+      const nT = U.levels.length, tierWord = (n) => (nT > 1 ? TIER_WORDS[nT === 2 && n === 1 ? 2 : n] : '');
+      const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${U.levels.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.price.toLocaleString('en-US')} coins">${tierWord(n)}</span>`).join('')}</div>` : '';
+      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}</small></div>
+        ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
+        ${chips}<p>${esc(U.does)}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
     }
     return h + '</div>';
   }
@@ -989,19 +1033,30 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return h + '</div></div>';
   }
   function renderPaint() {
-    let h = `<p class="twy-lead">Paint and flags change how she looks, not how she sails. You pay for a colour once: it is yours for the whole fleet, so any of your boats can wear it, and you can switch back for free.</p>
+    let h = `<p class="twy-lead">Paint, cloth and flags change how she looks, not how she sails. You pay for a colour or a cloth once: it is yours for the whole fleet, so any of your boats can wear it, and you can switch back for free.</p>
       <div class="twy-card"><div class="twy-cardhead"><div><b>Her name</b><small>Shown on the transom. Up to 16 letters.</small></div>
       <input class="twy-nameinput" type="text" maxlength="16" value="${esc(Y.name || SHIP_NAME)}" aria-label="Boat name" data-key="name"><button data-act="rename" data-key="rename">Rename</button></div></div><div class="twy-cards">`;
-    for (const k of LOOK_KEYS) {
-      const Lk = LOOKS[k], cur = Y.look[k] | 0;
-      h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(Lk.name)}</b><small>${Lk.price} coins for a new one</small></div></div><div class="twy-swatches">`;
-      Lk.opts.forEach(([name, v], i) => {
-        const owned = i === 0 || (Y.paid[k] || []).includes(i), col = typeof v === 'string' ? v : i === 0 && k !== 'pattern' && k !== 'figure' ? { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, sail: SHIP_C.main, flag: SHIP_C.stripe }[k] : null;
-        h += `<button class="twy-sw${i === cur ? ' on' : ''}" data-act="look" data-k="${k}" data-i="${i}" data-key="l${k}${i}" aria-pressed="${i === cur}">${col ? `<i style="background:${col}"></i>` : ''}${esc(name)}${owned ? '' : `<small>${Lk.price}</small>`}</button>`;
-      });
-      h += '</div></div>';
+    h = h.replace(/<div class="twy-cards">$/, '');
+    const builtCol = { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, sail: SHIP_C.main, flag: SHIP_C.stripe, boot: SHIP_C.boot, rope: SHIP_C.rope };
+    const sheath = Y.up.copper | 0;
+    // why a choice does not show right now (it is kept, and shows again when the cause goes)
+    const hidden = { hull: (Y.look.finish | 0) ? 'Hidden while the topsides are varnished: choose Painted above to show it.' : '',
+      bottom: sheath ? `Hidden under the ${UPGRADES.copper.levels[sheath - 1].name.toLowerCase()}: the metal shows instead.` : '' };
+    const hint = { finish: 'Paint, or the wood itself under varnish.', cloth: 'What the sails are made of. Every sail changes.', sail: 'A dye over the cloth you chose.', rope: 'Sheets, falls and the coils on deck.', boot: 'The band at the waterline.' };
+    for (const [title, keys] of LOOK_GROUPS) {
+      h += `<h3 class="twy-group">${title}</h3><div class="twy-cards">`;
+      for (const k of keys) {
+        const Lk = LOOKS[k], cur = Y.look[k] | 0;
+        h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(Lk.name)}</b><small>${hint[k] ? `${hint[k]} ` : ''}${Lk.price} coins for a new one.</small></div></div><div class="twy-swatches">`;
+        Lk.opts.forEach(([name, v, sw], i) => {
+          const owned = i === 0 || (Y.paid[k] || []).includes(i), col = sw || (typeof v === 'string' ? v : i === 0 ? builtCol[k] : null);
+          h += `<button class="twy-sw${i === cur ? ' on' : ''}" data-act="look" data-k="${k}" data-i="${i}" data-key="l${k}${i}" aria-pressed="${i === cur}">${col ? `<i style="background:${col}"></i>` : ''}${esc(name)}${owned ? '' : `<small>${Lk.price}</small>`}</button>`;
+        });
+        h += `</div>${hidden[k] ? `<p class="twy-hidden">${esc(hidden[k])}</p>` : ''}</div>`;
+      }
+      h += '</div>';
     }
-    return h + '</div>';
+    return h;
   }
   function render() {
     const focusKey = document.activeElement?.dataset?.key, sel = document.activeElement?.tagName === 'INPUT' ? document.activeElement.value : null;
@@ -1134,6 +1189,9 @@ function injectCss() {
 .twy-wear .bar{flex:1;height:.55em;border-radius:.3em;background:rgba(0,0,0,.3);overflow:hidden;display:block}.twy-wear .bar b{display:block;height:100%;background:#9cf0b4}.twy-wear .bar b.hi{background:#ffb27a}
 .twy-wear button small{color:#ffd27a;margin-left:.2em}
 .twy-slotline{font-size:.88em!important;color:#a9cbe0!important}
+.twy-tiers{display:flex;gap:.3em;margin:.5em 0 0}.twy-tiers span{flex:0 0 auto;padding:.05em .6em;border-radius:.5em;border:1px solid rgba(190,230,255,.28);color:#9db8c8;font-size:.86em}
+.twy-tiers span.on{background:rgba(156,240,180,.16);border-color:#9cf0b4;color:#dff7e6}.twy-tiers span.next{border-color:#ffd27a;color:#ffd27a}
+.twy-group{margin:1.1em 0 .5em;font-size:1.02em;font-weight:600;color:#eaf7ff}.twy-hidden{margin:.5em 0 0;color:#ffd27a;font-size:.92em}
 .twy-kind{display:inline-block;margin-right:.4em;padding:0 .45em;border-radius:.4em;background:rgba(190,230,255,.14);color:#c9e0ee;font-size:.92em}
 .twy-bad{color:#ffb9a3!important}.twy-stored{color:#9cf0b4!important}
 .twy-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45em;margin:.1em 0 .9em}

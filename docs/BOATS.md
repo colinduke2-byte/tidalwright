@@ -85,6 +85,45 @@ clip test passes for it with every part and look), a good far version, and insid
 customising option must look good on every boat it fits. Fewer, excellent boats beat many average ones: if a boat is
 not ready, it waits for the next demo.
 
+## 1d. Part tiers and first customising (built, Phase 5)
+
+Twelve of the fifteen parts come in three tiers: basic, good and best. Each tier is a different thing to see on the
+boat (`ship.js` `buildPartTiers`, `buildRudderTier`) and does more (`shipyard.js` `UPGRADES`, `applyTune` and the tables
+beside `BIG_KG`). A tier costs about three times the one before (`docs/PROGRESSION.md`). The basic and good tiers that
+existed before keep their names, prices and effects, so old saves are unchanged.
+
+| Part | Basic | Good | Best | What you see |
+|---|---|---|---|---|
+| Keel and ballast | Lead ballast 600 | Deep keel 1,800 | Bulb keel 5,400 | Lead shoe, a deeper fin, then a lead bulb with wings |
+| Rudder | Balanced 400 | Racing 1,200 | Deep spade 3,600 | A wider blade, an end plate, then a deep blade on bronze hangings with a tiller extension |
+| Bottom sheathing | Copper 1,500 | Yellow metal 4,500 | Bronze bottom 12,000 | Plated metal in place of the bottom paint: red copper, bright brass, dark polished bronze |
+| Winches | Two-speed 500 | Self-tailing 2,000 | Bronze self-tailing 6,000 | Larger drums each tier; the best are bronze on pedestals with handles |
+| Wind vane | Wind vane 1,400 | Vane and course keeper 4,200 | (two tiers) | A bigger vane, a counterweight and a brass binnacle |
+| Sounder | Depth sounder 900 | Fish finder 2,600 | Scanning sonar 7,800 | A hooded screen, then a second screen and a scanning head under the hull |
+| Rod holders | Two 450 | Four 1,100 | Four with outriggers 3,300 | Bamboo outriggers swung out from the quarters |
+| Livewell | 800 | Large 2,400 | Twin 7,200 | A longer tank with a pump, then two bronze-bound tanks with glass ports |
+| Ice chest | 700 | Zinc-lined 2,100 | Cold store 6,300 | A longer chest with metal bands, then a double chest with a brass-bound lid |
+| Dive platform | 600 | Teak 1,800 | With lamp 5,400 | A teak grating and hand rail, then a long ladder and a dive lamp |
+| Deck lanterns | 500 | Brass 1,500 | Great bronze 4,500 | Brass lanterns on every mast, then big bronze ones with tall glasses |
+| Signal gun | Brass gun 350 | Long gun 1,000 | Bronze cannon 3,000 | A longer barrel on a pedestal, then a cannon on a carriage |
+| Crow's nest | 1,600 | Railed 4,800 | Great top 12,000 | A taller tub with a rail and spyglass, then a second platform above it |
+
+The salvage crane and the bunk stay one of a kind: nothing in the game uses a stronger crane yet, and the walk-in cabins
+replace the bunk. They get tiers when they have something real to do.
+
+Customising (Paint tab, `shipyard.js` `LOOKS` and `LOOK_GROUPS`). A colour or a cloth is paid for once and is then free
+on every boat you own.
+- Hull, a colour per band: topsides (200), sheer stripe and trim (120), boot top (120), bottom (120).
+- Topsides finish (800): painted, varnished mahogany, varnished teak or oiled pine. Varnish shows the wood and its
+  planking in place of the topsides paint; the paint is kept and comes back with "Painted".
+- Sail cloth (600): canvas, tanbark or modern white, on every sail. A sail colour (300) dyes any cloth; the pattern
+  (250) is unchanged.
+- Rope (150): manila, tarred hemp, white cotton, navy, red or green, on the sheets, falls and coils.
+- Bottom sheathing hides the bottom paint while it is fitted; the Paint tab says so.
+
+All of these work by name on any hull: the hull builders mark their own planks through `hullFlag` (`'top'` and
+`'bottom'`), so a new hull gets varnish and sheathing by calling it for its plank rows.
+
 ## 1c. Crew (player's pick)
 Hired hands, including people you rescue, sail with you: they trim the sails, keep lookout and take the helm, so the
 big boats work when you sail alone. Bigger boats need more crew to sail at their best; crew sleep in the bunks.

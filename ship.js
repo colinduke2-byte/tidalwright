@@ -69,6 +69,53 @@ export function hullMaskProfile(tier, out) {
   } finally { HL = save; }
 }
 
+// ───────────────────────────── Hull finishes (first customising, docs/BOATS.md 1b) ─────────────────────────────
+// Besides paint, the topsides can be varnished wood and the bottom can be sheathed in metal. Both are drawn by the hull
+// material from a code in the aDeck flag of the hull's own quads, so a finish works on any hull whose builder passes its
+// quads through hullFlag: band 'top' for the topsides between the boot top and the sheer stripe, 'bottom' below the boot top.
+//   aDeck  > 0.5        deck planks (the plank scale)
+//          0            plain paint                      -1 .. -30   painted topsides of a larger hull: -(1 + strake)
+//          -101 .. -130 varnished topsides: -(100 + 1 + strake)          -201 .. -203   metal sheathing, level 1 to 3
+// refitBoatModel sets FIN for the boat it builds and clears it again; with both at 0 every flag is what it always was.
+const FIN = { wood: 0, metal: 0 };
+export const WOODS = [null, '#8f4a2b', '#b8804a', '#d6ad74'];          // look.finish: 1 varnished mahogany, 2 teak, 3 pine
+export const SHEATHING = [null, '#b8683a', '#cdb060', '#a8763a'];      // up.copper: 1 copper, 2 yellow metal, 3 bronze
+/** The aDeck flag of a hull quad. q: the flag it has when painted (0, or its four strake numbers); strakes: () => the four
+ *  strake numbers, for a hull that does not carry them when painted (the sloop). */
+export function hullFlag(band, q = 0, strakes = null) {
+  if (band === 'bottom') return FIN.metal ? -(200 + FIN.metal) : q;
+  if (band === 'top' && FIN.wood) { const a = Array.isArray(q) ? q : strakes ? strakes() : null; return a ? a.map((v) => v - 100) : q; }
+  return q;
+}
+// The hull material's part for these two finishes (hullMaterial splices them in). Varnish: each plank has its own tone,
+// butts are staggered along the strakes, the grain runs fore and aft, the seams are dark, and the coat shines a little.
+// Sheathing: rows of metal plates with staggered seams; copper weathers green at the waterline, the better metals stay clean.
+const FINISH_GLSL = {
+  wood: `{
+          float tpid = floor(sy - 0.5 + 0.001), tbz = vDeck.z / 2.3 + shipHash(vec2(tpid, 5.0)) * 7.0, tab = fwidth(tbz);
+          float ttone = 0.86 + 0.26 * shipHash(vec2(tpid, floor(tbz)));
+          float tbutt = 1.0 - smoothstep(0.003, 0.003 + tab, abs(fract(tbz) - 0.5));
+          vec2 tgp = vec2(vDeck.z * 1.7 + tpid * 3.1, sy * 7.0), tgi = floor(tgp), tgf = fract(tgp); tgf = tgf * tgf * (3.0 - 2.0 * tgf);
+          float tgrain = mix(mix(shipHash(tgi), shipHash(tgi + vec2(1.0, 0.0)), tgf.x), mix(shipHash(tgi + vec2(0.0, 1.0)), shipHash(tgi + vec2(1.0, 1.0)), tgf.x), tgf.y);
+          float tnear = clamp(1.0 - ay * 2.5, 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, ttone * (0.95 + 0.1 * tgrain), tnear) * (1.0 - tnear * max(strake * 0.34, tbutt * 0.26));
+          diffuseColor.rgb += vec3(0.16, 0.13, 0.09) * pow(max(dot(normalize(vNormal), normalize(vec3(0.0, 0.8, 0.6))), 0.0), 9.0);
+        }`,
+  metal: `{
+          float mlv = -vDeck.w - 200.0;                        // 1 copper, 2 yellow metal, 3 bronze
+          float mgy = vDeck.y / 0.27, mrow = floor(mgy), mgz = vDeck.z / 0.85 + 0.5 * mod(mrow, 2.0);
+          float may = fwidth(mgy), maz = fwidth(mgz), mnear = clamp(1.0 - max(may, maz) * 2.5, 0.0, 1.0);
+          float mseam = max(1.0 - smoothstep(0.03, 0.03 + may, min(fract(mgy), 1.0 - fract(mgy))), 1.0 - smoothstep(0.01, 0.01 + maz, min(fract(mgz), 1.0 - fract(mgz))));
+          float mtone = 1.0 + (mlv > 2.5 ? 0.06 : 0.14) * (shipHash(vec2(mrow, floor(mgz))) - 0.5);
+          diffuseColor.rgb *= mix(1.0, mtone * (1.0 - 0.3 * mseam), mnear);
+          if (mlv < 1.5) {                                      // verdigris where copper meets the air
+            vec2 mp = vec2(vDeck.z * 1.9, vDeck.y * 5.0), mi = floor(mp), mf = fract(mp); mf = mf * mf * (3.0 - 2.0 * mf);
+            float mn = mix(mix(shipHash(mi), shipHash(mi + vec2(1.0, 0.0)), mf.x), mix(shipHash(mi + vec2(0.0, 1.0)), shipHash(mi + vec2(1.0, 1.0)), mf.x), mf.y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.66, 0.56), 0.5 * smoothstep(-0.32, 0.04, vDeck.y) * smoothstep(0.35, 0.75, mn));
+          } else diffuseColor.rgb += vec3(0.14, 0.12, 0.07) * (mlv - 1.0) * pow(max(dot(normalize(vNormal), normalize(vec3(0.0, 0.5, 0.85))), 0.0), 7.0);
+        }`,
+};
+
 // ───────────────────────────── Geometry batching ─────────────────────────────
 // Everything static that shares a material goes into one mesh (position, normal, colour, and a flag for planked deck).
 export function makeBatch() {
@@ -170,12 +217,15 @@ function buildHull(B) {
     return n.normalize();
   }));
   const mir = (p) => V(-p.x, p.y, p.z);
+  // The strake a point of the topsides lies on, for a finish that shows the planks (hullFlag): 0 at the boot top, 6 at the sheer.
+  const sk = (i, r) => { const boot = rowY(zs[i], 4), s = rowY(zs[i], NR - 1); return -(1 + 6 * clamp((pt[i][r].y - boot) / (s - boot), 0, 1)); };
   B.tag('hull');
   for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < NR - 1; r++) {
     const a = pt[i][r], b = pt[i][r + 1], c = pt[i + 1][r + 1], d = pt[i + 1][r];
     const na = nor[i][r], nb = nor[i][r + 1], nc = nor[i + 1][r + 1], nd = nor[i + 1][r];
-    B.quad(a, b, c, d, band[r], na, nb, nc, nd);
-    B.quad(mir(a), mir(b), mir(c), mir(d), band[r], mir(na), mir(nb), mir(nc), mir(nd));
+    const q = hullFlag(r < 3 ? 'bottom' : r === 4 || r === 5 || r === 7 ? 'top' : '', 0, () => [sk(i, r), sk(i, r + 1), sk(i + 1, r + 1), sk(i + 1, r)]);
+    B.quad(a, b, c, d, band[r], na, nb, nc, nd, q);
+    B.quad(mir(a), mir(b), mir(c), mir(d), band[r], mir(na), mir(nb), mir(nc), mir(nd), q);
   }
   // Transom, with the same bands.
   const back = V(0, 0, -1);
@@ -233,7 +283,7 @@ function buildBigHull(B) {
   for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < NR - 1; r++) {
     const a = pt[i][r], b = pt[i][r + 1], c = pt[i + 1][r + 1], d = pt[i + 1][r];
     const na = nor[i][r], nb = nor[i][r + 1], nc = nor[i + 1][r + 1], nd = nor[i + 1][r];
-    const q = r < 6 ? 0 : [strake(i, r), strake(i, r + 1), strake(i + 1, r + 1), strake(i + 1, r)];
+    const q = hullFlag(r < 5 ? 'bottom' : r > 5 && r !== STRIPE && r < NR - 2 ? 'top' : '', r < 6 ? 0 : [strake(i, r), strake(i, r + 1), strake(i + 1, r + 1), strake(i + 1, r)]);
     B.quad(a, b, c, d, band[r], na, nb, nc, nd, q);
     B.quad(mir(a), mir(b), mir(c), mir(d), band[r], mir(na), mir(nb), mir(nc), mir(nd), q);
   }
@@ -470,8 +520,25 @@ function buildBoom(B) {
 // painted in the shader on the one surface (nothing to z-fight) and antialiased; seams and ties fade out once they would be
 // closer together on screen than a few pixels. seams, ties: how many across the cloth (8 and 11 on the sloop's sails; a
 // bigger sail gets more, so the panels keep their real size).
+// cloth (look.cloth): 0 canvas as built, 1 tanbark (bark-dyed canvas: the dye takes unevenly, heavy seams), 2 modern
+// white sailcloth (crisp narrow panels, a luff tape, reinforcing patches at the three corners). See SAIL_CLOTH_GLSL.
 export const SAIL_ROWS = 12, SAIL_COLS = 8;
-export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seams = 8, ties = 11) {
+export const CLOTHS = [null, '#a24c35', '#f9fcff'];   // the cloth's own colour (canvas takes SAIL_CLOTH by its level)
+const SAIL_CLOTH_GLSL = `
+        if (uCloth > 1.5) {
+          float tcx = vSail.x, tcy = vSail.y, tca = max(twAa, twAaY);
+          float tpatch = max(max(1.0 - smoothstep(0.085, 0.085 + tca, length(vec2(tcx * 1.5, tcy))), 1.0 - smoothstep(0.085, 0.085 + tca, length(vec2(tcx * 1.5, 1.0 - tcy)))),
+            1.0 - smoothstep(0.1, 0.1 + twAa, 1.0 - tcx));
+          float ttape = 1.0 - smoothstep(0.022, 0.022 + twAaY, tcy * (1.0 - tcx));
+          diffuseColor.rgb *= 1.0 - 0.1 * max(tpatch, ttape * 0.7) * twNear;
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.955, 0.975, 1.0), smoothstep(0.0, 1.0, tcy));   // a cool cast toward the leech
+        } else if (uCloth > 0.5) {
+          vec2 tq = vec2(vSail.x * uSeamN * 0.8, vSail.y * 2.6), ti = floor(tq), tf = fract(tq); tf = tf * tf * (3.0 - 2.0 * tf);
+          float tn = mix(mix(twHash(ti), twHash(ti + vec2(1.0, 0.0)), tf.x), mix(twHash(ti + vec2(0.0, 1.0)), twHash(ti + vec2(1.0, 1.0)), tf.x), tf.y);
+          float tpan = twHash(vec2(floor(vSail.x * uSeamN + 0.5), 3.0));                          // each panel dyed a little differently
+          diffuseColor.rgb *= 0.86 + 0.16 * tn + 0.1 * tpan;
+        }`;
+export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seams = 8, ties = 11, cloth = 0) {
   const n = (SAIL_ROWS + 1) * (SAIL_COLS + 1), idx = [], sr = new Float32Array(n * 2);
   for (let i = 0, o = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++, o += 2) { sr[o] = i / SAIL_ROWS; sr[o + 1] = j / SAIL_COLS; }
   for (let i = 0; i < SAIL_ROWS; i++) for (let j = 0; j < SAIL_COLS; j++) {
@@ -482,13 +549,13 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('aSail', new THREE.BufferAttribute(sr, 2));   // height up the cloth (0 foot, 1 head), luff → leech
   g.setIndex(idx);
-  const uBand = { value: new THREE.Color(band) }, uReef = { value: reefMarks ? 1 : 0 }, uPat = { value: pattern }, uSeamN = { value: seams }, uTieN = { value: ties };   // pattern: 0 two bands (the sloop's), 1 plain, 2 sunburst panels, 3 a deep coloured foot
+  const uBand = { value: new THREE.Color(band) }, uReef = { value: reefMarks ? 1 : 0 }, uPat = { value: pattern }, uSeamN = { value: cloth === 2 ? Math.round(seams * 1.75) : seams }, uTieN = { value: ties }, uCloth = { value: cloth };   // pattern: 0 two bands (the sloop's), 1 plain, 2 sunburst panels, 3 a deep coloured foot
   const mesh = new THREE.Mesh(g, makeToonMaterial({ color, side: THREE.DoubleSide, key: 'ship-sail', onShader(sh) {
     sh.uniforms.uBand = uBand; sh.uniforms.uReefMarks = uReef; sh.uniforms.uSailPat = uPat; sh.uniforms.uSeamN = uSeamN; sh.uniforms.uTieN = uTieN;
-    sh.uniforms.uSailGlow = LOOK.sailGlow;
+    sh.uniforms.uSailGlow = LOOK.sailGlow; sh.uniforms.uCloth = uCloth;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSail;\nvarying vec2 vSail;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSail = aSail;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBand;\nuniform float uSailGlow, uReefMarks, uSailPat, uSeamN, uTieN;\nvarying vec2 vSail;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBand;\nuniform float uSailGlow, uReefMarks, uSailPat, uSeamN, uTieN, uCloth;\nvarying vec2 vSail;\nfloat twHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float twAa = fwidth(vSail.x) * 1.2, twAaY = fwidth(vSail.y) * 1.2;
         // Bands with edges a pixel soft, so they hold still on a moving sail instead of crawling.
@@ -503,14 +570,14 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
         float twNear = smoothstep(5.0, 12.0, 1.0 / max(uSeamN * fwidth(vSail.x), 1e-5));
         float twSeam = 1.0 - smoothstep(0.004 * 8.0 / uSeamN, 0.004 * 8.0 / uSeamN + twAa, abs(fract(vSail.x * uSeamN + 0.5) - 0.5) / uSeamN);
         float twEdge = 1.0 - smoothstep(0.012, 0.012 + twAaY, min(vSail.y, 1.0 - vSail.y) * (1.0 - vSail.x));
-        float twLine = max(twSeam * 0.13, twEdge * 0.2);
+        float twLine = max(twSeam * (uCloth < 0.5 ? 0.13 : uCloth < 1.5 ? 0.26 : 0.09), twEdge * 0.2);
         if (uReefMarks > 0.5) {
           float rd = min(abs(vSail.x - ${REEF_LUFF[1].toFixed(2)}), min(abs(vSail.x - ${REEF_LUFF[2].toFixed(2)}), abs(vSail.x - ${REEF_LUFF[3].toFixed(2)})));
           float tu = vSail.y * (1.0 - vSail.x) * uTieN, tw = fwidth(tu);
           float tie = 1.0 - smoothstep(0.07, 0.07 + tw, abs(fract(tu) - 0.5));
           twLine = max(twLine, max((1.0 - smoothstep(0.009, 0.009 + twAa, rd)) * tie * 0.5, (1.0 - smoothstep(0.0015, 0.0015 + twAa, rd)) * 0.16));
         }
-        diffuseColor.rgb *= 1.0 - twLine * twNear;
+        diffuseColor.rgb *= 1.0 - twLine * twNear;${SAIL_CLOTH_GLSL}
         totalEmissiveRadiance = diffuseColor.rgb * uSailGlow;
         diffuseColor.rgb *= 0.55;`);
   } }));
@@ -996,17 +1063,19 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
           float butt = 1.0 - smoothstep(0.006, 0.006 + ab, abs(fract(bz) - 0.5));
           float tone = 0.93 + 0.12 * shipHash(vec2(id, floor(bz)));
           diffuseColor.rgb *= mix(1.0, tone * (1.0 - 0.5 * max(seam, butt)), near);
-        } else {
+        } else if (vDeck.w < -150.0) ${FINISH_GLSL.metal} else {
           // Up close the paint shows its age: plank lines along the topsides, and flat patches of scuffed, sun-faded colour.
           // The larger hulls carry their strake number in w (-(1 + planks above the boot top)), so the planks follow the sheer.
-          float big = step(vDeck.w, -0.5);
-          float sy = mix(vDeck.y / 0.14, -vDeck.w - 1.0 + 0.5, big), ay = fwidth(sy);
-          float nearH = clamp(1.0 - ay * 2.5, 0.0, 1.0) * mix(step(abs(vDeck.x), 1.3) * step(0.1, vDeck.y) * step(vDeck.y, 1.06) * step(vDeck.w, 0.05), 1.0, big);   // (w 0.1: a small boat's own planking; 0.3: wood inside her)
+          float wood = step(vDeck.w, -99.5), dw = vDeck.w + 100.0 * wood;   // varnished topsides carry the strake number 100 lower (hullFlag)
+          float big = step(dw, -0.5);
+          float sy = mix(vDeck.y / 0.14, -dw - 1.0 + 0.5, big), ay = fwidth(sy);
+          float nearH = clamp(1.0 - ay * 2.5, 0.0, 1.0) * mix(step(abs(vDeck.x), 1.3) * step(0.1, vDeck.y) * step(vDeck.y, 1.06) * step(dw, 0.05), 1.0, big);   // (w 0.1: a small boat's own planking; 0.3: wood inside her)
           float strake = 1.0 - smoothstep(0.03, 0.03 + ay, abs(fract(sy) - 0.5));
           vec2 sp = vec2(vDeck.z * 1.3 + vDeck.x * 0.7, vDeck.y * 4.5);
           vec2 si = floor(sp), sf = fract(sp); sf = sf * sf * (3.0 - 2.0 * sf);
           float sn = mix(mix(shipHash(si), shipHash(si + vec2(1.0, 0.0)), sf.x), mix(shipHash(si + vec2(0.0, 1.0)), shipHash(si + vec2(1.0, 1.0)), sf.x), sf.y);
           float scuff = step(0.66, sn) * 0.05 + step(0.84, sn) * 0.05;
+          if (wood > 0.5) ${FINISH_GLSL.wood} else
           diffuseColor.rgb *= 1.0 - nearH * max(strake * 0.1, scuff);
         }
         if (uWetZ.z > 0.5 && vDeck.w < 0.2) {
@@ -2207,6 +2276,213 @@ function smallTiller(TB, G, up) {
   }
 }
 
+// ───────────────────────────── Upgrade tiers: the good and the best parts ─────────────────────────────
+// shipyard.js UPGRADES has up to three levels of a part: basic, good, best. buildUpgradeParts above draws the basic one.
+// A part at level 2 or 3 is drawn here: whole (tierBase leaves it out of buildUpgradeParts) or as gear added to the basic
+// part. Everything is placed from the hull's own lines and rig (G, HL), so a part fits any hull by its shape, and nothing
+// stands where a boom sweeps (boomCeiling). The better parts show their metal: iron and brass, then bronze.
+const BRONZE = '#b17b3d', STEEL = '#e6ecef', BAMBOO = '#b98a4a';
+/** What buildUpgradeParts should draw of spec.up when buildPartTiers draws the rest. */
+function tierBase(up) {
+  const b = { ...up };
+  for (const k of ['keel', 'winch', 'livewell', 'icebox', 'lights', 'signal', 'nest']) if ((up[k] | 0) > 1) b[k] = 0;   // drawn whole below
+  b.rods = Math.min(up.rods | 0, 2);   // the best holders keep four rods and add outriggers
+  return b;
+}
+// A flat plate standing in the centre plane: the outline pts [[z, y], ...] (convex, in order), w thick.
+function plate(B, pts, w, color, x = 0) {
+  const n = pts.length, cz = pts.reduce((a, p) => a + p[0], 0) / n, cy = pts.reduce((a, p) => a + p[1], 0) / n;
+  for (const sx of [1, -1]) { const o = V(sx, 0, 0), P = (k) => V(x + sx * w / 2, pts[k][1], pts[k][0]);
+    for (let k = 1; k + 1 < n; k++) B.quad(P(0), P(k), P(k + 1), P(k + 1), color, o, o, o, o); }
+  for (let k = 0; k < n; k++) {
+    const a = pts[k], b = pts[(k + 1) % n], o = V(0, (a[1] + b[1]) / 2 - cy, (a[0] + b[0]) / 2 - cz).normalize();
+    B.quad(V(x + w / 2, a[1], a[0]), V(x + w / 2, b[1], b[0]), V(x - w / 2, b[1], b[0]), V(x - w / 2, a[1], a[0]), color, o, o, o, o);
+  }
+}
+// The tallest mast (the crow's nest, the pennant).
+const tallestMast = (G) => { let m = G.masts[0]; for (const q of G.masts) if (q.top > m.top) m = q; return m; };
+// The transom as buildUpgradeParts lays it out: the ends of the name plate, the wind vane's tower, the swim ladder.
+function transomPlan(G) {
+  const t = G.tier, plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;
+  const vx = t >= 2 ? -(halfBreadth(STERN_Z, sheerAt(STERN_Z) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);
+  return { plateL, plateR, vx, lx: plateR + 0.22 };
+}
+
+function buildPartTiers(B, D, G, up, glass) {
+  const dy = deckHeight, dk = HL.dk, lv = (k) => up[k] | 0, flush = !G.bul;   // flush: the sloop's deck, with no bulwark
+  const TP = transomPlan(G);
+
+  if (lv('keel') > 1) { B.tag('keel'); D.tag('keel');   // deep keel: a longer and deeper fin; bulb keel: the lead in a faired bulb at its foot
+    const best = lv('keel') > 2;
+    if (flush) {   // the sloop's fin (z -0.55 to 0.95, down to y -1.43) keeps its draught: the deep keel is longer, with a raked leading edge
+      plate(B, [[0.93, -0.46], [1.55, -0.46], [0.93, -1.38]], 0.1, C.bottom);
+      plate(B, [[-0.53, -0.46], [-0.53, -1.25], [-0.98, -0.46]], 0.09, C.bottom);
+      if (best) { B.geo(new THREE.SphereGeometry(1, 10, 7), LEAD, B.at(0, -1.44, 0.24, 0, 0, 0, 0.19, 0.17, 0.92)); B.box(0.95, 0.03, 0.3, LEAD, 0, -1.47, -0.3); }
+      else { B.box(0.3, 0.2, 1.0, LEAD, 0, -1.45, 0.2); B.geo(new THREE.SphereGeometry(0.16, 8, 6), LEAD, B.at(0, -1.45, 0.72, 0, 0, 0, 1, 1, 1.6)); }
+    } else {
+      const kd = 0.3 * G.keelK, kq = Math.sqrt(G.keelK), z0 = -1.2, z1 = G.bow * 0.5, zm = (z0 + z1) / 2;
+      const yk = keelAt((-2.4 + G.bow * 0.62) / 2) - kd + 0.06, ex = 0.18 * G.keelK;   // yk: the underside of the long keel
+      plate(B, [[z0 + 0.25, yk + 0.05], [z0 + 0.75, yk - ex], [z1 - 0.95, yk - ex], [z1 - 0.15, yk + 0.05]], 0.16, C.bottom);
+      if (best) B.geo(new THREE.SphereGeometry(1, 10, 7), LEAD, B.at(0, yk - ex - 0.03, zm - 0.1, 0, 0, 0, 0.17 * kq, 0.15 * kq, (z1 - z0 - 1.5) / 2));
+      else B.box(0.3, 0.16, z1 - z0 - 2.0, LEAD, 0, yk - ex - 0.06, zm - 0.1);
+    }
+  }
+
+  if (lv('winch') > 1) { B.tag('winch'); D.tag('winch');   // self-tailing winches: a taller drum under a toothed jaw; the best are bronze, with a second pair aft for the halyards
+    const best = lv('winch') > 2, drum = best ? BRONZE : STEEL, r = best ? 0.112 : 0.1;
+    for (const sx of [1, -1]) {
+      const x = sx * (best ? 0.734 : 0.72), z = best ? -0.964 : -0.95;   // (the bigger drum stands a little outboard, clear of the cooler)
+      B.geo(new THREE.CylinderGeometry(r * 0.84, r, 0.2, 12), drum, B.at(x, 0.94, z));
+      B.geo(new THREE.CylinderGeometry(r * 1.04, r * 1.04, 0.026, 12), C.dark, B.at(x, 1.053, z));
+      B.geo(new THREE.CylinderGeometry(r * 0.66, r * 0.88, 0.032, 12), best ? C.brass : STEEL, B.at(x, 1.082, z));
+      D.box(0.03, 0.03, 0.26, best ? C.brass : C.stripe, x, 1.113, z + 0.11); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.dark, D.at(x, 1.133, z + 0.23));
+      D.box(0.03, 0.05, 0.05, C.stripe, x - sx * r * 0.9, 1.05, z - 0.05);   // the stripper arm that feeds the tail off the drum
+      if (best) { const x2 = sx * 0.7, z2 = -1.52;
+        B.geo(new THREE.CylinderGeometry(0.054, 0.065, 0.14, 10), BRONZE, B.at(x2, 0.91, z2)); B.geo(new THREE.CylinderGeometry(0.068, 0.068, 0.02, 10), C.dark, B.at(x2, 0.99, z2));
+        B.geo(new THREE.CylinderGeometry(0.042, 0.056, 0.024, 10), C.brass, B.at(x2, 1.012, z2)); }
+    }
+  }
+
+  if (lv('vane') > 1) { B.tag('vane'); D.tag('vane');   // the course keeper: a compass drum on the tower, a counterweight, and a white band on the vane
+    const x = TP.vx, z = STERN_Z - 0.16, y0 = sheerAt(STERN_Z) - 0.1;
+    B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 10), C.brass, B.at(x, y0 + 0.52, z)); B.geo(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 10), C.dark, B.at(x, y0 + 0.585, z));
+    B.rod(V(x, y0 + 0.77, z - 0.02), V(x, y0 + 0.6, z - 0.24), 0.012, 0.012, C.metal, 4); B.geo(new THREE.SphereGeometry(0.05, 7, 5), C.brass, B.at(x, y0 + 0.59, z - 0.25));
+    B.box(0.028, 0.17, 0.31, '#fbf3e4', x, y0 + 1.1 + 0.12 * Math.cos(0.12), z - 0.05 + 0.12 * Math.sin(0.12), 0.12, 0, 0);
+  }
+
+  if (lv('sonar') > 1) { B.tag('sonar'); D.tag('sonar');   // fish finder: a hooded screen; scanning sonar: two screens in a brass frame, and a scanning head under the forefoot
+    const n = lv('sonar') > 2 ? 2 : 1, x = -0.42, y = 1.2, z = -1.72, a = -0.35, uy = [Math.cos(a), Math.sin(a)], uz = [-Math.sin(a), Math.cos(a)];
+    const at = (ly, lz) => [y + ly * uy[0] + lz * uz[0], z + ly * uy[1] + lz * uz[1]];   // a place in the tilted screen's own frame
+    if (n > 1) { const [by, bz] = at(0.215, 0); B.box(0.27, 0.19, 0.06, C.dark, x, by, bz, a, 0, 0); glass.push([x, by, bz - 0.036, 9]);
+      for (const sx of [1, -1]) { const [fy, fz] = at(0.1075, -0.005); B.box(0.014, 0.425, 0.075, C.brass, x + sx * 0.142, fy, fz, a, 0, 0); } }
+    { const top = 0.215 * (n - 1), [hy, hz] = at(top + 0.105, -0.05), [cy, cz] = at(top + 0.02, -0.065);
+      B.box(0.32, 0.018, 0.17, C.dark, x, hy, hz, a, 0, 0);
+      for (const sx of [1, -1]) B.box(0.016, 0.17, 0.07, C.dark, x + sx * 0.152, cy, cz, a, 0, 0); }
+    let yb = keelAt(-2.4); while (halfBreadth(-2.4, yb) < 0.18 && yb < 0.5) yb += 0.01;
+    B.geo(new THREE.SphereGeometry(1, 8, 5), C.dark, B.at(0.12, yb - 0.02, -2.4, 0, 0, 0, 0.075, 0.045, 0.15));   // a faired housing round the transducer
+    if (n > 1) { const zf = G.bow * 0.45; let yf = keelAt(zf); while (halfBreadth(zf, yf) < 0.27 && yf < 0.5) yf += 0.01;
+      B.geo(new THREE.SphereGeometry(0.075, 8, 6), BRONZE, B.at(-0.2, yf - 0.02, zf)); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 8), C.dark, B.at(-0.2, yf + 0.015, zf)); }
+  }
+
+  if (lv('rods') > 2) for (const sx of [1, -1]) {   // outriggers: a long pole from each quarter that carries a line wide of the wake, in a bronze socket outside the rail
+    B.tag('rodholders'); D.tag('rodholders');
+    const z = -2.5, x = sx * (beamAt(z) + (flush ? 0.022 : 0.03 * dk) + 0.03), y = sheerAt(z);
+    B.rod(V(x, y - 0.2, z), V(x + sx * 0.035, y + 0.14, z - 0.02), 0.034, 0.034, BRONZE, 6, true);
+    B.box(0.1, 0.05, 0.09, BRONZE, x - sx * 0.04, y - 0.1, z);
+    B.tag('rods'); D.tag('rods');
+    const a = V(x + sx * 0.03, y + 0.1, z - 0.017), L = 2.9 * Math.sqrt(dk), dir = V(sx * 0.8, 0.5, -0.33).normalize(), tip = a.clone().addScaledVector(dir, L);
+    for (const u of [0.25, 0.5, 0.75, 1]) { const q = a.clone().lerp(tip, u), c = boomCeiling(G, q.x, q.z) - 0.1; if (q.y > c) tip.y = a.y + (c - a.y) / u; }   // under every boom
+    B.rod(a, tip, 0.022, 0.008, BAMBOO, 5);
+    const r1 = a.clone().lerp(tip, 0.55), foot = V(sx * (beamAt(z + 0.75) + (flush ? 0.022 : 0.03 * dk) + 0.004), sheerAt(z + 0.75) - 0.03, z + 0.75);
+    D.tag('rodholders'); D.rod(r1, foot, 0.006, 0.006, C.rope, 3); D.tag('rods');                    // the guy that holds it forward
+    const clip = tip.clone().lerp(a, 0.04); D.rod(clip, V(clip.x, clip.y - 0.5, clip.z - 0.12), 0.004, 0.004, C.wire, 3); D.box(0.03, 0.06, 0.02, C.dark, clip.x, clip.y - 0.52, clip.z - 0.125);   // the line clip
+    for (const u of [0.3, 0.62, 0.9]) { const q = a.clone().lerp(tip, u); D.geo(new THREE.TorusGeometry(0.02, 0.006, 3, 6), C.brass, D.at(q.x, q.y - 0.02, q.z, 0, Math.PI / 2, 0)); }   // line guides
+  }
+
+  { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones
+    const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.42, 0.36];   // the sloop's cockpit: between the sounder, the winches and the cooler
+      const e = Math.min(deckEdge(z - dz / 2), deckEdge(z + dz / 2)) - 0.06, ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
+    if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
+      const best = lv('livewell') > 2, dz = flush ? (best ? 0.6 : 0.56) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww] = fit(0.48, dz);
+      B.box(ww, h, dz, best ? C.trim : '#2a7fa6', xo, y + h / 2, zc);
+      B.box(ww + 0.035, 0.045, dz + 0.035, best ? C.margin : '#f4f1ea', xo, y + h + 0.02, zc); D.box(ww * 0.6, 0.012, dz * 0.62, '#7fd3e8', xo, y + h + 0.046, zc);
+      for (const u of best ? [0.22, 0.78] : []) B.box(ww + 0.016, 0.035, dz + 0.016, BRONZE, xo, y + h * u, zc);                     // bronze bands
+      if (!best) for (const sx of [1, -1]) for (const sz of [1, -1]) B.box(0.03, h, 0.03, C.brass, xo + sx * (ww / 2 - 0.006), y + h / 2, zc + sz * (dz / 2 - 0.006));   // brass corners
+      const px = xo, pz = zc + dz / 2 - 0.09, col = best ? BRONZE : C.dark;                                                            // the pipe that keeps the water moving
+      D.rod(V(px, y + h + 0.03, pz), V(px, y + h + 0.3, pz), 0.02, 0.02, col, 5, true); D.rod(V(px, y + h + 0.29, pz), V(px, y + h + 0.25, pz - 0.16), 0.016, 0.016, col, 5, true);
+      if (best) { D.box(0.03, 0.03, 0.2, C.brass, px, y + h + 0.312, pz + 0.07); D.geo(new THREE.SphereGeometry(0.03, 6, 4), C.dark, D.at(px, y + h + 0.312, pz + 0.17)); }   // pump handle
+    }
+    if (lv('icebox') > 1) { B.tag('icebox'); D.tag('icebox');   // insulated fish box: a longer chest with brass latches and rope handles; ice room chest: teak-clad, bronze-strapped, with two hatches
+      const best = lv('icebox') > 2, dz = flush ? (best ? 0.6 : 0.56) : best ? 0.95 : 0.8, h = best ? 0.44 : 0.4, [xo, y, zc, ww] = fit(0.5, dz), x = -xo;
+      B.box(ww, h, dz, best ? C.trim : '#f4f1ea', x, y + h / 2, zc); B.box(ww + 0.035, 0.07, dz + 0.035, best ? '#f4f1ea' : '#2f5d8a', x, y + h + 0.035, zc);
+      if (best) { for (const sz of [1, -1]) { B.box(ww + 0.016, h + 0.02, 0.05, BRONZE, x, y + h / 2, zc + sz * dz * 0.27); D.box(ww * 0.7, 0.02, dz * 0.36, '#2f5d8a', x, y + h + 0.078, zc + sz * dz * 0.23); } }
+      for (const sz of [1, -1]) D.box(0.02, 0.07, 0.05, best ? BRONZE : C.brass, x + ww / 2 + 0.019, y + h - 0.02, zc + sz * dz * 0.27);   // latches, toward the cockpit
+      for (const sz of [1, -1]) D.geo(new THREE.TorusGeometry(0.06, 0.012, 4, 8, Math.PI), C.rope, D.at(x, y + h * 0.62, zc + sz * (dz / 2 + 0.006), Math.PI, 0, 0));      // rope handles
+    }
+  }
+
+  if (lv('platform') > 1) { B.tag('platform'); D.tag('platform');   // teak platform: a grating and a hand rail by the ladder; diver's platform: a longer ladder and a lamp under the boards
+    const bq = beamAt(-3.05), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = STERN_Z - 0.305;
+    const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > 0.08);
+    for (const [a, b] of cuts) for (let k = 0; k < 5; k++) D.box(b - a - 0.05, 0.014, 0.062, C.margin, (a + b) / 2, y + 0.03, z - 0.24 + k * 0.118);   // the grating
+    const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, sheerAt(STERN_Z) - 0.1), zt = STERN_Z + 0.012;
+    if (halfBreadth(STERN_Z, yh) > rx + 0.03) {   // a hand rail outboard of the ladder: up from the boards and in to the transom
+      B.rod(V(rx, y + 0.02, z - 0.2), V(rx, yh, z - 0.2), 0.02, 0.02, C.metal, 5, true); B.rod(V(rx, yh, z - 0.2), V(rx, yh, zt), 0.02, 0.02, C.metal, 5, true);
+      B.geo(new THREE.SphereGeometry(0.026, 6, 4), C.metal, B.at(rx, yh, z - 0.2));
+    }
+    if (lv('platform') > 2) {
+      B.tag('ladder'); D.tag('ladder');
+      for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, -0.93, z - 0.33), V(lx + sx * 0.15, -1.5, z - 0.34), 0.02, 0.02, C.metal, 5, true);
+      for (let k = 0; k < 2; k++) B.box(0.3, 0.03, 0.06, C.trim, lx, -1.11 - k * 0.26, z - 0.3335 - 0.0045 * k);
+      B.tag('platform'); D.tag('platform');
+      const gx = lx - 0.34, gz = STERN_Z - 0.17;   // the dive lamp: lit with the lanterns, it shows the way back up at night
+      B.geo(new THREE.CylinderGeometry(0.05, 0.065, 0.05, 8), C.dark, B.at(gx, y - 0.05, gz)); glass.push([gx, y - 0.155, gz, 3]);
+    }
+  }
+
+  if (lv('lights') > 1) { B.tag('lights'); D.tag('lights');   // brass lanterns under the spreaders of every mast; the best are larger, in bronze
+    const best = lv('lights') > 2, cap = best ? BRONZE : C.brass, k = best ? 1.15 : 1, kind = best ? 6 : 2;
+    const lantern = (p, to) => {
+      B.geo(new THREE.CylinderGeometry(0.03 * k, 0.11 * k, 0.08 * k, 6), cap, B.at(p.x, p.y + 0.16 * k, p.z)); B.geo(new THREE.CylinderGeometry(0.09 * k, 0.09 * k, 0.04 * k, 6), cap, B.at(p.x, p.y - 0.14 * k, p.z));
+      for (let q = 0; q < 4; q++) { const an = q * Math.PI / 2 + Math.PI / 4, gx = Math.cos(an) * 0.09 * k, gz = Math.sin(an) * 0.09 * k; D.rod(V(p.x + gx, p.y - 0.13 * k, p.z + gz), V(p.x + gx, p.y + 0.13 * k, p.z + gz), 0.006, 0.006, cap, 3); }
+      B.rod(V(p.x, p.y + 0.19 * k, p.z), to, 0.008, 0.008, C.metal, 3);
+      glass.push([p.x, p.y, p.z, kind]);
+    };
+    for (const m of G.masts) { const M = unitMatrix(m);
+      for (const sx of [1, -1]) { const p = V(sx * 0.5, 4.6, MAST_Z + (flush ? -0.05 : 0.04)).applyMatrix4(M), s = V(sx * 0.5, 5.13, MAST_Z - 0.052).applyMatrix4(M); lantern(p, V(p.x, s.y, s.z)); } }
+    const bz = flush ? 3.98 : G.bow + 0.55 * G.sprit, sp = flush ? 0.99 + 0.11 * (bz - 3.05) / 1.15 : spritAt(G, bz), bx = flush ? -0.3 : -0.15;
+    lantern(V(bx, sp - 0.3 - 0.03 * (k - 1), bz), V(bx * 0.15, sp - 0.02, bz));
+    for (const m of G.masts) glass.push([0, m.top + 0.09 * m.sy + 0.07, m.z, 3]);
+  }
+
+  if (lv('signal') > 1) { B.tag('signal'); D.tag('signal');   // a longer brass gun for the long-range flares; the best is a heavy bronze gun with reinforcing rings
+    const best = lv('signal') > 2, col = best ? BRONZE : C.brass, k = best ? 1.28 : 1.08, len = best ? 1.3 : 1.35;
+    const z = -2.7, onCap = (G.bul || 0) > 0.2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72;
+    B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03 * k, 0.026 * k, C.metal, 6, true); B.geo(new THREE.CylinderGeometry(0.05 * k, 0.05 * k, 0.03, 8), C.metal, B.at(x, y + hp - 0.012, z));
+    const a = V(x - 0.14, y + hp + 0.02 * k, z + 0.07), b = a.clone().lerp(V(x + 0.36, y + hp + 0.16, z - 0.18), len), ry = Math.atan2(b.x - a.x, b.z - a.z);
+    B.rod(a, b, 0.06 * k, 0.042 * k, col, 9, true); B.geo(new THREE.SphereGeometry(0.066 * k, 7, 5), col, B.at(a.x - 0.012, a.y, a.z + 0.006));
+    const ring = (u, r, tube) => { const p = a.clone().lerp(b, u); B.geo(new THREE.TorusGeometry(r, tube, 5, 10), best ? C.brass : col, B.at(p.x, p.y, p.z, 0, ry, 0)); };
+    ring(0.995, 0.052 * k, 0.017 * k); ring(0.42, 0.058 * k, 0.012 * k);
+    if (best) { ring(0.12, 0.066 * k, 0.012 * k); ring(0.72, 0.052 * k, 0.012 * k); }
+    D.rod(V(a.x - 0.05, a.y + 0.02, a.z + 0.025), V(x - 0.05, y + hp * 0.45, z + 0.02), 0.006, 0.006, C.rope, 3);   // the firing lanyard
+  }
+
+  if (lv('nest') > 1) { B.tag('nest'); D.tag('nest');   // the lookout's top: a deeper barrel with a guard rail; the best is brass-bound, on braces, with a spyglass on the rail
+    const best = lv('nest') > 2, m = tallestMast(G), r = 0.36, h = best ? 0.64 : 0.58, yf = m.top - 1.0 * m.sy - 0.25, y = yf + h / 2, yr = yf + h + 0.3;
+    const arcs = [[Math.PI * 0.1, Math.PI * 0.32], [-Math.PI * 0.42, Math.PI * 0.32]], P = (u, rr, yy) => V(rr * Math.sin(u), yy, m.z + rr * Math.cos(u));
+    for (const [a0, len] of arcs) {
+      B.geo(new THREE.CylinderGeometry(r, r * 0.8, h, 5, 1, true, a0, len), C.trim, B.at(0, y, m.z));
+      B.geo(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 0.04, 5, 1, false, a0, len), C.margin, B.at(0, yf, m.z));
+      for (let k = 0; k < 5; k++) { const u0 = a0 + len * k / 5, u1 = a0 + len * (k + 1) / 5;
+        B.rod(P(u0, r, yf + h), P(u1, r, yf + h), 0.022, 0.022, best ? C.brass : C.dark, 4);
+        if (best) B.rod(P(u0, r * 0.9 + 0.006, y), P(u1, r * 0.9 + 0.006, y), 0.014, 0.014, C.brass, 4);       // a brass hoop round the middle
+        B.rod(P(u0, r, yr), P(u1, r, yr), 0.014, 0.014, C.metal, 4); }                                          // the guard rail
+      for (let k = 0; k <= 2; k++) { const u = a0 + len * k / 2; B.rod(P(u, r, yf + h - 0.01), P(u, r, yr), 0.012, 0.012, C.metal, 4); }
+      if (best) { const u = a0 + len / 2, yb = Math.max(m.top - 1.34 * m.sy, yf - 0.45); B.rod(P(u, mastR(m, yb) * 0.6, yb), P(u, r * 0.74, yf - 0.01), 0.018, 0.018, C.trim, 4); }   // a brace under the floor
+    }
+    if (best) { const u = Math.PI * 0.27, p = P(u, r, yr), q = p.clone().add(V(Math.sin(u) * 0.3, 0.04, Math.cos(u) * 0.3)), e = p.clone().add(V(-Math.sin(u) * 0.14, -0.02, -Math.cos(u) * 0.14));
+      D.rod(e, q, 0.026, 0.034, C.brass, 6, true); D.geo(new THREE.SphereGeometry(0.024, 6, 4), C.dark, D.at(p.x, p.y + 0.012, p.z)); }   // the spyglass on its swivel
+    const y0 = houseTop(G, m.z) + 0.3, zl = m.z + mastR(m, y0) + 0.03;
+    for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, yf, m.z + mastR(m, y) + 0.03), 0.012, 0.012, C.rope, 3);
+    for (let k = 1; k < 9; k++) { const u = k / 9; D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, m.z + mastR(m, y) + 0.03, u)); }
+  }
+}
+// The better rudders (in the tiller's own frame, added to the broad blade and end plate that refitBoatModel builds): the racing
+// rudder is bronze-strapped with a brass-bound tiller; the spade rudder has a fuller foil, a wide bronze end plate and a tiller extension.
+function buildRudderTier(TB, G, lv) {
+  if (lv < 2) return;
+  const kk = G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk, zc = 0.3 - 0.08 * 0.45, yb = yc - H / 2, best = lv > 2;
+  for (const u of [0.3, 0, -0.3]) TB.box(0.092, 0.04, W + 0.03, BRONZE, 0, yc + H * u, zc);
+  TB.box(0.1, 0.036, 0.13, C.brass, 0, 0.088, -0.02);                                                   // a cap on the rudder head
+  for (const u of best ? [0.1, 0.36, 0.62] : [0.1, 0.5]) TB.geo(new THREE.CylinderGeometry(0.045 - 0.012 * u, 0.046 - 0.012 * u, 0.045, 8), best ? BRONZE : C.brass, TB.at(0, 0.02 + 0.08 * u, 1.22 * u, Math.PI / 2 - 0.065, 0, 0));
+  if (best) {
+    plate(TB, [[zc + W / 2 - 0.01, yb + 0.03], [zc + W / 2 + 0.17, yb + 0.03], [zc + W / 2 - 0.01, yb + 0.55 * kk]], 0.06, C.bottom);   // the balance ahead of the post
+    plate(TB, [[zc - W / 2 + 0.01, yb + H - 0.06], [zc - W / 2 + 0.01, yb + 0.05], [zc - W / 2 - 0.15, yc - 0.1 * kk]], 0.05, C.bottom);   // a fuller trailing edge
+    TB.box(0.16, 0.04, W + 0.36, BRONZE, 0, yb - 0.005, zc + 0.01);
+    TB.rod(V(0, 0.112, 0.5), V(0, 0.136, 1.16), 0.013, 0.011, C.trim, 5, true); TB.geo(new THREE.SphereGeometry(0.022, 6, 4), C.brass, TB.at(0, 0.112, 0.5));   // the tiller extension, stowed along the tiller
+  }
+}
+
 const disposeTree = (o) => o.traverse((c) => { if (c.geometry) c.geometry.dispose(); });
 const _proxy = { rotation: null, position: { x: 0, y: BOOM_Y, z: MAST_Z } };
 /**
@@ -2214,16 +2490,24 @@ const _proxy = { rotation: null, position: { x: 0, y: BOOM_Y, z: MAST_Z } };
  * same object ocean.js holds: its fields are replaced, so the sailing code carries on with the new rig). The captain,
  * tiller and lantern groups and the lantern and side-light materials are kept: player.js, crew.js and sky.js hold them.
  * spec: { tier 0..3, up: { keel, winch, vane, platform, rods, livewell, icebox, sonar, crane, lights, bunk, signal, nest,
- *         copper, rudder, cloth }, look: { hull, stripe, bottom, sail, jib, band, pattern, figure, flag, name, port } }.
+ *         copper, rudder, cloth }, look: { hull, stripe, bottom, boot, finish (WOODS), sail, jib, band, cloth (CLOTHS), rope, pattern,
+ *         figure, flag, name, port } }. A part's level may be 1 to 3 (buildPartTiers); colours are CSS strings.
  * Returns model, with model.extra = what drawExtraRig needs and model.geom = RIG[tier].
  */
 export function refitBoatModel(model, LOOK, spec = {}) {
   const tier = clamp(spec.tier | 0, 0, RIG.length - 1), G = RIG[tier], up = spec.up || {}, look = spec.look || {}, root = model.root;
   const keepC = { ...C };
   if (look.hull) C.hull = look.hull; if (look.stripe) C.stripe = look.stripe; if (look.bottom) C.bottom = look.bottom;
-  if (up.copper) C.bottom = COPPER;
-  const sailCol = look.sail || SAIL_CLOTH[clamp(up.cloth | 0, 0, 3)], bandCol = look.band || C.stripe, jibCol = look.jib || look.sail || C.jib;
-  const headBand = look.sail ? bandCol : C.main;   // headsails in the sloop's colours: the red jib cloth with a white band
+  if (look.boot) C.boot = look.boot; if (look.rope) C.rope = look.rope;
+  // Finishes: varnished topsides show the wood instead of the paint; a sheathed bottom shows its metal instead of the bottom paint.
+  const sheath = clamp(up.copper | 0, 0, SHEATHING.length - 1), wood = clamp(look.finish | 0, 0, WOODS.length - 1);
+  if (wood) C.hull = WOODS[wood];
+  if (sheath) C.bottom = SHEATHING[sheath];
+  FIN.wood = wood; FIN.metal = sheath;
+  // Sail cloth: canvas as built (red headsails with a white band), or tanbark or modern white on every sail; a sail colour dyes any of them.
+  const cloth = clamp(look.cloth | 0, 0, CLOTHS.length - 1), plainSails = !!look.sail || cloth > 0;
+  const sailCol = look.sail || CLOTHS[cloth] || SAIL_CLOTH[clamp(up.cloth | 0, 0, 3)], bandCol = look.band || C.stripe, jibCol = look.jib || look.sail || CLOTHS[cloth] || C.jib;
+  const headBand = plainSails ? bandCol : C.main;   // headsails in the sloop's colours: the red jib cloth with a white band
   const pattern = look.pattern | 0;
   // What stays: materials (so nothing recompiles), the three groups other modules hold, the streamers.
   const M = model.mats || (model.mats = { hull: model.hull.material, rig: model.rig.material, tellR: model.tellMain.material, tellG: model.tellJibS.material,
@@ -2268,7 +2552,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       X.ensignAt = split.clone().lerp(head, 0.55 / (head.y - split.y));   // the ensign flies on the backstay over the stern, as on the sloop
       }
     }
-    if (!G.small) { buildUpgradeParts(HB_, DB, G, up, glass); buildFigurehead(HB_, G, look.figure | 0); }
+    if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); buildFigurehead(HB_, G, look.figure | 0); }
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
@@ -2279,7 +2563,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const mkBoom = (m) => {
       const pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); pivot.scale.set(m.s, m.sy, m.s); add(pivot);
       const BB = makeBatch(); buildBoom(BB); const bm = BB.mesh(M.rig); bm.scale.y = m.s / m.sy; pivot.add(bm); far += BB.triangles;
-      const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.sy), Math.round(11 * m.s)); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
+      const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.sy), Math.round(11 * m.s), cloth); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
       sail.userData.deferNormals = true; far += SAIL_ROWS * SAIL_COLS * 2;
       return { pivot, sail };
     };
@@ -2317,7 +2601,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     core.sail.userData.deferNormals = !!model.main.userData.deferNormals;
     let jib, tellJibP, tellJibS, ropes;
     if (tier === 0) {
-      jib = makeSail(jibCol, look.sail ? bandCol : C.main, LOOK, false, pattern); jib.material.transparent = true; fadeMats.push(jib.material); add(jib);
+      jib = makeSail(jibCol, headBand, LOOK, false, pattern, 8, 11, cloth); jib.material.transparent = true; fadeMats.push(jib.material); add(jib);
       jib.userData.jibRig = { main: core.sail, boomPivot: core.pivot };
       tellJibP = makeTelltales([[3, 2, 1], [6, 2, 1], [9, 2, 1]], M.tellR); tellJibS = makeTelltales([[3, 2, -1], [6, 2, -1], [9, 2, -1]], M.tellG); add(tellJibP); add(tellJibS);
       ropes = makeRopes(28, M.rope); ropes.mesh.visible = model.ropes.mesh.visible !== false; add(ropes.mesh);
@@ -2330,11 +2614,12 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       ropes = { mesh: stub, begin() {}, seg() {}, sag() {}, end() {} };
       for (const h of G.small ? [] : headPlan(G)) {
         const n = Math.max(6, Math.round(8 * h.A.distanceTo(h.B) / 6.4));   // panels the sloop's jib's size
-        const mesh = makeSail(jibCol, headBand, LOOK, false, pattern, n); mesh.material.transparent = true; fadeMats.push(mesh.material); add(mesh);
+        const mesh = makeSail(jibCol, headBand, LOOK, false, pattern, n, 11, cloth); mesh.material.transparent = true; fadeMats.push(mesh.material); add(mesh);
         X.heads.push({ ...h, mesh, fill: 0, phase: 1.7 + X.heads.length }); far += SAIL_ROWS * SAIL_COLS * 2;
       }
       X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length, M.rope); X.ropes.mesh.visible = detail.visible; add(X.ropes.mesh); near += 40 * 6;
     }
+    M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
     fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material);
 
     // Streamers: pennant on the tallest mast, ensign on the backstay, burgee under the starboard spreader of masts[0].
@@ -2367,6 +2652,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
     TB.box(0.07, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk), C.bottom, 0, -1.205 - 0.475 * kk, 0.3 - 0.08 * (rw - 1));
     if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, 0.3 - 0.03);   // an end plate on the bigger blade
+    buildRudderTier(TB, G, up.rudder | 0);
     }
     model.tiller.add(TB.mesh(M.tiller)); far += TB.triangles;
 
@@ -2380,6 +2666,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const [x, y, z, kind] = g;
       if (kind === 1 || kind === -1) LB.geo(new THREE.CylinderGeometry(0.105, 0.105, 0.036, 10), '#ffffff', LB.at(x, y, z, 0, 0, Math.PI / 2 + kind * 0.12));
       else if (kind === 2) LB.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.24, 6), '#ffffff', LB.at(x, y, z));
+      else if (kind === 6) LB.geo(new THREE.CylinderGeometry(0.086, 0.086, 0.276, 6), '#ffffff', LB.at(x, y, z));   // the larger glass of the best lanterns
       else if (kind === 3) LB.geo(new THREE.SphereGeometry(0.09, 7, 5), '#ffffff', LB.at(x, y, z));
       else if (kind === 4) LB.box(0.4, 0.03, 0.4, '#ffffff', x, y, z);
       else if (kind === 5) LB.box(0.31, 0.03, 0.31, '#ffffff', x, y, z);
@@ -2408,7 +2695,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     }
     Object.assign(model, { hull, detail, rig, boomPivot: core.pivot, main: core.sail, jib, ropes, tellMain, tellJibP, tellJibS, extra: X, geom: G });
     model.triangles = { far, near: far + near };
-  } finally { HL = LINES0; Object.assign(C, keepC); }
+  } finally { HL = LINES0; Object.assign(C, keepC); FIN.wood = FIN.metal = 0; }
   return model;
 }
 

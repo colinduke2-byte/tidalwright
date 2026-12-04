@@ -13,7 +13,7 @@ const r = await h.ev(async () => {
   state.g.money = 100000;
   o.skip = yard.buyTier(2);
   o.buy1 = yard.buyTier(1); o.hold1 = state.stat('holdKg'); o.money1 = state.g.money;
-  o.up = yard.buyUp('keel'); o.up2 = yard.buyUp('keel'); o.up3 = yard.buyUp('keel');
+  o.up = yard.buyUp('keel'); o.up2 = yard.buyUp('keel'); o.up3 = yard.buyUp('keel'); o.up4 = yard.buyUp('keel');
   o.look = yard.setLook('hull', 2); o.lookAgain = yard.setLook('hull', 0); o.lookBack = yard.setLook('hull', 2); o.money2 = state.g.money;
   o.name = yard.rename('  Sea <b>Otter</b>!! ');
   __tw.advance(0.1);
@@ -30,8 +30,8 @@ ok('too poor: refused with the cause', !r.poor.ok && /Not enough money/.test(r.p
 ok('a boat can be bought out of order (the schooner before the cutter)', r.skip.ok, r.skip.text || r.skip.reason);   // was 'cannot skip a tier': docs/BOATS.md section 4
 ok('buy the cutter', r.buy1.ok && r.money1 === 100000 - 15000 - 4500, r.buy1.text);
 ok('hold grows with the hull', r.hold1 > r.hold0, `${r.hold0} -> ${r.hold1} kg`);
-ok('upgrade levels', r.up.ok && r.up2.ok && !r.up3.ok, `${r.up.text} / ${r.up2.text} / ${r.up3.reason}`);
-ok('paint is paid once', r.look.ok && r.lookAgain.ok && r.lookBack.ok && r.money2 === r.money1 - 600 - 1800 - 200, `money ${r.money2}`);
+ok('upgrade levels: basic, good, best, and no fourth', r.up.ok && r.up2.ok && r.up3.ok && !r.up4.ok, `${r.up.text} / ${r.up2.text} / ${r.up3.text} / ${r.up4.reason}`);
+ok('paint is paid once', r.look.ok && r.lookAgain.ok && r.lookBack.ok && r.money2 === r.money1 - 600 - 1800 - 5400 - 200, `money ${r.money2}`);
 ok('name is cleaned', r.name.ok && r.saved.name === 'Sea bOtterb', r.saved.name);
 ok('the boat that is drawn is the cutter', r.shownTier === 1 && r.tune > 1, `tune.hull ${r.tune}, wire "${r.wire}"`);
 ok('away from the dock: refused', !r.away.ok, r.away.reason);
@@ -63,7 +63,7 @@ const errs1 = h.errors.slice();
 // reload: the save brings her back
 await h.page.reload(); await h.page.waitForFunction(() => window.__tw && window.__tw.yard, null, { timeout: 120000 });
 const again = await h.ev(() => { const { yard, state, boat } = __tw; state.load(); __tw.advance(0.1); return { rec: state.g.yard, shown: yard.shown.tier, hull: boat.tune.hull, hold: state.stat('holdKg') }; });
-ok('saved boat comes back after a reload', again.rec.tier === 1 && again.shown === 1 && again.rec.up.keel === 2 && again.rec.look.hull === 2 && again.rec.name === 'Sea bOtterb', JSON.stringify(again));
+ok('saved boat comes back after a reload', again.rec.tier === 1 && again.shown === 1 && again.rec.up.keel === 3 && again.rec.look.hull === 2 && again.rec.name === 'Sea bOtterb', JSON.stringify(again));
 // an old save without a shipyard record: the sloop with what you had
 const old = await h.ev(() => {
   const key = Object.keys(localStorage).find((k) => { try { return JSON.parse(localStorage[k])?.upgrades; } catch (e) { return false; } });

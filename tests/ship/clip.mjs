@@ -6,12 +6,15 @@
 //   static   every pair of parts, except the listed mounts (a part fixed to another: a stanchion in its rail, a crane on the deck)
 //   sailing  the moving parts (each sail, boom, the ensign, pennant and burgee) against everything, over the points of sail
 //            on both tacks, across the full sheet range (all sails ganged, and each group eased or hardened apart) and every reef
+//   --lv=N   no part above level N (1 basic, 2 good; default every part at its best)   --look=finish:1,cloth:2,rope:3,boot:2   extra looks
 // Prints one line per clash: tier, the two parts, how many triangle pairs, and (sailing) the worst case. Exit code 1 on any clash.
 import { createRequire } from 'module';
 import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
 const tiers = (args.find((a) => /^[0-5](,[0-5])*$/.test(a)) || '0,1,2,3,4,5').split(',').map(Number);
+const LV = +((args.find((a) => a.startsWith('--lv=')) || '').slice(5)) || 9;
+const LOOK = Object.fromEntries((args.find((a) => a.startsWith('--look=')) || '').slice(7).split(',').filter(Boolean).map((q) => q.split(':')).map(([k, v]) => [k, +v]));
 const QUICK = args.includes('--quick'), JSON_OUT = (args.find((a) => a.startsWith('--json=')) || '').slice(7);
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await b.newPage({ viewport: { width: 480, height: 300 } });
@@ -19,12 +22,12 @@ const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('con
 await page.goto('http://127.0.0.1:9/index.html?play=1&hour=11');
 await page.waitForFunction(() => window.__tw && window.__tw.player && window.__tw.yard, null, { timeout: 180000 });
 
-const results = await page.evaluate(async ([tiers, QUICK]) => {
+const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
   const tw = window.__tw; tw.freeze = true; tw.noRender = true;
   const THREE = await import('three'); const Y = await import('./shipyard.js');
   const { boat, yard, player, state, ocean } = tw;
   const model = boat.debug.model, root = model.root;
-  const upFor = (tier) => { const o = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) o[k] = Y.UPGRADES[k].levels.length; return o; };   // every part that fits her
+  const upFor = (tier) => { const o = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) o[k] = Math.min(LV, Y.UPGRADES[k].levels.length); return o; };   // every part that fits her, no higher than --lv
   const CAB = await import('./cabins.js').catch(() => null);   // the walk-in cabins, if this build has them
 
   // Parts fixed to one another on purpose: [a, b] (a name, or a prefix ending in '*').
@@ -44,7 +47,7 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
     ['hull', 'vane'], ['cap', 'vane'], ['hull', 'platform'], ['platform', 'ladder'], ['hull', 'sonar'], ['keel', 'sonar'], ['cockpit', 'sonar'],
     ['cap', 'crane'], ['hull', 'crane'], ['cap', 'signal'], ['hull', 'signal'], ['hull', 'plate'], ['keel', 'keel'],
     ['cap', 'cleats'], ['hull', 'cleats'], ['cap', 'rodholders'], ['hull', 'rodholders'], ['cap', 'lights'], ['hull', 'lights'], ['shrouds*', 'blocks'],
-    ['hatch', 'stove'], ['glass', 'lights'], ['glass', 'sonar'], ['glass', 'bunk'], ['nav', 'glass'],
+    ['hatch', 'stove'], ['glass', 'lights'], ['glass', 'sonar'], ['glass', 'bunk'], ['nav', 'glass'], ['glass', 'platform'], ['glass', 'livewell'],
     ['captain', 'captain'],
     ['cap', 'channels'], ['hull', 'channels'], ['shrouds*', 'channels'], ['house*', 'grabrails'], ['hull', 'bulwark'], ['cap', 'bulwark'],
     // the small open boats (dinghy, flats skiff): what is built into the hull, and what stands on what
@@ -177,7 +180,7 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
     // ── static: every part against every other ──
     let staticParts = null; const statics = new Map();
     for (const figure of figs) {
-      yard.preview({ tier, owned: [0, 1, 2, 3], up: upFor(tier), look: { figure, pattern: 2 }, paid: {}, name: 'Sea Otter', cloth: 3 });
+      yard.preview({ tier, owned: [0, 1, 2, 3], up: upFor(tier), look: { figure, pattern: 2, ...LOOK }, paid: {}, name: 'Sea Otter', cloth: 3 });
       player.setMode('helm'); boat.position.set(160, 0, -260); boat.speed = 0; tw.advance(0.5);
       root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert();
       const parts = {};
@@ -309,7 +312,7 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
   }
   boat.autoTrim = true; yard.preview(null);
   return out;
-}, [tiers, QUICK]);
+}, [tiers, QUICK, LV, LOOK]);
 
 let bad = 0;
 for (const r of results) { bad++; console.log(r.kind === 'float' ? (r.b === 'rail' ? `tier ${r.tier} float   ${r.a}: ${r.n} cm off the deck or rail, ${r.where}` : `tier ${r.tier} float   ${r.a}: ${r.n} triangles hang free, ${r.where}`) : r.kind === 'hides' ? `tier ${r.tier} hides   ${r.a} in front of the name: ${r.where}`
