@@ -132,7 +132,7 @@ Boats and upgrades (player's ask, design in docs/BOATS.md): slots per boat and p
 
 ## Phase 6: trade, boats and story (demo: start to midgame, 5+ hours)
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
-traders; more boat types from docs/BOATS.md (catamaran, junk-rigged trader, fishing smack, racing yacht, expedition ketch) and their work rooms; crew stations per mast; a light story tying the lost
+traders (player's note: up close today they are grey placeholder shapes, a box hull and two flat sails in one colour, unlit at night, not riding the waves; give them real hulls and rigs from the ship builder with a cheap far version, running lights and lit cabins at night, motion on the waves, wakes, steering clear of you, and the option to hail them, trade and take jobs); more boat types from docs/BOATS.md (catamaran, junk-rigged trader, fishing smack, racing yacht, expedition ketch) and their work rooms; crew stations per mast; a light story tying the lost
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
 Racing (player's pick): regattas around buoys at Gullhaven with ghost boats to beat, best times saved, prizes,
 and co-op races between friends.
