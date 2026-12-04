@@ -150,10 +150,10 @@ ok('guest at the stern rail is offered the rod', b.prompt === 'E fish from the s
 await press(B, 'KeyE'); await adv(1.5); a = await S(A); b = await S(B);
 const rodA = await ev(A, (p) => { const e = __tw.crew.debug.rigs.get(p); return e ? { vis: e.rig.root.visible, rod: !!(e.rod && e.rod.visible), seat: e.seat } : null; }, peerB);
 ok('guest at the stern rod: rod in hand, the host draws a rod', a.seats.rod === peerB && b.seat === 'rod' && b.tool === 'rod' && rodA && rodA.rod && rodA.seat === 'rod', { b, rodA });
-await ev(B, () => Object.defineProperty(__tw.fishing.debug, 'state', { get: () => 'fight', configurable: true }));   // (stand-in for a hooked fish)
+await ev(B, () => { const d = __tw.fishing.debug; window.__fishState = Object.getOwnPropertyDescriptor(d, 'state'); Object.defineProperty(d, 'state', { get: () => 'fight', configurable: true }); });   // (stand-in for a hooked fish)
 await adv(1.5); a = await S(A);
 ok('a fish on at the stern rod is heard by the host', /^Ben has a fish on at the stern rod\./.test(a.msg), a.msg);
-await ev(B, () => { delete __tw.fishing.debug.state; });
+await ev(B, () => { Object.defineProperty(__tw.fishing.debug, 'state', window.__fishState); });   // (put the real one back)
 await press(B, 'KeyE'); await adv(1.5);
 // the guest at the helm chooses the foresail with G: W then trims it on the host
 await press(A, 'KeyE'); await adv(1); a = await S(A);
