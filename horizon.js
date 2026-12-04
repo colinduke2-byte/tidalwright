@@ -3,7 +3,8 @@
 //   SKY_GLSL        GLSL chunk: uniforms + `vec3 twSky(vec3 dir)` (dir = unit view direction, y up). Colour at the horizon is
 //                   uHzCol, which is also the haze colour of the water and of scene.fog; overhead it is uZenCol; around the
 //                   sun (or moon) the glow colour uGlowCol spreads, strongest low down at the sun's azimuth.
-//   createSkyDome(scene, shared?) -> { mesh, uniforms }   (shared: { hz, zen, glow, glowK, disc, discK, sun } uniform objects)
+//   createSkyDome(scene, shared?) -> { mesh, uniforms, clouds }   (shared: { hz, zen, glow, glowK, disc, discK, sun } uniform objects)
+//   clouds: { mesh, uniforms } painted cumulus on a second pass of the same sphere (see createClouds below)
 // The dome is one small sphere that follows the camera's rotation only, drawn first, no depth: nothing allocates per frame.
 import * as THREE from 'three';
 
@@ -32,25 +33,112 @@ export function createSkyDome(scene, shared = {}) {
   const u = {
     uHzCol: shared.hz || { value: new THREE.Color('#8cc8dc') }, uZenCol: shared.zen || { value: new THREE.Color('#4a9cc8') },
     uGlowCol: shared.glow || { value: new THREE.Color('#fff1d6') }, uSkySun: shared.sun || { value: new THREE.Vector3(0, 1, 0) },
-    uGlowK: shared.glowK || { value: 0.2 }, uBandK: shared.bandK || { value: 0.2 }, uDiscCol: shared.disc || { value: new THREE.Color('#fff1d6') }, uDiscK: shared.discK || { value: 0 },
+    uGlowK: shared.glowK || { value: 0.2 }, uBandK: shared.bandK || { value: 0.2 }, uDiscCol: shared.disc || { value: new THREE.Color('#fff1d6') }, uDiscK: shared.discK || { value: 0 }, uSunHdr: { value: 1.6 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
     vertexShader: /* glsl */`varying vec3 vDir;
       void main() { vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }`,
     fragmentShader: /* glsl */`${SKY_GLSL}
-      uniform vec3 uDiscCol; uniform float uDiscK; varying vec3 vDir;
+      uniform vec3 uDiscCol; uniform float uDiscK, uSunHdr; varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         vec3 c = twSky(d);
         float sd = dot(d, uSkySun);
         float disc = smoothstep(0.99935, 0.99965, sd) * uDiscK;       // a soft stylised disc, about 2 degrees across
         c = mix(c, uDiscCol, disc);
+        c += uDiscCol * (disc * disc * uSunHdr);                      // above 1 in the core: only the sun feeds the bloom (post.js); clipped as before without it
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat);
   mesh.frustumCulled = false; mesh.renderOrder = -101; mesh.name = 'tw-sky-dome'; scene.add(mesh);
+  const clouds = createClouds(scene, mesh.geometry, u);
+  return { mesh, uniforms: u, clouds };
+}
+
+// ───────────────────────── Clouds ─────────────────────────
+// Painted cumulus on the dome: a tiling noise texture (made once) projected onto a flat cloud deck, two scales for body and
+// detail, lit with one extra tap towards the sun so the sunward edges catch the light and the far sides fall into the
+// shade colour (two soft toon bands). They thin out into the haze before the horizon, so the sea and sky still meet as
+// horizon.js draws them. Drawn just after the dome and before the stars and the moon (renderOrder -100.5, no depth): the
+// night sky (stars.js) is drawn over them unchanged, which is why the night cover is kept light.
+// One draw call, three texture taps a pixel. sky.js sets the colours, cover and drift (uCloud* uniforms).
+function cloudTexture() {
+  const N = 256, G = 16, data = new Uint8Array(N * N * 4);
+  let seed = 1234567;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const lat = (g) => { const a = new Float32Array(g * g); for (let i = 0; i < a.length; i++) a[i] = rnd(); return a; };
+  const oct = [[G, 0.5, lat(G)], [G * 2, 0.25, lat(G * 2)], [G * 4, 0.14, lat(G * 4)], [G * 8, 0.07, lat(G * 8)], [G * 16, 0.04, lat(G * 16)]];
+  const sm = (t) => t * t * (3 - 2 * t);
+  const val = (x, y, g, a) => {   // tiling value noise, x, y in 0..1
+    const fx = x * g, fy = y * g, ix = Math.floor(fx), iy = Math.floor(fy), tx = sm(fx - ix), ty = sm(fy - iy);
+    const i0 = ix % g, i1 = (ix + 1) % g, j0 = iy % g, j1 = (iy + 1) % g;
+    const a0 = a[j0 * g + i0] + (a[j0 * g + i1] - a[j0 * g + i0]) * tx, a1 = a[j1 * g + i0] + (a[j1 * g + i1] - a[j1 * g + i0]) * tx;
+    return a0 + (a1 - a0) * ty;
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let r = 0, g2 = 0;
+    for (let o = 0; o < oct.length; o++) {
+      const [g, w, a] = oct[o];
+      r += val(x / N, y / N, g, a) * w;
+      g2 += val(((x + 97) % N) / N, ((y + 53) % N) / N, g, a) * (o < 2 ? w * 0.6 : w * 1.5);   // a second, busier field for the detail
+    }
+    const i = (y * N + x) * 4;
+    data[i] = Math.min(255, r * 255); data[i + 1] = Math.min(255, g2 * 255); data[i + 2] = 0; data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+function createClouds(scene, geo, sky) {
+  const u = {
+    uCloudTex: { value: cloudTexture() }, uCloudOff: { value: new THREE.Vector2() }, uCloudCov: { value: 0.4 }, uCloudK: { value: 1 },
+    uCloudLit: { value: new THREE.Color('#ffffff') }, uCloudShade: { value: new THREE.Color('#a9c4dc') },
+    uHzCol: sky.uHzCol, uGlowCol: sky.uGlowCol, uSkySun: sky.uSkySun, uGlowK: sky.uGlowK,
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: u, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false, transparent: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: /* glsl */`varying vec3 vDir;
+      void main() { vDir = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }`,
+    fragmentShader: /* glsl */`uniform sampler2D uCloudTex; uniform vec2 uCloudOff; uniform float uCloudCov, uCloudK, uGlowK;
+      uniform vec3 uCloudLit, uCloudShade, uHzCol, uGlowCol, uSkySun; varying vec3 vDir;
+      float body(vec2 p) {                                              // the big shapes (and the light tap)
+        float b = texture2D(uCloudTex, p * 0.05 + uCloudOff).r;
+        float d = texture2D(uCloudTex, p * 0.19 + uCloudOff * 1.7).g;
+        return (b - 0.5) * 1.9 + 0.5 + (d - 0.5) * 0.36;
+      }
+      void main() {
+        vec3 d = normalize(vDir);
+        if (d.y < 0.03 || uCloudK < 0.004) discard;
+        vec2 p = d.xz / (d.y + 0.16);                                   // a curved deck: clouds crowd and flatten towards the horizon, not too thin
+        p.x += p.y * 0.25;                                              // skew the field so no row of the noise lattice lines up with the view
+        float th = 1.0 - uCloudCov;
+        float fine = texture2D(uCloudTex, p * 0.7 + uCloudOff * 2.3).g - 0.5;   // crisp billows on the edges, even overhead
+        float n = body(p) + fine * 0.12;
+        float w = clamp(fwidth(n) * 1.2, 0.012, 0.06);                 // painted edge: crisp, but never aliased
+        float a = smoothstep(th - w, th + w, n);                       // opaque inside: the sun's disc never shows through
+        float fade = smoothstep(0.03, 0.1, d.y);                        // thinned into the haze a few degrees above the horizon
+        a *= fade * uCloudK;
+        if (a < 0.003) discard;
+        vec2 sdir = normalize(uSkySun.xz + 1e-4);
+        float n2 = body(p + sdir * 0.7) + fine * 0.12;                 // denser towards the sun = this side is in shade
+        float lit = clamp(0.7 + (n - n2) * 3.0 - (n - th) * 0.9, 0.0, 1.0);
+        lit = mix(lit, smoothstep(0.4, 0.6, lit), 0.6);                 // soft toon bands
+        vec3 c = mix(uCloudShade, uCloudLit, lit);
+        float sd = max(dot(d, uSkySun), 0.0);
+        c += uGlowCol * (pow(sd, 6.0) * (1.0 - a * 0.6) * uGlowK * 0.9);  // silver lining round the sun, strongest on thin edges
+        c = mix(c, uHzCol, (1.0 - fade) * 0.6 + 0.3 * exp(-d.y * 9.0)); // aerial haze low down
+        gl_FragColor = vec4(c, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = -100.5; mesh.name = 'tw-clouds'; scene.add(mesh);
   return { mesh, uniforms: u };
 }

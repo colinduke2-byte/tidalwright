@@ -147,10 +147,12 @@ export function applyWaterTint(mat, onShader, key = '') {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
           vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
           float c = dot(d, uTwSpotDir.xyz);
-          float cone = smoothstep(uTwSpotDir.w, uTwSpotDir.w + (1.0 - uTwSpotDir.w) * 0.3, c);
-          float core = smoothstep(uTwSpotDir.w + (1.0 - uTwSpotDir.w) * 0.55, 1.0, c);
+          // A bell across the cone (u: 0 on the axis, 1 at the outer edge): brightest in the middle, fading all the way out and
+          // reaching zero with zero slope at the edge, so the pool on the seabed has no rim. Same peak (1.2) as before.
+          float u = clamp((1.0 - c) / max(1.0 - uTwSpotDir.w, 0.0001), 0.0, 1.0), u2 = u * u, win = 1.0 - u2 * u2;
+          float cone = 1.2 * exp(-1.6 * u2) * win * win;
           float fall = 1.0 - clamp(dist / uTwSpotPos.w, 0.0, 1.0);
-          return uTwSpotCol * (cone * (0.7 + 0.5 * core)) * fall * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0));
+          return uTwSpotCol * cone * fall * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0));
         }
         vec3 twLamps(vec3 p, vec3 n) {
           vec3 acc = vec3(0.0);
@@ -172,6 +174,27 @@ export function applyWaterTint(mat, onShader, key = '') {
           }
           c /= 3.0;
           return pow(c, 2.6) * 2.2;
+        }
+        // Caustics seen from under water (the view from the boat keeps twCaustic). Two moving nets of bright lines at a
+        // diver's scale (cells of one to two metres in the shallows) laid across each other: where they cross the light
+        // gathers into sharp knots that flicker as the swell passes, the way sunlight focused by waves looks on sand. With
+        // depth the focus spreads: the cells grow and soften toward an even glow. Mean about 0.12, like twCaustic.
+        float twCausNet(vec2 q, float t) {
+          q += 0.55 * vec2(sin(q.y * 1.27 + t), cos(q.x * 1.13 - t * 0.83));
+          q += 0.3 * vec2(sin(q.y * 2.31 - t * 1.31), cos(q.x * 2.07 + t * 1.07));
+          return 1.0 / (1.0 + 4.5 * abs(sin(q.x) + cos(q.y)));
+        }
+        float twCausticUw(vec2 p, float t, float depth) {
+          float sc = mix(3.4, 1.5, smoothstep(2.0, 26.0, depth));         // radians per metre: cells about 1.8 m shallow, 4 m deep
+          vec2 q = p * sc;
+          // far off or at a grazing angle the lines get thinner than a pixel and would sparkle: there they melt into the
+          // even glow too (how far the pattern moves from one pixel to the next)
+          float fw = length(fwidth(q));
+          float soft = max(smoothstep(5.0, 36.0, depth), smoothstep(0.25, 1.1, fw));
+          if (soft > 0.999) return 0.12;
+          float a = twCausNet(q, t * 1.1), b = twCausNet(mat2(0.8, -0.6, 0.6, 0.8) * q * 1.31 + 17.3, t * 1.37 + 2.0);
+          float c = a * b * 1.8 + (a + b) * 0.3;
+          return mix(min(c * c * 0.5, 2.2), 0.12, soft);
         }`)
       .replace('#include <fog_fragment>', 'if (uTwUw.x < 0.5) {\n#include <fog_fragment>\n}')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
@@ -184,12 +207,13 @@ export function applyWaterTint(mat, onShader, key = '') {
           float depth = max(-vTwWorld.y, 0.0);
           vec3 att = max(exp(-depth * uTwUwAbs), vec3(0.012, 0.03, 0.05));
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
-          float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
+          float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           vec3 lit = gl_FragColor.rgb * att + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
           vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo); float twUp = twTo.y / max(twDist, 0.001);
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
-          gl_FragColor.rgb = mix(lit, twFogC, 1.0 - exp(-twDist * uTwUw.y));
+          // with distance the water takes red first, then green: far things go blue-green before they are lost in it
+          gl_FragColor.rgb = mix(lit, twFogC, 1.0 - exp(-twDist * uTwUw.y * vec3(1.5, 1.0, 0.84)));
         } else {
         if (vTwWorld.y < 0.0) {
           float depth = -vTwWorld.y;

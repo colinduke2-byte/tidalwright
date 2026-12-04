@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
 import { SKY_GLSL } from './horizon.js';
-import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, SAIL_R, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
-  MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile } from './ship.js';
+import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+  MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N } from './ship.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -141,7 +141,7 @@ export const HULL = {
   uHullZ: { value: new THREE.Vector4(0, 1, 0, 0) },      // stern z, bow z, on (0 / 1), speed m/s (signed)
   uHullM: { value: new THREE.Vector4(0, 0, 1, 0) },      // heel (rad, + = port down), bow slam 0..1, size (1 = the sloop), sea state 0..
 };
-const HULL_GLSL = /* glsl */`
+export const HULL_GLSL = /* glsl */`
   uniform mat4 uHullInv; uniform vec4 uHull[${HULL_MASK_N}]; uniform vec4 uHullZ, uHullM;
   vec3 twHullLocal(vec3 w) { return (uHullInv * vec4(w, 1.0)).xyz; }
   // The hull station at boat-frame z: (half beam, sheer, keel, section power).
@@ -242,6 +242,7 @@ const WATER_FRAG = /* glsl */`
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
   uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
+  uniform float uNight;              // 0 day .. 1 night (the key light is the moon)
   uniform float uWind, uKeyK;        // wind strength (1 = the fair 7 m/s breeze); key light strength 0..1 (0 where sun and moon swap)
   uniform vec3 uCaustic;             // caustic light colour times strength (shared with the seabed)
   uniform sampler2D uNoiseTex;       // tiling smooth noise: r, g two noises; b, a the slope of r (mipmapped, so it calms with distance)
@@ -420,14 +421,16 @@ const WATER_FRAG = /* glsl */`
     vec3 L = normalize(mix(reflect(-V, vec3(0.0, 1.0, 0.0)), uSun, 0.3));
     float lobe = pow(max(dot(N, normalize(V + L)), 0.0), 500.0);
     float tw = twNoise(p * 2.3 + uWindDir * uT * 0.8) * twNoise(p * 3.9 - uT * 0.6);
-    float glint = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe * ruffleK));
+    float glint = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe * ruffleK)) * (1.0 - 0.85 * uNight);   // (the moon lights no scatter of sparkles over the whole sea: only its path)
     // The glitter path: the true mirror of the sun or moon in the ripples, a road of sparkles that grows long when the
     // light is low, with a soft sheen under it.
     float sp = max(dot(Nd, normalize(V + uSun)), 0.0);
     float lowSun = 1.0 - smoothstep(0.30, 0.80, uSun.y);
     float sp2 = sp * sp; sp2 *= sp2; sp2 *= sp2; sp2 *= sp2; sp2 *= sp2;           // sp^32
-    float sheen = sp2 * sp2 * (0.35 + 0.65 * lowSun) * clear;                       // sp^64
-    float road = sp2 * sp2; road *= road * (0.30 + 0.70 * lowSun) * clear;          // sp^128
+    // Under the moon the path is the light on the water at night: wider and brighter for its height than the sun's.
+    float pathK = mix(0.30 + 0.70 * lowSun, 0.9, uNight);
+    float sheen = sp2 * mix(sp2, 1.0, 0.35 * uNight) * mix(0.35 + 0.65 * lowSun, 1.4, uNight) * clear;   // sp^64 (wider under the moon)
+    float road = sp2 * mix(sp2, sp, 0.5 * uNight); road *= road * pathK * clear;    // sp^128 (wider under the moon)
     float roadT = 0.75 - 0.45 * road;
     glint = max(glint, smoothstep(roadT, roadT + 0.03, tw));
 
@@ -808,7 +811,7 @@ export function createOcean(scene, world = null) {
     uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) }, uDepthSoft: { value: null },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
     uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
-    uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
+    uNight: SHARED.night, uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
     ...HULL,
     uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() },
@@ -974,8 +977,36 @@ function createWake(scene, ocean) {
 
 const SPRAY_MAX = 180;
 function createSpray(scene) {
-  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), SPRAY_MAX);
-  mesh.material.color = LOOK.spray;   // sky.js tints it (bioluminescent at night)
+  // Each droplet is a soft round puff facing the camera (two triangles): a bright fine drop when thrown, swelling into a
+  // faint mist as it falls, so it reads as spray close up and far off alike.
+  const geo = new THREE.PlaneGeometry(2, 2), age = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX), 1);
+  geo.setAttribute('aAge', age);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: LOOK.spray } },   // sky.js tints it (bioluminescent at night)
+    transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`
+      attribute float aAge; varying vec2 vUv; varying float vAge;
+      void main() {
+        vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        float k = length(instanceMatrix[0].xyz) * (1.0 + 4.0 * aAge * sqrt(aAge));   // a fine drop that swells into mist
+        k = min(k, 0.012 - 0.045 * c.z);   // never more than a small part of the view, however near the camera
+        c.xy += position.xy * k;
+        vUv = position.xy; vAge = aAge;
+        gl_Position = projectionMatrix * c;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uCol; varying vec2 vUv; varying float vAge;
+      void main() {
+        float r2 = dot(vUv, vUv);
+        if (r2 > 1.0) discard;
+        float a = (exp(-r2 * mix(9.0, 3.0, vAge)) - 0.05) * mix(1.0, 0.13, sqrt(vAge));   // bright fleck, then a faint haze
+        if (a <= 0.004) discard;
+        gl_FragColor = vec4(uCol * (1.05 - 0.15 * vAge), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, SPRAY_MAX);
   mesh.frustumCulled = false; mesh.renderOrder = 3; scene.add(mesh);
   const parts = Array.from({ length: SPRAY_MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0.1 }));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -985,7 +1016,8 @@ function createSpray(scene) {
     // Emit `rate` droplets per second at the bow, thrown out to both sides. `big` scales the droplets and the throw (sea state).
     // half: the hull's half breadth where the droplets leave her (they start just outside her side); inside(p): true when a
     // world point is inside the hull (those droplets are dropped: spray never shows through her).
-    update(dt, bow, fx, fz, lx, lz, speed, rate, big = 1, half = 0.2, inside = null) {
+    // sea, t: the ocean and its time; a droplet sinks into the water (shrinks away) as it reaches the surface, and is gone below it.
+    update(dt, bow, fx, fz, lx, lz, speed, rate, big = 1, half = 0.2, inside = null, sea = null, t = 0) {
       debt = Math.min(debt + rate * dt, 40);
       while (debt >= 1) {
         debt -= 1;
@@ -998,11 +1030,17 @@ function createSpray(scene) {
       }
       for (let i = 0; i < SPRAY_MAX; i++) {
         const s = parts[i];
-        if (s.life > 0) { s.life -= dt; s.v.y -= 9.0 * dt; s.p.addScaledVector(s.v, dt); if (inside && inside(s.p)) s.life = 0; }
-        const k = s.life > 0 ? s.size * Math.min(1, s.life / s.max * 2.5) : 0;
+        let k = 0;
+        if (s.life > 0) {
+          s.life -= dt; s.v.y -= 9.0 * dt; s.p.addScaledVector(s.v, dt); if (inside && inside(s.p)) s.life = 0;
+          const above = sea && s.life > 0 ? s.p.y - sea.heightAt(s.p.x, s.p.z, t) : 1;
+          if (above < -0.05) s.life = 0;
+          if (s.life > 0) k = s.size * 0.5 * sstep(-0.05, 0.35, above);
+        }
+        age.array[i] = s.life > 0 ? 1 - s.life / s.max : 0;
         mesh.setMatrixAt(i, m4.compose(s.p, q, sc.setScalar(k)));
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = true; age.needsUpdate = true;
     },
     // A sheet of spray: n droplets from the line (x, z) ± (ex, ez), thrown along (vx, vz) and up.
     burst(n, x, y, z, ex, ez, vx, vz, up, size = 1) {
@@ -1109,7 +1147,7 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
       for (let i = 0, o = 0; i <= SAIL_ROWS_; i++) for (let j = 0; j <= SAIL_COLS_; j++, o += 3) {
         // To the boat frame: yaw, then the boom lift only partly: none at the luff, which stays in the mast track, and none
         // at the head, which stays at the masthead; the clew rises with the boom end.
-        const r = SAIL_R[j], th = bx * r * (1 - i / SAIL_ROWS_), ct = Math.cos(th), stt = Math.sin(th);
+        const r = j / SAIL_COLS_, th = bx * r * (1 - i / SAIL_ROWS_), ct = Math.cos(th), stt = Math.sin(th);
         const x0 = P[o], y0_ = P[o + 1], z0 = P[o + 2];
         const xa = x0 * cyw + z0 * syw, za = -x0 * syw + z0 * cyw;
         let X = xa, Y = y0_ * ct - za * stt, Z = y0_ * stt + za * ct;   // relative to the gooseneck
@@ -1581,12 +1619,27 @@ export function createBoat(scene, ocean, world) {
       const slam = Math.max(0, -st.pitchV);
       // The hull in the water (look only): mask, her own waves, the slam foam round the bow.
       syncHull();
+      // The wet line on her sides (ship.js HULL_WET): the water's height at each station on both sides, in the boat frame.
+      {
+        const W = HULL_WET.uWet.value, m = group.matrix.elements, dry = Math.exp(-dt / 2.5), band = 0.28 * HULL.uHullM.value.z;
+        for (let i = 0; i < HULL_WET_N; i++) {
+          const zb = maskZ.z0 + (maskZ.z1 - maskZ.z0) * i / (HULL_WET_N - 1), w = W[i];
+          for (let side = 0; side < 2; side++) {
+            const xb = (side ? -1 : 1) * (hullHalf(zb, 0.1) + 0.03);
+            const wx = m[0] * xb + m[8] * zb + m[12], wz = m[2] * xb + m[10] * zb + m[14];
+            const y = hb_.set(wx, ocean.heightAt(wx, wz, t), wz).applyMatrix4(hullInv).y;
+            if (side) { w.y = y; w.w = Math.max(y, w.w > -5 ? w.y + (w.w - w.y) * dry : y); }
+            else { w.x = y; w.z = Math.max(y, w.z > -5 ? w.x + (w.z - w.x) * dry : y); }
+          }
+        }
+        HULL_WET.uWetZ.value.set(maskZ.z0, maskZ.z1, 1, band);
+      }
       slamK = Math.max(slamK * Math.exp(-dt * 2.5), clamp((slam - 0.25) * 1.2, 0, 1));
       HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, rough);
       let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) : 0;
       if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
       if (st.broach > 0) rate += 40 * st.broach;
-      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), hullHalf(TU.bow - 0.45, 0.1), insideHull);
+      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t);
       if (rough > 0.3 && slam > 0.9 && st.slam <= 0) {                  // green water over the bow (thrown from above her deck)
         spray.burst(18 + Math.round(10 * Math.min(2, rough)), bow.x - fx * 0.6, pos.y + Math.max(0.6, hullSt(TU.bow - 0.6, 1) + 0.1), bow.z - fz * 0.6, lx * 0.6, lz * 0.6, -fx * 2.5 + fx * boat.speed, -fz * 2.5 + fz * boat.speed, 3.4, 1.3);
         st.wet = Math.min(1, st.wet + 0.35); st.slam = 1.2;

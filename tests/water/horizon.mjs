@@ -34,7 +34,7 @@ for (const [name, hour, wx] of SCENES) {
     return { row: Math.round((1 - far.y) / 2 * window.innerHeight), edge: k, far: C.far };
   }, [hour, wx]).then((o) => { edgeHaze = o.edge; return o.row; });
   await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-  const buf = await h.page.screenshot(keep ? { path: `${ROOT}p4shots/horizon/test-${name}-${keep}.png` } : {});
+  const buf = await h.page.screenshot(keep ? { path: `${ROOT}p4shots/horizon/test-${name}-${keep}.png`, timeout: 180000 } : { timeout: 180000 });   // a loaded machine can take a while
   const r = await h.ev(async ([b64, yh]) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
