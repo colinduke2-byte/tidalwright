@@ -225,12 +225,13 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
         const CMOUNT = [['cabin-companion', 'house*'], ['cabin-ports', 'house*'], ['cabin-skylight', 'house*'], ['cabin-skylight', 'bunk'], ['cabin-ports', 'glass'], ['cabin-skylight', 'glass'], ['cabin-stove', 'stove']];
         const cm = (a, c) => CMOUNT.some(([p, q]) => match(p, a) && match(q, c));
         const pl = staticParts || { parts: {}, grids: {}, names: [] };
+        // (the 'inside' box, the whole room, is left out: it hides the moving ropes, and the hull there must not clash)
         // below, ship.js SHIP_CUT does not draw the boat inside the cabin's openings (the portholes, the companionway, the
         // skylight and the deck under the house): those triangles (by their centre) are not there to clash with
         const C = cab.plan.cuts, inCut = (t) => {
           const x = (t[0] + t[3] + t[6]) / 3, y = (t[1] + t[4] + t[7]) / 3, z = (t[2] + t[5] + t[8]) / 3, ax = Math.abs(x);
           for (const [x0, py, pz, r] of C.ports) if (ax > x0 && ax < x0 + 0.16 && Math.hypot(y - py, z - pz) < r) return true;
-          for (const b of C.boxes) if (ax < b[0] && y > b[1] && y < b[2] && z > b[3] && z < b[4]) return true;
+          for (const b of C.boxes) if (b[5] !== 'inside' && ax < b[0] && y > b[1] && y < b[2] && z > b[3] && z < b[4]) return true;
           return false;
         };
         const gc = {}; for (const c of pl.names) { const ts = pl.parts[c].filter((t) => !inCut(t)); gc[c] = ts.length === pl.parts[c].length ? pl.grids[c] : ts.length ? grid(ts) : null; }

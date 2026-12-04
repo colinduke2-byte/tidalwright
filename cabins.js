@@ -255,7 +255,7 @@ export function buildInterior(tier, up = {}) {
   const rake = 0.12, zr = Math.min(zf, h.z1 - rake - 0.04);        // the roof's ceiling ends where the raked front leans in
   const deckAt = (z) => H.deck(z);
   const yd = (z) => deckAt(z) - 0.045;                               // under the side deck
-  const xWall = (y, z) => lerp(wb, wt, clamp((y - (deckAt(z) - 0.02)) / (tw - (deckAt(z) - 0.02)), 0, 1)) - 0.028;   // inside the house wall
+  const xWall = (y, z) => lerp(wb, wt, clamp((y - (deckAt(z) - 0.02)) / (tw - (deckAt(z) - 0.02)), -0.3, 1)) - 0.028;   // inside the house wall (a plane: the wall's big triangles lie on it, so it meets the side deck without a crack)
   const yc = top - 0.006;                                            // the ceiling under the roof
   const xh = (z, y) => H.half(z, y) - 0.04;                          // inside the hull planking
   // stations along the cabin, with one exactly where the roof's ceiling ends
@@ -278,7 +278,7 @@ export function buildInterior(tier, up = {}) {
         B.quad(V(sx * xh(z0, ya0), ya0, z0), V(sx * xh(z1, yb0), yb0, z1), V(sx * xh(z1, yb1), yb1, z1), V(sx * xh(z0, ya1), ya1, z0), COL.lining, n, n, n, n, BATTEN);
       }
       const under = z0 < zr - 1e-4;   // under the house roof: side deck to the house wall, else the deck right across
-      const xi0 = under ? xWall(yd(z0), z0) : 0, xi1 = under ? xWall(yd(z1), z1) : 0;
+      const xi0 = under ? xWall(yd(z0), z0) - 0.002 : 0, xi1 = under ? xWall(yd(z1), z1) - 0.002 : 0;   // tucked just past the wall
       B.quad(V(sx * (xh(z0, yd(z0)) + 0.025), yd(z0), z0), V(sx * (xh(z1, yd(z1)) + 0.025), yd(z1), z1), V(sx * xi1, yd(z1), z1), V(sx * xi0, yd(z0), z0), COL.paint, V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), PAINT);
     }
   }
@@ -307,9 +307,11 @@ export function buildInterior(tier, up = {}) {
     for (let z = za + 0.75; z < zr - 0.1; z += 0.4) { if (sky && Math.abs(z - skz) < skr + 0.04) continue; const x = xWall(yc, z); B.box(2 * x, 0.045, 0.05, COL.wood, 0, yc - 0.022, z, 0, 0, 0, PANEL); }
   }
   // forward of the roof: the deck right across, and the step from the ceiling down to it
-  if (zf > zr + 1e-3) {
-    const x0 = xWall(yc, zr), y0 = yd(zr);
-    B.quad(V(-x0, y0, zr), V(x0, y0, zr), V(x0, yc, zr), V(-x0, yc, zr), COL.wood, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), PANEL);
+  const chartZ = zf > zr + 1e-3 ? zr : zf;
+  const chartY = (hh) => chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
+  if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
+    const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
+    B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), COL.wood, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), PANEL);
   }
   // ── bulkheads: aft (with the companionway) and forward ──
   const section = (z, ceil) => {   // the inside outline at z (port side first, then starboard), for a bulkhead shape
@@ -561,21 +563,22 @@ export function buildInterior(tier, up = {}) {
       B.geo(new THREE.SphereGeometry(0.022, 6, 4), COL.glowLamp, B.at(lx - 0.03, ly - 0.09, lz - 0.05), GLOW);
       lamps.push({ local: V(lx - 0.03, ly - 0.14, lz - 0.08), col: new THREE.Color('#ffc274'), power: 0.08, flicker: 0.4 });
     }
-    // the chart pinned to the forward bulkhead, the clock and the barometer either side
+    // the chart pinned to the forward bulkhead (or, where the cabin runs on under the foredeck, to the step down from the
+    // roof, at eye height), the clock and the barometer either side
     B.tag('cabin-chart');
     {
-      const cw = 0.5, chh = 0.36, cy = sole + 1.42, cz = zf - 0.006;
+      const cw = 0.5, chh = 0.36, cy = chartY(chh), cz = chartZ - 0.006;
       const pg = new THREE.PlaneGeometry(cw, chh); pg.rotateY(Math.PI);
       const pm = new THREE.Mesh(pg, picture('chart', 512, 368, drawChart)); pm.position.set(0, cy, cz); pm.name = 'cabin-chart';
       const ad = new Float32Array(4); pg.setAttribute('aDeck', new THREE.BufferAttribute(ad, 1)); group.add(pm);
-      for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(x, y, zf - 0.008), METAL);
+      for (const [x, y] of [[-cw / 2 + 0.02, cy + chh / 2 - 0.02], [cw / 2 - 0.02, cy + chh / 2 - 0.02], [-cw / 2 + 0.02, cy - chh / 2 + 0.02], [cw / 2 - 0.02, cy - chh / 2 + 0.02]]) B.geo(new THREE.SphereGeometry(0.008, 5, 3), COL.brass, B.at(x, y, chartZ - 0.008), METAL);
       for (const [x, key] of [[-0.43, 'clock'], [0.43, 'baro']]) {
-        if (Math.abs(x) + 0.08 > xWall(cy + 0.12, zf)) continue;
+        if (Math.abs(x) + 0.08 > xWall(cy + 0.12, chartZ)) continue;
         const dg = new THREE.CircleGeometry(0.065, 24); dg.rotateY(Math.PI); dg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(dg.attributes.position.count), 1));
-        const dm = new THREE.Mesh(dg, picture(key, 128, 128, drawDial(key === 'clock' ? 'clock' : 'baro'))); dm.position.set(x, cy + 0.12, zf - 0.012); group.add(dm);
-        B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + 0.12, zf - 0.012), METAL);
-        B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + 0.12, zf - 0.006, Math.PI / 2, 0, 0), METAL);
-        Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + 0.12, zf - 0.02, 0, Math.PI, 0));
+        const dm = new THREE.Mesh(dg, picture(key, 128, 128, drawDial(key === 'clock' ? 'clock' : 'baro'))); dm.position.set(x, cy + 0.12, chartZ - 0.012); group.add(dm);
+        B.geo(new THREE.TorusGeometry(0.072, 0.012, 6, 24), COL.brass, B.at(x, cy + 0.12, chartZ - 0.012), METAL);
+        B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24, 1, true), COL.brass, B.at(x, cy + 0.12, chartZ - 0.006, Math.PI / 2, 0, 0), METAL);
+        Bg.geo(new THREE.CircleGeometry(0.065, 20), '#ffffff', Bg.at(x, cy + 0.12, chartZ - 0.02, 0, Math.PI, 0));
       }
     }
   }
@@ -622,12 +625,12 @@ export function buildInterior(tier, up = {}) {
     light: { hatch: V(0, yc + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + 0.1, skz) : null },
     cuts: {
       ports: portsIn.map((z) => [xWall(py, z) - 0.02, py, z, PR + 0.006]),
-      boxes: [[xo + 0.02, deckAt(h.z0) + 0.015, top + 0.4, h.z0 - 0.08, hz1 - 0.01], deckCut].concat(sky ? [[skr - 0.005, top - 0.06, top + 0.4, skz - skr + 0.005, skz + skr - 0.005]] : []),
+      boxes: [[xo + 0.02, deckAt(h.z0) + 0.015, top + 0.4, h.z0 - 0.08, hz1 - 0.01], deckCut, [wb - 0.012, sole - 0.05, yc + 0.02, za + 0.01, zr - 0.01, 'inside']].concat(sky ? [[skr - 0.005, top - 0.06, top + 0.4, skz - skr + 0.005, skz + skr - 0.005]] : []),
     },
   };
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });
   if (bunk) plan.spots.push({ id: 'bunk', x: S.sit ? 0.1 : xs - BODY, z: S.sit ? (za + zf) / 2 : midBunk, zr: S.sit ? 9 : (zf - (za + 0.5)) / 2, r: S.sit ? 9 : 0.4, label: 'E sleep until morning' });
-  if (!S.sit) plan.spots.push({ id: 'chart', x: 0, z: zf - 0.3, r: 0.5, label: 'E look at the chart' });
+  if (!S.sit) plan.spots.push({ id: 'chart', x: 0, z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
   if (bookZ != null) plan.spots.push({ id: 'journal', x: -plan.walk.x, z: bookZ, r: 0.42, label: 'E read the journal' });
   return { group, plan };
 }
@@ -671,19 +674,26 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     for (const v of SHIP_CUT.uCutB.value) v.set(0, 0, 0, 0);
     if (!on || !built) return;
     built.plan.cuts.ports.slice(0, 6).forEach((c, i) => SHIP_CUT.uCutP.value[i].set(c[0], c[1], c[2], c[3]));
-    built.plan.cuts.boxes.slice(0, 3).forEach((b, i) => { SHIP_CUT.uCutB.value[2 * i].set(b[0], b[1], b[2], 0); SHIP_CUT.uCutB.value[2 * i + 1].set(b[3], b[4], 0, 0); });
+    built.plan.cuts.boxes.slice(0, 4).forEach((b, i) => { SHIP_CUT.uCutB.value[2 * i].set(b[0], b[1], b[2], 0); SHIP_CUT.uCutB.value[2 * i + 1].set(b[3], b[4], 0, 0); });
   }
   const rig = () => (player.model && player.model.userData && player.model.userData.rig) || null;
+  // The boat's own sidelights are on the deckhouse sides, a hand's breadth outside the cabin wall: unseen from inside.
+  const navHidden = [];
+  function hideNav(on) {
+    if (!on) { for (const o of navHidden) o.visible = true; navHidden.length = 0; return; }
+    const nm = boat.debug && boat.debug.model && boat.debug.model.navMat; if (!nm) return;
+    boat.group.traverse((o) => { if (o.isMesh && o.material === nm && o.visible) { o.visible = false; navHidden.push(o); } });
+  }
   function enterInside() {
     my.below = true; player.indoors = true; SHARED.indoors.value = 1;
-    built.group.visible = true; setCuts(true);
+    built.group.visible = true; setCuts(true); hideNav(true);
     cam.room = roomView; roomCam.first = true; roomCam.fp = 0;
     U.uSole.value.set(built.plan.sole, built.plan.yc);
     const r = rig(); if (r) { r.hatOff = true; if (r.hat) r.hat.visible = false; }   // hats off below (character.js keeps it off)
   }
   function leaveInside() {
     my.below = false; player.indoors = false; SHARED.indoors.value = 0;
-    if (built) built.group.visible = false; setCuts(false);
+    if (built) built.group.visible = false; setCuts(false); hideNav(false);
     cam.room = null; camera.up.set(0, 1, 0);
     if (player.model) player.model.visible = true;
     const r = rig(); if (r) r.hatOff = false;   // character.js puts it back on the next frame
@@ -894,7 +904,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     // left the boat some other way (a wave, a teleport, a co-op seat): no longer below
     if (my.below && (player.mode !== 'crew' || !built || !hasCabin())) { leaveInside(); my.seq = null; setFade(0); }
     // the boat changed under us (co-op: the host refitted her): rebuild, stay inside if she still has a cabin
-    if (my.below && keyOf(spec()) !== builtKey) { const lz = my.lz; ensure(); if (built) { built.group.visible = true; setCuts(true); my.lz = clamp(lz, built.plan.walk.z0, built.plan.walk.z1); my.lx = 0; } }
+    if (my.below && keyOf(spec()) !== builtKey) { const lz = my.lz; ensure(); if (built) { built.group.visible = true; setCuts(true); hideNav(false); hideNav(true); my.lz = clamp(lz, built.plan.walk.z0, built.plan.walk.z1); my.lx = 0; } }
     if (!my.below) return;
     if (my.turnT > 0) {   // after the ladder: the view swings round to look forward down the cabin
       my.turnT -= dt; const k = damp(4, dt);

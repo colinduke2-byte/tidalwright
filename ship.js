@@ -943,19 +943,19 @@ function nameTexture(text, port) {
 // Deck planks, drawn in the shader where the aDeck flag is set: seams, staggered butts, a little tone per plank.
 // Openings while you are below (cabins.js): the hull, the deck houses and the lit glass are not drawn inside these
 // volumes, so from the cabin you look out through the portholes, up the open companionway and through the skylight.
-// Boat space. uCutOn 0 / 1. uCutP[i] = (x, y, z, r): a porthole, a cylinder across the side from |x| = x to x + 0.16
+// Also the running rigging (cutToon). Boat space. uCutOn 0 / 1. uCutP[i] = (x, y, z, r): a porthole, a cylinder across the side from |x| = x to x + 0.16
 // (r 0 = unused). uCutB[2i], uCutB[2i + 1] = (half width, y0, y1, -), (z0, z1, -, -): a box about the centre line.
 // Nothing changes on deck: the openings are only on while the camera is inside, and no other player sees them.
 export const SHIP_CUT = {
   uCutOn: { value: 0 },
   uCutP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
-  uCutB: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+  uCutB: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
 };
-const CUT_GLSL = `uniform float uCutOn; uniform vec4 uCutP[6]; uniform vec4 uCutB[6];
+const CUT_GLSL = `uniform float uCutOn; uniform vec4 uCutP[6]; uniform vec4 uCutB[8];
   bool shipCut(vec3 p) {
     if (uCutOn < 0.5) return false;
     for (int i = 0; i < 6; i++) { vec4 c = uCutP[i]; if (c.w > 0.0 && abs(p.x) > c.x && abs(p.x) < c.x + 0.16 && length(p.yz - c.yz) < c.w) return true; }
-    for (int i = 0; i < 3; i++) { vec4 a = uCutB[2 * i], b = uCutB[2 * i + 1]; if (a.x > 0.0 && abs(p.x) < a.x && p.y > a.y && p.y < a.z && p.z > b.x && p.z < b.y) return true; }
+    for (int i = 0; i < 4; i++) { vec4 a = uCutB[2 * i], b = uCutB[2 * i + 1]; if (a.x > 0.0 && abs(p.x) < a.x && p.y > a.y && p.y < a.z && p.z > b.x && p.z < b.y) return true; }
     return false;
   }`;
 function cutUniforms(sh) { sh.uniforms.uCutOn = SHIP_CUT.uCutOn; sh.uniforms.uCutP = SHIP_CUT.uCutP; sh.uniforms.uCutB = SHIP_CUT.uCutB; }
@@ -967,6 +967,13 @@ function cutBasic(mat) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
   };
   return mat;
+}
+// The running rigging (toon, rebuilt each frame in the boat's frame): a sheet led along the deckhouse side passes
+// inside the cabin's lining, so it gets the same openings.
+function cutToon(sh) {
+  cutUniforms(sh);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
 }
 function hullMaterial() {
   return makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
@@ -1051,7 +1058,7 @@ export function buildBoatModel(LOOK) {
   root.add(tellJibP, tellJibS);
 
   // Sheets and the topping lift.
-  const ropes = makeRopes(28, fading(toon(C.rope)));
+  const ropes = makeRopes(28, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
   root.add(ropes.mesh);
 
   // Wind streamer at the masthead and an ensign on the backstay: both trail downwind (apparent wind).
