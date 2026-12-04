@@ -34,6 +34,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | Gullhaven harbour town: orders board, tavern rumours and co-op meetups, shipyard, clifftop telescope | V (town), K (shipyard) | queued |
 | More fishing spots and fishing events | W | queued |
 | Aurora and meteor nights seen from the open sea | W | queued |
+| Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | queued |
 
 ## Phase 5: town building
 Claim your island, buildings, crafting and cooking, settlers. Demo: from a camp to a village.
