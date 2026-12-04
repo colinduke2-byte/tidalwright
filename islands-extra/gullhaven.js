@@ -66,7 +66,143 @@ function makePlan(I, base) {
     gy: H0(at(16).x, at(16).z),
   };
   cave.x = cave.body.x; cave.z = cave.body.z;
-  return { I, arches, cave };
+  let look = null, trail = null;
+  try { look = findLookout(I, base); trail = look ? planTrail(I, base, look) : null; } catch (e) { console.warn(`Gullhaven lookout trail: planning failed (${e.message})`); look = look ?? null; trail = null; }
+  return { I, arches, cave, look, trail };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The lookout and the trail up to it (the town (town.js) builds the platform, the telescope and the trail's timbers and rails;
+// the carve and the path paint live here, in the height field, so the ground you walk on is the ground you see).
+// ---------------------------------------------------------------------------------------------------------------------
+export const TRAIL_W = 1.5;          // m: half-width of the level trail bench
+const TRAIL_R = 4.4;                 // m: the bench blends into the hillside by here
+const TRAIL_G = 0.21;                // the steepest the finished trail climbs (rise per metre); the hillside is about 0.4
+const TRAIL_PAD = 0.6;               // m: the trail ends this far outside the platform's rim (the platform is 3.6 to 4 m round)
+/** The beach at the head of the inlet and the axes, the way town.js lays out the harbour (the street's east end is where the trail starts). */
+export function harbourFrame(I, base) {
+  const P = base.plan, H = (x, z) => { const h = base.height(x, z); return h == null || !Number.isFinite(h) ? -40 : h; };
+  let hx = I.x + P.bs * 150, hz = I.z + P.bc * 150;
+  for (let i = 0; i < 300 && H(hx, hz) > 0.55; i++) { hx += P.bs; hz += P.bc; }
+  const ax = P.bs, az = P.bc, px = P.bc, pz = -P.bs, W = (u, v) => ({ x: hx + ax * u + px * v, z: hz + az * u + pz * v });
+  const shoreV = (u, side) => { let v = side * 4; for (let i = 0; i < 60; i++) { const w = W(u, v); if (H(w.x, w.z) > 0.45) return v; v += side * 2; } return v; };
+  return { hx, hz, ax, az, px, pz, W, shoreV, H };
+}
+/** The clifftop lookout: high ground near the mouth of the inlet with the sea below (it was town.js's search; the result is the same). */
+export function findLookout(I, base) {
+  const F = harbourFrame(I, base), { hx, hz, H } = F;
+  // the cheap tests first: height and slope, and a coarse look at the 8 m grid for any low ground within 44 m (the sea test below
+  // needs water within 36 m; cliffs can be steep, so 'low' is under 8 m). The 72-sample sea test then runs best-bound first and stops
+  // when no candidate can win: the score is at most h/4 - dh*0.06 - 1.8 (the sea is at least 18 m off). Same lookout, a fraction of the samples.
+  const cand = [], gx0 = I.x - I.r - 64, gz0 = I.z - I.r - 64, NG = Math.ceil(2 * I.r / 8) + 17, hg = new Float32Array(NG * NG).fill(NaN);
+  const hAt = (i, j) => { const k = j * NG + i; if (hg[k] !== hg[k]) hg[k] = H(gx0 + i * 8, gz0 + j * 8); return hg[k]; };
+  for (let i = 0; i < NG; i++) for (let j = 0; j < NG; j++) {
+    const x = gx0 + i * 8, z = gz0 + j * 8;
+    if (x < I.x - I.r || x > I.x + I.r || z < I.z - I.r || z > I.z + I.r) continue;
+    const dh = Math.hypot(x - hx, z - hz); if (dh > 420) continue;
+    const h = hAt(i, j); if (h < 20 || h > 70) continue;
+    const sl = Math.hypot(H(x + 2, z) - H(x - 2, z), H(x, z + 2) - H(x, z - 2)) / 4; if (sl > 0.3) continue;
+    let low = false; for (let a = -5; a <= 5 && !low; a++) for (let b = -5; b <= 5; b++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < NG && jj < NG && Math.hypot(a, b) <= 5.5 && hAt(ii, jj) < 8) { low = true; break; } }
+    if (!low) continue;
+    cand.push({ x, z, h, dh, ub: h * 0.25 - dh * 0.06 - 1.8, n: cand.length });
+  }
+  cand.sort((p, q) => q.ub - p.ub || p.n - q.n);
+  let look = null, ls = -Infinity, ln = Infinity;
+  for (const c of cand) {
+    if (c.ub < ls) break;
+    const { x, z, h, dh } = c;
+    let sea = null; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; for (const d of [18, 27, 36]) if (H(x + Math.sin(a) * d, z + Math.cos(a) * d) < -0.5) { if (!sea || d < sea.d) sea = { a, d }; break; } }
+    if (!sea) continue;
+    const fx = x + Math.sin(sea.a) * 220, fz = z + Math.cos(sea.a) * 220; if (H(fx, fz) > -4) continue;
+    const score = h * 0.25 - dh * 0.06 - sea.d * 0.1;
+    if (score > ls || (score === ls && c.n < ln)) { ls = score; ln = c.n; look = { x, z, y: h, ry: sea.a }; }
+  }
+  return look;
+}
+function segGrid(P, pad, C = 8) {
+  const cells = new Map();
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1];
+    const i0 = Math.floor((Math.min(a[0], b[0]) - pad) / C), i1 = Math.floor((Math.max(a[0], b[0]) + pad) / C);
+    const j0 = Math.floor((Math.min(a[1], b[1]) - pad) / C), j1 = Math.floor((Math.max(a[1], b[1]) + pad) / C);
+    for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) { const key = k * 65536 + j; let l = cells.get(key); if (!l) cells.set(key, l = []); l.push(i); }
+  }
+  return { cells, C };
+}
+const _sq = { d: 0, t: 0 };
+function segD(px, pz, a, b, out) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
+  const t = L2 > 0 ? clamp(((px - a[0]) * dx + (pz - a[1]) * dz) / L2, 0, 1) : 0;
+  out.d = Math.hypot(a[0] + dx * t - px, a[1] + dz * t - pz); out.t = t; return out;
+}
+/** Nearest point of the trail: { d, i, t, y } (cheap away from it). */
+export function nearestTrail(T, x, z, out = { d: Infinity, i: 0, t: 0, y: 0 }) {
+  out.d = Infinity;
+  if (x < T.x0 || x > T.x1 || z < T.z0 || z > T.z1) return out;
+  const l = T.grid.cells.get(Math.floor(x / T.grid.C) * 65536 + Math.floor(z / T.grid.C));
+  if (l) for (const i of l) { segD(x, z, T.pts[i], T.pts[i + 1], _sq); if (_sq.d < out.d) { out.d = _sq.d; out.i = i; out.t = _sq.t; out.y = mix(T.ys[i], T.ys[i + 1], _sq.t); } }
+  return out;
+}
+function planTrail(I, base, look) {
+  const F = harbourFrame(I, base), H = F.H, S0 = F.W(60, F.shoreV(60, 1) + 4.5);
+  const dir = [Math.sin(look.ry), Math.cos(look.ry)], goal = { x: look.x - dir[0] * (4.0 + TRAIL_PAD), z: look.z - dir[1] * (4.0 + TRAIL_PAD) };
+  // A* over a 3 m grid with grade-limited edges: the limit makes the switchbacks by itself
+  const C = 3, M = 70, x0 = Math.min(S0.x, goal.x) - M, z0 = Math.min(S0.z, goal.z) - M, nx = Math.ceil((Math.abs(goal.x - S0.x) + 2 * M) / C) + 1, nz = Math.ceil((Math.abs(goal.z - S0.z) + 2 * M) / C) + 1;
+  const g = new Float32Array(nx * nz); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) g[j * nx + i] = H(x0 + i * C, z0 + j * C);
+  const cell = (p) => [Math.round((p.x - x0) / C), Math.round((p.z - z0) / C)];
+  const [si, sj] = cell(S0), [ti, tj] = cell(goal), N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const cross = (i, j) => { const a = g[j * nx + Math.min(nx - 1, i + 1)] - g[j * nx + Math.max(0, i - 1)], b = g[Math.min(nz - 1, j + 1) * nx + i] - g[Math.max(0, j - 1) * nx + i]; return Math.hypot(a, b) / (2 * C); };
+  let path = null;
+  for (const GR of [0.27, 0.34, 0.45, 0.7]) {
+    const dist = new Float32Array(nx * nz).fill(1e9), prev = new Int32Array(nx * nz).fill(-1), hp = [];
+    const push = (d, k) => { hp.push([d, k]); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break; [hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
+    const pop = () => { const t = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (b < hp.length && hp[b][0] < hp[m][0]) m = b; if (m === i) break; [hp[m], hp[i]] = [hp[i], hp[m]]; i = m; } } return t; };
+    dist[sj * nx + si] = 0; push(0, sj * nx + si);
+    while (hp.length) {
+      const [d, k] = pop(); if (d > dist[k]) continue; const i = k % nx, j = (k / nx) | 0; if (i === ti && j === tj) break;
+      for (const [di, dj] of N8) {
+        const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
+        const k2 = b * nx + a, h2 = g[k2]; if (h2 < 0.9) continue;
+        const len = Math.hypot(di, dj) * C, gr = Math.abs(h2 - g[k]) / len; if (gr > GR) continue;
+        const cs = cross(a, b), nd = d + len * (1 + gr * 5 + Math.max(0, cs - 0.35) * 6 + (h2 < 2 ? 1.5 : 0));
+        if (nd < dist[k2]) { dist[k2] = nd; prev[k2] = k; push(nd, k2); }
+      }
+    }
+    if (dist[tj * nx + ti] < 1e8) { path = []; for (let k = tj * nx + ti; k >= 0; k = prev[k]) path.push([x0 + (k % nx) * C, z0 + ((k / nx) | 0) * C]); path.reverse(); break; }
+  }
+  if (!path) throw new Error('no walkable line from the harbour to the lookout');
+  path[0] = [S0.x, S0.z]; path[path.length - 1] = [goal.x, goal.z];
+  // resample every 2 m and smooth (hairpins get a radius, the end points stay put)
+  const resample = (P, step) => { const out = [P[0]]; let acc = 0; for (let i = 1; i < P.length; i++) { let [ax, az] = P[i - 1]; const [bx, bz] = P[i]; let seg = Math.hypot(bx - ax, bz - az); while (acc + seg >= step) { const t = (step - acc) / seg; ax += (bx - ax) * t; az += (bz - az) * t; out.push([ax, az]); seg = Math.hypot(bx - ax, bz - az); acc = 0; } acc += seg; } out.push(P[P.length - 1]); return out; };
+  let P = resample(path, 2);
+  for (let it = 0; it < 14; it++) { const Q = P.map((p, i) => (i === 0 || i === P.length - 1) ? p : [p[0] * 0.5 + (P[i - 1][0] + P[i + 1][0]) * 0.25, p[1] * 0.5 + (P[i - 1][1] + P[i + 1][1]) * 0.25]); P = Q; }
+  P = resample(P, 2);
+  // the trail level: the hillside's height, smoothed along the line, then grade-limited (forward and back) and pinned at both ends
+  const n = P.length, gy = P.map((p) => H(p[0], p[1])), ys = gy.slice();
+  for (let it = 0; it < 6; it++) for (let i = 1; i < n - 1; i++) ys[i] = (ys[i - 1] + ys[i] * 2 + ys[i + 1]) / 4;
+  ys[0] = gy[0]; ys[n - 1] = gy[n - 1];
+  const sg = [0]; for (let i = 1; i < n; i++) sg.push(sg[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  for (let it = 0; it < 3; it++) {
+    for (let i = 1; i < n; i++) { const d = (sg[i] - sg[i - 1]) * TRAIL_G; ys[i] = clamp(ys[i], ys[i - 1] - d, ys[i - 1] + d); }
+    for (let i = n - 2; i >= 0; i--) { const d = (sg[i + 1] - sg[i]) * TRAIL_G; ys[i] = clamp(ys[i], ys[i + 1] - d, ys[i + 1] + d); }
+  }
+  const T = { pts: P, ys, s: sg, len: sg[n - 1], x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, start: { x: S0.x, z: S0.z }, goal };
+  for (const p of P) { T.x0 = Math.min(T.x0, p[0]); T.x1 = Math.max(T.x1, p[0]); T.z0 = Math.min(T.z0, p[1]); T.z1 = Math.max(T.z1, p[1]); }
+  T.x0 -= TRAIL_R + 1; T.x1 += TRAIL_R + 1; T.z0 -= TRAIL_R + 1; T.z1 += TRAIL_R + 1;
+  T.grid = segGrid(P, TRAIL_R + 1);
+  return T;
+}
+const _nt = { d: 0, i: 0, t: 0, y: 0 };
+function trailCarve(T, x, z, h) {
+  if (x < T.x0 || x > T.x1 || z < T.z0 || z > T.z1) return h;
+  const l = T.grid.cells.get(Math.floor(x / T.grid.C) * 65536 + Math.floor(z / T.grid.C)); if (!l) return h;
+  let sw = 0, sy = 0, wm = 0;
+  for (const i of l) {
+    segD(x, z, T.pts[i], T.pts[i + 1], _sq); if (_sq.d >= TRAIL_R) continue;
+    const w = sm(TRAIL_R, TRAIL_W, _sq.d), w4 = w * w * w * w + 1e-9;
+    sw += w4; sy += w4 * mix(T.ys[i], T.ys[i + 1], _sq.t); if (w > wm) wm = w;
+  }
+  return wm > 0 ? mix(h, sy / sw, wm) : h;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -87,9 +223,10 @@ function modHeight(P, x, z, h) {
     const fl = mix(0.55, -2.3, sm(-3.6, 0.8, s)) + 0.12 * N(x * 0.6, z * 0.6);
     h = mix(h, Math.min(fl, mix(fl, h, sm(4, 6, s))), k);
   }
+  if (P.trail) h = trailCarve(P.trail, x, z, h);
   return h;
 }
-const CHALK_DARK = new THREE.Color('#bcb5a2'), SAND_G = new THREE.Color('#d9ccae');
+const CHALK_DARK = new THREE.Color('#bcb5a2'), SAND_G = new THREE.Color('#d9ccae'), PATH_C = new THREE.Color('#a08a6c'), PATH_EDGE = new THREE.Color('#7d6b54');
 export function gullShape(I, base) {
   let plan;
   try { plan = gullPlan(I, base); } catch (e) { console.warn(`Gullhaven arches: planning failed (${e.message})`); return base; }
@@ -99,6 +236,7 @@ export function gullShape(I, base) {
     const C = plan.cave, e = Math.hypot(x - C.chamber.x, z - C.chamber.z);
     if (e < 9 && h > -0.4) out.lerp(SAND_G, 0.8);
     for (const A of plan.arches) for (const p of [A.p1, A.p2]) if (Math.abs(x - p.x) < A.pr + 3 && Math.abs(z - p.z) < A.pr + 3) out.lerp(CHALK_DARK, sm(A.pr + 3, A.pr, Math.hypot(x - p.x, z - p.z)) * 0.7);
+    if (plan.trail) { const q = nearestTrail(plan.trail, x, z, _nt); if (q.d < TRAIL_W + 1.8) out.lerp(q.d < TRAIL_W - 0.2 ? PATH_C : PATH_EDGE, sm(TRAIL_W + 1.8, TRAIL_W - 0.8, q.d) * 0.92); }
     return out;
   };
   return Object.assign(Object.create(base), base, { height, color, gull: plan });

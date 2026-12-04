@@ -31,6 +31,7 @@
 // are dropped when far; props build over frames when within 160 m and are disposed beyond 260 m. Nothing is allocated
 // per frame once built.
 import * as THREE from 'three';
+import { audio } from './audio.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
@@ -303,15 +304,30 @@ function urchinGeo() {   // purple urchins: a ball and spines
   }
   return b.geometry(false);
 }
-function crabGeo() {   // a kelp crab: olive shell, long legs (built facing +y, up the stipe)
-  const b = new KB(9), shell = C('#7a7030').multiplyScalar(1.4), leg = C('#a08a40').multiplyScalar(1.3);
-  b.add(blob(0, 0.08, 3), mat(0, 0, 0.02, 0, 0, 0, 0.055, 0.07, 0.03), shell);
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const y = 0.04 - i * 0.03, x0 = s * 0.04, x1 = s * (0.11 + i * 0.01), y1 = y + 0.02 - i * 0.015;
-    b.tri([x0, y, 0.02], [x1, y1, 0.0], [x0, y - 0.012, 0.02], leg);
+// A kelp crab clinging flat to a stalk. Its own frame: x toward the nose (around the stalk), y along the stalk (the crab's width:
+// it scuttles sideways, so up and down the stalk), z out from the stalk. Per vertex aL = (role, side, leg phase), aH = the hip or
+// shoulder the part moves about; roles 0 shell, 1 leg, 3 claw. The leg stroke and claw lift are in the vertex shader (crabMat).
+function crabGeo() {
+  const b = new KB(9), shell = C('#7a7030').multiplyScalar(1.4), leg = C('#a08a40').multiplyScalar(1.3), claw = C('#b5a050').multiplyScalar(1.3), eye = C('#14100a');
+  const AL = [], AH = [];
+  const T = (a, bb, c, col, role = 0, side = 0, ph = 0, hip = [0, 0, 0]) => { b.tri(a, bb, c, col); for (let k = 0; k < 3; k++) { AL.push(role, side, ph, 0); AH.push(hip[0], hip[1], hip[2]); } };
+  const n0 = b.tris; b.add(blob(0, 0.08, 3), mat(0, 0, 0.017, 0, 0, 0, 0.045, 0.062, 0.027), shell);
+  for (let i = n0; i < b.tris; i++) for (let k = 0; k < 3; k++) { AL.push(0, 0, 0, 0); AH.push(0, 0, 0); }
+  const rib = (p, q, w, col, role, side, ph, hip) => { T([p[0] - w, p[1], p[2]], [p[0] + w, p[1], p[2]], [q[0] + w, q[1], q[2]], col, role, side, ph, hip); T([p[0] - w, p[1], p[2]], [q[0] + w, q[1], q[2]], [q[0] - w, q[1], q[2]], col, role, side, ph, hip); };
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {   // four legs a side, each hip -> knee (up off the stalk) -> foot (gripping it)
+    const x = 0.026 - i * 0.017, hip = [x, s * 0.048, 0.006], knee = [x + 0.005, s * 0.098, 0.024], foot = [x - 0.006, s * 0.138, -0.01], ph = (i % 2) * Math.PI + (s > 0 ? Math.PI / 2 : 0);
+    rib(hip, knee, 0.0034, leg, 1, s, ph, hip); rib(knee, foot, 0.0028, leg, 1, s, ph, hip);
   }
-  for (const s of [-1, 1]) b.tri([s * 0.03, 0.06, 0.02], [s * 0.07, 0.11, 0.01], [s * 0.02, 0.07, 0.02], leg);   // claws
-  return b.geometry(false);
+  for (const s of [-1, 1]) {   // claws: an arm forward and a pincer at its end
+    const sh = [0.036, s * 0.026, 0.014], el = [0.07, s * 0.034, 0.022];
+    T([sh[0], sh[1] - 0.005, sh[2]], [sh[0], sh[1] + 0.005, sh[2]], el, claw, 3, s, 0, sh);
+    T([el[0], el[1] - 0.007, el[2]], [el[0], el[1] + 0.007, el[2]], [el[0] + 0.03, el[1] + s * 0.004, el[2] + 0.004], claw, 3, s, 0, sh);
+    T([el[0] - 0.004, el[1] - 0.005, el[2]], [el[0] + 0.026, el[1] - s * 0.012, el[2] + 0.002], [el[0] + 0.004, el[1] + 0.005, el[2]], claw, 3, s, 0, sh);
+    T([0.04, s * 0.017, 0.03], [0.047, s * 0.017, 0.03], [0.044, s * 0.017, 0.037], eye);   // eye
+  }
+  const g = b.geometry(false);
+  g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(AL), 4)); g.setAttribute('aH', new THREE.BufferAttribute(new Float32Array(AH), 3));
+  return g;
 }
 function otterGeo() {   // a sea otter floating on its back, nose toward +z, belly up (+y)
   const b = new KB(31), fur = C('#5a3e2a').multiplyScalar(1.35), pale = C('#c8b08a').multiplyScalar(1.3), dark = C('#2a1e16');
@@ -534,6 +550,26 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   } });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'kelpforest-solid' });
   const mProp = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-prop' });
+  // kelp crabs: the leg stroke (each foot reaches along the stalk, lifts, then pulls) and the claw lift are in the vertex shader;
+  // per crab iCr = (stroke phase, stroke size, claw lift). The crabs are their own draw call already, so this costs nothing extra.
+  const mCrab = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-crab', onShader: (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec4 aL; attribute vec3 aH; attribute vec4 iCr;
+vec2 crRot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+void crabAnim(inout vec3 p, inout vec3 n) {
+  int role = int(aL.x + 0.5); float amp = iCr.y;
+  if (role == 1) {
+    vec3 q = p - aH; float ph = iCr.x + aL.z, f = clamp(abs(q.y) / 0.09, 0.0, 1.0); f *= f;
+    q.y += sin(ph) * amp * 0.04 * f; q.z += max(0.0, -cos(ph)) * amp * 0.03 * f; q.x += cos(ph) * amp * 0.004 * f;
+    p = aH + q;
+  } else if (role == 3) {
+    vec3 q = p - aH; float a = iCr.z * 0.8; q.xz = crRot(q.xz, a); n.xz = crRot(n.xz, a); p = aH + q;
+  } else p.z += sin(iCr.x * 2.0) * amp * 0.003;
+}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 crP = position; crabAnim(crP, objectNormal);')
+      .replace('#include <begin_vertex>', 'vec3 transformed = crP;');
+  } });
   // swimmers: the body bends side to side, more toward the tail (object z < 0)
   const swimMat = (key, freq, amp) => {
     const u = { value: 0 };
@@ -617,9 +653,11 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
   }
 
   // ---------- kelp crabs on the near stipes ----------
-  const CRAB_N = 24, crabIM = makeInstanced(crabGeo(), mSolid, CRAB_N, 'kelp-crabs');
+  const CRAB_N = 24, crabIM = makeInstanced(crabGeo(), mCrab, CRAB_N, 'kelp-crabs');
+  const crabCr = new THREE.InstancedBufferAttribute(new Float32Array(CRAB_N * 4), 4); crabCr.setUsage(THREE.DynamicDrawUsage); crabIM.geometry.setAttribute('iCr', crabCr);
   root.add(crabIM);
-  const crabs = Array.from({ length: CRAB_N }, () => ({ on: false, x: 0, y: 0, z: 0, yaw: 0, s: 1, ht: 10, line: 0, kh: 0.3, v: 0, flee: 0 }));
+  const crabs = Array.from({ length: CRAB_N }, () => ({ on: false, x: 0, y: 0, z: 0, yaw: 0, s: 1, ht: 10, line: 0, kh: 0.3, v: 0, flee: 0, ph: 0, amp: 0, claw: 0, go: false, bt: 1, rn: 1 }));
+  const crabRnd = (cr) => (cr.rn = (Math.imul(cr.rn, 1664525) + 1013904223) >>> 0) / 4294967296;
   function pickCrabs(fx, fz) {
     let n = 0;
     for (const c of cells.cells.values()) {
@@ -631,7 +669,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
         if (h % 3) continue;
         const cr = crabs[n++];
         if (cr.on && Math.abs(cr.x - P[o]) < 0.01 && Math.abs(cr.z - P[o + 2]) < 0.01) continue;   // the same plant: keep its crab where it is
-        Object.assign(cr, { on: true, x: P[o], y: P[o + 1], z: P[o + 2], yaw: P[o + 3], s: P[o + 4], ht: P[o + 5], line: h % LINES.length, kh: 0.15 + ((h >>> 8) % 100) / 100 * 0.6, v: ((h >>> 4) & 1) ? 0.004 : -0.004, flee: 0 });
+        Object.assign(cr, { on: true, x: P[o], y: P[o + 1], z: P[o + 2], yaw: P[o + 3], s: P[o + 4], ht: P[o + 5], line: h % LINES.length, kh: 0.15 + ((h >>> 8) % 100) / 100 * 0.6, v: ((h >>> 4) & 1) ? 0.004 : -0.004, flee: 0, rn: h | 1, ph: (h % 628) / 100, bt: 0.5 + (h % 300) / 100 });
       }
     }
     for (let k = n; k < CRAB_N; k++) crabs[k].on = false;
@@ -653,22 +691,29 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
       kelpSway(cr.x, cr.z, cr.kh, cr.ht, t, U.surge.value, _o);
       kelpPush(x + _o.x, y, z + _o.z, cr.kh, pushes, _o2);
       x += _o.x + _o2.x; z += _o.z + _o2.z;
-      // crawl slowly; scuttle down fast when a diver comes close
+      // crawl in short sideways scuttles with pauses between (about the same distance in the end); scuttle down fast when a diver comes close
       const dd = Math.hypot(x - px, y - py, z - pz);
       if (dd < 1.6) cr.flee = 2;
       cr.flee = Math.max(0, cr.flee - dt);
-      cr.kh = clamp(cr.kh + (cr.flee > 0 ? -0.05 : cr.v) * dt, 0.06, 0.85);
+      cr.bt -= dt; if (cr.bt <= 0) { cr.go = !cr.go; cr.bt = cr.go ? 0.7 + crabRnd(cr) * 1.1 : 1.5 + crabRnd(cr) * 3.5; }
+      const kh0 = cr.kh;
+      cr.kh = clamp(cr.kh + (cr.flee > 0 ? -0.05 : cr.go ? cr.v * 3 : 0) * dt, 0.06, 0.85);
       if (cr.kh <= 0.07 || cr.kh >= 0.84) cr.v = -cr.v;
-      // the crab clings to the outside of the stalk, belly to it, heading up or down the way it is going
-      // (local frame: x across, y along the stipe, z out from the stalk; mirrored back when heading down)
-      const down = cr.flee > 0 || cr.v < 0, fl = down ? -1 : 1, o = n * 16, ox = Math.sin(cr.yaw), oz = Math.cos(cr.yaw), k = 0.9;
-      a[o] = oz * k * fl; a[o + 1] = 0; a[o + 2] = -ox * k * fl; a[o + 3] = 0;
-      a[o + 4] = 0; a[o + 5] = fl * k; a[o + 6] = 0; a[o + 7] = 0;
+      // the feet follow the distance covered: one half stroke per 7 cm, reversed when the crab heads up the stalk
+      cr.ph = (cr.ph - (cr.kh - kh0) * cr.ht / 0.07 * Math.PI) % 6283.185;
+      const moving = cr.flee > 0 || cr.go;
+      cr.amp += ((cr.flee > 0 ? 1 : cr.go ? 0.55 : 0) - cr.amp) * Math.min(1, dt * 8);
+      cr.claw += ((moving ? 0 : 0.7 * Math.max(0, Math.sin(t * 0.8 + cr.line * 1.7)) ** 2) - cr.claw) * Math.min(1, dt * 5);   // in the pauses it raises a claw now and then
+      // the crab clings flat to the outside of the stalk (its frame: x around the stalk, y along it, z out; it scuttles along y)
+      const o = n * 16, ox = Math.sin(cr.yaw), oz = Math.cos(cr.yaw), k = 0.9;
+      a[o] = oz * k; a[o + 1] = 0; a[o + 2] = -ox * k; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = k; a[o + 6] = 0; a[o + 7] = 0;
       a[o + 8] = ox * k; a[o + 9] = 0; a[o + 10] = oz * k; a[o + 11] = 0;
       a[o + 12] = x + ox * 0.03; a[o + 13] = y; a[o + 14] = z + oz * 0.03; a[o + 15] = 1;
+      const cc = crabCr.array, q = n * 4; cc[q] = cr.ph; cc[q + 1] = cr.amp; cc[q + 2] = cr.claw;
       n++;
     }
-    crabIM.count = n; crabIM.visible = n > 0; if (n) crabIM.instanceMatrix.needsUpdate = true;
+    crabIM.count = n; crabIM.visible = n > 0; if (n) { crabIM.instanceMatrix.needsUpdate = true; crabCr.needsUpdate = true; }
   }
 
   // ---------- sunbeams at the canopy gaps ----------
@@ -1070,10 +1115,10 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     }
   }
 
-  // ---------- rustle (WebAudio, on dive.js's audio context once it exists) ----------
+  // ---------- rustle (WebAudio, on the shared context and master bus of audio.js once they exist) ----------
   const rustle = { ctx: null, g: null, f: null, on: false, level: 0 };
   function ensureRustle() {
-    const ctx = dive && dive.audio && dive.audio.context; if (!ctx || rustle.ctx || dive.audio.muted) return;
+    const ctx = audio.ctx; if (!ctx || rustle.ctx || audio.muted) return;
     try {
       const n = Math.floor(ctx.sampleRate * 2), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / ctx.sampleRate * 37));
@@ -1081,7 +1126,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 0.8;
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
       const g = ctx.createGain(); g.gain.value = 0;
-      src.connect(f); f.connect(lp); lp.connect(g); g.connect(ctx.destination); src.start();
+      src.connect(f); f.connect(lp); lp.connect(g); g.connect(audio.out); src.start();
       Object.assign(rustle, { ctx, g, f });
     } catch (e) { rustle.ctx = false; }
   }
@@ -1242,6 +1287,8 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     },
     /** Build times of the last 256 cells: { n, median, p95, max } in ms. */
     cellTimes() { const n = Math.min(cells.n || 0, 256), a = Array.from(cells.ms ? cells.ms.slice(0, n) : []).sort((x, y) => x - y); return { n: cells.n || 0, median: a[n >> 1] || 0, p95: a[Math.floor(n * 0.95)] || 0, max: cells.maxMs }; },
+    /** The kelp crabs (tests: tests/anim/island.mjs reads and steers them). */
+    crabs, crabMesh: crabIM,
     /** Triangles and draw calls this module shows right now. */
     measure() {
       let tris = 0, calls = 0; const per = {};
@@ -1258,7 +1305,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     dispose() {
       for (const P of props) dropProp(P);
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      for (const m of [mKelp, mSolid, mProp, mLion, mBass, mOtter, shafts.mesh.material, glint.pts.material]) m.dispose();
+      for (const m of [mKelp, mSolid, mProp, mCrab, mLion, mBass, mOtter, shafts.mesh.material, glint.pts.material]) m.dispose();
       scene.remove(root);
       if (ui.el) { ui.el.toast.remove(); ui.el.prompt.remove(); }
     },

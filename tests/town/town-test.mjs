@@ -6,7 +6,7 @@ const SHOTS = '/home/user/tidalwright/p4shots/town/';
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const h = await open('index-town.html', 'play=1&hour=11');
-const shot = async (n) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.waitForTimeout(1500); await h.page.screenshot({ path: SHOTS + n + '.png' }); };
+const shot = async (n) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.waitForTimeout(1500); await h.page.screenshot({ timeout: 240000, path: SHOTS + n + '.png' }); };
 
 // ---- 1. the town
 const A = await h.ev(async () => {

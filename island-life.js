@@ -19,6 +19,8 @@
 // them, instances are compacted every frame (only visible, in-frustum animals are drawn), behaviour runs only near the
 // player, no allocation per frame.
 import * as THREE from 'three';
+import { audio } from './audio.js';
+import { BendTracker, turnRef } from './swimbend.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
 
@@ -129,6 +131,12 @@ void faAnim(inout vec3 p, inout vec3 n) {
     q.y += winged * iA.w * (0.2 * min(ax, 0.22) - 0.7 * max(ax - 0.22, 0.0));   // gliding gull bend (M shape)
     float fa = side * (sin(iA.x) * iA.y + (1.0 - winged) * iA.w + uMode.w);
     q.xy = faRot(q.xy, fa); m.xy = faRot(m.xy, fa);
+    if (uExt.x > 0.5) {                                // seal and turtle on land: the fore flippers pull in step, then lift and reach forward
+      float sw = sin(iC.y) * iC.z * uExt2.z;
+      q.zx = faRot(q.zx, side * sw); m.zx = faRot(m.zx, side * sw);
+      float fl = side * max(0.0, -cos(iC.y)) * iC.z * uExt2.z * 0.7;
+      q.xy = faRot(q.xy, fl); m.xy = faRot(m.xy, fl);
+    }
     float fo = iA.z * winged;
     float ya = side * fo * 1.45;
     q.zx = faRot(q.zx, ya); m.zx = faRot(m.zx, ya);
@@ -146,6 +154,11 @@ void faAnim(inout vec3 p, inout vec3 n) {
   } else if (role == 5) {                              // legs: walker swings about x, sprawler about y with a lift
     vec3 q = p - aQ; float ph = iC.y + aP.y;
     if (uMode.y < 0.5) { float a = sin(ph) * iC.z + (1.0 - iA.z) * uMode.z * winged; q.yz = faRot(q.yz, a); n.yz = faRot(n.yz, a); }
+    else if (uExt.x > 1.5 && iD.w > 0.5) {             // sideways scuttle: the feet reach and pull along the body's x axis; each foot lifts while it reaches
+      float a = sin(ph) * iC.z * 0.9; q.xy = faRot(q.xy, a); n.xy = faRot(n.xy, a);
+      float f = clamp(abs(q.x) / 0.6, 0.0, 1.0); q.y += max(0.0, -cos(ph)) * iC.z * 0.22 * f * f;
+      float r = cos(ph) * iC.z * 0.12; q.zx = faRot(q.zx, r); n.zx = faRot(n.zx, r);
+    }
     else { float a = sin(ph) * iC.z; q.zx = faRot(q.zx, a); n.zx = faRot(n.zx, a); float l = max(0.0, cos(ph)) * iC.z * 0.7 * side; q.xy = faRot(q.xy, l); n.xy = faRot(n.xy, l); }
     q.y *= lk;
     q *= 1.0 - iA.z * uRet.y * (1.0 - winged);
@@ -159,8 +172,21 @@ void faAnim(inout vec3 p, inout vec3 n) {
     p = aQ + q;
   }
   p.y -= (1.0 - lk) * uHipY;
+  vec2 wd = uWave.xy;
+  if (uExt.x > 0.5 && uExt.x < 1.5) {                  // seal and turtle: breathing, fore-body lift, turn bend, hump or swim wave
+    if (role == 0) {                                   // chest and belly swell on each breath
+      float b = iD.x * uExt.w; p.x *= 1.0 + b; p.y = uExt.y + (p.y - uExt.y) * (1.0 + b * 1.4);
+    }
+    float w = smoothstep(uExt.z, uExt.z + 0.75, p.z), th = iD.y * uExt2.y * w;   // the chest and head lift off the ground, the spine bends up
+    vec2 v = faRot(vec2(p.z - uExt.z, p.y - uExt.y), th); p.z = uExt.z + v.x; p.y = uExt.y + v.y;
+    n.zy = faRot(n.zy, th);
+    float d = min(p.z - uExt.z, 0.0); p.x += iD.z * uExt2.x * d * d;               // a turn curves the hind end toward the turn
+    if (uExt2.w > 0.5) wd = mix(vec2(uWave.x, uWave.y), vec2(uWave.y, uWave.x), iD.w);   // hump on land (vertical), side to side in the water
+  }
   float wv = sin(p.z * uWave.z - iA.x) * iA.y * max(uWave.w - p.z, 0.0);
-  p.x += wv * uWave.x; p.y += wv * uWave.y;
+  float wy = wv;
+  if (uExt.x > 0.5 && uExt.x < 1.5 && uExt2.w > 0.5) wy = mix(max(wv, 0.0) * 1.4, wv, iD.w);   // on land the hump only arches up: the belly never sinks into the rock
+  p.x += wv * wd.x; p.y += wy * wd.y;
 }`;
 
 function creatureMat(key, kit) {
@@ -170,7 +196,8 @@ function creatureMat(key, kit) {
       Object.assign(sh.uniforms, kit.uniforms);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-attribute vec4 aP; attribute vec3 aQ; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
+attribute vec4 aP; attribute vec3 aQ; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;
+uniform vec4 uExt; uniform vec4 uExt2;
 uniform vec3 uPal[${kit.pal.length}]; uniform float uLegK[${kit.legK.length}]; uniform float uHipY; uniform vec3 uNeck; uniform vec3 uHeadOff; uniform vec4 uWave; uniform vec4 uMode; uniform vec3 uRet;
 ${ANIM_GLSL}`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 faP = position; faAnim(faP, objectNormal);')
@@ -191,10 +218,12 @@ class Kit {
       uLegK: { value: this.legK }, uHipY: { value: opts.hipY ?? 0 },
       uPal: { value: pal }, uNeck: { value: new THREE.Vector3(...(opts.neck ?? [0, 0, 0])) }, uHeadOff: { value: new THREE.Vector3(...(opts.headOff ?? [0, 0, 0])) },
       uWave: { value: new THREE.Vector4(...(opts.wave ?? [0, 0, 0, 0])) }, uMode: { value: new THREE.Vector4(...(opts.mode ?? [0, 0, 0, 0])) }, uRet: { value: new THREE.Vector3(...(opts.ret ?? [0, 0, 0])) },
+      uExt: { value: new THREE.Vector4(...(opts.ext ?? [0, 0, 0, 0])) }, uExt2: { value: new THREE.Vector4(...(opts.ext2 ?? [0, 0, 0, 0])) },
     };
+    this.useD = (opts.ext ?? [0])[0] > 0;
     const geo = body.build(), n = this.cap;
     this.tris = geo.index.count / 3;
-    for (const k of ['iA', 'iB', 'iC']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); this[k] = a; }
+    for (const k of ['iA', 'iB', 'iC', 'iD']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); this[k] = a; }
     this.mat = creatureMat(name, this);
     const m = new THREE.InstancedMesh(geo, this.mat, n);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false;
@@ -206,16 +235,17 @@ class Kit {
     if (this.n >= this.cap) return false;
     const i = this.n++, o = i * 16, a = this.mesh.instanceMatrix.array, k = i * 4;
     if (ag.basis) { const b = ag.basis; writeBasis(a, o, ag.x, ag.y, ag.z, b[0], b[1], b[2], b[3], b[4], b[5], ag.s); }
-    else writeTRS(a, o, ag.x, ag.y, ag.z, ag.yaw, ag.rx, ag.roll, ag.s);
+    else writeTRS(a, o, ag.x, ag.y + ag.dy, ag.z, ag.yaw, ag.rx, ag.roll + ag.rollG, ag.s);
     const A = this.iA.array, B = this.iB.array, Cc = this.iC.array;
     A[k] = ag.ph; A[k + 1] = ag.amp; A[k + 2] = ag.fold; A[k + 3] = ag.sweep;
     B[k] = ag.span; B[k + 1] = ag.beak; B[k + 2] = ag.neck; B[k + 3] = ag.sp;
     Cc[k] = ag.hp; Cc[k + 1] = ag.lph; Cc[k + 2] = ag.lamp; Cc[k + 3] = ag.tail;
+    if (this.useD) { const D = this.iD.array; D[k] = ag.br; D[k + 1] = ag.lift; D[k + 2] = ag.bend; D[k + 3] = ag.latk; }
     return true;
   }
   end() {
     const m = this.mesh; m.count = this.n; m.visible = this.n > 0;
-    if (this.n) { m.instanceMatrix.needsUpdate = true; this.iA.needsUpdate = true; this.iB.needsUpdate = true; this.iC.needsUpdate = true; }
+    if (this.n) { m.instanceMatrix.needsUpdate = true; this.iA.needsUpdate = true; this.iB.needsUpdate = true; this.iC.needsUpdate = true; if (this.useD) this.iD.needsUpdate = true; }
   }
   dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.mesh.removeFromParent(); }
 }
@@ -297,7 +327,7 @@ const PLANS = {
     b.pair((s) => [cyl(4, 0.06, 0.06), segM([s * 0.24, 0.33, 0.32], [s * 0.36, 0.36, 0.56]), { slot: 2, role: 6, pivot: [s * 0.24, 0.33, 0.32] }]);
     b.pair((s) => [sph(6, 4), M(s * 0.38, 0.37, 0.72, 0, s * 0.2, 0, 0.11, 0.1, 0.18), { slot: 2, role: 6, pivot: [s * 0.24, 0.33, 0.32] }]);
     b.pair((s) => [cone(4), M(s * 0.42, 0.36, 0.92, Math.PI / 2, 0, 0, 0.05, 0.16, 0.05), { slot: 2, role: 6, pivot: [s * 0.24, 0.33, 0.32] }]);
-    return { body: b, opts: { neck: [0, 0.45, 0.24], mode: [0, 1, 0, 0], ret: [0.85, 0.5, 0.4], radius: 1.4 }, species: [
+    return { body: b, opts: { neck: [0, 0.45, 0.24], mode: [0, 1, 0, 0], ret: [0.85, 0.5, 0.4], radius: 1.4, ext: [2, 0, 0, 0] }, species: [
       { id: 'ghost', pal: ['#e6d8ba', '#ddcfae', '#efe3c8', '#d8cbb0', '#1a1a1a'] },
       { id: 'sally', pal: ['#d8402a', '#e8702a', '#f08a3a', '#4a7ab0', '#1a1a1a'] },
       { id: 'fiddler', pal: ['#4a3a30', '#7a5a42', '#f2d47a', '#7a6a50', '#111111'] },
@@ -364,7 +394,7 @@ const PLANS = {
     b.pair((s) => [sph(5, 4), M(s * 0.085, 0.4, 0.73, 0, 0, 0, 0.03), { slot: 5, role: 3 }]);
     b.pair((s) => [quad([s * 0.18, 0.15, 0.34], [s * 0.42, 0.02, 0.2], [s * 0.4, 0.02, 0.08], [s * 0.18, 0.13, 0.2]), null, { slot: 1, role: 1, pivot: [s * 0.18, 0.14, 0.27] }]);
     b.pair((s) => [quad([s * 0.02, 0.21, -0.82], [s * 0.2, 0.2, -1.08], [s * 0.06, 0.2, -1.12], [0, 0.21, -0.86]), null, { slot: 1, role: 4, pivot: [0, 0.21, -0.82] }]);
-    return { body: b, opts: { neck: [0, 0.3, 0.48], headOff: [0, 0.04, 0.15], wave: [0.12, 1, 4, 0.6], mode: [0, 0, 0, 0], radius: 1.6, shadow: true }, species: [
+    return { body: b, opts: { neck: [0, 0.3, 0.48], headOff: [0, 0.04, 0.15], wave: [0.12, 1, 4, 0.6], mode: [0, 0, 0, 0], radius: 1.6, shadow: true, ext: [1, 0.25, -0.1, 0.07], ext2: [0.4, 0.62, 1, 1] }, species: [
       { id: 'grey', pal: ['#8a8a86', '#6e6c68', '#b8b2a6', '#5a5550', '#8a8a86', '#141414'] },
       { id: 'dark', pal: ['#5e544c', '#463e38', '#8a7e72', '#3e3630', '#5e544c', '#141414'] },
       { id: 'pale', pal: ['#b0aca2', '#8e8a82', '#cfc9bc', '#6a6660', '#b0aca2', '#141414'] },
@@ -402,7 +432,7 @@ const PLANS = {
     b.pair((s) => [sph(4, 3), M(s * 0.06, 0.18, 0.66, 0, 0, 0, 0.016), { slot: 5, role: 3 }]);
     b.pair((s) => [quad([s * 0.28, 0.1, 0.32], [s * 0.82, 0.06, 0.08], [s * 0.76, 0.06, -0.04], [s * 0.3, 0.1, 0.18]), null, { slot: 4, role: 1, pivot: [s * 0.28, 0.1, 0.26] }]);
     b.pair((s) => [quad([s * 0.18, 0.1, -0.4], [s * 0.42, 0.08, -0.62], [s * 0.3, 0.08, -0.68], [s * 0.12, 0.1, -0.46]), null, { slot: 4, role: 4, pivot: [0, 0.1, -0.42] }]);
-    return { body: b, opts: { neck: [0, 0.13, 0.4], headOff: [0, 0.03, 0.2], mode: [0, 0, 0, 0], ret: [0.4, 0, 0], radius: 1, shadow: true }, species: [
+    return { body: b, opts: { neck: [0, 0.13, 0.4], headOff: [0, 0.03, 0.2], mode: [0, 0, 0, 0], ret: [0.4, 0, 0], radius: 1, shadow: true, ext: [1, 0.12, -0.05, 0.025], ext2: [0, 0.3, 1, 0] }, species: [
       { id: 'green', pal: ['#5e6a3a', '#e6d8a0', '#3e4a26', '#3a3a2a', '#7a8a5a', '#141414'] },
       { id: 'hawksbill', pal: ['#7a5632', '#e8d8a8', '#4a3420', '#3a3a2a', '#8a7a5a', '#141414'] },
     ] };
@@ -504,7 +534,7 @@ function makeAgent(kit, spId, brain, x, y, z, o) {
     kit, sp: kit.species[spId] ?? 0, spId, brain, x, y, z, yaw: 0, rx: 0, roll: 0, s: 1, pitch: 0,
     ph: 0, amp: 0, fold: 0, sweep: 0, span: 1, beak: 1, neck: 1, hp: 0, lph: 0, lamp: 0, tail: 0,
     vis: true, st: 'idle', tm: 0, hx: x, hy: y, hz: z, tx: x, ty: y, tz: z, v: 0, basis: null, always: false,
-    dp: 1e9, d3: 1e9, flapT: 0, flapping: false, oa: 0, P: null,
+    dp: 1e9, d3: 1e9, flapT: 0, flapping: false, oa: 0, P: null, br: 0, lift: 0, bend: 0, latk: 0, rollG: 0, dy: 0, act: 0, at: 0, ato: 0, rollTo: 1, slide: 0, roll2: 0, flick: 0, fast: false,
   }, o);
 }
 const R = Math.random;   // behaviour randomness only (placement uses the island's seeded rng)
@@ -543,6 +573,8 @@ function crawler(a, dt, E) {
   if (P.wave) a.hp = Math.max(0, Math.sin(E.t * 2.6 + a.oa)) ** 3 * 1.3 * (a.st === 'idle' ? 1 : 0.2);
   else if (a.st === 'idle' && P.hide !== 'threat') a.hp = 0.15 * Math.max(0, Math.sin(E.t * 1.3 + a.oa)) ** 8;
   const hop = P.loco === 'hop';
+  a.latk = P.loco === 'side' ? 1 : 0;   // sideways walkers use the reach-and-pull leg stroke along the body's width (see faAnim)
+  a.rollG = P.loco === 'side' && a.lamp > 0.05 ? Math.sin(a.lph * 2) * 0.045 * Math.min(1, a.lamp * 2) : 0;   // the body rocks over the planted feet
   switch (a.st) {
     case 'idle':
       a.tm -= dt; a.lamp += (0 - a.lamp) * lerpK(6, dt);
@@ -663,16 +695,50 @@ function iguana(a, dt, E) {
   if (a.perchY == null || hyp(a.x - a.hx, a.z - a.hz) > 0.35) alignGround(a, E, dt, 0.3 * a.s, 0.12 * a.s, 8); else { a.rx *= 0.9; a.roll *= 0.9; }
 }
 
-// Seals hauled out on the granite: bark, lift their heads, galumph into the sea when you come close, watch you from
-// the water, haul out again once you have gone.
+// Breathing as a pattern: runs of n breaths of T seconds, then a pause (seals and turtles hold their breath between runs). 0..1.
+const breathAt = (t, T, n, pause) => { const c = t % (T * n + pause); if (c >= T * n) return 0; return Math.sin(Math.PI * (c % T) / T) ** 2; };
+/** Caterpillar gait of a seal or turtle out of the water: both fore flippers pull together (flipper phase a.lph, reach a.lamp), the
+ *  body surges as they pull, the chest rises while they reach, a hump runs along the spine (humpAmp, seals), the hind flippers drag
+ *  and sway. Returns the pull (0..1) of this instant: multiply it into the forward speed so the body only moves while the flippers push. */
+function hauled(a, dt, rate, humpAmp, reach) {
+  a.lph += dt * rate; if (a.lph > 6283.185) a.lph -= 6283.185;
+  const c = Math.cos(a.lph), pull = c > 0 ? c ** 1.3 : 0;
+  a.lamp += (reach - a.lamp) * lerpK(10, dt); a.amp += (humpAmp - a.amp) * lerpK(8, dt); a.ph = a.lph - 1.1; a.latk = 0; a.bend *= 1 - Math.min(1, dt * 6);
+  a.lift += (0.36 - 0.18 * c - a.lift) * lerpK(10, dt); a.tail = Math.sin(a.lph + 1.6) * 0.35;
+  return pull;
+}
+/** Out of the gait: flippers and hump settle, the chest comes down to `lift`. */
+function settleHauled(a, dt, lift = 0) {
+  a.lamp += (0 - a.lamp) * lerpK(6, dt); a.amp += (0 - a.amp) * lerpK(3, dt); a.lift += (lift - a.lift) * lerpK(4, dt); a.tail *= 0.9; a.latk = 0;
+}
+/** Turn rate of a swimmer -> a.bend (-1..1), smoothed (shared maths with the fish: swimbend.js). */
+function turnBend(a, dt, length) { return (a.bend = (a.bt ??= new BendTracker(1)).step(0, a.yaw, dt, turnRef(length) * 0.4)); }   // an orbit is a gentle turn: a body curves visibly well before the tightest turn
+
+// Seals hauled out on the granite: breathe in runs with pauses, lift their heads, roll onto a side to scratch, stretch, bark, hump
+// into the sea when you come close (caterpillar gait, fore flippers pulling together), slide in, swim with the hind end swinging side
+// to side and the body curving into turns, watch you from the water, haul out again once you have gone.
 function seal(a, dt, E) {
   const P = a.P, fear = P.shy * E.fearK * (E.boat ? 1.6 : 1), scared = a.dp < fear;
+  const afloat = a.st === 'swim' || a.st === 'return';
+  a.br += (breathAt(E.t + a.oa * 3, afloat ? 2.4 : 4.4, afloat ? 3 : 4, afloat ? 4 : 9) - a.br) * lerpK(7, dt);
+  if (a.st !== 'idle') a.act = 0;
+  if (!afloat) a.bend *= 1 - Math.min(1, dt * 6);
   switch (a.st) {
     case 'idle': {
-      a.tm -= dt; a.amp += (0.01 - a.amp) * lerpK(2, dt); a.ph += dt * 0.8;
+      a.tm -= dt; a.ph += dt * 0.8; a.latk = 0;
+      const alert = a.dp < fear * 2.2 || a.bark > 0;
       const lift = Math.max(0, Math.sin(E.t * 0.23 + a.oa)) ** 4;
-      a.hp += ((a.bark > 0 ? -0.75 : -0.45 * lift + 0.1) - a.hp) * lerpK(5, dt);
+      let hp = a.bark > 0 ? -0.75 : -0.45 * lift + 0.1, up = a.bark > 0 ? 0.9 : alert ? 0.55 : 0.5 * lift, lamp = 0, amp = 0.01, roll = 0, tail = 0;
       if (a.bark > 0) { a.bark -= dt; } else if (R() < dt / (a.dp < fear * 2.2 ? 6 : 25)) { a.bark = 0.9; E.call('seal', a.x, a.y, a.z); }
+      if (a.act === 0) { a.ato -= dt; if (a.ato <= 0 && !alert) { a.act = R() < 0.55 ? 1 : 2; a.at = 0; a.rollTo = R() < 0.5 ? -1 : 1; } }
+      else {                                                      // scratch: roll onto a side and work the top flipper; stretch: arch the back, head back, wriggle
+        const T = a.act === 1 ? 7 : 3.4; a.at += dt; const u = a.at / T, env = sstep(0, 0.22, u) * (1 - sstep(0.78, 1, u));
+        if (a.act === 1) { roll = a.rollTo * 0.8 * env; a.lph += dt * 6 * env; lamp = 0.55 * env; hp = hp * (1 - env) + 0.25 * env; up *= 1 - env; }
+        else { up = 0.95 * env; hp = hp * (1 - env) - 0.55 * env; amp = 0.01 + 0.07 * env * Math.abs(Math.sin(a.at * 3.1)); tail = 0.5 * env * Math.sin(a.at * 4.3); }
+        if (alert || a.at >= T) { a.act = 0; a.ato = 14 + R() * 30; }
+      }
+      a.hp += (hp - a.hp) * lerpK(5, dt); a.lift += (up - a.lift) * lerpK(4, dt); a.lamp += (lamp - a.lamp) * lerpK(6, dt); a.amp += (amp - a.amp) * lerpK(3, dt); a.tail += (tail - a.tail) * lerpK(6, dt);
+      a.rollG += (roll - a.rollG) * lerpK(3.5, dt); a.dy = 0.2 * a.s * (1 - Math.cos(a.rollG));   // lying on a side raises the body off the rock
       if (a.dp < fear * 2.2) a.yaw = turnTo(a.yaw, Math.atan2(E.px - a.x, E.pz - a.z) * 0.3 + a.hyaw * 0.7, dt * 0.4);
       a.x += (a.hx - a.x) * lerpK(4, dt); a.z += (a.hz - a.z) * lerpK(4, dt);
       const gy = Math.max(E.g(a.x, a.z), alignGround(a, E, dt, 0.6 * a.s, 0.25 * a.s)); a.y += (gy - a.y) * lerpK(4, dt);
@@ -681,18 +747,19 @@ function seal(a, dt, E) {
       return;
     }
     case 'flee': {
-      a.ph += dt * 7; a.amp += (0.09 - a.amp) * lerpK(6, dt); a.hp = -0.2;
-      const dx = P.water.x - a.x, dz = P.water.z - a.z, d = Math.hypot(dx, dz) || 1, sp = 1.5 * (0.6 + 0.4 * Math.abs(Math.sin(a.ph)));
+      const dx = P.water.x - a.x, dz = P.water.z - a.z, d = Math.hypot(dx, dz) || 1, pull = hauled(a, dt, 7.5, 0.12, 0.8), sp = 3 * (0.1 + 0.9 * pull);
+      a.hp += (-0.2 - 0.12 * Math.cos(a.lph) - a.hp) * lerpK(8, dt);
+      a.rollG += (0 - a.rollG) * lerpK(6, dt); a.dy = 0.2 * a.s * (1 - Math.cos(a.rollG));
       a.yaw = turnTo(a.yaw, Math.atan2(dx, dz), dt * 3);
       a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
       const g = E.g(a.x, a.z), sea = E.sea(a.x, a.z);
       a.y += (Math.max(g, sea - 0.2) - a.y) * lerpK(10, dt);
       if (g > sea - 0.3) alignGround(a, E, dt, 0.6 * a.s, 0.25 * a.s, 8);
-      if (g < sea - 0.5 || d < 0.6) { a.st = 'swim'; a.tm = 20 + R() * 25; a.rx = 0; a.roll = 0; E.splash(a.x, sea, a.z, 0.9); a.oa = Math.atan2(a.x - P.swim.x, a.z - P.swim.z); }
+      if (g < sea - 0.5 || d < 0.6) { a.st = 'swim'; a.tm = 20 + R() * 25; a.rx = 0; a.roll = 0; E.splash(a.x, sea, a.z, 0.9); a.oa = Math.atan2(a.x - P.swim.x, a.z - P.swim.z); a.slide = 1; }
       return;
     }
     case 'swim': case 'return': {
-      a.tm -= dt; a.ph += dt * 3; a.amp = 0.05;
+      a.tm -= dt;
       let tx, tz;
       if (a.st === 'swim') {
         a.oa += dt * 0.08 * (a.sideS || 1); tx = P.swim.x + Math.sin(a.oa) * P.swim.r; tz = P.swim.z + Math.cos(a.oa) * P.swim.r;
@@ -703,13 +770,26 @@ function seal(a, dt, E) {
       const look = a.st === 'swim' && a.dp < 60 && !(a.dive > 0);
       a.yaw = turnTo(a.yaw, look && d < 3 ? Math.atan2(E.px - a.x, E.pz - a.z) : Math.atan2(dx, dz), dt * 1.2);
       const sp = look && d < 3 ? 0.1 : 1.3; a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
-      const sea = E.sea(a.x, a.z); a.y = Math.max(E.g(a.x, a.z) + 0.1, sea - 0.28); a.hp = -0.55; a.rx = -0.25;
-      if (a.st === 'return' && d < 1.2) { a.st = 'climb'; a.rx = 0; }
+      // swimming: the hind end sweeps side to side (wave and hind flippers), the fore flippers are swept back, the stroke quickens with
+      // speed, the body curves into a turn, now and then a lazy barrel roll; the first moments after the slide are nose down
+      const moving = sp > 0.5; a.latk += (1 - a.latk) * lerpK(8, dt);
+      a.ph += dt * (moving ? 5.2 : 1.4); a.lph = 1.57; a.lamp += ((moving ? 0.6 : 0.25) - a.lamp) * lerpK(4, dt);
+      a.amp += ((moving ? 0.13 : 0.04) - a.amp) * lerpK(3, dt); a.tail = Math.sin(a.ph - 1.3) * (moving ? 0.5 : 0.15);
+      a.lift += ((look ? 0.5 : 0.12) - a.lift) * lerpK(3, dt); turnBend(a, dt, 1.6 * a.s);
+      const sea = E.sea(a.x, a.z); a.y = Math.max(E.g(a.x, a.z) + 0.1, sea - 0.28);
+      a.hp += ((look ? -0.55 : -0.3) - a.hp) * lerpK(4, dt); a.rx += ((look ? -0.25 : -0.1 - 0.08 * Math.sin(a.ph * 0.5)) - a.rx) * lerpK(3, dt);
+      if (a.slide > 0) { a.slide -= dt * 1.5; a.rx -= 0.35 * a.slide; }
+      if (a.st === 'swim' && !(a.dive > 0) && !look && !(a.roll2 > 0) && R() < dt / 25) a.roll2 = 1;
+      if (a.roll2 > 0) { a.rollG += dt * 2.4; if (a.rollG >= TAU) { a.rollG = 0; a.roll2 = 0; } } else a.rollG += (0 - a.rollG) * lerpK(4, dt);
+      a.dy = 0;
+      if (a.st === 'return' && d < 1.2) { a.st = 'climb'; a.rx = 0; a.rollG = 0; a.roll2 = 0; }
       return;
     }
     case 'climb': {
-      a.ph += dt * 6; a.amp = 0.08; a.hp = -0.15;
-      if (stepTo(a, a.hx, a.hz, 0.9, dt, E, 0)) { a.st = 'idle'; a.tm = 15 + R() * 20; a.hyaw = a.yaw; }
+      const pull = hauled(a, dt, 6, 0.1, 0.75); a.hp += (-0.15 - 0.1 * Math.cos(a.lph) - a.hp) * lerpK(8, dt); a.rollG = 0; a.dy = 0;
+      const dx = a.hx - a.x, dz = a.hz - a.z, d = Math.hypot(dx, dz);
+      if (d < 0.04) { a.st = 'idle'; a.tm = 15 + R() * 20; a.hyaw = a.yaw; a.ato = 6 + R() * 15; }
+      else { const st = Math.min(d, 1.6 * (0.1 + 0.9 * pull) * dt); a.x += dx / d * st; a.z += dz / d * st; a.yaw = turnTo(a.yaw, Math.atan2(dx, dz), dt * 5); }
       a.y += (Math.max(E.g(a.x, a.z), E.sea(a.x, a.z) - 0.2) - a.y) * lerpK(8, dt); alignGround(a, E, dt, 0.6 * a.s, 0.25 * a.s, 8);
       if (scared) a.st = 'flee';
       return;
@@ -717,16 +797,45 @@ function seal(a, dt, E) {
   }
 }
 
-// Sea turtles basking in the shallows: slide off into deeper water when you come near, come back later.
+// Sea turtles basking in the shallows: breathe, lift their heads, now and then haul out a metre or two onto the sand (the fore
+// flippers pull together, the body lurches, the neck stretches), rest there, and shuffle back into the water. They slide off into
+// deeper water when you come near (a hurried shuffle first if they are on the sand), and come back later.
 function turtle(a, dt, E) {
   const P = a.P, scared = a.dp < P.shy * E.fearK * (E.boat ? 1.5 : 1);
-  if (a.st === 'idle') {
-    a.amp += (0 - a.amp) * lerpK(2, dt); a.hp = -0.3 * Math.max(0, Math.sin(E.t * 0.31 + a.oa)) ** 6; a.fold += (0 - a.fold) * lerpK(2, dt);
+  const crawl = a.st === 'up' || a.st === 'down';
+  a.br += (breathAt(E.t + a.oa * 3, crawl || a.st === 'rest' ? 3.6 : 5.5, 3, 12) - a.br) * lerpK(6, dt);
+  if (a.st === 'idle' || a.st === 'rest') {
+    const onSand = a.st === 'rest';
+    a.amp += (0 - a.amp) * lerpK(2, dt); a.fold += (0 - a.fold) * lerpK(2, dt); settleHauled(a, dt, onSand ? 0.12 : 0);
+    const look = Math.max(0, Math.sin(E.t * 0.31 + a.oa)) ** 6; a.hp = -0.3 * look - (onSand ? 0.08 : 0); a.neck += ((onSand ? 1.12 : 1) + 0.25 * look - a.neck) * lerpK(3, dt);
     a.y += (Math.max(E.g(a.x, a.z), alignGround(a, E, dt, 0.45 * a.s, 0.35 * a.s)) - a.y) * lerpK(4, dt);
-    if (scared) { a.st = 'swim'; a.rx = 0; a.roll = 0; a.tx = P.deep.x; a.tz = P.deep.z; }
+    if (onSand && !(a.flick > 0) && R() < dt / 14) a.flick = 1;   // now and then a flipper flick to settle the sand
+    if (a.flick > 0) { a.flick -= dt * 1.2; a.lph += dt * 9; a.lamp = 0.5 * Math.sin(Math.PI * clamp(a.flick, 0, 1)); }
+    if (scared) { if (onSand) { a.st = 'down'; a.fast = true; } else { a.st = 'swim'; a.rx = 0; a.roll = 0; a.tx = P.deep.x; a.tz = P.deep.z; } }
+    else if (onSand) { a.tm -= dt; if (a.tm <= 0) { a.st = 'down'; a.fast = false; } }
+    else if (P.beach) { a.tm -= dt; if (a.tm <= 0) a.st = 'up'; }
     return;
   }
-  a.ph += dt * 2.4; a.amp += (0.7 - a.amp) * lerpK(3, dt);
+  if (crawl) {                                                      // up the beach, or back down to the water: the lurching crawl
+    const down = a.st === 'down', tx = down ? a.hx : P.beach.x, tz = down ? a.hz : P.beach.z, fast = a.fast;
+    const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz) || 1;
+    const g0 = E.g(a.x, a.z), wet = g0 < E.sea(a.x, a.z) - 0.2;   // still afloat: flap along (the swimming stroke); on the sand: the lurching crawl
+    a.yaw = turnTo(a.yaw, Math.atan2(dx, dz), dt * 1.6);
+    if (wet) {
+      a.ph += dt * 2.4; a.amp += (0.7 - a.amp) * lerpK(3, dt); a.lamp += (0 - a.lamp) * lerpK(5, dt); a.lift += (0 - a.lift) * lerpK(4, dt); a.tail *= 0.9; a.neck += (1 - a.neck) * lerpK(3, dt); a.hp += (0 - a.hp) * lerpK(3, dt);
+      const st = Math.min(d, 0.9 * dt); a.x += dx / d * st; a.z += dz / d * st; a.rx *= 0.9; a.roll *= 0.9;
+      const g = E.g(a.x, a.z), sea = E.sea(a.x, a.z); a.y += (Math.max(g + 0.05, Math.min(sea - 0.35, g + 0.6)) - a.y) * lerpK(4, dt);
+    } else {
+      const pull = hauled(a, dt, fast ? 9 : 5.2, 0, fast ? 0.7 : 0.55); a.amp = 0;
+      a.hp += (-0.12 - 0.14 * Math.cos(a.lph) - a.hp) * lerpK(6, dt); a.neck += (1.2 - a.neck) * lerpK(3, dt);
+      const st = Math.min(d, (fast ? 1.5 : 0.7) * (0.06 + 0.94 * pull) * dt); a.x += dx / d * st; a.z += dz / d * st;
+      a.y += (Math.max(E.g(a.x, a.z), alignGround(a, E, dt, 0.45 * a.s, 0.35 * a.s)) - a.y) * lerpK(6, dt);
+    }
+    if (d < 0.25) { if (down) { a.st = 'idle'; a.tm = 20 + R() * 40; a.fast = false; } else { a.st = 'rest'; a.tm = 25 + R() * 35; } }
+    else if (scared && !down) { a.st = 'down'; a.fast = true; }
+    return;
+  }
+  a.ph += dt * 2.4; a.amp += (0.7 - a.amp) * lerpK(3, dt); a.lamp += (0 - a.lamp) * lerpK(5, dt); a.lift += (0 - a.lift) * lerpK(4, dt); a.tail *= 0.9; a.neck += (1 - a.neck) * lerpK(3, dt); a.hp += (0 - a.hp) * lerpK(3, dt);
   if (a.st === 'swim' || a.st === 'back') {
     const tx = a.st === 'swim' ? P.deep.x : a.hx, tz = a.st === 'swim' ? P.deep.z : a.hz;
     const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz) || 1;
@@ -735,7 +844,7 @@ function turtle(a, dt, E) {
     const g = E.g(a.x, a.z), sea = E.sea(a.x, a.z);
     a.y += (Math.max(g + 0.05, Math.min(sea - 0.35, g + 0.6)) - a.y) * lerpK(4, dt);
     if (a.st === 'swim' && d < 1) { a.st = 'away'; a.tm = 25 + R() * 30; a.vis = false; }
-    if (a.st === 'back' && d < 0.3) { a.st = 'idle'; a.amp = 0.2; }
+    if (a.st === 'back' && d < 0.3) { a.st = 'idle'; a.amp = 0.2; a.tm = 15 + R() * 30; }
   } else if (a.st === 'away') { a.tm -= dt; a.vis = false; if (a.tm <= 0 && a.dp > P.shy * 3) { a.vis = true; a.st = 'back'; a.x = P.deep.x; a.z = P.deep.z; } }
 }
 
@@ -750,8 +859,8 @@ function goat(a, dt, E) {
       if (a.tm <= 0) { a.tx = H.x + (R() - 0.5) * 14; a.tz = H.z + (R() - 0.5) * 14; if (E.g(a.tx, a.tz) > 2) a.st = 'walk'; a.tm = 3 + R() * 8; }
       break;
     }
-    case 'walk': a.hp += (0.2 - a.hp) * lerpK(3, dt); a.neck += (1 - a.neck) * lerpK(3, dt); if (stepTo(a, a.tx, a.tz, 0.6, dt, E, 0)) { a.st = 'idle'; a.tm = 4 + R() * 10; } break;
-    case 'flee': a.hp = -0.2; a.neck = 1; if (stepTo(a, a.tx, a.tz, 3.4, dt, E, 0)) { a.st = 'idle'; a.tm = 5 + R() * 6; if (R() < 0.5) E.call('goat', a.x, a.y, a.z); } break;
+    case 'walk': a.hp += (0.2 + 0.1 * Math.sin(a.lph) * a.lamp / Math.max(0.1, a.legAmp) - a.hp) * lerpK(6, dt); a.neck += (1 - a.neck) * lerpK(3, dt); if (stepTo(a, a.tx, a.tz, 0.6, dt, E, 0)) { a.st = 'idle'; a.tm = 4 + R() * 10; } break;
+    case 'flee': a.hp = -0.2 + 0.14 * Math.sin(a.lph); a.neck = 1; if (stepTo(a, a.tx, a.tz, 3.4, dt, E, 0)) { a.st = 'idle'; a.tm = 5 + R() * 6; if (R() < 0.5) E.call('goat', a.x, a.y, a.z); } break;
   }
   if (scared && a.st !== 'flee') {
     const dx = a.x - E.px, dz = a.z - E.pz, d = Math.hypot(dx, dz) || 1, k = 14 + R() * 8;
@@ -760,6 +869,8 @@ function goat(a, dt, E) {
     if (E.g(tx, tz) >= 2.5) { a.tx = tx; a.tz = tz; a.st = 'flee'; H.x += (tx - H.x) * 0.3; H.z += (tz - H.z) * 0.3; }
   }
   a.y += (E.g(a.x, a.z) - a.y) * lerpK(12, dt); alignGround(a, E, dt, 0.35 * a.s, 0.12 * a.s); a.roll *= 0.5;
+  const gm = Math.min(1, a.lamp / Math.max(0.1, a.legAmp));   // moving: the body rocks and bobs with the stride (a walk is a four-beat roll, a trot a bounce)
+  a.rollG = Math.sin(a.lph) * (a.st === 'flee' ? 0.03 : 0.05) * gm; a.dy = Math.abs(Math.cos(a.lph)) * (a.st === 'flee' ? 0.035 : 0.012) * a.s * gm;
 }
 function herdTick(H, dt, E) {
   H.t -= dt;
@@ -1063,6 +1174,18 @@ function seaward(g, x, z, dx, dz, depth = -0.7, maxD = 80) {
   for (let d = 1.5; d < maxD; d += 1.5) { const px = x + dx * d, pz = z + dz * d; if (g(px, pz) < depth) return { x: px, z: pz, d }; }
   return null;
 }
+/** The nearest dry sand to (x, z) in any direction, 0.35 to 1.4 m above the sea, and a little way onto it (a gentle beach, not a cliff or a rock top).
+ *  Null when there is none within maxD. Searches 24 directions outward, so a turtle on a sandbank finds the real shore. */
+function landward(g, x, z, maxD = 60) {
+  for (let d = 2; d < maxD; d += 1.5) for (let k = 0; k < 24; k++) {
+    const a = (k + (d * 7 % 1)) / 24 * TAU, dx = Math.sin(a), dz = Math.cos(a), h = g(x + dx * d, z + dz * d);
+    if (h < 0.35 || h > 1.4) continue;
+    const e = d + 0.9, he = g(x + dx * e, z + dz * e), f = he >= 0.3 && he < 1.5 ? e : d;
+    const sl = Math.abs(g(x + dx * f + 1, z + dz * f) - g(x + dx * f - 1, z + dz * f)) + Math.abs(g(x + dx * f, z + dz * f + 1) - g(x + dx * f, z + dz * f - 1));
+    if (sl < 0.9) return { x: x + dx * f, z: z + dz * f };
+  }
+  return null;
+}
 /** Random points from list, at least `gap` apart, that pass `ok`. */
 function pickSpread(rng, list, n, gap, ok) {
   const out = [], L = list.length; if (!L || n <= 0) return out;
@@ -1254,7 +1377,8 @@ const RECIPES = {
     const sh = pickSpread(rng, S.shallow.concat(S.wet).filter((p) => p.h > -0.34 && p.h < 0.0 && hyp(p.x - lag.x, p.z - lag.z) < (lag.r || 200) * 1.05), 5, 12);
     for (const p of sh) {
       const deep = seaward(g, p.x, p.z, -p.dx, -p.dz, -2.4, 90) || seaward(g, p.x, p.z, p.dx, p.dz, -2.4, 90) || seaward(g, p.x, p.z, (lag.x - p.x), (lag.z - p.z), -2.4, 120); if (!deep) continue;
-      C.add('turtle', rng() < 0.7 ? 'green' : 'hawksbill', turtle, p.x, g(p.x, p.z), p.z, { s: C.rand(0.85, 1.15), yaw: rng() * TAU, P: { shy: 6, deep }, oa: rng() * 9 });
+      const beach = landward(g, p.x, p.z);   // the nearest patch of dry sand, where it can haul out for a rest
+      C.add('turtle', rng() < 0.7 ? 'green' : 'hawksbill', turtle, p.x, g(p.x, p.z), p.z, { s: C.rand(0.85, 1.15), yaw: rng() * TAU, P: { shy: 6, deep, beach }, oa: rng() * 9, tm: 8 + rng() * 40 });
     }
     yield 'L1187';
     C.butterflies(S.veg.length ? S.veg : S.beach, 5);
@@ -1378,7 +1502,7 @@ const RECIPES = {
       let dx = -gx / gl, dz = -gz / gl; if (gl < 1e-4) { dx = sp.x - I.x; dz = sp.z - I.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
       const water = seaward(g, sp.x, sp.z, dx, dz, -0.9, 40) || seaward(g, sp.x, sp.z, (sp.x - I.x), (sp.z - I.z), -0.9, 60); if (!water) continue;
       const swim = { x: water.x + dx * 9, z: water.z + dz * 9, r: 5 + rng() * 5 }, yaw = Math.atan2(-dx, -dz) + (rng() - 0.5) * 2;
-      C.add('seal', ['grey', 'grey', 'dark', 'pale'][(rng() * 4) | 0], seal, sp.x, g(sp.x, sp.z), sp.z, { s: C.rand(0.85, 1.15), yaw, hyaw: yaw, hy: g(sp.x, sp.z), P: { shy: 12, water, swim }, oa: rng() * 9, tm: rng() * 20, bark: 0, sideS: rng() < 0.5 ? -1 : 1, stride: 0.5, legAmp: 0 });
+      C.add('seal', ['grey', 'grey', 'dark', 'pale'][(rng() * 4) | 0], seal, sp.x, g(sp.x, sp.z), sp.z, { s: C.rand(0.85, 1.15), yaw, hyaw: yaw, hy: g(sp.x, sp.z), P: { shy: 12, water, swim }, oa: rng() * 9, tm: rng() * 20, bark: 0, ato: 4 + rng() * 25, sideS: rng() < 0.5 ? -1 : 1, stride: 0.5, legAmp: 0 });
     }
     // (no extra seals in the water: encounters.js has the sea lions that swim and play with divers here)
     yield 'L1317';
@@ -1422,25 +1546,25 @@ function createSound() {
   function start() {
     if (ctx || failed) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { failed = true; return; }
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = S.volume;
+      ctx = audio.ctx; if (!ctx) { failed = true; return; }   // the shared context (audio.js), made on the first click or key
+      master = ctx.createGain(); master.gain.value = S.volume;
       mLp = ctx.createBiquadFilter(); mLp.type = 'lowpass'; mLp.frequency.value = 16000; mLp.Q.value = 0.5;   // opens and closes with the surface: calls heard from under water are dull
-      master.connect(mLp); mLp.connect(ctx.destination);
+      master.connect(mLp); mLp.connect(audio.out);
       const len = ctx.sampleRate, d = new Float32Array(len); let s = 12345;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
       noise = ctx.createBuffer(1, len, ctx.sampleRate); noise.copyToChannel(d, 0);
       S.ready = true;
     } catch (e) { failed = true; ctx = null; }
   }
-  const wake = () => { start(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
-  window.addEventListener('pointerdown', wake); window.addEventListener('keydown', wake);
+  audio.onReady(start);
   // voice(t0, { type, f: [[time, freq], ...], dur, filt: [type, freq, q], gain, noise, am: [rate, depth], vib: [rate, cents] })
   function voice(out, t0, o) {
+    t0 += Math.random() * 0.03; const J = S.jit || 1;   // sound only: each cry starts a hair late and each call is pitched a little differently (S.jit, set per call), so a colony never repeats one call
     const g = ctx.createGain(), dur = o.dur; const att = Math.max(0.012, Math.min(0.05, dur * 0.28));   // a soft start: no click, and a call begins with a breath rather than a snap
-    g.gain.setValueAtTime(0, t0); g.gain.setTargetAtTime(o.gain, t0, att * 0.45); g.gain.setTargetAtTime(0, t0 + dur * 0.55, dur * 0.25);
+    g.gain.value = 0; g.gain.setValueAtTime(0, t0); g.gain.setTargetAtTime(o.gain, t0, att * 0.45); g.gain.setTargetAtTime(0, t0 + dur * 0.55, dur * 0.25);
     let src;
     if (o.noise) { src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = o.noise; }
-    else { src = ctx.createOscillator(); src.type = o.type || 'sine'; for (const [t, f] of o.f) { if (t === 0) src.frequency.setValueAtTime(f, t0); else src.frequency.exponentialRampToValueAtTime(f, t0 + t); } }
+    else { src = ctx.createOscillator(); src.type = o.type || 'sine'; for (const [t, f] of o.f) { if (t === 0) src.frequency.setValueAtTime(f * J, t0); else src.frequency.exponentialRampToValueAtTime(f * J, t0 + t); } }
     let node = src;
     if (o.vib && src.detune) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(src.detune); l.start(t0); l.stop(t0 + dur + 0.3); }
     if (o.filt) { const f = ctx.createBiquadFilter(); f.type = o.filt[0]; f.frequency.value = o.filt[1]; f.Q.value = o.filt[2]; node.connect(f); node = f; }
@@ -1475,13 +1599,13 @@ function createSound() {
     const out = ctx.createGain(); out.gain.value = vol;
     let node = out;
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(_v.dot(_r), -1, 1) * 0.8; out.connect(p); node = p; }
-    node.connect(master); CALLS[kind](out, now + 0.02);
+    node.connect(master); S.jit = 1 + (Math.random() - 0.5) * 0.07; CALLS[kind](out, now + 0.02);
     setTimeout(() => { try { node.disconnect(); out.disconnect(); } catch (e) { /* already gone */ } }, 3000);
   };
   /** birds.js adds its species' calls: define(kind, (out, t) => { S.voice(out, t, {...}) }). */
   S.define = (kind, fn) => { CALLS[kind] = fn; }; S.voice = (out, t0, o) => voice(out, t0, o);
   S.update = (underwater) => { if (!S.ready) return; S.muffle = underwater ? 0.15 : 1; master.gain.setTargetAtTime(S.volume, ctx.currentTime, 0.3); mLp.frequency.setTargetAtTime(underwater ? 600 : 16000, ctx.currentTime, 0.15); };
-  S.dispose = () => { window.removeEventListener('pointerdown', wake); window.removeEventListener('keydown', wake); try { ctx && ctx.close(); } catch (e) { /* closed */ } };
+  S.dispose = () => { try { master && master.disconnect(); } catch (e) { /* gone already */ } };   // (the context is shared: it stays open)
   return S;
 }
 
