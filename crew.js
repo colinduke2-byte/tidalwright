@@ -275,12 +275,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const cap = player.captain, capParent = cap ? cap.parent : boat.group;
   const builtin = cap ? cap.children[0] : null;      // ocean.js's own helm sailor: this player at the helm
   const rigs = new Map();                            // peer -> { rig, pal, seat, x, z, f, ph, sp, pull }
-  let sailsSeat = null, deckGroup = null;
+  let sailsSeat = null, deckGroup = null, bench = null;
   function ensureExtras() {
     if (sailsSeat) return;
     sailsSeat = new THREE.Group(); sailsSeat.position.set(0, cap ? cap.position.y : 0.78, SAILS.z); capParent.add(sailsSeat);
     deckGroup = new THREE.Group(); capParent.add(deckGroup);
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.3), makeToonMaterial({ color: PALETTE.wood, key: 'boat' }));   // a thwart for the trimmer
+    bench = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.3), makeToonMaterial({ color: PALETTE.wood, key: 'boat' }));   // a thwart for the trimmer
     bench.position.set(0, 0.72, SAILS.z - 0.32); bench.castShadow = bench.receiveShadow = true; capParent.add(bench);
   }
   const palOf = (p) => (typeof p === 'string' && Object.prototype.hasOwnProperty.call(PALETTES, p) ? p : 'islander');
@@ -358,6 +358,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (builtin) builtin.visible = meHelm;
     cap.visible = meHelm || remoteHelm;
     sailsSeat.position.x = cap.position.x; sailsSeat.rotation.z = cap.rotation.z;   // both sit up to windward
+    sailsSeat.position.y = cap.position.y; bench.visible = !(DECK && DECK.bench === false);   // a small open boat has her own thwart, and a lower sole
   }
   const _trim = { trim: 0 };
   function hideVisuals() {

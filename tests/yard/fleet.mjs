@@ -14,6 +14,10 @@ const r = await h.ev(async () => {
   o.table = M.SLOTS.map((row, t) => M.SLOT_KINDS.map((k) => yard.slots(t)[k].cap).join('/'));
   o.mapped = M.UP_KEYS.every((k) => M.SLOT_KINDS.includes(M.KIND_OF[k])); o.nKeys = M.UP_KEYS.length;
   o.perKind = Object.fromEntries(M.SLOT_KINDS.map((kd) => [kd, M.UP_KEYS.filter((k) => M.KIND_OF[k] === kd)]));
+  // ---- the small boats (tiers 4 and 5): parts that fit, parts that do not, a save with one she cannot carry
+  { const y = M.cleanYard({ tier: 4, owned: [0, 4, 5], fleet: { 0: {}, 4: { up: { crane: 1, rods: 1 } }, 5: {} } }, true);
+    o.small = { crane: M.fitProblem(y, 4, 'crane', 1), bunk: M.fitProblem(y, 4, 'bunk', 1), rods: M.fitProblem(y, 5, 'rods', 1), skiffSonar: M.fitProblem(y, 5, 'sonar', 1),
+      moved: !y.fleet[4].up.crane && y.fleet[4].up.rods === 1 && y.store.some((q) => q.k === 'crane') }; }
   // ---- buy out of order: the three-master first, no cutter or schooner
   o.b3 = yard.buyTier(3); o.owned1 = [...rec().owned]; o.tier1 = rec().tier;
   o.bad = yard.buyTier(9);
@@ -89,7 +93,9 @@ const r = await h.ev(async () => {
   o.none = { tier: rec().tier, owned: [...rec().owned], parts: Object.keys(rec().up).length + rec().store.length };
   return o;
 });
-ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4', r.table);
+ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2', r.table);
+ok('the small boats are offered only the parts made for them', r.small.crane && /too small/.test(r.small.crane) && r.small.bunk && /too small|no cabin/.test(r.small.bunk) && r.small.rods === '' && r.small.skiffSonar === '', r.small);
+ok('a save with a part the small boat cannot carry puts it in storage', r.small.moved, r.small);
 ok('all 15 upgrades map to a slot kind', r.mapped && r.nKeys === 15, r.perKind);
 ok('buy the three-master first, out of order', r.b3.ok && r.tier1 === 3 && r.owned1.join() === '0,3', r.b3.text || r.b3.reason);
 ok('an unknown boat is refused', !r.bad.ok, r.bad.reason);

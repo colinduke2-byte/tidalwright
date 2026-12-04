@@ -47,6 +47,15 @@ await A.evaluate(() => { const d = __tw.world.dock; __tw.boat.position.set(d.x +
 const near = await A.evaluate(() => __tw.yard.buyTier(3)); ok('host buys the three-master at the dock', near.ok, near.text || near.reason); await adv(3);
 const b3 = await S(B);
 ok('guest sees the new boat when the host changes it', b3.shown === 3, `shown ${b3.shown}`);
+// the small boats (tiers 4 and 5, added at the end of TIERS): the guest sees them too, and the wire keeps its old form
+for (const [t, nm] of [[5, 'flats skiff'], [4, 'dinghy']]) {
+  const r = await A.evaluate((t) => __tw.yard.buyTier(t), t); await adv(3);
+  const as = await S(A), bs = await S(B);
+  ok(`guest sees the host's ${nm}`, r.ok && as.shown === t && bs.shown === t && bs.tris === as.tris && bs.hull === as.hull, { buy: r.text || r.reason, host: [as.shown, as.tris, as.hull], guest: [bs.shown, bs.tris, bs.hull] });
+  ok(`${nm}: wire string in the old form`, typeof bs.wire === 'string' && bs.wire.length <= 64 && bs.wire[0] === '1' && bs.wire[1] === String(t), `"${bs.wire}"`);
+}
+const old = await B.evaluate(async () => { const M = await import('./shipyard.js'); const d = M.decodeYard('12000000000001000.0100000.0.Kittiwake'); return d && [d.tier, d.up.signal | 0, d.name]; });
+ok('a wire string from before the small boats still reads', old && old[0] === 2 && old[2] === 'Kittiwake', old);
 // host leaves: guest is back on their own sloop
 await A.evaluate(() => __tw.net.leave()); await adv(3);
 const b4 = await S(B);

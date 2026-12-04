@@ -452,7 +452,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.transit || (m !== 'helm' && m !== 'crew')) return false;
     const l = Math.hypot(dx, dz); if (!(l > 1e-4)) return false;
     dx /= l; dz /= l;
-    if (m === 'helm') { seatWorld(_b); position.set(_b.x, boat.position.y + 0.8, _b.z); }
+    if (m === 'helm') { seatWorld(_b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z); }
     const h = boat.heading, rx = Math.cos(h), rz = -Math.sin(h);     // the boat's port side (local +x) in the world
     let side = dx * rx + dz * rz >= 0 ? 1 : -1, ok = false, tx = 0, tz = 0;
     for (let i = 0; i < 2 && !ok; i++, side = -side) {
@@ -479,7 +479,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const m = player.mode, N = player.near;
     if (player.onInteract && player.onInteract(t)) return;
     if (m === 'helm' || m === 'crew') {
-      if (m === 'helm') { seatWorld(_b); position.set(_b.x, boat.position.y + 0.8, _b.z); }
+      if (m === 'helm') { seatWorld(_b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z); }
       else { _b.x = position.x; _b.z = position.z; }
       if (N.shore) {
         st.yaw = player.facing = Math.atan2(_land.x - _b.x, _land.z - _b.z); ch.root.rotation.y = st.yaw;
@@ -488,7 +488,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     } else if (N.boat) {
       seatWorld(_b);
       const d = Math.hypot(_b.x - position.x, _b.z - position.z), wet = m !== 'walk';
-      startTransit('helm', _b.x, boat.position.y + 0.8, _b.z, wet ? 1.05 + d * 0.08 : 0.65, wet ? 0 : 0.7, wet ? 'climb' : 'hop');
+      startTransit('helm', _b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z, wet ? 1.05 + d * 0.08 : 0.65, wet ? 0 : 0.7, wet ? 'climb' : 'hop');
       if (wet) ring(position.x, position.z, t, 0.3, 1.3, 0.8);
     } else if (N.dock) {
       nearestDeck(position.x, position.z, 0.5, _d);
@@ -509,7 +509,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     player.say('Over the side. Swim back to the boat and press E to climb aboard.', t);
   }
   // crew.js: hop (from land) or climb (from the water) aboard, to the spot (lx, lz) in boat space, ly above the boat's origin.
-  function board(toMode, lx, lz, ly = 0.8) {
+  function board(toMode, lx, lz, ly = boat.helmY ?? 0.8) {
     if (st.transit) return;
     st.boardAt.x = lx; st.boardAt.y = ly; st.boardAt.z = lz;
     boatLocal(lx, lz, _b);
@@ -1355,7 +1355,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.transit) {
       const T = st.transit; T.t += dt;
       const u = clamp(T.t / T.dur, 0, 1);
-      if (T.toMode === 'helm') { seatWorld(_b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + 0.8; }
+      if (T.toMode === 'helm') { seatWorld(_b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + (boat.helmY ?? 0.8); }
       else if (T.toMode === 'crew') { boatLocal(st.boardAt.x, st.boardAt.z, _b); T.x = _b.x; T.z = _b.z; T.y = boat.position.y + st.boardAt.y; }
       if (T.kind === 'climb') {
         // swim in under the edge, come up past the hands, then over the edge to the spot
@@ -1396,7 +1396,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (player.mode === 'crew' && pressed.has('Space') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
 
     if (player.mode === 'helm') {
-      boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + 0.8, _b.z);
+      boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z);
       player.facing = st.yaw = boat.heading;
       animState.transit = null; animState.grounded = true; animState.knocked = 0; st.knockT = 0;
       animateHelm(dt, t, input);

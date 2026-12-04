@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
-const tiers = (args.find((a) => /^[0-3](,[0-3])*$/.test(a)) || '0,1,2,3').split(',').map(Number);
+const tiers = (args.find((a) => /^[0-5](,[0-5])*$/.test(a)) || '0,1,2,3,4,5').split(',').map(Number);
 const QUICK = args.includes('--quick'), JSON_OUT = (args.find((a) => a.startsWith('--json=')) || '').slice(7);
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await b.newPage({ viewport: { width: 480, height: 300 } });
@@ -23,7 +23,7 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
   const THREE = await import('three'); const Y = await import('./shipyard.js');
   const { boat, yard, player, state, ocean } = tw;
   const model = boat.debug.model, root = model.root;
-  const allUp = {}; for (const k of Y.UP_KEYS) allUp[k] = Y.UPGRADES[k].levels.length;
+  const upFor = (tier) => { const o = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) o[k] = Y.UPGRADES[k].levels.length; return o; };   // every part that fits her
 
   // Parts fixed to one another on purpose: [a, b] (a name, or a prefix ending in '*').
   const MOUNTS = [
@@ -45,6 +45,14 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
     ['hatch', 'stove'], ['glass', 'lights'], ['glass', 'sonar'], ['glass', 'bunk'], ['nav', 'glass'],
     ['captain', 'captain'],
     ['cap', 'channels'], ['hull', 'channels'], ['shrouds*', 'channels'], ['house*', 'grabrails'], ['hull', 'bulwark'], ['cap', 'bulwark'],
+    // the small open boats (dinghy, flats skiff): what is built into the hull, and what stands on what
+    ['hull', 'ribs'], ['hull', 'floor'], ['hull', 'thwarts'], ['hull', 'cockpit'], ['hull', 'knees'], ['hull', 'case'], ['hull', 'locks'], ['hull', 'staff'], ['hull', 'mast*'], ['hull', 'partners'],
+    ['cap', 'thwarts'], ['cap', 'cockpit'], ['cap', 'knees'], ['cap', 'locks'], ['cap', 'staff'], ['cap', 'lanternpole'], ['cap', 'ribs'], ['cap', 'tiller'], ['cap', 'pplat'], ['cap', 'pole'],
+    ['ribs', 'floor'], ['ribs', 'thwarts'], ['ribs', 'cockpit'], ['ribs', 'knees'], ['ribs', 'mast*'],
+    ['floor', 'case'], ['floor', 'thwarts'], ['floor', 'cockpit'], ['floor', 'mast*'], ['floor', 'keel'], ['floor', 'captain'], ['floor', 'bucket'], ['floor', 'coils'],
+    ['thwarts', 'case'], ['thwarts', 'mast*'], ['thwarts', 'knees'], ['thwarts', 'blocks'], ['thwarts', 'winch'], ['thwarts', 'keel'], ['thwarts', 'cockpit'], ['thwarts', 'captain'],
+    ['case', 'keel'], ['case', 'blocks'], ['case', 'winch'], ['case', 'cockpit'], ['cockpit', 'staff'], ['cockpit', 'door'], ['cockpit', 'partners'], ['cockpit', 'mast*'], ['cockpit', 'keel'],
+    ['cockpit', 'livewell'], ['cockpit', 'icebox'], ['cockpit', 'bucket'], ['cockpit', 'rodholders'], ['hull', 'pplat'], ['hull', 'pole'], ['hull', 'hatch'],
     ['house*', 'fiferail'], ['sprit', 'lights'], ['rails', 'shrouds*'], ['winch', 'blocks'], ['bulwark', 'sprit'], ['bulwark', 'figurehead'], ['bulwark', 'chain'], ['bulwark', 'crane'], ['bobstay', 'whiskers'], ['stays', 'backstay'], ['bulwark', 'shrouds*'],
   ];
   const match = (p, n) => (p === '*' ? true : p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : p === n);
@@ -58,7 +66,8 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
     const t0 = Math.floor(from / 3) * 3, t1 = Math.min(n, to);
     for (let i = t0; i + 2 < t1; i += 3) {
       const t = new Float64Array(9);
-      for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I ? I.getX(i + k) : i + k).applyMatrix4(mrel); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
+      for (let k = 0; k < 3; k++) { const vi = I ? I.getX(i + k) : i + k; if (mesh.isSkinnedMesh) mesh.getVertexPosition(vi, v); else v.fromBufferAttribute(P, vi);   // (the sailor as posed, not as modelled)
+        v.applyMatrix4(mrel); t[k * 3] = v.x; t[k * 3 + 1] = v.y; t[k * 3 + 2] = v.z; }
       // inset 4 mm toward the centroid (parts that only touch are not clashes)
       const cx = (t[0] + t[3] + t[6]) / 3, cy = (t[1] + t[4] + t[7]) / 3, cz = (t[2] + t[5] + t[8]) / 3;
       for (let k = 0; k < 3; k++) { const dx = t[k * 3] - cx, dy = t[k * 3 + 1] - cy, dz = t[k * 3 + 2] - cz, l = Math.hypot(dx, dy, dz); if (l > 1e-9) { const s = Math.max(0, l - 0.004) / l; t[k * 3] = cx + dx * s; t[k * 3 + 1] = cy + dy * s; t[k * 3 + 2] = cz + dz * s; } }
@@ -162,11 +171,11 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
   const out = [];
   const settle = (s) => { for (let k = 0; k < Math.round(s * 30); k++) tw.advance(1 / 30); };
   for (const tier of tiers) {
-    const figs = QUICK ? [1] : [0, 1, 2, 3];
+    const figs = QUICK ? [1] : tier > 3 ? [0] : [0, 1, 2, 3];   // (the small boats carry no figurehead)
     // ── static: every part against every other ──
     let staticParts = null; const statics = new Map();
     for (const figure of figs) {
-      yard.preview({ tier, owned: [0, 1, 2, 3], up: allUp, look: { figure, pattern: 2 }, paid: {}, name: 'Sea Otter', cloth: 3 });
+      yard.preview({ tier, owned: [0, 1, 2, 3], up: upFor(tier), look: { figure, pattern: 2 }, paid: {}, name: 'Sea Otter', cloth: 3 });
       player.setMode('helm'); boat.position.set(160, 0, -260); boat.speed = 0; tw.advance(0.5);
       root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert();
       const parts = {};
@@ -251,7 +260,7 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
       const cfg = `${side > 0 ? 'stbd' : 'port'} tack twa ${twa} sheet ${sheet === null ? 'auto' : sheet}${off ? ' off ' + off : ''} reef ${reef}`;
       const own = (d, s) => { const i = d.replace(/\D/g, ''); return (d.startsWith('sail') || d.startsWith('boom')) && (s === 'mast' + i || s === 'boom' + i || s === 'sail' + i)
         || (d.startsWith('head') && (s === 'stays' || s === 'sprit')) || (d === 'jib' && (s === 'stays' || s === 'sprit')) || (d === 'pennant' && s.startsWith('mast'))
-        || (d === 'burgee' && s.startsWith('shrouds')) || (d === 'ensign' && s === 'backstay') || (d.startsWith('sail') && s.startsWith('boom') && d.slice(4) === s.slice(4)); };
+        || (d === 'burgee' && s.startsWith('shrouds')) || (d === 'ensign' && (s === 'backstay' || s === 'staff')) || (d.startsWith('sail') && s.startsWith('boom') && d.slice(4) === s.slice(4)); };
       const note = (a, c, n) => { const at = where(); if (!n) return; const k = a + ' x ' + c, w = worst.get(k); if (!w || n > w.n) worst.set(k, { n, cfg: cfg + at, count: (w?.count || 0) + 1 }); else w.count++; };
       for (const d of dn) {
         for (const s of names) if (!own(d, s) && overlap(dg[d].box, grids[s].box)) { clash.at = null; note(d, s, clash(dyn[d], grids[s])); }

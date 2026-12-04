@@ -23,7 +23,7 @@
 // sold, wait in Y.store. Moving a part to another boat costs a little labour (partLabour). A save from before this (one shared
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
-import { RIG, refitBoatModel, drawExtraRig, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF } from './ship.js';
+import { RIG, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF } from './ship.js';
 import { createMainClearance } from './ocean.js';
 
 const TAU = Math.PI * 2;
@@ -51,6 +51,13 @@ export const TIERS = [
     // polar: the gaff rig's own drive by apparent wind angle (createSailPlan): a little less close-hauled, more with the wind free.
     tune: { hull: 1.47, acc: 0.42, turn: 0.58, turnLag: 0.5, flow: 3.5, heel: 0.66, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.3, run: 0.6 },
     stats: { speed: 11.7, turn: 8.8, accel: 10.3, heel: 16 } },
+  // The small boats (new tiers go at the end: a saved boat is her tier's number). ground: the least water she floats in, metres.
+  { id: 'dinghy', name: 'Dinghy', price: 300, crew: 1, holdK: 0.25, lengthM: 3.5,
+    text: 'A small open boat with a pair of oars and one lug sail. She turns in her own length, floats in a hand of water, and fits the mangrove canals and shallow lagoons where no bigger boat can go.',
+    tune: { hull: 0.5, acc: 1.5, turn: 1.7, turnLag: 1.8, flow: 1.4, heel: 1.2, lee: 1.35, knock: 1.5, gale: -3, ground: 0.3 }, K: 0.62, stats: { speed: 6.1, turn: 2.9, accel: 3.1, heel: 29 } },
+  { id: 'skiff', name: 'Flats skiff', price: 2500, crew: 2, holdK: 0.6, lengthM: 6,
+    text: 'A flat, quiet hull that floats in knee-deep water, with casting decks and a poling platform over the stern. Over water less than 3.5 metres deep fish bite 20% sooner from her, and 38% sooner when you cast from the platform.',
+    tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 4.0, accel: 3.6, heel: 22 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 export const UPGRADES = {
@@ -89,7 +96,9 @@ export const UP_KEYS = Object.keys(UPGRADES);
 // Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
 export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabin', work: 'Work' };
-export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4]];
+export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2]];
+/** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
+export const partFits = (tier, k) => !RIG[tier].parts || RIG[tier].parts.includes(k);
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
   rods: 'deck', platform: 'deck', crane: 'deck', lights: 'deck', signal: 'deck', nest: 'deck',
   bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work' };
@@ -111,9 +120,10 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 15.2][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 1.95][i];        // with the deep keel fitted
+  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
+  if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });
 // The shipyard panel of the running game, for other places that have a shipwright (a town's harbour):
@@ -194,8 +204,8 @@ export function cleanYard(y, slots = false) {
     const b = out.fleet[t], n = {};
     for (const k of UP_KEYS) {
       if (!b.up[k]) continue;
-      const kind = KIND_OF[k]; n[kind] = (n[kind] | 0) + 1;
-      if (n[kind] > slotCap(t, kind)) { out.store.push({ k, lv: b.up[k] }); delete b.up[k]; }
+      const kind = KIND_OF[k]; if (partFits(t, k)) n[kind] = (n[kind] | 0) + 1;
+      if (!partFits(t, k) || n[kind] > slotCap(t, kind)) { out.store.push({ k, lv: b.up[k] }); delete b.up[k]; }   // (a part she is too small for: storage too)
     }
   }
   return out;
@@ -214,7 +224,9 @@ export function slotUse(y, tier = y.tier) {
 export function fitProblem(y, tier, k, lv) {
   const b = y.fleet[tier], kind = KIND_OF[k], cur = b ? b.up[k] | 0 : 0, name = TIERS[tier].name.toLowerCase();
   if (!b) return `You do not own the ${name}.`;
+  if (!partFits(tier, k)) return `The ${name} is too small for ${UPGRADES[k].name.toLowerCase()}.`;
   if (cur >= lv) return `The ${name} already has ${UPGRADES[k].levels[cur - 1].name.toLowerCase()}, which is as good or better.`;
+  if (!cur && !slotCap(tier, kind)) return `The ${name} has no ${kind} slots.`;
   if (!cur && slotUse(y, tier)[kind].free <= 0) return `The ${name} has no free ${kind} slot: all ${slotCap(tier, kind)} are in use. Take a ${kind} part off first.`;
   return '';
 }
@@ -242,7 +254,7 @@ export function specOf(y, cloth = 0) {
 }
 
 // ───────────────────────────── Handling ─────────────────────────────
-const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1,
+const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, wakeW: 1, wakeL: 1,
   b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6 };
 const PROBES0 = [3.5, 0, -3.1];
 /** Set boat.tune for a tier and its upgrades. The sloop with no upgrades gets exactly ocean.js's own numbers back. */
@@ -250,7 +262,12 @@ export function applyTune(boat, tier, up = {}) {
   const T = boat.tune; if (!T) return;
   const G = RIG[tier], D = TIERS[tier].tune;
   Object.assign(T, TUNE0, D); T.tier = tier;   // (rowing.js reads the tier: wear and upgrades scale T.hull, so the hull number alone cannot name her)
-  if (tier) {
+  if (G.small) {   // a short hull: her bow wave, and where she touches the bottom, from her own length
+    const len = G.bow + 3.3;
+    T.b0 = G.bow - 0.3; T.b1 = 2.8; T.bl = T.b0 + T.b1; T.bw = G.beamK; T.bwid = 2 * G.beamK; T.bow = G.bow - 0.1;
+    T.wakeW = G.beamK + 0.03; T.wakeL = len / 7;
+    T.probes = [G.bow - 0.2, G.bow - len / 2, -3.1];
+  } else if (tier) {
     const b0 = G.bow * 0.84, bw = G.beamK;
     T.b0 = b0; T.b1 = 2.8; T.bl = b0 + 2.8; T.bw = bw; T.bwid = 2 * bw; T.bow = G.bow - 0.1;
     T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
@@ -272,6 +289,7 @@ export function applyTune(boat, tier, up = {}) {
 const SHEET_MIN = 0.13, SHEET_MAX = 1.5, REEF_AREA = [1, 0.8, 0.6, 0.38], HEAD_ROLL = [1, 1, 0.6, 0];
 export function createSailPlan(boat, tier) {
   if (!tier) { boat.sailPlan = null; return null; }
+  if (RIG[tier].small) { const K = TIERS[tier].K; boat.sailPlan = (F) => { F.drive *= K; F.side *= K; }; return null; }   // one sail, one sheet: only her sail area differs
   const G = RIG[tier], T = TIERS[tier], fo = { drive: 0, side: 0, luff: 0 };
   const sails = [], groups = [];
   const areaOf = (m) => m.area ?? m.s * m.sy, area0 = areaOf(G.masts[0]);   // in units of the sloop's mainsail
@@ -326,6 +344,9 @@ export function createSailPlan(boat, tier) {
 
 // ───────────────────────────── The shipyard at sea and ashore ─────────────────────────────
 const BIG_KG = 12, LIVE_KG = 3, CRANE_KG = 400, BOARD_REACH = 5.5;
+// The flats skiff: over water shallower than SKIFF_SHALLOW metres the wait for a bite is this much shorter from her quiet hull,
+// and shorter still when the cast is made standing on her poling platform (you see the fish before they see you).
+export const SKIFF_SHALLOW = 3.5, SKIFF_QUIET = 0.8, SKIFF_SIGHT = 0.62;
 const GLASS_OFF_R = 0x5a / 255, GLASS_ON_R = 1;
 export function createShipyard({ scene, world, state, boat, player, ocean, camera = null, life = null, log = null, net = null, w = null,
   market = null, getFishing = () => null, uiOpen = () => false, blind = () => false } = {}) {
@@ -354,6 +375,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return Y.up.icebox ? 1 - (1 - f) * 0.5 : f;
   };
 
+  /** On the flats skiff's poling platform (standing, aft of the helm, well above the deck). */
+  const onPlatform = () => RIG[S.tier].small === 'skiff' && player.mode === 'crew' && player.position.y - boat.position.y > 1.0;
+  boat.biteQuiet = (x, z) => {   // fishing.js multiplies the mean wait for a bite by this
+    if (S !== Y || RIG[S.tier].small !== 'skiff' || !aboard()) return 1;
+    const depth = world && world.groundAt ? -world.groundAt(x, z) : 99;
+    return depth < SKIFF_SHALLOW ? (onPlatform() ? SKIFF_SIGHT : SKIFF_QUIET) : 1;
+  };
   function apply(rec, cl, key) {
     shownKey = key; S = rec;
     const plain = rec.tier === 0 && !Object.keys(rec.up).length && !Object.keys(rec.look).length && !rec.name && !cl;
@@ -365,7 +393,16 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     plan = createSailPlan(boat, rec.tier);
     if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.followReef(boat.reef); }
     boat.hullBow = rec.tier ? RIG[rec.tier].bow - 0.2 : undefined;          // player.js: how far forward the hull reaches
-    boat.hullShape = rec.tier ? { c: (RIG[rec.tier].bow - 3.3) / 2, a: (RIG[rec.tier].bow + 3.3) / 2 + 0.25, b: 1.45 * RIG[rec.tier].beamK } : undefined;   // player.js, camera.js: keep swimmers and the camera out of the hull
+    boat.hullShape = rec.tier ? { c: (RIG[rec.tier].bow - 3.3) / 2, a: (RIG[rec.tier].bow + 3.3) / 2 + 0.25, b: RIG[rec.tier].small ? 0.27 + 1.0 * RIG[rec.tier].beamK : 1.45 * RIG[rec.tier].beamK } : undefined;   // player.js, camera.js: keep swimmers and the camera out of the hull
+    { // What the sloop's code assumes about the rig and the stern, put right for a small open boat (and back again).
+      const G = RIG[rec.tier], small = !!G.small, mc = boat.debug.mainClear, gear = boat.debug.gear;
+      if (mc) { if (!mc.base) mc.base = { boom: mc.boom, fit: mc.fit };
+        mc.boom = G.clear === 'free' ? (a) => a : mc.base.boom; mc.fit = G.clear === 'free' ? (mesh) => sailNormals(mesh) : mc.base.fit; }   // an unstayed mast: nothing for the boom or the cloth to lie against
+      boat.group.traverse((o) => { if (o.name === 'tw-ladder') o.visible = !small; });   // her gunwale is low enough to climb over
+      if (gear && gear.anchor) gear.anchor.scale.setScalar(G.small === 'dinghy' ? 0.55 : small ? 0.75 : 1);
+      boat.rowGeom = small ? RIG[rec.tier].locks : undefined;                // rowing.js: where her rowlocks are, how long her oars
+      boat.helmY = small ? model.captain.position.y + 0.02 : undefined;      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
+    }
     boat.boardReach = rec.up.platform ? BOARD_REACH : undefined;             // player.js: how close a swimmer must be to climb aboard
     boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on
     if (setDeck) setDeck(boat.deck); else import('./crew.js').then((m) => { setDeck = m.setDeck || (() => {}); setDeck(boat.deck); }).catch(() => {});
@@ -853,7 +890,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
       <div class="twy-btns"><button data-act="kitbuy" data-key="kitbuy">Buy a repair kit <small>${KIT_PRICE}</small></button><button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a kit</button></div></div>
       <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat.</p></div>`;
-    TIERS.forEach((T, i) => {
+    TIERS.map((_, i) => i).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
+      const T = TIERS[i];
       const own = Y.owned.includes(i), here = i === Y.tier, can = !own && state.g.money >= T.price, s = T.stats, G = RIG[i];
       const nSails = G.masts.length + G.heads.length;
       const table = here ? `<table class="twy-stats"><tr><th>Top speed in a fresh breeze</th><td>${s.speed.toFixed(1)} knots</td></tr><tr><th>Fish hold</th><td>${holdOf(i)} kg</td></tr><tr><th>Deck to walk</th><td>${T.lengthM} metres</td></tr>
@@ -871,7 +909,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
       const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
         : `<div class="twy-price${can ? '' : ' dim'}">${T.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="tier" data-i="${i}" data-key="t${i}">Buy</button>`;
-      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} sails</small></div>${btn}</div><p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
+      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} ${nSails > 1 ? 'sails' : 'sail'}</small></div>${btn}</div><p>${esc(T.text)}</p>${slotLine}${holdLine}${wearBars}${table}</div>`;
     });
     return h + '</div>';
   }
@@ -886,6 +924,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         <p>${label} ${val(at(lv))}${nx ? ` &rarr; <b class="up">${val(at(nx.level))}</b> with ${esc(nx.name.toLowerCase())}.` : '.'}</p></div>`;
     }
     for (const k of UP_KEYS) {
+      if (!partFits(Y.tier, k)) continue;   // a small boat is only offered the parts made for her
       const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv], can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
       const stored = Y.store.filter((q) => q.k === k).length;
       h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}${U.levels.length > 1 && lv ? `, level ${lv} of ${U.levels.length}` : ''}</small></div>
@@ -905,7 +944,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const U = UPGRADES[k], kind = KIND_OF[k], sel = `${from}-${k}-${lv}`;
     const dests = [];
     if (from !== 'store') dests.push(['store', 'Storage, free']);
-    for (const t of Y.owned) { if (t === from) continue; const why = fitProblem(Y, t, k, lv); dests.push([t, `${TIERS[t].name}${Y.fleet[t].name ? ` ${Y.fleet[t].name}` : ''}, ${why ? (Y.fleet[t].up[k] ? 'has as good' : `no free ${kind} slot`) : `${partLabour(k, lv)} coins`}`, !!why]); }
+    for (const t of Y.owned) { if (t === from) continue; const why = fitProblem(Y, t, k, lv); dests.push([t, `${TIERS[t].name}${Y.fleet[t].name ? ` ${Y.fleet[t].name}` : ''}, ${why ? (!partFits(t, k) ? 'too small for it' : Y.fleet[t].up[k] ? 'has as good' : `no free ${kind} slot`) : `${partLabour(k, lv)} coins`}`, !!why]); }
     const first = dests.findIndex((d) => !d[2]);
     const opts = dests.map((d, n) => `<option value="${d[0]}"${d[2] ? ' disabled' : ''}${n === first ? ' selected' : ''}>${esc(d[1])}</option>`).join('');
     return `<div class="twy-part"><div class="nm"><b>${esc(U.levels[lv - 1].name)}</b><small>${SLOT_NAMES[kind]} slot, ${esc(U.name.toLowerCase())}</small></div>
@@ -962,6 +1001,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     /** Draw another boat for a while (null = back to mine). Tests and previews; update() does the co-op one itself. */
     preview(rec) { forced = rec ? Object.assign(cleanYard(rec), { cloth: rec.cloth | 0 }) : null; update(0, clockT); },
     buyTier, buyUp, movePart, sellBoat, wear, addWear, repair, buyKit, useKit, setLook, rename,
+    get onPlatform() { return onPlatform(); },
     slots: (tier = Y.tier) => slotUse(Y, tier), selectSail, toggleVane, fireSignal, sleepAboard,
     /** Salvage hook (wrecks.js): can the crane bring kg aboard right now? { ok, text }. */
     craneLift(kg = 0) {
@@ -977,7 +1017,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the biggest with everything.
   try {
     const q = new URLSearchParams(location.search).get('yard');
-    if (q) { const all = {}; if (q.includes('full')) for (const k of UP_KEYS) all[k] = UPGRADES[k].levels.length;
+    if (q) { const all = {}, qt = clamp(parseInt(q, 10) || 0, 0, TIERS.length - 1); if (q.includes('full')) for (const k of UP_KEYS) if (partFits(qt, k)) all[k] = UPGRADES[k].levels.length;
       forced = Object.assign(cleanYard({ tier: parseInt(q, 10) || 0, up: all, look: q.includes('full') ? { figure: 1, pattern: 2 } : {} }), { cloth: q.includes('full') ? 3 : 0 }); }
   } catch (e) { /* no URL here */ }
   update(0, 0);

@@ -6,9 +6,10 @@ const rows = await h.ev(async () => {
   const out = [];
   tw.freeze = true;
   const allUp = {}; for (const k of Y.UP_KEYS) allUp[k] = Y.UPGRADES[k].levels.length;
-  for (let tier = 0; tier < 4; tier++) for (const full of [false, true]) {
+  for (let tier = 0; tier < Y.TIERS.length; tier++) for (const full of [false, true]) {
     try {
-      tw.yard.preview({ tier, owned: [0, 1, 2, 3], up: full ? allUp : {}, look: full ? { hull: 2, stripe: 1, bottom: 1, sail: 2, pattern: 2, figure: 1, flag: 1 } : {}, paid: {}, name: full ? 'Sea Otter' : '', cloth: full ? 3 : 0 });
+      const up = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) up[k] = allUp[k];   // (every part made for her)
+      tw.yard.preview({ tier, owned: [0, tier], up: full ? up : {}, look: full ? { hull: 2, stripe: 1, bottom: 1, sail: 2, pattern: 2, figure: 1, flag: 1 } : {}, paid: {}, name: full ? 'Sea Otter' : '', cloth: full ? 3 : 0 });
       tw.player.setMode('helm');
       for (let i = 0; i < 240; i++) { tw.keys.KeyW = i < 60; tw.advance(1 / 60); }
       const b = tw.boat, m = b.debug.model;

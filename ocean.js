@@ -981,20 +981,21 @@ function createWake(scene, ocean) {
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
   const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
-  let n = 0, d = 0, px = 0, pz = 0;
+  let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = width(d);
+    const w = wk === 1 && wl === 1 ? width(d) : wk * width(d / wl);
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = d;
+      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = wl === 1 ? d : d / wl;
     }
     n++;
   }
   return {
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
-    update(t, bx, bz, lx, lz, strength) {
+    update(t, bx, bz, lx, lz, strength, widthK = 1, lengthK = 1) {
+      wk = widthK; wl = lengthK;
       const last = trail[0];
       if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
       if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > WAKE_STEP) {
@@ -1407,7 +1408,7 @@ export function createBoat(scene, ocean, world) {
   // Per-tier handling (shipyard.js). These are the sloop's own numbers: with them every line below computes exactly what it
   // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
   // changes the values, never the code.
-  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1,
+  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8,
     b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1] };
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
@@ -1653,7 +1654,7 @@ export function createBoat(scene, ocean, world) {
       const nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
-      for (const o of TU.probes) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -0.8) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      for (const o of TU.probes) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);
@@ -1785,7 +1786,7 @@ export function createBoat(scene, ocean, world) {
       // Wake and bow spray: more of both with speed, and bigger, wetter spray as the sea gets up.
       bow.set(pos.x + fx * TU.bow, pos.y, pos.z + fz * TU.bow);
       const sp = Math.abs(boat.speed), sea = seaOf(), rough = Math.max(0, sea - 1);
-      wake.update(t, bow.x, bow.z, lx, lz, sstep(0.3, 3.2, sp));
+      wake.update(t, bow.x, bow.z, lx, lz, sstep(0.3, 3.2, sp), TU.wakeW, TU.wakeL);   // (shipyard.js sets wakeW / wakeL for the small boats)
       const slam = Math.max(0, -st.pitchV);
       // The hull in the water (look only): mask, her own waves, the slam foam round the bow.
       syncHull();

@@ -47,7 +47,11 @@ export const ROW_TIERS = [
   { name: 'oars',   pairs: 1, Lo: 3.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 2.3, reach: 0.42, eff: 6,   thrust: 2.9,  c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 1.5,  yawDamp: 1.25, hull: 1,    acc: 1,    turn: 1 },
   { name: 'oars',   pairs: 2, Lo: 4.6, inb: 0.86, blade: 1.25, z: [-1.43, 0.9],             period: 2.9, reach: 0.55, eff: 5,   thrust: 1.5,  c1: 0.22, c2: 0.16, inertia: 1.2, yaw: 0.3,  yawDamp: 0.45, hull: 1.16, acc: 0.78, turn: 0.84 },
   { name: 'sweeps', pairs: 3, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 1.2, 3.9],        period: 3.5, reach: 0.7,  eff: 4,   thrust: 0.85,  c1: 0.16, c2: 0.12, inertia: 0.9, yaw: 0.174, yawDamp: 0.45,  hull: 1.36, acc: 0.6,  turn: 0.68 },
-  { name: 'sweeps', pairs: 4, Lo: 7.8, inb: 1.45, blade: 2,    z: [-1.43, 1.7, 5.6, 9.0],   period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.5, c1: 0.12, c2: 0.1,  inertia: 0.7, yaw: 0.087,  yawDamp: 0.35, hull: 1.55, acc: 0.46, turn: 0.55 },
+  { name: 'sweeps', pairs: 4, Lo: 7.8, inb: 1.45, blade: 2,    z: [-1.43, 1.7, 5.6, 9.0],   period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.5, c1: 0.12, c2: 0.1,  inertia: 0.7, yaw: 0.087,  yawDamp: 0.35, hull: 1.47, acc: 0.42, turn: 0.58 },
+  // the small open boats (tiers 4 and 5) row like the sloop from their own rowlocks (boat.rowGeom), with her stroke scaled by
+  // their tune as before: period x sqrt(hull), thrust x acc, yaw x acc x turn
+  { name: 'oars',   pairs: 1, Lo: 2.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 1.626, reach: 0.42, eff: 6, thrust: 4.35, c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 3.825,  yawDamp: 1.25, hull: 0.5,  acc: 1.5,  turn: 1.7 },
+  { name: 'oars',   pairs: 1, Lo: 2.9, inb: 0.68, blade: 1,    z: [-1.43],                   period: 2.158, reach: 0.42, eff: 6, thrust: 3.77, c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 2.4375, yawDamp: 1.25, hull: 0.88, acc: 1.3,  turn: 1.25 },
 ];
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {
@@ -56,7 +60,7 @@ export function rowTier(boat) {
   for (let i = 0; i < ROW_TIERS.length; i++) { const d = Math.abs(h - ROW_TIERS[i].hull); if (d < bd) { bd = d; best = i; } }
   return best;
 }
-const MAXO = 8;   // most oars (four pairs on the three-masted schooner)
+const MAXO = 8;   // most oars (four pairs on the classic three-master)
 
 export function createRowing({ scene, boat, player, ocean = null, net = null, state = null }) {
   const S = { out: false, k: 0, ph: 0, effort: 0, eP: 0, eS: 0, lastIn: new Array(MAXO).fill(false), drive: 0, thrust: 0, tier: 0 };
@@ -189,7 +193,9 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     // the hull she is: oarlocks just ahead of the helm, at the gunwale
     const cap = boat.debug?.model?.captain, hb = boat.hullShape ? boat.hullShape.b : 1.0;
     const cz = cap ? cap.position.z : -2.15, cy = cap ? cap.position.y : 0.78;
-    const Lo = P.Lo, D = boat.deck && boat.deck.Z && boat.deck.W && boat.deck.Y ? boat.deck : null, near = rootNear();
+    const RG = boat.rowGeom || null;   // a small boat's own rowlocks and oars (shipyard.js): { x, y, z, len }
+    const Lo = RG ? RG.len : P.Lo, D = !RG && boat.deck && boat.deck.Z && boat.deck.W && boat.deck.Y ? boat.deck : null, near = rootNear();
+    const wide = tier && !RG;   // a decked hull's rail; the small open boats row from their own rowlocks like the sloop
     const effP = pup ? 1 : S.eP, effS = pup ? 1 : S.eS;
     boat.group.updateWorldMatrix(true, false);
     for (let i = 0; i < nO; i++) {
@@ -201,16 +207,17 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       tr = sstep(tr);
       const inWater = u < Dr && Math.abs(e) > 0.05;
       const sweep = Math.abs(e) > 0.05 ? 1 : 0.25;            // a light hand keeps them just moving
-      const lz = cz + 0.72 + (P.z[pr] - P.z[0]);              // this oarlock's station
+      let lz = cz + 0.72 + (P.z[pr] - P.z[0]);              // this oarlock's station
       let lx = s * (hb - 0.02), ly = cy + 0.27;
+      if (RG) { lx = s * RG.x; ly = RG.y; lz = RG.z; }
       if (tier && D) { lx = s * (interp(D, D.W, lz) - 0.02); ly = cy + 0.27 + interp(D, D.Y, lz) - interp(D, D.Y, cz + 0.72); }
       locks[i].set(lx, ly, lz);
       // fore-and-aft swing (fit) in a tight canal: the handle goes forward of the lock, so the blade lies further aft and reaches
       // less far out to the side; a blade that still touches roots is lifted and the oar lies along the rail (tuck)
       const swing = fit[i] * 1.7 * P.inb;
       // folded: the oar lies along the gunwale, blade forward
-      const hx = tier ? s * Math.max(0.3, Math.abs(lx) - P.inb) : s * 0.3;
-      const hz = lz - (tier ? 0.62 * P.inb : 0.42) + P.reach * (tr - 0.5) * sweep - swing;
+      const hx = wide ? s * Math.max(0.3, Math.abs(lx) - P.inb) : s * 0.3;
+      const hz = lz - (wide ? 0.62 * P.inb : 0.42) + P.reach * (tr - 0.5) * sweep - swing;
       const lift = inWater ? 0 : 0.11;
       // handle height that puts the blade a hand under water (or just clear of it): blade.y = hy + (lock.y - hy) * Lo / dist
       // the sea surface under the blade, in the boat's frame (she heaves and rolls on the swell; the blades follow the water)

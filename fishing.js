@@ -793,6 +793,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (isBait() && !troll.on && liveHits().n) mean *= 0.7;   // real fish nearby
       mean *= waitFactor(item, { chum: chum.at(bob.x, bob.z), teaser: tk().teaser && teaser.out > 0.5, trolling: troll.on });   // scent, chum, the teaser
       if (BITE_HOOKS.speed) mean *= BITE_HOOKS.speed(bob.x, bob.z);   // a bait ball nearby: the predators are feeding
+      if (boat && boat.biteQuiet) mean *= boat.biteQuiet(bob.x, bob.z);   // shipyard.js: a quiet hull in the shallows (the flats skiff)
     }
     bite.sec = (dbg.fastBite ? 2.6 : bite.none || dbg.noBite ? 9999 : clamp(mean * rand(0.45, 1.4), 2.6, 60)) + extra;
     bite.t = 0; bite.nibbles = 0; bite.nibbling = false; bite.gap = 0; bite.picked = false; bite.fast = dbg.fastBite;

@@ -45,6 +45,7 @@ function world(tier) {
   boat.hullBow = tier ? G.bow - 0.2 : undefined;
   boat.hullShape = tier ? { c: (G.bow - 3.3) / 2, a: (G.bow + 3.3) / 2 + 0.25, b: 1.45 * G.beamK } : undefined;
   boat.deck = tier ? G.deck : null;
+  boat.rowGeom = G.small ? G.locks : undefined;   // the small boats' own rowlocks (shipyard.js sets it in the game)
   const msgs = [];
   const player = { mode: 'helm', say: (text) => msgs.push(text), position: boat.position };
   const row = rowMod.createRowing({ scene, boat, player, ocean });
@@ -56,7 +57,7 @@ function world(tier) {
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function runCanal(tier, Cn) {
   const W = world(tier), { boat: B, row: R, msgs } = W, P = Cn.pts, bowL = RIG[tier].bow;
-  const beam = TIERS[tier].beam, A = (bowL + 3.3) / 2, Bm = beam / 2, cA = (bowL - 3.3) / 2, nO = (R.tier !== undefined ? [1, 2, 3, 4][tier] : 1) * 2;
+  const beam = TIERS[tier].beam, A = (bowL + 3.3) / 2, Bm = beam / 2, cA = (bowL - 3.3) / 2, nO = (R.tier !== undefined ? rowMod.ROW_TIERS[tier].pairs : 1) * 2;
   const fits = Cn.pinch === undefined || Cn.pinch >= MG.BOATS[tier].room;
   const at = (q) => { q = Math.max(0, Math.min(Cn.len, q)); let i = 0; while (i < P.length - 2 && Cn.cum[i + 1] < q) i++; const u = (q - Cn.cum[i]) / Math.max(1e-6, Cn.cum[i + 1] - Cn.cum[i]); return [P[i][0] + (P[i + 1][0] - P[i][0]) * u, P[i][1] + (P[i + 1][1] - P[i][1]) * u]; };
   const along = (x, z) => { let best = 1e9, bs = 0; for (let i = 0; i < P.length - 1; i++) { const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, L2 = dx * dx + dz * dz, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = (ax + dx * u - x) ** 2 + (az + dz * u - z) ** 2; if (d < best) { best = d; bs = Cn.cum[i] + u * Math.sqrt(L2); } } return [bs, Math.sqrt(best)]; };
@@ -93,7 +94,7 @@ function runCanal(tier, Cn) {
     const [sp, off] = along(B.position.x, B.position.z); maxOff = Math.max(maxOff, off); maxS = Math.max(maxS, sp);
     if (fits && sp >= Cn.len - 2.5) { done = true; break; }
     if (sp > lastS + 0.4) { lastS = sp; stuckT = 0; } else if ((stuckT += h) > 60) { stuck = true; break; }
-    const [tx, tz] = at(sp + 7 + 2 * tier), err = wrap(Math.atan2(tx - B.position.x, tz - B.position.z) - B.heading);
+    const [tx, tz] = at(sp + 7 + 2 * (RIG[tier].small ? 0 : tier)), err = wrap(Math.atan2(tx - B.position.x, tz - B.position.z) - B.heading);
     W.step(keys(W, Math.abs(err) < 0.7, err > 0.06, err < -0.06), h); T += h;
     const bump = B.debug.st.bump; if (bump > lastBump + 0.3) hits++; lastBump = bump;
     for (const m of msgs) if (/too narrow/.test(m)) msg = m; msgs.length = 0;
