@@ -127,8 +127,38 @@ const SLOT = { boat: 0, hut: 1, dock: 2, fire: 3, diver: 4 };   // slot 5 is fre
 const WARM = new THREE.Color('#ffb45e'), FIRE = new THREE.Color('#ff8a3a'), COOL = new THREE.Color('#d6ecff');
 const GLASS_OFF = new THREE.Color('#5a4a32'), GLASS_ON = new THREE.Color('#ffd98a');
 
+// Weather (weather.js, through sky.setWeather): overcast greys and darkens the palette, fog and rain pull the haze in,
+// a lightning flash lights the sky for an instant. With everything at 0 the palette is untouched.
+const WX_SKY = ['bg', 'hemiSky', 'sky'], WX_SEA = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep', 'hemiGround'];
+const WX_FLASH = new THREE.Color('#dfe8ff');
+function overcast(c, grey, dark) {
+  const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+  c.r += (l * 0.93 - c.r) * grey; c.g += (l * 0.98 - c.g) * grey; c.b += (l * 1.07 - c.b) * grey;
+  c.multiplyScalar(1 - dark);
+}
+function applyWeather(P, W) {
+  const c = W.cloud, f = W.fog, r = W.rain;
+  if (c > 0) {
+    for (const k of WX_SKY) overcast(P[k], 0.85 * c, 0.4 * c);
+    for (const k of WX_SEA) overcast(P[k], 0.62 * c, 0.36 * c);
+    overcast(P.key, 0.7 * c, 0); overcast(P.foam, 0.4 * c, 0.14 * c); overcast(P.glint, 0.6 * c, 0.3 * c); overcast(P.caustic, 0.5 * c, 0);
+    P.keyI *= 1 - 0.72 * c; P.hemiI *= 1 - 0.22 * c; P.causticK *= 1 - 0.8 * c; P.clarity *= 1 - 0.3 * c;
+    P.sail *= 1 - 0.3 * c; P.stars *= 1 - c; P.skyK = lerp(P.skyK, Math.max(P.skyK, 0.3), c);
+    P.lamp = Math.max(P.lamp, 0.5 * sstep(0.6, 1, c));
+  }
+  if (f > 0 || r > 0) {
+    const l = P.bg.r * 0.3 + P.bg.g * 0.59 + P.bg.b * 0.11, m = 0.55 * f, v = Math.min(1, l * 1.12 + 0.05);   // fog is a paler, flatter grey
+    P.bg.r += (v - P.bg.r) * m; P.bg.g += (v * 1.02 - P.bg.g) * m; P.bg.b += (v * 1.05 - P.bg.b) * m;
+    const k = Math.max(f, 0.8 * r);
+    P.fogNear = lerp(P.fogNear, 4, k); P.fogRange = lerp(P.fogRange, lerp(230, 75, f), k);
+  }
+  if (W.flash > 0) { P.bg.lerp(WX_FLASH, 0.55 * W.flash); P.hemiI += 1.6 * W.flash; P.hemiSky.lerp(WX_FLASH, 0.6 * W.flash); P.foam.lerp(WX_FLASH, 0.3 * W.flash);
+    P.shallow.lerp(WX_FLASH, 0.3 * W.flash); P.mid.lerp(WX_FLASH, 0.3 * W.flash); P.deep.lerp(WX_FLASH, 0.22 * W.flash); }
+}
+
 export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat = null, player = null }) {
   const P = newPalette();
+  const wx = { cloud: 0, rain: 0, fog: 0, flash: 0 };
   const look = ocean?.look, ou = ocean?.uniforms;
   scene.fog = new THREE.Fog(DAY.bg, 200, 900);        // created once: materials compile with fog from the first frame
   if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color(DAY.bg);
@@ -194,7 +224,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`attribute float aLife; varying float vL; uniform float uK;
       void main() { vL = aLife; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = aLife > 0.0 ? (6.0 + 10.0 * aLife) * uK * 60.0 / -mv.z : 0.0; }`,
+        gl_PointSize = aLife > 0.0 ? min((6.0 + 10.0 * aLife) * uK * 60.0 / -mv.z, 46.0) : 0.0; }   // capped: the dive camera is close`,
     fragmentShader: /* glsl */`uniform vec3 uCol; uniform float uK; varying float vL;
       void main() { float d = length(gl_PointCoord - 0.5); if (vL <= 0.0 || d > 0.5) discard;
         gl_FragColor = vec4(uCol * 1.4, (1.0 - d * 2.0) * vL * uK);
@@ -216,11 +246,15 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
 
   const sky = {
     hour: 0, night: 0, isNight: false, lamp: 0, palette: P,
+    weather: wx,
+    /** Weather look: cloud 0..1 (overcast), rain 0..1, fog 0..1, flash 0..1 (lightning). Fields are optional. */
+    setWeather(o) { for (const k in wx) if (Number.isFinite(o[k])) wx[k] = clamp(o[k], 0, 1); },
     update(dt, focus) {
       const hour = state ? state.hour() : 13;
       const t = SHARED.time.value;
       sky.hour = hour;
       paletteAt(hour, P);
+      if (wx.cloud > 0 || wx.fog > 0 || wx.rain > 0 || wx.flash > 0) applyWeather(P, wx);
       const night = nightAt(hour);
       sky.night = night; sky.isNight = state?.isNight ? state.isNight() : night > 0.5; sky.lamp = P.lamp;
       SHARED.night.value = night;

@@ -45,7 +45,7 @@ const CSS = `
 .twg-stats { display: flex; gap: 16px; padding: 7px 0 2px; border-bottom: 1px solid rgba(255,255,255,0.14); padding-bottom: 9px; }
 .twg-stats b { display: block; font-size: 17px; color: #ffd27a; font-variant-numeric: tabular-nums; }
 .twg-stats span { color: #a9cbe0; font-size: 11.5px; }
-.twg-fps { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 60; padding: 4px 10px; border-radius: 8px; pointer-events: none;
+.twg-fps { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 60; padding: 4px 10px; border-radius: 8px; pointer-events: none;
   background: rgba(8,30,46,0.72); color: #eaf7ff; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; display: none; white-space: nowrap; }
 .twg-fps.on { display: block; }
 .twg-fps b { color: #ffd27a; font-weight: 600; }

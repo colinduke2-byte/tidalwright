@@ -1,5 +1,11 @@
 // Tidewright reef life: ambient, NON-catchable reef creatures and underwater atmosphere around the reef.
-//   createReefLife({ scene, world, ocean, anchors, camera }) -> { update(dt, t, playerPos, playerMode), anchors, stats }
+//   createReefLife({ scene, world, ocean, anchors, camera, profile?, features?, centre?, seed? })
+//       -> { update(dt, t, playerPos, playerMode), anchors, stats, root, dispose() }   (home reef: profile 'home')
+//   createReefSites({ scene, world, ocean, camera, budgetMs? })
+//       -> { buildReefFor(zone) for zones.js, update(dt, t, focus) for standalone streaming, collide(p, r),
+//            solidTop(x, z), sites(), measure(), stats }
+//       Outer reefs (atoll outer reef, Lantern Cays): coral from reef.js buildReefFor plus a per-site life profile
+//       (mantas, cleaners, garden eel fields, nurse sharks, parrotfish, spawning), built stepwise and disposed on unload.
 // Nothing here is catchable and nothing touches sealife.js behaviour (it only reuses its mesh builder).
 //
 // Layout of this file:
@@ -15,6 +21,8 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh } from './sealife.js';
+import { buildReefFor } from './reef.js';
+import { ZONES } from './atlas.js';
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -116,7 +124,7 @@ function spread(list, n, gap) {
   return out;
 }
 function validAnchors(a) { return a && Array.isArray(a.heads) && a.heads.length > 0; }
-function normaliseAnchors(a, world) {
+function normaliseAnchors(a, world, centre = null) {
   const out = { heads: [], holes: [], anemones: [], sand: [], ledges: [], caves: [], source: a.source ?? 'reef.js' };
   const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
   const gy = (x, z) => world.groundAt(x, z);
@@ -127,7 +135,7 @@ function normaliseAnchors(a, world) {
   for (const h of a.ledges ?? []) out.ledges.push({ x: num(h.x), y: num(h.y, gy(h.x, h.z)), z: num(h.z), r: clamp(num(h.r, 1.5), 0.5, 6) });
   for (const h of a.caves ?? []) out.caves.push({ x: num(h.x), y: num(h.y, gy(h.x, h.z)), z: num(h.z), r: clamp(num(h.r, 1.5), 0.5, 6) });
   // Prefer anchors near the middle of the reef (where the dive starts), spread apart.
-  const R = world.reef ?? { x: out.heads[0]?.x ?? 0, z: out.heads[0]?.z ?? 0 };
+  const R = centre ?? world.reef ?? { x: out.heads[0]?.x ?? 0, z: out.heads[0]?.z ?? 0 };
   const near = (a, b) => Math.hypot(a.x - R.x, a.z - R.z) - Math.hypot(b.x - R.x, b.z - R.z);
   for (const k of ['heads', 'holes', 'anemones', 'sand', 'ledges', 'caves']) out[k].sort(near);
   // Fill gaps so every system has somewhere to live.
@@ -590,11 +598,13 @@ function createClownfish(scene, A, rng) {
 }
 
 // ---- garden eels in sand patches ---------------------------------------------------------------
-function createGardenEels(scene, A, world, rng) {
+function createGardenEels(scene, A, world, rng, field = null) {
   const cols = [], items = [];
-  for (const s of spread(A.sand, 6, 8)) {
-    const c = { x: s.x, z: s.z, r: Math.min(s.r, 3.6), i0: items.length, i1: 0, shown: false, yaw: 0.6 + (rng() - 0.5) * 0.6 };
-    const want = Math.round(clamp(c.r * 5, 10, 22));
+  // a field (outer reef sites) is one wide colony; otherwise small colonies on the sand patches
+  const patches = field ? [{ x: field.x, z: field.z, r: field.r, big: true }] : spread(A.sand, 6, 8);
+  for (const s of patches) {
+    const c = { x: s.x, z: s.z, r: s.big ? s.r : Math.min(s.r, 3.6), i0: items.length, i1: 0, shown: false, yaw: 0.6 + (rng() - 0.5) * 0.6 };
+    const want = s.big ? Math.round(clamp(c.r * c.r * 0.55, 40, 170)) : Math.round(clamp(c.r * 5, 10, 22));
     for (let tries = 0; tries < want * 20 && items.length - c.i0 < want; tries++) {
       const a = rng() * TAU, rr = Math.sqrt(rng()) * c.r * 0.85, x = c.x + Math.sin(a) * rr, z = c.z + Math.cos(a) * rr;
       let ok = true; for (let j = c.i0; j < items.length; j++) if ((items[j].x - x) ** 2 + (items[j].z - z) ** 2 < 0.16) { ok = false; break; }
@@ -1005,7 +1015,7 @@ function createBumblers(scene, A, world, rng, sp, count, canPuff) {
 function createOctopus(scene, A, world, rng, fx) {
   const R0 = A.heads[0];   // anchors are sorted: the first head is near the middle of the reef
   const morayHoles = spread(A.holes, 12, 5);   // keep out of the morays' holes
-  const dens = spread(A.holes.filter((h) => !morayHoles.includes(h)), 12, 4).map((h) => ({ x: h.x + h.nx * 0.7, z: h.z + h.nz * 0.7, r: 0.6 }))
+  const dens = spread(A.holes.filter((h) => !morayHoles.includes(h)), 12, 4).map((h) => ({ x: h.x + h.nx * 0.7, z: h.z + h.nz * 0.7, r: 0.6, hx: h.x, hz: h.z }))
     .concat(A.caves.map((c) => ({ x: c.x + (c.nx ?? 0) * 0.5, z: c.z + (c.nz ?? 0) * 0.5, r: 1 })), A.ledges)
     .filter((d) => Math.hypot(d.x - R0.x, d.z - R0.z) < 40);
   if (!dens.length) dens.push({ x: R0.x + R0.r + 0.5, z: R0.z, r: 1 });
@@ -1125,11 +1135,18 @@ function createOctopus(scene, A, world, rng, fx) {
       if (o.mode === 'crawl' && !sn) target.lerp(cCoral, 0.4);
       if (night > 0.5 && o.mode === 'crawl') target.lerp(cHunt, 0.6);
       o.alarm = Math.max(0, o.alarm - dt * 0.5);
+      // at home in its den with a diver hovering close: it pours itself back into the crevice until things are quiet
+      const hideT = o.mode === 'den' && F.din && (dd < 2.6 || (dd < 4.5 && closing > 0.4)) ? 1 : 0;
+      if (hideT) o.hideHold = 4; else o.hideHold = Math.max(0, (o.hideHold ?? 0) - dt);
+      o.hide = (o.hide ?? 0) + (((hideT || o.hideHold > 0) && o.mode === 'den' ? 1 : 0) - (o.hide ?? 0)) * lerpK(hideT ? 2.5 : 0.6, dt);
+      if (o.hide > 0.3) target.lerp(cDark, 0.3);
       if (o.alarm > 0) target.copy(o.alarm > 0.8 ? cPale : cDark);
       U.uCol.value.lerp(target, lerpK(o.alarm > 0 ? 8 : 1.2, dt));
       U.uMottle.value += ((o.mode === 'jet' ? 0.1 : sn > 0.5 ? 0.35 : 0.75) - U.uMottle.value) * lerpK(2, dt);
       U.uWalk.value = o.walk; U.uJet.value = o.jet; U.uCurl.value = o.curl * (1 - o.jet); U.uGait.value = o.gait;
-      mesh.position.set(o.x, o.y, o.z); mesh.rotation.set(o.pitch * o.jet * -0.6, o.yaw, 0, 'YXZ');
+      const dn = dens[o.den], hk = o.hide ?? 0;
+      mesh.position.set(o.x + (dn && dn.hx != null ? (dn.hx - o.x) * 0.8 * hk : 0), o.y - 0.12 * hk, o.z + (dn && dn.hz != null ? (dn.hz - o.z) * 0.8 * hk : 0));
+      mesh.scale.setScalar(1.35 * (1 - 0.72 * hk)); mesh.rotation.set(o.pitch * o.jet * -0.6, o.yaw, 0, 'YXZ');
       mesh.visible = nearFocus(F, o.x, o.z, F.close ? R_NEAR + 10 : 0) && inView(F, o.x, o.y, o.z, 1.5);
       lastD.ok = true; lastD.x = o.x; lastD.z = o.z;
     },
@@ -1160,7 +1177,7 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
       for (let i = 0; i < count; i++) {
         const t = st[i];
         const gy = world.groundAt(t.x, t.z);
-        t.timer -= dt; t.air -= dt;
+        t.timer -= dt; t.air -= dt; if (t.lookCool > 0) t.lookCool -= dt;
         const dd = diverDist(F, t.x, t.y, t.z);
         let tx = t.h.x, ty = t.h.y + 0.9, tz = t.h.z, sp = 0.55, stroke = 1, pitchT = 0;
         if (t.mode !== 'rise' && t.mode !== 'breathe' && t.air <= 0 && night < 0.5) { t.mode = 'rise'; }
@@ -1175,6 +1192,9 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
           case 'graze': {
             tx = t.h.x + Math.sin(F.t * 0.2 + i) * t.h.r * 0.5; tz = t.h.z + Math.cos(F.t * 0.2 + i) * t.h.r * 0.5;
             ty = t.h.y + 0.35 + Math.max(0, Math.sin(F.t * 1.7 + i)) * 0.12; sp = 0.08; stroke = 0.3; pitchT = -0.35;   // nose down, pecking
+            // a quiet diver close by: it lifts its head and looks for a few seconds, then goes back to grazing
+            if (F.din && dd < 6 && F.dsp < 1.2 && !(t.look > 0) && !(t.lookCool > 0)) { t.look = 3 + rnd() * 2; t.lookCool = 14 + rnd() * 10; }
+            if (t.look > 0) { t.look -= dt; pitchT = 0.35; sp = 0; stroke = 0.15; tx = t.x + (F.dx - t.x) * 0.2; tz = t.z + (F.dz - t.z) * 0.2; }
             if (t.timer <= 0) { t.h = nextHead(t, rnd); t.mode = 'travel'; }
             break;
           }
@@ -1199,7 +1219,7 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
         if (dd < 3.5 && t.mode !== 'sleep') { const l = Math.max(dd, 0.1); tx = t.x + (t.x - F.dx) / l * 4; tz = t.z + (t.z - F.dz) / l * 4; sp = 0.9; stroke = 1; if (t.mode === 'graze') { t.mode = 'travel'; t.h = nextHead(t, rnd); } }
         const dx = tx - t.x, dz = tz - t.z, l = Math.hypot(dx, dz);
         const oldYaw = t.yaw;
-        if (l > 0.2 && sp > 0) t.yaw = turnTo(t.yaw, Math.atan2(dx, dz), dt * 0.6);
+        if (l > 0.2 && (sp > 0 || t.look > 0)) t.yaw = turnTo(t.yaw, Math.atan2(dx, dz), dt * (t.look > 0 ? 1.2 : 0.6));
         t.speed += (sp - t.speed) * lerpK(0.8, dt);
         t.x += Math.sin(t.yaw) * t.speed * dt; t.z += Math.cos(t.yaw) * t.speed * dt;
         const vy = clamp((ty - t.y) * 0.8, -0.5, 0.6);
@@ -1282,6 +1302,276 @@ function createRays(scene, A, world, rng, fx, count = 2) {
   };
 }
 
+// ---- reef personalities: extra visitors at the outer reef sites and the home reef ----------------------------
+// Parrotfish: green and rose, beaks for scraping coral. They graze head to head and leave little clouds of white sand.
+const SP_PARROT = {
+  id: 'reef-parrotfish', name: 'Parrotfish', family: 'bony', length: 0.55, show: 1.25, detail: 1,
+  body: { at: [0, 0.06, 0.2, 0.45, 0.72, 0.9, 1], depth: [0.1, 0.2, 0.31, 0.32, 0.22, 0.12, 0.1], width: [0.07, 0.12, 0.16, 0.15, 0.09, 0.05, 0.04], belly: 0.5 },
+  tail: { kind: 'lunate', len: 0.18, span: 0.34 },
+  fins: [
+    { t: 'dorsal', at: 0.3, root: 0.5, h: 0.07, sweep: 0.3, shape: 'round' },
+    { t: 'pectoral', at: 0.28, root: 0.06, h: 0.12, sweep: 0.5, elev: 0, shape: 'round', flap: 1 },
+    { t: 'anal', at: 0.68, root: 0.18, h: 0.06, sweep: 0.4, shape: 'round' },
+    { t: 'pelvic', at: 0.33, root: 0.04, h: 0.05, sweep: 0.6, elev: -40 },
+  ],
+  eye: { at: 0.1, r: 0.03, ang: 25, col: '#f0b030' },
+  color: { dorsal: '#2c9c86', flank: '#3fc4a6', belly: '#9ee6c8', line: [-0.25, 0.3, 0.15], fin: '#ff8fb0', tip: ['#4fb0ff', 0.7],
+    bars: { s: [0.04, 0.12], n: 2, w: 0.25, h: [-0.4, 0.5], col: '#ff9fbf' } },
+  swim: { mode: 'lateral', freq: 1.6, amp: 0.05, waves: 0.7, head: 0.01, start: 0.55, pow: 1.5, flap: [0.9, 0, 0, 1.6] },
+};
+// Nurse shark: tawny, blunt-headed, small eyes; spends the day piled under ledges, pumping water over its gills.
+const SP_NURSE = {
+  id: 'reef-nurse', name: 'Nurse shark', family: 'shark', length: 2.3, show: 1, detail: 1,
+  body: { at: [0, 0.05, 0.2, 0.4, 0.6, 0.78, 1], depth: [0.05, 0.08, 0.12, 0.13, 0.1, 0.06, 0.04], width: [0.09, 0.13, 0.16, 0.15, 0.1, 0.05, 0.03], belly: 0.3, sq: 2.4 },
+  tail: { kind: 'heterocercal', len: 0.27, span: 0.2, lower: 0.25 },
+  fins: [
+    { t: 'dorsal', at: 0.55, root: 0.09, h: 0.07, sweep: 0.5, shape: 'round' },
+    { t: 'dorsal', at: 0.68, root: 0.07, h: 0.055, sweep: 0.5, shape: 'round' },
+    { t: 'anal', at: 0.7, root: 0.06, h: 0.04, sweep: 0.5, shape: 'round' },
+    { t: 'pectoral', at: 0.22, root: 0.09, h: 0.13, sweep: 0.6, elev: -10, shape: 'round', flap: 1 },
+    { t: 'pelvic', at: 0.5, root: 0.06, h: 0.06, sweep: 0.6, elev: -20, shape: 'round' },
+  ],
+  eye: { at: 0.07, r: 0.008, ang: 40, col: '#3a3220' },
+  color: { dorsal: '#8a6a3e', flank: '#a07e4e', belly: '#d8c4a0', line: [-0.3, 0.1, 0.1], fin: '#86663c' },
+  swim: { mode: 'lateral', freq: 0.5, amp: 0.1, waves: 0.75, head: 0.03, start: 0.25, pow: 1.4, flap: [0.1, 0, 0, 0.5] },
+};
+const SP_CLEANER_COLS = [C('#3fa8ff'), C('#2b6fe0'), C('#8fd8ff')];
+
+// parrotfish graze heads; puffs of sand behind them; asleep in a crevice at night
+function createParrotfish(scene, A, world, rng, fx, count = 4) {
+  const n = Math.max(1, Math.min(count, A.heads.length * 2));
+  const mesh = buildSpeciesMesh(SP_PARROT, n);
+  mesh.name = 'reeflife-parrotfish'; mesh.castShadow = false;
+  for (let i = 0; i < n; i++) writeHidden(mesh.instanceMatrix.array, i * 16);
+  scene.add(mesh);
+  const swim = mesh.geometry.getAttribute('aSwim'), sw = swim.array, arr = mesh.instanceMatrix.array;
+  const heads = spread(A.heads, 12, 4), beds = A.holes.concat(A.caves, A.ledges);
+  const st = [];
+  for (let i = 0; i < n; i++) {
+    const h = heads[i % heads.length];
+    st.push({ x: h.x + h.r, y: h.y + 0.6, z: h.z, yaw: rng() * TAU, pitch: 0, speed: 0.4, mode: 'swim', h, timer: rng() * 4, tx: h.x, ty: h.y, tz: h.z, poop: 8 + rng() * 20, s: 0.85 + rng() * 0.45, flee: 0, bed: beds[i % Math.max(1, beds.length)] });
+    sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
+  }
+  function biteSpot(p, rnd) { const h = p.h, a = rnd() * TAU, r = h.r * (0.3 + rnd() * 0.6), x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r; p.tx = x; p.tz = z; p.ty = Math.min(world.groundAt(x, z), h.y) + 0.22; }
+  return {
+    mesh, count: n, state: st,
+    update(F, rnd) {
+      let any = false;
+      const dt = F.dt, night = sstep(0.45, 0.75, F.night);
+      for (let i = 0; i < n; i++) {
+        const p = st[i], dd = diverDist(F, p.x, p.y, p.z);
+        p.timer -= dt; p.flee = Math.max(0, p.flee - dt);
+        if (dd < 3.2 + F.dsp * 1.2 && F.dsp > 0.9 && p.flee <= 0) { p.flee = 3; const l = Math.max(dd, 0.1); p.tx = p.x + (p.x - F.dx) / l * 6; p.tz = p.z + (p.z - F.dz) / l * 6; p.ty = p.y + 0.5; p.mode = 'swim'; p.timer = 3; }
+        let sp = 0.5, flap = 1, pitchT = 0;
+        if (night > 0.5 && p.bed && p.flee <= 0) {   // tuck into a crevice for the night
+          p.tx = p.bed.x + (p.bed.nx ?? 0) * 0.4; p.tz = p.bed.z + (p.bed.nz ?? 0) * 0.4; p.ty = (p.bed.y ?? world.groundAt(p.tx, p.tz)) + 0.15; sp = 0.3; flap = 0.3;
+          if (Math.hypot(p.tx - p.x, p.tz - p.z) < 0.4) { sp = 0; flap = 0.08; }
+          p.mode = 'sleep';
+        } else if (p.mode === 'sleep') { p.mode = 'swim'; p.timer = 0; }
+        else if (p.flee > 0) { sp = 2.2; flap = 2; }
+        else if (p.mode === 'swim') {
+          if (p.timer <= 0 || Math.hypot(p.tx - p.x, p.tz - p.z) < 0.5) {
+            if (Math.hypot(p.h.x - p.x, p.h.z - p.z) < p.h.r + 1.5 && rnd() < 0.7) { p.mode = 'bite'; biteSpot(p, rnd); p.timer = 2 + rnd() * 3; }
+            else { if (rnd() < 0.4) p.h = heads[(rnd() * heads.length) | 0]; const a = rnd() * TAU; p.tx = p.h.x + Math.sin(a) * p.h.r; p.tz = p.h.z + Math.cos(a) * p.h.r; p.ty = p.h.y + 0.5 + rnd() * 0.8; p.timer = 4 + rnd() * 4; }
+          }
+        } else if (p.mode === 'bite') {   // nose down on the coral, short scraping jerks
+          const d = Math.hypot(p.tx - p.x, p.tz - p.z); sp = d > 0.35 ? 0.4 : 0.02; pitchT = 0.55; flap = 0.6;
+          if (d < 0.35) { const j = Math.max(0, Math.sin(F.t * 9 + i)) * 0.03; p.x -= Math.sin(p.yaw) * j; p.z -= Math.cos(p.yaw) * j; }
+          if (p.timer <= 0) {
+            p.mode = 'swim'; p.timer = 1.5 + rnd() * 2; const a = rnd() * TAU; p.tx = p.x + Math.sin(a) * 3; p.tz = p.z + Math.cos(a) * 3; p.ty = p.y + 0.5;
+            p.poop -= 1;
+            if (p.poop <= 0 && F.close && nearFocus(F, p.x, p.z, R_NEAR)) { p.poop = 3 + rnd() * 4; fx.puff(p.x - Math.sin(p.yaw) * 0.4, p.y - 0.05, p.z - Math.cos(p.yaw) * 0.4, 0.35, 3); }
+          }
+        }
+        const dx = p.tx - p.x, dz = p.tz - p.z, l = Math.hypot(dx, dz);
+        if (l > 0.05 && sp > 0.01) p.yaw = turnTo(p.yaw, Math.atan2(dx, dz), dt * (p.flee > 0 ? 6 : 2.2));
+        p.speed += (sp - p.speed) * lerpK(2.5, dt);
+        p.x += Math.sin(p.yaw) * p.speed * dt; p.z += Math.cos(p.yaw) * p.speed * dt;
+        const gy = world.groundAt(p.x, p.z), vy = clamp((p.ty - p.y) * 1.2, -0.6, 0.6);
+        p.y = clamp(p.y + vy * dt, gy + 0.18, -0.4);
+        p.pitch += ((pitchT || clamp(vy * 0.6, -0.5, 0.5)) - p.pitch) * lerpK(3, dt);
+        sw[i * 2] += dt * TAU * SP_PARROT.swim.freq * (0.4 + flap * 0.8); sw[i * 2 + 1] = flap;
+        const vis = nearFocus(F, p.x, p.z, F.close ? R_NEAR + 16 : 0) && inView(F, p.x, p.y, p.z, 1);
+        if (vis) { any = true; writeTRS(arr, i * 16, p.x, p.y, p.z, p.yaw, p.pitch, 0, p.s); } else writeHidden(arr, i * 16);
+      }
+      mesh.visible = any;
+      mesh.instanceMatrix.needsUpdate = true; swim.needsUpdate = true;
+    },
+  };
+}
+
+// mantas circling a cleaning station; one at a time hangs over it while the cleaner wrasse pick it over
+function createMantas(scene, S, world, rng, fx, count = 3) {
+  const sp = SPECIES.find((s) => s.id === 'manta');
+  const mesh = buildSpeciesMesh(sp, count);
+  mesh.name = 'reeflife-manta'; mesh.castShadow = true;
+  scene.add(mesh);
+  const swim = mesh.geometry.getAttribute('aSwim'), sw = swim.array, arr = mesh.instanceMatrix.array;
+  const st = [];
+  for (let i = 0; i < count; i++) {
+    const a = i / count * TAU, R0 = 6 + i * 1.8;
+    st.push({ a, R0, x: S.x + Math.sin(a) * R0, y: S.y + 2 + i * 0.7, z: S.z + Math.cos(a) * R0, yaw: a + Math.PI / 2, pitch: 0, roll: 0, speed: 1.1, mode: 'circle', timer: 6 + rng() * 10 + i * 7, dir: i & 1 ? -1 : 1, s: 0.85 + rng() * 0.3, flap: 1, away: 0 });
+    sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
+  }
+  S.client = -1; S.cx = S.x; S.cy = S.y; S.cz = S.z; S.cyaw = 0;
+  const top = S.y;
+  return {
+    mesh, count, state: st, station: S,
+    update(F, rnd) {
+      let any = false;
+      const dt = F.dt;
+      for (let i = 0; i < count; i++) {
+        const m = st[i], dd = diverDist(F, m.x, m.y, m.z);
+        m.timer -= dt;
+        // a diver charging at them: wheel away and stay off for a while (they come back when it is calm)
+        if (dd < 4.5 && F.dsp > 1.4 && m.mode !== 'away') { m.mode = 'away'; m.timer = 10 + rnd() * 6; if (S.client === i) S.client = -1; const l = Math.max(dd, 0.1); m.ax = (m.x - F.dx) / l; m.az = (m.z - F.dz) / l; }
+        let tx, ty, tz, spd = 1.1, flap = 1;
+        if (m.mode === 'circle') {
+          m.a += m.dir * dt * (spd / m.R0);
+          tx = S.x + Math.sin(m.a) * m.R0; tz = S.z + Math.cos(m.a) * m.R0; ty = top + 2 + Math.sin(F.t * 0.21 + i * 2) * 1.2 + i * 0.6;
+          if (m.timer <= 0) {
+            if (S.client < 0 && rnd() < 0.6) { m.mode = 'hover'; m.timer = 9 + rnd() * 8; S.client = i; }
+            else if (F.din && dd < 14 && F.dsp < 0.8 && rnd() < 0.5) { m.mode = 'pass'; m.timer = 8; }   // curious: a slow pass over a calm diver
+            else m.timer = 6 + rnd() * 8;
+          }
+        } else if (m.mode === 'hover') {   // hanging over the bommie, wings barely moving
+          tx = S.x + Math.sin(F.t * 0.15 + i) * 0.6; tz = S.z + Math.cos(F.t * 0.13 + i) * 0.6; ty = top + 1.35; spd = 0.25; flap = 0.35;
+          if (m.timer <= 0) { m.mode = 'circle'; m.timer = 10 + rnd() * 12; S.client = -1; m.a = Math.atan2(m.x - S.x, m.z - S.z); }
+        } else if (m.mode === 'pass') {
+          tx = F.dx + Math.sin(m.yaw) * 2; tz = F.dz + Math.cos(m.yaw) * 2; ty = Math.min(F.dy + 2.2, -1.2); spd = 0.9; flap = 0.7;
+          if (m.timer <= 0 || !F.din || F.dsp > 1.4) { m.mode = 'circle'; m.timer = 12 + rnd() * 10; m.a = Math.atan2(m.x - S.x, m.z - S.z); }
+        } else {   // away
+          tx = m.x + m.ax * 6; tz = m.z + m.az * 6; ty = top + 4; spd = 2.2; flap = 1.6;
+          if (Math.hypot(m.x - S.x, m.z - S.z) > 22) { m.ax = -m.ax * 0.3; m.az = -m.az * 0.3; }
+          if (m.timer <= 0) { m.mode = 'circle'; m.timer = 8 + rnd() * 8; m.a = Math.atan2(m.x - S.x, m.z - S.z); }
+        }
+        const dx = tx - m.x, dz = tz - m.z, l = Math.hypot(dx, dz), oy = m.yaw;
+        if (l > 0.15) m.yaw = turnTo(m.yaw, Math.atan2(dx, dz), dt * (m.mode === 'away' ? 1.4 : 0.7));
+        m.speed += ((m.mode === 'hover' ? Math.min(spd, l * 0.5) : spd) - m.speed) * lerpK(0.8, dt);
+        m.x += Math.sin(m.yaw) * m.speed * dt; m.z += Math.cos(m.yaw) * m.speed * dt;
+        const gy = world.groundAt(m.x, m.z), vy = clamp((ty - m.y) * 0.6, -0.6, 0.6);
+        m.y = clamp(m.y + vy * dt, gy + 1.0, -1.0);
+        m.pitch += (Math.atan2(vy, Math.max(m.speed, 0.3)) * 0.7 - m.pitch) * lerpK(1.5, dt);
+        m.roll += (clamp(-wrapA(m.yaw - oy) / Math.max(dt, 1e-4) * 0.9, -0.6, 0.6) - m.roll) * lerpK(1.5, dt);
+        m.flap += (flap - m.flap) * lerpK(1, dt);
+        sw[i * 2] += dt * TAU * sp.swim.freq * (0.3 + m.flap * 0.8); sw[i * 2 + 1] = m.flap;
+        if (S.client === i) { S.cx = m.x; S.cy = m.y; S.cz = m.z; S.cyaw = m.yaw; }
+        const vis = nearFocus(F, m.x, m.z, R_FAR) && inView(F, m.x, m.y, m.z, 3);
+        if (vis) { any = true; writeTRS(arr, i * 16, m.x, m.y, m.z, m.yaw, -m.pitch, m.roll, m.s * (1 + (F.boost - 1) * 0.25)); } else writeHidden(arr, i * 16);
+      }
+      mesh.visible = any;
+      mesh.instanceMatrix.needsUpdate = true; swim.needsUpdate = true;
+    },
+  };
+}
+function createCleaners(scene, S, rng, n = 14) {
+  const mat = lifeMat('cleaner', { vert: `float rlPh = uTime * 22.0 + dot(instanceMatrix[3].xyz, vec3(3.1, 5.3, 1.7));
+      transformed.x += sin(rlPh - position.z * 5.0) * 0.16 * aP.x;` });
+  const mesh = makeInstanced(tinyFishGeo(), mat, n, 'cleaner', { colors: true });
+  scene.add(mesh);
+  const arr = mesh.instanceMatrix.array, P = new Float32Array(n * 3), T = new Float32Array(n * 3), Y = new Float32Array(n), tm = new Float32Array(n);
+  for (let i = 0; i < n; i++) { P[i * 3] = S.x; P[i * 3 + 1] = S.y + 0.3; P[i * 3 + 2] = S.z; tm[i] = rng(); Y[i] = rng() * TAU; mesh.setColorAt(i, SP_CLEANER_COLS[i % 3]); }
+  mesh.instanceColor.needsUpdate = true;
+  return {
+    mesh, count: n,
+    update(F, rnd) {
+      const vis = F.close && nearFocus(F, S.x, S.z, R_NEAR + 10) && inView(F, S.x, S.y + 1, S.z, 6);
+      mesh.visible = vis; if (!vis) return;
+      const dt = F.dt, busy = S.client >= 0 && Math.hypot(S.cx - S.x, S.cz - S.z) < 3 && S.cy - S.y < 2.5;
+      for (let i = 0; i < n; i++) {
+        const k = i * 3; tm[i] -= dt;
+        if (tm[i] <= 0) {   // hop to a new spot: on the client's underside, or over the bommie top
+          tm[i] = 0.3 + rnd() * 0.9;
+          if (busy && i < n - 3) { const a = rnd() * TAU, r = rnd() * 1.1; T[k] = S.cx + Math.sin(a) * r; T[k + 1] = S.cy - 0.22; T[k + 2] = S.cz + Math.cos(a) * r * 0.8; }
+          else { const a = rnd() * TAU, r = rnd() * S.r * 0.6; T[k] = S.x + Math.sin(a) * r; T[k + 1] = S.y + 0.25 + rnd() * 0.5; T[k + 2] = S.z + Math.cos(a) * r; }
+        }
+        const kk = lerpK(6, dt), mx = (T[k] - P[k]) * kk, my = (T[k + 1] - P[k + 1]) * kk, mz = (T[k + 2] - P[k + 2]) * kk;
+        P[k] += mx; P[k + 1] += my; P[k + 2] += mz;
+        if (Math.hypot(mx, mz) > dt * 0.1) Y[i] = turnTo(Y[i], Math.atan2(mx, mz), dt * 10);
+        writeTRS(arr, i * 16, P[k], P[k + 1], P[k + 2], Y[i], 0, 0, 0.09);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+// nurse sharks resting under ledges; now and then one gets up for a slow lap, more often at night
+function createNurseSharks(scene, rests, world, rng, fx) {
+  const n = Math.min(3, rests.length);
+  const mesh = buildSpeciesMesh(SP_NURSE, Math.max(1, n));
+  mesh.name = 'reeflife-nurseshark'; mesh.castShadow = true;
+  for (let i = 0; i < mesh.count; i++) writeHidden(mesh.instanceMatrix.array, i * 16);
+  scene.add(mesh);
+  const swim = mesh.geometry.getAttribute('aSwim'), sw = swim.array, arr = mesh.instanceMatrix.array;
+  const st = [];
+  for (let i = 0; i < n; i++) {
+    const r = rests[i];
+    st.push({ r, x: r.x, y: r.y + 0.12, z: r.z, yaw: r.yaw, pitch: 0, speed: 0, mode: 'rest', timer: 30 + rng() * 60 + i * 25, s: 0.85 + rng() * 0.3, flap: 0.15, lap: 0, cx: r.x, cz: r.z });
+    sw[i * 2] = rng() * TAU;
+  }
+  return {
+    mesh, count: n, state: st,
+    update(F, rnd) {
+      let any = false;
+      const dt = F.dt, night = sstep(0.4, 0.8, F.night);
+      for (let i = 0; i < n; i++) {
+        const s = st[i], dd = diverDist(F, s.x, s.y, s.z);
+        s.timer -= dt * (1 + 2 * night);
+        if (s.mode === 'rest' && (dd < 1.4 || (dd < 3 && F.dsp > 1.3))) {   // poked or charged: off it goes, with a puff of sand
+          s.mode = 'lap'; s.timer = 25 + rnd() * 15; s.lap = Math.atan2(s.x - F.dx, s.z - F.dz); s.cx = s.r.x; s.cz = s.r.z; fx.puff(s.x, s.r.y + 0.05, s.z, 1.0, 4);
+        } else if (s.mode === 'rest' && s.timer <= 0) { s.mode = 'lap'; s.timer = 20 + rnd() * 25; s.lap = s.yaw; s.cx = s.r.x; s.cz = s.r.z; fx.puff(s.x, s.r.y + 0.05, s.z, 0.8, 3); }
+        let tx = s.r.x, tz = s.r.z, ty = s.r.y + 0.12, sp = 0, flap = 0.12;
+        if (s.mode === 'lap') {   // a lazy loop around the ledges, low over the sand
+          s.lap += dt * 0.09; tx = s.cx + Math.sin(s.lap) * 12; tz = s.cz + Math.cos(s.lap) * 12; ty = world.groundAt(tx, tz) + 0.6; sp = 0.7; flap = 0.9;
+          if (s.timer <= 0) s.mode = 'return';
+        } else if (s.mode === 'return') {
+          sp = 0.55; flap = 0.7; ty = s.r.y + 0.25;
+          if (Math.hypot(tx - s.x, tz - s.z) < 0.6) { s.mode = 'settle'; s.timer = 2.5; }
+        } else if (s.mode === 'settle') {
+          sp = 0.12; flap = 0.4; s.yaw = turnTo(s.yaw, s.r.yaw, dt * 0.8);
+          if (s.timer <= 0) { s.mode = 'rest'; s.timer = 60 + rnd() * 90; fx.puff(s.x, s.r.y + 0.04, s.z, 0.7, 2); }
+        }
+        if (s.mode !== 'rest' && s.mode !== 'settle') { const dx = tx - s.x, dz = tz - s.z; if (Math.hypot(dx, dz) > 0.2) s.yaw = turnTo(s.yaw, Math.atan2(dx, dz), dt * 0.9); }
+        s.speed += (sp - s.speed) * lerpK(1, dt);
+        s.x += Math.sin(s.yaw) * s.speed * dt; s.z += Math.cos(s.yaw) * s.speed * dt;
+        const gy = world.groundAt(s.x, s.z), vy = clamp((ty - s.y) * 0.8, -0.4, 0.4);
+        s.y = Math.max(s.y + vy * dt, gy + 0.1);
+        s.pitch += (Math.atan2(vy, Math.max(s.speed, 0.3)) * 0.5 - s.pitch) * lerpK(1.5, dt);
+        s.flap += (flap - s.flap) * lerpK(1, dt);
+        sw[i * 2] += dt * TAU * SP_NURSE.swim.freq * (0.25 + s.flap); sw[i * 2 + 1] = s.flap;
+        const vis = nearFocus(F, s.x, s.z, R_FAR) && inView(F, s.x, s.y, s.z, 1.6);
+        // resting: the body swells a little with each gill pump
+        const pump = s.mode === 'rest' ? 1 + 0.025 * Math.sin(F.t * 1.6 + i * 2) : 1;
+        if (vis) { any = true; writeTRS(arr, i * 16, s.x, s.y, s.z, s.yaw, -s.pitch, 0, s.s, s.s * pump, s.s); } else writeHidden(arr, i * 16);
+      }
+      mesh.visible = any;
+      mesh.instanceMatrix.needsUpdate = true; swim.needsUpdate = true;
+    },
+  };
+}
+
+// coral spawning: on warm nights the corals near the diver let go of slow pink and cream bundles that drift up
+function createSpawning(A, fx, rng, strength = 1, phase = 0) {
+  let acc = 0;
+  const heads = A.heads;
+  return {
+    update(F) {
+      const night = sstep(0.55, 0.85, F.night);
+      if (night <= 0 || !F.din || !heads.length) return;
+      // it comes and goes through the night, a little differently on every reef
+      const k = night * strength * Math.max(0, Math.sin(F.t * 0.011 + phase));
+      acc += F.dt * k * 7;
+      while (acc > 1) {
+        acc -= 1;
+        const h = heads[(rng() * Math.min(heads.length, 24)) | 0];
+        if ((h.x - F.dx) ** 2 + (h.z - F.dz) ** 2 > 22 * 22) continue;
+        const a = rng() * TAU, r = rng() * h.r;
+        fx.bundle(h.x + Math.sin(a) * r, h.y + 0.1, h.z + Math.cos(a) * r);
+      }
+    },
+  };
+}
+
 // ---- particles: bubbles, sand puffs, ink -------------------------------------------------------------------
 function createParticles(scene, A, world, rng) {
   const N = 640;
@@ -1334,6 +1624,7 @@ function createParticles(scene, A, world, rng) {
     },
     ink(x, y, z) { for (let k = 0; k < 9; k++) spawn(2, x + (rng() - 0.5) * 0.3, y + (rng() - 0.5) * 0.2, z + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.5, (rng() - 0.3) * 0.25, (rng() - 0.5) * 0.5, 7 + rng() * 3, 0.35, 2.0 + rng() * 0.8, 0.05, 0.04, 0.07, 0.85); },
     ripple(x, z) { spawn(1, x, -0.15, z, 0, 0, 0, 1.2, 0.2, 0.8, 0.95, 0.98, 1, 0.35); },
+    bundle(x, y, z) { const pk = rng() < 0.6; spawn(3, x, y, z, (rng() - 0.5) * 0.05, 0.05 + rng() * 0.05, (rng() - 0.5) * 0.05, 40 + rng() * 20, 0.05 + rng() * 0.03, 0.07, pk ? 1 : 1, pk ? 0.55 : 0.92, pk ? 0.72 : 0.78, 0.95); },
     update(F) {
       const dt = F.dt;
       // bubble streams from crevices near the view (seen best underwater)
@@ -1352,12 +1643,13 @@ function createParticles(scene, A, world, rng) {
         const k = i * 3;
         if (age[i] >= life[i] || (kind[i] === 0 && P[k + 1] > -0.08)) { life[i] = 0; alive--; size[i] = 0; pos[k + 1] = -9999; continue; }
         const u = age[i] / life[i];
-        if (kind[i] === 0) { V[k + 1] = Math.min(V[k + 1] + dt * 0.5, 1.2); P[k] += Math.sin(age[i] * 7 + wob[i]) * 0.12 * dt; P[k + 2] += Math.cos(age[i] * 6 + wob[i]) * 0.12 * dt; }
+        if (kind[i] === 3) { V[k + 1] = Math.min(V[k + 1] + dt * 0.02, 0.16); P[k] += Math.sin(age[i] * 1.3 + wob[i]) * 0.05 * dt; P[k + 2] += Math.cos(age[i] * 1.1 + wob[i]) * 0.05 * dt; if (P[k + 1] > -0.1) life[i] = age[i]; }
+        else if (kind[i] === 0) { V[k + 1] = Math.min(V[k + 1] + dt * 0.5, 1.2); P[k] += Math.sin(age[i] * 7 + wob[i]) * 0.12 * dt; P[k + 2] += Math.cos(age[i] * 6 + wob[i]) * 0.12 * dt; }
         else { const dr = Math.exp(-(kind[i] === 2 ? 0.8 : 2.2) * dt); V[k] *= dr; V[k + 2] *= dr; V[k + 1] = V[k + 1] * dr - (kind[i] === 1 ? 0.12 : 0.01) * dt; }
         P[k] += V[k] * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += V[k + 2] * dt;
         pos[k] = P[k]; pos[k + 1] = P[k + 1]; pos[k + 2] = P[k + 2];
-        size[i] = kind[i] === 0 ? s0[i] * (1 + (P[k + 1] < 0 ? -P[k + 1] * -0.02 + 0.3 * u : 0)) : s0[i] + (s1[i] - s0[i]) * Math.sqrt(u);
-        col[i * 4 + 3] = a0[i] * (kind[i] === 0 ? 1 : (1 - u) * (1 - u));
+        size[i] = kind[i] === 3 ? s0[i] : kind[i] === 0 ? s0[i] * (1 + (P[k + 1] < 0 ? -P[k + 1] * -0.02 + 0.3 * u : 0)) : s0[i] + (s1[i] - s0[i]) * Math.sqrt(u);
+        col[i * 4 + 3] = a0[i] * (kind[i] === 0 ? 1 : kind[i] === 3 ? Math.min(1, (1 - u) * 4) : (1 - u) * (1 - u));
       }
       geo.attributes.position.needsUpdate = true; geo.attributes.aSize.needsUpdate = true; geo.attributes.aCol.needsUpdate = true; geo.attributes.aKind.needsUpdate = true;
     },
@@ -1391,7 +1683,8 @@ function createPlankton(scene, rng) {
         vA = uVis * edge * under * (mix(0.22, 0.8 * tw, uNight) + stir * mix(0.2, 1.2, uNight));
         vC = mix(vec3(0.85, 0.95, 1.0), vec3(0.35, 1.0, 0.85), uNight);
         vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = max((0.035 + aSeed * 0.03) * uScale / max(-mv.z, 0.1), 1.6) * (1.0 + stir * uNight);
+        gl_PointSize = min(max((0.035 + aSeed * 0.03) * uScale / max(-mv.z, 0.1), 1.6) * (1.0 + stir * uNight), uScale * 0.014);   // (dive camera: capped, and faded right at the lens)
+        vA *= smoothstep(0.35, 1.5, -mv.z);
       }`,
     fragmentShader: `varying float vA; varying vec3 vC;
       void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0 || vA < 0.003) discard; gl_FragColor = vec4(vC * vA * (1.0 - r), 1.0); }`,
@@ -1464,59 +1757,93 @@ function createLightShafts(scene, rng) {
 // ---------------------------------------------------------------------------------------------
 // 5. createReefLife
 // ---------------------------------------------------------------------------------------------
+// Reef personalities: which creatures live on which reef and how many (see reef.js PERSONALITY for the coral side).
+const PROFILES = {
+  home: { puffers: 3, boxfish: 3, turtles: 2, rays: 2, parrot: 4, octopus: true, spawn: 1, atmosphere: true },
+  // outer reef sites (reef.js themes)
+  spurs: { puffers: 2, boxfish: 1, turtles: 1, rays: 1, parrot: 6, octopus: true, spawn: 1.3 },
+  station: { puffers: 1, boxfish: 1, turtles: 0, rays: 2, parrot: 2, octopus: false, mantas: 3, spawn: 0.6 },
+  wall: { puffers: 2, boxfish: 2, turtles: 1, rays: 0, parrot: 3, octopus: true, spawn: 1 },
+  fans: { puffers: 1, boxfish: 1, turtles: 0, rays: 1, parrot: 1, octopus: false, spawn: 0.8 },
+  eels: { puffers: 1, boxfish: 1, turtles: 2, rays: 2, parrot: 2, octopus: false, spawn: 0.5 },
+  ledges: { puffers: 1, boxfish: 2, turtles: 1, rays: 1, parrot: 3, octopus: true, nurse: true, spawn: 0.8 },
+  heart: { puffers: 1, boxfish: 1, turtles: 1, rays: 1, parrot: 2, octopus: false, spawn: 2 },
+  anchor: { puffers: 2, boxfish: 1, turtles: 1, rays: 1, parrot: 2, octopus: true, spawn: 0.8 },
+};
+// The diver as seen by every reef (the home reef's update records it; outer sites read it).
+const DIVER = { x: 0, y: -999, z: 0, mode: 'helm', set: false };
+
 /**
  * Ambient reef creatures and atmosphere.
- * ctx: { scene, world, ocean, anchors?, camera }. Anchors: ctx.anchors, else world.reefAnchors (reef.js), else a fallback
- * built from world.js scenery (same shape: { heads, holes, anemones, sand, ledges, caves }).
+ * ctx: { scene, world, ocean, anchors?, camera, profile?, features?, centre?, seed? }. Anchors: ctx.anchors, else
+ * world.reefAnchors (reef.js), else a fallback built from world.js scenery (same shape: { heads, holes, anemones, sand,
+ * ledges, caves }). profile: a PROFILES key ('home' by default); features: an outer site's features (mantas' station,
+ * nurse shark rests, eel field). Everything is added under one group (api.root) that dispose() removes and frees.
  * update(dt, t, playerPos, playerMode): call once per frame after the camera has been placed. playerPos: the player's
  * world position (Vector3-like); playerMode: 'dive' | 'swim' | 'walk' | 'helm' | 'crew' (only 'dive' and 'swim' scare things).
  */
-export function createReefLife({ scene, world, ocean, anchors, camera } = {}) {
+export function createReefLife(ctx = {}) {
+  const gen = createReefLifeGen(ctx); let r = gen.next(); while (!r.done) r = gen.next(); return r.value;
+}
+/** The same, built a system at a time (a generator: each step stays small, for streaming). */
+export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profile = 'home', features = {}, centre = null, seed = 31337 } = {}) {
   void ocean;
-  const given = validAnchors(anchors) ? anchors : validAnchors(world.reefAnchors) ? world.reefAnchors : null;
-  const A = normaliseAnchors(given ?? fallbackAnchors(scene, world), world);
+  const PR = PROFILES[profile] ?? PROFILES.home, home = profile === 'home';
+  const given = validAnchors(anchors) ? anchors : home && validAnchors(world.reefAnchors) ? world.reefAnchors : null;
+  const A = normaliseAnchors(given ?? fallbackAnchors(scene, world), world, centre);
+  if (home) world.reefApi?.setView?.(camera);   // the home reef's coral LOD follows this camera (reef.js)
   if (!A.heads.length) A.heads.push({ x: world.reef?.x ?? 60, y: world.groundAt(world.reef?.x ?? 60, world.reef?.z ?? -84) + 1, z: world.reef?.z ?? -84, r: 2 });
-  const rng = mulberry(31337), rnd = mulberry(777);
+  const root = new THREE.Group(); root.name = 'reeflife' + (home ? '' : '-' + profile); scene.add(root);
+  const rng = mulberry(seed), rnd = mulberry(seed * 7 + 777);
   const F = makeFrame();
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), dir = new THREE.Vector3();
   F.planes = frustum.planes;
 
-  // Ground height cache for creatures that ask often (crabs walk across the same few metres).
   const fx = { ground: (x, z) => world.groundAt(x, z) };
-  const particles = createParticles(scene, A, world, rng);
-  fx.puff = particles.puff; fx.ink = particles.ink; fx.bubbles = particles.bubbles; fx.ripple = particles.ripple;
-
-  const swarms = createSwarms(scene, A, rng);
-  const clown = createClownfish(scene, A, rng);
-  const eels = createGardenEels(scene, A, world, rng);
-  const morays = createMorays(scene, A, world, rng);
-  const crabs = createCrabs(scene, A, world, rng, fx);
-  const bottom = createBottom(scene, A, world, rng);
-  const shrimp = createShrimp(scene, A, rng);
-  const puffers = createBumblers(scene, A, world, rng, SP_PUFFER, 3, true);
-  const boxfish = createBumblers(scene, A, world, rng, SP_BOXFISH, 3, false);
-  const octopus = createOctopus(scene, A, world, rng, fx);
-  const turtles = createTurtles(scene, A, world, rng, fx, 2);
-  const rays = createRays(scene, A, world, rng, fx, 2);
-  const plankton = createPlankton(scene, rng);
-  const shafts = createLightShafts(scene, rng);
+  const particles = createParticles(root, A, world, rng);
+  fx.puff = particles.puff; fx.ink = particles.ink; fx.bubbles = particles.bubbles; fx.ripple = particles.ripple; fx.bundle = particles.bundle;
+  yield;
+  const swarms = createSwarms(root, A, rng); yield;
+  const clown = createClownfish(root, A, rng); yield;
+  const eels = createGardenEels(root, A, world, rng, features.eelField ?? null); yield;
+  const morays = createMorays(root, A, world, rng); yield;
+  const crabs = createCrabs(root, A, world, rng, fx); yield;
+  const bottom = createBottom(root, A, world, rng); yield;
+  const shrimp = createShrimp(root, A, rng); yield;
+  const puffers = PR.puffers ? createBumblers(root, A, world, rng, SP_PUFFER, PR.puffers, true) : null; yield;
+  const boxfish = PR.boxfish ? createBumblers(root, A, world, rng, SP_BOXFISH, PR.boxfish, false) : null; yield;
+  const octopus = PR.octopus ? createOctopus(root, A, world, rng, fx) : null; yield;
+  const turtles = PR.turtles ? createTurtles(root, A, world, rng, fx, PR.turtles) : null; yield;
+  const rays = PR.rays ? createRays(root, A, world, rng, fx, PR.rays) : null; yield;
+  const parrot = PR.parrot ? createParrotfish(root, A, world, rng, fx, PR.parrot) : null; yield;
+  const mantas = PR.mantas && features.station ? createMantas(root, features.station, world, rng, fx, PR.mantas) : null;
+  const cleaners = mantas ? createCleaners(root, features.station, rng) : null; yield;
+  const nurse = PR.nurse && features.rest?.length ? createNurseSharks(root, features.rest, world, rng, fx) : null; yield;
+  const spawning = createSpawning(A, fx, mulberry(seed + 5), PR.spawn ?? 1, (seed % 97) * 0.37);
+  const plankton = PR.atmosphere ? createPlankton(root, rng) : null;
+  const shafts = PR.atmosphere ? createLightShafts(root, rng) : null;
   const passers = [];   // things that make garden eels duck: rays and turtles (refilled per frame, fixed size)
-  for (const s of rays.state) passers.push(s);
-  for (const s of turtles.state) passers.push(s);
+  if (rays) for (const s of rays.state) passers.push(s);
+  if (turtles) for (const s of turtles.state) passers.push(s);
+  if (nurse) for (const s of nurse.state) passers.push(s);
+  const systems = { swarms, clown, eels, morays, crabs, bottom, shrimp, puffers, boxfish, octopus, turtles, rays, parrot, mantas, cleaners, nurse, particles, plankton, shafts };
+  const list = [swarms, clown, morays, crabs, shrimp, puffers, boxfish, octopus, turtles, rays, parrot, mantas, cleaners, nurse].filter(Boolean);
 
   let lastX = 0, lastY = 0, lastZ = 0, started = false, kickT = 0, cpuAvg = 0;
-  const stats = { cpuMs: 0, cpuAvg: 0, anchors: A.source, counts: {} };
+  const stats = { cpuMs: 0, cpuAvg: 0, anchors: A.source, profile, counts: {} };
   stats.counts = { swarmFish: swarms.count, clownfish: clown.count, gardenEels: eels.count, morays: morays.count, crabs: crabs.count,
-    bottom: bottom.count, shrimp: shrimp.count, puffers: puffers.count, boxfish: boxfish.count, octopus: 1, turtles: 2, rays: 2 };
+    bottom: bottom.count, shrimp: shrimp.count, puffers: puffers?.count ?? 0, boxfish: boxfish?.count ?? 0, octopus: octopus ? 1 : 0, turtles: PR.turtles ?? 0, rays: PR.rays ?? 0,
+    parrotfish: parrot?.count ?? 0, mantas: mantas?.count ?? 0, cleaners: cleaners?.count ?? 0, nurseSharks: nurse?.count ?? 0 };
 
   const api = {
-    anchors: A, stats,
-    systems: { swarms, clown, eels, morays, crabs, bottom, shrimp, puffers, boxfish, octopus, turtles, rays, particles, plankton, shafts },
+    anchors: A, stats, root, systems, profile,
     update(dt, t, playerPos, playerMode) {
       const t0 = performance.now();
       dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
       F.dt = dt; F.t = Number.isFinite(t) ? t : F.t + dt; F.night = SHARED.night.value; F.dive = SHARED.diveMix.value;
-      // diver
+      // diver (outer sites are updated without one and use what the home reef saw this frame)
+      if (playerPos) { DIVER.x = playerPos.x; DIVER.y = playerPos.y; DIVER.z = playerPos.z; DIVER.mode = playerMode; DIVER.set = true; }
+      else if (DIVER.set) { playerPos = DIVER; playerMode = DIVER.mode; }
       const px = playerPos?.x ?? 0, py = playerPos?.y ?? 0, pz = playerPos?.z ?? 0;
       F.din = (playerMode === 'dive' || playerMode === 'swim') && Number.isFinite(px + py + pz);
       if (started && dt > 0) {
@@ -1536,6 +1863,10 @@ export function createReefLife({ scene, world, ocean, anchors, camera } = {}) {
         const k = dir.y < -0.05 ? Math.min((-4 - F.cy) / dir.y, 250) : 0;
         F.fx = F.cx + dir.x * Math.max(k, 0); F.fy = -4; F.fz = F.cz + dir.z * Math.max(k, 0);
       }
+      // far from this reef: nothing to simulate or draw (outer sites sleep until you come close)
+      const h0 = A.heads[0], far = (F.fx - h0.x) ** 2 + (F.fz - h0.z) ** 2 > (R_FAR + 140) ** 2;
+      if (far && !home) { if (!root.userData.asleep) { root.visible = false; root.userData.asleep = true; } return; }
+      if (root.userData.asleep) { root.visible = true; root.userData.asleep = false; }
       F.dground = world.groundAt(F.fx, F.fz);
       F.camDist = Math.hypot(F.cx - F.fx, F.cy - F.fy, F.cz - F.fz);
       F.close = F.camDist < 75;
@@ -1547,27 +1878,84 @@ export function createReefLife({ scene, world, ocean, anchors, camera } = {}) {
         const gy = world.groundAt(px, pz);
         if (py - gy < 1.3) { kickT -= dt * F.dsp; if (kickT <= 0) { kickT = 0.5; particles.puff(px - F.dvx * 0.3, gy + 0.05, pz - F.dvz * 0.3, 0.6, 2); } }
       }
-
-      swarms.update(F);
-      clown.update(F, rnd);
+      for (let i = 0; i < list.length; i++) list[i].update(F, rnd);
       eels.update(F, rnd, passers);
-      morays.update(F, rnd);
-      crabs.update(F, rnd);
       bottom.update(F);
-      shrimp.update(F);
-      puffers.update(F, rnd);
-      boxfish.update(F, rnd);
-      octopus.update(F, rnd);
-      turtles.update(F, rnd);
-      rays.update(F, rnd);
+      spawning.update(F);
       particles.update(F);
-      plankton.update(F);
-      shafts.update(F);
+      if (plankton) plankton.update(F);
+      if (shafts) shafts.update(F);
 
       const ms = performance.now() - t0;
       cpuAvg += (ms - cpuAvg) * 0.05;
       stats.cpuMs = ms; stats.cpuAvg = cpuAvg;
     },
+    dispose() {
+      root.parent?.remove(root);
+      root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); if (o.isInstancedMesh) o.dispose(); });
+    },
   };
   return api;
+}
+
+/**
+ * The outer reefs (Palm Ring, Lantern Cays): reef.js builds each zone's dive sites near the focus, and every site that
+ * loads gets its own reef life (built a step at a time, disposed with the site).
+ *   createReefSites({ scene, world, ocean, camera }) -> {
+ *     buildReefFor(zone)   the zones.js hook: returns { object, update(dt, t, focus), dispose() } for an atlas reef zone
+ *     update(dt, t, focus) for pages without zones.js: streams every outer reef zone itself (do not use both)
+ *     collide(p, r)        pushes a diver out of the sites' rock; chain it into world.reefCollide
+ *     sites(), measure(), stats
+ *   }
+ */
+export function createReefSites({ scene, world, ocean, camera, budgetMs = 3 } = {}) {
+  const zonesLive = new Map();   // zone id -> { R (reef.js manager), group, lives: Map(site -> life) }
+  const stats = { zones: 0, sites: 0, lifeBuilds: 0, stepMs: 0 };
+  function forZone(zone) {
+    if (zonesLive.has(zone.id)) return zonesLive.get(zone.id).handle;
+    const group = new THREE.Group(); group.name = 'reefs-' + zone.id;
+    const R = buildReefFor(zone, { groundAt: (x, z) => world.groundAt(x, z), parent: group, budgetMs });
+    if (!R) return null;
+    const Z = { R, group, lives: new Map(), pending: [] };
+    R.onLoad((site) => { Z.pending.push({ site, gen: createReefLifeGen({ scene: group, world, ocean, camera, anchors: site.anchors, profile: site.theme, features: site.features, centre: site, seed: 1000 + (Math.abs(site.x * 13 + site.z * 7) | 0) % 9000 }) }); });
+    R.onUnload((site) => { const L = Z.lives.get(site); if (L) { L.dispose(); Z.lives.delete(site); } Z.pending = Z.pending.filter((p) => p.site !== site); });
+    const _f = { x: 0, z: 0 };
+    Z.handle = {
+      object: group, reef: R,
+      update(dt, t, focus) {
+        _f.x = focus.x; _f.z = focus.z;
+        const t0 = performance.now();
+        R.update(dt, _f, camera, DIVER.set && (DIVER.mode === 'dive' || DIVER.mode === 'swim') ? DIVER : null);
+        // finish any reef life waiting to be built, within what is left of the budget
+        while (Z.pending.length && performance.now() - t0 < budgetMs) {
+          const p = Z.pending[0], ts = performance.now(), r = p.gen.next(); stats.stepMs = Math.max(stats.stepMs, performance.now() - ts);
+          if (r.done) { Z.lives.set(p.site, r.value); Z.pending.shift(); stats.lifeBuilds++; }
+        }
+        for (const L of Z.lives.values()) L.update(dt, t, null, null);
+      },
+      dispose() { for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; R.dispose(); zonesLive.delete(zone.id); },
+    };
+    zonesLive.set(zone.id, Z);
+    return Z.handle;
+  }
+  // standalone streaming (pages without zones.js)
+  const own = [];
+  return {
+    stats,
+    buildReefFor: forZone,
+    update(dt, t, focus) {
+      for (const Zn of ZONES) {
+        if (Zn.kind !== 'reef' || Zn.id === 'reef-home') continue;
+        const d = Math.hypot(focus.x - Zn.x, focus.z - Zn.z) - (Zn.r ?? Math.max(Zn.rx, Zn.rz));
+        let o = own.find((q) => q.id === Zn.id);
+        if (!o && d < 600) { const h = forZone(Zn); if (h) { scene.add(h.object); own.push(o = { id: Zn.id, h }); } }
+        else if (o && d > 900) { scene.remove(o.h.object); o.h.dispose(); own.splice(own.indexOf(o), 1); o = null; }
+        if (o) o.h.update(dt, t, focus);
+      }
+    },
+    collide(p, r = 0.45) { let hit = false; for (const Z of zonesLive.values()) if (Z.R.collide(p, r)) hit = true; return hit; },
+    solidTop(x, z, h) { for (const Z of zonesLive.values()) h = Z.R.solidTop(x, z, h); return h; },
+    sites() { const out = []; for (const Z of zonesLive.values()) for (const s of Z.R.sites) out.push({ id: s.id, name: s.name, theme: s.theme, x: s.x, z: s.z, y: s.y, r: s.r, state: s.state, features: s.features ? Object.keys(s.features) : [], life: Z.lives.has(s) ? Z.lives.get(s).stats.counts : null }); return out; },
+    measure() { let tris = 0, full = 0; for (const Z of zonesLive.values()) { const m = Z.R.measure(); tris += m.tris; full += m.full; } return { tris, full }; },
+  };
 }

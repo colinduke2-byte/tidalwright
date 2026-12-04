@@ -29,11 +29,16 @@
 //     rf  0|1|2  fish phase while fighting: 0 rest, 1 tell, 2 run
 //     bx by bz   bobber position (2 decimals), sent while rs is 2..8 (y matters in flight and retract; it is
 //                recomputed from the water surface the rest of the time)
+//     tk  int    scripted move in progress (player.animState): 1 hop, 2 dive, 3 climb, 4 tumble; +8 if it starts seated,
+//                +16 if it ends seated.  tu 0..1: how far through it is (2 decimals)
+//     ar  1      in the air (a jump or a fall) while m is 'walk'
+//     kn  0..1   just knocked overboard: spluttering, falling to 0
+//   (tk, tu, ar, kn are additions for the new animation clips: an old client ignores them, a new one treats them as 0.)
 //   Typical size: 120 bytes standing, about 260 bytes with a rod out and a fish on.
 // ---------------------------------------------------------------------------------------------------------------
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { buildCharacter, PALETTES } from './character.js';
+import { buildCharacter, createAnimator, PALETTES } from './character.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -46,15 +51,16 @@ const BASE_DELAY = 0.12;        // s behind the sender's clock
 const MAX_DELAY = 0.26;
 const MAX_EXTRAP = 0.25;        // s of extrapolation on a gap
 const SNAP_DIST = 8;            // m
-const CAP = 32, STR = 24;       // ring buffer: samples per peer, floats per sample
+const CAP = 32, STR = 28;       // ring buffer: samples per peer, floats per sample
 const FADE_IN = 2.5, FADE_OUT = 1.8, FADE_SEAT = 7;
 const NAME_MAX = 16, FISH_NAME_MAX = 24;
 const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
 
 // sample channels
 const T = 0, X = 1, Y = 2, Z = 3, F = 4, VX = 5, VZ = 6;                // interpolated
-const C = 7, RT = 8, BX = 9, BY = 10, BZ = 11;                          // interpolated
-const M = 12, TOOL = 13, SEAT = 14, SN = 15, SX = 16, SY = 17, SZ = 18, SV = 19, SR = 20, RS = 21, RF = 22, HAS = 23;   // discrete
+const C = 7, RT = 8, BX = 9, BY = 10, BZ = 11, TU = 12, KN = 13;        // interpolated
+const M = 14, TOOL = 15, SEAT = 16, SN = 17, SX = 18, SY = 19, SZ = 20, SV = 21, SR = 22, RS = 23, RF = 24, TK = 25, AIR = 26, HAS = 27;   // discrete
+const KINDS = [null, 'hop', 'dive', 'climb', 'tumble'], KIND_IX = { hop: 1, dive: 2, climb: 3, tumble: 4 };
 
 const MODES = { walk: 0, swim: 1, dive: 2, helm: 3, crew: 4 };
 const TOOLS = { spear: 1, rod: 2 };
@@ -102,6 +108,12 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
         if (rs === 6) { a.rt = r2(d.tension); const ph = d.phase; a.rf = ph === 'run' ? 2 : ph === 'tell' ? 1 : 0; }
       }
     }
+  }
+  const as = player.animState;
+  if (as) {
+    if (as.transit && KIND_IX[as.transit]) { a.tk = KIND_IX[as.transit] + (as.fromSeat ? 8 : 0) + (as.toSeat ? 16 : 0); a.tu = r2(as.u); }
+    if (!as.grounded && pl.m === 'walk' && !as.transit) a.ar = 1;
+    if (as.knocked > 0.02) a.kn = r2(as.knocked);
   }
   return pl;
 }
@@ -190,10 +202,6 @@ function fillRod(geo, bend) {
 // Module
 // ---------------------------------------------------------------------------------------------------------------
 const EMPTY = [];
-const POSE_N = 17;
-const K = { pelvisY: 0, pitch: 1, roll: 2, twist: 3, neck: 4, aLx: 5, aLz: 6, aRx: 7, aRz: 8, eL: 9, eR: 10, lLx: 11, lRx: 12, kL: 13, kR: 14, lLz: 15, lRz: 16 };
-const POSE0 = [0.86, 0, 0, 0, 0, 0, 0.08, 0, -0.08, -0.15, -0.15, 0, 0, 0.05, 0.05, 0, 0];
-const newPose = () => Float64Array.from(POSE0);
 
 let cssDone = false;
 const CSS = `
@@ -235,7 +243,6 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _proj = new THREE.Vector3(), _tip = new THREE.Vector3(), _bob = new THREE.Vector3();
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), ZAX = new THREE.Vector3(0, 0, 1);
   const _col = new THREE.Color(), CALM = new THREE.Color(0xfff3cf), TIGHT = new THREE.Color(0xffb54d), DANGER = new THREE.Color(0xff4f3f);
-  const secCtx = { t: 0, speed: 0, mode: 'walk', water: false, yawRate: 0 };
 
   // ---------------------------------------------------------------- entries
   function makeEntry(id) {
@@ -248,7 +255,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       rig: null, mat: null, lineMat: null, spearMesh: null, rodMesh: null, bobMesh: null, lineMesh: null, linePos: null,
       tag: null, tagDot: null, tagText: null, tagShown: false, tagX: -1e9, tagY: -1e9, tagO: -1,
       // animation state
-      P: newPose(), Cp: newPose(), ph: 0, moveBlend: 0, wade: 0, accF: 0, lastHs: 0, yawRate: 0, vy: 0, lastY: 0, lastF: 0,
+      anim: null, S: { transit: null, toolDir: null }, T: { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null }, tdir: new THREE.Vector3(0, 0, 1), hasDir: false,
+      wade: 0, yawRate: 0, vy: 0, lastY: 0, lastF: 0,
       blendT: 0, lastM: 0, throwT: 0, lastSn: -1, reel: 0,
       sp: { state: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), d: 0, range: 8, v0: 15, t: 0, stuck: false },
       rYaw: 0, rPitch: 0.95, rBend: 0, rFilled: 0, bobDip: 0, lastA: -1, lastTransparent: false,
@@ -268,7 +276,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     rig.root.traverse((o) => { if (o.isMesh) o.material = mat; });
     rig.root.visible = false;
     scene.add(rig.root);
-    e.rig = rig; e.mat = mat; e.lastA = -1; e.lastTransparent = false;
+    e.rig = rig; e.mat = mat; e.lastA = -1; e.lastTransparent = false; e.anim = createAnimator(rig);
     if (!e.lineMat) e.lineMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, side: THREE.DoubleSide, transparent: true, depthWrite: false });
     const pk = PALETTES[e.pal] ?? PALETTES.islander;
     e.tagDot.style.background = pk.shirt;
@@ -325,9 +333,10 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       B[o + SN] = Math.floor(num(a.sn, 0, 1e9)); B[o + SX] = num(a.sx, -1, 1); B[o + SY] = num(a.sy, -1, 1); B[o + SZ] = num(a.sz, -1, 1, 1);
       B[o + SV] = num(a.sv, 0, 80); B[o + SR] = num(a.sr, 0, 60);
       B[o + RS] = Math.floor(num(a.rs, 0, 8)); B[o + RF] = Math.floor(num(a.rf, 0, 2));
+      B[o + TK] = Math.floor(num(a.tk, 0, 31)); B[o + TU] = num(a.tu, 0, 1); B[o + AIR] = a.ar ? 1 : 0; B[o + KN] = num(a.kn, 0, 1);
     } else {
       B[o + C] = 0; B[o + RT] = 0; B[o + BX] = 0; B[o + BY] = 0; B[o + BZ] = 0; B[o + SN] = 0; B[o + SX] = 0; B[o + SY] = 0; B[o + SZ] = 1;
-      B[o + SV] = 0; B[o + SR] = 0; B[o + RS] = 0; B[o + RF] = 0;
+      B[o + SV] = 0; B[o + SR] = 0; B[o + RS] = 0; B[o + RF] = 0; B[o + TK] = 0; B[o + TU] = 0; B[o + AIR] = 0; B[o + KN] = 0;
     }
     B[o + HAS] = 1;
     e.head = (e.head + 1) % CAP; if (e.n < CAP) e.n++;
@@ -411,7 +420,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     }
     for (let k = M; k <= HAS; k++) out[k] = B[ai + k];
     if (bi < 0) {
-      for (let k = X; k <= BZ; k++) out[k] = B[ai + k];
+      for (let k = X; k <= KN; k++) out[k] = B[ai + k];
       out[T] = B[ai + T];
       if (ai === newest && rt > B[ai + T]) {   // past the newest sample: dead-reckon on its velocity
         const dtx = Math.min(MAX_EXTRAP, rt - B[ai + T]);
@@ -421,109 +430,32 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     } else {
       const t0 = B[ai + T], t1 = B[bi + T], u = t1 > t0 ? clamp((rt - t0) / (t1 - t0), 0, 1) : 1;
       out[T] = rt;
-      for (let k = X; k <= BZ; k++) out[k] = B[ai + k] + (B[bi + k] - B[ai + k]) * u;
+      for (let k = X; k <= KN; k++) out[k] = B[ai + k] + (B[bi + k] - B[ai + k]) * u;
       out[F] = B[ai + F] + wrap(B[bi + F] - B[ai + F]) * u;
       const jx = B[bi + X] - B[ai + X], jz = B[bi + Z] - B[ai + Z];
       if (jx * jx + jz * jz > SNAP_DIST * SNAP_DIST) {            // a teleport: do not slide across the map
-        for (let k = X; k <= BZ; k++) out[k] = B[ai + k]; out[F] = B[ai + F];
-        if (rt >= t1 - 0.02) for (let k = X; k <= BZ; k++) out[k] = B[bi + k];
+        for (let k = X; k <= KN; k++) out[k] = B[ai + k]; out[F] = B[ai + F];
+        if (rt >= t1 - 0.02) for (let k = X; k <= KN; k++) out[k] = B[bi + k];
       }
       // a bobber in flight or being reeled in is sent while rs is 2..8; before the first such sample use the later one
       if (B[ai + RS] === 0 && B[bi + RS] > 0) { out[BX] = B[bi + BX]; out[BY] = B[bi + BY]; out[BZ] = B[bi + BZ]; }
     }
   }
 
-  // ---------------------------------------------------------------- animation (the same poses as player.js, from replicated state)
+  // ---------------------------------------------------------------- animation: the same animator as player.js, fed from replicated state
   function animate(e, dt, t, m, tool, hs, c, rs, rf, rt) {
-    const P = e.P, rig = e.rig, water = m === 1 || m === 2;
-    const holdingSpear = tool === 1 && e.sp.state === 0;
-    if (dt > 0) e.accF += (clamp((hs - e.lastHs) / dt, -30, 30) - e.accF) * damp(10, dt);
-    e.lastHs = hs;
-    P[K.roll] = 0; P[K.twist] = 0; P[K.neck] = 0; P[K.aLz] = 0.1; P[K.aRz] = -0.1; P[K.lLz] = 0.02; P[K.lRz] = -0.02;
-    if (!water) {
-      const A_ = clamp(hs / 6, 0, 1), wd = e.wade;
-      e.moveBlend += ((hs > 0.2 ? 1 : 0) - e.moveBlend) * damp(12, dt);
-      const stride = lerp(1.5, 2.6, A_) * (1 - 0.3 * wd);
-      e.ph += hs * dt * TAU / stride;
-      const sw = Math.sin(e.ph), cw = Math.cos(e.ph), mb = e.moveBlend, idle = 1 - mb, br = Math.sin(t * 1.8);
-      const amp = (0.5 + 0.45 * A_) * mb;
-      P[K.lLx] = -sw * amp - 0.25 * wd * mb; P[K.lRx] = sw * amp - 0.25 * wd * mb;
-      const lift = 0.55 + 0.75 * A_ + 0.7 * wd;
-      P[K.kL] = 0.08 + mb * Math.max(0, cw) * lift; P[K.kR] = 0.08 + mb * Math.max(0, -cw) * lift;
-      P[K.aLx] = sw * amp * 1.15; P[K.aRx] = -sw * amp * 1.15;
-      P[K.eL] = -0.25 - A_ * 1.15 * mb - 0.5 * wd; P[K.eR] = P[K.eL];
-      P[K.aLz] = 0.12 + 0.45 * wd + 0.05 * br * idle; P[K.aRz] = -P[K.aLz];
-      P[K.twist] = -sw * (0.14 + 0.12 * A_) * mb;
-      P[K.pitch] = 0.03 + (0.1 + 0.2 * A_) * mb + clamp(e.accF * 0.012, -0.16, 0.14);
-      P[K.roll] = -sw * 0.05 * mb + clamp(-e.yawRate * 0.035 * A_, -0.22, 0.22);
-      P[K.pelvisY] = 0.86 - 0.055 * mb * Math.abs(cw) * (1 + A_) - 0.02 * A_ - 0.02 * idle * (0.5 + 0.5 * br);
-      if (holdingSpear) { P[K.aRx] = lerp(-0.55, P[K.aRx] * 0.4 - 0.5, mb); P[K.eR] = -1.0; P[K.aRz] = -0.25; }
-      if (tool === 2) {
-        P[K.aRx] = -0.9; P[K.eR] = -0.7; P[K.aRz] = -0.15;
-        if (rs === 1) { P[K.aRx] = lerp(-0.9, -2.0, c); P[K.eR] = lerp(-0.7, -1.2, c); P[K.pitch] -= 0.1 * c; P[K.twist] = -0.3 * c; P[K.aLx] = -0.9; P[K.eL] = -0.5; }
-        else if (rs === 2) { P[K.aRx] = -1.15; P[K.eR] = -0.2; P[K.pitch] += 0.2; P[K.aLx] = -0.5; }
-        else if (rs === 3 || rs === 4) { P[K.aRx] = -1.0; P[K.eR] = -0.6; }
-        else if (rs === 5) { P[K.aRx] = -1.35 + Math.sin(t * 38) * 0.05; P[K.eR] = -0.5; P[K.pitch] -= 0.06; }
-        else if (rs === 6) {
-          P[K.aRx] = -1.3 + Math.sin(t * 17) * 0.05 * rt; P[K.eR] = -0.55; P[K.pitch] = -0.1 - 0.06 * rt + (rf === 2 ? 0.1 * Math.sin(t * 12) : 0);
-          P[K.aLx] = -0.85; P[K.aLz] = 0.15; P[K.eL] = -1.25 + Math.sin(e.reel) * 0.45; P[K.twist] = -0.15;
-        } else if (rs === 8) { P[K.aRx] = -1.1; P[K.eR] = -0.5; P[K.aLx] = -0.8; P[K.eL] = -1.25 + Math.sin(e.reel) * 0.45; }
-        else if (rs === 7) { P[K.aRx] = -1.5; P[K.eR] = -0.6; P[K.pitch] -= 0.04; }
-      }
-      if (holdingSpear && c > 0.02) { P[K.aRx] = lerp(-0.6, 2.75, c); P[K.eR] = lerp(-0.6, -1.1, c); P[K.aRz] = -0.35; P[K.aLx] = -1.2; P[K.eL] = -0.4; P[K.pitch] = -0.08 * c; P[K.roll] = 0.15 * c; P[K.twist] = -0.35 * c; }
-      if (e.throwT > 0 && tool === 1) { const u = e.throwT / 0.3; P[K.aRx] = lerp(-1.45, 2.4, u * u); P[K.eR] = -0.15; P[K.pitch] = 0.22 * (1 - u); P[K.aLx] = 0.4; P[K.twist] = lerp(0.3, -0.3, u); }
-    } else {
-      const moving = clamp(hs / 1.2 + (m === 2 ? Math.abs(e.vy) * 0.6 : 0), 0, 1);
-      e.moveBlend += (moving - e.moveBlend) * damp(4, dt);
-      const mb = e.moveBlend, has = hs > 0.3;
-      const strokeHz = has ? 0.42 + 0.3 * hs : (m === 2 ? 0.18 : 0.42);
-      e.ph += dt * TAU * strokeHz;
-      const ph = e.ph, bank = clamp(-e.yawRate * 0.22, -0.5, 0.5) * mb;
-      if (m === 1) {
-        P[K.pitch] = lerp(0.25, Math.PI / 2 - 0.16, mb);
-        P[K.pelvisY] = lerp(-0.62, -0.05, mb);
-        P[K.aLx] = lerp(-0.4 + Math.sin(ph) * 0.3, -(ph % TAU), mb); P[K.aRx] = lerp(-0.4 - Math.sin(ph) * 0.3, -((ph + Math.PI) % TAU), mb);
-        P[K.aLz] = lerp(1.1 + Math.sin(ph * 2) * 0.3, 0.2, mb); P[K.aRz] = -P[K.aLz];
-        P[K.eL] = lerp(-0.6, -0.25, mb); P[K.eR] = P[K.eL];
-        P[K.lLx] = lerp(Math.sin(ph * 2) * 0.5, Math.sin(ph * 3) * 0.32, mb); P[K.lRx] = lerp(-Math.sin(ph * 2) * 0.5, -Math.sin(ph * 3) * 0.32, mb);
-        P[K.kL] = lerp(0.6 + Math.cos(ph * 2) * 0.4, 0.15, mb); P[K.kR] = lerp(0.6 - Math.cos(ph * 2) * 0.4, 0.15, mb);
-        P[K.roll] = Math.sin(ph) * 0.38 * mb + bank;
-        P[K.neck] = lerp(-0.1, -0.5, mb);
-      } else {
-        const climb = Math.atan2(e.vy, Math.max(0.6, hs));
-        const kick = lerp(0.12, 0.5, mb);
-        P[K.pitch] = Math.PI / 2 - clamp(climb, -1.2, 1.2) * lerp(0.4, 1, mb);
-        P[K.pelvisY] = -0.1;
-        P[K.lLx] = Math.sin(ph * 2) * kick; P[K.lRx] = -P[K.lLx];
-        P[K.kL] = 0.22 + 0.3 * kick * (1 + Math.sin(ph * 2 + 1.2)); P[K.kR] = 0.22 + 0.3 * kick * (1 - Math.sin(ph * 2 + 1.2));
-        P[K.aLx] = lerp(-0.6 + Math.sin(ph) * 0.3, 0.05, mb); P[K.aRx] = P[K.aLx];
-        P[K.aLz] = lerp(0.9, 0.15, mb); P[K.aRz] = -P[K.aLz];
-        P[K.eL] = -0.3; P[K.eR] = -0.3; P[K.neck] = -0.6;
-        P[K.roll] = Math.sin(t * 0.9) * 0.06 + bank;
-      }
-      if (holdingSpear) { P[K.aRx] = -2.9; P[K.eR] = -0.1; P[K.aRz] = -0.05; }
-      if (holdingSpear && c > 0.02) { P[K.aRx] = lerp(-2.9, -1.4, c); P[K.eR] = lerp(-0.1, -1.6, c); P[K.aLx] = -2.6; P[K.aLz] = 0.4; }
-      if (e.throwT > 0 && tool === 1) { const u = e.throwT / 0.3; P[K.aRx] = lerp(-3.05, -1.5, u * u); P[K.eR] = -0.05; }
-    }
-    if (e.blendT > 0) e.blendT -= dt;
-    const kk = damp(e.blendT > 0 ? 7 : water ? 13 : 20, dt), Cp = e.Cp;
-    for (let i = 0; i < POSE_N; i++) {
-      const tv = P[i];
-      if (i === K.aLx || i === K.aRx) Cp[i] += wrap(tv - Cp[i]) * kk; else Cp[i] += (tv - Cp[i]) * kk;
-    }
-    rig.pelvis.position.y = Cp[K.pelvisY]; rig.pelvis.rotation.set(Cp[K.pitch], Cp[K.twist], Cp[K.roll]);
-    rig.neck.rotation.x = Cp[K.neck];
-    rig.L.sh.rotation.set(Cp[K.aLx], 0, Cp[K.aLz]); rig.R.sh.rotation.set(Cp[K.aRx], 0, Cp[K.aRz]);
-    rig.L.el.rotation.x = Cp[K.eL]; rig.R.el.rotation.x = Cp[K.eR];
-    rig.LL.hip.rotation.set(Cp[K.lLx], 0, Cp[K.lLz]); rig.RL.hip.rotation.set(Cp[K.lRx], 0, Cp[K.lRz]);
-    rig.LL.knee.rotation.x = Cp[K.kL]; rig.RL.knee.rotation.x = Cp[K.kR];
-    rig.LL.foot.rotation.x = water ? 0.9 : -Cp[K.kL] * 0.4; rig.RL.foot.rotation.x = water ? 0.9 : -Cp[K.kR] * 0.4;
-    rig.LL.fin.visible = water; rig.RL.fin.visible = water; rig.mask.visible = water; rig.hat.visible = m !== 2;
-    secCtx.t = t; secCtx.speed = hs; secCtx.mode = m === 2 ? 'dive' : m === 1 ? 'swim' : 'walk'; secCtx.water = water; secCtx.yawRate = e.yawRate;
-    rig.updateSecondary(dt, secCtx);
+    const S = e.S, cur = e.cur, tk = cur[TK] | 0, kind = KINDS[tk & 7] ?? null;
+    S.mode = m === 2 ? 'dive' : m === 1 ? 'swim' : 'walk'; S.speed = hs; S.vy = e.vy; S.yawRate = e.yawRate; S.wade = e.wade;
+    S.grounded = !(cur[AIR] > 0); S.tool = tool === 2 ? 'rod' : 'spear'; S.holding = e.sp.state === 0;
+    S.charge = tool === 1 ? c : 0; S.throwT = e.throwT / 0.3;
+    S.rod = tool === 2 ? rs : 0; S.rodPower = c; S.rodT = rt; S.rodRun = rf; S.reel = rs === 6 || rs === 8 ? 9 : 0;
+    S.toolDir = tool === 1 && e.hasDir && !kind && e.sp.state === 0 ? e.tdir : null;      // last frame's spear direction (see updateTools)
+    S.knocked = cur[KN];
+    if (kind) { const T = e.T; T.kind = kind; T.u = cur[TU]; T.fromSeat = (tk & 8) !== 0; T.toSeat = (tk & 16) !== 0; S.transit = T; }
+    else S.transit = null;
+    e.anim.update(dt, t, S);
   }
 
-  // ---------------------------------------------------------------- tools
   function lineRibbon(e, ax, ay, az, bx, by, bz, tension, wMul) {
     const pos = e.linePos, cam = camera.position;
     const dist = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
@@ -566,8 +498,8 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       if (sp.state === 0) {
         const dx = Math.sin(cur[F]), dz = Math.cos(cur[F]);
         let dy = 0;
-        if (e.throwT > 0) dy = water ? 0 : -0.05; else if (c > 0.02) dy = water ? (m === 2 ? -Math.sin(e.Cp[K.pitch] - Math.PI / 2) : 0) : -0.12; else dy = water ? (m === 2 ? -Math.sin(e.Cp[K.pitch] - Math.PI / 2) : 0) : 0.9;
-        _v.set(dx, dy, dz).normalize();
+        if (e.throwT > 0) dy = water ? 0 : -0.05; else if (c > 0.02) dy = water ? (m === 2 ? -Math.sin(e.anim.cur.pitch - Math.PI / 2) : 0) : -0.12; else dy = water ? (m === 2 ? -Math.sin(e.anim.cur.pitch - Math.PI / 2) : 0) : 0.9;
+        _v.set(dx, dy, dz).normalize(); e.tdir.copy(_v); e.hasDir = true;
         e.spearMesh.position.copy(_hand);
         if (c > 0.02) e.spearMesh.position.addScaledVector(_v, -0.4 * c + (c >= 1 ? Math.sin(t * 40) * 0.012 : 0));
         e.spearMesh.quaternion.setFromUnitVectors(ZAX, _v);
@@ -726,7 +658,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     e.speed = hs;
     const wadeT = m === 0 ? clamp(-cur[Y] / 1.0, 0, 1) : 0;
     e.wade += (wadeT - e.wade) * damp(6, dt);
-    if (m !== e.lastM) { e.blendT = 0.5; e.lastM = m; }
+    if (jumped && e.anim) e.anim.snap();
 
     // seat: crew.js draws this player, so hide ours
     e.hidden = cur[SEAT] > 0;

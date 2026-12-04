@@ -1,0 +1,644 @@
+// Tidewright: the underwater experience (Phase 3, agent I). The dive camera itself lives in camera.js; this module
+// builds everything you see and hear once the lens is under the surface.
+//
+//   createDive({ scene, camera, renderer, player, ocean, world, state, cam, uiOpen? }) -> dive
+//   dive.update(dt)      call once per frame AFTER cam.update, sky.update and zones.update (it re-tints the fog and the
+//                        water colours those set, for this frame only, while the lens is under water)
+//   dive.light           { owned, on, toggle() }: the dive light (key L). Owned when state.g.upgrades.diveLight is set
+//                        (agent K sells it) or the page has ?dl=1.
+//   dive.audio           { volume (0..1), muted, ready }: the underwater sound bed; starts after the first click or key.
+//   dive.under, dive.depth (of the lens), dive.stats (extra draw calls and triangles this frame)
+//
+// What it draws (each one draw call, nothing allocated per frame):
+//   water volume  a camera-centred sphere shaded up-bright / down-dark: the open water behind everything
+//   surface       the sea seen from below, on the ocean's own wave grid: Snell's window with the sky and sun in it,
+//                 the dark mirror around it, a bright wobbling rim between
+//   light shafts  slanted along the refracted sun, fading with depth
+//   marine snow   specks drifting around the lens; they light up in the dive light's beam
+//   bubbles       from the diver's breaths, and a burst when the lens goes under
+//   lens          one full-screen quad: vignette, the waterline as it crosses the lens, water running off the lens
+//                 after surfacing, dimming at the edges when air is short
+//   dive light    cone lighting in every toon material (shared.js spot uniforms) plus a faint visible beam
+// The look by depth (shared.js toon shader, `SHARED.uw`): sunlight is absorbed with depth, reds first, so the reef is
+// warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
+import * as THREE from 'three';
+import { SHARED } from './shared.js';
+
+const { clamp, lerp } = THREE.MathUtils;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2;
+
+const VIS = 105;                      // metres until things are lost in the water (clear day, clear zone)
+const SPOT_REACH = 24, SPOT_CONE = Math.cos(0.42);   // dive light: reach in m, outer edge of the cone (24 degrees)
+const SNOW_N = 700, BUB_N = 96, RAY_N = 20;
+
+const FOG_GLSL = /* glsl */`
+  uniform vec3 uFog[3];              // water colour looking up, level, down
+  vec3 uwFog(float up) { return up > 0.0 ? mix(uFog[1], uFog[0], smoothstep(0.0, 1.0, up)) : mix(uFog[1], uFog[2], smoothstep(0.0, 1.0, -up)); }`;
+// The open water in direction d: the fog colour plus the sun's glow spread through the water above (weaker the deeper the lens is).
+const WATER_GLSL = /* glsl */`
+  uniform vec3 uSun, uGlare; uniform float uDay, uCamDepth;
+  vec3 uwWater(vec3 d) {
+    float g = pow(max(dot(d, normalize(vec3(uSun.x * 0.75, max(uSun.y, 0.2), uSun.z * 0.75))), 0.0), 5.0) * smoothstep(-0.05, 0.3, d.y);
+    return uwFog(d.y) + uGlare * g * 0.16 * uDay * exp(-uCamDepth / 16.0);
+  }`;
+const NOISE_GLSL = /* glsl */`
+  float dvHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float dvNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dvHash(i), dvHash(i + vec2(1, 0)), f.x), mix(dvHash(i + vec2(0, 1)), dvHash(i + vec2(1, 1)), f.x), f.y);
+  }`;
+
+export function createDive({ scene, camera, renderer, player, ocean, world, state, cam = null, uiOpen = () => false }) {
+  const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  const U = {   // uniforms shared by this module's materials
+    uT: SHARED.time, uFog: SHARED.uwFog, uUw: SHARED.uw, uSun: SHARED.sunDir,
+    uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol,
+    uDay: { value: 1 },                                   // daylight reaching the water, 0..1
+    uSky: { value: new THREE.Color('#bfe6ff') },          // the sky as seen through the surface
+    uGlare: { value: new THREE.Color('#fff6dc') },        // the sun through the surface
+    uCamDepth: { value: 0 },
+  };
+  const group = new THREE.Group(); group.name = 'tw-dive'; scene.add(group);
+  const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Color(), _buf = new THREE.Vector2();
+  const axis = new THREE.Vector3(0, -1, 0);               // direction sunlight travels under water
+
+  // ───────────── water volume (backdrop) ─────────────
+  const backdrop = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({
+    uniforms: { uFog: U.uFog, uSun: U.uSun, uDay: U.uDay, uGlare: U.uGlare, uCamDepth: U.uCamDepth },
+    side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
+    vertexShader: /* glsl */`varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(cameraPosition + position * 50.0, 1.0); gl_Position = p; }`,
+    fragmentShader: /* glsl */`${FOG_GLSL} ${WATER_GLSL}
+      varying vec3 vDir;
+      void main() { gl_FragColor = vec4(uwWater(normalize(vDir)), 1.0); }`,
+  }));
+  backdrop.frustumCulled = false; backdrop.renderOrder = -100; backdrop.visible = false; backdrop.name = 'tw-dive-water';
+  group.add(backdrop);
+
+  // ───────────── the surface from below ─────────────
+  // Drawn on the ocean's own grid with the ocean's own vertex shader, so it is exactly the surface the diver breaks.
+  let underside = null;
+  if (ocean?.mesh?.material?.vertexShader && ocean.uniforms?.uWaveA) {
+    const ou = ocean.uniforms, NW = ou.uWaveA.value.length;
+    underside = new THREE.Mesh(ocean.mesh.geometry, new THREE.ShaderMaterial({
+      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB,
+        uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
+      vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
+      fragmentShader: /* glsl */`
+        #define NW ${NW}
+        uniform vec4 uWaveA[NW]; uniform vec2 uWaveB[NW]; uniform float uT;
+        ${FOG_GLSL} ${WATER_GLSL} ${NOISE_GLSL}
+        uniform vec4 uUw; uniform vec3 uSky;
+        varying vec2 vP0; varying vec3 vWorld; varying vec3 vRogue;
+        void main() {
+          vec2 p = vP0; float sx = vRogue.y, sz = vRogue.z;
+          for (int i = 0; i < NW; i++) {
+            vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p) - uWaveB[i].x * uT, c = cos(f);
+            sx += a.x * a.z * a.w * c; sz += a.y * a.z * a.w * c;
+          }
+          // ripples: they are what makes the window's edge and the mirror shimmer
+          float n1 = dvNoise(p * 0.21 + uT * 0.11), n2 = dvNoise(p * 0.55 - uT * 0.17);
+          vec2 rip = vec2(cos(p.x * 1.9 + uT * 1.7 + n1 * 6.0) + cos(p.y * 3.1 - uT * 2.3 + n2 * 5.0) * 0.6,
+                          cos(p.y * 2.3 - uT * 1.5 + n1 * 5.0) + cos(p.x * 3.7 + uT * 2.1 + n2 * 6.0) * 0.6) * 0.055;
+          vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
+          vec3 to = vWorld - cameraPosition; float dist = length(to); vec3 I = to / max(dist, 0.001);
+          float c = dot(I, N);                                  // 1 = looking straight up through the surface
+          float win = smoothstep(0.625, 0.70, c);               // inside Snell's window (the critical angle is 48.6 degrees)
+          vec3 T = refract(I, -N, 1.333); if (dot(T, T) < 0.01) T = reflect(I, -N);
+          // through the window: the sky, paler toward the rim, and the sun
+          vec3 sky = mix(uSky, vec3(1.0), 0.06 + 0.2 * smoothstep(0.3, 1.0, T.y)) * (0.35 + 0.65 * uDay);
+          sky *= 0.84 + 0.3 * dvNoise(p * 0.9 + rip * 9.0 + uT * 0.25);       // the sky breaks up in the ripples
+          float sd = max(dot(normalize(T), uSun), 0.0);
+          sky += uGlare * (smoothstep(0.984, 0.994, sd) * 0.9 + pow(sd, 48.0) * 0.4 + pow(sd, 8.0) * 0.1) * uDay;
+          // outside it: the surface is a mirror of the dim water below, with moving light where the swell tilts
+          float tilt = dot(N.xz, normalize(uSun.xz + vec2(0.001)));
+          vec3 mir = mix(uFog[1], uFog[2], 0.35) + uFog[0] * (smoothstep(0.02, 0.07, tilt) * 0.2 + smoothstep(0.12, 0.16, tilt) * 0.16);
+          vec3 col = mix(mir, sky, win);
+          col += uFog[0] * 0.5 * smoothstep(0.56, 0.645, c) * (1.0 - smoothstep(0.66, 0.76, c));   // the bright rim of the window
+          float alpha = mix(0.94, 0.8, win);
+          // sunlight is lost on the way down to the lens, and the surface itself fades into the water with distance
+          col *= mix(vec3(1.0), exp(-uCamDepth * vec3(0.03, 0.012, 0.007)), 0.85);
+          float fogK = 1.0 - exp(-dist * uUw.y * 0.62);
+          col = mix(col, uwWater(I), fogK);
+          gl_FragColor = vec4(col, mix(alpha, 1.0, fogK));
+        }`,
+    }));
+    underside.frustumCulled = false; underside.renderOrder = 1; underside.visible = false; underside.name = 'tw-dive-surface';
+    ocean.mesh.add(underside);
+  }
+
+  // ───────────── light shafts ─────────────
+  const rays = (() => {
+    const pos = [], ray = [], uv = [], idx = [];
+    let s = 20241;
+    const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+    for (let k = 0; k < RAY_N; k++) {
+      const ox = (rnd() - 0.5) * 44, oz = (rnd() - 0.5) * 44, w = 0.7 + rnd() * 2.0, ph = rnd() * TAU, b = k * 4;
+      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(0, 0, 0); ray.push(ox, oz, w, ph); uv.push(u, v); }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aRay', new THREE.Float32BufferAttribute(ray, 4));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const u = { uT: U.uT, uUw: U.uUw, uAxis: { value: axis }, uCenter: { value: new THREE.Vector3() }, uLen: { value: 20 }, uInt: { value: 0 }, uCol: { value: new THREE.Color('#dff6ff') } };
+    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      vertexShader: /* glsl */`attribute vec4 aRay; uniform float uT, uLen; uniform vec3 uAxis, uCenter; uniform vec4 uUw;
+        varying vec2 vUv; varying float vF;
+        void main() {
+          vec2 tile = vec2(44.0);
+          vec2 o = aRay.xy + vec2(sin(uT * 0.05 + aRay.w), cos(uT * 0.04 + aRay.w)) * 2.5;
+          vec2 rel = mod(o - uCenter.xz + tile * 0.5, tile) - tile * 0.5;
+          vec3 top = vec3(uCenter.x + rel.x, 0.1, uCenter.z + rel.y);
+          // each shaft is a ribbon along the sunlight, turned to face the lens
+          vec3 mid = top + uAxis * uLen * 0.5;
+          vec3 side = normalize(cross(uAxis, cameraPosition - mid));
+          float w = aRay.z * (1.0 + uv.y * 1.3);
+          vec3 p = top + uAxis * uv.y * uLen + side * (uv.x - 0.5) * w;
+          float near = length(cross(cameraPosition - top, uAxis));          // lens to the shaft's centre line
+          float flick = 0.5 + 0.5 * sin(uT * 0.7 + aRay.w * 3.0) * sin(uT * 0.23 + aRay.w * 5.0);
+          vF = (0.35 + 0.65 * flick) * smoothstep(21.0, 9.0, length(rel)) * smoothstep(1.2, 4.5, near) * exp(-length(p - cameraPosition) * uUw.y * 0.8);
+          vUv = uv;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */`uniform float uInt; uniform vec3 uCol; varying vec2 vUv; varying float vF;
+        void main() {
+          float a = sin(3.14159 * vUv.x); a = a * a * (0.6 + 0.4 * smoothstep(0.2, 0.8, sin(vUv.x * 9.0) * 0.5 + 0.5));
+          a *= pow(1.0 - vUv.y, 1.4) * smoothstep(0.0, 0.05, vUv.y);
+          gl_FragColor = vec4(uCol * a * vF * uInt, 1.0);
+        }`,
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false; mesh.name = 'tw-dive-shafts';
+    group.add(mesh);
+    return { mesh, u };
+  })();
+
+  // ───────────── marine snow ─────────────
+  const snow = (() => {
+    const pos = new Float32Array(SNOW_N * 3), seed = new Float32Array(SNOW_N);
+    let s = 977;
+    const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < SNOW_N; i++) { pos[i * 3] = rnd() * 26; pos[i * 3 + 1] = rnd() * 16; pos[i * 3 + 2] = rnd() * 26; seed[i] = rnd(); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const u = { uT: U.uT, uFog: U.uFog, uSpotPos: U.uSpotPos, uSpotDir: U.uSpotDir, uSpotCol: U.uSpotCol, uCenter: { value: new THREE.Vector3() },
+      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 } };
+    const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir;
+        ${FOG_GLSL}
+        varying vec3 vC;
+        void main() {
+          vec3 box = vec3(26.0, 16.0, 26.0);
+          // each speck sinks slowly and wanders; the box wraps around the lens, so the specks stay put as you swim past
+          vec3 p = position + vec3(sin(uT * 0.13 + aSeed * 40.0) * 0.5 + uT * 0.04, -uT * (0.02 + aSeed * 0.035) + sin(uT * 0.21 + aSeed * 23.0) * 0.25, cos(uT * 0.11 + aSeed * 31.0) * 0.5);
+          vec3 lo = uCenter - box * 0.5;
+          p = lo + mod(p - lo, box);
+          vec3 e = min(p - lo, lo + box - p) / box;
+          float edge = smoothstep(0.0, 0.14, min(min(e.x, e.z), e.y));
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          float dz = -mv.z;
+          float a = uK * edge * smoothstep(0.35, 1.3, dz) * smoothstep(uTop, uTop - 0.8, p.y) * (0.45 + 0.55 * aSeed);
+          // in the dive light's beam the specks flare
+          vec3 d = p - uSpotPos.xyz; float dl = length(d);
+          float cone = uSpotPos.w > 0.0 ? smoothstep(uSpotDir.w, uSpotDir.w + (1.0 - uSpotDir.w) * 0.35, dot(d / max(dl, 0.001), uSpotDir.xyz)) * pow(1.0 - clamp(dl / uSpotPos.w, 0.0, 1.0), 2.0) : 0.0;
+          vC = (mix(uFog[0], vec3(1.0), 0.5) * 0.3 + uSpotCol * cone * 0.85) * a;
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp((0.022 + aSeed * 0.03 + cone * 0.012) * uScale / max(dz, 0.2), 1.3, 9.0);
+        }`,
+      fragmentShader: /* glsl */`varying vec3 vC;
+        void main() { vec2 c = gl_PointCoord * 2.0 - 1.0; float r = dot(c, c); if (r > 1.0) discard; gl_FragColor = vec4(vC * (1.0 - r), 1.0); }`,
+    }));
+    pts.frustumCulled = false; pts.renderOrder = 3; pts.visible = false; pts.name = 'tw-dive-snow';
+    group.add(pts);
+    return { pts, u };
+  })();
+
+  // ───────────── bubbles ─────────────
+  const bub = (() => {
+    const p = new Float32Array(BUB_N * 3), v = new Float32Array(BUB_N * 3), life = new Float32Array(BUB_N), data = new Float32Array(BUB_N * 2);
+    for (let i = 0; i < BUB_N; i++) p[i * 3 + 1] = -9999;
+    const geo = new THREE.BufferGeometry();
+    const aP = new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage), aD = new THREE.BufferAttribute(data, 2).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', aP); geo.setAttribute('aData', aD); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const u = { uScale: { value: 600 }, uFog: U.uFog };
+    const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, fog: false,
+      vertexShader: /* glsl */`attribute vec2 aData; uniform float uScale; varying float vA;
+        void main() { vec4 mv = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vA = aData.y * smoothstep(0.5, 1.6, -mv.z);
+          gl_PointSize = clamp(aData.x * uScale / max(-mv.z, 0.2), 1.5, 30.0); }`,
+      fragmentShader: /* glsl */`${FOG_GLSL} varying float vA;
+        void main() {
+          vec2 c = gl_PointCoord * 2.0 - 1.0; float r = length(c); if (r > 1.0 || vA < 0.01) discard;
+          float rim = smoothstep(0.62, 0.9, r), glint = 1.0 - smoothstep(0.0, 0.34, length(c - vec2(-0.36, -0.4)));
+          vec3 col = mix(uFog[0] * 1.15 + 0.12, vec3(1.0), max(rim * 0.75, glint));
+          gl_FragColor = vec4(col, vA * (0.2 + 0.7 * max(rim, glint)));
+        }`,
+    }));
+    pts.frustumCulled = false; pts.renderOrder = 4; pts.visible = false; pts.name = 'tw-dive-bubbles';
+    group.add(pts);
+    let next = 0, alive = 0;
+    /** n bubbles around (x, y, z); spread in metres, size scales the bubbles, rise the upward speed. */
+    function emit(n, x, y, z, spread, size = 1, rise = 1) {
+      for (let j = 0; j < n; j++) {
+        const i = next; next = (next + 1) % BUB_N; const k = i * 3;
+        p[k] = x + (Math.random() - 0.5) * spread; p[k + 1] = y + (Math.random() - 0.5) * spread * 0.7; p[k + 2] = z + (Math.random() - 0.5) * spread;
+        v[k] = (Math.random() - 0.5) * 0.5; v[k + 1] = (0.55 + Math.random() * 0.8) * rise; v[k + 2] = (Math.random() - 0.5) * 0.5;
+        life[i] = 2.2 + Math.random() * 2.6; data[i * 2] = (0.035 + Math.random() * Math.random() * 0.085) * size; data[i * 2 + 1] = 1;
+      }
+      alive = BUB_N;
+    }
+    function update(dt, t) {
+      if (alive <= 0) { pts.visible = false; return; }
+      alive = 0;
+      for (let i = 0; i < BUB_N; i++) {
+        if (life[i] <= 0) continue;
+        const k = i * 3;
+        life[i] -= dt;
+        v[k] *= 1 - Math.min(1, dt * 1.5); v[k + 2] *= 1 - Math.min(1, dt * 1.5);
+        p[k] += (v[k] + Math.sin(t * 5.3 + i * 1.7) * 0.22) * dt; p[k + 1] += v[k + 1] * dt; p[k + 2] += (v[k + 2] + Math.cos(t * 4.7 + i * 2.3) * 0.22) * dt;
+        data[i * 2] += dt * 0.006;                                         // they swell as they rise
+        data[i * 2 + 1] = Math.min(1, life[i] * 2.5);
+        if (life[i] <= 0 || p[k + 1] > ocean.heightAt(p[k], p[k + 2], t) - 0.03) { life[i] = 0; p[k + 1] = -9999; data[i * 2 + 1] = 0; } else alive++;
+      }
+      aP.needsUpdate = true; aD.needsUpdate = true; pts.visible = true;
+    }
+    return { pts, u, emit, update };
+  })();
+
+  // ───────────── the lens (one full-screen quad) ─────────────
+  const lens = (() => {
+    const u = { uT: U.uT, uFog: U.uFog, uVig: { value: 0 }, uLine: { value: 9 }, uUnder: { value: 0 }, uWet: { value: 0 }, uWash: { value: 0 }, uAir: { value: 0 }, uAspect: { value: 1.78 } };
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthTest: false, depthWrite: false, fog: false,
+      vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */`${FOG_GLSL} ${NOISE_GLSL}
+        uniform float uT, uVig, uLine, uUnder, uWet, uWash, uAir, uAspect; varying vec2 vUv;
+        void main() {
+          vec2 uv = vUv, sq = vec2(uv.x * uAspect, uv.y);
+          vec3 col = vec3(0.0); float a = 0.0;
+          // vignette: the water closes in at the edges, more so when air is short
+          float r = length(uv * vec2(0.82, 1.0));
+          float vig = smoothstep(0.55, 1.25, r) * uVig + smoothstep(0.35, 1.1, r) * uAir * (0.75 + 0.25 * sin(uT * 5.2));
+          col = uFog[2] * 0.35; a = clamp(vig, 0.0, 0.92);
+          // the waterline crossing the lens: water below it, a bright meniscus on it
+          if (abs(uLine) < 1.6) {
+            float yl = uLine + 0.035 * sin(uv.x * 7.0 + uT * 4.1) + 0.02 * sin(uv.x * 17.0 - uT * 6.3) + 0.012 * sin(uv.x * 41.0 + uT * 9.0);
+            float d = uv.y - yl;
+            float water = (1.0 - smoothstep(-0.02, 0.0, d)) * (1.0 - uUnder) * 0.62;      // lens half in the water, eye still in the air
+            float airy = smoothstep(0.0, 0.02, d) * uUnder * 0.3;                          // eye in the water, top of the lens out
+            vec3 wc = mix(uFog[1], uFog[0], 0.4);
+            col = mix(col, wc, water / max(a + water, 0.001)); a = max(a, water);
+            col = mix(col, vec3(0.85, 0.95, 1.0), airy / max(a + airy, 0.001)); a = max(a, airy);
+            float men = 1.0 - smoothstep(0.0, 0.02, abs(d)), shade = (1.0 - smoothstep(0.0, 0.075, -d)) * step(d, 0.0);
+            col = mix(col, uFog[2] * 0.5, shade * 0.5 * (1.0 - men)); a = max(a, shade * 0.4);
+            col = mix(col, vec3(0.93, 1.0, 1.0), men); a = max(a, men * 0.85);
+          }
+          // going under: a pale veil and a rush of small bubbles up the lens
+          if (uWash > 0.0) {
+            float veil = uWash * uWash * 0.38;
+            col = mix(col, vec3(0.86, 0.97, 1.0), veil / max(a + veil, 0.001)); a = max(a, veil);
+            for (int k = 0; k < 2; k++) {
+              vec2 g = sq * (k == 0 ? 5.5 : 9.0) + vec2(float(k) * 3.7, -uT * (k == 0 ? 2.6 : 3.8) - (1.0 - uWash) * 2.0);
+              vec2 cell = floor(g), f = fract(g) - 0.5; float h = dvHash(cell + float(k) * 17.0);
+              if (h < 0.4 * uWash + 0.05) {
+                vec2 o = (vec2(dvHash(cell + 1.3), dvHash(cell + 4.1)) - 0.5) * 0.4;
+                float rad = 0.13 + 0.2 * dvHash(cell + 8.2), dd = length(f - o);
+                float ring = smoothstep(rad * 0.72, rad * 0.95, dd) * (1.0 - smoothstep(rad * 0.95, rad * 1.06, dd));
+                float fill = (1.0 - smoothstep(rad * 0.8, rad, dd)) * 0.14;
+                float hi = 1.0 - smoothstep(0.0, rad * 0.3, length(f - o - vec2(-rad * 0.4, rad * 0.42)));
+                float ba = (ring * 0.7 + fill + hi * 0.5 * step(dd, rad)) * smoothstep(0.0, 0.25, uWash);
+                col = mix(col, vec3(0.95, 1.0, 1.0), ba / max(a + ba, 0.001)); a = max(a, ba * 0.85);
+              }
+            }
+          }
+          // surfacing: water runs off the lens (a sheet first, then a few drops that slide and dry)
+          if (uWet > 0.0) {
+            float sheet = smoothstep(0.55, 1.0, uWet);
+            float edge = (1.0 - sheet) * 2.6 - 1.3 + 0.12 * sin(uv.x * 6.0 + 1.0) + 0.05 * sin(uv.x * 23.0);
+            float sh = (1.0 - smoothstep(edge - 0.25, edge, -uv.y)) * sheet * 0.3;
+            col = mix(col, vec3(0.8, 0.94, 1.0), sh / max(a + sh, 0.001)); a = max(a, sh);
+            vec2 g = sq * 3.2 + vec2(0.0, (1.0 - uWet) * 0.9); vec2 cell = floor(g), f = fract(g) - 0.5;
+            float h = dvHash(cell);
+            if (h > 0.62) {
+              vec2 o = (vec2(dvHash(cell + 3.7), dvHash(cell + 9.1)) - 0.5) * 0.5;
+              float rad = 0.07 + 0.09 * dvHash(cell + 5.3), dd = length((f - o) * vec2(1.0, 0.8));
+              float drop = (1.0 - smoothstep(rad * 0.8, rad, dd)) * smoothstep(0.0, 0.3, uWet - h * 0.3);
+              float hi = (1.0 - smoothstep(0.0, rad * 0.45, length(f - o - vec2(-rad * 0.3, rad * 0.35)))) * drop;
+              float ring = smoothstep(rad * 0.55, rad * 0.95, dd) * drop;
+              float da = drop * 0.1 + ring * 0.22 + hi * 0.55;
+              col = mix(col, mix(vec3(0.75, 0.9, 1.0), vec3(1.0), hi), da / max(a + da, 0.001)); a = max(a, da);
+            }
+          }
+          gl_FragColor = vec4(col, a);
+        }`,
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 9990; mesh.visible = false; mesh.name = 'tw-dive-lens';
+    group.add(mesh);
+    return { mesh, u };
+  })();
+
+  // ───────────── dive light ─────────────
+  const light = {
+    on: q.get('dl') === '1' && q.get('dlon') !== '0', dir: new THREE.Vector3(0, 0, 1), pos: new THREE.Vector3(), k: 0, saidHint: false,
+    get owned() { return q.get('dl') === '1' || !!state?.g?.upgrades?.diveLight; },
+    toggle() {
+      if (!light.owned) { player.say?.('You have no dive light yet.'); return false; }
+      light.on = !light.on; audio.click();
+      player.say?.(light.on ? 'Dive light on.' : 'Dive light off.');
+      return light.on;
+    },
+  };
+  const beam = (() => {
+    const geo = new THREE.ConeGeometry(1, 1, 28, 1, true); geo.translate(0, -0.5, 0); geo.rotateX(-Math.PI / 2);   // apex at the origin, opening along +z
+    const u = { uK: { value: 0 }, uCol: U.uSpotCol };
+    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      vertexShader: /* glsl */`varying float vZ; varying vec3 vN; varying vec3 vV;
+        void main() { vZ = position.z; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: /* glsl */`uniform float uK; uniform vec3 uCol; varying float vZ; varying vec3 vN; varying vec3 vV;
+        void main() { float e = abs(dot(normalize(vN), normalize(vV))); float a = pow(e, 0.7) * pow(1.0 - vZ, 1.6) * smoothstep(0.0, 0.05, vZ); gl_FragColor = vec4(uCol * a * uK, 1.0); }`,
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; mesh.name = 'tw-dive-beam';
+    group.add(mesh);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff4d2', fog: false, toneMapped: false }));
+    glow.visible = false; glow.name = 'tw-dive-lamp'; group.add(glow);
+    return { mesh, u, glow };
+  })();
+
+  // ───────────── sound (WebAudio, built on the first click or key) ─────────────
+  const audio = (() => {
+    const A = { volume: 0.5, muted: q.get('mute') === '1', ready: false, played: 0 };
+    let ctx = null, master = null, bedGain = null, bedLp = null, rumbleGain = null, noise = null, wetLp = null;
+    function noiseBuffer(seconds, brown) {
+      const n = Math.floor(ctx.sampleRate * seconds), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+      if (brown) for (let i = 0, f = Math.floor(ctx.sampleRate * 0.25); i < f; i++) { const k = i / f; d[i] = d[i] * k + d[n - f + i] * (1 - k); }   // loop without a click
+      return b;
+    }
+    function ensure() {
+      if (ctx || A.muted) return !!ctx && !A.muted;
+      try {
+        const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return false;
+        ctx = new AC();
+        master = ctx.createGain(); master.gain.value = A.volume; master.connect(ctx.destination);
+        wetLp = ctx.createBiquadFilter(); wetLp.type = 'lowpass'; wetLp.frequency.value = 900; wetLp.connect(master);   // everything heard under water goes through this
+        // the bed: low filtered noise (the weight of the water) and a slow rumble under it
+        const src = ctx.createBufferSource(); src.buffer = noiseBuffer(4, true); src.loop = true;
+        bedLp = ctx.createBiquadFilter(); bedLp.type = 'lowpass'; bedLp.frequency.value = 340; bedLp.Q.value = 0.4;
+        bedGain = ctx.createGain(); bedGain.gain.value = 0;
+        src.connect(bedLp); bedLp.connect(bedGain); bedGain.connect(master);
+        const rb = ctx.createBiquadFilter(); rb.type = 'bandpass'; rb.frequency.value = 70; rb.Q.value = 1.2;
+        rumbleGain = ctx.createGain(); rumbleGain.gain.value = 0;
+        src.connect(rb); rb.connect(rumbleGain); rumbleGain.connect(master);
+        const lfo = ctx.createOscillator(), lfoG = ctx.createGain(); lfo.frequency.value = 0.09; lfoG.gain.value = 90;
+        lfo.connect(lfoG); lfoG.connect(bedLp.frequency); lfo.start();
+        src.start();
+        noise = noiseBuffer(1.5, false);
+        A.ready = true;
+      } catch (e) { ctx = null; A.muted = true; return false; }   // sound is a nicety
+      return true;
+    }
+    const live = () => !!ctx && !A.muted && ctx.state === 'running';
+    function blip(at, f0, f1, dur, gain, out = wetLp) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + dur * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + 0.02);
+    }
+    function hiss(at, dur, f0, f1, q, gain, type = 'bandpass', out = master, attack = 0.15) {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + dur);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + dur * attack); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      s.connect(f); f.connect(g); g.connect(out); s.start(at, Math.random() * 0.4, dur + 0.05);
+    }
+    Object.assign(A, {
+      ensure,
+      /** A breath let go under water: a run of bubbles. strength 0..1. */
+      exhale(strength = 0.6) {
+        if (!live()) return; A.played++;
+        const t0 = ctx.currentTime + 0.02, n = 5 + Math.round(strength * 6);
+        hiss(t0, 0.7, 500, 260, 0.8, 0.03 * strength + 0.012, 'lowpass', wetLp);
+        for (let i = 0; i < n; i++) { const f = 260 + Math.random() * 420; blip(t0 + 0.05 + i * (0.05 + Math.random() * 0.06), f, f * (1.5 + Math.random() * 0.5), 0.07 + Math.random() * 0.05, 0.05 * (0.5 + Math.random() * 0.5)); }
+      },
+      /** The lens (and the ears) go under: a plunge that closes over. */
+      plunge() {
+        if (!live()) return; A.played++;
+        const t0 = ctx.currentTime + 0.01;
+        hiss(t0, 0.75, 2600, 240, 0.5, 0.16, 'lowpass', master, 0.06);
+        for (let i = 0; i < 9; i++) { const f = 180 + Math.random() * 380; blip(t0 + 0.12 + i * 0.07 + Math.random() * 0.05, f, f * 1.7, 0.09, 0.045); }
+      },
+      /** Breaking the surface: water falling away and a breath in. gasp 0..1 = how badly it was needed. */
+      surface(gasp = 0.3) {
+        if (!live()) return; A.played++;
+        const t0 = ctx.currentTime + 0.01;
+        hiss(t0, 0.5, 900, 3200, 0.6, 0.1, 'bandpass', master, 0.08);
+        hiss(t0 + 0.28, 0.5 + 0.35 * gasp, 700, 1500, 2.2, 0.035 + 0.06 * gasp, 'bandpass', master, 0.45);   // the breath in
+      },
+      /** Two soft thumps: the pulse in your ears when air is short. */
+      heart(k = 1) {
+        if (!live()) return; A.played++;
+        const t0 = ctx.currentTime + 0.02;
+        blip(t0, 62, 40, 0.14, 0.2 * k, master); blip(t0 + 0.21, 54, 38, 0.16, 0.14 * k, master);
+      },
+      /** Something large, a long way off. */
+      call() {
+        if (!live()) return; A.played++;
+        const t0 = ctx.currentTime + 0.05, f0 = 120 + Math.random() * 60, dur = 2.4 + Math.random() * 1.4;
+        const o = ctx.createOscillator(), g = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain();
+        const d = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter();
+        o.type = 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * 1.35, t0 + dur * 0.35); o.frequency.exponentialRampToValueAtTime(f0 * 0.72, t0 + dur);
+        vib.frequency.value = 4.5; vg.gain.value = 3; vib.connect(vg); vg.connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.03, t0 + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        lp.type = 'lowpass'; lp.frequency.value = 420; d.delayTime.value = 0.43; fb.gain.value = 0.45;
+        o.connect(g); g.connect(lp); lp.connect(master); lp.connect(d); d.connect(fb); fb.connect(d); d.connect(master);
+        o.start(t0); vib.start(t0); o.stop(t0 + dur + 0.1); vib.stop(t0 + dur + 0.1);
+        setTimeout(() => { try { fb.disconnect(); d.disconnect(); lp.disconnect(); } catch (e) { /* gone already */ } }, (dur + 4) * 1000);
+      },
+      click() { if (live()) { const t0 = ctx.currentTime + 0.01; blip(t0, 1500, 900, 0.03, 0.05, master); } },
+      /** Per frame: k = how far under the lens is (0..1, eased), depth of the lens in metres. */
+      update(k, depth, paused) {
+        if (!ctx) return;
+        const now = ctx.currentTime, on = A.muted || paused ? 0 : k;
+        master.gain.setTargetAtTime(A.muted ? 0 : A.volume, now, 0.1);
+        bedGain.gain.setTargetAtTime(on * (0.3 + 0.2 * sstep(2, 30, depth)), now, 0.25);
+        rumbleGain.gain.setTargetAtTime(on * 0.5 * sstep(4, 35, depth), now, 0.6);
+        wetLp.frequency.setTargetAtTime(lerp(1100, 520, sstep(2, 30, depth)), now, 0.4);
+      },
+    });
+    Object.defineProperty(A, 'context', { get: () => ctx });
+    const wake = () => { if (ensure() && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+    window.addEventListener('pointerdown', wake, true); window.addEventListener('keydown', wake, true);
+    return A;
+  })();
+
+  // ───────────── input: L toggles the dive light ─────────────
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyL' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (state?.paused || uiOpen()) return;
+    light.toggle();
+  });
+
+  // ───────────── per frame ─────────────
+  const S = { under: false, k: 0, depth: 0, first: true, wet: 0, wash: 0, lastBubT: 0, heartT: 0, callT: 40, trailT: 0, hintT: 0, oceanMat: ocean?.mesh?.material ?? null, reefShafts: undefined };
+  const stats = { calls: 0, triangles: 0 };
+  player.breathBubbles = false;   // player.js: this module draws (and sounds) the breath bubbles instead
+  const fogUp = SHARED.uwFog.value[0], fogMid = SHARED.uwFog.value[1], fogDn = SHARED.uwFog.value[2];
+
+  function setVisible(on) {
+    backdrop.visible = on; snow.pts.visible = on;
+    if (underside) underside.visible = on;
+  }
+
+  function update(dt) {
+    const t = SHARED.time.value, cp = camera.position, pp = player.position;
+    const surf = ocean.heightAt(cp.x, cp.z, t), h = cp.y - surf;             // lens height above the surface
+    const under = SHARED.uw.value.x > 0.5, paused = !!state?.paused;
+    const diving = player.mode === 'dive';
+    S.depth = Math.max(0, -h);
+    S.k += ((under ? 1 : 0) - S.k) * Math.min(1, dt * 5);
+    U.uCamDepth.value = S.depth;
+
+    // ---- crossing the surface
+    if (under !== S.under) {
+      S.under = under;
+      if (!S.first && !paused) {
+        if (under) {
+          S.wash = 1; S.wet = 0;
+          camera.getWorldDirection(_v);
+          bub.emit(26, cp.x + _v.x * 1.6, cp.y - 0.25, cp.z + _v.z * 1.6, 2.0, 1.1, 0.8);
+          audio.plunge();
+        } else { S.wet = 1; S.wash = 0; audio.surface(clamp(1.2 - player.breath * 1.4, 0.15, 1)); }
+      }
+      setVisible(under);
+      if (S.oceanMat) S.oceanMat.visible = true;
+    }
+    S.first = false;
+    S.wash = Math.max(0, S.wash - dt * 2.2); S.wet = Math.max(0, S.wet - dt * 0.42);
+
+    // ---- the look under water: colours by depth, fog, sway (toon shader and this module's materials)
+    const day = clamp(1 - SHARED.night.value, 0, 1) * sstep(0.02, 0.35, SHARED.sunDir.value.y);
+    U.uDay.value = lerp(0.12, 1, day);
+    if (under) {
+      const clarity = clamp(SHARED.clarity.value, 0.25, 1.3), d = S.depth, ab = SHARED.uwAbs.value;
+      const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
+      // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue)
+      _c.copy(dp).multiplyScalar(2.3); _c.r += 0.004 * day; _c.g += 0.035 * day; _c.b += 0.085 * day;
+      fogMid.copy(sh).lerp(_c, sstep(0, 1, d / (34 * clarity) + 0.15));
+      fogUp.copy(fogMid).lerp(sh, 0.6); fogUp.r += 0.05 * day; fogUp.g += 0.1 * day; fogUp.b += 0.1 * day;
+      fogDn.copy(fogMid).lerp(_c, 0.6).multiplyScalar(0.45);
+      // the open water loses light with depth as well (less than surfaces do: it is lit from all the way up)
+      const f1 = 0.3, f0 = 0.18, f2 = 0.5;
+      fogMid.r *= Math.exp(-d * ab.x * f1); fogMid.g *= Math.exp(-d * ab.y * f1); fogMid.b *= Math.exp(-d * ab.z * f1);
+      fogUp.r *= Math.exp(-d * ab.x * f0); fogUp.g *= Math.exp(-d * ab.y * f0); fogUp.b *= Math.exp(-d * ab.z * f0);
+      fogDn.r *= Math.exp(-d * ab.x * f2); fogDn.g *= Math.exp(-d * ab.y * f2); fogDn.b *= Math.exp(-d * ab.z * f2);
+      const dens = 3 / (VIS * clarity);
+      SHARED.uw.value.y = dens; SHARED.uw.value.z = 0.0028; SHARED.uw.value.w = 1.15;
+      if (scene.fog) { scene.fog.color.copy(fogMid); scene.fog.near = 1; scene.fog.far = 2.4 / dens; }   // for the few things that are not toon materials
+      if (scene.background?.isColor) scene.background.copy(fogMid);
+      // the sky and sun as seen through the surface
+      const look = ocean.look;
+      if (look?.skyCol) U.uSky.value.copy(look.skyCol.value).lerp(look.fogCol.value, 0.35);
+      if (look?.glint) U.uGlare.value.copy(look.glint.value);
+      backdrop.position.copy(cp);
+      // sunlight bends toward the vertical as it enters the water
+      const sd = SHARED.sunDir.value; axis.set(-sd.x * 0.75, -Math.sqrt(Math.max(0.05, 1 - 0.5625 * (1 - sd.y * sd.y))), -sd.z * 0.75).normalize();
+      // light shafts: strongest a few metres down on a sunny day, gone at night and in the deep
+      if (S.reefShafts === undefined) S.reefShafts = scene.getObjectByName('reeflife-lightshafts') ?? null;
+      const share = S.reefShafts && S.reefShafts.visible ? 0.6 : 1;   // the home reef has its own shafts; do not double them
+      rays.u.uInt.value = 0.2 * day * share * Math.exp(-d / 26) * clamp(SHARED.caustic.value.g, 0.2, 1.2);
+      rays.mesh.visible = rays.u.uInt.value > 0.004;
+      rays.u.uCenter.value.set(cp.x, cp.y, cp.z);
+      rays.u.uLen.value = clamp(d + 10, 14, 34);
+      // marine snow: sparse in the bright shallows, plain to see in dim water and at night
+      snow.u.uCenter.value.copy(cp); snow.u.uTop.value = surf - 0.15;
+      snow.u.uK.value = lerp(0.28, 0.7, Math.max(sstep(4, 26, d), 1 - day)) * (light.k > 0.5 ? 1.15 : 1);
+      renderer.getDrawingBufferSize(_buf);
+      const scale = _buf.y * camera.projectionMatrix.elements[5] * 0.5;
+      snow.u.uScale.value = scale; bub.u.uScale.value = scale;
+      // deep enough: the top of the sea need not be drawn twice
+      if (S.oceanMat) S.oceanMat.visible = d < 0.6;   // (from below its faces are culled anyway; only a wave trough right at the lens could show them)
+    } else {
+      SHARED.uw.value.z = 0;
+      if (rays.mesh.visible) rays.mesh.visible = false;
+      if (bub.pts.visible) { renderer.getDrawingBufferSize(_buf); bub.u.uScale.value = _buf.y * camera.projectionMatrix.elements[5] * 0.5; }
+    }
+
+    // ---- breaths: the diver lets a little air go every few seconds (player.js times it); more often when air is short
+    const st = player.debug?.st;
+    if (st && diving && pp.y < -0.5) {
+      if (st.bubbleT > S.lastBubT + 0.2 && !paused) {
+        const low = player.breath < 0.3, fx = Math.sin(player.facing), fz = Math.cos(player.facing);
+        bub.emit(low ? 4 : 8, pp.x + fx * 0.55, pp.y + 0.3, pp.z + fz * 0.55, 0.22, 0.85);
+        audio.exhale(low ? 0.25 : 0.55);
+      }
+      S.lastBubT = st.bubbleT;
+      // a few small ones off the fins when kicking hard
+      const sp = Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z);
+      S.trailT -= dt * (sp > 2.8 ? 1 : 0);
+      if (S.trailT <= 0) { S.trailT = 0.22; if (sp > 2.8) { const fx = Math.sin(player.facing), fz = Math.cos(player.facing); bub.emit(1, pp.x - fx * 1.0, pp.y, pp.z - fz * 1.0, 0.3, 0.5, 0.6); } }
+    } else S.lastBubT = 0;
+    bub.update(paused ? 0 : dt, t);
+
+    // ---- the lens
+    const L = lens.u;
+    const air = diving ? sstep(0.3, 0.05, player.breath) : 0;
+    L.uVig.value = S.k * lerp(0.3, 0.62, sstep(3, 32, S.depth));
+    L.uAir.value += (air * 0.55 - L.uAir.value) * Math.min(1, dt * 3);
+    L.uUnder.value = under ? 1 : 0; L.uWet.value = S.wet; L.uWash.value = S.wash;
+    // the waterline is on the lens while the camera is within a hand's width of the surface
+    const span = 0.1;
+    L.uLine.value = Math.abs(h) < span * 1.6 && (cam ? cam.diveBlend > 0 : diving) ? -h / span : 9;
+    L.uAspect.value = camera.aspect;
+    lens.mesh.visible = L.uVig.value > 0.005 || L.uAir.value > 0.005 || S.wet > 0 || S.wash > 0 || L.uLine.value < 2;
+
+    // ---- dive light
+    const want = light.on && light.owned && (diving || player.mode === 'swim') ? 1 : 0;
+    light.k += (want - light.k) * Math.min(1, dt * 9);
+    if (light.k > 0.01) {
+      const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
+      const ly = diving && cam ? cam.lookY : 0, lh = Math.sqrt(Math.max(0.05, 1 - ly * ly));
+      light.pos.set(pp.x + fx * 0.95 * lh, pp.y + (diving ? 0.16 + 0.75 * ly : -0.35), pp.z + fz * 0.95 * lh);
+      // it points where the diver looks (the camera's centre ray), settling a moment after the view does
+      if (cam && diving) _v.copy(cam.centreRay.direction); else _v.set(fx, -0.35, fz).normalize();
+      _w.copy(cam && diving ? cam.centreRay.origin : light.pos).addScaledVector(_v, 14).sub(light.pos).normalize();   // converge on what the crosshair is on
+      light.dir.lerp(_w, Math.min(1, dt * 8)).normalize();
+      const flick = 1 + 0.015 * Math.sin(t * 31);
+      SHARED.spotPos.value.set(light.pos.x, light.pos.y, light.pos.z, SPOT_REACH);
+      SHARED.spotDir.value.set(light.dir.x, light.dir.y, light.dir.z, SPOT_CONE);
+      SHARED.spotCol.value.set(1.25, 1.12, 0.9).multiplyScalar(light.k * flick);
+      beam.mesh.visible = under; beam.glow.visible = true;
+      beam.mesh.position.copy(light.pos); _v.copy(light.pos).add(light.dir); beam.mesh.lookAt(_v);
+      const len = 11; beam.mesh.scale.set(Math.tan(0.42) * len, Math.tan(0.42) * len, len);
+      beam.u.uK.value = 0.085 * light.k * lerp(1, 0.45, U.uDay.value * Math.exp(-S.depth / 20));   // plainer to see in dark water
+      beam.glow.position.copy(light.pos);
+    } else if (SHARED.spotPos.value.w !== 0) { SHARED.spotPos.value.w = 0; SHARED.spotCol.value.set(0, 0, 0); beam.mesh.visible = false; beam.glow.visible = false; }
+    // a nudge, once, when it gets dark and the light is in the bag
+    if (under && light.owned && !light.on && !light.saidHint && (S.depth > 16 || SHARED.night.value > 0.6)) {
+      S.hintT += dt; if (S.hintT > 2) { light.saidHint = true; player.say?.('It is getting dark down here. Press L for the dive light.'); }
+    } else S.hintT = 0;
+
+    // ---- sound
+    audio.update(S.k, S.depth, paused);
+    if (!paused && under) {
+      if (player.breathWarn) { S.heartT -= dt; if (S.heartT <= 0) { S.heartT = lerp(0.62, 0.95, clamp(player.breath / 0.3, 0, 1)); audio.heart(lerp(1, 0.55, clamp(player.breath / 0.3, 0, 1))); } } else S.heartT = 0.3;
+      if (S.depth > 9) { S.callT -= dt; if (S.callT <= 0) { S.callT = 45 + Math.random() * 60; audio.call(); } }
+    }
+
+    // ---- cost of this module's own meshes this frame
+    let calls = 0, tris = 0;
+    if (under) { calls += 2; tris += 24 * 12 * 2; if (underside) { calls++; tris += ocean.mesh.geometry.index.count / 3; } if (rays.mesh.visible) { calls++; tris += RAY_N * 2; } }
+    if (bub.pts.visible) calls++; if (lens.mesh.visible) { calls++; tris += 2; } if (beam.mesh.visible) { calls += 2; tris += 56 + 160; }
+    stats.calls = calls; stats.triangles = tris;
+  }
+
+  return {
+    update, light, audio, stats, group,
+    get under() { return S.under; }, get depth() { return S.depth; },
+    bubbles: bub.emit,
+    debug: { S, U, lens, rays, snow, bub, beam, backdrop, underside },
+  };
+}

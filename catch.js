@@ -46,7 +46,8 @@ export function createCatchLog(state, { nearBoat = () => false } = {}) {
         show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${WHERE[where]}</span>`);
         for (const fn of listeners) fn(entry, entries);
       } else {
-        show(`Released: your bag is full<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or move them to the boat's hold.</span>`, true);
+        if (entry.prefer === 'hold' && nearBoat()) show(`Released: no room in the hold<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or buy a bigger hold.</span>`, true);
+        else show(`Released: your bag is full<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or move them to the boat's hold.</span>`, true);
       }
       return where;
     },
@@ -55,3 +56,38 @@ export function createCatchLog(state, { nearBoat = () => false } = {}) {
 }
 
 export function fmtKg(kg) { return kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 1 : 0)} kg`; }
+
+// Prices for the Phase 3 zone species (coins: base + perKg * weight, before freshness and the daily swing).
+// market.js merges these into its PRICES table. Typical fresh fish: calico bass ~21, sheephead ~33, flying fish ~8,
+// bonefish ~27, moray ~26, permit ~49, amberjack ~65, mahi-mahi ~74, sailfish ~120, goliath grouper ~170,
+// swordfish ~185, blue marlin ~230 (deep water is where the money is). Protected species have no price.
+export const ZONE_PRICES = {
+  calicobass: { base: 8,  perKg: 9 },
+  sheephead:  { base: 10, perKg: 4 },
+  flyingfish: { base: 3,  perKg: 20 },
+  bonefish:   { base: 10, perKg: 6 },
+  permit:     { base: 14, perKg: 3.5 },
+  moray:      { base: 6,  perKg: 2 },
+  amberjack:  { base: 15, perKg: 2 },
+  mahi:       { base: 14, perKg: 4 },
+  sailfish:   { base: 25, perKg: 2 },
+  goliath:    { base: 20, perKg: 0.5 },
+  swordfish:  { base: 30, perKg: 1.1 },
+  marlin:     { base: 40, perKg: 1.0 },
+};
+
+// Treasure found while diving (discoveries.js; bag items with speciesId 'loot-<kind>'). Sold on the market's Sell tab like
+// fish, but it never spoils (state.freshness is 1 for loot) and has no weight price. Rough guide: a pearl is worth a good
+// snapper, the giant pearl a big tuna, the temple's idol a whole day of fishing.
+export const LOOT_PRICES = {
+  'loot-pearl':      { base: 45, perKg: 0 },
+  'loot-blackpearl': { base: 140, perKg: 0 },
+  'loot-giantpearl': { base: 420, perKg: 0 },
+  'loot-amphora':    { base: 70, perKg: 0 },
+  'loot-goblet':     { base: 160, perKg: 0 },
+  'loot-ring':       { base: 120, perKg: 0 },
+  'loot-compass':    { base: 110, perKg: 0 },
+  'loot-lantern':    { base: 60, perKg: 0 },
+  'loot-obsidian':   { base: 90, perKg: 0 },
+  'loot-idol':       { base: 1500, perKg: 0 },
+};

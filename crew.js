@@ -108,7 +108,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const my = { seat: null, want: null, lx: STAND.x, lz: STAND.z, vx: 0, vz: 0, hPrev: NaN, pend: null, boarding: false, retryAt: 0 };
   const boatInput = { rudder: 0, trim: 0 }, applied = { rudder: 0, trim: 0 };
   const W = w || {};
-  const snap = { t: 0, x: 0, z: 0, xr: 0, zr: 0, h: 0, hq: 0, spd: 0, sheet: 0, hoist: 1, boom: 0, heel: 0, yr: 0, rud: 0, crew: seats };
+  const snap = { t: 0, x: 0, z: 0, xr: 0, zr: 0, h: 0, hq: 0, spd: 0, sheet: 0, hoist: 1, boom: 0, heel: 0, yr: 0, rud: 0, rf: 0, an: 0, kk: 0, crew: seats };
   const inMsg = { seat: 'helm', rudder: 0, trim: 0, seq: 0 }, crMsg = { s: null, x: 0, z: 0, f: 0 };
   const pW = { w: W }, pIn = { in: inMsg }, pCr = { cr: crMsg }, pNoIn = { in: null }, pNoCr = { cr: null };   // reused patches: nothing allocated per frame
   let sentIn = false, sentCr = false;
@@ -134,6 +134,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (mode !== 'host' || !req || peer === me()) return;
     if (req.k === 'seat' && typeof req.seat === 'string') claim(peer, req.seat);
     else if (req.k === 'leaveSeat') release(peer);
+    else if (req.k === 'ship' && seatOf(peer)) shipDo(req.a);   // anchor or reef, asked by a guest who is aboard
   });
   if (net && net.on) net.on('peerLeave', (info) => { if (mode === 'host' && info) release(info.peer); dropRig(info && info.peer); });
 
@@ -348,7 +349,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const buf = Array.from({ length: NBUF }, () => ({ T: 0, x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yr: 0, rud: 0 }));
   const offs = new Float64Array(NOFF);
   const G = { n: 0, head: -1, lastRaw: -1, lastT: 0, offN: 0, offI: 0, off: 0, has: false, held: false, ex: 0, ez: 0, eh: 0, age: 0 };
-  const P = { x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yawRate: 0 }, cur = { rud: 0 };
+  const P = { x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yawRate: 0, reef: -1, anchor: -1, kick: 0 }, cur = { rud: 0 };
   function resetGuest() { G.n = 0; G.head = -1; G.lastRaw = -1; G.offN = 0; G.offI = 0; G.has = false; G.held = false; G.ex = G.ez = G.eh = 0; }
   function readHost() {
     const hp = net.hostPresence ? net.hostPresence() : null, b = hp && hp.w && typeof hp.w === 'object' ? hp.w.boat : null;
@@ -373,6 +374,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     s.h = typeof b.hq === 'number' ? num(b.hq, -40000, 40000) / 10000 : num(b.h, -7, 7);
     s.spd = num(b.spd, -10, 20); s.sheet = num(b.sheet, 0, 2, 0.5); s.hoist = num(b.hoist, 0, 1, 1);
     s.yr = num(b.yr, -20000, 20000) / 10000; s.rud = num(b.rud, -1, 1);
+    P.reef = num(b.rf, 0, 3, -1); P.anchor = b.an === 1 ? 1 : b.an === 0 ? 0 : -1; P.kick = num(b.kk, -1.1, 1.1, 0);   // the host's reef, anchor and knockdown (ocean.js puppet)
     // host clock minus ours, from the least delayed of the recent snapshots
     offs[G.offI] = T - clock; G.offI = (G.offI + 1) % NOFF; if (G.offN < NOFF) G.offN++;
     let mx = -Infinity; for (let i = 0; i < G.offN; i++) if (offs[i] > mx) mx = offs[i];
@@ -437,6 +439,20 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     }
   }
 
+  // ───────── ship's work: X anchor (helm or bow), R reef (helm or sails). The host does it; a guest asks the host. ─────────
+  function shipDo(what) {
+    const r = what === 'anchor' ? boat.toggleAnchor?.() : what === 'reef' ? boat.cycleReef?.() : null;
+    if (r && r.text) say(r.text);
+  }
+  function shipKeys(pressed, anchorHere, reefHere) {
+    if (!pressed || !pressed.has) return;
+    const a = anchorHere && pressed.has('KeyX'), r = reefHere && pressed.has('KeyR');
+    if (!a && !r) return;
+    if (mode === 'guest') { if (a) net.request('ship', { a: 'anchor' }); if (r) net.request('ship', { a: 'reef' }); return; }
+    if (a) shipDo('anchor');
+    if (r) shipDo('reef');
+  }
+
   // ───────── per frame ─────────
   function hostInput(peer, seat) {
     const info = peerInfo(peer), inp = info && info.p ? info.p.in : null;
@@ -463,6 +479,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       const helm = player.mode === 'helm';
       boatInput.rudder = helm ? kr : 0; boatInput.trim = helm ? kt : 0;
       boat.crewed = helm;
+      shipKeys(input && input.pressed, helm, helm);
       boat.update(dt, t, helm ? boatInput : null);
       crew.yawDelta = boat.heading - h0;
       return;
@@ -470,6 +487,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     clock += dt;
     const seated = player.mode === 'helm' && !my.pend, atHelm = seated && my.seat === 'helm', atSails = seated && my.seat === 'sails';
 
+    shipKeys(input && input.pressed, atHelm || (player.mode === 'crew' && my.lz > 2.0), atHelm || atSails);
     // left the boat (over the side or ashore): give the place back
     const m = player.mode, tr = transitTo();
     if (my.want && !my.boarding && m !== 'helm' && m !== 'crew' && tr !== 'helm' && tr !== 'crew') { my.seat = null; ask(null); }
@@ -494,6 +512,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       snap.h = r2(hw); snap.hq = Math.round(hw * 10000); snap.spd = r2(boat.speed);
       snap.sheet = r2(boat.sheet); snap.hoist = r2(boat.hoist); snap.boom = r2(boat.boomAngle); snap.heel = r2(boat.heel);
       snap.yr = Math.round((boat.yawRate || 0) * 10000); snap.rud = r2(rudder);
+      snap.rf = boat.reef || 0; snap.an = boat.anchored ? 1 : 0; snap.kk = r2(boat.kick || 0);
       W.boat = snap;
       net.setPresence(pW);
     } else {
@@ -518,7 +537,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       boatInput.rudder = atHelm ? kr : 0;
       boatInput.trim = atSails || (atHelm && !seats.sails) ? kt : 0;
       if (G.has) sampleBoat(dt);
-      else { P.x = boat.position.x; P.z = boat.position.z; P.h = boat.heading; P.spd = 0; P.sheet = boat.sheet; P.hoist = -1; P.yawRate = 0; cur.rud = 0; }
+      else { P.x = boat.position.x; P.z = boat.position.z; P.h = boat.heading; P.spd = 0; P.sheet = boat.sheet; P.hoist = -1; P.yawRate = 0; P.reef = -1; P.anchor = -1; P.kick = 0; cur.rud = 0; }
       boat.puppet = P;
       boat.crewed = !!seats.helm;
       applied.rudder = atHelm ? kr : cur.rud; applied.trim = 0;   // the tiller answers our own hand at once

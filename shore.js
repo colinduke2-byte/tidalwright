@@ -1,0 +1,848 @@
+// Tidewright shore kit (Phase 3, agent B): everything islands share for land and shore.
+// - Builder and geometry helpers (flat-shaded, vertex-coloured, merged), and a library of instanced props built once
+//   and shared by every island: rocks, boulders, pebbles, shells, driftwood, seaweed, palms, shrubs, grasses, ferns,
+//   flowers, reeds, mangroves, windswept trees, dead trees.
+// - Shared materials: toon (makeToonMaterial), rock (wet and weedy near the waterline), sway (vegetation in the wind),
+//   swash (foam lace and a thin sheet of water running up and down the beach).
+// - Coast tools: swash ribbons along gentle beaches, cliff faces along steep shores, a wrack line of seaweed, wood and
+//   shells, rocky shore clusters and tide pools, beach grass; wooden docks; ground painters; far (low-poly) islands.
+// Shared geometries and materials live for the whole session (they are small); per-island meshes are disposed by the
+// island's dispose().
+import * as THREE from 'three';
+import { SHARED, makeToonMaterial } from './shared.js';
+import { LOOK } from './ocean.js';
+import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
+export { runToEnd };
+/** 0 by day .. 1 at night (sky.js drives it). */
+export const night = () => SHARED.night.value;
+/** Waterline contours of an island's shape over a square of half-size ext (generator). */
+export function* traceLines(H, I, ext, cell = 4, pace = null, level = 0) { return yield* traceContours(H, I.x - ext, I.z - ext, I.x + ext, I.z + ext, cell, level, pace); }
+
+const V3 = THREE.Vector3;
+export const C = (h) => new THREE.Color(h);
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3();
+export function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); }
+export const lerpC = (a, b, t, out = new THREE.Color()) => out.copy(a).lerp(b, clamp(t, 0, 1));
+
+// ───────────────────────── merged geometry builder ─────────────────────────
+export class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionally a sway weight per vertex)
+  constructor(seed = 1) { this.pos = []; this.col = []; this.sway = []; this.rng = mulberry(seed); }
+  add(geo, m, color, o = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, v = new V3(), tri = [];
+    for (let t = 0; t < p.count / 3; t++) {
+      const j = o.jitter ? 1 + (this.rng() - 0.5) * o.jitter : 1; tri.length = 0;
+      for (let k = 0; k < 3; k++) {
+        v.fromBufferAttribute(p, t * 3 + k); if (m) v.applyMatrix4(m);
+        const c = typeof color === 'function' ? color(v, k) : color;
+        tri.push([v.x, v.y, v.z, c.r * j, c.g * j, c.b * j, o.sway ? o.sway(v) : 0]);
+      }
+      const order = o.double ? [0, 1, 2, 0, 2, 1] : [0, 1, 2];
+      for (const q of order) { const e = tri[q]; this.pos.push(e[0], e[1], e[2]); this.col.push(e[3], e[4], e[5]); this.sway.push(e[6]); }
+    }
+    if (g !== geo) g.dispose();
+    return this;
+  }
+  get tris() { return this.pos.length / 9; }
+  geometry(withSway) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (withSway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
+    g.computeVertexNormals(); return g;
+  }
+}
+export function tubeGeo(pts, radii, sides = 5, cap = true) {
+  const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
+  for (let i = 0; i < n; i++) {
+    T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
+    N1.crossVectors(Math.abs(T.y) > 0.95 ? alt : up, T).normalize(); B1.crossVectors(T, N1);
+    for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU, c = Math.cos(a) * radii[i], s = Math.sin(a) * radii[i]; pos.push(pts[i].x + N1.x * c + B1.x * s, pts[i].y + N1.y * c + B1.y * s, pts[i].z + N1.z * c + B1.z * s); }
+  }
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, c = a + sides, d = b + sides; idx.push(a, b, c, b, d, c); }
+  if (cap) {
+    const e = pts[n - 1], ap = pos.length / 3; T.subVectors(e, pts[n - 2]).normalize();
+    pos.push(e.x + T.x * radii[n - 1] * 0.7, e.y + T.y * radii[n - 1] * 0.7, e.z + T.z * radii[n - 1] * 0.7);
+    for (let k = 0; k < sides; k++) idx.push((n - 1) * sides + k, (n - 1) * sides + (k + 1) % sides, ap);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+export function ribbonGeo(c, side, hw, fold = 0.2) { // centre-line ribbon with a raised mid rib (leaves, blades)
+  const pos = [], idx = [];
+  for (let i = 0; i < c.length; i++) {
+    const w = hw[i], sv = side[i] || side[0];
+    pos.push(c[i].x - sv.x * w, c[i].y - sv.y * w, c[i].z - sv.z * w, c[i].x, c[i].y + fold * w, c[i].z, c[i].x + sv.x * w, c[i].y + sv.y * w, c[i].z + sv.z * w);
+    if (i) { const a = (i - 1) * 3, b = i * 3; idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+export function bladeGeo(c, side, hw) { // flat blade, two triangles per segment
+  const pos = [], idx = [];
+  for (let i = 0; i < c.length; i++) {
+    const w = hw[i], sv = side[i] || side[0];
+    pos.push(c[i].x - sv.x * w, c[i].y - sv.y * w, c[i].z - sv.z * w, c[i].x + sv.x * w, c[i].y + sv.y * w, c[i].z + sv.z * w);
+    if (i) { const a = (i - 1) * 2, b = i * 2; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+export function blobGeo(detail, rough, seed, flatBottom) { // displaced low-poly rock
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const k = 1 + rough * N(v.x * 1.9 + seed, v.y * 1.7 + v.z * 2.3 + seed * 0.7) + rough * 0.4 * N(v.x * 4.1 + v.z * 3.7, v.y * 4.3 + seed);
+    v.multiplyScalar(k); if (flatBottom !== undefined && v.y < flatBottom) v.y = flatBottom;
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+}
+export const unitBox = new THREE.BoxGeometry(1, 1, 1);
+export const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 7).translate(0, 0.5, 0);
+export const unitCyl5 = new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
+export const unitIco = new THREE.IcosahedronGeometry(1, 0);
+export const box = (b, x, y, z, sx, sy, sz, col, ry = 0, rx = 0, rz = 0, o) => b.add(unitBox, mat(x, y, z, rx, ry, rz, sx, sy, sz), col, o);
+export const cyl = (b, x, y, z, r, h, col, rx = 0, rz = 0, o) => b.add(unitCyl, mat(x, y, z, rx, 0, rz, r, h, r), col, o);
+
+// ───────────────────────── materials (shared, created once) ─────────────────────────
+let MATS = null;
+const SWAY_VS = `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    float twPh = uTime * 1.5 + instanceMatrix[3].x * 0.35 + instanceMatrix[3].z * 0.3 + transformed.x * 0.2;
+  #else
+    float twPh = uTime * 1.5 + transformed.x * 0.35 + transformed.z * 0.3;
+  #endif
+  transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
+  transformed.z += cos(twPh * 0.9) * aSway * 0.5;`;
+export function mats() {
+  if (MATS) return MATS;
+  const solid = makeToonMaterial({ vertexColors: true, key: 'isle-solid' });
+  const solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-solid2' });
+  // Rock: darker and wet below about 0.8 m, a green weed band right at the waterline, lighter dry tops.
+  const rock = makeToonMaterial({ vertexColors: true, key: 'isle-rock', onShader: (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float wy = vTwWorld.y;
+        float wet = 1.0 - smoothstep(0.05, 0.85, wy);
+        diffuseColor.rgb *= mix(1.0, 0.6, wet);
+        float weed = (1.0 - smoothstep(0.15, 0.45, abs(wy - 0.05))) * smoothstep(-0.2, 0.6, sin(vTwWorld.x * 2.1 + vTwWorld.z * 1.7) + sin(vTwWorld.z * 3.3 - vTwWorld.x * 0.9));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.33, 0.14), weed * 0.7);
+        float lichen = smoothstep(0.55, 0.9, sin(vTwWorld.x * 1.3 + vTwWorld.y * 2.1) * sin(vTwWorld.z * 1.1 - vTwWorld.y * 1.7)) * smoothstep(1.5, 3.0, wy);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.72, 0.38), lichen * 0.35);
+      }`);
+  } });
+  const sway = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-sway', onShader: (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
+  } });
+  // Swash: foam lace riding up the beach and sliding back, a thin sheen of water behind it, leftover lace.
+  const swash = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  swash.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = SHARED.time; sh.uniforms.uFoam = LOOK.foam;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSw;\nvarying vec3 vSw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSw = aSw;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uTime; uniform vec3 uFoam; varying vec3 vSw;
+      float swH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float swN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(swH(i), swH(i + vec2(1, 0)), f.x), mix(swH(i + vec2(0, 1)), swH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
+        float across = vSw.x, along = vSw.y, reach = vSw.z;
+        float ph = fract(uTime * 0.085 + along * 0.004 + swN(vec2(along * 0.012, 3.0)) * 0.7);
+        float up = ph < 0.25 ? smoothstep(0.0, 0.25, ph) : 1.0 - smoothstep(0.25, 1.0, ph);
+        float front = -0.7 + (reach + 0.7) * up;
+        float n1 = swN(vec2(along * 0.5, across * 1.4 - uTime * 0.15)), n2 = swN(vec2(along * 1.9 + 7.0, across * 2.7));
+        float edge = front + (n1 - 0.5) * 0.55;
+        float lace = (1.0 - smoothstep(0.0, 0.28 + 0.2 * up, abs(across - edge))) * (0.55 + 0.45 * step(0.3, n2));
+        float behind = 1.0 - smoothstep(edge - 0.15, edge + 0.05, across);
+        float web = step(0.62, swN(vec2(along * 2.6 + uTime * 0.05, across * 2.6))) * behind * (0.25 + 0.35 * (1.0 - up));
+        float sheet = behind * 0.16;
+        // last high-water line: a faint dashed scum line at the top of the reach
+        float mark = (1.0 - smoothstep(0.0, 0.1, abs(across - reach * 0.96 + (n1 - 0.5) * 0.4))) * step(0.6, n2) * 0.12;
+        float a = max(max(lace * 0.92, web), max(sheet, mark));
+        a *= smoothstep(-1.25, -0.6, across) * (1.0 - smoothstep(reach + 0.2, reach + 0.6, across));
+        vec4 diffuseColor = vec4(mix(uFoam * 0.82 + vec3(0.02, 0.06, 0.07), uFoam, max(lace, web)), a);`);
+  };
+  swash.customProgramCacheKey = () => 'isle-swash';
+  const water = makeToonMaterial({ color: '#4fb8b8', key: 'isle-pool' }); water.transparent = true; water.opacity = 0.72; water.depthWrite = false;
+  const glow = new THREE.MeshBasicMaterial({ color: '#ffd889' });
+  const flap = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-flap', onShader: (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float twF = uTime * 7.5 + instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.4;
+      #else
+        float twF = uTime * 7.5;
+      #endif
+      transformed.y += sin(twF) * aSway;`);
+  } });
+  MATS = { solid, solid2, rock, sway, swash, water, glow, flap };
+  return MATS;
+}
+
+// ───────────────────────── prop library (shared geometries, built on first use) ─────────────────────────
+const gray = (v) => new THREE.Color().setRGB(v, v, v);
+const LIB = {}, LIBMAT = {};
+function libAdd(key, makeGeo, matKey, cast = true) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast }; }
+export function libGeo(key) { const e = LIB[key]; if (!e.geo) { e.geo = e.make(); e.tris = (e.geo.index ? e.geo.index.count : e.geo.attributes.position.count) / 3; } return e; }
+
+function rockGeo(seed, rough, flat, squash = 1) {
+  const g = blobGeo(1, rough, seed, flat), tc = new THREE.Color();
+  return new Builder(seed | 0).add(g, mat(0, 0, 0, 0, 0, 0, 1, squash, 1), (v) => {
+    const t = (v.y + 0.6) / 1.6, cr = 0.5 + 0.5 * N(v.x * 3.1 + seed, v.z * 3.1 + v.y * 2);
+    return tc.copy(gray(0.7 + 0.38 * t)).multiplyScalar(0.86 + 0.22 * cr);
+  }, { jitter: 0.1 }).geometry();
+}
+libAdd('rockA', () => rockGeo(3.3, 0.3, -0.45), 'rock');
+libAdd('rockB', () => rockGeo(11.7, 0.36, -0.35, 0.8), 'rock');
+libAdd('rockC', () => rockGeo(23.1, 0.22, -0.5, 1.25), 'rock');
+libAdd('slab', () => rockGeo(41.5, 0.18, -0.25, 0.42), 'rock');
+libAdd('pebbles', () => {
+  const b = new Builder(5), r = b.rng;
+  for (let i = 0; i < 4; i++) { const a = r() * TAU, d = r() * 0.9; b.add(blobGeo(0, 0.2, i * 3.1), mat(Math.sin(a) * d, 0.05, Math.cos(a) * d, 0, r() * 6, 0, 0.12 + r() * 0.16, 0.08 + r() * 0.06, 0.13 + r() * 0.12), gray(0.75 + r() * 0.35), { jitter: 0.12 }); }
+  return b.geometry();
+}, 'rock', false);
+libAdd('shell', () => {
+  const g = new THREE.SphereGeometry(1, 8, 2, 0, TAU, 0, Math.PI / 2), p = g.attributes.position, v = new V3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.1 * Math.sin(a * 7); p.setXYZ(i, v.x * k, v.y * 0.4, v.z * k * 0.85); }
+  return new Builder(2).add(g, null, (q) => gray(0.75 + 0.15 * Math.sin(Math.atan2(q.z, q.x) * 7) + q.y * 0.4)).geometry();
+}, 'solid', false);
+libAdd('driftwood', () => {
+  const b = new Builder(8), bark = C('#b3a48e'), pale = C('#ddd2bd'), tc = new THREE.Color();
+  const col = (v) => lerpC(bark, pale, 0.5 + 0.5 * Math.sin(v.x * 4.0 + v.z * 1.3), tc);
+  b.add(tubeGeo([new V3(-1.6, 0.16, 0), new V3(-0.5, 0.2, 0.08), new V3(0.6, 0.17, -0.05), new V3(1.7, 0.12, 0.06)], [0.2, 0.18, 0.15, 0.08], 6, true), null, col);
+  b.add(tubeGeo([new V3(0.3, 0.2, 0), new V3(0.8, 0.32, 0.45), new V3(1.1, 0.36, 0.85)], [0.08, 0.06, 0.03], 4, true), null, col);
+  b.add(tubeGeo([new V3(-0.7, 0.2, 0), new V3(-1.0, 0.45, -0.35)], [0.07, 0.03], 4, true), null, col);
+  b.add(blobGeo(0, 0.3, 4), mat(-1.75, 0.22, 0, 0, 0, 0, 0.3, 0.28, 0.32), C('#9d8d76'));   // root knot
+  return b.geometry();
+}, 'solid');
+libAdd('seaweed', () => { // a tangle of stranded weed lying on the sand
+  const b = new Builder(9), r = b.rng, cs = [C('#4d4a22'), C('#6b5d2a'), C('#3d4a2a'), C('#7a6a32')];
+  for (let i = 0; i < 6; i++) {
+    const a = r() * TAU, L = 0.6 + r() * 0.9, ox = (r() - 0.5) * 1.2, oz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V3(ox + Math.cos(a) * L * s + Math.sin(s * 6 + i) * 0.08, 0.03 + 0.02 * Math.sin(s * 9), oz + Math.sin(a) * L * s * 0.5)); sd.push(new V3(-Math.sin(a), 0, Math.cos(a))); hw.push(0.07 * (1 - s * 0.6)); }
+    b.add(bladeGeo(c, sd, hw), null, cs[i & 3], { jitter: 0.15 });
+  }
+  for (let i = 0; i < 5; i++) b.add(unitIco, mat((r() - 0.5) * 1.2, 0.04, (r() - 0.5) * 0.4, 0, 0, 0, 0.05), C('#8a7a3a'));
+  return b.geometry();
+}, 'solid2', false);
+libAdd('coconut', () => new Builder(4).add(blobGeo(0, 0.12, 2), mat(0, 0.14, 0, 0, 0, 0, 0.16), C('#6a4a2c')).geometry(), 'solid', false);
+
+function palmGeo(seed, H, lean, nf) {
+  const b = new Builder(seed), rng = b.rng, WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), tc = new THREE.Color();
+  const pts = [], rad = [], wig = rng() * 6;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8, o = lean * Math.pow(t, 1.5) * H * 0.55, w = Math.sin(t * 3 + wig) * 0.2 * t;
+    pts.push(new V3(o, -0.5 + t * (H + 0.5), w)); rad.push(0.3 - 0.13 * t + (i === 0 ? 0.12 : 0));
+  }
+  const top = pts[8];
+  b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y * 2.4) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
+  const gA = C('#3d8a4e'), gB = C('#8cd266'), gC = C('#5eb360');
+  for (let k = 0; k < nf; k++) {
+    const a = (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = 3.0 + rng() * 1.3, droop = 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 7; j++) {
+      const s = j / 7;
+      cen.push(new V3(top.x + dx * L * s, top.y + 0.3 + L * (0.5 * s - droop * 0.62 * s * s), top.z + dz * L * s));
+      sd.push(new V3(dz, 0, -dx)); hw.push(0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * s)), 0.7) * (j & 1 ? 0.55 : 1));
+    }
+    const base = rng() < 0.5 ? gC : gA;
+    b.add(ribbonGeo(cen, sd, hw, 0.35), null, (v) => lerpC(base, gB, v.distanceTo(top) / (L + 0.5) * 1.1, tc), { jitter: 0.12, sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
+  }
+  for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
+  return b.geometry(true);
+}
+libAdd('palm0', () => palmGeo(11, 6.2, 0.45, 10), 'sway');
+libAdd('palm1', () => palmGeo(12, 8.0, 0.7, 11), 'sway');
+libAdd('palm2', () => palmGeo(13, 5.0, 0.25, 9), 'sway');
+libAdd('palm3', () => palmGeo(14, 9.2, 0.95, 11), 'sway');
+
+function shrubGeo(seed, gs, hi, big = 1, flowers) {
+  const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0), tc = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const r = (0.6 + rng() * 0.5) * big, g = gs[(rng() * gs.length) | 0];
+    b.add(blobGeo(0, 0.22, rng() * 50), mat((rng() - 0.5) * 1.1 * big, r * 0.45, (rng() - 0.5) * 1.1 * big, 0, rng() * 6, 0, r * 1.2, r * 0.85, r * 1.2), (v) => lerpC(g, hi, v.y / (r * 1.6) * 0.55, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y) * 0.02 });
+  }
+  if (flowers) for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6 * big; b.add(unitIco, mat(Math.sin(a) * d, 0.55 * big + rng() * 0.45 * big, Math.cos(a) * d, 0, 0, 0, 0.09), flowers, { sway: () => 0.02 }); }
+  return b.geometry(true);
+}
+libAdd('shrubA', () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a')), 'sway');
+libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'sway');
+libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d')), 'sway');
+libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'sway');
+libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'sway');
+
+function tuftGeo(seed, n, h, w, c0, c1, spread = 0.25) {
+  const b = new Builder(seed), rng = b.rng, tc = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const a = rng() * TAU, lean = 0.25 + rng() * 0.45, H = h * (0.6 + rng() * 0.6), ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread, c = [], sd = [], hw = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V3(ox + Math.sin(a) * lean * H * s * s, H * s, oz + Math.cos(a) * lean * H * s * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(w * (1 - s * 0.9)); }
+    b.add(bladeGeo(c, sd, hw), null, (v) => lerpC(c0, c1, v.y / h, tc), { jitter: 0.15, sway: (v) => Math.max(0, v.y) * 0.12 });
+  }
+  return b.geometry(true);
+}
+libAdd('grass', () => tuftGeo(31, 8, 0.55, 0.05, C('#3f8a4a'), C('#a8da7c')), 'sway', false);
+libAdd('dunegrass', () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a'), 0.4), 'sway', false);
+libAdd('tussock', () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3), 'sway', false);
+libAdd('reeds', () => tuftGeo(34, 10, 1.6, 0.035, C('#4e7a3a'), C('#b8c46a'), 0.5), 'sway', false);
+libAdd('fern', () => {
+  const b = new Builder(35), rng = b.rng, tc = new THREE.Color(), c0 = C('#2f6e3a'), c1 = C('#7cc46a');
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * TAU + rng() * 0.4, dx = Math.sin(a), dz = Math.cos(a), L = 0.9 + rng() * 0.4, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 5; j++) { const s = j / 5; cen.push(new V3(dx * L * s, 0.05 + L * (0.7 * s - 0.6 * s * s), dz * L * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.16 * Math.sin(Math.PI * Math.min(1, 0.1 + s)) * (j & 1 ? 0.6 : 1)); }
+    b.add(ribbonGeo(cen, sd, hw, 0.3), null, (v) => lerpC(c0, c1, Math.hypot(v.x, v.z) / L, tc), { sway: (v) => Math.hypot(v.x, v.z) * 0.06 });
+  }
+  return b.geometry(true);
+}, 'sway', false);
+libAdd('flowers', () => {
+  const b = new Builder(36), rng = b.rng, cs = [C('#fff4e0'), C('#ffd166'), C('#ff8fa3'), C('#c9a0ff')];
+  for (let i = 0; i < 5; i++) { const x = (rng() - 0.5) * 0.5, z = (rng() - 0.5) * 0.5, h = 0.3 + rng() * 0.2; b.add(bladeGeo([new V3(x, 0, z), new V3(x, h, z)], [new V3(1, 0, 0)], [0.02, 0.015]), null, C('#4d9a58'), { sway: (v) => v.y * 0.1 }); b.add(new THREE.OctahedronGeometry(0.08, 0), mat(x, h, z), cs[i & 3], { sway: () => h * 0.1 }); }
+  return b.geometry(true);
+}, 'sway', false);
+
+libAdd('mangrove', () => { // trunk on arching prop roots (the base sits at the waterline), dense rounded canopy
+  const b = new Builder(41), rng = b.rng, bark = C('#6e5a44'), barkL = C('#9a8466'), tc = new THREE.Color();
+  const bc = (v) => lerpC(bark, barkL, v.y / 4, tc);
+  b.add(tubeGeo([new V3(0, 1.0, 0), new V3(0.1, 2.4, 0.05), new V3(-0.1, 3.6, 0.1), new V3(0.05, 4.4, 0)], [0.2, 0.17, 0.14, 0.1], 4, false), null, bc);
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * TAU + rng() * 0.5, R = 1.2 + rng() * 1.0, dx = Math.sin(a), dz = Math.cos(a), pts = [], rad = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; pts.push(new V3(dx * R * s, 1.1 + 0.6 * Math.sin(s * Math.PI * 0.9) - 1.9 * s * s, dz * R * s)); rad.push(0.09 - 0.03 * s); }
+    b.add(tubeGeo(pts, rad, 3, false), null, bc);
+  }
+  for (let k = 0; k < 3; k++) { const a = rng() * TAU; b.add(tubeGeo([new V3(0, 3.0, 0), new V3(Math.sin(a) * 1.3, 4.0, Math.cos(a) * 1.3)], [0.08, 0.05], 3, false), null, bc); }
+  const g0 = C('#2f6b3a'), g1 = C('#5e9c4a'), g2 = C('#7fb85e');
+  for (let i = 0; i < 5; i++) {
+    const a = rng() * TAU, d = rng() * 1.4, r = 1.25 + rng() * 0.7;
+    b.add(blobGeo(0, 0.25, rng() * 40), mat(Math.sin(a) * d, 4.3 + rng() * 1.0, Math.cos(a) * d, 0, rng() * 6, 0, r * 1.3, r * 0.75, r * 1.3), (v) => lerpC(g0, i & 1 ? g2 : g1, (v.y - 3.6) / 2.2, tc), { jitter: 0.1, sway: (v) => (v.y - 3.5) * 0.03 });
+  }
+  return b.geometry(true);
+}, 'sway');
+libAdd('windtree', () => { // a tree bent by the wind (leans toward +x)
+  const b = new Builder(42), rng = b.rng, bark = C('#5d4a3a'), tc = new THREE.Color();
+  const pts = [new V3(0, -0.3, 0), new V3(0.4, 1.2, 0), new V3(1.3, 2.4, 0.1), new V3(2.6, 3.1, 0)];
+  b.add(tubeGeo(pts, [0.24, 0.2, 0.14, 0.08], 5, true), null, bark);
+  b.add(tubeGeo([new V3(0.6, 1.6, 0), new V3(1.6, 2.0, 0.7), new V3(2.4, 2.3, 1.0)], [0.08, 0.06, 0.04], 4, true), null, bark);
+  const g0 = C('#3c5e34'), g1 = C('#6b8a48');
+  for (let i = 0; i < 6; i++) { const x = 0.9 + i * 0.45 + rng() * 0.3, r = 0.8 + rng() * 0.5; b.add(blobGeo(0, 0.25, rng() * 40), mat(x, 2.6 + rng() * 0.6, (rng() - 0.5) * 1.2, 0, rng() * 6, 0, r * 1.3, r * 0.55, r), (v) => lerpC(g0, g1, (v.y - 2.2) / 1.4, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 2) * 0.03 }); }
+  return b.geometry(true);
+}, 'sway');
+libAdd('deadtree', () => {
+  const b = new Builder(43), col = C('#8a7f72'), colL = C('#b3aa9c'), tc = new THREE.Color(), cf = (v) => lerpC(col, colL, v.y / 4, tc);
+  b.add(tubeGeo([new V3(0, -0.3, 0), new V3(0.1, 1.5, 0.05), new V3(-0.1, 2.8, 0), new V3(0.2, 3.8, 0.1)], [0.22, 0.16, 0.11, 0.05], 5, true), null, cf);
+  for (const [a, y, L] of [[0.4, 1.6, 1.4], [2.6, 2.3, 1.2], [4.4, 2.9, 1.0], [1.6, 3.2, 0.8]]) b.add(tubeGeo([new V3(0, y, 0), new V3(Math.sin(a) * L * 0.6, y + L * 0.4, Math.cos(a) * L * 0.6), new V3(Math.sin(a) * L, y + L * 0.9, Math.cos(a) * L)], [0.07, 0.05, 0.02], 4, true), null, cf);
+  return b.geometry();
+}, 'solid');
+libAdd('pine', () => { // a small coastal pine
+  const b = new Builder(44), rng = b.rng, tc = new THREE.Color(), g0 = C('#2c5a3c'), g1 = C('#4f8452');
+  b.add(tubeGeo([new V3(0, -0.3, 0), new V3(0.05, 2.5, 0), new V3(0, 5.5, 0.05)], [0.22, 0.15, 0.05], 5, true), null, C('#6a4a36'));
+  for (let i = 0; i < 4; i++) { const y = 1.8 + i * 1.0, r = 1.9 - i * 0.4; b.add(new THREE.ConeGeometry(r, 1.7, 7), mat(0, y + 0.8, 0, 0, rng() * 6, 0), (v) => lerpC(g0, g1, (v.y - y) / 1.7 + rng() * 0.1, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 1.5) * 0.02 }); }
+  return b.geometry(true);
+}, 'sway');
+
+/**
+ * Instance collector. s.add(key, x, y, z, { ry, s, sx, sy, sz, tilt, tz, c }) then s.finish(group) makes one
+ * InstancedMesh per prop kind. Returns triangle counts in s.tris.
+ */
+export class Scatter {
+  constructor() { this.items = new Map(); this.tris = 0; this.meshes = []; }
+  add(key, x, y, z, o = {}) {
+    let l = this.items.get(key); if (!l) { l = []; this.items.set(key, l); }
+    l.push(x, y, z, o.ry || 0, o.s || 1, o.sx || 1, o.sy || 1, o.sz || o.sx || 1, o.tilt || 0, o.tz || 0, o.c ? o.c.r : 1, o.c ? o.c.g : 1, o.c ? o.c.b : 1);
+  }
+  count(key) { const l = this.items.get(key); return l ? l.length / 13 : 0; }
+  finish(group, matOverride) { const it = this.finishG(group, matOverride); while (!it.next().done); return this; }
+  *finishG(group, matOverride, pace = NOPACE) {
+    const M = mats(), col = new THREE.Color();
+    for (const [key, l] of this.items) {
+      if (pace.due()) { yield; pace.resume(); }
+      const e = libGeo(key), n = l.length / 13, im = new THREE.InstancedMesh(e.geo, matOverride?.[key] ?? M[e.mat], n);
+      for (let i = 0; i < n; i++) {
+        const o = i * 13, s = l[o + 4];
+        _e.set(l[o + 8], l[o + 3], l[o + 9], 'YXZ'); _q.setFromEuler(_e);
+        _m4.compose(_p.set(l[o], l[o + 1], l[o + 2]), _q, _s.set(s * l[o + 5], s * l[o + 6], s * l[o + 7]));
+        im.setMatrixAt(i, _m4); im.setColorAt(i, col.setRGB(l[o + 10], l[o + 11], l[o + 12]));
+      }
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.castShadow = e.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'isle-' + key;
+      group.add(im); this.meshes.push(im); this.tris += e.tris * n;
+    }
+    this.items.clear();
+  }
+}
+
+// ───────────────────────── ground painters ─────────────────────────
+/**
+ * A ground colour function (x, z, h, ny, out) for terrain built from an island shape. P overrides the default palette:
+ * wet, sand, sandHi, grass, grassDark, grassLight, rock, rockDark, shallow, reef, deep, sandTop (m above sea where
+ * vegetation starts), grassVar (0..1 patchiness), rockSlope (normal y below which slopes turn to rock).
+ */
+export function makePainter(P = {}) {
+  const K = {
+    wet: C(P.wet ?? '#b89a68'), sand: C(P.sand ?? '#efd6a0'), sandHi: C(P.sandHi ?? '#f6e4ba'),
+    grass: C(P.grass ?? '#7cc06a'), grassDark: C(P.grassDark ?? '#4d9a58'), grassLight: C(P.grassLight ?? '#a8da7c'),
+    rock: C(P.rock ?? '#8f8a84'), rockDark: C(P.rockDark ?? '#6f6a66'), shallow: C(P.shallow ?? '#e2c993'),
+    reef: C(P.reef ?? '#c9ad7c'), deep: C(P.deep ?? '#8c8774'), mud: C(P.mud ?? '#7a6a4c'),
+  };
+  const sandTop = P.sandTop ?? 1.6, grassVar = P.grassVar ?? 1, rockSlope = P.rockSlope ?? 0.74, wetTop = P.wetTop ?? 0.55;
+  const tc = new THREE.Color(), to = new THREE.Color();
+  const fn = (x, z, h, ny, out) => {
+    const n1 = fbm(x * 0.03, z * 0.03, 3), n2 = N(x * 0.21 + 9, z * 0.21 + 2), n3 = N(x * 0.6 + 3, z * 0.6 - 7);
+    if (h >= -0.05) {
+      out.copy(K.wet).lerp(K.sand, sm(0.0, wetTop, h + 0.08 * n3)).lerp(K.sandHi, sm(0.6, 1.6, h) * 0.5 * (0.5 + 0.5 * n2));
+      out.multiplyScalar(1 + 0.05 * n2);
+      const gT = sandTop + 0.9 * n1 + 0.4 * n2, g = sm(gT, gT + 1.2, h);
+      if (g > 0) {
+        tc.copy(K.grassDark).lerp(K.grass, sm(-0.4, 0.4, n2 + 0.5 * n1)).lerp(K.grassLight, sm(0.3, 0.9, n1 * grassVar + h * 0.01));
+        out.lerp(tc, g);
+      }
+      out.lerp(to.copy(K.rock).lerp(K.rockDark, sm(-0.3, 0.5, n2)), sm(rockSlope, rockSlope - 0.24, ny) * sm(0.3, 1.5, h));
+      return out;
+    }
+    const d = -h;
+    out.copy(K.shallow).lerp(K.reef, sm(1.0, 6, d) * 0.6);
+    out.multiplyScalar(1 + 0.06 * n2 + 0.03 * n3);
+    out.lerp(K.deep, sm(6, 26, d) * 0.8);
+    out.lerp(K.wet, 1 - sm(0.0, 0.7, d));
+    out.lerp(to.copy(K.rockDark), sm(0.86, 0.66, ny) * 0.7);
+    return out;
+  };
+  fn.K = K;
+  return fn;
+}
+
+// ───────────────────────── coast tools ─────────────────────────
+const NOPACE = { due: () => false, resume() {} };
+/** A time budget for build generators: if (pace.due()) { yield; pace.resume(); } keeps each chunk under ms. */
+export function makePace(ms = 4) { let t = performance.now(); return { due: () => performance.now() - t > ms, resume() { t = performance.now(); } }; }
+/** Coast points at spacing ds with inland normals: flat array [x, z, nx, nz, ...]. */
+export function coastPoints(lines, H, ds, minLen = 6) {
+  const out = [], n = [0, 0];
+  for (const L of lines) { const pts = resample(L.pts, ds, L.closed); if (pts.length * ds < minLen) continue; for (const [x, z] of pts) { inland(H, x, z, n); out.push(x, z, n[0], n[1]); } }
+  return out;
+}
+/** Inland unit normal (direction of increasing height) at (x, z), written to out [nx, nz]; returns the slope. */
+export function inland(H, x, z, out, e = 0.8) {
+  const gx = H(x + e, z) - H(x - e, z), gz = H(x, z + e) - H(x, z - e), l = Math.hypot(gx, gz) || 1;
+  out[0] = gx / l; out[1] = gz / l; return l / (2 * e);
+}
+
+/**
+ * Walk every coast line at spacing ds and call fn(x, z, nx, nz, slope, along, lineIndex) with the inland normal.
+ * lines: the `lines` from traceContours; H: height function. Short loops (tiny rocks) are skipped.
+ */
+export function walkCoast(lines, H, ds, fn, minLen = 6) {
+  const n = [0, 0]; let along = 0, li = 0;
+  for (const L of lines) {
+    const pts = resample(L.pts, ds, L.closed); li++;
+    if (pts.length * ds < minLen) continue;
+    for (const [x, z] of pts) { const sl = inland(H, x, z, n); fn(x, z, n[0], n[1], sl, along, li); along += ds; }
+  }
+}
+
+/**
+ * Swash ribbons: foam lace running up and down gentle beaches. Only where the beach rises slowly; rocky and cliff
+ * shores get none. opts.skip(x, z) -> true to leave a spot out (docks, mangrove roots). Returns a Mesh or null.
+ */
+export function* swashMesh(lines, H, opts = {}) {
+  const pace = opts.pace ?? NOPACE;
+  const ds = opts.ds ?? 1.6, maxReach = opts.maxReach ?? 4.2, A = [-1.3, -0.6, 0.0, 0.7, 1.5, 2.4, 3.4, 4.6];
+  const pos = [], sw = [], idx = [], n = [0, 0];
+  let along = 0;
+  for (const L of lines) {
+    const pts = resample(L.pts, ds, L.closed);
+    if (pts.length < 4) continue;
+    let prev = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i]; inland(H, x, z, n, 1.0);
+      let reach = 0; for (let s = 0.4; s <= maxReach; s += 0.4) { if (H(x + n[0] * s, z + n[1] * s) > 0.42) break; reach = s; }
+      const ok = reach >= 1.2 && !(opts.skip && opts.skip(x, z));
+      if (!ok) { prev = -1; along += ds; continue; }
+      const base = pos.length / 3;
+      for (const a of A) {
+        const px = x + n[0] * a, pz = z + n[1] * a, h = H(px, pz);
+        pos.push(px, Math.max(h == null ? 0 : h, 0) + 0.05, pz); sw.push(a, along, reach);
+      }
+      if (prev >= 0) for (let k = 0; k < A.length - 1; k++) { const a0 = prev + k, b0 = base + k; idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
+      prev = base; along += ds;
+      if (pace.due()) { yield; pace.resume(); }
+    }
+  }
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aSw', new THREE.Float32BufferAttribute(sw, 3));
+  g.setIndex(idx); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, mats().swash); m.renderOrder = 2; m.name = 'isle-swash';
+  return m;
+}
+
+/**
+ * Cliff faces: a hand-cut rock wall laid just in front of a steep height-field shore so cliffs read as rock with
+ * strata and overhangs instead of a smeared slope. Points come from walkCoast on a contour near the cliff foot.
+ * opts: { ds, bands: [colours bottom..top], lip (top colour), minTop (only where the top is at least this high),
+ *         skip(x, z), jag (outward roughness, m), seed }. Returns { mesh, tris }.
+ */
+export function* cliffMesh(lines, H, opts = {}) {
+  const pace = opts.pace ?? NOPACE;
+  const ds = opts.ds ?? 3, minTop = opts.minTop ?? 4, jag = opts.jag ?? 1.2, rows = opts.rows ?? 7, seed = opts.seed ?? 1;
+  const bands = (opts.bands ?? ['#d9d4c6', '#efeadc', '#c8c2b2', '#f4f0e4']).map(C), lip = C(opts.lip ?? '#7aa85a'), foot = C(opts.foot ?? '#9a948a');
+  const b = new Builder(seed), n = [0, 0], tc = new THREE.Color();
+  for (const L of lines) {
+    const pts = resample(L.pts, ds, L.closed);
+    if (pts.length < 3) continue;
+    let prevCol = null;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i]; inland(H, x, z, n, 1.2);
+      // march inland to find the top of the steep part
+      // the steep part: climb while the ground rises faster than `steep` per metre (a cliff, not a hillside)
+      let top = 0, dTop = 0, last = H(x, z), steepRun = 0;
+      for (let s = 1; s <= (opts.maxRun ?? 30); s += 1) { const h = H(x + n[0] * s, z + n[1] * s); if (h - last < (opts.steep ?? 0.75) && s > 2) break; if (h - last >= 1) steepRun++; top = h; dTop = s; last = h; }
+      if (opts.maxTop) top = Math.min(top, opts.maxTop);
+      const ok = top >= minTop && steepRun >= 2 && !(opts.skip && opts.skip(x, z));
+      if (!ok) { prevCol = null; continue; }
+      // column of points: at each height y, sit just seaward of where the terrain reaches y
+      const col = [];
+      for (let r = 0; r <= rows; r++) {
+        const f = r / rows, y = mix(-2.5, top + 0.25, f);
+        let s = 0; for (let q = 0; q <= dTop; q += 0.5) { if (H(x + n[0] * q, z + n[1] * q) >= y) { s = q; break; } s = q; }
+        const out = 0.9 + jag * (0.5 + 0.5 * N(x * 0.11 + r * 0.9 + seed, z * 0.11 - r * 0.7)) + (r === rows ? -0.6 : 0) + (r % 2) * 0.35 * N(x * 0.3, z * 0.3 + r);
+        col.push(new V3(x + n[0] * (s - out), y + 0.25 * N(x * 0.2 + r, z * 0.2), z + n[1] * (s - out)));
+      }
+      if (prevCol) {
+        for (let r = 0; r < rows; r++) {
+          const a = prevCol[r], bq = col[r], c = prevCol[r + 1], d = col[r + 1];
+          const t = (a.y + 2.5) / (top + 2.75), bi = Math.min(bands.length - 1, Math.floor((a.y + 2.5 + 3 * N(a.x * 0.05, a.z * 0.05)) / 4.5) % bands.length);
+          const cc = r === rows - 1 ? lip : a.y < 0.6 ? foot : bands[Math.abs(bi)];
+          const j = 0.9 + 0.16 * N(a.x * 0.7 + r, a.z * 0.7);
+          tc.copy(cc).multiplyScalar(j * (0.92 + 0.12 * t));
+          const g = new THREE.BufferGeometry().setFromPoints([a, c, bq, bq, c, d]);
+          b.add(g, null, tc.clone(), { jitter: 0.06 }); g.dispose();
+        }
+      }
+      prevCol = col;
+      if (pace.due()) { yield; pace.resume(); }
+    }
+  }
+  if (!b.tris) return null;
+  const g = b.geometry(); fixWinding(g);
+  const m = new THREE.Mesh(g, mats().solid2); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
+  return m;
+}
+function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
+
+/**
+ * Typical beach and rocky-shore dressing along coast lines. Adds to a Scatter; returns colliders.
+ * o: { rng, H, palette: { rock: [colours], shell: [colours] }, wrack: 0..1, rocks: 0..1, pools: 0..1, grass: 'dunegrass',
+ *      skip(x, z), obstacles (array to push {x, z, r}), anchors (object: tidePools, perches) }
+ */
+export function* dressShore(sc, lines, o) {
+  const pace = o.pace ?? sc.pace ?? NOPACE, pts = coastPoints(lines, o.H, 2.2);
+  const { rng, H } = o, n = [0, 0], obs = o.obstacles, rockCols = (o.rockCols ?? ['#9a958e', '#8a8680', '#a8a196', '#7d7a76']).map(C);
+  const shellCols = (o.shellCols ?? ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff']).map(C);
+  const wood = C('#ffffff'), tmp = new THREE.Color(), kinds = ['rockA', 'rockB', 'rockC'];
+  const pools = o.anchors ? (o.anchors.tidePools ??= []) : [];
+  const rockiness = (x, z) => sm(-0.15, 0.35, N(x * 0.018 + (o.seed ?? 0), z * 0.018) + (o.rockBias ?? 0));
+  for (let pi = 0; pi < pts.length; pi += 4) {
+    if (pace.due()) { yield; pace.resume(); }
+    const x = pts[pi], z = pts[pi + 1], nx = pts[pi + 2], nz = pts[pi + 3], slope = Math.hypot(H(x + nx * 1.2, z + nz * 1.2) - H(x - nx * 1.2, z - nz * 1.2)) / 2.4;
+    if (o.skip && o.skip(x, z)) continue;
+    const rk = Math.max(rockiness(x, z), sm(0.35, 0.8, slope)) * (o.rocks ?? 1);
+    // rocks: clusters along rocky stretches, some standing in the shallows
+    if (rng() < rk * (o.rockK ?? 0.42)) {
+      const k = 1 + ((rng() * 2.2) | 0);
+      for (let i = 0; i < k; i++) {
+        const off = (rng() - 0.6) * 5, side = (rng() - 0.5) * 3, px = x + nx * off - nz * side, pz = z + nz * off + nx * side, py = H(px, pz);
+        const s = 0.35 + Math.pow(rng(), 2.2) * 2.4 * (o.rockSize ?? 1), c = tmp.copy(rockCols[(rng() * rockCols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone();
+        sc.add(rng() < 0.2 ? 'slab' : kinds[(rng() * 3) | 0], px, py - s * 0.25, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c });
+        if (obs && py + s * 0.5 > -0.4 && s > 0.45) obs.push({ x: px, z: pz, r: s * 1.05 });
+        if (s < 1.2 && rng() < 0.3) sc.add('pebbles', px + nx * 1.2, H(px + nx * 1.2, pz + nz * 1.2), pz + nz * 1.2, { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() });
+      }
+      // tide pool on a gentle rocky bench just above the waterline
+      if (rng() < (o.pools ?? 0.5) * 0.25 && slope < 0.3) {
+        const d = 1.6 + rng() * 1.5, px = x + nx * d, pz = z + nz * d, py = H(px, pz);
+        if (py > 0.05 && py < 0.9 && !pools.some((p) => Math.hypot(p.x - px, p.z - pz) < 8)) {
+          tidePool(sc, rng, px, py, pz, 0.9 + rng() * 0.8, rockCols); pools.push({ x: px, y: py, z: pz, r: 1.2 });
+        }
+      }
+      continue;
+    }
+    if (slope > 0.45) continue;
+    // wrack line: seaweed, driftwood, shells, coconuts near the high-water line
+    const wr = (o.wrack ?? 1) * (1 - rk);
+    let hw = 1.4; for (let s = 0.5; s < 9; s += 0.5) { if (H(x + nx * s, z + nz * s) > (o.wrackH ?? 0.75)) { hw = s; break; } }
+    const wx = x + nx * hw, wz = z + nz * hw;
+    if (rng() < wr * 0.45) sc.add('seaweed', wx, H(wx, wz) + 0.01, wz, { ry: Math.atan2(nx, nz) + Math.PI / 2 + (rng() - 0.5) * 0.6, s: 0.8 + rng() * 0.6 });
+    if (rng() < wr * 0.05) {
+      const px = wx + nx * (1 + rng() * 2), pz = wz + nz * (1 + rng() * 2), s = 0.8 + rng() * 0.9;
+      sc.add('driftwood', px, H(px, pz) - 0.06, pz, { ry: rng() * TAU, s, c: wood, tz: (rng() - 0.5) * 0.1 });
+      if (obs && s > 1.1) obs.push({ x: px, z: pz, r: 0.5 * s });
+    }
+    if (rng() < wr * 0.5) for (let i = 0; i < 2; i++) {
+      const a = (rng() - 0.3) * 4, px = x + nx * a + (rng() - 0.5) * 2 * nz, pz = z + nz * a - (rng() - 0.5) * 2 * nx, py = H(px, pz);
+      if (py > -1.5) sc.add('shell', px, py - 0.01, pz, { ry: rng() * TAU, s: 0.07 + rng() * 0.08, c: shellCols[(rng() * shellCols.length) | 0], tilt: (rng() - 0.5) * 0.4 });
+    }
+    if (o.coconuts && rng() < 0.08) { const px = wx + nx * (2 + rng() * 3), pz = wz + nz * (2 + rng() * 3); sc.add('coconut', px, H(px, pz) - 0.02, pz, { ry: rng() * 6, s: 0.9 + rng() * 0.3 }); }
+    // dune grass where the beach meets the land
+    if (o.grass && rng() < (o.grassK ?? 0.5)) {
+      let gd = 0; for (let s = 2; s < 16; s += 0.75) { if (H(x + nx * s, z + nz * s) > (o.grassH ?? 1.3)) { gd = s; break; } }
+      if (gd) for (let i = 0; i < 2; i++) { const a = gd + rng() * 3, px = x + nx * a + (rng() - 0.5) * 3 * nz, pz = z + nz * a - (rng() - 0.5) * 3 * nx; sc.add(o.grass, px, H(px, pz) - 0.05, pz, { ry: rng() * TAU, s: 0.8 + rng() * 0.7 }); }
+    }
+  }
+}
+
+libAdd('gull', () => { // body, head, tail and two wings whose tips flap (aSway)
+  const b = new Builder(61), w = C('#f4f4f0'), g = C('#9aa4ac'), k = C('#2c2c2c'), y = C('#f2b33d');
+  b.add(blobGeo(0, 0.05, 1), mat(0, 0, 0, 0, 0, 0, 0.13, 0.12, 0.42), w);
+  b.add(blobGeo(0, 0.05, 2), mat(0, 0.06, 0.38, 0, 0, 0, 0.09), w);
+  b.add(new THREE.ConeGeometry(0.03, 0.14, 4).rotateX(Math.PI / 2), mat(0, 0.05, 0.52), y);
+  b.add(new THREE.BufferGeometry().setFromPoints([new V3(-0.08, 0, -0.35), new V3(0.08, 0, -0.35), new V3(0, 0.02, -0.6)]), null, w, { double: true });
+  for (const sd of [-1, 1]) {
+    const P = [new V3(sd * 0.1, 0.03, 0.15), new V3(sd * 0.1, 0.03, -0.12), new V3(sd * 0.55, 0.08, 0.08), new V3(sd * 0.55, 0.08, -0.12), new V3(sd * 0.95, 0.02, -0.08)];
+    const tri = (a, bb, c, col) => b.add(new THREE.BufferGeometry().setFromPoints([P[a], P[bb], P[c]]), null, col, { double: true, sway: (v) => Math.pow(Math.abs(v.x) / 0.95, 1.5) * 0.32 });
+    tri(0, 1, 2, g); tri(1, 3, 2, g); tri(2, 3, 4, k);
+  }
+  return b.geometry(true);
+}, 'flap', false);
+
+/**
+ * Seabirds wheeling over a spot: n gulls on tilted circles. Adds an InstancedMesh to group and returns update(dt, t).
+ * o: { x, z, y (mean height), r (mean circle radius), spread }
+ */
+export function birds(group, n, o, rng = Math.random) {
+  const e = libGeo('gull'), im = new THREE.InstancedMesh(e.geo, mats().flap, n); im.name = 'isle-gulls'; im.frustumCulled = false;
+  const B = []; for (let i = 0; i < n; i++) B.push({ r: o.r * (0.5 + rng()), y: o.y + (rng() - 0.5) * (o.spread ?? 10), ph: rng() * TAU, w: (0.12 + rng() * 0.12) * (rng() < 0.5 ? -1 : 1), cx: o.x + (rng() - 0.5) * o.r * 0.6, cz: o.z + (rng() - 0.5) * o.r * 0.6, s: 0.9 + rng() * 0.4 });
+  group.add(im);
+  const update = (dt, t) => {
+    for (let i = 0; i < n; i++) {
+      const b = B[i], a = b.ph + t * b.w, x = b.cx + Math.sin(a) * b.r, z = b.cz + Math.cos(a) * b.r, hd = a + (b.w > 0 ? Math.PI / 2 : -Math.PI / 2);
+      _e.set(0, hd, (b.w > 0 ? -0.35 : 0.35), 'YXZ'); _q.setFromEuler(_e);
+      _m4.compose(_p.set(x, b.y + Math.sin(t * 0.7 + b.ph) * 1.5, z), _q, _s.set(b.s, b.s, b.s)); im.setMatrixAt(i, _m4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  update(0, 0);
+  return update;
+}
+
+/** A tide pool: a ring of low weedy rocks around a still, clear pool (anemones and a starfish inside). */
+export function tidePool(sc, rng, x, y, z, r, rockCols) {
+  const k = 7 + ((rng() * 4) | 0);
+  for (let i = 0; i < k; i++) {
+    const a = (i / k) * TAU + rng() * 0.4, d = r * (0.95 + rng() * 0.25), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
+    sc.add(rng() < 0.5 ? 'slab' : 'rockB', px, y - 0.12, pz, { ry: rng() * TAU, s: 0.35 + rng() * 0.3, sy: 0.6, c: rockCols[(rng() * rockCols.length) | 0] });
+  }
+  sc.add('pool', x, y + 0.03, z, { s: r, ry: rng() * TAU });
+  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, y - 0.08, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
+}
+libAdd('pool', () => { // flat water disk with a dark rim (the rocks around it come from the scatter)
+  const b = new Builder(51), tc = new THREE.Color();
+  b.add(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), null, (v) => lerpC(C('#2f8f92'), C('#7fd8cf'), 1 - Math.hypot(v.x, v.z), tc));
+  b.add(new THREE.RingGeometry(0.9, 1.15, 12).rotateX(-Math.PI / 2), mat(0, -0.02, 0), C('#5a5a4a'));
+  return b.geometry();
+}, 'solid', false);
+libAdd('anemone', () => {
+  const b = new Builder(52), rng = b.rng;
+  b.add(new THREE.CylinderGeometry(0.1, 0.12, 0.08, 6), mat(0, 0.04, 0), gray(0.8));
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; b.add(unitCyl5, mat(Math.sin(a) * 0.07, 0.07, Math.cos(a) * 0.07, Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5, 0.018, 0.14 + rng() * 0.04, 0.018), gray(1)); }
+  return b.geometry();
+}, 'solid', false);
+
+/** Scatter vegetation over land: tries points in a box, keeps those where test(x, z, h) returns a prop spec. */
+export function* scatterLand(sc, rng, box, count, tries, H, test, pace = sc.pace ?? NOPACE) {
+  let n = 0;
+  for (let i = 0; i < tries && n < count; i++) {
+    if ((i & 15) === 0 && pace.due()) { yield; pace.resume(); }
+    const x = box.x0 + rng() * (box.x1 - box.x0), z = box.z0 + rng() * (box.z1 - box.z0), h = H(x, z);
+    if (h == null) continue;
+    const it = test(x, z, h); if (!it) continue;
+    sc.add(it.key, x, h + (it.dy ?? -0.05), z, it); n++;
+  }
+  return n;
+}
+/** Slope magnitude of H at (x, z). */
+export function slopeAt(H, x, z, e = 1.2) { return Math.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)) / (2 * e); }
+
+// ───────────────────────── docks ─────────────────────────
+const WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), ROPE = C('#cdb88a');
+/**
+ * A small wooden dock, axis-aligned so its walk rectangle stays exact. dir: 'n' | 's' | 'e' | 'w' is the direction it
+ * points out to sea from the root (x0, z0). Writes planks and posts into Builder b and returns
+ * { walk: [{x0,x1,z0,z1,y}], dock: {x, z, y, heading}, obstacles, end: {x, z} }.
+ */
+export function addDock(b, rng, G, x0, z0, dir, len, opt = {}) {
+  const y = opt.y ?? 1.1, w = opt.w ?? 2.2, head = opt.head ?? 3.4, headW = opt.headW ?? 4.2;
+  const d = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir], px = -d[1], pz = d[0];   // along (d) and across (p)
+  const P = (a, c) => [x0 + d[0] * a + px * c, z0 + d[1] * a + pz * c], ry = Math.atan2(d[0], d[1]), tc = new THREE.Color();
+  for (let a = 0; a < len; a += 0.56) {
+    const wide = a > len - head, ww = wide ? headW : w, [x, z] = P(a, 0);
+    box(b, x, y, z, ww, 0.12, 0.5, lerpC(WOOD, WOOD_L, rng(), tc).clone(), ry, 0, (rng() - 0.5) * 0.02);
+  }
+  for (const s of [-1, 1]) { const [x, z] = P(len / 2, s * (w / 2 - 0.2)); box(b, x, y - 0.18, z, 0.16, 0.2, len, WOOD_D, ry); }
+  const obstacles = [];
+  for (let a = 0.8; a < len; a += 3.2) for (const s of [-1, 1]) {
+    const wide = a > len - head, [x, z] = P(a, s * ((wide ? headW : w) / 2 - 0.05)), g = Math.min(G(x, z), 0.4) - 0.3;
+    cyl(b, x, g, z, 0.14, y + 0.45 - g, WOOD_D, 0, 0, { jitter: 0.1 });
+    obstacles.push({ x, z, r: 0.22 });
+  }
+  for (const s of [-1, 1]) { const [x, z] = P(len - 0.2, s * (headW / 2 - 0.05)), g = Math.min(G(x, z), 0.4) - 0.3; cyl(b, x, g, z, 0.17, y + 0.95 - g, WOOD_D); obstacles.push({ x, z, r: 0.25 }); }
+  { const [x, z] = P(len - 1.2, 0.6); b.add(new THREE.TorusGeometry(0.34, 0.09, 4, 8).rotateX(Math.PI / 2), mat(x, y + 0.13, z), ROPE); }
+  if (opt.crates !== false) { const [x, z] = P(1.6, -0.5); box(b, x, y + 0.3, z, 0.7, 0.5, 0.6, WOOD_L, ry + 0.3); obstacles.push({ x, z, r: 0.45 }); }
+  const [ax, az] = P(0, -headW / 2), [bx, bz] = P(len, headW / 2);
+  const [cx, cz] = P(0, -w / 2), [ex, ez] = P(len - head, w / 2);
+  const top = y + 0.06;
+  const rect = (x1, z1, x2, z2) => ({ x0: Math.min(x1, x2), x1: Math.max(x1, x2), z0: Math.min(z1, z2), z1: Math.max(z1, z2), y: top });
+  const walk = [rect(cx, cz, ex, ez), rect(...P(len - head, -headW / 2), bx, bz)];
+  const [hx, hz] = P(len - head / 2, 0);
+  void ax; void az;
+  return { walk, dock: { x: hx, z: hz, y: top, heading: ry }, obstacles, end: { x: hx, z: hz } };
+}
+
+// ───────────────────────── far islands and test land ─────────────────────────
+/**
+ * Height-field mesh of an island over a square of half-size `half` around (cx, cz), coloured by paint(x, z, h, ny, out).
+ * Cells whose highest corner is below `cut` are dropped, vertices are clamped to `floor`. Used for the far version
+ * (coarse) and for test pages before the streamed terrain exists (fine).
+ */
+export function heightMesh(H, paint, cx, cz, half, cell, cut = -3, floor = -3.5) {
+  const n = Math.ceil((half * 2) / cell) + 1, pos = new Float32Array(n * n * 3), hs = new Float32Array(n * n);
+  for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++, p++) {
+    const x = cx - half + i * cell, z = cz - half + j * cell, h = H(x, z) ?? -60;
+    hs[p] = h; pos[p * 3] = x; pos[p * 3 + 1] = Math.max(h, floor); pos[p * 3 + 2] = z;
+  }
+  const idx = [];
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    if (Math.max(hs[a], hs[b], hs[c], hs[d]) < cut) continue;
+    if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const nor = g.attributes.normal.array, col = new Float32Array(n * n * 3), out = new THREE.Color();
+  for (let v = 0; v < n * n; v++) { paint(pos[v * 3], pos[v * 3 + 2], hs[v], nor[v * 3 + 1], out); col[v * 3] = out.r; col[v * 3 + 1] = out.g; col[v * 3 + 2] = out.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // drop the unused vertices' cost: compact is not worth it at these sizes
+  return g;
+}
+/** The far (distant) version: coarse land, a surf ring and any extra low-poly silhouettes. Returns a Group. */
+export function* farIsland(I, shape, opts = {}) {
+  const grp = new THREE.Group(); grp.name = 'isle-far-' + I.id;
+  const cell = opts.cell ?? Math.max(10, I.r / 26), half = opts.half ?? I.r * 1.05;
+  if (opts.land) { // the streamed terrain normally draws the land at every distance; only for pages without it
+    const g = heightMesh(shape.height, shape.color, I.x, I.z, half, cell, -1.5, -2);
+    const m = new THREE.Mesh(g, mats().solid); m.name = 'far-land'; grp.add(m);
+    yield;
+  }
+  if (opts.lines) { // surf: a thin white ring just outside the waterline
+    const pos = [], n = [0, 0], idx = [];
+    for (const L of opts.lines) {
+      const pts = resample(L.pts, opts.surfDs ?? 14, L.closed); if (pts.length < 3) continue;
+      const base0 = pos.length / 3;
+      for (const [x, z] of pts) { inland(shape.height, x, z, n, 2); pos.push(x - n[0] * 3.5, 0.25, z - n[1] * 3.5, x + n[0] * 0.5, 0.3, z + n[1] * 0.5); }
+      const cnt = pts.length;
+      for (let i = 0; i < cnt - 1 + (L.closed ? 1 : 0); i++) { const a = base0 + i * 2, bq = base0 + ((i + 1) % cnt) * 2; idx.push(a, bq, a + 1, a + 1, bq, bq + 1); }
+    }
+    if (idx.length) {
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx);
+      const surf = new THREE.Mesh(sg, farSurfMat()); surf.name = 'far-surf'; grp.add(surf);
+    }
+  }
+  if (opts.extra) for (const e of opts.extra) grp.add(e);
+  let tris = 0; grp.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
+  grp.userData.tris = tris;
+  return grp;
+}
+let SURF = null;
+function farSurfMat() { if (!SURF) { SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide }); SURF.onBeforeCompile = (sh) => { sh.uniforms.uFoam = LOOK.foam; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFoam;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );'); }; SURF.customProgramCacheKey = () => 'isle-farsurf'; } return SURF; }
+
+/** A merged low-poly copy of a few instanced props for the far version (palms as simple tufts, etc.). */
+export function farProps(points, kind = 'palm') {
+  const b = new Builder(99), trunk = C('#8a6040'), leaf = C('#3f8a4e'), leaf2 = C('#5ea860');
+  for (const p of points) {
+    const s = p.s ?? 1;
+    if (kind === 'palm') {
+      const H = 6.5 * s; b.add(unitCyl5, mat(p.x, p.y, p.z, 0, 0, 0.15, 0.25, H, 0.25), trunk);
+      b.add(new THREE.ConeGeometry(2.6 * s, 1.6 * s, 5).translate(0, -0.2, 0), mat(p.x + 0.9 * s, p.y + H, p.z), leaf);
+    } else if (kind === 'tree') {
+      b.add(unitIco, mat(p.x, p.y + 3 * s, p.z, 0, p.x, 0, 2.2 * s, 1.6 * s, 2.2 * s), leaf2);
+    }
+  }
+  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-props'; return m;
+}
+
+/** Dispose every geometry under root that is not a shared library geometry. */
+export function disposeTree(root) {
+  const shared = new Set(Object.values(LIB).map((e) => e.geo).filter(Boolean));
+  root.traverse((o) => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+}
+
+/** Count triangles (instanced counted per instance) and draw calls under root. */
+export function stats(root) {
+  let tris = 0, calls = 0;
+  root.traverse((o) => {
+    if (!(o.isMesh || o.isPoints)) return; calls++;
+    const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count;
+    tris += o.isPoints ? 0 : (n / 3) * (o.isInstancedMesh ? o.count : 1);
+  });
+  return { tris: Math.round(tris), calls };
+}
+
+// ───────────────────────── small animated things ─────────────────────────
+let SOFT = null;
+function softTex() {
+  if (SOFT) return SOFT;
+  const n = 32, d = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2), a = Math.max(0, 1 - r) ** 1.6, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(a * 230); }
+  SOFT = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); SOFT.magFilter = SOFT.minFilter = THREE.LinearFilter; SOFT.needsUpdate = true; return SOFT;
+}
+/** Steam or smoke plume: soft points rising and spreading. Returns { obj, update(dt, t) , dispose() }. */
+export function plume(x, y, z, o = {}) {
+  const n = o.count ?? 40, rise = o.rise ?? 14, spread = o.spread ?? 5, life = o.life ?? 7, pos = new Float32Array(n * 3), seeds = new Float32Array(n);
+  for (let i = 0; i < n; i++) seeds[i] = i / n;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ size: o.size ?? 7, map: softTex(), transparent: true, depthWrite: false, color: o.color ?? '#f2f2ee', opacity: o.opacity ?? 0.55, sizeAttenuation: true });
+  const pts = new THREE.Points(g, m); pts.position.set(x, y, z); pts.frustumCulled = false; pts.name = 'plume';
+  const wx = o.windX ?? 0.6, wz = o.windZ ?? 0.3;
+  const update = (dt, t) => {
+    for (let i = 0; i < n; i++) {
+      const f = (t / life + seeds[i]) % 1, k = Math.sin(seeds[i] * 91.7) * 43758.5, r1 = k - Math.floor(k), r2 = (k * 7.13) - Math.floor(k * 7.13);
+      pos[i * 3] = (r1 - 0.5) * spread * (0.3 + f) + wx * rise * f * f;
+      pos[i * 3 + 1] = rise * f;
+      pos[i * 3 + 2] = (r2 - 0.5) * spread * (0.3 + f) + wz * rise * f * f;
+    }
+    g.attributes.position.needsUpdate = true;
+  };
+  update(0, 0);
+  return { obj: pts, update, dispose() { g.dispose(); m.dispose(); } };
+}
+
+// ───────────────────────── island scaffolding ─────────────────────────
+/**
+ * Common start of an island build: group, scatter, collider arrays and the coastline (traced as a generator, so use
+ * `const K = yield* beginIsland(I, shape, ctx)`). K.lines are the waterline contours, K.H the pure height function.
+ */
+export function* beginIsland(I, shape, ctx, o = {}) {
+  yield;
+  const group = new THREE.Group(); group.name = 'isle-' + I.id;
+  const H = shape.height, ext = o.extent ?? I.r * 1.15, pace = makePace(ctx?.budget?.ms ? ctx.budget.ms * 0.5 : 3);
+  const { lines, grid } = yield* traceContours(H, I.x - ext, I.z - ext, I.x + ext, I.z + ext, o.cell ?? 2.5, o.level ?? 0, pace);
+  for (const key in LIB) if (!LIB[key].geo) { libGeo(key); if (pace.due()) { yield; pace.resume(); } }   // shared props, built once
+  const K = {
+    I, shape, H, ctx, group, lines, grid, sc: Object.assign(new Scatter(), { pace }), rng: ctx?.rng ?? mulberry(I.seed * 977),
+    obstacles: [], boxes: [], walk: [], landmarks: [], docks: [], anchors: { tidePools: [] }, updaters: [], disposers: [],
+    builder: new Builder(I.seed * 31 + 7), t0: performance.now(), pace,
+  };
+  return K;
+}
+
+/** Finish: instanced props and merged unique geometry go into the group; returns the contract result. */
+export function* finishIsland(K, far) {
+  yield* K.sc.finishG(K.group, null, K.pace);
+  if (K.pace.due()) { yield; K.pace.resume(); }
+  if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(m); }
+  if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(m); }
+  const group = K.group, ups = K.updaters;
+  const res = {
+    group, far, obstacles: K.obstacles, boxes: K.boxes, walk: K.walk, landmarks: K.landmarks, docks: K.docks, anchors: K.anchors,
+    stats: { near: stats(group), far: far ? stats(far) : null, buildMs: Math.round(performance.now() - K.t0) },
+    update(dt, t, focus) { for (let i = 0; i < ups.length; i++) ups[i](dt, t, focus); },
+    dispose() {
+      for (const d of K.disposers) d();
+      disposeTree(group); if (far) disposeTree(far);
+      group.removeFromParent(); if (far) far.removeFromParent();
+    },
+  };
+  return res;
+}

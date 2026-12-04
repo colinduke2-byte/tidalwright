@@ -23,7 +23,7 @@ const STATS = {
   swimSpeed:    ['fins',  [1, 1.15, 1.3, 1.45]],
   breathSeconds:['fins',  [45, 60, 75, 95]],
   sailDrive:    ['sails', [1, 1.07, 1.14, 1.22]],     // multiplies sail force
-  holdKg:       ['hold',  [60, 150, 350, 800]],       // boat fish hold capacity, kg
+  holdKg:       ['hold',  [120, 250, 500, 1000]],       // boat fish hold capacity, kg
   bagSlots:     ['bag',   [6, 9, 12, 16]],            // fish carried on foot/swimming
 };
 
@@ -39,6 +39,7 @@ function emptyGame() {
     stats: { caught: 0, sold: 0, earned: 0, best: {} },   // best: speciesId -> heaviest kg
     explored: '',                              // map fog of war (map.js format "e1:cell:half:base64")
     waypoint: null,                            // { x, z } placed on the map
+    found: {},                                 // discoveries.js: id -> day found (places 'place:<id>', pickups, tablets, notes)
     world: null,                               // { boat:{x,z,heading}, player:{mode,x,y,z,facing} } written by the lead on save
   };
 }
@@ -76,18 +77,29 @@ export function createGameState() {
     // ---- fish items. item = { id, speciesId, name, length, weight, method, caughtDay, caughtTime }
     holdKgUsed() { return S.g.hold.reduce((a, f) => a + f.weight, 0); },
     bagFull() { return S.g.bag.length >= S.stat('bagSlots'); },
-    /** Add a catch. Goes to the bag; if the bag is full and nearBoat, to the hold if it fits. Returns 'bag' | 'hold' | null (no room). */
+    /** Add a catch. Goes to the bag; if the bag is full and nearBoat, to the hold if it fits. Returns 'bag' | 'hold' | null (no room).
+     *  entry.prefer === 'hold' (a big fish landed at the boat): near the boat it goes to the hold only, never the bag. */
     addCatch(entry, { nearBoat = false } = {}) {
       const item = { id: nextId++, speciesId: entry.speciesId, name: entry.name, length: entry.length, weight: entry.weight,
         method: entry.method, caughtDay: S.g.day, caughtTime: S.g.time };
       let where = null;
-      if (!S.bagFull()) { S.g.bag.push(item); where = 'bag'; }
-      else if (nearBoat && S.holdKgUsed() + item.weight <= S.stat('holdKg')) { S.g.hold.push(item); where = 'hold'; }
-      if (!where) { S.emit('message', 'Your fish bag is full. Put fish in the boat\'s hold or sell them.'); return null; }
+      const fitsHold = nearBoat && S.holdKgUsed() + item.weight <= S.stat('holdKg'), holdOnly = entry.prefer === 'hold' && nearBoat;
+      if (holdOnly) { if (fitsHold) { S.g.hold.push(item); where = 'hold'; } }
+      else if (!S.bagFull()) { S.g.bag.push(item); where = 'bag'; }
+      else if (fitsHold) { S.g.hold.push(item); where = 'hold'; }
+      if (!where) { S.emit('message', holdOnly ? 'No room in the boat\'s hold for this fish. Sell fish or buy a bigger hold.' : 'Your fish bag is full. Put fish in the boat\'s hold or sell them.'); return null; }
       S.g.stats.caught++;
       const b = S.g.stats.best; b[item.speciesId] = Math.max(b[item.speciesId] ?? 0, item.weight);
       S.emit('catch', item, where); S.emit('change');
       return where;
+    },
+    /** Treasure found while diving (discoveries.js): goes in the bag like a fish, never spoils, is not a catch. Returns 'bag' or null. */
+    addLoot(entry) {
+      if (S.bagFull()) return null;
+      const item = { id: nextId++, speciesId: entry.speciesId, name: entry.name, length: entry.length, weight: entry.weight, method: 'found', loot: entry.loot || true,
+        caughtDay: S.g.day, caughtTime: S.g.time };
+      S.g.bag.push(item); S.emit('change');
+      return 'bag';
     },
     /** Move items between 'bag' and 'hold'. Returns number moved (stops when the destination is full). */
     moveFish(ids, from, to) {
@@ -109,7 +121,7 @@ export function createGameState() {
       return n;
     },
     /** Freshness 1..0.4: fish lose value over in-game days. */
-    freshness(item) { const age = (S.g.day - item.caughtDay) + (S.g.time - item.caughtTime) / DAY_SECONDS; return Math.max(0.4, 1 - Math.max(0, age - 0.5) * 0.3); },
+    freshness(item) { if (item.loot) return 1; const age = (S.g.day - item.caughtDay) + (S.g.time - item.caughtTime) / DAY_SECONDS; return Math.max(0.4, 1 - Math.max(0, age - 0.5) * 0.3); },
 
     // ---- time of day
     hour() { return S.g.time / DAY_SECONDS * 24; },

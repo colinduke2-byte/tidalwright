@@ -2,7 +2,8 @@
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
-import { buildCharacter, poseSeated } from './character.js';
+import { buildBoatModel, shapeSail, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+  MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF } from './ship.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -27,10 +28,12 @@ export const LOOK = {
 
 // ───────────────────────────── Wind ─────────────────────────────
 const WIND_DIR = 0.8, WIND_SPEED = 7;
+// Weather inputs (weather.js sets them through ocean.setWeather); the defaults are the fair-weather sea.
+const WX = { windDir: WIND_DIR, windSpeed: WIND_SPEED, wave: 1, chop: 1 };
 // Pure function of time: slow direction drift (about ±8°) and gusts (within ±25%).
 function windAt(t, out) {
-  out.dir = WIND_DIR + 0.09 * Math.sin(t * TAU / 71) + 0.05 * Math.sin(t * TAU / 37 + 1.3);
-  out.speed = WIND_SPEED * (1 + 0.14 * Math.sin(t * TAU / 53 + 0.6) + 0.07 * Math.sin(t * TAU / 17 + 2.1)
+  out.dir = WX.windDir + 0.09 * Math.sin(t * TAU / 71) + 0.05 * Math.sin(t * TAU / 37 + 1.3);
+  out.speed = WX.windSpeed * (1 + 0.14 * Math.sin(t * TAU / 53 + 0.6) + 0.07 * Math.sin(t * TAU / 17 + 2.1)
     + 0.04 * Math.sin(t * TAU / 6.1 + 4.0));
   return out;
 }
@@ -43,6 +46,35 @@ const WAVES = [[58, 0.34, 0.05], [37, 0.22, -0.26], [21, 0.14, 0.32], [12, 0.085
     const k = TAU / L, a = WIND_DIR + off;
     return { dx: Math.sin(a), dz: Math.cos(a), k, A, w: Math.sqrt(9.81 * k), Ah: A * SHARPNESS };
   });
+// Weather sea state. The fair-weather set above grows with WX.wave (long waves most), and three long storm swells
+// (amplitude 0 in fair weather) join in above wave 1.3. SEA is the set the CPU samples: just WAVES until a storm builds.
+const WAVE_GAIN = [0.55, 0.5, 0.4, 0.3, 0.2];
+WAVES.forEach((w, i) => { w.A0 = w.A; w.gain = WAVE_GAIN[i]; w.small = i >= 3; });
+const STORM_WAVES = [[150, 1.5, 0.18], [96, 1.0, -0.4], [70, 0.6, 0.62]].map(([L, A, off]) => {
+  const k = TAU / L, a = WIND_DIR + off;
+  return { dx: Math.sin(a), dz: Math.cos(a), k, A: 0, w: Math.sqrt(9.81 * k), Ah: 0, A0: A, storm: true };
+});
+const ALL_WAVES = [...WAVES, ...STORM_WAVES];
+let SEA = WAVES;
+function applySea() {
+  const s = WX.wave, u = clamp((s - 1.3) / 2.5, 0, 1), sharp = SHARPNESS * (1 - 0.4 * u), small = 1 + 0.25 * (WX.chop - 1);
+  for (const w of ALL_WAVES) {
+    w.A = w.storm ? w.A0 * u : w.A0 * (s < 1 ? s : 1 + (s - 1) * w.gain) * (w.small ? small : 1);
+    w.Ah = w.A * (w.storm ? 1.1 : sharp);
+  }
+  SEA = u > 0 ? ALL_WAVES : WAVES;
+}
+// One travelling rogue wave (weather.js, through ocean.setRogue): a steep-faced ridge that builds, runs and fades.
+const ROGUE = { amp: 0, x: 0, z: 0, dx: 0, dz: 1, t0: 0, speed: 10, life: 20 };
+const ROGUE_FRONT = 7, ROGUE_BACK = 14, ROGUE_WIDTH = 45, ROGUE_RISE = 6, ROGUE_FALL = 4;
+function rogueAt(x, z, t) {
+  const R = ROGUE, tau = t - R.t0;
+  if (tau <= 0 || tau >= R.life) return 0;
+  const rx = x - R.x, rz = z - R.z, s = rx * R.dx + rz * R.dz - R.speed * tau, l = rx * R.dz - rz * R.dx;
+  const w = s > 0 ? ROGUE_FRONT : ROGUE_BACK;
+  return R.amp * sstep(0, ROGUE_RISE, tau) * (1 - sstep(R.life - ROGUE_FALL, R.life, tau))
+    * Math.exp(-(s * s) / (w * w) - (l * l) / (ROGUE_WIDTH * ROGUE_WIDTH));
+}
 
 // Find the undisplaced grid point that ends up above world (x, z). Returns it in _p.
 const _p = { x: 0, z: 0 };
@@ -50,7 +82,7 @@ function solveSource(x, z, t) {
   let px = x, pz = z;
   for (let it = 0; it < 3; it++) {
     let ox = 0, oz = 0;
-    for (const w of WAVES) {
+    for (const w of SEA) {
       const c = Math.cos(w.k * (w.dx * px + w.dz * pz) - w.w * t) * w.Ah;
       ox += w.dx * c; oz += w.dz * c;
     }
@@ -61,13 +93,13 @@ function solveSource(x, z, t) {
 function heightAt(x, z, t) {
   solveSource(x, z, t);
   let y = 0;
-  for (const w of WAVES) y += w.A * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t);
-  return y;
+  for (const w of SEA) y += w.A * Math.sin(w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t);
+  return ROGUE.amp > 0 ? y + rogueAt(x, z, t) : y;
 }
 function normalAt(x, z, t, out = new THREE.Vector3()) {
   solveSource(x, z, t);
   let jxx = 1, jzz = 1, jxz = 0, sx = 0, sz = 0;
-  for (const w of WAVES) {
+  for (const w of SEA) {
     const f = w.k * (w.dx * _p.x + w.dz * _p.z) - w.w * t, s = Math.sin(f), c = Math.cos(f), q = w.k * w.Ah * s;
     jxx -= w.dx * w.dx * q; jzz -= w.dz * w.dz * q; jxz -= w.dx * w.dz * q;
     sx += w.dx * w.k * w.A * c; sz += w.dz * w.k * w.A * c;
@@ -77,10 +109,12 @@ function normalAt(x, z, t, out = new THREE.Vector3()) {
 }
 
 const WAVE_GLSL = /* glsl */`
-  #define NW ${WAVES.length}
+  #define NW ${ALL_WAVES.length}
   uniform vec4 uWaveA[NW];   // dir.x, dir.z, k, amplitude
   uniform vec2 uWaveB[NW];   // omega, horizontal amplitude
   uniform float uT;
+  uniform vec4 uRogueA;      // rogue wave: start x, start z, dir.x, dir.z
+  uniform vec4 uRogueB;      // start time, speed, amplitude (0 = none), life
 `;
 
 const WATER_VERT = /* glsl */`
@@ -88,6 +122,7 @@ const WATER_VERT = /* glsl */`
   uniform vec3 uFocus;
   varying vec2 vP0;
   varying vec3 vWorld;
+  varying vec3 vRogue;       // rogue wave: height 0..1, slope x, slope z
   void main() {
     vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
     vec2 p0 = wp.xz;
@@ -99,6 +134,18 @@ const WATER_VERT = /* glsl */`
       float f = a.z * dot(a.xy, p0) - b.x * uT;
       wp.xz += a.xy * (b.y * cos(f) * fade);
       wp.y += a.w * sin(f) * fade;
+    }
+    vRogue = vec3(0.0);
+    float rTau = uT - uRogueB.x;
+    if (uRogueB.z > 0.0 && rTau > 0.0 && rTau < uRogueB.w) {
+      vec2 rr = wp.xz - uRogueA.xy;
+      float rs = dot(rr, uRogueA.zw) - uRogueB.y * rTau, rl = rr.x * uRogueA.w - rr.y * uRogueA.z;
+      float rw = rs > 0.0 ? ${ROGUE_FRONT.toFixed(1)} : ${ROGUE_BACK.toFixed(1)};
+      float rg = smoothstep(0.0, ${ROGUE_RISE.toFixed(1)}, rTau) * (1.0 - smoothstep(uRogueB.w - ${ROGUE_FALL.toFixed(1)}, uRogueB.w, rTau))
+        * exp(-rs * rs / (rw * rw) - rl * rl / ${(ROGUE_WIDTH * ROGUE_WIDTH).toFixed(1)});
+      float rh = uRogueB.z * rg;
+      wp.y += rh;
+      vRogue = vec3(rg, (uRogueA.zw * (-2.0 * rs / (rw * rw)) + vec2(uRogueA.w, -uRogueA.z) * (-2.0 * rl / ${(ROGUE_WIDTH * ROGUE_WIDTH).toFixed(1)})) * rh);
     }
     vP0 = p0; vWorld = wp;
     gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -115,9 +162,11 @@ const WATER_FRAG = /* glsl */`
   ${WAVE_GLSL}
   ${NOISE_GLSL}
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
-  uniform float uDive;
+  uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
   uniform sampler2D uDepthTex;
   uniform vec3 uDepthRect;   // centre x, centre z, size (0 = no depth data yet)
+  uniform sampler2D uDepthTex2;
+  uniform vec3 uDepthRect2;  // the coarse far map, used outside the near one
   uniform vec2 uWindDir;
   uniform vec3 uGlint, uSkyCol, uFogCol, uBioCol;
   uniform float uSkyK, uFogNear, uFogFar, uStars, uBio;
@@ -126,6 +175,7 @@ const WATER_FRAG = /* glsl */`
   uniform vec3 uTwLampCol[${LAMP_COUNT}];
   varying vec2 vP0;
   varying vec3 vWorld;
+  varying vec3 vRogue;
   void main() {
     vec2 p = vP0;
     float jxx = 1.0, jzz = 1.0, jxz = 0.0, sx = 0.0, sz = 0.0, h = 0.0;
@@ -144,16 +194,22 @@ const WATER_FRAG = /* glsl */`
     vec2 w3 = vec2(uWindDir.x * 0.75 + uWindDir.y * 0.66, uWindDir.y * 0.75 - uWindDir.x * 0.66);
     vec2 rip = w1 * cos(dot(w1, p) * 2.1 - uT * 2.6 + n1 * 5.0) + w2 * cos(dot(w2, p) * 3.3 - uT * 3.4 + n1 * 7.0) * 0.7
              + w3 * cos(dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0) * 1.2;
-    rip *= 0.02 * (0.5 + 0.8 * gust);
+    rip *= 0.02 * (0.5 + 0.8 * gust) * uChop;
+    sx += vRogue.y; sz += vRogue.z;
     vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
 
     // Shallows from the baked depth map.
     float depth = 30.0;
+    if (uDepthRect2.z > 0.0) {
+      vec2 uv2 = (vWorld.xz - uDepthRect2.xy) / uDepthRect2.z + 0.5;
+      vec2 e2 = abs(uv2 - 0.5);
+      depth = mix(30.0, texture2D(uDepthTex2, uv2).r * 18.0 - 2.0, 1.0 - smoothstep(0.44, 0.5, max(e2.x, e2.y)));
+    }
     if (uDepthRect.z > 0.0) {
       vec2 uv = (vWorld.xz - uDepthRect.xy) / uDepthRect.z + 0.5;
       vec2 e = abs(uv - 0.5);
       float inside = 1.0 - smoothstep(0.44, 0.5, max(e.x, e.y));
-      depth = mix(30.0, texture2D(uDepthTex, uv).r * 18.0 - 2.0, inside);
+      depth = mix(depth, texture2D(uDepthTex, uv).r * 18.0 - 2.0, inside);
     }
     float shallow = 1.0 - smoothstep(0.0, 8.0, depth);
 
@@ -175,9 +231,26 @@ const WATER_FRAG = /* glsl */`
 
     // Crest foam, in two bands, broken up by noise.
     float fn = n2 * 0.6 + twNoise(p * 2.6 + uT * 0.15) * 0.4;
-    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03;
+    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap;
     float foam = smoothstep(0.33, 0.345, crest);
     float lace = smoothstep(0.285, 0.3, crest) * 0.4;
+    // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
+    col = mix(col, uDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
+    foam = max(foam, smoothstep(0.82, 0.88, vRogue.x + (fn - 0.5) * 0.22));
+    lace = max(lace, smoothstep(0.5, 0.62, vRogue.x * (0.55 + 0.6 * n2)) * 0.5);
+    if (uRain > 0.0) {   // rain rings, near the camera only
+      float rk = uRain * (1.0 - smoothstep(22.0, 60.0, length(cameraPosition - vWorld)));
+      if (rk > 0.0) {
+        float ring = 0.0;
+        for (int i = 0; i < 2; i++) {
+          vec2 rp = vWorld.xz * (i == 0 ? 1.25 : 0.8) + float(i) * 17.3, rc = floor(rp);
+          float rh = twHash(rc), ph = fract(uT * (1.2 + rh * 0.6) + rh * 7.0);
+          vec2 ro = vec2(twHash(rc + 3.1), twHash(rc + 7.7)) * 0.4 + 0.3;
+          ring += (1.0 - smoothstep(0.0, 0.04, abs(length(fract(rp) - ro) - ph * 0.3))) * (1.0 - ph) * step(rh, 0.25 + 0.75 * uRain);
+        }
+        lace = max(lace, min(ring, 1.0) * rk * 0.55);
+      }
+    }
 
     // Shoreline: lines of foam rolling in, plus a solid lip right at the edge.
     float sh = 1.0 - smoothstep(0.3, 3.2, depth);
@@ -187,6 +260,7 @@ const WATER_FRAG = /* glsl */`
     lace = max(lace, (1.0 - smoothstep(0.4, 0.55, depth + (fn - 0.5) * 0.4)) * step(-1.5, depth) * 0.45);
     foam = max(foam, shore);
 
+    alpha = mix(alpha, 0.93, uMurk);
     alpha *= mix(1.0, 0.2, uDive);
 
     // Sky reflection at grazing angles (dawn, dusk and night colour the sea).
@@ -243,30 +317,105 @@ const WATER_FRAG = /* glsl */`
     #include <colorspace_fragment>
   }`;
 
-// Square grid, 1 m cells in the middle, doubling outward to 8 m. Every spacing divides the 8 m snap step.
+// Water mesh: a uniform 1 m grid over the middle 160 m, then square rings whose spacing doubles outward (2, 4, 8 m) out
+// to 704 m, each ring stitched edge to edge to the next (no T-junctions, so no cracks under the waves). Every spacing
+// divides the 8 m snap step. (Performance pass: the earlier rectilinear grid carried its 1 m rows all the way to the edge,
+// about 346k triangles; this has the same spacing at every distance from the focus for about half of that.)
 const GRID_SNAP = 8;
+function squareLoop(a, s) { // points around the square of half-size a, spacing s, the same order buildWaterSkirt stitches
+  const n = (2 * a) / s, pts = [];
+  for (let k = 0; k < n; k++) pts.push(-a + k * s, -a); for (let k = 0; k < n; k++) pts.push(a, -a + k * s);
+  for (let k = 0; k < n; k++) pts.push(a - k * s, a); for (let k = 0; k < n; k++) pts.push(-a, a - k * s);
+  return pts;
+}
+function stitchLoops(pos, idx, inner, innerBase, outer) { // appends `outer` and the band of triangles between the two loops
+  const outerBase = pos.length / 3, nI = inner.length / 2, nO = outer.length / 2;
+  for (let i = 0; i < outer.length; i += 2) pos.push(outer[i], 0, outer[i + 1]);
+  let i = 0, o = 0;
+  while (i < nI || o < nO) {
+    const I0 = innerBase + (i % nI), O0 = outerBase + (o % nO);
+    if (o < nO && (i >= nI || (o + 1) / nO <= (i + 1) / nI)) { idx.push(I0, outerBase + ((o + 1) % nO), O0); o++; }
+    else { idx.push(I0, innerBase + ((i + 1) % nI), O0); i++; }
+  }
+  return outerBase;
+}
 function buildWaterGeometry() {
-  const half = [0];
-  for (const [cells, size] of [[80, 1], [40, 2], [40, 4], [48, 8]]) for (let i = 0; i < cells; i++) half.push(half[half.length - 1] + size);
-  const c = [...half.slice(1).reverse().map((v) => -v), ...half], n = c.length;   // 417 coords, ±704 m
-  const pos = new Float32Array(n * n * 3), idx = new Uint32Array((n - 1) * (n - 1) * 6);
-  for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 3) { pos[o] = c[i]; pos[o + 2] = c[j]; }
-  for (let j = 0, o = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++, o += 6) {
+  const H = 80, pos = [], idx = [], n = 2 * H + 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) pos.push(-H + i, 0, -H + j);
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
-    idx[o] = a; idx[o + 1] = d; idx[o + 2] = b; idx[o + 3] = b; idx[o + 4] = d; idx[o + 5] = e;
+    idx.push(a, d, b, b, d, e);
+  }
+  let inner = squareLoop(H, 1), innerBase = pos.length / 3;
+  for (let k = 0; k < inner.length; k += 2) pos.push(inner[k], 0, inner[k + 1]);   // the grid's edge again, in loop order
+  let a = H;
+  for (const [s, end] of [[2, 160], [4, 320], [8, 704]]) {
+    while (a < end) { a += s; const outer = squareLoop(a, s); innerBase = stitchLoops(pos, idx, inner, innerBase, outer); inner = outer; }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+// The water grid split into pieces for frustum culling: the middle +-40 m square (always in view: the camera is near
+// the focus) and 12 angular sectors in three rings (40-160, 160-320, 320-704 m) for the rest. They share the full grid's vertex buffer; each has its own index and a
+// bounding sphere padded for the wave displacement.
+function splitWater(full, R0 = 40, NS = 12, RINGS = [160, 320]) {
+  const P = full.attributes.position, I = full.index.array, NR = RINGS.length + 1, parts = Array.from({ length: NS * NR + 1 }, () => []);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    const cx = (P.getX(a) + P.getX(b) + P.getX(c)) / 3, cz = (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3, r = Math.max(Math.abs(cx), Math.abs(cz));
+    let ring = 0; while (ring < RINGS.length && r > RINGS[ring]) ring++;
+    const k = r < R0 ? NS * NR : ring * NS + Math.min(NS - 1, Math.floor((Math.atan2(cz, cx) / (2 * Math.PI) + 0.5) * NS));
+    parts[k].push(a, b, c);
+  }
+  return parts.filter((idx) => idx.length).map((idx) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setIndex(idx);
+    const box = new THREE.Box3(), v = new THREE.Vector3();   // over this piece's vertices only (not the shared buffer's)
+    for (let i = 0; i < idx.length; i++) box.expandByPoint(v.fromBufferAttribute(P, idx[i]));
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 30;   // waves (and a rogue wave) move vertices a few metres
+    return g;
+  });
+}
+
+// Far water (Phase 3 world): square rings from the grid's edge (704 m, 8 m spacing) out to 8 km, the spacing doubling
+// ring by ring and stitched edge to edge, so the sea reaches the horizon for a few thousand triangles.
+function buildWaterSkirt() {
+  const rings = [[704, 8], [800, 16], [1024, 32], [1408, 64], [2048, 128], [3072, 256], [4608, 512], [8192, 1024]];
+  const loop = (a, s) => { const n = (2 * a) / s, pts = [];
+    for (let k = 0; k < n; k++) pts.push(-a + k * s, -a); for (let k = 0; k < n; k++) pts.push(a, -a + k * s);
+    for (let k = 0; k < n; k++) pts.push(a - k * s, a); for (let k = 0; k < n; k++) pts.push(-a, a - k * s);
+    return pts; };
+  const pos = [], idx = [];
+  let inner = loop(...rings[0]), innerBase = 0;
+  for (let i = 0; i < inner.length; i += 2) pos.push(inner[i], 0, inner[i + 1]);
+  for (let r = 1; r < rings.length; r++) {
+    const outer = loop(...rings[r]), outerBase = pos.length / 3, nI = inner.length / 2, nO = outer.length / 2;
+    for (let i = 0; i < outer.length; i += 2) pos.push(outer[i], 0, outer[i + 1]);
+    let i = 0, o = 0;
+    while (i < nI || o < nO) {
+      const I0 = innerBase + (i % nI), O0 = outerBase + (o % nO);
+      if (o < nO && (i >= nI || (o + 1) / nO <= (i + 1) / nI)) { idx.push(I0, outerBase + ((o + 1) % nO), O0); o++; }
+      else { idx.push(I0, innerBase + ((i + 1) % nI), O0); i++; }
+    }
+    inner = outer; innerBase = outerBase;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
   return g;
 }
 
 // Depth map: world.groundAt baked into a small texture around the boat, refreshed a few rows per frame.
-const DEPTH_N = 192, DEPTH_CELL = 3, DEPTH_SIZE = DEPTH_N * DEPTH_CELL, DEPTH_REBAKE = 60, DEPTH_ROWS = 12;
-function createDepthMap(uniforms) {
+const DEPTH_N0 = 192, DEPTH_CELL0 = 3, DEPTH_REBAKE0 = 60, DEPTH_ROWS0 = 12;
+// Far depth map (Phase 3 world): 24 m cells over 4.6 km so distant islands get their shallows and surf too.
+const FAR_N = 192, FAR_CELL = 24, FAR_REBAKE = 600, FAR_ROWS = 6;
+function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, DEPTH_REBAKE = DEPTH_REBAKE0, DEPTH_ROWS = DEPTH_ROWS0, key = '') {
+  const DEPTH_SIZE = DEPTH_N * DEPTH_CELL;
   const tex = new THREE.DataTexture(new Uint8Array(DEPTH_N * DEPTH_N).fill(255), DEPTH_N, DEPTH_N, THREE.RedFormat);
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
-  uniforms.uDepthTex.value = tex;
+  uniforms['uDepthTex' + key].value = tex;
   const back = new Uint8Array(DEPTH_N * DEPTH_N);
   let world = null, cx = 0, cz = 0, nx = 0, nz = 0, row = -1, baked = false;
   const bakeRows = (count) => {
@@ -280,7 +429,7 @@ function createDepthMap(uniforms) {
     if (row >= DEPTH_N) {   // finished: publish
       tex.image.data.set(back); tex.needsUpdate = true;
       cx = nx; cz = nz; row = -1; baked = true;
-      uniforms.uDepthRect.value.set(cx, cz, DEPTH_SIZE);
+      uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     }
   };
   return {
@@ -299,220 +448,83 @@ function createDepthMap(uniforms) {
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
   const uniforms = {
-    uWaveA: { value: WAVES.map((w) => new THREE.Vector4(w.dx, w.dz, w.k, w.A)) },
-    uWaveB: { value: WAVES.map((w) => new THREE.Vector2(w.w, w.Ah)) },
+    uWaveA: { value: ALL_WAVES.map((w) => new THREE.Vector4(w.dx, w.dz, w.k, w.A)) },
+    uWaveB: { value: ALL_WAVES.map((w) => new THREE.Vector2(w.w, w.Ah)) },
     uT: { value: 0 }, uFocus: { value: new THREE.Vector3() },
+    uRogueA: { value: new THREE.Vector4(0, 0, 0, 1) }, uRogueB: { value: new THREE.Vector4(0, 10, 0, 20) },
+    uChop: { value: 1 }, uRain: { value: 0 }, uCap: { value: 0 }, uMurk: { value: 0 },
     uSun: SHARED.sunDir, uDive: SHARED.diveMix,
     uShallow: { value: new THREE.Color(PALETTE.shallow) }, uMid: { value: new THREE.Color(PALETTE.mid) },
     uDeep: { value: new THREE.Color(PALETTE.deep) }, uFoam: LOOK.foam,
     uDepthTex: { value: null }, uDepthRect: { value: new THREE.Vector3(0, 0, 0) },
+    uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
     uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
     uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
   };
-  const depthMap = createDepthMap(uniforms);
-  if (world) depthMap.attach(world);
+  const depthMap = createDepthMap(uniforms), farDepth = createDepthMap(uniforms, FAR_N, FAR_CELL, FAR_REBAKE, FAR_ROWS, '2');
+  if (world) { depthMap.attach(world); farDepth.attach(world); }
   const mesh = new THREE.Mesh(buildWaterGeometry(), new THREE.ShaderMaterial({
     uniforms, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.name = 'tw-water';
+  // Performance: the full grid stays on ocean.mesh (dive.js draws its underside from mesh.geometry) but is not drawn
+  // itself (layer 31); it is drawn as an always-on middle square plus 36 pieces that frustum culling can skip.
+  for (const t of splitWater(mesh.geometry)) { const m = new THREE.Mesh(t, mesh.material); m.renderOrder = 1; m.name = 'tw-water-part'; mesh.add(m); }
+  mesh.layers.set(31);
+  { const skirt = new THREE.Mesh(buildWaterSkirt(), mesh.material); skirt.frustumCulled = false; skirt.renderOrder = 1; skirt.name = 'tw-water-far'; mesh.add(skirt); }
   scene.add(mesh);
   return {
     wind, mesh, heightAt, normalAt,
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
     windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
-    attachWorld: (w) => depthMap.attach(w),    // createBoat calls this so shoreline foam knows the seabed
+    attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
+    // Weather hooks (weather.js). setWeather: wind base direction (rad, blowing TOWARD, as wind.dir) and speed (m/s; the gusts of windAt
+    // stay on top), wave (1 = fair-weather swell; scales the Gerstner set on GPU and CPU alike, so the boat and swimmers
+    // ride it), chop (1 = normal ripples), rain 0..1 (rain rings), cap (extra whitecaps, 0), murk 0..1 (grey, opaque
+    // storm water). Every field is optional.
+    weather: WX,
+    setWeather(o) {
+      if (Number.isFinite(o.windDir)) WX.windDir = o.windDir;
+      if (Number.isFinite(o.windSpeed)) WX.windSpeed = Math.max(0, o.windSpeed);
+      if (Number.isFinite(o.rain)) uniforms.uRain.value = clamp(o.rain, 0, 1);
+      if (Number.isFinite(o.cap)) uniforms.uCap.value = clamp(o.cap, -0.3, 0.3);
+      if (Number.isFinite(o.murk)) uniforms.uMurk.value = clamp(o.murk, 0, 1);
+      const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
+      if (wave === WX.wave && chop === WX.chop) return;
+      WX.wave = wave; WX.chop = chop; uniforms.uChop.value = chop;
+      applySea();
+      for (let i = 0; i < ALL_WAVES.length; i++) { uniforms.uWaveA.value[i].w = ALL_WAVES[i].A; uniforms.uWaveB.value[i].y = ALL_WAVES[i].Ah; }
+    },
+    // setRogue({ x, z, dx, dz, t0, speed, amp, life }): one big wave starting at (x, z) at time t0, running along (dx, dz).
+    // setRogue(null) clears it. heightAt includes it.
+    rogue: ROGUE,
+    setRogue(r) {
+      if (!r) { ROGUE.amp = 0; uniforms.uRogueB.value.z = 0; return; }
+      const l = Math.hypot(r.dx, r.dz) || 1;
+      ROGUE.x = r.x; ROGUE.z = r.z; ROGUE.dx = r.dx / l; ROGUE.dz = r.dz / l; ROGUE.t0 = r.t0;
+      ROGUE.speed = r.speed ?? 10; ROGUE.amp = Math.max(0, r.amp); ROGUE.life = r.life ?? 20;
+      uniforms.uRogueA.value.set(ROGUE.x, ROGUE.z, ROGUE.dx, ROGUE.dz); uniforms.uRogueB.value.set(ROGUE.t0, ROGUE.speed, ROGUE.amp, ROGUE.life);
+    },
+    rogueAt,
     update(t, focus) {
       windAt(t, wind);
       uniforms.uT.value = t;
       uniforms.uFocus.value.copy(focus);
       mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, 0, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);
-      depthMap.update(focus);
+      depthMap.update(focus); farDepth.update(focus);
     },
   };
 }
 
 // ───────────────────────────── Boat model ─────────────────────────────
-const C = { hull: '#fbf3e4', stripe: '#e8553d', bottom: '#1f5568', deck: '#d2a473', trim: PALETTE.wood, cabin: '#fff9ee',
-  jacket: '#2f5d8a', skin: '#f2c79c', hat: '#ffd27a', jib: '#f0705a', spar: '#e9dcc4', main: '#fffaf0', pennant: '#ffd23e' };
-const MAST_Z = 1.75, BOOM_Y = 2.0, BOOM_LEN = 3.5, MAST_TOP = 9.0, BOW_Z = 3.7, STERN_Z = -3.3;
-
-// Lofted low-poly hull with per-face colours: bottom paint, topsides, stripe, wooden rail, deck.
-function buildHullGeometry() {
-  const Z = [-3.3, -2.6, -1.5, 0, 1.4, 2.5, 3.2, 3.7], B = [0.8, 0.98, 1.14, 1.2, 1.02, 0.64, 0.3, 0.02];
-  const S = [0.74, 0.71, 0.68, 0.7, 0.77, 0.87, 0.95, 1.02], K = [-0.22, -0.4, -0.5, -0.55, -0.5, -0.36, -0.15, 0.35];
-  const P = (i, r, side) => {   // profile point r (keel → gunwale) on station i
-    const b = B[i], wl = Math.max(0.06, K[i] + 0.1), s = S[i];
-    const x = [0, 0.7, 0.93, 0.98, 1, 1][r] * b;
-    const y = [K[i], lerp(K[i], wl, 0.6), wl, Math.max(s - 0.34, wl + 0.05), s - 0.13, s][r];
-    return [x * side, y, Z[i]];
-  };
-  const band = [C.bottom, C.bottom, C.hull, C.stripe, C.trim].map((c) => new THREE.Color(c));
-  const deck = new THREE.Color(C.deck), pos = [], col = [];
-  const quad = (a, b, c, d, k) => { for (const v of [a, b, c, a, c, d]) { pos.push(...v); col.push(k.r, k.g, k.b); } };
-  for (let i = 0; i < Z.length - 1; i++) {
-    for (const side of [1, -1]) for (let r = 0; r < 5; r++) {
-      if (side > 0) quad(P(i, r, 1), P(i + 1, r, 1), P(i + 1, r + 1, 1), P(i, r + 1, 1), band[r]);
-      else quad(P(i, r, -1), P(i, r + 1, -1), P(i + 1, r + 1, -1), P(i + 1, r, -1), band[r]);
-    }
-    const D = (j, side) => [B[j] * 0.94 * side, S[j] - 0.07, Z[j]];
-    quad(D(i, 1), D(i, -1), D(i + 1, -1), D(i + 1, 1), deck);
-  }
-  for (let r = 0; r < 5; r++) quad(P(0, r, 1), P(0, r + 1, 1), P(0, r + 1, -1), P(0, r, -1), band[r]);   // transom
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-// A triangular sail (tack A, head B, clew C) as a grid that is re-shaped every frame.
-// The cloth is self-lit so the shaded side stays bright against the water, and carries a hard-edged colour band.
-const SAIL_ROWS = 10, SAIL_COLS = 7;
-function makeSail(color, band) {
-  const n = (SAIL_ROWS + 1) * (SAIL_COLS + 1), idx = [], sr = new Float32Array(n * 2);
-  for (let i = 0, o = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++, o += 2) { sr[o] = i / SAIL_ROWS; sr[o + 1] = j / SAIL_COLS; }
-  for (let i = 0; i < SAIL_ROWS; i++) for (let j = 0; j < SAIL_COLS; j++) {
-    const a = i * (SAIL_COLS + 1) + j, b = a + 1, c = a + SAIL_COLS + 1, d = c + 1;
-    idx.push(a, b, c, b, d, c);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  g.setAttribute('aSail', new THREE.BufferAttribute(sr, 2));   // height up the sail (0 foot, 1 head), luff → leech
-  g.setIndex(idx);
-  const uBand = { value: new THREE.Color(band) };
-  const mesh = new THREE.Mesh(g, makeToonMaterial({ color, side: THREE.DoubleSide, key: 'sail', onShader(sh) {
-    sh.uniforms.uBand = uBand;
-    sh.uniforms.uSailGlow = LOOK.sailGlow;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSail;\nvarying vec2 vSail;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSail = aSail;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBand;\nuniform float uSailGlow;\nvarying vec2 vSail;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float twBand = max(step(0.50, vSail.x) * step(vSail.x, 0.63), step(0.70, vSail.x) * step(vSail.x, 0.745));
-        diffuseColor.rgb = mix(diffuseColor.rgb, uBand, twBand);
-        totalEmissiveRadiance = diffuseColor.rgb * uSailGlow;
-        diffuseColor.rgb *= 0.55;`);
-  } }));
-  mesh.castShadow = true; mesh.frustumCulled = false;
-  return mesh;
-}
-// Shapes the cloth between its three corners.
-//   belly: signed camber as a fraction of the chord, along the sail's own normal (B-A) × (C-A).
-//   luff 0..1: how hard the cloth is flapping.  twist: radians the head falls off about the vertical, relative to the foot.
-function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0) {
-  const pos = mesh.geometry.attributes.position, arr = pos.array;
-  const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = Cw.x - A.x, vy = Cw.y - A.y, vz = Cw.z - A.z;
-  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-  const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-  const gustiness = 0.65 + 0.35 * Math.sin(t * 3.1 + phase * 2.0), sag = Math.abs(belly) * 0.12;
-  for (let i = 0, o = 0; i <= SAIL_ROWS; i++) {
-    const s = i / SAIL_ROWS;
-    const px = lerp(A.x, B.x, s), py = lerp(A.y, B.y, s), pz = lerp(A.z, B.z, s);
-    const a = twist * s, ca = Math.cos(a), sa = Math.sin(a);
-    const c0x = lerp(Cw.x, B.x, s) - px, cy = lerp(Cw.y, B.y, s) - py, c0z = lerp(Cw.z, B.z, s) - pz;
-    const cx = c0x * ca + c0z * sa, cz = -c0x * sa + c0z * ca;
-    const chord = Math.hypot(cx, cy, cz), rowFill = 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, s * 1.15 + 0.1));
-    // The flapping needs some cloth to show: near the head it keeps the amplitude of a 1 m chord.
-    const flapAmp = luff * gustiness * Math.max(chord, Math.min(1, (1 - s) * 6));
-    const flog = 1 + luff * (0.1 * Math.sin(s * 9 - t * 17 + phase) + 0.05 * Math.sin(s * 15 + t * 11 + phase));   // the leech snakes in and out
-    for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
-      const r = j / SAIL_COLS;
-      const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
-      const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + s * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + s * 9 + phase) * 0.1);
-      const d = chord * belly * fill + flap;
-      const rr = r * (1 + (flog - 1) * r);
-      arr[o] = px + cx * rr + nx * d;
-      arr[o + 1] = py + cy * rr + ny * d - chord * sag * fill + (flog - 1) * r * 0.6;
-      arr[o + 2] = pz + cz * rr + nz * d;
-    }
-  }
-  pos.needsUpdate = true;
-  mesh.geometry.computeVertexNormals();
-}
-
-// Masthead streamer: a short ribbon that trails downwind (apparent wind) and ripples.
-const STREAM_SEG = 5, STREAM_LEN = 2.6;
-function makeStreamer(material) {
-  const g = new THREE.BufferGeometry(), idx = [];
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((STREAM_SEG + 1) * 6), 3));
-  for (let k = 0; k < STREAM_SEG; k++) idx.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
-  g.setIndex(idx);
-  const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.castShadow = true;
-  return mesh;
-}
-function shapeStreamer(mesh, t, strength) {
-  const pos = mesh.geometry.attributes.position, arr = pos.array;
-  for (let k = 0, o = 0; k <= STREAM_SEG; k++, o += 6) {
-    const u = k / STREAM_SEG, x = Math.sin(u * 5.5 - t * 13) * 0.3 * u, h = 0.27 * (1 - 0.75 * u);
-    const z = u * STREAM_LEN * (0.45 + 0.55 * strength), droop = -u * u * 1.4 * (1 - strength);
-    arr[o] = x; arr[o + 1] = h + droop; arr[o + 2] = z; arr[o + 3] = x; arr[o + 4] = -h + droop; arr[o + 5] = z;
-  }
-  pos.needsUpdate = true;
-  mesh.geometry.computeVertexNormals();
-}
-
-function buildBoatModel() {
-  const root = new THREE.Group();
-  const toon = (color, extra = {}) => makeToonMaterial({ color, key: 'boat', ...extra });
-  const add = (parent, geo, mat, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
-  };
-  const mTrim = toon(C.trim), mSpar = toon(C.spar), mCabin = toon(C.cabin), mStripe = toon(C.stripe);
-
-  const hull = new THREE.Mesh(buildHullGeometry(), toon(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
-  hull.castShadow = hull.receiveShadow = true; root.add(hull);
-  add(root, new THREE.BoxGeometry(0.12, 0.95, 1.5), toon(C.bottom), 0, -0.95, 0.2);              // keel fin
-  add(root, new THREE.BoxGeometry(1.25, 0.5, 2.0), mCabin, 0, 0.92, 0.6);                        // cabin
-  add(root, new THREE.BoxGeometry(1.4, 0.08, 2.15), mStripe, 0, 1.2, 0.6);                       // cabin roof
-  for (const sx of [1, -1]) add(root, new THREE.BoxGeometry(0.07, 0.2, 2.1), mTrim, sx * 0.72, 0.74, -1.65);   // coamings
-  add(root, new THREE.BoxGeometry(1.3, 0.12, 0.3), mTrim, 0, 0.72, -2.55);                       // stern thwart
-  add(root, new THREE.CylinderGeometry(0.06, 0.085, MAST_TOP - 0.6, 6), mSpar, 0, (MAST_TOP + 0.6) / 2, MAST_Z);   // mast
-  const stay = add(root, new THREE.CylinderGeometry(0.015, 0.015, 1, 4), mTrim, 0, 0, 0);        // forestay, bow → mast
-  const sa = new THREE.Vector3(0, 1.0, BOW_Z - 0.05), sb = new THREE.Vector3(0, 7.6, MAST_Z);
-  stay.position.copy(sa).add(sb).multiplyScalar(0.5); stay.scale.y = sa.distanceTo(sb);
-  stay.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sb.clone().sub(sa).normalize());
-
-  // Boom and mainsail swing together about the mast.
-  const boomPivot = new THREE.Group(); boomPivot.position.set(0, BOOM_Y, MAST_Z); root.add(boomPivot);
-  const boom = add(boomPivot, new THREE.CylinderGeometry(0.05, 0.05, BOOM_LEN, 6), mSpar, 0, 0, -BOOM_LEN / 2);
-  boom.rotation.x = Math.PI / 2;
-  const main = makeSail(C.main, C.stripe); boomPivot.add(main);
-  const jib = makeSail(C.jib, C.main); root.add(jib);
-
-  // Wind streamer at the masthead (trails downwind).
-  const pennant = makeStreamer(toon(C.pennant, { side: THREE.DoubleSide }));
-  pennant.material.emissive.set(C.pennant).multiplyScalar(0.45);
-  pennant.position.set(0, MAST_TOP + 0.25, MAST_Z); root.add(pennant);
-
-  // Tiller + rudder blade share one pivot at the transom.
-  const tiller = new THREE.Group(); tiller.position.set(0, 0.9, STERN_Z + 0.1); root.add(tiller);
-  add(tiller, new THREE.BoxGeometry(0.06, 0.06, 1.2), mTrim, 0, 0.05, 0.6);
-  add(tiller, new THREE.BoxGeometry(0.07, 1.5, 0.42), toon(C.bottom), 0, -0.85, -0.25);
-
-  // Captain: capsule body, head, sun hat, an arm on the tiller.
-  const captain = new THREE.Group(); captain.position.set(0, 0.78, -2.15); root.add(captain);
-  // The sailor at the helm is the same character as on foot, in a seated pose with a hand on the tiller.
-  const sailor = poseSeated(buildCharacter());
-  sailor.root.position.y = -0.42;
-  sailor.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  captain.add(sailor.root);
-
-  // Stern lantern on a short pole (starboard quarter, clear of the rod at the port side). sky.js lights it at night.
-  const lanternMat = new THREE.MeshBasicMaterial({ color: '#5a4a32' });
-  const pole = add(root, new THREE.CylinderGeometry(0.03, 0.035, 1.05, 5), mTrim, -0.62, 1.15, STERN_Z + 0.45);
-  pole.castShadow = false;
-  const lantern = new THREE.Group(); lantern.position.set(-0.62, 1.82, STERN_Z + 0.45); root.add(lantern);
-  const mDark = toon('#3b3631');
-  add(lantern, new THREE.CylinderGeometry(0.03, 0.15, 0.1, 6), mDark, 0, 0.2, 0);
-  add(lantern, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), mDark, 0, -0.17, 0);
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 6), lanternMat); lantern.add(glass);
-
-  return { root, boomPivot, main, jib, pennant, tiller, captain, lantern, lanternMat };
-}
+// The hull, deck, rig, sails, anchor gear and the chain sound are built in ship.js. createBoat below sails her.
+const REEF_AREA = [1, 0.8, 0.6, 0.38];     // sail area left at each reef (0 = full sail)
+const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at each reef
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
-const WAKE_MAX = 90, WAKE_LIFE = 6, WAKE_STEP = 0.5;
+const WAKE_MAX = 150, WAKE_LIFE = 9, WAKE_ARMS = 6, WAKE_STEP = 0.5;   // the V arms fade in 6 s, the foam trail lingers for 9
 function createWake(scene, ocean) {
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
@@ -530,19 +542,24 @@ function createWake(scene, ocean) {
       ${NOISE_GLSL}
       uniform vec3 uFoam, uBioCol; uniform float uDive, uT, uBio; varying vec4 vData; varying vec2 vW;
       void main() {
-        float u = abs(vData.x), age = vData.y, d = vData.w;
+        float u = abs(vData.x), life = vData.y, d = vData.w;
+        float age = min(1.0, life * ${(WAKE_LIFE / WAKE_ARMS).toFixed(3)});              // the arms and the churn keep their old timing
         float n = twNoise(vW * 1.6) * 0.6 + twNoise(vW * 4.3 + uT * 0.2) * 0.4;
         float edge = smoothstep(0.42, 0.8, u) * (1.0 - smoothstep(0.9, 1.0, u));          // the two arms of the V
         float churn = smoothstep(6.4, 8.0, d) * (1.0 - u * u) * (1.0 - age) * (1.0 - age);   // bubbly water astern
         float m = max(edge * (1.0 - age * 0.7), churn * 1.15) * vData.z * (1.0 - smoothstep(0.75, 1.0, age));
         float solid = smoothstep(n * 0.62 + 0.10, n * 0.62 + 0.15, m);
         float lace = smoothstep(n * 0.62 - 0.08, n * 0.62 - 0.04, m) * 0.4;
-        float a = max(solid, lace) * mix(0.92, 0.4, uDive);
+        // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
+        float n2 = twNoise(vW * 0.85 + 7.0) * 0.6 + twNoise(vW * 2.9 - uT * 0.12) * 0.4;
+        float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
+        float trail = smoothstep(n2 * 0.8 + 0.06, n2 * 0.8 + 0.12, tr) * 0.42;
+        float a = max(max(solid, lace), trail) * mix(0.92, 0.4, uDive);
         vec3 col = uFoam;
         if (uBio > 0.0) {   // at night the churned water glows: teal light with brighter sparks
           float spk = smoothstep(0.30, 0.42, twNoise(vW * 3.1 + uT * 0.8) * twNoise(vW * 6.7 - uT * 1.4));
           col = mix(uFoam, uBioCol * (0.8 + 0.9 * spk), uBio * (0.45 + 0.55 * spk));
-          a = max(a, uBio * spk * smoothstep(0.02, 0.2, m) * 0.95);
+          a = max(a, uBio * spk * smoothstep(0.02, 0.2, max(m, tr)) * 0.95);
         }
         if (a < 0.01) discard;
         gl_FragColor = vec4(col, a);
@@ -553,34 +570,40 @@ function createWake(scene, ocean) {
   mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh);
 
   const trail = [];   // newest first: { x, z, lx, lz, t, s }
+  const pool = [];    // recycled samples, so a moving boat allocates nothing
   const width = (d) => 1.05 * (1 - Math.exp(-d / 1.4)) + 0.13 * Math.max(0, d - 4);
+  let n = 0, d = 0, px = 0, pz = 0;
+  function put(t, x, z, kx, kz, age, s) {
+    d += Math.hypot(x - px, z - pz); px = x; pz = z;
+    const w = width(d);
+    for (let side = 1; side >= -1; side -= 2) {
+      const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
+      pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
+      dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = d;
+    }
+    n++;
+  }
   return {
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
     update(t, bx, bz, lx, lz, strength) {
       const last = trail[0];
-      if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) trail.length = 0;   // clock or boat jumped
-      if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > WAKE_STEP) trail.unshift({ x: bx, z: bz, lx, lz, t, s: strength });
-      while (trail.length && (t - trail[trail.length - 1].t > WAKE_LIFE || trail.length > WAKE_MAX - 1)) trail.pop();
-      let n = 0, d = 0, px = bx, pz = bz;
-      const put = (x, z, kx, kz, age, s) => {
-        d += Math.hypot(x - px, z - pz); px = x; pz = z;
-        const w = width(d);
-        for (const side of [1, -1]) {
-          const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
-          pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
-          dat[o * 4] = side; dat[o * 4 + 1] = age; dat[o * 4 + 2] = s; dat[o * 4 + 3] = d;
-        }
-        n++;
-      };
-      put(bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
-      for (const s of trail) put(s.x, s.z, s.lx, s.lz, clamp((t - s.t) / WAKE_LIFE, 0, 1), s.s);
+      if (last && (t < last.t || Math.hypot(bx - last.x, bz - last.z) > 30)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped
+      if (!trail[0] || Math.hypot(bx - trail[0].x, bz - trail[0].z) > WAKE_STEP) {
+        const s = pool.pop() || { x: 0, z: 0, lx: 0, lz: 0, t: 0, s: 0 };
+        s.x = bx; s.z = bz; s.lx = lx; s.lz = lz; s.t = t; s.s = strength;
+        trail.unshift(s);
+      }
+      while (trail.length && (t - trail[trail.length - 1].t > WAKE_LIFE || trail.length > WAKE_MAX - 1)) pool.push(trail.pop());
+      n = 0; d = 0; px = bx; pz = bz;
+      put(t, bx, bz, lx, lz, 0, strength);   // live head pinned to the bow
+      for (let i = 0; i < trail.length; i++) { const s = trail[i]; put(t, s.x, s.z, s.lx, s.lz, clamp((t - s.t) / WAKE_LIFE, 0, 1), s.s); }
       g.attributes.position.needsUpdate = g.attributes.aData.needsUpdate = true;
       g.setDrawRange(0, Math.max(0, n - 1) * 6);
     },
   };
 }
 
-const SPRAY_MAX = 48;
+const SPRAY_MAX = 180;
 function createSpray(scene) {
   const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), SPRAY_MAX);
   mesh.material.color = LOOK.spray;   // sky.js tints it (bioluminescent at night)
@@ -590,23 +613,34 @@ function createSpray(scene) {
   let seed = 12345, next = 0, debt = 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };   // deterministic
   return {
-    // Emit `rate` droplets per second at the bow, thrown out to both sides.
-    update(dt, bow, fx, fz, lx, lz, speed, rate) {
-      debt += rate * dt;
+    // Emit `rate` droplets per second at the bow, thrown out to both sides. `big` scales the droplets and the throw (sea state).
+    update(dt, bow, fx, fz, lx, lz, speed, rate, big = 1) {
+      debt = Math.min(debt + rate * dt, 40);
       while (debt >= 1) {
         debt -= 1;
         const s = parts[next]; next = (next + 1) % SPRAY_MAX;
-        const side = rnd() < 0.5 ? -1 : 1, out = 0.8 + rnd() * 1.4, up = 1.4 + rnd() * 1.6, fw = speed * (0.35 + rnd() * 0.3);
+        const side = rnd() < 0.5 ? -1 : 1, out = (0.8 + rnd() * 1.4) * big, up = (1.4 + rnd() * 1.6) * big, fw = speed * (0.35 + rnd() * 0.3);
         s.p.set(bow.x + lx * side * 0.2 - fx * rnd() * 0.9, bow.y + 0.1, bow.z + lz * side * 0.2 - fz * rnd() * 0.9);
         s.v.set(lx * side * out + fx * fw, up, lz * side * out + fz * fw);
-        s.max = s.life = 0.45 + rnd() * 0.35; s.size = 0.07 + rnd() * 0.09;
+        s.max = s.life = (0.45 + rnd() * 0.35) * (0.7 + 0.3 * big); s.size = (0.07 + rnd() * 0.09) * (0.75 + 0.25 * big);
       }
-      parts.forEach((s, i) => {
+      for (let i = 0; i < SPRAY_MAX; i++) {
+        const s = parts[i];
         if (s.life > 0) { s.life -= dt; s.v.y -= 9.0 * dt; s.p.addScaledVector(s.v, dt); }
         const k = s.life > 0 ? s.size * Math.min(1, s.life / s.max * 2.5) : 0;
         mesh.setMatrixAt(i, m4.compose(s.p, q, sc.setScalar(k)));
-      });
+      }
       mesh.instanceMatrix.needsUpdate = true;
+    },
+    // A sheet of spray: n droplets from the line (x, z) ± (ex, ez), thrown along (vx, vz) and up.
+    burst(n, x, y, z, ex, ez, vx, vz, up, size = 1) {
+      for (let k = 0; k < n; k++) {
+        const s = parts[next]; next = (next + 1) % SPRAY_MAX;
+        const a = rnd() * 2 - 1, j = 0.5 + rnd();
+        s.p.set(x + ex * a, y + rnd() * 0.3, z + ez * a);
+        s.v.set(vx * j + (rnd() - 0.5) * 1.5, up * (0.5 + rnd()), vz * j + (rnd() - 0.5) * 1.5);
+        s.max = s.life = 0.6 + rnd() * 0.6; s.size = (0.08 + rnd() * 0.12) * size;
+      }
     },
   };
 }
@@ -621,6 +655,15 @@ const wrapPi = (a) => a - TAU * Math.round(a / TAU);
 const TRIM_SCAN = 14, HOIST_TIME = 1.4, ANCHOR_DRAG = 0.9;
 // Upper bound of each point of sail, in radians off the true wind.
 const POINTS_OF_SAIL = [[0.62, 'In irons'], [1.1, 'Close hauled'], [1.9, 'Beam reach'], [2.7, 'Broad reach'], [9, 'Running']];
+// Heavy weather. Everything below is exactly zero in fair weather (the wind there never passes 9 m/s), so a calm-day
+// sail is the Phase 1 sail to the last bit: tests/ship/trace.mjs checks that against the old code.
+const GALE_IN = 11, GALE_FULL = 17;        // true wind, m/s: where sails start to overpower her, and where it is a full gale
+const HEEL_FAIR = 0.44, HEEL_GALE = 0.5;   // fair-weather heel limit (rad), and how much more a gale can add
+const BROACH_HEEL = 0.74, ROLL_MAX = 1.3;  // lying over this far she broaches (rad); a knockdown never goes past ROLL_MAX
+// Anchor.
+const ANCHOR_DEPTH = 40, ANCHOR_DROP = 5, ANCHOR_HAUL = 3, ANCHOR_SPEED = 5.5;   // deepest water (m), fall and haul rates (m/s), fastest to let go (m/s)
+const REEF_TEXT = ['Reefs shaken out. Full sail.', 'First reef in.', 'Second reef in.', 'Third reef in. Storm canvas.'];
+const moveTo = (x, target, step) => (x < target ? Math.min(target, x + step) : Math.max(target, x - step));
 
 // Sail forces for an apparent wind (speed aws, angle awa off the bow) and a boom angle off the centreline.
 // Returns [drive, side]: forward push and sideways (leeward) push. Lift/drag of a soft sail, with stall.
@@ -638,21 +681,44 @@ function sailForces(aws, awa, boomAngle, power, out) {
 
 export function createBoat(scene, ocean, world) {
   if (ocean.attachWorld) ocean.attachWorld(world);
-  const model = buildBoatModel();
+  const model = buildBoatModel(LOOK);
   const group = new THREE.Group(); group.add(model.root); group.rotation.order = 'YXZ'; scene.add(group);
   const wake = createWake(scene, ocean), spray = createSpray(scene);
+  const gear = makeAnchorGear(scene), sound = makeChainSound();
   const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) : -30);
   const windOf = (t) => (ocean.windAt ? ocean.windAt(t) : ocean.wind);
+  const seaOf = () => (ocean.weather && Number.isFinite(ocean.weather.wave) ? ocean.weather.wave : 1);   // 1 = fair-weather swell
 
   // Dynamic state besides the public fields.
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
-    heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, bump: 0, capX: 0 };
+    heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, bump: 0, capX: 0,
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0 };
+  const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
+  const kn = { s: 0, dx: 0, dz: 0 };
   const F = { drive: 0, side: 0, luff: 0 }, G = { drive: 0, side: 0, luff: 0 }, bow = new THREE.Vector3();
   const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3();
+  const roller = new THREE.Vector3(), ancAt = new THREE.Vector3(), stowQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.45, 0, 0.3));
+  const GLASS_OFF = new THREE.Color(SHIP_C.glassOff), GLASS_ON = new THREE.Color(SHIP_C.glassOn);
   const spring = (x, v, target, w, z, dt) => v + ((target - x) * w * w - 2 * z * w * v) * dt;
+  const bowX = () => group.position.x + Math.sin(boat.heading) * ROLLER.z, bowZ = () => group.position.z + Math.cos(boat.heading) * ROLLER.z;
 
-  const pennantEmissive = model.pennant.material.emissive.clone();
+  function letGo() {   // start the anchor down from the bow roller
+    const x = bowX(), z = bowZ();
+    anc.depth = clamp(-groundAt(x, z), 1.5, ANCHOR_DEPTH + 5);
+    anc.x = x; anc.z = z; anc.y = group.position.y + ROLLER.y - 0.5; anc.lie = 0; anc.t = 0; anc.yaw = boat.heading;
+    anc.rode = clamp(anc.depth * 1.5 + 7, 9, 75);
+    anc.scope = Math.sqrt(Math.max(1, anc.rode * anc.rode - (anc.depth + 1) * (anc.depth + 1)));
+    anc.state = 'dropping';
+    sound.splash(0.4); sound.rattle(anc.depth / ANCHOR_DROP + 0.5, 24, 0.5);
+  }
+  function weigh() {
+    if (anc.state === 'dropping') anc.scope = 0.4;
+    anc.state = 'raising'; anc.t = 0;
+    sound.rattle(anc.scope / ANCHOR_HAUL + anc.depth / 4, 9, 0.42);
+  }
+
+  const pennantEmissive = model.pennant.material.emissive.clone(), ensignEmissive = model.ensign.material.emissive.clone();
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
     driveMult: 1,                                  // multiplies the sails' driving force (sails upgrade); 1 = stock
@@ -661,8 +727,9 @@ export function createBoat(scene, ocean, world) {
     // (update's input.crewed === false does the same for one call). autoTrim: true = the sheet trims itself
     // whenever W/S are not held.
     crewed: true, autoTrim: false,
-    // puppet (crew.js, co-op guests): null, or { x, z, h, spd, sheet, hoist, yawRate }. While set, the host sails her:
-    // update() takes position, heading, speed and sheet from it instead of sailing, and still draws rig, heel, swell and wake.
+    // puppet (crew.js, co-op guests): null, or { x, z, h, spd, sheet, hoist, yawRate, reef?, anchor?, kick? }. While set, the host
+    // sails her: update() takes position, heading, speed and sheet from it instead of sailing, and still draws rig, heel,
+    // swell and wake. reef (0..3) and anchor (0 | 1) are the host's reef and anchor, when the snapshot carries them.
     puppet: null,
     get yawRate() { return st.yawRate; },         // rad/s, for the host's snapshot of the boat
     get sheet() { return st.sheet; }, set sheet(v) { st.sheet = clamp(+v || 0, SHEET_MIN, SHEET_MAX); },   // boom limit, rad
@@ -675,12 +742,89 @@ export function createBoat(scene, ocean, world) {
     get sailHint() { return st.hint; },           // short sentence for the HUD, '' when all is well
     get twa() { return st.twa; }, get awa() { return st.awa; }, get aws() { return st.aws; },   // rad off the bow (+ port), m/s
     get boomAngle() { return st.boom; }, get hoist() { return st.hoist; },                     // rad (+ = boom to starboard), 0..1
+
+    // ── Anchor ── setAnchor(true) lets go, setAnchor(false) weighs; both return { ok, text } with a sentence for the player.
+    get anchored() { return anc.state === 'dropping' || anc.state === 'set'; },   // the anchor is down, or on its way down
+    get anchorState() { return anc.state; },      // 'up' | 'dropping' | 'set' | 'raising'
+    get anchorPoint() { return anc; },            // { x, z, depth, rode, scope } of the anchor on the bottom (read only)
+    setAnchor(on) {
+      if (on) {
+        if (anc.state === 'dropping' || anc.state === 'set') return { ok: true, text: '' };
+        const depth = -groundAt(bowX(), bowZ());
+        if (depth > ANCHOR_DEPTH) return { ok: false, text: `Too deep to anchor here. The chain reaches ${ANCHOR_DEPTH} m and the bottom is at ${Math.round(depth)} m.` };
+        if (Math.abs(boat.speed) > ANCHOR_SPEED) return { ok: false, text: 'Too fast to anchor. Slow down first.' };
+        letGo();
+        return { ok: true, text: `Anchor down in ${Math.max(1, Math.round(anc.depth))} m of water.` };
+      }
+      if (anc.state === 'up' || anc.state === 'raising') return { ok: true, text: '' };
+      weigh();
+      return { ok: true, text: 'Weighing anchor.' };
+    },
+    toggleAnchor() { return boat.setAnchor(anc.state === 'up' || anc.state === 'raising'); },
+    // ── Reefing ── 0 = full sail, 1..3 = reefs tied in: less sail, less power, less heel.
+    get reef() { return st.reef; }, set reef(v) { st.reef = clamp(Math.round(+v || 0), 0, 3); },
+    cycleReef() { st.reef = (st.reef + 1) % 4; return { ok: true, text: REEF_TEXT[st.reef] }; },
+    // Short state for the HUD: '' | 'At anchor' | 'Anchor coming up' | 'Reef 2 of 3' ...
+    get status() {
+      return anc.state === 'raising' ? 'Weighing anchor' : anc.state !== 'up' ? 'At anchor' : st.reef ? `Reef ${st.reef} of 3` : '';
+    },
+    // ── Heavy weather ── knock(dx, dz, strength): a breaking wave travelling along (dx, dz) hits her. strength 0..1.5
+    // (1 = a wave that lays her on her beam ends under full sail). She heels away from it, slews, loses way and takes
+    // spray over the deck; she always comes back up.
+    knock(dx, dz, strength = 1) {
+      const n = Math.hypot(dx, dz), k = clamp(+strength || 0, 0, 1.5);
+      if (!(n > 1e-6) || k <= 0) return;
+      kn.dx = dx / n; kn.dz = dz / n; kn.s = Math.max(kn.s, k);
+    },
+    get broaching() { return st.broach > 0.5; },
+    get kick() { return st.kick; },               // the lean a knockdown has left her with, rad (crew.js sends it to guests)
+    get wetness() { return st.wet; },             // 0..1: how much water is coming over the deck (fades in a few seconds)
+    get gale() { return st.gale; },               // 0..1: how far into heavy weather the wind is
+    // ── Camera ── fade the rig when it hides the player from the camera. cam, target: world points; on: false at the helm.
+    viewFade(cam, target, on, dt) {
+      let want = 1;
+      if (cam) {   // level of detail: small gear, telltales and sheets only show within about 60 m of the camera
+        const d2 = cam.distanceToSquared(group.position), far = st.far ? d2 > 56 * 56 : d2 > 64 * 64;
+        if (far !== st.far) { st.far = far; model.detail.visible = model.burgee.visible = model.ropes.mesh.visible = !far; }
+      }
+      if (on && cam && target) {
+        const c = Math.cos(boat.heading), s = Math.sin(boat.heading), p = group.position;
+        const tx = (target.x - p.x) * c - (target.z - p.z) * s, tz = (target.x - p.x) * s + (target.z - p.z) * c, ty = target.y - p.y;
+        if (tx * tx + tz * tz < 18 * 18) {
+          const cx = (cam.x - p.x) * c - (cam.z - p.z) * s, cz = (cam.x - p.x) * s + (cam.z - p.z) * c, cy = cam.y - p.y;
+          const head = BOOM_Y + (MAST_TOP - BOOM_Y - 0.3) * st.hoist * (1 - st.reefF);
+          const bx = -BOOM_LEN * Math.sin(st.boom), bz = MAST_Z - BOOM_LEN * Math.cos(st.boom);
+          if (crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z - 0.6, 0, MAST_Z + 0.6, MAST_TOP + 0.5, MAST_TOP + 0.5)       // the mast
+            || crosses(cx, cy, cz, tx, ty, tz, 0.6, MAST_Z, -0.6, MAST_Z, MAST_TOP + 0.5, MAST_TOP + 0.5)
+            || (st.hoist > 0.2 && crosses(cx, cy, cz, tx, ty, tz, 0, MAST_Z, bx * 1.12, MAST_Z + (bz - MAST_Z) * 1.12, head + 0.4, BOOM_Y + 0.6))   // mainsail
+            || (model.jib.visible && crosses(cx, cy, cz, tx, ty, tz, st.jib * 0.5, BOW_Z + 0.2, 0, MAST_Z, 1.4, 7.6))) want = 0.16;               // jib
+        }
+      }
+      st.fade += (want - st.fade) * Math.min(1, (dt || 0.016) * 7);
+      if (Math.abs(st.fade - st.fadeSet) > 0.004 || (want === 1 && st.fade > 0.996 && st.fadeSet !== 1)) {
+        st.fadeSet = st.fade > 0.996 ? 1 : st.fade;
+        for (let i = 0; i < model.fadeMats.length; i++) model.fadeMats[i].opacity = st.fadeSet;
+      }
+    },
+    get rigFade() { return st.fadeSet; },
+    // Triangles of the boat's own meshes with the anchor stowed (the helm sailor is character.js's): far = beyond about
+    // 60 m, where the small gear is hidden; near = everything.
+    triangles: { far: model.triangles.far + gear.triangles, near: model.triangles.near + gear.triangles },
+    get detailShown() { return !st.far; },
+    debug: { st, anc, model, gear, sound, wake, spray },
     update(dtIn, t, input) {
       const dt = clamp(dtIn || 0, 0, 0.05), pos = group.position;
       const crewed = boat.crewed && input?.crewed !== false;
       const rudder = crewed ? clamp(input?.rudder || 0, -1, 1) : 0, trim = crewed ? clamp(input?.trim || 0, -1, 1) : 0;
-      st.hoist = clamp(st.hoist + (crewed ? dt : -dt) / HOIST_TIME, 0, 1);
       const pup = boat.puppet;
+      if (pup) {   // the host's reef and anchor, when its snapshot carries them
+        if (pup.reef >= 0) st.reef = clamp(pup.reef | 0, 0, 3);
+        if (Number.isFinite(pup.kick)) st.kick = clamp(pup.kick, -1.05, 1.05);
+        if (pup.anchor === 1 && (anc.state === 'up' || anc.state === 'raising')) letGo();
+        else if (pup.anchor === 0 && (anc.state === 'dropping' || anc.state === 'set')) weigh();
+      }
+      const riding = anc.state !== 'up';            // the anchor is down or on its way: sails stay furled
+      st.hoist = clamp(st.hoist + (crewed && !riding ? dt : -dt) / HOIST_TIME, 0, 1);
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; if (pup.hoist >= 0) st.hoist = clamp(pup.hoist, 0, 1); }
       const hoist = st.hoist * st.hoist * (3 - 2 * st.hoist);
       const wind = windOf(t);
@@ -709,7 +853,14 @@ export function createBoat(scene, ocean, world) {
       if (pup) st.sheet = clamp(+pup.sheet || SHEET_MIN, SHEET_MIN, SHEET_MAX);
       const boomAngle = Math.min(st.sheet, Math.abs(awa));
       sailForces(aws, awa, boomAngle, power * hoist, F);
-      const drive = F.drive * (Number.isFinite(boat.driveMult) ? boat.driveMult : 1);
+      // Reefs: tying them in or shaking them out takes a few seconds. Full sail is a factor of exactly 1.
+      st.reefA = moveTo(st.reefA, REEF_AREA[st.reef], dt * 0.22);
+      st.reefF = moveTo(st.reefF, REEF_LUFF[st.reef], dt * 0.16);
+      st.jibK = moveTo(st.jibK, JIB_ROLL[st.reef], dt * 0.4);
+      const sideF = F.side * st.reefA;                                        // sideways push of the sail that is set
+      st.gale = sstep(GALE_IN, GALE_FULL, wind.speed);                        // 0 in fair weather
+      let drive = F.drive * st.reefA * (Number.isFinite(boat.driveMult) ? boat.driveMult : 1);
+      if (st.broach > 0) drive *= 1 - 0.7 * st.broach;                        // on her ear the sails spill
       const irons = power < 0.3, sailing = hoist > 0.99;
       const quality = !sailing || irons || best < 0.02 ? (sailing && !irons ? 1 : 0) : clamp(F.drive / best, 0, 1);
       st.quality += (quality - st.quality) * Math.min(1, dt * 4);
@@ -722,23 +873,64 @@ export function createBoat(scene, ocean, world) {
       }
       const off = st.sheet - st.ideal;
       st.trimHint = !sailing || irons || st.quality > 0.85 || Math.abs(off) < 0.1 ? 0 : off > 0 ? 1 : -1;
-      st.hint = !sailing ? '' : irons ? 'In irons: turn away from the wind'
+      st.hint = riding || !sailing ? '' : st.broach > 0.5 ? (st.reef < 3 ? 'Broaching: reef the sails (R)' : 'Broaching: ease the sail and bear away')
+        : st.gale > 0 && Math.abs(st.heel) > 0.58 && st.reef < 3 ? 'Overpowered: reef the sails (R)'
+        : irons ? 'In irons: turn away from the wind'
         : F.luff > 0.4 ? 'Sail is luffing: haul in or bear away'
         : st.trimHint > 0 ? 'Haul in the sail' : st.trimHint < 0 ? 'Ease the sail out' : '';
 
-      // Forward motion: drive against hull drag (plus the cost of turning hard).
-      const v = boat.speed, over = Math.max(0, Math.abs(v) - HULL_SPEED * (boat.driveMult ?? 1));   // better sails also raise the speed where drag bites
-      const drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate)) * (v < 0 ? 6 : 1);   // hulls hate going astern
-      boat.speed += (drive - drag) * dt;
-      if (hoist < 1) boat.speed *= Math.exp(-ANCHOR_DRAG * (1 - hoist) * dt);   // nobody aboard: she drifts to a stop
-      st.lee += (-windward * F.side * 0.22 - st.lee) * Math.min(1, dt * 2);   // the keel resists, a little leeway remains
+      const v = boat.speed;
+      let drag = 0;
+      if (riding && !pup) {
+        // At anchor: the wind pushes her back until the rode comes taut, the rode holds her bow, and she swings head to wind.
+        const wk = 0.022 * Math.min(wind.speed, 10);   // windage on hull and bare rig
+        let au = wk * (wx * fx + wz * fz), al = wk * (wx * lx + wz * lz), yawAcc = 0;
+        const rx = anc.x - (pos.x + fx * ROLLER.z), rz = anc.z - (pos.z + fz * ROLLER.z), rd = Math.hypot(rx, rz);
+        if (anc.state !== 'dropping' && rd > anc.scope) {
+          const T = Math.min(7, (rd - anc.scope) * 2.2) / rd, tl = T * (rx * lx + rz * lz);
+          au += T * (rx * fx + rz * fz); al += tl; yawAcc = tl * 0.9;
+        }
+        boat.speed = (boat.speed + au * dt) * Math.exp(-(riding && anc.state === 'dropping' ? 0.6 : 1.0) * dt);
+        st.lee = (st.lee + al * dt) * Math.exp(-1.6 * dt);
+        st.yawRate = (st.yawRate + yawAcc * dt) * Math.exp(-1.4 * dt);
+        boat.heading += st.yawRate * dt;
+      } else {
+        // Forward motion: drive against hull drag (plus the cost of turning hard).
+        const over = Math.max(0, Math.abs(v) - HULL_SPEED * (boat.driveMult ?? 1));   // better sails also raise the speed where drag bites
+        drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate)) * (v < 0 ? 6 : 1);   // hulls hate going astern
+        boat.speed += (drive - drag) * dt;
+        if (hoist < 1) boat.speed *= Math.exp(-ANCHOR_DRAG * (1 - hoist) * dt);   // nobody aboard: she drifts to a stop
+        let leeTarget = -windward * sideF * 0.22;
+        if (st.gale > 0 && hoist < 1 && !pup) {   // in a gale a boat left to herself is blown downwind: anchor her
+          const vd = 0.03 * st.gale * (1 - hoist);
+          boat.speed += vd * (wx * fx + wz * fz) * ANCHOR_DRAG * dt; leeTarget += vd * (wx * lx + wz * lz);
+        }
+        if (st.broach > 0) boat.speed *= Math.exp(-0.45 * st.broach * dt);     // and a broach kills her way
+        st.lee += (leeTarget - st.lee) * Math.min(1, dt * 2);   // the keel resists, a little leeway remains
 
-      // Rudder needs water flow; a becalmed bow slowly falls off the wind so nobody gets stuck in irons.
-      const flow = clamp(Math.abs(v) / 2.6, 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
-      let yawTarget = rudder * TURN_RATE * steer;
-      if (Math.abs(twa) < NO_GO_IN + 0.1 && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
-      st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5);
-      boat.heading += st.yawRate * dt;
+        // Rudder needs water flow; a becalmed bow slowly falls off the wind so nobody gets stuck in irons.
+        const flow = clamp(Math.abs(v) / 2.6, 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
+        let yawTarget = rudder * TURN_RATE * steer;
+        if (Math.abs(twa) < NO_GO_IN + 0.1 && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
+        if (st.broach > 0) yawTarget = yawTarget * (1 - 0.8 * st.broach) + (twa >= 0 ? 1 : -1) * 0.5 * st.broach;   // she rounds up, the rudder barely bites
+        else if (st.gale > 0 && Math.abs(twa) < NO_GO_OUT) yawTarget -= (twa >= 0 ? 1 : -1) * 0.22 * st.gale;      // a gale blows the bow off: no lying in irons
+        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5);
+        boat.heading += st.yawRate * dt;
+      }
+      // A breaking wave (boat.knock): heel away from it, slew, lose way, take spray across the deck.
+      if (kn.s > 0) {
+        const k = kn.s, beam = kn.dx * lx + kn.dz * lz, along = kn.dx * fx + kn.dz * fz, canvas = 0.55 + 0.45 * st.reefA * hoist;
+        st.rollV -= beam * k * 2.4 * canvas; st.kick = clamp(st.kick - beam * k * 0.72 * canvas, -1.05, 1.05);
+        st.heaveV += 1.1 * k; st.pitchV -= along * k * 0.5;
+        if (!pup) {
+          st.yawRate -= clamp(along * 2, -1, 1) * beam * k * 0.45;
+          st.lee += beam * k * 1.1;
+          boat.speed *= 1 - Math.min(0.7, k * (0.12 + 0.3 * Math.abs(beam) + 0.25 * Math.max(0, -along)));
+        }
+        spray.burst(Math.round(26 + 34 * Math.min(1, k)), pos.x - kn.dx * 1.1, pos.y + 0.7, pos.z - kn.dz * 1.1, fx * 3, fz * 3, kn.dx * 4.5, kn.dz * 4.5, 3.2 + 2 * k, 1.2 + 0.5 * k);
+        st.wet = Math.min(1, st.wet + 0.6 * k);
+        kn.s = 0;
+      }
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; st.lee = 0; }
 
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
@@ -761,12 +953,24 @@ export function createBoat(scene, ocean, world) {
       const hB = ocean.heightAt(pos.x + fx * 3.0, pos.z + fz * 3.0, t), hS = ocean.heightAt(pos.x - fx * 2.8, pos.z - fz * 2.8, t);
       const hP = ocean.heightAt(pos.x + lx * 1.0, pos.z + lz * 1.0, t), hR = ocean.heightAt(pos.x - lx * 1.0, pos.z - lz * 1.0, t);
       const hC = ocean.heightAt(pos.x, pos.z, t);
-      const heelTarget = windward * Math.min(0.44, F.side * 0.2);                    // wind lays the boat over to leeward
+      // Wind lays the boat over to leeward. In fair weather the heel stops at HEEL_FAIR; a gale pushes her past it.
+      const press = sideF * 0.2;
+      const heelTarget = windward * (Math.min(HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45));
       st.heel += (heelTarget - st.heel) * Math.min(1, dt * 2.2);
       st.heaveV = spring(st.heave, st.heaveV, (hB + hS + hP + hR + 2 * hC) / 6, 5.0, 0.55, dt);
       st.pitchV = spring(st.pitch, st.pitchV, Math.atan2(hB - hS, 5.8) * 1.5 + clamp((drive - drag) * 0.02, -0.03, 0.03), 4.5, 0.5, dt);
-      st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, 2.0) * 1.3 + st.heel - st.yawRate * v * 0.02, 4.0, 0.5, dt);
+      st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, 2.0) * 1.3 + st.heel - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
       st.heave += st.heaveV * dt; st.pitch += st.pitchV * dt; st.roll += st.rollV * dt;
+      if (st.kick !== 0) { st.kick *= Math.exp(-dt / 1.2); if (Math.abs(st.kick) < 1e-3) st.kick = 0; }
+      if (Math.abs(st.roll) > ROLL_MAX) { st.roll = Math.sign(st.roll) * ROLL_MAX; if (st.rollV * st.roll > 0) st.rollV = 0; }   // never past her beam ends
+      // Broach: lying over too far in heavy weather she stops answering the helm until she comes back up.
+      const heavy = st.gale > 0 || st.kick !== 0 || st.broach > 0;
+      if (heavy) {
+        const lean = Math.abs(st.heel + st.kick);   // the steady lean from wind and knockdown, not the roll of each wave
+        st.broach = moveTo(st.broach, lean > BROACH_HEEL && !riding ? 1 : 0, dt * (lean > BROACH_HEEL ? 1.6 : 0.7));
+        if (Math.abs(st.roll) > 0.6) st.wet = Math.min(1, st.wet + dt * 0.8);
+      }
+      if (st.wet > 0) st.wet = Math.max(0, st.wet - dt * 0.3);
       pos.y = st.heave - 0.03 * Math.abs(st.heel);
       group.rotation.set(-st.pitch, boat.heading, st.roll);
 
@@ -786,33 +990,104 @@ export function createBoat(scene, ocean, world) {
       st.fillM += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - st.fillM) * kf;   // main lies in the boom frame's x = 0 plane, normal -x
       const headY = lerp(0.32, MAST_TOP - BOOM_Y - 0.3, hoist);
       shapeSail(model.main, tA.set(0, 0.12, -0.08), tB.set(0, headY, -0.05), tC.set(0, 0.1, -BOOM_LEN + 0.1),
-        st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist);
+        st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist, st.reefF * hoist, 0.1 * hoist);
+      const flutter = Math.max(st.luff, (1 - st.quality) * 0.45);
+      model.tellMain.visible = hoist > 0.6 && !st.far;
+      if (model.tellMain.visible) shapeTelltales(model.tellMain, model.main, flutter, t);
 
-      // Jib: sheeted to leeward, or goosewinged out to windward on a run so both sails show from above.
+      // Jib: sheeted to leeward, or goosewinged out to windward on a run so both sails show from above. Reefs roll it up.
       const wing = Math.abs(awa) > 2.5 && boomAngle > 0.9 ? 1 : 0;
       st.wing += (wing - st.wing) * Math.min(1, dt * 2);
       st.jib += ((wing ? windward : -windward) - st.jib) * Math.min(1, dt * (wing || st.wing > 0.3 ? 2 : 4));
       tA.set(0, 1.05, BOW_Z - 0.15);
       tB.set(0, 7.3, MAST_Z + 0.12).lerp(tA, 1 - Math.max(hoist, 0.05));
       tC.set(st.jib * (0.3 + 0.75 * ease + 0.75 * st.wing) * hoist, 1.55 - 0.3 * (1 - hoist), MAST_Z - 0.65 + 0.5 * ease + 0.45 * st.wing);
+      if (st.jibK < 1) { tC.x = tA.x + (tC.x - tA.x) * st.jibK; tC.y = tA.y + (tC.y - tA.y) * (0.25 + 0.75 * st.jibK); tC.z = tA.z + (tC.z - tA.z) * st.jibK; }
       const jx = (tB.y - tA.y) * (tC.z - tA.z) - (tB.z - tA.z) * (tC.y - tA.y), jz = -(tB.y - tA.y) * (tC.x - tA.x);   // normal (x, z), head and tack on the centreline
       st.fillJ += (clamp((jx * wxl + jz * wzl) / (Math.hypot(jx, jz) + 1e-6) * 6, -1, 1) - st.fillJ) * kf;
-      model.jib.visible = hoist > 0.06;
+      model.jib.visible = hoist > 0.06 && st.jibK > 0.04;
       shapeSail(model.jib, tA, tB, tC, st.fillJ * camber * 1.15, st.luff, t, 1.7);
+      model.tellJibP.visible = model.tellJibS.visible = model.jib.visible && hoist > 0.6 && st.jibK > 0.5 && !st.far;
+      if (model.tellJibP.visible) { shapeTelltales(model.tellJibP, model.jib, flutter, t); shapeTelltales(model.tellJibS, model.jib, flutter, t + 0.7); }
+
+      // Sheets (boat frame): the mainsheet from the boom to the horse on the cabin top, the jib sheets to their winches.
+      const R = model.ropes, bang = model.boomPivot.rotation.y;
+      if (!st.far) {
+      R.begin();
+      { const sxb = -SHEET_BOOM * Math.sin(bang), szb = MAST_Z - SHEET_BOOM * Math.cos(bang), yb = BOOM_Y - 0.13;
+        R.seg(sxb - 0.025, yb, szb, SHEET_BLOCK.x - 0.03, SHEET_BLOCK.y, SHEET_BLOCK.z, 0.011); R.seg(sxb + 0.025, yb, szb, SHEET_BLOCK.x + 0.03, SHEET_BLOCK.y, SHEET_BLOCK.z, 0.011); }
+      if (model.jib.visible) {
+        const act = tC.x >= 0 ? 1 : -1;
+        R.seg(tC.x, tC.y, tC.z, act * 0.84, 0.82, 0.35, 0.01); R.seg(act * 0.84, 0.82, 0.35, act * 0.72, 0.93, -0.95, 0.01);
+        R.sag(tC.x, tC.y, tC.z, -act * 0.12, 1.75, MAST_Z + 0.2, 0.12, 0.01, 2); R.sag(-act * 0.12, 1.75, MAST_Z + 0.2, -act * 0.84, 0.82, 0.35, 0.22, 0.01, 3);
+        R.seg(-act * 0.84, 0.82, 0.35, -act * 0.72, 0.93, -0.95, 0.01);
+      }
+      R.end();
+      }
+
       model.pennant.material.emissive.copy(pennantEmissive).multiplyScalar(LOOK.sailGlow.value / 0.62);
+      model.ensign.material.emissive.copy(ensignEmissive).multiplyScalar(LOOK.sailGlow.value / 0.62);
+      if (!st.far) { model.burgee.rotation.y = Math.atan2(wxl, wzl) + 0.2 * Math.sin(t * 6.1 + 2) * gust; shapeStreamer(model.burgee, t + 2.7, clamp(aws / 7, 0.1, 1)); }
       model.pennant.rotation.y = Math.atan2(wxl, wzl) + 0.1 * Math.sin(t * 7.1) * gust;
       shapeStreamer(model.pennant, t, clamp(aws / 6, 0.15, 1));
+      model.ensign.rotation.y = Math.atan2(wxl, wzl) + 0.14 * Math.sin(t * 5.3 + 1) * gust;
+      shapeStreamer(model.ensign, t + 1.3, clamp(aws / 7, 0.1, 1));
       model.tiller.rotation.y += (-rudder * 0.45 - model.tiller.rotation.y) * Math.min(1, dt * 8);
       st.capX += (windward * 0.38 * clamp(Math.abs(st.heel) * 4, 0.25, 1) - st.capX) * Math.min(1, dt * 2);   // sits to windward
       model.captain.position.x = st.capX; model.captain.rotation.z = -st.roll * 0.7;
+      // Side lights and portholes follow the stern lantern, which sky.js lights at dusk.
+      const lampL = clamp((model.lanternMat.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1);
+      model.navMat.color.setScalar(0.22 + 0.78 * lampL);
 
-      // Wake and bow spray.
+      // Anchor: falling, holding or coming home; the chain runs from the bow roller.
+      roller.set(ROLLER.x, ROLLER.y, ROLLER.z).applyEuler(group.rotation).add(pos);
+      if (anc.state === 'up') gear.stow(roller, stowQ.copy(group.quaternion).multiply(tiltQ));
+      else {
+        const floor = -anc.depth + 0.1;
+        if (anc.state === 'dropping') {
+          anc.y -= ANCHOR_DROP * dt;
+          if (anc.y <= floor) { anc.y = floor; anc.state = 'set'; sound.clunk(0.3); }
+        } else if (anc.state === 'raising') {
+          anc.t += dt;
+          if (anc.scope > 0.45 && anc.t < anc.rode / ANCHOR_HAUL + 5) anc.scope = Math.max(0.4, anc.scope - ANCHOR_HAUL * dt);   // hauling in: she is drawn up over the anchor
+          else {
+            anc.y += 4 * dt; anc.x += (roller.x - anc.x) * Math.min(1, dt * 2.5); anc.z += (roller.z - anc.z) * Math.min(1, dt * 2.5);
+            if (anc.y >= roller.y - 0.6) { anc.state = 'up'; sound.clunk(0.5); }
+          }
+        }
+        const onBottom = anc.y <= floor + 0.05 ? 1 : 0;
+        anc.lie += (onBottom - anc.lie) * Math.min(1, dt * 4);
+        ancAt.set(anc.x, anc.y, anc.z);
+        const straight = roller.distanceTo(ancAt), paid = anc.state === 'dropping' ? straight : Math.hypot(anc.scope, anc.depth + 1) + 0.6;
+        gear.deploy(roller, ancAt, anc.lie, clamp((paid - straight) / Math.max(1, paid), 0, 1) * anc.lie, floor - 0.04, anc.yaw);
+      }
+
+      // Wake and bow spray: more of both with speed, and bigger, wetter spray as the sea gets up.
       bow.set(pos.x + fx * 3.6, pos.y, pos.z + fz * 3.6);
-      const sp = Math.abs(boat.speed);
+      const sp = Math.abs(boat.speed), sea = seaOf(), rough = Math.max(0, sea - 1);
       wake.update(t, bow.x, bow.z, lx, lz, sstep(0.3, 3.2, sp));
-      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, boat.speed > 1.6 ? (boat.speed - 1.6) * 16 + Math.max(0, -st.pitchV) * 60 : 0);
+      const slam = Math.max(0, -st.pitchV);
+      let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) : 0;
+      if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
+      if (st.broach > 0) rate += 40 * st.broach;
+      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough));
+      if (rough > 0.3 && slam > 0.9 && st.slam <= 0) {                  // green water over the bow
+        spray.burst(18 + Math.round(10 * Math.min(2, rough)), bow.x - fx * 0.6, pos.y + 0.6, bow.z - fz * 0.6, lx * 0.6, lz * 0.6, -fx * 2.5 + fx * boat.speed, -fz * 2.5 + fz * boat.speed, 3.4, 1.3);
+        st.wet = Math.min(1, st.wet + 0.35); st.slam = 1.2;
+      }
+      if (st.slam > 0) st.slam -= dt;
     },
   };
+  // True when the sight line from the camera c to the target t passes through the upright panel standing on the ground
+  // line (ax, az)-(bx, bz), whose top is ha above the boat's origin at a and hb at b (boat space, heel ignored).
+  function crosses(cx, cy, cz, tx, ty, tz, ax, az, bx, bz, ha, hb) {
+    const rx = tx - cx, rz = tz - cz, sx = bx - ax, sz = bz - az, den = rx * sz - rz * sx;
+    if (Math.abs(den) < 1e-6) return false;
+    const u = ((ax - cx) * sz - (az - cz) * sx) / den, w = ((ax - cx) * rz - (az - cz) * rx) / den;
+    if (u < 0.02 || u > 0.98 || w < 0 || w > 1) return false;
+    const y = cy + (ty - cy) * u;
+    return y > 0.2 && y < ha + (hb - ha) * w;
+  }
   if (world && world.spawn) { group.position.set(world.spawn.x, 0, world.spawn.z); boat.heading = world.spawn.heading || 0; }
   return boat;
 }

@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Character viewer</title>
+<style>html,body{margin:0;height:100%;background:#9fd0e6;overflow:hidden}</style>
+<script type="importmap">{ "imports": { "three": "../../vendor/three.module.js" } }</script>
+</head><body>
+<script type="module">
+// Test page for character.js: builds characters on a sand floor with the game's light levels. Driven by tests/char/*.mjs.
+import * as THREE from 'three';
+import * as CH from '../../character.js';
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(q.get('bg') || '#a9d6ea');
+const hemi = new THREE.HemisphereLight('#cfeaff', '#c9b48a', 1.25); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff1d6', 2.2); sun.position.set(3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera; sc.left = sc.bottom = -6; sc.right = sc.top = 6; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02; scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ color: '#f1d9a2' }));
+ground.position.y = 0.001; ground.receiveShadow = true; scene.add(ground);
+const camera = new THREE.PerspectiveCamera(Number(q.get('fov') || 30), innerWidth / innerHeight, 0.1, 100);
+const rigs = [];
+window.V = { THREE, CH, scene, camera, renderer, rigs, ground,
+  clear() { for (const r of rigs) scene.remove(r.root); rigs.length = 0; },
+  add(opts = {}, x = 0, z = 0, yaw = 0) { const r = CH.buildCharacter(opts); r.root.position.set(x, 0, z); r.root.rotation.y = yaw; scene.add(r.root); rigs.push(r); r.updateSecondary(0.016, { t: 0 }); return r; },
+  cam(x, y, z, tx = 0, ty = 0.95, tz = 0) { camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); },
+  render() { renderer.render(scene, camera); return renderer.info.render; },
+};
+V.cam(0, 1.3, 6.2);
+window.ready = true;
+</script></body></html>

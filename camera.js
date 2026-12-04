@@ -12,6 +12,13 @@
 //
 // The camera never goes under the terrain or below the waves: the boom is shortened smoothly where the ground is in the
 // way, and the final position is kept above the ground and the water surface.
+//
+// Diving is the exception: the camera follows the diver under the surface (the "dive rig" below). It sits close behind
+// and a little above the diver's shoulder, looks exactly where the mouse points (up at the surface, down a drop-off),
+// trails the diver softly and floats a little. It is kept out of the seabed, the reef rock, wrecks (world.reefCollide),
+// the boat's hull and the surface by shortening the boom, and it moves in by itself in tight places (caves, hulls).
+// SHARED.uw.x says whether the camera itself is under water this frame; dive.js builds the underwater look on that.
+// The old top-down dive view is gone on foot; the Space "dive view" at the helm is unchanged.
 // update(dt) allocates nothing.
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
@@ -21,7 +28,14 @@ const SENS = 0.0023;                  // radians per pixel of mouse travel at se
 const TOUCH_SENS = 0.0055, DRAG_SENS = 0.005;
 const EDGE = 0.12;                    // edge-pan zone: outer 12% of the screen on each side
 const EDGE_YAW = 1.7, EDGE_PITCH = 0.9;   // radians per second at the very edge
-const HELM_PITCH = [0.2, 1.42], FOOT_PITCH = [0.06, 1.4], DIVE_PITCH = [0.5, 1.45];
+const HELM_PITCH = [0.2, 1.42], FOOT_PITCH = [0.06, 1.4], DIVE_PITCH = [-1.3, 1.38];   // dive: negative = the camera is below the diver, looking up
+// Dive rig (metres unless noted)
+const DIVE_DIST = 5.8, DIVE_MIN = 1.25;       // boom length in open water (times the wheel zoom), and the shortest it gets
+const DIVE_SIDE = 0.9, DIVE_RISE = 0.8;     // the camera sits right of and above the line through the diver, so the crosshair is clear
+const DIVE_TIGHT = 0.52;                     // boom scale in the tightest place
+const DIVE_CLEAR = 0.42, DIVE_SURF = 0.32;   // kept this far from the seabed and rock, and this far below the waves
+const DIVE_FOV = 7;                          // degrees wider under water (it feels roomier close in)
+const DIVE_NEAR = 0.16;                       // near plane under water (the far plane is left alone: world.extendView owns it)
 const HELM_IDLE = 2.0, HELM_SAILING = 0.8;   // drift back behind the boat after 2 s without looking, when moving faster than 0.8 m/s
 const GROUND_CLEAR = 0.55, WATER_CLEAR = 0.6, MIN_BOOM = 2.2;
 const ESC_GUARD = 300;                // ms after the mouse is released by Esc during which that same Esc is still swallowed
@@ -54,9 +68,16 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   const saveOpts = () => { try { localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) { /* storage blocked */ } };
 
   // ---------------- view state ----------------
-  let camYaw = boat.heading, followYaw = boat.heading, orbit = 0, helmOff = 0, pitchFoot = 0.3, pitchDive = 1.0;
+  let camYaw = boat.heading, followYaw = boat.heading, orbit = 0, helmOff = 0, pitchFoot = 0.3, pitchDive = 0.2;
   let zoom = 1.5, footZoom = 1, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let pitchNow = 0.62, distNow = 117, pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
+  // dive rig
+  const base = new THREE.Vector3(), dOrigin = new THREE.Vector3(), dCam = new THREE.Vector3(), dDir = new THREE.Vector3(), dRight = new THREE.Vector3(),
+    dUp = new THREE.Vector3(), dLook = new THREE.Vector3(), dTmp = new THREE.Vector3(), dTmp2 = new THREE.Vector3(), dVel = new THREE.Vector3();
+  let uw = 0, dFirst = true, dPull = 1, dTight = 1, dDistS = DIVE_DIST, dPitchS = 0.2, dRoll = 0, dYawPrev = 0, dSlide = 0, dHid = false, dProbe = 0, wasDive = false, under = false, dSea = 0, dFov = 0;
+  const dProbes = new Float32Array(8);
+  const baseFov = camera.fov, baseNear = camera.near;
+  let projKey = 0;
   const pivot = new THREE.Vector3(), pivotS = new THREE.Vector3(), camPos = new THREE.Vector3(), lead = new THREE.Vector3(), want = new THREE.Vector3();
   const focus = new THREE.Vector3();
   const aim = { origin: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1) };
@@ -86,7 +107,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       helmOff = clamp(helmOff + dpitch, HELM_PITCH[0] - base, HELM_PITCH[1] - base);
     } else {
       camYaw = wrap(camYaw - dyaw);
-      if (diveMix > 0.5) pitchDive = clamp(pitchDive + dpitch, DIVE_PITCH[0], DIVE_PITCH[1]);
+      if (player.mode === 'dive') pitchDive = clamp(pitchDive + dpitch, DIVE_PITCH[0], DIVE_PITCH[1]);
       else pitchFoot = clamp(pitchFoot + dpitch, FOOT_PITCH[0], FOOT_PITCH[1]);
     }
     idleT = 0; lookAct = 1;
@@ -196,19 +217,110 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // ---------------- collision ----------------
   // Fraction (0..1) of the boom from p to c that is clear of the ground. A pivot that starts inside the ground (the
   // helm look-ahead point can lie inside the island) is skipped until the boom first comes out.
+  // free(x, y, z): above the ground and (when the game sets cam.solidAt, e.g. discoveries.solidAt) outside cave rock
+  const free = (x, y, z) => y > world.groundAt(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z));
   function clearFraction(p, c, n) {
     let buried = true, lastOk = 0;
     const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
     for (let i = 0; i <= n; i++) {
       const f = i / n;
-      if (p.y + dy * f > world.groundAt(p.x + dx * f, p.z + dz * f) + GROUND_CLEAR) { buried = false; lastOk = f; }
+      if (free(p.x + dx * f, p.y + dy * f, p.z + dz * f)) { buried = false; lastOk = f; }
       else if (!buried) {
         let a = lastOk, b = f;
-        for (let k = 0; k < 4; k++) { const m = (a + b) * 0.5; if (p.y + dy * m > world.groundAt(p.x + dx * m, p.z + dz * m) + GROUND_CLEAR) a = m; else b = m; }
+        for (let k = 0; k < 4; k++) { const m = (a + b) * 0.5; if (free(p.x + dx * m, p.y + dy * m, p.z + dz * m)) a = m; else b = m; }
         return a;
       }
     }
     return 1;
+  }
+
+  // ---------------- dive rig ----------------
+  // True where the dive camera must not be: in the seabed, in reef rock or a wreck (world.reefCollide), in the boat's hull.
+  function diveBlocked(q, clearance) {
+    if (q.y < world.groundAt(q.x, q.z) + clearance) return true;
+    if (world.reefCollide) { dTmp2.copy(q); if (world.reefCollide(dTmp2, clearance)) return true; }
+    if (cam.solidAt && cam.solidAt(q.x, q.y, q.z)) return true;   // caves and tunnels (discoveries.js)
+    if (q.y > -1.6) {   // the hull: the same ellipse that keeps swimmers out (player.js), a little larger
+      const h = boat.heading, bx = Math.sin(h), bz = Math.cos(h), dx = q.x - boat.position.x, dz = q.z - boat.position.z;
+      const a = (dx * bx + dz * bz - 0.2) / 4.3, b = (dx * bz - dz * bx) / 1.85;
+      if (a * a + b * b < 1) return true;
+    }
+    return false;
+  }
+  // Fraction (0..1) of the way from a to b that is clear for the dive camera; `top` is the highest y allowed (the surface).
+  function diveClear(a, b, top) {
+    const N = 14, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    let ok = 0;
+    for (let i = 1; i <= N; i++) {
+      const f = i / N;
+      dTmp.set(a.x + dx * f, a.y + dy * f, a.z + dz * f);
+      if (dTmp.y > top || diveBlocked(dTmp, DIVE_CLEAR)) {
+        let lo = ok, hi = f;
+        for (let k = 0; k < 4; k++) { const m = (lo + hi) * 0.5; dTmp.set(a.x + dx * m, a.y + dy * m, a.z + dz * m); if (dTmp.y > top || diveBlocked(dTmp, DIVE_CLEAR)) hi = m; else lo = m; }
+        return lo;
+      }
+      ok = f;
+    }
+    return 1;
+  }
+  /** Works out the dive camera (dCam, looking along dDir at dLook). Called while the diver is, or was just, under water. */
+  function updateDive(dt) {
+    const t = SHARED.time.value, pp = player.position, fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+    dSea = ocean.heightAt(pp.x, pp.z, t);
+    const top = dSea - DIVE_SURF;
+    // the diver's shoulders, followed softly (a little slower up and down): the camera has some weight
+    dTmp.set(pp.x, Math.min(pp.y + 0.3, top - 0.25), pp.z);
+    if (dFirst) dOrigin.copy(dTmp);
+    else {
+      const kh = Math.min(1, dt * 8), kv = Math.min(1, dt * 5.5);
+      dOrigin.x += (dTmp.x - dOrigin.x) * kh; dOrigin.z += (dTmp.z - dOrigin.z) * kh; dOrigin.y += (dTmp.y - dOrigin.y) * kv;
+      if (dOrigin.distanceToSquared(dTmp) > 9) dOrigin.copy(dTmp);   // teleported
+      // the smoothed point must stay in open water (it trails round corners): fall back toward the diver
+      if (diveBlocked(dOrigin, 0.2)) dOrigin.lerp(dTmp, 0.5);
+    }
+    // tight places: probe around the diver, a couple of directions per frame; walls close by bring the camera in
+    for (let n = 0; n < 2; n++) {
+      const i = dProbe; dProbe = (dProbe + 1) % 8;
+      const a = camYaw + i * Math.PI / 4, r = 2.6;
+      dTmp.set(pp.x + Math.sin(a) * r, pp.y + (i % 2 ? 2.1 : 1.0), pp.z + Math.cos(a) * r);   // above the diver's level: a sloping seabed is not a wall
+      dProbes[i] = diveBlocked(dTmp, 0.1) ? 1 : 0;
+    }
+    let shut = 0; for (let i = 0; i < 8; i++) shut += dProbes[i];
+    const tightT = lerp(1, DIVE_TIGHT, smooth01((shut - 1) / 4));
+    dTight += (tightT - dTight) * Math.min(1, dt * (tightT < dTight ? 3.5 : 1.1));
+    const sp = Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z);
+    const distT = DIVE_DIST * footZoom * dTight * (1 + 0.1 * smooth01((sp - 2.6) / 1.2));
+    dDistS += (distT - dDistS) * Math.min(1, dt * 3);
+    const k = clamp(dDistS / DIVE_DIST, 0.45, 1.3), side = DIVE_SIDE * k, rise = DIVE_RISE * k;
+
+    // the view direction is exactly the player's, whatever is in the way
+    dPitchS = pitchDive;
+    const cp = Math.cos(dPitchS), sn = Math.sin(dPitchS);
+    dDir.set(fx * cp, -sn, fz * cp); dRight.set(-fz, 0, fx); dUp.crossVectors(dRight, dDir);
+
+    // the boom, shortened where anything is in the way (quick in, slow out)
+    dCam.copy(dOrigin).addScaledVector(dDir, -dDistS).addScaledVector(dRight, side).addScaledVector(dUp, rise);
+    // Looking up from near the seabed (or down from just under the waves) the camera would end up in the sand (or the
+    // air): slide it along the bottom (or the surface) instead of jamming it against the diver. The view stays open.
+    const gC = world.groundAt(dCam.x, dCam.z) + DIVE_CLEAR + 0.1;
+    let slide = 0;
+    if (dCam.y < gC && gC < top) slide = gC - dCam.y; else if (dCam.y > top) slide = top - dCam.y;
+    dSlide = dFirst ? slide : dSlide + (slide - dSlide) * Math.min(1, dt * 10);
+    dCam.y += dSlide;
+    const clear = Math.max(diveClear(dOrigin, dCam, top + 0.05), Math.min(1, DIVE_MIN / dDistS));
+    dPull = dFirst ? clear : dPull + (clear - dPull) * Math.min(1, dt * (clear < dPull ? 16 : 2.2));
+    dCam.sub(dOrigin).multiplyScalar(dPull).add(dOrigin);
+    // a slow float, as if the camera were another swimmer
+    dCam.addScaledVector(dUp, Math.sin(t * 0.83) * 0.045 + Math.sin(t * 0.31 + 1.7) * 0.03).addScaledVector(dRight, Math.sin(t * 0.57 + 0.6) * 0.04);
+    // last resort: out of the rock, above the seabed, below the waves
+    if (world.reefCollide) world.reefCollide(dCam, DIVE_CLEAR - 0.06);
+    const g = world.groundAt(dCam.x, dCam.z) + DIVE_CLEAR - 0.04, s = ocean.heightAt(dCam.x, dCam.z, t) - DIVE_SURF + 0.06;
+    if (g < s) dCam.y = clamp(dCam.y, g, s); else dCam.y = (g + s) * 0.5 - 0.05;
+    dLook.copy(dCam).addScaledVector(dDir, Math.max(4, dDistS));
+    // lean into turns a touch, and never sit perfectly still
+    const yawRate = dFirst || dt <= 0 ? 0 : wrap(camYaw - dYawPrev) / dt; dYawPrev = camYaw;
+    dRoll += (clamp(yawRate * 0.022, -0.05, 0.05) + Math.sin(t * 0.47) * 0.006 - dRoll) * Math.min(1, dt * 3);
+    dFirst = false;
   }
 
   // ---------------- per frame ----------------
@@ -239,6 +351,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     diveMix += (diveT - diveMix) * Math.min(1, dt * 3);
     SHARED.diveMix.value = diveMix;
     footMix += ((onFoot ? 1 : 0) - footMix) * Math.min(1, dt * 2);
+    // On foot the dive is the dive rig's (below); the surface path under it frames a diver like a swimmer, and the
+    // two are blended by `uw` as the diver goes under or comes up. gm is the helm's dive view only.
+    const diving = mode === 'dive', gm = onFoot ? 0 : diveMix;
+    if (diving && !wasDive) { pitchDive = clamp(pitchFoot * 0.7, DIVE_PITCH[0], DIVE_PITCH[1]); dFirst = uw < 0.01; }
+    else if (!diving && wasDive) pitchFoot = clamp(Math.max(pitchDive, 0.24), FOOT_PITCH[0], FOOT_PITCH[1]);
+    wasDive = diving;
+    uw = clamp(uw + (diving ? dt : -dt) / 0.85, 0, 1);
 
     // yaw. Helm: trails the boat's heading, plus the player's own orbit, which drifts back behind the boat when they
     // stop looking around while sailing. On foot: the camera keeps the heading the player gave it.
@@ -253,12 +372,10 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     // distance and pitch
     const helmDist = lerp(78, 46, diveMix) * zoom;
-    const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;
+    const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' || diving ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;   // (the last is the helm's: stepping off the boat eases in from it)
     footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
-    const footPitch = lerp(pitchFoot, pitchDive, diveMix);
-    let footDist = footDistS * footZoom;
-    // the dive view looks down through the surface: keep the boom long enough for the camera to stay above the water
-    if (mode === 'dive') footDist = Math.max(footDist, (WATER_CLEAR + 1.2 - player.position.y) / Math.sin(footPitch));
+    const footPitch = diving ? Math.max(pitchFoot, 0.3) : pitchFoot;
+    const footDist = footDistS * footZoom;
     const dist = lerp(helmDist, footDist, footMix);
     const pitch = lerp(clamp(lerp(0.62, 1.15, diveMix) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
     pitchNow = pitch; distNow = dist;
@@ -271,14 +388,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       // looks ahead of the diver, farther the flatter the camera is tilted (7% to 24% of the boom: about 1.5 to 5 m), so
       // tilting moves the crosshair nearer or farther while the diver stays in the lower half of the screen. While a line
       // is out, lean toward the bobber.
-      const shoulder = 0.1 * dist * (1 - diveMix) * (1 - smooth01((pitch - 0.7) / 0.5));
-      const ahead = diveMix * dist * lerp(0.07, 0.24, clamp((DIVE_PITCH[1] - pitchDive) / (DIVE_PITCH[1] - DIVE_PITCH[0]), 0, 1));
-      want.set(-fz * shoulder + fx * ahead, 0, fx * shoulder + fz * ahead);
+      const shoulder = 0.1 * dist * (1 - smooth01((pitch - 0.7) / 0.5));
+      want.set(-fz * shoulder, 0, fx * shoulder);
       const fl = fishOn && fishing.state !== 'charge' && fishing.state !== 'whip' ? fishing.lookAt : null;   // not while aiming: the aim must not move the view
       if (fl) { lead.set((fl.x - focus.x) * 0.3, 0, (fl.z - focus.z) * 0.3).clampLength(0, 0.3 * dist); want.add(lead); }
       lead.copy(want);
     } else lead.set(fx, 0, fz).multiplyScalar(lerp(0.32, 0.05, diveMix) * dist);   // sailing: look well ahead of the boat
-    const footY = mode === 'dive' ? player.position.y + 0.2 : mode === 'swim' ? 0.9 : player.position.y + 1.5;
+    const footY = mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? 0.9 : player.position.y + 1.5;
     lookY += (lerp(lerp(0, -6, diveMix), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
     pivot.set(focus.x + lead.x, lookY, focus.z + lead.z);
     if (onFoot && mode !== 'dive') pivot.y = Math.max(pivot.y, world.groundAt(pivot.x, pivot.z) + 0.4);
@@ -293,17 +409,44 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / dist));
     if (first) pull = clear; else pull += (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5));
     if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
-    if (first) { camera.position.copy(camPos); first = false; }
-    else if (footMix > 0.999) camera.position.copy(camPos);
-    else camera.position.lerp(camPos, Math.min(1, dt * lerp(lerp(2.5, 9, lookAct), 14, footMix)));
+    if (first) { base.copy(camPos); first = false; }
+    else if (footMix > 0.999) base.copy(camPos);
+    else base.lerp(camPos, Math.min(1, dt * lerp(lerp(2.5, 9, lookAct), 14, footMix)));
     // never under the terrain or the waves
+    const floor = Math.max(world.groundAt(base.x, base.z) + GROUND_CLEAR - 0.1, ocean.heightAt(base.x, base.z, SHARED.time.value) + WATER_CLEAR);
+    if (base.y < floor) base.y = floor;
     const p = camera.position;
-    const floor = Math.max(world.groundAt(p.x, p.z) + GROUND_CLEAR - 0.1, ocean.heightAt(p.x, p.z, SHARED.time.value) + WATER_CLEAR);
-    if (p.y < floor) p.y = floor;
-    camera.lookAt(pivotS);
+    if (uw > 0) {
+      // diving: the dive rig, eased in from (and back out to) the swimmer's view as the diver crosses the surface
+      updateDive(dt);
+      const e = smooth01(uw);
+      p.copy(base).lerp(dCam, e);
+      if (e < 1) {   // crossing the surface: linger at the waterline rather than snapping through it
+        const sy = ocean.heightAt(p.x, p.z, SHARED.time.value), h = p.y - sy, ah = Math.abs(h);
+        p.y += (h * ah / (ah + 0.6) - h) * Math.sin(Math.PI * e);
+      }
+      if (e < 1) { dTmp.copy(pivotS).lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
+      camera.rotateZ(dRoll * e);
+    } else { p.copy(base); camera.lookAt(pivotS); dFirst = true; }
+    // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
+    const model = player.model;
+    if (model) {
+      const near = diving && uw >= 1 && dDistS * dPull < (dHid ? 1.95 : 1.6);
+      if (near !== dHid) { dHid = near; if (near) model.visible = false; else if (mode !== 'helm') model.visible = true; }
+    }
+    // Is the lens itself under water? (dive.js builds the underwater look on this.) Lens, fov and clip planes follow.
+    const surf = ocean.heightAt(p.x, p.z, SHARED.time.value);
+    under = p.y < surf;
+    SHARED.uw.value.x = under ? 1 : 0;
+    dFov += ((under ? 1 : 0) - dFov) * Math.min(1, dt * 2.2);
+    if (!under && dFov < 0.002) dFov = 0; else if (under && dFov > 0.998) dFov = 1;
+    const fov = baseFov + DIVE_FOV * dFov, near = under ? DIVE_NEAR : baseNear;
+    const key = Math.round(fov * 100) * (under ? -1 : 1);
+    if (key !== projKey) { projKey = key; camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
+    if (boat.viewFade) boat.viewFade(p, focus, onFoot, dt);   // the rig goes see-through when it hides the player (ocean.js)
 
     aim.origin.copy(p);
-    aim.direction.copy(pivotS).sub(p).normalize();
+    camera.getWorldDirection(aim.direction);
   }
 
   const cam = {
@@ -330,6 +473,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get orbit() { return orbit; }, set orbit(v) { orbit = wrap(v); },          // helm orbit angle away from "behind the boat"
     get diveView() { return diveView; }, set diveView(v) { diveView = !!v; },  // the Space toggle at the helm
     get diveMix() { return diveMix; }, get footMix() { return footMix; },
+    get under() { return under; },                      // the lens is below the water surface this frame
+    get diveBlend() { return uw; },                     // 0 = surface camera, 1 = the dive rig
+    get diveLook() { return dDir; },                    // unit view direction of the dive rig (valid while diveBlend > 0)
+    get divePitch() { return pitchDive; }, set divePitch(v) { pitchDive = clamp(Number(v) || 0, DIVE_PITCH[0], DIVE_PITCH[1]); },
+    /** Vertical part of where the diver is looking (-1 straight down .. 1 straight up), 0 unless diving: pass to player.update as lookY. */
+    get lookY() { return player.mode === 'dive' ? -Math.sin(pitchDive) : 0; },
     /** Set the heading (and optionally pitch) at once, e.g. after loading a save: cam.reset(boat.heading). */
     reset(yaw, pitch) {
       if (yaw != null) { camYaw = followYaw = wrap(yaw); orbit = 0; helmOff = 0; }
@@ -337,7 +486,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       first = true; wasFoot = player.mode !== 'helm';
     },
     /** Jump the view blends to the current mode without easing (used when a test starts on foot or diving). */
-    settle() { const f = player.mode !== 'helm'; footMix = f ? 1 : 0; diveMix = (f ? player.underwater || player.mode === 'dive' : diveView) ? 1 : 0; first = true; wasFoot = f; },
+    settle() { const f = player.mode !== 'helm'; footMix = f ? 1 : 0; diveMix = (f ? player.underwater || player.mode === 'dive' : diveView) ? 1 : 0; first = true; wasFoot = f;
+      uw = player.mode === 'dive' ? 1 : 0; dFirst = true; wasDive = player.mode === 'dive'; dFov = uw; },
     debug: {
       get state() { return { camYaw, followYaw, orbit, helmOff, pitchFoot, pitchDive, zoom, footZoom, pull, idleT, captured, lockFailed, lockSupported, everLocked, pending, hint: hintShown ? hintText : '', cross: crossOn, edge: edge.on }; },
       /** Tests: behave as if the mouse were captured (headless browsers cannot always grant Pointer Lock). */
@@ -345,7 +495,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       /** Tests: behave as if Pointer Lock had been refused. */
       forceFallback() { pending = 1; everLocked = false; lockFail(); },
       escRelease() { forced = false; setCaptured(false, false); },   // as if Esc had released the mouse
-      pivot: pivotS, clearFraction,
+      pivot: pivotS, clearFraction, diveBlocked, diveClear,
+      get dive() { return { uw, pull: dPull, tight: dTight, dist: dDistS, pitch: dPitchS, pitchDive, roll: dRoll, under, sea: dSea }; },
     },
   };
   return cam;

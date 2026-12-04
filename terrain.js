@@ -1,0 +1,466 @@
+// Tidewright Phase 3 world terrain (agent A): the global height field over the 16 km sea, simple fallback island shapes,
+// terrain colours, and the streamed quadtree of terrain and seabed tiles around the focus.
+//
+// createField({ home, kinds })  -> { groundAt, meshHeight, seabed, paint, islandAt, shapes }
+//   home:  { mesh(x, z), solid(x, z, h), paint(x, z, h, ny, out), r0, r1 }   the home island's exact terrain (world.js);
+//          used as is inside r0 and blended into the global sea floor between r0 and r1.
+//   kinds: { [kind]: module }   island generators (islands/<kind>.js); `shape(I).height(x, z)` is used where present,
+//          otherwise the fallback shapes below.
+// createTerrainTiles({ field, material, parent }) -> { update(focus, budgetMs), prime(focus), stats, dispose() }
+import * as THREE from 'three';
+import { ISLANDS, ZONES } from './atlas.js';
+
+const TAU = Math.PI * 2;
+export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const mix = (a, b, t) => a + (b - a) * t;
+
+// ---------- seeded random + gradient noise (own permutation, so it does not correlate with world.js) ----------
+export function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const PERM = (() => { const r = mulberry(90210), p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; } return Uint8Array.from([...p, ...p]); })();
+const GX = [1, -1, 1, -1, 0.7071, -0.7071, 0.7071, -0.7071], GY = [1, 1, -1, -1, 0.7071, 0.7071, -0.7071, -0.7071];
+export function N(x, y) { // 2D Perlin noise, roughly -1..1
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+  const a = PERM[PERM[X] + Y] & 7, b = PERM[PERM[X] + Y + 1] & 7, c = PERM[PERM[X + 1] + Y] & 7, d = PERM[PERM[X + 1] + Y + 1] & 7;
+  const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[c] * (xf - 1) + GY[c] * yf, n01 = GX[b] * xf + GY[b] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
+  const nx0 = n00 + u * (n10 - n00);
+  return (nx0 + v * (n01 + u * (n11 - n01) - nx0)) * 1.35;
+}
+export function fbm(x, y, oct = 3) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * N(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= 0.5; } return s * 1.15; }
+
+// ---------- sea floor: open ocean plus the atlas zones ----------
+// Each zone kind pulls the floor towards its own depth inside the zone (normalised radius q < inner) and blends out by q = outer.
+const ZONE_FLOOR = {
+  deep:  { inner: 0.62, outer: 1.02, depth: (x, z) => -238 + 22 * fbm(x * 0.0008 + 5, z * 0.0008 - 2, 2) + 6 * N(x * 0.006, z * 0.006) },
+  kelp:  { inner: 0.74, outer: 1.0, depth: (x, z) => -16.5 + 5.5 * N(x * 0.005 + 11, z * 0.005 - 3) + 2.2 * N(x * 0.03 + 2, z * 0.03) },
+  wreck: { inner: 0.7, outer: 1.0, depth: (x, z) => -21 + 5.5 * N(x * 0.004 - 6, z * 0.004 + 1) + 1.2 * N(x * 0.04, z * 0.04 + 7) },
+  reef:  { inner: 0.6, outer: 1.0, depth: (x, z) => -13 + 4 * N(x * 0.006 + 1, z * 0.006 + 4) + 1.5 * N(x * 0.05, z * 0.05) },
+  flats: { inner: 0.7, outer: 1.0, depth: (x, z) => -2.5 + 0.9 * N(x * 0.008 + 3, z * 0.008) + 0.35 * N(x * 0.06, z * 0.06 + 2) },
+};
+const ZONES_FLOOR = ZONES.filter((Z) => Z.id !== 'reef-home' && ZONE_FLOOR[Z.kind]).map((Z) => {
+  const c = Math.cos(Z.rot || 0), s = Math.sin(Z.rot || 0), F = ZONE_FLOOR[Z.kind];
+  return { Z, kind: Z.kind, x: Z.x, z: Z.z, rx: Z.r ?? Z.rx, rz: Z.r ?? Z.rz, c, s, F, reach: Math.max(Z.r ?? 0, Z.rx ?? 0, Z.rz ?? 0) * F.outer };
+});
+function zoneQ(E, x, z) {
+  const dx = x - E.x, dz = z - E.z, u = (dx * E.c + dz * E.s) / E.rx, v = (-dx * E.s + dz * E.c) / E.rz;
+  return Math.sqrt(u * u + v * v);
+}
+export function openFloor(x, z) { return -58 + 12 * fbm(x * 0.00045 + 3, z * 0.00045 - 7, 3) + 3 * N(x * 0.004 + 1, z * 0.004 + 9); }
+/** Sea floor without islands or the home island, and the zone kind that dominates there. */
+export function seabed(x, z) {
+  let h = openFloor(x, z);
+  for (let i = 0; i < ZONES_FLOOR.length; i++) {
+    const E = ZONES_FLOOR[i];
+    if (Math.abs(x - E.x) > E.reach || Math.abs(z - E.z) > E.reach) continue;
+    const q = zoneQ(E, x, z); if (q >= E.F.outer) continue;
+    h = mix(h, E.F.depth(x, z), sm(E.F.outer, E.F.inner, q));
+  }
+  return h;
+}
+function zoneWeights(x, z, out) { // out[kind] = weight 0..1 (later zones win, like atlas zoneAt)
+  out.deep = out.kelp = out.wreck = out.reef = out.flats = 0;
+  for (let i = 0; i < ZONES_FLOOR.length; i++) {
+    const E = ZONES_FLOOR[i];
+    if (Math.abs(x - E.x) > E.reach || Math.abs(z - E.z) > E.reach) continue;
+    const q = zoneQ(E, x, z); if (q >= E.F.outer) continue;
+    const w = sm(E.F.outer, E.F.inner, q);
+    for (const k in out) out[k] *= 1 - w;
+    out[E.kind] += w;
+  }
+  return out;
+}
+
+// ---------- fallback island shapes (used until islands/<kind>.js provides shape(I)) ----------
+// Each returns { height(x, z) -> number | null, landR }: land and shelf in world coordinates inside about I.r * 1.6.
+function shelf(s, r, base = -34) { // seabed beyond the coast: s = metres seaward of the waterline
+  return -0.9 * Math.min(s, 6) / 6 + mix(0, base, sm(0, r, s)) - 0.06 * Math.min(s, 30);
+}
+function radialCoast(I, R, wob, seed) { // signed distance to an irregular round coast (negative inland)
+  return (x, z) => {
+    const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz), ca = Math.cos(a), sa = Math.sin(a);
+    const rr = R * (1 + (wob * N(ca * 1.3 + seed, sa * 1.3 - seed) + wob * 0.45 * N(ca * 3.1 - seed, sa * 3.1 + seed * 0.5)) * sm(0, R * 0.6, d));
+    return d - rr;
+  };
+}
+const FALLBACK = {
+  volcano(I) {
+    const R = I.r * 0.52, coast = radialCoast(I, R, 0.12, 3.1);
+    return { landR: R * 1.3, height(x, z) {
+      const s = coast(x, z), d = Math.hypot(x - I.x, z - I.z);
+      if (s > 0) return Math.min(0.0, -0.8 - s * 0.55) + mix(0, -70, sm(0, 160, s)) * 0.6 - 0.15 * Math.max(0, s - 40) * sm(40, 200, s);
+      const t = Math.min(1, -s / R), cone = 235 * Math.pow(t, 1.7), crater = 38 * sm(0.13 * R, 0.0, d) * sm(0.6, 1, t);
+      return 0.12 * Math.min(-s, 10) + cone - crater + 6 * fbm(x * 0.02, z * 0.02, 3) * sm(0, 0.3, t) + 3.5 * N(x * 0.08, z * 0.08) * sm(0, 0.2, t);
+    } };
+  },
+  cliffs(I) {
+    const R = I.r * 0.55, coast = radialCoast(I, R, 0.16, 5.7);
+    const bay = Math.atan2(-I.x, -I.z);   // the harbour bay faces home
+    return { landR: R * 1.3, height(x, z) {
+      const dx = x - I.x, dz = z - I.z, a = Math.atan2(dx, dz), da = Math.atan2(Math.sin(a - bay), Math.cos(a - bay));
+      const far = sm(R * 0.1, R * 0.5, Math.hypot(dx, dz));   // the angle means nothing at the centre: fade the bay out there
+      const bayCut = 0.42 * R * Math.exp(-(da * da) / (2 * 0.22 * 0.22)) * far;
+      const s = coast(x, z) + bayCut, inBay = Math.exp(-(da * da) / (2 * 0.3 * 0.3)) * far;
+      if (s > 0) {
+        let h = shelf(s, 220, -42);
+        for (let k = 0; k < 5; k++) { // sea stacks
+          const sa = bay + 1.1 + k * 0.9, sr = R * (1.08 + 0.05 * k), sx = I.x + Math.sin(sa) * sr, sz = I.z + Math.cos(sa) * sr;
+          const q = Math.hypot(x - sx, z - sz); if (q < 24) h = Math.max(h, mix(h, 30 + 4 * N(x * 0.2, z * 0.2), sm(24, 9, q)));
+        }
+        return h;
+      }
+      const t = -s, cliffH = mix(62, 3, inBay);
+      return 0.15 * Math.min(t, 8) + cliffH * sm(4, mix(18, 120, inBay), t) + 14 * fbm(x * 0.006 + 2, z * 0.006, 3) * sm(30, 160, t) + 1.5 * N(x * 0.07, z * 0.07) * sm(5, 30, t);
+    } };
+  },
+  atoll(I) {
+    const Rr = I.r * 0.52, pass = 2.2;
+    return { landR: Rr + 60, height(x, z) {
+      const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz);
+      const ring = d - Rr * (1 + 0.06 * N(Math.cos(a) * 2 + 1, Math.sin(a) * 2) * sm(0, Rr * 0.5, d)), w = Math.abs(ring);
+      const da = Math.atan2(Math.sin(a - pass), Math.cos(a - pass)), gap = sm(0.2, 0.09, Math.abs(da));
+      const islet = sm(-0.05, 0.35, N(Math.cos(a) * 5.5 + 3, Math.sin(a) * 5.5 - 2)) * (1 - gap);
+      let h;
+      if (ring < 0) h = mix(-2, -9 + 1.5 * N(x * 0.02, z * 0.02), sm(40, 120, -ring));                       // lagoon
+      else h = mix(-1.5, -38, sm(30, 230, ring)) - 0.02 * ring;                                              // outer reef slope
+      const crest = sm(45, 10, w); h = mix(h, -0.8 - 1.6 * gap, crest);                                        // reef flat
+      h = Math.max(h, -0.6 + 3.2 * islet * sm(34, 6, w) + 0.6 * N(x * 0.09, z * 0.09) * islet);              // sandy islets
+      return h;
+    } };
+  },
+  mangrove(I) {
+    const R = I.r * 0.75;
+    return { landR: R, height(x, z) {
+      const d = Math.hypot(x - I.x, z - I.z), core = sm(R, R * 0.35, d);
+      const n = fbm(x * 0.012 + 4, z * 0.012 - 1, 3) + 0.55 * core - 0.25;
+      const chan = 1 - sm(0.0, 0.08, Math.abs(N(x * 0.008 - 9, z * 0.008 + 6)));   // winding channels
+      let h = n > 0 ? 0.25 + 3.2 * sm(0, 0.5, n) : -0.4 + 2.2 * n;
+      h = mix(h, Math.min(h, -2.6), chan * sm(R * 1.2, R * 0.2, d));
+      return mix(h, -2.6, sm(R * 0.95, R * 1.5, d));
+    } };
+  },
+  cays(I) {
+    const L = I.r * 1.15, c = Math.cos(0.3), s = Math.sin(0.3);
+    const cays = [-0.8, -0.42, 0.0, 0.38, 0.78].map((u, k) => ({ u: u * L, r: 26 + 14 * ((k * 7) % 3), h: 2.4 + (k % 2) * 0.8 }));
+    return { landR: L + 40, height(x, z) {
+      const dx = x - I.x, dz = z - I.z, u = dx * c + dz * s, v = -dx * s + dz * c;
+      const bar = Math.max(0, 1 - Math.pow(u / (L + 60), 2)), vw = 55 + 20 * N(u * 0.01, 3);
+      let h = mix(-16, -1.6 + 0.6 * N(u * 0.02, v * 0.02), sm(vw * 3.2, vw * 0.6, Math.abs(v)) * sm(0, 0.25, bar));
+      for (const C of cays) { const q = Math.hypot(u - C.u, v * 1.4); if (q < C.r * 2) h = Math.max(h, mix(h, C.h - 0.6, sm(C.r * 1.9, C.r * 0.2, q))); }
+      return h;
+    } };
+  },
+  kelprock(I) {
+    const R = 85, coast = radialCoast(I, R, 0.2, 7.3);
+    return { landR: R * 1.3, height(x, z) {
+      const s = coast(x, z);
+      if (s > 0) return mix(-0.6, -17, sm(0, 120, s)) + 1.6 * N(x * 0.05, z * 0.05) * sm(0, 30, s);
+      const t = -s;
+      return 0.4 + 26 * Math.pow(sm(0, R * 0.95, t), 0.8) + 3 * fbm(x * 0.05, z * 0.05, 2) * sm(2, 20, t);
+    } };
+  },
+  whalebone(I) {
+    const R = I.r * 0.5, coast = radialCoast(I, R, 0.14, 8.8);
+    return { landR: R * 1.3, height(x, z) {
+      const s = coast(x, z);
+      if (s > 0) return shelf(s, 200, -45);
+      const t = -s;
+      return 0.1 * Math.min(t, 10) + 38 * sm(10, 170, t) * (0.7 + 0.5 * fbm(x * 0.008 + 1, z * 0.008, 3)) + 2 * N(x * 0.05, z * 0.05) * sm(4, 30, t);
+    } };
+  },
+};
+export function fallbackShape(I) {
+  const f = FALLBACK[I.kind];
+  if (f) return f(I);
+  const R = I.r * 0.5, coast = radialCoast(I, R, 0.12, I.seed || 1);
+  return { landR: R * 1.3, height(x, z) { const s = coast(x, z); return s > 0 ? shelf(s, 200) : 0.1 * Math.min(-s, 10) + 20 * sm(10, 120, -s); } };
+}
+
+// ---------- colours ----------
+const C = (h) => new THREE.Color(h);
+const LAND = {
+  default:  { wet: '#cdb07a', sand: '#f1d9a2', grass: '#7cc06a', grass2: '#4d9a58', rock: '#8a8f99', rock2: '#a69b8b', grassAt: 1.9 },
+  atoll:    { wet: '#e4cf9a', sand: '#fbefcc', grass: '#86c86c', grass2: '#58a45a', rock: '#b9b2a0', rock2: '#d0c6ae', grassAt: 1.6 },
+  cays:     { wet: '#e4cf9a', sand: '#fdf2d2', grass: '#8ccc6e', grass2: '#62a85c', rock: '#bdb5a2', rock2: '#d4caae', grassAt: 2.2 },
+  volcano:  { wet: '#2e2b2c', sand: '#46403f', grass: '#5f9a48', grass2: '#3b6e3c', rock: '#4c4645', rock2: '#6e5e56', grassAt: 3.5 },
+  cliffs:   { wet: '#c8ae7c', sand: '#efdcb0', grass: '#88c46c', grass2: '#579a52', rock: '#e6e3d8', rock2: '#c9c4b6', grassAt: 2.2 },
+  mangrove: { wet: '#6e5d42', sand: '#968259', grass: '#5a8c46', grass2: '#3a693a', rock: '#7b7262', rock2: '#8c7f68', grassAt: 0.9 },
+  kelprock: { wet: '#8b8579', sand: '#b9b2a2', grass: '#8f9e6c', grass2: '#6c7d58', rock: '#9aa0a6', rock2: '#7c848c', grassAt: 9 },
+  whalebone:{ wet: '#bfae86', sand: '#e7d9b6', grass: '#9cb272', grass2: '#6d8a58', rock: '#9b9a92', rock2: '#b4ad9c', grassAt: 2.4 },
+};
+for (const k in LAND) for (const c of ['wet', 'sand', 'grass', 'grass2', 'rock', 'rock2']) LAND[k][c] = C(LAND[k][c]);
+const SEA = { open: C('#9f977f'), reef: C('#e2c49a'), kelp: C('#7f8a62'), wreck: C('#d9c8a0'), flats: C('#a5b77a'), deep: C('#5d6a70'),
+  deepTone: C('#a09b86'), steep: C('#7a7a72'), steepDeep: C('#66767c'), shallowSand: C('#f8e9bd') };
+const _c = new THREE.Color(), _d = new THREE.Color(), ZW = { deep: 0, kelp: 0, wreck: 0, reef: 0, flats: 0 };
+
+/** Colour for a point: land palette by island kind, sea floor by zone, faded with depth like the home terrain. */
+function paintGlobal(x, z, h, ny, kind, out) {
+  const P = LAND[kind] || LAND.default, n1 = fbm(x * 0.045, z * 0.045, 2), n2 = N(x * 0.22 + 9, z * 0.22 + 2);
+  if (h >= -0.05) {
+    out.copy(P.wet).lerp(P.sand, sm(0.05, 0.8, h)).multiplyScalar(1 + 0.05 * n2);
+    const gT = P.grassAt + 1.0 * n1 + 0.4 * n2, g = sm(gT, gT + 1.3, h);
+    if (g > 0) { _c.copy(P.grass2).lerp(P.grass, sm(-0.4, 0.4, n2 + 0.5 * n1)); out.lerp(_c, g); }
+    out.lerp(_d.copy(P.rock2).lerp(P.rock, sm(-0.3, 0.5, n2)), sm(0.8, 0.55, ny) * sm(0.6, 2.2, h));
+    if (kind === 'volcano') out.lerp(_d.copy(P.rock).lerp(P.rock2, sm(-0.2, 0.5, n1)), sm(110, 150, h + 20 * n1));
+    return out;
+  }
+  const d = -h; zoneWeights(x, z, ZW);
+  out.copy(SEA.open);
+  for (const k in ZW) if (ZW[k] > 0) out.lerp(SEA[k], ZW[k]);
+  out.lerp(SEA.shallowSand, (1 - sm(1.5, 9, d)) * (1 - ZW.flats * 0.6) * (1 - ZW.kelp * 0.5));
+  if (kind && LAND[kind]) out.lerp(LAND[kind].sand, (1 - sm(0.5, 6, d)) * 0.6);   // the island's own sand colour on its shallows
+  out.multiplyScalar(1 + 0.06 * n2 + 0.05 * n1);
+  out.lerp(SEA.deepTone, sm(8, 30, d) * 0.6 * (1 - ZW.deep));
+  out.lerp(_d.copy(SEA.steep).lerp(SEA.steepDeep, sm(6, 22, d)), sm(0.9, 0.7, ny) * 0.8);
+  if (kind && LAND[kind]) out.lerp(LAND[kind].wet, 1 - sm(0.0, 0.8, d));
+  return out;
+}
+
+// ---------- the field ----------
+export function createField({ home = null, kinds = {} } = {}) {
+  const shapes = ISLANDS.filter((I) => I.kind !== 'home').map((I) => {
+    const mod = kinds[I.kind];
+    let sh = null;
+    try { sh = mod && typeof mod.shape === 'function' ? mod.shape(I) : null; } catch (e) { console.warn(`Island ${I.id}: shape() failed, using the built-in shape (${e.message})`); }
+    const own = !!(sh && typeof sh.height === 'function');
+    const fb = own ? null : fallbackShape(I);
+    const s = own ? sh : fb;
+    const R1 = I.r * 1.6, R0 = I.r * 1.25;
+    // B's shapes may carry their own ground colours: color(x, z, h, ny, out) (or paint); used inside the island's reach.
+    const pf = own ? (typeof sh.color === 'function' ? sh.color : typeof sh.paint === 'function' ? sh.paint : null) : null;
+    return { I, kind: I.kind, shape: s, own, paint: pf ? pf.bind(sh) : null,
+      x: I.x, z: I.z, R0, R1, R1sq: R1 * R1, landR: (s.landR ?? I.r) };
+  });
+  const r0 = home?.r0 ?? 480, r1 = home?.r1 ?? 760, r1sq = r1 * r1;
+  let lastIsland = null, lastW = 0;
+
+  // terrain height without the home reef's solid rock heads (what the tiles draw)
+  function meshHeight(x, z) {
+    if (home) { const d2 = x * x + z * z; if (d2 <= r0 * r0) { lastIsland = null; lastW = 0; return home.mesh(x, z); } }
+    let h = seabed(x, z);
+    lastIsland = null; lastW = 0;
+    for (let i = 0; i < shapes.length; i++) {
+      const S = shapes[i], dx = x - S.x, dz = z - S.z, d2 = dx * dx + dz * dz;
+      if (d2 >= S.R1sq) continue;
+      const v = S.shape.height(x, z);
+      if (v == null || !Number.isFinite(v)) continue;
+      const w = sm(S.R1, S.R0, Math.sqrt(d2));
+      h = mix(h, v, w); lastIsland = S; lastW = w;
+      break;                                  // islands never overlap
+    }
+    if (home && x * x + z * z < r1sq) {
+      const d = Math.hypot(x, z);
+      h = d <= r0 ? home.mesh(x, z) : mix(home.mesh(x, z), h, sm(r0, r1, d));
+    }
+    return h;
+  }
+  function groundAt(x, z) {
+    const h = meshHeight(x, z);
+    return home && x * x + z * z < r0 * r0 ? home.solid(x, z, h) : h;
+  }
+  /** The island (shape record) a point belongs to, or null. */
+  function islandAt(x, z) {
+    for (let i = 0; i < shapes.length; i++) { const S = shapes[i], dx = x - S.x, dz = z - S.z; if (dx * dx + dz * dz < S.R1sq) return S; }
+    return null;
+  }
+  const _h = new THREE.Color();
+  function paint(x, z, h, ny, out) {
+    const hd = home ? Math.hypot(x, z) : 1e9;
+    if (hd <= r0) return home.paint(x, z, h, ny, out);
+    const S = islandAt(x, z), w = S ? sm(S.R1, S.R0, Math.hypot(x - S.x, z - S.z)) : 0;
+    paintGlobal(x, z, h, ny, w > 0.3 ? S.kind : null, out);
+    if (w > 0 && S.paint) { S.paint(x, z, h, ny, _h); out.lerp(_h, w); }
+    if (hd < r1) { home.paint(x, z, h, ny, _h); out.lerp(_h, 1 - sm(r0, r1, hd)); }
+    return out;
+  }
+  return { groundAt, meshHeight, seabed, paint, islandAt, shapes, get lastIsland() { return lastIsland; }, get lastWeight() { return lastW; } };
+}
+
+// ---------- streamed tiles ----------
+// A quadtree over 32 km (the 16 km world plus a margin so the sea floor never ends in view). Every tile is a 64 x 64 cell
+// height grid with a skirt (hides cracks between tiles of different size). A node splits when the focus is close compared
+// with its size; deep floor seen through tens of metres of water counts as further away, so it stays coarse unless you
+// dive down to it. Tiles build a few rows at a time inside a per-frame time budget; a node keeps drawing until all four
+// of its children are built, so there are never holes. Tiles nobody used for a few seconds are disposed.
+const TN = 64, TV = TN + 1, ROOT = 32768, BASE = 4096, MIN = 64, VIEW = 5200;   // 64 x 64 cells; finest tiles 1 m cells
+const SPLIT = 0.6, SPLIT_DEEP = 0.45, SPLIT_LAND = 1.0, WATER_K = 3.0;
+let SHARED_INDEX = null;
+function tileIndex() {
+  if (SHARED_INDEX) return SHARED_INDEX;
+  const idx = [];
+  for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) {
+    const a = j * TV + i, b = a + 1, c = a + TV, d = c + 1;
+    if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+  }
+  // skirt: ring of TV*4 extra vertices (edge order: z0 row, x1 column, z1 row, x0 column), each hanging below its edge vertex
+  const edge = [];
+  for (let i = 0; i < TV; i++) edge.push(i);                          // z = z0, x rising
+  for (let j = 0; j < TV; j++) edge.push(j * TV + TN);                // x = x1, z rising
+  for (let i = TN; i >= 0; i--) edge.push(TN * TV + i);               // z = z1, x falling
+  for (let j = TN; j >= 0; j--) edge.push(j * TV);                    // x = x0, z falling
+  const base = TV * TV;
+  for (let k = 0; k < edge.length - 1; k++) {
+    if (k % TV === TN) continue;                                      // corner jump between sides
+    const a = edge[k], b = edge[k + 1], A = base + k, B = base + k + 1;
+    idx.push(a, b, A, b, B, A);   // walking the boundary counter-clockwise seen from above: these face outward
+  }
+  SHARED_INDEX = new THREE.BufferAttribute(new Uint16Array(idx), 1);
+  return SHARED_INDEX;
+}
+const SKIRT_N = TV * 4;
+
+export function createTerrainTiles({ field, material, parent }) {
+  const group = new THREE.Group(); group.name = 'terrain'; parent.add(group);
+  const index = tileIndex();
+  const stats = { built: 0, live: 0, drawn: 0, queued: 0, buildMs: 0, disposed: 0, maxStepMs: 0, tileMs: 0, steps: 0, stepsOver4: 0, stepsOver8: 0 };
+  let frame = 0, now = 0;
+  const color = new THREE.Color();
+
+  function makeNode(x, z, size, level, parentNode) {
+    const n = { x, z, size, level, parent: parentNode, children: null, mesh: null, gen: null, minH: 0, maxH: 0, used: 0, req: -1, prio: 0, base: size >= BASE };
+    // quick height range from a 5 x 5 sample (refined when the tile is built)
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { const h = field.meshHeight(x - size / 2 + size * i / 4, z - size / 2 + size * j / 4); if (h < lo) lo = h; if (h > hi) hi = h; }
+    n.minH = lo; n.maxH = hi + Math.min(40, size * 0.02);
+    n.land = touchesLand(n);
+    return n;
+  }
+  function touchesLand(n) { // near any island's land (keeps islands finer on the horizon)
+    if (Math.abs(n.x) < n.size / 2 + 120 && Math.abs(n.z) < n.size / 2 + 120) return true;
+    for (const S of field.shapes) if (Math.abs(n.x - S.x) < n.size / 2 + S.landR && Math.abs(n.z - S.z) < n.size / 2 + S.landR) return true;
+    return false;
+  }
+
+  function* build(n) {
+    const s = n.size, cell = s / TN, x0 = n.x - s / 2, z0 = n.z - s / 2, W = TN + 3;
+    const H = new Float32Array(W * W);
+    for (let j = 0; j < W; j++) {
+      const z = z0 + (j - 1) * cell;
+      for (let i = 0; i < W; i++) H[j * W + i] = field.meshHeight(x0 + (i - 1) * cell, z);
+      yield;
+    }
+    const nv = TV * TV + SKIRT_N, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < TV; j++) {
+      for (let i = 0; i < TV; i++) {
+        const v = j * TV + i, h = H[(j + 1) * W + i + 1], p = v * 3;
+        const gx = (H[(j + 1) * W + i + 2] - H[(j + 1) * W + i]) / (2 * cell), gz = (H[(j + 2) * W + i + 1] - H[j * W + i + 1]) / (2 * cell);
+        const il = 1 / Math.sqrt(gx * gx + 1 + gz * gz), ny = il;
+        pos[p] = x0 + i * cell; pos[p + 1] = h; pos[p + 2] = z0 + j * cell;
+        nor[p] = -gx * il; nor[p + 1] = ny; nor[p + 2] = -gz * il;
+        field.paint(pos[p], pos[p + 2], h, ny, color);
+        col[p] = color.r; col[p + 1] = color.g; col[p + 2] = color.b;
+        if (h < lo) lo = h; if (h > hi) hi = h;
+      }
+      yield;
+    }
+    // skirt vertices
+    const drop = 0.6 + cell * 1.2 + Math.min(30, (hi - lo) * 0.08);
+    const edgeV = (k) => { const side = (k / TV) | 0, t = k % TV; return side === 0 ? t : side === 1 ? t * TV + TN : side === 2 ? TN * TV + (TN - t) : (TN - t) * TV; };
+    for (let k = 0; k < SKIRT_N; k++) {
+      const v = edgeV(k), p = v * 3, q = (TV * TV + k) * 3;
+      pos[q] = pos[p]; pos[q + 1] = pos[p + 1] - drop; pos[q + 2] = pos[p + 2];
+      nor[q] = nor[p]; nor[q + 1] = nor[p + 1]; nor[q + 2] = nor[p + 2];
+      col[q] = col[p] * 0.9; col[q + 1] = col[p + 1] * 0.9; col[q + 2] = col[p + 2] * 0.9;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(index);
+    const cy = (lo + hi) / 2 - drop / 2, hy = (hi - lo) / 2 + drop / 2;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x, cy, n.z), Math.sqrt(s * s / 2 + hy * hy));
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, lo - drop, z0), new THREE.Vector3(x0 + s, hi, z0 + s));
+    const m = new THREE.Mesh(g, material);
+    m.matrixAutoUpdate = false; m.visible = false; m.receiveShadow = true;
+    m.castShadow = hi > 0.3 && s <= 256;          // only tiles with land above the water cast (the sea floor's relief is too gentle to show its own shadow)
+    m.name = 'tile'; m.userData.node = n;
+    n.minH = lo; n.maxH = hi; n.mesh = m;
+    group.add(m);
+    stats.built++; stats.live++;
+  }
+
+  // roots: a fixed grid of BASE tiles over the whole ROOT square (always kept)
+  const roots = [];
+  for (let z = -ROOT / 2 + BASE / 2; z < ROOT / 2; z += BASE) for (let x = -ROOT / 2 + BASE / 2; x < ROOT / 2; x += BASE) roots.push(makeNode(x, z, BASE, 0, null));
+  const built = new Set(), want = [], drawn = [], lastDrawn = [];
+  let fx = 0, fy = 0, fz = 0, current = null;
+
+  let dH = 0, dD = 0;   // distTo results (no allocation per node)
+  function distTo(n) {
+    const dx = Math.max(0, Math.abs(fx - n.x) - n.size / 2), dz = Math.max(0, Math.abs(fz - n.z) - n.size / 2);
+    dH = Math.sqrt(dx * dx + dz * dz);
+    let vg = 0;
+    if (fy > n.maxH) vg = (fy - n.maxH) * (n.maxH < 0 ? WATER_K : 1); else if (fy < n.minH) vg = n.minH - fy;
+    dD = Math.sqrt(dH * dH + vg * vg);
+  }
+  function request(n, d) { if (n.req !== frame) { n.req = frame; n.prio = d / n.size; want.push(n); } }
+  function select(n) {
+    n.used = now;
+    distTo(n);
+    const hd = dH, d = dD;
+    if (hd > VIEW) return;
+    const split = n.size > MIN && d < n.size * (n.land && n.maxH > -3 ? SPLIT_LAND : n.maxH < -25 ? SPLIT_DEEP : SPLIT);
+    if (split) {
+      if (!n.children) { const q = n.size / 4, s = n.size / 2; n.children = [makeNode(n.x - q, n.z - q, s, n.level + 1, n), makeNode(n.x + q, n.z - q, s, n.level + 1, n), makeNode(n.x - q, n.z + q, s, n.level + 1, n), makeNode(n.x + q, n.z + q, s, n.level + 1, n)]; }
+      let ready = true;
+      for (const c of n.children) if (!c.mesh) { ready = false; request(c, d); }
+      if (ready) { for (const c of n.children) select(c); return; }
+      for (const c of n.children) c.used = now;
+    }
+    if (n.mesh) drawn.push(n); else request(n, d);
+  }
+
+  function stepBuilds(budgetMs) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < budgetMs) {
+      if (!current) {
+        let best = null;
+        for (const n of want) if (!n.mesh && n.req === frame && (!best || n.prio < best.prio)) best = n;
+        if (!best) break;
+        current = best; current.gen = build(best);
+      }
+      const s0 = performance.now();
+      const r = current.gen.next();
+      const dtS = performance.now() - s0; if (dtS > stats.maxStepMs) stats.maxStepMs = dtS;
+      stats.steps++; if (dtS > 4) stats.stepsOver4++; if (dtS > 8) stats.stepsOver8++;
+      current.ms = (current.ms || 0) + dtS;
+      if (r.done) { stats.tileMs = stats.tileMs * 0.9 + current.ms * 0.1; current.gen = null; built.add(current); current = null; }
+    }
+    stats.buildMs = performance.now() - t0;
+  }
+  function disposeNode(n) {
+    if (n.children) { for (const c of n.children) disposeNode(c); n.children = null; }
+    if (n.mesh) { group.remove(n.mesh); n.mesh.geometry.dispose(); n.mesh = null; built.delete(n); stats.live--; stats.disposed++; }
+    if (current === n) current = null;
+  }
+  function sweep() { // dispose subtrees nobody has used for a while
+    const stale = now - 4;
+    const visit = (n) => {
+      if (!n.children) return;
+      if (n.children.every((c) => c.used < stale)) { for (const c of n.children) disposeNode(c); n.children = null; return; }
+      for (const c of n.children) visit(c);
+    };
+    for (const r of roots) visit(r);
+  }
+
+  function update(focus, budgetMs = 4) {
+    frame++; now = performance.now() / 1000;
+    fx = focus.x; fy = focus.y ?? 0; fz = focus.z;
+    want.length = 0; drawn.length = 0;
+    for (const r of roots) select(r);
+    stepBuilds(budgetMs);
+    for (const n of lastDrawn) if (n.mesh) n.mesh.visible = false;
+    lastDrawn.length = 0;
+    for (const n of drawn) if (n.mesh) { n.mesh.visible = true; lastDrawn.push(n); }
+    stats.drawn = drawn.length; stats.queued = want.length;
+    if ((frame & 31) === 0) sweep();
+  }
+  /** Build everything the focus needs right now (blocking): call once at start or after a teleport if a hitch is fine. */
+  function prime(focus, maxMs = 4000) {
+    const t0 = performance.now();
+    for (const r of roots) if (!r.mesh) { const g = build(r); while (!g.next().done); built.add(r); }
+    for (let k = 0; k < 400 && performance.now() - t0 < maxMs; k++) { update(focus, 50); if (!want.length && !current) break; }
+  }
+  return { group, update, prime, stats, roots,
+    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); } };
+}

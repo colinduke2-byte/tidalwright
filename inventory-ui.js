@@ -69,8 +69,8 @@ const CSS = `
 
 const HOLD_REACH = 6;                 // metres from the boat within which the hold can be used
 const VALUABLE_KG = 3;                // releasing a fish at least this heavy asks first
-const ICON = { spear: '\u{1F531}', rod: '\u{1F3A3}' };
-const METHOD = { spear: 'Speared', rod: 'Caught on the rod' };
+const ICON = { spear: '\u{1F531}', rod: '\u{1F3A3}', found: '\u{1F48E}' };
+const METHOD = { spear: 'Speared', rod: 'Caught on the rod', found: 'Treasure found while diving' };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtKg = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 1 : 0)} kg`);
@@ -174,7 +174,7 @@ export function createInventoryUI({ state, player, boat, log }) {
     const left = state.g[from].length;
     flash(n ? `Moved ${n} fish ${to === 'hold' ? 'to the boat\'s hold' : 'to your bag'}${left ? `, ${left} left (no room)` : ''}.` : (to === 'bag' ? 'Your bag is full.' : 'The hold is full.'));
   }
-  const valuable = (f) => f.weight >= VALUABLE_KG;
+  const valuable = (f) => f.weight >= VALUABLE_KG || !!f.loot;   // treasure always asks before it is dropped
   function release(f) { state.removeFish([f.id]); confirmId = null; flash(`${f.name} released.`); }
   function askRelease(f) { if (valuable(f) && confirmId !== f.id) { confirmId = f.id; render(); const b = list.querySelector(`[data-id="${f.id}"] .inv-btn.warn`); if (b) b.focus(); } else release(f); }
 

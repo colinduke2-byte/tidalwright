@@ -53,7 +53,7 @@
 </head>
 <body>
 <div class="hud">
-  <h1>Tidewright · Demo 2</h1>
+  <h1>Tidewright · Demo 3</h1>
   <p>A day on the water: fish, sell at the market by the dock, upgrade, go again.</p>
 </div>
 <div class="stats">
@@ -82,6 +82,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
 import { createWorld } from './world.js';
+import { withDiscoveries, createDiscoveries } from './discoveries.js';
 import { createSeaLife } from './sealife.js';
 import { createCatchLog } from './catch.js';
 import { createPlayer } from './player.js';
@@ -98,7 +99,20 @@ import { createNet } from './net.js';
 import { createLobbyUI } from './lobby-ui.js';
 import { createCrew } from './crew.js';
 import { createRemotePlayers, localAvatarState } from './remote-players.js';
-import { createReefLife } from './reef-life.js';
+import { createReefLife, createReefSites } from './reef-life.js';
+import { createZones } from './zones.js';
+import { createDive } from './dive.js';
+import { createWeather } from './weather.js';
+import { createCompass } from './compass.js';
+import { addChartsTab } from './charts.js';
+import { createEncounters } from './encounters.js';
+import { createIslandLife } from './island-life.js';
+import { createJournal } from './journal.js';
+import * as shoreKit from './shore.js';
+const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
+for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
+  try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
+}
 
 const errBox = document.getElementById('err');
 window.addEventListener('error', (e) => { errBox.textContent += (e.message || e) + '\n'; });
@@ -125,19 +139,25 @@ sun.shadow.normalBias = 0.05; sc.near = 1; sc.far = 300;
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
 
-const world = createWorld(scene);
+const world = createWorld(scene, { kinds: withDiscoveries(isleKinds), shore: shoreKit });
+let discoveries = null;
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
 const boatWorld = Object.assign(Object.create(world), {
   groundAt(x, z) {
     if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
+    const bg = discoveries && discoveries.boatGround(x, z); if (bg != null) return bg;
     return world.groundAt(x, z);
   },
 });
 const boat = createBoat(scene, ocean, boatWorld);
+ocean.attachWorld(world);   // the shoreline foam reads the real seabed, not the boat's solid dock
 const life = createSeaLife(scene, world);
 const reefLife = createReefLife({ scene, world, ocean, anchors: world.reefAnchors, camera });   // ambient reef creatures (not catchable)
+const reefSites = createReefSites({ scene, world, ocean, camera });   // the atoll and cays reefs (streamed by zones.js)
+const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
+{ const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); return a || b || c; }; }
 const state = createGameState();
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
@@ -145,17 +165,26 @@ const log = createCatchLog(state, { nearBoat });
 player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state);
 // The camera must be created BEFORE the menu: its Esc handler (the Esc that frees the mouse does nothing else) has to run first.
 const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => fishing,
-  uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!window.__tw?.lobby?.isOpen });
+  uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });
+const dive = createDive({ scene, camera, renderer, player, ocean, world, state, cam,
+  uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
 const market = createMarket({ scene, world, state, camera, boat });
 const inv = createInventoryUI({ state, player, boat, log });
+let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
+const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
+journal = createJournal({ state, player, camera, life, menu, inv, map,
+  canOpen: () => !market.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
+addChartsTab(market, state);   // Charts tab in the market (charts.js)
+const compass = createCompass({ camera, boat, player, ocean, state, map,
+  hidden: () => menu.isOpen || market.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
 
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
 const net = await createNet({ state });
@@ -163,6 +192,11 @@ const lobby = createLobbyUI({ net, state, menu });
 const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
 const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => net.myPal || 'islander' });
 const remote = createRemotePlayers({ scene, net, ocean, world, boat, camera });
+const weather = createWeather({ scene, camera, ocean, sky, state, boat, player, net });
+const islandLife = createIslandLife({ scene, world, camera, state, ocean, weather });   // native animals on each island
+islandLife.prewarm(renderer);
+discoveries = createDiscoveries({ scene, world, state, player, ocean, camera, market });   // after crew.js: it wraps its E and prompt hooks
+cam.solidAt = discoveries.solidAt;
 const catchEv = [];   // last few catches, shown to friends as "Sam caught a 41 kg tuna"
 let catchId = 0;
 log.onChange((e) => { catchEv.push({ id: ++catchId, k: 'catch', name: String(e.name).slice(0, 32), kg: Math.round(e.weight * 10) / 10 }); if (catchEv.length > 4) catchEv.shift(); if (net.mode !== 'solo') net.setPresence({ ev: catchEv }); });
@@ -186,7 +220,7 @@ setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave ev
 
 // Rod fishing is optional: the demo runs without fishing.js.
 let fishing = null;
-import('./fishing.js').then((m) => { fishing = m.createFishing({ scene, ocean, world, life, log, camera, state }); window.__tw.fishing = fishing; })
+import('./fishing.js').then((m) => { fishing = m.createFishing({ scene, ocean, world, life, log, camera, state, market, boat }); window.__tw.fishing = fishing; player.fishing = fishing; })
   .catch((e) => console.info('Rod fishing not loaded:', e.message));
 // At the helm the rod is held at the stern, beside the sailor.
 const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45); boat.group.add(sternHand);
@@ -194,7 +228,7 @@ const _origin = new THREE.Vector3();
 
 // Input
 const keys = new Set(), pressed = new Set();
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Escape'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Escape'];
 const down = (k) => { if (k === 'Space' && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
 window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); if (!e.repeat) down(e.code); });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -221,6 +255,7 @@ if (q.get('dive') === '1') { cam.diveView = true; cam.settle(); }
 if (q.get('zoom')) cam.zoom = Number(q.get('zoom'));
 if (q.get('x')) boat.position.set(Number(q.get('x')), 0, Number(q.get('z') || 0));
 if (q.get('h')) boat.heading = Number(q.get('h'));
+if (q.get('wx')) weather.force(q.get('wx'), { instant: true });
 cam.reset(q.get('cam') ? Number(q.get('cam')) : boat.heading, q.get('pitch') ? Number(q.get('pitch')) : null);
 // ?play=1 (or any ?mode=) skips the title screen, for tests and quick checks.
 if (q.has('play') || q.has('mode')) menu.skipTitle();
@@ -251,30 +286,40 @@ function hintFor() {
   const act = rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : `${K('Left mouse')} hold to aim, release to throw`;
   if (m === 'helm') {
     const e = N.shore ? `${K('E')} step ashore` : N.shoreFast ? 'slow down to step ashore' : `${K('E')} jump overboard`;
-    const fish = rod ? (Math.abs(boat.speed) < 1 ? ` · ${act}` : ' · slow to fish') : '';
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : '';
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
   if (m === 'walk' || m === 'crew') {
-    if (fishOn) return `Fishing: ${K('Left mouse')} to hook and reel · ${K('Esc')} reel in`;
+    if (fishOn) return `Fishing: ${fishing.hint(K)}`;
     return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const spear = rod ? `${K('1')} spear` : act;
   if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} fast · ${K('C')} dive · ${spear}${board}`;
   const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
-  return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${low}`;
+  return `${K('W')}${K('A')}${K('S')}${K('D')} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
 }
 
+// Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
+function stepWeather(dt, t) {
+  if (net.mode === 'host') sharedW.wx = weather.snapshot();
+  else if (net.mode === 'guest') weather.apply(net.hostPresence()?.w?.wx);
+  weather.update(dt, t, focus);
+}
 function step(dt) {
   if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
     if (menu.onTitle) cam.orbit += dt * 0.08;
     clock.t += dt; SHARED.time.value = clock.t;
     focus.copy(player.mode === 'helm' ? boat.position : player.position);
+    stepWeather(dt, clock.t);
     if (net.mode !== 'solo') crew.update(dt, clock.t, { keys: _noKeys, pressed: _noKeys });   // the shared boat keeps sailing while you are in a menu
     ocean.update(clock.t, focus); world.update(clock.t, focus);
     view(dt);
+    zones.update(dt, clock.t, focus, player.mode);
+    dive.update(dt);   // after view() (camera, sky) and zones.update
     reefLife.update(dt, clock.t, player.position, 'helm');
+    islandLife.update(dt, clock.t, focus, player.mode);
     remote.update(dt);
     return;
   }
@@ -290,11 +335,12 @@ function step(dt) {
   if (net.mode === 'host') sharedW.clock = { day: state.g.day, time: Math.round(state.g.time) };
   else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; } }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
+  stepWeather(dt, t);
   crew.update(dt, t, { keys, pressed });
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
 
   player.aimRay = cam.aimRay;   // crosshair ray while the mouse is captured, else null (the cursor aims)
-  player.update(dt, t, { keys, pressed, camYaw: cam.yaw, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
+  player.update(dt, t, { keys, pressed, camYaw: cam.yaw, lookY: cam.lookY, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
 
   if (fishing) {
     const m = player.mode, atHelm = m === 'helm';
@@ -302,7 +348,8 @@ function step(dt) {
     hand.getWorldPosition(_origin);
     const cancel = pressed.has('Escape') || player.tool !== lastTool || player.mode !== lastMode;
     fishing.update(dt, t, {
-      enabled: player.tool === 'rod' && (m === 'walk' || ((atHelm || m === 'crew') && Math.abs(boat.speed) < 1)),
+      enabled: player.tool === 'rod' && (m === 'walk' || atHelm || m === 'crew'),
+      aboard: atHelm || m === 'crew', boat, pressed,   // trolling from a moving boat; T (bait or lure) and F (gaff) keys
       hand, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,
       press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
       aimRay: atHelm ? null : cam.aimRay,   // on foot the cast lands at the crosshair; at the helm it stays hold-for-distance
@@ -316,9 +363,14 @@ function step(dt) {
   focus.copy(onFoot ? player.position : boat.position);
   ocean.update(t, focus);
   world.update(t, focus);
+  discoveries.update(dt, t, focus);
   life.update(dt, t, player.position);
   view(dt);
+  zones.update(dt, t, focus, player.mode);
+  dive.update(dt);
   reefLife.update(dt, t, player.position, player.mode);
+  encounters.update(dt, t);
+  islandLife.update(dt, t, focus, player.mode);
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -326,6 +378,7 @@ function view(dt) {
   cam.update(dt);
 
   sky.update(dt, focus);
+  world.extendView(scene, camera, ocean.look);   // islands visible a few km off above water
   const texel = 180 / sun.shadow.mapSize.x;   // snap to shadow texels so shadows don't shimmer
   const sfx = Math.round(focus.x / texel) * texel, sfz = Math.round(focus.z / texel) * texel;
   sun.position.set(sfx + SHARED.sunDir.value.x * 120, SHARED.sunDir.value.y * 120, sfz + SHARED.sunDir.value.z * 120);
@@ -362,7 +415,7 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? `${boat.pointOfSail}${boat.sailHint ? ' · ' + boat.sailHint : ''}` : '';
+  const sh = player.mode === 'helm' ? [boat.anchorState !== 'up' ? '' : boat.pointOfSail, boat.status, boat.sailHint].filter(Boolean).join(' · ') : '';
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   const h = hintFor();
@@ -377,16 +430,24 @@ function frame(now) {
   inv.update(dt);
   boatMarker.update(dt);
   map.update(dt);
+  compass.update(dt);
   net.update(dt);
   lobby.update(dt);
   menu.update(dt);
+  journal.update(dt);
   if (!window.__tw?.noRender) renderer.render(scene, camera);   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
-window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam,
+// test helper: put the player somewhere (the boat waits 60 m off)
+window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => {
+  boat.position.set(x + 60, 0, z + 60); boat.speed = 0;
+  player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
+  cam.reset(yaw, pitch); cam.settle();
+};
+window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

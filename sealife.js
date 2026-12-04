@@ -4,6 +4,7 @@
 // Local model space: nose toward +z, y up, x to the animal's left. Spine coordinate s: 0 nose -> 1 tail tip.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
+import { ZONES, inShape } from './atlas.js';
 
 // ---------------------------------------------------------------------------------------------
 // 1. Species data. Positions along the body (`at`, profile stations, pattern positions) are body
@@ -12,7 +13,7 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 // ---------------------------------------------------------------------------------------------
 export const SPECIES = [
   {
-    id: 'sardine', name: 'Sardine', family: 'bony', length: 0.21, show: 1.7, sizeVar: 0.13, detail: 0,
+    id: 'sardine', name: 'Sardine', family: 'bony', length: 0.21, show: 1.7, sizeVar: 0.13, detail: 0, zones: ['reef', 'open', 'flats', 'kelp'],
     body: { at: [0, 0.1, 0.3, 0.55, 0.8, 1], depth: [0.03, 0.13, 0.19, 0.17, 0.09, 0.05], width: [0.02, 0.075, 0.1, 0.09, 0.05, 0.025] },
     tail: { kind: 'forked', len: 0.19, span: 0.26 },
     fins: [
@@ -29,7 +30,7 @@ export const SPECIES = [
     beh: { kind: 'school', groups: 1, count: 240, radius: 1.4, sep: 0.32, sepK: 2.2, pull: 0.25, agility: 3, near: [12, 18], turn: 1.2 },
   },
   {
-    id: 'clownfish', name: 'Clownfish', family: 'bony', length: 0.1, show: 3.2, sizeVar: 0.13, detail: 1,
+    id: 'clownfish', name: 'Clownfish', family: 'bony', length: 0.1, show: 3.2, sizeVar: 0.13, detail: 1, zones: ['reef'],
     body: { at: [0, 0.12, 0.35, 0.6, 0.85, 1], depth: [0.06, 0.28, 0.38, 0.34, 0.2, 0.15], width: [0.04, 0.13, 0.17, 0.15, 0.08, 0.05] },
     tail: { kind: 'rounded', len: 0.2, span: 0.32 },
     fins: [
@@ -46,7 +47,7 @@ export const SPECIES = [
     beh: { kind: 'reef', groups: 3, count: 5, radius: 1.2, sep: 0.35, sepK: 1.5, pull: 0.5, agility: 2.5, near: [8, 22], above: 1.1 },
   },
   {
-    id: 'snapper', name: 'Red snapper', family: 'bony', length: 0.6, show: 1.15, sizeVar: 0.13, detail: 1,
+    id: 'snapper', name: 'Red snapper', family: 'bony', length: 0.6, show: 1.15, sizeVar: 0.13, detail: 1, zones: ['reef', 'wreck', 'open'],
     body: { at: [0, 0.1, 0.33, 0.6, 0.85, 1], depth: [0.04, 0.21, 0.33, 0.3, 0.14, 0.09], width: [0.03, 0.1, 0.14, 0.12, 0.06, 0.04], centre: [-0.03, 0, 0.01, 0, 0, 0] },
     tail: { kind: 'emarginate', len: 0.2, span: 0.32 },
     fins: [
@@ -62,7 +63,7 @@ export const SPECIES = [
     beh: { kind: 'school', groups: 3, count: 6, radius: 3.5, sep: 1.2, sepK: 1.4, pull: 0.15, agility: 1.5, near: [10, 45], turn: 0.8, above: 1.4 },
   },
   {
-    id: 'tuna', name: 'Bluefin tuna', family: 'bony', length: 2.1, show: 1, sizeVar: 0.13, detail: 1,
+    id: 'tuna', name: 'Bluefin tuna', family: 'bony', length: 2.1, show: 1, sizeVar: 0.13, detail: 1, zones: ['reef', 'open', 'deep'],
     body: { at: [0, 0.08, 0.3, 0.55, 0.8, 1], depth: [0.03, 0.17, 0.26, 0.24, 0.11, 0.04], width: [0.025, 0.13, 0.21, 0.2, 0.09, 0.05] },
     tail: { kind: 'lunate', len: 0.15, span: 0.36 },
     fins: [
@@ -82,7 +83,7 @@ export const SPECIES = [
     beh: { kind: 'school', groups: 1, count: 12, radius: 7, sep: 2.6, sepK: 1.8, pull: 0.3, agility: 1.8, near: [25, 45], turn: 1.6, minWater: 6 },
   },
   {
-    id: 'blacktip', name: 'Blacktip reef shark', family: 'shark', length: 1.6, show: 1, sizeVar: 0.13, detail: 1,
+    id: 'blacktip', name: 'Blacktip reef shark', family: 'shark', length: 1.6, show: 1, sizeVar: 0.13, detail: 1, zones: ['reef', 'flats', 'wreck'],
     body: { at: [0, 0.07, 0.25, 0.45, 0.75, 1], depth: [0.03, 0.09, 0.16, 0.17, 0.09, 0.045], width: [0.05, 0.13, 0.17, 0.15, 0.07, 0.035], centre: [0.015, 0.01, 0, 0, 0, 0.005], belly: 0.45 },
     tail: { kind: 'heterocercal', len: 0.24, span: 0.32, lower: 0.55 },
     fins: [
@@ -101,7 +102,7 @@ export const SPECIES = [
     beh: { kind: 'patrol', groups: 2, count: 1, pull: 0.6, agility: 1.2, near: [22, 45], minWater: 3 },
   },
   {
-    id: 'dolphin', name: 'Bottlenose dolphin', family: 'cetacean', length: 2.6, show: 1, sizeVar: 0.1, detail: 2,
+    id: 'dolphin', name: 'Bottlenose dolphin', family: 'cetacean', length: 2.6, show: 1, sizeVar: 0.1, detail: 2, zones: ['reef', 'open', 'deep'],
     body: { at: [0, 0.05, 0.1, 0.17, 0.4, 0.62, 0.85, 1], depth: [0.02, 0.035, 0.09, 0.16, 0.19, 0.15, 0.075, 0.05],
       width: [0.02, 0.035, 0.08, 0.14, 0.17, 0.12, 0.045, 0.035], centre: [-0.03, -0.028, -0.012, 0.005, 0, 0, 0, 0] },
     tail: { kind: 'fluke', len: 0.12, span: 0.28 },
@@ -117,7 +118,7 @@ export const SPECIES = [
     beh: { kind: 'pod', groups: 1, count: 4, radius: 5, sep: 2.6, sepK: 2, pull: 0.5, agility: 2, near: [9, 14], turn: 1, minWater: 3 },
   },
   {
-    id: 'turtle', name: 'Green sea turtle', family: 'turtle', length: 1.05, show: 1, sizeVar: 0.13, detail: 2,
+    id: 'turtle', name: 'Green sea turtle', family: 'turtle', length: 1.05, show: 1, sizeVar: 0.13, detail: 2, zones: ['reef', 'flats'],
     body: { at: [0, 0.07, 0.15, 0.22, 0.32, 0.55, 0.8, 0.9, 1], depth: [0.08, 0.11, 0.08, 0.1, 0.22, 0.25, 0.16, 0.05, 0.02],
       width: [0.07, 0.12, 0.085, 0.3, 0.6, 0.64, 0.42, 0.07, 0.02], centre: [0.01, 0.01, 0.0, 0.01, 0.03, 0.03, 0.02, 0, 0], belly: 0.3, sq: 2.5 },
     tail: { kind: 'none' },
@@ -134,7 +135,7 @@ export const SPECIES = [
     beh: { kind: 'cruise', groups: 2, count: 1, pull: 0.5, agility: 0.8, near: [10, 30], turn: 0.5, minWater: 2.5 },
   },
   {
-    id: 'manta', name: 'Manta ray', family: 'ray', length: 3.0, show: 1, sizeVar: 0.13, detail: 2,
+    id: 'manta', name: 'Manta ray', family: 'ray', length: 3.0, show: 1, sizeVar: 0.13, detail: 2, zones: ['reef', 'open'],
     body: { at: [0, 0.08, 0.22, 0.36, 0.45, 0.56, 0.66, 0.74, 0.8, 1], depth: [0.05, 0.09, 0.12, 0.12, 0.1, 0.08, 0.05, 0.025, 0.016, 0.01],
       width: [0.42, 0.62, 1.2, 1.95, 2.0, 1.25, 0.42, 0.12, 0.03, 0.015], belly: 0.4 },
     tail: { kind: 'none' },
@@ -150,7 +151,7 @@ export const SPECIES = [
     beh: { kind: 'cruise', groups: 2, count: 1, pull: 0.5, agility: 0.6, near: [12, 35], turn: 0.4, minWater: 3 },
   },
   {
-    id: 'whaleshark', name: 'Whale shark', family: 'shark', length: 9, show: 1, sizeVar: 0.1, detail: 2,
+    id: 'whaleshark', name: 'Whale shark', family: 'shark', length: 9, show: 1, sizeVar: 0.1, detail: 2, zones: ['reef', 'open', 'deep'],
     body: { at: [0, 0.05, 0.16, 0.38, 0.6, 0.8, 1], depth: [0.07, 0.11, 0.16, 0.18, 0.14, 0.07, 0.04], width: [0.15, 0.17, 0.2, 0.19, 0.13, 0.06, 0.035], belly: 0.45, sq: 2.3 },
     tail: { kind: 'heterocercal', len: 0.21, span: 0.34, lower: 0.8 },
     fins: [
@@ -168,6 +169,303 @@ export const SPECIES = [
     swim: { mode: 'lateral', freq: 0.28, amp: 0.08, waves: 0.8, head: 0.02, start: 0.2, pow: 1.5, flap: [0.04, 0, 0, 0.5] },
     speed: [0.9, 1.4], depth: [-12, -20],
     beh: { kind: 'cruise', groups: 1, count: 1, pull: 0.4, agility: 0.35, near: [30, 45], turn: 0.25, minWater: 5 },
+  },  // ---- Phase 3 zone species. `zones` lists the atlas zone kinds a species lives in; `wk` overrides the family
+  // weight factor (kg = wk * length^3); `protect` is the message shown when someone tries to spear it.
+  // beh extras: site ('wreck': the group keeps near a wreck), bow (false: never rides a bow wave), arc (surfacing
+  // arcs for 'pod' kinds), leap (flying fish glides), rare (chance a group shows up at all), floor (seabed band for 'reef' homes).
+  // kelp forest
+  {
+    id: 'calicobass', name: 'Calico bass', family: 'bony', length: 0.45, show: 1.25, sizeVar: 0.13, detail: 1, zones: ['kelp'], wk: 16,
+    body: { at: [0, 0.1, 0.33, 0.6, 0.85, 1], depth: [0.05, 0.2, 0.27, 0.24, 0.12, 0.08], width: [0.03, 0.09, 0.12, 0.1, 0.05, 0.035] },
+    tail: { kind: 'emarginate', len: 0.18, span: 0.27 },
+    fins: [
+      { t: 'dorsal', at: 0.22, root: 0.3, h: 0.13, sweep: 0.45, shape: 'tri' },
+      { t: 'dorsal', at: 0.55, root: 0.2, h: 0.1, sweep: 0.5, shape: 'round' },
+      { t: 'pectoral', at: 0.27, root: 0.04, h: 0.14, sweep: 0.9, elev: -22, shape: 'round', flap: 1 },
+      { t: 'pelvic', at: 0.33, root: 0.04, h: 0.09, sweep: 0.6 },
+      { t: 'anal', at: 0.68, root: 0.1, h: 0.09, sweep: 0.5, shape: 'round' },
+    ],
+    eye: { at: 0.11, r: 0.036, ang: 24, col: '#d0a050' },
+    color: { dorsal: '#4a4a2c', flank: '#76703f', belly: '#e6dfbf', line: [-0.4, 0.25, 0.12], fin: '#5e5a36',
+      spots: { cell: 0.075, r: 0.42, h: [-0.25, 0.95], s: [0.12, 0.88], col: '#d6d0a0', jitter: 0.35 } },
+    swim: { mode: 'lateral', freq: 2.4, amp: 0.075, waves: 0.85, head: 0.04, start: 0.3, pow: 1.6, flap: [0.4, 0, 0, 0.6] },
+    speed: [0.5, 1.5], depth: [-3, -16],
+    beh: { kind: 'school', groups: 3, count: 6, radius: 3, sep: 1.0, sepK: 1.4, pull: 0.2, agility: 1.6, near: [10, 40], turn: 0.8, minWater: 4 },
+  },
+  {
+    id: 'sheephead', name: 'California sheephead', family: 'bony', length: 0.7, show: 1.1, sizeVar: 0.13, detail: 1, zones: ['kelp'], wk: 17,
+    body: { at: [0, 0.1, 0.3, 0.58, 0.85, 1], depth: [0.07, 0.24, 0.29, 0.25, 0.13, 0.09], width: [0.04, 0.1, 0.13, 0.11, 0.05, 0.035], centre: [-0.03, 0, 0, 0, 0, 0] },
+    tail: { kind: 'emarginate', len: 0.16, span: 0.27, col: '#1d1b20' },
+    fins: [
+      { t: 'dorsal', at: 0.25, root: 0.55, h: 0.08, sweep: 0.4, shape: 'round', col: '#2a2228' },
+      { t: 'pectoral', at: 0.3, root: 0.04, h: 0.13, sweep: 0.8, elev: -20, shape: 'round', flap: 1, col: '#c03a50' },
+      { t: 'pelvic', at: 0.36, root: 0.04, h: 0.08, sweep: 0.6, col: '#2a2228' },
+      { t: 'anal', at: 0.66, root: 0.2, h: 0.08, sweep: 0.4, shape: 'round', col: '#2a2228' },
+    ],
+    eye: { at: 0.11, r: 0.03, ang: 28, col: '#e0a040' },
+    color: { dorsal: '#b8304a', flank: '#d84a5c', belly: '#f4f0ea', line: [-0.6, 0.2, 0.1], fin: '#2a2228',
+      skin: { col: '#1f1c22', head: 0.3, tail: 0.74 } },
+    swim: { mode: 'lateral', freq: 1.6, amp: 0.07, waves: 0.8, head: 0.04, start: 0.3, pow: 1.6, flap: [0.6, 0, 0, 1.2] },
+    speed: [0.4, 1.2], depth: [-4, -20],
+    beh: { kind: 'cruise', groups: 3, count: 1, pull: 0.5, agility: 1.0, near: [10, 35], turn: 0.7, minWater: 4, above: 1.4 },
+  },
+  {
+    id: 'garibaldi', name: 'Garibaldi', family: 'bony', length: 0.28, show: 1.8, sizeVar: 0.12, detail: 1, zones: ['kelp'], wk: 32,
+    protect: 'Garibaldi are protected. Let it guard its patch of rock.',
+    body: { at: [0, 0.12, 0.35, 0.6, 0.85, 1], depth: [0.08, 0.33, 0.42, 0.38, 0.2, 0.14], width: [0.04, 0.12, 0.16, 0.14, 0.07, 0.04] },
+    tail: { kind: 'emarginate', len: 0.2, span: 0.36 },
+    fins: [
+      { t: 'dorsal', at: 0.3, root: 0.5, h: 0.13, sweep: 0.4, shape: 'round' },
+      { t: 'pectoral', at: 0.3, root: 0.05, h: 0.15, sweep: 0.6, elev: -15, shape: 'round', flap: 1 },
+      { t: 'pelvic', at: 0.38, root: 0.04, h: 0.1, sweep: 0.6, shape: 'round' },
+      { t: 'anal', at: 0.68, root: 0.18, h: 0.12, sweep: 0.4, shape: 'round' },
+    ],
+    eye: { at: 0.13, r: 0.045, ang: 22, col: '#ffd060' },
+    color: { dorsal: '#ff6a00', flank: '#ff7a10', belly: '#ff9a3a', line: [-0.5, 0.5, 0.2], fin: '#ff7000' },
+    swim: { mode: 'lateral', freq: 2.8, amp: 0.07, waves: 0.8, head: 0.06, start: 0.3, pow: 1.4, flap: [0.6, 0, 0, 1.4] },
+    speed: [0.3, 0.9], depth: [-2, -16],
+    beh: { kind: 'reef', groups: 4, count: 2, radius: 1.6, sep: 0.6, sepK: 1.5, pull: 0.5, agility: 2.4, near: [8, 26], above: 1.1, floor: [-3, -20] },
+  },
+  {
+    id: 'seal', name: 'Harbour seal', family: 'seal', length: 1.7, show: 1, sizeVar: 0.1, detail: 2, zones: ['kelp'], wk: 18,
+    protect: 'Seals are protected. Watch them play; do not spear them.',
+    body: { at: [0, 0.05, 0.12, 0.19, 0.4, 0.66, 0.86, 1], depth: [0.05, 0.1, 0.13, 0.14, 0.21, 0.18, 0.09, 0.05],
+      width: [0.05, 0.1, 0.13, 0.14, 0.22, 0.18, 0.08, 0.05], centre: [-0.01, 0, 0.005, 0, 0, 0, 0, 0], belly: 0.5 },
+    tail: { kind: 'forked', len: 0.15, span: 0.26, col: '#55595e' },
+    fins: [
+      { t: 'pectoral', at: 0.28, root: 0.06, h: 0.12, sweep: 0.5, elev: -45, ang: -40, shape: 'round', flap: 1, col: '#5f6368' },
+    ],
+    eye: { at: 0.07, r: 0.022, ang: 28, col: '#101216' },
+    color: { dorsal: '#6c7176', flank: '#9aa0a2', belly: '#d8d5ca', line: [-0.45, 0.15, 0.14], fin: '#5f6368',
+      spots: { cell: 0.045, r: 0.32, h: [-0.3, 1.1], s: [0.12, 0.95], col: '#3c4044', jitter: 0.45 } },
+    swim: { mode: 'lateral', freq: 1.1, amp: 0.1, waves: 0.6, head: 0.02, start: 0.45, pow: 2.0, flap: [0.25, 0, 0, 0.5] },
+    speed: [1.2, 4], depth: [-1.5, -8],
+    beh: { kind: 'pod', groups: 2, count: 2, radius: 3, sep: 1.6, sepK: 2, pull: 0.5, agility: 2.2, near: [12, 30], turn: 1.2, minWater: 3, bow: false,
+      arc: { T: 1.3, top: 0.05, every: [3, 9] } },
+  },
+  // deep water
+  {
+    id: 'swordfish', name: 'Swordfish', family: 'bony', length: 2.6, show: 1, sizeVar: 0.12, detail: 1, zones: ['deep'], wk: 8,
+    bill: { len: 0.3, r: 0.016, col: '#2e2b3a' },
+    body: { at: [0, 0.08, 0.3, 0.55, 0.8, 1], depth: [0.035, 0.12, 0.17, 0.15, 0.08, 0.04], width: [0.03, 0.1, 0.14, 0.12, 0.06, 0.035] },
+    tail: { kind: 'lunate', len: 0.14, span: 0.42 },
+    fins: [
+      { t: 'dorsal', at: 0.2, root: 0.1, h: 0.15, sweep: 0.75, shape: 'falcate' },
+      { t: 'dorsal', at: 0.9, root: 0.03, h: 0.03, sweep: 0.8 },
+      { t: 'anal', at: 0.62, root: 0.06, h: 0.06, sweep: 0.8, shape: 'falcate' },
+      { t: 'pectoral', at: 0.23, root: 0.04, h: 0.15, sweep: 1.3, elev: -30, shape: 'falcate', flap: 1 },
+    ],
+    eye: { at: 0.09, r: 0.03, ang: 14, col: '#6a84a8' },
+    color: { dorsal: '#332e48', flank: '#7a7690', belly: '#d6d4dc', line: [-0.35, 0.25, 0.1], fin: '#2c2840' },
+    swim: { mode: 'lateral', freq: 1.6, amp: 0.08, waves: 0.55, head: 0.0, start: 0.55, pow: 2.2, flap: [0, 0, 0, 1] },
+    speed: [1.8, 6], depth: [-6, -30],
+    beh: { kind: 'cruise', groups: 2, count: 1, pull: 0.4, agility: 0.8, near: [30, 60], turn: 0.5, minWater: 14 },
+  },
+  {
+    id: 'marlin', name: 'Blue marlin', family: 'bony', length: 3.0, show: 1, sizeVar: 0.12, detail: 1, zones: ['deep', 'open'], wk: 7,
+    bill: { len: 0.22, r: 0.012, col: '#14284e' },
+    body: { at: [0, 0.08, 0.28, 0.55, 0.8, 1], depth: [0.035, 0.12, 0.16, 0.14, 0.07, 0.035], width: [0.03, 0.09, 0.12, 0.1, 0.05, 0.03] },
+    tail: { kind: 'lunate', len: 0.13, span: 0.44 },
+    fins: [
+      { t: 'dorsal', at: 0.12, root: 0.48, h: 0.15, sweep: 0.25, shape: 'falcate', col: '#1a3c8a' },
+      { t: 'anal', at: 0.62, root: 0.08, h: 0.07, sweep: 0.8, shape: 'falcate' },
+      { t: 'pectoral', at: 0.22, root: 0.04, h: 0.16, sweep: 1.3, elev: -25, shape: 'falcate', flap: 1 },
+      { t: 'pelvic', at: 0.3, root: 0.02, h: 0.1, sweep: 0.9 },
+    ],
+    eye: { at: 0.08, r: 0.024, ang: 12, col: '#c0d0e0' },
+    color: { dorsal: '#0f2f6e', flank: '#3c78b8', belly: '#e8eef4', line: [-0.3, 0.25, 0.08], fin: '#18346e',
+      bars: { s: [0.22, 0.82], n: 13, w: 0.22, h: [-0.25, 0.55], col: '#8ad0f4' } },
+    swim: { mode: 'lateral', freq: 1.5, amp: 0.08, waves: 0.55, head: 0.0, start: 0.55, pow: 2.2, flap: [0, 0, 0, 1] },
+    speed: [2, 7], depth: [-3, -22],
+    beh: { kind: 'cruise', groups: 2, count: 1, pull: 0.4, agility: 0.9, near: [30, 60], turn: 0.6, minWater: 12 },
+  },
+  {
+    id: 'giantsquid', name: 'Giant squid', family: 'squid', length: 2.6, show: 1, sizeVar: 0.1, detail: 2, zones: ['deep'], wk: 11,
+    protect: 'The giant squid is far too big to take. Watch it from a safe distance.',
+    body: { at: [0, 0.08, 0.3, 0.6, 0.7, 0.76, 0.86, 1], depth: [0.02, 0.09, 0.15, 0.14, 0.09, 0.11, 0.1, 0.07],
+      width: [0.02, 0.09, 0.15, 0.14, 0.09, 0.12, 0.11, 0.08] },
+    tail: { kind: 'none' },
+    fins: [
+      { t: 'pectoral', at: 0.04, root: 0.2, h: 0.12, sweep: 0.3, elev: 0, ang: 0, shape: 'round', flap: 1 },
+      { t: 'arms', at: 0.97, n: 8, len: 0.85, w: 0.028, spread: 0.6 },
+      { t: 'arms', at: 0.97, n: 2, len: 2.0, w: 0.013, spread: 0.25, club: 0.05, rot: 0.4 },
+    ],
+    eye: { at: 0.8, r: 0.045, ang: 10, col: '#ece2b0' },
+    color: { dorsal: '#a33042', flank: '#cf5e64', belly: '#f0c4b4', line: [-0.4, 0.3, 0.15], fin: '#b84452',
+      spots: { cell: 0.04, r: 0.42, h: [-0.6, 1.1], s: [0.0, 1.0], col: '#701626', jitter: 0.5 } },
+    swim: { mode: 'lateral', freq: 0.45, amp: 0.07, waves: 0.7, head: 0.0, start: 0.92, pow: 1.2, flap: [0.45, 0, 0, 1] },
+    speed: [0.5, 1.4], depth: [-12, -30],
+    beh: { kind: 'cruise', groups: 1, count: 1, pull: 0.4, agility: 0.5, near: [40, 60], turn: 0.4, minWater: 24, rare: 0.3 },
+  },
+  {
+    id: 'humpback', name: 'Humpback whale', family: 'cetacean', length: 13, show: 1, sizeVar: 0.08, detail: 2, zones: ['deep', 'open'], wk: 14,
+    protect: 'Whales are protected. Keep your distance and enjoy the view.',
+    body: { at: [0, 0.05, 0.12, 0.25, 0.45, 0.65, 0.85, 1], depth: [0.04, 0.1, 0.15, 0.19, 0.19, 0.14, 0.06, 0.035],
+      width: [0.05, 0.12, 0.16, 0.18, 0.17, 0.11, 0.045, 0.03], centre: [-0.012, 0, 0, 0, 0, 0, 0, 0], belly: 0.55 },
+    tail: { kind: 'fluke', len: 0.1, span: 0.3, col: '#30343c' },
+    fins: [
+      { t: 'pectoral', at: 0.27, root: 0.06, h: 0.31, sweep: 0.5, elev: -25, ang: -30, shape: 'falcate', flap: 1, col: '#e4e6e6' },
+      { t: 'dorsal', at: 0.63, root: 0.07, h: 0.03, sweep: 0.9 },
+    ],
+    eye: { at: 0.1, r: 0.006, ang: -10, col: '#1a1c20' },
+    color: { dorsal: '#262a32', flank: '#363c46', belly: '#d8d8d4', line: [-0.5, 0.0, 0.12], fin: '#2c3038',
+      stripes: { h: [-0.62, -0.74, -0.86], w: 0.018, until: 0.5, col: '#80848c' } },
+    swim: { mode: 'vertical', freq: 0.22, amp: 0.07, waves: 0.5, head: 0.0, start: 0.4, pow: 2.0, flap: [0.12, 0, 0, 0.5] },
+    speed: [1.2, 2.4], depth: [-4, -10],
+    beh: { kind: 'pod', groups: 1, count: 2, radius: 14, sep: 9, sepK: 1.5, pull: 0.3, agility: 0.4, near: [50, 70], turn: 0.2, minWater: 16, bow: false,
+      arc: { T: 7, top: -0.55, base: -6, every: [10, 26] } },
+  },
+  // wreck field
+  {
+    id: 'goliath', name: 'Goliath grouper', family: 'bony', length: 2.0, show: 1, sizeVar: 0.12, detail: 2, zones: ['wreck'], wk: 37,
+    body: { at: [0, 0.1, 0.3, 0.55, 0.8, 1], depth: [0.06, 0.24, 0.3, 0.27, 0.16, 0.12], width: [0.05, 0.17, 0.22, 0.19, 0.09, 0.06], centre: [-0.02, 0, 0, 0, 0, 0] },
+    tail: { kind: 'rounded', len: 0.16, span: 0.27 },
+    fins: [
+      { t: 'dorsal', at: 0.3, root: 0.46, h: 0.07, sweep: 0.4, shape: 'round' },
+      { t: 'pectoral', at: 0.3, root: 0.06, h: 0.15, sweep: 0.5, elev: -25, shape: 'round', flap: 1 },
+      { t: 'pelvic', at: 0.35, root: 0.05, h: 0.09, sweep: 0.6, shape: 'round' },
+      { t: 'anal', at: 0.68, root: 0.12, h: 0.09, sweep: 0.4, shape: 'round' },
+    ],
+    eye: { at: 0.1, r: 0.02, ang: 26, col: '#c8a050' },
+    color: { dorsal: '#544c32', flank: '#7e7550', belly: '#c6bd98', line: [-0.45, 0.3, 0.15], fin: '#4a4430',
+      bars: { s: [0.16, 0.86], n: 5, w: 0.35, h: [-0.5, 0.65], col: '#3a3626' },
+      spots: { cell: 0.03, r: 0.32, h: [-0.2, 1.0], s: [0.0, 0.5], col: '#2c281c', jitter: 0.3 } },
+    swim: { mode: 'lateral', freq: 0.6, amp: 0.06, waves: 0.8, head: 0.03, start: 0.3, pow: 1.6, flap: [0.35, 0, 0, 0.8] },
+    speed: [0.25, 0.9], depth: [-8, -30],
+    beh: { kind: 'reef', groups: 3, count: 1, radius: 2, pull: 0.4, agility: 0.8, near: [14, 30], above: 1.6, minWater: 6, site: 'wreck' },
+  },
+  {
+    id: 'amberjack', name: 'Greater amberjack', family: 'bony', length: 1.2, show: 1, sizeVar: 0.13, detail: 1, zones: ['wreck'], wk: 14.5,
+    body: { at: [0, 0.08, 0.3, 0.55, 0.8, 1], depth: [0.04, 0.17, 0.23, 0.2, 0.09, 0.05], width: [0.03, 0.09, 0.12, 0.1, 0.05, 0.03] },
+    tail: { kind: 'forked', len: 0.18, span: 0.34 },
+    fins: [
+      { t: 'dorsal', at: 0.24, root: 0.06, h: 0.05, sweep: 0.6 },
+      { t: 'dorsal', at: 0.4, root: 0.38, h: 0.09, sweep: 0.4, shape: 'falcate' },
+      { t: 'anal', at: 0.62, root: 0.22, h: 0.07, sweep: 0.4, shape: 'falcate' },
+      { t: 'pectoral', at: 0.26, root: 0.03, h: 0.1, sweep: 1.0, elev: -15, shape: 'falcate', flap: 1 },
+      { t: 'pelvic', at: 0.3, root: 0.03, h: 0.07, sweep: 0.7 },
+    ],
+    eye: { at: 0.09, r: 0.026, ang: 16, col: '#d8d0b0' },
+    color: { dorsal: '#56645c', flank: '#b4b8aa', belly: '#eceee6', line: [-0.3, 0.32, 0.1], fin: '#c49a48',
+      stripes: { h: [0.12], w: 0.06, until: 0.92, col: '#d8a440' },
+      patch: { at: 0.07, around: 0.3, rs: 0.05, ra: 0.06, col: '#34362e' } },
+    swim: { mode: 'lateral', freq: 2.4, amp: 0.08, waves: 0.6, head: 0.0, start: 0.45, pow: 2.0, flap: [0.2, 0, 0, 1] },
+    speed: [1.2, 3.5], depth: [-6, -26],
+    beh: { kind: 'school', groups: 2, count: 8, radius: 4, sep: 1.6, sepK: 1.6, pull: 0.25, agility: 1.6, near: [15, 40], turn: 1.0, minWater: 6, site: 'wreck', leash: 45 },
+  },
+  {
+    id: 'moray', name: 'Spotted moray', family: 'bony', length: 1.4, show: 1, sizeVar: 0.13, detail: 1, zones: ['wreck'], wk: 3.6,
+    body: { at: [0, 0.05, 0.14, 0.5, 0.85, 1], depth: [0.035, 0.075, 0.085, 0.08, 0.06, 0.03], width: [0.03, 0.055, 0.06, 0.05, 0.035, 0.012] },
+    tail: { kind: 'none' },
+    fins: [
+      { t: 'dorsal', at: 0.12, root: 0.86, h: 0.03, sweep: 0.15, shape: 'round' },
+      { t: 'anal', at: 0.5, root: 0.48, h: 0.025, sweep: 0.15, shape: 'round' },
+    ],
+    eye: { at: 0.05, r: 0.012, ang: 30, col: '#e8d890' },
+    color: { dorsal: '#4a3c20', flank: '#c4b07a', belly: '#dccca0', line: [-0.4, 0.4, 0.2], fin: '#a89058',
+      spots: { cell: 0.024, r: 0.55, h: [-0.9, 1.1], s: [0.02, 1.0], col: '#2a2214', jitter: 0.35 } },
+    swim: { mode: 'lateral', freq: 1.1, amp: 0.13, waves: 1.3, head: 0.25, start: 0.0, pow: 1.0, flap: [0, 0, 0, 1] },
+    speed: [0.3, 0.8], depth: [-6, -30],
+    beh: { kind: 'reef', groups: 3, count: 1, radius: 1.5, pull: 0.5, agility: 1.2, near: [12, 30], above: 0.5, minWater: 5, site: 'wreck' },
+  },
+  // seagrass flats
+  {
+    id: 'bonefish', name: 'Bonefish', family: 'bony', length: 0.6, show: 1.15, sizeVar: 0.13, detail: 1, zones: ['flats'], wk: 13,
+    body: { at: [0, 0.1, 0.3, 0.58, 0.82, 1], depth: [0.04, 0.15, 0.2, 0.17, 0.08, 0.05], width: [0.03, 0.08, 0.11, 0.09, 0.045, 0.03], centre: [-0.015, 0, 0, 0, 0, 0] },
+    tail: { kind: 'forked', len: 0.2, span: 0.32 },
+    fins: [
+      { t: 'dorsal', at: 0.38, root: 0.14, h: 0.11, sweep: 0.5, shape: 'falcate' },
+      { t: 'pectoral', at: 0.25, root: 0.03, h: 0.1, sweep: 0.9, elev: -25, flap: 1 },
+      { t: 'pelvic', at: 0.5, root: 0.03, h: 0.07, sweep: 0.7 },
+      { t: 'anal', at: 0.76, root: 0.06, h: 0.05, sweep: 0.5 },
+    ],
+    eye: { at: 0.1, r: 0.03, ang: 18, col: '#e0e8ec' },
+    color: { dorsal: '#6a8288', flank: '#c8d4d6', belly: '#f4f8f8', line: [-0.25, 0.35, 0.1], fin: '#a8b8bc',
+      stripes: { h: [0.15, 0.35, 0.55], w: 0.025, until: 0.85, col: '#8aa0a6' } },
+    swim: { mode: 'lateral', freq: 2.6, amp: 0.08, waves: 0.8, head: 0.04, start: 0.3, pow: 1.6, flap: [0.3, 0, 0, 0.8] },
+    speed: [0.6, 2.5], depth: [-0.6, -3],
+    beh: { kind: 'school', groups: 3, count: 6, radius: 2.5, sep: 1.0, sepK: 1.6, pull: 0.25, agility: 1.8, near: [10, 30], turn: 1.0, minWater: 0.8, above: 0.45 },
+  },
+  {
+    id: 'permit', name: 'Permit', family: 'bony', length: 0.8, show: 1.05, sizeVar: 0.13, detail: 1, zones: ['flats'], wk: 19.5,
+    body: { at: [0, 0.1, 0.3, 0.55, 0.82, 1], depth: [0.08, 0.34, 0.42, 0.34, 0.12, 0.06], width: [0.03, 0.08, 0.1, 0.08, 0.04, 0.025], centre: [-0.06, 0, 0.01, 0, 0, 0] },
+    tail: { kind: 'forked', len: 0.22, span: 0.44, col: '#3a3c40' },
+    fins: [
+      { t: 'dorsal', at: 0.42, root: 0.3, h: 0.14, sweep: 0.5, shape: 'falcate', col: '#3a3c40' },
+      { t: 'anal', at: 0.5, root: 0.28, h: 0.14, sweep: 0.5, shape: 'falcate', col: '#3a3c40' },
+      { t: 'pectoral', at: 0.25, root: 0.03, h: 0.12, sweep: 1.1, elev: -15, shape: 'falcate', flap: 1 },
+      { t: 'pelvic', at: 0.3, root: 0.03, h: 0.06, sweep: 0.6, col: '#e0a040' },
+    ],
+    eye: { at: 0.11, r: 0.035, ang: 20, col: '#e8e4d0' },
+    color: { dorsal: '#5a646a', flank: '#c8ccce', belly: '#f2f0e4', line: [-0.3, 0.3, 0.12], fin: '#3a3c40' },
+    swim: { mode: 'lateral', freq: 2.0, amp: 0.075, waves: 0.7, head: 0.03, start: 0.4, pow: 1.8, flap: [0.2, 0, 0, 1] },
+    speed: [0.7, 2.4], depth: [-1, -4],
+    beh: { kind: 'school', groups: 2, count: 4, radius: 3, sep: 1.2, sepK: 1.5, pull: 0.2, agility: 1.5, near: [12, 35], turn: 0.9, minWater: 1.2 },
+  },
+  {
+    id: 'stingray', name: 'Southern stingray', family: 'ray', length: 1.6, show: 1, sizeVar: 0.12, detail: 2, zones: ['flats'], wk: 11,
+    protect: 'Stingrays are best left alone. That tail carries a barb.',
+    body: { at: [0, 0.07, 0.18, 0.3, 0.4, 0.48, 0.56, 0.66, 1], depth: [0.03, 0.06, 0.08, 0.08, 0.065, 0.04, 0.02, 0.014, 0.006],
+      width: [0.24, 0.62, 0.86, 0.86, 0.62, 0.28, 0.05, 0.02, 0.006], belly: 0.35 },
+    tail: { kind: 'none' },
+    fins: [],
+    eye: { at: 0.13, r: 0.014, ang: 70, col: '#2a2418' },
+    color: { dorsal: '#76694f', flank: '#857858', belly: '#f2eee2', line: [-0.3, -0.1, 0.05], fin: '#6e6248',
+      spots: { cell: 0.05, r: 0.3, h: [0.2, 1.1], s: [0.05, 0.55], col: '#5e5240', jitter: 0.5 } },
+    swim: { mode: 'ray', freq: 0.55, amp: 0.1, waves: 1.0, head: 0, start: 0, pow: 1, flap: [0, 0, 0, 1] },
+    speed: [0.4, 1.0], depth: [-0.8, -4],
+    beh: { kind: 'cruise', groups: 4, count: 1, pull: 0.5, agility: 0.7, near: [10, 30], turn: 0.5, minWater: 0.8, above: 0.3 },
+  },
+  // open ocean
+  {
+    id: 'mahi', name: 'Mahi-mahi', family: 'bony', length: 1.2, show: 1, sizeVar: 0.13, detail: 1, zones: ['open'], wk: 8.7,
+    body: { at: [0, 0.05, 0.15, 0.4, 0.75, 1], depth: [0.1, 0.2, 0.22, 0.17, 0.08, 0.04], width: [0.04, 0.07, 0.08, 0.07, 0.04, 0.025] },
+    tail: { kind: 'forked', len: 0.2, span: 0.38, col: '#c8b83a' },
+    fins: [
+      { t: 'dorsal', at: 0.06, root: 0.8, h: 0.08, sweep: 0.25, shape: 'round', col: '#1e6aa0' },
+      { t: 'anal', at: 0.48, root: 0.42, h: 0.06, sweep: 0.25, shape: 'round', col: '#d8c840' },
+      { t: 'pectoral', at: 0.2, root: 0.03, h: 0.1, sweep: 0.9, elev: -18, flap: 1, col: '#d8c840' },
+    ],
+    eye: { at: 0.07, r: 0.022, ang: 10, col: '#2a2a2a' },
+    color: { dorsal: '#1f8a6e', flank: '#d6c63e', belly: '#f2ea96', line: [-0.4, 0.3, 0.14], fin: '#d8c840',
+      spots: { cell: 0.04, r: 0.35, h: [-0.3, 0.8], s: [0.1, 0.85], col: '#2a6ad6', jitter: 0.4 } },
+    swim: { mode: 'lateral', freq: 2.6, amp: 0.085, waves: 0.7, head: 0.02, start: 0.35, pow: 1.8, flap: [0.2, 0, 0, 1] },
+    speed: [2, 5], depth: [-1, -9],
+    beh: { kind: 'school', groups: 2, count: 5, radius: 4, sep: 1.6, sepK: 1.6, pull: 0.25, agility: 1.8, near: [20, 40], turn: 1.2, minWater: 6 },
+  },
+  {
+    id: 'flyingfish', name: 'Flying fish', family: 'bony', length: 0.3, show: 1.6, sizeVar: 0.12, detail: 0, zones: ['open'], wk: 9,
+    body: { at: [0, 0.1, 0.3, 0.55, 0.8, 1], depth: [0.03, 0.12, 0.15, 0.13, 0.08, 0.05], width: [0.03, 0.09, 0.12, 0.1, 0.06, 0.03] },
+    tail: { kind: 'forked', len: 0.2, span: 0.3 },
+    fins: [
+      { t: 'pectoral', at: 0.25, root: 0.08, h: 0.5, sweep: 0.55, elev: -4, ang: 5, shape: 'round', col: '#9ec4e6' },
+      { t: 'pelvic', at: 0.58, root: 0.05, h: 0.2, sweep: 0.6, elev: -10, shape: 'round', col: '#9ec4e6' },
+      { t: 'dorsal', at: 0.66, root: 0.12, h: 0.05, sweep: 0.5 },
+    ],
+    eye: { at: 0.09, r: 0.04, ang: 15, col: '#e8eef4' },
+    color: { dorsal: '#1c4a8c', flank: '#86b2d8', belly: '#eef4f8', line: [-0.2, 0.3, 0.06], fin: '#9ec4e6' },
+    swim: { mode: 'lateral', freq: 5, amp: 0.08, waves: 0.9, head: 0.05, start: 0.3, pow: 1.6, flap: [0, 0, 0, 1] },
+    speed: [1.4, 3.6], depth: [-0.4, -2],
+    beh: { kind: 'school', groups: 1, count: 24, radius: 3, sep: 0.7, sepK: 2, pull: 0.25, agility: 2.4, near: [16, 34], turn: 1.2, minWater: 3,
+      leap: { T: 1.7, h: 0.9, every: [3, 12], speed: 9 } },
+  },
+  {
+    id: 'sailfish', name: 'Sailfish', family: 'bony', length: 2.5, show: 1, sizeVar: 0.12, detail: 1, zones: ['open'], wk: 3,
+    bill: { len: 0.2, r: 0.01, col: '#1a2a54' },
+    body: { at: [0, 0.08, 0.28, 0.55, 0.8, 1], depth: [0.03, 0.1, 0.13, 0.12, 0.06, 0.03], width: [0.025, 0.07, 0.09, 0.08, 0.04, 0.025] },
+    tail: { kind: 'lunate', len: 0.13, span: 0.38 },
+    fins: [
+      { t: 'dorsal', at: 0.1, root: 0.56, h: 0.24, sweep: 0.15, shape: 'round', col: '#22428e' },
+      { t: 'anal', at: 0.62, root: 0.07, h: 0.06, sweep: 0.8, shape: 'falcate' },
+      { t: 'pectoral', at: 0.22, root: 0.03, h: 0.12, sweep: 1.2, elev: -25, shape: 'falcate', flap: 1 },
+      { t: 'pelvic', at: 0.28, root: 0.02, h: 0.14, sweep: 0.8 },
+    ],
+    eye: { at: 0.08, r: 0.024, ang: 12, col: '#c0d0e0' },
+    color: { dorsal: '#14306a', flank: '#4a80b8', belly: '#eaf0f4', line: [-0.3, 0.25, 0.08], fin: '#1c3a7e',
+      bars: { s: [0.2, 0.8], n: 15, w: 0.18, h: [-0.2, 0.5], col: '#a8dcf8' } },
+    swim: { mode: 'lateral', freq: 1.7, amp: 0.08, waves: 0.55, head: 0.0, start: 0.55, pow: 2.2, flap: [0, 0, 0, 1] },
+    speed: [2, 7], depth: [-1.5, -12],
+    beh: { kind: 'cruise', groups: 2, count: 1, pull: 0.4, agility: 1.0, near: [25, 50], turn: 0.7, minWater: 8 },
   },
 ];
 
@@ -230,7 +528,7 @@ function bodyFrame(sp) {
 }
 
 function addBody(m, sp, F) {
-  const det = [[12, 8], [20, 12], [28, 16]][sp.detail ?? 1], N = det[0], M = det[1];
+  const det = sp._lo ? [8, 6] : [[12, 8], [20, 12], [28, 16]][sp.detail ?? 1], N = det[0], M = det[1];
   const white = new THREE.Color(1, 1, 1), rings = [];
   let first, last;
   for (let i = 0; i <= N; i++) {
@@ -285,7 +583,8 @@ function addStrip(m, K, root, edge, place, col, part, piv, sOf, tipOf) {
 }
 
 function addFin(m, sp, f, F) {
-  const L = F.L, K = sp.detail === 0 ? 5 : 8, col = new THREE.Color(f.col ?? sp.color.fin);
+  const L = F.L, K = sp._lo ? 2 : sp.detail === 0 ? 5 : 8, col = new THREE.Color(f.col ?? sp.color.fin);
+  if (f.t === 'arms') { addArms(m, sp, f, F, col); return; }
   if (f.t === 'finlets') {
     const n = f.n;
     for (let i = 0; i < n; i++) {
@@ -307,6 +606,34 @@ function addFin(m, sp, f, F) {
     addStrip(m, K, (u) => [r * u, 0], edge, (a, b) => [ax + bx * b, ay + by * b, z0 - a], col, part, [ax, ay, z0],
       (a) => Math.min(1, Math.max(0, s0 + a / L)), (a, b) => b / h);
   }
+}
+
+// Squid arms: n tapering ribbons trailing back from a ring at body fraction f.at (optional club at the tip).
+function addArms(m, sp, f, F, col) {
+  const L = F.L, S = F.sec(f.at), s0 = f.at * F.bodyEnd, z0 = F.zOf(s0), len = f.len * L, K = 10;
+  for (let k = 0; k < f.n; k++) {
+    const th = (f.rot ?? 0) + 2 * Math.PI * (k + 0.5) / f.n, [rx, ry] = F.ring(S, th), ox = rx * 0.55, oy = S.cy + (ry - S.cy) * 0.55;
+    const ux = Math.cos(th), uy = Math.sin(th);   // radial direction; the ribbon lies across it
+    let prev = null;
+    for (let j = 0; j <= K; j++) {
+      const u = j / K, spread = 1 + u * (f.spread ?? 0.5) * 3, cx = ox * spread, cy = S.cy + (oy - S.cy) * spread, z = z0 - u * len;
+      let w = f.w * L * (1 - 0.75 * u);
+      if (f.club && u > 0.82) w = f.club * L * Math.sin(Math.PI * (u - 0.82) / 0.18) + w * 0.4;
+      const s = s0 + u * len / L;
+      const a = m.v(cx - uy * w, cy + ux * w, z, col, s, 1, 0, 0, 0, 0, 0), b = m.v(cx + uy * w, cy - ux * w, z, col, s, 1, 0, 0, 0, 0, 0);
+      if (prev) m.quad(prev[0], a, b, prev[1]);
+      prev = [a, b];
+    }
+  }
+}
+
+// Billfish: a thin cone forward of the nose.
+function addBill(m, sp, F) {
+  const B = sp.bill; if (!B) return;
+  const S = F.sec(0), L = F.L, z0 = F.zOf(0) - 0.02 * L, tipZ = F.zOf(0) + B.len * L, r = B.r * L, col = new THREE.Color(B.col ?? sp.color.dorsal), n = 6;
+  const tip = m.v(0, S.cy - r * 0.3, tipZ, col, 0, 1, 0, 0, 0, 0, 0), ring = [];
+  for (let j = 0; j < n; j++) { const a = 2 * Math.PI * j / n; ring.push(m.v(Math.cos(a) * r * 1.2, S.cy + Math.sin(a) * r, z0, col, 0, 1, 0, 0, 0, 0, 0)); }
+  for (let j = 0; j < n; j++) m.tri(ring[j], ring[(j + 1) % n], tip);
 }
 
 // Tail outlines in (a back, b up/out) for a half span H and length Lt; from (0, rt) to (0, -rt).
@@ -337,13 +664,13 @@ function addTail(m, sp, F) {
     return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k];
   };
   const z0 = F.zOf(F.bodyEnd), col = new THREE.Color(T.col ?? sp.color.tail ?? sp.color.fin);
-  addStrip(m, sp.detail === 0 ? 14 : 24, (u) => [0, rt * (1 - 2 * u)], edge,
+  addStrip(m, sp._lo ? 6 : sp.detail === 0 ? 14 : 24, (u) => [0, rt * (1 - 2 * u)], edge,
     (a, b) => flat ? [b, S.cy, z0 - a] : [0, S.cy + b, z0 - a], col, 1, [0, 0, 0],
     (a) => Math.min(1, F.bodyEnd + a / L), (a) => a / Lt);
 }
 
-function addSphere(m, c, r, col, s, part) {
-  const R = 5, C = 8, base = m.p.length / 3;
+function addSphere(m, c, r, col, s, part, R = 5, C = 8) {
+  const base = m.p.length / 3;
   for (let i = 0; i <= R; i++) for (let j = 0; j < C; j++) {
     const th = Math.PI * i / R, ph = 2 * Math.PI * j / C;
     m.v(c[0] + r * Math.sin(th) * Math.cos(ph), c[1] + r * Math.cos(th), c[2] + r * Math.sin(th) * Math.sin(ph), col, s, part, 0, 0, 0, 0, 0);
@@ -361,17 +688,30 @@ function addEyes(m, sp, F) {
   for (const side of [1, -1]) {
     const [x, y] = F.ring(S, side > 0 ? E.ang * D2R : Math.PI - E.ang * D2R);
     const nx = Math.sign(x) || side;
-    addSphere(m, [x - nx * r * 0.25, y, z], r, sclera, s, 4);
-    addSphere(m, [x + nx * r * 0.35, y + r * 0.05, z + r * 0.1], r * 0.62, pupil, s, 4);
-    addSphere(m, [x + nx * r * 0.62, y + r * 0.32, z + r * 0.28], r * 0.18, glint, s, 4);
+    // Performance: the pupil and glint are mostly hidden inside the eye, so they get fewer facets (the eyes were over
+    // half of a small fish's triangles); the tiniest fish (detail 0: sardines, flying fish) get a coarser eyeball too.
+    // Big animals (detail 2) keep the full eye.
+    const det = sp.detail ?? 1, lo = det === 0, hi = det >= 2;
+    if (sp._lo) {   // far version: an eyeball and a pupil
+      addSphere(m, [x - nx * r * 0.25, y, z], r, sclera, s, 4, 3, 6);
+      addSphere(m, [x + nx * r * 0.35, y + r * 0.05, z + r * 0.1], r * 0.62, pupil, s, 4, 2, 4);
+      continue;
+    }
+    addSphere(m, [x - nx * r * 0.25, y, z], r, sclera, s, 4, lo ? 4 : 5, lo ? 6 : 8);
+    addSphere(m, [x + nx * r * 0.35, y + r * 0.05, z + r * 0.1], r * 0.62, pupil, s, 4, hi ? 5 : lo ? 3 : 4, hi ? 8 : 6);
+    addSphere(m, [x + nx * r * 0.62, y + r * 0.32, z + r * 0.28], r * 0.18, glint, s, 4, hi ? 5 : 2, hi ? 8 : 4);
   }
 }
 
-export function buildSpeciesGeometry(sp) {
+// lo: the far version of a small fish (sealife draws detail-0 species beyond LOD_D with it): fewer rings, fin and tail
+// segments and a simpler eye, about half the triangles. Same shape, rig attributes and pattern.
+export function buildSpeciesGeometry(sp, lo = false) {
+  if (lo) sp = Object.assign(Object.create(sp), { _lo: true });
   const m = new Mesher(), F = bodyFrame(sp);
   addBody(m, sp, F);
   for (const f of sp.fins) addFin(m, sp, f, F);
   addTail(m, sp, F);
+  addBill(m, sp, F);
   addEyes(m, sp, F);
   return m.geometry();
 }
@@ -583,9 +923,23 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const VIEW_R = 60;        // m: nothing appears, vanishes or jumps closer than this to the focus (horizontal)
+const LOD_D = 26;         // m: small fish (detail 0) beyond this from the focus are drawn with the far geometry
 const RELOC_MIN = 78;     // m: a relocated group lands at least this far from the focus
 const FLEE_DECAY = 1.6;   // 1/s: a scare() push fades over ~1.5 s
 const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing factor
+// Zone kind at a point without allocating (same rule as atlas zoneAt: later zones win, 'open' elsewhere).
+export function zoneKindAt(x, z) {
+  let kind = 'open';
+  for (let i = 0; i < ZONES.length; i++) if (inShape(ZONES[i], x, z)) kind = ZONES[i].kind;
+  return kind;
+}
+// Homes that zones.js registers for species with beh.site (e.g. 'wreck': [{x, z, r}]); zones.js fills these.
+export const SITES = { wreck: [], kelp: [] };
+function siteNear(list, x, z, maxD) {
+  let best = null, bd = maxD;
+  for (const s of list) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
 const hashCell = (x, y, z) => Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);   // & mask before use
 
 class Population {
@@ -595,6 +949,18 @@ class Population {
     this.mesh = buildSpeciesMesh(sp, n);
     scene.add(this.mesh);
     this.swimAttr = this.mesh.geometry.getAttribute('aSwim');
+    // Performance: small fish (detail 0: sardine schools, flying fish) beyond LOD_D of the focus are drawn with a cheaper
+    // geometry in a second instanced mesh; write() packs each animal into the near or the far mesh (absent ones into neither).
+    this.far = null;
+    if ((sp.detail ?? 1) === 0) {
+      const geo = buildSpeciesGeometry(sp, true), swim = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+      swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim);
+      const fm = new THREE.InstancedMesh(geo, this.mesh.material, n);
+      fm.customDepthMaterial = this.mesh.customDepthMaterial; fm.castShadow = this.mesh.castShadow;
+      fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fm.frustumCulled = false; fm.name = this.mesh.name + '-far'; fm.count = 0;
+      scene.add(fm); this.far = fm; this.farSwim = swim;
+    }
+    this.fx = 0; this.fy = 0; this.fz = 0;
     this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
     this.fl = new Float32Array(n * 3);   // flee velocity from scare(): added to the steering, decays
     this.yaw = new Float32Array(n); this.pitch = new Float32Array(n); this.roll = new Float32Array(n);
@@ -608,6 +974,8 @@ class Population {
     this.vr = Math.max(0.8, sp.speed[1] * 0.35);   // m/s: how fast depth-band corrections move an animal
     this.bTop = 0; this.bBot = 0; this.k12 = this.k3 = this.kP = 0;
     this.gy = new Float32Array(n).fill(NaN);   // seabed height under each animal (NaN = not sampled yet)
+    this.zones = new Set(sp.zones ?? ['reef', 'open']);
+    this.awake = true; this.present = n;   // asleep: no zone of this species near the focus and nobody in the water
     // Big schools: cohesion and alignment use whole-school averages, separation uses a hash grid, so the
     // cost stays linear in the school size. Small groups use exact neighbour sums.
     this.big = B.count > 32;
@@ -621,12 +989,21 @@ class Population {
       const i0 = g * B.count, members = []; for (let k = 0; k < B.count; k++) members.push(i0 + k);
       const grp = { members, i0, i1: i0 + B.count, seed: r() * 100, head: r() * 6.28, hx: 0, hy: -3, hz: 0, hvx: 0, hvy: 0, hvz: 0,
         ty: -3, tyT: 0, avoid: 0, mode: 'bow', modeT: 25, cx: 0, cz: 0, R: 25, ang: 0, dir: r() < 0.5 ? 1 : -1,
-        minD: 0, ext: 10, retry: 0 };
+        minD: 0, ext: 10, retry: 0, hidden: false, offZone: false, site: null };
       this.groups.push(grp);
       this.place(grp, F, true);
     }
   }
 
+  inZone(x, z) { return this.zones.has(zoneKindAt(x, z)); }
+  wants(kinds) { for (const k of this.zones) if (kinds.has(k)) return true; return false; }
+  // Take a group out of the water until a later relocation finds a place for it.
+  hide(g, F, retry) {
+    for (let i = g.i0; i < g.i1; i++) this.gone[i] = 1e9;
+    g.hx = g.cx = F.x + 1e4; g.hz = g.cz = F.z;   // far away, so the next relocation check moves it
+    g.minD = 1e4; g.retry = retry; g.hidden = true;
+    return false;
+  }
   ground(x, z) { const g = this.world.groundAt ? this.world.groundAt(x, z) : -30; return Number.isFinite(g) ? g : -30; }
   // Vertical band available to this species above seabed height gy, for an animal of scale sc.
   // Sets this.bTop / this.bBot (no allocation); returns true when the water is deep enough for it.
@@ -652,29 +1029,35 @@ class Population {
   place(g, F, initial) {
     const r = this.r, B = this.B, spread = B.radius ?? 1, need = -(B.minWater ?? 2);
     const keep = initial ? 0 : RELOC_MIN + spread * 2;
-    let x = F.x, z = F.z, ok = false;
+    // None of this species' zones near the focus: stay out of the water (cheap, no search).
+    if (F.kinds && !this.wants(F.kinds)) return this.hide(g, F, 2);
+    if (B.rare != null && r() > B.rare) return this.hide(g, F, 40 + r() * 60);   // a rare sight: most of the time it is not there
+    const sites = B.site ? SITES[B.site] : null;
+    if (sites && !sites.length) return this.hide(g, F, 2);
+    let x = F.x, z = F.z, ok = false, site = null;
     for (let tries = 0; tries < 12 && !ok; tries++) {
       const a = initial ? r() * 6.283 : F.moving ? F.ang + (r() - 0.5) * 2.0 : r() * 6.283;
       const d = initial ? B.near[0] + (B.near[1] - B.near[0]) * r() : F.moving ? 88 + r() * 40 : 100 + r() * 40;
       x = F.x + Math.sin(a) * d; z = F.z + Math.cos(a) * d;
-      if (B.kind === 'reef') { const s = findShallow(this.world, x, z, r); x = s.x; z = s.z; }
-      ok = this.ground(x, z) < need && Math.hypot(x - F.x, z - F.z) >= keep;
+      if (sites) {   // home is a registered site (a wreck): a spot beside it
+        site = siteNear(sites, x, z, 260); if (!site) continue;
+        const sa = r() * 6.283, sd = (site.r ?? 8) * (0.6 + 0.8 * r());
+        x = site.x + Math.sin(sa) * sd; z = site.z + Math.cos(sa) * sd;
+      } else if (B.kind === 'reef') { const s = findShallow(this.world, x, z, r, B.floor); x = s.x; z = s.z; }
+      ok = this.ground(x, z) < need && Math.hypot(x - F.x, z - F.z) >= keep && this.inZone(x, z);
     }
     // All tries hit land or shallows (e.g. the focus is a player on the island): search rings outward.
-    for (let rad = 12; !ok && rad <= 320; rad += 10) {
+    for (let rad = 12; !ok && !sites && rad <= 320; rad += 10) {
       const a0 = r() * 6.283, n = Math.ceil(rad / 6);
       for (let j = 0; j < n && !ok; j++) {
         const a = a0 + 6.283 * j / n;
         x = F.x + Math.sin(a) * rad; z = F.z + Math.cos(a) * rad;
-        ok = this.ground(x, z) < need && rad >= keep;
+        ok = this.ground(x, z) < need && rad >= keep && this.inZone(x, z);
       }
     }
-    if (!ok) {   // no water anywhere near: hide the group until a later relocation finds some
-      for (let i = g.i0; i < g.i1; i++) this.gone[i] = Math.max(this.gone[i], 1);
-      g.hx = g.cx = F.x + 1e4; g.hz = g.cz = F.z;   // far away, so the next relocation check moves it
-      g.minD = 1e4; g.retry = 2;
-      return false;
-    }
+    if (!ok) return this.hide(g, F, 2);   // no water of the right kind near: hide the group until a later relocation finds some
+    if (g.hidden) { for (let i = g.i0; i < g.i1; i++) this.gone[i] = 0; g.hidden = false; }
+    g.site = site; g.offZone = false;
     g.hx = g.cx = x; g.hz = g.cz = z; g.hy = g.ty = this.pickDepth(x, z); g.hvx = g.hvy = g.hvz = 0;
     g.R = 18 + r() * 18; g.ang = r() * 6.283; g.head = initial && F.moving ? F.ang + (r() - 0.5) : r() * 6.283;
     const cruise = this.sp.speed[0];
@@ -742,7 +1125,7 @@ class Population {
       if (B.kind === 'pod') {
         g.modeT -= dt;
         if (g.modeT < 0) { g.mode = g.mode === 'bow' ? 'roam' : 'bow'; g.modeT = g.mode === 'bow' ? 25 + this.r() * 15 : 20 + this.r() * 25; }
-        bow = g.mode === 'bow' && F.speed > 2;   // only a boat under way has a bow wave to ride
+        bow = g.mode === 'bow' && F.speed > 2 && B.bow !== false;   // only a boat under way has a bow wave to ride
       }
       if (bow) {   // ride just ahead of the bow
         const tx = F.x + F.fx * 7, tz = F.z + F.fz * 7, dx = tx - g.hx, dz = tz - g.hz, d = Math.hypot(dx, dz);
@@ -751,8 +1134,12 @@ class Population {
         if (d < 4) g.head = F.ang;
       } else {
         g.head += dt * (Math.sin(t * 0.11 + g.seed) * 0.25 + Math.sin(t * 0.047 + g.seed * 2) * 0.2) * (B.turn ?? 1);
+        if (g.site) {   // keep near its wreck
+          const sx = g.site.x - g.hx, sz = g.site.z - g.hz;
+          if (sx * sx + sz * sz > (B.leash ?? 40) ** 2) g.head += clamp(wrap(Math.atan2(sx, sz) - g.head), -1, 1) * dt * 0.8;
+        }
         const la = 10 + speed * 3, ax = g.hx + Math.sin(g.head) * la, az = g.hz + Math.cos(g.head) * la;
-        if (this.ground(ax, az) > need) {     // shallows ahead: turn toward the deeper side
+        if (this.ground(ax, az) > need || !this.inZone(ax, az)) {     // shallows (or the edge of its zone) ahead: turn toward the deeper side
           if (!g.avoid) {
             const gl = this.ground(g.hx + Math.sin(g.head + 0.9) * la, g.hz + Math.cos(g.head + 0.9) * la);
             const gr = this.ground(g.hx + Math.sin(g.head - 0.9) * la, g.hz + Math.cos(g.head - 0.9) * la);
@@ -776,6 +1163,7 @@ class Population {
   }
 
   update(dt, t, F) {
+    this.fx = F.x; this.fy = F.y ?? 0; this.fz = F.z;
     if (!(dt > 0)) { this.write(); return; }
     const sp = this.sp, B = this.B, p = this.p, v = this.v, fl = this.fl, cruise = sp.speed[0], vmax = sp.speed[1];
     const pod = B.kind === 'pod', need = -(B.minWater ?? 2);
@@ -784,13 +1172,15 @@ class Population {
     const R2 = (B.radius ?? 1) ** 2, rs2 = (B.sep ?? 1) ** 2, sk = (B.sepK ?? 1) * (B.sep ?? 1) * cruise * 0.3;
     const climb = (vmax * 0.7 + 0.5) * dt + 0.02, kAg = lerpK(B.agility, dt);
     this.k12 = lerpK(12, dt); this.k3 = lerpK(3, dt); this.kP = lerpK(pod ? 6 : 3, dt);   // per-frame smoothing factors for orient()
+    let present = 0;
     for (const g of this.groups) {
       // Relocate a group only when every member is well out of view: far away, or left behind a boat.
       const ox = g.hx - F.x, oz = g.hz - F.z, od = Math.hypot(ox, oz);
       g.retry -= dt;
       const far = od > 150 && g.minD > VIEW_R + 10;
       const behind = F.speed > Math.max(2.5, cruise) && B.kind !== 'reef' && g.minD > VIEW_R + 12 && od > 70 && ox * F.fx + oz * F.fz < -0.3 * od;
-      if ((far || behind) && g.retry <= 0 && !this.place(g, F, false)) g.retry = 2;
+      const off = g.offZone && g.minD > VIEW_R + 10;   // wandered out of its zone, out of view: move it somewhere right
+      if ((far || behind || off) && g.retry <= 0 && !this.place(g, F, false)) g.retry = Math.max(g.retry, 2);
       this.moveHome(g, dt, t, F);
       const multi = g.i1 - g.i0 > 1 && !this.big;
       let mcx = 0, mcy = 0, mcz = 0, mvx = 0, mvy = 0, mvz = 0, mn = 0, cs = 1;
@@ -818,6 +1208,7 @@ class Population {
           this.revive(g, i, F);
           if (this.gone[i] > 0) continue;
         }
+        present++;
         const px = p[k], py = p[k + 1], pz = p[k + 2], sc = this.scale[i];
         // desired velocity = group motion + spring to home + boids + wander + diver avoidance + flee
         let dx = g.hvx + (g.hx - px) * B.pull, dy = g.hvy + (g.hy - py) * B.pull, dz = g.hvz + (g.hz - pz) * B.pull;
@@ -928,28 +1319,48 @@ class Population {
           if (ny > ceil) { ny = Math.max(floor, ceil); if (vy > 0) vy = 0; }
           if (ny < floor) { ny = floor; if (vy < 0) vy = 0; }
           vyO = vy;
+          if (B.leap) {   // flying fish: burst out of the water, glide a few metres, drop back in
+            const Lp = B.leap;
+            if (this.arcT[i] >= 0) {
+              this.arcT[i] += dt;
+              const u = this.arcT[i] / Lp.T;
+              if (u >= 1) { this.arcT[i] = -1; this.arcNext[i] = Lp.every[0] + this.r() * (Lp.every[1] - Lp.every[0]); }
+              else {
+                const b = this.arcBase[i];
+                ny = b + (Lp.h - b) * Math.pow(Math.sin(Math.PI * u), 0.4); vyO = (ny - py) / dt; vy = 0;
+                const fx = Math.sin(this.yaw[i]), fz = Math.cos(this.yaw[i]);
+                vx = fx * Lp.speed; vz = fz * Lp.speed; s = Lp.speed;
+                nx = Math.fround(px + vx * dt); nz = Math.fround(pz + vz * dt); gN = this.ground(nx, nz);
+                if (gN > -0.3) { nx = px; nz = pz; gN = gP; }
+              }
+            } else if ((this.arcNext[i] -= dt) < 0 && py > -1.2 && fear < 0.5) { this.arcT[i] = 0; this.arcBase[i] = py; }
+          }
         }
         this.gy[i] = gN;
         p[k] = nx; p[k + 1] = ny; p[k + 2] = nz; v[k] = vx; v[k + 1] = pod ? 0 : vy; v[k + 2] = vz;
         this.orient(i, dt, vx, vyO, vz, s, cruise, fear);
+        if (B.leap && this.arcT[i] >= 0) this.amp[i] = this.arcT[i] < 0.2 ? 1.5 : 0.12;   // a few hard beats, then a glide
         const fx = nx - F.x, fz = nz - F.z, hx = nx - g.hx, hz = nz - g.hz;
         minD2 = Math.min(minD2, fx * fx + fz * fz); ext2 = Math.max(ext2, hx * hx + hz * hz);
       }
       g.minD = Math.sqrt(minD2); g.ext = Math.sqrt(ext2) + 1;
     }
+    this.present = present;
+    this.mesh.visible = present > 0;
     this.write();
   }
 
   // Dolphins: cruise at a shallow depth, then arc up so the back and fin break the surface, then dive.
   // The arc is base + h * sin^2(pi u): it leaves and rejoins the cruise depth with zero vertical speed.
   porpoise(i, dt, y, bottom) {
-    const T = 1.6, top = -0.6 - this.halfH, base = Math.min(Math.max(-2.4, bottom), top);
+    const A = this.B.arc, T = A?.T ?? 1.6, peak = A?.top ?? 0.25, ev = A?.every ?? [2, 7];
+    const top = -0.6 - this.halfH, base = Math.min(Math.max(A?.base ?? -2.4, bottom), top);
     if (this.arcT[i] >= 0) {
       this.arcT[i] += dt;
       const u = this.arcT[i] / T;
-      if (u >= 1) { this.arcT[i] = -1; this.arcNext[i] = 2 + this.r() * 5; return this.arcBase[i]; }
+      if (u >= 1) { this.arcT[i] = -1; this.arcNext[i] = ev[0] + this.r() * (ev[1] - ev[0]); return this.arcBase[i]; }
       const sn = Math.sin(Math.PI * u);
-      return this.arcBase[i] + (0.25 - this.arcBase[i]) * sn * sn;
+      return this.arcBase[i] + (peak - this.arcBase[i]) * sn * sn;
     }
     this.arcNext[i] -= dt;
     const yy = y + clamp((base - y) * lerpK(1.5, dt), -this.vr * dt, this.vr * dt);
@@ -974,7 +1385,7 @@ class Population {
     this.pitch[i] += clamp((pt - this.pitch[i]) * this.kP, -pmax, pmax);
     const rt = clamp(-rate * (this.sp.family === 'ray' ? 0.9 : 0.35), -0.6, 0.6);
     this.roll[i] += (rt - this.roll[i]) * this.k3;
-    const rel = s / cruise, W = this.sp.swim, u = this.arcT[i] / 1.6;
+    const rel = s / cruise, W = this.sp.swim, u = this.arcT[i] / (this.B.arc?.T ?? 1.6);
     const glide = pod && u > 0.35 && u < 0.9 ? 0.35 : 1;
     this.phase[i] += dt * 6.2832 * W.freq * clamp(0.55 + 0.45 * rel, 0.4, 2);
     this.amp[i] += (clamp(0.75 + 0.3 * (rel - 1) + Math.abs(rate) * 0.5, 0.5, 1.5) * glide - this.amp[i]) * this.k3;
@@ -982,6 +1393,7 @@ class Population {
 
   write() {
     const sw = this.swimAttr.array;
+    if (this.far) return this.writeLod();
     for (let i = 0; i < this.n; i++) {
       const k = i * 3;
       _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
@@ -993,10 +1405,30 @@ class Population {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.swimAttr.needsUpdate = true;
   }
+  // Small fish: present animals packed into the near mesh (within LOD_D of the focus) or the far mesh.
+  writeLod() {
+    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, D2 = LOD_D * LOD_D;
+    let a = 0, b = 0;
+    for (let i = 0; i < this.n; i++) {
+      if (this.gone[i] > 0) continue;
+      const k = i * 3, x = this.p[k], y = this.p[k + 1], z = this.p[k + 2];
+      const dx = x - this.fx, dy = y - this.fy, dz = z - this.fz, isNear = dx * dx + dy * dy + dz * dz < D2;
+      _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
+      _q.setFromEuler(_e);
+      _m.compose(_p.set(x, y, z), _q, _s.setScalar(this.scale[i]));
+      if (isNear) { near.setMatrixAt(a, _m); sw[a * 2] = this.phase[i]; sw[a * 2 + 1] = this.amp[i]; a++; }
+      else { far.setMatrixAt(b, _m); fw[b * 2] = this.phase[i]; fw[b * 2 + 1] = this.amp[i]; b++; }
+    }
+    const shown = near.visible;   // update() set it: anyone present
+    near.count = a; far.count = b; far.visible = shown && b > 0; near.visible = shown && a > 0;   // no empty draw calls
+    near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
+    this.swimAttr.needsUpdate = this.farSwim.needsUpdate = true;
+  }
 }
 
 // Reef fish home: world.reef ({x, z} or an array) when one is in range, else the nearest shallow seabed.
-function findShallow(world, x, z, r) {
+function findShallow(world, x, z, r, floor) {
+  const f0 = floor ? floor[0] : -2.2, f1 = floor ? floor[1] : -12;
   const reefs = world.reef ? (Array.isArray(world.reef) ? world.reef : [world.reef]) : [];
   let best = null, bd = 150;
   for (const e of reefs) { const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; best = e; } }
@@ -1008,7 +1440,7 @@ function findShallow(world, x, z, r) {
   for (let k = 0; k < 80; k++) {
     const a = k * 2.4, d = k * 2;
     const gx = x + Math.sin(a) * d, gz = z + Math.cos(a) * d, gy = world.groundAt ? world.groundAt(gx, gz) : -8;
-    if (gy < -2.2 && gy > -12) return { x: gx, z: gz };
+    if (gy < f0 && gy > f1) return { x: gx, z: gz };
   }
   return { x, z };
 }
@@ -1017,8 +1449,9 @@ function findShallow(world, x, z, r) {
 // 5. Public API
 // ---------------------------------------------------------------------------------------------
 // Rough weight from length (kg): w = a * L^3 with a per body family.
+const WEIGHT_K = { bony: 13, shark: 6.5, cetacean: 14, turtle: 120, ray: 12, seal: 18, squid: 11 };
 export function weightOf(sp, L) {
-  const a = { bony: 13, shark: 6.5, cetacean: 14, turtle: 120, ray: 12 }[sp.family] ?? 12;
+  const a = sp.wk ?? WEIGHT_K[sp.family] ?? 12;   // per-species factor (sp.wk) for shapes far from the family norm
   return a * L * L * L;
 }
 const byDist = (a, b) => a.dist - b.dist;
@@ -1026,11 +1459,30 @@ const byDist = (a, b) => a.dist - b.dist;
 export function createSeaLife(scene, world) {
   const S = world.spawn ?? { x: 0, z: 0, heading: 0 };
   const F = { x: S.x, y: 0, z: S.z, fx: Math.sin(S.heading ?? 0), fz: Math.cos(S.heading ?? 0), ang: S.heading ?? 0,
-    speed: 0, moving: false, vx: 0, vz: 0, lx: S.x, lz: S.z };
+    speed: 0, moving: false, vx: 0, vz: 0, lx: S.x, lz: S.z, kinds: new Set() };
+  // Zone kinds at the focus and on a ring where groups get placed: a species with none of them nearby sleeps
+  // (no simulation, no draw call) until the player gets near one of its zones.
+  const RING = 140;
+  const scanKinds = () => {
+    F.kinds.clear(); F.kinds.add(zoneKindAt(F.x, F.z));
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; F.kinds.add(zoneKindAt(F.x + Math.sin(a) * RING, F.z + Math.cos(a) * RING)); }
+  };
+  scanKinds();
   const pops = SPECIES.map((sp, i) => new Population(scene, world, sp, 1000 + i * 7919, F));
-  let started = false;
+  let started = false, zoneT = 0;
+  function zoneCheck() {
+    scanKinds();
+    for (const p of pops) {
+      p.awake = p.present > 0 || p.wants(F.kinds);
+      if (!p.awake) { p.mesh.visible = false; if (p.far) p.far.visible = false; continue; }
+      for (const g of p.groups) g.offZone = !g.hidden && !p.inZone(g.hx, g.hz);
+    }
+  }
   return {
     populations: pops,
+    /** Zone kinds near the focus (from the last check) and the species currently awake, for debugging and HUDs. */
+    get zoneKinds() { return [...F.kinds]; },
+    get awakeSpecies() { return pops.filter((p) => p.awake).map((p) => p.sp.id); },
     /**
      * Animals within radius r of (x, y, z), nearest first. Each hit:
      * { species, pop, index, x, y, z, vx, vy, vz, dist, length (real metres), weight (kg), radius (visible body radius, m) }
@@ -1040,7 +1492,7 @@ export function createSeaLife(scene, world) {
       const out = [], r2 = r * r, fam = opts && opts.families;
       if (!(r > 0)) return out;
       for (const pop of pops) {
-        if (fam && !fam.includes(pop.sp.family)) continue;
+        if (!pop.awake || (fam && !fam.includes(pop.sp.family))) continue;
         for (const g of pop.groups) {
           const gr = r + g.ext + 2, gx = g.hx - x, gz = g.hz - z;
           if (gx * gx + gz * gz > gr * gr) continue;   // whole group out of range
@@ -1076,6 +1528,7 @@ export function createSeaLife(scene, world) {
       if (!(r > 0) || !Number.isFinite(x + y + z + strength)) return;
       const r2 = r * r;
       for (const pop of pops) {
+        if (!pop.awake) continue;
         const fl = pop.fl, P = pop.p, capP = pop.sp.speed[1] * 2 + 3;
         for (const g of pop.groups) {
           const gr = r + g.ext + 2, gx = g.hx - x, gz = g.hz - z;
@@ -1097,6 +1550,17 @@ export function createSeaLife(scene, world) {
         }
       }
     },
+    /**
+     * Start every group afresh around a new focus {x, z} (after a respawn, loading a save far from home, or a
+     * teleport): groups land 10 to 60 m away in the zones that suit them, as at the start of the game.
+     */
+    reset(focus) {
+      if (focus && Number.isFinite(focus.x) && Number.isFinite(focus.z)) { F.x = F.lx = focus.x; F.z = F.lz = focus.z; }
+      F.vx = F.vz = 0; F.speed = 0; F.moving = false; started = true;
+      scanKinds();
+      for (const p of pops) { for (const g of p.groups) p.place(g, F, true); p.present = 1; p.awake = true; }
+      zoneT = 0;
+    },
     /** focus: {x, z, y?}: the boat or the player. y < -1 means a diver is underwater. */
     update(dt, t, focus) {
       dt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
@@ -1108,11 +1572,16 @@ export function createSeaLife(scene, world) {
           else { const k = lerpK(2, dt); F.vx += (mx / dt - F.vx) * k; F.vz += (mz / dt - F.vz) * k; }
         }
         F.x = focus.x; F.z = focus.z; F.lx = focus.x; F.lz = focus.z;
-        if (!started) { started = true; for (const p of pops) for (const g of p.groups) p.place(g, F, true); }   // start around the real focus
+        if (!started) {   // start around the real focus
+          started = true; scanKinds();
+          for (const p of pops) for (const g of p.groups) p.place(g, F, true);
+          zoneT = 0;
+        }
         F.speed = Math.hypot(F.vx, F.vz); F.moving = F.speed > 0.4;
         if (F.moving) { F.ang = Math.atan2(F.vx, F.vz); F.fx = F.vx / F.speed; F.fz = F.vz / F.speed; }
       }
-      for (const p of pops) p.update(dt, t, F);
+      if ((zoneT -= dt) <= 0) { zoneT = 1.5; zoneCheck(); }
+      for (const p of pops) if (p.awake) p.update(dt, t, F);
     },
   };
 }

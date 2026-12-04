@@ -4,6 +4,9 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { planReef, buildReef } from './reef.js';
+import { ISLANDS } from './atlas.js';
+import { createField, createTerrainTiles } from './terrain.js';
+import { createChunkedInstances } from './lod.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -126,43 +129,7 @@ function paint(x, z, h, ny, out) {
   out.multiplyScalar(1 + 0.04 * n2);
 }
 
-function buildTerrain() {
-  const n = GRID + 1, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), cs = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const u = (i / GRID) * 2 - 1; cs[i] = HALF * (WARP * u + (1 - WARP) * u * u * u); }
-  for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++, p += 3) { pos[p] = cs[i]; pos[p + 2] = cs[j]; pos[p + 1] = terrainAt(cs[i], cs[j]); }
-  const idx = new Uint32Array(GRID * GRID * 6);
-  for (let j = 0, k = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-    if ((i + j) & 1) { idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d; }
-    else { idx[k++] = a; idx[k++] = c; idx[k++] = d; idx[k++] = a; idx[k++] = d; idx[k++] = b; }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
-  const nor = g.attributes.normal.array, out = new THREE.Color();
-  for (let v = 0; v < n * n; v++) { paint(pos[v * 3], pos[v * 3 + 2], pos[v * 3 + 1], nor[v * 3 + 1], out); col[v * 3] = out.r; col[v * 3 + 1] = out.g; col[v * 3 + 2] = out.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, makeToonMaterial({ vertexColors: true, key: 'tw-terrain' }));
-  m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false;
-  // Shadow caster: only the island and the reef cast shadows (the open seabed is flat enough that casting is wasted work).
-  // It shares the terrain's vertex buffers, has its own small index, and draws nothing in the colour pass.
-  const keep = [];
-  for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-    const hmax = Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]);
-    if (hmax > -0.4 || (hmax > -9 && reefMask((pos[a * 3] + pos[d * 3]) / 2, (pos[a * 3 + 2] + pos[d * 3 + 2]) / 2) > 0.25)) {
-      const k = (j * GRID + i) * 6; for (let q = 0; q < 6; q++) keep.push(idx[k + q]);
-    }
-  }
-  const cg = new THREE.BufferGeometry();
-  cg.setAttribute('position', g.attributes.position); cg.setAttribute('normal', g.attributes.normal);
-  cg.setIndex(new THREE.BufferAttribute(Uint32Array.from(keep), 1));
-  const cm = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-  cm.castShadow = true; cm.receiveShadow = false; cm.frustumCulled = false; cm.name = 'terrain-shadow-caster'; cm.renderOrder = -10;
-  const grp = new THREE.Group(); grp.name = 'terrain'; grp.add(m, cm);
-  return grp;
-}
+// The home terrain mesh is drawn by the streamed tiles (terrain.js), using terrainAt and paint() above.
 
 // ---------- geometry building helpers ----------
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3();
@@ -363,7 +330,7 @@ function buildProps(spots) {
   spots.palms = trees;
   for (let i = 0, n = 0; i < 4000 && n < 40; i++) {
     const a = rng() * TAU, r = rng() * 56, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
-    if (h < 1.6 || !ok(x, z) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.2)) continue; n++; addBush(b, rng, x, h, z, 0.8 + rng() * 0.7);
+    if (h < 1.6 || !ok(x, z) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.2)) continue; n++; const bs = 0.8 + rng() * 0.7; addBush(b, rng, x, h, z, bs); obs.push({ x, z, r: 0.75 * bs, bush: true });
   }
   for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3, r = 2 + (i % 3) * 3, x = Math.sin(a) * r, z = 6 + Math.cos(a) * r; addBoulder(b, rng, x, groundAt(x, z) - 0.3, z, 1.3 + (i % 4) * 0.7, obs); }
   for (let i = 0, n = 0; i < 4000 && n < 16; i++) {
@@ -387,27 +354,45 @@ function buildProps(spots) {
         transformed.z += cos(twPh * 0.9) * aSway * 0.5;`);
     },
   });
-  const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh;
+  // Frustum-culled on a padded bounding sphere (the sway moves vertices < 1 m), so it is not drawn, nor shadow-cast, from far away.
+  g.computeBoundingSphere(); g.boundingSphere.radius += 2;
+  const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; return mesh;
 }
 
 // ---------- underwater scenery geometry ----------
 const gray = (v) => new THREE.Color().setRGB(v, v, v);
 // Coral, sponges, anemones and reef rock live in reef.js.
-function seagrassClump() {
-  const b = new Builder(10), r = b.rng, dark = C('#3b8a52'), light = C('#a9e47c'), tc = new THREE.Color();
+// lo = the far version (drawn beyond ~30 m): the same blades in the same places, fewer segments, one-sided (the
+// material is double-sided), about an eighth of the triangles. The blade layout stream skips what the near version's
+// per-triangle jitter consumed, so both versions place every blade identically.
+function flatStrip(c, side, hw) { // two triangles per segment
+  const pos = [], idx = [];
+  for (let i = 0; i < c.length; i++) {
+    const w = hw[i], sv = side[i] || side[0];
+    pos.push(c[i].x - sv.x * w, c[i].y - sv.y * w, c[i].z - sv.z * w, c[i].x + sv.x * w, c[i].y + sv.y * w, c[i].z + sv.z * w);
+    if (i) { const a = (i - 1) * 2, b = i * 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+function seagrassClump(lo = false) {
+  const b = new Builder(lo ? 110 : 10), r = lo ? mulberry(10) : b.rng, dark = C('#3b8a52'), light = C('#a9e47c'), tc = new THREE.Color();
   for (let i = 0; i < 9; i++) {
     const a = r() * TAU, d = r() * 0.4, yaw = r() * TAU, h = 0.55 + r() * 0.55, lx = (r() - 0.5) * 0.7, lz = (r() - 0.5) * 0.7, c = [], sd = [], hw = [];
-    for (let j = 0; j <= 4; j++) { const s = j / 4; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.055 * (1 - s * 0.85)); }
-    b.add(ribbonGeo(c, sd, hw, 0), null, (v) => lerpC(dark, light, v.y / 0.9, tc), { double: true, jitter: 0.12 });
+    const S = lo ? 2 : 4;
+    for (let j = 0; j <= S; j++) { const s = j / S; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.055 * (1 - s * 0.85)); }
+    if (lo) { for (let k = 0; k < 16; k++) r(); b.add(flatStrip(c, sd, hw), null, (v) => lerpC(dark, light, v.y / 0.9, tc), { jitter: 0.12 }); }
+    else b.add(ribbonGeo(c, sd, hw, 0), null, (v) => lerpC(dark, light, v.y / 0.9, tc), { double: true, jitter: 0.12 });
   }
   return b.geometry();
 }
-function kelpPlant() {
-  const b = new Builder(12), r = b.rng, dark = C('#6c8a3c'), light = C('#d6c24f'), tc = new THREE.Color(), H = 5;
+function kelpPlant(lo = false) {
+  const b = new Builder(lo ? 112 : 12), r = lo ? mulberry(12) : b.rng, dark = C('#6c8a3c'), light = C('#d6c24f'), tc = new THREE.Color(), H = 5;
+  const keep = lo ? [0, 2, 4, 6, 8, 9] : null;
   for (let i = 0; i < 3; i++) {
     const a = r() * TAU, yaw = r() * TAU, c = [], sd = [], hw = [], bx = Math.sin(a) * 0.3, bz = Math.cos(a) * 0.3, lean = (r() - 0.5) * 0.8;
-    for (let j = 0; j <= 9; j++) { const s = j / 9; c.push(new V3(bx + lean * s * s, s * H, bz + Math.sin(s * 5 + i) * 0.1)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push((0.04 + 0.34 * Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.95)) * (j & 1 ? 0.7 : 1)) * (s < 0.15 ? 0.3 : 1)); }
-    b.add(ribbonGeo(c, sd, hw, 0.15), null, (v) => lerpC(dark, light, v.y / H, tc), { double: true, jitter: 0.1 });
+    for (let j = 0; j <= 9; j++) { if (keep && !keep.includes(j)) continue; const s = j / 9; c.push(new V3(bx + lean * s * s, s * H, bz + Math.sin(s * 5 + i) * 0.1)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push((0.04 + 0.34 * Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.95)) * (j & 1 ? 0.7 : 1)) * (s < 0.15 ? 0.3 : 1) * (lo ? 0.92 : 1)); }
+    if (lo) { for (let k = 0; k < 36; k++) r(); b.add(flatStrip(c, sd, hw), null, (v) => lerpC(dark, light, v.y / H, tc), { jitter: 0.1 }); }
+    else b.add(ribbonGeo(c, sd, hw, 0.15), null, (v) => lerpC(dark, light, v.y / H, tc), { double: true, jitter: 0.1 });
   }
   return b.geometry();
 }
@@ -492,6 +477,16 @@ function instanced(geo, material, items, { cast = true } = {}) {
   im.count = items.length; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
   im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); return im;
 }
+// Same placement as instanced(), split into cells with distance thinning and a far geometry (lod.js).
+function chunked(geo, material, items, opts) {
+  const matrices = [], colors = [];
+  for (const it of items) {
+    _e.set(it.tilt || 0, it.ry || 0, it.tz || 0, 'YXZ'); _q.setFromEuler(_e);
+    matrices.push(new THREE.Matrix4().compose(_p.set(it.x, it.y - (it.sink ?? 0.08) * it.s, it.z), _q, _s.set(it.s * (it.sx || 1), it.s * (it.sy || 1), it.s * (it.sx || 1))));
+    colors.push(it.c || null);
+  }
+  return createChunkedInstances({ geo, material, matrices, colors: colors.some(Boolean) ? colors : null, ...opts });
+}
 function swayMaterial(key, amp, speed, opts = {}) {
   return makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key, onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -503,8 +498,11 @@ function swayMaterial(key, amp, speed, opts = {}) {
 }
 const pick = (rng, arr) => arr[(rng() * arr.length) | 0];
 
-export function createWorld(scene) {
+// createWorld(scene, { kinds, shore }): kinds = { [kind]: islands/<kind>.js module } (missing kinds use terrain.js
+// fallback shapes and no dressing), shore = shore.js helpers handed to island builders.
+export function createWorld(scene, opts = {}) {
   const rng = mulberry(2024), root = new THREE.Group(); root.name = 'world'; scene.add(root);
+  const kinds = opts.kinds || {};
   REEF_PLAN = null;
   // wreck site: walk out from the reef centre until the drop-off reaches ~13.5 m, then lay the hull along the contour
   for (let d = 30; d < 300; d += 1) { const x = REEF.x + WRECK_DIR.x * d, z = REEF.z + WRECK_DIR.z * d; if (baseHeight(x, z) < -13.5) { wreck.x = x; wreck.z = z; break; } }
@@ -512,7 +510,10 @@ export function createWorld(scene) {
   { const gx = baseHeight(wreck.x + 2, wreck.z) - baseHeight(wreck.x - 2, wreck.z), gz = baseHeight(wreck.x, wreck.z + 2) - baseHeight(wreck.x, wreck.z - 2); wreck.heading = Math.atan2(-gz, gx); }
   REEF_PLAN = planReef({ REEF, wreck, baseHeight, reefMask });   // after the wreck is sited, so it stays where it was
 
-  root.add(buildTerrain());
+  // The whole 16 km sea: home terrain exactly as before inside 480 m, atlas islands and zone floors beyond (terrain.js).
+  const field = createField({ kinds, home: { mesh: terrainAt, solid: (x, z, h) => (REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h), paint, r0: 480, r1: 760 } });
+  const terrainMat = makeToonMaterial({ vertexColors: true, key: 'tw-terrain' });
+  const tiles = createTerrainTiles({ field, material: terrainMat, parent: root });
 
   // island layout
   const dockX = 0.5; let zroot = -8; while (groundAt(dockX, zroot) > 0.7) zroot -= 0.5;
@@ -537,29 +538,65 @@ export function createWorld(scene) {
   const wide = { x: 0, z: -20, rx: 300, rz: 290 };
   const wr = { x: wreck.x, z: wreck.z, rx: 13, rz: 13 };
   const add = (mesh) => { root.add(mesh); return mesh; };
+  const scenery = [];   // chunked instanced scenery (lod.js): updated with the focus every frame
   // the reef: rock heads, arch, cave, wall ledges and ~20 kinds of coral and reef dwellers (reef.js)
   const reef = buildReef(REEF_PLAN, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx });
   root.add(reef.group);
   const rockCols = ['#8a8f99', '#9a9488', '#767f8c', '#a89c8a', '#6e7a80'].map(C);
   const rocks = scatter(380, rng, wide, (x, z, h) => { const d = -h, m = reefMask(x, z); if (d < 0.4 || d > 24 || nearDock(x, z) || rng() > 0.12 + m * 0.25) return null; return { ry: rng() * 6, s: 0.4 + Math.pow(rng(), 3) * 2.4 * (0.6 + m), sy: 0.6 + rng() * 0.5, c: pick(rng, rockCols), sink: 0.3 }; }, 140)
     .concat(scatter(100, rng, wr, (x, z) => ({ ry: rng() * 6, s: 0.3 + rng() * 0.8, sy: 0.7, c: pick(rng, rockCols), sink: 0.3 })));
-  add(instanced(new Builder(31).add(blobGeo(1, 0.3, 3.3, -0.4), null, (v) => lerpC(gray(0.78), gray(1.1), v.y * 0.7 + 0.3, _o)).geometry(), solid, rocks));
-  add(instanced(shellGeo(), solid, scatter(300, rng, { x: 0, z: -10, rx: 180, rz: 180 }, (x, z, h) => { if (h > 0.6 || h < -3.6 || nearDock(x, z) || rng() > 0.35) return null; return { ry: rng() * 6, s: 0.22 + rng() * 0.2, c: pick(rng, [C('#fff0e0'), C('#ffc9b0'), C('#f7a8c0'), C('#ffd9a0'), C('#e6d8ff')]), sink: 0.0, tilt: (rng() - 0.5) * 0.4 }; }, 200), { cast: false }));
-  add(instanced(starGeo(), solid, scatter(130, rng, { x: 20, z: -40, rx: 200, rz: 200 }, (x, z, h) => { const d = -h; if (d < 0.8 || d > 7 || nearDock(x, z) || rng() > 0.2 + reefMask(x, z)) return null; return { ry: rng() * 6, s: 0.8 + rng() * 0.7, c: pick(rng, [C('#ff7a3c'), C('#ff5d5d'), C('#ffb347'), C('#ff8fb0')]), sink: 0.0 }; }, 200), { cast: false }));
+  scenery.push(chunked(new Builder(31).add(blobGeo(1, 0.3, 3.3, -0.4), null, (v) => lerpC(gray(0.78), gray(1.1), v.y * 0.7 + 0.3, _o)).geometry(), solid, rocks,
+    { name: 'scn-rocks', cast: true, cell: 80, fullD: 260, farD: 260, yRange: [-1, 3] }));
+  scenery.push(chunked(shellGeo(), solid, scatter(300, rng, { x: 0, z: -10, rx: 180, rz: 180 }, (x, z, h) => { if (h > 0.6 || h < -3.6 || nearDock(x, z) || rng() > 0.35) return null; return { ry: rng() * 6, s: 0.22 + rng() * 0.2, c: pick(rng, [C('#fff0e0'), C('#ffc9b0'), C('#f7a8c0'), C('#ffd9a0'), C('#e6d8ff')]), sink: 0.0, tilt: (rng() - 0.5) * 0.4 }; }, 200),
+    { name: 'scn-shells', cast: false, cell: 60, fullD: 50, farD: 110, minK: 0.4, yRange: [0, 0.3] }));
+  scenery.push(chunked(starGeo(), solid, scatter(130, rng, { x: 20, z: -40, rx: 200, rz: 200 }, (x, z, h) => { const d = -h; if (d < 0.8 || d > 7 || nearDock(x, z) || rng() > 0.2 + reefMask(x, z)) return null; return { ry: rng() * 6, s: 0.8 + rng() * 0.7, c: pick(rng, [C('#ff7a3c'), C('#ff5d5d'), C('#ffb347'), C('#ff8fb0')]), sink: 0.0 }; }, 200),
+    { name: 'scn-stars', cast: false, cell: 60, fullD: 60, farD: 130, minK: 0.5, yRange: [0, 0.3] }));
   const sgItems = scatter(5200, rng, { x: 0, z: -20, rx: 270, rz: 270 }, (x, z, h) => { const d = -h, m = seagrassMask(x, z); if (d < 1.3 || d > 7 || nearDock(x, z) || m < 0.18 || rng() > m * 1.3) return null; return { ry: rng() * 6, s: 0.8 + rng() * 1.0, sy: 0.7 + rng() * 0.8, sink: 0.05, c: lerpC(C('#d8f0d0'), C('#ffffff'), rng()) }; }, 40);
-  add(instanced(seagrassClump(), swayMaterial('tw-grass', 0.09, 1.7), sgItems, { cast: false }));
+  scenery.push(chunked(seagrassClump(), swayMaterial('tw-grass', 0.09, 1.7), sgItems,
+    { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 36, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
   const kelpItems = scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
-  add(instanced(kelpPlant(), swayMaterial('tw-kelp', 0.028, 1.1), kelpItems, { cast: false }));
+  scenery.push(chunked(kelpPlant(), swayMaterial('tw-kelp', 0.028, 1.1), kelpItems,
+    { name: 'scn-kelp', lodGeo: kelpPlant(true), cast: false, cell: 32, fullD: 80, lodD: 34, farD: 240, minK: 0.6, yRange: [0, 7] }));
+  for (const sc of scenery) add(sc.group);
 
   const wm = new THREE.Mesh(buildWreck(), solid2); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(wm);
 
   // spawn: ~45 m off the end of the dock, heading along the island (east)
   const spawn = { x: dock.x - 3, z: dock.zend - 45, heading: 1.15 };
+
+  // ---------- islands: records, streaming of B's builders, colliders and walk surfaces ----------
+  const homeWalk = deck.segments.map((s) => ({ x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1, y: deck.y }));
+  const records = ISLANDS.map((I) => ({ id: I.id, name: I.name, kind: I.kind, x: I.x, z: I.z, r: I.r, loaded: I.kind === 'home', landmarks: [], docks: [] }));
+  const homeRec = records.find((r) => r.kind === 'home');
+  if (homeRec) {
+    homeRec.landmarks.push({ x: hut.x, y: groundAt(hut.x, hut.z) + 3, z: hut.z, name: 'Hut' }, { x: dock.x, y: deck.y, z: dock.zend, name: 'Dock' });
+    homeRec.docks.push({ x: dock.x + 0.8, z: dock.zend + 1.5, y: deck.y, heading: Math.PI });
+  }
+  const islands = new Islands({ root, records, kinds, field, shore: opts.shore || null });
+  // The home island's new dressing (islands/home.js build, run once, synchronously).
+  if (kinds.home && typeof kinds.home.build === 'function') {
+    const res = islands.runNow(ISLANDS.find((I) => I.kind === 'home'));
+    if (res) {
+      if (res.group) root.add(res.group);
+      for (const o of res.obstacles || []) spots.obstacles.push(o);
+      for (const b of res.boxes || []) spots.boxes.push(b);
+      for (const w of res.walk || []) homeWalk.push(w);
+      if (homeRec) { homeRec.landmarks.push(...(res.landmarks || [])); homeRec.docks.push(...(res.docks || [])); }
+      islands.homeRes = res;
+    }
+  }
+  tiles.prime(spawn);
+
   let lastT = 0;
+  const _focus = { x: spawn.x, y: 0, z: spawn.z };
   const api = {
-    spawn, groundAt, update(t, focus) {
+    spawn, groundAt: field.groundAt, update(t, focus) {
       const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2;
       const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t; reef.update(dt, focus);   // focus = the diver when on foot
+      if (focus) { _focus.x = focus.x; _focus.y = focus.y ?? 0; _focus.z = focus.z; }
+      for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
+      tiles.update(_focus, api.tileBudgetMs);
+      islands.update(dt, t, _focus);
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },
@@ -567,13 +604,168 @@ export function createWorld(scene) {
     // Walking-character data. obstacles: circles {x,z,r} (palm trunks, boulders, campfire, dock bollards, barrel, rack posts).
     // boxes: oriented rectangles {x,z,hw,hd,rot} (hut body + porch, crates, rowboat); rot is the rotation about +Y in three.js
     // convention, so local x = (cos rot, -sin rot) and local z = (sin rot, cos rot) in world (x,z). hw is the half extent along local x.
+    // These two arrays hold the HOME island only; obstaclesNear / boxesNear cover every loaded island.
     obstacles: spots.obstacles, boxes: spots.boxes,
     // Exact dock deck top height and extents; `segments` lists the exact rectangles (narrow walkway + wider head).
     dockDeck: { x0: deck.x0, x1: deck.x1, z0: deck.z0, z1: deck.z1, y: deck.y, segments: deck.segments },
-    // Standing surface height: the dock deck top where on the dock, otherwise the terrain.
     // Reef (reef.js): anchors for reef life, 3D rock the height field cannot hold (arch, cave, ledges, overhangs) and stats.
     reefAnchors: reef.anchors, reefColliders: reef.colliders, reefCollide: reef.collide, reefStats: reef.stats, reefApi: reef,
-    walkHeight(x, z) { for (const s of deck.segments) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return deck.y; return groundAt(x, z); },
+    // Standing surface height: a dock or deck top where on one (home or any loaded island), otherwise the terrain.
+    walkHeight(x, z) {
+      for (let i = 0; i < homeWalk.length; i++) { const s = homeWalk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
+      const y = islands.walkAt(x, z);
+      return y != null ? y : field.groundAt(x, z);
+    },
+    // Phase 3: every atlas island ({ id, name, kind, x, z, r, loaded, landmarks, docks }) and the streaming hooks.
+    islands: records,
+    /** Circles {x,z,r} within r of (x, z) from home and every loaded island. Returns a shared array (valid until the next call). */
+    obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, spots.obstacles),
+    /** Oriented boxes {x,z,hw,hd,rot} near (x, z), same rules as obstaclesNear. */
+    boxesNear: (x, z, r) => islands.near('boxes', x, z, r, spots.boxes),
+    /** fn(record) when an island's full detail has loaded (called at once for islands already loaded, i.e. home). */
+    onIslandLoad(fn) { islands.loadFns.push(fn); for (const r of records) if (r.loaded) fn(r); return () => { const i = islands.loadFns.indexOf(fn); if (i >= 0) islands.loadFns.splice(i, 1); }; },
+    /** fn(record) when an island's full detail is disposed (you sailed away). */
+    onIslandUnload(fn) { islands.unloadFns.push(fn); return () => { const i = islands.unloadFns.indexOf(fn); if (i >= 0) islands.unloadFns.splice(i, 1); }; },
+    /** Sea floor or land height without islands' fine detail: terrain.js field (meshHeight, seabed, islandAt). */
+    field,
+    /** Lengthen the haze above water so islands show a few km off; call every frame after sky.update. */
+    extendView(scene, camera, look) { extendView(scene, camera, look, api.viewStretch); },
+    viewStretch: VIEW_STRETCH,   // weather may lower it (1 = sky.js haze as is)
+    tileBudgetMs: 4, islandBudgetMs: 6,
+    get stats() { return { tiles: tiles.stats, islands: islands.stats }; },
+    _tiles: tiles, _islands: islands,
   };
+  islands.budget = () => api.islandBudgetMs;
   return api;
+}
+
+// ---------- view distance above water ----------
+// sky.js sets a short haze for the home waters (about 800 m). At the surface we stretch it so islands read on the horizon
+// a few km away; underwater (or in the dive view) it stays exactly as sky.js set it.
+export const VIEW_STRETCH = 4.2;
+function extendView(scene, camera, look, k) {
+  const fog = scene.fog; if (!fog || !fog.isFog) return;
+  if (camera.position.y < 0.2 || SHARED.diveMix.value > 0.5) return;
+  fog.far = fog.near + (fog.far - fog.near) * k;
+  if (look) { look.fogNear.value = fog.near; look.fogFar.value = fog.far; }
+  if (camera.far < fog.far + 400) { camera.far = fog.far + 1500; camera.updateProjectionMatrix(); }
+}
+
+// ---------- island streaming ----------
+const LOAD_AT = 1200, UNLOAD_AT = 1500, CELL = 16;
+class Islands {
+  constructor({ root, records, kinds, field, shore }) {
+    this.root = root; this.kinds = kinds; this.field = field; this.shore = shore;
+    this.group = new THREE.Group(); this.group.name = 'islands'; root.add(this.group);
+    this.loadFns = []; this.unloadFns = []; this.budget = () => 6;
+    this.stats = { loaded: 0, loading: null, maxChunkMs: 0, lastLoadMs: 0, chunks: 0 };
+    this.list = ISLANDS.filter((I) => I.kind !== 'home').map((I) => ({ I, rec: records.find((r) => r.id === I.id), mod: kinds[I.kind] || null, state: 'far', gen: null, res: null, far: null, grid: null, t0: 0 }));
+    this.out = { obstacles: [], boxes: [] };
+  }
+  ctx(I) {
+    return { groundAt: this.field.groundAt, makeToonMaterial, THREE, rng: mulberry((I.seed || 1) * 7919 + 13), shore: this.shore,
+      budget: { ms: 6, farTris: 4000, nearTris: 250000 } };
+  }
+  runNow(I) { // build synchronously (home); a generator is drained
+    try {
+      const r = this.kinds[I.kind].build(I, this.ctx(I));
+      if (r && typeof r.next === 'function') { let s; do { s = r.next(); } while (!s.done); return s.value; }
+      return r;
+    } catch (e) { console.warn(`Island ${I.id}: build failed (${e.message})`); return null; }
+  }
+  update(dt, t, f) {
+    const budget = this.budget();
+    for (const E of this.list) {
+      const de = Math.hypot(f.x - E.I.x, f.z - E.I.z) - E.I.r;
+      if (E.state === 'far' && de < LOAD_AT && E.mod && typeof E.mod.build === 'function' && !this.stats.loading) this.start(E);
+      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E);
+      // far version: B's optional buildFar(I, ctx), made once when the island first comes within view
+      if (!E.far && E.mod && typeof E.mod.buildFar === 'function' && de < 7000) {
+        try { E.far = E.mod.buildFar(E.I, this.ctx(E.I)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
+      }
+      const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
+      if (farObj) farObj.visible = !showNear;
+      if (E.state === 'loaded') {
+        if (E.res.group) E.res.group.visible = showNear || !(farObj || E.res.far);
+        if (E.res.far) E.res.far.visible = !showNear && !farObj;
+        if (E.res.update) E.res.update(dt, t, f);
+      }
+    }
+    const L = this.list.find((E) => E.state === 'loading');
+    if (L) this.step(L, budget);
+  }
+  start(E) {
+    E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
+    try {
+      const r = E.mod.build(E.I, this.ctx(E.I));
+      if (r && typeof r.next === 'function') E.gen = r; else this.finish(E, r);
+    } catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.state = 'failed'; this.stats.loading = null; }
+  }
+  step(E, budget) {
+    const t0 = performance.now();
+    try {
+      while (E.gen && performance.now() - t0 < budget) {
+        const c0 = performance.now(), s = E.gen.next(), cm = performance.now() - c0;
+        this.stats.chunks++; if (cm > this.stats.maxChunkMs) this.stats.maxChunkMs = cm;
+        if (s.done) { E.gen = null; this.finish(E, s.value); }
+      }
+    } catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.gen = null; E.state = 'failed'; this.stats.loading = null; }
+  }
+  finish(E, res) {
+    this.stats.loading = null; this.stats.lastLoadMs = performance.now() - E.t0;
+    if (!res) { E.state = 'failed'; return; }
+    E.res = res; E.state = 'loaded'; this.stats.loaded++;
+    if (res.group) this.group.add(res.group);
+    if (res.far && !res.far.parent) this.group.add(res.far);
+    if (res.far) hideFarLand(res.far);
+    E.grid = { obstacles: gridOf(res.obstacles || [], (o) => o.r), boxes: gridOf(res.boxes || [], (b) => Math.hypot(b.hw, b.hd)) };
+    E.walk = res.walk || [];
+    E.rec.loaded = true; E.rec.landmarks = res.landmarks || []; E.rec.docks = res.docks || [];
+    for (const fn of this.loadFns) fn(E.rec);
+  }
+  unload(E) {
+    if (E.state === 'loading') { E.gen = null; this.stats.loading = null; }
+    if (E.res) {
+      if (E.res.group) this.group.remove(E.res.group);
+      if (E.res.far && E.res.far.parent === this.group) this.group.remove(E.res.far);
+      try { E.res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); }
+      this.stats.loaded--;
+    }
+    const was = E.rec.loaded;
+    E.res = null; E.grid = null; E.walk = null; E.state = 'far'; E.rec.loaded = false;
+    if (was) for (const fn of this.unloadFns) fn(E.rec);
+  }
+  walkAt(x, z) {
+    for (const E of this.list) {
+      if (!E.walk || !E.walk.length) continue;
+      for (let i = 0; i < E.walk.length; i++) { const s = E.walk[i]; if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y; }
+    }
+    return null;
+  }
+  near(key, x, z, r, home) {
+    const out = this.out[key]; out.length = 0;
+    for (let i = 0; i < home.length; i++) { const o = home[i], rr = r + (o.r ?? Math.hypot(o.hw, o.hd)); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); }
+    for (const E of this.list) {
+      const G = E.grid && E.grid[key]; if (!G || !G.count) continue;
+      const reach = r + G.maxR;
+      if (x + reach < G.x0 || x - reach > G.x1 || z + reach < G.z0 || z - reach > G.z1) continue;
+      const i0 = Math.floor((x - reach) / CELL), i1 = Math.floor((x + reach) / CELL), j0 = Math.floor((z - reach) / CELL), j1 = Math.floor((z + reach) / CELL);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const cell = G.cells.get(i * 4096 + j); if (!cell) continue;
+        for (let k = 0; k < cell.length; k++) { const o = cell[k], rr = r + G.rad(o); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); }
+      }
+    }
+    return out;
+  }
+}
+// The streamed terrain tiles already draw every island's land at every distance; keep B's far surf and props only.
+function hideFarLand(o) { const fl = o && o.getObjectByName && o.getObjectByName('far-land'); if (fl) fl.visible = false; }
+function gridOf(items, rad) { // spatial hash by the item centre (16 m cells); queries widen by the largest radius
+  const cells = new Map(); let maxR = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const o of items) {
+    const k = Math.floor(o.x / CELL) * 4096 + Math.floor(o.z / CELL);
+    let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(o);
+    maxR = Math.max(maxR, rad(o)); x0 = Math.min(x0, o.x); x1 = Math.max(x1, o.x); z0 = Math.min(z0, o.z); z1 = Math.max(z1, o.z);
+  }
+  return { cells, maxR, x0, x1, z0, z1, rad, count: items.length };
 }

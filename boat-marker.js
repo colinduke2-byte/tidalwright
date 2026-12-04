@@ -6,6 +6,7 @@
 // Rules: shown only on foot (walk, swim, dive) and more than about 12 m from the boat. Hidden aboard and when close,
 // fades in and out smoothly, dims while a spear is being aimed or a line is out, and allocates nothing per frame.
 import * as THREE from 'three';
+import { SHARED } from './shared.js';
 
 const CREAM = '#fff0c8';
 const AHEAD = '#ffd27a';
@@ -127,7 +128,8 @@ export function createBoatMarker({ scene, camera, boat, player }) {
     fade += (target - fade) * Math.min(1, dt * 4);
     // dim while the player is aiming a spear or has a line out, so the arrow never competes with it
     const busy = (player.charge || 0) > 0 || !!(player.mouse && player.mouse.held);
-    dim += ((busy ? 0.3 : 1) - dim) * Math.min(1, dt * 5);
+    // (dive camera, agent I: seen from under water the flat arrows sit right in the view, so they stay faint there)
+    dim += ((busy ? 0.3 : SHARED.uw.value.x > 0.5 ? 0.4 : 1) - dim) * Math.min(1, dt * 5);
     debug.dist = dist; debug.fade = fade; debug.aboard = ab;
 
     if (fade < 0.01) {

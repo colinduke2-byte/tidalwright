@@ -1,0 +1,125 @@
+// Lantern Cays: five tiny sand cays strung along a long, bright sandbar (about 1 m of water over it, so a boat can
+// cross), sharks patrolling the drop-off at its edge, and the ruin of an old lighthouse on the biggest cay. A small
+// jetty on the second cay faces home.
+import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
+import * as THREE from 'three';
+import * as S from '../shore.js';
+
+const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
+const drop = profile([[0, -1.15], [10, -3], [40, -9.5], [120, -22], [260, -40]]);
+const CAYS = [ // along the bar (m), across, half-length, half-width, height
+  { u: -250, v: 6, a: 30, b: 17, h: 1.5 }, { u: -128, v: -4, a: 44, b: 24, h: 2.0 }, { u: -2, v: 3, a: 62, b: 33, h: 2.7 },
+  { u: 118, v: -6, a: 38, b: 20, h: 1.8 }, { u: 238, v: 2, a: 26, b: 15, h: 1.4 },
+];
+
+export function shape(I) {
+  const R = I.r * 1.6;
+  const local = (x, z, o) => { const dx = x - I.x, dz = z - I.z; o.u = dx * CR + dz * SR; o.v = -dx * SR + dz * CR - 22 * Math.sin(o.u / 190); return o; };
+  const width = (u) => 58 * Math.sqrt(Math.max(0, 1 - (u / 345) ** 2)) + 6 * N(u * 0.02, 3.7);
+  const _l = {};
+  function height(x, z) {
+    const dx = x - I.x, dz = z - I.z, d2 = dx * dx + dz * dz; if (d2 > R * R) return null;
+    const L = local(x, z, _l), w = width(L.u), e = Math.abs(L.v) - w;
+    let h = e < 0 ? -1.15 + 0.18 * N(x * 0.04, z * 0.04) + 0.06 * Math.sin(L.u * 1.1 + L.v * 0.3) : drop(e) + 0.6 * N(x * 0.03 + 4, z * 0.03) * sm(5, 30, e);
+    if (Math.abs(L.v) < 60) for (const c of CAYS) {
+      const du = (L.u - c.u) / c.a; if (du * du > 2.2) continue;
+      const dv = (L.v - c.v) / c.b, m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + c.u, z * 0.05);
+      if (m > -0.3) { const land = -1.15 + (c.h + 1.15) * Math.pow(sm(-0.1, 0.8, m), 0.8) + 0.25 * fbm(x * 0.08, z * 0.08, 2) * sm(0.3, 0.8, m); if (land > h) h = land; }
+    }
+    return edgeBlend(h, Math.sqrt(d2), I.r, -44);
+  }
+  const paint = S.makePainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', sandTop: 1.35, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
+  function color(x, z, h, ny, out) {
+    paint(x, z, h, ny, out);
+    if (h < -2 && h > -12) { const L = local(x, z, _l); if (Math.abs(L.v) > width(L.u)) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
+    return out;
+  }
+  return { height, color, toWorld: (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR] };
+}
+
+function lighthouse(b, rng, x, y, z) { // octagonal stone tower, top fallen in, rubble around, keeper's cottage walls
+  const stone = S.C('#e9e2d2'), stoneD = S.C('#c9c0ae'), red = S.C('#b5523f'), dark = S.C('#5a5550'), tc = S.C('#ffffff');
+  const H = 15, rows = 14;
+  for (let r = 0; r < rows; r++) {
+    const y0 = y - 0.5 + r * (H / rows), rad = 3.0 - r * 0.09, broken = r >= rows - 3;
+    for (let k = 0; k < 8; k++) {
+      if (broken && (k + r) % 3 === 0) continue;                               // gaps where the top has fallen in
+      if (r === 3 && k === 2) continue;                                          // doorway
+      if ((r === 7 || r === 10) && k === 5) continue;                            // windows
+      const a = (k / 8) * TAU, c = r === 9 || r === 10 ? red : (r + k) % 4 === 0 ? stoneD : stone;
+      S.box(b, x + Math.sin(a) * rad, y0 + H / rows / 2, z + Math.cos(a) * rad, rad * 0.8, H / rows * 0.98, 0.5, tc.copy(c).multiplyScalar(0.92 + rng() * 0.12).clone(), a, 0, 0, { jitter: 0.05 });
+    }
+  }
+  S.cyl(b, x, y - 0.6, z, 3.6, 0.9, stoneD);                                    // plinth
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; S.box(b, x + Math.sin(a) * 2.6, y + H - 0.6, z + Math.cos(a) * 2.6, 0.12, 1.6, 0.12, dark, a, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5); }   // bent railing posts
+  for (let i = 0; i < 26; i++) { const a = rng() * TAU, d = 3.8 + rng() * 6, s = 0.25 + rng() * 0.45; S.box(b, x + Math.sin(a) * d, y + s * 0.3, z + Math.cos(a) * d, s * 1.6, s, s, rng() < 0.2 ? red : stone, rng() * 3, rng() * 0.5, rng() * 0.5); }
+  // keeper's cottage: low broken walls
+  const cx = x + 8.5, cz = z + 2, walls = [[0, -2.5, 6, 0.4, 1.4], [0, 2.5, 6, 0.4, 0.9], [-3, 0, 0.4, 5, 1.6], [3, 0, 0.4, 5, 0.7]];
+  for (const [lx, lz, sx, sz, hh] of walls) S.box(b, cx + lx, y + hh / 2 - 0.2, cz + lz, sx, hh, sz, stoneD, 0, 0, 0, { jitter: 0.08 });
+  return { tower: { x, z, r: 3.4 }, cottage: { x: cx, z: cz } };
+}
+
+export function* build(I, ctx) {
+  const shp = shape(I), H = shp.height;
+  const K = yield* S.beginIsland(I, shp, ctx, { extent: 360, cell: 2 });
+  const { sc, rng, obstacles } = K;
+  // lighthouse on the big middle cay, a little off its crown
+  const [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6), ly = H(lx, lz);
+  const lh = lighthouse(K.builder, rng, lx, ly, lz);
+  obstacles.push({ x: lx, z: lz, r: 3.6 });
+  K.boxes.push({ x: lh.cottage.x, z: lh.cottage.z - 2.5, hw: 3, hd: 0.25, rot: 0 }, { x: lh.cottage.x, z: lh.cottage.z + 2.5, hw: 3, hd: 0.25, rot: 0 }, { x: lh.cottage.x - 3, z: lh.cottage.z, hw: 0.25, hd: 2.5, rot: 0 }, { x: lh.cottage.x + 3, z: lh.cottage.z, hw: 0.25, hd: 2.5, rot: 0 });
+  // lamp glow at night: a dim ember in the broken lantern room
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), S.mats().glow); glow.position.set(lx, ly + 14, lz); glow.visible = false; K.group.add(glow);
+  yield 'lighthouse';
+  // jetty on the second cay, pointing south (home side)
+  const [cx, cz] = shp.toWorld(CAYS[1].u, CAYS[1].v);
+  let rz = cz; while (H(cx, rz) > 0.5 && rz < cz + 80) rz += 0.5;
+  let len = 8; while (len < 28 && H(cx, rz + len) > -1.4) len += 1;
+  const dk = S.addDock(K.builder, rng, H, cx, rz - 2, 's', len + 2);
+  K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
+  const nearDock = (x, z) => Math.abs(x - cx) < 6 && z > rz - 6 && z < rz + len + 6;
+  const nearLight = (x, z) => Math.hypot(x - lx, z - lz) < 7 || Math.hypot(x - lh.cottage.x, z - lh.cottage.z) < 5;
+  yield 'dock';
+
+  const sw = yield* S.swashMesh(K.lines, H, { skip: nearDock, pace: K.pace }); if (sw) K.group.add(sw);
+  yield 'swash';
+  yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: (x, z) => nearDock(x, z) || nearLight(x, z), rocks: 0.2, rockBias: -0.4, coconuts: true, wrack: 1.2,
+    grass: 'dunegrass', grassH: 1.0, grassK: 0.45, rockCols: ['#d8cbb0', '#c9bca0', '#e0d6c0'], seed: 6 });
+  yield 'shore';
+  const palms = [];
+  for (const [i, c] of CAYS.entries()) {
+    const [x0, z0] = shp.toWorld(c.u, c.v), ext = c.a + 6, box = { x0: x0 - ext, x1: x0 + ext, z0: z0 - ext, z1: z0 + ext };
+    const want = [3, 6, 7, 4, 2][i];
+    yield* S.scatterLand(sc, rng, box, want, 600, H, (x, z, h) => {
+      if (h < 0.75 || nearDock(x, z) || nearLight(x, z) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 5)) return null;
+      palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
+      return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.8 + rng() * 0.4, dy: -0.1 };
+    });
+    yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 90, 1500, H, (x, z, h) => (h < 0.9 || nearLight(x, z) ? null : { key: rng() < 0.5 ? 'saltbush' : 'dunegrass', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));
+    yield* S.scatterLand(sc, rng, box, (c.a * c.b) / 160, 1500, H, (x, z, h) => (h < 1.2 || nearLight(x, z) ? null : { key: rng() < 0.7 ? 'shrubA' : 'flowers', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
+  }
+  const upd = S.birds(K.group, 9, { x: lx, z: lz, y: ly + 22, r: 30, spread: 8 }, rng);
+  K.updaters.push((dt, t) => { upd(dt, t); glow.visible = S.night() > 0.5; });
+  K.anchors.lighthouse = { x: lx, y: ly, z: lz };
+  K.anchors.bar = { x: I.x, z: I.z, rot: ROT, halfLength: 345, halfWidth: 58, note: 'sandbar axis is (cos rot, sin rot); the drop-off where sharks patrol is just outside halfWidth' };
+  K.landmarks.push({ name: 'Old lighthouse', x: lx, y: ly + 15, z: lz }, { name: 'Lantern Cays jetty', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
+  yield 'veg';
+  return yield* S.finishIsland(K, null);   // the far version comes from buildFar
+}
+
+function farLighthouse(x, y, z) {
+  const b = new S.Builder(3);
+  b.add(new THREE.CylinderGeometry(2.5, 3.2, 14, 8, 1, true).translate(0, 7, 0), S.mat(x, y, z), S.C('#e9e2d2'));
+  b.add(new THREE.CylinderGeometry(2.6, 2.7, 1.6, 8, 1, true), S.mat(x, y + 9.8, z), S.C('#b5523f'));
+  const m = new THREE.Mesh(b.geometry(), S.mats().solid2); m.name = 'far-lighthouse'; return m;
+}
+
+/** Far version only (A builds it once when the island comes into view): surf, palms and the lighthouse silhouette. */
+export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
+function* farOnly(I) {
+  const shp = shape(I);
+  const { lines } = yield* S.traceLines(shp.height, I, 360, 10);
+  const [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6);
+  const palms = CAYS.flatMap((c, i) => { const [x, z] = shp.toWorld(c.u, c.v); return [0, 1, 2].slice(0, 1 + (i % 3)).map((k) => ({ x: x + k * 6 - 6, z: z + k * 3, y: shp.height(x + k * 6 - 6, z + k * 3), s: 1 })); });
+  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm'), farLighthouse(lx, shp.height(lx, lz), lz)] });
+}

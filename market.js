@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
+import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -16,13 +17,15 @@ export const PRICES = {
   clownfish: { base: 7,  perKg: 60 },
   snapper:   { base: 12, perKg: 6.5 },
   tuna:      { base: 30, perKg: 1.0 },
+  ...ZONE_PRICES,   // Phase 3 zone species (catch.js)
+  ...LOOT_PRICES,   // treasure found while diving (discoveries.js)
 };
 const FALLBACK_PRICE = { base: 5, perKg: 1 };   // any species not listed above
 const SWING = 0.15;                              // daily price swing: +/- 15% per species
 const SELL_FROM_HOLD_RADIUS = 30;                // m from the dock
 const WALK_AWAY = 5;                             // m: the panel closes beyond this
 
-const BONY = SPECIES.filter((s) => s.family === 'bony');
+const BONY = SPECIES.filter((s) => s.family === 'bony' && !s.protect);   // protected fish are not for sale
 const typicalKg = (sp) => weightOf(sp, sp.length);
 
 // What each upgrade improves, in plain words: [label, stat, kind]
@@ -57,6 +60,10 @@ export function createMarket({ scene, world, state, camera, boat }) {
   const stallGroup = new THREE.Group(); stallGroup.name = 'market-stall';
   scene.add(stallGroup);
   const anim = buildStall(stallGroup, stall, world.groundAt);
+  // Performance: the stall is ~160 small meshes; merge them into one vertex-coloured mesh per moving part (the static
+  // stall, the shopkeeper's body, head and arms, the scale beam and pans): ~10 draw calls instead of ~160, same look.
+  mergeStall(stallGroup, [anim.keeper, anim.body, anim.head, anim.armL, anim.armR, anim.beam, ...anim.beam.children.filter((o) => o.isGroup)]);
+  const STALL_HIDE = 300;   // m from the camera: the stall is a few metres across, nothing to see beyond this
 
   function localToWorld(lx, lz, out = {}) {
     const c = Math.cos(stall.ry), s = Math.sin(stall.ry);
@@ -72,28 +79,39 @@ export function createMarket({ scene, world, state, camera, boat }) {
 
   function placeStall() {
     // Search the island side of the dock root for the flattest, dry, free spot; face the dock.
+    // The constraints relax in passes (free space around it, then height band, then reach) so the stall always lands on
+    // fairly flat ground near the dock instead of falling back to a fixed spot on the hillside.
     const rx = dock.x, rz = dock.zroot + 2;
-    const clear = (x, z) => {
-      for (const o of world.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + 3.4) return false;
-      for (const b of world.boxes) if (Math.hypot(x - b.x, z - b.z) < Math.max(b.hw, b.hd) + 3.4) return false;
+    const clear = (x, z, pad) => {
+      for (const o of world.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + (o.r > 0.25 ? pad : pad * 0.5)) return false;
+      for (const b of world.boxes) if (!b.market && Math.hypot(x - b.x, z - b.z) < Math.max(b.hw, b.hd) + pad) return false;
       if (world.hut && Math.hypot(x - world.hut.x, z - world.hut.z) < 7) return false;
       if (world.fire && Math.hypot(x - world.fire.x, z - world.fire.z) < 5) return false;
       return true;
     };
-    let best = null, bs = Infinity;
-    for (let x = rx - 16; x <= rx + 16; x += 1) for (let z = rz; z <= rz + 14; z += 1) {
-      const d = Math.hypot(x - rx, z - rz); if (d < 5.5 || d > 17) continue;
-      const ry = Math.atan2(rx - x, rz - z), c = Math.cos(ry), s = Math.sin(ry);
-      let lo = Infinity, hi = -Infinity;
-      for (const [lx, lz] of [[-2.2, -1.4], [2.2, -1.4], [-2.2, 1.4], [2.2, 1.4], [0, 0], [0, 3], [-3.4, 0], [3.4, 0]]) {
-        const h = world.groundAt(x + lx * c + lz * s, z - lx * s + lz * c); lo = Math.min(lo, h); hi = Math.max(hi, h);
+    let overall = null, os = Infinity;
+    const FOOT = [[-2, -1.2], [2, -1.2], [-2, 1.2], [2, 1.2], [0, 2.6], [-1.5, 4], [1.5, 4], [0, 5]];
+    const PASSES = [[3.4, 1.1, 3.2, 17, 14], [2.4, 0.9, 3.6, 22, 18], [1.6, 0.8, 4.2, 28, 22], [0.9, 0.7, 5.0, 34, 26]];
+    for (const [pad, minH, maxH, maxD, depth] of PASSES) {
+      let best = null, bs = Infinity;
+      for (let x = rx - maxD; x <= rx + maxD; x += 1) for (let z = rz - 10; z <= rz + depth; z += 1) {
+        const d = Math.hypot(x - rx, z - rz); if (d < 5.5 || d > maxD) continue;
+        const ry = Math.atan2(rx - x, rz - z), c = Math.cos(ry), s = Math.sin(ry);
+        let lo = Infinity, hi = -Infinity;
+        for (const [lx, lz] of [[-2.2, -1.4], [2.2, -1.4], [-2.2, 1.4], [2.2, 1.4], [0, 0], [0, 3], [-3.4, 0], [3.4, 0]]) {
+          const h = world.groundAt(x + lx * c + lz * s, z - lx * s + lz * c); lo = Math.min(lo, h); hi = Math.max(hi, h);
+        }
+        if (lo < minH || hi > maxH) continue;
+        let free = true;   // the whole footprint and the space in front of the counter, not just the centre
+        for (const [lx, lz] of FOOT) if (!clear(x + lx * c + lz * s, z - lx * s + lz * c, pad * 0.6)) { free = false; break; }
+        if (!free || !clear(x, z, pad)) continue;
+        const score = (hi - lo) * 6 + d * 0.25;
+        if (score < bs) { bs = score; best = { x, z, ry }; }
       }
-      if (lo < 1.1 || hi > 3.2 || !clear(x, z)) continue;
-      const score = (hi - lo) * 6 + d * 0.25;
-      if (score < bs) { bs = score; best = { x, z, ry }; }
+      if (best && bs < 9) return best;
+      if (best && bs < os) { os = bs; overall = best; }
     }
-    if (!best) best = { x: rx - 8, z: rz + 3, ry: Math.atan2(8, -3) };
-    return best;
+    return overall || { x: rx - 8, z: rz + 3, ry: Math.atan2(8, -3) };
   }
 
   // ---- interactables ------------------------------------------------------------------------
@@ -129,6 +147,9 @@ export function createMarket({ scene, world, state, camera, boat }) {
   root.innerHTML = '<div class="twm-panel" role="dialog" aria-label="Fish market"></div>';
   const panel = root.firstChild;
   let isOpen = false, tab = 'sell', note = '', confirmAll = false, unsub = null;
+  // Extra tabs other modules add with market.addTab({ id, label, render() -> html, act(a, data) -> { note, bad } | undefined })
+  // (fishing.js adds the tackle shop). Their buttons use data-act values of their own.
+  const extraTabs = [];
 
   for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev !== 'wheel' ? undefined : true });
   root.addEventListener('keydown', (e) => e.stopPropagation());
@@ -195,16 +216,19 @@ export function createMarket({ scene, world, state, camera, boat }) {
     if (a === 'cancel') { confirmAll = false; return render(); }
     if (a === 'confirm-all') { sell(groups().flatMap((g) => g.items)); confirmAll = false; return render(); }
     if (a === 'buy') { const r = state.buyUpgrade(d.up); const U = state.UPGRADES[d.up]; note = r.ok ? `Bought: ${U.levels[state.upgradeLevel(d.up)]}.` : r.reason; noteBad = !r.ok; return render(); }
+    const xt = extraTabs.find((x) => x.id === tab);
+    if (xt && xt.act) { const r = xt.act(a, d); if (r) { note = r.note ?? ''; noteBad = !!r.bad; } return render(); }
   }
   let noteBad = false;
 
   function render() {
     const focusKey = document.activeElement?.dataset?.key;
     const fromHold = boatAtDock();
-    const tabs = [['sell', 'Sell'], ['upgrades', 'Upgrades'], ['prices', 'Price list']];
+    const tabs = [['sell', 'Sell'], ['upgrades', 'Upgrades'], ['prices', 'Price list'], ...extraTabs.map((x) => [x.id, x.label])];
+    const xt = extraTabs.find((x) => x.id === tab);
     let body = '';
-    if (tab === 'sell') body = renderSell(fromHold); else if (tab === 'upgrades') body = renderUpgrades(); else body = renderPrices();
-    const noteHtml = note ? `<div class="twm-note${noteBad && tab === 'upgrades' ? ' bad' : ''}" role="status">${esc(note)}</div>` : '';
+    if (tab === 'sell') body = renderSell(fromHold); else if (tab === 'upgrades') body = renderUpgrades(); else if (xt) body = xt.render(); else body = renderPrices();
+    const noteHtml = note ? `<div class="twm-note${noteBad && (tab === 'upgrades' || xt) ? ' bad' : ''}" role="status">${esc(note)}</div>` : '';
     panel.innerHTML = `<div class="twm-head"><div><b>Fish market</b><span>${esc(state.clockText())}</span></div>
       <div class="twm-money">${state.g.money} coins</div><button class="twm-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
       <div class="twm-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="t-${k}">${n}</button>`).join('')}</div>
@@ -271,15 +295,21 @@ export function createMarket({ scene, world, state, camera, boat }) {
   let t = 0;
   function update(dt, player) {
     t += dt;
+    let far = false;
+    if (camera) {
+      const dx = camera.position.x - stall.x, dz = camera.position.z - stall.z; far = dx * dx + dz * dz > STALL_HIDE * STALL_HIDE;
+      if (stallGroup.visible === far) stallGroup.visible = !far;
+    }
     if (player && player.position) {
       const px = player.position.x, pz = player.position.z;
       if (isOpen && Math.hypot(px - front.x, pz - front.z) > WALK_AWAY) close();
-      animate(anim, t, px, pz, stall);
-    } else animate(anim, t, null, null, stall);
+      if (!far) animate(anim, t, px, pz, stall);
+    } else if (!far) animate(anim, t, null, null, stall);
   }
 
   return { update, open, close, sleep, get isOpen() { return isOpen; }, get sleeping() { return sleeping; }, stall: { x: stall.x, z: stall.z, ry: stall.ry, front },
-    price: priceOf, todayMult, groups };
+    price: priceOf, todayMult, groups,
+    addTab(x) { if (x && x.id && !extraTabs.some((e) => e.id === x.id)) { extraTabs.push(x); if (isOpen) render(); } } };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -343,7 +373,15 @@ function buildStall(g, st, groundAt) {
   const cyl = (c, x, y, z, r, h, p, rx, ry, rz) => add(CYLG, c, x, y, z, r, h, r, p, rx, ry, rz);
 
   // plinth (planks on a frame that reaches below the lowest ground)
-  box('#7d5836', 0, (lo - 0.35 + floor - 0.07) / 2, 0, 4.1, floor - 0.07 - (lo - 0.35), 2.7);
+  // on sloping ground the floor is a deck on posts (with steps down at the front), not a solid block
+  const deckTop = floor - 0.07;
+  box('#7d5836', 0, deckTop - 0.12, 0, 4.1, 0.24, 2.7);
+  for (const [px, pz] of [[-1.9, -1.2], [1.9, -1.2], [-1.9, 1.2], [1.9, 1.2], [0, -1.2], [0, 1.2]]) {
+    const g0 = gnd(px, pz) - 0.3, hgt = deckTop - 0.2 - g0; if (hgt > 0.05) cyl(WOOD_D, px, g0 + hgt / 2, pz, 0.09, hgt);
+  }
+  { const gf = gnd(0, 2.2), rise = deckTop - gf; const n = Math.max(0, Math.min(6, Math.round(rise / 0.22)));
+    for (let i = 0; i < n; i++) { const y = deckTop - (i + 1) * rise / (n + 1); box(i % 2 ? WOOD : WOOD_L, 0, y, 1.5 + i * 0.28, 1.4, 0.06, 0.3); }
+    if (n > 0) for (const sx of [-0.72, 0.72]) box(WOOD_D, sx, (deckTop + gf) / 2 - 0.1, 1.35 + n * 0.14, 0.06, Math.max(0.1, rise), 0.06 + n * 0.28); }
   for (let i = 0; i < 8; i++) box(i % 2 ? WOOD : WOOD_L, 0, floor - 0.03, -1.2 + i * 0.343, 4.0, 0.06, 0.32);
   // posts, back wall, shelf
   for (const [x, z, h] of [[-1.95, -1.25, 2.9], [1.95, -1.25, 2.9], [-1.95, -0.75, 2.35], [1.95, -0.75, 2.35]]) cyl(WOOD_D, x, floor + h / 2, z, 0.07, h);
@@ -402,6 +440,50 @@ function buildStall(g, st, groundAt) {
   const armR = new THREE.Group(); armR.position.set(0.3, 1.0, 0); body.add(armR); cyl(TEAL, 0, -0.3, 0, 0.065, 0.6, armR); add(SPHG, '#e0a97c', 0, -0.62, 0, 0.075, 0.075, 0.075, armR);
 
   return { keeper, body, head, armL, armR, beam, yaw: 0, wave: 0, rootRy: st.ry };
+}
+
+// Merge every plain toon mesh under `group` into one vertex-coloured mesh per "pivot" (the stall root or one of the
+// animated groups), in that pivot's local space. Textured and unlit meshes (sign face, lantern glass) stay as they are.
+const mergedMat = makeToonMaterial({ vertexColors: true, key: 'mkt-merged' });
+const _mm = new THREE.Matrix4(), _nm = new THREE.Matrix3(), _v = new THREE.Vector3();
+function mergeStall(group, pivots) {
+  const pivotSet = new Set(pivots), buckets = new Map(), drop = [];
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh || o.material.map || !o.material.color || o.material.isMeshBasicMaterial) return;
+    let p = o.parent; while (p !== group && !pivotSet.has(p) && p.parent !== group) p = p.parent;   // stall root = child of group
+    let b = buckets.get(p); if (!b) buckets.set(p, b = []);
+    b.push(o); drop.push(o);
+  });
+  for (const [pivot, meshes] of buckets) {
+    _mm.copy(pivot.matrixWorld).invert();
+    let nv = 0, ni = 0;
+    for (const m of meshes) { nv += m.geometry.attributes.position.count; ni += m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+    let v0 = 0, i0 = 0;
+    for (const m of meshes) {
+      const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, c = m.material.color;
+      const rel = new THREE.Matrix4().multiplyMatrices(_mm, m.matrixWorld); _nm.getNormalMatrix(rel);
+      for (let i = 0; i < P.count; i++) {
+        _v.fromBufferAttribute(P, i).applyMatrix4(rel); pos.set([_v.x, _v.y, _v.z], (v0 + i) * 3);
+        _v.fromBufferAttribute(N, i).applyMatrix3(_nm).normalize(); nor.set([_v.x, _v.y, _v.z], (v0 + i) * 3);
+        col[(v0 + i) * 3] = c.r; col[(v0 + i) * 3 + 1] = c.g; col[(v0 + i) * 3 + 2] = c.b;
+      }
+      if (g.index) for (let k = 0; k < g.index.count; k++) idx[i0 + k] = g.index.getX(k) + v0;
+      else for (let k = 0; k < P.count; k++) idx[i0 + k] = k + v0;
+      // a mirrored transform (negative determinant) flips the winding: swap two corners of each triangle back
+      const n = g.index ? g.index.count : P.count;
+      if (rel.determinant() < 0) for (let k = 0; k < n; k += 3) { const t = idx[i0 + k + 1]; idx[i0 + k + 1] = idx[i0 + k + 2]; idx[i0 + k + 2] = t; }
+      v0 += P.count; i0 += n;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, mergedMat); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'market-stall-merged';
+    pivot.add(mesh);
+  }
+  for (const o of drop) o.parent.remove(o);
 }
 
 function fishMesh(parent, dorsal, belly, L, x, y, z, ry, add) {

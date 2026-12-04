@@ -1,0 +1,167 @@
+// Gullhaven: the largest island. White chalk cliffs all round, sea stacks off the cliffs, grassy rolling uplands with
+// gorse and heath, and one deep sheltered harbour bay facing home with a shingle beach at its head, a small dock and a
+// couple of fishermen's sheds (the future town site is the open meadow behind them). Gulls wheel over the cliffs.
+import * as THREE from 'three';
+import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend } from './common.js';
+import * as S from '../shore.js';
+
+const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
+const baySea = profile([[0, -0.3], [18, -2.6], [60, -6.5], [160, -9.5], [320, -16]]);
+
+function plan(I) {
+  const thB = Math.atan2(-I.x, -I.z);                      // the harbour faces home
+  const coast = (c, s, dB) => 430 + 48 * N(c * 1.2 + 5, s * 1.2 - 3) + 18 * N(c * 3.1 - 2, s * 3.1 + 4)
+    - 235 * Math.exp(-(dB * dB) / (2 * 0.2 * 0.2)) + 34 * Math.exp(-(((Math.abs(dB) - 0.42) / 0.12) ** 2));
+  const stacks = [[1.25, 46, 9, 30], [1.38, 82, 6.5, 22], [2.55, 52, 10, 34], [3.95, 38, 7, 20], [4.08, 66, 8.5, 27], [5.1, 44, 6, 18]].map(([a, off, r, h]) => {
+    const th = thB + a, c = Math.cos(th), s = Math.sin(th), R = coast(c, s, angDiff(th, thB)) + off;
+    return { x: I.x + s * R, z: I.z + c * R, r, h, th };
+  });
+  return { thB, coast, stacks, bc: Math.cos(thB), bs: Math.sin(thB) };
+}
+
+export function shape(I) {
+  const P = plan(I), R = I.r * 1.6;
+  const _g = {};
+  function geo(x, z) {
+    const u = x - I.x, v = z - I.z, d = Math.hypot(u, v) + 1e-6, s = u / d, c = v / d;
+    const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
+    _g.d = d; _g.dB = dB; _g.cr = P.coast(c, s, dB); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
+  }
+  function height(x, z) {
+    const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
+    const g = geo(x, z), s = g.d - g.cr, bay = sm(0.2, 0.75, g.bay);
+    let h;
+    if (s < 0) {
+      const t = -s, plateau = 26 + 12 * fbm(x * 0.004 + 1, z * 0.004, 3) + 16 * sm(20, 300, t) + 3 * N(x * 0.02, z * 0.02);
+      const cliff = plateau * Math.pow(sm(0, 9, t), 0.55);
+      const vale = 0.03 * t + plateau * sm(40, 320, t + 120 * (1 - g.wide)) * 0.95;   // shingle beach, then a broad valley up to the downs
+      h = mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, g.wide) * sm(0, 25, t)));
+    } else {
+      h = mix(cliffSea(s) + 0.8 * N(x * 0.04, z * 0.04) * sm(3, 20, s), baySea(s), bay);
+    }
+    for (let i = 0; i < P.stacks.length; i++) { // sea stacks: steep columns (the meshes carry the look)
+      const k = P.stacks[i], ex = x - k.x, ez = z - k.z, e2 = ex * ex + ez * ez; if (e2 > (k.r + 16) ** 2) continue;
+      const e = Math.sqrt(e2); h = Math.max(h, mix(-2.5, k.h, sm(k.r + 1.5, k.r - 1.5, e)), -1.2 - 0.1 * (e - k.r));
+    }
+    return edgeBlend(h, g.d, I.r);
+  }
+  const paint = S.makePainter({ sand: '#ddd0b4', sandHi: '#e8decb', wet: '#a99b80', shallow: '#d6caa8', reef: '#bfb294', deep: '#868c86',
+    grass: '#86b85e', grassDark: '#5e9a4a', grassLight: '#b4d47a', rock: '#e6e1d3', rockDark: '#c9c2b0', sandTop: 1.4, rockSlope: 0.66 });
+  const heathC = S.C('#8a8452'), path = S.C('#b8a684');
+  function color(x, z, h, ny, out) {
+    paint(x, z, h, ny, out);
+    if (h > 12) out.lerp(heathC, sm(0.25, 0.7, N(x * 0.012 + 7, z * 0.012)) * 0.45 * (ny > 0.8 ? 1 : 0));   // heath on the uplands
+    return out;
+  }
+  return { height, color, plan: P, geo };
+}
+
+function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a grassy cap with guano streaks
+  const bands = [S.C('#ece7da'), S.C('#d9d2c2'), S.C('#f4f0e6'), S.C('#c8c0ad')], cap = S.C('#7da858'), tc = new THREE.Color();
+  const layers = Math.ceil((k.h + 3) / 2.6);
+  for (let i = 0; i < layers; i++) {
+    const y = -3 + i * 2.6, f = i / layers, r = k.r * (1.08 - 0.25 * f + 0.1 * N(i * 0.7, k.x * 0.01)), top = i === layers - 1;
+    const geo = S.blobGeo(1, 0.16, i * 3.7 + k.x * 0.01, -0.9);
+    b.add(geo, S.mat(k.x + (rng() - 0.5) * 0.8, y + 1.3, k.z + (rng() - 0.5) * 0.8, 0, rng() * TAU, 0, r, top ? 1.6 : 1.55, r * (0.85 + rng() * 0.2)),
+      (v) => (top && v.y > y + 2.0 ? cap : tc.copy(bands[i % 4]).multiplyScalar(0.92 + 0.1 * N(v.x * 0.4, v.y * 0.6))), { jitter: 0.06 });
+    geo.dispose();
+  }
+  void H;
+}
+
+function shed(b, x, y, z, ry, wall, roof) {
+  const P = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+  S.box(b, x, y + 1.1, z, 4.2, 2.4, 3.2, wall, ry, 0, 0, { jitter: 0.06 });
+  for (const sd of [-1, 1]) { const [px, pz] = P(sd * 1.05, 0); b.add(S.unitBox, S.mat(px, y + 2.75, pz, 0, ry, sd * 0.55, 2.5, 0.16, 3.6), roof, { jitter: 0.08 }); }
+  const [dx, dz] = P(0, 1.62); S.box(b, dx, y + 0.9, dz, 0.9, 1.8, 0.06, S.C('#5a4636'), ry);
+  return { x, z, hw: 2.2, hd: 1.7, rot: ry };
+}
+
+export function* build(I, ctx) {
+  const shp = shape(I), H = shp.height, P = shp.plan;
+  const K = yield* S.beginIsland(I, shp, ctx, { extent: 560, cell: 3 });
+  const { sc, rng, obstacles } = K;
+  // harbour: dock at the bay head, pointing out along the bay axis (axis-aligned)
+  let hx = I.x + P.bs * 150, hz = I.z + P.bc * 150;                     // walk out along the axis to the beach
+  for (let i = 0; i < 300 && H(hx, hz) > 0.55; i++) { hx += P.bs; hz += P.bc; }
+  const dir = Math.abs(P.bs) > Math.abs(P.bc) ? (P.bs > 0 ? 'e' : 'w') : (P.bc > 0 ? 's' : 'n'), dv = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir];
+  let len = 8; while (len < 34 && H(hx + dv[0] * len, hz + dv[1] * len) > -2.6) len += 1;
+  const dk = S.addDock(K.builder, rng, H, hx - dv[0] * 3, hz - dv[1] * 3, dir, len + 3);
+  K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
+  const nearDock = (x, z) => Math.hypot(x - hx, z - hz) < 10 || (Math.abs((x - hx) * dv[1] - (z - hz) * dv[0]) < 5 && ((x - hx) * dv[0] + (z - hz) * dv[1]) > -4 && ((x - hx) * dv[0] + (z - hz) * dv[1]) < len + 6);
+  // fishermen's sheds on the shingle behind the beach, a boat pulled up, nets on a rack
+  const sheds = [];
+  for (const [side, back] of [[-14, 14], [13, 18]]) {
+    const sx = hx - dv[0] * back + dv[1] * side, sz = hz - dv[1] * back - dv[0] * side, y = H(sx, sz);
+    const bx = shed(K.builder, sx, y - 0.2, sz, Math.atan2(dv[0], dv[1]), S.C(side < 0 ? '#c9b79a' : '#a9c1c8'), S.C('#7a5b44'));
+    K.boxes.push(bx); sheds.push({ x: sx, z: sz });
+  }
+  yield 'harbour';
+
+  // sea stacks
+  for (const k of P.stacks) { stackMesh(K.builder, rng, k, H); if (K.pace.due()) { yield; K.pace.resume(); } }
+  yield 'stacks';
+  // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
+  const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);
+  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 7, steep: 0.6, ds: 3.2, rows: 8, jag: 1.6, seed: 5,
+    skip: (x, z) => shp.geo(x, z).bay > 0.35 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
+  if (cliffs) K.group.add(cliffs);
+  yield 'cliffs';
+  const inBay = (x, z) => shp.geo(x, z).bay > 0.3;
+  const sw = yield* S.swashMesh(K.lines, H, { skip: (x, z) => nearDock(x, z) || !inBay(x, z), pace: K.pace }); if (sw) K.group.add(sw);
+  yield 'swash';
+  yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: nearDock, rocks: 1, rockBias: 0.3, rockSize: 1.3, wrack: 0.8, pools: 0.7,
+    rockCols: ['#e2ddd0', '#cfc8b8', '#b9b2a2', '#d8d2c4'], shellCols: ['#f2efe6', '#e6d9c8', '#c9c2d8'], grass: 'tussock', grassH: 1.6, grassK: 0.4, seed: 5 });
+  yield 'shore';
+
+  // uplands: tussock grass, gorse, heath, flowers; a few wind-bent trees and pines in the valley; boulders
+  const box = { x0: I.x - 520, x1: I.x + 520, z0: I.z - 520, z1: I.z + 520 };
+  const nearSheds = (x, z) => sheds.some((q) => Math.hypot(x - q.x, z - q.z) < 7) || nearDock(x, z);
+  const meadow = (x, z) => Math.hypot(x - (hx - dv[0] * 55), z - (hz - dv[1] * 55)) < 40;   // the future town site stays open
+  yield* S.scatterLand(sc, rng, box, 1900, 20000, H, (x, z, h) => {
+    if (h < 2 || nearSheds(x, z)) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
+    const r = rng();
+    return { key: r < 0.55 ? 'tussock' : r < 0.75 ? 'grass' : r < 0.9 ? 'flowers' : 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.7 };
+  });
+  yield 'grass';
+  yield* S.scatterLand(sc, rng, box, 650, 12000, H, (x, z, h) => {
+    if (h < 6 || nearSheds(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.5) return null;
+    const r = rng(); return { key: r < 0.5 ? 'gorse' : r < 0.85 ? 'heath' : 'shrubA', ry: rng() * TAU, s: 0.8 + rng() * 0.6 };
+  });
+  yield 'shrubs';
+  const trees = [];
+  yield* S.scatterLand(sc, rng, box, 90, 9000, H, (x, z, h) => {
+    if (h < 4 || h > 45 || nearSheds(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.45) return null;
+    const vale = shp.geo(x, z).bay; if (rng() > 0.15 + vale * 1.5) return null;
+    trees.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
+    return { key: vale > 0.2 && rng() < 0.6 ? 'pine' : 'windtree', ry: -0.37 + (rng() - 0.5) * 0.4, s: 0.9 + rng() * 0.5 };   // bent away from the prevailing wind
+  });
+  yield* S.scatterLand(sc, rng, box, 160, 8000, H, (x, z, h) => {
+    if (h < 3 || nearSheds(x, z) || meadow(x, z)) return null;
+    const s = 0.5 + Math.pow(rng(), 2) * 2.2; if (s > 0.8) obstacles.push({ x, z, r: s * 0.95 });
+    return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.4, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#e0dccf' : '#c8c2b4') };
+  });
+  yield 'trees';
+  // gulls over the cliffs and the stacks
+  const g1 = S.birds(K.group, 10, { x: P.stacks[2].x, z: P.stacks[2].z, y: 40, r: 45, spread: 14 }, rng);
+  const g2 = S.birds(K.group, 8, { x: P.stacks[0].x, z: P.stacks[0].z, y: 34, r: 35, spread: 10 }, rng);
+  K.updaters.push(g1, g2);
+  const top = { x: I.x - P.bs * 200, z: I.z - P.bc * 200 }; top.y = H(top.x, top.z);
+  K.landmarks.push({ name: 'Gullhaven harbour', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z }, { name: 'The Stacks', x: P.stacks[2].x, y: P.stacks[2].h, z: P.stacks[2].z },
+    { name: 'Gullhaven downs', x: top.x, y: top.y, z: top.z });
+  K.anchors.harbour = { x: I.x + P.bs * 260, z: I.z + P.bc * 260, r: 90 };
+  K.anchors.townSite = { x: hx - dv[0] * 55, z: hz - dv[1] * 55, r: 40 };
+  K.anchors.stacks = P.stacks.map((k) => ({ x: k.x, z: k.z, r: k.r, top: k.h }));
+  return yield* S.finishIsland(K, null);
+}
+
+/** Far version: surf, the stacks and the cliff faces as a cheap white band (the tiles draw the land). */
+export function buildFar(I, ctx) { return S.runToEnd(farOnly(I)); }
+function* farOnly(I) {
+  const shp = shape(I), H = shp.height, P = shp.plan;
+  const { lines } = yield* S.traceLines(H, I, 560, 12);
+  const b = new S.Builder(2);
+  for (const k of P.stacks) b.add(new THREE.CylinderGeometry(k.r * 0.8, k.r, k.h + 3, 7), S.mat(k.x, (k.h - 3) / 2, k.z), S.C('#e8e3d6'));
+  const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-stacks';
+  return yield* S.farIsland(I, shp, { lines, surfDs: 18, extra: [m] });
+}

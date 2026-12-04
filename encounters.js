@@ -1,0 +1,974 @@
+// Tidewright encounters: rare scripted wildlife moments that happen near the player under the right conditions.
+//   createEncounters({ scene, world, ocean, camera, player, boat, state, life? }) -> encounters
+//     encounters.update(dt, t)        once per simulated frame (it does nothing while state.paused)
+//     encounters.force(kind)          debug and tests: start one now, here, whatever the conditions ('whale', ...)
+//     encounters.active               ids of the running encounters; encounters.list = ENCOUNTERS
+//     encounters.stop(kind?)          end one (or all) at once, disposing everything
+// Events on state: 'encounter' (id) when the player first gets a proper look at it, 'sighting' (speciesId) for the
+// animals involved (the journal records both). The first time each one happens the player gets a short message.
+//
+// Kinds (conditions in KINDS below): a humpback and her calf passing and breaching, a dolphin pod on the bow wave,
+// mantas feeding in slow loops at dusk, a green turtle nesting on a beach at night, a whale shark gliding past a diver,
+// the sea lion colony at Stillwater Rock playing with divers, and Old Barnacle, an ancient turtle that leads you
+// somewhere (an underwater place from window.__tw.discoveries if there is one, else a wreck, kelp site or an island).
+//
+// Cost: every encounter is one InstancedMesh per kind of animal (sealife.js geometry and swim shader, shared programs),
+// one particle mesh for spray, sand and bubbles, two splash rings. Built when it starts, disposed when it ends.
+// Nothing is allocated per frame. Everything is local to this player (not shared in co-op).
+// Conventions: y up, sea level 0, metres, forward = (sin a, 0, cos a). Model nose toward +z.
+import * as THREE from 'three';
+import { SHARED, makeToonMaterial } from './shared.js';
+import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
+import { ISLANDS, zoneAt } from './atlas.js';
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const wrapA = (a) => a - TAU * Math.round(a / TAU);
+const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+const turnTo = (a, target, maxStep) => a + clamp(wrapA(target - a), -maxStep, maxStep);
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// ---------------------------------------------------------------------------------------------
+// The encounters (the journal lists these, in this order)
+// ---------------------------------------------------------------------------------------------
+export const ENCOUNTERS = [
+  { id: 'whale', name: 'A humpback passing', species: 'humpback',
+    hint: 'Something huge breathes out on the open sea by day.',
+    first: 'A humpback whale and her calf are passing. Hold your course and watch.' },
+  { id: 'dolphins', name: 'Dolphins on the bow', species: 'dolphin',
+    hint: 'Sail fast across open water and you may have company.',
+    first: 'Dolphins are riding your bow wave. Keep her moving.' },
+  { id: 'mantas', name: 'Mantas feeding at dusk', species: 'manta',
+    hint: 'At dusk, near the reefs, something wide turns slow circles.',
+    first: 'Manta rays are feeding on plankton, looping slowly below you.' },
+  { id: 'nesting', name: 'A turtle nesting', species: 'turtle',
+    hint: 'Walk a quiet beach late at night.',
+    first: 'A green turtle is hauling herself up the beach to nest. Keep still and keep your distance.' },
+  { id: 'whaleshark', name: 'A whale shark gliding by', species: 'whaleshark',
+    hint: 'Dive in open water and look out into the blue.',
+    first: 'A whale shark glides out of the blue. It is harmless; swim alongside it.' },
+  { id: 'sealions', name: 'Sea lions at Stillwater Rock', species: 'sealion',
+    hint: 'Swim near the bare granite islet in the cold kelp to the west.',
+    first: 'Sea lions slide off the rocks to look at you. They want to play.' },
+  { id: 'barnacle', name: 'Old Barnacle', species: 'oldbarnacle',
+    hint: 'Divers tell of an ancient turtle crusted with barnacles. It never stays long.',
+    first: 'An ancient turtle crusted with barnacles drifts past and looks back at you. It seems to want you to follow.' },
+];
+
+// Two animals that only appear in encounters. Built from sealife.js species data so the journal can draw them too.
+const baseOf = (id) => SPECIES.find((s) => s.id === id);
+function derive(id, over) { const b = baseOf(id); return b ? { ...b, ...over, color: { ...b.color, ...(over.color || {}) } } : null; }
+const SEAL = baseOf('seal');
+export const EXTRA_SPECIES = [
+  derive('seal', { id: 'sealion', name: 'Sea lion', length: 2.0, zones: ['kelp'], encounter: true,
+    fins: SEAL ? [{ t: 'pectoral', at: 0.3, root: 0.08, h: 0.17, sweep: 0.45, elev: -40, ang: -35, shape: 'round', flap: 1, col: '#4a3a2c' }] : [],
+    tail: { kind: 'forked', len: 0.12, span: 0.22, col: '#4a3a2c' },
+    color: { dorsal: '#5e4634', flank: '#7d6048', belly: '#a88a68', fin: '#4a3a2c', spots: undefined, line: [-0.45, 0.15, 0.14] },
+    swim: { mode: 'lateral', freq: 1.3, amp: 0.09, waves: 0.6, head: 0.03, start: 0.4, pow: 2.0, flap: [0.55, 0, 0, 0.5] } }),
+  derive('turtle', { id: 'oldbarnacle', name: 'Old Barnacle', length: 2.7, zones: [], encounter: true, family: 'turtle',
+    fins: (baseOf('turtle')?.fins ?? []).map((f) => ({ ...f, col: '#55604a' })),
+    color: { dorsal: '#4b4a3a', flank: '#5c5a46', belly: '#cfc49a', fin: '#55604a', tip: ['#7d876a', 0.7],
+      skin: { col: '#5f6a52', head: 0.21, tail: 0.86 },
+      spots: { cell: 0.17, r: 0.1, h: [-0.05, 1.1], s: [0.23, 0.84], col: '#8a866a', scutes: true } },
+    swim: { mode: 'flipper', freq: 0.38, amp: 0, waves: 0, head: 0, start: 0, pow: 1, flap: [0.7, 0.25, 1.4, 1] } }),
+].filter(Boolean);
+const specOf = (id) => SPECIES.find((s) => s.id === id) ?? EXTRA_SPECIES.find((s) => s.id === id) ?? null;
+
+// ---------------------------------------------------------------------------------------------
+// Small kit: matrix writer, a herd of animals in one instanced mesh, particles, splash rings, sound
+// ---------------------------------------------------------------------------------------------
+/** TRS straight into an instance matrix array. Euler YXZ: pitch > 0 lifts the nose, roll turns about the body axis. */
+function writeTRS(a, o, x, y, z, yaw, pitch, roll, s) {
+  const rx = -pitch, A = Math.cos(rx), B = Math.sin(rx), C = Math.cos(yaw), D = Math.sin(yaw), E = Math.cos(roll), F = Math.sin(roll);
+  const ce = C * E, cf = C * F, de = D * E, df = D * F;
+  a[o] = (ce + df * B) * s; a[o + 1] = A * F * s; a[o + 2] = (cf * B - de) * s; a[o + 3] = 0;
+  a[o + 4] = (de * B - cf) * s; a[o + 5] = A * E * s; a[o + 6] = (df + ce * B) * s; a[o + 7] = 0;
+  a[o + 8] = A * D * s; a[o + 9] = -B * s; a[o + 10] = A * C * s; a[o + 11] = 0;
+  a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+}
+function writeHidden(a, o) { for (let k = 0; k < 16; k++) a[o + k] = 0; a[o + 13] = -9999; a[o + 15] = 1; }
+
+/** n animals of one species in one draw call; the sealife.js swim shader animates them from a CPU stroke phase. */
+class Herd {
+  constructor(scene, sp, n) {
+    this.sp = sp; this.n = n; this.scene = scene;
+    this.mesh = buildSpeciesMesh(sp, n); this.mesh.name = 'encounter-' + sp.id;
+    this.mesh.castShadow = sp.length >= 1.5;
+    this.swim = this.mesh.geometry.getAttribute('aSwim');
+    this.m = this.mesh.instanceMatrix.array;
+    this.ph = new Float32Array(n); this.amp = new Float32Array(n).fill(1);
+    for (let i = 0; i < n; i++) { this.ph[i] = Math.random() * TAU; writeHidden(this.m, i * 16); }
+    scene.add(this.mesh);
+  }
+  set(i, x, y, z, yaw, pitch, roll, s = 1) { writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); }
+  hide(i) { writeHidden(this.m, i * 16); }
+  stroke(i, dt, rate = 1) { this.ph[i] = (this.ph[i] + dt * TAU * this.sp.swim.freq * rate) % 6283.1853; }
+  flush() {
+    const a = this.swim.array;
+    for (let i = 0; i < this.n; i++) { a[i * 2] = this.ph[i]; a[i * 2 + 1] = this.amp[i]; }
+    this.swim.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.customDepthMaterial?.dispose(); this.mesh.dispose?.();
+  }
+}
+
+/** Spray, sand puffs and bubbles: low-poly blobs in one instanced mesh with per-instance colour. */
+class Particles {
+  constructor(scene, n = 300) {
+    this.n = n; this.scene = scene;
+    const geo = new THREE.IcosahedronGeometry(1, 1);
+    // Spray glows a little so it reads white against the sea; less so at night. The glow takes each blob's own colour.
+    this.mat = makeToonMaterial({ color: 0xffffff, key: 'encounter-fx', onShader: (sh) => {
+      sh.uniforms.uEncNight = SHARED.night;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEncNight;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ntotalEmissiveRadiance *= vColor.rgb * (1.0 - 0.75 * uEncNight);\n#endif');
+    } });
+    this.mat.emissive.setRGB(0.55, 0.55, 0.55);
+    this.mesh = new THREE.InstancedMesh(geo, this.mat, n);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.name = 'encounter-fx';
+    this.m = this.mesh.instanceMatrix.array;
+    for (let i = 0; i < n; i++) { writeHidden(this.m, i * 16); this.mesh.setColorAt(i, _c.setRGB(1, 1, 1)); }
+    this.mesh.count = 0;
+    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
+    this.age = new Float32Array(n); this.life = new Float32Array(n); this.size = new Float32Array(n); this.grav = new Float32Array(n); this.drag = new Float32Array(n);
+    this.next = 0; this.live = 0;
+    scene.add(this.mesh);
+  }
+  spawn(x, y, z, vx, vy, vz, size, life, col, grav = 9.8, drag = 0.6) {
+    const i = this.next; this.next = (this.next + 1) % this.n;
+    const k = i * 3; this.p[k] = x; this.p[k + 1] = y; this.p[k + 2] = z; this.v[k] = vx; this.v[k + 1] = vy; this.v[k + 2] = vz;
+    this.age[i] = 0; this.life[i] = life; this.size[i] = size; this.grav[i] = grav; this.drag[i] = drag;
+    this.mesh.setColorAt(i, col); this.mesh.instanceColor.needsUpdate = true;
+    if (i + 1 > this.mesh.count) this.mesh.count = i + 1;
+  }
+  /** A burst of `n` blobs around (x, y, z): speed up vy, spread sideways, colour col. */
+  burst(n, x, y, z, vy, spread, size, life, col, grav = 9.8, drag = 0.6, r = 0.4) {
+    for (let j = 0; j < n; j++) {
+      const a = Math.random() * TAU, s = Math.sqrt(Math.random());
+      this.spawn(x + Math.sin(a) * r * s, y, z + Math.cos(a) * r * s, Math.sin(a) * spread * s, vy * rnd(0.55, 1.1), Math.cos(a) * spread * s,
+        size * rnd(0.6, 1.2), life * rnd(0.7, 1.15), col, grav, drag);
+    }
+  }
+  update(dt) {
+    let live = 0;
+    const cnt = this.mesh.count;
+    for (let i = 0; i < cnt; i++) {
+      if (this.life[i] <= 0) continue;
+      this.age[i] += dt;
+      const u = this.age[i] / this.life[i];
+      if (u >= 1) { this.life[i] = 0; writeHidden(this.m, i * 16); continue; }
+      live++;
+      const k = i * 3, dr = Math.exp(-this.drag[i] * dt);
+      this.v[k] *= dr; this.v[k + 2] *= dr; this.v[k + 1] = this.v[k + 1] * dr - this.grav[i] * dt;
+      this.p[k] += this.v[k] * dt; this.p[k + 1] += this.v[k + 1] * dt; this.p[k + 2] += this.v[k + 2] * dt;
+      const s = this.size[i] * (u < 0.15 ? 0.5 + u / 0.3 : 1) * (1 - u * u);
+      writeTRS(this.m, i * 16, this.p[k], this.p[k + 1], this.p[k + 2], i * 1.7, i * 0.9, 0, s);
+    }
+    this.live = live;
+    if (cnt) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mat.dispose(); this.mesh.dispose?.(); }
+}
+const _c = new THREE.Color();
+const WHITE = new THREE.Color('#f4fbff'), FOAM = new THREE.Color('#dff3f7'), SAND = new THREE.Color('#d9bf8a'), BUBBLE = new THREE.Color('#cdeffa');
+
+/** Expanding foam rings on the water. */
+class Rings {
+  constructor(scene, n = 3) {
+    this.scene = scene; this.geo = new THREE.RingGeometry(0.9, 1, 48, 1).rotateX(-Math.PI / 2);
+    this.items = [];
+    for (let i = 0; i < n; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false });
+      const m = new THREE.Mesh(this.geo, mat); m.visible = false; m.renderOrder = 2; m.name = 'encounter-ring';
+      scene.add(m); this.items.push({ m, mat, t: 0, T: 1, r0: 1, r1: 6 });
+    }
+    this.next = 0;
+  }
+  spawn(x, y, z, r0, r1, T) { const it = this.items[this.next]; this.next = (this.next + 1) % this.items.length; it.m.position.set(x, y + 0.06, z); it.t = 0; it.T = T; it.r0 = r0; it.r1 = r1; it.m.visible = true; }
+  update(dt, ocean, t) {
+    for (const it of this.items) {
+      if (!it.m.visible) continue;
+      it.t += dt; const u = it.t / it.T;
+      if (u >= 1) { it.m.visible = false; continue; }
+      const r = lerp(it.r0, it.r1, 1 - (1 - u) * (1 - u)); it.m.scale.set(r, 1, r);
+      it.m.position.y = ocean.heightAt(it.m.position.x, it.m.position.z, t) + 0.06;
+      it.mat.opacity = 0.6 * (1 - u) * Math.min(1, u * 8);
+    }
+  }
+  dispose() { for (const it of this.items) { this.scene.remove(it.m); it.mat.dispose(); } this.geo.dispose(); }
+}
+
+/** Procedural sounds (WebAudio, started on the first key or click like weather.js). All quiet, all optional. */
+function createSound() {
+  let ctx = null, master = null, noise = null, failed = false;
+  function start() {
+    if (ctx || failed) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { failed = true; return; }
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+      const len = ctx.sampleRate * 2, d = new Float32Array(len); let s = 12345;
+      for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
+      noise = ctx.createBuffer(1, len, ctx.sampleRate); noise.copyToChannel(d, 0);
+    } catch (e) { failed = true; ctx = null; }
+  }
+  const wake = () => { start(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+  window.addEventListener('pointerdown', wake); window.addEventListener('keydown', wake);
+  const ok = () => ctx && ctx.state === 'running';
+  const env = (g, t0, a, peak, dur) => { g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); };
+  function hiss(vol, dur, freq, type = 'lowpass', rate = 1) {
+    const t0 = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = rate;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 0.7;
+    const g = ctx.createGain(); env(g, t0, Math.min(0.15, dur * 0.2), vol, dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.05);
+  }
+  return {
+    /** The deep moan of a humpback: a slow gliding tone with a wobble, muffled. */
+    whaleCall(vol) {
+      if (!ok() || vol < 0.02) return;
+      const t0 = ctx.currentTime, dur = 4.2;
+      const o = ctx.createOscillator(); o.type = 'triangle';
+      o.frequency.setValueAtTime(95, t0); o.frequency.linearRampToValueAtTime(190, t0 + 1.4); o.frequency.linearRampToValueAtTime(150, t0 + 2.4);
+      o.frequency.exponentialRampToValueAtTime(70, t0 + dur);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.5; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.frequency);
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520;
+      const g = ctx.createGain(); env(g, t0, 0.8, 0.35 * vol, dur);
+      o.connect(f); f.connect(g); g.connect(master); o.start(t0); lfo.start(t0); o.stop(t0 + dur + 0.1); lfo.stop(t0 + dur + 0.1);
+    },
+    blow(vol) { if (ok() && vol > 0.02) hiss(0.5 * vol, 1.3, 900, 'bandpass', 0.8); },
+    splash(vol) { if (ok() && vol > 0.02) { hiss(0.7 * vol, 1.6, 700, 'lowpass', 0.6); hiss(0.25 * vol, 0.7, 2600, 'highpass', 1); } },
+    whistle(vol) {
+      if (!ok() || vol < 0.02) return;
+      const t0 = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine';
+      const f0 = rnd(5200, 7000); o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.5, t0 + 0.25); o.frequency.linearRampToValueAtTime(f0 * 0.9, t0 + 0.5);
+      const g = ctx.createGain(); env(g, t0, 0.04, 0.05 * vol, 0.55); o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.6);
+    },
+    bark(vol) {
+      if (!ok() || vol < 0.02) return;
+      for (let k = 0; k < 2; k++) {
+        const t0 = ctx.currentTime + k * 0.32, o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(320, t0); o.frequency.exponentialRampToValueAtTime(180, t0 + 0.22);
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 1.2;
+        const g = ctx.createGain(); env(g, t0, 0.02, 0.12 * vol, 0.25); o.connect(f); f.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.3);
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Encounter conditions. c = { x, z, mode, onBoat, inWater, diving, water (depth of sea at focus), hour, zone, storm,
+// boatSpeed, playerY }. chance is per check (one check every CHECK seconds); cooldown is per kind, in game seconds.
+// ---------------------------------------------------------------------------------------------
+const CHECK = 4, GAP = 150;
+const STILLWATER = ISLANDS.find((I) => I.id === 'kelprock') ?? { x: -4300, z: -1900, r: 200 };
+const day = (h) => h > 6.5 && h < 18.5;
+const KINDS = {
+  whale: { chance: 0.012, cooldown: 1500, cond: (c) => (c.zone === 'open' || c.zone === 'deep') && c.water > 25 && day(c.hour) && c.storm < 0.6 && (c.onBoat || c.inWater) },
+  dolphins: { chance: 0.03, cooldown: 900, cond: (c) => c.onBoat && c.boatSpeed > 2.2 && c.zone !== 'flats' && c.zone !== 'kelp' && c.water > 6 && c.hour > 6 && c.hour < 19.5 && c.storm < 0.7 },
+  mantas: { chance: 0.05, cooldown: 1200, cond: (c) => (c.zone === 'reef' || c.zone === 'open') && c.hour > 17.6 && c.hour < 20.6 && c.water > 7 && c.storm < 0.5 && (c.inWater || (c.onBoat && c.boatSpeed < 1.5)) },
+  nesting: { chance: 0.06, cooldown: 1800, cond: (c) => c.mode === 'walk' && (c.hour > 21 || c.hour < 4.5) && c.storm < 0.6 },
+  whaleshark: { chance: 0.02, cooldown: 1500, cond: (c) => c.diving && (c.zone === 'open' || c.zone === 'deep' || c.zone === 'reef') && c.water > 14 && c.hour > 7 && c.hour < 18 },
+  sealions: { chance: 1, cooldown: 60, colony: true, cond: (c) => Math.hypot(c.x - STILLWATER.x, c.z - STILLWATER.z) < STILLWATER.r + 220 && c.hour > 5.5 && c.hour < 20.5 },
+  barnacle: { chance: 0.006, cooldown: 2400, cond: (c) => c.inWater && c.water > 5 && Math.hypot(c.x, c.z) > 260 && c.storm < 0.6 },
+};
+
+// ---------------------------------------------------------------------------------------------
+// createEncounters
+// ---------------------------------------------------------------------------------------------
+export function createEncounters({ scene, world, ocean, camera, player, boat, state, life = null }) {
+  const sound = createSound();
+  const active = new Map();   // id -> running encounter
+  const last = {};            // id -> t it last started
+  let checkT = 2, lastAny = -1e9, simT = 0;
+  const ground = (x, z) => { const g = world.groundAt(x, z); return Number.isFinite(g) ? g : -30; };
+  const surf = (x, z) => ocean.heightAt(x, z, simT);
+  const fx = { parts: null, rings: null };
+  const getFx = () => { if (!fx.parts) { fx.parts = new Particles(scene); fx.rings = new Rings(scene); } return fx; };
+  const focus = { x: 0, z: 0 };
+  const onBoat = () => player.mode === 'helm' || player.mode === 'crew';
+  function updFocus() { const p = onBoat() ? boat.position : player.position; focus.x = p.x; focus.z = p.z; return focus; }
+  /** Loudness for a sound at (x, z): 1 close, fading out by `far` metres; muffled a little underwater. */
+  const vol = (x, z, far = 260) => clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / far, 0, 1) * (camera.position.y < 0 ? 0.6 : 1);
+  const camFwd = { x: 0, z: 1 };
+  function updCam() { camera.getWorldDirection(_v); const l = Math.hypot(_v.x, _v.z) || 1; camFwd.x = _v.x / l; camFwd.z = _v.z / l; }
+
+  function snapshot() {
+    const F = updFocus(), m = player.mode, wx = window.__tw && window.__tw.weather;
+    return {
+      x: F.x, z: F.z, mode: m, onBoat: onBoat(), inWater: m === 'swim' || m === 'dive', diving: m === 'dive' || (m === 'swim' && player.position.y < -0.5),
+      water: -ground(F.x, F.z), hour: state.hour(), zone: zoneAt(F.x, F.z).kind,
+      storm: wx && wx.state && Number.isFinite(wx.state.storm) ? wx.state.storm : 0,
+      boatSpeed: Math.abs(boat.speed || 0), playerY: player.position.y,
+    };
+  }
+
+  const seenFirst = (id) => !!(state.g.journal && state.g.journal.e && state.g.journal.e[id]);
+  /** The moment the player gets a proper look: message (first time only), journal events. */
+  let current = null;   // the encounter being updated (makers call K.witness() from inside their update)
+  function witness(E = current) {
+    if (!E || E.witnessed) return; E.witnessed = true;
+    const D = ENCOUNTERS.find((d) => d.id === E.id);
+    const first = !seenFirst(E.id);
+    if (first && D) player.say(D.first, simT);
+    for (const s of E.species) state.emit('sighting', s);
+    state.emit('encounter', E.id);
+  }
+
+  function start(id, forced = false) {
+    if (active.has(id)) return active.get(id);
+    const make = MAKERS[id]; if (!make) return null;
+    const c = snapshot(); updCam();
+    let E = null;
+    try { E = make(K, c, forced); } catch (e) { console.error(e); E = null; }
+    if (!E) return null;
+    E.id = id; E.t = 0; E.witnessed = false; E.species = E.species || [];
+    current = E;
+    active.set(id, E); last[id] = simT; if (!KINDS[id].colony) lastAny = simT;
+    return E;
+  }
+  function end(id) {
+    const E = active.get(id); if (!E) return;
+    active.delete(id);
+    try { E.dispose(); } catch (e) { console.error(e); }
+    if (!active.size && fx.parts) { fx.parts.dispose(); fx.rings.dispose(); fx.parts = fx.rings = null; }
+  }
+
+  // Everything an encounter maker needs.
+  const K = { scene, world, ocean, camera, player, boat, state, life, sound, ground, surf, vol, getFx, focus, camFwd, witness,
+    get t() { return simT; }, onBoat };
+
+  const api = {
+    list: ENCOUNTERS, kinds: KINDS,
+    get active() { return [...active.keys()]; },
+    get(id) { return active.get(id) ?? null; },
+    /** Debug: start `kind` now near the player whatever the conditions. Returns true if it started. */
+    force(kind) { if (!MAKERS[kind]) return false; end(kind); return !!start(kind, true); },
+    stop(kind) { if (kind) end(kind); else for (const id of [...active.keys()]) end(id); },
+    conditions() { return snapshot(); },
+    get stats() {
+      let tris = 0, draws = 0;
+      scene.traverse((o) => { if (o.visible && o.name && o.name.startsWith('encounter') && o.geometry) {
+        const ix = o.geometry.index, n = (ix ? ix.count : o.geometry.attributes.position.count) / 3, cnt = o.isInstancedMesh ? o.count : 1;
+        tris += n * cnt; draws++; } });
+      return { active: api.active, tris: Math.round(tris), draws, particles: fx.parts ? fx.parts.live : 0 };
+    },
+    update(dt, t) {
+      simT = t;
+      if (state.paused || !(dt > 0)) return;
+      updFocus(); updCam();
+      for (const [id, E] of active) {
+        E.t += dt;
+        let alive = false;
+        current = E;
+        try { alive = E.update(dt, t); } catch (e) { console.error(e); alive = false; }
+        current = null;
+        if (!alive) end(id);
+      }
+      if (fx.parts) { fx.parts.update(dt); fx.rings.update(dt, ocean, t); }
+      if ((checkT -= dt) > 0) return;
+      checkT = CHECK;
+      const c = snapshot();
+      for (const id of Object.keys(KINDS)) {
+        const k = KINDS[id];
+        if (active.has(id) || (last[id] != null && t - last[id] < k.cooldown)) continue;
+        if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !KINDS[a].colony))) continue;
+        if (!k.cond(c) || Math.random() >= k.chance) continue;
+        start(id);
+      }
+    },
+    dispose() { api.stop(); },
+  };
+  return api;
+}
+const _v = new THREE.Vector3();
+
+// ---------------------------------------------------------------------------------------------
+// The encounters themselves. Each maker returns { species, update(dt, t) -> alive, dispose() } or null if it cannot
+// happen here (no water, no beach). K is the kit above; c the conditions snapshot.
+// ---------------------------------------------------------------------------------------------
+const MAKERS = { whale: makeWhale, dolphins: makeDolphins, mantas: makeMantas, nesting: makeNesting, whaleshark: makeWhaleShark,
+  sealions: makeSeaLions, barnacle: makeBarnacle };
+
+// ---- humpback whale and calf: pass the boat, blow, breach once, show the flukes and sound ----
+function makeWhale(K, c, forced) {
+  const sp = specOf('humpback'); if (!sp) return null;
+  const F = K.focus, h = K.boat.heading ?? 0;
+  // Travel against the boat's heading (or across the view) on a line ~40 m to one side, where the water is deep.
+  let dx = -Math.sin(h), dz = -Math.cos(h);
+  if (!K.onBoat()) { dx = -K.camFwd.z; dz = K.camFwd.x; }
+  let best = null;
+  for (const side of Math.random() < 0.5 ? [1, -1] : [-1, 1]) for (const lat of [42, 60, 80]) {
+    const px = F.x + dz * side * lat, pz = F.z - dx * side * lat;
+    let worst = 0; for (const u of [-90, -45, 0, 45, 100]) worst = Math.max(worst, K.ground(px + dx * u, pz + dz * u));
+    if (worst < -14) { best = { px, pz }; break; }
+    if (!best && forced) best = { px, pz };
+  }
+  if (!best) return null;
+  const L = sp.length, herd = new Herd(K.scene, sp, 2);
+  const W = { x: best.px - dx * 95, z: best.pz - dz * 95, y: -8, yaw: Math.atan2(dx, dz), pitch: 0, roll: 0, v: 2.6 };
+  const calf = { x: 0, y: -8, z: 0, lag: [] };
+  // Script: [phase, seconds]
+  const plan = [['swim', 5], ['surface', 10], ['swim', 5], ['surface', 10], ['breach', 9], ['swim', 4], ['surface', 10], ['fluke', 10]];
+  // Breach as it comes alongside: stretch the swim before it so the breach is near the closest point.
+  const total = 95 / W.v; let before = 0; for (let i = 0; i < 4; i++) before += plan[i][1];
+  plan[2][1] = Math.max(2, plan[2][1] + (total - before - 2));
+  let pi = 0, pt = 0, blew = false, exitSplash = false, entrySplash = false, called = false;
+  const fx = K.getFx();
+  function blow(x, z) {
+    const y = K.surf(x, z);
+    fx.parts.burst(34, x, y + 0.4, z, 10, 1.0, 0.42, 1.8, WHITE, 3.5, 1.5, 0.25);
+    fx.parts.burst(16, x, y + 0.3, z, 5.5, 2.2, 0.6, 2.6, FOAM, 1.2, 1.8, 0.6);
+    K.sound.blow(K.vol(x, z));
+  }
+  function splash(x, z, big) {
+    const y = K.surf(x, z);
+    fx.parts.burst(big ? 90 : 40, x, y + 0.2, z, big ? 10 : 7, big ? 5 : 3, big ? 0.42 : 0.32, 1.6, WHITE, 9.8, 0.8, big ? 4 : 2);
+    fx.parts.burst(big ? 30 : 12, x, y + 0.1, z, big ? 3 : 2, big ? 7 : 4, big ? 0.7 : 0.5, 2.2, FOAM, 4, 1.4, big ? 5 : 2.5);
+    fx.rings.spawn(x, y, z, 2, big ? 16 : 8, 3.2); if (big) fx.rings.spawn(x, y, z, 1, 10, 2.2);
+    K.sound.splash(K.vol(x, z) * (big ? 1 : 0.6));
+  }
+  return {
+    species: ['humpback'],
+    update(dt, t) {
+      const [phase, dur] = plan[pi]; pt += dt; const p = clamp(pt / dur, 0, 1);
+      const fwdX = Math.sin(W.yaw), fwdZ = Math.cos(W.yaw);
+      let v = W.v, ty = -8, tp = 0, tr = 0, direct = false;
+      if (phase === 'surface') {
+        ty = -8 + 7.2 * Math.sin(Math.PI * p); tp = 0.55 * Math.cos(Math.PI * p) * Math.min(1, 7.2 * Math.PI / dur / v);
+        if (!blew && p > 0.48) { blew = true; blow(W.x + fwdX * L * 0.3, W.z + fwdZ * L * 0.3); K.witness(); }
+      } else if (phase === 'breach') {
+        direct = true; v = 1.2;
+        if (pt < 1.6) {        // sound down and gather
+          const u = pt / 1.6; W.y = lerp(W.y, -12, damp(3, dt)); W.pitch = lerp(W.pitch, 1.2 * u, damp(4, dt)); W.roll = lerp(W.roll, 0, damp(3, dt));
+          if (!called) { called = true; K.sound.whaleCall(K.vol(W.x, W.z, 400)); }
+        } else {
+          const tau = pt - 1.6, vy0 = 17.5;
+          W.y = -12 + vy0 * tau - 4.9 * tau * tau;
+          W.pitch = clamp(1.25 - 0.42 * tau, -0.2, 1.3); W.roll = Math.min(1.7, 0.55 * tau * tau);
+          if (!exitSplash && W.y > -4) { exitSplash = true; splash(W.x + fwdX * 2, W.z + fwdZ * 2, false); K.witness(); }
+          if (!entrySplash && tau > 2.2 && W.y < 1.5) { entrySplash = true; splash(W.x + fwdX * 1.5, W.z + fwdZ * 1.5, true); }
+          if (W.y < -8.5 && tau > 2.5) { W.y = -8.5; }
+        }
+        if (pt > 5.6) { direct = false; ty = -8; }
+      } else if (phase === 'fluke') {
+        direct = true;
+        W.y = lerp(-1.3, -24, p * p); W.pitch = -1.15 * sstep(0.05, 0.45, p); W.roll = lerp(W.roll, 0, damp(2, dt));
+        v = 2.2;
+        if (!blew && p > 0.02) { blew = true; blow(W.x + fwdX * L * 0.3, W.z + fwdZ * L * 0.3); }
+      }
+      if (!direct) {
+        W.y += (ty - W.y) * damp(phase === 'surface' ? 4 : 1.2, dt);
+        W.pitch += (tp - W.pitch) * damp(2.5, dt); W.roll += (tr - W.roll) * damp(1.5, dt);
+      }
+      W.x += fwdX * v * dt; W.z += fwdZ * v * dt;
+      // Keep off the seabed.
+      const floor = K.ground(W.x, W.z) + 3.5; if (W.y < floor) W.y = floor;
+      herd.stroke(0, dt, phase === 'breach' && pt > 1.6 ? 0.4 : 1);
+      herd.set(0, W.x, W.y, W.z, W.yaw, W.pitch, W.roll, 1);
+      // The calf: half size, off the mother's flank, a beat behind; it surfaces with her but never breaches.
+      const cy = phase === 'breach' ? -6 : (phase === 'fluke' ? lerp(-1.5, -20, p * p) : W.y * 0.9 + 0.4);
+      calf.y += (cy - calf.y) * damp(2, dt);
+      const cx = W.x - fwdX * 5 + fwdZ * 7, cz = W.z - fwdZ * 5 - fwdX * 7;
+      herd.stroke(1, dt, 1.6);
+      herd.set(1, cx, Math.max(calf.y, K.ground(cx, cz) + 2), cz, W.yaw + 0.05 * Math.sin(t * 0.4), phase === 'breach' ? 0 : W.pitch * 0.9, 0, 0.42);
+      herd.flush();
+      if (pt >= dur) { pi++; pt = 0; blew = false; if (pi >= plan.length) return false; }
+      return true;
+    },
+    dispose() { herd.dispose(); },
+  };
+}
+
+// ---- dolphins: ride the bow wave, leap ahead of the boat; circle a still boat; then peel away ----
+function makeDolphins(K, c, forced) {
+  const sp = specOf('dolphin'); if (!sp) return null;
+  const N = 5, herd = new Herd(K.scene, sp, N), fx = K.getFx(), B = K.boat;
+  const D = [];
+  for (let i = 0; i < N; i++) {
+    const side = i % 2 ? 1 : -1, a = rnd(0, TAU);
+    D.push({ x: B.position.x + Math.sin(a) * 45, z: B.position.z + Math.cos(a) * 45, y: -3, yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
+      ahead: 5.2 + (i >> 1) * 1.7 + rnd(-0.4, 0.4), lat: side * (0.9 + (i >> 1) * 0.8), depth: rnd(0.7, 1.4), leap: null, next: rnd(3, 8), ang: i / N * TAU, ph: rnd(0, TAU) });
+  }
+  const RIDE = 55;
+  let whistleT = 2;
+  return {
+    species: ['dolphin'],
+    update(dt, t) {
+      const E = this, leaving = E.t > RIDE, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2;
+      if ((whistleT -= dt) <= 0) { whistleT = rnd(2.5, 6); if (!leaving) K.sound.whistle(K.vol(B.position.x, B.position.z, 80)); }
+      let anyNear = false;
+      for (let i = 0; i < N; i++) {
+        const d = D[i];
+        // where it wants to be
+        let tx, tz, ty;
+        if (leaving) { const a = d.ang + (i % 2 ? 1.2 : -1.2); tx = d.x + Math.sin(h + (i % 2 ? 1 : -1) * 1.1) * 30; tz = d.z + Math.cos(h + (i % 2 ? 1 : -1) * 1.1) * 30; ty = -6 - a * 0; }
+        else if (still) { d.ang += dt * 0.35; const r = 7 + (i % 3) * 1.5; tx = B.position.x + Math.sin(d.ang) * r; tz = B.position.z + Math.cos(d.ang) * r; ty = -d.depth - 0.4; }
+        else { tx = B.position.x + bfx * d.ahead + bfz * d.lat; tz = B.position.z + bfz * d.ahead - bfx * d.lat; ty = -d.depth + 0.25 * Math.sin(t * 1.3 + d.ph); }
+        if (d.leap) {
+          const L = d.leap; L.t += dt;
+          d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+          if (!L.out && d.y > 0) { L.out = true; fx.parts.burst(10, d.x, K.surf(d.x, d.z), d.z, 3.2, 1.4, 0.16, 1, WHITE, 9.8, 1, 0.3); }
+          if (L.out && d.y < 0 && d.vy < 0) { fx.parts.burst(16, d.x, K.surf(d.x, d.z), d.z, 3.8, 1.6, 0.2, 1.2, WHITE, 9.8, 1, 0.4); fx.rings.spawn(d.x, 0, d.z, 0.5, 3.5, 1.6); K.sound.splash(K.vol(d.x, d.z, 90) * 0.35); }
+          if (L.out && d.y < -0.8) d.leap = null;
+          const sp2 = Math.hypot(d.vx, d.vz);
+          d.pitch = Math.atan2(d.vy, sp2); d.yaw = Math.atan2(d.vx, d.vz);
+        } else {
+          const ex = tx - d.x, ez = tz - d.z, ey = ty - d.y, dist = Math.hypot(ex, ez);
+          const want = (still ? 2.6 : bs) + clamp(dist * 0.9, 0, 6) + (leaving ? 3 : 0);
+          const ux = dist > 0.01 ? ex / dist : bfx, uz = dist > 0.01 ? ez / dist : bfz;
+          // ride: match the boat's velocity and close the gap
+          const gx = still || leaving ? ux * want : bfx * bs + ex * 1.2, gz = still || leaving ? uz * want : bfz * bs + ez * 1.2;
+          const k = damp(2.2, dt); d.vx += (gx - d.vx) * k; d.vz += (gz - d.vz) * k; d.vy += (clamp(ey * 1.5, -2, 2) - d.vy) * damp(3, dt);
+          d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt;
+          const hs = Math.hypot(d.vx, d.vz);
+          if (hs > 0.3) d.yaw = turnTo(d.yaw, Math.atan2(d.vx, d.vz), dt * 3);
+          d.pitch = lerp(d.pitch, Math.atan2(d.vy, Math.max(1, hs)), damp(4, dt));
+          // a leap now and then, from close to the surface
+          d.next -= dt;
+          if (!leaving && d.next <= 0 && dist < 4 && d.y > -2.2) {
+            d.next = rnd(4, 10); const s = Math.max(hs, 4) + 1.5;
+            d.leap = { t: 0, out: false }; d.vy = Math.sqrt(2 * 9.8 * (rnd(1.1, 1.8) - d.y)); d.vx = Math.sin(d.yaw) * s; d.vz = Math.cos(d.yaw) * s;
+            if (!E.witnessed) K.witness();
+          }
+        }
+        const floor = K.ground(d.x, d.z) + 1; if (!d.leap && d.y < floor) d.y = floor;
+        d.roll = lerp(d.roll, d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph), damp(3, dt));
+        herd.stroke(i, dt, d.leap && d.y > 0 ? 0.3 : 0.7 + Math.hypot(d.vx, d.vz) / 5);
+        herd.set(i, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, 1);
+        if (Math.hypot(d.x - B.position.x, d.z - B.position.z) < 120 && (!leaving || d.y > -5.5)) anyNear = true;
+      }
+      if (!E.witnessed && E.t > 6) K.witness();
+      herd.flush();
+      return !(leaving && (!anyNear || E.t > RIDE + 14));
+    },
+    dispose() { herd.dispose(); },
+  };
+}
+
+// ---- mantas: three rays looping slowly through a plankton cloud at dusk ----
+function makeMantas(K, c, forced) {
+  const sp = specOf('manta'); if (!sp) return null;
+  const P = K.player, F = K.focus, inW = c.inWater;
+  // Feeding spot: ahead of the view, 14 m off for a diver, 18 m off the boat.
+  const d0 = inW ? 13 : 16;
+  let cx = F.x + K.camFwd.x * d0, cz = F.z + K.camFwd.z * d0;
+  if (K.ground(cx, cz) > -6 && !forced) { cx = F.x; cz = F.z; if (K.ground(cx, cz) > -6) return null; }
+  const g = K.ground(cx, cz), cy = clamp(Math.min(-3.6, (inW ? P.position.y : -3.6)), g + 3.2, -3.2);
+  const N = 3, herd = new Herd(K.scene, sp, N), M = [];
+  for (let i = 0; i < N; i++) M.push({ th: i * 2.1, w: rnd(0.42, 0.55), R: rnd(2.0, 2.6), psi: rnd(0, TAU), dpsi: rnd(-0.08, 0.08), ox: rnd(-4, 4), oz: rnd(-4, 4), oy: rnd(-0.6, 0.6),
+    ex: 0, ez: 0, s: rnd(0.9, 1.15), x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
+  // Plankton: a cloud of pale specks that drifts and slowly turns.
+  const n = 420, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r = 7 * Math.cbrt(Math.random()); pos[i * 3] = Math.sin(a) * r; pos[i * 3 + 1] = rnd(-2.6, 2.6); pos[i * 3 + 2] = Math.cos(a) * r; }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pm = new THREE.PointsMaterial({ color: 0xdff7c8, size: 0.07, transparent: true, opacity: 0.75, depthWrite: false });
+  const pts = new THREE.Points(pg, pm); pts.position.set(cx, cy, cz); pts.name = 'encounter-plankton'; K.scene.add(pts);
+  const FEED = 95;
+  return {
+    species: ['manta'],
+    update(dt, t) {
+      const E = this, leave = E.t > FEED;
+      pts.rotation.y += dt * 0.03; pm.opacity = 0.75 * (1 - sstep(FEED, FEED + 12, E.t));
+      let away = 0;
+      for (let i = 0; i < N; i++) {
+        const m = M[i];
+        if (!leave) {
+          m.th += m.w * dt; m.psi += m.dpsi * dt;
+          const px = Math.sin(m.psi), pz = Math.cos(m.psi), ox = m.ox + Math.sin(t * 0.07 + i) * 2.5, oz = m.oz + Math.cos(t * 0.06 + i * 2) * 2.5;
+          m.x = cx + ox + px * m.R * Math.sin(m.th); m.z = cz + oz + pz * m.R * Math.sin(m.th); m.y = cy + m.oy - m.R * Math.cos(m.th);
+          m.yaw = m.psi; m.pitch = m.th;   // a full somersault: the nose follows the loop
+          m.ex = px; m.ez = pz;
+        } else {
+          // finish the loop the right way up, then glide off
+          m.pitch = lerp(wrapA(m.pitch), 0, damp(1.2, dt)); m.x += m.ex * 1.6 * dt; m.z += m.ez * 1.6 * dt; m.y -= 0.25 * dt;
+          if (Math.hypot(m.x - cx, m.z - cz) > 40) away++;
+        }
+        m.y = Math.max(m.y, K.ground(m.x, m.z) + 1.2); m.y = Math.min(m.y, -0.9);
+        herd.stroke(i, dt, 0.9);
+        herd.set(i, m.x, m.y, m.z, m.yaw, m.pitch, 0, m.s);
+      }
+      if (!E.witnessed && Math.hypot(cx - K.focus.x, cz - K.focus.z) < 40) K.witness();
+      herd.flush();
+      return !(leave && (away === N || E.t > FEED + 30));
+    },
+    dispose() { herd.dispose(); K.scene.remove(pts); pg.dispose(); pm.dispose(); },
+  };
+}
+
+// ---- a green turtle nesting: crawls up a beach at night, digs, lays, covers, crawls back ----
+/** A beach near (x, z): a waterline point S, the uphill direction and a nest point N on dry sand, with a gentle slope. */
+function findBeach(K, x, z) {
+  let best = null, bs = Infinity;
+  const busy = [K.world.fire, K.world.hut].filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.z));
+  const D = K.world.dock, dock = D && Number.isFinite(D.x) ? { x: D.x, z0: D.zroot ?? D.z ?? 0, z1: D.zend ?? (D.zroot ?? D.z ?? 0) - 30 } : null;
+  for (let r = 6; r <= 60; r += 4) {
+    for (let k = 0; k < 28; k++) {
+      const a = k / 28 * TAU + r * 0.1, sx = x + Math.sin(a) * r, sz = z + Math.cos(a) * r, g = K.ground(sx, sz);
+      if (g < -0.25 || g > 0.15) continue;
+      if (dock && Math.abs(sx - dock.x) < 22 && sz < dock.z0 + 18 && sz > dock.z1 - 18) continue;   // not by the dock
+      const gx = K.ground(sx + 1, sz) - K.ground(sx - 1, sz), gz = K.ground(sx, sz + 1) - K.ground(sx, sz - 1), gl = Math.hypot(gx, gz);
+      if (gl < 0.02 || gl > 0.9) continue;
+      const ux = gx / gl, uz = gz / gl;
+      // walk inland until dry sand (about 1 m up), max 14 m; reject steep or blocked paths
+      let ok = true, nx = sx, nz = sz, prev = g, len = 0;
+      for (let s = 1; s <= 14; s++) {
+        const px = sx + ux * s, pz = sz + uz * s, h = K.ground(px, pz);
+        if (h - prev > 0.45 || h < prev - 0.3) { ok = false; break; }
+        prev = h; nx = px; nz = pz; len = s;
+        if (h > 0.9 && s >= 6) break;
+      }
+      if (!ok || prev < 0.5 || len < 6) continue;
+      if (busy.some((q) => Math.hypot(q.x - nx, q.z - nz) < 14)) continue;   // not by the campfire or the hut
+      const wx = sx - ux * 7, wz = sz - uz * 7; if (K.ground(wx, wz) > -0.45) continue;
+      if (K.world.obstaclesNear) { const obs = K.world.obstaclesNear((sx + nx) / 2, (sz + nz) / 2, 6); if (obs && obs.length > 2) continue; }
+      const score = Math.abs(Math.hypot(sx - x, sz - z) - 16) + len * 0.2;
+      if (score < bs) { bs = score; best = { sx, sz, ux, uz, nx, nz, wx, wz }; }
+    }
+    if (best && r > 24) break;
+  }
+  return best;
+}
+function makeNesting(K, c, forced) {
+  const sp = specOf('turtle'); if (!sp) return null;
+  let B = findBeach(K, K.player.position.x, K.player.position.z);
+  if (!B && forced) {   // try the home island's beaches, nearest side first
+    const a = Math.atan2(K.player.position.x, K.player.position.z);
+    for (let k = 0; k < 8 && !B; k++) { const aa = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6; B = findBeach(K, Math.sin(aa) * 120, Math.cos(aa) * 120); }
+  }
+  if (!B) return null;
+  const herd = new Herd(K.scene, sp, 1), fx = K.getFx();
+  // Tracks: pairs of flipper scuffs left in the sand.
+  const TN = 160, tg = new THREE.CircleGeometry(0.11, 7).rotateX(-Math.PI / 2);
+  const tmat = makeToonMaterial({ color: '#a98d5f', key: 'encounter-track' });
+  const tracks = new THREE.InstancedMesh(tg, tmat, TN); tracks.count = 0; tracks.name = 'encounter-tracks'; tracks.frustumCulled = false; tracks.receiveShadow = true;
+  K.scene.add(tracks);
+  const tm = tracks.instanceMatrix.array;
+  let lastMark = 0, marks = 0, odo = 0;
+  const T = { x: B.wx, z: B.wz, y: -0.4, yaw: Math.atan2(B.ux, B.uz), pitch: 0, roll: 0 };
+  const halfH = 0.09 * sp.length / 1.05;
+  let phase = 'swim', pt = 0, said = false;
+  const S = (x, z) => K.ground(x, z);
+  /** A scuff in the sand: side -1 / 1 beside the body (flipper marks, stretched along the track), 0 the nest pit. */
+  function mark(side, size = 1) {
+    if (marks >= TN) return;
+    const fx2 = Math.sin(T.yaw), fz2 = Math.cos(T.yaw), px = T.x + fz2 * side * 0.4 - fx2 * 0.1, pz = T.z - fx2 * side * 0.4 + fz2 * 0.1, o = marks * 16;
+    writeTRS(tm, o, px, S(px, pz) + 0.012 + marks * 0.0001, pz, T.yaw + side * 0.35, 0, 0, size);
+    if (side) for (let k = 0; k < 3; k++) { tm[o + 8 + k] *= 2.2; tm[o + 4 + k] *= 0.2; }   // stretch along z, flatten y
+    else for (let k = 0; k < 3; k++) tm[o + 4 + k] *= 0.1;
+    marks++; tracks.count = marks; tracks.instanceMatrix.needsUpdate = true;
+  }
+  return {
+    species: ['turtle'],
+    update(dt, t) {
+      const E = this; pt += dt;
+      const P = K.player.position, pd = Math.hypot(P.x - T.x, P.z - T.z);
+      let v = 0, rate = 0.7, targetYaw = T.yaw;
+      if (phase === 'swim') {              // in from the sea along the bottom, to the waterline
+        const ex = B.sx - T.x, ez = B.sz - T.z, d = Math.hypot(ex, ez); targetYaw = Math.atan2(ex, ez); v = 0.55; rate = 1;
+        T.y = Math.max(S(T.x, T.z) + halfH + 0.05, Math.min(-0.3, T.y));
+        if (d < 0.6) { phase = 'up'; pt = 0; }
+      } else if (phase === 'up' || phase === 'down') {
+        const tx = phase === 'up' ? B.nx : B.wx, tz = phase === 'up' ? B.nz : B.wz, ex = tx - T.x, ez = tz - T.z, d = Math.hypot(ex, ez);
+        targetYaw = Math.atan2(ex, ez);
+        if (Math.abs(wrapA(targetYaw - T.yaw)) > 0.4) { v = 0.04; rate = 0.55; }      // turning on the spot
+        else { const st = Math.max(0, Math.sin(herd.ph[0] * sp.swim.flap[3])); v = (phase === 'up' ? 0.32 : 0.4) * (0.25 + 1.2 * st); rate = 0.55; }
+        if (!said && phase === 'up' && pd < 45) { said = true; K.witness(); }
+        if (phase === 'up' && pd < 2.2 && pt > 3) { phase = 'down'; pt = 0; K.player.say('You came too close. She turned back to the sea.', K.t); }
+        if (phase === 'up' && d < 0.4) { phase = 'dig'; pt = 0; mark(0, 5.5); }
+        if (phase === 'down' && d < 0.8) { phase = 'gone'; pt = 0; }
+        odo += v * dt; if (odo - lastMark > 0.26 && S(T.x, T.z) > -0.2) { lastMark = odo; mark(marks % 2 ? 1 : -1); }
+      } else if (phase === 'dig' || phase === 'cover') {
+        rate = phase === 'dig' ? 1.2 : 0.9;
+        if (Math.random() < dt * 9) {
+          const bx = T.x - Math.sin(T.yaw) * 0.55, bz = T.z - Math.cos(T.yaw) * 0.55, s = phase === 'dig' ? -1 : 1;
+          fx.parts.spawn(bx + rnd(-0.3, 0.3), S(bx, bz) + 0.1, bz + rnd(-0.3, 0.3), Math.sin(T.yaw) * s * rnd(0.2, 0.8) + rnd(-0.6, 0.6), rnd(1.4, 2.6), Math.cos(T.yaw) * s * rnd(0.2, 0.8) + rnd(-0.6, 0.6), rnd(0.07, 0.12), rnd(0.6, 1), SAND, 9.8, 0.5);
+        }
+        if (pt > (phase === 'dig' ? 18 : 10)) { phase = phase === 'dig' ? 'lay' : 'down'; pt = 0; }
+      } else if (phase === 'lay') {
+        rate = 0.05;
+        if (pt > 9) { phase = 'cover'; pt = 0; }
+      } else if (phase === 'gone') {     // back into the sea, down and away
+        targetYaw = Math.atan2(B.wx - B.sx, B.wz - B.sz); v = 0.7; rate = 1; T.y -= dt * 0.35;
+        if (pt > 9) return false;
+      }
+      T.yaw = turnTo(T.yaw, targetYaw, dt * 0.45);
+      T.x += Math.sin(T.yaw) * v * dt; T.z += Math.cos(T.yaw) * v * dt;
+      if (phase !== 'swim' && phase !== 'gone') {
+        const g = S(T.x, T.z), f1 = S(T.x + Math.sin(T.yaw) * 0.5, T.z + Math.cos(T.yaw) * 0.5), b1 = S(T.x - Math.sin(T.yaw) * 0.5, T.z - Math.cos(T.yaw) * 0.5);
+        const heave = (phase === 'up' || phase === 'down') ? 0.03 * Math.max(0, Math.sin(herd.ph[0] * sp.swim.flap[3])) : 0;
+        const sink = phase === 'lay' || phase === 'cover' || phase === 'dig' ? -0.05 * Math.min(1, pt / 4) : 0;
+        T.y = Math.max(g, -0.2) + halfH + heave + sink; T.pitch = lerp(T.pitch, Math.atan2(f1 - b1, 1), damp(4, dt));
+        T.roll = (phase === 'up' || phase === 'down') ? 0.05 * Math.sin(herd.ph[0] * 0.5) : 0;
+      }
+      herd.stroke(0, dt, rate); herd.set(0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); herd.flush();
+      if (E.t > 400) return false;
+      return true;
+    },
+    dispose() { herd.dispose(); K.scene.remove(tracks); tg.dispose(); tmat.dispose(); tracks.dispose?.(); },
+    beach: B,
+    get phase() { return phase; },
+  };
+}
+
+// ---- whale shark: glides slowly across the diver's view, pilot fish under its chin ----
+function makeWhaleShark(K, c, forced) {
+  const sp = specOf('whaleshark'), small = specOf('sardine'); if (!sp) return null;
+  const P = K.player.position, fx0 = K.camFwd.x, fz0 = K.camFwd.z, rx = fz0, rz = -fx0;   // right of the view
+  const side = Math.random() < 0.5 ? 1 : -1, dirx = rx * side, dirz = rz * side;
+  const px = P.x + fx0 * 8, pz = P.z + fz0 * 8;
+  const S = { x: px - dirx * 42, z: pz - dirz * 42, y: 0, yaw: Math.atan2(dirx, dirz), pitch: 0 };
+  const wantY = (x, z) => clamp(Math.min(P.y - 1.2, -3), K.ground(x, z) + 3.5, -2.5);
+  S.y = wantY(S.x, S.z);
+  if (K.ground(px, pz) > -6 && !forced) return null;
+  const herd = new Herd(K.scene, sp, 1), NP = small ? 9 : 0, pilots = small ? new Herd(K.scene, small, NP) : null;
+  const off = []; for (let i = 0; i < NP; i++) off.push({ a: rnd(-0.6, 0.6), b: rnd(-1.1, -0.6), f: rnd(0.15, 0.4), ph: rnd(0, TAU) });
+  const v = 1.35, L = sp.length;
+  return {
+    species: ['whaleshark'],
+    update(dt, t) {
+      const E = this;
+      S.yaw += 0.04 * Math.sin(t * 0.13) * dt;
+      S.x += Math.sin(S.yaw) * v * dt; S.z += Math.cos(S.yaw) * v * dt;
+      const ty = wantY(S.x, S.z); S.y += (ty - S.y) * damp(0.4, dt); S.pitch = lerp(S.pitch, clamp((ty - S.y) * 0.08, -0.15, 0.15), damp(1, dt));
+      herd.stroke(0, dt, 1); herd.set(0, S.x, S.y, S.z, S.yaw, S.pitch, 0, 1); herd.flush();
+      if (pilots) {
+        const fx2 = Math.sin(S.yaw), fz2 = Math.cos(S.yaw);
+        for (let i = 0; i < NP; i++) {
+          const o = off[i], al = L * (0.42 - o.f) + 0.2 * Math.sin(t * 0.9 + o.ph);
+          const x = S.x + fx2 * al + fz2 * o.a, z = S.z + fz2 * al - fx2 * o.a, y = S.y + o.b + 0.1 * Math.sin(t * 1.3 + o.ph);
+          pilots.stroke(i, dt, 1.4); pilots.set(i, x, y, z, S.yaw + 0.15 * Math.sin(t * 1.7 + o.ph), 0, 0, 1.9);
+        }
+        pilots.flush();
+      }
+      if (!E.witnessed && Math.hypot(S.x - P.x, S.z - P.z) < 26) K.witness();
+      return E.t < 84 / v;
+    },
+    dispose() { herd.dispose(); pilots?.dispose(); },
+  };
+}
+
+// ---- sea lions at Stillwater Rock: some hauled out on the granite, some in the water playing with a diver ----
+function makeSeaLions(K, c, forced) {
+  const sp = specOf('sealion'); if (!sp) return null;
+  const I = STILLWATER, P = K.player.position;
+  // Haul-out spots: low dry rock near the waterline, on the side nearest the player first.
+  const spots = [];
+  const a0 = Math.atan2(P.x - I.x, P.z - I.z);
+  for (let k = 0; k < 64 && spots.length < 5; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.09;
+    for (let r = I.r * 1.3; r > 6; r -= 3) {
+      const x = I.x + Math.sin(a) * r, z = I.z + Math.cos(a) * r, g = K.ground(x, z);
+      if (g < 0.35) continue;
+      if (g > 3.5) break;
+      const s = Math.hypot(K.ground(x + 1, z) - K.ground(x - 1, z), K.ground(x, z + 1) - K.ground(x, z - 1)) / 2;
+      if (s < 0.5 && spots.every((q) => Math.hypot(q.x - x, q.z - z) > 4)) spots.push({ x, z, y: g, yaw: a + Math.PI + rnd(-0.8, 0.8), ph: rnd(0, TAU), look: 0 });
+      break;
+    }
+  }
+  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH), fx = K.getFx();
+  const W = [];
+  for (let i = 0; i < NW; i++) {
+    const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);
+    W.push({ x: I.x + Math.sin(a) * r, z: I.z + Math.cos(a) * r, y: -1.5, yaw: a + Math.PI / 2, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
+      ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: Math.random() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
+  }
+  let barkT = 3, playing = false;
+  return {
+    species: ['sealion'],
+    update(dt, t) {
+      const E = this, Pp = K.player.position, inW = K.player.mode === 'swim' || K.player.mode === 'dive';
+      const dI = Math.hypot(K.focus.x - I.x, K.focus.z - I.z);
+      if (dI > I.r + 420) return false;
+      if (!E.witnessed && dI < I.r + 90) K.witness();
+      // hauled out: lying on the warm rock, heads up now and then, a bark
+      for (let j = 0; j < NH; j++) {
+        const s = spots[j], up = sstep(0.3, 0.9, Math.sin(t * 0.21 + s.ph));
+        s.look = 0.5 * Math.sin(t * 0.33 + s.ph * 2) * up;
+        herd.amp[NW + j] = 0.15;
+        herd.stroke(NW + j, dt, 0.15);
+        herd.set(NW + j, s.x, s.y + 0.18, s.z, s.yaw + s.look, 0.12 + 0.35 * up, 0.12 * Math.sin(s.ph), 1);
+      }
+      if ((barkT -= dt) <= 0) { barkT = rnd(3, 9); if (NH) { const s = spots[(Math.random() * NH) | 0]; K.sound.bark(K.vol(s.x, s.z, 140)); } }
+      // in the water: play around a diver who is close, else porpoise along the rock
+      const near = inW && Math.hypot(Pp.x - I.x, Pp.z - I.z) < I.r + 160;
+      if (near && !playing) playing = true;
+      for (let i = 0; i < NW; i++) {
+        const w = W[i];
+        let tx, ty, tz, speed;
+        if (near) {
+          w.at -= dt;
+          if (w.at <= 0) { const r = Math.random(); w.act = r < 0.35 ? 'dash' : r < 0.6 ? 'loop' : 'orbit'; w.at = w.act === 'loop' ? 3.2 : rnd(3, 7); w.loop = 0; if (w.act === 'dash') w.dir = -w.dir; }
+          w.ang += w.dir * dt * (w.act === 'dash' ? 1.3 : 0.55);
+          const r = w.act === 'dash' ? 1.4 : w.rad;
+          tx = Pp.x + Math.sin(w.ang) * r; tz = Pp.z + Math.cos(w.ang) * r; ty = clamp(Pp.y + 0.8 * Math.sin(t * 0.7 + w.ph), -12, -0.6);
+          speed = w.act === 'dash' ? 5.5 : 3;
+        } else {
+          w.ang += dt * 0.12 * w.dir;
+          const r = I.r + 14 + 6 * Math.sin(w.ph);
+          tx = I.x + Math.sin(w.ang) * r; tz = I.z + Math.cos(w.ang) * r; ty = -1 + 0.9 * Math.sin(t * 1.1 + w.ph); speed = 2.2;
+        }
+        if (w.act === 'loop' && near) {
+          w.loop += dt * 2.1; w.pitch = w.loop; w.y += Math.sin(w.loop) * dt * 2.2;
+          w.x += Math.sin(w.yaw) * Math.cos(w.loop) * 2.6 * dt; w.z += Math.cos(w.yaw) * Math.cos(w.loop) * 2.6 * dt;
+          if (w.loop >= TAU) { w.act = 'orbit'; w.pitch = 0; w.at = rnd(2, 5); }
+        } else {
+          const ex = tx - w.x, ez = tz - w.z, ey = ty - w.y, d = Math.hypot(ex, ez, ey) || 1;
+          const k = damp(2.5, dt); w.vx += (ex / d * speed - w.vx) * k; w.vz += (ez / d * speed - w.vz) * k; w.vy += (ey / d * speed - w.vy) * k;
+          w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt;
+          const hs = Math.hypot(w.vx, w.vz);
+          if (hs > 0.2) w.yaw = turnTo(w.yaw, Math.atan2(w.vx, w.vz), dt * 4);
+          w.pitch = lerp(wrapA(w.pitch), Math.atan2(w.vy, Math.max(0.6, hs)), damp(5, dt));
+        }
+        w.roll = lerp(w.roll, near ? 0.9 * Math.sin(t * 0.9 + w.ph) : 0.2 * Math.sin(t + w.ph), damp(2, dt));   // twists as they turn
+        const floor = K.ground(w.x, w.z) + 0.6; if (w.y < floor) w.y = floor; if (w.y > 0.1) w.y = 0.1;
+        if (near && (w.bub -= dt) <= 0) { w.bub = rnd(2, 6); fx.parts.burst(6, w.x, w.y + 0.3, w.z, -0.5, 0.2, 0.05, 2.4, BUBBLE, -2.5, 1.5, 0.15); }
+        herd.amp[i] = 1; herd.stroke(i, dt, 0.6 + Math.hypot(w.vx, w.vz) / 3);
+        herd.set(i, w.x, w.y, w.z, w.yaw, w.pitch, w.roll, 1);
+      }
+      herd.flush();
+      return true;
+    },
+    dispose() { herd.dispose(); },
+    get playing() { return playing; },
+    spots,
+  };
+}
+
+// ---- Old Barnacle: an ancient turtle that leads you somewhere and leaves ----
+function barnacleGeometry(sp) {
+  // Barnacles and weed tufts on the carapace, in the turtle's model space (nose +z). One merged geometry.
+  const L = sp.length, B = sp.body, at = B.at, interp = (arr, b) => { let i = 0; while (i < at.length - 2 && at[i + 1] < b) i++; const u = clamp((b - at[i]) / (at[i + 1] - at[i]), 0, 1); return arr[i] + (arr[i + 1] - arr[i]) * u; };
+  const pos = [], col = [], idx = [];
+  const bc = [new THREE.Color('#d8d2bf'), new THREE.Color('#bdb59c'), new THREE.Color('#e8e3d2')], weed = new THREE.Color('#5f7a3a'), weed2 = new THREE.Color('#7d9446');
+  const cone = (x, y, z, r, h, c, seg, nx, ny, nz, tipR = 0.35) => {
+    // a short truncated cone standing on the surface normal
+    const base = pos.length / 3, up = new THREE.Vector3(nx, ny, nz).normalize(), t1 = new THREE.Vector3(1, 0, 0);
+    if (Math.abs(up.x) > 0.9) t1.set(0, 0, 1);
+    const t2 = new THREE.Vector3().crossVectors(up, t1).normalize(); t1.crossVectors(t2, up).normalize();
+    for (let k = 0; k < seg; k++) {
+      const a = k / seg * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      pos.push(x + (t1.x * ca + t2.x * sa) * r, y + (t1.y * ca + t2.y * sa) * r, z + (t1.z * ca + t2.z * sa) * r); col.push(c.r * 0.85, c.g * 0.85, c.b * 0.85);
+      pos.push(x + up.x * h + (t1.x * ca + t2.x * sa) * r * tipR, y + up.y * h + (t1.y * ca + t2.y * sa) * r * tipR, z + up.z * h + (t1.z * ca + t2.z * sa) * r * tipR); col.push(c.r, c.g, c.b);
+    }
+    pos.push(x + up.x * h * 0.9, y + up.y * h * 0.9, z + up.z * h * 0.9); col.push(c.r * 0.55, c.g * 0.55, c.b * 0.55);
+    const top = base + seg * 2;
+    for (let k = 0; k < seg; k++) { const a = base + k * 2, b = base + ((k + 1) % seg) * 2; idx.push(a, b, a + 1, b, b + 1, a + 1, a + 1, b + 1, top); }
+  };
+  let s = 7;
+  const r01 = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 58; i++) {
+    const b = 0.34 + r01() * 0.44, w = interp(B.width, b) * L * 0.5, d = interp(B.depth, b) * L, top = d * (1 - (B.belly ?? 0.5)), cy = B.centre ? interp(B.centre, b) * L : 0;
+    const u = (r01() * 2 - 1) * 0.82, x = u * w, y = cy + top * Math.pow(Math.max(0, 1 - Math.abs(u) ** 2.5), 1 / 2.5) - 0.006, z = L * (0.42 - b);
+    const nx = u * 0.9, ny = 1, nz = 0, cl = r01() < 0.5 ? 2 + Math.floor(r01() * 3) : 1;
+    for (let k = 0; k < cl; k++) {
+      const r = 0.022 + r01() * 0.035, ox = (r01() - 0.5) * 0.12, oz = (r01() - 0.5) * 0.12;
+      cone(x + ox, y, z + oz, r, r * (0.8 + r01() * 0.7), bc[(r01() * 3) | 0], 6, nx, ny, nz);
+    }
+  }
+  for (let i = 0; i < 14; i++) {   // weed tufts near the rim and the back of the shell
+    const b = 0.5 + r01() * 0.32, w = interp(B.width, b) * L * 0.5, d = interp(B.depth, b) * L, top = d * (1 - (B.belly ?? 0.5)), u = (r01() < 0.5 ? -1 : 1) * (0.55 + r01() * 0.35);
+    const x = u * w, y = top * Math.pow(Math.max(0, 1 - Math.abs(u) ** 2.5), 1 / 2.5) - 0.01, z = L * (0.42 - b);
+    cone(x, y, z, 0.035, 0.16 + r01() * 0.12, r01() < 0.5 ? weed : weed2, 4, u * 0.6, 1, -0.9, 0.1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+/** Where Old Barnacle goes: an underwater place (agent K's discoveries), else a wreck or kelp site, else toward an island. */
+function barnacleTarget(K, x, z) {
+  const D = window.__tw && window.__tw.discoveries, pl = D && Array.isArray(D.places) ? D.places : [];
+  const isFound = (p) => !!(p.found || (D.isFound && D.isFound(p.id)));
+  let best = null, bd = Infinity;
+  for (const p of pl) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const d = Math.hypot(p.x - x, p.z - z) + (isFound(p) ? 600 : 0);
+    if (d < 1100 && d < bd) { bd = d; best = { x: p.x, z: p.z, y: Number.isFinite(p.y) ? p.y : null, name: p.name || 'a hidden place', kind: 'place', id: p.id }; }
+  }
+  if (best) return best;
+  for (const k of ['wreck', 'kelp']) for (const s of SITES[k] || []) {
+    const d = Math.hypot(s.x - x, s.z - z);
+    if (d > 30 && d < 900 && d < bd) { bd = d; best = { x: s.x, z: s.z, y: null, name: k === 'wreck' ? 'an old wreck' : 'a kelp grove', kind: k }; }
+  }
+  if (best) return best;
+  // Point the way toward the nearest island you have not found (from the map's save string), else the nearest island.
+  const found = new Set(['home']); const ex = String(K.state.g.explored || ''); const m = ex.match(/;i=([^;]*)/); if (m) for (const id of m[1].split('.')) found.add(id);
+  let isl = null; bd = Infinity;
+  for (const I of ISLANDS) { const d = Math.hypot(I.x - x, I.z - z) + (found.has(I.id) ? 4000 : 0); if (I.id !== 'home' && d < bd) { bd = d; isl = I; } }
+  if (!isl) isl = ISLANDS[1];
+  const d = Math.hypot(isl.x - x, isl.z - z) || 1, go = Math.min(320, Math.max(0, d - isl.r * 1.1));
+  return { x: x + (isl.x - x) / d * go, z: z + (isl.z - z) / d * go, y: null, name: isl.name, kind: 'island', id: isl.id };
+}
+function makeBarnacle(K, c, forced) {
+  const sp = specOf('oldbarnacle'); if (!sp) return null;
+  const P = K.player.position, F = K.focus;
+  const herd = new Herd(K.scene, sp, 1);
+  const bg = barnacleGeometry(sp), bm = makeToonMaterial({ vertexColors: true, key: 'encounter-barnacle' });
+  const crust = new THREE.Mesh(bg, bm); crust.name = 'encounter-barnacles'; crust.castShadow = true; crust.matrixAutoUpdate = false; K.scene.add(crust);
+  const T = { x: F.x + K.camFwd.x * 20, z: F.z + K.camFwd.z * 20, y: -3, yaw: 0, pitch: 0, roll: 0, v: 0 };
+  T.yaw = Math.atan2(F.x - T.x, F.z - T.z) + 0.6;
+  const tgt = barnacleTarget(K, T.x, T.z);
+  let phase = 'meet', pt = 0, lost = 0, circ = 0, breathe = rnd(40, 70), waitSaid = false;
+  const fx = K.getFx();
+  const depthAt = (x, z) => { const g = K.ground(x, z); return clamp(Math.min(-2.8, K.player.mode === 'dive' ? P.y : -2.8), g + 1.6, -1.2); };
+  T.y = depthAt(T.x, T.z);
+  const E0 = {
+    species: ['oldbarnacle'], target: tgt,
+    get phase() { return phase; },
+    update(dt, t) {
+      const E = this; pt += dt;
+      const fx2 = K.focus.x, fz2 = K.focus.z, pd = Math.hypot(fx2 - T.x, fz2 - T.z);
+      let ty = depthAt(T.x, T.z), tyaw = T.yaw, v = 0.9;
+      if (phase === 'meet') {            // swim close, look at you, circle once
+        const a = t * 0.35; tyaw = Math.atan2(fx2 + Math.sin(a) * 6 - T.x, fz2 + Math.cos(a) * 6 - T.z); v = 1.0;
+        if (pd < 18 && !E.witnessed) K.witness();
+        if (pt > 14) { phase = 'lead'; pt = 0; }
+      } else if (phase === 'lead') {
+        const ex = tgt.x - T.x, ez = tgt.z - T.z, d = Math.hypot(ex, ez);
+        tyaw = Math.atan2(ex, ez);
+        if (pd < 14) { v = K.onBoat() ? clamp(Math.abs(K.boat.speed) + 0.8, 1.3, 3.2) : 1.5; lost = 0; waitSaid = false; }
+        else if (pd < 32) { v = 0.9; lost = 0; }
+        else {                                     // waits, turning back toward you
+          v = 0.35; tyaw = Math.atan2(fx2 - T.x, fz2 - T.z); lost += dt;
+          if (!waitSaid && lost > 4) { waitSaid = true; K.player.say('Old Barnacle turns and waits for you.', K.t); }
+          if (pd > 110 || lost > 45) { phase = 'leave'; pt = 0; K.player.say('Old Barnacle loses interest and glides away into the blue.', K.t); }
+        }
+        if ((breathe -= dt) <= 0 && phase === 'lead') { phase = 'breathe'; pt = 0; }
+        if (d < 14) { phase = 'arrive'; pt = 0; circ = Math.atan2(T.x - tgt.x, T.z - tgt.z); }
+      } else if (phase === 'breathe') {           // up for a breath, then down again
+        ty = -0.35; v = 0.8; const ex = tgt.x - T.x, ez = tgt.z - T.z; tyaw = Math.atan2(ex, ez);
+        if (pt > 3 && pt < 3.1) fx.parts.burst(8, T.x + Math.sin(T.yaw) * 1.1, K.surf(T.x, T.z), T.z + Math.cos(T.yaw) * 1.1, 1.5, 0.6, 0.12, 0.9, WHITE, 6, 1, 0.2);
+        if (pt > 6) { phase = 'lead'; pt = 0; breathe = rnd(50, 80); }
+      } else if (phase === 'arrive') {            // circle over the place, settle lower, then leave
+        circ += dt * 0.22; v = 1.1;
+        const tx = tgt.x + Math.sin(circ) * 7, tz = tgt.z + Math.cos(circ) * 7; tyaw = Math.atan2(tx - T.x, tz - T.z);
+        ty = Math.max(K.ground(T.x, T.z) + 2.2, tgt.y != null ? tgt.y + 3 : -6);
+        if (pt > 26) {
+          phase = 'leave'; pt = 0;
+          K.player.say(tgt.kind === 'island' ? `Old Barnacle turns toward ${tgt.name} and swims on alone. Perhaps that is where to go.`
+            : `Old Barnacle circles once over ${tgt.name} and slips away into the blue.`, K.t);
+          K.state.emit('barnacle', { kind: tgt.kind, id: tgt.id ?? null, name: tgt.name, x: tgt.x, z: tgt.z });
+        }
+      } else if (phase === 'leave') {
+        v = 1.4; ty = K.ground(T.x, T.z) + 1.5; if (tgt.kind === 'island') tyaw = Math.atan2(tgt.x - T.x, tgt.z - T.z);
+        if (pt > 22) return false;
+      }
+      T.yaw = turnTo(T.yaw, tyaw, dt * 0.5);
+      T.v += (v - T.v) * damp(1.2, dt);
+      T.x += Math.sin(T.yaw) * T.v * dt; T.z += Math.cos(T.yaw) * T.v * dt;
+      const dy = ty - T.y; T.y += dy * damp(0.6, dt); T.y = Math.max(T.y, K.ground(T.x, T.z) + 0.8); T.y = Math.min(T.y, -0.3);
+      T.pitch = lerp(T.pitch, clamp(dy * 0.25, -0.35, 0.35), damp(1.5, dt));
+      T.roll = lerp(T.roll, clamp(wrapA(tyaw - T.yaw) * 0.6, -0.3, 0.3), damp(1.5, dt));
+      herd.stroke(0, dt, 0.5 + T.v * 0.5); herd.set(0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); herd.flush();
+      // the barnacle crust rides the shell (same transform as the instance)
+      writeTRS(crust.matrix.elements, 0, T.x, T.y, T.z, T.yaw, T.pitch, T.roll, 1); crust.matrixWorldNeedsUpdate = true;
+      return E.t < 900;
+    },
+    dispose() { herd.dispose(); K.scene.remove(crust); bg.dispose(); bm.dispose(); },
+    get position() { return T; },
+  };
+  return E0;
+}

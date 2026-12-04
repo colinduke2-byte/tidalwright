@@ -36,6 +36,16 @@ export const SHARED = {
   // lampPos[i] = (x, y, z, reach in m; 0 = off), lampCol[i] = linear colour times strength.
   lampPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   lampCol: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+
+  // Underwater camera (camera.js sets uw.x; dive.js drives the rest). Only used while the camera itself is below the
+  // surface: toon surfaces then lose sunlight with depth (reds first), fade into the water by distance from the camera,
+  // sway a little as if seen through water, and take the dive light's cone.
+  uw: { value: new THREE.Vector4(0, 0.03, 0, 1) },          // x: camera under water (0 or 1), y: fog density per metre, z: sway amount, w: caustic gain
+  uwFog: { value: [new THREE.Color(PALETTE.shallow), new THREE.Color(PALETTE.mid), new THREE.Color(PALETTE.deep)] },   // water colour looking up, level, down
+  uwAbs: { value: new THREE.Vector3(0.07, 0.028, 0.016) },  // sunlight lost per metre of depth (r, g, b)
+  spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
+  spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge
+  spotCol: { value: new THREE.Vector3() },                  // dive light: linear colour times strength
 };
 export const LAMP_COUNT = 6;
 
@@ -80,8 +90,15 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwClarity = SHARED.clarity;
     shader.uniforms.uTwLampPos = SHARED.lampPos;
     shader.uniforms.uTwLampCol = SHARED.lampCol;
+    shader.uniforms.uTwUw = SHARED.uw;
+    shader.uniforms.uTwT = SHARED.time;
+    shader.uniforms.uTwUwFog = SHARED.uwFog;
+    shader.uniforms.uTwUwAbs = SHARED.uwAbs;
+    shader.uniforms.uTwSpotPos = SHARED.spotPos;
+    shader.uniforms.uTwSpotDir = SHARED.spotDir;
+    shader.uniforms.uTwSpotCol = SHARED.spotCol;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTwWorld;\nvarying vec3 vTwNormal;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTwWorld;\nvarying vec3 vTwNormal;\nuniform float uTwT;\nuniform vec4 uTwUw;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 twWp = vec4(transformed, 1.0);
         vec3 twN = objectNormal;
@@ -91,7 +108,11 @@ export function applyWaterTint(mat, onShader, key = '') {
         #endif
         twWp = modelMatrix * twWp;
         vTwWorld = twWp.xyz;
-        vTwNormal = normalize(mat3(modelMatrix) * twN);`);
+        vTwNormal = normalize(mat3(modelMatrix) * twN);
+        if (uTwUw.z > 0.0) {   // seen from under water: far things sway gently (no cracks: it is a smooth function of world position)
+          float twSw = uTwUw.z * smoothstep(1.5, 16.0, gl_Position.w) * gl_Position.w;
+          gl_Position.xy += twSw * vec2(sin(twWp.y * 0.7 + twWp.x * 0.31 + uTwT * 1.1), cos(twWp.x * 0.53 + twWp.z * 0.47 + uTwT * 0.9));
+        }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vTwWorld;
@@ -104,6 +125,21 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform float uTwClarity;
         uniform vec4 uTwLampPos[${LAMP_COUNT}];
         uniform vec3 uTwLampCol[${LAMP_COUNT}];
+        uniform vec4 uTwUw;
+        uniform vec3 uTwUwFog[3];
+        uniform vec3 uTwUwAbs;
+        uniform vec4 uTwSpotPos;
+        uniform vec4 uTwSpotDir;
+        uniform vec3 uTwSpotCol;
+        vec3 twSpot(vec3 p, vec3 n) {
+          if (uTwSpotPos.w <= 0.0) return vec3(0.0);
+          vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
+          float c = dot(d, uTwSpotDir.xyz);
+          float cone = smoothstep(uTwSpotDir.w, uTwSpotDir.w + (1.0 - uTwSpotDir.w) * 0.3, c);
+          float core = smoothstep(uTwSpotDir.w + (1.0 - uTwSpotDir.w) * 0.55, 1.0, c);
+          float fall = 1.0 - clamp(dist / uTwSpotPos.w, 0.0, 1.0);
+          return uTwSpotCol * (cone * (0.7 + 0.5 * core)) * fall * fall * (0.4 + 0.6 * max(dot(n, -d), 0.0));
+        }
         vec3 twLamps(vec3 p, vec3 n) {
           vec3 acc = vec3(0.0);
           for (int i = 0; i < ${LAMP_COUNT}; i++) {
@@ -125,9 +161,24 @@ export function applyWaterTint(mat, onShader, key = '') {
           c /= 3.0;
           return pow(c, 2.6) * 2.2;
         }`)
+      .replace('#include <fog_fragment>', 'if (uTwUw.x < 0.5) {\n#include <fog_fragment>\n}')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        vec3 twLamp = twLamps(vTwWorld, normalize(vTwNormal));
+        vec3 twNn = normalize(vTwNormal);
+        vec3 twLamp = twLamps(vTwWorld, twNn);
         float twLampK = clamp(dot(twLamp, vec3(0.4)), 0.0, 1.0);
+        if (uTwUw.x > 0.5) {
+          // The camera is under water: sunlight fades with depth (reds first), caustics play near the surface, lamps and
+          // the dive light give the true colours back, and everything fades into the water with distance.
+          float depth = max(-vTwWorld.y, 0.0);
+          vec3 att = max(exp(-depth * uTwUwAbs), vec3(0.012, 0.03, 0.05));
+          float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
+          float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
+          vec3 lit = gl_FragColor.rgb * att + uCaustic * caus * 0.6 * att.g;
+          lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
+          vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo); float twUp = twTo.y / max(twDist, 0.001);
+          vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
+          gl_FragColor.rgb = mix(lit, twFogC, 1.0 - exp(-twDist * uTwUw.y));
+        } else {
         if (vTwWorld.y < 0.0) {
           float depth = -vTwWorld.y;
           float up = clamp(vTwNormal.y, 0.0, 1.0);
@@ -140,7 +191,8 @@ export function applyWaterTint(mat, onShader, key = '') {
           // Murky water (night) also dims what is down there, except inside a lamp's pool.
           gl_FragColor.rgb *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6) * (1.0 - twLampK) * smoothstep(0.0, 2.0, depth);
         }
-        gl_FragColor.rgb += diffuseColor.rgb * twLamp;`);
+        gl_FragColor.rgb += diffuseColor.rgb * twLamp;
+        }`);
   };
   mat.customProgramCacheKey = () => 'tw-' + key + '-' + mat.type;
 }

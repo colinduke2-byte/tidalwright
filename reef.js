@@ -7,12 +7,17 @@
 //   buildReef(plan, ctx) -> reef. Rock heads (bommies), patch reefs, a swim-through arch, a small cave in the wall,
 //                           ledges and overhangs, and about 20 kinds of coral, sponge and reef dwellers placed by zone.
 //                           Registers the solid heads with plan.solidTop() (world.groundAt includes them).
+//                           Instances draw through LodInstances (near full detail, far low detail, culled);
+//                           call reef.setView(camera) so update() can refresh it.
+//   buildReefFor(zone, ctx) -> outer reef for an atlas zone ('reef-atoll', 'reef-cays'): seeded dive sites with their
+//                           own personality, built stepwise in a ms budget, streamed by distance, disposable.
 //
 // reef.update(dt, playerPos) animates the parts that react to the diver (feather dusters, giant clams).
 // reef.collide(p, radius) pushes a point out of the 3D rock (arch, cave, ledges, overhangs) that a height field
 // cannot describe. reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
-import { makeToonMaterial } from './shared.js';
+import { makeToonMaterial, SHARED } from './shared.js';
+import { ISLANDS as ISLANDS_REF } from './atlas.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -190,6 +195,7 @@ class GB { // flat-shaded triangles with colour, tint weight (how much the insta
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3();
 function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); return _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); }
 function tubeGeo(pts, radii, sides = 5, cap = true, flat = 1) {
+  if (LQ) sides = Math.min(sides, flat < 0.6 ? 4 : 3);
   const pos = [], idx = [], n = pts.length, T = new V3(), N1 = new V3(), B1 = new V3(), up = new V3(0, 1, 0), alt = new V3(1, 0, 0);
   for (let i = 0; i < n; i++) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
@@ -214,7 +220,7 @@ function ribbonGeo(c, side, hw, fold = 0.2) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
 function blobGeo(detail, rough, seed, flatBottom) {
-  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
+  const g = new THREE.IcosahedronGeometry(1, LQ ? 0 : detail), p = g.attributes.position, v = new V3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
     const k = 1 + rough * N(v.x * 1.9 + seed, v.y * 1.7 + v.z * 2.3 + seed * 0.7) + rough * 0.4 * N(v.x * 4.1 + v.z * 3.7, v.y * 4.3 + seed);
@@ -225,6 +231,7 @@ function blobGeo(detail, rough, seed, flatBottom) {
 }
 // polar disc / cap: rings x segs, height(t, a), radius(a)
 function discGeo(rings, segs, rad, hgt) {
+  if (LQ) { rings = Math.max(1, rings - 1); segs = Math.max(6, segs >> 1); }
   const pos = [];
   const P = (t, j) => { const a = (j % segs) / segs * TAU, r = rad(a) * t; return [Math.sin(a) * r, hgt(t, a), Math.cos(a) * r]; };
   for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
@@ -234,6 +241,9 @@ function discGeo(rings, segs, rad, hgt) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
 }
 const unitIco0 = new THREE.IcosahedronGeometry(1, 0), unitIco1 = new THREE.IcosahedronGeometry(1, 1);
+// LQ: while true, the shape builders below make their cheap far (LOD) version with the same seed and silhouette.
+let LQ = false;
+const lq = (hi, lo) => (LQ ? lo : hi);
 
 // ---------- coral, sponge and dweller shapes (about 1 m tall at scale 1, base at y = 0) ----------
 function staghorn(seed, { trunks = 4, depth = 3, len = 0.42, rad = 0.075, spread = 0.9, up = 0.4, H = 1.4 } = {}) {
@@ -249,6 +259,7 @@ function staghorn(seed, { trunks = 4, depth = 3, len = 0.42, rad = 0.075, spread
       grow(e, nd, l * (0.76 + r() * 0.22), rd * 0.78, d - 1);
     }
   };
+  if (LQ) { depth = Math.max(1, depth - 1); len *= 1.25; rad *= 1.25; }
   for (let i = 0; i < trunks; i++) {
     const a = i / trunks * TAU + r() * 0.8, o = 0.05 + r() * 0.22, lean = 0.25 + r() * spread * 0.6;
     grow(new V3(Math.sin(a) * o, -0.05, Math.cos(a) * o), new V3(Math.sin(a) * lean, 1, Math.cos(a) * lean).normalize(), len * (0.8 + r() * 0.4), rad, depth);
@@ -281,7 +292,7 @@ function pillarCoral(seed, n = 7) {
   return b;
 }
 function plate(b, y, rr, ox, oz, seed, tilt = 0, ry = 0) {
-  const g = new THREE.CylinderGeometry(rr, rr * 0.8, 0.1, 20, 1), p = g.attributes.position, v = new V3();
+  const g = new THREE.CylinderGeometry(rr, rr * 0.8, 0.1, lq(20, 8), 1), p = g.attributes.position, v = new V3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.07 * Math.sin(a * 3 + seed) + 0.06 * Math.sin(a * 7 + seed * 2) + 0.04 * Math.sin(a * 13 + seed);
     v.x *= k; v.z *= k; const d = Math.hypot(v.x, v.z) / rr; v.y += 0.08 * rr * d * d + 0.04 * Math.sin(a * 4 + seed) * d; p.setXYZ(i, v.x, v.y, v.z);
@@ -300,7 +311,7 @@ function tableCoral(seed, style) {
 }
 const groove = (x, z, f, s) => Math.sin(f * N(x * 1.3 + s, z * 1.3 - s));
 function brainCoral(seed, detail, freq, sx = 1) {
-  const b = new GB(seed), g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
+  const b = new GB(seed), g = new THREE.IcosahedronGeometry(1, lq(detail, 1)), p = g.attributes.position, v = new V3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); v.multiplyScalar(1 + 0.065 * groove(v.x * sx, v.z, freq, seed)); v.y = Math.max(v.y * 0.62, -0.1); v.x *= sx; p.setXYZ(i, v.x, v.y, v.z); }
   b.add(g, null, (q) => gray(0.74 + 0.38 * groove(q.x, q.z, freq, seed) * 1 + 0.14 * q.y), { jitter: 0.04 });
   return b;
@@ -320,7 +331,7 @@ function mushroomCoral(seed) {
 }
 function bubbleCoral(seed, n = 11) {
   const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.32, s = 0.11 + r() * 0.1; b.add(unitIco1, mat(Math.sin(a) * d, s * 0.7 + r() * 0.18 * (1 - d * 2), Math.cos(a) * d, 0, 0, 0, s), (q) => gray(0.9 + 0.25 * q.y), { jitter: 0.12 }); }
+  for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.32, s = 0.11 + r() * 0.1; b.add(lq(unitIco1, unitIco0), mat(Math.sin(a) * d, s * 0.7 + r() * 0.18 * (1 - d * 2), Math.cos(a) * d, 0, 0, 0, s), (q) => gray(0.9 + 0.25 * q.y), { jitter: 0.12 }); }
   return b;
 }
 function leatherCoral(seed) {
@@ -336,7 +347,7 @@ function treeSoftCoral(seed) {
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + r(), p0 = new V3(0, 0.3 + r() * 0.2, 0), l = 0.3 + r() * 0.2, p1 = p0.clone().add(new V3(Math.sin(a) * l, 0.25 + r() * 0.2, Math.cos(a) * l));
     b.add(tubeGeo([p0, p1], [0.06, 0.04], 4, false), null, gray(1.0), { tint: 0.35, sway: sw });
-    for (let k = 0; k < 3; k++) b.add(unitIco0, mat(p1.x + (r() - 0.5) * 0.18, p1.y + r() * 0.12, p1.z + (r() - 0.5) * 0.18, 0, r() * 6, 0, 0.07 + r() * 0.04), gray(0.95), { jitter: 0.15, sway: sw });
+    for (let k = 0, nk = lq(3, 1); k < nk; k++) b.add(unitIco0, mat(p1.x + (r() - 0.5) * 0.18, p1.y + r() * 0.12, p1.z + (r() - 0.5) * 0.18, 0, r() * 6, 0, 0.07 + r() * 0.04), gray(0.95), { jitter: 0.15, sway: sw });
   }
   return b;
 }
@@ -344,7 +355,7 @@ function seaWhips(seed, n, candelabra) {
   const b = new GB(seed), r = b.rng, col = (v) => gray(0.75 + 0.3 * clamp01(v.y / 2));
   const rod = (p0, dir, len, rad) => {
     const pts = [], rads = [], bend = (r() - 0.5) * 0.4;
-    for (let i = 0; i <= 4; i++) { const t = i / 4; pts.push(new V3(p0.x + dir.x * len * t + bend * t * t, p0.y + dir.y * len * t, p0.z + dir.z * len * t + bend * 0.5 * t * t)); rads.push(rad * (1 - 0.6 * t)); }
+    for (let i = 0, ns = lq(4, 2); i <= ns; i++) { const t = i / ns; pts.push(new V3(p0.x + dir.x * len * t + bend * t * t, p0.y + dir.y * len * t, p0.z + dir.z * len * t + bend * 0.5 * t * t)); rads.push(rad * (1 - 0.6 * t)); }
     b.add(tubeGeo(pts, rads, 3, true), null, col, { sway: (v) => 0.16 * Math.pow(clamp01(v.y / 2.2), 2) });
   };
   if (!candelabra) for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.15; rod(new V3(Math.sin(a) * d, -0.05, Math.cos(a) * d), new V3(Math.sin(a) * 0.15, 1, Math.cos(a) * 0.15).normalize(), 1.1 + r() * 1.1, 0.035); }
@@ -355,7 +366,7 @@ function seaWhips(seed, n, candelabra) {
   return b;
 }
 function seaFan(seed, span, tallK, two) {
-  const b = new GB(seed), R = 5, A = 12;
+  const b = new GB(seed), R = lq(5, 3), A = lq(12, 6);
   const one = (ry, sc) => {
     const P = (i, j) => { const a = (j / A - 0.5) * span, rr = i / R; return new V3(Math.sin(a) * rr * 1.1, 0.28 + Math.cos(a) * rr * tallK, 0.08 * Math.sin(rr * 7 + a * 3 + seed)); };
     const pts = [];
@@ -373,10 +384,10 @@ function seaFan(seed, span, tallK, two) {
 }
 function barrelSponge(seed, wide) {
   const b = new GB(seed), w = wide ? 1.35 : 1, h = wide ? 0.8 : 1.15;
-  const outer = new THREE.LatheGeometry([[0.24, -0.05], [0.4, 0.2], [0.5, 0.55], [0.48, 0.85], [0.45, 1]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), 16);
+  const outer = new THREE.LatheGeometry([[0.24, -0.05], [0.4, 0.2], [0.5, 0.55], [0.48, 0.85], [0.45, 1]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), lq(16, 7));
   const p = outer.attributes.position; for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p, i); const k = 1 + 0.07 * Math.cos(Math.atan2(_v.z, _v.x) * 12); p.setXYZ(i, _v.x * k, _v.y, _v.z * k); }
   b.add(outer, null, (v) => gray(0.62 + 0.4 * v.y / h + 0.12 * Math.cos(Math.atan2(v.z, v.x) * 12)), { jitter: 0.05 });
-  const inner = new THREE.LatheGeometry([[0.36, 0.98], [0.33, 0.6], [0.05, 0.42]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), 16);
+  const inner = new THREE.LatheGeometry([[0.36, 0.98], [0.33, 0.6], [0.05, 0.42]].map(([x, y]) => new THREE.Vector2(x * w, y * h)), lq(16, 7));
   b.add(inner, null, gray(0.3), { double: true });
   return b;
 }
@@ -385,9 +396,9 @@ function tubeSponge(seed, n) {
   for (let i = 0; i < n; i++) {
     const a = r() * TAU, d = i ? 0.1 + r() * 0.2 : 0, h = 0.45 + r() * 0.8, rad = 0.08 + r() * 0.06, lean = 0.1 + r() * 0.25;
     const m = mat(Math.sin(a) * d, -0.05, Math.cos(a) * d, lean, a, 0);
-    const outer = new THREE.CylinderGeometry(rad, rad * 0.8, h, 8, 2, true).translate(0, h / 2, 0);
+    const outer = new THREE.CylinderGeometry(rad, rad * 0.8, h, lq(8, 5), lq(2, 1), true).translate(0, h / 2, 0);
     b.add(outer, m, (v) => gray(0.7 + 0.35 * v.y / 1.2), { jitter: 0.1 });
-    b.add(new THREE.CylinderGeometry(rad * 0.8, rad * 0.7, h * 0.7, 8, 1, true).translate(0, h * 0.65, 0), m, gray(0.25), { double: true });
+    b.add(new THREE.CylinderGeometry(rad * 0.8, rad * 0.7, h * 0.7, lq(8, 5), 1, true).translate(0, h * 0.65, 0), m, gray(0.25), { double: true });
   }
   return b;
 }
@@ -400,7 +411,7 @@ function encrusting(seed, lobed) {
 function giantClam(seed) {   // two upright valves hinged at the base (aAnim +1 / -1), mantle between them (aAnim 2)
   const b = new GB(seed);
   for (const side of [1, -1]) {
-    const g = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI), p = g.attributes.position;
+    const g = new THREE.SphereGeometry(1, lq(14, 7), lq(6, 3), 0, Math.PI), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       _v.fromBufferAttribute(p, i);   // half sphere with z >= 0
       const a = Math.atan2(_v.y, _v.x), rim = 1 - clamp01(_v.z * 4);
@@ -418,8 +429,8 @@ function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls in
   const b = new GB(seed), r = b.rng;
   b.add(new THREE.CylinderGeometry(0.035, 0.045, 0.47, 5, 1).translate(0, 0.21, 0), null, C('#b89a72'), { tint: 0 });
   const top = new V3(0, 0.45, 0);
-  for (let i = 0; i < 10; i++) {
-    const a = i / 10 * TAU + r() * 0.2, dx = Math.sin(a), dz = Math.cos(a), c = [], sd = [], hw = [];
+  for (let i = 0, nf = lq(10, 6); i < nf; i++) {
+    const a = i / nf * TAU + r() * 0.2, dx = Math.sin(a), dz = Math.cos(a), c = [], sd = [], hw = [];
     for (let j = 0; j <= 2; j++) { const s = j / 2; c.push(new V3(top.x + dx * 0.2 * s, top.y + 0.2 * s + 0.03 * s * s, top.z + dz * 0.2 * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.012 + 0.03 * s); }
     b.add(ribbonGeo(c, sd, hw, 0.0), null, (v) => gray(((Math.floor(v.distanceTo(top) * 28) & 1) ? 0.55 : 1.05)), { anim: 1, double: true, sway: (v) => 0.03 * v.distanceTo(top) / 0.28 });
   }
@@ -427,16 +438,16 @@ function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls in
 }
 function turtleGrass(seed) {
   const b = new GB(seed), r = b.rng, dark = C('#3f8a4a'), light = C('#b9e07a'), tc = new THREE.Color();
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0, nb = lq(9, 5); i < nb; i++) {
     const a = r() * TAU, d = r() * 0.35, yaw = r() * TAU, h = 0.4 + r() * 0.55, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
-    for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.05 * (1 - s * 0.6)); }
+    for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.05 * (1 - s * 0.6)); }
     b.add(ribbonGeo(c, sd, hw, 0), null, (v) => tc.copy(dark).lerp(light, clamp01(v.y / 0.9)), { double: true, jitter: 0.12, tint: 0.35, sway: (v) => 0.12 * v.y * v.y });
   }
   return b;
 }
 function rubble(seed) {
   const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < 9; i++) { const a = r() * TAU, d = r() * 0.7, yaw = r() * TAU, l = 0.18 + r() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, dx = Math.sin(yaw) * l / 2, dz = Math.cos(yaw) * l / 2;
+  for (let i = 0, nb = lq(9, 5); i < nb; i++) { const a = r() * TAU, d = r() * 0.7, yaw = r() * TAU, l = 0.18 + r() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, dx = Math.sin(yaw) * l / 2, dz = Math.cos(yaw) * l / 2;
     b.add(tubeGeo([new V3(x - dx, 0.03, z - dz), new V3(x + dx, 0.05 + r() * 0.05, z + dz)], [0.035 + r() * 0.025, 0.03], 3, true), null, gray(0.85 + r() * 0.2), { jitter: 0.1 }); }
   for (let i = 0; i < 2; i++) { const a = r() * TAU, d = r() * 0.6; b.add(unitIco0, mat(Math.sin(a) * d, 0.02, Math.cos(a) * d, r(), r() * 6, 0, 0.06 + r() * 0.06, 0.04, 0.07), gray(0.78), { jitter: 0.15 }); }
   return b;
@@ -451,13 +462,13 @@ function anemone(seed, carpet) {
   const b = new GB(seed), r = b.rng;
   if (!carpet) {
     b.add(new THREE.CylinderGeometry(0.2, 0.27, 0.3, 8).translate(0, 0.1, 0), null, gray(0.5), { tint: 0.6 });
-    for (const [n, rad, h] of [[8, 0.07, 0.55], [14, 0.16, 0.5]]) for (let i = 0; i < n; i++) {
+    for (const [n, rad, h] of LQ ? [[5, 0.07, 0.55], [8, 0.16, 0.5]] : [[8, 0.07, 0.55], [14, 0.16, 0.5]]) for (let i = 0; i < n; i++) {
       const a = i / n * TAU + r(), dx = Math.sin(a), dz = Math.cos(a), hh = h * (0.8 + r() * 0.4);
       b.add(tubeGeo([new V3(dx * rad, 0.2, dz * rad), new V3(dx * (rad + 0.1), 0.2 + hh * 0.55, dz * (rad + 0.1)), new V3(dx * (rad + 0.2), 0.2 + hh, dz * (rad + 0.2))], [0.045, 0.036, 0.02], 3, true), null, (v) => gray(0.7 + (v.y - 0.2) * 1.4), { sway: (v) => 0.14 * Math.pow(Math.max(0, v.y - 0.2) / 0.6, 1.6) });
     }
   } else {
     b.add(discGeo(3, 22, (a) => 0.5 + 0.06 * Math.sin(a * 6 + seed), (t, a) => 0.1 + 0.05 * t * Math.sin(a * 13) - 0.04 * t * t), null, (q) => gray(0.7 + 0.4 * Math.abs(Math.sin(q.x * 25 + q.z * 18))), { double: true, sway: (v) => 0.03 * Math.hypot(v.x, v.z) });
-    for (let i = 0; i < 14; i++) { const a = r() * TAU, d = 0.1 + r() * 0.36; b.add(unitIco0, mat(Math.sin(a) * d, 0.12, Math.cos(a) * d, 0, 0, 0, 0.045, 0.06, 0.045), gray(1.05), { sway: 0.03 }); }
+    for (let i = 0, nb = lq(14, 5); i < nb; i++) { const a = r() * TAU, d = 0.1 + r() * 0.36; b.add(unitIco0, mat(Math.sin(a) * d, 0.12, Math.cos(a) * d, 0, 0, 0, 0.045, 0.06, 0.045), gray(1.05), { sway: 0.03 }); }
   }
   return b;
 }
@@ -471,9 +482,9 @@ function fingerCoral(seed) {
 }
 function fireCoral(seed) {
   const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0, nb = lq(6, 4); i < nb; i++) {
     const yaw = r() * TAU, ox = (r() - 0.5) * 0.5, oz = (r() - 0.5) * 0.5, h = 0.4 + r() * 0.5, w = 0.15 + r() * 0.15, c = [], sd = [], hw = [];
-    for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V3(ox, -0.05 + s * h, oz)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(w * (1 - 0.25 * s) + 0.03 * Math.sin(j * 2.3 + i)); }
+    for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(ox, -0.05 + s * h, oz)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(w * (1 - 0.25 * s) + 0.03 * Math.sin(j * 2.3 + i)); }
     b.add(ribbonGeo(c, sd, hw, 0), null, (v) => gray(0.75 + 0.5 * clamp01(v.y / 0.9)), { double: true, jitter: 0.1 });
   }
   return b;
@@ -524,7 +535,17 @@ function reefMaterial(kind, opts = {}) {
           if ( aAnim > 0.5 ) { vec3 twTop = vec3( 0.0, 0.45, 0.0 ); transformed = twTop + ( transformed - twTop ) * mix( 1.0, 0.04, aReact ) - vec3( 0.0, 0.17 * aReact, 0.0 ); }
           float twSwayK = 1.0 - aReact;` + SWAY_V);
       }
+      // night: coral polyps open (a soft swelling and a pale, speckled fuzz); by day they are pulled in
+      v = v.replace('#include <common>', '#include <common>\nuniform float uTwPolyp;\nvarying float vTwPol;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTwPol = aTint * uTwPolyp;\ntransformed += objectNormal * 0.014 * vTwPol;');
       sh.vertexShader = v;
+      sh.uniforms.uTwPolyp = SHARED.night;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTwPol;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if ( vTwPol > 0.01 ) {
+            float twH = fract( sin( dot( floor( vTwWorld * 15.0 ), vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+            diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.7 + vec3( 0.36, 0.33, 0.3 ), vTwPol * ( 0.18 + 0.5 * step( 0.55, twH ) ) );
+          }`);
     },
   });
 }
@@ -556,6 +577,137 @@ const PAL = {
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
 };
 for (const k in PAL) PAL[k] = PAL[k].map(C);
+
+// =====================================================================================================
+// Kind library (shared by the home reef and every outer reef site): geometry is built once per variant, in a full
+// version and a cheap far version (LQ), and shared by all InstancedMeshes; materials are shared too.
+// =====================================================================================================
+// near / far: LOD distances in metres from the camera at instance size 1 (scaled by the instance size; see LodInstances)
+const KIND_DEFS = {
+  staghorn: { h: 1.5, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(12, { trunks: 3, depth: 3, len: 0.55, spread: 0.55, up: 0.9, H: 1.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', fire: true, n: [3, 9], spread: 1.7, foot: 0.55, s: [0.7, 1.5], align: 0.3 },
+  elkhorn: { h: 1.1, variants: [() => elkhorn(21, 5), () => elkhorn(22, 4), () => elkhorn(23, 6)], pal: 'elk', n: [2, 5], spread: 2.4, foot: 0.9, s: [0.8, 1.7], align: 0.35 },
+  pillar: { h: 1.7, variants: [() => pillarCoral(31, 7), () => pillarCoral(32, 11)], pal: 'pillar', n: [1, 3], spread: 1.4, foot: 0.45, s: [0.8, 1.6], sy: [0.9, 1.4], align: 0.1 },
+  table: { h: 1.1, variants: [() => tableCoral(41, 0), () => tableCoral(42, 1), () => tableCoral(43, 2)], pal: 'table', cast: true, n: [1, 3], spread: 2.4, foot: 1.0, s: [0.7, 1.5], align: 0.15 },
+  brain: { h: 0.62, variants: [() => brainCoral(51, 2, 10, 1), () => brainCoral(52, 3, 16, 1.35)], pal: 'brain', fire: true, n: [1, 3], spread: 1.6, foot: 0.9, s: [0.35, 1.6], align: 0.8, sink: 0.12, sy: [0.85, 1.3] },
+  boulder: { h: 0.8, variants: [() => boulderCoral(61, 1, 0.75), () => boulderCoral(62, 4, 0.7), () => boulderCoral(63, 6, 1.1)], pal: 'boulder', fire: true, n: [1, 4], spread: 1.9, foot: 0.9, s: [0.5, 2.2], align: 0.7, sink: 0.15 },
+  mushroom: { h: 0.1, variants: [() => mushroomCoral(71)], pal: 'mush', n: [2, 7], spread: 1.5, foot: 0.4, s: [0.3, 0.6], align: 0.9, sink: 0.01, occ: false, small: true },
+  bubble: { h: 0.5, variants: [() => bubbleCoral(81, 8)], pal: 'bubble', n: [1, 2], spread: 1, foot: 0.4, s: [0.6, 1.2], align: 0.6 },
+  soft: { h: 0.9, variants: [() => leatherCoral(91), () => treeSoftCoral(92)], mat: 'sway', pal: 'soft', fire: true, n: [2, 6], spread: 1.4, foot: 0.5, s: [0.7, 1.5], align: 0.4 },
+  whip: { h: 2.2, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', n: [2, 5], spread: 1.3, foot: 0.15, s: [0.7, 1.4], sy: [0.8, 1.4], align: 0.25, occ: false },
+  fan: { h: 1.4, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(112, 1.5, 1.45, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', n: [1, 4], spread: 1.6, foot: 0.25, s: [0.7, 1.9], align: 0.45, sink: 0.02 },
+  barrel: { h: 1.2, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', cast: true, n: [1, 2], spread: 2.2, foot: 0.55, s: [0.6, 1.6], align: 0.3 },
+  tube: { h: 1.3, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', n: [1, 3], spread: 1.0, foot: 0.3, s: [0.7, 1.4], align: 0.5 },
+  encrust: { h: 0.1, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', n: [1, 5], spread: 1.3, foot: 0.4, s: [0.6, 1.7], sy: [0.8, 1.2], align: 1.0, sink: 0.02, occ: false, small: true },
+  clam: { h: 0.65, variants: [() => giantClam(151)], mat: 'clam', pal: 'clam', n: [1, 2], spread: 1.6, foot: 0.5, s: [0.5, 1.1], align: 0.75, sink: 0.08, react: true, small: true },
+  grass: { h: 0.9, variants: [() => turtleGrass(161)], mat: 'sway', pal: 'grass', n: [5, 14], spread: 2.6, foot: 0.3, s: [0.8, 1.5], align: 0.3, occ: false, small: true },
+  rubble: { h: 0.1, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', n: [1, 4], spread: 1.8, foot: 0.6, s: [0.6, 1.4], align: 1.0, sink: 0.02, occ: false, small: true },
+  duster: { h: 0.65, variants: [() => featherDuster(181)], mat: 'duster', pal: 'duster', n: [3, 8], spread: 0.8, foot: 0.12, s: [0.6, 1.2], align: 0.6, occ: false, react: true, small: true },
+  rock: { h: 0.8, variants: [() => rockShape(191, false), () => rockShape(192, true)], pal: 'rock', n: [1, 3], spread: 2.2, foot: 0.9, s: [0.4, 2.0], sy: [0.6, 1.0], align: 0.6, sink: 0.3 },
+  anemone: { h: 0.75, variants: [() => anemone(201, false), () => anemone(202, true)], mat: 'sway', pal: 'anem', n: [1, 3], spread: 1.2, foot: 0.4, s: [0.6, 1.4], align: 0.7 },
+  finger: { h: 1.2, variants: [() => fingerCoral(211)], pal: 'stag', fire: true, n: [2, 6], spread: 1.2, foot: 0.5, s: [0.7, 1.3], align: 0.4 },
+  fire: { h: 0.95, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', n: [3, 8], spread: 1.4, foot: 0.5, s: [0.6, 1.3], align: 0.3 },
+};
+let LIB = null;
+/** Shared per-kind geometry ({ hi: [BufferGeometry], lo: [BufferGeometry], tris: [hi], loTris: [lo] }) and materials. */
+function reefLib() {
+  if (LIB) return LIB;
+  const MAT = { static: reefMaterial('static'), sway: reefMaterial('sway'), clam: reefMaterial('clam'), duster: reefMaterial('duster') };
+  const kinds = {};
+  for (const key in KIND_DEFS) {
+    const d = KIND_DEFS[key];
+    const hi = d.variants.map((f) => f().geometry());
+    LQ = true; const lo = d.variants.map((f) => f().geometry()); LQ = false;
+    kinds[key] = { key, def: d, hi, lo, tris: hi.map((g) => g.attributes.position.count / 3), loTris: lo.map((g) => g.attributes.position.count / 3) };
+  }
+  LIB = { kinds, MAT };
+  return LIB;
+}
+
+// =====================================================================================================
+// LodInstances: one InstancedMesh pair (near, far) per kind variant. The instance lists are rebuilt from the stored
+// matrices when the camera has moved or turned enough: near instances use the full geometry, mid-distance ones the
+// cheap one, the rest (and those well behind the camera) are not drawn. No allocation after construction.
+// =====================================================================================================
+const _lm = new THREE.Matrix4(), _lq1 = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lu = new V3(), _lp = new V3(), _ls = new V3(), LUP = new V3(0, 1, 0);
+class LodInstances {
+  constructor(group, name) { this.group = group; this.name = name; this.sets = []; this.cam = new V3(1e9, 0, 0); this.dir = new V3(0, 0, -1); this.stats = { near: 0, far: 0, tris: 0, refreshes: 0 }; }
+  // items: [{x,y,z,ux,uy,uz,ry,s,sx,sy,sink,c}] ; o: { mat, cast, react, near, far, label }
+  add(hiGeo, loGeo, items, o) {
+    const n = items.length; if (!n) return null;
+    const M = new Float32Array(n * 16), Cc = new Float32Array(n * 3), P = new Float32Array(n * 4);
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const it = items[i];
+      _lu.set(it.ux ?? 0, it.uy ?? 1, it.uz ?? 0); _lq1.setFromUnitVectors(LUP, _lu); _lq2.setFromAxisAngle(LUP, it.ry ?? 0); _lq1.multiply(_lq2);
+      const sk = (it.sink ?? 0) * it.s;
+      _lm.compose(_lp.set(it.x - _lu.x * sk, it.y - _lu.y * sk, it.z - _lu.z * sk), _lq1, _ls.set(it.sx ?? it.s, it.sy ?? it.s, it.sx ?? it.s));
+      _lm.toArray(M, i * 16); Cc[i * 3] = it.c.r; Cc[i * 3 + 1] = it.c.g; Cc[i * 3 + 2] = it.c.b;
+      const size = Math.max(it.sx ?? it.s, it.sy ?? it.s) * (o.h ?? 1);
+      P[i * 4] = it.x; P[i * 4 + 1] = it.y + size * 0.4; P[i * 4 + 2] = it.z; P[i * 4 + 3] = size;
+      x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); z0 = Math.min(z0, it.z); x1 = Math.max(x1, it.x); y1 = Math.max(y1, it.y + size); z1 = Math.max(z1, it.z);
+    }
+    const bs = new THREE.Sphere(new V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 4);
+    const mk = (geo, tag) => {
+      const im = new THREE.InstancedMesh(geo, o.mat, n);
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      im.count = 0; im.boundingSphere = bs; im.castShadow = !!o.cast; im.receiveShadow = true; im.name = this.name + '-' + o.label + '-' + tag;
+      this.group.add(im); return im;
+    };
+    // react kinds (clams, dusters) keep a per-instance value; the drawn order is remapped through sel on refresh
+    const set = { n, M, Cc, P, near: o.near ?? 18, far: o.far ?? 60, hi: mk(hiGeo, 'hi'), lo: mk(loGeo, 'lo'), selHi: new Int32Array(n), selLo: new Int32Array(n), nHi: 0, nLo: 0,
+      triHi: hiGeo.attributes.position.count / 3, triLo: loGeo.attributes.position.count / 3, react: null };
+    if (o.react) {
+      set.react = { val: new Float32Array(n), aHi: new THREE.InstancedBufferAttribute(new Float32Array(n), 1), aLo: new THREE.InstancedBufferAttribute(new Float32Array(n), 1) };
+      set.react.aHi.setUsage(THREE.DynamicDrawUsage); set.react.aLo.setUsage(THREE.DynamicDrawUsage);
+      // the geometry is shared between reefs: each mesh needs its own attribute, so these meshes get a geometry clone (cheap: shares buffers)
+      set.hi.geometry = hiGeo.clone(); set.lo.geometry = loGeo.clone(); set.hi.geometry.setAttribute('aReact', set.react.aHi); set.lo.geometry.setAttribute('aReact', set.react.aLo);
+      set.ownGeo = true;
+    }
+    this.sets.push(set); return set;
+  }
+  /** cam: camera world position; dir: unit view direction; fov: vertical fov in degrees; aspect. force: rebuild now. */
+  refresh(cam, dir, fov = 45, aspect = 1.8, force = false) {
+    const moved = this.cam.distanceToSquared(cam), turned = this.dir.dot(dir);
+    if (!force && moved < 1.0 && turned > 0.994) return false;
+    this.cam.copy(cam); this.dir.copy(dir);
+    const half = Math.atan(Math.tan(fov * Math.PI / 360) * Math.hypot(1, aspect)) + 0.3, cosH = Math.cos(Math.min(half, Math.PI * 0.95));
+    const cx = cam.x, cy = cam.y, cz = cam.z, fx = dir.x, fy = dir.y, fz = dir.z;
+    let near = 0, far = 0, tris = 0;
+    for (const s of this.sets) {
+      const { M, Cc, P, n } = s, mh = s.hi.instanceMatrix.array, ml = s.lo.instanceMatrix.array, ch = s.hi.instanceColor.array, cl = s.lo.instanceColor.array;
+      let a = 0, b = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = P[i * 4] - cx, dy = P[i * 4 + 1] - cy, dz = P[i * 4 + 2] - cz, sz = P[i * 4 + 3], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const k = 0.55 + 0.45 * Math.min(sz, 3);
+        if (d > s.far * k) continue;
+        if (d > sz + 2 && (dx * fx + dy * fy + dz * fz) < cosH * d) continue;   // outside a widened view cone
+        if (d < s.near * k) { mh.set(M.subarray(i * 16, i * 16 + 16), a * 16); ch[a * 3] = Cc[i * 3]; ch[a * 3 + 1] = Cc[i * 3 + 1]; ch[a * 3 + 2] = Cc[i * 3 + 2]; s.selHi[a++] = i; }
+        else { ml.set(M.subarray(i * 16, i * 16 + 16), b * 16); cl[b * 3] = Cc[i * 3]; cl[b * 3 + 1] = Cc[i * 3 + 1]; cl[b * 3 + 2] = Cc[i * 3 + 2]; s.selLo[b++] = i; }
+      }
+      s.nHi = a; s.nLo = b;
+      s.hi.count = a; s.lo.count = b; s.hi.visible = a > 0; s.lo.visible = b > 0;
+      if (a) { s.hi.instanceMatrix.needsUpdate = true; s.hi.instanceColor.needsUpdate = true; }
+      if (b) { s.lo.instanceMatrix.needsUpdate = true; s.lo.instanceColor.needsUpdate = true; }
+      if (s.react) this.pushReact(s);
+      near += a; far += b; tris += a * s.triHi + b * s.triLo;
+    }
+    this.stats.near = near; this.stats.far = far; this.stats.tris = tris; this.stats.refreshes++;
+    return true;
+  }
+  pushReact(s) {
+    const v = s.react.val, h = s.react.aHi.array, l = s.react.aLo.array;
+    for (let j = 0; j < s.nHi; j++) h[j] = v[s.selHi[j]];
+    for (let j = 0; j < s.nLo; j++) l[j] = v[s.selLo[j]];
+    s.react.aHi.needsUpdate = true; s.react.aLo.needsUpdate = true;
+  }
+  /** Triangles of all instances at full detail (what the reef cost before LOD). */
+  fullTris() { let t = 0; for (const s of this.sets) t += s.n * s.triHi; return t; }
+  dispose() {
+    for (const s of this.sets) for (const im of [s.hi, s.lo]) { this.group.remove(im); if (s.ownGeo) im.geometry.dispose(); im.dispose(); }
+    this.sets.length = 0;
+  }
+}
 
 export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask, channelCx, seed = 7331 }) {
   const t0 = performance.now(), phases = {}; let tm = t0; const mark = (k) => { const t = performance.now(); phases[k] = Math.round(t - tm); tm = t; };
@@ -778,6 +930,21 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   mark('structures');
   const structMesh = new THREE.Mesh(structGeo, makeToonMaterial({ vertexColors: true, key: 'reef-rock' }));
   structMesh.castShadow = structMesh.receiveShadow = true; structMesh.name = 'reef-rock'; group.add(structMesh);
+  // one of a kind: the old brain coral, a dome the size of a small car on the lagoon sand (its own rng, so the rest
+  // of the reef keeps its layout). Chosen here so its collider joins the grid; the instance is placed with the kinds.
+  let oldBrain = null;
+  { const r2 = mulberry(seed ^ 0x0b5a1d);
+    for (let i = 0; i < 4000 && !oldBrain; i++) {
+      const x = cx + (r2() * 2 - 1) * RX * 0.75, z = cz + (r2() * 2 - 1) * RZ * 0.75, y = terrainAt(x, z);
+      if (-y < 5.5 || -y > 8.5 || groundAt(x, z) !== y || reefMask(x, z) < 0.55 || inChannel(x, z) || nearDock(x, z) || nearWreck(x, z, 8)) continue;
+      if (inArch(x, z, 8) || inCave(x, z, 8) || Math.abs(terrainAt(x + 3, z) - y) + Math.abs(terrainAt(x, z + 3) - y) > 0.8) continue;
+      frame(x, z); if (weightAt(x, z) > 0.05) continue;
+      if (domes.some((d) => Math.hypot(d.x - x, d.z - z) < d.r * Math.max(d.ax, d.az) + 4.5)) continue;
+      if (blobs.some((b) => Math.hypot(b.x - x, b.z - z) < 5)) continue;
+      const s = 3.3; oldBrain = { x, y, z, s, ry: r2() * TAU };
+      colliders.push({ x, y: y - 0.3 * s, z, r: 0.95 * s });
+    }
+  }
   // collider grid (xz cells, 3D spheres)
   const CC = 6; let cx0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cz1 = -Infinity, cMax = 0;
   for (const c of colliders) { cx0 = Math.min(cx0, c.x); cz0 = Math.min(cz0, c.z); cx1 = Math.max(cx1, c.x); cz1 = Math.max(cz1, c.z); cMax = Math.max(cMax, c.r); }
@@ -800,31 +967,8 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   { const q = { x: 0, y: 0, z: 0 }; anchors.caves = anchors.caves.filter((c) => { q.x = c.x; q.y = c.y; q.z = c.z; return !collide(q, 0.3); }); }
 
   // ---------------- kinds ----------------
-  const MAT = { static: reefMaterial('static'), sway: reefMaterial('sway'), clam: reefMaterial('clam'), duster: reefMaterial('duster') };
-  const KINDS = {};
-  const kind = (key, def) => { KINDS[key] = Object.assign({ key, h: 1, mat: 'static', cast: false, n: [1, 1], spread: 1, foot: 0.5, align: 0.4, sink: 0.06, s: [0.8, 1.2], sy: [0.9, 1.1], occ: true, items: null }, def); KINDS[key].items = KINDS[key].variants.map(() => []); };
-  kind('staghorn', { h: 1.5, variants: [staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), staghorn(12, { trunks: 3, depth: 3, len: 0.55, spread: 0.55, up: 0.9, H: 1.8 }), staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: PAL.stag, fire: true, n: [3, 9], spread: 1.7, foot: 0.55, s: [0.7, 1.5], align: 0.3 });
-  kind('elkhorn', { h: 1.1, variants: [elkhorn(21, 5), elkhorn(22, 4), elkhorn(23, 6)], pal: PAL.elk, n: [2, 5], spread: 2.4, foot: 0.9, s: [0.8, 1.7], align: 0.35 });
-  kind('pillar', { h: 1.7, variants: [pillarCoral(31, 7), pillarCoral(32, 11)], pal: PAL.pillar, n: [1, 3], spread: 1.4, foot: 0.45, s: [0.8, 1.6], sy: [0.9, 1.4], align: 0.1 });
-  kind('table', { h: 1.1, variants: [tableCoral(41, 0), tableCoral(42, 1), tableCoral(43, 2)], pal: PAL.table, cast: true, n: [1, 3], spread: 2.4, foot: 1.0, s: [0.7, 1.5], align: 0.15 });
-  kind('brain', { h: 0.62, variants: [brainCoral(51, 2, 10, 1), brainCoral(52, 3, 16, 1.35)], pal: PAL.brain, fire: true, n: [1, 3], spread: 1.6, foot: 0.9, s: [0.35, 1.6], align: 0.8, sink: 0.12, sy: [0.85, 1.3] });
-  kind('boulder', { h: 0.8, variants: [boulderCoral(61, 1, 0.75), boulderCoral(62, 4, 0.7), boulderCoral(63, 6, 1.1)], pal: PAL.boulder, fire: true, n: [1, 4], spread: 1.9, foot: 0.9, s: [0.5, 2.2], align: 0.7, sink: 0.15 });
-  kind('mushroom', { h: 0.1, variants: [mushroomCoral(71)], pal: PAL.mush, n: [2, 7], spread: 1.5, foot: 0.4, s: [0.3, 0.6], align: 0.9, sink: 0.01, occ: false });
-  kind('bubble', { h: 0.5, variants: [bubbleCoral(81, 8)], pal: PAL.bubble, n: [1, 2], spread: 1, foot: 0.4, s: [0.6, 1.2], align: 0.6 });
-  kind('soft', { h: 0.9, variants: [leatherCoral(91), treeSoftCoral(92)], mat: 'sway', pal: PAL.soft, fire: true, n: [2, 6], spread: 1.4, foot: 0.5, s: [0.7, 1.5], align: 0.4 });
-  kind('whip', { h: 2.2, variants: [seaWhips(101, 6, false), seaWhips(102, 5, true)], mat: 'sway', pal: PAL.whip, n: [2, 5], spread: 1.3, foot: 0.15, s: [0.7, 1.4], sy: [0.8, 1.4], align: 0.25, occ: false });
-  kind('fan', { h: 1.4, variants: [seaFan(111, 2.4, 1.0, false), seaFan(112, 1.5, 1.45, false), seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: PAL.fan, n: [1, 4], spread: 1.6, foot: 0.25, s: [0.7, 1.9], align: 0.45, sink: 0.02 });
-  kind('barrel', { h: 1.2, variants: [barrelSponge(121, false), barrelSponge(122, true)], pal: PAL.barrel, cast: true, n: [1, 2], spread: 2.2, foot: 0.55, s: [0.6, 1.6], align: 0.3 });
-  kind('tube', { h: 1.3, variants: [tubeSponge(131, 5), tubeSponge(132, 3)], pal: PAL.tube, n: [1, 3], spread: 1.0, foot: 0.3, s: [0.7, 1.4], align: 0.5 });
-  kind('encrust', { h: 0.1, variants: [encrusting(141, true), encrusting(143, false)], pal: PAL.encrust, n: [1, 5], spread: 1.3, foot: 0.4, s: [0.6, 1.7], sy: [0.8, 1.2], align: 1.0, sink: 0.02, occ: false });
-  kind('clam', { h: 0.65, variants: [giantClam(151)], mat: 'clam', pal: PAL.clam, n: [1, 2], spread: 1.6, foot: 0.5, s: [0.5, 1.1], align: 0.75, sink: 0.08, react: true });
-  kind('grass', { h: 0.9, variants: [turtleGrass(161)], mat: 'sway', pal: PAL.grass, n: [5, 14], spread: 2.6, foot: 0.3, s: [0.8, 1.5], align: 0.3, occ: false });
-  kind('rubble', { h: 0.1, variants: [rubble(171), rubble(172)], pal: PAL.rubble, n: [1, 4], spread: 1.8, foot: 0.6, s: [0.6, 1.4], align: 1.0, sink: 0.02, occ: false });
-  kind('duster', { h: 0.65, variants: [featherDuster(181)], mat: 'duster', pal: PAL.duster, n: [3, 8], spread: 0.8, foot: 0.12, s: [0.6, 1.2], align: 0.6, occ: false, react: true });
-  kind('rock', { h: 0.8, variants: [rockShape(191, false), rockShape(192, true)], pal: PAL.rock, n: [1, 3], spread: 2.2, foot: 0.9, s: [0.4, 2.0], sy: [0.6, 1.0], align: 0.6, sink: 0.3 });
-  kind('anemone', { h: 0.75, variants: [anemone(201, false), anemone(202, true)], mat: 'sway', pal: PAL.anem, n: [1, 3], spread: 1.2, foot: 0.4, s: [0.6, 1.4], align: 0.7 });
-  kind('finger', { h: 1.2, variants: [fingerCoral(211)], pal: PAL.stag, fire: true, n: [2, 6], spread: 1.2, foot: 0.5, s: [0.7, 1.3], align: 0.4 });
-  kind('fire', { h: 0.95, variants: [fireCoral(221), fireCoral(222)], pal: PAL.fire, n: [3, 8], spread: 1.4, foot: 0.5, s: [0.6, 1.3], align: 0.3 });
+  const LIBK = reefLib().kinds, KINDS = {};
+  for (const key in LIBK) { const L = LIBK[key]; KINDS[key] = Object.assign({ key, h: 1, mat: 'static', cast: false, n: [1, 1], spread: 1, foot: 0.5, align: 0.4, sink: 0.06, s: [0.8, 1.2], sy: [0.9, 1.1], occ: true }, L.def, { pal: PAL[L.def.pal], variants: L.hi, items: L.hi.map(() => []) }); }
   mark('shapes');
   const KEYS = Object.keys(KINDS), KIDX = Object.fromEntries(KEYS.map((k, i) => [k, i]));
 
@@ -836,6 +980,7 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
     return true;
   };
   const occAdd = (x, z, r) => { const key = Math.floor(x / OC) * 73856 + Math.floor(z / OC); let l = occ.get(key); if (!l) occ.set(key, l = []); l.push(x, z, r); };
+  if (oldBrain) occAdd(oldBrain.x, oldBrain.z, oldBrain.s * 1.6);
   // block the arch, cave, wreck hull and blobs from ground growth
   for (const b of blobs) occAdd(b.x, b.z, Math.max(b.sx, b.sz) * 0.5);
 
@@ -978,6 +1123,13 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
     const a = R() * TAU, o = 4 + R() * 10, x = wreck.x + Math.sin(a) * o, z = wreck.z + Math.cos(a) * o;
     cluster(pick(['fan', 'fan', 'anemone', 'encrust', 'tube', 'whip', 'rubble', 'barrel', 'soft']), x, z, { n: ri(1, 3) });
   }
+  // the old brain coral itself: pale and mottled with age, a ring of small corals and anemones at its foot
+  if (oldBrain) {
+    const kb = KINDS.brain, ob = oldBrain;
+    place(kb, 1, ob.x, ob.y, ob.z, ob.s, UP, { align: 0, ry: ob.ry, c: new THREE.Color('#c9b98a').multiplyScalar(1.15) });
+    for (let i = 0; i < 16; i++) { const a = R() * TAU, o = ob.s * 1.05 + 0.4 + R() * 1.6; cluster(pick(['anemone', 'rubble', 'mushroom', 'encrust', 'duster', 'clam', 'boulder']), ob.x + Math.sin(a) * o, ob.z + Math.cos(a) * o, { n: ri(1, 2) }); }
+    anchors.heads.push({ x: ob.x, y: ob.y + 0.62 * ob.s, z: ob.z, r: ob.s });
+  }
   // lagoon sand patches (for garden eels), spaced out
   for (let i = 0; i < 400 && anchors.sand.length < 60; i++) {
     const x = cx + (R() * 2 - 1) * RX * 0.8, z = cz + (R() * 2 - 1) * RZ * 0.8, y = groundAt(x, z);
@@ -988,41 +1140,35 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   { const keep = []; for (const s of anchors.sand) if (keep.every((k) => Math.hypot(k.x - s.x, k.z - s.z) > 5)) keep.push(s); anchors.sand = keep; }
 
   mark('placement');
-  // ---------------- instanced meshes ----------------
-  const meshes = [], react = [];
-  let tris = 0, instances = 0, castTris = 0;
-  const _mm = new THREE.Matrix4(), _sc = new V3(), _pp = new V3();
+  // ---------------- instanced meshes (LOD: near full, far cheap, beyond culled; see LodInstances) ----------------
+  const lod = new LodInstances(group, 'reef'), react = [];
+  let instances = 0, castTris = 0;
   for (const key of KEYS) {
-    const k = KINDS[key];
-    k.variants.forEach((gb, vi) => {
+    const k = KINDS[key], L = LIBK[key];
+    k.variants.forEach((geo, vi) => {
       const items = k.items[vi]; if (!items.length) return;
-      const geo = gb.geometry(), im = new THREE.InstancedMesh(geo, MAT[k.mat], items.length), ma = im.instanceMatrix.array, ca = new Float32Array(items.length * 3);
-      for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        _u.set(it.ux, it.uy, it.uz); _q1.setFromUnitVectors(UP, _u); _q2.setFromAxisAngle(UP, it.ry); _q1.multiply(_q2);
-        _mm.compose(_pp.set(it.x - it.ux * it.sink * it.s, it.y - it.uy * it.sink * it.s, it.z - it.uz * it.sink * it.s), _q1, _sc.set(it.sx, it.sy, it.sx));
-        _mm.toArray(ma, i * 16); ca[i * 3] = it.c.r; ca[i * 3 + 1] = it.c.g; ca[i * 3 + 2] = it.c.b;
-      }
-      im.instanceColor = new THREE.InstancedBufferAttribute(ca, 3);
-      im.instanceMatrix.needsUpdate = true;
-      im.castShadow = k.cast; im.receiveShadow = true; im.name = 'reef-' + key + '-' + vi;
-      im.computeBoundingSphere();
+      // near / far: small dwellers fade first; big structural corals stay to the edge of the reef
+      const set = lod.add(geo, L.lo[vi], items, { mat: reefLib().MAT[k.mat], cast: k.cast, react: k.react, h: k.h, label: key + '-' + vi, near: k.small ? 13 : 20, far: k.small ? 34 : 75 });
       if (k.react) {
-        const arr = new Float32Array(items.length), attr = new THREE.InstancedBufferAttribute(arr, 1); attr.setUsage(THREE.DynamicDrawUsage);
-        geo.setAttribute('aReact', attr);
         const pos = new Float32Array(items.length * 3); items.forEach((it, i) => { pos[i * 3] = it.x; pos[i * 3 + 1] = it.y + 0.3 * it.s; pos[i * 3 + 2] = it.z; });
         const hold = new Float32Array(items.length), sens = new Float32Array(items.length); for (let i = 0; i < items.length; i++) sens[i] = key === 'clam' ? 2.8 + R() * 1.2 : 1.8 + R() * 1.6;
-        react.push({ key, arr, attr, pos, hold, sens, n: items.length });
+        react.push({ key, set, arr: set.react.val, pos, hold, sens, n: items.length });
       }
-      group.add(im); meshes.push(im);
-      const t = geo.attributes.position.count / 3; tris += t * items.length; instances += items.length; if (k.cast) castTris += t * items.length;
+      instances += items.length; if (k.cast) castTris += L.tris[vi] * items.length;
     });
   }
+  const tris = lod.fullTris(), meshes = lod.sets;
   const structTris = structGeo.attributes.position.count / 3;
   mark('meshes');
 
-  // ---------------- per-frame: dusters and clams react to the diver ----------------
+  // ---------------- per-frame: LOD lists from the camera; dusters and clams react to the diver ----------------
+  let view = null; const _cp = new V3(), _cd = new V3(); let lodT = 0;
   function update(dt, pp) {
+    if (view) {
+      view.getWorldPosition(_cp); view.getWorldDirection(_cd);
+      lodT -= dt;
+      if (lod.refresh(_cp, _cd, view.fov, view.aspect, lodT < -2)) lodT = 0;
+    } else if (pp && lod.stats.refreshes === 0) { _cp.set(pp.x, (pp.y ?? 0) + 8, pp.z); lod.refresh(_cp, _cd.set(0, -1, 0), 60, 1.8, true); }
     if (!pp) return;
     const px = pp.x, py = pp.y, pz = pp.z;
     for (let r = 0; r < react.length; r++) {
@@ -1035,17 +1181,19 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
         else if (v0 > 0) { g.hold[i] -= dt; if (g.hold[i] <= 0) arr[i] = Math.max(0, v0 - dt * (clam ? 0.2 : 0.45)); }
         if (arr[i] !== v0) changed = true;
       }
-      if (changed) g.attr.needsUpdate = true;
+      if (changed) lod.pushReact(g.set);
     }
   }
+  /** The camera the LOD lists follow (reef-life.js sets it; without one the reef uses the focus). */
+  function setView(cam) { view = cam; }
 
   const buildMs = performance.now() - t0;
   const stats = {
-    buildMs: Math.round(buildMs), phases, drawCalls: meshes.length + 1, shadowDrawCalls: meshes.filter((m) => m.castShadow).length + 1,
+    buildMs: Math.round(buildMs), phases, drawCalls: meshes.length * 2 + 1, shadowDrawCalls: meshes.filter((m) => m.hi.castShadow).length * 2 + 1, lod: lod.stats,
     kinds: KEYS.length, variants: meshes.length, instances, instancedTriangles: tris, structureTriangles: structTris,
-    shadowTriangles: castTris + structTris, heads: domes.filter((d) => d.head).length, domes: domes.length, colliders: colliders.length,
+    shadowTriangles: castTris + structTris, heads: domes.filter((d) => d.head).length, oldBrain: oldBrain && { x: +oldBrain.x.toFixed(1), y: +oldBrain.y.toFixed(1), z: +oldBrain.z.toFixed(1) }, domes: domes.length, colliders: colliders.length,
     perKind: Object.fromEntries(KEYS.map((k) => [k, KINDS[k].items.reduce((a, l) => a + l.length, 0)])),
-    trisPerVariant: Object.fromEntries(KEYS.map((k) => [k, KINDS[k].variants.map((g) => g.tris)])),
+    trisPerVariant: Object.fromEntries(KEYS.map((k) => [k, LIBK[k].tris])), loTrisPerVariant: Object.fromEntries(KEYS.map((k) => [k, LIBK[k].loTris])),
   };
   // anchors (world coordinates):
   //   heads    [{x,y,z,r}]          top centre of each rock head (bommie / patch reef), r = footprint radius
@@ -1056,5 +1204,511 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   //   caves    [{x,y,z,r,nx?,nz?,overhang?}]  open water inside the cave (nx,nz = mouth direction) and under overhangs
   //   arches   [{x,y,z,r,ax,az,clearance}]    the swim-through: centre of the passage, axis (ax,az) along the span
   //   wall     [{x,y,z,nx,nz}]      points on the drop-off face at 9.5 m, with the outward direction
-  return { group, update, collide, anchors, colliders, stats, solidTop, arch, cave };
+  return { group, update, setView, lod, collide, anchors, colliders, stats, solidTop, arch, cave };
+}
+
+// =====================================================================================================
+// Outer reefs: each atlas reef zone has its own personality, built as a handful of dive sites that stream in near
+// the focus (a few ms per frame) and are disposed when you sail away. Home keeps its reef above (buildReef).
+//
+//   buildReefFor(zone, ctx) -> { zone, sites, update(dt, focus, camera, diver), collide(p, r), solidTop(x, z, h),
+//                                onLoad(fn), onUnload(fn), stats, dispose() }
+//     zone: an atlas ZONES record (kind 'reef'); ctx: { groundAt, parent (THREE.Object3D), budgetMs?, loadR?, dropR? }
+//     Each site: { id, name, theme, x, z, r, y, nx, nz, loaded, group, anchors, features } once loaded.
+// Sites are placed by marching out from the island over the real sea floor (world.groundAt) to a target depth, so they
+// sit right whatever island shape is loaded. Rock heads built here are solid through collide(); they are not part of
+// world.groundAt (solidTop(x, z, h) is exported so the world can fold them in later).
+// =====================================================================================================
+const PERSONALITY = {
+  'reef-atoll': {   // oceanic outer reef: clear blue water, cool blues and violets, cream tabletops
+    island: 'atoll', seed: 2201,
+    pal: { table: ['#9fd8cf', '#e9e1c4', '#7fc6e8', '#b9a6e8', '#d4efe0'], stag: ['#7fa8ff', '#b07cf0', '#62d6c8', '#e6d9b0', '#9fd0ff'],
+      brain: ['#9fc6a8', '#c8b8e8', '#d8c890', '#8fd0c0'], boulder: ['#a7b8a0', '#9ab0d8', '#b8a0c8', '#c8c0a0'], fan: ['#8a4fd8', '#5a3fc0', '#c04dd8', '#3f6fd8', '#d84f7a'],
+      soft: ['#c8b0ff', '#a0e0f0', '#e0d0ff', '#9fd8c8'], whip: ['#b07cf0', '#f5f1e3', '#ffd166'], tube: ['#7b5de5', '#4cc9f0', '#b05de5'], encrust: ['#b57dff', '#5fd0c0', '#7f9fff', '#d99aa6'] },
+    rock: ['#7f8a94', '#78838c', '#8a8f99'], turf: '#7fa29a',
+    sites: [
+      { id: 'gate', name: 'The gate', theme: 'spurs', bearing: -0.4, depth: -6.5, r: 46 },
+      { id: 'station', name: 'Manta station', theme: 'station', bearing: 0.95, depth: -13, r: 34 },
+      { id: 'wall', name: 'The blue wall', theme: 'wall', bearing: -1.35, depth: -19, r: 52 },
+      { id: 'fans', name: 'Fan forest', theme: 'fans', bearing: 2.3, depth: -14, r: 38 },
+    ],
+  },
+  'reef-cays': {   // sandbar reef: bright sand, warm golds, corals and pinks, soft corals, sea grass at the edges
+    island: 'cays', seed: 6601,
+    pal: { table: ['#ffc46b', '#ff9f80', '#f0d890', '#ffb0c0'], stag: ['#ffb060', '#ff8fa3', '#f2c65a', '#e88a5a'], brain: ['#e8b25a', '#f4a06a', '#e6d36b', '#f08fb0'],
+      boulder: ['#d7b07f', '#c9a46e', '#e0c090', '#d9a0a0'], fan: ['#ff9340', '#ffd166', '#ff5d7a', '#f0b040'], soft: ['#ffd6a5', '#ffb0c8', '#fff0a0', '#ffc090', '#f7b2d0'],
+      whip: ['#ffd166', '#ff7b54', '#f5f1e3'], encrust: ['#ff9f45', '#ffd166', '#ff6f91', '#e8a060'], finger: ['#ffb060', '#f2a65a', '#ffd06a'] },
+    rock: ['#a89c8a', '#9a9488', '#b0a490'], turf: '#a8b070',
+    sites: [
+      { id: 'eels', name: 'Eel garden', theme: 'eels', u: -70, side: 1, depth: -7, r: 30 },
+      { id: 'ledges', name: 'Shark ledges', theme: 'ledges', u: 130, side: -1, depth: -9, r: 34 },
+      { id: 'heart', name: 'The heart', theme: 'heart', u: -190, side: 1, depth: -4.6, r: 26 },
+      { id: 'anchor', name: 'The old anchor', theme: 'anchor', u: 20, side: -1, depth: -6.5, r: 28 },
+    ],
+  },
+};
+for (const k in PERSONALITY) { const P = PERSONALITY[k]; for (const p in P.pal) P.pal[p] = P.pal[p].map(C); P.rock = P.rock.map(C); P.turf = C(P.turf); }
+
+// site placement: march from an origin along a direction until the floor reaches the target depth
+function placeSite(zone, spec, I, groundAt) {
+  let ox, oz, dx, dz;
+  if (spec.bearing != null) {   // atoll: bearings relative to the direction home (the passage faces home)
+    const th = Math.atan2(-I.x, -I.z) + spec.bearing; ox = I.x; oz = I.z; dx = Math.sin(th); dz = Math.cos(th);
+  } else {   // cays: along the bar (u), then off its side (v)
+    const rot = zone.rot || 0, c = Math.cos(rot), s = Math.sin(rot), v0 = 22 * Math.sin(spec.u / 190);
+    ox = I.x + spec.u * c - v0 * s; oz = I.z + spec.u * s + v0 * c; dx = -s * spec.side; dz = c * spec.side;
+  }
+  let best = null;
+  let shallow = false;   // cross the reef flat (or the bar) first, so the lagoon behind it never counts
+  for (let d = 10; d < 900; d += 2) {
+    const x = ox + dx * d, z = oz + dz * d, g = groundAt(x, z);
+    if (g > -2.6) shallow = true;
+    if (shallow && g <= spec.depth) { best = { x, z, y: g, nx: dx, nz: dz }; break; }
+  }
+  if (!best) { const x = ox + dx * 300, z = oz + dz * 300; best = { x, z, y: groundAt(x, z), nx: dx, nz: dz }; }
+  return Object.assign({ id: zone.id + ':' + spec.id, name: spec.name, theme: spec.theme, r: spec.r, loaded: false, state: 'out' }, best);
+}
+
+// ---------- rock heads for sites: domes and ridges (height-field solids drawn as flat-shaded meshes) ----------
+const SSEG = 20, SRINGS = [0, 0.25, 0.45, 0.62, 0.76, 0.87, 0.94, 0.985, 1.0];
+function siteRocks(groundAt, rng) {
+  const domes = [];
+  function add(x, z, r, H, o = {}) {
+    const ax = o.ax ?? 1, az = o.az ?? 1, rot = o.rot ?? rng() * TAU, c = Math.cos(rot), s = Math.sin(rot);
+    let g = Infinity;
+    for (let k = 0; k < 9; k++) { const a = k / 8 * TAU, dd = k ? 0.9 : 0, lx = Math.sin(a) * r * ax * dd, lz = Math.cos(a) * r * az * dd; g = Math.min(g, groundAt(x + lx * c + lz * s, z - lx * s + lz * c)); }
+    const y0 = g - 0.35, ceil = o.ceil ?? -1.4;
+    H = Math.min(H, ceil - y0); if (H < 0.4) return null;
+    const sd = rng() * 100, Rt = new Float32Array(SSEG + 1);
+    for (let j = 0; j <= SSEG; j++) { const a = (j % SSEG) / SSEG * TAU; Rt[j] = r * (1 + (o.rough ?? 0.2) * N(Math.sin(a) * 1.3 + sd, Math.cos(a) * 1.3 - sd) + 0.08 * N(Math.sin(a) * 3.1 + sd, Math.cos(a) * 3.1)); }
+    const d = { x, z, y0, H, r, ax, az, rot, c, s, Rt, ceil, sd, pw: o.pw ?? 3.2, flat: o.flat ?? 0, rMax: 0, rock: o.rock };
+    for (let j = 0; j < SSEG; j++) d.rMax = Math.max(d.rMax, Rt[j] * Math.max(ax, az));
+    domes.push(d); return d;
+  }
+  function prof(d, t, x, z) {
+    let y = d.y0 + d.H * Math.sqrt(Math.max(0, 1 - Math.pow(t, d.pw))) + d.H * 0.1 * N(x * 0.7 + d.sd, z * 0.7) * (1 - t * t);
+    if (d.flat) y = Math.min(y, d.y0 + d.H * (1 - d.flat * 0.4) + 0.15 * N(x * 0.9, z * 0.9));
+    return Math.min(y, d.ceil);
+  }
+  function domeY(d, x, z) {
+    const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz >= d.rMax * d.rMax) return -Infinity;
+    const lx = (dx * d.c - dz * d.s) / d.ax, lz = (dx * d.s + dz * d.c) / d.az;
+    let a = Math.atan2(lx, lz); if (a < 0) a += TAU;
+    const f = a / TAU * SSEG, j = Math.floor(f), Rr = d.Rt[j] + (d.Rt[j + 1] - d.Rt[j]) * (f - j), t = Math.hypot(lx, lz) / Rr;
+    return t >= 1 ? -Infinity : prof(d, t, x, z);
+  }
+  // grid index (4 m cells) so top() only tests the domes that can cover a point; rebuilt by bounds()
+  let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity, GW = 0, GH = 0, cell = [];
+  const CS = 4;
+  function bounds() {
+    bx0 = bz0 = Infinity; bx1 = bz1 = -Infinity;
+    for (const d of domes) { bx0 = Math.min(bx0, d.x - d.rMax); bx1 = Math.max(bx1, d.x + d.rMax); bz0 = Math.min(bz0, d.z - d.rMax); bz1 = Math.max(bz1, d.z + d.rMax); }
+    if (!domes.length) return;
+    GW = Math.ceil((bx1 - bx0) / CS) + 1; GH = Math.ceil((bz1 - bz0) / CS) + 1; cell = Array.from({ length: GW * GH }, () => []);
+    domes.forEach((d) => { for (let gz = Math.floor((d.z - d.rMax - bz0) / CS); gz <= Math.floor((d.z + d.rMax - bz0) / CS); gz++) for (let gx = Math.floor((d.x - d.rMax - bx0) / CS); gx <= Math.floor((d.x + d.rMax - bx0) / CS); gx++) if (gx >= 0 && gz >= 0 && gx < GW && gz < GH) cell[gz * GW + gx].push(d); });
+  }
+  function top(x, z, h) {
+    if (!(x >= bx0 && x <= bx1 && z >= bz0 && z <= bz1)) return h;
+    const l = cell[Math.floor((z - bz0) / CS) * GW + Math.floor((x - bx0) / CS)]; if (!l) return h;
+    for (let i = 0; i < l.length; i++) { const y = domeY(l[i], x, z); if (y > h) h = y; }
+    return h;
+  }
+  function mesh(sb, P, i0 = 0, i1 = domes.length) {
+    const tcol = new THREE.Color(), PINK = C('#c98ba6'), PURP = C('#9b86b8'), gv = new Float32Array(SRINGS.length * SSEG * 6), NR = SRINGS.length;
+    for (let di = i0; di < Math.min(i1, domes.length); di++) {
+      const d = domes[di];
+      const base = d.rock || P.rock[(d.sd * 7 | 0) % P.rock.length], top1 = d.y0 + d.H, top0 = d.y0 + d.H * 0.7;
+      for (let i = 0; i < NR; i++) for (let j = 0; j < SSEG; j++) {
+        const t = SRINGS[i], a = j / SSEG * TAU, Rr = d.Rt[j] * t, lx = Math.sin(a) * Rr * d.ax, lz = Math.cos(a) * Rr * d.az;
+        const x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c, y = t >= 1 ? d.y0 - 0.9 : prof(d, t, x, z);
+        const n1 = N(x * 0.45 + 3, z * 0.45 + y * 0.5), n2 = N(x * 1.3 - y, z * 1.3 + 5);
+        tcol.copy(base).lerp(n1 > 0 ? PINK : PURP, sm(0.15, 0.55, Math.abs(n1)) * 0.5).multiplyScalar(0.92 + 0.16 * n2).lerp(P.turf, sm(top0, top1, y) * 0.45);
+        const o = (i * SSEG + j) * 6; gv[o] = x; gv[o + 1] = y; gv[o + 2] = z; gv[o + 3] = tcol.r; gv[o + 4] = tcol.g; gv[o + 5] = tcol.b;
+      }
+      const V = (i, j) => (i * SSEG + (j % SSEG)) * 6, js = d.r * Math.max(d.ax, d.az) < 3.2 ? 2 : 1;
+      for (let i = 0; i < NR - 1; i++) for (let j = 0; j < SSEG; j += js) {
+        const A = V(i, j), B = V(i + 1, j), Cc = V(i + 1, j + js), E = V(i, j + js);
+        sb.tri(gv, A, Cc, B, 0.92 + sb.rng() * 0.16); if (i) sb.tri(gv, A, E, Cc, 0.92 + sb.rng() * 0.16);
+      }
+    }
+  }
+  return { domes, add, domeY, top, mesh, bounds };
+}
+
+// a heavy old admiralty anchor (shank along +z, crown at z = 0), about 4.6 m long, with a trailing chain
+function oldAnchor(seed) {
+  const b = new GB(seed), iron = (v) => gray(0.55 + 0.15 * N(v.x * 3, v.z * 3 + v.y * 2));
+  b.add(tubeGeo([new V3(0, 0.25, 0), new V3(0, 0.3, 2.2), new V3(0, 0.32, 4.4)], [0.16, 0.15, 0.13], 6, true), null, iron, { tint: 0.6 });
+  b.add(new THREE.TorusGeometry(0.34, 0.07, 5, 10), mat(0, 0.36, 4.75, 0, 0, 0), iron, { tint: 0.6 });   // ring
+  b.add(tubeGeo([new V3(-1.7, 0.55, 3.9), new V3(0, 0.62, 3.95), new V3(1.7, 0.62, 3.9)], [0.12, 0.14, 0.12], 6, true), null, gray(0.42), { tint: 0.4 });   // wooden stock
+  for (const sg of [-1, 1]) {   // curved arms with flukes
+    const p0 = new V3(0, 0.25, 0.1), p1 = new V3(sg * 0.75, 0.3, -0.35), p2 = new V3(sg * 1.35, 0.55, 0.15), p3 = new V3(sg * 1.55, 0.9, 0.75);
+    b.add(tubeGeo([p0, p1, p2, p3], [0.15, 0.14, 0.12, 0.08], 6, true), null, iron, { tint: 0.6 });
+    b.add(unitIco0, mat(sg * 1.45, 0.72, 0.45, 0.7, sg * 0.6, 0, 0.42, 0.08, 0.55), iron, { tint: 0.6 });
+  }
+  for (let i = 0; i < 18; i++) {   // chain links trailing off the ring, half buried
+    const z = 5.1 + i * 0.34, x = Math.sin(i * 0.35) * 0.8 + i * 0.05, y = 0.1 - i * 0.012;
+    b.add(new THREE.TorusGeometry(0.16, 0.045, 4, 8), mat(x, y, z, Math.PI / 2 * (i & 1), 0.2, Math.PI / 2 * ((i + 1) & 1)), gray(0.5), { tint: 0.5 });
+  }
+  return b;
+}
+
+const _sp = new V3();
+function* buildSiteGen(site, P, ctx) {
+  const t0 = performance.now(), rng = mulberry(P.seed + site.id.length * 131 + ((site.x * 7 + site.z * 13) | 0)), R = () => rng();
+  const pick = (a) => a[(rng() * a.length) | 0], ri = (a, b) => a + ((rng() * (b - a + 1)) | 0);
+  const ground = ctx.groundAt, group = new THREE.Group(); group.name = 'reefs-' + site.id.replace(':', '-');
+  const rocks = siteRocks(ground, rng), top = (x, z) => rocks.top(x, z, ground(x, z));
+  const anchors = { heads: [], holes: [], anemones: [], sand: [], ledges: [], caves: [] }, features = {}, colliders = [];
+  const nx = site.nx, nz = site.nz, tx = nz, tz = -nx, sx = site.x, sz = site.z;   // n = seaward, t = along the reef
+  const at = (s, u) => ({ x: sx + nx * s + tx * u, z: sz + nz * s + tz * u });
+  const LIBK = reefLib().kinds, items = {};
+  const pal = (key) => P.pal[key] ?? P.pal[KIND_DEFS[key].pal] ?? PAL[KIND_DEFS[key].pal];
+  // occupancy (keeps big corals apart)
+  const occ = new Map(), OC = 2;
+  const occFree = (x, z, r) => { const gx = Math.floor(x / OC), gz = Math.floor(z / OC); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const l = occ.get((gx + i) * 73856 + (gz + j)); if (l) for (let k = 0; k < l.length; k += 3) { const dx = l[k] - x, dz = l[k + 1] - z, rr = (l[k + 2] + r) * 0.72; if (dx * dx + dz * dz < rr * rr) return false; } } return true; };
+  const occAdd = (x, z, r) => { const key = Math.floor(x / OC) * 73856 + Math.floor(z / OC); let l = occ.get(key); if (!l) occ.set(key, l = []); l.push(x, z, r); };
+  const UPV = new V3(0, 1, 0), _n = new V3(), _u = new V3();
+  const normalAt = (x, z, y) => { const e = 0.4; return _n.set(y - top(x + e, z), e, y - top(x, z + e)).normalize(); };
+  // place one item of a kind. o: { s, y, c, ry, align, v (variant), occ: false }
+  function put(key, x, z, o = {}) {
+    const k = KIND_DEFS[key], y = o.y ?? top(x, z), s0 = o.s ?? mix(k.s[0], k.s[1], R());
+    const s = Math.min(s0, (-0.5 - y) / k.h); if (s < 0.15) return null;
+    if (o.occ !== false && k.occ !== false && !occFree(x, z, (k.foot ?? 0.5) * s)) return null;
+    if (o.occ !== false && k.occ !== false) occAdd(x, z, (k.foot ?? 0.5) * s);
+    normalAt(x, z, y); _u.copy(UPV).lerp(_n, o.align ?? k.align ?? 0.4).normalize();
+    let c = o.c;
+    if (!c) { const pl = pal(key); c = pl[(R() * pl.length) | 0].clone(); const br = 1 + (R() - 0.5) * 0.22; c.multiplyScalar(br * (key === 'rock' ? 1 : 1.2 + (y < -9 ? 0.15 : 0))); }
+    const v = o.v ?? ((R() * LIBK[key].hi.length) | 0), sy = s * mix(k.sy?.[0] ?? 0.9, k.sy?.[1] ?? 1.1, R());
+    const it = { x, y, z, ux: _u.x, uy: _u.y, uz: _u.z, ry: o.ry ?? R() * TAU, s, sx: s * (0.9 + R() * 0.2), sy, sink: k.sink ?? 0.06, c };
+    ((items[key] ??= LIBK[key].hi.map(() => []))[v]).push(it);
+    if (key === 'anemone') anchors.anemones.push({ x, y, z, r: 0.45 * s });
+    return it;
+  }
+  function cluster(key, x0, z0, o = {}) {
+    const k = KIND_DEFS[key], n = o.n ?? ri(k.n[0], k.n[1]), base = mix(k.s[0], k.s[1], Math.pow(R(), 1.5)) * (o.scale ?? 1);
+    for (let i = 0; i < n; i++) { const a = R() * TAU, d = i ? k.spread * Math.sqrt(R()) * (0.5 + 0.5 * base) * (o.spreadK ?? 1) : 0; put(key, x0 + Math.sin(a) * d, z0 + Math.cos(a) * d, { s: i ? base * (0.5 + 0.5 * R()) : base, c: o.c, ry: o.ry, align: o.align }); }
+  }
+  function weighted(table) { let sum = 0; for (const k in table) sum += table[k]; let r = R() * sum; for (const k in table) { r -= table[k]; if (r <= 0) return k; } return Object.keys(table)[0]; }
+  const headTop = { table: 2, brain: 2.4, boulder: 2, staghorn: 2, soft: 1.5, anemone: 1.2, encrust: 1.2, finger: 1, clam: 0.5, duster: 0.6, fan: 0.6 };
+  const headSide = { fan: 2, encrust: 3, tube: 1.3, soft: 1, whip: 0.8, duster: 1.2, anemone: 0.4 };
+  function dressHead(d, topW = headTop, sideW = headSide, dens = 0.45) {
+    const area = Math.PI * d.r * d.r * d.ax * d.az, nTop = Math.round(area * dens), nSide = Math.round(d.r * Math.max(d.ax, d.az) * 3);
+    for (let i = 0; i < nTop; i++) { const a = R() * TAU, t = Math.sqrt(R()) * 0.8, lx = Math.sin(a) * d.r * t * d.ax, lz = Math.cos(a) * d.r * t * d.az; cluster(weighted(topW), d.x + lx * d.c + lz * d.s, d.z - lx * d.s + lz * d.c, { n: ri(1, 3), spreadK: 0.6 }); }
+    for (let i = 0; i < nSide; i++) { const a = R() * TAU, t = 0.84 + R() * 0.12, lx = Math.sin(a) * d.r * t * d.ax, lz = Math.cos(a) * d.r * t * d.az; cluster(weighted(sideW), d.x + lx * d.c + lz * d.s, d.z - lx * d.s + lz * d.c, { n: ri(1, 2), spreadK: 0.4 }); }
+  }
+  function headAnchor(d) { anchors.heads.push({ x: d.x, y: Math.min(d.y0 + d.H, d.ceil), z: d.z, r: Math.min(6, d.r * Math.max(d.ax, d.az) * 1.05) }); }
+  function holesOn(d, n) {
+    for (let k = 0; k < n; k++) {
+      const a = R() * TAU, t = 0.84, lx = Math.sin(a) * d.r * t * d.ax, lz = Math.cos(a) * d.r * t * d.az, x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c;
+      const y = Math.max(rocks.domeY(d, x, z), ground(x, z)); if (!Number.isFinite(y)) continue;
+      let hx = x - d.x, hz = z - d.z; const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l;
+      if (top(x + hx * 1.5, z + hz * 1.5) < y - 0.3) anchors.holes.push({ x, y, z, nx: hx * 0.954, ny: 0.3, nz: hz * 0.954 });
+    }
+  }
+  function grassEdge(r, dMin, dMax, n) {   // sea grass where the floor is shallow enough, around the site
+    for (let i = 0, m = 0; i < n * 12 && m < n; i++) { const a = R() * TAU, d = Math.sqrt(R()) * r, x = sx + Math.sin(a) * d, z = sz + Math.cos(a) * d, g = ground(x, z); if (-g < dMin || -g > dMax) continue; m++; cluster('grass', x, z, { c: PAL.grass[0] }); }
+  }
+  yield 1375;
+
+  const theme = site.theme;
+  if (theme === 'spurs') {
+    // spur-and-groove: coral ridges running seaward with sand channels between, giant table corals on the spurs
+    for (let k = -5; k <= 5; k++) {
+      const u0 = k * 8.5 + (R() - 0.5) * 2.5;
+      for (let s = -22; s <= 26; s += 4.2) {
+        const p = at(s, u0 + Math.sin(s * 0.12 + k) * 1.4), g = ground(p.x, p.z); if (g > -1.6) continue;
+        const d = rocks.add(p.x, p.z, 2.0 + R() * 0.7, 1.4 + R() * 1.4, { ax: 0.75, az: 1.5, rot: Math.atan2(nx, nz), pw: 2.6, ceil: -1.5 });
+        if (d) d.spur = true;
+      }
+      const g0 = at(0, u0 + 4.25); anchors.sand.push({ x: g0.x, z: g0.z, r: 2 });
+    }
+    rocks.bounds(); yield 1389;
+    for (let i = 0; i < rocks.domes.length; i++) {
+      const d = rocks.domes[i];
+      dressHead(d, { elkhorn: d.y0 + d.H > -3.5 ? 4 : 0.5, fire: d.y0 + d.H > -3.5 ? 2.5 : 0.3, staghorn: 2.5, table: 1.5, brain: 1.4, boulder: 1.5, finger: 1, encrust: 1, anemone: 0.5, soft: 0.6 }, headSide, 0.4);
+      if (R() < 0.3) headAnchor(d);
+      if (i % 3 === 2) yield 1394;
+    }
+    yield 1396;
+    // giant tables: tiers of plates the size of a dinghy, with the grandfather of them all near the middle
+    for (let i = 0; i < 9; i++) { const d = rocks.domes[(R() * rocks.domes.length) | 0], y = rocks.domeY(d, d.x, d.z); if (!Number.isFinite(y) || y > -3.2) continue; const it = put('table', d.x, d.z, { s: 2.0 + R() * 1.2, y, v: R() < 0.5 ? 0 : 1, align: 0.1, occ: false }); if (it) anchors.ledges.push({ x: d.x, y: y + 0.1, z: d.z, r: 1.4 }); }
+    { const p = at(6, 0), y = top(p.x, p.z); if (y < -4) { put('table', p.x, p.z, { s: 3.4, y, v: 0, align: 0.05, occ: false, c: C('#e9e1c4').multiplyScalar(1.15) }); features.giantTable = { x: p.x, y: y + 1.9, z: p.z, r: 3.5 }; anchors.heads.push({ x: p.x, y: y + 1.9, z: p.z, r: 3.2 }); } }
+    for (let i = 0; i < 40; i++) { const g = anchors.sand[(R() * anchors.sand.length) | 0]; if (g) cluster(R() < 0.7 ? 'rubble' : 'mushroom', g.x + (R() - 0.5) * 4, g.z + (R() - 0.5) * 4); }
+  } else if (theme === 'station') {
+    // a flat-topped bommie on the sand where mantas come to be cleaned; little else grows on its crown
+    const d = rocks.add(sx, sz, 3.8, 4.2, { pw: 5, flat: 0.6, ceil: -6.5, rough: 0.12 });
+    for (let i = 0; i < 7; i++) { const a = R() * TAU, o = 9 + R() * 14; rocks.add(sx + Math.sin(a) * o, sz + Math.cos(a) * o, 1.4 + R() * 1.6, 1.5 + R() * 1.8); }
+    rocks.bounds(); yield 1405;
+    if (d) {
+      const y = rocks.domeY(d, d.x, d.z);
+      features.station = { x: d.x, y, z: d.z, r: d.r };
+      for (let i = 0; i < 10; i++) { const a = R() * TAU, t = Math.sqrt(R()) * 0.7; put(pick(['encrust', 'encrust', 'boulder', 'brain', 'duster']), d.x + Math.sin(a) * d.r * t, d.z + Math.cos(a) * d.r * t, { s: 0.6 + R() * 0.5 }); }
+      dressHead(d, { encrust: 1 }, { fan: 2, encrust: 2, tube: 1, whip: 1 }, 0.05);
+      holesOn(d, 5);
+    }
+    for (const h of rocks.domes.slice(1)) { dressHead(h); headAnchor(h); holesOn(h, 2); yield 1413; }
+    for (let i = 0; i < 18; i++) { const a = R() * TAU, o = 6 + R() * 20; const x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; cluster(pick(['barrel', 'fan', 'whip', 'rubble', 'rubble']), x, z); }
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + R() * 0.4, o = 7 + R() * 6; anchors.sand.push({ x: sx + Math.sin(a) * o, z: sz + Math.cos(a) * o, r: 2.6 }); }
+  } else if (theme === 'wall') {
+    // a rampart along the drop-off: steep-sided rock running along the reef, its seaward face falling into the blue
+    for (let u = -44; u <= 44; u += 3.6) {
+      const p = at(Math.sin(u * 0.05) * 3, u), g = ground(p.x, p.z);
+      const d = rocks.add(p.x, p.z, 4.2 + R() * 0.8, -5.2 + 0.8 * N(u * 0.1, 3) - g + 0.35, { ax: 1.25, az: 0.85, rot: Math.atan2(-tz, tx), pw: 7, ceil: -4.4, rough: 0.14 });
+      if (d) d.wall = true;
+    }
+    rocks.bounds(); yield 1423;
+    features.wall = { x: sx, z: sz, nx, nz };
+    for (let i = 0; i < rocks.domes.length; i++) {
+      const d = rocks.domes[i];
+      dressHead(d, { table: 2, staghorn: 2, boulder: 1.5, brain: 1.2, soft: 1, encrust: 1, anemone: 0.6, fan: 0.6 }, { fan: 3, whip: 2, tube: 2, encrust: 2, barrel: 0.6 }, 0.35);
+      if (R() < 0.35) headAnchor(d);
+      holesOn(d, 2);
+      yield 1430;
+    }
+    yield 1432;
+    // the seaward face: big fans, whips and sponges sticking out of the rock all the way down
+    for (let i = 0; i < 160; i++) {
+      const u = (R() - 0.5) * 90, p = at(3.2 + R() * 2.4, u), y = top(p.x, p.z);
+      if (y < ground(p.x, p.z) + 0.3) continue;
+      const key = weighted({ fan: 3, whip: 2, tube: 1.6, encrust: 2.2, barrel: 0.5, soft: 0.6 });
+      put(key, p.x, p.z, { y, align: key === 'fan' ? 0.15 : 0.7, ry: Math.atan2(tx, tz) + (R() - 0.5) * 0.5 });
+      if (i % 20 === 19) yield 1439;
+    }
+    // and the steep flanks themselves (the band t = 0.86..1 of each rampart dome), so the face is never bare rock
+    for (const d of rocks.domes) {
+      if (!d.wall) continue;
+      for (let i = 0, n = Math.round(d.rMax * 12); i < n; i++) {
+        const a = R() * TAU, f = a / TAU * SSEG, j = Math.floor(f), Rr = d.Rt[j] + (d.Rt[j + 1] - d.Rt[j]) * (f - j), t = 0.86 + R() * 0.13;
+        const lx = Math.sin(a) * Rr * t * d.ax, lz = Math.cos(a) * Rr * t * d.az, x = d.x + lx * d.c + lz * d.s, z = d.z - lx * d.s + lz * d.c;
+        const y = top(x, z), g = ground(x, z);
+        if (y < g + 0.6 || Math.abs(y - rocks.domeY(d, x, z)) > 0.05) continue;   // on the sand, or covered by a neighbour
+        const key = weighted({ encrust: 3, fan: 1.6, tube: 1.4, whip: 1, soft: 1, duster: 0.8, anemone: 0.3, barrel: 0.3 });
+        put(key, x, z, { y, occ: false, align: key === 'fan' || key === 'whip' ? 0.3 : 0.8, s: key === 'barrel' ? 0.7 + R() * 0.4 : undefined });
+      }
+      yield 1450;
+    }
+    // ledges for the life: shelves along the crest
+    for (let i = 0; i < 6; i++) { const p = at(1, (R() - 0.5) * 70); anchors.ledges.push({ x: p.x, y: top(p.x, p.z), z: p.z, r: 1.5 }); }
+    for (let i = 0; i < 6; i++) { const p = at(-10 - R() * 8, (R() - 0.5) * 60); anchors.sand.push({ x: p.x, z: p.z, r: 2.4 }); }
+    for (let i = 0; i < 30; i++) { const p = at(9 + R() * 12, (R() - 0.5) * 80); cluster(pick(['barrel', 'whip', 'fan', 'rock']), p.x, p.z); }
+  } else if (theme === 'fans') {
+    // a forest of sea fans, all turned broadside to the current that feeds them
+    const across = Math.atan2(tx, tz);
+    for (let i = 0; i < 5; i++) { const a = R() * TAU, o = R() * 18; const d = rocks.add(sx + Math.sin(a) * o, sz + Math.cos(a) * o, 1.5 + R() * 1.5, 1 + R() * 1.4); if (d) { headAnchor(d); holesOn(d, 2); } }
+    rocks.bounds(); yield 1449;
+    for (let i = 0; i < 230; i++) {
+      const a = R() * TAU, o = Math.sqrt(R()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o;
+      const key = R() < 0.62 ? 'fan' : weighted({ whip: 3, barrel: 1, tube: 1, soft: 1, rock: 0.5 });
+      put(key, x, z, { s: key === 'fan' ? 1.1 + R() * 1.3 : undefined, ry: key === 'fan' ? across + (R() - 0.5) * 0.35 : undefined, align: key === 'fan' ? 0.1 : undefined });
+      if (i % 20 === 19) yield 1454;
+    }
+    for (const d of rocks.domes) { dressHead(d, { fan: 2, soft: 1.5, encrust: 1, anemone: 0.8, brain: 0.8 }, headSide, 0.4); yield 1456; }
+    for (let i = 0; i < 6; i++) { const a = R() * TAU, o = 8 + R() * 18; anchors.sand.push({ x: sx + Math.sin(a) * o, z: sz + Math.cos(a) * o, r: 2.2 }); }
+    features.fans = { x: sx, z: sz, r: site.r, across };
+  } else if (theme === 'eels') {
+    // a wide sand field (the garden) with low patch heads around its rim and sea grass toward the bar
+    const fr = 15;
+    features.eelField = { x: sx, z: sz, r: fr };
+    anchors.sand.push({ x: sx, z: sz, r: 3 });
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + R() * 0.4, o = fr + 4 + R() * 7; const d = rocks.add(sx + Math.sin(a) * o, sz + Math.cos(a) * o, 1.3 + R() * 1.3, 1.0 + R() * 1.2); }
+    rocks.bounds(); yield 1465;
+    for (const d of rocks.domes) { dressHead(d, { brain: 2, boulder: 2, soft: 2.2, finger: 1.4, anemone: 1.2, staghorn: 1, encrust: 1, clam: 0.4 }); headAnchor(d); holesOn(d, 1); yield 1466; }
+    grassEdge(site.r + 10, 1.4, 4.6, 40);
+  } else if (theme === 'ledges') {
+    // long low ledges with an undercut lip on the sand side: nurse sharks sleep in the shade beneath
+    features.rest = [];
+    for (let k = 0; k < 3; k++) {
+      const u0 = (k - 1) * 13 + (R() - 0.5) * 3, s0 = (k & 1) * 5;
+      const c = at(s0, u0), along = Math.atan2(-tz, tx) + (R() - 0.5) * 0.5;   // the ridge's long (local x) axis runs along the reef
+      const d = rocks.add(c.x, c.z, 2.2, 1.6 + R() * 0.6, { ax: 3.2, az: 1, rot: along, pw: 3, rough: 0.12 });
+      if (!d) continue;
+      headAnchor(d);
+      // the lip: flattened slabs reaching out over the sand on the landward side
+      const Lx = Math.cos(along), Lz = -Math.sin(along), sg = Math.sin(along) * nx + Math.cos(along) * nz > 0 ? -1 : 1, ox = Math.sin(along) * sg, oz = Math.cos(along) * sg;
+      const lipY = d.y0 + 0.35 + 1.25;
+      for (let j = -2; j <= 2; j++) {
+        const px = d.x + Lx * j * 1.6 + ox * 2.6, pz = d.z + Lz * j * 1.6 + oz * 2.6;
+        colliders.push({ x: px, y: lipY, z: pz, r: 0.5, sx: 1.4, sy: 0.4, sz: 1.2, ry: along });
+        if (Math.abs(j) <= 1) features.rest.push({ x: px - ox * 0.3, y: ground(px - ox * 0.3, pz - oz * 0.3), z: pz - oz * 0.3, yaw: Math.atan2(Lx, Lz) + (j & 1 ? Math.PI : 0) });
+      }
+      anchors.caves.push({ x: d.x + ox * 2.6, y: d.y0 + 0.9, z: d.z + oz * 2.6, r: 0.7, overhang: true });
+    }
+    rocks.bounds(); yield 1487;
+    for (const d of rocks.domes) { dressHead(d, { soft: 2.5, brain: 1.5, boulder: 1.5, fan: 1.2, encrust: 1.5, anemone: 1, finger: 1, whip: 0.8 }, headSide, 0.5); holesOn(d, 2); yield 1488; }
+    for (let i = 0; i < 6; i++) { const a = R() * TAU, o = 10 + R() * 12; anchors.sand.push({ x: sx + Math.sin(a) * o, z: sz + Math.cos(a) * o, r: 2.4 }); }
+    const small = [];
+    for (let i = 0; i < 14; i++) { const a = R() * TAU, o = 8 + R() * 16; const d = rocks.add(sx + Math.sin(a) * o, sz + Math.cos(a) * o, 0.9 + R(), 0.6 + R() * 0.8); if (d) small.push(d); }
+    rocks.bounds();
+    for (let i = 0; i < small.length; i++) { dressHead(small[i]); if (i % 4 === 3) yield 1493; }
+  } else if (theme === 'heart') {
+    // a ring of coral in the shape of a heart, on clean white sand. Nobody on the cays will say who planted it.
+    const S = 0.62, rot = Math.atan2(-site.x, -site.z) + Math.PI;   // the point of the heart faces away from home
+    const cr = Math.cos(rot), sr = Math.sin(rot), hp = (t) => { const hx = 16 * Math.pow(Math.sin(t), 3), hz = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); return { x: sx + (hx * cr + hz * sr) * S, z: sz + (-hx * sr + hz * cr) * S }; };
+    const reds = [C('#ff6f91'), C('#ff5d7a'), C('#ff8fa3'), C('#e94f64'), C('#ffb0c0')];
+    let len = 0, prev = hp(0);
+    for (let t = 0.01; t < TAU; t += 0.01) { const p = hp(t); len += Math.hypot(p.x - prev.x, p.z - prev.z); if (len < 0.85) continue; len = 0; prev = p;
+      const key = weighted({ brain: 2, boulder: 2, finger: 1.5, staghorn: 1.2, soft: 0.8 }), c = reds[(R() * reds.length) | 0].clone().multiplyScalar(1.15);
+      put(key, p.x + (R() - 0.5) * 0.5, p.z + (R() - 0.5) * 0.5, { c, s: mix(0.7, 1.15, R()), occ: false }); }
+    features.heart = { x: sx, z: sz, r: 9 };
+    put('clam', sx, sz, { s: 1.2, occ: false, c: C('#3a7bff').multiplyScalar(1.3) });
+    anchors.heads.push({ x: sx, y: ground(sx, sz) + 0.8, z: sz, r: 3 });
+    for (let i = 0; i < 4; i++) { const a = R() * TAU, o = 14 + R() * 8; const d = rocks.add(sx + Math.sin(a) * o, sz + Math.cos(a) * o, 1.2 + R(), 0.9 + R()); }
+    rocks.bounds(); yield 1507;
+    for (const d of rocks.domes) { dressHead(d); headAnchor(d); yield 1508; }
+    for (let i = 0; i < 5; i++) { const a = R() * TAU, o = 12 + R() * 8; anchors.sand.push({ x: sx + Math.sin(a) * o, z: sz + Math.cos(a) * o, r: 2.4 }); }
+    grassEdge(site.r + 10, 1.4, 4, 30);
+  } else if (theme === 'anchor') {
+    // a ship's anchor three times the size of a man, overgrown; its chain runs off into the sand toward the lighthouse
+    const ry = Math.atan2(-tx, -tz) + 0.4, g = ground(sx, sz);
+    features.anchor = { x: sx, y: g, z: sz, ry, mesh: null };
+    const ab = oldAnchor(77), am = new THREE.Mesh(ab.geometry(), reefLib().MAT.static);
+    // an instanced material needs instance attributes: draw it as a single instance
+    const im = new THREE.InstancedMesh(am.geometry, reefLib().MAT.static, 1); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([0.62, 0.48, 0.38]), 3);
+    im.setMatrixAt(0, mat(sx, g - 0.12, sz, 0.04, ry, 0.08, 1, 1, 1)); im.name = 'reefs-anchor'; im.castShadow = true; im.receiveShadow = true; group.add(im); features.anchor.mesh = im;
+    const sh = Math.sin(ry), ch = Math.cos(ry);
+    for (let i = 0; i < 22; i++) {   // growth along the shank and arms
+      const z = R() * 4.6, x = (z < 0.8 ? (R() - 0.5) * 3 : (R() - 0.5) * 0.3), wx = sx + x * ch + z * sh, wz = sz - x * sh + z * ch;
+      put(pick(['encrust', 'encrust', 'fan', 'soft', 'anemone', 'tube', 'duster']), wx, wz, { y: g + 0.35, s: 0.35 + R() * 0.35, occ: false, align: 0.2 });
+    }
+    for (let k = -1; k <= 1; k += 2) colliders.push({ x: sx + k * 1.2 * ch, y: g + 0.5, z: sz - k * 1.2 * sh, r: 0.7 });
+    for (let z = 0.5; z < 4.5; z += 1.1) colliders.push({ x: sx + z * sh, y: g + 0.35, z: sz + z * ch, r: 0.4 });
+    anchors.heads.push({ x: sx + 2 * sh, y: g + 0.9, z: sz + 2 * ch, r: 2.6 });
+    for (let i = 0; i < 6; i++) { const a = R() * TAU, o = 9 + R() * 12; const d = rocks.add(sx + Math.sin(a) * o, sz + Math.cos(a) * o, 1.3 + R() * 1.4, 1 + R() * 1.4); }
+    rocks.bounds(); yield 1528;
+    for (const d of rocks.domes) { dressHead(d); headAnchor(d); holesOn(d, 2); yield 1529; }
+    for (let i = 0; i < 5; i++) { const a = R() * TAU, o = 5 + R() * 10; anchors.sand.push({ x: sx + Math.sin(a) * o, z: sz + Math.cos(a) * o, r: 2.2 }); }
+    grassEdge(site.r + 8, 1.4, 4, 24);
+  }
+  rocks.bounds();
+  yield 1534;
+  // sand halos and rubble around every head; a few stray corals on the open floor
+  for (let j = 0; j < rocks.domes.length; j++) { const d = rocks.domes[j]; if (j % 10 === 9) yield 1536; for (let i = 0; i < 2; i++) { const a = R() * TAU, o = d.r * Math.max(d.ax, d.az) + 1 + R() * 1.5; cluster(R() < 0.6 ? 'rubble' : 'mushroom', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); } }
+  if (theme !== 'heart' && theme !== 'eels') for (let i = 0; i < 26; i++) { const a = R() * TAU, o = Math.sqrt(R()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; if (features.eelField && Math.hypot(x - sx, z - sz) < 18) continue; cluster(weighted({ boulder: 1, brain: 1, rubble: 1.5, soft: 0.8, rock: 0.6, encrust: 0.6 }), x, z); }
+  yield 1538;
+
+  // rock mesh
+  // rock: one mesh per 16 heads, so no single step builds a big buffer
+  const rockMeshes = []; let rockTris = 0;
+  const flushRock = (b) => { if (!b.tris) return; const m = new THREE.Mesh(b.geometry(false), siteRockMat()); m.name = 'reefs-rock'; m.castShadow = m.receiveShadow = true; group.add(m); rockMeshes.push(m); rockTris += b.tris; };
+  for (let i = 0; i < rocks.domes.length; i += 16) { const b = new GB(P.seed + i); rocks.mesh(b, P, i, i + 16); yield 1542; flushRock(b); yield 1542; }
+  const sb = new GB(P.seed + 5);
+  for (const c of colliders) if (c.sx) sb.add(blobGeo(1, 0.22, c.x * 0.37), mat(c.x, c.y, c.z, (R() - 0.5) * 0.2, c.ry, 0, c.sx, c.sy, c.sz), (v) => tmpC.copy(P.rock[0]).multiplyScalar(0.9 + 0.2 * clamp01(v.y - c.y + 0.4)).lerp(P.turf, sm(c.y, c.y + 0.4, v.y) * 0.4), { jitter: 0.1 });
+  flushRock(sb);
+  // lip slabs are elliptic: approximate each with three spheres for collisions
+  const cols = [];
+  for (const c of colliders) {
+    if (!c.sx) { cols.push(c.x, c.y, c.z, c.r); continue; }
+    for (let k = -1; k <= 1; k++) cols.push(c.x + Math.cos(c.ry) * k * c.sx * 0.6, c.y, c.z - Math.sin(c.ry) * k * c.sx * 0.6, Math.min(c.sy * 1.6, c.sz) * 0.75);
+  }
+  yield 1552;
+  // instanced coral with LOD
+  const lod = new LodInstances(group, 'reefs');
+  for (const key in items) for (let vi = 0; vi < items[key].length; vi++) {
+    const list = items[key][vi]; if (!list.length) continue;
+    const k = KIND_DEFS[key];
+    lod.add(LIBK[key].hi[vi], LIBK[key].lo[vi], list, { mat: reefLib().MAT[k.mat ?? 'static'], cast: k.cast, react: k.react, h: k.h, label: key + '-' + vi, near: k.small ? 13 : 20, far: k.small ? 34 : 75 });
+    if (list.length > 150) yield 1556;
+  }
+  const reactSets = lod.sets.filter((s) => s.react).map((s) => ({ s, pos: null }));
+  for (const r of reactSets) { const n = r.s.n, P4 = r.s.P; r.pos = P4; r.hold = new Float32Array(n); }
+  yield 1562;
+
+  // anchors: sorted from the site centre, spaced
+  for (const k in anchors) if (Array.isArray(anchors[k])) anchors[k].sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz));
+  if (!anchors.heads.length) anchors.heads.push({ x: sx, y: ground(sx, sz) + 1, z: sz, r: 2 });
+  { const keep = []; for (const s of anchors.sand) if (keep.every((k) => Math.hypot(k.x - s.x, k.z - s.z) > 4.5)) keep.push(s); anchors.sand = keep; }
+
+  // collide: height-field rock (lift over a low step, slide off a steep side) and the sphere colliders
+  const _g = { x: 0, z: 0 };
+  function collide(p, rad = 0.45) {
+    const dx0 = p.x - sx, dz0 = p.z - sz, reach = site.r + 30;
+    if (dx0 * dx0 + dz0 * dz0 > reach * reach) return false;
+    let hit = false;
+    for (let it = 0; it < 10; it++) {
+      const t = rocks.top(p.x, p.z, -Infinity); if (!(t > p.y - rad)) break;
+      const g = ground(p.x, p.z); if (t <= g + 0.05) break;
+      const inside = t + rad - p.y;
+      if (inside < 0.7) { p.y = t + rad; hit = true; break; }
+      const e = 0.35; _g.x = rocks.top(p.x + e, p.z, g) - rocks.top(p.x - e, p.z, g); _g.z = rocks.top(p.x, p.z + e, g) - rocks.top(p.x, p.z - e, g);
+      const l = Math.hypot(_g.x, _g.z); if (l < 1e-4) { p.y = t + rad; hit = true; break; }
+      p.x -= _g.x / l * 0.14; p.z -= _g.z / l * 0.14; hit = true;
+    }
+    for (let o = 0; o < cols.length; o += 4) {
+      const dx = p.x - cols[o], dy = p.y - cols[o + 1], dz = p.z - cols[o + 2], rr = cols[o + 3] + rad, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < rr * rr && d2 > 1e-8) { const s = rr / Math.sqrt(d2); p.x = cols[o] + dx * s; p.y = cols[o + 1] + dy * s; p.z = cols[o + 2] + dz * s; hit = true; }
+    }
+    return hit;
+  }
+  let view = null, lodT = 0; const _cp = new V3(), _cd = new V3();
+  function update(dt, cam, diver) {
+    if (cam) { cam.getWorldPosition(_cp); cam.getWorldDirection(_cd); lodT -= dt; if (lod.refresh(_cp, _cd, cam.fov, cam.aspect, lodT < -2)) lodT = 0; }
+    if (!diver) return;
+    for (const r of reactSets) {   // clams close and dusters pull in when the diver comes close
+      const s = r.s, v = s.react.val, P4 = r.pos; let ch = false;
+      for (let i = 0; i < s.n; i++) {
+        const dx = P4[i * 4] - diver.x, dy = P4[i * 4 + 1] - diver.y, dz = P4[i * 4 + 2] - diver.z, near = dx * dx + dy * dy + dz * dz < 6.5, v0 = v[i];
+        if (near) { r.hold[i] = 2.5; v[i] = Math.min(1, v0 + dt * 3); } else if (v0 > 0) { r.hold[i] -= dt; if (r.hold[i] <= 0) v[i] = Math.max(0, v0 - dt * 0.3); }
+        if (v[i] !== v0) ch = true;
+      }
+      if (ch) lod.pushReact(s);
+    }
+  }
+  void view;
+  const nItems = lod.sets.reduce((a, s) => a + s.n, 0);
+  const stats = { buildMs: Math.round(performance.now() - t0), domes: rocks.domes.length, items: nItems, fullTris: lod.fullTris(), rockTris, lod: lod.stats };
+  return {
+    group, anchors, features, collide, update, lod, stats, solidTop: (x, z, h) => rocks.top(x, z, h),
+    dispose() { lod.dispose(); for (const m of rockMeshes) m.geometry.dispose(); if (features.anchor?.mesh) { features.anchor.mesh.geometry.dispose(); features.anchor.mesh.dispose(); } group.clear(); },
+  };
+}
+const tmpC = new THREE.Color();
+let ROCK_MAT = null;
+const siteRockMat = () => ROCK_MAT ??= makeToonMaterial({ vertexColors: true, key: 'reef-rock' });
+
+/** Streams the dive sites of one atlas reef zone near the focus. See the block comment above. */
+export function buildReefFor(zone, ctx) {
+  const P = PERSONALITY[zone.id];
+  if (!P) return null;
+  const I = ISLANDS_REF.find((i) => i.id === P.island) ?? { x: zone.x, z: zone.z };
+  const parent = ctx.parent, loadR = ctx.loadR ?? 360, dropR = ctx.dropR ?? 520, budget = ctx.budgetMs ?? 4;
+  let sites = null;
+  const loadFns = [], unloadFns = [], stats = { loaded: 0, building: null, stepMs: 0, buildMs: 0 };
+  function plan() { sites = P.sites.map((s) => placeSite(zone, s, I, ctx.groundAt)); }
+  let building = null;
+  function drop(s) {
+    if (s.state === 'in') for (const f of unloadFns) f(s);
+    if (s.reef) { parent.remove(s.reef.group); s.reef.dispose(); }
+    s.reef = null; s.gen = null; s.state = 'out'; s.loaded = false; s.group = null; s.anchors = null; s.features = null;
+    if (building === s) building = null;
+  }
+  const api = {
+    zone, personality: P,
+    get sites() { if (!sites) plan(); return sites; },
+    stats,
+    onLoad(fn) { loadFns.push(fn); }, onUnload(fn) { unloadFns.push(fn); },
+    /** dt, focus {x,z}, camera (LOD), diver (Vector3-like or null when not in the water) */
+    update(dt, focus, camera, diver) {
+      const dz = Math.hypot(focus.x - zone.x, focus.z - zone.z);
+      if (!sites) { if (dz > (zone.r ?? Math.max(zone.rx, zone.rz)) + 800) return; plan(); }
+      for (const s of sites) { const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (s.state !== 'out' && d > dropR) drop(s); }
+      if (!building) { let best = null, bd = loadR; for (const s of sites) { if (s.state !== 'out') continue; const d = Math.hypot(s.x - focus.x, s.z - focus.z); if (d < bd) { bd = d; best = s; } } if (best) { building = best; best.state = 'building'; best.gen = buildSiteGen(best, P, ctx); best.t0 = 0; } }
+      if (building) {
+        const s = building, t0 = performance.now();
+        while (performance.now() - t0 < budget) {
+          const ts = performance.now(), r = s.gen.next(), dtS = performance.now() - ts; if (dtS > stats.stepMs) { stats.stepMs = dtS; stats.stepAt = s.lastYield; } s.lastYield = r.value;
+          if (r.done) { s.reef = r.value; s.gen = null; s.state = 'in'; s.loaded = true; s.group = s.reef.group; s.anchors = s.reef.anchors; s.features = s.reef.features; parent.add(s.group); building = null; stats.buildMs = s.reef.stats.buildMs; for (const f of loadFns) f(s); break; }
+        }
+        stats.building = building ? building.id : null;
+      }
+      let n = 0;
+      for (const s of sites) if (s.state === 'in') { n++; s.reef.update(dt, camera, diver); }
+      stats.loaded = n;
+    },
+    collide(p, r) { if (!sites) return false; let hit = false; for (const s of sites) if (s.state === 'in' && s.reef.collide(p, r)) hit = true; return hit; },
+    solidTop(x, z, h) { if (!sites) return h; for (const s of sites) if (s.state === 'in') h = s.reef.solidTop(x, z, h); return h; },
+    measure() { let tris = 0, full = 0; if (sites) for (const s of sites) if (s.state === 'in') { tris += s.reef.lod.stats.tris + s.reef.stats.rockTris; full += s.reef.stats.fullTris + s.reef.stats.rockTris; } return { tris, full }; },
+    dispose() { if (sites) for (const s of sites) drop(s); },
+  };
+  return api;
 }
