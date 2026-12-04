@@ -48,6 +48,15 @@ fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand a
 townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
 
 ## Phase 5: your island and village (demo: from a camp to a village)
+Horizon fix (player's ask, first job of the phase, from the player's dusk screenshot): the sea must run all the way
+to the sky with no visible edge. (1) The ocean surface stops short and its wavy outer edge shows against the sky:
+extend it to the true horizon with a flat far ring, waves fading out with distance. (2) Sky and sea meet in a hard
+line because the haze on the water and the sky near the horizon are different colours: drive both from one horizon
+colour, with a soft haze band. (3) The far sea looks dull grey-brown: reflect the sky at low angles so it takes the
+sunset colour, with a glitter path under a low sun. (4) A hard straight seam in the water colour (where the shallow
+and deep colours meet): blend it smoothly. (5) A sunset sky that grades from the sun's glow to darker overhead
+instead of one flat colour. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
+lighthouse; keep the sailing feel and the performance budget.
 Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
 nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
 for live catches. Home island buildings (player's picks): a boathouse with a dry dock where your boats are lifted out
