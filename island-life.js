@@ -1417,13 +1417,15 @@ const RECIPES = {
 // 6. Sound: short procedural calls (WebAudio), quiet, from where the animal is; nothing until a user gesture.
 // ---------------------------------------------------------------------------------------------
 function createSound() {
-  let ctx = null, master = null, noise = null, failed = false;
+  let ctx = null, master = null, mLp = null, noise = null, failed = false;
   const S = { volume: 0.35, ready: false, last: {}, active: 0, muffle: 1 };
   function start() {
     if (ctx || failed) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { failed = true; return; }
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = S.volume; master.connect(ctx.destination);
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = S.volume;
+      mLp = ctx.createBiquadFilter(); mLp.type = 'lowpass'; mLp.frequency.value = 16000; mLp.Q.value = 0.5;   // opens and closes with the surface: calls heard from under water are dull
+      master.connect(mLp); mLp.connect(ctx.destination);
       const len = ctx.sampleRate, d = new Float32Array(len); let s = 12345;
       for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
       noise = ctx.createBuffer(1, len, ctx.sampleRate); noise.copyToChannel(d, 0);
@@ -1434,7 +1436,8 @@ function createSound() {
   window.addEventListener('pointerdown', wake); window.addEventListener('keydown', wake);
   // voice(t0, { type, f: [[time, freq], ...], dur, filt: [type, freq, q], gain, noise, am: [rate, depth], vib: [rate, cents] })
   function voice(out, t0, o) {
-    const g = ctx.createGain(), dur = o.dur; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(o.gain, t0 + Math.min(0.03, dur * 0.2)); g.gain.setTargetAtTime(0, t0 + dur * 0.55, dur * 0.25);
+    const g = ctx.createGain(), dur = o.dur; const att = Math.max(0.012, Math.min(0.05, dur * 0.28));   // a soft start: no click, and a call begins with a breath rather than a snap
+    g.gain.setValueAtTime(0, t0); g.gain.setTargetAtTime(o.gain, t0, att * 0.45); g.gain.setTargetAtTime(0, t0 + dur * 0.55, dur * 0.25);
     let src;
     if (o.noise) { src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = o.noise; }
     else { src = ctx.createOscillator(); src.type = o.type || 'sine'; for (const [t, f] of o.f) { if (t === 0) src.frequency.setValueAtTime(f, t0); else src.frequency.exponentialRampToValueAtTime(f, t0 + t); } }
@@ -1442,6 +1445,10 @@ function createSound() {
     if (o.vib && src.detune) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(src.detune); l.start(t0); l.stop(t0 + dur + 0.3); }
     if (o.filt) { const f = ctx.createBiquadFilter(); f.type = o.filt[0]; f.frequency.value = o.filt[1]; f.Q.value = o.filt[2]; node.connect(f); node = f; }
     if (o.am) { const ag = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); ag.gain.value = 1 - o.am[1]; l.frequency.value = o.am[0]; lg.gain.value = o.am[1]; l.connect(lg); lg.connect(ag.gain); node.connect(ag); node = ag; l.start(t0); l.stop(t0 + dur + 0.3); }
+    if (!o.noise && (o.type === 'sawtooth' || o.type === 'square')) {   // a raw saw or square is buzzy: take the top off (about three times the highest pitch it sings)
+      let top = 0; for (const [, f] of o.f) top = Math.max(top, f);
+      const sm = ctx.createBiquadFilter(); sm.type = 'lowpass'; sm.frequency.value = Math.min(5200, Math.max(900, top * 3)); sm.Q.value = 0.5; node.connect(sm); node = sm;
+    }
     node.connect(g); g.connect(out); src.start(t0); src.stop(t0 + dur + 0.4);
   }
   const CALLS = {
@@ -1473,7 +1480,7 @@ function createSound() {
   };
   /** birds.js adds its species' calls: define(kind, (out, t) => { S.voice(out, t, {...}) }). */
   S.define = (kind, fn) => { CALLS[kind] = fn; }; S.voice = (out, t0, o) => voice(out, t0, o);
-  S.update = (underwater) => { if (!S.ready) return; S.muffle = underwater ? 0.15 : 1; master.gain.setTargetAtTime(S.volume, ctx.currentTime, 0.3); };
+  S.update = (underwater) => { if (!S.ready) return; S.muffle = underwater ? 0.15 : 1; master.gain.setTargetAtTime(S.volume, ctx.currentTime, 0.3); mLp.frequency.setTargetAtTime(underwater ? 600 : 16000, ctx.currentTime, 0.15); };
   S.dispose = () => { window.removeEventListener('pointerdown', wake); window.removeEventListener('keydown', wake); try { ctx && ctx.close(); } catch (e) { /* closed */ } };
   return S;
 }

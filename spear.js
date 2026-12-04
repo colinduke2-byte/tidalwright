@@ -109,31 +109,33 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (!ensure()) return; mix();
       const t0 = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
       o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.02);
     }
     function hiss(freq, q, dur, gain, at = 0, type = 'bandpass') {
       if (!ensure()) return; mix();
       const t0 = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       s.connect(f); f.connect(g); g.connect(out); s.start(t0, Math.random() * 0.8); s.stop(t0 + dur + 0.02);
     }
     return {
       played: 0,
-      creak(c) { this.played++; tone(140 + 260 * c, 170 + 300 * c, 0.07, 0.05, 'triangle'); hiss(900 + 1400 * c, 6, 0.05, 0.03); },   // the rubber or the arm tightening
+      creak(c) { this.played++; tone(140 + 260 * c, 170 + 300 * c, 0.07, 0.07, 'triangle'); hiss(900 + 1400 * c, 4, 0.05, 0.035); },   // the rubber or the arm tightening
       release(gear, p) { this.played++; if (gear.id === 'pneu') { hiss(700, 0.8, 0.22, 0.3); tone(220, 60, 0.12, 0.2); } else if (gear.mode === 'gun' || gear.id === 'sling') { tone(420 * (0.7 + 0.3 * p), 110, 0.16, 0.22, 'triangle'); hiss(2400, 1, 0.09, 0.12); } else hiss(1500, 0.7, 0.14, 0.1 + 0.08 * p); },
       thunk(kg) { this.played++; const f = clamp(150 - kg * 4, 60, 150); tone(f, f * 0.45, 0.18, 0.5); hiss(420, 1.2, 0.06, 0.3); },
       sand() { this.played++; hiss(520, 0.6, 0.2, 0.14, 0, 'lowpass'); },
-      band(i) { this.played++; tone(300 + 90 * i, 520 + 90 * i, 0.09, 0.09, 'triangle'); hiss(3000, 3, 0.03, 0.08, 0.08); },
+      band(i) { this.played++; tone(300 + 90 * i, 520 + 90 * i, 0.09, 0.09, 'triangle'); hiss(2300, 1.6, 0.04, 0.08, 0.08); },
       pump() { this.played++; hiss(500, 1, 0.5, 0.1); tone(90, 150, 0.5, 0.08); },
-      scratch() { this.played++; for (let i = 0; i < 4; i++) hiss(2600 + i * 300, 4, 0.05, 0.16, i * 0.09 + Math.random() * 0.02); },
-      zip(k) { this.played++; hiss(1800 + 1600 * k, 9, 0.16, 0.07 + 0.1 * k); },
-      tear() { this.played++; hiss(1200, 0.5, 0.25, 0.2); tone(260, 90, 0.2, 0.12, 'sawtooth'); },
+      scratch() { this.played++; for (let i = 0; i < 4; i++) hiss(1900 + i * 230, 1.8, 0.06, 0.14, i * 0.09 + Math.random() * 0.02); },
+      zip(k) { this.played++; hiss(1500 + 1300 * k, 3.5, 0.16, 0.09 + 0.12 * k); },
+      tear() { this.played++; hiss(1200, 0.5, 0.25, 0.2); tone(260, 90, 0.2, 0.14, 'triangle'); },
       best() { this.played++; tone(660, 660, 0.14, 0.12, 'triangle'); tone(990, 990, 0.3, 0.12, 'triangle', 0.13); },
       click() { this.played++; tone(520, 380, 0.05, 0.1, 'triangle'); },
     };
   })();
+
+  (globalThis.__twAudio ??= {}).spear = snd;   // (the offline audio test)
 
   // ---------------- looks: the gun in the hand, the tips, the float, sand ----------------
   const M = (c) => makeToonMaterial({ color: c, key: 'player' });

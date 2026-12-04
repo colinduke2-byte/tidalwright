@@ -405,17 +405,47 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     const ok = () => { const c = ctxOf(); return !!c && c.state === 'running' && !dive?.audio?.muted; };
     if (!dive && globalThis.window) window.addEventListener('pointerdown', () => { try { if (!own) { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (AC) own = new AC(); } } catch (e) { own = null; } }, { once: true });
     const vol = () => (dive?.audio?.volume ?? 0.5) * 2;
+    // every cue goes through one small bus per context: a gentle lowpass (it is heard through water) and a soft limiter, so a bite on top of a rush cannot clip
+    const buses = new WeakMap(), noiseOf = new WeakMap();
+    function bus(c) {
+      let b = buses.get(c);
+      if (!b) {
+        const lp = c.createBiquadFilter(), g = c.createGain(), lim = c.createDynamicsCompressor();
+        lp.type = 'lowpass'; lp.frequency.value = 2200; lp.Q.value = 0.5; g.gain.value = 0.7;
+        lim.threshold.value = -12; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.15;
+        lp.connect(g); g.connect(lim); lim.connect(c.destination);
+        buses.set(c, b = lp);
+      }
+      return b;
+    }
+    function noiseBuf(c) {   // one shared buffer per context (it used to be allocated for every cue)
+      let b = noiseOf.get(c);
+      if (!b) { const n = Math.floor(c.sampleRate * 1.5); b = c.createBuffer(1, n, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; noiseOf.set(c, b); }
+      return b;
+    }
     function tone(at, f0, f1, dur, gain, type = 'sine') {
       const c = ctxOf(), o = c.createOscillator(), g = c.createGain();
       o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
       g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain * vol(), at + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-      o.connect(g); g.connect(c.destination); o.start(at); o.stop(at + dur + 0.03);
+      let out = bus(c);
+      if (type === 'sawtooth' || type === 'square') {   // a raw saw is buzzy: take the top off and let the filter follow the pitch
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6;
+        lp.frequency.setValueAtTime(f0 * 2.2, at); lp.frequency.exponentialRampToValueAtTime(Math.max(60, f1 * 2.2), at + dur);
+        lp.connect(out); out = lp;
+      }
+      o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + 0.03);
+      if (type === 'sine' && f0 < 140) {   // a note under 120 Hz is felt more than heard (laptop and phone speakers drop it): an octave above, quieter, makes it audible
+        const h = c.createOscillator(), hg = c.createGain();
+        h.type = 'sine'; h.frequency.setValueAtTime(f0 * 2, at); h.frequency.exponentialRampToValueAtTime(Math.max(40, f1 * 2), at + dur);
+        hg.gain.setValueAtTime(0.0001, at); hg.gain.exponentialRampToValueAtTime(gain * vol() * 0.35, at + dur * 0.2); hg.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        h.connect(hg); hg.connect(out); h.start(at); h.stop(at + dur + 0.03);
+      }
     }
-    function noise(at, dur, f, gain) {
-      const c = ctxOf(), n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-      const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
-      s.buffer = b; fl.type = 'lowpass'; fl.frequency.value = f; g.gain.value = gain * vol(); s.connect(fl); fl.connect(g); g.connect(c.destination); s.start(at);
+    function noise(at, dur, f, gain) {   // filtered noise with a soft attack and an exponential tail (it used to be a raw white burst with a linear fade)
+      const c = ctxOf(), s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(), att = Math.min(0.02, dur * 0.2);
+      s.buffer = noiseBuf(c); fl.type = 'lowpass'; fl.frequency.setValueAtTime(f, at); fl.frequency.exponentialRampToValueAtTime(Math.max(120, f * 0.45), at + dur); fl.Q.value = 0.5;
+      g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain * vol() * 0.8, at + att); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      s.connect(fl); fl.connect(g); g.connect(bus(c)); s.start(at, Math.random() * 0.8, dur + 0.05);
     }
     const A = { played: 0, last: '' };
     const play = (name, fn) => { A.last = name; A.played++; if (!ok()) return; try { fn(ctxOf().currentTime + 0.02); } catch (e) { /* sound is a nicety */ } };

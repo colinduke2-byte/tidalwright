@@ -249,7 +249,10 @@ function createSound() {
       const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.5; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.frequency);
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520;
       const g = ctx.createGain(); env(g, t0, 0.8, 0.35 * vol, dur);
-      o.connect(f); f.connect(g); g.connect(master); o.start(t0); lfo.start(t0); o.stop(t0 + dur + 0.1); lfo.stop(t0 + dur + 0.1);
+      // a quiet octave above, riding the same glide, gives the moan some body (a lone triangle is thin)
+      const o2 = ctx.createOscillator(), g2 = ctx.createGain(); o2.type = 'sine'; o2.frequency.setValueAtTime(190, t0); o2.frequency.linearRampToValueAtTime(380, t0 + 1.4); o2.frequency.linearRampToValueAtTime(300, t0 + 2.4); o2.frequency.exponentialRampToValueAtTime(140, t0 + dur);
+      g2.gain.value = 0.3; lg.connect(o2.frequency); o2.connect(g2); g2.connect(f);
+      o.connect(f); f.connect(g); g.connect(master); o.start(t0); o2.start(t0); lfo.start(t0); o.stop(t0 + dur + 0.1); o2.stop(t0 + dur + 0.1); lfo.stop(t0 + dur + 0.1);
     },
     blow(vol) { if (ok() && vol > 0.02) hiss(0.5 * vol, 1.3, 900, 'bandpass', 0.8); },
     // A short wet slap: a soft low thump plus a burst of water whose brightness falls away fast. Rate-limited so a pod of
@@ -269,15 +272,16 @@ function createSound() {
     whistle(vol) {
       if (!ok() || vol < 0.02) return;
       const t0 = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine';
-      const f0 = vrnd(3400, 4600); o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.5, t0 + 0.25); o.frequency.linearRampToValueAtTime(f0 * 0.9, t0 + 0.5);
-      const g = ctx.createGain(); env(g, t0, 0.06, 0.03 * vol, 0.55); const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 6000; o.connect(wf); wf.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.6);
+      const f0 = vrnd(2600, 3500); o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.45, t0 + 0.25); o.frequency.linearRampToValueAtTime(f0 * 0.9, t0 + 0.5);   // lower and rounder than before: a pure 4 kHz tone is shrill
+      const g = ctx.createGain(); env(g, t0, 0.09, 0.024 * vol, 0.55); const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 4800; wf.Q.value = 0.4; o.connect(wf); wf.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.6);
     },
     bark(vol) {
       if (!ok() || vol < 0.02) return;
       for (let k = 0; k < 2; k++) {
         const t0 = ctx.currentTime + k * 0.32, o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(320, t0); o.frequency.exponentialRampToValueAtTime(180, t0 + 0.22);
-        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 1.2;
-        const g = ctx.createGain(); env(g, t0, 0.02, 0.12 * vol, 0.25); o.connect(f); f.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.3);
+        const pre = ctx.createBiquadFilter(); pre.type = 'lowpass'; pre.frequency.value = 1100; pre.Q.value = 0.5;   // the saw's buzzing top taken off before the throat formant
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.9;
+        const g = ctx.createGain(); env(g, t0, 0.035, 0.16 * vol, 0.28); o.connect(pre); pre.connect(f); f.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.34);
       }
     },
   };
@@ -305,7 +309,7 @@ const KINDS = {
 // createEncounters
 // ---------------------------------------------------------------------------------------------
 export function createEncounters({ scene, world, ocean, camera, player, boat, state, life = null }) {
-  const sound = createSound();
+  const sound = createSound(); (globalThis.__twAudio ??= {}).encounters = sound;   // (the offline audio test)
   const active = new Map();   // id -> running encounter
   const last = {};            // id -> t it last started
   let checkT = 2, lastAny = -1e9, simT = 0;

@@ -279,7 +279,7 @@ function createBolt() {
 
 // ───────────────────────── Sound: thunder, and a quiet bed of rain and wind (procedural WebAudio) ─────────────────────────
 function createAudio() {
-  let ctx = null, master = null, noise = null, rainGain = null, windGain = null, windFilter = null, failed = false;
+  let ctx = null, master = null, noise = null, rainGain = null, windGain = null, windFilter = null, seaGain = null, seaFilter = null, failed = false;
   const A = { volume: 0.6, ready: false };
   function start() {
     if (ctx || failed) return;
@@ -301,19 +301,38 @@ function createAudio() {
         src.connect(f); f.connect(g); g.connect(master); src.start(0, Math.random() * 3);
         return [g, f];
       };
-      [rainGain] = bed('highpass', 1400, 0.4);
+      // Rain is its own buffer: a soft hiss with drops pattering on top (brown noise through a highpass was a thin, even hiss).
+      // Drops wrap round the end of the buffer, so it loops without a seam.
+      const rl = ctx.sampleRate * 3, rd = new Float32Array(rl); let lastW = 0, rs = 4242;
+      const rr = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 2147483648 - 1; };
+      for (let i = 0; i < rl; i++) { lastW = lastW * 0.6 + rr() * 0.4; rd[i] = lastW * 0.3; }
+      for (let k = 0, nd = 3 * 190; k < nd; k++) {
+        const at = Math.floor(((rr() + 1) / 2) * rl), amp = 0.25 + 0.75 * ((rr() + 1) / 2) ** 2, len2 = Math.floor(ctx.sampleRate * 0.006);
+        for (let j = 0; j < len2; j++) rd[(at + j) % rl] += rr() * amp * 0.5 * Math.exp(-j / (ctx.sampleRate * 0.0013));
+      }
+      const rainBuf = ctx.createBuffer(1, rl, ctx.sampleRate); rainBuf.copyToChannel(rd, 0);
+      {
+        const src = ctx.createBufferSource(); src.buffer = rainBuf; src.loop = true;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700; hp.Q.value = 0.5;
+        const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 7500; lp2.Q.value = 0.5;
+        rainGain = ctx.createGain(); rainGain.gain.value = 0; src.connect(hp); hp.connect(lp2); lp2.connect(rainGain); rainGain.connect(master); src.start(0, Math.random() * 2);
+      }
       [windGain, windFilter] = bed('bandpass', 260, 0.7);
+      // The sea itself: a low wash that swells and falls with a slow swell (about nine seconds), louder when the waves are big.
+      [seaGain, seaFilter] = bed('lowpass', 520, 0.5);
       A.ready = true;
     } catch (e) { failed = true; ctx = null; }
   }
   const wake = () => { start(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
   window.addEventListener('pointerdown', wake); window.addEventListener('keydown', wake);
-  A.update = (rain, windSpeed, t, muffled) => {
+  A.update = (rain, windSpeed, t, muffled, sea = 1) => {
     if (!A.ready) return;
     const now = ctx.currentTime, m = muffled ? 0.25 : 1;
     master.gain.setTargetAtTime(A.volume, now, 0.2);
-    rainGain.gain.setTargetAtTime(rain * 0.22 * m, now, 0.4);
+    rainGain.gain.setTargetAtTime(rain * 0.3 * m, now, 0.4);
     const w = sstep(9, 19, windSpeed);
+    seaGain.gain.setTargetAtTime(muffled ? 0 : (0.05 + 0.035 * Math.min(2, sea) + 0.05 * w) * (1 + 0.4 * Math.sin(t * 0.69)), now, 0.5);   // (under water dive.js has its own bed)
+    seaFilter.frequency.setTargetAtTime(380 + 260 * Math.min(2, sea) + 300 * w, now, 0.8);
     windGain.gain.setTargetAtTime(w * (0.5 + 0.2 * Math.sin(t * 0.9) + 0.12 * Math.sin(t * 2.3)) * 0.5 * m, now, 0.3);
     windFilter.frequency.setTargetAtTime(220 + 260 * w + 60 * Math.sin(t * 0.6), now, 0.3);
   };
@@ -520,7 +539,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5;
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed);
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
-      audio.update(cur.rain, wind.speed, t, camera.position.y < 0.1);
+      audio.update(cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);
     },
 
     /** Co-op, host: a small object for the presence field w.wx (reused; about 60 bytes as JSON). */

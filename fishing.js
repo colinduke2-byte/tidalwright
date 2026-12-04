@@ -491,6 +491,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   drops.frustumCulled = false; drops.renderOrder = 3; scene.add(drops);
   let dropNext = 0;
   function splash(x, y, z, n, speed, spread = 0.5, r0 = 0.1) {
+    try { soundSplash(x, z, n, speed); } catch (e) { /* the reel sound is not set up yet */ }
     for (let i = 0; i < n; i++) {
       const k = (dropNext++ % DROPS) * 3, a = Math.random() * 6.283, h = rand(0.35, 1) * speed, rr = r0 * Math.random();
       dropPos[k] = x + Math.sin(a) * rr; dropPos[k + 1] = y + 0.1; dropPos[k + 2] = z + Math.cos(a) * rr;
@@ -539,26 +540,49 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   // ------------------------------------------------------------------ reel sound: a ratchet click, faster as line goes out (the scream)
   // A soft tonal click (a damped 2.6 kHz ping, not raw noise), capped at 34 clicks a second; above that the clicks blur
   // into a smooth drag buzz (looped noise through a moving band-pass) that fades in and out with ramps, never jumps.
-  const sound = { ac: null, gain: null, clickGain: null, buf: null, buzz: null, band: null, buzzGain: null, next: 0, on: true, live: false };
+  const sound = { ac: null, gain: null, clickGain: null, buf: null, buzz: null, band: null, buzzGain: null, next: 0, nextSplash: 0, sfx: null, on: true, live: false };
   function initSound(e) {
     if (sound.ac || !e.isTrusted) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       const ac = sound.ac = new AC(), sr = ac.sampleRate;
       const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5; lp.connect(ac.destination);
-      sound.gain = ac.createGain(); sound.gain.gain.value = 0.05; sound.gain.connect(lp);
+      // (0.09: the softer click is a few dB quieter than the old ping at the same gain)
+      sound.gain = ac.createGain(); sound.gain.gain.value = 0.09; sound.gain.connect(lp);
       sound.clickGain = ac.createGain(); sound.clickGain.gain.value = 0.55; sound.clickGain.connect(sound.gain);
-      const n = Math.round(sr * 0.012), b = ac.createBuffer(1, n, sr), d = b.getChannelData(0);
-      for (let i = 0; i < n; i++) { const t = i / sr, env = Math.exp(-t * 520) * Math.min(1, i / 12); d[i] = env * (0.85 * Math.sin(2 * Math.PI * 2600 * t) + 0.35 * Math.sin(2 * Math.PI * 5300 * t) + 0.12 * (Math.random() * 2 - 1)); }
+      // a pawl on a toothed wheel: a low wooden knock (330 Hz, the body) under a softer ping (1.9 kHz), a slow 1.5 ms start so it ticks and does not snap
+      const n = Math.round(sr * 0.018), b = ac.createBuffer(1, n, sr), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) { const t = i / sr, a = Math.min(1, i / (sr * 0.0015)), body = Math.exp(-t * 300) * Math.sin(2 * Math.PI * 330 * t), ping = Math.exp(-t * 480) * (0.55 * Math.sin(2 * Math.PI * 1900 * t) + 0.15 * Math.sin(2 * Math.PI * 3900 * t)); d[i] = a * (0.7 * body + ping + 0.1 * Math.exp(-t * 700) * (Math.random() * 2 - 1)); }
       sound.buf = b;
       const nb = ac.createBuffer(1, sr, sr), nd = nb.getChannelData(0);
-      let last = 0; for (let i = 0; i < sr; i++) { last = last * 0.55 + (Math.random() * 2 - 1) * 0.45; nd[i] = last; }
+      let last = 0; for (let i = 0; i < sr; i++) { last = last * 0.75 + (Math.random() * 2 - 1) * 0.25; nd[i] = last * 1.6; }
       sound.noise = nb;
-      sound.band = ac.createBiquadFilter(); sound.band.type = 'bandpass'; sound.band.frequency.value = 1500; sound.band.Q.value = 3.5;
+      sound.sfx = ac.createGain(); sound.sfx.gain.value = 0.35; const sl = ac.createBiquadFilter(); sl.type = 'lowpass'; sl.frequency.value = 3800; sl.Q.value = 0.5; sound.sfx.connect(sl); sl.connect(ac.destination);
+      sound.band = ac.createBiquadFilter(); sound.band.type = 'bandpass'; sound.band.frequency.value = 1300; sound.band.Q.value = 1.4;
       sound.buzzGain = ac.createGain(); sound.buzzGain.gain.value = 0; sound.band.connect(sound.buzzGain); sound.buzzGain.connect(sound.gain);
     } catch (err) { sound.ac = null; }
   }
+  (globalThis.__twAudio ??= {}).fishing = { sound, updateSound, soundSplash };   // (the offline audio test renders the reel from here)
   window.addEventListener('pointerdown', initSound, { capture: true }); window.addEventListener('keydown', initSound, { capture: true });
+  // Every visible splash makes a sound, scaled by how many drops it throws and how far it is from the camera: a soft low thump
+  // for the heavier ones under a burst of water (dark noise, brightness falling away). Rate-limited so a running fish is a patter.
+  function soundSplash(x, z, n, speed) {
+    const ac = sound.ac; if (!ac || !sound.sfx || ac.state === 'suspended' || !sound.on || document.hidden) return;
+    const now = ac.currentTime; if (now < sound.nextSplash) return;
+    const d = Math.hypot(x - camera.position.x, z - camera.position.z), v = Math.min(1, n / 40) * Math.min(1, 0.45 + speed * 0.2) / (1 + d / 22);
+    if (v < 0.03) return;
+    sound.nextSplash = now + 0.09 + Math.random() * 0.06;
+    const t0 = now + 0.01, dur = 0.22 + 0.55 * v, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = sound.noise; src.playbackRate.value = 0.8 + Math.random() * 0.5;
+    f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(1100 + 1500 * v, t0); f.frequency.exponentialRampToValueAtTime(260, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.9 * v, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(sound.sfx); src.start(t0, Math.random() * 0.5, dur + 0.05);
+    if (n >= 14) {
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(150 + Math.random() * 40, t0); o.frequency.exponentialRampToValueAtTime(60, t0 + 0.14);
+      og.gain.setValueAtTime(0.0001, t0); og.gain.linearRampToValueAtTime(0.5 * v, t0 + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      o.connect(og); og.connect(sound.sfx); o.start(t0); o.stop(t0 + 0.2);
+    }
+  }
   function updateSound(clicksPerSec) {
     const ac = sound.ac; if (!ac || ac.state === 'suspended') return;
     const now = ac.currentTime, on = sound.on && !document.hidden;
@@ -568,8 +592,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       sound.buzz = ac.createBufferSource(); sound.buzz.buffer = sound.noise; sound.buzz.loop = true; sound.buzz.connect(sound.band); sound.buzz.start();
     }
     if (sound.buzz) {
-      sound.buzzGain.gain.setTargetAtTime(buzzK * 0.5, now, buzzK > 0 ? 0.06 : 0.12);
-      sound.band.frequency.setTargetAtTime(1300 + Math.min(cps, 120) * 9, now, 0.1);
+      sound.buzzGain.gain.setTargetAtTime(buzzK * 0.9, now, buzzK > 0 ? 0.06 : 0.12);   // (the scream was 6 dB quieter than the slow clicks; it is the loud moment)
+      sound.band.frequency.setTargetAtTime(1000 + Math.min(cps, 120) * 7, now, 0.15);
       if (buzzK === 0 && sound.buzzGain.gain.value < 0.002) { sound.buzz.stop(); sound.buzz.disconnect(); sound.buzz = null; }
     }
     sound.clickGain.gain.setTargetAtTime(0.55 * (1 - 0.7 * buzzK), now, 0.05);
