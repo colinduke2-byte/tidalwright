@@ -9,6 +9,7 @@
 // createTerrainTiles({ field, material, parent }) -> { update(focus, budgetMs), prime(focus), stats, dispose() }
 import * as THREE from 'three';
 import { ISLANDS, ZONES } from './atlas.js';
+import { shadowOnly } from './lod.js';
 
 const TAU = Math.PI * 2;
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -329,10 +330,31 @@ function tileIndex() {
   return SHARED_INDEX;
 }
 const SKIRT_N = TV * 4;
+// Performance: the same vertices at half resolution (every second vertex, 4 times fewer triangles, skirt included). Used for
+// sea-floor tiles seen from above the water (their relief only shows as a tint through the water) and for the stand-in
+// shadow casters of land tiles (terrain shadows are cast by the far side of hills and cliffs; half the grid is plenty).
+let SHARED_INDEX_LOW = null;
+function tileIndexLow() {
+  if (SHARED_INDEX_LOW) return SHARED_INDEX_LOW;
+  const idx = [];
+  for (let j = 0; j < TN; j += 2) for (let i = 0; i < TN; i += 2) {
+    const a = j * TV + i, b = a + 2, c = a + 2 * TV, d = c + 2;
+    if ((i + j) & 2) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+  }
+  const edgeV = (k) => { const side = (k / TV) | 0, t = k % TV; return side === 0 ? t : side === 1 ? t * TV + TN : side === 2 ? TN * TV + (TN - t) : (TN - t) * TV; };
+  const base = TV * TV;
+  for (let side = 0; side < 4; side++) for (let t = 0; t < TN; t += 2) {
+    const k = side * TV + t, a = edgeV(k), b = edgeV(k + 2), A = base + k, B = base + k + 2;
+    idx.push(a, b, A, b, B, A);
+  }
+  SHARED_INDEX_LOW = new THREE.BufferAttribute(new Uint16Array(idx), 1);
+  return SHARED_INDEX_LOW;
+}
 
 export function createTerrainTiles({ field, material, parent }) {
   const group = new THREE.Group(); group.name = 'terrain'; parent.add(group);
   const index = tileIndex();
+  const indexLow = tileIndexLow();
   const stats = { built: 0, live: 0, drawn: 0, queued: 0, buildMs: 0, disposed: 0, maxStepMs: 0, tileMs: 0, steps: 0, stepsOver4: 0, stepsOver8: 0 };
   let frame = 0, now = 0;
   const color = new THREE.Color();
@@ -394,12 +416,52 @@ export function createTerrainTiles({ field, material, parent }) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, lo - drop, z0), new THREE.Vector3(x0 + s, hi, z0 + s));
     const m = new THREE.Mesh(g, material);
     m.matrixAutoUpdate = false; m.visible = false; m.receiveShadow = true;
-    m.castShadow = hi > 0.3 && s <= 256;          // only tiles with land above the water cast (the sea floor's relief is too gentle to show its own shadow)
+    const cast = hi > 0.3 && s <= 256;            // only tiles with land above the water cast (the sea floor's relief is too gentle to show its own shadow)
+    m.castShadow = cast && !sun;                  // with setSun() a half-resolution stand-in casts instead, and only inside the shadow box (update)
     m.name = 'tile'; m.userData.node = n;
-    if (n.mesh) { m.visible = n.mesh.visible; group.remove(n.mesh); n.mesh.geometry.dispose(); stats.live--; stats.disposed++; }   // a rebuild after groundModsChanged: swap in place
-    n.minH = lo; n.maxH = hi; n.mesh = m;
+    if (n.mesh) { m.visible = n.mesh.visible; group.remove(n.mesh); dropGeo(n); stats.live--; stats.disposed++; }   // a rebuild after groundModsChanged: swap in place
+    n.minH = lo; n.maxH = hi; n.mesh = m; n.full = g; n.cast = cast; n.x0 = x0; n.z0 = z0;
     group.add(m);
     stats.built++; stats.live++;
+  }
+
+  // ----- half resolution (performance) -----
+  let sun = null, sunHalf = 90, lowSea = false, underwater = false;
+  const UW_LOW_D = 240;   // m: with the camera under water nothing shows through the water beyond about 200 m, so tiles past this are half resolution
+  const _sx = new THREE.Vector3(), _sy = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function lowGeo(n) {   // the tile's own vertex buffers with the half-resolution index
+    if (!n.low) {
+      const g = n.full, l = new THREE.BufferGeometry();
+      l.setAttribute('position', g.attributes.position); l.setAttribute('normal', g.attributes.normal); l.setAttribute('color', g.attributes.color);
+      l.setIndex(indexLow); l.boundingSphere = g.boundingSphere; l.boundingBox = g.boundingBox; n.low = l;
+    }
+    return n.low;
+  }
+  function dropGeo(n) {   // the tile's geometries and its stand-in shadow caster
+    if (n.sh) { group.remove(n.sh); n.sh.dispose(); n.sh = null; }
+    if (n.low) { n.low.dispose(); n.low = null; }
+    if (n.full) { n.full.dispose(); n.full = null; }
+    n.isLow = false;
+  }
+  function inShadowBox(n) {   // does the tile's box reach into the sun's shadow box around the focus? (exact in the light's own axes)
+    const hs = n.size / 2, hy = (n.maxH - n.minH) / 2, cx = n.x - fx, cy = n.minH + hy, cz = n.z - fz, r = sunHalf + 2;
+    const u = cx * _sx.x + cz * _sx.z, eu = (Math.abs(_sx.x) + Math.abs(_sx.z)) * hs;
+    if (u - eu > r || u + eu < -r) return false;
+    const v = cx * _sy.x + cy * _sy.y + cz * _sy.z, ev = (Math.abs(_sy.x) + Math.abs(_sy.z)) * hs + Math.abs(_sy.y) * hy;
+    return !(v - ev > r || v + ev < -r);
+  }
+  function refine(n) {   // per drawn tile, every frame: resolution and shadow stand-in (a few float operations, no allocation)
+    const wantLow = (lowSea && n.maxH < -3) || (underwater && n.d > UW_LOW_D);
+    if (wantLow !== !!n.isLow) { n.isLow = wantLow; n.mesh.geometry = wantLow ? lowGeo(n) : n.full; }
+    if (!sun) return;
+    if (n.mesh.castShadow) n.mesh.castShadow = false;
+    const on = n.cast && inShadowBox(n);
+    if (on && !n.sh) {
+      const m = shadowOnly(lowGeo(n), material); m.name = 'tile-shadow';
+      m.matrix.makeTranslation(0, -0.15 - n.size / TN * 0.12, 0);   // a little low, so the coarser grid never pokes through the ground it stands in for
+      n.sh = m; group.add(m);
+    }
+    if (n.sh) n.sh.visible = on;
   }
 
   // roots: a fixed grid of BASE tiles over the whole ROOT square (always kept)
@@ -430,7 +492,7 @@ export function createTerrainTiles({ field, material, parent }) {
       if (ready) { for (const c of n.children) select(c); return; }
       for (const c of n.children) c.used = now;
     }
-    if (n.mesh) { drawn.push(n); if (n.stale) request(n, d); } else request(n, d);
+    if (n.mesh) { n.d = d; drawn.push(n); if (n.stale) request(n, d); } else request(n, d);
   }
 
   function stepBuilds(budgetMs) {
@@ -453,7 +515,7 @@ export function createTerrainTiles({ field, material, parent }) {
   }
   function disposeNode(n) {
     if (n.children) { for (const c of n.children) disposeNode(c); n.children = null; }
-    if (n.mesh) { group.remove(n.mesh); n.mesh.geometry.dispose(); n.mesh = null; built.delete(n); stats.live--; stats.disposed++; }
+    if (n.mesh) { group.remove(n.mesh); dropGeo(n); n.mesh = null; built.delete(n); stats.live--; stats.disposed++; }
     if (current === n) current = null;
   }
   function sweep() { // dispose subtrees nobody has used for a while
@@ -480,9 +542,10 @@ export function createTerrainTiles({ field, material, parent }) {
     want.length = 0; drawn.length = 0;
     for (const r of roots) select(r);
     stepBuilds(budgetMs);
-    for (const n of lastDrawn) if (n.mesh) n.mesh.visible = false;
+    for (const n of lastDrawn) { if (n.mesh) n.mesh.visible = false; if (n.sh) n.sh.visible = false; }
     lastDrawn.length = 0;
-    for (const n of drawn) if (n.mesh) { n.mesh.visible = true; lastDrawn.push(n); }
+    if (sun) { _sx.crossVectors(_up, sun); if (_sx.lengthSq() < 1e-8) _sx.set(1, 0, 0); _sx.normalize(); _sy.crossVectors(sun, _sx); }   // the shadow camera's axes (three's lookAt)
+    for (const n of drawn) if (n.mesh) { n.mesh.visible = true; refine(n); lastDrawn.push(n); }
     stats.drawn = drawn.length; stats.queued = want.length;
     if ((frame & 31) === 0) sweep();
   }
@@ -493,5 +556,12 @@ export function createTerrainTiles({ field, material, parent }) {
     for (let k = 0; k < 400 && performance.now() - t0 < maxMs; k++) { update(focus, 50); if (!want.length && !current) break; }
   }
   return { group, update, prime, stats, roots,
+    /** The sun's direction (a live Vector3) and the half width of its shadow box: land tiles then cast through half-resolution
+     *  stand-ins, and only the tiles that reach into the box. Without it every land tile up to 256 m casts with its full mesh. */
+    setSun(dir, half = 90) { sun = dir; sunHalf = half; },
+    /** true while the view is from above the water: sea-floor tiles (all below -3 m) are drawn at half resolution. */
+    set lowSea(v) { lowSea = !!v; }, get lowSea() { return lowSea; },
+    /** true while the camera is under water: tiles further than 240 m (hidden by the water) are drawn at half resolution. */
+    set underwater(v) { underwater = !!v; }, get underwater() { return underwater; },
     dispose() { for (const r of roots) disposeNode(r); parent.remove(group); } };
 }

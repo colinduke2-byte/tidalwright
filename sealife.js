@@ -69,6 +69,9 @@ function envCtx(x, z) {
   if (ENV.ctx) return ENV.ctx(x, z);
   _ctx0.x = x; _ctx0.z = z; _ctx0.zone = zoneKindAt(x, z); _ctx0.hour = ENV.hour; return _ctx0;
 }
+// Performance: moving groups that are out of view to a new spot searches the seabed (up to a few ms each when the focus is
+// on land). At most PLACE_MS of it per frame, over all species; createSeaLife().update() resets the count.
+const PLACE = { ms: 0 }, PLACE_MS = 2;
 const hashCell = (x, y, z) => Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);   // & mask before use
 
 class Population {
@@ -102,10 +105,12 @@ class Population {
     // cost stays linear in the school size. Small groups use exact neighbour sums.
     this.big = B.count > 32;
     if (this.big) { this.hMask = 4095; this.hStart = new Int32Array(4097); this.hIdx = new Int32Array(B.count); this.hCell = new Int32Array(B.count); }
+    let maxS = 1;
     for (let i = 0; i < n; i++) {
-      this.scale[i] = sizeRatio(r, sp.sizeVar) * (sp.show ?? 1);
+      this.scale[i] = sizeRatio(r, sp.sizeVar) * (sp.show ?? 1); if (this.scale[i] > maxS) maxS = this.scale[i];
       this.phase[i] = r() * 100; this.arcNext[i] = 1 + r() * 5;
     }
+    this.reach = Math.max(sp.length, this.halfW * 2, this.halfH * 2) * maxS * 1.2 + 1;   // m: how far a body (with its swimming bend) reaches from the animal's position; for bound()
     this.groups = [];
     for (let g = 0; g < B.groups; g++) {
       const i0 = g * B.count, members = []; for (let k = 0; k < B.count; k++) members.push(i0 + k);
@@ -360,7 +365,14 @@ class Population {
       const far = od > 150 && g.minD > VIEW_R + 10;
       const behind = F.speed > Math.max(2.5, cruise) && B.kind !== 'reef' && g.minD > VIEW_R + 12 && od > 70 && ox * F.fx + oz * F.fz < -0.3 * od;
       const off = g.offZone && g.minD > VIEW_R + 10;   // wandered out of its zone, out of view: move it somewhere right
-      if ((far || behind || off) && g.retry <= 0 && !this.place(g, F, false)) g.retry = Math.max(g.retry, 2);
+      if ((far || behind || off) && g.retry <= 0 && PLACE.ms < PLACE_MS) {   // (over the frame's placement budget: next frame; the group is out of view)
+        const tp = performance.now(), placed = this.place(g, F, false);
+        PLACE.ms += performance.now() - tp;
+        if (!placed) g.retry = Math.max(g.retry, 2);
+        // Performance: with the focus far inland (a summit) the only water is past 150 m, so the new spot counts as "far"
+        // again and the group was searched for a new one every frame (about 10 ms a step on Emberpeak). Look again in 4 s.
+        else if ((g.hx - F.x) ** 2 + (g.hz - F.z) ** 2 > 150 * 150) g.retry = 4;
+      }
       this.moveHome(g, dt, t, F);
       const multi = g.i1 - g.i0 > 1 && !this.big;
       let mcx = 0, mcy = 0, mcz = 0, mvx = 0, mvy = 0, mvz = 0, mn = 0, cs = 1;
@@ -575,24 +587,37 @@ class Population {
     if (!this.mesh) return;
     const sw = this.swimAttr.array;
     if (this.far) return this.writeLod();
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
-      const k = i * 3;
+      const k = i * 3, here = !(this.gone[i] > 0);
       _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
       _q.setFromEuler(_e);
-      _m.compose(_p.set(this.p[k], this.p[k + 1], this.p[k + 2]), _q, _s.setScalar(this.gone[i] > 0 ? 0 : this.scale[i]));
+      _m.compose(_p.set(this.p[k], this.p[k + 1], this.p[k + 2]), _q, _s.setScalar(here ? this.scale[i] : 0));
       this.mesh.setMatrixAt(i, _m);
       sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i];
+      if (here) { const x = _p.x, y = _p.y, z = _p.z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     }
+    this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
     this.mesh.instanceMatrix.needsUpdate = true;
     this.swimAttr.needsUpdate = true;
+  }
+  // Performance: a sphere around the animals that are present, so the mesh is skipped when the school is behind the camera
+  // and in the sun's shadow pass when it is outside the shadow box (the meshes used to be drawn always).
+  bound(mesh, x0, y0, z0, x1, y1, z1) {
+    if (!(x1 >= x0)) return;   // nobody present: the mesh is hidden anyway
+    const S = mesh.boundingSphere || (mesh.boundingSphere = new THREE.Sphere()), hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, hz = (z1 - z0) / 2;
+    S.center.set(x0 + hx, y0 + hy, z0 + hz); S.radius = Math.sqrt(hx * hx + hy * hy + hz * hz) + this.reach;
+    mesh.frustumCulled = true;
   }
   // Small fish: present animals packed into the near mesh (within LOD_D of the focus) or the far mesh.
   writeLod() {
     const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, D2 = LOD_D * LOD_D;
     let a = 0, b = 0;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
       if (this.gone[i] > 0) continue;
       const k = i * 3, x = this.p[k], y = this.p[k + 1], z = this.p[k + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
       const dx = x - this.fx, dy = y - this.fy, dz = z - this.fz, isNear = dx * dx + dy * dy + dz * dz < D2;
       _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
       _q.setFromEuler(_e);
@@ -602,6 +627,7 @@ class Population {
     }
     const shown = near.visible;   // update() set it: anyone present
     near.count = a; far.count = b; far.visible = shown && b > 0; near.visible = shown && a > 0;   // no empty draw calls
+    this.bound(near, x0, y0, z0, x1, y1, z1); this.bound(far, x0, y0, z0, x1, y1, z1);
     near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
     this.swimAttr.needsUpdate = this.farSwim.needsUpdate = true;
   }
@@ -841,6 +867,7 @@ export function createSeaLife(scene, world, opts = {}) {
         F.speed = Math.hypot(F.vx, F.vz); F.moving = F.speed > 0.4;
         if (F.moving) { F.ang = Math.atan2(F.vx, F.vz); F.fx = F.vx / F.speed; F.fz = F.vz / F.speed; }
       }
+      PLACE.ms = 0;
       if ((zoneT -= dt) <= 0) { zoneT = 1.5; zoneCheck(1.5); }
       if (queue.length) {   // species coming into range: build a few per frame, then place their groups out of view
         const tq = performance.now();

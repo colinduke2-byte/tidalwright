@@ -6,7 +6,7 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { planReef, buildReef } from './reef.js';
 import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
-import { createChunkedInstances } from './lod.js';
+import { createChunkedInstances, sunShadowHalf, shadowNear, FRAME_WORK } from './lod.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -554,18 +554,22 @@ export function createWorld(scene, opts = {}) {
   const rockCols = ['#8a8f99', '#9a9488', '#767f8c', '#a89c8a', '#6e7a80'].map(C);
   const rocks = scatter(380, rng, wide, (x, z, h) => { const d = -h, m = reefMask(x, z); if (d < 0.4 || d > 24 || nearDock(x, z) || rng() > 0.12 + m * 0.25) return null; return { ry: rng() * 6, s: 0.4 + Math.pow(rng(), 3) * 2.4 * (0.6 + m), sy: 0.6 + rng() * 0.5, c: pick(rng, rockCols), sink: 0.3 }; }, 140)
     .concat(scatter(100, rng, wr, (x, z) => ({ ry: rng() * 6, s: 0.3 + rng() * 0.8, sy: 0.7, c: pick(rng, rockCols), sink: 0.3 })));
-  scenery.push(chunked(new Builder(31).add(blobGeo(1, 0.3, 3.3, -0.4), null, (v) => lerpC(gray(0.78), gray(1.1), v.y * 0.7 + 0.3, _o)).geometry(), solid, rocks,
-    { name: 'scn-rocks', cast: true, cell: 80, fullD: 260, farD: 260, yRange: [-1, 3] }));
+  // performance: the rocks are in two big cells (they were 16 cells, 31 draw calls with their shadows) and cast through
+  // lod.js shadowNear, which draws only the rocks inside the sun's shadow box
+  const rockSet = chunked(new Builder(31).add(blobGeo(1, 0.3, 3.3, -0.4), null, (v) => lerpC(gray(0.78), gray(1.1), v.y * 0.7 + 0.3, _o)).geometry(), solid, rocks,
+    { name: 'scn-rocks', cast: true, cell: 320, fullD: 420, farD: 420, yRange: [-1, 3] });
+  const rockShadows = rockSet.chunks.map((c) => { const sn = shadowNear(c.im); rockSet.group.add(sn.mesh); return sn; });
+  scenery.push(rockSet);
   scenery.push(chunked(shellGeo(), solid, scatter(300, rng, { x: 0, z: -10, rx: 180, rz: 180 }, (x, z, h) => { if (h > 0.6 || h < -3.6 || nearDock(x, z) || rng() > 0.35) return null; return { ry: rng() * 6, s: 0.22 + rng() * 0.2, c: pick(rng, [C('#fff0e0'), C('#ffc9b0'), C('#f7a8c0'), C('#ffd9a0'), C('#e6d8ff')]), sink: 0.0, tilt: (rng() - 0.5) * 0.4 }; }, 200),
     { name: 'scn-shells', cast: false, cell: 60, fullD: 50, farD: 110, minK: 0.4, yRange: [0, 0.3] }));
   scenery.push(chunked(starGeo(), solid, scatter(130, rng, { x: 20, z: -40, rx: 200, rz: 200 }, (x, z, h) => { const d = -h; if (d < 0.8 || d > 7 || nearDock(x, z) || rng() > 0.2 + reefMask(x, z)) return null; return { ry: rng() * 6, s: 0.8 + rng() * 0.7, c: pick(rng, [C('#ff7a3c'), C('#ff5d5d'), C('#ffb347'), C('#ff8fb0')]), sink: 0.0 }; }, 200),
     { name: 'scn-stars', cast: false, cell: 60, fullD: 60, farD: 130, minK: 0.5, yRange: [0, 0.3] }));
   const sgItems = scatter(5200, rng, { x: 0, z: -20, rx: 270, rz: 270 }, (x, z, h) => { const d = -h, m = seagrassMask(x, z); if (d < 1.3 || d > 7 || nearDock(x, z) || m < 0.18 || rng() > m * 1.3) return null; return { ry: rng() * 6, s: 0.8 + rng() * 1.0, sy: 0.7 + rng() * 0.8, sink: 0.05, c: lerpC(C('#d8f0d0'), C('#ffffff'), rng()) }; }, 40);
   scenery.push(chunked(seagrassClump(), swayMaterial('tw-grass', 0.09, 1.7), sgItems,
-    { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 36, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
+    { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 48, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
   const kelpItems = scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
   scenery.push(chunked(kelpPlant(), swayMaterial('tw-kelp', 0.028, 1.1), kelpItems,
-    { name: 'scn-kelp', lodGeo: kelpPlant(true), cast: false, cell: 32, fullD: 80, lodD: 34, farD: 240, minK: 0.6, yRange: [0, 7] }));
+    { name: 'scn-kelp', lodGeo: kelpPlant(true), cast: false, cell: 64, fullD: 80, lodD: 34, farD: 240, minK: 0.6, yRange: [0, 7] }));
   for (const sc of scenery) add(sc.group);
 
   const wm = new THREE.Mesh(buildWreck(), solid2); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(wm);
@@ -596,7 +600,11 @@ export function createWorld(scene, opts = {}) {
   }
   tiles.prime(spawn);
 
-  let lastT = 0;
+  let lastT = 0, sunSet = false;
+  // performance: everything of the home island except its terrain (props, reef, scenery, wreck, shore dressing) is hidden
+  // once the focus is further away than the haze reaches by day (about 3 km: it is fully faded there, so nothing changes)
+  const homeObjs = root.children.filter((c) => c !== tiles.group && c !== islands.group), HOME_HIDE = 3000;
+  let homeHidden = false;
   const _focus = { x: spawn.x, y: 0, z: spawn.z };
   const api = {
     spawn, groundAt: field.groundAt, update(t, focus) {
@@ -610,9 +618,17 @@ export function createWorld(scene, opts = {}) {
         P.z = B.k; B.want = 0;
       }
       if (focus) { _focus.x = focus.x; _focus.y = focus.y ?? 0; _focus.z = focus.z; }
+      { const far = _focus.x * _focus.x + _focus.z * _focus.z > (homeHidden ? HOME_HIDE - 60 : HOME_HIDE) ** 2;
+        if (far !== homeHidden) { homeHidden = far; for (let i = 0; i < homeObjs.length; i++) homeObjs[i].visible = !far; } }
       for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
-      tiles.update(_focus, api.tileBudgetMs);
+      for (let i = 0; i < rockShadows.length; i++) rockShadows[i].update(_focus, SHARED.sunDir.value);
+      tiles.lowSea = SHARED.diveMix.value < 0.01 && SHARED.uw.value.x < 0.5 && _focus.y > -0.6;   // performance: seen from above the water (not the clear dive view) the sea floor is drawn at half resolution
+      tiles.underwater = SHARED.uw.value.x > 0.5;
+      if (!sunSet) { sunSet = true; tiles.setSun(SHARED.sunDir.value, sunShadowHalf(root)); }
+      tiles.update(_focus, islands.stats.loading ? Math.min(api.tileBudgetMs, 2) : api.tileBudgetMs);   // while an island builds, the two budgets share the frame (they used to add up to 10 ms)
       islands.update(dt, t, _focus);
+      FRAME_WORK.ms = tiles.stats.buildMs + islands.stats.stepMs;
+      if (islands.homeRes && islands.homeRes.update) islands.homeRes.update(dt, t, _focus);   // home has no animated parts; this keeps its shadow sets (lod.js shadowNear) at the focus
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },
@@ -658,7 +674,7 @@ export function createWorld(scene, opts = {}) {
     get stats() { return { tiles: tiles.stats, islands: islands.stats }; },
     _tiles: tiles, _islands: islands,
   };
-  islands.budget = () => api.islandBudgetMs;
+  islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs);
   return api;
 }
 
@@ -681,7 +697,7 @@ class Islands {
     this.root = root; this.kinds = kinds; this.field = field; this.shore = shore;
     this.group = new THREE.Group(); this.group.name = 'islands'; root.add(this.group);
     this.loadFns = []; this.unloadFns = []; this.budget = () => 6;
-    this.stats = { loaded: 0, loading: null, maxChunkMs: 0, lastLoadMs: 0, chunks: 0 };
+    this.stats = { loaded: 0, loading: null, maxChunkMs: 0, lastLoadMs: 0, chunks: 0, stepMs: 0 };
     this.list = ISLANDS.filter((I) => I.kind !== 'home').map((I) => ({ I, rec: records.find((r) => r.id === I.id), mod: kinds[I.kind] || null, state: 'far', gen: null, res: null, far: null, grid: null, t0: 0 }));
     this.out = { obstacles: [], boxes: [] };
   }
@@ -715,7 +731,8 @@ class Islands {
       }
     }
     const L = this.list.find((E) => E.state === 'loading');
-    if (L) this.step(L, budget);
+    this.stats.stepMs = 0;
+    if (L) { const t0 = performance.now(); this.step(L, budget); this.stats.stepMs = performance.now() - t0; }
   }
   start(E) {
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;

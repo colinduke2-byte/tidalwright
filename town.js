@@ -14,6 +14,7 @@
 // Streaming: the town builds over a few frames when the focus comes within 1.6 km of Gullhaven and is disposed beyond 2 km.
 // The trading sails and the home board are always there (a few hundred triangles).
 import * as THREE from 'three';
+import { sliceMs } from './lod.js';
 import { SHARED } from './shared.js';
 import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
@@ -87,8 +88,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   for (const f of ['./tides.js', './events.js']) import(f).then((m) => { if (Array.isArray(m.RUMOURS)) extra.rumourMods.push(m.RUMOURS); }).catch(() => {});
 
   // ───────────────────────── layout (pure: from the island's height field) ─────────────────────────
+  // The layout samples the island's height field tens of thousands of times (about 0.4 s in one go), so it is a generator:
+  // the town's build runs it a few milliseconds per frame (stepBuild). computeLayout() is the same thing in one call.
   let L = null;
-  function computeLayout() {
+  function computeLayout() { const it = layoutGen(); let r; do { r = it.next(); } while (!r.done); return r.value; }
+  function* layoutGen() {
+    let tick = performance.now();
+    const due = () => performance.now() - tick > 1.5, resume = () => { tick = performance.now(); };
     const I = GULL, SH = cliffShape(I), P = SH.plan, H = (x, z) => world.groundAt(x, z), Hs = SH.height;
     // the beach at the head of the inlet, found the way islands/cliffs.js finds it for its dock
     let hx = I.x + P.bs * 150, hz = I.z + P.bc * 150;
@@ -136,9 +142,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (const [side, back] of [[-14, 14], [13, 18]]) { const sx = hx - dockV[0] * back + dockV[1] * side, sz = hz - dockV[1] * back - dockV[0] * side; if (Math.hypot(x - sx, z - sz) < r + 4) return false; }
       return true;
     };
-    function site(spec) {
+    function* site(spec) {
       let best = null, bs = Infinity;
       for (let u = spec.u[0]; u <= spec.u[1]; u += 2) for (let v = spec.v[0]; v <= spec.v[1]; v += 2) {
+        if (due()) { yield; resume(); }
         const c = W(u, v), side = v < 0 ? -1 : 1;
         // face the water: toward the inlet's centre line, a little toward the sea
         const fx = -px * side + ax * 0.35, fz = -pz * side + az * 0.35, ry = Math.atan2(fx, fz);
@@ -157,14 +164,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       return best;
     }
     const B = {};
-    B.office = site({ w: 6.5, d: 5.5, u: [qu - 22, qu + 16], v: [-60, -6], u0: qu - 4, v0: 18, hk: 0.6, maxStep: 4.5 });
-    B.tavern = site({ w: 9, d: 7, u: [-30, 40], v: [-55, 55], u0: 8, v0: 16, hk: 0.5, maxStep: 4.5 });
-    B.chandlery = site({ w: 6, d: 5, u: [10, qu], v: [-55, -6], u0: 34, v0: 16, hk: 0.6, maxStep: 4 });
-    B.slipShed = site({ w: 7, d: 6, u: [20, 70], v: [6, 60], u0: 44, v0: 16, hk: 0.6, maxStep: 4 });
-    B.loft1 = site({ w: 5.5, d: 4.2, u: [-20, 60], v: [6, 60], u0: 18, v0: 18, hk: 0.4, maxStep: 5.5 });
-    B.loft2 = site({ w: 5.5, d: 4.2, u: [-20, qu], v: [-60, -6], u0: 50, v0: 20, hk: 0.4, maxStep: 5.5 });
+    B.office = yield* site({ w: 6.5, d: 5.5, u: [qu - 22, qu + 16], v: [-60, -6], u0: qu - 4, v0: 18, hk: 0.6, maxStep: 4.5 });
+    B.tavern = yield* site({ w: 9, d: 7, u: [-30, 40], v: [-55, 55], u0: 8, v0: 16, hk: 0.5, maxStep: 4.5 });
+    B.chandlery = yield* site({ w: 6, d: 5, u: [10, qu], v: [-55, -6], u0: 34, v0: 16, hk: 0.6, maxStep: 4 });
+    B.slipShed = yield* site({ w: 7, d: 6, u: [20, 70], v: [6, 60], u0: 44, v0: 16, hk: 0.6, maxStep: 4 });
+    B.loft1 = yield* site({ w: 5.5, d: 4.2, u: [-20, 60], v: [6, 60], u0: 18, v0: 18, hk: 0.4, maxStep: 5.5 });
+    B.loft2 = yield* site({ w: 5.5, d: 4.2, u: [-20, qu], v: [-60, -6], u0: 50, v0: 20, hk: 0.4, maxStep: 5.5 });
     const cottages = [];
-    for (let i = 0; i < 6; i++) { const c = site({ w: 5 + (i % 3) * 0.6, d: 4.4, u: [-40, 90], v: i % 2 ? [8, 70] : [-70, -8], u0: 6 + i * 12, v0: 26 + (i % 3) * 8, hk: 0.12, maxStep: 7 }); if (c) cottages.push(c); }
+    for (let i = 0; i < 6; i++) { const c = yield* site({ w: 5 + (i % 3) * 0.6, d: 4.4, u: [-40, 90], v: i % 2 ? [8, 70] : [-70, -8], u0: 6 + i * 12, v0: 26 + (i % 3) * 8, hk: 0.12, maxStep: 7 }); if (c) cottages.push(c); }
     // 4. the shipyard slip on the east bank: a ramp down into the water by the slip shed
     let slip = null;
     if (B.slipShed) {
@@ -175,8 +182,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // 5. the clifftop lookout: high ground near the mouth of the inlet with the sea below
     let look = null, ls = -Infinity;
     for (let x = I.x - I.r; x <= I.x + I.r; x += 8) for (let z = I.z - I.r; z <= I.z + I.r; z += 8) {
+      const dh = Math.hypot(x - hx, z - hz); if (dh > 420) continue;   // (checked before the height: same result, far fewer samples)
+      if (due()) { yield; resume(); }
       const h = H(x, z); if (h < 20 || h > 70) continue;
-      const dh = Math.hypot(x - hx, z - hz); if (dh > 420) continue;
       const sl = Math.hypot(H(x + 2, z) - H(x - 2, z), H(x, z + 2) - H(x, z - 2)) / 4; if (sl > 0.3) continue;
       // the sea close below: look along 24 bearings for water within 36 m, and remember the open-sea side
       let sea = null; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; for (const d of [18, 27, 36]) if (H(x + Math.sin(a) * d, z + Math.cos(a) * d) < -0.5) { if (!sea || d < sea.d) sea = { a, d }; break; } }
@@ -267,7 +275,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 
   let built = null, building = null;
   function* buildGen() {
-    if (!L) L = computeLayout();
+    if (!L) L = yield* layoutGen();
+    yield 'layout';
     const b = new S.Builder(91), g = new S.Builder(92), rng = mulberry(4242);
     const obstacles = [], boxes = [], walk = [];
     const Q = L.quay, H = (x, z) => world.groundAt(x, z);
@@ -311,6 +320,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const bx = f.front.x + 1.9 * cs, bz = f.front.z - 1.9 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); obstacles.push({ x: bx, z: bz, r: 0.6 });
       L.boardAt = { x: f.front.x + 1.9 * cs + 0.9 * sn, z: f.front.z - 1.9 * sn + 0.9 * cs };
     }
+    yield 'office';
     if (Bs.tavern) { boxes.push(house(b, g, Bs.tavern, { rng, storeys: 2, wall: '#e9dcc4', roof: '#6b4f3e', door: '#7a3a33' }));
       const f = Bs.tavern, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
       signs.push(signMesh(signTexture('The Gull and Anchor', 'ales · rumours · warm fire', '#5a2e26'), f.x + (f.d / 2 + 0.08) * sn, f.y + 2.75, f.z + (f.d / 2 + 0.08) * cs, f.ry, 3.6));
@@ -323,11 +333,13 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         g.add(S.unitBox, S.mat(tx, ty + 0.92, tz, 0, 0, 0, 0.14, 0.2, 0.14), glassOff);   // a candle jar
       }
     }
+    yield 'tavern';
     if (Bs.chandlery) { boxes.push(house(b, g, Bs.chandlery, { rng, wall: '#dfe4e6', roof: '#4d5560', door: '#355e45' }));
       const f = Bs.chandlery, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
       signs.push(signMesh(signTexture('Chandlery', 'rope · bait · lamp oil', '#34503e'), f.x + (f.d / 2 + 0.08) * sn, f.y + 2.45, f.z + (f.d / 2 + 0.08) * cs, f.ry, 2.6));
       for (let i = 0; i < 3; i++) { const lx = f.w / 2 - 0.6 - i * 0.8, x = f.front.x + lx * cs - 1.0 * sn, z = f.front.z - lx * sn - 1.0 * cs; S.cyl(b, x, H(x, z), z, 0.3, 0.8, i === 1 ? C('#5b7a8c') : C('#8a6440')); }
     }
+    yield 'chandlery';
     for (const k of ['loft1', 'loft2']) if (Bs[k]) {
       boxes.push(house(b, g, Bs[k], { rng, storeys: 2, chimney: false, wall: k === 'loft1' ? '#d8cbb4' : '#cfd6d2', roof: '#4b4f55' }));
       const f = Bs[k], cs = Math.cos(f.ry), sn = Math.sin(f.ry);
@@ -341,7 +353,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (let i = 0; i < 6; i++) S.box(b, nx + (i - 2.5) * 0.4 * sn, H(nx, nz) + 2.25, nz + (i - 2.5) * 0.4 * cs, 0.14, 0.14, 0.14, i % 2 ? C('#e8553d') : C('#f2c14e'));
     }
     yield 'core';
-    for (const c of L.cottages) { boxes.push(house(b, g, c, { rng })); if (Math.random() < 0) yield; }
+    for (const c of L.cottages) { boxes.push(house(b, g, c, { rng })); yield 'cottage'; }
     yield 'cottages';
     // the shipyard: the slip ramp into the water, a cradle with a half-planked hull, the shed
     if (L.slip && Bs.slipShed) {
@@ -378,7 +390,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // buoys and a moored dinghy in the inlet
     for (let k = 0; k < 4; k++) { const w = L.W(30 + k * 26, (k % 2 ? 1 : -1) * 6); b.add(S.unitIco, S.mat(w.x, 0.1, w.z, 0, k, 0, 0.45), k % 2 ? C('#e8553d') : C('#f6f1e2')); }
     yield 'props';
-    const mesh = mkMesh(b, S.mats().solid, 'town-buildings'), glass = mkMesh(g, glassMat, 'town-glass', false);
+    const mesh = mkMesh(b, S.mats().solid, 'town-buildings');
+    yield 'mesh';
+    const glass = mkMesh(g, glassMat, 'town-glass', false);
     const glassCols = glass.geometry.attributes.color, base = Float32Array.from(glassCols.array);
     const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(mesh, glass, ...signs);
     // gulls over the harbour and the lookout
@@ -901,8 +915,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     t0 = t;
     const f = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
     dist = Math.hypot(f.x - GULL.x, f.z - GULL.z);
-    if (!built && !building && dist < LOAD_R) { if (!L) L = computeLayout(); startBuild(); }
-    if (building) stepBuild(5);
+    if (!built && !building && dist < LOAD_R) startBuild();
+    if (building) stepBuild(sliceMs(3));   // less when the island or the terrain built in this frame too (lod.js)
     if (built && !its) its = addTownInteractables();
     if (built && dist > UNLOAD_R) disposeTown();
     if (built) {

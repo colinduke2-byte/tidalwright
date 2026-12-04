@@ -73,3 +73,83 @@ export function instancesOf(im) {
   }
   return { matrices, colors };
 }
+
+// ───────────────────────── one frame's building time, shared (Phase 4 performance pass) ─────────────────────────
+// Several modules build in time slices (terrain tiles, islands, the town, the coral reefs), each with its own few
+// milliseconds per frame; when they all had work in the same frame the slices added up to a hitch. world.js writes here
+// how long its own building took this frame, and the modules that run after it take that off their own slice.
+export const FRAME_WORK = { ms: 0 };
+/** A module's slice this frame: its usual budget, less what world.js already spent (never under 1 ms, so it always advances). */
+export const sliceMs = (own, frame = 6) => Math.max(1, Math.min(own, frame - FRAME_WORK.ms));
+
+// ───────────────────────── shadows only near the focus (Phase 4 performance pass) ─────────────────────────
+// One InstancedMesh for a whole island (all its gorse, all its rocks) is one draw call, but its bounding sphere covers the
+// island, so the sun's shadow pass draws every instance although the shadow map only covers a box around the focus.
+// shadowNear(im) stops `im` casting and returns a second InstancedMesh that holds only the instances inside the shadow box
+// and is drawn in the shadow pass alone (its instance count is zero while the main pass runs, so it costs no draw call
+// and no triangles there). The look does not change: the same instances cast the same shadows as before.
+const _sx = new THREE.Vector3(), _sy = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+let _sun = null;
+function shadowHalf(obj) {   // half width of the sun's shadow box (the directional light in the scene; 90 m if none is found)
+  if (_sun && _sun.parent) return _sun.shadow.camera.right;
+  let root = obj; while (root.parent) root = root.parent;
+  _sun = null; root.traverse((o) => { if (!_sun && o.isDirectionalLight && o.castShadow) _sun = o; });
+  return _sun ? _sun.shadow.camera.right : 90;
+}
+/** The sun's shadow box half width, for callers that cull their own casters (terrain.js). */
+export const sunShadowHalf = shadowHalf;
+/**
+ * A mesh that is drawn in the sun's shadow pass only: a cheaper stand-in caster for something whose own mesh stops casting.
+ * It is an InstancedMesh with one instance whose count is zero while the main pass runs (no draw call, no triangles there).
+ */
+export function shadowOnly(geometry, material) {
+  const m = new THREE.InstancedMesh(geometry, material, 1);
+  m.setMatrixAt(0, new THREE.Matrix4()); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; m.matrixAutoUpdate = false;
+  m.onBeforeRender = () => { m.count = 0; }; m.onAfterRender = () => { m.count = 1; };
+  m.raycast = () => {};   // not a thing in the world: rays (aiming, picking) pass through
+  return m;
+}
+/**
+ * @param {THREE.InstancedMesh} im  a static instanced set that casts shadows (its matrices are not changed)
+ * @param {object} o  pad: extra margin in m (covers the focus moving between refreshes); move: refresh after the focus moved this far
+ * @returns {{ mesh, update(focus, sunDir), stats }}  add `mesh` beside `im`; call update every frame (cheap unless it refreshes)
+ */
+export function shadowNear(im, o = {}) {
+  const n = im.count, src = im.instanceMatrix.array, pad = o.pad ?? 10, move = o.move ?? 6;
+  im.castShadow = false;
+  if (!im.geometry.boundingSphere) im.geometry.computeBoundingSphere();
+  const bs = im.geometry.boundingSphere, gr = bs.radius + bs.center.length();
+  // per instance: position and reach (the geometry's radius times the largest scale)
+  const reach = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const q = i * 16; reach[i] = gr * Math.sqrt(Math.max(src[q] ** 2 + src[q + 1] ** 2 + src[q + 2] ** 2, src[q + 4] ** 2 + src[q + 5] ** 2 + src[q + 6] ** 2, src[q + 8] ** 2 + src[q + 9] ** 2 + src[q + 10] ** 2)); }
+  const mesh = new THREE.InstancedMesh(im.geometry, im.material, n);
+  if (im.customDepthMaterial) mesh.customDepthMaterial = im.customDepthMaterial;
+  mesh.name = 'shadow-' + im.name; mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false;
+  mesh.matrixAutoUpdate = false; mesh.matrix.copy(im.matrix);
+  let live = 0;
+  mesh.onBeforeRender = () => { mesh.count = 0; };          // main pass: draw nothing
+  mesh.onAfterRender = () => { mesh.count = live; };
+  mesh.raycast = () => {};
+  const stats = { n, near: 0, refreshes: 0 };
+  let lx = Infinity, lz = Infinity, sdx = 0, sdy = 0, sdz = 0;
+  function update(focus, sunDir) {
+    const dx = focus.x - lx, dz = focus.z - lz;
+    if (dx * dx + dz * dz < move * move && sunDir.x * sdx + sunDir.y * sdy + sunDir.z * sdz > 0.9998) return;
+    lx = focus.x; lz = focus.z; sdx = sunDir.x; sdy = sunDir.y; sdz = sunDir.z;
+    const half = shadowHalf(im) + pad + move;
+    // the shadow camera's axes, as three's lookAt builds them (it looks down the sun direction, up = +y)
+    _sx.crossVectors(_up, sunDir); if (_sx.lengthSq() < 1e-8) _sx.set(1, 0, 0); _sx.normalize(); _sy.crossVectors(sunDir, _sx);
+    const dst = mesh.instanceMatrix.array, ax = _sx.x, az = _sx.z, bx = _sy.x, by = _sy.y, bz = _sy.z;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const q = i * 16, rx = src[q + 12] - lx, ry = src[q + 13], rz = src[q + 14] - lz, r = half + reach[i];
+      const u = rx * ax + rz * az; if (u > r || u < -r) continue;
+      const v = rx * bx + ry * by + rz * bz; if (v > r || v < -r) continue;
+      const d = k * 16; for (let j = 0; j < 16; j++) dst[d + j] = src[q + j];
+      k++;
+    }
+    live = k; mesh.count = k; mesh.visible = k > 0; mesh.instanceMatrix.needsUpdate = true;
+    stats.near = k; stats.refreshes++;
+  }
+  return { mesh, update, stats };
+}

@@ -50,7 +50,9 @@ townsfolk going indoors at night and a path to the Gullhaven lookout; rowing big
 ## Phase 5: your island and village (demo: from a camp to a village)
 Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
 nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
-for live catches. Settlers who move in, take jobs and need homes. The relit lighthouse as a village landmark. Build
+for live catches. Home island buildings (player's picks): a boathouse with a dry dock where your boats are lifted out
+to repaint, repair and swap; a trophy wall that mounts your biggest fish with size, weight and the date caught; a
+lookout tower to spot weather fronts, birds over bait balls and passing ships from home. Settlers who move in, take jobs and need homes. The relit lighthouse as a village landmark. Build
 together in co-op. Natural animal movement (player's ask), for every fish and creature: bodies that bend and flex as they swim instead of
 sliding as rigid shapes (spine waves sized to each body plan, tail beats that speed up with speed, bursts and glides,
 fin and gill motion, turns that bend the body, schools that ripple), most of all for whales, dolphins, sharks, mantas, turtles and other large animals: spine and tail
@@ -61,14 +63,50 @@ weather, hull and rig, the reel, splashes, animals, birds, the town, underwater 
 synthesized sounds, mix levels and distance falloff, and add audio settings. Music you find (player's ask): music
 discs hidden across the world (wrecks, ruins, landmarks, the tavern, rare finds) that you collect and play on a
 player aboard or at home, with an option for music on or off. Open: the player's "home island" idea, still to hear.
+Docking (player's ask): moor the boat alongside any dock, jetty or the Gullhaven quay: come in slowly, E to throw
+the lines, the boat is held by bow and stern lines and fenders and rides the swell; E to cast off. Saved, shared in
+co-op. Outposts (player's ask): build small outposts on other islands: a jetty to dock at, a hut to sleep and save,
+a trading stall to sell the catch on the spot, storage, later a smokehouse and a beacon. Built from materials and coins,
+upgraded in steps, shown on the map and used as fast places to rest on long voyages.
+Night fishing with lights (player's pick): hang a lamp over the side at night to draw squid and baitfish into the
+glow, then predators after them; lamp upgrades. A pet (player's pick): a ship's cat, a parrot or a dog that rides
+on the boat, reacts to catches, birds and storms, and can be fed and named.
+Land rework (player's ask): improve every island and the land and water around it. Better shapes and silhouettes
+(headlands, bays, coves, cliffs, ridges, valleys), richer ground (soil, rock, sand and grass blending, erosion, rock
+strata), much more and better plants per island (jungle layers, palms, ferns, grasses and flowers that sway in the
+wind), streams, waterfalls and pools, paths and trails, land caves, rock pools and reefs at the shore, smooth beaches
+and surf lines, land animals (crabs, lizards, goats, insects), better far views of every island on the horizon, and
+lighting and mist that suit each island. Keep shore walking smooth and the performance budget.
+Sea caves you can sail into (player's pick): big caves with headroom for the boat (every shipyard tier checked),
+echoing water, light shafts, and hidden lagoons inside with their own reef, beach and finds. Bioluminescent bays
+(player's pick): sheltered bays where the water glows blue-green around the hull, oars, swimmers, fish and rain at
+night, brighter on dark moonless nights.
+Shipboard cooking (player's pick): a grill on deck to cook fresh catch at sea for a buff (longer breath, warmth in
+cold water, faster healing, better luck), with recipes by species.
+Things to do in the world (player's picks): crab and lobster pots set on the bottom with a buoy and checked next day;
+rock pooling at low tide (flip rocks for crabs, starfish, small octopus); fish frenzies boiling at the surface that
+you race to; floating logs and debris with small fish, mahi or a turtle under them; old mooring buoys with lost
+lobster pots on the line; tired seabirds that land on the rail and ride along; a whale fall that floats, sinks and
+becomes a reef over in-game weeks; beachcombing with fresh finds after every storm; cliff diving from marked heights
+with style points; climbing to bird nests for photos and feathers (never eggs); shaking trees for coconuts and fruit;
+campfire nights on a beach to sleep, cook and hear a story or rumour.
+Cooking and trading system (player's ask): make every animal and find useful. Design in docs/COOKING-TRADE.md: recipes with island ingredients, buffs in normal mode, an optional survival mode (eat, drink, rest), freshness with ice, salting, smoking and drying, larger livewells for the bigger boats, crafting uses for every animal (Phase 5); island markets with moving prices, orders and barter, reputation, traders, co-op trade (Phase 6). Dive lights (player's ask): the dive light already
+sells for 250 coins (market dive gear, key L); add better ones to buy: a brighter wide-beam torch, a long-throw
+torch, a blue torch that makes coral and some fish glow, and a head lamp that keeps both hands free.
 
 ## Phase 6: trade, boats and story (demo: start to midgame, 5+ hours)
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
 traders; more boat types (catamaran, gaff rig, dinghy); crew stations per mast; a light story tying the lost
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
+Racing (player's pick): regattas around buoys at Gullhaven with ghost boats to beat, best times saved, prizes,
+and co-op races between friends.
+Rogue waves and waterspouts (player's pick): rare, dramatic storm dangers. A rogue wave is seen coming as a wall of
+water, and you meet it bow-on or get knocked down; waterspouts form under storm cells, wander, and throw boats and
+spray; both warned by the sky and the barometer, survivable, synced in co-op.
 
 ## Phase 7: polish and closed beta (demo: a beta for 20 to 50 players)
-Music and real sounds; a tutorial; accessibility; controller support; graphics quality settings and real 4K GPU
+Photo mode (player's pick): pause the game, fly the camera freely, set the time of day, depth of field and
+filters, hide the HUD, and save a picture. Music and real sounds; a tutorial; accessibility; controller support; graphics quality settings and real 4K GPU
 testing; co-op between real players on the published link; the Phase 4 leftovers above; the Steam page.
 
 ## Phase 8: early access on Steam

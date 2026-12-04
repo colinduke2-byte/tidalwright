@@ -20,6 +20,7 @@
 // the swell, anemone tentacles writhe) and their polyps open at night and fluoresce in the dive light's beam.
 // Conventions: y up, sea level y = 0, metres. No allocation per frame.
 import * as THREE from 'three';
+import { sliceMs } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
@@ -1408,7 +1409,7 @@ export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, isl
           s.job = job; jobs.push(job);
         }
       }
-      runJobs(budgetMs);
+      runJobs(sliceMs(budgetMs * 0.67));   // performance: one step can take 5 ms, so new ones start only in the first 2 ms; less still when world.js built this frame
       let n = 0; for (const s of sites) if (s.state === 'in') n++; stats.loaded = n;
       pools.refresh(camera, dt);
       stats.items = pools.count();

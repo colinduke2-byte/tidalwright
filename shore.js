@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
+import { shadowNear } from './lod.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
@@ -337,7 +338,7 @@ libAdd('pine', () => { // a small coastal pine
  * InstancedMesh per prop kind. Returns triangle counts in s.tris.
  */
 export class Scatter {
-  constructor() { this.items = new Map(); this.tris = 0; this.meshes = []; }
+  constructor() { this.items = new Map(); this.tris = 0; this.meshes = []; this.shadowSets = []; this.cover = []; }
   add(key, x, y, z, o = {}) {
     let l = this.items.get(key); if (!l) { l = []; this.items.set(key, l); }
     l.push(x, y, z, o.ry || 0, o.s || 1, o.sx || 1, o.sy || 1, o.sz || o.sx || 1, o.tilt || 0, o.tz || 0, o.c ? o.c.r : 1, o.c ? o.c.g : 1, o.c ? o.c.b : 1);
@@ -349,8 +350,10 @@ export class Scatter {
     for (const [key, l] of this.items) {
       if (pace.due()) { yield; pace.resume(); }
       const e = libGeo(key), n = l.length / 13, im = new THREE.InstancedMesh(e.geo, matOverride?.[key] ?? M[e.mat], n);
+      let minY = Infinity, maxS = 0;
       for (let i = 0; i < n; i++) {
         const o = i * 13, s = l[o + 4];
+        if (l[o + 1] < minY) minY = l[o + 1]; if (s * l[o + 6] > maxS) maxS = s * l[o + 6];
         _e.set(l[o + 8], l[o + 3], l[o + 9], 'YXZ'); _q.setFromEuler(_e);
         _m4.compose(_p.set(l[o], l[o + 1], l[o + 2]), _q, _s.set(s * l[o + 5], s * l[o + 6], s * l[o + 7]));
         im.setMatrixAt(i, _m4); im.setColorAt(i, col.setRGB(l[o + 10], l[o + 11], l[o + 12]));
@@ -358,6 +361,12 @@ export class Scatter {
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = e.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'isle-' + key;
       group.add(im); this.meshes.push(im); this.tris += e.tris * n;
+      // performance: low ground cover that is all on dry land (grass, stranded weed, shells, flowers) is not drawn while the
+      // camera is under water: from there the land only shows faintly at the rim of the window in the surface
+      if (!e.geo.boundingBox) e.geo.computeBoundingBox();
+      if (minY > 0.3 && e.geo.boundingBox.max.y * maxS < 1.8) this.cover.push(im);
+      // performance: a big casting set casts only from the instances inside the sun's shadow box (lod.js shadowNear)
+      if (e.cast && n >= 12) { const sn = shadowNear(im); group.add(sn.mesh); this.shadowSets.push(sn); }
     }
     this.items.clear();
   }
@@ -833,7 +842,10 @@ export function* finishIsland(K, far) {
   if (K.pace.due()) { yield; K.pace.resume(); }
   if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(m); }
   if (K.swayBuilder && K.swayBuilder.tris) { const m = new THREE.Mesh(K.swayBuilder.geometry(true), mats().sway); m.castShadow = m.receiveShadow = true; m.name = 'isle-sway'; K.group.add(m); }
-  const group = K.group, ups = K.updaters;
+  const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
+  if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });
+  const cover = K.sc.cover; let coverOff = false;
+  if (cover.length) ups.push(() => { const uw = SHARED.uw.value.x > 0.5; if (uw !== coverOff) { coverOff = uw; for (let i = 0; i < cover.length; i++) cover[i].visible = !uw; } });
   const res = {
     group, far, obstacles: K.obstacles, boxes: K.boxes, walk: K.walk, landmarks: K.landmarks, docks: K.docks, anchors: K.anchors,
     stats: { near: stats(group), far: far ? stats(far) : null, buildMs: Math.round(performance.now() - K.t0) },

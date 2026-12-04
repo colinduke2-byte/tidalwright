@@ -7,7 +7,7 @@ import { open, ROOT } from '../zone/harness.mjs';
 import { writeFileSync, mkdirSync } from 'fs';
 const args = process.argv.slice(2);
 const label = args.find((a) => !a.startsWith('--')) || 'now';
-const SHOTS = args.includes('--shots'), DETAIL = args.includes('--detail');
+const SHOTS = args.includes('--shots'), DETAIL = args.includes('--detail'), BYCALLS = args.includes('--calls');   // --calls: --detail sorted by draw calls
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4));
 const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
@@ -48,7 +48,7 @@ const VIEWS = [
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
-  const a = { ...a0, detailN: NTOP };
+  const a = { ...a0, detailN: NTOP, byCalls: BYCALLS };
   const r = await h.ev(async ([kind, a]) => {
     const tw = window.__tw, W = tw.world, B = tw.boat, P = tw.player;
 
@@ -91,7 +91,7 @@ for (const [name, kind, a0] of VIEWS) {
     const R = tw.renderer, S = tw.scene, C = tw.camera, DETAILN = a.detailN || 14;
     R.render(S, C); window.__perfAcc = {}; R.render(S, C);
     const acc = window.__perfAcc; window.__perfAcc = null;
-    const top = Object.entries(acc).sort((p, q) => q[1][1] - p[1][1]).slice(0, DETAILN).map(([k, v]) => `${k}: ${v[0]}c ${Math.round(v[1] / 1000)}k${v[2] ? ` (${v[2]} inst)` : ''}`);
+    const top = Object.entries(acc).sort((p, q) => (a.byCalls ? q[1][0] - p[1][0] : q[1][1] - p[1][1])).slice(0, DETAILN).map(([k, v]) => `${k}: ${v[0]}c ${Math.round(v[1] / 1000)}k${v[2] ? ` (${v[2]} inst)` : ''}`);
     const pos = [Math.round(P.position.x), Math.round(P.position.y * 10) / 10, Math.round(P.position.z)], mode = P.mode, info = { calls: R.info.render.calls, tris: R.info.render.triangles };
     let shadowCalls = 0, shadowTris = 0;
     for (const [k, v] of Object.entries(acc)) if (k.startsWith('shadow')) { shadowCalls += v[0]; shadowTris += v[1]; }
