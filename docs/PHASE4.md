@@ -31,6 +31,10 @@ Run `node tests/perf/views.mjs <label>` before and after and report the numbers.
 | I, Fable: character | the model builders in `character.js` (body, face, hair, clothes, palettes; NOT the animation clips, F owns those) | A more detailed, impressive character with a calm neutral face instead of the big cartoon smile |
 | J, Opus: sea landmarks | new `landmarks.js`, new `pelagic.js` | Unique landmarks across the open sea (surface and underwater) and open-water creatures around them so no stretch of sea feels empty |
 | K, Fable: shipyard | new `shipyard.js` (upgrade data, shipyard UI, boat tiers), the hull/rig builders in `ship.js`, a per-tier physics parameter hook in `ocean.js` (the base boat stays bit-identical) | Deep boat upgrades: larger hulls with more masts and sails, and many functional and cosmetic upgrades |
+| L, Fable: seafloor geology | new `seafloor.js` (terrain features), the one `addGroundMod(fn)` hook in `terrain.js` | The wall and canyons, shifting sand dunes that reveal buried items, volcanic floor with pillow lava and eruptions, a brine waterfall into the trench, lava tubes and sea caves with air pockets, arches and pinnacles |
+| M, Opus: lost civilisation | new `ruins.js`, new `story.js` | Sunken ruins and a sunken town from a lost coastal people, with a story pieced together from finds |
+| N, Opus: critters and animal memory | new `critters.js`, new `guides.js` | Hermit crabs, octopus camouflage, seahorses, eels, buried rays, cleaner stations, curious followers, animals that remember you, animals that lead you to secret spots |
+| O, Opus: kelp and blue water | new `kelpforest.js`, new `bluewater.js`, kelp sections of `zones.js` | Kelp forests you swim through that hide things; open-ocean blue-water dives over the abyss |
 | Lead | `index.html`, `atlas.js`, `menu.js`, integration, publishing | |
 
 Shared files (`sealife.js`, `player.js`, `ocean.js`, `zones.js`, `state.js`, `catch.js`, `market.js`): re-read right before
@@ -63,10 +67,10 @@ functions.
 Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, Tab, 1, 2. Ask the lead for any new key.
 
 ## Testing (every agent)
-- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811
+- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811, L 8812, M 8813, N 8814, O 8815
   (`python3 -m http.server <port>`; if starting a server is blocked, serve through Playwright routing like
   `tests/zone/harness.mjs`). Copy `index.html` once to `index-<tag>.html` (tags: species, shark, school, wreck, ency,
-  swim, shore, fix, char, mark, yard), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
+  swim, shore, fix, char, mark, yard, geo, ruins, critter, kelp), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
 - `?play=1` skips the title; `window.__tw` has everything (advance, freeze, noRender, teleport via `__twTeleport(x, z,
   mode)`). Headless is software GL at 1-2 fps: test numerically, look at your screenshots critically.
 - Before reporting: zero console errors on your page and on `index.html?play=1`; `node tests/zone/eloop.mjs` (core
@@ -75,3 +79,9 @@ Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, Tab, 1, 2. Ask the l
   `node tests/ship/trace.mjs new` if you touched ocean.js.
 - Report: what you built, verification numbers, perf numbers before/after, screenshots, every edit outside your files,
   exact `index.html` wiring, known problems. Do not ship a guess.
+
+## Seabed changes (L owns the seam)
+Anything that changes the seabed height goes through `terrain.addGroundMod(fn)` (added by L): `fn(x, z, h) -> h`, cheap,
+returning h unchanged far from its feature (check a bounding box first). The ocean depth map, sea life, the boat and the
+player all read `groundAt`, so mods must be pure functions of position (and of a slow, saved world time for shifting
+dunes or eruptions, changed in steps, not per frame). J, M and O use the same hook.
