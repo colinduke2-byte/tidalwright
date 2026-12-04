@@ -94,9 +94,11 @@ Cooking and trading system (player's ask): make every animal and find useful. De
 sells for 250 coins (market dive gear, key L); add better ones to buy: a brighter wide-beam torch, a long-throw
 torch, a blue torch that makes coral and some fish glow, and a head lamp that keeps both hands free.
 
+Boats and upgrades (player's ask, design in docs/BOATS.md): slots per boat and parts you can move between boats; walk-in cabins with bunks, captain's cabin, galley, grill, smoker, ice room and livewell tanks; light damage and repair kits; the dinghy and the flats skiff; the three-master resized to a classic 48 ft; buy any boat any time and own several.
+
 ## Phase 6: trade, boats and story (demo: start to midgame, 5+ hours)
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
-traders; more boat types (catamaran, gaff rig, dinghy); crew stations per mast; a light story tying the lost
+traders; more boat types from docs/BOATS.md (catamaran, junk-rigged trader, fishing smack, racing yacht, expedition ketch) and their work rooms; crew stations per mast; a light story tying the lost
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
 Racing (player's pick): regattas around buoys at Gullhaven with ghost boats to beat, best times saved, prizes,
 and co-op races between friends.

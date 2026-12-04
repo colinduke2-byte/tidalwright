@@ -1,0 +1,111 @@
+# Boats and upgrades (design, from the player's answers)
+
+Goal: a fleet of very different boats, each good at something, and big boats you can live on: walk-in cabins with
+bunks, a galley, a grill, a smoker and more, fitted one upgrade at a time.
+
+## The player's choices
+- Many boats, not a fixed 6 to 8, including specialist boats.
+- Must-haves: a classic three-masted sailboat of about 48 ft, a catamaran, and a junk-rigged trader.
+- Facilities are walk-in cabins you can actually go into, not menu icons.
+- Fitting works with slots per boat: bigger boats have more and larger slots.
+- Onboard facility groups: living, cooking and food, work and navigation.
+- Diving gear on boats stays small: the dive platform and the salvage crane.
+- Buy any boat at any time once you can afford it. Own several, keep them at the shipyard (and later the boathouse
+  and outposts), switch between them, and refit them in the shipyard.
+- Upkeep is light damage only: knocks, groundings and storms wear the hull and sails; repair at a shipyard, an
+  outpost or with a repair kit. Boats never sink for good.
+
+## 1. The fleet
+Sizes are length on deck. "Slots" lists hull / rig / deck / cabin / work slots. Prices are starting points to tune
+in play. Every boat keeps the sloop's feel at its core: the sloop itself stays bit-identical.
+
+| Boat | Size | Price | Crew | Slots | What she is for |
+|---|---|---|---|---|---|
+| Dinghy (tender) | 3.5 m | 300 | 1 | 1/1/1/0/0 | Row or sail a small lug sail. Fits the mangrove canals, caves and shallow lagoons. Big boats can tow or carry one. |
+| Sloop | 7 m | owned | 2 | 2/2/2/1/1 | The starter: easy, quick to turn, a good all-rounder. |
+| Flats skiff | 6 m | 2,500 | 2 | 2/1/2/0/2 | Specialist for the flats and reefs: very shallow draught, a poling platform for sight fishing, a quiet hull that spooks fewer fish. |
+| Cutter | 9.4 m | 4,500 | 3 | 3/2/3/2/2 | A tough sea boat: handles storms well, points high, a real cabin below. |
+| Fishing smack (gaff ketch) | 11 m | 9,000 | 3 | 3/3/3/2/4 | Specialist for fishing: big hold, wide work deck, pot and net gear, strong rod holders, slow but steady. |
+| Catamaran | 12 m | 14,000 | 4 | 3/2/5/3/2 | Fast on a reach, almost no heel, a huge flat deck, very shallow draught. Great base for diving and parties in co-op. Turns slowly and does not like beating into big seas. |
+| Racing yacht | 12 m | 16,000 | 3 | 3/3/2/1/1 | Specialist for regattas: the fastest boat upwind, tender and twitchy, small hold. |
+| Schooner | 13 m | 15,000 | 4 | 4/3/4/3/3 | Two masts, a good all-round voyager with room below. |
+| Classic three-master (the player's flagship) | 14.6 m (48 ft) | 32,000 | 4 | 5/4/5/5/4 | A classic three-masted sailboat: beautiful, fast off the wind, and the most cabin space for living aboard: captain's cabin, saloon, galley and crew bunks. |
+| Junk-rigged trader | 16 m | 30,000 | 4 | 4/3/4/4/5 | Specialist for trade: the biggest hold, battened sails that reef in one pull and are easy for one person, a cargo hatch and derrick. Steady, not fast. |
+| Expedition ketch | 15 m | 36,000 | 4 | 5/3/4/4/5 | Specialist for long voyages and research: big water and food stores, a lab bench for the scientist's research jobs, ice-strengthened bow for the far north if we add it. |
+
+The current three-masted schooner (17 m) becomes the classic three-master, brought down to about 48 ft and given a
+more classic look (raked masts, a long bowsprit, a deckhouse with portholes and a doghouse aft).
+
+More boats later (the list is open): a pearl lugger, a brigantine, a felucca or outrigger canoe for the warm cays,
+a houseboat for the mangroves, a steam-assisted tug for salvage towing. Each must have a clear job.
+
+## 2. Slots
+Each boat has five kinds of slot. A part fits only a slot of its kind and size (small, medium, large); bigger boats
+have more and bigger slots. Parts move between your boats at the shipyard (refit costs a little labour), so buying a
+new boat does not throw your upgrades away.
+
+- Hull: keel and ballast, rudder, copper bottom, bilge pump, ice-strengthened bow, fenders.
+- Rig: sail cloth, extra sails (topsails, staysails, spinnaker, gennaker), winches, self-tailing winches, roller
+  reefing, wind vane steering.
+- Deck: rod holders, crow's nest, deck lanterns, signal gun, dive platform, salvage crane, davits for a dinghy, pot
+  hauler, net drum, poling platform (skiff), grill on the rail, drying lines, rain catcher, deck chairs and awning.
+- Cabin (walk-in rooms below or in a deckhouse; see section 3).
+- Work: fish finder and depth sounder, chart table, workbench, tackle station, livewell tanks, ice chest, cargo
+  hatch and derrick, lab bench, water cask, larder.
+
+## 3. Walk-in cabins
+Cabin rooms are real spaces: go below with E at the hatch, walk around, use what is fitted. Each room takes one
+cabin slot (large rooms take a large slot). The view moves to a cosy inside camera with the sea moving past the
+portholes and the boat still rolling.
+
+Living
+- Bunk: sleep aboard (saves the game). Rest for the optional survival mode.
+- Crew bunks: co-op friends can sleep aboard too; more bunks means more crew can rest.
+- Captain's cabin (large): a big bed, a sea chest for storage, your trophies and finds on a shelf, a map on the wall.
+- Saloon: a table to eat at (a small extra buff from a meal eaten sitting down), the logbook and music disc player.
+- Head and shower: wash after a dive, a small rest bonus.
+
+Cooking and food
+- Galley stove: cook recipes at sea (see docs/COOKING-TRADE.md). Upgrades: a bigger stove for more dishes at once.
+- Grill on the rail (deck slot): quick grilled fish for a buff while sailing.
+- Smoker: smoke fish and meat aboard; smoked goods keep for weeks and sell well far away.
+- Salting barrel and drying lines: other ways to preserve the catch.
+- Ice chest and large ice room: slow spoiling in the hold.
+- Livewell tanks (small, medium, large): keep fish alive for live orders, live bait and the aquarium.
+- Larder and water cask: carry food and water for long voyages (survival mode).
+
+Work and navigation
+- Chart table: plot courses and waypoints, store charts, see the tide and weather forecast.
+- Workbench: make lures and repair kits, fix light damage at sea.
+- Tackle station: a rod rack and lure board; swap tackle quickly.
+- Lab bench (expedition ketch, large boats): study samples and photos for the scientist's research jobs.
+- Lamp locker: dive lights and lanterns charged and ready.
+
+## 4. Buying, owning and switching boats
+- The shipyard sells every boat from the start; you buy what you can afford. A second-hand list at the Gullhaven
+  slip offers cheaper used boats with some damage and odd fittings.
+- Owned boats wait at the shipyard. Later they can be kept at the boathouse at home and at docks you build at
+  outposts; you switch boats wherever one is kept.
+- Your gear (rods, spears, lures, the bag) comes with you; the hold's cargo stays on the boat it is in.
+- Each boat has its own name, paint, sails, figurehead and flag.
+- Selling a boat returns about half its price plus the value of its fitted parts.
+
+## 5. Light damage and repair
+- Hull wear from groundings, hitting rocks and docks hard, and storm knockdowns; sail wear from sailing over-pressed
+  in strong wind without reefing.
+- Effects are gentle: a damaged hull is slower and takes a little water (the bilge pump handles it); torn sails give
+  less drive. Never sinking: at worst the boat is towed home for a fee.
+- Repair at a shipyard (best, costs coins), at an outpost (costs materials) or with a repair kit from the workbench.
+- The boathouse dry dock at home (Phase 5 building) repairs, repaints and refits for less.
+
+## 6. Where it goes in the roadmap
+- Phase 5: slots and moving parts between boats, walk-in cabins with the living and cooking rooms (bunk, galley,
+  grill, smoker, ice and livewells), light damage and repair kits, the dinghy and the flats skiff, the larger
+  three-master resized to 48 ft, the boathouse dry dock.
+- Phase 6: the catamaran, the junk-rigged trader, the fishing smack, the racing yacht and the expedition ketch;
+  cargo hatch, lab bench, chart table and the other work rooms; second-hand boats; keeping boats at outposts.
+
+## Open questions for later
+- Exact prices, speeds and slot counts are tuned in play.
+- Whether the crew can be hired NPC hands on the big boats when sailing alone.
+- How detailed cabin interiors get (one style per boat, or styles you choose).
