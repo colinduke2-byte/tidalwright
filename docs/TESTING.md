@@ -1,0 +1,109 @@
+# Testing: `node tests/demo-check.mjs`
+
+One command that runs every standing rule from `docs/VISION.md` ("Every demo checks ...") plus the main feature suites,
+prints one table, and exits 1 if anything fails. It fixes nothing: a failing check is reported as found.
+
+```
+node tests/demo-check.mjs                 full run: 33 checks
+node tests/demo-check.mjs --quick         standing rules only (trace, eloop x2, clip, perf, co-op host/guest, gear) plus HUD
+node tests/demo-check.mjs --only=clip     only checks whose name contains the text (comma list allowed)
+node tests/demo-check.mjs --list          show the checks and the exact command of each
+node tests/demo-check.mjs --log-dir=DIR   keep the full output of each check in DIR (default: a new folder in the OS temp dir)
+```
+
+Run it from the repo root. No web server is needed: the checks use the routing hook
+(`node --import ./tests/zone/on-index.mjs`), which serves the repo to Playwright. Checks run one at a time, each as a child
+process with its own timeout (the whole process group is killed on timeout), because the machine is shared and short of memory.
+
+## What it runs
+
+| Standing rule | Check | Command | Passes when |
+|---|---|---|---|
+| Sailing feel | sailing feel (trace) | `tests/ship/trace.mjs new` | prints `IDENTICAL` (calm sail matches the old code bit for bit) |
+| Zero console errors | core loop (eloop), and eloop muted | `tests/zone/eloop.mjs` (muted: `PAGE=index.html?mute=1`) | prints `no console errors` and no `error:` line |
+| Boat clipping | boat clipping (clip) | `tests/ship/clip.mjs 0,1,2,3 --quick` | prints `no clashes` and 0 errors |
+| Performance budget | perf budget | `tests/perf/views.mjs demo-check` | every view is at most 1.5 M triangles and at most 400 draw calls, no console errors |
+| Performance budget | perf budget (yard 3 full) | `tests/perf/views.mjs demo-check-yard3full --query=yard=3full` | same limits (full mode only) |
+| Co-op | host and guest | `tests/water/coop-routed.mjs` | `no console errors` |
+| Co-op | shipyard boat | `tests/yard/coop.mjs` | no FAIL rows, `no console errors` |
+| Co-op | gear | `tests/coop/gear.mjs` | `ALL PASS` |
+
+Feature suites (full mode): water horizon, water seam, stars, star navigation, dive gun, dive spear (main), dive light,
+anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:
+dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke.
+Not run on purpose, because they only write screenshots or JSON, or diagnose a load failure, and give no verdict:
+`tests/yard/shots.mjs`, `shots5.mjs`, `loaderr.mjs`, `polars.mjs`.
+
+## How a check is judged
+
+Exit codes alone are not trusted: several tests print failures and exit 0 (`dive/spear-main`, `yard/func`, `yard/ui`,
+`zone/eloop`, the co-op runs), and `spear-main` prints `ALL PASS` without ever setting an exit code. A check passes only if ALL hold:
+
+1. exit code 0 and no timeout;
+2. no output line starting with `FAIL`;
+3. the test's own pass marker is present (`ALL PASS`, `ALL PASSED`, `IDENTICAL`, `no clashes`, `no console errors`, `hud: ALL PASSED`,
+   `horizon: all scenes pass`, `seam: all checks pass`, shark's lower-case `all passed`, `console errors: 0`);
+4. no console errors reported in any of the spellings the tests use;
+5. for the perf checks, the numbers in the JSON are inside the budget.
+
+A crash is its own reason: `Target crashed` / `Target page, context or browser has been closed` is reported as
+**page crashed (likely out of memory)**, not as a timeout.
+
+## Reading the output
+
+```
+ check                | result | key number                       | time
+ sailing feel (trace) | PASS   | IDENTICAL, every sample matches  | 24.7s
+```
+
+- `result` is PASS or FAIL. `key number` is the headline figure for a pass (views and the worst triangle count for perf, clashes for clip,
+  pass-line count for suites) and the first problem for a fail.
+- Below the table, a FAILURES section lists every problem and the matching output lines. The complete output of every check is in the log
+  folder printed on the first line, one file per check (`NN-<name>.log`, with the exact command, exit code and time at the top).
+- Exit code 0 means all selected checks passed.
+
+## How long it takes, and what the last run showed
+
+No complete run exists yet. The machine was shared and heavily loaded (load average about 50, 13 of 16 GB in use, 100+ browsers from
+other agents), so the checks were run in three sessions, one check at a time. Times are upper bounds; expect a fraction on a quiet machine.
+
+| Check | Result | Time | Note |
+|---|---|---|---|
+| sailing feel (trace) | PASS | 25 s | IDENTICAL |
+| core loop (eloop) | FAIL | 12 min | finishes all steps, then logs `error: The AudioContext encountered an error from the audio device or the WebAudio renderer.` (an earlier run died with "page closed", likely out of memory) |
+| core loop, muted (eloop) | PASS | 15 min | so the console error comes from the shared audio |
+| boat clipping | PASS | 8 min 53 s | no clashes, tiers 0 to 3 |
+| perf budget | FAIL | 17 min 38 s | page crashed (`Target crashed`) at view 14; views 1 to 13 were inside the limits (highest 1.24 M triangles, 338 calls); the JSON is only written at the end so no budget numbers were saved |
+| perf budget (yard 3 full) | PASS | 23 min 34 s | |
+| co-op host and guest | PASS | 4 min 20 s | |
+| co-op shipyard boat | PASS | 4 min 10 s | |
+| co-op gear | PASS | 5 min 14 s | |
+| water horizon | FAIL | 15 min (timeout) | 4 of 7 scenes passed (sunset, sunset-deep, dawn, noon) before the timeout |
+| water seam | FAIL | 5 min 15 s | `page.screenshot: Timeout 30000ms exceeded` (machine overloaded) |
+| stars | FAIL | 8 min 5 s | `page.waitForFunction: Timeout 180000ms exceeded` in `tests/stars/lib.mjs` while the game started (overloaded; starnav passes through the same hook) |
+| star navigation | PASS | 6 min 23 s | |
+| dive gun | FAIL | 5 min 59 s | 3 PASS lines, then `page.screenshot: Timeout 30000ms exceeded` |
+| dive spear (main) | PASS | 5 min 31 s | |
+| dive light | FAIL | 15 min (timeout) | |
+| anim bend | PASS | 20 s | |
+| anim game | PASS | 2 min 3 s | |
+| shark rules | PASS | 2 min 31 s | |
+| HUD | PASS | 3 min 57 s | |
+| audio music | PASS | 41 s | numbers only, a person must still listen |
+| audio settings | PASS | 31 s | |
+| audio render, 6 parts | PASS x6 | 19 to 28 s each | dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx |
+| yard fleet | PASS | 31 s | |
+| yard holdwear | PASS | 29 s | |
+| yard func | PASS | 1 min 34 s | |
+
+Not run to a result when this was written: yard ui and yard smoke (still running at the deadline).
+
+The audio, yard and anim checks ran in 20 s to 3 min once the machine was quieter; the long times above were load.
+
+None of the FAILs above except the eloop audio error is a confirmed game defect: the rest are timeouts or browser crashes under load,
+and each should be re-run on a quieter machine (`--only=<name>`) before it is read as a regression. Timeouts in the script are generous
+(15 min default; 20 for eloop and audio, 30 for perf, 40 for clip) but Playwright's own 30 s screenshot limit inside the tests is not
+under this script's control. A browser step that times out is reported as `browser step timed out ... machine overloaded?`.
+Estimated `--quick` time on a loaded machine is about an hour, the full run several hours.
+
+Some test files were being changed by other agents during these runs; failures are reported as found.
