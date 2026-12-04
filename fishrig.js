@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { LURE_IDS } from './tackle.js';   // pure data: every bait and lure on sale
+import { GLSL_DECL as BEND_DECL, bendUniform, bendAttr } from './swimbend.js';   // burst and glide, turn bend
 
 // ---------------------------------------------------------------------------------------------
 // 1. Mesh generator
@@ -406,7 +407,7 @@ float slOff(float s, float ph) {
   return uSwim.x * uLenG * e * sin(ph - 6.2832 * uSwim.y * s);
 }
 vec2 slRot(vec2 d, float a) { float c = cos(a), s = sin(a); return vec2(d.x * c - d.y * s, d.x * s + d.y * c); }
-`;
+${BEND_DECL}`;
 
 const VERT_BODY = /* glsl */`
 vSurf = aSurf; vRig = aRig.xy;
@@ -423,15 +424,25 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   transformed.z = aSurf.y + d.x; transformed.x = aRig.z + d.y;
   #endif
 }
+#if SL_MODE == 3
+{ // turtle: the whole animal heaves with the stroke (it rises as the flippers sweep down), the head bobs against it
+  // and the tail trails; applied after the flippers so they stay attached
+  float st = sin(slPh * uFlap.w), s = aRig.x;
+  transformed.y -= uLenG * slA * (0.011 * st + 0.012 * smoothstep(0.24, 0.0, s) * cos(slPh * uFlap.w - 0.6));
+  transformed.x += uLenG * slA * 0.02 * smoothstep(0.7, 1.0, s) * sin(slPh * uFlap.w * 0.5 - 4.0 * s);
+}
+#endif
 #if SL_MODE == 0 || SL_MODE == 1
-{ // travelling body wave; cross-sections turn with the local spine slope so fins and tail stay attached
-  float s = aRig.x;
-  float o = slOff(s, slPh) * slA;
-  float slope = (slOff(s + 0.01, slPh) * slA - o) / (0.01 * uLenG);
+{ // travelling body wave (burst and glide gate on its strength) plus the body curving into a turn; cross-sections turn
+  // with the local spine slope so fins and tail stay attached
+  float s = aRig.x, gate = slGate(slPh) * slA;
+  float o = slOff(s, slPh) * gate;
+  float slope = (slOff(s + 0.01, slPh) * gate - o) / (0.01 * uLenG);
+  float t0 = slTurn(s), tSlope = (slTurn(s + 0.01) - t0) / (0.01 * uLenG);
   #if SL_MODE == 0
-  transformed.z += transformed.x * slope; transformed.x += o;   // side to side: fish and sharks
+  transformed.z += transformed.x * (slope + tSlope); transformed.x += o + t0;   // side to side: fish and sharks
   #else
-  transformed.z += transformed.y * slope; transformed.y += o;   // up and down: cetaceans
+  transformed.z += transformed.y * slope + transformed.x * tSlope; transformed.y += o; transformed.x += t0;   // up and down: cetaceans (they still turn sideways)
   #endif
 }
 #elif SL_MODE == 4
@@ -527,7 +538,7 @@ function buildMaterial(sp) {
   const col = (h) => new THREE.Color(h ?? '#000000');
   const v4 = (a = -9, b = -9, c = -9, d = -9) => new THREE.Vector4(a, b, c, d);
   const u = {
-    uSwim: { value: v4(W.amp, W.waves, W.start, W.pow) }, uHeadAmp: { value: W.head },
+    uSwim: { value: v4(W.amp, W.waves, W.start, W.pow) }, uHeadAmp: { value: W.head }, uBend: { value: bendUniform(sp) },
     uFlap: { value: v4(...W.flap) }, uLenG: { value: sp.length },
     uSpan: { value: Math.max(...sp.body.width) * sp.length * 0.5 },
     uDorsal: { value: col(C.dorsal) }, uFlank: { value: col(C.flank) }, uBelly: { value: col(C.belly) },
@@ -571,7 +582,7 @@ function buildMaterial(sp) {
   // Shadow caster that swims with the body.
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   depth.onBeforeCompile = inject;
-  depth.customProgramCacheKey = () => 'sealife-depth-' + W.mode;
+  depth.customProgramCacheKey = () => 'sealife-depth-' + W.mode;   // the bend uniforms are values, not code: one program per mode
   const mat = makeToonMaterial({
     vertexColors: true, side: THREE.DoubleSide, key: 'sealife-' + W.mode,
     onShader: (sh) => {
@@ -590,6 +601,7 @@ export function buildSpeciesMesh(sp, count) {
   const swim = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
   swim.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aSwim', swim);
+  geo.setAttribute('aBend', bendAttr(count));   // turn bend per animal (swimbend.js); stays 0 for code that does not write it
   const { mat, depth } = buildMaterial(sp);
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.customDepthMaterial = depth;
@@ -1080,7 +1092,7 @@ export function resolveSpecies(d) {
   const prot = d.protected ? (typeof d.protected === 'string' ? d.protected : PROTECT_MSG[family] ?? PROTECT_MSG.bony) : null;
   if (prot) sp.protect = prot;
   if (R.bill) sp.bill = R.bill;
-  sp.body = R.body; sp.tail = R.tail; sp.fins = R.fins; sp.eye = R.eye; sp.color = R.color; sp.swim = R.swim;
+  sp.plan = d.body.plan; sp.body = R.body; sp.tail = R.tail; sp.fins = R.fins; sp.eye = R.eye; sp.color = R.color; sp.swim = R.swim;
   const pace = R.pace * Math.sqrt(Math.max(0.05, length));
   sp.speed = d.speed ? [...d.speed] : [+(0.6 * pace).toFixed(2), +(1.8 * pace).toFixed(2)];
   sp.depth = [-d.depth[0], -d.depth[1]];   // legacy swim band (negative y); depthM keeps the data's metres

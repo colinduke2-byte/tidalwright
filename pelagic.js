@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { libGeo, mats as shoreMats } from './shore.js';
+import { turnRef } from './swimbend.js';   // bodies curve into turns
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -39,6 +40,7 @@ class Pool {
   constructor(root, mesh, scale, vis) {
     this.mesh = mesh; this.cap = mesh.count; this.arr = mesh.instanceMatrix.array; this.scale = scale; this.vis2 = vis * vis;
     this.swim = mesh.geometry.getAttribute('aSwim') || null; this.sw = this.swim ? this.swim.array : null;
+    this.bendA = mesh.geometry.getAttribute('aBend') || null; this.bend = this.bendA ? this.bendA.array : null; this.ref = 1;   // turn bend per animal (swimbend.js)
     this.u = new Uint8Array(this.cap); for (let i = 0; i < this.cap; i++) writeHidden(this.arr, i * 16);
     this.used = 0; this.shown = 0; this.tri = trisOf(mesh.geometry);
     mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.visible = false;
@@ -51,7 +53,7 @@ class Pool {
     // draw only up to the highest slot in use: hidden slots below it cost a few vertices, the empty tail costs nothing
     let hi = this.cap; while (hi > 0 && !this.u[hi - 1]) hi--;
     this.mesh.count = hi; this.mesh.visible = this.shown > 0;
-    if (this.mesh.visible) { this.mesh.instanceMatrix.needsUpdate = true; if (this.swim) this.swim.needsUpdate = true; }
+    if (this.mesh.visible) { this.mesh.instanceMatrix.needsUpdate = true; if (this.swim) this.swim.needsUpdate = true; if (this.bendA) this.bendA.needsUpdate = true; }
   }
 }
 
@@ -132,7 +134,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   function speciesPool(key, id, cap, vis, scale = 1) {
     const sp = speciesById(id); if (!sp) { console.info(`Pelagic: species ${id} is missing; skipped.`); return; }
     const mesh = buildSpeciesMesh(sp, cap); mesh.name = 'pelagic-' + key;
-    pools[key] = new Pool(root, mesh, (sp.show ?? 1) * scale, vis);
+    pools[key] = new Pool(root, mesh, (sp.show ?? 1) * scale, vis); pools[key].ref = turnRef(sp.length);
   }
   speciesPool('bait', 'sardine', 300, 320);
   speciesPool('turtle', 'turtle', 16, 420);
@@ -178,7 +180,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     const a = freeA.pop(); if (!a) return null;
     const i = pool.alloc(); if (i < 0) { freeA.push(a); return null; }
     a.on = true; a.pool = pool; a.i = i; a.beh = beh; a.g = g; a.st = 0; a.t = 0; a.k = 0; a.vis = false; a.s = pool.scale; a.f = 1; a.bob = 0; a.pitch = 0; a.vx = 0; a.vz = 0;
-    a.ph = rnd() * TAU; a.a = rnd() * TAU; a.ox = 0; a.oz = 0;
+    a.ph = rnd() * TAU; a.a = rnd() * TAU; a.ox = 0; a.oz = 0; a.py = NaN; a.bk = 0;
     if (pool.sw) { pool.sw[i * 2] = rnd() * TAU; pool.sw[i * 2 + 1] = 1; }
     if (g) g.ag[g.n++] = a;
     live.push(a); return a;
@@ -305,14 +307,20 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   function place(a, x, y, z, yaw, pitch, roll, sx, sy, sz) {
     const dx = x - camPos.x, dy = y - camPos.y, dz = z - camPos.z, d2 = dx * dx + dy * dy + dz * dz;
     a.x = x; a.y = y; a.z = z;
+    const bd = a.pool.bend;
+    if (bd) {   // the body curves into a turn: smoothed yaw rate of this animal
+      if (a.py === a.py && dtNow > 1e-4) { let dw = yaw - a.py; dw -= TAU * Math.round(dw / TAU); a.bk += (clamp(dw / dtNow / a.pool.ref, -1, 1) - a.bk) * Math.min(1, dtNow * 5); }
+      a.py = yaw; bd[a.i] = a.bk;
+    }
     if (d2 > a.pool.vis2) { if (a.vis) { writeHidden(a.pool.arr, a.i * 16); a.vis = false; } return; }
     a.vis = true; a.pool.shown++;
     writeTRS(a.pool.arr, a.i * 16, x, y, z, yaw, pitch, roll, sx, sy ?? sx, sz ?? sx);
   }
   function swim(a, dt, k) { const sw = a.pool.sw; if (sw) { sw[a.i * 2] += dt * TAU * a.f * k; sw[a.i * 2 + 1] = 1; } }
 
+  let dtNow = 0;
   function update(dt, t, focus, mode = 'helm') {
-    dt = Math.min(dt, 0.1);
+    dt = Math.min(dt, 0.1); dtNow = dt;
     const night = SHARED.night.value, fx = focus.x, fz = focus.z;
     if (!built) { buildLandmarkSources(); built = true; }
     // landmark life: wake and sleep by distance

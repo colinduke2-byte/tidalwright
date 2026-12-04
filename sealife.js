@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, inShape } from './atlas.js';
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
+import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
 import SPECIES_DATA from './species/index.js';
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
 
@@ -80,7 +81,7 @@ class Population {
     Object.assign(this, { sp, B, n, r, world, scene });
     // Meshes are built lazily (build()) when the species can turn up near the player and disposed a while after it
     // cannot (createSeaLife streams them), so 260 species cost only what the zones around the player need.
-    this.mesh = null; this.far = null; this.swimAttr = null; this.farSwim = null; this.idle = 0; this.queued = false;
+    this.mesh = null; this.far = null; this.swimAttr = null; this.farSwim = null; this.bendAttr = null; this.farBend = null; this.idle = 0; this.queued = false;
     // Alive budget (createSeaLife roster): triangles per animal (an estimate until the mesh is built), the roster key,
     // and benched = not on the roster now (its groups leave once out of view and do not come back until it is).
     this.triEach = [150, 700, 1800][sp.detail ?? 1] ?? 700; this.key = 0; this.benched = false;
@@ -89,6 +90,7 @@ class Population {
     this.fl = new Float32Array(n * 3);   // flee velocity from scare(): added to the steering, decays
     this.yaw = new Float32Array(n); this.pitch = new Float32Array(n); this.roll = new Float32Array(n);
     this.yr = new Float32Array(n);       // yaw rate, rad/s
+    this.bend = new Float32Array(n);     // -1..1: how far the body curves into its turn (aBend, swimbend.js)
     this.phase = new Float32Array(n); this.amp = new Float32Array(n).fill(1); this.scale = new Float32Array(n);
     this.gone = new Float32Array(n);   // seconds until a caught animal reappears (0 = present)
     this.arcT = new Float32Array(n).fill(-1); this.arcNext = new Float32Array(n); this.arcBase = new Float32Array(n);
@@ -129,12 +131,12 @@ class Population {
     this.mesh = buildSpeciesMesh(sp, n);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
-    this.swimAttr = this.mesh.geometry.getAttribute('aSwim');
+    this.swimAttr = this.mesh.geometry.getAttribute('aSwim'); this.bendAttr = this.mesh.geometry.getAttribute('aBend');
     // Performance: small fish (detail 0: sardine schools, flying fish) beyond LOD_D of the focus are drawn with a cheaper
     // geometry in a second instanced mesh; write() packs each animal into the near or the far mesh (absent ones into neither).
     if ((sp.detail ?? 1) === 0) {
       const geo = buildSpeciesGeometry(sp, true), swim = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
-      swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim);
+      swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim); this.farBend = bendAttr(n); geo.setAttribute('aBend', this.farBend);
       const fm = new THREE.InstancedMesh(geo, this.mesh.material, n);
       fm.customDepthMaterial = this.mesh.customDepthMaterial; fm.castShadow = this.mesh.castShadow;
       fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fm.frustumCulled = false; fm.name = this.mesh.name + '-far'; fm.count = 0; fm.visible = false;
@@ -152,7 +154,7 @@ class Population {
     const m = this.mesh;
     m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose?.();
     if (this.far) { this.far.removeFromParent(); this.far.geometry.dispose(); this.far.dispose?.(); }
-    this.mesh = this.far = this.swimAttr = this.farSwim = null;
+    this.mesh = this.far = this.swimAttr = this.farSwim = this.bendAttr = this.farBend = null;
     this.present = 0; this.awake = false;
   }
   /** Bytes of GPU buffers this population holds (geometry and instance data), for memory reports. */
@@ -581,11 +583,12 @@ class Population {
     const glide = pod && u > 0.35 && u < 0.9 ? 0.35 : 1;
     this.phase[i] += dt * 6.2832 * W.freq * clamp(0.55 + 0.45 * rel, 0.4, 2);
     this.amp[i] += (clamp(0.75 + 0.3 * (rel - 1) + Math.abs(rate) * 0.5, 0.5, 1.5) * glide - this.amp[i]) * this.k3;
+    this.bend[i] += (clamp(rate / (this.yawMax * 0.65), -1, 1) - this.bend[i]) * this.k3;   // the body curves into the turn
   }
 
   write() {
     if (!this.mesh) return;
-    const sw = this.swimAttr.array;
+    const sw = this.swimAttr.array, bd = this.bendAttr.array;
     if (this.far) return this.writeLod();
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
@@ -594,12 +597,12 @@ class Population {
       _q.setFromEuler(_e);
       _m.compose(_p.set(this.p[k], this.p[k + 1], this.p[k + 2]), _q, _s.setScalar(here ? this.scale[i] : 0));
       this.mesh.setMatrixAt(i, _m);
-      sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i];
+      sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i];
       if (here) { const x = _p.x, y = _p.y, z = _p.z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     }
     this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.swimAttr.needsUpdate = true;
+    this.swimAttr.needsUpdate = true; this.bendAttr.needsUpdate = true;
   }
   // Performance: a sphere around the animals that are present, so the mesh is skipped when the school is behind the camera
   // and in the sun's shadow pass when it is outside the shadow box (the meshes used to be drawn always).
@@ -611,7 +614,7 @@ class Population {
   }
   // Small fish: present animals packed into the near mesh (within LOD_D of the focus) or the far mesh.
   writeLod() {
-    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, D2 = LOD_D * LOD_D;
+    const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, D2 = LOD_D * LOD_D;
     let a = 0, b = 0;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
@@ -622,14 +625,14 @@ class Population {
       _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
       _q.setFromEuler(_e);
       _m.compose(_p.set(x, y, z), _q, _s.setScalar(this.scale[i]));
-      if (isNear) { near.setMatrixAt(a, _m); sw[a * 2] = this.phase[i]; sw[a * 2 + 1] = this.amp[i]; a++; }
-      else { far.setMatrixAt(b, _m); fw[b * 2] = this.phase[i]; fw[b * 2 + 1] = this.amp[i]; b++; }
+      if (isNear) { near.setMatrixAt(a, _m); sw[a * 2] = this.phase[i]; sw[a * 2 + 1] = this.amp[i]; nb[a] = this.bend[i]; a++; }
+      else { far.setMatrixAt(b, _m); fw[b * 2] = this.phase[i]; fw[b * 2 + 1] = this.amp[i]; fb[b] = this.bend[i]; b++; }
     }
     const shown = near.visible;   // update() set it: anyone present
     near.count = a; far.count = b; far.visible = shown && b > 0; near.visible = shown && a > 0;   // no empty draw calls
     this.bound(near, x0, y0, z0, x1, y1, z1); this.bound(far, x0, y0, z0, x1, y1, z1);
     near.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true;
-    this.swimAttr.needsUpdate = this.farSwim.needsUpdate = true;
+    this.swimAttr.needsUpdate = this.farSwim.needsUpdate = this.bendAttr.needsUpdate = this.farBend.needsUpdate = true;
   }
 }
 

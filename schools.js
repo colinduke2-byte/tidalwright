@@ -18,6 +18,7 @@
 // 130 m of the camera and inside the view are simulated; farther balls only make spray. No allocation per frame.
 import * as THREE from 'three';
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
+import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
 import { ZONES, zoneAt, inShape } from './atlas.js';
 
 const TAU = Math.PI * 2;
@@ -58,11 +59,12 @@ class FishPool {
     this.sp = sp; this.cap = cap; this.show = sp.show ?? 1;
     const near = buildSpeciesMesh(sp, cap);
     near.castShadow = false; near.name = 'schools-' + sp.id; near.count = 0; near.visible = false;
-    scene.add(near); this.near = near; this.nSwim = near.geometry.getAttribute('aSwim');
+    scene.add(near); this.near = near; this.nSwim = near.geometry.getAttribute('aSwim'); this.nBend = near.geometry.getAttribute('aBend');
     this.far = null;
     if (withFar) {
       const geo = buildSpeciesGeometry(sp, true), swim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
       swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim);
+      const fbend = bendAttr(cap); geo.setAttribute('aBend', fbend); this.fBend = fbend;
       const far = new THREE.InstancedMesh(geo, near.material, cap);
       far.instanceMatrix.setUsage(THREE.DynamicDrawUsage); far.frustumCulled = false; far.castShadow = false;
       far.name = 'schools-' + sp.id + '-far'; far.count = 0; far.visible = false;
@@ -74,22 +76,22 @@ class FishPool {
   }
   begin() { this.a = 0; this.b = 0; }
   full() { return this.a + this.b >= this.cap; }
-  add(x, y, z, yaw, pitch, scale, phase, amp, near) {
+  add(x, y, z, yaw, pitch, scale, phase, amp, near, bend = 0) {
     if (this.a + this.b >= this.cap) return;
     if (near || !this.far) {
       writeFish(this.near.instanceMatrix.array, this.a * 16, x, y, z, yaw, pitch, scale * this.show);
-      const s = this.nSwim.array; s[this.a * 2] = phase; s[this.a * 2 + 1] = amp; this.a++;
+      const s = this.nSwim.array; s[this.a * 2] = phase; s[this.a * 2 + 1] = amp; this.nBend.array[this.a] = bend; this.a++;
     } else {
       writeFish(this.far.instanceMatrix.array, this.b * 16, x, y, z, yaw, pitch, scale * this.show);
-      const s = this.fSwim.array; s[this.b * 2] = phase; s[this.b * 2 + 1] = amp; this.b++;
+      const s = this.fSwim.array; s[this.b * 2] = phase; s[this.b * 2 + 1] = amp; this.fBend.array[this.b] = bend; this.b++;
     }
   }
   end() {
     const n = this.near; n.count = this.a; n.visible = this.a > 0;
-    if (this.a) { n.instanceMatrix.needsUpdate = true; this.nSwim.needsUpdate = true; }
+    if (this.a) { n.instanceMatrix.needsUpdate = true; this.nSwim.needsUpdate = true; this.nBend.needsUpdate = true; }
     if (this.far) {
       const f = this.far; f.count = this.b; f.visible = this.b > 0;
-      if (this.b) { f.instanceMatrix.needsUpdate = true; this.fSwim.needsUpdate = true; }
+      if (this.b) { f.instanceMatrix.needsUpdate = true; this.fSwim.needsUpdate = true; this.fBend.needsUpdate = true; }
     }
   }
   get tris() { return this.a * this.trisNear + this.b * this.trisFar; }
@@ -263,7 +265,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
         const K = PRED[k], a = r() * TAU, R = b.r + 5 + r() * 4;
         out.push({ k, K, pool, x: b.x + Math.sin(a) * R, y: b.y + K.slot[0] + r() * (K.slot[1] - K.slot[0]), z: b.z + Math.cos(a) * R,
           vx: Math.cos(a) * K.cruise, vy: 0, vz: -Math.sin(a) * K.cruise, mode: 0, t: 2 + r() * 8, ex: 0, ey: 0, ez: 0,
-          R, dy: K.slot[0] + r() * (K.slot[1] - K.slot[0]), dir: r() < 0.5 ? 1 : -1, phase: r() * 50, scale: 0.85 + r() * 0.3, rnd: r() * 100, breach: 0 });
+          R, dy: K.slot[0] + r() * (K.slot[1] - K.slot[0]), dir: r() < 0.5 ? 1 : -1, phase: r() * 50, scale: 0.85 + r() * 0.3, rnd: r() * 100, breach: 0, py: NaN, bend: 0 });
       }
     }
     return out;
@@ -427,7 +429,10 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       if (A.k === 'dolphin' && py > surf && A.y <= surf) spray.burst(A.x, surf, A.z, 14, 2.6, 0.35);
       const hs = Math.hypot(A.vx, A.vz), spd = Math.hypot(hs, A.vy);
       A.phase += dt * (1.2 + spd * 0.5) * TAU;
-      if (draw) A.pool.add(A.x, A.y, A.z, Math.atan2(A.vx, A.vz), clamp(Math.atan2(A.vy, Math.max(hs, 0.1)), -0.9, 0.9), A.scale, A.phase, 0.8 + 0.25 * clamp(spd / K.cruise, 0, 2), true);
+      const yawA = Math.atan2(A.vx, A.vz);   // the hunter curves into its turns (swimbend.js)
+      if (A.py === A.py && dt > 1e-4) { let dw = yawA - A.py; dw -= TAU * Math.round(dw / TAU); A.bend += (clamp(dw / dt / turnRef(A.pool.sp.length), -1, 1) - A.bend) * Math.min(1, dt * 5); }
+      A.py = yawA;
+      if (draw) A.pool.add(A.x, A.y, A.z, yawA, clamp(Math.atan2(A.vy, Math.max(hs, 0.1)), -0.9, 0.9), A.scale, A.phase, 0.8 + 0.25 * clamp(spd / K.cruise, 0, 2), true, A.bend);
     }
     stats.predators += b.actors.length;
   }

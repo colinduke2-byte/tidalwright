@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { ISLANDS, zoneAt } from './atlas.js';
+import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -109,16 +110,17 @@ class Herd {
     this.swim = this.mesh.geometry.getAttribute('aSwim');
     this.m = this.mesh.instanceMatrix.array;
     this.ph = new Float32Array(n); this.amp = new Float32Array(n).fill(1);
+    this.bendAttr = this.mesh.geometry.getAttribute('aBend'); this.bt = new BendTracker(n); this.dt = new Float32Array(n); this.ref = turnRef(sp.length);
     for (let i = 0; i < n; i++) { this.ph[i] = rand() * TAU; writeHidden(this.m, i * 16); }
     scene.add(this.mesh);
   }
-  set(i, x, y, z, yaw, pitch, roll, s = 1) { writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); }
-  hide(i) { writeHidden(this.m, i * 16); }
-  stroke(i, dt, rate = 1) { this.ph[i] = (this.ph[i] + dt * TAU * this.sp.swim.freq * rate) % 6283.1853; }
+  set(i, x, y, z, yaw, pitch, roll, s = 1) { writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); this.bendAttr.array[i] = this.bt.step(i, yaw, this.dt[i], this.ref); }
+  hide(i) { writeHidden(this.m, i * 16); this.bt.reset(i); }
+  stroke(i, dt, rate = 1) { this.dt[i] = dt; this.ph[i] = (this.ph[i] + dt * TAU * this.sp.swim.freq * rate) % 6283.1853; }
   flush() {
     const a = this.swim.array;
     for (let i = 0; i < this.n; i++) { a[i * 2] = this.ph[i]; a[i * 2 + 1] = this.amp[i]; }
-    this.swim.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true;
+    this.swim.needsUpdate = true; this.bendAttr.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true;
   }
   dispose() {
     this.scene.remove(this.mesh);

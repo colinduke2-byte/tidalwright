@@ -32,6 +32,7 @@ import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { ISLANDS, zoneAt } from './atlas.js';
 import * as SEALIFE from './sealife.js';
+import { turnRef } from './swimbend.js';   // the body curves into a turn
 const SITES = SEALIFE.SITES;
 
 const TAU = Math.PI * 2;
@@ -446,7 +447,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   function newShark() {
     return pool.pop() ?? { K: null, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, phase: 0, amp: 1, arch: 0, pec: 0, scale: 1, state: 'patrol', st: 0,
       hx: 0, hz: 0, hr: 20, dir: 1, rad: 14, radOff: 0, yOff: 0, interest: 0, esc: 0, bumps: 0, wary: 0, jabs: 0, nerveT: 0, dispT: 0, leaveT: 0, watchedT: 0, dist: 99, deepX: 0, deepZ: 0,
-      timid: false, slot: 0, huntT: 0, flinch: 0, watched: false, gone: false, facedDowns: 0, vx: 0, vz: 0 };
+      timid: false, slot: 0, huntT: 0, flinch: 0, watched: false, gone: false, facedDowns: 0, vx: 0, vz: 0, pyaw: NaN, bend: 0 };
   }
   const waterOK = (K, x, z) => world.groundAt(x, z) < -(K.minWater + 0.6);
   function spawn(K, px, pz, dist0, ang = null, timid = false) {
@@ -463,7 +464,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     s.K = K; s.x = x; s.z = z; s.yaw = rnd() * TAU; s.pitch = 0; s.roll = 0; s.speed = K.cruise; s.phase = rnd() * TAU; s.amp = 1; s.arch = 0; s.pec = 0;
     s.scale = 0.9 + rnd() * 0.2; s.state = 'patrol'; s.st = 0; s.hx = x; s.hz = z; s.hr = 12 + rnd() * 10; s.dir = rnd() < 0.5 ? -1 : 1; s.rad = 14; s.radOff = 0; s.yOff = (rnd() - 0.5) * 2;
     s.interest = 0; s.esc = 0; s.bumps = 0; s.wary = 0; s.jabs = 0; s.nerveT = 0; s.dispT = 0; s.leaveT = 0; s.watchedT = 0; s.dist = dist0; s.deepX = x; s.deepZ = z;
-    s.timid = timid; s.huntT = 0; s.flinch = 0; s.watched = false; s.gone = false; s.facedDowns = 0; s.slot = 0;
+    s.timid = timid; s.huntT = 0; s.flinch = 0; s.watched = false; s.gone = false; s.facedDowns = 0; s.slot = 0; s.pyaw = NaN; s.bend = 0;
     const g = world.groundAt(x, z);
     s.y = clamp(lerp(K.depth[0], K.depth[1], rnd()), g + 1 + K.L * 0.15, -0.6 - K.L * 0.08);
     let n = 0; for (const o of list) if (o.K === K) { n++; s.slot = Math.max(s.slot, o.slot + 1); }
@@ -835,6 +836,9 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       if (data) {
         const A = mesh.geometry.attributes.aSwim.array, B = mesh.geometry.attributes.aShk.array;
         A[k * 2] = s.phase; A[k * 2 + 1] = s.amp; B[k * 2] = s.arch; B[k * 2 + 1] = s.pec;
+        // the whole body curves into a turn (swimbend.js): the yaw change since the last drawn frame
+        if (s.pyaw === s.pyaw && dt > 1e-4) { let dw = s.yaw - s.pyaw; dw -= TAU * Math.round(dw / TAU); s.bend += (clamp(dw / dt / turnRef(s.K.L), -1, 1) - s.bend) * Math.min(1, dt * 5); }
+        s.pyaw = s.yaw; mesh.geometry.attributes.aBend.array[k] = s.bend;
       } else {
         const A = mesh.geometry.attributes.aPose.array;
         A[k * 4] = s.phase; A[k * 4 + 1] = s.amp; A[k * 4 + 2] = s.arch; A[k * 4 + 3] = s.pec;
@@ -843,7 +847,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     }
     for (const id in meshes) {
       const m = meshes[id]; m.visible = m.count > 0;
-      if (m.visible) { m.instanceMatrix.needsUpdate = true; const a = m.geometry.attributes; if (a.aPose) a.aPose.needsUpdate = true; else { a.aSwim.needsUpdate = true; a.aShk.needsUpdate = true; } }
+      if (m.visible) { m.instanceMatrix.needsUpdate = true; const a = m.geometry.attributes; if (a.aPose) a.aPose.needsUpdate = true; else { a.aSwim.needsUpdate = true; a.aShk.needsUpdate = true; a.aBend.needsUpdate = true; } }
     }
   }
 
