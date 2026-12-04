@@ -22,14 +22,14 @@
 // The look by depth (shared.js toon shader, `SHARED.uw`): sunlight is absorbed with depth, reds first, so the reef is
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 import * as THREE from 'three';
-import { SHARED } from './shared.js';
+import { SHARED, makeToonMaterial } from './shared.js';
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
 
 const VIS = 105;                      // metres until things are lost in the water (clear day, clear zone)
-const SPOT_REACH = 24, SPOT_CONE = Math.cos(0.42);   // dive light: reach in m, outer edge of the cone (24 degrees)
+const SPOT_REACH = 24, SPOT_CONE = Math.cos(0.62);   // dive light: reach in m, outer edge of the cone (about 35 degrees, wide so the soft edge sits well outside the bright core)
 const SNOW_N = 700, BUB_N = 96, RAY_N = 20;
 
 const FOG_GLSL = /* glsl */`
@@ -341,7 +341,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
 
   // ───────────── dive light ─────────────
   const light = {
-    on: q.get('dl') === '1' && q.get('dlon') !== '0', dir: new THREE.Vector3(0, 0, 1), pos: new THREE.Vector3(), k: 0, saidHint: false,
+    on: q.get('dl') === '1' && q.get('dlon') !== '0', dir: new THREE.Vector3(0, 0, 1), pos: new THREE.Vector3(), ref: new THREE.Vector3(0, 0, 1), k: 0, hit: 15, saidHint: false,
     get owned() { return q.get('dl') === '1' || !!state?.g?.upgrades?.diveLight; },
     toggle() {
       if (!light.owned) { player.say?.('You have no dive light yet.'); return false; }
@@ -350,21 +350,79 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       return light.on;
     },
   };
+  // The beam you see in the water: the light scattered by the water along its path, worked out per pixel as an integral along
+  // the view ray through a cone of density that fades smoothly with the angle off the axis (a gaussian, no edge at all), with
+  // the distance from the lamp and where the seabed or the surface soaks it up. The cone mesh is only a bounding shape for
+  // the pixels that need the sum; the density is nearly zero at its border, so no edge shows from any angle.
+  const BEAM_MAX = 0.62, BEAM_CORE = 0.26, BEAM_LEN = 15;   // bounding half angle, the soft core's half angle (rad), reach in m
   const beam = (() => {
-    const geo = new THREE.ConeGeometry(1, 1, 28, 1, true); geo.translate(0, -0.5, 0); geo.rotateX(-Math.PI / 2);   // apex at the origin, opening along +z
-    const u = { uK: { value: 0 }, uCol: U.uSpotCol };
-    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-      vertexShader: /* glsl */`varying float vZ; varying vec3 vN; varying vec3 vV;
-        void main() { vZ = position.z; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: /* glsl */`uniform float uK; uniform vec3 uCol; varying float vZ; varying vec3 vN; varying vec3 vV;
-        void main() { float e = abs(dot(normalize(vN), normalize(vV))); float a = pow(e, 0.7) * pow(1.0 - vZ, 1.6) * smoothstep(0.0, 0.05, vZ); gl_FragColor = vec4(uCol * a * uK, 1.0); }`,
-    }));
+    const geo = new THREE.ConeGeometry(1, 1, 28, 1, false); geo.translate(0, -0.5, 0); geo.rotateX(-Math.PI / 2);   // apex at the origin, opening along +z, capped
+    const u = {
+      uK: { value: 0 }, uCol: U.uSpotCol, uLP: { value: new THREE.Vector3() }, uLD: { value: new THREE.Vector3(0, 0, 1) },
+      uLen: { value: BEAM_LEN }, uHit: { value: BEAM_LEN }, uCos2: { value: Math.cos(BEAM_MAX) ** 2 }, uInvX: { value: 1 / (1 - Math.cos(BEAM_CORE)) },
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false,
+      vertexShader: /* glsl */`varying vec3 vW;
+        void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: /* glsl */`uniform float uK, uLen, uHit, uCos2, uInvX; uniform vec3 uCol, uLP, uLD; varying vec3 vW;
+        float dens(vec3 p) {
+          vec3 d = p - uLP; float t = dot(d, uLD);
+          if (t <= 0.0) return 0.0;
+          float cs = t * inversesqrt(dot(d, d));
+          float prof = exp(-(1.0 - cs) * uInvX * 1.5);                  // smooth gaussian across the beam
+          float ax = (1.0 - smoothstep(uLen * 0.25, uLen, t)) / (1.0 + 0.3 * t);   // thins away from the lamp
+          return prof * ax * smoothstep(0.0, 0.18, t) * (1.0 - smoothstep(uHit - 2.5, uHit + 0.6, t));   // soft start at the lamp, soft end at a surface
+        }
+        void main() {
+          vec3 O = cameraPosition, r = normalize(vW - O), w = O - uLP;
+          float ra = dot(r, uLD), wa = dot(w, uLD), lo = 0.0, hi = 1e4;
+          if (abs(ra) > 1e-5) { float s0 = -wa / ra, s1 = (uLen - wa) / ra; lo = max(0.0, min(s0, s1)); hi = max(s0, s1); }
+          else if (wa < 0.0 || wa > uLen) discard;
+          float qa = ra * ra - uCos2, qb = wa * ra - uCos2 * dot(w, r), qc = wa * wa - uCos2 * dot(w, w), disc = qb * qb - qa * qc;
+          if (abs(qa) > 1e-5) {
+            if (qa < 0.0) { if (disc < 0.0) discard; float sq = sqrt(disc), a = (-qb - sq) / qa, b = (-qb + sq) / qa; lo = max(lo, min(a, b)); hi = min(hi, max(a, b)); }
+            else if (disc >= 0.0) { float sq = sqrt(disc), r1 = (-qb - sq) / qa, r2 = (-qb + sq) / qa; if (ra > 0.0) lo = max(lo, max(r1, r2)); else hi = min(hi, min(r1, r2)); }
+          }
+          if (hi <= lo) discard;
+          float ds = (hi - lo) / 24.0, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), acc = 0.0;
+          for (int i = 0; i < 24; i++) acc += dens(O + r * (lo + (float(i) + j) * ds));
+          gl_FragColor = vec4(uCol * (acc * ds * uK), 1.0);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; mesh.name = 'tw-dive-beam';
     group.add(mesh);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff4d2', fog: false, toneMapped: false }));
-    glow.visible = false; glow.name = 'tw-dive-lamp'; group.add(glow);
-    return { mesh, u, glow };
+    // the lit lens: a small soft glow that always faces the camera (additive, no hard edge)
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: /* glsl */`varying vec2 vU; void main() { vU = position.xy * 2.0; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * modelMatrix[0].x; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: /* glsl */`uniform float uK; varying vec2 vU; void main() { float r2 = dot(vU, vU); float a = exp(-r2 * 5.0) * (1.0 - smoothstep(0.7, 1.0, r2)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * a * uK, 1.0); }`,
+    }));
+    glow.frustumCulled = false; glow.renderOrder = 5; glow.visible = false; glow.name = 'tw-dive-lamp'; glow.scale.setScalar(0.34); group.add(glow);
+    return { mesh, u, glow, mat };
+  })();
+
+  // The head lamp: a lamp on a strap round the forehead, over the mask. It is parented to the mask bone of the diver's rig
+  // (character.js), so it moves with the head in every pose and is hidden with the mask when the diver is out of the water.
+  const lamp = (() => {
+    const rig = player.model?.userData?.rig, host = rig?.mask ?? rig?.head ?? null;
+    const L = { host, lens: new THREE.Object3D(), group: null };
+    L.lens.name = 'tw-dive-lens-point';
+    if (!host) return L;
+    const g = new THREE.Group(); g.name = 'tw-head-lamp';
+    const dark = makeToonMaterial({ color: '#232c33', key: 'headlamp' }), rim = makeToonMaterial({ color: '#c9d2d8', key: 'headlamp-rim' });
+    const lensMat = new THREE.MeshBasicMaterial({ color: '#fff1c8', fog: false, toneMapped: false });
+    const Y = 0.082, RX = 0.118, RZ = 0.128, ZC = -0.006;   // the band: round the forehead above the mask
+    const pts = []; for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; pts.push(new THREE.Vector3(Math.sin(a) * RX, Y, ZC + Math.cos(a) * RZ)); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 20, 0.0065, 5, true), dark));
+    const zf = ZC + RZ;                                    // the front of the band
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.024, 0.038, 12).rotateX(Math.PI / 2), dark); body.position.set(0, Y + 0.004, zf + 0.012); g.add(body);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0225, 0.004, 5, 14), rim); ring.position.set(0, Y + 0.004, zf + 0.031); g.add(ring);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.019, 12), lensMat); lens.position.set(0, Y + 0.004, zf + 0.0325); g.add(lens);
+    L.lens.position.set(0, Y + 0.004, zf + 0.04); g.add(L.lens);
+    host.add(g); L.group = g;
+    return L;
   })();
 
   // ───────────── sound (WebAudio, built on the first click or key) ─────────────
@@ -581,10 +639,14 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
         audio.exhale(low ? 0.25 : 0.55);
       }
       S.lastBubT = st.bubbleT;
-      // a few small ones off the fins when kicking hard
-      const sp = Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z);
-      S.trailT -= dt * (sp > 2.8 ? 1 : 0);
-      if (S.trailT <= 0) { S.trailT = 0.22; if (sp > 2.8) { const fx = Math.sin(player.facing), fz = Math.cos(player.facing); bub.emit(1, pp.x - fx * 1.0, pp.y, pp.z - fz * 1.0, 0.3, 0.5, 0.6); } }
+      // a thin string of small bubbles off the fin tips with each kick while swimming along (alternating feet, quicker when faster)
+      const sp = Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z), rig = player.model?.userData?.rig;
+      S.trailT -= dt * (sp > 0.8 ? 1 : 0);
+      if (S.trailT <= 0 && sp > 0.8 && rig && !paused) {
+        S.trailT = lerp(0.5, 0.2, sstep(0.8, 3.5, sp)); S.finSide = !S.finSide;
+        (S.finSide ? rig.LL.fin : rig.RL.fin).getWorldPosition(_v);
+        bub.emit(sp > 2.5 ? 2 : 1, _v.x, _v.y, _v.z, 0.12, 0.5, 0.6);
+      }
     } else S.lastBubT = 0;
     bub.update(paused ? 0 : dt, t);
 
@@ -605,21 +667,47 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     light.k += (want - light.k) * Math.min(1, dt * 9);
     if (light.k > 0.01) {
       const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
-      const ly = diving && cam ? cam.lookY : 0, lh = Math.sqrt(Math.max(0.05, 1 - ly * ly));
-      light.pos.set(pp.x + fx * 0.95 * lh, pp.y + (diving ? 0.16 + 0.75 * ly : -0.35), pp.z + fz * 0.95 * lh);
-      // it points where the diver looks (the camera's centre ray), settling a moment after the view does
-      if (cam && diving) _v.copy(cam.centreRay.direction); else _v.set(fx, -0.35, fz).normalize();
-      _w.copy(cam && diving ? cam.centreRay.origin : light.pos).addScaledVector(_v, 14).sub(light.pos).normalize();   // converge on what the crosshair is on
+      // the lamp's own reference axis: where the face points, raised 35 degrees (the head of a swimming diver hangs a little
+      // down; the lamp is set to point along the body)
+      let hx = fx, hy = 0, hz = fz;
+      if (lamp.group) {
+        lamp.lens.getWorldPosition(light.pos);             // the lens of the head lamp, wherever the head is
+        const e = lamp.lens.matrixWorld.elements, fl = Math.hypot(e[8], e[9], e[10]) || 1, ul = Math.hypot(e[4], e[5], e[6]) || 1;
+        hx = (e[8] / fl) * 0.819 + (e[4] / ul) * 0.574; hy = (e[9] / fl) * 0.819 + (e[5] / ul) * 0.574; hz = (e[10] / fl) * 0.819 + (e[6] / ul) * 0.574;
+      } else {                                              // no rig to carry it (should not happen): in front of the chest
+        const ly = diving && cam ? cam.lookY : 0, lh = Math.sqrt(Math.max(0.05, 1 - ly * ly));
+        light.pos.set(pp.x + fx * 0.3 * lh, pp.y + (diving ? 0.2 + 0.1 * ly : 0.3), pp.z + fz * 0.3 * lh);
+      }
+      light.ref.set(hx, hy, hz);
+      // it points where the diver looks (the camera's centre ray, converging on the crosshair), settling a moment after the
+      // view does, but never more than 60 degrees off the lamp's axis
+      if (cam && diving) _v.copy(cam.centreRay.direction); else _v.set(hx, hy - 0.25, hz);
+      _w.copy(cam && diving ? cam.centreRay.origin : light.pos).addScaledVector(_v, 14).sub(light.pos).normalize();
+      const dh = _w.x * hx + _w.y * hy + _w.z * hz;
+      if (dh < 0.5) { const k = 0.866 / Math.sqrt(Math.max(1e-6, 1 - dh * dh)); _w.set(hx * 0.5 + (_w.x - hx * dh) * k, hy * 0.5 + (_w.y - hy * dh) * k, hz * 0.5 + (_w.z - hz * dh) * k).normalize(); }
       light.dir.lerp(_w, Math.min(1, dt * 8)).normalize();
       const flick = 1 + 0.015 * Math.sin(t * 31);
       SHARED.spotPos.value.set(light.pos.x, light.pos.y, light.pos.z, SPOT_REACH);
       SHARED.spotDir.value.set(light.dir.x, light.dir.y, light.dir.z, SPOT_CONE);
       SHARED.spotCol.value.set(1.25, 1.12, 0.9).multiplyScalar(light.k * flick);
+      // the beam: where the axis meets the seabed or the surface it is soaked up (softly, in the shader)
+      let hit = BEAM_LEN;
+      if (under) {
+        if (light.dir.y > 0.02 && light.pos.y < 0) hit = Math.min(hit, -light.pos.y / light.dir.y);
+        for (let s = 1.5; s <= BEAM_LEN; s += 1.5) { const px = light.pos.x + light.dir.x * s, pz = light.pos.z + light.dir.z * s; if (light.pos.y + light.dir.y * s < world.groundAt(px, pz)) { hit = Math.min(hit, s - 0.75); break; } }
+      }
+      light.hit += (hit - light.hit) * Math.min(1, dt * 6);
+      const bu = beam.u, vx = camera.position.x - light.pos.x, vy = camera.position.y - light.pos.y, vz = camera.position.z - light.pos.z;
+      const ct = vx * light.dir.x + vy * light.dir.y + vz * light.dir.z, cd2 = vx * vx + vy * vy + vz * vz;
+      const inside = ct > 0 && ct < BEAM_LEN && ct * ct > cd2 * bu.uCos2.value;    // the lens is within the cone: draw its far side instead
+      beam.mat.side = inside ? THREE.BackSide : THREE.FrontSide; beam.mat.depthTest = !inside;
       beam.mesh.visible = under; beam.glow.visible = true;
       beam.mesh.position.copy(light.pos); _v.copy(light.pos).add(light.dir); beam.mesh.lookAt(_v);
-      const len = 11; beam.mesh.scale.set(Math.tan(0.42) * len, Math.tan(0.42) * len, len);
-      beam.u.uK.value = 0.085 * light.k * lerp(1, 0.45, U.uDay.value * Math.exp(-S.depth / 20));   // plainer to see in dark water
-      beam.glow.position.copy(light.pos);
+      beam.mesh.scale.set(Math.tan(BEAM_MAX) * BEAM_LEN, Math.tan(BEAM_MAX) * BEAM_LEN, BEAM_LEN);
+      bu.uLP.value.copy(light.pos); bu.uLD.value.copy(light.dir); bu.uHit.value = light.hit;
+      bu.uK.value = 0.15 * lerp(1, 0.45, U.uDay.value * Math.exp(-S.depth / 20));   // plainer to see in dark water
+      _v.copy(light.pos).addScaledVector(light.dir, 0.02); beam.glow.position.copy(_v);
+      beam.glow.material.uniforms.uK.value = 0.9 * light.k; beam.glow.scale.setScalar(0.3);
     } else if (SHARED.spotPos.value.w !== 0) { SHARED.spotPos.value.w = 0; SHARED.spotCol.value.set(0, 0, 0); beam.mesh.visible = false; beam.glow.visible = false; }
     // a nudge, once, when it gets dark and the light is in the bag
     if (under && light.owned && !light.on && !light.saidHint && (S.depth > 16 || SHARED.night.value > 0.6)) {
@@ -636,7 +724,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     // ---- cost of this module's own meshes this frame
     let calls = 0, tris = 0;
     if (under) { calls += 2; tris += 24 * 12 * 2; if (underside) { calls++; tris += ocean.mesh.geometry.index.count / 3; } if (rays.mesh.visible) { calls++; tris += RAY_N * 2; } }
-    if (bub.pts.visible) calls++; if (lens.mesh.visible) { calls++; tris += 2; } if (beam.mesh.visible) { calls += 2; tris += 56 + 160; }
+    if (bub.pts.visible) calls++; if (lens.mesh.visible) { calls++; tris += 2; } if (beam.mesh.visible) { calls += 2; tris += 84 + 2; } if (lamp.group && lamp.host.visible !== false) { calls += 4; tris += 420; }
     stats.calls = calls; stats.triangles = tris;
   }
 
@@ -644,6 +732,6 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     update, light, audio, stats, group,
     get under() { return S.under; }, get depth() { return S.depth; },
     bubbles: bub.emit,
-    debug: { S, U, lens, rays, snow, bub, beam, backdrop, underside },
+    debug: { S, U, lens, rays, snow, bub, beam, backdrop, underside, lamp },
   };
 }
