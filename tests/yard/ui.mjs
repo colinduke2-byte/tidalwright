@@ -27,8 +27,8 @@ const r = await h.ev(async () => {
 });
 ok('bench stands on the dock', !!r.bench, JSON.stringify(r.bench) + ' dock ' + JSON.stringify(r.dock));
 ok('too poor: refused with the cause', !r.poor.ok && /Not enough money/.test(r.poor.reason), r.poor.reason);
-ok('cannot skip a tier', !r.skip.ok, r.skip.reason);
-ok('buy the cutter', r.buy1.ok && r.money1 === 100000 - 4500, r.buy1.text);
+ok('a boat can be bought out of order (the schooner before the cutter)', r.skip.ok, r.skip.text || r.skip.reason);   // was 'cannot skip a tier': docs/BOATS.md section 4
+ok('buy the cutter', r.buy1.ok && r.money1 === 100000 - 15000 - 4500, r.buy1.text);
 ok('hold grows with the hull', r.hold1 > r.hold0, `${r.hold0} -> ${r.hold1} kg`);
 ok('upgrade levels', r.up.ok && r.up2.ok && !r.up3.ok, `${r.up.text} / ${r.up2.text} / ${r.up3.reason}`);
 ok('paint is paid once', r.look.ok && r.lookAgain.ok && r.lookBack.ok && r.money2 === r.money1 - 600 - 1800 - 200, `money ${r.money2}`);

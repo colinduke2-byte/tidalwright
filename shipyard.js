@@ -16,6 +16,12 @@
 // (handling numbers per hull) and boat.sailPlan (the other sails of a larger rig). The sloop without upgrades leaves
 // both alone, so she sails bit for bit as she always did. Everything is saved in state.g.yard; a save without it is a
 // sloop with the upgrades it already had.
+//
+// Fleet, slots and parts (docs/BOATS.md sections 2 and 4): any boat can be bought at any time. Each owned boat has its own fitted
+// parts, paint and name (Y.fleet[tier]). Y.up / Y.look / Y.paid / Y.name are accessors for the boat being sailed, so the rest of
+// this file reads them as before. A part fits a free slot of its kind (SLOTS, KIND_OF); parts taken off, or left by a boat that is
+// sold, wait in Y.store. Moving a part to another boat costs a little labour (partLabour). A save from before this (one shared
+// set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
 import { RIG, refitBoatModel, drawExtraRig, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF } from './ship.js';
 
@@ -76,6 +82,18 @@ export const UPGRADES = {
     levels: [{ name: 'Crow\'s nest', price: 1600, text: 'On the tallest mast.' }] },
 };
 export const UP_KEYS = Object.keys(UPGRADES);
+// Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
+export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
+export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabin', work: 'Work' };
+export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4]];
+export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
+  rods: 'deck', platform: 'deck', crane: 'deck', lights: 'deck', signal: 'deck', nest: 'deck',
+  bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work' };
+export const slotCap = (tier, kind) => SLOTS[tier][SLOT_KINDS.indexOf(kind)];
+/** The labour fee for fitting a part on a boat: 25 coins and 4% of the part's price. Taking a part off is free. */
+export const partLabour = (k, lv) => 25 + Math.round(UPGRADES[k].levels[lv - 1].price * 0.04);
+/** What a boat sells for: half her price. Her fitted parts go to storage as well. */
+export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 // Each tier's size in metres, for anything she must fit through or under (arches, canals, berths):
 //   mastH  top of the pennant staff above the waterline, upright (add about 0.5 m for a swell)
 //   beam   widest point of the hull          draught  keel below the waterline
@@ -111,19 +129,69 @@ export const LOOKS = {
 export const LOOK_KEYS = Object.keys(LOOKS);
 const CODE = '0123456789abcdefghijklmnopqrstuvwxyz';
 
-export function emptyYard() { return { tier: 0, owned: [0], up: {}, look: {}, paid: {}, name: '' }; }
-/** A saved or received yard record made safe: known keys, levels in range. */
-export function cleanYard(y) {
-  const out = emptyYard();
+const emptyBoat = () => ({ up: {}, look: {}, paid: {}, name: '' });
+// up / look / paid / name read and write the boat being sailed. They are enumerable, so a saved record also carries the sailed
+// boat's set the old way (a build from before the fleet still reads it); the fleet is the truth when it is there.
+function withActive(y) {
+  for (const f of ['up', 'look', 'paid', 'name']) {
+    Object.defineProperty(y, f, { enumerable: true, configurable: true,
+      get() { return (this.fleet[this.tier] || (this.fleet[this.tier] = emptyBoat()))[f]; },
+      set(v) { (this.fleet[this.tier] || (this.fleet[this.tier] = emptyBoat()))[f] = v; } });
+  }
+  return y;
+}
+export function emptyYard() { return withActive({ tier: 0, owned: [0], fleet: { 0: emptyBoat() }, store: [] }); }
+function cleanBoat(y) {
+  const out = emptyBoat();
   if (!y || typeof y !== 'object') return out;
-  out.tier = clamp(y.tier | 0, 0, TIERS.length - 1);
-  out.owned = Array.isArray(y.owned) ? [...new Set([0, ...y.owned.map((v) => v | 0).filter((v) => v > 0 && v < TIERS.length)])] : [0];
-  if (!out.owned.includes(out.tier)) out.owned.push(out.tier);
   for (const k of UP_KEYS) { const v = clamp((y.up && y.up[k]) | 0, 0, UPGRADES[k].levels.length); if (v) out.up[k] = v; }
   for (const k of LOOK_KEYS) { const v = clamp((y.look && y.look[k]) | 0, 0, LOOKS[k].opts.length - 1); if (v) out.look[k] = v; }
   if (y.paid && typeof y.paid === 'object') for (const k of LOOK_KEYS) if (Array.isArray(y.paid[k])) out.paid[k] = y.paid[k].map((v) => v | 0).filter((v) => v > 0 && v < LOOKS[k].opts.length);
   out.name = typeof y.name === 'string' ? cleanName(y.name) : '';
   return out;
+}
+/** A saved or received yard record made safe: known keys, levels in range. A record without a fleet (a save from before boats had
+ *  their own parts, or a boat spec received in co-op) puts its up / look / paid / name on the boat it sails.
+ *  slots = true (loading a save): a boat carrying more parts of a kind than she has slots keeps the first ones and the rest go to
+ *  storage. Left off for other boats (a friend's, a preview), which are only drawn. */
+export function cleanYard(y, slots = false) {
+  if (!y || typeof y !== 'object') y = {};
+  const out = withActive({ tier: 0, owned: [0], fleet: {}, store: [] });
+  out.tier = clamp(y.tier | 0, 0, TIERS.length - 1);
+  out.owned = [...new Set([0, ...(Array.isArray(y.owned) ? y.owned.map((v) => v | 0).filter((v) => v > 0 && v < TIERS.length) : []), out.tier])];
+  const fl = y.fleet && typeof y.fleet === 'object' ? y.fleet : null;
+  for (const t of out.owned) out.fleet[t] = cleanBoat(fl ? fl[t] : t === out.tier ? y : null);
+  if (Array.isArray(y.store)) for (const it of y.store.slice(0, 300)) {
+    const k = it && it.k, lv = it && it.lv | 0;
+    if (UPGRADES[k] && lv >= 1 && lv <= UPGRADES[k].levels.length) out.store.push({ k, lv });
+  }
+  if (slots) for (const t of out.owned) {
+    const b = out.fleet[t], n = {};
+    for (const k of UP_KEYS) {
+      if (!b.up[k]) continue;
+      const kind = KIND_OF[k]; n[kind] = (n[kind] | 0) + 1;
+      if (n[kind] > slotCap(t, kind)) { out.store.push({ k, lv: b.up[k] }); delete b.up[k]; }
+    }
+  }
+  return out;
+}
+/** Slots of one boat of a record: { hull: { used, cap, free, keys }, ... }. */
+export function slotUse(y, tier = y.tier) {
+  const b = y.fleet[tier] || emptyBoat(), out = {};
+  for (const kind of SLOT_KINDS) {
+    const keys = UP_KEYS.filter((k) => KIND_OF[k] === kind && (b.up[k] | 0) > 0), cap = slotCap(tier, kind);
+    out[kind] = { used: keys.length, cap, free: Math.max(0, cap - keys.length), keys };
+  }
+  return out;
+}
+/** Why part k at level lv cannot be fitted to boat `tier` of the record, or '' when it can. A better version of the same part replaces
+ *  the one fitted (which goes to storage); otherwise she needs a free slot of its kind. */
+export function fitProblem(y, tier, k, lv) {
+  const b = y.fleet[tier], kind = KIND_OF[k], cur = b ? b.up[k] | 0 : 0, name = TIERS[tier].name.toLowerCase();
+  if (!b) return `You do not own the ${name}.`;
+  if (cur >= lv) return `The ${name} already has ${UPGRADES[k].levels[cur - 1].name.toLowerCase()}, which is as good or better.`;
+  if (!cur && slotUse(y, tier)[kind].free <= 0) return `The ${name} has no free ${kind} slot: all ${slotCap(tier, kind)} are in use. Take a ${kind} part off first.`;
+  return '';
 }
 export function cleanName(s) { return String(s).replace(/[^\p{L}\p{N} '\-.]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); }
 /** The boat as one short string for co-op: tier, upgrade levels, looks, cloth level, name. */
@@ -241,11 +309,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const aboard = () => player.mode === 'helm' || player.mode === 'crew';
 
   // ───────── the record: mine (saved), and the one that is drawn (the host's while I am a guest) ─────────
-  let Y = cleanYard(state.g.yard); state.g.yard = Y;
+  let Y = cleanYard(state.g.yard, true); state.g.yard = Y;
   let forced = null;
   let setDeck = null;   // crew.js: the walkable deck of the hull that is drawn
   let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
-  state.on('load', () => { Y = cleanYard(state.g.yard); state.g.yard = Y; if (isOpen) render(); });
+  state.on('load', () => { Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (isOpen) render(); });
   const cloth = () => state.upgradeLevel('sails');
   const up = (k) => S.up[k] | 0;                         // level of an upgrade on the boat that is drawn
 
@@ -440,6 +508,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       for (let i = 0; i < hits.length && blips.length < 24; i++) { const h = hits[i]; if (h.y > -0.3) continue; blips.push(h.y, h.weight); if (!top || h.weight > top.weight) top = h; }
     }
     sonarF.textContent = up('sonar') < 2 ? '' : top ? `${blips.length / 2} fish. Biggest: ${String(top.species.name).toLowerCase()}, about ${top.weight >= 10 ? Math.round(top.weight) : top.weight.toFixed(1)} kg at ${Math.round(-top.y)} m.` : 'No fish under the boat.';
+    hud.sonar.dataset.fish = top ? '1' : '';   // hud.js: off the helm the sounder shows only while it has fish to report
     const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(sonarCv.clientWidth * dpr), H = Math.round(sonarCv.clientHeight * dpr);
     if (!W || !H) return;
     if (sonarCv.width !== W || sonarCv.height !== H) { sonarCv.width = W; sonarCv.height = H; }
@@ -491,7 +560,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   import('./shared.js').then((m) => { shared = m.SHARED; }).catch(() => {});
   function update(dt, t) {
     clockT = t ?? clockT + dt;
-    if (state.g.yard !== Y) { Y = cleanYard(state.g.yard); state.g.yard = Y; }   // a new game or a loaded one
+    if (state.g.yard !== Y) { Y = cleanYard(state.g.yard, true); state.g.yard = Y; }   // a new game or a loaded one
     // which boat is drawn: mine, or the host's while I crew for a friend
     const m = mode();
     let rec = Y, cl = cloth();
@@ -548,19 +617,57 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (price) { state.g.money -= price; state.emit('money', state.g.money); }
     return { ok: true };
   }
+  let pendingSell = -1;   // the boat whose Sell button was pressed once (it asks again before selling)
   const done = () => { state.emit('change'); state.save(); };
+  const boatName = (t) => { const n = (Y.fleet[t] || {}).name; return `${TIERS[t].name.toLowerCase()}${n ? ` ${n}` : ''}`; };
   function buyTier(i) {
-    if (Y.owned.includes(i)) { const b = blocked(); if (b) return { ok: false, reason: b }; Y.tier = i; done(); return { ok: true, text: `You are sailing the ${TIERS[i].name.toLowerCase()}.` }; }
-    if (!Y.owned.includes(i - 1)) return { ok: false, reason: `Buy the ${TIERS[i - 1].name.toLowerCase()} first.` };
+    if (!Number.isInteger(i) || i < 0 || i >= TIERS.length) return { ok: false, reason: 'There is no such boat.' };
+    if (Y.owned.includes(i)) { const b = blocked(); if (b) return { ok: false, reason: b }; Y.tier = i; pendingSell = -1; done(); return { ok: true, text: `You are sailing the ${boatName(i)}.` }; }
     const r = pay(TIERS[i].price, `the ${TIERS[i].name.toLowerCase()}`); if (!r.ok) return r;
-    Y.owned.push(i); Y.tier = i; done();
-    return { ok: true, text: `She is yours: the ${TIERS[i].name.toLowerCase()}. Your upgrades were moved across.` };
+    Y.owned.push(i); Y.fleet[i] = emptyBoat(); Y.tier = i; pendingSell = -1; done();
+    return { ok: true, text: `She is yours: the ${TIERS[i].name.toLowerCase()}. She has no parts yet. Buy some, or move them from your other boats in the Fitting tab.` };
   }
   function buyUp(k) {
     const U = UPGRADES[k], lv = Y.up[k] | 0; if (!U || lv >= U.levels.length) return { ok: false, reason: 'Already at the best one.' };
+    const b = blocked(); if (b) return { ok: false, reason: b };
+    const why = fitProblem(Y, Y.tier, k, lv + 1); if (why) return { ok: false, reason: why };
     const r = pay(U.levels[lv].price, U.levels[lv].name.toLowerCase()); if (!r.ok) return r;
     Y.up[k] = lv + 1; done();
     return { ok: true, text: `Fitted: ${U.levels[lv].name.toLowerCase()}.` };
+  }
+  /** Move part k between my boats and the storage shed. from / to: a boat's tier index, or 'store' (then lv says which stored part).
+   *  Taking a part off is free; fitting it costs partLabour. A better part replaces a worse one of the same kind, which goes to storage. */
+  function movePart(k, from, to, lv = 0) {
+    const U = UPGRADES[k]; if (!U) return { ok: false, reason: 'There is no such part.' };
+    const b = blocked(); if (b) return { ok: false, reason: b };
+    const num = (v) => (v === 'store' ? v : Number.isInteger(+v) && v !== '' && v !== null ? +v : NaN);
+    from = num(from); to = num(to);
+    const okEnd = (v) => v === 'store' || Y.owned.includes(v);
+    if (!okEnd(from) || !okEnd(to)) return { ok: false, reason: 'You can only move parts between your own boats and the storage shed.' };
+    if (from === to) return { ok: false, reason: from === 'store' ? 'It is already in storage.' : `It is already on the ${boatName(from)}.` };
+    let si = -1;
+    if (from === 'store') { si = Y.store.findIndex((p) => p.k === k && p.lv === (lv | 0)); if (si < 0) return { ok: false, reason: `There is no ${U.name.toLowerCase()} like that in storage.` }; lv = Y.store[si].lv; }
+    else { lv = Y.fleet[from].up[k] | 0; if (!lv) return { ok: false, reason: `The ${boatName(from)} has no ${U.name.toLowerCase()} fitted.` }; }
+    const pname = U.levels[lv - 1].name.toLowerCase();
+    const take = () => { if (from === 'store') Y.store.splice(si, 1); else delete Y.fleet[from].up[k]; };
+    if (to === 'store') { take(); Y.store.push({ k, lv }); pendingSell = -1; done(); return { ok: true, text: `Took the ${pname} off the ${boatName(from)}. It is in storage and costs nothing.` }; }
+    const why = fitProblem(Y, to, k, lv); if (why) return { ok: false, reason: why };
+    const fee = partLabour(k, lv), r = pay(fee, `the labour to fit the ${pname}`); if (!r.ok) return r;
+    const old = Y.fleet[to].up[k] | 0;
+    take(); if (old) Y.store.push({ k, lv: old }); Y.fleet[to].up[k] = lv; pendingSell = -1; done();
+    return { ok: true, text: `Fitted the ${pname} to the ${boatName(to)} for ${fee} coins of labour.${old ? ` Her old ${U.levels[old - 1].name.toLowerCase()} is in storage.` : ''}` };
+  }
+  /** Sell a boat I am not sailing: half her price back, and every part fitted to her goes to storage. The starter sloop stays. */
+  function sellBoat(i) {
+    const b = blocked(); if (b) return { ok: false, reason: b };
+    if (!Y.owned.includes(i)) return { ok: false, reason: 'You do not own that boat.' };
+    if (i === 0) return { ok: false, reason: 'The sloop is the boat you started with and is not for sale.' };
+    if (i === Y.tier) return { ok: false, reason: `You are sailing the ${boatName(i)}. Sail another boat first, then sell her.` };
+    const parts = Object.keys(Y.fleet[i].up).filter((k) => Y.fleet[i].up[k] > 0), val = sellPrice(i), nm = boatName(i);
+    for (const k of parts) Y.store.push({ k, lv: Y.fleet[i].up[k] });
+    delete Y.fleet[i]; Y.owned = Y.owned.filter((t) => t !== i); pendingSell = -1;
+    state.g.money += val; state.emit('money', state.g.money); done();
+    return { ok: true, text: `Sold the ${nm} for ${val.toLocaleString('en-US')} coins.${parts.length ? ` Her ${parts.length} ${parts.length > 1 ? 'parts are' : 'part is'} in storage.` : ''}` };
   }
   function setLook(k, i) {
     const Lk = LOOKS[k]; if (!Lk || !(i >= 0 && i < Lk.opts.length)) return { ok: false, reason: 'No such paint.' };
@@ -605,7 +712,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const typing = e.target && e.target.tagName === 'INPUT';
     if (e.code === 'Escape' || (e.code === 'KeyE' && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
     else if (typing) { if (e.code === 'Enter') act('rename', {}); }
-    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { tab = ['boats', 'upgrades', 'paint'][+e.code.slice(5) - 1]; note = ''; render(); e.preventDefault(); }
+    else if (e.target && e.target.tagName === 'SELECT' && /^Arrow(Up|Down)$/.test(e.code)) { /* the list changes its own choice */ }
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
       const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
       if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();
@@ -626,13 +734,15 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   function act(a, d) {
     let r = null;
     if (a === 'close') return close();
-    if (a === 'tab') { tab = d.tab; note = ''; return render(); }
+    if (a === 'tab') { tab = d.tab; note = ''; pendingSell = -1; return render(); }
     if (a === 'tier') r = buyTier(+d.i);
     else if (a === 'up') r = buyUp(d.k);
+    else if (a === 'move') r = movePart(d.k, d.from, panel.querySelector(`select[data-sel="${CSS.escape(d.sel)}"]`)?.value ?? 'store', +d.lv || 0);
+    else if (a === 'sell') { if (pendingSell === +d.i) r = sellBoat(+d.i); else { pendingSell = +d.i; r = { ok: true, text: `Selling the ${boatName(+d.i)} returns ${sellPrice(+d.i).toLocaleString('en-US')} coins and puts her parts in storage. Press Sell again to confirm.` }; } }
     else if (a === 'look') r = setLook(d.k, +d.i);
     else if (a === 'rename') r = rename(panel.querySelector('.twy-nameinput')?.value ?? '');
     else if (a === 'base') { const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
-    if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; }
+    if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; if (a !== 'sell') pendingSell = -1; }
     render();
   }
   // one line of the before / after table. better: +1 when a larger number is better, -1 when a smaller one is.
@@ -643,23 +753,26 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const holdOf = (tier) => Math.round(baseStat('holdKg') * TIERS[tier].holdK);
   function renderBoats() {
     const cur = TIERS[Y.tier], cs = cur.stats;
-    let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. Every upgrade you own moves to the new boat.</p><div class="twy-cards">`;
+    let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. Buy any boat whenever you can afford her. Each boat keeps her own parts, paint and name; move parts between boats in the Fitting tab.</p><div class="twy-cards">`;
     TIERS.forEach((T, i) => {
-      const own = Y.owned.includes(i), here = i === Y.tier, can = !own && Y.owned.includes(i - 1) && state.g.money >= T.price, s = T.stats, G = RIG[i];
+      const own = Y.owned.includes(i), here = i === Y.tier, can = !own && state.g.money >= T.price, s = T.stats, G = RIG[i];
       const nSails = G.masts.length + G.heads.length;
       const table = here ? `<table class="twy-stats"><tr><th>Top speed in a fresh breeze</th><td>${s.speed.toFixed(1)} knots</td></tr><tr><th>Fish hold</th><td>${holdOf(i)} kg</td></tr><tr><th>Deck to walk</th><td>${T.lengthM} metres</td></tr>
           <tr><th>Heel in a strong wind</th><td>${s.heel} degrees</td></tr><tr><th>Half turn</th><td>${s.turn.toFixed(1)} seconds</td></tr><tr><th>Up to speed from rest</th><td>${s.accel.toFixed(1)} seconds</td></tr><tr><th>Sails to trim</th><td>${nSails}</td></tr></table>`
         : `<table class="twy-stats"><tr class="hd"><th></th><td>Now</td><td>${esc(T.name)}</td></tr>${statRow('Top speed in a fresh breeze', cs.speed, s.speed, 'knots', 1, 1)}${statRow('Fish hold', holdOf(Y.tier), holdOf(i), 'kg')}
           ${statRow('Deck to walk', cur.lengthM, T.lengthM, 'metres', 1, 1)}${statRow('Heel in a strong wind', cs.heel, s.heel, 'degrees', -1)}${statRow('Half turn', cs.turn, s.turn, 'seconds', -1, 1)}${statRow('Up to speed from rest', cs.accel, s.accel, 'seconds', -1, 1)}
           ${statRow('Sails to trim', RIG[Y.tier].masts.length + RIG[Y.tier].heads.length, nSails, '')}</table>`;
-      const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>`
+      const sc = own ? slotUse(Y, i) : null, nm = own ? Y.fleet[i].name : '';
+      const slotLine = `<p class="twy-slotline">Slots: ${SLOT_KINDS.map((kd) => `${SLOT_NAMES[kd].toLowerCase()} ${sc ? `${sc[kd].used} of ${slotCap(i, kd)} used` : slotCap(i, kd)}`).join(', ')}.</p>`;
+      const sellBtn = own && i && !here ? `<button data-act="sell" data-i="${i}" data-key="s${i}">${pendingSell === i ? 'Confirm sale for' : 'Sell for'} <small>${sellPrice(i).toLocaleString('en-US')}</small></button>` : '';
+      const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<div class="twy-btns"><button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>${sellBtn}</div>`
         : `<div class="twy-price${can ? '' : ' dim'}">${T.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="tier" data-i="${i}" data-key="t${i}">Buy</button>`;
-      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}</b><small>${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} sails</small></div>${btn}</div><p>${esc(T.text)}</p>${table}</div>`;
+      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}${nm ? ` <em>${esc(nm)}</em>` : ''}</b><small>${own && !here ? 'Yours. ' : ''}${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} sails</small></div>${btn}</div><p>${esc(T.text)}</p>${slotLine}${table}</div>`;
     });
     return h + '</div>';
   }
   function renderUpgrades() {
-    let h = '<p class="twy-lead">Everything here is bolted to the boat: you can see it on deck, and it moves with you to a bigger boat.</p><div class="twy-cards two">';
+    let h = `<p class="twy-lead">Parts are bolted to the boat you sail (the ${esc(boatName(Y.tier))}) and you can see them on deck. Each takes one free slot of its kind. They stay with this boat until you move them in the Fitting tab.</p>${slotMeter(Y.tier)}<div class="twy-cards two">`;
     for (const [k, label, stat, unit] of [['sails', 'Sail drive', 'sailDrive', 'pct'], ['hold', 'Fish hold', 'holdKg', 'kg']]) {
       const U = state.UPGRADES[k], lv = state.upgradeLevel(k), nx = state.nextUpgrade(k), can = nx && state.g.money >= nx.price;
       const val = (v) => (unit === 'pct' ? `${Math.round(v * 100)}%` : `${v} kg`);
@@ -669,12 +782,43 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
         <p>${label} ${val(at(lv))}${nx ? ` &rarr; <b class="up">${val(at(nx.level))}</b> with ${esc(nx.name.toLowerCase())}.` : '.'}</p></div>`;
     }
     for (const k of UP_KEYS) {
-      const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv], can = nx && state.g.money >= nx.price;
-      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small>${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}${U.levels.length > 1 ? `, level ${lv} of ${U.levels.length}` : ''}</small></div>
+      const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv], can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
+      const stored = Y.store.filter((q) => q.k === k).length;
+      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}${U.levels.length > 1 && lv ? `, level ${lv} of ${U.levels.length}` : ''}</small></div>
         ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : '<div class="twy-tag">Fitted</div>'}</div>
-        <p>${esc(U.does)}${nx ? `<br><span>Next: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}</p></div>`;
+        <p>${esc(U.does)}${nx ? `<br><span>Next: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
     }
     return h + '</div>';
+  }
+  /** The slots of one boat: a row per kind with a pip for each slot (filled = used) and the count in words. */
+  function slotMeter(t) {
+    const u = slotUse(Y, t);
+    return `<div class="twy-slots" role="list" aria-label="Slots on the ${esc(boatName(t))}">${SLOT_KINDS.map((kd) => { const q = u[kd];
+      return `<div class="twy-slot${q.free ? '' : ' full'}" role="listitem" aria-label="${SLOT_NAMES[kd]}: ${q.used} of ${q.cap} used, ${q.free} free"><span>${SLOT_NAMES[kd]}</span><span class="pips" aria-hidden="true">${Array.from({ length: q.cap }, (_, n) => `<i${n < q.used ? ' class="on"' : ''}></i>`).join('')}</span><small>${q.used} of ${q.cap} used</small></div>`; }).join('')}</div>`;
+  }
+  /** One part with a destination list and a Move or Fit button. from: a tier index or 'store'. */
+  function partRow(k, lv, from) {
+    const U = UPGRADES[k], kind = KIND_OF[k], sel = `${from}-${k}-${lv}`;
+    const dests = [];
+    if (from !== 'store') dests.push(['store', 'Storage, free']);
+    for (const t of Y.owned) { if (t === from) continue; const why = fitProblem(Y, t, k, lv); dests.push([t, `${TIERS[t].name}${Y.fleet[t].name ? ` ${Y.fleet[t].name}` : ''}, ${why ? (Y.fleet[t].up[k] ? 'has as good' : `no free ${kind} slot`) : `${partLabour(k, lv)} coins`}`, !!why]); }
+    const first = dests.findIndex((d) => !d[2]);
+    const opts = dests.map((d, n) => `<option value="${d[0]}"${d[2] ? ' disabled' : ''}${n === first ? ' selected' : ''}>${esc(d[1])}</option>`).join('');
+    return `<div class="twy-part"><div class="nm"><b>${esc(U.levels[lv - 1].name)}</b><small>${SLOT_NAMES[kind]} slot, ${esc(U.name.toLowerCase())}</small></div>
+      <select data-sel="${sel}" aria-label="Move ${esc(U.levels[lv - 1].name.toLowerCase())} to" data-key="sel-${sel}">${opts}</select>
+      <button data-act="move" data-k="${k}" data-from="${from}" data-lv="${lv}" data-sel="${sel}" data-key="mv-${sel}"${first < 0 ? ' disabled' : ''}>${from === 'store' ? 'Fit' : 'Move'}</button></div>`;
+  }
+  function renderFitting() {
+    let h = `<p class="twy-lead">Move parts between your boats. Taking a part off is free and puts it in storage; fitting it to a boat costs a small labour fee (25 coins and 4% of what the part cost). A part you paid for is never lost.</p><div class="twy-cards">`;
+    const order = [Y.tier, ...Y.owned.filter((t) => t !== Y.tier)];
+    for (const t of order) {
+      const b = Y.fleet[t], keys = UP_KEYS.filter((k) => b.up[k] > 0);
+      h += `<div class="twy-card${t === Y.tier ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(TIERS[t].name)}${b.name ? ` <em>${esc(b.name)}</em>` : ''}</b><small>${keys.length} ${keys.length === 1 ? 'part' : 'parts'} fitted</small></div>${t === Y.tier ? '<div class="twy-tag">Your boat</div>' : ''}</div>
+        ${slotMeter(t)}${keys.length ? keys.map((k) => partRow(k, b.up[k], t)).join('') : '<p>Nothing fitted.</p>'}</div>`;
+    }
+    h += `<div class="twy-card"><div class="twy-cardhead"><div><b>Storage</b><small>${Y.store.length} ${Y.store.length === 1 ? 'part' : 'parts'} waiting</small></div></div>`;
+    h += Y.store.length ? Y.store.map((q) => partRow(q.k, q.lv, 'store')).join('') : '<p>Nothing in storage. Parts you take off, and parts from a boat you sell, wait here.</p>';
+    return h + '</div></div>';
   }
   function renderPaint() {
     let h = `<p class="twy-lead">Paint and flags change how she looks, not how she sails. You pay for a colour once and can switch back to it for free.</p>
@@ -694,13 +838,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   function render() {
     const focusKey = document.activeElement?.dataset?.key, sel = document.activeElement?.tagName === 'INPUT' ? document.activeElement.value : null;
     const scroll = panel.querySelector('.twy-body')?.scrollTop ?? 0;
-    const tabs = [['boats', 'Boats'], ['upgrades', 'Upgrades'], ['paint', 'Paint and flags']];
+    const tabs = [['boats', 'Boats'], ['upgrades', 'Upgrades'], ['fitting', 'Fitting'], ['paint', 'Paint<span class="wide"> and flags</span>']];
     const b = blocked();
     panel.innerHTML = `<div class="twy-head"><div><b>Shipyard</b><span>${esc(TIERS[Y.tier].name)}${Y.name ? `, ${esc(Y.name)}` : ''}</span></div>
       <div class="twy-money">${state.g.money.toLocaleString('en-US')} coins</div><button class="twy-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
       <div class="twy-tabs" role="tablist">${tabs.map(([k, n], i) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="tab-${k}"><kbd>${i + 1}</kbd>${n}</button>`).join('')}</div>
       ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}
-      <div class="twy-body">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : renderPaint()}</div>
+      <div class="twy-body">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : tab === 'fitting' ? renderFitting() : renderPaint()}</div>
       ${note ? `<div class="twy-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
     const body = panel.querySelector('.twy-body'); if (body) body.scrollTop = scroll;
     if (focusKey) { const f = panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { f.focus({ preventScroll: true }); if (sel !== null && f.tagName === 'INPUT') f.value = sel; } }
@@ -713,7 +857,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     wire: () => encodeYard(Y, cloth()),
     /** Draw another boat for a while (null = back to mine). Tests and previews; update() does the co-op one itself. */
     preview(rec) { forced = rec ? Object.assign(cleanYard(rec), { cloth: rec.cloth | 0 }) : null; update(0, clockT); },
-    buyTier, buyUp, setLook, rename, selectSail, toggleVane, fireSignal, sleepAboard,
+    buyTier, buyUp, movePart, sellBoat, setLook, rename,
+    slots: (tier = Y.tier) => slotUse(Y, tier), selectSail, toggleVane, fireSignal, sleepAboard,
     /** Salvage hook (wrecks.js): can the crane bring kg aboard right now? { ok, text }. */
     craneLift(kg = 0) {
       if (!Y.up.crane || S !== Y) return { ok: false, text: 'No salvage crane aboard. The shipyard fits one.' };
@@ -812,6 +957,24 @@ function injectCss() {
 .twy-nameinput{font:inherit;color:#eaf7ff;background:rgba(0,0,0,.25);border:1px solid rgba(190,230,255,.3);border-radius:.5em;padding:.4em .6em;width:11em}
 .twy-nameinput:focus-visible{outline:.15em solid #ffd27a}
 .twy-note{margin:0 1em .8em;padding:.5em .75em;border-radius:.5em;background:rgba(156,240,180,.14);color:#c9f7d6}.twy-note.bad{background:rgba(255,140,110,.16);color:#ffcbbb;margin-top:.7em}
+.twy-card b em{font-style:normal;color:#ffd27a;font-weight:500;margin-left:.3em}
+.twy-btns{display:flex;flex-wrap:wrap;gap:.4em;justify-content:flex-end}.twy-btns button small{color:#ffd27a;margin-left:.2em}
+.twy-slotline{font-size:.88em!important;color:#a9cbe0!important}
+.twy-kind{display:inline-block;margin-right:.4em;padding:0 .45em;border-radius:.4em;background:rgba(190,230,255,.14);color:#c9e0ee;font-size:.92em}
+.twy-bad{color:#ffb9a3!important}.twy-stored{color:#9cf0b4!important}
+.twy-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45em;margin:.1em 0 .9em}
+.twy-card .twy-slots{grid-template-columns:repeat(5,minmax(0,1fr));margin:.6em 0 .5em;gap:.3em}
+.twy-slot{display:flex;flex-direction:column;gap:.15em;padding:.4em .5em;border-radius:.5em;background:rgba(0,0,0,.2);min-width:0}
+.twy-slot>span:first-child{font-size:.88em;color:#eaf7ff}.twy-slot small{color:#a9cbe0;font-size:.8em;line-height:1.2}
+.twy-slot .pips{display:flex;flex-wrap:wrap;gap:.2em}.twy-slot .pips i{width:.7em;height:.7em;border-radius:50%;border:1px solid rgba(190,230,255,.6);display:block}
+.twy-slot .pips i.on{background:#9cf0b4;border-color:#9cf0b4}.twy-slot.full .pips i.on{background:#ffd27a;border-color:#ffd27a}.twy-slot.full small{color:#ffd27a}
+@media (max-width:760px){.twy-slots,.twy-card .twy-slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.twy-part{display:flex;flex-wrap:wrap;align-items:center;gap:.45em .6em;padding:.45em 0;border-top:1px solid rgba(190,230,255,.1)}
+.twy-part .nm{flex:1 1 9em;min-width:0}.twy-part .nm b{display:block;font-size:.95em}.twy-part .nm small{color:#a9cbe0;font-size:.82em}
+.twy-part select{font:inherit;font-size:.9em;color:#eaf7ff;background:rgba(0,0,0,.3);border:1px solid rgba(190,230,255,.3);border-radius:.5em;padding:.3em .4em;max-width:100%;flex:1 1 10em;min-width:0}
+.twy-part select:focus-visible{outline:.15em solid #ffd27a}.twy-part select option{background:#0a2236;color:#eaf7ff}
+.twy-panel button:disabled{opacity:.45;cursor:default}
+@media (max-width:520px){.twy-tabs{gap:.25em;padding-left:.6em;padding-right:.6em}.twy-tabs button{padding:.4em .55em}.twy-tabs kbd{display:none}.twy-tabs .wide{display:none}}
 .twy-hud{position:fixed;right:max(16px,env(safe-area-inset-right));top:calc(192px + env(safe-area-inset-top,0px));z-index:9;display:flex;flex-direction:column;align-items:flex-end;gap:.5em;pointer-events:none;
   font:clamp(12.5px,calc(.55vmin + 7px),26px)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eaf7ff}
 .twy-chip{background:rgba(8,30,46,.72);border-radius:.7em;padding:.5em .75em;max-width:24em;backdrop-filter:blur(4px);color:#c9e0ee;text-align:right}.twy-chip b{color:#eaf7ff}

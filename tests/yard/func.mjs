@@ -51,6 +51,8 @@ const r = await h.ev(async () => {
   o.craneNone = yard.craneLift(200); buy('crane'); o.craneSailing = yard.craneLift(200); o.craneHeavy = yard.craneLift(5000); o.craneMax = yard.craneMaxKg();
   // signal
   buy('signal'); press('KeyB'); o.flares = yard.debug.flares.filter((f) => f.t > 0).length;
+  // the schooner has four deck slots (docs/BOATS.md): the rod holders and the crow's nest are tested, so take them off (free) to make room for the lanterns and the platform
+  atDock(() => { yard.movePart('rods', yard.record.tier, 'store'); yard.movePart('nest', yard.record.tier, 'store'); });
   // lanterns: light in lamp slot 5 at night
   const { SHARED } = await import('./shared.js');
   buy('lights'); state.g.time = 23 / 24 * 1200; tw.advance(4); o.lampNight = +SHARED.lampPos.value[5].w.toFixed(1);
