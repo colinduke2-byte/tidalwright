@@ -75,6 +75,30 @@ the schooners' aftmost sail touching its lower shrouds when deeply reefed on a b
 ocean.js near the luff); the shallow and deep seabed seam (seabed shading); wake and lantern glow on the water.
 
 ## Phase 5: the showcase (Demo 5)
+**Status, 4 December (Demo 5 so far, on main and in the demo link).**
+- Done:
+  - horizon, sky and real stars, star charts, the sextant fix and the starlit voyage;
+  - the dive light;
+  - bow spray, the filmic grade with gentle bloom, deeper clouds, and underwater light shafts;
+  - wet sand and tide pools, island animals, townsfolk at night, and the Gullhaven lookout trail;
+  - rowing in the mangroves, buying any boat and owning several, and fleet-wide paint;
+  - spearfishing: release undersize fish, fish hiding behind coral heads, octopus ink;
+  - the interface pass (display, bag and journal in one style);
+  - the sound review, original music with found discs, and boat sounds.
+- Built on branches, held for checks:
+  - the seaway (riding real waves and gusts);
+  - the classic gaff three-master;
+  - customising;
+  - the wet line and hull foam;
+  - crew stations with sail sync;
+  - the dinghy and flats skiff;
+  - walk-in cabins.
+- Not started:
+  - the swimming overhaul;
+  - reflections of islands and boats;
+  - soft shadows to the horizon;
+  - light damage and repair kits.
+
 The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
 Interface pass (player's pick): redesign the on-screen display, menus, journal and inventory in one consistent style.
 Today four or five panels stack on the right (sounder, sail info, lookout, coins); bring them into a clean layout that
