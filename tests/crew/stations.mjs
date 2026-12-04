@@ -64,6 +64,7 @@ ok('guest sees the schooner\'s stations', JSON.stringify(b.st) === JSON.stringif
 
 // ───────── 1. per-sail sync: the host works every sheet and reef; the guest's picture is recorded each step ─────────
 const rec = [];
+if (only !== 'stations') {   // (argument 'stations' skips this part)
 const plan = (p, fn, arg) => ev(p, fn, arg);
 await adv(2, (k, o) => rec.push(o));
 await plan(A, () => { __tw.boat.plan.groups[0].off = 0.35; });                 // foresail eased well out
@@ -101,6 +102,7 @@ await adv(4, (k, o) => rec.push(o));
   ok('per-sail sync: every reef the same', reefMiss === 0, `${reefMiss}/${cnt}`);
   const endH = host[n - 1], endG = gst[n - 1];
   ok('at rest the guest shows the host\'s reefs: main ' + endH.reef + ', groups ' + endH.g.map((x) => x[1]).join(','), endG.reef === endH.reef && endG.g.every((x, i) => x[1] === endH.g[i][1]), { host: endH.g, guest: endG.g });
+}
 }
 if (only === 'sync') { console.log('console errors:', errs.length, errs.slice(0, 6)); await browser.close(); process.exit(fails ? 1 : 0); }
 
