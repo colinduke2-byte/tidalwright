@@ -1266,6 +1266,22 @@ export function createAnimator(rig) {
       }
     } else if (seated) {
       if (S.mode === 'helm' && S.tiller) { if ((S.tillerSide ?? -1) > 0) { gL.copy(S.tiller); wantL = 1; world = 1; } else { gR.copy(S.tiller); wantR = 1; world = 2; } }
+    } else if (tool === 'spear' && S.gun) {    // a speargun: always in the hand, held like a gun (see player.js GS)
+      const G = S.gun, rc = G.recoil ?? 0;
+      P.gR = 1; wantR = 1;
+      if (G.aim) {
+        // raised to the eye: the arm out straight along the aim, the grip just under and inside the eye line
+        rig.R.sh.getWorldPosition(gR); v2.set(1, 0, 0).applyQuaternion(rig.chest.getWorldQuaternion(qP));   // (chest x: toward the left)
+        gR.addScaledVector(v2, 0.09).addScaledVector(G.dir, 0.53 - 0.07 * rc); gR.y += (water ? 0.1 : 0.17) + 0.03 * rc;
+        rig.chest.worldToLocal(gR); act = 'aim'; brow = -0.8; lid = 0.8;   // (gR in chest space, so the raise blends in)
+        if (!water) { P.lLx -= 0.12; P.lRx += 0.1; P.kR += 0.12; P.kL += 0.08; P.chX -= 0.04; }   // a braced stance
+        P.aLx = lerp(P.aLx, water ? -0.3 : 0.1, 0.6); P.eL = lerp(P.eL, -0.4, 0.6);
+      } else if ((G.load ?? -1) >= 0) {   // loading: the butt against the belly, the other hand on the band (or pushing the shaft)
+        if (water) gR.set(-0.1, 0.36, 0.3); else gR.set(-0.1, 0.0, 0.3);
+        act = 'load'; P.chX += water ? 0 : 0.1; P.nkX += 0.25;
+      } else if (water) gR.set(-0.19, 0.8, 0.13);   // carried ahead along the body
+      else gR.set(-0.24, 0.03 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.24 - 0.05 * Math.sin(st.ph) * st.mb);   // in one hand, forward and down
+      if (G.leftOn) { gL.copy(G.left); world |= 1; wantL = 1; P.gL = 1; }
     } else if (tool === 'spear' && (S.holding ?? true) || thr > 0) {
       P.gR = 1;
       if (thr > 0 && tool === 'spear') {       // the throw: the arm whips through, the body follows

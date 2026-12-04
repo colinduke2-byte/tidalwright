@@ -14,7 +14,7 @@ import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator } from './character.js';
-import { createSpearKit } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
+import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -164,13 +164,17 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     jabCool: 0, jabT: 0, forceUp: false, scareT: 0, nearT: 0, transit: null, lastMode: 'helm', blendT: 0,
     yawRate: 0, stepHalf: 0, strokeHalf: 0, knockT: 0, seated: false, bubbleT: 2, hitT: 0, lowAirSaid: false, wade: 0, slope: 0,
     grounded: true, glide: 0, action: null, dockClimb: false,
+    recoilT: 0, postT: 0,                  // a speargun: the kick of a shot (1..0), and how long the gun stays up after it (s)
     boardAt: { x: 0, y: 0.8, z: -2.15 },   // target of a transit to mode 'crew', in boat space
   };
   const cur = anim.cur;   // the blended pose (channel -> value)
   // what animate() tells the animator (see character.js createAnimator), and the same for the seated sailor
   const AS = { mode: 'walk', speed: 0, vy: 0, yawRate: 0, wade: 0, slope: 0, grounded: true, tool: 'spear', holding: true, charge: 0, throwT: 0, reload: 0,
     rod: 0, rodPower: 0, rodT: 0, rodRun: 0, reel: 0, toolDir: null, transit: null, knocked: 0, strokePh: null,
-    stroke: null, glide: 0, duck: 0, gasp: 0, plunge: 0, header: false, airDive: false };
+    stroke: null, glide: 0, duck: 0, gasp: 0, plunge: 0, header: false, airDive: false, gun: null };
+  // a speargun in the hand (AS.gun, see character.js actions): raised to the eye, loading a band, the kick of a shot
+  const GS = { aim: false, dir: new THREE.Vector3(0, 0, 1), load: -1, recoil: 0, left: new THREE.Vector3(), leftOn: false };
+  const GD = GS.dir, fireDir = new THREE.Vector3(0, 0, 1), _gw = new THREE.Vector3();   // where the gun points (smoothed), and the shot's line
   const AT = { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null };
   const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1 };
   const _edge = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
@@ -182,12 +186,20 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const rel = { mesh: null, t: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), scale: 1 };   // a released fish swimming off
 
   // pointer
-  const mouse = { held: false, pressed: false, released: false, ndc: new THREE.Vector2(), has: false };
+  // aim: the right button is held (a speargun is raised to the eye while it is)
+  const mouse = { held: false, pressed: false, released: false, aim: false, ndc: new THREE.Vector2(), has: false };
   let pPressed = false, pReleased = false;
-  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; } });
-  window.addEventListener('pointerup', (e) => { if (e.button === 0 && mouse.held) { mouse.held = false; pReleased = true; } });
-  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } });
+  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; } if (e.button === 2) mouse.aim = true; });
+  window.addEventListener('pointerup', (e) => { if (e.button === 0 && mouse.held) { mouse.held = false; pReleased = true; } if (e.button === 2) mouse.aim = false; });
+  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; });
   window.addEventListener('pointermove', (e) => {
+    // a second button pressed or let go while another is down comes as a move (pointer events are chorded)
+    if (e.pointerType === 'mouse') {
+      const l = (e.buttons & 1) !== 0, r = (e.buttons & 2) !== 0;
+      if (mouse.aim !== r && (r ? e.target === domElement : true)) mouse.aim = r;
+      if (l && !mouse.held && r && e.target === domElement) { mouse.held = true; pPressed = true; }
+      else if (!l && mouse.held) { mouse.held = false; pReleased = true; }
+    }
     const r = domElement.getBoundingClientRect();
     mouse.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); mouse.has = true;
   });
@@ -540,7 +552,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     get fighting() { return spearSt.state === 'fight'; },
     lastHit: _lastHit,                                  // the last fish hit: { speciesId, name, weight, place, t, x, y, z }
     /** The spear point in the world (in the hand, flying or stuck). */
-    tipPosition(out) { return spearSt.state === 'hand' ? out.copy(_hand).addScaledVector(spearDir(_v), TIP) : out.copy(spearSt.pos).addScaledVector(spearSt.dir, TIP); },
+    tipPosition(out) { return spearSt.state === 'hand' ? (isGun() ? kit.seatFor(_hand, GD, out).addScaledVector(GD, TIP) : out.copy(_hand).addScaledVector(spearDir(_v), TIP)) : out.copy(spearSt.pos).addScaledVector(spearSt.dir, TIP); },
     jabbed: false,                                      // true for the one frame a jab is made (left click, spear in hand, in the water)
     jabReach: 3.5,
     /** fn({ x, y, z, dx, dy, dz, t }) on every jab; return true if it struck something. Returns an unsubscribe function. */
@@ -662,9 +674,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   }
 
   // Length of the straight path before it meets the seabed or the beach.
+  const _aimO = new THREE.Vector3();   // where the aim helpers start: the hand, or a gun's shaft in its track
   function clipToGround(maxLen) {
     for (let i = 1; i <= 10; i++) {
-      const d = maxLen * i / 10; _w.copy(_hand).addScaledVector(A.dir, d);
+      const d = maxLen * i / 10; _w.copy(_aimO).addScaledVector(A.dir, d);
       if (_w.y < world.groundAt(_w.x, _w.z) + 0.05) return Math.max(TIP, d - maxLen / 20);
     }
     return maxLen;
@@ -674,14 +687,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     aimG.visible = show;
     if (!show) return;
     const c = st.charge, full = c >= 1;
+    if (isGun()) kit.seatFor(_hand, A.dir, _aimO); else _aimO.copy(_hand);
     const reach = clipToGround(A.reach), maxReach = clipToGround(A.full);
     _q.setFromUnitVectors(Z, A.dir);
     const pulse = full ? 1 + 0.25 * Math.sin(t * 16) : 1, w = lerp(0.03, 0.06, c) * pulse;
-    _w.copy(_hand).addScaledVector(A.dir, TIP);
+    _w.copy(_aimO).addScaledVector(A.dir, TIP);
     aimLine.position.copy(_w); aimLine.quaternion.copy(_q); aimLine.scale.set(w, w, Math.max(0.01, reach - TIP));
     aimMax.position.copy(_w); aimMax.quaternion.copy(_q); aimMax.scale.set(0.018, 0.018, Math.max(0.01, maxReach - TIP));
     aimMat.opacity = lerp(0.45, 0.9, c); aimMat.color.set(full ? '#fff3c4' : '#ffd27a');
-    _w.copy(_hand).addScaledVector(A.dir, reach);
+    _w.copy(_aimO).addScaledVector(A.dir, reach);
     aimEnd.position.copy(_w); aimEnd.quaternion.copy(camera.quaternion); aimEnd.scale.setScalar(lerp(1.5, 1, c) * pulse);
     const g = world.groundAt(_w.x, _w.z), drop = _w.y - g;
     aimDrop.visible = aimFoot.visible = drop > 0.4 && _w.y < 0.2;
@@ -703,11 +717,36 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const S = spearSt;
     S.state = 'fly'; S.t = 0; S.d = 0; S.hit = null;
     S.dir.copy(A.dir); S.start.copy(_hand); S.pos.copy(_hand);
+    if (isGun()) kit.seatFor(_hand, A.dir, S.pos);   // a gun: the shaft leaves the track along the barrel
     S.range = Math.max(0.5, A.reach - TIP); S.v0 = speedAt(st.charge);
     S.lock = A.locked ? A.lock.pop : null; S.lockIndex = A.locked ? A.lock.index : -1;
     S.inWater = S.pos.y < 0; S.charge = st.charge; S.shot = null; S.trail = 0;
     kit.onThrow(S, A.locked ? A.lock : null, A.lockDist, t);
     st.throwT = 0.3; st.charging = false; st.charge = 0; A.lock = null; A.searchT = 0;
+    if (isGun()) { st.throwT = 0; st.recoilT = 1; st.postT = 0.45; fireDir.copy(S.dir); GD.copy(S.dir); }   // a trigger pull: no throw, a kick
+  }
+  const isGun = () => kit.gear.mode === 'gun';
+  // where the gun points, once a frame before the pose: along the aim while it is up, at the shaft while it is out
+  // (the line runs to it), along the body in the water, and forward and a little down in one hand on land
+  function updateGunDir(dt) {
+    const S = spearSt, water = inWaterMode();
+    if (st.recoilT > 0) st.recoilT = Math.max(0, st.recoilT - dt / 0.22);
+    if (st.postT > 0) st.postT = Math.max(0, st.postT - dt);
+    if (st.charging) { GD.copy(A.dir); return; }
+    if (st.postT > 0) { GD.copy(fireDir); return; }
+    if (S.state !== 'hand' && S.state !== 'lost') {
+      _gw.copy(S.pos).sub(_hand); const d = _gw.length();
+      if (d > 0.3) { _gw.divideScalar(d); if (!water) _gw.y = clamp(_gw.y, -0.6, 0.15); } else carryDir(_gw, -0.3);
+    } else if (kit.loadPhase >= 0 && player.tool === 'spear') carryDir(_gw, water ? 0 : -0.22);   // butt to the belly, muzzle out
+    else carryDir(_gw, -0.36);
+    _gw.normalize();
+    GD.lerp(_gw, damp(10, dt)); if (GD.lengthSq() < 1e-6) GD.copy(_gw); GD.normalize();
+  }
+  // carried: in the water along the body (pitched with it under water), on land forward with a slope of landDy
+  function carryDir(out, landDy) {
+    const water = inWaterMode();
+    const dy = water ? (player.mode === 'dive' ? -Math.sin(cur.pitch - Math.PI / 2) : 0) : landDy;
+    return out.set(Math.sin(st.yaw), dy, Math.cos(st.yaw)).normalize();
   }
 
   // distance from point p to segment a-b
@@ -744,6 +783,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
   // where the spear in the hand points: along the aim while drawing, else carried (see below)
   function spearDir(out) {
+    if (isGun()) return out.copy(GD);
     if (st.charging) return out.copy(A.dir);
     // carried: in water it points along the body; on land it is held at the hip, point up and forward
     const water = inWaterMode();
@@ -770,6 +810,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (S.state === 'hand') {
       spear.visible = player.tool === 'spear' && player.mode !== 'helm' && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
       tether.visible = false;
+      if (isGun()) {   // the shaft lies home in the gun (sliding the last bit in after the reel-in)
+        kit.placeGun(_hand, GD, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true);
+        return;
+      }
       kit.placeGun(_hand, spearDir(_v), spear.visible);
       if (!spear.visible) return;
       // carried: in water it points along the body; on land it is held upright, point up and forward
@@ -782,7 +826,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     spear.visible = true; tether.visible = true;
-    kit.placeGun(_hand, spearDir(_v), player.tool === 'spear');
+    kit.placeGun(_hand, spearDir(_v), player.tool === 'spear', st.recoilT);
     if (S.state === 'fly') {
       S.t += dt; S.prev.copy(S.pos);
       const u = clamp(S.d / S.range, 0, 1);
@@ -841,11 +885,14 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (S.t > (S.hit ? 0.42 : S.stuck ? 0.4 : 0.22)) { S.state = 'return'; S.t = 0; }
     } else if (S.state === 'return') {
       S.t += dt;
-      _v.copy(_hand).sub(S.pos); const d = _v.length();
+      const gunOn = isGun();   // a gun reels the shaft back to the muzzle, where it slides into the track (see the hand state)
+      if (gunOn) kit.seatFor(_hand, GD, _w, 0.45); else _w.copy(_hand);
+      _v.copy(_w).sub(S.pos); const d = _v.length();
       const step = Math.min(d, (5 + S.t * 26) * kit.haul(S) * dt);  // hauled in hand over hand: 8 m in about 0.7 s (a gun reels; a heavy fish is slow)
       if (d > 1e-4) S.pos.addScaledVector(_v, step / d);
-      if (d > 0.6) { _u.copy(_v).divideScalar(-d); S.dir.lerp(_u, Math.min(1, dt * 6)).normalize(); }   // tail first toward the hand
-      if (d < 0.35 || S.t > (S.hit ? 9 : 3)) {
+      if (gunOn && d < 1.6) S.dir.lerp(GD, Math.min(1, dt * 10)).normalize();   // lined up with the barrel for the last bit
+      else if (d > 0.6) { _u.copy(_v).divideScalar(-d); S.dir.lerp(_u, Math.min(1, dt * 6)).normalize(); }   // tail first toward the hand
+      if (d < (gunOn ? 0.1 : 0.35) || S.t > (S.hit ? 9 : 3)) {
         S.state = 'hand'; st.reloadT = kit.gear.reload; kit.onReturned();
         if (S.hit) landCatch(t);
         tether.visible = false;
@@ -856,10 +903,11 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     spear.position.copy(S.pos);
     if (S.state === 'stop' && S.stuck) { _v.copy(S.dir); _v.x += Math.sin(t * 38) * 0.05 * Math.exp(-S.t * 9); _v.normalize(); spear.quaternion.setFromUnitVectors(Z, _v); }   // quivers in the sand
     else spear.quaternion.setFromUnitVectors(Z, S.dir);
-    // tether from hand to spear tail
-    _w.copy(S.pos).addScaledVector(S.dir, -0.7);
-    _v.copy(_w).sub(_hand); const len = _v.length();
-    tether.position.copy(_hand); tether.scale.set(1, 1, Math.max(0.01, len));
+    // tether from hand to spear tail (a gun: the shooting line, from the muzzle)
+    const gunLine = isGun() && player.tool === 'spear' && kit.debug.gun.visible, from = gunLine ? kit.muzzle : _hand;
+    _w.copy(S.pos).addScaledVector(S.dir, gunLine ? -SHAFT_TAIL : -0.7);
+    _v.copy(_w).sub(from); const len = _v.length();
+    tether.position.copy(from); tether.scale.set(1, 1, Math.max(0.01, len));
     if (len > 1e-3) tether.quaternion.setFromUnitVectors(Z, _v.divideScalar(len));
     if (S.hit && S.fishMesh) {   // the speared fish, crosswise on the point, thrashing hard at first then tiring
       const frozen = S.state === 'hitstop', age = frozen ? 0 : (S.state === 'stop' ? S.t : 0.42 + S.t);
@@ -1210,14 +1258,19 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     AS.gasp = m === 'swim' ? SW.gaspT : 0; AS.plunge = m === 'swim' ? SW.plunge : 0; AS.header = SW.header;
     // running or jumping off an edge over deep water: a header, not a pencil drop
     AS.airDive = m === 'walk' && !st.grounded && !T && hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5;
-    AS.rod = 0; AS.toolDir = null;
+    AS.rod = 0; AS.toolDir = null; AS.gun = null;
     if (T) {
       AT.kind = T.kind; AT.u = T.kind === 'climb' ? T.ua : clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
       AT.edge = T.kind === 'climb' ? _edge.set(T.x + T.ex, T.y + T.ey, T.z + T.ez) : null;
       AS.transit = AT;
     } else {
       AS.transit = null;
-      if (tool === 'spear') { if (AS.holding) AS.toolDir = spearDir(_tool); else if (st.throwT > 0) AS.toolDir = _tool.copy(spearSt.dir); }
+      if (tool === 'spear' && isGun() && !kit.lost) {   // a speargun stays in the hand: raised, loading, carried
+        GS.aim = st.charging || st.postT > 0; GS.recoil = st.recoilT; GS.load = GS.aim ? -1 : kit.loadPhase;
+        GS.leftOn = kit.loadHandOn && !GS.aim; if (GS.leftOn) GS.left.copy(kit.loadHand);
+        AS.gun = GS; AS.toolDir = GD;
+      }
+      else if (tool === 'spear') { if (AS.holding) AS.toolDir = spearDir(_tool); else if (st.throwT > 0) AS.toolDir = _tool.copy(spearSt.dir); }
       else if (tool === 'rod' && !water) {
         // the rod: fishing.js owns it; the arms follow its state and where it really points
         const fz = player.fishing ?? globalThis.__tw?.fishing ?? null, d = fz?.debug, rs = fz?.rodState;
@@ -1273,7 +1326,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const pressed = input.pressed ?? NO_KEYS;
     player.spearApi.jabbed = false;
     kit.update(dt, t, input);   // spear.js: fish wariness and the stillness bonus, gun bands, the stringer, sounds
-    if (pressed.has('Digit1')) { if (player.tool !== 'spear') player.say('Spear ready. Hold the left mouse button to aim, release to throw.', t); player.tool = 'spear'; }
+    if (pressed.has('Digit1')) { if (player.tool !== 'spear') player.say(isGun() ? 'Speargun ready. Hold the right mouse button to aim, click to shoot.' : 'Spear ready. Hold the left mouse button to aim, release to throw.', t); player.tool = 'spear'; }
     if (pressed.has('Digit2')) { if (player.tool !== 'rod') player.say('Rod ready.', t); player.tool = 'rod'; st.charging = false; st.wantCharge = false; }
 
     // aim (shared with the rod): the point under the cursor on the plane at the diver's depth, or the sea surface
@@ -1320,7 +1373,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (u >= 1 && T.toMode === 'swim' && T.kind === 'dive') {   // a jump from the boat carries you clear of the hull
         const dx = T.x - T.fx, dz = T.z - T.fz, d = Math.hypot(dx, dz) || 1; velocity.set(dx / d * 2.2, 0, dz / d * 2.2);
       }
-      animate(dt, t); ch.root.updateMatrixWorld(true); updateSpear(dt, t); updateAimVisual(t); updateEffects(dt, t);
+      updateGunDir(dt); animate(dt, t); ch.root.updateMatrixWorld(true); updateSpear(dt, t); updateAimVisual(t); updateEffects(dt, t);
       player.facing = st.yaw;
       return;
     }
@@ -1349,6 +1402,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const spearMode = player.tool === 'spear' && !input.locked;
     const canSpear = spearMode && spearSt.state === 'hand' && st.reloadT <= 0 && kit.ready(t, mouse.pressed);   // kit: a gun needs a band on; a lost spear must be fetched
     if (spearMode && spearSt.state === 'lost' && mouse.pressed) kit.ready(t, true);
+    if (isGun()) {
+      // a speargun: the right button raises it to the eye (no draw: it is at full aim at once, the bands set the power),
+      // a left click pulls the trigger at once, raised or not
+      st.wantCharge = false;
+      if (canSpear && mouse.aim && !st.charging) { st.charging = true; A.searchT = 0; A.lock = null; }
+      if (st.charging && (!canSpear || !mouse.aim)) st.charging = false;
+      if (canSpear && mouse.pressed && st.jabT <= 0) { st.charging = true; st.charge = 1; ch.hand.getWorldPosition(_hand); solveAim(dt, t); throwSpear(t); }
+      else if (st.charging) { st.charge = 1; ch.hand.getWorldPosition(_hand); solveAim(dt, t); }
+    } else {
     if (spearMode && mouse.pressed) st.wantCharge = true;
     if (!mouse.held && !mouse.released) st.wantCharge = false;
     if (canSpear && st.wantCharge && mouse.held && !st.charging) { st.charging = true; st.charge = 0; st.wantCharge = false; A.searchT = 0; A.lock = null; }
@@ -1360,6 +1422,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         solveAim(dt, t);
         if (mouse.released || !mouse.held) throwSpear(t);
       }
+    }
     }
     if (st.throwT > 0) st.throwT = Math.max(0, st.throwT - dt);
 
@@ -1374,7 +1437,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
     // facing: toward the aim while charging (or fishing), otherwise toward the stick
     const mode = player.mode;
-    if (st.charging) st.yaw += wrap(Math.atan2(A.dir.x, A.dir.z) - st.yaw) * damp(16, dt);
+    if (st.charging || (st.postT > 0 && isGun())) st.yaw += wrap(Math.atan2(A.dir.x, A.dir.z) - st.yaw) * damp(16, dt);   // (a gun: and just after the shot)
     else if (input.faceAim && player.tool === 'rod' && player.aim) st.yaw += wrap(Math.atan2(player.aim.x - position.x, player.aim.z - position.z) - st.yaw) * damp(14, dt);
     else if (mode === 'swim' || mode === 'dive') swimTurn(dt, want, want.lengthSq() > 0.01);   // in the water the body turns in an arc
     else if (want.lengthSq() > 0.01 && !input.locked) {
@@ -1405,6 +1468,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     player.breathWarn = mode === 'dive' && player.breath < 0.3;
 
+    updateGunDir(dt);
     animate(dt, t);
     ch.root.updateMatrixWorld(true);
     updateSpear(dt, t);

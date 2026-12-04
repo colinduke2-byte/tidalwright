@@ -26,7 +26,19 @@ import { buildSpeciesMesh, speciesById } from './sealife.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
+const sstep = (x) => x * x * (3 - 2 * x);
 const TIP = 1.2;   // player.js: the point leads the grip by this much
+/**
+ * Gun geometry, in gun space (origin at the grip in the palm, +z out of the muzzle, +y up), for the two guns:
+ * muzzle: z of the muzzle;  track: y of the shaft's axis while it is home;  seat: z of the shaft's grip point (its origin,
+ * the point player.js flies) while home;  notch: z of the band notches on a seated shaft;  notchY: y of the wishbones.
+ * A gun's shaft is shorter than a pole spear's: its tail is SHAFT_TAIL behind the grip point, its point where the pole's is.
+ */
+export const GUN_GEO = {
+  gun: { muzzle: 1.02, track: 0.115, seat: 0, notch: [0.12, 0.22, 0.32], notchY: 0.132 },
+  pneu: { muzzle: 0.98, track: 0.076, seat: 0, notch: [], notchY: 0.076 },
+};
+export const SHAFT_TAIL = 0.12;
 
 /** The guns, by level of the 'spear' upgrade. Range and shaft speed come from state.stat('spearRange' / 'spearSpeed'). */
 export const GEAR = [
@@ -68,7 +80,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   }
   const K = {
     lvl: -1, gear: GEAR[0], tip: 'flopper', bands: 1, bandT: 0, hide: 0, speed: 0, lureT: 0, noise: 0, huntT: 0, scratchCool: 0, scanT: 0, press: 0, pressT: 0,
-    lx: 0, ly: 0, lz: 0, has: false, fastT: 0, shot: null, hudT: 0, hudText: '', saidStill: false, saidWary: 0, lost: false, lostDist: 0, wasCharge: 0,
+    lx: 0, ly: 0, lz: 0, has: false, loading: false, fastT: 0, shot: null, hudT: 0, hudText: '', saidStill: false, saidWary: 0, lost: false, lostDist: 0, wasCharge: 0,
     fight: { on: false, t: 0, stam: 1, T: 6, taut: 0, tautT: 0, kg: 0, name: '', float: false, pay: 0, zipT: 0, said: 0, fx: 0, fz: 1, wob: 0 },
     counts: { throws: 0, hits: 0, landed: 0, tears: 0, fights: 0, lost: 0, dodges: 0, scratches: 0 },
   };
@@ -125,14 +137,57 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
 
   // ---------------- looks: the gun in the hand, the tips, the float, sand ----------------
   const M = (c) => makeToonMaterial({ color: c, key: 'player' });
+  // The two guns. Gun space: the origin is the grip in the palm, +z is the barrel's axis (out of the muzzle), +y is up.
+  // The shaft lies in the gun (on the band gun's track, inside the pneumatic's tube) with its tail in the trigger
+  // mechanism; kit.placeGun puts it there while it is home (see GUN_GEO for the numbers player.js reads).
   const gun = new THREE.Group(); gun.name = 'spear-gun'; gun.visible = false; scene.add(gun);
-  const gunBody = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 1.05, 7).rotateX(Math.PI / 2).translate(0, -0.035, 0.1), M('#3b4a55'));
-  const gunGrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.08).translate(0, -0.14, -0.3), M('#22292f'));
-  const gunMuzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 7).rotateX(Math.PI / 2).translate(0, -0.035, 0.64), M('#d9e2e8'));
-  gun.add(gunBody, gunGrip, gunMuzzle);
-  const bandMeshes = [];
-  for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.62, 5).rotateX(Math.PI / 2).translate((i - 1) * 0.03, 0.012, 0.3), M('#e8553d')); bandMeshes.push(b); gun.add(b); }
-  for (const m of gun.children) m.castShadow = true;
+  const matCache = new Map(), MC = (c) => { let m = matCache.get(c); if (!m) { m = M(c); matCache.set(c, m); } return m; };
+  const box = (w, h, d, x, y, z, c, parent, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MC(c)); m.position.set(x, y, z); m.rotation.x = rx; parent.add(m); return m; };
+  const cylZ = (r, x, y, z0, z1, c, parent, seg = 10) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, seg).rotateX(Math.PI / 2).translate(0, 0, (z0 + z1) / 2), MC(c)); m.position.set(x, y, 0); parent.add(m); return m; };
+  const BG = GUN_GEO.gun, PG = GUN_GEO.pneu;
+  // band gun: a teak stock with a dark trigger mechanism, a pistol grip and trigger under the rear, an open muzzle with
+  // the bands, a reel under the barrel and the shooting line running from the reel to the muzzle
+  const bandGun = new THREE.Group(); bandGun.name = 'band-gun'; gun.add(bandGun);
+  {
+    const wood = '#7a4a2a', dark = '#1f2428', steel = '#c9d3da';
+    box(0.042, 0.048, BG.muzzle + 0.24, 0, 0.076, (BG.muzzle - 0.24) / 2, wood, bandGun);           // the barrel: butt to muzzle
+    box(0.012, 0.006, BG.muzzle - 0.12, 0, 0.102, (BG.muzzle + 0.12) / 2, '#4d2e1a', bandGun);     // the track the shaft lies in
+    box(0.05, 0.075, 0.14, 0, 0.068, -0.18, wood, bandGun);                                        // the butt
+    box(0.05, 0.058, 0.2, 0, 0.074, 0.02, dark, bandGun);                                          // the trigger mechanism
+    box(0.034, 0.135, 0.046, 0, -0.008, -0.03, dark, bandGun, 0.3);                                // the pistol grip, raked back
+    box(0.008, 0.038, 0.012, 0, 0.022, 0.05, steel, bandGun, -0.2);                                // the trigger
+    box(0.01, 0.007, 0.08, 0, -0.004, 0.055, dark, bandGun);                                       // the trigger guard
+    box(0.01, 0.05, 0.008, 0, 0.02, 0.094, dark, bandGun);
+    box(0.06, 0.04, 0.05, 0, 0.094, BG.muzzle - 0.01, dark, bandGun);                              // the open muzzle the bands go through
+    const reel = cylZ(0.045, 0, 0, -0.02, 0.02, dark, bandGun, 14); reel.geometry.rotateY(Math.PI / 2); reel.position.set(0, 0.008, 0.2);   // the reel
+    const spool = cylZ(0.048, 0, 0, -0.011, 0.011, '#f4fbff', bandGun, 14); spool.geometry.rotateY(Math.PI / 2); spool.position.set(0, 0.008, 0.2);
+    box(0.006, 0.006, BG.muzzle - 0.24, 0, 0.044, (BG.muzzle + 0.24) / 2, '#f4fbff', bandGun);    // the shooting line, reel to muzzle
+  }
+  // pneumatic: a thick metal tube with the shaft inside, an end cap, a muzzle ring, and the line wrapped on two hooks under it
+  const pneuGun = new THREE.Group(); pneuGun.name = 'pneu-gun'; gun.add(pneuGun);
+  {
+    const tube = '#2a3137', dark = '#15191c', steel = '#c9d3da';
+    cylZ(0.036, 0, PG.track, -0.2, PG.muzzle, tube, pneuGun, 14);
+    cylZ(0.042, 0, PG.track, -0.24, -0.18, dark, pneuGun, 14);                         // the end cap (the air valve)
+    cylZ(0.04, 0, PG.track, PG.muzzle - 0.03, PG.muzzle + 0.02, steel, pneuGun, 14);    // the muzzle
+    cylZ(0.039, 0, PG.track, 0.42, 0.47, '#ff7a2f', pneuGun, 14);                      // a coloured grip band
+    box(0.034, 0.13, 0.046, 0, -0.008, -0.03, dark, pneuGun, 0.3);
+    box(0.008, 0.038, 0.012, 0, 0.022, 0.05, steel, pneuGun, -0.2);
+    box(0.01, 0.007, 0.08, 0, -0.004, 0.055, dark, pneuGun);
+    box(0.01, 0.05, 0.008, 0, 0.02, 0.094, dark, pneuGun);
+    box(0.008, 0.03, 0.008, 0, PG.track - 0.045, 0.28, steel, pneuGun);                              // the line hooks
+    box(0.008, 0.03, 0.008, 0, PG.track - 0.045, PG.muzzle - 0.12, steel, pneuGun);
+    for (let i = 0; i < 3; i++) box(0.005 + i * 0.002, 0.004, PG.muzzle - 0.4, 0, PG.track - 0.056 - i * 0.005, (PG.muzzle + 0.16) / 2, '#f4fbff', pneuGun);   // line wraps
+  }
+  // the bands: two rubber strands from the muzzle to a wishbone that sits in a notch on the shaft (loaded) or hangs
+  // under the muzzle (fired). Strands are unit cylinders along +z, stretched each frame.
+  const strandGeo = new THREE.CylinderGeometry(0.0075, 0.0075, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const bandMat = MC('#c23a28'), bands = [];
+  for (let i = 0; i < 3; i++) {
+    const a = new THREE.Mesh(strandGeo, bandMat), b = new THREE.Mesh(strandGeo, bandMat), w = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.016), MC('#d9e2e8'));
+    bandGun.add(a, b, w); bands.push({ a, b, w, at: new THREE.Vector3() });
+  }
+  for (const o of [bandGun, pneuGun]) o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   // tips on the shaft (spear.children: shaft, flopper point, tail band; see buildSpear in player.js)
   const shaftMesh = spear?.children[0] ?? null, flopperMesh = spear?.children[1] ?? null, tailBand = spear?.children[2] ?? null;
   const tipZ = flopperMesh ? flopperMesh.position.z : 1.27;
@@ -141,6 +196,8 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
   prongs.position.z = tipZ; slipTip.position.z = tipZ + 0.04;
   if (spear) spear.add(prongs, slipTip);
   const woodCol = new THREE.Color('#c99a62'), steelCol = new THREE.Color('#b9c4cc');
+  let shaftZ0 = null;   // the pole spear's shaft position (buildSpear in player.js), kept to switch back
+  const SHAFT_LEN = shaftMesh ? (shaftMesh.geometry.parameters?.height ?? 1.9) : 1.9;
   // the float of the float line, and its line down to the fish
   const floatBuoy = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 7).scale(1, 0.8, 1.7), M('#ff7a2f')); floatBuoy.visible = false; floatBuoy.name = 'spear-float'; scene.add(floatBuoy);
   const floatLine = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 4).translate(0, 0.5, 0).rotateX(Math.PI / 2), M('#ffd27a')); floatLine.visible = false; floatLine.frustumCulled = false; scene.add(floatLine);
@@ -181,12 +238,16 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     K.tip = d.tip;
     if (lv !== K.lvl) { K.lvl = lv; K.gear = GEAR[lv]; K.bands = K.gear.bands ?? 1; K.bandT = 0; }
     const g = K.gear, isGun = g.mode === 'gun';
-    if (shaftMesh) { shaftMesh.material.color.copy(isGun ? steelCol : woodCol); shaftMesh.scale.set(isGun ? 0.7 : 1, isGun ? 0.7 : 1, 1); }
+    if (shaftMesh) {   // a gun's shaft: thin steel, from SHAFT_TAIL behind the grip point to the point (a pole spear's: wood, 1.9 m)
+      if (shaftZ0 === null) shaftZ0 = shaftMesh.position.z;
+      const L0 = SHAFT_LEN, zt = shaftZ0 + L0 / 2, L = isGun ? zt + SHAFT_TAIL : L0;
+      shaftMesh.material.color.copy(isGun ? steelCol : woodCol); shaftMesh.scale.set(isGun ? 0.7 : 1, isGun ? 0.7 : 1, L / L0);
+      shaftMesh.position.z = zt - L / 2;
+    }
     if (tailBand) { tailBand.visible = !isGun; tailBand.scale.set(g.id === 'sling' ? 1.7 : 1, g.id === 'sling' ? 1.7 : 1, g.id === 'sling' ? 1.6 : 1); }
     if (flopperMesh) flopperMesh.visible = K.tip === 'flopper';
     prongs.visible = K.tip === 'paralyser'; slipTip.visible = K.tip === 'slip';
-    gunBody.scale.set(g.id === 'pneu' ? 1.35 : 1, g.id === 'pneu' ? 1.35 : 1, 1);
-    gunBody.material.color.set(g.id === 'pneu' ? '#20262b' : '#3b4a55');
+    bandGun.visible = g.id !== 'pneu'; pneuGun.visible = g.id === 'pneu';
   }
   if (state) { state.on('upgrade', refreshGear); state.on('load', () => { K.lvl = -1; K.lost = false; refreshGear(); }); }
   refreshGear();
@@ -381,14 +442,54 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       return 'fight';
     },
 
-    /** Where the gun sits (player.js gives the hand and the direction the spear is carried along). */
-    placeGun(hand, dir, show) {
+    /**
+     * Where the gun sits. hand: the grip (world); dir: the barrel's axis (world, unit); show: draw it.
+     * recoil 0..1 kicks it back and the muzzle up; slide (m) holds a home shaft that far out of the muzzle (sliding back
+     * in after the reel-in); seated: the shaft is home, so the spear mesh is put in the gun (the caller shows it).
+     * Also refreshes kit.muzzle (world) and kit.loadHand / kit.loadHandOn (where the free hand works the load).
+     */
+    placeGun(hand, dir, show, recoil = 0, slide = 0, seated = false) {
       const on = show && K.gear.mode === 'gun' && !K.lost;
-      gun.visible = on; if (!on) return;
-      gun.position.copy(hand); gun.quaternion.setFromUnitVectors(_z, dir);
-      const nb = K.gear.id === 'pneu' ? 0 : K.gear.bands;
-      for (let i = 0; i < 3; i++) bandMeshes[i].visible = i < nb && i < K.bands;
+      gun.visible = on; kit.loadHandOn = false; if (!on) return;
+      const pneu = K.gear.id === 'pneu', G = pneu ? GUN_GEO.pneu : GUN_GEO.gun, nb = pneu ? 0 : K.gear.bands;
+      gunBasis(dir, gun.quaternion);
+      if (recoil > 0) gun.quaternion.multiply(_q.setFromAxisAngle(_x, -0.16 * recoil));
+      gun.position.copy(hand).addScaledVector(dir, -0.07 * recoil);
+      // loading: the band that is going on, or the one push of the pneumatic's shaft
+      const ph = K.loading ? clamp(K.bandT / K.gear.bandTime, 0, 1) : 0;
+      if (pneu && K.bands < 1) slide += 0.5 * (1 - sstep(clamp((ph - 0.25) / 0.6, 0, 1)));   // the shaft rests half out until it is pushed home
+      if (seated && spear) {
+        spear.quaternion.copy(gun.quaternion);
+        spear.position.copy(_a.set(0, G.track, G.seat + slide).applyQuaternion(gun.quaternion).add(gun.position));
+        if (pneu && K.loading && K.bands < 1 && ph < 0.88) { kit.loadHandOn = true; kit.loadHand.copy(spear.position).addScaledVector(dir, TIP + 0.12); }   // a palm on the point
+      }
+      kit.muzzle.copy(_a.set(0, G.track, G.muzzle).applyQuaternion(gun.quaternion).add(gun.position));
+      for (let i = 0; i < 3; i++) {
+        const B = bands[i]; B.a.visible = B.b.visible = B.w.visible = i < nb; if (i >= nb) continue;
+        // where the wishbone is: in its notch, hanging slack under the muzzle, or on its way back to the notch
+        const nz = G.notch[i] + (seated ? slide : 0), hang = _b.set((i - 1) * 0.012, 0.045 - 0.022 * i, G.muzzle - 0.05 - 0.02 * i);
+        if (seated && i < K.bands) B.at.set(0, G.notchY, nz);
+        else if (seated && i === K.bands && K.loading && ph > 0.18) {
+          const u = clamp((ph - 0.18) / 0.62, 0, 1), up = sstep(clamp(u / 0.25, 0, 1)), back = sstep(clamp((u - 0.2) / 0.8, 0, 1));
+          B.at.copy(hang).lerp(_s.set(0, G.notchY + 0.02, G.muzzle - 0.02), up); B.at.z += (nz - B.at.z) * back; B.at.y += (G.notchY - B.at.y) * back;
+          if (ph < 0.86) { kit.loadHandOn = true; kit.loadHand.copy(B.at).applyQuaternion(gun.quaternion).add(gun.position); }
+        } else {
+          B.at.copy(hang);
+          if (seated && i === K.bands && K.loading) { kit.loadHandOn = true; kit.loadHand.copy(hang).applyQuaternion(gun.quaternion).add(gun.position); }   // reaching for it
+        }
+        B.w.position.copy(B.at); B.w.rotation.x = B.at.y > 0.09 ? 0 : 1.2;
+        strand(B.a, -0.026, G, B.at); strand(B.b, 0.026, G, B.at);
+      }
     },
+    muzzle: new THREE.Vector3(), loadHand: new THREE.Vector3(), loadHandOn: false,
+    /** Where a home shaft's grip point is for a gun held at `hand` along `dir` (world). */
+    seatFor(hand, dir, out, slide = 0) {
+      const G = K.gear.id === 'pneu' ? GUN_GEO.pneu : GUN_GEO.gun;
+      gunBasis(dir, _q2);
+      return out.set(0, G.track, G.seat + slide).applyQuaternion(_q2).add(hand);
+    },
+    /** 0..1 through loading the next band (or the pneumatic's push), -1 while not loading. */
+    get loadPhase() { return K.loading ? clamp(K.bandT / K.gear.bandTime, 0, 1) : -1; },
     /** A lost spear: lies at S.pos on the seabed. True when the diver has reached it. */
     lostUpdate(S, hand, t) {
       const gy = world.groundAt(S.pos.x, S.pos.z) + 0.08;
@@ -408,7 +509,8 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       K.fastT = clamp(K.fastT + (K.speed > 2.8 ? dt * 1.5 : -dt * 0.4), 0, 1.5);
       // gun: bands go on one at a time while the shaft is home and you are not aiming
       const g = K.gear, S = player.debug.spear;
-      if (g.mode === 'gun' && K.bands < g.bands && S.state === 'hand' && !player.reloading && !K.lost && !(player.charge > 0) && mode !== 'helm') {
+      K.loading = g.mode === 'gun' && K.bands < g.bands && S.state === 'hand' && !player.reloading && !K.lost && !(player.charge > 0) && mode !== 'helm';
+      if (K.loading) {
         if (K.bandT === 0 && g.id === 'pneu' && spearOn) snd.pump();
         K.bandT += dt;
         if (K.bandT >= g.bandTime) { K.bandT = 0; K.bands++; if (spearOn) (g.id === 'pneu' ? snd.click() : snd.band(K.bands)); }
@@ -436,8 +538,22 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (market && market.addTab) market.addTab({ id: 'spear', label: 'Spear gear', render: renderShop, act: actShop });
       return kit;
     },
-    debug: { K, gun, floatBuoy, sandPts, get stringer() { return stringer; }, get hud() { return hud; }, get best() { return best; } },
+    debug: { K, gun, bandGun, pneuGun, bands, floatBuoy, sandPts, get stringer() { return stringer; }, get hud() { return hud; }, get best() { return best; } },
   };
+  // the gun's orientation: barrel along dir, kept upright (no roll), whichever way it points
+  const _gx = new THREE.Vector3(), _gy = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0), _up = new THREE.Vector3(0, 1, 0), _q2 = new THREE.Quaternion();
+  function gunBasis(dir, out) {
+    _gx.crossVectors(_up, dir); if (_gx.lengthSq() < 1e-6) _gx.set(1, 0, 0); _gx.normalize();
+    _gy.crossVectors(dir, _gx);
+    _m.makeBasis(_gx, _gy, dir); return out.setFromRotationMatrix(_m);
+  }
+  // one rubber strand from the muzzle (side x) to the wishbone at `to` (gun space)
+  function strand(mesh, x, G, to) {
+    mesh.position.set(x, G.notchY - 0.035, G.muzzle);
+    _c.copy(to).sub(mesh.position); const len = Math.max(0.01, _c.length());
+    mesh.quaternion.setFromUnitVectors(_z, _c.divideScalar(len)); mesh.scale.set(1, 1, len);
+  }
+  const _c = new THREE.Vector3();
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3();
 
   // ---------------- hunting craft ----------------
