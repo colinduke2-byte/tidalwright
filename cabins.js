@@ -289,7 +289,8 @@ export function buildInterior(tier, up = {}) {
   const portsIn = ports.filter((z) => z > za + 0.12 && z < zr - 0.12);
   for (const sx of [1, -1]) {
     const s = new THREE.Shape(); const n = 10;
-    s.moveTo(za, yd(za) - 0.012); for (let i = 1; i <= n; i++) { const z = lerp(za, zr, i / n); s.lineTo(z, yd(z) - 0.012); }   // laps below the side deck s.lineTo(zr, yc); s.lineTo(za, yc); s.closePath();
+    s.moveTo(za, yd(za) - 0.012); for (let i = 1; i <= n; i++) { const z = lerp(za, zr, i / n); s.lineTo(z, yd(z) - 0.012); }
+    s.lineTo(zr, yc); s.lineTo(za, yc); s.closePath();   // (the bottom edge laps below the side deck: no seam)
     for (const z of portsIn) s.holes.push(circle(new THREE.Path(), z, py, PR, 20));
     const lean = (wb - wt) / (tw - deckAt(0.5) + 0.02);
     shapePiece(B, s, (u, v) => [sx * xWall(v, u), v, u], V(-sx, lean, 0).normalize(), COL.wood, PANEL);
