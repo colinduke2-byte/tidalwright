@@ -422,15 +422,16 @@ function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
   const act = rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : `${K('Left mouse')} hold to aim, release to throw`;
   if (m === 'helm') {
-    const e = N.shore ? `${K('E')} step ashore` : N.shoreFast ? 'slow down to step ashore' : `${K('E')} jump overboard`;
+    const e = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : '';
-    if (rowing.out) return `${rowing.hint(K)} · ${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
+    if (m === 'crew') return `${K('W')}${K('A')}${K('S')}${K('D')} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
     return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const spear = rod ? `${K('1')} spear` : act;

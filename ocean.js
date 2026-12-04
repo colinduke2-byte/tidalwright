@@ -288,6 +288,18 @@ const WATER_FRAG = /* glsl */`
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
       + max(smoothstep(3.0, 16.0, step_) * 0.30, smoothstep(0.02, 0.14, steep) * smoothstep(3.0, 9.0, dC) * 0.45);
 
+    // Dive view (looking down from the helm): the surface thins and what shows is the water column itself, clear over
+    // sand and reef and closing to deep blue as the seabed drops away. Low, warm light (dawn, dusk) is taken up by the
+    // water, so the seabed never shows through brown.
+    float aDive = 0.0;
+    if (uDive > 0.0) {
+      float dD = max(mix(depth, dC, 0.35), 0.0);
+      vec3 wcol = mix(cShallow, cMid, smoothstep(0.5, 15.0, dD));
+      wcol = mix(wcol, mix(cMid, cDeep, 0.72), smoothstep(12.0, 52.0, dD));
+      float lowSun_ = 1.0 - smoothstep(0.10, 0.50, uSun.y);
+      aDive = clamp(0.10 + lowSun_ * 0.23 + (0.84 - lowSun_ * 0.17) * (1.0 - exp(-dD / mix(15.0, 7.5, lowSun_))), 0.0, 0.95);
+      col = mix(col, mix(wcol, col, 0.16 + 0.10 * shallow), uDive);
+    }
     if (uWarm > 0.0) {   // ash and warm water: an ochre-green cast, and the seabed lost in the cloud
       col = mix(col, col * vec3(1.25, 1.02, 0.62) + vec3(0.07, 0.05, 0.01), uWarm * 0.6);
       alpha = mix(alpha, 0.9, uWarm * 0.8);
@@ -305,7 +317,9 @@ const WATER_FRAG = /* glsl */`
       vec2 cp = p * 0.036 + rip * 0.5;
       float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, cp * 1.31 + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
       float r1 = 1.0 - abs(2.0 * ca - 1.0), r2 = 1.0 - abs(2.0 * cb - 1.0);
-      col += uCaustic * ((smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz * 0.14);
+      float thr = (smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz;
+      col += uCaustic * (thr * (0.14 + 0.10 * uDive));
+      aDive += thr * 0.14;   // (in the dive view the threads show on the clear water over the sand)
     }
 
     // Stylised sun glint: hard-edged sparkles in a patch between the view reflection and the sun.
@@ -373,7 +387,7 @@ const WATER_FRAG = /* glsl */`
     foam = max(foam, shore);
 
     alpha = mix(alpha, 0.93, uMurk);
-    alpha *= mix(1.0, 0.2, uDive);
+    alpha = mix(alpha, max(alpha * 0.2, min(aDive, 0.95) * mix(1.0, 0.35, film)), uDive);
 
     // Sky reflection: fresnel by day (far water pales toward the horizon, glassy patches mirror the sky), and the
     // dawn, dusk and night sky colouring the whole sea.
@@ -382,6 +396,7 @@ const WATER_FRAG = /* glsl */`
     float fres = pow(1.0 - ndv, 3.0);
     vec3 skyRef = mix(uFogCol, uSkyCol, smoothstep(0.0, 0.5, R.y));
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres), 0.0, 0.85);
+    skyAmt *= 1.0 - 0.75 * uDive;   // looking down into the water, not at the sky on it
     col = mix(col, mix(skyRef, uSkyCol, clamp(uSkyK * 6.0, 0.0, 1.0)), skyAmt);
     col += uGlint * (sheen * 0.16);
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.

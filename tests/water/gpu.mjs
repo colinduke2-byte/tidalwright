@@ -34,9 +34,12 @@ const rows = await page.evaluate(async ([N]) => {
     tw.cam.reset(1); tw.cam.settle(); tw.advance(0.2);
   };
   const cases = [['fair noon, open sea', 900, 900, 12, null], ['fair noon, home shallows', 150, -150, 12, null],
-    ['storm with rain', 900, 900, 12, { windSpeed: 16, wave: 3.1, chop: 2.4, rain: 0.8, cap: -0.05, murk: 0.5 }], ['night', 900, 900, 23, null]];
-  for (const [name, x, z, hour, wx] of cases) {
+    ['storm with rain', 900, 900, 12, { windSpeed: 16, wave: 3.1, chop: 2.4, rain: 0.8, cap: -0.05, murk: 0.5 }], ['night', 900, 900, 23, null],
+    ['dive view, home shallows', 150, -150, 12, null, 1], ['dive view, open sea', 900, 900, 12, null, 1]];
+  for (const [name, x, z, hour, wx, dive] of cases) {
     place(x, z, hour);
+    tw.ocean.uniforms.uDive.value = dive ? 1 : 0;   // (the shared dive-view mix)
+    if (dive) { const C = tw.camera; C.position.set(x, 34, z - 0.01); C.lookAt(x, 0, z); C.updateMatrixWorld(); }
     const sc = {};
     for (const k of ['old', 'new']) {
       const scene = new THREE.Scene(), o = mods[k].createOcean(scene, tw.world), src = tw.ocean.uniforms;

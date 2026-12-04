@@ -23,8 +23,9 @@ const l0 = await rec(); await hold(A, 'KeyD'); await run([A, B], 6); await lift(
 log(`  standing still for 6 s while she turns the other way: moved ${Math.hypot(l1[2] - l0[2], l1[3] - l0[3], l1[4] - l0[4]).toExponential(2)} m in boat space; facing relative to the boat changed ${f(l1[6] - l0[6], 5)} rad`);
 log('  host sees Ben at', JSON.stringify(await A.evaluate(() => { const e = window.__tw.crew.debug.rigs.get('B'); return { seat: e.seat, x: +e.x.toFixed(2), z: +e.z.toFixed(2) }; })));
 
-// rod from the deck: only when she is slow. Stop her (host leaves the helm), then cast.
-await press(A, 'KeyE'); await run([A, B], 10);
+// rod from the deck: only when she is slow. Stop her (host leaves the helm and lets the anchor go: with someone aboard
+// and nobody steering she now sails on, agent HC), then cast.
+await press(A, 'KeyE'); await run([A, B], 0.3); await A.evaluate(() => window.__tw.boat.toggleAnchor()); await run([A, B], 10);
 let b = await sample(B);
 log('rod from the deck: boat speed on the guest', f(b.spd, 2), '| mode', b.mode);
 await B.evaluate(() => { window.__tw.player.tool = 'rod'; });

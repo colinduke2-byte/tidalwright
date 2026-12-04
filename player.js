@@ -471,14 +471,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (N.shore) {
         st.yaw = player.facing = Math.atan2(_land.x - _b.x, _land.z - _b.z); ch.root.rotation.y = st.yaw;
         startTransit('walk', _land.x, _land.y, _land.z, m === 'helm' ? 0.75 : 0.6, 0.8);
-      } else {
-        const h = boat.heading;   // from the helm over the port side; from the deck over the nearer side
-        const side = m === 'crew' && (position.x - boat.position.x) * Math.cos(h) - (position.z - boat.position.z) * Math.sin(h) < 0 ? -1 : 1;
-        const tx = _b.x + Math.cos(h) * 2.2 * side, tz = _b.z - Math.sin(h) * 2.2 * side;
-        st.yaw = player.facing = h + Math.PI / 2; ch.root.rotation.y = st.yaw;
-        startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.1, tz, m === 'helm' ? 0.85 : 0.7, 1.0, 'dive');
-        player.say('Over the side. Swim back to the boat and press E to climb aboard.', t);
-      }
+      } else overTheSide(t, m);
     } else if (N.boat) {
       seatWorld(_b);
       const d = Math.hypot(_b.x - position.x, _b.z - position.z), wet = m !== 'walk';
@@ -491,6 +484,16 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     } else if (N.use) {
       N.use.use();
     }
+  }
+  // Jump over the side into the water: from the helm over the port side; from the deck over the nearer side (E, or Space on deck).
+  function overTheSide(t, m) {
+    if (m === 'crew') { _b.x = position.x; _b.z = position.z; }
+    const h = boat.heading;
+    const side = m === 'crew' && (position.x - boat.position.x) * Math.cos(h) - (position.z - boat.position.z) * Math.sin(h) < 0 ? -1 : 1;
+    const tx = _b.x + Math.cos(h) * 2.2 * side, tz = _b.z - Math.sin(h) * 2.2 * side;
+    st.yaw = player.facing = h + Math.PI / 2 * side; ch.root.rotation.y = st.yaw;
+    startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.1, tz, m === 'helm' ? 0.85 : 0.7, 1.0, 'dive');
+    player.say('Over the side. Swim back to the boat and press E to climb aboard.', t);
   }
   // crew.js: hop (from land) or climb (from the water) aboard, to the spot (lx, lz) in boat space, ly above the boat's origin.
   function board(toMode, lx, lz, ly = 0.8) {
@@ -1323,6 +1326,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
 
     if (pressed.has('KeyE')) { interact(t); if (st.transit) { animate(0, t); return; } }
+    // on deck, Space jumps over the rail into the water (agent HC)
+    if (player.mode === 'crew' && pressed.has('Space') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
 
     if (player.mode === 'helm') {
       boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + 0.8, _b.z);

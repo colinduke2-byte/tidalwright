@@ -524,6 +524,11 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     U.uDay.value = lerp(0.12, 1, day);
     if (under) {
       const clarity = clamp(SHARED.clarity.value, 0.25, 1.3), d = S.depth, ab = SHARED.uwAbs.value;
+      // low sun (dawn, dusk): its warm light crosses far more water on the slant, so the red goes sooner and the reef,
+      // kelp and sand stay sea-coloured instead of turning brown
+      const lowSun = (1 - sstep(0.1, 0.5, SHARED.sunDir.value.y)) * clamp(1 - SHARED.night.value, 0, 1);
+      if (!S.abs0) S.abs0 = ab.clone();
+      ab.set(S.abs0.x * (1 + 2.4 * lowSun), S.abs0.y * (1 + 0.5 * lowSun), S.abs0.z);
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue)
       _c.copy(dp).multiplyScalar(2.3); _c.r += 0.004 * day; _c.g += 0.035 * day; _c.b += 0.085 * day;

@@ -44,6 +44,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export const SEATS = ['helm', 'sails', 'deck1', 'deck2', 'deck3'];
 const DECKS = ['deck1', 'deck2', 'deck3'];
 const HELM = { x: 0, z: -2.15 }, SAILS = { x: 0, z: -1.05 }, STAND = { x: 0, z: -1.6 };   // boat space: +x port, +z bow
+const BESIDE = { x: 0.45, z: -1.95 };    // where E at the helm stands you up: in the cockpit beside the tiller (still within reach of it)
 const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.PI / 2 }, deck3: { x: -0.8, z: 0.9, f: -Math.PI / 2 } };
 const SEAT_REACH = 0.75;                 // how close to a seat E takes it, m
 const DECK_WALK = 1.7, DECK_ACC = 14;    // walking on deck: m/s, m/s^2
@@ -122,6 +123,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const _v = new THREE.Vector3(), _p = { x: 0, z: 0 };
 
   // ───────── seats: the host's book ─────────
+  function anyAboard() { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]]) return true; return false; }
   function seatOf(peer) { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]] === peer) return SEATS[i]; return null; }
   function release(peer) { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]] === peer) seats[SEATS[i]] = null; }
   // First claim wins. 'deck' = any free place to stand (or the one already held). Returns the seat given, or null.
@@ -206,11 +208,20 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
 
   // E. Returns true when it was ours.
+  // Solo (agent HC): E at the helm lets go of the tiller and stands you up on deck; she sails on as you left her (the sheet
+  // trims itself, the tiller amidships). On deck E beside the tiller takes the helm again; anywhere else player.js steps
+  // ashore (close to land, slow) or goes over the side, as from the helm before. The sails seat is a co-op station.
+  function soloInteract() {
+    const m = player.mode;
+    if (m === 'helm') { const b = constrain({ x: BESIDE.x, z: BESIDE.z }); standUp(b.x, b.z); return true; }
+    if (m === 'crew' && nearSeat() === 'helm') { sit('helm'); return true; }
+    return false;
+  }
   player.onInteract = () => {
-    if (mode === 'solo') return false;
+    if (mode === 'solo') return soloInteract();
     const m = player.mode;
     if (my.pend) return true;                                    // still waiting for the host's answer
-    if (m === 'helm') { standUp(); my.seat = 'deck'; ask('deck'); return true; }
+    if (m === 'helm') { const b = constrain({ x: BESIDE.x, z: BESIDE.z }); standUp(b.x, b.z); my.seat = 'deck'; ask('deck'); return true; }
     if (m === 'crew') {
       const s = nearSeat();
       if (!s) return false;                                      // away from the seats: player.js steps ashore or jumps overboard
@@ -223,7 +234,11 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     return false;
   };
   player.onNear = () => {
-    if (mode === 'solo') { crew.prompt = player.prompt; return; }
+    if (mode === 'solo') {
+      if (player.mode === 'helm') player.prompt = 'E leave the helm';
+      else if (player.mode === 'crew' && nearSeat() === 'helm') player.prompt = 'E take the helm';
+      crew.prompt = player.prompt; return;
+    }
     const m = player.mode;
     if (my.pend) player.prompt = '';
     else if (m === 'helm') player.prompt = my.seat === 'sails' ? 'E leave the sails' : 'E leave the helm';
@@ -480,13 +495,15 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const h0 = boat.heading;
 
     if (mode === 'solo') {
-      // Demo 1, unchanged: sailed from the helm; with nobody aboard her sails come down and she drifts to a stop.
-      if (player.mode === 'crew' && !transitTo()) player.setMode('helm');   // only after a session ended mid-step
-      const helm = player.mode === 'helm';
+      // Demo 1, unchanged at the helm. On deck (agent HC) she sails on with nobody steering: tiller amidships, the sheet
+      // trimming itself as for a lone helm. With nobody aboard her sails come down and she drifts to a stop.
+      const helm = player.mode === 'helm', tr = transitTo(), deck = !helm && (player.mode === 'crew' || tr === 'crew');
+      if (tr === 'crew') { const b = player.debug.st.boardAt; my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN; }   // climbing aboard onto the deck
       boatInput.rudder = helm ? kr : 0; boatInput.trim = helm ? kt : 0;
-      boat.crewed = helm;
-      shipKeys(input && input.pressed, helm, helm);
-      boat.update(dt, t, helm ? boatInput : null);
+      boat.crewed = helm || deck;
+      shipKeys(input && input.pressed, helm || (deck && my.lz > 2.0), helm);   // X: the anchor from the helm or the bow
+      if (deck) { const a0 = boat.autoTrim; boat.autoTrim = true; boat.update(dt, t, boatInput); boat.autoTrim = a0; }
+      else boat.update(dt, t, helm ? boatInput : null);
       crew.yawDelta = boat.heading - h0;
       return;
     }
@@ -508,9 +525,11 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (sp === me()) trim = atSails ? kt : 0;
       else if (sp) { hostInput(sp, 'sails'); trim = applied.trim; }
       boatInput.rudder = rudder; boatInput.trim = trim;
-      boat.crewed = !!seats.helm;
-      boat.autoTrim = seats.sails ? false : (loneHelmAutoTrim ? true : baseAuto);
-      boat.update(dt, t, seats.helm ? boatInput : null);
+      // with nobody at the helm but someone aboard she sails on as she was left (tiller amidships, the sheet trimming itself)
+      const manned = !!seats.helm || anyAboard();
+      boat.crewed = manned;
+      boat.autoTrim = seats.sails ? false : (loneHelmAutoTrim || !seats.helm ? true : baseAuto);
+      boat.update(dt, t, manned ? boatInput : null);
       // the snapshot guests draw her from
       const p = boat.position, x2 = r2(p.x), z2 = r2(p.z), hw = wrapPi(boat.heading);
       snap.t = Math.round(clock * 1000) % T_WRAP;
@@ -545,7 +564,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (G.has) sampleBoat(dt);
       else { P.x = boat.position.x; P.z = boat.position.z; P.h = boat.heading; P.spd = 0; P.sheet = boat.sheet; P.hoist = -1; P.yawRate = 0; P.reef = -1; P.anchor = -1; P.kick = 0; cur.rud = 0; }
       boat.puppet = P;
-      boat.crewed = !!seats.helm;
+      boat.crewed = !!seats.helm || anyAboard();
       applied.rudder = atHelm ? kr : cur.rud; applied.trim = 0;   // the tiller answers our own hand at once
       boat.update(dt, t, applied);
       // inputs to the host while we hold a station
