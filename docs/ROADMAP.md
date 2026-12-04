@@ -22,7 +22,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | The wall, canyons, shifting dunes, volcanic floor, lava tubes, brine waterfall, arches, pinnacles | L | running |
 | Hermit crabs, octopus, seahorses, eels, buried rays, cleaners, curious fish, animals that remember you, animal-led secret spots | N | running |
 | Many types of coral and reefs | P | running |
-| Hundreds of creatures to catch and explore (target 250+) | A (format, done), batches 1-6 | 174 so far; 3 batches running |
+| Hundreds of creatures to catch and explore (target 250+) | A (format, done), batches 1-6 | 204 so far; 2 batches running |
 | Ocean colours fade smoothly, no hard edges | lead (first pass), Q | running |
 | Beautiful waves and water | Q | running |
 | More lures and bait | R | running |
@@ -30,7 +30,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | Emberpeak: trail to a crater lake, hot springs, obsidian and sulphur, eruption nights, warm cloudy sea | T (land, sky), L (seafloor) | running |
 | Gullhaven: sea-stack arches to sail through, tide-gate cave open at low tide; tides | T | running |
 | Palm Ring lagoon as a calm dive and spear spot | P | running |
-| Mangrove forests and rowing at slow speed | U | queued |
+| Mangrove forests and rowing at slow speed | U | running |
 | Gullhaven harbour town: orders board, tavern rumours and co-op meetups, shipyard, clifftop telescope | V (town), K (shipyard) | queued |
 | More fishing spots and fishing events | W | queued |
 | Aurora and meteor nights seen from the open sea | W | queued |
