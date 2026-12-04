@@ -28,7 +28,9 @@ function make(tier, wind, opts = {}) {
 const fmt = (v, d = 1) => v.toFixed(d).padStart(5);
 const ANG = [45, 60, 90, 120, 150, 175];
 const out = {};
+const ONLY = (process.argv.find((a) => a.startsWith('--tier=')) || '').slice(7);   // --tier=3 or --tier=2,3: only these
 for (let tier = 0; tier < TIERS.length; tier++) {
+  if (ONLY && !ONLY.split(',').includes(String(tier))) continue;
   const T = TIERS[tier]; out[T.id] = {};
   console.log(`\n== ${T.name} ==`);
   for (const wind of [4, 7, 11]) {
@@ -65,4 +67,4 @@ for (let tier = 0; tier < TIERS.length; tier++) {
 }
 const { writeFileSync, mkdirSync } = await import('node:fs');
 mkdirSync(new URL('./out/', import.meta.url), { recursive: true });
-writeFileSync(new URL(`./out/polars${process.argv.includes('--up') ? '-up' : ''}.json`, import.meta.url), JSON.stringify(out, null, 1));
+if (!ONLY) writeFileSync(new URL(`./out/polars${process.argv.includes('--up') ? '-up' : ''}.json`, import.meta.url), JSON.stringify(out, null, 1));

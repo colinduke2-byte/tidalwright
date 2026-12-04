@@ -24,11 +24,13 @@
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
 import { RIG, refitBoatModel, drawExtraRig, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF } from './ship.js';
+import { createMainClearance } from './ocean.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrapPi = (a) => a - TAU * Math.round(a / TAU);
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const KN = 1.943844;
 
 // ───────────────────────────── Data ─────────────────────────────
@@ -44,9 +46,11 @@ export const TIERS = [
   { id: 'schooner', name: 'Schooner', price: 15000, crew: 4, holdK: 2.6, lengthM: 13,
     text: 'Two masts and four sails on a deep hull. She carries her way, rides out rough weather, and needs room to turn.',
     tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 7.5, accel: 9.1, heel: 18 } },
-  { id: 'trader', name: 'Three-masted schooner', price: 32000, crew: 4, holdK: 4, lengthM: 17,
-    text: 'A trading schooner: three masts, six sails and a hold for a week of fishing. The fastest boat in a strong wind and the steadiest in a storm.',
-    tune: { hull: 1.55, acc: 0.46, turn: 0.55, turnLag: 0.48, flow: 3.7, heel: 0.6, lee: 0.75, knock: 0.45, gale: 3 }, K: 1.0, stats: { speed: 11.8, turn: 9.2, accel: 12.7, heel: 15 } },
+  { id: 'classic', name: 'Classic three-master', price: 32000, crew: 4, holdK: 3.4, lengthM: 14.6,
+    text: 'A classic of 48 feet: three raked masts, gaff sails, a long bowsprit, a doghouse and a deckhouse with brass portholes. The fastest boat with the wind free, and she carries her way. She will not point as high as the schooner, and she likes room to turn.',
+    // polar: the gaff rig's own drive by apparent wind angle (createSailPlan): a little less close-hauled, more with the wind free.
+    tune: { hull: 1.47, acc: 0.5, turn: 0.62, turnLag: 0.55, flow: 3.5, heel: 0.7, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.3, run: 0.6 },
+    stats: { speed: 11.8, turn: 9.2, accel: 12.7, heel: 15 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 export const UPGRADES = {
@@ -270,16 +274,16 @@ export function createSailPlan(boat, tier) {
   if (!tier) { boat.sailPlan = null; return null; }
   const G = RIG[tier], T = TIERS[tier], fo = { drive: 0, side: 0, luff: 0 };
   const sails = [], groups = [];
-  const area0 = G.masts[0].s * G.masts[0].sy;   // in units of the sloop's mainsail
+  const areaOf = (m) => m.area ?? m.s * m.sy, area0 = areaOf(G.masts[0]);   // in units of the sloop's mainsail
   let total = area0;
   for (let i = 1; i < G.masts.length; i++) {
     const m = G.masts[i], g = { id: 'm' + i, name: m.name, off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.08 * i, sails: [] };
-    const s = { area: m.s * m.sy, g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: false };
+    const s = { area: areaOf(m), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: false };
     g.sails.push(s); sails.push(s); groups.push(g); total += s.area;
   }
   { const g = { id: 'head', name: G.heads.length > 1 ? 'Headsails' : G.heads[0], off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.22, sails: [] };
     const f = G.masts[G.masts.length - 1];
-    for (let k = 0; k < G.heads.length; k++) { const s = { area: 0.42 * f.s * f.sy * (1 - 0.12 * k), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: true, order: k }; g.sails.push(s); sails.push(s); total += s.area; }
+    for (let k = 0; k < G.heads.length; k++) { const s = { area: (f.area ? 0.5 * f.area : 0.42 * f.s * f.sy) * (1 - 0.12 * k), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: true, order: k }; g.sails.push(s); sails.push(s); total += s.area; }
     groups.push(g); }
   const plan = { tier, groups, select: -1, auto: false, booms: sails.filter((s) => !s.head), heads: sails.filter((s) => s.head), share0: area0 / total,
     names: [G.masts[0].name, ...groups.map((g) => g.name)], quality: 1, dt: 1 / 60,   // dt: the step about to run (the caller sets it)
@@ -314,7 +318,8 @@ export function createSailPlan(boat, tier) {
       }
     }
     plan.quality = q / qn;
-    F.drive = drive / rA0 * T.K; F.side = side / rA0 * T.K;
+    const pk = T.polar ? lerp(T.polar.close, T.polar.free, sstep(0.45, 1.0, A)) + T.polar.run * sstep(1.5, 2.8, A) : 1;   // a rig with its own polar (the gaff rig: free wind)
+    F.drive = drive / rA0 * T.K * pk; F.side = side / rA0 * T.K;
   };
   return plan;
 }
@@ -401,7 +406,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       p.y -= cz * Math.sin(st.pitch);
     }
     if (boat.puppet && plan) plan.followReef(boat.reef);
-    if (refitted) drawExtraRig(model, st, boat.debug.mainClear || null, plan, clamp(dt || 0, 0, 0.05), t, LOOKU.sailGlow.value);
+    if (refitted) drawExtraRig(model, st, boat.debug.mainClear || null, plan, clamp(dt || 0, 0, 0.05), t, LOOKU.sailGlow.value, createMainClearance);
   };
   boat.cycleReef = () => {
     if (plan && plan.select >= 0) { const r = plan.cycleReef(), g = plan.groups[plan.select]; return { ok: true, text: r ? `${g.name}: reef ${r} of 3.` : `${g.name}: full sail.` }; }
