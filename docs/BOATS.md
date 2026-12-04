@@ -94,19 +94,19 @@ existed before keep their names, prices and effects, so old saves are unchanged.
 
 | Part | Basic | Good | Best | What you see |
 |---|---|---|---|---|
-| Keel and ballast | Lead ballast 600 | Deep keel 1,800 | Bulb keel 5,400 | Lead shoe, a deeper fin, then a lead bulb with wings |
-| Rudder | Balanced 400 | Racing 1,200 | Deep spade 3,600 | A wider blade, an end plate, then a deep blade on bronze hangings with a tiller extension |
+| Keel and ballast | Lead ballast 600 | Deep keel 1,800 | Bulb keel 5,400 | Lead shoe, a longer and deeper fin, then a faired lead bulb at its foot |
+| Rudder | Balanced 400 | Racing 1,200 | Deep spade 3,600 | A wider blade, an end plate and bronze straps, then a fuller blade with a wide bronze end plate and a tiller extension |
 | Bottom sheathing | Copper 1,500 | Yellow metal 4,500 | Bronze bottom 12,000 | Plated metal in place of the bottom paint: red copper, bright brass, dark polished bronze |
-| Winches | Two-speed 500 | Self-tailing 2,000 | Bronze self-tailing 6,000 | Larger drums each tier; the best are bronze on pedestals with handles |
-| Wind vane | Wind vane 1,400 | Vane and course keeper 4,200 | (two tiers) | A bigger vane, a counterweight and a brass binnacle |
+| Winches | Two-speed 500 | Self-tailing 2,000 | Bronze self-tailing 6,000 | Larger drums each tier, self-tailing jaws and handles; the best are bronze, with a second pair aft |
+| Wind vane | Wind vane 1,400 | Vane and course keeper 4,200 | (two tiers) | A brass binnacle on the tower, a counterweight and a banded vane |
 | Sounder | Depth sounder 900 | Fish finder 2,600 | Scanning sonar 7,800 | A hooded screen, then a second screen and a scanning head under the hull |
 | Rod holders | Two 450 | Four 1,100 | Four with outriggers 3,300 | Bamboo outriggers swung out from the quarters |
-| Livewell | 800 | Large 2,400 | Twin 7,200 | A longer tank with a pump, then two bronze-bound tanks with glass ports |
-| Ice chest | 700 | Zinc-lined 2,100 | Cold store 6,300 | A longer chest with metal bands, then a double chest with a brass-bound lid |
-| Dive platform | 600 | Teak 1,800 | With lamp 5,400 | A teak grating and hand rail, then a long ladder and a dive lamp |
+| Livewell | 800 | Large 2,400 | Teak 7,200 | A longer tank with an aerator pipe, then a teak-clad tank in bronze bands with a hand pump |
+| Ice chest | 700 | Zinc-lined 2,100 | Cold store 6,300 | A longer chest with brass latches and rope handles, then a teak-clad chest with bronze straps and two lids |
+| Dive platform | 600 | Teak 1,800 | With lamp 5,400 | A teak grating and hand rail, then a longer ladder and a dive lamp under the boards |
 | Deck lanterns | 500 | Brass 1,500 | Great bronze 4,500 | Brass lanterns on every mast, then big bronze ones with tall glasses |
-| Signal gun | Brass gun 350 | Long gun 1,000 | Bronze cannon 3,000 | A longer barrel on a pedestal, then a cannon on a carriage |
-| Crow's nest | 1,600 | Railed 4,800 | Great top 12,000 | A taller tub with a rail and spyglass, then a second platform above it |
+| Signal gun | Brass gun 350 | Long gun 1,000 | Bronze cannon 3,000 | A longer brass barrel on a pedestal, then a heavy bronze gun with reinforcing rings |
+| Crow's nest | 1,600 | Railed 4,800 | Great top 12,000 | A taller tub with a guard rail, then a brass-bound top on braces with a spyglass |
 
 The salvage crane and the bunk stay one of a kind: nothing in the game uses a stronger crane yet, and the walk-in cabins
 replace the bunk. They get tiers when they have something real to do.

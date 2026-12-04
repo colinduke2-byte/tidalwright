@@ -5,9 +5,9 @@ import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 mkdirSync(ROOT + 'p4shots/custom', { recursive: true });
 const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
-const h = await open(process.env.PAGE || 'index.html', 'play=1', { width: 1280, height: 720 });
+const h = await open(process.env.PAGE || 'index.html', 'play=1&mute=1', { width: 1280, height: 720 });
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));
-const shot = async (name) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: ROOT + 'p4shots/custom/' + name + '.png' }); };
+const shot = async (name) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: ROOT + 'p4shots/custom/' + name + '.png', timeout: 180000 }); };
 
 const r = await h.ev(async () => {
   const tw = __tw, { yard, state, boat, player, world } = tw, o = {}, M = await import('./shipyard.js'), { SHARED } = await import('./shared.js');
@@ -73,7 +73,7 @@ ok('V sets the wind vane, V again the compass course', r.v1.on && !r.v1.compass 
 ok('the course keeper holds the heading for 45 s', r.held < 4, `drift ${r.held} deg; HUD: ${r.chip}`);
 ok('knocked 25 degrees off, she comes back to her course', r.back < 5, `${r.back} deg off after 30 s`);
 ok('a third V gives the helm back', r.v3 === false);
-ok('twin livewell keeps fish under 10 kg alive; cold store slows the loss to a fifth', r.fresh[0] === 1 && r.fresh[1] === 1 && r.fresh[2] < 1 && r.fresh[2] > r.freshBasic[2] && r.freshBasic[1] < 1 && r.freshBasic[0] === 1
+ok('teak livewell keeps fish under 10 kg alive; cold store slows the loss to a fifth', r.fresh[0] === 1 && r.fresh[1] === 1 && r.fresh[2] < 1 && r.fresh[2] > r.freshBasic[2] && r.freshBasic[1] < 1 && r.freshBasic[0] === 1
   && Math.abs((1 - r.fresh[2]) - (1 - r.freshNone[2]) * 0.2) < 0.002, `2, 8, 14 kg two days old: none ${r.freshNone}, basic ${r.freshBasic}, best ${r.fresh}`);
 ok('scanning sonar reports fish and the nearest wreck or bait ball', /fish/i.test(r.sonar), r.sonar);
 ok('best platform: climb aboard from 8.5 m', r.board === 8.5, r.board);
@@ -86,11 +86,13 @@ ok('bought once, free on the sloop too', r.sloopFinish.ok && r.sloopCloth.ok && 
 ok('back to painted for free', r.back0.ok && r.sloopWoodOff === 0);
 ok('a guest reading my string builds the same looks', r.guest && r.wire.length <= 64, r.wire);
 console.log('spent on best parts:', r.spent);
+for (const l of rows) console.log(l.slice(0, 460));
+const nGame = rows.length;   // (printed now, so a slow screenshot later does not hide them)
 
 // ── the panel: desktop, then phone width ──
 const panel = async (tag) => h.ev(async (tag) => {
   const { yard } = __tw, o = {}, q = (s) => [...document.querySelectorAll(s)], click = (s) => { const b = document.querySelector(s); if (b) b.click(); return !!b; };
-  __tw.freeze = false; __tw.noRender = false;
+  __tw.freeze = false; __tw.noRender = true;   // (the panel is the subject: the 3D frame behind it stays as it was, so a slow software renderer cannot stall the screenshot)
   yard.open(); click('[data-key="tab-upgrades"]');
   const fits = () => { const p = document.querySelector('.twy-panel'), pr = p.getBoundingClientRect(); const bad = q('.twy-panel button, .twy-panel .twy-card, .twy-panel .twy-tiers span').filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < pr.left - 1 || b.right > pr.right + 1); });
     const body = document.querySelector('.twy-body'); return { wide: bad.length, scrollX: body.scrollWidth - body.clientWidth, w: Math.round(pr.width), vw: innerWidth }; };
@@ -125,6 +127,6 @@ ok('paint tab fits a phone, swatches at least 28 px tall', pp2.wide === 0 && pp2
 await h.ev(() => __tw.yard.close());
 const errs = h.errors.filter((e) => !/favicon|404/.test(String(e)));
 ok('no console errors', errs.length === 0, errs.slice(0, 3).join(' | '));
-for (const l of rows) console.log(l.slice(0, 460));
+for (const l of rows.slice(nGame)) console.log(l.slice(0, 460));
 console.log(rows.some((l) => l.startsWith('FAIL')) ? 'SOME FAILED' : 'ALL PASS');
 await h.close();
