@@ -1839,9 +1839,10 @@ export function createBoat(scene, ocean, world) {
     // (update's input.crewed === false does the same for one call). autoTrim: true = the sheet trims itself
     // whenever W/S are not held.
     crewed: true, autoTrim: false,
-    // puppet (crew.js, co-op guests): null, or { x, z, h, spd, sheet, hoist, yawRate, reef?, anchor?, kick? }. While set, the host
-    // sails her: update() takes position, heading, speed and sheet from it instead of sailing, and still draws rig, heel,
-    // swell and wake. reef (0..3) and anchor (0 | 1) are the host's reef and anchor, when the snapshot carries them.
+    // puppet (crew.js, co-op guests): null, or { x, z, h, spd, sheet, hoist, yawRate, reef?, anchor?, kick?, awa?, aws? }. While set,
+    // the host sails her: update() takes position, heading, speed and sheet from it instead of sailing, and still draws rig, heel,
+    // swell and wake. reef (0..3) and anchor (0 | 1) are the host's reef and anchor, when the snapshot carries them; awa/aws
+    // (finite) the host's apparent wind, so the booms and sails swing exactly as the host's (NaN: worked out here).
     puppet: null,
     get yawRate() { return st.yawRate; },         // rad/s, for the host's snapshot of the boat
     get sheet() { return st.sheet; }, set sheet(v) { st.sheet = clamp(+v || 0, SHEET_MIN, SHEET_MAX); },   // boom limit, rad
@@ -1964,7 +1965,9 @@ export function createBoat(scene, ocean, world) {
       const wsp = feelGust(pos.x, pos.z, t, dt) > 0 ? wind.speed * (1 + st.gust) : wind.speed;   // seaway: a cat's-paw over her
       const wx = Math.sin(wind.dir) * wsp, wz = Math.cos(wind.dir) * wsp;
       const ax = wx - (fx * boat.speed + lx * st.lee), az = wz - (fz * boat.speed + lz * st.lee);
-      const aws = Math.hypot(ax, az), awa = Math.atan2(-(ax * lx + az * lz), -(ax * fx + az * fz));   // + = from port
+      let aws = Math.hypot(ax, az), awa = Math.atan2(-(ax * lx + az * lz), -(ax * fx + az * fz));   // + = from port
+      const pupWind = !!pup && Number.isFinite(pup.awa) && Number.isFinite(pup.aws);   // co-op guest: the host's apparent wind, so every sail sets as the host's
+      if (pupWind) { awa = pup.awa; aws = pup.aws; }
       const twa = wrapPi(wind.dir + Math.PI - boat.heading);                                        // true wind angle
       const windward = awa >= 0 ? 1 : -1;
 
@@ -2124,7 +2127,7 @@ export function createBoat(scene, ocean, world) {
       const ease = Math.abs(st.boom) / SHEET_MAX;
       const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * st.luff) * hoist;
       // Wind direction (blowing to) in the boat frame, then in the boom frame: which face of each sail it presses on.
-      const wxl = (ax * lx + az * lz) / (aws + 1e-6), wzl = (ax * fx + az * fz) / (aws + 1e-6);
+      const wxl = pupWind ? -Math.sin(awa) : (ax * lx + az * lz) / (aws + 1e-6), wzl = pupWind ? -Math.cos(awa) : (ax * fx + az * fz) / (aws + 1e-6);
       const cb = Math.cos(st.boom), sb = Math.sin(st.boom), kf = Math.min(1, dt * 5);
       st.fillM += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - st.fillM) * kf;   // main lies in the boom frame's x = 0 plane, normal -x
       const headY = lerp(0.32, MAST_TOP - BOOM_Y - 0.3, hoist);

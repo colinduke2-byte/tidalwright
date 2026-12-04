@@ -4,12 +4,26 @@
 // crew.update(dt, t, { keys, pressed })   once per frame, INSTEAD of the `boat.crewed = ...; boat.update(...)` block and
 //                                         BEFORE player.update. It runs the boat: sailed here (solo, host) or drawn from the
 //                                         host's snapshots (guest).
-// crew.mySeat        'helm' | 'sails' | 'deck1'..'deck3' | 'deck' | null: where this player is aboard (publish it as pl.seat)
-// crew.seatOf(peer)  the seat the host has that peer in, or null;  crew.seats = { helm, sails, deck1, deck2, deck3 } -> peer | null
+// crew.mySeat        'helm' | 'sails' | 'deck1'..'deck3' | 'deck' | a station (below) | null: where this player is aboard
+//                    (publish it as pl.seat)
+// crew.seatOf(peer)  the seat the host has that peer in, or null;  crew.seats = { helm, sails, deck1, deck2, deck3,
+//                    m1, m2, head, look, rod } -> peer | null
+// crew.stations()    the stations of the boat that is drawn: ['helm', 'sails'] on the sloop (or under a host that predates
+//                    stations), plus one per sail group of the rig ('m1', 'm2', 'head') and 'look', 'rod' on bigger boats
+// crew.stationHint(K, act) -> '' or the HUD line for the station this player holds (index.html adds the common keys)
 // crew.prompt        what E does aboard right now (the same text is put in player.prompt)
 // crew.boatInput     { rudder, trim }: what this page steers and trims with this frame
 // crew.yawDelta      how far the boat turned this frame, rad (to turn an on-foot camera with her in mode 'crew')
 // crew.placeOf(peer, outVec3) -> bool   world position of a remote player this module draws (for a name tag)
+//
+// Stations (crew stations, the cutter and the schooners; agent CREW). The sail groups of shipyard.js's sail plan are seats:
+// 'm1', 'm2' the sheets of the second and third mast, 'head' the headsails. W/S at one trims that group's sheet, R reefs it.
+// 'sails' is then the sheet of masts[0] (the sail ocean.js sails: Mainsail, or the Mizzen of the three-master); R there
+// reefs it and every group nobody is working. 'look' stands at the bow: the lookout's report, Q calls it to everyone.
+// 'rod' stands at the stern rail with the rod out; when a fish takes it everyone hears. Seated stations (sheets) use
+// player.mode 'helm' at the station's place; 'look' and 'rod' use mode 'crew', held at the spot (E leaves them).
+// The helm's G choice of sail group (shipyard.js plan.select) rides to the host as in.sel, so a guest at the helm trims the
+// group it chose; a group somebody works is theirs alone.
 //
 // Seats. 'helm' steers (and trims while nobody holds 'sails'; the sheet then also trims itself, so one sailor is enough).
 // 'sails' trims the sheet with W/S. 'deck1'..'deck3' are places to stand; someone on deck walks freely (player.mode 'crew').
@@ -18,12 +32,19 @@
 //
 // Authority. The host sails the boat and is the judge of seats: guests ask with net.request('seat', { seat }) and
 // net.request('leaveSeat'); first claim wins; a seat frees when its holder leaves the game or stops sending input.
-// Presence written here:   in: { seat, rudder, trim, seq }           guest at the helm or the sails -> host
-//                          cr: { s: seat, x, z, f }                  everyone aboard: seat and place on deck in BOAT space
-//                          w.boat (host): { t, x, z, xr, zr, h, hq, spd, sheet, hoist, boom, heel, yr, rud,
-//                                           crew: { helm, sails, deck1, deck2, deck3 } }  (peer ids are values, never keys)
+// Presence written here:   in: { seat, rudder, trim, seq, sel? }     guest at the helm or a sheet -> host (sel: helm's group)
+//                          cr: { s: seat, x, z, f, st? }             everyone aboard: seat and place on deck in BOAT space
+//                          w.boat (host): { t, x, z, xr, zr, h, hq, spd, sheet, hoist, boom, heel, yr, rud, rf, an, kk,
+//                                           crew: { helm, sails, deck1..3, m1, m2, head, look, rod },
+//                                           cv, sq, aw, as, sp?, cl? }  (peer ids are values, never keys)
 //   t = host boat clock, ms modulo 600000. net.js rounds numbers to 2 decimals, so the precise parts ride as integers:
 //   xr/zr = the rest of x/z in 0.1 mm, hq = heading in 0.0001 rad, yr = yaw rate in 0.0001 rad/s.
+//   Per-sail state (agent CREW): cv = 2 (this host has stations), sq = main sheet in mrad, aw = apparent wind angle in mrad
+//   and as = its speed (so the guest swings every boom exactly as the host's), sp = [off, reef, off, reef, ...] one pair
+//   per sail group of the plan (off = that group's sheet relative to the main sheet, mrad). cl = { i, p, x, z, w } the
+//   last lookout call. A guest at a station that an old client does not know publishes cr.s = 'deck' and the station in
+//   cr.st: an old client then draws it standing at that place. Old hosts send none of these: guests fall back to the
+//   main reef for every group (as before) and offer only the helm and the sails.
 // Guests draw the boat 120 ms in the past, between two snapshots, and run ahead of the newest one for at most 250 ms.
 //
 // Drawing rule shared with remote-players.js: a remote player whose presence has a seat (`cr.s`, the same value as
@@ -33,6 +54,7 @@
 import * as THREE from 'three';
 import { buildCharacter, poseSeated, PALETTES } from './character.js';
 import { makeToonMaterial, PALETTE } from './shared.js';
+import { RIG } from './ship.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -41,8 +63,13 @@ const wrapPi = (a) => a - TAU * Math.round(a / TAU);
 const num = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d);
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export const SEATS = ['helm', 'sails', 'deck1', 'deck2', 'deck3'];
+export const SEATS = ['helm', 'sails', 'deck1', 'deck2', 'deck3', 'm1', 'm2', 'head', 'look', 'rod'];
 const DECKS = ['deck1', 'deck2', 'deck3'];
+const SHEETS = new Set(['sails', 'm1', 'm2', 'head']);           // seated at a sheet (player.mode 'helm')
+const SEATED = new Set(['helm', 'sails', 'm1', 'm2', 'head']);   // stations sat at in player.mode 'helm'
+const PINNED = new Set(['look', 'rod']);                         // stations stood at in player.mode 'crew', held in place
+const OLD_SEATS = new Set(['helm', 'sails', 'deck1', 'deck2', 'deck3']);   // what a client from before stations knows
+const CREW_V = 2, NG = 4;
 const HELM = { x: 0, z: -2.15 }, SAILS = { x: 0, z: -1.05 }, STAND = { x: 0, z: -1.6 };   // boat space: +x port, +z bow
 const BESIDE = { x: 0.45, z: -1.95 };    // where E at the helm stands you up: in the cockpit beside the tiller (still within reach of it)
 const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.PI / 2 }, deck3: { x: -0.8, z: 0.9, f: -Math.PI / 2 } };
@@ -99,6 +126,46 @@ function poseTrimmer(rig, pull = 0) {
   return rig;
 }
 
+// Standing at a sheet: hands forward on the rope, leaning back as it comes in (pull 0..1).
+function poseHauler(rig, pull = 0) {
+  poseStanding(rig);
+  rig.pelvis.rotation.set(-0.05 - 0.16 * pull, 0, 0);
+  rig.LL.hip.rotation.set(-0.25, 0, 0.06); rig.LL.knee.rotation.x = 0.35;   // one foot forward, braced
+  rig.L.sh.rotation.set(-1.25 + 0.45 * pull, 0, 0.12); rig.L.el.rotation.x = -0.35 - 0.6 * pull;
+  rig.R.sh.rotation.set(-1.05 + 0.45 * pull, 0, -0.12); rig.R.el.rotation.x = -0.45 - 0.6 * pull;
+  return rig;
+}
+// At the lookout: a hand up to shade the eyes, the other on a stay.
+function poseLookout(rig) {
+  poseStanding(rig);
+  rig.neck.rotation.x = -0.12;
+  rig.R.sh.rotation.set(-2.35, 0, -0.35); rig.R.el.rotation.x = -1.75;
+  rig.L.sh.rotation.set(-0.5, 0, 0.35); rig.L.el.rotation.x = -0.7;
+  return rig;
+}
+// At the stern rod: the rod held up in the right hand, the left on the reel.
+function poseRod(rig) {
+  poseStanding(rig);
+  rig.R.sh.rotation.set(-0.95, 0, -0.1); rig.R.el.rotation.x = -0.55;
+  rig.L.sh.rotation.set(-0.85, 0, 0.35); rig.L.el.rotation.x = -0.95;
+  return rig;
+}
+// Where a station is, in boat space, on the rig of tier `tier`: { x, z, f } (f = facing in boat space, 0 = to the bow).
+// Sheets of a mast: on its port side just aft of it; headsails: forward of the foremast; lookout: the bow; rod: the
+// starboard quarter, facing aft. Kept on the walkable deck (constrain), so it is right for every hull.
+function stationSpot(id, tier, out) {
+  const G = RIG[tier] || RIG[0];
+  out.f = 0;
+  if (id === 'helm') { out.x = HELM.x; out.z = HELM.z; return out; }
+  if (id === 'sails') { out.x = SAILS.x; out.z = SAILS.z; return out; }
+  if (id === 'm1' || id === 'm2') { const m = G.masts[Math.min(G.masts.length - 1, +id[1])]; out.x = 0.75; out.z = m.z - 0.55; out.f = Math.PI; }
+  else if (id === 'head') { const m = G.masts[G.masts.length - 1]; out.x = 0.75; out.z = m.z + 0.7; }
+  else if (id === 'look') { out.x = 0; out.z = DECK ? DECK.zmax - 0.1 : 3.0; }
+  else if (id === 'rod') { out.x = -0.65; out.z = -2.35; out.f = Math.PI; }
+  else { const d = SPOTS[id] || STAND; out.x = d.x; out.z = d.z; out.f = d.f || 0; return out; }
+  return constrain(out);
+}
+
 export function createCrew({ net = null, boat, player, ocean = null, world = null, state = null, w = null, palette = null, loneHelmAutoTrim = true } = {}) {
   void ocean; void world; void state;
   const me = () => (net && net.selfPeer) || 'self';
@@ -111,16 +178,50 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const transitTo = () => player.debug?.st?.transit?.toMode ?? null;
 
   let mode = 'solo', clock = 0, baseAuto = boat.autoTrim, inSeq = 0;
-  const seats = { helm: null, sails: null, deck1: null, deck2: null, deck3: null };   // host: the truth; guest: the host's last word
-  const my = { seat: null, want: null, lx: STAND.x, lz: STAND.z, vx: 0, vz: 0, hPrev: NaN, pend: null, boarding: false, retryAt: 0 };
-  const boatInput = { rudder: 0, trim: 0 }, applied = { rudder: 0, trim: 0 };
+  const seats = { helm: null, sails: null, deck1: null, deck2: null, deck3: null, m1: null, m2: null, head: null, look: null, rod: null };   // host: the truth; guest: the host's last word
+  const my = { seat: null, want: null, lx: STAND.x, lz: STAND.z, vx: 0, vz: 0, hPrev: NaN, pend: null, boarding: false, retryAt: 0, reefAt: -99 };
+  const boatInput = { rudder: 0, trim: 0, mainOnly: false }, applied = { rudder: 0, trim: 0, sel: -1 };
   const W = w || {};
-  const snap = { t: 0, x: 0, z: 0, xr: 0, zr: 0, h: 0, hq: 0, spd: 0, sheet: 0, hoist: 1, boom: 0, heel: 0, yr: 0, rud: 0, rf: 0, an: 0, kk: 0, crew: seats };
-  const inMsg = { seat: 'helm', rudder: 0, trim: 0, seq: 0 }, crMsg = { s: null, x: 0, z: 0, f: 0 };
+  const snap = { t: 0, x: 0, z: 0, xr: 0, zr: 0, h: 0, hq: 0, spd: 0, sheet: 0, hoist: 1, boom: 0, heel: 0, yr: 0, rud: 0, rf: 0, an: 0, kk: 0, crew: seats,
+    cv: CREW_V, sq: 0, aw: 0, as: 0, sp: undefined, cl: undefined };
+  const inMsg = { seat: 'helm', rudder: 0, trim: 0, seq: 0, sel: undefined }, crMsg = { s: null, x: 0, z: 0, f: 0, st: undefined };
   const pW = { w: W }, pIn = { in: inMsg }, pCr = { cr: crMsg }, pNoIn = { in: null }, pNoCr = { cr: null };   // reused patches: nothing allocated per frame
   let sentIn = false, sentCr = false;
   const ins = new Map();   // host: peer -> { seq, at } for input staleness
-  const _v = new THREE.Vector3(), _p = { x: 0, z: 0 };
+  const _v = new THREE.Vector3(), _p = { x: 0, z: 0 }, _s = { x: 0, z: 0, f: 0 }, _s2 = { x: 0, z: 0, f: 0 };
+  let hostCv = 0;                     // guest: the host's crew version (2 = it knows stations and sends every sail); 0 = older
+  const hands = [false, false, false, false], gTrim = [0, 0, 0, 0], spArr = [];
+  let myTrim = 0;                     // what my own hands do to my sheet this frame (-1..1), for my stand-in's pose
+
+  // ───────── stations of the boat that is drawn ─────────
+  const planOf = () => boat.plan || null;   // shipyard.js: the sail plan of a bigger rig (null on the sloop)
+  const tierOf = () => { const pl = planOf(); return pl && pl.tier > 0 ? pl.tier : 0; };
+  let stKey = '', stList = ['helm', 'sails'];
+  function stations() {
+    const pl = planOf(), tier = tierOf(), ok = tier > 0 && (mode !== 'guest' || hostCv >= CREW_V);
+    const key = ok ? tier + ':' + pl.groups.length : '0';
+    if (key !== stKey) { stKey = key; stList = ok ? ['helm', 'sails', ...pl.groups.map((g) => g.id), 'look', 'rod'] : ['helm', 'sails']; }
+    return stList;
+  }
+  const isStation = (id) => stations().includes(id);
+  const groupIx = (id) => { const pl = planOf(); if (!pl) return -1; for (let i = 0; i < pl.groups.length; i++) if (pl.groups[i].id === id) return i; return -1; };
+  const spotOf = (id, out = _s) => stationSpot(id, tierOf(), out);
+  // 'the helm', 'the sails' (sloop, or a host without stations: one sheet works them all), 'the mainsail', 'the foresail',
+  // 'the headsails', 'the lookout', 'the stern rod'
+  function label(id) {
+    if (id === 'helm') return 'the helm';
+    if (id === 'look') return 'the lookout';
+    if (id === 'rod') return 'the stern rod';
+    const pl = planOf();
+    if (id === 'sails') return pl && stations().length > 2 ? 'the ' + pl.names[0].toLowerCase() : 'the sails';
+    const gi = groupIx(id);
+    return gi >= 0 ? 'the ' + pl.groups[gi].name.toLowerCase() : 'the sails';
+  }
+  function takeText(id) { return id === 'helm' ? 'E take the helm' : id === 'look' ? 'E take the lookout' : id === 'rod' ? 'E fish from the stern' : `E trim ${label(id)}`; }
+  function takenText(id, holder) {
+    const n = holder ? nameOf(holder) : 'Someone else';
+    return id === 'helm' ? `${n} has the helm` : id === 'look' ? `${n} is on the lookout` : id === 'rod' ? `${n} has the stern rod` : `${n} is trimming ${label(id)}`;
+  }
 
   // ───────── seats: the host's book ─────────
   function anyAboard() { for (let i = 0; i < SEATS.length; i++) if (seats[SEATS[i]]) return true; return false; }
@@ -133,7 +234,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (cur && cur.startsWith('deck')) return cur;
       seat = DECKS.find((s) => !seats[s]) ?? null;
     }
-    if (!seat || !SEATS.includes(seat)) return null;
+    if (!seat || !SEATS.includes(seat) || (!DECKS.includes(seat) && !isStation(seat))) return null;   // a station this boat has
     if (seats[seat] && seats[seat] !== peer) return null;
     release(peer); seats[seat] = peer; ins.delete(peer);   // a new holder starts with a fresh input clock
     return seat;
@@ -142,7 +243,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (mode !== 'host' || !req || peer === me()) return;
     if (req.k === 'seat' && typeof req.seat === 'string') claim(peer, req.seat);
     else if (req.k === 'leaveSeat') release(peer);
-    else if (req.k === 'ship' && seatOf(peer)) shipDo(req.a);   // anchor or reef, asked by a guest who is aboard
+    else if (req.k === 'ship' && seatOf(peer)) shipDo(req.a, typeof req.g === 'string' ? req.g : null, Number.isInteger(req.s) ? req.s : -1);   // anchor or reef, asked by a guest who is aboard
+    else if (req.k === 'call' && seatOf(peer) === 'look' && typeof req.w === 'string') doCall(peer, num(req.x, -1e6, 1e6), num(req.z, -1e6, 1e6), req.w);
   });
   if (net && net.on) net.on('peerLeave', (info) => { if (mode === 'host' && info) release(info.peer); dropRig(info && info.peer); });
 
@@ -155,11 +257,22 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     return out.set(lx, deckY(lz), lz).applyEuler(boat.group.rotation).add(boat.group.position);
   }
   function sit(seat) {
-    const S = seat === 'sails' ? SAILS : HELM;
+    const S = seat === 'sails' ? SAILS : seat === 'helm' || !SEATED.has(seat) ? HELM : spotOf(seat);
     player.seat.x = S.x; player.seat.z = S.z;
     player.setMode('helm');
     syncVisuals(0);
   }
+  // Stand at a station that is worked on foot (lookout, stern rod): held at its place, facing its way.
+  function pin(seat) {
+    const S = spotOf(seat);
+    my.lx = S.x; my.lz = S.z; my.vx = my.vz = 0; my.hPrev = NaN;
+    player.seat.x = HELM.x; player.seat.z = HELM.z;
+    place(S.x, S.z, _v);
+    player.setMode('crew', { x: _v.x, y: _v.y, z: _v.z, facing: boat.heading + S.f });
+    if (seat === 'rod') player.tool = 'rod';
+    syncVisuals(0);
+  }
+  const pinned = () => PINNED.has(my.seat) && !my.pend && player.mode === 'crew';
   function standUp(lx = STAND.x, lz = STAND.z) {
     my.lx = lx; my.lz = lz; my.vx = my.vz = 0; my.hPrev = NaN;
     player.seat.x = HELM.x; player.seat.z = HELM.z;
@@ -176,15 +289,16 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         if (player.mode !== 'walk' && player.mode !== 'swim') return;
         if (hv === 'helm') { player.seat.x = HELM.x; player.seat.z = HELM.z; player.board('helm', HELM.x, HELM.z); }
         else if (hv) { const s = constrain({ x: SPOTS[hv].x, z: SPOTS[hv].z }); my.lx = s.x; my.lz = s.z; my.vx = my.vz = 0; my.hPrev = NaN; player.board('crew', s.x, s.z, deckY(s.z)); }
-      } else if ((hv === 'helm' || hv === 'sails') && player.mode === 'crew') sit(hv);
+      } else if (SEATED.has(hv) && player.mode === 'crew') sit(hv);
+      else if (PINNED.has(hv) && player.mode === 'crew') pin(hv);
       return;
     }
     // refused, or no answer
     const holder = want && want !== 'deck' ? seats[want] : null;
     if (timedOut) say('No answer from the host. Try again.');
-    else if (want === 'helm') say(`${holder ? nameOf(holder) : 'Someone else'} has the helm.`);
-    else if (want === 'sails') say(`${holder ? nameOf(holder) : 'Someone else'} is trimming the sails.`);
     else if (want === 'deck') say('The boat is full.');
+    else if (want && !holder && !isStation(want)) say(`This boat has no place for that now.`);
+    else if (want) say(takenText(want, holder) + '.');
     if (my.boarding && want === 'helm' && !timedOut) { ask('deck'); return; }   // the helm went to someone else meanwhile: come aboard on deck
     my.boarding = false;
     my.want = hv ? (hv.startsWith('deck') ? 'deck' : hv) : (player.mode === 'crew' || player.mode === 'helm' ? 'deck' : null);
@@ -202,9 +316,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       my.pend = { id, at: clock, want };
     }
   }
+  // The station within reach of where I stand on deck (the nearest), or null.
   function nearSeat() {
-    const dh = Math.hypot(my.lx - HELM.x, my.lz - HELM.z), ds = Math.hypot(my.lx - SAILS.x, my.lz - SAILS.z);
-    return Math.min(dh, ds) > SEAT_REACH ? null : dh <= ds ? 'helm' : 'sails';
+    const list = stations();
+    let best = null, bd = SEAT_REACH;
+    for (let i = 0; i < list.length; i++) { const S = spotOf(list[i]), d = Math.hypot(my.lx - S.x, my.lz - S.z); if (d < bd || (d === bd && !best)) { bd = d; best = list[i]; } }
+    return best;
   }
 
   // E. Returns true when it was ours.
@@ -221,12 +338,17 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (mode === 'solo') return soloInteract();
     const m = player.mode;
     if (my.pend) return true;                                    // still waiting for the host's answer
-    if (m === 'helm') { const b = constrain({ x: BESIDE.x, z: BESIDE.z }); standUp(b.x, b.z); my.seat = 'deck'; ask('deck'); return true; }
+    if (m === 'helm') {
+      // leave a seat: from the helm or the cockpit thwart into the cockpit beside the tiller; from a mast's sheets, on the spot
+      const b = my.seat && my.seat !== 'helm' && my.seat !== 'sails' && SEATED.has(my.seat) ? spotOf(my.seat) : constrain({ x: BESIDE.x, z: BESIDE.z });
+      standUp(b.x, b.z); my.seat = 'deck'; ask('deck'); return true;
+    }
     if (m === 'crew') {
+      if (pinned()) { my.seat = 'deck'; ask('deck'); return true; }   // leave the lookout or the rod, standing where you are
       const s = nearSeat();
       if (!s) return false;                                      // away from the seats: player.js steps ashore or jumps overboard
       const holder = seats[s];
-      if (holder && holder !== me()) { say(s === 'helm' ? `${nameOf(holder)} has the helm.` : `${nameOf(holder)} is trimming the sails.`); return true; }
+      if (holder && holder !== me()) { say(takenText(s, holder) + '.'); return true; }
       ask(s);
       return true;
     }
@@ -241,12 +363,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     }
     const m = player.mode;
     if (my.pend) player.prompt = '';
-    else if (m === 'helm') player.prompt = my.seat === 'sails' ? 'E leave the sails' : 'E leave the helm';
+    else if (m === 'helm') player.prompt = `E leave ${label(SEATED.has(my.seat) ? my.seat : 'helm')}`;
     else if (m === 'crew') {
-      const s = nearSeat();
-      if (s) {
-        const holder = seats[s], taken = holder && holder !== me();
-        player.prompt = s === 'helm' ? (taken ? `${nameOf(holder)} has the helm` : 'E take the helm') : (taken ? `${nameOf(holder)} is trimming the sails` : 'E trim the sails');
+      if (pinned()) player.prompt = `E leave ${label(my.seat)}`;
+      else {
+        const s = nearSeat();
+        if (s) { const holder = seats[s]; player.prompt = holder && holder !== me() ? takenText(s, holder) : takeText(s); }
       }
     }
     crew.prompt = player.prompt;
@@ -254,7 +376,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   // Mode 'crew': walk on the deck in boat space, so we ride the boat and never slide. Returns how far she turned.
   player.crewMove = (dt, t, input, want, position, velocity) => {
     const h = boat.heading, c = Math.cos(h), s = Math.sin(h);
-    const has = want.lengthSq() > 0.01 && !input.locked;
+    const has = want.lengthSq() > 0.01 && !input.locked && !pinned();   // held at the lookout or the rod
     const tx = has ? (want.x * c - want.z * s) * DECK_WALK : 0, tz = has ? (want.x * s + want.z * c) * DECK_WALK : 0;
     const dvx = tx - my.vx, dvz = tz - my.vz, dv = Math.hypot(dvx, dvz), acc = DECK_ACC * dt;
     if (dv <= acc) { my.vx = tx; my.vz = tz; } else { my.vx += dvx / dv * acc; my.vz += dvz / dv * acc; }
@@ -298,12 +420,55 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const e = rigs.get(peer); if (!e) return;
     if (e.rig.root.parent) e.rig.root.parent.remove(e.rig.root);
     e.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+    if (e.line) { if (e.line.parent) e.line.parent.remove(e.line); e.line.geometry.dispose(); }
     rigs.delete(peer);
   }
+  // The stern rod of someone at the 'rod' station (a child of their hand), and their line to the float (in the world).
+  let rodGeo = null, rodMat = null, lineMat = null;
+  const _tip = new THREE.Vector3();
+  function rodFor(e) {
+    if (e.rod) return e.rod;
+    if (!rodGeo) {
+      rodGeo = new THREE.CylinderGeometry(0.006, 0.016, 2.1, 5); rodGeo.rotateX(Math.PI / 2); rodGeo.translate(0, 0, 0.85);   // along the hand's z
+      rodMat = makeToonMaterial({ color: '#3b3a36', key: 'boat' });
+      lineMat = new THREE.LineBasicMaterial({ color: '#e9eef2', transparent: true, opacity: 0.7 });
+    }
+    e.rod = new THREE.Mesh(rodGeo, rodMat); e.rod.castShadow = true; e.rod.rotation.x = -0.6;   // tip up and out
+    (e.rig.hand || e.rig.R.hand).add(e.rod);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    e.line = new THREE.Line(g, lineMat); e.line.frustumCulled = false; e.line.visible = false;
+    const scene = boat.group.parent; if (scene) scene.add(e.line);
+    return e.rod;
+  }
+  // The line of a remote fisher at the stern rod: from the rod tip to the float they publish (pl.a.bx, bz) while it is out.
+  function rodLine(e, pl) {
+    if (!e.line) return;
+    const a = pl && pl.a, rs = a ? a.rs | 0 : 0, out = rs >= 3 && rs <= 8 && typeof a.bx === 'number' && typeof a.bz === 'number';
+    e.line.visible = out;
+    if (!out) return;
+    e.rod.updateWorldMatrix(true, false); _tip.set(0, 0, 1.9).applyMatrix4(e.rod.matrixWorld);
+    const P = e.line.geometry.attributes.position;
+    P.setXYZ(0, _tip.x, _tip.y, _tip.z); P.setXYZ(1, a.bx, typeof a.by === 'number' ? a.by : 0, a.bz); P.needsUpdate = true;
+  }
   let syncN = 0;
+  // seat: 'helm' | 'sails' (seated) | 'deck' (walking) | 'haul' (a mast's sheets) | 'look' | 'rod' (standing at a station)
   function showAt(e, seat, c, dt) {
     const root = e.rig.root, fresh = e.seat !== seat;
-    if (seat === 'helm' || seat === 'sails') {
+    if (e.rod) e.rod.visible = seat === 'rod';
+    if (e.line && seat !== 'rod') e.line.visible = false;
+    if (seat === 'haul' || seat === 'look' || seat === 'rod') {
+      const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);
+      if (fresh || root.parent !== deckGroup) {
+        deckGroup.add(root); e.pull = 0;
+        if (seat === 'haul') poseHauler(e.rig, 0); else if (seat === 'look') poseLookout(e.rig); else { poseRod(e.rig); rodFor(e).visible = true; }
+      }
+      e.x = tx; e.z = tz; e.f = tf;
+      root.position.set(tx, deckY(tz), tz); root.rotation.set(0, tf, 0);
+      if (seat === 'haul') {   // lean back on the sheet while hauling
+        const pull = Math.abs(num(c && c.trim, -1, 1, 0));
+        if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseHauler(e.rig, e.pull); }
+      }
+    } else if (seat === 'helm' || seat === 'sails') {
       const parent = seat === 'helm' ? cap : sailsSeat;
       if (fresh || root.parent !== parent) {
         parent.add(root); root.position.set(0, -0.42, 0); root.rotation.set(0, 0, 0);
@@ -314,7 +479,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseTrimmer(e.rig, e.pull); }
       }
     } else {
-      const tx = num(c && c.x, -1.3, 1.3, 0), tz = num(c && c.z, -3.2, 3.2, 0), tf = num(c && c.f, -7, 7, 0);
+      const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);   // (the bigger decks reach 12 m forward)
       if (fresh || root.parent !== deckGroup) { deckGroup.add(root); poseStanding(e.rig); e.x = tx; e.z = tz; e.f = tf; e.sp = 0; }
       const k = Math.min(1, dt * 12), ox = e.x, oz = e.z;
       e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.f += wrapPi(tf - e.f) * k;
@@ -341,43 +506,59 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     let remoteHelm = false;
     const list = net.peers();
     for (let i = 0; i < list.length; i++) {
-      const info = list[i], c = info.p && info.p.cr, s = c && typeof c.s === 'string' ? c.s : null;
-      const seat = s === 'helm' || s === 'sails' ? s : s && s.startsWith('deck') ? 'deck' : null;
+      const info = list[i], c = info.p && info.p.cr;
+      // a station rides in cr.st (cr.s is then 'deck', for clients from before stations); the seat itself otherwise
+      const s = c && typeof c.st === 'string' && c.st ? c.st : c && typeof c.s === 'string' ? c.s : null;
+      const seat = s === 'helm' || s === 'sails' ? s : SHEETS.has(s) ? 'haul' : s === 'look' || s === 'rod' ? s : s && s.startsWith('deck') ? 'deck' : null;
       if (!seat) continue;
       const e = rigFor(info.peer, palOf(info.pal));
-      if (seat === 'sails') { const pin = info.p.in; _trim.trim = pin && pin.seat === 'sails' ? pin.trim : 0; showAt(e, seat, _trim, dt); }
-      else showAt(e, seat, c, dt);
+      if (seat === 'sails' || seat === 'haul') {
+        const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f;
+        showAt(e, seat, _trim, dt);
+      } else showAt(e, seat, c, dt);
+      if (seat === 'rod') rodLine(e, info.p.pl);
       e.seen = syncN;
       if (seat === 'helm') remoteHelm = true;
     }
-    // me at the sails: a seated stand-in, as ocean.js does for the helm
-    const meSails = player.mode === 'helm' && my.seat === 'sails';
-    if (meSails) { const e = rigFor('self', palOf(typeof palette === 'function' ? palette() : palette)); _trim.trim = boatInput.trim; showAt(e, 'sails', _trim, dt); e.seen = syncN; }
-    for (const e of rigs.values()) if (e.seen !== syncN && e.rig.root.visible) { e.rig.root.visible = false; e.seat = null; }
-    const meHelm = player.mode === 'helm' && !meSails;
+    // me at a sheet: a stand-in (seated at the sails, standing at a mast), as ocean.js does for the helm
+    const meSheet = player.mode === 'helm' && SHEETS.has(my.seat) ? my.seat : null;
+    if (meSheet) {
+      const e = rigFor('self', palOf(typeof palette === 'function' ? palette() : palette)), S = spotOf(meSheet, _s2);
+      _trim.trim = myTrim; _trim.x = S.x; _trim.z = S.z; _trim.f = S.f;
+      showAt(e, meSheet === 'sails' ? 'sails' : 'haul', _trim, dt); e.seen = syncN;
+    }
+    for (const e of rigs.values()) if (e.seen !== syncN && e.rig.root.visible) { e.rig.root.visible = false; e.seat = null; if (e.line) e.line.visible = false; }
+    const meHelm = player.mode === 'helm' && !meSheet;
     if (builtin) builtin.visible = meHelm;
     cap.visible = meHelm || remoteHelm;
     sailsSeat.position.x = cap.position.x; sailsSeat.rotation.z = cap.rotation.z;   // both sit up to windward
     sailsSeat.position.y = cap.position.y; bench.visible = !(DECK && DECK.bench === false);   // a small open boat has her own thwart, and a lower sole
   }
-  const _trim = { trim: 0 };
+  const _trim = { trim: 0, x: 0, z: 0, f: 0 };
   function hideVisuals() {
-    for (const e of rigs.values()) { e.rig.root.visible = false; e.seat = null; }
+    for (const e of rigs.values()) { e.rig.root.visible = false; e.seat = null; if (e.line) e.line.visible = false; }
     if (builtin) builtin.visible = true;
     if (cap) cap.visible = player.mode === 'helm';
   }
 
   // ───────── guest: the host's boat, drawn a little in the past ─────────
-  const buf = Array.from({ length: NBUF }, () => ({ T: 0, x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yr: 0, rud: 0 }));
+  const buf = Array.from({ length: NBUF }, () => ({ T: 0, x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yr: 0, rud: 0, rf: -1, aw: NaN, as: NaN,
+    gn: 0, go: new Float64Array(NG), gr: new Int8Array(NG) }));
   const offs = new Float64Array(NOFF);
   const G = { n: 0, head: -1, lastRaw: -1, lastT: 0, offN: 0, offI: 0, off: 0, has: false, held: false, ex: 0, ez: 0, eh: 0, age: 0 };
-  const P = { x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yawRate: 0, reef: -1, anchor: -1, kick: 0 }, cur = { rud: 0 };
+  // the puppet ocean.js and shipyard.js draw her from: awa/aws the host's apparent wind (NaN: work it out here), gn/go/gr the
+  // sail groups' sheet offsets and reefs (gn 0: the host does not send them; every group follows the main reef)
+  const P = { x: 0, z: 0, h: 0, spd: 0, sheet: 0.5, hoist: 1, yawRate: 0, reef: -1, anchor: -1, kick: 0, awa: NaN, aws: NaN,
+    gn: 0, go: new Float64Array(NG), gr: new Int8Array(NG) }, cur = { rud: 0 };
+  let lastCall = -1, sawReef = '';
   function resetGuest() { G.n = 0; G.head = -1; G.lastRaw = -1; G.offN = 0; G.offI = 0; G.has = false; G.held = false; G.ex = G.ez = G.eh = 0; }
   function readHost() {
     const hp = net.hostPresence ? net.hostPresence() : null, b = hp && hp.w && typeof hp.w === 'object' ? hp.w.boat : null;
     if (!b || typeof b !== 'object') return;
     const cr = b.crew && typeof b.crew === 'object' ? b.crew : null;
     for (let i = 0; i < SEATS.length; i++) { const v = cr ? cr[SEATS[i]] : null; seats[SEATS[i]] = typeof v === 'string' && v ? v : null; }
+    hostCv = num(b.cv, 0, 99, 0) | 0;
+    readCall(b.cl);
     const raw = num(b.t, 0, T_WRAP, -1);
     if (raw < 0 || raw === G.lastRaw || typeof b.x !== 'number' || typeof b.z !== 'number') return;
     let T;
@@ -394,9 +575,14 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     s.T = T;
     s.x = num(b.x, -1e6, 1e6) + num(b.xr, -60, 60) / 10000; s.z = num(b.z, -1e6, 1e6) + num(b.zr, -60, 60) / 10000;
     s.h = typeof b.hq === 'number' ? num(b.hq, -40000, 40000) / 10000 : num(b.h, -7, 7);
-    s.spd = num(b.spd, -10, 20); s.sheet = num(b.sheet, 0, 2, 0.5); s.hoist = num(b.hoist, 0, 1, 1);
+    s.spd = num(b.spd, -10, 20); s.sheet = typeof b.sq === 'number' ? num(b.sq, 0, 2000) / 1000 : num(b.sheet, 0, 2, 0.5); s.hoist = num(b.hoist, 0, 1, 1);
     s.yr = num(b.yr, -20000, 20000) / 10000; s.rud = num(b.rud, -1, 1);
-    P.reef = num(b.rf, 0, 3, -1); P.anchor = b.an === 1 ? 1 : b.an === 0 ? 0 : -1; P.kick = num(b.kk, -1.1, 1.1, 0);   // the host's reef, anchor and knockdown (ocean.js puppet)
+    s.rf = num(b.rf, 0, 3, -1);
+    s.aw = typeof b.aw === 'number' ? num(b.aw, -3200, 3200) / 1000 : NaN; s.as = typeof b.as === 'number' ? num(b.as, 0, 99) : NaN;
+    const sp = Array.isArray(b.sp) ? b.sp : null;
+    s.gn = sp ? Math.min(NG, sp.length >> 1) : 0;
+    for (let i = 0; i < s.gn; i++) { s.go[i] = num(sp[2 * i], -2000, 2000) / 1000; s.gr[i] = num(sp[2 * i + 1], 0, 3) | 0; }
+    P.anchor = b.an === 1 ? 1 : b.an === 0 ? 0 : -1; P.kick = num(b.kk, -1.1, 1.1, 0);   // the host's anchor and knockdown (ocean.js puppet); its reefs ride in the buffer
     // host clock minus ours, from the least delayed of the recent snapshots
     offs[G.offI] = T - clock; G.offI = (G.offI + 1) % NOFF; if (G.offN < NOFF) G.offN++;
     let mx = -Infinity; for (let i = 0; i < G.offN; i++) if (offs[i] > mx) mx = offs[i];
@@ -415,6 +601,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       h = newest.h + newest.yr * ee;
       x = newest.x + Math.sin(newest.h) * newest.spd * ee; z = newest.z + Math.cos(newest.h) * newest.spd * ee;
       P.spd = newest.spd; P.sheet = newest.sheet; P.hoist = newest.hoist; P.yawRate = newest.yr; cur.rud = newest.rud;
+      sails(newest, newest, 0);
     } else {
       let i = G.head, b = newest, a = newest;
       for (let k = 1; k < G.n; k++) { i = (i + NBUF - 1) % NBUF; a = buf[i]; if (a.T <= rt) break; b = a; }
@@ -422,6 +609,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       x = lerp(a.x, b.x, u); z = lerp(a.z, b.z, u); h = a.h + wrapPi(b.h - a.h) * u;
       P.spd = lerp(a.spd, b.spd, u); P.sheet = lerp(a.sheet, b.sheet, u); P.hoist = lerp(a.hoist, b.hoist, u);
       P.yawRate = lerp(a.yr, b.yr, u); cur.rud = lerp(a.rud, b.rud, u);
+      sails(a, b, u);
     }
     if (G.first) { G.first = false; G.ex = G.ez = G.eh = 0; }
     else if (G.held && !held) { G.ex = P.x - x; G.ez = P.z - z; G.eh = wrapPi(P.h - h); }   // back after a gap: ease onto the track
@@ -431,11 +619,47 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     P.h = boat.heading + wrapPi(h + G.eh - boat.heading);   // stay continuous across the wrap
   }
 
+  // Every sail as the host has it at the moment drawn: the apparent wind (so each boom swings as far as the host's), each
+  // group's sheet, and the reefs (a reef takes effect at the snapshot it arrived in, as the host tied it in).
+  function sails(a, b, u) {
+    const d = u >= 0.999 ? b : a;
+    P.reef = d.rf;
+    if (Number.isFinite(a.aw) && Number.isFinite(b.aw)) { P.awa = a.aw + wrapPi(b.aw - a.aw) * u; P.aws = lerp(a.as, b.as, u); } else { P.awa = NaN; P.aws = NaN; }
+    P.gn = a.gn === b.gn ? d.gn : b.gn;
+    for (let i = 0; i < P.gn; i++) { P.go[i] = a.gn === b.gn ? lerp(a.go[i], b.go[i], u) : b.go[i]; P.gr[i] = a.gn === b.gn ? d.gr[i] : b.gr[i]; }
+  }
+  // A lookout's call (host: cl in the snapshot). Everyone but the caller hears it once; one heard before joining is not replayed.
+  function callText(who, x, z, w) {
+    const where = boat.lookout && boat.lookout.describe ? boat.lookout.describe(x, z, w) : String(w).toLowerCase();
+    return `${who} at the lookout: ${where}.`;
+  }
+  let callId = 0;
+  function doCall(peer, x, z, w) {   // host
+    const what = String(w).replace(/[^\p{L}\p{N} '\-]/gu, '').slice(0, 24) || 'Something';
+    snap.cl = { i: ++callId, p: peer, x: Math.round(x), z: Math.round(z), w: what };
+    say(peer === me() ? `You call it: ${boat.lookout ? boat.lookout.describe(x, z, what) : what.toLowerCase()}.` : callText(nameOf(peer), x, z, what));
+  }
+  function readCall(cl) {   // guest
+    if (!cl || typeof cl !== 'object' || !Number.isInteger(cl.i)) return;
+    if (lastCall < 0) { lastCall = cl.i; return; }
+    if (cl.i === lastCall) return;
+    lastCall = cl.i;
+    if (cl.p !== me() && typeof cl.w === 'string') say(callText(nameOf(cl.p), num(cl.x, -1e6, 1e6), num(cl.z, -1e6, 1e6), cl.w));
+  }
+  function callOut() {   // Q at the lookout
+    const f = boat.lookout && boat.lookout.find ? boat.lookout.find(true) : null;
+    if (!f) { say('Nothing in sight from the lookout yet.'); return; }
+    if (mode === 'host') doCall(me(), f.x, f.z, f.what);
+    else { net.request('call', { x: Math.round(f.x), z: Math.round(f.z), w: String(f.what).slice(0, 24) }); say(`You call it: ${boat.lookout.describe(f.x, f.z, f.what)}.`); }
+  }
+
   // ───────── mode changes ─────────
   function switchMode(to) {
     const from = mode; mode = to;
     for (let i = 0; i < SEATS.length; i++) seats[SEATS[i]] = null;
-    my.pend = null; my.boarding = false; my.retryAt = 0; ins.clear(); resetGuest();
+    my.pend = null; my.boarding = false; my.retryAt = 0; ins.clear(); resetGuest(); hostCv = 0; lastCall = -1; snap.cl = undefined;
+    if (boat.plan) boat.plan.hands = null;
+    boat.crewStation = null;
     if (to === 'solo') {
       // the session is over (we left, or the host did): she is ours, where she was
       boat.puppet = null; boat.autoTrim = baseAuto;
@@ -443,6 +667,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       player.seat.x = HELM.x; player.seat.z = HELM.z;
       if (player.mode === 'crew') player.setMode('helm');
       hideVisuals();
+      boatInput.mainOnly = false;
       if (net && net.setPresence) net.setPresence({ in: null, cr: null });
       sentIn = sentCr = false;
       return;
@@ -462,29 +687,94 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
 
   // ───────── ship's work: X anchor (helm or bow), R reef (helm or sails). The host does it; a guest asks the host. ─────────
-  function shipDo(what) {
-    const r = what === 'anchor' ? boat.toggleAnchor?.() : what === 'reef' ? boat.cycleReef?.() : null;
+  // what: 'anchor' | 'reef'. A reef goes to the sail of the station it was asked from (g): a group's own reef ('m1', 'm2',
+  // 'head'), the main reef ('sails': masts[0] and every group nobody works), or from the helm (g 'helm') the group the helm
+  // has chosen with G (sel), else the main reef. No g (an older guest): as before, boat.cycleReef with the host's choice.
+  function shipDo(what, g = null, sel = -1) {
+    let r = null;
+    if (what === 'anchor') r = boat.toggleAnchor?.();
+    else if (what === 'reef') {
+      const pl = planOf(), gi = g === 'helm' ? sel : groupIx(g);
+      if (pl && g && gi >= 0 && gi < pl.groups.length) {
+        const G = pl.groups[gi]; G.reef = (G.reef + 1) % 4;
+        r = { ok: true, text: G.reef ? `${G.name}: reef ${G.reef} of 3.` : `${G.name}: full sail.` };
+      } else if (pl && g) { const s0 = pl.select; pl.select = -1; r = boat.cycleReef?.(); pl.select = s0; }
+      else r = boat.cycleReef?.();
+    }
     if (r && r.text) say(r.text);
   }
-  function shipKeys(pressed, anchorHere, reefHere) {
+  function shipKeys(pressed, anchorHere, reefFrom) {
     if (!pressed || !pressed.has) return;
-    const a = anchorHere && pressed.has('KeyX'), r = reefHere && pressed.has('KeyR');
+    const a = anchorHere && pressed.has('KeyX'), r = !!reefFrom && pressed.has('KeyR');
     if (!a && !r) return;
-    if (mode === 'guest') { if (a) net.request('ship', { a: 'anchor' }); if (r) net.request('ship', { a: 'reef' }); return; }
+    const pl = planOf(), sel = reefFrom === 'helm' && pl ? pl.select : -1;
+    if (mode === 'guest') {
+      if (a) net.request('ship', { a: 'anchor' });
+      if (r) { if (hostCv >= CREW_V) net.request('ship', { a: 'reef', g: reefFrom, s: sel }); else net.request('ship', { a: 'reef' }); sawReef = reefKey(reefFrom); my.reefAt = clock; }
+      return;
+    }
     if (a) shipDo('anchor');
-    if (r) shipDo('reef');
+    if (r) shipDo('reef', stations().length > 2 ? reefFrom : null, sel);
+  }
+  // The reef of the sail my station works, as the snapshot shows it (guest): to tell me when the host has tied it in.
+  function reefKey(from) {
+    const pl = planOf(), gi = from === 'helm' && pl ? pl.select : groupIx(from);
+    return gi >= 0 && P.gn > gi ? `${gi}:${P.gr[gi]}` : `m:${P.reef}`;
+  }
+  function reefNews(from) {
+    if (!sawReef || clock - my.reefAt > 4) { sawReef = ''; return; }
+    const k = reefKey(from); if (k === sawReef) return;
+    sawReef = '';
+    const pl = planOf(), gi = from === 'helm' && pl ? pl.select : groupIx(from);
+    if (gi >= 0 && P.gn > gi) { const G = pl.groups[gi], r = P.gr[gi]; say(r ? `${G.name}: reef ${r} of 3.` : `${G.name}: full sail.`); }
+    else if (P.reef >= 0) say(P.reef ? `Reef ${P.reef} of 3 in.` : 'Reefs shaken out. Full sail.');
   }
 
   // ───────── per frame ─────────
   function hostInput(peer, seat) {
     const info = peerInfo(peer), inp = info && info.p ? info.p.in : null;
     let rec = ins.get(peer); if (!rec) { rec = { seq: -1, at: clock }; ins.set(peer, rec); }
+    applied.sel = -1;
     if (inp && typeof inp === 'object' && inp.seat === seat) {
       if (inp.seq !== rec.seq) { rec.seq = inp.seq; rec.at = clock; }
-      if (clock - rec.at <= INPUT_STALE) { applied.rudder = num(inp.rudder, -1, 1); applied.trim = num(inp.trim, -1, 1); return; }
+      if (clock - rec.at <= INPUT_STALE) {
+        applied.rudder = num(inp.rudder, -1, 1); applied.trim = num(inp.trim, -1, 1);
+        applied.sel = Number.isInteger(inp.sel) ? inp.sel : -1;   // the helm's choice of sail group (missing: an older guest)
+        return;
+      }
     }
     applied.rudder = applied.trim = 0;                         // silent: tiller amidships, sheet left alone
     if (clock - rec.at > SEAT_STALE) { release(peer); ins.delete(peer); }   // gone quiet for good: the seat is free again
+  }
+
+  // Host: everyone's hands on the boat this frame. The helm steers; W/S at a sheet trims that sheet. The helm trims the main
+  // sheet while nobody holds 'sails', or the group it chose with G while nobody works that group. Groups nobody works stay
+  // ganged to the main sheet (or self-tail, with the winches).
+  function hostHands(dt, kr, kt, mine) {
+    const pl = planOf(), ng = pl ? Math.min(NG, pl.groups.length) : 0;
+    let rudder = 0, helmTrim = 0, helmSel = -1, trim = 0;
+    const hp = seats.helm, sp = seats.sails;
+    if (hp === me()) { rudder = mine === 'helm' ? kr : 0; helmTrim = mine === 'helm' ? kt : 0; helmSel = pl ? pl.select : -1; }
+    else if (hp) { hostInput(hp, 'helm'); rudder = applied.rudder; helmTrim = applied.trim; helmSel = applied.sel; if (pl) pl.select = helmSel >= -1 && helmSel < ng ? helmSel : -1; }
+    if (sp === me()) trim = mine === 'sails' ? kt : 0;
+    else if (sp) { hostInput(sp, 'sails'); trim = applied.trim; }
+    if (!pl) { if (!sp) trim = helmTrim; myTrim = mine === 'sails' ? kt : 0; boatInput.rudder = rudder; boatInput.trim = trim; boatInput.mainOnly = false; return rudder; }
+    for (let i = 0; i < NG; i++) { hands[i] = false; gTrim[i] = 0; }
+    for (let i = 0; i < ng; i++) {
+      const id = pl.groups[i].id, holder = seats[id];
+      if (!holder) continue;
+      hands[i] = true;
+      if (holder === me()) gTrim[i] = mine === id ? kt : 0;
+      else { hostInput(holder, id); gTrim[i] = applied.trim; }
+    }
+    if (helmSel >= 0 && helmSel < ng) { if (!hands[helmSel]) { gTrim[helmSel] = helmTrim; hands[helmSel] = true; } }
+    else if (!sp) trim = helmTrim;
+    pl.hands = hands;
+    const rate = 0.7 * ((boat.tune && boat.tune.sheetRate) || 1);
+    if (!(boat.oars && boat.oars.out)) for (let i = 0; i < ng; i++) if (gTrim[i]) pl.trimGroup(i, gTrim[i], dt, rate);
+    myTrim = mine === 'sails' ? kt : mine && groupIx(mine) >= 0 ? kt : 0;
+    boatInput.rudder = rudder; boatInput.trim = trim; boatInput.mainOnly = true;   // shipyard.js: the groups are trimmed already
+    return rudder;
   }
 
   function update(dt, t, input) {
@@ -502,7 +792,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (tr === 'crew') { const b = player.debug.st.boardAt; my.lx = b.x; my.lz = b.z; my.vx = my.vz = 0; my.hPrev = NaN; }   // climbing aboard onto the deck
       boatInput.rudder = helm ? kr : 0; boatInput.trim = helm ? kt : 0;
       boat.crewed = helm || deck;
-      shipKeys(input && input.pressed, helm || (deck && my.lz > 2.0), helm);   // X: the anchor from the helm or the bow
+      shipKeys(input && input.pressed, helm || (deck && my.lz > 2.0), helm ? 'helm' : null);   // X: the anchor from the helm or the bow
       if (deck) { const a0 = boat.autoTrim; boat.autoTrim = true; boat.update(dt, t, boatInput); boat.autoTrim = a0; }
       else boat.update(dt, t, helm ? boatInput : null);
       crew.yawDelta = boat.heading - h0;
@@ -510,22 +800,21 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     }
     clock += dt;
     const seated = player.mode === 'helm' && !my.pend, atHelm = seated && my.seat === 'helm', atSails = seated && my.seat === 'sails';
+    const atSheet = seated && SHEETS.has(my.seat) ? my.seat : null;          // 'sails' or a group's sheets
+    const mine = atHelm ? 'helm' : atSheet;                                  // the station my keys work this frame
+    const pressed = input && input.pressed;
 
-    shipKeys(input && input.pressed, atHelm || (player.mode === 'crew' && my.lz > 2.0), atHelm || atSails);
+    shipKeys(pressed, atHelm || (player.mode === 'crew' && !pinned() && my.lz > 2.0), mine);
+    if (pinned() && my.seat === 'look' && pressed && pressed.has && pressed.has('KeyQ')) callOut();
     // left the boat (over the side or ashore): give the place back
     const m = player.mode, tr = transitTo();
     if (my.want && !my.boarding && m !== 'helm' && m !== 'crew' && tr !== 'helm' && tr !== 'crew') { my.seat = null; ask(null); }
 
     if (mode === 'host') {
-      // seats of players who are gone
-      for (let i = 0; i < SEATS.length; i++) { const p = seats[SEATS[i]]; if (p && p !== me() && !peerInfo(p)) seats[SEATS[i]] = null; }
-      const hp = seats.helm, sp = seats.sails;
-      let rudder = 0, trim = 0;
-      if (hp === me()) { rudder = atHelm ? kr : 0; trim = atHelm ? kt : 0; }
-      else if (hp) { hostInput(hp, 'helm'); rudder = applied.rudder; trim = applied.trim; }
-      if (sp === me()) trim = atSails ? kt : 0;
-      else if (sp) { hostInput(sp, 'sails'); trim = applied.trim; }
-      boatInput.rudder = rudder; boatInput.trim = trim;
+      // seats of players who are gone, and stations this boat no longer has (another boat was brought out)
+      for (let i = 0; i < SEATS.length; i++) { const id = SEATS[i], p = seats[id]; if (p && ((p !== me() && !peerInfo(p)) || (!DECKS.includes(id) && !isStation(id)))) seats[id] = null; }
+      if (my.seat && !my.pend && !my.seat.startsWith('deck') && !isStation(my.seat) && (m === 'helm' || m === 'crew')) { if (m === 'helm') standUp(); my.seat = 'deck'; ask('deck'); }
+      const rudder = hostHands(dt, kr, kt, mine);
       // with nobody at the helm but someone aboard she sails on as she was left (tiller amidships, the sheet trimming itself)
       const manned = !!seats.helm || anyAboard();
       boat.crewed = manned;
@@ -539,6 +828,14 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       snap.sheet = r2(boat.sheet); snap.hoist = r2(boat.hoist); snap.boom = r2(boat.boomAngle); snap.heel = r2(boat.heel);
       snap.yr = Math.round((boat.yawRate || 0) * 10000); snap.rud = r2(rudder);
       snap.rf = boat.reef || 0; snap.an = boat.anchored ? 1 : 0; snap.kk = r2(boat.kick || 0);
+      // every sail exactly: the main sheet in mrad, the apparent wind, and each sail group's sheet offset and reef
+      snap.sq = Math.round(boat.sheet * 1000); snap.aw = Math.round(wrapPi(boat.awa || 0) * 1000); snap.as = r2(boat.aws || 0);
+      const pl = planOf();
+      if (pl) {
+        const ng = Math.min(NG, pl.groups.length); spArr.length = 2 * ng;
+        for (let i = 0; i < ng; i++) { spArr[2 * i] = Math.round(pl.groups[i].off * 1000); spArr[2 * i + 1] = pl.groups[i].reef | 0; }
+        snap.sp = spArr;
+      } else snap.sp = undefined;
       W.boat = snap;
       net.setPresence(pW);
     } else {
@@ -556,35 +853,75 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         if (my.want == null) ask(null);
         else {
           if (player.mode === 'helm') standUp();
-          if (hv) { my.want = hv.startsWith('deck') ? 'deck' : hv; my.seat = hv; if (hv === 'helm' || hv === 'sails') sit(hv); }
+          if (hv) { my.want = hv.startsWith('deck') ? 'deck' : hv; my.seat = hv; if (SEATED.has(hv)) sit(hv); else if (PINNED.has(hv)) pin(hv); }
           else { my.seat = 'deck'; ask('deck'); }
         }
       }
+      const pl = planOf(), sel = atHelm && pl && hostCv >= CREW_V ? pl.select : -1;
       boatInput.rudder = atHelm ? kr : 0;
-      boatInput.trim = atSails || (atHelm && !seats.sails) ? kt : 0;
+      boatInput.trim = atSheet || (atHelm && (sel >= 0 ? !seats[pl.groups[sel] ? pl.groups[sel].id : ''] : !seats.sails)) ? kt : 0;
+      myTrim = atSheet ? kt : 0;
       if (G.has) sampleBoat(dt);
-      else { P.x = boat.position.x; P.z = boat.position.z; P.h = boat.heading; P.spd = 0; P.sheet = boat.sheet; P.hoist = -1; P.yawRate = 0; P.reef = -1; P.anchor = -1; P.kick = 0; cur.rud = 0; }
+      else { P.x = boat.position.x; P.z = boat.position.z; P.h = boat.heading; P.spd = 0; P.sheet = boat.sheet; P.hoist = -1; P.yawRate = 0; P.reef = -1; P.anchor = -1; P.kick = 0; P.awa = NaN; P.aws = NaN; P.gn = 0; cur.rud = 0; }
       boat.puppet = P;
       boat.crewed = !!seats.helm || anyAboard();
       applied.rudder = atHelm ? kr : cur.rud; applied.trim = 0;   // the tiller answers our own hand at once
       boat.update(dt, t, applied);
+      if (mine) reefNews(mine);
       // inputs to the host while we hold a station
-      if (atHelm || atSails) {
+      if (atHelm || atSheet) {
         inMsg.seat = my.seat; inMsg.rudder = boatInput.rudder; inMsg.trim = boatInput.trim; inMsg.seq = (inSeq = (inSeq + 1) % 100000);
+        inMsg.sel = atHelm && hostCv >= CREW_V ? sel : undefined;
         net.setPresence(pIn); sentIn = true;
       } else if (sentIn) { net.setPresence(pNoIn); sentIn = false; }
     }
     crew.yawDelta = wrapPi(boat.heading - h0);
+    // shipyard.js reads it for the sail chip (whose sheet W and S work) and the lookout's report
+    boat.crewStation = (m === 'helm' || m === 'crew') && my.seat && (isStation(my.seat)) ? (my.seat === 'sails' && stations().length <= 2 ? null : my.seat) : null;
+    fishNews();
 
-    // where I am aboard, in boat space, for everyone else's picture of the deck
+    // where I am aboard, in boat space, for everyone else's picture of the deck. A station a client from before stations
+    // does not know goes as cr.s 'deck' at its place, with the station in cr.st.
     const s = (player.mode === 'helm' || player.mode === 'crew') ? my.seat : null;
     if (s) {
-      const seatP = s === 'helm' ? HELM : s === 'sails' ? SAILS : null;
-      crMsg.s = s; crMsg.x = r2(seatP ? seatP.x : my.lx); crMsg.z = r2(seatP ? seatP.z : my.lz); crMsg.f = r2(seatP ? 0 : wrapPi(player.facing - boat.heading));
+      if (s === 'helm' || s === 'sails') { const P0 = s === 'helm' ? HELM : SAILS; crMsg.s = s; crMsg.st = undefined; crMsg.x = r2(P0.x); crMsg.z = r2(P0.z); crMsg.f = 0; }
+      else if (OLD_SEATS.has(s) || s === 'deck' || !isStation(s)) { crMsg.s = s; crMsg.st = undefined; crMsg.x = r2(my.lx); crMsg.z = r2(my.lz); crMsg.f = r2(wrapPi(player.facing - boat.heading)); }
+      else {
+        const S = spotOf(s, _s2), standing = PINNED.has(s) && player.mode === 'crew';
+        crMsg.s = 'deck'; crMsg.st = s; crMsg.x = r2(standing ? my.lx : S.x); crMsg.z = r2(standing ? my.lz : S.z);
+        crMsg.f = r2(standing ? wrapPi(player.facing - boat.heading) : S.f);
+      }
       net.setPresence(pCr); sentCr = true;
     } else if (sentCr) { net.setPresence(pNoCr); sentCr = false; }
 
     syncVisuals(dt);
+  }
+
+  // Someone at the stern rod hooks a fish: everyone else aboard hears it (from their rod state, pl.a.rs 6 = fighting).
+  let rodPeer = null, rodFight = false;
+  function fishNews() {
+    const holder = seats.rod;
+    if (holder !== rodPeer) { rodPeer = holder; rodFight = false; }
+    if (!holder || holder === me()) return;
+    const info = peerInfo(holder), a = info && info.p && info.p.pl && info.p.pl.a, fight = !!a && (a.rs | 0) === 6;
+    if (fight && !rodFight) say(`${nameOf(holder)} has a fish on at the stern rod.${player.mode === 'helm' && my.seat === 'helm' ? ' Ease her off a little.' : ''}`);
+    rodFight = fight;
+  }
+
+  // The HUD line for the station I hold ('' at the helm, on deck or ashore: index.html keeps its own). act: what the
+  // mouse does with the tool in hand.
+  function stationHint(K, act = '') {
+    if (mode === 'solo' || my.pend || !my.seat) return '';
+    const s = my.seat, m = player.mode;
+    if (m === 'helm' && SHEETS.has(s)) {
+      const what = label(s);
+      return `${K('W')} ${K('S')} trim ${what} · ${K('R')} reef ${s === 'sails' && stations().length > 2 ? 'it and every sail nobody works' : s === 'sails' ? '' : 'it'}`.replace(/ $/, '') + ` · ${K('E')} leave ${what}`;
+    }
+    if (m === 'crew' && pinned()) {
+      if (s === 'look') return `Lookout: ${K('Q')} call what you see to everyone aboard · ${K('E')} leave the lookout`;
+      if (s === 'rod') return `Stern rod: ${act} · ${K('E')} leave the rod`;
+    }
+    return '';
   }
 
   function placeOf(peer, out) {
@@ -595,7 +932,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
 
   const crew = {
-    update, seatOf, placeOf, seats, boatInput, prompt: '', yawDelta: 0, world: W,
+    update, seatOf, placeOf, seats, boatInput, prompt: '', yawDelta: 0, world: W, stations, stationHint,
     get mode() { return mode; },
     get mySeat() { return (player.mode === 'helm' || player.mode === 'crew') ? (mode === 'solo' ? (player.mode === 'helm' ? 'helm' : null) : my.seat) : null; },
     get aboard() { return player.mode === 'helm' || player.mode === 'crew'; },
@@ -603,7 +940,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     deckY, constrain,
     /** Stand on deck at (lx, lz) in boat space, facing forward (coming up from the cabin, cabins.js). */
     standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); },
-    debug: { my, G, P, buf, snap, rigs, claim, release, get clock() { return clock; } },
+    debug: { my, G, P, buf, snap, rigs, claim, release, spotOf, label, get hostCv() { return hostCv; }, get clock() { return clock; } },
   };
   return crew;
 }

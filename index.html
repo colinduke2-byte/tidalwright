@@ -461,6 +461,8 @@ const K = (k) => `<kbd>${k}</kbd>`;
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
   const act = rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : player.spearKit?.gear.mode === 'gun' ? `${K('Right mouse')} hold to aim · ${K('Left mouse')} shoot` : `${K('Left mouse')} hold to aim, release to throw`;
+  const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
+  if (sh) return `${sh} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   if (m === 'helm') {
     const e = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : '';

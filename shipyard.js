@@ -285,6 +285,9 @@ export function applyTune(boat, tier, up = {}) {
 // add to the force. Sails are grouped the way a crew works them: one group per extra mast, one for the headsails.
 //   plan.groups  [{ id, name, off, reef, sheet, ideal, quality, luff }]   off: sheet relative to the main sheet (rad)
 //   plan.select  -1 = W/S and R work every sail together (the default), else an index into groups
+//   plan.hands   co-op (crew.js): null, or [bool per group] = somebody works that group's sheet (its own trimmer, or the
+//                helm through G). Those groups do not self-tail and do not follow the main reef. Solo: always null.
+//   plan.trimGroup(i, trim, dt, rate)   W/S on group i (crew.js: a crew station; plan.trim: the helm's G choice)
 // Each sail sees the wind a little freer than the mainsail (upwash ahead of the mast), so its best sheet is a little
 // further out than the mainsail's: leaving every sheet ganged to the main costs a few percent of drive, trimming each
 // group (or self-tailing winches) gets it back.
@@ -308,10 +311,12 @@ export function createSailPlan(boat, tier) {
   const plan = { tier, groups, select: -1, auto: false, booms: sails.filter((s) => !s.head), heads: sails.filter((s) => s.head), share0: area0 / total,
     names: [G.masts[0].name, ...groups.map((g) => g.name)], quality: 1, dt: 1 / 60,   // dt: the step about to run (the caller sets it)
     /** W/S for the selected group this frame (trim -1..1), before boat.update. */
-    trim(trim, dt, rate = 0.7) { const g = groups[plan.select]; if (g && trim) g.off = clamp(g.off - trim * rate * dt, -0.7, 0.9); },
+    trim(trim, dt, rate = 0.7) { plan.trimGroup(plan.select, trim, dt, rate); },
+    trimGroup(i, trim, dt, rate = 0.7) { const g = groups[i]; if (g && trim) g.off = clamp(g.off - trim * rate * dt, -0.7, 0.9); },
+    hands: null,
     /** R: reef the selected group, or (nothing selected) follow the mainsail's reef. Returns the group's new reef, or -1. */
     cycleReef() { const g = groups[plan.select]; if (!g) return -1; g.reef = (g.reef + 1) % 4; return g.reef; },
-    followReef(r) { for (const g of groups) g.reef = r; },
+    followReef(r) { for (let i = 0; i < groups.length; i++) if (!(plan.hands && plan.hands[i])) groups[i].reef = r; },
   };
   let scanN = 0;
   boat.sailPlan = (F, aws, awa, boomAngle, power, sailForces, st) => {
@@ -325,7 +330,7 @@ export function createSailPlan(boat, tier) {
         for (let k = 0; k <= 12; k++) { const b = lerp(SHEET_MIN, Math.max(SHEET_MIN, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
         g.ideal += (ideal - g.ideal) * 0.3; g.best = best;
       }
-      if (plan.auto && plan.select !== gi) g.off += clamp(g.ideal - main - g.off, -0.4 * dt, 0.4 * dt);
+      if (plan.auto && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off += clamp(g.ideal - main - g.off, -0.4 * dt, 0.4 * dt);   // (a co-op guest's sheets are the host's)
       g.sheet = clamp(main + g.off, SHEET_MIN, SHEET_MAX);
       sailForces(aws, Ag, Math.min(g.sheet, Ag), power, fo);
       g.luff = fo.luff; g.quality = g.best > 0.02 ? clamp(fo.drive / g.best, 0, 1) : 1;
@@ -395,6 +400,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const lad = boat.group.getObjectByName('tw-ladder');   // player.js's boarding ladder: aft of the name plate, whose length grows with the boat (it hid the first letters of the bigger boats' names)
     if (lad) lad.position.x = rec.tier ? 0.44 * (1 + 0.22 * rec.tier) + 0.22 : 0.5;
     plan = createSailPlan(boat, rec.tier);
+    boat.plan = plan;                                                        // crew.js: the sail groups are crew stations
     if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.followReef(boat.reef); }
     boat.hullBow = rec.tier ? RIG[rec.tier].bow - 0.2 : undefined;          // player.js: how far forward the hull reaches
     boat.hullShape = rec.tier ? { c: (RIG[rec.tier].bow - 3.3) / 2, a: (RIG[rec.tier].bow + 3.3) / 2 + 0.25, b: RIG[rec.tier].small ? 0.27 + 1.0 * RIG[rec.tier].beamK : 1.45 * RIG[rec.tier].beamK } : undefined;   // player.js, camera.js: keep swimmers and the camera out of the hull
@@ -430,7 +436,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     let trim0 = null, rud0 = null;
     if (plan) plan.dt = clamp(dt || 0, 0, 0.05);
     // (oars out: W and S row, rowing.js)
-    if (input && plan && plan.select >= 0 && input.trim && !(boat.oars && boat.oars.out)) { plan.trim(input.trim, dt, 0.7 * boat.tune.sheetRate); trim0 = input.trim; input.trim = 0; }
+    // (input.mainOnly: crew.js in co-op has trimmed the groups itself, input.trim is the main sheet's alone)
+    if (input && plan && plan.select >= 0 && input.trim && !input.mainOnly && !(boat.oars && boat.oars.out)) { plan.trim(input.trim, dt, 0.7 * boat.tune.sheetRate); trim0 = input.trim; input.trim = 0; }
+    // a co-op guest: every sail group's sheet and reef as the host has them (crew.js puts them in the puppet), before she is drawn
+    const pup = boat.puppet, synced = !!(pup && plan && pup.gn === plan.groups.length);
+    if (synced) for (let i = 0; i < plan.groups.length; i++) { plan.groups[i].off = pup.go[i]; plan.groups[i].reef = pup.gr[i]; }
     if (pilot.on) {
       if (!input || !boat.crewed || boat.anchored || !up('vane')) pilot.on = false;
       else if (input.rudder) { pilot.on = false; say('You have the helm.'); }
@@ -446,7 +456,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       if (!boat.puppet && h1 !== h0) { p.x -= cz * (Math.sin(h1) - Math.sin(h0)); p.z -= cz * (Math.cos(h1) - Math.cos(h0)); }
       p.y -= cz * Math.sin(st.pitch);
     }
-    if (boat.puppet && plan) plan.followReef(boat.reef);
+    if (boat.puppet && plan && !synced) plan.followReef(boat.reef);   // a host that does not send its groups: follow the main reef
     if (refitted) drawExtraRig(model, st, boat.debug.mainClear || null, plan, clamp(dt || 0, 0, 0.05), t, LOOKU.sailGlow.value, createMainClearance);
   };
   boat.cycleReef = () => {
@@ -480,7 +490,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isOpen || state.paused || uiOpen()) return;
     const tag = e.target && e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (!aboard()) return;
-    if (e.code === 'KeyG' && player.mode === 'helm') selectSail();
+    if (e.code === 'KeyG' && player.mode === 'helm' && (!boat.crewStation || boat.crewStation === 'helm')) selectSail();   // (at a sheet station, W and S are that sheet's)
     else if (e.code === 'KeyV') toggleVane();
     else if (e.code === 'KeyB') fireSignal();
     else if (e.code === 'KeyZ') sleepAboard();
@@ -559,8 +569,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     return `${where}, to the ${CARD[Math.round(((Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360) / 45) % 8]}`;
   };
   const fmtM = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
-  function lookout() {   // the crow's nest: the nearest thing worth steering for
-    const p = boat.position, range = 420 + 60 * S.tier;
+  // The nearest thing worth steering for: the crow's nest's report, and a crew lookout's at the bow (crew.js, the 'look'
+  // station: a shorter view without the nest, a longer one with it). Returns { x, z, what, d } or null.
+  function sight(station = false) {
+    const p = boat.position, range = (up('nest') ? 420 : 300) + 60 * S.tier + (station ? 120 : 0);
     let best = null, bd = range;
     const consider = (x, z, what) => { const d = Math.hypot(x - p.x, z - p.z); if (d < bd && d > 25) { bd = d; best = { x, z, what }; } };
     if (!SL) needFish();
@@ -572,8 +584,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const hits = life.fishNear(p.x, -3, p.z, Math.min(range, 160));
       for (let i = 0; i < hits.length; i++) if (hits[i].weight >= 25 && hits[i].y > -14) { consider(hits[i].x, hits[i].z, String(hits[i].species.name)); break; }
     }
-    return best ? `Lookout: ${best.what.toLowerCase()} ${fmtM(bd)} ${bearingText(best.x - p.x, best.z - p.z)}.` : '';
+    if (best) best.d = bd;
+    return best;
   }
+  const describe = (x, z, what) => { const p = boat.position; return `${String(what).toLowerCase()} ${fmtM(Math.hypot(x - p.x, z - p.z))} ${bearingText(x - p.x, z - p.z)}`; };
+  function lookout(station = false) { const b = sight(station); return b ? `Lookout: ${describe(b.x, b.z, b.what)}.` : ''; }
+  boat.lookout = { find: sight, describe };   // crew.js: Q at the lookout station calls it out, and everyone hears it from where they are
   function drawSonar() {
     const p = boat.position, depth = Math.max(0, -world.groundAt(p.x, p.z));
     sonarHist.copyWithin(0, 1); sonarHist[sonarHist.length - 1] = depth;
@@ -612,7 +628,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     hud.t = 0.25; hud.dirty = false;
     // sails
     let text = '';
-    if (plan && player.mode === 'helm' && !boat.anchored) {   // (at anchor the sails are furled: no trim to show)
+    const stn = boat.crewStation || null;   // crew.js: the co-op station this player works (null: solo, or the helm as always)
+    if (plan && player.mode === 'helm' && !boat.anchored && stn && stn !== 'helm') {   // (at anchor the sails are furled: no trim to show)
+      const pct = (q) => `${Math.round(q * 100)}%`, g = plan.groups.find((q) => q.id === stn);
+      if (stn === 'sails') text = `<b>${esc(plan.names[0])}</b> on W and S, R reefs it${boat.reef ? ` (reef ${boat.reef})` : ''}. Trim ${pct(boat.trimQuality)}.`;
+      else if (g) text = `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.`;
+    } else if (plan && player.mode === 'helm' && !boat.anchored) {
       const g = plan.groups[plan.select], pct = (q) => `${Math.round(q * 100)}%`;
       text = (g ? `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on W and S. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' <kbd>G</kbd> next sail';
     }
@@ -626,7 +647,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if ((hud.sonar.style.display !== 'none') !== son) hud.sonar.style.display = son ? 'block' : 'none';
     if (son && (sonarT -= 0.25) <= 0) { sonarT = 0.5; drawSonar(); }
     // lookout
-    if (up('nest')) { if ((lookT -= 0.25) <= 0) { lookT = 3; const s = lookout(); if (s !== lookText) { lookText = s; hud.look.textContent = s; hud.look.style.display = s ? 'block' : 'none'; } } }
+    if (up('nest') || stn === 'look') { if ((lookT -= 0.25) <= 0 || hud.lookStn !== stn) { hud.lookStn = stn; lookT = stn === 'look' ? 1 : 3; const s = lookout(stn === 'look'); if (s !== lookText) { lookText = s; hud.look.textContent = s; hud.look.style.display = s ? 'block' : 'none'; } } }
     else if (lookText) { lookText = ''; hud.look.style.display = 'none'; }
   }
   hud.sails.style.display = hud.look.style.display = hud.sonar.style.display = 'none'; hud.root.style.display = 'none';
