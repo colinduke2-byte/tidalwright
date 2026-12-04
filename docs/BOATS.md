@@ -60,6 +60,13 @@ Customising, beyond the current paint, sail colour, pattern, figurehead, ensign 
 Upgrades grow in tiers (basic, good, best, and rare parts found in wrecks or earned from contests and reputation),
 so there is always something to save up for.
 
+Quality bar (player's rule): every boat and every part must be excellent, no filler. A boat is added only when it is
+finished to the standard of the best boat in the game: its own crisp model with real detail, sails that set and trim
+properly, its own handling tuned and tested at the helm, cabins and deck gear fitted to it, nothing clipping (the
+clip test passes for it with every part and look), a good far version, and inside the performance budget. Every
+customising option must look good on every boat it fits. Fewer, excellent boats beat many average ones: if a boat is
+not ready, it waits for the next demo.
+
 ## 2. Slots
 Each boat has five kinds of slot. A part fits only a slot of its kind and size (small, medium, large); bigger boats
 have more and bigger slots. Parts move between your boats at the shipyard (refit costs a little labour), so buying a
