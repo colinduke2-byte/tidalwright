@@ -95,7 +95,7 @@ let current = null;
 /** The star navigation module made by createStarNav (for tests and other modules), or null. */
 export const getStarNav = () => current;
 
-export function createStarNav({ state, stars, journal = null, camera = null }) {
+export function createStarNav({ state, stars, journal = null, camera = null, uiOpen = () => false }) {
   if (typeof document !== 'undefined' && !document.getElementById('twsn-css')) { const st = document.createElement('style'); st.id = 'twsn-css'; st.textContent = CSS; document.head.appendChild(st); }
   const G = () => { let g = state.g.starnav; if (!g || typeof g !== 'object') g = state.g.starnav = {}; if (!g.c || typeof g.c !== 'object') g.c = {}; return g; };
   const has = (id) => !!G().c[id];
@@ -135,9 +135,9 @@ export function createStarNav({ state, stars, journal = null, camera = null }) {
   if (journal && journal.addPage) journal.addPage(page);
 
   const onKey = (e) => {
-    if (e.code !== 'KeyK' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state.paused) return;
+    if (e.code !== 'KeyK' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state.paused || uiOpen()) return;
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-    const r = toggle(); if (journal && journal.toast) journal.toast(r.text, 3.5);
+    api.press();
   };
   // sextant reading
   const SIGHT_DEG = 2.5, SIGHT_MAG = 3.2;   // how near the middle of the view, and how faint a named star may be
@@ -171,7 +171,11 @@ export function createStarNav({ state, stars, journal = null, camera = null }) {
   let timer = null, timer2 = null;
   if (typeof window !== 'undefined') { window.addEventListener('keydown', onKey); timer = setInterval(poll, 1000); timer2 = setInterval(sextant, 200); }
   poll(); applyOverlay();
-  const api = { charts: CHARTS, has, known: () => known().map((c) => c.id), unlock, poll, toggle, page, sight, sextant, get reading() { return lastRead; }, get on() { return !!G().on && known().length > 0; },
+  const api = { charts: CHARTS, has, known: () => known().map((c) => c.id), unlock, poll, toggle, page, sight, sextant, get reading() { return lastRead; },
+    /** What the K key does: toggle the overlay and say so (hud.js: the touch button). */
+    press() { const r = toggle(); if (journal && journal.toast) journal.toast(r.text, 3.5); return r; },
+    /** True while stars can be seen (night, clear enough, not under water). */
+    get night() { return stars.stats.visible > 0 && stars.stats.starK >= 0.2; }, get on() { return !!G().on && known().length > 0; },
     dispose() { if (timer) clearInterval(timer); if (timer2) clearInterval(timer2); if (ring) ring.remove(); if (readEl) readEl.remove(); if (typeof window !== 'undefined') window.removeEventListener('keydown', onKey); if (current === api) current = null; } };
   current = api;
   return api;

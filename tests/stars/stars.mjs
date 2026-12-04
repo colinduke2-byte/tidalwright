@@ -105,8 +105,8 @@ ok('compass reads 90 looking along +x (so the star frame uses the same east)', M
 
 // ---- visibility: night, noon, cloud, fog, underwater, constellations -------------------------------------------------------
 const skyPix = (opts) => page.evaluate((opts) => {
-  const { hour, cloud = 0, fog = 0, lines = false, hideGroup = false, cam = [180, 40] } = opts;
-  __tw.state.g.day = 1; __tw.state.g.time = hour / 24 * 1200; __tw.sky.setWeather({ cloud, fog }); __tw.advance(0.02);
+  const { hour, cloud = 0, fog = 0, lines = false, hideGroup = false, cam = [180, 40], still = false } = opts;
+  if (!still) { __tw.state.g.day = 1; __tw.state.g.time = hour / 24 * 1200; __tw.sky.setWeather({ cloud, fog }); __tw.advance(0.02); }   // still: the same instant as the call before (the clouds drift with game time)
   const C = __tw.camera, Rn = __tw.renderer, st = __tw.stars;
   st.setConstellations(lines);
   C.position.set(700, 3, -900); C.fov = 60; C.updateProjectionMatrix(); C.up.set(0, 1, 0);
@@ -118,7 +118,7 @@ const skyPix = (opts) => page.evaluate((opts) => {
   let sum = 0; for (let k = 0; k < px.length; k += 4) sum += px[k] + px[k + 1] + px[k + 2];
   return { sum, visible: st.stats.visible, calls: st.stats.drawCalls, starK: +st.stats.starK.toFixed(3), lines: st.group.children.find((c) => c.name === 'constellations').visible };
 }, opts);
-const diff = async (o) => { const on = await skyPix(o), off = await skyPix({ ...o, hideGroup: true }); return { on, off, delta: on.sum - off.sum }; };
+const diff = async (o) => { const on = await skyPix(o), off = await skyPix({ ...o, hideGroup: true, still: true }); return { on, off, delta: on.sum - off.sum }; };
 const night = await diff({ hour: 0 }), noon = await diff({ hour: 12 }), cloudy = await diff({ hour: 0, cloud: 1 }), foggy = await diff({ hour: 0, fog: 1 }), dusk = await diff({ hour: 20.5 }), light = await diff({ hour: 0, cloud: 0.4 });
 console.log(JSON.stringify({ night, noon, cloudy, foggy, dusk, light }));
 ok('midnight: the sky has stars (pixels differ with and without the star group)', night.delta > 20000, 'delta ' + night.delta);

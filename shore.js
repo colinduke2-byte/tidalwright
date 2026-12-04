@@ -104,6 +104,8 @@ export const cyl = (b, x, y, z, r, h, col, rx = 0, rz = 0, o) => b.add(unitCyl, 
 
 // ───────────────────────── materials (shared, created once) ─────────────────────────
 let MATS = null;
+/** Tide pool fill: 1 = full (low tide), 0 = drawn down (high water). tide-pools.js writes it; the pool water material reads it. */
+export const POOL = { fill: { value: 1 } };
 const SWAY_VS = `#include <begin_vertex>
   #ifdef USE_INSTANCING
     float twPh = uTime * 1.5 + instanceMatrix[3].x * 0.35 + instanceMatrix[3].z * 0.3 + transformed.x * 0.2;
@@ -161,6 +163,47 @@ export function mats() {
   };
   swash.customProgramCacheKey = () => 'isle-swash';
   const water = makeToonMaterial({ color: '#4fb8b8', key: 'isle-pool' }); water.transparent = true; water.opacity = 0.72; water.depthWrite = false;
+  // Tide pool water (tide-pools.js sets POOL.fill: 1 at low tide, 0 at high water): you look through it at a sandy, weedy floor
+  // that moves with the view (parallax), caustics play on the floor, the edge pulls back as the pool drains, and the surface
+  // carries a sky sheen.
+  const poolw = makeToonMaterial({ vertexColors: true, key: 'isle-poolw', onShader: (sh) => {
+    sh.uniforms.uPoolFill = POOL.fill;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPl = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vPl; uniform float uPoolFill;
+      float plH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float plN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(plH(i), plH(i + vec2(1, 0)), f.x), mix(plH(i + vec2(0, 1)), plH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float plSheen = 0.0;
+        if (vPl.y > -0.01) {
+          float pr = length(vPl.xz), fr = 0.52 + 0.48 * uPoolFill;
+          if (pr > fr) discard;
+          vec3 plV = normalize(cameraPosition - vTwWorld);
+          float deep = (0.15 + 0.3 * uPoolFill) * (1.0 - 0.55 * pr * pr);
+          vec2 fp = vTwWorld.xz - plV.xz / max(plV.y, 0.22) * deep;
+          float stones = plN(fp * 2.4), grain = plN(fp * 9.0), weed = smoothstep(0.52, 0.78, plN(fp * 3.3 + 7.0));
+          vec3 floorC = mix(vec3(0.62, 0.54, 0.40), vec3(0.34, 0.36, 0.30), smoothstep(0.45, 0.7, stones));
+          floorC = mix(floorC, vec3(0.18, 0.34, 0.16), weed * 0.8) * (0.8 + 0.4 * grain);
+          floorC += vec3(0.5, 0.7, 0.6) * twCaustic(fp * 2.0, uTime * 1.3) * 0.22;
+          float tint = clamp(0.12 + deep * 1.2, 0.0, 0.6);
+          diffuseColor.rgb = mix(floorC, vec3(0.1, 0.46, 0.5), tint) * (0.78 + 0.22 * uPoolFill);
+          diffuseColor.a = smoothstep(fr, fr - 0.16, pr) * (0.9 + 0.1 * (1.0 - uPoolFill));
+          plSheen = 1.0;
+        }`)
+      .replace('#include <opaque_fragment>', `
+        if (plSheen > 0.5) {
+          vec3 plV2 = normalize(cameraPosition - vTwWorld);
+          float plF = pow(1.0 - clamp(plV2.y, 0.0, 1.0), 3.0);
+          vec3 plR = reflect(-normalize(uWetSun), vec3(0.0, 1.0, 0.0));
+          float plSun = pow(max(dot(plR, plV2), 0.0), 40.0);
+          outgoingLight += (vec3(0.5, 0.72, 0.88) * plF * 0.6 + vec3(1.0, 0.95, 0.85) * plSun * 0.9) * (1.0 - 0.8 * uWetNight);
+        }
+        #include <opaque_fragment>`);
+    sh.uniforms.uWetSun = SHARED.sunDir; sh.uniforms.uWetNight = SHARED.night;
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vPl;', 'varying vec3 vPl; uniform vec3 uWetSun; uniform float uWetNight;');
+  } });
+  poolw.transparent = true; poolw.depthWrite = false; poolw.polygonOffset = true; poolw.polygonOffsetFactor = -1; poolw.polygonOffsetUnits = -2;
   const glow = new THREE.MeshBasicMaterial({ color: '#ffd889' });
   const flap = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'isle-flap', onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -171,7 +214,7 @@ export function mats() {
       #endif
       transformed.y += sin(twF) * aSway;`);
   } });
-  MATS = { solid, solid2, rock, sway, swash, water, glow, flap };
+  MATS = { solid, solid2, rock, sway, swash, water, poolw, glow, flap };
   return MATS;
 }
 
@@ -563,7 +606,8 @@ export function* dressShore(sc, lines, o) {
       if (rng() < (o.pools ?? 0.5) * 0.25 && slope < 0.3) {
         const d = 1.6 + rng() * 1.5, px = x + nx * d, pz = z + nz * d, py = H(px, pz);
         if (py > 0.05 && py < 0.9 && !pools.some((p) => Math.hypot(p.x - px, p.z - pz) < 8)) {
-          tidePool(sc, rng, px, py, pz, 0.9 + rng() * 0.8, rockCols); pools.push({ x: px, y: py, z: pz, r: 1.2 });
+          const pr = 0.9 + rng() * 0.8, site = flattestSite(H, px, pz, pr);   // the pool water lies flat, so it goes on the level part of the bench
+          tidePool(sc, rng, site.x, site.y, site.z, pr, rockCols, H); pools.push({ x: site.x, y: site.y, z: site.z, r: 1.2 });
         }
       }
       continue;
@@ -626,22 +670,36 @@ export function birds(group, n, o, rng = Math.random) {
   return update;
 }
 
+/** The most level spot within about 2.5 m of (x, z) for a pool of radius r: { x, y, z, range } (range = height spread over the pool's rim). */
+export function flattestSite(H, x, z, r) {
+  let best = null;
+  for (let k = 0; k < 17; k++) {
+    const a = k * 2.399, d = k === 0 ? 0 : 0.6 + 0.2 * k, cx = x + Math.sin(a) * d, cz = z + Math.cos(a) * d, y = H(cx, cz);
+    if (!(y > 0.05 && y < 0.9)) continue;
+    let lo = y, hi = y; for (let i = 0; i < 8; i++) { const h = H(cx + Math.sin(i * 0.785) * r, cz + Math.cos(i * 0.785) * r); if (h < lo) lo = h; if (h > hi) hi = h; }
+    if (!best || hi - lo < best.range - 0.02) best = { x: cx, y, z: cz, range: hi - lo };
+    if (k === 0 && hi - lo < 0.06) break;
+  }
+  return best || { x, y: H(x, z), z, range: 9 };
+}
 /** A tide pool: a ring of low weedy rocks around a still, clear pool (anemones and a starfish inside). */
-export function tidePool(sc, rng, x, y, z, r, rockCols) {
+export function tidePool(sc, rng, x, y, z, r, rockCols, H = null) {
+  let yw = y;   // the water lies flat at the mean ground height around the rim (flattestSite picked a level bench)
+  if (H) { yw = y; for (let i = 0; i < 8; i++) yw += H(x + Math.sin(i * 0.785) * r * 0.9, z + Math.cos(i * 0.785) * r * 0.9); yw /= 9; }
   const k = 7 + ((rng() * 4) | 0);
   for (let i = 0; i < k; i++) {
     const a = (i / k) * TAU + rng() * 0.4, d = r * (0.95 + rng() * 0.25), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
     sc.add(rng() < 0.5 ? 'slab' : 'rockB', px, y - 0.12, pz, { ry: rng() * TAU, s: 0.35 + rng() * 0.3, sy: 0.6, c: rockCols[(rng() * rockCols.length) | 0] });
   }
-  sc.add('pool', x, y + 0.03, z, { s: r, ry: rng() * TAU });
-  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, y - 0.08, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
+  sc.add('pool', x, yw + 0.03, z, { s: r, ry: rng() * TAU });
+  for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, yw - 0.08, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
 }
 libAdd('pool', () => { // flat water disk with a dark rim (the rocks around it come from the scatter)
   const b = new Builder(51), tc = new THREE.Color();
   b.add(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2), null, (v) => lerpC(C('#2f8f92'), C('#7fd8cf'), 1 - Math.hypot(v.x, v.z), tc));
   b.add(new THREE.RingGeometry(0.9, 1.15, 12).rotateX(-Math.PI / 2), mat(0, -0.02, 0), C('#5a5a4a'));
   return b.geometry();
-}, 'solid', false);
+}, 'poolw', false);
 libAdd('anemone', () => {
   const b = new Builder(52), rng = b.rng;
   b.add(new THREE.CylinderGeometry(0.1, 0.12, 0.08, 6), mat(0, 0.04, 0), gray(0.8));

@@ -457,7 +457,54 @@ function tileIndexLow() {
   return SHARED_INDEX_LOW;
 }
 
+// ---------- wet sand (Phase 4, tide) ----------
+// The sea itself does not move with the tide (tides.js), so the beach shows the tide as wetness: sand that the tide has
+// covered within the last hours is darker, more saturated and shiny, and it dries from the top downwards as the tide falls.
+// WET.value = (tide amplitude in m, tide phase 0..1, strength 0..1, unused); tide-pools.js sets it every frame.
+// A point at height h above the sea is covered while the tide stands above h - SWASH (waves run up beyond the mean level);
+// since then it dries with a time constant of 3.6 hours. Sand right at the sea (under about 0.6 m) stays damp from the groundwater.
+export const WET = { value: new THREE.Vector4(1, 0, 0, 0) };
+const WET_UNI = { uWet: WET, uWetSun: SHARED.sunDir, uWetNight: SHARED.night };
+const WET_GLSL = `
+uniform vec4 uWet; uniform vec3 uWetSun; uniform float uWetNight;
+float twWetAt(float h) {
+  float hm = h - 0.38;                                              // wave run-up
+  float c = clamp(-hm / max(uWet.x, 0.3), -1.0, 1.0);
+  float pa = acos(c) * 0.15915494;                                   // covered for phase in [pa, 1 - pa]
+  float p = uWet.y;
+  float since = (p >= pa && p <= 1.0 - pa) ? 0.0 : (p < pa ? p + pa : p - (1.0 - pa));
+  float w = exp(-since * 12.42 / 3.6);
+  w = max(w, 0.92 * (1.0 - smoothstep(0.2, 0.9, h)));            // damp right at the sea
+  return smoothstep(0.12, 0.8, w);
+}`;
+function patchWetSand(material) {
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (prev) prev.call(material, shader, renderer);
+    Object.assign(shader.uniforms, WET_UNI);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + WET_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float twWetK = 0.0;
+        if (uWet.z > 0.0) {
+          float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
+          twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
+          float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          vec3 twDamp = mix(vec3(twLum), diffuseColor.rgb, 1.25) * vec3(0.52, 0.48, 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
+        }`)
+      .replace('#include <opaque_fragment>', `
+        if (twWetK > 0.01) {
+          vec3 twV = normalize(cameraPosition - vTwWorld), twN = normalize(vTwNormal), twR = reflect(-normalize(uWetSun), twN);
+          float twSpec = pow(max(dot(twR, twV), 0.0), 26.0) * 0.5 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.16;
+          outgoingLight += vec3(1.0, 0.96, 0.88) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
+        }
+        #include <opaque_fragment>`);
+  };
+  material.needsUpdate = true;
+}
 export function createTerrainTiles({ field, material, parent }) {
+  patchWetSand(material);
   const group = new THREE.Group(); group.name = 'terrain'; parent.add(group);
   const index = tileIndex();
   const indexLow = tileIndexLow();
