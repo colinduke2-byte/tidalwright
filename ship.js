@@ -42,6 +42,24 @@ function halfBreadth(z, y) {
 export const deckHeight = (z) => sheerAt(clamp(z, HL.stern, HL.bow)) - HL.bul;
 const deckEdge = (z) => halfBreadth(z, sheerAt(z) - HL.bul);
 
+// Hull mask (ocean.js): the hull's shape at HULL_MASK_N even stations from the transom to the stem, so the sea, foam and
+// glow are never drawn inside her and the waterline foam knows where the hull is. out: Float32Array(HULL_MASK_N * 4) of
+// (half beam, sheer, keel, section power) per station; returns { z0, z1 } (stern and bow, boat frame).
+// The half breadth at height y is beam * clamp((y - keel) / (sheer - keel), 0, 1) ^ power, as halfBreadth above.
+export const HULL_MASK_N = 24;
+export function hullMaskProfile(tier, out) {
+  const G = RIG[clamp(tier | 0, 0, RIG.length - 1)], save = HL;
+  HL = G.lines;
+  try {
+    const z0 = HL.stern, z1 = HL.bow;
+    for (let i = 0; i < HULL_MASK_N; i++) {
+      const z = z0 + (z1 - z0) * i / (HULL_MASK_N - 1);
+      out[i * 4] = beamAt(z); out[i * 4 + 1] = sheerAt(z); out[i * 4 + 2] = keelAt(z); out[i * 4 + 3] = sectionPow(z);
+    }
+    return { z0, z1 };
+  } finally { HL = save; }
+}
+
 // ───────────────────────────── Geometry batching ─────────────────────────────
 // Everything static that shares a material goes into one mesh (position, normal, colour, and a flag for planked deck).
 function makeBatch() {
@@ -432,6 +450,9 @@ function buildBoom(B) {
 // closer together on screen than a few pixels. seams, ties: how many across the cloth (8 and 11 on the sloop's sails; a
 // bigger sail gets more, so the panels keep their real size).
 export const SAIL_ROWS = 12, SAIL_COLS = 8;
+// Where each column of a boom sail's cloth lies across it (0 luff .. 1 leech): closer together near the luff, where the
+// cloth turns round the mast and its shrouds, so no triangle of it spans a wire (shapeSail; ocean.js createMainClearance).
+export const SAIL_R = Array.from({ length: SAIL_COLS + 1 }, (_, j) => j / SAIL_COLS);
 export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seams = 8, ties = 11) {
   const n = (SAIL_ROWS + 1) * (SAIL_COLS + 1), idx = [], sr = new Float32Array(n * 2);
   for (let i = 0, o = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++, o += 2) { sr[o] = i / SAIL_ROWS; sr[o + 1] = j / SAIL_COLS; }
@@ -489,6 +510,11 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
   const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = Cw.x - A.x, vy = Cw.y - A.y, vz = Cw.z - A.z;
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
   const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+  if (!mesh.userData.colR) {   // the cloth coordinates follow the columns (bands, seams and reef points stay where they were)
+    const sr = mesh.geometry.attributes.aSail; mesh.userData.colR = true;
+    if (sr) for (let i = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++) sr.array[(i * (SAIL_COLS + 1) + j) * 2 + 1] = SAIL_R[j];
+    if (sr) sr.needsUpdate = true;
+  }
   const gustiness = 0.65 + 0.35 * Math.sin(t * 3.1 + phase * 2.0), sag = Math.abs(belly) * 0.12, span = 1 - reef;
   for (let i = 0, o = 0; i <= SAIL_ROWS; i++) {
     const s0 = i / SAIL_ROWS, s = Math.max(s0, reef), sl = span > 1e-3 ? (s - reef) / span : 0;   // sl: 0 at the new foot, 1 at the head
@@ -504,7 +530,7 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
     const round = 1 + roach * Math.sin(Math.PI * Math.min(1, sl * 0.92 + 0.04));
     const roll = bundle > 0 ? Math.sin(bundle * Math.PI) : 0;
     for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
-      const r = j / SAIL_COLS;
+      const r = SAIL_R[j];
       const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
       const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
       const d = bundle > 0 ? roll * 0.07 * (i % 2 ? 1 : -1) * Math.sin(Math.PI * r) : chord * belly * fill + flap;
