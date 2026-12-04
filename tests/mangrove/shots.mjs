@@ -49,9 +49,7 @@ const VIEWS = {
     tw.keys.clear(); tw.keys.add('KeyW');
     window.__camHook = () => { const B = tw.boat, fx = Math.sin(B.heading), fz = Math.cos(B.heading); tw.camera.position.set(B.position.x + fx * 3.2 + fz * 3.6, B.position.y + 3.0, B.position.z + fz * 3.2 - fx * 3.6); tw.camera.lookAt(B.position.x - fx * 1.6, B.position.y + 1.0, B.position.z - fz * 1.6); tw.camera.updateMatrixWorld(); };
   }, [along]),
-  // the small stands elsewhere (mangroves.js EXTRA): fly the boat over and look at the nearest one
-  'palmring-stand': async () => h.ev(async () => standView('palmring-lagoon')),
-  'driftwood-stand': async () => h.ev(async () => standView('driftwood-lee')),
+  // (the small stands elsewhere were removed: the player wants mangroves only in the Tangle Isles)
 };
 await h.ev(() => {
   window.standView = (id) => {

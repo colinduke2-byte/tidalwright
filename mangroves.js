@@ -441,12 +441,11 @@ export function* dressForest(K, shp) {
 }
 
 // ───────────────────────── small stands elsewhere ─────────────────────────
-// A few mangrove stands where the shore is low and sheltered, away from the Tangle Isles: built by the runtime when the
+// Optional mangrove stands away from the Tangle Isles (none at present): built by the runtime when the
 // focus comes within LOAD m (from world.groundAt, so they follow whatever the island generators made), dropped past DROP.
-export const EXTRA = [
-  { id: 'palmring-lagoon', x: 1900, z: -1300, r: 300, n: 46, note: 'Palm Ring: the sheltered lagoon side of the islets' },
-  { id: 'driftwood-lee', x: 0, z: 0, r: 175, n: 16, note: 'Driftwood Key: a small stand in the lee' },
-];
+// The player asked for mangroves only in the mangrove forests (the Tangle Isles), so there are none elsewhere for now.
+// The code stays so a stand can be added back later where it belongs (a real mangrove shore, not a palm beach).
+export const EXTRA = [];
 const NO_CANALS = { canalDist: () => 1e9, canalNear: { d: 1e9, c: -1, s: 0 }, poolDist: () => 1e9 };
 function buildStand(A, groundAt, avoid = null) {
   const G = (() => { const g = geosG(); let r; do { r = g.next(); } while (!r.done); return r.value; })(), MT = mats();
