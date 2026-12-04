@@ -467,7 +467,7 @@ function createPuffs(root, cap = 220) {
       for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = speed * (0.4 + Math.random() * 0.8); emit(x, y + 0.05, z, Math.cos(a) * s, 0.25 + Math.random() * 0.5 * speed, Math.sin(a) * s, 0, 2.2 + Math.random() * 1.6, size * 0.25, size * (0.9 + Math.random() * 0.7)); }
       api.count += n;
     },
-    ink(x, y, z, vx = 0, vz = 0) { for (let k = 0; k < 10; k++) { const a = Math.random() * TAU, s = 0.3 + Math.random() * 0.5; emit(x, y, z, vx * 0.3 + Math.cos(a) * s, 0.15 + Math.random() * 0.3, vz * 0.3 + Math.sin(a) * s, 1, 3.5 + Math.random() * 2, 0.15, 0.9 + Math.random() * 0.6); } api.count += 10; },
+    ink(x, y, z, vx = 0, vz = 0, n = 10, size = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * TAU, s = (0.3 + Math.random() * 0.5) * size; emit(x, y, z, vx * 0.3 + Math.cos(a) * s, 0.15 + Math.random() * 0.3, vz * 0.3 + Math.sin(a) * s, 1, 3.5 + Math.random() * 2.5, 0.15, (0.9 + Math.random() * 0.6) * size); } api.count += n; },
     bubbles(x, y, z, n = 3) { for (let k = 0; k < n; k++) emit(x + (Math.random() - 0.5) * 0.05, y, z + (Math.random() - 0.5) * 0.05, 0, 0.5 + Math.random() * 0.3, 0, 2, 2.5, 0.03, 0.05); },
     update(F) {
       const dt = F.dt; body.begin(); live = 0;
@@ -733,17 +733,20 @@ function createOctopus(root, world, fx, stats, rocks, memory, cap = 3) {
   const cBase = C('#9a4f38'), cPale = C('#efe2d0');
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, friend: null, rx: 0, rz: 0, ry: 0, ryaw: 0, rs: 1, dx: 0, dz: 0, x: 0, y: 0, z: 0, yaw: 0, mode: 'den', timer: 0,
-    vx: 0, vy: 0, vz: 0, walk: 0, jet: 0, curl: 1, gait: 0, camo: 1, flash: 0, flashT: 0, hide: 0, reach: 0, beamT: 0, col: new THREE.Color(), hab: HAB_COL.rock, size: 1,
+    vx: 0, vy: 0, vz: 0, walk: 0, jet: 0, curl: 1, gait: 0, camo: 1, flash: 0, flashT: 0, hide: 0, reach: 0, beamT: 0, inkT: 0, inkN: 0, col: new THREE.Color(), hab: HAB_COL.rock, size: 1,
     shiny: { state: 'sand', x: 0, z: 0, day: -1 }, hoardX: 0, hoardZ: 0, curious: 0 });
   const ground = (x, z) => world.groundAt(x, z);
   const _c = new THREE.Color();
-  function startle(o, F, ink) {
+  // ax, az (optional): the point it jets away from (a spear that just missed it), instead of the diver
+  function startle(o, F, ink, ax, az) {
     o.flashT = 0.7; stats.startles++;
     if (ink) {
       o.mode = 'jet'; o.timer = 1.6;
-      const l = Math.max(diverDist(F, o.x, o.y, o.z), 0.1), ux = F.din ? (o.x - F.dx) / l : Math.sin(o.yaw), uz = F.din ? (o.z - F.dz) / l : Math.cos(o.yaw);
-      o.vx = ux * 5.5; o.vz = uz * 5.5; o.vy = 1.1;
-      fx.ink(o.x, o.y + 0.25, o.z, o.vx, o.vz); fx.sand(o.x, o.y, o.z, 4, 0.8, 0.5);
+      let ux, uz;
+      if (ax !== undefined) { const l = Math.max(Math.hypot(o.x - ax, o.z - az), 0.1); ux = (o.x - ax) / l; uz = (o.z - az) / l; }
+      else { const l = Math.max(diverDist(F, o.x, o.y, o.z), 0.1); ux = F.din ? (o.x - F.dx) / l : Math.sin(o.yaw); uz = F.din ? (o.z - F.dz) / l : Math.cos(o.yaw); }
+      o.vx = ux * 5.5; o.vz = uz * 5.5; o.vy = 1.1; o.inkT = 1.0; o.inkN = 0;
+      fx.ink(o.x, o.y + 0.25, o.z, o.vx, o.vz, ax !== undefined ? 18 : 10, ax !== undefined ? 1.25 : 1); fx.sand(o.x, o.y, o.z, 4, 0.8, 0.5);
       stats.inks++; o.camo = 0;
     } else { o.mode = 'hide'; o.timer = 5 + Math.random() * 4; }
     if (o.shiny.state === 'carried') { o.shiny.state = 'sand'; o.shiny.x = o.x; o.shiny.z = o.z; }   // drops it
@@ -762,6 +765,23 @@ function createOctopus(root, world, fx, stats, rocks, memory, cap = 3) {
       o.hoardX = o.dx + Math.sin(o.ryaw + 0.9) * 0.45; o.hoardZ = o.dz + Math.cos(o.ryaw + 0.9) * 0.45;
     },
     deactivate(o) { o.on = false; },
+    /**
+     * A spear's tip went from (ax, ay, az) to (bx, by, bz) and hit nothing here: every octopus within `margin` of that line
+     * that is not already jetting flashes, squirts ink and jets away from it. Returns how many.
+     */
+    nearMiss(ax, ay, az, bx, by, bz, margin, F) {
+      let n = 0;
+      const abx = bx - ax, aby = by - ay, abz = bz - az, l2 = abx * abx + aby * aby + abz * abz;
+      for (const o of slots) {
+        if (!o.on || o.mode === 'jet') continue;
+        const px = o.x, py = o.y + 0.2, pz = o.z;
+        const u = l2 > 1e-9 ? Math.min(1, Math.max(0, ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / l2)) : 0;
+        const qx = ax + abx * u, qy = ay + aby * u, qz = az + abz * u;
+        if (Math.hypot(px - qx, py - qy, pz - qz) > margin) continue;
+        startle(o, F, true, qx, qz); n++;
+      }
+      return n;
+    },
     /** The diver takes the trinket from a hoard (one a day per den). Returns the slot it came from or null. */
     hoardNear(p) {
       for (const o of slots) if (o.on && o.shiny.state === 'hoard' && Math.hypot(p.x - o.hoardX, p.z - o.hoardZ) < 1.6 && Math.abs(p.y - ground(o.hoardX, o.hoardZ)) < 2.2) return o;
@@ -797,6 +817,7 @@ function createOctopus(root, world, fx, stats, rocks, memory, cap = 3) {
           o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
           const gy = ground(o.x, o.z); if (o.y < gy + 0.1) { o.y = gy + 0.1; o.vy = 0; }
           o.y = Math.min(o.y, -0.5);
+          if (o.inkT > 0) { o.inkT -= dt; o.inkN += dt; if (o.inkN >= 0.11) { o.inkN = 0; fx.ink(o.x, o.y + 0.2, o.z, o.vx * 0.4, o.vz * 0.4, 2, 0.8); } }   // a trail of ink behind the jet
           o.yaw = turnTo(o.yaw, Math.atan2(-o.vx, -o.vz), dt * 8);   // mantle first
           if (o.timer <= 0) { o.mode = 'settle'; o.timer = 7 + rnd() * 6; fx.sand(o.x, gy, o.z, 4, 0.5, 0.4); }
         } else if (o.mode === 'settle') {   // flat on the bottom where it landed, fading into it
@@ -1637,6 +1658,8 @@ export function createCritters({ scene, world, camera, state = null, player = nu
       }
       return out;
     },
+    /** A spear missed along the line a -> b (world points, the tip's path): octopus close to it jet away in ink. Returns how many. */
+    spearNearMiss(ax, ay, az, bx, by, bz, margin = 1.7) { return octopus.nearMiss(ax, ay, az, bx, by, bz, margin, F); },
     /** Force a shell swap at the nearest hermit crab group (tests). */
     triggerSwap() { let best = null, bd = 1e9; for (const G of hermits.slots) if (G.on) { const d = Math.hypot(G.x - F.fx, G.z - F.fz); if (d < bd) { bd = d; best = G; } } if (best) hermits.trigger(best); return best; },
     update(dt, t, playerPos, playerMode) {

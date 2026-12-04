@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
-import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
+import { ZONE_PRICES, LOOT_PRICES, isUndersize, UNDERSIZE_PRICE } from './catch.js';
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -51,7 +51,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function bestSpeciesToday() { let best = null, bm = -1; for (const sp of BONY) { const m = todayMult(sp.id); if (m > bm) { bm = m; best = sp.id; } } return best; }
   const priceOf = (item) => {
     const p = PRICES[item.speciesId] ?? FALLBACK_PRICE;
-    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId)));
+    // an undersize fish (catch.js: under the fair minimum for its species) sells for less
+    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (isUndersize(item) ? UNDERSIZE_PRICE : 1)));
   };
 
   // ---- the stall ----------------------------------------------------------------------------

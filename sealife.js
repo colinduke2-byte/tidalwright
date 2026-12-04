@@ -88,6 +88,7 @@ class Population {
     this.fx = 0; this.fy = 0; this.fz = 0;
     this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
     this.fl = new Float32Array(n * 3);   // flee velocity from scare(): added to the steering, decays
+    this.hd = new Float32Array(n * 3); this.hT = new Float32Array(n);   // hideAt(): a spot to hold (behind a rock) and the seconds left
     this.yaw = new Float32Array(n); this.pitch = new Float32Array(n); this.roll = new Float32Array(n);
     this.yr = new Float32Array(n);       // yaw rate, rad/s
     this.bend = new Float32Array(n);     // -1..1: how far the body curves into its turn (aBend, swimbend.js)
@@ -451,6 +452,13 @@ class Population {
         }
         const wa = t * 0.6 + i * 2.39;   // per-animal wander
         dx += Math.sin(wa) * cruise * 0.25; dz += Math.cos(wa * 0.83) * cruise * 0.25; dy += Math.sin(wa * 0.7) * cruise * 0.05;
+        const hiding = this.hT[i] > 0;
+        if (hiding) {   // ducking behind cover (hideAt): ease to the spot and hold it; a close diver still drives it off below
+          this.hT[i] -= dt;
+          const hx = this.hd[k] - px, hy = this.hd[k + 1] - py, hz = this.hd[k + 2] - pz, hl = Math.sqrt(hx * hx + hy * hy + hz * hz);
+          const hs = Math.min(cruise * 1.8 + 0.4, hl * 2.2), f = hl > 1e-4 ? hs / hl : 0;
+          dx = hx * f; dy = hy * f * 0.6; dz = hz * f;
+        }
         if (diver) {
           const ex = px - F.x, ey = py - F.y, ez = pz - F.z, d2 = ex * ex + ey * ey + ez * ez;
           if (d2 < 9 && d2 > 1e-6) {
@@ -486,7 +494,7 @@ class Population {
         if (gP !== gP) gP = this.ground(px, pz);
         // (positions are stored as float32: test the terrain at exactly the stored point)
         let nx = Math.fround(px + vx * dt), nz = Math.fround(pz + vz * dt), gN = this.ground(nx, nz);
-        if (this.blocked(gN, gP, sc, py, climb)) {
+        if (!hiding && this.blocked(gN, gP, sc, py, climb)) {   // (a fish ducking behind a head skims up its flank: the floor limit below keeps it off the rock)
           const gx = this.ground(nx + 1, nz) - this.ground(nx - 1, nz), gz = this.ground(nx, nz + 1) - this.ground(nx, nz - 1);
           const gl = Math.hypot(gx, gz), b = lerpK(5, dt);
           if (gl > 1e-6) { vx += (-gx / gl * cruise - vx) * b; vz += (-gz / gl * cruise - vz) * b; }
@@ -794,13 +802,22 @@ export function createSeaLife(scene, world, opts = {}) {
       if (out.length > 1) out.sort(byDist);
       return out;
     },
+    /**
+     * Make an animal (a fishNear hit) swim to (x, y, z) and hold there for `seconds` (renew it to keep it there): a fish
+     * ducking behind a rock. It ignores its school and its home meanwhile; scare() and a diver close by still drive it off.
+     */
+    hideAt(hit, x, y, z, seconds = 0.6) {
+      const pop = hit && hit.pop, i = hit ? hit.index : -1;
+      if (!pop || !(i >= 0 && i < pop.n) || !Number.isFinite(x + y + z)) return;
+      pop.hd[i * 3] = x; pop.hd[i * 3 + 1] = y; pop.hd[i * 3 + 2] = z; pop.hT[i] = seconds;
+    },
     /** Remove a caught animal (a fishNear hit); it reappears with its group after `seconds` (never in view). */
     take(hit, seconds = 45) {
       const pop = hit && hit.pop, i = hit ? hit.index : -1;
       if (!pop || !(i >= 0 && i < pop.n)) return;
       const s = Number.isFinite(seconds) ? Math.max(seconds, 1e-3) : 45;
       pop.gone[i] = Math.max(pop.gone[i], s);
-      pop.fl[i * 3] = pop.fl[i * 3 + 1] = pop.fl[i * 3 + 2] = 0;
+      pop.fl[i * 3] = pop.fl[i * 3 + 1] = pop.fl[i * 3 + 2] = 0; pop.hT[i] = 0;
       pop.write();
     },
     /**
