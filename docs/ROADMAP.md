@@ -60,7 +60,14 @@ navy colour with no stars or moon in it (stars only show as faint reflections on
 stars and the Milky Way, a moon you can see with its phases (the moon already lights the scene), the moon's path on
 the water, a faint glow at the horizon so sky and sea still part at night. (7) The night wake glow is a hard teal wedge
 and the lantern light on the water is a blotchy patch: make the glow follow the real wake foam and fade softly, and
-make lantern light a soft pool that breaks up on the ripples. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
+make lantern light a soft pool that breaks up on the ripples. (8) Real stars you can navigate by (player's ask): the
+real night sky from a real star catalogue (the brightest few thousand stars, true positions and brightness, with
+the real constellations), turning through the night with the planets and the Milky Way. The Pole Star sits due
+north and its height above the horizon tells how far north you are; stars rise and set at the same points every
+night, so a star rising on your bow keeps you on course (the way island navigators sailed). Star chart pages in the
+journal teach the constellations as you find them (from the lighthouse keeper, ruins and the tavern), a sextant from
+the chandlery measures a star's height for a position fix on the map, and a starlit voyage between islands with
+no compass becomes a challenge. Clouds, fog and storms hide the stars. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
 lighthouse; keep the sailing feel and the performance budget.
 Water and ship as the highlight of the game (player's ask, from the player's night screenshot; a main goal of Phase 5,
 built with the horizon fix): (1) Spray and glow particles (the teal night sparks at the bow) draw through the hull:
