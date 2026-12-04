@@ -32,7 +32,8 @@ let NOBEND = false; try { NOBEND = typeof location !== 'undefined' && /[?&]noben
 export function bendParams(sp) {
   if (NOBEND) return [0, 0, 0.4, 0];
   const W = sp.swim ?? {}, plan = sp.plan ?? '';
-  if (W.mode === 'still' || W.mode === 'pulse' || W.mode === 'ray' || W.mode === 'flipper') return [0, 0, 0.4, 0];
+  if (W.mode === 'ray') return [0, clamp(W.turn ?? (plan === 'manta' ? 0.14 : 0.2), 0, 0.6), W.pivot ?? 0.3, 0];   // rays: no burst, a gentle curve of the disc and tail
+  if (W.mode === 'still' || W.mode === 'pulse' || W.mode === 'flipper') return [0, 0, 0.4, 0];
   return [clamp(W.burst ?? BURST[plan] ?? 0, 0, 1), clamp(W.turn ?? TURN[plan] ?? 0.1, 0, 0.6), W.pivot ?? PIVOT[plan] ?? 0.35, 0];
 }
 

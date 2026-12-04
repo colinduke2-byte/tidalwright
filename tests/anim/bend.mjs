@@ -44,7 +44,7 @@ for (const id of ['muttonsnapper', 'barracuda', 'blacktip', 'tuna']) {
 }
 
 // 4. turns bend the body: the tail swings to the side of the turn, both ways, in proportion; the head end barely moves
-for (const id of ['muttonsnapper', 'blacktip', 'dolphin', 'humpback']) {
+for (const id of ['muttonsnapper', 'blacktip', 'dolphin', 'humpback', 'manta']) {
   const r = await m(top, id, [0, 0, 0], { amp: 0, bend: 0 }), p = await m(top, id, [0], { amp: 0, bend: 1 }), q = await m(top, id, [0], { amp: 0, bend: -1 }), h = await m(top, id, [0], { amp: 0, bend: 0.5 });
   const L = (await top.page.evaluate((id) => window.__anim.sp(id), id)).length;
   const tail = (x) => seg(x.dev, 0, 4).reduce((a, b) => a + b, 0) / 4, base = tail(r[0]);

@@ -506,10 +506,14 @@ function makeWhale(K, c, forced) {
   const calf = { x: 0, y: -8, z: 0, lag: [] };
   // Script: [phase, seconds]
   const plan = [['swim', 5], ['surface', 10], ['swim', 5], ['surface', 10], ['breach', 9], ['swim', 4], ['surface', 10], ['fluke', 10]];
+  // Some whales spy-hop (stand up in the water, look around, sink back) instead of the second ordinary surfacing; some
+  // roll onto a flank at the first one. Same total time, so the breach still comes near the closest point.
+  const spyHop = rand() < 0.5, rollOver = rand() < 0.5, rollSide = rand() < 0.5 ? 1 : -1;
+  if (spyHop) plan[3] = ['spyhop', 10];
   // Breach as it comes alongside: stretch the swim before it so the breach is near the closest point.
   const total = 95 / W.v; let before = 0; for (let i = 0; i < 4; i++) before += plan[i][1];
   plan[2][1] = Math.max(2, plan[2][1] + (total - before - 2));
-  let pi = 0, pt = 0, blew = false, exitSplash = false, entrySplash = false, called = false;
+  let yawOff = 0, pi = 0, pt = 0, blew = false, exitSplash = false, entrySplash = false, called = false;
   const fx = K.getFx();
   function blow(x, z) {
     const y = K.surf(x, z);
@@ -532,7 +536,14 @@ function makeWhale(K, c, forced) {
       let v = W.v, ty = -8, tp = 0, tr = 0, direct = false;
       if (phase === 'surface') {
         ty = -8 + 7.2 * Math.sin(Math.PI * p); tp = 0.55 * Math.cos(Math.PI * p) * Math.min(1, 7.2 * Math.PI / dur / v);
+        if (rollOver && pi === 1) tr = rollSide * 1.35 * Math.sin(Math.PI * clamp((p - 0.25) / 0.6, 0, 1));   // rolls onto its side as it comes up, flipper in the air
         if (!blew && p > 0.48) { blew = true; blow(W.x + fwdX * L * 0.3, W.z + fwdZ * L * 0.3); K.witness(); }
+      } else if (phase === 'spyhop') {
+        direct = true; v = 0.3;
+        const up = sstep(0, 0.28, p) * (1 - sstep(0.72, 1, p));   // rises head first, hangs, sinks back
+        W.y = lerp(W.fy, -4.4, up); W.pitch = 1.3 * up; W.roll = lerp(W.roll, 0, damp(3, dt));
+        yawOff = 0.7 * Math.sin(p * TAU) * up;                    // turns slowly on the spot, looking around
+        if (!blew && p > 0.38) { blew = true; blow(W.x + fwdX * L * 0.45, W.z + fwdZ * L * 0.45); K.witness(); }
       } else if (phase === 'breach') {
         direct = true; v = 1.2;
         if (pt < 1.6) {        // sound down and gather
@@ -555,19 +566,20 @@ function makeWhale(K, c, forced) {
       }
       if (!direct) {
         W.y += (ty - W.y) * damp(phase === 'surface' ? 4 : 1.2, dt);
-        W.pitch += (tp - W.pitch) * damp(2.5, dt); W.roll += (tr - W.roll) * damp(1.5, dt);
+        W.pitch += (tp - W.pitch) * damp(2.5, dt); W.roll += (tr - W.roll) * damp(rollOver && pi === 1 ? 3.5 : 1.5, dt);
       }
       W.x += fwdX * v * dt; W.z += fwdZ * v * dt;
       // Keep off the seabed.
       const floor = K.ground(W.x, W.z) + 3.5; if (W.y < floor) W.y = floor;
       herd.stroke(0, dt, phase === 'breach' && pt > 1.6 ? 0.4 : 1);
-      herd.set(0, W.x, W.y, W.z, W.yaw, W.pitch, W.roll, 1);
+      if (phase !== 'spyhop') yawOff *= 1 - damp(4, dt);
+      herd.set(0, W.x, W.y, W.z, W.yaw + yawOff, W.pitch, W.roll, 1);
       // The calf: half size, off the mother's flank, a beat behind; it surfaces with her but never breaches.
       const cy = phase === 'breach' ? -6 : (phase === 'fluke' ? lerp(-1.5, -20, p * p) : W.y * 0.9 + 0.4);
       calf.y += (cy - calf.y) * damp(2, dt);
       const cx = W.x - fwdX * 5 + fwdZ * 7, cz = W.z - fwdZ * 5 - fwdX * 7;
       herd.stroke(1, dt, 1.6);
-      herd.set(1, cx, Math.max(calf.y, K.ground(cx, cz) + 2), cz, W.yaw + 0.05 * Math.sin(t * 0.4), phase === 'breach' ? 0 : W.pitch * 0.9, 0, 0.42);
+      herd.set(1, cx, Math.max(calf.y, K.ground(cx, cz) + 2), cz, W.yaw + 0.05 * Math.sin(t * 0.4), phase === 'breach' || phase === 'spyhop' ? 0 : W.pitch * 0.9, 0, 0.42);
       herd.flush();
       if (pt >= dur) { pi++; pt = 0; blew = false; W.fy = W.y; if (pi >= plan.length) return false; }
       return true;
@@ -596,11 +608,14 @@ function makeDolphins(K, c, forced) {
       let anyNear = false;
       for (let i = 0; i < N; i++) {
         const d = D[i];
+        if (d.breath === undefined) { d.breath = rnd(2, 9); d.puffed = true; }
+        d.breath -= dt;
         // where it wants to be
         let tx, tz, ty;
         if (leaving) { const a = d.ang + (i % 2 ? 1.2 : -1.2); tx = d.x + Math.sin(h + (i % 2 ? 1 : -1) * 1.1) * 30; tz = d.z + Math.cos(h + (i % 2 ? 1 : -1) * 1.1) * 30; ty = -6 - a * 0; }
         else if (still) { d.ang += dt * 0.35; const r = 7 + (i % 3) * 1.5; tx = B.position.x + Math.sin(d.ang) * r; tz = B.position.z + Math.cos(d.ang) * r; ty = -d.depth - 0.4; }
         else { tx = B.position.x + bfx * d.ahead + bfz * d.lat; tz = B.position.z + bfz * d.ahead - bfx * d.lat; ty = -d.depth + 0.25 * Math.sin(t * 1.3 + d.ph); }
+        if (!d.leap && !leaving && d.breath < 0.9) ty = -0.05;   // comes up to breathe: the back breaks the surface
         if (d.leap) {
           const L = d.leap; L.t += dt;
           d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
@@ -624,12 +639,17 @@ function makeDolphins(K, c, forced) {
           d.next -= dt;
           if (!leaving && d.next <= 0 && dist < 4 && d.y > -2.2) {
             d.next = rnd(4, 10); const s = Math.max(hs, 4) + 1.5;
-            d.leap = { t: 0, out: false }; d.vy = Math.sqrt(2 * 9.8 * (rnd(1.1, 1.8) - d.y)); d.vx = Math.sin(d.yaw) * s; d.vz = Math.cos(d.yaw) * s;
+            d.leap = { t: 0, out: false, spin: rnd() < 0.4 ? (rnd() < 0.5 ? 1 : -1) : 0 }; d.vy = Math.sqrt(2 * 9.8 * (rnd(1.1, 1.8) - d.y)); d.vx = Math.sin(d.yaw) * s; d.vz = Math.cos(d.yaw) * s;
             if (!E.witnessed) K.witness();
           }
         }
         const floor = K.ground(d.x, d.z) + 1; if (!d.leap && d.y < floor) d.y = floor;
-        d.roll = lerp(d.roll, d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph), damp(3, dt));
+        if (!d.leap && d.breath <= 0 && d.y > -0.35) {   // the blow, then a few more seconds under water
+          d.breath = rnd(5, 12); fx.parts.burst(7, d.x + Math.sin(d.yaw) * 0.9, K.surf(d.x, d.z) + 0.05, d.z + Math.cos(d.yaw) * 0.9, 1.3, 1.6, 0.09, 0.8, WHITE, 9.8, 0.6, 0.2);
+          K.sound.blow(K.vol(d.x, d.z, 60) * 0.25);
+        } else if (d.leap) d.breath = Math.max(d.breath, 3);
+        if (d.leap && d.leap.spin && d.leap.out) d.roll = d.leap.spin * (d.leap.t - 0.1) * 8;   // a spinning leap: a full turn or two about its own axis
+        else d.roll = lerp(d.roll - Math.round(d.roll / TAU) * TAU * (d.leap ? 0 : 1), d.leap ? 0.4 * Math.sin(d.leap.t * 3) : 0.15 * Math.sin(t * 0.8 + d.ph), damp(3, dt));
         herd.stroke(i, dt, d.leap && d.y > 0 ? 0.3 : 0.7 + Math.hypot(d.vx, d.vz) / 5);
         herd.set(i, d.x, d.y, d.z, d.yaw, d.pitch, d.roll, 1);
         if (Math.hypot(d.x - B.position.x, d.z - B.position.z) < 120 && (!leaving || d.y > -5.5)) anyNear = true;

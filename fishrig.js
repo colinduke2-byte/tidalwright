@@ -456,6 +456,8 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   float ax = clamp(abs(transformed.x) / uSpan, 0.0, 1.0);
   transformed.y += uSwim.x * uLenG * slA * pow(ax, 1.5) * sin(slPh - 6.2832 * uSwim.y * aRig.x);
   transformed.x += 0.04 * uLenG * slA * smoothstep(0.7, 1.0, aRig.x) * sin(slPh * 0.7 - 5.0 * aRig.x);
+  { float t0 = slTurn(aRig.x), tS = (slTurn(aRig.x + 0.01) - t0) / (0.01 * uLenG);   // the disc and tail curve into a turn, on top of the bank
+    transformed.z += transformed.x * tS; transformed.x += t0; }
 }
 #endif
 `;

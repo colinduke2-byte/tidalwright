@@ -552,6 +552,23 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     m.userData.phase = u;
     return m;
   };
+  // sea otters float on their backs: the hind flippers paddle (alternating, up and down), the flat tail sways and the body
+  // heaves a little with the swell; every otter has its own phase from where it floats
+  const otterPhase = { value: 0 };
+  const mOtter = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'kelpforest-otter', onShader: (sh) => {
+    sh.uniforms.uKOtter = otterPhase;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uKOtter;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float oPh = uKOtter * 2.2 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.3;
+        #else
+          float oPh = uKOtter * 2.2;
+        #endif
+        float oHind = smoothstep(-0.45, -0.7, position.z) * smoothstep(0.02, 0.06, abs(position.x));
+        transformed.y += sin(oPh + sign(position.x) * 1.4) * 0.05 * oHind + sin(oPh * 0.27 + position.z * 3.0) * 0.012;
+        transformed.x += sin(oPh * 0.8 - position.z * 3.5) * 0.035 * smoothstep(-0.3, -0.95, position.z);`);
+  } });
+  mOtter.userData.phase = otterPhase;
   const mLion = swimMat('kelpforest-sealion', 9, 0.07), mBass = swimMat('kelpforest-bass', 3.2, 0.06);
 
   // ---------- plants, rocks, urchins (streamed cells) ----------
@@ -728,7 +745,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
       if (g < -13 || g > -6.5 || density(x, z, g) < 0.45) continue;
       raft = { x, z, g };
     }
-    const n = raft ? 7 : 0, im = makeInstanced(otterGeo(), mProp, Math.max(1, n), 'kelp-otters');
+    const n = raft ? 7 : 0, im = makeInstanced(otterGeo(), mOtter, Math.max(1, n), 'kelp-otters');
     root.add(im);
     const list = [];
     for (let i = 0; i < n; i++) list.push({ ox: (r() - 0.5) * 14, oz: (r() - 0.5) * 14, yaw: r() * TAU, spin: (r() - 0.5) * 0.2, ph: r() * TAU, down: 0, gone: 0 });
@@ -763,6 +780,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
       a[o16 + 12] = x; a[o16 + 13] = y; a[o16 + 14] = z; a[o16 + 15] = 1;
       n++;
     }
+    mOtter.userData.phase.value = t;
     O.im.count = n; O.im.visible = n > 0; if (n) O.im.instanceMatrix.needsUpdate = true;
   }
 
@@ -1240,7 +1258,7 @@ export function createKelpForest({ scene, world, ocean = null, camera = null, pl
     dispose() {
       for (const P of props) dropProp(P);
       root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      for (const m of [mKelp, mSolid, mProp, mLion, mBass, shafts.mesh.material, glint.pts.material]) m.dispose();
+      for (const m of [mKelp, mSolid, mProp, mLion, mBass, mOtter, shafts.mesh.material, glint.pts.material]) m.dispose();
       scene.remove(root);
       if (ui.el) { ui.el.toast.remove(); ui.el.prompt.remove(); }
     },

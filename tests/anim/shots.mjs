@@ -32,6 +32,7 @@ if (process.argv[1].endsWith('shots.mjs')) {
     ['dolphin', 'ids=dolphin&frames=6&range=6.283&amp=1&w=300&h=170'],
     ['whale', 'ids=humpback&frames=6&range=6.283&amp=1&w=300&h=170'],
     ['manta', 'ids=manta&frames=6&range=6.283&amp=1&w=300&h=200&front=manta'],
+    ['manta-turn', 'ids=manta,ribbontail&frames=6&range=0&phase0=1.5&amp=0.8&bends=-1,-0.5,0,0.5,1,0&w=300&h=200'],
     ['turtle', 'ids=turtle&frames=6&range=6.283&amp=1&w=300&h=200'],
     ['turtle-front', 'ids=turtle&frames=6&range=6.283&amp=1&w=300&h=200&front=turtle'],
     ['turtle-side', 'ids=turtle&frames=6&range=6.283&amp=1&w=300&h=200&view=side'],

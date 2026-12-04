@@ -38,6 +38,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, ALL_SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { zoneAt } from './atlas.js';
 import { resolveSpecies } from './fishrig.js';
+import { turnRef } from './swimbend.js';   // bodies curve into turns
 import CRITTER_DATA from './critters-species.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -164,17 +165,35 @@ class FishBody {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.name = 'critter-' + name;
     this.swim = mesh.geometry.getAttribute('aSwim') || null;
+    this.bend = mesh.geometry.getAttribute('aBend') || null;   // turn bend per slot (swimbend.js)
+    this.ref = turnRef(sp?.length ?? 1);
     this.mesh = mesh; this.len = sp?.length ?? 1; parent.add(mesh);
   }
   begin() { this.n = 0; }
-  put(x, y, z, yaw, rx, roll, s, phase = 0, amp = 1) {
+  /** who: the animal's own object (any object that lives as long as the animal): its smoothed turn rate is kept on it
+   *  (pyaw, bend, pt), so the bend survives slots being compacted and animals being culled for a while. */
+  put(x, y, z, yaw, rx, roll, s, phase = 0, amp = 1, who = null) {
     if (this.n >= this.cap) return -1;
     const i = this.n++; writeTRS(this.mesh.instanceMatrix.array, i * 16, x, y, z, yaw, rx, roll, s);
     if (this.swim) { this.swim.array[i * 2] = phase; this.swim.array[i * 2 + 1] = amp; }
+    if (this.bend) {
+      let k = 0;
+      if (who) {
+        const dt = FishBody.dt, now = FishBody.now;
+        if (who.pt === undefined || now - who.pt > 0.3) { who.pyaw = yaw; who.bend = 0; who.pt = now; }
+        else if (now > who.pt && dt > 1e-4) {
+          let d = yaw - who.pyaw; d -= 6.2831853 * Math.round(d / 6.2831853); who.pyaw = yaw; who.pt = now;
+          who.bend += ((d / dt / this.ref < -1 ? -1 : d / dt / this.ref > 1 ? 1 : d / dt / this.ref) - who.bend) * Math.min(1, dt * 5);
+        }
+        k = who.bend;
+      }
+      this.bend.array[i] = k;
+    }
     return i;
   }
-  end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; if (this.swim) this.swim.needsUpdate = true; } }
+  end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; if (this.swim) this.swim.needsUpdate = true; if (this.bend) this.bend.needsUpdate = true; } }
 }
+FishBody.dt = 0; FishBody.now = 0;   // the frame step and a running clock, set by critters.update and guides.js
 
 // ---------------------------------------------------------------------------------------------
 // 2. Geometry (each in metres for a size-1 animal, facing +z)
@@ -1026,7 +1045,7 @@ function createRays(root, world, fx, stats, cap = 5) {
         if (!inView(F, o.x, o.y, o.z, R)) continue;
         o.ph += dt * (0.6 + 1.6 * o.flap) * TAU * 0.55;
         const sunk = o.bury * 0.06 * R;
-        fish.put(o.x, o.y + 0.03 - sunk, o.z, o.yaw, o.mode === 'burst' ? -0.25 : 0, 0, o.size, o.ph, o.flap);
+        fish.put(o.x, o.y + 0.03 - sunk, o.z, o.yaw, o.mode === 'burst' ? -0.25 : 0, 0, o.size, o.ph, o.flap, o);
         if (o.bury > 0.02) { const j = cover.put(o.x, o.y - 0.01, o.z, o.yaw, 0, 0, R * (0.6 + 0.4 * o.bury), R * o.bury, R * (0.6 + 0.4 * o.bury)); cover.a(j, o.ph, 0, 0, 0); }
       }
       fish.end(); cover.end();
@@ -1132,7 +1151,7 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
           }
           c.pitch += (pitchT - c.pitch) * lerpK(1.5, dt);
           c.ph += dt * (2 + c.v * 6);
-          if (vis && inView(F, c.x, c.y, c.z, 1)) clientsFish.put(c.x, c.y, c.z, c.yaw, c.pitch, 0, c.size, c.ph, amp);
+          if (vis && inView(F, c.x, c.y, c.z, 1)) clientsFish.put(c.x, c.y, c.z, c.yaw, c.pitch, 0, c.size, c.ph, amp, c);
         }
         // ---- the cleaners: where the work is
         let wx = S.cx, wy = S.cy, wz = S.cz, wr = 0.5, wl = 0, wyaw = 0;
@@ -1236,7 +1255,7 @@ function createFollowers(root, world, stats, memory, onEvent, cap = { grouper: 2
           if (l < 1.5) o.mode = 'home';
         }
         o.ph += dt * (1.8 + o.v * 3.5);
-        if (inView(F, o.x, o.y, o.z, 1.2)) bodies[o.kind].put(o.x, o.y, o.z, o.yaw, o.pitch, 0, o.size * B.size, o.ph, amp);
+        if (inView(F, o.x, o.y, o.z, 1.2)) bodies[o.kind].put(o.x, o.y, o.z, o.yaw, o.pitch, 0, o.size * B.size, o.ph, amp, o);
       }
       for (const k in bodies) bodies[k].end();
     },
@@ -1413,7 +1432,7 @@ function createGeneric(root, world, fx, stats) {
         const dr = beh === 'drift' ? GEN_DRAW_JELLY : GEN_DRAW;
         if (drawn >= GEN_MAX_DRAWN || !inView(F, g.x, y, g.z, g.L + 0.3)) continue;
         const cdx = g.x - F.cx, cdy = y - F.cy, cdz = g.z - F.cz; if (cdx * cdx + cdy * cdy + cdz * cdz > dr * dr) continue;
-        if (B.body.put(g.x, y, g.z, g.yaw, pitch, 0, s * sc, g.ph, amp) >= 0) drawn++;
+        if (B.body.put(g.x, y, g.z, g.yaw, pitch, 0, s * sc, g.ph, amp, g) >= 0) drawn++;
       }
       for (let i = 0; i < list.length; i++) list[i].body.end();
       stats.genNear = near.length; stats.genDrawn = drawn;
@@ -1623,6 +1642,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
     update(dt, t, playerPos, playerMode) {
       const t0 = performance.now();
       dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
+      FishBody.dt = dt; FishBody.now += dt;
       F.dt = dt; F.t = Number.isFinite(t) ? t : F.t + dt; F.night = SHARED.night.value; F.mode = playerMode;
       F.hour = state && state.hour ? state.hour() : 12; F.day = (state && state.g.day) || 1;
       const px = playerPos?.x ?? 0, py = playerPos?.y ?? 0, pz = playerPos?.z ?? 0;

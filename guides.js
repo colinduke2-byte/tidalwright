@@ -338,14 +338,15 @@ function makeBody(scene, kind, critters) {
     glow = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#5fe8ff', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     glow.name = 'guide-squid-glow'; root.add(glow);
   }
-  let ph = 0;
+  let ph = 0; const who = {}, extras = [];   // turn-bend state of the lead animal and of the others (extra())
   return { kind, root,
     put(x, y, z, yaw, pitch, roll, v, flap = 1, dt = 0) {
       ph += dt * (2 + v * 2.5);
-      fish.begin(); fish.put(x, y, z, yaw, pitch, roll, s, ph, 0.5 + 0.5 * flap);
+      if (dt > 0) { FishBody.dt = dt; FishBody.now += dt; }
+      fish.begin(); fish.put(x, y, z, yaw, pitch, roll, s, ph, 0.5 + 0.5 * flap, who);
       if (glow) { glow.position.set(x, y, z); glow.material.opacity = 0.06 + 0.12 * SHARED.night.value + 0.03 * Math.sin(ph * 0.5); }
     },
-    extra(x, y, z, yaw, pitch) { fish.put(x, y, z, yaw, pitch, 0, s, ph + 1.7, 1); },
+    extra(x, y, z, yaw, pitch) { fish.put(x, y, z, yaw, pitch, 0, s, ph + 1.7, 1, extras[fish.n] ?? (extras[fish.n] = {})); },
     end() { fish.end(); },
     dispose() { scene.remove(root); fish.mesh.geometry.dispose(); if (glow) { glow.geometry.dispose(); glow.material.dispose(); } } };
 }
