@@ -376,6 +376,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     animState,                                          // { transit: kind or null, u, fromSeat, toSeat, grounded, knocked, vy, clip }
     fishing: null,                                      // index.html may set this to the fishing module so the arms follow the rod (else window.__tw.fishing)
     knockOverboard,                                     // (dx, dz) => true if a wave threw us off the boat (only from 'helm' or 'crew')
+    indoors: false,                                     // cabins.js: below deck in a cabin (mode 'crew'): no spear, no jumping over the side, no waves
     setMode, update,
   };
 
@@ -449,7 +450,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // the deck; never on land, and never onto land (it tries the other side, then gives up). (dx, dz) is the way the wave travels.
   function knockOverboard(dx, dz) {
     const m = player.mode, t = player._t;
-    if (st.transit || (m !== 'helm' && m !== 'crew')) return false;
+    if (st.transit || (m !== 'helm' && m !== 'crew') || player.indoors) return false;
     const l = Math.hypot(dx, dz); if (!(l > 1e-4)) return false;
     dx /= l; dz /= l;
     if (m === 'helm') { seatWorld(_b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z); }
@@ -803,13 +804,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       else { hitFlash.scale.setScalar(lerp(0.25, 1.3, 1 - (1 - u) * (1 - u))); hitMat.opacity = 0.95 * (1 - u); hitFlash.quaternion.copy(camera.quaternion); }
     }
     if (S.state === 'lost') {   // ripped away by a big fish: it lies on the seabed until you swim to it (spear.js)
-      tether.visible = false; spear.visible = true; kit.placeGun(_hand, spearDir(_v), player.tool === 'spear' && player.mode !== 'helm');
+      tether.visible = false; spear.visible = true; kit.placeGun(_hand, spearDir(_v), player.tool === 'spear' && player.mode !== 'helm' && !player.indoors);
       if (kit.lostUpdate(S, _hand, t) && inWaterMode()) { S.state = 'hand'; kit.onRecover(t, false); return updateSpear(0, t); }
       spear.position.copy(S.pos); _v.set(S.dir.x, 0, S.dir.z); if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1); spear.quaternion.setFromUnitVectors(Z, _v.normalize());
       return;
     }
     if (S.state === 'hand') {
-      spear.visible = player.tool === 'spear' && player.mode !== 'helm' && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
+      spear.visible = player.tool === 'spear' && player.mode !== 'helm' && !player.indoors && !(st.transit && st.transit.kind !== 'hop');   // both hands are busy in a climb, a dive or a tumble
       tether.visible = false;
       if (isGun()) {   // the shaft lies home in the gun (sliding the last bit in after the reel-in)
         kit.placeGun(_hand, GD, spear.visible, st.recoilT, 0.45 * Math.min(1, st.reloadT / Math.max(0.05, kit.gear.reload)), true);
@@ -827,7 +828,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
     spear.visible = true; tether.visible = true;
-    kit.placeGun(_hand, spearDir(_v), player.tool === 'spear', st.recoilT);
+    kit.placeGun(_hand, spearDir(_v), player.tool === 'spear' && !player.indoors, st.recoilT);
     if (S.state === 'fly') {
       S.t += dt; S.prev.copy(S.pos);
       const u = clamp(S.d / S.range, 0, 1);
@@ -1393,7 +1394,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
     if (pressed.has('KeyE')) { interact(t); if (st.transit) { animate(0, t); return; } }
     // on deck, Space jumps over the rail into the water (agent HC)
-    if (player.mode === 'crew' && pressed.has('Space') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
+    if (player.mode === 'crew' && !player.indoors && pressed.has('Space') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
 
     if (player.mode === 'helm') {
       boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z);
@@ -1412,7 +1413,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (st.reloadT > 0) st.reloadT = Math.max(0, st.reloadT - dt);
     if (st.jabCool > 0) st.jabCool -= dt; if (st.jabT > 0) st.jabT = Math.max(0, st.jabT - dt);
     jab(t);   // spearApi.jabbed and onJab listeners (sharks.js)
-    const spearMode = player.tool === 'spear' && !input.locked;
+    const spearMode = player.tool === 'spear' && !input.locked && !player.indoors;
     const canSpear = spearMode && spearSt.state === 'hand' && st.reloadT <= 0 && kit.ready(t, mouse.pressed);   // kit: a gun needs a band on; a lost spear must be fetched
     if (spearMode && spearSt.state === 'lost' && mouse.pressed) kit.ready(t, true);
     if (isGun()) {

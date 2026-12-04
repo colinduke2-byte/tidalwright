@@ -2,6 +2,7 @@
 // Builds each tier with every upgrade fitted (and each figurehead), takes the boat's named parts (ship.js makeBatch tags:
 // hull, deck, cap, house0.., mast0.., shrouds0.., stays, backstay, crane, rods, ...) in the boat's own frame and counts
 // triangle pairs that cut through each other (each triangle is inset 4 mm first, so parts that only touch are not counted).
+//   cabin    the walk-in cabin below (cabins.js buildInterior, with every part fitted) against the boat's own parts
 //   static   every pair of parts, except the listed mounts (a part fixed to another: a stanchion in its rail, a crane on the deck)
 //   sailing  the moving parts (each sail, boom, the ensign, pennant and burgee) against everything, over the points of sail
 //            on both tacks, across the full sheet range (all sails ganged, and each group eased or hardened apart) and every reef
@@ -24,6 +25,7 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
   const { boat, yard, player, state, ocean } = tw;
   const model = boat.debug.model, root = model.root;
   const upFor = (tier) => { const o = {}; for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) o[k] = Y.UPGRADES[k].levels.length; return o; };   // every part that fits her
+  const CAB = await import('./cabins.js').catch(() => null);   // the walk-in cabins, if this build has them
 
   // Parts fixed to one another on purpose: [a, b] (a name, or a prefix ending in '*').
   const MOUNTS = [
@@ -211,6 +213,31 @@ const results = await page.evaluate(async ([tiers, QUICK]) => {
         if (worstD > 0.04 && !statics.has('foot|' + n)) statics.set('foot|' + n, { tier, kind: 'float', a: n + ' (foot)', b: 'rail', n: Math.round(worstD * 100), figs: [figure], at });
       }
       if (figure === figs[figs.length - 1]) staticParts = { parts, grids, names };
+    }
+    // ── the cabin below (cabins.js): every interior part against the boat's own parts. Openings that go through a
+    //    deckhouse on purpose (the companionway, the portholes, the skylight well) are mounts. ──
+    if (CAB) {
+      const cab = CAB.buildInterior(tier, upFor(tier));
+      if (cab) {
+        const keep = inv.clone(); inv.identity(); cab.group.updateMatrixWorld(true);
+        const cp = {}; cab.group.traverse((o) => { if (o.isMesh && o.userData.parts && o.name !== 'cabin-glass') partsOf(o, 'cabin', cp); });
+        inv.copy(keep);
+        const CMOUNT = [['cabin-companion', 'house*'], ['cabin-ports', 'house*'], ['cabin-skylight', 'house*'], ['cabin-skylight', 'bunk'], ['cabin-ports', 'glass'], ['cabin-skylight', 'glass'], ['cabin-stove', 'stove']];
+        const cm = (a, c) => CMOUNT.some(([p, q]) => match(p, a) && match(q, c));
+        const pl = staticParts || { parts: {}, grids: {}, names: [] };
+        // below, ship.js SHIP_CUT does not draw the boat inside the cabin's openings (the portholes, the companionway, the
+        // skylight and the deck under the house): those triangles (by their centre) are not there to clash with
+        const C = cab.plan.cuts, inCut = (t) => {
+          const x = (t[0] + t[3] + t[6]) / 3, y = (t[1] + t[4] + t[7]) / 3, z = (t[2] + t[5] + t[8]) / 3, ax = Math.abs(x);
+          for (const [x0, py, pz, r] of C.ports) if (ax > x0 && ax < x0 + 0.16 && Math.hypot(y - py, z - pz) < r) return true;
+          for (const b of C.boxes) if (ax < b[0] && y > b[1] && y < b[2] && z > b[3] && z < b[4]) return true;
+          return false;
+        };
+        const gc = {}; for (const c of pl.names) { const ts = pl.parts[c].filter((t) => !inCut(t)); gc[c] = ts.length === pl.parts[c].length ? pl.grids[c] : ts.length ? grid(ts) : null; }
+        for (const a of Object.keys(cp)) { if (!cp[a].length) continue; const ga = grid(cp[a]);
+          for (const c of pl.names) { const gb = gc[c]; if (!gb || cm(a, c) || c === 'captain' || !overlap(ga.box, gb.box)) continue; clash.at = null; const n = clash(cp[a], gb), at = where(); if (n) out.push({ tier, kind: 'cabin', a, b: c, n, where: 'static' + at }); } }
+        cab.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      }
     }
     for (const r of statics.values()) out.push({ ...r, where: r.at ? `near (${r.at.map((q) => q.toFixed(2)).join(', ')}), figures ${r.figs.join(' ')}` : `figures ${r.figs.join(' ')}${r.loc || ''}` });
     const { parts, grids, names } = staticParts;

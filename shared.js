@@ -27,7 +27,8 @@ export const SHARED = {
   sunDir: { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },   // key light: the sun by day, the moon at night
 
   // Day and night. sky.js drives these every frame; the defaults are the daytime look.
-  night: { value: 0 },                                      // 0 day .. 1 full night (for anything that wants to react)
+  night: { value: 0 },
+  indoors: { value: 0 },                                    // 1 while the camera is below deck in a cabin (cabins.js): no rain inside                                      // 0 day .. 1 full night (for anything that wants to react)
   waterShallow: { value: new THREE.Color(PALETTE.shallow) }, // underwater tint, shallow end
   waterDeep: { value: new THREE.Color(PALETTE.deep) },       // underwater tint, deep end
   caustic: { value: new THREE.Color(PALETTE.caustic) },      // caustic colour times strength

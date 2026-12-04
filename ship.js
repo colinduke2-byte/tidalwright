@@ -71,7 +71,7 @@ export function hullMaskProfile(tier, out) {
 
 // ───────────────────────────── Geometry batching ─────────────────────────────
 // Everything static that shares a material goes into one mesh (position, normal, colour, and a flag for planked deck).
-function makeBatch() {
+export function makeBatch() {
   const P = [], N = [], K = [], D = [], parts = [];   // parts: [name, first vertex] (tests/ship/clip.mjs reads them)
   const col = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), m3 = new THREE.Matrix3(), mt = new THREE.Matrix4();
   const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
@@ -941,16 +941,45 @@ function nameTexture(text, port) {
 }
 
 // Deck planks, drawn in the shader where the aDeck flag is set: seams, staggered butts, a little tone per plank.
+// Openings while you are below (cabins.js): the hull, the deck houses and the lit glass are not drawn inside these
+// volumes, so from the cabin you look out through the portholes, up the open companionway and through the skylight.
+// Boat space. uCutOn 0 / 1. uCutP[i] = (x, y, z, r): a porthole, a cylinder across the side from |x| = x to x + 0.16
+// (r 0 = unused). uCutB[2i], uCutB[2i + 1] = (half width, y0, y1, -), (z0, z1, -, -): a box about the centre line.
+// Nothing changes on deck: the openings are only on while the camera is inside, and no other player sees them.
+export const SHIP_CUT = {
+  uCutOn: { value: 0 },
+  uCutP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+  uCutB: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+};
+const CUT_GLSL = `uniform float uCutOn; uniform vec4 uCutP[6]; uniform vec4 uCutB[6];
+  bool shipCut(vec3 p) {
+    if (uCutOn < 0.5) return false;
+    for (int i = 0; i < 6; i++) { vec4 c = uCutP[i]; if (c.w > 0.0 && abs(p.x) > c.x && abs(p.x) < c.x + 0.16 && length(p.yz - c.yz) < c.w) return true; }
+    for (int i = 0; i < 3; i++) { vec4 a = uCutB[2 * i], b = uCutB[2 * i + 1]; if (a.x > 0.0 && abs(p.x) < a.x && p.y > a.y && p.y < a.z && p.z > b.x && p.z < b.y) return true; }
+    return false;
+  }`;
+function cutUniforms(sh) { sh.uniforms.uCutOn = SHIP_CUT.uCutOn; sh.uniforms.uCutP = SHIP_CUT.uCutP; sh.uniforms.uCutB = SHIP_CUT.uCutB; }
+// The lit glass (MeshBasicMaterial): the same openings.
+function cutBasic(mat) {
+  mat.onBeforeCompile = (sh) => {
+    cutUniforms(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
+  };
+  return mat;
+}
 function hullMaterial() {
   return makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
-    sh.uniforms.uWet = HULL_WET.uWet; sh.uniforms.uWetZ = HULL_WET.uWetZ;
+    sh.uniforms.uWet = HULL_WET.uWet; sh.uniforms.uWetZ = HULL_WET.uWetZ; cutUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vDeck;
         uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ;
-        float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+        float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        ${CUT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        if (shipCut(vDeck.xyz)) discard;
         if (vDeck.w > 0.5) {   // w: the plank scale (1 on the sloop)
           float px = vDeck.x / (0.118 * vDeck.w), id = floor(px + 0.5), fx = abs(fract(px + 0.5) - 0.5);
           float aa = fwidth(px), near = clamp(1.0 - aa * 2.2, 0.0, 1.0);
@@ -1054,7 +1083,7 @@ export function buildBoatModel(LOOK) {
   captain.add(sailor.root);
 
   // Lights. sky.js lights the stern lantern's glass at night; the masthead light and the portholes share that material.
-  const lanternMat = new THREE.MeshBasicMaterial({ color: C.glassOff });
+  const lanternMat = cutBasic(new THREE.MeshBasicMaterial({ color: C.glassOff }));
   const lantern = new THREE.Group(); lantern.position.set(-0.62, 1.82, STERN_Z + 0.45); root.add(lantern);
   const LB = makeBatch();
   LB.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 6), '#ffffff', LB.at(-0.62, 1.82, STERN_Z + 0.45));

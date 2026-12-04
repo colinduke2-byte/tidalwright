@@ -357,6 +357,18 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (edge.on && lockFailed && !captured && !ui && !dragging) turn(edge.x * EDGE_YAW * dt, -edge.y * EDGE_PITCH * dt * (opts.invertY ? -1 : 1));
     idleT += dt; lookAct = Math.max(0, lookAct - dt * 2.5);
 
+    // Below deck (cabins.js sets cam.room): the room places the camera itself, inside the cabin and riding the boat.
+    // Mouse look still turns camYaw / pitchFoot; leaving the room snaps back to the on-foot view.
+    if (cam.room && onFoot) {
+      const r = cam.room(dt, camYaw, pitchFoot, camera);
+      diveView = false; diveMix = 0; SHARED.diveMix.value = 0; footMix = 1; uw = 0; dFov = 0; under = false; SHARED.uw.value.x = 0;
+      first = true; wasFoot = true; wasDive = false; pitchNow = pitchFoot; distNow = r.dist; pull = 1;
+      const key = -1e6 - Math.round(r.fov * 100);
+      if (key !== projKey) { projKey = key; camera.fov = r.fov; camera.near = r.near; camera.updateProjectionMatrix(); }
+      aim.origin.copy(camera.position); camera.getWorldDirection(aim.direction);
+      return;
+    }
+
     // view blends: dive view at the helm is the Space toggle; on foot it follows the diver underwater
     if (onFoot) diveView = false;
     const diveT = onFoot ? (player.underwater ? 1 : 0) : (diveView ? 1 : 0);
@@ -477,6 +489,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
   const cam = {
     update,
+    /** cabins.js: (dt, camYaw, pitchFoot, camera) => { dist, fov, near }, placing the camera itself; null on deck. */
+    room: null,
     get yaw() { return camYaw; },                       // camera heading; pass to player.update as camYaw
     get pitch() { return pitchNow; },                   // elevation of the camera above its look point, radians
     get distance() { return distNow * pull; },

@@ -534,7 +534,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       W.rain = cur.rain; W.fog = Math.min(1, cur.fog + 0.3 * cur.rain); W.storm = cur.sigma; W.lightning = L.flash;
       W.cloud = cur.cloud; W.wave = cur.wave; W.chop = cur.chop; W.kind = kindOf(cur.sigma, cur.fog);
 
-      const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5;
+      const under = camera.position.y < 0.1 || SHARED.diveMix.value > 0.5 || SHARED.indoors.value > 0.5;   // (below deck: no rain in the cabin)
       rain.update(dt, camera, under ? 0 : cur.rain, wind.dir, wind.speed);
       spindrift.update(dt, t, focus, wind.dir, wind.speed, cur.wave);
       audio.update(cur.rain, wind.speed, t, camera.position.y < 0.1, cur.wave);

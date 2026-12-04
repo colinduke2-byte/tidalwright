@@ -1,0 +1,124 @@
+// Walk-in cabins, what they do (no screenshots): E at the hatch goes below, you walk the sole and stay inside it,
+// each spot's prompt and its real use (chart -> map, bookshelf -> journal, bunk after dark -> sleep and save), the hat
+// comes off and goes back on, nothing from deck works below (going over the side, the spear, fishing), and E at the
+// ladder brings you back on deck with the openings closed. For the cutter, the schooner and the sloop's cuddy;
+// the three-master has no cabin yet (E at her hatch does nothing).
+//   node --import ./tests/zone/on-index.mjs tests/cabin/walk.mjs
+import { open } from '../zone/harness.mjs';
+const h = await open('index.html', 'play=1', { width: 640, height: 360 });
+let fails = 0;
+const T0 = Date.now(); const ok = (c, msg) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${msg}` + (process.env.CAB_T ? ` [${((Date.now() - T0) / 1000).toFixed(0)} s]` : '')); if (!c) fails++; };
+await h.ev(async () => {
+  const tw = window.__tw; tw.freeze = true;
+  window.__fit = async (tier, bunk) => {
+    // your own boat (the bunk sleeps only on your own boat): the save's yard record, then drawn as she is
+    const Y = await import('./shipyard.js');
+    tw.state.g.yard = Y.cleanYard({ tier, owned: [0, 1, 2, 3], up: bunk ? { bunk: 1 } : {} }, true);
+    tw.yard.preview(null); tw.advance(0.1);
+    if ((tw.yard.shown.tier | 0) !== tier || !!(tw.yard.shown.up && tw.yard.shown.up.bunk) !== bunk) throw new Error('the yard did not take the test boat');
+    tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
+    tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; if (tw.boat.setAnchor) tw.boat.setAnchor(true); tw.advance(1);
+    tw.crew.standAt(0, -0.75); tw.advance(0.3);
+  };
+  window.__press = (code, sec = 0.12) => { tw.pressed.add(code); tw.keys.add && tw.keys.add(code); tw.advance(sec); tw.keys.delete && tw.keys.delete(code); };
+  window.__st = () => { const c = tw.cabins, r = tw.player.model.userData.rig; return { below: c.below, busy: c.busy, mode: tw.player.mode, indoors: tw.player.indoors, prompt: tw.player.prompt, msg: tw.player.message, lx: c.local.x, lz: c.local.z, hat: r ? r.hat.visible : null, hour: tw.state.hour() }; };
+});
+const st = () => h.ev(() => window.__st());
+const press = (code, sec) => h.ev(([c, s]) => window.__press(c, s), [code, sec]);
+
+for (const tier of [1, 2, 0]) {
+  const T = ['sloop', 'cutter', 'schooner'][tier];
+  await h.ev((t) => window.__fit(t, true), tier);
+  let s = await st();
+  ok(s.prompt === 'E go below', `${T}: at the hatch the prompt is "E go below" (${s.prompt})`);
+  await press('KeyE'); await h.ev(() => window.__tw.advance(3));
+  s = await st();
+  ok(s.below && s.indoors && s.mode === 'crew' && !s.busy, `${T}: E goes below (below ${s.below}, indoors ${s.indoors}, mode ${s.mode})`);
+  ok(s.hat === false, `${T}: the hat is off below`);
+  const P = await h.ev(() => { const p = window.__tw.cabins.plan; return { sit: p.sit, walk: p.walk, spots: p.spots.map((x) => ({ id: x.id, x: x.x, z: x.z, label: x.label })), sole: p.sole }; });
+  const cut = await h.ev(async () => (await import('./ship.js')).SHIP_CUT.uCutOn.value);
+  ok(cut === 1, `${T}: the hull openings are on below`);
+  // the body stands on the cabin sole (boat space)
+  const yb = await h.ev(() => { const tw = window.__tw; tw.boat.group.updateMatrixWorld(); const v = tw.player.position.clone().applyMatrix4(tw.boat.group.matrixWorld.clone().invert()); return v.y; });
+  ok(Math.abs(yb - P.sole) < 0.03, `${T}: standing on the sole (y ${yb.toFixed(3)} vs ${P.sole})`);
+  // nothing from deck works below
+  await press('Space', 0.3); s = await st();
+  ok(s.below && s.mode === 'crew', `${T}: Space does not throw you over the side below (mode ${s.mode})`);
+  const fishOn = await h.ev(() => !!(window.__tw.fishing && window.__tw.fishing.active));
+  ok(!fishOn, `${T}: no fishing below`);
+  if (!P.sit) {
+    // walk forward for 3 s: you go forward and never leave the walkable sole
+    let maxOut = 0;
+    await h.ev(() => window.__tw.cam.reset(window.__tw.boat.heading, 0.3));
+    for (let i = 0; i < 12; i++) {
+      await h.ev(() => { const tw = window.__tw; tw.keys.add('KeyW'); tw.advance(0.25); });
+      const q = await st(); maxOut = Math.max(maxOut, Math.abs(q.lx) - P.walk.x, q.lz - P.walk.z1, P.walk.z0 - q.lz);
+    }
+    await h.ev(() => window.__tw.keys.delete('KeyW'));
+    s = await st();
+    ok(s.lz > P.walk.z1 - 0.05, `${T}: W walks forward to the end of the cabin (z ${s.lz.toFixed(2)} of ${P.walk.z1.toFixed(2)})`);
+    ok(maxOut < 1e-6, `${T}: never outside the walkable sole (worst ${maxOut.toFixed(4)} m)`);
+    // sideways into the settee: stopped at the settee front
+    for (let i = 0; i < 6; i++) await h.ev(() => { const tw = window.__tw; tw.keys.add('KeyA'); tw.advance(0.25); });
+    await h.ev(() => window.__tw.keys.delete('KeyA'));
+    s = await st(); ok(Math.abs(s.lx) <= P.walk.x + 1e-6 && Math.abs(s.lx) > P.walk.x - 0.05, `${T}: A walks to the settee and stops there (x ${s.lx.toFixed(3)}, limit ${P.walk.x.toFixed(3)})`);
+    // the chart: opens the map
+    const chart = P.spots.find((x) => x.id === 'chart');
+    await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, chart);
+    s = await st(); ok(s.prompt === chart.label, `${T}: at the chart the prompt is "${chart.label}" (${s.prompt})`);
+    await press('KeyE');
+    const mapOpen = await h.ev(() => !!(window.__tw.map && window.__tw.map.isOpen));
+    ok(mapOpen, `${T}: E at the chart opens the map`);
+    await h.ev(() => { const tw = window.__tw; if (tw.map.close) tw.map.close(); tw.advance(0.1); });
+    // the bookshelf: opens the journal
+    const book = P.spots.find((x) => x.id === 'journal');
+    ok(!!book, `${T}: the bookshelf has the journal`);
+    if (book) {
+      await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, book);
+      s = await st(); ok(s.prompt === book.label, `${T}: at the bookshelf the prompt is "${book.label}" (${s.prompt})`);
+      await press('KeyE');
+      const jOpen = await h.ev(() => !!(window.__tw.journal && window.__tw.journal.isOpen));
+      ok(jOpen, `${T}: E at the bookshelf opens the journal`);
+      await h.ev(() => { const tw = window.__tw; if (tw.journal.close) tw.journal.close(); tw.advance(0.1); });
+    }
+  }
+  // the bunk: not at noon; after dark it sleeps you until morning (and saves), still below
+  const bunk = P.spots.find((x) => x.id === 'bunk');
+  ok(!!bunk, `${T}: the bunk part gives a bunk below`);
+  if (bunk) {
+    await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, bunk);
+    s = await st(); ok(s.prompt !== bunk.label, `${T}: no "sleep" at noon (${s.prompt})`);
+    await h.ev(() => { const tw = window.__tw; tw.state.g.time = 21 * 50; if (tw.cabins.plan.sit) tw.cam.reset(tw.boat.heading + 1.5, 0.4); tw.advance(0.35); });
+    s = await st(); ok(s.prompt === bunk.label, `${T}: after dark at the bunk the prompt is "${bunk.label}" (${s.prompt})`);
+    const day0 = await h.ev(() => window.__tw.state.g.day ?? null);
+    await press('KeyE', 0.2); await h.page.waitForTimeout(4200); await h.ev(() => window.__tw.advance(0.3));   // market.sleep: a fade on real timers
+    s = await st();
+    const day1 = await h.ev(() => window.__tw.state.g.day ?? null);
+    ok(s.hour >= 5 && s.hour < 12, `${T}: E at the bunk sleeps until morning (hour ${s.hour.toFixed(1)}, day ${day0} -> ${day1}, "${s.msg}")`);
+    ok(s.below, `${T}: you wake up below`);
+    await h.ev(() => { window.__tw.state.g.time = 12 * 50; window.__tw.advance(0.2); });
+  }
+  // up the ladder
+  const up = P.spots.find((x) => x.id === 'up');
+  if (P.sit) await h.ev(() => { const tw = window.__tw; tw.state.g.time = 21 * 50; tw.cam.reset(tw.boat.heading + Math.PI, 0.4); tw.advance(0.35); });   // the cuddy: look aft to the hatch (after dark too)
+  await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, up);
+  s = await st(); ok(s.prompt === 'E go up on deck', `${T}: at the ladder the prompt is "E go up on deck" (${s.prompt})`);
+  await press('KeyE'); await h.ev(() => window.__tw.advance(2.5));
+  s = await st();
+  const cut2 = await h.ev(async () => (await import('./ship.js')).SHIP_CUT.uCutOn.value);
+  const vis = await h.ev(() => window.__tw.cabins.group.visible);
+  ok(!s.below && !s.indoors && s.mode === 'crew', `${T}: E at the ladder goes back on deck (below ${s.below}, mode ${s.mode})`);
+  ok(s.hat === true && cut2 === 0 && !vis, `${T}: on deck the hat is back on, the openings closed and the cabin hidden (hat ${s.hat}, cut ${cut2}, shown ${vis})`);
+}
+// without the bunk part there is no bunk below; the three-master has no cabin yet
+await h.ev((t) => window.__fit(t, false), 1);
+await press('KeyE'); await h.ev(() => window.__tw.advance(3));
+{ const ids = await h.ev(() => window.__tw.cabins.plan.spots.map((x) => x.id)); ok(!ids.includes('bunk'), `cutter without the bunk part: no bunk below (${ids.join(', ')})`); }
+await h.ev(() => { window.__tw.cabins.goUp(); window.__tw.advance(2.5); });
+await h.ev((t) => window.__fit(t, true), 3);
+{ const s = await st(); ok(s.prompt !== 'E go below', `three-master: no "E go below" yet (${s.prompt})`); }
+console.log(h.errors.slice(0, 10).join('\n') || 'no console errors');
+ok(h.errors.length === 0, 'no console errors');
+console.log(fails ? `${fails} FAILED` : 'all passed');
+await h.close();
+process.exit(fails ? 1 : 0);

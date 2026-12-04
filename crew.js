@@ -601,6 +601,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     get aboard() { return player.mode === 'helm' || player.mode === 'crew'; },
     get pending() { return !!my.pend; },
     deckY, constrain,
+    /** Stand on deck at (lx, lz) in boat space, facing forward (coming up from the cabin, cabins.js). */
+    standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); },
     debug: { my, G, P, buf, snap, rigs, claim, release, get clock() { return clock; } },
   };
   return crew;

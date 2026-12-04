@@ -1454,7 +1454,7 @@ export function createAnimator(rig) {
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
     const gearOn = water || (S.transit && (S.transit.kind === 'climb' && S.transit.u < 0.75));
     if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; }
-    const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana');
+    const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)
     if (rig.hat.visible !== hatOn) rig.hat.visible = hatOn;
 
     // reach for real things, then line the wrists up with what they hold
