@@ -39,6 +39,27 @@ more classic look (raked masts, a long bowsprit, a deckhouse with portholes and 
 More boats later (the list is open): a pearl lugger, a brigantine, a felucca or outrigger canoe for the warm cays,
 a houseboat for the mangroves, a steam-assisted tug for salvage towing. Each must have a clear job.
 
+## 1b. Scale (player's direction)
+The player wants a lot of boats and a lot of customising and upgrades: the fleet list above is a start, not a cap.
+Every new boat needs a clear job and a different feel at the helm. Likely additions: pearl lugger (diving trips),
+brigantine (square sails forward, fast off the wind), felucca and outrigger canoe (the warm cays), houseboat (the
+mangroves), gaff cutter and Bermuda yawl (classic yachts), a big trading ketch, a sail training ship as the late-game
+dream boat, and boats found as wrecks you can salvage and restore at the dry dock.
+
+Customising, beyond the current paint, sail colour, pattern, figurehead, ensign and name:
+- Hull: paint per band (topsides, sheer stripe, boot top, bottom), varnished wood or painted, gold leaf trim and
+  scrollwork, nameboard style and lettering, portholes (brass or painted), rubbing strake, transom carving.
+- Deck: teak, painted or bare planking; deckhouse style and colour; brass or bronze fittings; rail style (wood
+  bulwark, rope, stanchions); hatches and skylights; deck boxes; awnings and dodgers.
+- Rig: mast and spar finish, sail cloth (canvas, tanbark, modern white), sail emblems and numbers, rope colours,
+  flags and signal flags, pennants, a burgee for each island where your reputation is high.
+- Lights: lantern style and colour, string lights for the deck, cabin glow.
+- Cabins: furniture style, rugs, lamps, pictures and charts on the walls, trophies and finds on shelves, the bunk
+  quilt; set out like a room you live in.
+- Crew touches: the pet's bed, the ship's bell, the wheel or tiller style.
+Upgrades grow in tiers (basic, good, best, and rare parts found in wrecks or earned from contests and reputation),
+so there is always something to save up for.
+
 ## 2. Slots
 Each boat has five kinds of slot. A part fits only a slot of its kind and size (small, medium, large); bigger boats
 have more and bigger slots. Parts move between your boats at the shipyard (refit costs a little labour), so buying a
