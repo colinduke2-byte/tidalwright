@@ -1,5 +1,7 @@
 # Tidewright Phase 4: life in the sea (contract for all agents)
 
+Species target: 250+ catchable and observable creatures (fish, sharks, rays, crustaceans, molluscs, echinoderms, cephalopods, turtles, mammals), added in data batches after A's format lands.
+
 Goal of Demo 4, "Demo 3, but the ocean feels alive": the player keeps finding new things. 100+ species through a
 data-driven pipeline, schools and bait balls, day and night fish, rare and legendary fish, sharks as fun danger, wreck
 interiors with loot, a fish encyclopedia. Plus the player's notes on Demo 3: swimming needs work, and the shore has an
@@ -35,6 +37,7 @@ Run `node tests/perf/views.mjs <label>` before and after and report the numbers.
 | M, Opus: lost civilisation | new `ruins.js`, new `story.js` | Sunken ruins and a sunken town from a lost coastal people, with a story pieced together from finds |
 | N, Opus: critters and animal memory | new `critters.js`, new `guides.js` | Hermit crabs, octopus camouflage, seahorses, eels, buried rays, cleaner stations, curious followers, animals that remember you, animals that lead you to secret spots |
 | O, Opus: kelp and blue water | new `kelpforest.js`, new `bluewater.js`, kelp sections of `zones.js` | Kelp forests you swim through that hide things; open-ocean blue-water dives over the abyss |
+| P, Opus: corals and reef types | new `corals.js`, the coral/reef dressing in `reef-life.js` (not its fish) | Many coral species and distinct reef types (fringing, barrier, patch, pinnacle, atoll lagoon, deep mesophotic) so every reef looks different |
 | Lead | `index.html`, `atlas.js`, `menu.js`, integration, publishing | |
 
 Shared files (`sealife.js`, `player.js`, `ocean.js`, `zones.js`, `state.js`, `catch.js`, `market.js`): re-read right before
@@ -67,10 +70,10 @@ functions.
 Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, Tab, 1, 2. Ask the lead for any new key.
 
 ## Testing (every agent)
-- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811, L 8812, M 8813, N 8814, O 8815
+- Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811, L 8812, M 8813, N 8814, O 8815, P 8816
   (`python3 -m http.server <port>`; if starting a server is blocked, serve through Playwright routing like
   `tests/zone/harness.mjs`). Copy `index.html` once to `index-<tag>.html` (tags: species, shark, school, wreck, ency,
-  swim, shore, fix, char, mark, yard, geo, ruins, critter, kelp), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
+  swim, shore, fix, char, mark, yard, geo, ruins, critter, kelp, coral), wire your module there; never edit `index.html`. Screenshots in `p4shots/<tag>/` (git-ignored).
 - `?play=1` skips the title; `window.__tw` has everything (advance, freeze, noRender, teleport via `__twTeleport(x, z,
   mode)`). Headless is software GL at 1-2 fps: test numerically, look at your screenshots critically.
 - Before reporting: zero console errors on your page and on `index.html?play=1`; `node tests/zone/eloop.mjs` (core
