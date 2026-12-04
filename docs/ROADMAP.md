@@ -56,6 +56,8 @@ townsfolk going indoors at night and a path to the Gullhaven lookout; rowing big
 
 ## Phase 5: the showcase (Demo 5)
 The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
+Music (player's pick): calm acoustic sea music that changes with place, weather and time of day, with the found
+discs and a music on/off setting (part of the audio review).
 Dive light fix (player's ask, from a screenshot at 51 m): the lamp floats above the diver's head instead of being
 on the diver (a head lamp or a torch in the free hand), and the beam has a hard straight edge where its lower half is
 cut off; make the beam soft from every angle, start it from the lamp, and light the seabed, reef and fish in a clear
@@ -113,6 +115,8 @@ player aboard or at home, with an option for music on or off. Open: the player's
 
 ## Phase 6: home and life at sea (Demo 6)
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
+Game modes (player's picks): Normal and Survival at a new game; Wayfinder (no compass or markers) once the star
+navigation is in; Creative sandbox once the fleet and building are in (Phase 7).
 Animals beyond catching (player's picks): photography and research for the encyclopedia and the scientist, rescue
 and care of tangled or injured animals with a rescue log, and the home aquarium visitors pay to see. Co-op: a shared
 home island and fleet, crew stations on big boats (one steers, one trims, one fishes).
@@ -158,6 +162,8 @@ campfire nights on a beach to sleep, cook and hear a story or rumour.
 
 ## Phase 7: trade, fleet and the found story (Demo 7)
 Markets and traders, the bigger fleet from docs/BOATS.md, and the light story you piece together from finds, with an ending you can reach (free play goes on after it).
+Story ending (player's pick): a big discovery: what happened to the lost people, and the way into their drowned
+capital, which opens as a region in the huge world.
 Co-op trading and gifting (player's pick): trade catches and items, gift boat parts, run a shared stall.
 
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
@@ -191,6 +197,8 @@ and co-op races between friends.
 
 ## Phase 9: technology review, polish and closed beta
 Technology review (player's choice: web now, decide later): measure what three.js on WebGPU in a desktop wrapper can do for the huge world (streaming, view distance, water, crowds of fish, 4 players), and decide whether to stay on the web code or port to a full engine before the far regions. The decision and its evidence go in docs/TECH.md. The browser link stays playable either way.
+Accessibility (player's picks): rebindable keys, controller support, hold or toggle, mouse sensitivity; difficulty
+helpers (aim assist, easier fish fights, longer breath, auto-trim).
 Own worlds and visits (player's pick): each player keeps their own world, and co-op means visiting a friend's.
 
 Photo mode (player's pick): pause the game, fly the camera freely, set the time of day, depth of field and

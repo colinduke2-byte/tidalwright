@@ -51,6 +51,14 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
   world, with co-op as visiting a friend's world.
 - **Cadence:** one published demo link per phase, with smaller fix updates in between when the player sends
   screenshots.
+- **Music:** calm acoustic sea music (guitar, strings, ukulele, folk) that changes with place, weather and time of
+  day, plus the music discs you find, with music on or off in the settings.
+- **Game modes** at a new game: Normal; Survival (eat, drink, rest); Creative sandbox (every boat and part, free money,
+  build anything); Wayfinder (no compass or map markers: stars, landmarks, swells and birds).
+- **Story ending:** a big discovery. You find out what happened to the lost people and open the way to their drowned
+  capital, which becomes a new region to explore.
+- **Accessibility:** controls (rebindable keys, controller support, hold or toggle, mouse sensitivity) and difficulty
+  helpers (aim assist, easier fish fights, longer breath, auto-trim sails).
 - **Platforms:** Steam on PC, with a playable browser link kept alive.
 - **Technology:** web now, decide later. Stay on three.js for quick demo links, then move to WebGPU and a desktop
   wrapper for Steam. In Phase 9 a technology review decides, with measurements, whether the huge world stays on the
