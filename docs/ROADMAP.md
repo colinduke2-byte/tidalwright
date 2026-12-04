@@ -34,6 +34,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | Gullhaven harbour town: orders board, tavern rumours and co-op meetups, shipyard, clifftop telescope | V (town), K (shipyard) | queued |
 | More fishing spots and fishing events | W | queued |
 | Aurora and meteor nights seen from the open sea | W | queued |
+| Mission board for extra money: daily jobs (deliver 3 kg of snapper, one live lionfish, salvage, surveys, courier runs, co-op jobs), reputation unlocks; boards at Gullhaven and home | V | queued |
 | Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | queued |
 
 ## Phase 5: town building
