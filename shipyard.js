@@ -1,0 +1,825 @@
+// Tidewright shipyard: boat tiers, boat upgrades, paint and flags, the shipyard panel, and what the upgrades do at sea.
+//
+// const yard = createShipyard({ scene, world, state, boat, player, ocean, camera, life, log, net, w, market, uiOpen });
+//   create it after crew.js and market.js (it wraps boat.update, boat.cycleReef, state.stat and state.freshness)
+// yard.update(dt, t)        once per frame, after crew.update (which runs boat.update); also while paused
+// yard.isOpen / open(where?) / close()   the panel (E at the shipwright's bench on the home dock, or a town's harbour)
+// openShipyard(where?)      the same from any module: where = { x, z, r, name } is the harbour the boat must lie in
+// TIERS[i].mastH / beam / draught / bow / stern / loa / mid      each boat's size in metres (arches, canals, berths)
+// yard.wire()               the boat as one short string for co-op; update() puts the host's in w.yard and reads it as a guest
+// yard.craneLift(kg) / hasCrane / craneMaxKg()   salvage hook: can the crane lift this right now? { ok, text }
+// yard.spec()               { tier, up, look } as drawn right now (the host's while a guest)
+// Keys aboard: G next sail (helm), V wind vane, B signal flare, Z sleep in the bunk. ?yard=3full previews a boat (tests).
+//
+// How it fits in. ship.js builds every tier and every upgrade part (refitBoatModel) and draws the extra masts and
+// headsails (drawExtraRig). ocean.js sails her exactly as before, with two small hooks this file fills in: boat.tune
+// (handling numbers per hull) and boat.sailPlan (the other sails of a larger rig). The sloop without upgrades leaves
+// both alone, so she sails bit for bit as she always did. Everything is saved in state.g.yard; a save without it is a
+// sloop with the upgrades it already had.
+import * as THREE from 'three';
+import { RIG, refitBoatModel, drawExtraRig, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF } from './ship.js';
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const wrapPi = (a) => a - TAU * Math.round(a / TAU);
+const KN = 1.943844;
+
+// ───────────────────────────── Data ─────────────────────────────
+// Boat tiers. tune: boat.tune fields that differ from the sloop's (see ocean.js). K: drive of the whole sail plan
+// relative to the sloop's. stats are measured by tests/yard/polars.mjs (14 knots of wind, flat water) and shown in the panel.
+export const TIERS = [
+  { id: 'sloop', name: 'Sloop', price: 0, crew: 2, holdK: 1, lengthM: 7,
+    text: 'The boat you started with. One mast and two sails. Quick to turn and easy to sail alone.',
+    tune: {}, K: 1, stats: { speed: 9.1, turn: 5.0, accel: 4.3, heel: 26 } },
+  { id: 'cutter', name: 'Cutter', price: 4500, crew: 3, holdK: 1.6, lengthM: 9.4,
+    text: 'A longer hull with a bowsprit and two headsails. Faster in a breeze, steadier in a blow, and a little slower to turn.',
+    tune: { hull: 1.16, acc: 0.78, turn: 0.84, turnLag: 0.8, flow: 2.9, heel: 0.86, lee: 0.9, knock: 0.8, gale: 1 }, K: 1.0, stats: { speed: 9.8, turn: 6.0, accel: 6.2, heel: 22 } },
+  { id: 'schooner', name: 'Schooner', price: 15000, crew: 4, holdK: 2.6, lengthM: 13,
+    text: 'Two masts and four sails on a deep hull. She carries her way, rides out rough weather, and needs room to turn.',
+    tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 7.5, accel: 9.1, heel: 18 } },
+  { id: 'trader', name: 'Three-masted schooner', price: 38000, crew: 4, holdK: 4, lengthM: 17,
+    text: 'A trading schooner: three masts, six sails and a hold for a week of fishing. The fastest boat in a strong wind and the steadiest in a storm.',
+    tune: { hull: 1.55, acc: 0.46, turn: 0.55, turnLag: 0.48, flow: 3.7, heel: 0.6, lee: 0.75, knock: 0.45, gale: 3 }, K: 1.0, stats: { speed: 11.8, turn: 9.2, accel: 12.7, heel: 15 } },
+];
+// Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
+export const UPGRADES = {
+  keel:     { name: 'Keel and ballast', does: 'Less heel, less leeway, and she points closer to the wind.',
+    levels: [{ name: 'Lead ballast', price: 600, text: 'Heels 12% less, slips sideways 20% less and points 2 degrees closer to the wind.' }, { name: 'Deep keel', price: 1800, text: 'Heels 22% less, slips sideways 38% less and points 4 degrees closer to the wind.' }] },
+  rudder:   { name: 'Rudder', does: 'Turns faster, and answers the helm at low speed.',
+    levels: [{ name: 'Balanced rudder', price: 400, text: 'Turns 14% faster.' }, { name: 'Racing rudder', price: 1200, text: 'Turns 28% faster and steers at a crawl.' }] },
+  copper:   { name: 'Copper bottom', does: 'A slick hull: a higher top speed and quicker to get going.',
+    levels: [{ name: 'Copper sheathing', price: 1500, text: 'Top speed 5% higher, and 8% quicker to gather way.' }] },
+  winch:    { name: 'Winches', does: 'Sheets come in faster. Self-tailing winches trim every sail for you while W and S are at rest.',
+    levels: [{ name: 'Two-speed winches', price: 500, text: 'Sheets move 50% faster.' }, { name: 'Self-tailing winches', price: 2000, text: 'Sheets move more than twice as fast, and every sail trims itself.' }] },
+  vane:     { name: 'Wind vane steering', does: 'Press V at the helm and she holds her course to the wind. Steer to take over.',
+    levels: [{ name: 'Wind vane', price: 1400, text: 'A vane and servo oar on the transom.' }] },
+  sonar:    { name: 'Sounder', does: 'Shows the depth and the bottom under the boat. The fish finder also shows fish and how deep they are.',
+    levels: [{ name: 'Depth sounder', price: 900, text: 'Depth and bottom profile.' }, { name: 'Fish finder', price: 2600, text: 'Fish under and around the boat.' }] },
+  rods:     { name: 'Rod holders', does: 'Extra lines troll by themselves while you sail. Fish under 12 kg go straight to the hold; bigger ones break the line.',
+    levels: [{ name: 'Two rod holders', price: 450, text: 'Two more lines astern: a fish every few minutes under sail.' }, { name: 'Four rod holders', price: 1100, text: 'Four more lines astern.' }] },
+  livewell: { name: 'Livewell', does: 'Fish under 3 kg in the hold stay alive and sell at full price.',
+    levels: [{ name: 'Livewell', price: 800, text: 'A tank of running sea water on deck.' }] },
+  icebox:   { name: 'Ice chest', does: 'Fish in the hold lose value half as fast.',
+    levels: [{ name: 'Ice chest', price: 700, text: 'A big insulated chest of ice.' }] },
+  platform: { name: 'Dive platform', does: 'A platform and ladder at the stern: a swimmer can climb aboard from 5.5 metres away instead of 3.5.',
+    levels: [{ name: 'Dive platform', price: 600, text: 'Platform and ladder on the transom.' }] },
+  crane:    { name: 'Salvage crane', does: 'Lifts heavy wreck cargo aboard when the boat is anchored over it.',
+    levels: [{ name: 'Davit and winch', price: 2200, text: 'Lifts 400 kg on the sloop, and half as much again for each bigger boat.' }] },
+  lights:   { name: 'Deck lanterns', does: 'Lanterns and masthead lights: a wide pool of light around the boat at night.',
+    levels: [{ name: 'Lanterns and masthead lights', price: 500, text: 'Lit from dusk to dawn.' }] },
+  bunk:     { name: 'Cabin bunk', does: 'Sleep aboard at anchor: press Z after dark. Sleeping saves the game where you are.',
+    levels: [{ name: 'Bunk and stove', price: 1200, text: 'A dry bunk and a warm stove.' }] },
+  signal:   { name: 'Signal gun', does: 'Press B to fire a flare. Friends in your game see it from far away.',
+    levels: [{ name: 'Brass signal gun', price: 350, text: 'A swivel gun on the port quarter.' }] },
+  nest:     { name: 'Crow\'s nest', does: 'A lookout aloft calls out bait balls, big fish and wrecks from far off, with a bearing.',
+    levels: [{ name: 'Crow\'s nest', price: 1600, text: 'On the tallest mast.' }] },
+};
+export const UP_KEYS = Object.keys(UPGRADES);
+// Each tier's size in metres, for anything she must fit through or under (arches, canals, berths):
+//   mastH  top of the pennant staff above the waterline, upright (add about 0.5 m for a swell)
+//   beam   widest point of the hull          draught  keel below the waterline
+//   bow, stern   how far the hull reaches ahead of and behind boat.position (the helm end stays where the sloop's is)
+//   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
+TIERS.forEach((T, i) => {
+  const G = RIG[i];
+  T.mastH = [9.7, 12.0, 14.7, 16.6][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
+  T.draught = [1.65, 1.65, 1.8, 2.05][i];        // with the deep keel fitted
+  T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
+});
+// The shipyard panel of the running game, for other places that have a shipwright (a town's harbour):
+//   openShipyard({ x, z, r = 60, name = 'the harbour' })   the boat must lie within r metres of (x, z) to be worked on.
+//   openShipyard()                                          the home dock.
+// Returns true when the panel opened.
+let current = null;
+// While the panel is open its keys come before every other window-level key handler (the pause menu's Esc, for one):
+// module code runs before the game creates those handlers, so this gate is first in line. It does nothing while closed.
+let keyGate = null;
+if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (keyGate) keyGate(e); }, true);
+export function openShipyard(where) { return current ? current.open(where) : false; }
+// Paint and flags. Index 0 is always the boat as built (free). price: coins, paid once per colour.
+export const LOOKS = {
+  hull:    { name: 'Hull paint', price: 200, opts: [['Cream', null], ['Navy', '#2c4a6e'], ['Forest green', '#2f6b52'], ['Black', '#2b2a2e'], ['Sky blue', '#8cc4dd'], ['Barn red', '#a8443a'], ['Sunflower', '#e8c14e']] },
+  stripe:  { name: 'Sheer stripe and trim', price: 120, opts: [['Red', null], ['Gold', '#e2b84a'], ['White', '#f6f3ea'], ['Teal', '#2a9d8f'], ['Navy', '#27496b'], ['Black', '#2b2a2e']] },
+  bottom:  { name: 'Bottom paint', price: 120, opts: [['Sea blue', null], ['Oxide red', '#9a3d30'], ['Black', '#26282c'], ['Green', '#2f6d4f']] },
+  sail:    { name: 'Sail colour', price: 300, opts: [['Canvas', null], ['Tanbark', '#b5523a'], ['Sky', '#bfe1f2'], ['Saffron', '#f0c75e'], ['Sea green', '#9fd8c0'], ['Charcoal', '#4c4f59'], ['Rose', '#f2b8b0']] },
+  pattern: { name: 'Sail pattern', price: 250, opts: [['Two bands', 0], ['Plain', 1], ['Sunburst panels', 2], ['Coloured foot', 3]] },
+  figure:  { name: 'Figurehead', price: 600, opts: [['None', 0], ['Dolphin', 1], ['Mermaid', 2], ['Sea horse', 3]] },
+  flag:    { name: 'Ensign', price: 100, opts: [['Red', null], ['Blue', '#2f6fb5'], ['Green', '#2e9a5b'], ['Gold', '#f0c040'], ['White', '#f4f1ea'], ['Black', '#26262a'], ['Pink', '#ef7fa6']] },
+};
+export const LOOK_KEYS = Object.keys(LOOKS);
+const CODE = '0123456789abcdefghijklmnopqrstuvwxyz';
+
+export function emptyYard() { return { tier: 0, owned: [0], up: {}, look: {}, paid: {}, name: '' }; }
+/** A saved or received yard record made safe: known keys, levels in range. */
+export function cleanYard(y) {
+  const out = emptyYard();
+  if (!y || typeof y !== 'object') return out;
+  out.tier = clamp(y.tier | 0, 0, TIERS.length - 1);
+  out.owned = Array.isArray(y.owned) ? [...new Set([0, ...y.owned.map((v) => v | 0).filter((v) => v > 0 && v < TIERS.length)])] : [0];
+  if (!out.owned.includes(out.tier)) out.owned.push(out.tier);
+  for (const k of UP_KEYS) { const v = clamp((y.up && y.up[k]) | 0, 0, UPGRADES[k].levels.length); if (v) out.up[k] = v; }
+  for (const k of LOOK_KEYS) { const v = clamp((y.look && y.look[k]) | 0, 0, LOOKS[k].opts.length - 1); if (v) out.look[k] = v; }
+  if (y.paid && typeof y.paid === 'object') for (const k of LOOK_KEYS) if (Array.isArray(y.paid[k])) out.paid[k] = y.paid[k].map((v) => v | 0).filter((v) => v > 0 && v < LOOKS[k].opts.length);
+  out.name = typeof y.name === 'string' ? cleanName(y.name) : '';
+  return out;
+}
+export function cleanName(s) { return String(s).replace(/[^\p{L}\p{N} '\-.]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); }
+/** The boat as one short string for co-op: tier, upgrade levels, looks, cloth level, name. */
+export function encodeYard(y, cloth = 0) {
+  return `1${y.tier}${UP_KEYS.map((k) => CODE[y.up[k] | 0]).join('')}.${LOOK_KEYS.map((k) => CODE[y.look[k] | 0]).join('')}.${CODE[cloth | 0]}.${y.name || ''}`;
+}
+export function decodeYard(s) {
+  if (typeof s !== 'string' || s[0] !== '1' || s.length > 64) return null;
+  const p = s.split('.'); if (p.length < 4) return null;
+  const y = { tier: CODE.indexOf(s[1]), up: {}, look: {}, name: p.slice(3).join('.') };
+  UP_KEYS.forEach((k, i) => { y.up[k] = Math.max(0, CODE.indexOf(p[0][2 + i] ?? '0')); });
+  LOOK_KEYS.forEach((k, i) => { y.look[k] = Math.max(0, CODE.indexOf(p[1][i] ?? '0')); });
+  const c = cleanYard(y); c.cloth = clamp(CODE.indexOf(p[2][0] ?? '0'), 0, 3);
+  return c;
+}
+/** What ship.js needs to build her: { tier, up, look } with colours looked up. cloth: the sail-cloth level (state's 'sails' upgrade). */
+export function specOf(y, cloth = 0) {
+  const look = {};
+  for (const k of LOOK_KEYS) { const o = LOOKS[k].opts[y.look[k] | 0]; if (o && o[1] != null && o[1] !== 0) look[k] = o[1]; }
+  if (look.sail) look.band = look.stripe || SHIP_C.stripe;
+  if (y.name) look.name = y.name;
+  return { tier: y.tier, up: { ...y.up, cloth }, look };
+}
+
+// ───────────────────────────── Handling ─────────────────────────────
+const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1,
+  b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6 };
+const PROBES0 = [3.5, 0, -3.1];
+/** Set boat.tune for a tier and its upgrades. The sloop with no upgrades gets exactly ocean.js's own numbers back. */
+export function applyTune(boat, tier, up = {}) {
+  const T = boat.tune; if (!T) return;
+  const G = RIG[tier], D = TIERS[tier].tune;
+  Object.assign(T, TUNE0, D);
+  if (tier) {
+    const b0 = G.bow * 0.84, bw = G.beamK;
+    T.b0 = b0; T.b1 = 2.8; T.bl = b0 + 2.8; T.bw = bw; T.bwid = 2 * bw; T.bow = G.bow - 0.1;
+    T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
+  } else T.probes = PROBES0;
+  const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
+  if (keel) { T.heel *= [1, 0.88, 0.78][keel]; T.lee *= [1, 0.8, 0.62][keel]; T.point += [0, 0.04, 0.07][keel]; T.knock *= [1, 0.85, 0.7][keel]; }
+  if (rud) { T.turn *= [1, 1.14, 1.28][rud]; T.turnLag *= [1, 1.2, 1.4][rud]; T.flow *= [1, 0.85, 0.7][rud]; }
+  if (up.copper) { T.hull *= 1.05; T.acc *= 1.08; }
+  if (winch) T.sheetRate *= [1, 1.5, 2.2][winch];
+}
+
+// The sail plan of a larger rig: the sheets and reefs of every sail that is not ocean.js's own mainsail, and what they
+// add to the force. Sails are grouped the way a crew works them: one group per extra mast, one for the headsails.
+//   plan.groups  [{ id, name, off, reef, sheet, ideal, quality, luff }]   off: sheet relative to the main sheet (rad)
+//   plan.select  -1 = W/S and R work every sail together (the default), else an index into groups
+// Each sail sees the wind a little freer than the mainsail (upwash ahead of the mast), so its best sheet is a little
+// further out than the mainsail's: leaving every sheet ganged to the main costs a few percent of drive, trimming each
+// group (or self-tailing winches) gets it back.
+const SHEET_MIN = 0.13, SHEET_MAX = 1.5, REEF_AREA = [1, 0.8, 0.6, 0.38], HEAD_ROLL = [1, 1, 0.6, 0];
+export function createSailPlan(boat, tier) {
+  if (!tier) { boat.sailPlan = null; return null; }
+  const G = RIG[tier], T = TIERS[tier], fo = { drive: 0, side: 0, luff: 0 };
+  const sails = [], groups = [];
+  const area0 = G.masts[0].s * G.masts[0].sy;   // in units of the sloop's mainsail
+  let total = area0;
+  for (let i = 1; i < G.masts.length; i++) {
+    const m = G.masts[i], g = { id: 'm' + i, name: m.name, off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.08 * i, sails: [] };
+    const s = { area: m.s * m.sy, g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: false };
+    g.sails.push(s); sails.push(s); groups.push(g); total += s.area;
+  }
+  { const g = { id: 'head', name: G.heads.length > 1 ? 'Headsails' : G.heads[0], off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.22, sails: [] };
+    const f = G.masts[G.masts.length - 1];
+    for (let k = 0; k < G.heads.length; k++) { const s = { area: 0.42 * f.s * f.sy * (1 - 0.12 * k), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: true, order: k }; g.sails.push(s); sails.push(s); total += s.area; }
+    groups.push(g); }
+  const plan = { tier, groups, select: -1, auto: false, booms: sails.filter((s) => !s.head), heads: sails.filter((s) => s.head), share0: area0 / total,
+    names: [G.masts[0].name, ...groups.map((g) => g.name)], quality: 1, dt: 1 / 60,   // dt: the step about to run (the caller sets it)
+    /** W/S for the selected group this frame (trim -1..1), before boat.update. */
+    trim(trim, dt, rate = 0.7) { const g = groups[plan.select]; if (g && trim) g.off = clamp(g.off - trim * rate * dt, -0.7, 0.9); },
+    /** R: reef the selected group, or (nothing selected) follow the mainsail's reef. Returns the group's new reef, or -1. */
+    cycleReef() { const g = groups[plan.select]; if (!g) return -1; g.reef = (g.reef + 1) % 4; return g.reef; },
+    followReef(r) { for (const g of groups) g.reef = r; },
+  };
+  let scanN = 0;
+  boat.sailPlan = (F, aws, awa, boomAngle, power, sailForces, st) => {
+    const A = Math.abs(awa), main = st.sheet, rA0 = Math.max(0.05, st.reefA), dt = plan.dt;
+    let drive = plan.share0 * F.drive * rA0, side = plan.share0 * F.side * rA0, q = plan.share0, qn = plan.share0;
+    const scan = (scanN++ & 3) === 0;
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi], Ag = Math.min(Math.PI, A + g.lift), reach = Math.min(SHEET_MAX, Ag);
+      if (scan) {   // the best sheet for this group, every fourth step
+        let best = -1e9, ideal = g.sheet;
+        for (let k = 0; k <= 12; k++) { const b = lerp(SHEET_MIN, Math.max(SHEET_MIN, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
+        g.ideal += (ideal - g.ideal) * 0.3; g.best = best;
+      }
+      if (plan.auto && plan.select !== gi) g.off += clamp(g.ideal - main - g.off, -0.4 * dt, 0.4 * dt);
+      g.sheet = clamp(main + g.off, SHEET_MIN, SHEET_MAX);
+      sailForces(aws, Ag, Math.min(g.sheet, Ag), power, fo);
+      g.luff = fo.luff; g.quality = g.best > 0.02 ? clamp(fo.drive / g.best, 0, 1) : 1;
+      for (let i = 0; i < g.sails.length; i++) {
+        const s = g.sails[i]; s.sheet = g.sheet; s.luff = g.luff; s.reef = g.reef;
+        s.kT = s.head ? HEAD_ROLL[Math.min(3, g.reef + (s.order > 0 ? 1 : 0))] : REEF_AREA[g.reef];
+        s.k += clamp(s.kT - s.k, -0.22 * dt, 0.22 * dt);
+        const a = s.area / total * s.k;
+        drive += a * fo.drive; side += a * fo.side; q += s.area / total * g.quality; qn += s.area / total;
+      }
+    }
+    plan.quality = q / qn;
+    F.drive = drive / rA0 * T.K; F.side = side / rA0 * T.K;
+  };
+  return plan;
+}
+
+// ───────────────────────────── The shipyard at sea and ashore ─────────────────────────────
+const BIG_KG = 12, LIVE_KG = 3, CRANE_KG = 400, BOARD_REACH = 5.5;
+const GLASS_OFF_R = 0x5a / 255, GLASS_ON_R = 1;
+export function createShipyard({ scene, world, state, boat, player, ocean, camera = null, life = null, log = null, net = null, w = null,
+  market = null, getFishing = () => null, uiOpen = () => false } = {}) {
+  const model = boat.debug.model, st = boat.debug.st, LOOKU = ocean.look;
+  const say = (text) => { if (player.say) player.say(text); else state.emit('message', text); };
+  const mode = () => (net && (net.mode === 'host' || net.mode === 'guest') ? net.mode : 'solo');
+  const aboard = () => player.mode === 'helm' || player.mode === 'crew';
+
+  // ───────── the record: mine (saved), and the one that is drawn (the host's while I am a guest) ─────────
+  let Y = cleanYard(state.g.yard); state.g.yard = Y;
+  let forced = null;
+  let setDeck = null;   // crew.js: the walkable deck of the hull that is drawn
+  let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
+  state.on('load', () => { Y = cleanYard(state.g.yard); state.g.yard = Y; if (isOpen) render(); });
+  const cloth = () => state.upgradeLevel('sails');
+  const up = (k) => S.up[k] | 0;                         // level of an upgrade on the boat that is drawn
+
+  // The hold grows with the hull (my own boat's, also while crewing a friend's); fish keep better with ice and a livewell.
+  const baseStat = state.stat;
+  state.stat = (name) => { const v = baseStat(name); return name === 'holdKg' ? Math.round(v * TIERS[Y.tier].holdK) : v; };
+  const baseFresh = state.freshness;
+  state.freshness = (item) => {
+    const f = baseFresh(item);
+    if (f >= 1 || item.loot || (!Y.up.icebox && !Y.up.livewell) || !state.g.hold.includes(item)) return f;
+    if (Y.up.livewell && item.weight < LIVE_KG) return 1;
+    return Y.up.icebox ? 1 - (1 - f) * 0.5 : f;
+  };
+
+  function apply(rec, cl, key) {
+    shownKey = key; S = rec;
+    const plain = rec.tier === 0 && !Object.keys(rec.up).length && !Object.keys(rec.look).length && !rec.name && !cl;
+    if (!plain || refitted) {
+      refitBoatModel(model, LOOKU, specOf(rec, cl)); refitted = true;
+      boat.triangles.far = model.triangles.far + boat.debug.gear.triangles; boat.triangles.near = model.triangles.near + boat.debug.gear.triangles;
+    }
+    applyTune(boat, rec.tier, rec.up);
+    plan = createSailPlan(boat, rec.tier);
+    if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.followReef(boat.reef); }
+    boat.hullBow = rec.tier ? RIG[rec.tier].bow - 0.2 : undefined;          // player.js: how far forward the hull reaches
+    boat.hullShape = rec.tier ? { c: (RIG[rec.tier].bow - 3.3) / 2, a: (RIG[rec.tier].bow + 3.3) / 2 + 0.25, b: 1.45 * RIG[rec.tier].beamK } : undefined;   // player.js, camera.js: keep swimmers and the camera out of the hull
+    boat.boardReach = rec.up.platform ? BOARD_REACH : undefined;             // player.js: how close a swimmer must be to climb aboard
+    boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on
+    if (setDeck) setDeck(boat.deck); else import('./crew.js').then((m) => { setDeck = m.setDeck || (() => {}); setDeck(boat.deck); }).catch(() => {});
+    pilot.on = false;
+    hud.dirty = true;
+  }
+
+  // ───────── boat.update: the helm's extra hands, then the rest of the rig ─────────
+  const pilot = { on: false, twa: 0 };
+  const baseUpdate = boat.update, baseReef = boat.cycleReef;
+  boat.update = (dt, t, input) => {
+    let trim0 = null, rud0 = null;
+    if (plan) plan.dt = clamp(dt || 0, 0, 0.05);
+    // (oars out: W and S row, rowing.js)
+    if (input && plan && plan.select >= 0 && input.trim && !(boat.oars && boat.oars.out)) { plan.trim(input.trim, dt, 0.7 * boat.tune.sheetRate); trim0 = input.trim; input.trim = 0; }
+    if (pilot.on) {
+      if (!input || !boat.crewed || boat.anchored || !up('vane')) pilot.on = false;
+      else if (input.rudder) { pilot.on = false; say('You have the helm.'); }
+      else { rud0 = input.rudder; input.rudder = clamp(2.6 * wrapPi(boat.twa - pilot.twa) - 1.4 * boat.yawRate, -1, 1); }
+    }
+    const h0 = boat.heading;
+    baseUpdate(dt, t, input);
+    if (trim0 !== null) input.trim = trim0;
+    if (rud0 !== null) input.rudder = rud0;
+    const cz = S.tier ? RIG[S.tier].cz : 0;
+    if (cz) {   // a long hull turns and pitches about her middle, not about the helm
+      const p = boat.position, h1 = boat.heading;
+      if (!boat.puppet && h1 !== h0) { p.x -= cz * (Math.sin(h1) - Math.sin(h0)); p.z -= cz * (Math.cos(h1) - Math.cos(h0)); }
+      p.y -= cz * Math.sin(st.pitch);
+    }
+    if (boat.puppet && plan) plan.followReef(boat.reef);
+    if (refitted) drawExtraRig(model, st, boat.debug.mainClear || null, plan, clamp(dt || 0, 0, 0.05), t, LOOKU.sailGlow.value);
+  };
+  boat.cycleReef = () => {
+    if (plan && plan.select >= 0) { const r = plan.cycleReef(), g = plan.groups[plan.select]; return { ok: true, text: r ? `${g.name}: reef ${r} of 3.` : `${g.name}: full sail.` }; }
+    const res = baseReef(); if (plan) plan.followReef(boat.reef); return res;
+  };
+
+  // ───────── keys: G choose a sail, V wind vane, B signal gun, Z sleep aboard ─────────
+  function selectSail() {
+    if (!plan) { say('This boat has one sheet. A bigger boat has more to trim.'); return; }
+    plan.select = plan.select + 1 >= plan.groups.length ? -1 : plan.select + 1;
+    hud.dirty = true;
+  }
+  function toggleVane() {
+    if (!up('vane')) { say('No wind vane fitted. The shipyard sells one.'); return; }
+    if (mode() === 'guest') { say('Only the host\'s helm can set the wind vane.'); return; }
+    if (player.mode !== 'helm' || boat.anchored) return;
+    pilot.on = !pilot.on; pilot.twa = boat.twa;
+    say(pilot.on ? `Wind vane set: holding ${Math.round(Math.abs(boat.twa) * 180 / Math.PI)} degrees off the wind. Steer to take over.` : 'Wind vane off. You have the helm.');
+    hud.dirty = true;
+  }
+  function sleepAboard() {
+    if (!Y.up.bunk || S !== Y) { if (!Y.up.bunk) say('No bunk aboard. The shipyard fits one.'); else say('This is not your boat. Sleep on your own.'); return; }
+    const h = state.hour();
+    if (!(h >= 18 || h < 5)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
+    if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set') { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }
+    if (mode() === 'guest') { say('Only the host can sleep the night away.'); return; }
+    if (market && market.sleep) market.sleep(); else { state.sleep(); say('You slept aboard until morning. Game saved.'); }
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isOpen || state.paused || uiOpen()) return;
+    const tag = e.target && e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (!aboard()) return;
+    if (e.code === 'KeyG' && player.mode === 'helm') selectSail();
+    else if (e.code === 'KeyV') toggleVane();
+    else if (e.code === 'KeyB') fireSignal();
+    else if (e.code === 'KeyZ') sleepAboard();
+  });
+
+  // ───────── signal flares (B): mine, and those of friends ─────────
+  const flares = [], flareTex = makeGlowTexture();
+  function flareAt(x, y, z) {
+    let f = flares.find((q) => q.t <= 0);
+    if (!f) { if (flares.length >= 4 || !flareTex) return; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex, color: '#ff5a3c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.visible = false; sp.renderOrder = 5; scene.add(sp); f = { sp, t: 0, vy: 0 }; flares.push(f); }
+    f.sp.position.set(x, y, z); f.t = 9; f.vy = 34; f.sp.visible = true;
+  }
+  let flareId = 0, flareAtT = -99;
+  const seenFlare = new Map();
+  function fireSignal() {
+    if (!up('signal')) { say('No signal gun aboard. The shipyard sells one.'); return; }
+    if (clockT - flareAtT < 3) return;
+    flareAtT = clockT;
+    const p = boat.position; flareAt(p.x, p.y + 2, p.z);
+    try { boat.debug.sound.clunk(0.9); } catch (e) { /* no sound */ }
+    say('Signal flare away.');
+    if (net && mode() !== 'solo') net.setPresence({ fl: { id: ++flareId, x: Math.round(p.x), z: Math.round(p.z) } });
+  }
+
+  // ───────── rod holders: lines that fish by themselves while she sails ─────────
+  let FM = null, SL = null, asked = false;   // fishing.js and sealife.js, loaded when first needed (both are optional here)
+  function needFish() {
+    if (asked) return; asked = true;
+    import('./fishing.js').then((m) => { FM = m; }).catch((e) => { console.warn('shipyard: no fishing.js, rod holders are idle', e); });
+    import('./sealife.js').then((m) => { SL = m; }).catch((e) => { console.warn('shipyard: no sealife.js, rod holders are idle', e); });
+  }
+  const lines = [], table = { ids: [], w: [], W: 0, mean: Infinity };
+  let bigToldT = -999;
+  function stepLines(dt) {
+    const n = (Y.up.rods | 0) * 2;
+    if (!n || S !== Y || !aboard() || !log) return;
+    if (!FM || !SL) { needFish(); return; }
+    while (lines.length < n) lines.push({ t: 0, sec: 90 + Math.random() * 240 });
+    const sp = Math.abs(boat.speed), k = FM.trollSpeedK(sp);
+    if (k <= 0 || boat.anchored) return;
+    const p = boat.position, water = -world.groundAt(p.x, p.z);
+    if (water < 3) return;
+    for (let i = 0; i < n; i++) {
+      const L = lines[i]; L.t += dt * k;
+      if (L.t < L.sec) continue;
+      L.t = 0;
+      FM.biteTable(SL.zoneKindAt(p.x, p.z), 'plug', water, { trolling: true, speed: sp, x: p.x, z: p.z, hour: state.hour() }, table);
+      // An unwatched line fishes far slower than the rod in your hands: a bite every four to ten minutes on each line.
+      L.sec = clamp((Number.isFinite(table.mean) ? table.mean : 45) * 24, 220, 600) * (0.75 + 0.5 * Math.random());
+      if (!(table.W > 0)) continue;
+      let got = null, big = null;
+      for (let tries = 0; tries < 3 && !got; tries++) {   // the big ones break a line nobody is holding
+        const id = FM.pickFrom(table), fsp = SL.speciesById(id) || FM.rodSpecies().find((q) => q.id === id); if (!fsp) continue;
+        const len = fsp.length * lerp(0.7, 1.05, (Math.random() + Math.random()) / 2), wt = SL.weightOf(fsp, len);
+        if (wt >= BIG_KG) big = fsp; else got = { speciesId: fsp.id, name: fsp.name, length: len, weight: wt, method: 'rod', prefer: 'hold' };
+      }
+      if (got) log.add(got);
+      else if (big && clockT - bigToldT > 240) { bigToldT = clockT; say(`A big ${String(big.name).toLowerCase()} broke a trolling line. Fight the big ones with the rod in your hands.`); }
+    }
+  }
+
+  // ───────── HUD: the sail chip, the sounder, the lookout ─────────
+  injectCss();
+  const hud = { dirty: true, t: 0, root: el('div', 'twy-hud'), sails: el('div', 'twy-chip'), look: el('div', 'twy-chip twy-look'), sonar: el('div', 'twy-sonar'), shown: false };
+  hud.sonar.innerHTML = '<canvas></canvas><div class="twy-depth"><b>0</b><span>m under the boat</span></div><div class="twy-fish"></div>';
+  hud.root.append(hud.sonar, hud.sails, hud.look); document.body.appendChild(hud.root);
+  const sonarCv = hud.sonar.querySelector('canvas'), sonarB = hud.sonar.querySelector('b'), sonarF = hud.sonar.querySelector('.twy-fish');
+  const sonarHist = new Float32Array(60).fill(-1), blips = [];
+  let sonarT = 0, lookT = 0, lookText = '', sailsText = '', clockT = 0;
+  const CARD = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const bearingText = (dx, dz) => {
+    const rel = wrapPi(Math.atan2(dx, dz) - boat.heading), a = Math.abs(rel) * 180 / Math.PI;   // + = to port
+    const side = rel > 0 ? 'port' : 'starboard';
+    const where = a < 12 ? 'dead ahead' : a < 60 ? `off the ${side} bow` : a < 120 ? `on the ${side} beam` : a < 168 ? `on the ${side} quarter` : 'astern';
+    return `${where}, to the ${CARD[Math.round(((Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360) / 45) % 8]}`;
+  };
+  const fmtM = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
+  function lookout() {   // the crow's nest: the nearest thing worth steering for
+    const p = boat.position, range = 420 + 60 * S.tier;
+    let best = null, bd = range;
+    const consider = (x, z, what) => { const d = Math.hypot(x - p.x, z - p.z); if (d < bd && d > 25) { bd = d; best = { x, z, what }; } };
+    if (!SL) needFish();
+    if (SL && SL.SITES) {
+      for (const b of SL.SITES.baitball) consider(b.x, b.z, 'Bait ball');
+      for (const b of SL.SITES.wreck) consider(b.x, b.z, 'Wreck');
+    }
+    if (life && life.fishNear) {
+      const hits = life.fishNear(p.x, -3, p.z, Math.min(range, 160));
+      for (let i = 0; i < hits.length; i++) if (hits[i].weight >= 25 && hits[i].y > -14) { consider(hits[i].x, hits[i].z, String(hits[i].species.name)); break; }
+    }
+    return best ? `Lookout: ${best.what.toLowerCase()} ${fmtM(bd)} ${bearingText(best.x - p.x, best.z - p.z)}.` : '';
+  }
+  function drawSonar() {
+    const p = boat.position, depth = Math.max(0, -world.groundAt(p.x, p.z));
+    sonarHist.copyWithin(0, 1); sonarHist[sonarHist.length - 1] = depth;
+    sonarB.textContent = depth >= 100 ? Math.round(depth) : depth.toFixed(1);
+    blips.length = 0;
+    let top = null;
+    if (up('sonar') >= 2 && life && life.fishNear) {
+      const hits = life.fishNear(p.x, -depth * 0.5, p.z, Math.min(45, Math.max(14, depth * 0.5 + 12)));
+      for (let i = 0; i < hits.length && blips.length < 24; i++) { const h = hits[i]; if (h.y > -0.3) continue; blips.push(h.y, h.weight); if (!top || h.weight > top.weight) top = h; }
+    }
+    sonarF.textContent = up('sonar') < 2 ? '' : top ? `${blips.length / 2} fish. Biggest: ${String(top.species.name).toLowerCase()}, about ${top.weight >= 10 ? Math.round(top.weight) : top.weight.toFixed(1)} kg at ${Math.round(-top.y)} m.` : 'No fish under the boat.';
+    const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(sonarCv.clientWidth * dpr), H = Math.round(sonarCv.clientHeight * dpr);
+    if (!W || !H) return;
+    if (sonarCv.width !== W || sonarCv.height !== H) { sonarCv.width = W; sonarCv.height = H; }
+    const g = sonarCv.getContext('2d'); if (!g) return;
+    let mx = 8; for (let i = 0; i < sonarHist.length; i++) mx = Math.max(mx, sonarHist[i]);
+    const scale = mx * 1.15, yOf = (d) => Math.min(H, d / scale * H);
+    g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(6,26,40,0.9)'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(169,203,224,0.18)'; g.lineWidth = dpr;
+    for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(0, H * k / 4); g.lineTo(W, H * k / 4); g.stroke(); }
+    g.fillStyle = '#b58b4c'; g.beginPath(); g.moveTo(0, H);
+    for (let i = 0; i < sonarHist.length; i++) g.lineTo(i / (sonarHist.length - 1) * W, sonarHist[i] < 0 ? H : yOf(sonarHist[i]));
+    g.lineTo(W, H); g.closePath(); g.fill();
+    g.fillStyle = '#ffd27a';
+    for (let i = 0; i < blips.length; i += 2) { const r = clamp(2 + Math.cbrt(blips[i + 1]) * 1.6, 2.5, 9) * dpr, x = W * (0.55 + 0.4 * ((i * 0.618) % 1)), y = yOf(-blips[i]); g.beginPath(); g.ellipse(x, y, r * 1.8, r * 0.7, 0, Math.PI, 0); g.lineTo(x + r * 1.8, y); g.fill(); }
+    g.fillStyle = 'rgba(234,247,255,0.6)'; g.font = `${10 * dpr}px system-ui, sans-serif`; g.textAlign = 'right';
+    g.fillText(`${Math.round(scale)} m`, W - 4 * dpr, H - 4 * dpr);
+  }
+  function updateHud(dt) {
+    const on = aboard() && !state.paused && !uiOpen() && !isOpen;
+    if (on !== hud.shown) { hud.shown = on; hud.root.style.display = on ? 'flex' : 'none'; }
+    if (!on) return;
+    hud.t -= dt;
+    if (hud.t > 0 && !hud.dirty) return;
+    hud.t = 0.25; hud.dirty = false;
+    // sails
+    let text = '';
+    if (plan && player.mode === 'helm') {
+      const g = plan.groups[plan.select], pct = (q) => `${Math.round(q * 100)}%`;
+      text = (g ? `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on W and S. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' <kbd>G</kbd> next sail';
+    }
+    if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. <kbd>V</kbd> off`;
+    else if (up('vane') && player.mode === 'helm' && mode() !== 'guest') text += `${text ? '<br>' : ''}<kbd>V</kbd> wind vane`;
+    if (up('signal')) text += `${text ? ' · ' : ''}<kbd>B</kbd> flare`;
+    if (Y.up.bunk && S === Y && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}<kbd>Z</kbd> sleep aboard`;
+    if (text !== sailsText) { sailsText = text; hud.sails.innerHTML = text; hud.sails.style.display = text ? 'block' : 'none'; }
+    // sounder
+    const son = up('sonar') > 0;
+    if ((hud.sonar.style.display !== 'none') !== son) hud.sonar.style.display = son ? 'block' : 'none';
+    if (son && (sonarT -= 0.25) <= 0) { sonarT = 0.5; drawSonar(); }
+    // lookout
+    if (up('nest')) { if ((lookT -= 0.25) <= 0) { lookT = 3; const s = lookout(); if (s !== lookText) { lookText = s; hud.look.textContent = s; hud.look.style.display = s ? 'block' : 'none'; } } }
+    else if (lookText) { lookText = ''; hud.look.style.display = 'none'; }
+  }
+  hud.sails.style.display = hud.look.style.display = hud.sonar.style.display = 'none'; hud.root.style.display = 'none';
+
+  // ───────── per frame ─────────
+  const lampPos = new THREE.Vector3();
+  let shared = null;
+  import('./shared.js').then((m) => { shared = m.SHARED; }).catch(() => {});
+  function update(dt, t) {
+    clockT = t ?? clockT + dt;
+    if (state.g.yard !== Y) { Y = cleanYard(state.g.yard); state.g.yard = Y; }   // a new game or a loaded one
+    // which boat is drawn: mine, or the host's while I crew for a friend
+    const m = mode();
+    let rec = Y, cl = cloth();
+    if (m === 'guest') {
+      const s = net.hostPresence()?.w?.yard;
+      if (s !== hostStr) { hostStr = s; hostRec = decodeYard(s); }
+      if (hostRec) { rec = hostRec; cl = hostRec.cloth; }
+    } else hostStr = null;
+    if (forced) { rec = forced; cl = forced.cloth | 0; }
+    const key = encodeYard(rec, cl);
+    if (key !== shownKey) apply(rec, cl, key);
+    if (m === 'host' && w) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
+    if (m === 'solo') boat.autoTrim = up('winch') >= 2;
+    stepLines(dt);
+    // lanterns: a pool of light in the free lamp slot, as bright as the stern lantern's glass
+    if (shared) {
+      const P = shared.lampPos.value[5], Cc = shared.lampCol.value[5];
+      const L = up('lights') ? clamp((model.lanternMat.color.r - GLASS_OFF_R) / (GLASS_ON_R - GLASS_OFF_R), 0, 1) : 0;
+      if (L > 0.01) {
+        const G = RIG[S.tier]; lampPos.set(0, 3.2, G.cz + 0.5).applyEuler(boat.group.rotation).add(boat.position);
+        P.set(lampPos.x, lampPos.y, lampPos.z, 13 + 0.9 * G.L); Cc.set(1.0, 0.45, 0.11).multiplyScalar(1.5 * L);
+        hud.lampOn = true;
+      } else if (hud.lampOn) { P.w = 0; Cc.set(0, 0, 0); hud.lampOn = false; }
+    }
+    // flares
+    if (net && m !== 'solo') {
+      const list = net.peers();
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].isMe || !list[i].p) continue;
+        const f = list[i].p.fl, id = f && typeof f === 'object' ? f.id | 0 : 0, who = list[i].peer;
+        if (!seenFlare.has(who)) seenFlare.set(who, id);            // a flare fired before I met them is not replayed
+        else if (id !== seenFlare.get(who)) { seenFlare.set(who, id); if (id) flareAt(+f.x || 0, 2, +f.z || 0); }
+      }
+    }
+    for (let i = 0; i < flares.length; i++) {
+      const f = flares[i]; if (f.t <= 0) continue;
+      f.t -= dt; f.vy = Math.max(-2.2, f.vy - 16 * dt); f.sp.position.y += f.vy * dt;
+      const d = camera ? camera.position.distanceTo(f.sp.position) : 60, s = clamp(d * 0.05, 2.5, 60) * (0.9 + 0.1 * Math.sin(clockT * 31 + i));
+      f.sp.scale.setScalar(s); f.sp.material.opacity = clamp(f.t / 1.5, 0, 1);
+      if (f.t <= 0) f.sp.visible = false;
+    }
+    updateHud(dt);
+    if (isOpen && (Math.hypot(player.position.x - openAt.x, player.position.z - openAt.z) > 6)) close();
+  }
+
+  // ───────── buying ─────────
+  const dock = world.dock;
+  let place = null;   // where the panel was opened: null = the home dock, else { x, z, r, name }
+  const boatAtDock = () => { if (place) return Math.hypot(boat.position.x - place.x, boat.position.z - place.z) <= (place.r ?? 60); if (!dock) return true; const z = Math.min(dock.zroot, Math.max(dock.zend, boat.position.z)); return Math.hypot(boat.position.x - dock.x, boat.position.z - z) <= 60; };
+  const blocked = () => (mode() === 'guest' ? 'You are crewing a friend\'s boat. Leave their game to work on your own.' : !boatAtDock() ? `Bring the boat to ${place ? place.name || 'the harbour' : 'the dock'} first: the shipwright works on her there.` : '');
+  function pay(price, what) {
+    const b = blocked(); if (b) return { ok: false, reason: b };
+    if (state.g.money < price) return { ok: false, reason: `Not enough money: ${what} costs ${price} coins and you have ${state.g.money}.` };
+    if (price) { state.g.money -= price; state.emit('money', state.g.money); }
+    return { ok: true };
+  }
+  const done = () => { state.emit('change'); state.save(); };
+  function buyTier(i) {
+    if (Y.owned.includes(i)) { const b = blocked(); if (b) return { ok: false, reason: b }; Y.tier = i; done(); return { ok: true, text: `You are sailing the ${TIERS[i].name.toLowerCase()}.` }; }
+    if (!Y.owned.includes(i - 1)) return { ok: false, reason: `Buy the ${TIERS[i - 1].name.toLowerCase()} first.` };
+    const r = pay(TIERS[i].price, `the ${TIERS[i].name.toLowerCase()}`); if (!r.ok) return r;
+    Y.owned.push(i); Y.tier = i; done();
+    return { ok: true, text: `She is yours: the ${TIERS[i].name.toLowerCase()}. Your upgrades were moved across.` };
+  }
+  function buyUp(k) {
+    const U = UPGRADES[k], lv = Y.up[k] | 0; if (!U || lv >= U.levels.length) return { ok: false, reason: 'Already at the best one.' };
+    const r = pay(U.levels[lv].price, U.levels[lv].name.toLowerCase()); if (!r.ok) return r;
+    Y.up[k] = lv + 1; done();
+    return { ok: true, text: `Fitted: ${U.levels[lv].name.toLowerCase()}.` };
+  }
+  function setLook(k, i) {
+    const Lk = LOOKS[k]; if (!Lk || !(i >= 0 && i < Lk.opts.length)) return { ok: false, reason: 'No such paint.' };
+    const owned = i === 0 || (Y.paid[k] || []).includes(i);
+    const r = pay(owned ? 0 : Lk.price, `${Lk.name.toLowerCase()} (${Lk.opts[i][0].toLowerCase()})`); if (!r.ok) return r;
+    if (!owned) (Y.paid[k] || (Y.paid[k] = [])).push(i);
+    if (i) Y.look[k] = i; else delete Y.look[k];
+    done();
+    return { ok: true, text: `${Lk.name}: ${Lk.opts[i][0].toLowerCase()}.` };
+  }
+  function rename(name) {
+    const b = blocked(); if (b) return { ok: false, reason: b };
+    const n = cleanName(name); Y.name = n === SHIP_NAME ? '' : n; done();
+    return { ok: true, text: n ? `She is now called ${n}.` : `She is called ${SHIP_NAME} again.` };
+  }
+
+  // ───────── the shipwright's bench on the dock ─────────
+  let bench = null;
+  if (dock) {
+    bench = { x: dock.x - 0.78, z: dock.zroot - 8.5 };
+    buildBench(scene, bench.x, (world.dockDeck?.y ?? (dock.y ?? 1.15) + 0.06), bench.z);
+    world.obstacles?.push({ x: bench.x, z: bench.z, r: 0.34 });
+    state.addInteractable({ id: 'shipyard', x: bench.x + 0.7, z: bench.z, r: 2.4, label: 'E open the shipyard', use: () => open() });
+  }
+  if (market && market.addTab) market.addTab({ id: 'yard', label: 'Shipyard',
+    render: () => `<p class="twm-hint top">The shipwright works from the bench on the dock: bigger boats, boat upgrades, paint and flags.</p>
+      <div class="twm-row"><div class="twm-name"><b>${esc(TIERS[Y.tier].name)}${Y.name ? ` "${esc(Y.name)}"` : ''}</b><span>${Object.keys(Y.up).length} of ${UP_KEYS.length} boat upgrades fitted. Hold ${state.stat('holdKg')} kg.</span></div>
+      <button class="go" data-act="yard-open" data-key="yard-open">Open the shipyard</button></div>`,
+    act: (a) => { if (a === 'yard-open') { market.close(); open(); } } });
+
+  // ───────── the panel ─────────
+  const root = el('div', 'twy-root');
+  root.innerHTML = '<div class="twy-panel" role="dialog" aria-label="Shipyard"></div>';
+  const panel = root.firstChild;
+  let isOpen = false, tab = 'boats', note = '', noteBad = false, unsub = null;
+  const openAt = { x: 0, z: 0 };
+  for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, ev === 'wheel' ? { passive: true } : undefined);
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root) close(); });
+  keyGate = (e) => {
+    if (!isOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
+    const typing = e.target && e.target.tagName === 'INPUT';
+    if (e.code === 'Escape' || (e.code === 'KeyE' && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
+    else if (typing) { if (e.code === 'Enter') act('rename', {}); }
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { tab = ['boats', 'upgrades', 'paint'][+e.code.slice(5) - 1]; note = ''; render(); e.preventDefault(); }
+    else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
+      const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
+      if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();
+      e.preventDefault();
+    }
+    e.stopImmediatePropagation();
+  };
+  function open(where) {
+    if (isOpen) return false;
+    place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name } : null;
+    isOpen = true; tab = 'boats'; note = ''; openAt.x = player.position.x; openAt.z = player.position.z;
+    document.body.appendChild(root); render();
+    unsub = state.on('change', () => { if (isOpen) render(); });
+    panel.querySelector('button.on')?.focus({ preventScroll: true });
+    return true;
+  }
+  function close() { if (!isOpen) return; isOpen = false; root.remove(); if (unsub) { unsub(); unsub = null; } }
+  function act(a, d) {
+    let r = null;
+    if (a === 'close') return close();
+    if (a === 'tab') { tab = d.tab; note = ''; return render(); }
+    if (a === 'tier') r = buyTier(+d.i);
+    else if (a === 'up') r = buyUp(d.k);
+    else if (a === 'look') r = setLook(d.k, +d.i);
+    else if (a === 'rename') r = rename(panel.querySelector('.twy-nameinput')?.value ?? '');
+    else if (a === 'base') { const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
+    if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; }
+    render();
+  }
+  // one line of the before / after table. better: +1 when a larger number is better, -1 when a smaller one is.
+  const statRow = (label, a, b, unit, better = 1, digits = 0) => {
+    const f = (v) => (digits ? v.toFixed(digits) : Math.round(v)), same = f(a) === f(b), good = (b - a) * better > 0;
+    return `<tr><th>${label}</th><td>${f(a)} ${unit}</td><td class="${same ? 'same' : good ? 'up' : 'down'}">${same ? 'the same' : `${f(b)} ${unit}`}</td></tr>`;
+  };
+  const holdOf = (tier) => Math.round(baseStat('holdKg') * TIERS[tier].holdK);
+  function renderBoats() {
+    const cur = TIERS[Y.tier], cs = cur.stats;
+    let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. Every upgrade you own moves to the new boat.</p><div class="twy-cards">`;
+    TIERS.forEach((T, i) => {
+      const own = Y.owned.includes(i), here = i === Y.tier, can = !own && Y.owned.includes(i - 1) && state.g.money >= T.price, s = T.stats, G = RIG[i];
+      const nSails = G.masts.length + G.heads.length;
+      const table = here ? `<table class="twy-stats"><tr><th>Top speed in a fresh breeze</th><td>${s.speed.toFixed(1)} knots</td></tr><tr><th>Fish hold</th><td>${holdOf(i)} kg</td></tr><tr><th>Deck to walk</th><td>${T.lengthM} metres</td></tr>
+          <tr><th>Heel in a strong wind</th><td>${s.heel} degrees</td></tr><tr><th>Half turn</th><td>${s.turn.toFixed(1)} seconds</td></tr><tr><th>Up to speed from rest</th><td>${s.accel.toFixed(1)} seconds</td></tr><tr><th>Sails to trim</th><td>${nSails}</td></tr></table>`
+        : `<table class="twy-stats"><tr class="hd"><th></th><td>Now</td><td>${esc(T.name)}</td></tr>${statRow('Top speed in a fresh breeze', cs.speed, s.speed, 'knots', 1, 1)}${statRow('Fish hold', holdOf(Y.tier), holdOf(i), 'kg')}
+          ${statRow('Deck to walk', cur.lengthM, T.lengthM, 'metres', 1, 1)}${statRow('Heel in a strong wind', cs.heel, s.heel, 'degrees', -1)}${statRow('Half turn', cs.turn, s.turn, 'seconds', -1, 1)}${statRow('Up to speed from rest', cs.accel, s.accel, 'seconds', -1, 1)}
+          ${statRow('Sails to trim', RIG[Y.tier].masts.length + RIG[Y.tier].heads.length, nSails, '')}</table>`;
+      const btn = here ? '<div class="twy-tag">Your boat</div>' : own ? `<button data-act="tier" data-i="${i}" data-key="t${i}">Sail this boat</button>`
+        : `<div class="twy-price${can ? '' : ' dim'}">${T.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="tier" data-i="${i}" data-key="t${i}">Buy</button>`;
+      h += `<div class="twy-card${here ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(T.name)}</b><small>${T.lengthM} m, ${G.masts.length} ${G.masts.length > 1 ? 'masts' : 'mast'}, ${nSails} sails</small></div>${btn}</div><p>${esc(T.text)}</p>${table}</div>`;
+    });
+    return h + '</div>';
+  }
+  function renderUpgrades() {
+    let h = '<p class="twy-lead">Everything here is bolted to the boat: you can see it on deck, and it moves with you to a bigger boat.</p><div class="twy-cards two">';
+    for (const [k, label, stat, unit] of [['sails', 'Sail drive', 'sailDrive', 'pct'], ['hold', 'Fish hold', 'holdKg', 'kg']]) {
+      const U = state.UPGRADES[k], lv = state.upgradeLevel(k), nx = state.nextUpgrade(k), can = nx && state.g.money >= nx.price;
+      const val = (v) => (unit === 'pct' ? `${Math.round(v * 100)}%` : `${v} kg`);
+      const g = state.g.upgrades, at = (L) => { const was = g[k]; g[k] = L; const v = state.stat(stat); g[k] = was; return v; };
+      h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small>${esc(U.levels[lv])}, level ${lv + 1} of ${U.levels.length}</small></div>
+        ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="base" data-k="${k}" data-key="b${k}">Buy</button>` : '<div class="twy-tag">Best fitted</div>'}</div>
+        <p>${label} ${val(at(lv))}${nx ? ` &rarr; <b class="up">${val(at(nx.level))}</b> with ${esc(nx.name.toLowerCase())}.` : '.'}</p></div>`;
+    }
+    for (const k of UP_KEYS) {
+      const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv], can = nx && state.g.money >= nx.price;
+      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small>${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}${U.levels.length > 1 ? `, level ${lv} of ${U.levels.length}` : ''}</small></div>
+        ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : '<div class="twy-tag">Fitted</div>'}</div>
+        <p>${esc(U.does)}${nx ? `<br><span>Next: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}</p></div>`;
+    }
+    return h + '</div>';
+  }
+  function renderPaint() {
+    let h = `<p class="twy-lead">Paint and flags change how she looks, not how she sails. You pay for a colour once and can switch back to it for free.</p>
+      <div class="twy-card"><div class="twy-cardhead"><div><b>Her name</b><small>Shown on the transom. Up to 16 letters.</small></div>
+      <input class="twy-nameinput" type="text" maxlength="16" value="${esc(Y.name || SHIP_NAME)}" aria-label="Boat name" data-key="name"><button data-act="rename" data-key="rename">Rename</button></div></div><div class="twy-cards">`;
+    for (const k of LOOK_KEYS) {
+      const Lk = LOOKS[k], cur = Y.look[k] | 0;
+      h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${esc(Lk.name)}</b><small>${Lk.price} coins for a new one</small></div></div><div class="twy-swatches">`;
+      Lk.opts.forEach(([name, v], i) => {
+        const owned = i === 0 || (Y.paid[k] || []).includes(i), col = typeof v === 'string' ? v : i === 0 && k !== 'pattern' && k !== 'figure' ? { hull: SHIP_C.hull, stripe: SHIP_C.stripe, bottom: SHIP_C.bottom, sail: SHIP_C.main, flag: SHIP_C.stripe }[k] : null;
+        h += `<button class="twy-sw${i === cur ? ' on' : ''}" data-act="look" data-k="${k}" data-i="${i}" data-key="l${k}${i}" aria-pressed="${i === cur}">${col ? `<i style="background:${col}"></i>` : ''}${esc(name)}${owned ? '' : `<small>${Lk.price}</small>`}</button>`;
+      });
+      h += '</div></div>';
+    }
+    return h + '</div>';
+  }
+  function render() {
+    const focusKey = document.activeElement?.dataset?.key, sel = document.activeElement?.tagName === 'INPUT' ? document.activeElement.value : null;
+    const scroll = panel.querySelector('.twy-body')?.scrollTop ?? 0;
+    const tabs = [['boats', 'Boats'], ['upgrades', 'Upgrades'], ['paint', 'Paint and flags']];
+    const b = blocked();
+    panel.innerHTML = `<div class="twy-head"><div><b>Shipyard</b><span>${esc(TIERS[Y.tier].name)}${Y.name ? `, ${esc(Y.name)}` : ''}</span></div>
+      <div class="twy-money">${state.g.money.toLocaleString('en-US')} coins</div><button class="twy-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
+      <div class="twy-tabs" role="tablist">${tabs.map(([k, n], i) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="tab-${k}"><kbd>${i + 1}</kbd>${n}</button>`).join('')}</div>
+      ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}
+      <div class="twy-body">${tab === 'boats' ? renderBoats() : tab === 'upgrades' ? renderUpgrades() : renderPaint()}</div>
+      ${note ? `<div class="twy-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
+    const body = panel.querySelector('.twy-body'); if (body) body.scrollTop = scroll;
+    if (focusKey) { const f = panel.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { f.focus({ preventScroll: true }); if (sel !== null && f.tagName === 'INPUT') f.value = sel; } }
+  }
+
+  const api = {
+    update, open, close, get isOpen() { return isOpen; },
+    get record() { return Y; }, get shown() { return S; }, get plan() { return plan; }, get pilot() { return pilot; }, bench,
+    spec: () => specOf(S, S === Y ? cloth() : (S.cloth | 0)),
+    wire: () => encodeYard(Y, cloth()),
+    /** Draw another boat for a while (null = back to mine). Tests and previews; update() does the co-op one itself. */
+    preview(rec) { forced = rec ? Object.assign(cleanYard(rec), { cloth: rec.cloth | 0 }) : null; update(0, clockT); },
+    buyTier, buyUp, setLook, rename, selectSail, toggleVane, fireSignal, sleepAboard,
+    /** Salvage hook (wrecks.js): can the crane bring kg aboard right now? { ok, text }. */
+    craneLift(kg = 0) {
+      if (!Y.up.crane || S !== Y) return { ok: false, text: 'No salvage crane aboard. The shipyard fits one.' };
+      const max = CRANE_KG * (1 + 0.5 * Y.tier);
+      if (kg > max) return { ok: false, text: `Too heavy for the crane: it lifts ${Math.round(max)} kg and this is ${Math.round(kg)} kg.` };
+      if (boat.anchorState !== 'set') return { ok: false, text: 'Anchor over the wreck first (X): the crane needs a steady boat.' };
+      return { ok: true, text: `The crane lifts ${Math.round(kg)} kg aboard.` };
+    },
+    get hasCrane() { return !!Y.up.crane && S === Y; }, craneMaxKg: () => (Y.up.crane ? CRANE_KG * (1 + 0.5 * Y.tier) : 0),
+    debug: { hud, flares, lines, lookout, get linesReady() { return { fishing: !!FM, sealife: !!SL, log: !!log, mine: S === Y, aboard: aboard(), rods: Y.up.rods | 0 }; }, get refitted() { return refitted; } },
+  };
+  // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the biggest with everything.
+  try {
+    const q = new URLSearchParams(location.search).get('yard');
+    if (q) { const all = {}; if (q.includes('full')) for (const k of UP_KEYS) all[k] = UPGRADES[k].levels.length;
+      forced = Object.assign(cleanYard({ tier: parseInt(q, 10) || 0, up: all, look: q.includes('full') ? { figure: 1, pattern: 2 } : {} }), { cloth: q.includes('full') ? 3 : 0 }); }
+  } catch (e) { /* no URL here */ }
+  update(0, 0);
+  current = api;
+  return api;
+}
+
+// ───────────────────────────── helpers ─────────────────────────────
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function el(tag, cls) { const e = document.createElement(tag); e.className = cls; return e; }
+function makeGlowTexture() {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d'); if (!g) return null;
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,220,200,0.8)'); gr.addColorStop(1, 'rgba(255,120,80,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+}
+// The shipwright's bench: a signboard on a post and a half-model of a hull on a stand. One mesh.
+function buildBench(scene, x, y, z) {
+  const geos = [], cols = [], c = new THREE.Color();
+  const add = (g, color, px, py, pz, ry = 0, rz = 0) => { g.rotateZ(rz); g.rotateY(ry); g.translate(px, py, pz); const n = (g.index ? g.toNonIndexed() : g); geos.push(n); c.set(color); cols.push([c.r, c.g, c.b, n.attributes.position.count]); };
+  for (const sz of [1, -1]) add(new THREE.BoxGeometry(0.1, 2.36, 0.1), '#6b4a2e', 0.02, 1.18, sz * 0.72);
+  add(new THREE.BoxGeometry(0.06, 0.5, 1.3), '#e9dcc4', 0.02, 2.0, 0);
+  add(new THREE.BoxGeometry(0.07, 0.07, 1.36), '#6b4a2e', 0.02, 2.27, 0); add(new THREE.BoxGeometry(0.07, 0.07, 1.36), '#6b4a2e', 0.02, 1.73, 0);
+  add(new THREE.BoxGeometry(0.5, 0.06, 1.2), '#8a6238', 0.3, 0.86, 0); add(new THREE.BoxGeometry(0.08, 0.86, 0.08), '#6b4a2e', 0.48, 0.43, 0.5); add(new THREE.BoxGeometry(0.08, 0.86, 0.08), '#6b4a2e', 0.48, 0.43, -0.5);
+  { const g = new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); g.scale(0.26, 0.3, 1); add(g, '#fbf3e4', 0.3, 1.06, 0); }
+  add(new THREE.BoxGeometry(0.02, 0.03, 0.95), '#e8553d', 0.3, 1.075, 0); add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5), '#6b4a2e', 0.3, 1.3, 0.1);
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0.42, 0, 0, 0, -0.32, 0, 0, 0, 0, 0, -0.32, 0, 0.42, 0], 3)); g.computeVertexNormals(); add(g, '#fffaf0', 0.3, 1.1, 0.09); }
+  let n = 0; for (const g of geos) n += g.attributes.position.count;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n * 3);
+  let o = 0;
+  geos.forEach((g, i) => { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let k = 0; k < cols[i][3]; k++) K.set(cols[i].slice(0, 3), (o + k) * 3); o += cols[i][3]; g.dispose(); });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('color', new THREE.BufferAttribute(K, 3));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide })); mesh.name = 'shipyard-bench';
+  mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+  // the word on the board
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192; const g = cv.getContext('2d');
+    if (g) { g.fillStyle = '#e9dcc4'; g.fillRect(0, 0, 512, 192); g.fillStyle = '#3b2a1a'; g.font = '700 96px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Shipyard', 256, 100, 480);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      for (const s of [1, -1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.46), new THREE.MeshBasicMaterial({ map: tex })); pl.position.set(x + 0.02 + s * 0.032, y + 2.0, z); pl.rotation.y = s * Math.PI / 2; pl.name = 'shipyard-sign'; scene.add(pl); } }
+  }
+  return mesh;
+}
+function injectCss() {
+  if (typeof document === 'undefined' || document.getElementById('twy-css')) return;
+  const s = document.createElement('style'); s.id = 'twy-css';
+  s.textContent = `
+.twy-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);color:#eaf7ff;
+  font:clamp(14px,calc(.35vw + .35vh + 8px),36px)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.twy-panel{width:min(54em,100%);max-height:min(46em,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.93);border:1px solid rgba(190,230,255,.2);border-radius:.75em;box-shadow:0 .8em 3em rgba(0,0,0,.5);overflow:hidden;backdrop-filter:blur(6px)}
+.twy-head{display:flex;align-items:center;gap:1em;padding:.8em 1em;border-bottom:1px solid rgba(190,230,255,.12)}
+.twy-head>div:first-child{flex:1}.twy-head b{font-size:1.2em}.twy-head span{margin-left:.8em;color:#a9cbe0;font-size:.92em}
+.twy-money{color:#ffd27a;font-weight:600;font-size:1.1em}
+.twy-panel button{font:inherit;color:#eaf7ff;background:rgba(190,230,255,.12);border:1px solid rgba(190,230,255,.22);border-radius:.55em;padding:.4em .85em;cursor:pointer}
+.twy-panel button:hover{background:rgba(190,230,255,.22)}.twy-panel button:focus-visible{outline:.15em solid #ffd27a;outline-offset:.08em}
+.twy-panel button.go{background:#ffd27a;border-color:#ffd27a;color:#2a1c00;font-weight:600}.twy-panel button.go:hover{background:#ffe19c}
+.twy-x{font-size:.88em!important;color:#a9cbe0!important}
+.twy-tabs{display:flex;gap:.4em;padding:.7em 1em 0}.twy-tabs button{border-radius:.55em .55em 0 0;border-bottom:none;background:transparent}
+.twy-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
+.twy-tabs kbd,.twy-chip kbd{font:inherit;font-size:.82em;background:rgba(255,255,255,.14);border-radius:.3em;padding:0 .4em;margin-right:.45em;color:#eaf7ff}
+.twy-body{padding:.9em 1em;overflow:auto;flex:1;border-top:1px solid rgba(190,230,255,.12)}
+.twy-lead{margin:0 0 .8em;color:#c9e0ee}.twy-lead b{color:#eaf7ff}
+.twy-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7em}
+@media (max-width:760px){.twy-cards{grid-template-columns:1fr}}
+.twy-card{padding:.7em .8em;border-radius:.6em;background:rgba(190,230,255,.07)}
+.twy-card.here{box-shadow:inset 0 0 0 1px rgba(156,240,180,.45);background:rgba(156,240,180,.07)}
+.twy-card p{margin:.45em 0 0;color:#c9e0ee;font-size:.94em}.twy-card p span{color:#a9cbe0}
+.twy-cardhead{display:flex;align-items:center;gap:.7em}.twy-cardhead>div:first-child{flex:1;min-width:0}
+.twy-cardhead b{display:block;font-size:1.05em}.twy-cardhead small{color:#a9cbe0;font-size:.86em}
+.twy-price{color:#ffd27a;font-weight:600;text-align:right;white-space:nowrap}.twy-price small{color:#a9cbe0;font-weight:400}.twy-price.dim{color:#a9cbe0}
+.twy-tag{color:#9cf0b4;font-size:.9em;white-space:nowrap}
+.twy-stats{width:100%;border-collapse:collapse;margin-top:.55em;font-size:.9em}
+.twy-stats th{text-align:left;font-weight:400;color:#a9cbe0;padding:.14em .5em .14em 0}.twy-stats td{text-align:right;padding:.14em 0 .14em .6em;white-space:nowrap}
+.twy-stats tr.hd td{color:#a9cbe0;font-size:.9em}.twy-stats td.up,.twy-card .up{color:#9cf0b4}.twy-stats td.down{color:#ffb9a3}.twy-stats td.same{color:#a9cbe0}
+.twy-swatches{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.55em}
+.twy-sw{display:inline-flex;align-items:center;gap:.45em}.twy-sw i{display:inline-block;width:1.05em;height:1.05em;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
+.twy-sw small{color:#ffd27a}.twy-panel button.twy-sw.on{box-shadow:inset 0 0 0 .12em #9cf0b4;background:rgba(156,240,180,.14)}
+.twy-nameinput{font:inherit;color:#eaf7ff;background:rgba(0,0,0,.25);border:1px solid rgba(190,230,255,.3);border-radius:.5em;padding:.4em .6em;width:11em}
+.twy-nameinput:focus-visible{outline:.15em solid #ffd27a}
+.twy-note{margin:0 1em .8em;padding:.5em .75em;border-radius:.5em;background:rgba(156,240,180,.14);color:#c9f7d6}.twy-note.bad{background:rgba(255,140,110,.16);color:#ffcbbb;margin-top:.7em}
+.twy-hud{position:fixed;right:max(16px,env(safe-area-inset-right));top:calc(192px + env(safe-area-inset-top,0px));z-index:9;display:flex;flex-direction:column;align-items:flex-end;gap:.5em;pointer-events:none;
+  font:clamp(12.5px,calc(.55vmin + 7px),26px)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eaf7ff}
+.twy-chip{background:rgba(8,30,46,.72);border-radius:.7em;padding:.5em .75em;max-width:24em;backdrop-filter:blur(4px);color:#c9e0ee;text-align:right}.twy-chip b{color:#eaf7ff}
+.twy-look{color:#ffe7ad}
+.twy-sonar{background:rgba(8,30,46,.72);border-radius:.7em;padding:.5em;width:15em;backdrop-filter:blur(4px)}
+.twy-sonar canvas{display:block;width:100%;height:6.2em;border-radius:.4em}
+.twy-depth{display:flex;align-items:baseline;gap:.5em;margin-top:.3em}.twy-depth b{font-size:1.25em}.twy-depth span{color:#a9cbe0;font-size:.88em}
+.twy-fish{color:#ffe7ad;font-size:.88em}.twy-fish:empty{display:none}
+`;
+  document.head.appendChild(s);
+}

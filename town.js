@@ -1,0 +1,972 @@
+// Tidewright: Gullhaven harbour town. A stone quay you can moor at, a handful of buildings along the narrow harbour
+// inlet (the harbour office with the job board, the Gull and Anchor tavern, the chandlery, net lofts, cottages and the
+// shipyard slip), lamps that come on at dusk, townsfolk going about their day, gulls, a clifftop lookout with a telescope,
+// and a few trading sails out at sea. Plus the small job board on the home dock.
+//
+// const town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
+//   town.update(dt, t)    once per frame AFTER view() (camera, sky); also while paused (the telescope and the tavern pause the game)
+//   town.boatGround(x, z) -> number | null   the quay is solid for the boat (chain into the boat's groundAt)
+//   town.install()        chains the quay's walk surface and the buildings' colliders into world.walkHeight / obstaclesNear / boxesNear
+//   town.layout           where everything stands (null until first computed), town.isOpen (a town panel or the telescope is up)
+//   town.scope            the telescope: { on, enter(), exit(), spotted: Map }
+//   town.rumours()        today's rumour list (each { id, text, x, z, src }), town.hearRumour() buys one (once a day)
+//
+// Streaming: the town builds over a few frames when the focus comes within 1.6 km of Gullhaven and is disposed beyond 2 km.
+// The trading sails and the home board are always there (a few hundred triangles).
+import * as THREE from 'three';
+import { SHARED } from './shared.js';
+import { ISLANDS } from './atlas.js';
+import { buildCharacter, createAnimator } from './character.js';
+import { shape as cliffShape } from './islands/cliffs.js';
+import * as S from './shore.js';
+import { LEGENDS } from './rarity.js';
+import { SITES as BAIT_SITES } from './sealife.js';
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const C = (h) => new THREE.Color(h);
+function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const GULL = ISLANDS.find((I) => I.id === 'cliffs');
+const LOAD_R = 1600, UNLOAD_R = 2000;
+const RUMOUR_PRICE = 8, BUCKET_PRICE = 40;
+const CARD8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const bearingWord = (fx, fz, tx, tz) => CARD8[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
+const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` : `${Math.round(m / 50) * 50} m`);
+
+// The people of Gullhaven. stops: named spots (see layout.spots) they walk between by day; night: where they go after dark.
+const FOLK = [
+  { id: 'morwenna', name: 'Morwenna', job: 'the harbour master', pal: 'coral', look: { hat: 'cap' }, stops: ['office', 'quayEnd', 'office', 'quayRoot'], night: 'office',
+    lines: ['The board is fresh every morning. Fish must come in fresh, mind.', 'Moor alongside the quay and we can unload your hold for a job.', 'Do good work and the harbour remembers. Do bad work and it remembers longer.'] },
+  { id: 'tam', name: 'Old Tam', job: 'a retired whaler', pal: 'dusk', look: { hat: false }, stops: ['tavern', 'head', 'tavern'], night: 'tavern',
+    lines: ['Buy me a drink and I will tell you something worth knowing.', 'I harpooned whales off Whalebone when I was your age. I would not do it now.', 'Storms come in from the south-west. You see them first from the lookout.'] },
+  { id: 'jory', name: 'Jory', job: 'a net mender', pal: 'amber', look: {}, stops: ['loft1', 'quayRoot', 'loft2', 'head'], night: 'tavern',
+    lines: ['Mending nets is like fishing, only the fish never come.', 'The gulls know where the bait balls are. Watch where they dive.', 'Cod and pollack love the kelp off Stillwater Rock.'] },
+  { id: 'elowen', name: 'Elowen', job: 'the chandler', pal: 'moss', look: {}, stops: ['chandlery', 'quayRoot', 'chandlery'], night: 'chandlery',
+    lines: ['A bait bucket keeps a small fish alive for the aquarium. Forty coins.', 'Rope, lamp oil, hooks: if it floats or sinks, I sell it.', 'The aquarium pays well for a live fish. Do not spear it.'] },
+  { id: 'piran', name: 'Piran', job: 'the shipwright', pal: 'storm', look: {}, stops: ['slip', 'slipShed', 'slip', 'head'], night: 'tavern',
+    lines: ['Bring her up to the slip and I will look her over.', 'A bigger hull carries more fish and rides out more weather.', 'Copper on the bottom, she slides like a seal.'] },
+  { id: 'demelza', name: 'Demelza', job: 'a fisher', pal: 'islander', look: { hat: 'bandana' }, stops: ['quayEnd', 'quayRoot', 'tavern', 'head'], night: 'tavern',
+    lines: ['Snapper bite all day on the reef. Tuna want a lure that moves.', 'Bring the fish in before a storm and the market pays double.', 'I saw a sail on the horizon with no flag. Smugglers, they say.'] },
+  { id: 'lamp', name: 'Kitto', job: 'the lamplighter', pal: 'amber', look: { hat: 'cap' }, stops: ['head', 'quayRoot', 'office', 'tavern'], night: 'lamps',
+    lines: ['Every lamp lit by dark, every lamp out by dawn.', 'From the lookout you can see the far islands on a clear day.', 'The old telescope up there was a captain\'s. It still finds sails.'] },
+];
+
+// Trading sails on routes between islands (far off, they make the sea feel used). Names are made up.
+const SAILS = [
+  { name: 'Morning Star', from: 'cliffs', to: 'home', speed: 4.6, col: '#f3ecdb', hull: '#6a4a36' },
+  { name: 'Kestrel', from: 'cliffs', to: 'kelprock', speed: 4.2, col: '#d79a72', hull: '#2f4a5e' },
+  { name: 'Patience', from: 'home', to: 'cays', speed: 4.0, col: '#ece4cf', hull: '#7a2f2a' },
+  { name: 'Three Sisters', from: 'atoll', to: 'mangrove', speed: 3.8, col: '#e8d9a6', hull: '#3b3b40' },
+  { name: 'Wanderer', from: 'volcano', to: 'cliffs', speed: 4.4, col: '#f1e7d2', hull: '#4d6b4a' },
+  { name: 'Grey Lady', from: 'whalebone', to: 'home', speed: 4.8, col: '#bfc4c8', hull: '#2b2b30' },
+];
+
+const PLACE_GUIDE = { grotto: 'turtle', lagoon: 'dolphin', beach: 'seabird', glowpool: 'squid', hideaway: 'pip' };   // guides.js: which animal leads to which place
+// When and where the animal guides show up (guides.js TRAILS), told the way a fisher would.
+const TRAIL_HINTS = {
+  turtle: 'A green turtle near Driftwood Key in the daytime will lead a diver somewhere, if you swim after it.',
+  dolphin: 'A dolphin near the Tangle Isles sometimes leads a boat in between the islands. Follow it.',
+  seabird: 'Of an afternoon a gull along the Gullhaven cliffs will show you a beach no map has. Follow where it circles.',
+  squid: 'At night off the Lantern Cays a little glowing squid leads divers to sand that lights up.',
+  pip: 'Make a friend of the batfish by the wreck field, and it may show you where it hides.',
+};
+
+export function createTown({ scene, world, state, player, boat, camera, cam = null, net = null, sharedW = null, missions = null, compass = null, journal = null,
+  get = (k) => (window.__tw ? window.__tw[k] ?? null : null) } = {}) {
+  const group = new THREE.Group(); group.name = 'town'; scene.add(group);
+  const homeGroup = new THREE.Group(); homeGroup.name = 'town-home-board'; scene.add(homeGroup);
+  const seaGroup = new THREE.Group(); seaGroup.name = 'town-sails'; scene.add(seaGroup);
+  const extra = { landmarks: null, stories: null, sites: null, trails: null, bench: null, rumourMods: [] };
+  import('./landmarks.js').then((m) => { extra.landmarks = m.LANDMARKS; }).catch(() => {});
+  import('./wrecks.js').then((m) => { extra.stories = m.STORIES; }).catch(() => {});
+  import('./story.js').then((m) => { extra.sites = m.SITES; }).catch(() => {});
+  import('./guides.js').then((m) => { extra.trails = m.TRAILS ?? (Array.isArray(m.PLACES) ? m.PLACES.map((p) => ({ id: PLACE_GUIDE[p.id] ?? p.id, place: p.id })) : null); }).catch(() => {});
+  import('./seafloor.js').then((m) => { extra.bench = m.SEAFLOOR_LAYOUT && m.SEAFLOOR_LAYOUT.BENCH; }).catch(() => {});
+  // modules that may add tavern rumours as data: export const RUMOURS = [{ id, text, x?, z? }]
+  for (const f of ['./tides.js', './events.js']) import(f).then((m) => { if (Array.isArray(m.RUMOURS)) extra.rumourMods.push(m.RUMOURS); }).catch(() => {});
+
+  // ───────────────────────── layout (pure: from the island's height field) ─────────────────────────
+  let L = null;
+  function computeLayout() {
+    const I = GULL, SH = cliffShape(I), P = SH.plan, H = (x, z) => world.groundAt(x, z), Hs = SH.height;
+    // the beach at the head of the inlet, found the way islands/cliffs.js finds it for its dock
+    let hx = I.x + P.bs * 150, hz = I.z + P.bc * 150;
+    for (let i = 0; i < 300 && Hs(hx, hz) > 0.55; i++) { hx += P.bs; hz += P.bc; }
+    const ax = P.bs, az = P.bc, px = P.bc, pz = -P.bs;                     // a: out to sea along the inlet, p: across it
+    const W = (u, v) => ({ x: hx + ax * u + px * v, z: hz + az * u + pz * v });
+    const Huv = (u, v) => { const w = W(u, v); return H(w.x, w.z); };
+    const shoreV = (u, side) => { let v = side * 4; for (let i = 0; i < 60; i++) { if (Huv(u, v) > 0.45) return v; v += side * 2; } return v; };
+    const dockLine = { x: hx, z: hz, len: 40 };                            // cliffs.js's wooden dock runs out from here (south)
+    // 1. the stone quay on the west bank, axis-aligned (its walk surface is an exact rectangle)
+    const qu = 68, qv = shoreV(qu, -1), qs = W(qu, qv - 3);
+    const dirs = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }, toC = W(qu, 0);
+    const dk = Math.abs(toC.x - qs.x) > Math.abs(toC.z - qs.z) ? (toC.x > qs.x ? 'e' : 'w') : (toC.z > qs.z ? 's' : 'n');
+    const dv = dirs[dk];
+    let qlen = 10; while (qlen < 30 && H(qs.x + dv[0] * qlen, qs.z + dv[1] * qlen) > -3.4) qlen += 1;
+    qlen += 4;
+    const QW = 4.2, QY = 1.35;
+    const qx0 = qs.x, qz0 = qs.z, qx1 = qs.x + dv[0] * qlen, qz1 = qs.z + dv[1] * qlen;
+    const quay = { x0: Math.min(qx0, qx1) - (dv[0] ? 0 : QW / 2), x1: Math.max(qx0, qx1) + (dv[0] ? 0 : QW / 2), z0: Math.min(qz0, qz1) - (dv[1] ? 0 : QW / 2), z1: Math.max(qz0, qz1) + (dv[1] ? 0 : QW / 2), y: QY, dir: dk, dv, len: qlen, root: { x: qx0, z: qz0 }, end: { x: qx1, z: qz1 } };
+    // the berth: alongside the quay on the seaward side (the side away from the head of the inlet)
+    const sideA = [-dv[1], dv[0]], mid = { x: (qx0 + qx1) / 2 + dv[0] * 4, z: (qz0 + qz1) / 2 + dv[1] * 4 };
+    const sgn = ((mid.x + sideA[0] * 5 - hx) * ax + (mid.z + sideA[1] * 5 - hz) * az) > ((mid.x - sideA[0] * 5 - hx) * ax + (mid.z - sideA[1] * 5 - hz) * az) ? 1 : -1;
+    quay.moor = { x: mid.x + sideA[0] * sgn * (QW / 2 + 3.2), z: mid.z + sideA[1] * sgn * (QW / 2 + 3.2) };
+
+    // 2. the street: a path along the west bank from the quay to the head, across, and up the east bank to the slip
+    const street = [];
+    for (let u = qu + 6; u >= 4; u -= 8) { const v = shoreV(u, -1) - 4.5; street.push(W(u, v)); }
+    street.push(W(-6, -6), W(-8, 0), W(-6, 6));
+    for (let u = 4; u <= 60; u += 8) { const v = shoreV(u, 1) + 4.5; street.push(W(u, v)); }
+    for (const q of street) q.y = H(q.x, q.z);
+
+    // 3. buildings: placed on the valley sides facing the water, on stone plinths where the ground slopes
+    const placed = [];
+    const solid = [{ x: quay.root.x, z: quay.root.z, r: 7 }, { x: hx, z: hz, r: 9 }];
+    const sheds = [[-14, 14], [13, 18]].map(([side, back]) => ({ x: hx - 0 * side - ax * 0 + (-ax * back) + (pz === 0 ? 0 : 0) + px * 0, z: 0, side, back }));
+    void sheds;
+    const dockV = [0, 1];   // cliffs.js dock points 's' from the head
+    const clearOf = (x, z, r) => {
+      for (const s of solid) if (Math.hypot(x - s.x, z - s.z) < r + s.r) return false;
+      for (const b of placed) if (Math.hypot(x - b.x, z - b.z) < r + b.r + 2.2) return false;
+      if (Math.abs(x - hx) < r + 3 && z > hz - 6 && z < hz + dockLine.len) return false;         // the wooden dock line
+      for (let i = 0; i < street.length; i++) if (Math.hypot(x - street[i].x, z - street[i].z) < r + 2.2) return false;
+      if (x > quay.x0 - r - 2 && x < quay.x1 + r + 2 && z > quay.z0 - r - 2 && z < quay.z1 + r + 2) return false;
+      // cliffs.js's two fishermen's sheds at the head
+      for (const [side, back] of [[-14, 14], [13, 18]]) { const sx = hx - dockV[0] * back + dockV[1] * side, sz = hz - dockV[1] * back - dockV[0] * side; if (Math.hypot(x - sx, z - sz) < r + 4) return false; }
+      return true;
+    };
+    function site(spec) {
+      let best = null, bs = Infinity;
+      for (let u = spec.u[0]; u <= spec.u[1]; u += 2) for (let v = spec.v[0]; v <= spec.v[1]; v += 2) {
+        const c = W(u, v), side = v < 0 ? -1 : 1;
+        // face the water: toward the inlet's centre line, a little toward the sea
+        const fx = -px * side + ax * 0.35, fz = -pz * side + az * 0.35, ry = Math.atan2(fx, fz);
+        const cs = Math.cos(ry), sn = Math.sin(ry), hw = spec.w / 2, hd = spec.d / 2, r = Math.hypot(hw, hd);
+        if (!clearOf(c.x, c.z, r)) continue;
+        let lo = Infinity, hi = -Infinity;
+        for (const [lx, lz] of [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd], [0, 0], [0, hd + 1.5], [-hw, 0], [hw, 0]]) {
+          const h = H(c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs); lo = Math.min(lo, h); hi = Math.max(hi, h);
+        }
+        if (lo < 0.7 || hi - lo > spec.maxStep) continue;
+        const front = H(c.x + (hd + 1.5) * sn, c.z + (hd + 1.5) * cs);
+        const score = (hi - lo) * 2 + hi * spec.hk + Math.abs(u - spec.u0) * 0.12 + Math.abs(Math.abs(v) - spec.v0) * 0.1 + Math.max(0, hi - front - 1.5) * 1.5;
+        if (score < bs) { bs = score; best = { x: c.x, z: c.z, ry, lo, hi, y: hi + 0.15, r, w: spec.w, d: spec.d, front: { x: c.x + (hd + 1.8) * sn, z: c.z + (hd + 1.8) * cs }, u, v }; }
+      }
+      if (best) { best.front.y = H(best.front.x, best.front.z); placed.push(best); }
+      return best;
+    }
+    const B = {};
+    B.office = site({ w: 6.5, d: 5.5, u: [qu - 22, qu + 16], v: [-60, -6], u0: qu - 4, v0: 18, hk: 0.6, maxStep: 4.5 });
+    B.tavern = site({ w: 9, d: 7, u: [-30, 40], v: [-55, 55], u0: 8, v0: 16, hk: 0.5, maxStep: 4.5 });
+    B.chandlery = site({ w: 6, d: 5, u: [10, qu], v: [-55, -6], u0: 34, v0: 16, hk: 0.6, maxStep: 4 });
+    B.slipShed = site({ w: 7, d: 6, u: [20, 70], v: [6, 60], u0: 44, v0: 16, hk: 0.6, maxStep: 4 });
+    B.loft1 = site({ w: 5.5, d: 4.2, u: [-20, 60], v: [6, 60], u0: 18, v0: 18, hk: 0.4, maxStep: 5.5 });
+    B.loft2 = site({ w: 5.5, d: 4.2, u: [-20, qu], v: [-60, -6], u0: 50, v0: 20, hk: 0.4, maxStep: 5.5 });
+    const cottages = [];
+    for (let i = 0; i < 6; i++) { const c = site({ w: 5 + (i % 3) * 0.6, d: 4.4, u: [-40, 90], v: i % 2 ? [8, 70] : [-70, -8], u0: 6 + i * 12, v0: 26 + (i % 3) * 8, hk: 0.12, maxStep: 7 }); if (c) cottages.push(c); }
+    // 4. the shipyard slip on the east bank: a ramp down into the water by the slip shed
+    let slip = null;
+    if (B.slipShed) {
+      const su = B.slipShed.u - 9, sv = shoreV(su, 1), top = W(su, sv + 7), bot = W(su, sv - 12);
+      slip = { x0: top.x, z0: top.z, x1: bot.x, z1: bot.z, y0: Math.max(0.6, H(top.x, top.z)), y1: -1.6, x: (top.x + bot.x) / 2, z: (top.z + bot.z) / 2, ry: Math.atan2(bot.x - top.x, bot.z - top.z) };
+      slip.stand = W(su, sv + 9.5); slip.stand.y = H(slip.stand.x, slip.stand.z);
+    }
+    // 5. the clifftop lookout: high ground near the mouth of the inlet with the sea below
+    let look = null, ls = -Infinity;
+    for (let x = I.x - I.r; x <= I.x + I.r; x += 8) for (let z = I.z - I.r; z <= I.z + I.r; z += 8) {
+      const h = H(x, z); if (h < 20 || h > 70) continue;
+      const dh = Math.hypot(x - hx, z - hz); if (dh > 420) continue;
+      const sl = Math.hypot(H(x + 2, z) - H(x - 2, z), H(x, z + 2) - H(x, z - 2)) / 4; if (sl > 0.3) continue;
+      // the sea close below: look along 24 bearings for water within 36 m, and remember the open-sea side
+      let sea = null; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; for (const d of [18, 27, 36]) if (H(x + Math.sin(a) * d, z + Math.cos(a) * d) < -0.5) { if (!sea || d < sea.d) sea = { a, d }; break; } }
+      if (!sea) continue;
+      // open sea: far along that bearing the water stays deep (not across the inlet)
+      const fx = x + Math.sin(sea.a) * 220, fz = z + Math.cos(sea.a) * 220; if (H(fx, fz) > -4) continue;
+      const score = h * 0.25 - dh * 0.06 - sea.d * 0.1;
+      if (score > ls) { ls = score; look = { x, z, y: h, ry: sea.a }; }
+    }
+    if (look) { look.tel = { x: look.x + Math.sin(look.ry) * 2.2, z: look.z + Math.cos(look.ry) * 2.2, y: H(look.x + Math.sin(look.ry) * 2.2, look.z + Math.cos(look.ry) * 2.2) }; }
+    // 6. lamps: along the street and on the quay
+    const lamps = [];
+    for (let i = 1; i < street.length; i += 3) { const s0 = street[i]; lamps.push({ x: s0.x + (i % 2 ? 1.4 : -1.4) * px, z: s0.z + (i % 2 ? 1.4 : -1.4) * pz, y: s0.y }); }
+    lamps.push({ x: qx1 - dv[0] * 1.2 + sideA[0] * 1.6, z: qz1 - dv[1] * 1.2 + sideA[1] * 1.6, y: QY }, { x: (qx0 + qx1) / 2 - sideA[0] * 1.6, z: (qz0 + qz1) / 2 - sideA[1] * 1.6, y: QY });
+    for (const k of ['tavern', 'office', 'chandlery']) if (B[k]) { const f = B[k]; lamps.push({ x: f.front.x + Math.cos(f.ry) * (f.w / 2 - 0.4), z: f.front.z - Math.sin(f.ry) * (f.w / 2 - 0.4), y: f.front.y }); }
+    // named spots for the townsfolk and the interactables
+    const spot = (o) => (o ? { x: o.x, z: o.z, y: H(o.x, o.z) } : null);
+    const spots = {
+      office: B.office && spot(B.office.front), tavern: B.tavern && spot(B.tavern.front), chandlery: B.chandlery && spot(B.chandlery.front),
+      loft1: B.loft1 && spot(B.loft1.front), loft2: B.loft2 && spot(B.loft2.front), slipShed: B.slipShed && spot(B.slipShed.front),
+      slip: slip && spot(slip.stand), head: spot(W(-8, 0)),
+      quayRoot: { x: qx0 + dv[0] * 3, z: qz0 + dv[1] * 3, y: QY }, quayEnd: { x: qx1 - dv[0] * 2, z: qz1 - dv[1] * 2, y: QY },
+    };
+    for (const k in spots) if (!spots[k]) delete spots[k];
+    const ctr = W(40, 0);
+    return { hx, hz, ax, az, px, pz, quay, street, B, cottages, slip, look, lamps, spots, centre: { x: ctr.x, z: ctr.z }, W, Huv };
+  }
+
+  // ───────────────────────── geometry ─────────────────────────
+  const WALLS = ['#efe8da', '#e6dccb', '#f4efe4', '#dfe4e6', '#eadfcf', '#e9e1d2'], ROOFS = ['#56606a', '#4d5560', '#6b5a4c', '#5f6b6e', '#7a5c48'];
+  const DOORS = ['#2f5f7a', '#7a3a33', '#355e45', '#2b3d5c', '#6e5a2a'], STONE = C('#b9b3a6'), STONE_D = C('#8f8a80'), WOOD = C('#7a5b44'), WOOD_D = C('#4e3a2c'), TRIM = C('#f7f4ec');
+  const TAR = C('#2d2a28'), ROPE = C('#cdb98f'), IRON = C('#3a3d42'), BRASS = C('#c9a14a'), NET = C('#5d6b5a');
+  const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true }), glassOn = C('#ffcf7a'), glassOff = C('#3c4c58');
+  const mkMesh = (b, mat, name, shadow = true) => { const m = new THREE.Mesh(b.geometry(), mat); m.name = name; m.castShadow = shadow; m.receiveShadow = true; return m; };
+  function house(b, g, f, o = {}) {
+    const { x, z, ry, w, d } = f, y = f.y, cs = Math.cos(ry), sn = Math.sin(ry), rng = o.rng;
+    const at = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
+    const wallH = o.storeys === 2 ? 5.2 : 3.0, wall = C(o.wall ?? WALLS[(rng() * WALLS.length) | 0]), roof = C(o.roof ?? ROOFS[(rng() * ROOFS.length) | 0]), door = C(o.door ?? DOORS[(rng() * DOORS.length) | 0]);
+    // plinth: stone from below the lowest ground up to the floor
+    const base = f.lo - 0.6;
+    S.box(b, x, (base + y) / 2, z, w + 0.5, y - base, d + 0.5, STONE, ry, 0, 0, { jitter: 0.08 });
+    if (y - f.front.y > 0.5) {   // steps down from the door
+      const n = Math.ceil((y - f.front.y) / 0.3);
+      for (let i = 0; i < n; i++) { const [sx, sz] = at(0, d / 2 + 0.45 + i * 0.32); S.box(b, sx, y - i * 0.3 - 0.15 - (y - f.front.y) * 0.0, sz, 1.4, 0.3 + (y - i * 0.3 - f.front.y), 0.34, STONE_D, ry); }
+    }
+    S.box(b, x, y + wallH / 2, z, w, wallH, d, wall, ry, 0, 0, { jitter: 0.04 });
+    // roof: two slopes and gable ends
+    const rh = Math.min(w, d) * 0.42, rl = d / 2 + 0.35;
+    for (const sd of [-1, 1]) { const [rx, rz] = at(sd * w * 0.26, 0); b.add(S.unitBox, S.mat(rx, y + wallH + rh * 0.5, rz, 0, ry, -sd * Math.atan2(rh, w / 2), w * 0.6, 0.22, rl * 2), roof, { jitter: 0.06 }); }
+    for (const sd of [-1, 1]) {
+      const [gx, gz] = at(0, sd * (d / 2 - 0.02)), tri = new THREE.BufferGeometry();
+      tri.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2, 0, 0, w / 2, 0, 0, 0, rh, 0, -w / 2, 0, 0, 0, rh, 0, w / 2, 0, 0], 3));
+      b.add(tri, S.mat(gx, y + wallH, gz, 0, ry, 0), wall, { double: true }); tri.dispose();
+    }
+    if (o.chimney !== false) { const [cx, cz] = at(-w * 0.32, -d * 0.2); S.box(b, cx, y + wallH + rh * 0.9, cz, 0.7, rh * 1.3, 0.7, STONE_D, ry); }
+    // door, windows (glass glows at night), trim
+    { const [dx, dz] = at(o.doorX ?? 0, d / 2 + 0.03); S.box(b, dx, y + 1.0, dz, 0.95, 2.0, 0.08, door, ry); S.box(b, dx, y + 2.08, dz, 1.15, 0.12, 0.1, TRIM, ry); }
+    const rows = o.storeys === 2 ? [1.55, 3.9] : [1.6];
+    for (const wy of rows) for (const lx of o.storeys === 2 ? [-w * 0.3, w * 0.3, ...(wy > 3 ? [0] : [])] : [-w * 0.3, w * 0.3]) {
+      const [wx, wz] = at(lx, d / 2 + 0.04); g.add(S.unitBox, S.mat(wx, y + wy, wz, 0, ry, 0, 0.8, 0.9, 0.06), glassOff);
+      S.box(b, wx, y + wy, wz + 0, 1.0, 1.1, 0.04, TRIM, ry);
+    }
+    for (const sd of [-1, 1]) { const [wx, wz] = at(sd * (w / 2 + 0.03), 0); g.add(S.unitBox, S.mat(wx, y + rows[0], wz, 0, ry + Math.PI / 2, 0, 0.7, 0.8, 0.06), glassOff); }
+    return { x, z, hw: w / 2 + 0.25, hd: d / 2 + 0.25, rot: ry };
+  }
+  function lampPost(b, g, x, y, z) {
+    S.cyl(b, x, y, z, 0.07, 3.0, IRON); S.box(b, x, y + 3.05, z, 0.42, 0.06, 0.42, IRON);
+    g.add(S.unitBox, S.mat(x, y + 2.8, z, 0, 0, 0, 0.3, 0.4, 0.3), glassOff); S.box(b, x, y + 3.12, z, 0.24, 0.12, 0.24, IRON);
+  }
+  function signTexture(text, sub, bg = '#2c4a5e', fg = '#ffe7b0') {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, 512, 128); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(8, 8, 496, 112);
+    x.fillStyle = fg; x.textAlign = 'center'; x.font = '600 48px Georgia, serif'; x.fillText(text, 256, sub ? 64 : 82);
+    if (sub) { x.font = '28px Georgia, serif'; x.fillText(sub, 256, 104); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  const disposables = [];
+  function signMesh(tex, x, y, z, ry, w = 2.4) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: tex })); m.position.set(x, y, z); m.rotation.y = ry; m.name = 'town-sign';
+    disposables.push(m.geometry, m.material, tex); return m;
+  }
+  function noticeBoard(b, g, x, y, z, ry, papers = 6) {
+    const cs = Math.cos(ry), sn = Math.sin(ry);
+    for (const sd of [-1, 1]) S.cyl(b, x + sd * 0.95 * cs, y, z - sd * 0.95 * sn, 0.07, 2.3, WOOD_D);
+    S.box(b, x, y + 1.55, z, 2.1, 1.25, 0.1, WOOD, ry); S.box(b, x, y + 2.3, z + 0.05 * cs, 2.4, 0.12, 0.38, WOOD_D, ry, -0.25);
+    for (let i = 0; i < papers; i++) { const lx = -0.7 + (i % 3) * 0.7, ly = 1.85 - Math.floor(i / 3) * 0.6; S.box(b, x + lx * cs + 0.06 * sn, y + ly, z - lx * sn + 0.06 * cs, 0.48, 0.5, 0.02, i % 2 ? C('#f6f1e2') : C('#efe4c8'), ry, 0, (i - 2.5) * 0.05); }
+  }
+
+  let built = null, building = null;
+  function* buildGen() {
+    if (!L) L = computeLayout();
+    const b = new S.Builder(91), g = new S.Builder(92), rng = mulberry(4242);
+    const obstacles = [], boxes = [], walk = [];
+    const Q = L.quay, H = (x, z) => world.groundAt(x, z);
+    // the stone quay: a walled pier, granite coping, bollards, a ladder, a lamp at the end
+    {
+      const cx = (Q.x0 + Q.x1) / 2, cz = (Q.z0 + Q.z1) / 2, lx = Q.x1 - Q.x0, lz = Q.z1 - Q.z0, bot = Math.min(H(Q.end.x, Q.end.z), -1) - 0.5;
+      S.box(b, cx, (bot + Q.y - 0.25) / 2, cz, lx, Q.y - 0.25 - bot, lz, STONE, 0, 0, 0, { jitter: 0.1 });
+      S.box(b, cx, Q.y - 0.12, cz, lx + 0.2, 0.25, lz + 0.2, C('#cfc9bb'), 0, 0, 0, { jitter: 0.05 });
+      for (let i = 0; i < Q.len / 1.6; i++) { const a = i * 1.6; S.box(b, Q.root.x + Q.dv[0] * a, Q.y - 0.6 - (i % 2) * 0.5, Q.root.z + Q.dv[1] * a, Q.dv[0] ? 1.5 : lx + 0.04, 0.45, Q.dv[1] ? 1.5 : lz + 0.04, STONE_D, 0); }
+      const sa = [-Q.dv[1], Q.dv[0]];
+      for (let a = 3; a < Q.len; a += 5) for (const sd of [-1, 1]) {
+        const bx = Q.root.x + Q.dv[0] * a + sa[0] * sd * 1.75, bz = Q.root.z + Q.dv[1] * a + sa[1] * sd * 1.75;
+        S.cyl(b, bx, Q.y, bz, 0.2, 0.55, TAR); S.box(b, bx, Q.y + 0.55, bz, 0.5, 0.1, 0.5, TAR); obstacles.push({ x: bx, z: bz, r: 0.3 });
+      }
+      for (let k = 0; k < 7; k++) { const a = Q.len - 0.5, bx = Q.root.x + Q.dv[0] * a + sa[0] * 2.12, bz = Q.root.z + Q.dv[1] * a + sa[1] * 2.12; S.box(b, bx, Q.y - 0.3 - k * 0.35, bz, 0.5, 0.05, 0.12, IRON, Math.atan2(Q.dv[0], Q.dv[1])); }
+      // crates, a barrel and a coil of rope by the root
+      for (const [a, s, k] of [[2.2, 1.2, 'crate'], [3.0, 1.3, 'barrel'], [6, -1.3, 'rope'], [9, 1.3, 'crate']]) {
+        const x = Q.root.x + Q.dv[0] * a + sa[0] * s, z = Q.root.z + Q.dv[1] * a + sa[1] * s;
+        if (k === 'crate') { S.box(b, x, Q.y + 0.35, z, 0.75, 0.7, 0.75, WOOD, rng() * 0.6); obstacles.push({ x, z, r: 0.5 }); }
+        else if (k === 'barrel') { S.cyl(b, x, Q.y, z, 0.35, 0.9, C('#8a6440')); obstacles.push({ x, z, r: 0.4 }); }
+        else b.add(new THREE.TorusGeometry(0.4, 0.12, 4, 10).rotateX(Math.PI / 2), S.mat(x, Q.y + 0.1, z), ROPE);
+      }
+      walk.push({ x0: Q.x0, x1: Q.x1, z0: Q.z0, z1: Q.z1, y: Q.y + 0.01 });
+    }
+    yield 'quay';
+    // the street: a cobbled path (flat stones laid on the ground)
+    for (let i = 0; i + 1 < L.street.length; i++) {
+      const a = L.street[i], c = L.street[i + 1], len = Math.hypot(c.x - a.x, c.z - a.z), ry = Math.atan2(c.x - a.x, c.z - a.z);
+      for (let s = 0; s < len; s += 1.3) { const x = a.x + (c.x - a.x) * s / len, z = a.z + (c.z - a.z) * s / len; S.box(b, x, H(x, z) + 0.02, z, 2.2, 0.12, 1.25, rng() < 0.5 ? C('#c4bba9') : C('#b3aa98'), ry + (rng() - 0.5) * 0.1, 0, 0, { jitter: 0.08 }); }
+    }
+    yield 'street';
+    // buildings
+    const signs = [];
+    const Bs = L.B;
+    if (Bs.office) { boxes.push(house(b, g, Bs.office, { rng, storeys: 2, wall: '#f2ede2', roof: '#5a6470', door: '#2f5f7a' }));
+      const f = Bs.office, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
+      // a clock turret on the roof
+      S.box(b, f.x, f.y + 5.2 + 2.0, f.z, 1.3, 1.8, 1.3, TRIM, f.ry); S.box(b, f.x, f.y + 5.2 + 3.15, f.z, 1.6, 0.5, 1.6, C('#5a6470'), f.ry);
+      g.add(S.unitBox, S.mat(f.x + 0.66 * sn, f.y + 7.3, f.z + 0.66 * cs, 0, f.ry, 0, 0.8, 0.8, 0.04), C('#f6f2e4'));
+      signs.push(signMesh(signTexture('Harbour office', 'Gullhaven'), f.x + (f.d / 2 + 0.08) * sn, f.y + 2.6, f.z + (f.d / 2 + 0.08) * cs, f.ry, 3.2));
+      const bx = f.front.x + 1.9 * cs, bz = f.front.z - 1.9 * sn; noticeBoard(b, g, bx, H(bx, bz), bz, f.ry); obstacles.push({ x: bx, z: bz, r: 0.6 });
+      L.boardAt = { x: f.front.x + 1.9 * cs + 0.9 * sn, z: f.front.z - 1.9 * sn + 0.9 * cs };
+    }
+    if (Bs.tavern) { boxes.push(house(b, g, Bs.tavern, { rng, storeys: 2, wall: '#e9dcc4', roof: '#6b4f3e', door: '#7a3a33' }));
+      const f = Bs.tavern, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
+      signs.push(signMesh(signTexture('The Gull and Anchor', 'ales · rumours · warm fire', '#5a2e26'), f.x + (f.d / 2 + 0.08) * sn, f.y + 2.75, f.z + (f.d / 2 + 0.08) * cs, f.ry, 3.6));
+      // the terrace: tables, benches and barrels in front of the door
+      for (const [lx, lz] of [[-2.6, 1.6], [2.6, 1.6], [0, 3.6]]) {
+        const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs, ty = H(tx, tz);
+        S.cyl(b, tx, ty, tz, 0.08, 0.75, WOOD_D); S.box(b, tx, ty + 0.78, tz, 1.3, 0.08, 0.9, WOOD, f.ry);
+        for (const sd of [-1, 1]) S.box(b, tx + sd * 0.85 * sn, ty + 0.45, tz + sd * 0.85 * cs, 1.3, 0.08, 0.3, WOOD, f.ry);
+        obstacles.push({ x: tx, z: tz, r: 0.75 });
+        g.add(S.unitBox, S.mat(tx, ty + 0.92, tz, 0, 0, 0, 0.14, 0.2, 0.14), glassOff);   // a candle jar
+      }
+    }
+    if (Bs.chandlery) { boxes.push(house(b, g, Bs.chandlery, { rng, wall: '#dfe4e6', roof: '#4d5560', door: '#355e45' }));
+      const f = Bs.chandlery, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
+      signs.push(signMesh(signTexture('Chandlery', 'rope · bait · lamp oil', '#34503e'), f.x + (f.d / 2 + 0.08) * sn, f.y + 2.45, f.z + (f.d / 2 + 0.08) * cs, f.ry, 2.6));
+      for (let i = 0; i < 3; i++) { const lx = f.w / 2 - 0.6 - i * 0.8, x = f.front.x + lx * cs - 1.0 * sn, z = f.front.z - lx * sn - 1.0 * cs; S.cyl(b, x, H(x, z), z, 0.3, 0.8, i === 1 ? C('#5b7a8c') : C('#8a6440')); }
+    }
+    for (const k of ['loft1', 'loft2']) if (Bs[k]) {
+      boxes.push(house(b, g, Bs[k], { rng, storeys: 2, chimney: false, wall: k === 'loft1' ? '#d8cbb4' : '#cfd6d2', roof: '#4b4f55' }));
+      const f = Bs[k], cs = Math.cos(f.ry), sn = Math.sin(f.ry);
+      // nets hung to dry on a rack beside the loft, floats on them
+      for (let i = 0; i < 3; i++) {
+        const lx = f.w / 2 + 1.4, lz = -1.2 + i * 1.2, x = f.x + lx * cs + lz * sn, z = f.z - lx * sn + lz * cs, y = H(x, z);
+        S.cyl(b, x, y, z, 0.06, 2.4, WOOD_D); obstacles.push({ x, z, r: 0.15 });
+      }
+      const nx = f.x + (f.w / 2 + 1.4) * cs, nz = f.z - (f.w / 2 + 1.4) * sn;
+      b.add(S.unitBox, S.mat(nx, H(nx, nz) + 1.5, nz, 0, f.ry + Math.PI / 2, 0.08, 2.4, 1.6, 0.04), NET, { double: true, jitter: 0.1 });
+      for (let i = 0; i < 6; i++) S.box(b, nx + (i - 2.5) * 0.4 * sn, H(nx, nz) + 2.25, nz + (i - 2.5) * 0.4 * cs, 0.14, 0.14, 0.14, i % 2 ? C('#e8553d') : C('#f2c14e'));
+    }
+    yield 'core';
+    for (const c of L.cottages) { boxes.push(house(b, g, c, { rng })); if (Math.random() < 0) yield; }
+    yield 'cottages';
+    // the shipyard: the slip ramp into the water, a cradle with a half-planked hull, the shed
+    if (L.slip && Bs.slipShed) {
+      const s = L.slip, len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), ry = s.ry;
+      for (let a = 0; a < len; a += 1.2) { const t = a / len, x = s.x0 + (s.x1 - s.x0) * t, z = s.z0 + (s.z1 - s.z0) * t, y = s.y0 + (s.y1 - s.y0) * t; S.box(b, x, y - 0.12, z, 3.6, 0.2, 1.1, WOOD, ry, -Math.atan2(s.y0 - s.y1, len)); }
+      for (const sd of [-1, 1]) S.box(b, s.x + sd * 1.9 * Math.cos(ry), (s.y0 + s.y1) / 2 - 0.25, s.z - sd * 1.9 * Math.sin(ry), 0.25, 0.25, len, WOOD_D, ry, -Math.atan2(s.y0 - s.y1, len));
+      boxes.push(house(b, g, Bs.slipShed, { rng, wall: '#a9c1c8', roof: '#5f5146', door: '#5a4636', chimney: false }));
+      const f = Bs.slipShed, cs = Math.cos(f.ry), sn = Math.sin(f.ry);
+      signs.push(signMesh(signTexture('Shipwright', 'repairs · refits · new hulls', '#3d3a36'), f.x + (f.d / 2 + 0.08) * sn, f.y + 2.45, f.z + (f.d / 2 + 0.08) * cs, f.ry, 2.6));
+      // a hull in frame on the upper slip: keel, ribs, a few planks
+      const hx0 = s.x0 + (s.x1 - s.x0) * 0.2, hz0 = s.z0 + (s.z1 - s.z0) * 0.2, hy = s.y0 - 0.1;
+      S.box(b, hx0, hy + 0.3, hz0, 0.25, 0.3, 7, WOOD_D, ry);
+      for (let i = -3; i <= 3; i++) { const ox = hx0 + Math.sin(ry) * i, oz = hz0 + Math.cos(ry) * i, wdt = 1.3 * Math.cos(i / 4.2); for (const sd of [-1, 1]) S.box(b, ox + sd * wdt * Math.cos(ry), hy + 1.0, oz - sd * wdt * Math.sin(ry), 0.12, 1.5, 0.12, WOOD, ry, 0, sd * 0.35); }
+      for (const sd of [-1, 1]) S.box(b, hx0 + sd * 1.05 * Math.cos(ry), hy + 0.55, hz0 - sd * 1.05 * Math.sin(ry), 0.08, 0.35, 5.2, C('#b48a5e'), ry, 0, sd * 0.4);
+      obstacles.push({ x: hx0, z: hz0, r: 1.6 }, { x: hx0 + Math.sin(ry) * 2.5, z: hz0 + Math.cos(ry) * 2.5, r: 1.3 }, { x: hx0 - Math.sin(ry) * 2.5, z: hz0 - Math.cos(ry) * 2.5, r: 1.3 });
+    }
+    yield 'slip';
+    // the lookout: a round stone platform, a low wall, a bench, the brass telescope on a tripod, a flagstaff
+    if (L.look) {
+      const o = L.look, y = Math.max(o.y, H(o.x, o.z)) + 0.1;
+      b.add(new THREE.CylinderGeometry(3.6, 4.0, 1.2, 12), S.mat(o.x, y - 0.5, o.z), STONE, { jitter: 0.08 });
+      for (let k = 0; k < 9; k++) { const a = o.ry - Math.PI * 0.55 + k / 8 * Math.PI * 1.1, wx = o.x + Math.sin(a) * 3.5, wz = o.z + Math.cos(a) * 3.5; S.box(b, wx, y + 0.35, wz, 1.3, 0.6, 0.45, STONE_D, a); obstacles.push({ x: wx, z: wz, r: 0.6 }); }
+      const T = o.tel; T.y = y;
+      for (let k = 0; k < 3; k++) { const a = k / 3 * TAU; b.add(S.unitCyl5, S.mat(T.x + Math.sin(a) * 0.35, y, T.z + Math.cos(a) * 0.35, Math.cos(a) * 0.22, 0, -Math.sin(a) * 0.22, 0.03, 1.25, 0.03), WOOD_D); }
+      b.add(new THREE.CylinderGeometry(0.07, 0.11, 1.3, 8).rotateX(Math.PI / 2), S.mat(T.x, y + 1.35, T.z, -0.08, o.ry, 0), BRASS);
+      const bx = o.x - Math.sin(o.ry) * 2.2, bz = o.z - Math.cos(o.ry) * 2.2; S.box(b, bx, y + 0.45, bz, 1.8, 0.1, 0.45, WOOD, o.ry + Math.PI / 2); obstacles.push({ x: bx, z: bz, r: 0.6 });
+      const fx = o.x + Math.cos(o.ry) * 2.6, fz = o.z - Math.sin(o.ry) * 2.6; S.cyl(b, fx, y, fz, 0.06, 6, TRIM); obstacles.push({ x: fx, z: fz, r: 0.15 }, { x: T.x, z: T.z, r: 0.3 });
+      b.add(S.unitBox, S.mat(fx + 0.6, y + 5.6, fz, 0, 0, 0, 1.1, 0.6, 0.03), C('#2f5f7a'), { double: true });
+      // a cairn of white stones on the way up
+      for (let k = 0; k < 5; k++) { const cx = o.x - Math.sin(o.ry) * 7, cz = o.z - Math.cos(o.ry) * 7; b.add(S.unitIco, S.mat(cx, H(cx, cz) + 0.3 + k * 0.32, cz, k, k * 1.3, 0, 0.55 - k * 0.08), C('#ece7da')); }
+    }
+    yield 'lookout';
+    for (const l of L.lamps) { lampPost(b, g, l.x, l.y, l.z); obstacles.push({ x: l.x, z: l.z, r: 0.12 }); }
+    // buoys and a moored dinghy in the inlet
+    for (let k = 0; k < 4; k++) { const w = L.W(30 + k * 26, (k % 2 ? 1 : -1) * 6); b.add(S.unitIco, S.mat(w.x, 0.1, w.z, 0, k, 0, 0.45), k % 2 ? C('#e8553d') : C('#f6f1e2')); }
+    yield 'props';
+    const mesh = mkMesh(b, S.mats().solid, 'town-buildings'), glass = mkMesh(g, glassMat, 'town-glass', false);
+    const glassCols = glass.geometry.attributes.color, base = Float32Array.from(glassCols.array);
+    const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(mesh, glass, ...signs);
+    // gulls over the harbour and the lookout
+    const gu = S.birds(grp, 12, { x: L.centre.x, z: L.centre.z, y: 22, r: 50, spread: 12 }, mulberry(7));
+    const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
+    return { grp, mesh, glass, glassCols, base, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: b.tris + g.tris };
+  }
+  function startBuild() { building = buildGen(); }
+  function stepBuild(ms = 5) {
+    const t0 = performance.now();
+    while (building && performance.now() - t0 < ms) {
+      const s = building.next();
+      if (s.done) { building = null; built = s.value; group.add(built.grp); onBuilt(); }
+    }
+  }
+  function disposeTown() {
+    if (!built) return;
+    group.remove(built.grp);
+    built.mesh.geometry.dispose(); built.glass.geometry.dispose();
+    built.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+    for (const d of disposables) d.dispose(); disposables.length = 0;
+    built = null;
+    for (const F of folk) { group.remove(F.rig.root); F.on = false; }
+  }
+
+  // ───────────────────────── colliders: the quay is walkable and solid for the boat; buildings block walkers ─────────────────────────
+  const inBox = (x, z, pad = 0) => !!L && x > L.quay.x0 - pad && x < L.quay.x1 + pad && z > L.quay.z0 - pad && z < L.quay.z1 + pad;
+  function boatGround(x, z) { if (!L || !built) return null; return inBox(x, z, 0.4) ? 2 : null; }
+  function install() {
+    if (world.__townInstalled) return; world.__townInstalled = true;
+    const wh = world.walkHeight.bind(world), on = world.obstaclesNear, bn = world.boxesNear;
+    const near = (x, z) => !!built && Math.abs(x - L.centre.x) < 420 && Math.abs(z - L.centre.z) < 420;
+    world.walkHeight = (x, z) => {
+      if (near(x, z)) for (const s of built.walk) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) return s.y;
+      return wh(x, z);
+    };
+    if (on) world.obstaclesNear = (x, z, r) => { const out = on(x, z, r); if (near(x, z)) for (const o of built.obstacles) { const rr = r + o.r; if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
+    if (bn) world.boxesNear = (x, z, r) => { const out = bn(x, z, r); if (near(x, z)) for (const o of built.boxes) { const rr = r + Math.hypot(o.hw, o.hd); if ((o.x - x) ** 2 + (o.z - z) ** 2 <= rr * rr) out.push(o); } return out; };
+  }
+
+  // ───────────────────────── townsfolk ─────────────────────────
+  const folk = FOLK.map((d, i) => {
+    const rig = buildCharacter({ palette: d.pal, ...d.look });
+    rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
+    const anim = createAnimator(rig);
+    return { d, rig, anim, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
+      on: false, inside: false, talkT: 0, it: null, seed: i };
+  });
+  function placeFolk() {
+    for (const F of folk) {
+      const s = L.spots[F.d.stops[F.si]] ?? L.spots.head; F.x = s.x + (F.seed % 3 - 1) * 1.2; F.z = s.z + ((F.seed >> 1) % 3 - 1) * 1.2; F.y = world.groundAt(F.x, F.z);
+      F.path.length = 0; F.inside = false;
+      if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built, use: () => talk(F) }; state.addInteractable(F.it); }
+    }
+  }
+  function onBuilt() {
+    for (const F of folk) { group.add(F.rig.root); F.on = true; }
+    placeFolk();
+    if (L.boardAt && missions) missions.setBoard('gull', { x: L.boardAt.x, z: L.boardAt.z, moorX: L.quay.moor.x, moorZ: L.quay.moor.z });
+  }
+  // path along the street between two spots
+  const nearestStreet = (x, z) => { let bi = 0, bd = Infinity; for (let i = 0; i < L.street.length; i++) { const d = (L.street[i].x - x) ** 2 + (L.street[i].z - z) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; };
+  function routeTo(F, s) {
+    F.path.length = 0;
+    const a = nearestStreet(F.x, F.z), b = nearestStreet(s.x, s.z), st = a <= b ? 1 : -1;
+    for (let i = a; i !== b + st; i += st) F.path.push(L.street[i]);
+    F.path.push(s);
+  }
+  function talk(F) {
+    const h = state.hour(), night = h >= 21 || h < 6, lines = F.d.lines;
+    const line = night && F.d.id !== 'lamp' ? 'It is late. Come to the Gull and Anchor if you want company.' : lines[(state.g.day + Math.floor(h / 3)) % lines.length];
+    say(`<b>${esc(F.d.name)}</b>, ${esc(F.d.job)}<span>${esc(line)}</span>`);
+    F.talkT = 4; F.path.length = 0;
+  }
+  const _v = new THREE.Vector3();
+  function updateFolk(dt, t) {
+    const h = state.hour(), night = h >= 21 || h < 6.2, camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
+    for (const F of folk) {
+      if (!F.on) continue;
+      // where to next
+      if (!F.path.length) {
+        if (F.talkT > 0) { F.talkT -= dt; F.yaw = turnTo(F.yaw, Math.atan2(px - F.x, pz - F.z), dt * 4); }
+        else if ((F.wait -= dt) <= 0) {
+          let target;
+          if (night && F.d.night !== 'lamps') { target = L.spots[F.d.night] ?? L.spots.tavern; if (Math.hypot(F.x - target.x, F.z - target.z) < 1.5) { F.inside = true; F.wait = 20; } }
+          else if (F.d.night === 'lamps' && (h >= 19.5 || h < 6.5)) { const lp = L.lamps[(Math.floor(t / 14) + F.seed) % L.lamps.length]; target = { x: lp.x + 0.9, z: lp.z, y: lp.y }; }
+          else { F.inside = false; F.si = (F.si + 1) % F.d.stops.length; target = L.spots[F.d.stops[F.si]] ?? L.spots.head; }
+          if (target && !F.inside) { routeTo(F, { x: target.x + (F.seed % 3 - 1) * 1.1, z: target.z + ((F.seed >> 1) % 3 - 1) * 1.1 }); }
+          F.wait = 6 + ((F.seed * 7 + state.g.day) % 9) * 2.5;
+        }
+        F.S.speed += (0 - F.S.speed) * Math.min(1, dt * 6);
+      } else {
+        const p = F.path[0], dx = p.x - F.x, dz = p.z - F.z, d = Math.hypot(dx, dz);
+        // politely stop when the player is in the way
+        const blocked = Math.hypot(px - F.x, pz - F.z) < 1.3;
+        const sp = blocked ? 0 : 1.25 + (F.seed % 3) * 0.12;
+        if (d < 0.6) F.path.shift();
+        else { F.x += dx / d * sp * dt; F.z += dz / d * sp * dt; F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * 5); }
+        F.S.speed += (sp - F.S.speed) * Math.min(1, dt * 6);
+      }
+      const visible = !F.inside;
+      F.rig.root.visible = visible;
+      if (!visible) continue;
+      F.y = world.walkHeight ? world.walkHeight(F.x, F.z) : world.groundAt(F.x, F.z);
+      F.rig.root.position.set(F.x, F.y, F.z); F.rig.root.rotation.y = F.yaw;
+      if (F.it) { F.it.x = F.x; F.it.z = F.z; }
+      // animate only near the camera (they hold their pose further off)
+      const cd = (camX - F.x) ** 2 + (camZ - F.z) ** 2;
+      if (cd < 90 * 90) { F.S.mode = 'walk'; F.anim.update(dt, t, F.S); }
+    }
+  }
+  const turnTo = (a, b, k) => { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * Math.min(1, k); };
+
+  // ───────────────────────── lamps and lit windows ─────────────────────────
+  const _lp = new THREE.Vector3(), LAMP_COL = C('#ffb45e');
+  let lastGlow = -1;
+  const lampOrder = [];
+  function updateLights() {
+    if (!built) return;
+    const n = SHARED.night.value, glow = Math.round(clamp((n - 0.15) / 0.5, 0, 1) * 20) / 20;
+    if (glow !== lastGlow) {
+      lastGlow = glow;
+      const a = built.glassCols.array, base = built.base, h = state.hour();
+      for (let i = 0; i < a.length; i += 3) {
+        // only some windows light up (people at home), the rest stay dark; all lamps light
+        const lit = ((i / 9) | 0) % 5 !== 2 || (h > 18 && h < 22);
+        const k = lit ? glow : 0;
+        a[i] = base[i] + (glassOn.r - base[i]) * k; a[i + 1] = base[i + 1] + (glassOn.g - base[i + 1]) * k; a[i + 2] = base[i + 2] + (glassOn.b - base[i + 2]) * k;
+      }
+      built.glassCols.needsUpdate = true;
+    }
+    // pools of lamplight: borrow the home island's lamp slots (1 to 3) while we are far from home
+    const f = camera.position, farHome = Math.hypot(f.x, f.z) > 1200;
+    if (!farHome || glow <= 0) return;
+    lampOrder.length = 0;
+    for (const l of L.lamps) lampOrder.push(l);
+    lampOrder.sort((p, q) => ((p.x - f.x) ** 2 + (p.z - f.z) ** 2) - ((q.x - f.x) ** 2 + (q.z - f.z) ** 2));
+    for (let s = 0; s < 3 && s < lampOrder.length; s++) {
+      const l = lampOrder[s], P = SHARED.lampPos.value[1 + s], Cc = SHARED.lampCol.value[1 + s];
+      if ((l.x - f.x) ** 2 + (l.z - f.z) ** 2 > 260 * 260) { P.w = 0; Cc.set(0, 0, 0); continue; }
+      _lp.set(l.x, l.y + 2.8, l.z); P.set(_lp.x, _lp.y, _lp.z, 9); Cc.set(LAMP_COL.r * 1.6 * glow, LAMP_COL.g * 1.6 * glow, LAMP_COL.b * 1.6 * glow);
+    }
+  }
+
+  // ───────────────────────── trading sails ─────────────────────────
+  const sailGeo = (() => {
+    const b = new S.Builder(5), hull = C('#ffffff');
+    S.box(b, 0, 0.5, 0, 2.6, 1.2, 9, hull); S.box(b, 0, 1.15, 3.8, 1.6, 0.6, 1.8, hull, 0, 0.3);
+    S.cyl(b, 0, 1.1, 0.6, 0.12, 9, hull);
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 2, 0.4, 0, 9.6, 0.5, 0, 2.1, -3.8, 0, 2, 1.0, 0, 8.6, 1.0, 0, 2.2, 4.4], 3));
+    b.add(tri, null, C('#ffffff'), { double: true }); tri.dispose();
+    return b.geometry();
+  })();
+  const sailMat = S.mats().solid2;
+  const sailIM = new THREE.InstancedMesh(sailGeo, sailMat, SAILS.length); sailIM.name = 'town-sails'; sailIM.frustumCulled = false; sailIM.castShadow = false;
+  // colour per sail: hull and canvas share one tint (instanceColor multiplies the white vertex colours)
+  SAILS.forEach((s, i) => sailIM.setColorAt(i, C(s.col)));
+  seaGroup.add(sailIM);
+  const sailState = SAILS.map((s, i) => {
+    const A = ISLANDS.find((I) => I.id === s.from), B = ISLANDS.find((I) => I.id === s.to);
+    const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
+    const a0 = { x: A.x + ux * (A.r + 250) + uz * 150, z: A.z + uz * (A.r + 250) - ux * 150 }, b0 = { x: B.x - ux * (B.r + 250) + uz * 150, z: B.z - uz * (B.r + 250) - ux * 150 };
+    return { s, a: a0, b: b0, len: Math.hypot(b0.x - a0.x, b0.z - a0.z), x: 0, z: 0, h: 0, ph: i * 0.37 };
+  });
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s1 = new THREE.Vector3(1, 1, 1);
+  function updateSails(t) {
+    // position is a pure function of the game clock (the same in co-op): ping-pong along the route
+    const T = ((state.g.day - 1) * 1200 + state.g.time);
+    for (let i = 0; i < sailState.length; i++) {
+      const R = sailState[i], period = R.len / R.s.speed * 2, f = ((T / period + R.ph) % 1 + 1) % 1, out = f < 0.5, k = out ? f * 2 : 2 - f * 2;
+      R.x = R.a.x + (R.b.x - R.a.x) * k; R.z = R.a.z + (R.b.z - R.a.z) * k;
+      R.h = Math.atan2((R.b.x - R.a.x) * (out ? 1 : -1), (R.b.z - R.a.z) * (out ? 1 : -1));
+      R.bound = out ? R.s.to : R.s.from;
+      _e.set(Math.sin(t * 0.6 + i) * 0.03, R.h, 0.12 + Math.sin(t * 0.8 + i * 2) * 0.04, 'YXZ'); _q.setFromEuler(_e);
+      _m.compose(_p.set(R.x, Math.sin(t * 0.9 + i) * 0.25 - 0.2, R.z), _q, _s1); sailIM.setMatrixAt(i, _m);
+    }
+    sailIM.instanceMatrix.needsUpdate = true;
+  }
+
+  // ───────────────────────── the home dock board ─────────────────────────
+  {
+    const b = new S.Builder(17), g = new S.Builder(18), D = world.dock;
+    if (D) {
+      const x = D.x + 2.2, z = D.zroot - 1.2, y = world.groundAt(x, z), ry = Math.PI / 2 + Math.PI;
+      noticeBoard(b, g, x, y, z, ry, 3);
+      const m = mkMesh(b, S.mats().solid, 'town-home-board'); homeGroup.add(m);
+      world.obstacles.push({ x, z, r: 0.55 });
+      const front = { x: x - 1.0, z };
+      if (missions) missions.setBoard('home', { x: front.x, z: front.z, moorX: D.x, moorZ: (D.zroot + D.zend) / 2 });
+      state.addInteractable({ id: 'board-home', x: front.x, z: front.z, r: 2.6, label: 'E read the job board', use: () => missions && missions.openBoard('home') });
+    }
+  }
+
+  // ───────────────────────── interactables in town ─────────────────────────
+  function addTownInteractables() {
+    const its = [];
+    const add = (o) => its.push(state.addInteractable({ ...o, enabled: () => !!built && (o.enabled ? o.enabled() : true) }));
+    if (L.boardAt) add({ id: 'board-gull', x: L.boardAt.x, z: L.boardAt.z, r: 2.8, label: 'E read the job board', use: () => missions && missions.openBoard('gull') });
+    if (L.spots.tavern) add({ id: 'tavern', x: L.spots.tavern.x, z: L.spots.tavern.z, r: 3.4, label: 'E go into the Gull and Anchor', use: () => openPanel('tavern') });
+    if (L.spots.chandlery) add({ id: 'chandlery', x: L.spots.chandlery.x, z: L.spots.chandlery.z, r: 3, label: 'E open the chandlery', use: () => openPanel('chandlery') });
+    if (L.spots.slip) add({ id: 'shipwright', x: L.spots.slip.x, z: L.spots.slip.z, r: 3.4, label: 'E talk to the shipwright', use: () => openYard() });
+    if (L.spots.slipShed) add({ id: 'shipwright-shed', x: L.spots.slipShed.x, z: L.spots.slipShed.z, r: 3, label: 'E talk to the shipwright', use: () => openYard() });
+    if (L.look) add({ id: 'telescope', x: L.look.tel.x, z: L.look.tel.z, r: 2.2, label: 'E look through the telescope', use: () => scope.enter() });
+    return its;
+  }
+  function openYard() {
+    import('./shipyard.js').then((m) => {
+      const ok = m.openShipyard && m.openShipyard({ x: L.quay.moor.x, z: L.quay.moor.z, r: 110, name: 'Gullhaven' });
+      if (!ok) say('<b>Piran, the shipwright</b><span>The yard is closed today. Come back when the slip is clear.</span>');
+    }).catch(() => say('<b>Piran, the shipwright</b><span>The yard is closed today. Come back when the slip is clear.</span>'));
+  }
+
+  // ───────────────────────── rumours ─────────────────────────
+  // Built from the other modules' data: rumoured landmarks, legendary fish and when they come out, the lost people's sites,
+  // the animal guides, eruption nights at the Pillow Fields, wreck stories, and any module's RUMOURS list.
+  function rumourPool() {
+    const out = [];
+    const off = (id, r) => { const g = mulberry(hash(id)); const a = g() * TAU, d = r * (0.3 + g() * 0.7); return [Math.sin(a) * d, Math.cos(a) * d]; };
+    if (extra.landmarks) for (const Lm of extra.landmarks) {
+      const [ox, oz] = off(Lm.id, 260), text = Lm.rumour?.text ? `${Lm.rumour.text}. ${firstSentence(Lm.note)}` : firstSentence(Lm.note);
+      out.push({ id: 'lm-' + Lm.id, src: 'landmark', key: 'lm:' + Lm.id, name: Lm.name, x: Lm.x + ox, z: Lm.z + oz, tx: Lm.x, tz: Lm.z, text: `"${text}" Somewhere ${bearingWord(GULL.x, GULL.z, Lm.x, Lm.z)} of here, about ${kmText(Math.hypot(Lm.x - GULL.x, Lm.z - GULL.z))} off.` });
+    }
+    for (const Lg of LEGENDS) {
+      const P = LEGEND_PLACE[Lg.id];
+      out.push({ id: 'legend-' + Lg.id, src: 'legend', name: Lg.name, x: P ? P.x : NaN, z: P ? P.z : NaN, text: `${Lg.name}. ${Lg.facts?.[0] ?? ''} ${Lg.where ? 'They say: ' + Lg.where.charAt(0).toLowerCase() + Lg.where.slice(1) : ''}` });
+    }
+    if (extra.sites) for (const id in extra.sites) { const s = extra.sites[id]; if (s.rumour) out.push({ id: 'ruin-' + id, src: 'ruins', key: 'ru-site:' + id, name: s.name, x: NaN, z: NaN, text: `${s.rumour} Old stones of the people who lived here before us.` }); }
+    if (extra.trails) for (const tr of extra.trails) if (TRAIL_HINTS[tr.id]) out.push({ id: 'trail-' + tr.id, src: 'guides', key: 'place:guide-' + tr.place, name: 'A secret place', x: NaN, z: NaN, text: TRAIL_HINTS[tr.id] });
+    if (extra.bench) { const Bn = extra.bench; const bx = Bn.x ?? Bn.cx, bz = Bn.z ?? Bn.cz; if (Number.isFinite(bx) && Number.isFinite(bz)) out.push({ id: 'eruption', src: 'seafloor', name: 'The Pillow Fields', x: bx, z: bz, text: `Off Emberpeak the sea floor still grows. Dive the lava fields ${bearingWord(GULL.x, GULL.z, bx, bz) === 'south' ? 'south' : 'off the volcano'} at night and you may see it glow, if you are lucky and careful. Keep your distance when it does.` }); }
+    if (extra.stories) for (const St of extra.stories) if (STORY_HOOKS[St.id]) out.push({ id: 'wreck-' + St.id, src: 'wrecks', name: St.name, x: STORY_HOOKS[St.id].x, z: STORY_HOOKS[St.id].z, text: STORY_HOOKS[St.id].text });
+    for (const list of extra.rumourMods) for (const r of list) if (r && r.id && r.text) out.push({ src: 'module', x: NaN, z: NaN, ...r, id: 'mod-' + r.id });
+    // rumour sources registered by other modules: town.addRumours({ source, list() -> [{ id, text, where?: {x, z}, heard? }], hear(id) })
+    for (const P of providers) {
+      let list = null; try { list = P.list(); } catch (e) { list = null; }
+      if (Array.isArray(list)) for (const r of list) if (r && r.id && r.text) {
+        const x = r.where && Number.isFinite(r.where.x) ? r.where.x : Number.isFinite(r.x) ? r.x : NaN, z = r.where && Number.isFinite(r.where.z) ? r.where.z : Number.isFinite(r.z) ? r.z : NaN;
+        out.push({ id: `${P.source}-${r.id}`, src: P.source, prov: P, orig: r.id, name: r.name || (P.source === 'lighthouse' ? 'The Lantern Cays light' : 'A rumour'), x, z, text: r.text });
+      }
+    }
+    // fishing events, the contest, sky nights and fishing spots, from events.js (timely: they go first)
+    const E = get('events');
+    if (E && typeof E.rumours === 'function') {
+      let spots = null; try { spots = typeof E.spots === 'function' ? E.spots() : null; } catch (e) { spots = null; }
+      try { for (const r of E.rumours(3) || []) if (r && r.id && r.text) { const S = spots && r.spot ? spots.find((q) => q.id === r.spot) : null; out.push({ id: 'ev-' + r.id, src: 'events', ev: r, timely: true, name: S ? S.name : r.kind === 'contest' ? 'The fishing contest' : 'Fishing talk', x: S ? S.x : NaN, z: S ? S.z : NaN, text: r.text }); } } catch (e) { /* events not ready */ }
+    }
+    return out;
+  }
+  const providers = [];
+  function addRumours(P) { if (P && typeof P.list === 'function' && !providers.some((q) => q.source === P.source)) providers.push({ source: String(P.source || 'module'), list: P.list, hear: P.hear }); }
+  const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const firstSentence = (s) => { const m = String(s || '').match(/^.*?[.!?](\s|$)/); return (m ? m[0] : String(s || '')).trim(); };
+  const TD = () => { let t = state.g.town; if (!t || typeof t !== 'object') t = state.g.town = {}; if (!t.r || typeof t.r !== 'object') t.r = { day: 0, heard: [] }; if (!Array.isArray(t.r.heard)) t.r.heard = []; if (!Array.isArray(t.seen)) t.seen = []; return t; };
+  function hearRumour() {
+    const T = TD(), R = T.r;
+    if (R.day === state.g.day) return { ok: false, reason: 'Old Tam has told you all he knows today. Come back tomorrow.' };
+    if (state.g.money < RUMOUR_PRICE) return { ok: false, reason: `A drink costs ${RUMOUR_PRICE} coins and you have ${state.g.money}.` };
+    const pool = rumourPool(); if (!pool.length) return { ok: false, reason: 'Nobody has anything new to tell tonight.' };
+    const fresh = pool.filter((r) => !R.heard.includes(r.id) && !(r.key && state.g.found && state.g.found[r.key]));
+    const timely = fresh.filter((r) => r.timely), list = timely.length ? timely : fresh.length ? fresh : pool, rng = mulberry(hash(`${state.g.day}|${(missions && missions.data().seed) || 0}`));
+    const r = list[Math.floor(rng() * list.length)];
+    state.addMoney(-RUMOUR_PRICE); R.day = state.g.day;
+    if (r.prov && typeof r.prov.hear === 'function') { try { r.prov.hear(r.orig); } catch (e) { /* ignore */ } }
+    if (r.ev) { const E = get('events'); try { E && E.hear && E.hear(r.ev); } catch (e) { /* ignore */ } } R.heard.push(r.id); if (R.heard.length > 60) R.heard.shift(); R.last = String(r.text).slice(0, 400);
+    if (Number.isFinite(r.x) && Number.isFinite(r.z)) addMapMark('rumour-' + r.id, `Rumour: ${r.name}`, r.x, r.z, 'landmark-rumour');
+    state.emit('change'); state.save && state.save();
+    return { ok: true, rumour: r };
+  }
+  function addMapMark(id, name, x, z, kind = 'landmark-rumour') {
+    if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
+    const i = world.mapPlaces.findIndex((m) => m.id === id);
+    const e = { id, kind, name, x, z, always: true };
+    if (i >= 0) world.mapPlaces[i] = e; else world.mapPlaces.push(e);
+  }
+  // marks from earlier sessions (rumours heard, landmarks seen through the telescope) come back with the save
+  function restoreMarks() {
+    const T = TD(), pool = rumourPool();
+    for (const id of T.r.heard) { const r = pool.find((q) => q.id === id); if (r && Number.isFinite(r.x)) addMapMark('rumour-' + r.id, `Rumour: ${r.name}`, r.x, r.z); }
+    for (const s of T.seen) if (Array.isArray(s) && Number.isFinite(s[1])) addMapMark('scope-' + s[0], s[3], s[1], s[2]);
+  }
+  state.on('load', () => setTimeout(restoreMarks, 0));
+
+  // ───────────────────────── panels: tavern and chandlery ─────────────────────────
+  injectCss();
+  const root = document.createElement('div'); root.className = 'twt-root';
+  root.innerHTML = '<div class="twt-panel" role="dialog"></div>';
+  const panel = root.firstChild;
+  let open = null, note = '', noteBad = false, wasPaused = false, lastRumour = null;
+  for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' });
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) closePanel(); });
+  window.addEventListener('keydown', (e) => {
+    if (!open) return; if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
+    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) closePanel(); e.preventDefault(); }
+    e.stopImmediatePropagation();
+  }, true);
+  function openPanel(which) {
+    if (open) return; open = which; note = ''; wasPaused = state.paused; state.paused = true;
+    document.body.appendChild(root); render();
+    if (which === 'tavern') atTavern = true;
+  }
+  function closePanel() { if (!open) return; open = null; root.remove(); state.paused = wasPaused; }
+  function act(a, d) {
+    if (a === 'close') return closePanel();
+    if (a === 'rumour') { const r = hearRumour(); if (r.ok) { lastRumour = r.rumour; note = Number.isFinite(r.rumour.x) ? 'Marked on your map as a rumour.' : ''; noteBad = false; } else { note = r.reason; noteBad = true; } return render(); }
+    if (a === 'bucket') {
+      if (missions && missions.bucket) { note = 'You already have a bait bucket.'; noteBad = true; }
+      else if (state.g.money < BUCKET_PRICE) { note = `A bait bucket costs ${BUCKET_PRICE} coins and you have ${state.g.money}.`; noteBad = true; }
+      else { state.addMoney(-BUCKET_PRICE); if (missions) missions.bucket = true; note = 'Bought a bait bucket. A small fish you catch on the rod stays alive in it for half a day.'; noteBad = false; state.save && state.save(); }
+      return render();
+    }
+    if (a === 'oil') {
+      const LH = get('lighthouse'); const r = LH && typeof LH.buyOil === 'function' ? LH.buyOil() : { ok: false, reason: 'Elowen has no lamp oil in today.' };
+      note = r.ok ? 'You bought a can of lamp oil. Take it to the lamp room at Lantern Cays.' : r.reason; noteBad = !r.ok; return render();
+    }
+    if (a === 'voyage') {
+      if (!net || net.mode !== 'host') { note = 'Only the host can set the voyage.'; noteBad = true; return render(); }
+      const wp = state.g.waypoint;
+      if (d.to === 'clear') { voyage = null; note = 'Voyage cleared.'; }
+      else if (d.to === 'waypoint' && wp && Number.isFinite(wp.x)) { voyage = { x: Math.round(wp.x), z: Math.round(wp.z), n: 'Voyage' }; note = 'Everyone now sees the voyage on their compass and map.'; }
+      else if (d.to === 'rumour' && lastRumour && Number.isFinite(lastRumour.x)) { voyage = { x: Math.round(lastRumour.x), z: Math.round(lastRumour.z), n: lastRumour.name.slice(0, 24) }; note = 'Everyone now sees the voyage on their compass and map.'; }
+      else { note = d.to === 'waypoint' ? 'Place a waypoint on your map first (M, then click).' : 'Hear a rumour with a place in it first.'; noteBad = true; return render(); }
+      noteBad = false; return render();
+    }
+  }
+  function lighthouseOil() {
+    const LH = get('lighthouse'); if (!LH || typeof LH.buyOil !== 'function') return '';
+    const parts = Array.isArray(LH.parts) ? LH.parts : null, oil = parts && parts.find((p) => p.id === 'oil'), have = oil && oil.state > 0;
+    if (LH.isLit) return '';
+    return `<section><h3>Lamp oil</h3><p class="q">A sealed can, about ten litres. One can fills the Lantern Cays lamp.</p>
+      <button class="${have ? '' : 'go'}" data-act="oil"${have ? ' disabled' : ''}>${have ? 'You have a can' : 'Buy for 45 coins'}</button></section>`;
+  }
+  function render() {
+    if (!open) return;
+    let body = '', title = '';
+    if (open === 'tavern') {
+      title = 'The Gull and Anchor';
+      const T = TD(), heardToday = T.r.day === state.g.day;
+      const r = heardToday ? (lastRumour ?? (T.r.last ? { text: T.r.last } : null)) : null;
+      body += `<section><h3>Old Tam's corner</h3>${r ? `<blockquote>${esc(r.text)}</blockquote>` : `<p class="q">Old Tam knows something about everything. ${heardToday ? 'He has told you his story for today.' : `Buy him a drink (${RUMOUR_PRICE} coins) and he will tell you one thing worth knowing.`}</p>`}
+        <button class="${heardToday ? '' : 'go'}" data-act="rumour"${heardToday ? ' disabled' : ''}>Buy Tam a drink</button>${T.r.heard.length ? `<p class="q">${T.r.heard.length === 1 ? 'One rumour' : `${T.r.heard.length} rumours`} heard so far. The ones with a place are on your map.</p>` : ''}</section>`;
+      // the co-op meetup board: everyone at the tavern and their best fish
+      const rows = meetRows();
+      body += `<section><h3>The catch board</h3>${rows.length ? `<table><tr><th>Who</th><th>Best catches</th><th>Jobs</th></tr>${rows.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${esc(p.name)}${p.at ? '' : ' <small>(not here)</small>'}</td><td>${p.best.length ? p.best.map(([n, kg]) => `${esc(n)} ${kg} kg`).join(', ') : 'nothing yet'}</td><td>${p.jobs}</td></tr>`).join('')}</table>` : ''}
+        <p class="q">${net && net.mode !== 'solo' ? 'Friends in your game who come in here show up on the board.' : 'Host or join a game from the menu and meet your friends here: you see each other\'s catches on this board.'}</p></section>`;
+      if (net && net.mode !== 'solo') {
+        const v = currentVoyage();
+        body += `<section><h3>A voyage together</h3><p class="q">${v ? `Set: ${esc(v.n)}, ${kmText(Math.hypot(v.x - player.position.x, v.z - player.position.z))} ${bearingWord(player.position.x, player.position.z, v.x, v.z)}.` : 'No voyage set.'} ${net.mode === 'host' ? 'Mark where you all sail next: everyone sees it on the compass and the map.' : 'The host sets the voyage.'}</p>
+          ${net.mode === 'host' ? `<button data-act="voyage" data-to="waypoint">To my waypoint</button> <button data-act="voyage" data-to="rumour">To today's rumour</button> <button data-act="voyage" data-to="clear">Clear</button>` : ''}</section>`;
+      }
+    } else {
+      title = 'Elowen\'s chandlery';
+      const has = missions && missions.bucket;
+      body += `<section><h3>Bait bucket</h3><p class="q">A bucket of sea water with a lid. A small fish (up to 2.5 kg) caught on the rod stays alive in it for half a day: the aquarium jobs want them alive. Speared fish do not count.</p>
+        <button class="${has ? '' : 'go'}" data-act="bucket"${has ? ' disabled' : ''}>${has ? 'You have one' : `Buy for ${BUCKET_PRICE} coins`}</button></section>
+        ${lighthouseOil()}<section><h3>From the shelves</h3><p class="q">Lures and bait are sold at the market on Driftwood Key. Boat work is done at the shipwright's slip across the inlet. Elowen says the livewell from the shipwright keeps fish alive as long as you like.</p></section>`;
+    }
+    panel.innerHTML = `<div class="twt-head"><b>${esc(title)}</b><span>${esc(state.clockText())}</span><div class="twt-money">${state.g.money} coins</div><button class="twt-x" data-act="close">Esc</button></div>
+      <div class="twt-body">${body}</div>${note ? `<div class="twt-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
+  }
+
+  // ───────────────────────── co-op: who is at the tavern, their best fish, the shared voyage ─────────────────────────
+  let atTavern = false, voyage = null, pubSig = '', pubT = 0;
+  const lastPeerCatch = new Map();
+  function myBest() {
+    const best = state.g.stats && state.g.stats.best ? state.g.stats.best : {};
+    return Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, kg]) => [id.slice(0, 24), Math.round(kg * 10) / 10]);
+  }
+  const nameOf = (id) => { const sp = window.__tw?.life?.speciesById?.(id); return sp ? sp.name : id.charAt(0).toUpperCase() + id.slice(1); };
+  function meetRows() {
+    const rows = [];
+    const jobs = missions ? missions.data().done : 0;
+    rows.push({ me: true, name: 'You', at: atTavern, best: myBest().map(([id, kg]) => [speciesName(id), kg]), jobs });
+    if (net && net.mode !== 'solo') for (const p of net.peers()) {
+      const tw = p.p && p.p.tw; if (!tw || typeof tw !== 'object') continue;
+      const best = Array.isArray(tw.b) ? tw.b.filter((e) => Array.isArray(e) && typeof e[0] === 'string').slice(0, 3).map(([id, kg]) => [speciesName(id), clamp(+kg || 0, 0, 5000)]) : [];
+      rows.push({ me: false, name: String(p.name || 'Friend').slice(0, 16), at: !!tw.t, best, jobs: clamp(tw.j | 0, 0, 9999) });
+    }
+    return rows;
+  }
+  let SPN = null;
+  const speciesName = (id) => { if (!SPN) { SPN = new Map(); import('./sealife.js').then((m) => { for (const s of m.ALL_SPECIES) SPN.set(s.id, s.name); }).catch(() => {}); } return SPN.get(id) ?? nameOf(id); };
+  speciesName('');
+  function currentVoyage() {
+    if (!net || net.mode === 'solo') return null;
+    if (net.mode === 'host') return voyage;
+    const v = net.hostPresence()?.w?.town?.v;
+    return v && Number.isFinite(v.x) && Number.isFinite(v.z) ? { x: clamp(v.x, -9000, 9000), z: clamp(v.z, -9000, 9000), n: String(v.n || 'Voyage').slice(0, 24) } : null;
+  }
+  const catchQ = []; let catchN = 0;
+  state.on('catch', (item) => { if (!item) return; catchQ.push([++catchN, String(item.speciesId).slice(0, 24), Math.round(item.weight * 10) / 10]); if (catchQ.length > 3) catchQ.shift(); pubSig = ''; });
+  function coopTick(dt) {
+    if (!net || net.mode === 'solo') { voyMarks = NO_MARKS; return; }
+    pubT -= dt; if (pubT > 0) return; pubT = 0.5;
+    // where I am: at the tavern means on its terrace (or with its panel open)
+    const tv = L && L.spots.tavern && built ? Math.hypot(player.position.x - L.spots.tavern.x, player.position.z - L.spots.tavern.z) < 9 || open === 'tavern' : false;
+    atTavern = tv;
+    const me = { t: tv ? 1 : 0, b: myBest(), j: missions ? missions.data().done : 0, c: catchQ };
+    const sig = JSON.stringify(me);
+    if (sig !== pubSig) { pubSig = sig; net.setPresence({ tw: me }); }
+    if (net.mode === 'host' && sharedW) { const T = sharedW.town || (sharedW.town = {}); if (voyage) T.v = voyage; else delete T.v; }
+    // friends' catches finish co-op jobs
+    for (const p of net.peers()) {
+      const c = p.p && p.p.tw && p.p.tw.c; if (!Array.isArray(c)) continue;
+      const seen = lastPeerCatch.get(p.peer) ?? 0; let mx = seen;
+      for (const e of c) if (Array.isArray(e) && (e[0] | 0) > seen && typeof e[1] === 'string') { mx = Math.max(mx, e[0] | 0); if (seen > 0 && missions) missions.peerCatch(e[1], +e[2] || 0); }
+      if (!lastPeerCatch.has(p.peer)) mx = c.reduce((a, e) => Math.max(a, Array.isArray(e) ? e[0] | 0 : 0), 0) || 0.5;
+      lastPeerCatch.set(p.peer, mx);
+    }
+    // the voyage: on the compass and the map for everyone
+    const v = currentVoyage();
+    voyMarks = v ? [{ id: 'voyage', name: v.n, x: v.x, z: v.z, color: '#9fe3b4', range: 30000 }] : NO_MARKS;
+    if (v) addMapMark('voyage', `Voyage: ${v.n}`, v.x, v.z, 'landmark'); else if (Array.isArray(world.mapPlaces)) { const i = world.mapPlaces.findIndex((m) => m.id === 'voyage'); if (i >= 0) world.mapPlaces.splice(i, 1); }
+  }
+  const NO_MARKS = [];
+  let voyMarks = NO_MARKS;
+  if (compass && typeof compass.addMarkers === 'function') compass.addMarkers(() => voyMarks);
+
+  // ───────────────────────── the telescope ─────────────────────────
+  const scopeUI = document.createElement('div'); scopeUI.className = 'twt-scope';
+  scopeUI.innerHTML = '<div class="ring"></div><div class="labels"></div><div class="info"></div><div class="help">Mouse or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> look · <kbd>Wheel</kbd> zoom · <kbd>E</kbd> or <kbd>Esc</kbd> step back</div>';
+  const scopeLabels = scopeUI.querySelector('.labels'), scopeInfo = scopeUI.querySelector('.info');
+  const scope = {
+    on: false, yaw: 0, pitch: -0.02, fov: 9, spotted: new Map(), look: new Map(), keys: new Set(), saveFov: 38, saveFar: 2000, saveStretch: 4.2, wasPaused: false,
+    enter() {
+      if (scope.on || !L || !L.look) return;
+      scope.on = true; scope.wasPaused = state.paused; state.paused = true;
+      scope.yaw = L.look.ry; scope.pitch = -0.03; scope.fov = 9;
+      scope.saveFov = camera.fov; scope.saveFar = camera.far; scope.saveStretch = world.viewStretch ?? 4.2;
+      world.viewStretch = 10;
+      document.body.appendChild(scopeUI); scope.keys.clear();
+    },
+    exit() {
+      if (!scope.on) return; scope.on = false; state.paused = scope.wasPaused;
+      camera.fov = scope.saveFov; camera.far = scope.saveFar; camera.updateProjectionMatrix(); world.viewStretch = scope.saveStretch;
+      scopeUI.remove();
+    },
+  };
+  window.addEventListener('keydown', (e) => {
+    if (!scope.on) return;
+    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) scope.exit(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { scope.keys.add(e.code); e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  window.addEventListener('keyup', (e) => scope.keys.delete(e.code));
+  scopeUI.addEventListener('mousemove', (e) => { if (!scope.on) return; const k = scope.fov / 38 * 0.004; scope.yaw -= e.movementX * k; scope.pitch = clamp(scope.pitch - e.movementY * k, -0.35, 0.25); });
+  scopeUI.addEventListener('wheel', (e) => { if (!scope.on) return; scope.fov = clamp(scope.fov * (e.deltaY > 0 ? 1.15 : 1 / 1.15), 2.5, 24); e.preventDefault(); }, { passive: false });
+  for (const ev of ['pointerdown', 'mousedown', 'click', 'contextmenu']) scopeUI.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
+  if (cam && typeof cam.update === 'function') {   // the telescope takes the camera after the normal camera has run
+    const camUpdate = cam.update; cam.update = (dt) => { camUpdate(dt); if (scope.on) applyScope(dt); };
+  }
+  const _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _ndc = new THREE.Vector3();
+  function applyScope(dt) {
+    const k = dt * scope.fov / 38 * 1.6;
+    if (scope.keys.has('KeyA') || scope.keys.has('ArrowLeft')) scope.yaw += k; if (scope.keys.has('KeyD') || scope.keys.has('ArrowRight')) scope.yaw -= k;
+    if (scope.keys.has('KeyW') || scope.keys.has('ArrowUp')) scope.pitch = clamp(scope.pitch + k, -0.35, 0.25); if (scope.keys.has('KeyS') || scope.keys.has('ArrowDown')) scope.pitch = clamp(scope.pitch - k, -0.35, 0.25);
+    const T = L.look.tel;
+    camera.position.set(T.x, T.y + 1.45, T.z);
+    _fwd.set(Math.sin(scope.yaw) * Math.cos(scope.pitch), Math.sin(scope.pitch), Math.cos(scope.yaw) * Math.cos(scope.pitch));
+    camera.lookAt(_to.copy(camera.position).add(_fwd));
+    if (Math.abs(camera.fov - scope.fov) > 0.01 || camera.far < 9000) { camera.fov = scope.fov; camera.far = 12000; camera.updateProjectionMatrix(); }
+  }
+  // what the telescope can pick out, refreshed a few times a second
+  function scopeTargets() {
+    const T = L.look.tel, out = [];
+    for (const R of sailState) out.push({ id: 'sail-' + R.s.name, x: R.x, z: R.z, y: 6, range: 9000, name: `${R.s.name}, bound for ${ISLANDS.find((I) => I.id === R.bound)?.name ?? 'somewhere'}`, kind: 'sail' });
+    if (extra.landmarks) for (const Lm of extra.landmarks) out.push({ id: 'lm-' + Lm.id, x: Lm.x, z: Lm.z, y: Lm.surface ? 8 : 0, range: Lm.surface ? 9000 : 4500, name: Lm.surface ? Lm.name : `Birds and pale water: ${Lm.name}?`, kind: 'landmark', keep: true });
+    for (const bb of BAIT_SITES.baitball || []) if (Number.isFinite(bb.x)) out.push({ id: 'bait-' + Math.round(bb.x / 50) + '-' + Math.round(bb.z / 50), x: bb.x, z: bb.z, y: 4, range: 6000, name: 'Birds diving: a bait ball', kind: 'bait' });
+    for (const I of ISLANDS) if (I.id !== 'cliffs') out.push({ id: 'isle-' + I.id, x: I.x, z: I.z, y: 20, range: 9000, name: I.name, kind: 'island' });
+    // weather: sample the sky around the lookout for squalls, storms and fog banks
+    const W = get('weather');
+    if (W && typeof W.at === 'function') for (let k = 0; k < 16; k++) for (const d of [2500, 5000]) {
+      const a = k / 16 * TAU, x = T.x + Math.sin(a) * d, z = T.z + Math.cos(a) * d, w = W.at(x, z);
+      if (w && (w.sigma > 0.4 || w.fog > 0.5)) { out.push({ id: `wx-${k}-${d}`, x, z, y: 300, range: 9000, name: w.fog > 0.5 ? 'A fog bank' : w.sigma > 0.7 ? 'A storm front' : 'A squall line', kind: 'weather' }); break; }
+    }
+    return out;
+  }
+  let scopeT = 0, targets = [];
+  const labelEls = new Map();
+  function scopeTick(dt) {
+    if (!scope.on) return;
+    scopeT -= dt;
+    if (scopeT <= 0) { scopeT = 0.25; targets = scopeTargets(); }
+    const T = L.look.tel, cx = T.x, cz = T.z, seenNow = new Set();
+    camera.getWorldDirection(_fwd);
+    const half = (scope.fov * Math.PI / 180) * 0.5 * Math.max(1, camera.aspect) * 0.9;
+    for (const g of targets) {
+      const dx = g.x - cx, dz = g.z - cz, d = Math.hypot(dx, dz); if (d > g.range || d < 40) continue;
+      _to.set(dx, g.y - (T.y + 1.45), dz).normalize();
+      const ang = Math.acos(clamp(_to.dot(_fwd), -1, 1)); if (ang > half) continue;
+      seenNow.add(g.id);
+      const tl = (scope.look.get(g.id) ?? 0) + dt; scope.look.set(g.id, tl);
+      if (tl > 0.7 && !scope.spotted.has(g.id) && g.kind !== 'island') {
+        scope.spotted.set(g.id, { ...g, day: state.g.day });
+        const hh = state.clockText().split(', ')[1];
+        addMapMark('scope-' + g.id, g.kind === 'sail' ? `Sail: ${g.name.split(',')[0]} (${hh})` : g.kind === 'bait' ? `Bait ball (${hh})` : g.kind === 'weather' ? `${g.name} (${hh})` : g.name, g.x, g.z);
+        if (g.keep) { const Td = TD(); if (!Td.seen.some((s) => s[0] === g.id)) Td.seen.push([g.id, Math.round(g.x), Math.round(g.z), g.name]); }
+        say(`Spotted: <b>${esc(g.name)}</b><span>${kmText(d)} to the ${bearingWord(cx, cz, g.x, g.z)}. Marked on your map.</span>`);
+      }
+      // a label on screen
+      let el = labelEls.get(g.id); if (!el) { el = document.createElement('div'); el.className = 'lb'; scopeLabels.appendChild(el); labelEls.set(g.id, el); }
+      _ndc.set(g.x, g.y, g.z).project(camera);
+      el.style.transform = `translate(${((_ndc.x + 1) / 2 * innerWidth).toFixed(0)}px, ${((1 - _ndc.y) / 2 * innerHeight).toFixed(0)}px)`;
+      const txt = `${scope.spotted.has(g.id) || g.kind === 'island' ? g.name : 'Something out there'} · ${kmText(d)}`;
+      if (el.textContent !== txt) el.textContent = txt;
+      el.style.display = '';
+    }
+    for (const [id, el] of labelEls) if (!seenNow.has(id)) el.style.display = 'none';
+    const hd = Math.round(((Math.atan2(_fwd.x, -_fwd.z) * 180 / Math.PI) + 360) % 360);
+    scopeInfo.textContent = `Bearing ${String(hd).padStart(3, '0')}° · zoom ${(38 / scope.fov).toFixed(1)}x · ${scope.spotted.size} spotted`;
+  }
+
+  // ───────────────────────── toast ─────────────────────────
+  const toastEl = document.createElement('div'); toastEl.className = 'twt-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl);
+  let toastTimer = 0;
+  function say(html) { toastEl.innerHTML = html; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4800); }
+
+  // ───────────────────────── per frame ─────────────────────────
+  let its = null, dist = Infinity, t0 = 0;
+  const stats = { tris: 0, built: false, folk: 0 };
+  function update(dt, t = t0 + dt) {
+    t0 = t;
+    const f = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
+    dist = Math.hypot(f.x - GULL.x, f.z - GULL.z);
+    if (!built && !building && dist < LOAD_R) { if (!L) L = computeLayout(); startBuild(); }
+    if (building) stepBuild(5);
+    if (built && !its) its = addTownInteractables();
+    if (built && dist > UNLOAD_R) disposeTown();
+    if (built) {
+      const camD = Math.hypot(camera.position.x - L.centre.x, camera.position.z - L.centre.z);
+      built.grp.visible = camD < 1500 || scope.on;
+      if (built.grp.visible) for (const g of built.gulls) g(dt, t);
+      if (!state.paused || scope.on) updateFolk(state.paused ? 0 : dt, t);
+      updateLights();
+    }
+    updateSails(t);
+    sailIM.visible = true;
+    scopeTick(dt);
+    coopTick(dt);
+    if (open === 'tavern' && net && net.mode !== 'solo') { tavernRefresh -= dt; if (tavernRefresh <= 0) { tavernRefresh = 1; render(); } }
+    stats.built = !!built; stats.tris = built ? built.tris : 0; stats.folk = folk.filter((F) => F.on && !F.inside).length;
+  }
+  let tavernRefresh = 0;
+  if (Array.isArray(world.mapPlaces) || true) setTimeout(restoreMarks, 500);
+
+  return {
+    update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
+    get layout() { return L; }, get built() { return !!built; }, get isOpen() { return !!open || scope.on; },
+    get sails() { return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
+    get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
+    computeLayout: () => (L = computeLayout()), scopeTargets: () => (L ? scopeTargets() : []),
+  };
+}
+
+// where the legends live, for the rumour's map mark (rarity.js PLACES and zones)
+const LEGEND_PLACE = { brassjaw: { x: 3250, z: -3240 }, palerider: { x: 700, z: 5000 }, moonfish: { x: 600, z: 6900 }, oldthunder: { x: NaN, z: NaN }, kelpking: { x: -4300, z: -1600 } };
+const STORY_HOOKS = {
+  steamer: { x: 2870, z: -3090, text: 'The steamer Corrib was bound here when she sank, with a strongbox for the Gullhaven bank in her forepeak. The bank never got it. She lies in the wreck field to the east.' },
+  galleon: { x: 3250, z: -3240, text: 'A treasure galleon struck a bank on no chart and went down in the wreck field. The master locked the silver in his cabin. Something big lives in her hold now, and comes out after dark.' },
+  schooner: { x: 3040, z: -3450, text: 'Smugglers ran casks in past the old wrecks at night, in my grandfather\'s day. Their schooner never left the wreck field. Do not open the box behind the boards, they used to say.' },
+  sub: { x: NaN, z: NaN, text: 'A submarine went down on the lip of the trench, bow up. The crew got out. Their depth gauge lied, they say, not the sea.' },
+};
+
+function injectCss() {
+  if (document.getElementById('twt-css')) return;
+  const s = document.createElement('style'); s.id = 'twt-css';
+  s.textContent = `
+.twt-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.4 system-ui,sans-serif;color:#eaf7ff;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.twt-panel{width:min(620px,100%);max-height:min(680px,100%);display:flex;flex-direction:column;background:rgba(30,20,14,.93);border:1px solid rgba(255,220,170,.22);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
+.twt-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid rgba(255,220,170,.15)}.twt-head b{font-size:16px;color:#ffe2b0}.twt-head span{color:#d8c4a8;font-size:12.5px;flex:1}
+.twt-money{color:#ffd27a;font-weight:600}.twt-body{padding:6px 14px 12px;overflow:auto}
+.twt-body section{padding:10px 0;border-bottom:1px solid rgba(255,220,170,.1)}.twt-body h3{margin:0 0 6px;font-size:14px;color:#ffd27a}
+.twt-body blockquote{margin:6px 0 10px;padding:8px 12px;border-left:3px solid #ffd27a;background:rgba(255,220,170,.07);font-style:italic;color:#fff3df}
+.twt-body .q{color:#d8c4a8;margin:4px 0 8px}.twt-body table{width:100%;border-collapse:collapse;font-size:12.5px}.twt-body th{text-align:left;color:#d8c4a8;font-weight:500}
+.twt-body td,.twt-body th{padding:4px 6px;border-bottom:1px solid rgba(255,220,170,.08)}.twt-body tr.me td{color:#ffe2b0}
+.twt-panel button{font:inherit;color:#fff3df;background:rgba(255,220,170,.12);border:1px solid rgba(255,220,170,.25);border-radius:8px;padding:6px 11px;cursor:pointer}
+.twt-panel button.go{background:#ffd27a;color:#2a1c00;border-color:#ffd27a;font-weight:600}.twt-panel button[disabled]{opacity:.5;cursor:default}
+.twt-panel button:focus-visible{outline:2px solid #ffd27a;outline-offset:1px}.twt-x{padding:4px 9px!important;font-size:12px}
+.twt-note{padding:9px 14px;border-top:1px solid rgba(255,220,170,.12);color:#cfe9d8}.twt-note.bad{color:#ffb4a0}
+.twt-toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translate(-50%,10px);background:rgba(8,30,46,.9);color:#eaf7ff;padding:10px 16px;border-radius:10px;
+  font:14px/1.35 system-ui,sans-serif;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;text-align:center;max-width:min(560px,calc(100vw - 32px));z-index:22}
+.twt-toast.show{opacity:1;transform:translate(-50%,0)}.twt-toast b{color:#ffd27a}.twt-toast span{display:block;color:#cfe3ef;font-size:13px;margin-top:2px}
+.twt-scope{position:fixed;inset:0;z-index:40;cursor:crosshair;font:12.5px system-ui,sans-serif;color:#eaf7ff}
+.twt-scope .ring{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 0,rgba(0,0,0,0) min(44vw,44vh),rgba(0,0,0,.94) calc(min(44vw,44vh) + 2px));pointer-events:none}
+.twt-scope .ring::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:1px solid rgba(255,255,255,.4);border-radius:50%}
+.twt-scope .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}.twt-scope .lb{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;margin:-26px 0 0 8px;background:rgba(8,30,46,.7);border-radius:6px;color:#ffe7b0}
+.twt-scope .info{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,30,46,.7);padding:5px 12px;border-radius:8px}
+.twt-scope .help{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(8,30,46,.7);padding:6px 12px;border-radius:8px;color:#a9cbe0;white-space:nowrap}
+.twt-scope kbd{background:rgba(255,255,255,.14);color:#eaf7ff;border-radius:4px;padding:1px 5px;font:inherit;margin:0 1px}
+`;
+  document.head.appendChild(s);
+}

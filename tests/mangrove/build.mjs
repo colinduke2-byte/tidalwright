@@ -1,0 +1,23 @@
+// Builds the Tangle Isles in node and prints the forest numbers: node tests/mangrove/build.mjs
+import { register } from 'node:module';
+register('../ship/hooks.mjs', import.meta.url);
+const THREE = await import('three');
+const { makeToonMaterial } = await import('../../shared.js');
+const shore = await import('../../shore.js');
+const { ISLANDS } = await import('../../atlas.js');
+const M = await import('../../islands/mangrove.js');
+const { REG } = await import('../../mangroves.js');
+const { mulberry } = await import('../../islands/common.js');
+const I = ISLANDS.find((i) => i.id === 'mangrove');
+const t0 = performance.now();
+const it = M.build(I, { groundAt: () => -5, makeToonMaterial, THREE, rng: mulberry(I.seed * 7919 + 13), shore, budget: { ms: 6 } });
+let s, chunks = 0, worst = 0;
+do { const c0 = performance.now(); s = it.next(); const c = performance.now() - c0; worst = Math.max(worst, c); chunks++; } while (!s.done);
+const res = s.value, F = [...REG.forests][0];
+console.log('build', Math.round(performance.now() - t0), 'ms in', chunks, 'chunks, worst chunk', worst.toFixed(1), 'ms');
+console.log('forest', JSON.stringify(F.stats));
+let tris = 0, calls = 0; const by = {};
+res.group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); tris += n; calls++; const k = o.name || o.type; by[k] = by[k] || [0, 0]; by[k][0]++; by[k][1] += n; });
+console.log('near group: meshes', calls, 'triangles', Math.round(tris));
+for (const [k, v] of Object.entries(by).sort((a, b) => b[1][1] - a[1][1]).slice(0, 14)) console.log('  ', k.padEnd(28), v[0], Math.round(v[1]));
+console.log('obstacles', res.obstacles.length, 'landmarks', res.landmarks.map((l) => l.name).join(', '));

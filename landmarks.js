@@ -1,0 +1,1168 @@
+// Tidewright sea landmarks (Phase 4, agent J): hand-made places out on the open sea between the islands, so that on any
+// voyage there is something in sight or close by within a few minutes.
+//
+//   withLandmarks()                      call BEFORE createWorld: adds the banks, shoals, the blue hole and the whirlpool
+//                                        funnel to the seabed through terrain.addGroundMod (groundAt and the tiles include them)
+//   createLandmarks({ scene, world, state, player, ocean, camera, boat }) -> api
+//     api.update(dt, t, focus)           streams places near the focus (built over frames, disposed when far) and keeps the
+//                                        cheap far versions of the surface landmarks visible a few km off
+//     api.places                         [{ id, name, x, z, kind, surface, note, found, rumoured, hint }] for the journal and map
+//     api.mapPlaces()                    places for map.js: found ones by name, rumoured ones as "Rumoured: ..."
+//     api.lifeSpots()                    where animals gather (pelagic.js reads it): [{ id, x, y, z, r, life: {...} }]
+//     api.collide(p, r) -> bool          push a sphere out of landmark rock and props (chain into player.collide)
+//     api.solidAt(x, y, z) -> bool       for the camera (chain into cam.solidAt)
+//     api.boatGround(x, z) -> number|null  rock and floating things the boat must not sail through (chain into the boat's groundAt)
+//     api.onFind(fn), api.isFound(id), api.buildNow(x, z, r), api.stats, api.darkness
+//
+// Story: each place has a short plain story shown when found and kept in the journal. Some underwater places are only
+// rumoured: on charts bought at the market (charts.js `rumours`) or in notes found at other landmarks. Found places and
+// pickups are saved in state.g.found ('lm:<id>' and the pickup ids), like discoveries.js.
+// Cost: one or two draw calls per built place (P.Batch merges every prop), one per far version; nothing per frame allocates.
+import * as THREE from 'three';
+import { SHARED, makeToonMaterial } from './shared.js';
+import * as TERRAIN from './terrain.js';
+import { CHARTS } from './charts.js';
+import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, smin, ssub, rockMaterial } from './poi-sdf.js';
+import * as P from './poi-props.js';
+import { traceLines, swashMesh, runToEnd } from './shore.js';
+import { resample } from './islands/common.js';
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const fbm2 = (x, z) => (TERRAIN.fbm ? TERRAIN.fbm(x, z, 2) : 0);
+
+// Treasure (bag items; prices in catch.js LOOT_PRICES as 'loot-<key>').
+export const LOOT = {
+  ventore:    { name: 'Chimney ore', weight: 1.4, length: 0.22 },
+  ambergris:  { name: 'Ambergris', weight: 0.9, length: 0.2 },
+  seaglass:   { name: 'Sea glass', weight: 0.05, length: 0.04 },
+  blackpearl: { name: 'Black pearl', weight: 0.01, length: 0.012 },
+  giantpearl: { name: 'Giant pearl', weight: 0.08, length: 0.04 },
+  compass:    { name: 'Brass compass', weight: 0.5, length: 0.12 },
+  goblet:     { name: 'Silver goblet', weight: 0.4, length: 0.18 },
+  obsidian:   { name: 'Ember glass', weight: 0.6, length: 0.15 },
+};
+
+export const NOTES = {
+  'lm-log': { title: 'The keeper\'s log', text: 'Kestrel Light, last page. The bank is going and the second landing is under water at high tide. Two kilometres west of Driftwood Key the sea is pale green in a ring with a black eye in the middle. The fishermen call it the Blue Hole and will not anchor near it. I rowed over once and could not see the bottom.' },
+  'lm-bottle': { title: 'A note in the Drifter\'s net', text: 'If anyone finds this: the giant clams are on a sandbank a little over a kilometre north of the Mareth bell, bearing a touch east. Some are bigger than a man. I took one pearl and left the rest. Do the same. R.' },
+};
+
+// The places. x, z: centre; findR: how close to count as found (surface places from the boat, underwater ones in the water);
+// life: what gathers there (pelagic.js); rumour: { chart } or { note } that marks it on the map before it is found.
+export const LANDMARKS = [
+  { id: 'needle', name: 'The Needle', kind: 'stack', surface: true, x: -2700, z: -1150, findR: 220,
+    note: 'A lone pillar of rock 50 m out of deep water, white with the droppings of thousands of boobies. There is nowhere to land.',
+    life: { colony: 34, bait: 1, birds: 4 } },
+  { id: 'lighthouse', name: 'Kestrel Light', kind: 'lighthouse', surface: true, x: -150, z: 3300, findR: 240,
+    note: 'A lighthouse built on a sandbank the sea took back. It leans now, and the water comes up inside to the second landing.',
+    life: { bait: 1, turtles: 1, birds: 3 } },
+  { id: 'buoy', name: 'Mareth bell buoy', kind: 'buoy', surface: true, x: 900, z: 2050, findR: 140,
+    note: 'A rusty bell buoy over the Mareth Bank, where the sea floor rises from 55 m to 13. You hear the bell before you see it. Plankton gathers on the bank, and so does a whale shark.',
+    life: { whaleshark: 1, bait: 1, jelly: 6 } },
+  { id: 'raft', name: 'The Drifter', kind: 'raft', surface: true, x: 2900, z: 900, findR: 90,
+    note: 'Logs and old net bound together by the sea, carried round in a slow circle by the currents. Fish shelter under anything that floats, and the big fish follow them.',
+    life: { mahi: 6, bait: 1, perched: 5 } },
+  { id: 'breaker', name: 'White Horses', kind: 'reef', surface: true, x: 300, z: -2300, findR: 260,
+    note: 'A reef that breaks the surface in open water. A brig ran onto it at night long ago and threw her guns over the side to float free. They are still down there.',
+    life: { bait: 1, birds: 6, turtles: 1 }, rumour: { chart: 'wrecks', text: 'Surf in open water, west of the wreck field' } },
+  { id: 'steam', name: 'Smoke Water', kind: 'steam', surface: true, x: -3800, z: 200, findR: 280,
+    note: 'Steam rises off the sea here. Hot springs bubble up through a shallow bank: the same fire that built Emberpeak. Fish like the warm water.',
+    life: { bait: 2, birds: 4 }, rumour: { chart: 'kelp', text: 'Steam on the sea between the kelp and Emberpeak' } },
+  { id: 'whirlpool', name: 'The Turning', kind: 'whirlpool', surface: true, x: -1700, z: 700, findR: 160,
+    note: 'Where the tide pours over a bank it drains into a hole, and the sea turns in a slow circle. It pulls at boats and swimmers. Lost things end up at the bottom.',
+    life: { birds: 3 }, rumour: { chart: 'volcano', text: 'A place east of Emberpeak where the sea turns' } },
+  { id: 'crown', name: 'The Crown', kind: 'seamount', surface: false, x: 1600, z: 4100, findR: 90,
+    note: 'A sea mountain that rises from 60 m to within a few metres of the surface. Currents bring food up its sides: mantas queue at a cleaning station on top, and reef sharks patrol the crown.',
+    life: { sharks: 4, mantas: 3, jacks: 14, bait: 2, birds: 8, station: 1 }, rumour: { chart: 'mangrove', text: 'A sea mountain south of the mangroves, where birds dive' } },
+  { id: 'bluehole', name: 'The Blue Hole', kind: 'bluehole', surface: false, x: -1900, z: -500, findR: 45,
+    note: 'A round hole in a shallow bank, so deep the water turns from turquoise to black. The rim glows faintly, the bottom is cold and dark. There is a ledge at 38 m; below it, nothing anyone has seen.',
+    life: { bait: 1, jelly: 8, turtles: 1 }, rumour: { note: 'lm-log', text: 'A pale ring with a black eye, two kilometres west of Driftwood Key' } },
+  { id: 'fall', name: 'The Whale Fall', kind: 'whalefall', surface: false, x: 3800, z: 1700, findR: 40,
+    note: 'A whale died and sank onto this sandbank. Its bones feed a whole town of small things that live on nothing else: worms, crabs, hagfish. Birds rest on the water above.',
+    life: { bait: 1, resting: 9, grouper: 1 }, rumour: { chart: 'cays', text: 'Bones on a sandbank south of the cays' } },
+  { id: 'fans', name: 'The Fan Garden', kind: 'fans', surface: false, x: -3300, z: -2900, findR: 45,
+    note: 'Sea fans as tall as a person grow on this ledge, all turned the same way to catch the current. Turtles sleep among them.',
+    life: { turtles: 2, bait: 1, jelly: 4 }, rumour: { chart: 'cliffs', text: 'A garden of sea fans south-west of Gullhaven' } },
+  { id: 'vents', name: 'The Chimneys', kind: 'vents', surface: false, x: -1600, z: 5750, findR: 45, findDepth: 22,
+    note: 'On the lip of the trench, black water pours out of stone chimneys the vents built themselves. The water shimmers with heat, and white crabs and red-plumed tube worms crowd the chimney feet.',
+    life: { jelly: 5 }, rumour: { chart: 'trench', text: 'Smoke under the sea at the edge of the trench, west of Whalebone' } },
+  { id: 'clams', name: 'The Clam Bank', kind: 'clams', surface: false, x: 1500, z: 1000, findR: 40,
+    note: 'A sandbank of giant clams, some older than any town on the islands. Look, but leave them be.',
+    life: { bait: 1, turtles: 1 }, rumour: { note: 'lm-bottle', text: 'Giant clams north of the Mareth bell' } },
+];
+const BY_ID = Object.fromEntries(LANDMARKS.map((L) => [L.id, L]));
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Seabed: banks and holes, pure functions of position (terrain.addGroundMod)
+// ---------------------------------------------------------------------------------------------------------------------
+// blob: an elliptical patch that raises (or with cut: lowers) the floor toward `top`, flat inside `inner` of its radius.
+function blob(o) {
+  const rz = o.rz ?? o.rx, c = Math.cos(o.rot || 0), s = Math.sin(o.rot || 0), inner = o.inner ?? 0.3, ns = o.ns ?? 0.03, rough = o.rough || 0;
+  return { x: o.x, z: o.z, reach: Math.max(o.rx, rz), f(x, z, h) {
+    const dx = x - o.x, dz = z - o.z, u = (dx * c + dz * s) / o.rx, v = (-dx * s + dz * c) / rz, q = u * u + v * v;
+    if (q >= 1) return h;
+    const w = sstep(1, inner, Math.sqrt(q)), t = o.top + (rough ? rough * fbm2(x * ns + 11.3, z * ns - 4.7) : 0);
+    if (o.cut) return t < h ? h + (t - h) * w : h;
+    return t > h ? h + (t - h) * w : h;
+  } };
+}
+const at = (L, ox, oz) => ({ x: L.x + ox, z: L.z + oz });
+// the blue hole: the rim at r0 cut down to the ledge by r1, then the shaft from r2 to the floor by r3
+const HOLE = { r0: 34, r1: 29, ledge: -38, r2: 22, r3: 18.5, floor: -96 };
+const STEAM_VENTS = [[0, 0], [22, -14], [-18, 20], [9, 31]];
+const CROWN_PINS = [[20, -10, -4.5], [-26, 18, -5.5], [8, 34, -6], [-12, -30, -5]];
+const SHAPES = [];
+{
+  const B = BY_ID;
+  SHAPES.push(blob({ ...B.needle, rx: 240, top: -20, inner: 0.1, rough: 3 }));
+  SHAPES.push(blob({ ...B.lighthouse, rx: 260, top: -4.6, inner: 0.16, rough: 1.2, ns: 0.02 }));
+  SHAPES.push(blob({ ...B.buoy, rx: 210, top: -13, inner: 0.12, rough: 1.5 }));
+  SHAPES.push(blob({ ...B.breaker, rx: 250, rz: 140, rot: 0.5, top: -9, inner: 0.25, rough: 2 }));
+  SHAPES.push(blob({ ...B.breaker, rx: 80, rz: 10, rot: 0.5, top: 0.9, inner: 0.35, rough: 1.3, ns: 0.07 }));
+  SHAPES.push(blob({ ...B.steam, rx: 280, top: -6, inner: 0.18, rough: 1.5 }));
+  for (const [ox, oz] of STEAM_VENTS) SHAPES.push(blob({ ...at(B.steam, ox, oz), rx: 7, top: -8.5, inner: 0.2, cut: true }));
+  SHAPES.push(blob({ ...B.whirlpool, rx: 300, top: -14, inner: 0.3, rough: 1.5 }));
+  SHAPES.push(blob({ ...B.whirlpool, rx: 48, top: -36, inner: 0.15, cut: true }));
+  SHAPES.push(blob({ ...B.crown, rx: 520, top: -10, inner: 0.12, rough: 2.5, ns: 0.015 }));
+  for (const [ox, oz, t] of CROWN_PINS) SHAPES.push(blob({ ...at(B.crown, ox, oz), rx: 16, top: t, inner: 0.2, rough: 0.8, ns: 0.2 }));
+  SHAPES.push(blob({ ...B.bluehole, rx: 260, top: -6, inner: 0.25, rough: 1 }));
+  SHAPES.push(blob({ ...B.bluehole, rx: HOLE.r0, top: HOLE.ledge, inner: HOLE.r1 / HOLE.r0, cut: true }));
+  SHAPES.push(blob({ ...B.bluehole, rx: HOLE.r2, top: HOLE.floor, inner: HOLE.r3 / HOLE.r2, cut: true }));
+  SHAPES.push(blob({ ...B.fall, rx: 280, top: -27, inner: 0.15, rough: 1 }));
+  SHAPES.push(blob({ ...B.fans, rx: 260, rz: 180, rot: 1.1, top: -13, inner: 0.25, rough: 2 }));
+  SHAPES.push(blob({ ...B.vents, rx: 110, top: -40, inner: 0.3, rough: 2 }));
+  SHAPES.push(blob({ ...B.clams, rx: 220, top: -9, inner: 0.2, rough: 0.8 }));
+}
+function groundMod(x, z, h) {
+  for (let i = 0; i < SHAPES.length; i++) { const S = SHAPES[i]; if (Math.abs(x - S.x) < S.reach && Math.abs(z - S.z) < S.reach) h = S.f(x, z, h); }
+  return h;
+}
+// charts sold at the market mark the rumoured landmarks (charts.js chartBlurb mentions it)
+for (const L of LANDMARKS) if (L.rumour && L.rumour.chart) { const c = CHARTS.find((q) => q.id === L.rumour.chart); if (c) c.rumours = (c.rumours || 0) + 1; }
+let installed = false;
+/** Add the landmark banks to the seabed. Call once before createWorld (idempotent). */
+export function withLandmarks() {
+  if (installed) return true;
+  if (typeof TERRAIN.addGroundMod !== 'function') { console.info('Landmarks: terrain.addGroundMod is missing; the banks under the landmarks are skipped.'); return false; }
+  for (const S of SHAPES) TERRAIN.addGroundMod(S.f, { box: [S.x - S.reach, S.z - S.reach, S.x + S.reach, S.z + S.reach] });   // one mod per bank, so terrain.js can box-reject
+  installed = true; return true;
+}
+export { groundMod as landmarkGround };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Shared bits: colours, rods, perched birds, soft particles, sea fans
+// ---------------------------------------------------------------------------------------------------------------------
+const _c1 = new THREE.Color();
+function setMix(out, a, b, t) { _c1.copy(P.C(a)).lerp(P.C(b), clamp(t, 0, 1)); out[0] = _c1.r; out[1] = _c1.g; out[2] = _c1.b; }
+function floorBelow(solid, x, y, z, fallback, step = 0.15) {
+  for (let k = 0; k < 400; k++) { if (solid(x, y - k * step, z) < 0.02) return y - k * step; }
+  return fallback;
+}
+/** A cylinder (or any unit template) from point a to point b. */
+function rod(b, ax, ay, az, bx, by, bz, r, color, geo = P.cylG(), jitter = 0.08) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz);
+  b.add(geo, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, { ry: Math.atan2(dx, dz), rx: Math.atan2(Math.hypot(dx, dz), dy), order: 'YXZ', sx: r * 2, sy: L, sz: r * 2, color, jitter });
+}
+const ICO = new THREE.IcosahedronGeometry(0.5, 0), CONE5 = new THREE.ConeGeometry(0.5, 1, 5);
+/** A sitting seabird (booby or tern): white body, dark back, yellow bill. */
+function perchedBird(b, x, y, z, ry, s = 1, back = '#4a4a4c') {
+  const fx = Math.sin(ry), fz = Math.cos(ry);
+  b.add(ICO, x, y + 0.16 * s, z, { ry, sx: 0.26 * s, sy: 0.24 * s, sz: 0.46 * s, color: '#f1efe8', jitter: 0.04 });
+  b.add(ICO, x - fx * 0.04 * s, y + 0.24 * s, z - fz * 0.04 * s, { ry, sx: 0.24 * s, sy: 0.08 * s, sz: 0.4 * s, color: back, jitter: 0.05 });
+  b.add(ICO, x + fx * 0.22 * s, y + 0.34 * s, z + fz * 0.22 * s, { ry, sx: 0.15 * s, sy: 0.15 * s, sz: 0.16 * s, color: '#f4f2ec', jitter: 0.03 });
+  b.add(CONE5, x + fx * 0.33 * s, y + 0.33 * s, z + fz * 0.33 * s, { ry, rx: Math.PI / 2, order: 'YXZ', sx: 0.05 * s, sy: 0.14 * s, sz: 0.05 * s, color: '#d9b24a', jitter: 0 });
+}
+function setGlow(mesh, k) { const a = mesh.geometry.getAttribute('aGlow'); if (a) { a.array.fill(k); a.needsUpdate = true; } return mesh; }
+
+// Soft camera-facing particles (steam, smoke, spray, bubbles, swirling sand), animated entirely in the shader.
+// emit: flat [x, y, z, ...] origins; each particle loops: rise `rise` m over `life` s, spreading `spread`, drifting `drift`.
+const PART_VS = `
+attribute vec3 aOrigin; attribute vec2 aSeed;
+uniform float uTime, uLife, uRise, uS0, uS1, uSpread, uSwirl, uAlpha; uniform vec2 uDrift, uFade;
+varying vec2 vUv; varying float vA;
+void main() {
+  float life = fract(uTime / uLife + aSeed.x);
+  float ang = aSeed.y * 6.2832 + uSwirl * (uTime / uLife + aSeed.x);
+  float rad = uSpread * (0.25 + life) * (0.45 + 0.55 * fract(aSeed.y * 7.13));
+  vec3 p = aOrigin + vec3(cos(ang) * rad, uRise * life, sin(ang) * rad) + vec3(uDrift.x, 0.0, uDrift.y) * life * life;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  mv.xy += position.xy * mix(uS0, uS1, life) * (0.75 + 0.5 * fract(aSeed.y * 3.7));
+  vA = uAlpha * smoothstep(0.0, 0.15, life) * (1.0 - smoothstep(0.55, 1.0, life)) * (1.0 - smoothstep(uFade.x, uFade.y, -mv.z));
+  vUv = position.xy + 0.5;
+  gl_Position = projectionMatrix * mv;
+}`;
+const PART_FS = `
+uniform vec3 uCol; uniform float uAdd; varying vec2 vUv; varying float vA;
+void main() { float d = length(vUv - 0.5) * 2.0; float a = (1.0 - smoothstep(0.25, 1.0, d)) * vA; if (a < 0.003) discard;
+  gl_FragColor = uAdd > 0.5 ? vec4(uCol * a, 1.0) : vec4(uCol, a); }`;
+function particles(emit, perEmit, o) {
+  const n = (emit.length / 3) * perEmit, base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
+  g.index = base.index; g.setAttribute('position', base.getAttribute('position'));
+  const org = new Float32Array(n * 3), seed = new Float32Array(n * 2), rng = mulberry(o.seed ?? 7);
+  for (let i = 0; i < n; i++) { const e = (i % (emit.length / 3)) * 3; org[i * 3] = emit[e]; org[i * 3 + 1] = emit[e + 1]; org[i * 3 + 2] = emit[e + 2]; seed[i * 2] = rng(); seed[i * 2 + 1] = rng(); }
+  g.setAttribute('aOrigin', new THREE.InstancedBufferAttribute(org, 3)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 2));
+  g.instanceCount = n;
+  const add = !!o.additive;
+  const m = new THREE.ShaderMaterial({ vertexShader: PART_VS, fragmentShader: PART_FS, transparent: true, depthWrite: false, fog: false,
+    blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { uTime: { value: 0 }, uLife: { value: o.life ?? 8 }, uRise: { value: o.rise ?? 10 }, uS0: { value: o.size?.[0] ?? 1 }, uS1: { value: o.size?.[1] ?? 3 },
+      uSpread: { value: o.spread ?? 2 }, uSwirl: { value: o.swirl ?? 0 }, uAlpha: { value: o.alpha ?? 0.5 }, uDrift: { value: new THREE.Vector2(o.drift?.[0] ?? 0, o.drift?.[1] ?? 0) },
+      uFade: { value: new THREE.Vector2(o.fade?.[0] ?? 200, o.fade?.[1] ?? 400) }, uCol: { value: new THREE.Color(o.color ?? '#ffffff') }, uAdd: { value: add ? 1 : 0 } } });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = o.order ?? 7; mesh.name = o.name || 'lm-particles';
+  const col0 = new THREE.Color(o.color ?? '#ffffff');
+  mesh.userData.tick = (t) => { m.uniforms.uTime.value = t; if (o.nightDim) m.uniforms.uCol.value.copy(col0).multiplyScalar(1 - o.nightDim * SHARED.night.value); };
+  mesh.userData.tris = n * 2;
+  return mesh;
+}
+
+// Sea fans: flat lace fans that sway in the current (holes cut in the shader), double sided.
+let FAN_MAT = null;
+function fanMaterial() {
+  if (FAN_MAT) return FAN_MAT;
+  FAN_MAT = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'lm-fan', onShader(sh) {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFan;\nvarying vec2 vFan;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFan = aFan.xy;\ntransformed.z += sin(uTwT * 1.1 + aFan.z * 2.7 + transformed.x * 0.6) * 0.12 * aFan.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFan;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec2 q = vFan * vec2(26.0, 18.0); vec2 f = abs(fract(q + 0.5 * sin(q.yx * 0.7)) - 0.5); if (min(f.x, f.y) > 0.17 && vFan.y > 0.08) discard; }');
+  } });
+  return FAN_MAT;
+}
+class FanBatch {
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.fan = []; this.idx = []; }
+  /** A fan of radius r standing at (x, y, z), its face toward yaw ry. */
+  add(x, y, z, ry, r, color, rng) {
+    const c = P.C(color), cs = Math.cos(ry), sn = Math.sin(ry), base = this.pos.length / 3, SEG = 9, RINGS = 3, ph = rng() * 6;
+    const wob = [1, 0.8 + rng() * 0.4, 0.8 + rng() * 0.4, 0.85 + rng() * 0.3];
+    this.pos.push(x, y, z); this.nor.push(sn, 0, cs); this.col.push(c.r * 0.7, c.g * 0.7, c.b * 0.7); this.fan.push(0.5, 0, ph);
+    for (let k = 1; k <= RINGS; k++) for (let i = 0; i <= SEG; i++) {
+      const a = (i / SEG - 0.5) * Math.PI * 0.95, rr = r * k / RINGS * wob[k] * (1 - 0.12 * Math.abs(Math.sin(a * 3 + ph)));
+      const lx = Math.sin(a) * rr, ly = Math.cos(a) * rr * 1.1;
+      this.pos.push(x + lx * cs, y + ly, z - lx * sn); this.nor.push(sn, 0, cs);
+      const j = 0.85 + 0.3 * rng(); this.col.push(c.r * j, c.g * j, c.b * j); this.fan.push(i / SEG, k / RINGS, ph);
+    }
+    for (let i = 0; i < SEG; i++) this.idx.push(base, base + 1 + i, base + 2 + i);
+    for (let k = 1; k < RINGS; k++) for (let i = 0; i < SEG; i++) { const a0 = base + 1 + (k - 1) * (SEG + 1) + i, b0 = a0 + SEG + 1; this.idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
+  }
+  mesh() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setAttribute('aFan', new THREE.Float32BufferAttribute(this.fan, 3));
+    g.setIndex(this.idx); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, fanMaterial()); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = 'lm-fans';
+    return m;
+  }
+  get tris() { return this.idx.length / 3; }
+}
+const FAN_COLS = ['#8d4fb0', '#c4503f', '#d68a3a', '#b84a7c', '#d9c14f'];
+
+/** Solid from simple shapes (capsules, spheres, boxes). */
+function shapesSolid(caps, sph, boxes) {
+  if (!caps.length && !sph.length && !boxes.length) return null;
+  return (x, y, z) => {
+    let d = 1e9;
+    for (const c of caps) d = Math.min(d, sdCapsule(x, y, z, c.ax, c.ay, c.az, c.bx, c.by, c.bz, c.r));
+    for (const s of sph) d = Math.min(d, sdSphere(x, y, z, s.x, s.y, s.z, s.r));
+    for (const q of boxes) d = Math.min(d, sdBox(x, y, z, q.x, q.y, q.z, q.hx, q.hy, q.hz, q.ry || 0));
+    return d;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The builders. Each returns { L, R, yMin, yMax, build*(ctx) -> res, far?(ctx) -> Object3D, boatGround?(x, z) }.
+// res: { group, solid, lightAt, pickups, tris, tick?(dt, t), moving? }
+// Pickups: { id, x, y, z, label, kind: 'money'|'loot'|'chest'|'note', amount, loot, note, draw(batch) }
+// ---------------------------------------------------------------------------------------------------------------------
+function rockMesh(res) { const m = new THREE.Mesh(res.geometry, rockMaterial()); m.matrixAutoUpdate = false; m.updateMatrix(); m.receiveShadow = true; return m; }
+
+// ---- The Needle: a lone sea stack with a booby colony on its ledges
+function needle(L, env) {
+  const gy = env.G(L.x, L.z), topY = 33, lee = 2.2;
+  const rad = (y) => { const t = clamp((y - gy) / (topY - gy), 0, 1); let r = mix(10.5, 5.6, Math.pow(t, 0.7)); if (y > 1) { const f = (y / 4.3) % 1; r += 0.95 * f * f; } return r; };
+  const ledge = { x: L.x + Math.sin(lee) * rad(0) * 0.92, z: L.z + Math.cos(lee) * rad(0) * 0.92 };
+  const solid = (x, y, z) => {
+    const r = Math.hypot(x - L.x, z - L.z), n = 1.5 * fbm3(x * 0.13, y * 0.09, z * 0.13), top = topY + 2 * noise3(x * 0.1, 1.7, z * 0.1);
+    let d = -smin(-(r - rad(y) - n), top - y, 2.5);
+    return smin(d, sdBox(x, y, z, ledge.x, -0.1, ledge.z, 2.4, 0.55, 1.6, lee), 0.8);
+  };
+  const def = { L, R: 18, yMin: gy - 2, yMax: topY + 5, solid };
+  def.build = function* (ctx) {
+    const color = (x, y, z, nx, ny, nz, Lt, out) => {
+      const n = noise3(x * 0.3, y * 0.3, z * 0.3);
+      if (y > 1.6 && ny > 0.45) setMix(out, '#f3f1ea', '#d8d4c6', n + 0.5);                 // guano on every ledge
+      else if (y > 1.0) { setMix(out, '#8d8272', '#6b6358', (y % 4.3) / 4.3 + n * 0.3); if (n > 0.35 && y > 6) setMix(out, '#e8e4d8', '#c9c4b6', n); }   // strata, white streaks
+      else if (y > -0.9) setMix(out, '#34402e', '#283326', n + 0.5);                         // weed at the waterline
+      else { setMix(out, '#8f8c82', '#5f625e', n + 0.5 + sstep(-2, -14, y) * 0.5); if (n > 0.3) setMix(out, n > 0.45 ? '#b2557a' : '#cf8a46', '#6d5a66', 0.3); }
+    };
+    const res = yield* meshSDF({ sdf: solid, x0: L.x - 17, y0: gy - 1.5, z0: L.z - 17, x1: L.x + 17, y1: topY + 4.5, z1: L.z + 17, h: 1.0, color, clock: ctx.clock, decay: 0.88 });
+    const group = new THREE.Group(); group.add(rockMesh(res));
+    const b = new P.Batch(), rng = mulberry(101);
+    // the colony: birds on the up-facing rock above the spray line
+    const pa = res.geometry.getAttribute('position'), na = res.geometry.getAttribute('normal');
+    let birds = 0;
+    for (let i = 0; i < pa.count && birds < 150; i += 1 + ((rng() * 5) | 0)) {
+      if (na.getY(i) < 0.75 || pa.getY(i) < 3) continue;
+      perchedBird(b, pa.getX(i), pa.getY(i) - 0.05, pa.getZ(i), rng() * TAU, 0.9 + rng() * 0.3); birds++;
+      if ((birds & 15) === 15 && ctx.clock.over()) yield;
+    }
+    for (let k = 0; k < 16; k++) { const a = rng() * TAU, r = 12 + rng() * 9, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; P.rocks(b, x, env.G(x, z) - 0.3, z, 2 + rng() * 2.5, rng, '#7d7a70'); if (rng() < 0.6) P.coral(b, x + 1, env.G(x + 1, z) - 0.1, z, 0.8, rng); }
+    if (ctx.clock.over()) yield;
+    group.add(yield* b.meshGen(res.lightAt, ctx.clock));
+    const ly = floorBelow(solid, ledge.x, 2.5, ledge.z, 0.45);
+    const pickups = [{ id: 'nd-tin', x: ledge.x, y: ly, z: ledge.z, kind: 'money', amount: 40, label: 'pick up the old tin',
+      draw: (q) => { q.add(P.boxG(), ledge.x, ly + 0.09, ledge.z, { ry: 0.4, sx: 0.3, sy: 0.16, sz: 0.22, color: '#7b5a3a' }); q.add(P.boxG(), ledge.x, ly + 0.18, ledge.z, { ry: 0.4, sx: 0.32, sy: 0.03, sz: 0.24, color: '#5d4a36' }); } }];
+    return { group, solid, lightAt: res.lightAt, pickups, tris: res.tris + b.tris };
+  };
+  def.far = () => {
+    const b = new P.Batch(), pts = [];
+    for (let k = 0; k <= 8; k++) { const y = mix(-2, topY, k / 8); pts.push(new THREE.Vector2(rad(y) + 0.6, y)); }
+    pts.push(new THREE.Vector2(0.01, topY + 1.2));
+    const g = new THREE.LatheGeometry(pts, 9);
+    b.add(g, L.x, 0, L.z, { color: '#857b6c', jitter: 0.1 });
+    b.add(P.coneG(), L.x, topY + 0.3, L.z, { sx: rad(topY) * 2.2, sy: 2.2, sz: rad(topY) * 2.2, color: '#f0eee6', jitter: 0 });
+    g.dispose();
+    return b.mesh();
+  };
+  def.boatGround = (x, z) => (Math.abs(x - L.x) < 14 && Math.abs(z - L.z) < 14 && Math.hypot(x - L.x, z - L.z) < rad(0) + 1.4 ? 3 : null);
+  return def;
+}
+
+// ---- Kestrel Light: a leaning, half-drowned lighthouse; swim in at the door and up to the landing
+function lighthouse(L, env) {
+  const tb = 0.9, tilt = 0.12, H = 24, B = { x: L.x, y: -7, z: L.z };
+  const ax = { x: Math.sin(tb) * Math.sin(tilt), y: Math.cos(tilt), z: Math.cos(tb) * Math.sin(tilt) };
+  const Rout = (s) => 3.7 - 0.04 * s, WALL = 0.95;
+  const AP = (s) => ({ x: B.x + ax.x * s, y: B.y + ax.y * s, z: B.z + ax.z * s });
+  const doorDir = 0.4, dd = { x: Math.sin(doorDir), z: Math.cos(doorDir) }, door = AP(3.4);
+  const sLand = (0.3 - B.y) / ax.y, side = { x: -dd.x, z: -dd.z };
+  const local = (x, y, z) => { const dx = x - B.x, dy = y - B.y, dz = z - B.z, s = dx * ax.x + dy * ax.y + dz * ax.z; const rx = dx - ax.x * s, ry = dy - ax.y * s, rz = dz - ax.z * s; return { s, rr: Math.hypot(rx, ry, rz), rx, rz }; };
+  const wins = [[9, 2.2], [13.5, 4.0], [17, 0.9], [11, 5.3]];
+  const solid = (x, y, z) => {
+    const q = local(x, y, z), Ro = Rout(q.s);
+    let d = Math.max(q.rr - Ro, Ro - WALL - q.rr, -q.s, q.s - H);
+    d += 0.12 * noise3(x * 0.8, y * 0.8, z * 0.8) * sstep(4, 0, Math.abs(q.s - 12));
+    // the landing: half a floor just above the water inside
+    const land = Math.max(q.rr - (Ro - 0.6), Math.abs(q.s - sLand) - 0.22, -(q.rx * side.x + q.rz * side.z) - 0.6);
+    d = Math.min(d, land);
+    let cut = sdCapsule(x, y, z, door.x - dd.x * 1.5, door.y, door.z - dd.z * 1.5, door.x + dd.x * 5, door.y, door.z + dd.z * 5, 1.05);
+    cut = Math.min(cut, sdBox(x, y, z, door.x + dd.x * 3, door.y - 0.9, door.z + dd.z * 3, 0.95, 0.9, 2.2, doorDir));
+    for (const [s, a] of wins) { const c = AP(s); cut = Math.min(cut, sdCapsule(x, y, z, c.x, c.y - 0.35, c.z, c.x + Math.sin(a) * 5, c.y - 0.35, c.z + Math.cos(a) * 5, 0.45)); }
+    return ssub(d, cut, 0.3);
+  };
+  const T = AP(H);
+  const def = { L, R: 9 + H * Math.sin(tilt), yMin: B.y - 1, yMax: T.y + 6, solid };
+  def.build = function* (ctx) {
+    const color = (x, y, z, nx, ny, nz, Lt, out) => {
+      const q = local(x, y, z), n = noise3(x * 0.5, y * 0.5, z * 0.5), inner = q.rr < Rout(q.s) - WALL * 0.5;
+      if (inner) { setMix(out, '#8f8b80', '#6c6a63', n + 0.5); if (y < 0.2) setMix(out, '#4f5a50', '#3c463e', n + 0.5); return; }
+      if (y < -0.6) { setMix(out, '#6f7d6a', '#4f5c4c', n + 0.5); if (n > 0.3) setMix(out, '#c58a5a', '#9b6b88', n); return; }
+      if (y < 0.9) { setMix(out, '#38422f', '#2b3426', n + 0.5); return; }
+      const band = q.s > 15.2 && q.s < 18.6;
+      setMix(out, band ? '#a8463a' : '#e9e4d8', band ? '#8c3a31' : '#cfc8b8', n + 0.5);
+      if (sstep(0.15, 0.5, noise3(x * 2.2, y * 0.25, z * 2.2)) > 0.5) setMix(out, '#9a6a44', '#c9b59a', 0.35);   // rust streaks
+    };
+    const x0 = Math.min(B.x, T.x) - 5.5, x1 = Math.max(B.x, T.x) + 5.5, z0 = Math.min(B.z, T.z) - 5.5, z1 = Math.max(B.z, T.z) + 5.5;
+    const res = yield* meshSDF({ sdf: solid, x0, y0: -6.2, z0, x1, y1: T.y + 0.6, z1, h: 0.42, color, clock: ctx.clock, decay: 0.86 });
+    const group = new THREE.Group(); group.add(rockMesh(res));
+    const b = new P.Batch(), rng = mulberry(202), o = { ry: tb, rx: tilt, order: 'YXZ' };
+    const put = (s, g, sx, sy, sz, color, j = 0.06) => { const p = AP(s); b.add(g, p.x, p.y, p.z, { ...o, sx, sy, sz, color, jitter: j }); };
+    put(H + 0.15, P.cylG(), 9.4, 0.3, 9.4, '#4a4b4c');                         // gallery floor
+    put(H + 1.5, P.cylG(), 4.4, 2.6, 4.4, '#253a44', 0.02);                    // lamp room glass
+    put(H + 3.4, P.coneG(), 5.6, 1.9, 5.6, '#8f3a2e');                         // roof
+    put(H + 4.5, P.sphG(), 0.6, 0.6, 0.6, '#5b5a55');
+    put(H + 1.1, P.sphG(), 1.1, 1.3, 1.1, '#c8a45a', 0.02);                    // the dead lamp
+    for (let k = 0; k < 8; k++) {   // glazing bars and railing posts
+      const a = k / 8 * TAU, ca = Math.cos(a), sa = Math.sin(a), side1 = { x: Math.cos(tb), z: -Math.sin(tb) }, fwd = { x: Math.sin(tb), z: Math.cos(tb) };
+      const off = (r, s) => { const p = AP(s), u = ca * r, v = sa * r; return { x: p.x + side1.x * u + fwd.x * v * Math.cos(tilt), y: p.y - v * Math.sin(tilt), z: p.z + side1.z * u + fwd.z * v * Math.cos(tilt) }; };
+      let p = off(2.2, H + 1.5); b.add(P.boxG(), p.x, p.y, p.z, { ...o, sx: 0.12, sy: 2.6, sz: 0.12, color: '#3a3b3c' });
+      for (let j = 0; j < 2; j++) { p = off(4.5, H + 0.8); const a2 = a + j * TAU / 16, u2 = Math.cos(a2) * 4.5, v2 = Math.sin(a2) * 4.5, pp = AP(H + 0.8);
+        b.add(P.boxG(), pp.x + side1.x * u2 + fwd.x * v2, pp.y - v2 * Math.sin(tilt), pp.z + side1.z * u2 + fwd.z * v2, { ...o, sx: 0.08, sy: 1.1, sz: 0.08, color: '#3a3b3c' }); }
+    }
+    // stairs that broke off inside, above the landing
+    for (let k = 0; k < 7; k++) { const s = sLand + 1.2 + k * 0.9, a = k * 0.9, p = AP(s), r = Rout(s) - 1.3; b.add(P.boxG(), p.x + Math.sin(a) * r, p.y, p.z + Math.cos(a) * r, { ry: a, sx: 1.1, sy: 0.22, sz: 0.6, color: '#8d897e' }); }
+    // fallen stones and a bit of coral around the base
+    for (let k = 0; k < 26; k++) { const a = rng() * TAU, r = 5 + rng() * 14, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, gy = env.G(x, z);
+      b.add(P.boxG(), x, gy + 0.2, z, { ry: rng() * 3, rx: (rng() - 0.5) * 0.6, sx: 0.8 + rng() * 0.6, sy: 0.4 + rng() * 0.3, sz: 0.5 + rng() * 0.4, color: rng() < 0.3 ? '#a8463a' : '#c9c3b4' });
+      if (rng() < 0.4) P.coral(b, x + 0.6, gy, z, 0.6, rng); }
+    { const x = L.x - 7, z = L.z + 9; P.anchor(b, x, env.G(x, z), z, 1.3, 0.9); }
+    if (ctx.clock.over()) yield;
+    group.add(yield* b.meshGen(res.lightAt, ctx.clock));
+    const pl = AP(sLand), lx = pl.x + side.x * 1.6, lz = pl.z + side.z * 1.6, lyy = floorBelow(solid, lx, 1.2, lz, 0.5);
+    const gx = L.x + 6.5, gz = L.z - 3, gyy = env.G(gx, gz);
+    const pickups = [
+      { id: 'lm-log', x: lx, y: lyy, z: lz, kind: 'note', note: 'lm-log', label: 'read the keeper\'s log', draw: (q) => { q.add(P.boxG(), lx, lyy + 0.05, lz, { ry: 0.7, sx: 0.32, sy: 0.08, sz: 0.24, color: '#5a3b26' }); q.add(P.boxG(), lx, lyy + 0.1, lz, { ry: 0.7, sx: 0.28, sy: 0.02, sz: 0.2, color: '#e6dcc2' }); } },
+      { id: 'lh-glass', x: gx, y: gyy, z: gz, kind: 'loot', loot: 'seaglass', label: 'take the sea glass', draw: (q) => { for (let k = 0; k < 4; k++) q.add(ICO, gx + k * 0.07, gyy + 0.03, gz - k * 0.05, { sx: 0.07, sy: 0.03, sz: 0.06, color: ['#7fc7a8', '#9ad0e0', '#d0e6c8', '#6aa88a'][k], jitter: 0 }); } },
+    ];
+    return { group, solid, lightAt: res.lightAt, pickups, tris: res.tris + b.tris };
+  };
+  def.far = () => {
+    const b = new P.Batch(), o = { ry: tb, rx: tilt, order: 'YXZ' };
+    const put = (s, g, sx, sy, sz, color) => { const p = AP(s); b.add(g, p.x, p.y, p.z, { ...o, sx, sy, sz, color, jitter: 0.02 }); };
+    put(7.5, P.cylG(), 7.2, 15, 7.2, '#e6e0d2'); put(16.9, P.cylG(), 6.8, 3.4, 6.8, '#a8463a'); put(21.3, P.cylG(), 6.5, 5.4, 6.5, '#e6e0d2');
+    put(H + 1.5, P.cylG(), 4.4, 2.6, 4.4, '#253a44'); put(H + 3.4, P.coneG(), 5.6, 1.9, 5.6, '#8f3a2e');
+    return b.mesh();
+  };
+  def.boatGround = (x, z) => { if (Math.abs(x - L.x) > 9 || Math.abs(z - L.z) > 9) return null; const sy = (0 - B.y) / ax.y, c = AP(sy); return Math.hypot(x - c.x, z - c.z) < Rout(sy) + 1.4 ? 3 : null; };
+  return def;
+}
+
+// ---- Mareth bell buoy: bobs on the swell, its bell swings and tolls; the chain runs down to a sinker on the bank
+function bellBuoy(L, env) {
+  const gy = env.G(L.x, L.z), pos = { x: L.x, y: 0, z: L.z }, sink = { x: L.x + 4, z: L.z - 3 };
+  const def = { L, R: 8, yMin: gy - 1, yMax: 6, solid: null };
+  function buoyBatch(b, far) {
+    b.add(P.cylG(), 0, -0.35, 0, { sx: 2.3, sy: 1.5, sz: 2.3, color: '#a8392c', jitter: 0.1 });
+    b.add(P.cylG(), 0, 0.42, 0, { sx: 2.5, sy: 0.14, sz: 2.5, color: '#3c3a38' });
+    if (far) { b.add(P.coneG(), 0, 1.9, 0, { sx: 1.6, sy: 3, sz: 1.6, color: '#8c3328' }); return; }
+    b.add(P.cylG(), 0, -1.25, 0, { sx: 1.5, sy: 0.4, sz: 1.5, color: '#5a4a40' });
+    for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.785; rod(b, Math.sin(a) * 0.9, 0.5, Math.cos(a) * 0.9, Math.sin(a) * 0.25, 3.4, Math.cos(a) * 0.25, 0.06, k % 2 ? '#8c3328' : '#6e2a22'); }
+    for (const y of [1.3, 2.4]) for (let k = 0; k < 4; k++) { const a0 = k * TAU / 4 + 0.785, a1 = a0 + TAU / 4, r = mix(0.9, 0.25, (y - 0.5) / 2.9); rod(b, Math.sin(a0) * r, y, Math.cos(a0) * r, Math.sin(a1) * r, y, Math.cos(a1) * r, 0.045, '#6e2a22'); }
+    b.add(P.boxG(), 0, 3.7, 0, { sx: 0.7, sy: 0.6, sz: 0.7, color: '#a8392c' });                       // topmark
+    b.add(P.cylG(), 0, 3.42, 0, { sx: 0.6, sy: 0.08, sz: 0.6, color: '#3c3a38' });
+    for (let k = 0; k < 10; k++) b.add(ICO, Math.sin(k) * 1.1, -0.8 - (k % 3) * 0.2, Math.cos(k) * 1.1, { sx: 0.25, sy: 0.15, sz: 0.25, color: '#2c3a40' });   // mussels at the waterline
+  }
+  def.build = function* (ctx) {
+    const group = new THREE.Group();
+    const b = new P.Batch(); buoyBatch(b, false); P.chain(b, 0, -1.4, 0, 0.6, -3.2, -0.4, 0.3);
+    const buoy = new THREE.Group(); buoy.add(b.mesh()); group.add(buoy);
+    const bb = new P.Batch();   // the bell, swinging about its hanger
+    bb.add(P.coneG(), 0, -0.35, 0, { sx: 0.7, sy: 0.6, sz: 0.7, color: '#7d6a3a', jitter: 0.03 }); bb.add(P.cylG(), 0, -0.68, 0, { sx: 0.82, sy: 0.1, sz: 0.82, color: '#6b5a33' });
+    bb.add(P.sphG(), 0, -0.75, 0, { sx: 0.16, sy: 0.16, sz: 0.16, color: '#3c3a38' });
+    const bell = new THREE.Group(); bell.position.set(0, 2.95, 0); bell.add(bb.mesh()); buoy.add(bell);
+    // the bridle under the buoy, then the long chain down to the sinker
+    const s = new P.Batch(), sg = env.G(sink.x, sink.z);
+    s.add(P.boxG(), sink.x, sg + 0.45, sink.z, { ry: 0.3, sx: 2.1, sy: 1.1, sz: 2.1, color: '#8d8a80', jitter: 0.12 });
+    for (let k = 0; k < 18; k++) s.add(ICO, sink.x + Math.sin(k * 2.3) * 1.0, sg + 0.95 + (k % 3) * 0.1, sink.z + Math.cos(k * 2.3) * 1.0, { sx: 0.3, sy: 0.18, sz: 0.3, color: k % 4 ? '#2c3a40' : '#b56a4a' });
+    const mid = { x: mix(sink.x, L.x, 0.55) + 2, y: mix(sg + 1.1, -3, 0.45), z: mix(sink.z, L.z, 0.55) };
+    P.chain(s, sink.x, sg + 1.1, sink.z, mid.x, mid.y, mid.z, 0.34); P.chain(s, mid.x, mid.y, mid.z, L.x + 0.6, -3.2, L.z - 0.4, 0.34);
+    const rng = mulberry(303);
+    { const px = L.x - 6, pz = L.z + 4, py = env.G(px, pz); s.add(P.boxG(), px, py + 0.35, pz, { ry: 0.5, rz: 0.3, sx: 1.2, sy: 0.7, sz: 0.8, color: '#5a5040' }); s.add(P.boxG(), px, py + 0.36, pz, { ry: 0.5, rz: 0.3, sx: 1.1, sy: 0.6, sz: 0.7, color: '#7a6d58' }); }   // a lost lobster pot
+    for (let k = 0; k < 12; k++) { const a = rng() * TAU, r = 4 + rng() * 16, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; P.rocks(s, x, env.G(x, z) - 0.2, z, 1 + rng() * 1.5, rng, '#77756e'); if (rng() < 0.5) P.coral(s, x, env.G(x, z) - 0.1, z, 0.6, rng, ['#c9b56a', '#b07a58', '#8f6aa8']); }
+    if (ctx.clock.over()) yield;
+    group.add(s.mesh());
+    const tx = sink.x - 1.3, tz = sink.z + 0.6, ty = env.G(tx, tz);
+    const pickups = [{ id: 'by-tin', x: tx, y: ty, z: tz, kind: 'money', amount: 35, label: 'pick up the tin box', draw: (q) => { q.add(P.boxG(), tx, ty + 0.08, tz, { ry: 1.1, sx: 0.34, sy: 0.14, sz: 0.24, color: '#6b6a5e' }); P.coins(q, tx + 0.3, ty, tz, 4, 0.15, mulberry(4)); } }];
+    let swing = 0, sv = 0, lastSide = 0, tollT = 0;
+    const tick = (dt, t) => {
+      const ocean = env.ocean, cx = L.x + Math.sin(t * 0.05) * 1.2, cz = L.z + Math.cos(t * 0.05) * 1.2;
+      const h = ocean ? ocean.heightAt(cx, cz, t) : 0, hx = ocean ? ocean.heightAt(cx + 1.4, cz, t) - ocean.heightAt(cx - 1.4, cz, t) : 0, hz = ocean ? ocean.heightAt(cx, cz + 1.4, t) - ocean.heightAt(cx, cz - 1.4, t) : 0;
+      buoy.position.set(cx, h + 0.05, cz); buoy.rotation.set(Math.atan(hz / 2.8) * 1.4, 0, -Math.atan(hx / 2.8) * 1.4);
+      pos.x = cx; pos.y = h; pos.z = cz;
+      // the bell is a pendulum driven by the buoy's roll
+      const drive = -buoy.rotation.z * 6 + Math.sin(t * 0.9) * 0.4;
+      sv += (drive - swing * 9 - sv * 0.9) * Math.min(dt, 0.05); swing += sv * Math.min(dt, 0.05);
+      bell.rotation.z = clamp(swing, -0.6, 0.6);
+      const sideNow = swing > 0.12 ? 1 : swing < -0.12 ? -1 : 0;
+      tollT -= dt;
+      if (sideNow && sideNow !== lastSide && tollT <= 0) { tollT = 1.2; env.bell(cx, cz, Math.min(1, Math.abs(sv) * 0.6 + 0.4)); }
+      if (sideNow) lastSide = sideNow;
+    };
+    return { group, solid: null, lightAt: null, pickups, tris: b.tris + bb.tris + s.tris, tick };
+  };
+  def.far = () => { const b = new P.Batch(); buoyBatch(b, true); const m = b.mesh(); const g = new THREE.Group(); g.add(m); g.position.set(L.x, 0.1, L.z); g.userData.farR = 1700; return g; };
+  def.boatGround = (x, z) => (Math.abs(x - pos.x) < 2 && Math.abs(z - pos.z) < 2 && Math.hypot(x - pos.x, z - pos.z) < 1.8 ? 1.5 : null);
+  return def;
+}
+
+// ---- The Drifter: a raft of logs and net going round in a slow circle; fish under it, terns on it
+const RAFT_PERIOD = 9000;   // game seconds for one lap
+function raftPose(L, T, out) {
+  const a = T / RAFT_PERIOD * TAU;
+  out.x = L.x + Math.cos(a) * 320 + 40 * Math.sin(a * 3.1); out.z = L.z + Math.sin(a) * 240; out.yaw = a * 0.5 + 0.3 * Math.sin(a * 5);
+  return out;
+}
+function raft(L, env) {
+  const pose = { x: L.x, z: L.z, yaw: 0 };
+  const def = { L, R: 6, yMin: -3, yMax: 3, moving: true, loadR: 900 };
+  def.solid = (x, y, z) => sdBox(x, y, z, pose.x, 0, pose.z, 3.4, 0.55, 2.3, pose.yaw);
+  def.pose = () => raftPose(L, env.gameTime(), pose);
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rng = mulberry(404);
+    for (let k = 0; k < 9; k++) { const z = (k - 4) * 0.48 + (rng() - 0.5) * 0.15, len = 4 + rng() * 2.8, r = 0.18 + rng() * 0.14, a = (rng() - 0.5) * 0.4, ox = (rng() - 0.5) * 1.2;
+      rod(b, ox - Math.cos(a) * len / 2, 0.02, z + Math.sin(a) * len / 2, ox + Math.cos(a) * len / 2, 0.06, z - Math.sin(a) * len / 2, r, k % 3 ? '#8a7356' : '#a08a6a'); }
+    rod(b, -1.6, 0.35, -2.2, -0.8, 0.4, 2.1, 0.22, '#7a6248'); rod(b, 1.4, 0.33, -2, 1.9, 0.3, 2.2, 0.2, '#8f7a5c');           // cross logs
+    rod(b, 0.5, 0.3, 0.2, 0.9, 2.6, -0.4, 0.09, '#6e5a44');                                                                   // a broken spar
+    for (let k = 0; k < 14; k++) b.add(ICO, (rng() - 0.5) * 4, 0.22, (rng() - 0.5) * 3, { ry: rng() * 3, sx: 0.9 + rng() * 0.8, sy: 0.14, sz: 0.6 + rng() * 0.6, color: k % 3 ? '#3e7f86' : '#d08a3a', jitter: 0.12 });   // old net
+    b.add(P.boxG(), -1.3, 0.45, 0.6, { ry: 0.4, rz: 0.1, sx: 0.7, sy: 0.45, sz: 0.5, color: '#9c8462' });                     // fish crate
+    b.add(P.sphG(), 1.6, 0.38, -0.8, { sx: 0.32, sy: 0.3, sz: 0.3, color: '#6b4a2e' });                                       // a sprouting coconut
+    for (let k = 0; k < 4; k++) b.add(CONE5, 1.6 + Math.sin(k * 1.6) * 0.25, 0.75, -0.8 + Math.cos(k * 1.6) * 0.25, { rx: Math.sin(k * 1.6) * 0.7, rz: -Math.cos(k * 1.6) * 0.7, sx: 0.12, sy: 0.8, sz: 0.05, color: '#6f9a4a' });
+    for (let k = 0; k < 22; k++) b.add(CONE5, (rng() - 0.5) * 5, -0.6 - rng() * 0.6, (rng() - 0.5) * 3.6, { rx: Math.PI + (rng() - 0.5) * 0.4, sx: 0.12, sy: 0.9 + rng() * 1.2, sz: 0.05, color: k % 2 ? '#8a7a2e' : '#a8913a' });   // weed hanging under it
+    for (let k = 0; k < 16; k++) b.add(ICO, (rng() - 0.5) * 4.2, -0.2, (rng() - 0.5) * 3, { sx: 0.12, sy: 0.25, sz: 0.12, color: '#d8d2c2' });   // goose barnacles
+    const perch = [[-2, 0.35, -1.6], [-0.6, 0.42, 1.8], [0.9, 2.6, -0.4], [2.2, 0.36, 1.2], [-2.6, 0.3, 0.5]];
+    for (const [x, y, z] of perch) perchedBird(b, x, y, z, rng() * TAU, 0.75, '#8a8c90');
+    if (ctx.clock.over()) yield;
+    const lp = { x: 1.2, y: 0.32, z: -0.6 };
+    const pk = { id: 'lm-bottle', x: 0, y: 0.3, z: 0, kind: 'note', note: 'lm-bottle', label: 'take the bottle from the net', local: lp, draw: (q) => P.bottle(q, lp.x, lp.y, lp.z, 0.8) };
+    const group = new THREE.Group(); group.add(b.mesh()); group.matrixAutoUpdate = true;
+    const tick = (dt, t) => {
+      def.pose(); const oc = env.ocean, h = oc ? oc.heightAt(pose.x, pose.z, t) : 0;
+      const hx = oc ? oc.heightAt(pose.x + 2, pose.z, t) - oc.heightAt(pose.x - 2, pose.z, t) : 0;
+      group.position.set(pose.x, h - 0.08, pose.z); group.rotation.set(0, pose.yaw, -Math.atan(hx / 4) * 0.8);
+      const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+      pk.x = pose.x + lp.x * c + lp.z * s; pk.z = pose.z - lp.x * s + lp.z * c; pk.y = h + lp.y;
+    };
+    tick(0, env.time());
+    return { group, solid: def.solid, lightAt: null, pickups: [pk], tris: b.tris, tick };
+  };
+  def.boatGround = (x, z) => (Math.abs(x - pose.x) < 4 && Math.abs(z - pose.z) < 4 && Math.hypot(x - pose.x, z - pose.z) < 3.4 ? 1.2 : null);
+  return def;
+}
+
+// ---- White Horses: a reef crest breaking the surface; surf on it, the brig's jettisoned guns at its foot
+function foamRibbon(lines, w, y, opacity) {
+  const pos = [], idx = [];
+  for (const Ln of lines) {
+    const pts = resample(Ln.pts, 2.5, Ln.closed); if (!pts || pts.length < 2) continue;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i], [x2, z2] = pts[Math.min(pts.length - 1, i + 1)], [x0, z0] = pts[Math.max(0, i - 1)];
+      let nx = -(z2 - z0), nz = x2 - x0; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+      const base = pos.length / 3; pos.push(x - nx * w, y, z - nz * w, x + nx * w, y, z + nz * w);
+      if (i > 0) idx.push(base - 2, base, base - 1, base - 1, base, base + 1);
+    }
+  }
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeBoundingSphere();
+  const m = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; mesh.name = 'lm-foam';
+  mesh.userData.tick = (t) => { m.opacity = opacity * (0.75 + 0.25 * Math.sin(t * 0.9)) * (1 - 0.5 * SHARED.night.value); };
+  return mesh;
+}
+let LINES_CACHE = {};
+function breaker(L, env) {
+  const rot = 0.5, c = Math.cos(rot), s = Math.sin(rot);
+  const W = (u, v) => ({ x: L.x + u * c - v * s, z: L.z + u * s + v * c });   // u along the crest, v across (+v the lee side)
+  const def = { L, R: 90, yMin: -26, yMax: 3, solid: null };
+  def.build = function* (ctx) {
+    const pace = { due: () => ctx.clock.over(), resume() {} };
+    let lines = LINES_CACHE[L.id]; if (!lines) { lines = (yield* traceLines((x, z) => env.G(x, z), { x: L.x, z: L.z }, 95, 2, pace, 0)).lines; LINES_CACHE[L.id] = lines; }
+    const group = new THREE.Group();
+    const sw = yield* swashMesh(lines, (x, z) => env.G(x, z), { pace, maxReach: 3.6 }); if (sw) group.add(sw);
+    const foam = foamRibbon(lines, 2.2, 0.12, 0.55); if (foam) group.add(foam);
+    const b = new P.Batch(), rng = mulberry(505), caps = [];
+    // rubble and dead coral on the crest, live coral down the flanks
+    for (let k = 0; k < 60; k++) { const p = W((rng() - 0.5) * 140, (rng() - 0.5) * 16), g = env.G(p.x, p.z); if (g < -0.6) continue; P.rocks(b, p.x, g - 0.15, p.z, 0.8 + rng() * 1.2, rng, rng() < 0.5 ? '#d8d2c0' : '#8c877a'); }
+    if (ctx.clock.over()) yield;
+    for (let k = 0; k < 170; k++) { const p = W((rng() - 0.5) * 170, (rng() - 0.5) * 90), g = env.G(p.x, p.z); if (g > -1.3 || g < -16) continue; P.coral(b, p.x, g - 0.1, p.z, 0.6 + rng() * 0.9, rng); if ((k & 15) === 15 && ctx.clock.over()) yield; }
+    // the guns: six cannons and a pile of ballast stones on the lee slope
+    const gun = (u, v, a) => {
+      const p = W(u, v), g = env.G(p.x, p.z), fx = Math.sin(a), fz = Math.cos(a);
+      b.add(P.cylG(), p.x, g + 0.32, p.z, { ry: a, rx: Math.PI / 2, rz: 0.08, order: 'YXZ', sx: 0.55, sy: 2.6, sz: 0.55, color: '#4a3f38', jitter: 0.15 });
+      b.add(P.sphG(), p.x - fx * 1.35, g + 0.32, p.z - fz * 1.35, { sx: 0.5, sy: 0.5, sz: 0.5, color: '#4a3f38' });
+      b.add(P.cylG(), p.x + fx * 1.3, g + 0.32, p.z + fz * 1.3, { ry: a, rx: Math.PI / 2, order: 'YXZ', sx: 0.62, sy: 0.18, sz: 0.62, color: '#3f3530' });
+      if (rng() < 0.7) P.coral(b, p.x, g + 0.4, p.z, 0.45, rng);
+      caps.push({ ax: p.x - fx * 1.3, ay: g + 0.32, az: p.z - fz * 1.3, bx: p.x + fx * 1.3, by: g + 0.32, bz: p.z + fz * 1.3, r: 0.32 });
+    };
+    const guns = [[-8, 34, 0.3], [-3, 37, 1.9], [3, 35, 0.9], [8, 39, 2.6], [-12, 41, 1.2], [14, 36, 0.1]];
+    for (const [u, v, a] of guns) gun(u, v, a);
+    const bp = W(2, 44), bg = env.G(bp.x, bp.z);
+    for (let k = 0; k < 40; k++) { const a = rng() * TAU, r = rng() * 3.2; b.add(ICO, bp.x + Math.sin(a) * r, bg + 0.2 + rng() * 0.3, bp.z + Math.cos(a) * r, { ry: rng() * 3, sx: 0.5 + rng() * 0.4, sy: 0.35, sz: 0.4 + rng() * 0.3, color: '#6d6c66' }); }
+    if (ctx.clock.over()) yield;
+    group.add(b.mesh());
+    // spray thrown up where the swell breaks on the windward edge
+    const em = []; for (let k = 0; k < 14; k++) { const p = W((k / 13 - 0.5) * 120, -5); em.push(p.x, 0.2, p.z); }
+    const spray = particles(em, 3, { life: 3.2, rise: 2.4, size: [1.2, 4.5], spread: 2.5, alpha: 0.55, color: '#f4fbff', fade: [400, 900], drift: [0, 0], nightDim: 0.6, seed: 9 });
+    group.add(spray);
+    const gp = { x: bp.x + 1.2, z: bp.z - 0.8 }, gpy = env.G(gp.x, gp.z) + 0.35;
+    const pickups = [{ id: 'wh-goblet', x: gp.x, y: gpy, z: gp.z, kind: 'loot', loot: 'goblet', label: 'take the silver goblet', draw: (q) => P.goblet(q, gp.x, gpy - 0.05, gp.z) }];
+    return { group, solid: shapesSolid(caps, [], []), lightAt: null, pickups, tris: b.tris + (sw ? 2000 : 0) + spray.userData.tris, ticks: [foam, spray].filter(Boolean) };
+  };
+  def.far = () => {
+    const lines = LINES_CACHE[L.id] || runToEnd(traceLines((x, z) => env.G(x, z), { x: L.x, z: L.z }, 95, 4, null, 0)).lines;
+    LINES_CACHE[L.id] = LINES_CACHE[L.id] || lines;
+    const m = foamRibbon(lines, 3.2, 0.25, 0.85); if (m) m.userData.farR = 2600; return m;
+  };
+  return def;
+}
+
+// ---- Smoke Water: steam over hot springs on a shallow bank (the plume is the far version too)
+function steam(L, env) {
+  const def = { L, R: 45, yMin: -10, yMax: 2, solid: null };
+  const vents = STEAM_VENTS.map(([ox, oz]) => ({ x: L.x + ox, z: L.z + oz }));
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rng = mulberry(606);
+    for (const v of vents) {
+      const g = env.G(v.x, v.z);
+      for (let k = 0; k < 22; k++) { const a = rng() * TAU, r = 3 + rng() * 6, x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r, gg = env.G(x, z);
+        b.add(ICO, x, gg + 0.1, z, { ry: rng() * 3, sx: 0.8 + rng() * 1.4, sy: 0.3 + rng() * 0.4, sz: 0.8 + rng() * 1.2, color: ['#d9c24a', '#c46a2c', '#e9e4d6', '#8a5a2c', '#e0d48a'][(rng() * 5) | 0], jitter: 0.15 }); }
+      for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, x = v.x + Math.sin(a) * 2.4, z = v.z + Math.cos(a) * 2.4; P.rocks(b, x, env.G(x, z) - 0.2, z, 1.4, rng, '#5a4e44'); }
+      b.add(P.cylG(), v.x, g + 0.05, v.z, { sx: 5.5, sy: 0.08, sz: 5.5, color: '#f0ead2', jitter: 0.2 });   // white bacterial mat
+      if (ctx.clock.over()) yield;
+    }
+    const group = new THREE.Group(); group.add(b.mesh());
+    const em = []; for (const v of vents) em.push(v.x, env.G(v.x, v.z) + 0.3, v.z);
+    const bubbles = particles(em, 30, { life: 5, rise: -em[1] + 0.2, size: [0.12, 0.3], spread: 0.9, alpha: 0.9, color: '#e8fbff', fade: [25, 60], swirl: 2, seed: 21, order: 0 });
+    group.add(bubbles);
+    const v0 = vents[0], pg = env.G(v0.x + 2.5, v0.z + 1);
+    const pickups = [{ id: 'sw-glass', x: v0.x + 2.5, y: pg, z: v0.z + 1, kind: 'loot', loot: 'obsidian', label: 'take the lump of ember glass', draw: (q) => P.obsidian(q, v0.x + 2.5, pg, v0.z + 1, 0.4) }];
+    return { group, solid: null, lightAt: null, pickups, tris: b.tris + bubbles.userData.tris, ticks: [bubbles] };
+  };
+  def.far = () => {
+    const em = []; for (const v of vents) em.push(v.x, 0.2, v.z);
+    const p = particles(em, 22, { life: 14, rise: 34, size: [4, 16], spread: 5, alpha: 0.22, color: '#eef2f2', fade: [3200, 4200], drift: [10, -6], nightDim: 0.7, seed: 3, order: 9, name: 'lm-steam' });
+    p.userData.farR = 4200; p.userData.always = true;
+    return p;
+  };
+  return def;
+}
+
+// ---- The Turning: a slow whirlpool over a funnel in a bank; it pulls at boats and swimmers; lost things at the bottom
+const WHIRL_R = 52;
+function whirlMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uNight: SHARED.night },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uTime; uniform float uNight; varying vec2 vP;
+      void main(){ float r = length(vP) / ${WHIRL_R.toFixed(1)}; float a = atan(vP.y, vP.x);
+        float spin = a * 3.0 + log(max(r, 0.02)) * 7.0 + uTime * 0.9;
+        float streak = smoothstep(0.55, 0.95, sin(spin) * 0.5 + 0.5 + 0.25 * sin(a * 11.0 + r * 30.0 - uTime * 2.0));
+        float ring = smoothstep(1.0, 0.75, r) * smoothstep(0.03, 0.2, r);
+        float eye = 1.0 - smoothstep(0.0, 0.16, r);
+        vec3 col = mix(mix(vec3(0.05, 0.22, 0.28), vec3(0.92, 0.98, 1.0), streak), vec3(0.02, 0.1, 0.13), eye);   // dark turning water, foam streaks, a black eye
+        float alpha = (ring * (0.28 + 0.6 * streak) + eye * 0.7) * (1.0 - 0.4 * uNight);
+        if (alpha < 0.01) discard; gl_FragColor = vec4(col, alpha); }`,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+}
+function whirlpool(L, env) {
+  const def = { L, R: 55, yMin: -38, yMax: 2, solid: null };
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rng = mulberry(707), gb = env.G(L.x, L.z);
+    for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = rng() * 7, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z);
+      if (k % 3 === 0) rod(b, x - 1, g + 0.15, z, x + 1.2, g + 0.2, z + 0.4, 0.12, '#6a5642');
+      else if (k % 3 === 1) P.bottle(b, x, g, z, rng() * 6);
+      else P.rocks(b, x, g - 0.1, z, 0.8, rng, '#6f6c66'); }
+    P.anchor(b, L.x + 4, env.G(L.x + 4, L.z - 2), L.z - 2, 2.1, 0.8);
+    rod(b, L.x - 3, gb + 0.2, L.z + 3, L.x - 0.5, gb + 0.1, L.z + 5.5, 0.06, '#9a7a54'); b.add(P.boxG(), L.x - 0.2, gb + 0.1, L.z + 5.8, { ry: 0.8, sx: 0.4, sy: 0.05, sz: 0.9, color: '#9a7a54' });   // an oar
+    if (ctx.clock.over()) yield;
+    const group = new THREE.Group(); group.add(b.mesh());
+    const em = []; for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; em.push(L.x + Math.sin(a) * 30, -14, L.z + Math.cos(a) * 30); }
+    const sand = particles(em, 10, { life: 9, rise: -14, size: [0.4, 1.4], spread: 16, swirl: 3.5, alpha: 0.35, color: '#d8ccb0', fade: [30, 70], seed: 31, order: 0 });
+    group.add(sand);
+    const cp = { x: L.x + 1.5, z: L.z - 1 }, cy = env.G(cp.x, cp.z);
+    const pickups = [{ id: 'tn-compass', x: cp.x, y: cy, z: cp.z, kind: 'loot', loot: 'compass', label: 'take the brass compass', draw: (q) => P.compassProp(q, cp.x, cy, cp.z, 0.6) }];
+    return { group, solid: null, lightAt: null, pickups, tris: b.tris + sand.userData.tris, ticks: [sand] };
+  };
+  def.far = () => {
+    const grp = new THREE.Group(); grp.name = 'lm-whirl';
+    const g2 = new THREE.CircleGeometry(WHIRL_R, 64);   // xy plane: the shader reads position.xy; the mesh lays it flat
+    const mat = whirlMaterial(), disc = new THREE.Mesh(g2, mat); disc.rotation.x = -Math.PI / 2; disc.renderOrder = 4; grp.add(disc);
+    // driftwood going round
+    const pb = new P.Batch(); pb.add(P.boxG(), 0, 0, 0, { sx: 0.35, sy: 0.12, sz: 2.2, color: '#8a7356' });
+    const plank = pb.mesh(), planks = new THREE.InstancedMesh(plank.geometry, rockMaterial(), 7); planks.frustumCulled = false; grp.add(planks);
+    const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+    grp.userData.farR = 1500; grp.userData.always = true;   // the turning water is the place itself: shown near and far
+    grp.userData.tick = (t) => {
+      mat.uniforms.uTime.value = t;
+      const oc = env.ocean, h = oc ? oc.heightAt(L.x, L.z, t) : 0;
+      disc.position.set(L.x, h + 0.3, L.z);
+      for (let i = 0; i < 7; i++) { const r = 8 + i * 6, a = t * (2.2 / r) + i * 2.1, x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r;
+        _e.set(0, -a, 0.1 * Math.sin(t + i)); _q.setFromEuler(_e); _m.compose(_p.set(x, (oc ? oc.heightAt(x, z, t) : 0) + 0.05, z), _q, _s); planks.setMatrixAt(i, _m); }
+      planks.instanceMatrix.needsUpdate = true;
+    };
+    return grp;
+  };
+  return def;
+}
+
+// ---- The Crown: a seamount top grown over with coral; a cleaning station where mantas queue
+function crown(L, env) {
+  const st = { x: L.x - 6, z: L.z + 10 }, def = { L, R: 80, yMin: -16, yMax: -2, solid: null };
+  def.station = st;
+  def.build = function* (ctx) {
+    const b = new P.Batch(), fb = new FanBatch(), rng = mulberry(808), sph = [];
+    for (let k = 0; k < 190; k++) {
+      const a = rng() * TAU, r = Math.sqrt(rng()) * 78, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z);
+      if (g < -14) continue;
+      if (k % 5 === 0) P.rocks(b, x, g - 0.3, z, 1.5 + rng() * 2.5, rng, '#6f7a70'); else P.coral(b, x, g - 0.1, z, 0.7 + rng() * 1.1, rng);
+      if (k % 9 === 0) fb.add(x + 1, g - 0.1, z, 0.6 + rng() * 0.3, 1 + rng() * 0.8, FAN_COLS[(rng() * 5) | 0], rng);
+      if ((k & 15) === 15 && ctx.clock.over()) yield;
+    }
+    // the cleaning station: a big rounded coral head with a flat top the mantas hang over
+    const sg = env.G(st.x, st.z);
+    b.add(ICO, st.x, sg + 1.2, st.z, { sx: 6, sy: 2.8, sz: 5, color: '#7c8a74', jitter: 0.2 }); sph.push({ x: st.x, y: sg + 1.0, z: st.z, r: 2.4 });
+    for (let k = 0; k < 14; k++) { const a = k / 14 * TAU; P.coral(b, st.x + Math.sin(a) * 2.4, sg + 1.6, st.z + Math.cos(a) * 2, 0.6, rng, ['#e8a05a', '#e5d27a', '#6fb59c']); }
+    // oysters on a ledge, one with a black pearl
+    const op = { x: L.x + 14, z: L.z - 4 }, og = env.G(op.x, op.z);
+    for (let k = 0; k < 12; k++) P.oyster(b, op.x + (rng() - 0.5) * 2.5, og, op.z + (rng() - 0.5) * 2.5, rng() * 6, 1.2);
+    if (ctx.clock.over()) yield;
+    const group = new THREE.Group(); group.add(b.mesh()); if (fb.tris) group.add(fb.mesh());
+    const pickups = [{ id: 'cr-pearl', x: op.x, y: og, z: op.z, kind: 'loot', loot: 'blackpearl', label: 'take the black pearl', draw: (q) => P.pearlShell(q, op.x, og, op.z, 0.4, '#2b2d3a', 1.2) }];
+    return { group, solid: shapesSolid([], sph, []), lightAt: null, pickups, tris: b.tris + fb.tris };
+  };
+  return def;
+}
+
+// ---- The Blue Hole: a turquoise ring with a black eye; glowing rim, a ledge at 38 m, a cold dark shaft below
+function blueHole(L, env) {
+  const def = { L, R: 45, yMin: HOLE.floor - 2, yMax: 0, solid: null };
+  const lightAt = (x, y, z) => { const r = Math.hypot(x - L.x, z - L.z); if (r > HOLE.r0 + 2 || y > -12) return 1; return 1 - 0.88 * sstep(-14, -70, y); };
+  def.lightAt = lightAt;
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rim = new P.Batch(), fb = new FanBatch(), rng = mulberry(909);
+    for (let k = 0; k < 90; k++) { const a = rng() * TAU, r = HOLE.r0 + 0.5 + rng() * 9, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; P.coral(rim, x, env.G(x, z) - 0.1, z, 0.6 + rng() * 0.6, rng, ['#5fd0c0', '#7ad8e8', '#9fe0b0', '#d9707e']); if ((k & 15) === 15 && ctx.clock.over()) yield; }
+    // the ledge: fallen blocks, an old chest
+    for (let k = 0; k < 18; k++) { const a = rng() * TAU, r = mix(HOLE.r2 + 1.5, HOLE.r1 - 1, rng()), x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; P.rocks(b, x, env.G(x, z) - 0.2, z, 1.2 + rng() * 1.5, rng, '#5d6870'); }
+    // sea whips and fans sticking out of the shaft wall, fewer the deeper you go
+    for (let k = 0; k < 40; k++) { const a = rng() * TAU, y = mix(-8, -60, Math.pow(rng(), 1.6)), wr = y > HOLE.ledge ? HOLE.r1 : HOLE.r3, x = L.x + Math.sin(a) * (wr + 0.3), z = L.z + Math.cos(a) * (wr + 0.3);
+      if (k % 2) fb.add(x, y, z, a + Math.PI, 0.6 + rng() * 0.6, FAN_COLS[(rng() * 5) | 0], rng);
+      else rod(b, x, y, z, x - Math.sin(a) * 1.4, y + 0.6, z - Math.cos(a) * 1.4, 0.05, '#c9b56a'); }
+    if (ctx.clock.over()) yield;
+    const group = new THREE.Group(); group.add(yield* b.meshGen(lightAt, ctx.clock)); group.add(setGlow(rim.mesh(), 0.35)); if (fb.tris) group.add(fb.mesh());
+    const pts = []; for (let k = 0; k < 90; k++) { const a = rng() * TAU, r = rng() * HOLE.r0; pts.push(L.x + Math.sin(a) * r, -2 - rng() * 30, L.z + Math.cos(a) * r); }
+    const glow = P.glowPoints(pts, '#7dffe0', 0.22, 1);
+    const gm = glow.material, base = new THREE.Color('#7dffe0'); const t0 = glow.userData.tick;
+    glow.userData.tick = (t) => { t0(t); gm.uniforms.uCol.value.copy(base).multiplyScalar(0.15 + 0.85 * SHARED.night.value); };
+    group.add(glow);
+    const ca = 2.2, cp = { x: L.x + Math.sin(ca) * (HOLE.r2 + 3.5), z: L.z + Math.cos(ca) * (HOLE.r2 + 3.5) }, cy = env.G(cp.x, cp.z);
+    const pickups = [{ id: 'bh-ledgechest', x: cp.x, y: cy, z: cp.z, kind: 'chest', amount: 150, loot: 'giantpearl', label: 'open the chest', draw: (q) => P.chest(q, cp.x, cy, cp.z, ca + Math.PI, 0.9) }];
+    return { group, solid: null, lightAt, pickups, tris: b.tris + rim.tris + fb.tris, ticks: [glow] };
+  };
+  return def;
+}
+
+// ---- The Whale Fall: a skeleton on a sandbank, crowded with bone worms, crabs and hagfish
+function whaleFall(L, env) {
+  const ry = 0.7, fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
+  const def = { L, R: 14, yMin: -30, yMax: -20, solid: null };
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rng = mulberry(1010), caps = [], BONE = '#e3dccb', BONE2 = '#c9bfa6';
+    const spine = (t) => { const u = (t - 0.5) * 15, v = 1.1 * Math.sin(t * 3.2); const x = L.x + fx * u + sx * v, z = L.z + fz * u + sz * v; return { x, z, y: env.G(x, z) + 0.45 + 0.25 * Math.sin(t * Math.PI) }; };
+    const worms = [];
+    for (let k = 0; k < 44; k++) {   // vertebrae from the tail (t = 0) to the skull
+      const t = k / 43, p = spine(t), q = spine(Math.min(1, t + 0.02)), r = 0.18 + 0.3 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.5);
+      rod(b, p.x, p.y, p.z, q.x, q.y, q.z, r, k % 2 ? BONE : BONE2);
+      b.add(P.boxG(), p.x, p.y + r + 0.15, p.z, { ry, sx: 0.06, sy: 0.35 * r / 0.3, sz: 0.2, color: BONE2 });
+      if (rng() < 0.5) worms.push(p);
+    }
+    const sp0 = spine(0), sp1 = spine(1); caps.push({ ax: sp0.x, ay: sp0.y, az: sp0.z, bx: sp1.x, by: sp1.y, bz: sp1.z, r: 0.5 });
+    // skull and jaw
+    const sk = { x: sp1.x + fx * 1.8, z: sp1.z + fz * 1.8 }, skg = env.G(sk.x, sk.z);
+    b.add(P.sphG(), sk.x, skg + 0.6, sk.z, { ry, sx: 2.2, sy: 1.2, sz: 3.4, color: BONE });
+    for (const sd of [-1, 1]) { const a = { x: sk.x + sx * sd * 0.6, z: sk.z + sz * sd * 0.6 }, e = { x: a.x + fx * 4.2 + sx * sd * 0.5, z: a.z + fz * 4.2 + sz * sd * 0.5 };
+      rod(b, a.x, skg + 0.25, a.z, e.x, env.G(e.x, e.z) + 0.15, e.z, 0.16, BONE2); }
+    // ribs: some still arched over the spine, most fallen outward
+    for (let k = 0; k < 12; k++) for (const sd of [-1, 1]) {
+      const t = 0.55 + k * 0.026, p = spine(t), fallen = rng() < 0.6, R = 2.4 - Math.abs(k - 5) * 0.12;
+      let prev = { x: p.x, y: p.y, z: p.z };
+      for (let j = 1; j <= 5; j++) { const ph = j / 5 * 1.5, out = Math.sin(ph) * R, up = fallen ? 0.1 * (1 - j / 5) : Math.cos(ph) * R * 0.7 - 0.2 * j;
+        const n = { x: p.x + sx * sd * out, z: p.z + sz * sd * out }; n.y = Math.max(env.G(n.x, n.z) + 0.1, p.y + up);
+        rod(b, prev.x, prev.y, prev.z, n.x, n.y, n.z, 0.09, BONE); if (j === 3 && rng() < 0.4) worms.push(n); prev = n; }
+      if ((k & 3) === 3 && ctx.clock.over()) yield;
+    }
+    // life on the bones: red bone worms, white bacterial mats, crabs, hagfish
+    for (const w of worms) for (let j = 0; j < 4; j++) b.add(CONE5, w.x + (rng() - 0.5) * 0.4, w.y + 0.15, w.z + (rng() - 0.5) * 0.4, { rx: (rng() - 0.5) * 0.6, sx: 0.06, sy: 0.22, sz: 0.06, color: '#c8322c', jitter: 0.15 });
+    for (let k = 0; k < 14; k++) { const a = rng() * TAU, r = 2 + rng() * 8, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; b.add(P.cylG(), x, env.G(x, z) + 0.02, z, { sx: 0.5 + rng() * 0.9, sy: 0.03, sz: 0.4 + rng() * 0.8, color: '#cfc7a8', jitter: 0.25 }); }
+    for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = rng() * 8, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; b.add(ICO, x, env.G(x, z) + 0.08, z, { ry: rng() * 6, sx: 0.28, sy: 0.1, sz: 0.2, color: k % 3 ? '#c46a3a' : '#e8e2d2' }); }
+    for (let k = 0; k < 9; k++) { const a = rng() * TAU, r = 1 + rng() * 6, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z); rod(b, x, g + 0.08, z, x + Math.sin(a * 3) * 0.7, g + 0.1, z + Math.cos(a * 3) * 0.7, 0.05, '#c99a9a'); }
+    if (ctx.clock.over()) yield;
+    const group = new THREE.Group(); group.add(b.mesh());
+    const ap = spine(0.62), ax = ap.x + sx * 1.4, az = ap.z + sz * 1.4, ay = env.G(ax, az);
+    const pickups = [{ id: 'wf-ambergris', x: ax, y: ay, z: az, kind: 'loot', loot: 'ambergris', label: 'pick up the grey waxy lump', draw: (q) => q.add(ICO, ax, ay + 0.12, az, { sx: 0.4, sy: 0.25, sz: 0.32, color: '#8d8a7a', jitter: 0.2 }) }];
+    return { group, solid: shapesSolid(caps, [{ x: sk.x, y: skg + 0.6, z: sk.z, r: 1.2 }], []), lightAt: null, pickups, tris: b.tris };
+  };
+  return def;
+}
+
+// ---- The Fan Garden: a ledge of tall sea fans, barrel sponges and whips, all facing the current
+function fanGarden(L, env) {
+  const def = { L, R: 40, yMin: -18, yMax: -6, solid: null }, face = 1.1 + Math.PI / 2;
+  def.build = function* (ctx) {
+    const b = new P.Batch(), fb = new FanBatch(), rng = mulberry(1111), sph = [];
+    for (let k = 0; k < 120; k++) {
+      const a = rng() * TAU, r = Math.sqrt(rng()) * 36, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z);
+      const kind = rng();
+      if (kind < 0.55) fb.add(x, g - 0.05, z, face + (rng() - 0.5) * 0.35, 0.9 + rng() * 1.3, FAN_COLS[(rng() * 5) | 0], rng);
+      else if (kind < 0.7) { const h = 0.8 + rng() * 1.2, w = 0.5 + rng() * 0.5; b.add(P.cylG(), x, g + h / 2, z, { sx: w * 2, sy: h, sz: w * 2, color: '#8a4b3a', jitter: 0.12 }); b.add(P.cylG(), x, g + h + 0.01, z, { sx: w * 1.6, sy: 0.04, sz: w * 1.6, color: '#2e1c18' }); if (w > 0.8) sph.push({ x, y: g + h / 2, z, r: w }); }
+      else if (kind < 0.85) for (let j = 0; j < 5; j++) rod(b, x, g, z, x + (rng() - 0.5) * 0.8, g + 1 + rng() * 1.4, z + (rng() - 0.5) * 0.8, 0.04, j % 2 ? '#e0c04a' : '#d0583a');
+      else P.rocks(b, x, g - 0.2, z, 1.2 + rng(), rng, '#6f746c');
+      if ((k & 15) === 15 && ctx.clock.over()) yield;
+    }
+    const group = new THREE.Group(); group.add(b.mesh()); group.add(fb.mesh());
+    return { group, solid: shapesSolid([], sph, []), lightAt: null, pickups: [], tris: b.tris + fb.tris };
+  };
+  return def;
+}
+
+// ---- The Chimneys: black smokers on a terrace at the trench lip; tube worms, white crabs, warm shimmering water
+function vents(L, env) {
+  const rng0 = mulberry(1212), CH = [];
+  for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + rng0(), r = 4 + rng0() * 14; CH.push({ x: L.x + Math.sin(a) * r, z: L.z + Math.cos(a) * r, h: 3 + rng0() * 5.5, r: 0.8 + rng0() * 0.5 }); }
+  const def = { L, R: 28, yMin: -48, yMax: -28, solid: null };
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rng = mulberry(1213), caps = [], tops = [], glowPts = [];
+    for (const c of CH) {
+      const g = env.G(c.x, c.z), n = Math.round(c.h / 0.9);
+      for (let j = 0; j < n; j++) { const t = j / n, y = g + t * c.h, rr = c.r * (1 - 0.55 * t) * (0.85 + rng() * 0.3);
+        b.add(ICO, c.x + (rng() - 0.5) * 0.3, y + 0.45, c.z + (rng() - 0.5) * 0.3, { ry: rng() * 6, sx: rr * 2.2, sy: 1.2, sz: rr * 2.1, color: ['#1e1d22', '#2a2526', '#6b3b22', '#9a6b2c', '#d9d4c6'][j % 5 === 4 ? 4 : (rng() * 4) | 0], jitter: 0.18 }); }
+      const top = g + c.h + 0.3; tops.push(c.x, top, c.z); glowPts.push(c.x, top - 0.1, c.z);
+      b.add(P.cylG(), c.x, top - 0.1, c.z, { sx: c.r * 0.9, sy: 0.3, sz: c.r * 0.9, color: '#121114' });
+      caps.push({ ax: c.x, ay: g, az: c.z, bx: c.x, by: top, bz: c.z, r: c.r * 0.8 });
+      for (let k = 0; k < 14; k++) { const a = rng() * TAU, r = c.r + 0.4 + rng() * 1.6, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, gg = env.G(x, z), h = 0.6 + rng() * 1.1;   // tube worms
+        rod(b, x, gg, z, x, gg + h, z, 0.05, '#ece8dc'); b.add(CONE5, x, gg + h + 0.12, z, { rx: Math.PI, sx: 0.22, sy: 0.25, sz: 0.22, color: '#c8322c', jitter: 0.1 }); }
+      if (ctx.clock.over()) yield;
+    }
+    for (let k = 0; k < 70; k++) { const a = rng() * TAU, r = rng() * 22, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; b.add(ICO, x, env.G(x, z) + 0.07, z, { ry: rng() * 6, sx: 0.3, sy: 0.1, sz: 0.22, color: '#f0ede4' }); }   // white crabs
+    for (let k = 0; k < 16; k++) { const a = rng() * TAU, r = rng() * 20, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r; b.add(P.cylG(), x, env.G(x, z) + 0.02, z, { sx: 1.5 + rng() * 2.5, sy: 0.04, sz: 1.5 + rng() * 2.5, color: k % 2 ? '#efe6b8' : '#f2efe6', jitter: 0.15 }); }
+    if (ctx.clock.over()) yield;
+    const group = new THREE.Group(); group.add(b.mesh());
+    const smoke = particles(tops, 14, { life: 7, rise: 12, size: [0.6, 3.5], spread: 1.6, alpha: 0.7, color: '#16141a', fade: [30, 70], drift: [3, 1], seed: 41, order: 0 });
+    const shimmer = particles(tops, 6, { life: 3, rise: 4, size: [0.3, 1.2], spread: 0.6, alpha: 0.25, color: '#ffd9a0', additive: true, fade: [20, 45], seed: 42, order: 0 });
+    const glow = P.glowPoints(glowPts, '#ff8a3a', 0.7, 0.8);
+    const fizzE = []; for (let k = 0; k < 6; k++) fizzE.push(L.x + (rng() - 0.5) * 30, -0.4, L.z + (rng() - 0.5) * 30);
+    const fizz = particles(fizzE, 8, { life: 2.5, rise: 0.4, size: [0.15, 0.5], spread: 3, alpha: 0.8, color: '#f4fbff', fade: [150, 300], seed: 43 });
+    group.add(smoke, shimmer, glow, fizz);
+    const pk = [0, 3].map((i, n) => { const c = CH[i], x = c.x + c.r + 0.6, z = c.z, y = env.G(x, z);
+      return { id: 'vt-ore-' + (n + 1), x, y, z, kind: 'loot', loot: 'ventore', label: 'take the lump of chimney ore', draw: (q) => q.add(ICO, x, y + 0.12, z, { ry: n, sx: 0.4, sy: 0.25, sz: 0.3, color: '#7a5a2a', jitter: 0.25 }) }; });
+    return { group, solid: shapesSolid(caps, [], []), lightAt: null, pickups: pk, tris: b.tris + smoke.userData.tris + shimmer.userData.tris, ticks: [smoke, shimmer, glow, fizz] };
+  };
+  return def;
+}
+
+// ---- The Clam Bank: a sandbank of giant clams, the biggest holding a pearl
+function clamBank(L, env) {
+  const def = { L, R: 30, yMin: -14, yMax: -5, solid: null };
+  def.build = function* (ctx) {
+    const b = new P.Batch(), rng = mulberry(1313), sph = [];
+    for (let k = 0; k < 30; k++) { const a = rng() * TAU, r = 3 + Math.sqrt(rng()) * 24, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, g = env.G(x, z), s = 0.9 + rng() * 1.4;
+      P.clam(b, x, g - 0.1, z, rng() * TAU, s, rng, 0.3 + rng() * 0.5); if (s > 1.2) sph.push({ x, y: g + 0.2 * s, z, r: 0.45 * s });
+      if (rng() < 0.5) P.coral(b, x + 1.2, g - 0.1, z, 0.7, rng); if ((k & 7) === 7 && ctx.clock.over()) yield; }
+    const g = env.G(L.x, L.z); P.clam(b, L.x, g - 0.12, L.z, 0.4, 2.6, rng, 0.85); sph.push({ x: L.x, y: g + 0.6, z: L.z, r: 1.25 });
+    for (let k = 0; k < 40; k++) { const a = rng() * TAU, r = rng() * 28, x = L.x + Math.sin(a) * r, z = L.z + Math.cos(a) * r, gg = env.G(x, z); for (let j = 0; j < 4; j++) b.add(CONE5, x + j * 0.15, gg + 0.25, z, { rz: (j - 1.5) * 0.15, sx: 0.06, sy: 0.6, sz: 0.03, color: '#5f8a4a' }); }   // seagrass tufts
+    if (ctx.clock.over()) yield;
+    const group = new THREE.Group(); group.add(b.mesh());
+    const py = g - 0.12 + 0.66 * 2.6;
+    const pickups = [{ id: 'cb-pearl', x: L.x, y: py, z: L.z, kind: 'loot', loot: 'giantpearl', label: 'take the giant pearl', reach: 2.8, draw: (q) => q.add(P.sphG(), L.x, py + 0.06, L.z, { sx: 0.22, sy: 0.22, sz: 0.22, color: '#f4efe6', jitter: 0 }) }];
+    return { group, solid: shapesSolid([], sph, []), lightAt: null, pickups, tris: b.tris };
+  };
+  return def;
+}
+const BUILDERS = { needle, lighthouse, buoy: bellBuoy, raft, breaker, steam, whirlpool, crown, bluehole: blueHole, fall: whaleFall, fans: fanGarden, vents, clams: clamBank };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The module
+// ---------------------------------------------------------------------------------------------------------------------
+const PAPERS = { lighthouse: 'lm-log', raft: 'lm-bottle' };
+const NEAR_PAD = 260, UNLOAD_PAD = 460, FAR_R = 3600, REACH = 2.4;
+
+export function createLandmarks({ scene, world, state, player = null, ocean = null, camera = null, boat = null } = {}) {
+  const root = new THREE.Group(); root.name = 'landmarks'; scene.add(root);
+  const G = (x, z) => world.groundAt(x, z);
+  const foundMap = () => { if (!state.g.found || typeof state.g.found !== 'object') state.g.found = {}; return state.g.found; };
+  const found = (id) => !!foundMap()[id];
+  const ui = makeUI(), audio = makeBell();
+  let clockT = 0;
+  const env = { G, ocean, time: () => clockT,
+    gameTime: () => (state.g.day || 1) * 1200 + (state.g.time || 0),
+    bell(x, z, k) { if (!player) return; const d = Math.hypot(x - camera.position.x, z - camera.position.z); if (d < 420) audio.ring(k * Math.pow(1 - d / 420, 2), player.mode === 'dive'); } };
+  if (!installed) console.info('Landmarks: withLandmarks() was not called before createWorld; the places sit on the plain sea floor.');
+
+  const recs = LANDMARKS.map((L) => { const d = BUILDERS[L.id](L, env); return { L, d, state: 'far', gen: null, res: null, far: null, pickMeshes: new Map(), glints: null, x: L.x, z: L.z, dist: 1e9 }; });
+  const byId = Object.fromEntries(recs.map((r) => [r.L.id, r]));
+  const findFns = [];
+  const clock = { t0: 0, ms: 4, over() { return performance.now() - this.t0 > this.ms; } };
+  const stats = { live: 0, far: 0, building: null, maxStepMs: 0, buildMs: {}, tris: {} };
+  let building = null;
+  const rumoured = (L) => { const R = L.rumour; if (!R) return false; if (R.note) return found(R.note); const ch = state.g.charts; return Array.isArray(ch) && ch.includes(R.chart); };
+
+  // ---- build and dispose
+  function startBuild(r) { r.state = 'building'; r.gen = r.d.build({ clock }); r.ms = 0; building = r; }
+  function finishBuild(r, res) {
+    r.res = res; r.state = 'live'; r.gen = null; building = null; root.add(res.group);
+    for (const p of res.pickups) if (!found(p.id)) addPickupMesh(r, p);
+    refreshGlints(r); stats.tris[r.L.id] = res.tris; stats.live++;
+  }
+  function addPickupMesh(r, p) {
+    if (!p.draw) return;
+    const b = new P.Batch();
+    if (p.local) { p.draw(b); const m = b.mesh(); r.res.group.add(m); r.pickMeshes.set(p.id, m); return; }   // moving places draw pickups in their own frame
+    p.draw(b); const m = b.mesh(r.res.lightAt); r.res.group.add(m); r.pickMeshes.set(p.id, m);
+  }
+  function refreshGlints(r) {
+    if (r.glints) { r.glints.parent && r.glints.parent.remove(r.glints); r.glints.geometry.dispose(); r.glints.material.dispose(); r.glints = null; }
+    const pts = []; for (const p of r.res.pickups) if (!found(p.id)) { const q = p.local || p; pts.push(q.x, q.y + 0.35, q.z); }
+    if (pts.length) { r.glints = P.glowPoints(pts, '#fff2c4', 0.35, 1); r.res.group.add(r.glints); }
+  }
+  function disposeObj(o) {
+    o.traverse((c) => {
+      if (c.geometry) c.geometry.dispose();
+      const m = c.material; if (m && m !== rockMaterial() && m !== FAN_MAT && !(Array.isArray(m))) m.dispose();
+    });
+  }
+  function dispose(r) {
+    if (r.state === 'building') { r.gen = null; building = null; r.state = 'far'; return; }
+    if (r.state !== 'live') return;
+    root.remove(r.res.group); disposeObj(r.res.group);
+    r.res = null; r.glints = null; r.pickMeshes.clear(); r.state = 'far'; stats.live--;
+  }
+
+  // ---- collisions
+  const inBox = (r, x, y, z, pad) => Math.abs(x - r.x) < r.d.R + pad && Math.abs(z - r.z) < r.d.R + pad && y > r.d.yMin - pad && y < r.d.yMax + pad;
+  function collide(p, rad) {
+    let moved = false;
+    for (const r of recs) if (r.state === 'live' && r.res.solid && inBox(r, p.x, p.y, p.z, rad + 1)) { if (pushOut(r.res.solid, p, rad)) moved = true; }
+    return moved;
+  }
+  function solidAt(x, y, z) {
+    for (const r of recs) if (r.state === 'live' && r.res.solid && inBox(r, x, y, z, 0.5)) { if (r.res.solid(x, y, z) < 0.3) return true; }
+    return false;
+  }
+  function boatGround(x, z) {
+    for (const r of recs) if (r.d.boatGround && Math.abs(x - r.x) < 40 && Math.abs(z - r.z) < 40) { const g = r.d.boatGround(x, z); if (g != null) return g; }
+    return null;
+  }
+
+  // ---- places: journal and map
+  const places = recs.map((r) => ({ id: r.L.id, name: r.L.name, kind: r.L.kind, surface: r.L.surface, note: r.L.note,
+    get x() { return r.x; }, get z() { return r.z; },
+    get found() { return found('lm:' + r.L.id); }, get rumoured() { return rumoured(r.L); }, get hint() { return r.L.rumour ? r.L.rumour.text : ''; },
+    /** a note found there (the keeper's log, the bottle), for the journal */
+    get paper() { const id = PAPERS[r.L.id]; return id && found(id) ? NOTES[id] : null; } }));
+  const mapList = [];
+  function mapPlaces() {
+    mapList.length = 0;
+    for (const r of recs) {
+      const L = r.L;
+      if (found('lm:' + L.id)) mapList.push({ id: 'lm-' + L.id, kind: 'landmark', name: L.name, x: Math.round(L.x), z: Math.round(L.z), always: true });   // the Drifter: the middle of its loop
+      else if (rumoured(L)) { const h = (L.x * 7 + L.z * 13) % 360; mapList.push({ id: 'lm-' + L.id, kind: 'landmark-rumour', name: L.name + '?', x: Math.round(L.x + 140 * Math.sin(h)), z: Math.round(L.z + 140 * Math.cos(h)), always: true }); }
+    }
+    return mapList;
+  }
+  // where animals gather (pelagic.js); the array and its objects are reused
+  const spots = recs.map((r) => ({ id: r.L.id, x: r.L.x, y: 0, z: r.L.z, r: r.d.R, surface: r.L.surface, life: r.L.life || {}, station: r.d.station || null, gy: 0, ready: false }));
+  function lifeSpots() {
+    for (let i = 0; i < recs.length; i++) { const r = recs[i], s = spots[i]; s.x = r.x; s.z = r.z; if (!s.ready) { s.gy = G(r.L.x, r.L.z); s.ready = true; } }
+    return spots;
+  }
+
+  // ---- pickups
+  let near = null;
+  function nearestPickup(pos) {
+    let best = null, bd = Infinity;
+    for (const r of recs) {
+      if (r.state !== 'live' || !r.res.pickups.length) continue;
+      if (Math.abs(pos.x - r.x) > r.d.R + 6 || Math.abs(pos.z - r.z) > r.d.R + 6) continue;
+      for (const p of r.res.pickups) {
+        if (found(p.id)) continue;
+        const d = Math.hypot(pos.x - p.x, (pos.y - p.y) * 0.8, pos.z - p.z);
+        if (d < (p.reach || REACH) && d < bd) { bd = d; best = { r, p }; }
+      }
+    }
+    return best;
+  }
+  function take(n) {
+    const { r, p } = n, day = state.g.day || 1;
+    if (p.kind === 'loot' || p.kind === 'chest') {
+      const Lt = LOOT[p.loot];
+      const item = { speciesId: 'loot-' + p.loot, name: Lt.name, length: Lt.length, weight: Lt.weight, loot: p.loot };
+      const where = state.bagFull && state.bagFull() ? null : state.addLoot ? state.addLoot(item) : null;
+      if (!where) { ui.toast('Your bag is full', `Sell or drop something to make room for the ${Lt.name.toLowerCase()}.`, true); return; }
+      if (p.kind === 'chest') { state.addMoney(p.amount); ui.toast(`The chest held ${p.amount} coins and a ${Lt.name.toLowerCase()}`, 'The coins are in your purse; the rest is in your bag.'); }
+      else ui.toast(`Found: ${Lt.name}`, p.loot === 'ambergris' ? 'Whales make it. Perfumers pay well for it at the market.' : 'It is in your bag. The market buys treasure.');
+    } else if (p.kind === 'money') { state.addMoney(p.amount); ui.toast(`Found ${p.amount} old coins`, 'They are in your purse.'); }
+    else if (p.kind === 'note') {
+      const N = NOTES[p.note]; foundMap()[p.id] = day; ui.note(N.title, N.text);
+      const L = LANDMARKS.find((q) => q.rumour && q.rumour.note === p.note); if (L && !found('lm:' + L.id)) setTimeout(() => ui.toast('Marked on your map', `${L.name}: ${L.rumour.text.toLowerCase()}.`), 1800);
+    }
+    foundMap()[p.id] = day;
+    const m = r.pickMeshes.get(p.id); if (m) { m.parent && m.parent.remove(m); m.geometry.dispose(); r.pickMeshes.delete(p.id); }
+    refreshGlints(r);
+    if (state.emit) state.emit('change');
+    state.save && state.save();
+    syncMap();
+  }
+  if (player) {
+    let otherI = player.onInteract || null, otherN = player.onNear || null;
+    const mineI = (t) => { const m = player.mode; if (m !== 'helm' && m !== 'crew' && near) { take(near); near = nearestPickup(player.position); return true; } return otherI ? otherI(t) : false; };
+    const mineN = () => { if (otherN) otherN(); const m = player.mode; if (m !== 'helm' && m !== 'crew' && near && !player.near?.boat && !player.near?.dock) player.prompt = 'E ' + near.p.label; };
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+  }
+  if (state.on) state.on('load', () => { for (const r of recs) dispose(r); near = null; });
+  // world.mapPlaces is the shared list map.js draws (guides.js and ruins.js add to it too): keep our entries ('lm-<id>') in step.
+  // The journal reads window.__tw.landmarks.places.
+  let mapSig = '';
+  function syncMap() {
+    mapPlaces(); let sig = ''; for (const m of mapList) sig += m.id + m.kind + ';';
+    if (sig === mapSig && Array.isArray(world.mapPlaces)) return;
+    mapSig = sig;
+    if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
+    const Lm = world.mapPlaces;
+    for (let i = Lm.length - 1; i >= 0; i--) if (Lm[i] && typeof Lm[i].id === 'string' && Lm[i].id.startsWith('lm-')) Lm.splice(i, 1);
+    for (const m of mapList) Lm.push({ ...m });
+  }
+  if (state.on) { state.on('change', syncMap); state.on('load', () => { mapSig = '?'; syncMap(); }); }
+  findFns.push(syncMap);
+  if (state.on) state.on('chart', (id) => {
+    for (const L of LANDMARKS) if (L.rumour && L.rumour.chart === id && !found('lm:' + L.id)) setTimeout(() => ui.toast('The chart marks a rumour', `${L.rumour.text}. Look for it on your map.`), 1500);
+  });
+
+  // ---- per frame
+  let findT = 0, nearT = 0, warnedWhirl = false, warnedCold = false;
+  const _pp = new THREE.Vector3();
+  function markFound(r) {
+    foundMap()['lm:' + r.L.id] = state.g.day || 1; state.save && state.save();
+    const first = r.L.note.split(/(?<=\.)\s/)[0];
+    ui.toast(`You found ${r.L.name.replace(/^The /, 'the ')}`, first);
+    if (state.emit) state.emit('landmark', r.L.id);
+    for (const fn of findFns) { try { fn(places.find((q) => q.id === r.L.id)); } catch (e) { console.error(e); } }
+  }
+  const api = {
+    LANDMARKS, places, stats, recs, NOTES, LOOT, darkness: 0,
+    collide, solidAt, boatGround, mapPlaces, lifeSpots,
+    onFind(fn) { findFns.push(fn); return () => { const i = findFns.indexOf(fn); if (i >= 0) findFns.splice(i, 1); }; },
+    isFound(id) { return found('lm:' + id) || found(id); },
+    isRumoured(id) { return byId[id] ? rumoured(byId[id].L) : false; },
+    get near() { return near ? { id: near.p.id, label: near.p.label, x: near.p.x, y: near.p.y, z: near.p.z } : null; },
+    /** Build every place within radius of (x, z) right now (tests and teleports). */
+    buildNow(x, z, radius = 1e9) {
+      for (const r of recs) {
+        if (Math.hypot(r.x - x, r.z - z) > radius || r.state === 'live') continue;
+        if (r.state !== 'building') startBuild(r);
+        const saved = clock.ms; clock.ms = 1e9; clock.t0 = performance.now();
+        let s; do { s = r.gen.next(); } while (!s.done);
+        clock.ms = saved; finishBuild(r, s.value);
+      }
+    },
+    update(dt, t, focus) {
+      clockT = t;
+      // where things are, stream the near and far versions
+      for (const r of recs) {
+        if (r.d.pose) { const p = r.d.pose(); r.x = p.x; r.z = p.z; }
+        const d = r.dist = Math.hypot(focus.x - r.x, focus.z - r.z), loadR = r.d.loadR ?? r.d.R + NEAR_PAD;
+        if (r.state === 'far' && !building && d < loadR) startBuild(r);
+        else if (r.state !== 'far' && d > loadR + UNLOAD_PAD) dispose(r);
+        if (r.d.far) {
+          const farR = r.far ? (r.far.userData.farR ?? FAR_R) : FAR_R;
+          if (!r.far && r.far !== false && d < FAR_R + 200) { try { r.far = r.d.far({ clock }) || false; if (r.far) { root.add(r.far); stats.far++; } } catch (e) { console.error(`Landmarks: far version of ${r.L.id} failed:`, e); r.far = false; } }
+          if (r.far) {
+            const show = d < farR && (r.far.userData.always || r.state !== 'live');
+            r.far.visible = show;
+            if (show && r.far.userData.tick) r.far.userData.tick(t);
+            if (d > FAR_R + 900) { root.remove(r.far); disposeObj(r.far); r.far = null; stats.far--; }
+          }
+        }
+      }
+      if (building) {
+        clock.t0 = performance.now();
+        let s;
+        try { s = building.gen.next(); }
+        catch (e) { console.error(`Landmarks: building ${building.L.id} failed:`, e); building.state = 'failed'; building = null; s = null; }
+        const ms = performance.now() - clock.t0; stats.maxStepMs = Math.max(stats.maxStepMs, ms);
+        if (building) { building.ms += ms; if (s && s.done) { stats.buildMs[building.L.id] = Math.round(building.ms); finishBuild(building, s.value); } }
+      }
+      stats.building = building ? building.L.id : null;
+      for (const r of recs) if (r.state === 'live') {
+        if (r.res.tick) r.res.tick(dt, t);
+        if (r.res.ticks) for (const o of r.res.ticks) o.userData.tick(t);
+        if (r.glints) r.glints.userData.tick(t);
+      }
+      if (!player || state.paused) return;
+      const pos = player.position, m = player.mode, inWater = m === 'swim' || m === 'dive';
+      // the whirlpool pulls at the boat and at swimmers
+      { const W = byId.whirlpool; if (W.dist < 90) {
+        const pull = (o, R, k) => { const dx = o.x - W.x, dz = o.z - W.z, d = Math.hypot(dx, dz); if (d > R || d < 0.5) return false; const f = k * (1 - d / R); o.x += (-dz / d * 0.85 - dx / d * 0.3) * f * dt; o.z += (dx / d * 0.85 - dz / d * 0.3) * f * dt; return true; };
+        let pulled = false;
+        if (boat && (m === 'helm' || m === 'crew')) pulled = pull(boat.position, 75, 1.6);
+        else if (inWater && pos.y > -18) pulled = pull(pos, 55, 1.2);
+        if (pulled && !warnedWhirl) { warnedWhirl = true; ui.toast('The sea is turning here', m === 'helm' ? 'It pulls the boat round. Keep the sails full to sail clear.' : 'The current pulls you round. Swim hard to get out.', true); }
+      } }
+      // the cold under the blue hole's ledge
+      { const B = byId.bluehole; api.darkness = 0;
+        if (inWater && B.dist < HOLE.r0 && pos.y < -14) { api.darkness = 1 - B.d.lightAt(pos.x, pos.y, pos.z);
+          if (pos.y < -30 && !warnedCold) { warnedCold = true; ui.toast('The water turns cold and dark', 'Below the ledge the hole goes down further than your air will take you.', true); } } }
+      // find places
+      findT -= dt;
+      if (findT <= 0) {
+        findT = 0.25;
+        for (const r of recs) {
+          const L = r.L; if (found('lm:' + L.id)) continue;
+          if (L.surface) { if (r.dist < L.findR) markFound(r); continue; }
+          if (!inWater || Math.hypot(pos.x - r.x, pos.z - r.z) > L.findR) continue;
+          if (L.findDepth && pos.y > spots[recs.indexOf(r)].gy + L.findDepth) continue;
+          markFound(r);
+        }
+      }
+      nearT -= dt;
+      if (nearT <= 0) { nearT = 0.1; near = m === 'helm' || m === 'crew' ? null : nearestPickup(pos); }
+      if (near && camera) { _pp.set(near.p.x, near.p.y + 0.7, near.p.z).project(camera); ui.prompt(_pp.z < 1 ? near.p.label : null, (_pp.x + 1) / 2 * innerWidth, (1 - _pp.y) / 2 * innerHeight); }
+      else ui.prompt(null);
+    },
+  };
+  lifeSpots(); syncMap();
+  return api;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The bell's voice: a struck bell from a few inharmonic partials, made with Web Audio after the first click or key
+// ---------------------------------------------------------------------------------------------------------------------
+function makeBell() {
+  let ac = null, out = null;
+  const wake = () => {
+    if (ac) return;
+    try { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; ac = new AC(); out = ac.createGain(); out.gain.value = 0.5; out.connect(ac.destination); } catch (e) { ac = null; }
+  };
+  addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
+  return {
+    ring(k, under) {
+      if (!ac || k < 0.01 || ac.state !== 'running') return;
+      const D = window.__tw?.dive?.audio; if (D && D.muted) return;
+      const now = ac.currentTime, vol = k * 0.22 * (D && Number.isFinite(D.volume) ? D.volume : 1) * (under ? 0.35 : 1);
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = under ? 700 : 5000; lp.connect(out);
+      for (const [f, a, d] of [[1, 1, 3.2], [2.76, 0.5, 1.8], [5.4, 0.3, 0.9], [8.93, 0.15, 0.5]]) {
+        const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 410 * f; o.connect(g); g.connect(lp);
+        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * a, now + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+        o.start(now); o.stop(now + d + 0.05);
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// UI: the find toast, the floating "E take ..." prompt and the note card (same look as discoveries.js)
+// ---------------------------------------------------------------------------------------------------------------------
+function makeUI() {
+  const css = document.createElement('style');
+  css.textContent = `
+.lm-toast { position: fixed; left: 50%; top: calc(118px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -10px); background: rgba(8, 30, 46, 0.88);
+  color: #eaf7ff; padding: 10px 16px; border-radius: 10px; font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; opacity: 0; transition: opacity .3s, transform .3s;
+  pointer-events: none; text-align: center; max-width: min(560px, calc(100vw - 64px)); z-index: 21; }
+.lm-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.lm-toast b { color: #ffd27a; font-weight: 600; } .lm-toast span { display: block; color: #a9cbe0; font-size: 12.5px; margin-top: 2px; }
+.lm-toast.warn b { color: #ffb4a0; }
+.lm-prompt { position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); background: rgba(8, 30, 46, 0.8); color: #eaf7ff; padding: 4px 9px; border-radius: 7px;
+  font: 12.5px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; pointer-events: none; white-space: nowrap; z-index: 6; display: none; }
+.lm-prompt kbd { color: #ffd27a; font: inherit; font-weight: 600; margin-right: 4px; }
+.lm-note { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(460px, calc(100vw - 32px));
+  background: #efe4c8; color: #3a2e1e; border-radius: 6px; padding: 16px 18px 12px; font: 15px/1.5 Georgia, "Times New Roman", serif; box-shadow: 0 8px 28px rgba(0,0,0,.4);
+  z-index: 22; display: none; }
+.lm-note h3 { margin: 0 0 6px; font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #7a5a2e; }
+.lm-note p { margin: 0 0 8px; } .lm-note small { font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #7a6a52; }`;
+  document.head.appendChild(css);
+  const toast = document.createElement('div'); toast.className = 'lm-toast'; toast.setAttribute('role', 'status'); document.body.appendChild(toast);
+  const prompt = document.createElement('div'); prompt.className = 'lm-prompt'; document.body.appendChild(prompt);
+  const note = document.createElement('div'); note.className = 'lm-note'; note.setAttribute('role', 'dialog'); document.body.appendChild(note);
+  let tt = 0, nt = 0, lastPrompt = '';
+  const queue = [];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  note.addEventListener('pointerdown', (e) => { e.stopPropagation(); note.style.display = 'none'; });
+  addEventListener('keydown', (e) => { if (note.style.display === 'block' && (e.code === 'Escape' || e.code === 'Enter')) { note.style.display = 'none'; if (e.code === 'Escape') e.stopImmediatePropagation(); } }, true);
+  function show(title, sub, warn) {
+    toast.innerHTML = `<b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`; toast.classList.toggle('warn', !!warn); toast.classList.add('show');
+    clearTimeout(tt); tt = setTimeout(() => { toast.classList.remove('show'); const n = queue.shift(); if (n) setTimeout(() => show(...n), 350); }, 4200);
+  }
+  return {
+    toast(title, sub = '', warn = false) { if (toast.classList.contains('show')) { if (queue.length < 4) queue.push([title, sub, warn]); } else show(title, sub, warn); },
+    note(title, text) {
+      note.innerHTML = `<h3>${esc(title)}</h3><p>${esc(text)}</p><small>Click or press Esc to put it away. Your journal keeps a copy.</small>`; note.style.display = 'block';
+      clearTimeout(nt); nt = setTimeout(() => { note.style.display = 'none'; }, 25000);
+    },
+    prompt(label, x, y) {
+      if (!label) { if (lastPrompt) { prompt.style.display = 'none'; lastPrompt = ''; } return; }
+      if (label !== lastPrompt) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
+      prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
+    },
+  };
+}

@@ -1,0 +1,71 @@
+// Baseline copy of the reef-life.js visual species before Phase 4 (for the before/after lineup only).
+export default [
+{
+  id: 'reef-stingray', name: 'Stingray', family: 'ray', length: 1.4, show: 1, detail: 1,
+  body: { at: [0, 0.04, 0.12, 0.24, 0.34, 0.42, 0.48, 0.54, 0.7, 1], depth: [0.02, 0.045, 0.06, 0.065, 0.055, 0.035, 0.02, 0.012, 0.008, 0.004],
+    width: [0.22, 0.5, 0.8, 0.88, 0.78, 0.48, 0.1, 0.035, 0.018, 0.008], belly: 0.3 },
+  tail: { kind: 'none' }, fins: [],
+  eye: { at: 0.1, r: 0.016, ang: 70, col: '#d9c890' },
+  color: { dorsal: '#8b7b60', flank: '#958566', belly: '#f2ede2', line: [-0.3, -0.05, 0.05], fin: '#8b7b60',
+    spots: { cell: 0.05, r: 0.28, h: [-0.05, 1.1], s: [0.04, 0.45], col: '#6c5e47', jitter: 0.4 } },
+  swim: { mode: 'ray', freq: 0.7, amp: 0.16, waves: 0.55, head: 0, start: 0, pow: 1, flap: [0, 0, 0, 1] },
+},
+{
+  id: 'reef-puffer', name: 'Pufferfish', family: 'bony', length: 0.32, show: 1.7, detail: 1,
+  body: { at: [0, 0.1, 0.3, 0.55, 0.8, 1], depth: [0.14, 0.42, 0.5, 0.44, 0.22, 0.12], width: [0.12, 0.38, 0.48, 0.4, 0.17, 0.08], belly: 0.55 },
+  tail: { kind: 'rounded', len: 0.17, span: 0.3 },
+  fins: [
+    { t: 'dorsal', at: 0.7, root: 0.1, h: 0.1, sweep: 0.4, shape: 'round' },
+    { t: 'pectoral', at: 0.3, root: 0.06, h: 0.13, sweep: 0.4, elev: 0, shape: 'round', flap: 1 },
+    { t: 'anal', at: 0.72, root: 0.08, h: 0.09, sweep: 0.4, shape: 'round' },
+  ],
+  eye: { at: 0.15, r: 0.065, ang: 32, col: '#5fd3b0' },
+  color: { dorsal: '#5e5236', flank: '#b8a77a', belly: '#f7f2e4', line: [-0.15, 0.3, 0.15], fin: '#c4b285',
+    spots: { cell: 0.06, r: 0.3, h: [-0.1, 1.1], s: [0.08, 0.85], col: '#f2ecd6', jitter: 0.3 } },
+  swim: { mode: 'lateral', freq: 2.2, amp: 0.03, waves: 0.6, head: 0, start: 0.6, pow: 1.5, flap: [0.9, 0, 0, 2.4] },
+},
+{
+  id: 'reef-boxfish', name: 'Yellow boxfish', family: 'bony', length: 0.22, show: 1.9, detail: 1,
+  body: { at: [0, 0.12, 0.35, 0.6, 0.85, 1], depth: [0.22, 0.42, 0.46, 0.42, 0.22, 0.12], width: [0.18, 0.36, 0.4, 0.36, 0.17, 0.07], belly: 0.5, sq: 3.6 },
+  tail: { kind: 'rounded', len: 0.2, span: 0.3 },
+  fins: [
+    { t: 'dorsal', at: 0.72, root: 0.08, h: 0.08, sweep: 0.4, shape: 'round' },
+    { t: 'pectoral', at: 0.3, root: 0.05, h: 0.12, sweep: 0.4, elev: 0, shape: 'round', flap: 1 },
+    { t: 'anal', at: 0.74, root: 0.07, h: 0.08, sweep: 0.4, shape: 'round' },
+  ],
+  eye: { at: 0.16, r: 0.06, ang: 35, col: '#2c2c3a' },
+  color: { dorsal: '#f0c020', flank: '#f6d43a', belly: '#fbe58c', line: [-0.3, 0.3, 0.15], fin: '#f2d25a',
+    spots: { cell: 0.045, r: 0.24, h: [-0.6, 1.1], s: [0.05, 0.85], col: '#16161e', jitter: 0.25 } },
+  swim: { mode: 'lateral', freq: 2.6, amp: 0.025, waves: 0.5, head: 0, start: 0.75, pow: 1.5, flap: [1.0, 0, 0, 2.6] },
+},
+{
+  id: 'reef-parrotfish', name: 'Parrotfish', family: 'bony', length: 0.55, show: 1.25, detail: 1,
+  body: { at: [0, 0.06, 0.2, 0.45, 0.72, 0.9, 1], depth: [0.1, 0.2, 0.31, 0.32, 0.22, 0.12, 0.1], width: [0.07, 0.12, 0.16, 0.15, 0.09, 0.05, 0.04], belly: 0.5 },
+  tail: { kind: 'lunate', len: 0.18, span: 0.34 },
+  fins: [
+    { t: 'dorsal', at: 0.3, root: 0.5, h: 0.07, sweep: 0.3, shape: 'round' },
+    { t: 'pectoral', at: 0.28, root: 0.06, h: 0.12, sweep: 0.5, elev: 0, shape: 'round', flap: 1 },
+    { t: 'anal', at: 0.68, root: 0.18, h: 0.06, sweep: 0.4, shape: 'round' },
+    { t: 'pelvic', at: 0.33, root: 0.04, h: 0.05, sweep: 0.6, elev: -40 },
+  ],
+  eye: { at: 0.1, r: 0.03, ang: 25, col: '#f0b030' },
+  color: { dorsal: '#2c9c86', flank: '#3fc4a6', belly: '#9ee6c8', line: [-0.25, 0.3, 0.15], fin: '#ff8fb0', tip: ['#4fb0ff', 0.7],
+    bars: { s: [0.04, 0.12], n: 2, w: 0.25, h: [-0.4, 0.5], col: '#ff9fbf' } },
+  swim: { mode: 'lateral', freq: 1.6, amp: 0.05, waves: 0.7, head: 0.01, start: 0.55, pow: 1.5, flap: [0.9, 0, 0, 1.6] },
+},
+{
+  id: 'reef-nurse', name: 'Nurse shark', family: 'shark', length: 2.3, show: 1, detail: 1,
+  body: { at: [0, 0.05, 0.2, 0.4, 0.6, 0.78, 1], depth: [0.05, 0.08, 0.12, 0.13, 0.1, 0.06, 0.04], width: [0.09, 0.13, 0.16, 0.15, 0.1, 0.05, 0.03], belly: 0.3, sq: 2.4 },
+  tail: { kind: 'heterocercal', len: 0.27, span: 0.2, lower: 0.25 },
+  fins: [
+    { t: 'dorsal', at: 0.55, root: 0.09, h: 0.07, sweep: 0.5, shape: 'round' },
+    { t: 'dorsal', at: 0.68, root: 0.07, h: 0.055, sweep: 0.5, shape: 'round' },
+    { t: 'anal', at: 0.7, root: 0.06, h: 0.04, sweep: 0.5, shape: 'round' },
+    { t: 'pectoral', at: 0.22, root: 0.09, h: 0.13, sweep: 0.6, elev: -10, shape: 'round', flap: 1 },
+    { t: 'pelvic', at: 0.5, root: 0.06, h: 0.06, sweep: 0.6, elev: -20, shape: 'round' },
+  ],
+  eye: { at: 0.07, r: 0.008, ang: 40, col: '#3a3220' },
+  color: { dorsal: '#8a6a3e', flank: '#a07e4e', belly: '#d8c4a0', line: [-0.3, 0.1, 0.1], fin: '#86663c' },
+  swim: { mode: 'lateral', freq: 0.5, amp: 0.1, waves: 0.75, head: 0.03, start: 0.25, pow: 1.4, flap: [0.1, 0, 0, 0.5] },
+}
+];

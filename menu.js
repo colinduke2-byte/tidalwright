@@ -60,7 +60,8 @@ const CSS = `
 .twm-sec dt { margin: 0; white-space: normal; }
 .twm-sec dd { margin: 0; color: #cfe6f3; font-size: .93em; }
 .twm kbd { display: inline-block; background: rgba(255,255,255,0.13); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 .45em; margin: 0 .12em .12em 0; font: inherit; font-size: .9em; color: #eaf7ff; white-space: nowrap; }
-.twm-toast { position: fixed; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 80; max-width: min(26em, calc(100vw - 32px));
+/* The toast sits below the readouts (top right) and beside the coins card, so "Saving..." never covers the depth. */
+.twm-toast { position: fixed; top: calc(max(16px, env(safe-area-inset-top)) + 76px); right: calc(max(16px, env(safe-area-inset-right)) + 172px); z-index: 80; max-width: min(26em, calc(100vw - 32px));
   padding: .5em .9em; border-radius: 10px; background: rgba(8,30,46,0.82); color: #eaf7ff; pointer-events: none; opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .18s;
   font: 400 clamp(13px, calc(0.2vw + 0.2vh + 10.5px), 22px)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .twm-toast.on { opacity: 1; transform: none; }
@@ -71,7 +72,7 @@ const CSS = `
   background: rgba(8,30,46,0.72); color: #eaf7ff; display: none; place-items: center; cursor: pointer; }
 .twm-pause svg { width: 20px; height: 20px; }
 .twm-pause:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
-@media (pointer: coarse) { .twm-foot { display: none; } .twm-pause.show { display: grid; } .twm-toast { right: calc(max(16px, env(safe-area-inset-right)) + 56px); } }
+@media (pointer: coarse) { .twm-foot { display: none; } .twm-pause.show { display: grid; } }
 @media (max-height: 520px) { .twm h1 { font-size: 2.3em; } .twm-wave { height: 1.2em; margin-bottom: 0; } .twm-col { gap: .6em; } .twm-brand p { display: none; } }
 @media (max-width: 460px) { .twm-sec div { grid-template-columns: 1fr; gap: .1em; } }
 @media (prefers-reduced-motion: reduce) { .twm.on { animation: none; } .twm-wave g { animation: none; } .twm-toast { transition: none; } }
@@ -91,14 +92,18 @@ const WAVE = `<div class="twm-wave" aria-hidden="true"><svg viewBox="0 0 480 28"
 
 const CONTROLS = [
   ['Helm', [[kbd('A', 'D'), 'Steer'], [kbd('W', 'S'), 'Trim the sails'], [kbd('Space'), 'Switch to the underwater view'],
+    [kbd('X'), 'Drop or raise the anchor'], [kbd('R'), 'Reef the sails in strong wind'],
+    [kbd('O'), 'Oars out or in: row with W and S when the wind is no use'], [kbd('G'), 'Choose the next group of sails to trim (boats with more than one mast)'],
+    [kbd('V'), 'Wind vane steering on or off, once it is fitted'], [kbd('B'), 'Fire a signal flare, once you carry them'], [kbd('Z'), 'Sleep aboard at anchor, once the boat has a cabin'],
     [kbd('E'), 'Step ashore when you are close to land, or jump overboard'], [kbd('Left mouse'), 'Hold to cast the rod once the boat is slow']]],
   ['On foot', [[kbd('W', 'A', 'S', 'D'), 'Walk'], [kbd('Shift'), 'Run'], [kbd('E'), 'Use what is nearby: board the boat, open the market, sleep in the hut'],
     [kbd('Left mouse'), 'Use your tool']]],
   ['Swimming and diving', [[kbd('W', 'A', 'S', 'D'), 'Swim'], [kbd('Shift'), 'Swim faster (it scares fish underwater)'], [kbd('C'), 'Dive, and keep going down'],
-    [kbd('Space'), 'Swim up while diving'], [kbd('E'), 'Climb back into the boat']]],
+    [kbd('Space'), 'Swim up while diving'], [kbd('G'), 'With the spear in hand under water: scratch the bottom to draw curious fish closer'],
+    [kbd('L'), 'Dive light on or off, once you own one'], [kbd('E'), 'Climb back into the boat, or pick up what is nearby']]],
   ['Tools', [[kbd('1'), 'Spear: hold the left mouse button to aim, release to throw'], [kbd('2'), 'Rod: hold the left mouse button to cast, click to hook and reel in'],
     [kbd('Esc'), 'Reel in a line that is out']]],
-  ['Inventory and menus', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('M'), 'Map: drag to pan, wheel to zoom, click to set a waypoint'], [kbd('Esc') + ' ' + kbd('P'), 'Pause menu'],
+  ['Inventory and menus', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('M'), 'Map: drag to pan, wheel to zoom, click to set a waypoint'], [kbd('J'), 'Journal: every creature, place and story you have found'], [kbd('Esc') + ' ' + kbd('P'), 'Pause menu'],
     [kbd('F3'), 'Show or hide the frame rate']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];

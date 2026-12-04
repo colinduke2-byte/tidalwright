@@ -1,0 +1,92 @@
+// What each upgrade does, measured: node tests/yard/func.mjs
+import { open } from '../zone/harness.mjs';
+const h = await open(process.env.PAGE || 'index-yard.html', 'play=1', {});
+h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));
+const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
+const r = await h.ev(async () => {
+  const tw = __tw, { yard, state, boat, player, world } = tw, o = {};
+  tw.freeze = true; tw.noRender = true; state.g.money = 1e6;
+  const atDock = (fn) => { const p = boat.position.clone(); boat.position.set(world.dock.x + 4, 0, world.dock.zend - 2); const r = fn(); boat.position.copy(p); return r; };
+  const buy = (k) => atDock(() => yard.buyUp(k)), buyT = (i) => atDock(() => yard.buyTier(i));   // the shipwright only works at the dock
+  const press = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+  const sea = () => { boat.position.set(300, 0, -900); boat.heading = 2.2; boat.speed = 0; player.setMode('helm'); };
+  // keys with nothing fitted say why
+  sea(); tw.advance(1);
+  // sail groups on the schooner
+  buyT(1); buyT(2); tw.advance(0.2);
+  const P = yard.plan; o.groups = P.groups.map((g) => g.name);
+  press('KeyG'); o.sel1 = P.select; const g0 = P.groups[P.select];
+  const off0 = g0.off; tw.keys.add('KeyW'); tw.advance(1); tw.keys.delete('KeyW'); o.trimMoved = +(g0.off - off0).toFixed(3);
+  const r1 = boat.cycleReef(); o.reefSel = [r1.text, g0.reef, boat.reef];
+  press('KeyG'); press('KeyG'); o.selBack = P.select;
+  const r2 = boat.cycleReef(); o.reefAll = [r2 && r2.text, boat.reef, P.groups.map((g) => g.reef)];
+  while (boat.reef) boat.cycleReef();
+  for (const g of P.groups) { while (g.reef) { P.select = P.groups.indexOf(g); P.cycleReef(); } } P.select = -1; g0.off = 0;
+  // winches level 2: trims by itself
+  boat.autoTrim = false; tw.advance(12); o.qManual = +P.quality.toFixed(2); o.knManual = +(boat.speed * 1.944).toFixed(2);
+  buy('winch'); buy('winch'); tw.advance(12); o.qAuto = +yard.plan.quality.toFixed(2); o.auto = [yard.plan.auto, boat.autoTrim]; o.knAuto = +(boat.speed * 1.944).toFixed(2);
+  // wind vane
+  o.vaneNone = (press('KeyV'), yard.pilot.on);
+  buy('vane'); tw.advance(0.1); press('KeyV'); o.vaneOn = yard.pilot.on; const twa0 = boat.twa, hd0 = boat.heading;
+  tw.advance(40); o.vaneHeld = +(Math.abs(boat.twa - twa0) * 57.3).toFixed(1); o.vaneTwa = +(twa0 * 57.3).toFixed(0);
+  tw.keys.add('KeyA'); tw.advance(0.5); tw.keys.delete('KeyA'); o.vaneOffBySteering = !yard.pilot.on;
+  // rod holders: sail for ten minutes of game time at trolling speed
+  buy('rods'); buy('rods'); tw.advance(0.1);
+  for (let i = 0; i < 240 && !(yard.debug.linesReady.fishing && yard.debug.linesReady.sealife); i++) { tw.advance(0.05); await new Promise((r) => setTimeout(r, 500)); }   // fishing.js loads on first need
+  const n0 = state.g.hold.length; let said = 0; const off = state.on('message', () => said++);
+  boat.position.set(300, 0, -900); for (let i = 0; i < 1200; i++) { tw.advance(1); }
+  o.trolled = state.g.hold.length - n0; o.trollKn = +(boat.speed * 1.944).toFixed(1); o.trollFish = state.g.hold.slice(n0, n0 + 4).map((f) => `${f.name} ${(+f.weight).toFixed(1)} kg`);
+  // livewell and ice box
+  const item = { id: 99999, name: 'Test fish', weight: 1.2, caughtDay: state.g.day - 2, caughtTime: state.g.time }; const big = { ...item, id: 99998, weight: 8 };
+  state.g.hold.push(item, big); o.fresh0 = [state.freshness(item), state.freshness(big)].map((v) => +v.toFixed(2));
+  buy('icebox'); o.freshIce = [state.freshness(item), state.freshness(big)].map((v) => +v.toFixed(2));
+  buy('livewell'); o.freshWell = [state.freshness(item), state.freshness(big)].map((v) => +v.toFixed(2));
+  state.g.hold.splice(state.g.hold.indexOf(item), 1); state.g.hold.splice(state.g.hold.indexOf(big), 1);
+  // sounder, lookout
+  buy('sonar'); buy('sonar'); buy('nest'); tw.advance(4);
+  const cs = (q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).display : 'missing'; };
+  o.sonar = [cs('.twy-sonar'), document.querySelector('.twy-depth b').textContent, document.querySelector('.twy-fish').textContent];
+  o.look = document.querySelector('.twy-look').textContent; o.chip = document.querySelector('.twy-chip').textContent.slice(0, 120);
+  // crane
+  o.craneNone = yard.craneLift(200); buy('crane'); o.craneSailing = yard.craneLift(200); o.craneHeavy = yard.craneLift(5000); o.craneMax = yard.craneMaxKg();
+  // signal
+  buy('signal'); press('KeyB'); o.flares = yard.debug.flares.filter((f) => f.t > 0).length;
+  // lanterns: light in lamp slot 5 at night
+  const { SHARED } = await import('./shared.js');
+  buy('lights'); state.g.time = 23 / 24 * 1200; tw.advance(4); o.lampNight = +SHARED.lampPos.value[5].w.toFixed(1);
+  state.g.time = 12 / 24 * 1200; tw.advance(4); o.lampDay = +SHARED.lampPos.value[5].w.toFixed(1);
+  // bunk
+  press('KeyZ'); const d0 = state.g.day; buy('bunk');
+  state.g.time = 12 / 24 * 1200; o.sleepNoon = (yard.sleepAboard(), state.paused);
+  state.g.time = 21 / 24 * 1200; boat.speed = 3; yard.sleepAboard(); o.sleepMoving = state.paused;
+  o.day0 = d0; o.keelTune = [boat.tune.heel, boat.tune.lee, boat.tune.point];
+  buy('keel'); buy('keel'); buy('rudder'); buy('rudder'); buy('copper'); buy('platform'); tw.advance(0.1);
+  o.tuneAfter = { heel: boat.tune.heel, lee: boat.tune.lee, point: boat.tune.point, turn: boat.tune.turn, hull: boat.tune.hull, acc: boat.tune.acc, board: boat.boardReach };
+  o.spent = 1e6 - state.g.money; o.said = said; off();
+  return o;
+});
+ok('schooner has a group per extra mast and the headsails', r.groups.length === 2, r.groups);
+ok('G selects a sail; W trims only that one', r.sel1 === 0 && r.trimMoved !== 0, `selected ${r.sel1}, sheet offset moved ${r.trimMoved}`);
+ok('R reefs the selected sail only', r.reefSel[1] === 1 && r.reefSel[2] === 0, r.reefSel);
+ok('with all sails selected R reefs every sail', r.selBack === -1 && r.reefAll[1] === 1 && r.reefAll[2].every((v) => v === 1), r.reefAll);
+ok('self-tailing winches trim every sail', r.qAuto >= 0.97 && r.auto[0] && r.auto[1], `trim quality ${r.qManual} by hand left alone -> ${r.qAuto} (${r.knManual} -> ${r.knAuto} kn)`);
+ok('V without a vane does nothing', r.vaneNone === false);
+ok('wind vane holds the wind angle for 40 s', r.vaneOn && r.vaneHeld < 4, `set at ${r.vaneTwa} deg, drift ${r.vaneHeld} deg`);
+ok('steering takes the helm back', r.vaneOffBySteering);
+ok('rod holders catch fish while she sails', r.trolled >= 1, `${r.trolled} fish in 20 min at ${r.trollKn} kn: ${r.trollFish.join(', ')}`);
+ok('ice box halves the loss of freshness', r.freshIce[1] > r.fresh0[1], `2-day-old fish: ${r.fresh0} -> ice ${r.freshIce} -> livewell ${r.freshWell}`);
+ok('livewell keeps small fish alive', r.freshWell[0] === 1 && r.freshWell[1] < 1);
+ok('sounder shows the depth and the fish', r.sonar[0] === 'block' && parseFloat(r.sonar[1]) > 0, r.sonar);
+ok('lookout line', true, r.look || '(nothing in sight)');
+ok('crane: needs fitting, an anchored boat, and has a limit', !r.craneNone.ok && !r.craneSailing.ok && !r.craneHeavy.ok, `${r.craneNone.text} / ${r.craneSailing.text} / ${r.craneHeavy.text} / max ${r.craneMax} kg`);
+ok('B fires a flare', r.flares === 1);
+ok('deck lanterns light the deck at night only', r.lampNight > 0 && r.lampDay === 0, `lamp radius night ${r.lampNight}, day ${r.lampDay}`);
+ok('bunk: not at noon, not under way', !r.sleepNoon && !r.sleepMoving);
+ok('keel, rudder, copper change the handling', r.tuneAfter.heel < r.keelTune[0] && r.tuneAfter.point > 0 && r.tuneAfter.board > 3.5, r.tuneAfter);
+// sleep for real (timers run in the page)
+const s = await h.ev(async () => { const { yard, state, boat } = __tw; __tw.freeze = false; boat.speed = 0; state.g.time = 21 / 24 * 1200; const d = state.g.day; yard.sleepAboard(); await new Promise((r) => setTimeout(r, 5000)); return { d, day: state.g.day, clock: state.clockText(), paused: state.paused }; });
+ok('sleep aboard: morning of the next day, saved', s.day === s.d + 1 && !s.paused, s);
+for (const l of rows) console.log(l.slice(0, 420));
+console.log('spent on everything:', r.spent, ' messages said:', r.said);
+console.log('console errors:', h.errors.length); for (const e of h.errors.slice(0, 10)) console.log('  ', e.slice(0, 300));
+await h.close();

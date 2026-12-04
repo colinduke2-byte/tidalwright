@@ -547,7 +547,7 @@ export function* dressShore(sc, lines, o) {
         const off = (rng() - 0.6) * 5, side = (rng() - 0.5) * 3, px = x + nx * off - nz * side, pz = z + nz * off + nx * side, py = H(px, pz);
         const s = 0.35 + Math.pow(rng(), 2.2) * 2.4 * (o.rockSize ?? 1), c = tmp.copy(rockCols[(rng() * rockCols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone();
         sc.add(rng() < 0.2 ? 'slab' : kinds[(rng() * 3) | 0], px, py - s * 0.25, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c });
-        if (obs && py + s * 0.5 > -0.4 && s > 0.45) obs.push({ x: px, z: pz, r: s * 1.05 });
+        if (obs && py + s * 0.5 > -0.4 && s > 0.6) obs.push({ x: px, z: pz, r: s * 1.05 });   // knee-high rocks (top < about 0.45 m) are stepped over, not walls
         if (s < 1.2 && rng() < 0.3) sc.add('pebbles', px + nx * 1.2, H(px + nx * 1.2, pz + nz * 1.2), pz + nz * 1.2, { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() });
       }
       // tide pool on a gentle rocky bench just above the waterline

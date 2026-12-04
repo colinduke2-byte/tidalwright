@@ -1,0 +1,58 @@
+== trace
+IDENTICAL: every sample matches the old code bit for bit.
+== ui
+pageerror stack: 
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 120000ms exceeded.
+    at /home/user/tidalwright/tests/yard/ui.mjs:63:37 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
+== func
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 120000ms exceeded.
+    at open (/home/user/tidalwright/tests/zone/harness.mjs:23:14)
+    at async file:///home/user/tidalwright/tests/yard/func.mjs:3:11 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
+== coop yard
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 180000ms exceeded.
+    at open (/home/user/tidalwright/tests/yard/coop.mjs:13:11)
+    at async file:///home/user/tidalwright/tests/yard/coop.mjs:17:11 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
+== eloop index.html
+["after sleep","Day 2, 06:00",true]
+["save money/day/upgrades",106,2,"{\"rod\":1,\"spear\":0,\"fins\":0,\"sails\":0,\"hold\":0,\"bag\":0}"]
+no console errors
+== eloop index-yard.html
+}
+
+Node.js v22.23.5
+== coop-main
+]
+no console errors
+== load index.html
+started
+== shots
+
+Node.js v22.23.5
+DONE

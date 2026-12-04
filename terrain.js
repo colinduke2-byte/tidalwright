@@ -57,6 +57,26 @@ export function seabed(x, z) {
   }
   return h;
 }
+// ---------- ground mods (agent L; docs/PHASE4.md "Seabed changes") ----------
+// addGroundMod(fn, { box, paint }): fn(x, z, h) -> h changes the final ground height (after the islands are blended in, so
+// a mod can cut a cliff into an island's shelf); it must be a cheap pure function of position that returns h unchanged
+// away from its feature. box = [x0, z0, x1, z1] (optional) is checked here before fn is called. paint(x, z, h, ny, out)
+// (optional) recolours the ground inside the box after the normal paint. Mods are module-wide: add them before
+// createWorld, or call groundModsChanged afterwards. A mod whose output changes later (shifting dunes, a new lava lobe:
+// in steps, never per frame) calls groundModsChanged(x0, z0, x1, z1): the terrain tiles inside that box rebuild.
+const GROUND_MODS = [], GROUND_DIRTY = [];
+let GROUND_SEQ = 0;
+export function addGroundMod(fn, { box = null, paint = null } = {}) {
+  if (typeof fn !== 'function' || GROUND_MODS.some((m) => m.fn === fn)) return fn;
+  const [x0, z0, x1, z1] = box || [-Infinity, -Infinity, Infinity, Infinity];
+  GROUND_MODS.push({ fn, paint, x0, z0, x1, z1 });
+  return fn;
+}
+export function groundModsChanged(x0 = -Infinity, z0 = -Infinity, x1 = Infinity, z1 = Infinity) { GROUND_DIRTY.push({ x0, z0, x1, z1, seq: ++GROUND_SEQ }); if (GROUND_DIRTY.length > 64) GROUND_DIRTY.shift(); }
+function applyGroundMods(x, z, h) {
+  for (let i = 0; i < GROUND_MODS.length; i++) { const m = GROUND_MODS[i]; if (x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1) h = m.fn(x, z, h); }
+  return h;
+}
 function zoneWeights(x, z, out) { // out[kind] = weight 0..1 (later zones win, like atlas zoneAt)
   out.deep = out.kelp = out.wreck = out.reef = out.flats = 0;
   for (let i = 0; i < ZONES_FLOOR.length; i++) {
@@ -234,7 +254,8 @@ export function createField({ home = null, kinds = {} } = {}) {
   let lastIsland = null, lastW = 0;
 
   // terrain height without the home reef's solid rock heads (what the tiles draw)
-  function meshHeight(x, z) {
+  function meshHeight(x, z) { const h = baseHeight(x, z); return GROUND_MODS.length ? applyGroundMods(x, z, h) : h; }
+  function baseHeight(x, z) {   // the ground before the ground mods
     if (home) { const d2 = x * x + z * z; if (d2 <= r0 * r0) { lastIsland = null; lastW = 0; return home.mesh(x, z); } }
     let h = seabed(x, z);
     lastIsland = null; lastW = 0;
@@ -270,9 +291,10 @@ export function createField({ home = null, kinds = {} } = {}) {
     paintGlobal(x, z, h, ny, w > 0.3 ? S.kind : null, out);
     if (w > 0 && S.paint) { S.paint(x, z, h, ny, _h); out.lerp(_h, w); }
     if (hd < r1) { home.paint(x, z, h, ny, _h); out.lerp(_h, 1 - sm(r0, r1, hd)); }
+    for (let i = 0; i < GROUND_MODS.length; i++) { const m = GROUND_MODS[i]; if (m.paint && x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1) m.paint(x, z, h, ny, out); }
     return out;
   }
-  return { groundAt, meshHeight, seabed, paint, islandAt, shapes, get lastIsland() { return lastIsland; }, get lastWeight() { return lastW; } };
+  return { groundAt, meshHeight, baseHeight, seabed, paint, islandAt, shapes, get lastIsland() { return lastIsland; }, get lastWeight() { return lastW; } };
 }
 
 // ---------- streamed tiles ----------
@@ -374,6 +396,7 @@ export function createTerrainTiles({ field, material, parent }) {
     m.matrixAutoUpdate = false; m.visible = false; m.receiveShadow = true;
     m.castShadow = hi > 0.3 && s <= 256;          // only tiles with land above the water cast (the sea floor's relief is too gentle to show its own shadow)
     m.name = 'tile'; m.userData.node = n;
+    if (n.mesh) { m.visible = n.mesh.visible; group.remove(n.mesh); n.mesh.geometry.dispose(); stats.live--; stats.disposed++; }   // a rebuild after groundModsChanged: swap in place
     n.minH = lo; n.maxH = hi; n.mesh = m;
     group.add(m);
     stats.built++; stats.live++;
@@ -407,7 +430,7 @@ export function createTerrainTiles({ field, material, parent }) {
       if (ready) { for (const c of n.children) select(c); return; }
       for (const c of n.children) c.used = now;
     }
-    if (n.mesh) drawn.push(n); else request(n, d);
+    if (n.mesh) { drawn.push(n); if (n.stale) request(n, d); } else request(n, d);
   }
 
   function stepBuilds(budgetMs) {
@@ -415,16 +438,16 @@ export function createTerrainTiles({ field, material, parent }) {
     while (performance.now() - t0 < budgetMs) {
       if (!current) {
         let best = null;
-        for (const n of want) if (!n.mesh && n.req === frame && (!best || n.prio < best.prio)) best = n;
+        for (const n of want) if ((!n.mesh || n.stale) && n.req === frame && (!best || n.prio < best.prio)) best = n;
         if (!best) break;
-        current = best; current.gen = build(best);
+        current = best; current.gen = build(best); current.seq0 = GROUND_SEQ;
       }
       const s0 = performance.now();
       const r = current.gen.next();
       const dtS = performance.now() - s0; if (dtS > stats.maxStepMs) stats.maxStepMs = dtS;
       stats.steps++; if (dtS > 4) stats.stepsOver4++; if (dtS > 8) stats.stepsOver8++;
       current.ms = (current.ms || 0) + dtS;
-      if (r.done) { stats.tileMs = stats.tileMs * 0.9 + current.ms * 0.1; current.gen = null; built.add(current); current = null; }
+      if (r.done) { stats.tileMs = stats.tileMs * 0.9 + current.ms * 0.1; current.gen = null; current.ms = 0; current.stale = (current.dirtySeq || 0) > current.seq0; built.add(current); current = null; }
     }
     stats.buildMs = performance.now() - t0;
   }
@@ -443,7 +466,15 @@ export function createTerrainTiles({ field, material, parent }) {
     for (const r of roots) visit(r);
   }
 
+  let dirtySeen = GROUND_SEQ;
+  function markStale(n, D) {   // groundModsChanged: every built tile that touches the box rebuilds (it keeps drawing until its new mesh is ready)
+    const hs = n.size / 2 + n.size / TN;
+    if (n.x + hs < D.x0 || n.x - hs > D.x1 || n.z + hs < D.z0 || n.z - hs > D.z1) return;
+    if (n.mesh || n === current) { n.stale = true; n.dirtySeq = D.seq; }
+    if (n.children) for (const c of n.children) markStale(c, D);
+  }
   function update(focus, budgetMs = 4) {
+    if (dirtySeen !== GROUND_SEQ) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }
     frame++; now = performance.now() / 1000;
     fx = focus.x; fy = focus.y ?? 0; fz = focus.z;
     want.length = 0; drawn.length = 0;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tidewright Sea Demo</title>
+<title>Tidewright · Demo 4</title>
 <style>
   :root { --bg: #0d3550; --panel: rgba(8, 30, 46, 0.72); --ink: #eaf7ff; --quiet: #a9cbe0; --accent: #ffd27a; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
@@ -22,7 +22,7 @@
     font-size: 12.5px; color: var(--quiet); max-width: calc(100vw - 64px); }
   .keys kbd { background: rgba(255,255,255,0.12); color: var(--ink); border-radius: 4px; padding: 1px 5px; font: inherit; }
   .hint { position: fixed; left: 16px; bottom: 16px; padding: 10px 12px; background: var(--panel); border-radius: 10px;
-    font-size: 12.5px; color: var(--quiet); max-width: calc(100vw - 64px); }
+    font-size: 12.5px; color: var(--quiet); max-width: calc(100vw - 306px); }   /* stops short of the tool bar (bottom right) and wraps */
   .hint kbd { background: rgba(255,255,255,0.12); color: var(--ink); border-radius: 4px; padding: 1px 5px; font: inherit; }
   .hint .warn { color: #ffb4a0; }
   .tool { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 6px; padding: 6px; background: var(--panel); border-radius: 10px; }
@@ -36,11 +36,11 @@
   .breath.low .bar i { background: #ff7b6b; }
   .breath.low { color: #ffb4a0; animation: tw-pulse 0.8s ease-in-out infinite alternate; }
   @keyframes tw-pulse { from { opacity: 1; } to { opacity: 0.65; } }
-  .sailhint { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 6px 12px; background: var(--panel);
+  .sailhint { position: fixed; left: 50%; top: calc(76px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 6px 12px; background: var(--panel);
     border-radius: 10px; font-size: 13px; color: var(--ink); white-space: nowrap; }
   .sailhint:empty { display: none; }
   .sailhint.warn { color: #ffd27a; }
-  .msg { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border-radius: 10px;
+  .msg { position: fixed; left: 50%; top: calc(132px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border-radius: 10px;
     font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: calc(100vw - 64px); }
   .msg.show { opacity: 1; }
   .aimdot { position: fixed; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid rgba(255, 210, 122, 0.9);
@@ -48,13 +48,16 @@
   .touch { position: fixed; right: 16px; bottom: 16px; display: none; gap: 8px; }
   .touch button { width: 56px; height: 56px; border-radius: 12px; border: 0; background: var(--panel); color: var(--ink); font-size: 18px; }
   @media (pointer: coarse) { .touch { display: grid; grid-template-columns: repeat(3, 56px); } .hint, .tool { display: none; } }
+  /* Small windows: the title card, the compass (centre) and the readouts (right) must not run into each other. */
+  @media (max-width: 1180px) { .hud p { display: none; } .hud { padding: 8px 12px; } }
+  @media (max-width: 980px) { .hud { display: none; } .stats { gap: 10px; padding: 8px 10px; } .stat span { display: none; } #windArrow { width: 34px; height: 34px; } }
   #err { position: fixed; inset: auto 16px 16px 16px; color: #ffb4b4; font-size: 12px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
 <div class="hud">
-  <h1>Tidewright · Demo 3</h1>
-  <p>A day on the water: fish, sell at the market by the dock, upgrade, go again.</p>
+  <h1>Tidewright · Demo 4</h1>
+  <p>The sea is alive: sail, dive, fish and find out what lives out there.</p>
 </div>
 <div class="stats">
   <svg id="windArrow" viewBox="-22 -22 44 44" aria-label="Wind direction">
@@ -83,7 +86,7 @@ import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
 import { createWorld } from './world.js';
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
-import { createSeaLife } from './sealife.js';
+import { createSeaLife, SITES as LIFE_SITES } from './sealife.js';
 import { createCatchLog } from './catch.js';
 import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
@@ -109,6 +112,32 @@ import { createEncounters } from './encounters.js';
 import { createIslandLife } from './island-life.js';
 import { createJournal } from './journal.js';
 import * as shoreKit from './shore.js';
+// ---- Phase 4 modules
+import * as terrainNS from './terrain.js';
+import { installRuinsGround, createRuins } from './ruins.js';            // M: sunken ruins and their story
+import { withLandmarks, createLandmarks } from './landmarks.js';        // J: sea landmarks
+import { createPelagic } from './pelagic.js';                           // J: open-water life
+import { createDanger } from './danger.js';                             // B: health and black-out
+import { createSharks } from './sharks.js';                             // B
+import { createSchools } from './schools.js';                           // C: bait balls
+import { createRarity, biteWeight } from './rarity.js';                 // C: rarity, time of day, legends
+import { createWrecks } from './wrecks.js';                             // D: wreck interiors
+import { createCritters } from './critters.js';                         // N: bottom animals
+import { createGuides } from './guides.js';                             // N: animal memory, guided trails
+import { createKelpForest } from './kelpforest.js';                     // O
+import { createBlueWater } from './bluewater.js';                       // O
+import { createCoralReefs } from './corals.js';                         // P
+import { createBaitGathering } from './tackle-look.js';                 // R: digging bait
+import { createBirds } from './birds.js';                               // S
+import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
+import { createRowing } from './rowing.js';                             // U
+import { createMangroves } from './mangroves.js';                       // U
+import { createTown } from './town.js';                                 // V: Gullhaven town
+import { createMissions } from './missions.js';                         // V: job boards
+import { createEvents } from './events.js';                             // W: fishing spots, fishing and sky events
+import { createLighthouse } from './lighthouse.js';                     // X (importing it hands the Lantern Cays tower to it)
+import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
+import { withSeafloor, createSeafloor } from './seafloor.js';             // L: walls, canyon, dunes, lava, caves, brine falls
 const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
@@ -139,8 +168,12 @@ sun.shadow.normalBias = 0.05; sc.near = 1; sc.far = 300;
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
 
+// Seabed changes (terrain.addGroundMod) must be installed before the world builds.
+installRuinsGround(terrainNS);   // M: the Star Ring's drowned hill
+withLandmarks();                 // J: the banks under the sea landmarks
+withSeafloor();                  // L: walls, the canyon, the dune field, the lava bench
 const world = createWorld(scene, { kinds: withDiscoveries(isleKinds), shore: shoreKit });
-let discoveries = null;
+let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null;
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
@@ -148,6 +181,11 @@ const boatWorld = Object.assign(Object.create(world), {
   groundAt(x, z) {
     if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
     const bg = discoveries && discoveries.boatGround(x, z); if (bg != null) return bg;
+    const rg = ruins && ruins.boatGround(x, z); if (rg != null) return rg;
+    const lg = landmarks && landmarks.boatGround(x, z); if (lg != null) return lg;
+    const ig = isle && isle.boatGround(x, z); if (ig != null) return ig;
+    const mg = mangroves && mangroves.boatGround(x, z); if (mg != null) return mg;
+    const tg = town && town.boatGround(x, z); if (tg != null) return tg;
     return world.groundAt(x, z);
   },
 });
@@ -155,48 +193,140 @@ const boat = createBoat(scene, ocean, boatWorld);
 ocean.attachWorld(world);   // the shoreline foam reads the real seabed, not the boat's solid dock
 const life = createSeaLife(scene, world);
 const reefLife = createReefLife({ scene, world, ocean, anchors: world.reefAnchors, camera });   // ambient reef creatures (not catchable)
-const reefSites = createReefSites({ scene, world, ocean, camera });   // the atoll and cays reefs (streamed by zones.js)
+const corals = createCoralReefs({ scene, world, camera });   // coral kit and reef types (corals.js)
+const reefSites = createReefSites({ scene, world, ocean, camera, corals });   // the atoll and cays reefs (streamed by zones.js)
 const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
-{ const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); return a || b || c; }; }
+{ const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
 const state = createGameState();
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 const log = createCatchLog(state, { nearBoat });
-player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state);
+// The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
+let myPalette = 'islander';
+try { const p = JSON.parse(localStorage.getItem('tidewright.coop') || '{}')?.pal; if (typeof p === 'string' && /^[a-z]{1,16}$/.test(p)) myPalette = p; } catch (e) { /* storage blocked: the default look */ }
+player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state, { palette: myPalette });
 // The camera must be created BEFORE the menu: its Esc handler (the Esc that frees the mouse does nothing else) has to run first.
 const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => fishing,
-  uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });
+  uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });
 const dive = createDive({ scene, camera, renderer, player, ocean, world, state, cam,
-  uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });   // underwater look, dive light (L), sound
+  uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
 const market = createMarket({ scene, world, state, camera, boat });
+player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
-  canOpen: () => !menu.isOpen && !market.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
+  canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
   onOpen: () => { keys.clear(); pressed.clear(); } });
 const encounters = createEncounters({ scene, world, ocean, camera, player, boat, state, life });
 journal = createJournal({ state, player, camera, life, menu, inv, map,
-  canOpen: () => !market.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
+  canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 addChartsTab(market, state);   // Charts tab in the market (charts.js)
 const compass = createCompass({ camera, boat, player, ocean, state, map,
-  hidden: () => menu.isOpen || market.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
+  hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
 
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
 const net = await createNet({ state });
 const lobby = createLobbyUI({ net, state, menu });
 const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
 const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => net.myPal || 'islander' });
+// K: boat tiers and upgrades. After crew.js: it wraps boat.update. Keys: G next sail group (helm), V wind vane, B flare, Z sleep aboard.
+const yard = createShipyard({ scene, world, state, boat, player, ocean, camera, life, log, net, w: sharedW, market, getFishing: () => fishing,
+  uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });
 const remote = createRemotePlayers({ scene, net, ocean, world, boat, camera });
 const weather = createWeather({ scene, camera, ocean, sky, state, boat, player, net });
+const TAU = Math.PI * 2;
+// W: fishing spots, fishing events, sky events. The tide comes from T's tide clock once the island places exist.
+const events = createEvents({ scene, camera, state, sky, ocean, world, weather, boat, player, sun, hemi, compass, net,
+  tide: (G) => { if (!isle) return null; const p = isle.tides.phase(G); return { level: -Math.cos(p * TAU), rising: p < 0.5 }; } });
+// C: bait balls and tornados, rarity tiers, time of day and legends. In co-op the host's day decides the bait-ball schedule.
+let coopDay = null;
+const schools = createSchools({ scene, world, ocean, camera, state, player, weather, day: () => coopDay ?? state.g.day });
+const rarity = createRarity({ state, weather, life, schools, player });
+life.setEnv({ hour: () => state.hour(), ctx: (x, z) => rarity.ctx(x, z), onPlace: rarity.onPlace });
 const islandLife = createIslandLife({ scene, world, camera, state, ocean, weather });   // native animals on each island
 islandLife.prewarm(renderer);
+events.prewarm(renderer);
+const birds = createBirds({ scene, world, ocean, camera, state, weather, boat, player, islandLife, getFishing: () => fishing });   // S: birds on every island and at sea
+birds.prewarm(renderer);
+journal.addPage(birds.journalPage());
 discoveries = createDiscoveries({ scene, world, state, player, ocean, camera, market });   // after crew.js: it wraps its E and prompt hooks
-cam.solidAt = discoveries.solidAt;
+// Everything below wraps the same E / prompt hooks as discoveries, so it comes after it.
+const baitDig = createBaitGathering({ player, state, world });   // R: E on wet sand digs worms and hermit crabs
+const danger = createDanger({ state, player, boat, world, ocean, cam, net, life });   // B: the ONE health model (sharks, wrecks, hot springs)
+const sharks = createSharks({ scene, world, ocean, camera, player, boat, state, life, danger, dive, getFishing: () => fishing });
+sharks.prewarm(renderer);
+const wrecks = createWrecks({ scene, world, zones, state, player, ocean, camera, market, boat, danger });   // D
+ruins = createRuins({ scene, world, state, player, camera, menu });   // M
+const guides = createGuides({ scene, world, state, player, boat, camera, discoveries });   // N: animal memory and guided trails
+const critters = createCritters({ scene, world, camera, state, player, memory: guides.memory, catchLog: log });   // N
+guides.attach(critters);
+player.spearTargets = critters;   // Y: the spear also hits the bottom animals the data flags catch.spear
+const kelp = createKelpForest({ scene, world, ocean, camera, player, boat, state, zones, dive, discoveries, net });   // O
+const bluewater = createBlueWater({ scene, camera, player, world, ocean, state, dive, cam });   // O
+landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat });   // J
+pelagic = createPelagic({ scene, world, ocean, camera, player, boat, state, landmarks, birds: false });   // J (the seabirds are S's)
+birds.setSources({ schools, pelagic });
+isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
+  hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
+const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
+mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
+missions = createMissions({ state, world, boat, player, net, journal, sharedW });   // V: before the lighthouse
+town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
+town.install();
+const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
+const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
+discoveries.places.push(...seafloor.places);
+discoveries.places.push(...isle.places);   // T: the Emberpeak trail, crater lake and springs, the Gullhaven arches and cave (journal)
+// The sea floor places and island places you have found go on the map too (world.mapPlaces is the list map.js draws).
+function foundMapPlaces() {
+  if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
+  const L = world.mapPlaces; for (let i = L.length - 1; i >= 0; i--) if (L[i].zfound) L.splice(i, 1);
+  for (const p of seafloor.places) if (p.found) L.push({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, zfound: true });
+  for (const p of isle.places) if (p.found) L.push({ id: 'isx-' + p.id, kind: 'landmark', name: p.name, x: p.x, z: p.z, zfound: true });
+}
+foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); state.on('load', foundMapPlaces);
+// One chain each for swimmer collision, walker collision, air pockets and camera solids.
+{ const rc = world.reefCollide;
+  world.reefCollide = (p, r) => { let hit = rc ? rc(p, r) : false;
+    // world.reefCollide moves the diver AND the dive camera, so every underwater solid is in it
+    if (wrecks.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; if (guides.collide(p, r)) hit = true; if (kelp.collide(p, r)) hit = true;
+    if (seafloor.collide(p, r)) hit = true; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true;
+    return hit; };
+  const pc = player.collide;
+  // player.collide also runs while swimming at the surface: the things that reach up to it (the ruins' walls too, which dive-only collision let a swimmer pass through)
+  player.collide = (p, r) => { let hit = pc ? pc(p, r) : false; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; return hit; };
+  // wrecks.js made player.airAt a property that adds its own air pockets to whatever is assigned: assign the rest of the chain
+  // (never the old value, which would call itself).
+  player.airAt = (p) => discoveries.airAt(p) || isle.airAt(p) || seafloor.airAt(p);
+  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, seafloor];
+  cam.solidAt = (x, y, z) => { for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
+journal.addPage(ruins.story.journalPage);   // the Lost people section
+// D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
+{ const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  journal.addPage({ id: 'wrecks', label: 'Wreck stories',
+    count: () => { let n = 0, all = 0; for (const S of wrecks.stories) for (const p of S.pages) { all++; if (p.found) n++; } return [n, all]; },
+    html: () => { let h = '<div class="ru-j"><p class="ru-j-intro">Every wreck has a story, told on pages left inside it. Dive the wrecks to find them.</p>';
+      for (const S of wrecks.stories) { const got = S.pages.filter((p) => p.found).length;
+        h += `<section class="ru-j-site"><h3>${got ? escH(S.name) : 'A wreck you have not searched'}<small>${got} of ${S.pages.length}</small></h3>${got && S.era ? `<p class="ru-j-where">${escH(S.era)}</p>` : ''}<div class="ru-j-frags">`;
+        S.pages.forEach((p, i) => { h += p.found ? `<article class="ru-j-frag"><div><b>${i + 1}. ${escH(p.title)}</b><p>${escH(p.text)}</p></div></article>` : `<article class="ru-j-frag unk"><div><b>${i + 1}. Not yet found</b></div></article>`; });
+        h += '</div></section>'; }
+      return h + '</div>'; } });
+  wrecks.onPage((story) => { player.say(`A page of "${story.name}" is in your journal (J).`, clock.t); }); }
+// P: the coral heads good for spearfishing are homes for the species with beh.site 'bommie' (sealife.js SITES.bommie).
+// A reef that streams in swaps its one centre spot for its real heads, so the list is refreshed when that changes.
+let bommieSig = '', bommieT = 0;
+function refreshBommies(dt) {
+  if ((bommieT -= dt) > 0) return; bommieT = 2;
+  const spots = corals.spearSpots(); let sig = '' + spots.length; for (const s of spots) if (s.built) sig += s.site[0];
+  if (sig === bommieSig) return; bommieSig = sig;
+  LIFE_SITES.bommie.length = 0; for (const s of spots) LIFE_SITES.bommie.push({ x: s.x, z: s.z, r: Math.max(4, s.r) });
+}
+refreshBommies(0);
 const catchEv = [];   // last few catches, shown to friends as "Sam caught a 41 kg tuna"
 let catchId = 0;
 log.onChange((e) => { catchEv.push({ id: ++catchId, k: 'catch', name: String(e.name).slice(0, 32), kg: Math.round(e.weight * 10) / 10 }); if (catchEv.length > 4) catchEv.shift(); if (net.mode !== 'solo') net.setPresence({ ev: catchEv }); });
@@ -204,13 +334,14 @@ const _noKeys = new Set();
 const SPAWN = { x: boat.position.x, z: boat.position.z, heading: boat.heading };
 function resetWorld() {
   boat.position.set(SPAWN.x, 0, SPAWN.z); boat.heading = SPAWN.heading; boat.speed = 0;
+  boat.restoreRig({ reef: 0, anchor: 0 });   // a new game (or a save from before these were saved): anchor up, full sail
   player.setMode('helm'); cam.reset(boat.heading);
 }
-state.writeWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading },
+state.writeWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading, anchor: boat.anchored ? 1 : 0, reef: boat.reef },
   player: { mode: player.mode === 'helm' ? 'helm' : 'walk', x: player.position.x, z: player.position.z } });
 function applyWorld() {
   const w = state.g.world; resetWorld(); if (!w) return;
-  if (w.boat) { boat.position.set(w.boat.x, 0, w.boat.z); boat.heading = w.boat.heading; cam.reset(boat.heading); }
+  if (w.boat) { boat.position.set(w.boat.x, 0, w.boat.z); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
   // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
   if (w.player && w.player.mode === 'walk' && world.groundAt(w.player.x, w.player.z) > -0.75) player.setMode('walk', { x: w.player.x, z: w.player.z });
 }
@@ -220,7 +351,13 @@ setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave ev
 
 // Rod fishing is optional: the demo runs without fishing.js.
 let fishing = null;
-import('./fishing.js').then((m) => { fishing = m.createFishing({ scene, ocean, world, life, log, camera, state, market, boat }); window.__tw.fishing = fishing; player.fishing = fishing; })
+import('./fishing.js').then((m) => {
+  // C: rarity weights the bite, a bait ball nearby speeds it; T: so does the turn of the tide near land. (W's events chain themselves on top.)
+  if (m.BITE_HOOKS) { m.BITE_HOOKS.weight = (sp, x, z, water) => biteWeight(sp, rarity.ctx(x, z, water)); m.BITE_HOOKS.speed = (x, z) => schools.biteBoost(x, z) * isle.tides.biteSpeed(x, z); }
+  fishing = m.createFishing({ scene, ocean, world, life, log, camera, state, market, boat }); window.__tw.fishing = fishing; player.fishing = fishing;
+  fishing.setWeather?.(weather);   // R
+  if (fishing.debug?.chum) fishing.debug.chum.onScent = (x, z, k) => sharks.scent(x, z, k);   // R: chum draws sharks
+})
   .catch((e) => console.info('Rod fishing not loaded:', e.message));
 // At the helm the rod is held at the stern, beside the sailor.
 const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45); boat.group.add(sternHand);
@@ -228,7 +365,7 @@ const _origin = new THREE.Vector3();
 
 // Input
 const keys = new Set(), pressed = new Set();
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Escape'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Escape'];
 const down = (k) => { if (k === 'Space' && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
 window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); if (!e.repeat) down(e.code); });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -287,7 +424,8 @@ function hintFor() {
   if (m === 'helm') {
     const e = N.shore ? `${K('E')} step ashore` : N.shoreFast ? 'slow down to step ashore' : `${K('E')} jump overboard`;
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : '';
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (rowing.out) return `${rowing.hint(K)} · ${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef · ${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
@@ -296,15 +434,16 @@ function hintFor() {
     return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const spear = rod ? `${K('1')} spear` : act;
-  if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} fast · ${K('C')} dive · ${spear}${board}`;
+  if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}`;
   const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
   return `${K('W')}${K('A')}${K('S')}${K('D')} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
 }
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
 function stepWeather(dt, t) {
-  if (net.mode === 'host') sharedW.wx = weather.snapshot();
-  else if (net.mode === 'guest') weather.apply(net.hostPresence()?.w?.wx);
+  if (net.mode === 'host') { sharedW.wx = weather.snapshot(); sharedW.ev = events.snapshot(); coopDay = null; }
+  else if (net.mode === 'guest') { const hw = net.hostPresence()?.w; weather.apply(hw?.wx); events.apply(hw?.ev); const d = hw?.clock?.day; coopDay = Number.isInteger(d) && d > 0 ? d : null; }
+  else { events.leaveCoop(); coopDay = null; }
   weather.update(dt, t, focus);
 }
 function step(dt) {
@@ -314,12 +453,20 @@ function step(dt) {
     focus.copy(player.mode === 'helm' ? boat.position : player.position);
     stepWeather(dt, clock.t);
     if (net.mode !== 'solo') crew.update(dt, clock.t, { keys: _noKeys, pressed: _noKeys });   // the shared boat keeps sailing while you are in a menu
+    yard.update(dt, clock.t);
     ocean.update(clock.t, focus); world.update(clock.t, focus);
     view(dt);
+    town.update(dt, clock.t);   // after view(): the telescope takes the camera, and it pauses the game
     zones.update(dt, clock.t, focus, player.mode);
+    schools.update(dt, clock.t, focus);
     dive.update(dt);   // after view() (camera, sky) and zones.update
+    kelp.update(dt, clock.t, focus, player.mode); bluewater.update(dt, clock.t);   // after dive.update
     reefLife.update(dt, clock.t, player.position, 'helm');
+    reefSites.updateCorals(dt, clock.t, focus);
+    critters.update(dt, clock.t, player.position, 'helm');
+    pelagic.update(dt, clock.t, focus, 'helm');
     islandLife.update(dt, clock.t, focus, player.mode);
+    birds.update(dt, clock.t, focus, player.mode);
     remote.update(dt);
     return;
   }
@@ -329,6 +476,7 @@ function step(dt) {
   state.advanceTime(dt);
   boat.driveMult = state.stat('sailDrive');
   market.update(dt, player);
+  baitDig.update(dt);
 
   // Boat: sailed from the helm; with nobody aboard her sails come down and she drifts to a stop.
   // Co-op clock: the host shares the time of day; guests follow it while in a session.
@@ -336,11 +484,14 @@ function step(dt) {
   else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; } }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
+  if (pressed.has('KeyO') && player.mode === 'helm') rowing.toggle(t);   // before crew.update: the boat rows this very step
   crew.update(dt, t, { keys, pressed });
+  yard.update(dt, t);
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
 
   player.aimRay = cam.aimRay;   // crosshair ray while the mouse is captured, else null (the cursor aims)
   player.update(dt, t, { keys, pressed, camYaw: cam.yaw, lookY: cam.lookY, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
+  rowing.update(dt, t);   // after the player: it poses the helm sailor on the oars
 
   if (fishing) {
     const m = player.mode, atHelm = m === 'helm';
@@ -364,13 +515,35 @@ function step(dt) {
   ocean.update(t, focus);
   world.update(t, focus);
   discoveries.update(dt, t, focus);
+  ruins.update(dt, t, focus);
+  landmarks.update(dt, t, focus);
+  isle.update(dt, t, focus, camera);
+  mangroves.update(dt, t, focus);
+  seafloor.update(dt, t, focus);
+  refreshBommies(dt);
   life.update(dt, t, player.position);
   view(dt);
+  lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
+  town.update(dt, t);
+  missions.update(dt);
+  sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
+  danger.update(dt, t);
   zones.update(dt, t, focus, player.mode);
+  wrecks.update(dt, t, focus);
+  schools.update(dt, t, focus);   // after view(): culls against the current camera
+  rarity.update(dt, player.position);
   dive.update(dt);
+  kelp.update(dt, t, focus, player.mode); bluewater.update(dt, t);   // after dive.update
   reefLife.update(dt, t, player.position, player.mode);
+  reefSites.updateCorals(dt, t, focus);
+  critters.update(dt, t, player.position, player.mode);
+  guides.update(dt, t, focus, player.mode);
+  if (net.mode === 'host') sharedW.enc = encounters.share();                 // co-op: the host's encounters, replayed by guests
+  else if (net.mode === 'guest') encounters.follow(net.hostPresence()?.w?.enc);
   encounters.update(dt, t);
+  pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);
+  birds.update(dt, t, focus, player.mode);   // after schools and pelagic: birds work the bait balls
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -378,6 +551,9 @@ function view(dt) {
   cam.update(dt);
 
   sky.update(dt, focus);
+  events.update(dt, focus);   // after sky.update: it adjusts the night light and the water colour
+  isle.afterSky(scene, ocean.look, focus);   // the eruption's sky and haze (after events, so the eruption wins)
+  ocean.setWarmCloudy(isle.warmCloudyAt(focus.x, focus.z));   // Q: the warm cloudy sea after an eruption night
   world.extendView(scene, camera, ocean.look);   // islands visible a few km off above water
   const texel = 180 / sun.shadow.mapSize.x;   // snap to shadow texels so shadows don't shimmer
   const sfx = Math.round(focus.x / texel) * texel, sfz = Math.round(focus.z / texel) * texel;
@@ -415,9 +591,11 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? [boat.anchorState !== 'up' ? '' : boat.pointOfSail, boat.status, boat.sailHint].filter(Boolean).join(' · ') : '';
+  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' ? '' : boat.pointOfSail, boat.status, boat.sailHint].filter(Boolean).join(' · ') : '';
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
+  { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off
+    cam.boatScale = Math.sqrt(k); boatMarker.scale = k; }
   const h = hintFor();
   if (h !== cache.hint) { cache.hint = h; ui.hint.innerHTML = h; }
 }
@@ -435,6 +613,7 @@ function frame(now) {
   lobby.update(dt);
   menu.update(dt);
   journal.update(dt);
+  if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
   if (!window.__tw?.noRender) renderer.render(scene, camera);   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
@@ -448,6 +627,8 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   cam.reset(yaw, pitch); cam.settle();
 };
 window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+  danger, sharks, schools, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
+  town, missions, events, lighthouse, yard, seafloor, hemi, sun, settings,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

@@ -1,0 +1,23 @@
+== base
+home-helm          1297880 tris  342 calls (main 1094k/276c, shadow 204k/66c)  step 5.55 ms  helm 14,0.5,-88
+home-dock-walk     1325315 tris  310 calls (main 1118k/245c, shadow 207k/65c)  step 14.62 ms  walk 1,1.2,-32
+mid-sea             640316 tris  103 calls (main 602k/88c, shadow 39k/15c)  step 2.04 ms  helm 3000,1.2,1203
+no console errors
+== yard page tier 0
+home-helm          1298709 tris  346 calls (main 1094k/279c, shadow 205k/67c)  step 5.71 ms  helm 14,0.5,-88
+home-dock-walk     1326144 tris  314 calls (main 1119k/248c, shadow 207k/66c)  step 6.55 ms  walk 1,1.2,-32
+mid-sea             640316 tris  103 calls (main 602k/88c, shadow 39k/15c)  step 8.03 ms  helm 3000,1.2,1203
+no console errors
+== tier 3 full
+    '  - taking page screenshot',
+    '  - waiting for fonts to load...',
+    '  - fonts loaded'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
+home-helm          1353315 tris  363 calls (main 1146k/290c, shadow 207k/73c)  step 17.29 ms  helm 9,0.4,-91
+home-dock-walk     1331244 tris  324 calls (main 1122k/254c, shadow 210k/70c)  step 3.91 ms  walk 1,1.2,-32
+mid-sea             672238 tris  122 calls (main 631k/101c, shadow 41k/21c)  step 7.25 ms  helm 3000,1.5,1198
+no console errors

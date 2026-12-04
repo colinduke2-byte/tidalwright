@@ -2,6 +2,7 @@
 // createInventoryUI({ state, player, boat, log }) -> { update(dt), open(), close(), isOpen }
 // The game keeps running while the panel is open. WASD and Shift still reach the game, so you can walk with it open.
 // Keys the panel uses (arrows, Enter, Space, Delete, 1, 2, E) are kept from the game while focus is inside it.
+import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 
 const CSS = `
 .inv-hud { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); top: calc(92px + env(safe-area-inset-top, 0px));
@@ -121,7 +122,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   const panel = el('div', 'inv-panel', document.body);
   panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Inventory'); panel.tabIndex = -1;
   const head = el('div', 'inv-head', panel);
-  const TABS = [{ id: 'bag', label: 'Bag' }, { id: 'hold', label: 'Hold' }, { id: 'log', label: 'Catch log' }];
+  const TABS = [{ id: 'bag', label: 'Bag' }, { id: 'hold', label: 'Hold' }, { id: 'tackle', label: 'Tackle' }, { id: 'log', label: 'Catch log' }];
   for (const t of TABS) {
     t.btn = el('button', 'inv-tab', head); t.btn.type = 'button'; t.btn.textContent = t.label;
     t.btn.addEventListener('click', () => { tab = t.id; confirmId = null; render(); });
@@ -204,11 +205,22 @@ export function createInventoryUI({ state, player, boat, log }) {
         + ids.map((id) => `<div class="inv-lrow"><span class="n">${esc(names.get(id) ?? id)}</span><span class="v">${counts.get(id) ?? '–'}</span><span class="v">${fmtKg(best[id])}</span></div>`).join('')
       : '<div class="inv-empty">Nothing caught yet. Throw the spear or cast the rod.</div>';
   }
+  // Baits and lures: bought at the market or gathered (dug on wet sand, caught on a sabiki rig). Read-only; the rod uses them (hold T).
+  function renderTackle() {
+    const t = state.g.tackle, n = (t && t.n) || {}, own = (t && Array.isArray(t.own) ? t.own : ['bait']).filter((id) => TACKLE_BY[id]);
+    const count = (id) => (id === 'bait' ? 'never runs out' : `${n[id] | 0}`);
+    sum.innerHTML = `<span><b>${own.length}</b> kind${own.length === 1 ? '' : 's'} of bait and lure · hold <kbd>T</kbd> with the rod out to choose one</span>`;
+    list.innerHTML = own.length
+      ? '<div class="inv-lrow h"><span>Bait or lure</span><span style="text-align:right">On the line</span><span style="text-align:right">You have</span></div>'
+        + own.map((id) => `<div class="inv-lrow"><span class="n">${esc(TACKLE_BY[id].name)}</span><span class="v">${(t ? t.cur === id : id === 'bait') ? 'yes' : '–'}</span><span class="v">${count(id)}</span></div>`).join('')
+      : '<div class="inv-empty">No bait or lures yet. Dig on wet sand at the water\'s edge, or buy some at the market.</div>';
+  }
   function render() {
     dirty = false;
     for (const t of TABS) { t.btn.classList.toggle('on', t.id === tab); t.btn.setAttribute('aria-selected', t.id === tab); }
     const keepIdx = rowEls().indexOf(document.activeElement.closest?.('.inv-row')), hadFocus = panel.contains(document.activeElement);
     if (tab === 'log') { renderLog(); return; }
+    if (tab === 'tackle') { renderTackle(); return; }
     const isHold = tab === 'hold', items = state.g[tab];
     if (isHold) {
       const used = state.holdKgUsed(), cap = state.stat('holdKg');

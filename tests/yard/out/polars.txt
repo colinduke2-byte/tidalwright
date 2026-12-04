@@ -1,0 +1,35 @@
+
+== Sloop ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   4.0   5.8   7.0   6.4   4.3   3.9   best   7.0
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =   7.3   8.3   9.1   8.8   7.7   7.2   best   9.1
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =   9.0  10.0  10.9  10.7   9.7   9.6   best  10.9
+turn from a beam reach (full helm): 90 deg in   2.7 s, 180 deg in   5.0 s, peak yaw  37.8 deg/s
+from rest on a beam reach: 3 m/s after   2.9 s, 90 % of full speed (  9.1 kn) after   4.3 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  20.1 /  26.1 /  32.0 deg
+
+== Cutter ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   5.4   7.0   7.5   6.4   4.3   3.9   best   7.5
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =   8.8   9.4   9.8   9.4   8.1   7.5   best   9.8
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =  10.4  11.0  11.7  11.4  10.3  10.2   best  11.7
+turn from a beam reach (full helm): 90 deg in   3.2 s, 180 deg in   6.0 s, peak yaw  31.8 deg/s
+from rest on a beam reach: 3 m/s after   3.6 s, 90 % of full speed (  9.8 kn) after   6.2 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  19.5 /  21.9 /  29.9 deg
+beam reach at 7 m/s: every sheet ganged to the main  9.92 kn, each sail trimmed 10.20 kn
+
+== Schooner ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   5.1   6.9   7.9   6.5   4.3   3.9   best   7.9
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =   9.5  10.4  10.8  10.4   8.5   7.6   best  10.8
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =  11.3  12.0  12.7  12.3  11.1  10.8   best  12.7
+turn from a beam reach (full helm): 90 deg in   4.0 s, 180 deg in   7.5 s, peak yaw  25.7 deg/s
+from rest on a beam reach: 3 m/s after   4.6 s, 90 % of full speed ( 10.8 kn) after   9.1 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  16.6 /  18.2 /  28.2 deg
+beam reach at 7 m/s: every sheet ganged to the main 10.93 kn, each sail trimmed 11.11 kn
+
+== Three-masted schooner ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   5.7   7.5   8.1   6.5   4.3   4.0   best   8.1
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =  10.7  11.5  11.8  11.2   8.6   7.6   best  11.8
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =  12.5  13.2  13.7  13.2  11.9  11.5   best  13.7
+turn from a beam reach (full helm): 90 deg in   4.9 s, 180 deg in   9.2 s, peak yaw  20.8 deg/s
+from rest on a beam reach: 3 m/s after   6.1 s, 90 % of full speed ( 11.8 kn) after  12.7 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  14.7 /  15.1 /  21.0 deg
+beam reach at 7 m/s: every sheet ganged to the main 11.85 kn, each sail trimmed 12.16 kn

@@ -114,6 +114,7 @@ function derivePlaces(world, market) {
   if (world.fire) places.push({ kind: 'fire', name: 'Campfire', x: world.fire.x, z: world.fire.z });
   if (world.wreck) places.push({ kind: 'wreck', name: 'Wreck', x: world.wreck.x, z: world.wreck.z });
   if (market && market.stall) places.push({ kind: 'market', name: 'Market', x: market.stall.x, z: market.stall.z });
+  for (const m of world.mapPlaces || []) places.push({ kind: m.kind || 'landmark', name: m.name, x: m.x, z: m.z, always: !!m.always });   // places other modules mark (guides.js, ruins.js); always: shown in unexplored sea too (a rumour)
   return places.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.z));
 }
 const sigOf = (f) => JSON.stringify(f, (k, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
@@ -484,6 +485,21 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     else if (kind === 'wreck') { ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6); ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6); ctx.lineWidth = 5; ctx.strokeStyle = DARK; ctx.stroke(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#e6eef2'; ctx.stroke(); }
     else if (kind === 'fire') { poly([x, y - 8, x + 5, y + 4, x - 5, y + 4], '#ff9a4a', DARK); }
     else if (kind === 'landmark') { poly([x, y - 6, x + 5, y, x, y + 6, x - 5, y], '#f6e7c8', DARK); }
+    else if (kind === 'ruin') { poly([x - 6, y + 6, x - 6, y - 3, x + 6, y - 3, x + 6, y + 6], '#d9cfb4', DARK); poly([x - 7, y - 3, x, y - 8, x + 7, y - 3], '#d9cfb4', DARK); }   // ruins.js: a found ruin
+    else if (kind === 'landmark-rumour') { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = '#f6e7c8'; ctx.stroke(); ctx.setLineDash([]); poly([x, y - 3, x + 2.5, y, x, y + 3, x - 2.5, y], '#f6e7c8', DARK); }   // landmarks.js: a rumoured sea landmark, somewhere about here
+    else if (kind === 'ruin-rumour') { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = '#d9cfb4'; ctx.stroke(); ctx.setLineDash([]); }   // ruins.js: a rumoured ruin, somewhere about here
+    else if (kind === 'light' || kind === 'light-lit') { if (kind === 'light-lit') { ctx.beginPath(); for (let i = 0; i < 8; i++) { const q = i * 0.785; ctx.moveTo(x + Math.cos(q) * 8, y - 3 + Math.sin(q) * 8); ctx.lineTo(x + Math.cos(q) * 13, y - 3 + Math.sin(q) * 13); } ctx.lineWidth = 2; ctx.strokeStyle = '#ffe08a'; ctx.stroke(); } poly([x - 3, y + 7, x - 2, y - 5, x + 2, y - 5, x + 3, y + 7], '#f4efe2', DARK); poly([x - 3, y - 5, x, y - 9, x + 3, y - 5], kind === 'light-lit' ? '#ffd24a' : '#b5523f', DARK); }   // lighthouse.js: the Lantern Cays light (lit: rays)
+    else if (kind === 'light-hint') { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = '#ffd27a'; ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fillStyle = '#ffd27a'; ctx.fill(); }   // lighthouse.js: a lighthouse part, somewhere about here
+    else if (kind === 'fishspot' || kind === 'fishspot-rumour' || kind === 'fishevent') { const c = kind === 'fishevent' ? '#8fe3ff' : '#bfe8f4'; if (kind === 'fishspot-rumour') { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = c; ctx.stroke(); ctx.setLineDash([]); } else { poly([x - 7, y, x - 1, y - 4, x + 4, y - 1, x + 7, y - 4, x + 7, y + 4, x + 4, y + 1, x - 1, y + 4], c, DARK); if (kind === 'fishevent') { ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = c; ctx.stroke(); } } }   // events.js: a fishing spot (found, or heard of: dashed), or a live fishing event (ringed)
+    // seafloor.js places (integration): the shape of the sea floor
+    else if (kind === 'wall') { poly([x - 8, y - 6, x - 1, y - 6, x - 1, y, x + 3, y, x + 3, y + 6, x - 8, y + 6], '#9fb3bd', DARK); }                       // a step down
+    else if (kind === 'canyon') { poly([x - 8, y - 5, x - 3, y - 5, x, y + 6, x + 3, y - 5, x + 8, y - 5, x + 8, y + 7, x - 8, y + 7], '#9fb3bd', DARK); }      // a cleft
+    else if (kind === 'dunes') { poly([x - 9, y + 5, x - 4, y - 3, x, y + 2, x + 4, y - 5, x + 9, y + 5], '#ead9a8', DARK); }                                 // two dunes
+    else if (kind === 'lava') { poly([x - 8, y + 6, x - 3, y - 4, x, y, x + 3, y - 7, x + 8, y + 6], '#4a4046', DARK); poly([x - 2, y + 6, x, y + 1, x + 2, y + 6], '#ff8a3c', null); }
+    else if (kind === 'brine') { poly([x, y - 8, x + 5, y + 1, x + 4, y + 5, x, y + 7, x - 4, y + 5, x - 5, y + 1], '#7fd6c8', DARK); }                        // a heavy drop
+    else if (kind === 'cave') { poly([x - 8, y + 6, x - 8, y - 1, x - 4, y - 7, x + 4, y - 7, x + 8, y - 1, x + 8, y + 6], '#9fb3bd', DARK); poly([x - 3, y + 6, x - 3, y + 1, x, y - 2, x + 3, y + 1, x + 3, y + 6], '#0d2634', null); }
+    else if (kind === 'arch') { poly([x - 8, y + 6, x - 8, y - 3, x - 4, y - 7, x + 4, y - 7, x + 8, y - 3, x + 8, y + 6, x + 4, y + 6, x + 4, y - 1, x, y - 3, x - 4, y - 1, x - 4, y + 6], '#b9c7cc', DARK); }
+    else if (kind === 'pinnacle') { poly([x - 5, y + 7, x - 1, y - 8, x + 2, y - 4, x + 5, y + 7], '#9fb3bd', DARK); }
     else { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = '#e6eef2'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = DARK; ctx.stroke(); }
     ctx.restore();
   }
@@ -594,7 +610,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       }
     }
     if (view.s > 0.45) for (const p of places()) {
-      if (!grid.has(p.x, p.z)) continue;
+      if (!grid.has(p.x, p.z) && !p.always) continue;
       const x = toX(p.x), y = toY(p.z);
       if (p.kind === 'dock') { label(p.name || 'Dock', x + 14 * k, toY((p.z + (p.z2 ?? p.z)) / 2) + 4, '#f1dcb8', 'left', 0, 7); continue; }
       icon(p.kind, x, y); if (p.kind !== 'fire' || view.s > 2.5) label(p.name || '', x, y, INK, 'center', -13, { market: 4, hut: 5, wreck: 6, fire: 9 }[p.kind] ?? 8);

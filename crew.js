@@ -53,19 +53,25 @@ const INPUT_STALE = 1.5, SEAT_STALE = 6, REQ_TIMEOUT = 2.5;
 // The deck of the hull in ocean.js (stations, deck height, half width of the deck).
 const DZ = [-3.3, -2.6, -1.5, 0, 1.4, 2.5, 3.2, 3.7], DY = [0.67, 0.64, 0.61, 0.63, 0.70, 0.80, 0.88, 0.95];
 const DW = [0.752, 0.921, 1.072, 1.128, 0.959, 0.602, 0.282, 0.019];
+let DECK = null;   // a bigger hull's deck from shipyard.js ({ Z, Y, W, zmin, zmax, boxes }); null = the sloop above
+export function setDeck(d) { DECK = d || null; }
 function deckOf(z, arr) {
-  if (z <= DZ[0]) return arr[0];
-  for (let i = 1; i < DZ.length; i++) if (z <= DZ[i]) return lerp(arr[i - 1], arr[i], (z - DZ[i - 1]) / (DZ[i] - DZ[i - 1]));
+  const Z = DECK ? DECK.Z : DZ;
+  if (DECK) arr = arr === DY ? DECK.Y : DECK.W;
+  if (z <= Z[0]) return arr[0];
+  for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return lerp(arr[i - 1], arr[i], (z - Z[i - 1]) / (Z[i] - Z[i - 1]));
   return arr[arr.length - 1];
 }
 export const deckY = (z) => deckOf(z, DY);
 const CABIN = { x: 0.725, z0: -0.5, z1: 1.75 };   // cabin and mast, with a foot of margin
 // Keep a point on the walkable deck: inside the rail, outside the cabin.
 function constrain(p) {
-  p.z = clamp(p.z, -2.6, 3.0);
-  if (Math.abs(p.x) < CABIN.x && p.z > CABIN.z0 && p.z < CABIN.z1) {
-    const dx = CABIN.x - Math.abs(p.x), da = p.z - CABIN.z0, df = CABIN.z1 - p.z;
-    if (dx <= da && dx <= df) p.x = (p.x >= 0 ? 1 : -1) * CABIN.x; else if (da <= df) p.z = CABIN.z0; else p.z = CABIN.z1;
+  p.z = clamp(p.z, DECK ? DECK.zmin : -2.6, DECK ? DECK.zmax : 3.0);
+  for (let i = 0, n = DECK ? DECK.boxes.length : 1; i < n; i++) {
+    const B = DECK ? DECK.boxes[i] : CABIN;
+    if (!(Math.abs(p.x) < B.x && p.z > B.z0 && p.z < B.z1)) continue;
+    const dx = B.x - Math.abs(p.x), da = p.z - B.z0, df = B.z1 - p.z;
+    if (dx <= da && dx <= df) p.x = (p.x >= 0 ? 1 : -1) * B.x; else if (da <= df) p.z = B.z0; else p.z = B.z1;
   }
   const w = Math.max(0.05, deckOf(p.z, DW) - 0.1);
   p.x = clamp(p.x, -w, w);
@@ -167,7 +173,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         my.boarding = false;
         if (player.mode !== 'walk' && player.mode !== 'swim') return;
         if (hv === 'helm') { player.seat.x = HELM.x; player.seat.z = HELM.z; player.board('helm', HELM.x, HELM.z); }
-        else if (hv) { const s = SPOTS[hv]; my.lx = s.x; my.lz = s.z; my.vx = my.vz = 0; my.hPrev = NaN; player.board('crew', s.x, s.z, deckY(s.z)); }
+        else if (hv) { const s = constrain({ x: SPOTS[hv].x, z: SPOTS[hv].z }); my.lx = s.x; my.lz = s.z; my.vx = my.vz = 0; my.hPrev = NaN; player.board('crew', s.x, s.z, deckY(s.z)); }
       } else if ((hv === 'helm' || hv === 'sails') && player.mode === 'crew') sit(hv);
       return;
     }

@@ -61,6 +61,13 @@ export function polyDist(px, pz, pts) {
 }
 
 /**
+ * Waterline easing for the sea side of a shore (agent G, Phase 4): s = metres seaward of the waterline, hSea = the shape's own
+ * sea floor there. Returns a floor that meets the land at height 0 exactly at the waterline (no lip to climb), leaves it
+ * at a gentle `slope`, and has become hSea again `w` metres out. Use it where the land side is also 0 at the waterline.
+ */
+export function waterline(hSea, s, w = 4, slope = 0.12) { return s >= w ? hSea : mix(-slope * Math.max(0, s), hSea, sm(0, w, s)); }
+
+/**
  * Open-sea fall-off used by every island at the edge of its shape: the seabed eases to `floor` metres at 1.55 r,
  * so the world can blend into its own seabed without a step. s = distance from the island centre.
  */

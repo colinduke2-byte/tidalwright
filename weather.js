@@ -1,7 +1,8 @@
 // Tidewright: weather. Fronts drift across the world with the prevailing wind and bring breeze, squalls, storms and fog.
 // const weather = createWeather({ scene, camera, ocean, sky, state, boat, player, net });
 //   weather.update(dt, t, focus)   once per frame, BEFORE the boat is stepped (it sets the wind and the sea)
-//   weather.snapshot() / apply(s)  co-op: the host publishes snapshot() as presence w.wx, guests apply() it (under 200 bytes)
+//   weather.snapshot() / apply(s)  co-op: the host publishes snapshot() as presence w.wx, guests apply() it (under 200 bytes;
+//                                  it carries the clock, a forced kind, a rogue wave and the latest lightning strike)
 //   weather.state                  { wind: { dir (rad, blowing TOWARD, as ocean.wind), speed (m/s) }, rain, fog, storm, lightning, cloud, wave, chop, kind }
 //   weather.onWave(fn)             fn({ phase: 'warn' | 'hit', x, z, dx, dz, strength, eta }) for rogue waves
 //   weather.force(kind, opts)      tests and debugging: 'calm' | 'breezy' | 'squall' | 'storm' | 'fog' | null (back to the
@@ -360,20 +361,28 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
   const ease = (k, to, dt, tau) => { cur[k] += (to - cur[k]) * (1 - Math.exp(-dt / tau)); if (Math.abs(to - cur[k]) < 1e-5) cur[k] = to; };
 
-  // ---- lightning
-  const L = { next: 8, at: -99, flash: 0 };
+  // ---- lightning. Co-op: the host's strikes go out in snapshot() (place, weather time, bolt seed); guests draw the same
+  // strikes at the same place and time instead of their own. The bolt's jag comes from its own seed, so it matches too.
+  const L = { next: 8, at: -99, flash: 0, id: 0, x: 0, z: 0, T0: -99, seed: 0, seen: -1 };
   const _fwd = new THREE.Vector3();
+  let bseed = 0;
+  const boltRnd = () => { bseed = (bseed + 0x6D2B79F5) >>> 0; let r = bseed; r = Math.imul(r ^ (r >>> 15), r | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  /** A strike at (x, z), drawn and heard from where this player's camera is. */
+  function boltAt(x, z, seed, t) {
+    L.at = t; L.x = x; L.z = z; L.seed = seed >>> 0;
+    const ex = x - camera.position.x, ez = z - camera.position.z, d = Math.hypot(ex, ez) || 1, dx = ex / d, dz = ez / d, dist = clamp(d, 120, 3000);
+    bseed = L.seed; bolt.strike(x, z, dz, -dx, dist, boltRnd);
+    audio.thunder(0.35 + dist / 230, clamp(1 - (dist - 260) / 520, 0, 1));
+  }
   function strike(t) {
-    L.at = t;
     camera.getWorldDirection(_fwd);
     const ahead = rnd() < 0.7, a = Math.atan2(_fwd.x, _fwd.z) + (ahead ? (rnd() - 0.5) * 1.1 : rnd() * TAU), dist = 260 + rnd() * 520;
-    const dx = Math.sin(a), dz = Math.cos(a);
-    bolt.strike(camera.position.x + dx * dist, camera.position.z + dz * dist, dz, -dx, dist, rnd);
-    audio.thunder(0.35 + dist / 230, 1 - (dist - 260) / 520);
+    L.id = (L.id % 99999) + 1; L.T0 = T;
+    boltAt(camera.position.x + Math.sin(a) * dist, camera.position.z + Math.cos(a) * dist, Math.floor(rnd() * 1e6), t);   // seed under 1e6: presence carries it
   }
   function lightning(dt, t) {
     const rate = sstep(0.5, 0.8, cur.sigma);
-    if (rate > 0) { L.next -= dt * rate; if (L.next <= 0) { L.next = 7 + rnd() * 22; strike(t); } }
+    if (rate > 0 && !(isGuest() && guest)) { L.next -= dt * rate; if (L.next <= 0) { L.next = 7 + rnd() * 22; strike(t); } }   // a guest sees the host's
     const u = t - L.at;
     let f = 0;
     if (u >= 0 && u < 1.2) {
@@ -464,6 +473,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     },
     rogue(opts = {}) { return spawnRogue(simT, { force: true, ...opts }); },
     strike() { strike(simT); },
+    /** The latest strike, here: { id, x, z, at (local sim time), T0 (weather time), seed } (tests). */
+    get lastStrike() { return { id: L.id, x: L.x, z: L.z, at: L.at, T0: L.T0, seed: L.seed }; },
 
     update(dt, t, focus) {
       simT = t;
@@ -522,6 +533,11 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
         r[0] = R.id; r[1] = Math.round(R.x); r[2] = Math.round(R.z); r[3] = Math.round(Math.atan2(R.dx, R.dz) * 1000);
         r[4] = Math.round(R.amp * 10); r[5] = Math.round(R.T0 * 10) / 10; r[6] = Math.round(R.lead * 10);
       } else snap.r = 0;
+      // The latest lightning strike for 2 s after it: [id, x, z, weather time x10, bolt seed].
+      if (L.id && T - L.T0 >= 0 && T - L.T0 < 2) {
+        if (!Array.isArray(snap.l)) snap.l = [0, 0, 0, 0, 0];
+        const l = snap.l; l[0] = L.id; l[1] = Math.round(L.x); l[2] = Math.round(L.z); l[3] = Math.round(L.T0 * 10); l[4] = L.seed;
+      } else snap.l = 0;
       return snap;
     },
     /** Co-op, guest: follow the host's weather. Safe with anything (bad data is ignored). */
@@ -543,6 +559,12 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
           const est = guest.t + (simT - guest.at), age = clamp(est - r[5], 0, ROGUE_LIFE), a = r[3] / 1000;
           if (age < ROGUE_LIFE - 0.5 && (r[0] !== R.id || age < 2)) startRogue({ id: r[0], x: r[1], z: r[2], dx: Math.sin(a), dz: Math.cos(a), amp: clamp(r[4] / 10, 0, 6), t0: simT - age, T0: r[5], lead: r[6] / 10 }, simT);
         }
+      }
+      const l = s.l;
+      if (Array.isArray(l) && l.length >= 5 && l.every(Number.isFinite) && l[0] !== L.seen) {
+        L.seen = l[0];
+        const age = guest.t + (simT - guest.at) - l[3] / 10;
+        if (age > -1 && age < 1.2 && Math.abs(l[1]) < 1e6 && Math.abs(l[2]) < 1e6) { L.id = l[0]; L.T0 = l[3] / 10; boltAt(l[1], l[2], l[4], simT - clamp(age, 0, 1.2)); }
       }
     },
   };

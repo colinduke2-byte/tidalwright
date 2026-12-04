@@ -10,7 +10,9 @@ const label = args.find((a) => !a.startsWith('--')) || 'now';
 const SHOTS = args.includes('--shots'), DETAIL = args.includes('--detail');
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4));
-const h = await open('index.html', 'play=1&hour=11', { width: 1280, height: 720 });
+const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
+const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
+const h = await open(PAGE, 'play=1&hour=11' + (QUERY ? '&' + QUERY : ''), { width: 1280, height: 720 });
 await h.ev(() => {
   const tw = window.__tw; tw.freeze = true; tw.advance(0.5);
   // Per-object accounting: wrap renderBufferDirect and read the triangle counter around each call.
@@ -36,6 +38,13 @@ const VIEWS = [
   ['wreck-dive', 'dive', { x: 3224, z: -3244, y: -14, yaw: 1.6 }],
   ['flats-dive', 'dive', { x: 1916, z: 2200, y: -1.2, yaw: 0.5 }],
   ...['atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone'].map((id) => [`${id}-300m`, 'helm', { island: id }]),
+  // Phase 4 places (agent Z, integration)
+  ['gullhaven-quay-walk', 'walk', { town: 'quayRoot' }],
+  ['gullhaven-harbour-helm', 'helm', { town: 'quayEnd', off: 70 }],
+  ['emberpeak-summit-walk', 'walk', { x: -2672.3, z: 1484.1, yaw: 2.4 }],
+  ['kestrel-light-helm', 'helm', { x: -150, z: 3140, lookX: -150, lookZ: 3300 }],
+  ['sub-dive', 'dive', { x: 700, z: 6250, y: -18, yaw: 0.7 }],
+  ['cays-bommie-dive', 'dive', { x: 4338, z: -182, y: -6, yaw: 0.7 }],
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
@@ -46,7 +55,10 @@ for (const [name, kind, a0] of VIEWS) {
     const { ISLANDS } = await import('/atlas.js');
     let x, z, yaw;
     if (a.spawn) { x = W.spawn?.x ?? B.position.x; z = W.spawn?.z ?? B.position.z; yaw = null; }
-    else if (a.island) {
+    else if (a.town) {   // a spot in Gullhaven (town.js layout); with off, that far out along the quay line, looking back at it
+      const L = tw.town.layout || tw.town.computeLayout(), q = L.spots[a.town], r = L.spots.quayRoot, dx = q.x - r.x, dz = q.z - r.z, l = Math.hypot(dx, dz) || 1, o = a.off || 0;
+      x = q.x + dx / l * o; z = q.z + dz / l * o; yaw = o ? Math.atan2(-dx, -dz) : Math.atan2(L.ax, L.az) + 2.4;
+    } else if (a.island) {
       const I = ISLANDS.find((q) => q.id === a.island), dx = -I.x, dz = -I.z, l = Math.hypot(dx, dz) || 1, d = I.r + 300;
       x = I.x + dx / l * d; z = I.z + dz / l * d; yaw = Math.atan2(I.x - x, I.z - z);
     } else if (a.lookX != null) { x = a.x; z = a.z; yaw = Math.atan2(a.lookX - x, a.lookZ - z); }
@@ -56,8 +68,10 @@ for (const [name, kind, a0] of VIEWS) {
       B.speed = 0; P.setMode('helm');
       tw.advance(4); tw.cam.reset(B.heading); tw.cam.settle();
     } else if (kind === 'walk') {
-      const D = W.dock; P.setMode('walk', { x: D.x, z: D.zroot - 8, facing: Math.PI });
-      tw.advance(4); tw.cam.reset(Math.PI); tw.cam.settle();
+      const D = W.dock, here = x != null;
+      if (here) B.position.set(x + 40, 0, z + 40);
+      P.setMode('walk', here ? { x, z, facing: yaw ?? Math.PI } : { x: D.x, z: D.zroot - 8, facing: Math.PI });
+      tw.advance(4); tw.cam.reset(here ? yaw ?? Math.PI : Math.PI); tw.cam.settle();
     } else {
       if (a.reef) { x = W.reef.x; z = W.reef.z; yaw = 0.8; }
       B.position.set(x - 4, 0, z); B.speed = 0;

@@ -1,0 +1,71 @@
+== ui
+PASS  bench stands on the dock  {"x":-0.28,"z":-32.3} dock {"x":0.5,"zroot":-23.8,"zend":-50.8}
+PASS  too poor: refused with the cause  Not enough money: the cutter costs 4500 coins and you have 25.
+PASS  cannot skip a tier  Buy the cutter first.
+PASS  buy the cutter  She is yours: the cutter. Your upgrades were moved across.
+PASS  hold grows with the hull  120 -> 192 kg
+PASS  upgrade levels  Fitted: lead ballast. / Fitted: deep keel. / Already at the best one.
+PASS  paint is paid once  money 92900
+PASS  name is cleaned  Sea bOtterb
+PASS  the boat that is drawn is the cutter  tune.hull 1.16, wire "11200000000000000.2000000.0.Sea bOtterb"
+PASS  away from the dock: refused  Bring the boat to the dock first: the shipwright works on her there.
+PASS  arrow keys move the focus  tab-paint
+PASS  Esc closes, and the pause menu stays shut
+PASS  E at the bench opens the shipyard  {"open":true,"prompt":"WASD move · Shift run · Left mouse hold to aim, release to throw · E open the sh"}
+PASS  saved boat comes back after a reload  {"rec":{"tier":1,"owned":[0,1],"up":{"keel":2},"look":{"hull":2},"paid":{"hull":[2]},"name":"Sea bOtterb"},"shown":1,"hull":1.16,"hold":192}
+PASS  old save loads into the sloop with its upgrades  {"rec":{"tier":0,"owned":[0],"up":{},"look":{},"paid":{},"name":""},"shown":0,"sails":2,"hull":1,"plan":false}
+PASS  4K: text is large enough  {"font":"29px","small":23.49}
+console errors: 0
+== func
+PASS  schooner has a group per extra mast and the headsails  ["Foresail","Headsails"]
+PASS  G selects a sail; W trims only that one  selected 0, sheet offset moved -0.7
+PASS  R reefs the selected sail only  ["Foresail: reef 1 of 3.",1,0]
+PASS  with all sails selected R reefs every sail  ["First reef in.",1,[1,1]]
+PASS  self-tailing winches trim every sail  trim quality 0.66 by hand left alone -> 1 (6.73 -> 10.5 kn)
+PASS  V without a vane does nothing  
+PASS  wind vane holds the wind angle for 40 s  set at 102 deg, drift 1.2 deg
+PASS  steering takes the helm back  
+PASS  rod holders catch fish while she sails  12 fish in 20 min at 10.8 kn: Cobia 11.9 kg, King mackerel 7.5 kg, Bluefin trevally 2.9 kg, Rainbow runner 3.8 kg
+PASS  ice box halves the loss of freshness  2-day-old fish: 0.55,0.55 -> ice 0.78,0.78 -> livewell 1,0.78
+PASS  livewell keeps small fish alive  
+PASS  sounder shows the depth and the fish  ["block","60.0","12 fish. Biggest: atlantic bonito, about 4.8 kg at 6 m."]
+PASS  lookout line  (nothing in sight)
+PASS  crane: needs fitting, an anchored boat, and has a limit  No salvage crane aboard. The shipyard fits one. / Anchor over the wreck first (X): the crane needs a steady boat. / Too heavy for the crane: it lifts 800 kg and this is 5000 kg. / max 800 kg
+PASS  B fires a flare  
+PASS  deck lanterns light the deck at night only  lamp radius night 24.7, day 0
+PASS  bunk: not at noon, not under way  
+PASS  keel, rudder, copper change the handling  {"heel":0.5616,"lee":0.5084,"point":0.07,"turn":0.8704000000000001,"hull":1.4280000000000002,"acc":0.648,"board":5.5}
+PASS  sleep aboard: morning of the next day, saved  {"d":2,"day":3,"clock":"Day 3, 06:01","paused":false}
+spent on everything: 41900  messages said: 0
+console errors: 0
+== coop yard
+PASS  host and join  
+PASS  host sails her schooner  {"mode":"host","pm":"helm","seat":"helm","shown":2,"mine":2,"hull":1.36,"plan":true,"up":{"signal":1,"lights":1},"look":{"hull":1
+PASS  guest sees the host's schooner, upgrades, paint and name  {"mode":"guest","pm":"crew","seat":"deck1","shown":2,"mine":0,"hull":1.36,"plan":true,"up":{"lig
+PASS  guest keeps their own boat and hold  mine 0, hold 120
+PASS  wire string is compact  "12000000000001010.1000000.0.Kittiwake" (37 chars)
+PASS  guest's copy of the boat follows the host  {"host":[[21.4,-104.3],2.88],"guest":[[20.8,-102.9],2.88]}
+PASS  guest sees the host's flare  flares in the guest's sky: 1
+PASS  guest cannot refit while crewing  You are crewing a friend's boat. Leave their game to work on your own.
+PASS  host cannot buy a boat away from the dock  Bring the boat to the dock first: the shipwright works on her there.
+PASS  host buys the three-master at the dock  She is yours: the three-masted schooner. Your upgrades were moved across.
+PASS  guest sees the new boat when the host changes it  shown 3
+PASS  after the host leaves the guest has their own sloop again  {"mode":"solo","pm":"helm","seat":"helm","shown":0,"mine":0,"hull":1,"plan":false,"up":{},"look
+no console errors
+== eloop index-yard.html
+["after sleep","Day 2, 06:00",true]
+["save money/day/upgrades",106,2,"{\"rod\":1,\"spear\":0,\"fins\":0,\"sails\":0,\"hold\":0,\"bag\":0}"]
+no console errors
+== spear-main
+PASS cursor on a fish: locks, flies, hits  {"full":{"s":"hand","hit":false,"locked":true,"reach":true,"dirY":-0.56,"charge":1,"entries":0,"mode":"dive","cam":"edge"},"hit":true,"caught":1,"trace":"ffffh*h*h*s*s*s*s*s*s*s*s*s*s*s*s*s*r*r*r*r*r*r*r*r*r*r*h"}
+PASS crosshair on a fish: locks, flies, hits  {"full":{"s":"hand","hit":false,"locked":true,"reach":true,"dirY":-0.22,"charge":1,"entries":1,"mode":"dive","cam":"locked"},"hit":true,"caught":1,"trace":"fffh*h*h*s*s*s*s*s*s*s*s*s*s*s*s*s*r*r*r*r*r*r*r*r*r*r*h"}
+PASS looking down, the throw goes down  {"s":"hand","hit":false,"locked":false,"reach":false,"dirY":-0.86,"charge":1,"entries":2,"mode":"dive","cam":"locked"}
+ALL PASS
+no console errors
+== smoke
+{"deck":3,"bowZ":12.8,"house":[1.1,3.5],"railX":1.94,"deckYbow":1.4,"hullBow":13.5,"hullShape":{"c":5.199999999999999,"a":8.75,"b":2.6825}}
+{"deck":0,"bowZ":3,"house":[0,3],"railX":0.27,"deckYbow":0.86,"hullBow":null,"hullShape":null}
+errors: 0
+== shots
+no console errors
+DONE

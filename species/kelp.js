@@ -1,0 +1,102 @@
+// Kelp forest species. Format: species/README.md. Check with: node species/validate.mjs
+export default [
+  {
+    id: 'calicobass', name: 'Calico bass', latin: 'Paralabrax clathratus',
+    zones: ['kelp'], depth: [3, 16], time: 'any', rarity: 'common',
+    size: [0.333, 0.567], weightK: 16, price: { base: 8, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 0.9, spoon: 0.9, popper: 0.3, jig: 1, plug: 0.2 } },
+    school: { size: [6, 6] }, behaviour: 'school',
+    facts: [
+      'Calico bass hide among the kelp stalks and ambush passing fish.',
+      'Anglers on the kelp coast call them kelp bass.',
+    ],
+    body: {
+      plan: 'fusiform',
+      shape: { at: [0, 0.1, 0.33, 0.6, 0.85, 1], depth: [0.05, 0.2, 0.27, 0.24, 0.12, 0.08], width: [0.03, 0.09, 0.12, 0.1, 0.05, 0.035] },
+      tail: { kind: 'emarginate', len: 0.18, span: 0.27 },
+      fins: [
+        { t: 'dorsal', at: 0.22, root: 0.3, h: 0.13, sweep: 0.45, shape: 'tri' },
+        { t: 'dorsal', at: 0.55, root: 0.2, h: 0.1, sweep: 0.5, shape: 'round' },
+        { t: 'pectoral', at: 0.27, root: 0.04, h: 0.14, sweep: 0.9, elev: -22, shape: 'round', flap: 1 },
+        { t: 'pelvic', at: 0.33, root: 0.04, h: 0.09, sweep: 0.6 },
+        { t: 'anal', at: 0.68, root: 0.1, h: 0.09, sweep: 0.5, shape: 'round' },
+      ],
+      eye: { at: 0.11, r: 0.036, ang: 24, col: '#d0a050' },
+      color: { dorsal: '#4a4a2c', flank: '#76703f', belly: '#e6dfbf', line: [-0.4, 0.25, 0.12], fin: '#5e5a36', spots: { cell: 0.075, r: 0.42, h: [-0.25, 0.95], s: [0.12, 0.88], col: '#d6d0a0', jitter: 0.35 } },
+      swim: { mode: 'lateral', freq: 2.4, amp: 0.075, waves: 0.85, head: 0.04, start: 0.3, pow: 1.6, flap: [0.4, 0, 0, 0.6] },
+    },
+    family: 'bony', show: 1.25, detail: 1, speed: [0.5, 1.5],
+    beh: { kind: 'school', groups: 3, count: 6, radius: 3, sep: 1, sepK: 1.4, pull: 0.2, agility: 1.6, near: [10, 40], turn: 0.8, minWater: 4 },
+  },
+  {
+    id: 'sheephead', name: 'California sheephead', latin: 'Semicossyphus pulcher',
+    zones: ['kelp'], depth: [4, 20], time: 'day', rarity: 'common',
+    size: [0.518, 0.882], weightK: 17, price: { base: 10, perKg: 4 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 0.3, popper: 0, jig: 0.9, plug: 0 } },
+    school: null, behaviour: 'cruise',
+    facts: [
+      'Sheephead crunch sea urchins and crabs with strong buck teeth.',
+      'They all start life as females; the biggest turn into black and red males.',
+    ],
+    body: {
+      plan: 'deep',
+      shape: { at: [0, 0.1, 0.3, 0.58, 0.85, 1], depth: [0.07, 0.24, 0.29, 0.25, 0.13, 0.09], width: [0.04, 0.1, 0.13, 0.11, 0.05, 0.035], centre: [-0.03, 0, 0, 0, 0, 0] },
+      tail: { kind: 'emarginate', len: 0.16, span: 0.27, col: '#1d1b20' },
+      fins: [
+        { t: 'dorsal', at: 0.25, root: 0.55, h: 0.08, sweep: 0.4, shape: 'round', col: '#2a2228' },
+        { t: 'pectoral', at: 0.3, root: 0.04, h: 0.13, sweep: 0.8, elev: -20, shape: 'round', flap: 1, col: '#c03a50' },
+        { t: 'pelvic', at: 0.36, root: 0.04, h: 0.08, sweep: 0.6, col: '#2a2228' },
+        { t: 'anal', at: 0.66, root: 0.2, h: 0.08, sweep: 0.4, shape: 'round', col: '#2a2228' },
+      ],
+      eye: { at: 0.11, r: 0.03, ang: 28, col: '#e0a040' },
+      color: { dorsal: '#b8304a', flank: '#d84a5c', belly: '#f4f0ea', line: [-0.6, 0.2, 0.1], fin: '#2a2228', skin: { col: '#1f1c22', head: 0.3, tail: 0.74 } },
+      swim: { mode: 'lateral', freq: 1.6, amp: 0.07, waves: 0.8, head: 0.04, start: 0.3, pow: 1.6, flap: [0.6, 0, 0, 1.2] },
+    },
+    family: 'bony', show: 1.1, detail: 1, speed: [0.4, 1.2],
+    beh: { kind: 'cruise', groups: 3, count: 1, pull: 0.5, agility: 1, near: [10, 35], turn: 0.7, minWater: 4, above: 1.4 },
+  },
+  {
+    id: 'garibaldi', name: 'Garibaldi', latin: 'Hypsypops rubicundus',
+    zones: ['kelp'], depth: [2, 16], time: 'day', rarity: 'common',
+    size: [0.2128, 0.3472], weightK: 32, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: { size: [2, 2] }, behaviour: 'reef', protected: 'Garibaldi are protected. Let it guard its patch of rock.',
+    facts: [
+      'The bright orange garibaldi guards its own patch of rock and chases off much bigger fish.',
+      'Males clear a nest of red algae and grunt to invite females.',
+    ],
+    body: {
+      plan: 'deep',
+      shape: { at: [0, 0.12, 0.35, 0.6, 0.85, 1], depth: [0.08, 0.33, 0.42, 0.38, 0.2, 0.14], width: [0.04, 0.12, 0.16, 0.14, 0.07, 0.04] },
+      tail: { kind: 'emarginate', len: 0.2, span: 0.36 },
+      fins: [
+        { t: 'dorsal', at: 0.3, root: 0.5, h: 0.13, sweep: 0.4, shape: 'round' },
+        { t: 'pectoral', at: 0.3, root: 0.05, h: 0.15, sweep: 0.6, elev: -15, shape: 'round', flap: 1 },
+        { t: 'pelvic', at: 0.38, root: 0.04, h: 0.1, sweep: 0.6, shape: 'round' },
+        { t: 'anal', at: 0.68, root: 0.18, h: 0.12, sweep: 0.4, shape: 'round' },
+      ],
+      eye: { at: 0.13, r: 0.045, ang: 22, col: '#ffd060' },
+      color: { dorsal: '#ff6a00', flank: '#ff7a10', belly: '#ff9a3a', line: [-0.5, 0.5, 0.2], fin: '#ff7000' },
+      swim: { mode: 'lateral', freq: 2.8, amp: 0.07, waves: 0.8, head: 0.06, start: 0.3, pow: 1.4, flap: [0.6, 0, 0, 1.4] },
+    },
+    family: 'bony', show: 1.8, detail: 1, speed: [0.3, 0.9],
+    beh: { kind: 'reef', groups: 4, count: 2, radius: 1.6, sep: 0.6, sepK: 1.5, pull: 0.5, agility: 2.4, near: [8, 26], above: 1.1, floor: [-3, -20] },
+  },
+  // ---- Phase 4 additions ----
+  {
+    id: 'blacksmith', name: 'Blacksmith', latin: 'Chromis punctipinnis',
+    zones: ['kelp'], depth: [2, 25], time: 'day', rarity: 'common',
+    size: [0.15, 0.3], weightK: 16, price: { base: 2, perKg: 14 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'spoon'] },
+    school: { size: [20, 30] }, behaviour: 'school',
+    facts: [
+      'Blacksmiths hang in big dark clouds in the kelp, picking plankton from the current.',
+      'At night they tuck into cracks in the rocks, and little fish clean them.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 1.25, tail: 'deepfork',
+      colors: { dorsal: '#1e2a44', flank: '#3a4c6e', belly: '#7a8aa8', fin: '#26324e' },
+      pattern: [{ type: 'spots', size: 0.035, fill: 0.5, from: 0.5, to: 0.96, colour: '#0c1020' }],
+    },
+  },
+];

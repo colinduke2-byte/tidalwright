@@ -1,0 +1,7 @@
+[
+  { name: 'hand-close', run: (V) => { V.ground.visible = true; V.scene.background.set('#a9d6ea'); const r = V.add({ palette: 'islander' }, 0, 0, 0); r.setGrip('L', 1); r.L.sh.rotation.x = -0.5; r.R.sh.rotation.x = -0.4; r.R.el.rotation.x = -0.9; r.root.updateMatrixWorld(true); V.camera.fov = 20; V.cam(-0.9, 1.1, 1.3, -0.1, 0.95, 0.25); } },
+  { name: 'lod', w: 1400, h: 700, run: (V) => { const P = Object.keys(V.CH.PALETTES); P.forEach((p, i) => { const r = V.add({ palette: p }, (i - 2.5) * 0.7, 0, 0.3); r.autoLOD = false; r.setLOD(true); console.log(p, r.stats.triangles, r.stats.trianglesFar, r.stats.bones); }); V.camera.fov = 14; V.cam(0, 1.3, 9, 0, 0.95, 0); } },
+  { name: 'wet', w: 1400, h: 700, run: (V) => { const P = Object.keys(V.CH.PALETTES); P.forEach((p, i) => { const r = V.add({ palette: p }, (i - 2.5) * 0.7, 0, 0.3); r.autoWet = false; r.setWet(1); r.hat.visible = false; }); V.camera.fov = 14; V.cam(0, 1.3, 9, 0, 0.95, 0); } },
+  { name: 'expr', w: 1500, h: 500, run: (V) => { const mk = (x, f, ctx) => { const r = V.add({ palette: 'islander', hat: false }, x, 0, 0); Object.assign(r.face, f); for (let i = 0; i < 120; i++) r.updateSecondary(1 / 60, { t: 0.5, ...ctx }); return r; };
+      mk(-0.8, {}, {}); mk(-0.4, { squint: 1 }, {}); mk(0, { brow: -1, blink: 0.8 }, {}); mk(0.4, { brow: 1 }, {}); mk(0.8, { blink: 0.07 }, {}); V.camera.fov = 9; V.cam(0, 1.64, 6.2, 0, 1.63, 0); } },
+]

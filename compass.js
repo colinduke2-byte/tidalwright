@@ -1,5 +1,7 @@
 // Tidewright compass: a slim strip at the top of the screen.
-// createCompass({ camera, boat, player, ocean, state, map, hidden }) -> { update(dt), root, debug }
+// createCompass({ camera, boat, player, ocean, state, map, hidden }) -> { update(dt), root, debug, addMarkers(fn) }
+//   addMarkers(fn): other modules' bearings. fn(me) -> array (may be reused) of { id, name, x, z, color, range (m) }; shown
+//   on the strip like an island when within range (lighthouse.js: the Lantern Cays light at night).
 //
 // Shows the direction the camera is looking (heading ticks, N E S W), a small cream mark for where the boat's bow points when
 // you are aboard, the waypoint (from the map) with its distance, the bearings of islands you have found (within 6 km on the strip;
@@ -52,7 +54,7 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
   const text = (t, x, y, size, color, align = 'center', weight = 600) => {
     ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(t, x, y);
   };
-  const cands = [], placed = [];
+  const cands = [], placed = [], extraFns = [];
 
   function draw(me, windDir, windSpeed, wp, aboard) {
     debug.redraws++;
@@ -106,10 +108,17 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
       for (const I of map.foundIslands) {
         const d = Math.max(0, Math.hypot(I.x - me.x, I.z - me.z) - I.r * 0.5), b = deg(Math.atan2(I.x - me.x, -(I.z - me.z)));
         const rel = wrap(b - view), inStrip = Math.abs(rel) < FOV - 4;
-        if (d <= (inStrip ? SHOW_IN : SHOW_PIN) && d > I.r * 0.4) isl.push({ id: I.id, name: I.name, b, d, color: INK, kind: 'isl' });
+        // Close in, an island's own marker hides (its bearing means little). Inside a big island or island group (the Tangle Isles) it stays,
+        // or the only name left on the strip is some other island's and reads as the name of this place.
+        const inside = d <= I.r * 0.4, big = I.r >= 300 && Math.hypot(I.x - me.x, I.z - me.z) > 60;
+        if (d <= (inStrip ? SHOW_IN : SHOW_PIN) && (!inside || big)) isl.push({ id: I.id, name: I.name, b, d, color: INK, kind: 'isl' });
       }
       isl.sort((p, q) => p.d - q.d);
       for (let i = 0; i < isl.length && i < 5; i++) cands.push(isl[i]);
+    }
+    for (const fn of extraFns) for (const m of fn(me) || []) {
+      const d = Math.hypot(m.x - me.x, m.z - me.z), b = deg(Math.atan2(m.x - me.x, -(m.z - me.z)));
+      if (d <= (m.range ?? SHOW_IN) && d > 30) cands.push({ id: m.id, name: m.name, b, d, color: m.color || ACCENT, kind: 'extra' });
     }
     placed.length = 0;
     for (const c of cands) {
@@ -159,6 +168,8 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
 
   const api = {
     root, debug,
+    /** Extra bearings from other modules: fn(me) -> [{ id, name, x, z, color?, range? }]. Returns a remover. */
+    addMarkers(fn) { extraFns.push(fn); last.k = -1; return () => { const i = extraFns.indexOf(fn); if (i >= 0) extraFns.splice(i, 1); last.k = -1; }; },
     /** Bearing of the camera in degrees (0 north), for tests. */
     get heading() { return view; },
     update(dt) {
@@ -174,7 +185,8 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
       const wind = (ocean && ocean.wind) || { dir: 0, speed: 0 };
       const w = state && state.g && state.g.waypoint, wp = w && Number.isFinite(w.x) && Number.isFinite(w.z) ? w : null;
       const wkey = wp ? `${Math.round(wp.x)},${Math.round(wp.z)}` : '', aboard = player.mode === 'helm' || player.mode === 'crew' ? 1 : 0;
-      const n = map && map.foundIslands ? map.foundIslands.length : 0;
+      let n = map && map.foundIslands ? map.foundIslands.length : 0;
+      for (const fn of extraFns) { const l = fn(me); n += l ? l.length * 100 : 0; }
       const changed = last.k !== 0 || Math.abs(wrap(view - last.view)) > 0.25 || Math.abs(me.x - last.bx) > 4 || Math.abs(me.z - last.bz) > 4
         || Math.abs(wrap(deg(boat.heading) - last.bh)) > 0.5 || wkey !== last.wp || Math.abs(wind.dir - last.wd) > 0.01 || Math.abs(wind.speed - last.ws) > 0.25 || n !== last.n || aboard !== last.aboard;
       if (!changed) return;

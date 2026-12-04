@@ -1036,7 +1036,7 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
 function makeUI() {
   const css = document.createElement('style');
   css.textContent = `
-.poi-toast { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -10px); background: rgba(8, 30, 46, 0.88);
+.poi-toast { position: fixed; left: 50%; top: calc(132px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -10px); background: rgba(8, 30, 46, 0.88);
   color: #eaf7ff; padding: 10px 16px; border-radius: 10px; font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; opacity: 0; transition: opacity .3s, transform .3s;
   pointer-events: none; text-align: center; max-width: calc(100vw - 64px); z-index: 21; }
 .poi-toast.show { opacity: 1; transform: translate(-50%, 0); }

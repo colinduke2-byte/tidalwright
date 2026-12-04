@@ -1,0 +1,50 @@
+[
+ {
+  "name": "mid-sea",
+  "calls": 123,
+  "tris": 675794,
+  "mainCalls": 102,
+  "mainTris": 634759,
+  "shadowCalls": 21,
+  "shadowTris": 41035,
+  "mode": "helm",
+  "pos": [
+   3001,
+   1.1,
+   1197
+  ],
+  "top": [
+   "main world/terrain/tile: 23c 200k",
+   "main tw-water/tw-water-part: 25c 134k",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)",
+   "main sealife-milkfish: 1c 20k (27 inst)",
+   "main tw-zones/zones-sargassum: 1c 17k (74 inst)",
+   "main sealife-atlmackerel-far: 1c 15k (60 inst)",
+   "main sealife-snapper: 1c 13k (18 inst)",
+   "main sealife-yellowtail: 1c 13k (18 inst)",
+   "main Mesh: 26c 7k (180 inst)",
+   "shadow sealife-spinner: 1c 4k (6 inst)",
+   "main sealife-spinner: 1c 4k (6 inst)",
+   "shadow ship-hull: 1c 4k",
+   "main ship-hull: 1c 4k",
+   "shadow player/character: 1c 4k",
+   "main player/character: 1c 4k",
+   "main tw-water/tw-water-far: 1c 3k",
+   "shadow sealife-humpback: 1c 2k (2 inst)",
+   "main sealife-humpback: 1c 2k (2 inst)",
+   "shadow Mesh: 13c 2k",
+   "main sealife-seasnake: 1c 1k (2 inst)",
+   "main ship-glass: 1c 1k",
+   "shadow ship-rig: 1c 1k",
+   "main ship-rig: 1c 1k"
+  ],
+  "stepMs": 2.3549999999813735
+ }
+]

@@ -14,7 +14,8 @@
 //
 // Cost: every encounter is one InstancedMesh per kind of animal (sealife.js geometry and swim shader, shared programs),
 // one particle mesh for spray, sand and bubbles, two splash rings. Built when it starts, disposed when it ends.
-// Nothing is allocated per frame. Everything is local to this player (not shared in co-op).
+// Nothing is allocated per frame. Co-op: the host's encounters are shared (share() into the presence world block, follow()
+// on guests): same kind, seed, start conditions and age, so everyone sees the same whale breach at the same place.
 // Conventions: y up, sea level 0, metres, forward = (sin a, 0, cos a). Model nose toward +z.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
@@ -28,7 +29,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const wrapA = (a) => a - TAU * Math.round(a / TAU);
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const turnTo = (a, target, maxStep) => a + clamp(wrapA(target - a), -maxStep, maxStep);
-const rnd = (a, b) => a + Math.random() * (b - a);
+// Randomness goes through RAND, which is the running encounter's own seeded generator while it is made and updated, so a
+// co-op guest replaying the host's encounter (same kind, seed and start conditions) gets the same animals on the same paths.
+let RAND = Math.random;
+const rand = () => RAND();
+const rnd = (a, b) => a + rand() * (b - a);
+const vrnd = (a, b) => a + Math.random() * (b - a);   // looks and sounds only (spray, pitch): never the animals' paths
+function seeded(seed) {   // mulberry32
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let r = Math.imul(a ^ (a >>> 15), a | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+}
 
 // ---------------------------------------------------------------------------------------------
 // The encounters (the journal lists these, in this order)
@@ -99,7 +109,7 @@ class Herd {
     this.swim = this.mesh.geometry.getAttribute('aSwim');
     this.m = this.mesh.instanceMatrix.array;
     this.ph = new Float32Array(n); this.amp = new Float32Array(n).fill(1);
-    for (let i = 0; i < n; i++) { this.ph[i] = Math.random() * TAU; writeHidden(this.m, i * 16); }
+    for (let i = 0; i < n; i++) { this.ph[i] = rand() * TAU; writeHidden(this.m, i * 16); }
     scene.add(this.mesh);
   }
   set(i, x, y, z, yaw, pitch, roll, s = 1) { writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); }
@@ -150,8 +160,8 @@ class Particles {
   burst(n, x, y, z, vy, spread, size, life, col, grav = 9.8, drag = 0.6, r = 0.4) {
     for (let j = 0; j < n; j++) {
       const a = Math.random() * TAU, s = Math.sqrt(Math.random());
-      this.spawn(x + Math.sin(a) * r * s, y, z + Math.cos(a) * r * s, Math.sin(a) * spread * s, vy * rnd(0.55, 1.1), Math.cos(a) * spread * s,
-        size * rnd(0.6, 1.2), life * rnd(0.7, 1.15), col, grav, drag);
+      this.spawn(x + Math.sin(a) * r * s, y, z + Math.cos(a) * r * s, Math.sin(a) * spread * s, vy * vrnd(0.55, 1.1), Math.cos(a) * spread * s,
+        size * vrnd(0.6, 1.2), life * vrnd(0.7, 1.15), col, grav, drag);
     }
   }
   update(dt) {
@@ -205,7 +215,7 @@ class Rings {
 
 /** Procedural sounds (WebAudio, started on the first key or click like weather.js). All quiet, all optional. */
 function createSound() {
-  let ctx = null, master = null, noise = null, failed = false;
+  let ctx = null, master = null, noise = null, failed = false, nextSplash = 0;
   function start() {
     if (ctx || failed) return;
     try {
@@ -240,12 +250,25 @@ function createSound() {
       o.connect(f); f.connect(g); g.connect(master); o.start(t0); lfo.start(t0); o.stop(t0 + dur + 0.1); lfo.stop(t0 + dur + 0.1);
     },
     blow(vol) { if (ok() && vol > 0.02) hiss(0.5 * vol, 1.3, 900, 'bandpass', 0.8); },
-    splash(vol) { if (ok() && vol > 0.02) { hiss(0.7 * vol, 1.6, 700, 'lowpass', 0.6); hiss(0.25 * vol, 0.7, 2600, 'highpass', 1); } },
+    // A short wet slap: a soft low thump plus a burst of water whose brightness falls away fast. Rate-limited so a pod of
+    // dolphins leaping together makes a patter of small splashes, not a wall of hiss.
+    splash(vol) {
+      if (!ok() || vol < 0.02) return;
+      const t0 = ctx.currentTime; if (t0 < nextSplash) return; nextSplash = t0 + 0.18 + Math.random() * 0.12;
+      const v = Math.min(1, vol) * (0.75 + Math.random() * 0.5);
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140 + Math.random() * 40, t0); o.frequency.exponentialRampToValueAtTime(55, t0 + 0.12);
+      const og = ctx.createGain(); env(og, t0, 0.005, 0.22 * v, 0.16); o.connect(og); og.connect(master); o.start(t0); o.stop(t0 + 0.2);
+      const src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = 0.9 + Math.random() * 0.2;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(2400, t0); const dur = 0.5 + 1.1 * Math.max(0, vol - 0.7);   // a whale's breach is a long heavy crash; a dolphin's re-entry is a quick slap
+      f.frequency.exponentialRampToValueAtTime(380, t0 + dur * 0.85);
+      const g = ctx.createGain(); env(g, t0, 0.01, 0.3 * v, dur);
+      src.connect(f); f.connect(g); g.connect(master); src.start(t0, Math.random() * 0.4); src.stop(t0 + dur + 0.05);
+    },
     whistle(vol) {
       if (!ok() || vol < 0.02) return;
       const t0 = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine';
-      const f0 = rnd(5200, 7000); o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.5, t0 + 0.25); o.frequency.linearRampToValueAtTime(f0 * 0.9, t0 + 0.5);
-      const g = ctx.createGain(); env(g, t0, 0.04, 0.05 * vol, 0.55); o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.6);
+      const f0 = vrnd(3400, 4600); o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.5, t0 + 0.25); o.frequency.linearRampToValueAtTime(f0 * 0.9, t0 + 0.5);
+      const g = ctx.createGain(); env(g, t0, 0.06, 0.03 * vol, 0.55); const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 6000; o.connect(wf); wf.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.6);
     },
     bark(vol) {
       if (!ok() || vol < 0.02) return;
@@ -263,6 +286,7 @@ function createSound() {
 // boatSpeed, playerY }. chance is per check (one check every CHECK seconds); cooldown is per kind, in game seconds.
 // ---------------------------------------------------------------------------------------------
 const CHECK = 4, GAP = 150;
+const FAR_FROM_HOST = 500;   // m: a co-op guest further than this from the host also gets encounters of its own
 const STILLWATER = ISLANDS.find((I) => I.id === 'kelprock') ?? { x: -4300, z: -1900, r: 200 };
 const day = (h) => h > 6.5 && h < 18.5;
 const KINDS = {
@@ -295,15 +319,20 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
   const camFwd = { x: 0, z: 1 };
   function updCam() { camera.getWorldDirection(_v); const l = Math.hypot(_v.x, _v.z) || 1; camFwd.x = _v.x / l; camFwd.z = _v.z / l; }
 
+  // Conditions. The start fields (x, z focus; px, py, pz player; fx, fz view; h boat heading; onBoat, inWater, mode) are
+  // all a maker reads to place an encounter; they are rounded as net.js sends them, so a co-op guest replays exactly what the host started.
+  const r2 = (v) => Math.round(v * 100) / 100;   // net.js sends numbers to 2 decimals and within ±1e6
   function snapshot() {
-    const F = updFocus(), m = player.mode, wx = window.__tw && window.__tw.weather;
+    const F = updFocus(), m = player.mode, wx = window.__tw && window.__tw.weather, P = player.position; updCam();
     return {
-      x: F.x, z: F.z, mode: m, onBoat: onBoat(), inWater: m === 'swim' || m === 'dive', diving: m === 'dive' || (m === 'swim' && player.position.y < -0.5),
+      x: r2(F.x), z: r2(F.z), mode: m, onBoat: onBoat(), inWater: m === 'swim' || m === 'dive', diving: m === 'dive' || (m === 'swim' && P.y < -0.5),
       water: -ground(F.x, F.z), hour: state.hour(), zone: zoneAt(F.x, F.z).kind,
       storm: wx && wx.state && Number.isFinite(wx.state.storm) ? wx.state.storm : 0,
-      boatSpeed: Math.abs(boat.speed || 0), playerY: player.position.y,
+      boatSpeed: Math.abs(boat.speed || 0), playerY: P.y,
+      px: r2(P.x), py: r2(P.y), pz: r2(P.z), fx: r2(camFwd.x), fz: r2(camFwd.z), h: r2(boat.heading || 0),
     };
   }
+  const START_KEYS = ['x', 'z', 'px', 'py', 'pz', 'fx', 'fz', 'h'];
 
   const seenFirst = (id) => !!(state.g.journal && state.g.journal.e && state.g.journal.e[id]);
   /** The moment the player gets a proper look: message (first time only), journal events. */
@@ -317,18 +346,44 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     state.emit('encounter', E.id);
   }
 
-  function start(id, forced = false) {
+  /** Start `id` here and now; or, with `replay` ({ s seed, c start conditions, f forced }), the host's one (co-op guest). */
+  function start(id, forced = false, replay = null) {
     if (active.has(id)) return active.get(id);
     const make = MAKERS[id]; if (!make) return null;
-    const c = snapshot(); updCam();
+    const c = snapshot();
+    if (replay) { for (const k of START_KEYS) c[k] = replay.c[k]; c.onBoat = !!replay.c.ob; c.inWater = !!replay.c.iw; c.mode = String(replay.c.m || 'helm'); forced = !!replay.f; }
+    const seed = replay ? replay.s >>> 0 : Math.floor(Math.random() * 1e6), rng = seeded(seed);   // under 1e6: it travels in presence
     let E = null;
+    RAND = rng;
     try { E = make(K, c, forced); } catch (e) { console.error(e); E = null; }
+    RAND = Math.random;
     if (!E) return null;
     E.id = id; E.t = 0; E.witnessed = false; E.species = E.species || [];
+    E.seed = seed; E.rng = rng; E.t0 = simT; E.forced = !!forced; E.replay = !!replay; E.target = 0; E.targetAt = simT;
+    E.c0 = { x: c.x, z: c.z, px: c.px, py: c.py, pz: c.pz, fx: c.fx, fz: c.fz, h: c.h, ob: c.onBoat ? 1 : 0, iw: c.inWater ? 1 : 0, m: c.mode };
     current = E;
     active.set(id, E); last[id] = simT; if (!KINDS[id].colony) lastAny = simT;
     return E;
   }
+  /** One step of a running encounter, with its own random numbers and its own clock (start time + age). */
+  function stepE(id, E, dt) {
+    E.t += dt;
+    let alive = false;
+    current = E; RAND = E.rng;
+    try { alive = E.update(dt, E.t0 + E.t); } catch (e) { console.error(e); alive = false; }
+    RAND = Math.random; current = null;
+    if (!alive) end(id);
+    return alive;
+  }
+  const SILENT = new Proxy({}, { get: () => () => false });
+  /** Run a replayed encounter forward to the host's age (joining late, or after a stall), without its sounds. */
+  function catchUp(id, E, age, maxSteps) {
+    K.sound = SILENT;
+    for (let n = 0; n < maxSteps && E.t < age - 1 / 60 && active.get(id) === E; n++) stepE(id, E, 1 / 30);
+    K.sound = sound;
+  }
+  const shareOut = { x: 0, z: 0, e: [] };
+  let followAt = -1e9, hostAt = null;   // co-op guest: when the host's list was last read, and where the host is
   function end(id) {
     const E = active.get(id); if (!E) return;
     active.delete(id);
@@ -348,6 +403,41 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
     force(kind) { if (!MAKERS[kind]) return false; end(kind); return !!start(kind, true); },
     stop(kind) { if (kind) end(kind); else for (const id of [...active.keys()]) end(id); },
     conditions() { return snapshot(); },
+    /** Co-op, host: the running encounters for the presence world block, w.enc (a few hundred bytes at most):
+     *  { x, z (where the host is), e: [{ k kind, s seed, f forced, t0 start time, a age (s), c start conditions }] }. */
+    share() {   // reuses its objects: called every frame
+      updFocus();
+      const e = shareOut.e; e.length = 0;
+      for (const [id, E] of active) {
+        if (e.length >= 3) break;
+        const o = E.shared || (E.shared = { k: id, s: E.seed, f: E.forced ? 1 : 0, t0: r2(E.t0), a: 0, c: E.c0 });
+        o.a = r2(E.t); e.push(o);
+      }
+      shareOut.x = Math.round(focus.x); shareOut.z = Math.round(focus.z);
+      return shareOut;
+    },
+    /** Co-op, guest: follow the host's w.enc each frame (anything malformed is ignored). The host's encounters start here
+     *  with the same seed and start conditions and run at the host's age; ones the host has ended end here too. */
+    follow(w) {
+      if (!w || typeof w !== 'object' || !Array.isArray(w.e)) return;
+      followAt = simT; hostAt = Number.isFinite(w.x) && Number.isFinite(w.z) ? [w.x, w.z] : null;
+      const want = new Set();
+      for (const r of w.e.slice(0, 3)) {
+        if (!r || typeof r !== 'object' || !MAKERS[r.k] || !Number.isFinite(r.s) || !Number.isFinite(r.a) || !Number.isFinite(r.t0) || !r.c || typeof r.c !== 'object') continue;
+        if (!START_KEYS.every((k) => Number.isFinite(r.c[k]) && Math.abs(r.c[k]) < 1e6)) continue;
+        want.add(r.k);
+        let E = active.get(r.k);
+        if (E && (!E.replay || E.seed !== (r.s >>> 0))) { end(r.k); E = null; }
+        const age = clamp(r.a, 0, 600);
+        if (!E) {
+          E = start(r.k, false, { s: r.s, c: r.c, f: r.f });
+          if (!E) continue;
+          E.t0 = r.t0; catchUp(r.k, E, age, 30 * 120);
+        }
+        if (active.get(r.k) === E) { E.target = age; E.targetAt = simT; }
+      }
+      for (const [id, E] of active) if (E.replay && !want.has(id)) end(id);
+    },
     get stats() {
       let tris = 0, draws = 0;
       scene.traverse((o) => { if (o.visible && o.name && o.name.startsWith('encounter') && o.geometry) {
@@ -360,22 +450,24 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
       if (state.paused || !(dt > 0)) return;
       updFocus(); updCam();
       for (const [id, E] of active) {
-        E.t += dt;
-        let alive = false;
-        current = E;
-        try { alive = E.update(dt, t); } catch (e) { console.error(e); alive = false; }
-        current = null;
-        if (!alive) end(id);
+        if (E.replay) {   // keep pace with the host's encounter: hold back when ahead, catch up when behind
+          const want = E.target + (simT - E.targetAt);
+          if (E.t > want + 0.25) continue;
+          if (E.t < want - 0.4) { catchUp(id, E, want, 60); continue; }
+        }
+        stepE(id, E, dt);
       }
       if (fx.parts) { fx.parts.update(dt); fx.rings.update(dt, ocean, t); }
       if ((checkT -= dt) > 0) return;
       checkT = CHECK;
       const c = snapshot();
+      // A co-op guest sees the host's encounters; its own only when it is far from the host (the host does not see those).
+      if (simT - followAt < 3 && (!hostAt || Math.hypot(c.x - hostAt[0], c.z - hostAt[1]) < FAR_FROM_HOST)) return;
       for (const id of Object.keys(KINDS)) {
         const k = KINDS[id];
         if (active.has(id) || (last[id] != null && t - last[id] < k.cooldown)) continue;
         if (!k.colony && (t - lastAny < GAP || [...active.keys()].some((a) => !KINDS[a].colony))) continue;
-        if (!k.cond(c) || Math.random() >= k.chance) continue;
+        if (!k.cond(c) || rand() >= k.chance) continue;
         start(id);
       }
     },
@@ -395,12 +487,12 @@ const MAKERS = { whale: makeWhale, dolphins: makeDolphins, mantas: makeMantas, n
 // ---- humpback whale and calf: pass the boat, blow, breach once, show the flukes and sound ----
 function makeWhale(K, c, forced) {
   const sp = specOf('humpback'); if (!sp) return null;
-  const F = K.focus, h = K.boat.heading ?? 0;
+  const F = c, h = c.h ?? 0;   // start conditions from the snapshot (the host's, for a co-op guest)
   // Travel against the boat's heading (or across the view) on a line ~40 m to one side, where the water is deep.
   let dx = -Math.sin(h), dz = -Math.cos(h);
-  if (!K.onBoat()) { dx = -K.camFwd.z; dz = K.camFwd.x; }
+  if (!c.onBoat) { dx = -c.fz; dz = c.fx; }
   let best = null;
-  for (const side of Math.random() < 0.5 ? [1, -1] : [-1, 1]) for (const lat of [42, 60, 80]) {
+  for (const side of rand() < 0.5 ? [1, -1] : [-1, 1]) for (const lat of [42, 60, 80]) {
     const px = F.x + dz * side * lat, pz = F.z - dx * side * lat;
     let worst = 0; for (const u of [-90, -45, 0, 45, 100]) worst = Math.max(worst, K.ground(px + dx * u, pz + dz * u));
     if (worst < -14) { best = { px, pz }; break; }
@@ -408,7 +500,7 @@ function makeWhale(K, c, forced) {
   }
   if (!best) return null;
   const L = sp.length, herd = new Herd(K.scene, sp, 2);
-  const W = { x: best.px - dx * 95, z: best.pz - dz * 95, y: -8, yaw: Math.atan2(dx, dz), pitch: 0, roll: 0, v: 2.6 };
+  const W = { x: best.px - dx * 95, z: best.pz - dz * 95, y: -8, yaw: Math.atan2(dx, dz), pitch: 0, roll: 0, v: 2.6, fy: -8 };
   const calf = { x: 0, y: -8, z: 0, lag: [] };
   // Script: [phase, seconds]
   const plan = [['swim', 5], ['surface', 10], ['swim', 5], ['surface', 10], ['breach', 9], ['swim', 4], ['surface', 10], ['fluke', 10]];
@@ -455,7 +547,7 @@ function makeWhale(K, c, forced) {
         if (pt > 5.6) { direct = false; ty = -8; }
       } else if (phase === 'fluke') {
         direct = true;
-        W.y = lerp(-1.3, -24, p * p); W.pitch = -1.15 * sstep(0.05, 0.45, p); W.roll = lerp(W.roll, 0, damp(2, dt));
+        W.y = lerp(lerp(W.fy, -1.3, sstep(0, 0.12, p)), -24, p * p); W.pitch = -1.15 * sstep(0.05, 0.45, p);   // rises from where it was, then sounds W.roll = lerp(W.roll, 0, damp(2, dt));
         v = 2.2;
         if (!blew && p > 0.02) { blew = true; blow(W.x + fwdX * L * 0.3, W.z + fwdZ * L * 0.3); }
       }
@@ -475,7 +567,7 @@ function makeWhale(K, c, forced) {
       herd.stroke(1, dt, 1.6);
       herd.set(1, cx, Math.max(calf.y, K.ground(cx, cz) + 2), cz, W.yaw + 0.05 * Math.sin(t * 0.4), phase === 'breach' ? 0 : W.pitch * 0.9, 0, 0.42);
       herd.flush();
-      if (pt >= dur) { pi++; pt = 0; blew = false; if (pi >= plan.length) return false; }
+      if (pt >= dur) { pi++; pt = 0; blew = false; W.fy = W.y; if (pi >= plan.length) return false; }
       return true;
     },
     dispose() { herd.dispose(); },
@@ -498,7 +590,7 @@ function makeDolphins(K, c, forced) {
     species: ['dolphin'],
     update(dt, t) {
       const E = this, leaving = E.t > RIDE, h = B.heading, bfx = Math.sin(h), bfz = Math.cos(h), bs = Math.abs(B.speed || 0), still = bs < 1.2;
-      if ((whistleT -= dt) <= 0) { whistleT = rnd(2.5, 6); if (!leaving) K.sound.whistle(K.vol(B.position.x, B.position.z, 80)); }
+      if ((whistleT -= dt) <= 0) { whistleT = vrnd(2.5, 6); if (!leaving) K.sound.whistle(K.vol(B.position.x, B.position.z, 80)); }
       let anyNear = false;
       for (let i = 0; i < N; i++) {
         const d = D[i];
@@ -551,18 +643,18 @@ function makeDolphins(K, c, forced) {
 // ---- mantas: three rays looping slowly through a plankton cloud at dusk ----
 function makeMantas(K, c, forced) {
   const sp = specOf('manta'); if (!sp) return null;
-  const P = K.player, F = K.focus, inW = c.inWater;
+  const F = c, inW = c.inWater;
   // Feeding spot: ahead of the view, 14 m off for a diver, 18 m off the boat.
   const d0 = inW ? 13 : 16;
-  let cx = F.x + K.camFwd.x * d0, cz = F.z + K.camFwd.z * d0;
+  let cx = F.x + c.fx * d0, cz = F.z + c.fz * d0;
   if (K.ground(cx, cz) > -6 && !forced) { cx = F.x; cz = F.z; if (K.ground(cx, cz) > -6) return null; }
-  const g = K.ground(cx, cz), cy = clamp(Math.min(-3.6, (inW ? P.position.y : -3.6)), g + 3.2, -3.2);
+  const g = K.ground(cx, cz), cy = clamp(Math.min(-3.6, (inW ? c.py : -3.6)), g + 3.2, -3.2);
   const N = 3, herd = new Herd(K.scene, sp, N), M = [];
   for (let i = 0; i < N; i++) M.push({ th: i * 2.1, w: rnd(0.42, 0.55), R: rnd(2.0, 2.6), psi: rnd(0, TAU), dpsi: rnd(-0.08, 0.08), ox: rnd(-4, 4), oz: rnd(-4, 4), oy: rnd(-0.6, 0.6),
     ex: 0, ez: 0, s: rnd(0.9, 1.15), x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
   // Plankton: a cloud of pale specks that drifts and slowly turns.
   const n = 420, pos = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r = 7 * Math.cbrt(Math.random()); pos[i * 3] = Math.sin(a) * r; pos[i * 3 + 1] = rnd(-2.6, 2.6); pos[i * 3 + 2] = Math.cos(a) * r; }
+  for (let i = 0; i < n; i++) { const a = rand() * TAU, r = 7 * Math.cbrt(rand()); pos[i * 3] = Math.sin(a) * r; pos[i * 3 + 1] = rnd(-2.6, 2.6); pos[i * 3 + 2] = Math.cos(a) * r; }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const pm = new THREE.PointsMaterial({ color: 0xdff7c8, size: 0.07, transparent: true, opacity: 0.75, depthWrite: false });
   const pts = new THREE.Points(pg, pm); pts.position.set(cx, cy, cz); pts.name = 'encounter-plankton'; K.scene.add(pts);
@@ -633,9 +725,9 @@ function findBeach(K, x, z) {
 }
 function makeNesting(K, c, forced) {
   const sp = specOf('turtle'); if (!sp) return null;
-  let B = findBeach(K, K.player.position.x, K.player.position.z);
+  let B = findBeach(K, c.px, c.pz);
   if (!B && forced) {   // try the home island's beaches, nearest side first
-    const a = Math.atan2(K.player.position.x, K.player.position.z);
+    const a = Math.atan2(c.px, c.pz);
     for (let k = 0; k < 8 && !B; k++) { const aa = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6; B = findBeach(K, Math.sin(aa) * 120, Math.cos(aa) * 120); }
   }
   if (!B) return null;
@@ -684,7 +776,7 @@ function makeNesting(K, c, forced) {
         rate = phase === 'dig' ? 1.2 : 0.9;
         if (Math.random() < dt * 9) {
           const bx = T.x - Math.sin(T.yaw) * 0.55, bz = T.z - Math.cos(T.yaw) * 0.55, s = phase === 'dig' ? -1 : 1;
-          fx.parts.spawn(bx + rnd(-0.3, 0.3), S(bx, bz) + 0.1, bz + rnd(-0.3, 0.3), Math.sin(T.yaw) * s * rnd(0.2, 0.8) + rnd(-0.6, 0.6), rnd(1.4, 2.6), Math.cos(T.yaw) * s * rnd(0.2, 0.8) + rnd(-0.6, 0.6), rnd(0.07, 0.12), rnd(0.6, 1), SAND, 9.8, 0.5);
+          fx.parts.spawn(bx + vrnd(-0.3, 0.3), S(bx, bz) + 0.1, bz + vrnd(-0.3, 0.3), Math.sin(T.yaw) * s * vrnd(0.2, 0.8) + vrnd(-0.6, 0.6), vrnd(1.4, 2.6), Math.cos(T.yaw) * s * vrnd(0.2, 0.8) + vrnd(-0.6, 0.6), vrnd(0.07, 0.12), vrnd(0.6, 1), SAND, 9.8, 0.5);
         }
         if (pt > (phase === 'dig' ? 18 : 10)) { phase = phase === 'dig' ? 'lay' : 'down'; pt = 0; }
       } else if (phase === 'lay') {
@@ -716,11 +808,11 @@ function makeNesting(K, c, forced) {
 // ---- whale shark: glides slowly across the diver's view, pilot fish under its chin ----
 function makeWhaleShark(K, c, forced) {
   const sp = specOf('whaleshark'), small = specOf('sardine'); if (!sp) return null;
-  const P = K.player.position, fx0 = K.camFwd.x, fz0 = K.camFwd.z, rx = fz0, rz = -fx0;   // right of the view
-  const side = Math.random() < 0.5 ? 1 : -1, dirx = rx * side, dirz = rz * side;
-  const px = P.x + fx0 * 8, pz = P.z + fz0 * 8;
+  const P = K.player.position, fx0 = c.fx, fz0 = c.fz, rx = fz0, rz = -fx0;   // right of the view
+  const side = rand() < 0.5 ? 1 : -1, dirx = rx * side, dirz = rz * side;
+  const px = c.px + fx0 * 8, pz = c.pz + fz0 * 8;
   const S = { x: px - dirx * 42, z: pz - dirz * 42, y: 0, yaw: Math.atan2(dirx, dirz), pitch: 0 };
-  const wantY = (x, z) => clamp(Math.min(P.y - 1.2, -3), K.ground(x, z) + 3.5, -2.5);
+  const wantY = (x, z) => clamp(Math.min(c.py - 1.2, -3), K.ground(x, z) + 3.5, -2.5);   // at the diver's depth when it began
   S.y = wantY(S.x, S.z);
   if (K.ground(px, pz) > -6 && !forced) return null;
   const herd = new Herd(K.scene, sp, 1), NP = small ? 9 : 0, pilots = small ? new Herd(K.scene, small, NP) : null;
@@ -756,7 +848,7 @@ function makeSeaLions(K, c, forced) {
   const I = STILLWATER, P = K.player.position;
   // Haul-out spots: low dry rock near the waterline, on the side nearest the player first.
   const spots = [];
-  const a0 = Math.atan2(P.x - I.x, P.z - I.z);
+  const a0 = Math.atan2(c.px - I.x, c.pz - I.z);
   for (let k = 0; k < 64 && spots.length < 5; k++) {
     const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.09;
     for (let r = I.r * 1.3; r > 6; r -= 3) {
@@ -773,7 +865,7 @@ function makeSeaLions(K, c, forced) {
   for (let i = 0; i < NW; i++) {
     const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);
     W.push({ x: I.x + Math.sin(a) * r, z: I.z + Math.cos(a) * r, y: -1.5, yaw: a + Math.PI / 2, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0,
-      ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: Math.random() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
+      ang: rnd(0, TAU), rad: rnd(2.8, 5), dir: rand() < 0.5 ? 1 : -1, act: 'orbit', at: rnd(3, 7), loop: 0, ph: rnd(0, TAU), bub: rnd(1, 4) });
   }
   let barkT = 3, playing = false;
   return {
@@ -791,7 +883,7 @@ function makeSeaLions(K, c, forced) {
         herd.stroke(NW + j, dt, 0.15);
         herd.set(NW + j, s.x, s.y + 0.18, s.z, s.yaw + s.look, 0.12 + 0.35 * up, 0.12 * Math.sin(s.ph), 1);
       }
-      if ((barkT -= dt) <= 0) { barkT = rnd(3, 9); if (NH) { const s = spots[(Math.random() * NH) | 0]; K.sound.bark(K.vol(s.x, s.z, 140)); } }
+      if ((barkT -= dt) <= 0) { barkT = vrnd(3, 9); if (NH) { const s = spots[(Math.random() * NH) | 0]; K.sound.bark(K.vol(s.x, s.z, 140)); } }
       // in the water: play around a diver who is close, else porpoise along the rock
       const near = inW && Math.hypot(Pp.x - I.x, Pp.z - I.z) < I.r + 160;
       if (near && !playing) playing = true;
@@ -800,7 +892,7 @@ function makeSeaLions(K, c, forced) {
         let tx, ty, tz, speed;
         if (near) {
           w.at -= dt;
-          if (w.at <= 0) { const r = Math.random(); w.act = r < 0.35 ? 'dash' : r < 0.6 ? 'loop' : 'orbit'; w.at = w.act === 'loop' ? 3.2 : rnd(3, 7); w.loop = 0; if (w.act === 'dash') w.dir = -w.dir; }
+          if (w.at <= 0) { const r = rand(); w.act = r < 0.35 ? 'dash' : r < 0.6 ? 'loop' : 'orbit'; w.at = w.act === 'loop' ? 3.2 : rnd(3, 7); w.loop = 0; if (w.act === 'dash') w.dir = -w.dir; }
           w.ang += w.dir * dt * (w.act === 'dash' ? 1.3 : 0.55);
           const r = w.act === 'dash' ? 1.4 : w.rad;
           tx = Pp.x + Math.sin(w.ang) * r; tz = Pp.z + Math.cos(w.ang) * r; ty = clamp(Pp.y + 0.8 * Math.sin(t * 0.7 + w.ph), -12, -0.6);
@@ -908,8 +1000,8 @@ function makeBarnacle(K, c, forced) {
   const herd = new Herd(K.scene, sp, 1);
   const bg = barnacleGeometry(sp), bm = makeToonMaterial({ vertexColors: true, key: 'encounter-barnacle' });
   const crust = new THREE.Mesh(bg, bm); crust.name = 'encounter-barnacles'; crust.castShadow = true; crust.matrixAutoUpdate = false; K.scene.add(crust);
-  const T = { x: F.x + K.camFwd.x * 20, z: F.z + K.camFwd.z * 20, y: -3, yaw: 0, pitch: 0, roll: 0, v: 0 };
-  T.yaw = Math.atan2(F.x - T.x, F.z - T.z) + 0.6;
+  const T = { x: c.x + c.fx * 20, z: c.z + c.fz * 20, y: -3, yaw: 0, pitch: 0, roll: 0, v: 0 };
+  T.yaw = Math.atan2(c.x - T.x, c.z - T.z) + 0.6;
   const tgt = barnacleTarget(K, T.x, T.z);
   let phase = 'meet', pt = 0, lost = 0, circ = 0, breathe = rnd(40, 70), waitSaid = false;
   const fx = K.getFx();

@@ -1,0 +1,587 @@
+// Tidewright mangrove forests (Phase 4, agent U).
+// Red mangroves standing on arching prop roots along every islet edge of the Tangle Isles, dense canopy, narrow winding
+// canals with green tunnels you row through, juvenile fish sheltering among the roots (a nursery), fiddler crabs waving
+// on the mudflats, black-mangrove snorkel roots, and two hidden pools: the Still Pool (something big feeds there) and the
+// Grandmother Tree. Fireflies over the pools at night.
+//
+// Two halves:
+//   dressForest(K, shp)            build-time generator used by islands/mangrove.js build (the island streams it in and
+//                                  disposes it with the island). Instanced, chunked for culling, LOD for the roots.
+//   createMangroves({ scene, world, boat, player, camera, state, rowing })   the runtime, once per page:
+//     .update(dt, t, focus)        canopy cut-away toward the camera, the canal snag rule, pool discovery
+//     .boatGround(x, z)            > -0.8 where prop roots stand (the boat's world chains it like discoveries.boatGround)
+//     .collide(p, r)               pushes a diver out of the trunks (the lead chains it into world.reefCollide)
+//     .canalAt(x, z)               null | { canal, along, off, tunnel } for a point on a canal
+//     .stats                       counts and triangles of the loaded forest (tests)
+import * as THREE from 'three';
+import { SHARED, makeToonMaterial } from './shared.js';
+import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './shore.js';
+import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
+
+const V3 = THREE.Vector3;
+// Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
+export const REG = { forests: new Set() };
+
+// ───────────────────────── materials ─────────────────────────
+// Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or
+// the player) to the camera, so the forest never hides you. uMgA = focus point (w = 1 on), uMgB = camera.
+const CUT = { a: { value: new THREE.Vector4(0, -999, 0, 0) }, b: { value: new THREE.Vector3() }, r: { value: 7.5 } };
+const SWAY_VS = `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    float twPh = uTime * 1.3 + instanceMatrix[3].x * 0.35 + instanceMatrix[3].z * 0.3 + transformed.x * 0.2;
+  #else
+    float twPh = uTime * 1.3 + transformed.x * 0.35 + transformed.z * 0.3;
+  #endif
+  transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
+  transformed.z += cos(twPh * 0.9) * aSway * 0.5;`;
+let MATS = null;
+function mats() {
+  if (MATS) return MATS;
+  const canopy = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'mangrove-canopy', onShader: (sh) => {
+    sh.uniforms.uMgA = CUT.a; sh.uniforms.uMgB = CUT.b; sh.uniforms.uMgR = CUT.r;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uMgA; uniform vec3 uMgB; uniform float uMgR;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (uMgA.w > 0.5 && vTwWorld.y > uMgA.y + 1.6) {
+          vec3 ab = uMgB - uMgA.xyz; float L = max(dot(ab, ab), 1e-4);
+          float u = clamp(dot(vTwWorld - uMgA.xyz, ab) / L, 0.0, 1.0);
+          float d = length(vTwWorld - (uMgA.xyz + ab * u));
+          float keep = smoothstep(uMgR * 0.55, uMgR, d) + smoothstep(0.55, 0.9, u);
+          float dz = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+          if (dz > keep * 1.05 + 0.08) discard;
+        }`);
+  } });
+  canopy.customProgramCacheKey = () => 'mangrove-canopy';
+  const bark = makeToonMaterial({ vertexColors: true, key: 'mangrove-bark' });
+  const crab = makeToonMaterial({ vertexColors: true, key: 'mangrove-crab' });
+  const fish = makeToonMaterial({ vertexColors: true, key: 'mangrove-fish' });
+  const ring = new THREE.MeshBasicMaterial({ color: '#e8f4ee', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const fly = new THREE.ShaderMaterial({
+    uniforms: { uTime: SHARED.time, uNight: SHARED.night, uSize: { value: 420 } },
+    vertexShader: `attribute float aPh; uniform float uTime; uniform float uNight; uniform float uSize; varying float vA;
+      void main() {
+        vec3 p = position; float t = uTime * 0.35 + aPh * 6.283;
+        p += vec3(sin(t * 1.3 + aPh * 9.0), sin(t * 0.9 + aPh * 3.0) * 0.5, cos(t * 1.1 + aPh * 5.0)) * 0.9;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float blink = smoothstep(0.6, 1.0, sin(uTime * (1.6 + aPh) + aPh * 40.0));
+        vA = blink * smoothstep(0.25, 0.7, uNight);
+        gl_PointSize = min(22.0, uSize * (0.6 + 0.4 * blink) / max(1.0, -mv.z));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vA; void main() { vec2 c = gl_PointCoord - 0.5; float d = length(c); if (d > 0.5) discard;
+        gl_FragColor = vec4(vec3(0.85, 1.0, 0.45), vA * (1.0 - d * 2.0)); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  MATS = { canopy, bark, crab, fish, ring, fly };
+  return MATS;
+}
+
+// ───────────────────────── geometry (built once, shared) ─────────────────────────
+const BARK = C('#5f5040'), BARK_L = C('#8c7a60'), MUD = C('#3b3529'), BARN = C('#a8a28c');
+const LEAF0 = C('#2b5a33'), LEAF1 = C('#4f8a43'), LEAF2 = C('#79ad57');
+const tc = new THREE.Color();
+function barkCol(v) { // muddy below the waterline, a pale band of barnacles and oysters at it, bark above
+  if (v.y < -0.25) return lerpC(MUD, BARK, (v.y + 1.4) / 1.2, tc);
+  if (v.y < 0.3) return lerpC(BARN, BARK, Math.abs(v.y - 0.02) * 3.2, tc);
+  return lerpC(BARK, BARK_L, (v.y - 0.3) / 4, tc);
+}
+// one prop root: from the trunk at height y0 out to radius R, arching up first, into the mud at y = -1.35
+function rootCurve(a, R, y0, n = 5) {
+  const pts = [], dx = Math.sin(a), dz = Math.cos(a);
+  for (let j = 0; j <= n - 1; j++) {
+    const s = j / (n - 1), r = R * Math.pow(s, 0.75) + 0.08;
+    pts.push(new V3(dx * r, y0 + 0.55 * Math.sin(s * Math.PI * 0.85) * (1 - s * 0.4) - (y0 + 1.35) * s * s, dz * r));
+  }
+  return pts;
+}
+const ROOTS = (() => { // the same root plan for the near and the far roots (the far ones sit inside the near ones)
+  const rng = mulberry(7101), out = [];
+  for (let k = 0; k < 9; k++) out.push({ a: (k / 9) * TAU + (rng() - 0.5) * 0.5, R: 1.3 + rng() * 1.0, y0: 0.9 + rng() * 1.1 });
+  return out;
+})();
+let GEO = null;
+function* geosG() {   // built once per session, a piece per step
+  if (GEO) return GEO;
+  // near: trunk and nine prop roots, aerial roots dropping from the low branches
+  const hi = new Builder(5101);
+  hi.add(tubeGeo([new V3(0, 0.6, 0), new V3(0.05, 2.0, 0.04), new V3(-0.06, 3.4, 0.06), new V3(0.02, 4.7, 0)], [0.21, 0.18, 0.15, 0.1], 5, false), null, barkCol);
+  for (const r of ROOTS) hi.add(tubeGeo(rootCurve(r.a, r.R, r.y0), [0.085, 0.075, 0.065, 0.055, 0.05], 3, false), null, barkCol);
+  for (let k = 0; k < 3; k++) {   // aerial (drop) roots from the branches straight down into the water
+    const a = 0.7 + k * 2.1, x = Math.sin(a) * 1.6, z = Math.cos(a) * 1.6;
+    hi.add(tubeGeo([new V3(0, 3.6, 0), new V3(x * 0.8, 4.0, z * 0.8), new V3(x, 3.6, z), new V3(x * 1.02, 1.2, z * 1.02), new V3(x * 1.05, -1.2, z * 1.05)], [0.07, 0.06, 0.04, 0.035, 0.035], 3, false), null, barkCol);
+  }
+  // far: the trunk and four of the same roots, a little thinner so they hide inside the near ones
+  const lo = new Builder(5102);
+  lo.add(tubeGeo([new V3(0, 0.6, 0), new V3(0, 4.6, 0)], [0.17, 0.09], 3, false), null, barkCol);
+  for (let k = 0; k < 9; k += 3) { const r = ROOTS[k]; lo.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 3), [0.06, 0.05, 0.04], 3, false), null, barkCol); }
+  yield;
+  yield;
+  // canopy: three squashed leaf masses (the instance colour shifts the green)
+  const crown = new Builder(5103), cr = crown.rng;
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + cr() * 0.6, d = 0.55 + cr() * 0.5, r = 1.6 + cr() * 0.5;
+    crown.add(blobGeo(0, 0.28, cr() * 40), M4(Math.sin(a) * d, 5.0 + cr() * 0.8, Math.cos(a) * d, 0, cr() * 6, 0, r * 1.25, r * 0.7, r * 1.25),
+      (v) => lerpC(LEAF0, i === 1 ? LEAF2 : LEAF1, (v.y - 4.1) / 2.4, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y - 4.3) * 0.03 });
+  }
+  // a tree leaning out over a canal: +z toward the far bank, its crown over the middle of the water about 11 m up
+  const lean = new Builder(5104), lr = lean.rng;
+  lean.add(tubeGeo([new V3(0, 0.4, 0), new V3(0, 3.2, 0.5), new V3(0, 6.6, 2.2), new V3(0, 9.4, 4.4), new V3(0, 10.6, 5.6)], [0.22, 0.19, 0.15, 0.11, 0.08], 5, false), null, barkCol);
+  for (let k = 0; k < 9; k += 2) { const r = ROOTS[k]; lean.add(tubeGeo(rootCurve(r.a, r.R * 0.9, r.y0), [0.08, 0.07, 0.06, 0.05, 0.045], 3, false), null, barkCol); }
+  lean.add(tubeGeo([new V3(0, 7.5, 2.8), new V3(0.3, 7.7, 3.3), new V3(0.32, 4.0, 3.4), new V3(0.34, -1.2, 3.5)], [0.05, 0.045, 0.035, 0.035], 3, false), null, barkCol);   // one drop root into the canal edge
+  for (let i = 0; i < 4; i++) {
+    const r = 1.8 + lr() * 0.6;
+    lean.add(blobGeo(0, 0.3, lr() * 40), M4((lr() - 0.5) * 2.4, 11.8 + lr() * 0.9, 5.0 + (lr() - 0.3) * 2.2, 0, lr() * 6, 0, r * 1.3, r * 0.6, r * 1.2),
+      (v) => lerpC(LEAF0, LEAF1, (v.y - 10.8) / 2.4, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y - 11) * 0.03 });
+  }
+  yield;
+  // roof puff: two flat leaf masses that close a tunnel over the middle of a canal
+  const puff = new Builder(5105), pr = puff.rng;
+  for (let i = 0; i < 2; i++) { const r = 2.1 + pr() * 0.5; puff.add(blobGeo(0, 0.3, pr() * 40), M4((i - 0.5) * 2.2, pr() * 0.5, (pr() - 0.5) * 1.5, 0, pr() * 6, 0, r * 1.3, r * 0.55, r * 1.2), (v) => lerpC(LEAF0, LEAF1, (v.y + 1) / 2.2, tc), { jitter: 0.15, sway: () => 0.04 }); }
+  // black-mangrove snorkel roots (pneumatophores) poking out of the mud
+  const pneu = new Builder(5106), qr = pneu.rng, cone = new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0);
+  for (let i = 0; i < 10; i++) { const a = qr() * TAU, d = 0.2 + qr() * 1.3, h = 0.14 + qr() * 0.26; pneu.add(cone, M4(Math.sin(a) * d, -0.05, Math.cos(a) * d, (qr() - 0.5) * 0.3, 0, (qr() - 0.5) * 0.3, 0.022, h, 0.022), (v) => lerpC(C('#3c3328'), C('#77705c'), v.y * 3, tc)); }
+  yield;
+  // fiddler crab (about 1.6 times life size so you can see them): carapace, legs and eye stalks; the big claw is its own mesh
+  const crab = new Builder(5107), shell = C('#3f5f94'), shellHi = C('#7fa3c8'), leg = C('#c98a4a');
+  crab.add(blobGeo(0, 0.08, 3), M4(0, 0.03, 0, 0, 0, 0, 0.05, 0.02, 0.036), (v) => lerpC(shell, shellHi, (v.y - 0.02) * 40, tc));
+  for (let i = 0; i < 6; i++) { const sd = i < 3 ? 1 : -1, k = i % 3; crab.add(new THREE.BoxGeometry(1, 1, 1), M4(sd * 0.055, 0.016, (k - 1) * 0.022, 0, 0, sd * -0.5, 0.045, 0.006, 0.008), leg); }
+  for (const sd of [-1, 1]) crab.add(new THREE.BoxGeometry(1, 1, 1), M4(sd * 0.014, 0.05, 0.03, 0, 0, 0, 0.006, 0.03, 0.006), C('#e8e0c0'));
+  const claw = new Builder(5108);
+  claw.add(new THREE.BoxGeometry(1, 1, 1), M4(0.035, 0, 0, 0, 0, 0, 0.07, 0.026, 0.024), (v) => lerpC(C('#f0b040'), C('#fff2d0'), (v.x) * 14, tc));
+  claw.add(new THREE.BoxGeometry(1, 1, 1), M4(0.06, -0.016, 0, 0, 0, 0.25, 0.04, 0.008, 0.016), C('#fff2d0'));
+  // juvenile fish (8 to 12 cm): a slim diamond body and a tail fin, nose along +z
+  const fish = new Builder(5109);
+  fish.add(new THREE.OctahedronGeometry(1, 0), M4(0, 0, 0.01, 0, 0, 0, 0.014, 0.022, 0.05), (v) => (v.y > 0.005 ? C('#8a9a8c') : C('#e4ece6')));
+  fish.add(new THREE.ConeGeometry(1, 1, 3), M4(0, 0, -0.05, -Math.PI / 2, 0, 0, 0.004, 0.035, 0.022), C('#b8c4b8'));
+  // the big shadow in the Still Pool: the same fish shape, 1.2 m long
+  GEO = {
+    hi: hi.geometry(), lo: lo.geometry(), crown: crown.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
+    pneu: pneu.geometry(), crab: crab.geometry(), claw: claw.geometry(), fish: fish.geometry(),
+    ring: new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2),
+  };
+  for (const k in GEO) { const g = GEO[k]; g.userData.tris = (g.index ? g.index.count : g.attributes.position.count) / 3; }
+  return GEO;
+}
+
+// The Grandmother Tree: one huge old mangrove, its roots a vaulted hall at the edge of her pool.
+function grandmotherGeo(seed) {
+  const b = new Builder(seed), rng = b.rng, crown = new Builder(seed + 1);
+  b.add(tubeGeo([new V3(0, 1.0, 0), new V3(0.2, 4, 0.1), new V3(-0.2, 8, 0.2), new V3(0.1, 11.5, 0)], [1.0, 0.85, 0.65, 0.4], 9, false), null, barkCol);
+  for (let k = 0; k < 22; k++) {
+    const a = (k / 22) * TAU + (rng() - 0.5) * 0.2, R = 5 + rng() * 3.2, y0 = 3 + rng() * 3.5, pts = [], dx = Math.sin(a), dz = Math.cos(a);
+    for (let j = 0; j <= 6; j++) { const s = j / 6, r = R * Math.pow(s, 0.7) + 0.5; pts.push(new V3(dx * r, y0 + 1.4 * Math.sin(s * Math.PI * 0.8) * (1 - s * 0.4) - (y0 + 2.0) * s * s, dz * r)); }
+    b.add(tubeGeo(pts, [0.32, 0.28, 0.24, 0.2, 0.17, 0.15, 0.14], 5, false), null, barkCol);
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.3 + rng(), L = 5 + rng() * 2, y = 8 + rng() * 2.5, ex = Math.sin(a) * L, ez = Math.cos(a) * L;
+    b.add(tubeGeo([new V3(0, y, 0), new V3(ex * 0.5, y + 1.5, ez * 0.5), new V3(ex, y + 2.2, ez)], [0.35, 0.25, 0.14], 5, false), null, barkCol);
+    for (let d = 0; d < 3; d++) { const f = 0.45 + d * 0.22, x = ex * f + (rng() - 0.5), z = ez * f + (rng() - 0.5); b.add(tubeGeo([new V3(x, y + 1.0 + f, z), new V3(x, 3, z), new V3(x * 1.03, -1.8, z * 1.03)], [0.08, 0.07, 0.07], 3, false), null, barkCol); }
+    for (let i = 0; i < 3; i++) { const r = 3 + rng() * 1.4; crown.add(blobGeo(1, 0.25, rng() * 40), M4(ex * (0.7 + rng() * 0.4), y + 2.5 + rng() * 2, ez * (0.7 + rng() * 0.4), 0, rng() * 6, 0, r * 1.2, r * 0.65, r * 1.2), (v) => lerpC(LEAF0, LEAF2, (v.y - y - 1) / 5, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - y - 1.5) * 0.02 }); }
+  }
+  for (let i = 0; i < 4; i++) { const r = 3.4 + rng(); crown.add(blobGeo(1, 0.25, rng() * 40), M4((rng() - 0.5) * 3, 13 + rng() * 2, (rng() - 0.5) * 3, 0, rng() * 6, 0, r * 1.2, r * 0.7, r * 1.2), (v) => lerpC(LEAF0, LEAF2, (v.y - 11) / 6, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 12) * 0.02 }); }
+  return { wood: b.geometry(), crown: crown.geometry(true) };
+}
+
+// ───────────────────────── instanced, chunked ─────────────────────────
+const CHUNK = 96;   // metres: chunks let the camera and the sun's shadow map skip what they do not see
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3(), _c = new THREE.Color();
+function matOf(it, out) { _e.set(it.tilt || 0, it.ry, it.tz || 0, 'YXZ'); _q.setFromEuler(_e); return out.compose(_p.set(it.x, it.y, it.z), _q, _s.set(it.s * (it.sx || 1), it.s * (it.sy || 1), it.s * (it.sz || 1))); }
+function chunked(group, geo, material, items, name, cast) {
+  const cells = new Map();
+  for (const it of items) { const k = Math.floor(it.x / CHUNK) * 4096 + Math.floor(it.z / CHUNK); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(it); }
+  let tris = 0; const meshes = [];
+  for (const l of cells.values()) {
+    const im = new THREE.InstancedMesh(geo, material, l.length);
+    for (let i = 0; i < l.length; i++) { im.setMatrixAt(i, matOf(l[i], _m)); im.setColorAt(i, l[i].c || _c.setRGB(1, 1, 1)); }
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = name;
+    group.add(im); meshes.push(im); tris += geo.userData.tris * l.length;
+  }
+  return { meshes, tris };
+}
+
+// ───────────────────────── build: the forest of one island ─────────────────────────
+/**
+ * Dress a mangrove island: K from shore.beginIsland, shp from islands/mangrove.js shape() (canals, pools, chanDist).
+ * Places the stands, builds the instanced meshes into K.group, registers the forest for collisions and pushes the
+ * animation updater (crabs, fish, the Still Pool) into K.updaters. A generator: it yields between chunks of work.
+ */
+export function* dressForest(K, shp) {
+  const G = yield* geosG(), MT = mats(), H = K.H, rng = mulberry(K.I.seed * 4243 + 11), pace = K.pace, group = K.group;
+  const stands = [], leans = [], puffs = [], pneus = [], crabs = [], shoals = [];
+  const grid = new Map(), GC = 4;
+  const gk = (x, z) => Math.floor(x / GC) * 65536 + Math.floor(z / GC);
+  function free(x, z, d) {
+    const i0 = Math.floor((x - d) / GC), i1 = Math.floor((x + d) / GC), j0 = Math.floor((z - d) / GC), j1 = Math.floor((z + d) / GC);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = grid.get(i * 65536 + j); if (l) for (const s of l) if ((s.x - x) ** 2 + (s.z - z) ** 2 < d * d) return false; }
+    return true;
+  }
+  function addStand(x, z, h, o = {}) {
+    const s = o.s ?? 0.8 + rng() * 0.45, st = { x, z, y: Math.max(0.05, h + 0.35), h, s, ry: rng() * TAU, root: 2.1 * s, lean: !!o.lean, inner: !!o.inner, c: _c.setHSL(0.27 + rng() * 0.07, 0.35 + rng() * 0.2, 0.42 + rng() * 0.16).clone() };
+    stands.push(st); const k = gk(x, z); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(st);
+    if (h > -0.6) K.obstacles.push({ x, z, r: 0.45 * s });
+    return st;
+  }
+  const wet = (h) => h > -0.75 && h < 1.5;
+  const inPool = (x, z) => shp.poolDist(x, z) < 2.5;
+
+  // 1. canal banks: a wall of roots on both sides, trees leaning in over the tunnels, a roof of leaves along the middle
+  for (let ci = 0; ci < shp.canals.length; ci++) {
+    const Cn = shp.canals[ci], P = Cn.pts;
+    for (let s = 2; s < Cn.len - 2; s += 3.3) {
+      if (pace.due()) { yield; pace.resume(); }
+      let i = 0; while (i < P.length - 2 && Cn.cum[i + 1] < s) i++;
+      const u = (s - Cn.cum[i]) / Math.max(1e-6, Cn.cum[i + 1] - Cn.cum[i]), x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, z = P[i][1] + (P[i + 1][1] - P[i][1]) * u;
+      let tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const f = s / Cn.len, tun = Cn.tun.some(([a, b]) => f >= a && f <= b);
+      for (const side of [-1, 1]) {
+        const off = 6.4 + rng() * 1.5, px = x - tz * side * off, pz = z + tx * side * off, h = H(px, pz);
+        if (h == null || !wet(h) || inPool(px, pz) || shp.canalDist(px, pz) < 5.8 || shp.chanDist(px, pz) < 9 || !free(px, pz, 2.9)) continue;
+        if (tun && rng() < 0.55) {
+          const st = addStand(px, pz, h, { lean: true, s: 0.9 + rng() * 0.2 });
+          leans.push({ x: px, y: st.y - 0.2, z: pz, ry: Math.atan2(tz * side, -tx * side), s: 1, sx: st.s, sy: 0.95 + rng() * 0.12, sz: off / 5.6, c: st.c });
+        } else addStand(px, pz, h);
+      }
+      if (tun && (Math.round(s / 3.3) & 1) === 0) {
+        const j = (rng() - 0.5) * 2.4;
+        puffs.push({ x: x - tz * j, y: 12.4 + rng() * 1.2, z: z + tx * j, ry: rng() * TAU, s: 0.85 + rng() * 0.35, c: _c.setHSL(0.27 + rng() * 0.06, 0.4, 0.45 + rng() * 0.1).clone() });
+      }
+    }
+  }
+  yield 'canals';
+  // 2. pool rims: a closed ring of old trees, the sky open over the water
+  for (const Pl of shp.pools) {
+    for (let a = 0; a < TAU; a += 3.4 / (Pl.r + 5)) {
+      const off = Pl.r + 4 + rng() * 2.5, px = Pl.x + Math.sin(a) * off, pz = Pl.z + Math.cos(a) * off, h = H(px, pz);
+      if (h == null || !wet(h) || shp.canalDist(px, pz) < 6 || !free(px, pz, 2.8)) continue;
+      addStand(px, pz, h, { s: 1.05 + rng() * 0.3 });
+    }
+  }
+  // 3. the fringe along every islet edge (the open channels keep their width), one or two rows deep
+  const pts = coastPoints(K.lines, H, 3.4, 4);
+  for (let i = 0; i < pts.length; i += 4) {
+    if (pace.due()) { yield; pace.resume(); }
+    const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3];
+    for (let k = 0; k < 3; k++) {
+      if (k === 2 && rng() < 0.5) continue;
+      const off = -1.2 + k * 3.2 + rng() * 1.6, px = x + nx * off + (rng() - 0.5) * 1.6 * nz, pz = z + nz * off - (rng() - 0.5) * 1.6 * nx, h = H(px, pz);
+      if (h == null || !wet(h) || shp.chanDist(px, pz) < 11 || shp.canalDist(px, pz) < 5.8 || inPool(px, pz) || !free(px, pz, 3.0)) continue;
+      addStand(px, pz, h);
+    }
+  }
+  yield 'fringe';
+  // 4. the islet interiors: a closed canopy, more open in the middle
+  const I = K.I;
+  for (let n = 0, tries = 0; n < 700 && tries < 16000; tries++) {
+    if ((tries & 31) === 0 && pace.due()) { yield; pace.resume(); }
+    const x = I.x + (rng() - 0.5) * 680, z = I.z + (rng() - 0.5) * 680, h = H(x, z);
+    if (h == null || h < 0.3 || shp.canalDist(x, z) < 7 || shp.chanDist(x, z) < 11 || inPool(x, z) || !free(x, z, 5.2)) continue;
+    addStand(x, z, h, { s: 0.95 + rng() * 0.5, inner: true }); n++;
+  }
+  yield 'interior';
+  // 5. snorkel roots on the mud, fiddler crabs where the mud is just above the water, juvenile fish among roots in water
+  for (const st of stands) {
+    if (st.h > -0.5 && st.h < 0.9 && rng() < 0.2) pneus.push({ x: st.x + (rng() - 0.5) * 3, y: st.h, z: st.z + (rng() - 0.5) * 3, ry: rng() * TAU, s: 0.8 + rng() * 0.6 });
+    if (st.h < -0.25 && !st.lean && rng() < 0.3) shoals.push({ x: st.x, z: st.z, y: Math.min(-0.35, st.h + 0.55), r: 1.2 + rng() * 0.8, n: 8 + ((rng() * 8) | 0), kind: (rng() * 3) | 0, fx: 0, fz: 0 });
+  }
+  for (let i = 0; i < pts.length; i += 4) {
+    if (rng() < 0.45) continue;
+    const x = pts[i], z = pts[i + 1], nx = pts[i + 2], nz = pts[i + 3];
+    for (let k = 0; k < 2; k++) {
+      const off = 1 + rng() * 6, px = x + nx * off + (rng() - 0.5) * 2 * nz, pz = z + nz * off - (rng() - 0.5) * 2 * nx, h = H(px, pz);
+      if (h == null || h < 0.3 || h > 0.95 || shp.chanDist(px, pz) < 8) continue;
+      crabs.push({ x: px, y: h, z: pz, ry: rng() * TAU, ph: rng() * 10, k: rng() });
+    }
+  }
+  for (const Pl of shp.pools) for (let k = 0; k < 5; k++) { const a = rng() * TAU, d = rng() * Pl.r * 0.7; shoals.push({ x: Pl.x + Math.sin(a) * d, z: Pl.z + Math.cos(a) * d, y: -0.9, r: 1.8, n: 14, kind: k % 3, fx: 0, fz: 0 }); }
+  yield 'life';
+
+  // ── meshes ──
+  const crowns = stands.filter((s) => !s.lean).map((s) => ({ x: s.x, y: s.y, z: s.z, ry: s.ry, s: s.s, c: s.c, inner: s.inner }));
+  const rootsAll = stands.filter((s) => !s.lean).map((s) => ({ x: s.x, y: s.y, z: s.z, ry: s.ry, s: s.s, h: s.h }));
+  const rootsShore = rootsAll.filter((r) => r.h < 0.6);   // far roots only where the water shows them; inland ones only near
+  let tris = 0;
+  // crowns at the water's edge cast shadows on it; inland ones would only shade other leaves, so they do not
+  tris += chunked(group, G.crown, MT.canopy, crowns.filter((c) => !c.inner), 'mangrove-crown', true).tris;
+  tris += chunked(group, G.crown, MT.canopy, crowns.filter((c) => c.inner), 'mangrove-crown-inland', false).tris;
+  if (pace.due()) { yield; pace.resume(); }
+  tris += chunked(group, G.lo, MT.bark, rootsShore, 'mangrove-roots-far', false).tris;
+  if (pace.due()) { yield; pace.resume(); }
+  if (leans.length) tris += chunked(group, G.lean, MT.canopy, leans, 'mangrove-lean', true).tris;
+  if (puffs.length) tris += chunked(group, G.puff, MT.canopy, puffs, 'mangrove-roof', true).tris;
+  if (pneus.length) tris += chunked(group, G.pneu, MT.bark, pneus, 'mangrove-snorkels', false).tris;
+  if (pace.due()) { yield; pace.resume(); }
+  // near roots: one instanced mesh holding the stands within NEAR_R of the focus, refilled as the focus moves
+  const NEAR_R = 64, hiM = new THREE.InstancedMesh(G.hi, MT.bark, Math.max(1, rootsAll.length));
+  hiM.name = 'mangrove-roots-near'; hiM.castShadow = false; hiM.receiveShadow = true; hiM.count = 0; hiM.frustumCulled = false; group.add(hiM);
+  const hiMats = new Float32Array(rootsAll.length * 16);
+  rootsAll.forEach((r, i) => matOf(r, _m).toArray(hiMats, i * 16));
+  const hiState = { x: 1e9, z: 1e9 };
+  // the Grandmother Tree and her pool's guardian, the Still Pool's big fish
+  const pools = shp.pools.map((p) => ({ ...p }));
+  const gm = pools.find((p) => p.id === 'grandmother');
+  if (gm) {
+    yield;
+    const gg = grandmotherGeo(K.I.seed * 13 + 5);
+    yield;
+    const ax = gm.x, az = gm.z - gm.r + 1.5, gy = Math.max(0.05, (H(ax, az) ?? 0) + 0.5);
+    const w = new THREE.Mesh(gg.wood, MT.bark), c = new THREE.Mesh(gg.crown, MT.canopy);
+    for (const m of [w, c]) { m.position.set(ax, gy, az); m.castShadow = true; m.receiveShadow = true; group.add(m); }
+    w.name = 'mangrove-grandmother'; c.name = 'mangrove-grandmother-crown';
+    tris += gg.wood.index ? gg.wood.index.count / 3 : gg.wood.attributes.position.count / 3;
+    tris += gg.crown.attributes.position.count / 3;
+    const st = { x: ax, z: az, y: gy, h: 0, s: 1, ry: 0, root: 7.5, trunk: 1.1, big: true };
+    stands.push(st); K.obstacles.push({ x: ax, z: az, r: 1.2 });
+    gm.tree = { x: ax, z: az };
+    K.landmarks.push({ name: 'The Grandmother Tree', x: ax, y: 12, z: az });
+  }
+  const still = pools.find((p) => p.id === 'still-pool');
+  let big = null, ring = null;
+  if (still) {
+    big = new THREE.Mesh(G.fish, MT.fish); big.scale.setScalar(13); big.name = 'mangrove-still-fish'; group.add(big);
+    ring = new THREE.Mesh(G.ring, MT.ring.clone()); ring.name = 'mangrove-ring'; ring.renderOrder = 2; group.add(ring);
+    K.landmarks.push({ name: 'The Still Pool', x: still.x, y: 0, z: still.z });
+  }
+  // fireflies over the pools (at night)
+  const flyPos = [], flyPh = [];
+  for (const Pl of pools) for (let i = 0; i < 70; i++) { const a = rng() * TAU, d = Math.sqrt(rng()) * (Pl.r + 5); flyPos.push(Pl.x + Math.sin(a) * d, 0.6 + rng() * 4, Pl.z + Math.cos(a) * d); flyPh.push(rng()); }
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(flyPos, 3)); fg.setAttribute('aPh', new THREE.Float32BufferAttribute(flyPh, 1));
+  const flies = new THREE.Points(fg, MT.fly); flies.name = 'mangrove-fireflies'; flies.frustumCulled = false; flies.visible = false; group.add(flies);
+  K.disposers.push(() => fg.dispose());
+  // crabs and fish: pools of instances handed to whatever is near the focus
+  const CRAB_MAX = 160, FISH_MAX = 360;
+  const crabM = new THREE.InstancedMesh(G.crab, MT.crab, CRAB_MAX), clawM = new THREE.InstancedMesh(G.claw, MT.crab, CRAB_MAX), fishM = new THREE.InstancedMesh(G.fish, MT.fish, FISH_MAX);
+  for (const m of [crabM, clawM, fishM]) { m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; group.add(m); }
+  crabM.name = 'mangrove-crabs'; clawM.name = 'mangrove-claws'; fishM.name = 'mangrove-nursery';
+  const FISH_COL = [C('#d8e2e4'), C('#e2cf7a'), C('#8fa28a')];
+  for (let i = 0; i < FISH_MAX; i++) fishM.setColorAt(i, FISH_COL[i % 3]);
+  // geometry and the materials are shared for the session; only the per-island instanced buffers go with the island
+  K.disposers.push(() => { for (const m of [crabM, clawM, fishM, hiM]) m.dispose?.(); });
+
+  // ── registry entry for the runtime (collisions, canals, pools) ──
+  const sGrid = new Map(), SC = 8;
+  for (const s of stands) { const k = Math.floor(s.x / SC) * 65536 + Math.floor(s.z / SC); let l = sGrid.get(k); if (!l) sGrid.set(k, l = []); l.push(s); }
+  const forest = {
+    free, island: K.I.id, x: K.I.x, z: K.I.z, R: K.I.r * 1.25, shp, stands, grid: sGrid, cell: SC, pools, canals: shp.canals, crabs, shoals,
+    stats: { stands: stands.length, leans: leans.length, puffs: puffs.length, crabs: crabs.length, shoals: shoals.length, pneus: pneus.length, tris, nearRoots: 0, activeCrabs: 0, activeFish: 0 },
+  };
+  REG.forests.add(forest);
+  K.disposers.push(() => REG.forests.delete(forest));
+
+  // ── animation (runs while the island is loaded) ──
+  const actCrabs = new Array(CRAB_MAX), actShoals = new Array(40);
+  let nCrab = 0, nShoal = 0, pickT = 0;
+  const px = { x: 1e9, z: 1e9 }, m2 = new THREE.Matrix4(), m3 = new THREE.Matrix4(), q2 = new THREE.Quaternion(), e2 = new THREE.Euler(), p2 = new V3(), s2 = new V3(1, 1, 1);
+  const off = new V3(0.045, 0.028, 0.012), dir = new V3();
+  let ringT = 4, ringX = 0, ringZ = 0;
+  function pick(f) {
+    nCrab = 0; nShoal = 0;
+    for (let i = 0; i < crabs.length && nCrab < CRAB_MAX; i++) { const c = crabs[i]; if ((c.x - f.x) ** 2 + (c.z - f.z) ** 2 < 42 * 42) actCrabs[nCrab++] = c; }
+    for (let i = 0; i < shoals.length && nShoal < actShoals.length; i++) { const s = shoals[i]; if ((s.x - f.x) ** 2 + (s.z - f.z) ** 2 < 65 * 65) actShoals[nShoal++] = s; }
+    px.x = f.x; px.z = f.z;
+  }
+  K.updaters.push((dt, t, f) => {
+    if (!f) return;
+    // near roots: refill when the focus has moved
+    if ((f.x - hiState.x) ** 2 + (f.z - hiState.z) ** 2 > 10 * 10) {
+      hiState.x = f.x; hiState.z = f.z; let n = 0; const arr = hiM.instanceMatrix.array;
+      for (let i = 0; i < rootsAll.length; i++) { const r = rootsAll[i]; if ((r.x - f.x) ** 2 + (r.z - f.z) ** 2 < NEAR_R * NEAR_R) { for (let k = 0; k < 16; k++) arr[n * 16 + k] = hiMats[i * 16 + k]; n++; } }
+      hiM.count = n; hiM.instanceMatrix.needsUpdate = true; forest.stats.nearRoots = n;
+    }
+    pickT -= dt;
+    if (pickT <= 0 || (f.x - px.x) ** 2 + (f.z - px.z) ** 2 > 8 * 8) { pickT = 0.7; pick(f); }
+    // fiddler crabs: wave the big claw; scuttle down their burrows when something big comes close, out again later
+    const onLand = f.y > -0.6;
+    for (let i = 0; i < nCrab; i++) {
+      const c = actCrabs[i], d2 = (c.x - f.x) ** 2 + (c.z - f.z) ** 2;
+      if (d2 < (onLand ? 3.6 * 3.6 : 2.5 * 2.5)) c.hide = 3 + c.k * 4; else if (c.hide > 0) c.hide -= dt;
+      c.vis = clamp((c.vis ?? 1) + (c.hide > 0 ? -dt * 5 : dt * 0.8), 0, 1);
+      const sc = c.vis, wave = Math.max(0, Math.sin(t * 2.2 + c.ph)) ** 3, shuffle = Math.sin(t * 0.6 + c.ph * 3) * 0.12 * c.vis;
+      e2.set(0, c.ry, 0); q2.setFromEuler(e2);
+      p2.set(c.x + Math.cos(c.ry) * shuffle, c.y - 0.06 * (1 - sc), c.z - Math.sin(c.ry) * shuffle);
+      m2.compose(p2, q2, s2.setScalar(sc > 0.02 ? 1.7 : 0)); crabM.setMatrixAt(i, m2);
+      e2.set(0, 0, 0.2 + wave * 1.1); q2.setFromEuler(e2); m3.compose(off, q2, s2.setScalar(1)); m2.multiply(m3); clawM.setMatrixAt(i, m2);
+    }
+    crabM.count = clawM.count = nCrab; crabM.instanceMatrix.needsUpdate = clawM.instanceMatrix.needsUpdate = true; forest.stats.activeCrabs = nCrab;
+    // nursery shoals: hang in the roots, circle slowly, dart away from the boat or a swimmer and drift back
+    let nf = 0;
+    for (let si = 0; si < nShoal; si++) {
+      const s = actShoals[si], dx = s.x - f.x, dz = s.z - f.z, d = Math.hypot(dx, dz), threat = f.y < 1.5 && d < 6 ? (6 - d) / 6 : 0;
+      const tx = threat > 0 ? dx / (d || 1) * 3 * threat : 0, tz = threat > 0 ? dz / (d || 1) * 3 * threat : 0;
+      s.fx += (tx - s.fx) * Math.min(1, dt * (threat > 0 ? 5 : 0.6)); s.fz += (tz - s.fz) * Math.min(1, dt * (threat > 0 ? 5 : 0.6));
+      const spin = 0.35 + 1.6 * threat;
+      for (let k = 0; k < s.n && nf < FISH_MAX; k++, nf++) {
+        const ph = k * 2.399 + si * 1.7, a = t * spin * (k & 1 ? 1 : -1) * (0.7 + 0.3 * Math.sin(ph)) + ph, rr = s.r * (0.45 + 0.55 * ((k * 0.618) % 1));
+        const x = s.x + s.fx + Math.cos(a) * rr, z = s.z + s.fz + Math.sin(a) * rr * 0.7, y = s.y + Math.sin(t * 0.9 + ph) * 0.12 + (k % 3 - 1) * 0.12;
+        const vx = -Math.sin(a) * (k & 1 ? 1 : -1), vz = Math.cos(a) * 0.7 * (k & 1 ? 1 : -1);
+        e2.set(0, Math.atan2(vx, vz), Math.sin(t * 9 + ph) * 0.15); q2.setFromEuler(e2);
+        m2.compose(p2.set(x, y, z), q2, s2.setScalar(1.5 + ((k * 0.37) % 0.8))); fishM.setMatrixAt(nf, m2);
+      }
+    }
+    fishM.count = nf; fishM.instanceMatrix.needsUpdate = true; forest.stats.activeFish = nf;
+    // the Still Pool: a big shadow circles under the surface; now and then a boil of rings where it takes something
+    if (still && big) {
+      const near = (still.x - f.x) ** 2 + (still.z - f.z) ** 2 < 160 * 160;
+      big.visible = ring.visible = near;
+      if (near) {
+        const a = t * 0.16, r = still.r * 0.5 + Math.sin(t * 0.05) * 2;
+        big.position.set(still.x + Math.cos(a) * r, -1.1 + Math.sin(t * 0.3) * 0.15, still.z + Math.sin(a) * r);
+        dir.set(-Math.sin(a), 0, Math.cos(a)); big.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+        ringT -= dt;
+        if (ringT <= 0) { ringT = 7 + 6 * Math.abs(Math.sin(t * 1.3)); ringX = big.position.x + dir.x * 0.8; ringZ = big.position.z + dir.z * 0.8; }
+        const age = 7 - ringT, k = clamp(age / 2.5, 0, 1);
+        ring.position.set(ringX, 0.08, ringZ); ring.scale.setScalar(0.3 + k * 3.2); ring.material.opacity = age < 2.5 ? (1 - k) * 0.6 : 0;
+      }
+    }
+    let fl = false; if (SHARED.night.value > 0.2) for (let i = 0; i < pools.length; i++) if ((pools[i].x - f.x) ** 2 + (pools[i].z - f.z) ** 2 < 260 * 260) fl = true;
+    flies.visible = fl;
+  });
+  forest.stats.tris = tris;
+  return forest;
+}
+
+// ───────────────────────── small stands elsewhere ─────────────────────────
+// A few mangrove stands where the shore is low and sheltered, away from the Tangle Isles: built by the runtime when the
+// focus comes within LOAD m (from world.groundAt, so they follow whatever the island generators made), dropped past DROP.
+export const EXTRA = [
+  { id: 'palmring-lagoon', x: 1900, z: -1300, r: 300, n: 46, note: 'Palm Ring: the sheltered lagoon side of the islets' },
+  { id: 'driftwood-lee', x: 0, z: 0, r: 175, n: 16, note: 'Driftwood Key: a small stand in the lee' },
+];
+const NO_CANALS = { canalDist: () => 1e9, canalNear: { d: 1e9, c: -1, s: 0 }, poolDist: () => 1e9 };
+function buildStand(A, groundAt, avoid = null) {
+  const G = (() => { const g = geosG(); let r; do { r = g.next(); } while (!r.done); return r.value; })(), MT = mats();
+  const rng = mulberry(A.x * 7 + A.z * 13 + 5), stands = [], group = new THREE.Group(); group.name = 'mangrove-stand-' + A.id;
+  for (let k = 0; k < 4000 && stands.length < A.n; k++) {
+    const a = rng() * TAU, d = Math.sqrt(rng()) * A.r, x = A.x + Math.sin(a) * d, z = A.z + Math.cos(a) * d, h = groundAt(x, z);
+    if (!(h > -0.7 && h < 0.35) || (avoid && avoid(x, z))) continue;
+    // a low, sheltered shore: land close by, and no steep drop
+    const sl = Math.abs(groundAt(x + 2, z) - groundAt(x - 2, z)) + Math.abs(groundAt(x, z + 2) - groundAt(x, z - 2));
+    if (sl > 1.6) continue;
+    if (stands.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 3.4 * 3.4)) continue;
+    // stands grow in clumps: after the first few, only next to another one
+    if (stands.length > 4 && !stands.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 9 * 9)) continue;
+    const sc = 0.75 + rng() * 0.4;
+    stands.push({ x, z, h, y: Math.max(0.05, h + 0.35), s: sc, ry: rng() * TAU, root: 2.1 * sc, c: new THREE.Color().setHSL(0.27 + rng() * 0.07, 0.35 + rng() * 0.2, 0.42 + rng() * 0.16) });
+  }
+  let tris = 0;
+  if (stands.length) {
+    tris += chunked(group, G.crown, MT.canopy, stands, 'mangrove-crown', true).tris;
+    tris += chunked(group, G.hi, MT.bark, stands, 'mangrove-roots-near', false).tris;
+  }
+  const grid = new Map(), SC = 8;
+  for (const st of stands) { const k = Math.floor(st.x / SC) * 65536 + Math.floor(st.z / SC); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(st); }
+  return { island: A.id, x: A.x, z: A.z, R: A.r + 20, shp: NO_CANALS, stands, grid, cell: SC, pools: [], canals: [], crabs: [], shoals: [], group,
+    stats: { stands: stands.length, tris, extra: true } };
+}
+
+// ───────────────────────── runtime ─────────────────────────
+/**
+ * createMangroves({ scene, world, boat, player, camera, state, rowing }) -> { update, boatGround, collide, canalAt, stats }
+ * The forests themselves stream with the island; this is the part that needs the boat, the player and the camera.
+ */
+export function createMangroves({ scene = null, world = null, boat = null, player = null, camera = null, state = null, rowing = null } = {}) {
+  const hit = { canal: null, along: 0, off: 0, tunnel: false };
+  /** On a canal? { canal, along (m), off (m from the centre line), tunnel } or null. */
+  function canalAt(x, z) {
+    for (const F of REG.forests) {
+      const d = F.shp.canalDist(x, z); if (d > 9) continue;
+      const nr = F.shp.canalNear, Cn = F.canals[nr.c];
+      hit.canal = Cn; hit.along = nr.s; hit.off = d; const f = nr.s / Cn.len; hit.tunnel = false;
+      for (let i = 0; i < Cn.tun.length; i++) if (f >= Cn.tun[i][0] && f <= Cn.tun[i][1]) hit.tunnel = true;
+      return hit;
+    }
+    return null;
+  }
+  // Roots stop the hull: a stand's prop roots reach about 2 m out; the hull is about a metre either side of the probes.
+  function solidAt(x, z, pad) {
+    for (const F of REG.forests) {
+      const SC = F.cell, i0 = Math.floor((x - 9) / SC), i1 = Math.floor((x + 9) / SC), j0 = Math.floor((z - 9) / SC), j1 = Math.floor((z + 9) / SC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const l = F.grid.get(i * 65536 + j); if (!l) continue;
+        for (let k = 0; k < l.length; k++) { const s = l[k], r = s.root * 0.8 + pad; if ((s.x - x) ** 2 + (s.z - z) ** 2 < r * r) return true; }
+      }
+    }
+    return false;
+  }
+  function boatGround(x, z) {
+    if (!REG.forests.size) return null;
+    const pad = boat && boat.hullShape ? boat.hullShape.b * 0.8 : 0.85;
+    return solidAt(x, z, pad) ? -0.2 : null;
+  }
+  function collide(p, r = 0.45) {   // trunks only: a diver slips between the prop roots
+    let moved = false;
+    for (const F of REG.forests) {
+      const SC = F.cell, i0 = Math.floor((p.x - 3) / SC), i1 = Math.floor((p.x + 3) / SC), j0 = Math.floor((p.z - 3) / SC), j1 = Math.floor((p.z + 3) / SC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const l = F.grid.get(i * 65536 + j); if (!l) continue;
+        for (const s of l) {
+          if (p.y > s.y + 12) continue;
+          const tr = (s.trunk ?? 0.22 * s.s) + r, dx = p.x - s.x, dz = p.z - s.z, d2 = dx * dx + dz * dz;
+          if (d2 < tr * tr) { const d = Math.sqrt(d2) || 1e-3; p.x = s.x + dx / d * tr; p.z = s.z + dz / d * tr; moved = true; }
+        }
+      }
+    }
+    return moved;
+  }
+  const S = { inCanal: false, told: 0, snag: 0, found: new Set(), cut: 0 };
+  const say = (text, t) => { if (player && player.say) player.say(text, t); };
+  const extras = EXTRA.map((A) => ({ A, F: null }));
+  function streamExtras(f) {
+    if (!world || !world.groundAt || !scene) return;
+    for (const E of extras) {
+      const d = Math.hypot(f.x - E.A.x, f.z - E.A.z) - E.A.r;
+      if (!E.F && d < 700) {
+        // keep clear of docks and the home harbour approach (the boat must still reach the dock)
+        const avoid = E.A.id === 'driftwood-lee' ? (x, z) => z < -10 || Math.abs(x) < 25 : null;
+        E.F = buildStand(E.A, world.groundAt, avoid); scene.add(E.F.group); REG.forests.add(E.F);
+      } else if (E.F && d > 1000) {
+        REG.forests.delete(E.F); E.F.group.removeFromParent();
+        E.F.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });   // geometries and materials are shared
+        E.F = null;
+      }
+    }
+  }
+  let extraT = 0;
+  function update(dt, t, focus) {
+    if ((extraT -= dt) <= 0 && focus) { extraT = 1; streamExtras(focus); }
+    if (!REG.forests.size) { CUT.a.value.w = 0; return; }
+    // canopy cut-away along the line from the boat or the player to the camera
+    const atHelm = player ? player.mode === 'helm' : true;
+    const fp = atHelm && boat ? boat.position : (player ? player.position : focus);
+    let inForest = false;
+    for (const F of REG.forests) if ((fp.x - F.x) ** 2 + (fp.z - F.z) ** 2 < F.R * F.R) inForest = true;
+    CUT.a.value.set(fp.x, fp.y + (atHelm ? 0.5 : 0.9), fp.z, inForest ? 1 : 0);
+    if (camera) CUT.b.value.copy(camera.position);
+    CUT.r.value = atHelm ? 8 : 5;
+    // the canals are too tight to sail: the branches snag the sails; row them
+    if (boat && !boat.puppet) {
+      const c = canalAt(boat.position.x, boat.position.z), inCanal = !!c && c.off < 7;
+      const rowingOut = rowing ? rowing.out : !!(boat.oars && boat.oars.out);
+      if (inCanal && !rowingOut && boat.hoist > 0.3 && Math.abs(boat.speed) > 0.6) {
+        boat.speed *= Math.exp(-dt * 2.5);
+        S.snag += dt;
+        if (atHelm && t - S.told > 12) { S.told = t; say('Branches snag the sails. The canals are too tight to sail: press O to row.', t); }
+      }
+      if (inCanal && !S.inCanal && atHelm && t - S.told > 12 && c.canal.name && !/spur/.test(c.canal.name)) { S.told = t; say(`${c.canal.name}${c.tunnel ? ', under the canopy' : ''}.`, t); }
+      S.inCanal = inCanal;
+    }
+    // hidden pools: found the first time the boat or the player gets into one
+    for (const F of REG.forests) for (const P of F.pools) {
+      if (S.found.has(P.id)) continue;
+      const q = (fp.x - P.x) ** 2 + (fp.z - P.z) ** 2;
+      if (q < (P.r + 1) * (P.r + 1)) {
+        S.found.add(P.id);
+        const map = state && state.g ? (state.g.found || (state.g.found = {})) : null, key = 'place:mangrove-' + P.id;
+        const first = map ? !map[key] : true;
+        if (map && first) map[key] = state.g.day || 1;
+        if (first) say(`You found ${P.name}. ${P.text}`, t);
+      }
+    }
+  }
+  return {
+    update, boatGround, collide, canalAt, solidAt,
+    get forests() { return [...REG.forests]; },
+    get stats() { const out = []; for (const F of REG.forests) out.push(F.stats); return out; },
+    debug: { CUT, S },
+  };
+}

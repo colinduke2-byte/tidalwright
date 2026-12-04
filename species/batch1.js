@@ -1,0 +1,721 @@
+// Batch file 1: one batch agent adds its species here (format: species/README.md; check: node species/validate.mjs).
+// Only the agent assigned to this file edits it.
+export default [
+  {
+    id: 'raccoonbutterfly', name: 'Raccoon butterflyfish', latin: 'Chaetodon lunula',
+    zones: ['reef'], depth: [1, 30], time: 'dusk', rarity: 'common',
+    size: [0.13, 0.2], weightK: 17, price: { base: 4, perKg: 40 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The raccoon butterflyfish wears a dark mask and a white band like a raccoon, and it hunts mostly at dusk.',
+      'It picks at small worms, anemones and coral polyps on Indo-Pacific reefs.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.9, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded',
+      colors: { dorsal: '#e6a92a', flank: '#f1cf55', belly: '#f6e48f', fin: '#f0c540' },
+      pattern: [
+        { type: 'mask', width: 0.08, height: 0.5, colour: '#14141a' },
+        { type: 'bands', at: [0.3], width: 0.05, colour: '#fbfbf5' },
+        { type: 'eyespot', at: 0.82, height: 0.3, size: 0.08, colour: '#1a1a1a' },
+      ],
+    },
+  },
+  {
+    id: 'emperorangel', name: 'Emperor angelfish', latin: 'Pomacanthus imperator',
+    zones: ['reef'], depth: [3, 60], time: 'day', rarity: 'uncommon',
+    size: [0.25, 0.4], weightK: 18, price: { base: 12, perKg: 40 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'Young emperor angelfish are dark blue with white rings. The adult looks entirely different, with gold and blue stripes.',
+      'Adults hold a home patch on the reef and feed on sponges.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.95, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded',
+      colors: { dorsal: '#2c5fb8', flank: '#e9c53a', belly: '#f2dc72', fin: '#d9b02c' }, tailColour: '#f6d84a',
+      pattern: [
+        { type: 'stripes', at: [0.5, 0.15, -0.2, -0.5], width: 0.08, colour: '#3a78d6', to: 0.85 },
+        { type: 'mask', width: 0.12, height: 0.45, colour: '#10204e' },
+      ],
+    },
+  },
+  {
+    id: 'queenangel', name: 'Queen angelfish', latin: 'Holacanthus ciliaris',
+    zones: ['reef'], depth: [2, 70], time: 'day', rarity: 'uncommon',
+    size: [0.25, 0.45], weightK: 17, price: { base: 12, perKg: 38 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'A blue ring on its forehead looks like a crown, which gives the queen angelfish its name.',
+      'Pairs patrol Caribbean reefs together and eat sponges, tunicates and jellyfish.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.95, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded',
+      colors: { dorsal: '#3a7fd0', flank: '#4aa0e0', belly: '#f4d640', fin: '#2d6fd6' }, tailColour: '#f4d640',
+      pattern: [
+        { type: 'gradient', from: 0.3, to: 0.5, colour: '#f1cc3a', strength: 0.9 },
+        { type: 'spots', size: 0.035, fill: 0.35, from: 0.28, to: 0.9, bottom: -0.4, top: 1, colour: '#f4d640' },
+        { type: 'patch', at: 0.1, around: 0.1, size: [0.1, 0.12], colour: '#1d3cb0' },
+      ],
+    },
+  },
+  {
+    id: 'blueheadwrasse', name: 'Bluehead wrasse', latin: 'Thalassoma bifasciatum',
+    zones: ['reef'], depth: [1, 20], time: 'day', rarity: 'common',
+    size: [0.08, 0.15], weightK: 9, price: { base: 3, perKg: 30 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [4, 7] }, behaviour: 'school',
+    facts: [
+      'Bluehead wrasses start life yellow and some of them turn into bright blue-headed males as they grow.',
+      'Tiny ones set up cleaning stations and pick parasites off larger fish.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.8, wide: 0.7, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#2a62d0', flank: '#4ab0a2', belly: '#d5eeb0', fin: '#4a8fd8' },
+      pattern: [
+        { type: 'bands', at: [0.28], width: 0.05, colour: '#f4f4ee' },
+        { type: 'gradient', from: 0, to: 0.26, colour: '#2f62e8', strength: 1 },
+      ],
+    },
+    detail: 0,
+  },
+  {
+    id: 'napoleonwrasse', name: 'Humphead wrasse', latin: 'Cheilinus undulatus',
+    zones: ['reef'], depth: [2, 60], time: 'day', rarity: 'rare',
+    size: [0.8, 1.8], weightK: 16, price: { base: 40, perKg: 6 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'jig'] },
+    school: null, behaviour: 'cruise',
+    facts: [
+      'The humphead wrasse can grow as long as a person and live for decades, wearing a bump on its forehead.',
+      'It is one of the few animals that eats poisonous crown-of-thorns starfish.',
+      'Wild numbers have fallen sharply, so seeing one is a treat.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.95, wide: 1.1, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded', eye: 'normal', eyeColour: '#e8a030',
+      colors: { dorsal: '#2c8a86', flank: '#3aa49c', belly: '#8fd0be', fin: '#2f9a96' },
+      pattern: [
+        { type: 'stripes', at: [0.7], width: 0.04, colour: '#1a5f6a', to: 0.5 },
+        { type: 'spots', size: 0.025, fill: 0.25, from: 0.7, to: 1, bottom: -0.4, top: 0.9, colour: '#1c6f78' },
+      ],
+      parts: { dorsal: { h: 0.12 } },
+    },
+  },
+  {
+    id: 'sergeantmajor', name: 'Sergeant major', latin: 'Abudefduf saxatilis',
+    zones: ['reef', 'wreck'], depth: [1, 15], time: 'day', rarity: 'common',
+    size: [0.1, 0.19], weightK: 20, price: { base: 3, perKg: 25 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [6, 12] }, behaviour: 'school',
+    facts: [
+      'Five black bars like sergeant stripes mark this busy damselfish.',
+      'Males guard patches of purple eggs on the reef and turn blue while doing it.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.95, dorsal: 'long', anal: 'small', pectoral: 'round', tail: 'forked', eye: 'normal',
+      colors: { dorsal: '#d6cc5a', flank: '#e9e7c6', belly: '#f6f4e8', fin: '#d8d08a' },
+      pattern: [{ type: 'bars', n: 5, from: 0.2, to: 0.85, width: 0.28, colour: '#1a1c24', top: 1, bottom: -0.2 }],
+    },
+    detail: 0,
+  },
+  {
+    id: 'greenchromis', name: 'Blue-green chromis', latin: 'Chromis viridis',
+    zones: ['reef'], depth: [1, 12], time: 'day', rarity: 'common',
+    size: [0.05, 0.09], weightK: 15, price: { base: 2, perKg: 40 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [12, 20] }, behaviour: 'school',
+    facts: [
+      'Blue-green chromis hover in clouds above branching coral and dive into it together when danger comes.',
+      'At night they sleep tucked deep among the branches.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.85, wide: 0.6, dorsal: 'spiny', anal: 'small', pectoral: 'small', pelvic: 'small', tail: 'deepfork', eye: 'big',
+      colors: { dorsal: '#3fc8a2', flank: '#72dcc0', belly: '#d8f8ee', fin: '#5ad2b0' },
+    },
+    detail: 0, show: 2.2,
+  },
+  {
+    id: 'nassaugrouper', name: 'Nassau grouper', latin: 'Epinephelus striatus',
+    zones: ['reef'], depth: [3, 90], time: 'any', rarity: 'uncommon',
+    size: [0.5, 0.9], weightK: 20, price: { base: 20, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'jig'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'A Nassau grouper can change from pale with bars to dark brown in seconds.',
+      'Hundreds gather on the same reef at full moon each winter to spawn.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.95, wide: 1, dorsal: 'spiny', anal: 'round', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#7a5c3c', flank: '#b8987a', belly: '#e6d8c0', fin: '#8a6a48' },
+      pattern: [
+        { type: 'bars', n: 5, from: 0.15, to: 0.85, width: 0.3, colour: '#4a3626', bottom: -0.2 },
+        { type: 'spots', size: 0.022, fill: 0.3, from: 0.1, to: 0.9, bottom: -0.3, top: 0.9, colour: '#4a3626' },
+      ],
+    },
+  },
+  {
+    id: 'coraltrout', name: 'Coral trout', latin: 'Plectropomus leopardus',
+    zones: ['reef'], depth: [3, 100], time: 'any', rarity: 'uncommon',
+    size: [0.4, 0.7], weightK: 13, price: { base: 24, perKg: 11 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'jig', 'plug'] },
+    school: null, behaviour: 'reef',
+    beh: { site: 'bommie', leash: 20, minWater: 4 },   // lives at the coral heads of the lagoon garden and the patch reefs (corals.spearSpots)
+    facts: [
+      'The coral trout is a grouper, not a trout, covered in tiny blue dots.',
+      'It ambushes small reef fish and is prized as one of the best-tasting fish on the Great Barrier Reef.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.95, wide: 0.9, dorsal: 'spiny', anal: 'round', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#d85a3a', flank: '#e8785a', belly: '#f6c4a8', fin: '#d4543a' },
+      pattern: [{ type: 'spots', size: 0.012, fill: 0.5, from: 0.05, to: 1, bottom: -0.7, top: 1, colour: '#3aa8f0' }],
+    },
+  },
+  {
+    id: 'muttonsnapper', name: 'Mutton snapper', latin: 'Lutjanus analis',
+    zones: ['reef', 'flats'], depth: [3, 60], time: 'any', rarity: 'common',
+    size: [0.4, 0.75], weightK: 13, price: { base: 14, perKg: 7 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, jig: 1.2, plug: 0.4 } },
+    school: { size: [2, 4] }, behaviour: 'school',
+    facts: [
+      'Mutton snappers have a small black spot above the lateral line and a blue stripe under each eye.',
+      'Young ones live in seagrass; adults move out to reefs and eat crabs and small fish.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.9, dorsal: 'spiny', anal: 'falcate', pectoral: 'long', tail: 'emarginate', eye: 'normal', eyeColour: '#d03030',
+      colors: { dorsal: '#8a6a4a', flank: '#d98a7a', belly: '#f4d8cc', fin: '#d86a5a' },
+      pattern: [{ type: 'patch', at: 0.62, around: 0.2, size: [0.06, 0.07], colour: '#2a2020' }],
+    },
+  },
+  {
+    id: 'cleanerwrasse', name: 'Bluestreak cleaner wrasse', latin: 'Labroides dimidiatus',
+    zones: ['reef'], depth: [2, 40], time: 'day', rarity: 'common',
+    size: [0.07, 0.12], weightK: 8, price: { base: 3, perKg: 30 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'Cleaner wrasses run cleaning stations where big fish queue up to have parasites picked off.',
+      'Even predators leave them alone while they work. They are also among the few fish that recognise themselves in a mirror.',
+    ],
+    body: {
+      plan: 'elongate', deep: 0.85, wide: 0.6, dorsal: 'low', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#5aa8e8', flank: '#6ab8f0', belly: '#f2f8ff', fin: '#5aa8e8' },
+      pattern: [
+        { type: 'patch', at: 0.55, around: 0.5, size: [0.8, 0.25], colour: '#14161c' },
+      ],
+    },
+    detail: 0, show: 2.4,
+  },
+  {
+    id: 'stoplightparrot', name: 'Stoplight parrotfish', latin: 'Sparisoma viride',
+    zones: ['reef'], depth: [1, 30], time: 'day', rarity: 'common',
+    size: [0.25, 0.45], weightK: 17, price: { base: 6, perKg: 14 },
+    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    school: { size: [2, 4] }, behaviour: 'school',
+    facts: [
+      'Young stoplight parrotfish are dark red and brown; mature males turn green with a yellow spot by the tail.',
+      'They graze algae from dead coral and keep reefs clean.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.9, wide: 0.85, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'lunate', eye: 'normal',
+      colors: { dorsal: '#2a7a4a', flank: '#3fae6a', belly: '#9fd8a0', fin: '#2fa889' },
+      pattern: [
+        { type: 'patch', at: 0.8, around: 0.2, size: [0.08, 0.1], colour: '#f2d02a' },
+        { type: 'gradient', from: 0, to: 0.22, colour: '#e0a840' },
+      ],
+    },
+  },
+  {
+    id: 'royalgramma', name: 'Royal gramma', latin: 'Gramma loreto',
+    zones: ['reef', 'wreck'], depth: [2, 60], time: 'day', rarity: 'common',
+    size: [0.05, 0.08], weightK: 13, price: { base: 2, perKg: 40 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The royal gramma is purple in front and yellow behind, and it often swims upside down under ledges and cave roofs.',
+      'It lives in the Caribbean and the Bahamas.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.9, wide: 0.7, dorsal: 'long', anal: 'small', pectoral: 'small', tail: 'rounded', eye: 'big',
+      colors: { dorsal: '#8a2ad0', flank: '#a238d8', belly: '#b84ae0', fin: '#a03ad0' }, tailColour: '#f6d42a',
+      pattern: [
+        { type: 'gradient', from: 0.45, to: 0.7, colour: '#f6d42a', strength: 1 },
+        { type: 'stripes', at: [0.3], width: 0.05, colour: '#14141c', to: 0.2 },
+      ],
+    },
+    detail: 0, show: 3,
+  },
+  {
+    id: 'bluestripesnapper', name: 'Bluestripe snapper', latin: 'Lutjanus kasmira',
+    zones: ['reef', 'wreck'], depth: [3, 60], time: 'day', rarity: 'common',
+    size: [0.2, 0.35], weightK: 13, price: { base: 6, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, jig: 0.8 } },
+    school: { size: [8, 14] }, behaviour: 'school',
+    facts: [
+      'Bluestripe snappers rest in large, still schools by day and spread out to hunt at night.',
+      'Four blue stripes run along a bright yellow body.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.95, dorsal: 'spiny', anal: 'round', pectoral: 'long', tail: 'emarginate', eye: 'normal',
+      colors: { dorsal: '#f2d02a', flank: '#f6dc3a', belly: '#fbf0c0', fin: '#f6d440' },
+      pattern: [{ type: 'stripes', at: [0.6, 0.3, 0, -0.3], width: 0.1, colour: '#3a7ae0', to: 0.95 }],
+    },
+    detail: 0,
+  },
+  {
+    id: 'frenchgrunt', name: 'French grunt', latin: 'Haemulon flavolineatum',
+    zones: ['reef'], depth: [1, 30], time: 'dusk', rarity: 'common',
+    size: [0.18, 0.3], weightK: 14, price: { base: 4, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [8, 14] }, behaviour: 'school',
+    facts: [
+      'Grunts make a grunting noise by grinding their throat teeth, and the swim bladder makes the sound louder.',
+      'French grunts shelter in groups by day and swim out to the seagrass at dusk to feed.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.9, dorsal: 'spiny', anal: 'round', pectoral: 'round', tail: 'emarginate', eye: 'normal',
+      colors: { dorsal: '#e8c43a', flank: '#f2e07a', belly: '#f8f4d0', fin: '#f2d24a' },
+      pattern: [{ type: 'stripes', at: [0.55, 0.3, 0.05, -0.2], width: 0.1, colour: '#e6a820', to: 0.95 }],
+    },
+    detail: 0,
+  },
+  {
+    id: 'sweetlips', name: 'Harlequin sweetlips', latin: 'Plectorhinchus chaetodonoides',
+    zones: ['reef'], depth: [3, 30], time: 'day', rarity: 'uncommon',
+    size: [0.35, 0.6], weightK: 14, price: { base: 14, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    beh: { site: 'bommie', leash: 20, minWater: 4 },   // lives at the coral heads of the lagoon garden and the patch reefs (corals.spearSpots)
+    facts: [
+      'Young harlequin sweetlips wriggle like a flatworm that tastes bad, so predators leave them alone.',
+      'Adults are chocolate brown with white spots and thick pink lips.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.85, dorsal: 'long', anal: 'round', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#4a2f22', flank: '#6a4630', belly: '#c8a890', fin: '#3a2418' },
+      pattern: [{ type: 'spots', size: 0.05, fill: 0.5, from: 0.05, to: 1, bottom: -0.8, top: 1, colour: '#f4f0e6' }],
+    },
+  },
+  {
+    id: 'yellowgoatfish', name: 'Yellow goatfish', latin: 'Mulloidichthys martinicus',
+    zones: ['reef', 'flats'], depth: [1, 40], time: 'day', rarity: 'common',
+    size: [0.2, 0.35], weightK: 11, price: { base: 5, perKg: 10 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [5, 10] }, behaviour: 'school',
+    facts: [
+      'Goatfish have two whisker-like barbels under the chin, used to taste and dig for worms and crabs in sand.',
+      'Yellow goatfish rest in groups on the reef by day.',
+    ],
+    body: {
+      plan: 'elongate', deep: 1.1, dorsal: 'twin', anal: 'small', pectoral: 'small', tail: 'forked', eye: 'normal',
+      colors: { dorsal: '#e9e5c0', flank: '#f2efd8', belly: '#fffbf0', fin: '#f2d83a' }, tailColour: '#f2d83a',
+      pattern: [{ type: 'stripes', at: [0.1], width: 0.14, colour: '#f2d02a', to: 1 }],
+      addFins: [{ t: 'spines', n: 2, len: 0.08, from: 0.13, to: 0.17 }],
+    },
+    detail: 0,
+  },
+  {
+    id: 'queentrigger', name: 'Queen triggerfish', latin: 'Balistes vetula',
+    zones: ['reef'], depth: [2, 30], time: 'day', rarity: 'uncommon',
+    size: [0.3, 0.5], weightK: 22, price: { base: 12, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'A triggerfish locks itself into a crack by raising a strong spine on its back, which it unlocks by pressing a small second spine.',
+      'The queen triggerfish eats urchins and blows water to flip them over.',
+    ],
+    body: {
+      plan: 'disc', deep: 1, dorsal: 'long', anal: 'long', pectoral: 'small', tail: 'lunate', eye: 'normal', eyeColour: '#d0902a',
+      colors: { dorsal: '#4a8fd8', flank: '#6aa8c0', belly: '#d8c870', fin: '#4aa8d8' },
+      pattern: [
+        { type: 'stripes', at: [-0.2], width: 0.08, colour: '#3a8fe8', to: 0.3 },
+        { type: 'gradient', from: 0.1, to: 0.7, colour: '#d8b83a' },
+      ],
+      addFins: [{ t: 'spines', n: 1, len: 0.12, from: 0.3, to: 0.34 }],
+    },
+  },
+  {
+    id: 'yellowtang', name: 'Yellow tang', latin: 'Zebrasoma flavescens',
+    zones: ['reef'], depth: [2, 45], time: 'day', rarity: 'common',
+    size: [0.12, 0.2], weightK: 20, price: { base: 5, perKg: 30 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [3, 6] }, behaviour: 'school',
+    facts: [
+      'A yellow tang turns bright yellow by day and pale with a dark stripe at night.',
+      'Most live around Hawaii, where they graze algae from the coral.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.85, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'emarginate', eye: 'normal',
+      colors: { dorsal: '#f8d818', flank: '#fadf28', belly: '#fcec6a', fin: '#f6d820' },
+      pattern: [{ type: 'patch', at: 0.72, around: 0.35, size: [0.05, 0.05], colour: '#f2f2f2' }],
+    },
+    detail: 0,
+  },
+  {
+    id: 'peacockgrouper', name: 'Peacock hind', latin: 'Cephalopholis argus',
+    zones: ['reef'], depth: [1, 40], time: 'day', rarity: 'common',
+    size: [0.3, 0.5], weightK: 15, price: { base: 12, perKg: 9 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'jig'] },
+    school: null, behaviour: 'reef',
+    beh: { site: 'bommie', leash: 20, minWater: 4 },   // lives at the coral heads of the lagoon garden and the patch reefs (corals.spearSpots)
+    facts: [
+      'The peacock hind is a small grouper dotted with blue spots, found from East Africa to the Pacific.',
+      'It waits among the coral and darts out to snatch small fish. It is sometimes seen hunting alongside moray eels.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.85, wide: 0.9, dorsal: 'spiny', anal: 'round', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#3a2a22', flank: '#5a4034', belly: '#8a6a58', fin: '#40302a' },
+      pattern: [
+        { type: 'spots', size: 0.014, fill: 0.55, from: 0.05, to: 1, bottom: -0.6, top: 1, colour: '#4aa8e8' },
+        { type: 'bars', n: 5, from: 0.2, to: 0.85, width: 0.25, colour: '#2a1e18', bottom: 0 },
+      ],
+    },
+  },
+  {
+    id: 'powderbluetang', name: 'Powder blue tang', latin: 'Acanthurus leucosternon',
+    zones: ['reef'], depth: [2, 25], time: 'day', rarity: 'common',
+    size: [0.15, 0.23], weightK: 20, price: { base: 6, perKg: 28 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [3, 6] }, behaviour: 'school',
+    facts: [
+      'The powder blue tang has a black face, a white chin and a bright yellow dorsal fin.',
+      'Small groups sweep across Indian Ocean reefs scraping algae off the rock.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.9, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'emarginate', eye: 'normal',
+      colors: { dorsal: '#3a8af0', flank: '#58a8f8', belly: '#a8d4ff', fin: '#2a5ae0' }, finColours: { dorsal: '#f8e030' },
+      pattern: [
+        { type: 'mask', width: 0.16, height: 0.9, colour: '#101018' },
+        { type: 'gradient', from: 0.82, to: 0.97, colour: '#f2f2f2' },
+      ],
+    },
+    detail: 0,
+  },
+  {
+    id: 'atlanticbluetang', name: 'Atlantic blue tang', latin: 'Acanthurus coeruleus',
+    zones: ['reef'], depth: [1, 40], time: 'day', rarity: 'common',
+    size: [0.15, 0.3], weightK: 20, price: { base: 6, perKg: 24 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [4, 8] }, behaviour: 'school',
+    facts: [
+      'Young Atlantic blue tangs are bright yellow and turn blue as they grow up.',
+      'Big groups of adults roam Caribbean reefs, grazing algae and carrying a sharp spine on each side of the tail.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.8, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'lunate', eye: 'normal',
+      colors: { dorsal: '#2d4fc8', flank: '#4a72e0', belly: '#7a98e8', fin: '#2640b8' }, tailColour: '#3a5ad8',
+      pattern: [{ type: 'stripes', at: [0.2, -0.1], width: 0.04, colour: '#2038a0', to: 0.85 }],
+    },
+    detail: 0,
+  },
+  {
+    id: 'unicornfish', name: 'Bluespine unicornfish', latin: 'Naso unicornis',
+    zones: ['reef'], depth: [2, 80], time: 'day', rarity: 'uncommon',
+    size: [0.4, 0.7], weightK: 15, price: { base: 12, perKg: 8 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: { size: [2, 4] }, behaviour: 'school',
+    facts: [
+      'A bluespine unicornfish grows a short horn on its forehead and two blue blades on each side of its tail base.',
+      'It browses brown seaweed on reef flats, often in small groups.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 1.15, wide: 0.7, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'lunate', eye: 'normal',
+      colors: { dorsal: '#7a8a84', flank: '#98a8a4', belly: '#d4d8d0', fin: '#7a8a84' }, tailColour: '#8a9a96',
+      pattern: [{ type: 'patch', at: 0.8, around: 0.4, size: [0.06, 0.08], colour: '#2a7ae0' }],
+      addFins: [{ t: 'spines', n: 1, len: 0.1, from: 0.07, to: 0.1, top: true }],
+    },
+  },
+  {
+    id: 'foxface', name: 'Foxface rabbitfish', latin: 'Siganus vulpinus',
+    zones: ['reef'], depth: [2, 30], time: 'day', rarity: 'uncommon',
+    size: [0.15, 0.25], weightK: 20, price: { base: 6, perKg: 20 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The foxface rabbitfish has a long fox-like snout and a black and white head with a yellow body.',
+      'Its fin spines carry venom, so be careful if you handle one.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.85, dorsal: 'long', anal: 'long', pectoral: 'small', tail: 'emarginate', eye: 'normal',
+      colors: { dorsal: '#f6dc2a', flank: '#f8e43c', belly: '#fcf08a', fin: '#f6dc2a' },
+      pattern: [
+        { type: 'bands', at: [0.07], width: 0.1, colour: '#f2f2ee' },
+        { type: 'mask', width: 0.08, height: 0.5, colour: '#14141a' },
+      ],
+    },
+  },
+  {
+    id: 'banggai', name: 'Banggai cardinalfish', latin: 'Pterapogon kauderni',
+    zones: ['reef'], depth: [1, 6], time: 'day', rarity: 'rare',
+    size: [0.045, 0.08], weightK: 20, price: { base: 4, perKg: 40 },
+    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    school: { size: [3, 8] }, behaviour: 'reef',
+    facts: [
+      'The Banggai cardinalfish lives only around the Banggai Islands of Indonesia, usually among long-spined urchins.',
+      'The male carries the eggs and later the young in his mouth.',
+    ],
+    body: {
+      plan: 'disc', deep: 1.0, dorsal: 'spiny', anal: 'long', pectoral: 'small', pelvic: 'long', tail: 'deepfork', eye: 'big',
+      colors: { dorsal: '#c8cac8', flank: '#d8dad6', belly: '#f2f2ee', fin: '#d4d6d4' },
+      pattern: [
+        { type: 'bars', n: 3, from: 0.12, to: 0.9, width: 0.2, colour: '#14141a' },
+        { type: 'spots', size: 0.02, fill: 0.3, from: 0.2, to: 0.9, bottom: -0.5, top: 0.8, colour: '#ffffff' },
+      ],
+    },
+    detail: 0, show: 3.4,
+  },
+  {
+    id: 'squirrelfish', name: 'Longjaw squirrelfish', latin: 'Holocentrus adscensionis',
+    zones: ['reef', 'wreck'], depth: [2, 100], time: 'night', rarity: 'common',
+    size: [0.2, 0.35], weightK: 14, price: { base: 6, perKg: 12 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'Squirrelfish have huge eyes for hunting in the dark and hide in reef crevices during the day.',
+      'They grunt and click to talk to each other and eat crabs and shrimps.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 1.05, dorsal: 'spiny', anal: 'round', pectoral: 'round', pelvic: 'small', tail: 'forked', eye: 'huge', eyeColour: '#d82a2a',
+      colors: { dorsal: '#d83a3a', flank: '#e86a60', belly: '#f6d4cc', fin: '#d83030' },
+      pattern: [{ type: 'stripes', at: [0.5, 0.2, -0.1, -0.4], width: 0.05, colour: '#f6e4e0', to: 0.9 }],
+    },
+  },
+  {
+    id: 'longnosehawk', name: 'Longnose hawkfish', latin: 'Oxycirrhites typus',
+    zones: ['reef'], depth: [10, 100], time: 'day', rarity: 'rare',
+    size: [0.09, 0.13], weightK: 8, price: { base: 6, perKg: 40 },
+    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The longnose hawkfish perches on black coral and sea fans and watches for tiny prey with its long tweezer snout.',
+      'Its red checks on white make it easy to spot, but it holds still and rarely moves far.',
+    ],
+    body: {
+      plan: 'elongate', deep: 0.9, wide: 0.7, dorsal: 'spiny', anal: 'small', pectoral: 'round', pelvic: 'long', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#f2f2ee', flank: '#f6f4f0', belly: '#fcfcfa', fin: '#e8e4e0' },
+      pattern: [
+        { type: 'bars', n: 4, from: 0.2, to: 0.9, width: 0.4, colour: '#d82a2a', top: 1, bottom: -0.2 },
+        { type: 'stripes', at: [0.2, -0.2], width: 0.2, colour: '#d82a2a', to: 0.9 },
+      ],
+      bill: { len: 0.14, r: 0.02, col: '#f6f4f0' },
+    },
+    show: 2.6,
+  },
+  {
+    id: 'redlipblenny', name: 'Redlip blenny', latin: 'Ophioblennius atlanticus',
+    zones: ['reef'], depth: [0.5, 12], time: 'day', rarity: 'common',
+    size: [0.08, 0.14], weightK: 8, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef-life',
+    facts: [
+      'Blennies perch on coral and rock with their pelvic fins propped, then dash out to graze algae.',
+      'The redlip blenny guards its patch and chases off bigger fish.',
+    ],
+    body: {
+      plan: 'elongate', deep: 0.9, wide: 0.7, dorsal: 'long', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'big',
+      colors: { dorsal: '#5a3a2a', flank: '#7a5a3a', belly: '#c8a878', fin: '#6a4a30' },
+      pattern: [{ type: 'patch', at: 0.07, around: 0.5, size: [0.1, 0.5], colour: '#d82a2a' }],
+    },
+    show: 3,
+  },
+  {
+    id: 'neongoby', name: 'Neon goby', latin: 'Elacatinus oceanops',
+    zones: ['reef'], depth: [3, 40], time: 'day', rarity: 'common',
+    size: [0.035, 0.06], weightK: 8, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef-life',
+    facts: [
+      'The neon goby is a tiny cleaner fish that sets up shop on coral heads and picks parasites off bigger fish.',
+      'A bright blue stripe runs from nose to tail.',
+    ],
+    body: {
+      plan: 'elongate', deep: 0.8, wide: 0.7, dorsal: 'single', anal: 'small', pectoral: 'small', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#14141c', flank: '#1a1a24', belly: '#f2f2f4', fin: '#2a2a34' },
+      pattern: [{ type: 'stripes', at: [0.35], width: 0.12, colour: '#2ab8ff', to: 1 }],
+    },
+    show: 4,
+  },
+  {
+    id: 'frogfish', name: 'Painted frogfish', latin: 'Antennarius pictus',
+    zones: ['reef'], depth: [1, 60], time: 'any', rarity: 'uncommon',
+    size: [0.1, 0.25], weightK: 40, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef-life',
+    facts: [
+      'A frogfish sits as still as a sponge, dangling a lure on a fishing-rod fin above its mouth.',
+      'When prey comes close it swallows it in a fraction of a second, one of the fastest strikes of any fish.',
+    ],
+    body: {
+      plan: 'puffer', deep: 0.85, wide: 0.8, dorsal: 'rear', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'small',
+      colors: { dorsal: '#e8a030', flank: '#f2b848', belly: '#f6d890', fin: '#e89a2a' },
+      pattern: [{ type: 'spots', size: 0.07, fill: 0.5, from: 0.1, to: 1, bottom: -0.6, top: 1, colour: '#b0481e', jitter: 0.5 }],
+      addFins: [{ t: 'spines', n: 1, len: 0.18, from: 0.12, to: 0.14, top: true, col: '#d8781e' }],
+    },
+    show: 2.2,
+  },
+  {
+    id: 'scorpionfish', name: 'Spotted scorpionfish', latin: 'Scorpaena plumieri',
+    zones: ['reef', 'wreck'], depth: [1, 55], time: 'night', rarity: 'uncommon',
+    size: [0.2, 0.4], weightK: 18, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef-life',
+    facts: [
+      'The spotted scorpionfish lies camouflaged on the bottom, and the venom in its spines is painful.',
+      'It ambushes crabs and small fish at night, and flashes bright patches inside its fins when it is startled.',
+    ],
+    body: {
+      plan: 'deep', deep: 0.95, wide: 1.1, dorsal: 'spiny', anal: 'round', pectoral: 'fan', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#6a4a38', flank: '#9a7458', belly: '#d6b898', fin: '#8a5a40' },
+      pattern: [
+        { type: 'spots', size: 0.06, fill: 0.6, from: 0.1, to: 1, bottom: -0.4, top: 1, colour: '#3a2a20', jitter: 0.5 },
+        { type: 'bars', n: 3, from: 0.3, to: 0.8, width: 0.3, colour: '#2a2018', bottom: 0 },
+      ],
+    },
+  },
+  {
+    id: 'porcupinefish', name: 'Balloonfish', latin: 'Diodon holocanthus',
+    zones: ['reef', 'flats'], depth: [2, 50], time: 'night', rarity: 'common',
+    size: [0.2, 0.35], weightK: 30, price: { base: 6, perKg: 5 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'A balloonfish swells into a ball bristling with long spines when it is threatened.',
+      'It crunches snails, crabs and urchins with its beak-like teeth, mostly at night.',
+    ],
+    body: {
+      plan: 'puffer', deep: 1, wide: 1, dorsal: 'rear', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'big', eyeColour: '#3a8a60',
+      colors: { dorsal: '#c8a870', flank: '#e0c890', belly: '#f6f0d8', fin: '#d8b878' },
+      pattern: [{ type: 'spots', size: 0.07, fill: 0.5, from: 0.15, to: 1, bottom: -0.2, top: 1, colour: '#3a2a1e', jitter: 0.4 }],
+      addFins: [{ t: 'spines', n: 30, len: 0.1, from: 0.2, to: 0.8, top: false }],
+    },
+  },
+  {
+    id: 'longhorncowfish', name: 'Longhorn cowfish', latin: 'Lactoria cornuta',
+    zones: ['reef', 'flats'], depth: [1, 50], time: 'day', rarity: 'common',
+    size: [0.15, 0.3], weightK: 25, price: { base: 5, perKg: 8 },
+    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The longhorn cowfish has two long horns over its eyes and two spines at the rear of its boxy body.',
+      'It blows jets of water at the sand to uncover worms and small crabs.',
+    ],
+    body: {
+      plan: 'box', deep: 1, dorsal: 'rear', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#d8c04a', flank: '#e8d460', belly: '#f2e8a0', fin: '#c8d0b0' },
+      pattern: [{ type: 'spots', size: 0.04, fill: 0.4, from: 0.1, to: 0.95, bottom: -0.4, top: 1, colour: '#3a8ac8' }],
+      addFins: [{ t: 'spines', n: 2, len: 0.14, from: 0.18, to: 0.2, top: true }, { t: 'spines', n: 2, len: 0.14, from: 0.8, to: 0.82 }],
+    },
+    show: 1.8,
+  },
+  {
+    id: 'trunkfish', name: 'Spotted trunkfish', latin: 'Lactophrys bicaudalis',
+    zones: ['reef', 'flats'], depth: [1, 30], time: 'day', rarity: 'common',
+    size: [0.2, 0.4], weightK: 28, price: { base: 5, perKg: 6 },
+    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'A trunkfish is armoured in a rigid shell of fused plates and swims by whirring its small fins.',
+      'Its skin gives off a toxin when it is stressed, and it feeds by blowing sand away from worms and shellfish.',
+    ],
+    body: {
+      plan: 'box', deep: 0.9, dorsal: 'rear', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#d6d0b0', flank: '#e6e2c8', belly: '#f6f4e8', fin: '#d6d0b0' },
+      pattern: [{ type: 'spots', size: 0.035, fill: 0.5, from: 0.1, to: 0.95, bottom: -0.5, top: 1, colour: '#1a1a22' }],
+    },
+  },
+  {
+    id: 'trumpetfish', name: 'Trumpetfish', latin: 'Aulostomus maculatus',
+    zones: ['reef'], depth: [1, 25], time: 'day', rarity: 'common',
+    size: [0.5, 0.9], weightK: 3.5, price: { base: 5, perKg: 8 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'A trumpetfish hovers head down beside a sea whip or hides behind a larger fish, then sucks up small prey through its long snout.',
+      'It can change colour from brown to yellow.',
+    ],
+    body: {
+      plan: 'elongate', deep: 0.45, wide: 0.6, dorsal: 'rear', anal: 'rear', pectoral: 'small', tail: 'rounded', eye: 'small',
+      colors: { dorsal: '#8a6a4a', flank: '#a88a62', belly: '#d8c8a0', fin: '#98784e' },
+      pattern: [
+        { type: 'stripes', at: [0.3], width: 0.1, colour: '#e8e4d0', to: 0.9 },
+        { type: 'spots', size: 0.02, fill: 0.2, from: 0.3, to: 0.95, bottom: -0.4, top: 0.8, colour: '#3a2a1e' },
+      ],
+      bill: { len: 0.22, r: 0.025, col: '#9a7a52' },
+    },
+    show: 1.4,
+  },
+  {
+    id: 'cornetfish', name: 'Bluespotted cornetfish', latin: 'Fistularia commersonii',
+    zones: ['reef', 'flats'], depth: [1, 30], time: 'day', rarity: 'common',
+    size: [0.8, 1.5], weightK: 1.5, price: { base: 5, perKg: 10 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The cornetfish is as thin as a rod. A long thread streams from the middle of its tail.',
+      'It drifts over the reef, then lunges and sucks in small fish. It can turn almost invisible.',
+    ],
+    body: {
+      plan: 'elongate', deep: 0.35, wide: 0.45, dorsal: 'rear', anal: 'rear', pectoral: 'small', tail: 'forked', eye: 'small',
+      colors: { dorsal: '#8aa088', flank: '#b8c4a8', belly: '#e8ecdc', fin: '#98a890' },
+      pattern: [{ type: 'spots', size: 0.012, fill: 0.15, from: 0.1, to: 0.9, bottom: -0.2, top: 0.9, colour: '#3a8ae8' }],
+      bill: { len: 0.2, r: 0.02, col: '#a8b49c' },
+    },
+    show: 1.3,
+  },
+  {
+    id: 'guineafowlpuffer', name: 'Guineafowl puffer', latin: 'Arothron meleagris',
+    zones: ['reef'], depth: [3, 30], time: 'day', rarity: 'common',
+    size: [0.25, 0.45], weightK: 30, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef-life',
+    facts: [
+      'The guineafowl puffer is covered in white dots, like the bird it is named after.',
+      'Its flesh and organs are poisonous, so it cruises the reef slowly and without fear.',
+    ],
+    body: {
+      plan: 'puffer', deep: 0.95, wide: 0.95, dorsal: 'rear', anal: 'small', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#2a2420', flank: '#3a322c', belly: '#6a5e50', fin: '#40382e' },
+      pattern: [{ type: 'spots', size: 0.03, fill: 0.55, from: 0.05, to: 1, bottom: -0.6, top: 1, colour: '#f2eede' }],
+    },
+    show: 1.6,
+  },
+  {
+    id: 'mandarinfish', name: 'Mandarinfish', latin: 'Synchiropus splendidus',
+    zones: ['reef'], depth: [1, 18], time: 'dusk', rarity: 'rare',
+    size: [0.04, 0.07], weightK: 12, price: null,
+    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    school: null, behaviour: 'reef-life',
+    facts: [
+      'The mandarinfish is a tiny dragonet with no scales and a coat of swirling orange and blue.',
+      'It crawls through rubble at dusk and its pairs mate in the open. Its slime tastes foul to hunters.',
+    ],
+    body: {
+      plan: 'fusiform', deep: 0.9, wide: 1, dorsal: 'spiny', anal: 'small', pectoral: 'fan', pelvic: 'long', tail: 'rounded', eye: 'big',
+      colors: { dorsal: '#2a7ae0', flank: '#f08a20', belly: '#f2b050', fin: '#e08020' },
+      pattern: [
+        { type: 'stripes', at: [0.5, 0.1, -0.3], width: 0.12, colour: '#2a8af0', to: 0.9 },
+        { type: 'spots', size: 0.03, fill: 0.3, from: 0.1, to: 0.9, bottom: -0.2, top: 0.8, colour: '#2a50d0' },
+      ],
+    },
+    show: 4.5,
+  },
+  {
+    id: 'regalangel', name: 'Regal angelfish', latin: 'Pygoplites diacanthus',
+    zones: ['reef'], depth: [1, 80], time: 'day', rarity: 'uncommon',
+    size: [0.18, 0.25], weightK: 18, price: { base: 10, perKg: 40 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
+    school: null, behaviour: 'reef',
+    facts: [
+      'The regal angelfish is striped in orange, white and blue, with a deep blue tail and a black eye mask.',
+      'It is shy and never strays far from caves and crevices. It feeds on sponges and tunicates.',
+    ],
+    body: {
+      plan: 'disc', deep: 0.9, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded', eye: 'normal',
+      colors: { dorsal: '#f08a20', flank: '#f8a838', belly: '#f6d0a0', fin: '#2a60c8' }, tailColour: '#f6d84a',
+      pattern: [
+        { type: 'bars', n: 6, from: 0.18, to: 0.8, width: 0.22, colour: '#f2f2ee', top: 1, bottom: -0.7 },
+        { type: 'gradient', from: 0.82, to: 0.97, colour: '#f6d84a' },
+        { type: 'mask', width: 0.08, height: 0.4, colour: '#14246a' },
+      ],
+    },
+  },
+];

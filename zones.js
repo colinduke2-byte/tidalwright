@@ -95,8 +95,8 @@ export function newTint() {
     uwDeep: new THREE.Color(1, 1, 1), clarity: 1, caustic: 1, w: newWeights() };
 }
 const TKEYS = ['shallow', 'mid', 'deep', 'uwShallow', 'uwDeep'];
-export function tintAt(x, z, out = newTint()) {
-  const w = weightsAt(x, z, out.w);
+export function tintAt(x, z, out = newTint(), edgeK = 1) {
+  const w = weightsAt(x, z, out.w, edgeK);
   for (const key of TKEYS) out[key].setRGB(0, 0, 0);
   out.clarity = 0; out.caustic = 0;
   for (const k of KINDS) {
@@ -469,17 +469,20 @@ const GROWTH = [C('#9ad070'), C('#d89a5a'), C('#c070b0'), C('#e07050'), C('#f0d0
 const ALGAE = C('#8aa862').multiplyScalar(1.3);
 
 // Hull half-width at fraction zn (-1 stern .. 1 bow) and height fraction yn (0 keel .. 1 sheer).
-function hullW(H, zn, yn) {
+export function hullW(H, zn, yn) {
   const p = zn > 0 ? H.bowP : H.sternP;
   const f = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(zn), p)), 0.5);
   const transom = zn < 0 ? H.transom * sm(-1, -0.7, zn) : 0;
   const g = Math.pow(yn, H.bilge) * (1 - H.tumble * sm(0.7, 1, yn));
   return H.B * 0.5 * Math.max(f, transom * Math.pow(yn, 0.5)) * g;
 }
-function sheerY(H, zn) { return H.D + H.sheer * zn * zn + (zn < 0 ? H.sternRise * sm(-0.5, -1, zn) : H.bowRise * sm(0.5, 1, zn)); }
+export function sheerY(H, zn) { return H.D + H.sheer * zn * zn + (zn < 0 ? H.sternRise * sm(-0.5, -1, zn) : H.bowRise * sm(0.5, 1, zn)); }
 
-// Shell of one side between z fractions [z0, z1]; `hole(zn, yn)` true = no plating there (broken). Adds collider spheres.
+// Shell of one side between z fractions [z0, z1]; `hole(zn, yn)` true = no plating there (broken). Adds collider spheres
+// (flagged `shell`: wrecks.js replaces them with an exact shell collider for the ships you can swim into). The shell is
+// recorded in H.shells so wrecks.js can rebuild the same plates, holes and all.
 function hullShell(b, H, side, z0, z1, NZ, NY, colFn, hole, colliders, cstep = 2) {
+  (H.shells || (H.shells = [])).push({ side, z0, z1, NZ, NY, hole });
   const P = (zn, yn, out) => out.set(side * hullW(H, zn, yn), yn * sheerY(H, zn), zn * H.L * 0.5);
   const a = new V3(), bb = new V3(), c = new V3(), d = new V3();
   for (let i = 0; i < NZ; i++) {
@@ -500,10 +503,21 @@ function hullShell(b, H, side, z0, z1, NZ, NY, colFn, hole, colliders, cstep = 2
         if (hole && hole(zn, yn)) continue;
         P(zn, yn, a);
         const r = Math.min(1.1, Math.max(0.5, hullW(H, zn, 0.7) * 0.45));
-        colliders.push({ x: a.x - side * r * 0.75, y: a.y, z: a.z, r });
+        colliders.push({ x: a.x - side * r * 0.75, y: a.y, z: a.z, r, shell: true });
       }
     }
   }
+}
+/** True where a recorded shell of this side has no plate (the same cells hullShell skipped). */
+export function shellHole(H, side, zn, yn) {
+  if (!H.shells) return false;
+  for (const S of H.shells) {
+    if (S.side !== side || zn < S.z0 || zn > S.z1) continue;
+    if (!S.hole) return false;
+    const dz = (S.z1 - S.z0) / S.NZ, i = Math.min(S.NZ - 1, Math.floor((zn - S.z0) / dz)), j = Math.min(S.NY - 1, Math.max(0, Math.floor(yn * S.NY)));
+    return !!S.hole(S.z0 + (i + 0.5) * dz, (j + 0.5) / S.NY);
+  }
+  return false;
 }
 function ribs(b, H, z0, z1, spacing, col, rad = 0.13) {
   const n = Math.floor((z1 - z0) * H.L * 0.5 / spacing);
@@ -511,7 +525,9 @@ function ribs(b, H, z0, z1, spacing, col, rad = 0.13) {
     const zn = mix(z0, z1, i / n);
     for (const side of [-1, 1]) {
       const pts = [], radii = [];
-      const top = b.rng() < 0.35 ? 0.55 + b.rng() * 0.3 : 1;   // some ribs broken short
+      let top = b.rng() < 0.35 ? 0.55 + b.rng() * 0.3 : 1;   // some ribs broken short
+      for (let j = 1; j <= 12; j++) if (shellHole(H, side, zn, j / 12)) { top = Math.min(top, (j - 1) / 12); break; }   // and broken off where the plating is gone
+      if (top < 0.12) continue;
       for (let j = 0; j <= 6; j++) { const yn = top * j / 6; pts.push(new V3(side * hullW(H, zn, yn) * 0.97, yn * sheerY(H, zn), zn * H.L * 0.5)); radii.push(rad); }
       b.add(tubeGeo(pts, radii, 4, true), null, col);
     }
@@ -519,6 +535,7 @@ function ribs(b, H, z0, z1, spacing, col, rad = 0.13) {
 }
 function deck(b, H, z0, z1, yn, col, hole) {
   const plank = 0.32;
+  (H.decks || (H.decks = [])).push({ z0, z1, yn, hole, plank, row: 0.9 });
   for (let zz = z0 * H.L * 0.5; zz < z1 * H.L * 0.5; zz += 0.9) {
     const zn = zz / (H.L * 0.5), y = yn * sheerY(H, zn), w = hullW(H, zn, yn) * 0.98;
     for (let x = -w; x < w - plank * 0.5; x += plank) {
@@ -566,25 +583,34 @@ function growthPost(seed) {
   };
 }
 
+// A box that is also solid: drawn, and recorded in H.solids (local frame) for the wreck interiors' collider (wrecks.js).
+function sbox(b, H, x, y, z, sx, sy, sz, col) {
+  b.add(unitBox, mat(x, y, z, 0, 0, 0, sx, sy, sz), col);
+  (H.solids || (H.solids = [])).push({ x, y, z, hx: sx / 2, hy: sy / 2, hz: sz / 2 });
+}
+// The galleon you can swim into (wrecks.js builds her gun deck, hold and great cabin): the breach on her high side opens
+// the gun deck and the hold, gun ports let thin light in, and the stern has broken away above the waterline aft of the
+// great cabin, so its window wall looks out to open water. GALLEON_PORTS: shell cells (i) of the gun ports, both sides.
+export const GALLEON = { D: 6.4, gunDeck: 2.9, holdFloor: 1.2, portJ: 4, ports: [9, 11, 13, 19, 21, 23, 25], sternCut: -0.885 };
 function* buildGalleon(b, W, cols) {
-  const H = { L: 30, B: 8.5, D: 5.4, bowP: 2.2, sternP: 5, transom: 0.75, bilge: 0.42, tumble: 0.1, sheer: 0.6, sternRise: 3.4, bowRise: 1.4 };
+  const H = { L: 30, B: 8.5, D: GALLEON.D, bowP: 2.2, sternP: 5, transom: 0.75, bilge: 0.42, tumble: 0.1, sheer: 0.6, sternRise: 2.0, bowRise: 1.4 };
   const r = b.rng, plankCol = (zn, yn, j) => (j % 2 ? WOOD : WOOD_L);
   const breach = (zn, yn) => zn > -0.35 && zn < 0.3 && yn > 0.18 + 0.25 * N(zn * 6, 3) + 0.1;
+  const port = (zn, yn) => { const i = Math.floor((zn + 1) / 2 * 34); return Math.floor(yn * 9) === GALLEON.portJ && GALLEON.ports.includes(i); };
+  const stern = (zn, yn) => zn < GALLEON.sternCut && yn > 0.3;
   keel(b, H, WOOD_D); yield;
-  hullShell(b, H, 1, -1, 1, 34, 9, plankCol, (zn, yn) => breach(zn, yn) || (yn > 0.4 && N(zn * 9 + 4, yn * 7) > 0.62), cols); yield;
-  hullShell(b, H, -1, -1, 1, 34, 9, plankCol, (zn, yn) => yn > 0.55 && N(zn * 9 - 4, yn * 7 + 2) > 0.5, cols); yield;
+  hullShell(b, H, 1, -1, 1, 34, 9, plankCol, (zn, yn) => breach(zn, yn) || stern(zn, yn) || port(zn, yn) || (yn > 0.4 && N(zn * 9 + 4, yn * 7) > 0.62), cols); yield;
+  hullShell(b, H, -1, -1, 1, 34, 9, plankCol, (zn, yn) => stern(zn, yn) || port(zn, yn) || (yn > 0.55 && N(zn * 9 - 4, yn * 7 + 2) > 0.5), cols); yield;
   ribs(b, H, -0.9, 0.85, 1.1, WOOD_D); yield;
   deck(b, H, -0.75, 0.75, 0.72, WOOD, (zn, xn) => (zn > -0.3 && zn < 0.35 && xn > -0.2) || N(zn * 7, xn * 3) > 0.45); yield;
-  // stern castle: two decks of cabins with a window row and a carved transom
+  // stern castle: two decks of cabins over the broken stern
   const zs = -H.L * 0.5;
   for (let lv = 0; lv < 2; lv++) {
-    const y0 = sheerY(H, -0.75) + lv * 1.6, z0 = zs + 1.2, len = 5.5 - lv * 1.5, w = hullW(H, -0.8, 0.95) * (0.95 - lv * 0.1);
-    for (const side of [-1, 1]) b.add(unitBox, mat(side * w, y0 + 0.8, z0 + len * 0.5, 0, 0, 0, 0.18, 1.6, len), WOOD);
-    b.add(unitBox, mat(0, y0 + 1.6, z0 + len * 0.5, 0, 0, 0, w * 2, 0.12, len), WOOD_L);
+    const y0 = sheerY(H, -0.75) + lv * 1.6, z0 = zs + 2.4 + lv * 0.6, len = 4.6 - lv * 1.5, w = hullW(H, -0.8, 0.95) * (0.95 - lv * 0.1);
+    for (const side of [-1, 1]) sbox(b, H, side * w, y0 + 0.8, z0 + len * 0.5, 0.18, 1.6, len, WOOD);
+    sbox(b, H, 0, y0 + 1.6, z0 + len * 0.5, w * 2, 0.12, len, WOOD_L);
     for (let k = 0; k < 4; k++) b.add(unitBox, mat(-w * 0.75 + k * w * 0.5, y0 + 0.9, z0 - 0.05, 0, 0, 0, 0.42, 0.55, 0.06), DARK);
   }
-  b.add(unitBox, mat(0, sheerY(H, -1) - 0.6, zs + 1.1, 0.15, 0, 0, hullW(H, -0.95, 0.9) * 2, 2.4, 0.2), WOOD_D);
-  for (let k = 0; k < 5; k++) b.add(unitBox, mat(-2.4 + k * 1.2, sheerY(H, -1) - 0.3, zs + 0.95, 0.15, 0, 0, 0.5, 0.6, 0.08), DARK);
   yield;
   // forecastle
   b.add(unitBox, mat(0, sheerY(H, 0.8) + 0.5, H.L * 0.38, 0, 0, 0, hullW(H, 0.75, 0.95) * 1.9, 0.12, 3.5), WOOD_L);
@@ -600,7 +626,7 @@ function* buildGalleon(b, W, cols) {
   b.add(tubeGeo([new V3(0, sheerY(H, 1), H.L * 0.5), new V3(0, sheerY(H, 1) + 1.2, H.L * 0.5 + 3), new V3(0.4, sheerY(H, 1) + 0.6, H.L * 0.5 + 5.5)], [0.28, 0.22, 0.16], 6), null, WOOD_D);
   yield;
   // guns: some still at their ports, some fallen on the sand; anchor, cargo spilling out of the breach
-  for (let k = 0; k < 4; k++) { const zz = -6 + k * 3.4, y = 0.62 * sheerY(H, zz / 15); cannon(b, -hullW(H, zz / 15, 0.62) - 0.6, y, zz, -Math.PI / 2, 0.05); }
+  for (const i of [13, 19, 23]) { const zn = (i + 0.5) / 34 * 2 - 1, zz = zn * 15, yn = (GALLEON.portJ + 0.5) / 9; cannon(b, -hullW(H, zn, yn) + 0.9, yn * sheerY(H, zn) - 0.05, zz, -Math.PI / 2, 0.05, 1.7); }   // run out through the ports; the carriages are inside (wrecks.js)
   for (let k = 0; k < 6; k++) cannon(b, 6 + r() * 6, 0.22, -9 + k * 3.2 + r(), r() * TAU, 0, 2.0 + r() * 0.4);
   anchor(b, -6.5, 0.05, 15, 0.6, 1.2);
   for (let k = 0; k < 9; k++) barrel(b, 2.2 + r() * 6, 0, -4 + r() * 10, r() < 0.6, r() * TAU);
@@ -619,13 +645,15 @@ function* buildSchooner(b, W, cols, depth) {
   yield;
   hullShell(b, H, 1, -1, 1, 28, 7, (zn, yn, j) => (yn < 0.35 ? WOOD : plankCol(zn, yn, j)), (zn, yn) => zn > 0.1 && zn < 0.32 && yn > 0.2 && yn < 0.6, cols); yield;
   hullShell(b, H, -1, -1, 1, 28, 7, (zn, yn, j) => (yn < 0.35 ? WOOD : plankCol(zn, yn, j)), null, cols); yield;
-  deck(b, H, -0.92, 0.9, 0.96, WOOD_L, (zn, xn) => N(zn * 8, xn * 4) > 0.6);
+  // the cargo hatch stands open (wrecks.js builds the hold under it)
+  deck(b, H, -0.92, 0.9, 0.96, WOOD_L, (zn, xn) => N(zn * 8, xn * 4) > 0.6 || (zn > 0.14 && zn < 0.3 && Math.abs(xn) < 0.3));
   yield;
-  // deck house, hatch, wheel
-  b.add(unitBox, mat(0, sheerY(H, -0.4) + 0.5, -4, 0, 0, 0, 2.6, 1.0, 3.2), WOOD);
-  b.add(unitBox, mat(0, sheerY(H, -0.4) + 1.05, -4, 0, 0, 0, 2.8, 0.1, 3.4), WOOD_L);
+  // deck house, hatch coaming, wheel
+  sbox(b, H, 0, sheerY(H, -0.4) + 0.5, -4, 2.6, 1.0, 3.2, WOOD);
+  sbox(b, H, 0, sheerY(H, -0.4) + 1.05, -4, 2.8, 0.1, 3.4, WOOD_L);
   for (let k = 0; k < 3; k++) b.add(unitBox, mat(1.31, sheerY(H, -0.4) + 0.6, -5 + k, 0, 0, 0, 0.05, 0.35, 0.45), DARK);
-  b.add(unitBox, mat(0, sheerY(H, 0.2) + 0.25, 2.5, 0, 0, 0, 1.6, 0.5, 1.8), WOOD_D);
+  { const y = sheerY(H, 0.2) + 0.2;
+    for (const sd of [-1, 1]) { sbox(b, H, sd * 0.85, y, 2.5, 0.16, 0.4, 2.0, WOOD_D); sbox(b, H, 0, y, 2.5 + sd * 0.92, 1.54, 0.4, 0.16, WOOD_D); } }
   b.add(new THREE.TorusGeometry(0.5, 0.05, 4, 10), mat(0, sheerY(H, -0.85) + 1.1, -9.2), BRASS);
   yield;
   // two masts still standing (the hull lies on her side, so they lean out over the sand); stays and a torn sail
@@ -672,7 +700,10 @@ function* buildSteamerHalf(b, W, cols, bow) {
   }
   // main deck, rails
   yield;
-  deck(b, H, z0 + 0.05, z1 - 0.03, 1.0, STEEL, (zn, xn) => N(zn * 6 + (bow ? 3 : 9), xn * 3) > 0.35);
+  // open hatches (wrecks.js builds the hold and the engine room under them): the bow's cargo hatch, the shaft tunnel's
+  // escape trunk aft
+  const hatch = bow ? (zn, xn) => zn > 0.19 && zn < 0.37 && Math.abs(xn) < 0.35 : (zn, xn) => zn > -0.9 && zn < -0.78 && Math.abs(xn) < 0.35;
+  deck(b, H, z0 + 0.05, z1 - 0.03, 1.0, STEEL, (zn, xn) => N(zn * 6 + (bow ? 3 : 9), xn * 3) > 0.35 || hatch(zn, xn));
   yield;
   for (const side of [-1, 1]) {
     const pts = []; for (let k = 0; k <= 8; k++) { const zn = mix(z0 + 0.05, z1 - 0.04, k / 8); pts.push(new V3(side * hullW(H, zn, 1), sheerY(H, zn) + 1.0, zn * H.L * 0.5)); }
@@ -684,17 +715,20 @@ function* buildSteamerHalf(b, W, cols, bow) {
     // fore mast, cargo hatch with boxes inside, anchor chain from the hawse pipe
     b.add(tubeGeo([new V3(0, sheerY(H, 0.6), 13), new V3(0, sheerY(H, 0.6) + 9, 13)], [0.25, 0.16], 6), null, RUST_D);
     b.add(tubeGeo([new V3(-2.5, sheerY(H, 0.6) + 6, 13), new V3(2.5, sheerY(H, 0.6) + 6, 13)], [0.1, 0.1], 4), null, RUST_D);
-    b.add(unitBox, mat(0, sheerY(H, 0.3) + 0.4, 6.5, 0, 0, 0, 3.4, 0.8, 4.5), STEEL);
-    for (let k = 0; k < 6; k++) b.add(unitBox, mat((r() - 0.5) * 3, 1 + r() * 2, 4 + r() * 5, 0, r(), 0, 1.0, 0.8, 1.2), WOOD_D);
+    { const y = sheerY(H, 0.3) + 0.35;
+      for (const sd of [-1, 1]) { sbox(b, H, sd * 1.45, y, 7.0, 0.2, 0.7, 4.7, STEEL); sbox(b, H, 0, y, 7.0 + sd * 2.35, 2.9, 0.7, 0.2, STEEL); } }
     const cp = []; for (let k = 0; k <= 10; k++) { const t = k / 10; cp.push(new V3(-2.2 - t * 7, sheerY(H, 0.95) * (1 - t) * (1 - t) + 0.1, 21 + t * 3 - t * t * 6)); }
     b.add(tubeGeo(cp, cp.map(() => 0.12), 4, false), null, IRON);
     anchor(b, -9.5, 0.05, 18, 1.2, 1.4);
   } else {
     // superstructure, boilers spilling out of the break, the funnel lying beside, propeller and rudder
-    b.add(unitBox, mat(0, sheerY(H, -0.3) + 1.2, -6, 0, 0, 0, 5.2, 2.4, 9), C('#d8d0c0').multiplyScalar(1.25));
-    b.add(unitBox, mat(0, sheerY(H, -0.3) + 2.5, -6.5, 0, 0, 0, 5.6, 0.15, 9.6), STEEL);
+    sbox(b, H, 0, sheerY(H, -0.3) + 1.2, -6, 5.2, 2.4, 9, C('#d8d0c0').multiplyScalar(1.25));
+    sbox(b, H, 0, sheerY(H, -0.3) + 2.5, -6.5, 5.6, 0.15, 9.6, STEEL);
     for (let k = 0; k < 5; k++) for (const side of [-1, 1]) b.add(unitBox, mat(side * 2.62, sheerY(H, -0.3) + 1.4, -9.5 + k * 1.8, 0, 0, 0, 0.05, 0.7, 0.9), DARK);
-    for (let k = 0; k < 2; k++) b.add(CYL12, mat(-1.4 + k * 2.8, 2.1, -1.2, Math.PI / 2, 0, 0, 1.5, 4.5, 1.5), C('#5a5048').multiplyScalar(1.4));
+    for (let k = 0; k < 2; k++) {
+      b.add(CYL12, mat(-1.4 + k * 2.8, 2.1, -1.2, Math.PI / 2, 0, 0, 1.5, 4.5, 1.5), C('#5a5048').multiplyScalar(1.4));
+      (H.caps || (H.caps = [])).push({ ax: -1.4 + k * 2.8, ay: 2.1, az: -1.2, bx: -1.4 + k * 2.8, by: 2.1, bz: 3.3, r: 1.5, flat: true });
+    }
     b.add(CYL12, mat(7.5, 1.5, -4, Math.PI / 2, 0.3, Math.PI / 2, 1.2, 7.5, 1.2), C('#2a2a2a').multiplyScalar(1.6));   // funnel on the sand
     b.add(CYL12, mat(7.5 + Math.cos(0.3) * 7.5 * 0, 1.5, -4, Math.PI / 2, 0.3, Math.PI / 2, 1.25, 1.0, 1.25), C('#c04030').multiplyScalar(1.3));
     const sz = -H.L * 0.5 - 0.6;
@@ -729,6 +763,30 @@ function* buildTrawler(b, W, cols) {
   return H;
 }
 
+// The wreck material: vertex colours plus two light attributes, one per face side (aLightF for the side the triangle's
+// winding faces, aLightB for the other), 0 = dark inside a hull, 1 = open water. wrecks.js fills them from its light
+// field so a hold is dark from inside and the same plank is lit from outside; the dive light (and lamps) lift the dark.
+let WRECK_MAT = null;
+export function wreckMaterial() {
+  if (WRECK_MAT) return WRECK_MAT;
+  WRECK_MAT = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-wreck-lit', onShader(shader) {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aLightF;\nattribute float aLightB;\nvarying float vWkF;\nvarying float vWkB;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWkF = aLightF;\nvWkB = aLightB;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWkF;\nvarying float vWkB;')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n        gl_FragColor.rgb *= mix(gl_FrontFacing ? vWkF : vWkB, 1.0, clamp(dot(twLamp + twSpot(vTwWorld, twNn), vec3(0.4)) * 1.6, 0.0, 1.0));');
+  } });
+  return WRECK_MAT;
+}
+/** Adds the two light attributes (all 1: lit) to a wreck geometry. */
+export function addWreckLight(geo) {
+  const n = geo.attributes.position.count;
+  geo.setAttribute('aLightF', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  geo.setAttribute('aLightB', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  return geo;
+}
+
 // =====================================================================================================
 // 8. createZones
 // =====================================================================================================
@@ -746,7 +804,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   const mKelp = swayToon('zones-kelp', { amp: 1.25, speed: 0.55, pow: 1.6, surge: 0.5 });
   const mGrass = swayToon('zones-grass', { amp: 0.16, speed: 1.6, pow: 2 });
   const mSolid = makeToonMaterial({ vertexColors: true, key: 'zones-solid' });
-  const mWreck = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-wreck' });
+  const mWreck = wreckMaterial();
   const mWeed = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'zones-weed' });
   const rmStatic = mSolid, rmSway = swayToon('zones-growth', { amp: 0.06, speed: 1.1, pow: 2 });
 
@@ -777,6 +835,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     return plants.length || rocks.length ? { plants, rocks } : null;
   }, 1);
   let kelpVer = -1, kelpFX = 1e9, kelpFZ = 1e9, kelpT = 0;
+  let kelpOff = false;   // kelpforest.js draws the forest instead (it calls disableKelp)
   const KN2 = KELP_NEAR * KELP_NEAR;
   const pickPlants = (d) => d && d.plants, pickRocks = (d) => d && d.rocks;   // hoisted: no closures per refresh
   function kelpRefresh(fx, fz) {
@@ -962,6 +1021,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   // ---------- wrecks ----------
   const WRECK_LOAD = 600, WRECK_DROP = 900;
   const growth = { fan: fanGeo(112, 1.5, 1.45), sponge: spongeGeo(132, 3), encrust: encrustGeo(141) };
+  const wreckFns = [];   // onWreck listeners: fn(w, 'in' | 'out') when a wreck finishes streaming in, or before it is dropped
   const wrecks = WRECKS.map((L) => ({ ...L, state: 'out', group: null, gen: null, b: null, colliders: [], tris: 0, y: 0, cos: 1, sin: 0, buildMs: 0 }));
   function startWreck(w) {
     const g = ground(w.x, w.z);
@@ -980,23 +1040,25 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       const c = Math.cos(w.heading + yaw), s = Math.sin(w.heading + yaw), wx = w.x + ox * Math.cos(w.heading) + oz * Math.sin(w.heading), wz = w.z - ox * Math.sin(w.heading) + oz * Math.cos(w.heading);
       const half = H.L * 0.45, gb = ground(wx + s * half, wz + c * half), gs = ground(wx - s * half, wz - c * half), gm = ground(wx, wz);
       const p = pitch + Math.atan2(gs - gb, 2 * half) * 0.8;
-      const geo = yield* b.geometryGen(growthPost(w.seed));
+      const geo = addWreckLight(yield* b.geometryGen(growthPost(w.seed)));
       const mesh = new THREE.Mesh(geo, mWreck);
       mesh.position.set(wx, Math.min(gb, gs, gm) - sink, wz);
       mesh.rotation.set(p, w.heading + yaw, roll, 'YXZ');
       mesh.castShadow = true; mesh.receiveShadow = true;
-      grp.add(mesh); parts.push({ mesh, cols });
+      grp.add(mesh); parts.push({ mesh, cols, H, half: w.type !== 'steamer' ? null : parts.length ? 'stern' : 'bow' });
       yield;
     }
     if (w.type === 'steamer') {
       yield* sinkAndTilt(w.b, w.colliders, w.H, 0, 3, 0, w.roll, 0, 0.9);
-      yield* sinkAndTilt(w.gen2.b, w.gen2.c, w.H2, 2.5, -4, 0.35, 1.15, 0, 1.6);
+      yield* sinkAndTilt(w.gen2.b, w.gen2.c, w.H2, 2.5, -4, 0.35, 0.55, 0, 1.6);
     } else if (w.type === 'trawler') yield* sinkAndTilt(w.b, w.colliders, w.H, 0, 0, 0, w.roll, 0, -w.H.D * 0.9);
-    else yield* sinkAndTilt(w.b, w.colliders, w.H, 0, 0, 0, w.roll, 0, w.type === 'galleon' ? 1.0 : 0.6);
+    else yield* sinkAndTilt(w.b, w.colliders, w.H, 0, 0, 0, w.roll, 0, w.type === 'galleon' ? 0.4 : 0.6);
     // colliders to world space
     const cw = [];
-    for (const { mesh, cols } of parts) { mesh.updateMatrixWorld(true); for (const c of cols) { _v.set(c.x, c.y, c.z).applyMatrix4(mesh.matrixWorld); cw.push(_v.x, _v.y, _v.z, c.r); } }
-    w.cw = Float32Array.from(cw);
+    const cs = [];   // shell spheres: skipped while wrecks.js gives this wreck its exact interior collider (w.interior)
+    for (const { mesh, cols } of parts) { mesh.updateMatrixWorld(true); for (const c of cols) { _v.set(c.x, c.y, c.z).applyMatrix4(mesh.matrixWorld); (c.shell ? cs : cw).push(_v.x, _v.y, _v.z, c.r); } }
+    w.cw = Float32Array.from(cw); w.cwShell = Float32Array.from(cs);
+    w.parts = parts.map((p) => ({ mesh: p.mesh, H: p.H, half: p.half }));
     yield;
     // growth: fans, sponges and encrusting coral on up-facing parts of the hull
     const r = mulberry(w.seed * 7 + 1), lists = { fan: [], sponge: [], encrust: [] }, tc = new THREE.Color();
@@ -1025,6 +1087,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     w.tris = parts.reduce((a, p) => a + p.mesh.geometry.attributes.position.count / 3, 0) + w.growth.reduce((a, im) => a + im.count * im.userData.tris, 0);
     w.group = grp; root.add(grp); w.state = 'in';
     w.b = null; w.gen = null; w.gen2 = null; w.fin = null;
+    for (const fn of wreckFns) { try { fn(w, 'in'); } catch (e) { console.error(e); } }
   }
   const stepMax = (what, ts) => { const d = performance.now() - ts; if (d > stats.stepMs) { stats.stepMs = d; stats.stepWhat = what; } };
   function stepWreck(w, budget) {
@@ -1039,15 +1102,19 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
     w.buildMs += performance.now() - t0;
   }
   function dropWreck(w) {
+    if (w.state === 'in') for (const fn of wreckFns) { try { fn(w, 'out'); } catch (e) { console.error(e); } }
     if (w.group) {
       root.remove(w.group);
       w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose?.(); });
     }
-    w.group = null; w.state = 'out'; w.cw = null; w.growth = null; w.b = null; w.gen = null; w.gen2 = null; w.fin = null;
+    w.group = null; w.state = 'out'; w.cw = null; w.cwShell = null; w.parts = null; w.growth = null; w.b = null; w.gen = null; w.gen2 = null; w.fin = null;
   }
 
   // ---------- water tint application (after sky.js) ----------
-  const ou = ocean?.uniforms;
+  // The surface: ocean.js takes the tint per place (setZoneTint), so the three surface colours are not tinted globally here.
+  const spatial = typeof ocean?.setZoneTint === 'function', bakeT = newTint();
+  if (spatial) ocean.setZoneTint((x, z) => tintAt(x, z, bakeT, 1.5));
+  const ou = spatial ? null : ocean?.uniforms;
   const tgt = [
     ou && ou.uShallow ? [ou.uShallow.value, 'shallow'] : null, ou && ou.uMid ? [ou.uMid.value, 'mid'] : null, ou && ou.uDeep ? [ou.uDeep.value, 'deep'] : null,
     [SHARED.waterShallow.value, 'uwShallow'], [SHARED.waterDeep.value, 'uwDeep'],
@@ -1069,6 +1136,10 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
   let lastFX = 0, lastFZ = 0, wreckIdx = 0;
   const api = {
     root, weights: W, tint, wrecks, stats, tintAt, KINDS, cellMax: CELL_MAX,
+    /** kelpforest.js owns the kelp forest: the old kelp plants, rocks and shafts here stop (the zone tint stays). */
+    disableKelp() { kelpOff = true; kelpRefresh(1e9, 1e9); },
+    /** fn(w, 'in' | 'out'): a wreck finished streaming in (w.parts: [{ mesh, H, half }]) or is about to be disposed. */
+    onWreck(fn) { wreckFns.push(fn); for (const w of wrecks) if (w.state === 'in') fn(w, 'in'); return () => { const i = wreckFns.indexOf(fn); if (i >= 0) wreckFns.splice(i, 1); }; },
     update(dt, t, f, mode = 'helm') {
       const t0 = performance.now();
       dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
@@ -1091,7 +1162,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       let budget = Math.max(0, total - (performance.now() - t0));
       const fx = focus.x, fz = focus.z;
       kelpT += dt; flatsT += dt;
-      kelpStream.update(fx, fz, budget, W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R));
+      kelpStream.update(fx, fz, budget, !kelpOff && (W.kelp > 0.001 || nearZone('kelp', fx, fz, KELP_R)));
       if ((kelpVer !== kelpStream.version && (kelpT > 0.25 || !kelpStream.more || jump)) || Math.hypot(fx - kelpFX, fz - kelpFZ) > 12) kelpRefresh(fx, fz);
       budget = Math.max(0, total - (performance.now() - t0));
       flatsStream.update(fx, fz, budget, nearZone('flats', fx, fz, FLAT_R));
@@ -1140,7 +1211,7 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
       // underwater extras
       const dive = SHARED.diveMix.value, sunUp = sm(0.1, 0.45, SHARED.sunDir.value.y), night = SHARED.night.value;
       const under = mode === 'dive' || mode === 'swim' ? 1 : 0;
-      shafts.U.uInt.value = 0.24 * W.kelp * sunUp * (1 - night) * sm(0.3, 0.9, dive);
+      shafts.U.uInt.value = kelpOff ? 0 : 0.24 * W.kelp * sunUp * (1 - night) * sm(0.3, 0.9, dive);
       shafts.mesh.visible = shafts.U.uInt.value > 0.004;
       if (shafts.mesh.visible) { shafts.U.uCenter.value.set(fx, 0, fz); shafts.U.uLen.value = clamp(-ground(fx, fz) * 0.9, 6, 22); }
       snow.U.uK.value = (W.deep + W.open * 0.6 + W.wreck * 0.5 + W.kelp * 0.3) * sm(0.3, 0.9, dive) * (0.4 + 0.6 * under);
@@ -1160,12 +1231,15 @@ export function createZones({ scene, world, ocean, camera, buildReefFor = null }
         if (!w.cw) continue;
         const dx0 = p.x - w.x, dz0 = p.z - w.z, R = w.r * 1.8 + 12;
         if (dx0 * dx0 + dz0 * dz0 > R * R) continue;
-        const A = w.cw;
-        for (let o = 0; o < A.length; o += 4) {
-          const dx = p.x - A[o], dy = p.y - A[o + 1], dz = p.z - A[o + 2], rr = A[o + 3] + r, d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 >= rr * rr) continue;
-          const d = Math.sqrt(d2) || 1e-3, push = rr - d;
-          p.x += dx / d * push; p.y += dy / d * push; p.z += dz / d * push; moved = true;
+        for (let pass = 0; pass < 2; pass++) {
+          const A = pass ? w.cwShell : w.cw;
+          if (!A || (pass && w.interior)) continue;
+          for (let o = 0; o < A.length; o += 4) {
+            const dx = p.x - A[o], dy = p.y - A[o + 1], dz = p.z - A[o + 2], rr = A[o + 3] + r, d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 >= rr * rr) continue;
+            const d = Math.sqrt(d2) || 1e-3, push = rr - d;
+            p.x += dx / d * push; p.y += dy / d * push; p.z += dz / d * push; moved = true;
+          }
         }
       }
       return moved;

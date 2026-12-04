@@ -4,6 +4,7 @@
 // add() hands the fish to state.addCatch, shows a toast saying where it went, and returns where.
 // `entries` keeps every catch landed this session (including ones later released or sold).
 // The inventory panel lives in inventory-ui.js.
+import SPECIES_DATA from './species/index.js';
 
 const CSS = `
 .tw-toast { position: fixed; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -12px);
@@ -62,6 +63,7 @@ export function fmtKg(kg) { return kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg
 // bonefish ~27, moray ~26, permit ~49, amberjack ~65, mahi-mahi ~74, sailfish ~120, goliath grouper ~170,
 // swordfish ~185, blue marlin ~230 (deep water is where the money is). Protected species have no price.
 export const ZONE_PRICES = {
+  ...dataPrices(),   // every species priced in species/*.js (agent A); the entries below match the data
   calicobass: { base: 8,  perKg: 9 },
   sheephead:  { base: 10, perKg: 4 },
   flyingfish: { base: 3,  perKg: 20 },
@@ -74,6 +76,17 @@ export const ZONE_PRICES = {
   goliath:    { base: 20, perKg: 0.5 },
   swordfish:  { base: 30, perKg: 1.1 },
   marlin:     { base: 40, perKg: 1.0 },
+  // Phase 4 legends (rarity.js): one-of-a-kind fish, priced like a trophy
+  brassjaw:   { base: 200, perKg: 0.4 },
+  palerider:  { base: 300, perKg: 1.5 },
+  moonfish:   { base: 400, perKg: 3 },
+  oldthunder: { base: 300, perKg: 1.0 },
+  kelpking:   { base: 250, perKg: 4 },
+  // the Emberpeak crater lake (islands-extra/crater-species.js; agent T), caught on the lake's hand line
+  sulphurmolly:  { base: 6,  perKg: 0 },
+  cratercichlid: { base: 10, perKg: 22 },
+  arrowcichlid:  { base: 12, perKg: 30 },
+  embereel:      { base: 30, perKg: 40 },
 };
 
 // Treasure found while diving (discoveries.js; bag items with speciesId 'loot-<kind>'). Sold on the market's Sell tab like
@@ -90,4 +103,64 @@ export const LOOT_PRICES = {
   'loot-lantern':    { base: 60, perKg: 0 },
   'loot-obsidian':   { base: 90, perKg: 0 },
   'loot-idol':       { base: 1500, perKg: 0 },
+  // found on the sea floor (seafloor.js): minerals from the lava field and the brine lake, whalers' relics
+  'loot-sulphur':    { base: 40, perKg: 0 },
+  // Emberpeak and Gullhaven on land (islands-extra/emberpeak.js, gullhaven.js; agent T): fresh ember glass after an eruption is loot-obsidian above
+  'loot-sulphurcrystal': { base: 55, perKg: 0 },
+  'loot-snowobsidian':   { base: 110, perKg: 0 },
+  'loot-moonstone':      { base: 240, perKg: 0 },
+  'loot-fireopal':   { base: 480, perKg: 0 },
+  'loot-whaletooth': { base: 75, perKg: 0 },
+  'loot-scrimshaw':  { base: 260, perKg: 0 },
+  'loot-brinesalt':  { base: 65, perKg: 0 },
+  // the Tavari ruins (ruins.js, agent M): pottery and bronze from the sunken town and its sites, gold from the Last Landing
+  'loot-ru-jar':      { base: 80, perKg: 0 },
+  'loot-ru-lamp':     { base: 55, perKg: 0 },
+  'loot-ru-earrings': { base: 380, perKg: 0 },
+  'loot-ru-hooks':    { base: 130, perKg: 0 },
+  'loot-ru-mirror':   { base: 220, perKg: 0 },
+  'loot-ru-astro':    { base: 300, perKg: 0 },
+  'loot-ru-armband':  { base: 650, perKg: 0 },
+  'loot-ru-pendant':  { base: 900, perKg: 0 },
+  // found in the kelp forest (kelpforest.js)
+  'loot-lobster':    { base: 55, perKg: 0 },
+  'loot-diveknife':  { base: 85, perKg: 0 },
+  'loot-abalone':    { base: 70, perKg: 0 },
+  'loot-spyglass':   { base: 150, perKg: 0 },
+  'loot-ventore':    { base: 130, perKg: 0 },   // landmarks.js: chimney ore from the vents
+  'loot-ambergris':  { base: 380, perKg: 0 },   // landmarks.js: found at the whale fall
+  'loot-seaglass':   { base: 35, perKg: 0 },    // landmarks.js: worn glass from the drowned lighthouse
+  // wrecks.js: from the wreck interiors (amphora, goblet and spyglass above are shared)
+  'loot-oillamp': { base: 45, perKg: 0 },
+  'loot-mirror': { base: 180, perKg: 0 },
+  'loot-silver': { base: 320, perKg: 0 },
+  'loot-astrolabe': { base: 260, perKg: 0 },
+  'loot-bell': { base: 380, perKg: 0 },
+  'loot-porcelain': { base: 200, perKg: 0 },
+  'loot-rum': { base: 120, perKg: 0 },
+  'loot-tobacco': { base: 60, perKg: 0 },
+  'loot-pistol': { base: 150, perKg: 0 },
+  'loot-telegraph': { base: 220, perKg: 0 },
+  'loot-gauge': { base: 90, perKg: 0 },
+  'loot-sewing': { base: 110, perKg: 0 },
+  'loot-watch': { base: 140, perKg: 0 },
+  'loot-sextant': { base: 240, perKg: 0 },
+  'loot-flaregun': { base: 90, perKg: 0 },
+  'loot-avwatch': { base: 130, perKg: 0 },
+  'loot-depthgauge': { base: 160, perKg: 0 },
+  'loot-chrono': { base: 300, perKg: 0 },
+  'loot-binoculars': { base: 120, perKg: 0 },
 };
+
+// Prices from the species data (species/README.md: price { base, perKg }, or a number = perKg). A `like` variant without
+// a price of its own sells like its base species; protected species have none.
+function dataPrices() {
+  const out = {}, byId = new Map(SPECIES_DATA.map((e) => [e.id, e]));
+  for (const e of SPECIES_DATA) {
+    let p = e.price, b = e;
+    while (p === undefined && b.like && byId.has(b.like)) { b = byId.get(b.like); p = b.price; }
+    if (p == null || e.protected) continue;
+    out[e.id] = typeof p === 'number' ? { base: 0, perKg: p } : { base: p.base ?? 0, perKg: p.perKg ?? 0 };
+  }
+  return out;
+}

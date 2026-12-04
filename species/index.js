@@ -1,0 +1,35 @@
+// Every species data file, collected. Format: species/README.md. Check with: node species/validate.mjs
+// Batch agents each own one file (batch1.js .. batch6.js) and never edit this one. To add a new group file, import it
+// here and add it to GROUPS.
+// Pure data: no three.js, safe to import from node.
+import reef from './reef.js';
+import kelp from './kelp.js';
+import open from './open.js';
+import deep from './deep.js';
+import wreck from './wreck.js';
+import flats from './flats.js';
+import sharksRays from './sharks-rays.js';
+import misc from './misc.js';
+import batch1 from './batch1.js';
+import batch2 from './batch2.js';
+import batch3 from './batch3.js';
+import batch4 from './batch4.js';
+import batch5 from './batch5.js';
+import batch6 from './batch6.js';
+import crater from '../islands-extra/crater-species.js';   // the Emberpeak crater lake (agent T): caught on the lake's hand line, never in the sea
+
+export const GROUPS = { reef, kelp, open, deep, wreck, flats, 'sharks-rays': sharksRays, misc, batch1, batch2, batch3, batch4, batch5, batch6, crater };
+
+// The Phase 3 species keep their old order at the front of the list: sealife.js seeds each population from its index,
+// so this keeps their sizes and starting places as they were. Everything else follows in file order.
+const LEGACY_ORDER = ['sardine', 'clownfish', 'snapper', 'tuna', 'blacktip', 'dolphin', 'turtle', 'manta', 'whaleshark', 'calicobass',
+  'sheephead', 'garibaldi', 'seal', 'swordfish', 'marlin', 'giantsquid', 'humpback', 'goliath', 'amberjack', 'moray', 'bonefish', 'permit',
+  'stingray', 'mahi', 'flyingfish', 'sailfish'];
+
+const all = Object.entries(GROUPS).flatMap(([group, list]) => list.map((e) => ({ e, group })));
+const rank = (id) => { const i = LEGACY_ORDER.indexOf(id); return i < 0 ? LEGACY_ORDER.length : i; };
+const sorted = all.map((x, i) => ({ ...x, i })).sort((a, b) => rank(a.e.id) - rank(b.e.id) || a.i - b.i);
+
+/** Which group file each species id comes from (for validation messages). */
+export const GROUP_OF = Object.fromEntries(sorted.map((x) => [x.e.id, x.group]));
+export default sorted.map((x) => x.e);

@@ -36,7 +36,7 @@ export function chartBlurb(c) {
   const parts = [];
   if (c.islands.length) parts.push(plural(c.islands.length, 'island', 'islands'));
   if (c.zones.length) parts.push(plural(c.zones.length, 'sea area', 'sea areas'));
-  return `Names ${parts.join(" and ") || "the waters"} ${chartWhere(c)}.`;
+  return `Names ${parts.join(" and ") || "the waters"} ${chartWhere(c)}.` + (c.rumours ? ' The fisherman who drew it marked something strange out at sea.' : '');   // rumours: set by landmarks.js
 }
 /** Names a chart reveals (for the "bought" note). */
 export function chartContents(c) {

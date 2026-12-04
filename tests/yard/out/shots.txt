@@ -1,0 +1,5 @@
+t0-side {"kn":5.819294484774408,"tris":{"far":4216,"near":6172}}
+t1-side {"kn":7.175321645405378,"tris":{"far":4458,"near":5870}}
+t2-side {"kn":6.522191793623785,"tris":{"far":4352,"near":5944}}
+t3-side {"kn":8.125044030013449,"tris":{"far":5450,"near":7534}}
+no console errors

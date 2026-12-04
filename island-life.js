@@ -1217,7 +1217,7 @@ const RECIPES = {
       const x0 = D.x, y = D.y ?? 1.15;
       for (let z = D.zroot - 1; z > D.zend + 0.2; z -= 3.4) for (const sx of [-1.1, 1.1]) perches.push({ x: x0 + sx + (z < D.zend + 3.6 ? Math.max(0, sx) * 1.6 : 0), y: y + 0.44, z, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2 });
       perches.push({ x: x0 + 2.35, y: y + 0.9, z: D.zend - 0.1, yaw: Math.PI }, { x: x0 - 1.1, y: y + 0.9, z: D.zend - 0.1, yaw: Math.PI });
-      C.perchers('gull', perches, 5, { orbit: { x: x0, z: D.zend - 10, r: 22, y: 12, dy: 3 }, shy: 5, restless: 1 / 150, call: 'gull', callEvery: 45, gap: 3 });
+      if (!C.noBirds) C.perchers('gull', perches, 5, { orbit: { x: x0, z: D.zend - 10, r: 22, y: 12, dy: 3 }, shy: 5, restless: 1 / 150, call: 'gull', callEvery: 45, gap: 3 });
     }
     yield 'L1151';
     // geckos on the hut walls
@@ -1248,8 +1248,8 @@ const RECIPES = {
     C.crawlers('crab', ['coconut'], pickSpread(rng, palmPts.length ? palmPts : S.beach, 7, 12, (p) => C.clear(p.x, p.z, 0.6)), { scale: [0.28, 0.4], speed: 0.22, shy: 2.6, hide: 'threat', noct: 0.5, loco: 'fwd', range: 6, bothClaws: true, stride: 0.7, legAmp: 0.4, idle: 10 });
     C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 14, 4), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
     yield 'L1178';
-    C.flyers('frigate', wheeler, 5, { orbit: { x: I.x, z: I.z, r: 120, y: 70, spread: 15, dy: 4 } });
-    C.flyers('tern', diver, 8, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.6, y: 11, spread: 3, dy: 2 }, hover: true, every: 9, call: 'tern', shy: 6 });
+    if (!C.noBirds) C.flyers('frigate', wheeler, 5, { orbit: { x: I.x, z: I.z, r: 120, y: 70, spread: 15, dy: 4 } });
+    if (!C.noBirds) C.flyers('tern', diver, 8, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.6, y: 11, spread: 3, dy: 2 }, hover: true, every: 9, call: 'tern', shy: 6 });
     // sea turtles basking in the lagoon shallows
     const sh = pickSpread(rng, S.shallow.concat(S.wet).filter((p) => p.h > -0.34 && p.h < 0.0 && hyp(p.x - lag.x, p.z - lag.z) < (lag.r || 200) * 1.05), 5, 12);
     for (const p of sh) {
@@ -1287,10 +1287,10 @@ const RECIPES = {
     const peak = crater ? crater.y : 150;
     C.rep.push({ x: I.x + 8, z: I.z - 6, r: 34, top: peak + 70 });
     if (vent) C.rep.push({ x: vent.x, z: vent.z, r: 7, top: vent.y + 22 });
-    C.flyers('frigate', wheeler, 3, { orbit: { x: I.x, z: I.z, r: 110, y: peak + 25, spread: 12, dy: 5 } });
+    if (!C.noBirds) C.flyers('frigate', wheeler, 3, { orbit: { x: I.x, z: I.z, r: 110, y: peak + 25, spread: 12, dy: 5 } });
     const cove = centres[0] || { x: I.x + I.r * 0.7, z: I.z };
     const bo = seaward(g, cove.x, cove.z, cove.dx || 1, cove.dz || 0, -6, 120) || cove;
-    C.flyers('booby', diver, 6, { orbit: { x: bo.x, z: bo.z, r: 45, y: 16, spread: 4, dy: 3 }, every: 7, shy: 8 });
+    if (!C.noBirds) C.flyers('booby', diver, 6, { orbit: { x: bo.x, z: bo.z, r: 45, y: 16, spread: 4, dy: 3 }, every: 7, shy: 8 });
     C.butterflies(S.veg.length ? S.veg : S.grass, 6);
     C.fireflies(S.veg.length ? S.veg : S.grass, 24);
     void n;
@@ -1299,8 +1299,8 @@ const RECIPES = {
     const { rng, world } = C, g = world.groundAt;
     const shallows = S.shallow.concat(S.wet).filter((p) => p.h > -0.28 && p.h < 0.05);   // ankle to knee deep: the body stays well clear of the water
     const roosts = S.mangroves.map((m) => ({ x: m.x + (rng() - 0.5) * m.r * 0.6, y: m.top - 0.35, z: m.z + (rng() - 0.5) * m.r * 0.6 }));
-    for (const p of pickSpread(rng, shallows, 4, 30)) C.add('wader', 'heron', wader, p.x, g(p.x, p.z), p.z, { s: C.rand(0.95, 1.1), yaw: rng() * TAU, fold: 1, P: { spots: shallows, shy: 16, speed: 0.22, call: 'heron' }, F: FLIGHT.heron, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, span: 1, stride: 0.45, legAmp: 0.5 });
-    for (const p of pickSpread(rng, shallows, 9, 12)) C.add('wader', 'egret', wader, p.x, g(p.x, p.z), p.z, { s: C.rand(0.72, 0.85), yaw: rng() * TAU, fold: 1, P: { spots: shallows, shy: 11, speed: 0.3, roosts }, F: FLIGHT.egret, st: 'freeze', tm: rng() * 4, flyNeck: 0.55, flyHp: -0.3, roostH: C.rand(18.2, 19.2), wakeH: C.rand(5.9, 6.6), roostI: (rng() * 999) | 0, stride: 0.45, legAmp: 0.5 });
+    if (!C.noBirds) for (const p of pickSpread(rng, shallows, 4, 30)) C.add('wader', 'heron', wader, p.x, g(p.x, p.z), p.z, { s: C.rand(0.95, 1.1), yaw: rng() * TAU, fold: 1, P: { spots: shallows, shy: 16, speed: 0.22, call: 'heron' }, F: FLIGHT.heron, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, span: 1, stride: 0.45, legAmp: 0.5 });
+    if (!C.noBirds) for (const p of pickSpread(rng, shallows, 9, 12)) C.add('wader', 'egret', wader, p.x, g(p.x, p.z), p.z, { s: C.rand(0.72, 0.85), yaw: rng() * TAU, fold: 1, P: { spots: shallows, shy: 11, speed: 0.3, roosts }, F: FLIGHT.egret, st: 'freeze', tm: rng() * 4, flyNeck: 0.55, flyHp: -0.3, roostH: C.rand(18.2, 19.2), wakeH: C.rand(5.9, 6.6), roostI: (rng() * 999) | 0, stride: 0.45, legAmp: 0.5 });
     yield 'L1232';
     // fiddler crabs waving on the mud, mudskippers hopping at the edge
     const mud = S.wet.concat(S.beach.filter((p) => p.h < 0.9));
@@ -1314,7 +1314,7 @@ const RECIPES = {
   *cliffs(C, S, ctx) {
     const { I, rng, world } = C, g = world.groundAt, A = ctx.anchors || {};
     // the gannet colony: dense on the cliff tops near the drop, more on ledges, wheeling and diving
-    const tops = pickSpread(rng, S.edge, 3, 60);
+    const tops = C.noBirds ? [] : pickSpread(rng, S.edge, 3, 60);
     for (const c of tops) {
       const spots = nearList(S.edge.concat(S.grass), c.x, c.z, 9, 80).filter((p) => p.h > 8).map((p) => ({ x: p.x, y: g(p.x, p.z), z: p.z, yaw: Math.atan2(c.dx, c.dz) + (rng() - 0.5) * 1.2 }));
       const sea = { x: c.x + c.dx * 45, z: c.z + c.dz * 45 };
@@ -1322,10 +1322,10 @@ const RECIPES = {
       C.flyers('gannet', wheeler, 4, { orbit: { x: sea.x, z: sea.z, r: 40, y: c.h + 4, spread: 10, dy: 5 }, call: 'gannet', callEvery: 25 });
     }
     const ledges = S.cliff.filter((p) => p.h > 10).map((p) => ({ x: p.x + p.dx * 0.25, y: p.h, z: p.z + p.dz * 0.25, yaw: Math.atan2(p.dx, p.dz) }));
-    if (ledges.length) { const c = ledges[0]; C.perchers('gannet', ledges, 10, { orbit: { x: c.x + Math.sin(c.yaw) * 40, z: c.z + Math.cos(c.yaw) * 40, r: 30, y: c.y, dy: 6 }, shy: 7, restless: 1 / 60, style: 'sky', call: 'gannet', callEvery: 12, gap: 2 }); }
+    if (ledges.length && !C.noBirds) { const c = ledges[0]; C.perchers('gannet', ledges, 10, { orbit: { x: c.x + Math.sin(c.yaw) * 40, z: c.z + Math.cos(c.yaw) * 40, r: 30, y: c.y, dy: 6 }, shy: 7, restless: 1 / 60, style: 'sky', call: 'gannet', callEvery: 12, gap: 2 }); }
     yield 'L1254';
     const hb = A.harbour || { x: I.x, z: I.z + I.r * 0.6, r: 90 };
-    C.flyers('gannet', diver, 5, { orbit: { x: hb.x, z: hb.z, r: (hb.r || 90) * 0.8, y: 18, spread: 5, dy: 3 }, every: 8, shy: 8 });
+    if (!C.noBirds) C.flyers('gannet', diver, 5, { orbit: { x: hb.x, z: hb.z, r: (hb.r || 90) * 0.8, y: 18, spread: 5, dy: 3 }, every: 8, shy: 8 });
     // goats on the grassy uplands and a hawk over them
     const up = S.grass.filter((p) => p.h > 14 && p.sl < 0.45);
     for (const c of pickSpread(rng, up, 1, 50)) {
@@ -1335,7 +1335,7 @@ const RECIPES = {
         const x = c.x + (rng() - 0.5) * 10, z = c.z + (rng() - 0.5) * 10; if (g(x, z) < 3) continue;
         C.add('goat', ['white', 'brown', 'pied'][(rng() * 3) | 0], goat, x, g(x, z), z, { s: C.rand(0.85, 1.1) * (i === 5 ? 0.6 : 1), yaw: rng() * TAU, H, P: { shy: 9 }, tm: rng() * 5, stride: 0.55, legAmp: 0.5, sideS: rng() < 0.5 ? -1 : 1 });
       }
-      C.flyers('hawk', wheeler, 1, { orbit: { x: c.x, z: c.z, r: 55, y: c.h + 45, spread: 5, dy: 4 }, mode: 'hover', call: 'hawk', callEvery: 40 });
+      if (!C.noBirds) C.flyers('hawk', wheeler, 1, { orbit: { x: c.x, z: c.z, r: 55, y: c.h + 45, spread: 5, dy: 4 }, mode: 'hover', call: 'hawk', callEvery: 40 });
     }
     yield 'L1268';
     C.butterflies(S.veg.length ? S.veg : up, 6);
@@ -1343,7 +1343,7 @@ const RECIPES = {
   *cays(C, S, ctx) {
     const { I, rng, world } = C, g = world.groundAt, A = ctx.anchors || {};
     const L = A.lighthouse;
-    if (L) {
+    if (L && !C.noBirds) {
       const cand = [];
       for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU + 0.2; cand.push({ x: L.x + Math.sin(a) * 1.85, z: L.z + Math.cos(a) * 1.85, y0: L.y + 30, min: L.y + 8, yaw: a }); }
       const cx = L.x + 8.5, cz = L.z + 2;
@@ -1354,13 +1354,13 @@ const RECIPES = {
     }
     const bar = A.bar;
     const edge = bar ? { x: bar.x + Math.sin(bar.rot ?? 0) * (bar.halfWidth + 25), z: bar.z + Math.cos(bar.rot ?? 0) * (bar.halfWidth + 25) } : { x: I.x, z: I.z + I.r * 0.6 };
-    C.flyers('pelican', diver, 3, { orbit: { x: edge.x, z: edge.z, r: 70, y: 9, spread: 2, dy: 2 }, every: 12, float: true, shy: 7 });
+    if (!C.noBirds) C.flyers('pelican', diver, 3, { orbit: { x: edge.x, z: edge.z, r: 70, y: 9, spread: 2, dy: 2 }, every: 12, float: true, shy: 7 });
     yield 'L1286';
     C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 16, 5), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
     C.crawlers('crab', ['ghost'], pickSpread(rng, S.beach, 8, 8), { scale: [0.085, 0.12], speed: 1.3, shy: 4, hide: 'hole', noct: 0.5, range: 9, stride: 0.9 });
     yield 'L1289';
     // shorebirds running at the waterline
-    for (const c of pickSpread(rng, S.wet, 3, 60)) {
+    if (!C.noBirds) for (const c of pickSpread(rng, S.wet, 3, 60)) {
       const F2 = { x: c.x, z: c.z, spots: S.wet, t: 20, gen: 0, alarm: 0 };
       C.flocks.push(F2);
       for (let i = 0; i < 9; i++) {
@@ -1384,7 +1384,7 @@ const RECIPES = {
     yield 'L1317';
     // cormorants drying their wings on the high rocks
     const high = S.rocks.filter((r) => r.top > 1.2).map((r) => ({ x: r.x, y: r.top, z: r.z })).concat(S.rock.concat(S.grass).filter((p) => p.h > 2 && p.h < 9 && p.sl < 0.6).map((p) => ({ x: p.x, y: p.h, z: p.z, yaw: Math.atan2(p.dx, p.dz) })));
-    C.perchers('cormorant', high, 8, { orbit: { x: I.x, z: I.z, r: I.r * 0.9, y: 5, dy: 1.5 }, shy: 9, restless: 1 / 100, style: 'dry', gap: 2.5 });
+    if (!C.noBirds) C.perchers('cormorant', high, 8, { orbit: { x: I.x, z: I.z, r: I.r * 0.9, y: 5, dy: 1.5 }, shy: 9, restless: 1 / 100, style: 'dry', gap: 2.5 });
     // B's static seals (islands/kelprock.js) are replaced one for one, at the same spots, by these live ones while the
     // colony is here, so there is only ever one set of seals on the rock
     for (const nm of ['isle-seals', 'isle-seal-heads']) { const o = ctx.res?.group?.getObjectByName(nm); if (o) { C.hidden.push(o); o.visible = false; } }
@@ -1393,11 +1393,11 @@ const RECIPES = {
     const { I, rng, world } = C, g = world.groundAt, A = ctx.anchors || {};
     const wd = CLIMATE.prevailingDir, wx = Math.sin(wd), wz = Math.cos(wd);
     // albatross soaring the windward side
-    C.flyers('albatross', wheeler, 4, { orbit: { x: I.x + wx * I.r * 1.2, z: I.z + wz * I.r * 1.2, r: 160, y: 9, spread: 3, dy: 7 }, mode: 'soar' });
+    if (!C.noBirds) C.flyers('albatross', wheeler, 4, { orbit: { x: I.x + wx * I.r * 1.2, z: I.z + wz * I.r * 1.2, r: 160, y: 9, spread: 3, dy: 7 }, mode: 'soar' });
     // skuas on the moor near the skeleton
     const sk = A.skeleton || { x: I.x, z: I.z, heading: 0 };
     const moor = S.grass.filter((p) => { const d = hyp(p.x - sk.x, p.z - sk.z); return d < 90 && d > 18 && p.sl < 0.4 && C.clear(p.x, p.z, 0.6); }).map((p) => ({ x: p.x, y: p.h, z: p.z }));   // near the skeleton, not under its bones
-    C.perchers('skua', moor, 3, { orbit: { x: sk.x, z: sk.z, r: 40, y: 12, dy: 4 }, shy: 10, restless: 1 / 50, call: 'skua', callEvery: 30, gap: 8 });
+    if (!C.noBirds) C.perchers('skua', moor, 3, { orbit: { x: sk.x, z: sk.z, r: 40, y: 12, dy: 4 }, shy: 10, restless: 1 / 50, call: 'skua', callEvery: 30, gap: 8 });
     yield 'L1333';
     // crabs on the bones (raycast onto the skeleton), dropping to the sand and running when you come near
     const fu = [Math.sin(sk.heading || 0), Math.cos(sk.heading || 0)], fw = [fu[1], -fu[0]], cand = [];
@@ -1471,6 +1471,8 @@ function createSound() {
     node.connect(master); CALLS[kind](out, now + 0.02);
     setTimeout(() => { try { node.disconnect(); out.disconnect(); } catch (e) { /* already gone */ } }, 3000);
   };
+  /** birds.js adds its species' calls: define(kind, (out, t) => { S.voice(out, t, {...}) }). */
+  S.define = (kind, fn) => { CALLS[kind] = fn; }; S.voice = (out, t0, o) => voice(out, t0, o);
   S.update = (underwater) => { if (!S.ready) return; S.muffle = underwater ? 0.15 : 1; master.gain.setTargetAtTime(S.volume, ctx.currentTime, 0.3); };
   S.dispose = () => { window.removeEventListener('pointerdown', wake); window.removeEventListener('keydown', wake); try { ctx && ctx.close(); } catch (e) { /* closed */ } };
   return S;
@@ -1494,6 +1496,7 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
   let canvas = null;
   const colonies = new Map();
   let job = null;
+  let birdHook = null;   // birds.js (setBirds): it places every island's birds; the legacy bird lines in RECIPES are skipped
   const frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _s = new THREE.Sphere();
   const lastP = { x: 0, z: 0, ok: false }, waitSince = {};
   const stats = { colonies: [], agents: 0, drawn: 0, tris: 0, drawCalls: 0, lastBuildMs: 0, maxStepMs: 0, perKit: {}, slow: [] };
@@ -1520,8 +1523,10 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
       S[k] = out;
     }
     const rec = recOf(I.id);
-    const recipe = RECIPES[I.kind];
-    if (recipe) yield* recipe(C, S, { pace, res, anchors: res?.anchors || {}, landmarks: rec?.landmarks || res?.landmarks || [] });
+    const recipe = RECIPES[I.kind], rctx = { pace, res, anchors: res?.anchors || {}, landmarks: rec?.landmarks || res?.landmarks || [] };
+    C.noBirds = !!birdHook;
+    if (recipe) yield* recipe(C, S, rctx);
+    if (birdHook) { try { C.birds = yield* birdHook.island(I, S, { ...rctx, C, world }); } catch (e) { console.warn(`Birds for ${I.id} failed (${e.message})`); C.birds = null; } }
     C.ready = true; C.buildMs = performance.now() - t0; C.survey = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v.length]));
     return C;
   }
@@ -1544,6 +1549,7 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     const C = colonies.get(id); if (!C) return;
     for (const o of C.hidden) o.visible = true;
     for (const a of C.agents) if (a.perch) a.perch.occ = null;
+    if (C.birds && birdHook) birdHook.drop(C.birds);
     colonies.delete(id);
   }
   // When B's detail for an island arrives after the colony was placed without it, place it again with the props.
@@ -1626,6 +1632,8 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     },
     /** Re-run the survey for every island near the player (after a teleport in tests, for example). */
     reset() { for (const id of [...colonies.keys()]) drop(id); job = null; },
+    /** birds.js takes over every bird: hook = { island(I, S, ctx) generator -> colony, drop(colony) }. Islands are placed again. */
+    setBirds(hook) { for (const id of [...colonies.keys()]) drop(id); job = null; birdHook = hook || null; },
     dispose() {
       for (const id of [...colonies.keys()]) drop(id);
       for (const k in kits) kits[k].dispose();
@@ -1634,3 +1642,6 @@ export function createIslandLife({ scene, world, camera, state = null, ocean = n
     _colonies: colonies, _kits: kits, _E: E,
   };
 }
+
+// Shared with birds.js (it builds its own bird kits from these and places birds through setBirds).
+export { Body, M, segM, quad, sph, cyl, cone, mulberry, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, writeBasis, PAL_SLOTS };

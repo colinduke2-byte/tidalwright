@@ -1,0 +1,65 @@
+== eloop index.html
+["after new game paused",false,25]
+["catch","snapper","bag"]
+["catch","sardine","bag"]
+["catch","tuna","bag"]
+["market open",true]
+["after sell",226,0]
+["buy rod","{\"ok\":true}",106,34]
+["bed enabled at 21:00",true]
+["after sleep","Day 2, 06:00",true]
+["save money/day/upgrades",106,2,"{\"rod\":1,\"spear\":0,\"fins\":0,\"sails\":0,\"hold\":0,\"bag\":0}"]
+no console errors
+== eloop index-yard.html
+["after new game paused",false,25]
+["catch","snapper","bag"]
+["catch","sardine","bag"]
+["catch","tuna","bag"]
+["market open",true]
+["after sell",226,0]
+["buy rod","{\"ok\":true}",106,34]
+["bed enabled at 21:00",true]
+["after sleep","Day 2, 06:00",true]
+["save money/day/upgrades",106,2,"{\"rod\":1,\"spear\":0,\"fins\":0,\"sails\":0,\"hold\":0,\"bag\":0}"]
+no console errors
+== coop-main
+   ],
+   "pm": "helm",
+   "seat": "helm",
+   "boat": [
+    8.04,
+    -90.8,
+    1.15
+   ],
+   "remote": 1
+  }
+ ],
+ [
+  "guest steered: host heading change",
+  1.896,
+  "guest view diff",
+  0.016
+ ],
+ [
+  "guest toast",
+  [
+   "Ana caught a 41 kg Bluefin tuna"
+  ]
+ ],
+ [
+  "after host left guest",
+  {
+   "mode": "solo",
+   "peers": [],
+   "pm": "helm",
+   "seat": "helm",
+   "boat": [
+    17.41,
+    -107.03,
+    3.064
+   ],
+   "remote": 0
+  }
+ ]
+]
+no console errors

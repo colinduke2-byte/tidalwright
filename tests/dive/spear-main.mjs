@@ -5,6 +5,8 @@ const h = await open('index.html', 'play=1&hour=11&mute=1');
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 await h.ev(() => { __tw.noRender = true; __tw.cam.debug.forceFallback(); });
+// (agent Y) shots now roll for whether the fish holds and whether it jinks: fix the dice so this test checks the controls, not luck
+await h.ev(() => { if (__tw.player.spearKit) __tw.player.spearKit.rng = () => 0.5; });
 await h.page.mouse.move(640, 300); await h.page.mouse.down(); await h.page.mouse.up(); await h.adv(0.2);   // one throwaway click
 const R = await h.ev(() => ({ x: __tw.world.reef.x, z: __tw.world.reef.z }));
 await h.go(R.x, -3, R.z - 6, 0, 0.2, 3);

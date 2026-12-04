@@ -2,7 +2,7 @@
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
-import { buildBoatModel, shapeSail, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF } from './ship.js';
 
 const TAU = Math.PI * 2;
@@ -22,6 +22,7 @@ export const LOOK = {
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
   bioCol: { value: new THREE.Color('#5cffd8') },
   bioPts: { value: [new THREE.Vector4(), new THREE.Vector4()] },   // (x, z, radius, strength): the boat and a swimmer
+  keyK: { value: 1 },                                   // key light strength 0..1 (sky.js: 0 while sun and moon swap): glitter path, lit crests
   sailGlow: { value: 0.62 },                            // how self-lit the sail cloth is (low at night)
   spray: new THREE.Color(PALETTE.foam),                 // bow spray colour (the spray material uses this Color)
 };
@@ -115,6 +116,12 @@ const WAVE_GLSL = /* glsl */`
   uniform float uT;
   uniform vec4 uRogueA;      // rogue wave: start x, start z, dir.x, dir.z
   uniform vec4 uRogueB;      // start time, speed, amplitude (0 = none), life
+  #ifdef TW_ZONE_TINT
+  uniform int uWaveN;        // waves in use: the storm swells (last in the list, amplitude 0 in fair weather) are skipped until they build
+  #define TW_WAVE_END if (i >= uWaveN) break;
+  #else
+  #define TW_WAVE_END
+  #endif
 `;
 
 const WATER_VERT = /* glsl */`
@@ -123,11 +130,21 @@ const WATER_VERT = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;       // rogue wave: height 0..1, slope x, slope z
+  #ifdef TW_ZONE_TINT
+  uniform sampler2D uZoneS, uZoneM, uZoneD;   // colour multipliers by sea zone over the whole world (setZoneTint)
+  uniform vec3 uZoneRect;                     // centre x, centre z, 1 / size
+  varying vec3 vTintS, vTintM, vTintD;
+  #endif
   void main() {
     vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
     vec2 p0 = wp.xz;
+    #ifdef TW_ZONE_TINT
+    vec2 zuv = (p0 + vec2(sin(p0.y * 0.0043), sin(p0.x * 0.0037)) * 70.0 - uZoneRect.xy) * uZoneRect.z + 0.5;   // a slow wobble so zone edges are not ruler-drawn circles
+    vTintS = texture2D(uZoneS, zuv).rgb; vTintM = texture2D(uZoneM, zuv).rgb; vTintD = texture2D(uZoneD, zuv).rgb;
+    #endif
     float dist = length(p0 - uFocus.xz);
     for (int i = 0; i < NW; i++) {
+      TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
       // Short waves fade out of the geometry where the grid gets coarse (shading keeps them).
       float fade = 1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832);
@@ -163,10 +180,16 @@ const WATER_FRAG = /* glsl */`
   ${NOISE_GLSL}
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
+  uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
+  uniform float uWind, uKeyK;        // wind strength (1 = the fair 7 m/s breeze); key light strength 0..1 (0 where sun and moon swap)
+  uniform vec3 uCaustic;             // caustic light colour times strength (shared with the seabed)
+  uniform sampler2D uNoiseTex;       // tiling smooth noise: r, g two noises; b, a the slope of r (mipmapped, so it calms with distance)
   uniform sampler2D uDepthTex;
   uniform vec3 uDepthRect;   // centre x, centre z, size (0 = no depth data yet)
   uniform sampler2D uDepthTex2;
   uniform vec3 uDepthRect2;  // the coarse far map, used outside the near one
+  uniform sampler2D uDepthSoft;   // the far map again, blurred about 150 m wide: what the water is coloured by
+  float depthDecode(float v) { return v * v * 82.0 - 2.0; }   // matches DEPTH_RANGE in the baker
   uniform vec2 uWindDir;
   uniform vec3 uGlint, uSkyCol, uFogCol, uBioCol;
   uniform float uSkyK, uFogNear, uFogFar, uStars, uBio;
@@ -176,10 +199,25 @@ const WATER_FRAG = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;
+  #ifdef TW_ZONE_TINT
+  varying vec3 vTintS, vTintM, vTintD;
+  #endif
   void main() {
     vec2 p = vP0;
+    // Water colours, tinted by the sea zone under this very pixel (kelp green, trench blue...), so zones fade into each other in space.
+    #ifdef TW_ZONE_TINT
+    vec3 cShallow = uShallow * vTintS, cMid = uMid * vTintM, cDeep = uDeep * vTintD;
+    #else
+    vec3 cShallow = uShallow, cMid = uMid, cDeep = uDeep;
+    #endif
+    vec3 toCam = cameraPosition - vWorld;
+    float camDist = length(toCam);
+    vec3 V = toCam / camDist;
+    float nearK = 1.0 - smoothstep(70.0, 260.0, camDist);
+
     float jxx = 1.0, jzz = 1.0, jxz = 0.0, sx = 0.0, sz = 0.0, h = 0.0;
     for (int i = 0; i < NW; i++) {
+      TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
       float f = a.z * dot(a.xy, p) - b.x * uT, s = sin(f), c = cos(f), q = a.z * b.y * s;
       jxx -= a.x * a.x * q; jzz -= a.y * a.y * q; jxz -= a.x * a.y * q;
@@ -189,57 +227,127 @@ const WATER_FRAG = /* glsl */`
 
     // Fragment-only ripples: cat's-paw detail that gives the toon bands and glints something to bite on.
     float n1 = twNoise(p * 0.11 + uWindDir * uT * 0.35), n2 = twNoise(p * 0.9 - uWindDir * uT * 0.5);
-    float gust = smoothstep(0.25, 0.75, twNoise(p * 0.018 - uWindDir * uT * 0.12));
+    float gustN = twNoise(p * 0.018 - uWindDir * uT * 0.12);
+    float gust = smoothstep(0.25, 0.75, gustN);
+    // Light airs leave glassy patches between the cat's-paws; from a fair breeze up the whole sea is ruffled.
+    float glassy = (1.0 - smoothstep(0.35, 0.85, uWind)) * (1.0 - smoothstep(0.34, 0.58, gustN + (n1 - 0.5) * 0.45));
+    float ruffle = (0.5 + 0.8 * gust) * uChop * (1.0 - 0.88 * glassy);
+    float ruffleK = 0.3 + 0.7 * smoothstep(0.35, 0.85, uWind) - 0.3 * glassy;   // sparkles need ripples (1 from a fair breeze up)
     vec2 w1 = uWindDir, w2 = vec2(uWindDir.x * 0.6 - uWindDir.y * 0.8, uWindDir.y * 0.6 + uWindDir.x * 0.8);
     vec2 w3 = vec2(uWindDir.x * 0.75 + uWindDir.y * 0.66, uWindDir.y * 0.75 - uWindDir.x * 0.66);
     vec2 rip = w1 * cos(dot(w1, p) * 2.1 - uT * 2.6 + n1 * 5.0) + w2 * cos(dot(w2, p) * 3.3 - uT * 3.4 + n1 * 7.0) * 0.7
              + w3 * cos(dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0) * 1.2;
-    rip *= 0.02 * (0.5 + 0.8 * gust) * uChop;
+    rip *= 0.02 * ruffle;
     sx += vRogue.y; sz += vRogue.z;
     vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
+    // Capillary detail (the scrolling noise texture's slope). Only the reflections and the glitter read it: the toon
+    // bands stay clean.
+    vec4 d1 = texture2D(uNoiseTex, p * 0.071 + uWindDir * (uT * 0.034));
+    vec2 det = (d1.ba - 0.5) * (0.24 * ruffle);
+    vec3 Nd = normalize(vec3(-(sx + rip.x) - det.x, 1.0, -(sz + rip.y) - det.y));
 
-    // Shallows from the baked depth map.
-    float depth = 30.0;
+    // Depth of the seabed from the baked maps (near map inside the far one; open sea beyond both).
+    float depth = 60.0, fine = 0.0, soft = 60.0, steep = 0.0;
     if (uDepthRect2.z > 0.0) {
       vec2 uv2 = (vWorld.xz - uDepthRect2.xy) / uDepthRect2.z + 0.5;
       vec2 e2 = abs(uv2 - 0.5);
-      depth = mix(30.0, texture2D(uDepthTex2, uv2).r * 18.0 - 2.0, 1.0 - smoothstep(0.44, 0.5, max(e2.x, e2.y)));
+      float in2 = 1.0 - smoothstep(0.30, 0.5, max(e2.x, e2.y));
+      depth = mix(60.0, depthDecode(texture2D(uDepthTex2, uv2).r), in2);
+      vec4 sv = texture2D(uDepthSoft, uv2);
+      soft = mix(60.0, depthDecode(sv.r), in2); steep = sv.g * in2;
     }
     if (uDepthRect.z > 0.0) {
       vec2 uv = (vWorld.xz - uDepthRect.xy) / uDepthRect.z + 0.5;
       vec2 e = abs(uv - 0.5);
-      float inside = 1.0 - smoothstep(0.44, 0.5, max(e.x, e.y));
-      depth = mix(depth, texture2D(uDepthTex, uv).r * 18.0 - 2.0, inside);
+      float inside = 1.0 - smoothstep(0.32, 0.5, max(e.x, e.y));   // wide seam into the coarse map
+      depth = mix(depth, depthDecode(texture2D(uDepthTex, uv).r), inside);
+      fine = inside;
     }
-    float shallow = 1.0 - smoothstep(0.0, 8.0, depth);
+    // Colour by depth over a wide, eased range so shallows fade into blue water instead of ending at a line.
+    // The colour follows a blurred depth, so a shelf that ends in a cliff (the flats, a sandbar, a reef wall) still
+    // fades over a wide band, and where the true seabed differs much from it the water thickens to veil the step.
+    float dC = mix(depth, soft, 0.8), step_ = abs(soft - depth);
+    float shallow = 1.0 - smoothstep(0.0, 16.0, dC);
+    shallow *= shallow * (2.0 - shallow);
+    float deepK = smoothstep(14.0, 70.0, dC);
+    // The water really standing over the seabed here: the waterline rides the swell up and down the beach (inside the
+    // near map; the far one is too coarse for that).
+    float thick = depth + vWorld.y * fine;
+    float wet = step(-1.5, depth);            // not under the land
 
-    // Toon bands from the slope facing the sun.
+    // Toon bands from the slope facing the sun. Their edges widen with the pixel footprint, so far water settles to its
+    // mean colour instead of shimmering stripes.
     float tilt = dot(N.xz, normalize(uSun.xz));
-    float b1 = smoothstep(0.030, 0.042, tilt), b2 = smoothstep(0.085, 0.100, tilt), bd = smoothstep(0.035, 0.050, -tilt);
-    vec3 col = mix(uMid, uShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
-    col = mix(col, mix(uShallow, uFoam, 0.18), b1 * 0.55);   // highlight bands take the time-of-day foam colour (white by day)
-    col = mix(col, mix(uShallow, uFoam, 0.50), b2 * 0.65);
-    col = mix(col, mix(uDeep, uMid, 0.45), bd * 0.5);
-    float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12;
+    float tw_ = fwidth(tilt) * 0.7;
+    float b1 = smoothstep(0.030 - tw_, 0.042 + tw_, tilt), b2 = smoothstep(0.085 - tw_, 0.100 + tw_, tilt), bd = smoothstep(0.035 - tw_, 0.050 + tw_, -tilt);
+    vec3 col = mix(cMid, cShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
+    col = mix(col, mix(cMid, cDeep, 0.35), deepK * 0.45);
+    col = mix(col, mix(cShallow, uFoam, 0.18), b1 * 0.55);   // highlight bands take the time-of-day foam colour (white by day)
+    col = mix(col, mix(cShallow, uFoam, 0.50), b2 * 0.65);
+    col = mix(col, mix(cDeep, cMid, 0.45), bd * 0.5);
+    float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
+      + max(smoothstep(3.0, 16.0, step_) * 0.30, smoothstep(0.02, 0.14, steep) * smoothstep(3.0, 9.0, dC) * 0.45);
+
+    if (uWarm > 0.0) {   // ash and warm water: an ochre-green cast, and the seabed lost in the cloud
+      col = mix(col, col * vec3(1.25, 1.02, 0.62) + vec3(0.07, 0.05, 0.01), uWarm * 0.6);
+      alpha = mix(alpha, 0.9, uWarm * 0.8);
+    }
+    // Light through the crests: looking toward the sun (or moon), the thin top of a wave's shaded face glows green-blue.
+    float clear = (1.0 - uMurk) * uKeyK;
+    vec2 sunH = normalize(uSun.xz);
+    float back = max(dot(-V.xz, sunH), 0.0) * (1.2 - uSun.y);
+    float sss = back * smoothstep(0.0, 0.09, -tilt) * smoothstep(0.0, 0.22, pinch + h * 0.15) * clear;
+    col = mix(col, mix(cShallow, uGlint, 0.30) * 1.15, smoothstep(0.10, 0.16, sss) * 0.26 + smoothstep(0.32, 0.40, sss) * 0.30);
+
+    // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
+    float cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
+    if (cz > 0.003) {
+      vec2 cp = p * 0.036 + rip * 0.5;
+      float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, cp * 1.31 + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
+      float r1 = 1.0 - abs(2.0 * ca - 1.0), r2 = 1.0 - abs(2.0 * cb - 1.0);
+      col += uCaustic * ((smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz * 0.14);
+    }
 
     // Stylised sun glint: hard-edged sparkles in a patch between the view reflection and the sun.
-    vec3 V = normalize(cameraPosition - vWorld);
     vec3 L = normalize(mix(reflect(-V, vec3(0.0, 1.0, 0.0)), uSun, 0.3));
     float lobe = pow(max(dot(N, normalize(V + L)), 0.0), 500.0);
     float tw = twNoise(p * 2.3 + uWindDir * uT * 0.8) * twNoise(p * 3.9 - uT * 0.6);
-    float glint = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe));
+    float glint = smoothstep(0.49, 0.52, tw * (0.5 + 0.7 * lobe * ruffleK));
+    // The glitter path: the true mirror of the sun or moon in the ripples, a road of sparkles that grows long when the
+    // light is low, with a soft sheen under it.
+    float sp = max(dot(Nd, normalize(V + uSun)), 0.0);
+    float lowSun = 1.0 - smoothstep(0.30, 0.80, uSun.y);
+    float sp2 = sp * sp; sp2 *= sp2; sp2 *= sp2; sp2 *= sp2; sp2 *= sp2;           // sp^32
+    float sheen = sp2 * sp2 * (0.35 + 0.65 * lowSun) * clear;                       // sp^64
+    float road = sp2 * sp2; road *= road * (0.30 + 0.70 * lowSun) * clear;          // sp^128
+    float roadT = 0.75 - 0.45 * road;
+    glint = max(glint, smoothstep(roadT, roadT + 0.03, tw));
 
-    // Crest foam, in two bands, broken up by noise.
+    // Crest foam, in two bands, broken up by noise. Whitecaps follow the wind: none in light airs, the fair breeze's
+    // scattered horses, many in a blow.
     float fn = n2 * 0.6 + twNoise(p * 2.6 + uT * 0.15) * 0.4;
-    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap;
+    float capW = uWind < 1.0 ? (uWind - 1.0) * 0.26 : min((uWind - 1.0) * 0.05, 0.06);
+    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW;
     float foam = smoothstep(0.33, 0.345, crest);
     float lace = smoothstep(0.285, 0.3, crest) * 0.4;
+    // Wind streaks: in a strong wind the foam is blown into long thin lines down the wind, more of them as it rises to a gale.
+    float sk = smoothstep(1.3, 2.1, uWind);
+    if (sk > 0.0) {
+      vec2 q = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
+      float qx = (q.x + 0.5 * sin(q.y * 0.07 + n1 * 6.0) + (d1.r - 0.5) * 0.6) * 0.26;  // lanes 4 m wide; the lines wander
+      float lh = twHash(vec2(floor(qx), 7.3));
+      float run = texture2D(uNoiseTex, vec2(lh * 13.7, q.y * 0.0022 - uT * 0.006 + lh)).g;   // some lanes carry foam, in stretches about 14 m long
+      float lw = max(0.022, fwidth(qx));
+      float line = (1.0 - smoothstep(lw, lw * 2.0, abs(fract(qx) - 0.2 - 0.6 * lh))) * min(1.0, 0.045 / lw);
+      lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.2 + 0.3 * sk));
+    }
+    float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
-    col = mix(col, uDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
+    col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
     foam = max(foam, smoothstep(0.82, 0.88, vRogue.x + (fn - 0.5) * 0.22));
     lace = max(lace, smoothstep(0.5, 0.62, vRogue.x * (0.55 + 0.6 * n2)) * 0.5);
     if (uRain > 0.0) {   // rain rings, near the camera only
-      float rk = uRain * (1.0 - smoothstep(22.0, 60.0, length(cameraPosition - vWorld)));
+      float rk = uRain * (1.0 - smoothstep(22.0, 60.0, camDist));
       if (rk > 0.0) {
         float ring = 0.0;
         for (int i = 0; i < 2; i++) {
@@ -252,25 +360,34 @@ const WATER_FRAG = /* glsl */`
       }
     }
 
-    // Shoreline: lines of foam rolling in, plus a solid lip right at the edge.
+    // Shoreline: lines of foam rolling in over the shelf, a foam lip that washes up and back with the swell, lace
+    // left on the thin water behind it, and that thin sheet lying clear and dark on the wet sand.
     float sh = 1.0 - smoothstep(0.3, 3.2, depth);
     float roll = sin(depth * 2.4 + uT * 1.2 + n1 * 5.0) * 0.5 + 0.5;
-    float shore = smoothstep(0.62, 0.7, roll + (fn - 0.5) * 0.5) * sh * step(-1.5, depth);
-    shore = max(shore, (1.0 - smoothstep(0.12, 0.22, depth + (fn - 0.5) * 0.25)) * step(-1.5, depth));
-    lace = max(lace, (1.0 - smoothstep(0.4, 0.55, depth + (fn - 0.5) * 0.4)) * step(-1.5, depth) * 0.45);
+    float shore = smoothstep(0.62, 0.7, roll + (fn - 0.5) * 0.5) * sh * wet;
+    shore = max(shore, (1.0 - smoothstep(0.10, 0.20, thick + (fn - 0.5) * 0.25)) * wet);
+    lace = max(lace, (1.0 - smoothstep(0.38, 0.62, thick + (fn - 0.5) * 0.45)) * wet * 0.45);
+    float film = (1.0 - smoothstep(0.05, 0.55, thick)) * wet;
+    col = mix(col, mix(cDeep, cMid, 0.3), film * 0.45);
+    alpha = mix(alpha, 0.2, film);
     foam = max(foam, shore);
 
     alpha = mix(alpha, 0.93, uMurk);
     alpha *= mix(1.0, 0.2, uDive);
 
-    // Sky reflection at grazing angles (dawn, dusk and night colour the sea).
-    vec3 R = reflect(-V, N);
-    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    col = mix(col, uSkyCol, clamp(uSkyK * (0.45 + 1.5 * fres), 0.0, 0.8));
+    // Sky reflection: fresnel by day (far water pales toward the horizon, glassy patches mirror the sky), and the
+    // dawn, dusk and night sky colouring the whole sea.
+    vec3 R = reflect(-V, Nd);
+    float ndv = max(dot(Nd, V), 0.0);
+    float fres = pow(1.0 - ndv, 3.0);
+    vec3 skyRef = mix(uFogCol, uSkyCol, smoothstep(0.0, 0.5, R.y));
+    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres), 0.0, 0.85);
+    col = mix(col, mix(skyRef, uSkyCol, clamp(uSkyK * 6.0, 0.0, 1.0)), skyAmt);
+    col += uGlint * (sheen * 0.16);
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
     if (uStars > 0.0 && R.y > 0.05) {
-      vec2 sp = R.xz / R.y * 34.0, cell = floor(sp);
-      float hs = twHash(cell), star = step(0.975, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sp) - 0.5)));
+      vec2 sq = R.xz / R.y * 34.0, cell = floor(sq);
+      float hs = twHash(cell), star = step(0.975, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
       col += vec3(0.85, 0.9, 1.0) * star * uStars * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7);
     }
 
@@ -293,10 +410,11 @@ const WATER_FRAG = /* glsl */`
     col += lampAdd;
     alpha = max(alpha, clamp(dot(lampAdd, vec3(0.4)), 0.0, 0.85));
 
-    // Bioluminescence: sparkles stirred up around the moving boat and swimmers, and a faint glow in the shore break.
+    // Bioluminescence: sparkles stirred up around the moving boat and swimmers, a glow in the shore break, and
+    // sparks where the whitecaps break.
     if (uBio > 0.0) {
       float spk = smoothstep(0.30, 0.42, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));
-      float bio = shore * 0.25 * (0.4 + spk);
+      float bio = shore * 0.25 * (0.4 + spk) + breaking * (0.10 + 0.8 * spk) * 0.55;
       for (int i = 0; i < 2; i++) {
         vec4 B = uBioPts[i];
         if (B.w <= 0.0) continue;
@@ -309,7 +427,7 @@ const WATER_FRAG = /* glsl */`
     }
 
     // Distance haze, matching scene.fog.
-    float fogK = smoothstep(uFogNear, uFogFar, length(cameraPosition - vWorld));
+    float fogK = smoothstep(uFogNear, uFogFar, camDist);
     col = mix(col, uFogCol, fogK);
     alpha = mix(alpha, 1.0, fogK);
     gl_FragColor = vec4(col, alpha);
@@ -408,11 +526,46 @@ function buildWaterSkirt() {
 }
 
 // Depth map: world.groundAt baked into a small texture around the boat, refreshed a few rows per frame.
+const DEPTH_RANGE = 82;   // depth map covers -2 .. 80 m; the shader decodes with depthDecode
 const DEPTH_N0 = 192, DEPTH_CELL0 = 3, DEPTH_REBAKE0 = 60, DEPTH_ROWS0 = 12;
 // Far depth map (Phase 3 world): 24 m cells over 4.6 km so distant islands get their shallows and surf too.
 const FAR_N = 192, FAR_CELL = 24, FAR_REBAKE = 600, FAR_ROWS = 6;
-function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, DEPTH_REBAKE = DEPTH_REBAKE0, DEPTH_ROWS = DEPTH_ROWS0, key = '') {
+function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, DEPTH_REBAKE = DEPTH_REBAKE0, DEPTH_ROWS = DEPTH_ROWS0, key = '', softKey = '') {
   const DEPTH_SIZE = DEPTH_N * DEPTH_CELL;
+  // Optional soft copy (softKey): the same map at a quarter of the resolution and blurred, about 150 m wide (r), and
+  // how much of the seabed around is cliff (g: the share of cells steeper than about 1 in 2, blurred the same way). The
+  // shader colours the water by the soft depth, so a shelf that ends in a cliff still fades into deep water over a wide
+  // band, and thickens the water over the cliff itself.
+  const SN = DEPTH_N / 4, softA = softKey ? new Float32Array(SN * SN) : null, softD = softKey ? new Float32Array(SN * SN) : null;
+  const metres = softKey ? new Float32Array(256) : null;
+  if (softKey) for (let v = 0; v < 256; v++) metres[v] = (v / 255) * (v / 255) * DEPTH_RANGE - 2;
+  const blur3 = (A, i, j) => {   // 3 x 3 binomial
+    const i0 = Math.max(0, i - 1), i1 = Math.min(SN - 1, i + 1), j0 = Math.max(0, j - 1) * SN, j1 = Math.min(SN - 1, j + 1) * SN, jc = j * SN;
+    return (A[j0 + i0] + A[j0 + i1] + A[j1 + i0] + A[j1 + i1] + 2 * (A[j0 + i] + A[j1 + i] + A[jc + i0] + A[jc + i1]) + 4 * A[jc + i]) / 16;
+  };
+  const softB = softKey ? new Uint8Array(SN * SN * 4).fill(255) : null;
+  let softTex = null;
+  if (softKey) {
+    softB.fill(0); for (let i = 0; i < SN * SN; i++) softB[i * 4] = 255;
+    softTex = new THREE.DataTexture(softB, SN, SN, THREE.RGBAFormat);
+    softTex.minFilter = softTex.magFilter = THREE.LinearFilter; softTex.needsUpdate = true;
+    uniforms[softKey].value = softTex;
+  }
+  const bakeSoft = (src) => {
+    const N = DEPTH_N;
+    for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) {   // 4 x 4 box: mean depth (as encoded), share of cliff cells
+      let a = 0, c = 0;
+      for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) {
+        const x = i * 4 + u, y = j * 4 + v, x0 = Math.max(0, x - 1), x1 = Math.min(N - 1, x + 1), y0 = Math.max(0, y - 1), y1 = Math.min(N - 1, y + 1);
+        a += src[y * N + x];
+        const gx = (metres[src[y * N + x1]] - metres[src[y * N + x0]]) / ((x1 - x0) * DEPTH_CELL), gz = (metres[src[y1 * N + x]] - metres[src[y0 * N + x]]) / ((y1 - y0) * DEPTH_CELL);
+        c += sstep(0.25, 0.7, Math.hypot(gx, gz));
+      }
+      softA[j * SN + i] = a / 16; softD[j * SN + i] = c / 16;
+    }
+    for (let j = 0, o = 0; j < SN; j++) for (let i = 0; i < SN; i++, o += 4) { softB[o] = blur3(softA, i, j); softB[o + 1] = clamp(blur3(softD, i, j), 0, 1) * 255; }
+    softTex.needsUpdate = true;
+  };
   const tex = new THREE.DataTexture(new Uint8Array(DEPTH_N * DEPTH_N).fill(255), DEPTH_N, DEPTH_N, THREE.RedFormat);
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   uniforms['uDepthTex' + key].value = tex;
@@ -423,11 +576,12 @@ function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, 
       const z = nz + (row + 0.5 - DEPTH_N / 2) * DEPTH_CELL;
       for (let i = 0; i < DEPTH_N; i++) {
         const d = -world.groundAt(nx + (i + 0.5 - DEPTH_N / 2) * DEPTH_CELL, z);
-        back[row * DEPTH_N + i] = clamp((d + 2) / 18, 0, 1) * 255;
+        back[row * DEPTH_N + i] = Math.sqrt(clamp((d + 2) / DEPTH_RANGE, 0, 1)) * 255;   // sqrt: fine near the shore, reaches 80 m
       }
     }
     if (row >= DEPTH_N) {   // finished: publish
       tex.image.data.set(back); tex.needsUpdate = true;
+      if (softTex) bakeSoft(back);
       cx = nx; cz = nz; row = -1; baked = true;
       uniforms['uDepthRect' + key].value.set(cx, cz, DEPTH_SIZE);
     }
@@ -445,6 +599,54 @@ function createDepthMap(uniforms, DEPTH_N = DEPTH_N0, DEPTH_CELL = DEPTH_CELL0, 
   };
 }
 
+// Tiling smooth noise for the surface shader (256 px, 32 cells): r, g = two value noises, b, a = the slope of r.
+// Mipmapped, so everything read from it settles down with distance instead of shimmering.
+function makeNoiseTexture() {
+  const N = 256, C = 32, S = N / C, data = new Uint8Array(N * N * 4);
+  let seed = 90210; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const lat = [0, 1].map(() => { const a = new Float32Array(C * C); for (let i = 0; i < a.length; i++) a[i] = rnd(); return a; });
+  const val = (L, x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const x0 = ((xi % C) + C) % C, x1 = (x0 + 1) % C, y0 = ((yi % C) + C) % C, y1 = (y0 + 1) % C;
+    return lerp(lerp(L[y0 * C + x0], L[y0 * C + x1], fx), lerp(L[y1 * C + x0], L[y1 * C + x1], fx), fy);
+  };
+  for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
+    const x = (i + 0.5) / S, y = (j + 0.5) / S, e = 0.5 / S;
+    data[o] = val(lat[0], x, y) * 255; data[o + 1] = val(lat[1], x, y) * 255;
+    data[o + 2] = clamp(0.5 + (val(lat[0], x + e, y) - val(lat[0], x - e, y)) * S * 0.33, 0, 1) * 255;
+    data[o + 3] = clamp(0.5 + (val(lat[0], x, y + e) - val(lat[0], x, y - e)) * S * 0.33, 0, 1) * 255;
+  }
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true; tex.needsUpdate = true;
+  return tex;
+}
+// Zone tint: colour multipliers for the shallow, mid and deep water colours over the whole world, read per vertex, so
+// each stretch of sea has its zone's colour and zones fade into each other in space. Neutral (1, 1, 1) until
+// ocean.setZoneTint(fn) bakes it; fn(x, z) returns { shallow, mid, deep } (Colors used as multipliers).
+const ZONE_N = 128, ZONE_SIZE = 17000;
+function createZoneTint(uniforms) {
+  const one = THREE.DataUtils.toHalfFloat(1);
+  const texs = ['uZoneS', 'uZoneM', 'uZoneD'].map((key) => {
+    const tex = new THREE.DataTexture(new Uint16Array(4).fill(one), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    uniforms[key] = { value: tex };
+    return tex;
+  });
+  uniforms.uZoneRect = { value: new THREE.Vector3(0, 0, 1 / ZONE_SIZE) };
+  return (fn) => {
+    const keys = ['shallow', 'mid', 'deep'], data = keys.map(() => new Uint16Array(ZONE_N * ZONE_N * 4));
+    for (let j = 0, o = 0; j < ZONE_N; j++) for (let i = 0; i < ZONE_N; i++, o += 4) {
+      const t = fn(((i + 0.5) / ZONE_N - 0.5) * ZONE_SIZE, ((j + 0.5) / ZONE_N - 0.5) * ZONE_SIZE);
+      for (let k = 0; k < 3; k++) {
+        const c = t[keys[k]], d = data[k];
+        d[o] = THREE.DataUtils.toHalfFloat(c.r); d[o + 1] = THREE.DataUtils.toHalfFloat(c.g); d[o + 2] = THREE.DataUtils.toHalfFloat(c.b); d[o + 3] = one;
+      }
+    }
+    texs.forEach((tex, k) => { tex.image = { data: data[k], width: ZONE_N, height: ZONE_N }; tex.needsUpdate = true; });
+  };
+}
+
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
   const uniforms = {
@@ -457,16 +659,19 @@ export function createOcean(scene, world = null) {
     uShallow: { value: new THREE.Color(PALETTE.shallow) }, uMid: { value: new THREE.Color(PALETTE.mid) },
     uDeep: { value: new THREE.Color(PALETTE.deep) }, uFoam: LOOK.foam,
     uDepthTex: { value: null }, uDepthRect: { value: new THREE.Vector3(0, 0, 0) },
-    uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) },
+    uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) }, uDepthSoft: { value: null },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
     uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
     uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
+    uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() },
   };
-  const depthMap = createDepthMap(uniforms), farDepth = createDepthMap(uniforms, FAR_N, FAR_CELL, FAR_REBAKE, FAR_ROWS, '2');
+  const bakeZoneTint = createZoneTint(uniforms);
+  const depthMap = createDepthMap(uniforms), farDepth = createDepthMap(uniforms, FAR_N, FAR_CELL, FAR_REBAKE, FAR_ROWS, '2', 'uDepthSoft');
   if (world) { depthMap.attach(world); farDepth.attach(world); }
   const mesh = new THREE.Mesh(buildWaterGeometry(), new THREE.ShaderMaterial({
     uniforms, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false,
+    defines: { TW_ZONE_TINT: 1 }, extensions: { derivatives: true },
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.name = 'tw-water';
   // Performance: the full grid stays on ocean.mesh (dive.js draws its underside from mesh.geometry) but is not drawn
@@ -480,6 +685,12 @@ export function createOcean(scene, world = null) {
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
     windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
     attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
+    // setZoneTint(fn): zones.js hands over its tint function, fn(x, z) -> { shallow, mid, deep } colour multipliers; the
+    // surface then takes each zone's colour where that zone is, instead of one tint for the whole sea.
+    setZoneTint: bakeZoneTint,
+    // setWarmCloudy(k): 0..1, the sea around the focus turned warm and cloudy (after an eruption). Look only; the whole
+    // visible sea takes it, so feed it a value that changes slowly with the place.
+    setWarmCloudy(k) { uniforms.uWarm.value = Number.isFinite(k) ? clamp(k, 0, 1) : 0; },
     // Weather hooks (weather.js). setWeather: wind base direction (rad, blowing TOWARD, as wind.dir) and speed (m/s; the gusts of windAt
     // stay on top), wave (1 = fair-weather swell; scales the Gerstner set on GPU and CPU alike, so the boat and swimmers
     // ride it), chop (1 = normal ripples), rain 0..1 (rain rings), cap (extra whitecaps, 0), murk 0..1 (grey, opaque
@@ -491,11 +702,13 @@ export function createOcean(scene, world = null) {
       if (Number.isFinite(o.rain)) uniforms.uRain.value = clamp(o.rain, 0, 1);
       if (Number.isFinite(o.cap)) uniforms.uCap.value = clamp(o.cap, -0.3, 0.3);
       if (Number.isFinite(o.murk)) uniforms.uMurk.value = clamp(o.murk, 0, 1);
+      uniforms.uWind.value = WX.windSpeed / WIND_SPEED;   // look only: whitecaps, wind streaks, glassy patches
       const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
       if (wave === WX.wave && chop === WX.chop) return;
       WX.wave = wave; WX.chop = chop; uniforms.uChop.value = chop;
       applySea();
       for (let i = 0; i < ALL_WAVES.length; i++) { uniforms.uWaveA.value[i].w = ALL_WAVES[i].A; uniforms.uWaveB.value[i].y = ALL_WAVES[i].Ah; }
+      uniforms.uWaveN.value = SEA.length;
     },
     // setRogue({ x, z, dx, dz, t0, speed, amp, life }): one big wave starting at (x, z) at time t0, running along (dx, dz).
     // setRogue(null) clears it. heightAt includes it.
@@ -679,9 +892,98 @@ function sailForces(aws, awa, boomAngle, power, out) {
   return out;
 }
 
+// ───────────────────────────── Mainsail clearance ─────────────────────────────
+// What you see only: the sailing above never reads any of this. A real mainsail cannot swing through its shrouds: the
+// boom stops against them on a run and the cloth lies pressed on the wires. createMainClearance(lines, mastZ, boomY)
+// takes the standing rig of one mast ([from, to, r0, r1, name] in the boat frame, as ship.js rigLines() gives them;
+// any line named 'mast' is skipped) and returns
+//   boom(a)            the boom angle to draw for the sailing model's angle a (rad): eases into a stop short of the shrouds
+//   fit(mesh, pivot)   moves the cloth that shapeSail drew (the mesh is a child of pivot: the gooseneck, rotated about y by
+//                      the boom angle then about x by the boom lift, rotation.z = 0) so that every point lies aft of the
+//                      mast and shrouds at its height, keeps the luff on the mast when the boom lifts, keeps the leech
+//                      clear of a backstay in the centre plane, and recomputes the normals.
+// Angles are measured round the mast from straight aft, positive toward -x (the boom side for a positive boom angle).
+const CLEAR = { gap: 0.06, maxMargin: 0.15, open: Math.PI / 2 - 0.12, bin: 0.04, soft: 0.18, boomR: 0.06 };
+export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {}) {
+  const rig = lines.filter((l) => l[4] !== 'mast').map(([a, b, r0, r1]) => ({ a, b, r: Math.max(r0, r1) }));
+  let y0 = Infinity, y1 = -Infinity;
+  for (const l of rig) { y0 = Math.min(y0, l.a.y, l.b.y); y1 = Math.max(y1, l.a.y, l.b.y); }
+  const nb = Math.max(1, Math.ceil((y1 - y0) / CLEAR.bin)), lim = [new Float32Array(nb + 1), new Float32Array(nb + 1)];   // [−x side, +x side]
+  lim[0].fill(CLEAR.open); lim[1].fill(CLEAR.open);
+  const pt = new THREE.Vector3();
+  for (let k = 0; k <= nb; k++) {
+    const ya = y0 + (k - 0.5) * CLEAR.bin, yb = ya + CLEAR.bin;
+    for (const l of rig) {
+      const ly0 = Math.min(l.a.y, l.b.y), ly1 = Math.max(l.a.y, l.b.y);
+      if (ly1 < ya || ly0 > yb) continue;
+      for (let m = 0; m <= 4; m++) {   // a few points of the line inside this height band
+        const y = clamp(ya + (yb - ya) * m / 4, ly0, ly1), f = ly1 - ly0 > 1e-6 ? (y - l.a.y) / (l.b.y - l.a.y) : m / 4;
+        pt.lerpVectors(l.a, l.b, clamp(f, 0, 1));
+        const X = pt.x, Z = pt.z - mastZ, rho = Math.hypot(X, Z);
+        if (rho < 0.02 || Math.abs(X) < 1e-4) continue;
+        const ang = Math.atan2(Math.abs(X), -Z) - Math.min(CLEAR.maxMargin, (CLEAR.gap + l.r) / rho), side = X < 0 ? 0 : 1;
+        if (ang < lim[side][k]) lim[side][k] = ang;
+      }
+    }
+  }
+  const limAt = (side, y) => { const k = Math.round((y - y0) / CLEAR.bin); return k < 0 || k > nb ? CLEAR.open : lim[side][k]; };
+  // The boom stop: the boom (and the luff above it, which turns with it) must clear every wire from the gooseneck up.
+  const stop = [CLEAR.open, CLEAR.open];
+  for (let side = 0; side < 2; side++) for (let k = 0; k <= nb; k++) if (y0 + k * CLEAR.bin >= boomY - 0.1) stop[side] = Math.min(stop[side], lim[side][k]);
+  { // the boom itself is a thick spar: more room where it passes the wires
+    for (const l of rig) for (let m = 0; m <= 20; m++) {
+      pt.lerpVectors(l.a, l.b, m / 20);
+      if (Math.abs(pt.y - boomY) > 0.15) continue;
+      const X = pt.x, Z = pt.z - mastZ, rho = Math.hypot(X, Z); if (rho < 0.05) continue;
+      const side = X < 0 ? 0 : 1; stop[side] = Math.min(stop[side], Math.atan2(Math.abs(X), -Z) - (CLEAR.gap + CLEAR.boomR + l.r) / rho);
+    }
+  }
+  const bs = backstay ? { top: backstay[0], bot: backstay[1] } : null;
+  const ease = (a, s) => { const s0 = s - CLEAR.soft; return a <= s0 ? a : s0 + CLEAR.soft * Math.tanh((a - s0) / CLEAR.soft); };
+  const C = {
+    stop,
+    boom(a) { return a >= 0 ? ease(a, stop[0]) : -ease(-a, stop[1]); },
+    fit(mesh, pivot) {
+      const g = mesh.geometry, P = g.attributes.position.array, W = SAIL_COLS_ + 1;
+      const by = pivot.rotation.y, bx = pivot.rotation.x, cyw = Math.cos(by), syw = Math.sin(by);
+      const py = pivot.position.y, boomSide = by >= 0 ? 1 : -1;
+      for (let i = 0, o = 0; i <= SAIL_ROWS_; i++) for (let j = 0; j <= SAIL_COLS_; j++, o += 3) {
+        // To the boat frame: yaw, then the boom lift only partly: none at the luff, which stays in the mast track, and none
+        // at the head, which stays at the masthead; the clew rises with the boom end.
+        const r = j / SAIL_COLS_, th = bx * r * (1 - i / SAIL_ROWS_), ct = Math.cos(th), stt = Math.sin(th);
+        const x0 = P[o], y0_ = P[o + 1], z0 = P[o + 2];
+        const xa = x0 * cyw + z0 * syw, za = -x0 * syw + z0 * cyw;
+        let X = xa, Y = y0_ * ct - za * stt, Z = y0_ * stt + za * ct;   // relative to the gooseneck
+        const yb = Y + py, rho = Math.hypot(X, Z);
+        if (rho > 1e-4) {
+          let ang = Math.atan2(-X, -Z);
+          const hi = limAt(0, yb), lo = -limAt(1, yb);
+          if (ang > hi) ang = hi; else if (ang < lo) ang = lo;
+          if (bs && j > 0 && yb < bs.top.y && yb > bs.bot.y) {   // the backstay, straight aft of the mast at this height
+            const f = (yb - bs.top.y) / (bs.bot.y - bs.top.y), rb = (mastZ - (bs.top.z + (bs.bot.z - bs.top.z) * f));
+            const need = (CLEAR.gap + 0.02) / Math.max(rho, 0.3);
+            if (rho > rb - 0.35 && ang * boomSide < need) ang = boomSide * need;   // near it, all the cloth stays on the boom's side
+          }
+          X = -rho * Math.sin(ang); Z = -rho * Math.cos(ang);
+        }
+        // Back to the pivot frame: undo the full lift, then the yaw.
+        const ycl = Y * Math.cos(bx) + Z * Math.sin(bx), zcl = -Y * Math.sin(bx) + Z * Math.cos(bx);
+        P[o] = X * cyw - zcl * syw; P[o + 1] = ycl; P[o + 2] = X * syw + zcl * cyw;
+      }
+      g.attributes.position.needsUpdate = true;
+      sailNormals(mesh);
+    },
+  };
+  return C;
+}
+
 export function createBoat(scene, ocean, world) {
   if (ocean.attachWorld) ocean.attachWorld(world);
   const model = buildBoatModel(LOOK);
+  // The mainsail and boom are drawn clear of the mast, shrouds and backstay (ship.js buildRig: the backstay runs from the
+  // masthead to its split over the stern).
+  const mainClear = createMainClearance(rigLines(), MAST_Z, BOOM_Y, { backstay: [new THREE.Vector3(0, MAST_TOP - 0.02, MAST_Z), new THREE.Vector3(0, 2.75, -2.62)] });
+  model.main.userData.deferNormals = true;
   const group = new THREE.Group(); group.add(model.root); group.rotation.order = 'YXZ'; scene.add(group);
   const wake = createWake(scene, ocean), spray = createSpray(scene);
   const gear = makeAnchorGear(scene), sound = makeChainSound();
@@ -703,14 +1005,14 @@ export function createBoat(scene, ocean, world) {
   const spring = (x, v, target, w, z, dt) => v + ((target - x) * w * w - 2 * z * w * v) * dt;
   const bowX = () => group.position.x + Math.sin(boat.heading) * ROLLER.z, bowZ = () => group.position.z + Math.cos(boat.heading) * ROLLER.z;
 
-  function letGo() {   // start the anchor down from the bow roller
+  function letGo(quiet = false) {   // start the anchor down from the bow roller
     const x = bowX(), z = bowZ();
     anc.depth = clamp(-groundAt(x, z), 1.5, ANCHOR_DEPTH + 5);
     anc.x = x; anc.z = z; anc.y = group.position.y + ROLLER.y - 0.5; anc.lie = 0; anc.t = 0; anc.yaw = boat.heading;
     anc.rode = clamp(anc.depth * 1.5 + 7, 9, 75);
     anc.scope = Math.sqrt(Math.max(1, anc.rode * anc.rode - (anc.depth + 1) * (anc.depth + 1)));
     anc.state = 'dropping';
-    sound.splash(0.4); sound.rattle(anc.depth / ANCHOR_DROP + 0.5, 24, 0.5);
+    if (!quiet) { sound.splash(0.4); sound.rattle(anc.depth / ANCHOR_DROP + 0.5, 24, 0.5); }
   }
   function weigh() {
     if (anc.state === 'dropping') anc.scope = 0.4;
@@ -719,9 +1021,16 @@ export function createBoat(scene, ocean, world) {
   }
 
   const pennantEmissive = model.pennant.material.emissive.clone(), ensignEmissive = model.ensign.material.emissive.clone();
+  // Per-tier handling (shipyard.js). These are the sloop's own numbers: with them every line below computes exactly what it
+  // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
+  // changes the values, never the code.
+  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1,
+    b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1] };
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
     driveMult: 1,                                  // multiplies the sails' driving force (sails upgrade); 1 = stock
+    tune: TU,                                      // handling numbers of the hull she is now (shipyard.js sets them per tier)
+    sailPlan: null,                                // shipyard.js: (F, aws, awa, boomAngle, power, sailForces, st) adds the other sails of a larger rig to F
     lantern: { anchor: model.lantern, glass: model.lanternMat },   // stern lantern: world position + glass material (sky.js)
     // crewed: false = nobody at the helm. The sails come down, input is ignored and she drifts to a stop
     // (update's input.crewed === false does the same for one call). autoTrim: true = the sheet trims itself
@@ -764,6 +1073,20 @@ export function createBoat(scene, ocean, world) {
     // ── Reefing ── 0 = full sail, 1..3 = reefs tied in: less sail, less power, less heel.
     get reef() { return st.reef; }, set reef(v) { st.reef = clamp(Math.round(+v || 0), 0, 3); },
     cycleReef() { st.reef = (st.reef + 1) % 4; return { ok: true, text: REEF_TEXT[st.reef] }; },
+    // ── Saved games ── restoreRig({ reef, anchor }) puts the reef and the anchor back as they were saved, already done:
+    // the reef tied in, and (anchor 1) the anchor on the bottom under the bow with the sails furled, without the drop sounds;
+    // anchor 0 stows it at once.
+    // Values that are missing or out of range are ignored. Returns { reef, anchored }.
+    restoreRig({ reef, anchor } = {}) {
+      if (Number.isFinite(reef) && reef >= 0 && reef <= 3) {
+        st.reef = Math.round(reef); st.reefA = REEF_AREA[st.reef]; st.reefF = REEF_LUFF[st.reef]; st.jibK = JIB_ROLL[st.reef];
+      }
+      if (anchor === 1 && anc.state === 'up' && -groundAt(bowX(), bowZ()) <= ANCHOR_DEPTH) {
+        letGo(true); anc.y = -anc.depth + 0.1; anc.state = 'set'; anc.lie = 1; st.hoist = 0;
+      }
+      else if (anchor === 0 && anc.state !== 'up') { anc.state = 'up'; anc.lie = 0; anc.scope = 0; }   // stowed at once (a new game)
+      return { reef: st.reef, anchored: boat.anchored };
+    },
     // Short state for the HUD: '' | 'At anchor' | 'Anchor coming up' | 'Reef 2 of 3' ...
     get status() {
       return anc.state === 'raising' ? 'Weighing anchor' : anc.state !== 'up' ? 'At anchor' : st.reef ? `Reef ${st.reef} of 3` : '';
@@ -811,7 +1134,7 @@ export function createBoat(scene, ocean, world) {
     // 60 m, where the small gear is hidden; near = everything.
     triangles: { far: model.triangles.far + gear.triangles, near: model.triangles.near + gear.triangles },
     get detailShown() { return !st.far; },
-    debug: { st, anc, model, gear, sound, wake, spray },
+    debug: { st, anc, model, gear, sound, wake, spray, mainClear },
     update(dtIn, t, input) {
       const dt = clamp(dtIn || 0, 0, 0.05), pos = group.position;
       const crewed = boat.crewed && input?.crewed !== false;
@@ -824,7 +1147,8 @@ export function createBoat(scene, ocean, world) {
         else if (pup.anchor === 0 && (anc.state === 'dropping' || anc.state === 'set')) weigh();
       }
       const riding = anc.state !== 'up';            // the anchor is down or on its way: sails stay furled
-      st.hoist = clamp(st.hoist + (crewed && !riding ? dt : -dt) / HOIST_TIME, 0, 1);
+      const rowOut = !pup && !!(boat.oars && boat.oars.out);   // rowing.js: oars out, sails furled, the sheet left as it was
+      st.hoist = clamp(st.hoist + (crewed && !riding && !rowOut ? dt : -dt) / HOIST_TIME, 0, 1);
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; if (pup.hoist >= 0) st.hoist = clamp(pup.hoist, 0, 1); }
       const hoist = st.hoist * st.hoist * (3 - 2 * st.hoist);
       const wind = windOf(t);
@@ -839,8 +1163,8 @@ export function createBoat(scene, ocean, world) {
 
       // Sheet: W hauls in, S eases. The boom goes as far to leeward as the sheet and the wind allow.
       if (st.sheet < 0) st.sheet = clamp((Math.abs(twa) - 0.75) * 0.62, 0.18, 1.35);   // start with a sensible trim
-      st.sheet = clamp(st.sheet - trim * SHEET_RATE * dt, SHEET_MIN, SHEET_MAX);
-      const power = sstep(NO_GO_IN, NO_GO_OUT, Math.abs(twa)), reach = Math.min(SHEET_MAX, Math.abs(awa));
+      if (!rowOut) st.sheet = clamp(st.sheet - trim * SHEET_RATE * TU.sheetRate * dt, SHEET_MIN, SHEET_MAX);
+      const power = sstep(NO_GO_IN - TU.point, NO_GO_OUT - TU.point, Math.abs(twa)), reach = Math.min(SHEET_MAX, Math.abs(awa));
 
       // Best sheet for this apparent wind (a short scan of the same force model): trim quality and hints.
       let best = -1e9, ideal = st.sheet;
@@ -849,16 +1173,17 @@ export function createBoat(scene, ocean, world) {
         if (sailForces(aws, awa, b, power, G).drive > best + 1e-5) { best = G.drive; ideal = b; }
       }
       st.ideal += (ideal - st.ideal) * Math.min(1, dt * 6);
-      if (boat.autoTrim && crewed && trim === 0) st.sheet += clamp(st.ideal - st.sheet, -0.5 * SHEET_RATE * dt, 0.5 * SHEET_RATE * dt);
+      if (boat.autoTrim && crewed && trim === 0 && !rowOut) st.sheet += clamp(st.ideal - st.sheet, -0.5 * SHEET_RATE * dt, 0.5 * SHEET_RATE * dt);
       if (pup) st.sheet = clamp(+pup.sheet || SHEET_MIN, SHEET_MIN, SHEET_MAX);
       const boomAngle = Math.min(st.sheet, Math.abs(awa));
       sailForces(aws, awa, boomAngle, power * hoist, F);
+      if (boat.sailPlan) boat.sailPlan(F, aws, awa, boomAngle, power * hoist, sailForces, st);
       // Reefs: tying them in or shaking them out takes a few seconds. Full sail is a factor of exactly 1.
       st.reefA = moveTo(st.reefA, REEF_AREA[st.reef], dt * 0.22);
       st.reefF = moveTo(st.reefF, REEF_LUFF[st.reef], dt * 0.16);
       st.jibK = moveTo(st.jibK, JIB_ROLL[st.reef], dt * 0.4);
       const sideF = F.side * st.reefA;                                        // sideways push of the sail that is set
-      st.gale = sstep(GALE_IN, GALE_FULL, wind.speed);                        // 0 in fair weather
+      st.gale = sstep(GALE_IN + TU.gale, GALE_FULL + TU.gale, wind.speed);                        // 0 in fair weather
       let drive = F.drive * st.reefA * (Number.isFinite(boat.driveMult) ? boat.driveMult : 1);
       if (st.broach > 0) drive *= 1 - 0.7 * st.broach;                        // on her ear the sails spill
       const irons = power < 0.3, sailing = hoist > 0.99;
@@ -894,13 +1219,15 @@ export function createBoat(scene, ocean, world) {
         st.lee = (st.lee + al * dt) * Math.exp(-1.6 * dt);
         st.yawRate = (st.yawRate + yawAcc * dt) * Math.exp(-1.4 * dt);
         boat.heading += st.yawRate * dt;
+      } else if (rowOut) {
+        boat.oars.step(dt, crewed ? input : null, st, boat, TU);   // rowing.js: W/S row, A/D turn
       } else {
         // Forward motion: drive against hull drag (plus the cost of turning hard).
-        const over = Math.max(0, Math.abs(v) - HULL_SPEED * (boat.driveMult ?? 1));   // better sails also raise the speed where drag bites
+        const over = Math.max(0, Math.abs(v) - HULL_SPEED * TU.hull * (boat.driveMult ?? 1));   // better sails also raise the speed where drag bites
         drag = v * (DRAG_LIN + DRAG_QUAD * Math.abs(v) + DRAG_WALL * over * over + 0.12 * Math.abs(st.yawRate)) * (v < 0 ? 6 : 1);   // hulls hate going astern
-        boat.speed += (drive - drag) * dt;
+        boat.speed += (drive - drag) * TU.acc * dt;
         if (hoist < 1) boat.speed *= Math.exp(-ANCHOR_DRAG * (1 - hoist) * dt);   // nobody aboard: she drifts to a stop
-        let leeTarget = -windward * sideF * 0.22;
+        let leeTarget = -windward * sideF * 0.22 * TU.lee;
         if (st.gale > 0 && hoist < 1 && !pup) {   // in a gale a boat left to herself is blown downwind: anchor her
           const vd = 0.03 * st.gale * (1 - hoist);
           boat.speed += vd * (wx * fx + wz * fz) * ANCHOR_DRAG * dt; leeTarget += vd * (wx * lx + wz * lz);
@@ -909,17 +1236,17 @@ export function createBoat(scene, ocean, world) {
         st.lee += (leeTarget - st.lee) * Math.min(1, dt * 2);   // the keel resists, a little leeway remains
 
         // Rudder needs water flow; a becalmed bow slowly falls off the wind so nobody gets stuck in irons.
-        const flow = clamp(Math.abs(v) / 2.6, 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
-        let yawTarget = rudder * TURN_RATE * steer;
+        const flow = clamp(Math.abs(v) / TU.flow, 0, 1), steer = (0.16 + 0.84 * flow) * (v < -0.2 ? -0.6 : 1);
+        let yawTarget = rudder * TURN_RATE * TU.turn * steer;
         if (Math.abs(twa) < NO_GO_IN + 0.1 && Math.abs(v) < 0.7) yawTarget -= (twa >= 0 ? 1 : -1) * 0.07;
         if (st.broach > 0) yawTarget = yawTarget * (1 - 0.8 * st.broach) + (twa >= 0 ? 1 : -1) * 0.5 * st.broach;   // she rounds up, the rudder barely bites
         else if (st.gale > 0 && Math.abs(twa) < NO_GO_OUT) yawTarget -= (twa >= 0 ? 1 : -1) * 0.22 * st.gale;      // a gale blows the bow off: no lying in irons
-        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5);
+        st.yawRate += (yawTarget - st.yawRate) * Math.min(1, dt * 3.5 * TU.turnLag);
         boat.heading += st.yawRate * dt;
       }
       // A breaking wave (boat.knock): heel away from it, slew, lose way, take spray across the deck.
       if (kn.s > 0) {
-        const k = kn.s, beam = kn.dx * lx + kn.dz * lz, along = kn.dx * fx + kn.dz * fz, canvas = 0.55 + 0.45 * st.reefA * hoist;
+        const k = kn.s * TU.knock, beam = kn.dx * lx + kn.dz * lz, along = kn.dx * fx + kn.dz * fz, canvas = 0.55 + 0.45 * st.reefA * hoist;
         st.rollV -= beam * k * 2.4 * canvas; st.kick = clamp(st.kick - beam * k * 0.72 * canvas, -1.05, 1.05);
         st.heaveV += 1.1 * k; st.pitchV -= along * k * 0.5;
         if (!pup) {
@@ -937,7 +1264,7 @@ export function createBoat(scene, ocean, world) {
       const nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
-      for (const o of [3.5, 0, -3.1]) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -0.8) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      for (const o of TU.probes) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -0.8) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);
@@ -950,16 +1277,16 @@ export function createBoat(scene, ocean, world) {
       if (pup) { pos.x = pup.x; pos.z = pup.z; }
 
       // Buoyancy: sample the swell under the hull and spring toward it.
-      const hB = ocean.heightAt(pos.x + fx * 3.0, pos.z + fz * 3.0, t), hS = ocean.heightAt(pos.x - fx * 2.8, pos.z - fz * 2.8, t);
-      const hP = ocean.heightAt(pos.x + lx * 1.0, pos.z + lz * 1.0, t), hR = ocean.heightAt(pos.x - lx * 1.0, pos.z - lz * 1.0, t);
+      const hB = ocean.heightAt(pos.x + fx * TU.b0, pos.z + fz * TU.b0, t), hS = ocean.heightAt(pos.x - fx * TU.b1, pos.z - fz * TU.b1, t);
+      const hP = ocean.heightAt(pos.x + lx * TU.bw, pos.z + lz * TU.bw, t), hR = ocean.heightAt(pos.x - lx * TU.bw, pos.z - lz * TU.bw, t);
       const hC = ocean.heightAt(pos.x, pos.z, t);
       // Wind lays the boat over to leeward. In fair weather the heel stops at HEEL_FAIR; a gale pushes her past it.
       const press = sideF * 0.2;
-      const heelTarget = windward * (Math.min(HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45));
+      const heelTarget = windward * (Math.min(HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45)) * TU.heel;
       st.heel += (heelTarget - st.heel) * Math.min(1, dt * 2.2);
       st.heaveV = spring(st.heave, st.heaveV, (hB + hS + hP + hR + 2 * hC) / 6, 5.0, 0.55, dt);
-      st.pitchV = spring(st.pitch, st.pitchV, Math.atan2(hB - hS, 5.8) * 1.5 + clamp((drive - drag) * 0.02, -0.03, 0.03), 4.5, 0.5, dt);
-      st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, 2.0) * 1.3 + st.heel - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
+      st.pitchV = spring(st.pitch, st.pitchV, Math.atan2(hB - hS, TU.bl) * 1.5 + clamp((drive - drag) * 0.02, -0.03, 0.03), 4.5, 0.5, dt);
+      st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, TU.bwid) * 1.3 + st.heel - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
       st.heave += st.heaveV * dt; st.pitch += st.pitchV * dt; st.roll += st.rollV * dt;
       if (st.kick !== 0) { st.kick *= Math.exp(-dt / 1.2); if (Math.abs(st.kick) < 1e-3) st.kick = 0; }
       if (Math.abs(st.roll) > ROLL_MAX) { st.roll = Math.sign(st.roll) * ROLL_MAX; if (st.rollV * st.roll > 0) st.rollV = 0; }   // never past her beam ends
@@ -980,7 +1307,7 @@ export function createBoat(scene, ocean, world) {
       st.side += (windward - st.side) * Math.min(1, dt * 4);
       st.boom += (windward * boomAngle * hoist - st.boom) * Math.min(1, dt * 5);
       const shake = st.luff * gust * (0.2 * Math.sin(t * 6.3) + 0.1 * Math.sin(t * 10.7 + 1.0) + 0.04 * Math.sin(t * 17.9));
-      model.boomPivot.rotation.y = st.boom + shake;
+      model.boomPivot.rotation.y = mainClear.boom(st.boom + shake);   // drawn: the boom stops against the shrouds
       model.boomPivot.rotation.x = st.luff * gust * 0.035 * Math.sin(t * 12.7);   // the boom lifts and drops as the leech flogs
       const ease = Math.abs(st.boom) / SHEET_MAX;
       const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * st.luff) * hoist;
@@ -991,6 +1318,7 @@ export function createBoat(scene, ocean, world) {
       const headY = lerp(0.32, MAST_TOP - BOOM_Y - 0.3, hoist);
       shapeSail(model.main, tA.set(0, 0.12, -0.08), tB.set(0, headY, -0.05), tC.set(0, 0.1, -BOOM_LEN + 0.1),
         st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist, st.reefF * hoist, 0.1 * hoist);
+      mainClear.fit(model.main, model.boomPivot);   // the cloth lies against the rig instead of through it
       const flutter = Math.max(st.luff, (1 - st.quality) * 0.45);
       model.tellMain.visible = hoist > 0.6 && !st.far;
       if (model.tellMain.visible) shapeTelltales(model.tellMain, model.main, flutter, t);
@@ -1063,7 +1391,7 @@ export function createBoat(scene, ocean, world) {
       }
 
       // Wake and bow spray: more of both with speed, and bigger, wetter spray as the sea gets up.
-      bow.set(pos.x + fx * 3.6, pos.y, pos.z + fz * 3.6);
+      bow.set(pos.x + fx * TU.bow, pos.y, pos.z + fz * TU.bow);
       const sp = Math.abs(boat.speed), sea = seaOf(), rough = Math.max(0, sea - 1);
       wake.update(t, bow.x, bow.z, lx, lz, sstep(0.3, 3.2, sp));
       const slam = Math.max(0, -st.pitchV);

@@ -2,8 +2,9 @@
 // lower slopes, black-sand beaches in two coves, a lava-rock coast elsewhere with sea arches, a steaming vent by the
 // shore, and a steep drop to deep water all round.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, ridged, profile, edgeBlend } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, ridged, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
+import { emberShape, emberBuild } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 
 const sea = profile([[0, -0.8], [5, -4], [22, -16], [70, -42], [180, -85], [330, -130]]);
 const PEAK = 152, CRATER = 46;
@@ -43,7 +44,10 @@ export function shape(I) {
     if (s < 0) {
       const t = -s, eh = 5 + 3.5 * N(g.c * 2.4 + 7, g.s * 2.4 - 1), edge = mix(Math.max(0.6, eh) * Math.pow(sm(0, 5, t), 0.7) + 0.04 * t + 1.2 * N(x * 0.08, z * 0.08) * sm(2, 6, t), 0.05 * t, Math.max(g.beach, sm(2.2, 0.8, eh) * 0.8));
       h = edge + cone(x, z, g) * sm(0, 40, t);
-    } else h = mix(sea(s), mix(-0.4, -2.2, sm(0, 30, s)) + sea(Math.max(0, s - 25)), g.beach * sm(60, 0, s)) + 0.8 * N(x * 0.05, z * 0.05) * sm(4, 20, s);
+    } else {   // the floor meets the land at 0 (no lip at the waterline): gently in the black-sand coves, quickly under the lava rock
+      h = mix(sea(s), mix(-0.4, -2.2, sm(0, 30, s)) + sea(Math.max(0, s - 25)), g.beach * sm(60, 0, s)) + 0.8 * N(x * 0.05, z * 0.05) * sm(4, 20, s);
+      h = waterline(h, s, mix(4, 12, g.beach), mix(0.12, 0.07, g.beach));
+    }
     return edgeBlend(h, g.d, I.r, -110);
   }
   const paint = S.makePainter({ sand: '#47423f', sandHi: '#57514c', wet: '#2b2928', shallow: '#4a4643', reef: '#5a5550', deep: '#3e4446',
@@ -58,7 +62,7 @@ export function shape(I) {
     }
     return out;
   }
-  return { height, color, plan: P, geo };
+  return emberShape(I, { height, color, plan: P, geo });
 }
 
 function arch(b, rng, x, z, th, H) { // a lava-rock sea arch standing in the shallows, parallel to the coast
@@ -126,6 +130,7 @@ export function* build(I, ctx) {
   K.landmarks.push({ name: 'Emberpeak crater', x: I.x, y: PEAK, z: I.z }, { name: 'Steam vent', x: vx, y: vy, z: vz },
     ...P.coves.map((c, i) => { const R = P.coast(Math.cos(c.th), Math.sin(c.th), c.th); return { name: i ? 'Black sand cove' : 'Ember beach', x: I.x + Math.sin(c.th) * R, y: 0.5, z: I.z + Math.cos(c.th) * R }; }));
   K.anchors.vent = { x: vx, y: vy, z: vz };
+  yield* emberBuild(K);   // islands-extra/emberpeak.js
   return yield* S.finishIsland(K, null);
 }
 

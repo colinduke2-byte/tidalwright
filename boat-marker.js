@@ -114,7 +114,7 @@ export function createBoatMarker({ scene, camera, boat, player, ground = false }
   const edge = createEdgeMarker({ camera, color: CREAM, name: 'Boat' });
   const _b = new THREE.Vector3();
   let fade = 0, time = 0, dim = 1, edgeDim = 1, lastRd = -1, lastLabel = '';
-  const debug = { yaw: 0, dist: 0, fade: 0, alpha: 0, group, arrows, edge: edge.state, aboard: false };
+  const debug = { yaw: 0, dist: 0, fade: 0, alpha: 0, group, arrows, edge: edge.state, aboard: false, scale: 1 };   // scale: the boat's length over the sloop's (api.scale)
 
   const aboard = () => player.mode === 'helm' || player.mode === 'crew';
 
@@ -123,8 +123,8 @@ export function createBoatMarker({ scene, camera, boat, player, ground = false }
     const ab = aboard();
     const dx = boat.position.x - player.position.x, dz = boat.position.z - player.position.z;
     const dist = Math.hypot(dx, dz);
-    const want = !ab && dist > SHOW_NEAR;
-    const target = want ? SMOOTH(SHOW_NEAR, SHOW_FAR, dist) : 0;
+    const want = !ab && dist > SHOW_NEAR * debug.scale;
+    const target = want ? SMOOTH(SHOW_NEAR * debug.scale, SHOW_FAR * debug.scale, dist) : 0;
     fade += (target - fade) * Math.min(1, dt * 4);
     // dim while the player is aiming a spear or has a line out, so the arrow never competes with it
     const busy = (player.charge || 0) > 0 || !!(player.mouse && player.mouse.held);
@@ -156,5 +156,5 @@ export function createBoatMarker({ scene, camera, boat, player, ground = false }
     const rd = Math.round(dist); if (rd !== lastRd) { lastRd = rd; lastLabel = `Boat · ${rd} m`; }
     edge.update(_b, want, dt, lastLabel, edgeDim * target);
   }
-  return { update, debug, group, edge };
+  return { update, debug, group, edge, get scale() { return debug.scale; }, set scale(v) { debug.scale = Math.min(3, Math.max(1, Number(v) || 1)); } };
 }

@@ -20,7 +20,7 @@
 // near the view, frustum tests per instance, no allocation per frame.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { SPECIES, buildSpeciesMesh } from './sealife.js';
+import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { buildReefFor } from './reef.js';
 import { ZONES } from './atlas.js';
 
@@ -385,45 +385,10 @@ function octopusGeo() {
   return g;
 }
 
-// Extra species in the sealife.js schema (visual only; these are not in SPECIES and never catchable).
-const SP_STINGRAY = {
-  id: 'reef-stingray', name: 'Stingray', family: 'ray', length: 1.4, show: 1, detail: 1,
-  body: { at: [0, 0.04, 0.12, 0.24, 0.34, 0.42, 0.48, 0.54, 0.7, 1], depth: [0.02, 0.045, 0.06, 0.065, 0.055, 0.035, 0.02, 0.012, 0.008, 0.004],
-    width: [0.22, 0.5, 0.8, 0.88, 0.78, 0.48, 0.1, 0.035, 0.018, 0.008], belly: 0.3 },
-  tail: { kind: 'none' }, fins: [],
-  eye: { at: 0.1, r: 0.016, ang: 70, col: '#d9c890' },
-  color: { dorsal: '#8b7b60', flank: '#958566', belly: '#f2ede2', line: [-0.3, -0.05, 0.05], fin: '#8b7b60',
-    spots: { cell: 0.05, r: 0.28, h: [-0.05, 1.1], s: [0.04, 0.45], col: '#6c5e47', jitter: 0.4 } },
-  swim: { mode: 'ray', freq: 0.7, amp: 0.16, waves: 0.55, head: 0, start: 0, pow: 1, flap: [0, 0, 0, 1] },
-};
-const SP_PUFFER = {
-  id: 'reef-puffer', name: 'Pufferfish', family: 'bony', length: 0.32, show: 1.7, detail: 1,
-  body: { at: [0, 0.1, 0.3, 0.55, 0.8, 1], depth: [0.14, 0.42, 0.5, 0.44, 0.22, 0.12], width: [0.12, 0.38, 0.48, 0.4, 0.17, 0.08], belly: 0.55 },
-  tail: { kind: 'rounded', len: 0.17, span: 0.3 },
-  fins: [
-    { t: 'dorsal', at: 0.7, root: 0.1, h: 0.1, sweep: 0.4, shape: 'round' },
-    { t: 'pectoral', at: 0.3, root: 0.06, h: 0.13, sweep: 0.4, elev: 0, shape: 'round', flap: 1 },
-    { t: 'anal', at: 0.72, root: 0.08, h: 0.09, sweep: 0.4, shape: 'round' },
-  ],
-  eye: { at: 0.15, r: 0.065, ang: 32, col: '#5fd3b0' },
-  color: { dorsal: '#5e5236', flank: '#b8a77a', belly: '#f7f2e4', line: [-0.15, 0.3, 0.15], fin: '#c4b285',
-    spots: { cell: 0.06, r: 0.3, h: [-0.1, 1.1], s: [0.08, 0.85], col: '#f2ecd6', jitter: 0.3 } },
-  swim: { mode: 'lateral', freq: 2.2, amp: 0.03, waves: 0.6, head: 0, start: 0.6, pow: 1.5, flap: [0.9, 0, 0, 2.4] },
-};
-const SP_BOXFISH = {
-  id: 'reef-boxfish', name: 'Yellow boxfish', family: 'bony', length: 0.22, show: 1.9, detail: 1,
-  body: { at: [0, 0.12, 0.35, 0.6, 0.85, 1], depth: [0.22, 0.42, 0.46, 0.42, 0.22, 0.12], width: [0.18, 0.36, 0.4, 0.36, 0.17, 0.07], belly: 0.5, sq: 3.6 },
-  tail: { kind: 'rounded', len: 0.2, span: 0.3 },
-  fins: [
-    { t: 'dorsal', at: 0.72, root: 0.08, h: 0.08, sweep: 0.4, shape: 'round' },
-    { t: 'pectoral', at: 0.3, root: 0.05, h: 0.12, sweep: 0.4, elev: 0, shape: 'round', flap: 1 },
-    { t: 'anal', at: 0.74, root: 0.07, h: 0.08, sweep: 0.4, shape: 'round' },
-  ],
-  eye: { at: 0.16, r: 0.06, ang: 35, col: '#2c2c3a' },
-  color: { dorsal: '#f0c020', flank: '#f6d43a', belly: '#fbe58c', line: [-0.3, 0.3, 0.15], fin: '#f2d25a',
-    spots: { cell: 0.045, r: 0.24, h: [-0.6, 1.1], s: [0.05, 0.85], col: '#16161e', jitter: 0.25 } },
-  swim: { mode: 'lateral', freq: 2.6, amp: 0.025, waves: 0.5, head: 0, start: 0.75, pow: 1.5, flap: [1.0, 0, 0, 2.6] },
-};
+// Extra species from the species data (behaviour 'reef-life': visual only; not in SPECIES and never catchable).
+const SP_STINGRAY = speciesById('reef-stingray');   // species/*.js (agent A)
+const SP_PUFFER = speciesById('reef-puffer');   // species/*.js (agent A)
+const SP_BOXFISH = speciesById('reef-boxfish');   // species/*.js (agent A)
 
 // ---------------------------------------------------------------------------------------------
 // 4. Systems
@@ -1304,37 +1269,9 @@ function createRays(scene, A, world, rng, fx, count = 2) {
 
 // ---- reef personalities: extra visitors at the outer reef sites and the home reef ----------------------------
 // Parrotfish: green and rose, beaks for scraping coral. They graze head to head and leave little clouds of white sand.
-const SP_PARROT = {
-  id: 'reef-parrotfish', name: 'Parrotfish', family: 'bony', length: 0.55, show: 1.25, detail: 1,
-  body: { at: [0, 0.06, 0.2, 0.45, 0.72, 0.9, 1], depth: [0.1, 0.2, 0.31, 0.32, 0.22, 0.12, 0.1], width: [0.07, 0.12, 0.16, 0.15, 0.09, 0.05, 0.04], belly: 0.5 },
-  tail: { kind: 'lunate', len: 0.18, span: 0.34 },
-  fins: [
-    { t: 'dorsal', at: 0.3, root: 0.5, h: 0.07, sweep: 0.3, shape: 'round' },
-    { t: 'pectoral', at: 0.28, root: 0.06, h: 0.12, sweep: 0.5, elev: 0, shape: 'round', flap: 1 },
-    { t: 'anal', at: 0.68, root: 0.18, h: 0.06, sweep: 0.4, shape: 'round' },
-    { t: 'pelvic', at: 0.33, root: 0.04, h: 0.05, sweep: 0.6, elev: -40 },
-  ],
-  eye: { at: 0.1, r: 0.03, ang: 25, col: '#f0b030' },
-  color: { dorsal: '#2c9c86', flank: '#3fc4a6', belly: '#9ee6c8', line: [-0.25, 0.3, 0.15], fin: '#ff8fb0', tip: ['#4fb0ff', 0.7],
-    bars: { s: [0.04, 0.12], n: 2, w: 0.25, h: [-0.4, 0.5], col: '#ff9fbf' } },
-  swim: { mode: 'lateral', freq: 1.6, amp: 0.05, waves: 0.7, head: 0.01, start: 0.55, pow: 1.5, flap: [0.9, 0, 0, 1.6] },
-};
+const SP_PARROT = speciesById('reef-parrotfish');   // species/*.js (agent A)
 // Nurse shark: tawny, blunt-headed, small eyes; spends the day piled under ledges, pumping water over its gills.
-const SP_NURSE = {
-  id: 'reef-nurse', name: 'Nurse shark', family: 'shark', length: 2.3, show: 1, detail: 1,
-  body: { at: [0, 0.05, 0.2, 0.4, 0.6, 0.78, 1], depth: [0.05, 0.08, 0.12, 0.13, 0.1, 0.06, 0.04], width: [0.09, 0.13, 0.16, 0.15, 0.1, 0.05, 0.03], belly: 0.3, sq: 2.4 },
-  tail: { kind: 'heterocercal', len: 0.27, span: 0.2, lower: 0.25 },
-  fins: [
-    { t: 'dorsal', at: 0.55, root: 0.09, h: 0.07, sweep: 0.5, shape: 'round' },
-    { t: 'dorsal', at: 0.68, root: 0.07, h: 0.055, sweep: 0.5, shape: 'round' },
-    { t: 'anal', at: 0.7, root: 0.06, h: 0.04, sweep: 0.5, shape: 'round' },
-    { t: 'pectoral', at: 0.22, root: 0.09, h: 0.13, sweep: 0.6, elev: -10, shape: 'round', flap: 1 },
-    { t: 'pelvic', at: 0.5, root: 0.06, h: 0.06, sweep: 0.6, elev: -20, shape: 'round' },
-  ],
-  eye: { at: 0.07, r: 0.008, ang: 40, col: '#3a3220' },
-  color: { dorsal: '#8a6a3e', flank: '#a07e4e', belly: '#d8c4a0', line: [-0.3, 0.1, 0.1], fin: '#86663c' },
-  swim: { mode: 'lateral', freq: 0.5, amp: 0.1, waves: 0.75, head: 0.03, start: 0.25, pow: 1.4, flap: [0.1, 0, 0, 0.5] },
-};
+const SP_NURSE = speciesById('reef-nurse');   // species/*.js (agent A)
 const SP_CLEANER_COLS = [C('#3fa8ff'), C('#2b6fe0'), C('#8fd8ff')];
 
 // parrotfish graze heads; puffs of sand behind them; asleep in a crevice at night
@@ -1908,7 +1845,7 @@ export function* createReefLifeGen({ scene, world, ocean, anchors, camera, profi
  *     sites(), measure(), stats
  *   }
  */
-export function createReefSites({ scene, world, ocean, camera, budgetMs = 3 } = {}) {
+export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, corals = null } = {}) {
   const zonesLive = new Map();   // zone id -> { R (reef.js manager), group, lives: Map(site -> life) }
   const stats = { zones: 0, sites: 0, lifeBuilds: 0, stepMs: 0 };
   function forZone(zone) {
@@ -1916,9 +1853,12 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3 } = 
     const group = new THREE.Group(); group.name = 'reefs-' + zone.id;
     const R = buildReefFor(zone, { groundAt: (x, z) => world.groundAt(x, z), parent: group, budgetMs });
     if (!R) return null;
-    const Z = { R, group, lives: new Map(), pending: [] };
-    R.onLoad((site) => { Z.pending.push({ site, gen: createReefLifeGen({ scene: group, world, ocean, camera, anchors: site.anchors, profile: site.theme, features: site.features, centre: site, seed: 1000 + (Math.abs(site.x * 13 + site.z * 7) | 0) % 9000 }) }); });
-    R.onUnload((site) => { const L = Z.lives.get(site); if (L) { L.dispose(); Z.lives.delete(site); } Z.pending = Z.pending.filter((p) => p.site !== site); });
+    const Z = { R, group, lives: new Map(), pending: [], dress: new Map() };
+    R.onLoad((site) => {
+      Z.pending.push({ site, gen: createReefLifeGen({ scene: group, world, ocean, camera, anchors: site.anchors, profile: site.theme, features: site.features, centre: site, seed: 1000 + (Math.abs(site.x * 13 + site.z * 7) | 0) % 9000 }) });
+      if (corals) Z.dress.set(site, corals.dressSite(site));   // corals.js: extra coral kinds on this site (agent P)
+    });
+    R.onUnload((site) => { const L = Z.lives.get(site); if (L) { L.dispose(); Z.lives.delete(site); } Z.pending = Z.pending.filter((p) => p.site !== site); Z.dress.get(site)?.dispose(); Z.dress.delete(site); });
     const _f = { x: 0, z: 0 };
     Z.handle = {
       object: group, reef: R,
@@ -1933,10 +1873,16 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3 } = 
         }
         for (const L of Z.lives.values()) L.update(dt, t, null, null);
       },
-      dispose() { for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; R.dispose(); zonesLive.delete(zone.id); },
+      dispose() { for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; for (const d of Z.dress.values()) d.dispose(); Z.dress.clear(); R.dispose(); zonesLive.delete(zone.id); },
     };
     zonesLive.set(zone.id, Z);
     return Z.handle;
+  }
+  // corals.js reefs (agent P): each reef that loads gets the reef life that suits its type, built a step at a time
+  const coralLives = new Map(), coralPending = [];
+  if (corals) {
+    corals.onLoad((site) => { coralPending.push({ site, gen: createReefLifeGen({ scene: site.group, world, ocean, camera, anchors: site.lifeAnchors ?? site.anchors, profile: site.life ?? 'spurs', features: site.features, centre: site, seed: 3000 + site.seed }) }); });
+    corals.onUnload((site) => { const L = coralLives.get(site); if (L) { L.dispose(); coralLives.delete(site); } const i = coralPending.findIndex((p) => p.site === site); if (i >= 0) coralPending.splice(i, 1); });
   }
   // standalone streaming (pages without zones.js)
   const own = [];
@@ -1952,6 +1898,14 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3 } = 
         else if (o && d > 900) { scene.remove(o.h.object); o.h.dispose(); own.splice(own.indexOf(o), 1); o = null; }
         if (o) o.h.update(dt, t, focus);
       }
+    },
+    /** corals.js: stream its reefs (corals.update) and run their reef life; call once per frame after the home reef life */
+    updateCorals(dt, t, focus) {
+      if (!corals) return;
+      corals.update(dt, t, focus);
+      const t0 = performance.now();
+      while (coralPending.length && performance.now() - t0 < budgetMs) { const p = coralPending[0], r = p.gen.next(); if (r.done) { coralLives.set(p.site, r.value); coralPending.shift(); stats.lifeBuilds++; } }
+      for (const L of coralLives.values()) L.update(dt, t, null, null);
     },
     collide(p, r = 0.45) { let hit = false; for (const Z of zonesLive.values()) if (Z.R.collide(p, r)) hit = true; return hit; },
     solidTop(x, z, h) { for (const Z of zonesLive.values()) h = Z.R.solidTop(x, z, h); return h; },

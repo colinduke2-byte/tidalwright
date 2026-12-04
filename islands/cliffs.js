@@ -2,8 +2,9 @@
 // gorse and heath, and one deep sheltered harbour bay facing home with a shingle beach at its head, a small dock and a
 // couple of fishermen's sheds (the future town site is the open meadow behind them). Gulls wheel over the cliffs.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
+import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
 
 const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
 const baySea = profile([[0, -0.3], [18, -2.6], [60, -6.5], [160, -9.5], [320, -16]]);
@@ -38,6 +39,7 @@ export function shape(I) {
       h = mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, g.wide) * sm(0, 25, t)));
     } else {
       h = mix(cliffSea(s) + 0.8 * N(x * 0.04, z * 0.04) * sm(3, 20, s), baySea(s), bay);
+      h = waterline(h, s, mix(4, 12, bay), mix(0.12, 0.06, bay));   // no lip at the waterline: the beach runs on under the water
     }
     for (let i = 0; i < P.stacks.length; i++) { // sea stacks: steep columns (the meshes carry the look)
       const k = P.stacks[i], ex = x - k.x, ez = z - k.z, e2 = ex * ex + ez * ez; if (e2 > (k.r + 16) ** 2) continue;
@@ -53,7 +55,7 @@ export function shape(I) {
     if (h > 12) out.lerp(heathC, sm(0.25, 0.7, N(x * 0.012 + 7, z * 0.012)) * 0.45 * (ny > 0.8 ? 1 : 0));   // heath on the uplands
     return out;
   }
-  return { height, color, plan: P, geo };
+  return gullShape(I, { height, color, plan: P, geo });
 }
 
 function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a grassy cap with guano streaks
@@ -152,6 +154,7 @@ export function* build(I, ctx) {
   K.anchors.harbour = { x: I.x + P.bs * 260, z: I.z + P.bc * 260, r: 90 };
   K.anchors.townSite = { x: hx - dv[0] * 55, z: hz - dv[1] * 55, r: 40 };
   K.anchors.stacks = P.stacks.map((k) => ({ x: k.x, z: k.z, r: k.r, top: k.h }));
+  yield* gullBuild(K);   // islands-extra/gullhaven.js
   return yield* S.finishIsland(K, null);
 }
 
@@ -163,5 +166,5 @@ function* farOnly(I) {
   const b = new S.Builder(2);
   for (const k of P.stacks) b.add(new THREE.CylinderGeometry(k.r * 0.8, k.r, k.h + 3, 7), S.mat(k.x, (k.h - 3) / 2, k.z), S.C('#e8e3d6'));
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-stacks';
-  return yield* S.farIsland(I, shp, { lines, surfDs: 18, extra: [m] });
+  return yield* S.farIsland(I, shp, { lines, surfDs: 18, extra: [m, ...gullFar(I, S, shp)] });
 }

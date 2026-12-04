@@ -1,0 +1,194 @@
+[
+ {
+  "name": "gullhaven-quay-walk",
+  "calls": 179,
+  "tris": 1561553,
+  "mainCalls": 130,
+  "mainTris": 1092510,
+  "shadowCalls": 49,
+  "shadowTris": 469043,
+  "mode": "walk",
+  "pos": [
+   -1532,
+   0.6,
+   -3072
+  ],
+  "top": [
+   "main world/terrain/tile: 25c 218k",
+   "shadow world/terrain/tile: 19c 165k",
+   "main tw-water/tw-water-part: 23c 128k",
+   "main islands/isle-cliffs/isle-tussock: 1c 77k (1162 inst)",
+   "shadow islands/isle-cliffs/isle-gorse: 1c 65k (327 inst)",
+   "main islands/isle-cliffs/isle-gorse: 1c 65k (327 inst)",
+   "shadow islands/isle-cliffs/isle-heath: 1c 42k (212 inst)",
+   "main islands/isle-cliffs/isle-heath: 1c 42k (212 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "shadow islands/isle-cliffs/isle-rockB: 1c 28k (354 inst)",
+   "main islands/isle-cliffs/isle-rockB: 1c 28k (354 inst)",
+   "shadow islands/isle-cliffs/isle-rockC: 1c 28k (353 inst)"
+  ],
+  "stepMs": 1.6200000000186265
+ },
+ {
+  "name": "gullhaven-harbour-helm",
+  "calls": 210,
+  "tris": 1735135,
+  "mainCalls": 164,
+  "mainTris": 1270380,
+  "shadowCalls": 46,
+  "shadowTris": 464755,
+  "mode": "helm",
+  "pos": [
+   -1443,
+   0.7,
+   -3071
+  ],
+  "top": [
+   "main world/terrain/tile: 46c 400k",
+   "shadow world/terrain/tile: 19c 165k",
+   "main tw-water/tw-water-part: 25c 134k",
+   "main islands/isle-cliffs/isle-tussock: 1c 77k (1162 inst)",
+   "shadow islands/isle-cliffs/isle-gorse: 1c 65k (327 inst)",
+   "main islands/isle-cliffs/isle-gorse: 1c 65k (327 inst)",
+   "shadow islands/isle-cliffs/isle-heath: 1c 42k (212 inst)",
+   "main islands/isle-cliffs/isle-heath: 1c 42k (212 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "shadow islands/isle-cliffs/isle-rockB: 1c 28k (354 inst)",
+   "main islands/isle-cliffs/isle-rockB: 1c 28k (354 inst)",
+   "shadow islands/isle-cliffs/isle-rockC: 1c 28k (353 inst)"
+  ],
+  "stepMs": 1.4100000000558794
+ },
+ {
+  "name": "emberpeak-summit-walk",
+  "calls": 239,
+  "tris": 1727540,
+  "mainCalls": 184,
+  "mainTris": 1226914,
+  "shadowCalls": 55,
+  "shadowTris": 500626,
+  "mode": "walk",
+  "pos": [
+   -2672,
+   126.9,
+   1484
+  ],
+  "top": [
+   "main world/terrain/tile: 40c 348k",
+   "shadow world/terrain/tile: 26c 226k",
+   "shadow islands/isle-volcano/isle-shrubB: 1c 92k (417 inst)",
+   "main islands/isle-volcano/isle-shrubB: 1c 92k (417 inst)",
+   "main islands/isle-volcano/isle-fern: 1c 82k (589 inst)",
+   "main tw-water/tw-water-part: 16c 78k",
+   "main world: 4c 56k",
+   "shadow islands/isle-volcano/isle-shrubA: 1c 37k (466 inst)",
+   "main islands/isle-volcano/isle-shrubA: 1c 37k (466 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)"
+  ],
+  "stepMs": 11.365000000037252
+ },
+ {
+  "name": "kestrel-light-helm",
+  "calls": 125,
+  "tris": 807648,
+  "mainCalls": 111,
+  "mainTris": 771555,
+  "shadowCalls": 14,
+  "shadowTris": 36093,
+  "mode": "helm",
+  "pos": [
+   -150,
+   0.9,
+   3151
+  ],
+  "top": [
+   "main world/terrain/tile: 31c 270k",
+   "main tw-water/tw-water-part: 25c 134k",
+   "main pelagic/pelagic-bait: 1c 53k (141 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)",
+   "main sealife-milkfish: 1c 20k (27 inst)",
+   "main tw-zones/zones-sargassum: 1c 19k (81 inst)",
+   "main landmarks: 5c 16k"
+  ],
+  "stepMs": 1.159999999962747
+ },
+ {
+  "name": "sub-dive",
+  "calls": 124,
+  "tris": 819860,
+  "mainCalls": 97,
+  "mainTris": 708735,
+  "shadowCalls": 27,
+  "shadowTris": 111125,
+  "mode": "dive",
+  "pos": [
+   700,
+   -18,
+   6250
+  ],
+  "top": [
+   "main world/terrain/tile: 26c 226k",
+   "main tw-water/tw-dive-surface: 1c 178k",
+   "main pelagic/pelagic-bait: 1c 61k (162 inst)",
+   "main sealife-hatchetfish: 1c 36k (48 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main tw-zones/zones-sargassum: 1c 22k (96 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)",
+   "shadow islands/isle-whalebone/isle-rockA: 1c 14k (180 inst)",
+   "shadow islands/isle-whalebone/isle-slab: 1c 14k (177 inst)",
+   "main seafloor/geo-wall-whalewall-9: 1c 12k",
+   "shadow islands/isle-whalebone/isle-rockB: 1c 12k (145 inst)",
+   "main sealife-deepredfish: 1c 11k (15 inst)",
+   "main seafloor/geo-wall-whalewall-11: 1c 11k"
+  ],
+  "stepMs": 1.6299999999813735
+ },
+ {
+  "name": "cays-bommie-dive",
+  "calls": 231,
+  "tris": 991814,
+  "mainCalls": 188,
+  "mainTris": 862035,
+  "shadowCalls": 43,
+  "shadowTris": 129779,
+  "mode": "dive",
+  "pos": [
+   4338,
+   -6,
+   -182
+  ],
+  "top": [
+   "main world/terrain/tile: 31c 270k",
+   "main tw-water/tw-dive-surface: 1c 178k",
+   "shadow world/terrain/tile: 8c 70k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main islands/isle-cays/isle-seaweed: 1c 26k (190 inst)",
+   "main coral-cays-patch/reeflife-eels/reeflife-swarm: 1c 25k (424 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main islands/isle-cays/isle-dunegrass: 1c 24k (400 inst)",
+   "main coral-cays-patch/reeflife-eels/reeflife-garden-eel: 1c 14k (72 inst)",
+   "main sealife-snapper: 1c 13k (18 inst)",
+   "main sealife-yellowtail: 1c 13k (18 inst)",
+   "main coral-cays-patch/reeflife-eels/reeflife-clownfish: 1c 12k (16 inst)",
+   "main coral-cays-patch/reeflife-eels/reeflife-crab: 1c 12k (22 inst)",
+   "main islands/isle-cays/isle-shell: 1c 10k (428 inst)"
+  ],
+  "stepMs": 1.8299999999813736
+ }
+]

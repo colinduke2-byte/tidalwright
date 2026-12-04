@@ -74,7 +74,7 @@ functions.
   caught, first seen, count). Silhouettes for unknown species.
 
 ## Keys
-Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, O (oars at the helm, agent U), Tab, 1, 2. Ask the lead for any new key.
+Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, O (oars at the helm, agent U), G (under water: scratch the bottom, agent Y; at the helm: next sail group, agent K), V (wind vane, K), B (flare, K), Z (sleep aboard, K), Tab, 1, 2. Ask the lead for any new key.
 
 ## Testing (every agent)
 - Serve the repo root with your own port: A 8801, B 8802, C 8803, D 8804, E 8805, F 8806, G 8807, H 8808, I 8809, J 8810, K 8811, L 8812, M 8813, N 8814, O 8815, P 8816, Q 8817, R 8818, S 8819, T 8820, U 8821, V 8822, W 8823

@@ -1,7 +1,7 @@
 // Stillwater Rock: a bare, rounded granite islet (about 20 m high) with tors and boulders, lichen and bird lime, low
 // rock shelves where seals haul out, gulls overhead and a stone cairn on top. The kelp forest around it is zones.js.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend } from './common.js';
+import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
 
 const sea = profile([[0, -0.6], [6, -2.8], [30, -9], [90, -16], [200, -24], [320, -30]]);
@@ -16,9 +16,9 @@ export function shape(I) {
     if (e < 0) {
       const t = -e, dome = 21 * Math.pow(sm(0, cr * 1.05, t), 0.9);
       const lumps = 4.5 * ridged(x * 0.045 + 3, z * 0.045 - 1) * sm(4, 20, t) + 1.4 * N(x * 0.12, z * 0.12);
-      const shelf = 1.2 * sm(0, 3, t) + 0.6 * sm(0.4, 0.9, N(x * 0.06 + 5, z * 0.06));            // low ledges by the water
+      const shelf = 1.2 * sm(0, 3, t) + 0.6 * sm(0.4, 0.9, N(x * 0.06 + 5, z * 0.06)) * sm(0, 2, t);   // low ledges by the water (from 0 at the waterline)
       h = Math.max(shelf, dome + lumps * sm(0, 10, t)) + 0.04 * t;
-    } else h = sea(e) + 1.2 * N(x * 0.06 + 1, z * 0.06) * sm(2, 15, e) + 1.6 * sm(0.55, 0.85, N(x * 0.03 - 4, z * 0.03 + 2)) * sm(60, 10, e);
+    } else h = waterline(sea(e) + 1.2 * N(x * 0.06 + 1, z * 0.06) * sm(2, 15, e) + 1.6 * sm(0.55, 0.85, N(x * 0.03 - 4, z * 0.03 + 2)) * sm(60, 10, e), e, 5);   // no lip at the waterline
     return edgeBlend(h, d, I.r, -30);
   }
   const paint = S.makePainter({ sand: '#9d928a', sandHi: '#b0a59c', wet: '#5f5853', shallow: '#7c7670', reef: '#6e6a5a', deep: '#4f5652',

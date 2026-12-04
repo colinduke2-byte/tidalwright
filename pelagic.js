@@ -1,0 +1,483 @@
+// Tidewright open-water life (Phase 4, agent J): the sea between the islands, alive.
+//   Life gathers at the sea landmarks (landmarks.js lifeSpots()): reef sharks, jacks and mantas on the Crown, a whale
+//   shark under the bell buoy, mahi under the Drifter, a grouper at the whale fall, turtles and jellies at the gardens,
+//   bait balls with seabirds diving on them, and birds resting on the water over places you cannot see from the boat.
+//   Between them, lighter background life in 200 m cells: jellyfish drifts (they glow at night), turtles that come up to
+//   breathe, a passing manta, sargassum mats with small fish under them, and now and then a bait ball worked by birds.
+//   Around the boat: flying fish skipping away from the bow and gulls following the boat. (The green fire in the wake at
+//   night already exists in ocean.js and sky.js, so there is none here.)
+// Nothing here is catchable or solid; it never touches the save. Every creature is one instance in a shared mesh (one draw
+// call per species, no shadows), positions are written straight into the instance matrices, and nothing allocates per frame.
+//
+// API: const pelagic = createPelagic({ scene, world, ocean, camera, player, boat, state, landmarks })
+//   pelagic.update(dt, t, focus, mode)   once per frame (also while paused, so the sea stays alive behind menus)
+//   pelagic.stats                        { agents, groups, visible, tris, byKind }
+//   pelagic.groups()                     active groups [{ kind, x, z, n }] (tests)
+import * as THREE from 'three';
+import { SHARED, makeToonMaterial } from './shared.js';
+import { speciesById, buildSpeciesMesh } from './sealife.js';
+import { libGeo, mats as shoreMats } from './shore.js';
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const hash = (ix, iz, k) => { let h = Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663) ^ Math.imul(k, 83492791); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+function writeTRS(a, o, x, y, z, yaw, rx, roll, sx, sy = sx, sz = sx) {
+  const A = Math.cos(rx), B = Math.sin(rx), C = Math.cos(yaw), D = Math.sin(yaw), E = Math.cos(roll), F = Math.sin(roll);
+  const ce = C * E, cf = C * F, de = D * E, df = D * F;
+  a[o] = (ce + df * B) * sx; a[o + 1] = A * F * sx; a[o + 2] = (cf * B - de) * sx; a[o + 3] = 0;
+  a[o + 4] = (de * B - cf) * sy; a[o + 5] = A * E * sy; a[o + 6] = (df + ce * B) * sy; a[o + 7] = 0;
+  a[o + 8] = A * D * sz; a[o + 9] = -B * sz; a[o + 10] = A * C * sz; a[o + 11] = 0;
+  a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+}
+function writeHidden(a, o) { for (let k = 0; k < 16; k++) a[o + k] = 0; a[o + 13] = -9999; a[o + 15] = 1; }
+const trisOf = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+
+// ---- an instanced mesh with a free list ------------------------------------------------------------------------------
+class Pool {
+  constructor(root, mesh, scale, vis) {
+    this.mesh = mesh; this.cap = mesh.count; this.arr = mesh.instanceMatrix.array; this.scale = scale; this.vis2 = vis * vis;
+    this.swim = mesh.geometry.getAttribute('aSwim') || null; this.sw = this.swim ? this.swim.array : null;
+    this.u = new Uint8Array(this.cap); for (let i = 0; i < this.cap; i++) writeHidden(this.arr, i * 16);
+    this.used = 0; this.shown = 0; this.tri = trisOf(mesh.geometry);
+    mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.visible = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.needsUpdate = true;
+    root.add(mesh);
+  }
+  alloc() { for (let i = 0; i < this.cap; i++) if (!this.u[i]) { this.u[i] = 1; this.used++; return i; } return -1; }   // lowest free slot, so mesh.count stays short
+  release(i) { writeHidden(this.arr, i * 16); this.u[i] = 0; this.used--; }
+  finish() {
+    // draw only up to the highest slot in use: hidden slots below it cost a few vertices, the empty tail costs nothing
+    let hi = this.cap; while (hi > 0 && !this.u[hi - 1]) hi--;
+    this.mesh.count = hi; this.mesh.visible = this.shown > 0;
+    if (this.mesh.visible) { this.mesh.instanceMatrix.needsUpdate = true; if (this.swim) this.swim.needsUpdate = true; }
+  }
+}
+
+// ---- jellyfish: a bell and trailing tentacles that pulse; they glow softly at night ---------------------------------
+function jellyGeometry() {
+  const pos = [], tag = [];
+  const bell = new THREE.SphereGeometry(0.5, 10, 4, 0, TAU, 0, Math.PI * 0.5).toNonIndexed();
+  const bp = bell.attributes.position;
+  for (let i = 0; i < bp.count; i++) { pos.push(bp.getX(i), bp.getY(i) * 0.75, bp.getZ(i)); tag.push(0); }
+  bell.dispose();
+  for (let k = 0; k < 5; k++) {   // ribbons hanging from the rim, each two triangles per segment
+    const a = k / 5 * TAU, cx = Math.sin(a) * 0.3, cz = Math.cos(a) * 0.3, nx = Math.cos(a) * 0.05, nz = -Math.sin(a) * 0.05;
+    for (let s = 0; s < 4; s++) {
+      const y0 = -s * 0.35, y1 = -(s + 1) * 0.35, t0 = 1 + s, t1 = 2 + s;
+      pos.push(cx - nx, y0, cz - nz, cx + nx, y0, cz + nz, cx - nx, y1, cz - nz); tag.push(t0, t0, t1);
+      pos.push(cx + nx, y0, cz + nz, cx + nx, y1, cz + nz, cx - nx, y1, cz - nz); tag.push(t0, t1, t1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aT', new THREE.Float32BufferAttribute(tag, 1));
+  g.computeVertexNormals();
+  return g;
+}
+function jellyMaterial() {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = SHARED.time; sh.uniforms.uNight = SHARED.night;
+    sh.vertexShader = 'attribute float aT; uniform float uTime; varying float vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vT = aT;
+      float jph = uTime * 1.9 + instanceMatrix[3].x * 0.71 + instanceMatrix[3].z * 0.37, jp = sin(jph);
+      if (aT < 0.5) { transformed.xz *= 1.0 + 0.14 * jp * (1.0 - transformed.y); transformed.y *= 1.0 - 0.1 * jp; }
+      else { float d = aT - 1.0; transformed.x += sin(jph * 0.6 + d * 1.4) * 0.07 * d; transformed.z += cos(jph * 0.5 + d * 1.2) * 0.07 * d; }`);
+    sh.fragmentShader = 'uniform float uNight; varying float vT;\n' + sh.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );',
+      'vec4 diffuseColor = vec4( diffuse * (0.75 + uNight * 1.6), opacity * (vT > 0.5 ? 0.55 + uNight * 0.35 : 0.8 + uNight * 0.2) );');
+  };
+  m.customProgramCacheKey = () => 'pel-jelly';
+  return m;
+}
+
+// ---- sargassum: a raft of floating golden weed ------------------------------------------------------------------------
+function weedGeometry() {
+  const pos = [], col = [], c = new THREE.Color();
+  let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let k = 0; k < 46; k++) {
+    const a = rnd() * TAU, r = Math.sqrt(rnd()), x = Math.sin(a) * r * 1.6, z = Math.cos(a) * r, ry = rnd() * TAU, L = 0.25 + rnd() * 0.3, W = 0.1 + rnd() * 0.08;
+    const cs = Math.cos(ry), sn = Math.sin(ry), y = 0.02 + rnd() * 0.05;
+    const P = [[-W, 0], [W, 0], [0, L], [0, -L]];
+    const q = P.map(([u, v]) => [x + u * cs + v * sn, z - u * sn + v * cs]);
+    pos.push(q[0][0], y, q[0][1], q[2][0], y + 0.03, q[2][1], q[1][0], y, q[1][1], q[0][0], y, q[0][1], q[1][0], y, q[1][1], q[3][0], y + 0.03, q[3][1]);
+    c.setHSL(0.11 + rnd() * 0.04, 0.55, 0.32 + rnd() * 0.14);
+    for (let i = 0; i < 6; i++) col.push(c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// ---- behaviours ------------------------------------------------------------------------------------------------------
+const ORBIT = 1, BAIT = 2, BIRD = 3, REST = 4, TURTLE = 5, JELLY = 6, FLY = 7, MAT = 8, FOLLOW = 9;
+const MAX_AGENTS = 900, MAX_GROUPS = 140, GROUP_CAP = 72;
+const CELL = 200, CELL_R = 2;   // background life in 200 m cells, 5 x 5 around the focus
+const LM_NEAR = 340, LM_FAR = 760;   // landmark life: underwater kinds wake within 340 m, surface kinds within 760 m
+
+export function createPelagic({ scene, world, ocean = null, camera, player = null, boat = null, state = null, landmarks = null, birds = true } = {}) {
+  // SEABIRDS: gulls circling and diving on bait balls, resting on the water over the whale fall, and following the boat.
+  // They all spawn through agent('gull', ...) and are switched by this one flag, so birds.js can take them over:
+  // createPelagic({ ..., birds: false }) or pelagic.setBirds(false). pelagic.baitBalls() tells it where the bait is.
+  let birdsOn = birds !== false;
+  const root = new THREE.Group(); root.name = 'pelagic'; scene.add(root);
+  const G = (x, z) => world.groundAt(x, z);
+  const H = (x, z, t) => (ocean ? ocean.heightAt(x, z, t) : 0);
+
+  // pools: one instanced mesh per kind of animal
+  const pools = {};
+  function speciesPool(key, id, cap, vis, scale = 1) {
+    const sp = speciesById(id); if (!sp) { console.info(`Pelagic: species ${id} is missing; skipped.`); return; }
+    const mesh = buildSpeciesMesh(sp, cap); mesh.name = 'pelagic-' + key;
+    pools[key] = new Pool(root, mesh, (sp.show ?? 1) * scale, vis);
+  }
+  speciesPool('bait', 'sardine', 300, 320);
+  speciesPool('turtle', 'turtle', 16, 420);
+  speciesPool('manta', 'manta', 8, 380);
+  speciesPool('shark', 'blacktip', 10, 300);
+  speciesPool('whaleshark', 'whaleshark', 2, 420);
+  speciesPool('mahi', 'mahi', 12, 300);
+  speciesPool('jack', 'amberjack', 24, 300);
+  speciesPool('grouper', 'goliath', 2, 200);
+  speciesPool('fly', 'flyingfish', 20, 500);
+  { const e = libGeo('gull'); pools.gull = new Pool(root, new THREE.InstancedMesh(e.geo, shoreMats().flap, 64), 1, 900); pools.gull.mesh.name = 'pelagic-gulls'; }
+  { const mesh = new THREE.InstancedMesh(jellyGeometry(), jellyMaterial(), 140); mesh.name = 'pelagic-jelly'; mesh.renderOrder = 0;   // before the water (order 1), which then tints them
+    const c = new THREE.Color(), J = ['#cfe8ff', '#f4c6e6', '#d8c8ff', '#bff2e8', '#ffe0b8'];
+    for (let i = 0; i < 140; i++) mesh.setColorAt(i, c.set(J[i % J.length]));
+    pools.jelly = new Pool(root, mesh, 1, 160); }
+  { const mesh = new THREE.InstancedMesh(weedGeometry(), makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'pel-weed' }), 12); mesh.name = 'pelagic-weed';
+    pools.weed = new Pool(root, mesh, 1, 700); }
+
+  // agents and groups, preallocated
+  const A = []; for (let i = 0; i < MAX_AGENTS; i++) A.push({ on: false, pool: null, i: -1, beh: 0, g: null, r: 0, w: 0, a: 0, ph: 0, s: 1, ox: 0, oy: 0, oz: 0, bob: 0, f: 1,
+    x: 0, y: 0, z: 0, yaw: 0, pitch: 0, st: 0, t: 0, k: 0, sx: 0, sy: 0, sz: 0, vx: 0, vz: 0, vis: false });
+  const freeA = []; for (let i = MAX_AGENTS - 1; i >= 0; i--) freeA.push(A[i]);
+  const live = [];   // active agents (array reused, order not kept)
+  const GR = []; for (let i = 0; i < MAX_GROUPS; i++) GR.push({ on: false, kind: '', key: 0, spot: null, x: 0, z: 0, ox: 0, oz: 0, gy: 0, bx: 0, by: -2.5, bz: 0, ph: 0, n: 0, ag: new Array(GROUP_CAP).fill(null), stamp: 0, far: LM_NEAR });
+  const freeG = []; for (let i = MAX_GROUPS - 1; i >= 0; i--) freeG.push(GR[i]);
+  const groups = [];
+  const cells = new Map();     // cell key -> group (background life)
+  const lmSrc = [];            // landmark life sources
+  let rnd = Math.random;
+
+  function newGroup(kind, x, z, spot) {
+    const g = freeG.pop(); if (!g) return null;
+    g.on = true; g.kind = kind; g.spot = spot; g.ox = spot ? x - spot.x : 0; g.oz = spot ? z - spot.z : 0; g.x = x; g.z = z; g.n = 0;
+    g.gy = G(x, z); g.ph = rnd() * TAU; g.bx = x; g.bz = z; g.by = -2.5; groups.push(g); return g;
+  }
+  function freeGroup(g) {
+    for (let k = 0; k < g.n; k++) { const a = g.ag[k]; if (a && a.on) freeAgent(a); g.ag[k] = null; }
+    g.n = 0; g.on = false; g.spot = null; const i = groups.indexOf(g); if (i >= 0) { groups[i] = groups[groups.length - 1]; groups.pop(); } freeG.push(g);
+  }
+  function agent(poolKey, beh, g) {
+    if (poolKey === 'gull' && !birdsOn) return null;
+    const pool = pools[poolKey]; if (!pool || (g && g.n >= GROUP_CAP)) return null;
+    const a = freeA.pop(); if (!a) return null;
+    const i = pool.alloc(); if (i < 0) { freeA.push(a); return null; }
+    a.on = true; a.pool = pool; a.i = i; a.beh = beh; a.g = g; a.st = 0; a.t = 0; a.k = 0; a.vis = false; a.s = pool.scale; a.f = 1; a.bob = 0; a.pitch = 0; a.vx = 0; a.vz = 0;
+    a.ph = rnd() * TAU; a.a = rnd() * TAU; a.ox = 0; a.oz = 0;
+    if (pool.sw) { pool.sw[i * 2] = rnd() * TAU; pool.sw[i * 2 + 1] = 1; }
+    if (g) g.ag[g.n++] = a;
+    live.push(a); return a;
+  }
+  function freeAgent(a) {
+    a.pool.release(a.i); a.on = false; a.pool = null; a.g = null;
+    const i = live.indexOf(a); if (i >= 0) { live[i] = live[live.length - 1]; live.pop(); }
+    freeA.push(a);
+  }
+
+  // ---- what a group holds
+  function fillBait(g, n, y) {
+    g.by = y;
+    for (let k = 0; k < n; k++) { const a = agent('bait', BAIT, g); if (!a) break; a.r = 0.8 + rnd() * 2.6; a.w = (1.1 + rnd() * 0.7) * (k % 7 ? 1 : -1); a.oy = (rnd() - 0.5) * 1.4; a.s *= 0.9 + rnd() * 0.25; a.f = 3; }
+  }
+  function fillBirds(g, n, diving) {
+    for (let k = 0; k < n; k++) { const a = agent('gull', BIRD, g); if (!a) break; a.r = 8 + rnd() * 18; a.w = (0.35 + rnd() * 0.25) * (rnd() < 0.5 ? -1 : 1); a.oy = 9 + rnd() * 14; a.s = 0.9 + rnd() * 0.35; a.t = diving ? 2 + rnd() * 10 : 1e9; }
+  }
+  function fillRest(g, n) {
+    for (let k = 0; k < n; k++) { const a = agent('gull', REST, g); if (!a) break; const th = rnd() * TAU, r = 2 + rnd() * 14; a.ox = Math.sin(th) * r; a.oz = Math.cos(th) * r; a.yaw = rnd() * TAU; a.s = 0.85 + rnd() * 0.3; }
+  }
+  function fillOrbit(key, g, n, o) {
+    for (let k = 0; k < n; k++) {
+      const a = agent(key, ORBIT, g); if (!a) break;
+      a.r = o.r[0] + rnd() * (o.r[1] - o.r[0]); a.w = (o.w[0] + rnd() * (o.w[1] - o.w[0])) * (o.dir ?? (rnd() < 0.5 ? -1 : 1));
+      a.oy = o.y[0] + rnd() * (o.y[1] - o.y[0]); a.bob = o.bob ?? 0.6; a.f = o.f ?? 1; a.s *= 0.85 + rnd() * 0.3;
+      if (o.ox != null) { a.ox = o.ox; a.oz = o.oz; }
+      if (o.tight) a.a = (k / n) * 0.9 + g.ph;   // a school keeps together
+    }
+  }
+  function fillTurtles(g, n, deep) {
+    for (let k = 0; k < n; k++) { const a = agent('turtle', TURTLE, g); if (!a) break; const th = rnd() * TAU, r = rnd() * 30;
+      a.x = g.x + Math.sin(th) * r; a.z = g.z + Math.cos(th) * r; a.oy = deep; a.y = deep; a.yaw = rnd() * TAU; a.r = 60; a.t = 8 + rnd() * 40; a.st = 0; a.f = 0.35; }
+  }
+  function fillJelly(g, n, y0, y1, spread) {
+    for (let k = 0; k < n; k++) { const a = agent('jelly', JELLY, g); if (!a) break; const th = rnd() * TAU, r = Math.sqrt(rnd()) * spread;
+      a.ox = Math.sin(th) * r; a.oz = Math.cos(th) * r; a.oy = y0 + rnd() * (y1 - y0); a.s = 0.45 + rnd() * 0.7; a.yaw = rnd() * TAU; }
+  }
+
+  // ---- landmark life
+  function buildLandmarkSources() {
+    if (!landmarks || !landmarks.lifeSpots) return;
+    for (const s of landmarks.lifeSpots()) {
+      const L = s.life || {};
+      for (const key of Object.keys(L)) {
+        if (key === 'colony' || key === 'perched' || key === 'station') continue;   // drawn by landmarks.js, or a marker only
+        const under = key === 'sharks' || key === 'mantas' || key === 'jacks' || key === 'grouper';
+        lmSrc.push({ spot: s, key, n: L[key], g: null, range: under ? LM_NEAR : LM_FAR });
+      }
+    }
+  }
+  function spawnLandmark(src) {
+    const s = src.spot, gy = s.gy || -40, n = src.n;
+    let g;
+    switch (src.key) {
+      case 'bait': {   // n bait balls near the surface, a little off the place
+        g = newGroup('bait', s.x, s.z, s);
+        g.ox = Math.sin(g.ph) * Math.min(40, s.r * 0.6); g.oz = Math.cos(g.ph) * Math.min(40, s.r * 0.6);
+        fillBait(g, Math.min(60, 40 * n), s.id === 'raft' ? -1.8 : -2.6);
+        break;
+      }
+      case 'birds': {   // circle the place's bait ball and dive on it
+        g = newGroup('birds', s.x, s.z, s);
+        const bait = lmSrc.find((q) => q.spot === s && q.key === 'bait');
+        if (bait && bait.g) { g.ox = bait.g.ox; g.oz = bait.g.oz; }
+        fillBirds(g, n, !!bait); break;
+      }
+      case 'resting': g = newGroup('resting', s.x, s.z, s); fillRest(g, n); break;
+      case 'turtles': g = newGroup('turtles', s.x, s.z, s); fillTurtles(g, n, Math.max(gy + 2, -12)); break;
+      case 'jelly': g = newGroup('jelly', s.x, s.z, s); fillJelly(g, n * 3, Math.max(gy + 3, -14), -1.5, Math.max(20, s.r * 0.8)); break;
+      case 'whaleshark': g = newGroup('whaleshark', s.x, s.z, s); fillOrbit('whaleshark', g, n, { r: [26, 34], w: [0.045, 0.06], y: [-2.6, -2], bob: 0.4, f: 0.25, dir: 1 }); break;
+      case 'mahi': g = newGroup('mahi', s.x, s.z, s); fillOrbit('mahi', g, n, { r: [3, 7], w: [0.35, 0.6], y: [-2.6, -1.4], bob: 0.4, f: 1.6 }); break;
+      case 'sharks': g = newGroup('sharks', s.x, s.z, s); fillOrbit('shark', g, n, { r: [18, 46], w: [0.06, 0.1], y: [gy + 3, gy + 10], bob: 1.5, f: 0.8 }); break;
+      case 'jacks': g = newGroup('jacks', s.x, s.z, s); fillOrbit('jack', g, n, { r: [9, 12], w: [0.22, 0.26], y: [gy + 5, gy + 8], bob: 0.8, f: 1.4, dir: -1, tight: true }); break;
+      case 'mantas': {   // queue over the cleaning station
+        const st = s.station || s, sg = G(st.x, st.z);
+        g = newGroup('mantas', s.x, s.z, s);
+        fillOrbit('manta', g, n, { r: [5, 9], w: [0.08, 0.12], y: [sg + 3, sg + 5.5], bob: 0.5, f: 0.3, dir: 1, ox: st.x - s.x, oz: st.z - s.z }); break;
+      }
+      case 'grouper': g = newGroup('grouper', s.x, s.z, s); fillOrbit('grouper', g, n, { r: [3, 5], w: [0.04, 0.06], y: [gy + 1.4, gy + 2], bob: 0.2, f: 0.4 }); break;
+      default: return null;
+    }
+    return g;
+  }
+
+  // ---- background life in cells
+  function cellKey(ix, iz) { return (ix + 512) * 4096 + (iz + 512); }
+  function spawnCell(ix, iz, night) {
+    const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 1)) * CELL, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 2)) * CELL;
+    const gy = G(cx, cz); if (gy > -9) return null;   // shallows and islands have their own life
+    if (landmarks) for (const s of landmarks.lifeSpots()) if (Math.abs(cx - s.x) < s.r + 160 && Math.abs(cz - s.z) < s.r + 160) return null;
+    const h = hash(ix, iz, 3);
+    let g = null;
+    if (h < 0.10 || (night && h > 0.40 && h < 0.48)) { g = newGroup('drift', cx, cz, null); if (g) fillJelly(g, 6 + ((hash(ix, iz, 4) * 9) | 0), Math.max(gy + 3, -16), -1.2, 22); }
+    else if (h < 0.19) { g = newGroup('turtle', cx, cz, null); if (g) fillTurtles(g, 1, Math.max(gy + 3, -9)); }
+    else if (h < 0.225) { g = newGroup('manta', cx, cz, null); if (g) fillOrbit('manta', g, 1, { r: [30, 50], w: [0.05, 0.07], y: [-5, -3], bob: 1, f: 0.3 }); }
+    else if (h < 0.33) {
+      g = newGroup('weed', cx, cz, null);
+      if (g) { const m = agent('weed', MAT, g); if (m) { m.yaw = hash(ix, iz, 5) * TAU; m.s = 1.6 + hash(ix, iz, 6) * 2.2; }
+        fillBait(g, 7, -0.9); for (let k = 1; k < g.n; k++) { const a = g.ag[k]; a.r = 0.6 + rnd() * 1.4; a.w *= 0.4; a.s *= 0.8; } g.by = -0.9; g.bait = false; }
+    } else if (h < 0.37) { g = newGroup('working', cx, cz, null); if (g) { fillBait(g, 40, -2.4); fillBirds(g, 4 + ((hash(ix, iz, 7) * 4) | 0), true); } }
+    if (g) g.key = cellKey(ix, iz);
+    return g;
+  }
+
+  // ---- the boat's gulls and the flying fish
+  let boatG = null, flyT = 4;
+  function spawnFlying(t) {
+    const hd = boat.heading, fx = Math.sin(hd), fz = Math.cos(hd), k = 3 + ((rnd() * 4) | 0);
+    const side = rnd() < 0.5 ? -1 : 1, off = (rnd() - 0.3) * 0.5;
+    const dir = hd + side * (0.35 + rnd() * 0.6), d = 22 + rnd() * 26;
+    const bx = boat.position.x + fx * d + Math.cos(hd) * side * (4 + rnd() * 10) * 0, bz = boat.position.z + fz * d;
+    for (let j = 0; j < k; j++) {
+      const a = agent('fly', FLY, null); if (!a) break;
+      a.sx = bx + (rnd() - 0.5) * 6; a.sz = bz + (rnd() - 0.5) * 6; a.yaw = dir + (rnd() - 0.5) * 0.25 + off;
+      a.vx = 11 + rnd() * 6; a.k = -j * 0.18 - rnd() * 0.2; a.t = 1.6 + rnd() * 1.6; a.oy = 0.5 + rnd() * 0.9; a.f = 4;
+    }
+  }
+
+  // ---- per frame
+  let cellT = 0, lmT = 0, built = false, lastFx = 1e9, lastFz = 1e9;
+  const stats = { agents: 0, groups: 0, visible: 0, tris: 0, byKind: {} };
+  const camPos = camera.position;
+  function place(a, x, y, z, yaw, pitch, roll, sx, sy, sz) {
+    const dx = x - camPos.x, dy = y - camPos.y, dz = z - camPos.z, d2 = dx * dx + dy * dy + dz * dz;
+    a.x = x; a.y = y; a.z = z;
+    if (d2 > a.pool.vis2) { if (a.vis) { writeHidden(a.pool.arr, a.i * 16); a.vis = false; } return; }
+    a.vis = true; a.pool.shown++;
+    writeTRS(a.pool.arr, a.i * 16, x, y, z, yaw, pitch, roll, sx, sy ?? sx, sz ?? sx);
+  }
+  function swim(a, dt, k) { const sw = a.pool.sw; if (sw) { sw[a.i * 2] += dt * TAU * a.f * k; sw[a.i * 2 + 1] = 1; } }
+
+  function update(dt, t, focus, mode = 'helm') {
+    dt = Math.min(dt, 0.1);
+    const night = SHARED.night.value, fx = focus.x, fz = focus.z;
+    if (!built) { buildLandmarkSources(); built = true; }
+    // landmark life: wake and sleep by distance
+    lmT -= dt;
+    if (lmT <= 0) {
+      lmT = 0.5;
+      for (const src of lmSrc) {
+        const d = Math.hypot(src.spot.x - fx, src.spot.z - fz);
+        if (!src.g && d < src.range) src.g = spawnLandmark(src);
+        else if (src.g && d > src.range + 120) { freeGroup(src.g); src.g = null; }
+      }
+    }
+    // background cells
+    cellT -= dt;
+    if (cellT <= 0 || Math.abs(fx - lastFx) > CELL * 0.5 || Math.abs(fz - lastFz) > CELL * 0.5) {
+      cellT = 1; lastFx = fx; lastFz = fz;
+      const cx = Math.floor(fx / CELL), cz = Math.floor(fz / CELL), stamp = (t * 1000) | 0;
+      for (let ix = cx - CELL_R; ix <= cx + CELL_R; ix++) for (let iz = cz - CELL_R; iz <= cz + CELL_R; iz++) {
+        const key = cellKey(ix, iz); let g = cells.get(key);
+        if (g === undefined) { g = spawnCell(ix, iz, night > 0.5); cells.set(key, g); }
+        if (g) g.stamp = stamp; else cells.set(key, 0);
+      }
+      for (const [key, g] of cells) {
+        const ix = Math.floor(key / 4096) - 512, iz = (key % 4096) - 512;
+        if (Math.abs(ix - cx) > CELL_R + 1 || Math.abs(iz - cz) > CELL_R + 1) { if (g) freeGroup(g); cells.delete(key); }
+      }
+    }
+    // gulls that follow the boat while you sail
+    const sailing = boat && (mode === 'helm' || mode === 'crew');
+    if (boat) {
+      if (!boatG && birdsOn && sailing && G(boat.position.x, boat.position.z) < -4) {
+        boatG = newGroup('boat', boat.position.x, boat.position.z, null);
+        if (boatG) for (let k = 0; k < 3; k++) { const a = agent('gull', FOLLOW, boatG); if (!a) break; a.x = boat.position.x - 40 + k * 6; a.z = boat.position.z - 30; a.y = 14; a.ox = (k - 1) * 4; a.oz = 8 + k * 5; a.oy = 6 + k * 1.5; a.s = 0.95 + k * 0.1; }
+      } else if (boatG && Math.hypot(boat.position.x - fx, boat.position.z - fz) > 300) { freeGroup(boatG); boatG = null; }
+      if (boatG) { boatG.x = boat.position.x; boatG.z = boat.position.z; }
+      // flying fish burst from the water ahead of a fast boat
+      if (sailing && Math.abs(boat.speed) > 3.2 && G(boat.position.x, boat.position.z) < -8) { flyT -= dt * (Math.abs(boat.speed) / 5); if (flyT <= 0) { flyT = 3 + rnd() * 7; spawnFlying(t); } }
+    }
+
+    for (const g of groups) {
+      if (g.spot) { g.x = g.spot.x + g.ox; g.z = g.spot.z + g.oz; }
+      g.bx = g.x + Math.sin(t * 0.05 + g.ph) * 6; g.bz = g.z + Math.cos(t * 0.04 + g.ph) * 6;
+    }
+    for (const k in pools) pools[k].shown = 0;
+
+    // agents
+    for (let n = live.length - 1; n >= 0; n--) {
+      const a = live[n], g = a.g;
+      switch (a.beh) {
+        case ORBIT: {
+          a.a += a.w * dt;
+          const rr = a.r * (1 + 0.18 * Math.sin(t * 0.11 + a.ph)), cx = g.x + a.ox, cz = g.z + a.oz;
+          const x = cx + Math.sin(a.a) * rr, z = cz + Math.cos(a.a) * rr, y = a.oy + Math.sin(t * 0.3 + a.ph) * a.bob;
+          const vy = Math.cos(t * 0.3 + a.ph) * a.bob * 0.3;
+          place(a, x, y, z, a.a + (a.w > 0 ? Math.PI / 2 : -Math.PI / 2), -Math.atan(vy / Math.max(0.3, Math.abs(a.w * rr))), (a.w > 0 ? -0.12 : 0.12), a.s);
+          swim(a, dt, 1); break;
+        }
+        case BAIT: {
+          a.a += a.w * dt;
+          const x = g.bx + Math.sin(a.a) * a.r, z = g.bz + Math.cos(a.a) * a.r, y = Math.min(-0.5, g.by + a.oy + Math.sin(a.a + a.ph) * a.r * 0.35);
+          place(a, x, y, z, a.a + (a.w > 0 ? Math.PI / 2 : -Math.PI / 2), 0, 0, a.s); swim(a, dt, 1); break;
+        }
+        case BIRD: {
+          a.a += a.w * dt;
+          const cx = g.bx + Math.sin(a.a) * a.r, cz = g.bz + Math.cos(a.a) * a.r, cy = a.oy + Math.sin(t * 0.6 + a.ph) * 1.5;
+          let x = cx, y = cy, z = cz, pitch = 0, roll = a.w > 0 ? -0.35 : 0.35;
+          let yaw = a.a + (a.w > 0 ? Math.PI / 2 : -Math.PI / 2);
+          a.t -= dt;
+          if (a.st === 0 && a.t <= 0) { a.st = 1; a.k = 0; a.sx = cx; a.sy = cy; a.sz = cz; }
+          if (a.st === 1) {   // fold and plunge
+            a.k += dt / 1.1; const e = a.k * a.k;
+            const tx = g.bx + Math.sin(a.ph) * 2, tz = g.bz + Math.cos(a.ph) * 2;
+            x = a.sx + (tx - a.sx) * e; y = a.sy + (-0.8 - a.sy) * e; z = a.sz + (tz - a.sz) * e;
+            yaw = Math.atan2(tx - a.sx, tz - a.sz); pitch = 1.2; roll = 0;
+            if (a.k >= 1) { a.st = 2; a.k = 0; a.sx = tx; a.sz = tz; }
+          } else if (a.st === 2) {   // a moment on the water with its catch, then up
+            a.k += dt; x = a.sx; z = a.sz; y = H(x, z, t) + 0.05; pitch = 0; roll = 0;
+            if (a.k > 1.4) { a.st = 3; a.k = 0; }
+          } else if (a.st === 3) {
+            a.k += dt / 2.6; const e = 1 - (1 - a.k) * (1 - a.k);
+            x = a.sx + (cx - a.sx) * e; y = 0.1 + (cy - 0.1) * e; z = a.sz + (cz - a.sz) * e; pitch = -0.5 * (1 - e);
+            yaw = Math.atan2(cx - a.sx, cz - a.sz);
+            if (a.k >= 1) { a.st = 0; a.t = 5 + rnd() * 14; }
+          }
+          place(a, x, y, z, yaw, pitch, roll, a.st === 1 ? a.s * 0.85 : a.s, a.s, a.st === 1 ? a.s * 1.1 : a.s); break;
+        }
+        case REST: {
+          const x = g.x + a.ox + Math.sin(t * 0.03 + a.ph) * 2, z = g.z + a.oz + Math.cos(t * 0.025 + a.ph) * 2;
+          a.yaw += Math.sin(t * 0.13 + a.ph) * dt * 0.15;
+          place(a, x, H(x, z, t) + 0.06, z, a.yaw, 0, 0, a.s * 0.5, a.s, a.s); break;
+        }
+        case TURTLE: {
+          // wander inside a leash; come up to breathe every minute or so
+          const dx = a.x - g.x, dz = a.z - g.z, d = Math.hypot(dx, dz);
+          let turn = Math.sin(t * 0.17 + a.ph) * 0.15;
+          if (d > a.r) { const want = Math.atan2(-dx, -dz); let df = want - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df, -0.5, 0.5); }
+          a.yaw += turn * dt;
+          const sp = a.st === 2 ? 0.25 : 0.7;
+          a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
+          a.t -= dt;
+          const surf = H(a.x, a.z, t) - 0.25;
+          let ty = a.oy;
+          if (a.st === 0 && a.t <= 0) { a.st = 1; }
+          if (a.st === 1) { ty = surf; if (a.y > surf - 0.3) { a.st = 2; a.t = 5 + rnd() * 4; } }
+          else if (a.st === 2) { ty = surf; if (a.t <= 0) { a.st = 0; a.t = 35 + rnd() * 50; } }
+          const vy = clamp(ty - a.y, -0.5, 0.5);
+          a.y = a.st === 2 ? surf : a.y + vy * dt;
+          place(a, a.x, a.y, a.z, a.yaw, -Math.atan(vy / sp) * 0.8, Math.sin(t * 0.4 + a.ph) * 0.08, a.s); swim(a, dt, a.st === 2 ? 0.4 : 1); break;
+        }
+        case JELLY: {
+          const x = g.x + a.ox + Math.sin(t * 0.021 + a.ph) * 5, z = g.z + a.oz + Math.cos(t * 0.017 + a.ph) * 5;
+          place(a, x, a.oy + Math.sin(t * 0.45 + a.ph) * 0.7, z, a.yaw, Math.sin(t * 0.3 + a.ph) * 0.15, 0, a.s); break;
+        }
+        case FLY: {
+          a.k += dt;
+          if (a.k < 0) { if (a.vis) { writeHidden(a.pool.arr, a.i * 16); a.vis = false; } break; }
+          if (a.k > a.t) { freeAgent(a); break; }
+          const s = a.k * a.vx, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s, u = a.k / a.t;
+          const h = H(x, z, t), y = h + Math.sin(Math.PI * Math.min(1, u * 1.15)) * a.oy - (u > 0.87 ? (u - 0.87) * 4 : 0) + Math.sin(a.k * 9 + a.ph) * 0.05;
+          place(a, x, y, z, a.yaw, -Math.cos(Math.PI * u) * 0.25, Math.sin(a.k * 3 + a.ph) * 0.12, a.s * 1.2); swim(a, dt, 0.6); break;
+        }
+        case MAT: {
+          const x = g.x + Math.sin(t * 0.01 + g.ph) * 3, z = g.z + Math.cos(t * 0.012 + g.ph) * 3;
+          g.bx = x; g.bz = z;
+          place(a, x, H(x, z, t) - 0.02, z, a.yaw + Math.sin(t * 0.05) * 0.1, 0, 0, a.s, 1, a.s); break;
+        }
+        case FOLLOW: {
+          const hd = boat.heading, bfx = Math.sin(hd), bfz = Math.cos(hd), spd = Math.abs(boat.speed);
+          let tx, tz, ty;
+          if (spd > 1.5) { tx = g.x - bfx * a.oz + bfz * a.ox + Math.sin(t * 0.5 + a.ph) * 3; tz = g.z - bfz * a.oz - bfx * a.ox + Math.cos(t * 0.4 + a.ph) * 3; ty = a.oy + Math.sin(t * 0.7 + a.ph) * 1.5; }
+          else { const an = t * 0.4 + a.ph * 3; tx = g.x + Math.sin(an) * (10 + a.ox); tz = g.z + Math.cos(an) * (10 + a.ox); ty = 11 + a.oy * 0.3; }
+          const kk = 1 - Math.exp(-dt * 1.2), mx = (tx - a.x) * kk, mz = (tz - a.z) * kk;
+          a.y += (ty - a.y) * kk;
+          const vx = mx / Math.max(dt, 1e-4), vz = mz / Math.max(dt, 1e-4);
+          a.x += mx; a.z += mz;
+          if (vx * vx + vz * vz > 0.5) { let dyaw = Math.atan2(vx, vz) - a.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); a.yaw += dyaw * Math.min(1, dt * 3); a.pitch = clamp(dyaw * 2, -0.5, 0.5); }
+          place(a, a.x, a.y, a.z, a.yaw, 0, -a.pitch, a.s); break;
+        }
+      }
+    }
+    for (const k in pools) pools[k].finish();
+
+    stats.agents = live.length; stats.groups = groups.length; stats.visible = 0; stats.tris = 0;
+    for (const k in pools) { const p = pools[k]; stats.byKind[k] = p.shown; stats.visible += p.shown; stats.tris += p.shown * p.tri; }
+  }
+
+  if (state && state.on) state.on('load', () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); boatG = null; });
+  return {
+    update, stats, pools, root,
+    get birds() { return birdsOn; },
+    /** Seabirds on or off (birds.js takes them over by turning them off). */
+    setBirds(on) {
+      birdsOn = !!on; if (birdsOn) return;
+      for (let i = live.length - 1; i >= 0; i--) if (live[i].pool === pools.gull) freeAgent(live[i]);
+      for (const g of groups) { let w = 0; for (let k = 0; k < g.n; k++) if (g.ag[k] && g.ag[k].on) g.ag[w++] = g.ag[k]; for (let k = w; k < g.n; k++) g.ag[k] = null; g.n = w; }
+      if (boatG) { freeGroup(boatG); boatG = null; }
+    },
+    /** Where bait balls are right now (for birds that dive on them): fills and returns out [{ x, y, z, landmark }]. */
+    baitBalls(out = []) {
+      out.length = 0;
+      for (const g of groups) if (g.kind === 'bait' || g.kind === 'working') out.push({ x: g.bx, y: g.by, z: g.bz, landmark: g.spot ? g.spot.id : null });
+      return out;
+    },
+    groups: () => groups.map((g) => ({ kind: g.kind, x: Math.round(g.x), z: Math.round(g.z), n: g.n, landmark: g.spot ? g.spot.id : null })),
+    /** Tests: use a seeded random source so spawns repeat. */
+    seed(s) { let a = s >>> 0; rnd = () => { a = (a + 0x6D2B79F5) | 0; let q = Math.imul(a ^ (a >>> 15), 1 | a); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; }; },
+  };
+}

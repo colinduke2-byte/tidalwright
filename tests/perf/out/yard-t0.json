@@ -1,0 +1,98 @@
+[
+ {
+  "name": "home-helm",
+  "calls": 346,
+  "tris": 1298709,
+  "mainCalls": 279,
+  "mainTris": 1094146,
+  "shadowCalls": 67,
+  "shadowTris": 204563,
+  "mode": "helm",
+  "pos": [
+   14,
+   0.5,
+   -88
+  ],
+  "top": [
+   "main world/terrain/tile: 36c 313k",
+   "main tw-water/tw-water-part: 23c 128k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main world/scn-seagrass/scn-seagrass: 26c 60k (1199 inst)",
+   "shadow world: 2c 56k",
+   "main world: 2c 56k",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "shadow world/terrain/tile: 4c 35k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 21k (342 inst)",
+   "main world/scn-rocks/scn-rocks: 16c 18k (227 inst)"
+  ],
+  "stepMs": 5.714999999990686
+ },
+ {
+  "name": "home-dock-walk",
+  "calls": 314,
+  "tris": 1326144,
+  "mainCalls": 248,
+  "mainTris": 1118775,
+  "shadowCalls": 66,
+  "shadowTris": 207369,
+  "mode": "walk",
+  "pos": [
+   1,
+   1.2,
+   -32
+  ],
+  "top": [
+   "main world/terrain/tile: 31c 270k",
+   "main tw-water/tw-water-part: 21c 121k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main reeflife/reeflife-clownfish: 1c 67k (90 inst)",
+   "shadow world: 1c 53k",
+   "main world: 1c 53k",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "main world/scn-seagrass/scn-seagrass: 10c 36k (457 inst)",
+   "shadow world/terrain/tile: 4c 35k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 21k (342 inst)"
+  ],
+  "stepMs": 6.545000000018627
+ },
+ {
+  "name": "mid-sea",
+  "calls": 103,
+  "tris": 640316,
+  "mainCalls": 88,
+  "mainTris": 601815,
+  "shadowCalls": 15,
+  "shadowTris": 38501,
+  "mode": "helm",
+  "pos": [
+   3000,
+   1.2,
+   1203
+  ],
+  "top": [
+   "main world/terrain/tile: 20c 174k",
+   "main tw-water/tw-water-part: 25c 134k",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)",
+   "main sealife-milkfish: 1c 20k (27 inst)",
+   "main tw-zones/zones-sargassum: 1c 18k (76 inst)",
+   "main sealife-snapper: 1c 13k (18 inst)",
+   "main sealife-yellowtail: 1c 13k (18 inst)"
+  ],
+  "stepMs": 8.03000000002794
+ }
+]

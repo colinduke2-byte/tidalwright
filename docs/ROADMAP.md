@@ -12,40 +12,64 @@ Agents and their briefs: `docs/PHASE4.md`.
 | Swimming needs work | F | running |
 | Shore edge you can't walk up | G | done (stuck rate on beaches 0%) |
 | Remove the ground arrow | lead | done |
-| Ocean alive: landmarks, things to explore, lots of creatures | J, C | running |
+| Ocean alive: landmarks, things to explore, lots of creatures | J, C | built: 13 sea landmarks (the Needle, Kestrel Light, Mareth bell buoy, the Drifter raft, White Horses, Smoke Water, the Crown seamount, the Whale Fall, the Fan Garden, the Clam Bank and more), open-water life that gathers at them, schools and bait balls; longest empty stretch between islands about 640 m; waiting for integration |
 | More impressive character, neutral face | I | done |
-| Deep boat upgrades: bigger boats, more sails, many upgrades | K | running |
-| Hydrothermal vents, blue hole, whirlpool | J | running |
+| Deep boat upgrades: bigger boats, more sails, many upgrades | K | built: sloop, cutter, schooner and three-masted schooner (2 to 6 sails, up to 4x the hold); 15 upgrades you can see on deck (keel, rudder, copper bottom, winches, wind vane, fish finder, rod holders for trolling, livewell, ice chest, dive platform, salvage crane, lanterns, bunk, signal flare, crow's nest); paint, sail patterns, figurehead, flag and name; waiting for integration |
+| Hydrothermal vents, blue hole, whirlpool | J | built: the Chimneys, the Blue Hole (38 m chest, dark to 96 m), the Turning whirlpool; waiting for integration |
 | Kelp forests that hide things; blue-water dives over the abyss | O | built, waiting for integration |
 | Ruins of a lost civilisation with a story; a sunken town | M | running |
-| Wrecks from different eras with stories; plane; submarine | D | running |
-| The wall, canyons, shifting dunes, volcanic floor, lava tubes, brine waterfall, arches, pinnacles | L | running |
+| Wrecks from different eras with stories; plane; submarine | D | built: galleon, smugglers schooner, steamer in two halves, 2000-year-old trader, seaplane, lost submarine, each with a story, loot, air pockets and lift-bag salvage; waiting for integration |
+| The wall, canyons, shifting dunes, volcanic floor, lava tubes, brine waterfall, arches, pinnacles | L | built: the Whalebone Wall and the Ember Drop, the Cleft canyon with the Span arch, the Shifting Ground dunes with 16 buried finds, the Pillow Fields with undersea eruptions, the Hollow Tooth sea cave and the Ember Bore lava tube with air, the Brine Falls and its mirror lake, the Sentinel spire, Cinder Arch and the Organ Pipes; waiting for integration |
 | Hermit crabs, octopus, seahorses, eels, buried rays, cleaners, curious fish, animals that remember you, animal-led secret spots | N | running |
-| Many types of coral and reefs | P | running |
+| Many types of coral and reefs | P | built: 31 coral kinds that sway and glow at night, 8 reef types (fringing, barrier, patch, pinnacle, lagoon garden, deep, spur-and-groove, cave) at 8 reef spots; waiting for integration |
 | Hundreds of creatures to catch and explore (target 250+) | A, batches 1-6 | done in data: see validator count; waiting for integration |
-| Ocean colours fade smoothly, no hard edges | lead (first pass), Q | running |
-| Beautiful waves and water | Q | running |
+| Ocean colours fade smoothly, no hard edges | lead (first pass), Q | built: shelf edges blurred, zone colours blend in space, softer horizon; waiting for integration |
+| Beautiful waves and water | Q | built: sun and moon glitter path, light through crests, whitecaps and wind streaks that follow the wind, glassy calm patches, a foam lip on the real waterline, caustics in shallows, glowing sparks in night whitecaps, warm cloudy water after eruptions; waiting for integration (wake spray and rain rings: Phase 7) |
 | More lures and bait | R | running |
-| Birds | S | running |
-| Emberpeak: trail to a crater lake, hot springs, obsidian and sulphur, eruption nights, warm cloudy sea | T (land, sky), L (seafloor) | running |
-| Gullhaven: sea-stack arches to sail through, tide-gate cave open at low tide; tides | T | running |
-| Palm Ring lagoon as a calm dive and spear spot | P | running |
-| Mangrove forests and rowing at slow speed | U | running |
-| Gullhaven harbour town: orders board, tavern rumours and co-op meetups, shipyard, clifftop telescope | V (town), K (shipyard) | running |
-| More fishing spots and fishing events | W | running |
-| Aurora and meteor nights seen from the open sea | W | running |
-| Mission board for extra money: daily jobs (deliver 3 kg of snapper, one live lionfish, salvage, surveys, courier runs, co-op jobs), reputation unlocks; boards at Gullhaven and home | V | running |
-| Better spearfishing: gear progression (pole spear, sling, band guns, tips, float line), hunting craft (stillness, approach, shot placement), feel and feedback | Y | queued |
-| Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | running |
+| Birds | S | built: 31 native species across the islands and at sea, nesting colonies, working flocks over bait balls, birds that follow the boat and dive on lures, dusk flights to land, a bird journal page; waiting for integration |
+| Emberpeak: trail to a crater lake, hot springs, obsidian and sulphur, eruption nights, warm cloudy sea | T (land, sky), L (seafloor) | T built: switchback trail with a rope bridge, crater lake with four lake fish, three hot springs that heal, sulphur and obsidian, eruption nights about 1 in 13; L built the Pillow Fields and Ember Bore |
+| Gullhaven: sea-stack arches to sail through, tide-gate cave open at low tide; tides | T | built: Gannet Arch and the Keyhole (every boat size fits), tide-gate cave with a chest, spring and neap tides on the HUD; waiting for integration |
+| Palm Ring lagoon as a calm dive and spear spot | P | built: a bommie garden of 33 coral heads with white sand channels; waiting for integration (spearable fish around the heads added by the lead) |
+| Mangrove forests and rowing at slow speed | U | built: canals Heron Run, Eel Cut, Firefly Reach, two hidden pools, nursery, fiddler crabs, oars on O; waiting for integration |
+| Gullhaven harbour town: orders board, tavern rumours and co-op meetups, shipyard, clifftop telescope | V (town), K (shipyard) | V built: quay, harbour office, Gull and Anchor tavern (rumours, catch board, co-op voyage marker), chandlery, shipwright's slip, seven townsfolk with daily routines, clifftop telescope that spots sails, landmarks, bait balls and weather, six trading sails; K built (the slip opens the shipyard) |
+| More fishing spots and fishing events | W | built: 22 named spots, tuna runs, squid nights, spawning, tarpon, sardine runs, mahi, red tide, jellyfish bloom, the Gullhaven contest; waiting for integration |
+| Aurora and meteor nights seen from the open sea | W | built (also eclipse nights, synced in co-op); waiting for integration |
+| Mission board for extra money: daily jobs (deliver 3 kg of snapper, one live lionfish, salvage, surveys, courier runs, co-op jobs), reputation unlocks; boards at Gullhaven and home | V | built: 14 job types in 3 tiers, deadlines, reputation with rewards, event jobs, the lighthouse job chain, shared in co-op; waiting for integration |
+| Better spearfishing: gear progression (pole spear, sling, band guns, tips, float line), hunting craft (stillness, approach, shot placement), feel and feedback | Y | built: pole spear, Hawaiian sling, band speargun and pneumatic gun that each feel different; flopper, paralyser and slip tips; float line; shot placement; big fish that fight, tow you or tear free; stalking, lying still and scratching the bottom (G) to draw fish in; sounds, bubble trail, stringer and personal bests; spear lobsters, octopus and flounder; waiting for integration |
+| Lower sailing camera; let go of the helm and walk the deck with E instead of jumping off | HC | queued (after integration) |
+| Space view at the helm looks straight down; dive mode looks clear and blue instead of brown | HC (camera), Q (look) | queued (after integration) |
+| Fishing status panel off the boat; nicer reel and drag sound | lead | done (in Demo 4) |
+| Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | built: climbable tower, six parts hidden around the sea with rumours and map hints, two-flash beam seen 14 km off, reef lights and a safe lane; waiting for integration |
 
-## Phase 5: town building
-Claim your island, buildings, crafting and cooking, settlers. Demo: from a camp to a village.
+## Phase 4 leftovers (carried forward)
+Wake and bow spray, rain rings on the water, the underside of the surface when diving (water); gaff rigs, a dinghy, crew
+stations per mast, per-sail sync in co-op (boats); co-op sight of spear guns, floats and stringers; releasing undersize
+fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand and tide pools that show at low tide;
+townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
 
-## Phase 6: trade, boats and contracts
-Island prices, trade runs and requests, more boat types, a light story. Demo: start to midgame, 5+ hours.
-(Boat tiers, the Gullhaven orders board and the tavern moved forward into Phase 4 at the player's request.)
+## Phase 5: your island and village (demo: from a camp to a village)
+Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
+nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
+for live catches. Settlers who move in, take jobs and need homes. The relit lighthouse as a village landmark. Build
+together in co-op. Natural animal movement (player's ask), for every fish and creature: bodies that bend and flex as they swim instead of
+sliding as rigid shapes (spine waves sized to each body plan, tail beats that speed up with speed, bursts and glides,
+fin and gill motion, turns that bend the body, schools that ripple), most of all for whales, dolphins, sharks, mantas, turtles and other large animals: spine and tail
+waves, fluke strokes, breathing and blowing at the surface, breaches, rolls and spy-hops, dolphins bow-riding and
+leaping, pectoral fins and flippers that steer, mouths and gills that move, smooth turns with banking.
+Full audio review (player's ask): go through every sound in the game for immersion and quality (sea and wind by
+weather, hull and rig, the reel, splashes, animals, birds, the town, underwater ambience, the dive), replace harsh
+synthesized sounds, mix levels and distance falloff, and add audio settings. Music you find (player's ask): music
+discs hidden across the world (wrecks, ruins, landmarks, the tavern, rare finds) that you collect and play on a
+player aboard or at home, with an option for music on or off. Open: the player's "home island" idea, still to hear.
 
-## Phase 7: polish and closed beta
-Audio, tutorial, accessibility, controller support, performance, Steam page. Demo: a beta for 20 to 50 players.
+## Phase 6: trade, boats and story (demo: start to midgame, 5+ hours)
+Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
+traders; more boat types (catamaran, gaff rig, dinghy); crew stations per mast; a light story tying the lost
+civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
+
+## Phase 7: polish and closed beta (demo: a beta for 20 to 50 players)
+Music and real sounds; a tutorial; accessibility; controller support; graphics quality settings and real 4K GPU
+testing; co-op between real players on the published link; the Phase 4 leftovers above; the Steam page.
 
 ## Phase 8: early access on Steam
+A desktop build, Steam co-op and achievements, cloud saves, trailer and store art, an early-access update plan.

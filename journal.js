@@ -11,9 +11,17 @@
 //      dolphin, turtle, ray, seal) close to the boat; and every animal in an encounter (state event 'sighting').
 //   e: { encounterId: times seen } from encounters.js (state event 'encounter').
 //   r: ids of completed sets whose reward has been paid.   h: the chosen hat colour id, or null for the straw hat.
+//   p: the encyclopedia's records, one short array per species: [caught, seen, first seen day, biggest g, its length cm, its day].
+//      About 25 bytes per species once found, so a full 112-species book is a few kilobytes (journal.saveBytes()).
+// The Creatures page is the fish encyclopedia: search, filters (zone, rarity, caught or seen), sorting, and a page per species
+// with a portrait (the species' real 3D body drawn once to a small image in a separate offscreen renderer, cached, drawn lazily
+// as cards scroll into view; the silhouette stands in until then, and for species you have not found).
 // Places are read live: islands and sea areas from the map's save string (state.g.explored), underwater places from
 // window.__tw.discoveries.places when that module is there.
-import { SPECIES } from './sealife.js';
+import * as SL from './sealife.js';
+import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
+import { PRICES } from './market.js';
+import { SHARED } from './shared.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
 import * as THREE from 'three';
@@ -39,7 +47,7 @@ export const HATS = [
   { id: 'gold', name: 'Sunken gold', hat: '#e2ad2a', light: '#ffd45c', edge: '#9c710f' },
 ];
 
-const ALL_SPECIES = () => [...SPECIES, ...EXTRA_SPECIES];
+const ALL_SPECIES = () => { const base = SL.ALL_SPECIES || SPECIES, ids = new Set(base.map((s) => s.id)); return [...base, ...EXTRA_SPECIES.filter((s) => !ids.has(s.id))]; };
 
 // ---------------------------------------------------------------------------------------------
 // Silhouettes: drawn from the sealife.js body tables (side view; top view for rays and turtles), as small SVGs.
@@ -59,6 +67,9 @@ function lin(at, v, b) {
 }
 const svgCache = new Map();
 export function silhouetteSVG(sp, known, uid) {
+  try { return silhouetteSVG0(sp, known, uid); } catch (e) { return `<svg viewBox="0 0 100 50" aria-hidden="true"><ellipse cx="50" cy="25" rx="30" ry="11" fill="${known ? '#6f93a8' : 'currentColor'}"/></svg>`; }
+}
+function silhouetteSVG0(sp, known, uid) {
   const key = sp.id + (known ? 1 : 0);
   if (svgCache.has(key)) return svgCache.get(key).replace(/UID/g, uid);
   const B = sp.body, T = sp.tail ?? { kind: 'none' }, top = sp.family === 'ray' || sp.family === 'turtle';
@@ -117,6 +128,106 @@ export function silhouetteSVG(sp, known, uid) {
   s += '</svg>';
   svgCache.set(key, s);
   return s.replace(/UID/g, uid);
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Species facts for the encyclopedia. Reads the data defensively: the species files add rarity, time, depth, size, facts, latin;
+// a species without them still gets a sensible page.
+// ---------------------------------------------------------------------------------------------
+export const RARITIES = [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['legendary', 'Legendary']];
+const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, legendary: 3 };
+const TIME_TEXT = { day: 'Daytime', night: 'At night', dusk: 'Dawn and dusk', any: 'Day and night' };
+const TIME_HINT = { day: 'in daylight', night: 'after dark', dusk: 'at dawn or dusk' };
+const PROTECT_FAMILY = { cetacean: 'Whales and dolphins are protected. Watch them, do not hunt them.', turtle: 'Sea turtles are protected. Let it swim on.', ray: 'Rays are protected. Let it glide.' };
+const infoCache = new Map();
+export function speciesInfo(sp) {
+  let I = infoCache.get(sp.id);
+  if (I && I.src === sp) return I;
+  const sd = sp.sizeVar ?? 0.13, len = sp.length ?? 1;
+  let rarity = RARITY_RANK[sp.rarity] != null ? sp.rarity : null;
+  if (!rarity) rarity = sp.encounter || len >= 6 ? 'rare' : (sp.zones || []).length === 1 && sp.zones[0] === 'deep' ? 'uncommon' : 'common';
+  let depth = null;
+  const dd = Array.isArray(sp.depthM) ? sp.depthM : sp.depth;
+  if (Array.isArray(dd) && dd.length >= 2 && Number.isFinite(dd[0]) && Number.isFinite(dd[1])) {
+    const a = Math.abs(dd[0]), b = Math.abs(dd[1]); depth = [Math.min(a, b), Math.max(a, b)];
+  }
+  const size = Array.isArray(sp.size) && sp.size.length >= 2 ? [sp.size[0], sp.size[1]] : [len * (1 - 2 * sd), len * (1 + 2 * sd)];
+  const prot = typeof sp.protect === 'string' ? sp.protect : sp.protected ? (typeof sp.protected === 'string' ? sp.protected : 'Protected. Look, but do not hunt it.')
+    : sp.id === 'whaleshark' ? 'Whale sharks are protected. Admire it, do not spear it.' : PROTECT_FAMILY[sp.family] ?? null;
+  const catchable = sp.catch ? !!(sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap) && !prot : sp.family ? (sp.family === 'bony' && !prot && !sp.encounter) : !prot && !sp.encounter;
+  let typicalKg = null; try { typicalKg = weightOf(sp, len); } catch (e) { typicalKg = null; }
+  const pr = PRICES[sp.id] ?? (sp.price && typeof sp.price === 'object' ? sp.price : null);
+  const typicalPrice = catchable && pr && typicalKg != null ? Math.max(1, Math.round(pr.base + pr.perKg * typicalKg)) : 0;
+  I = { src: sp, rarity, rank: RARITY_RANK[rarity], time: TIME_TEXT[sp.time] ? sp.time : 'any', depth, size, latin: sp.latin || '', prot, catchable,
+    facts: Array.isArray(sp.facts) ? sp.facts.filter((f) => typeof f === 'string' && f).slice(0, 3) : [], typicalKg, typicalPrice,
+    typical: len };
+  infoCache.set(sp.id, I);
+  return I;
+}
+const cmText = (m) => (m >= 1 ? `${(Math.round(m * 10) / 10).toString().replace(/\.0$/, '')} m` : `${Math.round(m * 100)} cm`);
+const sizeText = (r) => (Math.abs(r[1] - r[0]) < 0.005 ? cmText(r[0]) : `${cmText(r[0])} to ${cmText(r[1])}`);
+const depthText = (d) => (d[1] < 1 ? 'Right at the surface' : d[0] < 1 ? `Surface to ${Math.round(d[1])} m` : `${Math.round(d[0])} to ${Math.round(d[1])} m`);
+const depthHint = (d) => (d[1] <= 4 ? 'in shallow water' : d[1] <= 20 ? 'in mid-depth water' : 'in deep water');
+
+// ---------------------------------------------------------------------------------------------
+// Portraits: the species' real geometry and toon material, drawn once on a small transparent canvas of its own (a second
+// WebGL context, so the game's renderer and its shared state are untouched), side view (top view for rays and turtles),
+// body straight. Cached as blob URLs; made one at a time, and only when a card scrolls into view.
+// ---------------------------------------------------------------------------------------------
+const PW = 512, PH = 256;
+const portraitUrls = new Map();      // id -> object URL
+const portraitFailed = new Set();
+let PR = null;
+function portraitRenderer() {
+  if (PR) return PR.ok ? PR : null;
+  PR = { ok: false };
+  try {
+    const canvas = document.createElement('canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(1); renderer.setSize(PW, PH, false); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0x000000, 0);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight('#bfe6ff', '#2a6f86', 1.25));
+    const sun = new THREE.DirectionalLight('#fff1d6', 2.2); sun.position.set(2.5, 5, 2); scene.add(sun);
+    const cam = new THREE.OrthographicCamera(-1, 1, 0.5, -0.5, 0.1, 400);
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); PR = null; });
+    Object.assign(PR, { ok: true, canvas, renderer, scene, cam, busy: false });
+  } catch (e) { PR = { ok: false }; return null; }
+  return PR;
+}
+const _box = new THREE.Box3(), _ctr = new THREE.Vector3(), _sz = new THREE.Vector3();
+/** Draw one species; resolves to an object URL or null. */
+function makePortrait(sp) {
+  const R = portraitRenderer(); if (!R) return Promise.resolve(null);
+  let mesh = null;
+  const uw = SHARED.uw && SHARED.uw.value, uw0 = uw ? uw.x : 0;
+  try {
+    mesh = buildSpeciesMesh(sp, 1);
+    mesh.setMatrixAt(0, new THREE.Matrix4()); mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false; mesh.castShadow = false;
+    mesh.position.set(6000, 40, 6000);                    // far from lamps, above the water: no underwater tint
+    const g = mesh.geometry; g.computeBoundingBox(); _box.copy(g.boundingBox);
+    _box.getCenter(_ctr); _box.getSize(_sz);
+    const top = sp.family === 'ray' || sp.family === 'turtle';
+    const w = top ? _sz.x : _sz.z, h = top ? _sz.z : _sz.y;     // screen width and height: side view is nose left; top view is nose up
+    const half = Math.max(w / 2 * 1.1, h / 2 * 1.1 * 2, 0.02), cam = R.cam;
+    cam.left = -half; cam.right = half; cam.top = half / 2; cam.bottom = -half / 2; cam.updateProjectionMatrix();
+    const c = _ctr.add(mesh.position);
+    if (top) { cam.up.set(0, 0, 1); cam.position.set(c.x, c.y + 60, c.z); } else { cam.up.set(0, 1, 0); cam.position.set(c.x + 60, c.y, c.z); }
+    cam.lookAt(c);
+    R.scene.add(mesh);
+    if (uw) uw.x = 0;
+    R.renderer.render(R.scene, cam);
+    if (uw) uw.x = uw0;
+  } catch (e) {
+    if (uw) uw.x = uw0;
+    if (mesh) { R.scene.remove(mesh); try { mesh.geometry.dispose(); mesh.material.dispose(); mesh.customDepthMaterial && mesh.customDepthMaterial.dispose(); } catch (e2) { /* ignore */ } }
+    return Promise.resolve(null);
+  }
+  const done = () => { R.scene.remove(mesh); try { mesh.geometry.dispose(); mesh.material.dispose(); mesh.customDepthMaterial && mesh.customDepthMaterial.dispose(); mesh.dispose && mesh.dispose(); } catch (e) { /* ignore */ } };
+  return new Promise((resolve) => {
+    try { R.canvas.toBlob((b) => { done(); resolve(b ? URL.createObjectURL(b) : null); }, 'image/webp', 0.92); } catch (e) { done(); resolve(null); }
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -213,8 +324,59 @@ const CSS = `
   transition: opacity .25s, transform .25s; font: 400 clamp(13px, calc(0.2vw + 0.2vh + 10.5px), 22px)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .twj-toast.on { opacity: 1; transform: none; }
 .twj-toast b { color: #ffd27a; font-weight: 600; }
+
+.twj [hidden] { display: none !important; }
+.twj-tools { display: grid; grid-template-columns: minmax(10em, 1.5fr) repeat(4, minmax(7em, 1fr)) auto; gap: .45em; margin-bottom: .6em; align-items: stretch; }
+.twj-tools input, .twj-tools select, .twj-tools button { min-width: 0; min-height: 2.4em; appearance: none; border: 0; border-radius: 8px; padding: .4em .7em; background: rgba(255,255,255,0.09); color: #eaf7ff; font: inherit; font-size: .92em; }
+.twj-tools select { cursor: pointer; padding-right: 1.6em; background-image: linear-gradient(45deg, transparent 50%, #a9cbe0 50%), linear-gradient(135deg, #a9cbe0 50%, transparent 50%); background-position: calc(100% - 1em) 55%, calc(100% - .65em) 55%; background-size: .4em .4em, .4em .4em; background-repeat: no-repeat; }
+.twj-tools select option { background: #0c2738; color: #eaf7ff; }
+.twj-tools input::placeholder { color: #a9cbe0; opacity: .8; }
+.twj-tools button { cursor: pointer; }
+.twj-tools button:hover, .twj-tools select:hover { background: rgba(255,255,255,0.16); }
+.twj-tools input:focus-visible, .twj-tools select:focus-visible, .twj-tools button:focus-visible, .twj-sp:focus-visible, .twj-back:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+.twj-count { grid-column: 1 / -1; color: #a9cbe0; font-size: .85em; font-variant-numeric: tabular-nums; }
+.twj-count b { color: #eaf7ff; font-weight: 600; }
+.twj-sp { appearance: none; border: 0; display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; position: relative; content-visibility: auto; contain-intrinsic-size: auto 9em; }
+.twj-sp:hover { background: rgba(255,255,255,0.1); }
+.twj-sp .pt { display: block; aspect-ratio: 2 / 1; width: 100%; position: relative; }
+.twj-sp .pt svg, .twj-sp .pt img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.twj-sp.unk .pt svg { color: #0c2738; }
+.twj-sp i.rar { position: absolute; top: .35em; right: .4em; }
+.twj-grid.sp { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr)); }
+.twj-rar { display: inline-block; font-style: normal; font-size: .72em; line-height: 1.5; padding: 0 .55em; border-radius: 1em; background: rgba(8,30,46,0.7); border: 1px solid currentColor; white-space: nowrap; font-weight: 600; letter-spacing: .01em; }
+.twj-rar.common { color: #b9d4e6; } .twj-rar.uncommon { color: #8fe3b0; } .twj-rar.rare { color: #8cc4ff; } .twj-rar.legendary { color: #ffd27a; background: rgba(60,40,6,0.75); }
+.twj-rar.prot { color: #f0b8a8; } .twj-rar.got { color: #8fe3b0; border-color: transparent; background: rgba(143,227,176,0.14); } .twj-rar.saw { color: #ffd27a; border-color: transparent; background: rgba(255,210,122,0.14); } .twj-rar.nope { color: #a9cbe0; border-color: transparent; background: rgba(255,255,255,0.08); }
+.twj-empty { text-align: center; color: #a9cbe0; padding: 2em 0; }
+.twj-empty button { margin-left: .5em; appearance: none; border: 0; border-radius: 8px; padding: .4em 1em; background: rgba(255,255,255,0.12); color: #eaf7ff; font: inherit; cursor: pointer; }
+.twj-nav { display: flex; align-items: center; gap: .45em; margin-bottom: .7em; flex-wrap: wrap; }
+.twj-nav button { appearance: none; border: 0; border-radius: 8px; padding: .4em .9em; min-height: 2.4em; background: rgba(255,255,255,0.1); color: #eaf7ff; font: inherit; font-size: .92em; cursor: pointer; }
+.twj-nav button:hover { background: rgba(255,255,255,0.2); }
+.twj-nav button:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+.twj-nav button[disabled] { opacity: .4; cursor: default; }
+.twj-nav span { margin-left: auto; color: #a9cbe0; font-size: .85em; font-variant-numeric: tabular-nums; }
+.twj-det { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1em 1.4em; align-items: start; }
+.twj-det .pic { border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, rgba(60,140,170,0.35), rgba(6,24,38,0.55) 75%); padding: .8em; aspect-ratio: 2 / 1; display: block; }
+.twj-det .pic svg, .twj-det .pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.twj-det.unk .pic svg { color: #0a2232; filter: drop-shadow(0 0 1px rgba(169,203,224,0.5)); }
+.twj-det h2 { font-size: 1.55em; font-weight: 600; margin: 0 0 .25em; color: #eaf7ff; }
+.twj-det .lat { margin: .1em 0 .5em; font-style: italic; color: #a9cbe0; }
+.twj-det .tags { display: flex; gap: .4em; flex-wrap: wrap; margin-bottom: .7em; }
+.twj-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3em 1em; margin: 0; }
+.twj-facts dt { color: #a9cbe0; font-size: .88em; }
+.twj-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.twj-det ul { margin: .8em 0 0; padding-left: 1.2em; } .twj-det li { margin: .25em 0; }
+.twj-note { margin: .8em 0 0; padding: .5em .8em; border-radius: 8px; background: rgba(240,184,168,0.12); color: #f6d3c8; font-size: .92em; }
+.twj-hint { margin: .8em 0 0; color: #a9cbe0; }
+.twj-det .wide { grid-column: 1 / -1; }
+@media (max-width: 760px) { .twj-det { grid-template-columns: minmax(0, 1fr); } .twj-tools { grid-template-columns: 1fr 1fr; } .twj-tools input { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { .twj.on { animation: none; } .twj-toast { transition: none; } }
 `;
+
+// While a journal is open its keys must come before every other window-level key handler (the inventory's I and Tab, for one,
+// would otherwise fire while you type in the search box). Module code runs before the game creates those handlers, so this
+// gate is first in line; it does nothing while the journal is closed.
+const keyGates = new Set();
+if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { for (const g of keyGates) if (g.isOpen()) g.onKey(e); }, true);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtKg = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 1 : 0)} kg`);
@@ -234,6 +396,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (!Array.isArray(j.s)) j.s = [];
     if (!j.e || typeof j.e !== 'object' || Array.isArray(j.e)) j.e = {};
     if (!Array.isArray(j.r)) j.r = [];
+    if (!j.p || typeof j.p !== 'object' || Array.isArray(j.p)) j.p = {};
     if (j.h === undefined) j.h = null;
     return j;
   }
@@ -262,6 +425,11 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       found: !!(p.found || (D.isFound && D.isFound(p.id))) }));
   }
 
+  function seaLandmarks() {   // landmarks.js: the sea landmarks between the islands
+    const L = window.__tw && window.__tw.landmarks, pl = L && Array.isArray(L.places) ? L.places : [];
+    return pl.map((p) => ({ name: p.name, note: p.note, surface: p.surface, found: !!p.found, rumoured: !!p.rumoured, hint: p.hint, paper: p.paper }));
+  }
+
   // ---------- sets and rewards ----------
   function sets() {
     const out = [];
@@ -276,7 +444,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     out.push({ id: 'islands', name: 'Every island', desc: 'Find all eight islands.', have: ISLANDS.filter((I) => isl.has(I.id)).length, need: ISLANDS.length, money: 400, hat: 'coral' });
     const e = J().e;
     out.push({ id: 'encounters', name: 'Rare moments', desc: 'Witness every encounter.', have: ENCOUNTERS.filter((E) => e[E.id]).length, need: ENCOUNTERS.length, money: 500, hat: 'abyss' });
-    if (up.length) out.push({ id: 'places', name: 'Hidden places', desc: 'Find every underwater place.', have: up.filter((p) => p.found).length, need: up.length, money: 300, hat: 'pearl' });
+    if (up.length) out.push({ id: 'places', name: 'Hidden places', desc: 'Find every hidden place, under water and ashore.', have: up.filter((p) => p.found).length, need: up.length, money: 300, hat: 'pearl' });
     out.push({ id: 'all', name: 'The whole sea', desc: 'See every creature in this journal.', have: species.filter((s) => known.has(s.id)).length, need: species.length, money: 1000, hat: 'gold' });
     for (const s of out) { s.done = s.have >= s.need; s.paid = J().r.includes(s.id); }
     return out;
@@ -304,12 +472,32 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (known.has(id)) return false;
     known.add(id); fresh.add('s:' + id);
     if (how !== 'caught' && !J().s.includes(id)) J().s.push(id);
+    { const a = rec(id); if (!a[2]) a[2] = state.g.day | 0; if (how !== 'caught' && !a[1]) a[1] = 1; seenAt.set(id, clockT); }
     toast(`New in your journal: <b>${esc(sp.name)}</b>.`);
     dirty = true; rewardCheckT = 0.3;
     return true;
   }
-  state.on('catch', (item) => { if (item && item.speciesId) noteSpecies(item.speciesId, 'caught'); });
-  state.on('sighting', (id) => noteSpecies(id, 'seen'));
+  // Records per species: [caught, seen, first seen day, biggest g, its length cm, its day]
+  function rec(id) { const P = J().p; let a = P[id]; if (!Array.isArray(a)) a = P[id] = [0, 0, 0, 0, 0, 0]; return a; }
+  const recOf = (id) => { const a = J().p[id]; return Array.isArray(a) ? a : null; };
+  let clockT = 0; const seenAt = new Map();
+  function bumpSeen(id, cooldown = 90) {
+    const last = seenAt.get(id); if (last != null && clockT - last < cooldown) return;
+    seenAt.set(id, clockT);
+    const a = rec(id); if (a[1] < 9999) a[1]++; if (!a[2]) a[2] = state.g.day | 0;
+    dirty = true;
+  }
+  state.on('catch', (item) => {
+    if (!item || !item.speciesId) return;
+    noteSpecies(item.speciesId, 'caught');
+    if (!spById.has(item.speciesId)) return;
+    const a = rec(item.speciesId), day = item.caughtDay ?? state.g.day;
+    if (a[0] < 9999) a[0]++; if (a[1] < 9999) a[1]++; if (!a[2]) a[2] = day | 0;
+    const g = Math.round((item.weight || 0) * 1000);
+    if (g > a[3]) { a[3] = g; a[4] = Math.round((item.length || 0) * 100); a[5] = day | 0; }
+    dirty = true;
+  });
+  state.on('sighting', (id) => { if (!noteSpecies(id, 'seen')) bumpSeen(id); });
   state.on('encounter', (id) => {
     const e = J().e, first = !e[id]; e[id] = Math.min(999, (e[id] || 0) + 1);
     if (first) { const E = ENCOUNTERS.find((x) => x.id === id); fresh.add('e:' + id); if (E) toast(`New encounter in your journal: <b>${esc(E.name)}</b>.`, 5); }
@@ -331,13 +519,14 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (inWater && camUnder) hits = life.fishNear(player.position.x, player.position.y, player.position.z, 16);
     else hits = life.fishNear(cx, -2, cz, 30, { families: SURFACE_FAMILIES });
     for (let i = 0; i < hits.length && i < 24; i++) {
-      const h = hits[i], id = h.species.id; if (known.has(id)) continue;
+      const h = hits[i], id = h.species.id, kn = known.has(id);
+      if (kn && (!spById.has(id) || (seenAt.has(id) && clockT - seenAt.get(id) < 90))) continue;
       const dx = h.x - cx, dy = h.y - cy, dz = h.z - cz, d = Math.hypot(dx, dy, dz) || 1;
       const reach = inWater && camUnder ? 5 + h.radius * 2.5 : 14 + h.radius * 2;
       if (d > reach) continue;
       if ((dx * _f.x + dy * _f.y + dz * _f.z) / d < 0.78) continue;   // within about 38 degrees of the view
       if (!(inWater && camUnder) && h.y < -3.5) continue;              // from above water only what is near the surface
-      noteSpecies(id, 'seen');
+      if (kn) bumpSeen(id); else noteSpecies(id, 'seen');
     }
   }
 
@@ -365,9 +554,11 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const xBtn = el('button', 'twj-x', bar); xBtn.type = 'button'; xBtn.textContent = 'Close';
   xBtn.addEventListener('click', () => api.close());
   const tabs = el('div', 'twj-tabs', col); tabs.setAttribute('role', 'tablist');
-  const tabBtns = PAGES.map(([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); }); return b; });
+  const mkTab = ([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); }); return b; };
+  const tabBtns = PAGES.map(mkTab);
+  const extraPages = new Map();   // pages other modules add with api.addPage (ruins.js: Lost people)
   const pageEl = el('div', 'twj-page', col); pageEl.setAttribute('role', 'tabpanel');
-  const foot = el('p', 'twj-foot', col); foot.innerHTML = '<kbd>J</kbd> or <kbd>Esc</kbd> close · <kbd>←</kbd> <kbd>→</kbd> turn the page';
+  const foot = el('p', 'twj-foot', col); foot.innerHTML = '<kbd>J</kbd> or <kbd>Esc</kbd> close · <kbd>←</kbd> <kbd>→</kbd> turn the page · <kbd>/</kbd> search creatures';
   for (const t of ['pointerdown', 'mousedown', 'wheel', 'contextmenu', 'touchstart']) root.addEventListener(t, (e) => e.stopPropagation(), { passive: t === 'wheel' || t === 'touchstart' });
   pageEl.addEventListener('click', (e) => {
     const b = e.target.closest('.twj-hat'); if (!b || b.disabled) return;
@@ -384,30 +575,203 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     return {
       creatures: [species.filter((s) => known.has(s.id)).length, species.length],
       encounters: [ENCOUNTERS.filter((E) => e[E.id]).length, ENCOUNTERS.length],
-      places: [ISLANDS.filter((I) => isl.has(I.id)).length + ZONES.filter((Z) => zs.has(Z.id)).length + up.filter((p) => p.found).length, ISLANDS.length + ZONES.length + up.length],
+      places: (() => { const sl = seaLandmarks(); return [ISLANDS.filter((I) => isl.has(I.id)).length + ZONES.filter((Z) => zs.has(Z.id)).length + up.filter((p) => p.found).length + sl.filter((p) => p.found).length, ISLANDS.length + ZONES.length + up.length + sl.length]; })(),
       rewards: (() => { const s = sets(); return [s.filter((x) => x.paid).length, s.length]; })(),
     };
   }
   function card(svg, name, sub, cls = '') { return `<div class="twj-card ${cls}">${svg}<b>${name}</b><span>${sub}</span></div>`; }
-  function renderCreatures() {
-    const best = caught();
+  // ---------- the encyclopedia (Creatures page) ----------
+  const ui = { q: '', zone: '', rarity: '', status: '', sort: 'habitat', desc: false, sel: null };
+  const SORTS = [['habitat', 'Habitat'], ['name', 'Name'], ['rarity', 'Rarity'], ['size', 'Size'], ['depth', 'Depth'], ['price', 'Price']];
+  const GUIDE = new Map(species.map((s, i) => [s.id, i]));
+  const zoneLabel = (z) => (ZONE_KINDS.find(([k]) => k === z) || [z, z.charAt(0).toUpperCase() + z.slice(1)])[1];
+  const zonesText = (sp) => (sp.zones || []).map(zoneLabel).join(', ');
+  const statusOf = (sp) => { const a = recOf(sp.id); return caught()[sp.id] != null || (a && a[0] > 0) ? 'caught' : known.has(sp.id) ? 'seen' : 'unknown'; };
+  const groupOf = (sp) => { const k = sp.encounter ? null : (sp.zones || [])[0]; return ZONE_KINDS.some(([z]) => z === k) ? k : null; };
+  let shown = [];        // the filtered, sorted list on screen
+  let cre = null, oth = null, listEl = null, detEl = null, countEl = null, qEl = null, selEls = {}, dirBtn = null;
+  let listScroll = 0, rovingId = null, searchT = 0;
+
+  function matches(sp) {
+    const I = speciesInfo(sp), st = statusOf(sp), kn = st !== 'unknown';
+    if (ui.zone === 'encounter' ? !sp.encounter : ui.zone && !(sp.zones || []).includes(ui.zone)) return false;
+    if (ui.rarity && I.rarity !== ui.rarity) return false;
+    if (ui.status === 'caught' ? st !== 'caught' : ui.status === 'seen' ? st !== 'seen' : ui.status === 'unknown' ? st !== 'unknown' : false) return false;
+    const q = ui.q.trim().toLowerCase();
+    if (q && !(kn && (sp.name.toLowerCase().includes(q) || I.latin.toLowerCase().includes(q)))) return false;   // unknown names are never searchable
+    return true;
+  }
+  function computeShown() {
+    const list = species.filter(matches), cmp = (x, y) => GUIDE.get(x.id) - GUIDE.get(y.id);
+    const I = speciesInfo;
+    const price = (s) => I(s).typicalPrice || Infinity;
+    const keyed = {
+      name: (x, y) => { const kx = known.has(x.id), ky = known.has(y.id); return kx !== ky ? (kx ? -1 : 1) : kx ? x.name.localeCompare(y.name) : cmp(x, y); },
+      rarity: (x, y) => I(x).rank - I(y).rank || cmp(x, y),
+      size: (x, y) => I(x).typical - I(y).typical || cmp(x, y),
+      depth: (x, y) => (I(x).depth ? I(x).depth[0] : 0) - (I(y).depth ? I(y).depth[0] : 0) || cmp(x, y),
+      price: (x, y) => (price(x) === price(y) ? 0 : price(x) < price(y) ? -1 : 1) || cmp(x, y),
+    }[ui.sort];
+    if (keyed) { list.sort(keyed); if (ui.desc) list.reverse(); }
+    else list.sort(cmp);
+    return list;
+  }
+  function hintFor(sp) {
+    const I = speciesInfo(sp);
+    if (sp.encounter) return 'Seen only in a rare encounter.';
+    const z = (sp.zones || []).slice(0, 2).map((k) => ZONE_WHERE[k]).filter(Boolean).join(' and ');
+    return `Lives ${z || 'somewhere out there'}${TIME_HINT[I.time] ? ', ' + TIME_HINT[I.time] : ''}.`;
+  }
+  function portraitHTML(sp, kn, cls = '') {
+    const url = kn && portraitUrls.get(sp.id);
+    return url ? `<img src="${url}" alt="" decoding="async">` : silhouetteSVG(sp, kn, 'j' + (uid++));
+  }
+  function cardHTML(sp, i) {
+    const id = sp.id, st = statusOf(sp), kn = st !== 'unknown', I = speciesInfo(sp), a = recOf(id), bw = Math.max(caught()[id] ?? 0, a ? a[3] / 1000 : 0);
+    const sub = st === 'caught' ? `Caught${bw > 0 ? ` · best ${fmtKg(bw)}` : ''}` : st === 'seen' ? 'Seen, not caught yet' : hintFor(sp);
+    return `<button type="button" class="twj-card twj-sp ${kn ? '' : 'unk'} ${fresh.has('s:' + id) ? 'new' : ''}" data-id="${id}" tabindex="${id === rovingId ? 0 : -1}">`
+      + `<span class="pt" data-pt="${kn ? id : ''}">${portraitHTML(sp, kn)}</span><i class="twj-rar rar ${I.rarity}">${RARITIES[I.rank][1]}</i>`
+      + `<b>${kn ? esc(sp.name) : 'Unknown'}</b><span>${esc(sub)}</span></button>`;
+  }
+  function renderList() {
+    shown = computeShown();
+    if (!shown.some((s) => s.id === rovingId)) rovingId = shown.length ? shown[0].id : null;
     let h = '';
-    const placed = new Set();
-    const groups = ZONE_KINDS.map(([k, label]) => [label, species.filter((s) => !s.encounter && (s.zones || [])[0] === k)]);
-    groups.push(['Rare and elsewhere', species.filter((s) => s.encounter || !ZONE_KINDS.some(([k]) => (s.zones || [])[0] === k))]);
-    for (const [label, list] of groups) {
-      const L = list.filter((s) => !placed.has(s.id)); if (!L.length) continue;
-      for (const s of L) placed.add(s.id);
-      h += `<h2>${esc(label)}<span>${L.filter((s) => known.has(s.id)).length} of ${L.length}</span></h2><div class="twj-grid">`;
-      for (const s of L) {
-        const k = known.has(s.id);
-        const where = s.encounter ? 'Seen only in a rare encounter.' : `Lives ${(s.zones || []).map((z) => ZONE_WHERE[z]).filter(Boolean).slice(0, 2).join(' and ') || 'somewhere out there'}.`;
-        const sub = !k ? `Not seen yet. ${where}` : best[s.id] != null ? `Caught. Best ${fmtKg(best[s.id])}.` : 'Seen up close.';
-        h += card(silhouetteSVG(s, k, 'j' + (uid++)), k ? esc(s.name) : 'Unknown', esc(sub), (k ? '' : 'unk') + (fresh.has('s:' + s.id) ? ' new' : ''));
+    if (!shown.length) {
+      h = `<p class="twj-empty">No creatures match these filters.<button type="button" data-act="clear">Clear filters</button></p>`;
+    } else if (ui.sort === 'habitat') {
+      const groups = [...ZONE_KINDS.map(([k, label]) => [k, label]), [null, 'Rare and elsewhere']];
+      for (const [k, label] of groups) {
+        const L = shown.filter((s) => groupOf(s) === k); if (!L.length) continue;
+        const all = species.filter((s) => groupOf(s) === k);
+        h += `<h2>${esc(label)}<span>${all.filter((s) => known.has(s.id)).length} of ${all.length} found</span></h2><div class="twj-grid sp">${L.map(cardHTML).join('')}</div>`;
       }
-      h += '</div>';
+    } else h = `<div class="twj-grid sp">${shown.map(cardHTML).join('')}</div>`;
+    const fa = document.activeElement, fid = fa && listEl.contains(fa) && fa.closest ? (fa.closest('.twj-sp') || {}).dataset?.id : null;
+    listEl.innerHTML = h;
+    if (fid) { const c = [...listEl.querySelectorAll('.twj-sp')].find((n) => n.dataset.id === fid); if (c) c.focus({ preventScroll: true }); }   // a re-render keeps the focused card
+    // portraits: lazily, as cards come into view
+    if (io) { io.disconnect(); for (const n of listEl.querySelectorAll('.pt[data-pt]:not([data-pt=""])')) if (!portraitUrls.has(n.dataset.pt)) io.observe(n); }
+    else for (const s of shown.slice(0, 60)) if (known.has(s.id)) wantPortrait(s.id);
+  }
+  function updateTools() {
+    const f = species.filter((s) => known.has(s.id)).length, c = species.filter((s) => statusOf(s) === 'caught').length;
+    const filtered = ui.q || ui.zone || ui.rarity || ui.status;
+    countEl.innerHTML = `<b>${f} of ${species.length} found</b> · ${c} caught${filtered ? ` · showing ${shown.length}` : ''}`;
+    qEl.value = ui.q; for (const k of ['zone', 'rarity', 'status', 'sort']) selEls[k].value = ui[k];
+    dirBtn.disabled = ui.sort === 'habitat'; dirBtn.textContent = ui.desc && ui.sort !== 'habitat' ? 'Reversed' : 'Reverse';
+    dirBtn.setAttribute('aria-pressed', ui.desc && ui.sort !== 'habitat');
+  }
+  function buildCreatures() {
+    cre = el('div', 'twj-cre', pageEl); oth = el('div', 'twj-oth', pageEl);
+    const tools = el('div', 'twj-tools', cre); tools.setAttribute('role', 'search');
+    qEl = el('input', '', tools); qEl.type = 'search'; qEl.placeholder = 'Search by name'; qEl.setAttribute('aria-label', 'Search creatures by name'); qEl.autocomplete = 'off'; qEl.spellcheck = false;
+    const mk = (key, label, opts) => { const sel = el('select', '', tools); sel.setAttribute('aria-label', label); sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join(''); selEls[key] = sel; sel.addEventListener('change', () => { ui[key] = sel.value; if (key === 'sort') ui.desc = false; refreshList(); }); };
+    mk('zone', 'Filter by zone', [['', 'All zones'], ...ZONE_KINDS, ['encounter', 'Rare encounters']]);
+    mk('rarity', 'Filter by rarity', [['', 'Any rarity'], ...RARITIES]);
+    mk('status', 'Filter by progress', [['', 'Everything'], ['caught', 'Caught'], ['seen', 'Seen, not caught'], ['unknown', 'Not found yet']]);
+    mk('sort', 'Sort by', SORTS.map(([v, t]) => [v, 'Sort: ' + t]));
+    dirBtn = el('button', '', tools); dirBtn.type = 'button'; dirBtn.addEventListener('click', () => { ui.desc = !ui.desc; refreshList(); });
+    countEl = el('div', 'twj-count', tools); countEl.setAttribute('aria-live', 'polite');
+    qEl.addEventListener('input', () => { ui.q = qEl.value; clearTimeout(searchT); searchT = setTimeout(refreshList, 60); });
+    listEl = el('div', 'twj-list', cre); detEl = el('div', 'twj-detwrap', cre); detEl.hidden = true;
+    listEl.addEventListener('click', (e) => {
+      if (e.target.closest('[data-act="clear"]')) { Object.assign(ui, { q: '', zone: '', rarity: '', status: '' }); refreshList(); return; }
+      const c = e.target.closest('.twj-sp'); if (c) selectSpecies(c.dataset.id);
+    });
+    listEl.addEventListener('focusin', (e) => {
+      const c = e.target.closest && e.target.closest('.twj-sp'); if (!c) return;
+      const old = listEl.querySelector('.twj-sp[tabindex="0"]'); if (old && old !== c) old.tabIndex = -1;
+      c.tabIndex = 0; rovingId = c.dataset.id;
+    });
+    detEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+      if (b.dataset.act === 'back') backToList(); else stepSpecies(b.dataset.act === 'prev' ? -1 : 1);
+    });
+  }
+  function refreshList() { if (!cre) return; renderList(); updateTools(); }
+
+  // portraits: one at a time, only for species you have found
+  const portraitQ = []; let portraitBusy = false;
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((ents) => {
+    for (const e of ents) if (e.isIntersecting) { const id = e.target.dataset.pt; io.unobserve(e.target); if (id) wantPortrait(id); }
+  }, { root: scroller, rootMargin: '300px 0px' }) : null;
+  function wantPortrait(id, first = false) {
+    if (!known.has(id) || portraitFailed.has(id)) return;
+    if (portraitUrls.has(id)) { applyPortrait(id); return; }
+    const i = portraitQ.indexOf(id); if (i >= 0) { if (!first) return; portraitQ.splice(i, 1); }
+    if (first) portraitQ.unshift(id); else portraitQ.push(id);
+  }
+  function applyPortrait(id) {
+    const url = portraitUrls.get(id); if (!url || !cre) return;
+    for (const n of cre.querySelectorAll('[data-pt]')) if (n.dataset.pt === id) n.innerHTML = `<img src="${url}" alt="" decoding="async">`;
+  }
+  function pumpPortraits() {
+    if (portraitBusy || !portraitQ.length) return;
+    const id = portraitQ.shift(), sp = spById.get(id);
+    if (!sp || portraitUrls.has(id)) return;
+    portraitBusy = true;
+    makePortrait(sp).then((url) => { portraitBusy = false; if (url) { portraitUrls.set(id, url); applyPortrait(id); } else portraitFailed.add(id); }, () => { portraitBusy = false; portraitFailed.add(id); });
+  }
+
+  // one species
+  function selectSpecies(id) {
+    if (!spById.has(id)) return;
+    if (!ui.sel) listScroll = scroller.scrollTop;
+    ui.sel = id; rovingId = id; renderDetail(); scroller.scrollTop = 0;
+    const b = detEl.querySelector('[data-act="back"]'); if (b) b.focus({ preventScroll: true });
+  }
+  function backToList() {
+    const id = ui.sel; ui.sel = null; renderDetail(); scroller.scrollTop = listScroll;
+    const c = id && [...listEl.querySelectorAll('.twj-sp')].find((n) => n.dataset.id === id);
+    if (c) { c.tabIndex = 0; c.focus({ preventScroll: true }); c.scrollIntoView({ block: 'nearest' }); }
+  }
+  function stepSpecies(d) {
+    const i = shown.findIndex((s) => s.id === ui.sel); if (i < 0 || shown.length < 2) return;
+    ui.sel = shown[(i + d + shown.length) % shown.length].id; rovingId = ui.sel; renderDetail(); scroller.scrollTop = 0;
+    const b = detEl.querySelector(`[data-act="${d < 0 ? 'prev' : 'next'}"]`); if (b) b.focus({ preventScroll: true });
+  }
+  const dayText = (d) => `Day ${d}`;
+  function renderDetail() {
+    const sp = ui.sel && spById.get(ui.sel);
+    listEl.hidden = !!sp; detEl.hidden = !sp;
+    cre.querySelector('.twj-tools').hidden = !!sp;
+    if (!sp) { detEl.innerHTML = ''; return; }
+    const id = sp.id, st = statusOf(sp), kn = st !== 'unknown', I = speciesInfo(sp), a = recOf(id), best = caught();
+    const bw = Math.max(best[id] ?? 0, a ? a[3] / 1000 : 0), nCaught = Math.max(a ? a[0] : 0, st === 'caught' ? 1 : 0), nSeen = Math.max(a ? a[1] : 0, kn ? 1 : 0);
+    const idx = shown.findIndex((s) => s.id === id);
+    let h = `<div class="twj-nav"><button type="button" class="twj-back" data-act="back">All creatures</button>`
+      + `<button type="button" data-act="prev" ${shown.length < 2 || idx < 0 ? 'disabled' : ''}>Previous</button><button type="button" data-act="next" ${shown.length < 2 || idx < 0 ? 'disabled' : ''}>Next</button>`
+      + `<span>${idx >= 0 ? `${idx + 1} of ${shown.length}` : ''}</span></div>`;
+    const tags = `<span class="twj-rar ${I.rarity}">${RARITIES[I.rank][1]}</span>`
+      + (kn && I.prot ? '<span class="twj-rar prot">Protected</span>' : '')
+      + `<span class="twj-rar ${st === 'caught' ? 'got' : st === 'seen' ? 'saw' : 'nope'}">${st === 'caught' ? 'Caught' : st === 'seen' ? 'Seen' : 'Not found yet'}</span>`;
+    h += `<div class="twj-det ${kn ? '' : 'unk'}"><div><span class="pic" data-pt="${kn ? id : ''}">${portraitHTML(sp, kn)}</span></div><div>`
+      + `<h2>${kn ? esc(sp.name) : 'Unknown creature'}</h2>${kn && I.latin ? `<p class="lat">${esc(I.latin)}</p>` : ''}<div class="tags">${tags}</div>`;
+    if (kn) {
+      const rows = [['Where', sp.encounter ? 'Seen only in a rare encounter' : (zonesText(sp) || 'Unknown')], ['When', TIME_TEXT[I.time]]];
+      if (I.depth) rows.push(['Depth', depthText(I.depth)]);
+      rows.push(['Size', sizeText(I.size)]);
+      rows.push(['Your biggest', bw > 0 ? `${fmtKg(bw)}${a && a[4] ? `, ${a[4]} cm` : ''}${a && a[5] ? `, day ${a[5]}` : ''}` : 'Not caught yet']);
+      rows.push(['Times caught', String(nCaught)], ['Times seen', String(nSeen)], ['First seen', a && a[2] ? dayText(a[2]) : 'Before the journal kept dates']);
+      rows.push(['Price', I.typicalPrice ? `About ${I.typicalPrice} coins for a typical fish of ${fmtKg(I.typicalKg)}` : I.prot ? 'Not for sale' : I.catchable ? 'Market price varies' : 'Cannot be caught']);
+      h += `<dl class="twj-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+    } else {
+      const parts = [hintFor(sp)];
+      if (I.depth) parts.push(`Look ${depthHint(I.depth)}.`);
+      h += `<p class="twj-hint" style="margin-top:.2em">${esc(parts.join(' '))}</p><p class="twj-hint">${I.catchable ? 'Find it or catch it' : 'Find it'} to fill in this page.</p>`;
     }
-    return h;
+    h += '</div>';
+    if (kn && I.facts.length) h += `<div class="wide"><ul>${I.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>${I.prot ? `<p class="twj-note">${esc(I.prot)}</p>` : ''}</div>`;
+    else if (kn && I.prot) h += `<div class="wide"><p class="twj-note">${esc(I.prot)}</p></div>`;
+    h += '</div>';
+    detEl.innerHTML = h;
+    wantPortrait(id, true);
+  }
+  function renderCreatures() {
+    if (!cre) buildCreatures();
+    cre.hidden = false; oth.hidden = true;
+    renderList(); updateTools(); renderDetail();
   }
   function renderEncounters() {
     const e = J().e;
@@ -436,8 +800,19 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       h += card(SEA_SVG(k), k ? esc(zoneName(Z)) : 'Uncharted water', esc(k ? note : `Somewhere ${near(Z.x, Z.z)}.`), k ? '' : 'unk');
     }
     h += '</div>';
+    const sl = seaLandmarks();
+    if (sl.length) {
+      h += `<h2>Sea landmarks<span>${sl.filter((p) => p.found).length} of ${sl.length}</span></h2><div class="twj-grid">`;
+      for (const p of sl) {
+        const svg = p.surface ? SEA_SVG(p.found) : DEEP_SVG(p.found);
+        if (p.found) h += card(svg, esc(p.name), esc(p.note) + (p.paper ? `<br><i>${esc(p.paper.title)}:</i> ${esc(p.paper.text)}` : ''));
+        else if (p.rumoured) h += card(svg, esc(p.name) + '?', esc(`Rumour: ${p.hint}.`), 'unk');
+        else h += card(svg, 'Not found yet', esc(p.surface ? 'Sailors talk of something out on the open sea.' : 'Something lies on the bottom between the islands.'), 'unk');
+      }
+      h += '</div>';
+    }
     if (up.length) {
-      h += `<h2>Underwater places<span>${up.filter((p) => p.found).length} of ${up.length}</span></h2><div class="twj-grid">`;
+      h += `<h2>Hidden places<span>${up.filter((p) => p.found).length} of ${up.length}</span></h2><div class="twj-grid">`;
       for (const p of up) h += card(DEEP_SVG(p.found), p.found ? esc(p.name) : 'Undiscovered', esc(p.found ? (p.note || 'Found.') : 'Divers say there is more down there than sand.'), p.found ? '' : 'unk');
       h += '</div>';
     }
@@ -464,15 +839,16 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function render() {
     uid = 0;
     const c = counts();
-    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page]; b.querySelector('small').textContent = `${n[0]} of ${n[1]}`; });
+    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) ? extraPages.get(b.dataset.page).count() : [0, 0]); b.querySelector('small').textContent = `${n[0]} of ${n[1]}`; });
     sumEl.textContent = `${c.creatures[0]} of ${c.creatures[1]} creatures, ${c.encounters[0]} of ${c.encounters[1]} encounters, ${c.places[0]} of ${c.places[1]} places.`;
-    pageEl.innerHTML = page === 'creatures' ? renderCreatures() : page === 'encounters' ? renderEncounters() : page === 'places' ? renderPlaces() : renderRewards();
+    if (page === 'creatures') renderCreatures();
+    else { if (!cre) buildCreatures(); cre.hidden = true; oth.hidden = false; oth.innerHTML = extraPages.has(page) ? extraPages.get(page).html() : page === 'encounters' ? renderEncounters() : page === 'places' ? renderPlaces() : renderRewards(); }
     dirty = false;
   }
 
   function turn(d) { const i = PAGES.findIndex(([id]) => id === page); page = PAGES[(i + d + PAGES.length) % PAGES.length][0]; render(); const b = tabBtns.find((x) => x.dataset.page === page); if (b) b.focus({ preventScroll: true }); }
   const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-  window.addEventListener('keydown', (e) => {
+  function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!isOpen) {
       if (e.code === 'KeyJ' && !e.repeat && !typing(e.target)) { if (api.open()) { e.preventDefault(); e.stopImmediatePropagation(); } }
@@ -480,13 +856,44 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     }
     if (/^F\d+$/.test(e.code)) return;
     e.stopImmediatePropagation();
-    const c = e.code;
-    if (c === 'Escape' || c === 'KeyJ') { e.preventDefault(); if (!e.repeat) api.close(); return; }
-    if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'PageUp' || c === 'PageDown') { e.preventDefault(); turn(c === 'ArrowLeft' || c === 'PageUp' ? -1 : 1); return; }
+    const c = e.code, tgt = e.target;
+    if (typing(tgt)) {   // the search box and the drop-downs keep their own keys
+      if (c === 'Escape') { e.preventDefault(); if (tgt === qEl && qEl.value) { ui.q = ''; refreshList(); } else tgt.blur(); }
+      else if ((c === 'Enter' || c === 'NumpadEnter' || c === 'ArrowDown') && tgt === qEl) { const f = listEl.querySelector('.twj-sp[tabindex="0"]') || listEl.querySelector('.twj-sp'); if (f) { e.preventDefault(); f.focus(); } }
+      return;
+    }
+    const creatures = page === 'creatures' && cre, inTabs = !!(tgt && tgt.closest && tgt.closest('.twj-tabs'));
+    if (c === 'KeyJ') { e.preventDefault(); if (!e.repeat) api.close(); return; }
+    if (c === 'Escape') { e.preventDefault(); if (e.repeat) return; if (creatures && ui.sel) backToList(); else api.close(); return; }
+    if (c === 'Backspace' && creatures && ui.sel) { e.preventDefault(); backToList(); return; }
+    if (c === 'Slash' && creatures && !ui.sel) { e.preventDefault(); qEl.focus(); return; }
+    if (c === 'PageUp' || c === 'PageDown') { e.preventDefault(); turn(c === 'PageUp' ? -1 : 1); return; }
+    const onCard = creatures && !ui.sel && tgt && tgt.closest && tgt.closest('.twj-sp');
+    if (onCard && (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'ArrowUp' || c === 'ArrowDown' || c === 'Home' || c === 'End')) { e.preventDefault(); moveCard(onCard, c); return; }
+    if ((c === 'ArrowLeft' || c === 'ArrowRight') && creatures && ui.sel && !inTabs) { e.preventDefault(); stepSpecies(c === 'ArrowLeft' ? -1 : 1); return; }
+    if (c === 'ArrowLeft' || c === 'ArrowRight') { e.preventDefault(); turn(c === 'ArrowLeft' ? -1 : 1); return; }
     if (c === 'ArrowUp' || c === 'ArrowDown') { e.preventDefault(); scroller.scrollBy({ top: c === 'ArrowUp' ? -80 : 80 }); return; }
     if (c === 'Tab' || c === 'Enter' || c === 'Space' || c === 'NumpadEnter') return;   // buttons work as buttons
     e.preventDefault();
-  }, true);
+  }
+  // Closed: this listener (registered now, like it always was) catches J. Open: the early gate below has already handled the key.
+  window.addEventListener('keydown', (e) => { if (!isOpen) onKey(e); }, true);
+  keyGates.add({ isOpen: () => isOpen, onKey });
+  // arrow keys move between cards by their place on screen
+  function moveCard(cur, key) {
+    const cards = [...listEl.querySelectorAll('.twj-sp')], i = cards.indexOf(cur); let t = null;
+    if (key === 'Home') t = cards[0]; else if (key === 'End') t = cards[cards.length - 1];
+    else if (key === 'ArrowRight') t = cards[i + 1]; else if (key === 'ArrowLeft') t = cards[i - 1];
+    else {
+      const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, dir = key === 'ArrowDown' ? 1 : -1; let bestRow = null, bd = Infinity;
+      for (const n of cards) {
+        const q = n.getBoundingClientRect(), dy = (q.top - r.top) * dir; if (dy < r.height * 0.5) continue;
+        if (bestRow == null || dy < bestRow - 2) { bestRow = dy; bd = Infinity; t = null; }
+        if (Math.abs(dy - bestRow) <= 2) { const dx = Math.abs(q.left + q.width / 2 - cx); if (dx < bd) { bd = dx; t = n; } }
+      }
+    }
+    if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest' }); }
+  }
 
   const api = {
     get isOpen() { return isOpen; },
@@ -511,16 +918,24 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       // another screen took over (the title, a menu, the map): close
       if (isOpen && ((menu && menu.isOpen) || (map && map.isOpen))) api.close();
       if (isOpen && inv && inv.isOpen && inv.close) inv.close();
-      if (!state.paused && !isOpen) { if ((lookT -= dt) <= 0) { lookT = 0.4; look(); } }
+      if (!state.paused && !isOpen) { clockT += dt; if ((lookT -= dt) <= 0) { lookT = 0.4; look(); } }
       if (rewardCheckT > 0 && (rewardCheckT -= dt) <= 0) checkRewards();
       if (isOpen && dirty) render();
+      if (isOpen) pumpPortraits();
       // toasts (hidden while any menu is up)
       if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('on'); }
       else if (toasts.length && !state.paused) { const [h, s] = toasts.shift(); toastEl.innerHTML = h; toastEl.classList.add('on'); toastT = s; }
       if (state.paused && !isOpen && toastEl.classList.contains('on') && menu && menu.isOpen) { toastEl.classList.remove('on'); toastT = 0; }
     },
     // for other modules and tests
+    selectSpecies: (id) => { page = 'creatures'; if (isOpen) { render(); selectSpecies(id); } else ui.sel = id; },
+    openSpecies(id) { if (!spById.has(id)) return false; ui.sel = id; return api.open('creatures'); },
+    ency: { ui, shown: () => shown.map((s) => s.id), portraits: () => portraitUrls.size, queued: () => portraitQ.length + (portraitBusy ? 1 : 0), failed: () => [...portraitFailed],
+      filter(o) { Object.assign(ui, o); if (cre) refreshList(); return shown.map((s) => s.id); }, records: (id) => recOf(id), portraitUrl: (id) => portraitUrls.get(id) ?? null,
+      wantPortrait, back: () => backToList(), step: stepSpecies },
     noteSpecies, setHat, applyHat, sets, counts, data: () => J(), get known() { return [...known]; },
+    /** Another module's page: { id, label, count() -> [n, total], html() -> string }. Added as a tab after the built-in ones. */
+    addPage(pg) { if (!pg || !pg.id || extraPages.has(pg.id)) return; extraPages.set(pg.id, pg); if (!PAGES.some(([id]) => id === pg.id)) PAGES.push([pg.id, pg.label]); tabBtns.push(mkTab([pg.id, pg.label])); if (isOpen) render(); },
     get page() { return page; }, set page(p) { if (PAGES.some(([id]) => id === p)) { page = p; if (isOpen) render(); } },
     saveBytes: () => JSON.stringify(J()).length,
     pendingToasts: () => toasts.map((t) => t[0]),

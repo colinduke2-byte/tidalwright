@@ -1,0 +1,98 @@
+[
+ {
+  "name": "home-helm",
+  "calls": 348,
+  "tris": 1301729,
+  "mainCalls": 280,
+  "mainTris": 1096926,
+  "shadowCalls": 68,
+  "shadowTris": 204803,
+  "mode": "helm",
+  "pos": [
+   14,
+   0.5,
+   -88
+  ],
+  "top": [
+   "main world/terrain/tile: 36c 313k",
+   "main tw-water/tw-water-part: 23c 128k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main world/scn-seagrass/scn-seagrass: 26c 60k (1199 inst)",
+   "shadow world: 2c 56k",
+   "main world: 2c 56k",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "shadow world/terrain/tile: 4c 35k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 21k (342 inst)",
+   "main world/scn-rocks/scn-rocks: 16c 18k (227 inst)"
+  ],
+  "stepMs": 2.51999999997206
+ },
+ {
+  "name": "flats-dive",
+  "calls": 261,
+  "tris": 1183381,
+  "mainCalls": 230,
+  "mainTris": 1110612,
+  "shadowCalls": 31,
+  "shadowTris": 72769,
+  "mode": "swim",
+  "pos": [
+   1916,
+   -0.4,
+   2200
+  ],
+  "top": [
+   "main world/terrain/tile: 38c 331k",
+   "main islands/isle-mangrove/mangrove-crown: 23c 126k (2103 inst)",
+   "main tw-water/tw-water-part: 21c 117k",
+   "main islands/isle-mangrove/mangrove-roots-far: 23c 50k (1192 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "main islands/isle-mangrove/isle-fern: 1c 43k (307 inst)",
+   "main islands/isle-mangrove/isle-reeds: 1c 42k (706 inst)",
+   "main sealife-pinfish: 1c 30k (39 inst)",
+   "main islands/isle-mangrove/mangrove-snorkels: 22c 29k (485 inst)",
+   "main sealife-bluefish: 1c 25k (33 inst)",
+   "main islands/isle-mangrove/mangrove-lean: 8c 22k (87 inst)",
+   "main tw-zones/zones-grass-near: 1c 22k (522 inst)",
+   "main sealife-milkfish: 1c 20k (27 inst)",
+   "main tw-zones/zones-grass-far: 1c 19k (1582 inst)"
+  ],
+  "stepMs": 2.225
+ },
+ {
+  "name": "mangrove-300m",
+  "calls": 138,
+  "tris": 877205,
+  "mainCalls": 121,
+  "mainTris": 832940,
+  "shadowCalls": 17,
+  "shadowTris": 44265,
+  "mode": "helm",
+  "pos": [
+   1849,
+   0.7,
+   2009
+  ],
+  "top": [
+   "main world/terrain/tile: 34c 296k",
+   "main tw-water/tw-water-part: 22c 121k",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "main islands/isle-mangrove/isle-fern: 1c 43k (307 inst)",
+   "main islands/isle-mangrove/isle-reeds: 1c 42k (706 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-pinfish: 1c 30k (39 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-milkfish: 1c 20k (27 inst)",
+   "main islands/isle-mangrove/isle-seaweed: 1c 16k (115 inst)",
+   "main islands/isle-mangrove/isle-shrubA: 1c 15k (189 inst)",
+   "main sealife-snapper: 1c 13k (18 inst)"
+  ],
+  "stepMs": 21.214999999990688
+ }
+]

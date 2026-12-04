@@ -8,7 +8,7 @@ export const DAY_SECONDS = 20 * 60;          // one in-game day = 20 real minute
 // Upgrade levels 0..3. Each stat is read with state.stat(name).
 export const UPGRADES = {
   rod:   { name: 'Fishing rod', levels: ['Bamboo rod', 'Fibreglass rod', 'Carbon rod', 'Deep-sea rod'], price: [0, 120, 400, 1200] },
-  spear: { name: 'Spear',       levels: ['Wooden spear', 'Barbed spear', 'Sling spear', 'Speargun'],  price: [0, 100, 350, 1000] },
+  spear: { name: 'Spear',       levels: ['Pole spear', 'Hawaiian sling', 'Band speargun', 'Pneumatic gun'],  price: [0, 100, 350, 1000] },
   fins:  { name: 'Fins and mask', levels: ['Bare feet', 'Short fins', 'Long fins', 'Freediving set'], price: [0, 80, 300, 900] },
   sails: { name: 'Sails',       levels: ['Patched canvas', 'New canvas', 'Racing cut', 'Laminate'],    price: [0, 150, 500, 1500] },
   hold:  { name: 'Fish hold',   levels: ['Crate', 'Ice box', 'Insulated hold', 'Large hold'],         price: [0, 90, 300, 900] },
@@ -40,7 +40,8 @@ function emptyGame() {
     explored: '',                              // map fog of war (map.js format "e1:cell:half:base64")
     waypoint: null,                            // { x, z } placed on the map
     found: {},                                 // discoveries.js: id -> day found (places 'place:<id>', pickups, tablets, notes)
-    world: null,                               // { boat:{x,z,heading}, player:{mode,x,y,z,facing} } written by the lead on save
+    world: null,                               // { boat:{x,z,heading,anchor?,reef?}, player:{mode,x,y,z,facing} } written by the lead on save
+                                               // (anchor 1 = down, reef 0..3; saves from before Phase 4 have neither: anchor up, full sail)
   };
 }
 

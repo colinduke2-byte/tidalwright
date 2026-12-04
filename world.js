@@ -38,7 +38,7 @@ function coastS(x, z) { // signed distance to coast (negative inland), irregular
   const dx = x / 1.12, r = Math.hypot(dx, z), th = Math.atan2(dx, z), cs = Math.sin(th), cc = Math.cos(th);
   let R = 49 + 8.5 * N(cs * 1.4 + 4, cc * 1.4 + 9) + 3.5 * N(cs * 3.3 + 1, cc * 3.3 + 5);
   const dth = Math.atan2(Math.sin(th - Math.PI), Math.cos(th - Math.PI));
-  R -= 26 * Math.exp(-(dth * dth) / (2 * 0.28 * 0.28));
+  R -= 26 * Math.exp(-(dth * dth) / (2 * 0.28 * 0.28)) * sm(3, 14, r);   // the cove (faded out near the centre, where its angle would cut a narrow gully)
   R += 5 * Math.exp(-Math.pow((Math.abs(dth) - 0.62) / 0.22, 2));
   return r - R;
 }
@@ -64,16 +64,18 @@ function reefMask(x, z) {
 const seagrassMask = (x, z) => sm(0.08, 0.28, fbm(x * 0.03 + 10, z * 0.03 - 4, 2)) * (1 - 0.8 * reefMask(x, z));
 function channelCx(z) { return 2 + 0.2 * (z + 26) + 7 * Math.sin(0.05 * z); }
 
+const knoll = (x, z) => 3 * Math.exp(-((x + 14) * (x + 14) + (z - 12) * (z - 12)) / 700);   // broad rise west of the centre; it still lifts the land at the coast
 function baseHeight(x, z) { // terrain without sand ripples and without the wreck pad
   const s = coastS(x, z);
   if (s < 0) { // land
     const t = -s;
-    const body = 10 * sm(6, 46, t) * (0.82 + 0.34 * fbm(x * 0.03 + 2, z * 0.03, 3)) + 3 * Math.exp(-((x + 14) * (x + 14) + (z - 12) * (z - 12)) / 700);
+    const body = 10 * sm(6, 46, t) * (0.82 + 0.34 * fbm(x * 0.03 + 2, z * 0.03, 3)) + knoll(x, z);
     return 0.1 * Math.min(t, 12) + body + 0.9 * fbm(x * 0.09, z * 0.09, 3) * sm(2, 15, t);
   }
   const se = (x * 0.82 - z * 0.57) / (Math.hypot(x, z) + 1e-3); // pull the drop-off in towards the south-east
   const sw = s + sm(40, 100, s) * sm(0.2, 0.9, se) * 55 + sm(0, 40, s) * (14 * N(x * 0.012 + 5, z * 0.012) + 5 * N(x * 0.05 + 2, z * 0.05 + 8));
   let h = seaProfile(Math.max(sw, 0)) + 0.5 * fbm(x * 0.04, z * 0.04, 3) * sm(5, 40, s) + 1.2 * N(x * 0.01 + 20, z * 0.01) * sm(60, 160, s);
+  h += knoll(x, z) * sm(7, 0, s);   // the beach runs on from the land's own height at the coast and slopes under the water (no lip at the waterline)
   const rm = reefMask(x, z);
   if (rm > 0) h = mix(h, -6.6 + 5.0 * Math.pow(ridge(x, z), 1.4) + 0.7 * fbm(x * 0.12, z * 0.12, 2) - 1.6 * sm(0.55, 0.0, ridge(x, z)), rm);
   if (z < -26) { // channel from the cove out to deep water
@@ -222,11 +224,15 @@ function addPalm(b, rng, x, y0, z, leanAng, leanAmt) {
   }
   for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
 }
+// Bushes are soft (player.js walks through them, slowed a little): the leaves carry a small sway weight, and the props shader
+// bends every leafy vertex near BUSH_PUSH (x, z, strength m, reach m) away from it. world.brushBush() sets it each frame.
+const BUSH_SWAY = 0.035, BUSH_PUSH = { value: new THREE.Vector4(0, 0, 0, 1.8) }, bushState = { k: 0, v: 0, want: 0, x: 0, z: 0 };
 function addBush(b, rng, x, y, z, big = 1) {
   const gs = [C('#4f9e55'), C('#68b562'), C('#7cc06a')], n = 2 + ((rng() * 3) | 0), tc = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const r = (0.7 + rng() * 0.6) * big, g = gs[(rng() * 3) | 0];
-    b.add(blobGeo(1, 0.18, rng() * 50), mat(x + (rng() - 0.5) * 1.3 * big, y + r * 0.45, z + (rng() - 0.5) * 1.3 * big, 0, rng() * 6, 0, r * 1.2, r * 0.85, r * 1.2), (v) => lerpC(g, C('#b4e68a'), (v.y - y) / (r * 1.6) * 0.5, tc), { jitter: 0.1 });
+    b.add(blobGeo(1, 0.18, rng() * 50), mat(x + (rng() - 0.5) * 1.3 * big, y + r * 0.45, z + (rng() - 0.5) * 1.3 * big, 0, rng() * 6, 0, r * 1.2, r * 0.85, r * 1.2), (v) => lerpC(g, C('#b4e68a'), (v.y - y) / (r * 1.6) * 0.5, tc),
+      { jitter: 0.1, sway: (v) => BUSH_SWAY * Math.min(1, Math.max(0, (v.y - y) / (r * 1.3))) });   // leafy: stirs in the wind, gives way to a walker (BUSH_PUSH)
   }
 }
 function addBoulder(b, rng, x, y, z, r, obs) {
@@ -347,11 +353,14 @@ function buildProps(spots) {
   const g = b.geometry(true), m = makeToonMaterial({
     vertexColors: true, key: 'tw-props',
     onShader: (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;')
+      sh.uniforms.uPush = BUSH_PUSH;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;\nuniform vec4 uPush;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         float twPh = uTime * 1.5 + transformed.x * 0.35 + transformed.z * 0.3;
         transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
-        transformed.z += cos(twPh * 0.9) * aSway * 0.5;`);
+        transformed.z += cos(twPh * 0.9) * aSway * 0.5;
+        vec2 twD = transformed.xz - uPush.xy; float twR = length(twD);
+        transformed.xz += twD / max(twR, 0.2) * uPush.z * clamp(aSway * ${(1 / BUSH_SWAY).toFixed(2)}, 0.0, 1.0) * (1.0 - smoothstep(0.2, uPush.w, twR));`);
     },
   });
   // Frustum-culled on a padded bounding sphere (the sway moves vertices < 1 m), so it is not drawn, nor shadow-cast, from far away.
@@ -593,6 +602,13 @@ export function createWorld(scene, opts = {}) {
     spawn, groundAt: field.groundAt, update(t, focus) {
       const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2;
       const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t; reef.update(dt, focus);   // focus = the diver when on foot
+      { // a bush someone walks through: the leaves part (a damped spring, so they wobble back when the walker leaves)
+        const B = bushState, P = BUSH_PUSH.value, w = 9, target = B.want * 0.42;
+        if (B.want > 0) { P.x = B.x; P.y = B.z; }
+        B.v += ((target - B.k) * w * w - 2 * 0.3 * w * B.v) * dt; B.k += B.v * dt;
+        if (B.want === 0 && Math.abs(B.k) < 1e-3 && Math.abs(B.v) < 1e-3) B.k = B.v = 0;
+        P.z = B.k; B.want = 0;
+      }
       if (focus) { _focus.x = focus.x; _focus.y = focus.y ?? 0; _focus.z = focus.z; }
       for (let i = 0; i < scenery.length; i++) scenery[i].update(_focus.x, _focus.y, _focus.z);
       tiles.update(_focus, api.tileBudgetMs);
@@ -620,6 +636,13 @@ export function createWorld(scene, opts = {}) {
     islands: records,
     /** Circles {x,z,r} within r of (x, z) from home and every loaded island. Returns a shared array (valid until the next call). */
     obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, spots.obstacles),
+    /** A walker is in the bush `o` (an obstacle with bush: true) at (x, z), `depth` 0 (at its edge) .. 1 (at its centre);
+     *  call it each frame they are in one. The leaves part around them and spring back when they leave. */
+    bushPush: BUSH_PUSH.value,   // (x, z, how far the leaves part (m), reach): read only, for tests
+    brushBush(o, x, z, depth) {
+      const k = Math.max(0, Math.min(1, depth));
+      if (k >= bushState.want) { bushState.want = k; bushState.x = x; bushState.z = z; }
+    },
     /** Oriented boxes {x,z,hw,hd,rot} near (x, z), same rules as obstaclesNear. */
     boxesNear: (x, z, r) => islands.near('boxes', x, z, r, spots.boxes),
     /** fn(record) when an island's full detail has loaded (called at once for islands already loaded, i.e. home). */

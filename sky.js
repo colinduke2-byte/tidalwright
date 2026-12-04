@@ -277,6 +277,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         look.foam.value.copy(P.foam); look.glint.value.copy(P.glint); look.skyCol.value.copy(P.sky); look.skyK.value = P.skyK;
         look.fogCol.value.copy(P.bg); look.fogNear.value = scene.fog.near; look.fogFar.value = scene.fog.far;
         look.stars.value = P.stars; look.bio.value = P.bio; look.sailGlow.value = P.sail;
+        if (look.keyK) look.keyK.value = swap;   // the water's glitter path fades out while sun and moon swap
         look.spray.copy(P.foam).lerp(look.bioCol.value, P.bio * 0.85);
       }
       SHARED.waterShallow.value.copy(P.uwShallow); SHARED.waterDeep.value.copy(P.uwDeep);

@@ -1,0 +1,12 @@
+import { open } from './h.mjs';
+const h = await open('index-ency.html', 'play=1');
+await h.page.waitForTimeout(1000);
+await h.ev(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
+await h.page.waitForTimeout(1500);
+await h.ev(() => { const st = window.__tw.state; st.g.stats.best.sardine = 1; st.emit('catch', { speciesId: 'sardine', name: 's', length: 1, weight: 1 }, 'bag'); window.__tw.journal.open('creatures'); { const of = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (...a) { (window.__k ||= []).push(['focus() on', this.tagName + '.' + this.className, new Error().stack.split('\n').slice(2, 4).join('|')]); return of.apply(this, a); }; } document.addEventListener('focusout', (e) => (window.__k ||= []).push(['out', e.target.tagName, (e.relatedTarget||{}).tagName, window.__tw.journal.ency.ui.q]), true); });
+await h.page.keyboard.press('Slash'); await h.page.keyboard.type('Sardine', { delay: 20 });
+await h.page.waitForFunction(() => window.__tw.journal.ency.shown().length < 40);
+await h.page.keyboard.press('Enter');
+console.log(await h.ev(() => ({ k: window.__k, a: document.activeElement.outerHTML.slice(0, 100), cards: [...document.querySelectorAll('.twj-sp')].map((c) => c.dataset.id + ':' + c.tabIndex) })));
+console.log(h.errors);
+await h.close();

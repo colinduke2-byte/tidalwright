@@ -1,0 +1,32 @@
+// Screenshots at a given size: node tests/ency/t2.mjs <w> <h> <tag>
+import { open } from './h.mjs';
+const W = +process.argv[2] || 1280, H = +process.argv[3] || 720, tag = process.argv[4] || '1280';
+const h = await open('index-ency.html', 'play=1', { width: W, height: H });
+await h.page.waitForTimeout(1000);
+await h.ev(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
+await h.page.waitForTimeout(1500);
+const until = (fn, arg) => h.page.waitForFunction(fn, arg, { timeout: 300000, polling: 100 });
+const ids = await h.ev(() => {
+  const j = window.__tw.journal, st = window.__tw.state; j.open('creatures'); j.ency.filter({ q: '', zone: '', rarity: '', status: '', sort: 'habitat' });
+  const all = j.ency.shown(); j.close();
+  all.slice(0, 16).forEach((id, i) => { st.g.day = 3 + i; const it = { speciesId: id, name: id, length: 0.4 + i * 0.05, weight: 1.5 + i, method: 'rod', caughtDay: 3 + i }; st.g.stats.best[id] = it.weight; st.emit('catch', it, 'bag'); st.emit('catch', { ...it, weight: it.weight * 0.5 }, 'bag'); });
+  all.slice(16, 22).forEach((id) => j.noteSpecies(id, 'seen'));
+  j.open('creatures'); all.slice(0, 22).forEach((id) => j.ency.wantPortrait(id));
+  return all;
+});
+await until(() => window.__tw.journal.ency.queued() === 0);
+await h.ev((W) => { window.__tw.noRender = W > 2000; document.querySelector('.twj-scroll').scrollTop = 0; }, W);
+await h.page.waitForTimeout(2500);
+await h.shot('list-' + tag);
+await h.ev((ids) => { const j = window.__tw.journal; j.ency.filter({ rarity: 'rare' }); }, ids);
+await h.page.waitForTimeout(800); await h.shot('filtered-rare-' + tag);
+await h.ev(() => { window.__tw.journal.ency.filter({ rarity: '' }); window.__tw.journal.selectSpecies('manta'); });
+await h.page.waitForTimeout(1200); await h.shot('detail-manta-' + tag);
+await h.ev(() => window.__tw.journal.selectSpecies('whaleshark'));
+await h.page.waitForTimeout(1200); await h.shot('detail-whaleshark-' + tag);
+await h.ev(() => window.__tw.journal.selectSpecies('sealion'));
+await h.page.waitForTimeout(800); await h.shot('detail-unknown-' + tag);
+await h.ev(() => { window.__tw.journal.ency.back(); window.__tw.journal.ency.filter({ status: 'unknown' }); });
+await h.page.waitForTimeout(800); await h.shot('unknown-' + tag);
+console.log(h.errors.join('\n') || 'no console errors');
+await h.close();

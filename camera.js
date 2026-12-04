@@ -69,6 +69,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
   // ---------------- view state ----------------
   let camYaw = boat.heading, followYaw = boat.heading, orbit = 0, helmOff = 0, pitchFoot = 0.3, pitchDive = 0.2;
+  let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
   let zoom = 1.5, footZoom = 1, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let pitchNow = 0.62, distNow = 117, pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
   // dive rig
@@ -80,6 +81,10 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   let projKey = 0;
   const pivot = new THREE.Vector3(), pivotS = new THREE.Vector3(), camPos = new THREE.Vector3(), lead = new THREE.Vector3(), want = new THREE.Vector3();
   const focus = new THREE.Vector3();
+  // surface swim (agent F, Phase 4): the view leads the swimmer a little, heaves slowly with the swell (the horizon never
+  // tilts), and is lifted over a passing crest smoothly
+  const swimLead = new THREE.Vector3();
+  let swimSea = 0, swimFloor = 0, swimBoom = 1, swimLift = 0;
   const aim = { origin: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1) };
 
   // ---------------- input state ----------------
@@ -242,7 +247,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (cam.solidAt && cam.solidAt(q.x, q.y, q.z)) return true;   // caves and tunnels (discoveries.js)
     if (q.y > -1.6) {   // the hull: the same ellipse that keeps swimmers out (player.js), a little larger
       const h = boat.heading, bx = Math.sin(h), bz = Math.cos(h), dx = q.x - boat.position.x, dz = q.z - boat.position.z;
-      const a = (dx * bx + dz * bz - 0.2) / 4.3, b = (dx * bz - dz * bx) / 1.85;
+      const H = boat.hullShape, a = (dx * bx + dz * bz - (H ? H.c : 0.2)) / (H ? H.a + 0.4 : 4.3), b = (dx * bz - dz * bx) / (H ? H.b + 0.4 : 1.85);   // hullShape: a bigger hull (shipyard.js)
       if (a * a + b * b < 1) return true;
     }
     return false;
@@ -371,11 +376,13 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     wasFoot = onFoot;
 
     // distance and pitch
-    const helmDist = lerp(78, 46, diveMix) * zoom;
+    boatScale += (boatScaleTo - boatScale) * Math.min(1, dt * 2);   // a bigger boat (shipyard tiers) is framed from further off
+    const helmDist = lerp(78, 46, diveMix) * zoom * boatScale;
     const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' || diving ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;   // (the last is the helm's: stepping off the boat eases in from it)
     footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
     const footPitch = diving ? Math.max(pitchFoot, 0.3) : pitchFoot;
-    const footDist = footDistS * footZoom;
+    swimBoom += ((mode === 'swim' && Math.hypot(player.velocity.x, player.velocity.z) > 2.6 ? 1.07 : 1) - swimBoom) * Math.min(1, dt * 1.2);   // a sprint: the view drops back a touch
+    const footDist = footDistS * footZoom * swimBoom;
     const dist = lerp(helmDist, footDist, footMix);
     const pitch = lerp(clamp(lerp(0.62, 1.15, diveMix) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
     pitchNow = pitch; distNow = dist;
@@ -392,9 +399,15 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       want.set(-fz * shoulder, 0, fx * shoulder);
       const fl = fishOn && fishing.state !== 'charge' && fishing.state !== 'whip' ? fishing.lookAt : null;   // not while aiming: the aim must not move the view
       if (fl) { lead.set((fl.x - focus.x) * 0.3, 0, (fl.z - focus.z) * 0.3).clampLength(0, 0.3 * dist); want.add(lead); }
+      // swimming: look where the swimmer is going (0.4 s ahead, eased), so there is more water ahead than behind
+      const sl = mode === 'swim' ? 0.4 : 0;
+      swimLead.x += (player.velocity.x * sl - swimLead.x) * Math.min(1, dt * 1.6); swimLead.z += (player.velocity.z * sl - swimLead.z) * Math.min(1, dt * 1.6);
+      want.add(swimLead);
       lead.copy(want);
     } else lead.set(fx, 0, fz).multiplyScalar(lerp(0.32, 0.05, diveMix) * dist);   // sailing: look well ahead of the boat
-    const footY = mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? 0.9 : player.position.y + 1.5;
+    // swimming: the look point follows the swell under the swimmer, slowly and only part of the way: a long gentle heave
+    swimSea += ((mode === 'swim' ? (player.position.y + 0.1) * 0.7 : 0) - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' ? 0.8 : 3));
+    const footY = mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? 0.9 + swimSea : player.position.y + 1.5;
     lookY += (lerp(lerp(0, -6, diveMix), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
     pivot.set(focus.x + lead.x, lookY, focus.z + lead.z);
     if (onFoot && mode !== 'dive') pivot.y = Math.max(pivot.y, world.groundAt(pivot.x, pivot.z) + 0.4);
@@ -414,7 +427,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     else base.lerp(camPos, Math.min(1, dt * lerp(lerp(2.5, 9, lookAct), 14, footMix)));
     // never under the terrain or the waves
     const floor = Math.max(world.groundAt(base.x, base.z) + GROUND_CLEAR - 0.1, ocean.heightAt(base.x, base.z, SHARED.time.value) + WATER_CLEAR);
-    if (base.y < floor) base.y = floor;
+    // (swimming: the floor is followed quickly up and slowly down, so a crest lifts the view once instead of jogging it)
+    swimFloor = mode !== 'swim' || swimFloor < floor - 0.35 ? floor : swimFloor + (floor - swimFloor) * Math.min(1, dt * (floor > swimFloor ? 9 : 0.9));
+    // lifted over a crest while swimming, the look point rises with the camera: the view heaves, the horizon stays put
+    const lift = mode === 'swim' && base.y < swimFloor ? swimFloor - base.y : 0;
+    if (base.y < swimFloor) base.y = swimFloor;
+    swimLift += (lift - swimLift) * Math.min(1, dt * (mode === 'swim' ? 30 : 4));
     const p = camera.position;
     if (uw > 0) {
       // diving: the dive rig, eased in from (and back out to) the swimmer's view as the diver crosses the surface
@@ -425,9 +443,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
         const sy = ocean.heightAt(p.x, p.z, SHARED.time.value), h = p.y - sy, ah = Math.abs(h);
         p.y += (h * ah / (ah + 0.6) - h) * Math.sin(Math.PI * e);
       }
-      if (e < 1) { dTmp.copy(pivotS).lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
+      if (e < 1) { dTmp.copy(pivotS); dTmp.y += swimLift; dTmp.lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
       camera.rotateZ(dRoll * e);
-    } else { p.copy(base); camera.lookAt(pivotS); dFirst = true; }
+    } else { p.copy(base); if (swimLift > 1e-4) { dTmp.copy(pivotS); dTmp.y += swimLift; camera.lookAt(dTmp); } else camera.lookAt(pivotS); dFirst = true; }
     // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
     const model = player.model;
     if (model) {
@@ -469,6 +487,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get sensitivity() { return opts.sens; }, set sensitivity(v) { opts.sens = clamp(Number(v) || 1, 0.2, 3); saveOpts(); syncRows(); },
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },
     get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, 0.45, 2.4); },
+    get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 1, 2); },
     get footZoom() { return footZoom; }, set footZoom(v) { footZoom = clamp(Number(v) || 1, 0.6, 2.2); },
     get orbit() { return orbit; }, set orbit(v) { orbit = wrap(v); },          // helm orbit angle away from "behind the boat"
     get diveView() { return diveView; }, set diveView(v) { diveView = !!v; },  // the Space toggle at the helm

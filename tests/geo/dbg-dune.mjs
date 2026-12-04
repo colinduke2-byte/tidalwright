@@ -1,0 +1,18 @@
+import { open } from './h.mjs';
+const h = await open();
+await h.ev(() => { __tw.state.g.time = 12 / 24 * 1200; });
+const D = await h.ev(() => __tw.seafloor.layout.DUNE);
+const q = await h.ev(() => { const it = __tw.seafloor.duneItems(); return it.map((o) => ({ k: o.k, t: o.type, st: o.st, x: o.x, z: o.z, surf: o.surf, y0: o.y0, cover: o.cover })); });
+console.log(q.map((o) => `${o.k}:${o.t}:${o.st}:${o.cover.toFixed(2)}`).join(' '));
+const o = q.find((o) => o.st === 'out') || q[0], m = q.find((o) => o.st === 'mound');
+await h.go(o.x + 3.5, o.z + 1, o.surf + 2.2, Math.atan2(-3.5, -1), -0.45);
+console.log(await h.ev(() => { const d = __tw.seafloor.dune; return { ov: !!d.ov, vis: d.ov && d.ov.visible, key: d.ovKey, live: d.live, n: d.set && d.set.list.length, meshes: d.set && d.set.meshes.size, y: __tw.player.position.y, g: __tw.world.groundAt(__tw.player.position.x, __tw.player.position.z) }; }));
+await h.snap('dune-item');
+await h.go(m.x + 3, m.z + 1.5, m.surf + 1.8, Math.atan2(-3, -1.5), -0.4);
+await h.snap('dune-mound');
+await h.ev(() => { __tw.pressed.add('KeyE'); __tw.advance(1 / 30); __tw.pressed.delete('KeyE'); __tw.advance(0.25); });
+await h.snap('dune-fan');
+await h.ev(async () => { for (let k = 0; k < 60; k++) { __tw.advance(0.05); await new Promise((r) => setTimeout(r, 30)); } });
+await h.snap('dune-dug');
+console.log('errors', h.errors);
+await h.close();

@@ -22,12 +22,12 @@ export function savedAntialias() { return load().antialias !== false; }
 
 const CSS = `
 .twg, .twg * { box-sizing: border-box; }
-.twg-gear { position: fixed; right: 16px; bottom: 70px; z-index: 60; width: 40px; height: 40px; border-radius: 10px; border: 0; padding: 0;
+.twg-gear { position: fixed; right: 16px; bottom: 82px; z-index: 60; width: 40px; height: 40px; border-radius: 10px; border: 0; padding: 0;
   background: rgba(8,30,46,0.72); color: #eaf7ff; cursor: pointer; backdrop-filter: blur(4px); display: grid; place-items: center; }
 .twg-gear:hover, .twg-gear[aria-expanded="true"] { color: #ffd27a; }
 .twg-gear:focus-visible, .twg-panel :focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
 .twg-gear svg { width: 22px; height: 22px; }
-.twg-panel { position: fixed; right: 16px; bottom: 118px; z-index: 60; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow: auto;
+.twg-panel { position: fixed; right: 16px; bottom: 130px; z-index: 60; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow: auto;
   padding: 12px 14px 14px; border-radius: 10px; background: rgba(8,30,46,0.72); color: #eaf7ff; backdrop-filter: blur(4px);
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: none; }
 .twg-panel.open { display: block; }
@@ -45,7 +45,7 @@ const CSS = `
 .twg-stats { display: flex; gap: 16px; padding: 7px 0 2px; border-bottom: 1px solid rgba(255,255,255,0.14); padding-bottom: 9px; }
 .twg-stats b { display: block; font-size: 17px; color: #ffd27a; font-variant-numeric: tabular-nums; }
 .twg-stats span { color: #a9cbe0; font-size: 11.5px; }
-.twg-fps { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 60; padding: 4px 10px; border-radius: 8px; pointer-events: none;
+.twg-fps { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 60; padding: 4px 10px; border-radius: 8px; pointer-events: none;
   background: rgba(8,30,46,0.72); color: #eaf7ff; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; display: none; white-space: nowrap; }
 .twg-fps.on { display: block; }
 .twg-fps b { color: #ffd27a; font-weight: 600; }
