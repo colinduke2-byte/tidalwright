@@ -54,8 +54,9 @@ stations per mast, per-sail sync in co-op (boats); co-op sight of spear guns, fl
 fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand and tide pools that show at low tide;
 townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
 
-## Phase 5: your island and village (demo: from a camp to a village)
-First, the showcase work below (horizon, water and ship, boats, animal movement, swimming), then the island and village.
+## Phase 5: the showcase (Demo 5)
+The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
+
 Horizon fix (player's ask, first job of the phase, from the player's dusk screenshot): the sea must run all the way
 to the sky with no visible edge. (1) The ocean surface stops short and its wavy outer edge shows against the sky:
 extend it to the true horizon with a flat far ring, waves fading out with distance. (2) Sky and sea meet in a hard
@@ -77,6 +78,7 @@ journal teach the constellations as you find them (from the lighthouse keeper, r
 the chandlery measures a star's height for a position fix on the map, and a starlit voyage between islands with
 no compass becomes a challenge. Clouds, fog and storms hide the stars. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
 lighthouse; keep the sailing feel and the performance budget.
+
 Water and ship as the highlight of the game (player's ask, from the player's night screenshot; a main goal of Phase 5,
 built with the horizon fix): (1) Spray and glow particles (the teal night sparks at the bow) draw through the hull:
 keep them outside the hull shape and hide the parts behind it. (2) No water inside the boat: mask the sea surface,
@@ -90,41 +92,48 @@ the bow, gusts you can see coming as dark patches on the water that heel her whe
 water rushing past louder with speed, slaps on the hull, creaks under load. The rule that does not change: a calm day
 sail must feel the same as now (checked with tests/ship/trace.mjs); everything new is tuned in rough water and at
 speed, A/B tested numerically, every boat size checked, and kept inside the performance budget.
-Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
-nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
-for live catches. Home island buildings (player's picks): a boathouse with a dry dock where your boats are lifted out
-to repaint, repair and swap; a trophy wall that mounts your biggest fish with size, weight and the date caught; a
-lookout tower to spot weather fronts, birds over bait balls and passing ships from home. Settlers who move in, take jobs and need homes. The relit lighthouse as a village landmark. Build
-together in co-op. Natural animal movement (player's ask), for every fish and creature: bodies that bend and flex as they swim instead of
+
+Boats and upgrades (player's ask, design in docs/BOATS.md): slots per boat and parts you can move between boats; walk-in cabins with bunks, captain's cabin, galley, grill, smoker, ice room and livewell tanks; light damage and repair kits; the dinghy and the flats skiff; the three-master resized to a classic 48 ft; buy any boat any time and own several.
+
+Natural animal movement (player's ask), for every fish and creature: bodies that bend and flex as they swim instead of
 sliding as rigid shapes (spine waves sized to each body plan, tail beats that speed up with speed, bursts and glides,
 fin and gill motion, turns that bend the body, schools that ripple), most of all for whales, dolphins, sharks, mantas, turtles and other large animals: spine and tail
 waves, fluke strokes, breathing and blowing at the surface, breaches, rolls and spy-hops, dolphins bow-riding and
 leaping, pectoral fins and flippers that steer, mouths and gills that move, smooth turns with banking.
+
 Full audio review (player's ask): go through every sound in the game for immersion and quality (sea and wind by
 weather, hull and rig, the reel, splashes, animals, birds, the town, underwater ambience, the dive), replace harsh
 synthesized sounds, mix levels and distance falloff, and add audio settings. Music you find (player's ask): music
 discs hidden across the world (wrecks, ruins, landmarks, the tavern, rare finds) that you collect and play on a
 player aboard or at home, with an option for music on or off. Open: the player's "home island" idea, still to hear.
+
+## Phase 6: home and life at sea (Demo 6)
+Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
+
+Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
+nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
+for live catches. Home island buildings (player's picks): a boathouse with a dry dock where your boats are lifted out
+to repaint, repair and swap; a trophy wall that mounts your biggest fish with size, weight and the date caught; a
+lookout tower to spot weather fronts, birds over bait balls and passing ships from home. Settlers who move in, take jobs and need homes. The relit lighthouse as a village landmark. Build
+together in co-op.
+
 Docking (player's ask): moor the boat alongside any dock, jetty or the Gullhaven quay: come in slowly, E to throw
 the lines, the boat is held by bow and stern lines and fenders and rides the swell; E to cast off. Saved, shared in
 co-op. Outposts (player's ask): build small outposts on other islands: a jetty to dock at, a hut to sleep and save,
 a trading stall to sell the catch on the spot, storage, later a smokehouse and a beacon. Built from materials and coins,
 upgraded in steps, shown on the map and used as fast places to rest on long voyages.
+
+Cooking and trading system (player's ask): make every animal and find useful. Design in docs/COOKING-TRADE.md: recipes with island ingredients, buffs in normal mode, an optional survival mode (eat, drink, rest), freshness with ice, salting, smoking and drying, larger livewells for the bigger boats, crafting uses for every animal (Phase 5); island markets with moving prices, orders and barter, reputation, traders, co-op trade (Phase 6). Dive lights (player's ask): the dive light already
+sells for 250 coins (market dive gear, key L); add better ones to buy: a brighter wide-beam torch, a long-throw
+torch, a blue torch that makes coral and some fish glow, and a head lamp that keeps both hands free.
+
+Shipboard cooking (player's pick): a grill on deck to cook fresh catch at sea for a buff (longer breath, warmth in
+cold water, faster healing, better luck), with recipes by species.
+
 Night fishing with lights (player's pick): hang a lamp over the side at night to draw squid and baitfish into the
 glow, then predators after them; lamp upgrades. A pet (player's pick): a ship's cat, a parrot or a dog that rides
 on the boat, reacts to catches, birds and storms, and can be fed and named.
-Land rework (player's ask): improve every island and the land and water around it. From a distance islands must look as good as up close: today a far island (Emberpeak from a few km) sits on the sea with a straight cut where land meets water, with no beach, surf line or haze; give far islands a shoreline, surf and distance haze that match the near version. Better shapes and silhouettes
-(headlands, bays, coves, cliffs, ridges, valleys), richer ground (soil, rock, sand and grass blending, erosion, rock
-strata), much more and better plants per island (jungle layers, palms, ferns, grasses and flowers that sway in the
-wind), streams, waterfalls and pools, paths and trails, land caves, rock pools and reefs at the shore, smooth beaches
-and surf lines, land animals (crabs, lizards, goats, insects), better far views of every island on the horizon, and
-lighting and mist that suit each island. Keep shore walking smooth and the performance budget.
-Sea caves you can sail into (player's pick): big caves with headroom for the boat (every shipyard tier checked),
-echoing water, light shafts, and hidden lagoons inside with their own reef, beach and finds. Bioluminescent bays
-(player's pick): sheltered bays where the water glows blue-green around the hull, oars, swimmers, fish and rain at
-night, brighter on dark moonless nights.
-Shipboard cooking (player's pick): a grill on deck to cook fresh catch at sea for a buff (longer breath, warmth in
-cold water, faster healing, better luck), with recipes by species.
+
 Things to do in the world (player's picks): crab and lobster pots set on the bottom with a buoy and checked next day;
 rock pooling at low tide (flip rocks for crabs, starfish, small octopus); fish frenzies boiling at the surface that
 you race to; floating logs and debris with small fish, mahi or a turtle under them; old mooring buoys with lost
@@ -132,26 +141,58 @@ lobster pots on the line; tired seabirds that land on the rail and ride along; a
 becomes a reef over in-game weeks; beachcombing with fresh finds after every storm; cliff diving from marked heights
 with style points; climbing to bird nests for photos and feathers (never eggs); shaking trees for coconuts and fruit;
 campfire nights on a beach to sleep, cook and hear a story or rumour.
-Cooking and trading system (player's ask): make every animal and find useful. Design in docs/COOKING-TRADE.md: recipes with island ingredients, buffs in normal mode, an optional survival mode (eat, drink, rest), freshness with ice, salting, smoking and drying, larger livewells for the bigger boats, crafting uses for every animal (Phase 5); island markets with moving prices, orders and barter, reputation, traders, co-op trade (Phase 6). Dive lights (player's ask): the dive light already
-sells for 250 coins (market dive gear, key L); add better ones to buy: a brighter wide-beam torch, a long-throw
-torch, a blue torch that makes coral and some fish glow, and a head lamp that keeps both hands free.
 
-Boats and upgrades (player's ask, design in docs/BOATS.md): slots per boat and parts you can move between boats; walk-in cabins with bunks, captain's cabin, galley, grill, smoker, ice room and livewell tanks; light damage and repair kits; the dinghy and the flats skiff; the three-master resized to a classic 48 ft; buy any boat any time and own several.
+## Phase 7: trade, fleet and the found story (Demo 7)
+Markets and traders, the bigger fleet from docs/BOATS.md, and the light story you piece together from finds, with an ending you can reach (free play goes on after it).
 
-## Phase 6: trade, boats and story (demo: start to midgame, 5+ hours)
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
 traders (player's note: up close today they are grey placeholder shapes, a box hull and two flat sails in one colour, unlit at night, not riding the waves; give them real hulls and rigs from the ship builder with a cheap far version, running lights and lit cabins at night, motion on the waves, wakes, steering clear of you, and the option to hail them, trade and take jobs); more boat types from docs/BOATS.md (catamaran, junk-rigged trader, fishing smack, racing yacht, expedition ketch) and their work rooms; crew stations per mast; a light story tying the lost
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
-Racing (player's pick): regattas around buoys at Gullhaven with ghost boats to beat, best times saved, prizes,
-and co-op races between friends.
+
+## Phase 8: the home sea complete (Demo 8)
+Everything in the current 16 km sea finished to the AA standard before the world grows.
+
+Land rework (player's ask): improve every island and the land and water around it. From a distance islands must look as good as up close: today a far island (Emberpeak from a few km) sits on the sea with a straight cut where land meets water, with no beach, surf line or haze; give far islands a shoreline, surf and distance haze that match the near version. Better shapes and silhouettes
+(headlands, bays, coves, cliffs, ridges, valleys), richer ground (soil, rock, sand and grass blending, erosion, rock
+strata), much more and better plants per island (jungle layers, palms, ferns, grasses and flowers that sway in the
+wind), streams, waterfalls and pools, paths and trails, land caves, rock pools and reefs at the shore, smooth beaches
+and surf lines, land animals (crabs, lizards, goats, insects), better far views of every island on the horizon, and
+lighting and mist that suit each island. Keep shore walking smooth and the performance budget.
+
+Sea caves you can sail into (player's pick): big caves with headroom for the boat (every shipyard tier checked),
+echoing water, light shafts, and hidden lagoons inside with their own reef, beach and finds. Bioluminescent bays
+(player's pick): sheltered bays where the water glows blue-green around the hull, oars, swimmers, fish and rain at
+night, brighter on dark moonless nights.
+
 Rogue waves and waterspouts (player's pick): rare, dramatic storm dangers. A rogue wave is seen coming as a wall of
 water, and you meet it bow-on or get knocked down; waterspouts form under storm cells, wander, and throw boats and
 spray; both warned by the sky and the barometer, survivable, synced in co-op.
 
-## Phase 7: polish and closed beta (demo: a beta for 20 to 50 players)
+Racing (player's pick): regattas around buoys at Gullhaven with ghost boats to beat, best times saved, prizes,
+and co-op races between friends.
+
+## Phase 9: technology review, polish and closed beta
+Technology review (player's choice: web now, decide later): measure what three.js on WebGPU in a desktop wrapper can do for the huge world (streaming, view distance, water, crowds of fish, 4 players), and decide whether to stay on the web code or port to a full engine before the far regions. The decision and its evidence go in docs/TECH.md. The browser link stays playable either way.
+
 Photo mode (player's pick): pause the game, fly the camera freely, set the time of day, depth of field and
 filters, hide the HUD, and save a picture. Music and real sounds; a tutorial; accessibility; controller support; graphics quality settings and real 4K GPU
 testing; co-op between real players on the published link; the Phase 4 leftovers above; the Steam page.
 
-## Phase 8: early access on Steam
+## Phase 10: early access on Steam (PC)
+The home sea as the early-access game, on Steam for PC, with a browser link kept alive. Co-op up to 4 players. Business model still to decide.
+
 A desktop build, Steam co-op and achievements, cloud saves, trailer and store art, an early-access update plan.
+
+## Phase 11 and on: the huge world (player's direction: a huge world, AA quality)
+New regions reached by long voyages from the home sea, one big update each, each with its own islands, sea life,
+weather, people, boats, recipes, music discs, wrecks and story threads. Reaching them takes the right boat and gear
+(cold-water suits, bigger boats, deeper dive gear, better navigation), but nothing is locked: a player who dares can
+try any voyage; danger and supplies are the limit. Details in docs/VISION.md.
+- The far coral chain: remote atolls and the clearest water, giant reefs, mantas, whale sharks.
+- The cold north: fjords, icebergs, kelp, orcas, humpbacks and puffins, drysuit diving, northern lights.
+- The mangrove delta: a vast river delta, mangrove mazes, crocodiles, stilt villages, river trade.
+- The deep ocean crossing: seamounts in mid-ocean, the abyss, giant squid legends, the biggest storms.
+- More ideas (lead's suggestions, to confirm): the Mistbanks (a fog sea of ghost lights and old wrecks), the drowned
+  capital of the lost people (the story's last chapter), the Sargasso drift (a floating weed sea with its own life),
+  the Fire Coast (black sand, lava reaching the sea, hot vents), the Pearl Banks (free-diving culture and pearl
+  divers' villages).
