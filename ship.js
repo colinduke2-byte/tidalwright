@@ -510,8 +510,10 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
 //   luff 0..1: how hard the cloth is flapping.  twist: radians the head falls off about the vertical, relative to the foot.
 //   reef 0..0.5: this much of the luff is tied down along the foot (A, B, C are the corners of the FULL sail: the head
 //   comes down by that much and the cloth below the reef band lies bundled on the boom).  roach: leech curve, fraction of chord.
-export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef = 0, roach = 0) {
+//   peak: the fourth corner of a four-sided sail (gaff or lug; B is then the throat), see shapeFour. null: three corners.
+export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef = 0, roach = 0, peak = null) {
   if (mesh.userData.jibRig) return shapeJib(mesh, A, B, Cw, belly, luff, t, phase);   // the headsail keeps clear of the main and the rig
+  if (peak) return shapeFour(mesh, A, B, Cw, peak, belly, luff, t, phase, twist, reef, roach);
   const pos = mesh.geometry.attributes.position, arr = pos.array;
   const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = Cw.x - A.x, vy = Cw.y - A.y, vz = Cw.z - A.z;
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -544,6 +546,47 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
   pos.needsUpdate = true;
   if (!mesh.userData.deferNormals) sailNormals(mesh);   // ocean.js defers the main's: it is fitted round the rig first
 }
+// A four-sided sail (shapeSail with a peak): a gaff sail (tack A and throat B on the mast, clew Cw at the boom end, peak D
+// at the end of the gaff) or a lug sail (throat B and peak D at the ends of the yard). The cloth is the same grid as a
+// three-cornered sail (rows foot to head, columns luff to leech); the lower rows lie parallel to the foot, so the reef
+// bands (REEF_LUFF, all below 0.45) run true and a reefed sail sits on its boom with the head lowered square; above them
+// the rows fan round to the head. The head has no belly: it is laced to its spar.
+function shapeFour(mesh, A, B, Cw, D, belly, luff, t, phase, twist, reef, roach) {
+  const pos = mesh.geometry.attributes.position, arr = pos.array;
+  const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, fx = Cw.x - A.x, fy = Cw.y - A.y, fz = Cw.z - A.z, ex = D.x - Cw.x, ey = D.y - Cw.y, ez = D.z - Cw.z;
+  let nx = uy * fz - uz * fy, ny = uz * fx - ux * fz, nz = ux * fy - uy * fx;
+  const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+  const ef = (ey * fz - ez * fy) * nx + (ez * fx - ex * fz) * ny + (ex * fy - ey * fx) * nz;   // (e × f) · n
+  const kf = ef > 1e-3 * nl ? clamp(nl / ef, 0.15, 1) : 1;                                      // leech run per luff run that keeps a row parallel to the foot
+  const gustiness = 0.65 + 0.35 * Math.sin(t * 3.1 + phase * 2.0), sag = Math.abs(belly) * 0.1, span = 1 - reef;
+  for (let i = 0, o = 0; i <= SAIL_ROWS; i++) {
+    const s0 = i / SAIL_ROWS, s = Math.max(s0, reef), sl = span > 1e-3 ? (s - reef) / span : 0;
+    const bundle = reef > 0 && s0 < reef ? (reef - s0) / reef : 0;
+    const w = s > 0.45 ? (s - 0.45) * (s - 0.45) / 0.3025 : 0, sc = kf * s + (1 - kf) * w;
+    const px = A.x + ux * (s - reef), py = A.y + uy * (s - reef), pz = A.z + uz * (s - reef);
+    const c0x = fx + ex * sc - ux * s, cy = fy + ey * sc - uy * s, c0z = fz + ez * sc - uz * s;
+    const a = twist * sl, ca = Math.cos(a), sa = Math.sin(a), cx = c0x * ca + c0z * sa, cz = -c0x * sa + c0z * ca;
+    const chord = Math.hypot(cx, cy, cz), hq = Math.max(0, sl - 0.68) / 0.32, head = 1 - hq * hq;      // 1 below, 0 on the gaff
+    const rowFill = (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, sl * 0.9 + 0.1))) * head;
+    const flapAmp = luff * gustiness * Math.max(chord, 1) * head;
+    const flog = 1 + luff * head * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));
+    const round = 1 + roach * Math.sin(Math.PI * sl);
+    const roll = bundle > 0 ? Math.sin(bundle * Math.PI) : 0;
+    for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
+      const r = j / SAIL_COLS;
+      const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
+      const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
+      const d = bundle > 0 ? roll * 0.07 * (i % 2 ? 1 : -1) * Math.sin(Math.PI * r) : chord * belly * fill + flap;
+      const rr = r * (1 + (flog - 1) * r) * (1 + (round - 1) * r * r);
+      arr[o] = px + cx * rr + nx * d;
+      arr[o + 1] = py + cy * rr + ny * d - (bundle > 0 ? 0.02 + 0.06 * roll * Math.sin(Math.PI * Math.min(1, r * 1.1)) : chord * sag * fill) + (flog - 1) * r * 0.6;
+      arr[o + 2] = pz + cz * rr + nz * d;
+    }
+  }
+  pos.needsUpdate = true;
+  if (!mesh.userData.deferNormals) sailNormals(mesh);
+}
+
 // Normals of a sail grid from its neighbours (cheaper than computeVertexNormals: no index walk, no allocation).
 // The head row has no width: it takes the row below's normal.
 export function sailNormals(mesh) {
@@ -1511,7 +1554,7 @@ function buildFigurehead(B, G, kind) {
 // ───────────────────────────── Gaff rig (the classic three-master) ─────────────────────────────
 // A gaff mast is built in its own frame (mastFrame: origin at the gooseneck, y up the raked mast, metres): a lower mast
 // to the hounds, a white masthead with trestle trees, crosstrees and a cap, a fidded topmast before it, three shrouds a
-// side to deadeyes on the cap rail with a sheer pole and ratlines. The sail is four-sided (shapeGaff): tack and throat
+// side to deadeyes on the cap rail with a sheer pole and ratlines. The sail is four-sided (shapeSail with a peak): tack and throat
 // on the mast, clew at the boom end, peak at the end of the gaff, which is a spar of its own that follows the head of
 // the cloth. Boom, gaff and sail swing about the raked mast, so the boom lifts as it goes out. Each mast has its own
 // rig clearance (ocean.js createMainClearance, made in shipyard.js from plan.lines) in the mast's frame.
@@ -1625,46 +1668,6 @@ function buildGaffSpar(B, m) {
   B.rod(V(0, L - 0.28, 0), V(0, L + 0.06, 0), 0.0465, 0.038, C.cabin, 7, true);                            // white peak
   for (const sx of [1, -1]) B.box(0.034, rj + 0.09, 0.08, C.trim, sx * (rj + 0.023), -0.05, 0);              // jaws
   for (const u of [0.45, 0.8]) B.geo(new THREE.CylinderGeometry(0.057 - 0.012 * u, 0.057 - 0.012 * u, 0.035, 7), C.metal, B.at(0, L * u, 0));   // the peak halyard's bands
-}
-// Shapes a four-sided (gaff) sail: tack A and throat B on the mast, clew Cw at the boom end, peak D at the end of the
-// gaff. The cloth is the same grid as a three-cornered sail (rows foot to head, columns luff to leech); the lower rows
-// lie parallel to the foot, so the reef bands (REEF_LUFF, all below 0.45) run true and a reefed sail sits on its boom
-// with the gaff lowered square; above them the rows fan round to the gaff. The head has no belly: it is laced to the spar.
-// belly, luff, t, phase, twist, reef, roach: as shapeSail.
-export function shapeGaff(mesh, A, B, Cw, D, belly, luff, t, phase, twist = 0, reef = 0, roach = 0) {
-  const pos = mesh.geometry.attributes.position, arr = pos.array;
-  const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, fx = Cw.x - A.x, fy = Cw.y - A.y, fz = Cw.z - A.z, ex = D.x - Cw.x, ey = D.y - Cw.y, ez = D.z - Cw.z;
-  let nx = uy * fz - uz * fy, ny = uz * fx - ux * fz, nz = ux * fy - uy * fx;
-  const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-  const ef = (ey * fz - ez * fy) * nx + (ez * fx - ex * fz) * ny + (ex * fy - ey * fx) * nz;   // (e × f) · n
-  const kf = ef > 1e-3 * nl ? clamp(nl / ef, 0.15, 1) : 1;                                      // leech run per luff run that keeps a row parallel to the foot
-  const gustiness = 0.65 + 0.35 * Math.sin(t * 3.1 + phase * 2.0), sag = Math.abs(belly) * 0.1, span = 1 - reef;
-  for (let i = 0, o = 0; i <= SAIL_ROWS; i++) {
-    const s0 = i / SAIL_ROWS, s = Math.max(s0, reef), sl = span > 1e-3 ? (s - reef) / span : 0;
-    const bundle = reef > 0 && s0 < reef ? (reef - s0) / reef : 0;
-    const w = s > 0.45 ? (s - 0.45) * (s - 0.45) / 0.3025 : 0, sc = kf * s + (1 - kf) * w;
-    const px = A.x + ux * (s - reef), py = A.y + uy * (s - reef), pz = A.z + uz * (s - reef);
-    const c0x = fx + ex * sc - ux * s, cy = fy + ey * sc - uy * s, c0z = fz + ez * sc - uz * s;
-    const a = twist * sl, ca = Math.cos(a), sa = Math.sin(a), cx = c0x * ca + c0z * sa, cz = -c0x * sa + c0z * ca;
-    const chord = Math.hypot(cx, cy, cz), hq = Math.max(0, sl - 0.68) / 0.32, head = 1 - hq * hq;      // 1 below, 0 on the gaff
-    const rowFill = (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, sl * 0.9 + 0.1))) * head;
-    const flapAmp = luff * gustiness * Math.max(chord, 1) * head;
-    const flog = 1 + luff * head * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));
-    const round = 1 + roach * Math.sin(Math.PI * sl);
-    const roll = bundle > 0 ? Math.sin(bundle * Math.PI) : 0;
-    for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
-      const r = j / SAIL_COLS;
-      const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
-      const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
-      const d = bundle > 0 ? roll * 0.07 * (i % 2 ? 1 : -1) * Math.sin(Math.PI * r) : chord * belly * fill + flap;
-      const rr = r * (1 + (flog - 1) * r) * (1 + (round - 1) * r * r);
-      arr[o] = px + cx * rr + nx * d;
-      arr[o + 1] = py + cy * rr + ny * d - (bundle > 0 ? 0.02 + 0.06 * roll * Math.sin(Math.PI * Math.min(1, r * 1.1)) : chord * sag * fill) + (flog - 1) * r * 0.6;
-      arr[o + 2] = pz + cz * rr + nz * d;
-    }
-  }
-  pos.needsUpdate = true;
-  if (!mesh.userData.deferNormals) sailNormals(mesh);
 }
 // The four corners of gaff mast m's sail in its pivot's frame at this hoist (0..1): out = [A, B, C, D].
 function gaffCorners(m, hoist, out) {
@@ -1950,7 +1953,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     const cb = Math.cos(b.a), sb = Math.sin(b.a);
     b.fill += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - b.fill) * kf;
     gaffCorners(m, hoist, gC);
-    shapeGaff(b.sail, gC[0], gC[1], gC[2], gC[3], b.fill * camber, b.luff, t, ph, st.side * Math.min(twistMax, (0.09 + 0.2 * ease) * hoist), b.reefF * hoist, 0.03 * hoist);
+    shapeSail(b.sail, gC[0], gC[1], gC[2], b.fill * camber, b.luff, t, ph, st.side * Math.min(twistMax, (0.09 + 0.2 * ease) * hoist), b.reefF * hoist, 0.03 * hoist, gC[3]);
     if (b.clear) { _proxy0.rotation = b.pivot.rotation; b.clear.fit(b.sail, _proxy0); } else sailNormals(b.sail);
     // The head of the cloth is laced to the gaff: straight from throat to peak, and the spar lies along it.
     const S = b.sail.geometry.attributes.position.array, o0 = SAIL_ROWS * W * 3, o1 = o0 + SAIL_COLS * 3;

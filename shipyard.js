@@ -46,11 +46,11 @@ export const TIERS = [
   { id: 'schooner', name: 'Schooner', price: 15000, crew: 4, holdK: 2.6, lengthM: 13,
     text: 'Two masts and four sails on a deep hull. She carries her way, rides out rough weather, and needs room to turn.',
     tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 7.5, accel: 9.1, heel: 18 } },
-  { id: 'classic', name: 'Classic three-master', price: 32000, crew: 4, holdK: 3.4, lengthM: 14.6,
+  { id: 'classic', name: 'Classic three-master', price: 32000, crew: 4, holdK: 4, lengthM: 14.6,
     text: 'A classic of 48 feet: three raked masts, gaff sails, a long bowsprit, a doghouse and a deckhouse with brass portholes. The fastest boat with the wind free, and she carries her way. She will not point as high as the schooner, and she likes room to turn.',
     // polar: the gaff rig's own drive by apparent wind angle (createSailPlan): a little less close-hauled, more with the wind free.
-    tune: { hull: 1.47, acc: 0.5, turn: 0.62, turnLag: 0.55, flow: 3.5, heel: 0.7, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.3, run: 0.6 },
-    stats: { speed: 11.8, turn: 9.2, accel: 12.7, heel: 15 } },
+    tune: { hull: 1.47, acc: 0.42, turn: 0.58, turnLag: 0.5, flow: 3.5, heel: 0.66, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.3, run: 0.6 },
+    stats: { speed: 11.7, turn: 8.8, accel: 10.3, heel: 16 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 export const UPGRADES = {
@@ -111,9 +111,9 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 16.6][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 2.05][i];        // with the deep keel fitted
+  T.draught = [1.65, 1.65, 1.8, 1.95][i];        // with the deep keel fitted
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });
 // The shipyard panel of the running game, for other places that have a shipwright (a town's harbour):

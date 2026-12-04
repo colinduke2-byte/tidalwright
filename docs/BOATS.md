@@ -40,6 +40,16 @@ Player's decision: she gets her own feel at the helm. The rebuild may change her
 raked masts), tuned and tested at the helm; the sloop's trace stays identical. Building it needs four-sided gaff
 sails, tilted mast frames and a shroud clearance that allows for rake (notes from the water and ship agent).
 
+Built (tier 3 in `ship.js`, `RIG[3]` with `gaff: true`; `TIERS[3]` in `shipyard.js`): 14.6 m on deck, three raked
+masts with fidded topmasts, four-sided gaff sails that reef on true bands, a 3.5 m bowsprit with bobstay, dolphin
+striker, whiskers and footropes, a doghouse aft, a deckhouse with brass portholes and a skylight, hull portholes.
+Every gaff mast is drawn in its own raked frame with its own shroud clearance and swing stop; `ocean.js` and the
+sloop are untouched. Her feel is set by `tune` and by `polar`, a drive factor by apparent wind angle. Measured by
+`tests/yard/polars.mjs --tier=3` in 14 knots of wind: 8.3 / 10.5 / 11.7 / 11.4 / 9.6 / 8.8 knots at 45 / 60 / 90 /
+120 / 150 / 175 degrees off the wind, half a turn in 8.8 s, 90 % of full speed after 10.3 s, 16 degrees of heel
+close-hauled. The schooner still beats her to windward at 45 degrees (9.5 knots) and in light air close-hauled; from a beam reach to a run she is the fastest boat.
+Gaff topsails are left for a rig upgrade.
+
 
 ## 1b. Scale (player's direction: 10 to 12 high-quality boats, if not more, with lots of upgrades and customising)
 The core fleet is the 12 boats in the table above: dinghy, sloop, flats skiff, cutter, pearl lugger, fishing smack,

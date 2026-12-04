@@ -8,7 +8,7 @@ const { refitBoatModel, drawExtraRig, RIG } = await import('../../ship.js');
 const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -60, spawn: { x: 0, z: 0, heading: 0 } });
 const model = boat.debug.model;
-refitBoatModel(model, ocean.look, { tier: 3, up: {}, look: {} });
+refitBoatModel(model, ocean.look, { tier: 3, up: JSON.parse(process.argv[2] || '{}'), look: {} });
 Y.applyTune(boat, 3, {}); const plan = Y.createSailPlan(boat, 3);
 boat.update(1 / 30, 0.03, { rudder: 0, trim: 0, crewed: true }); drawExtraRig(model, boat.debug.st, boat.debug.mainClear, plan, 1 / 30, 0.03, 0.62, createMainClearance);
 model.root.updateMatrixWorld(true);
