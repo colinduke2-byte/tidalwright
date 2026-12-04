@@ -1,0 +1,124 @@
+// Tidewright: gusts you can see coming. One gust field, read by the boat (ocean.gustAt, the sailing model) and drawn on
+// the water (GUST_GLSL, the dark cat's-paws), so what you see on the surface is exactly what hits her.
+//
+// The field: the sea is cut into square cells GUST.cell wide. Each cell lives through cycles of its own length (GUST.life);
+// in a cycle it holds a cat's-paw or not (GUST.fill of them do). A cat's-paw is an ellipse, longer down the wind than
+// across it, that builds quickly, crosses its cell downwind at about GUST.drift times the wind speed and fades. Every
+// number of a cycle comes from an integer hash of (cell, cycle), so the field is a pure function of place, time and the
+// weather's wind: co-op guests see the same paws as the host. Its value is the relative increase of the wind there
+// (0 = the plain wind, 0.3 = 30% more), at most GUST.peak times the strength of the weather's gusts.
+//
+// const G = createGusts();
+//   G.update(t, windDir, windSpeed, strength, fx, fz)   once a frame: the weather's wind, the gust strength 0..1+, the focus
+//   G.at(x, z, t)                                        the field at a world point (relative extra wind)
+//   G.uniforms                                           { uGustTex, uGustWin, uGustDir } for the water shader (GUST_GLSL)
+// The water draws the cells of a GUST_N x GUST_N window round the focus from a small float texture the CPU refills each
+// frame from the same function (no allocation).
+import * as THREE from 'three';
+
+export const GUST = {
+  cell: 200,      // m: cell size
+  fill: 0.6,      // share of cycles that hold a cat's-paw
+  life: [24, 40], // s: cycle length (per cell)
+  radius: [0.2, 0.3],     // half width across the wind, in cells
+  stretch: 1.5,   // half length down the wind / half width
+  jitter: 0.2,    // where in its cell a paw starts (cells)
+  drift: 0.8,     // paws run downwind at this fraction of the wind speed...
+  travel: 0.9,    // ...but cross at most this much of a cell (cells) in one life
+  peak: 0.32,     // the strongest paw at strength 1: 32% more wind
+  dark: 0.24,     // how much a full-strength paw darkens the water (look only)
+  smooth: 20,     // s: the wind speed the paws drift with is eased this much (weather.js puts fast gusts on the wind itself)
+};
+export const GUST_N = 16;
+
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Integer hash of a cell, a cycle and a channel: a number in [0, 1). */
+function hash(i, j, n, k) {
+  let h = Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(j | 0, 0x165667b1) ^ Math.imul(n | 0, 0x9e3779b1) ^ Math.imul(k, 0x85ebca77);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+export function createGusts() {
+  const S = GUST.cell, P = { x: 0, z: 0, r: 0, a: 0 };   // P: the paw of the last cell asked for (centre, half width, strength)
+  const W = { dx: Math.sin(0.8), dz: Math.cos(0.8), speed: 7, strength: 0, lastT: -1e9 };
+  const data = new Float32Array(GUST_N * GUST_N * 4);
+  const tex = new THREE.DataTexture(data, GUST_N, GUST_N, THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  const uniforms = {
+    uGustTex: { value: tex },
+    uGustWin: { value: new THREE.Vector4(0, 0, S, GUST_N) },   // window origin x, z (m), cell size, cells across
+    uGustDir: { value: new THREE.Vector3(W.dx, W.dz, 0) },     // the wind (blowing toward), how dark a full paw draws
+  };
+  // The paw of cell (i, j) at time t, into P (P.a = 0: none now).
+  function paw(i, j, t) {
+    const life = GUST.life[0] + (GUST.life[1] - GUST.life[0]) * hash(i, j, 0, 1);
+    const ph = t / life + hash(i, j, 0, 2), n = Math.floor(ph), u = ph - n;
+    if (hash(i, j, n, 3) >= GUST.fill) { P.a = 0; return P; }
+    const env = sstep(0, 0.22, u) * (1 - sstep(0.62, 1, u));
+    const travel = Math.min(GUST.travel * S, GUST.drift * W.speed * life);
+    const along = (u - 0.5) * travel;
+    P.x = (i + 0.5 + (hash(i, j, n, 6) - 0.5) * GUST.jitter) * S + W.dx * along;
+    P.z = (j + 0.5 + (hash(i, j, n, 7) - 0.5) * GUST.jitter) * S + W.dz * along;
+    P.r = S * (GUST.radius[0] + (GUST.radius[1] - GUST.radius[0]) * hash(i, j, n, 5));
+    P.a = (0.55 + 0.45 * hash(i, j, n, 4)) * env;
+    return P;
+  }
+  // How much of a paw reaches (x, z): 1 at its middle, 0 at its edge.
+  function shape(x, z) {
+    const rx = x - P.x, rz = z - P.z, al = (rx * W.dx + rz * W.dz) / (P.r * GUST.stretch), ac = (rx * W.dz - rz * W.dx) / P.r;
+    const q = 1 - (al * al + ac * ac);
+    return q > 0 ? q * q : 0;
+  }
+  const G = {
+    uniforms,
+    get strength() { return W.strength; },
+    update(t, windDir, windSpeed, strength, fx, fz) {
+      W.dx = Math.sin(windDir); W.dz = Math.cos(windDir);
+      const el = t - W.lastT;
+      W.speed = el > 0 && el < 1 ? W.speed + (windSpeed - W.speed) * Math.min(1, el / GUST.smooth) : windSpeed;
+      W.lastT = t; W.strength = Math.max(0, strength);
+      const i0 = Math.floor(fx / S) - GUST_N / 2, j0 = Math.floor(fz / S) - GUST_N / 2, ox = i0 * S, oz = j0 * S;
+      for (let b = 0, o = 0; b < GUST_N; b++) for (let a = 0; a < GUST_N; a++, o += 4) {
+        paw(i0 + a, j0 + b, t);
+        data[o] = P.x - ox; data[o + 1] = P.z - oz; data[o + 2] = P.r; data[o + 3] = P.a * W.strength;
+      }
+      tex.needsUpdate = true;
+      uniforms.uGustWin.value.set(ox, oz, S, GUST_N);
+      uniforms.uGustDir.value.set(W.dx, W.dz, GUST.dark);
+    },
+    /** Relative extra wind at a world point (0 = none). Exactly 0 wherever no paw is, and everywhere at strength 0. */
+    at(x, z, t) {
+      if (W.strength <= 0) return 0;
+      const ci = Math.floor(x / S), cj = Math.floor(z / S);
+      let g = 0;
+      for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+        paw(i, j, t);
+        if (P.a > 0) g += P.a * W.strength * shape(x, z);
+      }
+      return GUST.peak * Math.min(1, g);
+    },
+  };
+  return G;
+}
+
+// The same field on the GPU: twGust(world xz) = the CPU's at() / GUST.peak (0..1).
+export const GUST_GLSL = /* glsl */`
+  uniform sampler2D uGustTex;
+  uniform vec4 uGustWin;
+  uniform vec3 uGustDir;
+  float twGust(vec2 w) {
+    vec2 q = (w - uGustWin.xy) / uGustWin.z, c = floor(q), rel = w - uGustWin.xy;
+    float g = 0.0, stretch = ${GUST.stretch.toFixed(3)};
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = c + vec2(float(i), float(j));
+      if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= uGustWin.w || cell.y >= uGustWin.w) continue;
+      vec4 P = texture2D(uGustTex, (cell + 0.5) / uGustWin.w);
+      if (P.w <= 0.0) continue;
+      vec2 r = rel - P.xy;
+      float al = dot(r, uGustDir.xy) / (P.z * stretch), ac = (r.x * uGustDir.y - r.y * uGustDir.x) / P.z;
+      float s = max(1.0 - (al * al + ac * ac), 0.0);
+      g += P.w * s * s;
+    }
+    return min(g, 1.0);
+  }`;

@@ -19,8 +19,8 @@ for (const tier of tiers) {
       const body = execFileSync('git', ['show', `${BASE}:${f}`], { cwd: ROOT });
       await h.page.route(`http://tw.test/${f}`, (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body }));
     }
-    await h.page.reload();
-    await h.page.waitForFunction(() => window.__tw && window.__tw.player, null, { timeout: 120000 });
+    await h.page.reload({ timeout: 600000, waitUntil: 'domcontentloaded' });
+    await h.page.waitForFunction(() => window.__tw && window.__tw.player, null, { timeout: 600000 });
   }
   await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
   for (const name of only) {

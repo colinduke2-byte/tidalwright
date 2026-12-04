@@ -1,6 +1,8 @@
 // Sailing-feel A/B: runs a fixed input script through createBoat (headless, in node) and prints or compares traces.
 //   node tests/ship/trace.mjs old   -> writes tests/ship/trace-old.json from the ocean.js of git HEAD (Phase 2 boat)
 //   node tests/ship/trace.mjs new   -> runs the working-tree ocean.js, compares with trace-old.json, prints the differences
+//   node tests/ship/trace.mjs new --no-gust   -> the same with the cat's-paws of gusts.js switched off: must be IDENTICAL
+//   (with them on, the fair breeze's paws move the trace on purpose: tests/ship/seaway-check.mjs calm prints by how much)
 import { register } from 'node:module';
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -38,6 +40,7 @@ function script(t) {
 function run(autoTrim, driveMult) {
   const scene = new THREE.Scene();
   const ocean = createOcean(scene);
+  if (process.argv.includes('--no-gust')) ocean.setWeather({ gust: 0 });   // seaway: no cat's-paws (the old code has none)
   const world = { groundAt: () => -30, spawn: { x: 0, z: 0, heading: 2.2 } };
   const boat = createBoat(scene, ocean, world);
   boat.autoTrim = autoTrim; boat.driveMult = driveMult;
