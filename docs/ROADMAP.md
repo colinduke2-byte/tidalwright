@@ -57,6 +57,19 @@ sunset colour, with a glitter path under a low sun. (4) A hard straight seam in 
 and deep colours meet): blend it smoothly. (5) A sunset sky that grades from the sun's glow to darker overhead
 instead of one flat colour. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
 lighthouse; keep the sailing feel and the performance budget.
+Water and ship as the highlight of the game (player's ask, from the player's night screenshot; a main goal of Phase 5,
+built with the horizon fix): (1) Spray and glow particles (the teal night sparks at the bow) draw through the hull:
+keep them outside the hull shape and hide the parts behind it. (2) No water inside the boat: mask the sea surface,
+foam and glow under the deck so it never shows through the hull or cockpit. (3) The hull and the water touch
+properly: a wet line and a thin foam ring where the hull meets the surface, moving with every wave. (4) The boat makes
+the water move: a bow wave and a pressure wave along the sides that grow with speed, a stern wave and a churned wake,
+a heeled hull that pushes water up on the low side, spray thrown when the bow slams into a wave, ripples when she
+stops or turns at rest. (5) The water moves the boat: the hull rides the actual wave surface at bow, stern and both
+sides (pitch and roll from the real waves, not a guess), surfing down big following seas, slowed by steep waves on
+the bow, gusts you can see coming as dark patches on the water that heel her when they hit. (6) Sound that follows it:
+water rushing past louder with speed, slaps on the hull, creaks under load. The rule that does not change: a calm day
+sail must feel the same as now (checked with tests/ship/trace.mjs); everything new is tuned in rough water and at
+speed, A/B tested numerically, every boat size checked, and kept inside the performance budget.
 Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
 nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
 for live catches. Home island buildings (player's picks): a boathouse with a dry dock where your boats are lifted out
