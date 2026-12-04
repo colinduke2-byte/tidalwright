@@ -55,7 +55,12 @@ line because the haze on the water and the sky near the horizon are different co
 colour, with a soft haze band. (3) The far sea looks dull grey-brown: reflect the sky at low angles so it takes the
 sunset colour, with a glitter path under a low sun. (4) A hard straight seam in the water colour (where the shallow
 and deep colours meet): blend it smoothly. (5) A sunset sky that grades from the sun's glow to darker overhead
-instead of one flat colour. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
+instead of one flat colour. (6) The night sky (from the player's midnight screenshot): today the sky is one flat
+navy colour with no stars or moon in it (stars only show as faint reflections on the water). Add a real night sky:
+stars and the Milky Way, a moon you can see with its phases (the moon already lights the scene), the moon's path on
+the water, a faint glow at the horizon so sky and sea still part at night. (7) The night wake glow is a hard teal wedge
+and the lantern light on the water is a blotchy patch: make the glow follow the real wake foam and fade softly, and
+make lantern light a soft pool that breaks up on the ripples. Check at dawn, noon, dusk, night, fog and storm, from the helm, the deck and the
 lighthouse; keep the sailing feel and the performance budget.
 Water and ship as the highlight of the game (player's ask, from the player's night screenshot; a main goal of Phase 5,
 built with the horizon fix): (1) Spray and glow particles (the teal night sparks at the bow) draw through the hull:
