@@ -2,6 +2,7 @@
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
+import { SKY_GLSL } from './horizon.js';
 import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF } from './ship.js';
 
@@ -16,7 +17,11 @@ export const LOOK = {
   glint: { value: new THREE.Color(PALETTE.foam) },     // sun (or moon) glint colour
   skyCol: { value: new THREE.Color(PALETTE.sky) },     // sky colour reflected at grazing angles
   skyK: { value: 0 },                                   // how much sky reflection (0 by day)
-  fogCol: { value: new THREE.Color(PALETTE.background) },
+  fogCol: { value: new THREE.Color(PALETTE.background) },   // the horizon colour: haze on the water, scene.fog and the bottom of the sky dome (horizon.js)
+  zenith: { value: new THREE.Color('#4a9cc8') },        // sky colour overhead (the dome grades from fogCol up to this)
+  glowCol: { value: new THREE.Color('#fff1d6') },       // colour of the glow round the sun (or moon)
+  glowK: { value: 0.2 }, bandK: { value: 0.2 },                                // how strong that glow is, 0..1
+  discCol: { value: new THREE.Color('#fff1d6') }, discK: { value: 0 },   // the sun's disc (0 = not drawn)
   fogNear: { value: 1e5 }, fogFar: { value: 2e5 },      // distance fog on the water (matches scene.fog)
   stars: { value: 0 },                                  // stars reflected in the water, 0..1
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
@@ -147,7 +152,7 @@ const WATER_VERT = /* glsl */`
       TW_WAVE_END
       vec4 a = uWaveA[i]; vec2 b = uWaveB[i];
       // Short waves fade out of the geometry where the grid gets coarse (shading keeps them).
-      float fade = 1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832);
+      float fade = (1.0 - smoothstep(10.0, 22.0, dist * a.z / 6.2832)) * (1.0 - smoothstep(2600.0, 4200.0, dist));   // and everything flattens towards the horizon, where the haze has taken over
       float f = a.z * dot(a.xy, p0) - b.x * uT;
       wp.xz += a.xy * (b.y * cos(f) * fade);
       wp.y += a.w * sin(f) * fade;
@@ -169,7 +174,9 @@ const WATER_VERT = /* glsl */`
   }`;
 
 const NOISE_GLSL = /* glsl */`
-  float twHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  // (scaled down before the fract, so it stays random far from the origin: the old form lost its low bits beyond a few km and the sparkles
+  //  lined up in vertical streaks)
+  float twHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float twNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(twHash(i), twHash(i + vec2(1, 0)), f.x), mix(twHash(i + vec2(0, 1)), twHash(i + vec2(1, 1)), f.x), f.y);
@@ -178,6 +185,7 @@ const NOISE_GLSL = /* glsl */`
 const WATER_FRAG = /* glsl */`
   ${WAVE_GLSL}
   ${NOISE_GLSL}
+  ${SKY_GLSL}
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
   uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
@@ -394,10 +402,14 @@ const WATER_FRAG = /* glsl */`
     vec3 R = reflect(-V, Nd);
     float ndv = max(dot(Nd, V), 0.0);
     float fres = pow(1.0 - ndv, 3.0);
-    vec3 skyRef = mix(uFogCol, uSkyCol, smoothstep(0.0, 0.5, R.y));
-    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres), 0.0, 0.85);
+    // The sky itself, as the sea mirrors it (the same gradient and glow as the sky dome): at grazing angles the far sea
+    // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
+    vec3 Rs = normalize(vec3(R.x, max(R.y, 0.02), R.z));
+    vec3 skyRef = twSky(Rs);
+    float graze = pow(1.0 - ndv, 4.0);
+    float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres) + graze * 0.8, 0.0, 0.92);
     skyAmt *= 1.0 - 0.75 * uDive;   // looking down into the water, not at the sky on it
-    col = mix(col, mix(skyRef, uSkyCol, clamp(uSkyK * 6.0, 0.0, 1.0)), skyAmt);
+    col = mix(col, skyRef * (1.0 + 0.12 * graze), skyAmt);
     col += uGlint * (sheen * 0.16);
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
     if (uStars > 0.0 && R.y > 0.05) {
@@ -442,8 +454,13 @@ const WATER_FRAG = /* glsl */`
     }
 
     // Distance haze, matching scene.fog.
+    // and a horizon haze band: the flatter the view along the sea, the more the water melts into the horizon colour, so
+    // the sea and the sky above it meet with no edge (perspective squeezes the far sea into a few pixels, which a
+    // distance-only haze leaves as a dark strip).
     float fogK = smoothstep(uFogNear, uFogFar, camDist);
-    col = mix(col, uFogCol, fogK);
+    float hz = smoothstep(150.0, 900.0, camDist) * (1.0 - smoothstep(0.006, 0.09, V.y)) * (1.0 - uDive);
+    fogK = 1.0 - (1.0 - fogK) * (1.0 - 0.97 * hz);
+    col = mix(col, mix(uFogCol, twHorizon(V), fogK), fogK);   // (far haze is the sky's own horizon colour, glow included)
     alpha = mix(alpha, 1.0, fogK);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
@@ -676,7 +693,7 @@ export function createOcean(scene, world = null) {
     uDepthTex: { value: null }, uDepthRect: { value: new THREE.Vector3(0, 0, 0) },
     uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) }, uDepthSoft: { value: null },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
-    uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
+    uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
     uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
     uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() },
