@@ -56,6 +56,10 @@ townsfolk going indoors at night and a path to the Gullhaven lookout; rowing big
 
 ## Phase 5: the showcase (Demo 5)
 The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
+Dive light fix (player's ask, from a screenshot at 51 m): the lamp floats above the diver's head instead of being
+on the diver (a head lamp or a torch in the free hand), and the beam has a hard straight edge where its lower half is
+cut off; make the beam soft from every angle, start it from the lamp, and light the seabed, reef and fish in a clear
+pool with falloff.
 
 Horizon fix (player's ask, first job of the phase, from the player's dusk screenshot): the sea must run all the way
 to the sky with no visible edge. (1) The ocean surface stops short and its wavy outer edge shows against the sky:
