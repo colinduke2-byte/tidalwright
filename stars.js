@@ -1,5 +1,6 @@
 // Tidewright: the night sky. Real stars (2,871 of them, from a real catalogue), the Milky Way, the constellations
-// (off until asked) and a moon with its phase.
+// (off until asked), a moon with its phase, and the four bright planets (Venus, Mars, Jupiter, Saturn) wandering along
+// the ecliptic.
 //
 //   const stars = createStars({ scene, camera, sky, state });
 //   stars.update(dt, t, { hour, day, night, cloud, fog, viewW, viewH });   // once a frame, after sky.update (viewW/H: the drawing buffer in pixels)
@@ -9,11 +10,13 @@
 // from d3-celestial, BSD-3). The sky is the real one for LATITUDE_DEG north, J2000 positions, turning with the
 // sidereal day, so Polaris stands due north (game north is -z, east is +x, as in compass.js and map.js) at the height of the latitude.
 //
-// How it is drawn: four draw calls, all in the opaque pass with renderOrder -100..-97: just after the sky dome (horizon.js, -101), before everything else (so the sea, the land and
+// How it is drawn: five draw calls at most, all in the opaque pass with renderOrder -100..-97: just after the sky dome (horizon.js, -101), before everything else (so the sea, the land and
 // the boat paint over them) and depth test and write off. Everything sits on a dome that follows the camera, so there is no
 // parallax. The stars are point sprites with a soft Gaussian profile (no hard pixels), tinted by B-V colour, sized and
 // dimmed by magnitude, twinkling gently low down, extinguished near the horizon, brought in by dusk (bright ones first) and
-// hidden by cloud and fog (faint ones first). No allocation per frame.
+// hidden by cloud and fog (faint ones first). The planets are four more points drawn with the stars' own material (one
+// extra draw call), so day, cloud, fog and the horizon hide them exactly as they hide a star of the same brightness; they
+// do not twinkle. No allocation per frame.
 import * as THREE from 'three';
 import { STARS, STAR_COUNT, NAMED, LINES } from './stars-data.js';
 import { keyDirAt } from './sky.js';
@@ -66,6 +69,68 @@ export function equatorialToWorld(theta, out = new THREE.Matrix3(), latDeg = LAT
 export function moonPhaseAt(hour, day) {
   const age = (((MOON_AGE_AT_START + (day - 1) + hour / 24) % SYNODIC_MONTH) + SYNODIC_MONTH) % SYNODIC_MONTH;
   return { age, fraction: (1 - Math.cos(TAU * age / SYNODIC_MONTH)) / 2, waxing: age < SYNODIC_MONTH / 2 };
+}
+
+// ---- planets ----------------------------------------------------------------------------------------------------------
+// Low-precision places from mean orbital elements (the JPL "approximate positions of the planets" table for 1800-2050,
+// J2000 ecliptic: a [au], e, inclination, mean longitude, longitude of perihelion, longitude of the node [degrees], then
+// the same six per Julian century). Good to a few arc minutes for the inner planets and about a tenth of a degree for
+// Jupiter and Saturn: far finer than anyone can see here. Kepler's equation is solved for each planet and for the earth,
+// the difference is the planet seen from the earth, and the ecliptic is tilted into the stars' own J2000 equatorial frame.
+// The calendar: game day 1, 00:00 is 4 December 2026, 12:00 UT, when the real sun stands at ecliptic longitude 252
+// degrees (SUN_LONGITUDE_AT_START), and one game day is one real day, so the planets keep step with the game's seasons
+// and sidereal clock. On the first night Saturn is high at dusk, Jupiter and Mars rise together before midnight and
+// Venus is the morning star.
+export const PLANET_EPOCH_JD = 2461379.0;
+const J2000_JD = 2451545.0;
+const EARTH_EL = [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0, 0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0];
+// name, elements, absolute magnitude V(1,0), phase coefficients (magnitudes per degree, per degree^2, per degree^3), sRGB tint
+const PLANET_DEFS = [
+  { name: 'Venus', el: [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255, 0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418],
+    v0: -4.40, ph: [0.0009, 0.000239, -0.00000065], tint: [1.0, 0.99, 0.95] },      // brilliant white
+  { name: 'Mars', el: [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891, 0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343],
+    v0: -1.52, ph: [0.016, 0, 0], tint: [1.0, 0.66, 0.46] },                         // reddish
+  { name: 'Jupiter', el: [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909, -0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106],
+    v0: -9.40, ph: [0.005, 0, 0], tint: [1.0, 0.94, 0.80] },                         // cream
+  { name: 'Saturn', el: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448, -0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794],
+    v0: -8.88, ph: [0.044, 0, 0], tint: [1.0, 0.88, 0.64] },                         // pale gold (the rings' own light is left out: up to 0.9 magnitudes brighter when they are wide open)
+];
+export const PLANET_NAMES = PLANET_DEFS.map((P) => P.name);
+const _he = [0, 0, 0], _hp = [0, 0, 0];
+/** Heliocentric J2000 ecliptic position [au] from mean elements at T Julian centuries from J2000. */
+function heliocentric(E, T, out) {
+  const a = E[0] + E[6] * T, e = E[1] + E[7] * T, inc = (E[2] + E[8] * T) * D2R, L = E[3] + E[9] * T, peri = E[4] + E[10] * T, node = E[5] + E[11] * T;
+  const Mn = ((((L - peri) % 360) + 540) % 360 - 180) * D2R, w = (peri - node) * D2R, O = node * D2R;
+  let Ec = Mn + e * Math.sin(Mn);
+  for (let k = 0; k < 6; k++) Ec -= (Ec - e * Math.sin(Ec) - Mn) / (1 - e * Math.cos(Ec));   // Kepler's equation (Newton; e < 0.1, so this is exact after 3 rounds)
+  const xp = a * (Math.cos(Ec) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(Ec);
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(O), sO = Math.sin(O), ci = Math.cos(inc), si = Math.sin(inc);
+  out[0] = (cw * cO - sw * sO * ci) * xp + (-sw * cO - cw * sO * ci) * yp;
+  out[1] = (cw * sO + sw * cO * ci) * xp + (-sw * sO + cw * cO * ci) * yp;
+  out[2] = sw * si * xp + cw * si * yp;
+  return out;
+}
+/** The four planets as seen from the earth at a game hour (0..24) and day (day 1 is the first day). Fills and returns `out`
+ *  (an array of 4 records, made on the first call): name, lon and lat (ecliptic, degrees), ra and dec (J2000, degrees),
+ *  eq (unit vector in the stars' equatorial frame), dist (au), mag (visual magnitude), elong (degrees from the sun along
+ *  the ecliptic: positive = east of the sun, an evening star; negative = west, a morning star) and sunLon (the sun's
+ *  ecliptic longitude, degrees). */
+export function planetsAt(hour, day, out = []) {
+  const T = (PLANET_EPOCH_JD + (day - 1) + hour / 24 - J2000_JD) / 36525;
+  const E = heliocentric(EARTH_EL, T, _he), R = Math.hypot(E[0], E[1], E[2]);
+  const sunLon = ((Math.atan2(-E[1], -E[0]) / D2R) + 360) % 360, ce = Math.cos(OBLIQUITY), se = Math.sin(OBLIQUITY);
+  for (let i = 0; i < PLANET_DEFS.length; i++) {
+    const P = PLANET_DEFS[i], H = heliocentric(P.el, T, _hp), o = out[i] || (out[i] = { name: P.name, eq: [0, 0, 0] });
+    const x = H[0] - E[0], y = H[1] - E[1], z = H[2] - E[2], r = Math.hypot(H[0], H[1], H[2]), dist = Math.hypot(x, y, z);
+    o.lon = ((Math.atan2(y, x) / D2R) + 360) % 360; o.lat = Math.asin(z / dist) / D2R; o.dist = dist; o.sunLon = sunLon;
+    o.elong = ((o.lon - sunLon + 540) % 360) - 180;
+    const ex = x / dist, ey = (y * ce - z * se) / dist, ez = (y * se + z * ce) / dist;       // ecliptic -> equatorial
+    o.eq[0] = ex; o.eq[1] = ey; o.eq[2] = ez;
+    o.ra = ((Math.atan2(ey, ex) / D2R) + 360) % 360; o.dec = Math.asin(ez) / D2R;
+    const ph = Math.acos(Math.max(-1, Math.min(1, (r * r + dist * dist - R * R) / (2 * r * dist)))) / D2R;   // sun-planet-earth angle
+    o.mag = P.v0 + 5 * Math.log10(r * dist) + ph * (P.ph[0] + ph * (P.ph[1] + ph * P.ph[2]));
+  }
+  return out;
 }
 
 // ---- colour ---------------------------------------------------------------------------------------------------------
@@ -299,7 +364,7 @@ const MOON_FRAG = /* glsl */`
 
 export function createStars({ scene, camera, sky = null, state = null } = {}) {
   const group = new THREE.Group(); group.name = 'tw-stars'; group.frustumCulled = false;
-  const stats = { stars: STAR_COUNT, visible: 0, drawCalls: 4, constellations: Object.keys(LINES).length, theta: 0, starK: 0, moon: { age: 0, fraction: 0, up: false, alt: 0 } };
+  const stats = { stars: STAR_COUNT, visible: 0, planets: 0, drawCalls: 5, constellations: Object.keys(LINES).length, theta: 0, starK: 0, moon: { age: 0, fraction: 0, up: false, alt: 0 } };
 
   // Star points: position attribute = equatorial unit vector.
   const N = STAR_COUNT;
@@ -332,6 +397,38 @@ export function createStars({ scene, camera, sky = null, state = null } = {}) {
   });
   const points = new THREE.Points(sGeo, sMat); points.frustumCulled = false; points.renderOrder = -99; points.name = 'stars';
 
+  // Planets: four more points for the stars' material (so they are hidden and extinguished exactly like stars). Their
+  // equatorial places and brightness are refreshed when the game clock has moved on a little; no twinkle (aPh = 0).
+  const PN = PLANET_DEFS.length, pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 4);
+  for (let i = 0; i < PN; i++) {
+    const c = PLANET_DEFS[i].tint.map((v) => Math.pow(v, 2.2)), m = Math.max(c[0], c[1], c[2]);   // sRGB -> linear, like the stars
+    pCol[i * 4] = c[0] / m; pCol[i * 4 + 1] = c[1] / m; pCol[i * 4 + 2] = c[2] / m; pPos[i * 3] = 1;
+  }
+  const pGeo = new THREE.BufferGeometry();
+  const pPosA = new THREE.BufferAttribute(pPos, 3), pColA = new THREE.BufferAttribute(pCol, 4);
+  pPosA.setUsage(THREE.DynamicDrawUsage); pColA.setUsage(THREE.DynamicDrawUsage);
+  pGeo.setAttribute('position', pPosA); pGeo.setAttribute('aCol', pColA); pGeo.setAttribute('aPh', new THREE.BufferAttribute(new Float32Array(PN * 2), 2));
+  pGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const planetPoints = new THREE.Points(pGeo, sMat); planetPoints.frustumCulled = false; planetPoints.renderOrder = -99; planetPoints.name = 'planets';
+  const planets = planetsAt(0, 1).map((p) => ({ ...p, eq: p.eq.slice(), dir: new THREE.Vector3(), alt: 0, az: 0 }));
+  let planetClock = NaN;
+  function updatePlanets(h24, day) {
+    const d = day + h24 / 24;
+    if (!(Math.abs(d - planetClock) < 0.002)) {            // about 3 game minutes: Venus moves 0.003 degrees in that time
+      planetClock = d; planetsAt(h24, day, planets);
+      for (let i = 0; i < PN; i++) {
+        const p = planets[i];
+        pPos[i * 3] = p.eq[0]; pPos[i * 3 + 1] = p.eq[1]; pPos[i * 3 + 2] = p.eq[2];
+        pCol[i * 4 + 3] = Math.pow(10, -0.24 * (p.mag - 2.0));                     // the stars' own brightness scale
+      }
+      pPosA.needsUpdate = true; pColA.needsUpdate = true;
+    }
+    for (let i = 0; i < PN; i++) {
+      const p = planets[i], v = p.dir.set(p.eq[0], p.eq[1], p.eq[2]).applyMatrix3(M);
+      p.alt = Math.asin(Math.max(-1, Math.min(1, v.y))) / D2R; p.az = ((Math.atan2(v.x, -v.z) / D2R) + 360) % 360;
+    }
+  }
+
   // Milky Way: an inside-out sphere around the camera.
   const eq2v = (ra, dec) => new THREE.Vector3(Math.cos(dec * D2R) * Math.cos(ra * D2R), Math.cos(dec * D2R) * Math.sin(ra * D2R), Math.sin(dec * D2R));
   const gz = eq2v(NGP.ra, NGP.dec), gx = eq2v(GC.ra, GC.dec);
@@ -349,8 +446,9 @@ export function createStars({ scene, camera, sky = null, state = null } = {}) {
   let segN = 0; for (const k in LINES) segN += LINES[k].length / 2;
   const lA = new Float32Array(segN * 4 * 3), lB = new Float32Array(segN * 4 * 3), lE = new Float32Array(segN * 4 * 2), lIdx = new Uint32Array(segN * 6);
   let s = 0;
+  const lRange = {};   // constellation -> [first segment, segment count] (for setConstellationFilter)
   for (const k in LINES) {
-    const L = LINES[k];
+    const L = LINES[k]; lRange[k] = [s, L.length / 2];
     for (let q = 0; q < L.length; q += 2, s++) {
       const a = L[q], b = L[q + 1];
       for (let v = 0; v < 4; v++) {
@@ -363,7 +461,8 @@ export function createStars({ scene, camera, sky = null, state = null } = {}) {
   }
   const lGeo = new THREE.BufferGeometry();
   lGeo.setAttribute('position', new THREE.BufferAttribute(lA, 3)); lGeo.setAttribute('aB', new THREE.BufferAttribute(lB, 3)); lGeo.setAttribute('aE', new THREE.BufferAttribute(lE, 2));
-  lGeo.setIndex(new THREE.BufferAttribute(lIdx, 1)); lGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const lIdxAll = lIdx.slice(), lIdxA = new THREE.BufferAttribute(lIdx, 1);
+  lGeo.setIndex(lIdxA); lGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   const lineMat = new THREE.ShaderMaterial({
     uniforms: { uM: U.M, uR: U.R, uRes: U.res, uHalf: { value: 0.7 }, uGap: { value: 7 }, uK: { value: 0 }, uCol: { value: new THREE.Color(0.2, 0.34, 0.6) } },
     vertexShader: LINE_VERT, fragmentShader: LINE_FRAG,
@@ -386,7 +485,7 @@ export function createStars({ scene, camera, sky = null, state = null } = {}) {
   });
   const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), moonMat); moon.frustumCulled = false; moon.renderOrder = -97; moon.name = 'moon'; moon.visible = false;
 
-  group.add(dome, points, lines, moon);
+  group.add(dome, points, planetPoints, lines, moon);
   scene.add(group);
 
   let lineOn = false, lineFade = 0, viewW = 0, viewH = 0;
@@ -442,12 +541,13 @@ export function createStars({ scene, camera, sky = null, state = null } = {}) {
     stats.starK = nightK * Math.max(0, 1 - cloud * 1.8) * Math.max(0, 1 - fog * 1.8);
     const showStars = !under && nightK > 0.01 && cloud < 0.995 && fog < 0.95;
     points.visible = showStars; dome.visible = showStars && mwK > 0.002 && mw.done;
+    updatePlanets(h24, day); planetPoints.visible = showStars;
     // Constellation lines fade in and out.
     lineFade += ((lineOn && showStars ? 1 : 0) - lineFade) * Math.min(1, dt * 4);
     lineMat.uniforms.uK.value = lineFade * 0.4 * stats.starK * (1 - 0.6 * U.glare.value);
     lines.visible = lineFade > 0.01 && lineMat.uniforms.uK.value > 0.002;
-    stats.visible = showStars ? N : 0;
-    stats.drawCalls = (points.visible ? 1 : 0) + (dome.visible ? 1 : 0) + (lines.visible ? 1 : 0) + (moon.visible ? 1 : 0);
+    stats.visible = showStars ? N : 0; stats.planets = showStars ? PN : 0;
+    stats.drawCalls = (points.visible ? 1 : 0) + (planetPoints.visible ? 1 : 0) + (dome.visible ? 1 : 0) + (lines.visible ? 1 : 0) + (moon.visible ? 1 : 0);
     dome.scale.setScalar(U.R.value);
     group.position.copy(camera.position);
   }
@@ -470,7 +570,19 @@ export function createStars({ scene, camera, sky = null, state = null } = {}) {
     update, group, stats, setViewport,
     setConstellations(on) { lineOn = !!on; if (on) lines.visible = true; },
     get constellations() { return lineOn; },
+    /** Draw only these constellations' lines (IAU abbreviations, as in stars-data.js LINES), or all of them with null. Returns the number of line segments now drawn. */
+    setConstellationFilter(ids) {
+      let n = 0;
+      if (!ids) { lIdx.set(lIdxAll); n = segN; }
+      else for (const id of ids) { const r = lRange[id]; if (!r) continue; lIdx.set(lIdxAll.subarray(r[0] * 6, (r[0] + r[1]) * 6), n * 6); n += r[1]; }
+      lIdxA.needsUpdate = true; lGeo.setDrawRange(0, n * 6);
+      return n;
+    },
     dirOf, altAz, moonDir,
+    /** The four planets at the last update: [{ name, dir (world unit vector), alt, az (degrees, like altAz), mag, elong, lon, lat, ra, dec, dist }]. Live records: read, do not keep. */
+    planets,
+    /** One planet's record by name ('Venus', 'Mars', 'Jupiter', 'Saturn'), or null. */
+    planet(name) { return planets.find((p) => p.name === name) || null; },
     /** Bake the rest of the Milky Way texture now (tests, screenshots). */
     finishBake() { while (!mw.bake(64)); },
     get ready() { return mw.done; },

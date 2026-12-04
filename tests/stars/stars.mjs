@@ -1,6 +1,6 @@
 // Star sky tests. node --import ./tests/zone/on-index.mjs tests/stars/stars.mjs   (with TW_KEEP_PAGE=1)
 // Checks the catalogue, the astronomy against an independent formula, the GPU result against the CPU result, the compass,
-// daylight / cloud / fog hiding, the constellation switch, the moon phases and the console.
+// daylight / cloud / fog hiding, the constellation switch, the moon phases, the planets and the console.
 import { openGame, setSky } from './lib.mjs';
 const { browser, page, errors } = await openGame();
 let fails = 0;
@@ -135,6 +135,127 @@ ok('underwater: sky is not drawn', under === 0);
 const perf = await page.evaluate(() => { const st = __tw.stars, t0 = performance.now(); for (let k = 0; k < 2000; k++) st.update(0.016, k * 0.016, { hour: (k * 0.01) % 24, day: 1, night: 1, cloud: 0, fog: 0 }); return (performance.now() - t0) / 2000; });
 ok('update costs under 0.05 ms on the CPU', perf < 0.05, perf.toFixed(4) + ' ms');
 ok('stars: at most 4 draw calls', night.on.calls <= 4, String(night.on.calls));
+// ---- planets (Venus, Mars, Jupiter, Saturn) ----------------------------------------------------------------------------
+// Game day 1, 00:00 is 4 December 2026, 12:00 UT (PLANET_EPOCH_JD), one game day is one real day, so real almanac dates
+// have a game day (possibly before day 1) and the module can be checked against the almanac.
+const PL = await page.evaluate(async () => {
+  const S = await import('/stars.js'), D = await import('/stars-data.js'), out = {};
+  const D2R = Math.PI / 180, wrap = (a) => ((a % 360) + 540) % 360 - 180, stars = __tw.stars;
+  const at = (hour, day) => { __tw.state.g.day = day; __tw.state.g.time = hour / 24 * 1200; stars.update(0, 0, { hour, day, night: 1, cloud: 0, fog: 0 }); };
+  const dayOf = (jd) => 1 + jd - S.PLANET_EPOCH_JD;          // game day (with fraction) of a Julian date
+  const get = (jd) => { const d = dayOf(jd), day = Math.floor(d); return Object.fromEntries(S.planetsAt((d - day) * 24, day).map((p) => [p.name, { ...p, eq: p.eq.slice() }])); };
+  out.names = S.PLANET_NAMES; out.count = stars.planets.length;
+  // 1. almanac: oppositions, Venus's greatest elongation and inferior conjunction, magnitudes
+  const jupOpp = get(2460652.375), marsOpp = get(2460691.6), venGE = get(2460685.5), venIC = get(2460757.55), satOpp = get(2460939.75);
+  out.almanac = { jupiterOpposition: +Math.abs(jupOpp.Jupiter.elong).toFixed(2), jupiterMag: +jupOpp.Jupiter.mag.toFixed(2), marsOpposition: +Math.abs(marsOpp.Mars.elong).toFixed(2), marsMag: +marsOpp.Mars.mag.toFixed(2),
+    venusGreatestElong: +venGE.Venus.elong.toFixed(2), venusMag: +venGE.Venus.mag.toFixed(2), venusInferiorConj: +Math.abs(venIC.Venus.elong).toFixed(2), venusLatAtConj: +venIC.Venus.lat.toFixed(2),
+    saturnOpposition: +Math.abs(satOpp.Saturn.elong).toFixed(2), saturnMag: +satOpp.Saturn.mag.toFixed(2) };
+  out.sunAtStart = +S.planetsAt(0, 1)[0].sunLon.toFixed(2);
+  // 2. near the ecliptic, Venus never far from the sun, Venus always the brightest: every 5 days for four game years.
+  //    The ecliptic latitude is worked out again here, from the module's world direction and the textbook pole of the ecliptic.
+  const eps = 23.4393 * D2R, pole = new __tw.camera.position.constructor(0, -Math.sin(eps), Math.cos(eps)), eqM = new (await import('/vendor/three.module.js')).Matrix3();
+  let maxLat = { Venus: 0, Mars: 0, Jupiter: 0, Saturn: 0 }, maxLatErr = 0, maxVenusElong = 0, venusBrightest = true, magRange = {}, unit = 0;
+  for (let day = 1; day <= 1461; day += 5) {
+    at(0, day);
+    S.equatorialToWorld(S.siderealAt(0, day), eqM);
+    const poleW = pole.clone().applyMatrix3(eqM);
+    for (const p of stars.planets) {
+      const lat = 90 - p.dir.angleTo(poleW) / D2R;
+      maxLat[p.name] = Math.max(maxLat[p.name], Math.abs(lat)); maxLatErr = Math.max(maxLatErr, Math.abs(lat - p.lat)); unit = Math.max(unit, Math.abs(p.dir.length() - 1));
+      const r = magRange[p.name] || (magRange[p.name] = [99, -99]); r[0] = Math.min(r[0], p.mag); r[1] = Math.max(r[1], p.mag);
+    }
+    const v = stars.planet('Venus'); maxVenusElong = Math.max(maxVenusElong, Math.abs(v.elong));
+    if (stars.planets.some((p) => p.name !== 'Venus' && p.mag <= v.mag) || v.mag > -1.46) venusBrightest = false;
+  }
+  out.ecliptic = { maxLat: Object.fromEntries(Object.entries(maxLat).map(([k, v]) => [k, +v.toFixed(2)])), maxLatErr: +maxLatErr.toFixed(4), maxVenusElong: +maxVenusElong.toFixed(2), venusBrightest, unit,
+    magRange: Object.fromEntries(Object.entries(magRange).map(([k, v]) => [k, v.map((x) => +x.toFixed(2))])) };
+  // 3. they wander: angle to a fixed star changes over days, while two stars keep their distance; and within one night
+  //    a planet turns with the sky like a star (same sidereal rate)
+  const V = __tw.camera.position.constructor, sep = (name, star, day) => { at(22, day); return stars.planet(name).dir.angleTo(stars.dirOf(star, new V())) / D2R; };
+  out.wander = {}; for (const n of S.PLANET_NAMES) out.wander[n] = [10, 60, 200].map((dd) => +Math.abs(sep(n, 'Regulus', 1 + dd) - sep(n, 'Regulus', 1)).toFixed(2));
+  const ss = (day) => { at(22, day); return stars.dirOf('Sirius', new V()).angleTo(stars.dirOf('Vega', new V())) / D2R; };
+  out.starsFixed = +Math.abs(ss(201) - ss(1)).toFixed(5);
+  at(21, 1); const j0 = stars.planet('Jupiter').dir.clone(); at(22, 1); const j1 = stars.planet('Jupiter').dir.clone(), jd = stars.planet('Jupiter').dec;
+  out.jupiterPerHour = +(j0.angleTo(j1) / D2R).toFixed(2); out.jupiterPerHourExpected = +(15.04 * Math.cos(jd * D2R)).toFixed(2);
+  // 4. the planet's alt/az against the textbook formula from its own ra/dec
+  let azErr = 0;
+  for (const [hour, day] of [[0, 1], [5.2, 1], [20.3, 90], [23, 400], [3, 777]]) { at(hour, day); for (const p of stars.planets) {
+    const th = S.siderealAt(hour, day), ra = p.ra * D2R, de = p.dec * D2R, H = th - ra, f = S.LATITUDE_DEG * D2R;
+    const alt = Math.asin(Math.sin(f) * Math.sin(de) + Math.cos(f) * Math.cos(de) * Math.cos(H)) / D2R, az = Math.atan2(-Math.cos(de) * Math.sin(H), Math.sin(de) * Math.cos(f) - Math.cos(de) * Math.sin(f) * Math.cos(H)) / D2R;
+    azErr = Math.max(azErr, Math.abs(alt - p.alt), Math.abs(wrap(az - p.az)) * Math.cos(alt * D2R)); } }
+  out.altAzErr = +azErr.toFixed(5);
+  // 5. Venus as morning and evening star. The stars are out when the game's night value passes about 0.4: after 20:10 and before 05:35.
+  at(5.2, 1); const vm = stars.planet('Venus'); out.venusDawnDay1 = { alt: +vm.alt.toFixed(1), az: +vm.az.toFixed(1), elong: +vm.elong.toFixed(1), mag: +vm.mag.toFixed(2) };
+  let eve = null, eveDays = 0, mornDays = 0;
+  for (let day = 1; day <= 1461; day++) {
+    at(20.25, day); const v = stars.planet('Venus'); if (v.alt > 10 && v.elong > 0) { eveDays++; if (!eve || v.alt > eve.alt) eve = { day, alt: +v.alt.toFixed(1), az: +v.az.toFixed(1), elong: +v.elong.toFixed(1) }; }
+    at(5.2, day); if (v.alt > 10 && v.elong < 0) mornDays++;
+  }
+  out.venusEvening = eve; out.venusEveningDays = eveDays; out.venusMorningDays = mornDays;
+  const pts = stars.group.children.filter((c) => c.name === 'planets');
+  out.mesh = { n: pts.length, isPoints: !!pts[0]?.isPoints, verts: pts[0]?.geometry.attributes.position.count, sameMaterial: pts[0]?.material === stars.group.children.find((c) => c.name === 'stars').material,
+    twinkle: Array.from(pts[0]?.geometry.attributes.aPh.array || [1]).every((v) => v === 0), order: pts[0]?.renderOrder };
+  return out;
+});
+console.log(JSON.stringify(PL));
+ok('four planets: Venus, Mars, Jupiter, Saturn', PL.count === 4 && PL.names.join() === 'Venus,Mars,Jupiter,Saturn');
+ok('the planet calendar starts where the game sun starts (ecliptic longitude 252 +-0.3 deg on day 1)', Math.abs(PL.sunAtStart - 252) < 0.3, String(PL.sunAtStart));
+ok('almanac: Jupiter at opposition on 7 Dec 2024 (elongation 180 +-1.5 deg), magnitude about -2.8', Math.abs(PL.almanac.jupiterOpposition - 180) < 1.5 && Math.abs(PL.almanac.jupiterMag + 2.8) < 0.25, JSON.stringify(PL.almanac));
+ok('almanac: Mars at opposition on 16 Jan 2025 (180 +-1.5 deg), magnitude about -1.4', Math.abs(PL.almanac.marsOpposition - 180) < 1.5 && Math.abs(PL.almanac.marsMag + 1.4) < 0.3);
+ok('almanac: Venus at greatest eastern elongation on 10 Jan 2025 (47.2 +-0.5 deg), magnitude about -4.5', Math.abs(PL.almanac.venusGreatestElong - 47.2) < 0.5 && Math.abs(PL.almanac.venusMag + 4.5) < 0.3);
+ok('almanac: Venus at inferior conjunction on 23 Mar 2025 (within 1 deg of the sun in longitude, 8.4 deg north of it)', PL.almanac.venusInferiorConj < 1 && Math.abs(PL.almanac.venusLatAtConj - 8.4) < 0.5);
+ok('almanac: Saturn at opposition on 21 Sep 2025 (180 +-1.5 deg), magnitude about +0.6', Math.abs(PL.almanac.saturnOpposition - 180) < 1.5 && Math.abs(PL.almanac.saturnMag - 0.6) < 0.3);
+ok('planets stay near the ecliptic for four years (Venus within 9 deg, Mars 7, Jupiter 2, Saturn 3), measured from the drawn direction', PL.ecliptic.maxLat.Venus < 9 && PL.ecliptic.maxLat.Mars < 7 && PL.ecliptic.maxLat.Jupiter < 2 && PL.ecliptic.maxLat.Saturn < 3 && PL.ecliptic.maxLatErr < 0.01 && PL.ecliptic.unit < 1e-6, JSON.stringify(PL.ecliptic.maxLat) + ' err ' + PL.ecliptic.maxLatErr);
+ok('Venus never strays more than 48 deg from the sun, and gets beyond 45', PL.ecliptic.maxVenusElong < 48 && PL.ecliptic.maxVenusElong > 45, String(PL.ecliptic.maxVenusElong));
+ok('Venus is always the brightest planet and brighter than Sirius; believable magnitude ranges', PL.ecliptic.venusBrightest && PL.ecliptic.magRange.Venus[0] > -5 && PL.ecliptic.magRange.Venus[1] < -3.7 && PL.ecliptic.magRange.Mars[0] > -3 && PL.ecliptic.magRange.Mars[1] < 2 && PL.ecliptic.magRange.Jupiter[0] > -3 && PL.ecliptic.magRange.Jupiter[1] < -1.5 && PL.ecliptic.magRange.Saturn[0] > 0.2 && PL.ecliptic.magRange.Saturn[1] < 1.6, JSON.stringify(PL.ecliptic.magRange));
+ok('planets move against the stars over days (Venus and Mars over 10 days, all four over 60 and 200), the stars do not', PL.wander.Venus[0] > 5 && PL.wander.Mars[0] > 0.5 && Object.values(PL.wander).every((w) => w[1] > 0.3 && w[2] > 2) && PL.starsFixed < 1e-3, JSON.stringify(PL.wander) + ' stars ' + PL.starsFixed);
+ok('within a night a planet turns with the sky at the sidereal rate', Math.abs(PL.jupiterPerHour - PL.jupiterPerHourExpected) < 0.05, PL.jupiterPerHour + ' vs ' + PL.jupiterPerHourExpected);
+ok('planet altitude/azimuth match the textbook formula (max error < 0.001 deg)', PL.altAzErr < 0.001, String(PL.altAzErr));
+ok('Venus is the morning star on the first day: 15 deg or more up in the east before dawn (05:12), west of the sun', PL.venusDawnDay1.alt > 15 && PL.venusDawnDay1.az > 45 && PL.venusDawnDay1.az < 160 && PL.venusDawnDay1.elong < -30, JSON.stringify(PL.venusDawnDay1));
+ok('Venus also has evening apparitions: 10 deg or more up in the west as the stars come out (20:15)', !!PL.venusEvening && PL.venusEvening.az > 225 && PL.venusEvening.az < 315 && PL.venusEveningDays > 20 && PL.venusMorningDays > 200, JSON.stringify(PL.venusEvening) + ` evening days ${PL.venusEveningDays}, morning days ${PL.venusMorningDays} of 1461`);
+ok('planets are one Points object of 4 vertices on the stars material (one extra draw call), no twinkle phase', PL.mesh.n === 1 && PL.mesh.isPoints && PL.mesh.verts === 4 && PL.mesh.sameMaterial && PL.mesh.twinkle, JSON.stringify(PL.mesh));
+
+// GPU: each planet is drawn where the CPU says, with its colour; steady while a star low down twinkles.
+const planetPix = (name, hour, day, opts = {}) => page.evaluate(({ name, hour, day, opts }) => {
+  __tw.state.g.day = day; __tw.state.g.time = hour / 24 * 1200; __tw.sky.setWeather({ cloud: opts.cloud || 0, fog: opts.fog || 0 }); __tw.advance(0.02);
+  const C = __tw.camera, Rn = __tw.renderer, st = __tw.stars;
+  st.update(0, opts.t ?? 0, { hour: __tw.state.hour(), day, night: __tw.sky.night, cloud: opts.cloud || 0, fog: opts.fog || 0 });
+  const p = opts.star ? { dir: st.dirOf(opts.star), ...st.altAz(opts.star, {}) } : st.planet(name), d = p.dir;
+  C.position.set(700, 3, -900); C.fov = 5; C.updateProjectionMatrix(); C.up.set(0, 1, 0); C.lookAt(700 + d.x, 3 + d.y, -900 + d.z); C.updateMatrixWorld(true);
+  st.update(0, opts.t ?? 0, { hour: __tw.state.hour(), day, night: __tw.sky.night, cloud: opts.cloud || 0, fog: opts.fog || 0 });   // again: the sky dome follows the camera
+  const g = Rn.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight, px = new Uint8Array(W * H * 4);
+  const grab = (hide) => { st.group.visible = !hide; Rn.render(__tw.scene, C); st.group.visible = true; g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, px); };
+  grab(true); const bg = px.slice(); grab(false);
+  // the planet's own light: the frame minus the same frame without the sky group, summed in a 41 px box at the centre
+  let best = -1, bx = 0, by = 0, sum = [0, 0, 0], all = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = (y * W + x) * 4, l = px[k] + px[k + 1] + px[k + 2]; all += Math.abs(l - bg[k] - bg[k + 1] - bg[k + 2]); if (l > best) { best = l; bx = x; by = H - 1 - y; } }
+  for (let y = (H >> 1) - 20; y <= (H >> 1) + 20; y++) for (let x = (W >> 1) - 20; x <= (W >> 1) + 20; x++) { const k = (y * W + x) * 4; for (let c = 0; c < 3; c++) sum[c] += px[k + c] - bg[k + c]; }
+  return { name: opts.star || name, alt: +p.alt.toFixed(1), az: +p.az.toFixed(1), dx: bx - W / 2, dy: by - H / 2, lum: best, sum, all, planets: st.stats.planets, visible: st.group.children.find((c) => c.name === 'planets').visible, calls: st.stats.drawCalls, night: +__tw.sky.night.toFixed(2) };
+}, { name, hour, day, opts });
+// Day 1: Saturn is high at 21:00, Jupiter and Mars are up at 03:00, Venus before dawn at 05:00.
+const pg = { Saturn: await planetPix('Saturn', 21, 1), Jupiter: await planetPix('Jupiter', 3, 1), Mars: await planetPix('Mars', 3, 1), Venus: await planetPix('Venus', 5, 1) };
+console.log(JSON.stringify(pg));
+for (const g of Object.values(pg)) ok(`GPU draws ${g.name} where the CPU says (alt ${g.alt}, az ${g.az}): brightest pixel within 3 px of centre`, g.alt > 10 && Math.abs(g.dx) <= 3 && Math.abs(g.dy) <= 3 && g.visible, `offset ${g.dx},${g.dy} lum ${g.lum}`);
+const rb = (g) => g.sum[0] / Math.max(1, g.sum[2]), shed = (g) => g.sum[0] + g.sum[1] + g.sum[2];
+ok('colours: Mars is the reddest, then Saturn (pale gold), Jupiter (cream), Venus (white)', rb(pg.Mars) > 1.6 && rb(pg.Mars) > rb(pg.Saturn) && rb(pg.Saturn) > rb(pg.Jupiter) && rb(pg.Jupiter) > rb(pg.Venus) && rb(pg.Venus) < 1.25 && rb(pg.Venus) > 0.95, Object.values(pg).map((g) => `${g.name} R/B ${rb(g).toFixed(2)}`).join(', '));
+ok('brightness on screen: Venus sheds the most light, then Jupiter, then Mars and Saturn', shed(pg.Venus) > shed(pg.Jupiter) && shed(pg.Jupiter) > shed(pg.Mars) && shed(pg.Jupiter) > shed(pg.Saturn), Object.values(pg).map((g) => `${g.name} ${shed(g)}`).join(', '));
+const sirius = await planetPix('', 3, 1, { star: 'Sirius' });
+ok('Venus and Jupiter outshine Sirius on screen', shed(pg.Venus) > shed(sirius) && shed(pg.Jupiter) > shed(sirius), `Sirius ${shed(sirius)}`);
+// steady: the same frame at eight clock times. A planet's light does not change; a star at the same height does.
+const flick = async (name, hour, day, star) => { const v = []; for (const t of [0, 0.31, 0.77, 1.2, 1.9, 2.6, 3.3, 4.1]) v.push(shed(await planetPix(name, hour, day, { t, star }))); return (Math.max(...v) - Math.min(...v)) / Math.max(...v); };
+const fV = await flick('Venus', 5, 1), fS = await flick('Saturn', 21, 1), fStar = await flick('', 5, 1, 'Spica');
+ok('planets do not twinkle (light constant over time within 0.5%), a star does (Spica, over 2%)', fV < 0.005 && fS < 0.005 && fStar > 0.02, `Venus ${(fV * 100).toFixed(2)}%, Saturn ${(fS * 100).toFixed(2)}%, Spica ${(fStar * 100).toFixed(2)}%`);
+// hidden exactly like the stars: by day, cloud and fog, and under water
+const pNoon = await planetPix('Venus', 12, 1), pCloud = await planetPix('Jupiter', 3, 1, { cloud: 1 }), pFog = await planetPix('Jupiter', 3, 1, { fog: 1 }), pThin = await planetPix('Jupiter', 3, 1, { cloud: 0.4 });
+console.log(JSON.stringify({ pNoon, pCloud, pFog, pThin }));
+ok('noon: planets hidden (not drawn, no draw call, pixels identical with and without the sky group)', pNoon.planets === 0 && !pNoon.visible && pNoon.calls === 0 && pNoon.all === 0, JSON.stringify({ planets: pNoon.planets, calls: pNoon.calls, diff: pNoon.all }));
+ok('full cloud: planets hidden', pCloud.planets === 0 && !pCloud.visible && pCloud.all < 2000, JSON.stringify({ planets: pCloud.planets, diff: pCloud.all }));
+ok('full fog: planets hidden', pFog.all < 2000, JSON.stringify({ diff: pFog.all }));
+ok('thin cloud (0.4) dims a planet without hiding it', shed(pThin) > 0 && shed(pThin) < shed(pg.Jupiter) * 0.9, `${shed(pThin)} vs ${shed(pg.Jupiter)}`);
+const pUnder = await page.evaluate(() => { __tw.stars.update(0, 0, { hour: 3, day: 1, night: 1, cloud: 0, fog: 0, under: true }); const r = { n: __tw.stars.stats.planets, v: __tw.stars.group.children.find((c) => c.name === 'planets').visible }; __tw.stars.update(0, 0, { hour: 3, day: 1, night: 1, cloud: 0, fog: 0 }); return r; });
+ok('underwater: planets are not drawn', pUnder.n === 0 && !pUnder.v);
+ok('sky with planets: at most 5 draw calls, 4 without the constellation lines', pg.Jupiter.calls <= 4 && withLines.on.calls <= 5, `${pg.Jupiter.calls} / ${withLines.on.calls}`);
+await page.evaluate(() => { __tw.state.g.day = 1; __tw.camera.fov = 60; __tw.camera.updateProjectionMatrix(); });
 // The real frame loop drives the sky: unfreeze, let a few frames run, and the sidereal angle must move.
 const loop = await page.evaluate(async () => { __tw.state.g.time = 0; __tw.freeze = false; __tw.noRender = false; const a = __tw.stars.stats.theta; await new Promise((r) => setTimeout(r, 8000)); __tw.freeze = true; __tw.noRender = true; return { a, b: __tw.stars.stats.theta, hour: __tw.state.hour() }; });
 ok('the game loop calls stars.update every frame (sidereal angle moves with the clock)', Math.abs(loop.b - loop.a) > 1e-4, JSON.stringify(loop));

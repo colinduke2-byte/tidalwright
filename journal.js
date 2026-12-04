@@ -939,6 +939,8 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     get page() { return page; }, set page(p) { if (PAGES.some(([id]) => id === p)) { page = p; if (isOpen) render(); } },
     saveBytes: () => JSON.stringify(J()).length,
     pendingToasts: () => toasts.map((t) => t[0]),
+    /** Queue a toast from another module's page (html, seconds on screen), shown like the journal's own. */
+    toast: (html, secs = 6) => toast(String(html), secs),
     root,
   };
   // Pay out sets that are already complete in a loaded save, quietly.

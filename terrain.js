@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { ISLANDS, ZONES } from './atlas.js';
 import { shadowOnly } from './lod.js';
+import { SHARED } from './shared.js';
 
 const TAU = Math.PI * 2;
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -298,6 +299,111 @@ export function createField({ home = null, kinds = {} } = {}) {
   return { groundAt, meshHeight, baseHeight, seabed, paint, islandAt, shapes, get lastIsland() { return lastIsland; }, get lastWeight() { return lastW; } };
 }
 
+// ---------- drop-off veil (the shallow/deep seam) ----------
+// Every toon surface under water is tinted by its own depth (shared.js). Where the seabed steps down (a reef wall, the
+// edge of a shelf) and you look out over the step at a low angle, the slope itself is hidden behind its rim: the bright
+// rim and the dark floor far behind it meet on screen in a hard line. (Looking at a slope from the deep side, or down
+// on it from high up, the slope is in view and already grades from one to the other.) This bakes, around the focus, a
+// small map of where the seabed steps down and which way, and shared.js reads it: looking down a step at a low angle,
+// the bottom near it fades into the water colour of the deep side over a wide band, so the rim arrives at the colour
+// of what is behind it. Flat and gently sloping bottom has no veil and is drawn exactly as before.
+//   r:    the deepest seabed nearby, blurred, as t = 1 - exp(-depth / 11) (the tint's own extinction curve, so "how
+//         different it looks" is measured the way the eye gets it: 1 m to 4 m is a big step, 30 m to 60 m is none)
+//   g, a: veil strength 0..1 times the downhill direction (x, z), packed as 0.5 + 0.5 v
+//   b:    the shallowest seabed nearby (sqrt of depth / 40, blurred): the veil only takes hold from about there down,
+//         so fish and floating things well above the bottom keep their normal look
+// The map is VEIL_N cells of VEIL_CELL m on a fixed world grid (so it does not shimmer when it re-centres), baked a few
+// rows per frame inside a small time budget, and swapped in whole when done.
+const VEIL_N = 256, VEIL_CELL = 6, VEIL_SIZE = VEIL_N * VEIL_CELL, VEIL_REBAKE = 120, VEIL_DMAX = 40, VEIL_TAU = 11, VEIL_R = 4;
+const VEIL_SLOPE0 = 0.16, VEIL_SLOPE1 = 0.4, VEIL_LO = 0.07, VEIL_HI = 0.2;
+export function createDropoffVeil(heightAt) {
+  const N = VEIL_N, n2 = N * N, R = VEIL_R;
+  const D = new Float32Array(n2), T = new Float32Array(n2), A = new Float32Array(n2), B = new Float32Array(n2), tmp = new Float32Array(n2), dst2 = new Float32Array(n2);   // depth (m), t, two work fields, scratch
+  const data = new Uint8Array(n2 * 4);
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace;
+  const stats = { bakes: 0, busy: false, ms: 0, maxMs: 0, steps: 0, slowSteps: 0, stepMs: 0, cx: 0, cz: 0 };   // slowSteps: over 2 ms
+  // The passes below are generators that yield every few rows, so one step of the bake stays well under a millisecond.
+  // box blur of radius R cells (edges clamped), rows then columns, by running sums; src may be dst
+  function* box(src, dst) {
+    const w = 2 * R + 1;
+    for (let j = 0; j < N; j++) {
+      const o = j * N; let s = 0;
+      for (let k = -R; k <= R; k++) s += src[o + Math.min(N - 1, Math.max(0, k))];
+      for (let i = 0; i < N; i++) { tmp[o + i] = s / w; s += src[o + Math.min(N - 1, i + R + 1)] - src[o + Math.max(0, i - R)]; }
+      if ((j & 31) === 31) yield;
+    }
+    for (let i = 0; i < N; i++) {
+      let s = 0;
+      for (let k = -R; k <= R; k++) s += tmp[Math.min(N - 1, Math.max(0, k)) * N + i];
+      for (let j = 0; j < N; j++) { dst[j * N + i] = s / w; s += tmp[Math.min(N - 1, j + R + 1) * N + i] - tmp[Math.max(0, j - R) * N + i]; }
+      if ((i & 31) === 31) yield;
+    }
+  }
+  function* reach(src, dst, r, sign) {   // the smallest (sign 1) or largest (sign -1) value within r cells, rows then columns; src may be dst
+    for (let j = 0; j < N; j++) {
+      for (let i = 0, o = j * N; i < N; i++) { let m = Infinity; for (let k = Math.max(0, i - r), e = Math.min(N - 1, i + r); k <= e; k++) { const v = sign * src[o + k]; if (v < m) m = v; } tmp[o + i] = m; }
+      if ((j & 7) === 7) yield;
+    }
+    for (let j = 0; j < N; j++) {
+      const j0 = Math.max(0, j - r), j1 = Math.min(N - 1, j + r);
+      for (let i = 0; i < N; i++) { let m = Infinity; for (let k = j0; k <= j1; k++) if (tmp[k * N + i] < m) m = tmp[k * N + i]; dst2[j * N + i] = sign * m; }
+      if ((j & 7) === 7) yield;
+    }
+    dst.set(dst2);
+  }
+  function* bake(cx, cz) {
+    for (let j = 0; j < N; j++) {
+      const z = cz + (j + 0.5 - N / 2) * VEIL_CELL, o = j * N;
+      for (let i = 0; i < N; i++) {
+        const d = Math.min(VEIL_DMAX, Math.max(0, -heightAt(cx + (i + 0.5 - N / 2) * VEIL_CELL, z)));
+        D[o + i] = d; T[o + i] = 1 - Math.exp(-d / VEIL_TAU);
+      }
+      yield;
+    }
+    // A, B: the slope of t (how fast the look of the seabed changes), counted only where the ground itself is steep (a
+    // beach or a gentle shelf slope is no seam), then blurred as a vector with a 2R-wide tent: the ups and downs of a
+    // bumpy reef cancel, a wall adds up. Times the tent's width its length is about the step in t across a straight
+    // wall, which is what VEIL_LO and VEIL_HI are in.
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (i === 0 && (j & 15) === 15) yield;
+      const k = j * N + i, i0 = Math.max(0, i - 1), i1 = Math.min(N - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(N - 1, j + 1);
+      const ex = (i1 - i0) * VEIL_CELL, ez = (j1 - j0) * VEIL_CELL;
+      const g = sm(VEIL_SLOPE0, VEIL_SLOPE1, Math.hypot((D[j * N + i1] - D[j * N + i0]) / ex, (D[j1 * N + i] - D[j0 * N + i]) / ez)) * (2 * R * VEIL_CELL);
+      A[k] = g * (T[j * N + i1] - T[j * N + i0]) / ex; B[k] = g * (T[j1 * N + i] - T[j0 * N + i]) / ez;
+    }
+    yield;
+    yield* box(A, A); yield* box(A, A); yield* box(B, B); yield* box(B, B);
+    for (let k = 0, o = 0; k < n2; k++, o += 4) {   // the veil (0..1) times the downhill direction, as a vector in g and a
+      const m = Math.hypot(A[k], B[k]), v = m > 1e-6 ? sm(VEIL_LO, VEIL_HI, m) / m : 0;
+      data[o + 1] = Math.round(127.5 + 127.5 * v * A[k]); data[o + 3] = Math.round(127.5 + 127.5 * v * B[k]);
+    }
+    yield;
+    yield* reach(T, A, 2 * R, -1); yield* box(A, A);                      // A: the deepest seabed nearby (in t), blurred
+    yield* reach(D, B, R, 1); yield* box(B, B); yield;                           // B: the shallowest seabed nearby (m), blurred
+    for (let k = 0, o = 0; k < n2; k++, o += 4) { data[o] = Math.round(A[k] * 255); data[o + 2] = Math.round(Math.sqrt(B[k] / VEIL_DMAX) * 255); }
+    tex.needsUpdate = true;
+    SHARED.veilTex.value = tex; SHARED.veilRect.value.set(cx, cz, VEIL_SIZE);
+    stats.cx = cx; stats.cz = cz; stats.bakes++;
+  }
+  let gen = null, baked = false;
+  const snap = (v) => Math.round(v / VEIL_CELL) * VEIL_CELL;
+  return { tex, stats,
+    /** Once a frame: keeps the map centred on the focus, baking inside budgetMs. */
+    update(focus, budgetMs = 0.5) {
+      if (!gen && baked && Math.abs(focus.x - stats.cx) <= VEIL_REBAKE && Math.abs(focus.z - stats.cz) <= VEIL_REBAKE) { stats.busy = false; stats.ms = 0; return; }
+      if (!gen) gen = bake(snap(focus.x), snap(focus.z));
+      const t0 = performance.now();
+      let done = false, ms = 0;
+      do { const s0 = performance.now(); done = gen.next().done; const s1 = performance.now(), d = s1 - s0; if (d > stats.maxMs) stats.maxMs = d; stats.steps++; stats.stepMs += d; if (d > 2) stats.slowSteps++; ms = s1 - t0; } while (!done && ms < budgetMs);
+      if (done) { gen = null; baked = true; }
+      stats.busy = !done; stats.ms = ms;
+    },
+    /** Bake the whole map for this focus now (blocking: start-up, or after a teleport when a hitch is fine). */
+    prime(focus) { const g = bake(snap(focus.x), snap(focus.z)); while (!g.next().done); gen = null; baked = true; stats.busy = false; },
+    dispose() { if (SHARED.veilTex.value === tex) SHARED.veilRect.value.z = 0; tex.dispose(); } };
+}
+
 // ---------- streamed tiles ----------
 // A quadtree over 32 km (the 16 km world plus a margin so the sea floor never ends in view). Every tile is a 64 x 64 cell
 // height grid with a skirt (hides cracks between tiles of different size). A node splits when the focus is close compared
@@ -355,7 +461,8 @@ export function createTerrainTiles({ field, material, parent }) {
   const group = new THREE.Group(); group.name = 'terrain'; parent.add(group);
   const index = tileIndex();
   const indexLow = tileIndexLow();
-  const stats = { built: 0, live: 0, drawn: 0, queued: 0, buildMs: 0, disposed: 0, maxStepMs: 0, tileMs: 0, steps: 0, stepsOver4: 0, stepsOver8: 0 };
+  const stats = { built: 0, live: 0, drawn: 0, queued: 0, buildMs: 0, disposed: 0, maxStepMs: 0, tileMs: 0, steps: 0, stepsOver4: 0, stepsOver8: 0, veil: null };
+  const veil = createDropoffVeil(field.meshHeight); stats.veil = veil.stats;   // the shallow/deep seam: see above
   let frame = 0, now = 0;
   const color = new THREE.Color();
 
@@ -548,12 +655,14 @@ export function createTerrainTiles({ field, material, parent }) {
     for (const n of drawn) if (n.mesh) { n.mesh.visible = true; refine(n); lastDrawn.push(n); }
     stats.drawn = drawn.length; stats.queued = want.length;
     if ((frame & 31) === 0) sweep();
+    veil.update(focus, stats.buildMs > 2 ? 0.25 : 0.6);   // its own small budget, smaller in a frame that built tiles
   }
   /** Build everything the focus needs right now (blocking): call once at start or after a teleport if a hitch is fine. */
   function prime(focus, maxMs = 4000) {
     const t0 = performance.now();
     for (const r of roots) if (!r.mesh) { const g = build(r); while (!g.next().done); built.add(r); }
     for (let k = 0; k < 400 && performance.now() - t0 < maxMs; k++) { update(focus, 50); if (!want.length && !current) break; }
+    veil.prime(focus);
   }
   return { group, update, prime, stats, roots,
     /** The sun's direction (a live Vector3) and the half width of its shadow box: land tiles then cast through half-resolution
@@ -563,5 +672,5 @@ export function createTerrainTiles({ field, material, parent }) {
     set lowSea(v) { lowSea = !!v; }, get lowSea() { return lowSea; },
     /** true while the camera is under water: tiles further than 240 m (hidden by the water) are drawn at half resolution. */
     set underwater(v) { underwater = !!v; }, get underwater() { return underwater; },
-    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); } };
+    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); } };
 }

@@ -46,6 +46,14 @@ export const SHARED = {
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
   spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge
   spotCol: { value: new THREE.Vector3() },                  // dive light: linear colour times strength
+
+  // Drop-off veil (terrain.js bakes and sets both): a map around the focus of where the seabed steps down. Seen from
+  // above the water, looking out over a step at a low angle, the bottom near it fades into the water's colour so shallow
+  // and deep do not meet in a hard line.
+  // veilRect = (centre x, centre z, size in m; 0 = no map). Texel: r the deepest seabed nearby as 1 - exp(-depth / 11),
+  // g and a the veil 0..1 times the downhill direction (0.5 + 0.5 v), b the shallowest seabed nearby as sqrt(depth / 40).
+  veilTex: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([0, 128, 0, 128]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; })() },
+  veilRect: { value: new THREE.Vector3(0, 0, 0) },
 };
 export const LAMP_COUNT = 6;
 
@@ -97,6 +105,8 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwSpotPos = SHARED.spotPos;
     shader.uniforms.uTwSpotDir = SHARED.spotDir;
     shader.uniforms.uTwSpotCol = SHARED.spotCol;
+    shader.uniforms.uTwVeilTex = SHARED.veilTex;
+    shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTwWorld;\nvarying vec3 vTwNormal;\nuniform float uTwT;\nuniform vec4 uTwUw;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -131,6 +141,8 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform vec4 uTwSpotPos;
         uniform vec4 uTwSpotDir;
         uniform vec3 uTwSpotCol;
+        uniform sampler2D uTwVeilTex;
+        uniform vec3 uTwVeilRect;
         vec3 twSpot(vec3 p, vec3 n) {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
           vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
@@ -185,9 +197,25 @@ export function applyWaterTint(mat, onShader, key = '') {
           float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 9.0);
           gl_FragColor.rgb += uCaustic * caus * 0.55;
           float d = 1.0 - exp(-depth / (11.0 * uTwClarity));
-          vec3 waterCol = mix(uShallow, uDeep, smoothstep(0.0, 1.0, depth / (28.0 * uTwClarity)));
+          // Drop-off veil: looking out over a step in the seabed at a low angle, the bottom near the step fades into the
+          // water colour of the deep side, so the bright rim and the deep floor behind it do not meet in a line.
+          float twVeil = 0.0, twDepthC = depth;
+          if (uTwVeilRect.z > 0.0) {
+            vec2 twVuv = (vTwWorld.xz - uTwVeilRect.xy) / uTwVeilRect.z + 0.5;
+            vec2 twVe = abs(twVuv - 0.5);
+            vec4 twV = textureLod(uTwVeilTex, twVuv, 0.0);
+            vec2 twVg = twV.ga * 2.0 - 1.0;                          // veil strength times the downhill direction
+            float twVm = length(twVg), twTop = twV.b * twV.b * 40.0;
+            vec3 twVto = vTwWorld - cameraPosition;
+            float twVface = dot(twVto.xz, twVg) / max(length(twVto.xz) * twVm, 0.0001);   // 1: looking straight down the slope
+            float twVel = -twVto.y / max(length(twVto), 0.001);                             // sine of the angle the view dips
+            twVeil = smoothstep(0.04, 1.0, twVm) * smoothstep(-0.15, 0.5, twVface) * (1.0 - smoothstep(0.3, 0.62, twVel))
+              * (1.0 - smoothstep(0.40, 0.49, max(twVe.x, twVe.y))) * smoothstep(twTop - 3.5, twTop - 0.5, depth) * smoothstep(0.3, 2.0, depth) * (1.0 - uDive);
+            twDepthC = mix(depth, -11.0 * log(max(1.0 - twV.r, 0.02)), twVeil);
+          }
+          vec3 waterCol = mix(uShallow, uDeep, smoothstep(0.0, 1.0, twDepthC / (28.0 * uTwClarity)));
           float clarity = mix(1.0, 0.6, uDive) * (1.0 - 0.75 * twLampK);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, waterCol, clamp((0.1 + d * 0.8) * clarity, 0.0, 0.94));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, waterCol, clamp(mix(0.1 + d * 0.8, 0.96, twVeil) * clarity, 0.0, 0.96));
           // Murky water (night) also dims what is down there, except inside a lamp's pool.
           gl_FragColor.rgb *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6) * (1.0 - twLampK) * smoothstep(0.0, 2.0, depth);
         }

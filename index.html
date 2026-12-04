@@ -93,6 +93,7 @@ import { createSettings, savedAntialias } from './settings.js';
 import { createGameState, DAY_SECONDS } from './state.js';
 import { createSky } from './sky.js';
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
+import { createStarNav } from './starnav.js';
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
@@ -228,6 +229,7 @@ const encounters = createEncounters({ scene, world, ocean, camera, player, boat,
 journal = createJournal({ state, player, camera, life, menu, inv, map,
   canOpen: () => !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0) && !window.__tw?.lobby?.isOpen });
 addChartsTab(market, state);   // Charts tab in the market (charts.js)
+createStarNav({ state, stars, journal, camera });   // star charts in the journal, constellation overlay and sextant reading (K)
 const compass = createCompass({ camera, boat, player, ocean, state, map,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });
 
