@@ -48,7 +48,11 @@ sloop are untouched. Her feel is set by `tune` and by `polar`, a drive factor by
 `tests/yard/polars.mjs --tier=3` in 14 knots of wind: 8.3 / 10.5 / 11.7 / 11.4 / 9.6 / 8.8 knots at 45 / 60 / 90 /
 120 / 150 / 175 degrees off the wind, half a turn in 8.8 s, 90 % of full speed after 10.3 s, 16 degrees of heel
 close-hauled. The schooner still beats her to windward at 45 degrees (9.5 knots) and in light air close-hauled; from a beam reach to a run she is the fastest boat.
-Gaff topsails are left for a rig upgrade.
+Four-sided sails go through `shapeSail` with its last argument, the peak (B is then the throat): rows parallel to the
+foot up to the reef bands, a straight laced head; a lug sail uses the same call (`tests/ship/four-sail.mjs` checks both).
+Before the rebuild (the 17 m three-masted schooner), same test: 10.7 / 11.5 / 11.8 / 11.2 / 8.6 / 7.6 knots, half a turn
+in 9.2 s, 90 % of full speed after 12.7 s, 14.7 degrees of heel. `tests/ship/tier-trace.mjs <rev>` shows every other
+tier's trace bit-identical. Gaff topsails are left for a rig upgrade.
 
 
 ## 1b. Scale (player's direction: 10 to 12 high-quality boats, if not more, with lots of upgrades and customising)
