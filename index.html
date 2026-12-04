@@ -92,6 +92,7 @@ import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
 import { createGameState, DAY_SECONDS } from './state.js';
 import { createSky } from './sky.js';
+import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
@@ -212,6 +213,7 @@ const dive = createDive({ scene, camera, renderer, player, ocean, world, state, 
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
+const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
 player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
@@ -558,7 +560,9 @@ function step(dt) {
 function view(dt) {
   cam.update(dt);
 
+  { const age = MOON_AGE_AT_START + (state.g.day - 1) + state.hour() / 24; sky.moonLit = (1 - Math.cos(2 * Math.PI * age / SYNODIC_MONTH)) / 2; }   // the moon's lit fraction dims the night glow round a thin moon
   sky.update(dt, focus);
+  stars.update(dt, clock.t, { hour: state.hour(), day: state.g.day, night: SHARED.night.value, cloud: sky.weather.cloud, fog: sky.weather.fog, viewW: renderer.domElement.width, viewH: renderer.domElement.height });
   events.update(dt, focus);   // after sky.update: it adjusts the night light and the water colour
   isle.afterSky(scene, ocean.look, focus);   // the eruption's sky and haze (after events, so the eruption wins)
   ocean.setWarmCloudy(isle.warmCloudyAt(focus.x, focus.z));   // Q: the warm cloudy sea after an eruption night
@@ -634,7 +638,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, sharks, schools, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
   town, missions, events, lighthouse, yard, seafloor, hemi, sun, settings,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
