@@ -36,6 +36,9 @@ in play. Every boat keeps the sloop's feel at its core: the sloop itself stays b
 
 The current three-masted schooner (17 m) becomes the classic three-master, brought down to about 48 ft and given a
 more classic look (raked masts, a long bowsprit, a deckhouse with portholes and a doghouse aft).
+Player's decision: she gets her own feel at the helm. The rebuild may change her handling (shorter hull, gaff rig,
+raked masts), tuned and tested at the helm; the sloop's trace stays identical. Building it needs four-sided gaff
+sails, tilted mast frames and a shroud clearance that allows for rake (notes from the water and ship agent).
 
 
 ## 1b. Scale (player's direction: 10 to 12 high-quality boats, if not more, with lots of upgrades and customising)
