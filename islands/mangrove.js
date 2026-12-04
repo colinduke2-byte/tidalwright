@@ -12,19 +12,27 @@ const CHANNELS = [
   [[-140, -40], [-150, 60], [-90, 130], [-5, 100]],
   [[90, 0], [120, -90], [60, -170], [-45, -140]],
 ];
-// Mangrove canals (agent U): narrow winding water lanes through the big islets, about 11 m of water between mud banks
-// lined with prop roots, roofed by canopy in the tunnels (tun: [from, to] as fractions of the canal's length). Too
-// tight to sail (the branches snag the sails); you row them. Local metres like CHANNELS.
+// Mangrove canals (agent U): narrow winding water lanes through the big islets, lined with prop roots, roofed by canopy in
+// the tunnels (tun: [from, to] as fractions of the canal's length). Too tight to sail (the branches snag the sails); you row
+// them. Local metres like CHANNELS.
+//   half     the stands' distance from the centre line (m). It sets how wide the canal is: the clear water between the root zones at the
+//            tightest place (the canal's pinch, measured when the forest is built, mangroves.js canalPinch) is less than 2 * half (the bends and the
+//            root fringe eat into it, by different amounts per canal), so it is measured, not computed. Measured: Heron Run 12.1 m, Firefly Reach 9.3, Eel Cut 7.8, the Grandmother spur 8.0, the Still Pool spur 6.5
+//            A boat needs a pinch of at least BOATS[i].room (mangroves.js: 6.0 m sloop, 7.2 cutter, 8.4 schooner, 10.4 three-masted schooner)
+//            or she is stopped at the mouth with a message that says so (tests/row/canals-node.mjs, tests/row/fit.mjs)
+//   parent, mouth   a spur starts on the middle of another canal (parent); the narrow-canal rule shuts it only from mouth metres in
+//            (3.5 on the others), beyond the water of the canal it leaves, so a big boat passing the junction is not stopped
+//   depth    water depth on the centre line (m): the deeper hulls need more (trader draught 2.05)
 export const CANALS = [
-  { id: 'heron', name: 'Heron Run', tun: [[0.18, 0.46], [0.6, 0.84]],
+  { id: 'heron', name: 'Heron Run', half: 9.2, depth: 2.7, tun: [[0.18, 0.46], [0.6, 0.84]],
     pts: [[-282, -104], [-250, -96], [-222, -118], [-192, -112], [-164, -90], [-132, -100], [-104, -124], [-76, -110], [-50, -97], [-34, -96]] },
-  { id: 'eel', name: 'Eel Cut', tun: [[0.22, 0.7]],
+  { id: 'eel', name: 'Eel Cut', half: 5.4, depth: 1.95, tun: [[0.22, 0.7]],
     pts: [[-152, 42], [-122, 44], [-96, 30], [-68, 48], [-42, 38], [-20, 54], [-4, 57]] },
-  { id: 'lantern', name: 'Firefly Reach', tun: [[0.12, 0.4], [0.55, 0.78]],
+  { id: 'lantern', name: 'Firefly Reach', half: 6.3, depth: 2.4, tun: [[0.12, 0.4], [0.55, 0.78]],
     pts: [[10, 60], [36, 70], [62, 60], [88, 76], [114, 64], [140, 82], [166, 72], [194, 84]] },
   // short spurs to the hidden pools
-  { id: 'still', name: 'Still Pool spur', tun: [[0, 1]], pts: [[-132, -100], [-126, -88], [-121, -78]] },
-  { id: 'grand', name: 'Grandmother spur', tun: [[0, 1]], pts: [[62, 60], [70, 49], [76, 41]] },
+  { id: 'still', name: 'Still Pool spur', parent: 'Heron Run', mouth: 13, half: 4.9, depth: 1.95, tun: [[0, 1]], pts: [[-132, -100], [-126, -88], [-121, -78]] },
+  { id: 'grand', name: 'Grandmother spur', parent: 'Firefly Reach', mouth: 10, half: 4.9, depth: 1.95, tun: [[0, 1]], pts: [[62, 60], [70, 49], [76, 41]] },
 ];
 // Hidden pools: round still water in the forest, reached only through a spur canal.
 export const POOLS = [
@@ -59,7 +67,8 @@ export function shape(I) {
     const pts = smoothLine(C.pts.map(([x, z]) => [I.x + x, I.z + z]), 4), cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    return { ...C, pts, cum, len: cum[cum.length - 1], x0: x0 - 12, x1: x1 + 12, z0: z0 - 12, z1: z1 + 12 };
+    const m = Math.max(12, C.half * 1.4 + 2);
+    return { ...C, pts, cum, len: cum[cum.length - 1], x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m };
   });
   const pools = POOLS.map((P) => ({ ...P, x: I.x + P.x, z: I.z + P.z }));
   const near = { d: 0, c: -1, s: 0 };
@@ -78,6 +87,8 @@ export function shape(I) {
     if (near.c >= 0) near.d = Math.sqrt(near.d);
     return near.d;
   }
+  /** Metres beyond the line of the stands: < 0 between the banks of the nearest canal, 1e9 where no canal is near. */
+  function canalGap(x, z) { const d = canalDist(x, z); return near.c < 0 ? 1e9 : d - canals[near.c].half; }
   function poolDist(x, z) { // signed: < 0 inside the nearest pool
     let d = 1e9;
     for (const P of pools) { const q = Math.hypot(x - P.x, z - P.z) - P.r * (1 + 0.08 * N(x * 0.08, z * 0.08)); if (q < d) d = q; }
@@ -94,7 +105,10 @@ export function shape(I) {
     const cd = chanDist(x, z);
     if (cd < 24) { const w = 1 - sm(7 + 3 * N(x * 0.02, z * 0.02), 15, cd); h = mix(h, Math.min(h, -2.4 + 0.3 * N(x * 0.1, z * 0.1)), w); }
     const kd = canalDist(x, z);
-    if (kd < 9) { const w = 1 - sm(3.4, 8.5, kd); h = mix(h, Math.min(h, -1.95 + 0.12 * N(x * 0.13, z * 0.13)), w); }
+    if (kd < 14) {   // the water between the banks: wider and deeper on the broad canals (their half and depth)
+      const Cn = canals[near.c], f = Cn.half / 6.4;
+      if (kd < 9 * f) { const w = 1 - sm(3.4 * f, 8.5 * f, kd); h = mix(h, Math.min(h, -Cn.depth + 0.12 * N(x * 0.13, z * 0.13)), w); }
+    }
     const pd = poolDist(x, z);
     if (pd < 7) { const w = 1 - sm(-1, 6, pd); h = mix(h, Math.min(h, -2.6 + 0.25 * N(x * 0.09, z * 0.09)), w); }
     return edgeBlend(h, d, I.r, -8);
@@ -107,7 +121,7 @@ export function shape(I) {
     if (h < -0.4 && h > -4) out.lerp(sg, sm(0.0, 0.5, N(x * 0.04 + 3, z * 0.04)) * 0.6);   // seagrass patches on the flats
     return out;
   }
-  return { height, color, chanDist, chans, canals, canalDist, canalNear: near, pools, poolDist };
+  return { height, color, chanDist, chans, canals, canalDist, canalGap, canalNear: near, pools, poolDist };
 }
 
 export function* build(I, ctx) {
@@ -119,7 +133,7 @@ export function* build(I, ctx) {
   const forest = yield* dressForest(K, shp);
   yield 'mangroves';
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 0.15, rockBias: -0.5, wrack: 0.15, pools: 0, grass: 'reeds', grassH: 0.4, grassK: 0.2,
-    rockCols: ['#6f6656', '#5e584c'], shellCols: ['#e8dcc8', '#cfc0a8'], skip: (x, z) => shp.chanDist(x, z) < 9 || shp.canalDist(x, z) < 6, seed: 4 });
+    rockCols: ['#6f6656', '#5e584c'], shellCols: ['#e8dcc8', '#cfc0a8'], skip: (x, z) => shp.chanDist(x, z) < 9 || shp.canalGap(x, z) < -0.4, seed: 4 });
   yield 'shore';
   // islet interiors: a few tall trees, ferns, reeds, shrubs on the mud; reeds in the shallows
   const box = { x0: I.x - 340, x1: I.x + 340, z0: I.z - 340, z1: I.z + 340 }, trees = [];

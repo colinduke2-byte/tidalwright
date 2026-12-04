@@ -89,7 +89,7 @@ Everything with a price in the code, grouped. The total of all fixed prices is a
 | Base kit (market, Upgrades tab) | Rod 120, 400, 1,200. Spear 100, 350, 1,000. Fins 80, 300, 900. Sails 150, 500, 1,500. Fish hold 90, 300, 900. Fish bag 60, 200, 600. | `state.js:10-15` | 8,750 |
 | Dive gear | Breath training 150, 450, 1,100. Dive light 250. Air tank 2,400 (needs the second breath level). | `discoveries.js:52-58` | 4,350 |
 | Spear extras | Paralyser tip 60, slip tip 240, float line 180. | `spear.js:55-60` | 480 |
-| Boats | Cutter 4,500. Schooner 15,000. Three-masted schooner 38,000. Bought in order only. | `shipyard.js:31-44,554` | 57,500 |
+| Boats | Cutter 4,500. Schooner 15,000. Classic three-master 32,000. Any boat can be bought at any time, and you can own several; selling returns half the price. | `shipyard.js` TIERS | 51,500 |
 | Boat upgrades (fifteen kinds) | Keel 600, 1,800. Rudder 400, 1,200. Copper bottom 1,500. Winches 500, 2,000. Wind vane 1,400. Sounder 900, 2,600. Rod holders 450, 1,100. Livewell 800. Ice chest 700. Dive platform 600. Salvage crane 2,200. Lanterns 500. Bunk and stove 1,200. Signal gun 350. Crow's nest 1,600. | `shipyard.js:47-77` | 22,400 |
 | Paint and looks | Hull paint 200 a colour (6 paid). Sheer stripe 120 (5). Bottom paint 120 (3). Sail colour 300 (6). Sail pattern 250 (3). Figurehead 600 (3). Ensign 100 (6). Paid once per colour, not per boat. | `shipyard.js:102-109,568-570` | 7,110 |
 | Tackle, bought once | 17 lures from 25 (sabiki) to 260 (skirt), plus the 180 teaser. | `tackle.js:97-205` | 1,475 |

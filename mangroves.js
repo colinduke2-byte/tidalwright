@@ -12,6 +12,10 @@
 //     .boatGround(x, z)            > -0.8 where prop roots stand (the boat's world chains it like discoveries.boatGround)
 //     .collide(p, r)               pushes a diver out of the trunks (the lead chains it into world.reefCollide)
 //     .canalAt(x, z)               null | { canal, along, off, tunnel } for a point on a canal
+//     .tooWide(canal) / .narrowText(canal)   can the boat she is now (rowing.js tier) not enter it? / the sentence for the helm
+//   Each canal has a half width (the stands' distance from the centre line, islands/mangrove.js CANALS) and, once the forest is built, a pinch: its
+//   clear water at the tightest place (canalPinch). A boat that needs more room than that (BOATS[i].room) is stopped at the mouth (boatGround)
+//   with the name of the canal and why; the others row it.
 //     .stats                       counts and triangles of the loaded forest (tests)
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
@@ -21,6 +25,11 @@ import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
 export const REG = { forests: new Set() };
+// The boats' beams in metres, as shipyard.js TIERS[i].beam (tests/row/canals.mjs checks they still agree).
+// room: the clear water between the root zones (a canal's pinch, canalPinch) a boat needs to be rowed through without touching the roots: her beam, her
+// oars or sweeps (swung fore and aft among the roots), and her length in the bends. Measured by tests/row/canals-node.mjs (the least pinch each boat
+// rowed cleanly with a margin), so a boat is only let into a canal she has been seen to row.
+export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter', beam: 3.01, room: 7.2 }, { name: 'schooner', beam: 3.51, room: 8.4 }, { name: 'three-masted schooner', beam: 4.25, room: 10.4 }];
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or
@@ -200,6 +209,31 @@ function chunked(group, geo, material, items, name, cast) {
   return { meshes, tris };
 }
 
+// ───────────────────────── how wide is a canal ─────────────────────────
+/**
+ * The clear water of a canal at its tightest, in metres: every metre along the centre line, the distance to the nearest root zone (0.8 of a
+ * stand's prop-root reach, the circle boatGround uses) on each side, added up; the least of them. grid and cell: the stands by 8 m cell.
+ */
+export function canalPinch(Cn, grid, cell) {
+  const P = Cn.pts; let minW = 1e9;
+  for (let q = 4; q < Cn.len - 4; q += 1) {
+    let i = 0; while (i < P.length - 2 && Cn.cum[i + 1] < q) i++;
+    const u = (q - Cn.cum[i]) / Math.max(1e-6, Cn.cum[i + 1] - Cn.cum[i]), x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, z = P[i][1] + (P[i + 1][1] - P[i][1]) * u;
+    let tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    let gl = 1e9, gr = 1e9;
+    const i0 = Math.floor((x - 20) / cell), i1 = Math.floor((x + 20) / cell), j0 = Math.floor((z - 20) / cell), j1 = Math.floor((z + 20) / cell);
+    for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) {
+      const l = grid.get(a * 65536 + b); if (!l) continue;
+      for (const st of l) {
+        const dx = st.x - x, dz = st.z - z, al = dx * tx + dz * tz, lat = dx * tz - dz * tx; if (Math.abs(al) > 5) continue;
+        const g = Math.hypot(al, lat) - 0.8 * st.root; if (lat >= 0) gl = Math.min(gl, g); else gr = Math.min(gr, g);
+      }
+    }
+    if (gl + gr < minW) minW = gl + gr;
+  }
+  return minW;
+}
+
 // ───────────────────────── build: the forest of one island ─────────────────────────
 /**
  * Dress a mangrove island: K from shore.beginIsland, shp from islands/mangrove.js shape() (canals, pools, chanDist).
@@ -235,8 +269,8 @@ export function* dressForest(K, shp) {
       let tx = P[i + 1][0] - P[i][0], tz = P[i + 1][1] - P[i][1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
       const f = s / Cn.len, tun = Cn.tun.some(([a, b]) => f >= a && f <= b);
       for (const side of [-1, 1]) {
-        const off = 6.4 + rng() * 1.5, px = x - tz * side * off, pz = z + tx * side * off, h = H(px, pz);
-        if (h == null || !wet(h) || inPool(px, pz) || shp.canalDist(px, pz) < 5.8 || shp.chanDist(px, pz) < 9 || !free(px, pz, 2.9)) continue;
+        const off = Cn.half + rng() * 1.5, px = x - tz * side * off, pz = z + tx * side * off, h = H(px, pz);
+        if (h == null || !wet(h) || inPool(px, pz) || shp.canalGap(px, pz) < -0.6 || shp.chanDist(px, pz) < 9 || !free(px, pz, 2.9)) continue;
         if (tun && rng() < 0.55) {
           const st = addStand(px, pz, h, { lean: true, s: 0.9 + rng() * 0.2 });
           leans.push({ x: px, y: st.y - 0.2, z: pz, ry: Math.atan2(tz * side, -tx * side), s: 1, sx: st.s, sy: 0.95 + rng() * 0.12, sz: off / 5.6, c: st.c });
@@ -253,7 +287,7 @@ export function* dressForest(K, shp) {
   for (const Pl of shp.pools) {
     for (let a = 0; a < TAU; a += 3.4 / (Pl.r + 5)) {
       const off = Pl.r + 4 + rng() * 2.5, px = Pl.x + Math.sin(a) * off, pz = Pl.z + Math.cos(a) * off, h = H(px, pz);
-      if (h == null || !wet(h) || shp.canalDist(px, pz) < 6 || !free(px, pz, 2.8)) continue;
+      if (h == null || !wet(h) || shp.canalGap(px, pz) < -0.4 || !free(px, pz, 2.8)) continue;
       addStand(px, pz, h, { s: 1.05 + rng() * 0.3 });
     }
   }
@@ -265,7 +299,7 @@ export function* dressForest(K, shp) {
     for (let k = 0; k < 3; k++) {
       if (k === 2 && rng() < 0.5) continue;
       const off = -1.2 + k * 3.2 + rng() * 1.6, px = x + nx * off + (rng() - 0.5) * 1.6 * nz, pz = z + nz * off - (rng() - 0.5) * 1.6 * nx, h = H(px, pz);
-      if (h == null || !wet(h) || shp.chanDist(px, pz) < 11 || shp.canalDist(px, pz) < 5.8 || inPool(px, pz) || !free(px, pz, 3.0)) continue;
+      if (h == null || !wet(h) || shp.chanDist(px, pz) < 11 || shp.canalGap(px, pz) < -0.6 || inPool(px, pz) || !free(px, pz, 3.0)) continue;
       addStand(px, pz, h);
     }
   }
@@ -275,7 +309,7 @@ export function* dressForest(K, shp) {
   for (let n = 0, tries = 0; n < 700 && tries < 16000; tries++) {
     if ((tries & 31) === 0 && pace.due()) { yield; pace.resume(); }
     const x = I.x + (rng() - 0.5) * 680, z = I.z + (rng() - 0.5) * 680, h = H(x, z);
-    if (h == null || h < 0.3 || shp.canalDist(x, z) < 7 || shp.chanDist(x, z) < 11 || inPool(x, z) || !free(x, z, 5.2)) continue;
+    if (h == null || h < 0.3 || shp.canalGap(x, z) < 0.6 || shp.chanDist(x, z) < 11 || inPool(x, z) || !free(x, z, 5.2)) continue;
     addStand(x, z, h, { s: 0.95 + rng() * 0.5, inner: true }); n++;
   }
   yield 'interior';
@@ -361,6 +395,7 @@ export function* dressForest(K, shp) {
   // ── registry entry for the runtime (collisions, canals, pools) ──
   const sGrid = new Map(), SC = 8;
   for (const s of stands) { const k = Math.floor(s.x / SC) * 65536 + Math.floor(s.z / SC); let l = sGrid.get(k); if (!l) sGrid.set(k, l = []); l.push(s); }
+  for (const Cn of shp.canals) Cn.pinch = canalPinch(Cn, sGrid, SC);   // the tightest clear water of each canal (the narrow-canal rule below)
   const forest = {
     free, island: K.I.id, x: K.I.x, z: K.I.z, R: K.I.r * 1.25, shp, stands, grid: sGrid, cell: SC, pools, canals: shp.canals, crabs, shoals,
     stats: { stands: stands.length, leans: leans.length, puffs: puffs.length, crabs: crabs.length, shoals: shoals.length, pneus: pneus.length, tris, nearRoots: 0, activeCrabs: 0, activeFish: 0 },
@@ -446,7 +481,7 @@ export function* dressForest(K, shp) {
 // The player asked for mangroves only in the mangrove forests (the Tangle Isles), so there are none elsewhere for now.
 // The code stays so a stand can be added back later where it belongs (a real mangrove shore, not a palm beach).
 export const EXTRA = [];
-const NO_CANALS = { canalDist: () => 1e9, canalNear: { d: 1e9, c: -1, s: 0 }, poolDist: () => 1e9 };
+const NO_CANALS = { canalDist: () => 1e9, canalGap: () => 1e9, canalNear: { d: 1e9, c: -1, s: 0 }, poolDist: () => 1e9 };
 function buildStand(A, groundAt, avoid = null) {
   const G = (() => { const g = geosG(); let r; do { r = g.next(); } while (!r.done); return r.value; })(), MT = mats();
   const rng = mulberry(A.x * 7 + A.z * 13 + 5), stands = [], group = new THREE.Group(); group.name = 'mangrove-stand-' + A.id;
@@ -483,8 +518,8 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
   /** On a canal? { canal, along (m), off (m from the centre line), tunnel } or null. */
   function canalAt(x, z) {
     for (const F of REG.forests) {
-      const d = F.shp.canalDist(x, z); if (d > 9) continue;
-      const nr = F.shp.canalNear, Cn = F.canals[nr.c];
+      const d = F.shp.canalDist(x, z), nr = F.shp.canalNear; if (nr.c < 0) continue;
+      const Cn = F.canals[nr.c]; if (d > Cn.half + 2.6) continue;   // (the stands stand Cn.half from the centre line)
       hit.canal = Cn; hit.along = nr.s; hit.off = d; const f = nr.s / Cn.len; hit.tunnel = false;
       for (let i = 0; i < Cn.tun.length; i++) if (f >= Cn.tun[i][0] && f <= Cn.tun[i][1]) hit.tunnel = true;
       return hit;
@@ -502,11 +537,27 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     }
     return false;
   }
+  // The boats' beams (shipyard.js TIERS[i].beam, tests/row checks they agree), and which hull she is now.
+  const tierNow = () => { if (rowing && rowing.tier != null) return rowing.tier; const h = (boat && boat.tune && boat.tune.hull) || 1; return h < 1.08 ? 0 : h < 1.26 ? 1 : h < 1.45 ? 2 : 3; };
+  const tooWide = (Cn) => Cn.pinch < BOATS[tierNow()].room;
+  /** The plain sentence for a canal she cannot enter. */
+  function narrowText(Cn) { const B = BOATS[tierNow()]; return `${Cn.name} is too narrow for the ${B.name}: with ${tierNow() > 1 ? 'her sweeps' : 'her oars'} out and her length in the bends she needs ${B.room.toFixed(1)} m of clear water between the roots, and here it is ${Cn.pinch.toFixed(1)} m at the tightest.`; }
+  // A canal that is too narrow for her is shut at its mouth (a wall of roots across the water, 3.5 m in, or Cn.mouth for a spur): ocean.js bounces her off.
+  function shut(x, z) {
+    for (const F of REG.forests) {
+      if (!F.canals.length) continue;
+      const d = F.shp.canalDist(x, z), nr = F.shp.canalNear; if (nr.c < 0) continue;
+      const Cn = F.canals[nr.c];
+      if (d < Cn.half + 1 && nr.s > (Cn.mouth ?? 3.5) && nr.s < Cn.len - 3.5 && tooWide(Cn)) return true;
+    }
+    return false;
+  }
   function boatGround(x, z) {
     if (!REG.forests.size) return null;
     const pad = boat && boat.hullShape ? boat.hullShape.b * 0.8 : 0.85;
-    return solidAt(x, z, pad) ? -0.2 : null;
+    return solidAt(x, z, pad) || shut(x, z) ? -0.2 : null;
   }
+  if (boat) boat.rootNear = (x, z, pad = 0.4) => REG.forests.size > 0 && solidAt(x, z, pad);   // rowing.js: oar blades keep out of the roots
   function collide(p, r = 0.45) {   // trunks only: a diver slips between the prop roots
     let moved = false;
     for (const F of REG.forests) {
@@ -522,7 +573,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     }
     return moved;
   }
-  const S = { inCanal: false, told: 0, snag: 0, found: new Set(), cut: 0 };
+  const S = { inCanal: false, told: 0, toldNarrow: -99, snag: 0, found: new Set(), cut: 0 };
   const say = (text, t) => { if (player && player.say) player.say(text, t); };
   const extras = EXTRA.map((A) => ({ A, F: null }));
   function streamExtras(f) {
@@ -554,14 +605,23 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     CUT.r.value = atHelm ? 8 : 5;
     // the canals are too tight to sail: the branches snag the sails; row them
     if (boat && !boat.puppet) {
-      const c = canalAt(boat.position.x, boat.position.z), inCanal = !!c && c.off < 7;
+      const c = canalAt(boat.position.x, boat.position.z), inCanal = !!c && c.off < c.canal.half + 0.6;
       const rowingOut = rowing ? rowing.out : !!(boat.oars && boat.oars.out);
-      if (inCanal && !rowingOut && boat.hoist > 0.3 && Math.abs(boat.speed) > 0.6) {
+      // a canal too narrow for her beam: named as soon as her bow is near the mouth, and again when the roots stop her
+      let narrow = null;
+      if (inCanal && c.along > (c.canal.mouth ?? 3.5) - 3 && tooWide(c.canal)) narrow = c.canal;
+      else {
+        const f = boat.speed < -0.05 ? -1 : 1, reach = f * ((boat.hullBow ?? 3.7) + 4 + 2 * Math.abs(boat.speed));
+        const a = canalAt(boat.position.x + Math.sin(boat.heading) * reach, boat.position.z + Math.cos(boat.heading) * reach);
+        if (a && a.off < a.canal.half + 1 && a.along > (a.canal.mouth ?? 3.5) - 3 && tooWide(a.canal)) narrow = a.canal;
+      }
+      if (narrow) { if (atHelm && t - S.toldNarrow > 8) { S.toldNarrow = t; say(narrowText(narrow), t); } }
+      else if (inCanal && !rowingOut && boat.hoist > 0.3 && Math.abs(boat.speed) > 0.6) {
         boat.speed *= Math.exp(-dt * 2.5);
         S.snag += dt;
         if (atHelm && t - S.told > 12) { S.told = t; say('Branches snag the sails. The canals are too tight to sail: press O to row.', t); }
       }
-      if (inCanal && !S.inCanal && atHelm && t - S.told > 12 && c.canal.name && !/spur/.test(c.canal.name)) { S.told = t; say(`${c.canal.name}${c.tunnel ? ', under the canopy' : ''}.`, t); }
+      if (inCanal && !narrow && !S.inCanal && atHelm && t - S.told > 12 && c.canal.name && !/spur/.test(c.canal.name)) { S.told = t; say(`${c.canal.name}${c.tunnel ? ', under the canopy' : ''}.`, t); }
       S.inCanal = inCanal;
     }
     // hidden pools: found the first time the boat or the player gets into one
@@ -578,7 +638,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     }
   }
   return {
-    update, boatGround, collide, canalAt, solidAt,
+    update, boatGround, collide, canalAt, solidAt, tooWide, narrowText,
     get forests() { return [...REG.forests]; },
     get stats() { const out = []; for (const F of REG.forests) out.push(F.stats); return out; },
     debug: { CUT, S },

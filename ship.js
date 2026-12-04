@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PALETTE, makeToonMaterial } from './shared.js';
 import { buildCharacter, poseSeated } from './character.js';
+import { audio } from './audio.js';
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -47,6 +48,14 @@ const deckEdge = (z) => halfBreadth(z, sheerAt(z) - HL.bul);
 // (half beam, sheer, keel, section power) per station; returns { z0, z1 } (stern and bow, boat frame).
 // The half breadth at height y is beam * clamp((y - keel) / (sheer - keel), 0, 1) ^ power, as halfBreadth above.
 export const HULL_MASK_N = 24;
+// The wet line (ocean.js fills it every frame): where the water stands on her sides at HULL_WET_N even stations, boat
+// frame. uWet[i] = (port now, starboard now, port high mark, starboard high mark); the high marks fall back slowly, so
+// the band a wave has just wetted stays dark and dries from the top down. uWetZ = (stern z, bow z, on 0 / 1, band height).
+export const HULL_WET_N = 8;
+export const HULL_WET = {
+  uWet: { value: Array.from({ length: HULL_WET_N }, () => new THREE.Vector4(-9, -9, -9, -9)) },
+  uWetZ: { value: new THREE.Vector4(0, 1, 0, 0.25) },
+};
 export function hullMaskProfile(tier, out) {
   const G = RIG[clamp(tier | 0, 0, RIG.length - 1)], save = HL;
   HL = G.lines;
@@ -326,7 +335,7 @@ function buildFittings(B) {
     let pt = null, pm = null;
     for (const z of SZ) {
       const x = sx * (beamAt(z) - 0.03), y = sheerAt(z);
-      const foot = V(x, y, z), topP = V(x * 0.985, y + 0.56, z), midP = V(x * 0.992, y + 0.3, z);
+      const hgt = z > 3 ? 0.44 : 0.56, foot = V(x, y, z), topP = V(x * 0.985, y + hgt, z), midP = V(x * 0.992, y + hgt * 0.54, z);   // the forward stanchion stands lower: the eased jib sweeps over it
       B.rod(foot, topP, 0.016, 0.014, C.metal, 5, true);
       if (pt) { B.rod(pt, topP, 0.009, 0.009, C.metal, 3); B.rod(pm, midP, 0.007, 0.007, C.metal, 3); }
       pt = topP; pm = midP;
@@ -450,9 +459,6 @@ function buildBoom(B) {
 // closer together on screen than a few pixels. seams, ties: how many across the cloth (8 and 11 on the sloop's sails; a
 // bigger sail gets more, so the panels keep their real size).
 export const SAIL_ROWS = 12, SAIL_COLS = 8;
-// Where each column of a boom sail's cloth lies across it (0 luff .. 1 leech): closer together near the luff, where the
-// cloth turns round the mast and its shrouds, so no triangle of it spans a wire (shapeSail; ocean.js createMainClearance).
-export const SAIL_R = Array.from({ length: SAIL_COLS + 1 }, (_, j) => j / SAIL_COLS);
 export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seams = 8, ties = 11) {
   const n = (SAIL_ROWS + 1) * (SAIL_COLS + 1), idx = [], sr = new Float32Array(n * 2);
   for (let i = 0, o = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++, o += 2) { sr[o] = i / SAIL_ROWS; sr[o + 1] = j / SAIL_COLS; }
@@ -510,11 +516,6 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
   const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = Cw.x - A.x, vy = Cw.y - A.y, vz = Cw.z - A.z;
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
   const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-  if (!mesh.userData.colR) {   // the cloth coordinates follow the columns (bands, seams and reef points stay where they were)
-    const sr = mesh.geometry.attributes.aSail; mesh.userData.colR = true;
-    if (sr) for (let i = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++) sr.array[(i * (SAIL_COLS + 1) + j) * 2 + 1] = SAIL_R[j];
-    if (sr) sr.needsUpdate = true;
-  }
   const gustiness = 0.65 + 0.35 * Math.sin(t * 3.1 + phase * 2.0), sag = Math.abs(belly) * 0.12, span = 1 - reef;
   for (let i = 0, o = 0; i <= SAIL_ROWS; i++) {
     const s0 = i / SAIL_ROWS, s = Math.max(s0, reef), sl = span > 1e-3 ? (s - reef) / span : 0;   // sl: 0 at the new foot, 1 at the head
@@ -530,7 +531,7 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
     const round = 1 + roach * Math.sin(Math.PI * Math.min(1, sl * 0.92 + 0.04));
     const roll = bundle > 0 ? Math.sin(bundle * Math.PI) : 0;
     for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
-      const r = SAIL_R[j];
+      const r = j / SAIL_COLS;
       const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
       const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
       const d = bundle > 0 ? roll * 0.07 * (i % 2 ? 1 : -1) * Math.sin(Math.PI * r) : chord * belly * fill + flap;
@@ -816,21 +817,21 @@ export function makeChainSound() {
   let ctx = null, noise = null, master = null, failed = false;
   function ensure() {
     if (ctx || failed) return ctx;
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AC) { failed = true; return null; }
+    const c = audio.ensure();   // the shared context and master bus (audio.js): the player's volume, mute and ?mute=1 apply
+    if (!c || !audio.out) return null;
     try {
-      ctx = new AC();
+      ctx = c;
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noise.getChannelData(0); let s = 1234567;
       for (let i = 0; i < d.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
-      master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = 0.5; master.connect(audio.out);
     } catch (e) { ctx = null; failed = true; }
     return ctx;
   }
   function hit(at, freq, q, gain, len) {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-    g.gain.setValueAtTime(gain, at); g.gain.exponentialRampToValueAtTime(0.0008, at + len);
+    g.gain.value = 0; g.gain.setValueAtTime(gain, at); g.gain.exponentialRampToValueAtTime(0.0008, at + len);
     src.connect(f); f.connect(g); g.connect(master);
     src.start(at, (at * 7.31) % 0.8, len + 0.03);
   }
@@ -886,10 +887,12 @@ function nameTexture(text, port) {
 // Deck planks, drawn in the shader where the aDeck flag is set: seams, staggered butts, a little tone per plank.
 function hullMaterial() {
   return makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
+    sh.uniforms.uWet = HULL_WET.uWet; sh.uniforms.uWetZ = HULL_WET.uWetZ;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vDeck;
+        uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ;
         float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vDeck.w > 0.5) {   // w: the plank scale (1 on the sloop)
@@ -912,6 +915,20 @@ function hullMaterial() {
           float sn = mix(mix(shipHash(si), shipHash(si + vec2(1.0, 0.0)), sf.x), mix(shipHash(si + vec2(0.0, 1.0)), shipHash(si + vec2(1.0, 1.0)), sf.x), sf.y);
           float scuff = step(0.66, sn) * 0.05 + step(0.84, sn) * 0.05;
           diffuseColor.rgb *= 1.0 - nearH * max(strake * 0.1, scuff);
+        }
+        if (uWetZ.z > 0.5 && vDeck.w < 0.5) {
+          // The wet line: just above the water her sides are dark and damp; where a wave has just been, the paint stays
+          // dark and dries from the top down; the very edge of the water leaves a thin glossy line.
+          float wu = clamp((vDeck.z - uWetZ.x) / (uWetZ.y - uWetZ.x), 0.0, 1.0) * ${(HULL_WET_N - 1).toFixed(1)};
+          int wi = int(min(floor(wu), ${(HULL_WET_N - 2).toFixed(1)}));
+          vec4 wv = mix(uWet[wi], uWet[wi + 1], wu - float(wi));
+          vec2 wl = vDeck.x > 0.0 ? wv.xz : wv.yw;                        // (water now, high mark) on this side
+          float above = vDeck.y - wl.x, band = uWetZ.w;
+          float damp = (1.0 - smoothstep(0.0, band, above)) * step(-0.02, above);
+          float mark = (1.0 - smoothstep(wl.y - 0.02, wl.y + 0.6 * band, vDeck.y)) * step(wl.x, vDeck.y);
+          float wet = max(damp * 0.85, mark * 0.6);
+          diffuseColor.rgb *= 1.0 - 0.4 * wet;
+          diffuseColor.rgb += vec3(0.05) * (1.0 - smoothstep(0.0, 0.025, abs(above - 0.015)));   // the glossy edge
         }`);
   } });
 }
@@ -1608,7 +1625,7 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62) {
     const ease = Math.abs(b.a) / 1.5, camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * b.luff) * hoist;
     const cb = Math.cos(b.a), sb = Math.sin(b.a);
     b.fill += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - b.fill) * kf;
-    const headY = lerp(0.32, MAST_TOP - BOOM_Y - 0.3, hoist);
+    const headY = lerp(0.32, MAST_TOP - BOOM_Y - 0.4, hoist);   // the head stays below the shroud tangs at the masthead
     shapeSail(b.sail, xA.set(0, 0.12, -0.08), xB.set(0, headY, -0.05), xC.set(0, 0.1, -BOOM_LEN + 0.1),
       b.fill * camber, b.luff, t, ph, st.side * (0.07 + 0.16 * ease) * hoist, b.reefF * hoist, 0.1 * hoist);
     if (clear) { _proxy.rotation = b.pivot.rotation; clear.fit(b.sail, _proxy); } else sailNormals(b.sail);
@@ -1622,7 +1639,7 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62) {
     h.side = (h.side || 0) + (-windward - (h.side || 0)) * Math.min(1, dt * 4);
     h.mesh.visible = hoist > 0.06 && h.roll > 0.04;
     if (!h.mesh.visible) { h.phi = 0; continue; }
-    const phi = Math.min(1.3, Math.max(clamp(0.1 + 0.8 * Math.min(sheet, A), 0.2, 1.2), k ? (X.heads[k - 1].phi || 0) + 0.08 : 0)), ease = phi / 1.2; h.phi = phi;
+    const phi = Math.min(1.3, Math.max(clamp(0.1 + 0.8 * Math.min(sheet, A), 0.2, 1.2), k ? (X.heads[k - 1].phi || 0) + 0.14 : 0)), ease = phi / 1.2; h.phi = phi;
     xA.copy(h.A); xB.copy(h.B).lerp(h.A, 1 - Math.max(hoist, 0.05));
     xC.set(h.side * h.R * Math.sin(phi) * hoist, h.A.y + h.cy - 0.3 * (1 - hoist), h.A.z - h.R * Math.cos(phi));
     if (h.roll < 1) { xC.x = xA.x + (xC.x - xA.x) * h.roll; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * h.roll); xC.z = xA.z + (xC.z - xA.z) * h.roll; }

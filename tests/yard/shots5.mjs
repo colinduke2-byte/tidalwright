@@ -10,7 +10,7 @@ for (const [label, width, height] of [['desktop', 1280, 800], ['phone', 390, 844
     yard.buyTier(3); yard.buyUp('bunk'); yard.buyUp('crane'); yard.rename('Albatross');
     yard.buyTier(0); yard.buyUp('copper'); yard.buyUp('signal');
     yard.movePart('rudder', 1, 'store'); yard.movePart('keel', 1, 3);
-    state.g.money = 63250; yard.buyTier(1); tw.advance(0.1); yard.open();
+    state.g.money = 63250; yard.buyTier(1); yard.addWear('hull', 42); yard.addWear('sail', 18); state.g.hold.push({ id: 90, speciesId: 'snapper', name: 'Snapper', length: 40, weight: 38, method: 'rod', caughtDay: 1, caughtTime: 0 }); yard.buyKit(); tw.advance(0.1); yard.open();
   });
   const shot = async (name, tab, keep = false) => {
     if (!keep) await h.ev((t) => { document.querySelector(`[data-key="tab-${t}"]`).click(); }, tab);
