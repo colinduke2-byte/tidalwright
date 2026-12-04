@@ -65,6 +65,8 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
 - **Gaps filled (player's picks):** a progression map and economy (hour 1, 5, 20 and 50); an interface pass with a
   clean, hideable display; travel tools for long voyages (sleep, autopilot, a skipper, fast travel between outposts);
   hired crew who trim, keep lookout and steer; a writing guide; original music only.
+- **Fleet:** 10 to 12 high-quality boats, if not more, with lots of upgrades and customising: 12 core boats
+  (docs/BOATS.md), each with its own job and feel, built over Phases 5 to 8; more only if each meets the bar.
 - **Platforms:** Steam on PC, with a playable browser link kept alive.
 - **Technology:** web now, decide later. Stay on three.js for quick demo links, then move to WebGPU and a desktop
   wrapper for Steam. In Phase 9 a technology review decides, with measurements, whether the huge world stays on the

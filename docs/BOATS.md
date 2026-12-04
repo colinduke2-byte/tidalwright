@@ -32,19 +32,19 @@ in play. Every boat keeps the sloop's feel at its core: the sloop itself stays b
 | Classic three-master (the player's flagship) | 14.6 m (48 ft) | 32,000 | 4 | 5/4/5/5/4 | A classic three-masted sailboat: beautiful, fast off the wind, and the most cabin space for living aboard: captain's cabin, saloon, galley and crew bunks. |
 | Junk-rigged trader | 16 m | 30,000 | 4 | 4/3/4/4/5 | Specialist for trade: the biggest hold, battened sails that reef in one pull and are easy for one person, a cargo hatch and derrick. Steady, not fast. |
 | Expedition ketch | 15 m | 36,000 | 4 | 5/3/4/4/5 | Specialist for long voyages and research: big water and food stores, a lab bench for the scientist's research jobs, ice-strengthened bow for the far north if we add it. |
+| Pearl lugger | 10 m | 7,000 | 2 | 2/2/3/2/3 | Specialist for diving: a low, wide deck close to the water, dive platforms both sides, a quick anchor and a shallow draught for working reefs and pearl beds all day. |
 
 The current three-masted schooner (17 m) becomes the classic three-master, brought down to about 48 ft and given a
 more classic look (raked masts, a long bowsprit, a deckhouse with portholes and a doghouse aft).
 
-More boats later (the list is open): a pearl lugger, a brigantine, a felucca or outrigger canoe for the warm cays,
-a houseboat for the mangroves, a steam-assisted tug for salvage towing. Each must have a clear job.
 
-## 1b. Scale (player's direction)
-The player wants a lot of boats and a lot of customising and upgrades: the fleet list above is a start, not a cap.
-Every new boat needs a clear job and a different feel at the helm. Likely additions: pearl lugger (diving trips),
-brigantine (square sails forward, fast off the wind), felucca and outrigger canoe (the warm cays), houseboat (the
-mangroves), gaff cutter and Bermuda yawl (classic yachts), a big trading ketch, a sail training ship as the late-game
-dream boat, and boats found as wrecks you can salvage and restore at the dry dock.
+## 1b. Scale (player's direction: 10 to 12 high-quality boats, if not more, with lots of upgrades and customising)
+The core fleet is the 12 boats in the table above: dinghy, sloop, flats skiff, cutter, pearl lugger, fishing smack,
+schooner, catamaran, racing yacht, classic three-master, junk-rigged trader and expedition ketch. Each has a clear
+job and a different feel at the helm, and each is finished to the quality bar below. More can follow after the 12
+are done, one at a time and only if each meets the same bar: candidates are a brigantine, a gaff cutter or Bermuda
+yawl, a felucca or outrigger canoe for the warm cays, a houseboat for the mangroves, a steam tug for salvage, a sail
+training ship as the late dream boat, and wrecks salvaged and restored at the dry dock.
 
 Customising, beyond the current paint, sail colour, pattern, figurehead, ensign and name:
 - Hull: paint per band (topsides, sheer stripe, boot top, bottom), varnished wood or painted, gold leaf trim and
@@ -57,8 +57,9 @@ Customising, beyond the current paint, sail colour, pattern, figurehead, ensign 
 - Cabins: furniture style, rugs, lamps, pictures and charts on the walls, trophies and finds on shelves, the bunk
   quilt; set out like a room you live in.
 - Crew touches: the pet's bed, the ship's bell, the wheel or tiller style.
-Upgrades grow in tiers (basic, good, best, and rare parts found in wrecks or earned from contests and reputation),
-so there is always something to save up for.
+Upgrades grow in tiers: basic, good and best for every part, plus rare parts found in wrecks or earned from
+contests and reputation, so there is always something to save up for. Every part and every look is shown on the
+boat, never just a number.
 
 Quality bar (player's rule): every boat and every part must be excellent, no filler. A boat is added only when it is
 finished to the standard of the best boat in the game: its own crisp model with real detail, sails that set and trim
@@ -131,11 +132,21 @@ Work and navigation
 - The boathouse dry dock at home (Phase 5 building) repairs, repaints and refits for less.
 
 ## 6. Where it goes in the roadmap
-- Phase 5: slots and moving parts between boats, walk-in cabins with the living and cooking rooms (bunk, galley,
-  grill, smoker, ice and livewells), light damage and repair kits, the dinghy and the flats skiff, the larger
-  three-master resized to 48 ft, the boathouse dry dock.
-- Phase 6: the catamaran, the junk-rigged trader, the fishing smack, the racing yacht and the expedition ketch;
-  cargo hatch, lab bench, chart table and the other work rooms; second-hand boats; keeping boats at outposts.
+- Phase 5: the dinghy and the flats skiff; the sloop, cutter and schooner finished to one standard, each tuned at the
+  helm; the three-master resized to a classic 48 ft with a gaff rig; slots and moving parts between boats; upgrade
+  tiers (basic, good, best) for the 15 current upgrades; walk-in cabins with the living and cooking rooms; light
+  damage and repair kits; owning several boats; first customising (hull paint per band, varnish or paint, sail cloth
+  and colour, rope colours).
+- Phase 6: the pearl lugger, the fishing smack and the catamaran; deck customising (teak, painted or bare, rail
+  style, fittings, hatches, awnings), lights (lantern style, deck string lights, cabin glow) and furnishing the
+  cabins; the boathouse dry dock.
+- Phase 7: the racing yacht, the junk-rigged trader and the expedition ketch with their work rooms (cargo hatch and
+  derrick, lab bench, chart table); rare parts from wrecks, contests and reputation; second-hand boats; keeping boats
+  at outposts.
+- Phase 8: the finishing pass: carving, gold leaf and scrollwork, nameboards and lettering, sail emblems and numbers,
+  signal flags and island burgees, the ship's bell, wheel and tiller styles, the pet's bed; every option checked on
+  every boat it fits; all 12 boats compared side by side and brought up to the best one.
+- After Phase 8: more boats from the candidates in section 1b, one at a time.
 
 ## Open questions for later
 - Exact prices, speeds and slot counts are tuned in play.

@@ -123,7 +123,12 @@ water rushing past louder with speed, slaps on the hull, creaks under load. The 
 sail must feel the same as now (checked with tests/ship/trace.mjs); everything new is tuned in rough water and at
 speed, A/B tested numerically, every boat size checked, and kept inside the performance budget.
 
-Boats and upgrades (player's ask, design in docs/BOATS.md): slots per boat and parts you can move between boats; walk-in cabins with bunks, captain's cabin, galley, grill, smoker, ice room and livewell tanks; light damage and repair kits; the dinghy and the flats skiff; the three-master resized to a classic 48 ft; buy any boat any time and own several.
+Boats and upgrades (player's ask, design in docs/BOATS.md; the player wants 10 to 12 high-quality boats, if not more,
+with lots of upgrades and customising): the dinghy and the flats skiff; the sloop, cutter and schooner finished to one
+standard and each tuned at the helm; the three-master resized to a classic 48 ft with a gaff rig; slots per boat and
+parts you can move between boats; upgrade tiers (basic, good, best) for every part; walk-in cabins with bunks,
+captain's cabin, galley, grill, smoker, ice room and livewell tanks; light damage and repair kits; buy any boat any
+time and own several; first customising (hull paint per band, varnish, sail cloth and colour, rope colours).
 
 Natural animal movement (player's ask), for every fish and creature: bodies that bend and flex as they swim instead of
 sliding as rigid shapes (spine waves sized to each body plan, tail beats that speed up with speed, bursts and glides,
@@ -139,6 +144,8 @@ player aboard or at home, with an option for music on or off. Open: the player's
 
 ## Phase 6: home and life at sea (Demo 6)
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
+Fleet (docs/BOATS.md): the pearl lugger, the fishing smack and the catamaran; deck customising (teak or painted,
+rails, fittings, awnings), boat lights (lantern style, string lights, cabin glow) and furnishing the cabins.
 Progression map and economy (player's pick): write down what a player does, owns and earns at hour 1, 5, 20 and 50
 (docs/PROGRESSION.md), set prices, earnings and rewards to match, and tune them at every demo with the test coins off.
 Travel tools (player's pick): sleep aboard to skip time; sail on autopilot with the wind vane while you fish; hire a
@@ -198,11 +205,14 @@ capital, which opens as a region in the huge world.
 Co-op trading and gifting (player's pick): trade catches and items, gift boat parts, run a shared stall.
 
 Prices that differ by island and change with supply; trade runs and island requests; the trading sails become real
-traders (player's note: up close today they are grey placeholder shapes, a box hull and two flat sails in one colour, unlit at night, not riding the waves; give them real hulls and rigs from the ship builder with a cheap far version, running lights and lit cabins at night, motion on the waves, wakes, steering clear of you, and the option to hail them, trade and take jobs); more boat types from docs/BOATS.md (catamaran, junk-rigged trader, fishing smack, racing yacht, expedition ketch) and their work rooms; crew stations per mast; a light story tying the lost
+traders (player's note: up close today they are grey placeholder shapes, a box hull and two flat sails in one colour, unlit at night, not riding the waves; give them real hulls and rigs from the ship builder with a cheap far version, running lights and lit cabins at night, motion on the waves, wakes, steering clear of you, and the option to hail them, trade and take jobs); the racing yacht, the junk-rigged trader and the expedition ketch from docs/BOATS.md with their work rooms; rare parts from wrecks, contests and reputation; second-hand boats; crew stations per mast; a light story tying the lost
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
 
 ## Phase 8: the home sea complete (Demo 8)
 Everything in the current 16 km sea finished to the AA standard before the world grows.
+Fleet finishing pass (docs/BOATS.md): carving, gold leaf, nameboards, sail emblems, signal flags and island burgees,
+bell, wheel and tiller styles; every option checked on every boat; all 12 boats brought up to the best one. More
+boats after that, one at a time, only if each meets the same bar.
 Seasons (player's pick): a year of in-game seasons with whale and turtle migrations, spawning runs, a storm season,
 town festivals, and fish that follow the water temperature. Friendly competition in co-op: contests, races and catch
 boards between friends.
