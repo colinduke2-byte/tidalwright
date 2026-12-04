@@ -232,6 +232,13 @@ const compass = createCompass({ camera, boat, player, ocean, state, map,
 // ---- co-op (Phase 2): net finds a transport (artifact room, or ?net=local in tests); solo when there is none
 const net = await createNet({ state });
 const lobby = createLobbyUI({ net, state, menu });
+// Demo testing: a pause-menu button that adds coins so the player can try boats and upgrades. Remove before release.
+menu.extras.push({
+  label: 'Add 100,000 test coins',
+  get sub() { return `For testing the demo. You have ${Math.round(state.g.money).toLocaleString('en-US')} coins.`; },
+  run: () => { state.addMoney(100000); state.save(); menu.refresh(); },
+});
+menu.refresh();
 const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
 const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => net.myPal || 'islander' });
 // K: boat tiers and upgrades. After crew.js: it wraps boat.update. Keys: G next sail group (helm), V wind vane, B flare, Z sleep aboard.
