@@ -37,7 +37,7 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
   const ctx = cv.getContext('2d');
   let u = 1, dpr = 1, lastW = -1, lastDpr = -1;
   const _d = new THREE.Vector3();
-  let view = 0, off = true;
+  let view = 0, off = true, blind = false;
   const debug = { heading: 0, boatBearing: 0, hidden: true, waypoint: null, markers: [], wind: { toward: 0, from: 0, kn: 0 }, redraws: 0 };
 
   function layout() {
@@ -170,10 +170,13 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
     root, debug,
     /** Extra bearings from other modules: fn(me) -> [{ id, name, x, z, color?, range? }]. Returns a remover. */
     addMarkers(fn) { extraFns.push(fn); last.k = -1; return () => { const i = extraFns.indexOf(fn); if (i >= 0) extraFns.splice(i, 1); last.k = -1; }; },
+    /** Star voyage hook (starvoyage.js): true hides the whole strip (heading, islands, waypoint, wind) until false. */
+    setBlind(on) { blind = !!on; },
+    get blind() { return blind; },
     /** Bearing of the camera in degrees (0 north), for tests. */
     get heading() { return view; },
     update(dt) {
-      const off2 = hidden() || !!(state && state.paused) || !!(map && map.isOpen);
+      const off2 = blind || hidden() || !!(state && state.paused) || !!(map && map.isOpen);
       if (off2 !== off) { off = off2; root.classList.toggle('off', off); }
       debug.hidden = off;
       if (off) return;

@@ -354,13 +354,14 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     if (ns === goal.s) goal = null;
   }
   const me = () => (player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position);
-  function centreOnMe() { goal = null; view.cx = me().x; view.cz = me().z; clampView(); }
+  let blind = false;   // star voyage (starvoyage.js): no marker for you, your boat or the waypoint, no trail, no centring on you
+  function centreOnMe() { if (blind) return; goal = null; view.cx = me().x; view.cz = me().z; clampView(); }
   function setView(cx, cz, s) { goal = null; view.cx = cx; view.cz = cz; view.s = s; clampView(); }
 
   // ---------- waypoint ----------
   let waypoint = null;
   const readWaypoint = () => { const w = state.g && state.g.waypoint; waypoint = w && Number.isFinite(w.x) && Number.isFinite(w.z) ? { x: w.x, z: w.z } : null; };
-  function setWaypoint(x, z) { waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; state.g.waypoint = { x: waypoint.x, z: waypoint.z }; }
+  function setWaypoint(x, z) { if (blind) return; waypoint = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; state.g.waypoint = { x: waypoint.x, z: waypoint.z }; }
   function clearWaypoint() { waypoint = null; state.g.waypoint = null; }
 
   // ---------- discovery and saving ----------
@@ -618,7 +619,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
 
     // friends in a co-op game
     const peers = net && net.peers ? net.peers() : null;
-    if (peers) for (const pe of peers) {
+    if (peers && !blind) for (const pe of peers) {   // (not on a night voyage by the stars: a crew-mate aboard would mark your own position)
       if (!pe || pe.isMe) continue;
       const pl = (pe.p && pe.p.pl) || (pe.presence && pe.presence.pl) || pe.pl; if (!pl) continue;
       const x = Number(pl.x), z = Number(pl.z); if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
@@ -630,13 +631,14 @@ export function createMap({ world, state, boat, player, market, net, camera, can
 
     // waypoint and a faint line from you to it
     const m = me(), mx = toX(m.x), my = toY(m.z);
-    if (waypoint) {
+    if (waypoint && !blind) {
       const wx = toX(waypoint.x), wy = toY(waypoint.z), dist = Math.hypot(waypoint.x - m.x, waypoint.z - m.z);
       ctx.setLineDash([3, 7]); ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,142,114,0.6)'; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(wx, wy); ctx.stroke(); ctx.setLineDash([]);
       flag(wx, wy); label(`Waypoint · ${fmtDist(dist)} · ${bearingText(bearingDeg(m.x, m.z, waypoint.x, waypoint.z))}`, wx + 17 * k, wy - 11 * k, '#ffd3c6', 'left', 0, 1);
     }
     // boat, then you
     const aboard = player.mode === 'helm' || player.mode === 'crew';
+    if (!blind) {
     if (!aboard) {
       const bx = toX(boat.position.x), by = toY(boat.position.z);
       boatAt(bx, by, boat.heading, '#fff2d0'); label('Your boat', bx, by, INK, 'center', -15, 2);
@@ -645,6 +647,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     ctx.beginPath(); ctx.arc(mx, my, (13 + 4 * pulse) * k, 0, TAU); ctx.strokeStyle = `rgba(255,210,122,${(0.55 - 0.4 * pulse).toFixed(2)})`; ctx.lineWidth = 2; ctx.stroke();
     if (aboard) { boatAt(mx, my, boat.heading, ACCENT); label('You, aboard', mx, my, ACCENT, 'center', -17, 0); }
     else { arrowAt(mx, my, player.facing || 0, 10, ACCENT); label('You', mx, my, ACCENT, 'center', -15, 0); }
+    }
     flushLabels();
 
     // scale bar (DOM, only when the zoom changed)
@@ -727,14 +730,14 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   // ---------- public ----------
   let revealT = 0, hidden = false, wpRd = -1, wpLabel = '', statT = 0, scanT = 0;
   const pct = () => Math.max(grid.count ? 1 : 0, Math.round(grid.count / (NC * NC) * 100));
-  function updateStat() { statEl.textContent = `${pct()}% explored · ${found.size} of ${ISLANDS.length} islands found`; }
+  function updateStat() { statEl.textContent = blind ? 'Night voyage: your position is not shown. Steer by the stars.' : `${pct()}% explored · ${found.size} of ${ISLANDS.length} islands found`; }
   const api = {
     get isOpen() { return isOpen; },
     open() {
       if (isOpen || state.paused || !canOpen()) return false;
       resize(); isOpen = true; root.classList.add('on'); openBtn.style.display = 'none'; hidden = true;
       if (view.s === 1) view.s = clamp(H / 4200, minScale(), maxScale());      // first time: about 4 km tall, centred on you
-      lastScale = 0; centreOnMe(); revealNow(); mark(); updateStat(); grid.dirty = true; fog.at = -1;
+      lastScale = 0; if (blind) fitWorld(); else { centreOnMe(); revealNow(); } mark(); updateStat(); grid.dirty = true; fog.at = -1;
       if (onOpen) onOpen(); draw(); return true;
     },
     close() {
@@ -746,7 +749,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       if (!state.paused) {
         revealT -= dt; scanT -= dt;
         let changed = false;
-        if (revealT <= 0) { revealT = 0.4; changed = revealNow() > 0; }
+        if (revealT <= 0) { revealT = 0.4; changed = blind ? false : revealNow() > 0; }
         if (scanT <= 0) { scanT = 0.5; if (time > 2) scan(); }
         if (changed || dirtySave) mark();
         toastT -= dt;
@@ -758,7 +761,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       if (isOpen && state.paused) api.close();
       // hide the touch button on the title screen and in menus
       const wantHidden = isOpen || state.paused; if (wantHidden !== hidden) { hidden = wantHidden; openBtn.style.display = wantHidden ? 'none' : ''; }
-      if (waypoint && camera && !isOpen) {
+      if (waypoint && camera && !isOpen && !blind) {
         const d = Math.hypot(waypoint.x - me().x, waypoint.z - me().z);
         _w.set(waypoint.x, 0, waypoint.z);
         const rd = Math.round(d); if (rd !== wpRd) { wpRd = rd; wpLabel = `Waypoint · ${fmtDist(d)}`; }
@@ -779,6 +782,9 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     get ready() { return queue.length === 0 && [...recs.values()].every((r) => r.mode === 'ready' || r.mode === 'fallback'); },
     get waypoint() { return waypoint ? { ...waypoint } : null; },
     setWaypoint, clearWaypoint, setView, centreOnMe,
+    /** Star voyage hook (starvoyage.js): true hides you, your boat and the waypoint (and the edge marker), stops the explored trail and ignores new waypoints; false brings them back. The saved waypoint is kept. */
+    setBlind(on) { blind = !!on; if (isOpen) { if (blind) fitWorld(); updateStat(); } },
+    get blind() { return blind; },
     get bounds() { return { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF }; },
     get features() { return { islands: ISLANDS, places: placesList, bounds: api.bounds }; },
     exploredAt: (x, z) => grid.has(x, z),

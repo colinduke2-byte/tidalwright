@@ -2,6 +2,7 @@
 // createInventoryUI({ state, player, boat, log }) -> { update(dt), open(), close(), isOpen }
 // The game keeps running while the panel is open. WASD and Shift still reach the game, so you can walk with it open.
 // Keys the panel uses (arrows, Enter, Space, Delete, 1, 2, E) are kept from the game while focus is inside it.
+import { UI, UI_VARS } from './ui-style.js';
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 
 const CSS = `
@@ -27,45 +28,55 @@ const CSS = `
   background: rgba(8, 30, 46, 0.86); color: #eaf7ff; padding: 8px 14px; border-radius: 10px; font-size: 13px; text-align: center;
   opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; max-width: calc(100vw - 64px); z-index: 20; }
 .inv-note.show { opacity: 1; transform: translate(-50%, 0); }
-.inv-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 32px));
-  max-height: min(520px, calc(100vh - 32px)); display: none; flex-direction: column; background: rgba(8, 30, 46, 0.9); color: #eaf7ff;
-  border-radius: 10px; font-size: 13px; backdrop-filter: blur(6px); box-shadow: 0 8px 30px rgba(0,0,0,0.35); z-index: 15;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.inv-panel { ${UI_VARS} position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(560px, calc(100vw - 32px));
+  max-height: min(520px, calc(100vh - 32px)); max-height: min(520px, calc(100dvh - 32px)); display: none; flex-direction: column; background: var(--ui-panel-menu); color: var(--ui-ink);
+  border-radius: var(--ui-radius); font: ${UI.fontSizeMenu}px/${UI.lineHeight} ${UI.fontFamily}; backdrop-filter: blur(${UI.blur}px); box-shadow: 0 8px 30px rgba(0,0,0,0.35); z-index: 62; }
+.inv-panel *, .inv-panel *::before { box-sizing: border-box; }
 .inv-panel.open { display: flex; }
-.inv-head { display: flex; align-items: center; gap: 4px; padding: 10px 12px 0; }
-.inv-tab { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 7px; color: #a9cbe0; }
-.inv-tab:hover { background: rgba(255,255,255,0.08); }
-.inv-tab.on { background: rgba(255, 210, 122, 0.22); color: #eaf7ff; }
-.inv-tab:focus-visible, .inv-btn:focus-visible, .inv-x:focus-visible { outline: 2px solid #ffd27a; outline-offset: 1px; }
-.inv-x { all: unset; cursor: pointer; margin-left: auto; padding: 4px 9px; border-radius: 7px; color: #a9cbe0; font-size: 16px; }
-.inv-x:hover { background: rgba(255,255,255,0.08); color: #eaf7ff; }
-.inv-sum { padding: 8px 14px 6px; color: #a9cbe0; font-size: 12.5px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-.inv-sum b { color: #eaf7ff; font-weight: 600; }
-.inv-list { overflow-y: auto; padding: 0 8px 8px; flex: 1; min-height: 60px; }
+.inv-panel :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.inv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: ${UI.padY}px ${UI.padX}px 0; }
+.inv-tab { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 12px; border-radius: var(--ui-radius-s); color: var(--ui-quiet); white-space: nowrap; }
+.inv-tab:hover { background: var(--ui-fill); color: var(--ui-ink); }
+.inv-tab.on { background: var(--ui-on); color: var(--ui-ink); box-shadow: inset 0 0 0 1px var(--ui-on-line); }
+.inv-tab:focus-visible, .inv-btn:focus-visible, .inv-x:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.inv-x { all: unset; box-sizing: border-box; cursor: pointer; margin-left: auto; padding: 4px 10px; border-radius: var(--ui-radius-s); color: var(--ui-quiet); font-size: ${UI.fontSizeStrong + 1}px; line-height: 1.3; }
+.inv-x:hover { background: var(--ui-fill-hover); color: var(--ui-ink); }
+.inv-sum { padding: ${UI.padY}px ${UI.padX + 2}px 6px; color: var(--ui-quiet); display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.inv-sum b { color: var(--ui-ink); font-weight: 600; }
+.inv-sum kbd, .inv-foot kbd { background: var(--ui-fill-hover); color: var(--ui-ink); border-radius: 4px; padding: 0 4px; font: inherit; }
+.inv-list { overflow-y: auto; overflow-x: hidden; padding: 0 8px 8px; flex: 1; min-height: 60px; }
 .inv-row { display: grid; grid-template-columns: 22px minmax(90px, 1fr) 54px 56px 54px auto; align-items: center; gap: 8px; padding: 5px 6px;
-  border-radius: 7px; outline: none; }
-.inv-row:hover, .inv-row:focus { background: rgba(255,255,255,0.08); }
-.inv-row:focus-visible { outline: 2px solid #ffd27a; outline-offset: -2px; }
+  border-radius: var(--ui-radius-s); outline: none; }
+.inv-row:hover, .inv-row:focus { background: var(--ui-fill); }
+.inv-row:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .inv-row .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.inv-row .v { color: #a9cbe0; text-align: right; white-space: nowrap; }
+.inv-row .v { color: var(--ui-quiet); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inv-row .ic { text-align: center; font-size: 14px; }
 .inv-fresh { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.16); overflow: hidden; }
 .inv-fresh i { display: block; height: 100%; border-radius: 3px; }
 .inv-acts { display: flex; gap: 4px; justify-content: flex-end; }
-.inv-btn { all: unset; cursor: pointer; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.1); color: #eaf7ff; font-size: 12px; white-space: nowrap; }
-.inv-btn:hover { background: rgba(255,255,255,0.2); }
+.inv-btn { all: unset; box-sizing: border-box; cursor: pointer; padding: 4px 10px; border-radius: var(--ui-radius-s); background: var(--ui-fill-hover); color: var(--ui-ink); font-size: ${UI.fontSizeMenu - 1}px; line-height: 1.3; white-space: nowrap; }
+.inv-btn:hover { background: rgba(255,255,255,0.24); }
 .inv-btn.warn { background: rgba(255, 123, 107, 0.3); }
 .inv-btn.warn:hover { background: rgba(255, 123, 107, 0.5); }
 .inv-btn[disabled] { opacity: 0.4; cursor: default; }
-.inv-empty { padding: 18px 14px; color: #a9cbe0; text-align: center; }
-.inv-why { margin: 6px 14px 14px; padding: 10px 12px; border-radius: 8px; background: rgba(255, 210, 122, 0.12); color: #ffd27a; }
-.inv-foot { padding: 7px 14px 10px; color: #a9cbe0; font-size: 11.5px; border-top: 1px solid rgba(255,255,255,0.08); }
-.inv-foot kbd { background: rgba(255,255,255,0.12); color: #eaf7ff; border-radius: 4px; padding: 0 4px; font: inherit; }
-.inv-lrow { display: grid; grid-template-columns: minmax(100px, 1fr) 70px 90px; gap: 8px; padding: 5px 10px; border-radius: 7px; }
+.inv-empty { padding: 18px 14px; color: var(--ui-quiet); text-align: center; }
+.inv-why { margin: 6px ${UI.padX + 2}px 14px; padding: ${UI.padY}px ${UI.padX}px; border-radius: var(--ui-radius-s); background: rgba(255, 210, 122, 0.12); color: var(--ui-accent); }
+.inv-foot { padding: 8px ${UI.padX + 2}px ${UI.padY}px; color: var(--ui-quiet); font-size: ${UI.fontSizeSmall}px; border-top: 1px solid var(--ui-line); }
+.inv-lrow { display: grid; grid-template-columns: minmax(0, 1fr) 80px 90px; gap: 8px; padding: 5px 10px; border-radius: var(--ui-radius-s); }
+.inv-lrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-lrow:nth-child(odd) { background: rgba(255,255,255,0.04); }
-.inv-lrow.h { color: #a9cbe0; font-size: 11.5px; background: none; }
-.inv-lrow .v { text-align: right; color: #a9cbe0; }
-@media (max-width: 520px) { .inv-row { grid-template-columns: 20px 1fr 48px 50px auto; } .inv-row .inv-fresh { display: none; } }
+.inv-lrow.h { color: var(--ui-quiet); font-size: ${UI.fontSizeSmall}px; background: none; }
+.inv-lrow .v { text-align: right; color: var(--ui-quiet); }
+@media (max-width: 520px) {
+  .inv-panel { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
+  .inv-row { grid-template-columns: 22px minmax(0, 1fr) auto auto; row-gap: 4px; padding: 7px 6px; }
+  .inv-row > :nth-child(3) { grid-column: 3; } .inv-row > :nth-child(4) { grid-column: 4; min-width: 52px; }
+  .inv-row .inv-fresh { grid-column: 2; grid-row: 2; }
+  .inv-row .inv-acts { grid-column: 3 / 5; grid-row: 2; }
+  .inv-btn, .inv-x, .inv-tab { min-height: 34px; display: inline-flex; align-items: center; }
+  .inv-lrow { grid-template-columns: minmax(0, 1fr) 64px 72px; }
+}
 `;
 
 const HOLD_REACH = 6;                 // metres from the boat within which the hold can be used

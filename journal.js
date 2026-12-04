@@ -21,10 +21,12 @@
 import * as SL from './sealife.js';
 import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
+import { legalCm } from './catch.js';
 import { SHARED } from './shared.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
 import * as THREE from 'three';
+import { UI, UI_VARS } from './ui-style.js';
 
 const ZONE_KINDS = [
   ['reef', 'Reef'], ['kelp', 'Kelp forest'], ['wreck', 'Wreck field'], ['flats', 'Seagrass flats'], ['open', 'Open ocean'], ['deep', 'Deep water'],
@@ -267,75 +269,74 @@ export function tintHat(rig, hat) {
 // ---------------------------------------------------------------------------------------------
 const CSS = `
 .twj, .twj * { box-sizing: border-box; }
-.twj { --u: clamp(14px, calc(0.35vw + 0.35vh + 9px), 36px); position: fixed; inset: 0; z-index: 45; display: none; color: #eaf7ff;
-  font: 400 var(--u)/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.twj { ${UI_VARS} --u: clamp(${UI.fontSizeMenu}px, min(0.98vw, 1.74vh), 30px); position: fixed; inset: 0; z-index: 65; display: none; color: var(--ui-ink);
+  font: 400 var(--u)/${UI.lineHeight} ${UI.fontFamily}; }
 .twj.on { display: block; animation: twjIn .2s ease-out; }
 @keyframes twjIn { from { opacity: 0; } to { opacity: 1; } }
 .twj-bg { position: absolute; inset: 0; background: rgba(4,16,26,0.8); backdrop-filter: blur(3px); }
 .twj-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; display: flex;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-.twj-col { margin: 0 auto; width: min(60em, 100%); display: flex; flex-direction: column; gap: .7em; }
-.twj-bar { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; background: rgba(8,30,46,0.86); border-radius: 10px; padding: .6em .7em .6em 1em; }
-.twj-bar h1 { margin: 0; font-size: 1.5em; font-weight: 500; letter-spacing: .02em; }
-.twj-bar p { margin: .1em 0 0; color: #a9cbe0; font-size: .88em; }
-.twj-x { margin-left: auto; appearance: none; border: 0; border-radius: 8px; padding: .45em 1em; background: rgba(255,255,255,0.1); color: #eaf7ff; font: inherit; cursor: pointer; }
-.twj-x:hover { background: rgba(255,255,255,0.2); }
-.twj-tabs { display: flex; gap: .35em; flex-wrap: wrap; }
-.twj-tab { appearance: none; border: 0; border-radius: 8px; padding: .45em 1em; background: rgba(8,30,46,0.82); color: #a9cbe0; font: inherit; cursor: pointer; }
+.twj-col { margin: 0 auto; width: min(64em, 100%); display: flex; flex-direction: column; gap: .62em; }
+.twj-bar { display: flex; align-items: center; gap: 1em; flex-wrap: nowrap; background: var(--ui-panel-menu); border-radius: var(--ui-radius); padding: ${UI.padY}px ${UI.padX}px; }
+.twj-bar > div { min-width: 0; }
+.twj-bar h1 { margin: 0; font-size: 1.4em; font-weight: 600; line-height: 1.25; }
+.twj-bar p { margin: .1em 0 0; color: var(--ui-quiet); font-size: .9em; }
+.twj-x { margin-left: auto; flex: none; appearance: none; border: 0; border-radius: var(--ui-radius-s); padding: .4em 1em; min-height: 2.3em; background: var(--ui-fill); color: var(--ui-ink); font: inherit; cursor: pointer; }
+.twj-x:hover { background: var(--ui-fill-hover); }
+.twj-tabs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--ui-panel); backdrop-filter: blur(${UI.blur}px); border-radius: var(--ui-radius); padding: 4px; }
+.twj-tab { appearance: none; border: 0; border-radius: var(--ui-radius-s); padding: .4em .9em; min-height: 2.3em; background: transparent; color: var(--ui-quiet); font: inherit; cursor: pointer; white-space: nowrap; }
 .twj-tab small { margin-left: .5em; font-size: .8em; opacity: .85; font-variant-numeric: tabular-nums; }
-.twj-tab:hover { background: rgba(20,52,74,0.9); color: #eaf7ff; }
-.twj-tab.on { background: #ffd27a; color: #10293a; font-weight: 600; }
-.twj-tab:focus-visible, .twj-x:focus-visible, .twj-hat:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
-.twj-tab.on:focus-visible { outline-color: #fff; }
-.twj-page { background: rgba(8,30,46,0.86); border-radius: 10px; padding: .8em 1em 1em; }
-.twj-page h2 { margin: .7em 0 .45em; font-size: 1em; font-weight: 600; color: #ffd27a; }
+.twj-tab:hover { background: var(--ui-fill); color: var(--ui-ink); }
+.twj-tab.on { background: var(--ui-on); color: var(--ui-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ui-on-line); }
+.twj :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.twj-page { background: var(--ui-panel-menu); border-radius: var(--ui-radius); padding: ${UI.padY + 2}px ${UI.padX + 2}px ${UI.padX + 2}px; min-width: 0; overflow-wrap: break-word; }
+.twj-page h2 { margin: .9em 0 .45em; font-size: 1.1em; font-weight: 600; color: var(--ui-accent); }
 .twj-page h2:first-child { margin-top: 0; }
-.twj-page h2 span { color: #a9cbe0; font-weight: 400; font-size: .85em; margin-left: .5em; font-variant-numeric: tabular-nums; }
+.twj-page h2 span { color: var(--ui-quiet); font-weight: 400; font-size: .85em; margin-left: .5em; font-variant-numeric: tabular-nums; }
 .twj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5em), 1fr)); gap: .55em; }
-.twj-card { background: rgba(255,255,255,0.05); border-radius: 8px; padding: .5em .6em .55em; min-width: 0; }
+.twj-card { background: rgba(255,255,255,0.05); border-radius: var(--ui-radius-s); padding: .5em .6em .55em; min-width: 0; }
 .twj-card.new { box-shadow: inset 0 0 0 2px rgba(255,210,122,0.6); }
 .twj-card svg { display: block; width: 100%; height: 3.4em; color: #04131d; }
 .twj-card.unk svg { color: #0c2738; filter: drop-shadow(0 0 1px rgba(169,203,224,0.35)); }
 .twj-card b { display: block; font-weight: 600; font-size: .92em; margin-top: .25em; overflow-wrap: anywhere; }
-.twj-card.unk b { color: #a9cbe0; font-weight: 500; }
-.twj-card span { display: block; color: #a9cbe0; font-size: .78em; line-height: 1.35; margin-top: .1em; }
+.twj-card.unk b { color: var(--ui-quiet); font-weight: 500; }
+.twj-card span { display: block; color: var(--ui-quiet); font-size: .78em; line-height: 1.35; margin-top: .1em; }
 .twj-grid.big { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr)); }
 .twj-grid.big .twj-card svg { height: 4.6em; }
 .twj-glyph { height: 3.4em; display: grid; place-items: center; }
 .twj-glyph svg { width: 70%; height: 100%; }
 .twj-sets { display: grid; gap: .45em; }
-.twj-set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2em 1em; align-items: center; background: rgba(255,255,255,0.05); border-radius: 8px; padding: .55em .8em; }
+.twj-set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2em 1em; align-items: center; background: rgba(255,255,255,0.05); border-radius: var(--ui-radius-s); padding: .55em .8em; }
 .twj-set b { font-weight: 600; }
-.twj-set .d { color: #a9cbe0; font-size: .82em; }
-.twj-set .rw { text-align: right; font-size: .85em; color: #ffd27a; white-space: nowrap; }
+.twj-set .d { color: var(--ui-quiet); font-size: .82em; }
+.twj-set .rw { text-align: right; font-size: .85em; color: var(--ui-accent); white-space: nowrap; }
 .twj-set.done .rw { color: #8fe3b0; }
 .twj-bar2 { grid-column: 1 / -1; height: .4em; border-radius: .2em; background: rgba(255,255,255,0.12); overflow: hidden; }
-.twj-bar2 i { display: block; height: 100%; background: #ffd27a; border-radius: .2em; }
+.twj-bar2 i { display: block; height: 100%; background: var(--ui-accent); border-radius: .2em; }
 .twj-set.done .twj-bar2 i { background: #8fe3b0; }
 .twj-hats { display: flex; gap: .45em; flex-wrap: wrap; }
-.twj-hat { appearance: none; border: 0; border-radius: 8px; padding: .4em .8em .4em .5em; background: rgba(255,255,255,0.08); color: #eaf7ff; font: inherit; font-size: .9em; cursor: pointer; display: flex; align-items: center; gap: .5em; }
+.twj-hat { appearance: none; border: 0; border-radius: var(--ui-radius-s); padding: .4em .8em .4em .5em; background: rgba(255,255,255,0.08); color: var(--ui-ink); font: inherit; font-size: .9em; cursor: pointer; display: flex; align-items: center; gap: .5em; }
 .twj-hat i { width: 1.2em; height: 1.2em; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25); }
-.twj-hat.on { box-shadow: inset 0 0 0 2px #ffd27a; }
+.twj-hat.on { box-shadow: inset 0 0 0 2px var(--ui-accent); }
 .twj-hat[disabled] { opacity: .45; cursor: default; }
-.twj-foot { margin: 0; text-align: center; color: #eaf7ff; opacity: .8; font-size: .85em; }
+.twj-foot { margin: 0; text-align: center; color: var(--ui-ink); opacity: .8; font-size: .85em; }
 .twj kbd { display: inline-block; background: rgba(255,255,255,0.13); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 .45em; font: inherit; font-size: .9em; }
 .twj-toast { position: fixed; left: max(16px, env(safe-area-inset-left)); top: calc(max(16px, env(safe-area-inset-top)) + 150px); z-index: 30; max-width: min(24em, calc(100vw - 32px));
-  padding: .5em .9em; border-radius: 10px; background: rgba(8,30,46,0.84); color: #eaf7ff; pointer-events: none; opacity: 0; transform: translateX(-6px);
-  transition: opacity .25s, transform .25s; font: 400 clamp(13px, calc(0.2vw + 0.2vh + 10.5px), 22px)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  padding: .5em .9em; border-radius: ${UI.radius}px; background: ${UI.panel}; color: ${UI.ink}; pointer-events: none; opacity: 0; transform: translateX(-6px);
+  transition: opacity .25s, transform .25s; font: 400 ${UI.fontSize}px/${UI.lineHeight} ${UI.fontFamily}; }
 .twj-toast.on { opacity: 1; transform: none; }
-.twj-toast b { color: #ffd27a; font-weight: 600; }
+.twj-toast b { color: ${UI.accent}; font-weight: 600; }
 
 .twj [hidden] { display: none !important; }
 .twj-tools { display: grid; grid-template-columns: minmax(10em, 1.5fr) repeat(4, minmax(7em, 1fr)) auto; gap: .45em; margin-bottom: .6em; align-items: stretch; }
-.twj-tools input, .twj-tools select, .twj-tools button { min-width: 0; min-height: 2.4em; appearance: none; border: 0; border-radius: 8px; padding: .4em .7em; background: rgba(255,255,255,0.09); color: #eaf7ff; font: inherit; font-size: .92em; }
+.twj-tools input, .twj-tools select, .twj-tools button { min-width: 0; min-height: 2.4em; appearance: none; border: 0; border-radius: var(--ui-radius-s); padding: .4em .7em; background: var(--ui-fill); color: var(--ui-ink); font: inherit; font-size: .92em; }
 .twj-tools select { cursor: pointer; padding-right: 1.6em; background-image: linear-gradient(45deg, transparent 50%, #a9cbe0 50%), linear-gradient(135deg, #a9cbe0 50%, transparent 50%); background-position: calc(100% - 1em) 55%, calc(100% - .65em) 55%; background-size: .4em .4em, .4em .4em; background-repeat: no-repeat; }
-.twj-tools select option { background: #0c2738; color: #eaf7ff; }
-.twj-tools input::placeholder { color: #a9cbe0; opacity: .8; }
+.twj-tools select option { background: #0c2738; color: var(--ui-ink); }
+.twj-tools input::placeholder { color: var(--ui-quiet); opacity: .8; }
 .twj-tools button { cursor: pointer; }
 .twj-tools button:hover, .twj-tools select:hover { background: rgba(255,255,255,0.16); }
-.twj-tools input:focus-visible, .twj-tools select:focus-visible, .twj-tools button:focus-visible, .twj-sp:focus-visible, .twj-back:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
-.twj-count { grid-column: 1 / -1; color: #a9cbe0; font-size: .85em; font-variant-numeric: tabular-nums; }
-.twj-count b { color: #eaf7ff; font-weight: 600; }
+.twj-count { grid-column: 1 / -1; color: var(--ui-quiet); font-size: .85em; font-variant-numeric: tabular-nums; }
+.twj-count b { color: var(--ui-ink); font-weight: 600; }
 .twj-sp { appearance: none; border: 0; display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; position: relative; content-visibility: auto; contain-intrinsic-size: auto 9em; }
 .twj-sp:hover { background: rgba(255,255,255,0.1); }
 .twj-sp .pt { display: block; aspect-ratio: 2 / 1; width: 100%; position: relative; }
@@ -344,31 +345,32 @@ const CSS = `
 .twj-sp i.rar { position: absolute; top: .35em; right: .4em; }
 .twj-grid.sp { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr)); }
 .twj-rar { display: inline-block; font-style: normal; font-size: .72em; line-height: 1.5; padding: 0 .55em; border-radius: 1em; background: rgba(8,30,46,0.7); border: 1px solid currentColor; white-space: nowrap; font-weight: 600; letter-spacing: .01em; }
-.twj-rar.common { color: #b9d4e6; } .twj-rar.uncommon { color: #8fe3b0; } .twj-rar.rare { color: #8cc4ff; } .twj-rar.legendary { color: #ffd27a; background: rgba(60,40,6,0.75); }
-.twj-rar.prot { color: #f0b8a8; } .twj-rar.got { color: #8fe3b0; border-color: transparent; background: rgba(143,227,176,0.14); } .twj-rar.saw { color: #ffd27a; border-color: transparent; background: rgba(255,210,122,0.14); } .twj-rar.nope { color: #a9cbe0; border-color: transparent; background: rgba(255,255,255,0.08); }
-.twj-empty { text-align: center; color: #a9cbe0; padding: 2em 0; }
-.twj-empty button { margin-left: .5em; appearance: none; border: 0; border-radius: 8px; padding: .4em 1em; background: rgba(255,255,255,0.12); color: #eaf7ff; font: inherit; cursor: pointer; }
+.twj-rar.common { color: #b9d4e6; } .twj-rar.uncommon { color: #8fe3b0; } .twj-rar.rare { color: #8cc4ff; } .twj-rar.legendary { color: var(--ui-accent); background: rgba(60,40,6,0.75); }
+.twj-rar.prot { color: #f0b8a8; } .twj-rar.got { color: #8fe3b0; border-color: transparent; background: rgba(143,227,176,0.14); } .twj-rar.saw { color: var(--ui-accent); border-color: transparent; background: rgba(255,210,122,0.14); } .twj-rar.nope { color: var(--ui-quiet); border-color: transparent; background: rgba(255,255,255,0.08); }
+.twj-empty { text-align: center; color: var(--ui-quiet); padding: 2em 0; }
+.twj-empty button { margin-left: .5em; appearance: none; border: 0; border-radius: var(--ui-radius-s); padding: .4em 1em; background: rgba(255,255,255,0.12); color: var(--ui-ink); font: inherit; cursor: pointer; }
 .twj-nav { display: flex; align-items: center; gap: .45em; margin-bottom: .7em; flex-wrap: wrap; }
-.twj-nav button { appearance: none; border: 0; border-radius: 8px; padding: .4em .9em; min-height: 2.4em; background: rgba(255,255,255,0.1); color: #eaf7ff; font: inherit; font-size: .92em; cursor: pointer; }
+.twj-nav button { appearance: none; border: 0; border-radius: var(--ui-radius-s); padding: .4em .9em; min-height: 2.4em; background: rgba(255,255,255,0.1); color: var(--ui-ink); font: inherit; font-size: .92em; cursor: pointer; }
 .twj-nav button:hover { background: rgba(255,255,255,0.2); }
-.twj-nav button:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
 .twj-nav button[disabled] { opacity: .4; cursor: default; }
-.twj-nav span { margin-left: auto; color: #a9cbe0; font-size: .85em; font-variant-numeric: tabular-nums; }
+.twj-nav span { margin-left: auto; color: var(--ui-quiet); font-size: .85em; font-variant-numeric: tabular-nums; }
 .twj-det { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1em 1.4em; align-items: start; }
-.twj-det .pic { border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, rgba(60,140,170,0.35), rgba(6,24,38,0.55) 75%); padding: .8em; aspect-ratio: 2 / 1; display: block; }
+.twj-det .pic { border-radius: var(--ui-radius); background: radial-gradient(ellipse at 50% 40%, rgba(60,140,170,0.35), rgba(6,24,38,0.55) 75%); padding: .8em; aspect-ratio: 2 / 1; display: block; }
 .twj-det .pic svg, .twj-det .pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .twj-det.unk .pic svg { color: #0a2232; filter: drop-shadow(0 0 1px rgba(169,203,224,0.5)); }
-.twj-det h2 { font-size: 1.55em; font-weight: 600; margin: 0 0 .25em; color: #eaf7ff; }
-.twj-det .lat { margin: .1em 0 .5em; font-style: italic; color: #a9cbe0; }
+.twj-det h2 { font-size: 1.55em; font-weight: 600; margin: 0 0 .25em; color: var(--ui-ink); }
+.twj-det .lat { margin: .1em 0 .5em; font-style: italic; color: var(--ui-quiet); }
 .twj-det .tags { display: flex; gap: .4em; flex-wrap: wrap; margin-bottom: .7em; }
 .twj-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3em 1em; margin: 0; }
-.twj-facts dt { color: #a9cbe0; font-size: .88em; }
+.twj-facts dt { color: var(--ui-quiet); font-size: .88em; }
 .twj-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .twj-det ul { margin: .8em 0 0; padding-left: 1.2em; } .twj-det li { margin: .25em 0; }
-.twj-note { margin: .8em 0 0; padding: .5em .8em; border-radius: 8px; background: rgba(240,184,168,0.12); color: #f6d3c8; font-size: .92em; }
-.twj-hint { margin: .8em 0 0; color: #a9cbe0; }
+.twj-note { margin: .8em 0 0; padding: .5em .8em; border-radius: var(--ui-radius-s); background: rgba(240,184,168,0.12); color: #f6d3c8; font-size: .92em; }
+.twj-hint { margin: .8em 0 0; color: var(--ui-quiet); }
 .twj-det .wide { grid-column: 1 / -1; }
-@media (max-width: 760px) { .twj-det { grid-template-columns: minmax(0, 1fr); } .twj-tools { grid-template-columns: 1fr 1fr; } .twj-tools input { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .twj-det { grid-template-columns: minmax(0, 1fr); } .twj-tools { grid-template-columns: 1fr 1fr; } .twj-tools input { grid-column: 1 / -1; }
+  .twj-tabs { gap: 2px; padding: 3px; } .twj-tab { padding: .35em .6em; min-height: 2.6em; } .twj-tab small { display: block; margin: 0; }
+  .twj-bar { padding: 8px 10px; } .twj-page { padding: 10px; } .twj-nav button, .twj-tools input, .twj-tools select, .twj-tools button { min-height: 2.7em; } }
 @media (prefers-reduced-motion: reduce) { .twj.on { animation: none; } .twj-toast { transition: none; } }
 `;
 
@@ -497,6 +499,8 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (g > a[3]) { a[3] = g; a[4] = Math.round((item.length || 0) * 100); a[5] = day | 0; }
     dirty = true;
   });
+  // a caught fish let go because it was under the fair size (catch.js): one more on that species' page
+  state.on('release', (item) => { if (item && spById.has(item.speciesId)) { const a = rec(item.speciesId); if ((a[6] | 0) < 9999) a[6] = (a[6] | 0) + 1; dirty = true; } });
   state.on('sighting', (id) => { if (!noteSpecies(id, 'seen')) bumpSeen(id); });
   state.on('encounter', (id) => {
     const e = J().e, first = !e[id]; e[id] = Math.min(999, (e[id] || 0) + 1);
@@ -753,6 +757,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       if (I.depth) rows.push(['Depth', depthText(I.depth)]);
       rows.push(['Size', sizeText(I.size)]);
       rows.push(['Your biggest', bw > 0 ? `${fmtKg(bw)}${a && a[4] ? `, ${a[4]} cm` : ''}${a && a[5] ? `, day ${a[5]}` : ''}` : 'Not caught yet']);
+      if (a && a[6] > 0) rows.push(['Let go', `${a[6]} undersize, under the fair size of ${legalCm(id)} cm. Good practice.`]);
       rows.push(['Times caught', String(nCaught)], ['Times seen', String(nSeen)], ['First seen', a && a[2] ? dayText(a[2]) : 'Before the journal kept dates']);
       rows.push(['Price', I.typicalPrice ? `About ${I.typicalPrice} coins for a typical fish of ${fmtKg(I.typicalKg)}` : I.prot ? 'Not for sale' : I.catchable ? 'Market price varies' : 'Cannot be caught']);
       h += `<dl class="twj-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
