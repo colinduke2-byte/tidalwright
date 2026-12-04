@@ -49,7 +49,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 | Lantern Cays lighthouse: find the missing parts, relight it, the beam guides boats at night | X | built: climbable tower, six parts hidden around the sea with rumours and map hints, two-flash beam seen 14 km off, reef lights and a safe lane; in Demo 4 |
 
 ## Phase 4 leftovers (carried forward)
-Wake and bow spray, rain rings on the water, the underside of the surface when diving (water); gaff rigs, a dinghy, crew
+Co-op sight of a friend's speargun (they show a pole spear today; needs the gear in the presence data). Wake and bow spray, rain rings on the water, the underside of the surface when diving (water); gaff rigs, a dinghy, crew
 stations per mast, per-sail sync in co-op (boats); co-op sight of spear guns, floats and stringers; releasing undersize
 fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand and tide pools that show at low tide;
 townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
@@ -109,6 +109,13 @@ player aboard or at home, with an option for music on or off. Open: the player's
 
 ## Phase 6: home and life at sea (Demo 6)
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
+Fishing as a highlight (player's direction): rework every fishing mechanic to the sailing standard: the cast (arc, wind,
+accuracy), lures and bait that swim and act like the real thing, bites and strikes that differ by species, hooking,
+a fight with runs, jumps, line tension and drag that feels like a real fish, landing with net or gaff, a rod and line
+that bend and sing, much better sound; plus fly fishing (wading the flats and river mouths with a fly line).
+Rescues (player's ask): ships in trouble (wrecked on reefs, sinking in storms, adrift) with people to rescue; rescued
+people can join your crew and come to live on your island, becoming the villagers. Named characters with their own
+stories. Character customisation, found and bought clothes and gear, and skills that grow with practice.
 
 Claim Driftwood Key and build on it: a house, smokehouse, workshop, boat shed, longer docks, gardens. Crafting: lures,
 nets, crab and lobster pots, spear tips, lift bags. Cooking: fish recipes that give breath, warmth or health. An aquarium
@@ -192,7 +199,6 @@ try any voyage; danger and supplies are the limit. Details in docs/VISION.md.
 - The cold north: fjords, icebergs, kelp, orcas, humpbacks and puffins, drysuit diving, northern lights.
 - The mangrove delta: a vast river delta, mangrove mazes, crocodiles, stilt villages, river trade.
 - The deep ocean crossing: seamounts in mid-ocean, the abyss, giant squid legends, the biggest storms.
-- More ideas (lead's suggestions, to confirm): the Mistbanks (a fog sea of ghost lights and old wrecks), the drowned
-  capital of the lost people (the story's last chapter), the Sargasso drift (a floating weed sea with its own life),
-  the Fire Coast (black sand, lava reaching the sea, hot vents), the Pearl Banks (free-diving culture and pearl
-  divers' villages).
+- The drowned capital: the lost people's great sunken city, the found story's last chapter.
+- The Fire Coast: black sand, lava meeting the sea, hot vents.
+- The Pearl Banks: pearl-diving villages and free-diving challenges.

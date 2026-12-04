@@ -19,10 +19,10 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
   - Far voyages to new regions.
 - **World:** the current 16 km sea stays as the home region and is finished first. New regions come later, reached by
   long voyages, until the world is huge.
-- **Regions** (player's picks, plus "be creative"):
-  - The far coral chain, the cold north, the mangrove delta and the deep ocean crossing.
-  - Suggested extras, to confirm: the Mistbanks, the drowned capital, the Sargasso drift, the Fire Coast and the Pearl
-    Banks.
+- **Regions** (player's picks): the far coral chain, the cold north, the mangrove delta, the deep ocean crossing, the
+  drowned capital of the lost people (the story's last chapter), the Fire Coast (black sand, lava meeting the sea, hot
+  vents) and the Pearl Banks (pearl-diving villages and free-diving challenges). Not chosen: the Mistbanks and the
+  Sargasso drift.
 - **Getting there:** better boats and gear make far places practical (bigger boats, cold-water suits, deeper dive gear,
   better navigation, the stars). Nothing is hard-locked: anyone who dares can try; danger and supplies are the limit.
 - **Danger:** cosy with real thrills. No permanent losses, but storms, sharks and the deep are tense and exciting, with
@@ -32,6 +32,15 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
   adds much more detail, lighting, materials and animation. It is upgraded step by step, starting with the boats and
   the water in Phase 5.
 - **Co-op:** up to 4 players.
+- **Fishing is a highlight** (player's direction): every fishing mechanic gets much better, to the same standard as
+  sailing: casting, lures and bait, bites, hooking, the fight, landing, the rod and line, the sounds, and fish that
+  behave like the real species. Fly fishing is added: wading the flats and river mouths, casting a fly line.
+- **Player character:** full customisation (face, body, hair, skin, clothes) at the start and later; clothes and gear
+  that are bought, found or earned, some with small uses (warmth, breath); skills that grow with practice (breath,
+  swimming, sailing, fishing, diving).
+- **People:** a cast of named characters with personalities and small stories (the shipwright, the scientist, the
+  keeper, traders and more). People you rescue from wrecked and sinking ships can join you: as crew on your boats and
+  as the islanders who make your home island a village.
 - **Platforms:** Steam on PC, with a playable browser link kept alive.
 - **Technology:** web now, decide later. Stay on three.js for quick demo links, then move to WebGPU and a desktop
   wrapper for Steam. In Phase 9 a technology review decides, with measurements, whether the huge world stays on the
@@ -51,6 +60,5 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
 
 ## Still open
 - The player's idea for the home island (mentioned once, not yet described).
-- Which of the suggested extra regions to keep.
 - Business model.
 - Exact numbers (prices, speeds, spoil rates), tuned in play.
