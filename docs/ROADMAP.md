@@ -69,6 +69,10 @@ Co-op sight of a friend's speargun (they show a pole spear today; needs the gear
 stations per mast, per-sail sync in co-op (boats); co-op sight of spear guns, floats and stringers; releasing undersize
 fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand and tide pools that show at low tide;
 townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
+From the overnight work (sky, stars, guns, boats): the clip test (tests/ship/clip.mjs) still finds 3 clashes, the
+sloop's jib lying over the bow lifelines, the cutter's luffing boom dipping onto the helmsman at one sheet setting, and
+the schooners' aftmost sail touching its lower shrouds when deeply reefed on a broad reach (a finer cloth grid in
+ocean.js near the luff); the shallow and deep seabed seam (seabed shading); wake and lantern glow on the water.
 
 ## Phase 5: the showcase (Demo 5)
 The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
