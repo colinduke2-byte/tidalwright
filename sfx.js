@@ -1,0 +1,125 @@
+// Tidewright small sound effects on the shared audio bus (audio.js): footsteps, swimming, splashes in and out of the water, oars,
+// the cast and the bite. All made in code (filtered noise and short sine thumps), no files. Each call is cheap, rate-limited, and
+// does nothing before the first click or key, while muted, or without Web Audio.
+//
+//   sfx.step(kind, k)        kind 'wood' (boat deck, dock), 'sand' (beach), 'ground' (grass, rock) or 'water' (wading); k 0..1 loudness
+//   sfx.stroke(kind)         a swimming stroke at the surface: 'crawl', 'breast' or 'tread'
+//   sfx.splash(s, under)     a body or a hand into the water, s 0 (slap) .. 1 (jump from the dock)
+//   sfx.oar(inWater, back)   an oar blade going in (with the knock of the oarlock) or coming out (a drip)
+//   sfx.cast(p)              a rod cast, p 0..1 the power
+//   sfx.nibble(), sfx.bite(), sfx.hook()   the tug on the line, the strike, the fish taking the hook
+import { audio } from './audio.js';
+
+let noiseCtx = null, noise = null;
+const lastAt = {};
+function ready() { const c = audio.ctx; return c && c.state === 'running' && !audio.muted ? c : null; }
+function noiseOf(c) {
+  if (noiseCtx !== c) {
+    const n = c.sampleRate * 2; noise = c.createBuffer(1, n, c.sampleRate); const d = noise.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    noiseCtx = c;
+  }
+  return noise;
+}
+const gate = (c, key, gap) => { const t = c.currentTime; if (t - (lastAt[key] ?? -9) < gap) return false; lastAt[key] = t; return true; };
+const vary = (x, r = 0.12) => x * (1 + (Math.random() * 2 - 1) * r);
+
+/** A burst of filtered noise: `type` filter swept f0 to f1 over dur, a linear start of att seconds, then an exponential tail. */
+function burst(c, at, { type = 'lowpass', f0, f1 = f0, q = 0.7, dur, att = 0.01, gain, under = false }) {
+  const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = noiseOf(c); s.playbackRate.value = vary(1, 0.15);
+  f.type = type; f.Q.value = q;
+  const top = under ? 650 : 1e9; f.frequency.setValueAtTime(Math.min(f0, top), at); f.frequency.exponentialRampToValueAtTime(Math.max(60, Math.min(f1, top)), at + dur);
+  g.gain.value = 0; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain * (under ? 0.8 : 1), at + att); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  s.connect(f); f.connect(g); g.connect(audio.out); s.start(at, Math.random() * 1.5, dur + 0.05);
+}
+/** A short sine thump gliding down. */
+function thump(c, at, f0, f1, dur, gain, type = 'sine') {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+  g.gain.value = 0; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g); g.connect(audio.out); o.start(at); o.stop(at + dur + 0.03);
+}
+
+export const sfx = {
+  step(kind = 'ground', k = 1) {
+    const c = ready(); if (!c || !gate(c, 'step', 0.1)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.2, k));
+    try {
+      if (kind === 'wood') {
+        thump(c, t, vary(125), 70, 0.09, 0.045 * v);
+        burst(c, t, { type: 'bandpass', f0: vary(780), f1: 520, q: 1.1, dur: 0.07, att: 0.003, gain: 0.07 * v });
+        burst(c, t, { type: 'lowpass', f0: 2400, f1: 1200, dur: 0.03, att: 0.002, gain: 0.025 * v });
+      } else if (kind === 'sand') {
+        burst(c, t, { type: 'lowpass', f0: vary(1200), f1: 450, dur: 0.14, att: 0.02, gain: 0.10 * v });
+        burst(c, t + 0.035, { type: 'bandpass', f0: 2200, q: 0.8, dur: 0.05, att: 0.01, gain: 0.04 * v });
+      } else if (kind === 'water') {
+        burst(c, t, { type: 'bandpass', f0: vary(600), f1: 1500, q: 0.8, dur: 0.22, att: 0.03, gain: 0.12 * v });
+        burst(c, t + 0.04, { type: 'lowpass', f0: 2000, f1: 800, dur: 0.13, att: 0.01, gain: 0.06 * v });
+      } else {
+        burst(c, t, { type: 'lowpass', f0: vary(850), f1: 350, dur: 0.1, att: 0.01, gain: 0.09 * v });
+        thump(c, t, vary(95), 60, 0.07, 0.04 * v);
+      }
+    } catch (e) { /* sound is a nicety */ }
+  },
+  stroke(kind = 'crawl') {
+    const c = ready(); if (!c || !gate(c, 'stroke', 0.25)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      if (kind === 'tread') { thump(c, t, vary(190), 300, 0.08, 0.03); burst(c, t, { f0: 750, f1: 350, dur: 0.22, att: 0.04, gain: 0.07 }); }
+      else if (kind === 'breast') burst(c, t, { type: 'bandpass', f0: 450, f1: 1300, q: 0.8, dur: 0.4, att: 0.1, gain: 0.10 });
+      else { burst(c, t, { type: 'bandpass', f0: vary(550), f1: 1700, q: 0.9, dur: 0.26, att: 0.05, gain: 0.10 }); thump(c, t + 0.02, vary(210), 120, 0.05, 0.025); }
+    } catch (e) { /* sound is a nicety */ }
+  },
+  splash(s = 0.5, under = false) {
+    const c = ready(); if (!c || !gate(c, 'splash', 0.1)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.1, s)), dur = 0.25 + 0.65 * v;
+    try {
+      thump(c, t, vary(150), 55, 0.14, 0.08 * v);
+      burst(c, t, { f0: 1100 + 1500 * v, f1: 260, dur, att: 0.012, gain: 0.19 * v, under });
+      if (v > 0.5 && !under) for (let i = 0; i < 3; i++) thump(c, t + 0.12 + i * 0.06 + Math.random() * 0.04, vary(380), 700, 0.07, 0.025 * v);   // the bubbles that follow a big one
+    } catch (e) { /* sound is a nicety */ }
+  },
+  oar(inWater, back = false) {
+    const c = ready(); if (!c || !gate(c, inWater ? 'oarIn' : 'oarOut', 0.2)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      if (inWater) {
+        burst(c, t, { type: 'bandpass', f0: back ? 700 : 950, f1: 600, q: 0.9, dur: 0.12, att: 0.008, gain: 0.14 });
+        burst(c, t + 0.01, { f0: 2000, f1: 500, dur: 0.22, att: 0.01, gain: 0.07 });
+        thump(c, t, vary(320), 210, 0.05, 0.05, 'triangle'); burst(c, t, { type: 'bandpass', f0: 1800, q: 1.4, dur: 0.02, att: 0.002, gain: 0.03 });   // the knock of the oarlock
+      } else {
+        burst(c, t, { type: 'bandpass', f0: 1400, q: 1, dur: 0.09, att: 0.01, gain: 0.05 });
+        for (let i = 0; i < 2; i++) thump(c, t + 0.05 + i * 0.07, vary(520), 850, 0.05, 0.015);   // drips
+      }
+    } catch (e) { /* sound is a nicety */ }
+  },
+  cast(p = 0.5) {
+    const c = ready(); if (!c || !gate(c, 'cast', 0.4)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0, p));
+    try {
+      burst(c, t, { type: 'bandpass', f0: 350, f1: 2400, q: 1.1, dur: 0.22 + 0.2 * v, att: 0.06, gain: 0.10 + 0.08 * v });
+      burst(c, t + 0.05, { type: 'bandpass', f0: 3200, f1: 2600, q: 3, dur: 0.14, att: 0.02, gain: 0.015 + 0.015 * v });   // the thin sing of the line
+    } catch (e) { /* sound is a nicety */ }
+  },
+  nibble() {
+    const c = ready(); if (!c || !gate(c, 'nibble', 0.15)) return;
+    const t = c.currentTime + 0.005;
+    try { thump(c, t, vary(210), 120, 0.05, 0.05); burst(c, t, { type: 'bandpass', f0: 1100, q: 1.2, dur: 0.05, att: 0.004, gain: 0.09 }); } catch (e) { /* sound is a nicety */ }
+  },
+  bite() {
+    const c = ready(); if (!c || !gate(c, 'bite', 0.3)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      thump(c, t, 190, 80, 0.1, 0.12); burst(c, t, { type: 'bandpass', f0: 1200, q: 1, dur: 0.09, att: 0.005, gain: 0.10 });
+      thump(c, t + 0.07, 660, 640, 0.22, 0.04, 'triangle');   // a soft bright note under the tug so it cannot be missed
+    } catch (e) { /* sound is a nicety */ }
+  },
+  hook() {
+    const c = ready(); if (!c || !gate(c, 'hook', 0.3)) return;
+    const t = c.currentTime + 0.005;
+    try { thump(c, t, 200, 90, 0.14, 0.10); burst(c, t, { type: 'bandpass', f0: 2600, f1: 1800, q: 2.5, dur: 0.16, att: 0.01, gain: 0.07 }); } catch (e) { /* sound is a nicety */ }
+  },
+};
+// (the offline audio test reaches the cues from here)
+(globalThis.__twAudio ??= {}).sfx = sfx;

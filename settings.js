@@ -1,7 +1,10 @@
 // Tidewright graphics settings: a small collapsible panel (gear button, bottom-right) with an FPS counter,
-// resolution scale, shadow switch and quality, antialiasing choice and presets. Choices persist in localStorage.
+// resolution scale, shadow switch and quality, antialiasing choice and presets, and a Sound section (volume and mute, kept by
+// audio.js). Choices persist in localStorage.
 // Usage: const settings = createSettings({ renderer, scene, sun, camera }); call settings.update(dt) once per frame.
 // Optional: import { savedAntialias } from './settings.js' and pass it to `new THREE.WebGLRenderer({ antialias })`.
+import { audio } from './audio.js';
+import { music } from './music.js';
 const KEY = 'tidewright.graphics.v1';
 const PRESETS = {
   low: { scale: 0.5, shadows: false, shadowSize: 1024 },
@@ -42,6 +45,7 @@ const CSS = `
 .twg-panel select option { color: #07202f; }
 .twg-panel input[type=range] { width: 100%; accent-color: #ffd27a; margin: 0; }
 .twg-panel input[type=checkbox] { accent-color: #ffd27a; width: 16px; height: 16px; margin: 0; }
+.twg-panel h3 { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.14); font-size: 14px; font-weight: 600; }
 .twg-stats { display: flex; gap: 16px; padding: 7px 0 2px; border-bottom: 1px solid rgba(255,255,255,0.14); padding-bottom: 9px; }
 .twg-stats b { display: block; font-size: 17px; color: #ffd27a; font-variant-numeric: tabular-nums; }
 .twg-stats span { color: #a9cbe0; font-size: 11.5px; }
@@ -101,11 +105,19 @@ export function createSettings({ renderer, scene, sun, camera }) {
         <select id="twgAA"><option value="1">On</option><option value="0">Off</option></select>
         <div class="twg-note twg-full" id="twgAANote"></div></div>
       <div class="twg-row"><label for="twgShowFps">Show fps readout</label><input id="twgShowFps" type="checkbox"></div>
+      <h3>Sound</h3>
+      <div class="twg-row"><label for="twgVol">Volume</label><span class="twg-val" id="twgVolVal"></span>
+        <input class="twg-full" id="twgVol" type="range" min="0" max="100" step="5"></div>
+      <div class="twg-row"><label for="twgMusicOn">Music</label><input id="twgMusicOn" type="checkbox"></div>
+      <div class="twg-row"><label for="twgMusicVol">Music volume</label><span class="twg-val" id="twgMusicVolVal"></span>
+        <input class="twg-full" id="twgMusicVol" type="range" min="0" max="100" step="5"></div>
+      <div class="twg-row"><label for="twgMute">Mute sound</label><input id="twgMute" type="checkbox">
+        <div class="twg-note twg-full" id="twgSoundNote"></div></div>
     </div>`;
   document.body.appendChild(root);
   const $ = (id) => root.querySelector('#' + id);
   const el = { fps: $('twgFps'), gear: $('twgGear'), panel: $('twgPanel'), now: $('twgFpsNow'), low: $('twgFpsLow'), ms: $('twgFrameMs'), preset: $('twgPreset'),
-    scale: $('twgScale'), scaleVal: $('twgScaleVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps') };
+    scale: $('twgScale'), scaleVal: $('twgScaleVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps'), vol: $('twgVol'), volVal: $('twgVolVal'), musicOn: $('twgMusicOn'), musicVol: $('twgMusicVol'), musicVolVal: $('twgMusicVolVal'), mute: $('twgMute'), soundNote: $('twgSoundNote') };
 
   // Keep game input and panel input apart. Only the panel's own events are stopped; key-up and pointer-up are left alone so
   // the game never misses a release (a stuck key or a stuck right-drag would be worse than a stray event).
@@ -113,9 +125,9 @@ export function createSettings({ renderer, scene, sun, camera }) {
     for (const t of ['keydown', 'pointerdown', 'mousedown', 'wheel', 'contextmenu', 'click', 'dblclick']) node.addEventListener(t, (e) => e.stopPropagation());
   }
   const release = (e) => { if (e.target && e.target.blur && e.target.tagName !== 'BUTTON') e.target.blur(); }; // hand the keyboard back to the game
-  for (const c of [el.preset, el.shadows, el.shadowQ, el.aa, el.showFps]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
+  for (const c of [el.preset, el.shadows, el.shadowQ, el.aa, el.showFps, el.mute, el.musicOn]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
 el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
-  el.scale.addEventListener('pointerup', release);
+  el.scale.addEventListener('pointerup', release); el.vol.addEventListener('pointerup', release);
 
   function sync() {
     el.preset.value = st.preset; el.scale.value = Math.round(st.scale * 100); el.scaleVal.textContent = Math.round(st.scale * 100) + '%';
@@ -127,8 +139,18 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     el.aaNote.textContent = actual === (st.antialias)
       ? 'Antialiasing is fixed when the page loads. Changing it needs a reload.'
       : 'Reload the page to apply this change. It is ' + (actual ? 'on' : 'off') + ' right now.';
-    showSize();
+    showSize(); syncSound();
   }
+  function syncSound() {
+    el.vol.value = Math.round(audio.volume * 100); el.volVal.textContent = Math.round(audio.volume * 100) + '%';
+    el.mute.checked = audio.muted; el.vol.disabled = el.mute.disabled = audio.forced;
+    el.soundNote.textContent = audio.forced ? 'Sound is off because the address has mute=1 in it. Remove that and reload to hear the game.' : (audio.muted ? 'Sound is muted.' : 'Volume and mute are kept for next time.');
+  }
+  function syncMusic() { el.musicOn.checked = music.enabled; el.musicVol.value = Math.round(music.volume * 100); el.musicVolVal.textContent = Math.round(music.volume * 100) + '%'; el.musicVol.disabled = !music.enabled || audio.muted; el.musicOn.disabled = audio.forced; }
+  music.subscribe(syncMusic); audio.subscribe(syncMusic); syncMusic();
+  el.musicOn.addEventListener('change', () => music.setEnabled(el.musicOn.checked));
+  el.musicVol.addEventListener('input', () => music.setVolume(Number(el.musicVol.value) / 100));
+  audio.subscribe(syncSound);
   function showSize() {
     const c = renderer.domElement;
     el.size.textContent = `Rendering at ${c.width} × ${c.height} pixels`;
@@ -146,6 +168,8 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   el.shadowQ.addEventListener('change', () => { st.shadowSize = Number(el.shadowQ.value); applyShadows(); commit(); });
   el.aa.addEventListener('change', () => { st.antialias = el.aa.value === '1'; commit(); });
   el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
+  el.vol.addEventListener('input', () => audio.setVolume(Number(el.vol.value) / 100));
+  el.mute.addEventListener('change', () => audio.setMuted(el.mute.checked));
   window.addEventListener('keydown', (e) => {
     if (e.code === 'F3' && !e.repeat) { e.preventDefault(); st.fps = !st.fps; commit(); }
   }, true); // capture phase so F3 works even while a panel control has focus
