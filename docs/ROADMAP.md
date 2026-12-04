@@ -72,6 +72,10 @@ townsfolk going indoors at night and a path to the Gullhaven lookout; rowing big
 
 ## Phase 5: the showcase (Demo 5)
 The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
+Interface pass (player's pick): redesign the on-screen display, menus, journal and inventory in one consistent style.
+Today four or five panels stack on the right (sounder, sail info, lookout, coins); bring them into a clean layout that
+shows only what matters now, with an option to hide the display entirely. Original music only (player's pick): all
+music, including the found discs, is written for the game, so there are no licensing problems.
 Music (player's pick): calm acoustic sea music that changes with place, weather and time of day, with the found
 discs and a music on/off setting (part of the audio review).
 Dive light fix (player's ask, from a screenshot at 51 m): the lamp floats above the diver's head instead of being
@@ -131,6 +135,13 @@ player aboard or at home, with an option for music on or off. Open: the player's
 
 ## Phase 6: home and life at sea (Demo 6)
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
+Progression map and economy (player's pick): write down what a player does, owns and earns at hour 1, 5, 20 and 50
+(docs/PROGRESSION.md), set prices, earnings and rewards to match, and tune them at every demo with the test coins off.
+Travel tools (player's pick): sleep aboard to skip time; sail on autopilot with the wind vane while you fish; hire a
+skipper for routes you have already sailed; fast travel between your outposts for a price. Hired crew (player's
+pick): hire hands, including people you rescue, who trim the sails, keep lookout and take the helm, so the big boats
+work when you sail alone. Writing guide (player's pick): a tone and style guide for names, dialogue and lore
+(docs/WRITING.md) so the cast and the story feel like one world.
 Game modes (player's picks): Normal and Survival at a new game; Wayfinder (no compass or markers) once the star
 navigation is in; Creative sandbox once the fleet and building are in (Phase 7).
 Animals beyond catching (player's picks): photography and research for the encyclopedia and the scientist, rescue
@@ -228,7 +239,8 @@ A desktop build, Steam co-op and achievements, cloud saves, trailer and store ar
 
 ## Phase 11 and on: the huge world (player's direction: a huge world, AA quality)
 New regions reached by long voyages from the home sea, one big update each, each with its own islands, sea life,
-weather, people, boats, recipes, music discs, wrecks and story threads. Reaching them takes the right boat and gear
+weather, people, boats, recipes, music discs, wrecks and story threads. The travel tools from Phase 6 (sleep, autopilot, skippers, fast travel between outposts) keep long voyages fun.
+Reaching them takes the right boat and gear
 (cold-water suits, bigger boats, deeper dive gear, better navigation), but nothing is locked: a player who dares can
 try any voyage; danger and supplies are the limit. Details in docs/VISION.md.
 - The far coral chain: remote atolls and the clearest water, giant reefs, mantas, whale sharks.

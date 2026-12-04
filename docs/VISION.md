@@ -62,6 +62,9 @@ always come first. Every boat, part and place must be excellent; nothing half-fi
   capital, which becomes a new region to explore.
 - **Accessibility:** controls (rebindable keys, controller support, hold or toggle, mouse sensitivity) and difficulty
   helpers (aim assist, easier fish fights, longer breath, auto-trim sails).
+- **Gaps filled (player's picks):** a progression map and economy (hour 1, 5, 20 and 50); an interface pass with a
+  clean, hideable display; travel tools for long voyages (sleep, autopilot, a skipper, fast travel between outposts);
+  hired crew who trim, keep lookout and steer; a writing guide; original music only.
 - **Platforms:** Steam on PC, with a playable browser link kept alive.
 - **Technology:** web now, decide later. Stay on three.js for quick demo links, then move to WebGPU and a desktop
   wrapper for Steam. In Phase 9 a technology review decides, with measurements, whether the huge world stays on the

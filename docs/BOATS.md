@@ -67,6 +67,10 @@ clip test passes for it with every part and look), a good far version, and insid
 customising option must look good on every boat it fits. Fewer, excellent boats beat many average ones: if a boat is
 not ready, it waits for the next demo.
 
+## 1c. Crew (player's pick)
+Hired hands, including people you rescue, sail with you: they trim the sails, keep lookout and take the helm, so the
+big boats work when you sail alone. Bigger boats need more crew to sail at their best; crew sleep in the bunks.
+
 ## 2. Slots
 Each boat has five kinds of slot. A part fits only a slot of its kind and size (small, medium, large); bigger boats
 have more and bigger slots. Parts move between your boats at the shipyard (refit costs a little labour), so buying a
@@ -135,5 +139,4 @@ Work and navigation
 
 ## Open questions for later
 - Exact prices, speeds and slot counts are tuned in play.
-- Whether the crew can be hired NPC hands on the big boats when sailing alone.
 - How detailed cabin interiors get (one style per boat, or styles you choose).
