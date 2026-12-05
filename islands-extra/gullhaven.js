@@ -100,7 +100,7 @@ export function findLookout(I, base) {
     const x = gx0 + i * 8, z = gz0 + j * 8;
     if (x < I.x - I.r || x > I.x + I.r || z < I.z - I.r || z > I.z + I.r) continue;
     const dh = Math.hypot(x - hx, z - hz); if (dh > 420) continue;
-    const h = hAt(i, j); if (h < 20 || h > 70) continue;
+    const h = hAt(i, j); if (h < 25 || h > 70) continue;   // at least 25 m up: a lookout over the harbour, not a bench on the bank
     const sl = Math.hypot(H(x + 2, z) - H(x - 2, z), H(x, z + 2) - H(x, z - 2)) / 4; if (sl > 0.3) continue;
     let low = false; for (let a = -5; a <= 5 && !low; a++) for (let b = -5; b <= 5; b++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < NG && jj < NG && Math.hypot(a, b) <= 5.5 && hAt(ii, jj) < 8) { low = true; break; } }
     if (!low) continue;
