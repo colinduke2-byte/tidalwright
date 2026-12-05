@@ -343,7 +343,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   // wrecks.js made player.airAt a property that adds its own air pockets to whatever is assigned: assign the rest of the chain
   // (never the old value, which would call itself).
   player.airAt = (p) => discoveries.airAt(p) || isle.airAt(p) || seafloor.airAt(p);
-  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, seafloor];
+  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, seafloor, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
   cam.solidAt = (x, y, z) => { for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)

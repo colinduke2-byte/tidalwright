@@ -14,7 +14,8 @@
 //
 // reef.update(dt, playerPos) animates the parts that react to the diver (feather dusters, giant clams).
 // reef.collide(p, radius) pushes a point out of the 3D rock (arch, cave, ledges, overhangs) that a height field
-// cannot describe. reef.anchors lists places for reef life (see the schema at the end of buildReef).
+// cannot describe; reef.solidAt(x, y, z) says whether a point is inside it (the camera boom).
+// reef.anchors lists places for reef life (see the schema at the end of buildReef).
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { ISLANDS as ISLANDS_REF } from './atlas.js';
@@ -970,6 +971,17 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
     }
     return hit;
   }
+  // solidAt(x, y, z, pad): true inside the 3D rock (the same spheres collide() uses), for the camera boom (cam.solidAt):
+  // without it the boom only saw the height field and went into the cave's hood and under the arch.
+  function solidAt(x, y, z, pad = 0) {
+    if (x < cx0 || z < cz0 || x >= cx1 || z >= cz1) return false;
+    const list = colCells[Math.floor((z - cz0) / CC) * CW + Math.floor((x - cx0) / CC)];
+    for (let k = 0; k < list.length; k++) {
+      const o = list[k] * 4, dx = x - colArr[o], dy = y - colArr[o + 1], dz = z - colArr[o + 2], rr = colArr[o + 3] + pad;
+      if (dx * dx + dy * dy + dz * dz < rr * rr) return true;
+    }
+    return false;
+  }
 
   { const q = { x: 0, y: 0, z: 0 }; anchors.caves = anchors.caves.filter((c) => { q.x = c.x; q.y = c.y; q.z = c.z; return !collide(q, 0.3); }); }
 
@@ -1211,7 +1223,7 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   //   caves    [{x,y,z,r,nx?,nz?,overhang?}]  open water inside the cave (nx,nz = mouth direction) and under overhangs
   //   arches   [{x,y,z,r,ax,az,clearance}]    the swim-through: centre of the passage, axis (ax,az) along the span
   //   wall     [{x,y,z,nx,nz}]      points on the drop-off face at 9.5 m, with the outward direction
-  return { group, update, setView, lod, collide, anchors, colliders, stats, solidTop, arch, cave };
+  return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave };
 }
 
 // =====================================================================================================
