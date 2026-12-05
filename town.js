@@ -33,7 +33,7 @@ const GULL = ISLANDS.find((I) => I.id === 'cliffs');
 const LOAD_R = 1600, UNLOAD_R = 2000;
 const RUMOUR_PRICE = 8, BUCKET_PRICE = 40;
 const CARD8 = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const bearingWord = (fx, fz, tx, tz) => CARD8[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
+export const bearingWord = (fx, fz, tx, tz) => CARD8[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` : `${Math.round(m / 50) * 50} m`);
 
 // The people of Gullhaven. stops: named spots (see layout.spots) they walk between by day. home: the door they go in at (layout.doors),
@@ -805,8 +805,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     if (extra.sites) for (const id in extra.sites) { const s = extra.sites[id]; if (s.rumour) out.push({ id: 'ruin-' + id, src: 'ruins', key: 'ru-site:' + id, name: s.name, x: NaN, z: NaN, text: `${s.rumour} Old stones of the people who lived here before us.` }); }
     if (extra.trails) for (const tr of extra.trails) if (TRAIL_HINTS[tr.id]) out.push({ id: 'trail-' + tr.id, src: 'guides', key: 'place:guide-' + tr.place, name: 'A secret place', x: NaN, z: NaN, text: TRAIL_HINTS[tr.id] });
-    if (extra.bench) { const Bn = extra.bench; const bx = Bn.x ?? Bn.cx, bz = Bn.z ?? Bn.cz; if (Number.isFinite(bx) && Number.isFinite(bz)) out.push({ id: 'eruption', src: 'seafloor', name: 'The Pillow Fields', x: bx, z: bz, text: `Off Emberpeak the sea floor still grows. Dive the lava fields ${bearingWord(GULL.x, GULL.z, bx, bz) === 'south' ? 'south' : 'off the volcano'} at night and you may see it glow, if you are lucky and careful. Keep your distance when it does.` }); }
-    if (extra.stories) for (const St of extra.stories) if (STORY_HOOKS[St.id]) out.push({ id: 'wreck-' + St.id, src: 'wrecks', name: St.name, x: STORY_HOOKS[St.id].x, z: STORY_HOOKS[St.id].z, text: STORY_HOOKS[St.id].text });
+    if (extra.bench) { const Bn = extra.bench; const bx = Bn.x ?? Bn.cx, bz = Bn.z ?? Bn.cz; if (Number.isFinite(bx) && Number.isFinite(bz)) out.push({ id: 'eruption', src: 'seafloor', name: 'The Pillow Fields', x: bx, z: bz, text: `Off Emberpeak the sea floor still grows. Dive the lava fields ${bearingWord(GULL.x, GULL.z, bx, bz)} of here at night and you may see it glow, if you are lucky and careful. Keep your distance when it does.` }); }
+    if (extra.stories) for (const St of extra.stories) if (STORY_HOOKS[St.id]) { const H = STORY_HOOKS[St.id]; out.push({ id: 'wreck-' + St.id, src: 'wrecks', name: St.name, x: H.x, z: H.z, text: H.text.replace('{dir}', Number.isFinite(H.x) && Number.isFinite(H.z) ? bearingWord(GULL.x, GULL.z, H.x, H.z) : 'out')}); }
     for (const list of extra.rumourMods) for (const r of list) if (r && r.id && r.text) out.push({ src: 'module', x: NaN, z: NaN, ...r, id: 'mod-' + r.id });
     // rumour sources registered by other modules: town.addRumours({ source, list() -> [{ id, text, where?: {x, z}, heard? }], hear(id) })
     for (const P of providers) {
@@ -1132,7 +1132,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 // where the legends live, for the rumour's map mark (rarity.js PLACES and zones)
 const LEGEND_PLACE = { brassjaw: { x: 3250, z: -3240 }, palerider: { x: 700, z: 5000 }, moonfish: { x: 600, z: 6900 }, oldthunder: { x: NaN, z: NaN }, kelpking: { x: -4300, z: -1600 } };
 const STORY_HOOKS = {
-  steamer: { x: 2870, z: -3090, text: 'The steamer Corrib was bound here when she sank, with a strongbox for the Gullhaven bank in her forepeak. The bank never got it. She lies in the wreck field to the east.' },
+  steamer: { x: 2870, z: -3090, text: 'The steamer Corrib was bound here when she sank, with a strongbox for the Gullhaven bank in her forepeak. The bank never got it. She lies in the wreck field, {dir} of here.' },
   galleon: { x: 3250, z: -3240, text: 'A treasure galleon struck a bank on no chart and went down in the wreck field. The master locked the silver in his cabin. Something big lives in her hold now, and comes out after dark.' },
   schooner: { x: 3040, z: -3450, text: 'Smugglers ran casks in past the old wrecks at night, in my grandfather\'s day. Their schooner never left the wreck field. Do not open the box behind the boards, they used to say.' },
   sub: { x: NaN, z: NaN, text: 'A submarine went down on the lip of the trench, bow up. The crew got out. Their depth gauge lied, they say, not the sea.' },

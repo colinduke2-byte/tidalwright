@@ -141,9 +141,16 @@ const C = await h.ev(async () => {
   T.state.g.money = 100;
   const h1 = T.town.hearRumour(), money1 = T.state.g.money, h2 = T.town.hearRumour();
   const mark = h1.ok && Number.isFinite(h1.rumour.x) ? T.world.mapPlaces.some((m) => m.id === 'rumour-' + h1.rumour.id) : null;
-  return { n: pool.length, bySrc, placed: placed.length, lmOk, inWorld, keyed: keyed.slice(0, 6), h1: h1.ok && { src: h1.rumour.src, text: h1.rumour.text }, money1, h2: h2.reason, mark, islands: ISLANDS.length };
+  const { bearingWord } = await import('/town.js'), { SEAFLOOR_LAYOUT } = await import('/seafloor.js'), GULL = ISLANDS.find((I) => I.id === 'cliffs');
+  const B = SEAFLOOR_LAYOUT.BENCH, er = pool.find((r) => r.id === 'eruption'), stm = pool.find((r) => r.id === 'wreck-steamer');
+  const word = (x, z) => bearingWord(GULL.x, GULL.z, x, z);
+  const dirs = { n: word(GULL.x, GULL.z - 100), e: word(GULL.x + 100, GULL.z), s: word(GULL.x, GULL.z + 100), w: word(GULL.x - 100, GULL.z), ne: word(GULL.x + 100, GULL.z - 100) };
+  const dir = { dirs, eruption: er && er.text.includes(`lava fields ${word(B.x, B.z)} of here`), steamer: stm && stm.text.includes(`wreck field, ${word(stm.x, stm.z)} of here`) };
+  return { dir, n: pool.length, bySrc, placed: placed.length, lmOk, inWorld, keyed: keyed.slice(0, 6), h1: h1.ok && { src: h1.rumour.src, text: h1.rumour.text }, money1, h2: h2.reason, mark, islands: ISLANDS.length };
 });
 ok(C.n >= 10 && Object.keys(C.bySrc).length >= 5, 'rumours come from several modules\' data', C.bySrc);
+ok(C.dir.dirs.n === 'north' && C.dir.dirs.e === 'east' && C.dir.dirs.s === 'south' && C.dir.dirs.w === 'west' && C.dir.dirs.ne === 'north-east', 'the rumour bearing word is the real direction from the town', C.dir.dirs);
+ok(C.dir.eruption && C.dir.steamer, 'the eruption and steamer rumours name the real direction from the town to the place', C.dir);
 ok(C.lmOk && C.inWorld, 'every placed rumour points within 260 m of a real landmark or a real spot in the world', `${C.placed} placed`);
 ok(C.h1 && C.money1 === 92 && /tomorrow/.test(C.h2 || ''), 'one rumour a day for 8 coins', { heard: C.h1, second: C.h2 });
 ok(C.mark !== false, 'a rumour with a place is marked on the map', C.mark);
