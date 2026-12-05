@@ -164,7 +164,11 @@ export const HULLX = {
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   HULLX.uHullXTex.value = tex;
 }
+// How far above her sheer (m) a point still counts as inside her: the sea is never drawn over her deck, not even where a heeled
+// or pitching hull has put the low rail under water (a cap of 0.35 m let it show over the deck from about 40 degrees of heel).
+const HULL_TOP = 4.0;
 export const HULL_GLSL = /* glsl */`
+  #define HULL_TOP ${HULL_TOP.toFixed(1)}
   uniform mat4 uHullInv; uniform vec4 uHull[${HULL_MASK_N}]; uniform vec4 uHullZ, uHullM;
   #define NHX ${HULLX_N}
   uniform int uHullXN; uniform mat4 uHullXInv[NHX]; uniform vec4 uHullXZ[NHX], uHullXM[NHX], uHullXC[NHX]; uniform highp sampler2D uHullXTex;
@@ -214,7 +218,7 @@ export const HULL_GLSL = /* glsl */`
       vec4 C = uHullXC[k], Z = uHullXZ[k]; vec2 d = w.xz - C.xy;
       if (Z.z < 0.5 || dot(d, d) > C.z) continue;
       vec3 b = (uHullXInv[k] * vec4(w, 1.0)).xyz; vec2 g = twGapOf(b, twHullXSt(k, b.z), Z);
-      if (g.x < -0.015 && b.y < g.y + 0.35) return true;
+      if (g.x < -0.015 && b.y < g.y + HULL_TOP) return true;
     }
     return false;
   }
@@ -404,7 +408,7 @@ const WATER_FRAG = /* glsl */`
     if (uHullZ.z > 0.5) {
       hullB = twHullLocal(vWorld);
       vec2 hg = twHullGap(hullB);
-      if (hg.x < -0.015 && hullB.y < hg.y + 0.35) discard;
+      if (hg.x < -0.015 && hullB.y < hg.y + HULL_TOP) discard;
       hullG = hg.x;
     }
     // The other boats (ocean.hulls): the same mask; the nearest one in reach is kept for her waves' slope and her foam.
@@ -415,7 +419,7 @@ const WATER_FRAG = /* glsl */`
       if (XZ.z < 0.5 || dot(xd, xd) > XC.z) continue;
       vec3 xb = (uHullXInv[k] * vec4(vWorld, 1.0)).xyz;
       vec2 xg = twGapOf(xb, twHullXSt(k, xb.z), XZ);
-      if (xg.x < -0.015 && xb.y < xg.y + 0.35) discard;
+      if (xg.x < -0.015 && xb.y < xg.y + HULL_TOP) discard;
       if (xg.x < hullXG) { hullXG = xg.x; hullXB = xb; hullXK = k; }
     }
     // Water colours, tinted by the sea zone under this very pixel (kelp green, trench blue...), so zones fade into each other in space.
@@ -751,7 +755,7 @@ const WATER_FRAG = /* glsl */`
       alpha = mix(alpha, max(alpha, 0.85), pd);
     }
     float white = max(foam, lace);
-    col = mix(col, uFoam, white);
+    col = mix(col, uFoam * (1.0 - 0.6 * uNight), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
     white = max(white, glint * 0.9);
     alpha = max(alpha, white * mix(0.95, 0.32, uDive));
@@ -763,12 +767,13 @@ const WATER_FRAG = /* glsl */`
       if (Lp.w <= 0.0) continue;
       vec3 d = Lp.xyz - vWorld; float dist = length(d);
       // a soft pool that fades out gently and breaks up on the ripples (the faces turned to the lamp catch more of it)
-      float pr = clamp(length(d.xz) / Lp.w, 0.0, 1.0), pool = (1.0 - pr * pr) * (1.0 - pr * pr);
+      float pr = clamp(length(d.xz) / (Lp.w * 0.6), 0.0, 1.0), pool = (1.0 - pr * pr) * (1.0 - pr * pr);
       float face = max(dot(Nd, d / dist), 0.0);
       pool *= 0.45 + 0.75 * smoothstep(0.80, 0.99, face) + 0.25 * (n2 - 0.5);
-      float spec = pow(max(dot(R, d / dist), 0.0), 60.0) * (1.0 - smoothstep(Lp.w, Lp.w * 5.0, dist));
-      lampAdd += uTwLampCol[i] * (pool * 0.42 + spec * (0.6 + 1.2 * tw));
+      float spec = pow(max(dot(R, d / dist), 0.0), 110.0) * (1.0 - smoothstep(Lp.w, Lp.w * 3.0, dist));   // a glitter path, not a wash
+      lampAdd += uTwLampCol[i] * (pool * 0.30 + spec * (0.35 + 0.8 * tw));
     }
+    lampAdd *= 0.55 / (0.55 + max(lampAdd.r, max(lampAdd.g, lampAdd.b)));   // soft ceiling: a warm pool, never a white blowout
     col += lampAdd;
     alpha = max(alpha, clamp(dot(lampAdd, vec3(0.4)), 0.0, 0.85));
 
@@ -776,7 +781,7 @@ const WATER_FRAG = /* glsl */`
     // sparks where the whitecaps break.
     if (uBio > 0.0) {
       float spk = smoothstep(0.30, 0.42, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));
-      float bio = shore * 0.25 * (0.4 + spk) + breaking * (0.10 + 0.8 * spk) * 0.55;
+      float bio = shore * 0.06 * (0.4 + spk) + breaking * (0.10 + 0.8 * spk) * 0.55;
       bio += (hullFoam * uBioPts[0].w + hullFoamX) * (0.25 + 1.2 * spk);   // the boat (and any other boat): light where she breaks the water, nowhere else
       for (int i = 0; i < 2; i++) {
         vec4 B = uBioPts[i];
@@ -803,6 +808,9 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, hzDist))), fogK);
     alpha = mix(alpha, 1.0, fogK);
     gl_FragColor = vec4(col, alpha);
+#ifdef TW_DEBUG_FLAT
+    gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);   // tests/water/hullmask.mjs: every water pixel flat green, to count where the sea is drawn
+#endif
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -1267,7 +1275,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
       ${HULL_GLSL}
       uniform vec3 uFoam, uBioCol; uniform float uDive, uT, uBio; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
-        if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + 0.35) discard; }   // never inside her
+        if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
         float u = abs(vData.x), life = vData.y, d = vData.w;
         float age = min(1.0, life * ${(WAKE_LIFE / WAKE_ARMS).toFixed(3)});              // the arms and the churn keep their old timing

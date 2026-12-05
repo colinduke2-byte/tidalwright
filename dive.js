@@ -97,7 +97,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
         uniform vec4 uUw; uniform vec3 uSky; uniform float uRain;
         varying vec2 vP0; varying vec3 vWorld; varying vec3 vRogue;
         void main() {
-          if (uHullZ.z > 0.5) { vec3 hb = twHullLocal(vWorld); vec2 hg = twHullGap(hb); if (hg.x < -0.015 && hb.y < hg.y + 0.35) discard; }   // no sea inside her hull
+          if (uHullZ.z > 0.5) { vec3 hb = twHullLocal(vWorld); vec2 hg = twHullGap(hb); if (hg.x < -0.015 && hb.y < hg.y + HULL_TOP) discard; }   // no sea inside her hull
           if (twInHullX(vWorld)) discard;                       // nor inside another boat's
           vec2 p = vP0; float sx = vRogue.y, sz = vRogue.z;
           for (int i = 0; i < NW; i++) {
