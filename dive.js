@@ -126,9 +126,9 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           // outside it: the surface is a mirror of the water below (the colour of the water seen along the reflected ray, so
           // at a grazing angle it is the water's own level colour, the same the seabed fades into: no seam where they meet),
           // with moving light where the swell tilts, which flattens out toward the grazing distance
-          float tilt = dot(N.xz, normalize(uSun.xz + vec2(0.001)));
+          float tilt = dot(N.xz, normalize(uSun.xz + vec2(0.001))), tw = fwidth(tilt) * 1.5;   // (edges widened where the swell is finer than a pixel, so far bands do not step)
           vec3 R = reflect(I, N);
-          vec3 mir = uwFog(R.y * 0.55) + uFog[0] * (smoothstep(0.02, 0.07, tilt) * 0.2 + smoothstep(0.12, 0.16, tilt) * 0.16) * smoothstep(0.03, 0.3, I.y);
+          vec3 mir = uwFog(R.y * 0.55) + uFog[0] * (smoothstep(0.02 - tw, 0.07 + tw, tilt) * 0.2 + smoothstep(0.12 - tw, 0.16 + tw, tilt) * 0.16) * smoothstep(0.03, 0.3, I.y);
           vec3 col = mix(mir, sky, win);
           col += uFog[0] * 0.5 * smoothstep(0.56, 0.645, c) * (1.0 - smoothstep(0.66, 0.76, c));   // the bright rim of the window
           col += (uFog[0] * 0.55 + vec3(0.12)) * (rain.w * 0.9 + rain.z * 0.22) * (0.35 + 0.65 * uDay);   // the drops: a bright dimple where each one lands, light on its rings
