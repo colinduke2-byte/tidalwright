@@ -1,10 +1,11 @@
 // Lantern Cays: five tiny sand cays strung along a long, bright sandbar (about 1 m of water over it, so a boat can
-// cross), sharks patrolling the drop-off at its edge, and the ruin of an old lighthouse on the biggest cay. A small
-// jetty on the second cay faces home.
+// cross), sharks patrolling the drop-off at its edge, and the ruin of an old lighthouse on the biggest cay, with the old
+// keeper's cottage, her store and a small jetty below it (islands-extra/keeper.js).
 import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
 import * as THREE from 'three';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
+import { buildKeeper, farKeeper } from '../islands-extra/keeper.js';
 
 const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
 // lighthouse.js (agent X) sets hooks.tower = true when it is imported: it then draws the climbable tower itself, so the ruin
@@ -75,12 +76,10 @@ function lighthouse(b, rng, x, y, z) { // octagonal stone tower, top fallen in, 
   }
   if (!hooks.tower) S.cyl(b, x, y - 0.6, z, 3.6, 0.9, stoneD);                 // plinth
   for (let k = 0; k < (hooks.tower ? 0 : 8); k++) { const a = (k / 8) * TAU; S.box(b, x + Math.sin(a) * 2.6, y + H - 0.6, z + Math.cos(a) * 2.6, 0.12, 1.6, 0.12, dark, a, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5); }   // bent railing posts
-  for (let i = 0; i < 26; i++) { const a = rng() * TAU, d = (hooks.tower ? 5.3 : 3.8) + rng() * 6, s = 0.25 + rng() * 0.45; S.box(b, x + Math.sin(a) * d, y + s * 0.3, z + Math.cos(a) * d, s * 1.6, s, s, rng() < 0.2 ? red : stone, rng() * 3, rng() * 0.5, rng() * 0.5); }
-  // keeper's cottage: low broken walls
-  const cx = x + 8.5, cz = z + 2, walls = [[0, -2.5, 6, 0.4, 1.4], [0, 2.5, 6, 0.4, 0.9], [-3, 0, 0.4, 5, 1.6], [3, 0, 0.4, 5, 0.7]];
-  if (hooks.tower) walls.splice(2, 1, [-3, -1.75, 0.4, 1.5, 1.6], [-3, 1.75, 0.4, 1.5, 1.6]);   // a doorway facing the tower
-  for (const [lx, lz, sx, sz, hh] of walls) S.box(b, cx + lx, y + hh / 2 - 0.2, cz + lz, sx, hh, sz, stoneD, 0, 0, 0, { jitter: 0.08 });
-  return { tower: { x, z, r: 3.4 }, cottage: { x: cx, z: cz } };
+  for (let i = 0; i < 26; i++) { const a = rng() * TAU, d = (hooks.tower ? 5.3 : 3.8) + rng() * 6, s = 0.25 + rng() * 0.45, k = rng(); if (hooks.tower && i % 2) continue;   // fallen blocks, half sunk in the turf
+    S.box(b, x + Math.sin(a) * d, y + s * 0.12, z + Math.cos(a) * d, s * 1.6, s, s, tc.copy(k < 0.2 ? red : stoneD).multiplyScalar(0.8 + 0.2 * rng()).clone(), rng() * 3, rng() * 0.5, rng() * 0.5, { jitter: 0.1 }); }
+  // the keeper's cottage and store are islands-extra/keeper.js (built by build() once the jetty and path are known)
+  return { tower: { x, z, r: 3.4 }, cottage: { x: x + 8.5, z: z + 2 } };
 }
 
 export function* build(I, ctx) {
@@ -92,19 +91,23 @@ export function* build(I, ctx) {
   const lh = lighthouse(K.builder, rng, lx, ly, lz);
   if (!hooks.tower) obstacles.push({ x: lx, z: lz, r: 3.6 });
   K.boxes.push({ x: lh.cottage.x, z: lh.cottage.z - 2.5, hw: 3, hd: 0.25, rot: 0 }, { x: lh.cottage.x, z: lh.cottage.z + 2.5, hw: 3, hd: 0.25, rot: 0 }, { x: lh.cottage.x + 3, z: lh.cottage.z, hw: 0.25, hd: 2.5, rot: 0 });
-  if (hooks.tower) K.boxes.push({ x: lh.cottage.x - 3, z: lh.cottage.z - 1.75, hw: 0.25, hd: 0.75, rot: 0 }, { x: lh.cottage.x - 3, z: lh.cottage.z + 1.75, hw: 0.25, hd: 0.75, rot: 0 });
-  else K.boxes.push({ x: lh.cottage.x - 3, z: lh.cottage.z, hw: 0.25, hd: 2.5, rot: 0 });
+  K.boxes.push({ x: lh.cottage.x - 3, z: lh.cottage.z - 1.75, hw: 0.25, hd: 0.75, rot: 0 }, { x: lh.cottage.x - 3, z: lh.cottage.z + 1.75, hw: 0.25, hd: 0.75, rot: 0 });   // the doorway faces the tower
   // lamp glow at night: a dim ember in the broken lantern room
   const glow = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), S.mats().glow); glow.position.set(lx, ly + 14, lz); glow.visible = false; if (!hooks.tower) K.group.add(glow);
   yield 'lighthouse';
-  // jetty on the second cay, pointing south (home side)
-  const [cx, cz] = shp.toWorld(CAYS[1].u, CAYS[1].v);
+  // the keeper's jetty on the lighthouse cay, pointing south, 30 m west of the tower; a path of white stones up to the yard
+  const cx = lx - 30, cz = lz;
   let rz = cz; while (H(cx, rz) > 0.5 && rz < cz + 80) rz += 0.5;
   let len = 8; while (len < 28 && H(cx, rz + len) > -1.4) len += 1;
   const dk = S.addDock(K.builder, rng, H, cx, rz - 2, 's', len + 2);
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
   const nearDock = (x, z) => Math.abs(x - cx) < 6 && z > rz - 6 && z < rz + len + 6;
-  const nearLight = (x, z) => Math.hypot(x - lx, z - lz) < 7 || Math.hypot(x - lh.cottage.x, z - lh.cottage.z) < 5;
+  const site = { x: lx, z: lz, y: ly, cottage: lh.cottage }, yardAt = [lh.cottage.x - 4.4, lh.cottage.z + 1.9];   // just short of the gap between the tower door and the cottage doorway
+  const path = [[cx, rz - 2.5], [cx + 2, rz - 9], [lx - 9, lz + 9], [lx - 1, lz + 7], yardAt];
+  const kp = buildKeeper(K.builder, H, site, path, rng); K.boxes.push(...kp.boxes); obstacles.push(...kp.obstacles);
+  const segD = (x, z, a, b) => { const ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz, f = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); return Math.hypot(x - a[0] - ux * f, z - a[1] - uz * f); };
+  const onPath = (x, z) => path.some((p, i) => i + 1 < path.length && segD(x, z, p, path[i + 1]) < 1.6);
+  const nearLight = (x, z) => Math.hypot(x - lx, z - lz) < 7 || Math.hypot(x - lh.cottage.x, z - lh.cottage.z) < 5 || Math.hypot(x - lh.cottage.x - 1, z - lh.cottage.z + 3) < 6.5 || onPath(x, z);
   yield 'dock';
 
   const sw = yield* S.swashMesh(K.lines, H, { skip: nearDock, pace: K.pace }); if (sw) K.group.add(sw);
@@ -147,5 +150,8 @@ function* farOnly(I) {
   const { lines } = yield* S.traceLines(shp.height, I, 360, 10);
   const [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6);
   const palms = CAYS.flatMap((c, i) => { const [x, z] = shp.toWorld(c.u, c.v); return [0, 1, 2].slice(0, 1 + (i % 3)).map((k) => ({ x: x + k * 6 - 6, z: z + k * 3, y: shp.height(x + k * 6 - 6, z + k * 3), s: 1 })); });
-  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm'), ...(hooks.tower ? [] : [farLighthouse(lx, shp.height(lx, lz), lz)])] });
+  const site = { x: lx, z: lz, y: shp.height(lx, lz), cottage: { x: lx + 8.5, z: lz + 2 } }, fb = new S.Builder(4);
+  for (const [g, col] of farKeeper(site)) fb.add(g, null, col);
+  const cot = new THREE.Mesh(fb.geometry(), S.mats().solid2); cot.name = 'far-keeper';
+  return yield* S.farIsland(I, shp, { lines, extra: [S.farProps(palms, 'palm'), cot, ...(hooks.tower ? [] : [farLighthouse(lx, site.y, lz)])] });
 }
