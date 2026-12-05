@@ -8,6 +8,11 @@
 // colours, which three converts differently for an off-screen target, are handed over pre-encoded for the pass.
 // Cost: 4 extra draw calls (bright pass, blur x2, grade), 4 triangles; quarter-size bloom buffers. Nothing allocates per frame.
 // If half float buffers are not available, or post.enabled is false, it draws straight to the canvas as before.
+// The water's view down into the sea (refraction): just before the first piece of the sea is drawn, the scene so far (the
+// seabed, the hulls under water, anything drawn before the water) is copied, colour and depth, into a buffer of the same
+// size (one blit, which also resolves the multisampling; no draw call, no second scene pass). The water reads it back
+// bent by its own slope and tinted by the real depth of water along the ray (SHARED.grab). Cost: one full-screen colour
+// and depth copy per frame; nothing allocates per frame. post.refract = false (or post off): no copy, the old see-through water.
 import * as THREE from 'three';
 import { SHARED } from './shared.js';
 
@@ -74,6 +79,14 @@ export function createPost(renderer) {
   rtScene.texture.colorSpace = THREE.SRGBColorSpace;
   rtScene.isXRRenderTarget = true;       // three draws into it exactly as to the canvas (see the note at the top)
   const rtA = new THREE.WebGLRenderTarget(4, 4, opt), rtB = new THREE.WebGLRenderTarget(4, 4, opt);
+  // the copy of the scene under the water (colour and depth; the depth format matches the scene buffer's, so one blit copies both)
+  const rtGrab = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false });
+  rtGrab.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+  rtGrab.depthTexture.minFilter = rtGrab.depthTexture.magFilter = THREE.NearestFilter;
+  // (the blit copies the scene buffer's values unchanged: sRGB-encoded colour, as the scene shaders wrote it)
+  const GR = SHARED.grab;
+  GR.tex.value = rtGrab.texture; GR.depth.value = rtGrab.depthTexture;
+  let grabFrame = -1, frame = 0, grabCam = null;
 
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -95,9 +108,28 @@ export function createPost(renderer) {
   const UW = { sat: 1.06, con: 1.03, vig: 0.22, bloom: 0.5 };
 
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(qScene, qCam); }
+  // SHARED.grab.fn: the water calls it before each of its pieces is drawn; the first call in a frame of the main scene pass
+  // copies what is in the scene buffer now (raw blit; three's framebuffer bindings are put back exactly as they were).
+  function grab() {
+    if (grabFrame === frame || !post.refract || renderer.getRenderTarget() !== rtScene) return;
+    grabFrame = frame;
+    const dst = renderer.properties.get(rtGrab).__webglFramebuffer;
+    if (!dst) { GR.info.value.x = 0; return; }
+    const rd = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), dr = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, dr);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rd);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dr);
+    GR.info.value.set(1, grabCam.near, grabCam.far, grabCam.projectionMatrix.elements[5]);
+    post.grabs++;
+  }
 
+  if (ok) GR.fn = grab;
   const post = {
     enabled: ok,     // quality hook (settings.js): false = draw straight to the canvas, the old look, no extra passes
+    grabs: 0,        // how many copies were made (tests)
+    refract: true,   // quality hook: false = no copy of the scene for the water (it is drawn see-through, as before)
     bloom: true,     // quality hook: false skips the three bloom passes (the grade stays)
     available: ok,
     /** The grade's source: sky.js (its palette carries the grade keys). */
@@ -105,6 +137,7 @@ export function createPost(renderer) {
     /** Grade values for this frame from the sky palette (also handy for tests). */
     grade: G,
     render(scene, camera) {
+      frame++; grabCam = camera; GR.info.value.x = 0;   // (the water reads the copy only once this frame's grab has been made)
       if (!post.enabled) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
       renderer.getDrawingBufferSize(size);
       if (size.x !== w || size.y !== h) {
@@ -113,6 +146,8 @@ export function createPost(renderer) {
         rtScene.setSize(w, h);
         const bw = Math.max(1, Math.round(w / 4)), bh = Math.max(1, Math.round(h / 4));
         rtA.setSize(bw, bh); rtB.setSize(bw, bh);
+        rtGrab.setSize(w, h); GR.px.value.set(1 / w, 1 / h);
+        renderer.setRenderTarget(rtGrab); renderer.setRenderTarget(null);   // (makes its framebuffer now, not mid-pass)
         mBright.uniforms.uTexel.value.set(1 / w, 1 / h);
         G.uAspect.value = w / Math.max(1, h);
       }
@@ -128,7 +163,9 @@ export function createPost(renderer) {
       if (fog) { fogSave.copy(fog.color); fog.color.convertLinearToSRGB(); }
       if (bg) { bgSave.copy(bg); bg.convertLinearToSRGB(); }
       renderer.setRenderTarget(rtScene);
+      GR.on.value = post.refract && SHARED.uw.value.x < 0.5 ? 1 : 0;   // (the toon surfaces under the sea then leave the water's tint to the water)
       renderer.render(scene, camera);
+      GR.info.value.x = 0; GR.on.value = 0;   // (any other pass that draws the water or the seabed this frame sees no copy)
       if (fog) fog.color.copy(fogSave);
       if (bg) bg.copy(bgSave);
       if (!post.bloom) G.uBloom.value = 0;
