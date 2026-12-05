@@ -19,7 +19,7 @@
 //   the sloop (tier 0): a small cuddy. There is no standing room, so below you sit on the berth.
 //   the classic three-master (tier 3): a saloon like the schooner's, under her deckhouse (RIG[3].cabin), down the
 //     companionway at its aft end, with the deckhouse's brass portholes and its butterfly skylight (open with or without
-//     the bunk part). Her doghouse aft is the shelter by the helm and has no way below.
+//     the bunk part). Her doghouse aft is the shelter by the helm: no door (panes in its aft face) and no way below.
 //   the dinghy and the flats skiff (tiers 4 and 5) are open boats: no cabin.
 // The galley is left out on purpose: cooking does not exist yet, and a stove that only says "later" is not a feature.
 //

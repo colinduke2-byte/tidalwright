@@ -1188,8 +1188,8 @@ export const RIG = [
       { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail' }],
     heads: ['Staysail', 'Jib', 'Flying jib'], hullPorts: [0.2, 2.4, 3.8, 5.9, 7.6],
     // cabin: the house the walk-in cabin is under (cabins.js): the saloon under the deckhouse, down its own companionway
-    // (the doghouse aft is the shelter by the helm). flueZ: where the cabin stove's pipe comes up through its roof.
-    cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 1.0, h: 0.9, door: true, dog: true }, { z0: 2.3, z1: 4.6, w: 0.95, h: 0.6, ports: [2.75, 3.45, 4.15], roofDark: true, sky: 3.95, door: true, flueZ: 4.36 },
+    // (the doghouse aft is the shelter by the helm: no door, panes all round). flueZ: where the cabin stove's pipe comes up through its roof.
+    cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 1.0, h: 0.9, dog: true }, { z0: 2.3, z1: 4.6, w: 0.95, h: 0.6, ports: [2.75, 3.45, 4.15], roofDark: true, sky: 3.95, door: true, flueZ: 4.36 },
       { z0: 7.15, z1: 7.85, w: 0.5, h: 0.12, low: true }] },
   // The small boats (see "The small boats" below): their own lines, open hulls, unstayed masts. `parts`: the upgrades that fit.
   { tier: 4, small: 'dinghy', L: 3.5, beamK: 0.6, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.38, 0.93, -3.12],
@@ -1349,6 +1349,9 @@ function buildHouse(B, h, glass, i = 0) {
     for (const sx of [1, -1]) {
       const x = sx * wt * 0.5, zf = z1 - rake * f;
       B.box(wt * 0.72, 0.33, 0.018, C.trim, x, yw, zf + 0.003, -leanF, 0, 0); glass.push([x, yw, zf + 0.014, 7, -leanF, wt * 0.72 - 0.08, 0.25]);
+      // no companionway (h.door unset: the three-master's doghouse is a shelter, the way below is in the deckhouse):
+      // panes in the aft face too, so it plainly reads as a window and not a door
+      if (!h.door) { B.box(wt * 0.72, 0.33, 0.018, C.trim, x, yw, z0 - 0.003); glass.push([x, yw, z0 - 0.014, 7, 0, wt * 0.72 - 0.08, 0.25]); }
     }
   }
   if (h.sky) {   // a butterfly skylight on the roof: a varnished coaming, two lit panes, brass guard bars
@@ -1437,7 +1440,7 @@ function buildBigFittings(B, G, glass, D) {
   }
   // Grab rails along the roofs of the deck houses, as on the sloop.
   B.tag('grabrails');
-  for (const h of G.houses) if (!h.low && h.z1 - h.z0 > 1.2) {
+  for (const h of G.houses) if (!h.low && !h.dog && h.z1 - h.z0 > 1.2) {
     const top = dy((h.z0 + h.z1) / 2) + h.h, x = h.w * 0.89 * 0.62, za = h.z0 + (h.door ? 0.75 : 0.25), zb = h.z1 - 0.35;
     if (zb - za < 0.5) continue;
     for (const sx of [1, -1]) {

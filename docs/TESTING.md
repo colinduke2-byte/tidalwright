@@ -30,7 +30,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 
 Feature suites (full mode): water horizon, water seam, stars, star navigation, dive gun, dive spear (main), dive light,
 anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:
-dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk and the mangrove canals with every boat.
+dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk, the three-master's sweeps clear of her houses and rigging (tests/row/clear.mjs), and the mangrove canals with every boat.
 Not run on purpose, because they only write screenshots or JSON, or diagnose a load failure, and give no verdict:
 `tests/yard/shots.mjs`, `shots5.mjs`, `loaderr.mjs`, `polars.mjs`.
 
@@ -39,7 +39,7 @@ The cat's-paws (gusts.js) change the calm sail on purpose, so plain `tests/ship/
 differences heel 0.053 rad, speed 0.64 m/s, heading 0.145 rad, end position 8.9 m apart, mean speed 3.005 > 3.000 m/s;
 upgraded sails, paw +24%, heel 0.139 rad, speed 0.55 m/s, mean speed 4.019 > 4.082 m/s, mean heel 0.179 > 0.193 rad; manual
 sheet, paw +2%, heel 0.019 rad, speed 0.09 m/s. `node tests/ship/seaway-check.mjs calm` prints these; docs/BOATS.md section 7
-has the rest of the seaway numbers. Rough-water checks: `node tests/ship/seaway-check.mjs` (node, about 2 minutes) and
+has the rest of the seaway numbers. Rough-water checks: `node tests/ship/seaway-check.mjs` (node, all six boats, several minutes) and
 `node tests/ship/coop-seaway.mjs` (co-op: the guest sees the host's waves and cat's-paws).
 
 ## Co-op crew tests (`tests/crew/`)
