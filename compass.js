@@ -26,6 +26,8 @@ const CSS = `
 .twc { position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 10; pointer-events: none;
   background: rgba(8,30,46,0.62); border-radius: 12px; backdrop-filter: blur(3px); opacity: 1; transition: opacity .25s; }
 .twc.off { opacity: 0; }
+/* phone: the pause button owns the top-right corner (44 px + 16 px edge), so the strip hugs the left and shrinks to fit (layout() sizes it) */
+@media (pointer: coarse) and (max-width: 760px) { .twc { left: max(8px, env(safe-area-inset-left, 0px)); transform: none; } }
 .twc canvas { display: block; }
 `;
 
@@ -44,6 +46,8 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
     const w = window.innerWidth; dpr = Math.min(2, window.devicePixelRatio || 1);
     if (w === lastW && dpr === lastDpr) return; lastW = w; lastDpr = dpr;
     u = Math.min(1.25, Math.max(0.75, w * 0.34 / W0));            // about a third of the window, capped (525 px) so it stays small at 4K
+    // phone: leave the top-right corner to the pause button (8 px edge, 16 px + 44 px button, 8 px gap)
+    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches) u = Math.min(u, Math.max(0.5, (w - 76) / W0));
     cv.style.width = `${Math.round(W0 * u)}px`; cv.style.height = `${Math.round(H0 * u)}px`;
     cv.width = Math.round(W0 * u * dpr); cv.height = Math.round(H0 * u * dpr); last.k = -1;
   }
