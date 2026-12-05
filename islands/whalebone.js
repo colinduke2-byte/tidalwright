@@ -29,8 +29,10 @@ export function shape(I) {
   // the whale's back: a spine of low hills along the island behind the beach, in humps like vertebrae
   const ax = P.cB, az = -P.sB, off = -70;   // along the spine; it runs parallel to the beach, set back from the centre
   const moor = (x, z) => {
-    const dx = x - I.x, dz = z - I.z, along = dx * ax + dz * az, across = dx * P.sB + dz * P.cB - off;
-    const spine = 24 * Math.exp(-((across / (95 + 25 * N(along * 0.006, 4))) ** 2)) * sm(320, 90, Math.abs(along)) * (0.55 + 0.45 * Math.cos(along * 0.04 + 0.8 * N(along * 0.01, 1)));
+    const dx = x - I.x, dz = z - I.z, along = dx * ax + dz * az, across = dx * P.sB + dz * P.cB - off - 45 * N(along * 0.004, 2.5);   // the spine wanders
+    // humps of uneven height and spacing: the phase drifts, the height changes from one to the next, one side is longer
+    const hump = 0.5 + 0.5 * Math.cos(along * 0.036 + 2.2 * N(along * 0.005, 1) + 0.6 * N(dx * 0.01, dz * 0.01));
+    const spine = 27 * (0.75 + 0.4 * N(along * 0.007 + 3, 7)) * Math.exp(-((across / (95 + 25 * N(along * 0.006, 4))) ** 2)) * sm(330, 80, Math.abs(along + 40)) * (0.38 + 0.62 * hump);
     return 12 + 7 * fbm(x * 0.006 + 3, z * 0.006 - 2, 3) + 4 * ridged(x * 0.011 - 1, z * 0.011 + 4) + 1.2 * N(x * 0.05, z * 0.05) + spine;
   };
   function height(x, z) {
