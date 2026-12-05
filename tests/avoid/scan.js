@@ -22,13 +22,14 @@ window.__avm = (() => {
     b = { cx: (bb.max.x + bb.min.x) / 2, cy: (bb.max.y + bb.min.y) / 2, cz: (bb.max.z + bb.min.z) / 2, hx: (bb.max.x - bb.min.x) / 2, hy: (bb.max.y - bb.min.y) / 2, hz: (bb.max.z - bb.min.z) / 2 };
     boxOf.set(m.geometry, b); return b;
   }
-  function bodies(maxD = 200) {
+  function bodies(maxD = 200, raw = false) {
     refresh(); const out = [], cp = T.camera.position;
     for (const m of meshes) {
       if (!m.visible) continue; const b = box(m);
       const n = m.isInstancedMesh ? m.count : 1;
+      const R = raw && m.isInstancedMesh && T.avoid?.rawOf ? T.avoid.rawOf(m) : null;   // raw: the scripts' own poses (as with avoid off), same frame
       for (let i = 0; i < n; i++) {
-        let e; if (m.isInstancedMesh) e = m.instanceMatrix.array, i; else { m.updateMatrixWorld(); e = m.matrixWorld.elements; }
+        let e; if (m.isInstancedMesh) e = R && i < R.n && R.live[i] ? R.raw : m.instanceMatrix.array; else { m.updateMatrixWorld(); e = m.matrixWorld.elements; }
         const o = m.isInstancedMesh ? i * 16 : 0;
         const sx = Math.hypot(e[o], e[o + 1], e[o + 2]), sy = Math.hypot(e[o + 4], e[o + 5], e[o + 6]), sz = Math.hypot(e[o + 8], e[o + 9], e[o + 10]);
         if (!(sz > 1e-4) || e[o + 13] < -5000 || Math.abs(e[o + 12]) + Math.abs(e[o + 13]) + Math.abs(e[o + 14]) < 1e-6) continue;
@@ -80,7 +81,7 @@ window.__avm = (() => {
   const worse = (cat, key, pen, frac, info) => { const c = cat[key] ??= { pen: 0, frac: 0, n: 0, info: '' }; if (pen > 0) c.n++; if (pen > c.pen) { c.pen = pen; c.info = info; } if (frac > c.frac) c.frac = frac; };
   /** One snapshot; returns { n, cat: { 'whale-boat': { pen, frac, n, info }, ... } } (pen in metres, frac = pen / (rA + rB)). */
   function scan(o = {}) {
-    const B = bodies(o.maxD ?? 220), cat = {}, H = boatHull(), ch = T.boat.anchored ? T.boat.anchorPoint : null;
+    const B = bodies(o.maxD ?? 220, !!o.raw), cat = {}, H = boatHull(), ch = T.boat.anchored ? T.boat.anchorPoint : null;
     const ground = (x, z) => { const g = T.world.groundAt(x, z); return Number.isFinite(g) ? g : -30; };
     const hz = {}; for (let k = 0; k < B.length; k++) { const q = B[k], key = Math.floor(q.cx / 12) + ',' + Math.floor(q.cz / 12); (hz[key] ??= []).push(k); }
     const cls = (a, b) => (a.cls === b.cls ? a.cls + '-' + b.cls : [a.cls, b.cls].sort((x, y) => ['whale', 'big', 'mid', 'fish'].indexOf(x) - ['whale', 'big', 'mid', 'fish'].indexOf(y)).join('-'));

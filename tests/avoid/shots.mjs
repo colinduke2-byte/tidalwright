@@ -1,10 +1,11 @@
 // Frame sequences for looking at avoidance: node --import ./tests/zone/on-index.mjs tests/avoid/shots.mjs [off] [scene,...]
 // Scenes: whale-boat (helm camera on an anchored three-masted schooner, a humpback and calf on her line: the player's report),
-// whaleshark-boat (a whale shark on her line), pod (diver beside a whale and calf), school (diver in a fish school), dolphins (bow).
+// whaleshark-boat (a whale shark on her line), pod (diver beside a whale and calf), school (diver in a fish school), dolphins
+// (round an anchored boat), bow (a pod on the bow of the boat under way).
 // Saves p4shots/avoid/<scene>-<on|off>-NN.png.
 import { open, OUT } from './lib.mjs';
 const off = process.argv[2] === 'off';
-const want = (process.argv[3] || 'whale-boat,whaleshark-boat,pod,school,dolphins').split(',');
+const want = (process.argv[3] || 'whale-boat,whaleshark-boat,pod,school,dolphins,bow').split(',');
 const tag = off ? 'off' : 'on';
 const h = await open(off ? 'play=1&hour=10&mute=1&noavoid=1' : 'play=1&hour=10&mute=1');
 await h.page.setViewportSize({ width: 960, height: 540 });
@@ -61,6 +62,14 @@ if (want.includes('dolphins')) {
   await set(() => { __tw.encounters.force('dolphins'); __tw.advance(0.5); });
   await camAt(0.6, 0.15);
   await frames('dolphins', 8, 2.5);
+}
+if (want.includes('bow')) {   // the boat under way at 4.5 m/s with a pod riding her bow: camera low off her bow quarter
+  await h.seed(105); await anchorAt(-200, 600, 24);
+  await set(() => { const T = __tw; T.boat.setAnchor(false); T.advance(0.5); T.encounters.force('dolphins'); });
+  for (let k = 0; k < 10; k++) {
+    await set(() => { const T = __tw; for (let i = 0; i < 45; i++) { T.boat.speed = 4.5; T.advance(1 / 30); } T.cam.reset(T.boat.heading + 2.5, 0.2); T.cam.settle(); });
+    await h.shot(`bow-${tag}-${String(k).padStart(2, '0')}`);
+  }
 }
 console.log('shots saved to', OUT, ' console errors:', h.errors.length ? h.errors.slice(0, 5) : 'none');
 await h.close();

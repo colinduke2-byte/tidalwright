@@ -1453,7 +1453,8 @@ function createGeneric(root, world, fx, stats) {
         const dr = beh === 'drift' ? GEN_DRAW_JELLY : GEN_DRAW;
         if (drawn >= GEN_MAX_DRAWN || !inView(F, g.x, y, g.z, g.L + 0.3)) continue;
         const cdx = g.x - F.cx, cdy = y - F.cy, cdz = g.z - F.cz; if (cdx * cdx + cdy * cdy + cdz * cdz > dr * dr) continue;
-        if (B.body.put(g.x, y, g.z, g.yaw, pitch, 0, s * sc, g.ph, amp, g) >= 0) drawn++;
+        const sl = B.body.put(g.x, y, g.z, g.yaw, pitch, 0, s * sc, g.ph, amp, g);
+        if (sl >= 0) { drawn++; g.dmesh = B.body.mesh; g.dslot = sl; g.dseen = F.t; }   // where it is drawn (spearNear asks avoid.js how far that is moved)
       }
       for (let i = 0; i < list.length; i++) list[i].body.end();
       stats.genNear = near.length; stats.genDrawn = drawn;
@@ -1486,6 +1487,7 @@ const SAY = {
  */
 export function createCritters({ scene, world, camera, state = null, player = null, memory = null, catchLog = null } = {}) {
   const root = new THREE.Group(); root.name = 'critters'; scene.add(root);
+  let drawnOff = null; const _dOff = [0, 0, 0];
   const stats = { swaps: 0, chains: 0, newShells: 0, lastChain: 0, startles: 0, inks: 0, reaches: 0, fetched: 0, hoarded: 0, seahorsesSpotted: 0, lunges: 0,
     bursts: 0, reburied: 0, cleanedDiver: 0, cleanedFish: 0, follows: 0, giveups: 0, rings: 0, cells: 0, active: {}, cpuMs: 0, cpuAvg: 0, genSpecies: 0, genNear: 0, genDrawn: 0, genBursts: 0, gathered: 0 };
   const F = makeFrame();
@@ -1648,16 +1650,20 @@ export function createCritters({ scene, world, camera, state = null, player = nu
       out.length = 0;
       for (const g of generic.near) {
         const sp = g.sp; if (g.taken === F.day || g.out < 0.3 || !((sp.catch && sp.catch.spear) || sp.protect)) continue;
-        const dx = g.x - x, dy = g.y - y, dz = g.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r * r) continue;
+        let gx = g.x, gy = g.y, gz = g.z;
+        if (drawnOff && g.dseen === F.t && drawnOff(g.dmesh, g.dslot, _dOff)) { gx += _dOff[0]; gy += _dOff[1]; gz += _dOff[2]; }   // a spear meets the animal where it is drawn (avoid.js may have moved it off its spot)
+        const dx = gx - x, dy = gy - y, dz = gz - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r * r) continue;
         let h = g._hit;
         if (!h) { h = g._hit = { species: sp, pop: { sp, n: 0, yaw: [0], scale: [1], gone: [0], p: [0, 0, 0], v: [0, 0, 0], fl: [0, 0, 0] }, index: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, dist: 0,
           length: +g.L.toFixed(3), weight: +Math.max(0.01, weightOf(sp, g.L)).toFixed(3), radius: Math.max(0.12, g.L * 0.3), critter: true,
           take() { g.taken = F.day; markTaken(g); h.pop.gone[0] = 1; stats.speared = (stats.speared || 0) + 1; sighting(sp.id); } }; h.pop.scale[0] = (g.L / sp.length) * (sp.show ?? 1); }
-        h.pop.gone[0] = 0; h.pop.yaw[0] = g.yaw; h.pop.p[0] = h.x = g.x; h.pop.p[1] = h.y = g.y + g.L * 0.15; h.pop.p[2] = h.z = g.z; h.dist = Math.sqrt(d2);
+        h.pop.gone[0] = 0; h.pop.yaw[0] = g.yaw; h.pop.p[0] = h.x = gx; h.pop.p[1] = h.y = gy + g.L * 0.15; h.pop.p[2] = h.z = gz; h.dist = Math.sqrt(d2);
         out.push(h);
       }
       return out;
     },
+    /** avoid.js registers how far a drawn animal is moved from its own pose (mesh, slot, out3) -> bool; spearNear hits are where it is drawn. */
+    setDrawnOffset(fn) { drawnOff = fn; },
     /** A spear missed along the line a -> b (world points, the tip's path): octopus close to it jet away in ink. Returns how many. */
     spearNearMiss(ax, ay, az, bx, by, bz, margin = 1.7) { return octopus.nearMiss(ax, ay, az, bx, by, bz, margin, F); },
     /** Force a shell swap at the nearest hermit crab group (tests). */
