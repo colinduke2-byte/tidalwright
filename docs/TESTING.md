@@ -28,7 +28,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 | Co-op | shipyard boat | `tests/yard/coop.mjs` | no FAIL rows, `no console errors` |
 | Co-op | gear | `tests/coop/gear.mjs` | `ALL PASS` |
 
-Feature suites (full mode): water horizon, water seam, water seabed lines (the Anchor field off Gullhaven is faint from the helm, still seen from above it), stars, star navigation, dive gun, dive spear (main), dive light,
+Feature suites (full mode): water horizon, water seam, water seabed lines (the Anchor field off Gullhaven is faint from the helm, still seen from above it), water refraction (the seabed seen through the sea keeps its detail; post.refract = false turns it off), stars, star navigation, dive gun, dive spear (main), dive light,
 anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:
 dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk, every boat's oars and sweeps clear of her houses and rigging through the stroke, while shipping and stowed, at the loom's real thickness (tests/row/clear.mjs), and the mangrove canals with every boat.
 Not run on purpose, because they only write screenshots or JSON, or diagnose a load failure, and give no verdict:

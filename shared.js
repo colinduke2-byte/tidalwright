@@ -25,6 +25,11 @@ export const PALETTE = {
 export const SHARED = {
   time: { value: 0 },
   diveMix: { value: 0 },          // 0 = surface view, 1 = dive view (water surface nearly clear)
+  // post.js: the copy of the scene under the water, made just before the sea is drawn (the water bends and tints it).
+  // tex: colour (sRGB-encoded, as drawn), depth: depth buffer, px: 1 / buffer size, info: (copy made this frame 0 / 1, camera near, far, projection y scale)
+  // on: 1 while the main pass that will refract is drawn (the water then does the colour of the water seen through itself, so the
+  // toon surfaces under the sea leave out their own water tint: see applyWaterTint)
+  grab: { tex: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2(1, 1) }, info: { value: new THREE.Vector4(0, 0.5, 2000, 0) }, on: { value: 0 }, fn: null },
   sunDir: { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },   // key light: the sun by day, the moon at night
 
   // Day and night. sky.js drives these every frame; the defaults are the daytime look.
@@ -146,6 +151,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.uniforms.uTwRefl = SHARED.reflPass;
+    shader.uniforms.uTwRefr = SHARED.grab.on;
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;
     shader.uniforms.uTwFarInfo = SHARED.farInfo;
@@ -189,6 +195,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform sampler2D uTwVeilTex;
         uniform vec3 uTwVeilRect;
         uniform float uTwRefl;
+        uniform float uTwRefr;
         uniform float uTwHzNear, uTwHzFar;
         ${SKY_GLSL}
         ${HAZE_GLSL}
@@ -309,7 +316,9 @@ export function applyWaterTint(mat, onShader, key = '') {
           }
           vec3 waterCol = mix(uShallow, uDeep, smoothstep(0.0, 1.0, twDepthC / (28.0 * uTwClarity)));
           float clarity = mix(1.0, 0.6, uDive) * (1.0 - 0.75 * twLampK);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, waterCol, clamp(mix(0.1 + d * 0.8, 0.96, twVeil) * clarity, 0.0, 0.96));
+          // (when the water refracts this frame it tints what it shows by the water really crossed itself, post.js and
+          //  ocean.js: then only the drop-off veil is laid on here)
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, waterCol, clamp(mix((0.1 + d * 0.8) * (1.0 - uTwRefr), 0.96, twVeil) * clarity, 0.0, 0.96));
           // Murky water (night) also dims what is down there, except inside a lamp's pool.
           gl_FragColor.rgb *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6) * (1.0 - twLampK) * smoothstep(0.0, 2.0, depth);
         }

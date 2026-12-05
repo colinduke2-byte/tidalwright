@@ -344,6 +344,11 @@ const WATER_FRAG = /* glsl */`
   // What the water mirrors besides the sky (reflect.js): the mirrored pass's picture, the matrix that finds a point of
   // the flat sea in it, and its strength (0 = none: off, or the camera is under water).
   uniform sampler2D uReflTex; uniform mat4 uReflMat; uniform float uReflK;
+  // What lies under the water (post.js, SHARED.grab): the scene as drawn before the sea, colour and depth, so the water can
+  // show it bent by the waves and tinted by the real depth of water along each ray. uGrabInfo.x 0: no copy (see-through as before).
+  uniform sampler2D uGrabTex; uniform highp sampler2D uGrabDepth; uniform float uTwClarity; uniform vec3 uUwShallow, uUwDeep; uniform vec2 uGrabPx; uniform vec4 uGrabInfo;
+  float twViewZ(float d) { return uGrabInfo.y * uGrabInfo.z / (uGrabInfo.z - d * (uGrabInfo.z - uGrabInfo.y)); }
+  vec3 twToSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
   // The key light's own shadow map (farshadow.js hands it over): the boat's and the shore's shadows lie on the water too.
   uniform sampler2D uShTex; uniform mat4 uShMat; uniform vec3 uShInfo;   // 1 / map size, map there (0 / 1), how strong shadows on the water are (follows the key light)
   vec3 twToLin(vec3 c) { c = max(c, 0.0); return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -811,12 +816,43 @@ const WATER_FRAG = /* glsl */`
     //  beyond it, so where an island or a sail is mirrored the band takes that instead of the sky, under the distance haze)
     col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, hzDist))), fogK);
     alpha = mix(alpha, 1.0, fogK);
+    // Looking into the water (refraction): what lies under it, from the copy of the scene made just before the sea was
+    // drawn, looked up a little way along the waves' slope (more through deeper water, none at the waterline) and tinted by
+    // the water it is seen through: clear over sand at the edge, turquoise over the shallows, deep blue as it deepens.
+    // A sample that lands on something in front of the water (a hull above it, the shore) is not used: the straight-through
+    // one is, so nothing standing in the water gets a halo. The surface's own colour then goes over it as before.
+    vec3 under = vec3(0.0); float underK = 0.0;
+    if (uGrabInfo.x > 0.5 && alpha < 0.999) {
+      vec2 suv = gl_FragCoord.xy * uGrabPx;
+      float zW = twViewZ(gl_FragCoord.z);
+      // (the depth buffer gives the straight line of sight; light bends down into the water, so the path it really takes
+      //  is the depth of the point seen over the cosine of the bent ray: never more than about 1.5 times the depth)
+      float cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.78), toPath = max(V.y, 0.0) / cosT * camDist / zW;
+      float thick0 = max(twViewZ(texture2D(uGrabDepth, suv).r) - zW, 0.0) * toPath;        // metres of water the light crosses
+      vec3 vN = (viewMatrix * vec4(Nd.x, 0.0, Nd.z, 0.0)).xyz;                            // the slope, turned to the screen
+      float bend = 0.55 * min(thick0, 4.0) * (1.0 - smoothstep(0.0, 0.4, uDive) * 0.5);     // metres the picture shifts
+      vec2 ruv = suv + vN.xy * vec2(uGrabPx.x / uGrabPx.y, 1.0) * (bend * uGrabInfo.w / (2.0 * zW));
+      float thick1 = (twViewZ(texture2D(uGrabDepth, ruv).r) - zW) * toPath;
+      float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
+      vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
+      float th = mix(thick0, max(thick1, 0.0), ok);
+      vec3 sigma = vec3(0.12, 0.078, 0.066) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;   // red goes first, blue last; about the toon tint's 1/11 per metre
+      vec3 T = exp(-sigma * th);
+      // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
+      //  toon tint used before), teal over the shallows to deep blue, carrying the sea zone's tint; dimmer in murky or dark water
+      vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
+      vec3 body = mix(uUwShallow * zs, uUwDeep * zd, smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)));
+      body *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6);
+      under = seen * T + body * (1.0 - T) * (1.0 - 0.42 * shade);
+      underK = 1.0;
+    }
     gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha), 1.0);   // (mixed as the blend did: in display values)
 #ifdef TW_DEBUG_FLAT
     gl_FragColor = vec4(0.0, 1.0, 0.0, 1.0);   // tests/water/hullmask.mjs: every water pixel flat green, to count where the sea is drawn
 #endif
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
   }`;
 
 // Water mesh: a uniform 1 m grid over the middle 160 m, then square rings whose spacing doubles outward (2, 4, 8 m) out
@@ -1179,6 +1215,7 @@ export function createOcean(scene, world = null) {
     uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflK: { value: 0 },
     uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector3(1 / 2048, 0, 0) },
     uTwFarTex: SHARED.farTex, uTwFarMat: SHARED.farMat, uTwFarInfo: SHARED.farInfo,
+    uGrabTex: SHARED.grab.tex, uGrabDepth: SHARED.grab.depth, uGrabPx: SHARED.grab.px, uGrabInfo: SHARED.grab.info, uTwClarity: SHARED.clarity, uUwShallow: SHARED.waterShallow, uUwDeep: SHARED.waterDeep,
     uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() },
   };
   const bakeZoneTint = createZoneTint(uniforms);
@@ -1194,6 +1231,9 @@ export function createOcean(scene, world = null) {
   for (const t of splitWater(mesh.geometry)) { const m = new THREE.Mesh(t, mesh.material); m.renderOrder = 1; m.name = 'tw-water-part'; mesh.add(m); }
   mesh.layers.set(31);
   { const skirt = new THREE.Mesh(buildWaterSkirt(), mesh.material); skirt.frustumCulled = false; skirt.renderOrder = 1; skirt.name = 'tw-water-far'; mesh.add(skirt); }
+  // (post.js copies the scene under the water just before the first piece of the sea is drawn: SHARED.grab)
+  const grabFirst = () => { if (SHARED.grab.fn && SHARED.uw.value.x < 0.5) SHARED.grab.fn(); };
+  for (const c of mesh.children) c.onBeforeRender = grabFirst;
   scene.add(mesh);
   const hulls = createHulls(scene);
   return {
