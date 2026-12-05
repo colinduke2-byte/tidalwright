@@ -32,7 +32,7 @@ await B.evaluate((c) => __tw.net.join(c, { name: 'Ben', pal: 'coral' }), h.code)
 const peerB = await B.evaluate(() => __tw.net.selfPeer);
 const clock = (on) => Promise.all(pages.map((p) => p.evaluate((o) => window.__clock(o), on)));
 const shot = async (p, name) => { await clock(true); await p.bringToFront(); await p.evaluate(() => new Promise((r) => { __tw.noRender = false; requestAnimationFrame(() => requestAnimationFrame(() => r())); }));
-  await p.screenshot({ path: OUT + name + '.png' }); await p.evaluate(() => { __tw.noRender = true; }); await clock(false); };
+  await p.screenshot({ path: OUT + name + '.png', timeout: 180000 }); await p.evaluate(() => { __tw.noRender = true; }); await clock(false); };
 // the host's page, camera beside the guest's avatar: right/forward in boat space, chest height, looking at the avatar
 const closeShot = async (name, side, view) => {
   await clock(true); await A.bringToFront();
@@ -44,7 +44,7 @@ const closeShot = async (name, side, view) => {
       const k = view === 'a' ? [side * 3.2, -1.6, 2.2] : [-side * 1.6, 2.6, 1.7];   // a: from the outboard side and a little aft; b: from the inboard side, ahead
       c.position.set(P.x + rx * k[0] + fx * k[1], P.y + k[2], P.z + rz * k[0] + fz * k[1]); c.lookAt(P.x, P.y + 1.0, P.z); orig(sc, c); };
     requestAnimationFrame(() => requestAnimationFrame(() => r())); }), [peerB, side, view]);
-  await A.screenshot({ path: OUT + name + '.png' });
+  await A.screenshot({ path: OUT + name + '.png', timeout: 180000 });
   await A.evaluate(() => { __tw.noRender = true; if (__tw.__origRender) __tw.renderer.render = __tw.__origRender; });
   await clock(false);
 };
@@ -56,7 +56,7 @@ for (const tier of [TIER]) {
   await A.evaluate(() => __tw.pressed.add('KeyE')); await adv(1.5);   // the host steps away from the helm so a guest can take it
   const st = await B.evaluate(() => __tw.crew.stations());
   console.log('tier', tier, 'stations', JSON.stringify(st));
-  for (const id of st) {
+  for (const id of st.filter((x) => !process.env.STN || process.env.STN.split(',').includes(x))) {
     await B.evaluate((id) => { const c = __tw.crew, s = c.debug.spotOf(id, { x: 0, z: 0, f: 0 }); c.debug.my.lx = s.x + 0.1; c.debug.my.lz = s.z; }, id);
     await adv(0.4); await B.evaluate(() => __tw.pressed.add('KeyE')); await adv(3);
     const s = await B.evaluate(() => ({ seat: __tw.crew.mySeat, mode: __tw.player.mode, lx: +__tw.crew.debug.my.lx.toFixed(2), lz: +__tw.crew.debug.my.lz.toFixed(2) }));

@@ -1258,6 +1258,16 @@ function headPlan(G) {
   }
   return out;
 }
+// Where a headsail's sheet comes to the deck on tier `tier`: the lead block, in boat space, on the side the sail is sheeted to
+// (x is the magnitude: mirror it for the other side). Same formula as the sheet line drawExtraRig draws (the clew with the sheet at
+// angle `phi`, its lead 0.9 m aft of the clew, at the deck edge). crew.js puts the hands of a player trimming the headsails there.
+const _lead = new Map();
+export function headSheetLead(tier, k = 0, phi = 0.5) {
+  const key = tier + ':' + k + ':' + phi; let r = _lead.get(key); if (r) return r;
+  const G = RIG[tier]; if (!G || !G.heads.length) return null;
+  const hp = headPlan(G)[Math.min(k, G.heads.length - 1)], zl = hp.A.z - hp.R * Math.cos(phi) - 0.9;
+  r = { x: Math.max(0.5, widthAt(G, zl) - 0.2), y: deckAt(G, zl) + 0.12, z: zl }; _lead.set(key, r); return r;
+}
 // Radius of mast m (a RIG mast) at boat height y.
 function mastR(m, y) { if (m.gaff0) return gaffMastR(m, (y - m.y) / Math.cos(m.rake)); const yu = BOOM_Y + (y - m.y) / m.sy; return lerp(0.088, 0.048, clamp((yu - 0.62) / (MAST_TOP - 0.62), 0, 1)) * m.s; }
 // Where a mast's shrouds come down, in the mast unit's own (sloop) frame. Each shroud is the sloop's own shroud line in

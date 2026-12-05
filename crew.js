@@ -54,7 +54,7 @@
 import * as THREE from 'three';
 import { buildCharacter, poseSeated, PALETTES } from './character.js';
 import { makeToonMaterial, PALETTE } from './shared.js';
-import { RIG } from './ship.js';
+import { RIG, headSheetLead } from './ship.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -70,7 +70,8 @@ const SEATED = new Set(['helm', 'sails', 'm1', 'm2', 'head']);   // stations sat
 const PINNED = new Set(['look', 'rod']);                         // stations stood at in player.mode 'crew', held in place
 const OLD_SEATS = new Set(['helm', 'sails', 'deck1', 'deck2', 'deck3']);   // what a client from before stations knows
 const CREW_V = 2, NG = 4;
-const HELM = { x: 0, z: -2.15 }, SAILS = { x: 0, z: -1.05 }, STAND = { x: 0, z: -1.6 };   // boat space: +x port, +z bow
+const HELM = { x: 0, z: -2.15 }, SAILS = { x: 0, z: -1.05 }, STAND = { x: 0, z: -1.6 };
+const SAILS_SPOT = { x: 0.55, z: -1.05 };   // where E offers the sails seat: the seat itself is on the thwart at x 0, which is the companionway's hatch zone   // boat space: +x port, +z bow
 const BESIDE = { x: 0.45, z: -1.95 };    // where E at the helm stands you up: in the cockpit beside the tiller (still within reach of it)
 const SPOTS = { deck1: { x: 0, z: 2.5, f: 0 }, deck2: { x: 0.8, z: 0.9, f: Math.PI / 2 }, deck3: { x: -0.8, z: 0.9, f: -Math.PI / 2 } };
 const SEAT_REACH = 0.75;                 // how close to a seat E takes it, m
@@ -127,8 +128,15 @@ function poseTrimmer(rig, pull = 0) {
 }
 
 // Standing at a sheet: hands forward on the rope, leaning back as it comes in (pull 0..1).
-function poseHauler(rig, pull = 0) {
+function poseHauler(rig, pull = 0, head = false) {
   poseStanding(rig);
+  if (head) {   // a headsail sheet: it rises from its lead block on the deck ahead of the hands, which take it at the hip and lean back on it
+    rig.pelvis.rotation.set(-0.08 - 0.2 * pull, 0, 0);
+    rig.LL.hip.rotation.set(-0.3, 0, 0.06); rig.LL.knee.rotation.x = 0.4;
+    rig.L.sh.rotation.set(-0.95 + 0.4 * pull, 0, 0.1); rig.L.el.rotation.x = -0.5 - 0.5 * pull;
+    rig.R.sh.rotation.set(-0.85 + 0.4 * pull, 0, -0.1); rig.R.el.rotation.x = -0.6 - 0.5 * pull;
+    return rig;
+  }
   rig.pelvis.rotation.set(-0.05 - 0.16 * pull, 0, 0);
   rig.LL.hip.rotation.set(-0.25, 0, 0.06); rig.LL.knee.rotation.x = 0.35;   // one foot forward, braced
   rig.L.sh.rotation.set(-1.25 + 0.45 * pull, 0, 0.12); rig.L.el.rotation.x = -0.35 - 0.6 * pull;
@@ -157,9 +165,12 @@ function stationSpot(id, tier, out) {
   const G = RIG[tier] || RIG[0];
   out.f = 0;
   if (id === 'helm') { out.x = HELM.x; out.z = HELM.z; return out; }
-  if (id === 'sails') { out.x = SAILS.x; out.z = SAILS.z; return out; }
+  if (id === 'sails') { out.x = SAILS_SPOT.x; out.z = SAILS_SPOT.z; return out; }   // beside the companionway, not in it (cabins.js: E there goes below)
   if (id === 'm1' || id === 'm2') { const m = G.masts[Math.min(G.masts.length - 1, +id[1])]; out.x = 0.75; out.z = m.z - 0.55; out.f = Math.PI; }
-  else if (id === 'head') { const m = G.masts[G.masts.length - 1]; out.x = 0.75; out.z = m.z + 0.7; }
+  else if (id === 'head') {   // just aft of the staysail's sheet lead on the port side, so the sheet runs ahead of the hands
+    const L = headSheetLead(tier, 0);
+    if (L) { out.x = -(L.x - 0.15); out.z = L.z - 0.35; } else { const m = G.masts[G.masts.length - 1]; out.x = -0.75; out.z = m.z + 0.7; }
+  }
   else if (id === 'look') { out.x = 0; out.z = DECK ? DECK.zmax - 0.1 : 3.0; }
   else if (id === 'rod') { out.x = -0.65; out.z = -2.35; out.f = Math.PI; }
   else { const d = SPOTS[id] || STAND; out.x = d.x; out.z = d.z; out.f = d.f || 0; return out; }
@@ -198,7 +209,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const tierOf = () => { const pl = planOf(); return pl && pl.tier > 0 ? pl.tier : 0; };
   let stKey = '', stList = ['helm', 'sails'];
   function stations() {
-    const pl = planOf(), tier = tierOf(), ok = tier > 0 && (mode !== 'guest' || hostCv >= CREW_V);
+    const pl = planOf(), tier = tierOf(), ok = tier > 0 && tier < 4 && (mode !== 'guest' || hostCv >= CREW_V);
     const key = ok ? tier + ':' + pl.groups.length : '0';
     if (key !== stKey) { stKey = key; stList = ok ? ['helm', 'sails', ...pl.groups.map((g) => g.id), 'look', 'rod'] : ['helm', 'sails']; }
     return stList;
@@ -429,8 +440,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   function rodFor(e) {
     if (e.rod) return e.rod;
     if (!rodGeo) {
-      rodGeo = new THREE.CylinderGeometry(0.006, 0.016, 2.1, 5); rodGeo.rotateX(Math.PI / 2); rodGeo.translate(0, 0, 0.85);   // along the hand's z
-      rodMat = makeToonMaterial({ color: '#3b3a36', key: 'boat' });
+      rodGeo = new THREE.CylinderGeometry(0.009, 0.022, 2.1, 6); rodGeo.rotateX(Math.PI / 2); rodGeo.translate(0, 0, 0.85);   // along the hand's z
+      rodMat = makeToonMaterial({ color: '#c79a5a', key: 'boat' });
       lineMat = new THREE.LineBasicMaterial({ color: '#e9eef2', transparent: true, opacity: 0.7 });
     }
     e.rod = new THREE.Mesh(rodGeo, rodMat); e.rod.castShadow = true; e.rod.rotation.x = -0.6;   // tip up and out
@@ -460,13 +471,13 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);
       if (fresh || root.parent !== deckGroup) {
         deckGroup.add(root); e.pull = 0;
-        if (seat === 'haul') poseHauler(e.rig, 0); else if (seat === 'look') poseLookout(e.rig); else { poseRod(e.rig); rodFor(e).visible = true; }
+        if (seat === 'haul') poseHauler(e.rig, 0, e.hd = !!(c && c.st === 'head')); else if (seat === 'look') poseLookout(e.rig); else { poseRod(e.rig); rodFor(e).visible = true; }
       }
       e.x = tx; e.z = tz; e.f = tf;
       root.position.set(tx, deckY(tz), tz); root.rotation.set(0, tf, 0);
       if (seat === 'haul') {   // lean back on the sheet while hauling
         const pull = Math.abs(num(c && c.trim, -1, 1, 0));
-        if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseHauler(e.rig, e.pull); }
+        if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseHauler(e.rig, e.pull, e.hd); }
       }
     } else if (seat === 'helm' || seat === 'sails') {
       const parent = seat === 'helm' ? cap : sailsSeat;
@@ -513,7 +524,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (!seat) continue;
       const e = rigFor(info.peer, palOf(info.pal));
       if (seat === 'sails' || seat === 'haul') {
-        const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f;
+        const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f; _trim.st = s;
         showAt(e, seat, _trim, dt);
       } else showAt(e, seat, c, dt);
       if (seat === 'rod') rodLine(e, info.p.pl);
@@ -524,7 +535,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const meSheet = player.mode === 'helm' && SHEETS.has(my.seat) ? my.seat : null;
     if (meSheet) {
       const e = rigFor('self', palOf(typeof palette === 'function' ? palette() : palette)), S = spotOf(meSheet, _s2);
-      _trim.trim = myTrim; _trim.x = S.x; _trim.z = S.z; _trim.f = S.f;
+      _trim.trim = myTrim; _trim.x = S.x; _trim.z = S.z; _trim.f = S.f; _trim.st = meSheet;
       showAt(e, meSheet === 'sails' ? 'sails' : 'haul', _trim, dt); e.seen = syncN;
     }
     for (const e of rigs.values()) if (e.seen !== syncN && e.rig.root.visible) { e.rig.root.visible = false; e.seat = null; if (e.line) e.line.visible = false; }

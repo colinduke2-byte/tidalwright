@@ -42,6 +42,19 @@ sheet, paw +2%, heel 0.019 rad, speed 0.09 m/s. `node tests/ship/seaway-check.mj
 has the rest of the seaway numbers. Rough-water checks: `node tests/ship/seaway-check.mjs` (node, about 2 minutes) and
 `node tests/ship/coop-seaway.mjs` (co-op: the guest sees the host's waves and cat's-paws).
 
+## Co-op crew tests (`tests/crew/`)
+
+Run each with the routing hook, one at a time: `node --import ./tests/zone/on-index.mjs tests/crew/<name>.mjs`. They are not part of
+`demo-check.mjs` yet (a check passes when no line starts with `FAIL` and the console-error line reads 0).
+
+| Test | What it checks |
+|---|---|
+| `stations.mjs [sync\|stations\|fish\|all]` | Real net.js over the local room. `sync`: every sail's sheet, boom, reef and swing on a guest follow the host (delay fitted again each second within 100 ms, then 15 mrad on sheets, 30 mrad on booms; every reef equal). `stations`: the guest takes the helm, the foresail, headsails, lookout (Q calls) and stern rod, G picks a sail at the helm, nobody doubles up, an old client (the game as on main before the crew work, `OLD_REV` overrides) joins and works the sails, presence under 3 KiB. `fish`: a fish really hooked through fishing.js at the stern rod is heard by the other player, both ways. |
+| `coop.mjs`, `realnet.mjs` | Sailing in co-op: guest position and heading error against the host, on the fake net and through net.js with lag. |
+| `deck.mjs`, `ashore.mjs` | Walking the deck, stepping ashore and boarding again (printed, no verdict: read the lines and `console errors: 0`). |
+| `solo-trace.mjs <page> <out.json>` | Solo sailing script: run on main and on the branch and `cmp` the two JSON files (identical on crew2). |
+| `shots5.mjs`, `shots.mjs`, `closeup.mjs` | Screenshots only. `TIER=1\|2\|3 [STN=helm,head,...] shots5.mjs` writes a guest at each station, as the guest sees it and as the host draws it, into `p4shots/crew5/`. |
+
 ## How a check is judged
 
 Exit codes alone are not trusted: several tests print failures and exit 0 (`dive/spear-main`, `yard/func`, `yard/ui`,
