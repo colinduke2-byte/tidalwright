@@ -605,7 +605,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   // The nearest thing worth steering for: the crow's nest's report, and a crew lookout's at the bow (crew.js, the 'look'
   // station: a shorter view without the nest, a longer one with it). Returns { x, z, what, d } or null.
   function sight(station = false) {
-    const p = boat.position, range = (420 + 60 * S.tier) * NEST_RANGE[up('nest')] + (station ? 120 : 0);
+    const p = boat.position, range = (up('nest') ? (420 + 60 * S.tier) * NEST_RANGE[up('nest')] : 300 + 60 * S.tier) + (station ? 120 : 0);   // (no nest: the lookout at the bow sees 300 m)
     let best = null, bd = range;
     const consider = (x, z, what) => { const d = Math.hypot(x - p.x, z - p.z); if (d < bd && d > 25) { bd = d; best = { x, z, what }; } };
     if (!SL) needFish();
