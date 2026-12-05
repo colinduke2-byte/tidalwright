@@ -62,6 +62,20 @@ brings everything back; screenshots in `p4shots/panel/`), `tests/yard/shots-cust
 `p4shots/custom/`), `tests/yard/custom-node.mjs` and `tests/ship/refit-node.mjs` (node only). `tests/ship/clip.mjs 0,1,2,3 --quick --look=finish:1,cloth:2,rope:3,boot:2`
 checks the clash rules with the looks on.
 
+## Animal avoidance tests (`tests/avoid/`)
+
+avoid.js moves drawn animals off one another, the boats, the anchor chain and the sea floor. Its rule is that a drawn animal is
+never deeper into anything than its own script put it. Browser tests run with the routing hook, one at a time.
+
+| Test | What it checks |
+|---|---|
+| `node --import ./tests/avoid/register.mjs tests/avoid/safe.mjs` | Node, no browser: synthetic scenes (a boat sailing at animals, a whale by a rising floor, dolphins round the chain, a crowd). Every drawn animal against its script pose for hull, chain, floor, surface and every pair; `ALL PASS` |
+| `node --import ./tests/avoid/register.mjs tests/avoid/bench.mjs [frames] [fish]` | Node CPU cost of `avoid.update` in a dense synthetic scene (median, p95, p99) |
+| `measure.mjs <label> [scenes] [off]` | The avoid scenes (anchored whale, whale shark, buoy orbit, pod, dolphins, bow riders, sailing at a whale, mantas, sharks, school): worst overlap per category into `p4shots/avoid/<label>.json`. `PAIRED=1` also writes `<label>-raw.json`, the same frames at the scripts' own poses |
+| `node tests/avoid/compare.mjs <off> <on>` | The before and after table, and the row "worse with avoid on than off by more than 0.05 m in any category" (exit 1 if yes) |
+| `cost.mjs` | Browser: avoid's own time per frame over 700 frames at the home start and diving the home reef (median, p95) |
+| `hits.mjs`, `spawn.mjs` | Spear, hook and sonar hits (sealife.fishNear and critters.spearNear) are where the animal is drawn; life-system whales are not spawned inside one another |
+
 ## How a check is judged
 
 Exit codes alone are not trusted: several tests print failures and exit 0 (`dive/spear-main`, `yard/func`, `yard/ui`,

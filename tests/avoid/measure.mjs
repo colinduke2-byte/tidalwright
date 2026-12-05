@@ -31,7 +31,11 @@ function mergeAcc(acc, a) {
   acc.frames = (acc.frames || 0) + a.frames; acc.maxN = Math.max(acc.maxN || 0, a.maxN); acc.cat ??= {};
   for (const [k, v] of Object.entries(a.cat)) { const c = acc.cat[k] ??= { pen: 0, frac: 0, frames: 0, info: '' }; c.frames += v.frames; c.frac = Math.max(c.frac, v.frac); if (v.pen > c.pen) { c.pen = v.pen; c.info = v.info; } }
 }
-const run = async (id, fn) => { if (!want.includes(id)) return; seedN = 100; await h.seed(7); const t0 = Date.now(); const acc = await fn(); results[id] = acc; table(id + `  [${((Date.now() - t0) / 1000).toFixed(0)} s]`, acc); };
+// PAIRED=1 (avoid on): every scanned frame is also measured at the scripts' own poses (what avoid off would draw in this very
+// frame), written to <label>-raw.json, so compare.mjs <label>-raw <label> is an exact before and after with no run-to-run noise.
+const PAIRED = !!process.env.PAIRED && process.argv[4] !== 'off', rawRes = {};
+if (PAIRED) await h.page.evaluate(() => { window.__avmPaired = true; });
+const run = async (id, fn) => { if (!want.includes(id)) return; seedN = 100; await h.seed(7); const t0 = Date.now(); if (PAIRED) await h.page.evaluate(() => { window.__avmRaw = {}; }); const acc = await fn(); results[id] = acc; if (PAIRED) rawRes[id] = await h.page.evaluate(() => window.__avmRaw); table(id + `  [${((Date.now() - t0) / 1000).toFixed(0)} s]`, acc); };
 
 await run('anchored-whale', async () => {
   const acc = {};
@@ -84,7 +88,8 @@ await run('sail-whale', async () => {   // the player's boat under way at 5 m/s 
     await anchorAt(-200, 600, 24);
     await setup(() => { const T = __tw; T.boat.setAnchor(false); T.advance(0.3); T.encounters.force('whale'); });
     const a = await h.measure(40, `(i) => { const T = __tw; if (i === 1) { const B = __avm.bodies(400).filter((b) => /humpback/.test(b.name) && b.L > 8).sort((a, b) => b.L - a.L)[0]; if (!B) return; const dx = B.bx - B.ax, dz = B.bz - B.az, n = Math.hypot(dx, dz) || 1, ux = dx / n, uz = dz / n;
-      T.boat.position.set(B.cx + ux * ${ahead}, 0, B.cz + uz * ${ahead}); T.boat.heading = Math.atan2(-ux, -uz); } T.boat.speed = 5; }`, { every: 2 });
+      T.boat.position.set(B.cx + ux * ${ahead}, 0, B.cz + uz * ${ahead}); T.boat.heading = Math.atan2(-ux, -uz); } T.boat.speed = 5; }`, { every: 2, trace: process.env.TRACE ? `(s, t) => { const c = s.cat['big-boat']; if (!c || c.pen < 0.1) return null; const bp = __tw.boat.position; return t.toFixed(2) + ' pen ' + c.pen.toFixed(2) + ' ' + c.info + ' | ' + __avm.bodies(300).filter((b) => /sealion/.test(b.name)).map((q) => [q.i, (q.cx - bp.x).toFixed(1), q.cy.toFixed(2), (q.cz - bp.z).toFixed(1), q.L.toFixed(1)].join(',')).join(' ; ') + ' | ' + JSON.stringify(__tw.avoid.peek(/sealion/).map((p) => [p.i, p.off.map((v) => +v.toFixed(2))])) + ' ' + JSON.stringify(__tw.avoid.stats); }` : null });
+    if (a.trace?.length) console.log(a.trace.join('\n'));
     mergeAcc(acc, a); console.log(`  sail at a whale from ${ahead} m: whale-boat ` + (a.cat['whale-boat']?.pen ?? 0).toFixed(2) + '  whale-chain ' + (a.cat['whale-chain']?.pen ?? 0).toFixed(2) + '  big-boat ' + (a.cat['big-boat']?.pen ?? 0).toFixed(2));
   }
   return acc;
@@ -105,5 +110,6 @@ await run('school', async () => {
   return h.measure(60, null, { every: 2 });
 });
 writeFileSync(OUT + label + '.json', JSON.stringify(results, null, 1));
+if (PAIRED) writeFileSync(OUT + label + '-raw.json', JSON.stringify(rawRes, null, 1));
 console.log('\nsaved', OUT + label + '.json', ' console errors:', h.errors.length ? h.errors.slice(0, 5) : 'none');
 await h.close();
