@@ -24,7 +24,7 @@
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { HULL_GLSL } from './ocean.js';   // the boat's hull mask and her own waves, drawn on the surface from below as well
+import { HULL_GLSL, RAIN_GLSL } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -86,16 +86,19 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     underside = new THREE.Mesh(ocean.mesh.geometry, new THREE.ShaderMaterial({
       uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
+        uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
+        uRain: ou.uRain,                                                                // rain rings from below
         uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
       vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
       fragmentShader: /* glsl */`
         #define NW ${NW}
         uniform vec4 uWaveA[NW]; uniform vec2 uWaveB[NW]; uniform float uT;
-        ${FOG_GLSL} ${WATER_GLSL} ${NOISE_GLSL} ${HULL_GLSL}
-        uniform vec4 uUw; uniform vec3 uSky;
+        ${FOG_GLSL} ${WATER_GLSL} ${NOISE_GLSL} ${HULL_GLSL} ${RAIN_GLSL}
+        uniform vec4 uUw; uniform vec3 uSky; uniform float uRain;
         varying vec2 vP0; varying vec3 vWorld; varying vec3 vRogue;
         void main() {
           if (uHullZ.z > 0.5) { vec3 hb = twHullLocal(vWorld); vec2 hg = twHullGap(hb); if (hg.x < -0.015 && hb.y < hg.y + 0.35) discard; }   // no sea inside her hull
+          if (twInHullX(vWorld)) discard;                       // nor inside another boat's
           vec2 p = vP0; float sx = vRogue.y, sz = vRogue.z;
           for (int i = 0; i < NW; i++) {
             vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p) - uWaveB[i].x * uT, c = cos(f);
@@ -105,8 +108,11 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           float n1 = dvNoise(p * 0.21 + uT * 0.11), n2 = dvNoise(p * 0.55 - uT * 0.17);
           vec2 rip = vec2(cos(p.x * 1.9 + uT * 1.7 + n1 * 6.0) + cos(p.y * 3.1 - uT * 2.3 + n2 * 5.0) * 0.6,
                           cos(p.y * 2.3 - uT * 1.5 + n1 * 5.0) + cos(p.x * 3.7 + uT * 2.1 + n2 * 6.0) * 0.6) * 0.055;
-          vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
           vec3 to = vWorld - cameraPosition; float dist = length(to); vec3 I = to / max(dist, 0.001);
+          // rain: every drop dimples the surface and sends out its rings, which bend the window and the mirror
+          vec4 rain = vec4(0.0); float rainFp = length(fwidth(vWorld.xz));
+          if (uRain > 0.0 && dist < 45.0) { rain = twRain(vWorld.xz, uT, uRain, rainFp) * (1.0 - smoothstep(18.0, 45.0, dist)); rip += rain.xy * 0.16; }
+          vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
           float c = dot(I, N);                                  // 1 = looking straight up through the surface
           float win = smoothstep(0.625, 0.70, c);               // inside Snell's window (the critical angle is 48.6 degrees)
           vec3 T = refract(I, -N, 1.333); if (dot(T, T) < 0.01) T = reflect(I, -N);
@@ -120,6 +126,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           vec3 mir = mix(uFog[1], uFog[2], 0.35) + uFog[0] * (smoothstep(0.02, 0.07, tilt) * 0.2 + smoothstep(0.12, 0.16, tilt) * 0.16);
           vec3 col = mix(mir, sky, win);
           col += uFog[0] * 0.5 * smoothstep(0.56, 0.645, c) * (1.0 - smoothstep(0.66, 0.76, c));   // the bright rim of the window
+          col += (uFog[0] * 0.55 + vec3(0.12)) * (rain.w * 0.9 + rain.z * 0.22) * (0.35 + 0.65 * uDay);   // the drops: a bright dimple where each one lands, light on its rings
           float alpha = mix(0.94, 0.8, win);
           // sunlight is lost on the way down to the lens, and the surface itself fades into the water with distance
           col *= mix(vec3(1.0), exp(-uCamDepth * vec3(0.03, 0.012, 0.007)), 0.85);

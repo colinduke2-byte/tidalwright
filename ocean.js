@@ -146,8 +146,28 @@ export const HULL = {
   uHullZ: { value: new THREE.Vector4(0, 1, 0, 0) },      // stern z, bow z, on (0 / 1), speed m/s (signed)
   uHullM: { value: new THREE.Vector4(0, 0, 1, 0) },      // heel (rad, + = port down), bow slam 0..1, size (1 = the sloop), sea state 0..
 };
+// Other boats in the water (ocean.hulls, createHulls below): up to HULLX_N hulls near the focus get the same mask, the
+// same foam where hull and water meet, and their own bow, side and stern waves. Their stations live in one small texture
+// (a row per hull, read with linear filtering), so each costs four uniforms; water further than a hull's reach from its
+// middle (uHullXC) skips it after one distance test.
+export const HULLX_N = 3, HULLX_RANGE = 350;   // how many, and how far from the focus (m)
+export const HULLX = {
+  uHullXN: { value: 0 },                                                                    // slots in use (the highest + 1)
+  uHullXInv: { value: Array.from({ length: HULLX_N }, () => new THREE.Matrix4()) },
+  uHullXZ: { value: Array.from({ length: HULLX_N }, () => new THREE.Vector4(0, 1, 0, 0)) },   // as uHullZ
+  uHullXM: { value: Array.from({ length: HULLX_N }, () => new THREE.Vector4(0, 0, 1, 0)) },   // as uHullM
+  uHullXC: { value: Array.from({ length: HULLX_N }, () => new THREE.Vector4()) },             // middle x, z, reach squared (m2), glow 0..1 (night sparks, from her speed)
+  uHullXTex: { value: null },                                                               // HULL_MASK_N x HULLX_N stations
+};
+{
+  const tex = new THREE.DataTexture(new Uint16Array(HULL_MASK_N * HULLX_N * 4), HULL_MASK_N, HULLX_N, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  HULLX.uHullXTex.value = tex;
+}
 export const HULL_GLSL = /* glsl */`
   uniform mat4 uHullInv; uniform vec4 uHull[${HULL_MASK_N}]; uniform vec4 uHullZ, uHullM;
+  #define NHX ${HULLX_N}
+  uniform int uHullXN; uniform mat4 uHullXInv[NHX]; uniform vec4 uHullXZ[NHX], uHullXM[NHX], uHullXC[NHX]; uniform highp sampler2D uHullXTex;
   vec3 twHullLocal(vec3 w) { return (uHullInv * vec4(w, 1.0)).xyz; }
   // The hull station at boat-frame z: (half beam, sheer, keel, section power).
   vec4 twHullSt(float z) {
@@ -155,29 +175,48 @@ export const HULL_GLSL = /* glsl */`
     int i = int(min(floor(u), ${(HULL_MASK_N - 2).toFixed(1)}));
     return mix(uHull[i], uHull[i + 1], u - float(i));
   }
+  // The same for another boat (slot k): her row of the station texture.
+  vec4 twHullXSt(int k, float z) {
+    vec4 Z = uHullXZ[k];
+    float u = clamp((z - Z.x) / (Z.y - Z.x), 0.0, 1.0);
+    return texture2D(uHullXTex, vec2((u * ${(HULL_MASK_N - 1).toFixed(1)} + 0.5) / ${HULL_MASK_N.toFixed(1)}, (float(k) + 0.5) / ${HULLX_N.toFixed(1)}));
+  }
   // Horizontal distance from the hull's side at this height (m): < 0 inside her. .y: the sheer there.
-  vec2 twHullGap(vec3 b) {
-    vec4 st = twHullSt(b.z);
+  // (st: her station at b.z; Z: stern z, bow z, on, speed.)
+  vec2 twGapOf(vec3 b, vec4 st, vec4 Z) {
     float hb = st.x * pow(clamp((b.y - st.z) / max(st.y - st.z, 1e-3), 0.0, 1.0), st.w);
-    float e = abs(b.x) - hb, ez = max(uHullZ.x - b.z, b.z - uHullZ.y);
+    float e = abs(b.x) - hb, ez = max(Z.x - b.z, b.z - Z.y);
     return vec2(ez > 0.0 ? max(e, ez) : e, st.y);
   }
+  vec2 twHullGap(vec3 b) { return twGapOf(b, twHullSt(b.z), uHullZ); }
   // Her own waves: height (m) at boat-frame point b, whose gap from the hull side is g. A bow wave standing off the stem,
   // and the hull's transverse wave (wavelength 2 pi V^2 / g) along her sides, dying away from the hull and astern.
-  float twHullWave(vec3 b, float g) {
-    float V = max(uHullZ.w, 0.0), K = uHullM.z;
+  float twWaveOf(vec3 b, float g, vec4 Z, vec4 M) {
+    float V = max(Z.w, 0.0), K = M.z;
     if (V < 0.2 || g > 6.0 * K + 0.3 * V * V) return 0.0;
-    float L = uHullZ.y - uHullZ.x, along = uHullZ.y - b.z;                 // metres aft of the stem
+    float L = Z.y - Z.x, along = Z.y - b.z;                               // metres aft of the stem
     float lam = max(6.2832 * V * V / 9.81, 1.0);
     float A = min(0.018 * V * V, 0.32 * K) * smoothstep(0.2, 1.5, V);     // the size of her wave system
     float off = max(g, 0.0), fall = exp(-off / (0.35 * K + 0.12 * lam));
     float ahead = smoothstep(-1.2 * K, 0.0, along);                       // nothing ahead of the stem
     float aft = 1.0 - smoothstep(L + 0.4 * lam, L + 1.4 * lam, along);    // and it runs out astern
-    float side = 1.0 + clamp(uHullM.x * sign(b.x), -0.6, 0.6) * 1.4;     // the low side heaps up more water
+    float side = 1.0 + clamp(M.x * sign(b.x), -0.6, 0.6) * 1.4;          // the low side heaps up more water
     float tw = cos(6.2832 * along / lam) * fall * ahead * aft;
     // the bow wave proper: a ridge peeling off the stem at a little under the Kelvin angle
     float ridge = off - along * 0.42, bw = exp(-ridge * ridge / (0.08 * K + 0.02 * V)) * exp(-along / (0.25 * L + 0.4)) * ahead;
     return A * side * (0.55 * tw + 0.9 * bw);
+  }
+  float twHullWave(vec3 b, float g) { return twWaveOf(b, g, uHullZ, uHullM); }
+  // True when world point w is inside one of the other boats, below her deck (the sea, its foam and a wake are never drawn there).
+  bool twInHullX(vec3 w) {
+    for (int k = 0; k < NHX; k++) {
+      if (k >= uHullXN) break;
+      vec4 C = uHullXC[k], Z = uHullXZ[k]; vec2 d = w.xz - C.xy;
+      if (Z.z < 0.5 || dot(d, d) > C.z) continue;
+      vec3 b = (uHullXInv[k] * vec4(w, 1.0)).xyz; vec2 g = twGapOf(b, twHullXSt(k, b.z), Z);
+      if (g.x < -0.015 && b.y < g.y + 0.35) return true;
+    }
+    return false;
   }
 `;
 
@@ -226,6 +265,13 @@ const WATER_VERT = /* glsl */`
       vec3 hb = twHullLocal(wp);
       wp.y += twHullWave(hb, twHullGap(hb).x);
     }
+    for (int k = 0; k < NHX; k++) {   // and the other boats' (ocean.hulls)
+      if (k >= uHullXN) break;
+      vec4 XC = uHullXC[k], XZ = uHullXZ[k]; vec2 xd = wp.xz - XC.xy;
+      if (XZ.z < 0.5 || XZ.w < 0.2 || dot(xd, xd) > XC.z) continue;
+      vec3 xb = (uHullXInv[k] * vec4(wp, 1.0)).xyz;
+      wp.y += twWaveOf(xb, twGapOf(xb, twHullXSt(k, xb.z), XZ).x, XZ, uHullXM[k]);
+    }
     vP0 = p0; vWorld = wp;
     gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   }`;
@@ -239,10 +285,49 @@ const NOISE_GLSL = /* glsl */`
     return mix(mix(twHash(i), twHash(i + vec2(1, 0)), f.x), mix(twHash(i + vec2(0, 1)), twHash(i + vec2(1, 1)), f.x), f.y);
   }`;
 
+// Rain on the sea (the surface from above here, and from below in dive.js). A few jittered grids of cells; each cell takes
+// a drop now and then (more cells as the rain gets harder), at a new spot every time, and the drop throws up a splash and
+// two rings that widen and die. Nothing is simulated or stored: it is a pure function of place and time, one drop per
+// cell and layer, so its cost does not grow with the rain.
+//   twRain(q, t, k, fp): q world xz (m), t time, k 0..1 how hard it rains, fp the pixel's footprint on the water (m).
+//   Returns xy: the slope of the rings (add it to the surface slope), z: their crests 0..1, w: the splashes 0..1.
+//   Rings finer than a pixel are drawn a pixel wide and fainter, and fade out before they could shimmer.
+export const RAIN_GLSL = /* glsl */`
+  vec3 twRainHash(vec2 c) { vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+  vec4 twRain(vec2 q, float t, float k, float fp) {
+    vec4 acc = vec4(0.0);
+    for (int i = 0; i < 3; i++) {
+      // cells of 0.8, 1.25 and 0.45 m: the fine layer joins in as the rain gets heavy
+      float sc = i == 0 ? 1.25 : (i == 1 ? 0.8 : 2.2);
+      float dens = i == 2 ? smoothstep(0.35, 1.0, k) * 0.75 : 0.12 + 0.78 * k;
+      float fine = fp * sc;                                       // the pixel in cell units
+      if (dens <= 0.0 || fine > 0.3) continue;
+      vec2 rp = q * sc + float(i) * 17.3, rc = floor(rp);
+      vec3 h0 = twRainHash(rc + float(i) * 5.1);
+      float tt = t * (1.35 + 0.6 * h0.x) + h0.y * 9.0, n = floor(tt), ph = tt - n;
+      vec3 h1 = twRainHash(rc + n * vec2(7.13, 3.71) + 11.0);   // this drop: where in the cell, and whether it falls at all
+      if (h1.z > dens) continue;
+      vec2 dv = fract(rp) - (0.31 + 0.38 * h1.xy);
+      float d = length(dv), R = 0.03 + 0.27 * ph * (1.6 - 0.6 * ph);
+      float w0 = 0.016 + 0.02 * ph, w = max(w0, 0.8 * fine);
+      float keep = (w0 / w) * (1.0 - smoothstep(0.12, 0.3, fine)), fade = (1.0 - ph) * (1.0 - ph) * keep;
+      float x1 = (d - R) / w, g1 = exp(-x1 * x1);
+      float x2 = (d - R * 0.52) / w, g2 = exp(-x2 * x2) * 0.55 * smoothstep(0.12, 0.3, ph);   // the second ring follows the first
+      acc.xy -= dv / max(d, 1e-3) * ((x1 * g1 + x2 * g2) * 2.0 * fade);
+      acc.z += (g1 + g2) * fade;
+      // the splash: a bright point for the first tenth of the drop's life, and the small crown standing round it
+      float born = 1.0 - smoothstep(0.0, 0.16, ph);
+      acc.w += ((1.0 - smoothstep(0.0, max(0.045, fine), d)) + 0.6 * exp(-x1 * x1 * 0.5) * step(ph, 0.16)) * born * keep;
+    }
+    return acc;
+  }
+`;
+
 const WATER_FRAG = /* glsl */`
   ${WAVE_GLSL}
   ${NOISE_GLSL}
   ${HULL_GLSL}
+  ${RAIN_GLSL}
   ${SKY_GLSL}
   ${GUST_GLSL}
   ${CLOUD_GLSL}
@@ -291,6 +376,26 @@ const WATER_FRAG = /* glsl */`
   #ifdef TW_ZONE_TINT
   varying vec3 vTintS, vTintM, vTintD;
   #endif
+  // The foam a hull makes (her own boat frame b, gap g from her side; Z, M as uHullZ, uHullM; st0: the half breadth of her
+  // transom; fs: the noise that breaks foam up). Returns x: solid foam, y: lace, z: all of it (for the night glow),
+  // w: how much the water right against her side is darkened.
+  vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float fs) {
+    float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z;
+    float ringW = (0.07 + 0.06 * K) * (1.0 + 0.6 * smoothstep(0.5, 4.0, V) + 0.8 * M.y);
+    float ring = (1.0 - smoothstep(ringW * (0.35 + 0.5 * fs), ringW * (0.7 + 0.8 * fs), g)) * step(-0.05, g);
+    float sideW = (0.12 + 0.11 * V) * sqrt(K) * smoothstep(1.0, 4.5, V) * (1.0 - smoothstep(0.55 * L, L, along));
+    float sideL = (1.0 - smoothstep(0.0, sideW + 1e-3, g)) * smoothstep(0.42, 0.62, fs + 0.25 * (1.0 - g / (sideW + 1e-3)));
+    float ridge = max(g, 0.0) - along * 0.42;
+    float bowF = exp(-ridge * ridge / (0.05 * K + 0.03 * V)) * exp(-along / (0.18 * L + 0.3)) * smoothstep(0.8, 3.5, V) * step(-0.3, along);
+    float bowFoam = smoothstep(0.45, 0.6, bowF * (0.6 + 0.8 * fs) + M.y * 0.5 * exp(-along / (0.1 * L + 0.2)) * step(g, 1.2 * K));
+    float aftD = Z.x - b.z;                                                           // behind the transom
+    float churnK = smoothstep(0.6, 3.0, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.5 * K + 0.6 * V))
+      * (1.0 - smoothstep(st0 * 0.9 + aftD * 0.22, st0 * 1.3 + aftD * 0.3 + 0.3, abs(b.x)));
+    float churn = smoothstep(0.5, 0.65, churnK * (0.5 + 0.9 * fs)) + smoothstep(0.25, 0.4, churnK * (0.4 + fs)) * 0.45;
+    // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
+    float shade = 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, g)) * step(-0.05, g);
+    return vec4(max(ring * 0.95, bowFoam), max(sideL * 0.55, churn * 0.8), max(max(ring, bowFoam), max(sideL * 0.6, churn * 0.7)), shade);
+  }
   void main() {
     vec2 p = vP0;
     // The hull: nothing of the sea inside her. hullG: how far this water is from her side (m); hullB: boat frame.
@@ -300,6 +405,17 @@ const WATER_FRAG = /* glsl */`
       vec2 hg = twHullGap(hullB);
       if (hg.x < -0.015 && hullB.y < hg.y + 0.35) discard;
       hullG = hg.x;
+    }
+    // The other boats (ocean.hulls): the same mask; the nearest one in reach is kept for her waves' slope and her foam.
+    float hullXG = 1e3; vec3 hullXB = vec3(0.0); int hullXK = -1;
+    for (int k = 0; k < NHX; k++) {
+      if (k >= uHullXN) break;
+      vec4 XC = uHullXC[k], XZ = uHullXZ[k]; vec2 xd = vWorld.xz - XC.xy;
+      if (XZ.z < 0.5 || dot(xd, xd) > XC.z) continue;
+      vec3 xb = (uHullXInv[k] * vec4(vWorld, 1.0)).xyz;
+      vec2 xg = twGapOf(xb, twHullXSt(k, xb.z), XZ);
+      if (xg.x < -0.015 && xb.y < xg.y + 0.35) discard;
+      if (xg.x < hullXG) { hullXG = xg.x; hullXB = xb; hullXK = k; }
     }
     // Water colours, tinted by the sea zone under this very pixel (kelp green, trench blue...), so zones fade into each other in space.
     #ifdef TW_ZONE_TINT
@@ -355,6 +471,13 @@ const WATER_FRAG = /* glsl */`
     vec2 rip = w1 * cos(dot(w1, p) * 2.1 - uT * 2.6 + n1 * 5.0) + w2 * cos(dot(w2, p) * 3.3 - uT * 3.4 + n1 * 7.0) * 0.7
              + w3 * cos(dot(w3, p) * 1.25 - uT * 1.9 + n1 * 4.0) * 1.2;
     rip *= 0.02 * ruffle;
+    // Rain: rings and splashes on the water round the camera. Their slope joins the ripples, so the bands and the
+    // reflections wobble with them; they fade out where a ring gets finer than a pixel.
+    vec4 rain = vec4(0.0); float rainFp = length(fwidth(vWorld.xz));
+    if (uRain > 0.0 && camDist < 75.0) {
+      rain = twRain(vWorld.xz, uT, uRain, rainFp) * (1.0 - smoothstep(30.0, 75.0, camDist));
+      rip += rain.xy * 0.07;
+    }
     sx += vRogue.y; sz += vRogue.z;
     // The slope of her own waves (bow wave, pressure wave): finite differences in the boat frame, turned to the world.
     if (hullG < 6.0 * uHullM.z + 0.3 * uHullZ.w * uHullZ.w && uHullZ.w > 0.2) {
@@ -363,6 +486,16 @@ const WATER_FRAG = /* glsl */`
       vec3 gb = vec3(twHullWave(bx, twHullGap(bx).x) - h0, 0.0, twHullWave(bz, twHullGap(bz).x) - h0) / e;
       vec3 gw = transpose(mat3(uHullInv)) * gb;
       sx += gw.x; sz += gw.z;
+    }
+    if (hullXK >= 0) {   // the same for the other boat in reach
+      vec4 XZ = uHullXZ[hullXK], XM = uHullXM[hullXK];
+      if (XZ.w > 0.2 && hullXG < 6.0 * XM.z + 0.3 * XZ.w * XZ.w) {
+        float e = 0.12 * sqrt(XM.z), h0 = twWaveOf(hullXB, hullXG, XZ, XM);
+        vec3 bx = hullXB + vec3(e, 0.0, 0.0), bz = hullXB + vec3(0.0, 0.0, e);
+        vec3 gb = vec3(twWaveOf(bx, twGapOf(bx, twHullXSt(hullXK, bx.z), XZ).x, XZ, XM) - h0, 0.0, twWaveOf(bz, twGapOf(bz, twHullXSt(hullXK, bz.z), XZ).x, XZ, XM) - h0) / e;
+        vec3 gw = transpose(mat3(uHullXInv[hullXK])) * gb;
+        sx += gw.x; sz += gw.z;
+      }
     }
     vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
     // Capillary detail (the scrolling noise texture's slope). Only the reflections and the glitter read it: the toon
@@ -513,19 +646,8 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
     foam = max(foam, smoothstep(0.82, 0.88, vRogue.x + (fn - 0.5) * 0.22));
     lace = max(lace, smoothstep(0.5, 0.62, vRogue.x * (0.55 + 0.6 * n2)) * 0.5);
-    if (uRain > 0.0) {   // rain rings, near the camera only
-      float rk = uRain * (1.0 - smoothstep(22.0, 60.0, camDist));
-      if (rk > 0.0) {
-        float ring = 0.0;
-        for (int i = 0; i < 2; i++) {
-          vec2 rp = vWorld.xz * (i == 0 ? 1.25 : 0.8) + float(i) * 17.3, rc = floor(rp);
-          float rh = twHash(rc), ph = fract(uT * (1.2 + rh * 0.6) + rh * 7.0);
-          vec2 ro = vec2(twHash(rc + 3.1), twHash(rc + 7.7)) * 0.4 + 0.3;
-          ring += (1.0 - smoothstep(0.0, 0.04, abs(length(fract(rp) - ro) - ph * 0.3))) * (1.0 - ph) * step(rh, 0.25 + 0.75 * uRain);
-        }
-        lace = max(lace, min(ring, 1.0) * rk * 0.55);
-      }
-    }
+    // rain: the ring crests catch the light and each splash is a white point
+    lace = max(lace, clamp(smoothstep(0.12, 0.8, rain.z) * 0.5 + rain.w * 0.95, 0.0, 1.0));
 
     // Shoreline: lines of foam rolling in over the shelf, a foam lip that washes up and back with the swell, lace
     // left on the thin water behind it, and that thin sheet lying clear and dark on the wet sand.
@@ -609,26 +731,18 @@ const WATER_FRAG = /* glsl */`
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
     // measured at the water's own height), lace streaming along her sides and a bow wave that grow with speed, the
     // churned water under her stern, and spray-white water round the bow when she slams.
-    float hullFoam = 0.0;
+    float hullFoam = 0.0, hullFoamX = 0.0;
     if (hullG < 8.0 * uHullM.z + 2.0) {
-      float V = abs(uHullZ.w), K = uHullM.z, L = uHullZ.y - uHullZ.x, along = uHullZ.y - hullB.z;
       float fs = twNoise(p * 3.1 + vec2(uT * 0.7, -uT * 0.5)) * 0.55 + n2 * 0.45;       // breaks the foam up
-      float ringW = (0.07 + 0.06 * K) * (1.0 + 0.6 * smoothstep(0.5, 4.0, V) + 0.8 * uHullM.y);
-      float ring = (1.0 - smoothstep(ringW * (0.35 + 0.5 * fs), ringW * (0.7 + 0.8 * fs), hullG)) * step(-0.05, hullG);
-      float sideW = (0.12 + 0.11 * V) * sqrt(K) * smoothstep(1.0, 4.5, V) * (1.0 - smoothstep(0.55 * L, L, along));
-      float sideL = (1.0 - smoothstep(0.0, sideW + 1e-3, hullG)) * smoothstep(0.42, 0.62, fs + 0.25 * (1.0 - hullG / (sideW + 1e-3)));
-      float ridge = max(hullG, 0.0) - along * 0.42;
-      float bowF = exp(-ridge * ridge / (0.05 * K + 0.03 * V)) * exp(-along / (0.18 * L + 0.3)) * smoothstep(0.8, 3.5, V) * step(-0.3, along);
-      float bowFoam = smoothstep(0.45, 0.6, bowF * (0.6 + 0.8 * fs) + uHullM.y * 0.5 * exp(-along / (0.1 * L + 0.2)) * step(hullG, 1.2 * K));
-      float aftD = uHullZ.x - hullB.z, st0 = twHullSt(uHullZ.x).x;                      // behind the transom
-      float churnK = smoothstep(0.6, 3.0, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.5 * K + 0.6 * V))
-        * (1.0 - smoothstep(st0 * 0.9 + aftD * 0.22, st0 * 1.3 + aftD * 0.3 + 0.3, abs(hullB.x)));
-      float churn = smoothstep(0.5, 0.65, churnK * (0.5 + 0.9 * fs)) + smoothstep(0.25, 0.4, churnK * (0.4 + fs)) * 0.45;
-      foam = max(foam, max(ring * 0.95, bowFoam));
-      lace = max(lace, max(sideL * 0.55, churn * 0.8));
-      hullFoam = max(max(ring, bowFoam), max(sideL * 0.6, churn * 0.7));
-      // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
-      col *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, hullG)) * step(-0.05, hullG);
+      vec4 hf = twHullFoam(hullB, hullG, uHullZ, uHullM, twHullSt(uHullZ.x).x, fs);
+      foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoam = hf.z;
+      col *= 1.0 - hf.w;
+    }
+    if (hullXK >= 0 && hullXG < 8.0 * uHullXM[hullXK].z + 2.0) {   // another boat's
+      float fs = twNoise(p * 3.1 + vec2(uT * 0.7, -uT * 0.5)) * 0.55 + n2 * 0.45;
+      vec4 hf = twHullFoam(hullXB, hullXG, uHullXZ[hullXK], uHullXM[hullXK], twHullXSt(hullXK, uHullXZ[hullXK].x).x, fs);
+      foam = max(foam, hf.x); lace = max(lace, hf.y); hullFoamX = hf.z * uHullXC[hullXK].w;
+      col *= 1.0 - hf.w;
     }
     if (paw > 0.0) {   // seaway: the cat's-paw darkens the water (less sky in the ruffled surface), speckled by its ripples
       float pd = 0.36 * paw * (0.75 + 0.5 * n2);
@@ -662,7 +776,7 @@ const WATER_FRAG = /* glsl */`
     if (uBio > 0.0) {
       float spk = smoothstep(0.30, 0.42, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));
       float bio = shore * 0.25 * (0.4 + spk) + breaking * (0.10 + 0.8 * spk) * 0.55;
-      bio += hullFoam * uBioPts[0].w * (0.25 + 1.2 * spk);   // the boat: light where she breaks the water, nowhere else
+      bio += (hullFoam * uBioPts[0].w + hullFoamX) * (0.25 + 1.2 * spk);   // the boat (and any other boat): light where she breaks the water, nowhere else
       for (int i = 0; i < 2; i++) {
         vec4 B = uBioPts[i];
         if (B.w <= 0.0 || (i == 0 && uHullZ.z > 0.5)) continue;
@@ -902,6 +1016,100 @@ function createZoneTint(uniforms) {
   };
 }
 
+// Other boats in the water: ocean.hulls. Whoever draws a boat that is not the player's (a friend's boat in co-op, a
+// trader, a tender) registers her here, and the sea treats her as it treats the player's boat: no water inside her
+// hull (from above or below), the foam ring at her waterline, her bow wave, side lace, stern churn and night sparks,
+// and, if asked, a wake. Only the HULLX_N boats nearest the focus, within HULLX_RANGE, are drawn this way; the rest cost nothing.
+//   const h = ocean.hulls.add({ object, tier = 0, profile = null, wake = false })
+//     object   the boat's Object3D, in the boat frame of ship.js (+z bow, +x port, y up, origin at the waterline)
+//     tier     the ship.js boat tier her hull is (its stations come from hullMaskProfile), or
+//     profile  { z0, z1, data: Float32Array(HULL_MASK_N * 4) of (half beam, sheer, keel, section power) } for any other hull
+//              (ocean.hulls.box(halfBeam, sheer, keel, z0, z1) makes one for a straight-sided hull)
+//     wake     true: she also leaves a wake (one more draw call while she is among the nearest)
+//   h.speed (m/s, signed), h.heel (rad, + = port down), h.slam (0..1), h.on: set them as she sails. h.remove() when she goes.
+//   ocean.update() refreshes the set; call ocean.hulls.sync() again after moving the boats if that happens later in the frame.
+function createHulls(scene) {
+  const U = HULLX, tex = U.uHullXTex.value, texData = tex.image.data, list = [], slots = new Array(HULLX_N).fill(null);
+  const pick = new Array(HULLX_N).fill(null), pickD = new Float32Array(HULLX_N), tiers = new Map(), sea = { heightAt };
+  const fx = new THREE.Vector3(0, 0, 0), half = THREE.DataUtils.toHalfFloat;
+  let lastT = 0, used = false;
+  const profileOf = (h) => {
+    if (h.profile) return h.profile;
+    let P = tiers.get(h.tier);
+    if (!P) { const data = new Float32Array(HULL_MASK_N * 4), z = hullMaskProfile(h.tier, data); P = { z0: z.z0, z1: z.z1, data }; tiers.set(h.tier, P); }
+    return P;
+  };
+  const fill = (k, h) => {   // slot k takes hull h: her stations go into row k of the texture
+    const P = profileOf(h); h._p = P; h._tier = h.tier; h._prof = h.profile;
+    for (let i = 0; i < HULL_MASK_N * 4; i++) texData[k * HULL_MASK_N * 4 + i] = half(P.data[i]);
+    tex.needsUpdate = true;
+  };
+  const drop = (k) => { const h = slots[k]; if (h && h._wake) h._wake.clear(); slots[k] = null; U.uHullXZ.value[k].z = 0; };
+  const api = {
+    max: HULLX_N, list, slots,
+    // A profile for a simple straight-sided hull (a barge, a placeholder trader): the same section from z0 to z1.
+    box(halfBeam, sheer, keel, z0, z1) {
+      const data = new Float32Array(HULL_MASK_N * 4);
+      for (let i = 0; i < HULL_MASK_N; i++) { data[i * 4] = halfBeam; data[i * 4 + 1] = sheer; data[i * 4 + 2] = keel; data[i * 4 + 3] = 0.02; }
+      return { z0, z1, data };
+    },
+    add({ object, tier = 0, profile = null, wake = false } = {}) {
+      const h = { object, tier: tier | 0, profile, wake: !!wake, speed: 0, heel: 0, slam: 0, on: true, _p: null, _tier: -1, _prof: null, _wake: null,
+        remove() {
+          const i = list.indexOf(h); if (i >= 0) list.splice(i, 1);
+          const k = slots.indexOf(h); if (k >= 0) drop(k);
+          if (h._wake) { scene.remove(h._wake.mesh); h._wake.mesh.geometry.dispose(); h._wake.mesh.material.dispose(); h._wake = null; }
+          api.sync();
+        } };
+      list.push(h);
+      return h;
+    },
+    // Choose the nearest hulls to the focus and hand them to the shaders. No allocation; nothing at all while no hull is registered.
+    sync(t = lastT, focus = fx) {
+      lastT = t; if (focus !== fx) fx.copy(focus);
+      if (!list.length && !used) return;
+      for (let k = 0; k < HULLX_N; k++) pick[k] = null;
+      for (let i = 0; i < list.length; i++) {
+        const h = list[i], o = h.object;
+        if (!h.on || !o || !o.visible) continue;
+        o.updateWorldMatrix(true, false);
+        const e = o.matrixWorld.elements;
+        let d = (e[12] - fx.x) * (e[12] - fx.x) + (e[14] - fx.z) * (e[14] - fx.z), c = h;
+        if (d > HULLX_RANGE * HULLX_RANGE) continue;   // too far for her foam to be seen
+        if (slots.indexOf(h) >= 0) d *= 0.8;   // (a boat already drawn this way is not swapped out for one a hair nearer)
+        for (let k = 0; k < HULLX_N; k++) {     // insertion into the short sorted list
+          if (!pick[k] || d < pickD[k]) { const p0 = pick[k], d0 = pickD[k]; pick[k] = c; pickD[k] = d; c = p0; d = d0; if (!c) break; }
+        }
+      }
+      for (let k = 0; k < HULLX_N; k++) if (slots[k] && pick.indexOf(slots[k]) < 0) drop(k);
+      for (let j = 0; j < HULLX_N; j++) {
+        const h = pick[j];
+        if (h && slots.indexOf(h) < 0) { const k = slots.indexOf(null); slots[k] = h; fill(k, h); }
+      }
+      let n = 0;
+      for (let k = 0; k < HULLX_N; k++) {
+        const h = slots[k];
+        if (!h) continue;
+        n = k + 1;
+        if (h._tier !== h.tier || h._prof !== h.profile) fill(k, h);
+        const P = h._p, e = h.object.matrixWorld.elements, V = Number.isFinite(h.speed) ? h.speed : 0, K = Math.sqrt((P.z1 - P.z0) / 7);
+        U.uHullXInv.value[k].copy(h.object.matrixWorld).invert();
+        U.uHullXZ.value[k].set(P.z0, P.z1, 1, V);
+        U.uHullXM.value[k].set(h.heel || 0, clamp(h.slam || 0, 0, 1), K, 0);
+        const zm = (P.z0 + P.z1) / 2, reach = (P.z1 - P.z0) / 2 + Math.max(8 * K + 2, 6 * K + 0.3 * V * V) + 0.5;
+        U.uHullXC.value[k].set(e[12] + e[8] * zm, e[14] + e[10] * zm, reach * reach, sstep(0.4, 2.6, Math.abs(V)));
+        if (h.wake) {
+          if (!h._wake) h._wake = createWake(scene, sea, 84);
+          const fl = Math.hypot(e[8], e[10]) || 1, pl = Math.hypot(e[0], e[2]) || 1;
+          h._wake.update(t, e[12] + e[8] * P.z1, e[14] + e[10] * P.z1, e[0] / pl, e[2] / pl, sstep(0.3, 3.2, Math.abs(V)) * (fl > 0 ? 1 : 0));
+        } else if (h._wake) h._wake.clear();
+      }
+      U.uHullXN.value = n; used = n > 0;
+    },
+  };
+  return api;
+}
+
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
   const gusts = createGusts();   // seaway: cat's-paws (gusts.js)
@@ -921,7 +1129,7 @@ export function createOcean(scene, world = null) {
     uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
     uNight: SHARED.night, uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
-    ...HULL, ...gusts.uniforms,
+    ...HULL, ...HULLX, ...gusts.uniforms,
     ...LOOK.cloud,
     uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflK: { value: 0 },
     uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector3(1 / 2048, 0, 0) },
@@ -942,8 +1150,9 @@ export function createOcean(scene, world = null) {
   mesh.layers.set(31);
   { const skirt = new THREE.Mesh(buildWaterSkirt(), mesh.material); skirt.frustumCulled = false; skirt.renderOrder = 1; skirt.name = 'tw-water-far'; mesh.add(skirt); }
   scene.add(mesh);
+  const hulls = createHulls(scene);
   return {
-    wind, mesh, heightAt, normalAt,
+    wind, mesh, heightAt, normalAt, hulls,
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =
     // 30% more); the water draws the same field as dark patches. Valid for the t of the last update().
     gustAt: (x, z, t) => gusts.at(x, z, t + gustShift), gusts,
@@ -995,6 +1204,7 @@ export function createOcean(scene, world = null) {
       uniforms.uFocus.value.copy(focus);
       mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, 0, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);
       depthMap.update(focus); farDepth.update(focus);
+      hulls.sync(t, focus);
     },
   };
 }
@@ -1005,8 +1215,8 @@ const REEF_AREA = [1, 0.8, 0.6, 0.38];     // sail area left at each reef (0 = f
 const JIB_ROLL = [1, 1, 0.6, 0];           // how much of the jib is unrolled at each reef
 
 // ───────────────────────────── Wake + spray ─────────────────────────────
-const WAKE_MAX = 150, WAKE_LIFE = 9, WAKE_ARMS = 6, WAKE_STEP = 0.5;   // the V arms fade in 6 s, the foam trail lingers for 9
-function createWake(scene, ocean) {
+const WAKE_LIFE = 9, WAKE_ARMS = 6, WAKE_STEP = 0.5;   // the V arms fade in 6 s, the foam trail lingers for 9
+function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept; another boat's wake keeps fewer)
   const pos = new Float32Array(WAKE_MAX * 6), dat = new Float32Array(WAKE_MAX * 8), idx = [];
   for (let i = 0; i < WAKE_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   const g = new THREE.BufferGeometry();
@@ -1014,7 +1224,7 @@ function createWake(scene, ocean) {
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, ...HULL },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;
@@ -1025,6 +1235,7 @@ function createWake(scene, ocean) {
       uniform vec3 uFoam, uBioCol; uniform float uDive, uT, uBio; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + 0.35) discard; }   // never inside her
+        if (twInHullX(vP)) discard;                                                         // nor inside another boat
         float u = abs(vData.x), life = vData.y, d = vData.w;
         float age = min(1.0, life * ${(WAKE_LIFE / WAKE_ARMS).toFixed(3)});              // the arms and the churn keep their old timing
         float n = twNoise(vW * 1.6) * 0.6 + twNoise(vW * 4.3 + uT * 0.2) * 0.4;
@@ -1074,6 +1285,8 @@ function createWake(scene, ocean) {
     n++;
   }
   return {
+    mesh,
+    clear() { while (trail.length) pool.push(trail.pop()); g.setDrawRange(0, 0); },
     // (bx, bz): bow; (lx, lz): unit vector to port; strength 0..1 from boat speed.
     update(t, bx, bz, lx, lz, strength, widthK = 1, lengthK = 1) {
       wk = widthK; wl = lengthK;
@@ -1094,49 +1307,87 @@ function createWake(scene, ocean) {
   };
 }
 
-const SPRAY_MAX = 180;
+// Spray: fine drops and mist. Each particle is a small camera-facing quad that shows a handful of fine drops flying apart
+// in a thin haze, drawn out along its path while it is fast, and turning to a faint drifting mist as it ages. Mist
+// particles (kind 1) are haze from the start: the veil over the bow wave, and the spume a strong wind tears off the
+// breaking edge of the bow wave and the wake. Far off (from 30 m, full at 130 m) a particle grows and turns to a soft puff,
+// so a bow wave still reads as a white fleck from a chase camera far back. A droplet sinks into the water as it reaches
+// the surface and is gone below it. One draw call, two triangles a particle, live ones only.
+const SPRAY_MAX = 320;
 function createSpray(scene) {
-  // Each droplet is a soft round puff facing the camera (two triangles): a bright fine drop when thrown, swelling into a
-  // faint mist as it falls, so it reads as spray close up and far off alike.
-  const geo = new THREE.PlaneGeometry(2, 2), age = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX), 1);
-  geo.setAttribute('aAge', age);
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const aA = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 4), 4);   // x, y, z, radius (m)
+  const aB = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 4), 4);   // velocity, age 0..1
+  const aC = new THREE.InstancedBufferAttribute(new Float32Array(SPRAY_MAX * 2), 2);   // seed 0..1, kind (0 drops .. 1 mist)
+  aA.setUsage(THREE.DynamicDrawUsage); aB.setUsage(THREE.DynamicDrawUsage); aC.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aA', aA); geo.setAttribute('aB', aB); geo.setAttribute('aC', aC);
+  geo.instanceCount = 0; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uCol: { value: LOOK.spray } },   // sky.js tints it (bioluminescent at night)
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
-      attribute float aAge; varying vec2 vUv; varying float vAge, vFar;
+      attribute vec4 aA, aB; attribute vec2 aC;
+      varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;   // age, seed, kind, thinness; how far the puff has swollen; far-off 0..1
       void main() {
-        vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        float k = length(instanceMatrix[0].xyz) * (1.0 + 4.0 * aAge * sqrt(aAge));   // a fine drop that swells into mist
+        float age = aB.w, kind = aC.y;
+        vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
+        vSw = 1.0 + mix(3.2, 2.2, kind) * age * sqrt(age);                         // the drops fly apart; mist swells
+        float r = aA.w * vSw;
         // far off a drop is a sub-pixel speck that perspective shrinks to nothing: grow it with distance (x1 at 30 m, x4 at 130 m and beyond)
-        // so a bow wave still reads as a white fleck from a chase camera far back, with no extra droplets
         vFar = smoothstep(30.0, 130.0, -c.z);
-        k *= 1.0 + 3.0 * vFar;
-        k = min(k, 0.012 - 0.045 * c.z);   // never more than a small part of the view, however near the camera
-        c.xy += position.xy * k;
-        vUv = position.xy; vAge = aAge;
+        r *= 1.0 + 3.0 * vFar;
+        r = min(r, 0.012 - 0.045 * c.z);                                           // never more than a small part of the view, however near the camera
+        // a fast drop is drawn out along its path (about 1 / 45 s of it), less as it slows into mist and far off
+        vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
+        vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
+        float st = min(sp * 0.022 * (1.0 - kind) * (1.0 - age) * (1.0 - vFar), r * 2.5);
+        c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
+        vUv = position.xy; vK = vec4(age, aC.x, kind, r / max(r + st, 1e-5));       // (drawn out, it is thinner)
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; varying vec2 vUv; varying float vAge, vFar;
+      uniform vec3 uCol; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;
+      vec2 sprHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       void main() {
         float r2 = dot(vUv, vUv);
         if (r2 > 1.0) discard;
-        float a = (exp(-r2 * mix(9.0, 3.0, vAge)) - 0.05) * mix(1.0, 0.13, sqrt(vAge));   // bright fleck, then a faint haze
-        a = min(1.0, a * (1.0 + 1.2 * vFar));   // and a little denser, so the bigger far puff is not just fainter
+        float age = vK.x, kind = vK.z, edge = 1.0 - smoothstep(0.55, 1.0, r2);
+        // the haze: a soft body, thin while the drops are young
+        float haze = (exp(-r2 * 3.2) - 0.04) * edge;
+        // the fine drops: one to a cell of a small jittered grid, each a crisp point, some cells empty
+        vec2 g = vUv * 2.6 + vK.y * 37.0, id = floor(g), h = sprHash(id);
+        float rad = (0.10 + 0.16 * h.x) / vSw;                                       // (the drops keep their size as they spread)
+        float re = max(rad, fwidth(vUv.x) * 1.8);                                    // never finer than a pixel: fainter instead
+        float drop = (1.0 - smoothstep(re * 0.55, re, length(fract(g) - 0.5 - (h - 0.5) * 0.5))) * (rad * rad) / (re * re) * step(0.3, fract(h.x * 7.3 + h.y)) * edge;
+        float young = 1.0 - smoothstep(0.25, 0.85, age);
+        float near = mix(drop * (0.35 + 0.6 * young) + haze * (0.10 + 0.12 * age), haze * 0.34, kind);
+        // far off the puff is the plain one: a bright fleck, then a faint haze, a little denser so the bigger puff is not just fainter
+        float puff = (exp(-r2 * mix(9.0, 3.0, age)) - 0.05) * mix(1.0, 0.13, sqrt(age));
+        puff = mix(puff, haze * 0.34, kind) * (1.0 + 1.2 * vFar);
+        float a = mix(near, puff, vFar);
+        a *= (1.0 - smoothstep(0.6, 1.0, age)) * smoothstep(0.0, 0.06 + 0.2 * kind, age + 0.03) * vK.w;   // mist fades in; everything fades out
+        a = min(1.0, a);
         if (a <= 0.004) discard;
-        gl_FragColor = vec4(uCol * (1.05 - 0.15 * vAge), a);
+        gl_FragColor = vec4(uCol * (1.04 - 0.14 * max(age, kind)), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.InstancedMesh(geo, mat, SPRAY_MAX);
-  mesh.frustumCulled = false; mesh.renderOrder = 3; scene.add(mesh);
-  const parts = Array.from({ length: SPRAY_MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0.1 }));
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-  let seed = 12345, next = 0, debt = 0;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'tw-spray'; scene.add(mesh);
+  // kind: 0 drops .. 1 mist; drag (1/s): how fast the wind takes it; g: how fast it falls (m/s2)
+  const parts = Array.from({ length: SPRAY_MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0.1, kind: 0, drag: 0, g: 9, seed: 0 }));
+  let seed = 12345, next = 0, debt = 0, mistDebt = 0, windX = 0, windZ = 0, windy = 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };   // deterministic
+  const take = () => { const s = parts[next]; next = (next + 1) % SPRAY_MAX; s.kind = 0; s.g = 9; s.drag = 0.9 * windy; s.seed = rnd(); return s; };
   return {
+    mesh,
+    // The true wind (m/s, the way it blows). Up to a fresh breeze it leaves the spray alone (windy 0); above that it
+    // carries the drops off more and more, and mist always drifts with it.
+    setWind(wx, wz) { windX = wx; windZ = wz; windy = sstep(8.8, 15, Math.hypot(wx, wz)); },
+    get windy() { return windy; },
     // Emit `rate` droplets per second at the bow, thrown out to both sides. `big` scales the droplets and the throw (sea state).
     // half: the hull's half breadth where the droplets leave her (they start just outside her side); inside(p): true when a
     // world point is inside the hull (those droplets are dropped: spray never shows through her).
@@ -1145,36 +1396,68 @@ function createSpray(scene) {
       debt = Math.min(debt + rate * dt, 40);
       while (debt >= 1) {
         debt -= 1;
-        const s = parts[next]; next = (next + 1) % SPRAY_MAX;
+        const s = take();
         const side = rnd() < 0.5 ? -1 : 1, out = (0.8 + rnd() * 1.4) * big, up = (1.4 + rnd() * 1.6) * big, fw = speed * (0.35 + rnd() * 0.3);
         const back = rnd() * 0.9, w = half + 0.08 + back * 0.12;
         s.p.set(bow.x + lx * side * w - fx * back, bow.y + 0.1, bow.z + lz * side * w - fz * back);
         s.v.set(lx * side * out + fx * fw, up, lz * side * out + fz * fw);
         s.max = s.life = (0.45 + rnd() * 0.35) * (0.7 + 0.3 * big); s.size = (0.07 + rnd() * 0.09) * (0.75 + 0.25 * big);
       }
+      // the veil of mist that hangs over the bow wave and is left astern
+      mistDebt = Math.min(mistDebt + rate * 0.22 * dt, 12);
+      while (mistDebt >= 1) {
+        mistDebt -= 1;
+        const s = take();
+        const side = rnd() < 0.5 ? -1 : 1, back = rnd() * 1.6, w = half + 0.15 + back * 0.3;
+        s.p.set(bow.x + lx * side * w - fx * back, bow.y + 0.15 + rnd() * 0.25, bow.z + lz * side * w - fz * back);
+        s.v.set(lx * side * (0.3 + rnd() * 0.5) * big + fx * speed * 0.3, 0.5 + rnd() * 0.7 * big, lz * side * (0.3 + rnd() * 0.5) * big + fz * speed * 0.3);
+        s.kind = 1; s.g = 2.2; s.drag = 0.7 + 0.9 * windy;
+        s.max = s.life = (0.9 + rnd() * 0.7) * (0.8 + 0.2 * big); s.size = (0.16 + rnd() * 0.16) * (0.7 + 0.3 * big);
+      }
+      const A = aA.array, B = aB.array, C = aC.array;
+      let n = 0;
       for (let i = 0; i < SPRAY_MAX; i++) {
         const s = parts[i];
-        let k = 0;
-        if (s.life > 0) {
-          s.life -= dt; s.v.y -= 9.0 * dt; s.p.addScaledVector(s.v, dt); if (inside && inside(s.p)) s.life = 0;
-          const above = sea && s.life > 0 ? s.p.y - sea.heightAt(s.p.x, s.p.z, t) : 1;
-          if (above < -0.05) s.life = 0;
-          if (s.life > 0) k = s.size * 0.5 * sstep(-0.05, 0.35, above);
+        if (s.life <= 0) continue;
+        s.life -= dt; s.v.y -= s.g * dt;
+        if (s.drag > 0) {   // the wind takes it (mist is taken by still air too: it stops and hangs)
+          const k = Math.min(1, s.drag * dt), w = s.kind > 0.5 ? Math.max(windy, 0.35) : 1;
+          s.v.x += (windX * w - s.v.x) * k; s.v.z += (windZ * w - s.v.z) * k; s.v.y -= s.v.y * k * s.kind;
         }
-        age.array[i] = s.life > 0 ? 1 - s.life / s.max : 0;
-        mesh.setMatrixAt(i, m4.compose(s.p, q, sc.setScalar(k)));
+        s.p.addScaledVector(s.v, dt);
+        if (s.life <= 0 || (inside && inside(s.p))) { s.life = 0; continue; }
+        let sink = 1;
+        if (sea) {   // it sinks into the water (shrinks away) as it reaches the surface, and is gone below it
+          const above = s.p.y - sea.heightAt(s.p.x, s.p.z, t);
+          if (above < -0.05) { s.life = 0; continue; }
+          sink = s.kind > 0.5 ? 1 : sstep(-0.05, 0.35, above);   // (mist hangs over the water, it does not sink)
+        }
+        A[n * 4] = s.p.x; A[n * 4 + 1] = s.p.y; A[n * 4 + 2] = s.p.z; A[n * 4 + 3] = s.size * (s.kind > 0.5 ? 1 : 1.5) * sink;
+        B[n * 4] = s.v.x; B[n * 4 + 1] = s.v.y; B[n * 4 + 2] = s.v.z; B[n * 4 + 3] = 1 - s.life / s.max;
+        C[n * 2] = s.seed; C[n * 2 + 1] = s.kind;
+        n++;
       }
-      mesh.instanceMatrix.needsUpdate = true; age.needsUpdate = true;
+      geo.instanceCount = n;
+      if (n) aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = true;
     },
     // A sheet of spray: n droplets from the line (x, z) ± (ex, ez), thrown along (vx, vz) and up.
     burst(n, x, y, z, ex, ez, vx, vz, up, size = 1) {
       for (let k = 0; k < n; k++) {
-        const s = parts[next]; next = (next + 1) % SPRAY_MAX;
+        const s = take();
         const a = rnd() * 2 - 1, j = 0.5 + rnd();
         s.p.set(x + ex * a, y + rnd() * 0.3, z + ez * a);
         s.v.set(vx * j + (rnd() - 0.5) * 1.5, up * (0.5 + rnd()), vz * j + (rnd() - 0.5) * 1.5);
         s.max = s.life = 0.6 + rnd() * 0.6; s.size = (0.08 + rnd() * 0.12) * size;
       }
+    },
+    // One puff of spume torn off a breaking edge at (x, y, z), moving with (vx, vz): the wind does the rest.
+    tear(x, y, z, vx, vz, size = 1, mistShare = 0.7) {
+      const s = take();
+      s.p.set(x + (rnd() - 0.5) * 0.3, y + rnd() * 0.12, z + (rnd() - 0.5) * 0.3);
+      s.v.set(vx + windX * 0.18 + (rnd() - 0.5) * 0.8, 0.5 + rnd() * 1.3, vz + windZ * 0.18 + (rnd() - 0.5) * 0.8);
+      const mist = rnd() < mistShare;
+      s.kind = mist ? 1 : 0; s.g = mist ? 2.0 : 7; s.drag = mist ? 1.5 : 0.8;
+      s.max = s.life = mist ? 0.8 + rnd() * 0.8 : 0.4 + rnd() * 0.4; s.size = (mist ? 0.14 + rnd() * 0.2 : 0.06 + rnd() * 0.07) * size;
     },
   };
 }
@@ -1412,6 +1695,31 @@ export function createBoat(scene, ocean, world) {
     if (hb_.z < maskZ.z0 || hb_.z > maskZ.z1 || hb_.y > hullSt(hb_.z, 1) - 0.03) return false;
     return Math.abs(hb_.x) < hullHalf(hb_.z, hb_.y);
   };
+  // A strong wind tears spume off the breaking edge of her bow wave and of the wake's two arms astern, and carries it
+  // off downwind (look only; none of that below a fresh breeze). Driven hard, past her hull speed, the same edges smoke
+  // a little in any wind: a thin mist over the bow wave and the churn.
+  let tearDebt = 0, tearSeed = 4711;
+  const tearRnd = () => { tearSeed = (tearSeed * 1664525 + 1013904223) >>> 0; return tearSeed / 4294967296; };
+  function tearSpray(dt, t, fx, fz, lx, lz, sp, rough) {
+    const k = spray.windy * sstep(1.2, 3.6, sp), fast = sstep(3.3, 5.6, sp);
+    if (k <= 0 && fast <= 0) { tearDebt = 0; return; }
+    tearDebt = Math.min(tearDebt + ((26 + 60 * k) * k * (1 + 0.4 * Math.min(2, rough)) + 9 * fast) * dt, 30);
+    const pos = group.position, K = HULL.uHullM.value.z, L = maskZ.z1 - maskZ.z0, V = boat.speed;
+    while (tearDebt >= 1) {
+      tearDebt -= 1;
+      const side = tearRnd() < 0.5 ? -1 : 1;
+      let zb, xb;
+      if (tearRnd() < 0.55) {   // the bow wave's ridge, peeling off the stem (the shader's ridge: 0.42 m out per metre aft)
+        const along = (0.3 + tearRnd() * tearRnd() * 0.75) * (0.5 * L + 1);
+        zb = maskZ.z1 - along; xb = side * (hullHalf(Math.max(zb, maskZ.z0), 0.1) + along * 0.42 + (tearRnd() - 0.5) * 0.3 * K);
+      } else {                  // the wake's arms astern, where they still break
+        const aft = tearRnd() * (5 + 1.2 * sp);
+        zb = maskZ.z0 - aft; xb = side * (0.75 + 0.1 * (L + aft)) * (0.85 + 0.3 * tearRnd());
+      }
+      const x = pos.x + lx * xb + fx * zb, z = pos.z + lz * xb + fz * zb;
+      spray.tear(x, ocean.heightAt(x, z, t) + 0.12, z, fx * V * 0.25 + lx * side * 0.5, fz * V * 0.25 + lz * side * 0.5, 0.8 + 0.35 * k + 0.15 * Math.min(2, rough), k > 0 ? 0.7 : 1);
+    }
+  }
   function syncHull() {
     const tier = model.geom ? model.geom.tier | 0 : 0;
     if (tier !== maskTier) {
@@ -1891,6 +2199,8 @@ export function createBoat(scene, ocean, world) {
       let rate = boat.speed > 1.6 ? ((boat.speed - 1.6) * 16 + slam * 60) * (1 + 0.7 * rough) : 0;
       if (rough > 0 && slam > 0.35) rate += slam * 50 * rough;          // in a seaway the bow throws water even when she is slow
       if (st.broach > 0) rate += 40 * st.broach;
+      spray.setWind(wx, wz);
+      tearSpray(dt, t, fx, fz, lx, lz, sp, rough);
       spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t);
       if (rough > 0.3 && slam > 0.9 && st.slam <= 0) {                  // green water over the bow (thrown from above her deck)
         spray.burst(18 + Math.round(10 * Math.min(2, rough)), bow.x - fx * 0.6, pos.y + Math.max(0.6, hullSt(TU.bow - 0.6, 1) + 0.1), bow.z - fz * 0.6, lx * 0.6, lz * 0.6, -fx * 2.5 + fx * boat.speed, -fz * 2.5 + fz * boat.speed, 3.4, 1.3);
