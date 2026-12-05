@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './shore.js';
 import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
+import { foliageMaterial, cluster } from './foliage.js';
 
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
@@ -45,14 +46,18 @@ const SWAY_VS = `#include <begin_vertex>
   #endif
   transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
   transformed.z += cos(twPh * 0.9) * aSway * 0.5;`;
+const LOD_A = 80, LOD_B = 115;   // metres: the crowns' hand-over from leaf cards (near) to blobs (far), a dithered cross-fade
 let MATS = null;
 function mats() {
   if (MATS) return MATS;
-  const canopy = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'mangrove-canopy', onShader: (sh) => {
+  // Both canopy materials share the cut-away toward the camera and the dithered hand-over between near cards and far blobs (LOD_A to LOD_B metres)
+  const cut = (sh, far) => {
     sh.uniforms.uMgA = CUT.a; sh.uniforms.uMgB = CUT.b; sh.uniforms.uMgR = CUT.r;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uMgA; uniform vec3 uMgB; uniform float uMgR;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        { float lodD = length(vTwWorld - cameraPosition), lodF = smoothstep(${LOD_A.toFixed(1)}, ${LOD_B.toFixed(1)}, lodD);
+          float lodZ = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+          if (${far ? 'lodZ >= lodF' : 'lodZ < lodF'}) discard; }
         if (uMgA.w > 0.5 && vTwWorld.y > uMgA.y + 1.6) {
           vec3 ab = uMgB - uMgA.xyz; float L = max(dot(ab, ab), 1e-4);
           float u = clamp(dot(vTwWorld - uMgA.xyz, ab) / L, 0.0, 1.0);
@@ -61,8 +66,21 @@ function mats() {
           float dz = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (dz > keep * 1.05 + 0.08) discard;
         }`);
+  };
+  // near: leaf cards (foliage.js). Used by the lean trees, roofs and the Grandmother Tree, and by the crowns within LOD_B metres.
+  const canopyF = foliageMaterial('mangrove-canopy', (sh) => cut(sh, false)), canopy = canopyF.mat;
+  canopy.userData.depth = canopyF.depth;
+  // far: the old rounded blobs, cheap (60 triangles a crown)
+  const canopyFar = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'mangrove-canopy-far', onShader: (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
+    sh.uniforms.uNight = SHARED.night;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <opaque_fragment>', `{ float lfUp = clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0);   // the same cool night lift as the leaf cards (foliage.js)
+          outgoingLight += diffuseColor.rgb * vec3(0.20, 0.34, 0.30) * uNight * (0.35 + 0.65 * lfUp) * 0.8; }
+        #include <opaque_fragment>`);
+    cut(sh, true);
   } });
-  canopy.customProgramCacheKey = () => 'mangrove-canopy';
+  canopyFar.customProgramCacheKey = () => 'mangrove-canopy-far';
   const bark = makeToonMaterial({ vertexColors: true, key: 'mangrove-bark' });
   const crab = makeToonMaterial({ vertexColors: true, key: 'mangrove-crab' });
   const fish = makeToonMaterial({ vertexColors: true, key: 'mangrove-fish' });
@@ -83,14 +101,25 @@ function mats() {
         gl_FragColor = vec4(vec3(0.85, 1.0, 0.45), vA * (1.0 - d * 2.0)); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  MATS = { canopy, bark, crab, fish, ring, fly };
+  MATS = { canopy, canopyFar, bark, crab, fish, ring, fly };
   return MATS;
 }
 
 // ───────────────────────── geometry (built once, shared) ─────────────────────────
 const BARK = C('#5f5040'), BARK_L = C('#8c7a60'), MUD = C('#3b3529'), BARN = C('#a8a28c');
 const LEAF0 = C('#2b5a33'), LEAF1 = C('#4f8a43'), LEAF2 = C('#79ad57');
+const LEAF3 = C('#a9c85e'), LEAFD = C('#17381f');
 const tc = new THREE.Color();
+/** Leaf colour for a card: dark below, lighter above, every card its own tone, a few sun-yellow ones (foliage.js cluster col). */
+function leafCol(y0, h, hi = LEAF1) {
+  return (p, t) => { lerpC(LEAF0, hi, (p.y - y0) / h * 0.85 + t * 0.4 - 0.15, tc); if (t > 0.9) tc.lerp(LEAF3, 0.35); return tc; };
+}
+/** One leaf mass: a dark solid core and leaf cards over it (foliage.js). rx, ry, rz in metres, centre cx, cy, cz; y0, h: the height band the colour runs over. */
+function leafMass(bld, cx, cy, cz, rx, ry, rz, n, y0, h, swayY, swayK, hi, size = [1.1, 1.9]) {
+  const sw = (v) => Math.max(0, v.y - swayY) * swayK;
+  bld.add(blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy - ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.62, ry * 0.7, rz * 0.62), (v) => lerpC(LEAFD, LEAF0, (v.y - cy + ry) / (2 * ry), tc), { jitter: 0.12, sway: sw });
+  cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, col: leafCol(y0, h, hi), sway: sw });
+}
 function barkCol(v) { // muddy below the waterline, a pale band of barnacles and oysters at it, bark above
   if (v.y < -0.25) return lerpC(MUD, BARK, (v.y + 1.4) / 1.2, tc);
   if (v.y < 0.3) return lerpC(BARN, BARK, Math.abs(v.y - 0.02) * 3.2, tc);
@@ -129,9 +158,11 @@ function* geosG() {   // built once per session, a piece per step
   yield;
   // canopy: three squashed leaf masses (the instance colour shifts the green)
   const crown = new Builder(5103), cr = crown.rng;
+  const crownFar = new Builder(5110);   // the same three masses as plain blobs, for the far crowns
   for (let i = 0; i < 3; i++) {
-    const a = i * 2.1 + cr() * 0.6, d = 0.55 + cr() * 0.5, r = 1.6 + cr() * 0.5;
-    crown.add(blobGeo(0, 0.28, cr() * 40), M4(Math.sin(a) * d, 5.0 + cr() * 0.8, Math.cos(a) * d, 0, cr() * 6, 0, r * 1.25, r * 0.7, r * 1.25),
+    const a = i * 2.1 + cr() * 0.6, d = 0.55 + cr() * 0.5, r = 1.6 + cr() * 0.5, y = 5.0 + cr() * 0.8;
+    leafMass(crown, Math.sin(a) * d, y, Math.cos(a) * d, r * 1.25, r * 0.78, r * 1.25, 18, 4.1, 2.4, 4.3, 0.03, i === 1 ? LEAF2 : LEAF1);
+    crownFar.add(blobGeo(0, 0.28, crownFar.rng() * 40), M4(Math.sin(a) * d, y, Math.cos(a) * d, 0, crownFar.rng() * 6, 0, r * 1.25, r * 0.7, r * 1.25),
       (v) => lerpC(LEAF0, i === 1 ? LEAF2 : LEAF1, (v.y - 4.1) / 2.4, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y - 4.3) * 0.03 });
   }
   // a tree leaning out over a canal: +z toward the far bank, its crown over the middle of the water about 11 m up
@@ -141,13 +172,12 @@ function* geosG() {   // built once per session, a piece per step
   lean.add(tubeGeo([new V3(0, 7.5, 2.8), new V3(0.3, 7.7, 3.3), new V3(0.32, 4.0, 3.4), new V3(0.34, -1.2, 3.5)], [0.05, 0.045, 0.035, 0.035], 3, false), null, barkCol);   // one drop root into the canal edge
   for (let i = 0; i < 4; i++) {
     const r = 1.8 + lr() * 0.6;
-    lean.add(blobGeo(0, 0.3, lr() * 40), M4((lr() - 0.5) * 2.4, 11.8 + lr() * 0.9, 5.0 + (lr() - 0.3) * 2.2, 0, lr() * 6, 0, r * 1.3, r * 0.6, r * 1.2),
-      (v) => lerpC(LEAF0, LEAF1, (v.y - 10.8) / 2.4, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y - 11) * 0.03 });
+    leafMass(lean, (lr() - 0.5) * 2.4, 11.8 + lr() * 0.9, 5.0 + (lr() - 0.3) * 2.2, r * 1.3, r * 0.7, r * 1.2, 26, 10.8, 2.4, 11, 0.03, LEAF1);
   }
   yield;
   // roof puff: two flat leaf masses that close a tunnel over the middle of a canal
   const puff = new Builder(5105), pr = puff.rng;
-  for (let i = 0; i < 2; i++) { const r = 2.1 + pr() * 0.5; puff.add(blobGeo(0, 0.3, pr() * 40), M4((i - 0.5) * 2.2, pr() * 0.5, (pr() - 0.5) * 1.5, 0, pr() * 6, 0, r * 1.3, r * 0.55, r * 1.2), (v) => lerpC(LEAF0, LEAF1, (v.y + 1) / 2.2, tc), { jitter: 0.15, sway: () => 0.04 }); }
+  for (let i = 0; i < 2; i++) { const r = 2.1 + pr() * 0.5; leafMass(puff, (i - 0.5) * 2.2, pr() * 0.5, (pr() - 0.5) * 1.5, r * 1.3, r * 0.65, r * 1.2, 24, -1, 2.2, -1, 0.02, LEAF1, [1.1, 1.9]); }
   // black-mangrove snorkel roots (pneumatophores) poking out of the mud
   const pneu = new Builder(5106), qr = pneu.rng, cone = new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0);
   for (let i = 0; i < 10; i++) { const a = qr() * TAU, d = 0.2 + qr() * 1.3, h = 0.14 + qr() * 0.26; pneu.add(cone, M4(Math.sin(a) * d, -0.05, Math.cos(a) * d, (qr() - 0.5) * 0.3, 0, (qr() - 0.5) * 0.3, 0.022, h, 0.022), (v) => lerpC(C('#3c3328'), C('#77705c'), v.y * 3, tc)); }
@@ -166,7 +196,7 @@ function* geosG() {   // built once per session, a piece per step
   fish.add(new THREE.ConeGeometry(1, 1, 3), M4(0, 0, -0.05, -Math.PI / 2, 0, 0, 0.004, 0.035, 0.022), C('#b8c4b8'));
   // the big shadow in the Still Pool: the same fish shape, 1.2 m long
   GEO = {
-    hi: hi.geometry(), lo: lo.geometry(), crown: crown.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
+    hi: hi.geometry(), lo: lo.geometry(), crown: crown.geometry(true), crownFar: crownFar.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
     pneu: pneu.geometry(), crab: crab.geometry(), claw: claw.geometry(), fish: fish.geometry(),
     ring: new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2),
   };
@@ -187,9 +217,9 @@ function grandmotherGeo(seed) {
     const a = k * 1.3 + rng(), L = 5 + rng() * 2, y = 8 + rng() * 2.5, ex = Math.sin(a) * L, ez = Math.cos(a) * L;
     b.add(tubeGeo([new V3(0, y, 0), new V3(ex * 0.5, y + 1.5, ez * 0.5), new V3(ex, y + 2.2, ez)], [0.35, 0.25, 0.14], 5, false), null, barkCol);
     for (let d = 0; d < 3; d++) { const f = 0.45 + d * 0.22, x = ex * f + (rng() - 0.5), z = ez * f + (rng() - 0.5); b.add(tubeGeo([new V3(x, y + 1.0 + f, z), new V3(x, 3, z), new V3(x * 1.03, -1.8, z * 1.03)], [0.08, 0.07, 0.07], 3, false), null, barkCol); }
-    for (let i = 0; i < 3; i++) { const r = 3 + rng() * 1.4; crown.add(blobGeo(1, 0.25, rng() * 40), M4(ex * (0.7 + rng() * 0.4), y + 2.5 + rng() * 2, ez * (0.7 + rng() * 0.4), 0, rng() * 6, 0, r * 1.2, r * 0.65, r * 1.2), (v) => lerpC(LEAF0, LEAF2, (v.y - y - 1) / 5, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - y - 1.5) * 0.02 }); }
+    for (let i = 0; i < 3; i++) { const r = 3 + rng() * 1.4; leafMass(crown, ex * (0.7 + rng() * 0.4), y + 2.5 + rng() * 2, ez * (0.7 + rng() * 0.4), r * 1.2, r * 0.7, r * 1.2, 34, y - 1, 5, y + 1.5, 0.02, LEAF2, [1.8, 3.0]); }
   }
-  for (let i = 0; i < 4; i++) { const r = 3.4 + rng(); crown.add(blobGeo(1, 0.25, rng() * 40), M4((rng() - 0.5) * 3, 13 + rng() * 2, (rng() - 0.5) * 3, 0, rng() * 6, 0, r * 1.2, r * 0.7, r * 1.2), (v) => lerpC(LEAF0, LEAF2, (v.y - 11) / 6, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 12) * 0.02 }); }
+  for (let i = 0; i < 4; i++) { const r = 3.4 + rng(); leafMass(crown, (rng() - 0.5) * 3, 13 + rng() * 2, (rng() - 0.5) * 3, r * 1.2, r * 0.75, r * 1.2, 40, 11, 6, 12, 0.02, LEAF2, [1.8, 3.0]); }
   return { wood: b.geometry(), crown: crown.geometry(true) };
 }
 
@@ -206,9 +236,29 @@ function chunked(group, geo, material, items, name, cast) {
     for (let i = 0; i < l.length; i++) { im.setMatrixAt(i, matOf(l[i], _m)); im.setColorAt(i, l[i].c || _c.setRGB(1, 1, 1)); }
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = name;
+    if (material.userData.depth) im.customDepthMaterial = material.userData.depth;   // leafy shadows (foliage.js)
     group.add(im); meshes.push(im); tris += geo.userData.tris * l.length;
   }
   return { meshes, tris };
+}
+
+/**
+ * Crowns with a level of detail: leaf cards (near, G.crown) and blobs (far, G.crownFar), one pair of instanced meshes per chunk. The hand-over is
+ * dithered per pixel in the shaders (LOD_A to LOD_B metres from the camera, no popping); lodUpdate() switches each mesh off when its whole chunk is
+ * on the other side, so the cards cost nothing far away and the blobs nothing near.
+ */
+function chunkedLod(group, G, MT, items, name, cast, sets) {
+  const near = chunked(group, G.crown, MT.canopy, items, name, cast), far = chunked(group, G.crownFar, MT.canopyFar, items, name + '-far', cast);
+  const tris = far.tris;   // what is drawn from afar; the near meshes cost more, but only within LOD_B of the camera
+  for (let i = 0; i < near.meshes.length; i++) sets.push({ near: near.meshes[i], far: far.meshes[i], c: near.meshes[i].boundingSphere.center, r: near.meshes[i].boundingSphere.radius });
+  return { tris };
+}
+const _lp = new V3();
+function lodUpdate(sets, cam) {
+  for (const e of sets) {
+    const d = _lp.copy(e.c).sub(cam).length();
+    e.near.visible = d - e.r < LOD_B; e.far.visible = d + e.r > LOD_A;
+  }
 }
 
 // ───────────────────────── how wide is a canal ─────────────────────────
@@ -338,8 +388,9 @@ export function* dressForest(K, shp) {
   const rootsShore = rootsAll.filter((r) => r.h < 0.6);   // far roots only where the water shows them; inland ones only near
   let tris = 0;
   // crowns at the water's edge cast shadows on it; inland ones would only shade other leaves, so they do not
-  tris += chunked(group, G.crown, MT.canopy, crowns.filter((c) => !c.inner), 'mangrove-crown', true).tris;
-  tris += chunked(group, G.crown, MT.canopy, crowns.filter((c) => c.inner), 'mangrove-crown-inland', false).tris;
+  const lodSets = [];
+  tris += chunkedLod(group, G, MT, crowns.filter((c) => !c.inner), 'mangrove-crown', true, lodSets).tris;
+  tris += chunkedLod(group, G, MT, crowns.filter((c) => c.inner), 'mangrove-crown-inland', false, lodSets).tris;
   if (pace.due()) { yield; pace.resume(); }
   tris += chunked(group, G.lo, MT.bark, rootsShore, 'mangrove-roots-far', false).tris;
   if (pace.due()) { yield; pace.resume(); }
@@ -361,7 +412,7 @@ export function* dressForest(K, shp) {
     const gg = grandmotherGeo(K.I.seed * 13 + 5);
     yield;
     const ax = gm.x, az = gm.z - gm.r + 1.5, gy = Math.max(0.05, (H(ax, az) ?? 0) + 0.5);
-    const w = new THREE.Mesh(gg.wood, MT.bark), c = new THREE.Mesh(gg.crown, MT.canopy);
+    const w = new THREE.Mesh(gg.wood, MT.bark), c = new THREE.Mesh(gg.crown, MT.canopy); c.customDepthMaterial = MT.canopy.userData.depth;
     for (const m of [w, c]) { m.position.set(ax, gy, az); m.castShadow = true; m.receiveShadow = true; group.add(m); }
     w.name = 'mangrove-grandmother'; c.name = 'mangrove-grandmother-crown';
     tris += gg.wood.index ? gg.wood.index.count / 3 : gg.wood.attributes.position.count / 3;
@@ -399,7 +450,7 @@ export function* dressForest(K, shp) {
   for (const s of stands) { const k = Math.floor(s.x / SC) * 65536 + Math.floor(s.z / SC); let l = sGrid.get(k); if (!l) sGrid.set(k, l = []); l.push(s); }
   for (const Cn of shp.canals) Cn.pinch = canalPinch(Cn, sGrid, SC);   // the tightest clear water of each canal (the narrow-canal rule below)
   const forest = {
-    free, island: K.I.id, x: K.I.x, z: K.I.z, R: K.I.r * 1.25, shp, stands, grid: sGrid, cell: SC, pools, canals: shp.canals, crabs, shoals,
+    lodSets, free, island: K.I.id, x: K.I.x, z: K.I.z, R: K.I.r * 1.25, shp, stands, grid: sGrid, cell: SC, pools, canals: shp.canals, crabs, shoals,
     stats: { stands: stands.length, leans: leans.length, puffs: puffs.length, crabs: crabs.length, shoals: shoals.length, pneus: pneus.length, tris, nearRoots: 0, activeCrabs: 0, activeFish: 0 },
   };
   REG.forests.add(forest);
@@ -499,14 +550,14 @@ function buildStand(A, groundAt, avoid = null) {
     const sc = 0.75 + rng() * 0.4;
     stands.push({ x, z, h, y: Math.max(0.05, h + 0.35), s: sc, ry: rng() * TAU, root: 2.1 * sc, c: new THREE.Color().setHSL(0.27 + rng() * 0.07, 0.35 + rng() * 0.2, 0.42 + rng() * 0.16) });
   }
-  let tris = 0;
+  let tris = 0; const lodSets = [];
   if (stands.length) {
-    tris += chunked(group, G.crown, MT.canopy, stands, 'mangrove-crown', true).tris;
+    tris += chunkedLod(group, G, MT, stands, 'mangrove-crown', true, lodSets).tris;
     tris += chunked(group, G.hi, MT.bark, stands, 'mangrove-roots-near', false).tris;
   }
   const grid = new Map(), SC = 8;
   for (const st of stands) { const k = Math.floor(st.x / SC) * 65536 + Math.floor(st.z / SC); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(st); }
-  return { island: A.id, x: A.x, z: A.z, R: A.r + 20, shp: NO_CANALS, stands, grid, cell: SC, pools: [], canals: [], crabs: [], shoals: [], group,
+  return { lodSets, island: A.id, x: A.x, z: A.z, R: A.r + 20, shp: NO_CANALS, stands, grid, cell: SC, pools: [], canals: [], crabs: [], shoals: [], group,
     stats: { stands: stands.length, tris, extra: true } };
 }
 
@@ -596,6 +647,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
   let extraT = 0;
   function update(dt, t, focus) {
     if ((extraT -= dt) <= 0 && focus) { extraT = 1; streamExtras(focus); }
+    if (camera) for (const F of REG.forests) if (F.lodSets) lodUpdate(F.lodSets, camera.position);
     if (!REG.forests.size) { CUT.a.value.w = 0; return; }
     // canopy cut-away along the line from the boat or the player to the camera
     const atHelm = player ? player.mode === 'helm' : true;

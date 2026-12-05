@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
 import { shadowNear } from './lod.js';
+import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
@@ -27,7 +28,7 @@ export const lerpC = (a, b, t, out = new THREE.Color()) => out.copy(a).lerp(b, c
 
 // ───────────────────────── merged geometry builder ─────────────────────────
 export class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionally a sway weight per vertex)
-  constructor(seed = 1) { this.pos = []; this.col = []; this.sway = []; this.rng = mulberry(seed); }
+  constructor(seed = 1) { this.pos = []; this.col = []; this.sway = []; this.lf = []; this.nrm = []; this.rng = mulberry(seed); }   // lf, nrm: leaf cards only (foliage.js), padded with zeros
   add(geo, m, color, o = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, v = new V3(), tri = [];
     for (let t = 0; t < p.count / 3; t++) {
@@ -49,7 +50,14 @@ export class Builder { // accumulates flat-shaded, vertex-coloured triangles (op
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (withSway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
-    g.computeVertexNormals(); return g;
+    g.computeVertexNormals();
+    if (this.lf.length) {   // leaf cards (foliage.js): atlas uv and a leaf flag per vertex, and the cluster's own rounded normals on the card vertices
+      const n = this.pos.length / 3; while (this.lf.length < n * 3) this.lf.push(0, 0, 0); while (this.nrm.length < n * 3) this.nrm.push(0, 0, 0);
+      g.setAttribute('aLf', new THREE.Float32BufferAttribute(this.lf, 3));
+      const na = g.attributes.normal;
+      for (let i = 0; i < n; i++) if (this.nrm[i * 3] || this.nrm[i * 3 + 1] || this.nrm[i * 3 + 2]) na.setXYZ(i, this.nrm[i * 3], this.nrm[i * 3 + 1], this.nrm[i * 3 + 2]);
+    }
+    return g;
   }
 }
 export function tubeGeo(pts, radii, sides = 5, cap = true) {
@@ -214,7 +222,8 @@ export function mats() {
       #endif
       transformed.y += sin(twF) * aSway;`);
   } });
-  MATS = { solid, solid2, rock, sway, swash, water, poolw, glow, flap };
+  const lf = foliageMaterial('isle-leaf'); lf.mat.userData.depth = lf.depth;   // leaf cards and their leafy shadows (foliage.js)
+  MATS = { solid, solid2, rock, sway, leaf: lf.mat, swash, water, poolw, glow, flap };
   return MATS;
 }
 
@@ -275,39 +284,39 @@ function palmGeo(seed, H, lean, nf) {
   }
   const top = pts[8];
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y * 2.4) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
-  const gA = C('#3d8a4e'), gB = C('#8cd266'), gC = C('#5eb360');
-  for (let k = 0; k < nf; k++) {
-    const a = (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = 3.0 + rng() * 1.3, droop = 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
+  const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
+  for (let k = 0; k < nf + 4; k++) {
+    const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
-      cen.push(new V3(top.x + dx * L * s, top.y + 0.3 + L * (0.5 * s - droop * 0.62 * s * s), top.z + dz * L * s));
-      sd.push(new V3(dz, 0, -dx)); hw.push(0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * s)), 0.7) * (j & 1 ? 0.55 : 1));
+      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + 0.3 + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
+      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
     }
-    const base = rng() < 0.5 ? gC : gA;
-    b.add(ribbonGeo(cen, sd, hw, 0.35), null, (v) => lerpC(base, gB, v.distanceTo(top) / (L + 0.5) * 1.1, tc), { jitter: 0.12, sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
+    const base = young ? gB : rng() < 0.5 ? gC : gA, tip = young ? gB : gD;
+    frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(base, tip, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
   }
   for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
   return b.geometry(true);
 }
-libAdd('palm0', () => palmGeo(11, 6.2, 0.45, 10), 'sway');
-libAdd('palm1', () => palmGeo(12, 8.0, 0.7, 11), 'sway');
-libAdd('palm2', () => palmGeo(13, 5.0, 0.25, 9), 'sway');
-libAdd('palm3', () => palmGeo(14, 9.2, 0.95, 11), 'sway');
+libAdd('palm0', () => palmGeo(11, 6.2, 0.45, 10), 'leaf');
+libAdd('palm1', () => palmGeo(12, 8.0, 0.7, 11), 'leaf');
+libAdd('palm2', () => palmGeo(13, 5.0, 0.25, 9), 'leaf');
+libAdd('palm3', () => palmGeo(14, 9.2, 0.95, 11), 'leaf');
 
 function shrubGeo(seed, gs, hi, big = 1, flowers) {
-  const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0), tc = new THREE.Color();
+  const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0);
   for (let i = 0; i < n; i++) {
     const r = (0.6 + rng() * 0.5) * big, g = gs[(rng() * gs.length) | 0];
-    b.add(blobGeo(0, 0.22, rng() * 50), mat((rng() - 0.5) * 1.1 * big, r * 0.45, (rng() - 0.5) * 1.1 * big, 0, rng() * 6, 0, r * 1.2, r * 0.85, r * 1.2), (v) => lerpC(g, hi, v.y / (r * 1.6) * 0.55, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y) * 0.02 });
+    leafBlob(b, new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big), r * 1.25, r * 0.85, r * 1.25, 16, g, hi, { size: [0.6, 1.0], sway: (v) => Math.max(0, v.y) * 0.02 });
   }
   if (flowers) for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6 * big; b.add(unitIco, mat(Math.sin(a) * d, 0.55 * big + rng() * 0.45 * big, Math.cos(a) * d, 0, 0, 0, 0.09), flowers, { sway: () => 0.02 }); }
   return b.geometry(true);
 }
-libAdd('shrubA', () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a')), 'sway');
-libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'sway');
-libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d')), 'sway');
-libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'sway');
-libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'sway');
+libAdd('shrubA', () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a')), 'leaf');
+libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'leaf');
+libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d')), 'leaf');
+libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'leaf');
+libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'leaf');
 
 function tuftGeo(seed, n, h, w, c0, c1, spread = 0.25) {
   const b = new Builder(seed), rng = b.rng, tc = new THREE.Color();
@@ -323,14 +332,14 @@ libAdd('dunegrass', () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a')
 libAdd('tussock', () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3), 'sway', false);
 libAdd('reeds', () => tuftGeo(34, 10, 1.6, 0.035, C('#4e7a3a'), C('#b8c46a'), 0.5), 'sway', false);
 libAdd('fern', () => {
-  const b = new Builder(35), rng = b.rng, tc = new THREE.Color(), c0 = C('#2f6e3a'), c1 = C('#7cc46a');
+  const b = new Builder(35), rng = b.rng, tc = new THREE.Color(), c0 = C('#3f8a48'), c1 = C('#8ed078');
   for (let k = 0; k < 7; k++) {
     const a = (k / 7) * TAU + rng() * 0.4, dx = Math.sin(a), dz = Math.cos(a), L = 0.9 + rng() * 0.4, cen = [], sd = [], hw = [];
-    for (let j = 0; j <= 5; j++) { const s = j / 5; cen.push(new V3(dx * L * s, 0.05 + L * (0.7 * s - 0.6 * s * s), dz * L * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.16 * Math.sin(Math.PI * Math.min(1, 0.1 + s)) * (j & 1 ? 0.6 : 1)); }
-    b.add(ribbonGeo(cen, sd, hw, 0.3), null, (v) => lerpC(c0, c1, Math.hypot(v.x, v.z) / L, tc), { sway: (v) => Math.hypot(v.x, v.z) * 0.06 });
+    for (let j = 0; j <= 5; j++) { const s = j / 5; cen.push(new V3(dx * L * s, 0.05 + L * (0.7 * s - 0.6 * s * s), dz * L * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.2); }
+    frond(b, { cen, side: sd, hw, cell: 'frond2', col: (v, s) => lerpC(c0, c1, s, tc), sway: (v) => Math.hypot(v.x, v.z) * 0.06 });
   }
   return b.geometry(true);
-}, 'sway', false);
+}, 'leaf', false);
 libAdd('flowers', () => {
   const b = new Builder(36), rng = b.rng, cs = [C('#fff4e0'), C('#ffd166'), C('#ff8fa3'), C('#c9a0ff')];
   for (let i = 0; i < 5; i++) { const x = (rng() - 0.5) * 0.5, z = (rng() - 0.5) * 0.5, h = 0.3 + rng() * 0.2; b.add(bladeGeo([new V3(x, 0, z), new V3(x, h, z)], [new V3(1, 0, 0)], [0.02, 0.015]), null, C('#4d9a58'), { sway: (v) => v.y * 0.1 }); b.add(new THREE.OctahedronGeometry(0.08, 0), mat(x, h, z), cs[i & 3], { sway: () => h * 0.1 }); }
@@ -350,19 +359,19 @@ libAdd('mangrove', () => { // trunk on arching prop roots (the base sits at the 
   const g0 = C('#2f6b3a'), g1 = C('#5e9c4a'), g2 = C('#7fb85e');
   for (let i = 0; i < 5; i++) {
     const a = rng() * TAU, d = rng() * 1.4, r = 1.25 + rng() * 0.7;
-    b.add(blobGeo(0, 0.25, rng() * 40), mat(Math.sin(a) * d, 4.3 + rng() * 1.0, Math.cos(a) * d, 0, rng() * 6, 0, r * 1.3, r * 0.75, r * 1.3), (v) => lerpC(g0, i & 1 ? g2 : g1, (v.y - 3.6) / 2.2, tc), { jitter: 0.1, sway: (v) => (v.y - 3.5) * 0.03 });
+    leafBlob(b, new V3(Math.sin(a) * d, 4.3 + rng() * 1.0, Math.cos(a) * d), r * 1.3, r * 0.8, r * 1.3, 20, g0, i & 1 ? g2 : g1, { size: [1.0, 1.7], sway: (v) => (v.y - 3.5) * 0.03, cells: ['twig', 'rosette'] });
   }
   return b.geometry(true);
-}, 'sway');
+}, 'leaf');
 libAdd('windtree', () => { // a tree bent by the wind (leans toward +x)
   const b = new Builder(42), rng = b.rng, bark = C('#5d4a3a'), tc = new THREE.Color();
   const pts = [new V3(0, -0.3, 0), new V3(0.4, 1.2, 0), new V3(1.3, 2.4, 0.1), new V3(2.6, 3.1, 0)];
   b.add(tubeGeo(pts, [0.24, 0.2, 0.14, 0.08], 5, true), null, bark);
   b.add(tubeGeo([new V3(0.6, 1.6, 0), new V3(1.6, 2.0, 0.7), new V3(2.4, 2.3, 1.0)], [0.08, 0.06, 0.04], 4, true), null, bark);
   const g0 = C('#3c5e34'), g1 = C('#6b8a48');
-  for (let i = 0; i < 6; i++) { const x = 0.9 + i * 0.45 + rng() * 0.3, r = 0.8 + rng() * 0.5; b.add(blobGeo(0, 0.25, rng() * 40), mat(x, 2.6 + rng() * 0.6, (rng() - 0.5) * 1.2, 0, rng() * 6, 0, r * 1.3, r * 0.55, r), (v) => lerpC(g0, g1, (v.y - 2.2) / 1.4, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 2) * 0.03 }); }
+  for (let i = 0; i < 6; i++) { const x = 0.9 + i * 0.45 + rng() * 0.3, r = 0.8 + rng() * 0.5; leafBlob(b, new V3(x, 2.6 + rng() * 0.6, (rng() - 0.5) * 1.2), r * 1.3, r * 0.6, r, 10, g0, g1, { size: [0.7, 1.2], sway: (v) => Math.max(0, v.y - 2) * 0.03, cells: ['twig', 'bushy'] }); }
   return b.geometry(true);
-}, 'sway');
+}, 'leaf');
 libAdd('deadtree', () => {
   const b = new Builder(43), col = C('#8a7f72'), colL = C('#b3aa9c'), tc = new THREE.Color(), cf = (v) => lerpC(col, colL, v.y / 4, tc);
   b.add(tubeGeo([new V3(0, -0.3, 0), new V3(0.1, 1.5, 0.05), new V3(-0.1, 2.8, 0), new V3(0.2, 3.8, 0.1)], [0.22, 0.16, 0.11, 0.05], 5, true), null, cf);
@@ -372,9 +381,9 @@ libAdd('deadtree', () => {
 libAdd('pine', () => { // a small coastal pine
   const b = new Builder(44), rng = b.rng, tc = new THREE.Color(), g0 = C('#2c5a3c'), g1 = C('#4f8452');
   b.add(tubeGeo([new V3(0, -0.3, 0), new V3(0.05, 2.5, 0), new V3(0, 5.5, 0.05)], [0.22, 0.15, 0.05], 5, true), null, C('#6a4a36'));
-  for (let i = 0; i < 4; i++) { const y = 1.8 + i * 1.0, r = 1.9 - i * 0.4; b.add(new THREE.ConeGeometry(r, 1.7, 7), mat(0, y + 0.8, 0, 0, rng() * 6, 0), (v) => lerpC(g0, g1, (v.y - y) / 1.7 + rng() * 0.1, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 1.5) * 0.02 }); }
+  for (let i = 0; i < 4; i++) { const y = 1.8 + i * 1.0, r = 1.9 - i * 0.4; leafBlob(b, new V3(0, y + 0.6, 0), r, 0.75, r, 12, g0, g1, { size: [0.9, 1.5], sway: (v) => Math.max(0, v.y - 1.5) * 0.02, cells: ['bushy'], belly: 0.9, coreK: 0.6 }); }
   return b.geometry(true);
-}, 'sway');
+}, 'leaf');
 
 /**
  * Instance collector. s.add(key, x, y, z, { ry, s, sx, sy, sz, tilt, tz, c }) then s.finish(group) makes one
@@ -402,6 +411,7 @@ export class Scatter {
         im.setMatrixAt(i, _m4); im.setColorAt(i, col.setRGB(l[o + 10], l[o + 11], l[o + 12]));
       }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (im.material.userData.depth) im.customDepthMaterial = im.material.userData.depth;
       im.castShadow = e.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'isle-' + key;
       group.add(im); this.meshes.push(im); this.tris += e.tris * n;
       // performance: low ground cover that is all on dry land (grass, stranded weed, shells, flowers) is not drawn while the

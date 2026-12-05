@@ -3,6 +3,7 @@
 // (centre REEF), sunken wreck on the reef drop-off, channel running south from the cove.
 import * as THREE from 'three';
 import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
+import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { planReef, buildReef } from './reef.js';
 import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
@@ -138,7 +139,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 function mat(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { _e.set(rx, ry, rz, 'YXZ'); _q.setFromEuler(_e); return new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); }
 
 class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionally a sway weight per vertex)
-  constructor(seed = 1) { this.pos = []; this.col = []; this.sway = []; this.rng = mulberry(seed); }
+  constructor(seed = 1) { this.pos = []; this.col = []; this.sway = []; this.lf = []; this.nrm = []; this.rng = mulberry(seed); }   // lf, nrm: leaf cards only (foliage.js)
   add(geo, m, color, o = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, v = new V3(), tri = [];
     for (let t = 0; t < p.count / 3; t++) {
@@ -158,7 +159,14 @@ class Builder { // accumulates flat-shaded, vertex-coloured triangles (optionall
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (withSway) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
-    g.computeVertexNormals(); return g;
+    g.computeVertexNormals();
+    if (this.lf.length) {   // leaf cards (foliage.js): atlas uv and leaf flag per vertex, rounded normals on the card vertices
+      const n = this.pos.length / 3; while (this.lf.length < n * 3) this.lf.push(0, 0, 0); while (this.nrm.length < n * 3) this.nrm.push(0, 0, 0);
+      g.setAttribute('aLf', new THREE.Float32BufferAttribute(this.lf, 3));
+      const na = g.attributes.normal;
+      for (let i = 0; i < n; i++) if (this.nrm[i * 3] || this.nrm[i * 3 + 1] || this.nrm[i * 3 + 2]) na.setXYZ(i, this.nrm[i * 3], this.nrm[i * 3 + 1], this.nrm[i * 3 + 2]);
+    }
+    return g;
   }
 }
 function tubeGeo(pts, radii, sides = 5, cap = true) {
@@ -211,16 +219,16 @@ function addPalm(b, rng, x, y0, z, leanAng, leanAmt) {
   }
   const top = pts[9], tc = new THREE.Color();
   b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC(((Math.floor((v.y - y0) * 2.4) & 1) ? WOOD_D : WOOD), WOOD_L, (v.y - y0) / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, (v.y - y0) / H), 2) * 0.16 });
-  const nf = 9 + ((rng() * 3) | 0), gA = C('#3d8a4e'), gB = C('#8cd266'), gC = C('#5eb360');
-  for (let k = 0; k < nf; k++) {
-    const a = (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = 3.0 + rng() * 1.3, droop = 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
-    for (let j = 0; j <= 12; j++) {
-      const s = j / 12;
-      cen.push(new V3(top.x + dx * L * s, top.y + 0.3 + L * (0.5 * s - droop * 0.62 * s * s), top.z + dz * L * s));
-      sd.push(new V3(dz, 0, -dx)); hw.push(0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * s)), 0.7) * (j & 1 ? 0.55 : 1));
+  const nf = 9 + ((rng() * 3) | 0), gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
+  for (let k = 0; k < nf + 4; k++) {   // fronds: strips of leaf cards (foliage.js), then a few young upright ones
+    const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 7; j++) {
+      const s = j / 7;
+      cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + 0.3 + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
+      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
     }
-    const base = rng() < 0.5 ? gC : gA;
-    b.add(ribbonGeo(cen, sd, hw, 0.35), null, (v) => lerpC(base, gB, v.distanceTo(top) / (L + 0.5) * 1.1, tc), { double: true, jitter: 0.12, sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
+    const base = young ? gB : rng() < 0.5 ? gC : gA, tip = young ? gB : gD;
+    frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(base, tip, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
   }
   for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
 }
@@ -231,8 +239,9 @@ function addBush(b, rng, x, y, z, big = 1) {
   const gs = [C('#4f9e55'), C('#68b562'), C('#7cc06a')], n = 2 + ((rng() * 3) | 0), tc = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const r = (0.7 + rng() * 0.6) * big, g = gs[(rng() * 3) | 0];
-    b.add(blobGeo(1, 0.18, rng() * 50), mat(x + (rng() - 0.5) * 1.3 * big, y + r * 0.45, z + (rng() - 0.5) * 1.3 * big, 0, rng() * 6, 0, r * 1.2, r * 0.85, r * 1.2), (v) => lerpC(g, C('#b4e68a'), (v.y - y) / (r * 1.6) * 0.5, tc),
-      { jitter: 0.1, sway: (v) => BUSH_SWAY * Math.min(1, Math.max(0, (v.y - y) / (r * 1.3))) });   // leafy: stirs in the wind, gives way to a walker (BUSH_PUSH)
+    // leaf cards over a small dark core; leafy: stirs in the wind and gives way to a walker (BUSH_PUSH)
+    leafBlob(b, new V3(x + (rng() - 0.5) * 1.3 * big, y + r * 0.45 + r * 0.85 * 0.75, z + (rng() - 0.5) * 1.3 * big), r * 1.3, r * 0.9, r * 1.3, 18, g.clone().multiplyScalar(0.8), C('#a6dc72'),
+      { size: [0.6, 1.0], sway: (v) => BUSH_SWAY * Math.min(1, Math.max(0, (v.y - y) / (r * 1.3))) });
   }
 }
 function addBoulder(b, rng, x, y, z, r, obs) {
@@ -350,22 +359,17 @@ function buildProps(spots) {
     if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
     else for (let k = 0; k < 4; k++) b.add(unitCyl4, mat(x + (rng() - 0.5) * 0.3, h - 0.05, z + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.7, 0, (rng() - 0.5) * 0.7, 0.045, 0.45 + rng() * 0.3, 0.045), rng() < 0.5 ? C('#8fd26a') : C('#5aae58'));
   }
-  const g = b.geometry(true), m = makeToonMaterial({
-    vertexColors: true, key: 'tw-props',
-    onShader: (sh) => {
-      sh.uniforms.uPush = BUSH_PUSH;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;\nuniform vec4 uPush;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float twPh = uTime * 1.5 + transformed.x * 0.35 + transformed.z * 0.3;
-        transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
-        transformed.z += cos(twPh * 0.9) * aSway * 0.5;
+  const g = b.geometry(true), fm = foliageMaterial('tw-props', (sh) => {   // leaf cards (foliage.js) and the push of a walker through a bush
+    sh.uniforms.uPush = BUSH_PUSH;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uPush;')
+      .replace('transformed.z += cos(twPh * 0.9) * aSway * 0.5;', `transformed.z += cos(twPh * 0.9) * aSway * 0.5;
         vec2 twD = transformed.xz - uPush.xy; float twR = length(twD);
         transformed.xz += twD / max(twR, 0.2) * uPush.z * clamp(aSway * ${(1 / BUSH_SWAY).toFixed(2)}, 0.0, 1.0) * (1.0 - smoothstep(0.2, uPush.w, twR));`);
-    },
-  });
+  }), m = fm.mat;
+  m.userData.depth = fm.depth;
   // Frustum-culled on a padded bounding sphere (the sway moves vertices < 1 m), so it is not drawn, nor shadow-cast, from far away.
   g.computeBoundingSphere(); g.boundingSphere.radius += 2;
-  const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; return mesh;
+  const mesh = new THREE.Mesh(g, m); mesh.customDepthMaterial = fm.depth; mesh.castShadow = mesh.receiveShadow = true; return mesh;
 }
 
 // ---------- underwater scenery geometry ----------
