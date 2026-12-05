@@ -299,7 +299,7 @@ export const RAIN_GLSL = /* glsl */`
     for (int i = 0; i < 3; i++) {
       // cells of 0.8, 1.25 and 0.45 m: the fine layer joins in as the rain gets heavy
       float sc = i == 0 ? 1.25 : (i == 1 ? 0.8 : 2.2);
-      float dens = i == 2 ? smoothstep(0.35, 1.0, k) * 0.75 : 0.12 + 0.78 * k;
+      float dens = i == 2 ? smoothstep(0.35, 1.0, k) * 0.9 : 0.15 + 0.85 * k;
       float fine = fp * sc;                                       // the pixel in cell units
       if (dens <= 0.0 || fine > 0.3) continue;
       vec2 rp = q * sc + float(i) * 17.3, rc = floor(rp);
@@ -308,8 +308,8 @@ export const RAIN_GLSL = /* glsl */`
       vec3 h1 = twRainHash(rc + n * vec2(7.13, 3.71) + 11.0);   // this drop: where in the cell, and whether it falls at all
       if (h1.z > dens) continue;
       vec2 dv = fract(rp) - (0.31 + 0.38 * h1.xy);
-      float d = length(dv), R = 0.03 + 0.27 * ph * (1.6 - 0.6 * ph);
-      float w0 = 0.016 + 0.02 * ph, w = max(w0, 0.8 * fine);
+      float d = length(dv), R = 0.02 + 0.16 * ph * (1.6 - 0.6 * ph);   // small rings (at most about 0.2 m)
+      float w0 = 0.009 + 0.01 * ph, w = max(w0, 0.8 * fine);            // and thin
       float keep = (w0 / w) * (1.0 - smoothstep(0.12, 0.3, fine)), fade = (1.0 - ph) * (1.0 - ph) * keep;
       float x1 = (d - R) / w, g1 = exp(-x1 * x1);
       float x2 = (d - R * 0.52) / w, g2 = exp(-x2 * x2) * 0.55 * smoothstep(0.12, 0.3, ph);   // the second ring follows the first
@@ -317,7 +317,7 @@ export const RAIN_GLSL = /* glsl */`
       acc.z += (g1 + g2) * fade;
       // the splash: a bright point for the first tenth of the drop's life, and the small crown standing round it
       float born = 1.0 - smoothstep(0.0, 0.16, ph);
-      acc.w += ((1.0 - smoothstep(0.0, max(0.045, fine), d)) + 0.6 * exp(-x1 * x1 * 0.5) * step(ph, 0.16)) * born * keep;
+      acc.w += ((1.0 - smoothstep(0.0, max(0.025, fine), d)) + 0.6 * exp(-x1 * x1 * 0.5) * step(ph, 0.16)) * born * keep;
     }
     return acc;
   }
@@ -647,7 +647,7 @@ const WATER_FRAG = /* glsl */`
     foam = max(foam, smoothstep(0.82, 0.88, vRogue.x + (fn - 0.5) * 0.22));
     lace = max(lace, smoothstep(0.5, 0.62, vRogue.x * (0.55 + 0.6 * n2)) * 0.5);
     // rain: the ring crests catch the light and each splash is a white point
-    lace = max(lace, clamp(smoothstep(0.12, 0.8, rain.z) * 0.5 + rain.w * 0.95, 0.0, 1.0));
+    lace = max(lace, clamp(smoothstep(0.15, 0.9, rain.z) * 0.3 + rain.w * 0.7, 0.0, 1.0));   // faint: never bright outlines
 
     // Shoreline: lines of foam rolling in over the shelf, a foam lip that washes up and back with the swell, lace
     // left on the thin water behind it, and that thin sheet lying clear and dark on the wet sand.
