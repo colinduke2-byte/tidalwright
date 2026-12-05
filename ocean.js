@@ -313,11 +313,11 @@ const WATER_FRAG = /* glsl */`
     if (uGustDir.z > 0.0) {
       // (the outline is warped by up to 25 m with slow noise, so a paw is lobed and ragged, never a clean ellipse, and inside
       //  it the ripples lie in darker streaks down the wind)
-      vec2 gq = vWorld.xz - uGustDir.xy * uT * 0.6;
+      vec2 gq = vWorld.xz - uGustDir.xy * uGustT * 0.6;   // (the paws' own clock: a co-op guest draws the host's outlines)
       vec2 gw = vWorld.xz + (vec2(twNoise(gq * 0.009), twNoise(gq * 0.009 + 31.7)) - 0.5) * 50.0;
       float pg = twGust(gw);
       if (pg > 0.0) {
-        float pe = twNoise(gq * 0.045) * 0.65 + twNoise(vWorld.xz * 0.13 - uGustDir.xy * uT * 0.7) * 0.35;
+        float pe = twNoise(gq * 0.045) * 0.65 + twNoise(vWorld.xz * 0.13 - uGustDir.xy * uGustT * 0.7) * 0.35;
         vec2 ga = vec2(dot(gq, vec2(uGustDir.y, -uGustDir.x)), dot(gq, uGustDir.xy));   // across, along the wind
         float streak = twNoise(vec2(ga.x * 0.07, ga.y * 0.012));
         paw = smoothstep(0.03, 0.32, pg + (pe - 0.5) * 0.36 * (1.0 - 0.5 * pg)) * (0.7 + 0.3 * smoothstep(0.2, 0.8, streak));
@@ -828,6 +828,7 @@ function createZoneTint(uniforms) {
 export function createOcean(scene, world = null) {
   const wind = windAt(SHARED.time.value, { dir: WIND_DIR, speed: WIND_SPEED });
   const gusts = createGusts();   // seaway: cat's-paws (gusts.js)
+  let gustShift = 0;             // s added to the clock for the paws (a co-op guest takes the host's, index.html)
   const uniforms = {
     uWaveA: { value: ALL_WAVES.map((w) => new THREE.Vector4(w.dx, w.dz, w.k, w.A)) },
     uWaveB: { value: ALL_WAVES.map((w) => new THREE.Vector2(w.w, w.Ah)) },
@@ -864,7 +865,8 @@ export function createOcean(scene, world = null) {
     wind, mesh, heightAt, normalAt,
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =
     // 30% more); the water draws the same field as dark patches. Valid for the t of the last update().
-    gustAt: (x, z, t) => gusts.at(x, z, t), gusts,
+    gustAt: (x, z, t) => gusts.at(x, z, t + gustShift), gusts,
+    get gustShift() { return gustShift; }, set gustShift(v) { if (Number.isFinite(v)) gustShift = v; },
     uniforms, look: LOOK,                      // sky.js drives uShallow / uMid / uDeep and LOOK through these
     windAt: (t) => windAt(t, wind),            // also refreshes ocean.wind
     attachWorld: (w) => { depthMap.attach(w); farDepth.attach(w); },   // createBoat calls this so shoreline foam knows the seabed
@@ -907,7 +909,7 @@ export function createOcean(scene, world = null) {
     rogueAt,
     update(t, focus) {
       windAt(t, wind);
-      gusts.update(t, WX.windDir, WX.windSpeed, WX.gust ?? gustAuto(WX.windSpeed), focus.x, focus.z);   // seaway: cat's-paws
+      gusts.update(t + gustShift, WX.windDir, WX.windSpeed, WX.gust ?? gustAuto(WX.windSpeed), focus.x, focus.z);   // seaway: cat's-paws
       uniforms.uT.value = t;
       uniforms.uFocus.value.copy(focus);
       mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, 0, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);

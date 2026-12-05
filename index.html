@@ -506,8 +506,10 @@ function step(dt) {
 
   // Boat: sailed from the helm; with nobody aboard her sails come down and she drifts to a stop.
   // Co-op clock: the host shares the time of day; guests follow it while in a session.
-  if (net.mode === 'host') sharedW.clock = { day: state.g.day, time: Math.round(state.g.time) };
-  else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; } }
+  // gt: the host's cat's-paw clock (ocean.gustShift), so a guest draws and feels the very paws the host does.
+  if (net.mode === 'host') sharedW.clock = { day: state.g.day, time: Math.round(state.g.time), gt: Math.round((t + ocean.gustShift) * 100) / 100 };
+  else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; }
+    if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
   if (pressed.has('KeyO') && player.mode === 'helm') rowing.toggle(t);   // before crew.update: the boat rows this very step

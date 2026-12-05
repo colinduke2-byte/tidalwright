@@ -11,7 +11,7 @@
 // const G = createGusts();
 //   G.update(t, windDir, windSpeed, strength, fx, fz)   once a frame: the weather's wind, the gust strength 0..1+, the focus
 //   G.at(x, z, t)                                        the field at a world point (relative extra wind)
-//   G.uniforms                                           { uGustTex, uGustWin, uGustDir } for the water shader (GUST_GLSL)
+//   G.uniforms                                           { uGustTex, uGustWin, uGustDir, uGustT } for the water shader (GUST_GLSL)
 // The water draws the cells of a GUST_N x GUST_N window round the focus from a small float texture the CPU refills each
 // frame from the same function (no allocation).
 import * as THREE from 'three';
@@ -48,7 +48,8 @@ export function createGusts() {
   const uniforms = {
     uGustTex: { value: tex },
     uGustWin: { value: new THREE.Vector4(0, 0, S, GUST_N) },   // window origin x, z (m), cell size, cells across
-    uGustDir: { value: new THREE.Vector3(W.dx, W.dz, 0) },     // the wind (blowing toward), how dark a full paw draws
+    uGustDir: { value: new THREE.Vector3(W.dx, W.dz, 0) },     // the wind (blowing toward), how strongly the paws show
+    uGustT: { value: 0 },                                      // the field's clock (the t of the last update)
   };
   // The paw of cell (i, j) at time t, into P (P.a = 0: none now).
   function paw(i, j, t) {
@@ -85,7 +86,7 @@ export function createGusts() {
       }
       tex.needsUpdate = true;
       uniforms.uGustWin.value.set(ox, oz, S, GUST_N);
-      uniforms.uGustDir.value.set(W.dx, W.dz, GUST.dark);
+      uniforms.uGustDir.value.set(W.dx, W.dz, GUST.dark); uniforms.uGustT.value = t;
     },
     /** Relative extra wind at a world point (0 = none). Exactly 0 wherever no paw is, and everywhere at strength 0. */
     at(x, z, t) {
@@ -107,6 +108,7 @@ export const GUST_GLSL = /* glsl */`
   uniform sampler2D uGustTex;
   uniform vec4 uGustWin;
   uniform vec3 uGustDir;
+  uniform float uGustT;
   float twGust(vec2 w) {
     vec2 q = (w - uGustWin.xy) / uGustWin.z, c = floor(q), rel = w - uGustWin.xy;
     float g = 0.0, stretch = ${GUST.stretch.toFixed(3)};
