@@ -47,7 +47,7 @@ const CSS = `
 .twm-note { margin: 0; padding: .1em .5em .3em; color: #a9cbe0; font-size: .85em; text-align: center; }
 .twm-msg { margin: 0; padding: .55em .8em; border-radius: 8px; background: rgba(255,170,150,0.14); color: #ffd3c8; font-size: .92em; }
 .twm-msg:empty { display: none; }
-.twm-foot { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
+.twm-hint { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
 .twm-text { margin: 0; padding: .2em .6em .4em; text-align: center; color: #eaf7ff; }
 .twm-bar { display: flex; align-items: center; gap: 1em; justify-content: space-between; flex-wrap: wrap; background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .6em .7em .6em 1em; }
 .twm-bar h1 { font-size: 1.5em; letter-spacing: 0.02em; text-shadow: none; font-weight: 500; }
@@ -73,7 +73,7 @@ const CSS = `
   background: rgba(8,30,46,0.72); color: #eaf7ff; display: none; place-items: center; cursor: pointer; }
 .twm-pause svg { width: 20px; height: 20px; }
 .twm-pause:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
-@media (pointer: coarse) { .twm-foot { display: none; } .twm-pause.show { display: grid; } }
+@media (pointer: coarse) { .twm-hint { display: none; } .twm-pause.show { display: grid; } }
 @media (max-height: 520px) { .twm h1 { font-size: 2.3em; } .twm-wave { height: 1.2em; margin-bottom: 0; } .twm-col { gap: .6em; } .twm-brand p { display: none; } }
 @media (max-width: 460px) { .twm-sec div { grid-template-columns: 1fr; gap: .1em; } }
 @media (prefers-reduced-motion: reduce) { .twm.on { animation: none; } .twm-wave g { animation: none; } .twm-toast { transition: none; } }
@@ -195,7 +195,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
           <p class="twm-msg" role="alert">${esc(status)}</p>
           ${prob ? `<p class="twm-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
         </div>
-        <p class="twm-foot">Press Esc or P in the game to pause.</p>`;
+        <p class="twm-hint">Press Esc or P in the game to pause.</p>`;
     }
     if (view === 'pause') {
       const prob = storageProblem();
