@@ -57,8 +57,8 @@ window.BODY = (() => {
   // a sphere 35 cm bigger is pushed out (the distance to the rock, good to 35 cm). Negative = inside the ground.
   const BED_REACH = 0.35;
   let bedPts = null;
-  const findBed = () => {
-    const root = T().player.model, by = {}, hands = [], feet = [], knees = [];
+  const findBed = (root = T().player.model) => {
+    const by = {}, hands = [], feet = [], knees = [];
     root.traverse((o) => { if (o.name === 'mouth' || o.name === 'hat' || o.name === 'chest' || o.name === 'pelvis') by[o.name] = o; if (o.name === 'hand') hands.push(o); if (o.name === 'foot') feet.push(o); if (o.name === 'knee') knees.push(o); });
     const P = [['crown', by.hat, [0, 0, 0], 0.1], ['mouth', by.mouth, [0, 0, 0], 0.06], ['chest', by.chest, [0, 0, 0], 0.13], ['pelvis', by.pelvis, [0, 0, 0], 0.13]];
     hands.forEach((b, i) => P.push(['hand' + 'LR'[i], b, [0, -0.05, 0], 0.05]));
@@ -66,7 +66,7 @@ window.BODY = (() => {
     feet.forEach((b, i) => { const n = 'LR'[i]; P.push(['ankle' + n, b, [0, 0, 0], 0.07]);
       // the fin (foot-bone frame: y 0.06 up the shin, z toes-ward): the middle of the blade, the middle and the corners of its end
       P.push(['finMid' + n, b, [0, 0.06, 0.3], 0.03], ['finTipC' + n, b, [0, 0.06, 0.585], 0.02], ['finTipO' + n, b, [0.15, 0.06, 0.66], 0.02], ['finTipI' + n, b, [-0.15, 0.06, 0.66], 0.02]); });
-    bedPts = P;
+    return P;
   };
   const mkv = () => new (T().camera.position.constructor)();
   let _q = null, _pp = null;
@@ -78,11 +78,13 @@ window.BODY = (() => {
     return c;
   };
   // clearances of every point; `heights` (optional object) receives each point's world height too
-  const bed = (heights) => {
-    if (!bedPts) findBed(); if (!_pp) _pp = mkv();
-    T().player.model.updateMatrixWorld(true);
+  // `root`: another rig (a remote diver's, __tw.remote.debug...rig.root) instead of the local player's
+  const bed = (heights, root) => {
+    let pts; if (root) { pts = root.userData.bedPts ??= findBed(root); } else { pts = bedPts ??= findBed(); }
+    if (!_pp) _pp = mkv();
+    (root ?? T().player.model).updateMatrixWorld(true);
     const out = {};
-    for (const [name, b, off, rad] of bedPts) { _pp.set(off[0], off[1], off[2]); b.localToWorld(_pp); out[name] = groundClear(_pp.x, _pp.y, _pp.z, rad); if (heights) heights[name] = _pp.y; }
+    for (const [name, b, off, rad] of pts) { _pp.set(off[0], off[1], off[2]); b.localToWorld(_pp); out[name] = groundClear(_pp.x, _pp.y, _pp.z, rad); if (heights) heights[name] = _pp.y; }
     return out;
   };
   // lowest clearance of any point and which, the lowest of the torso (chest, pelvis: how high the body floats), and every point's clearance

@@ -41,6 +41,7 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
+import { createBedSettle } from './seabed.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -312,7 +313,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     rig.root.traverse((o) => { if (o.isMesh) o.material = mat; });
     rig.root.visible = false;
     scene.add(rig.root);
-    e.rig = rig; e.mat = mat; e.lastA = -1; e.lastTransparent = false; e.anim = createAnimator(rig);
+    e.rig = rig; e.mat = mat; e.lastA = -1; e.lastTransparent = false; e.anim = createAnimator(rig); e.bed = createBedSettle(rig, world);
     if (!e.lineMat) e.lineMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, side: THREE.DoubleSide, transparent: true, depthWrite: false });
     const pk = PALETTES[e.pal] ?? PALETTES.islander;
     e.tagDot.style.background = pk.shirt;
@@ -499,6 +500,9 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     } else { S.slopeF = 0; S.slopeS = 0; }
     if (kind) { const T = e.T; T.kind = kind; T.u = cur[TU]; T.fromSeat = (tk & 8) !== 0; T.toSeat = (tk & 16) !== 0; S.transit = T; }
     else S.transit = null;
+    // lying on the bottom, worked out here from the synced position and the local seabed (nothing is sent for it)
+    e.bed.update(dt, e.fAng, e.dx, e.dy, e.dz, m === 2, !kind && hs < 0.8 && Math.abs(e.vy) < 0.6);
+    S.bed = e.bed.w; S.bedSlope = e.bed.slope;
     e.anim.update(dt, t, S);
   }
 
@@ -742,11 +746,12 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (e.throwT > 0) e.throwT = Math.max(0, e.throwT - dt);
 
     rig.root.visible = true;
-    rig.root.position.set(e.dx, e.dy, e.dz);
+    rig.root.position.set(e.dx, e.dy + e.bed.lift, e.dz);
     rig.root.rotation.y = e.fAng;
     { const hl = cur[HL] | 0; if (hl && !e.lamp) addLamp(e); if (e.lamp) { e.lamp.visible = hl > 0; e.lampGlow.visible = hl === 2; } }
     animate(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, hs, c, rs, rf, rt);
     rig.root.updateMatrixWorld(true);
+    e.bed.settle(m === 2 || m === 1, dt);   // (seabed.js: out of the ground, and lying on it when still)
     updateTools(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, rs, rf, rt, c, cur);
     updateTag(e);
   }

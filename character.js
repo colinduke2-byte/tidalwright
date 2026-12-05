@@ -1315,7 +1315,7 @@ export function createAnimator(rig) {
         if (!water) { P.lLx -= 0.12; P.lRx += 0.1; P.kR += 0.12; P.kL += 0.08; P.chX -= 0.04; }   // a braced stance
         P.aLx = lerp(P.aLx, water ? -0.3 : 0.1, 0.6); P.eL = lerp(P.eL, -0.4, 0.6);
       } else if ((G.load ?? -1) >= 0) {   // loading: the butt against the belly, the other hand on the band (or pushing the shaft)
-        if (water) gR.set(-0.1, 0.36, 0.3); else gR.set(-0.1, 0.0, 0.3);
+        if (water) gR.set(-0.1, 0.36, 0.3 - 0.2 * (S.bed ?? 0)); else gR.set(-0.1, 0.0, 0.3);   // (lying on the bottom the butt stays at the belly's own height: the hand does not dig into the sand)
         act = 'load'; P.chX += water ? 0 : 0.1; P.nkX += 0.25;
       } else if (water) gR.set(-0.19, 0.8, 0.13);   // carried ahead along the body
       else gR.set(-0.24, 0.03 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.24 - 0.05 * Math.sin(st.ph) * st.mb);   // in one hand, forward and down
@@ -1344,7 +1344,7 @@ export function createAnimator(rig) {
         wantR = 1; act = 'charge'; brow = -0.9 * c; lid = 1 - 0.25 * c;
       } else if (water) {                     // carried ahead along the body, ready to draw
         gR.set(-0.19, 0.8, 0.13); wantR = 1;
-        if ((S.reload ?? 0) > 0) { gR.set(-0.2, 0.5, 0.2); act = 'reload'; }
+        if ((S.reload ?? 0) > 0) { gR.set(-0.2, 0.5, 0.2 - 0.1 * (S.bed ?? 0)); act = 'reload'; }
       } else {                                // carried at the hip, point up and forward; the arm swings a little with the walk
         gR.set(-0.255, 0.02 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.2 - 0.07 * Math.sin(st.ph) * st.mb); wantR = base === 'air' ? 0.3 * (1 - st.airD) : 1;   // (a header: both arms go ahead, the reach lets go)
       }

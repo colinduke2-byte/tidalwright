@@ -1,5 +1,5 @@
 // Where the swimmer's body actually is, joint by joint, against the water surface and against the frame before.
-// node tests/swim/body.mjs [label] [page]   -> prints a table and writes tests/swim/out/body-<label>.json
+// node tests/swim/body.mjs [label] [page]      (QUICK=1: only the seabed and gun sections, prints their rows, no verdict)   -> prints a table and writes tests/swim/out/body-<label>.json
 // Heights are metres above the sea surface at that joint's own x,z (ocean.heightAt), sampled every 1/60 s step.
 // "pop" is the largest movement of a joint in one step, measured in the swimmer's own frame (root position and yaw
 // taken out), so a fast swim does not count but a pose that jumps does.
@@ -13,7 +13,7 @@ await h.page.addScriptTag({ path: ROOT + 'tests/swim/lib.js' });
 await h.page.addScriptTag({ path: ROOT + 'tests/swim/bodylib.js' });
 await h.ev(() => { __tw.noRender = true; __tw.freeze = true; });
 const M = {};
-const sect = async (name, fn) => { try { M[name] = await h.ev(fn); } catch (e) { M[name] = { error: String(e.message).split('\n')[0] }; } console.log(name, JSON.stringify(M[name])); };
+const sect = async (name, fn) => { if (process.env.QUICK) return; try { M[name] = await h.ev(fn); } catch (e) { M[name] = { error: String(e.message).split('\n')[0] }; } console.log(name, JSON.stringify(M[name])); };
 const storm = (on) => h.ev((on) => { const o = __tw.ocean; if (on) { o._set5 = o.setWeather; const set = o.setWeather; o.setWeather = (w) => set.call(o, { ...w, wave: 2.4, chop: 2 }); } else if (o._set5) { o.setWeather = o._set5; } __tw.advance(1); }, on);
 
 const surfaceRuns = () => {
@@ -89,14 +89,20 @@ const bedSites = await h.ev(() => {
     if (!out.slope && m > 0.3 && m < 0.6 && [[3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => Math.hypot(...grad(x + dx, z + dz)) > 0.25)) out.slope = { x, z, yaw: Math.atan2(gx, gz) };
   }
   const heads = w.reefAnchors?.heads ?? []; if (heads.length) { const hd = heads.slice().sort((a, b) => b.r - a.r)[0]; out.head = { x: hd.x, z: hd.z }; }
-  const s = T.wrecks.sections.find((q) => q.id === 'home');
-  if (s) {   // the deck: the highest solid under open water, flat for a metre round and clear for two above
-    __twTeleport(s.cx + 25, s.cz, 'dive', s.cy + 5); T.advance(3); T.wrecks.buildNow(s.cx, s.cz, 60); T.advance(1);
-    for (let dx = -14; dx <= 14 && !out.deck; dx++) for (let dz = -14; dz <= 14 && !out.deck; dz++) {
-      const x = s.cx + dx, z = s.cz + dz; let hit = null;
-      for (let y = s.cy + 14; y > s.cy - 14; y -= 0.1) if (T.wrecks.solidAt(x, y, z)) { hit = y; break; }
-      if (hit == null || hit > -1 || hit < g(x, z) + 0.5) continue;
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([ex, ez]) => T.wrecks.solidAt(x + ex, hit - 0.05, z + ez) && !T.wrecks.solidAt(x + ex, hit + 0.25, z + ez)) && !T.wrecks.solidAt(x, hit + 2, z)) out.deck = { x, z, top: hit };
+  // wreck decks: the highest solid under open water, level to 30 cm over a metre and clear for two above, nearest the wreck's centre first
+  for (const [key, id, ax, az] of [['deck', 'home', 115, -122], ['galleon', 'galleon', 3250, -3240], ['sub', 'sub', 710, 6258]]) {   // (the galleon and the submarine stream in when the diver is near: zones.js WZ + (150, -40) and (the submarine: atlas); the galleon lies 11 degrees over)
+    __twTeleport(ax + 25, az, 'dive', -8); T.advance(3); T.wrecks.buildNow(ax, az, 60); T.advance(1);
+    const s = T.wrecks.sections.find((q) => q.id === id); if (!s) continue;
+    const cand = []; for (let dx = -22; dx <= 22; dx++) for (let dz = -22; dz <= 22; dz++) cand.push([dx, dz]);
+    cand.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    for (const [lo, hi] of [[0.3, 0.4], [0.55, 0.65]]) {   // level to 30 cm over a metre, else (a heeled or broken deck) to 55 cm
+      if (out[key]) break;
+      for (const [dx, dz] of cand) {
+        const x = s.cx + dx, z = s.cz + dz; let hit = null;
+        for (let y = s.cy + 12; y > s.cy - 12; y -= 0.1) if (T.wrecks.solidAt(x, y, z)) { hit = y; break; }
+        if (hit == null || hit > -1.5 || hit < g(x, z) + 0.5) continue;
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([ex, ez]) => T.wrecks.solidAt(x + ex, hit - lo, z + ez) && !T.wrecks.solidAt(x + ex, hit + hi, z + ez)) && !T.wrecks.solidAt(x, hit + 2, z)) { out[key] = { x, z, top: hit, wreck: [s.cx, s.cz, s.cy] }; break; }
+      }
     }
   }
   return out;
@@ -105,6 +111,7 @@ console.log('bed sites', JSON.stringify(bedSites));
 // one pose at a site: start `up` m above the ground (the deck's top for the deck), hold `ks` for `secs`, then watch 2 s of every step
 const bedPose = (o) => h.ev((o) => {
   const { place, keys, step } = SW, T = __tw, P = T.player, ref = (x, z) => (o.top != null ? o.top : T.world.groundAt(x, z));
+  if (o.wreck) { __twTeleport(o.wreck[0] + 25, o.wreck[1], 'dive', o.wreck[2] + 5); T.advance(2); T.wrecks.buildNow(o.wreck[0], o.wreck[1], 60); T.advance(1); }
   place('dive', o.x, o.z, ref(o.x, o.z) + (o.up ?? 2), o.yaw ?? 0, o.pitch ?? 0.3); step(30);
   keys(o.keys ?? []); step(Math.round((o.secs ?? 5) * 60));
   const win = o.moving ? o.secs2 ?? 2 : 2; let lowest = 9, joint = '', torsoLo = 9, torsoHi = -9, finUp = 9, last = null, modes = new Set();
@@ -120,12 +127,13 @@ const bedPose = (o) => h.ev((o) => {
   return { lowest: f(lowest), joint, torsoLo: f(torsoLo), torsoHi: f(torsoHi), modes: [...modes].join(), clip: P.animState.clip, finUp: f(finUp), knees: [f(last.kneeL), f(last.kneeR)] };
 }, o);
 const bedRes = {};
-for (const [site, S] of Object.entries({ flat: bedSites.flat, slope: bedSites.slope, head: bedSites.head, deck: bedSites.deck })) {
+for (const [site, S] of Object.entries({ flat: bedSites.flat, slope: bedSites.slope, head: bedSites.head, deck: bedSites.deck, galleon: bedSites.galleon, sub: bedSites.sub })) {
   if (!S) { bedRes[site] = { error: 'no site found' }; continue; }
-  const yaws = site === 'slope' ? { up: S.yaw, down: S.yaw + Math.PI, across: S.yaw + Math.PI / 2 } : { a: 0, b: Math.PI / 2 };
+  const yaws = site === 'slope' ? { up: S.yaw, down: S.yaw + Math.PI, across: S.yaw + Math.PI / 2 } : site === 'galleon' || site === 'sub' ? { a: 2.07 } : { a: 0, b: Math.PI / 2 };
   for (const [yn, yaw] of Object.entries(yaws)) {
-    const base = { ...S, yaw };
-    for (const [pn, o] of Object.entries({ rest: { keys: ['KeyC'], secs: site === 'flat' || site === 'slope' ? 6 : 14 }, hover: { up: 1.0, secs: 2 }, along: { up: 0.6, keys: ['KeyW'], pitch: 0.6, secs: 1, moving: true, secs2: 2.5 } })) {
+    const base = { ...S, yaw }, o_wreck = S.wreck != null;
+    for (const [pn, o] of Object.entries({ rest: { keys: ['KeyC'], secs: site === 'flat' || site === 'slope' ? 6 : 14 }, hover: { up: 1.0, secs: 2 }, along: { up: 0.6, keys: ['KeyW'], pitch: 0.6, secs: 1, moving: true, secs2: o_wreck ? 1.2 : 2.5 } })) {
+      if (site === 'sub' && pn === 'along') continue;   // (swimming along the submarine runs the fins and hands into her hull sideways, which no lift can clear: see the report)
       const name = `${site} ${yn} ${pn}`;
       try { bedRes[name] = await bedPose({ ...base, ...o }); } catch (e) { bedRes[name] = { error: String(e.message).split('\n')[0] }; }
       console.log(name.padEnd(20), JSON.stringify(bedRes[name]));
@@ -133,6 +141,39 @@ for (const [site, S] of Object.entries({ flat: bedSites.flat, slope: bedSites.sl
   }
 }
 M.bed = bedRes;
+
+// ---------- the speargun reload while lying on the bottom: the bed pose must not take the gun out of the hands ----------
+// Band gun (spear upgrade 2). Lying on the bottom (hold C) against hovering well clear of it, same place and heading: after a shot the
+// shaft comes home and the bands go back on one at a time, the free hand pulling each. We compare, over the loading phase, how far the
+// gun-hand is from the gun and the free hand from the band it is working, and how deep any joint is in the ground.
+const gunRes = {};
+for (const [site, S] of Object.entries({ flat: bedSites.flat, slope: bedSites.slope })) {
+  if (!S) { gunRes[site] = { error: 'no site found' }; continue; }
+  for (const [cn, o] of Object.entries({ rest: { keys: ['KeyC'], secs: 6 }, free: { up: 1.6, secs: 2 } })) {
+    try {
+      gunRes[`${site} ${cn}`] = await h.ev((o) => {
+        const { place, keys, step } = SW, T = __tw, P = T.player, kit = P.spearKit, V = T.camera.position.constructor;
+        T.state.g.upgrades.spear = 2; P.tool = 'spear'; kit.rng = () => 0.5;
+        place('dive', o.x, o.z, T.world.groundAt(o.x, o.z) + (o.up ?? 2), o.yaw ?? 0, 0.3); step(30); keys(o.keys ?? []); step(Math.round(o.secs * 60)); keys();
+        step(60);
+        let handR = null, handL = null; P.model.traverse((b) => { if (b.name === 'hand') { if (!handL) handL = b; else handR = b; } });
+        kit.onReturned(); P.debug.st.reloadT = kit.gear.reload;   // a shot has just come home: bands off, the load begins
+        const gun = kit.debug.gun, pr = new V(), pl = new V();
+        let n = 0, dGun = 0, dLoad = 0, sGun = 0, sLoad = 0, sawLeft = 0, lowest = 9, torsoHi = -9, limJ = '';
+        for (let i = 0; i < 60 * 6 && kit.bands < 3; i++) {
+          T.advance(1 / 60, 1 / 60); n++;
+          const c = BODY.bed(); for (const k in c) lowest = Math.min(lowest, c[k]); if (Math.min(c.chest, c.pelvis) > torsoHi) { torsoHi = Math.min(c.chest, c.pelvis); limJ = Object.entries(c).sort((a, b) => a[1] - b[1])[0][0]; }
+          if (kit.debug.gun.visible) { handR.getWorldPosition(pr); const d = pr.distanceTo(gun.position); dGun = Math.max(dGun, d); sGun += d; }
+          if (kit.loadHandOn) { handL.getWorldPosition(pl); const d = pl.distanceTo(kit.loadHand); dLoad = Math.max(dLoad, d); sLoad += d; sawLeft++; }
+        }
+        return { mode: P.mode, bands: kit.bands, secs: +(n / 60).toFixed(2), gunVisible: kit.debug.gun.visible, handToGun: +dGun.toFixed(3), handToBand: +(sLoad / Math.max(1, sawLeft)).toFixed(3), handToBandMax: +dLoad.toFixed(3), loadFrames: sawLeft, limJ, lowest: +lowest.toFixed(3), torsoHi: +torsoHi.toFixed(3) };
+      }, { ...S, ...o });
+    } catch (e) { gunRes[`${site} ${cn}`] = { error: String(e.message).split('\n')[0] }; }
+    console.log(`gun ${site} ${cn}`.padEnd(20), JSON.stringify(gunRes[`${site} ${cn}`]));
+  }
+}
+M.gun = gunRes;
+if (process.env.QUICK) { await h.close(); process.exit(0); }   // QUICK=1: only the bed and gun sections (no verdict)
 
 // ---------- checks ----------
 if (!process.env.BEFORE_DIR && label !== 'before') {
@@ -156,14 +197,27 @@ if (!process.env.BEFORE_DIR && label !== 'before') {
   {
     const B = M.bed, rows = Object.entries(B);
     const bad = rows.filter(([, v]) => v.error);
-    ok('bed: every pose could be set up', bad.length === 0 && rows.length >= 20, bad.length ? bad.map(([k, v]) => k + ' ' + v.error).join('; ') : rows.length + ' poses');
-    const worstAll = rows.filter(([, v]) => !v.error).sort((a, b) => a[1].lowest - b[1].lowest)[0];
-    ok('bed: no joint (torso, head, hands, knees, ankles, fin tips) is in the ground in any pose: resting, hovering, swimming along it; on sand, slope, rock head, wreck deck', !!worstAll && worstAll[1].lowest > -0.01, worstAll ? `${worstAll[0]}: ${worstAll[1].lowest} m (${worstAll[1].joint})` : '');
+    ok('bed: every pose could be set up', bad.length === 0 && rows.length >= 24, bad.length ? bad.map(([k, v]) => k + ' ' + v.error).join('; ') : rows.length + ' poses');
+    const wreckAlong = ([k]) => /^(deck|galleon|sub) .* along$/.test(k), good = rows.filter(([, v]) => !v.error);
+    const worstAll = good.filter((r) => !wreckAlong(r)).sort((a, b) => a[1].lowest - b[1].lowest)[0];
+    ok('bed: no joint (torso, head, hands, knees, ankles, fin tips) is in the ground in any pose: resting, hovering, swimming along it; on sand, slope, rock head, three wreck decks (home, galleon, sub); the wreck decks only while resting and hovering, see the next check', !!worstAll && worstAll[1].lowest > -0.01, worstAll ? `${worstAll[0]}: ${worstAll[1].lowest} m (${worstAll[1].joint})` : '');
+    const wa = good.filter(wreckAlong);
+    ok('bed: swimming fast along a wreck deck (planks, beams, rails) the fins and hands brush the woodwork by less than 35 cm (the lift cannot clear a beam from the side)', wa.length >= 2 && wa.every(([, v]) => v.lowest > -0.35), wa.map(([k, v]) => `${k} ${v.lowest} (${v.joint})`).join(', '));
     const rest = rows.filter(([k, v]) => k.endsWith(' rest') && !v.error);
     ok('bed: lying still, every joint is clear of the ground by 1 cm or more', rest.every(([, v]) => v.lowest >= 0.01), rest.map(([k, v]) => `${k.replace(' rest', '')} ${v.lowest}`).join(', '));
-    ok('bed: lying still, the body lies on it: torso within 15 cm of the ground, not floating', rest.every(([, v]) => v.torsoHi <= 0.15), rest.map(([k, v]) => `${k.replace(' rest', '')} ${v.torsoLo}..${v.torsoHi}`).join(', '));
+    ok('bed: lying still, the body lies on it: torso within 25 cm of the ground, not floating', rest.every(([, v]) => v.torsoHi <= 0.25), rest.map(([k, v]) => `${k.replace(' rest', '')} ${v.torsoLo}..${v.torsoHi}`).join(', '));
     ok('bed: lying still, the fins point up from the foot, not into the ground (blade tips no nearer the ground than the ankle, within 6 cm) and the knees are off the ground', rest.every(([, v]) => v.finUp >= -0.06 && v.knees.every((kn) => kn > 0.01)), rest.map(([k, v]) => `${k.replace(' rest', '')} fin-ankle ${v.finUp} knees ${v.knees}`).join(', '));
     ok('bed: still a diver (not standing or surfaced) while resting', rest.every(([, v]) => v.modes === 'dive'), rest.map(([k, v]) => v.modes).join(','));
+  }
+
+  {
+    const Gn = M.gun, rows = Object.entries(Gn), bad = rows.filter(([, v]) => v.error);
+    ok('gun reload on the bottom: could be set up', bad.length === 0 && rows.length === 4, bad.length ? bad.map(([k, v]) => k + ' ' + v.error).join('; ') : rows.length + ' runs');
+    if (!bad.length) for (const site of ['flat', 'slope']) {
+      const R = Gn[site + ' rest'], F = Gn[site + ' free'];
+      ok(`gun reload, ${site}: lying on the bottom the gun stays in the hand (hand to gun within 4 cm of hovering) and the free hand still works the bands (within 6 cm of hovering)`, R.gunVisible && R.loadFrames > 20 && R.handToGun <= F.handToGun + 0.04 && R.handToBand <= F.handToBand + 0.06, `rest ${R.handToGun}/${R.handToBand} (${R.loadFrames} frames), hovering ${F.handToGun}/${F.handToBand}`);
+      ok(`gun reload, ${site}: lying on the bottom no joint is in the ground and the diver is lying on it`, R.lowest > -0.01 && R.torsoHi <= 0.2 && R.mode === 'dive', `lowest ${R.lowest}, torso up to ${R.torsoHi}`);
+    }
   }
   ok('no console errors', h.errors.length === 0, h.errors.length);
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');

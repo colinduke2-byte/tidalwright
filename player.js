@@ -15,6 +15,7 @@ import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest } from './character.js';
+import { createBedSettle } from './seabed.js';
 import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
@@ -376,7 +377,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     spearTargets: null,                                 // critters.js (set by index.html): more animals the spear can hit, see targetsNear
     say(text, t) { player.message = text; player.messageAt = t ?? player._t ?? 0; },
     _t: 0,
-    debug: { st, spear: spearSt, aim: A, cur, anim, helmAnim },   // for scripted tests
+    debug: { st, spear: spearSt, aim: A, cur, anim, helmAnim, get bed() { return BED; } },   // for scripted tests
     animState,                                          // { transit: kind or null, u, fromSeat, toSeat, grounded, knocked, vy, clip }
     fishing: null,                                      // index.html may set this to the fishing module so the arms follow the rod (else window.__tw.fishing)
     knockOverboard,                                     // (dx, dz) => true if a wave threw us off the boat (only from 'helm' or 'crew')
@@ -1075,8 +1076,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     seaPrev: 0, seaV: 0, sprayT: 0, slF: 0, slS: 0, g: -9, shallow: false, beach: false, beachT: 0 };
   // resting on the bottom: how far the diver is lying on it (0..1, AS.bed), the slope of the seabed along the body (AS.bedSlope), and the
   // visual lift of the whole body (metres, up is positive) that keeps every joint a few cm off the ground or lays the torso on it
-  const BED = { w: 0, slope: 0, lift: 0, pts: null, margin: 0.03, reach: 0.35 };
-  const _bp = new THREE.Vector3(), _bq = new THREE.Vector3();
+  const BED = createBedSettle(ch, world);
   // dry land (above the sea) within BEACH_R: the swimmer is coming in to a beach, not crossing a reef top or sandbar
   function nearDryLand(x, z) {
     if (world.groundAt(x, z) > 0) return true;
@@ -1274,51 +1274,6 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
   }
 
-  // ---------------- the body against the seabed ----------------
-  // The joints that must stay off the ground: [bone, offset in the bone's frame, radius of flesh or gear around it]. The fin is the
-  // blade's middle and the middle and corners of its end (foot bone frame: y up the shin, z toes-ward).
-  function bedPoints() {
-    const P = [[ch.head, 0, 0, 0, 0.14], [ch.chest, 0, 0, 0, 0.13], [ch.pelvis, 0, 0, 0, 0.13], [ch.L.hand, 0, -0.05, 0, 0.05], [ch.R.hand, 0, -0.05, 0, 0.05]];
-    for (const lg of [ch.LL, ch.RL]) {
-      P.push([lg.knee, 0, 0, 0, 0.08], [lg.foot, 0, 0, 0, 0.07], [lg.foot, 0, 0.06, 0.3, 0.03], [lg.foot, 0, 0.06, 0.585, 0.02], [lg.foot, 0.15, 0.06, 0.66, 0.02], [lg.foot, -0.15, 0.06, 0.66, 0.02]);
-    }
-    return P;
-  }
-  // height of a point's sphere above the highest ground within its radius, or (reef rock, wreck hulls and decks, arches: world.reefCollide)
-  // the reach (35 cm) minus how far a sphere that much bigger is pushed out (a distance to the rock, good to 35 cm)
-  function groundClear(x, y, z, r) {
-    let g = world.groundAt(x, z);
-    g = Math.max(g, world.groundAt(x + r, z), world.groundAt(x - r, z), world.groundAt(x, z + r), world.groundAt(x, z - r));
-    let c = y - r - g;
-    if (world.reefCollide) { _bq.set(x, y, z); if (world.reefCollide(_bq, r + BED.reach)) c = Math.min(c, BED.reach - Math.hypot(_bq.x - x, _bq.y - y, _bq.z - z)); }
-    return c;
-  }
-  // The lowest clearance of any joint of the posed body (at most the reach), with the lift taken out (so: what it would be with no lift).
-  function bedLowest() {
-    if (!BED.pts) BED.pts = bedPoints();
-    let lo = 9;
-    for (const [b, ox, oy, oz, r] of BED.pts) { _bp.set(ox, oy, oz); b.localToWorld(_bp); lo = Math.min(lo, groundClear(_bp.x, _bp.y, _bp.z, r)); }
-    lo = Math.min(lo, BED.reach);   // (rock is only seen within the reach: never lower the body by more than is known to be free)
-    return lo - BED.lift;
-  }
-  // after the pose: lift the whole body (the model only; the diver's own position stays) so no joint is in the ground, and, lying on the bottom,
-  // lower it until the lowest joint is a few cm above it
-  function settleOnBed(dt) {
-    const water = player.mode === 'swim' || player.mode === 'dive';
-    let target = 0, hard = false;
-    if (water && !st.transit) {
-      const need = BED.margin - bedLowest();   // the lift that puts the lowest joint at the margin
-      hard = need - BED.lift > 0.005;           // something is in the ground right now
-      target = clamp(BED.w * need + (1 - BED.w) * Math.max(0, need), -0.45, 0.8);
-      if (hard) target = Math.max(target, Math.min(need, 0.8));
-    }
-    const before = BED.lift;
-    if (hard) BED.lift = target;   // something is in the ground right now: out of it at once
-    else if (target > BED.lift) BED.lift += (target - BED.lift) * damp(14, dt);
-    else BED.lift += (target - BED.lift) * damp(target < 0.001 ? 3 : 6, dt);
-    if (Math.abs(BED.lift - before) > 1e-5) { ch.root.position.y += BED.lift - before; ch.root.updateMatrixWorld(true); }
-  }
-
   // ---------------- pose / animation ----------------
   // All poses live in character.js (createAnimator). Here: say what the body is doing, then the splashes that follow the limbs.
   function animate(dt, t) {
@@ -1359,22 +1314,15 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     animState.transit = T ? T.kind : null; animState.u = T ? AT.u : 0; animState.fromSeat = !!T && T.fromSeat; animState.toSeat = !!T && T.toSeat;
     animState.grounded = st.grounded; animState.knocked = st.knockT; animState.vy = st.vy;
-    // lying on the bottom: how much, and the slope of the seabed along the body (sampled a body length either side, see settleOnBed)
-    {
-      const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
-      const above = m === 'dive' ? groundClear(position.x, position.y, position.z, 0.3) + 0.3 : 9;   // the root's height over the seabed, or over a deck or rock head within reach
-      const want = m === 'dive' && !T && hs < 0.8 && Math.abs(st.vy) < 0.6 ? clamp((1.2 - above) / 0.5, 0, 1) : 0;
-      BED.w += (want - BED.w) * damp(3, dt);
-      const sl = Math.atan2(world.groundAt(position.x + fx * 0.9, position.z + fz * 0.9) - world.groundAt(position.x - fx * 0.9, position.z - fz * 0.9), 1.8);
-      BED.slope += (sl - BED.slope) * damp(4, dt);
-      AS.bed = BED.w; AS.bedSlope = BED.slope;
-    }
+    // lying on the bottom: how much, and the slope of the seabed along the body (seabed.js)
+    BED.update(dt, st.yaw, position.x, position.y, position.z, m === 'dive', !T && hs < 0.8 && Math.abs(st.vy) < 0.6);
+    AS.bed = BED.w; AS.bedSlope = BED.slope;
     ch.root.position.copy(position); ch.root.position.y += BED.lift;
     ch.root.rotation.y = st.yaw;
     const ph0 = anim.st.ph;
     anim.update(dt, t, AS);
     ch.root.updateMatrixWorld(true);
-    settleOnBed(dt);
+    BED.settle((m === 'swim' || m === 'dive') && !st.transit, dt);
     st.moveBlend = anim.st.mb;
     if (T) return;
     // splashes: a ring per wading step, one where each crawl stroke enters, slow ones while treading water
