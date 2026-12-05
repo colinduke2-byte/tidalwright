@@ -3148,11 +3148,17 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     const phi = Math.min(1.3, Math.max(clamp(0.1 + 0.8 * Math.min(sheet, A), 0.2, 1.2), k ? (X.heads[k - 1].phi || 0) + 0.14 : 0)), ease = phi / 1.2; h.phi = phi;
     xA.copy(h.A); xB.copy(h.B);
     xC.set(h.side * h.R * Math.sin(phi), h.A.y + h.cy, h.A.z - h.R * Math.cos(phi));
+    if (k) {   // crossing in a tack or gybe the outer sail's clew comes forward round the stay inside it, as the cloth is dragged across
+      const I = X.heads[k - 1], zs = lerp(I.A.z, I.B.z, (xC.y - I.A.y) / (I.B.y - I.A.y)) + 0.35, f = clamp(1 - Math.abs(h.side) / 0.9, 0, 1);
+      if (zs > xC.z) xC.z += (zs - xC.z) * f * f * (3 - 2 * f);
+    }
     if (out < 1) { xC.x = xA.x + (xC.x - xA.x) * out; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * out); xC.z = xA.z + (xC.z - xA.z) * out; }
     const jx = (xB.y - xA.y) * (xC.z - xA.z) - (xB.z - xA.z) * (xC.y - xA.y), jz = -(xB.y - xA.y) * (xC.x - xA.x);
     h.fill += (clamp((jx * wxl + jz * wzl) / (Math.hypot(jx, jz) + 1e-6) * 6, -1, 1) - h.fill) * kf;
     const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * luff) * hoist;
     shapeSail(h.mesh, xA, xB, xC, h.fill * camber * 1.15, luff, t, h.phase);
+    (h.cA ||= new THREE.Vector3()).copy(xA); (h.cB ||= new THREE.Vector3()).copy(xB); (h.cC ||= new THREE.Vector3()).copy(xC);
+    if (k && X.heads[k - 1].mesh.visible) headClear(X.heads[k - 1], h);
     if (!far) {   // the sheet: clew to the lead block on the leeward rail, then aft to its cleat
       const s = xC.x >= 0 ? 1 : -1, Lk = X.leads[k];
       if (!Lk) { const zl = xC.z - 0.9; R.seg(xC.x, xC.y, xC.z, s * Math.max(0.5, widthAt(X.G, zl) - 0.2), deckAt(X.G, zl) + 0.12, zl, 0.011); continue; }
@@ -3161,6 +3167,46 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     }
   }
   if (!far) R.end();
+}
+// Keeps an outer headsail's cloth to leeward of the one inside it (they overlap: the jib's leech lies outside the staysail).
+// Each point of the outer cloth is put in the inner sail's frame (its luff, its foot to the clew, and their normal); where it
+// lies over the inner sail, the inner cloth's offset there is read off its grid, and a point less than HEAD_GAP to leeward of it
+// is pushed out along the normal. The push holds HEAD_EDGE past the inner sail's corners (its leech flogs beyond them) and
+// then fades out over HEAD_FADE, so the cloth does not crease.
+const HEAD_GAP = 0.06, HEAD_EDGE = 0.3, HEAD_FADE = 0.5;
+function headClear(I, O) {
+  const side = I.side || 0; if (Math.abs(side) < 0.05) return;   // mid-tack: the clew coming forward round the stay keeps them apart
+  const A = I.cA, ux = I.cB.x - A.x, uy = I.cB.y - A.y, uz = I.cB.z - A.z, vx = I.cC.x - A.x, vy = I.cC.y - A.y, vz = I.cC.z - A.z;
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const nl = Math.hypot(nx, ny, nz); if (nl < 1e-6) return; nx /= nl; ny /= nl; nz /= nl;
+  const sg = nx * side >= 0 ? 1 : -1, w = Math.min(1, Math.abs(side) / 0.3);   // leeward along n; eased in as she comes out of a tack
+  const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, det = uu * vv - uv * uv;
+  if (det < 1e-9) return;
+  const lu = Math.sqrt(uu), lv = Math.sqrt(vv), P = I.mesh.geometry.attributes.position.array, pos = O.mesh.geometry.attributes.position, a = pos.array;
+  const W = SAIL_COLS + 1, NV = (SAIL_ROWS + 1) * W, Ib = I.hb ||= new Float32Array(NV), Id = I.hd ||= new Float32Array(NV);
+  // The inner cloth as it lies: each point's run along the foot (b) and its offset off the plane (the flog stretches a row
+  // along its chord and the flapping ripples it, so it is read off the points themselves, not their place in the grid).
+  for (let q = 0; q < NV; q++) {
+    const px = P[q * 3] - A.x, py = P[q * 3 + 1] - A.y, pz = P[q * 3 + 2] - A.z, wu = px * ux + py * uy + pz * uz, wv = px * vx + py * vy + pz * vz;
+    Ib[q] = (uu * wv - uv * wu) / det; Id[q] = px * nx + py * ny + pz * nz;
+  }
+  // The most leeward the inner cloth comes in row i near run b: the bracketing points and one either side, so that a
+  // triangle of the outer cloth spanning a ripple of the inner (they are coarser than the flapping) clears it too.
+  const rowAt = (i, b) => { const q = i * W; let j = 0; while (j < SAIL_COLS - 1 && Ib[q + j + 1] < b) j++;
+    let m = -1e9; for (let c = Math.max(0, j - 1); c <= Math.min(SAIL_COLS, j + 2); c++) m = Math.max(m, sg * Id[q + c]); return m; };
+  let moved = false;
+  for (let k = 0; k < NV; k++) {
+    const o = k * 3, px = a[o] - A.x, py = a[o + 1] - A.y, pz = a[o + 2] - A.z;
+    const wu = px * ux + py * uy + pz * uz, wv = px * vx + py * vy + pz * vz;
+    const s = (vv * wu - uv * wv) / det, b = (uu * wv - uv * wu) / det;   // P - A = u s + v b + n d, b = (1 - s) r
+    const out = Math.max(0, -s * lu, (s - 1) * lu, -b * lv, (b - (1 - s)) * lv - HEAD_EDGE);   // how far outside the inner sail (its flogging leech), in metres
+    if (out >= HEAD_FADE) continue;
+    const i0 = Math.min(SAIL_ROWS - 1, clamp(s, 0, 1) * SAIL_ROWS | 0);
+    let dIn = -1e9; for (let i = Math.max(0, i0 - 1); i <= Math.min(SAIL_ROWS, i0 + 2); i++) dIn = Math.max(dIn, rowAt(i, b));   // (leeward positive)
+    const d = px * nx + py * ny + pz * nz, need = (dIn - sg * d + HEAD_GAP) * w * (1 - out / HEAD_FADE);
+    if (need > 0) { a[o] += sg * nx * need; a[o + 1] += sg * ny * need; a[o + 2] += sg * nz * need; moved = true; }
+  }
+  if (moved) { pos.needsUpdate = true; sailNormals(O.mesh); }
 }
 function deckAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.Y[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.Y[i - 1], d.Y[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.Y[n - 1]; }
 function widthAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.W[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.W[i - 1], d.W[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.W[n - 1]; }
