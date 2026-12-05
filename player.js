@@ -46,6 +46,7 @@ const BUOY_DEPTH = 2.2, BUOY_RISE = 0.4;     // idle within 2.2 m of the surface
 const BREATH_REFILL = 3.5;                   // seconds to refill at the surface
 const WADE_TO_SWIM = -1.15, SWIM_TO_WADE = -0.95;   // ground height thresholds (hysteresis): chest deep
 const SHALLOW_IN = -1.45, SHALLOW_OUT = -1.7;       // seabed heights: in water this shallow you breaststroke (the last strokes before you stand, the first after you push off)
+const BEACH_R = 10;                          // m: shallow water counts as a beach approach only with dry land this close (not reef tops or sandbars)
 const SWIM_SHALLOW = 1.35;                   // m/s: breaststroke in the shallows (close to wading speed, so standing up is no jolt)
 const FIN_REST = 0.5;                        // how much of the push goes in the glide of a kick, kick, glide (finRest in character.js)
 // Walking ground contact (agent G, Phase 4): see canStep() in createPlayer.
@@ -1071,7 +1072,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // is a small surge. The body turns at a limited rate and the motion follows it round, so turns are arcs.
   // SW.stroke: 0 none (treading, hovering, gliding), 1 breaststroke (winded, or drifting while aiming), 2 crawl or fin kick, 3 sprint.
   const SW = { stroke: 0, effort: 0, turnV: 0, winded: false, duckT: 0, duckSplash: false, sinkT: 0, plungeT: 0, plunge: 0, header: false, gaspT: 0, glide: 0,
-    seaPrev: 0, seaV: 0, sprayT: 0, slF: 0, slS: 0, g: -9, shallow: false };
+    seaPrev: 0, seaV: 0, sprayT: 0, slF: 0, slS: 0, g: -9, shallow: false, beach: false, beachT: 0 };
+  // dry land (above the sea) within BEACH_R: the swimmer is coming in to a beach, not crossing a reef top or sandbar
+  function nearDryLand(x, z) {
+    if (world.groundAt(x, z) > 0) return true;
+    for (let i = 0; i < 12; i++) { const a = i * TAU / 12; for (const r of [BEACH_R * 0.5, BEACH_R]) if (world.groundAt(x + Math.cos(a) * r, z + Math.sin(a) * r) > 0) return true; }
+    return false;
+  }
   const thrustFor = (v, d1, d2) => (d1 + d2 * v) * v;           // the mean push that holds speed v against the drag
   const bump = (u, c, w) => { const x = (u - c) / w; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; };
   // how hard the stroke pushes at this point of its cycle (1 on average): crawl, one pull per arm; breaststroke, the arm
@@ -1141,7 +1148,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     SW.seaV = dt > 0 && Math.abs(dSea) < 0.4 ? SW.seaV + (dSea / dt - SW.seaV) * damp(12, dt) : 0;
     // which stroke: a sprint needs breath at the surface; winded, it is a slow breaststroke until the breath is back
     if (SW.winded && player.breath > RECOVERED) SW.winded = false;
-    SW.shallow = !dive && (SW.shallow ? SW.g > SHALLOW_OUT : SW.g > SHALLOW_IN);
+    const shallowNow = !dive && (SW.shallow ? SW.g > SHALLOW_OUT : SW.g > SHALLOW_IN);
+    SW.beachT -= dt;
+    if (shallowNow && SW.beachT <= 0) { SW.beachT = 0.25; SW.beach = nearDryLand(position.x, position.z); }   // checked four times a second
+    SW.shallow = shallowNow && SW.beach;
     const stroke = !has ? 0 : st.charging || ((SW.winded || SW.shallow) && !dive) ? 1 : isFast(input) ? 3 : 2;
     if (stroke && !SW.stroke) st.ph = dive ? -0.5 : stroke === 1 ? 0.2 : Math.PI / 2 - 0.9;   // the first pull or kick starts at once
     SW.stroke = stroke; SW.effort = stroke === 3 ? 2 : stroke ? 1 : 0;
