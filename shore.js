@@ -691,6 +691,7 @@ function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
  * Typical beach and rocky-shore dressing along coast lines. Adds to a Scatter; returns colliders.
  * o: { rng, H, palette: { rock: [colours], shell: [colours] }, wrack: 0..1, rocks: 0..1, pools: 0..1, grass: 'dunegrass',
  *      rockKit (prop keys for the rocks, default rockA, rockB, rockC; rock-kit.js ROCK_KITS.basalt etc.), rockCols (instance colours), rockSize,
+ *      rockSink (share of each rock's height buried, by its footprint; default: the old fixed 0.25 of its scale under the ground plane),
  *      skip(x, z), obstacles (array to push {x, z, r}), anchors (object: tidePools, perches) }
  * Rocks, driftwood and grass are placed with Scatter.addOn: sunk by their footprint, rocks tilted to the slope.
  */
@@ -712,7 +713,7 @@ export function* dressShore(sc, lines, o) {
       for (let i = 0; i < k; i++) {
         const off = (rng() - 0.6) * 5, side = (rng() - 0.5) * 3, px = x + nx * off - nz * side, pz = z + nz * off + nx * side, py = H(px, pz);
         const s = 0.35 + Math.pow(rng(), 2.2) * 2.4 * (o.rockSize ?? 1), c = tmp.copy(rockCols[(rng() * rockCols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone();
-        sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, dy: -s * 0.25 });
+        sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, ...(o.rockSink !== undefined ? { sink: o.rockSink } : { dy: -s * 0.25 }) });
         if (obs && py + s * 0.5 > -0.4 && s > 0.6) obs.push({ x: px, z: pz, r: s * 1.05 });   // knee-high rocks (top < about 0.45 m) are stepped over, not walls
         if (s < 1.2 && rng() < 0.3) sc.add('pebbles', px + nx * 1.2, H(px + nx * 1.2, pz + nz * 1.2), pz + nz * 1.2, { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() });
       }
