@@ -1546,7 +1546,9 @@ const RIDE = { heaveW: 7.5, heaveZ: 0.8, pitchW: 7.0, pitchZ: 0.75, rollW: 6.0, 
 // down it and, while she is carried, the wall of drag past hull speed eases (she surfs). When she outruns the wave she
 // drops off the face (rise < 0) and the wall comes back. A wave on the bow rises up ahead and comes at her: the faster
 // the bow is forced up, the harder it checks her.
-const SURF = { g: 9.81, s0: 0.03, s1: 0.11, r0: -0.9, r1: -0.15, plane: 0.72, rate: 2.5, min: 2.0, up: 0.6, lag: 1.2 };
+const SURF = { g: 9.81, s0: 0.03, s1: 0.11, r0: -0.9, r1: -0.15, plane: 0.72, planeMax: 0.9, rate: 2.5, min: 2.0, up: 0.6, lag: 1.2 };
+// planeMax: a light hull eases more of the wall on a face (plane x her acc tune), but never all of it, or a dinghy
+// (acc 1.5) would lose more drag than the wall gives and run away down every storm sea. Tiers 0-3 stay under it.
 const HEAD = { s0: 0.03, s1: 0.09, r0: 0.4, k: 3.0, max: 2.0, rate: 3 };   // rate: 1/s, how fast a check builds and fades
 // Step 3, gusts (feelGust in createBoat): the cat's-paw field of gusts.js, felt over her length.
 const GUST_LAG = 0.07;   // s per metre of hull: a sloop feels a paw in about half a second, a three-master in about 1.2 s
@@ -1788,7 +1790,7 @@ export function createBoat(scene, ocean, world) {
     st.surf += (carried - st.surf) * Math.min(1, dt * SURF.rate);
     let a = -SURF.g * b / Math.sqrt(1 + b * b);                                           // gravity along the slope
     if (b > 0) a *= SURF.up * (v < SURF.min ? clamp(v / SURF.min, 0, 1) : 1);                            // with no way on she is not washed astern: she lifts over it
-    a += st.surf * SURF.plane * TU.acc * DRAG_WALL * over * over * v * TU.acc * fwd;               // carried on a face, the wall eases
+    a += st.surf * Math.min(SURF.plane * TU.acc, SURF.planeMax) * DRAG_WALL * over * over * v * TU.acc * fwd;   // carried on a face, the wall eases
     // a head sea: the bow is forced up by a face that rises ahead of her
     const bowRise = rise + (seaway.z1 - 0.1 * seaway.len) * seaway.slopeV, hit = Math.max(0, bowRise - HEAD.r0);
     const punch = fwd * sstep(HEAD.s0, HEAD.s1, b) * Math.min(HEAD.max, HEAD.k * hit);

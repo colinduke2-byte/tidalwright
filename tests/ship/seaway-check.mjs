@@ -1,5 +1,5 @@
 // Seaway physics checks (headless, in node): the water moves the boat, with pass / fail limits. Every boat size.
-//   node tests/ship/seaway-check.mjs [calm,surf,head,comfort,gust,field] [tiers 0,1,2,3]
+//   node tests/ship/seaway-check.mjs [calm,surf,head,comfort,gust,field] [tiers, default 0,1,2,3,4,5]
 // calm   the tests/ship/trace.mjs script with no cat's-paws (gust 0) must match tests/ship/trace-old.json within CALM_TOL;
 //        with the default cat's-paws of a fair breeze it prints how far it moves (documented, not a limit)
 // surf   running dead before a storm sea: speed against the same leg with the wave push switched off (no surfing):
@@ -23,7 +23,7 @@ const { applyTune, createSailPlan } = await import('../../shipyard.js');
 const { GUST } = await import('../../gusts.js');
 
 const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['calm', 'surf', 'head', 'comfort', 'gust', 'field'];
-const tiers = process.argv[3] ? process.argv[3].split(',').map(Number) : [0, 1, 2, 3];
+const tiers = process.argv[3] ? process.argv[3].split(',').map(Number) : [0, 1, 2, 3, 4, 5];
 const NAMES = ['sloop', 'cutter', 'schooner', 'three-master', 'dinghy', 'flats skiff'];
 const CALM_TOL = 1e-9;
 const h = 1 / 30, TAU = Math.PI * 2, WAVE_DIR = 0.8;
@@ -161,14 +161,17 @@ if (only.includes('comfort')) {
     check(par < L.pitchAcc, `${NAMES[tier]} ${sea}: pitching kind enough (pitch acceleration rms under ${L.pitchAcc} deg/s^2)`);
   }
 }
+// 450 s: long enough that every boat, at her own speed, crosses at least one strong paw (at 300 s the flats skiff's
+// track met nothing over +15%, which says nothing about her, only about where she happened to sail).
+const GUST_SECS = 450;
 if (only.includes('gust')) {
   // The same leg twice, without and with the paws; the wind's own swings over time (ocean.js windAt) are in both, so the
   // difference in heel is what the paws do. Pairs are taken at the same moment.
-  console.log("gust: beam reach through a breezy sea (9.5 m/s), without and with its cat's-paws (gust strength 1), 300 s");
+  console.log("gust: beam reach through a breezy sea (9.5 m/s), without and with its cat's-paws (gust strength 1), ${GUST_SECS} s");
   const reach = (tier, gust) => {
     const S = make(tier, SEAS.breezy, WAVE_DIR + Math.PI / 2, gust), B = S.boat, O = S.ocean, rows = [];
     S.run(30); let k = 0;
-    S.run(300, () => { if (k++ % 3 === 0) rows.push([O.gustAt(B.position.x, B.position.z, S.t), Math.abs(B.heel), B.speed]); });
+    S.run(GUST_SECS, () => { if (k++ % 3 === 0) rows.push([O.gustAt(B.position.x, B.position.z, S.t), Math.abs(B.heel), B.speed]); });
     return rows;
   };
   for (const tier of tiers) {

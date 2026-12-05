@@ -182,8 +182,15 @@ Built in `ocean.js` (createSeaway, rideSeaway, seaPush, feelGust) and `gusts.js`
 - **Surfing and head seas.** Down the face of a following sea she gains way and the drag wall past hull speed eases; a face
   rising at the bow checks her. The push builds over about a second (her weight and the water she carries), and a check builds
   and fades at 3/s, so a short steep sea is a surge, not a jolt. Storm, running, top speed against the same leg with no wave
-  push: sloop 6.26 > 7.71 m/s, three-master 7.17 > 8.62. Storm, close-hauled, mean speed: sloop 5.01 > 4.75 (-5%), cutter -5%,
-  schooner -4%, three-master -4%.
+  push: sloop 6.26 > 7.71 m/s (+23%), classic three-master 7.72 > 8.59 (+11%), dinghy 4.73 > 7.09 (+50%), flats skiff
+  5.83 > 7.44 (+28%). Storm, close-hauled, mean speed: sloop 5.01 > 4.75 (-5%), cutter -5%, schooner -4%, three-master -5%,
+  dinghy -7%, skiff -5%.
+- **Light hulls on a face (SURF.planeMax).** The wall past hull speed eases by `plane` x her acc tune while she is carried,
+  so a light hull surfs harder than a heavy one; but never by more than 90% (`planeMax`). Without that cap the dinghy
+  (acc 1.5) lost more drag on a face than the wall gave her and ran away down every storm sea: +80% top speed, 4.7 > 8.5 m/s
+  (16.5 kn on a 3.5 m lug boat). With it she tops out at 7.1 m/s, about 14 kn for a few seconds on the face of a 3 m storm
+  sea, which is what a light dinghy surfing does; the same 60% runaway limit as every other boat holds, so no boat has a
+  limit of her own. Tiers 0-3 are under the cap (0.72 x acc of 1 or less): their numbers and the trace are unchanged.
 - **Comfort (head seas).** The first version checked the sloop at up to 3.4 m/s^2 in a breezy head sea and by more than
   1 m/s^2 for 20% of the time in a storm. Now: breezy at most 0.9 m/s^2 (never over 1), storm over 1 m/s^2 5% of the time; the
   hardest storm check (3.2 m/s^2) is a knockdown, which the old boat had too. Sloop pitch acceleration rms, old fair-weather ride
@@ -191,8 +198,9 @@ Built in `ocean.js` (createSeaway, rideSeaway, seaPush, feelGust) and `gusts.js`
 - **Cat's-paws (gusts you can see coming).** One field (gusts.js) is read by the boat and drawn on the water as darker, ruffled
   patches with a ragged edge, moving downwind; the water's outline is warped by up to 25 m for the look only. A paw adds up to
   32% wind at full strength (strength from the wind: about 0.8 in a fair breeze of 7 m/s, 0 in a flat calm). Breezy beam reach,
-  extra heel in the paws against the same moment with none: sloop +5.2 deg, cutter +4.5, schooner +4.9, three-master +2.6;
-  correlation of that heel with the drawn field 0.94 to 0.99.
+  extra heel in the paws against the same moment with none (450 s legs): sloop +6.7 deg, cutter +4.5, schooner +4.6,
+  three-master +3.0, dinghy +3.6, flats skiff +3.9; correlation of that heel with the drawn field 0.93 to 0.99. (At 300 s the
+  skiff's track crossed no paw stronger than +15%, so the leg is now 450 s for every boat.)
 - **The sailing-feel trace and the paws.** `node tests/ship/trace.mjs new --no-gust` is bit for bit IDENTICAL to the old boat.
   Plain `trace.mjs new` (the fair breeze's own paws on) differs on purpose. Sloop, 150 s script, against the old trace:
   manual sheet: strongest paw felt +2% wind, max difference heel 0.019 rad, speed 0.09 m/s, heading 0.041 rad, end position 1.8 m;
