@@ -60,8 +60,9 @@ const CSS = `
 .twm-sec dt { margin: 0; white-space: normal; }
 .twm-sec dd { margin: 0; color: #cfe6f3; font-size: .93em; }
 .twm kbd { display: inline-block; background: rgba(255,255,255,0.13); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 .45em; margin: 0 .12em .12em 0; font: inherit; font-size: .9em; color: #eaf7ff; white-space: nowrap; }
-/* The toast sits below the readouts (top right) and beside the coins card, so "Saving..." never covers the depth. */
-.twm-toast { position: fixed; top: calc(max(16px, env(safe-area-inset-top)) + 76px); right: calc(max(16px, env(safe-area-inset-right)) + 172px); z-index: 80; max-width: min(26em, calc(100vw - 32px));
+/* The toast sits right-aligned under the right-hand readout column (toast() puts it there: the column grows with the fitted boat's panels),
+   in the margin beside the journal and the other pages, so "Saving..." covers neither the depth, the coins nor the journal tabs. This is the fallback. */
+.twm-toast { position: fixed; top: calc(max(16px, env(safe-area-inset-top)) + 160px); right: max(16px, env(safe-area-inset-right)); z-index: 80; max-width: min(26em, calc(100vw - 32px));
   padding: .5em .9em; border-radius: 10px; background: rgba(8,30,46,0.82); color: #eaf7ff; pointer-events: none; opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .18s;
   font: 400 clamp(13px, calc(0.2vw + 0.2vh + 10.5px), 22px)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .twm-toast.on { opacity: 1; transform: none; }
@@ -160,6 +161,8 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   let toastTtl = 0, toastNext = null;
   function toast(text, kind = '', secs = 2.2, next = null) {
     toastEl.textContent = text; toastEl.className = 'twm-toast on ' + kind; toastTtl = secs; toastNext = next;
+    const col = document.querySelector('.tw-col');   // under the readout column, flush with its right edge (narrow windows: hud.js stacks it with the notices instead)
+    if (col && window.innerWidth > 760) { const b = col.getBoundingClientRect(); if (b.height > 2) { toastEl.style.top = Math.round(b.bottom + 8) + 'px'; toastEl.style.right = Math.round(window.innerWidth - b.right) + 'px'; } }
   }
   function update(dt) {
     if (toastTtl > 0) {
