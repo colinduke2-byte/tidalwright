@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './shore.js';
 import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
+import { clumpField } from './veg-kit.js';
 import { foliageMaterial, cluster, core } from './foliage.js';
 
 const V3 = THREE.Vector3;
@@ -151,11 +152,15 @@ function* geosG() {   // built once per session, a piece per step
     hi.add(tubeGeo([new V3(0, 3.6, 0), new V3(x * 0.8, 4.0, z * 0.8), new V3(x, 3.6, z), new V3(x * 1.02, 1.2, z * 1.02), new V3(x * 1.05, -1.2, z * 1.05)], [0.07, 0.06, 0.04, 0.035, 0.035], 3, false), null, barkCol);
   }
   // far: the trunk and four of the same roots, a little thinner so they hide inside the near ones
+  // (the water's edge is what you see from the sea: five arching roots, thick enough to read from 100 m, and a trunk that bends)
   const lo = new Builder(5102);
-  lo.add(tubeGeo([new V3(0, 0.6, 0), new V3(0, 4.6, 0)], [0.17, 0.09], 3, false), null, barkCol);
-  for (let k = 0; k < 9; k += 3) { const r = ROOTS[k]; lo.add(tubeGeo(rootCurve(r.a, r.R, r.y0, 3), [0.06, 0.05, 0.04], 3, false), null, barkCol); }
+  lo.add(tubeGeo([new V3(0, 0.6, 0), new V3(0.05, 2.6, 0.04), new V3(0, 4.6, 0)], [0.19, 0.14, 0.09], 4, false), null, barkCol);
+  for (let k = 0; k < 9; k += 2) { const r = ROOTS[k]; lo.add(tubeGeo(rootCurve(r.a, r.R * 1.05, r.y0, 4), [0.085, 0.07, 0.06, 0.05], 3, false), null, barkCol); }
   yield;
   yield;
+  // the trunk of a tall tree above the common 4.7 m: one unit-high tube, stretched per tree to reach up to its crown
+  const tx = new Builder(5111);
+  tx.add(tubeGeo([new V3(0, 0, 0), new V3(0.04, 0.5, 0.03), new V3(0, 1.0, 0)], [0.15, 0.12, 0.1], 4, false), null, (v) => lerpC(BARK, BARK_L, 0.2 + v.y * 0.5, tc));
   // canopy: three squashed leaf masses (the instance colour shifts the green)
   const crown = new Builder(5103), cr = crown.rng;
   const crownFar = new Builder(5110);   // the same three masses as plain blobs, for the far crowns
@@ -196,7 +201,7 @@ function* geosG() {   // built once per session, a piece per step
   fish.add(new THREE.ConeGeometry(1, 1, 3), M4(0, 0, -0.05, -Math.PI / 2, 0, 0, 0.004, 0.035, 0.022), C('#b8c4b8'));
   // the big shadow in the Still Pool: the same fish shape, 1.2 m long
   GEO = {
-    hi: hi.geometry(), lo: lo.geometry(), crown: crown.geometry(true), crownFar: crownFar.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
+    hi: hi.geometry(), lo: lo.geometry(), trunkX: tx.geometry(), crown: crown.geometry(true), crownFar: crownFar.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
     pneu: pneu.geometry(), crab: crab.geometry(), claw: claw.geometry(), fish: fish.geometry(),
     ring: new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2),
   };
@@ -227,9 +232,9 @@ function grandmotherGeo(seed) {
 const CHUNK = 96;   // metres: chunks let the camera and the sun's shadow map skip what they do not see
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3(), _c = new THREE.Color();
 function matOf(it, out) { _e.set(it.tilt || 0, it.ry, it.tz || 0, 'YXZ'); _q.setFromEuler(_e); return out.compose(_p.set(it.x, it.y, it.z), _q, _s.set(it.s * (it.sx || 1), it.s * (it.sy || 1), it.s * (it.sz || 1))); }
-function chunked(group, geo, material, items, name, cast) {
+function chunked(group, geo, material, items, name, cast, chunk = CHUNK) {
   const cells = new Map();
-  for (const it of items) { const k = Math.floor(it.x / CHUNK) * 4096 + Math.floor(it.z / CHUNK); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(it); }
+  for (const it of items) { const k = Math.floor(it.x / chunk) * 4096 + Math.floor(it.z / chunk); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(it); }
   let tris = 0; const meshes = [];
   for (const l of cells.values()) {
     const im = new THREE.InstancedMesh(geo, material, l.length);
@@ -383,7 +388,20 @@ export function* dressForest(K, shp) {
   yield 'life';
 
   // ── meshes ──
-  const crowns = stands.filter((s) => !s.lean).map((s) => ({ x: s.x, y: s.y, z: s.z, ry: s.ry, s: s.s, c: s.c, inner: s.inner }));
+  // Canopy variety (stands, roots and collisions are not touched: only what is drawn on top). Inland, the crowns stand taller in patches (a noise
+  // field, so the forest rolls), a few trees stand out above it (emergents, with their own longer trunk) and a few are gaps with a sapling crown;
+  // along the water the crowns are lower. Each has its own width, squash and shade, some pale new growth.
+  const ck = mulberry(K.I.seed * 77 + 5), trunkx = [];
+  const crowns = stands.filter((s) => !s.lean && !s.big).map((st) => {
+    const r = ck(), cf = clumpField(st.x, st.z, 3, 70), q = ck(), q2 = ck(), q3 = ck();
+    let ky, em = false;
+    if (st.inner) { ky = 0.92 + 0.7 * cf + 0.3 * sm(0.3, 1.3, st.h) + 0.24 * (q - 0.5); if (r < 0.07) { ky = 1.75 + q2 * 0.6; em = true; } else if (r > 0.94) ky = 0.55; }
+    else { ky = 0.62 + 0.36 * q + 0.22 * cf; if (r < 0.04) { ky = 1.45 + 0.4 * q2; em = true; } }
+    const wide = (em ? 1.0 : 0.85 + 0.5 * q2) * (ky < 0.7 ? 1.15 : 1), sx = wide * (0.9 + 0.2 * q3), sz = wide * (1.1 - 0.2 * q3);
+    const young = q3 > 0.86, c = _c.setHSL(young ? 0.19 + 0.03 * q : 0.25 + 0.1 * (q2 - 0.3) + 0.02 * q, young ? 0.5 : 0.35 + 0.25 * q3, young ? 0.62 : 0.42 + 0.2 * q).clone();
+    if (ky > 1.12) trunkx.push({ x: st.x, y: st.y + 4.5 * st.s, z: st.z, ry: st.ry, s: st.s, sy: 5.1 * ky - 4.4 });
+    return { x: st.x, y: st.y, z: st.z, ry: st.ry, s: st.s, sx, sy: ky, sz, c, inner: st.inner };
+  });
   const rootsAll = stands.filter((s) => !s.lean).map((s) => ({ x: s.x, y: s.y, z: s.z, ry: s.ry, s: s.s, h: s.h }));
   const rootsShore = rootsAll.filter((r) => r.h < 0.6);   // far roots only where the water shows them; inland ones only near
   let tris = 0;
@@ -393,13 +411,14 @@ export function* dressForest(K, shp) {
   tris += chunkedLod(group, G, MT, crowns.filter((c) => c.inner), 'mangrove-crown-inland', false, lodSets).tris;
   if (pace.due()) { yield; pace.resume(); }
   tris += chunked(group, G.lo, MT.bark, rootsShore, 'mangrove-roots-far', false).tris;
+  if (trunkx.length) tris += chunked(group, G.trunkX, MT.bark, trunkx, 'mangrove-trunkx', false, 220).tris;
   if (pace.due()) { yield; pace.resume(); }
   if (leans.length) tris += chunked(group, G.lean, MT.canopy, leans, 'mangrove-lean', true).tris;
   if (puffs.length) tris += chunked(group, G.puff, MT.canopy, puffs, 'mangrove-roof', true).tris;
   if (pneus.length) tris += chunked(group, G.pneu, MT.bark, pneus, 'mangrove-snorkels', false).tris;
   if (pace.due()) { yield; pace.resume(); }
   // near roots: one instanced mesh holding the stands within NEAR_R of the focus, refilled as the focus moves
-  const NEAR_R = 64, hiM = new THREE.InstancedMesh(G.hi, MT.bark, Math.max(1, rootsAll.length));
+  const NEAR_R = 84, hiM = new THREE.InstancedMesh(G.hi, MT.bark, Math.max(1, rootsAll.length));
   hiM.name = 'mangrove-roots-near'; hiM.castShadow = false; hiM.receiveShadow = true; hiM.count = 0; hiM.frustumCulled = false; group.add(hiM);
   const hiMats = new Float32Array(rootsAll.length * 16);
   rootsAll.forEach((r, i) => matOf(r, _m).toArray(hiMats, i * 16));
