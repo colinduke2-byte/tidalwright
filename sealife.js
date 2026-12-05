@@ -42,6 +42,9 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const VIEW_R = 60;        // m: nothing appears, vanishes or jumps closer than this to the focus (horizontal)
 const LOD_D = 26;         // m: small fish (detail 0) beyond this from the focus are drawn with the far geometry
+const _off = [0, 0, 0];
+let drawnOff = null;   // avoid.js: (mesh, slot, out3) -> true when that drawn animal is displaced from its scripted pose (hit tests use where it is drawn)
+const BIG_SPAWN_L = 6;   // m: animals this long are not placed inside one another (Population.crowded)
 const RELOC_MIN = 78;     // m: a relocated group lands at least this far from the focus
 const FLEE_DECAY = 1.6;   // 1/s: a scare() push fades over ~1.5 s
 const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing factor
@@ -200,6 +203,24 @@ class Population {
     return bottom > top ? top : clamp(y, bottom, top);
   }
 
+  /** True when a big animal (a whale, a large shark) of length L put at (x, z) would sit inside another big one already present. */
+  crowded(x, z, L, skip) {
+    const all = Population.all; if (!all) return false;
+    for (const o of all) {
+      if (!o.mesh || !o.awake || o.benched || o.sp.length < BIG_SPAWN_L) continue;
+      for (const og of o.groups) {
+        if (og === skip || og.hidden) continue;
+        const gx = og.hx - x, gz = og.hz - z, rr = og.ext + L + 40; if (gx * gx + gz * gz > rr * rr) continue;
+        for (let i = og.i0; i < og.i1; i++) {
+          if (o.gone[i] > 0) continue;
+          const dx = o.p[i * 3] - x, dz = o.p[i * 3 + 2] - z, lim = 0.5 * (L + o.sp.length * o.scale[i] / (o.sp.show ?? 1)) + 6;
+          if (dx * dx + dz * dz < lim * lim) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   // Put a group somewhere sensible: around the focus at the start, or later out of view (ahead of a
   // moving focus, anywhere around a slow one). Returns false when no hidden spot was found.
   place(g, F, initial) {
@@ -211,6 +232,7 @@ class Population {
     const sites = B.site ? SITES[B.site] : null;
     if (sites && !sites.length) return this.hide(g, F, 2);
     let x = F.x, z = F.z, ok = false, site = null;
+    const bigL = this.sp.length * Math.max(...this.scale.slice(g.i0, g.i1)) / (this.sp.show ?? 1), big = this.sp.length >= BIG_SPAWN_L;
     for (let tries = 0; tries < 12 && !ok; tries++) {
       const a = initial ? r() * 6.283 : F.moving ? F.ang + (r() - 0.5) * 2.0 : r() * 6.283;
       const d = initial ? B.near[0] + (B.near[1] - B.near[0]) * r() : F.moving ? 88 + r() * 40 : 100 + r() * 40;
@@ -226,7 +248,7 @@ class Population {
       } else if (B.kind === 'reef') { const s = findShallow(this.world, x, z, r, B.floor); x = s.x; z = s.z; }
       const dF = Math.hypot(x - F.x, z - F.z);
       const keepHere = site && B.siteId ? 0 : site && B.site === 'baitball' ? Math.min(keep, VIEW_R) : keep;
-      ok = this.ground(x, z) < need && dF >= keepHere && this.inZone(x, z) && (!site || dF < 140);   // (a site too far off would be relocated at once)
+      ok = this.ground(x, z) < need && dF >= keepHere && this.inZone(x, z) && (!site || dF < 140) && !(big && this.crowded(x, z, bigL, g));   // (a site too far off would be relocated at once)
     }
     // All tries hit land or shallows (e.g. the focus is a player on the island): search rings outward.
     for (let rad = 12; !ok && !sites && rad <= 320; rad += 10) {
@@ -234,7 +256,7 @@ class Population {
       for (let j = 0; j < n && !ok; j++) {
         const a = a0 + 6.283 * j / n;
         x = F.x + Math.sin(a) * rad; z = F.z + Math.cos(a) * rad;
-        ok = this.ground(x, z) < need && rad >= keep && this.inZone(x, z);
+        ok = this.ground(x, z) < need && rad >= keep && this.inZone(x, z) && !(big && this.crowded(x, z, bigL, g));
       }
     }
     if (!ok) return this.hide(g, F, 2);   // no water of the right kind near: hide the group until a later relocation finds some
@@ -250,6 +272,15 @@ class Population {
     for (let i = g.i0; i < g.i1; i++) {
       const k = i * 3;
       let px = x + gaussian(r) * spread, pz = z + gaussian(r) * spread, gy = this.ground(px, pz);
+      if (big) {   // pod members start a body length apart, not inside one another
+        for (let t = 0; t < 8; t++) {
+          let hit = false;
+          for (let j = g.i0; j < i && !hit; j++) { const dx = this.p[j * 3] - px, dz = this.p[j * 3 + 2] - pz, lim = 0.55 * this.sp.length * (this.scale[i] + this.scale[j]) / (this.sp.show ?? 1) + 2; hit = dx * dx + dz * dz < lim * lim; }
+          if (!hit) break;
+          px = x + gaussian(r) * spread * (1.5 + t * 0.5); pz = z + gaussian(r) * spread * (1.5 + t * 0.5);
+        }
+        gy = this.ground(px, pz);
+      }
       if (!(gy < need)) { px = x; pz = z; gy = this.ground(x, z); }   // scatter landed on a shoal: start at the centre
       this.bandAt(gy, this.scale[i]);
       this.p[k] = px; this.p[k + 2] = pz;
@@ -315,7 +346,7 @@ class Population {
         bow = g.mode === 'bow' && F.speed > 2 && B.bow !== false;   // only a boat under way has a bow wave to ride
       }
       if (bow) {   // ride just ahead of the bow
-        const tx = F.x + F.fx * 7, tz = F.z + F.fz * 7, dx = tx - g.hx, dz = tz - g.hz, d = Math.hypot(dx, dz);
+        const ride = 7 + Math.max(0, (F.bow ?? 3.5) - 3.5) * 1.4, tx = F.x + F.fx * ride, tz = F.z + F.fz * ride, dx = tx - g.hx, dz = tz - g.hz, d = Math.hypot(dx, dz);
         const step = Math.min(d, Math.max(sp.speed[0], F.speed + 1.5) * (d > 12 ? 1.6 : 1) * dt);
         if (d > 1e-3) { g.hx += dx / d * step; g.hz += dz / d * step; g.head = Math.atan2(dx, dz); }
         if (d < 4) g.head = F.ang;
@@ -594,6 +625,13 @@ class Population {
     this.bend[i] += (clamp(rate / (this.yawMax * 0.65), -1, 1) - this.bend[i]) * this.k3;   // the body curves into the turn
   }
 
+  /** Where animal i is drawn relative to its scripted pose (avoid.js), written to out[0..2]; false when it is not displaced. */
+  drawnOffset(i, out) {
+    if (!drawnOff || !this.mesh) return false;
+    if (this.far) { const s = this.slot ? this.slot[i] : 0; return s >= 0 ? drawnOff(this.mesh, s, out) : drawnOff(this.far, ~s, out); }
+    return drawnOff(this.mesh, i, out);
+  }
+
   write() {
     if (!this.mesh) return;
     const sw = this.swimAttr.array, bd = this.bendAttr.array;
@@ -624,6 +662,7 @@ class Population {
   writeLod() {
     const near = this.mesh, far = this.far, sw = this.swimAttr.array, fw = this.farSwim.array, nb = this.bendAttr.array, fb = this.farBend.array, D2 = LOD_D * LOD_D;
     let a = 0, b = 0;
+    if (!this.slot || this.slot.length < this.n) this.slot = new Int32Array(this.n);
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.n; i++) {
       if (this.gone[i] > 0) continue;
@@ -633,6 +672,7 @@ class Population {
       _e.set(-this.pitch[i], this.yaw[i], this.roll[i], 'YXZ');
       _q.setFromEuler(_e);
       _m.compose(_p.set(x, y, z), _q, _s.setScalar(this.scale[i]));
+      this.slot[i] = isNear ? a : ~b;
       if (isNear) { near.setMatrixAt(a, _m); sw[a * 2] = this.phase[i]; sw[a * 2 + 1] = this.amp[i]; nb[a] = this.bend[i]; a++; }
       else { far.setMatrixAt(b, _m); fw[b * 2] = this.phase[i]; fw[b * 2 + 1] = this.amp[i]; fb[b] = this.bend[i]; b++; }
     }
@@ -702,6 +742,7 @@ export function createSeaLife(scene, world, opts = {}) {
   indexSpecies(SPECIES);
   for (const w of SITES.wreck) if (w.id) setPlace(w.id, w.x, w.z);
   const pops = SPECIES.map((sp, i) => new Population(scene, world, sp, 1000 + i * 7919, F));
+  Population.all = pops;
   for (const p of pops) if (NO_AMBIENT.has(p.sp.id)) p.zones = new Set();   // no zone wants them: they never wake, build or draw
   // Mesh streaming: a species gets its mesh when one of its zones is near the focus (a few per frame within a time
   // budget), and loses it after keepS seconds out of range. Its groups are placed when the mesh is ready.
@@ -774,6 +815,10 @@ export function createSeaLife(scene, world, opts = {}) {
       readEnv(); zoneT = 0;
     },
     /** Current time-of-day state: { hour, night, sleep }. */
+    /** avoid.js registers how far an animal is drawn from its scripted pose, so fishNear hits are where the animal is drawn. */
+    setDrawnOffset(fn) { drawnOff = fn; },
+    /** How far forward the player's boat reaches (boat.hullBow): bow riders keep ahead of her stem. */
+    setBow(m) { F.bow = m; },
     get env() { return { hour: ENV.hour, night: ENV.night, sleep: ENV.sleep }; },
     /**
      * Animals within radius r of (x, y, z), nearest first. Each hit:
@@ -790,10 +835,13 @@ export function createSeaLife(scene, world, opts = {}) {
           if (gx * gx + gz * gz > gr * gr) continue;   // whole group out of range
           for (let i = g.i0; i < g.i1; i++) {
             if (pop.gone[i] > 0) continue;
-            const k = i * 3, dx = pop.p[k] - x, dy = pop.p[k + 1] - y, dz = pop.p[k + 2] - z, d2 = dx * dx + dy * dy + dz * dz;
+            const k = i * 3; let px = pop.p[k], py = pop.p[k + 1], pz = pop.p[k + 2], dx = px - x, dy = py - y, dz = pz - z, d2 = dx * dx + dy * dy + dz * dz;
+            const mg = r + (pop.sp.length >= 0.7 ? 80 : 1);
+            if (d2 > mg * mg) continue;
+            if (drawnOff && pop.drawnOffset(i, _off)) { px += _off[0]; py += _off[1]; pz += _off[2]; dx = px - x; dy = py - y; dz = pz - z; d2 = dx * dx + dy * dy + dz * dz; }   // what is drawn is what a spear, a hook or a sonar sees
             if (d2 > r2) continue;
             const real = pop.scale[i] / (pop.sp.show ?? 1), length = pop.sp.length * real;
-            out.push({ species: pop.sp, pop, index: i, x: pop.p[k], y: pop.p[k + 1], z: pop.p[k + 2],
+            out.push({ species: pop.sp, pop, index: i, x: px, y: py, z: pz,
               vx: pop.v[k], vy: pop.v[k + 1], vz: pop.v[k + 2], dist: Math.sqrt(d2), length,
               weight: weightOf(pop.sp, length), radius: Math.max(pop.halfW, pop.halfH) * pop.scale[i] * 1.3 });
           }
