@@ -14,7 +14,7 @@ import { LOOK } from './ocean.js';
 import { shadowNear } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
-import { UNDER, tint } from './veg-kit.js';
+import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
@@ -957,12 +957,65 @@ export function* farIsland(I, shape, opts = {}) {
     }
   }
   if (opts.extra) for (const e of opts.extra) grp.add(e);
+  { const fur = opts.fur === false ? null : farFur(I, shape, { lines: opts.furLines ?? opts.lines, ...(shape.fur || {}), ...(opts.fur || {}) }); if (fur) { grp.add(fur); yield; } }   // tree-lined from the sea
   let tris = 0; grp.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
   grp.userData.tris = tris;
   return grp;
 }
 let SURF = null;
 function farSurfMat() { if (!SURF) { SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide }); SURF.onBeforeCompile = (sh) => { sh.uniforms.uFoam = LOOK.foam; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFoam;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );'); }; SURF.customProgramCacheKey = () => 'isle-farsurf'; } return SURF; }
+
+/**
+ * Far vegetation: one merged mesh of cheap trees (about 20 triangles each) standing in groves over the island's green ground, thicker along the rim,
+ * so a coast seen from kilometres off is tree-lined, not bald. farIsland adds it to every far version (opts.fur false to leave it out; it starts
+ * groves on opts.lines, or opts.furLines when the surf ring is not wanted).
+ * It reads the island's own shape: shape.height, and shape.color (a tree stands only where the ground colour is green, so it follows the paint).
+ * Options (opts.fur, or shape.fur on the island's shape, so an island can say what it grows):
+ *   kind    'palm' | 'wind' (windswept trees 3.5 to 6.5 m) | 'jungle' (palms below 25 m, broad trees above) | 'mangrove' | null for none. Default by island id.
+ *   count   about how many trees (default about 1.4 per metre of the island's radius, 160 to 1100)
+ *   minH, maxH   ground heights between which trees grow (default 1.3 and 140 m);  slope  the steepest ground (default 0.9)
+ *   colors  [dark, light] CSS colours of the crowns;  scale  size multiplier;  rim  0..1 how much thicker along the shore (default 0.7)
+ * The trees sit 0.4 m into the ground: at range the terrain mesh is coarser than the height field, and a tree must never hang over it.
+ */
+export function farFur(I, shape, o = {}) {
+  const kind = o.kind !== undefined ? o.kind : ({ volcano: 'jungle', atoll: 'palm', cays: 'palm', home: 'palm', cliffs: 'wind', whalebone: 'wind', mangrove: 'mangrove' })[I.id] ?? 'wind';
+  if (!kind) return null;
+  const H = shape.height, seed = I.seed || 1, rng = mulberry(seed * 131 + 7), half = I.r * 1.05, box = { x0: I.x - half, x1: I.x + half, z0: I.z - half, z1: I.z + half };
+  const want = o.count ?? clamp(Math.round(I.r * 1.4), 120, 1100), minH = o.minH ?? (kind === 'mangrove' ? -0.5 : 0.9), maxH = o.maxH ?? (kind === 'mangrove' ? 2.2 : 140), maxSlope = o.slope ?? 0.9, rim = o.rim ?? 0.7, sc = o.scale ?? 1;
+  const out = new THREE.Color(), e = 4;
+  const accept = (x, z) => {
+    const h = H(x, z); if (h == null || h < minH || h > maxH) return false;
+    const gx = ((H(x + e, z) ?? h) - h) / e, gz = ((H(x, z + e) ?? h) - h) / e, sl = Math.hypot(gx, gz);
+    if (sl > maxSlope) return false;
+    if (shape.color && (kind === 'wind' || kind === 'jungle')) { shape.color(x, z, h, 1 / Math.sqrt(1 + sl * sl), out); if (!(out.g > out.r * 0.97 && out.g > out.b * 1.05)) return false; }
+    return clumpField(x, z, seed, 110) > 0.25;
+  };
+  const seeds = [];   // thin islands (cays, motus) are mostly sea: start the groves on the shore
+  if (o.lines && o.lines.length) { const cp = coastPoints(o.lines, H, Math.max(24, I.r * 0.1), 8); for (let i = 0; i < cp.length; i += 4) { const d = 4 + rng() * 14, x = cp[i] + cp[i + 2] * d, z = cp[i + 1] + cp[i + 3] * d; if (accept(x, z)) seeds.push({ x, z }); } }
+  const kids = want / 45, pts = poissonCluster(rng, box, { minDist: Math.max(30, I.r * 0.08), spread: Math.max(30, I.r * 0.07), kids, max: 60, tries: 10, accept, seeds });
+  const palette = { palm: ['#3a7d48', '#6db35e'], wind: ['#3a5f36', '#6b8a4a'], jungle: ['#2f6a3c', '#5ea65a'], mangrove: ['#24542f', '#4f8a43'] }[kind] ?? ['#3a6a40', '#62a055'];
+  const dark = C(o.colors?.[0] ?? palette[0]), light = C(o.colors?.[1] ?? palette[1]), trunk = C('#7a5a3c'), b = new Builder(seed * 5 + 3), r2 = b.rng, tc = new THREE.Color();
+  let n = 0;
+  for (const p of pts) {
+    if (n >= want * 1.2) break;
+    const h = H(p.x, p.z); if (h == null) continue;
+    if (r2() > 0.4 + 0.6 * (rim * seaBias(I, H, p.x, p.z) + (1 - rim) * 0.6)) continue;   // thicker where it shows from the sea
+    const k = kind === 'jungle' ? (h < 25 ? 'palm' : 'broad') : kind === 'wind' ? 'wind' : kind === 'mangrove' ? 'mangrove' : 'palm', col = lerpC(dark, light, r2() * 0.8 + 0.1 * (p.w || 0), tc).clone().multiplyScalar(0.9 + r2() * 0.2);
+    const y = h - 0.4;
+    if (k === 'palm') {
+      const Hh = (8.5 + r2() * 5.5) * sc, th = (r2() - 0.5) * 0.36, a = r2() * TAU, tx = -Hh * Math.sin(th) * Math.cos(a), tz = Hh * Math.sin(th) * Math.sin(a), ty = Hh * Math.cos(th);
+      b.add(farTrunk, mat(p.x, y, p.z, 0, a, th, 0.34 * sc, Hh, 0.34 * sc), trunk);
+      b.add(farCrownPalm, mat(p.x + tx, y + ty, p.z + tz, 0, r2() * 6, 0, (3.0 + r2() * 1.2) * sc, (1.6 + r2() * 0.6) * sc, (3.0 + r2() * 1.2) * sc), col);
+    } else {
+      const R = (k === 'wind' ? 2.0 + r2() * 1.6 : k === 'mangrove' ? 2.6 + r2() * 2.0 : 3.2 + r2() * 2.4) * sc, Hh = (k === 'wind' ? 1.1 : k === 'mangrove' ? 0.9 : 1.4) * R * (0.9 + r2() * 0.4);
+      b.add(unitIco, mat(p.x, y + Hh * 0.9 + R * 0.2, p.z, 0, r2() * 6, 0, R, Hh * 0.6 + R * 0.35, R * (0.85 + r2() * 0.3)), col);
+    }
+    n++;
+  }
+  if (!b.tris) return null;
+  const m = new THREE.Mesh(b.geometry(), mats().solid); m.name = 'far-fur'; m.userData.trees = n; return m;
+}
+const farTrunk = new THREE.ConeGeometry(1, 1, 4).translate(0, 0.5, 0), farCrownPalm = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI).translate(0, 0.35, 0);
 
 /** A merged low-poly copy of a few instanced props for the far version (palms as simple tufts, etc.). */
 export function farProps(points, kind = 'palm') {

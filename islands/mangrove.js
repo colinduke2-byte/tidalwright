@@ -160,7 +160,6 @@ export function* build(I, ctx) {
 /** Far version: low dark-green mangrove mounds along the islet edges (the tiles draw the mud). */
 export function buildFar(I, ctx) {
   const shp = shape(I), { lines } = S.runToEnd(S.traceLines(shp.height, I, 360, 10));
-  const pts = S.coastPoints(lines, shp.height, 24, 20), trees = [];
-  for (let i = 0; i < pts.length; i += 4) trees.push({ x: pts[i] + pts[i + 2] * 2, z: pts[i + 1] + pts[i + 3] * 2, y: -0.5, s: 1.3 });
-  return S.runToEnd(S.farIsland(I, shp, { lines: [], extra: [S.farProps(trees, 'tree')] }));
+  // the far fringe: S.farFur (shore.js) puts low dark mangrove crowns in groves along the islets, thickest at the rim
+  return S.runToEnd(S.farIsland(I, shp, { lines: [], furLines: lines, fur: { kind: 'mangrove', count: 650, rim: 0.9 } }));
 }
