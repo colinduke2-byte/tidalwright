@@ -302,7 +302,7 @@ createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, m
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
 town.install();
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
-const hudCol = createHud({ state, player, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
+const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);

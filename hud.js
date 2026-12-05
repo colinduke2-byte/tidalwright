@@ -78,6 +78,13 @@ const CSS = `
 .tw-touch2 button:focus-visible { outline: 2px solid ${S.accent}; outline-offset: 2px; }
 .tw-touch2 button[aria-pressed="true"] { color: ${S.accent}; }
 .tw-touch2 svg { width: 22px; height: 22px; }
+/* touch: the Y key for an undersize fish (catch.js release prompt); shown only while the prompt is up, bottom left above the frame-rate chip and left of the tool bar */
+.tw-rel { position: fixed; left: calc(${S.edge}px + env(safe-area-inset-left, 0px)); bottom: calc(204px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: none; height: 44px; padding: 0 14px 0 10px; gap: 8px; align-items: center; border: 0; border-radius: ${S.radius}px;
+  background: ${S.panel}; color: ${S.ink}; backdrop-filter: blur(${S.blur}px); font: 600 ${S.fontSize}px/1 ${S.fontFamily}; cursor: pointer; touch-action: manipulation; }
+.tw-rel svg { width: 22px; height: 22px; color: ${S.accent}; }
+.tw-rel:focus-visible { outline: 2px solid ${S.accent}; outline-offset: 2px; }
+@media (pointer: coarse) { .tw-rel.show { display: flex; } }
+@media (pointer: coarse) and (min-width: 761px) { .tw-rel { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); } }   /* wide: nothing above the frame-rate chip on the left, and the map button sits higher */
 @media (pointer: coarse) { .tw-touch2 { display: flex; } .tw-col { top: calc(68px + env(safe-area-inset-top, 0px)); } }
 body.tw-nohud > .tw-touch2 button:not(.tw-eye) { visibility: hidden; }
 body.tw-nohud > .tw-touch2 .tw-eye { opacity: 0.45; }
@@ -115,7 +122,7 @@ body.tw-nohud > :not(canvas):not(script):not(style):not(#err):not(.tw-hudnote):n
 @media (prefers-reduced-motion: reduce) { .tw-hudnote { transition: none; } }
 `;
 
-export function createHud({ state, player, uiOpen = () => false, starNav = () => null }) {
+export function createHud({ state, player, uiOpen = () => false, starNav = () => null, catchLog = null }) {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   if (!document.getElementById('tw-hud-css')) { const st = document.createElement('style'); st.id = 'tw-hud-css'; st.textContent = CSS; document.head.appendChild(st); }
   const col = document.createElement('div'); col.className = 'tw-col';
@@ -143,6 +150,11 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   const starBtn = document.createElement('button'); starBtn.type = 'button'; starBtn.className = 'tw-star'; starBtn.innerHTML = STAR; starBtn.setAttribute('aria-label', 'Star charts on the sky'); starBtn.hidden = true;
   const eyeBtn = document.createElement('button'); eyeBtn.type = 'button'; eyeBtn.className = 'tw-eye'; eyeBtn.innerHTML = EYE; eyeBtn.setAttribute('aria-label', 'Hide or show the display'); eyeBtn.setAttribute('aria-pressed', 'false');
   touch2.append(starBtn, eyeBtn); document.body.appendChild(touch2);
+  // release an undersize fish (the Y key on a keyboard): only while catch.js has the release prompt up
+  const FISH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12c3-4.5 8-6 12-3.5 2 1.2 3.5 2.4 6 3.5-2.5 1.1-4 2.3-6 3.5C11 18 6 16.5 3 12z"/><circle cx="16.5" cy="11" r="0.9" fill="currentColor" stroke="none"/></svg>';
+  const relBtn = document.createElement('button'); relBtn.type = 'button'; relBtn.className = 'tw-rel'; relBtn.innerHTML = FISH + '<span>Release</span>'; relBtn.setAttribute('aria-label', 'Release the undersize fish');
+  document.body.appendChild(relBtn);
+  relBtn.addEventListener('click', () => { if (!state.paused && !uiOpen() && catchLog) catchLog.release(); apply(); });
   eyeBtn.addEventListener('click', () => { if (!state.paused && !uiOpen()) toggle(); });
   starBtn.addEventListener('click', () => { const n = starNav(); if (n && !state.paused && !uiOpen()) n.press(); });
   let hidden = false, applied = false, noteT = 0, quiet = null;
@@ -158,6 +170,8 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
     const n = starNav(), star = !!n && n.night && n.known().length > 0;
     if (starBtn.hidden === star) starBtn.hidden = !star;
     if (n && (starBtn.getAttribute('aria-pressed') === 'true') !== n.on) starBtn.setAttribute('aria-pressed', n.on ? 'true' : 'false');
+    const rel = !!(catchLog && catchLog.pending) && !state.paused && !uiOpen();
+    if (relBtn.classList.contains('show') !== rel) relBtn.classList.toggle('show', rel);
     if (narrow) stack();
   }
   /** Hide or show the whole display. Returns true when it is now hidden. */
@@ -178,6 +192,6 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', onAny); window.addEventListener('pointerup', onAny);
   const timer = setInterval(apply, 200);
   apply();
-  return { col, mid, touch2, toggle, apply, adopt, stack, get hidden() { return hidden; }, get applied() { return applied; },
-    dispose() { clearInterval(timer); clearTimeout(noteT); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onAny); window.removeEventListener('pointerup', onAny); note.remove(); touch2.remove(); if (narrowQ && narrowQ.removeEventListener) narrowQ.removeEventListener('change', stack); document.body.classList.remove('tw-nohud'); } };
+  return { col, mid, touch2, relBtn, toggle, apply, adopt, stack, get hidden() { return hidden; }, get applied() { return applied; },
+    dispose() { clearInterval(timer); clearTimeout(noteT); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onAny); window.removeEventListener('pointerup', onAny); note.remove(); touch2.remove(); relBtn.remove(); if (narrowQ && narrowQ.removeEventListener) narrowQ.removeEventListener('change', stack); document.body.classList.remove('tw-nohud'); } };
 }
