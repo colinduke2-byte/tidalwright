@@ -30,7 +30,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 
 Feature suites (full mode): water horizon, water seam, stars, star navigation, dive gun, dive spear (main), dive light,
 anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:
-dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk, the three-master's sweeps clear of her houses and rigging (tests/row/clear.mjs), and the mangrove canals with every boat.
+dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk, every boat's oars and sweeps clear of her houses and rigging (tests/row/clear.mjs), and the mangrove canals with every boat.
 Not run on purpose, because they only write screenshots or JSON, or diagnose a load failure, and give no verdict:
 `tests/yard/shots.mjs`, `shots5.mjs`, `loaderr.mjs`, `polars.mjs`.
 

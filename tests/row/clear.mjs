@@ -1,13 +1,13 @@
-// Oars and sweeps clear of the boat: node --import ./tests/zone/on-index.mjs tests/row/clear.mjs [tiers, default 1,2,3]
-// Each decked boat rows in open water; over two full strokes (and with the oars shipped and half out) every oar's shaft,
+// Oars and sweeps clear of the boat: node --import ./tests/zone/on-index.mjs tests/row/clear.mjs [tiers, default every boat 0-5]
+// Each boat rows in open water; over two full strokes (and with the oars shipped and half out) every oar's shaft,
 // from the handle to the blade, is sampled every 4 cm and must stay clear of every named part of the boat (ship.js makeBatch
 // tags: houses, masts, shrouds, channels, rails ...) by more than the shaft's own radius. The stretch of shaft that lies in
 // its oarlock and runs out over the side (within 0.7 m of the lock) is not counted against the rail it rests on (cap,
-// bulwark, rails, hull): a loom bears on the rail there.
+// bulwark, rails, hull, and a small boat's own rowlocks): a loom bears on the rail there.
 // Prints the nearest approach per oar station and part, and one line per contact. Exit code 1 on any contact.
 // ROWZ=z,z,.. tries other oarlock stations for the (single) tier given, without changing rowing.js.
 import { open } from '../zone/harness.mjs';
-const tiers = (process.argv[2] || '3').split(',').map(Number), ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
+const tiers = (process.argv[2] || '0,1,2,3,4,5').split(',').map(Number), ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
 const h = await open('index-yard.html', 'play=1', { width: 480, height: 300 });
 let fails = 0;
 for (const tier of tiers) {
@@ -69,7 +69,7 @@ for (const tier of tiers) {
       const dn = 1 / (va + vb + vc), vv = vb * dn, ww = vc * dn;
       return D(ax + abx * vv + acx * ww, ay + aby * vv + acy * ww, az + abz * vv + acz * ww);
     };
-    const RAIL = new Set(['cap', 'bulwark', 'rails', 'hull']), SHAFT = 0.034;
+    const RAIL = new Set(['cap', 'bulwark', 'rails', 'hull', 'locks']), SHAFT = 0.034;
     const P = R.ROW_TIERS[tier], nO = P.pairs * 2, D = tw.rowing.debug, near = {}, hits = [];
     const sample = (label) => {
       for (let i = 0; i < nO; i++) {
@@ -87,7 +87,7 @@ for (const tier of tiers) {
             }
             if (best > 0.3) continue;
             const k = `${(i >> 1) + 1} ${name}`; if (!(k in near) || best < near[k]) near[k] = best;
-            if (best < SHAFT) hits.push(`${st} oar (station z ${lock.z.toFixed(2)}) ${label}: shaft ${(s).toFixed(2)} m from the handle is ${(best * 100).toFixed(1)} cm from ${name}`);
+            if (best < SHAFT) hits.push(`${st} oar (station z ${lock.z.toFixed(2)}) ${label}: shaft ${(s).toFixed(2)} m from the handle is ${(best * 100).toFixed(1)} cm from ${name} at (${px.toFixed(2)}, ${py.toFixed(2)}, ${pz.toFixed(2)})`);
           }
         }
       }
@@ -97,7 +97,7 @@ for (const tier of tiers) {
     for (let k = 0; k < 48; k++) { advance(per / 24); sample(`stroke ${(k % 24) + 1}/24`); }
     tw.keys.clear(); advance(2); sample('resting');
     tw.rowing.toggle(0); advance(0.25); sample('shipping');
-    return { stations: P.z, near: Object.fromEntries(Object.entries(near).sort((a, b) => a[1] - b[1]).slice(0, 12).map(([k, d]) => [k, +(d * 100).toFixed(1)])), hits: [...new Set(hits)].slice(0, 30), nHits: hits.length };
+    return { stations: Array.from({ length: P.pairs }, (_, k) => +D.locks[2 * k].z.toFixed(2)), near: Object.fromEntries(Object.entries(near).sort((a, b) => a[1] - b[1]).slice(0, 12).map(([k, d]) => [k, +(d * 100).toFixed(1)])), hits: [...new Set(hits)].slice(0, 30), nHits: hits.length };
   }, [tier, ROWZ]);
   console.log(`tier ${tier} (stations ${r.stations.join(', ')}): nearest approaches, cm: ${JSON.stringify(r.near)}`);
   for (const l of r.hits) console.log('  CONTACT ' + l);

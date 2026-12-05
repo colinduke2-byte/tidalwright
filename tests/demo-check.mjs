@@ -131,7 +131,7 @@ for (const part of ['dive,sharks', 'encounters,landmarks,weather', 'island-life'
 // failure): shots.mjs, shots5.mjs, loaderr.mjs, polars.mjs.
 suite('yard fleet', 'tests/yard/fleet.mjs', [/^PASS/m]);
 suite('cabins walk', 'tests/cabin/walk.mjs', [/all passed/, /no console errors/]);
-suite('three-master sweeps clear', 'tests/row/clear.mjs', [/all oars clear/, /no console errors/]);
+suite('oars and sweeps clear (every boat)', 'tests/row/clear.mjs', [/all oars clear/, /no console errors/]);
 add({ name: 'mangrove canals (every boat)', cmd: node('tests/row/canals-node.mjs', '0,1,2,3,4,5'), judge: (o) => generic(o, { need: [/all canal checks pass/] }) });
 suite('yard holdwear', 'tests/yard/holdwear.mjs', [/^PASS/m]);
 suite('yard func', 'tests/yard/func.mjs', [/^PASS/m, /console errors: 0/]);     // prints rows, never sets an exit code

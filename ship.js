@@ -1149,13 +1149,13 @@ const SMALL = {
     // the lug sail, in the boom pivot's frame (metres; the pivot stands on the mast's axis at the boom's height)
     // (the boom is cocked up aft, so it and the reefed cloth pass over the helm's head)
     lug: { x: 0.068, tack: [0.03, 0.2], throat: [1.42, 0.5], peak: [2.85, -1.3], clew: [0.5, -2.2] },   // [y, z]
-    locks: { x: 0.72, y: 0.475, z: -1.43, len: 2.3 },
+    locks: { x: 0.72, y: 0.475, z: -1.3, len: 2.3 },   // z: the looms at the catch stay clear of the stern sheets (tests/row/clear.mjs)
   },
   skiff: {
     lines: { Z: [-3.3, -2.6, -1.5, -0.3, 0.9, 1.8, 2.4, 2.7], B: [0.8, 0.9, 0.95, 0.93, 0.8, 0.55, 0.26, 0.02], S: [0.4, 0.39, 0.39, 0.41, 0.45, 0.5, 0.54, 0.57],
       K: [-0.06, -0.1, -0.12, -0.12, -0.11, -0.07, 0.03, 0.42], P: [0.2, 0.2, 0.22, 0.24, 0.3, 0.45, 0.7, 0.95], bul: 0.02 },
     sole: 0.07, wellAft: -1.95, wellFwd: 1.0, wellW: 0.7, plat: { z0: -3.2, z1: -2.62, w: 0.4, y: 1.4 },
-    locks: { x: 0.955, y: 0.47, z: -1.43, len: 2.9 },
+    locks: { x: 0.955, y: 0.47, z: -1.25, len: 2.9 },   // z: the looms at the catch stay forward of the well's aft end (wellAft; tests/row/clear.mjs)
   },
 };
 const smallLines = (L) => ({ Z: L.Z, B: L.B, S: L.S, K: L.K, P: L.P, stern: L.Z[0], bow: L.Z[L.Z.length - 1], bul: L.bul, map: null, k: 1, dk: 1 });
