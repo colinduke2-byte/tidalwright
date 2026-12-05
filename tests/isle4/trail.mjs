@@ -42,4 +42,19 @@ const res = await T.ev(async () => {
 });
 console.log(JSON.stringify(res, null, 1));
 console.log('errors', T.errors.length, T.errors.slice(0, 5));
+// Every check prints PASS or FAIL, and any FAIL makes the test exit non-zero.
+const checks = [];
+for (const r of [res.up, res.down]) {
+  const w = r.dir > 0 ? 'up' : 'down';
+  checks.push([`${w}: walker reached the end of the trail (best ${r.best} of ${r.n - 1})`, r.reached]);
+  checks.push([`${w}: no "too steep" blocks (${r.blocks})`, r.blocks === 0]);
+  checks.push([`${w}: never left walk mode (${r.swim})`, r.swim === 0]);
+  if (res.bridge) checks.push([`${w}: crossed the bridge`, r.bridge === 1]);
+}
+checks.push(['the walk up found the crater lake', res.lake.found === true]);
+checks.push([`no console errors (${T.errors.length})`, T.errors.length === 0]);
+let fails = 0;
+for (const [name, ok] of checks) { console.log(ok ? 'PASS' : 'FAIL', name); if (!ok) fails++; }
+console.log(fails ? `FAIL: ${fails} of ${checks.length} checks failed` : `PASS: all ${checks.length} checks`);
 await T.close();
+process.exit(fails ? 1 : 0);
