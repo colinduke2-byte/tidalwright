@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL } from './shared.js';
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
-import { buildBoatModel, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 
@@ -1846,7 +1846,7 @@ export function createBoat(scene, ocean, world) {
     sound.rattle(anc.scope / ANCHOR_HAUL + anc.depth / 4, 9, 0.42);
   }
 
-  const pennantEmissive = model.pennant.material.emissive.clone(), ensignEmissive = model.ensign.material.emissive.clone();
+  const pennantEmissive = model.pennant.material.emissive.clone(), ensignEmissive = model.ensign.material.emissive.clone(), burgeeEmissive = model.burgee.material.emissive.clone();
   // Per-tier handling (shipyard.js). These are the sloop's own numbers: with them every line below computes exactly what it
   // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
   // changes the values, never the code.
@@ -2209,8 +2209,8 @@ export function createBoat(scene, ocean, world) {
       R.end();
       }
 
-      model.pennant.material.emissive.copy(pennantEmissive).multiplyScalar(LOOK.sailGlow.value / 0.62);
-      model.ensign.material.emissive.copy(ensignEmissive).multiplyScalar(LOOK.sailGlow.value / 0.62);
+      model.pennant.material.emissive.copy(pennantEmissive).multiplyScalar(flagGlow(LOOK.sailGlow.value));
+      model.ensign.material.emissive.copy(ensignEmissive).multiplyScalar(flagGlow(LOOK.sailGlow.value)); model.burgee.material.emissive.copy(burgeeEmissive).multiplyScalar(flagGlow(LOOK.sailGlow.value));
       if (!st.far) { model.burgee.rotation.y = Math.atan2(wxl, wzl) + 0.2 * Math.sin(t * 6.1 + 2) * gust; shapeStreamer(model.burgee, t + 2.7, clamp(aws / 7, 0.1, 1)); }
       model.pennant.rotation.y = Math.atan2(wxl, wzl) + 0.1 * Math.sin(t * 7.1) * gust;
       shapeStreamer(model.pennant, t, clamp(aws / 6, 0.15, 1));
