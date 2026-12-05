@@ -1188,7 +1188,7 @@ export const RIG = [
       { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail' }],
     heads: ['Staysail', 'Jib', 'Flying jib'], hullPorts: [0.2, 2.4, 3.8, 5.9, 7.6],
     // cabin: the house the walk-in cabin is under (cabins.js): the saloon under the deckhouse, down its own companionway
-    // (the doghouse aft is the shelter by the helm: no door, panes all round). flueZ: where the cabin stove's pipe comes up through its roof.
+    // (the doghouse aft is the shelter by the helm: no door, a pane in its aft face). flueZ: where the cabin stove's pipe comes up through its roof.
     cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 1.0, h: 0.9, dog: true }, { z0: 2.3, z1: 4.6, w: 0.95, h: 0.6, ports: [2.75, 3.45, 4.15], roofDark: true, sky: 3.95, door: true, flueZ: 4.36 },
       { z0: 7.15, z1: 7.85, w: 0.5, h: 0.12, low: true }] },
   // The small boats (see "The small boats" below): their own lines, open hulls, unstayed masts. `parts`: the upgrades that fit.
@@ -1350,8 +1350,8 @@ function buildHouse(B, h, glass, i = 0) {
       const x = sx * wt * 0.5, zf = z1 - rake * f;
       B.box(wt * 0.72, 0.33, 0.018, C.trim, x, yw, zf + 0.003, -leanF, 0, 0); glass.push([x, yw, zf + 0.014, 7, -leanF, wt * 0.72 - 0.08, 0.25]);
       // no companionway (h.door unset: the three-master's doghouse is a shelter, the way below is in the deckhouse):
-      // panes in the aft face too, so it plainly reads as a window and not a door
-      if (!h.door) { B.box(wt * 0.72, 0.33, 0.018, C.trim, x, yw, z0 - 0.003); glass.push([x, yw, z0 - 0.014, 7, 0, wt * 0.72 - 0.08, 0.25]); }
+      // a pane in the aft face (starboard: the lifebuoy hangs to port), so it plainly reads as a window and not a door
+      if (!h.door && sx < 0) { B.box(wt * 0.72, 0.33, 0.018, C.trim, x, yw, z0 - 0.003); glass.push([x, yw, z0 - 0.014, 7, 0, wt * 0.72 - 0.08, 0.25]); }   // (the bell hangs between it and the lifebuoy)
     }
   }
   if (h.sky) {   // a butterfly skylight on the roof: a varnished coaming, two lit panes, brass guard bars
@@ -1510,7 +1510,7 @@ function buildBigDetails(B, G) {
   { const wz = bow - 1.7, a = V(ROLLER.x, dy(wz) + 0.2, wz + 0.06), b = V(ROLLER.x, ROLLER.y - 0.03, ROLLER.z - 0.22), n = Math.ceil(a.distanceTo(b) / 0.06);
     const d = b.clone().sub(a), rx = -Math.atan2(d.y, Math.hypot(d.x, d.z));
     for (let k = 0; k <= n; k++) { const p = a.clone().lerp(b, k / n); B.box(k % 2 ? 0.02 : 0.045, k % 2 ? 0.045 : 0.02, 0.085, '#77828c', p.x, p.y, p.z, rx, 0, 0); } }
-  B.tag('door'); B.geo(new THREE.CylinderGeometry(0.03, 0.05, 0.07, 6), C.brass, B.at(G.gaff ? -0.42 : -0.33, dy(-0.45) + 0.5, -0.49));   // the bell by the door
+  B.tag('door'); B.geo(new THREE.CylinderGeometry(0.03, 0.05, 0.07, 6), C.brass, B.at(G.gaff ? 0 : -0.33, dy(-0.45) + 0.5, -0.49));   // the bell by the door (the three-master's doghouse: between its aft panes)
   B.tag('cargo'); if (G.cargo) {   // deck cargo of a trading schooner: barrels and crates lashed by the main hatch
     for (const [x, z] of [[1.4, 6.6], [1.4, 7.15], [-1.4, 5.85]]) { B.geo(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 9), C.trim, B.at(x, dy(z) + 0.25, z)); B.geo(new THREE.CylinderGeometry(0.228, 0.228, 0.04, 9), C.dark, B.at(x, dy(z) + 0.38, z)); B.geo(new THREE.CylinderGeometry(0.228, 0.228, 0.04, 9), C.dark, B.at(x, dy(z) + 0.12, z)); }
     for (const [x, z, s] of [[-1.4, 7.0, 0.5], [-1.4, 7.6, 0.4], [1.45, 8.0, 0.45]]) B.box(s, s, s, C.margin, x, dy(z) + s / 2, z, 0, 0.2, 0);
