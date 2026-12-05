@@ -5,7 +5,7 @@
 // and bioluminescence. Everything is uniforms and light values: nothing recompiles while time passes.
 import * as THREE from 'three';
 import { SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
-import { createSkyDome } from './horizon.js';
+import { createSkyDome, HAZE } from './horizon.js';
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -30,7 +30,7 @@ const DAY = {
   bg: '#8cc8dc', hemiSky: '#bfe6ff', hemiGround: '#2a6f86', key: '#fff1d6', shallow: '#38c9c0', mid: '#1b8fb2', deep: '#0d3550',
   foam: '#f4fbff', glint: '#f4fbff', sky: '#bfe6ff', uwShallow: '#38c9c0', uwDeep: '#0d3550', caustic: '#d8fff6',
   hemiI: 1.1, keyI: 2.2, skyK: 0, causticK: 1, clarity: 1, sail: 0.62, lamp: 0, bio: 0, stars: 0, fogNear: 90, fogRange: 700,
-  zenith: '#3f8ccc', glow: '#fff1d6', glowK: 0.22, discK: 1, bandK: 0.12,
+  zenith: '#3f8ccc', glow: '#fff1d6', glowK: 0.22, discK: 1, bandK: 0.12, hazeK: 1.0,
 };
 const MORNING = { ...DAY,
   gLift: '#03040a', gGain: '#fffaf0', gSat: 1.08, gCon: 1.04, gBloom: 0.34,
@@ -38,7 +38,7 @@ const MORNING = { ...DAY,
   bg: '#a9d3e4', hemiSky: '#d8ecff', hemiGround: '#2f6a86', key: '#ffe6c4', shallow: '#3cc5c0', mid: '#1e88b0', deep: '#10375a',
   foam: '#fbfaf4', glint: '#fff3dc', sky: '#ffe2c6', hemiI: 1.02, keyI: 1.9, skyK: 0.06, causticK: 0.9, sail: 0.6,
   fogNear: 80, fogRange: 650,
-  zenith: '#5a9cd2', glow: '#ffe2c0', glowK: 0.4, discK: 1, bandK: 0.15,
+  zenith: '#5a9cd2', glow: '#ffe2c0', glowK: 0.4, discK: 1, bandK: 0.15, hazeK: 1.12,
 };
 const PREDAWN = {
   gLift: '#04030e', gGain: '#f6f2ff', gSat: 1.04, gCon: 1.04, gExp: 1, gBloom: 0.7, gVig: 0.16,
@@ -46,7 +46,7 @@ const PREDAWN = {
   bg: '#3c3c72', hemiSky: '#7c7cbc', hemiGround: '#2a3860', key: '#b4bcff', shallow: '#2a6c8c', mid: '#1c4874', deep: '#0c1d42',
   foam: '#8e90c0', glint: '#d6d0ff', sky: '#8c7cc4', uwShallow: '#1c4c68', uwDeep: '#071434', caustic: '#7c8cbc',
   hemiI: 0.95, keyI: 0.55, skyK: 0.2, causticK: 0.3, clarity: 0.65, sail: 0.24, lamp: 0.9, bio: 0.7, stars: 0.5, fogNear: 30, fogRange: 420,
-  zenith: '#121536', glow: '#a07cc8', glowK: 0.4, discK: 0, bandK: 0.4,
+  zenith: '#121536', glow: '#a07cc8', glowK: 0.4, discK: 0, bandK: 0.4, hazeK: 1.25,
 };
 const DAWN = {
   gLift: '#080410', gGain: '#fff4ec', gSat: 1.1, gCon: 1.04, gExp: 1, gBloom: 0.6, gVig: 0.14,
@@ -54,7 +54,7 @@ const DAWN = {
   bg: '#f0b2a4', hemiSky: '#ffc6b6', hemiGround: '#485a80', key: '#ffb27e', shallow: '#4cb4b8', mid: '#2c78a2', deep: '#1a305e',
   foam: '#ffeee6', glint: '#ffcc94', sky: '#ffb2a0', uwShallow: '#38a2aa', uwDeep: '#0d2448', caustic: '#ffd8b8',
   hemiI: 1.05, keyI: 1.25, skyK: 0.1, causticK: 0.55, clarity: 0.85, sail: 0.46, lamp: 0.35, bio: 0.12, stars: 0.04, fogNear: 50, fogRange: 520,
-  zenith: '#4c62a4', glow: '#ff9a6c', glowK: 0.85, discK: 1, bandK: 0.3,
+  zenith: '#4c62a4', glow: '#ff9a6c', glowK: 0.85, discK: 1, bandK: 0.3, hazeK: 1.3,
 };
 const GOLDEN = { ...DAY,
   gLift: '#06040c', gGain: '#fff4e4', gSat: 1.1, gCon: 1.05, gBloom: 0.55, gVig: 0.12,
@@ -62,7 +62,7 @@ const GOLDEN = { ...DAY,
   bg: '#f4c484', hemiSky: '#ffdcae', hemiGround: '#2e6a7a', key: '#ffc88e', shallow: '#3ccab4', mid: '#1b80ac', deep: '#163c56',
   foam: '#fff4dc', glint: '#ffd486', sky: '#ffcc80', uwShallow: '#34bcb0', uwDeep: '#10334e', caustic: '#ffe8cc',
   hemiI: 1.0, keyI: 2.0, skyK: 0.06, sail: 0.6, fogNear: 70, fogRange: 600,
-  zenith: '#4a88c0', glow: '#ffc068', glowK: 0.6, discK: 1, bandK: 0.2,
+  zenith: '#4a88c0', glow: '#ffc068', glowK: 0.6, discK: 1, bandK: 0.2, hazeK: 1.1,
 };
 const SUNSET_P = {
   gLift: '#0a0414', gGain: '#fff4ec', gSat: 1.08, gCon: 1.05, gExp: 1, gBloom: 0.75, gVig: 0.15,
@@ -70,7 +70,7 @@ const SUNSET_P = {
   bg: '#ea8a6c', hemiSky: '#f6a88e', hemiGround: '#3a4668', key: '#ff8648', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
   foam: '#ffe2d4', glint: '#ffa070', sky: '#ff9a78', uwShallow: '#2c8a98', uwDeep: '#0e2648', caustic: '#ffc8a0',
   hemiI: 0.9, keyI: 1.3, skyK: 0.12, causticK: 0.7, clarity: 0.9, sail: 0.46, lamp: 0.3, bio: 0.05, stars: 0, fogNear: 50, fogRange: 520,
-  zenith: '#2a3774', glow: '#ff7a3a', glowK: 1, discK: 1, bandK: 0.3,
+  zenith: '#2a3774', glow: '#ff7a3a', glowK: 1, discK: 1, bandK: 0.3, hazeK: 1.15,
 };
 const DUSK = {
   gLift: '#050414', gGain: '#f6f2ff', gSat: 1.06, gCon: 1.05, gExp: 1, gBloom: 0.85, gVig: 0.18,
@@ -78,7 +78,7 @@ const DUSK = {
   bg: '#4e3e7e', hemiSky: '#8e6ebe', hemiGround: '#2a2a52', key: '#c494c4', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
   foam: '#a496c8', glint: '#ecb4e2', sky: '#8c66c2', uwShallow: '#1e5272', uwDeep: '#0a1638', caustic: '#9a88c8',
   hemiI: 0.95, keyI: 0.45, skyK: 0.2, causticK: 0.35, clarity: 0.7, sail: 0.26, lamp: 0.9, bio: 0.6, stars: 0.3, fogNear: 30, fogRange: 420,
-  zenith: '#141844', glow: '#d27ab4', glowK: 0.6, discK: 0, bandK: 0.35,
+  zenith: '#141844', glow: '#d27ab4', glowK: 0.6, discK: 0, bandK: 0.35, hazeK: 1.15,
 };
 const NIGHT = {
   gLift: '#02040c', gGain: '#f0f4ff', gSat: 1.0, gCon: 1.06, gExp: 1, gBloom: 0.95, gVig: 0.2,
@@ -86,14 +86,14 @@ const NIGHT = {
   bg: '#0e1d3c', hemiSky: '#5670b4', hemiGround: '#0e2236', key: '#a8c2ff', shallow: '#22607e', mid: '#143f66', deep: '#081c3a',
   foam: '#7088b4', glint: '#b8cdf2', sky: '#2e4880', uwShallow: '#103650', uwDeep: '#030a1c', caustic: '#7090c0',
   hemiI: 0.62, keyI: 0.72, skyK: 0.16, causticK: 0.25, clarity: 0.4, sail: 0.2, lamp: 1, bio: 1, stars: 1, fogNear: 25, fogRange: 380,
-  zenith: '#040a1e', glow: '#6c8cd6', glowK: 0.35, discK: 0, bandK: 0.55,
+  zenith: '#040a1e', glow: '#6c8cd6', glowK: 0.35, discK: 0, bandK: 0.55, hazeK: 1.1,
 };
 const SCHEDULE = [
   [0, NIGHT], [4.6, NIGHT], [5.2, PREDAWN], [5.85, DAWN], [7.2, MORNING], [9, DAY], [16.2, DAY], [18.2, GOLDEN],
   [19.45, SUNSET_P], [20.15, DUSK], [21.3, NIGHT], [24, NIGHT],
 ];
 const COLOR_KEYS = ['bg', 'hemiSky', 'hemiGround', 'key', 'shallow', 'mid', 'deep', 'foam', 'glint', 'sky', 'uwShallow', 'uwDeep', 'caustic', 'zenith', 'glow', 'gLift', 'gGain', 'cLit', 'cShade'];
-const NUM_KEYS = ['hemiI', 'keyI', 'skyK', 'causticK', 'clarity', 'sail', 'lamp', 'bio', 'stars', 'fogNear', 'fogRange', 'glowK', 'discK', 'bandK', 'gSat', 'gCon', 'gExp', 'gBloom', 'gVig', 'cCov'];
+const NUM_KEYS = ['hemiI', 'keyI', 'skyK', 'causticK', 'clarity', 'sail', 'lamp', 'bio', 'stars', 'fogNear', 'fogRange', 'glowK', 'discK', 'bandK', 'gSat', 'gCon', 'gExp', 'gBloom', 'gVig', 'cCov', 'hazeK'];
 const KEYS = SCHEDULE.map(([h, p]) => {
   const k = { h };
   for (const c of COLOR_KEYS) k[c] = new THREE.Color(p[c]);
@@ -166,6 +166,8 @@ function overcast(c, grey, dark) {
   c.r += (l * 0.93 - c.r) * grey; c.g += (l * 0.98 - c.g) * grey; c.b += (l * 1.07 - c.b) * grey;
   c.multiplyScalar(1 - dark);
 }
+// A slow day-to-day change of the air, 0.8 (cold, dry and very clear) to 1.2 (hazy): a fixed hash of the day number.
+const airMass = (day) => { const x = Math.sin(day * 12.9898 + 4.1414) * 43758.5453; return 0.8 + 0.4 * (x - Math.floor(x)); };
 function applyWeather(P, W) {
   const c = W.cloud, f = W.fog, r = W.rain;
   if (c > 0) {
@@ -198,6 +200,7 @@ function applyWeather(P, W) {
 export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat = null, player = null }) {
   const P = newPalette();
   const wx = { cloud: 0, rain: 0, fog: 0, flash: 0 };
+  let wetMem = 0;                                      // how recently it rained, 0..1 (fades over a few game hours): the air is washed clear after rain
   const look = ocean?.look, ou = ocean?.uniforms;
   scene.fog = new THREE.Fog(DAY.bg, 200, 900);        // created once: materials compile with fog from the first frame
   if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color(DAY.bg);
@@ -327,6 +330,15 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         cu.uCloudOff.value.x = (cu.uCloudOff.value.x - Math.sin(dir) * sp) % 10; cu.uCloudOff.value.y = (cu.uCloudOff.value.y - Math.cos(dir) * sp) % 10; }   // wraps at 10, not 1: horizon.js also samples at 1.7 and 2.3 times the offset, and only a multiple of 10 is a whole number of tiles for all three (at 1 the finer layers jumped)
       const camDist = camera && focus ? camera.position.distanceTo(focus) : 100;
       scene.fog.color.copy(P.bg); scene.fog.near = camDist + P.fogNear; scene.fog.far = camDist + P.fogNear + P.fogRange;
+
+      // The air (horizon.js HAZE, read by the sky, the water and the toon materials): how thick it is is the palette's own
+      // (damp and thick at dawn and dusk, clearest at noon), times a slow change from day to day (some days are clear and dry,
+      // some hazy), thicker in rain and much thicker in fog, and washed clear for a while after rain has passed.
+      { const r = wx.rain, f = wx.fog;
+        if (r > wetMem) wetMem += (r - wetMem) * Math.min(1, dt / 5); else wetMem = Math.max(0, wetMem - dt / 240);
+        const d0 = state?.g?.day ?? 0, k = sstep(20, 24, ((hour % 24) + 24) % 24), air = lerp(airMass(d0), airMass(d0 + 1), k);
+        const dens = clamp(P.hazeK * air * (1 + 0.7 * r) * (1 + 1.2 * f) * (1 - 0.3 * wetMem * (1 - r)) * (1 + 0.12 * wx.cloud), 0.5, 3.2);
+        HAZE.p.value.set(dens, lerp(150, 70, f) * (1 + 0.4 * r), lerp(0.88, 0.985, Math.max(f, 0.7 * r)), 0); }
 
       // Water.
       if (ou) { ou.uShallow.value.copy(P.shallow); ou.uMid.value.copy(P.mid); ou.uDeep.value.copy(P.deep); }

@@ -8,6 +8,16 @@
 // The dome is one small sphere that follows the camera's rotation only, drawn first, no depth: nothing allocates per frame.
 import * as THREE from 'three';
 
+// The air between the camera and everything far off (one set of uniform objects, read by the sky dome, the water and every toon
+// material, so they all haze to the very same colour):
+//   hz     horizon colour (also scene.fog's colour)      zen    colour overhead              glow, glowK   the glow round the sun or moon
+//   bandK  the lighter band just above the horizon       near, far   where the haze starts and where it is full (m from the camera)
+//   p      (thickness, scale height m, most an object is hazed, 0): sky.js sets these from the time, weather and the washed air after rain
+export const HAZE = {
+  hz: { value: new THREE.Color('#8cc8dc') }, zen: { value: new THREE.Color('#4a9cc8') }, glow: { value: new THREE.Color('#fff1d6') },
+  glowK: { value: 0.2 }, bandK: { value: 0.2 }, near: { value: 1e5 }, far: { value: 2e5 }, p: { value: new THREE.Vector4(1, 150, 0.9, 0) },
+};
+
 export const SKY_GLSL = /* glsl */`
   uniform vec3 uHzCol, uZenCol, uGlowCol, uSkySun;
   uniform float uGlowK, uBandK;
@@ -20,12 +30,28 @@ export const SKY_GLSL = /* glsl */`
     float low = exp(-el * 4.5);                                          // hugs the horizon
     float g = pow(sd, 4.0) * 0.30 + pow(sd, 20.0) * 0.42 + pow(sd, 160.0) * 0.5 + az * az * az * low * 0.50;
     c = mix(c, uGlowCol, clamp(g * uGlowK, 0.0, 0.92));
+    // in-scattering: the air away from the sun is a little cooler and bluer, hugging the horizon like the glow does
+    c *= mix(vec3(1.0), vec3(0.95, 0.985, 1.045), (1.0 - az) * low * 0.7);
     // a lighter band of haze just above the horizon: the sea's haze reaches the horizon colour exactly, and the sky climbs
     // out of it through this soft glow, so the two part without a line (and still part at night)
     float band = exp(-el * 9.0);
     return c + uGlowCol * (band * uBandK * 0.35);
   }
   vec3 twHorizon(vec3 v) { return twSky(normalize(vec3(-v.x, 0.0, -v.z) + vec3(1e-4, 0.0, 0.0))); }   // the sky at the horizon, seen through the line of sight v (from the sea to the camera)
+`;
+
+// Haze as GLSL (needs SKY_GLSL). twHazeScale: how much air a straight line from height h0 to h1 crosses, per metre of its length
+// (the air thins away exponentially with height, so it is thick low over the water and thin on a hill); twHazeCol: the colour
+// of the air in the direction d, which is the sky at the horizon that way (warmer and brighter towards the sun, cooler away,
+// moonlit at night): far land that melts into it meets the sky behind it with no edge.
+export const HAZE_GLSL = /* glsl */`
+  uniform vec4 uHazeP;
+  float twHazeScale(float h0, float h1) {
+    float H = uHazeP.y, a = max(h0, 0.0) / H, b = max(h1, 0.0) / H, d = b - a;
+    float m = abs(d) < 0.002 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d;
+    return m * uHazeP.x;
+  }
+  vec3 twHazeCol(vec3 d) { return twSky(normalize(vec3(d.x, clamp(d.y, 0.0, 0.1), d.z) + vec3(1e-5, 0.0, 0.0))); }
 `;
 
 // The cloud deck as GLSL, shared by the cloud pass below and by the water (ocean.js), which mirrors the same clouds along

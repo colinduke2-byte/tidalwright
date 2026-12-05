@@ -2,7 +2,7 @@
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL } from './shared.js';
-import { SKY_GLSL, CLOUD_GLSL, cloudUniforms } from './horizon.js';
+import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
 import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
@@ -18,12 +18,12 @@ export const LOOK = {
   glint: { value: new THREE.Color(PALETTE.foam) },     // sun (or moon) glint colour
   skyCol: { value: new THREE.Color(PALETTE.sky) },     // sky colour reflected at grazing angles
   skyK: { value: 0 },                                   // how much sky reflection (0 by day)
-  fogCol: { value: new THREE.Color(PALETTE.background) },   // the horizon colour: haze on the water, scene.fog and the bottom of the sky dome (horizon.js)
-  zenith: { value: new THREE.Color('#4a9cc8') },        // sky colour overhead (the dome grades from fogCol up to this)
-  glowCol: { value: new THREE.Color('#fff1d6') },       // colour of the glow round the sun (or moon)
-  glowK: { value: 0.2 }, bandK: { value: 0.2 },                                // how strong that glow is, 0..1
+  fogCol: HAZE.hz,   // the horizon colour: haze on the water, scene.fog and the bottom of the sky dome (horizon.js)
+  zenith: HAZE.zen,        // sky colour overhead (the dome grades from fogCol up to this)
+  glowCol: HAZE.glow,       // colour of the glow round the sun (or moon)
+  glowK: HAZE.glowK, bandK: HAZE.bandK,                                // how strong that glow is, 0..1
   discCol: { value: new THREE.Color('#fff1d6') }, discK: { value: 0 },   // the sun's disc (0 = not drawn)
-  fogNear: { value: 1e5 }, fogFar: { value: 2e5 },      // distance fog on the water (matches scene.fog)
+  fogNear: HAZE.near, fogFar: HAZE.far, hazeP: HAZE.p,      // distance fog on the water (matches scene.fog)
   stars: { value: 0 },                                  // stars reflected in the water, 0..1
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
   bioCol: { value: new THREE.Color('#5cffd8') },
@@ -329,6 +329,7 @@ const WATER_FRAG = /* glsl */`
   ${HULL_GLSL}
   ${RAIN_GLSL}
   ${SKY_GLSL}
+  ${HAZE_GLSL}
   ${GUST_GLSL}
   ${CLOUD_GLSL}
   ${FAR_SHADOW_GLSL}
@@ -792,12 +793,14 @@ const WATER_FRAG = /* glsl */`
     // and a horizon haze band: the flatter the view along the sea, the more the water melts into the horizon colour, so
     // the sea and the sky above it meet with no edge (perspective squeezes the far sea into a few pixels, which a
     // distance-only haze leaves as a dark strip).
-    float fogK = smoothstep(uFogNear, uFogFar, camDist);
+    // (thicker or thinner with the weather and the washed air, and thinner when the camera is up a hill: twHazeScale)
+    float hzDist = camDist * mix(twHazeScale(cameraPosition.y, vWorld.y), 1.0, uDive);
+    float fogK = smoothstep(uFogNear, uFogFar, hzDist);
     float hz = smoothstep(150.0, 900.0, camDist) * (1.0 - smoothstep(0.006, 0.09, V.y)) * (1.0 - uDive);
     fogK = 1.0 - (1.0 - fogK) * (1.0 - 0.97 * hz);
     // (far haze is the sky's own horizon colour, glow included; but the horizon band is the far sea mirroring what stands
     //  beyond it, so where an island or a sail is mirrored the band takes that instead of the sky, under the distance haze)
-    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, camDist))), fogK);
+    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, hzDist))), fogK);
     alpha = mix(alpha, 1.0, fogK);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
@@ -1156,7 +1159,7 @@ export function createOcean(scene, world = null) {
     uDepthTex: { value: null }, uDepthRect: { value: new THREE.Vector3(0, 0, 0) },
     uDepthTex2: { value: null }, uDepthRect2: { value: new THREE.Vector3(0, 0, 0) }, uDepthSoft: { value: null },
     uWindDir: { value: new THREE.Vector2(Math.sin(WIND_DIR), Math.cos(WIND_DIR)) },
-    uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar,
+    uGlint: LOOK.glint, uSkyCol: LOOK.skyCol, uSkyK: LOOK.skyK, uFogCol: LOOK.fogCol, uHzCol: LOOK.fogCol, uZenCol: LOOK.zenith, uGlowCol: LOOK.glowCol, uGlowK: LOOK.glowK, uBandK: LOOK.bandK, uSkySun: SHARED.sunDir, uFogNear: LOOK.fogNear, uFogFar: LOOK.fogFar, uHazeP: LOOK.hazeP,
     uNight: SHARED.night, uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
     ...HULL, ...HULLX, ...gusts.uniforms,

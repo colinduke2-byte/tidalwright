@@ -2,6 +2,7 @@
 // Conventions: y is up, sea level is y = 0, 1 unit = 1 metre.
 // Headings and directions use forward = (sin(a), 0, cos(a)).
 import * as THREE from 'three';
+import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 
 export const PALETTE = {
   background: '#0d3550',
@@ -148,6 +149,9 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwFarTex = SHARED.farTex;
     shader.uniforms.uTwFarMat = SHARED.farMat;
     shader.uniforms.uTwFarInfo = SHARED.farInfo;
+    shader.uniforms.uHzCol = HAZE.hz; shader.uniforms.uZenCol = HAZE.zen; shader.uniforms.uGlowCol = HAZE.glow; shader.uniforms.uGlowK = HAZE.glowK;
+    shader.uniforms.uBandK = HAZE.bandK; shader.uniforms.uSkySun = SHARED.sunDir; shader.uniforms.uHazeP = HAZE.p;
+    shader.uniforms.uTwHzNear = HAZE.near; shader.uniforms.uTwHzFar = HAZE.far;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTwWorld;\nvarying vec3 vTwNormal;\nuniform float uTwT;\nuniform vec4 uTwUw;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -185,6 +189,9 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform sampler2D uTwVeilTex;
         uniform vec3 uTwVeilRect;
         uniform float uTwRefl;
+        uniform float uTwHzNear, uTwHzFar;
+        ${SKY_GLSL}
+        ${HAZE_GLSL}
         ${FAR_SHADOW_GLSL}
         vec3 twSpot(vec3 p, vec3 n) {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
@@ -244,7 +251,16 @@ export function applyWaterTint(mat, onShader, key = '') {
       // the far shadow layer dims the key light (the sun or moon) exactly as the near shadow map does
       .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
         + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh;'))
-      .replace('#include <fog_fragment>', 'if (uTwUw.x < 0.5) {\n#include <fog_fragment>\n}')
+      .replace('#include <fog_fragment>', `if (uTwUw.x < 0.5) {
+        #ifdef USE_FOG
+        // Distance haze (replaces three's linear fog): thicker low over the water and thinner up a hill, in the colour of the
+        // sky at the horizon that way (so it takes the sun's glow, the dusk, the moon), never quite total so a far island
+        // keeps a faint shape of its own. The same terms as the water's (ocean.js), so sea, land and sky agree.
+        vec3 twHr = vTwWorld - cameraPosition; float twHd = length(twHr);
+        float twHk = smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vTwWorld.y));
+        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk * uHazeP.z);
+        #endif
+        }`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         vec3 twNn = normalize(vTwNormal);
         vec3 twLamp = twLamps(vTwWorld, twNn);
