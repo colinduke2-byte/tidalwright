@@ -57,6 +57,10 @@ const spotsFor = (place) => h.ev(async (place) => {
     out.push(['keeper', 'cam', { ...B, cx: C.x - 24, cy: 9, cz: C.z + 20, tx: C.x - 3, ty: 2, tz: C.z - 1 }]);
     out.push(['keeper-top', 'cam', { ...B, cx: C.x + 2, cy: 16, cz: C.z + 9, tx: C.x, ty: 0, tz: C.z }]);
     out.push(['path-walk', 'walk', { x: Ls.x - 22, z: Ls.z + 12, lx: C.x, lz: C.z }]);
+  } else if (place === 'gull-rocks') {   // the shore rocks and flint patches in Gullhaven's bay (G8): two clusters found by instance positions, each from the east and the west at 9 m
+    const L = T.town.layout || T.town.computeLayout(), anch = L.W(95, 6), H = (x, z) => T.world.groundAt(x, z);
+    for (const [nm, x, z] of [['a', -1529.5, -2995], ['b', -1394, -3052]]) for (const [dn, dx, dz] of [['e', 9, 0], ['w', -9, 0], ['n', 0, 9]])
+      out.push([`rocks-${nm}${dn}`, 'cam', { bx: anch.x, bz: anch.z, cx: x + dx, cy: Math.max(H(x + dx, z + dz), 0) + 2.6, cz: z + dz, tx: x, ty: H(x, z) + 0.3, tz: z }]);
   } else if (place === 'cliff-volcano' || place === 'cliff-whalebone') {   // the island's cliff faces (shore.js cliffMesh): the three highest steep stretches, close (40 m out, 7 m up) and from 450 m
     const id = place.slice(6), { shape } = await import(`/islands/${id}.js`), Q = I(id), sh = shape(Q), H = (x, z) => sh.height(x, z), cand = [];
     for (let a = 0; a < 360; a += 2) {
