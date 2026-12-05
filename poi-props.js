@@ -168,14 +168,15 @@ export function column(b, x, y, z, ry, r, h, { fallen = false, broken = false, c
   if (broken && !fallen) b.add(ico(), x, y + h, z, { ry, sx: r * 1.9, sy: r * 0.7, sz: r * 1.9, color });
 }
 
-/** Admiralty anchor lying on its side, or a stone anchor (kind 'stone'). */
-export function anchor(b, x, y, z, ry, s = 1, kind = 'iron', tilt = 0.25) {
+/** Admiralty anchor lying on its side, or a stone anchor (kind 'stone'). crust: [shank and ring, stock and flukes] colours
+ *  for an iron anchor long on the seabed, grown over and dusted with sand (null: bare rusty iron). */
+export function anchor(b, x, y, z, ry, s = 1, kind = 'iron', tilt = 0.25, crust = null) {
   if (kind === 'stone') {
     b.add(box(), x, y + 0.18 * s, z, { ry, rz: tilt * 0.4, sx: 0.9 * s, sy: 0.32 * s, sz: 0.7 * s, color: '#7d776b', jitter: 0.15 });
     b.add(torus(), x, y + 0.38 * s, z, { ry, rx: Math.PI / 2, sx: 0.26 * s, sy: 0.26 * s, sz: 0.26 * s, color: '#5f5a50' });
     return;
   }
-  const R = '#5a4438', R2 = '#6e5040';
+  const R = crust ? crust[0] : '#5a4438', R2 = crust ? crust[1] : '#6e5040';
   const fx = Math.sin(ry), fz = Math.cos(ry);
   b.add(cyl(6), x, y + 0.2 * s, z, { ry, rx: Math.PI / 2, rz: tilt, order: 'YXZ', sx: 0.16 * s, sy: 2.4 * s, sz: 0.16 * s, color: R });             // shank
   b.add(cyl(6), x + fx * 1.05 * s, y + 0.35 * s, z + fz * 1.05 * s, { ry: ry + Math.PI / 2, rx: Math.PI / 2, rz: 1.2, order: 'YXZ', sx: 0.11 * s, sy: 1.9 * s, sz: 0.11 * s, color: R2 });   // stock
@@ -186,12 +187,12 @@ export function anchor(b, x, y, z, ry, s = 1, kind = 'iron', tilt = 0.25) {
     b.add(cone(4), px + fx * 0.2 * s, y + 0.18 * s + sd * 0.0, pz + fz * 0.2 * s, { ry: ry + sd * 0.4, rx: Math.PI / 2, order: 'YXZ', sx: 0.42 * s, sy: 0.55 * s, sz: 0.12 * s, color: R2 });
   }
 }
-export function chain(b, x0, y0, z0, x1, y1, z1, link = 0.24) {
+export function chain(b, x0, y0, z0, x1, y1, z1, link = 0.24, color = '#4a3c35') {
   const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0), n = Math.max(1, Math.floor(L / link));
   const ry = Math.atan2(x1 - x0, z1 - z0), rx = Math.atan2(Math.hypot(x1 - x0, z1 - z0), y1 - y0);
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
-    b.add(torusLo(), x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, { ry, rx, rz: (i % 2) * Math.PI / 2, order: 'YXZ', sx: link * 0.75, sy: link, sz: link * 0.75, color: '#4a3c35', jitter: 0.12 });
+    b.add(torusLo(), x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, { ry, rx, rz: (i % 2) * Math.PI / 2, order: 'YXZ', sx: link * 0.75, sy: link, sz: link * 0.75, color, jitter: 0.12 });
   }
 }
 /** Coral clump: a few blobs and branches in reef colours. */
