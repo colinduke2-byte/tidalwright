@@ -71,5 +71,23 @@ if (want.includes('bow')) {   // the boat under way at 4.5 m/s with a pod riding
     await h.shot(`bow-${tag}-${String(k).padStart(2, '0')}`);
   }
 }
+// Under water: a diver (the player) placed each frame beside the boat, looking at her hull with the animals passing it.
+const DIVER_AT = `(T, side, ahead, y, look) => { const bp = T.boat.position, h = T.boat.heading, fx = Math.sin(h), fz = Math.cos(h), x = bp.x + fx * ahead + fz * side, z = bp.z + fz * ahead - fx * side;
+  T.player.setMode('dive', { x, z, y }); const tx = bp.x + fx * look - x, tz = bp.z + fz * look - z; T.cam.reset(Math.atan2(tx, tz), 0.05); T.cam.settle(); }`;
+if (want.includes('whale-under')) {   // as whale-boat: the diver 12 m off her side, 4 m down, the whale passing between
+  await h.seed(100); await anchorAt(-200, 600, 24);
+  await set(() => { __tw.encounters.force('whale'); __tw.advance(0.5); });
+  await set(new Function('return ' + ONLINE('humpback', 8, 45))());
+  await frames('whale-under', 14, 2.5, new Function('return () => { const T = __tw; const B = __avm.bodies(400).find((b) => /humpback/.test(b.name) && b.L > 8); const bp = T.boat.position, h = T.boat.heading;'
+    + ' const side = B ? Math.sign((B.cx - bp.x) * Math.cos(h) - (B.cz - bp.z) * Math.sin(h)) || 1 : 1; (' + DIVER_AT + ')(T, -side * 12, 0, -4, 0); }')());
+}
+if (want.includes('bow-under')) {   // as bow: the diver kept 14 m ahead and 6 m off her bow, 2.5 m down, looking at her stem
+  await h.seed(105); await anchorAt(-200, 600, 24);
+  await set(() => { const T = __tw; T.boat.setAnchor(false); T.advance(0.5); T.encounters.force('dolphins'); });
+  for (let k = 0; k < 10; k++) {
+    await set(new Function('return () => { const T = __tw; for (let i = 0; i < 45; i++) { T.boat.speed = 4.5; (' + DIVER_AT + ')(T, 6, 14, -2.5, 4); T.advance(1 / 30); } }')());
+    await h.shot(`bow-under-${tag}-${String(k).padStart(2, '0')}`);
+  }
+}
 console.log('shots saved to', OUT, ' console errors:', h.errors.length ? h.errors.slice(0, 5) : 'none');
 await h.close();

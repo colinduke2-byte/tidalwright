@@ -30,14 +30,14 @@ console.log(r.n > 0 && r.worst < 0.02 ? `OK: ${r.n} hits, all within ${(r.worst 
 // critters.js bottom animals (spearNear): each hit must be where an animal of the critter meshes is drawn
 const c = await h.page.evaluate(() => {
   const T = __tw, W = T.world, v = new (T.camera.position.constructor)(), M = new T.camera.matrix.constructor();
-  const meshes = []; T.scene.traverse((o) => { if (o.isInstancedMesh && /^critter-gen-/.test(o.name)) meshes.push(o); });
+  const meshes = [], findMeshes = () => { meshes.length = 0; T.scene.traverse((o) => { if (o.isInstancedMesh && /^critter-gen-/.test(o.name)) meshes.push(o); }); };   // (a species' mesh is made when it is first drawn)
   let n = 0, worst = 0, displaced = 0, maxOff = 0, undrawn = 0;
   const spots = [[W.reef.x, W.reef.z]]; for (let a = 0; a < 6.28; a += 0.9) for (const r of [60, 140, 260]) spots.push([W.reef.x + Math.cos(a) * r, W.reef.z + Math.sin(a) * r]);
   for (const [x, z] of spots) {
     const g = W.groundAt(x, z); if (g > -3) continue;
     T.player.breath = 1; T.player.setMode('dive', { x, z, y: g + 2, facing: 0 }); T.advance(2);
     for (let f = 0; f < 30; f++) {
-      T.advance(1 / 30); if (f % 6) continue;
+      T.advance(1 / 30); if (f % 6) continue; findMeshes();
       for (const hit of T.critters.spearNear(x, g, z, 40)) {
         if (!hit.drawn) { undrawn++; continue; }   // not drawn this frame (out of view or past the draw cap): nothing to compare with
         const y0 = hit.y - hit.length * 0.15; let best = 1e9, bestOff = 0;
