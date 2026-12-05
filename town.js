@@ -550,6 +550,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const s = L.spots[F.d.stops[F.si]] ?? L.spots.head; F.x = s.x + (F.seed % 3 - 1) * 1.2; F.z = s.z + ((F.seed >> 1) % 3 - 1) * 1.2; F.y = world.groundAt(F.x, F.z);
       F.path.length = 0; F.inside = false; F.st = 'out'; F.hold = false; F.lead = 0.6;
       if (lurking(F, h)) { const t = L.spots.tavern; if (t) { F.x = t.x + (F.seed % 3 - 1) * 1.4; F.z = t.z + ((F.seed >> 1) % 3 - 1) * 1.4; F.y = world.groundAt(F.x, F.z); } }
+      if (!F.inside && !wantIn(F, h) && built) { const c = clearOfProps(F); F.x = c.x; F.z = c.z; F.y = world.groundAt(F.x, F.z); }
       else if (wantIn(F, h)) { F.st = 'in'; F.inside = true; enterAt(F); }   // already in for the night when the town builds
       if (!F.it) { F.it = { id: 'folk-' + F.d.id, x: F.x, z: F.z, r: 2.2, label: `E talk to ${F.d.name}`, enabled: () => F.on && !F.inside && !!built, use: () => talk(F) }; state.addInteractable(F.it); }
     }
@@ -566,7 +567,29 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     F.path.length = 0;
     const a = nearestStreet(F.x, F.z), b = nearestStreet(s.x, s.z), st = a <= b ? 1 : -1;
     for (let i = a; i !== b + st; i += st) F.path.push(L.street[i]);
-    F.path.push(s);
+    F.path.push(s.tight ? s : clearOfProps(s));
+  }
+  // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
+  function clearOfProps(s) {
+    let x = s.x, z = s.z;
+    for (let k = 0; k < 3; k++) for (const o of built.obstacles) {
+      if (o.r < 0.2) continue;
+      const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5;
+      if (d < rr) { const m = d > 1e-4 ? 1 / d : 0; x = o.x + (m ? dx * m : 1) * rr; z = o.z + (m ? dz * m : 0) * rr; }
+    }
+    return { ...s, x, z };
+  }
+  // walkers slide round props and each other like the player does (the street polyline cuts across the slip, the tavern tables, lamp posts)
+  function slideFolk(F) {
+    for (const o of built.obstacles) {
+      const dx = F.x - o.x, dz = F.z - o.z, rr = o.r + 0.3;
+      if (dx * dx + dz * dz < rr * rr && dx * dx + dz * dz > 1e-8) { const d = Math.sqrt(dx * dx + dz * dz); F.x = o.x + dx / d * rr; F.z = o.z + dz / d * rr; }
+    }
+    for (const G of folk) {
+      if (G === F || !G.on || G.inside) continue;
+      const dx = F.x - G.x, dz = F.z - G.z, d2 = dx * dx + dz * dz;
+      if (d2 < 0.55 * 0.55 && d2 > 1e-8) { const d = Math.sqrt(d2), k = (0.55 - d) * 0.5; F.x += dx / d * k; F.z += dz / d * k; }
+    }
   }
   // a walk to a house door: along the street to the step, straight at the door, one stride through it (the wall hides them as they go in)
   function routeDoor(F, D) {
@@ -635,7 +658,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const blocked = near && F.blockT < 3;
         const sp = blocked ? 0 : 1.25 + (F.seed % 3) * 0.12;
         if (d < (p.tight ? 0.1 : 0.6)) F.path.shift();
-        else { F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); }
+        else { F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F); }
         F.S.speed += (sp - F.S.speed) * Math.min(1, dt * 6);
         // the door opens as they come up to it (or go out of it)
         if ((F.st === 'toDoor' || F.st === 'leaving') && (F.x - HD.x) ** 2 + (F.z - HD.z) ** 2 < 3.4 * 3.4) HD.want = true;
