@@ -16,7 +16,7 @@ function segDist(p1x, p1y, p1z, q1x, q1y, q1z, p2x, p2y, p2z, q2x, q2y, q2z) {
   else { const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a * e - b * b; s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e; if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } }
   return hyp(rx + d1x * s - d2x * t, ry + d1y * s - d2y * t, rz + d1z * s - d2z * t);
 }
-function scene(name, { boat, world, ocean, kinds, script, frames = 900, camera = [0, -4, 0], diver = false }) {
+function scene(name, { boat, world, ocean, kinds, script, frames = 900, camera = [0, -4, 0], diver = false, follow = false }) {
   const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); cam.position.set(...camera);
   const player = { mode: diver ? 'dive' : 'helm', position: new THREE.Vector3(...camera) }, yard = { shown: { tier: 3 } };
   const meshes = [];
@@ -28,7 +28,7 @@ function scene(name, { boat, world, ocean, kinds, script, frames = 900, camera =
   const dt = 1 / 60;
   let t = 0;
   for (let f = 0; f < frames; f++) {
-    t += dt; script(t, dt, meshes);
+    t += dt; script(t, dt, meshes); if (follow) cam.position.set(boat.position.x, 1, boat.position.z - 6);   // (the camera with the boat, as at the helm)
     for (const { m, k } of meshes) { for (let i = 0; i < k.A.length; i++) { const a = k.A[i]; _q.setFromEuler(_e.set(a.pitch || 0, a.yaw, 0, 'YXZ')); _m.compose(_p.set(a.x, a.y, a.z), _q, _s); m.setMatrixAt(i, _m); } m.instanceMatrix.needsUpdate = true; }
     const raws = meshes.map(({ m }) => Float32Array.from(m.instanceMatrix.array));
     av.update(dt, t);
@@ -49,7 +49,7 @@ function scene(name, { boat, world, ocean, kinds, script, frames = 900, camera =
     const all = [];
     meshes.forEach(({ m, k }, mi) => { for (let i = 0; i < k.A.length; i++) { const o = i * 16, R = caps(raws[mi], o, k.L), D = caps(m.instanceMatrix.array, o, k.L); all.push({ R, D }); const pr = pens(R), pd = pens(D);
       for (const key of ['hull', 'chain', 'bed', 'surf']) worst[key] = Math.max(worst[key], pd[key] - Math.max(pr[key], 0));
-      if (pr.hull > 0.05) inside.raw++; if (pd.hull > 0.05) { inside.drawn++; if (process.env.DBGH) console.log('H', f, k.name, i, pr.hull.toFixed(2), pd.hull.toFixed(2), JSON.stringify(av.stats)); } } });
+      if (pr.hull > 0.05) inside.raw++; if (pd.hull > 0.05) { inside.drawn++; if (process.env.DBGH) console.log('H', f, k.name, i, pr.hull.toFixed(2), pd.hull.toFixed(2), JSON.stringify(av.stats), JSON.stringify(av.peek(/dolphin/).filter((q) => q.i === i).map((q) => q.off.map((v) => +v.toFixed(2)))), [D.ax, D.ay, D.az, D.bx, D.by, D.bz].map((v) => +(v).toFixed(2)).join(','), boat.position.z.toFixed(2)); } } });
     for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
       const A = all[a], B = all[b]; if (Math.abs(A.D.ax - B.D.ax) > 30 || Math.abs(A.D.az - B.D.az) > 30) continue;
       const pd = A.D.r + B.D.r - segDist(A.D.ax, A.D.ay, A.D.az, A.D.bx, A.D.by, A.D.bz, B.D.ax, B.D.ay, B.D.az, B.D.bx, B.D.by, B.D.bz);
@@ -68,7 +68,7 @@ let pass = true;
 { const boat = { position: new THREE.Vector3(0, 0, -60), heading: 0, anchored: false, speed: 5, hullShape: { c: 1.3, a: 6.5, b: 2.2 } };
   const kinds = [{ name: 'sealife-dolphin', L: 2.4, A: [-0.4, 0.3, 1.1, -1.5].map((x, i) => ({ x, y: -0.9 - (i % 2) * 0.5, z: -20 + i * 9, yaw: 1.4, sp: 0.4 })) },
     { name: 'sealife-sealion', L: 2.0, A: [{ x: 0.2, y: -0.6, z: 18, yaw: -1.7, sp: 0.3 }] }, { name: 'sealife-humpback', L: 12.5, A: [{ x: 1.0, y: -4, z: 40, yaw: 1.57, sp: 0.6 }] }];
-  const r = scene('boat sails at animals', { boat, world: flat, ocean: calm, kinds, frames: 1400, camera: [0, 1, 0], script: (t, dt) => { boat.position.z += 5 * dt; for (const k of kinds) for (const a of k.A) { a.x += Math.sin(a.yaw) * a.sp * dt; a.z += Math.cos(a.yaw) * a.sp * dt; } } });
+  const r = scene('boat sails at animals', { boat, world: flat, ocean: calm, kinds, frames: 1400, camera: [0, 1, 0], follow: true, script: (t, dt) => { boat.position.z += 5 * dt; for (const k of kinds) for (const a of k.A) { a.x += Math.sin(a.yaw) * a.sp * dt; a.z += Math.cos(a.yaw) * a.sp * dt; } } });
   pass &&= r.ok && r.inside.drawn <= r.inside.raw * 0.1; }
 // 2. a whale crossing close past an anchored boat over a floor that rises steeply on her far side
 { const boat = { position: new THREE.Vector3(0, 0, 0), heading: 0.3, anchored: true, anchorPoint: { x: 6, z: 22, depth: 9 }, speed: 0, hullShape: { c: 2.0, a: 7.5, b: 2.4 } };
@@ -94,5 +94,11 @@ let pass = true;
   const kinds = [{ name: 'sealife-humpback', L: 12.5, A: [W] }, { name: 'sealife-pilotfish', L: 0.5, A: rel.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })) }];
   const r = scene('pilot fish on a whale', { boat, world: flat, ocean: calm, kinds, frames: 4000, camera: [0, -2, 0], script: (t, dt) => { W.z += W.sp * dt; kinds[1].A.forEach((a, i) => { const q = rel[i]; a.x = W.x + q.s * (12.5 * 0.11 + 0.2); a.y = W.y + q.up; a.z = W.z + q.along; a.yaw = 0; }); } });
   pass &&= r.ok; }
+// 6. a packed pod whose script has it riding inside the bow of the boat under way (the life system's bow riders)
+{ const boat = { position: new THREE.Vector3(0, 0, 0), heading: 0, anchored: false, speed: 4.5, hullShape: { c: 2.0, a: 7.5, b: 2.4 } };
+  const rel = [[0, 6.5], [-1.2, 7.5], [1.2, 7.5], [-0.6, 9.2], [0.7, 9.0], [0, 4.5]];
+  const kinds = [{ name: 'sealife-dolphin', L: 2.4, A: rel.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })) }];
+  const r = scene('pod riding in her bow', { boat, world: flat, ocean: swell, kinds, frames: 1500, camera: [0, 1, -6], follow: true, script: (t, dt) => { boat.position.z += 4.5 * dt; kinds[0].A.forEach((a, i) => { const q = rel[i]; a.x = q[0] + 0.5 * Math.sin(t * 0.7 + i); a.z = boat.position.z + q[1] + 0.8 * Math.sin(t * 0.5 + i * 2); a.y = -1.2 + 0.9 * Math.max(0, Math.sin(t * 1.5 + i * 1.3)); a.yaw = 0; }); } });
+  pass &&= r.ok; console.log(`  (pod riding in her bow: ${r.inside.drawn} drawn animal-frames inside the hull, ${r.inside.raw} in the script)`); }
 console.log(pass ? 'ALL PASS' : 'FAIL');
 process.exitCode = pass ? 0 : 1;
