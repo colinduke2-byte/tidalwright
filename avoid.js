@@ -68,7 +68,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     const k = i * 12; out[0] = r.st[k]; out[1] = r.st[k + 1]; out[2] = r.st[k + 2]; return out[0] !== 0 || out[1] !== 0 || out[2] !== 0;
   };
   let uidN = 0;
-  let list = [], listT = -1e9, simT = 0, lastDt = 1 / 60, kids = -1;
+  let list = [], listT = -1e9, simT = 0, lastDt = 1 / 60, kids = -1, crest = 4;
   const ground = (x, z) => { const g = world.groundAt(x, z); return Number.isFinite(g) ? g : -40; };
   const cp = camera.position;
 
@@ -313,10 +313,25 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     return r - hd;
   };
   const chainPen = (q, r) => segs(q.ax, q.ay, q.az, q.bx, q.by, q.bz, hull.x + hull.fx * hull.bow, 0, hull.z + hull.fz * hull.bow, chain.bx, chain.by, chain.bz) * -1 + r + 0.06;
-  const bedPen = (q, r, ns) => { let p = -1e9; for (let s = 0; s <= ns; s++) { const u = s / ns; p = Math.max(p, ground(q.ax + (q.bx - q.ax) * u, q.az + (q.bz - q.az) * u) - (q.ay + (q.by - q.ay) * u - r)); } return p; };
+  // The floor and the sea surface along a capsule depend only on where it is across the ground (x, z), so the samples are kept
+  // for the script's pose (RQ) and for the last other pose: a lift or a drop (only y changed) and the check after it reuse them.
+  const SMP = () => ({ ax: NaN, az: NaN, bx: NaN, bz: NaN, ns: -1, t: NaN, v: new Float64Array(9) });
+  const gRaw = SMP(), gOth = SMP(), hRaw = SMP(), hOth = SMP();
+  const samples = (q, ns, raw, oth, fn, t) => {
+    let c = q === RQ ? raw : null;
+    if (!c) c = raw.ax === q.ax && raw.az === q.az && raw.bx === q.bx && raw.bz === q.bz && raw.ns === ns && raw.t === t ? raw : oth;
+    if (c.ax !== q.ax || c.az !== q.az || c.bx !== q.bx || c.bz !== q.bz || c.ns !== ns || c.t !== t) {
+      c.ax = q.ax; c.az = q.az; c.bx = q.bx; c.bz = q.bz; c.ns = ns; c.t = t;
+      for (let s = 0; s <= ns; s++) { const u = s / ns; c.v[s] = fn(q.ax + (q.bx - q.ax) * u, q.az + (q.bz - q.az) * u); }
+    }
+    return c.v;
+  };
+  const seaAt = (x, z) => ocean.heightAt(x, z, simT);
+  const bedPen = (q, r, ns) => { const G = samples(q, ns, gRaw, gOth, ground, 0); let p = -1e9; for (let s = 0; s <= ns; s++) p = Math.max(p, G[s] - (q.ay + (q.by - q.ay) * s / ns - r)); return p; };
   const surfPen = (q, r, ns) => {
-    if (Math.max(q.ay, q.by) + r < -4) return -9;
-    let up = -9; for (let s = 0; s <= ns; s++) { const u = s / ns, x = q.ax + (q.bx - q.ax) * u, y = q.ay + (q.by - q.ay) * u, z = q.az + (q.bz - q.az) * u, h = ocean.heightAt(x, z, simT); if (y < h - 0.3 * r) up = Math.max(up, y + r - h); }
+    if (Math.max(q.ay, q.by) + r <= -crest) return -9;   // below the lowest a crest can reach: cannot touch the surface (only positive values matter)
+    const H = samples(q, ns, hRaw, hOth, seaAt, simT);
+    let up = -9; for (let s = 0; s <= ns; s++) { const y = q.ay + (q.by - q.ay) * s / ns, h = H[s]; if (y < h - 0.3 * r) up = Math.max(up, y + r - h); }
     return up;
   };
   // near animals as they are drawn now (those already steered this frame with their new offset), and their script-to-script overlap
@@ -487,6 +502,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   function update(dt, t) {
     if (!api.enabled || !(dt > 0)) return;
     const t0 = performance.now(); simT = t; dt = Math.min(dt, 0.1); lastDt = dt;
+    { const c = typeof ocean.crestMax === 'function' ? ocean.crestMax() : 4; crest = Number.isFinite(c) ? Math.max(0, c) : 4; }   // no wave crest is higher than this (m)
     refresh(t); obstacles();
     nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0;
     shown = 0; pushed = 0; frameN++; safeN = safeFix = safeScale = 0;

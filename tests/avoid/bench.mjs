@@ -38,7 +38,7 @@ function script() {   // what the animal systems do each frame: write instance m
     m.instanceMatrix.needsUpdate = true;
   }
 }
-const avoid = createAvoid({ scene, camera, world, ocean: { heightAt: (x, z, t) => 0.4 * Math.sin(x * 0.3 + t) }, boat, player, yard });
+const avoid = createAvoid({ scene, camera, world, ocean: { heightAt: (x, z, t) => 0.4 * Math.sin(x * 0.3 + t), crestMax: () => 0.4 }, boat, player, yard });
 let t = 0; const cpu = [], wall = [];
 for (let f = 0; f < FRAMES + 120; f++) {
   script(); t += dt; boat.position.x += 0.0; 
