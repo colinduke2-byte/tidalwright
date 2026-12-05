@@ -25,8 +25,8 @@ export function* build(I, ctx) {
   const { sc, rng, obstacles } = K;
   const sw = yield* S.swashMesh(K.lines, H, { skip: nearDock, pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
-  yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: keep, rocks: 0.7, rockBias: 0.1, rockSize: 1.0, wrack: 1, pools: 1, coconuts: 0.5,
-    rockCols: ['#9a948a', '#8a8f99', '#a89c8a', '#7f8589'], shellCols: ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff'], grass: 'dunegrass', grassH: 1.3, grassK: 0.8, seed: 1 });
+  yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: keep, rocks: 0.7, rockBias: 0.1, wrack: 1, pools: 1, coconuts: 0.5,
+    rockKit: ['coralA', 'coralB', 'coralA'], rockSize: 0.75, rockCols: ['#fffaf0', '#f2ebdd', '#e8dfcf', '#f7efe4'], shellCols: ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff'], grass: 'dunegrass', grassH: 1.3, grassK: 0.8, seed: 1 });
   yield 'shore';
   // the upper beach and the grass: driftwood, more dune grass, ferns and flowers in the shade of the palms
   const box = { x0: -75, x1: 75, z0: -75, z1: 75 };

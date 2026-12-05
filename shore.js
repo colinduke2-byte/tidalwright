@@ -15,6 +15,7 @@ import { shadowNear } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint } from './veg-kit.js';
+import { rockDefs } from './rock-kit.js';
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
 export const night = () => SHARED.night.value;
@@ -422,6 +423,7 @@ for (const k of ['shrubA', 'shrubB', 'gorse', 'heath', 'saltbush']) KIND_OF[k] =
 for (const k of ['grass', 'dunegrass', 'tussock', 'reeds', 'fern', 'flowers', 'undergrowthA', 'undergrowthB']) KIND_OF[k] = 'cover';
 for (const k of ['rockA', 'rockB', 'rockC', 'slab']) KIND_OF[k] = 'rock';
 for (const k of ['driftwood']) KIND_OF[k] = 'log';
+for (const [k, make] of Object.entries(rockDefs())) { libAdd(k, make, 'rock'); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
@@ -688,6 +690,7 @@ function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
 /**
  * Typical beach and rocky-shore dressing along coast lines. Adds to a Scatter; returns colliders.
  * o: { rng, H, palette: { rock: [colours], shell: [colours] }, wrack: 0..1, rocks: 0..1, pools: 0..1, grass: 'dunegrass',
+ *      rockKit (prop keys for the rocks, default rockA, rockB, rockC; rock-kit.js ROCK_KITS.basalt etc.), rockCols (instance colours), rockSize,
  *      skip(x, z), obstacles (array to push {x, z, r}), anchors (object: tidePools, perches) }
  * Rocks, driftwood and grass are placed with Scatter.addOn: sunk by their footprint, rocks tilted to the slope.
  */
@@ -695,7 +698,7 @@ export function* dressShore(sc, lines, o) {
   const pace = o.pace ?? sc.pace ?? NOPACE, pts = coastPoints(lines, o.H, 2.2);
   const { rng, H } = o, n = [0, 0], obs = o.obstacles, rockCols = (o.rockCols ?? ['#9a958e', '#8a8680', '#a8a196', '#7d7a76']).map(C);
   const shellCols = (o.shellCols ?? ['#fff0e0', '#ffc9b0', '#f7a8c0', '#ffd9a0', '#e6d8ff']).map(C);
-  const wood = C('#ffffff'), tmp = new THREE.Color(), kinds = ['rockA', 'rockB', 'rockC'];
+  const wood = C('#ffffff'), tmp = new THREE.Color(), kinds = o.rockKit ?? ['rockA', 'rockB', 'rockC'];
   const pools = o.anchors ? (o.anchors.tidePools ??= []) : [];
   const rockiness = (x, z) => sm(-0.15, 0.35, N(x * 0.018 + (o.seed ?? 0), z * 0.018) + (o.rockBias ?? 0));
   for (let pi = 0; pi < pts.length; pi += 4) {
