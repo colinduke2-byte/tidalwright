@@ -284,7 +284,13 @@ export function applyWaterTint(mat, onShader, key = '') {
           float up = clamp(vTwNormal.y, 0.0, 1.0);
           float caus = twCaustic(vTwWorld.xz, uTime) * up * exp(-depth / 9.0);
           gl_FragColor.rgb += uCaustic * caus * 0.55;
-          float d = 1.0 - exp(-depth / (11.0 * uTwClarity));
+          // The water the light really crosses: down to here from the surface along the bent sunbeam, and back up along the
+          // bent line of sight. Light bends toward the vertical as it enters, so each leg is at most about 1.5 times the depth
+          // (Snell, water 1.33); straight down with the sun overhead it is the depth itself (the old tuning).
+          vec3 twUpV = normalize(cameraPosition - vTwWorld);
+          float twCv = sqrt(1.0 - (1.0 - twUpV.y * twUpV.y) * 0.5625), twCs = sqrt(1.0 - (1.0 - uSkySun.y * uSkySun.y) * 0.5625);
+          float twPath = depth * 0.5 * (1.0 / twCv + 1.0 / twCs);
+          float d = 1.0 - exp(-twPath / (11.0 * uTwClarity));
           // Drop-off veil: looking out over a step in the seabed at a low angle, the bottom near the step fades into the
           // water colour of the deep side, so the bright rim and the deep floor behind it do not meet in a line.
           float twVeil = 0.0, twDepthC = depth;

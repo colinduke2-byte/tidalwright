@@ -703,13 +703,16 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
     const I = ISL.cliffs, bay = Math.atan2(-I.x, -I.z), c = mG(bay, I.x, I.z, 100, 1500, (h) => h < -15) || { x: I.x + Math.sin(bay) * 550, z: I.z + Math.cos(bay) * 550 };
     defs.push(propSite('anchors', 'Anchor field', 'wreck', { x: c.x, z: c.z, gy: G(c.x, c.z) }, 30, 22, (b2) => {
       const rng = mulberry(606); const spots = [];
+      // (lost a century ago: the iron is grown over and dusted with sand, so from the boat the field hardly shows through the
+      //  water; it was near-black rust, and 15 m down it read from the helm as dark arrows and a dotted line on the sea)
+      const CRUST = ['#8c8a72', '#99967c'], CHAIN = '#86846f';
       for (let k = 0; k < 11; k++) {
         const a = rng() * TAU, r = 3 + rng() * 22, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, gy = G(x, z);
-        P.anchor(b2, x, gy - 0.12, z, rng() * TAU, 0.8 + rng() * 0.9, k % 4 === 3 ? 'stone' : 'iron', (rng() - 0.5) * 0.6);
+        P.anchor(b2, x, gy - 0.12, z, rng() * TAU, 0.8 + rng() * 0.9, k % 4 === 3 ? 'stone' : 'iron', (rng() - 0.5) * 0.6, CRUST);
         if (rng() < 0.5) P.coral(b2, x + 0.6, gy - 0.1, z, 0.5, rng);
         spots.push({ x, z, gy });
       }
-      for (let k = 0; k + 1 < spots.length; k += 3) P.chain(b2, spots[k].x, spots[k].gy + 0.12, spots[k].z, mix(spots[k].x, spots[k + 1].x, 0.6), mix(spots[k].gy, spots[k + 1].gy, 0.6) + 0.12, mix(spots[k].z, spots[k + 1].z, 0.6), 0.5);
+      for (let k = 0; k + 1 < spots.length; k += 3) P.chain(b2, spots[k].x, spots[k].gy + 0.12, spots[k].z, mix(spots[k].x, spots[k + 1].x, 0.6), mix(spots[k].gy, spots[k + 1].gy, 0.6) + 0.12, mix(spots[k].z, spots[k + 1].z, 0.6), 0.5, CHAIN);
       for (let k = 0; k < 5; k++) { const a = rng() * TAU, r = rng() * 20, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; P.amphora(b2, x, G(x, z) - 0.1, z, rng() * 6, true, 0.8, '#94603f'); }
       const am = { x: c.x + 4, z: c.z - 6 }, amY = G(am.x, am.z), cn = { x: c.x - 7, z: c.z + 3 }, cnY = G(cn.x, cn.z);
       return { pickups: [

@@ -111,6 +111,7 @@ const suite = (name, file, need, extra = {}) => add({ name, cmd: hooked(file, ..
   judge: (o) => generic(o, { need, key: extra.key }) });
 suite('water horizon', 'tests/water/horizon.mjs', [/horizon: all scenes pass/, /no console errors/]);
 suite('water seam', 'tests/water/seam.mjs', [/seam: all checks pass/, /no console errors/]);
+suite('water seabed lines', 'tests/water/seabed-lines.mjs', [/ALL PASS/, /no console errors/]);
 // star tests: stars.mjs's header suggests TW_KEEP_PAGE=1, but starnav passes through the plain hook (index.html) so none is set
 suite('stars', 'tests/stars/stars.mjs', [/ALL PASSED/]);
 suite('star navigation', 'tests/stars/starnav.mjs', [/starnav: ALL PASSED/]);
