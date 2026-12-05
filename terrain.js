@@ -490,14 +490,14 @@ function patchWetSand(material) {
           float twLand = 1.0 - smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);        // not on grass
           twWetK = twWetAt(vTwWorld.y) * twLand * uWet.z * smoothstep(-0.12, 0.04, vTwWorld.y);
           float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          vec3 twDamp = mix(vec3(twLum), diffuseColor.rgb, 1.25) * vec3(0.52, 0.48, 0.45);
+          vec3 twDamp = mix(vec3(twLum), diffuseColor.rgb, 0.8) * vec3(0.40, 0.42, 0.46);   // darker and cooler than dry sand, not more orange
           diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
         }`)
       .replace('#include <opaque_fragment>', `
         if (twWetK > 0.01) {
           vec3 twV = normalize(cameraPosition - vTwWorld), twN = normalize(vTwNormal), twR = reflect(-normalize(uWetSun), twN);
-          float twSpec = pow(max(dot(twR, twV), 0.0), 26.0) * 0.5 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.16;
-          outgoingLight += vec3(1.0, 0.96, 0.88) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
+          float twSpec = pow(max(dot(twR, twV), 0.0), 22.0) * 0.7 + pow(1.0 - max(dot(twN, twV), 0.0), 4.0) * 0.26;
+          outgoingLight += vec3(0.9, 0.96, 1.0) * twSpec * twWetK * (1.0 - 0.8 * uWetNight);
         }
         #include <opaque_fragment>`);
   };
