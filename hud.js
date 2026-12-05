@@ -159,7 +159,21 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   starBtn.addEventListener('click', () => { const n = starNav(); if (n && !state.paused && !uiOpen()) n.press(); });
   let hidden = false, applied = false, noteT = 0, quiet = null;
   const say = (html) => { note.innerHTML = html; note.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), 2600); };
+  // centred notices (message, fishing spot, place and wreck toasts, hints) each had their own fixed top, so two at once printed
+  // over each other: stack the ones that are showing, under the compass and tide line, in this order (wide windows only)
+  const CENTRE = ['.msg', '.inv-note', '.poi-toast', '.geo-toast', '.wk-toast', '.lm-toast', '.ru-toast', '.lh-toast', '.bw-toast', '.twev', '.twc-hint', '.twb-toast', '.rp-toasts'];
+  function stackCentre() {
+    if (narrow || typeof getComputedStyle !== 'function') return;
+    let y = 132;
+    for (const sel of CENTRE) {
+      const e = document.querySelector('body > ' + sel); if (!e) continue;
+      if (parseFloat(getComputedStyle(e).opacity) < 0.05 || !e.offsetHeight) continue;
+      if (e.style.top !== y + 'px') e.style.top = y + 'px';
+      y += e.offsetHeight + 8;
+    }
+  }
   function apply() {
+    stackCentre();
     const want = hidden && !state.paused && !uiOpen();   // a menu needs its own display: show everything while one is open
     if (want !== applied) { applied = want; document.body.classList.toggle('tw-nohud', want); }
     // the sounder matters at the helm, or while it has fish to report
