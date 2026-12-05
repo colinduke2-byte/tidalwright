@@ -89,7 +89,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
         uRain: ou.uRain,                                                                // rain rings from below
         uFog: U.uFog, uUw: U.uUw, uSun: U.uSun, uSky: U.uSky, uGlare: U.uGlare, uDay: U.uDay, uCamDepth: U.uCamDepth },
-      vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
+      vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: true, fog: false,
       fragmentShader: /* glsl */`
         #define NW ${NW}
         uniform vec4 uWaveA[NW]; uniform vec2 uWaveB[NW]; uniform float uT;
@@ -121,21 +121,31 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           sky *= 0.84 + 0.3 * dvNoise(p * 0.9 + rip * 9.0 + uT * 0.25);       // the sky breaks up in the ripples
           float sd = max(dot(normalize(T), uSun), 0.0);
           sky += uGlare * (smoothstep(0.984, 0.994, sd) * 0.9 + pow(sd, 48.0) * 0.4 + pow(sd, 8.0) * 0.1) * uDay;
-          // outside it: the surface is a mirror of the dim water below, with moving light where the swell tilts
+          // sunlight is lost on the way down to the lens
+          sky *= mix(vec3(1.0), exp(-uCamDepth * vec3(0.03, 0.012, 0.007)), 0.85);
+          // outside it: the surface is a mirror of the water below (the colour of the water seen along the reflected ray, so
+          // at a grazing angle it is the water's own level colour, the same the seabed fades into: no seam where they meet),
+          // with moving light where the swell tilts, which flattens out toward the grazing distance
           float tilt = dot(N.xz, normalize(uSun.xz + vec2(0.001)));
-          vec3 mir = mix(uFog[1], uFog[2], 0.35) + uFog[0] * (smoothstep(0.02, 0.07, tilt) * 0.2 + smoothstep(0.12, 0.16, tilt) * 0.16);
+          vec3 R = reflect(I, N);
+          vec3 mir = uwFog(R.y * 0.55) + uFog[0] * (smoothstep(0.02, 0.07, tilt) * 0.2 + smoothstep(0.12, 0.16, tilt) * 0.16) * smoothstep(0.03, 0.3, I.y);
           vec3 col = mix(mir, sky, win);
           col += uFog[0] * 0.5 * smoothstep(0.56, 0.645, c) * (1.0 - smoothstep(0.66, 0.76, c));   // the bright rim of the window
           col += (uFog[0] * 0.55 + vec3(0.12)) * (rain.w * 0.9 + rain.z * 0.22) * (0.35 + 0.65 * uDay);   // the drops: a bright dimple where each one lands, light on its rings
           float alpha = mix(0.94, 0.8, win);
-          // sunlight is lost on the way down to the lens, and the surface itself fades into the water with distance
-          col *= mix(vec3(1.0), exp(-uCamDepth * vec3(0.03, 0.012, 0.007)), 0.85);
-          float fogK = 1.0 - exp(-dist * uUw.y * 0.62);
+          // the surface itself fades into the water with distance
+          // (and is all water well before the grid's far edge, about 700 m out, so the edge itself never shows)
+          float fogK = max(1.0 - exp(-dist * uUw.y * 0.62), smoothstep(380.0, 620.0, dist));
           col = mix(col, uwWater(I), fogK);
           gl_FragColor = vec4(col, mix(alpha, 1.0, fogK));
         }`,
     }));
-    underside.frustumCulled = false; underside.renderOrder = 1; underside.visible = false; underside.name = 'tw-dive-surface';
+    // Drawn first of the see-through things (after the water volume and anything opaque) and writing depth: the surface is
+    // the farthest thing up there, so whatever floats in front of it (jellies, bubbles, light shafts, specks, none of which
+    // write depth) is drawn over it afterwards. Drawn after them (it used to be order 1) it painted over every one of them
+    // wherever the surface lay behind, and where its grid ended they showed again: a hard line across the view with jellies
+    // cut in half on it (player report, Day 7 08:00 at 11 m).
+    underside.frustumCulled = false; underside.renderOrder = -50; underside.visible = false; underside.name = 'tw-dive-surface';
     ocean.mesh.add(underside);
   }
 
@@ -215,10 +225,10 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     const u = { uT: U.uT, uFog: U.uFog, uSpotPos: U.uSpotPos, uSpotDir: U.uSpotDir, uSpotCol: U.uSpotCol, uCenter: { value: new THREE.Vector3() },
-      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 } };
+      uScale: { value: 600 }, uK: { value: 0 }, uTop: { value: 0 }, uUw: U.uUw };
     const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir;
+      vertexShader: /* glsl */`attribute float aSeed; uniform float uT, uScale, uK, uTop; uniform vec3 uCenter, uSpotCol; uniform vec4 uSpotPos, uSpotDir, uUw;
         ${FOG_GLSL}
         varying vec3 vC;
         void main() {
@@ -231,7 +241,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           float edge = smoothstep(0.0, 0.14, min(min(e.x, e.z), e.y));
           vec4 mv = viewMatrix * vec4(p, 1.0);
           float dz = -mv.z;
-          float a = uK * edge * smoothstep(0.35, 1.3, dz) * smoothstep(uTop, uTop - 0.8, p.y) * (0.45 + 0.55 * aSeed);
+          float a = uK * edge * smoothstep(0.35, 1.3, dz) * smoothstep(uTop, uTop - 0.8, p.y) * (0.45 + 0.55 * aSeed) * exp(-dz * uUw.y);
           // in the dive light's beam the specks flare
           vec3 d = p - uSpotPos.xyz; float dl = length(d);
           float cone = uSpotPos.w > 0.0 ? smoothstep(uSpotDir.w, uSpotDir.w + (1.0 - uSpotDir.w) * 0.35, dot(d / max(dl, 0.001), uSpotDir.xyz)) * pow(1.0 - clamp(dl / uSpotPos.w, 0.0, 1.0), 2.0) : 0.0;
@@ -254,11 +264,12 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     const geo = new THREE.BufferGeometry();
     const aP = new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage), aD = new THREE.BufferAttribute(data, 2).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', aP); geo.setAttribute('aData', aD); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-    const u = { uScale: { value: 600 }, uFog: U.uFog };
+    const u = { uScale: { value: 600 }, uFog: U.uFog, uUw: U.uUw };
     const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, fog: false,
-      vertexShader: /* glsl */`attribute vec2 aData; uniform float uScale; varying float vA;
-        void main() { vec4 mv = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vA = aData.y * smoothstep(0.5, 1.6, -mv.z);
+      vertexShader: /* glsl */`attribute vec2 aData; uniform float uScale; uniform vec4 uUw; varying float vA;
+        void main() { vec4 mv = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+          vA = aData.y * smoothstep(0.5, 1.6, -mv.z) * exp(-length(mv.xyz) * uUw.y);   // lost in the water with distance like everything else
           gl_PointSize = clamp(aData.x * uScale / max(-mv.z, 0.2), 1.5, 30.0); }`,
       fragmentShader: /* glsl */`${FOG_GLSL} varying float vA;
         void main() {
