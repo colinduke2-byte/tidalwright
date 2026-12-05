@@ -42,6 +42,9 @@ const spotsFor = (place) => h.ev(async (place) => {
     out.push(['helm-approach', 'helm', { x: D.x - 10, z: D.zend - 160, lx: D.x, lz: D.zroot }]);
     out.push(['dock-walk', 'walk', { x: D.x, z: D.zroot - 8, lx: D.x, lz: D.zroot + 30 }]);
     out.push(['beach-walk', 'walk', { x: W.hut.x + 6, z: W.hut.z - 10, lx: W.hut.x, lz: W.hut.z }]);
+    out.push(['camp-walk', 'walk', { x: W.fire.x + 4, z: W.fire.z + 4, lx: W.fire.x, lz: W.fire.z }]);   // the campfire and the drying rack
+    if (W.hammock) { const M = W.hammock; out.push(['hammock-walk', 'walk', { x: M.x + M.uz * 6, z: M.z - M.ux * 6, lx: M.x, lz: M.z }]); }   // side on
+    out.push(['dock-end', 'walk', { x: D.x + 0.4, z: D.zend + 7, lx: D.x + 0.4, lz: D.zend - 10 }]);   // the dock lanterns
     out.push(['distance', 'cam', { bx: 0, bz: -700, cx: 120, cy: 35, cz: -650, tx: 0, ty: 4, tz: 0 }]);
   } else if (place === 'cays') {
     const { lighthouseSite } = await import('/islands/cays.js'), Ls = lighthouseSite(I('cays'));
