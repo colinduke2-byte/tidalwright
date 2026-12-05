@@ -251,10 +251,10 @@ const oldSees = await ev(O, (p) => { const e = __tw.crew.debug.rigs.get(p); retu
 ok('old client draws a guest at a new station standing on deck', oldSees && oldSees.vis && oldSees.seat === 'deck', oldSees);
 const oldTier = await ev(O, () => __tw.yard.shown.tier);
 ok('old client sees the schooner', oldTier === 2, oldTier);
-await ev(O, () => { const m = __tw.crew.debug.my; m.lx = 0.5; m.lz = -1.1; }); await adv(0.4); await press(O, 'KeyE'); await adv(2);
+await ev(O, () => { const m = __tw.crew.debug.my; m.lx = 0.65; m.lz = -1.1; }); await adv(0.4); const oPre = await S(O); await press(O, 'KeyE'); await adv(2); const oPost = await S(O);
 const sh0 = await ev(A, () => __tw.boat.sheet); await hold(O, 'KeyS'); await adv(1); await lift(O, 'KeyS'); await adv(1);
 const sh1 = await ev(A, () => __tw.boat.sheet); a = await S(A);
-ok('old client takes the sails seat and its S eases the host\'s main sheet', a.seats.sails === peerO && sh1 > sh0 + 0.1, { seats: a.seats, sh0, sh1 });
+ok('old client takes the sails seat and its S eases the host\'s main sheet', a.seats.sails === peerO && sh1 > sh0 + 0.1, { seats: a.seats, sh0, sh1, oPre: { mode: oPre.mode, seat: oPre.seat, prompt: oPre.prompt, my: await ev(O, () => [__tw.crew.debug.my.lx, __tw.crew.debug.my.lz]) }, oPost: { mode: oPost.mode, seat: oPost.seat, prompt: oPost.prompt, msg: oPost.msg } });
 console.log('presence size: host', await ev(A, () => __tw.net.stats.maxBytes), 'bytes, guest', await ev(B, () => __tw.net.stats.maxBytes), 'bytes');
 ok('host presence under the 3 KiB budget', (await ev(A, () => __tw.net.stats.maxBytes)) < 3072);
 ok('no console errors', errs.length === 0, errs.slice(0, 6));
