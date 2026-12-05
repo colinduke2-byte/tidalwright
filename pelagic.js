@@ -62,7 +62,7 @@ class Pool {
 // 2 oral arm, 3 tentacle), y how far along the arm or tentacle (0 at the bell, 1 at the tip), z side of a tentacle (-1, 1:
 // the shader turns each tentacle's two edges to face the camera, so it reads as a thin strand from any side), w a phase.
 // Under water it fades into the water with distance exactly like the toon materials (shared.js), colour and all.
-function jellyGeometry() {
+export function jellyGeometry() {
   const pos = [], aj = [], idx = [];
   const v = (x, y, z, part, u = 0, side = 0, ph = 0) => { pos.push(x, y, z); aj.push(part, u, side, ph); return pos.length / 3 - 1; };
   const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d);
@@ -126,7 +126,13 @@ const JELLY_VERT = /* glsl */`
   attribute vec4 aJ;
   uniform float uTime;
   varying vec3 vW, vN, vCol; varying vec2 vJ;
+  #ifdef JELLY_FADE
+    attribute float aFade; varying float vFade;   // per jelly 0..1 (bluewater.js fades its drifting field in and out)
+  #endif
   void main() {
+    #ifdef JELLY_FADE
+      vFade = aFade;
+    #endif
     vec3 p = position; float part = aJ.x, u = aJ.y;
     vec3 ip = instanceMatrix[3].xyz;
     float ph = uTime * 1.5 + ip.x * 0.71 + ip.z * 0.37, c = 0.5 + 0.5 * sin(ph);   // c: 1 = bell fully contracted
@@ -164,7 +170,13 @@ const JELLY_FRAG = /* glsl */`
   uniform float uNight; uniform vec4 uUw; uniform vec3 uFog[3]; uniform vec3 uAbs;
   uniform vec4 uSpotPos, uSpotDir; uniform vec3 uSpotCol;
   varying vec3 vW, vN, vCol; varying vec2 vJ;
+  #ifdef JELLY_FADE
+    varying float vFade;
+  #endif
   void main() {
+    #ifdef JELLY_FADE
+      if (vFade < 0.004) discard;
+    #endif
     float part = vJ.x, u = vJ.y;
     vec3 to = vW - cameraPosition; float dist = length(to); vec3 V = to / max(dist, 1e-4);
     vec3 base = pow(vCol, vec3(1.0 / 2.2));        // instance colours are linear; this shader writes display values like the rest
@@ -193,6 +205,9 @@ const JELLY_FRAG = /* glsl */`
       // under water: sunlight fades with depth, then the jelly fades into the water with distance (the same colour and rate
       // as the toon materials, so it goes the way the seabed behind it goes)
       vec3 att = max(exp(-max(-vW.y, 0.0) * uAbs), vec3(0.012, 0.03, 0.05));
+      #ifdef JELLY_FADE
+        att = mix(att, vec3(0.75, 0.85, 1.0), 0.7);   // the deep's moon jellies: pale bells that catch the light from above, seen far down
+      #endif
       col *= mix(att, vec3(1.0), uNight * 0.6);
       float up = V.y;
       vec3 fogC = up > 0.0 ? mix(uFog[1], uFog[0], smoothstep(0.0, 1.0, up)) : mix(uFog[1], uFog[2], smoothstep(0.0, 1.0, -up));
@@ -200,10 +215,15 @@ const JELLY_FRAG = /* glsl */`
       col = mix(col, fogC, k);
       a *= 1.0 - 0.6 * k.g;
     }
+    #ifdef JELLY_FADE
+      a *= vFade;
+    #endif
     gl_FragColor = vec4(col, a);
   }`;
-function jellyMaterial() {
-  return new THREE.ShaderMaterial({
+// The jellyfish mesh and material are shared with bluewater.js (its moon jellies in the deep). fade: the geometry carries a
+// per-instance aFade (0..1) that scales the jelly's opacity.
+export function jellyMaterial({ fade = false } = {}) {
+  return new THREE.ShaderMaterial({ defines: fade ? { JELLY_FADE: '' } : {},
     uniforms: { uTime: SHARED.time, uNight: SHARED.night, uUw: SHARED.uw, uFog: SHARED.uwFog, uAbs: SHARED.uwAbs,
       uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol },
     vertexShader: JELLY_VERT, fragmentShader: JELLY_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,

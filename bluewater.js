@@ -22,6 +22,7 @@
 // Each mesh is one draw call; nothing is allocated per frame.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
+import { jellyGeometry, jellyMaterial } from './pelagic.js';   // the jellyfish: the same mesh and look as the pelagic ones
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -126,63 +127,39 @@ export function createBlueWater({ scene, camera, player, world, ocean = null, st
     return { pts, u };
   })();
 
-  // ───────────── moon jellies: pale bells that pulse and drift (instanced, translucent by their rims) ─────────────
+  // ───────────── moon jellies: pale bells that pulse and drift (pelagic.js's jellyfish: domed bell, frilled rim, oral arms,
+  // thin tentacles; one instanced draw call) in a 70 m field that wraps round the camera, fading in and out at its edge ─────────────
   const JELLY_N = 36;
   const jellies = (() => {
-    const base = new THREE.BufferGeometry(), P = [], A = [];   // A: 0 bell, 1 arms
-    const R = 1, NS = 10, NR = 4;
-    const bell = (i, j) => { const a = i / NS * TAU, e = j / NR * Math.PI / 2; return [Math.cos(a) * Math.sin(e) * R, Math.cos(e) * R * 0.55, Math.sin(a) * Math.sin(e) * R]; };
-    for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) {
-      const a = bell(i, j), b = bell(i + 1, j), c = bell(i + 1, j + 1), d = bell(i, j + 1);
-      P.push(...a, ...b, ...c, ...a, ...c, ...d); for (let k = 0; k < 6; k++) A.push(0);
-    }
-    for (let k = 0; k < 4; k++) {   // four frilly oral arms hanging under the bell
-      const a = k / 4 * TAU + 0.4, cx = Math.cos(a) * 0.15, cz = Math.sin(a) * 0.15, sx = -Math.sin(a) * 0.12, sz = Math.cos(a) * 0.12;
-      for (let j = 0; j < 3; j++) {
-        const y0 = 0.1 - j * 0.45, y1 = y0 - 0.45, w0 = 1 - j * 0.25, w1 = w0 - 0.25;
-        P.push(cx - sx * w0, y0, cz - sz * w0, cx + sx * w0, y0, cz + sz * w0, cx + sx * w1, y1, cz + sz * w1, cx - sx * w0, y0, cz - sz * w0, cx + sx * w1, y1, cz + sz * w1, cx - sx * w1, y1, cz - sz * w1);
-        for (let q = 0; q < 6; q++) A.push(1);
-      }
-    }
-    base.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); base.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 1));
-    base.computeVertexNormals();
-    const geo = new THREE.InstancedBufferGeometry(); geo.copy(base); base.dispose();
-    const J = new Float32Array(JELLY_N * 4);
+    const geo = jellyGeometry(), fade = new THREE.InstancedBufferAttribute(new Float32Array(JELLY_N), 1);
+    geo.setAttribute('aFade', fade);
+    const mesh = new THREE.InstancedMesh(geo, jellyMaterial({ fade: true }), JELLY_N);
+    const J = new Float32Array(JELLY_N * 4), cols = ['#cdbdf0', '#bccdf2', '#dccbef', '#c4d6f0'], c = new THREE.Color();
     let s = 7717; const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-    for (let i = 0; i < JELLY_N; i++) { J[i * 4] = rnd() * 70; J[i * 4 + 1] = 4 + Math.pow(rnd(), 0.7) * 50; J[i * 4 + 2] = rnd() * 70; J[i * 4 + 3] = rnd(); }
-    geo.setAttribute('aJ', new THREE.InstancedBufferAttribute(J, 4)); geo.instanceCount = JELLY_N; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-    const u = { uTime: U.uTime, uCenter: { value: new THREE.Vector3() }, uK: { value: 0 }, uUw: U.uUw, uFog: U.uFog };
-    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-      vertexShader: /* glsl */`attribute vec4 aJ; attribute float aPart; uniform float uTime, uK; uniform vec3 uCenter; uniform vec4 uUw;
-        varying float vA; varying vec3 vN; varying vec3 vV; varying float vPart;
-        void main() {
-          float sd = aJ.w, pulse = sin(uTime * (1.3 + sd * 0.6) + sd * 40.0);
-          vec3 q = position;
-          if (aPart < 0.5) { q.xz *= 1.0 + 0.14 * pulse; q.y *= 1.0 - 0.18 * pulse; }
-          else { q.x += sin(uTime * 1.1 + q.y * 2.0 + sd * 9.0) * 0.12 * -q.y; q.z += cos(uTime * 0.9 + q.y * 2.3 + sd * 7.0) * 0.12 * -q.y; }
-          float sc = 0.18 + sd * 0.32;
-          vec2 tile = vec2(70.0);
-          vec2 o = aJ.xz + vec2(sin(uTime * 0.02 + sd * 9.0), cos(uTime * 0.017 + sd * 5.0)) * 6.0;
-          vec2 rel = mod(o - uCenter.xz + tile * 0.5, tile) - tile * 0.5;
-          float y = -aJ.y + sin(uTime * 0.15 + sd * 11.0) * 1.5 + max(pulse, 0.0) * 0.1;
-          vec3 w = vec3(uCenter.x + rel.x, min(y, -2.0), uCenter.z + rel.y) + q * sc;
-          float dist = length(w - cameraPosition);
-          vA = uK * smoothstep(35.0, 22.0, length(rel)) * exp(-dist * uUw.y * 0.9) * smoothstep(0.8, 2.5, dist);
-          vN = normalize(normal); vV = normalize(cameraPosition - w); vPart = aPart;
-          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
-        }`,
-      fragmentShader: /* glsl */`${FOG} varying float vA; varying vec3 vN; varying vec3 vV; varying float vPart;
-        void main() {
-          if (vA < 0.004) discard;
-          float rim = 1.0 - abs(dot(normalize(vN), normalize(vV)));
-          vec3 col = vPart > 0.5 ? vec3(0.85, 0.72, 0.95) * 0.35 : mix(vec3(0.55, 0.7, 0.95), vec3(1.0, 0.92, 1.0), rim) * (0.12 + 0.88 * rim * rim);
-          gl_FragColor = vec4(col * vA * 0.55 + uFog[0] * 0.04 * vA, 1.0);
-        }`,
-    }));
-    mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.visible = false; mesh.name = 'bw-jellies';
+    for (let i = 0; i < JELLY_N; i++) { J[i * 4] = rnd() * 70; J[i * 4 + 1] = 4 + Math.pow(rnd(), 0.7) * 50; J[i * 4 + 2] = rnd() * 70; J[i * 4 + 3] = rnd(); mesh.setColorAt(i, c.set(cols[i % cols.length])); }
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fade.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false; mesh.renderOrder = 0; mesh.visible = false; mesh.name = 'bw-jellies';
     root.add(mesh);
-    return { mesh, u, tris: P.length / 9 };
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), TILE = 70;
+    const wrapT = (v) => v - TILE * Math.floor(v / TILE + 0.5);
+    // place the field round the camera centre `cp` (k: how much of a blue-water dive this is)
+    function place(cp, k, t) {
+      const fa = fade.array;
+      for (let i = 0; i < JELLY_N; i++) {
+        const sd = J[i * 4 + 3], sc = 0.18 + sd * 0.32;
+        const ox = J[i * 4] + Math.sin(t * 0.02 + sd * 9) * 6, oz = J[i * 4 + 2] + Math.cos(t * 0.017 + sd * 5) * 6;
+        const rx = wrapT(ox - cp.x), rz = wrapT(oz - cp.z), rel = Math.hypot(rx, rz);
+        const y = Math.min(-J[i * 4 + 1] + Math.sin(t * 0.15 + sd * 11) * 1.5, -2 - sc * 1.2);
+        pv.set(cp.x + rx, y, cp.z + rz);
+        const d = pv.distanceTo(camera.position);
+        fa[i] = k * sm(35, 22, rel) * sm(0.8, 2.5, d);
+        e.set(Math.sin(t * 0.21 + sd * 13) * 0.12, sd * TAU, Math.cos(t * 0.17 + sd * 7) * 0.12);   // a slow sway as they drift
+        m4.compose(pv, q.setFromEuler(e), sv.setScalar(sc * 2));
+        mesh.setMatrixAt(i, m4);
+      }
+      mesh.instanceMatrix.needsUpdate = true; fade.needsUpdate = true;
+    }
+    return { mesh, place, tris: geo.index.count / 3 };
   })();
 
   // ───────────── a whale far below (deep zones only, now and then) ─────────────
@@ -327,7 +304,7 @@ export function createBlueWater({ scene, camera, player, world, ocean = null, st
         snow.u.uCenter.value.copy(cp); snow.u.uTop.value = surf - 0.5; snow.u.uK.value = k * mix(0.6, 1, sm(5, 40, lens));
         snow.pts.visible = true;
         if (dive && dive.debug && dive.debug.snow) dive.debug.snow.u.uK.value *= 1 + 0.6 * k;
-        jellies.u.uCenter.value.copy(cp); jellies.u.uK.value = k; jellies.mesh.visible = k > 0.05;
+        jellies.mesh.visible = k > 0.05; if (jellies.mesh.visible) jellies.place(cp, k, SHARED.time.value);
         // vertigo: the edges close in when looking straight down into the deep (the camera itself never rolls: the
         // horizon stays level; it used to sway by up to 0.6 degrees here)
         const look = cam && Number.isFinite(cam.lookY) ? cam.lookY : 0;
