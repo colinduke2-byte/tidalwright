@@ -1,5 +1,5 @@
 // Towns and islands audit screenshots (Phase A). node --import ./tests/zone/on-index.mjs tests/towns/shots.mjs [place,...] [--hours=11,19.2,23] [--hud]
-// Places: gull, home, cays, volcano, mangrove, atoll, kelprock, whalebone (default: all). For each place a few spots (helm approach,
+// Places: gull, home, cays, volcano, mangrove, atoll, kelprock, whalebone (default: all), and on request ember-trail, ember-scar, gull-coves. For each place a few spots (helm approach,
 // anchorage, walking on the quay or dock, a distance view); each spot is shot at every hour given. Writes p4shots/towns/<place>-<spot>-<hh>.png.
 // Helm and walk spots use the game's own camera; the distance spots place the camera by hand (the focus stays at the boat).
 import { open, ROOT } from '../zone/harness.mjs';
@@ -49,6 +49,24 @@ const spotsFor = (place) => h.ev(async (place) => {
     out.push(['helm-approach', 'helm', { x: a.x, z: a.z, lx: Ls.x, lz: Ls.z }]);
     out.push(['helm-light', 'helm', { x: b.x, z: b.z, lx: Ls.x, lz: Ls.z }]);
     out.push(['cottage-walk', 'walk', { x: Ls.cottage.x - 10, z: Ls.cottage.z - 8, lx: Ls.cottage.x, lz: Ls.cottage.z }]);
+  } else if (place === 'ember-trail') {   // walk the Emberpeak trail: five stops from the beach to the crater lake, facing uphill
+    const { shape } = await import('/islands/volcano.js'), P = shape(I('volcano')).ember.trail.pts, n = P.length;
+    for (const f of [0.05, 0.3, 0.55, 0.8, 0.97]) { const i = Math.min(n - 4, Math.floor(f * n)), p = P[i], q = P[i + 3]; out.push([`walk-${Math.round(f * 100)}`, 'walk', { x: p[0], z: p[1], lx: q[0], lz: q[1] }]); }
+  } else if (place === 'ember-scar') {   // into Emberpeak's collapse scar from the sea: 700 m out at 25 m, and 350 m out at 60 m
+    const { shape } = await import('/islands/volcano.js'), Q = I('volcano'), th = shape(Q).plan.collapse.th, s = Math.sin(th), c = Math.cos(th);
+    for (const [nm, R, y] of [['far', 700, 25], ['near', 350, 60]])
+      out.push([nm, 'cam', { bx: Q.x + s * (R + 100), bz: Q.z + c * (R + 100), cx: Q.x + s * R, cy: y, cz: Q.z + c * R, tx: Q.x, ty: 45, tz: Q.z }]);
+  } else if (place === 'gull-coves') {   // the dry valleys where they meet the sea: the three lowest cliff tops, from 110 m out and 18 m up
+    const { shape } = await import('/islands/cliffs.js'), Q = I('cliffs'), sh = shape(Q), H = (x, z) => sh.height(x, z), lows = [];
+    for (let a = 0; a < 360; a += 2) {
+      const th = a * Math.PI / 180, s = Math.sin(th), c = Math.cos(th); let R = 300; while (R < 760 && H(Q.x + s * R, Q.z + c * R) > 0) R += 2;
+      if (sh.geo(Q.x + s * R, Q.z + c * R).bay > 0.2) continue;
+      lows.push({ th, R, h: H(Q.x + s * (R - 25), Q.z + c * (R - 25)) });
+    }
+    lows.sort((p, q) => p.h - q.h); const pick = [];
+    for (const L of lows) if (pick.length < 3 && pick.every((p) => Math.abs(Math.atan2(Math.sin(p.th - L.th), Math.cos(p.th - L.th))) > 0.5)) pick.push(L);
+    pick.forEach((L, k) => { const s = Math.sin(L.th), c = Math.cos(L.th), x = Q.x + s * L.R, z = Q.z + c * L.R, ox = Q.x + s * (L.R + 110) + c * 30, oz = Q.z + c * (L.R + 110) - s * 30;
+      out.push([`cove${k}`, 'cam', { bx: Q.x + s * (L.R + 200), bz: Q.z + c * (L.R + 200), cx: ox, cy: 18, cz: oz, tx: x, ty: L.h * 0.5, tz: z }]); });
   } else {
     const a = approach(place, 300), n = approach(place, 90, 0.5);
     out.push(['helm-300m', 'helm', { x: a.x, z: a.z, lx: a.lx, lz: a.lz }]);
