@@ -51,7 +51,7 @@ export const ROW_TIERS = [
   { name: 'sweeps', pairs: 3, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 3.3, 5.9],        period: 3.5, reach: 0.7,  eff: 4,   thrust: 0.85,  c1: 0.16, c2: 0.12, inertia: 0.9, yaw: 0.174, yawDamp: 0.45,  hull: 1.36, acc: 0.6,  turn: 0.68 },
   // the classic three-master's own stations (tests/row/clear.mjs): each loom swings in the clear between her houses, aft of
   // the mizzen and main shrouds and clear of the fore shrouds (doghouse -0.45..1.0, deckhouse 2.3..4.6, masts and their shrouds at 1.35, 5.0, 8.5)
-  { name: 'sweeps', pairs: 4, Lo: 7.8, inb: 1.45, blade: 2,    z: [-1.43, 2.45, 6.35, 9.4], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.5, c1: 0.12, c2: 0.1,  inertia: 0.7, yaw: 0.087,  yawDamp: 0.35, hull: 1.47, acc: 0.42, turn: 0.58 },
+  { name: 'sweeps', pairs: 4, Lo: 7.8, inb: 1.45, blade: 2,    z: [-1.43, 2.45, 6.6, 9.3], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.5, c1: 0.12, c2: 0.1,  inertia: 0.7, yaw: 0.087,  yawDamp: 0.35, hull: 1.47, acc: 0.42, turn: 0.58 },
   // the small open boats (tiers 4 and 5) row like the sloop from their own rowlocks (boat.rowGeom), with her stroke scaled by
   // their tune as before: period x sqrt(hull), thrust x acc, yaw x acc x turn
   { name: 'oars',   pairs: 1, Lo: 2.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 1.626, reach: 0.42, eff: 6, thrust: 4.35, c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 3.825,  yawDamp: 1.25, hull: 0.5,  acc: 1.5,  turn: 1.7 },
@@ -69,17 +69,44 @@ const MAXO = 8;   // most oars (four pairs on the classic three-master)
 export function createRowing({ scene, boat, player, ocean = null, net = null, state = null }) {
   const S = { out: false, k: 0, ph: 0, effort: 0, eP: 0, eS: 0, lastIn: new Array(MAXO).fill(false), drive: 0, thrust: 0, tier: 0 };
   const wood = makeToonMaterial({ color: '#a07a4c', key: 'boat' }), blade = makeToonMaterial({ color: '#c9a36e', key: 'boat' });
-  function oarMesh() {
-    const g = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), wood);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6).rotateX(Math.PI / 2).translate(0, 0, 0.11), blade);
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.62).translate(0, 0, -0.31), blade);
-    shaft.castShadow = bl.castShadow = true;
-    g.add(shaft, grip, bl); g.userData = { shaft, bl, grip, bladeLen: 0.62, tier: -1 }; g.visible = false;
+  // The oars: one instanced mesh each for the looms, the grips and the blades (three draw calls for up to eight oars, out or
+  // stowed). oars[i] keeps what each one is doing: visible, and its fitted size (fitOar).
+  const shaftG = new THREE.CylinderGeometry(0.028, 0.034, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const gripG = new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6).rotateX(Math.PI / 2).translate(0, 0, 0.11);
+  // the blade: a flat board with a rounded tip and a short tapered neck where it joins the loom (0.62 m long at size 1)
+  const bladeG = (() => {
+    const sh = new THREE.Shape(), w = 0.08;
+    sh.moveTo(-0.022, 0); sh.lineTo(-w, -0.16); sh.lineTo(-w, -0.52); sh.quadraticCurveTo(-w, -0.62, 0, -0.62); sh.quadraticCurveTo(w, -0.62, w, -0.52); sh.lineTo(w, -0.16); sh.lineTo(0.022, 0); sh.lineTo(-0.022, 0);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false, curveSegments: 3 });
+    g.translate(0, 0, -0.011); g.rotateX(Math.PI / 2);   // the board lies in x-z (flat, feathered), its length along -z from the neck
     return g;
-  }
-  const oars = Array.from({ length: MAXO }, oarMesh);   // [pair 0 port, pair 0 starboard, pair 1 port, ...]; pair 0 is the helm's
-  for (const o of oars) boat.group.add(o);
+  })();
+  const mkI = (g, m, n) => { const im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.castShadow = true; im.count = 0; boat.group.add(im); return im; };
+  const shaftI = mkI(shaftG, wood, MAXO), gripI = mkI(gripG, blade, MAXO), bladeI = mkI(bladeG, blade, MAXO);
+  // thole pins: a pair on the rail at each oarlock that is in use (the open boats have their own rowlocks)
+  const pinI = mkI(new THREE.CylinderGeometry(0.018, 0.022, 0.17, 6).translate(0, 0.085, 0), wood, MAXO * 2); pinI.castShadow = false;
+  const oars = Array.from({ length: MAXO }, () => ({ visible: false, userData: { bladeLen: 0.62, th: 1, bw: 1, tier: -1 } }));   // [pair 0 port, pair 0 starboard, pair 1 port, ...]; pair 0 is the helm's
+  // puddles: where a blade leaves the water it leaves a pair of swirls that stay put in the sea while she draws ahead
+  const PUD = 24, pud = Array.from({ length: PUD }, () => ({ t: -1e9, x: 0, z: 0, s: 1, r: 0.3 }));
+  let pudNext = 0;
+  const pudAge = new THREE.InstancedBufferAttribute(new Float32Array(PUD * 2), 2);   // age 0..1, spin sign
+  const pudG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); pudG.setAttribute('aPud', pudAge);
+  const pudM = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: ocean?.look?.spray || new THREE.Color('#e8f4f6') } },
+    vertexShader: 'attribute vec2 aPud; varying vec2 vUv; varying vec2 vPud; void main() { vUv = uv * 2.0 - 1.0; vPud = aPud; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uCol; varying vec2 vUv; varying vec2 vPud;
+      void main() {
+        float r = length(vUv); if (r > 1.0) discard;
+        float a = atan(vUv.y, vUv.x), age = vPud.x;
+        float arms = 0.5 + 0.5 * sin(2.0 * a + vPud.y * (9.0 * r - 5.0 * age) * 3.0);   // two arms winding in
+        float ring = smoothstep(1.0, 0.75, r) * smoothstep(0.1, 0.45, r);
+        float alpha = ring * mix(0.35, 1.0, arms) * (1.0 - age) * (1.0 - age) * 0.55;
+        gl_FragColor = vec4(uCol, alpha);
+      }`,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+  });
+  const pudI = new THREE.InstancedMesh(pudG, pudM, PUD); pudI.frustumCulled = false; pudI.count = 0; pudI.renderOrder = 3;
+  if (scene) scene.add(pudI);
   const mk = () => Array.from({ length: MAXO }, () => new THREE.Vector3());
   const locks = mk(), handles = mk(), tips = mk();
   const fit = new Float32Array(MAXO), tuck = new Float32Array(MAXO);   // per oar: swept fore-and-aft / lying along the rail, to clear the roots
@@ -150,9 +177,11 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
   function poseSailor(w, travel) {
     const cap = boat.debug?.model?.captain, rig = cap?.children?.[0]?.userData?.rig;
     if (!rig || !cap.visible || !rig.root || !rig.root.visible || w < 0.01) return;
-    const lean = travel - 0.5;                               // forward at the end of the drive
-    rig.pelvis.rotation.x += (lean * 0.22 - rig.pelvis.rotation.x * 0.3) * w;
-    rig.chest.rotation.x += (0.2 + lean * 0.35 - rig.chest.rotation.x) * w;
+    // a push stroke: the body goes with the handles, upright at the catch and leaning well into them at the finish (the
+    // hips first, then the back), coming back up on the recovery
+    const lean = travel - 0.5;
+    rig.pelvis.rotation.x += (lean * 0.38 - rig.pelvis.rotation.x * 0.3) * w;
+    rig.chest.rotation.x += (0.16 + lean * 0.6 - rig.chest.rotation.x) * w;
     rig.chest.rotation.z *= 1 - w; rig.chest.rotation.y *= 1 - w;
     rig.chest.updateWorldMatrix(true, false);
     const arms = [rig.L, rig.R];
@@ -180,6 +209,22 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
   };
   const rootNear = () => boat.rootNear || null;   // (x, z, pad) -> true where the tip is among mangrove roots (mangroves.js)
   let guestPh = 0;
+  // Where a small open boat's oars lie when shipped, in her frame: fore and aft along her seats, blades forward (ship.js
+  // SMALL[..].locks.stow). The decked boats' sweeps come in alongside and are struck below once shipped.
+  // how far out the shipped oar points, so it lies outboard of the rail (and its stanchions and lifelines) all along its length:
+  // the rail's own outward slope over the stretch the oar reaches forward, and a little more
+  const alongX = (lz, out) => {
+    const D = boat.deck && boat.deck.Z && !boat.rowGeom ? boat.deck : null;
+    if (!D || !S.tier) return boat.rowGeom ? 0.12 : 0.3;   // the sloop's sheer widens quickly forward of her helm
+    let m = 0; const w0 = interp(D, D.W, lz);
+    for (let q = 1; q <= 8; q++) { const dz = out * q / 8; m = Math.max(m, (interp(D, D.W, lz + dz) - w0) / dz); }
+    return m + 0.06;
+  };
+  function stowPose(s, Lo, rad, RG, out, outDir) {
+    const st = RG.stow; out.set(s * st.x, st.y + rad, st.z); outDir.set(0, 0, 1);
+  }
+  const sH = new THREE.Vector3(), sD = new THREE.Vector3(), aD = new THREE.Vector3(), q4 = new THREE.Quaternion(), q0 = new THREE.Quaternion(), sc = new THREE.Vector3(), mI = new THREE.Matrix4(), mR = new THREE.Matrix4();
+  let pinN = 0;
   function update(dt, t) {
     const atHelm = player && player.mode === 'helm';
     const pup = boat.puppet;
@@ -189,63 +234,89 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     S.k = clamp(S.k + (want ? dt : -dt) / ROW.deploy, 0, 1);
     const k = sstep(S.k);
     const tier = S.tier = rowTier(boat), P = ROW_TIERS[tier], nO = P.pairs * 2;
-    for (let i = 0; i < MAXO; i++) oars[i].visible = k > 0.001 && i < nO;
-    if (k <= 0.001) return;
+    // Every pair pulls together, in time with the helm's (her pull is the tier's own number, worked out for all her sweeps).
+    // A small open boat's oars stay aboard, lying on her seats, when shipped; a decked boat's sweeps are struck below.
+    const RG = boat.rowGeom || null;   // a small boat's own rowlocks and oars (shipyard.js): { x, y, z, len, stow }
+    for (let i = 0; i < MAXO; i++) { oars[i].visible = i < nO && (k > 0.001 || !!(RG && RG.stow)); oars[i].out = i < nO && k > 0.001; }
+    if (!oars[0].visible) { for (const im of [shaftI, gripI, bladeI, pinI]) im.count = 0; updatePuddles(t); return; }
     for (let i = 0; i < nO; i++) { const u = oars[i].userData; if (u.tier !== tier) fitOar(oars[i], P, tier); }
     if (pup) { guestPh = (guestPh + dt / P.period * clamp(Math.abs(boat.speed) / 1.2, 0, 1)) % 1; }
     const ph = pup ? guestPh : S.ph;
     // the hull she is: oarlocks just ahead of the helm, at the gunwale
     const cap = boat.debug?.model?.captain, hb = boat.hullShape ? boat.hullShape.b : 1.0;
     const cz = cap ? cap.position.z : -2.15, cy = cap ? cap.position.y : 0.78;
-    const RG = boat.rowGeom || null;   // a small boat's own rowlocks and oars (shipyard.js): { x, y, z, len }
     const Lo = RG ? RG.len : P.Lo, D = !RG && boat.deck && boat.deck.Z && boat.deck.W && boat.deck.Y ? boat.deck : null, near = rootNear();
     const wide = tier && !RG;   // a decked hull's rail; the small open boats row from their own rowlocks like the sloop
     const effP = pup ? 1 : S.eP, effS = pup ? 1 : S.eS;
     boat.group.updateWorldMatrix(true, false);
+    pinN = 0;
     for (let i = 0; i < nO; i++) {
       const s = (i & 1) === 0 ? 1 : -1, e = (i & 1) === 0 ? effP : effS, back = e < -0.05, pr = i >> 1;
-      // travel 0 = catch (handle back by the hip), 1 = finish (handle pushed forward); backing water runs it the other way
-      const u = ph, Dr = ROW.drive;
-      let tr = u < Dr ? u / Dr : 1 - (u - Dr) / (1 - Dr);
-      if (back) tr = 1 - tr;
-      tr = sstep(tr);
-      const inWater = u < Dr && Math.abs(e) > 0.05;
-      const sweep = Math.abs(e) > 0.05 ? 1 : 0.25;            // a light hand keeps them just moving
+      const o = oars[i], rad = 0.034 * o.userData.th;
       let lz = cz + 0.72 + (P.z[pr] - P.z[0]);              // this oarlock's station
       let lx = s * (hb - 0.02), ly = cy + 0.27;
       if (RG) { lx = s * RG.x; ly = RG.y; lz = RG.z; }
       if (tier && D) { lx = s * (interp(D, D.W, lz) - 0.02); ly = cy + 0.27 + interp(D, D.Y, lz) - interp(D, D.Y, cz + 0.72); }
       locks[i].set(lx, ly, lz);
+      if (RG && RG.stow) stowPose(s, Lo, rad, RG, sH, sD);
+      if (!o.out) {   // stowed
+        handles[i].copy(sH); tips[i].copy(sH).addScaledVector(sD, Lo); o.feather = 0; S.lastIn[i] = false;
+        continue;
+      }
+      // the stroke: travel 0 = catch (handle back by the hip), 1 = finish (handle pushed forward); backing water runs it the other way
+      const u = ph, Dr = ROW.drive, pulling = Math.abs(e) > 0.05;
+      let tr = u < Dr ? u / Dr : 1 - (u - Dr) / (1 - Dr);
+      if (back) tr = 1 - tr;
+      tr = sstep(tr);
+      const inWater = u < Dr && pulling;
+      const sweep = pulling ? 1 : 0.25;            // a light hand keeps them just moving
       // fore-and-aft swing (fit) in a tight canal: the handle goes forward of the lock, so the blade lies further aft and reaches
       // less far out to the side; a blade that still touches roots is lifted and the oar lies along the rail (tuck)
       const swing = fit[i] * 1.7 * P.inb;
-      // folded: the oar lies along the gunwale, blade forward
       const hx = wide ? s * Math.max(0.3, Math.abs(lx) - P.inb) : s * 0.3;
       const hz = lz - (wide ? 0.62 * P.inb : 0.42) + P.reach * (tr - 0.5) * sweep - swing;
-      const lift = inWater ? 0 : 0.11;
-      // handle height that puts the blade a hand under water (or just clear of it): blade.y = hy + (lock.y - hy) * Lo / dist
+      // the blade's height over the water through the stroke: it drops in at the catch, stays buried through the drive, comes
+      // out cleanly at the finish and is carried clear on the recovery, lowering again just before the next catch
+      const LIFT = 0.41;
+      let bh;
+      if (!pulling) bh = LIFT;
+      else if (u < 0.06) bh = 0.05 + (-0.22 - 0.05) * sstep(u / 0.06);
+      else if (u < Dr - 0.04) bh = -0.22;
+      else if (u < Dr + 0.05) bh = -0.22 + (LIFT + 0.22) * sstep((u - (Dr - 0.04)) / 0.09);
+      else if (u < 0.9) bh = LIFT;
+      else bh = LIFT + (0.05 - LIFT) * sstep((u - 0.9) / 0.1);
+      // and its angle: squared (on edge) from just before the catch to the finish, feathered (flat) on the recovery
+      o.feather = !pulling ? 0 : u < Dr ? 1 : u < Dr + 0.08 ? 1 - sstep((u - Dr) / 0.08) : u > 0.86 ? sstep((u - 0.86) / 0.12) : 0;
       // the sea surface under the blade, in the boat's frame (she heaves and rolls on the swell; the blades follow the water)
       wp.copy(tips[i]); boat.group.localToWorld(wp);
       const sea = ocean && ocean.heightAt ? ocean.heightAt(wp.x, wp.z, t) : boat.position.y;
       wp.y = sea; boat.group.worldToLocal(wp);
-      const by = wp.y + (inWater ? -0.22 : 0.3 + lift);
+      const by = wp.y + bh;
       // handle height that puts the blade tip at by: tip.y = hy + (lock.y - hy) * Lo / |lock - handle| (a few fixed-point steps)
       const hd = Math.hypot(locks[i].x - hx, locks[i].z - hz);
       let hy = locks[i].y + 0.4;
       for (let it = 0; it < 4; it++) { const dy = locks[i].y - hy, kk = Lo / Math.max(0.3, Math.hypot(hd, dy)); hy = (by - locks[i].y * kk) / (1 - kk); }
       if (RG) hy = Math.max(hy, locks[i].y - 0.06);   // a small boat: the handle stays over the rower's knees, clear of the stern sheets (the blade lifts higher)
       handles[i].set(hx, hy, hz);
-      // stowed pose blended in and out (and a tucked oar lies along the rail)
-      const ki = k * (1 - sstep(tuck[i])), shelf = pr * 0.05;
-      const sx = s * (Math.abs(lx) - 0.1 - 0.12 * pr), sy = ly + 0.05 + shelf, sz = lz - 0.12;
-      handles[i].set(sx + (handles[i].x - sx) * ki, sy + (handles[i].y - sy) * ki, sz - 0.9 * (1 - ki) + (handles[i].z - sz + 0.9 * (1 - ki)) * ki);
       dir.subVectors(locks[i], handles[i]).normalize();
-      if (ki < 1) { tmp.set(s * 0.15, 0.02, 1).normalize(); dir.lerp(tmp, 1 - ki).normalize(); }
+      // shipping (k) and a canal's roots (tuck): the oar swings about its lock to lie fore and aft along her side, blade forward
+      // and a little raised; a small boat's oars are then drawn in through the rowlocks and laid on her seats
+      const ki = k * (1 - sstep(tuck[i]));
+      if (ki < 1) {
+        const lay = RG && RG.stow ? 0.45 : 0, a = sstep((1 - ki) / (1 - lay)), b = lay ? sstep((lay - Math.min(ki, k)) / lay) : 0;
+        aD.set(s * alongX(lz, Lo - locks[i].distanceTo(handles[i])), RG ? -0.03 : 0.02, 1).normalize();   // alongside, pivoted on the lock
+        q4.setFromUnitVectors(dir, aD); q4.slerp(q0, 1 - a);
+        handles[i].sub(locks[i]).applyQuaternion(q4).add(locks[i]); dir.applyQuaternion(q4);
+        if (!RG) handles[i].y += 0.3 * a;   // lifted out of the thole pins to lie over the rail and its stanchions
+        if (b > 0) {   // drawn in: slid inboard along its own line, then down onto the seats
+          const sl = sstep(Math.min(1, b * 2)) * Math.max(0, Lo * 0.25);
+          handles[i].addScaledVector(dir, -sl).lerp(sH, sstep(b)); handles[i].y += 0.12 * Math.sin(Math.PI * b); dir.lerp(sD, sstep(b)).normalize();
+        }
+        o.feather *= 1 - a;
+      }
       tips[i].copy(handles[i]).addScaledVector(dir, Lo);
-      const o = oars[i], bl = o.userData.bladeLen;
-      o.position.copy(handles[i]);
-      m4.lookAt(tips[i], handles[i], up); o.quaternion.setFromRotationMatrix(m4);   // +z from the handle to the blade
-      o.userData.shaft.scale.z = Lo - bl; o.userData.bl.position.z = Lo;
+      // thole pins at the lock while the oar is in it (the open boats have their own rowlocks)
+      if (!RG && ki > 0.3) for (const dz of [-1, 1]) { mI.makeTranslation(lx, ly - 0.07, lz + dz * (rad + 0.03)); pinI.setMatrixAt(pinN++, mI); }
       // roots: a blade that reaches among them swings further fore and aft, then is lifted clear (not in the sloop's open water)
       if (near && !pup && k > 0.5) {
         let hit = false;   // the blade and two points along the shaft (it passes low over the roots at the bank)
@@ -253,31 +324,58 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
         if (hit) { { fit[i] = Math.min(1, fit[i] + dt * 3); if (fit[i] > 0.6) tuck[i] = Math.min(1, tuck[i] + dt * 3); } }
         else { tuck[i] = Math.max(0, tuck[i] - dt * 0.5); if (tuck[i] <= 0) fit[i] = Math.max(0, fit[i] - dt * 0.15); }
       } else if (!near || pup) { fit[i] = Math.max(0, fit[i] - dt * 0.5); tuck[i] = Math.max(0, tuck[i] - dt * 0.5); }
-      // splash when a blade goes in, a few drips when it comes out
+      // splash when a blade goes in; drips and a pair of swirling puddles when it comes out
       const wasIn = S.lastIn[i], wet = inWater && tuck[i] < 0.5;
       if (wet !== wasIn && ki > 0.9) {
-        wp.copy(tips[i]); boat.group.localToWorld(wp);
-        const sp = boat.debug?.spray;
+        wp.copy(tips[i]).addScaledVector(dir, -0.4 * o.userData.bladeLen); boat.group.localToWorld(wp);   // the middle of the blade
+        const sp = boat.debug?.spray, fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
         if (sp) {
-          const fx = Math.sin(boat.heading), fz = Math.cos(boat.heading);
           if (wet) sp.burst(7, wp.x, Math.max(wp.y, boat.position.y - 0.05), wp.z, fz * 0.2, -fx * 0.2, -fx * 0.6 * (back ? -1 : 1), -fz * 0.6 * (back ? -1 : 1), 1.0, 0.55);
           else sp.burst(3, wp.x, wp.y, wp.z, 0.05, 0.05, 0, 0, 0.5, 0.35);
+        }
+        if (!wet) for (const side of [-1, 1]) {   // the two eddies off the blade's edges, turning opposite ways
+          const P2 = pud[pudNext]; pudNext = (pudNext + 1) % PUD;
+          const off = 0.16 * o.userData.bw * side;
+          P2.t = t; P2.x = wp.x + fx * off; P2.z = wp.z + fz * off; P2.s = side * s; P2.r = 0.32 * Math.sqrt(o.userData.bw);
         }
         if (atHelm && i < 2) sfx.oar(wet, back);   // (was the anchor chain's splash on ship.js's own context; now on the master bus)
       }
       S.lastIn[i] = wet;
     }
+    // the instances: loom, grip and blade (turned on edge by its feather) for each oar aboard
+    for (let i = 0; i < nO; i++) {
+      const o = oars[i], U = o.userData, bl = U.bladeLen;
+      m4.lookAt(tips[i], handles[i], up); q4.setFromRotationMatrix(m4);   // +z from the handle to the blade
+      mI.compose(handles[i], q4, sc.set(U.th, U.th, Lo - bl)); shaftI.setMatrixAt(i, mI);
+      mI.compose(handles[i], q4, sc.set(U.th, U.th, 1)); gripI.setMatrixAt(i, mI);
+      mI.compose(handles[i], q4, sc.set(1, 1, 1)); mR.makeTranslation(0, 0, Lo).multiply(m4.makeRotationZ((o.feather || 0) * Math.PI / 2)).multiply(m4.makeScale(U.bw, 1, bl / 0.62));
+      bladeI.setMatrixAt(i, mI.multiply(mR));
+    }
+    for (const im of [shaftI, gripI, bladeI]) { im.count = nO; im.instanceMatrix.needsUpdate = true; }
+    pinI.count = pinN; pinI.instanceMatrix.needsUpdate = true;
+    updatePuddles(t);
     boat.group.updateWorldMatrix(true, false);
-    if (atHelm && !pup) {
+    if (atHelm && !pup && k > 0.001) {
       const travel = (handles[0].z + handles[1].z) * 0.5 - (cz + 0.3);
       poseSailor(k, clamp(travel / 0.42 + 0.5, 0, 1));
     }
   }
-  // one oar's size for this hull: the loom thickens and the blade grows with the length (sweeps are heavy timber)
+  function updatePuddles(t) {   // the puddles: they stay where they were left on the water, widen, turn and fade
+    let pn = 0;
+    for (let j = 0; j < PUD; j++) {
+      const P2 = pud[j], age = (t - P2.t) / 3.5;
+      if (age < 0 || age >= 1) continue;
+      const y = ocean && ocean.heightAt ? ocean.heightAt(P2.x, P2.z, t) + 0.025 : boat.position.y;
+      const r = P2.r * (0.7 + 0.9 * Math.sqrt(age)) * 2;
+      mI.makeRotationY(P2.s * age * 2.5).premultiply(m4.makeTranslation(P2.x, y, P2.z)).multiply(mR.makeScale(r, 1, r));
+      pudI.setMatrixAt(pn, mI); pudAge.setXY(pn, age, P2.s); pn++;
+    }
+    pudI.count = pn; pudI.instanceMatrix.needsUpdate = true; pudAge.needsUpdate = true;
+  }
+  // one oar's size for this hull: the loom thickens and the blade grows with the length (a 7.8 m sweep's loom is about 8 cm through)
   function fitOar(o, P, tier) {
-    const th = Math.pow(P.Lo / 3.3, 0.9), bw = P.blade, bl = 0.62 * Math.pow(P.blade, 0.8);
-    o.userData.shaft.scale.x = o.userData.shaft.scale.y = th; o.userData.grip.scale.set(th, th, 1);
-    o.userData.bl.scale.set(bw, 1, bl / 0.62); o.userData.bladeLen = bl; o.userData.tier = tier;
+    const U = o.userData;
+    U.th = Math.pow(P.Lo / 3.3, 0.2); U.bw = P.blade; U.bladeLen = 0.62 * Math.pow(P.blade, 0.8); U.tier = tier;
   }
 
   return {
@@ -287,8 +385,9 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     get tier() { return rowTier(boat); },
     get phase() { return S.ph; },
     get pulling() { return S.drive; },
+    get strokeTime() { const P = ROW_TIERS[rowTier(boat)]; return P.period * Math.sqrt(((boat.tune && boat.tune.hull) || 1) / P.hull); },
     get status() { return S.out ? 'Rowing' : ''; },
     hint(K) { return S.out ? `${K('W')} ${K('S')} row · ${K('A')} ${K('D')} turn · ${K('O')} stow the ${ROW_TIERS[rowTier(boat)].name}` : `${K('O')} ${ROW_TIERS[rowTier(boat)].name}`; },
-    debug: { S, oars, locks, handles, tips, fit, tuck },
+    debug: { S, oars, locks, handles, tips, fit, tuck, meshes: { shaftI, gripI, bladeI, pinI, pudI } },
   };
 }

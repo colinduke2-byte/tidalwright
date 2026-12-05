@@ -30,9 +30,9 @@ process with its own timeout (the whole process group is killed on timeout), bec
 
 Feature suites (full mode): water horizon, water seam, stars, star navigation, dive gun, dive spear (main), dive light,
 anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:
-dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk, every boat's oars and sweeps clear of her houses and rigging (tests/row/clear.mjs), and the mangrove canals with every boat.
+dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke, the cabins walk, every boat's oars and sweeps clear of her houses and rigging through the stroke, while shipping and stowed, at the loom's real thickness (tests/row/clear.mjs), and the mangrove canals with every boat.
 Not run on purpose, because they only write screenshots or JSON, or diagnose a load failure, and give no verdict:
-`tests/yard/shots.mjs`, `shots5.mjs`, `loaderr.mjs`, `polars.mjs`.
+`tests/yard/shots.mjs`, `shots5.mjs`, `loaderr.mjs`, `polars.mjs`, and `tests/row/stroke-shots.mjs` (rowing frame by frame, day and night).
 
 The cat's-paws (gusts.js) change the calm sail on purpose, so plain `tests/ship/trace.mjs new` is not IDENTICAL. Sloop, the
 150 s script, with the fair breeze's own paws against the old trace: auto trim, strongest paw felt +20% wind, largest

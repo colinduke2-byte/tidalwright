@@ -1,7 +1,8 @@
 // Oars and sweeps clear of the boat: node --import ./tests/zone/on-index.mjs tests/row/clear.mjs [tiers, default every boat 0-5]
-// Each boat rows in open water; over two full strokes (and with the oars shipped and half out) every oar's shaft,
+// Each boat rows in open water; over two full strokes (and while the oars are shipped, step by step, and once stowed) every oar's shaft,
 // from the handle to the blade, is sampled every 4 cm and must stay clear of every named part of the boat (ship.js makeBatch
-// tags: houses, masts, shrouds, channels, rails ...) by more than the shaft's own radius. The stretch of shaft that lies in
+// tags: houses, masts, shrouds, channels, rails ...) by more than the loom's own radius (it thickens with length). The pairs nobody rows lie stowed on deck the whole time and
+// are checked there, and after shipping every oar is checked in its stowed place. The stretch of shaft that lies in
 // its oarlock and runs out over the side (within 0.7 m of the lock) is not counted against the rail it rests on (cap,
 // bulwark, rails, hull, and a small boat's own rowlocks): a loom bears on the rail there.
 // Prints the nearest approach per oar station and part, and one line per contact. Exit code 1 on any contact.
@@ -69,14 +70,15 @@ for (const tier of tiers) {
       const dn = 1 / (va + vb + vc), vv = vb * dn, ww = vc * dn;
       return D(ax + abx * vv + acx * ww, ay + aby * vv + acy * ww, az + abz * vv + acz * ww);
     };
-    const RAIL = new Set(['cap', 'bulwark', 'rails', 'hull', 'locks']), SHAFT = 0.034;
+    const RAIL = new Set(['cap', 'bulwark', 'rails', 'hull', 'locks']);
     const P = R.ROW_TIERS[tier], nO = P.pairs * 2, D = tw.rowing.debug, near = {}, hits = [];
     const sample = (label) => {
       for (let i = 0; i < nO; i++) {
         const a = D.handles[i], b = D.tips[i], L = a.distanceTo(b), lock = D.locks[i], st = `${i & 1 ? 'starboard' : 'port'} ${(i >> 1) + 1}`;
+        const SHAFT = 0.034 * D.oars[i].userData.th, out = D.oars[i].out;   // the loom's own radius; a stowed oar is not in its lock
         for (let s = 0; s <= L; s += 0.04) {
           const px = a.x + (b.x - a.x) * s / L, py = a.y + (b.y - a.y) * s / L, pz = a.z + (b.z - a.z) * s / L;
-          const inLock = Math.hypot(px - lock.x, py - lock.y, pz - lock.z) < 0.7;
+          const inLock = out && Math.hypot(px - lock.x, py - lock.y, pz - lock.z) < 0.7;
           const cx = Math.floor(px / C), cy = Math.floor(py / C), cz = Math.floor(pz / C);
           for (const [name, G] of Object.entries(grids)) {
             if (inLock && RAIL.has(name)) continue;
@@ -96,7 +98,8 @@ for (const tier of tiers) {
     const per = P.period;
     for (let k = 0; k < 48; k++) { advance(per / 24); sample(`stroke ${(k % 24) + 1}/24`); }
     tw.keys.clear(); advance(2); sample('resting');
-    tw.rowing.toggle(0); advance(0.25); sample('shipping');
+    tw.rowing.toggle(0); for (const dt of [0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.5]) { advance(dt); sample('shipping'); }
+    advance(3); sample('stowed');
     return { stations: Array.from({ length: P.pairs }, (_, k) => +D.locks[2 * k].z.toFixed(2)), near: Object.fromEntries(Object.entries(near).sort((a, b) => a[1] - b[1]).slice(0, 12).map(([k, d]) => [k, +(d * 100).toFixed(1)])), hits: [...new Set(hits)].slice(0, 30), nHits: hits.length };
   }, [tier, ROWZ]);
   console.log(`tier ${tier} (stations ${r.stations.join(', ')}): nearest approaches, cm: ${JSON.stringify(r.near)}`);
