@@ -8,6 +8,7 @@ import { planReef, buildReef } from './reef.js';
 import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { createChunkedInstances, sunShadowHalf, shadowNear, FRAME_WORK } from './lod.js';
+import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -333,7 +334,7 @@ function buildProps(spots) {
   obs.push({ x: spots.fire.x, z: spots.fire.z, r: 0.85 });
   // drying rack
   { const rx = spots.fire.x + 4.4, rz = spots.fire.z + 1.4, gy = groundAt(rx, rz); for (const s of [-1.3, 1.3]) { cyl(b, rx + s, gy - 0.1, rz, 0.07, 1.9, WOOD_D); obs.push({ x: rx + s, z: rz, r: 0.14 }); } box(b, rx, gy + 1.8, rz, 2.8, 0.07, 0.07, WOOD);
-    for (let i = 0; i < 4; i++) box(b, rx - 0.9 + i * 0.6, gy + 1.45, rz, 0.16, 0.5, 0.04, i & 1 ? C('#8fb8c9') : C('#e6a15a'), 0, 0, (i - 1.5) * 0.04); }
+    rackFish(b, rx, gy, rz, mulberry(91)); }   // islands-extra/camp.js (its own rng, so the palms and bushes stay where they were)
   const trees = []; let tries = 0;
   while (trees.length < 26 && tries++ < 4000) {
     const a = rng() * TAU, r = 8 + rng() * 52, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
@@ -343,6 +344,9 @@ function buildProps(spots) {
     trees.push([x, z]); obs.push({ x, z, r: 0.5 }); addPalm(b, rng, x, h, z, Math.atan2(-gx, -gz) + (rng() - 0.5) * 1.2, 0.35 + rng() * 0.35);
   }
   spots.palms = trees;
+  { const D = spots.dock, deck = spots.deck;   // the hammock and the dock lanterns (islands-extra/camp.js)
+    spots.camp = campExtras(b, groundAt, trees, spots.hut, { y: deck.y, x0: deck.x0, x1: deck.x1, zroot: D.zroot, zend: D.zroot - D.len }, mulberry(92), spots);
+    boxes.push(...spots.camp.boxes); obs.push({ x: deck.x0 - 0.15, z: D.zroot - 0.6, r: 0.16 }); }
   for (let i = 0, n = 0; i < 4000 && n < 40; i++) {
     const a = rng() * TAU, r = rng() * 56, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
     if (h < 1.6 || !ok(x, z) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.2)) continue; n++; const bs = 0.8 + rng() * 0.7; addBush(b, rng, x, h, z, bs); obs.push({ x, z, r: 0.75 * bs, bush: true });
@@ -540,10 +544,10 @@ export function createWorld(scene, opts = {}) {
   boat.ry = Math.PI + 0.45;
   const spots = [{ x: dock.x, z: dock.zroot - 12, r: 8 }, { x: hut.x, z: hut.z, r: 6 }, { x: fire.x, z: fire.z, r: 6.5 }, { x: boat.x, z: boat.z, r: 4 }, { x: hut.x + Math.sin(hut.ry) * 4, z: hut.z + Math.cos(hut.ry) * 4, r: 5 }];
   spots.dock = dock; spots.hut = hut; spots.fire = fire; spots.boat = boat;
-  root.add(buildProps(spots));
+  root.add(buildProps(spots)); root.add(spots.camp.glass);
   const deck = spots.deck;
-  const flame = new THREE.Group(), fm = new THREE.MeshBasicMaterial({ color: '#ff9a3c' }), fm2 = new THREE.MeshBasicMaterial({ color: '#ffe27a' });
-  { const a = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.0, 6).translate(0, 0.5, 0), fm), c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 5).translate(0, 0.35, 0), fm2); flame.add(a, c); flame.position.set(fire.x, groundAt(fire.x, fire.z) + 0.2, fire.z); root.add(flame); }
+  const flame = new THREE.Group();   // crossed flame cards (islands-extra/camp.js)
+  { flame.add(flameMesh()); flame.position.set(fire.x, groundAt(fire.x, fire.z) + 0.12, fire.z); root.add(flame); }
 
   // underwater instanced scenery
   const solid = makeToonMaterial({ vertexColors: true, key: 'tw-solid' }), solid2 = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'tw-solid2' });
@@ -612,7 +616,7 @@ export function createWorld(scene, opts = {}) {
   const _focus = { x: spawn.x, y: 0, z: spawn.z };
   const api = {
     spawn, groundAt: field.groundAt, update(t, focus) {
-      const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2;
+      const f = 1 + 0.2 * Math.sin(t * 13) + 0.12 * Math.sin(t * 7.3); flame.scale.set(1 - (f - 1) * 0.5, f, 1 - (f - 1) * 0.5); flame.rotation.y = t * 2; spots.camp.glass.visible = SHARED.night.value > 0.35;
       const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t; reef.update(dt, focus);   // focus = the diver when on foot
       { // a bush someone walks through: the leaves part (a damped spring, so they wobble back when the walker leaves)
         const B = bushState, P = BUSH_PUSH.value, w = 9, target = B.want * 0.42;
@@ -636,7 +640,7 @@ export function createWorld(scene, opts = {}) {
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },
-    hut: { x: hut.x, z: hut.z }, fire: { x: fire.x, z: fire.z }, channelCx,
+    hut: { x: hut.x, z: hut.z }, fire: { x: fire.x, z: fire.z }, hammock: spots.camp.hammock, channelCx,
     // Walking-character data. obstacles: circles {x,z,r} (palm trunks, boulders, campfire, dock bollards, barrel, rack posts).
     // boxes: oriented rectangles {x,z,hw,hd,rot} (hut body + porch, crates, rowboat); rot is the rotation about +Y in three.js
     // convention, so local x = (cos rot, -sin rot) and local z = (sin rot, cos rot) in world (x,z). hw is the half extent along local x.
