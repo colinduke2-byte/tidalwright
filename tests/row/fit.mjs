@@ -37,7 +37,9 @@ function pinchOf(C, stands) {
 }
 const B = MG.BOATS;
 check(B.every((b, i) => Math.abs(b.beam - TIERS[i].beam) < 0.006), `BOATS beams agree with shipyard TIERS (${B.map((b) => b.beam).join(', ')})`);
-check(B.every((b, i) => !i || b.room > B[i - 1].room), `the room each boat needs grows with her size (${B.map((b) => b.room).join(', ')} m)`);
+// in order of size: the dinghy, the flats skiff (tiers 4 and 5, appended to the list), then the sloop to the three-master
+const bySize = [4, 5, 0, 1, 2, 3].filter((i) => B[i]).map((i) => B[i]);
+check(bySize.every((b, i) => !i || b.room > bySize[i - 1].room), `the room each boat needs grows with her size (${bySize.map((b) => b.name + ' ' + b.room).join(', ')} m)`);
 const sets = [];
 for (const C of F.canals) {
   const { pinch, at } = pinchOf(C, F.stands);

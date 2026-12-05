@@ -31,7 +31,8 @@ export const REG = { forests: new Set() };
 // room: the clear water between the root zones (a canal's pinch, canalPinch) a boat needs to be rowed through without touching the roots: her beam, her
 // oars or sweeps (swung fore and aft among the roots), and her length in the bends. Measured by tests/row/canals-node.mjs (the least pinch each boat
 // rowed cleanly with a margin), so a boat is only let into a canal she has been seen to row.
-export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter', beam: 3.01, room: 7.2 }, { name: 'schooner', beam: 3.51, room: 8.4 }, { name: 'classic three-master', beam: 3.84, room: 9.0 },
+export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter', beam: 3.01, room: 7.2 }, { name: 'schooner', beam: 3.51, room: 8.4 }, { name: 'classic three-master', beam: 3.84, room: 9.8 },
+  // (the three-master's 9.0 m let her into Firefly Reach, 9.3 m, only by lifting every sweep clear of the roots: she could not row it)
   // the dinghy and the flats skiff row every canal cleanly (the narrowest is 6.5 m), so their rooms are their beam and oars, not a measured limit
   { name: 'dinghy', beam: 1.5, room: 4.4 }, { name: 'flats skiff', beam: 1.98, room: 5.2 }];
 
