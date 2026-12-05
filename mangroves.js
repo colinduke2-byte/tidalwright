@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './shore.js';
 import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
-import { foliageMaterial, cluster } from './foliage.js';
+import { foliageMaterial, cluster, core } from './foliage.js';
 
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
@@ -68,7 +68,7 @@ function mats() {
         }`);
   };
   // near: leaf cards (foliage.js). Used by the lean trees, roofs and the Grandmother Tree, and by the crowns within LOD_B metres.
-  const canopyF = foliageMaterial('mangrove-canopy', (sh) => cut(sh, false)), canopy = canopyF.mat;
+  const canopyF = foliageMaterial('mangrove-canopy', (sh) => cut(sh, false), [1.5, 6.5]), canopy = canopyF.mat;
   canopy.userData.depth = canopyF.depth;
   // far: the old rounded blobs, cheap (60 triangles a crown)
   const canopyFar = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'mangrove-canopy-far', onShader: (sh) => {
@@ -115,9 +115,9 @@ function leafCol(y0, h, hi = LEAF1) {
   return (p, t) => { lerpC(LEAF0, hi, (p.y - y0) / h * 0.85 + t * 0.4 - 0.15, tc); if (t > 0.9) tc.lerp(LEAF3, 0.35); return tc; };
 }
 /** One leaf mass: a dark solid core and leaf cards over it (foliage.js). rx, ry, rz in metres, centre cx, cy, cz; y0, h: the height band the colour runs over. */
-function leafMass(bld, cx, cy, cz, rx, ry, rz, n, y0, h, swayY, swayK, hi, size = [1.1, 1.9]) {
+function leafMass(bld, cx, cy, cz, rx, ry, rz, n, y0, h, swayY, swayK, hi, size = [1.1, 1.9], solid = true) {   // solid false: cards only, for what a camera sits under (tunnel roofs, leaning crowns)
   const sw = (v) => Math.max(0, v.y - swayY) * swayK;
-  bld.add(blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy - ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.62, ry * 0.7, rz * 0.62), (v) => lerpC(LEAFD, LEAF0, (v.y - cy + ry) / (2 * ry), tc), { jitter: 0.12, sway: sw });
+  if (solid) core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy - ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.62, ry * 0.7, rz * 0.62), (v) => lerpC(LEAFD, LEAF0, (v.y - cy + ry) / (2 * ry), tc), { jitter: 0.12, sway: sw });
   cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, col: leafCol(y0, h, hi), sway: sw });
 }
 function barkCol(v) { // muddy below the waterline, a pale band of barnacles and oysters at it, bark above
@@ -172,12 +172,12 @@ function* geosG() {   // built once per session, a piece per step
   lean.add(tubeGeo([new V3(0, 7.5, 2.8), new V3(0.3, 7.7, 3.3), new V3(0.32, 4.0, 3.4), new V3(0.34, -1.2, 3.5)], [0.05, 0.045, 0.035, 0.035], 3, false), null, barkCol);   // one drop root into the canal edge
   for (let i = 0; i < 4; i++) {
     const r = 1.8 + lr() * 0.6;
-    leafMass(lean, (lr() - 0.5) * 2.4, 11.8 + lr() * 0.9, 5.0 + (lr() - 0.3) * 2.2, r * 1.3, r * 0.7, r * 1.2, 26, 10.8, 2.4, 11, 0.03, LEAF1);
+    leafMass(lean, (lr() - 0.5) * 2.4, 11.8 + lr() * 0.9, 5.0 + (lr() - 0.3) * 2.2, r * 1.3, r * 0.7, r * 1.2, 34, 10.8, 2.4, 11, 0.03, LEAF1, [1.1, 1.9], false);
   }
   yield;
   // roof puff: two flat leaf masses that close a tunnel over the middle of a canal
   const puff = new Builder(5105), pr = puff.rng;
-  for (let i = 0; i < 2; i++) { const r = 2.1 + pr() * 0.5; leafMass(puff, (i - 0.5) * 2.2, pr() * 0.5, (pr() - 0.5) * 1.5, r * 1.3, r * 0.65, r * 1.2, 24, -1, 2.2, -1, 0.02, LEAF1, [1.1, 1.9]); }
+  for (let i = 0; i < 2; i++) { const r = 2.1 + pr() * 0.5; leafMass(puff, (i - 0.5) * 2.2, pr() * 0.5, (pr() - 0.5) * 1.5, r * 1.3, r * 0.65, r * 1.2, 40, -1, 2.2, -1, 0.02, LEAF1, [1.1, 1.9], false); }
   // black-mangrove snorkel roots (pneumatophores) poking out of the mud
   const pneu = new Builder(5106), qr = pneu.rng, cone = new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0);
   for (let i = 0; i < 10; i++) { const a = qr() * TAU, d = 0.2 + qr() * 1.3, h = 0.14 + qr() * 0.26; pneu.add(cone, M4(Math.sin(a) * d, -0.05, Math.cos(a) * d, (qr() - 0.5) * 0.3, 0, (qr() - 0.5) * 0.3, 0.022, h, 0.022), (v) => lerpC(C('#3c3328'), C('#77705c'), v.y * 3, tc)); }

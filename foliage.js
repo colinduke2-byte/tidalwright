@@ -115,7 +115,7 @@ function depthTwin() {
     sh.uniforms.uTime = SHARED.time; sh.uniforms.uLeafTex = { value: leafAtlas() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', VS_DECL).replace('#include <begin_vertex>', SWAY_VS + '\nvLf = aLf;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTex;\nvarying vec3 vLf;')
-      .replace('void main() {', 'void main() {\n  if (vLf.z > 0.5 && texture2D(uLeafTex, vLf.xy).a < 0.45) discard;');
+      .replace('void main() {', 'void main() {\n  if (vLf.z > 0.5 && vLf.z < 1.5 && texture2D(uLeafTex, vLf.xy).a < 0.45) discard;');
   };
   dm.customProgramCacheKey = () => 'tw-leaf-depth';
   return dm;
@@ -123,9 +123,10 @@ function depthTwin() {
 const MATS = new Map();
 /**
  * A leaf material. key names it (and the shader program); onShader(sh) adds to the shader (the mangroves' canopy cut-away).
+ * nearFade [a, b]: foliage (cards and cores, not other solids) within a metres of the camera is gone, and thins out up to b metres.
  * Geometry must carry color (tone), aSway (wind weight), aLf (atlas uv, leaf flag) and normals (the rounded envelope).
  */
-export function foliageMaterial(key, onShader) {
+export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
   let m = MATS.get(key); if (m) return m;
   const mat = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key, onShader: (sh) => {
     sh.uniforms.uLeafTex = { value: leafAtlas() }; sh.uniforms.uNight = SHARED.night;
@@ -135,10 +136,10 @@ export function foliageMaterial(key, onShader) {
       // a double sided card must not flip the rounded normal on its back
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float lfLeaf = step(0.5, vLf.z);
+        float lfLeaf = step(0.5, vLf.z) * step(vLf.z, 1.5);   // 1: a leaf card; 2: the solid core of a leaf mass; 0: any other solid
         // foliage right at the camera dissolves (dithered), so a branch passing the lens is not a screen-filling leaf or slab
-        { float lfN = length(vTwWorld - cameraPosition);
-          if (lfN < 4.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(0.8, 4.0, lfN)) discard; }
+        if (vLf.z > 0.5) { float lfN = length(vTwWorld - cameraPosition);
+          if (lfN < NF_B && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(NF_A, NF_B, lfN)) discard; }
         if (lfLeaf > 0.5) {
           vec4 lt = texture2D(uLeafTex, vLf.xy);
           float lfD = length(vTwWorld - cameraPosition);
@@ -157,6 +158,7 @@ export function foliageMaterial(key, onShader) {
     sh.uniforms.uLfSun = SHARED.sunDir;
     sh.fragmentShader = sh.fragmentShader.replace('uniform float uNight;', 'uniform float uNight;\nuniform vec3 uLfSun;');
     if (onShader) onShader(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('NF_A', nearFade[0].toFixed(2)).replace('NF_B', nearFade[1].toFixed(2)).replace('NF_A', nearFade[0].toFixed(2)).replace('NF_B', nearFade[1].toFixed(2));
   } });
   mat.customProgramCacheKey = () => 'tw-leaf-' + key;
   const depth = depthTwin();
@@ -211,7 +213,11 @@ export function cluster(b, o) {
  * A low solid core inside a mass, so the cards never show the sky through the middle: a squashed octahedron-ish blob, flat shaded
  * (leaf flag 0, so no cut-out). Added with the builder's own add(); g is a colour function.
  */
-export function core(b, geo, m, g, o = {}) { return b.add(geo, m, g, o); }
+export function core(b, geo, m, g, o = {}) {
+  pad(b); const n0 = b.pos.length / 3; b.add(geo, m, g, o); pad(b);
+  for (let i = n0; i < b.pos.length / 3; i++) b.lf[i * 3 + 2] = 2;   // flag 2: foliage, never cut out
+  return b;
+}
 
 /**
  * A palm frond or fern leaf as a strip of cards along a centre line. cen: array of V3 along the frond, side: array of V3 (across), hw: half
@@ -245,10 +251,10 @@ const _core = new THREE.IcosahedronGeometry(1, 0), _cm = new THREE.Matrix4(), _c
  * g, hi: dark and light leaf colours (THREE.Color); o: size [min, max], cells, sway(p), belly, coreK (core radius share, default 0.7), tone (0..1 jitter of the colours).
  */
 export function leafBlob(b, c, rx, ry, rz, n, g, hi, o = {}) {
-  const y0 = c.y - ry, rng = b.rng, k = o.coreK ?? 0.5;
+  const y0 = c.y - ry, rng = b.rng, k = o.coreK ?? 0.4;
   _ce.set(0, rng() * 6, 0); _cq.setFromEuler(_ce);
   _cm.compose(_p.set(c.x, c.y - ry * 0.05, c.z), _cq, _w.set(rx * k, ry * k * 1.05, rz * k));
-  b.add(_core, _cm, (v) => _cc.copy(g).multiplyScalar(0.62).lerp(g, Math.min(1, Math.max(0, (v.y - y0) / (2 * ry)))), { jitter: 0.12, sway: o.sway });
-  cluster(b, { c, rx, ry, rz, n, size: o.size || [0.5, 0.9], cells: o.cells || ['bushy', 'rosette'], belly: o.belly, sway: o.sway,
+  core(b, _core, _cm, (v) => _cc.copy(g).multiplyScalar(0.8).lerp(g, Math.min(1, Math.max(0, (v.y - y0) / (2 * ry)))), { jitter: 0.12, sway: o.sway });
+  cluster(b, { c, rx, ry, rz, n, size: o.size || [0.5, 0.9], cells: o.cells || ["bushy", "rosette"], belly: o.belly ?? 0.8, sway: o.sway,
     col: (p, t) => { _cc.copy(g).lerp(hi, Math.min(1, Math.max(0, (p.y - y0) / (2 * ry) * 0.75 + t * 0.35 - 0.1))); return _cc; } });
 }

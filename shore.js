@@ -307,7 +307,7 @@ function shrubGeo(seed, gs, hi, big = 1, flowers) {
   const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0);
   for (let i = 0; i < n; i++) {
     const r = (0.6 + rng() * 0.5) * big, g = gs[(rng() * gs.length) | 0];
-    leafBlob(b, new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big), r * 1.25, r * 0.85, r * 1.25, 16, g, hi, { size: [0.6, 1.0], sway: (v) => Math.max(0, v.y) * 0.02 });
+    leafBlob(b, new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big), r * 1.25, r * 0.85, r * 1.25, 24, g, hi, { size: [r * 0.85, r * 1.4], sway: (v) => Math.max(0, v.y) * 0.02 });
   }
   if (flowers) for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6 * big; b.add(unitIco, mat(Math.sin(a) * d, 0.55 * big + rng() * 0.45 * big, Math.cos(a) * d, 0, 0, 0, 0.09), flowers, { sway: () => 0.02 }); }
   return b.geometry(true);

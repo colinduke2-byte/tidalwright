@@ -37,33 +37,41 @@ const VIEWS = {
     tw.player.setMode('helm'); tw.advance(2); tw.cam.zoom = 0.7; tw.cam.reset(tw.boat.heading, 0.35); tw.cam.settle(); tw.advance(0.3);
   }, [hr]),
   // on foot among the stands, looking up into a crown
+  // rowing through a tunnel of Heron Run: boat at a fraction of the canal's length (env TUN, default 0.3), helm camera, camera behind and low
+  'tunnel': (hr) => h.ev(([hr, f]) => {
+    const tw = window.__tw, F = tw.mangroves.forests.find((q) => q.canals.length); tw.state.g.time = hr / 24 * 1200;
+    const C = F.canals.find((c) => c.id === 'heron'), sd = C.len * f, P = C.pts; let i = 0; while (i < P.length - 2 && C.cum[i + 1] < sd) i++;
+    const u = (sd - C.cum[i]) / (C.cum[i + 1] - C.cum[i]);
+    tw.boat.position.set(P[i][0] + (P[i + 1][0] - P[i][0]) * u, 0, P[i][1] + (P[i + 1][1] - P[i][1]) * u); tw.boat.heading = Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); tw.boat.speed = 0;
+    tw.player.setMode('helm'); if (!tw.rowing.out) tw.rowing.toggle(0); tw.advance(2); tw.cam.zoom = 0.6; tw.cam.reset(tw.boat.heading, 0.4); tw.cam.settle(); tw.advance(0.3);
+  }, [hr, Number(process.env.TUN || 0.3)]),
   'foot': (hr) => h.ev(([hr]) => {
     const tw = window.__tw, F = tw.mangroves.forests.find((f) => f.canals.length); tw.state.g.time = hr / 24 * 1200;
     const s = F.stands.filter((q) => q.h > 0.3 && q.h < 1.2 && !q.big && !q.lean)[40];
     const px = s.x + 7, pz = s.z + 7; tw.player.setMode('walk', { x: px, z: pz, facing: Math.atan2(-1, -1) }); tw.advance(2); tw.cam.reset(Math.atan2(-1, -1), 0.3); tw.cam.settle(); tw.advance(0.3);
-    tw.camera.position.set(px, s.y + 1.8, pz); tw.camera.lookAt(s.x, s.y + 4.6, s.z); tw.camera.updateMatrixWorld();
+    window.__camHook = () => { tw.camera.position.set(px, s.y + 1.8, pz); tw.camera.lookAt(s.x, s.y + 4.6, s.z); tw.camera.updateMatrixWorld(); };
   }, [hr]),
   // home island: a palm and a bush from where a walker stands
   'home-palm': (hr) => h.ev(([hr]) => {
     const tw = window.__tw; tw.state.g.time = hr / 24 * 1200;
     const o = tw.world.obstacles.filter((q) => q.r === 0.5 && !q.bush && Math.hypot(q.x, q.z) < 50)[3];
-    tw.boat.position.set(o.x + 80, 0, o.z + 80); const px = o.x + 8, pz = o.z + 8;
+    tw.boat.position.set(o.x + 80, 0, o.z + 80); const px = o.x + 9, pz = o.z + 9;
     tw.player.setMode('walk', { x: px, z: pz, facing: Math.atan2(-1, -1) }); tw.advance(2); tw.cam.reset(Math.atan2(-1, -1), 0.3); tw.cam.settle(); tw.advance(0.3);
-    const y = tw.world.groundAt(o.x, o.z); tw.camera.position.set(px, y + 1.7, pz); tw.camera.lookAt(o.x, y + 7.5, o.z); tw.camera.updateMatrixWorld();
+    const y = tw.world.groundAt(o.x, o.z); window.__camHook = () => { tw.camera.position.set(px, y + 1.7, pz); tw.camera.lookAt(o.x, y + 6.2, o.z); tw.camera.fov = 70; tw.camera.updateProjectionMatrix(); tw.camera.updateMatrixWorld(); };
   }, [hr]),
   'home-bush': (hr) => h.ev(([hr]) => {
     const tw = window.__tw; tw.state.g.time = hr / 24 * 1200;
-    const o = tw.world.obstacles.filter((q) => q.bush && Math.hypot(q.x, q.z) < 40)[2];
-    tw.boat.position.set(o.x + 80, 0, o.z + 80); const px = o.x + 3.2, pz = o.z + 3.2;
+    const ob = tw.world.obstacles, o = ob.filter((q) => q.bush && Math.hypot(q.x, q.z) < 40 && q.r > 0.9 && !ob.some((w) => w !== q && Math.hypot(w.x - q.x, w.z - q.z) < 6))[0] || ob.filter((q) => q.bush)[2];
+    tw.boat.position.set(o.x + 80, 0, o.z + 80); const px = o.x + 3.4, pz = o.z + 3.4;
     tw.player.setMode('walk', { x: px, z: pz, facing: Math.atan2(-1, -1) }); tw.advance(2); tw.cam.reset(Math.atan2(-1, -1), 0.3); tw.cam.settle(); tw.advance(0.3);
-    const y = tw.world.groundAt(o.x, o.z); tw.camera.position.set(px, y + 1.5, pz); tw.camera.lookAt(o.x, y + 0.8, o.z); tw.camera.updateMatrixWorld();
+    const y = tw.world.groundAt(o.x, o.z); window.__camHook = () => { tw.camera.position.set(px, y + 1.4, pz); tw.camera.lookAt(o.x, y + 0.8, o.z); tw.camera.updateMatrixWorld(); };
   }, [hr]),
 };
 for (const [name, fn] of Object.entries(VIEWS)) {
   if (only.length && !only.includes(name)) continue;
   for (const hr of hours) {
     await fn(hr);
-    await h.ev(() => { window.__tw.advance(0.2); window.__tw.renderer.render(window.__tw.scene, window.__tw.camera); });
+    await h.ev(() => { window.__tw.advance(0.2); if (window.__camHook) { window.__camHook(); window.__camHook = null; } window.__tw.renderer.render(window.__tw.scene, window.__tw.camera); });
     await h.page.screenshot({ path: `${OUT}${tag}-${name}-${hr}.png`, timeout: 120000 });
     const st = await h.ev(() => { const R = window.__tw.renderer.info.render; return { tris: R.triangles, calls: R.calls }; });
     console.log(name, hr, JSON.stringify(st));

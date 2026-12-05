@@ -240,8 +240,8 @@ function addBush(b, rng, x, y, z, big = 1) {
   for (let i = 0; i < n; i++) {
     const r = (0.7 + rng() * 0.6) * big, g = gs[(rng() * 3) | 0];
     // leaf cards over a small dark core; leafy: stirs in the wind and gives way to a walker (BUSH_PUSH)
-    leafBlob(b, new V3(x + (rng() - 0.5) * 1.3 * big, y + r * 0.45 + r * 0.85 * 0.75, z + (rng() - 0.5) * 1.3 * big), r * 1.3, r * 0.9, r * 1.3, 18, g.clone().multiplyScalar(0.8), C('#a6dc72'),
-      { size: [0.6, 1.0], sway: (v) => BUSH_SWAY * Math.min(1, Math.max(0, (v.y - y) / (r * 1.3))) });
+    leafBlob(b, new V3(x + (rng() - 0.5) * 1.3 * big, y + r * 0.45 + r * 0.85 * 0.75, z + (rng() - 0.5) * 1.3 * big), r * 1.3, r * 0.9, r * 1.3, 30, g.clone().multiplyScalar(0.8), C('#a6dc72'),
+      { size: [r * 0.85, r * 1.4], sway: (v) => BUSH_SWAY * Math.min(1, Math.max(0, (v.y - y) / (r * 1.3))) });
   }
 }
 function addBoulder(b, rng, x, y, z, r, obs) {
