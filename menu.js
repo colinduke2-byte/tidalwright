@@ -161,11 +161,17 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   let toastTtl = 0, toastNext = null;
   function toast(text, kind = '', secs = 2.2, next = null) {
     toastEl.textContent = text; toastEl.className = 'twm-toast on ' + kind; toastTtl = secs; toastNext = next;
-    const col = document.querySelector('.tw-col');   // under the readout column, flush with its right edge (narrow windows: hud.js stacks it with the notices instead)
-    if (col && window.innerWidth > 760) { const b = col.getBoundingClientRect(); if (b.height > 2) { toastEl.style.top = Math.round(b.bottom + 8) + 'px'; toastEl.style.right = Math.round(window.innerWidth - b.right) + 'px'; } }
+    placeToast();
+  }
+  /** Under the readout column, flush with its right edge (narrow windows: hud.js stacks it with the notices instead). Done every frame while
+   *  the toast shows: the column grows and shrinks (sail info, sounder) and the toast must not end up on top of a panel that appears later. */
+  function placeToast() {
+    const col = document.querySelector('.tw-col');
+    if (col && window.innerWidth > 760) { const b = col.getBoundingClientRect(); if (b.height > 2) { const top = Math.round(b.bottom + 8) + 'px', right = Math.round(window.innerWidth - b.right) + 'px'; if (toastEl.style.top !== top) toastEl.style.top = top; if (toastEl.style.right !== right) toastEl.style.right = right; } }
   }
   function update(dt) {
     if (toastTtl > 0) {
+      placeToast();
       toastTtl -= dt;
       if (toastTtl <= 0) { if (toastNext) { const n = toastNext; toast(n.text, n.kind, n.secs); } else toastEl.classList.remove('on'); }
     }

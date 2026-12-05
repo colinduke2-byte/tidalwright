@@ -2007,7 +2007,7 @@ export function createBoat(scene, ocean, world) {
       st.trimHint = !sailing || irons || st.quality > 0.85 || Math.abs(off) < 0.1 ? 0 : off > 0 ? 1 : -1;
       st.hint = riding || !sailing ? '' : st.broach > 0.5 ? (st.reef < 3 ? 'Broaching: reef the sails (R)' : 'Broaching: ease the sail and bear away')
         : st.gale > 0 && Math.abs(st.heel) > 0.58 && st.reef < 3 ? 'Overpowered: reef the sails (R)'
-        : irons ? 'In irons: turn away from the wind'
+        : irons ? 'Turn away from the wind'
         : F.luff > 0.4 ? 'Sail is luffing: haul in or bear away'
         : st.trimHint > 0 ? 'Haul in the sail' : st.trimHint < 0 ? 'Ease the sail out' : '';
 

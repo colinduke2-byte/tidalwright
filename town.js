@@ -21,6 +21,7 @@ import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
 import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
+import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { SITES as BAIT_SITES } from './sealife.js';
 
@@ -474,7 +475,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'trail';
     for (const l of L.lamps) { lampPost(b, g, l.x, l.y, l.z); obstacles.push({ x: l.x, z: l.z, r: 0.12 }); }
     // buoys and a moored dinghy in the inlet
-    for (let k = 0; k < 4; k++) { const w = L.W(30 + k * 26, (k % 2 ? 1 : -1) * 6); b.add(S.unitIco, S.mat(w.x, 0.1, w.z, 0, k, 0, 0.45), k % 2 ? C('#e8553d') : C('#f6f1e2')); }
+    const buoyAt = []; for (let k = 0; k < 4; k++) { const w = L.W(30 + k * 26, (k % 2 ? 1 : -1) * 6); buoyAt.push({ x: w.x, z: w.z, red: k % 2 === 1, ph: k * 1.7 }); }   // (they float on the swell: built as meshes below, moved in update)
     yield 'props';
     const mesh = mkMesh(b, S.mats().solid, 'town-buildings');
     yield 'mesh';
@@ -490,10 +491,37 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const owner = new Int16Array(glassCols.count).fill(-1), houses = [];
     for (const k in L.doors) { const D = L.doors[k]; if (!D.gv) continue; D.k = 0; owner.fill(houses.length, D.gv[0], D.gv[1]); houses.push(D); }
     const grp = new THREE.Group(); grp.name = 'town-near'; grp.add(mesh, glass, doorIM, ...signs);
+    const buoys = buoyAt.map((q) => { const m = new THREE.Mesh(buoyGeo(q.red), S.mats().solid2); m.castShadow = false; m.position.set(q.x, 0, q.z); m.frustumCulled = false; grp.add(m); return { m, ...q }; });
     // gulls over the harbour and the lookout
     const gu = S.birds(grp, 12, { x: L.centre.x, z: L.centre.z, y: 22, r: 50, spread: 12 }, mulberry(7));
     const gu2 = L.look ? S.birds(grp, 6, { x: L.look.x + L.ax * 40, z: L.look.z + L.az * 40, y: L.look.y + 12, r: 30, spread: 8 }, mulberry(8)) : null;
-    return { grp, mesh, glass, glassCols, base, owner, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: b.tris + g.tris };
+    return { grp, buoys, mesh, glass, glassCols, base, owner, houses, doorIM, doorGeo, obstacles, boxes, walk, gulls: [gu, gu2].filter(Boolean), tris: b.tris + g.tris };
+  }
+  // Channel buoys: a painted can with a cone top and a lamp, riding the swell (height and slope from the sea) and bobbing a little.
+  const buoyGeos = {};
+  function buoyGeo(red) {
+    if (buoyGeos[red]) return buoyGeos[red];
+    const b = new S.Builder(9), body = C(red ? '#d8452f' : '#f2ecdc'), band = C(red ? '#f2ecdc' : '#d8452f'), steel = C('#3b4249');
+    b.add(S.unitCyl, S.mat(0, -0.35, 0, 0, 0, 0, 0.42, 0.55, 0.42), steel);                // the dark foot, mostly under water
+    b.add(S.unitCyl, S.mat(0, 0.2, 0, 0, 0, 0, 0.44, 0.38, 0.44), body);
+    b.add(S.unitCyl, S.mat(0, 0.58, 0, 0, 0, 0, 0.44, 0.2, 0.44), band);
+    b.add(S.unitCyl, S.mat(0, 0.78, 0, 0, 0, 0, 0.44, 0.3, 0.44), body);
+    b.add(new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0), S.mat(0, 1.08, 0, 0, 0, 0, 0.36, 0.5, 0.36), body);
+    b.add(S.unitCyl, S.mat(0, 1.55, 0, 0, 0, 0, 0.03, 0.55, 0.03), steel);
+    b.add(S.unitIco, S.mat(0, 2.15, 0, 0, 0, 0, 0.1), C(red ? '#ffb2a0' : '#fff2c0'));
+    b.add(new THREE.TorusGeometry(0.46, 0.04, 4, 10).rotateX(Math.PI / 2), S.mat(0, 0.0, 0, 0, 0, 0), steel);
+    return (buoyGeos[red] = b.geometry(false));
+  }
+  function updateBuoys(t) {
+    const oc = get('ocean'); if (!built || !built.buoys) return;
+    for (const q of built.buoys) {
+      let y = Math.sin(t * 0.8 + q.ph) * 0.03, rx = 0, rz = 0;
+      if (oc && oc.heightAt) {
+        const e = 0.6, h0 = oc.heightAt(q.x, q.z, t), hx = oc.heightAt(q.x + e, q.z, t) - oc.heightAt(q.x - e, q.z, t), hz = oc.heightAt(q.x, q.z + e, t) - oc.heightAt(q.x, q.z - e, t);
+        y = h0 - 0.12 + y; rz = -Math.atan2(hx, 2 * e) * 0.9; rx = Math.atan2(hz, 2 * e) * 0.9;
+      }
+      q.m.position.y = y; q.m.rotation.set(rx + Math.sin(t * 0.7 + q.ph) * 0.03, 0, rz + Math.cos(t * 0.6 + q.ph) * 0.03);
+    }
   }
   function startBuild() { building = buildGen(); }
   function stepBuild(ms = 5) {
@@ -744,39 +772,35 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
 
   // ───────────────────────── trading sails ─────────────────────────
-  const sailGeo = (() => {
-    const b = new S.Builder(5), hull = C('#ffffff');
-    S.box(b, 0, 0.5, 0, 2.6, 1.2, 9, hull); S.box(b, 0, 1.15, 3.8, 1.6, 0.6, 1.8, hull, 0, 0.3);
-    S.cyl(b, 0, 1.1, 0.6, 0.12, 9, hull);
-    const tri = new THREE.BufferGeometry();
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 2, 0.4, 0, 9.6, 0.5, 0, 2.1, -3.8, 0, 2, 1.0, 0, 8.6, 1.0, 0, 2.2, 4.4], 3));
-    b.add(tri, null, C('#ffffff'), { double: true }); tri.dispose();
-    return b.geometry();
-  })();
-  const sailMat = S.mats().solid2;
-  const sailIM = new THREE.InstancedMesh(sailGeo, sailMat, SAILS.length); sailIM.name = 'town-sails'; sailIM.frustumCulled = false; sailIM.castShadow = false; sailIM.layers.enable(LAYER.reflect);   // the water mirrors them (reflect.js)
-  // colour per sail: hull and canvas share one tint (instanceColor multiplies the white vertex colours)
-  SAILS.forEach((s, i) => sailIM.setColorAt(i, C(s.col)));
-  seaGroup.add(sailIM);
+  // A small ketch per route (trader-boat.js): lofted hull, cambered sails that swing to leeward, a lantern pair at night.
+  // She rides the real swell (pitch, roll, height from ocean.heightAt) and heels to the wind.
   const sailState = SAILS.map((s, i) => {
     const A = ISLANDS.find((I) => I.id === s.from), B = ISLANDS.find((I) => I.id === s.to);
     const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
     const a0 = { x: A.x + ux * (A.r + 250) + uz * 150, z: A.z + uz * (A.r + 250) - ux * 150 }, b0 = { x: B.x - ux * (B.r + 250) + uz * 150, z: B.z - uz * (B.r + 250) - ux * 150 };
-    return { s, a: a0, b: b0, len: Math.hypot(b0.x - a0.x, b0.z - a0.z), x: 0, z: 0, h: 0, ph: i * 0.37 };
+    const T = buildTrader(s.col, s.hull, 31 + i); T.root.name = 'town-sail-' + s.name; T.root.traverse((o) => { if (o.isMesh) o.layers.enable(LAYER.reflect); }); seaGroup.add(T.root);   // the water mirrors them (reflect.js)
+    return { s, a: a0, b: b0, len: Math.hypot(b0.x - a0.x, b0.z - a0.z), x: 0, z: 0, h: 0, ph: i * 0.37, T };
   });
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s1 = new THREE.Vector3(1, 1, 1);
+  const _e = new THREE.Euler();
   function updateSails(t) {
     // position is a pure function of the game clock (the same in co-op): ping-pong along the route
-    const T = ((state.g.day - 1) * 1200 + state.g.time);
+    const T = ((state.g.day - 1) * 1200 + state.g.time), oc = get('ocean'), wd = oc && oc.wind ? oc.wind.dir : 0, ws = oc && oc.wind ? oc.wind.speed : 8, night = SHARED.night.value;
     for (let i = 0; i < sailState.length; i++) {
       const R = sailState[i], period = R.len / R.s.speed * 2, f = ((T / period + R.ph) % 1 + 1) % 1, out = f < 0.5, k = out ? f * 2 : 2 - f * 2;
       R.x = R.a.x + (R.b.x - R.a.x) * k; R.z = R.a.z + (R.b.z - R.a.z) * k;
       R.h = Math.atan2((R.b.x - R.a.x) * (out ? 1 : -1), (R.b.z - R.a.z) * (out ? 1 : -1));
       R.bound = out ? R.s.to : R.s.from;
-      _e.set(Math.sin(t * 0.6 + i) * 0.03, R.h, 0.12 + Math.sin(t * 0.8 + i * 2) * 0.04, 'YXZ'); _q.setFromEuler(_e);
-      _m.compose(_p.set(R.x, Math.sin(t * 0.9 + i) * 0.25 - 0.2, R.z), _q, _s1); sailIM.setMatrixAt(i, _m);
+      const fx = Math.sin(R.h), fz = Math.cos(R.h), lx = Math.cos(R.h), lz = -Math.sin(R.h);
+      let y = Math.sin(t * 0.9 + i) * 0.1, pitch = Math.sin(t * 0.6 + i) * 0.02, roll = 0;
+      if (oc && oc.heightAt) {
+        const hb = oc.heightAt(R.x + fx * 4, R.z + fz * 4, t), hs = oc.heightAt(R.x - fx * 4, R.z - fz * 4, t), hp = oc.heightAt(R.x + lx * 1.4, R.z + lz * 1.4, t), hq = oc.heightAt(R.x - lx * 1.4, R.z - lz * 1.4, t);
+        y = (hb + hs + hp + hq) / 4 - 0.12; pitch = -Math.atan2(hb - hs, 8); roll = Math.atan2(hp - hq, 2.8);
+      }
+      let twa = wd + Math.PI - R.h; twa = Math.atan2(Math.sin(twa), Math.cos(twa));
+      const heel = (twa >= 0 ? 1 : -1) * clamp(0.012 * ws, 0, 0.13) * Math.sin(Math.abs(twa));
+      _e.set(pitch, R.h, roll + heel, 'YXZ'); R.T.root.quaternion.setFromEuler(_e); R.T.root.position.set(R.x, y, R.z);
+      trimTrader(R.T, twa, ws, night);
     }
-    sailIM.instanceMatrix.needsUpdate = true;
   }
 
   // ───────────────────────── the home dock board ─────────────────────────
@@ -1132,11 +1156,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const camD = Math.hypot(camera.position.x - L.centre.x, camera.position.z - L.centre.z);
       built.grp.visible = camD < 1500 || scope.on;
       if (built.grp.visible) for (const g of built.gulls) g(dt, t);
+      if (built.grp.visible) updateBuoys(t);
       if (!state.paused || scope.on) updateFolk(state.paused ? 0 : dt, t);
       updateLights(state.paused ? 0 : dt);
     }
     updateSails(t);
-    sailIM.visible = true;
     scopeTick(dt);
     coopTick(dt);
     if (open === 'tavern' && net && net.mode !== 'solo') { tavernRefresh -= dt; if (tavernRefresh <= 0) { tavernRefresh = 1; render(); } }

@@ -392,6 +392,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       boat.triangles.far = model.triangles.far + boat.debug.gear.triangles; boat.triangles.near = model.triangles.near + boat.debug.gear.triangles;
     }
     applyTune(boat, rec.tier, rec.up); applyWear();
+    const lad = boat.group.getObjectByName('tw-ladder');   // player.js's boarding ladder: aft of the name plate, whose length grows with the boat (it hid the first letters of the bigger boats' names)
+    if (lad) lad.position.x = rec.tier ? 0.44 * (1 + 0.22 * rec.tier) + 0.22 : 0.5;
     plan = createSailPlan(boat, rec.tier);
     if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.followReef(boat.reef); }
     boat.hullBow = rec.tier ? RIG[rec.tier].bow - 0.2 : undefined;          // player.js: how far forward the hull reaches
@@ -610,7 +612,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     hud.t = 0.25; hud.dirty = false;
     // sails
     let text = '';
-    if (plan && player.mode === 'helm') {
+    if (plan && player.mode === 'helm' && !boat.anchored) {   // (at anchor the sails are furled: no trim to show)
       const g = plan.groups[plan.select], pct = (q) => `${Math.round(q * 100)}%`;
       text = (g ? `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on W and S. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' <kbd>G</kbd> next sail';
     }
