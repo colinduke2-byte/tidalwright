@@ -385,6 +385,43 @@ libAdd('pine', () => { // a small coastal pine
   return b.geometry(true);
 }, 'leaf');
 
+// ───────────────────────── footprints: where a prop meets the ground ─────────────────────────
+// Every prop has a kind. kind sets how it stands on a slope (Scatter.addOn): trees and cover stay upright and sink to the lowest ground under
+// their trunk or tuft; bushes lean a little with the slope; rocks and logs lie in the plane of the ground and are buried by a share of
+// their height. r is the footprint radius at scale 1 (read from the geometry's base, times the kind's share), y0 the lowest and top the
+// highest local y, so tests/veg can check that every placed prop touches the ground at all of its footprint points.
+const KINDS = {
+  tree: { share: 1.0, tiltK: 0, dy: -0.05, sink: 0 }, bush: { share: 0.55, tiltK: 0.3, dy: -0.05, sink: 0 },
+  cover: { share: 0.3, tiltK: 0, dy: -0.03, sink: 0 }, rock: { share: 0.85, tiltK: 1.0, dy: 0, sink: 0.3 },
+  log: { share: 0.6, tiltK: 0.9, dy: 0, sink: 0.25 }, flat: { share: 0.3, tiltK: 0.2, dy: -0.02, sink: 0 }, none: { share: 0, tiltK: 0, dy: 0, sink: 0 },
+};
+const KIND_OF = {};
+for (const k of ['palm0', 'palm1', 'palm2', 'palm3', 'windtree', 'deadtree', 'pine', 'mangrove']) KIND_OF[k] = 'tree';
+for (const k of ['shrubA', 'shrubB', 'gorse', 'heath', 'saltbush']) KIND_OF[k] = 'bush';
+for (const k of ['grass', 'dunegrass', 'tussock', 'reeds', 'fern', 'flowers']) KIND_OF[k] = 'cover';
+for (const k of ['rockA', 'rockB', 'rockC', 'slab']) KIND_OF[k] = 'rock';
+for (const k of ['driftwood']) KIND_OF[k] = 'log';
+for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
+/** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
+export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }
+const KIND_OVER = {}, FOOT = {};
+/** { r, y0, top, kind, tiltK, dy, sink } of a prop key: its footprint radius at scale 1 and how it sits on the ground. */
+export function footOf(key) {
+  let f = FOOT[key]; if (f) return f;
+  const kind = KIND_OF[key] || 'none', K = { ...KINDS[kind], ...KIND_OVER[key] };
+  const e = LIB[key]; let r = 0, y0 = 0, top = 1;
+  if (e && K.share > 0) {
+    const p = libGeo(key).geo.attributes.position; let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; }
+    y0 = lo; top = hi; const band = lo + Math.max(0.12, 0.16 * (hi - lo));
+    for (let i = 0; i < p.count; i++) if (p.getY(i) <= band) r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i)));
+    r = Math.max(0.12, r) * K.share;
+  }
+  return FOOT[key] = { r, y0, top, kind, tiltK: K.tiltK, dy: K.dy, sink: K.sink };
+}
+const RING_N = 8;
+const ground = (H, x, z, fb) => { const h = H(x, z); return h == null || !isFinite(h) ? fb : h; };
+
 /**
  * Instance collector. s.add(key, x, y, z, { ry, s, sx, sy, sz, tilt, tz, c }) then s.finish(group) makes one
  * InstancedMesh per prop kind. Returns triangle counts in s.tris.
@@ -396,6 +433,48 @@ export class Scatter {
     l.push(x, y, z, o.ry || 0, o.s || 1, o.sx || 1, o.sy || 1, o.sz || o.sx || 1, o.tilt || 0, o.tz || 0, o.c ? o.c.r : 1, o.c ? o.c.g : 1, o.c ? o.c.b : 1);
   }
   count(key) { const l = this.items.get(key); return l ? l.length / 13 : 0; }
+  /**
+   * Place a prop on the ground, sunk by its footprint: H(x, z) is the ground height function. The prop's base sits at the LOWEST ground
+   * height under its footprint (footOf(key).r times the scale, sampled at eight points round the rim and the centre), so the uphill side is
+   * buried and nothing hangs in the air on a slope. Rocks (and logs, a little for bushes) also tilt to the slope; trees stay upright.
+   * o as in add(), plus dy (trees, bushes: metres above the lowest ground, default a small sink; rocks: the origin that far under the ground plane, default none and sink applies), sink (rocks: fraction of the rock's height buried, default the kind's),
+   * slopeK (0..1: how much of the slope's tilt to take, default the kind's). Returns the y it used, or null when the ground under the footprint
+   * drops more than the prop is tall (a cliff edge): nothing is added then.
+   */
+  addOn(H, key, x, z, o = {}) {
+    const f = footOf(key), s = o.s || 1, sx = o.sx || 1, sy = o.sy || 1, sz = o.sz || sx, R = f.r * s * (sx + sz) * 0.5;
+    const hc = ground(H, x, z, 0);
+    let lo = hc, hi = hc, gx = 0, gz = 0, res = 0;
+    if (R > 0.02) {
+      gx = (ground(H, x + R, z, hc) - ground(H, x - R, z, hc)) / (2 * R); gz = (ground(H, x, z + R, hc) - ground(H, x, z - R, hc)) / (2 * R);
+      for (let i = 0; i < RING_N; i++) {
+        const a = i * (TAU / RING_N), dx = Math.sin(a) * R, dz = Math.cos(a) * R, h = ground(H, x + dx, z + dz, hc);
+        if (h < lo) lo = h; if (h > hi) hi = h;
+        const r = h - (hc + gx * dx + gz * dz); if (r < res) res = r;   // how far under the fitted plane the ground dips
+      }
+      for (let i = 0; i < 4; i++) {   // and half way in
+        const a = i * (TAU / 4) + 0.4, dx = Math.sin(a) * R * 0.5, dz = Math.cos(a) * R * 0.5, h = ground(H, x + dx, z + dz, hc);
+        if (h < lo) lo = h; const r = h - (hc + gx * dx + gz * dz); if (r < res) res = r;
+      }
+    }
+    const hW = (f.top - f.y0) * s * sy;
+    if (hi - lo > (f.kind === 'cover' ? 2 : f.kind === 'rock' || f.kind === 'log' ? 0.8 : 1.6) * Math.max(hW, 1)) return null;   // a cliff edge or a gully: it would hang in the air or be buried, so it is not placed
+    const k = o.slopeK ?? f.tiltK;
+    let tilt = o.tilt || 0, tz = o.tz || 0, y;
+    if (f.kind === 'rock' || f.kind === 'log') {
+      // the base is a flat disc: lay it in the plane of the ground, at the lowest dip, then bury it by a share of the height
+      const ys = s * sy, sink = o.sink ?? f.sink;
+      y = o.dy !== undefined ? hc + res + o.dy : hc + res + ys * (-sink * (f.top - f.y0) - f.y0);   // an explicit dy keeps the old meaning (origin that far under the plane)
+    } else y = lo + (o.dy ?? f.dy);
+    if (k > 0 && (gx || gz)) {
+      const ny = 1 / Math.hypot(gx, 1, gz), nx0 = -gx * ny, nz0 = -gz * ny;
+      let nx = nx0 * k, nz = nz0 * k; const nyy = 1 - k + ny * k, l = Math.hypot(nx, nyy, nz); nx /= l; nz /= l;
+      const c = Math.cos(o.ry || 0), sn = Math.sin(o.ry || 0), lx = c * nx - sn * nz, lz = sn * nx + c * nz, ly = nyy / l;
+      tz += -Math.asin(Math.max(-0.95, Math.min(0.95, lx))); tilt += Math.atan2(lz, ly);
+    }
+    this.add(key, x, y, z, { ...o, tilt, tz });
+    return y;
+  }
   finish(group, matOverride) { const it = this.finishG(group, matOverride); while (!it.next().done); return this; }
   *finishG(group, matOverride, pace = NOPACE) {
     const M = mats(), col = new THREE.Color();
@@ -589,6 +668,7 @@ function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
  * Typical beach and rocky-shore dressing along coast lines. Adds to a Scatter; returns colliders.
  * o: { rng, H, palette: { rock: [colours], shell: [colours] }, wrack: 0..1, rocks: 0..1, pools: 0..1, grass: 'dunegrass',
  *      skip(x, z), obstacles (array to push {x, z, r}), anchors (object: tidePools, perches) }
+ * Rocks, driftwood and grass are placed with Scatter.addOn: sunk by their footprint, rocks tilted to the slope.
  */
 export function* dressShore(sc, lines, o) {
   const pace = o.pace ?? sc.pace ?? NOPACE, pts = coastPoints(lines, o.H, 2.2);
@@ -608,7 +688,7 @@ export function* dressShore(sc, lines, o) {
       for (let i = 0; i < k; i++) {
         const off = (rng() - 0.6) * 5, side = (rng() - 0.5) * 3, px = x + nx * off - nz * side, pz = z + nz * off + nx * side, py = H(px, pz);
         const s = 0.35 + Math.pow(rng(), 2.2) * 2.4 * (o.rockSize ?? 1), c = tmp.copy(rockCols[(rng() * rockCols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone();
-        sc.add(rng() < 0.2 ? 'slab' : kinds[(rng() * 3) | 0], px, py - s * 0.25, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c });
+        sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, dy: -s * 0.25 });
         if (obs && py + s * 0.5 > -0.4 && s > 0.6) obs.push({ x: px, z: pz, r: s * 1.05 });   // knee-high rocks (top < about 0.45 m) are stepped over, not walls
         if (s < 1.2 && rng() < 0.3) sc.add('pebbles', px + nx * 1.2, H(px + nx * 1.2, pz + nz * 1.2), pz + nz * 1.2, { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() });
       }
@@ -630,7 +710,7 @@ export function* dressShore(sc, lines, o) {
     if (rng() < wr * 0.45) sc.add('seaweed', wx, H(wx, wz) + 0.01, wz, { ry: Math.atan2(nx, nz) + Math.PI / 2 + (rng() - 0.5) * 0.6, s: 0.8 + rng() * 0.6 });
     if (rng() < wr * 0.05) {
       const px = wx + nx * (1 + rng() * 2), pz = wz + nz * (1 + rng() * 2), s = 0.8 + rng() * 0.9;
-      sc.add('driftwood', px, H(px, pz) - 0.06, pz, { ry: rng() * TAU, s, c: wood, tz: (rng() - 0.5) * 0.1 });
+      sc.addOn(H, 'driftwood', px, pz, { ry: rng() * TAU, s, c: wood, tz: (rng() - 0.5) * 0.1, dy: -0.06 });
       if (obs && s > 1.1) obs.push({ x: px, z: pz, r: 0.5 * s });
     }
     if (rng() < wr * 0.5) for (let i = 0; i < 2; i++) {
@@ -641,7 +721,7 @@ export function* dressShore(sc, lines, o) {
     // dune grass where the beach meets the land
     if (o.grass && rng() < (o.grassK ?? 0.5)) {
       let gd = 0; for (let s = 2; s < 16; s += 0.75) { if (H(x + nx * s, z + nz * s) > (o.grassH ?? 1.3)) { gd = s; break; } }
-      if (gd) for (let i = 0; i < 2; i++) { const a = gd + rng() * 3, px = x + nx * a + (rng() - 0.5) * 3 * nz, pz = z + nz * a - (rng() - 0.5) * 3 * nx; sc.add(o.grass, px, H(px, pz) - 0.05, pz, { ry: rng() * TAU, s: 0.8 + rng() * 0.7 }); }
+      if (gd) for (let i = 0; i < 2; i++) { const a = gd + rng() * 3, px = x + nx * a + (rng() - 0.5) * 3 * nz, pz = z + nz * a - (rng() - 0.5) * 3 * nx; sc.addOn(H, o.grass, px, pz, { ry: rng() * TAU, s: 0.8 + rng() * 0.7 }); }
     }
   }
 }
@@ -699,7 +779,8 @@ export function tidePool(sc, rng, x, y, z, r, rockCols, H = null) {
   const k = 7 + ((rng() * 4) | 0);
   for (let i = 0; i < k; i++) {
     const a = (i / k) * TAU + rng() * 0.4, d = r * (0.95 + rng() * 0.25), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
-    sc.add(rng() < 0.5 ? 'slab' : 'rockB', px, y - 0.12, pz, { ry: rng() * TAU, s: 0.35 + rng() * 0.3, sy: 0.6, c: rockCols[(rng() * rockCols.length) | 0] });
+    const key = rng() < 0.5 ? 'slab' : 'rockB', ro = { ry: rng() * TAU, s: 0.35 + rng() * 0.3, sy: 0.6, c: rockCols[(rng() * rockCols.length) | 0] };
+    if (H) sc.addOn(H, key, px, pz, { ...ro, dy: -0.12 }); else sc.add(key, px, y - 0.12, pz, ro);
   }
   sc.add('pool', x, yw + 0.03, z, { s: r, ry: rng() * TAU });
   for (let i = 0; i < 3; i++) { const a = rng() * TAU, d = rng() * r * 0.6; sc.add('anemone', x + Math.sin(a) * d, yw - 0.08, z + Math.cos(a) * d, { s: 0.5 + rng() * 0.5, ry: rng() * 6, c: [C('#ff7a9c'), C('#ffb347'), C('#7ad1c9')][i] }); }
@@ -725,7 +806,8 @@ export function* scatterLand(sc, rng, box, count, tries, H, test, pace = sc.pace
     const x = box.x0 + rng() * (box.x1 - box.x0), z = box.z0 + rng() * (box.z1 - box.z0), h = H(x, z);
     if (h == null) continue;
     const it = test(x, z, h); if (!it) continue;
-    sc.add(it.key, x, h + (it.dy ?? -0.05), z, it); n++;
+    if (sc.addOn(H, it.key, x, z, it) === null) continue;
+    n++;
   }
   return n;
 }
