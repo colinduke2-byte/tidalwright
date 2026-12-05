@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
+import { makeGroundPainter } from '../ground-paint.js';
 
 const TORS = [[-30, 8, 6, 4.5], [-6, -18, 5, 3.5], [14, 20, 4.5, 3], [-26, -24, 4, 3]];   // x, z offsets, half size, height
 const sea = profile([[0, -0.6], [6, -2.8], [30, -9], [90, -16], [200, -24], [320, -30]]);
@@ -37,8 +38,9 @@ export function shape(I) {
     } else h = waterline(sea(e) + 1.2 * N(x * 0.06 + 1, z * 0.06) * sm(2, 15, e) + 1.6 * sm(0.55, 0.85, N(x * 0.03 - 4, z * 0.03 + 2)) * sm(60, 10, e), e, 5);   // no lip at the waterline
     return edgeBlend(h, d, I.r, -30);
   }
-  const paint = S.makePainter({ sand: '#9d928a', sandHi: '#b0a59c', wet: '#5f5853', shallow: '#7c7670', reef: '#6e6a5a', deep: '#4f5652',
-    grass: '#8aa46a', grassDark: '#6b8a52', grassLight: '#b0c07a', rock: '#a99d95', rockDark: '#8b817a', sandTop: 9, rockSlope: 0.95, wetTop: 0.9 });
+  const paint = makeGroundPainter({ sand: '#9d928a', sandHi: '#b0a59c', wet: '#5f5853', shallow: '#7c7670', reef: '#6e6a5a', deep: '#4f5652',
+    grass: '#8aa46a', grassDark: '#6b8a52', grassLight: '#b0c07a', rock: '#a99d95', rockDark: '#8b817a', soil: '#8a7e70', dry: '#a4a26e', wrack: '#4e4a40',
+    beach: 6, beachMax: 3, highWater: 0.9, rockSlope: 0.95 });
   const lime = S.C('#ecebe2'), lichen = S.C('#d2a24a'), grey = S.C('#9c9a98'), pink = S.C('#b3a39c');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
