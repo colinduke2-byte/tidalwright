@@ -2626,8 +2626,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const mkGaffBoom = (m, i) => {
       const rake = new THREE.Group(); rake.position.set(0, m.y, m.z); rake.rotation.x = -m.rake; rake.updateMatrix(); add(rake);
       const pivot = new THREE.Group(); rake.add(pivot);
-      const BB = makeBatch(); buildGaffBoom(BB, m); pivot.add(BB.mesh(M.rig));
-      const GB = makeBatch(); buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); pivot.add(gaff); far += BB.triangles + GB.triangles;
+      const BB = makeBatch(); buildGaffBoom(BB, m); const boomMesh = BB.mesh(M.rig); boomMesh.castShadow = false; pivot.add(boomMesh);   // (a thin spar's shadow is not worth a draw call in the shadow pass)
+      const GB = makeBatch(); buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); gaff.castShadow = false; pivot.add(gaff); far += BB.triangles + GB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.luff / 6.6), Math.round(11 * m.s)); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
       sail.userData.deferNormals = true; far += SAIL_ROWS * SAIL_COLS * 2;
       const tell = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], M.tellR); pivot.add(tell); near += 3 * 4;

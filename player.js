@@ -90,11 +90,19 @@ function overlayMat(color, opacity) {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   return m;
 }
-function ladder(len, wood) {
+function ladder(len, wood) {   // one mesh: the rails and rungs are boxes baked into a single geometry (one draw call, not one per rung)
   const g = new THREE.Group(); g.name = 'tw-ladder';
-  const M = makeToonMaterial({ color: wood, key: 'player' });
-  for (const sx of [-0.2, 0.2]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, len, 0.06), M); r.position.set(sx, -len / 2, 0); r.castShadow = true; g.add(r); }
-  for (let y = -0.22; y > -len + 0.1; y -= 0.3) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.07), M); r.position.set(0, y, 0); g.add(r); }
+  const M = makeToonMaterial({ color: wood, key: 'player' }), boxes = [];
+  for (const sx of [-0.2, 0.2]) boxes.push(new THREE.BoxGeometry(0.06, len, 0.06).translate(sx, -len / 2, 0).toNonIndexed());
+  for (let y = -0.22; y > -len + 0.1; y -= 0.3) boxes.push(new THREE.BoxGeometry(0.4, 0.05, 0.07).translate(0, y, 0).toNonIndexed());
+  const geo = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const n = boxes.reduce((t, bx) => t + bx.attributes[name].array.length, 0), arr = new Float32Array(n); let o = 0;
+    for (const bx of boxes) { arr.set(bx.attributes[name].array, o); o += bx.attributes[name].array.length; }
+    geo.setAttribute(name, new THREE.BufferAttribute(arr, name === 'uv' ? 2 : 3));
+  }
+  for (const bx of boxes) bx.dispose();
+  const m = new THREE.Mesh(geo, M); g.add(m);   // no shadow: a ladder's is thin and costs a draw call in the shadow pass
   return g;
 }
 
