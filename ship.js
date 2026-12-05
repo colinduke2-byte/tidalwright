@@ -1938,9 +1938,10 @@ function splitY(poly, y) {
 }
 const PAINT_WL = 0.03, PAINT_BOOT = 0.07;   // bottom paint ends just above the water; a thin boot top over it
 // A piece of topside painted by height: bottom paint, boot top, then `color`.
-function paintPoly(B, poly, color, flag = 0) {
+function paintPoly(B, poly, color, flag = 0, strake = -1) {
   const [lo, hi] = splitY(poly, PAINT_WL), [boot, top] = splitY(hi, PAINT_BOOT);
-  B.poly(lo, C.bottom, flag); B.poly(boot, C.boot, flag); B.poly(top, color, flag);
+  // (hullFlag: a metal bottom replaces the bottom paint; a varnished plank, strake >= 0, shows its wood in place of the paint)
+  B.poly(lo, C.bottom, hullFlag('bottom', flag)); B.poly(boot, C.boot, flag); B.poly(top, color, strake >= 0 && FIN.wood ? -(101.5 + strake) : flag);
 }
 // The skin of a small hull. o: { sub (stations between control stations), strakes, lap (m: clinker planks, each standing
 // this proud of the one below; 0 = a smooth skin), sheerN (top strakes in the stripe colour), inner (colour of the inside
@@ -1970,10 +1971,11 @@ function buildSmallSkin(B, o) {
         fl.crossVectors(e1.subVectors(b, a), e2.subVectors(d, a)); if (fl.lengthSq() < 1e-14) fl.crossVectors(e1.subVectors(c, a), e2.subVectors(d, a));
         fl.normalize(); if (fl.dot(na) < 0) fl.negate(); na = nb = nc = nd = fl.clone();
       }
-      paintPoly(B, [{ p: a, n: na }, { p: b, n: nb }, { p: c, n: nc }, { p: d, n: nd }], col);
+      const sk = col === C.stripe ? -1 : r;   // (the sheer strakes in the stripe colour stay painted)
+      paintPoly(B, [{ p: a, n: na }, { p: b, n: nb }, { p: c, n: nc }, { p: d, n: nd }], col, 0, sk);
       if (lap && r > 0) {   // the plank's lower edge, standing proud of the plank below
         const dn = V(0, -1, 0).addScaledVector(na, 0.3).normalize();
-        paintPoly(B, [{ p: P(i, r, 0), n: dn }, { p: a, n: dn }, { p: d, n: dn }, { p: P(i + 1, r, 0), n: dn }], col);
+        paintPoly(B, [{ p: P(i, r, 0), n: dn }, { p: a, n: dn }, { p: d, n: dn }, { p: P(i + 1, r, 0), n: dn }], col, 0, sk);
       }
     }
   }
@@ -2258,20 +2260,66 @@ export function shapeQuadSail(mesh, B, belly, luff, t, phase, twist = 0, reef = 
 const qT = new THREE.Vector3(), qP = new THREE.Vector3();
 const qD = new THREE.Vector3(), qZ = new THREE.Vector3(0, 0, -1), qV = new THREE.Vector3();
 
+/** What buildDinghy and buildSkiff draw of spec.up: their own parts know two levels of the keel and two of the rods. */
+function smallBase(up) { return { ...up, keel: Math.min(up.keel | 0, 2), rods: Math.min(up.rods | 0, 2) }; }
+/** The good and the best parts on a small open boat, added to what buildDinghy / buildSkiff draw (only the parts that fit her:
+ *  RIG[tier].parts). Placed from the same numbers those builders use, so each stands where the basic one does. */
+function buildSmallTiers(B, D, G, up) {
+  const lv = (k) => up[k] | 0, dinghy = G.small === 'dinghy', S = SMALL[G.small], m = G.masts[0], dy = deckHeight;
+  if (lv('keel') > 2) { B.tag('keel');   // the best keel: the lead in a bulb at the foot of the board
+    if (dinghy) B.geo(new THREE.SphereGeometry(1, 9, 6), LEAD, B.at(0, -0.8 - 0.03, -0.79, 0, 0, 0, 0.075, 0.085, 0.22));
+    else B.geo(new THREE.SphereGeometry(1, 9, 6), LEAD, B.at(0, keelAt(-0.45) - 0.46 - 0.01, -0.45, 0, 0, 0, 0.07, 0.08, 0.3)); }
+  if (lv('winch') > 1) { B.tag('winch'); D.tag('winch'); const best = lv('winch') > 2, col = best ? BRONZE : C.brass;   // a toothed brass jaw on the sheet gear; the best are bronze
+    if (dinghy) { const y = S.seat + 0.06, z = -0.98 - 0.19; B.geo(new THREE.CylinderGeometry(0.036, 0.04, 0.03, 10), col, B.at(0, y, z)); if (best) B.geo(new THREE.CylinderGeometry(0.056, 0.056, 0.012, 10), BRONZE, B.at(0, S.seat + 0.05, z)); }
+    else { const y = S.sole + SEAT_UP + 0.1; for (const sx of [1, -1]) { B.geo(new THREE.CylinderGeometry(0.034, 0.04, 0.03, 10), col, B.at(sx * 0.3, y, -1.05)); if (best) B.geo(new THREE.CylinderGeometry(0.066, 0.066, 0.016, 10), BRONZE, B.at(sx * 0.3, S.sole + SEAT_UP + 0.02, -1.05)); } } }
+  if ((up.rods | 0) > 2) { B.tag('rods'); D.tag('rods');   // outriggers: a bamboo pole swung out from each quarter, a line to its tip
+    for (const sx of [1, -1]) {
+      const z = dinghy ? -2.75 : -2.3, x = dinghy ? sx * (beamAt(z) - 0.012) : sx * (deckEdge(z) - 0.05 - (sx < 0 ? 0.11 : 0)), y = dinghy ? sheerAt(z) + 0.012 : dy(z);
+      const a = dinghy ? V(x + sx * 0.03, y + 0.1, z - 0.03) : V(x + sx * 0.04, y + 0.22, z - 0.03), tip   /* from the head of the basic holder */ = V(x + sx * 1.5, y + (dinghy ? 0.7 : 0.85), z - 0.5);
+      B.rod(a, tip, 0.016, 0.006, BAMBOO, 4);
+      { const zf = z + 0.7, r1 = a.clone().lerp(tip, 0.55); D.rod(r1, V(sx * (beamAt(zf) + 0.03), sheerAt(zf) - 0.03, zf), 0.005, 0.005, C.rope, 3); }   // the guy forward, to the hull side below the gunwale
+      B.geo(new THREE.SphereGeometry(0.02, 5, 4), C.brass, B.at(tip.x, tip.y, tip.z)); } }
+  if (lv('lights') > 1) { B.tag('lights'); D.tag('lights'); const best = lv('lights') > 2, col = best ? BRONZE : C.brass;   // brass (then bronze) caps and feet on the hurricane lamp
+    const y = dinghy ? S.boomY - 0.42 : m.y - 0.42, z = dinghy ? S.mastZ - 0.14 : m.z + mastR(m, y) + 0.12, k = best ? 1.25 : 1;
+    B.geo(new THREE.CylinderGeometry(0.03 * k, 0.03 * k, 0.02, 8), col, B.at(0, y + 0.125, z)); B.geo(new THREE.CylinderGeometry(0.045 * k, 0.025, 0.035, 8), col, B.at(0, y - 0.12, z)); }
+  if (dinghy) return;
+  if (lv('signal') > 1) { B.tag('signal'); D.tag('signal'); const best = lv('signal') > 2, col = best ? BRONZE : C.brass;   // a longer barrel; the best has reinforcing rings
+    const z = 1.55, x = deckEdge(z) - 0.1, y = dy(z), hp = 0.4, a = V(x - 0.1, y + hp + 0.015, z - 0.05), b = V(x + 0.3, y + hp + 0.12, z + 0.14), d = b.clone().sub(a).normalize();
+    B.rod(b.clone().addScaledVector(d, -0.02), b.clone().addScaledVector(d, best ? 0.3 : 0.2), best ? 0.054 : 0.04, best ? 0.04 : 0.032, col, 8, true);
+    if (best) for (const t of [0.12, 0.3]) B.geo(new THREE.TorusGeometry(0.052, 0.012, 5, 10), C.brass, B.at(b.x + d.x * t, b.y + d.y * t, b.z + d.z * t, 0, 0, 0)); }
+  if (lv('sonar') > 1) { B.tag('sonar'); D.tag('sonar'); const z = -1.72, x = 0.815, y = dy(z);   // a second, smaller screen on top of the first; the best has a scanning head under the hull
+    B.box(0.2, 0.13, 0.05, C.dark, x, y + 0.27 + 0.15, z - 0.05, -0.35, 0, 0);
+    if (lv('sonar') > 2) { let yb = keelAt(-2.4); while (halfBreadth(-2.4, yb) < 0.2 && yb < 0.3) yb += 0.005;
+      B.geo(new THREE.CylinderGeometry(0.075, 0.055, 0.07, 10), C.dark, B.at(0.14, yb - 0.06, -2.4)); B.geo(new THREE.TorusGeometry(0.07, 0.012, 5, 12), BRONZE, B.at(0.14, yb - 0.025, -2.4, Math.PI / 2, 0, 0)); } }
+  const TEAK = '#b8804a', zF = S.wellFwd - 0.5, sole = S.sole;
+  if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell'); const x = 0.3, z = zF;   // an aerator pipe; the best is teak-clad in bronze bands
+    B.rod(V(x + 0.13, sole + 0.27, z - 0.12), V(x + 0.13, sole + 0.4, z - 0.12), 0.012, 0.012, C.brass, 5); B.rod(V(x + 0.13, sole + 0.4, z - 0.12), V(x + 0.05, sole + 0.4, z - 0.12), 0.012, 0.012, C.brass, 5);
+    if (lv('livewell') > 2) { B.box(0.372, 0.1, 0.452, TEAK, x, sole + 0.06, z); for (const y of [0.02, 0.19]) B.box(0.378, 0.014, 0.458, BRONZE, x, sole + y, z);
+      B.rod(V(x - 0.12, sole + 0.285, z + 0.14), V(x - 0.12, sole + 0.42, z + 0.14), 0.014, 0.014, BRONZE, 5); B.rod(V(x - 0.12, sole + 0.42, z + 0.14), V(x - 0.04, sole + 0.45, z + 0.14), 0.01, 0.01, BRONZE, 4); } }   // (a hand pump)
+  if (lv('icebox') > 1) { B.tag('icebox'); D.tag('icebox'); const x = -0.3, z = zF;   // brass latches; the best is teak-clad with bronze straps
+    for (const sx of [1, -1]) B.box(0.035, 0.04, 0.02, C.brass, x + sx * 0.1, sole + 0.2, z + 0.2325);
+    if (lv('icebox') > 2) { B.box(0.372, 0.1, 0.452, TEAK, x, sole + 0.06, z); for (const sx of [1, -1]) B.box(0.02, 0.27, 0.47, BRONZE, x + sx * 0.12, sole + 0.135, z);
+      B.box(0.386, 0.012, 0.016, C.dark, x, sole + 0.292, z); } }   // (the line between the two lids)
+}
+
 // What refitBoatModel does differently for a small boat: the rudder and tiller, the lights, the flags, her name.
 function smallTiller(TB, G, up) {
-  const rw = up.rudder ? 1.4 : 1, dinghy = G.small === 'dinghy';
+  const rl = up.rudder | 0, rw = [1, 1.4, 1.5, 1.6][rl], dinghy = G.small === 'dinghy', STRAP = rl > 2 ? BRONZE : C.brass;   // (good: brass straps on the blade; best: a longer blade in bronze)
   TB.rod(V(0, 0.085, -0.1), V(0, 0.097, 1.02), 0.024, 0.018, C.trim, 6, true);                              // the tiller, over the transom
   TB.box(0.05, 0.07, 0.07, C.trim, 0, 0.08, -0.1);
   if (dinghy) {
     TB.box(0.036, 0.78, 0.13, C.trim, 0, -0.22, -0.1);                                                      // rudder stock, hung on the transom
     TB.box(0.03, 0.5, 0.3 * rw, up.rudder ? C.bottom : C.trim, 0, -0.71, -0.1 - 0.15 * rw + 0.065);          // blade
-    if (up.rudder) TB.box(0.07, 0.03, 0.3 * rw, C.metal, 0, -0.965, -0.1 - 0.15 * rw + 0.065);
+    if (up.rudder) TB.box(0.07, 0.03, 0.3 * rw, rl > 2 ? BRONZE : C.metal, 0, -0.965, -0.1 - 0.15 * rw + 0.065);
+    if (rl > 1) for (const y of [-0.55, -0.85]) TB.box(0.044, 0.026, 0.3 * rw + 0.012, STRAP, 0, y, -0.1 - 0.15 * rw + 0.065);
+    if (rl > 2) TB.rod(V(0, 0.103, 0.45), V(0, 0.118, 0.98), 0.012, 0.01, C.trim, 5, true);   // a tiller extension
     for (const y of [-0.12, -0.42]) TB.box(0.05, 0.03, 0.05, C.metal, 0, y, -0.03);                         // pintles
   } else {
     TB.box(0.04, 0.72, 0.1, C.trim, 0, -0.2, -0.085);
     TB.box(0.03, 0.36, 0.5 * rw, C.bottom, 0, -0.6, -0.035 - 0.25 * rw);                                    // a broad, shallow blade
-    if (up.rudder) TB.box(0.08, 0.03, 0.5 * rw, C.metal, 0, -0.785, -0.035 - 0.25 * rw);
+    if (up.rudder) TB.box(0.08, 0.03, 0.5 * rw, rl > 2 ? BRONZE : C.metal, 0, -0.785, -0.035 - 0.25 * rw);
+    if (rl > 1) for (const y of [-0.45, -0.72]) TB.box(0.044, 0.026, 0.5 * rw + 0.012, STRAP, 0, y, -0.035 - 0.25 * rw);
+    if (rl > 2) TB.rod(V(0, 0.103, 0.45), V(0, 0.118, 0.98), 0.012, 0.01, C.trim, 5, true);
     for (const y of [-0.1, -0.4]) TB.box(0.055, 0.03, 0.05, C.metal, 0, y, -0.025);
   }
 }
@@ -2380,10 +2428,10 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones
-    const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.42, 0.36];   // the sloop's cockpit: between the sounder, the winches and the cooler
+    const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.42 + (dz - 0.5) / 2, 0.36];   // (the aft face stays where the basic tank's is: the helm's feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
       const e = Math.min(deckEdge(z - dz / 2), deckEdge(z + dz / 2)) - 0.06, ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
-      const best = lv('livewell') > 2, dz = flush ? (best ? 0.6 : 0.56) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww] = fit(0.48, dz);
+      const best = lv('livewell') > 2, dz = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww] = fit(0.48, dz);
       B.box(ww, h, dz, best ? C.trim : '#2a7fa6', xo, y + h / 2, zc);
       B.box(ww + 0.035, 0.045, dz + 0.035, best ? C.margin : '#f4f1ea', xo, y + h + 0.02, zc); D.box(ww * 0.6, 0.012, dz * 0.62, '#7fd3e8', xo, y + h + 0.046, zc);
       for (const u of best ? [0.22, 0.78] : []) B.box(ww + 0.016, 0.035, dz + 0.016, BRONZE, xo, y + h * u, zc);                     // bronze bands
@@ -2421,18 +2469,25 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('lights') > 1) { B.tag('lights'); D.tag('lights');   // brass lanterns under the spreaders of every mast; the best are larger, in bronze
-    const best = lv('lights') > 2, cap = best ? BRONZE : C.brass, k = best ? 1.15 : 1, kind = best ? 6 : 2;
-    const lantern = (p, to) => {
+    const best = lv('lights') > 2, cap = best ? BRONZE : C.brass, kk = best ? 1.15 : 1, kind = best ? 6 : 2;
+    const lantern = (p, to, k = kk, kd = kind) => {
       B.geo(new THREE.CylinderGeometry(0.03 * k, 0.11 * k, 0.08 * k, 6), cap, B.at(p.x, p.y + 0.16 * k, p.z)); B.geo(new THREE.CylinderGeometry(0.09 * k, 0.09 * k, 0.04 * k, 6), cap, B.at(p.x, p.y - 0.14 * k, p.z));
       for (let q = 0; q < 4; q++) { const an = q * Math.PI / 2 + Math.PI / 4, gx = Math.cos(an) * 0.09 * k, gz = Math.sin(an) * 0.09 * k; D.rod(V(p.x + gx, p.y - 0.13 * k, p.z + gz), V(p.x + gx, p.y + 0.13 * k, p.z + gz), 0.006, 0.006, cap, 3); }
       B.rod(V(p.x, p.y + 0.19 * k, p.z), to, 0.008, 0.008, C.metal, 3);
-      glass.push([p.x, p.y, p.z, kind]);
+      glass.push([p.x, p.y, p.z, kd]);
     };
-    for (const m of G.masts) { const M = unitMatrix(m);
+    if (G.gaff) {   // gaff rig: a lantern lashed in the mizzen's forward shrouds on each side (as the basic ones are)
+      const P = gaffPlan(G)[0];
+      for (let sd = 0; sd < 2; sd++) {
+        const a = P.feet[sd][0], b = P.tops[sd][0].clone().applyMatrix4(P.F), q = a.clone().lerp(b, 1.45 / a.distanceTo(b)), p = q.clone(); p.x -= (sd ? -1 : 1) * 0.15; p.y -= 0.2;
+        B.rod(q, V(p.x, q.y, p.z), 0.012, 0.012, C.metal, 4, true); lantern(p, V(p.x, q.y + 0.01, p.z));
+      }
+    } else for (const m of G.masts) { const M = unitMatrix(m);
       for (const sx of [1, -1]) { const p = V(sx * 0.5, 4.6, MAST_Z + (flush ? -0.05 : 0.04)).applyMatrix4(M), s = V(sx * 0.5, 5.13, MAST_Z - 0.052).applyMatrix4(M); lantern(p, V(p.x, s.y, s.z)); } }
-    const bz = flush ? 3.98 : G.bow + 0.55 * G.sprit, sp = flush ? 0.99 + 0.11 * (bz - 3.05) / 1.15 : spritAt(G, bz), bx = flush ? -0.3 : -0.15;
-    lantern(V(bx, sp - 0.3 - 0.03 * (k - 1), bz), V(bx * 0.15, sp - 0.02, bz));
-    for (const m of G.masts) glass.push([0, m.top + 0.09 * m.sy + 0.07, m.z, 3]);
+    const bz = flush ? 3.98 : G.bow + (G.gaff ? 0.32 : 0.4) * G.sprit, sp = flush ? 0.99 + 0.11 * (bz - 3.05) / 1.15 : spritAt(G, bz), bx = flush ? -0.3 : -0.15;
+    lantern(V(bx, sp - 0.3, bz), V(bx * 0.15, sp - 0.02, bz), 0.85, 2);   // (the bow lantern keeps the basic one's size: the bobstay and its whiskers are close)
+    if (G.gaff) gaffPlan(G).forEach((P) => { const q = mastPt(P.m, P.m.h + 0.13, P.zT); glass.push([0, q.y, q.z, 3]); });
+    else for (const m of G.masts) glass.push([0, m.top + 0.09 * m.sy + 0.07, m.z, 3]);
   }
 
   if (lv('signal') > 1) { B.tag('signal'); D.tag('signal');   // a longer brass gun for the long-range flares; the best is a heavy bronze gun with reinforcing rings
@@ -2530,7 +2585,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   let far = 0, near = 0;
   try {
     const HB_ = makeBatch(), DB = makeBatch(), RB = makeBatch();
-    if (G.small) (G.small === 'dinghy' ? buildDinghy : buildSkiff)(HB_, DB, RB, up, glass, G);
+    if (G.small) { (G.small === 'dinghy' ? buildDinghy : buildSkiff)(HB_, DB, RB, smallBase(up), glass, G); buildSmallTiers(HB_, DB, G, up); }
     else buildHull(HB_);
     if (G.small) { /* an open boat: everything is built above */ }
     else if (tier === 0) { buildFittings(HB_); buildDetails(DB); buildRig(RB); }

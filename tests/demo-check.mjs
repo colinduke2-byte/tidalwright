@@ -136,6 +136,11 @@ add({ name: 'mangrove canals (every boat)', cmd: node('tests/row/canals-node.mjs
 suite('yard holdwear', 'tests/yard/holdwear.mjs', [/^PASS/m]);
 suite('yard func', 'tests/yard/func.mjs', [/^PASS/m, /console errors: 0/]);     // prints rows, never sets an exit code
 suite('yard ui', 'tests/yard/ui.mjs', [/^PASS/m, /console errors: 0/]);
+// Part tiers and customising (docs/BOATS.md 1d): node-only checks of the data and the builders, the game checks, and the panel on every boat.
+add({ name: 'part tiers (node)', cmd: node('tests/yard/custom-node.mjs'), judge: (o) => generic(o, { need: [/ALL PASS/], key: (x) => `${count(x, /^ok /)} checks` }) });
+add({ name: 'refit every part (node)', cmd: node('tests/ship/refit-node.mjs'), judge: (o) => generic(o, { need: [/every build ran/] }) });
+suite('yard part tiers and looks', 'tests/yard/custom.mjs', [/ALL PASS/]);
+suite('yard panel, every boat', 'tests/yard/panel-all.mjs', [/ALL PASS/], { args: ['--noshots'], timeout: 25 * MIN });
 add({ name: 'yard smoke (tiers 0-5)', cmd: hooked('tests/yard/smoke.mjs'),
   judge: (o) => { const r = generic(o, { need: [/errors: 0/] });
     const rows = lines(o).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
