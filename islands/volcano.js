@@ -2,8 +2,9 @@
 // lower slopes, black-sand beaches in two coves, a lava-rock coast elsewhere with sea arches, a steaming vent by the
 // shore, and a steep drop to deep water all round.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, ridged, profile, edgeBlend, waterline } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
+import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 
 const sea = profile([[0, -0.8], [5, -4], [22, -16], [70, -42], [180, -85], [330, -130]]);
@@ -18,7 +19,13 @@ function plan(I) {
     return R;
   };
   const arches = [thH + 0.9, thH - 1.4].map((th) => ({ th }));
-  return { thH, coves, coast, arches };
+  // the cone is not whole: a flank collapsed on the far side (a horseshoe scar open to the sea, its debris a low lava delta),
+  // and a parasitic cone grew on the eastern shoulder
+  const collapse = { th: thH - 2.3, w: 0.72, delta: 60 };
+  const vent = { th: thH + 1.75, d: 180, h: 40, r: 78 };
+  vent.x = I.x + Math.sin(vent.th) * vent.d; vent.z = I.z + Math.cos(vent.th) * vent.d;
+  const coast2 = (c, s, th) => { const a = angDiff(th, collapse.th); return coast(c, s, th) + collapse.delta * Math.exp(-(a * a) / (2 * 0.36 * 0.36)); };
+  return { thH, coves, coast: coast2, arches, collapse, vent };
 }
 
 export function shape(I) {
@@ -28,15 +35,32 @@ export function shape(I) {
     let beach = 0; for (const c of P.coves) { const a = angDiff(th, c.th); beach = Math.max(beach, Math.exp(-(a * a) / (2 * (c.w * 0.8) ** 2))); }
     _g.d = d; _g.th = th; _g.cr = P.coast(v / d, u / d, th); _g.beach = sm(0.3, 0.8, beach); _g.c = v / d; _g.s = u / d; return _g;
   }
-  function cone(x, z, g) { // the volcano itself as a function of distance from the centre
-    const d = g.d, f = Math.max(0, 1 - d / (g.cr * 1.08));
+  function cone(x, z, g) { // the volcano itself: a cone from the summit, broken lower down (the summit and crater stay round:
+    // islands-extra/emberpeak.js sets its crater lake and trail on them)
+    const d = g.d, out = sm(60, 130, d), cr0 = coastBase(g);   // the cone ignores the delta
+    const lop = 1 + 0.16 * ringNoise(g.th, 1.1, 7) * out + 0.07 * ringNoise(g.th, 2.7, 3) * out;  // lopsided shoulders
+    const f = Math.max(0, 1 - d / (cr0 * 1.08 * lop));
     let h = PEAK * Math.pow(f, 1.45);
     h -= 30 * sm(CRATER + 4, CRATER - 22, d);                         // crater bowl
     h += 7 * Math.exp(-(((d - CRATER) / 9) ** 2));                     // rim lip
     const rib = ridged(g.c * 3.2 + d * 0.004, g.s * 3.2 - d * 0.004);  // lava-flow ridges and gullies down the flanks
-    h += (rib * 14 - 5) * sm(CRATER, 110, d) * sm(g.cr, g.cr * 0.5, d);
-    return h + 3 * fbm(x * 0.02, z * 0.02, 2) * sm(20, 120, d);
+    const rib2 = ridged(g.c * 7.5 + 11 + d * 0.006, g.s * 7.5 - 4);      // finer gullies, deepening downhill
+    h += ((rib * 18 - 7) * sm(CRATER, 110, d) + (rib2 * 9 - 4) * sm(80, 170, d)) * sm(cr0, cr0 * 0.55, d);
+    h += 3 * fbm(x * 0.02, z * 0.02, 2) * sm(20, 120, d);
+    // the collapse scar: steep side walls and headwall, a hummocky floor falling to the delta
+    const C = P.collapse, a = Math.abs(angDiff(g.th, C.th));
+    if (a < C.w * 1.6 && d > 55) {
+      const wid = C.w * (0.75 + 0.25 * sm(90, 220, d));                  // the horseshoe widens downhill
+      const k = sm(wid * 1.15, wid * 0.8, a) * sm(60, 84, d);
+      const floor = 44 * Math.pow(Math.max(0, 1 - (d - 85) / (g.cr - 70)), 1.3) + 1.5 + 4 * fbm(x * 0.03 + 5, z * 0.03, 2) * sm(0, 30, a * 200);
+      h = mix(h, Math.min(h, floor), k);
+    }
+    // the parasitic cone, with a small breached crater
+    const V = P.vent, e = Math.hypot(x - V.x, z - V.z);
+    if (e < V.r) { const q = 1 - e / V.r; h += V.h * q * q * (3 - 2 * q) - 11 * sm(14, 4, e) * (1 - 0.6 * sm(0.3, 0.9, N(Math.atan2(x - V.x, z - V.z), 0.5))); }
+    return h;
   }
+  const coastBase = (g) => P.coast(g.c, g.s, g.th) - P.collapse.delta * Math.exp(-(angDiff(g.th, P.collapse.th) ** 2) / (2 * 0.36 * 0.36));
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
     const g = geo(x, z), s = g.d - g.cr;
@@ -50,13 +74,16 @@ export function shape(I) {
     }
     return edgeBlend(h, g.d, I.r, -110);
   }
-  const paint = S.makePainter({ sand: '#47423f', sandHi: '#57514c', wet: '#2b2928', shallow: '#4a4643', reef: '#5a5550', deep: '#3e4446',
-    grass: '#4f8f45', grassDark: '#2f6a3a', grassLight: '#7ab05a', rock: '#4c4645', rockDark: '#3a3434', sandTop: 1.8, rockSlope: 0.72, wetTop: 0.4 });
-  const ash = S.C('#857a72'), scoria = S.C('#8c5a48'), crater = S.C('#4a3d38'), sulphur = S.C('#d8c25a'), tc = new THREE.Color();
+  const paint = makeGroundPainter({ sand: '#47423f', sandHi: '#57514c', wet: '#2b2928', shallow: '#4a4643', reef: '#5a5550', deep: '#3e4446',
+    grass: '#4f8f45', grassDark: '#2f6a3a', grassLight: '#7ab05a', rock: '#4c4645', rockDark: '#3a3434', soil: '#4a4038', dry: '#3f7a3a', wrack: '#2a2624',
+    beach: 14, beachMax: 2.6, rockSlope: 0.72 });
+  const scree = S.C('#5e544e'), ash = S.C('#857a72'), scoria = S.C('#8c5a48'), crater = S.C('#4a3d38'), sulphur = S.C('#d8c25a'), tc = new THREE.Color();
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
+    const g0 = geo(x, z), ca = Math.abs(angDiff(g0.th, P.collapse.th));
+    if (ca < P.collapse.w * 1.2 && g0.d > 70 && h > 3) out.lerp(scree, sm(P.collapse.w * 1.2, P.collapse.w * 0.7, ca) * sm(70, 100, g0.d) * sm(3, 14, h) * (0.55 + 0.3 * N(x * 0.05, z * 0.05)));   // the collapse scar: raw scree
     if (h > 40) { // above the jungle: ash, red scoria near the top, dark crater
-      const n = N(x * 0.02 + 3, z * 0.02), up = sm(40 + 25 * n, 75 + 20 * n, h);
+      const n = N(x * 0.02 + 3, z * 0.02) + 0.5 * N(x * 0.07 - 2, z * 0.07 + 5), up = sm(40 + 25 * n, 75 + 20 * n, h + 18 * (0.75 - ny));   // the jungle climbs the gentle ground, ash takes the steep
       tc.copy(ash).lerp(scoria, sm(95, 140, h + 15 * n)); out.lerp(tc, up);
       const g = geo(x, z); if (g.d < CRATER) out.lerp(crater, sm(CRATER, CRATER - 10, g.d)).lerp(sulphur, sm(0.55, 0.8, N(x * 0.12, z * 0.12)) * 0.5 * sm(CRATER - 6, CRATER - 20, g.d));
     }
