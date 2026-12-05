@@ -9,6 +9,7 @@
 // by more than a few metres (an eruption's lava: terrain.js groundDirtySince; a dug hole is too small to show).
 import * as THREE from 'three';
 import { SHARED, LAYER } from './shared.js';
+import { HAZE } from './horizon.js';
 import { ISLANDS } from './atlas.js';
 import { sliceMs } from './lod.js';
 import { groundDirtySince } from './terrain.js';
@@ -23,7 +24,7 @@ const VERT = /* glsl */`
   attribute vec3 color; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
   void main() { vCol = color; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 const FRAG = /* glsl */`
-  uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar;
+  uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar; uniform vec4 uHazeP;
   varying vec3 vCol; varying vec3 vN; varying vec3 vW;
   void main() {
     if (vW.y < -0.12) discard;
@@ -31,7 +32,10 @@ const FRAG = /* glsl */`
     float g = dot(n, uSunDir) * 0.5 + 0.5;
     float band = g < 0.25 ? 0.353 : g < 0.5 ? 0.667 : g < 0.75 ? 0.922 : 1.0;
     vec3 irr = mix(uHemiGnd, uHemiSky, n.y * 0.5 + 0.5) + uSunCol * band;
-    float a = 1.0 - smoothstep(uFogNear, uFogFar, distance(cameraPosition, vW));
+    // the same height-aware haze as the toon land and the water (horizon.js twHazeScale)
+    float hH = uHazeP.y, ha = max(cameraPosition.y, 0.0) / hH, hb = max(vW.y, 0.0) / hH, hd = hb - ha;
+    float hm = (abs(hd) < 0.002 ? exp(-0.5 * (ha + hb)) : (exp(-ha) - exp(-hb)) / hd) * uHazeP.x;
+    float a = 1.0 - smoothstep(uFogNear, uFogFar, distance(cameraPosition, vW) * hm);
     gl_FragColor = vec4(vCol * irr * 0.31831, a);
     #include <colorspace_fragment>
   }`;
@@ -42,7 +46,7 @@ export function createLandProxies({ world, sun, hemi, look }) {
   const group = scene;
   const uniforms = {
     uSunDir: SHARED.sunDir, uSunCol: { value: new THREE.Color() }, uHemiSky: { value: new THREE.Color() }, uHemiGnd: { value: new THREE.Color() },
-    uFogNear: look ? look.fogNear : { value: 1e5 }, uFogFar: look ? look.fogFar : { value: 2e5 },
+    uFogNear: look ? look.fogNear : { value: 1e5 }, uFogFar: look ? look.fogFar : { value: 2e5 }, uHazeP: HAZE.p,
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: false });
   material.name = 'tw-land-proxy';
