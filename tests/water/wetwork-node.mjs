@@ -5,7 +5,7 @@ register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat, HULLX, HULLX_N } = await import('../../ocean.js');
-const { HULL_MASK_N, hullMaskProfile } = await import('../../ship.js');
+const { HULL_MASK_N, hullMaskProfile, makeHullWet, HULL_WET_N } = await import('../../ship.js');
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 
@@ -54,6 +54,41 @@ const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') +
   const box = ocean.hulls.add({ object: mk(5, 5), profile: { z0: -4.5, z1: 4.5, data } }); ocean.hulls.sync();
   ok('a custom hull profile', HULLX.uHullXN.value === 1 && HULLX.uHullXZ.value[0].x === -4.5 && Math.abs(f(row[0]) - 1.3) < 2e-3);
   box.remove();
+}
+
+
+// ───────── the wet line of other boats (every hull class, small ones included) ─────────
+{
+  const scene = new THREE.Scene(), ocean = createOcean(scene), focus = new THREE.Vector3(0, 0, 0);
+  const mk = (x, z, y = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g); g.updateMatrixWorld(true); return g; };
+  // (three slots: the hulls go in two rounds)
+  for (const round of [0, 1]) {
+  const hs = [];
+  for (const [name, spec] of ([[['tier 0', { tier: 0 }], ['tier 1', { tier: 1 }], ['tier 2', { tier: 2 }]], [['tier 3', { tier: 3 }], ['a 3 m dinghy', { profile: ocean.hulls.box(0.7, 0.45, -0.1, -1.5, 1.5) }]]])[round]) {
+    const wet = makeHullWet(), g = mk(hs.length * 30, 5, 0.3), h = ocean.hulls.add({ object: g, wet, ...spec });
+    hs.push({ name, wet, g, h });
+  }
+  ocean.update(5 + round, focus); ocean.update(5.1 + round, focus);
+  for (const { name, wet, g } of hs) {
+    const W = wet.uWet.value, Z = wet.uWetZ.value;
+    let worst = 0, n = 0;
+    for (let i = 0; i < HULL_WET_N; i++) {
+      const zb = Z.x + (Z.y - Z.x) * i / (HULL_WET_N - 1);
+      // the water's height beside her in her own frame: sea height at the world point of her side, minus her y
+      const m = g.matrixWorld.elements;
+      for (const side of [0, 1]) {
+        const got = side ? W[i].y : W[i].x, wx = m[8] * zb + m[12], wz = m[10] * zb + m[14];
+        // (x offset is the hull's half beam: the sea is smooth enough over half a metre that a loose bound still catches a wrong frame)
+        const want = ocean.heightAt(wx, wz, 5.1 + round) - g.position.y;
+        worst = Math.max(worst, Math.abs(got - want)); n++;
+      }
+    }
+    ok(`${name}: the wet line follows the water on both sides (${n} points)`, Z.z === 1 && worst < 0.2, `worst ${worst.toFixed(3)} m, band ${Z.w.toFixed(2)} m`);
+  }
+  hs[0].h.remove();
+  ok('a boat that leaves the water has her wet line switched off', hs[0].wet.uWetZ.value.z === 0);
+  for (const x of hs.slice(1)) x.h.remove();
+  }
 }
 
 // ───────── spray ─────────

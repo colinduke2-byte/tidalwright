@@ -36,6 +36,21 @@ const SC = [
   ['boats-night', 23, 'calm', 'pair', { speed: 4.2, boats: [[0, -7.5, 3], [2, 9, -6]] }],
   ['boats-night-wl', 23, 'calm', 'otherwl', { speed: 4.2, boats: [[0, -7.5, 3]] }],
   ['boats-three-noon', 12, 'breezy', 'high', { speed: 4.5, boats: [[1, -9, 4], [3, 12, -8], [0, -4, -16]] }],
+  // the wet line and the thin foam ring at the waterline: the player's boat at rest from outside and from the deck, and every hull class
+  ['wl-own-calm-noon', 12, 'calm', 'ownwl', { speed: 0 }],
+  ['wl-own-breezy-noon', 12, 'breezy', 'ownwl', { speed: 0 }],
+  ['wl-own-storm-noon', 12, 'storm', 'ownwl', { speed: 0 }],
+  ['wl-own-calm-dusk', 18.6, 'calm', 'ownwl', { speed: 0 }],
+  ['wl-own-storm-dusk', 18.6, 'storm', 'ownwl', { speed: 0 }],
+  ['wl-deck-calm-noon', 12, 'calm', 'owndeck', { speed: 0 }],
+  ['wl-deck-breezy-noon', 12, 'breezy', 'owndeck', { speed: 0 }],
+  ['wl-deck-storm-dusk', 18.6, 'storm', 'owndeck', { speed: 0 }],
+  ['wl-own-breezy-sail', 12, 'breezy', 'ownwl', { speed: 3.6 }],
+  ['wl-tier0-calm', 12, 'calm', 'otherwl', { speed: 0, boats: [[0, -7.5, 3]] }],
+  ['wl-tier1-calm', 12, 'calm', 'otherwl', { speed: 0, boats: [[1, -7.5, 3]] }],
+  ['wl-tier2-breezy', 12, 'breezy', 'otherwl', { speed: 0, boats: [[2, -7.5, 3]] }],
+  ['wl-tier3-breezy', 12, 'breezy', 'otherwl', { speed: 0, boats: [[3, -9, 3]] }],
+  ['wl-tier0-storm-dusk', 18.6, 'storm', 'otherwl', { speed: 0, boats: [[0, -7.5, 3]] }],
   ['boats-below', 12, 'calm', 'under', { speed: 3, boats: [[0, -7.5, 3]] }],
 ];
 // (its own page opener: the baseline routes must be in place before the page loads, and a loaded machine needs long timeouts)
@@ -81,10 +96,10 @@ for (const [name, hour, wx, view, o] of SC) {
       }
     };
     for (const [tier, dx, dz] of O.boats ?? []) {
-      const model = ship.buildBoatModel(oc.LOOK); if (tier) ship.refitBoatModel(model, oc.LOOK, { tier });
+      const wet = ship.makeHullWet ? ship.makeHullWet() : null, model = ship.buildBoatModel(oc.LOOK, wet ? { wet } : undefined); if (tier) ship.refitBoatModel(model, oc.LOOK, { tier });
       const group = new THREE.Group(); group.rotation.order = 'YXZ'; group.add(model.root); tw.scene.add(group);
       const b = { group, dx, dz, L: [7, 9.4, 13, 17][tier], handle: null };
-      if (tw.ocean.hulls) b.handle = tw.ocean.hulls.add({ object: group, tier, wake: true });
+      if (tw.ocean.hulls) b.handle = tw.ocean.hulls.add({ object: group, tier, wake: true, wet });
       window.__wwBoats.push(b);
     }
     for (let i = 0; i < ${fast ? 25 : 60}; i++) { tw.state.g.time = T; if (O.speed) B.speed = Math.max(B.speed, O.speed * 0.97); tw.advance(0.1); place(); tw.ocean.hulls?.sync(tw.clock.t); }
@@ -108,6 +123,8 @@ for (const [name, hour, wx, view, o] of SC) {
     if (V === 'down') look(-2.5, 2.4, 9, -6, 0, 15, 55);
     if (V === 'pair') look(-1, 7.5, -19, 0.5, 0.5, 3, 50);
     if (V === 'high') look(2, 17, -30, 1, 0, 0, 50);
+    if (V === 'ownwl') look(-4.6, 0.9, -1.6, -0.2, 0.15, 0.4, 45);
+    if (V === 'owndeck') look(-1.1, 1.75, 0.2, -1.55, 0.0, 1.4, 55);
     if (V === 'otherwl') look(-4.2, 0.9, -3.2, 0, 0.15, 1.2, 45, ob);
     if (V === 'otherdeck') look(-2.2, 3.4, -5.8, 0, 0.6, 0.2, 50, ob);
     if (V === 'under') { C.position.set(ob.x - 3.2, -2.4, ob.z + 3.6); C.fov = 65; C.updateProjectionMatrix(); C.lookAt(ob.x, 0.4, ob.z); }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL } from './shared.js';
 import { SKY_GLSL, CLOUD_GLSL, cloudUniforms } from './horizon.js';
 import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
-  MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N } from './ship.js';
+  MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 
 const TAU = Math.PI * 2;
@@ -1016,6 +1016,29 @@ function createZoneTint(uniforms) {
   };
 }
 
+// The wet line on a hull's sides (ship.js HULL_WET): the water's height at HULL_WET_N stations on both sides, in the boat
+// frame, with a high mark that falls back slowly. W: the uWet vectors; mat, inv: the boat's matrix and its inverse; halfAt(zb):
+// the hull's half breadth just above her keel at boat-frame z. (Look only: the same for the player's boat and every other.)
+const _wv = new THREE.Vector3();
+function profHalf(P, zb, y) {   // a hull profile's (hullMaskProfile or ocean.hulls.box) half breadth at height y, boat-frame z
+  const N = HULL_MASK_N, d = P.data, u = clamp((zb - P.z0) / (P.z1 - P.z0), 0, 1) * (N - 1), i = Math.min(Math.floor(u), N - 2), f = u - i, a = i * 4, b = a + 4;
+  const L = (k) => d[a + k] + (d[b + k] - d[a + k]) * f, sh = L(1), kl = L(2);
+  return L(0) * Math.pow(clamp((y - kl) / Math.max(sh - kl, 1e-3), 0, 1), L(3));
+}
+function stepWetLine(W, dt, t, mat, inv, halfAt, z0, z1) {
+  const m = mat.elements, dry = Math.exp(-dt / 2.5);
+  for (let i = 0; i < HULL_WET_N; i++) {
+    const zb = z0 + (z1 - z0) * i / (HULL_WET_N - 1), w = W[i];
+    for (let side = 0; side < 2; side++) {
+      const xb = (side ? -1 : 1) * (halfAt(zb) + 0.03);
+      const wx = m[0] * xb + m[8] * zb + m[12], wz = m[2] * xb + m[10] * zb + m[14];
+      const y = _wv.set(wx, heightAt(wx, wz, t), wz).applyMatrix4(inv).y;
+      if (side) { w.y = y; w.w = Math.max(y, w.w > -5 ? w.y + (w.w - w.y) * dry : y); }
+      else { w.x = y; w.z = Math.max(y, w.z > -5 ? w.x + (w.z - w.x) * dry : y); }
+    }
+  }
+}
+
 // Other boats in the water: ocean.hulls. Whoever draws a boat that is not the player's (a friend's boat in co-op, a
 // trader, a tender) registers her here, and the sea treats her as it treats the player's boat: no water inside her
 // hull (from above or below), the foam ring at her waterline, her bow wave, side lace, stern churn and night sparks,
@@ -1026,13 +1049,15 @@ function createZoneTint(uniforms) {
 //     profile  { z0, z1, data: Float32Array(HULL_MASK_N * 4) of (half beam, sheer, keel, section power) } for any other hull
 //              (ocean.hulls.box(halfBeam, sheer, keel, z0, z1) makes one for a straight-sided hull)
 //     wake     true: she also leaves a wake (one more draw call while she is among the nearest)
+//     wet      { uWet, uWetZ } from ship.js makeHullWet(), the same one her model was built with (buildBoatModel(LOOK, { wet })):
+//              the hull's wet line (dark damp band, glossy edge) then follows the waves on her sides as it does on the player's boat
 //   h.speed (m/s, signed), h.heel (rad, + = port down), h.slam (0..1), h.on: set them as she sails. h.remove() when she goes.
 //   ocean.update() refreshes the set; call ocean.hulls.sync() again after moving the boats if that happens later in the frame.
 function createHulls(scene) {
   const U = HULLX, tex = U.uHullXTex.value, texData = tex.image.data, list = [], slots = new Array(HULLX_N).fill(null);
   const pick = new Array(HULLX_N).fill(null), pickD = new Float32Array(HULLX_N), tiers = new Map(), sea = { heightAt };
   const fx = new THREE.Vector3(0, 0, 0), half = THREE.DataUtils.toHalfFloat;
-  let lastT = 0, used = false;
+  let lastT = 0, used = false, wetT = -1;
   const profileOf = (h) => {
     if (h.profile) return h.profile;
     let P = tiers.get(h.tier);
@@ -1044,7 +1069,7 @@ function createHulls(scene) {
     for (let i = 0; i < HULL_MASK_N * 4; i++) texData[k * HULL_MASK_N * 4 + i] = half(P.data[i]);
     tex.needsUpdate = true;
   };
-  const drop = (k) => { const h = slots[k]; if (h && h._wake) h._wake.clear(); slots[k] = null; U.uHullXZ.value[k].z = 0; };
+  const drop = (k) => { const h = slots[k]; if (h && h._wake) h._wake.clear(); if (h && h.wet) h.wet.uWetZ.value.z = 0; slots[k] = null; U.uHullXZ.value[k].z = 0; };
   const api = {
     max: HULLX_N, list, slots,
     // A profile for a simple straight-sided hull (a barge, a placeholder trader): the same section from z0 to z1.
@@ -1053,8 +1078,8 @@ function createHulls(scene) {
       for (let i = 0; i < HULL_MASK_N; i++) { data[i * 4] = halfBeam; data[i * 4 + 1] = sheer; data[i * 4 + 2] = keel; data[i * 4 + 3] = 0.02; }
       return { z0, z1, data };
     },
-    add({ object, tier = 0, profile = null, wake = false } = {}) {
-      const h = { object, tier: tier | 0, profile, wake: !!wake, speed: 0, heel: 0, slam: 0, on: true, _p: null, _tier: -1, _prof: null, _wake: null,
+    add({ object, tier = 0, profile = null, wake = false, wet = null } = {}) {
+      const h = { object, tier: tier | 0, profile, wake: !!wake, wet, speed: 0, heel: 0, slam: 0, on: true, _p: null, _tier: -1, _prof: null, _wake: null,
         remove() {
           const i = list.indexOf(h); if (i >= 0) list.splice(i, 1);
           const k = slots.indexOf(h); if (k >= 0) drop(k);
@@ -1097,6 +1122,11 @@ function createHulls(scene) {
         U.uHullXZ.value[k].set(P.z0, P.z1, 1, V);
         U.uHullXM.value[k].set(h.heel || 0, clamp(h.slam || 0, 0, 1), K, 0);
         const zm = (P.z0 + P.z1) / 2, reach = (P.z1 - P.z0) / 2 + Math.max(8 * K + 2, 6 * K + 0.3 * V * V) + 0.5;
+        if (h.wet) {   // the wet line on her sides, as on the player's boat (the hull material was built with this `wet`)
+          const wdt = wetT < 0 ? 0 : clamp(t - wetT, 0, 0.25), Wz = h.wet.uWetZ.value;
+          stepWetLine(h.wet.uWet.value, wdt, t, h.object.matrixWorld, U.uHullXInv.value[k], (zb) => profHalf(P, zb, 0.1), P.z0, P.z1);
+          Wz.set(P.z0, P.z1, 1, 0.28 * K);
+        }
         U.uHullXC.value[k].set(e[12] + e[8] * zm, e[14] + e[10] * zm, reach * reach, sstep(0.4, 2.6, Math.abs(V)));
         if (h.wake) {
           if (!h._wake) h._wake = createWake(scene, sea, 84);
@@ -1104,7 +1134,7 @@ function createHulls(scene) {
           h._wake.update(t, e[12] + e[8] * P.z1, e[14] + e[10] * P.z1, e[0] / pl, e[2] / pl, sstep(0.3, 3.2, Math.abs(V)) * (fl > 0 ? 1 : 0));
         } else if (h._wake) h._wake.clear();
       }
-      U.uHullXN.value = n; used = n > 0;
+      U.uHullXN.value = n; used = n > 0; wetT = t;
     },
   };
   return api;
@@ -2181,18 +2211,8 @@ export function createBoat(scene, ocean, world) {
       syncHull();
       // The wet line on her sides (ship.js HULL_WET): the water's height at each station on both sides, in the boat frame.
       {
-        const W = HULL_WET.uWet.value, m = group.matrix.elements, dry = Math.exp(-dt / 2.5), band = 0.28 * HULL.uHullM.value.z;
-        for (let i = 0; i < HULL_WET_N; i++) {
-          const zb = maskZ.z0 + (maskZ.z1 - maskZ.z0) * i / (HULL_WET_N - 1), w = W[i];
-          for (let side = 0; side < 2; side++) {
-            const xb = (side ? -1 : 1) * (hullHalf(zb, 0.1) + 0.03);
-            const wx = m[0] * xb + m[8] * zb + m[12], wz = m[2] * xb + m[10] * zb + m[14];
-            const y = hb_.set(wx, ocean.heightAt(wx, wz, t), wz).applyMatrix4(hullInv).y;
-            if (side) { w.y = y; w.w = Math.max(y, w.w > -5 ? w.y + (w.w - w.y) * dry : y); }
-            else { w.x = y; w.z = Math.max(y, w.z > -5 ? w.x + (w.z - w.x) * dry : y); }
-          }
-        }
-        HULL_WET.uWetZ.value.set(maskZ.z0, maskZ.z1, 1, band);
+        stepWetLine(HULL_WET.uWet.value, dt, t, group.matrix, hullInv, (zb) => hullHalf(zb, 0.1), maskZ.z0, maskZ.z1);
+        HULL_WET.uWetZ.value.set(maskZ.z0, maskZ.z1, 1, 0.28 * HULL.uHullM.value.z);
       }
       slamK = Math.max(slamK * Math.exp(-dt * 2.5), clamp((slam - 0.25) * 1.2, 0, 1));
       HULL.uHullZ.value.w = boat.speed; HULL.uHullM.value.set(-st.roll, slamK, HULL.uHullM.value.z, rough);

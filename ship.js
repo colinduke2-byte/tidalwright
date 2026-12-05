@@ -976,9 +976,9 @@ function cutToon(sh) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutP = position;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
 }
-function hullMaterial() {
+function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
   return makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
-    sh.uniforms.uWet = HULL_WET.uWet; sh.uniforms.uWetZ = HULL_WET.uWetZ; cutUniforms(sh);
+    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; cutUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -1026,12 +1026,15 @@ function hullMaterial() {
   } });
 }
 
-export function buildBoatModel(LOOK) {
+export function makeHullWet() {   // a wet line for one more boat: pass it to buildBoatModel(LOOK, { wet }) and to ocean.hulls.add({ wet })
+  return { uWet: { value: Array.from({ length: HULL_WET_N }, () => new THREE.Vector4(-9, -9, -9, -9)) }, uWetZ: { value: new THREE.Vector4(0, 1, 0, 0.25) } };
+}
+export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   const root = new THREE.Group();
   const toon = (color, extra = {}) => makeToonMaterial({ color, key: 'boat', ...extra });
 
   const HB_ = makeBatch(); buildHull(HB_); buildFittings(HB_);
-  const mHull = hullMaterial();
+  const mHull = hullMaterial(wet);
   const hull = HB_.mesh(mHull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); root.add(hull);   // the water mirrors the hull and the rig (reflect.js), not the small deck detail
   const DB = makeBatch(); buildDetails(DB);
   const detail = DB.mesh(mHull); detail.name = 'ship-detail'; detail.castShadow = false; root.add(detail);
