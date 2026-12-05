@@ -5,6 +5,7 @@ import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES, isUndersize, UNDERSIZE_PRICE } from './catch.js';
 import { LIVE_BONUS } from './galley.js';
+import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -325,10 +326,10 @@ function el(tag, cls) { const e = document.createElement(tag); e.className = cls
 function injectCss() {
   if (document.getElementById('twm-css')) return;
   const s = document.createElement('style'); s.id = 'twm-css';
-  s.textContent = `
+  s.textContent = UI_SCALE_CSS + scalePx(`
 .twm-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.35 system-ui,sans-serif;color:#eaf7ff;
   padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-.twm-panel{width:min(640px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.9);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
+.twm-panel{box-sizing:border-box;width:min(640px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.9);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
 .twm-head{display:flex;align-items:center;gap:14px;padding:12px 14px;border-bottom:1px solid rgba(190,230,255,.12)}
 .twm-head>div:first-child{flex:1}.twm-head b{font-size:16px}.twm-head span{margin-left:10px;color:#a9cbe0;font-size:12.5px}
 .twm-money{color:#ffd27a;font-weight:600;font-size:15px}
@@ -338,7 +339,7 @@ function injectCss() {
 .twm-panel button[hidden]{display:none}
 .twm-x{padding:4px 9px!important;font-size:12px;color:#a9cbe0!important}
 .twm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
-.twm-body{padding:12px 14px;overflow:auto;flex:1;border-top:1px solid rgba(190,230,255,.12)}
+.twm-body{padding:12px 14px;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain;border-top:1px solid rgba(190,230,255,.12)}
 .twm-rows{display:flex;flex-direction:column;gap:8px}
 .twm-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(190,230,255,.07)}
 .twm-row.best{box-shadow:inset 0 0 0 1px rgba(255,210,122,.55);background:rgba(255,210,122,.1)}
@@ -352,7 +353,8 @@ function injectCss() {
 .twm-fade{position:fixed;inset:0;z-index:60;background:#000;opacity:0;transition:opacity .8s ease;display:flex;align-items:center;justify-content:center;font:system-ui,sans-serif;color:#eaf7ff}
 .twm-card{opacity:0;transition:opacity .6s ease;text-align:center}.twm-card b{display:block;font-size:44px;font-weight:600;letter-spacing:.02em}.twm-card span{display:block;margin-top:8px;color:#a9cbe0;font-size:14px}
 @media (max-width:520px){.twm-row{flex-wrap:wrap}.twm-name{flex-basis:100%}}
-`;
+.twm-head,.twm-tabs,.twm-note{flex:none}
+`);
   document.head.appendChild(s);
 }
 

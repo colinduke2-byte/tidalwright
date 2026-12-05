@@ -52,3 +52,20 @@ ${root} select.ui-field { cursor: pointer; }
 ${root} :is(.ui-btn, .ui-tab, .ui-field):focus-visible, ${root} :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 `;
 }
+
+// ── One size rule for every shop and menu panel ──
+// --ui-px is one design pixel. It stays 1 px up to about a 768 px tall window, then grows with the smaller side of the
+// window: 1.2 px at 1920x1080, 1.44 px at 2560x1440, 1.92 px at 3840x2160 (a 4K screen at 100 %), never more than 2 px.
+// A panel written in px is passed through scalePx(), which turns every px length into a multiple of --ui-px, so its
+// text, padding and size grow together and the panel looks the same on every screen instead of shrinking on a big one.
+// Each panel also keeps the same shape: a box no taller than the window (max-height tied to the viewport), a header,
+// tabs and footer that never scroll away, and one list between them that scrolls (flex: 1, min-height: 0).
+export const UI_PX = 'clamp(1px, calc(0.0667vmin + 0.4815px), 2px)';
+export const UI_SCALE_CSS = `:root { --ui-px: ${UI_PX}; }`;
+/** Turn every px length inside the rules of `css` into calc(n * var(--ui-px)). Media query conditions are left alone (a
+ *  variable cannot go there), and so are rules whose selector matches `skip` (HUD readouts that keep their own size).
+ *  A length written in upper case (12PX) is meant to stay fixed and is not changed either. */
+export function scalePx(css, skip = null) {
+  return css.replace(/([^{}]*)\{([^{}]*)\}/g, (m, sel, body) => (skip && skip.test(sel.trim()) ? m
+    : sel + '{' + body.replace(/(-?)(\d*\.?\d+)px\b/g, (_, s, n) => `calc(${s}${n} * var(--ui-px))`) + '}'));
+}

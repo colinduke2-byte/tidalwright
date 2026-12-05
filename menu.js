@@ -50,6 +50,7 @@ const CSS = `
 .twm-menu-hint { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
 .twm-text { margin: 0; padding: .2em .6em .4em; text-align: center; color: #eaf7ff; }
 .twm-bar { display: flex; align-items: center; gap: 1em; justify-content: space-between; flex-wrap: wrap; background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .6em .7em .6em 1em; }
+.twm[data-view="controls"] .twm-bar { position: sticky; top: 0; z-index: 2; background: rgba(8,30,46,0.94); }   /* Back stays in view while the card scrolls */
 .twm-bar h1 { font-size: 1.5em; letter-spacing: 0.02em; text-shadow: none; font-weight: 500; }
 .twm-bar p { margin: .15em 0 0; color: #a9cbe0; font-size: .88em; }
 .twm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: .7em; }
@@ -325,7 +326,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   // ---------- keeping input apart from the game ----------
   // Pointer: the overlay covers the canvas; its own events stop here. pointerup is left alone so a drag that began in the game still ends.
   for (const t of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'touchstart']) root.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'contextmenu') e.preventDefault(); });
-  root.addEventListener('wheel', (e) => { e.stopPropagation(); if (view !== 'controls') e.preventDefault(); }, { passive: false });
+  root.addEventListener('wheel', (e) => { e.stopPropagation(); if (view !== 'controls' && scroller.scrollHeight <= scroller.clientHeight + 1) e.preventDefault(); }, { passive: false });   // a menu taller than the window still scrolls
   root.addEventListener('mousemove', () => root.classList.remove('kb'));
 
   const typing = (t) => t && t.closest && (t.closest('.twg') || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);

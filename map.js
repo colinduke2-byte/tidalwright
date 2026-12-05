@@ -22,6 +22,7 @@ import { createEdgeMarker } from './boat-marker.js';
 import { ISLANDS, ZONES, WORLD_HALF, zoneAt, inShape } from './atlas.js';
 import { CHARTS, chartById } from './charts.js';
 import * as THREE from 'three';
+import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
 const REVEAL_SEA = 300, REVEAL_FOOT = 130;                       // metres revealed around the boat and around you on foot
@@ -168,8 +169,9 @@ const CSS = `
 .twmap .twmap-compass svg { width: 76px; height: 76px; }
 .twmap .twmap-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; background: rgba(8,30,46,0.72); border-radius: 10px; font-size: 13px; color: #a9cbe0; pointer-events: none; }
 .twmap-open { position: fixed; left: max(16px, env(safe-area-inset-left)); top: calc(max(16px, env(safe-area-inset-top)) + 96px); z-index: 11; }
+.twmap-open { width: 40PX; height: 40PX; border-radius: 10PX; font-size: 20PX; } .twmap-open svg { width: 20PX; height: 20PX; }   /* the HUD's map button keeps the HUD's size (upper-case PX is not scaled) */
 @media (pointer: coarse) { .twmap-open { width: 44px; height: 44px; } }
-@media (min-width: 2400px) { .twmap .twmap-p, .twmap .twmap-btns { zoom: 1.5; } }
+/* (the panels and buttons grow on a big screen with the shared size rule, scalePx in ui-style.js, in place of a zoom step) */
 `;
 
 export function createMap({ world, state, boat, player, market, net, camera, canOpen = () => true, onOpen, onClose, buttonParent } = {}) {
@@ -180,7 +182,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   const listeners = [];
 
   // ---------- DOM ----------
-  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  const style = document.createElement('style'); style.textContent = UI_SCALE_CSS + scalePx(CSS, /^\.twmap-open/); document.head.appendChild(style);
   const root = document.createElement('div'); root.className = 'twmap'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Map');
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   root.innerHTML = `<canvas></canvas>

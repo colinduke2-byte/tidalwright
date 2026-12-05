@@ -5,6 +5,7 @@
 // Optional: import { savedAntialias } from './settings.js' and pass it to `new THREE.WebGLRenderer({ antialias })`.
 import { audio } from './audio.js';
 import { music } from './music.js';
+import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 const KEY = 'tidewright.graphics.v1';
 const PRESETS = {
   low: { scale: 0.5, shadows: false, shadowSize: 1024, reflections: false, farShadows: false },
@@ -31,7 +32,8 @@ const CSS = `
 .twg-gear:hover, .twg-gear[aria-expanded="true"] { color: #ffd27a; }
 .twg-gear:focus-visible, .twg-panel :focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
 .twg-gear svg { width: 22px; height: 22px; }
-.twg-panel { position: fixed; right: 16px; bottom: 130px; z-index: 60; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow: auto;
+/* the panel grows with the shared size rule (ui-style.js); its place stays fixed above the gear button (upper-case PX is left fixed) */
+.twg-panel { position: fixed; right: 16PX; bottom: 130PX; z-index: 60; width: min(300px, calc(100vw - 32PX)); max-height: calc(100vh - 140PX); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   padding: 12px 14px 14px; border-radius: 10px; background: rgba(8,30,46,0.72); color: #eaf7ff; backdrop-filter: blur(4px);
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: none; }
 .twg-panel.open { display: block; }
@@ -54,7 +56,10 @@ const CSS = `
   background: rgba(8,30,46,0.72); color: #eaf7ff; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; display: none; white-space: nowrap; }
 .twg-fps.on { display: block; }
 .twg-fps b { color: #ffd27a; font-weight: 600; }
-@media (pointer: coarse) { .twg-gear { bottom: 150px; } .twg-panel { bottom: 198px; } }
+@media (pointer: coarse) { .twg-gear { bottom: 150px; } .twg-panel { bottom: 198PX; } }
+/* A shop, the bag, the journal, the map or a menu page would sit under the graphics panel (it is on top, z-index 60) and lose
+   its corner, close button included: the panel steps aside while one of them is open and comes back when it closes. */
+body:has(.twm-root, .twt-root, .twb-root, .twy-root, .inv-panel.open, .twj.on, .twmap.on, .twl.on, .twm.on:not([data-view="settings"])) .twg-panel.open { display: none; }
 `;
 
 export function createSettings({ renderer, scene, sun, camera }) {
@@ -79,7 +84,7 @@ export function createSettings({ renderer, scene, sun, camera }) {
   applyScale(); applyShadows();
 
   // ---------- DOM ----------
-  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  const style = document.createElement('style'); style.textContent = UI_SCALE_CSS + scalePx(CSS, /^\.twg-(gear|fps)/); document.head.appendChild(style);   // the panel takes the shared size rule (ui-style.js); the gear button and the fps readout keep theirs
   const root = document.createElement('div'); root.className = 'twg';
   root.innerHTML = `
     <div class="twg-fps" id="twgFps"></div>

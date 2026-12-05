@@ -269,14 +269,17 @@ export function tintHat(rig, hat) {
 // ---------------------------------------------------------------------------------------------
 const CSS = `
 .twj, .twj * { box-sizing: border-box; }
-.twj { ${UI_VARS} --u: clamp(${UI.fontSizeMenu}px, min(0.98vw, 1.74vh), 30px); position: fixed; inset: 0; z-index: 65; display: none; color: var(--ui-ink);
+.twj { ${UI_VARS} --u: clamp(14.5px, min(0.98vw, 1.74vh), 30px);   /* at least 14.5 px: the species cards stay readable at 1280x720 */ position: fixed; inset: 0; z-index: 65; display: none; color: var(--ui-ink);
   font: 400 var(--u)/${UI.lineHeight} ${UI.fontFamily}; }
 .twj.on { display: block; animation: twjIn .2s ease-out; }
 @keyframes twjIn { from { opacity: 0; } to { opacity: 1; } }
 .twj-bg { position: absolute; inset: 0; background: rgba(4,16,26,0.8); backdrop-filter: blur(3px); }
 .twj-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; display: flex;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-.twj-col { margin: 0 auto; width: min(64em, 100%); display: flex; flex-direction: column; gap: .62em; }
+.twj-col { margin: 0 auto; align-self: flex-start; width: min(64em, 100%); display: flex; flex-direction: column; gap: .62em; }
+.twj-top { position: sticky; top: calc(-1 * max(16px, env(safe-area-inset-top))); z-index: 3; display: flex; flex-direction: column; gap: .62em;
+  margin: calc(-1 * max(16px, env(safe-area-inset-top))) 0 -.62em; padding: max(16px, env(safe-area-inset-top)) 0 .62em;
+  background: linear-gradient(rgba(4,16,26,0.92) calc(100% - .62em), rgba(4,16,26,0)); }
 .twj-bar { display: flex; align-items: center; gap: 1em; flex-wrap: nowrap; background: var(--ui-panel-menu); border-radius: var(--ui-radius); padding: ${UI.padY}px ${UI.padX}px; }
 .twj-bar > div { min-width: 0; }
 .twj-bar h1 { margin: 0; font-size: 1.4em; font-weight: 600; line-height: 1.25; }
@@ -552,12 +555,13 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const root = el('div', 'twj', document.body); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Journal');
   el('div', 'twj-bg', root);
   const scroller = el('div', 'twj-scroll', root), col = el('div', 'twj-col', scroller);
-  const bar = el('div', 'twj-bar', col);
+  const top = el('div', 'twj-top', col);   // the title bar and the tabs stay at the top while the page scrolls under them
+  const bar = el('div', 'twj-bar', top);
   const head = el('div', '', bar); head.innerHTML = '<h1>Journal</h1><p></p>';
   const sumEl = head.querySelector('p');
   const xBtn = el('button', 'twj-x', bar); xBtn.type = 'button'; xBtn.textContent = 'Close';
   xBtn.addEventListener('click', () => api.close());
-  const tabs = el('div', 'twj-tabs', col); tabs.setAttribute('role', 'tablist');
+  const tabs = el('div', 'twj-tabs', top); tabs.setAttribute('role', 'tablist');
   const mkTab = ([id, label]) => { const b = el('button', 'twj-tab', tabs); b.type = 'button'; b.dataset.page = id; b.setAttribute('role', 'tab'); b.innerHTML = `${label}<small></small>`; b.addEventListener('click', () => { page = id; render(); }); return b; };
   const tabBtns = PAGES.map(mkTab);
   const extraPages = new Map();   // pages other modules add with api.addPage (ruins.js: Lost people)

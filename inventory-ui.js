@@ -2,7 +2,7 @@
 // createInventoryUI({ state, player, boat, log }) -> { update(dt), open(), close(), isOpen }
 // The game keeps running while the panel is open. WASD and Shift still reach the game, so you can walk with it open.
 // Keys the panel uses (arrows, Enter, Space, Delete, 1, 2, E) are kept from the game while focus is inside it.
-import { UI, UI_VARS } from './ui-style.js';
+import { UI, UI_VARS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 
 const CSS = `
@@ -44,7 +44,8 @@ const CSS = `
 .inv-sum { padding: ${UI.padY}px ${UI.padX + 2}px 6px; color: var(--ui-quiet); display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
 .inv-sum b { color: var(--ui-ink); font-weight: 600; }
 .inv-sum kbd, .inv-foot kbd { background: var(--ui-fill-hover); color: var(--ui-ink); border-radius: 4px; padding: 0 4px; font: inherit; }
-.inv-list { overflow-y: auto; overflow-x: hidden; padding: 0 8px 8px; flex: 1; min-height: 60px; }
+.inv-list { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0 8px 8px; flex: 1 1 auto; min-height: 60px; }
+.inv-head, .inv-sum, .inv-foot { flex: none; }
 .inv-row { display: grid; grid-template-columns: 22px minmax(90px, 1fr) 54px 56px 54px auto; align-items: center; gap: 8px; padding: 5px 6px;
   border-radius: var(--ui-radius-s); outline: none; }
 .inv-row:hover, .inv-row:focus { background: var(--ui-fill); }
@@ -88,7 +89,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const fmtKg = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 1 : 0)} kg`);
 
 export function createInventoryUI({ state, player, boat, log }) {
-  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  const style = document.createElement('style'); style.textContent = UI_SCALE_CSS + scalePx(CSS, /^\.inv-(hud|bar|slot|note)/); document.head.appendChild(style);   // the panel takes the shared size rule (ui-style.js); the HUD, hotbar and toast keep theirs
   const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
 
   // The old index.html tool bar is replaced by the hotbar; hide it if it is still there.
@@ -290,7 +291,10 @@ export function createInventoryUI({ state, player, boat, log }) {
   // Tab and I toggle the panel from anywhere; Escape closes it (before the pause menu sees it).
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); e.stopPropagation(); api.toggle(); }
+    if (e.code === 'Tab' || e.code === 'KeyI') {
+      if (!isOpen && state.paused) return;   // a paused menu or shop (pause menu, settings, tavern, chandlery, job board) keeps Tab for its own buttons
+      e.preventDefault(); e.stopPropagation(); api.toggle();
+    }
     else if (e.code === 'Escape' && isOpen) { e.preventDefault(); e.stopImmediatePropagation(); api.close(); }
   }, true);
   window.addEventListener('keydown', (e) => { if (e.code === 'Tab' && e.repeat) e.preventDefault(); }, true);

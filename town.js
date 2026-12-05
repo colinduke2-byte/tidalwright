@@ -25,6 +25,7 @@ import * as Kit from './town-kit.js';
 import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { SITES as BAIT_SITES } from './sealife.js';
+import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1311,12 +1312,12 @@ const STORY_HOOKS = {
 function injectCss() {
   if (document.getElementById('twt-css')) return;
   const s = document.createElement('style'); s.id = 'twt-css';
-  s.textContent = `
+  s.textContent = UI_SCALE_CSS + scalePx(`
 .twt-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.4 system-ui,sans-serif;color:#eaf7ff;
   padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-.twt-panel{width:min(620px,100%);max-height:min(680px,100%);display:flex;flex-direction:column;background:rgba(30,20,14,.93);border:1px solid rgba(255,220,170,.22);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
+.twt-panel{box-sizing:border-box;width:min(620px,100%);max-height:min(680px,100%);display:flex;flex-direction:column;background:rgba(30,20,14,.93);border:1px solid rgba(255,220,170,.22);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
 .twt-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid rgba(255,220,170,.15)}.twt-head b{font-size:16px;color:#ffe2b0}.twt-head span{color:#d8c4a8;font-size:12.5px;flex:1}
-.twt-money{color:#ffd27a;font-weight:600}.twt-body{padding:6px 14px 12px;overflow:auto}
+.twt-money{color:#ffd27a;font-weight:600}.twt-body{padding:6px 14px 12px;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain}.twt-head,.twt-note{flex:none}
 .twt-body section{padding:10px 0;border-bottom:1px solid rgba(255,220,170,.1)}.twt-body h3{margin:0 0 6px;font-size:14px;color:#ffd27a}
 .twt-body blockquote{margin:6px 0 10px;padding:8px 12px;border-left:3px solid #ffd27a;background:rgba(255,220,170,.07);font-style:italic;color:#fff3df}
 .twt-body .q{color:#d8c4a8;margin:4px 0 8px}.twt-body table{width:100%;border-collapse:collapse;font-size:12.5px}.twt-body th{text-align:left;color:#d8c4a8;font-weight:500}
@@ -1335,6 +1336,6 @@ function injectCss() {
 .twt-scope .info{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:rgba(8,30,46,.7);padding:5px 12px;border-radius:8px}
 .twt-scope .help{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(8,30,46,.7);padding:6px 12px;border-radius:8px;color:#a9cbe0;white-space:nowrap}
 .twt-scope kbd{background:rgba(255,255,255,.14);color:#eaf7ff;border-radius:4px;padding:1px 5px;font:inherit;margin:0 1px}
-`;
+`, /^\.twt-(toast|scope)/);
   document.head.appendChild(s);
 }

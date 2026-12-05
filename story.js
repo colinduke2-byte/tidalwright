@@ -310,22 +310,22 @@ function makeCard(menu) {
 .ru-card img { display: block; width: 100%; max-width: 300px; margin: 0 auto 10px; aspect-ratio: 2 / 1; }
 .ru-card p { margin: 0 0 10px; }
 .ru-card small { display: block; font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #7a6a52; }
-.ru-j { font-size: 14px; line-height: 1.5; }
+.ru-j { font-size: .97em; line-height: 1.5; }   /* the journal page's type scale (journal.js --u), so it grows on a big screen */
 .ru-j-intro { margin: .2em 0 1em; color: #cfe3ef; }
 .ru-j-site { margin: 0 0 1.2em; }
 .ru-j-site h3 { margin: 0 0 .2em; font-size: 1.05em; color: #ffd27a; display: flex; justify-content: space-between; gap: 1em; }
 .ru-j-site h3 small { color: #a9cbe0; font-weight: 400; font-variant-numeric: tabular-nums; }
 .ru-j-where { margin: 0 0 .5em; color: #a9cbe0; font-size: .92em; }
-.ru-j-frags { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: .6em; }
-.ru-j-frag { display: flex; gap: .7em; background: #efe4c8; color: #3a2e1e; border-radius: 6px; padding: .6em .7em; font: 13.5px/1.45 Georgia, serif; }
-.ru-j-frag img { width: 96px; height: 48px; flex: none; }
-.ru-j-frag b { display: block; font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #5d4322; }
+.ru-j-frags { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21em), 1fr)); gap: .6em; }
+.ru-j-frag { display: flex; gap: .7em; background: #efe4c8; color: #3a2e1e; border-radius: 6px; padding: .6em .7em; font: .96em/1.45 Georgia, serif; }
+.ru-j-frag img { width: 7em; height: 3.5em; flex: none; }
+.ru-j-frag b { display: block; font: 600 .96em system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #5d4322; }
 .ru-j-frag i { display: block; color: #7a6a52; font-size: .92em; margin-bottom: .25em; }
 .ru-j-frag p { margin: 0; }
 .ru-j-frag.unk { background: rgba(239,228,200,0.12); color: #a9cbe0; }
 .ru-j-frag.unk b { color: #a9cbe0; font-weight: 400; }
-.ru-j-epi { background: #efe4c8; color: #3a2e1e; border-radius: 8px; padding: .8em 1em; font: 14.5px/1.55 Georgia, serif; }
-.ru-j-epi h3 { margin: 0 0 .4em; font: 600 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #5d4322; }`;
+.ru-j-epi { background: #efe4c8; color: #3a2e1e; border-radius: 8px; padding: .8em 1em; font: 1.03em/1.55 Georgia, serif; }
+.ru-j-epi h3 { margin: 0 0 .4em; font: 600 1.03em system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #5d4322; }`;
   document.head.appendChild(css);
   const card = document.createElement('div'); card.className = 'ru-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'false');
   document.body.appendChild(card);

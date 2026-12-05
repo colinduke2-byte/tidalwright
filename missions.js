@@ -28,6 +28,7 @@ import { LOOT_PRICES } from './catch.js';
 import { ISLANDS } from './atlas.js';
 import { ENCOUNTERS } from './encounters.js';
 import { TACKLE_BY } from './tackle.js';
+import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const DAY_SECONDS = 20 * 60;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -811,10 +812,10 @@ const CHART_ORDER = ['kelp', 'wrecks', 'trench', 'volcano', 'mangrove', 'cays', 
 function injectCss() {
   if (document.getElementById('twb-css')) return;
   const s = document.createElement('style'); s.id = 'twb-css';
-  s.textContent = `
+  s.textContent = UI_SCALE_CSS + scalePx(`
 .twb-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.35 system-ui,sans-serif;color:#eaf7ff;
   padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-.twb-panel{width:min(680px,100%);max-height:min(680px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.92);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
+.twb-panel{box-sizing:border-box;width:min(680px,100%);max-height:min(680px,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.92);border:1px solid rgba(190,230,255,.18);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;backdrop-filter:blur(6px)}
 .twb-head{display:flex;align-items:center;gap:14px;padding:12px 14px;border-bottom:1px solid rgba(190,230,255,.12)}
 .twb-head>div:first-child{flex:1}.twb-head b{font-size:16px}.twb-head span{margin-left:10px;color:#a9cbe0;font-size:12.5px}
 .twb-money{color:#ffd27a;font-weight:600;font-size:15px}
@@ -824,7 +825,7 @@ function injectCss() {
 .twb-panel button[disabled]{opacity:.45;cursor:default}
 .twb-x{padding:4px 9px!important;font-size:12px;color:#a9cbe0!important}
 .twb-tabs{display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap}.twb-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twb-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
-.twb-body{padding:12px 14px;overflow:auto;flex:1;border-top:1px solid rgba(190,230,255,.12);display:flex;flex-direction:column;gap:8px}
+.twb-body{padding:12px 14px;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain;border-top:1px solid rgba(190,230,255,.12);display:flex;flex-direction:column;gap:8px}
 .twb-card{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;background:rgba(190,230,255,.07)}
 .twb-card.locked{opacity:.6}.twb-card.ready{box-shadow:inset 0 0 0 1px rgba(255,210,122,.6);background:rgba(255,210,122,.1)}
 .twb-main{flex:1;min-width:0}.twb-main b{font-size:14px}.twb-main>span{display:block;color:#a9cbe0;font-size:12.5px;margin-top:2px}
@@ -848,6 +849,7 @@ function injectCss() {
   font:14px/1.35 system-ui,sans-serif;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;text-align:center;max-width:calc(100vw - 64px);z-index:21}
 .twb-toast.show{opacity:1;transform:translate(-50%,0)}.twb-toast b{color:#ffd27a}.twb-toast span{display:block;color:#a9cbe0;font-size:12.5px;margin-top:2px}.twb-toast.warn b{color:#ffb4a0}
 @media (max-width:560px){.twb-card{flex-wrap:wrap}.twb-pay{text-align:left}.twb-btns{flex-direction:row}}
-`;
+.twb-head,.twb-tabs,.twb-note{flex:none}.twb-card{flex:none}
+`, /^\.twb-(hud|toast)/);
   document.head.appendChild(s);
 }

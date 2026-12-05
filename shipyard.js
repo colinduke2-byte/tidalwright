@@ -25,7 +25,8 @@
 import * as THREE from 'three';
 import { RIG, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
-import { isLiveItem, tankHasRoom } from './galley.js';   // the livewell's rules: how many live fish a tank holds (galley.js)
+import { isLiveItem, tankHasRoom } from './galley.js';
+import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1156,11 +1157,11 @@ function buildBench(scene, x, y, z) {
 function injectCss() {
   if (typeof document === 'undefined' || document.getElementById('twy-css')) return;
   const s = document.createElement('style'); s.id = 'twy-css';
-  s.textContent = `
+  s.textContent = UI_SCALE_CSS + `
 .twy-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);color:#eaf7ff;
-  font:clamp(14px,calc(.35vw + .35vh + 8px),36px)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-.twy-panel{width:min(54em,100%);max-height:min(46em,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.93);border:1px solid rgba(190,230,255,.2);border-radius:.75em;box-shadow:0 .8em 3em rgba(0,0,0,.5);overflow:hidden;backdrop-filter:blur(6px)}
+  font:calc(15 * var(--ui-px))/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:max(calc(12 * var(--ui-px)),env(safe-area-inset-top)) max(calc(12 * var(--ui-px)),env(safe-area-inset-right)) max(calc(12 * var(--ui-px)),env(safe-area-inset-bottom)) max(calc(12 * var(--ui-px)),env(safe-area-inset-left))}
+.twy-panel{box-sizing:border-box;width:min(54em,100%);max-height:min(46em,100%);display:flex;flex-direction:column;background:rgba(8,30,46,.93);border:1px solid rgba(190,230,255,.2);border-radius:.75em;box-shadow:0 .8em 3em rgba(0,0,0,.5);overflow:hidden;backdrop-filter:blur(6px)}
 .twy-head{display:flex;align-items:center;gap:1em;padding:.8em 1em;border-bottom:1px solid rgba(190,230,255,.12)}
 .twy-head>div:first-child{flex:1}.twy-head b{font-size:1.2em}.twy-head span{margin-left:.8em;color:#a9cbe0;font-size:.92em}
 .twy-money{color:#ffd27a;font-weight:600;font-size:1.1em}
@@ -1171,7 +1172,8 @@ function injectCss() {
 .twy-tabs{display:flex;gap:.4em;padding:.7em 1em 0}.twy-tabs button{border-radius:.55em .55em 0 0;border-bottom:none;background:transparent}
 .twy-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
 .twy-tabs kbd,.twy-chip kbd{font:inherit;font-size:.82em;background:rgba(255,255,255,.14);border-radius:.3em;padding:0 .4em;margin-right:.45em;color:#eaf7ff}
-.twy-body{padding:.9em 1em;overflow:auto;flex:1;border-top:1px solid rgba(190,230,255,.12)}
+.twy-head,.twy-tabs,.twy-note{flex:none}
+.twy-body{padding:.9em 1em;overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;overscroll-behavior:contain;border-top:1px solid rgba(190,230,255,.12)}
 .twy-lead{margin:0 0 .8em;color:#c9e0ee}.twy-lead b{color:#eaf7ff}
 .twy-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7em}
 @media (max-width:760px){.twy-cards{grid-template-columns:1fr}}
