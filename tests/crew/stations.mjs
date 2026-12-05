@@ -80,21 +80,27 @@ await adv(4, (k, o) => rec.push(o));
 {
   const n = rec.length, host = rec.map((o) => o[0]), gst = rec.map((o) => o[1]);
   let best = null;
-  for (let d = 0; d <= 30; d++) { let e = 0, c = 0; for (let k = 40; k < n; k++) { if (k - d < 0) continue; e += (gst[k].boom - host[k - d].boom) ** 2; c++; } e = Math.sqrt(e / c); if (!best || e < best.e) best = { d, e }; }
+  // the host's recorded samples are interpolated at the guest's sample time minus a delay found in quarter frames, so the
+  // comparison is finer than one frame (a whole-frame step alone is worth about 16 mrad on a sheet that moves 1 rad/s)
+  const lerpS = (a, b, u) => ({ main: a.main + (b.main - a.main) * u, boom: a.boom + (b.boom - a.boom) * u, hoist: a.hoist + (b.hoist - a.hoist) * u,
+    reef: u < 0.5 ? a.reef : b.reef, g: a.g.map((x, i) => [x[0] + (b.g[i][0] - x[0]) * u, u < 0.5 ? x[1] : b.g[i][1]]),
+    booms: a.booms.map((x, i) => x + (b.booms[i] - x) * u), heads: a.heads.map((x, i) => x + (b.heads[i] - x) * u) });
+  const hostAt = (q) => { const i = Math.floor(q), u = q - i; return u < 1e-9 ? host[i] : lerpS(host[i], host[i + 1], u); };
+  for (let d = 0; d <= 30; d += 0.25) { let e = 0, c = 0; for (let k = 40; k < n; k++) { if (k - d < 0) continue; e += (gst[k].boom - hostAt(k - d).boom) ** 2; c++; } e = Math.sqrt(e / c); if (!best || e < best.e) best = { d, e }; }
   const d = best.d, mx = { main: 0, boom: 0, gs: 0, booms: 0, heads: 0, hoist: 0 }, oldErr = { gs: 0 }; let reefMiss = 0, cnt = 0;
   // a step change on the host (a reef, or a sheet set in one go by this test) is drawn up to one snapshot late or early:
   // the steps within 6 frames of one are left out of the comparison (counted below)
   const jump = (q) => JSON.stringify(host[q].g.map((x) => x[1])) !== JSON.stringify(host[q - 1].g.map((x) => x[1])) || host[q].reef !== host[q - 1].reef
     || host[q].g.some((x, i) => Math.abs(x[0] - host[q - 1].g[i][0]) > 0.05);
-  const near = (k) => { for (let q = Math.max(1, k - d - 6); q <= Math.min(n - 1, k - d + 6); q++) if (jump(q)) return true; return false; };
+  const near = (k) => { for (let q = Math.max(1, Math.floor(k - d) - 6); q <= Math.min(n - 1, Math.ceil(k - d) + 6); q++) if (jump(q)) return true; return false; };
   let skipped = 0;
-  for (let k = 40 + d; k < n; k++) {
-    const H0 = host[k - d], G0 = gst[k];
+  for (let k = 40 + Math.ceil(d); k < n; k++) {
+    const H0 = hostAt(k - d), G0 = gst[k];
     if (near(k)) { skipped++; continue; }
     mx.main = Math.max(mx.main, Math.abs(G0.main - H0.main)); mx.boom = Math.max(mx.boom, Math.abs(G0.boom - H0.boom)); mx.hoist = Math.max(mx.hoist, Math.abs(G0.hoist - H0.hoist));
     for (let i = 0; i < H0.g.length; i++) { mx.gs = Math.max(mx.gs, Math.abs(G0.g[i][0] - H0.g[i][0])); oldErr.gs = Math.max(oldErr.gs, Math.abs(H0.main - H0.g[i][0])); }
     for (let i = 0; i < H0.booms.length; i++) mx.booms = Math.max(mx.booms, Math.abs(G0.booms[i] - H0.booms[i]));
-    for (let i = 0; i < H0.heads.length; i++) if (H0.heads[i] > 0 && G0.heads[i] > 0) mx.heads = Math.max(mx.heads, Math.abs(G0.heads[i] - H0.heads[i]));
+    for (let i = 0; i < H0.heads.length; i++) if (host[Math.floor(k - d)].heads[i] > 0 && host[Math.ceil(k - d)].heads[i] > 0 && G0.heads[i] > 0) mx.heads = Math.max(mx.heads, Math.abs(G0.heads[i] - H0.heads[i]));
     { cnt++; if (G0.reef !== H0.reef || JSON.stringify(G0.g.map((x) => x[1])) !== JSON.stringify(H0.g.map((x) => x[1]))) reefMiss++; }
   }
   console.log(`   sail sync over ${(n * H).toFixed(1)} s: guest draws ${(d * H * 1000).toFixed(0)} ms behind; max error after that delay: main sheet ${(mx.main * 1000).toFixed(1)} mrad, main boom ${(mx.boom * 1000).toFixed(1)} mrad, group sheets ${(mx.gs * 1000).toFixed(1)} mrad, extra booms ${(mx.booms * 1000).toFixed(1)} mrad, headsail swing ${(mx.heads * 1000).toFixed(1)} mrad, hoist ${mx.hoist.toFixed(3)}; reefs differ in ${reefMiss} of ${cnt} steps (${skipped} steps next to a step change left out)`);
