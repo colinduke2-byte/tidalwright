@@ -8,7 +8,8 @@ import { readFileSync, existsSync } from 'fs';
 import { join, extname } from 'path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url).pathname, PORT = 8853, only = process.argv[2] || 'all';
-const BASE = process.env.OLD_REV || execSync('git log --format=%H --grep="^baseline snapshot" -1', { cwd: ROOT }).toString().trim();
+// The old client is the game as it was on main before the crew work: the merge-base with main (override with OLD_REV).
+const BASE = process.env.OLD_REV || execSync('git merge-base HEAD main', { cwd: ROOT }).toString().trim();
 const CHANGED = new Set(execSync(`git diff --name-only ${BASE}`, { cwd: ROOT }).toString().split('\n').filter(Boolean));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
 const oldCache = new Map();
