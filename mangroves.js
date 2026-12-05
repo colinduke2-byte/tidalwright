@@ -72,13 +72,16 @@ function mats() {
   // near: leaf cards (foliage.js). Used by the lean trees, roofs and the Grandmother Tree, and by the crowns within LOD_B metres.
   const canopyF = foliageMaterial('mangrove-canopy', (sh) => cut(sh, false), [1.5, 6.5]), canopy = canopyF.mat;
   canopy.userData.depth = canopyF.depth;
-  // far: the old rounded blobs, cheap (60 triangles a crown)
+  // far: nine low blobs a crown (180 triangles) with soft normals and a lit rim
   const canopyFar = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'mangrove-canopy-far', onShader: (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS);
     sh.uniforms.uNight = SHARED.night;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <opaque_fragment>', `{ float lfUp = clamp(vTwNormal.y * 0.5 + 0.5, 0.0, 1.0);   // the same cool night lift as the leaf cards (foliage.js)
-          outgoingLight += diffuseColor.rgb * vec3(0.20, 0.34, 0.30) * uNight * (0.35 + 0.65 * lfUp) * 0.8; }
+          outgoingLight += diffuseColor.rgb * vec3(0.20, 0.34, 0.30) * uNight * (0.35 + 0.65 * lfUp) * 0.8;
+          // sun through the leaves at the edge of the crown: a warm yellow-green rim by day
+          float lfRim = 1.0 - abs(dot(normalize(cameraPosition - vTwWorld), vTwNormal));
+          outgoingLight += diffuseColor.rgb * vec3(0.30, 0.38, 0.10) * lfRim * lfRim * (1.0 - uNight) * (0.4 + 0.6 * lfUp); }
         #include <opaque_fragment>`);
     cut(sh, true);
   } });
@@ -119,8 +122,27 @@ function leafCol(y0, h, hi = LEAF1) {
 /** One leaf mass: a dark solid core and leaf cards over it (foliage.js). rx, ry, rz in metres, centre cx, cy, cz; y0, h: the height band the colour runs over. */
 function leafMass(bld, cx, cy, cz, rx, ry, rz, n, y0, h, swayY, swayK, hi, size = [1.1, 1.9], solid = true) {   // solid false: cards only, for what a camera sits under (tunnel roofs, leaning crowns)
   const sw = (v) => Math.max(0, v.y - swayY) * swayK;
-  if (solid) core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy - ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.62, ry * 0.7, rz * 0.62), (v) => lerpC(LEAFD, LEAF0, (v.y - cy + ry) / (2 * ry), tc), { jitter: 0.12, sway: sw });
+  if (solid) {
+    const n0 = bld.pos.length / 3;
+    core(bld, blobGeo(0, 0.25, bld.rng() * 40), M4(cx, cy - ry * 0.05, cz, 0, bld.rng() * 6, 0, rx * 0.62, ry * 0.7, rz * 0.62), (v) => lerpC(LEAFD, LEAF0, (v.y - cy + ry) / (2 * ry), tc), { jitter: 0.12, sway: sw });
+    for (let i = n0, n1 = bld.pos.length / 3; i < n1; i++) {   // the core's normals point out from its centre, so it shades round between the cards
+      const x = bld.pos[i * 3] - cx, y = (bld.pos[i * 3 + 1] - cy) * 1.3, z = bld.pos[i * 3 + 2] - cz, l = Math.hypot(x, y, z) || 1;
+      bld.nrm[i * 3] = x / l; bld.nrm[i * 3 + 1] = y / l + 1e-4; bld.nrm[i * 3 + 2] = z / l;
+    }
+  }
   cluster(bld, { c: new V3(cx, cy, cz), rx, ry, rz, n, size, col: leafCol(y0, h, hi), sway: sw });
+}
+/** Bend the normals of blob lobes out from their own centre and the whole crown's (c), so a cluster of low blobs shades as one soft mass. lobes: [first vertex, end, x, y, z]. */
+function softRound(g, lobes, c) {
+  const p = g.attributes.position, nm = g.attributes.normal, a = new V3(), b = new V3();
+  for (const [n0, n1, x, y, z] of lobes) for (let i = n0; i < n1; i++) {
+    a.set(p.getX(i) - x, p.getY(i) - y, p.getZ(i) - z).normalize();
+    b.set(p.getX(i) - c[0], p.getY(i) - c[1], p.getZ(i) - c[2]).normalize();
+    a.multiplyScalar(0.5).addScaledVector(b, 0.5); a.y += 0.15; a.normalize();
+    nm.setXYZ(i, a.x, a.y, a.z);
+  }
+  nm.needsUpdate = true;
+  return g;
 }
 function barkCol(v) { // muddy below the waterline, a pale band of barnacles and oysters at it, bark above
   if (v.y < -0.25) return lerpC(MUD, BARK, (v.y + 1.4) / 1.2, tc);
@@ -164,12 +186,27 @@ function* geosG() {   // built once per session, a piece per step
   tx.add(tubeGeo([new V3(0, 0, 0), new V3(0.04, 0.5, 0.03), new V3(0, 1.0, 0)], [0.15, 0.12, 0.1], 4, false), null, (v) => lerpC(BARK, BARK_L, 0.2 + v.y * 0.5, tc));
   // canopy: three squashed leaf masses (the instance colour shifts the green)
   const crown = new Builder(5103), cr = crown.rng;
-  const crownFar = new Builder(5110);   // the same three masses as plain blobs, for the far crowns
+  // far crowns: each of the three masses as a main lobe and two smaller ones on its top and outer side, 9 low blobs, so the crown has a broken
+  // leafy outline from afar; their normals are bent out from the lobe and the whole crown (softRound), so they shade round, not in facets
+  const crownFar = new Builder(5110), fr = crownFar.rng, farLobes = [];
+  const farLobe = (x, y, z, sx, sy, sz, hi) => {
+    const n0 = crownFar.pos.length / 3;
+    crownFar.add(blobGeo(0, 0.22, fr() * 40), M4(x, y, z, 0, fr() * 6, 0, sx, sy, sz),
+      (v) => lerpC(LEAF0, hi, (v.y - 4.1) / 2.4, tc), { jitter: 0.1, sway: (v) => Math.max(0, v.y - 4.3) * 0.03 });
+    farLobes.push([n0, crownFar.pos.length / 3, x, y, z]);
+  };
+  const masses = [];
   for (let i = 0; i < 3; i++) {
     const a = i * 2.1 + cr() * 0.6, d = 0.55 + cr() * 0.5, r = 1.6 + cr() * 0.5, y = 5.0 + cr() * 0.8;
     leafMass(crown, Math.sin(a) * d, y, Math.cos(a) * d, r * 1.25, r * 0.78, r * 1.25, 18, 4.1, 2.4, 4.3, 0.03, i === 1 ? LEAF2 : LEAF1);
-    crownFar.add(blobGeo(0, 0.28, crownFar.rng() * 40), M4(Math.sin(a) * d, y, Math.cos(a) * d, 0, crownFar.rng() * 6, 0, r * 1.25, r * 0.7, r * 1.25),
-      (v) => lerpC(LEAF0, i === 1 ? LEAF2 : LEAF1, (v.y - 4.1) / 2.4, tc), { jitter: 0.12, sway: (v) => Math.max(0, v.y - 4.3) * 0.03 });
+    masses.push([a, d, r, y, i === 1 ? LEAF2 : LEAF1]);
+  }
+  for (const [a, d, r, y, hi] of masses) {
+    const sx = Math.sin(a), sz = Math.cos(a);
+    farLobe(sx * d, y - 0.1, sz * d, r * 1.08, r * 0.62, r * 1.08, hi);
+    const b = a + 0.9 + fr() * 0.5, o = d + r * 0.75;   // a lobe on the outer side, a little lower
+    farLobe(Math.sin(b) * o, y - r * 0.15, Math.cos(b) * o, r * 0.6, r * 0.45, r * 0.6, hi);
+    farLobe(sx * d * 0.6, y + r * 0.42, sz * d * 0.6, r * 0.62, r * 0.42, r * 0.62, hi === LEAF2 ? LEAF3 : LEAF2);   // a sunlit top
   }
   // a tree leaning out over a canal: +z toward the far bank, its crown over the middle of the water about 11 m up
   const lean = new Builder(5104), lr = lean.rng;
@@ -202,7 +239,7 @@ function* geosG() {   // built once per session, a piece per step
   fish.add(new THREE.ConeGeometry(1, 1, 3), M4(0, 0, -0.05, -Math.PI / 2, 0, 0, 0.004, 0.035, 0.022), C('#b8c4b8'));
   // the big shadow in the Still Pool: the same fish shape, 1.2 m long
   GEO = {
-    hi: hi.geometry(), lo: lo.geometry(), trunkX: tx.geometry(), crown: crown.geometry(true), crownFar: crownFar.geometry(true), lean: lean.geometry(true), puff: puff.geometry(true),
+    hi: hi.geometry(), lo: lo.geometry(), trunkX: tx.geometry(), crown: crown.geometry(true), crownFar: softRound(crownFar.geometry(true), farLobes, [0, 5.3, 0]), lean: lean.geometry(true), puff: puff.geometry(true),
     pneu: pneu.geometry(), crab: crab.geometry(), claw: claw.geometry(), fish: fish.geometry(),
     ring: new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2),
   };
