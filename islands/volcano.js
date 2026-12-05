@@ -77,16 +77,24 @@ export function shape(I) {
   const paint = makeGroundPainter({ sand: '#47423f', sandHi: '#57514c', wet: '#2b2928', shallow: '#4a4643', reef: '#5a5550', deep: '#3e4446',
     grass: '#4f8f45', grassDark: '#2f6a3a', grassLight: '#7ab05a', rock: '#4c4645', rockDark: '#3a3434', soil: '#4a4038', dry: '#3f7a3a', wrack: '#2a2624',
     beach: 14, beachMax: 2.6, rockSlope: 0.72 });
-  const scree = S.C('#5e544e'), ash = S.C('#857a72'), scoria = S.C('#8c5a48'), crater = S.C('#4a3d38'), sulphur = S.C('#d8c25a'), tc = new THREE.Color();
+  const scree = S.C('#5e544e'), basalt = S.C('#34302f'), ash = S.C('#857a72'), scoria = S.C('#8c5a48'), crater = S.C('#4a3d38'), sulphur = S.C('#d8c25a'), tc = new THREE.Color();
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     const g0 = geo(x, z), ca = Math.abs(angDiff(g0.th, P.collapse.th));
-    if (ca < P.collapse.w * 1.2 && g0.d > 70 && h > 3) out.lerp(scree, sm(P.collapse.w * 1.2, P.collapse.w * 0.7, ca) * sm(70, 100, g0.d) * sm(3, 14, h) * (0.55 + 0.3 * N(x * 0.05, z * 0.05)));   // the collapse scar: raw scree
-    if (h > 40) { // above the jungle: ash, red scoria near the top, dark crater
-      const n = N(x * 0.02 + 3, z * 0.02) + 0.5 * N(x * 0.07 - 2, z * 0.07 + 5), up = sm(40 + 25 * n, 75 + 20 * n, h + 18 * (0.75 - ny));   // the jungle climbs the gentle ground, ash takes the steep
+    // the collapse scar: raw scree on the floor, dark basalt (in columns) on its walls and headwall
+    const scar = ca < P.collapse.w * 1.2 && g0.d > 60 && h > 2 ? sm(P.collapse.w * 1.2, P.collapse.w * 0.7, ca) * sm(60, 90, g0.d) * sm(2, 10, h) : 0;
+    if (scar > 0) out.lerp(scree, scar * (0.55 + 0.3 * N(x * 0.05, z * 0.05)));
+    // the walls stand on the scar's rim, so the basalt reaches a little wider than the scree, on steep ground only
+    const wall = ca < P.collapse.w * 1.45 && g0.d > 60 && h > 2 && ny < 0.82 ? sm(P.collapse.w * 1.45, P.collapse.w * 1.05, ca) * sm(60, 90, g0.d) * sm(2, 10, h) * sm(0.82, 0.6, ny) : 0;
+    if (h > 25) { // above the jungle: ash, red scoria near the top, dark crater. The treeline wanders: higher up the gullies and on
+      // gentle ground, lower on ridges and steep ground, with large patches (no contour)
+      const rib = ridged(g0.c * 3.2 + g0.d * 0.004, g0.s * 3.2 - g0.d * 0.004);
+      const n = N(x * 0.012 + 3, z * 0.012) + 0.5 * N(x * 0.05 - 2, z * 0.05 + 5), line = 52 + 18 * n - 16 * (rib - 0.4) - 30 * (0.8 - ny);
+      const up = sm(line - 8, line + 14, h) * (1 - Math.max(scar, wall));
       tc.copy(ash).lerp(scoria, sm(95, 140, h + 15 * n)); out.lerp(tc, up);
-      const g = geo(x, z); if (g.d < CRATER) out.lerp(crater, sm(CRATER, CRATER - 10, g.d)).lerp(sulphur, sm(0.55, 0.8, N(x * 0.12, z * 0.12)) * 0.5 * sm(CRATER - 6, CRATER - 20, g.d));
+      if (g0.d < CRATER) out.lerp(crater, sm(CRATER, CRATER - 10, g0.d)).lerp(sulphur, sm(0.55, 0.8, N(x * 0.12, z * 0.12)) * 0.5 * sm(CRATER - 6, CRATER - 20, g0.d));
     }
+    if (wall > 0) { tc.copy(basalt).multiplyScalar(0.85 + 0.3 * Math.abs(N(x * 0.9 + z * 0.3, h * 0.08))); out.lerp(tc, wall); }
     return out;
   }
   return emberShape(I, { height, color, plan: P, geo });
