@@ -1,6 +1,6 @@
 // Gullhaven: the largest island. White chalk cliffs all round, sea stacks off the cliffs, grassy rolling uplands with
-// gorse and heath, and one deep sheltered harbour bay facing home with a shingle beach at its head, a small dock and a
-// couple of fishermen's sheds (the future town site is the open meadow behind them). Gulls wheel over the cliffs.
+// gorse and heath, and one deep sheltered harbour bay facing home with a shingle beach at its head and a broad combe
+// behind it where the town stands (town.js builds the quay and the houses). Gulls wheel over the cliffs.
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
@@ -97,33 +97,25 @@ function stackMesh(b, rng, k, H) { // a chalk column in strata, ledges and a gra
   void H;
 }
 
-function shed(b, x, y, z, ry, wall, roof) {
-  const P = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  S.box(b, x, y + 1.1, z, 4.2, 2.4, 3.2, wall, ry, 0, 0, { jitter: 0.06 });
-  for (const sd of [-1, 1]) { const [px, pz] = P(sd * 1.05, 0); b.add(S.unitBox, S.mat(px, y + 2.75, pz, 0, ry, sd * 0.55, 2.5, 0.16, 3.6), roof, { jitter: 0.08 }); }
-  const [dx, dz] = P(0, 1.62); S.box(b, dx, y + 0.9, dz, 0.9, 1.8, 0.06, S.C('#5a4636'), ry);
-  return { x, z, hw: 2.2, hd: 1.7, rot: ry };
-}
-
 export function* build(I, ctx) {
   const shp = shape(I), H = shp.height, P = shp.plan;
   const K = yield* S.beginIsland(I, shp, ctx, { extent: 560, cell: 3 });
   const { sc, rng, obstacles } = K;
-  // harbour: dock at the bay head, pointing out along the bay axis (axis-aligned)
+  // harbour: the town's stone quay (town.js) is the one landing; the old wooden dock and the two sheds at the bay head are gone.
+  // The head beach and the quay are found the way town.js finds them, so the shore dressing keeps clear and the map's dock icon sits on the berth.
   let hx = I.x + P.bs * 150, hz = I.z + P.bc * 150;                     // walk out along the axis to the beach
   for (let i = 0; i < 300 && H(hx, hz) > 0.55; i++) { hx += P.bs; hz += P.bc; }
   const dir = Math.abs(P.bs) > Math.abs(P.bc) ? (P.bs > 0 ? 'e' : 'w') : (P.bc > 0 ? 's' : 'n'), dv = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir];
-  let len = 8; while (len < 34 && H(hx + dv[0] * len, hz + dv[1] * len) > -2.6) len += 1;
-  const dk = S.addDock(K.builder, rng, H, hx - dv[0] * 3, hz - dv[1] * 3, dir, len + 3);
-  K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
-  const nearDock = (x, z) => Math.hypot(x - hx, z - hz) < 10 || (Math.abs((x - hx) * dv[1] - (z - hz) * dv[0]) < 5 && ((x - hx) * dv[0] + (z - hz) * dv[1]) > -4 && ((x - hx) * dv[0] + (z - hz) * dv[1]) < len + 6);
-  // fishermen's sheds on the shingle behind the beach, a boat pulled up, nets on a rack
-  const sheds = [];
-  for (const [side, back] of [[-14, 14], [13, 18]]) {
-    const sx = hx - dv[0] * back + dv[1] * side, sz = hz - dv[1] * back - dv[0] * side, y = H(sx, sz);
-    const bx = shed(K.builder, sx, y - 0.2, sz, Math.atan2(dv[0], dv[1]), S.C(side < 0 ? '#c9b79a' : '#a9c1c8'), S.C('#7a5b44'));
-    K.boxes.push(bx); sheds.push({ x: sx, z: sz });
-  }
+  const W = (u, v) => ({ x: hx + P.bs * u + P.bc * v, z: hz + P.bc * u - P.bs * v });
+  let qv = -4; for (let i = 0; i < 60 && (() => { const w = W(68, qv); return H(w.x, w.z) <= 0.45; })(); i++) qv -= 2;
+  const qs = W(68, qv - 3), toC = W(68, 0);
+  const qd = Math.abs(toC.x - qs.x) > Math.abs(toC.z - qs.z) ? [Math.sign(toC.x - qs.x), 0] : [0, Math.sign(toC.z - qs.z)];
+  let qlen = 10; while (qlen < 30 && H(qs.x + qd[0] * qlen, qs.z + qd[1] * qlen) > -3.4) qlen += 1;
+  qlen += 4;
+  const quayMid = { x: qs.x + qd[0] * qlen / 2, z: qs.z + qd[1] * qlen / 2 };
+  K.docks.push({ x: quayMid.x, z: quayMid.z, y: 1.35, heading: Math.atan2(qd[0], qd[1]) });
+  const nearDock = (x, z) => Math.hypot(x - hx, z - hz) < 12 ||
+    (Math.abs((x - qs.x) * qd[1] - (z - qs.z) * qd[0]) < 7 && ((x - qs.x) * qd[0] + (z - qs.z) * qd[1]) > -6 && ((x - qs.x) * qd[0] + (z - qs.z) * qd[1]) < qlen + 6);
   yield 'harbour';
 
   // sea stacks
@@ -144,7 +136,7 @@ export function* build(I, ctx) {
 
   // uplands: tussock grass, gorse, heath, flowers; a few wind-bent trees and pines in the valley; boulders
   const box = { x0: I.x - 520, x1: I.x + 520, z0: I.z - 520, z1: I.z + 520 };
-  const nearSheds = (x, z) => sheds.some((q) => Math.hypot(x - q.x, z - q.z) < 7) || nearDock(x, z);
+  const nearSheds = nearDock;
   const meadow = (x, z) => Math.hypot(x - (hx - dv[0] * 55), z - (hz - dv[1] * 55)) < 40;   // the future town site stays open
   yield* S.scatterLand(sc, rng, box, 1900, 20000, H, (x, z, h) => {
     if (h < 2 || nearSheds(x, z)) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
@@ -175,7 +167,7 @@ export function* build(I, ctx) {
   const g2 = S.birds(K.group, 8, { x: P.stacks[0].x, z: P.stacks[0].z, y: 34, r: 35, spread: 10 }, rng);
   K.updaters.push(g1, g2);
   const top = { x: I.x - P.bs * 200, z: I.z - P.bc * 200 }; top.y = H(top.x, top.z);
-  K.landmarks.push({ name: 'Gullhaven harbour', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z }, { name: 'The Stacks', x: P.stacks[2].x, y: P.stacks[2].h, z: P.stacks[2].z },
+  K.landmarks.push({ name: 'Gullhaven harbour', x: quayMid.x, y: 1.35, z: quayMid.z }, { name: 'The Stacks', x: P.stacks[2].x, y: P.stacks[2].h, z: P.stacks[2].z },
     { name: 'Gullhaven downs', x: top.x, y: top.y, z: top.z });
   K.anchors.harbour = { x: I.x + P.bs * 260, z: I.z + P.bc * 260, r: 90 };
   K.anchors.townSite = { x: hx - dv[0] * 55, z: hz - dv[1] * 55, r: 40 };
