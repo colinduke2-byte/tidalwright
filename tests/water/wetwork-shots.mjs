@@ -51,6 +51,10 @@ const SC = [
   ['wl-tier2-breezy', 12, 'breezy', 'otherwl', { speed: 0, boats: [[2, -7.5, 3]] }],
   ['wl-tier3-breezy', 12, 'breezy', 'otherwl', { speed: 0, boats: [[3, -9, 3]] }],
   ['wl-tier0-storm-dusk', 18.6, 'storm', 'otherwl', { speed: 0, boats: [[0, -7.5, 3]] }],
+  ['wl-tier4-calm', 12, 'calm', 'smallwl', { speed: 0, boats: [[4, -3.5, 1.5]] }],
+  ['wl-tier4-breezy', 12, 'breezy', 'smallwl', { speed: 0, boats: [[4, -3.5, 1.5]] }],
+  ['wl-tier5-calm', 12, 'calm', 'smallwl', { speed: 0, boats: [[5, -4.5, 1.5]] }],
+  ['wl-tier5-breezy', 12, 'breezy', 'smallwl', { speed: 0, boats: [[5, -4.5, 1.5]] }],
   ['boats-below', 12, 'calm', 'under', { speed: 3, boats: [[0, -7.5, 3]] }],
 ];
 // (its own page opener: the baseline routes must be in place before the page loads, and a loaded machine needs long timeouts)
@@ -98,7 +102,7 @@ for (const [name, hour, wx, view, o] of SC) {
     for (const [tier, dx, dz] of O.boats ?? []) {
       const wet = ship.makeHullWet ? ship.makeHullWet() : null, model = ship.buildBoatModel(oc.LOOK, wet ? { wet } : undefined); if (tier) ship.refitBoatModel(model, oc.LOOK, { tier });
       const group = new THREE.Group(); group.rotation.order = 'YXZ'; group.add(model.root); tw.scene.add(group);
-      const b = { group, dx, dz, L: [7, 9.4, 13, 17][tier], handle: null };
+      const b = { group, dx, dz, L: [7, 9.4, 13, 14.6, 3.5, 6][tier], handle: null };
       if (tw.ocean.hulls) b.handle = tw.ocean.hulls.add({ object: group, tier, wake: true, wet });
       window.__wwBoats.push(b);
     }
@@ -125,6 +129,7 @@ for (const [name, hour, wx, view, o] of SC) {
     if (V === 'high') look(2, 17, -30, 1, 0, 0, 50);
     if (V === 'ownwl') look(-4.6, 0.9, -1.6, -0.2, 0.15, 0.4, 45);
     if (V === 'owndeck') look(-1.1, 1.75, 0.2, -1.55, 0.0, 1.4, 55);
+    if (V === 'smallwl') look(-2.6, 0.55, -1.7, 0, 0.1, 0.3, 45, ob);
     if (V === 'otherwl') look(-4.2, 0.9, -3.2, 0, 0.15, 1.2, 45, ob);
     if (V === 'otherdeck') look(-2.2, 3.4, -5.8, 0, 0.6, 0.2, 50, ob);
     if (V === 'under') { C.position.set(ob.x - 3.2, -2.4, ob.z + 3.6); C.fov = 65; C.updateProjectionMatrix(); C.lookAt(ob.x, 0.4, ob.z); }

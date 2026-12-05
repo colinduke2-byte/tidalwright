@@ -381,7 +381,7 @@ const WATER_FRAG = /* glsl */`
   // w: how much the water right against her side is darkened.
   vec4 twHullFoam(vec3 b, float g, vec4 Z, vec4 M, float st0, float fs) {
     float V = abs(Z.w), K = M.z, L = Z.y - Z.x, along = Z.y - b.z;
-    float ringW = (0.07 + 0.06 * K) * (1.0 + 0.6 * smoothstep(0.5, 4.0, V) + 0.8 * M.y);
+    float ringW = (0.035 + 0.06 * K) * (1.0 + 0.6 * smoothstep(0.5, 4.0, V) + 0.8 * M.y);   // thin: a small boat's ring is thinner than a big one's
     float ring = (1.0 - smoothstep(ringW * (0.35 + 0.5 * fs), ringW * (0.7 + 0.8 * fs), g)) * step(-0.05, g);
     float sideW = (0.12 + 0.11 * V) * sqrt(K) * smoothstep(1.0, 4.5, V) * (1.0 - smoothstep(0.55 * L, L, along));
     float sideL = (1.0 - smoothstep(0.0, sideW + 1e-3, g)) * smoothstep(0.42, 0.62, fs + 0.25 * (1.0 - g / (sideW + 1e-3)));
@@ -389,9 +389,9 @@ const WATER_FRAG = /* glsl */`
     float bowF = exp(-ridge * ridge / (0.05 * K + 0.03 * V)) * exp(-along / (0.18 * L + 0.3)) * smoothstep(0.8, 3.5, V) * step(-0.3, along);
     float bowFoam = smoothstep(0.45, 0.6, bowF * (0.6 + 0.8 * fs) + M.y * 0.5 * exp(-along / (0.1 * L + 0.2)) * step(g, 1.2 * K));
     float aftD = Z.x - b.z;                                                           // behind the transom
-    float churnK = smoothstep(0.6, 3.0, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.5 * K + 0.6 * V))
+    float churnK = smoothstep(0.6, 3.0, V) * step(0.0, aftD + 0.3) * exp(-max(aftD, 0.0) / (1.0 * K + 0.4 * V))
       * (1.0 - smoothstep(st0 * 0.9 + aftD * 0.22, st0 * 1.3 + aftD * 0.3 + 0.3, abs(b.x)));
-    float churn = smoothstep(0.5, 0.65, churnK * (0.5 + 0.9 * fs)) + smoothstep(0.25, 0.4, churnK * (0.4 + fs)) * 0.45;
+    float churn = smoothstep(0.55, 0.72, churnK * (0.15 + 1.3 * fs)) * 0.9 + smoothstep(0.25, 0.4, churnK * (0.3 + 1.1 * fs)) * 0.4;   // patches and lace, not a sheet
     // her shadow side: the water right against the hull is a little darker (no sky reflection under the flare)
     float shade = 0.18 * (1.0 - smoothstep(0.0, 0.25 * K, g)) * step(-0.05, g);
     return vec4(max(ring * 0.95, bowFoam), max(sideL * 0.55, churn * 0.8), max(max(ring, bowFoam), max(sideL * 0.6, churn * 0.7)), shade);
@@ -1273,7 +1273,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float edge = smoothstep(0.42, 0.8, ue) * (1.0 - smoothstep(0.78, 1.0, ue));        // the two arms of the V
         float cu = 1.0 - u * u;
         float churn = smoothstep(6.4, 8.0, d) * cu * cu * (1.0 - age) * (1.0 - age) * (0.55 + 0.7 * n);   // bubbly water astern, in patches, thinning to its edges
-        float m = max(edge * (1.0 - age * 0.7), churn * 1.15) * vData.z * (1.0 - smoothstep(0.75, 1.0, age));
+        float m = max(edge * (1.0 - age * 0.7), churn * 0.85) * vData.z * (1.0 - smoothstep(0.75, 1.0, age));
         float solid = smoothstep(n * 0.62 + 0.10, n * 0.62 + 0.15, m);
         float lace = smoothstep(n * 0.62 - 0.08, n * 0.62 - 0.04, m) * 0.4;
         // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
