@@ -1,5 +1,5 @@
 // Walk-in cabins, what they do (no screenshots): E at the hatch goes below, you walk the sole and stay inside it,
-// each spot's prompt and its real use (chart -> map, bookshelf -> journal, bunk after dark -> sleep and save), the hat
+// each spot's prompt and its real use (chart -> map, bookshelf -> journal, stove, sink, livewell and ice room -> a plain sentence, bunk after dark -> sleep and save), the hat
 // comes off and goes back on, nothing from deck works below (going over the side, the spear, fishing), and E at the
 // ladder brings you back on deck with the openings closed. For the cutter, the schooner, the classic three-master (her
 // saloon is under the deckhouse; the doghouse has no way below) and the sloop's cuddy; the open boats have no cabin.
@@ -13,7 +13,7 @@ await h.ev(async () => {
   window.__fit = async (tier, bunk) => {
     // your own boat (the bunk sleeps only on your own boat): the save's yard record, then drawn as she is
     const Y = await import('./shipyard.js');
-    tw.state.g.yard = Y.cleanYard({ tier, owned: [0, 1, 2, 3], up: bunk ? { bunk: 1 } : {} }, true);
+    tw.state.g.yard = Y.cleanYard({ tier, owned: [0, 1, 2, 3], up: bunk ? { bunk: 1, livewell: 1, icebox: 1 } : {} }, true);
     tw.yard.preview(null); tw.advance(0.1);
     if ((tw.yard.shown.tier | 0) !== tier || !!(tw.yard.shown.up && tw.yard.shown.up.bunk) !== bunk) throw new Error('the yard did not take the test boat');
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
@@ -82,6 +82,18 @@ for (const tier of [1, 2, 3, 0]) {
       ok(jOpen, `${T}: E at the bookshelf opens the journal`);
       await h.ev(() => { const tw = window.__tw; if (tw.journal.close) tw.journal.close(); tw.advance(0.1); });
     }
+    // the galley and fish-keeping fittings: each has its own prompt, and E says what it is for in a plain sentence
+    const want = { 1: ['stove', 'sink'], 2: ['stove', 'sink', 'tank', 'ice'], 3: ['stove', 'sink', 'tank', 'ice'] }[tier];
+    const say = { stove: /cold|cooking/i, sink: /sink/i, tank: /livewell/i, ice: /ice/i };
+    for (const id of ['stove', 'sink', 'tank', 'ice']) {
+      const sp = P.spots.find((x) => x.id === id);
+      ok(!!sp === want.includes(id), `${T}: the ${id} spot ${want.includes(id) ? 'is' : 'is not'} fitted (${sp ? 'present' : 'absent'})`);
+      if (!sp) continue;
+      await h.ev((c) => { const tw = window.__tw; tw.player.message = ''; tw.cabins.standAt(c.x, c.z); tw.cam.reset(tw.boat.heading + (c.id === 'sink' ? Math.PI : 0), 0.3); tw.advance(0.35); }, sp);   // (the sink is in the corner behind the stove: you look aft at it)
+      s = await st(); ok(s.prompt === sp.label, `${T}: at the ${id} the prompt is "${sp.label}" (${s.prompt})`);
+      await press('KeyE');
+      s = await st(); ok(!!s.msg && say[id].test(s.msg), `${T}: E at the ${id} says what it is for ("${s.msg}")`);
+    }
   }
   // the bunk: not at noon; after dark it sleeps you until morning (and saves), still below
   const bunk = P.spots.find((x) => x.id === 'bunk');
@@ -102,8 +114,8 @@ for (const tier of [1, 2, 3, 0]) {
   // up the ladder
   const up = P.spots.find((x) => x.id === 'up');
   if (P.sit) await h.ev(() => { const tw = window.__tw; tw.state.g.time = 21 * 50; tw.cam.reset(tw.boat.heading + Math.PI, 0.4); tw.advance(0.35); });   // the cuddy: look aft to the hatch (after dark too)
-  await h.ev((c) => { window.__tw.cabins.standAt(c.x, c.z); window.__tw.advance(0.35); }, up);
-  s = await st(); ok(s.prompt === 'E go up on deck', `${T}: at the ladder the prompt is "E go up on deck" (${s.prompt})`);
+  await h.ev((c) => { const tw = window.__tw; if (!tw.cabins.plan.sit) tw.state.g.time = 12 * 50; tw.cabins.standAt(c.x, c.z); tw.advance(0.35); }, up);   // (at noon: the bunk prompt is for after dark)
+  s = await st(); ok(s.prompt === 'E go up on deck', `${T}: at the ladder the prompt is "E go up on deck" (${s.prompt}, hour ${s.hour.toFixed(1)})`);
   await press('KeyE'); await h.ev(() => window.__tw.advance(2.5));
   s = await st();
   const cut2 = await h.ev(async () => (await import('./ship.js')).SHIP_CUT.uCutOn.value);

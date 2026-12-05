@@ -38,9 +38,21 @@ const r = await h.ev(async () => {
   o.trolled = state.g.hold.length - n0; o.trollKn = +(boat.speed * 1.944).toFixed(1); o.trollFish = state.g.hold.slice(n0, n0 + 4).map((f) => `${f.name} ${(+f.weight).toFixed(1)} kg`);
   // livewell and ice box
   const item = { id: 99999, name: 'Test fish', weight: 1.2, caughtDay: state.g.day - 2, caughtTime: state.g.time }; const big = { ...item, id: 99998, weight: 8 };
+  state.g.hold.splice(0, state.g.hold.length);   // (the trolled fish out of the hold: the tank keeps only its boat's number of small fish alive, the first in)
   state.g.hold.push(item, big); o.fresh0 = [state.freshness(item), state.freshness(big)].map((v) => +v.toFixed(2));
   buy('icebox'); o.freshIce = [state.freshness(item), state.freshness(big)].map((v) => +v.toFixed(2));
   buy('livewell'); o.freshWell = [state.freshness(item), state.freshness(big)].map((v) => +v.toFixed(2));
+  // the tank holds only so many live fish (galley.js LIVE_SLOTS, per boat); a speared fish is never live
+  { const G = await import('./galley.js'), cap = G.LIVE_SLOTS[yard.shown.tier | 0], extra = [];
+    state.g.hold.splice(0, state.g.hold.length);
+    for (let i = 0; i < cap + 2; i++) extra.push({ id: 90000 + i, name: 'Small fish', weight: 0.5, caughtDay: state.g.day, caughtTime: state.g.time });
+    const spear = { id: 90100, name: 'Speared fish', weight: 0.5, method: 'spear', caughtDay: state.g.day, caughtTime: state.g.time };
+    state.g.hold.push(spear, ...extra);
+    o.liveCap = { tier: yard.shown.tier | 0, cap, live: extra.filter((f) => state.isLive(f)).length, firstInAreLive: extra.slice(0, cap).every((f) => state.isLive(f)), spearLive: state.isLive(spear) };
+    // the size limit follows the livewell's tier (shipyard.js LIVE_KG: 3, 6, 10 kg)
+    const mid = { id: 90200, name: 'Mid fish', weight: 5, caughtDay: state.g.day, caughtTime: state.g.time }; state.g.hold.splice(0, state.g.hold.length); state.g.hold.push(mid);
+    o.liveKg = [state.isLive(mid)]; buy('livewell'); o.liveKg.push(state.isLive(mid), state.g.yard.up.livewell);
+    state.g.hold.splice(0, state.g.hold.length); state.g.hold.push(item, big); }
   state.g.hold.splice(state.g.hold.indexOf(item), 1); state.g.hold.splice(state.g.hold.indexOf(big), 1);
   // sounder, lookout
   buy('sonar'); buy('sonar'); buy('nest'); tw.advance(4);
@@ -78,6 +90,8 @@ ok('steering takes the helm back', r.vaneOffBySteering);
 ok('rod holders catch fish while she sails', r.trolled >= 1, `${r.trolled} fish in 20 min at ${r.trollKn} kn: ${r.trollFish.join(', ')}`);
 ok('ice box halves the loss of freshness', r.freshIce[1] > r.fresh0[1], `2-day-old fish: ${r.fresh0} -> ice ${r.freshIce} -> livewell ${r.freshWell}`);
 ok('livewell keeps small fish alive', r.freshWell[0] === 1 && r.freshWell[1] < 1);
+ok('the livewell tier sets the size limit (a 5 kg fish: tier 1 no, tier 2 yes)', r.liveKg[0] === false && r.liveKg[1] === true && r.liveKg[2] === 2, JSON.stringify(r.liveKg));
+ok('the tank holds only its boat\'s number of live fish', r.liveCap.live === r.liveCap.cap && r.liveCap.firstInAreLive && !r.liveCap.spearLive, JSON.stringify(r.liveCap));
 ok('sounder shows the depth and the fish', r.sonar[0] === 'block' && parseFloat(r.sonar[1]) > 0, r.sonar);
 ok('lookout line', true, r.look || '(nothing in sight)');
 ok('crane: needs fitting, an anchored boat, and has a limit', !r.craneNone.ok && !r.craneSailing.ok && !r.craneHeavy.ok, `${r.craneNone.text} / ${r.craneSailing.text} / ${r.craneHeavy.text} / max ${r.craneMax} kg`);

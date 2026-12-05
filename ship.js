@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
 import { buildCharacter, poseSeated } from './character.js';
 import { audio } from './audio.js';
+import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -1715,6 +1716,8 @@ function buildUpgradeParts(B, D, G, up, glass) {
     if (!gp) for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, y1, z1), 0.012, 0.012, C.rope, 3);   // the ladder's side ropes (a gaff rig has ratlines in its shrouds)
     for (let k = 1; k < 9 && !gp; k++) { const u = k / 9; D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, y1, u), lerp(zl, z1, u)); }
   }
+  // The galley's deck fittings (galley.js): a kettle grill on the stern rail of every keelboat, a smoker on the schooners.
+  buildDeckFittings(B, D, t, { sheer: sheerAt, beam: beamAt, half: halfBreadth, bul: HL.bul, ceil: (x, z) => boomCeiling(G, x, z) });
 }
 // Where the stern lantern hangs: on its pole to port of the helm (the lantern group, which sky.js lights, sits there).
 const lanternAt = (G) => (G && G.lantern) || [-0.62, 1.82, STERN_Z + 0.45];

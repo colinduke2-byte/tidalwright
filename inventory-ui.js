@@ -195,7 +195,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   function fishRow(f) {
     const fr = state.freshness(f), conf = confirmId === f.id;
     const other = tab === 'hold' ? 'bag' : 'hold';
-    const freshText = fr >= 0.95 ? 'Fresh' : `${Math.round(fr * 100)}% fresh`;
+    const freshText = state.isLive && state.isLive(f) ? 'Alive in the livewell' : fr >= 0.95 ? 'Fresh' : `${Math.round(fr * 100)}% fresh`;
     return `<div class="inv-row" tabindex="0" role="listitem" data-id="${f.id}">`
       + `<span class="ic" title="${METHOD[f.method] ?? ''}" aria-label="${METHOD[f.method] ?? ''}">${ICON[f.method] ?? ''}</span>`
       + `<span class="n">${esc(f.name)}</span><span class="v">${(f.length * 100).toFixed(0)} cm</span><span class="v">${fmtKg(f.weight)}</span>`

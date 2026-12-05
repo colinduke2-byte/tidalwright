@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES, isUndersize, UNDERSIZE_PRICE } from './catch.js';
+import { LIVE_BONUS } from './galley.js';
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -52,7 +53,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
   const priceOf = (item) => {
     const p = PRICES[item.speciesId] ?? FALLBACK_PRICE;
     // an undersize fish (catch.js: under the fair minimum for its species) sells for less
-    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (isUndersize(item) ? UNDERSIZE_PRICE : 1)));
+    // a fish alive in the boat's livewell sells for a fifth more (galley.js LIVE_BONUS)
+    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (isUndersize(item) ? UNDERSIZE_PRICE : 1) * (state.isLive && state.isLive(item) ? LIVE_BONUS : 1)));
   };
 
   // ---- the stall ----------------------------------------------------------------------------
@@ -188,7 +190,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
     for (const where of fromHold ? ['bag', 'hold'] : ['bag']) {
       const m = new Map();
       for (const f of state.g[where]) {
-        let g = m.get(f.speciesId); if (!g) { g = { where, id: f.speciesId, name: f.name, items: [], kg: 0, value: 0, fresh: 0 }; m.set(f.speciesId, g); out.push(g); }
+        let g = m.get(f.speciesId); if (!g) { g = { where, id: f.speciesId, name: f.name, items: [], kg: 0, value: 0, fresh: 0, live: 0 }; m.set(f.speciesId, g); out.push(g); }
+        if (state.isLive && state.isLive(f)) g.live++;
         g.items.push(f); g.kg += f.weight; g.value += priceOf(f); g.fresh += state.freshness(f);
       }
     }
@@ -246,7 +249,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
       for (const g of gs) {
         const k = g.where + g.id, n = g.items.length, mult = todayMult(g.id), pct = Math.round((mult - 1) * 100);
         h += `<div class="twm-row${g.id === best ? ' best' : ''}"><div class="twm-name"><b>${esc(g.name)}</b> <small>x${n} in the ${g.where === 'bag' ? 'bag' : 'boat hold'}</small>
-          ${g.id === best ? '<em>Today\'s best price</em>' : ''}<span>${fmtKg(g.kg)} · freshness ${Math.round(g.fresh * 100)}% · today ${pct >= 0 ? '+' : ''}${pct}%</span></div>
+          ${g.id === best ? '<em>Today\'s best price</em>' : ''}<span>${fmtKg(g.kg)} · freshness ${Math.round(g.fresh * 100)}% · today ${pct >= 0 ? '+' : ''}${pct}%${g.live ? ` · ${g.live === n ? 'all' : g.live} alive, +20%` : ''}</span></div>
           <div class="twm-val">${g.value}<small> coins</small></div>
           <button data-act="sell-one" data-where="${g.where}" data-id="${g.id}" data-key="o-${k}">Sell one</button>
           <button data-act="sell-group" data-where="${g.where}" data-id="${g.id}" data-key="g-${k}"${n < 2 ? ' hidden' : ''}>Sell all ${n}</button></div>`;

@@ -97,14 +97,15 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
         entries.push(entry);
         const how = entry.method === 'spear' ? 'Speared' : 'Caught';
         const bag = state.g[where], item = bag[bag.length - 1];
+        const spot = where === 'hold' && item && state.isLive && state.isLive(item) ? 'alive in the livewell' : WHERE[where];
         if (isUndersize(entry) && item && item.speciesId === entry.speciesId) {
           const m = legalCm(entry.speciesId);
-          show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${WHERE[where]}</span><span>Under the fair size of ${m} cm, so the market pays less for it.</span>`);
+          show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span><span>Under the fair size of ${m} cm, so the market pays less for it.</span>`);
           pend = { item, where }; clearTimeout(pendTimer); pendTimer = setTimeout(clearPrompt, 11000);
           prompt.innerHTML = `<kbd>Y</kbd> Release the ${entry.name.toLowerCase()} <i>${cm} cm, keepers start at ${m} cm</i>`; prompt.classList.add('show');
         } else {
           clearPrompt();
-          show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${WHERE[where]}</span>`);
+          show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span>`);
         }
         for (const fn of listeners) fn(entry, entries);
       } else {

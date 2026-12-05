@@ -163,6 +163,17 @@ Cooking and food
 - Livewell tanks (small, medium, large): keep fish alive for live orders, live bait and the aquarium.
 - Larder and water cask: carry food and water for long voyages (survival mode).
 
+Built so far (`galley.js`, `cabins.js`; cooking itself is Phase 6, so these are fittings and E says what each is for):
+- Galley (cutter, schooner, three-master): lockers, a sink with a brass tap, a two-burner stove with a kettle and a pot, pans on the
+  wall, a lamp over the sink. The sloop's cuddy has no room for one; the dinghy and the skiff have no cabin.
+- Grill on the stern rail of every keelboat, smoker on the port side deck of the schooner and the three-master.
+- Livewell (the work part): fish under 3 kg landed at the boat go into the hold alive while the tank has room (sloop 3, cutter 4,
+  schooner 6, three-master 8). They do not spoil, sell for a fifth more at the market, show as alive in the bag and in the sale list,
+  and can be released from the bag screen like any fish. On the schooner and the three-master the tank is a real glass-fronted tank
+  below deck with the live fish swimming in it.
+- Ice chest (the work part): the hold's fish lose their value half as fast (the freshness model already existed). The schooner has a
+  built-in chest below, the three-master a tall ice room with a heavy door. Both are fittings of the same part, not a second effect.
+
 Work and navigation
 - Chart table: plot courses and waypoints, store charts, see the tide and weather forecast.
 - Workbench: make lures and repair kits, fix light damage at sea.

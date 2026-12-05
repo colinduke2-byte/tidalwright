@@ -21,7 +21,17 @@
 //     companionway at its aft end, with the deckhouse's brass portholes and its butterfly skylight (open with or without
 //     the bunk part). Her doghouse aft is the shelter by the helm: no door (a pane in its aft face) and no way below.
 //   the dinghy and the flats skiff (tiers 4 and 5) are open boats: no cabin.
-// The galley is left out on purpose: cooking does not exist yet, and a stove that only says "later" is not a feature.
+// The galley and the fish-keeping fittings (galley.js; cooking itself is Phase 6, so E at the stove, the sink, the grill and
+// the smoker says what they are for and that cooking comes later):
+//   the cutter and bigger: a galley along the starboard side beside the ladder (lockers, a sink with a brass tap, a two-burner
+//     stove with a kettle and a pot, pans on the wall, a lamp over the sink). The cutter's port settee, bunk and lockers go on
+//     as before; the stove with the bunk part is the cabin heater with its pipe on deck, and the galley stove is a different one.
+//   the schooner and the three-master: with the livewell part, a glass-fronted livewell tank forward of the galley with the live
+//     fish from the hold swimming in it (E: how many, and that live fish sell for a fifth more); with the ice chest part, an ice
+//     chest (schooner) or a tall ice room with a heavy door (three-master). Without the part the run is the saloon's settee.
+//   on deck (ship.js calls galley.js buildDeckFittings): a kettle grill on the stern rail of every keelboat, and a smoker on the
+//     port side deck of the schooner and the three-master. E near the grill, the smoker, the livewell and the ice chest tells what
+//     it is. Up to six lamps (LAMPS) light the cabin at night: the galley, the tank, the ice room, the heater, the bunk, the hanging lamp.
 //
 // How it fits in. On deck the player is in mode 'crew' (crew.js walks them on the deck in boat space). Below, the mode
 // stays 'crew' (so the bag, the map and co-op seats keep working) and player.indoors is true: this module takes over
@@ -32,6 +42,8 @@
 import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
 import { SHARED } from './shared.js';
+import { LIVE_KG } from './shipyard.js';
+import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL } from './galley.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -60,7 +72,7 @@ function hullOf(tier) {
   const G = RIG[tier], P = new Float32Array(HULL_MASK_N * 4), r = hullMaskProfile(tier, P), n = HULL_MASK_N;
   const at = (z, k) => { const u = clamp((z - r.z0) / (r.z1 - r.z0), 0, 1) * (n - 1), i = Math.min(n - 2, Math.floor(u)), f = u - i; return P[i * 4 + k] * (1 - f) + P[(i + 1) * 4 + k] * f; };
   const half = (z, y) => { const b = at(z, 0), s = at(z, 1), k = at(z, 2), pw = at(z, 3); return b * Math.pow(clamp((y - k) / (s - k), 0, 1), pw); };
-  return { G, half, deck: (z) => at(z, 1) - G.lines.bul };
+  return { G, half, deck: (z) => at(z, 1) - G.lines.bul, sheer: (z) => at(z, 1), beam: (z) => at(z, 0), bul: G.lines.bul };
 }
 
 // Each tier's cabin: the sole, the ends, the furniture lines. Heights are in boat space (waterline y = 0).
@@ -83,18 +95,19 @@ const SPECS = {
 // One shader for the whole cabin: MeshBasicMaterial with vertex colours, its own light (daylight through the openings,
 // the lamps, a little occlusion low down) and the wood, cloth and paint patterns by code. Positions are taken into boat
 // space, so a pattern stays put on a part that swings (the lamp).
+const LAMPS = 6;                            // lamps the cabin's shader lights (the galley, the tank, the ice room, the stove, the reading lamp, the hanging lamp)
 const U = {
   uBoatInv: { value: new THREE.Matrix4() },
   uDayCol: { value: new THREE.Color(0.8, 0.82, 0.84) },
-  uLampP: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -99, 0, 0)) },
-  uLampC: { value: Array.from({ length: 4 }, () => new THREE.Color(0, 0, 0)) },
+  uLampP: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0)) },
+  uLampC: { value: Array.from({ length: LAMPS }, () => new THREE.Color(0, 0, 0)) },
   uHatch: { value: new THREE.Vector4(0, 1, 0, 0) },
   uSky: { value: new THREE.Vector4(0, 1, 0, 0) },
   uSole: { value: new THREE.Vector2(-0.6, 1.2) },
   uLampOn: { value: 0 },
 };
 const CABIN_GLSL = `
-  uniform vec3 uDayCol; uniform vec4 uLampP[4]; uniform vec3 uLampC[4]; uniform vec4 uHatch; uniform vec4 uSky; uniform vec2 uSole; uniform float uLampOn;
+  uniform vec3 uDayCol; uniform vec4 uLampP[6]; uniform vec3 uLampC[6]; uniform vec4 uHatch; uniform vec4 uSky; uniform vec2 uSole; uniform float uLampOn;
   varying vec3 vCP; varying vec3 vCN; varying float vCode;
   float cH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -146,7 +159,7 @@ const CABIN_GLSL = `
     L += uDayCol * uHatch.w * max(0.25 + 0.75 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (1.0 + d2 * 1.4);
     d = uSky.xyz - p; d2 = dot(d, d);                                       // and through the skylight
     L += uDayCol * uSky.w * max(0.25 + 0.75 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (1.0 + d2 * 2.5);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
       d = uLampP[i].xyz - p; d2 = dot(d, d);
       L += uLampC[i] * max(0.35 + 0.65 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (0.06 + d2 * 2.4);
     }
@@ -381,7 +394,7 @@ export function buildInterior(tier, up = {}) {
   const zLadder = za + 0.55 + S.ladder;                  // furniture starts forward of the ladder's foot... the lockers fill the corners beside it
   const zStove0 = zf - 0.42;
   // Settee: a panelled front, a cushion, a back cushion leaning on the hull, a shelf with a fiddle behind it.
-  let bookZ = null;   // the open bookshelf to starboard (the journal lives there)
+  let bookZ = null, bookZ1 = null;   // the open bookshelf to starboard (the journal lives there), or the port one when the starboard side has none
   const settee = (sx, z0, z1) => {
     B.tag('cabin-settee');
     B.box(0.02, yseat - 0.08 - sole, z1 - z0, COL.wood, sx * (xs - 0.01), (sole + yseat - 0.08) / 2, (z0 + z1) / 2, 0, 0, 0, PANEL);
@@ -475,26 +488,59 @@ export function buildInterior(tier, up = {}) {
   };
 
   const lamps = [];    // { obj?, local: Vector3, col, power, flicker, kind }
+  let galley = null, tank = null, ice = null;   // what galley.js built on the starboard side (where each is, for the E spots)
+  // What galley.js needs of this cabin: the batches, the codes, the hull and house lines, the helpers, the lamp list.
+  const galleyCtx = () => ({
+    B, Bg, COL, K: { PAINT, PANEL, METAL, GLOW, SOLE, CLOTH }, sole, xs, xh, xWall, yd, yc, run, locker, shapePiece, lamps,
+    plate(key, text, sub, x, y, z, w, hh) {   // a brass plate on a cabinet front that faces +x (the starboard side's)
+      const pg = new THREE.PlaneGeometry(w, hh); pg.rotateY(Math.PI / 2); pg.setAttribute('aDeck', new THREE.BufferAttribute(new Float32Array(pg.attributes.position.count), 1));
+      const pm = new THREE.Mesh(pg, picture('plate-' + key, 256, Math.round(256 * hh / w), plaque(text, sub))); pm.position.set(x, y, z); pm.name = 'cabin-plate'; group.add(pm);
+    },
+  });
   if (S.sit) {
     // ── the sloop's cuddy: a berth each side running forward into the bow, sitting headroom ──
     for (const sx of [1, -1]) { if (bunk && sx > 0) bunkAt(sx, za + 0.42, zf); else settee(sx, za + 0.42, zf); }
     shelfThings(-1, za + 0.5, zf - 0.1, ysh, 11);
     if (!bunk) shelfThings(1, za + 0.5, zf - 0.1, ysh, 29);
   } else {
-    // ── a standing cabin: port settee or bunk, starboard settee and (bunk) stove, lockers aft beside the ladder ──
-    const zs0 = za + 0.5;
+    // ── a standing cabin: port settee or bunk; the starboard side is the galley, then (when fitted) the livewell tank and
+    //    the ice room, then the saloon's settee and lockers (galley.js cabinLayout) ──
+    const zs0 = za + 0.5, zEnd = bunk ? zStove0 : zf, ctx = galleyCtx();
     if (bunk) bunkAt(1, zs0, zf); else settee(1, zs0, zf);
-    settee(-1, zs0, bunk ? zStove0 : zf);
-    // lockers outboard above the settee shelves, with an open bookshelf in the middle
-    for (const sx of bunk ? [-1] : [1, -1]) {
-      const zl0 = zs0 + 0.05, zl1 = (bunk ? zStove0 : zf) - 0.05, ys = ysh, yt = yd((zl0 + zl1) / 2) - 0.005;
+    // lockers outboard above the port settee's shelf (the bunk has a shelf of its own)
+    if (!bunk) {
+      const zl0 = zs0 + 0.05, zl1 = zf - 0.05, ys = ysh, yt = yd((zl0 + zl1) / 2) - 0.005;
       const xl = xh((zl0 + zl1) / 2, yt) - 0.2, zm0 = lerp(zl0, zl1, 0.36), zm1 = lerp(zl0, zl1, 0.68);
-      locker(sx, xl, ys + 0.004, yt, zl0, zm0, 1); locker(sx, xl, ys + 0.004, yt, zm1, zl1, 1);
-      shelfThings(sx, zm0 + 0.03, zm1 - 0.02, ys, sx > 0 ? 5 : 17);
-      if (sx < 0) bookZ = (zm0 + zm1) / 2;
+      locker(1, xl, ys + 0.004, yt, zl0, zm0, 1); locker(1, xl, ys + 0.004, yt, zm1, zl1, 1);
+      shelfThings(1, zm0 + 0.03, zm1 - 0.02, ys, 5);
+      bookZ1 = (zm0 + zm1) / 2;
+    }
+    // the starboard side, run by run
+    const layout = cabinLayout(tier, up, za, zEnd);
+    for (const seg of layout) {
+      const len = seg.z1 - seg.z0;
+      if (seg.kind === 'galley') galley = galleyUnit(ctx, seg.z0, seg.z1);
+      else if (seg.kind === 'tank') tank = tankUnit(ctx, seg.z0, seg.z1, tier);
+      else if (seg.kind === 'ice') ice = iceUnit(ctx, seg.z0, seg.z1, tier);
+      else if (len >= 0.45) {   // the saloon's settee, with lockers above it (and the bookshelf where there is room)
+        settee(-1, seg.z0, seg.z1);
+        const zl0 = seg.z0 + 0.05, zl1 = seg.z1 - 0.05, ys = ysh, yt = yd((zl0 + zl1) / 2) - 0.005, xl = xh((zl0 + zl1) / 2, yt) - 0.2;
+        if (len >= 0.75) {
+          const zm0 = lerp(zl0, zl1, 0.36), zm1 = lerp(zl0, zl1, 0.68);
+          locker(-1, xl, ys + 0.004, yt, zl0, zm0, 1); locker(-1, xl, ys + 0.004, yt, zm1, zl1, 1);
+          shelfThings(-1, zm0 + 0.03, zm1 - 0.02, ys, 17);
+          bookZ = (zm0 + zm1) / 2;
+        } else locker(-1, xl, ys + 0.004, yt, zl0, zl1, 1);
+      } else {   // too short for a settee: a low cabinet with a top, like the counter
+        const yt = sole + 0.78;
+        locker(-1, xs, sole + 0.002, yt, seg.z0, seg.z1, 1);
+        B.tag('cabin-counter');
+        B.box(0.022, 0.05, len, COL.woodDark, -(xs - 0.01), sole + 0.025, (seg.z0 + seg.z1) / 2, 0, 0, 0, PANEL);
+        run(seg.z0, seg.z1, (a, b) => { const n = V(0, 1, 0); B.quad(V(-xs + 0.02, yt, a), V(-xs + 0.02, yt, b), V(-xh(b, yt), yt, b), V(-xh(a, yt), yt, a), COL.teak, n, n, n, n, PANEL); });
+      }
     }
     if (bunk) shelfThings(1, zs0 + 0.1, zf - 0.08, ysh + 0.06, 23);
-    // aft corners beside the ladder: a hanging locker to port (oilskins on a hook), a low cabinet to starboard
+    // aft corner beside the ladder, port: a hanging locker (oilskins on a hook)
     const zl0 = za + 0.005, zl1 = zs0 - 0.005;
     {
       const sx = 1, yt = yd(zl0) - 0.005;
@@ -506,24 +552,6 @@ export function buildInterior(tier, up = {}) {
       B.geo(new THREE.SphereGeometry(0.1, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), COL.oilskin, B.at(jx + 0.02, sole + 1.36, jz, 0, 0, 0, 0.85, 0.9, 1), CLOTH);
       B.geo(new THREE.CylinderGeometry(0.16, 0.16, 0.012, 12), COL.oilskin, B.at(jx + 0.02, sole + 1.36, jz), CLOTH);
       B.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 5), COL.brass, B.at(xs - 0.03, sole + 1.42, jz, 0, 0, Math.PI / 2), METAL);
-    }
-    {
-      const sx = -1, yt = sole + 0.78;
-      locker(sx, xs, sole + 0.002, yt, zl0, zl1, 1);
-      B.tag('cabin-counter');
-      run(zl0, zl1, (a, b) => { const n = V(0, 1, 0); B.quad(V(-xs + 0.02, yt, a), V(-xs + 0.02, yt, b), V(-xh(b, yt), yt, b), V(-xh(a, yt), yt, a), COL.teak, n, n, n, n, PANEL); });
-      B.box(0.02, 0.04, zl1 - zl0 - 0.02, COL.wood, -xs + 0.01, yt + 0.02, (zl0 + zl1) / 2, 0, 0, 0, PANEL);   // fiddle
-      // a coil of line and a tin mug on the counter
-      B.geo(new THREE.TorusGeometry(0.08, 0.022, 6, 16), COL.rope, B.at(-xs - 0.2, yt + 0.022, zl0 + 0.14, Math.PI / 2, 0, 0));
-      B.geo(new THREE.CylinderGeometry(0.035, 0.032, 0.08, 10), '#e7e2d6', B.at(-xs - 0.12, yt + 0.04, zl1 - 0.1));
-      B.geo(new THREE.TorusGeometry(0.022, 0.007, 5, 10), '#e7e2d6', B.at(-xs - 0.08, yt + 0.045, zl1 - 0.1));
-      // a small brass oil lamp on gimbals on the hull above the counter
-      const lx = -(xh(zl1 - 0.12, yt + 0.25) - 0.09), ly = yt + 0.22, lz = zl1 - 0.12;
-      B.box(0.09, 0.02, 0.02, COL.brass, lx - 0.04, ly - 0.02, lz, 0, 0, 0, METAL);
-      B.geo(new THREE.CylinderGeometry(0.035, 0.04, 0.05, 10), COL.brass, B.at(lx, ly - 0.06, lz), METAL);
-      Bg.geo(new THREE.CylinderGeometry(0.028, 0.035, 0.1, 10, 1, true), '#ffffff', Bg.at(lx, ly + 0.01, lz));
-      B.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 5), COL.glowLamp, B.at(lx, ly, lz), GLOW);
-      lamps.push({ local: V(lx, ly, lz), col: new THREE.Color('#ffb25e'), power: 0.11, flicker: 1.3 });
     }
     // a rug down the middle
     B.tag('cabin-rug');
@@ -638,7 +666,18 @@ export function buildInterior(tier, up = {}) {
   plan.spots.push({ id: 'up', x: 0, z: zFoot, r: S.sit ? 9 : 0.55, label: 'E go up on deck' });
   if (bunk) plan.spots.push({ id: 'bunk', x: S.sit ? 0.1 : xs - BODY, z: S.sit ? (za + zf) / 2 : midBunk, zr: S.sit ? 9 : (zf - (za + 0.5)) / 2, r: S.sit ? 9 : 0.4, label: 'E sleep until morning' });
   if (!S.sit) plan.spots.push({ id: 'chart', x: 0, z: Math.min(chartZ - 0.3, plan.walk.z1), r: 0.5, label: 'E look at the chart' });
-  if (bookZ != null) plan.spots.push({ id: 'journal', x: -plan.walk.x, z: bookZ, r: 0.42, label: 'E read the journal' });
+  if (!S.sit) {   // the journal: the starboard bookshelf, else the port one (no bunk), else the shelf over the bunk, by the ladder
+    if (bookZ != null) plan.spots.push({ id: 'journal', x: -plan.walk.x, z: bookZ, r: 0.42, label: 'E read the journal' });
+    else plan.spots.push({ id: 'journal', x: plan.walk.x, z: bookZ1 != null ? bookZ1 : za + 0.8, r: 0.42, label: 'E read the journal' });
+  }
+  const wx = -plan.walk.x;   // the galley fittings, on the starboard side
+  if (galley) {
+    plan.spots.push({ id: 'stove', x: wx, z: (galley.stove.z0 + galley.stove.z1) / 2, zr: (galley.stove.z1 - galley.stove.z0) / 2 + 0.05, r: 0.4, label: LABEL.stove });
+    plan.spots.push({ id: 'sink', x: wx, z: galley.sink.z, zr: 0.17, r: 0.4, label: LABEL.sink });
+  }
+  if (tank) plan.spots.push({ id: 'tank', x: wx, z: tank.z, zr: tank.zr, r: 0.4, label: LABEL.tank });
+  if (ice) plan.spots.push({ id: 'ice', x: wx, z: ice.z, zr: ice.zr, r: 0.4, label: LABEL.ice });
+  plan.tank = tank ? { box: tank.box, slots: LIVE_SLOTS[tier] } : null; plan.hasIce = !!ice;
   return { group, plan };
 }
 
@@ -657,12 +696,15 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
   const _up = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
   const spec = () => (yard && yard.shown) || { tier: 0, up: {} };
-  const keyOf = (s) => `${s.tier | 0}:${s.up && s.up.bunk ? 1 : 0}`;
+  const keyOf = (s) => `${s.tier | 0}:${s.up && s.up.bunk ? 1 : 0}:${s.up && s.up.livewell ? 1 : 0}:${s.up && s.up.icebox ? 1 : 0}`;
   function ensure() {
     const s = spec(), key = keyOf(s);
     if (built && key === builtKey) return built;
     if (built) { boat.group.remove(built.group); built.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
     built = buildInterior(s.tier | 0, s.up || {}); builtKey = key;
+    if (built && built.plan.tank) {   // the livewell tank's fish: one mesh for each place in the tank, shown for the live fish in the hold
+      built.fish = makeTankFish(mats().body, built.plan.tank.slots, built.plan.tank.box); built.fishSig = null; built.group.add(built.fish.group);
+    }
     if (built) boat.group.add(built.group);
     return built;
   }
@@ -725,6 +767,30 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     else if (sp.id === 'bunk') { if (yard && yard.sleepAboard) yard.sleepAboard(); }
     else if (sp.id === 'chart') { if (map && map.open) map.open(); }
     else if (sp.id === 'journal') { if (journal && journal.open) journal.open(); }
+    else if (sp.id === 'stove' || sp.id === 'sink' || sp.id === 'tank' || sp.id === 'ice') tellAbout(sp.id, t);
+  }
+  // What a galley or fish-keeping fitting is for, as one plain sentence (galley.js SAY). Cooking is Phase 6: it says so.
+  const liveKg = () => LIVE_KG[clamp((spec().up && spec().up.livewell) | 0, 0, LIVE_KG.length - 1)];   // the fitted livewell's size limit (shipyard.js)
+  const tier = () => spec().tier | 0, ownBoat = () => !yard || !yard.record || yard.shown === yard.record;
+  function tellAbout(id, t) {
+    let text = SAY[id] || '';
+    if (id === 'livewell' || id === 'tank') {
+      const live = ownBoat() ? liveItems(state.g.hold, tier(), liveKg()) : [], by = new Map();
+      for (const f of live) by.set(f.name.toLowerCase(), (by.get(f.name.toLowerCase()) || 0) + 1);
+      text = SAY.livewell(live.length, [...by].map(([n, k]) => (k > 1 ? `${k} ${n}` : `one ${n}`)).join(', '), LIVE_SLOTS[clamp(tier(), 0, LIVE_SLOTS.length - 1)], liveKg());
+    } else if (id === 'ice' || id === 'icebox') text = SAY.icebox(ownBoat() ? state.g.hold.filter((f) => !f.loot).length : 0);
+    const dur = clamp(text.length * 0.05, 3.2, 9);
+    player.say(text, t + dur - 3.2);   // (the HUD shows a message for 3.2 s after its time)
+  }
+  // The galley fittings on deck (the grill, the smoker, the livewell, the ice chest): E near one tells what it is.
+  let deckKey = '', deckList = [];
+  function deckSpotNear() {
+    if (my.below || my.seq || player.mode !== 'crew') return null;
+    const s = spec(), t = s.tier | 0; if (t > 3) return null;
+    const key = keyOf(s); if (key !== deckKey) { deckKey = key; deckList = deckSpots(t, s.up || {}, hullOf(t)); }
+    const p = localOf(player.position); let best = null, bd = 1e9;
+    for (const sp of deckList) { const d = Math.hypot(p.x - sp.x, p.z - sp.z); if (d < sp.r && d < bd) { bd = d; best = sp; } }
+    return best;
   }
   function spotNear() {
     if (!built || my.seq) return null;
@@ -738,6 +804,12 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       if (sp.id === 'bunk' && !(state.hour() >= 18 || state.hour() < 5)) continue;   // the bunk is for after dark (yard.sleepAboard says so too)
       const dz = sp.zr ? Math.max(0, Math.abs(my.lz - sp.z) - sp.zr) : my.lz - sp.z, d = Math.hypot(my.lx - sp.x, dz);
       if (d < sp.r && d < bd) { bd = d; best = sp; }
+    }
+    // The sink is in the corner behind the stove's end, beside the ladder, so at the aft end of the sole both are in reach:
+    // look aft (toward the sink) and E is the sink, look forward and it is the stove.
+    if (best && best.id === 'stove') {
+      const sink = P.spots.find((x) => x.id === 'sink');
+      if (sink && Math.hypot(my.lx - sink.x, Math.max(0, Math.abs(my.lz - sink.z) - sink.zr)) < sink.r && Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < Math.PI / 2) best = sink;
     }
     return best;
   }
@@ -753,6 +825,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     if (my.seq) return true;
     if (my.below) { const sp = spotNear(); if (sp) useSpot(sp, t); return true; }
     if (atHatch()) { goBelow(); return true; }
+    const ds = deckSpotNear(); if (ds && player.prompt === LABEL[ds.id]) { tellAbout(ds.id, t); return true; }
     return otherI ? otherI(t) : false;
   };
   const mineN = () => {
@@ -760,6 +833,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     if (my.seq) { player.prompt = ''; return; }
     if (my.below) { const sp = spotNear(); player.prompt = sp ? sp.label : ''; }
     else if (atHatch()) player.prompt = 'E go below';
+    else { const ds = deckSpotNear(); if (ds && player.prompt === 'E jump overboard') player.prompt = LABEL[ds.id]; }
     if (crew) crew.prompt = player.prompt;
   };
   Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
@@ -920,6 +994,11 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
       if (cam.addYaw) cam.addYaw(wrap(boat.heading + (built.plan.sit ? Math.PI / 2 : 0) - cam.yaw) * k);
     }
     lightUp(dt);
+    if (built.fish) {   // the live fish swim in the tank (the first ones in the hold, up to what the tank holds)
+      const live = ownBoat() ? liveItems(state.g.hold, built.plan.tier, liveKg()) : [], sig = live.map((f) => f.id).join(',');
+      if (sig !== built.fishSig) { built.fishSig = sig; built.fish.sync(live); }
+      built.fish.tick(clockT);
+    }
   }
 
   // Lamps swing plumb, flicker, and light the cabin after dark; daylight comes in through the hatch and the skylight.
@@ -943,7 +1022,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     swing.vx += ((tx - swing.x) * 30 - swing.vx * 2.2) * dt; swing.x += swing.vx * dt;
     swing.vz += ((tz - swing.z) * 30 - swing.vz * 2.2) * dt; swing.z += swing.vz * dt;
     const lit = U.uLampOn.value;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < LAMPS; i++) {
       const L = P.lamps[i];
       if (!L) { U.uLampP.value[i].set(0, -99, 0, 0); U.uLampC.value[i].setRGB(0, 0, 0); continue; }
       if (L.obj) { L.obj.rotation.set(-swing.x, 0, swing.z); L.obj.updateMatrix(); _w.copy(L.local).applyMatrix4(L.obj.matrix); }
@@ -965,7 +1044,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     goBelow, goUp, atHatch,
     /** Tests: stand at (lx, lz) on the cabin sole (boat space). */
     standAt(lx, lz) { if (!built) return; my.lx = lx; my.lz = lz; const p = constrain({ x: lx, z: lz }); my.lx = p.x; my.lz = p.z; my.vx = my.vz = 0; },
-    debug: { my, U, roomCam },
+    debug: { my, U, roomCam, deckSpots: () => { deckSpotNear(); return deckList; } },
   };
   return api;
 }

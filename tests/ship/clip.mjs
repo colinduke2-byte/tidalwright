@@ -58,6 +58,7 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     ['thwarts', 'case'], ['thwarts', 'mast*'], ['thwarts', 'knees'], ['thwarts', 'blocks'], ['thwarts', 'winch'], ['thwarts', 'keel'], ['thwarts', 'cockpit'], ['thwarts', 'captain'],
     ['case', 'keel'], ['case', 'blocks'], ['case', 'winch'], ['case', 'cockpit'], ['cockpit', 'staff'], ['cockpit', 'door'], ['cockpit', 'partners'], ['cockpit', 'mast*'], ['cockpit', 'keel'],
     ['cockpit', 'livewell'], ['cockpit', 'icebox'], ['cockpit', 'bucket'], ['cockpit', 'rodholders'], ['hull', 'pplat'], ['hull', 'pole'], ['hull', 'hatch'],
+    ['rails', 'grill'],   // the grill's clamp is bolted to the stern rail (galley.js)
     ['house*', 'fiferail'], ['sprit', 'lights'], ['rails', 'shrouds*'], ['winch', 'blocks'], ['bulwark', 'sprit'], ['bulwark', 'figurehead'], ['bulwark', 'chain'], ['bulwark', 'crane'], ['bobstay', 'whiskers'], ['stays', 'backstay'], ['bulwark', 'shrouds*'],
   ];
   const match = (p, n) => (p === '*' ? true : p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : p === n);

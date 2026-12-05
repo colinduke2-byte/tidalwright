@@ -25,6 +25,7 @@
 import * as THREE from 'three';
 import { RIG, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
+import { isLiveItem, tankHasRoom } from './galley.js';   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -85,7 +86,7 @@ export const UPGRADES = {
   rods:     { name: 'Rod holders', does: 'Extra lines troll by themselves while you sail. Fish under 12 kg go straight to the hold; bigger ones break the line.',
     levels: [{ name: 'Two rod holders', price: 450, text: 'Two more lines astern: a fish every few minutes under sail.' }, { name: 'Four rod holders', price: 1100, text: 'Four more lines astern.' },
       { name: 'Four rods and outriggers', price: 3300, text: 'Bamboo outriggers spread four heavy lines wide of the wake. They land fish up to 20 kg.' }] },
-  livewell: { name: 'Livewell', does: 'Small fish in the hold stay alive and sell at full price.',
+  livewell: { name: 'Livewell', does: 'Small fish in the hold stay alive, up to what the tank holds, and sell for a fifth more.',
     levels: [{ name: 'Livewell', price: 800, text: 'A tank of running sea water on deck. Keeps fish under 3 kg alive.' }, { name: 'Large livewell', price: 2400, text: 'A longer tank with an aerator pipe. Keeps fish under 6 kg alive.' },
       { name: 'Teak livewell', price: 7200, text: 'A teak-clad tank bound in bronze, with a hand pump. Keeps fish under 10 kg alive.' }] },
   icebox:   { name: 'Ice chest', does: 'Fish in the hold lose value more slowly.',
@@ -405,8 +406,17 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   state.freshness = (item) => {
     const f = baseFresh(item);
     if (f >= 1 || item.loot || (!Y.up.icebox && !Y.up.livewell) || !state.g.hold.includes(item)) return f;
-    if (Y.up.livewell && item.weight < LIVE_KG[Y.up.livewell]) return 1;
+    if (state.isLive(item)) return 1;
     return Y.up.icebox ? 1 - (1 - f) * ICE_LOSS[Y.up.icebox] : f;
+  };
+  // A live fish: in the hold of a boat with a livewell, under LIVE_KG[level] (3, 6 or 10 kg), and the tank has a place for it (galley.js). It does not
+  // spoil and the market pays a fifth more for it (market.js).
+  state.isLive = (item) => !!Y.up.livewell && isLiveItem(state.g.hold, item, Y.tier, LIVE_KG[Y.up.livewell]);
+  // A small fish landed at the boat goes into the livewell (the hold) while the tank has room, not into the bag.
+  const baseAdd = state.addCatch;
+  state.addCatch = (entry, opts = {}) => {
+    if (opts && opts.nearBoat && Y.up.livewell && !entry.prefer && tankHasRoom(state.g.hold, Y.tier, entry, LIVE_KG[Y.up.livewell]) && state.holdKgUsed() + entry.weight <= state.stat('holdKg')) entry = { ...entry, prefer: 'hold' };
+    return baseAdd(entry, opts);
   };
 
   /** On the flats skiff's poling platform (standing, aft of the helm, well above the deck). */

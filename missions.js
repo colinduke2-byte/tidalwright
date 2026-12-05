@@ -452,7 +452,7 @@ export function createMissions({ state, world = null, boat = null, player = null
     alive: (it) => {
       if (it.loot || M().tags[it.id]?.startsWith('spear')) return false;
       const yard = state.g.yard, age = (state.g.day - it.caughtDay) + (state.g.time - it.caughtTime) / DAY_SECONDS;
-      if (yard && yard.up && yard.up.livewell && state.g.hold.includes(it) && it.weight < 3) return true;     // the shipyard's livewell
+      if (state.isLive ? state.isLive(it) : (yard && yard.up && yard.up.livewell && state.g.hold.includes(it) && it.weight < 3)) return true;     // the shipyard's livewell (galley.js: a tank holds so many)
       return !!M().bucket && it.weight <= 2.5 && age <= 0.5;                                                    // a bait bucket: half a day
     },
     found,
