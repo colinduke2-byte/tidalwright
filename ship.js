@@ -582,7 +582,7 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
         totalEmissiveRadiance = diffuseColor.rgb * uSailGlow;
         diffuseColor.rgb *= 0.55;`);
   } }));
-  mesh.castShadow = true; mesh.frustumCulled = false;
+  mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.band = uBand.value; mesh.userData.ties = ties;   // for its bundle (footBundle)
   // One pass: three draws a transparent double-sided material twice (back faces, then front), and the sails are transparent
   // only so the rig can fade off the player. A sail is an open sheet: one pass looks the same and halves its draw calls.
   mesh.material.forceSinglePass = true;
@@ -593,7 +593,7 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
 //   belly: signed camber as a fraction of the chord, along the sail's own normal (B-A) × (C-A).
 //   luff 0..1: how hard the cloth is flapping.  twist: radians the head falls off about the vertical, relative to the foot.
 //   reef 0..0.5: this much of the luff is tied down along the foot (A, B, C are the corners of the FULL sail: the head
-//   comes down by that much and the cloth below the reef band lies bundled on the boom).  roach: leech curve, fraction of chord.
+//   comes down by that much and the cloth below the reef band lies flat along the foot, inside its roll: footBundle).  roach: leech curve, fraction of chord.
 //   peak: the fourth corner of a four-sided sail (gaff or lug; B is then the throat), see shapeFour. null: three corners.
 export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef = 0, roach = 0, peak = null) {
   if (mesh.userData.jibRig) return shapeJib(mesh, A, B, Cw, belly, luff, t, phase);   // the headsail keeps clear of the main and the rig
@@ -616,15 +616,15 @@ export function shapeSail(mesh, A, B, Cw, belly, luff, t, phase, twist = 0, reef
     const flapAmp = luff * gustiness * Math.max(chord, Math.min(1, (1 - sl) * 6));
     const flog = 1 + luff * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));   // the leech snakes in and out
     const round = 1 + roach * Math.sin(Math.PI * Math.min(1, sl * 0.92 + 0.04));
-    const roll = bundle > 0 ? Math.sin(bundle * Math.PI) : 0;
     for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
       const r = j / SAIL_COLS;
+      if (bundle > 0) { arr[o] = A.x + vx * r; arr[o + 1] = A.y + vy * r; arr[o + 2] = A.z + vz * r; continue; }   // flat along the foot, inside its roll (makeBundles)
       const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
       const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
-      const d = bundle > 0 ? roll * 0.07 * (i % 2 ? 1 : -1) * Math.sin(Math.PI * r) : chord * belly * fill + flap;
+      const d = chord * belly * fill + flap;
       const rr = r * (1 + (flog - 1) * r) * (1 + (round - 1) * r * r);
       arr[o] = px + cx * rr + nx * d;
-      arr[o + 1] = py + cy * rr + ny * d - (bundle > 0 ? 0.035 + 0.1 * roll * Math.sin(Math.PI * Math.min(1, r * 1.1)) : chord * sag * fill) + (flog - 1) * r * 0.6;
+      arr[o + 1] = py + cy * rr + ny * d - chord * sag * fill + (flog - 1) * r * 0.6;
       arr[o + 2] = pz + cz * rr + nz * d;
     }
   }
@@ -656,15 +656,15 @@ function shapeFour(mesh, A, B, Cw, D, belly, luff, t, phase, twist, reef, roach)
     const flapAmp = luff * gustiness * Math.max(chord, 1) * head;
     const flog = 1 + luff * head * (0.1 * Math.sin(sl * 9 - t * 17 + phase) + 0.05 * Math.sin(sl * 15 + t * 11 + phase));
     const round = 1 + roach * Math.sin(Math.PI * sl);
-    const roll = bundle > 0 ? Math.sin(bundle * Math.PI) : 0;
     for (let j = 0; j <= SAIL_COLS; j++, o += 3) {
       const r = j / SAIL_COLS;
+      if (bundle > 0) { arr[o] = A.x + fx * r; arr[o + 1] = A.y + fy * r; arr[o + 2] = A.z + fz * r; continue; }   // flat along the foot, inside its roll (makeBundles)
       const fill = Math.sin(Math.PI * Math.pow(r, 0.8)) * rowFill;
       const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
-      const d = bundle > 0 ? roll * 0.07 * (i % 2 ? 1 : -1) * Math.sin(Math.PI * r) : chord * belly * fill + flap;
+      const d = chord * belly * fill + flap;
       const rr = r * (1 + (flog - 1) * r) * (1 + (round - 1) * r * r);
       arr[o] = px + cx * rr + nx * d;
-      arr[o + 1] = py + cy * rr + ny * d - (bundle > 0 ? 0.02 + 0.06 * roll * Math.sin(Math.PI * Math.min(1, r * 1.1)) : chord * sag * fill) + (flog - 1) * r * 0.6;
+      arr[o + 1] = py + cy * rr + ny * d - chord * sag * fill + (flog - 1) * r * 0.6;
       arr[o + 2] = pz + cz * rr + nz * d;
     }
   }
@@ -889,6 +889,124 @@ export function makeRopes(maxSeg, material) {
     },
     end() { g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; g.setDrawRange(0, n * 18); },
   };
+}
+
+// ───────────────────────────── Sail bundles ─────────────────────────────
+// Cloth that is not drawing: a reef tied down along the boom, a sail lowered and flaked on its boom, a headsail rolled round
+// its stay. Each is a lumpy roll of cloth, pinched where a tie holds it: BUNDLE_SIDES round and BUNDLE_RINGS along. All of a
+// boat's rolls are one mesh (one draw call, coloured per vertex from each sail's cloth and band) and all the ties round them
+// are one instanced ring (one more call). Both are hidden while nothing is bundled, so a boat under full sail draws nothing
+// more, and a sail lowered all the way is hidden itself, so a boat at anchor draws fewer calls than one under sail.
+// Rolls are given in the frame of the mesh's parent (the boat's root): from (A) and to (B), up: which way is up across it.
+const BUNDLE_SIDES = 8, BUNDLE_RINGS = 34, TIE_SEG = 8;
+const _bT = new THREE.Vector3(), _bU = new THREE.Vector3(), _bW = new THREE.Vector3(), _bM = new THREE.Matrix4();
+export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
+  const S = BUNDLE_SIDES, NR = BUNDLE_RINGS, NV = S * NR, g = new THREE.BufferGeometry(), idx = [];
+  const pos = new Float32Array(maxRolls * NV * 3), nor = new Float32Array(maxRolls * NV * 3), col = new Float32Array(maxRolls * NV * 3);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  for (let r = 0; r < maxRolls; r++) for (let i = 0; i + 1 < NR; i++) for (let k = 0; k < S; k++) {
+    const a = r * NV + i * S + k, b = r * NV + i * S + (k + 1) % S;
+    idx.push(a, b, a + S, b, b + S, a + S);
+  }
+  g.setIndex(idx); g.setDrawRange(0, 0);
+  // Lit as the sails are (self-lit, so the shaded side of a furl stays as bright as the cloth above it).
+  const mat = makeToonMaterial({ vertexColors: true, key: 'ship-bundle', onShader(sh) {
+    sh.uniforms.uSailGlow = LOOK.sailGlow;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSailGlow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n totalEmissiveRadiance = diffuseColor.rgb * uSailGlow;\n diffuseColor.rgb *= 0.55;');
+  } });
+  const mesh = new THREE.Mesh(g, mat); mesh.name = 'ship-bundles'; mesh.frustumCulled = false; mesh.castShadow = true; mesh.visible = false;
+  mesh.layers.enable(LAYER.reflect);
+  const ring = new THREE.TorusGeometry(1, 0.09, 3, TIE_SEG);   // in the xy plane, round z
+  const ties = new THREE.InstancedMesh(ring, tieMaterial, maxTies); ties.name = 'ship-ties'; ties.frustumCulled = false; ties.castShadow = false;
+  ties.count = 0; ties.visible = false;
+  let n = 0, nt = 0, wantTies = true;
+  const B = {
+    mesh, ties, maxRolls, maxTies,
+    begin(showTies = true) { n = 0; nt = 0; wantTies = showTies; mesh.visible = false; ties.visible = false; ties.count = 0; g.setDrawRange(0, 0); },
+    // A roll of cloth from A to B, radius rA at A and rB at B (ends rounded off), pinched by nTie ties along it (0: none);
+    // flat squashes it to lie on a boom (0 round .. 1); cloth and band colours; stripe: turns of a band-coloured strip
+    // spiralling round it (a furled headsail's cover), 0 for none; seed varies the lumps.
+    roll(A, Bp, up, rA, rB, nTie, flat, cloth, band, stripe, seed) {
+      if (n >= maxRolls) return;
+      _bT.subVectors(Bp, A); const len = _bT.length(); if (len < 1e-3) return; _bT.multiplyScalar(1 / len);
+      _bU.copy(up).addScaledVector(_bT, -up.dot(_bT)); if (_bU.lengthSq() < 1e-8) _bU.set(0, 1, 0).addScaledVector(_bT, -_bT.y);
+      _bU.normalize(); _bW.crossVectors(_bU, _bT);   // u x t: outward at θ = 0, so the triangles face out
+      const ax = 1 + 0.14 * flat, ay = 1 - 0.22 * flat, lift = 0.6 * flat;   // a flaked sail spreads on its boom and sits on it
+      const end = Math.min(0.12, 0.35 * Math.max(rA, rB) / len + 0.02);
+      for (let i = 0, o = n * NV * 3; i < NR; i++) {
+        const u = i / (NR - 1), tq = Math.min(u, 1 - u) / end, taper = tq >= 1 ? 1 : Math.sqrt(Math.max(0, tq));
+        const pin = nTie > 0 ? 1 - 0.2 * Math.pow(Math.sin(Math.PI * (u * nTie)), 2) : 1;   // bulges between ties, pinched at them
+        const r = lerp(rA, rB, u) * (1 + 0.4 * flat * Math.sin(Math.PI * u)) * taper * pin;   // a flaked sail is fullest mid-boom
+        const cx = A.x + _bT.x * len * u, cy = A.y + _bT.y * len * u, cz = A.z + _bT.z * len * u;
+        for (let k = 0; k < S; k++, o += 3) {
+          const th = k / S * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+          const lump = 1 + (0.08 * Math.sin(u * 19 + seed + 2 * th) + 0.05 * Math.sin(u * 37 + 1.7 * seed - 3 * th)) * (nTie > 0 ? (pin - 0.8) / 0.2 : 1);
+          const ox = c * ax * r * lump, oy = (s * ay + lift) * r * lump;
+          pos[o] = cx + _bW.x * ox + _bU.x * oy; pos[o + 1] = cy + _bW.y * ox + _bU.y * oy; pos[o + 2] = cz + _bW.z * ox + _bU.z * oy;
+          const nx = c / ax, ny = s / ay, nl = Math.hypot(nx, ny);
+          nor[o] = (_bW.x * nx + _bU.x * ny) / nl; nor[o + 1] = (_bW.y * nx + _bU.y * ny) / nl; nor[o + 2] = (_bW.z * nx + _bU.z * ny) / nl;
+          const sp = stripe > 0 ? ((u * stripe + k / S) % 1 < 0.34 ? 1 : 0) : 0, shade = 0.9 + 0.1 * c;
+          col[o] = (cloth.r + (band.r - cloth.r) * sp) * shade; col[o + 1] = (cloth.g + (band.g - cloth.g) * sp) * shade; col[o + 2] = (cloth.b + (band.b - cloth.b) * sp) * shade;
+        }
+      }
+      n++;
+      g.setDrawRange(0, n * (NR - 1) * S * 6);
+      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.color.needsUpdate = true;
+      mesh.visible = true;
+      // The ties, where the roll is pinched: rings a little bigger than the cloth there.
+      if (!wantTies) return;
+      for (let k = 0; k < nTie && nt < maxTies; k++) {
+        const u = (k + 0.5) / nTie, tq = Math.min(u, 1 - u) / end, r = lerp(rA, rB, u) * (1 + 0.4 * flat * Math.sin(Math.PI * u)) * 0.8 * 1.06 * (tq >= 1 ? 1 : Math.sqrt(Math.max(0, tq))), cx = A.x + _bT.x * len * u, cy = A.y + _bT.y * len * u, cz = A.z + _bT.z * len * u;
+        const sx = ax * r, sy = ay * r, oy = lift * r;
+        _bM.set(_bW.x * sx, _bU.x * sy, _bT.x * r, cx + _bU.x * oy,
+          _bW.y * sx, _bU.y * sy, _bT.y * r, cy + _bU.y * oy,
+          _bW.z * sx, _bU.z * sy, _bT.z * r, cz + _bU.z * oy,
+          0, 0, 0, 1);
+        ties.setMatrixAt(nt++, _bM);
+      }
+      ties.count = nt; ties.visible = nt > 0; ties.instanceMatrix.needsUpdate = true;
+    },
+  };
+  return B;
+}
+
+// Where a sail's bundle goes and how fat it is. footBundle: the cloth along the sail's foot (row 0 of its grid, tack to
+// clew, in the frame of root, which holds the bundles), a reef tied down or the whole sail lowered onto its boom; gather 0..1
+// is how much of the luff is down (a reef's band, or 1 - hoist). Its ties: the reef points (as many as the cloth shows in that
+// row) or, lowered, sail ties about 0.75 m apart. The roll's radius with all of the cloth in it is the sail's userData.bundleR.
+// stayFurl: a headsail rolled round its stay from tack A to head H; out 0..1 is how much of it is still set; two ties hold
+// it when it is all rolled up. Both return whether the sail's own cloth should still be drawn.
+const _fA = new THREE.Vector3(), _fB = new THREE.Vector3(), _fU = new THREE.Vector3(0, 1, 0), _fM = new THREE.Matrix4();
+const _cloth = new THREE.Color(), _band = new THREE.Color();
+export function footBundle(Bn, sail, root, gather, lowered, seed) {
+  if (!Bn || gather < 0.015) return true;
+  const rFull = sail.userData.bundleR || 0.14;
+  _fM.identity(); for (let o = sail; o && o !== root; o = o.parent) { o.updateMatrix(); _fM.premultiply(o.matrix); }
+  const P = sail.geometry.attributes.position.array, c = SAIL_COLS * 3;
+  const g = Math.min(1, gather), r = rFull * Math.sqrt(1 - (1 - g) * (1 - g));   // the cloth below the band: a trapezoid of the sail
+  // It starts where the foot is clear of the mast by its own radius: the sail's frame stands on the mast's axis (its y axis),
+  // and a lug's foot runs on forward of the mast.
+  const ax = P[0], az = P[2], dx = P[c] - ax, dz = P[c + 2] - az, dd = dx * dx + dz * dz, sc = Math.hypot(_fM.elements[0], _fM.elements[1], _fM.elements[2]) || 1;
+  const need = (0.12 + 1.15 * r) / sc, ad = ax * dx + az * dz, disc = ad * ad - dd * (ax * ax + az * az - need * need);
+  const t0 = dd > 1e-9 && disc > 0 ? clamp((-ad + Math.sqrt(disc)) / dd, 0, 0.45) : 0;
+  _fA.set(lerp(P[0], P[c], t0), lerp(P[1], P[c + 1], t0), lerp(P[2], P[c + 2], t0)).applyMatrix4(_fM); _fB.set(P[c], P[c + 1], P[c + 2]).applyMatrix4(_fM);
+  if (_fA.distanceTo(_fB) < 0.2) return true;
+  const len = _fA.distanceTo(_fB), nTie = lowered ? Math.max(3, Math.round(len / 0.75)) : Math.max(3, Math.round((sail.userData.ties || 11) * (1 - g)));
+  _cloth.copy(sail.material.color); _band.copy(sail.userData.band || sail.material.color);
+  Bn.roll(_fA, _fB, _fU, r * 0.8, r * 0.65, nTie, 1, _cloth, _band, 0, seed);   // (flat: fullest in the middle, see roll)
+  return gather < 0.97;
+}
+export function stayFurl(Bn, sail, A, H, out, rFoot, nTie, seed) {
+  if (!Bn || out > 0.985) return true;
+  const k = Math.sqrt(1 - Math.max(0, out));
+  _cloth.copy(sail.material.color); _band.copy(sail.userData.band || sail.material.color);
+  _fB.subVectors(H, A); const len = _fB.length();
+  _fB.copy(A).lerp(H, Math.max(0, 1 - 0.12 / len));   // up to the swivel, under the head of the stay
+  Bn.roll(A, _fB, _fU.set(0, 0, 1), rFoot * k, rFoot * k * 0.28, out < 0.04 ? nTie : 0, 0, _cloth, _band, len / 1.1, seed);
+  _fU.set(0, 1, 0);
+  return out > 0.04;
 }
 
 // ───────────────────────────── Anchor and chain ─────────────────────────────
@@ -1139,6 +1257,9 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   // Sheets and the topping lift.
   const ropes = makeRopes(28, fading(toon(C.rope, { key: 'ship-rope', onShader: cutToon })));
   root.add(ropes.mesh);
+  // Sails that are furled, lowered or reefed: rolls of cloth and the ties round them (every tier: refits keep them).
+  const bundles = makeBundles(8, 48, LOOK, ropes.mesh.material); fading(bundles.mesh.material); root.add(bundles.mesh, bundles.ties);
+  main.userData.bundleR = 0.142; jib.userData.furlR = 0.066;   // with all the cloth rolled up (m): the mainsail's 11 m², the jib's 8 m²
 
   // Wind streamer at the masthead and an ensign on the backstay: both trail downwind (apparent wind).
   const pennant = makeStreamer(fading(toon(C.pennant, { side: THREE.DoubleSide })));
@@ -1148,7 +1269,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   ensign.material.emissive.set(C.stripe).multiplyScalar(0.4);
   ensign.position.set(0, 3.25, -2.25); root.add(ensign);
   // A burgee on a flag halyard under the starboard spreader.
-  const burgee = makeStreamer(fading(toon('#2a8fa8', { side: THREE.DoubleSide })), 0.5, 0.13, 1.0);
+  const burgee = makeStreamer(fading(toon('#2a8fa8', { side: THREE.DoubleSide })), 0.42, 0.12, 1.0);   // short enough to fly clear of the mast
   burgee.material.emissive.set('#2a8fa8').multiplyScalar(0.4); burgee.castShadow = false;
   burgee.position.set(-0.52, 4.75, MAST_Z - 0.06); root.add(burgee);
 
@@ -1194,7 +1315,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
     + 2 * SAIL_ROWS * SAIL_COLS * 2 + STREAM_SEG * 4 + (tex ? 2 : 0);
   const triangles = { far, near: far + DB.triangles + STREAM_SEG * 4 + 9 * 4 + 28 * 6 };   // near adds the detail mesh, burgee, telltales, sheets
   return { root, hull, detail, burgee, rig, boomPivot, main, jib, pennant, ensign, tiller, captain, lantern, lanternMat, navMat, ropes,
-    tellMain, tellJibP, tellJibS, fadeMats, triangles };
+    tellMain, tellJibP, tellJibS, fadeMats, triangles, bundles };
 }
 
 // ───────────────────────────── Larger hulls, refits and upgrade parts (shipyard.js) ─────────────────────────────
@@ -1533,7 +1654,8 @@ function buildBigFittings(B, G, glass, D) {
   B.tag('lifering'); for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(0.17, 0.05, 6, 5, Math.PI / 2), k % 2 ? '#ffffff' : C.stripe, B.at(G.gaff ? 0.62 : 0.36, dy(-0.45) + (G.gaff ? 0.55 : 0.36), G.gaff ? -0.495 : -0.51, 0, 0, k * Math.PI / 2));
   if (G.gaff) {   // an ensign staff at the taffrail (the ensign flies there with the sails down, at the mizzen peak under sail), portholes
     const z = -3.14, y = sheerAt(z) + TAFF[G.tier];
-    B.tag('rails'); B.rod(V(0, y - 0.03, z), V(0, y + 1.3, z - 0.16), 0.022, 0.014, C.trim, 5, true); B.geo(new THREE.SphereGeometry(0.03, 6, 4), C.brass, B.at(0, y + 1.31, z - 0.161));
+    B.tag('staff'); B.rod(V(0, y - 0.03, z), V(0, y + 1.3, z - 0.16), 0.022, 0.014, C.trim, 5, true); B.geo(new THREE.SphereGeometry(0.03, 6, 4), C.brass, B.at(0, y + 1.31, z - 0.161));
+    B.tag('rails');
     buildHullPorts(B, G, glass);
   }
   // Long keel under the larger hulls.
@@ -2628,7 +2750,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); pivot.scale.set(m.s, m.sy, m.s); add(pivot);
       const BB = makeBatch(); buildBoom(BB); const bm = BB.mesh(M.rig); bm.scale.y = m.s / m.sy; pivot.add(bm); far += BB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.sy), Math.round(11 * m.s), cloth); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
-      sail.userData.deferNormals = true; far += SAIL_ROWS * SAIL_COLS * 2;
+      sail.userData.deferNormals = true; sail.userData.bundleR = 0.142 * Math.sqrt(m.s * m.sy); far += SAIL_ROWS * SAIL_COLS * 2;
       return { pivot, sail, spars: [bm] };
     };
     // A gaff boom: the mast's raked frame, in it the pivot that swings (boom, gaff, sail, telltales), all in metres.
@@ -2638,7 +2760,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const BB = makeBatch(); buildGaffBoom(BB, m); const boomMesh = BB.mesh(M.rig); boomMesh.castShadow = false; pivot.add(boomMesh);   // (a thin spar's shadow is not worth a draw call in the shadow pass)
       const GB = makeBatch(); buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); gaff.castShadow = false; pivot.add(gaff); far += BB.triangles + GB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.luff / 6.6), Math.round(11 * m.s)); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
-      sail.userData.deferNormals = true; far += SAIL_ROWS * SAIL_COLS * 2;
+      sail.userData.deferNormals = true; sail.userData.bundleR = 0.042 * Math.sqrt(0.5 * m.luff * (m.boom + m.gaff)); far += SAIL_ROWS * SAIL_COLS * 2;
       const tell = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], M.tellR); pivot.add(tell); near += 3 * 4;
       const P = gaffPlan(G)[i];
       return { rake, pivot, sail, gaff, spars: null, tell, m, i, core: i === 0, pi: i - 1, a: 0, luff: 0, fill: 0, reefF: 0, phase: 1.1 * i, lines: P.lines, clear: null, stop: P.stop,
@@ -2656,7 +2778,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
         const m = G.masts[0], pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); add(pivot);
         const lug = buildLug(M.rig); pivot.add(lug.boom, lug.yard); far += lug.triangles;
         const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, 6, 7); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
-        sail.userData.quad = lug.quad; far += SAIL_ROWS * SAIL_COLS * 2;
+        sail.userData.quad = lug.quad; sail.userData.bundleR = 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
         core = { pivot, sail }; X.lug = lug;
       } else core = mkBoom(G.masts[0]);
       tellMain = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], M.tellR); core.pivot.add(tellMain);
@@ -2665,7 +2787,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     core.sail.userData.deferNormals = !!model.main.userData.deferNormals;
     let jib, tellJibP, tellJibS, ropes;
     if (tier === 0) {
-      jib = makeSail(jibCol, headBand, LOOK, false, pattern, 8, 11, cloth); jib.material.transparent = true; fadeMats.push(jib.material); add(jib);
+      jib = makeSail(jibCol, headBand, LOOK, false, pattern, 8, 11, cloth); jib.material.transparent = true; fadeMats.push(jib.material); add(jib); jib.userData.furlR = 0.066;
       jib.userData.jibRig = { main: core.sail, boomPivot: core.pivot };
       tellJibP = makeTelltales([[3, 2, 1], [6, 2, 1], [9, 2, 1]], M.tellR); tellJibS = makeTelltales([[3, 2, -1], [6, 2, -1], [9, 2, -1]], M.tellG); add(tellJibP); add(tellJibS);
       ropes = makeRopes(28, M.rope); ropes.mesh.visible = model.ropes.mesh.visible !== false; add(ropes.mesh);
@@ -2679,12 +2801,13 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       for (const h of G.small ? [] : headPlan(G)) {
         const n = Math.max(6, Math.round(8 * h.A.distanceTo(h.B) / 6.4));   // panels the sloop's jib's size
         const mesh = makeSail(jibCol, headBand, LOOK, false, pattern, n, 11, cloth); mesh.material.transparent = true; fadeMats.push(mesh.material); add(mesh);
+        mesh.userData.furlR = 0.024 * Math.sqrt(0.45 * h.A.distanceTo(h.B) * h.R);   // rolled up: thickest at the foot, the longest row
         X.heads.push({ ...h, mesh, fill: 0, phase: 1.7 + X.heads.length }); far += SAIL_ROWS * SAIL_COLS * 2;
       }
       X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length, M.rope); X.ropes.mesh.visible = detail.visible; add(X.ropes.mesh); near += 40 * 6;
     }
     M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
-    fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material);
+    fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material, model.bundles.mesh.material);
 
     // Streamers: pennant on the tallest mast, ensign on the backstay, burgee under the starboard spreader of masts[0].
     { let m = G.masts[0]; for (const q of G.masts) if (q.top > m.top) m = q;
@@ -2771,6 +2894,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
  */
 const xA = new THREE.Vector3(), xB = new THREE.Vector3(), xC = new THREE.Vector3();
 const HEAD_ROLL = [1, 1, 0.6, 0];
+export const TOPPED = 0.07;   // rad: a boom with its sail lowered is topped up on its topping lift, clear of heads in the cockpit
 const gC = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], gM = new THREE.Matrix4(), gT = V(0, 0, 0), gP = V(0, 0, 0), gD = V(0, 0, 0), gN = V(0, 0, 0), gQ = V(0, 0, 0), UP_Y = V(0, 1, 0);
 const _proxy0 = { rotation: null, position: { x: 0, y: 0, z: 0 } };
 // The booms, gaffs and sails of a gaff rig (every mast, the aftermost too: it follows ocean.js's own boom angle).
@@ -2799,6 +2923,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     gaffCorners(m, hoist, gC);
     shapeSail(b.sail, gC[0], gC[1], gC[2], b.fill * camber, b.luff, t, ph, st.side * Math.min(twistMax, (0.09 + 0.2 * ease) * hoist), b.reefF * hoist, 0.03 * hoist, gC[3]);
     if (b.clear) { _proxy0.rotation = b.pivot.rotation; b.clear.fit(b.sail, _proxy0); } else sailNormals(b.sail);
+    b.sail.visible = footBundle(model.bundles, b.sail, model.root, 1 - hoist * (1 - b.reefF), hoist < 0.5, 0.7 + 1.9 * n);   // (the gaff still follows its head)
     // The head of the cloth is laced to the gaff: straight from throat to peak, and the spar lies along it.
     const S = b.sail.geometry.attributes.position.array, o0 = SAIL_ROWS * W * 3, o1 = o0 + SAIL_COLS * 3;
     gT.set(S[o0], S[o0 + 1], S[o0 + 2]); gP.set(S[o1], S[o1 + 1], S[o1 + 2]);
@@ -2855,7 +2980,7 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     b.reefF += clamp(REEF_LUFF[reef] - b.reefF, -dt * 0.16, dt * 0.16);
     const ph = b.phase, shake = b.luff * gust * (0.2 * Math.sin(t * 6.3 + ph) + 0.1 * Math.sin(t * 10.7 + 1.0 + ph) + 0.04 * Math.sin(t * 17.9 + ph));
     b.pivot.rotation.y = clear ? clear.boom(b.a + shake) : b.a + shake;
-    b.pivot.rotation.x = b.luff * gust * 0.035 * Math.sin(t * 12.7 + ph);
+    b.pivot.rotation.x = b.luff * gust * 0.035 * Math.sin(t * 12.7 + ph) + TOPPED * (1 - hoist);   // topped up on its lift with the sail down
     const ease = Math.abs(b.a) / 1.5, camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * b.luff) * hoist;
     const cb = Math.cos(b.a), sb = Math.sin(b.a);
     b.fill += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - b.fill) * kf;
@@ -2863,6 +2988,7 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     shapeSail(b.sail, xA.set(0, 0.12, -0.08), xB.set(0, headY, -0.05), xC.set(0, 0.1, -BOOM_LEN + 0.1),
       b.fill * camber, b.luff, t, ph, st.side * (0.07 + 0.16 * ease) * hoist, b.reefF * hoist, 0.1 * hoist);
     if (clear) { _proxy.rotation = b.pivot.rotation; clear.fit(b.sail, _proxy); } else sailNormals(b.sail);
+    b.sail.visible = footBundle(model.bundles, b.sail, model.root, 1 - hoist * (1 - b.reefF), hoist < 0.5, 1.3 + 2.1 * i);
     sheetOf(b.m, b.pivot.rotation.y);
   }
   // Headsails: each swings about its own stay to leeward, as far as its sheet lets it; reefs roll them up from forward.
@@ -2871,12 +2997,14 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     const roll = HEAD_ROLL[Math.min(3, reef + (k > 0 ? 1 : 0))] ?? 0;   // the outer sails come in a reef earlier
     h.roll = h.roll === undefined ? roll : h.roll + clamp(roll - h.roll, -dt * 0.4, dt * 0.4);
     h.side = (h.side || 0) + (-windward - (h.side || 0)) * Math.min(1, dt * 4);
-    h.mesh.visible = hoist > 0.06 && h.roll > 0.04;
+    // Never lowered: it rolls up round its stay, some of it for a reef and all of it with the sails down (stayFurl).
+    const out = h.roll * hoist;
+    h.mesh.visible = stayFurl(model.bundles, h.mesh, h.A, h.B, out, h.mesh.userData.furlR || 0.06, 2, 2.3 + 1.7 * k);
     if (!h.mesh.visible) { h.phi = 0; continue; }
     const phi = Math.min(1.3, Math.max(clamp(0.1 + 0.8 * Math.min(sheet, A), 0.2, 1.2), k ? (X.heads[k - 1].phi || 0) + 0.14 : 0)), ease = phi / 1.2; h.phi = phi;
-    xA.copy(h.A); xB.copy(h.B).lerp(h.A, 1 - Math.max(hoist, 0.05));
-    xC.set(h.side * h.R * Math.sin(phi) * hoist, h.A.y + h.cy - 0.3 * (1 - hoist), h.A.z - h.R * Math.cos(phi));
-    if (h.roll < 1) { xC.x = xA.x + (xC.x - xA.x) * h.roll; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * h.roll); xC.z = xA.z + (xC.z - xA.z) * h.roll; }
+    xA.copy(h.A); xB.copy(h.B);
+    xC.set(h.side * h.R * Math.sin(phi), h.A.y + h.cy, h.A.z - h.R * Math.cos(phi));
+    if (out < 1) { xC.x = xA.x + (xC.x - xA.x) * out; xC.y = xA.y + (xC.y - xA.y) * (0.25 + 0.75 * out); xC.z = xA.z + (xC.z - xA.z) * out; }
     const jx = (xB.y - xA.y) * (xC.z - xA.z) - (xB.z - xA.z) * (xC.y - xA.y), jz = -(xB.y - xA.y) * (xC.x - xA.x);
     h.fill += (clamp((jx * wxl + jz * wzl) / (Math.hypot(jx, jz) + 1e-6) * 6, -1, 1) - h.fill) * kf;
     const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * luff) * hoist;

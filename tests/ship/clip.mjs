@@ -51,14 +51,14 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     ['captain', 'captain'],
     ['cap', 'channels'], ['hull', 'channels'], ['shrouds*', 'channels'], ['house*', 'grabrails'], ['hull', 'bulwark'], ['cap', 'bulwark'],
     // the small open boats (dinghy, flats skiff): what is built into the hull, and what stands on what
-    ['hull', 'ribs'], ['hull', 'floor'], ['hull', 'thwarts'], ['hull', 'cockpit'], ['hull', 'knees'], ['hull', 'case'], ['hull', 'locks'], ['hull', 'staff'], ['hull', 'mast*'], ['hull', 'partners'],
+    ['hull', 'ribs'], ['hull', 'floor'], ['hull', 'thwarts'], ['hull', 'cockpit'], ['hull', 'knees'], ['hull', 'case'], ['hull', 'locks'], ['hull', 'staff'], ['rails', 'staff'], ['hull', 'mast*'], ['hull', 'partners'],
     ['cap', 'thwarts'], ['cap', 'cockpit'], ['cap', 'knees'], ['cap', 'locks'], ['cap', 'staff'], ['cap', 'lanternpole'], ['cap', 'ribs'], ['cap', 'tiller'], ['cap', 'pplat'], ['cap', 'pole'],
     ['ribs', 'floor'], ['ribs', 'thwarts'], ['ribs', 'cockpit'], ['ribs', 'knees'], ['ribs', 'mast*'],
     ['floor', 'case'], ['floor', 'thwarts'], ['floor', 'cockpit'], ['floor', 'mast*'], ['floor', 'keel'], ['floor', 'captain'], ['floor', 'bucket'], ['floor', 'coils'],
     ['thwarts', 'case'], ['thwarts', 'mast*'], ['thwarts', 'knees'], ['thwarts', 'blocks'], ['thwarts', 'winch'], ['thwarts', 'keel'], ['thwarts', 'cockpit'], ['thwarts', 'captain'],
     ['case', 'keel'], ['case', 'blocks'], ['case', 'winch'], ['case', 'cockpit'], ['cockpit', 'staff'], ['cockpit', 'door'], ['cockpit', 'partners'], ['cockpit', 'mast*'], ['cockpit', 'keel'],
     ['cockpit', 'livewell'], ['cockpit', 'icebox'], ['cockpit', 'bucket'], ['cockpit', 'rodholders'], ['hull', 'pplat'], ['hull', 'pole'], ['hull', 'hatch'],
-    ['rails', 'grill'],   // the grill's clamp is bolted to the stern rail (galley.js)
+    ['rails', 'grill'], ['staff', 'grill'],   // the grill's clamp is bolted to the stern rail (galley.js), beside the ensign staff
     ['house*', 'fiferail'], ['sprit', 'lights'], ['rails', 'shrouds*'], ['winch', 'blocks'], ['bulwark', 'sprit'], ['bulwark', 'figurehead'], ['bulwark', 'chain'], ['bulwark', 'crane'], ['bobstay', 'whiskers'], ['stays', 'backstay'], ['bulwark', 'shrouds*'],
   ];
   const match = (p, n) => (p === '*' ? true : p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : p === n);
@@ -279,13 +279,21 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     const sheets = QUICK ? [null, 1.5] : [null, 0.13, 0.6, 1.0, 1.5];
     const offs = tier && !QUICK ? [0, -0.7, 0.9] : [0];
     const reefs = QUICK ? [0, 3] : [0, 1, 2, 3];
-    for (const side of [1, -1]) for (const twa of twas) for (const sheet of sheets) for (const off of offs) for (const reef of reefs) {
-      if (off !== 0 && (sheet === null || reef)) continue;
-      boat.position.set(160, 0, -260); boat.speed = 3;
-      boat.heading = wind.dir + Math.PI + side * twa * Math.PI / 180;   // wind blows toward wind.dir? either way both tacks are covered
+    // The last case is at anchor with the sails down: lowered onto their booms, the headsails furled (ship.js makeBundles).
+    const cases = []; let stowH = null;
+    for (const side of [1, -1]) for (const twa of twas) for (const sheet of sheets) for (const off of offs) for (const reef of reefs) if (!(off !== 0 && (sheet === null || reef))) cases.push([side, twa, sheet, off, reef]);
+    cases.push([0, 90, null, 0, 0]);
+    for (const [side, twa, sheet, off, reef] of cases) {
+      const stowed = side === 0;
+      boat.position.set(160, 0, -260);
+      boat.speed = stowed ? 0 : 3; if (stowed) stowH = boat.heading;   // (as the last case left her)
+      boat.heading = wind.dir + Math.PI + (side || 1) * twa * Math.PI / 180;   // wind blows toward wind.dir? either way both tacks are covered
       boat.autoTrim = sheet === null; if (sheet !== null) boat.sheet = sheet;
       boat.reef = reef; if (plan) { plan.followReef(reef); for (const g of plan.groups) g.off = off; }
-      settle(4);
+      if (stowed) {
+        boat.restoreRig({ anchor: 1 }); settle(3);   // the anchor on the bottom and the sails furled, at once
+        if (boat.anchorState !== 'set' || boat.hoist > 0.02) { out.push({ tier, kind: 'stowed', a: 'sails', b: 'down', n: 1, where: `the anchor is ${boat.anchorState} and the sails ${Math.round(boat.hoist * 100)}% up` }); continue; }
+      } else settle(4);
       if (sheet !== null) boat.sheet = sheet;
       root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert();
       const dyn = {};
@@ -297,18 +305,24 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
       const pivots = [['boom0', model.boomPivot], ...(model.extra?.booms || []).map((bb) => ['boom' + bb.i, bb.pivot])];
       for (const [n, p] of pivots) p.children.forEach((c) => { if (c.isMesh && c.userData.parts) dyn[n] = (dyn[n] || []).concat(trisOf(c)); });
       for (const [n, m] of [['ensign', model.ensign], ['pennant', model.pennant], ['burgee', model.burgee]]) if (m.visible) dyn[n] = trisOf(m);
+      const Bn = model.bundles;   // every roll of cloth aboard: reefs, lowered sails and furls (the ties hug them and are left out)
+      if (Bn && Bn.mesh.visible) dyn.bundles = trisOf(Bn.mesh, 0, Bn.mesh.geometry.drawRange.count);
       const dn = Object.keys(dyn).filter((k) => dyn[k].length), dg = {};
       for (const k of dn) dg[k] = grid(dyn[k]);
-      const cfg = `${side > 0 ? 'stbd' : 'port'} tack twa ${twa} sheet ${sheet === null ? 'auto' : sheet}${off ? ' off ' + off : ''} reef ${reef}`;
+      const cfg = stowed ? 'at anchor, the sails down' : `${side > 0 ? 'stbd' : 'port'} tack twa ${twa} sheet ${sheet === null ? 'auto' : sheet}${off ? ' off ' + off : ''} reef ${reef}`;
       const own = (d, s) => { const i = d.replace(/\D/g, ''); return (d.startsWith('sail') || d.startsWith('boom')) && (s === 'mast' + i || s === 'boom' + i || s === 'sail' + i)
         || (d.startsWith('head') && (s === 'stays' || s === 'sprit')) || (d === 'jib' && (s === 'stays' || s === 'sprit')) || (d === 'pennant' && s.startsWith('mast'))
-        || (d === 'burgee' && s.startsWith('shrouds')) || (d === 'ensign' && (s === 'backstay' || s === 'staff')) || (d.startsWith('sail') && s.startsWith('boom') && d.slice(4) === s.slice(4)); };
+        || (d === 'burgee' && s.startsWith('shrouds')) || (d === 'ensign' && (s === 'backstay' || s === 'staff')) || (d.startsWith('sail') && s.startsWith('boom') && d.slice(4) === s.slice(4))
+        // a roll lies on its boom, against the reef band of its own sail, and round a stay with its headsail's luff in it
+        || (d === 'bundles' && (s.startsWith('boom') || s.startsWith('sail') || s === 'stays' || s === 'sprit' || s === 'jib' || s.startsWith('head-'))); };
       const note = (a, c, n) => { const at = where(); if (!n) return; const k = a + ' x ' + c, w = worst.get(k); if (!w || n > w.n) worst.set(k, { n, cfg: cfg + at, count: (w?.count || 0) + 1 }); else w.count++; };
       for (const d of dn) {
         for (const s of names) if (!own(d, s) && overlap(dg[d].box, grids[s].box)) { clash.at = null; note(d, s, clash(dyn[d], grids[s])); }
         for (const e of dn) if (e > d && !own(d, e) && !own(e, d) && overlap(dg[d].box, dg[e].box)) { clash.at = null; note(d, e, clash(dyn[d], dg[e])); }
       }
     }
+    // stowed again, the sails up and her heading back, for the next tier (the sailor sits to windward: the static check sees him there)
+    if (boat.anchorState !== 'up') { boat.restoreRig({ anchor: 0 }); if (stowH !== null) boat.heading = stowH; settle(12); }
     for (const [k, w] of worst) { const [a, c] = k.split(' x '); out.push({ tier, kind: 'sailing', a, b: c, n: w.n, where: w.cfg, cases: w.count }); }
   }
   boat.autoTrim = true; yard.preview(null);

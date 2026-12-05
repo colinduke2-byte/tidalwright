@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL } from './shared.js';
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
-import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
+import { buildBoatModel, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 
@@ -1942,6 +1942,7 @@ export function createBoat(scene, ocean, world) {
         if (far !== st.far) { st.far = far; model.detail.visible = model.burgee.visible = model.ropes.mesh.visible = !far; }
         st.fine = fine; st.ropeMin = Math.sqrt(d2) * ROPE_MIN_K;
         model.ropes.mesh.castShadow = model.pennant.castShadow = model.ensign.castShadow = fine;
+        if (model.bundles) model.bundles.mesh.castShadow = fine;
       }
       if (on && cam && target) {
         const c = Math.cos(boat.heading), s = Math.sin(boat.heading), p = group.position;
@@ -2150,7 +2151,8 @@ export function createBoat(scene, ocean, world) {
       st.boom += (windward * boomAngle * hoist - st.boom) * Math.min(1, dt * 5);
       const shake = st.luff * gust * (0.2 * Math.sin(t * 6.3) + 0.1 * Math.sin(t * 10.7 + 1.0) + 0.04 * Math.sin(t * 17.9));
       model.boomPivot.rotation.y = mainClear.boom(st.boom + shake);   // drawn: the boom stops against the shrouds
-      model.boomPivot.rotation.x = st.luff * gust * 0.035 * Math.sin(t * 12.7);   // the boom lifts and drops as the leech flogs
+      model.boomPivot.rotation.x = st.luff * gust * 0.035 * Math.sin(t * 12.7)   // the boom lifts and drops as the leech flogs,
+        + (model.main.parent === model.hidden ? 0 : TOPPED * (1 - hoist));       // and is topped up on its lift with the sail down
       const ease = Math.abs(st.boom) / SHEET_MAX;
       const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * st.luff) * hoist;
       // Wind direction (blowing to) in the boat frame, then in the boom frame: which face of each sail it presses on.
@@ -2161,6 +2163,11 @@ export function createBoat(scene, ocean, world) {
       shapeSail(model.main, tA.set(0, 0.12, -0.08), tB.set(0, headY, -0.05), tC.set(0, 0.1, -BOOM_LEN + 0.1),
         st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist, st.reefF * hoist, 0.1 * hoist);
       mainClear.fit(model.main, model.boomPivot);   // the cloth lies against the rig instead of through it
+      // Cloth that is down (ship.js makeBundles): a reef tied along the boom, or the sail lowered and flaked on it. The sail
+      // itself is drawn while some of it is up. (On a gaff rig drawExtraRig draws every sail and this main is a stand-in.)
+      const Bn = model.bundles, standIn = model.main.parent === model.hidden;
+      if (Bn) Bn.begin(!st.far);
+      if (!standIn) model.main.visible = footBundle(Bn, model.main, model.root, 1 - hoist * (1 - st.reefF), hoist < 0.5, 0.4);
       const flutter = Math.max(st.luff, (1 - st.quality) * 0.45);
       model.tellMain.visible = hoist > 0.6 && st.fine;
       if (model.tellMain.visible) shapeTelltales(model.tellMain, model.main, flutter, t);
@@ -2170,13 +2177,16 @@ export function createBoat(scene, ocean, world) {
       st.wing += (wing - st.wing) * Math.min(1, dt * 2);
       st.jib += ((wing ? windward : -windward) - st.jib) * Math.min(1, dt * (wing || st.wing > 0.3 ? 2 : 4));
       tA.set(0, 1.3, BOW_Z - 0.217);   // on a short tack pennant up the stay, so the foot rides over the bow lifelines when eased
-      tB.set(0, 7.3, MAST_Z + 0.12).lerp(tA, 1 - Math.max(hoist, 0.05));
-      tC.set(st.jib * (0.3 + 0.75 * ease + 0.75 * st.wing) * hoist, 1.75 - 0.45 * (1 - hoist), MAST_Z - 0.65 + 0.5 * ease + 0.45 * st.wing);
-      if (st.jibK < 1) { tC.x = tA.x + (tC.x - tA.x) * st.jibK; tC.y = tA.y + (tC.y - tA.y) * (0.25 + 0.75 * st.jibK); tC.z = tA.z + (tC.z - tA.z) * st.jibK; }
+      // It is never lowered: it rolls up round its stay, some of it for a reef and all of it with the sails down.
+      const jibOut = st.jibK * hoist;
+      tB.set(0, 7.3, MAST_Z + 0.12);
+      tC.set(st.jib * (0.3 + 0.75 * ease + 0.75 * st.wing), 1.75, MAST_Z - 0.65 + 0.5 * ease + 0.45 * st.wing);
+      if (jibOut < 1) { tC.x = tA.x + (tC.x - tA.x) * jibOut; tC.y = tA.y + (tC.y - tA.y) * (0.25 + 0.75 * jibOut); tC.z = tA.z + (tC.z - tA.z) * jibOut; }
       const jx = (tB.y - tA.y) * (tC.z - tA.z) - (tB.z - tA.z) * (tC.y - tA.y), jz = -(tB.y - tA.y) * (tC.x - tA.x);   // normal (x, z), head and tack on the centreline
       st.fillJ += (clamp((jx * wxl + jz * wzl) / (Math.hypot(jx, jz) + 1e-6) * 6, -1, 1) - st.fillJ) * kf;
-      model.jib.visible = hoist > 0.06 && st.jibK > 0.04;
+      model.jib.visible = jibOut > 0.04;
       shapeSail(model.jib, tA, tB, tC, st.fillJ * camber * 1.15, st.luff, t, 1.7);
+      if (model.jib.parent !== model.hidden) stayFurl(Bn, model.jib, tA, tB, jibOut, model.jib.userData.furlR || 0.066, 2, 3.1);
       model.tellJibP.visible = model.tellJibS.visible = model.jib.visible && hoist > 0.6 && st.jibK > 0.5 && st.fine;
       if (model.tellJibP.visible) { shapeTelltales(model.tellJibP, model.jib, flutter, t); shapeTelltales(model.tellJibS, model.jib, flutter, t + 0.7); }
 
