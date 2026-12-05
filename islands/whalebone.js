@@ -17,12 +17,22 @@ function plan(I) {
 
 export function shape(I) {
   const R = I.r * 1.6, P = plan(I);
-  const coast = (c, s) => 300 + 38 * N(c * 1.3 + 4, s * 1.3 - 7) + 14 * N(c * 3.7 - 2, s * 3.7 + 5) + 30 * sm(0.4, 0.9, s * P.sB + c * P.cB);
+  // the coast: a headland on the bluff side (high cliffs to its tip) and a rock-sided bay beside it
+  const thHd = P.thB + Math.PI + 0.75, thBay = P.thB + Math.PI - 0.95;
+  const bump = (c, s, th, w) => { const a = Math.atan2(s * Math.cos(th) - c * Math.sin(th), c * Math.cos(th) + s * Math.sin(th)); return Math.exp(-(a * a) / (2 * w * w)); };
+  const coast = (c, s) => 300 + 38 * N(c * 1.3 + 4, s * 1.3 - 7) + 14 * N(c * 3.7 - 2, s * 3.7 + 5) + 30 * sm(0.4, 0.9, s * P.sB + c * P.cB)
+    + 95 * bump(c, s, thHd, 0.11) - 70 * bump(c, s, thBay, 0.16);
   function geo(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, cosA = (dx * P.sB + dz * P.cB) / d;
     return { d, c: dz / d, s: dx / d, beach: sm(0.3, 0.72, cosA), bluff: sm(0.05, -0.55, cosA) };
   }
-  const moor = (x, z) => 15 + 9 * fbm(x * 0.006 + 3, z * 0.006 - 2, 3) + 7 * ridged(x * 0.011 - 1, z * 0.011 + 4) + 1.2 * N(x * 0.05, z * 0.05);
+  // the whale's back: a spine of low hills along the island behind the beach, in humps like vertebrae
+  const ax = P.cB, az = -P.sB, off = -70;   // along the spine; it runs parallel to the beach, set back from the centre
+  const moor = (x, z) => {
+    const dx = x - I.x, dz = z - I.z, along = dx * ax + dz * az, across = dx * P.sB + dz * P.cB - off;
+    const spine = 24 * Math.exp(-((across / (95 + 25 * N(along * 0.006, 4))) ** 2)) * sm(320, 90, Math.abs(along)) * (0.55 + 0.45 * Math.cos(along * 0.04 + 0.8 * N(along * 0.01, 1)));
+    return 12 + 7 * fbm(x * 0.006 + 3, z * 0.006 - 2, 3) + 4 * ridged(x * 0.011 - 1, z * 0.011 + 4) + 1.2 * N(x * 0.05, z * 0.05) + spine;
+  };
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z, d2 = dx * dx + dz * dz; if (d2 > R * R) return null;
     const G = geo(x, z), e = G.d - coast(G.c, G.s);
