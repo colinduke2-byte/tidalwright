@@ -153,7 +153,7 @@ for (const tier of tiers) {
   }
 }
 if (which === 'old') fs.unlinkSync(new URL('.old-ocean.mjs', here));
-const NAMES = ['sloop', 'cutter', 'schooner', 'three-master'];
+const NAMES = ['sloop', 'cutter', 'schooner', 'three-master', 'dinghy', 'flats skiff'];
 const pad = (s, n) => String(s).padEnd(n), ab = (a, b) => (a == null ? '   -  ' : (+a).toFixed(2)) + ' > ' + (+b).toFixed(2);
 for (const tier of tiers) {
   console.log(`\n== tier ${tier} (${NAMES[tier]}) ==  before > after`);

@@ -24,7 +24,7 @@ const { GUST } = await import('../../gusts.js');
 
 const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['calm', 'surf', 'head', 'comfort', 'gust', 'field'];
 const tiers = process.argv[3] ? process.argv[3].split(',').map(Number) : [0, 1, 2, 3];
-const NAMES = ['sloop', 'cutter', 'schooner', 'three-master'];
+const NAMES = ['sloop', 'cutter', 'schooner', 'three-master', 'dinghy', 'flats skiff'];
 const CALM_TOL = 1e-9;
 const h = 1 / 30, TAU = Math.PI * 2, WAVE_DIR = 0.8;
 const wrapPi = (a) => a - TAU * Math.round(a / TAU), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
