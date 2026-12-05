@@ -344,9 +344,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     const g = world.groundAt(dCam.x, dCam.z) + DIVE_CLEAR - 0.04, s = ocean.heightAt(dCam.x, dCam.z, t) - DIVE_SURF + 0.06;
     if (g < s) dCam.y = clamp(dCam.y, g, s); else dCam.y = (g + s) * 0.5 - 0.05;
     dLook.copy(dCam).addScaledVector(dDir, Math.max(4, dDistS));
-    // lean into turns a touch, and never sit perfectly still
-    const yawRate = dFirst || dt <= 0 ? 0 : wrap(camYaw - dYawPrev) / dt; dYawPrev = camYaw;
-    dRoll += (clamp(yawRate * 0.022, -0.05, 0.05) + Math.sin(t * 0.47) * 0.006 - dRoll) * Math.min(1, dt * 3);
+    // The camera never rolls: the horizon stays level however the diver turns (the body may bank; the view does not).
+    // (It used to lean into turns by up to 3 degrees and sway by a third of one; dRoll stays 0 for cam.debug.)
+    dYawPrev = camYaw;
     dFirst = false;
   }
 
@@ -488,7 +488,6 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
         p.y += (h * (ah + 0.55) / (ah + 0.2) - h) * Math.sin(Math.PI * e);
       }
       if (e < 1) { dTmp.copy(pivotS); dTmp.y += swimLift; dTmp.lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
-      camera.rotateZ(dRoll * e);
     } else { p.copy(base); if (swimLift > 1e-4) { dTmp.copy(pivotS); dTmp.y += swimLift; camera.lookAt(dTmp); } else camera.lookAt(pivotS); dFirst = true; }
     // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
     const model = player.model;

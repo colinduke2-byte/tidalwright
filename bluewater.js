@@ -2,8 +2,7 @@
 //
 //   createBlueWater({ scene, camera, player, world, ocean?, state?, dive?, cam? }) -> bw
 //     bw.update(dt, t)    every frame AFTER dive.update (and after kelp.update): it re-tints the water dive.js set for this
-//                         frame, adds its own meshes and gives the camera a slight roll (camera.js sets the view afresh
-//                         every frame, so nothing builds up).
+//                         frame, adds its own meshes (it never rolls the camera: the horizon stays level).
 //     bw.factor           0..1 how much of a blue-water dive this is right now (eased); bw.depth (lens), bw.seaDepth
 //     bw.best             deepest dive in metres (saved in state.g.stats.deepest)
 //     bw.gauge            { safe (spare seconds of air for the way up), lungs (round-trip depth on a full breath) }
@@ -17,7 +16,7 @@
 //   marine snow    a second, larger field of specks that drift down past you (you feel yourself sink through them)
 //   visitors       moon jellies drifting and pulsing in the blue, and in the deep zones now and then a whale passing
 //                  far below (a long call first). Pelagic fish come from pelagic.js and schools.js where wired.
-//   vertigo        a very slight slow roll of the view, and the edges close in a little when you look straight down
+//   vertigo        the edges close in a little when you look straight down
 //   depth          a gauge on the right: your depth, your deepest dive, how deep your lungs take you on one breath, and
 //                  spare air for the way up (turn back when it runs low). New deepest dives get a toast.
 // Each mesh is one draw call; nothing is allocated per frame.
@@ -329,10 +328,10 @@ export function createBlueWater({ scene, camera, player, world, ocean = null, st
         snow.pts.visible = true;
         if (dive && dive.debug && dive.debug.snow) dive.debug.snow.u.uK.value *= 1 + 0.6 * k;
         jellies.u.uCenter.value.copy(cp); jellies.u.uK.value = k; jellies.mesh.visible = k > 0.05;
-        // vertigo: a very slight slow roll, and the edges close in when looking straight down into the deep
+        // vertigo: the edges close in when looking straight down into the deep (the camera itself never rolls: the
+        // horizon stays level; it used to sway by up to 0.6 degrees here)
         const look = cam && Number.isFinite(cam.lookY) ? cam.lookY : 0;
-        const roll = k * sm(4, 25, lens) * (0.006 * Math.sin(t * 0.31) + 0.004 * Math.sin(t * 0.17 + 1.3));
-        S.roll = roll; camera.rotateZ(roll);
+        S.roll = 0;
         if (dive && dive.debug && dive.debug.lens) { const L = dive.debug.lens; L.u.uVig.value += 0.22 * k * sm(-0.35, -0.85, look); if (L.u.uVig.value > 0.005) L.mesh.visible = true; }
       } else {
         veil.visible = false; rays.mesh.visible = false; snow.pts.visible = false; jellies.mesh.visible = false; S.veilY = -1000; S.roll = 0;
