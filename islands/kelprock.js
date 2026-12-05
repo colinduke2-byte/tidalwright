@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
 
+const TORS = [[-30, 8, 6, 4.5], [-6, -18, 5, 3.5], [14, 20, 4.5, 3], [-26, -24, 4, 3]];   // x, z offsets, half size, height
 const sea = profile([[0, -0.6], [6, -2.8], [30, -9], [90, -16], [200, -24], [320, -30]]);
 
 export function shape(I) {
@@ -14,10 +15,25 @@ export function shape(I) {
     const d = Math.sqrt(d2) + 1e-6, c = dz / d, s = dx / d, cr = coast(c, s), e = d - cr;
     let h;
     if (e < 0) {
-      const t = -e, dome = 21 * Math.pow(sm(0, cr * 1.05, t), 0.9);
+      // Not a dome: the summit stands toward the weather side (west, the open ocean), which falls steeply in granite ledges;
+      // the lee slopes long and low to the seal shelves. A cleft splits the summit and tors stand on the tops.
+      const t = -e, wx = -1, wz = 0.25, wl = Math.hypot(wx, wz), weather = sm(-0.2, 0.7, (s * wx + c * wz) / wl);   // 1 on the weather side
+      const sx = I.x + (wx / wl) * 22, sz = I.z + (wz / wl) * 22, ds = Math.hypot(x - sx, z - sz);
+      const ws = mix(0.5, sm(-0.3, 0.6, ((x - sx) * wx + (z - sz) * wz) / (wl * (ds + 1e-6))), sm(2, 30, ds));   // the same, seen from the summit
+      const us = (x - sx) / (ds + 1e-6), vs = (z - sz) / (ds + 1e-6), crS = coast(vs, us) - 22 * (us * wx + vs * wz) / wl;   // summit to the coast, this way
+      let dome = 24 * Math.pow(Math.max(0, 1 - ds / Math.max(crS * mix(1.15, 0.92, ws), 20)), mix(1.35, 0.75, ws));
+      dome = Math.min(dome, 30 * Math.pow(sm(0, mix(45, 20, weather), t), mix(0.9, 0.6, weather)));
+      // ledges on the weather side: the slope stepped every 2.6 m
+      const k = dome / 2.6, st = 2.6 * (Math.floor(k) + sm(0.55, 1, k - Math.floor(k)));
+      dome = mix(dome, st, ws * sm(1, 4, dome) * 0.85);
+      // the split summit: a cleft across the top, 3 m wide and up to 7 m deep
+      const cl = Math.abs((x - sx) * 0.6 - (z - sz) * 0.8 + 2.5 * N(x * 0.05, z * 0.05));
+      dome -= 7 * Math.exp(-((cl / 3.2) ** 2)) * sm(10, 18, dome);
       const lumps = 4.5 * ridged(x * 0.045 + 3, z * 0.045 - 1) * sm(4, 20, t) + 1.4 * N(x * 0.12, z * 0.12);
-      const shelf = 1.2 * sm(0, 3, t) + 0.6 * sm(0.4, 0.9, N(x * 0.06 + 5, z * 0.06)) * sm(0, 2, t);   // low ledges by the water (from 0 at the waterline)
-      h = Math.max(shelf, dome + lumps * sm(0, 10, t)) + 0.04 * t;
+      const shelf = 1.2 * sm(0, 3, t) + 0.6 * sm(0.4, 0.9, N(x * 0.06 + 5, z * 0.06)) * sm(0, 2, t) + 0.8 * (1 - weather) * sm(2, 14, t);   // low ledges by the water
+      h = Math.max(shelf, dome + lumps * sm(0, 10, t) * (1 - 0.5 * ws)) + 0.04 * Math.min(t, 30);   // (0.04 * t made a star of creases at the centre)
+      // tors: stacked blocks with flat tops and steep sides
+      for (const T of TORS) { const ex = x - (I.x + T[0]), ez = z - (I.z + T[1]); const q = Math.pow(Math.abs(ex) / T[2], 4) + Math.pow(Math.abs(ez) / (T[2] * 0.75), 4); if (q < 1.6) h = Math.max(h, h + T[3] * sm(1.6, 0.85, q) * sm(0.3, 0.6, N(ex * 0.4 + T[0], 0.5)) + T[3] * 0.5 * sm(1.3, 0.6, q)); }
     } else h = waterline(sea(e) + 1.2 * N(x * 0.06 + 1, z * 0.06) * sm(2, 15, e) + 1.6 * sm(0.55, 0.85, N(x * 0.03 - 4, z * 0.03 + 2)) * sm(60, 10, e), e, 5);   // no lip at the waterline
     return edgeBlend(h, d, I.r, -30);
   }
