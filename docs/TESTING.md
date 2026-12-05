@@ -95,8 +95,8 @@ other agents), so the checks were run in three sessions, one check at a time. Ti
 | yard fleet | PASS | 31 s | |
 | yard holdwear | PASS | 29 s | |
 | yard func | PASS | 1 min 34 s | |
-
-Not run to a result when this was written: yard ui and yard smoke (still running at the deadline).
+| yard ui | PASS | 2 min 29 s | |
+| yard smoke | PASS | 29 s | 8 of 8 tier runs, max 14404 triangles |
 
 The audio, yard and anim checks ran in 20 s to 3 min once the machine was quieter; the long times above were load.
 
