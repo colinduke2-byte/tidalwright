@@ -107,7 +107,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const cross = document.createElement('div'); cross.className = 'twc-cross'; cross.setAttribute('aria-hidden', 'true'); document.body.appendChild(cross);
   const hintEl = document.createElement('div'); hintEl.className = 'twc-hint'; hintEl.setAttribute('role', 'status'); document.body.appendChild(hintEl);
-  let crossOn = false, hintT = 0, hintShown = false, saidClick = false, saidFallback = false, hintText = '';
+  let crossOn = false, hintHidden = false, hintT = 0, hintShown = false, saidClick = false, saidFallback = false, hintText = '';
   function say(text, seconds) { hintText = text; hintEl.textContent = text; hintT = seconds; if (!hintShown) { hintShown = true; hintEl.classList.add('show'); } }
   function hush() { hintT = 0; if (hintShown) { hintShown = false; hintEl.classList.remove('show'); } }
 
@@ -365,6 +365,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // hints
     if (!ui && !saidClick && !captured && !lockFailed && !coarse) { saidClick = true; say('Click to look around. Esc frees the mouse.', 7); }
     if (hintT > 0 && !ui) { hintT -= dt; if (hintT <= 0) hush(); }
+    if (ui !== hintHidden) { hintHidden = ui; hintEl.style.visibility = ui ? 'hidden' : ''; }   // a menu or panel is up: the hint would show through it and overlap its title
     const showCross = (captured || touchMode) && !ui;
     if (showCross !== crossOn) { crossOn = showCross; cross.classList.toggle('on', showCross); }
 

@@ -334,7 +334,7 @@ function injectCss() {
 .twm-panel button.go{background:#ffd27a;border-color:#ffd27a;color:#2a1c00;font-weight:600}.twm-panel button.go:hover{background:#ffe19c}
 .twm-panel button[hidden]{display:none}
 .twm-x{padding:4px 9px!important;font-size:12px;color:#a9cbe0!important}
-.twm-tabs{display:flex;gap:6px;padding:10px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
+.twm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}.twm-tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:transparent}.twm-tabs button.on{background:rgba(255,210,122,.18);color:#ffd27a;border-color:rgba(255,210,122,.4)}
 .twm-body{padding:12px 14px;overflow:auto;flex:1;border-top:1px solid rgba(190,230,255,.12)}
 .twm-rows{display:flex;flex-direction:column;gap:8px}
 .twm-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(190,230,255,.07)}

@@ -32,7 +32,7 @@ const CSS = `
 .twm-wave g { animation: twmDrift 11s linear infinite; }
 .twm-wave g + g { animation-duration: 17s; animation-direction: reverse; }
 @keyframes twmDrift { to { transform: translateX(-480px); } }
-.twm-panel { background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .55em; display: grid; gap: .4em; }
+.twm-menu-panel { background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .55em; display: grid; gap: .4em; }
 .twm-btn { appearance: none; border: 0; border-radius: 8px; min-height: max(40px, 2.7em); padding: .35em 1em; width: 100%; cursor: pointer;
   background: rgba(255,255,255,0.08); color: #eaf7ff; font: inherit; font-size: 1.05em; text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: background .12s; }
 .twm-btn:hover { background: rgba(255,255,255,0.17); }
@@ -44,10 +44,10 @@ const CSS = `
 .twm-btn.slim { width: auto; flex: none; min-width: 6em; }
 .twm-btn:focus-visible, .twm.kb .twm-btn:focus { outline: 3px solid #ffd27a; outline-offset: 2px; }
 .twm-btn.primary:focus-visible, .twm.kb .twm-btn.primary:focus { outline-color: #fff; }
-.twm-note { margin: 0; padding: .1em .5em .3em; color: #a9cbe0; font-size: .85em; text-align: center; }
+.twm-menu-note { margin: 0; padding: .1em .5em .3em; color: #a9cbe0; font-size: .85em; text-align: center; }
 .twm-msg { margin: 0; padding: .55em .8em; border-radius: 8px; background: rgba(255,170,150,0.14); color: #ffd3c8; font-size: .92em; }
 .twm-msg:empty { display: none; }
-.twm-hint { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
+.twm-menu-hint { margin: 0; text-align: center; color: #eaf7ff; opacity: .78; font-size: .85em; text-shadow: 0 1px 10px rgba(0,0,0,0.7); }
 .twm-text { margin: 0; padding: .2em .6em .4em; text-align: center; color: #eaf7ff; }
 .twm-bar { display: flex; align-items: center; gap: 1em; justify-content: space-between; flex-wrap: wrap; background: rgba(8,30,46,0.72); backdrop-filter: blur(4px); border-radius: 10px; padding: .6em .7em .6em 1em; }
 .twm-bar h1 { font-size: 1.5em; letter-spacing: 0.02em; text-shadow: none; font-weight: 500; }
@@ -73,7 +73,7 @@ const CSS = `
   background: rgba(8,30,46,0.72); color: #eaf7ff; display: none; place-items: center; cursor: pointer; }
 .twm-pause svg { width: 20px; height: 20px; }
 .twm-pause:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
-@media (pointer: coarse) { .twm-hint { display: none; } .twm-pause.show { display: grid; } }
+@media (pointer: coarse) { .twm-menu-hint { display: none; } .twm-pause.show { display: grid; } }
 @media (max-height: 520px) { .twm h1 { font-size: 2.3em; } .twm-wave { height: 1.2em; margin-bottom: 0; } .twm-col { gap: .6em; } .twm-brand p { display: none; } }
 @media (max-width: 460px) { .twm-sec div { grid-template-columns: 1fr; gap: .1em; } }
 @media (prefers-reduced-motion: reduce) { .twm.on { animation: none; } .twm-wave g { animation: none; } .twm-toast { transition: none; } }
@@ -186,21 +186,21 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : ''].filter(Boolean).join(', ');
       else if (pk) sub = 'Saved game found';
       return `<header class="twm-brand">${WAVE}<h1 id="twmH">Tidewright</h1><p>Sail out, fish the reef, and bring the catch home before dark.</p></header>
-        <div class="twm-panel">
+        <div class="twm-menu-panel">
           ${pk ? btn('continue', 'Continue', { primary: true, sub }) : ''}
           ${btn('new', 'New game', { primary: !pk })}
           ${extraBtns()}
           ${btn('settings', 'Settings')}
           ${btn('controls', 'Controls')}
           <p class="twm-msg" role="alert">${esc(status)}</p>
-          ${prob ? `<p class="twm-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
+          ${prob ? `<p class="twm-menu-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
         </div>
-        <p class="twm-hint">Press Esc or P in the game to pause.</p>`;
+        <p class="twm-menu-hint">Press Esc or P in the game to pause.</p>`;
     }
     if (view === 'pause') {
       const prob = storageProblem();
       return `<header class="twm-brand">${WAVE}<h1 id="twmH">Paused</h1><p>${esc(state.clockText())}, ${esc(coins(state.g.money))}</p></header>
-        <div class="twm-panel">
+        <div class="twm-menu-panel">
           ${btn('resume', 'Resume', { primary: true })}
           ${btn('save', 'Save game')}
           ${extraBtns()}
@@ -208,26 +208,26 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
           ${btn('settings', 'Settings')}
           ${btn('quit', 'Quit to title')}
           <p class="twm-msg" role="alert">${esc(status)}</p>
-          ${prob && !status ? `<p class="twm-note">Saving will fail because ${esc(prob)}.</p>` : ''}
+          ${prob && !status ? `<p class="twm-menu-note">Saving will fail because ${esc(prob)}.</p>` : ''}
         </div>`;
     }
     if (view === 'controls') {
       return `<div class="twm-bar"><h1 id="twmH">Controls</h1>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>
         <div class="twm-grid">${CONTROLS.map(([h, rows]) => `<section class="twm-sec"><h2>${esc(h)}</h2>${rows.map(([k, t]) => `<div><dt>${k}</dt><dd>${esc(t)}</dd></div>`).join('')}</section>`).join('')}</div>
-        <p class="twm-note">Star data from the HYG database by David Nash (CC BY-SA 4.0). Constellation lines from d3-celestial by Olaf Frohn (BSD licence).</p>`;
+        <p class="twm-menu-note">Star data from the HYG database by David Nash (CC BY-SA 4.0). Constellation lines from d3-celestial by Olaf Frohn (BSD licence).</p>`;
     }
     if (view === 'settings') {
       return `<div class="twm-bar"><div><h1 id="twmH">Graphics settings</h1><p>The panel is open at the bottom right. Changes apply right away.</p></div>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>`;
     }
     if (view === 'confirm-new') {
       return `<header class="twm-brand"><h1 id="twmH">Start a new game?</h1></header>
-        <div class="twm-panel"><p class="twm-text">This replaces your saved game.</p>
+        <div class="twm-menu-panel"><p class="twm-text">This replaces your saved game.</p>
           ${btn('back', 'Keep my saved game', { primary: true })}
           ${btn('new-yes', 'Replace it and start over', { danger: true })}</div>`;
     }
     if (view === 'confirm-quit') {
       return `<header class="twm-brand"><h1 id="twmH">Save before quitting?</h1></header>
-        <div class="twm-panel"><p class="twm-text">Progress since your last save is lost if you quit without saving.</p>
+        <div class="twm-menu-panel"><p class="twm-text">Progress since your last save is lost if you quit without saving.</p>
           ${btn('quit-save', 'Save and quit', { primary: true })}
           ${btn('quit-now', 'Quit without saving', { danger: true })}
           ${btn('back', 'Cancel')}
