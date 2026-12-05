@@ -25,7 +25,7 @@
 // the walker; which walls apply depends on how high the player is (the ground floor or the lamp-room level).
 import * as THREE from 'three';
 import { ISLANDS, ZONES } from './atlas.js';
-import { SHARED, makeToonMaterial } from './shared.js';
+import { SHARED, makeToonMaterial, LAYER } from './shared.js';
 import * as CAYS from './islands/cays.js';
 import { WRECKS } from './zones.js';
 
@@ -391,6 +391,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
   const near = new THREE.Group(); near.name = 'lh-near'; root.add(near);
   const towerB = buildTower(); const tower = mk(towerB, 'lh-tower', true); near.add(tower); stats.nearTris += towerB.tris;
   const farB = buildFarTower(); const far = mk(farB, 'lh-far'); root.add(far); stats.farTris = farB.tris;
+  tower.layers.enable(LAYER.reflect); far.layers.enable(LAYER.reflect);   // the water mirrors the tower (reflect.js), whichever version is showing
   const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
   const glassBroken = new THREE.Mesh(buildGlass(true).geometry(), glassMat), glassWhole = new THREE.Mesh(buildGlass(false).geometry(), glassMat);
   glassBroken.name = glassWhole.name = 'lh-glass'; near.add(glassBroken, glassWhole);

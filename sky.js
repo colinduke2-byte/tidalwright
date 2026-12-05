@@ -206,7 +206,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
   // The sky dome (horizon.js): one gradient from the horizon colour (scene.fog, the water's haze) up to the zenith, with the
   // sun's glow and disc. It shares its uniforms with the water so the sea mirrors exactly this sky. Underwater (dive.js draws
   // its own backdrop) it is hidden.
-  const dome = createSkyDome(scene, look ? { hz: look.fogCol, zen: look.zenith, glow: look.glowCol, glowK: look.glowK, disc: look.discCol, discK: look.discK, bandK: look.bandK, sun: SHARED.sunDir } : {});
+  const dome = createSkyDome(scene, look ? { hz: look.fogCol, zen: look.zenith, glow: look.glowCol, glowK: look.glowK, disc: look.discCol, discK: look.discK, bandK: look.bandK, sun: SHARED.sunDir, cloud: look.cloud } : {});
   const cu = dome.clouds.uniforms;
   dome.mesh.onBeforeRender = () => {   // after events and the eruption have tinted the haze: the zenith follows the same shift
     if (!look) return;

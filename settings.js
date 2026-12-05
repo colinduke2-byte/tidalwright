@@ -7,12 +7,13 @@ import { audio } from './audio.js';
 import { music } from './music.js';
 const KEY = 'tidewright.graphics.v1';
 const PRESETS = {
-  low: { scale: 0.5, shadows: false, shadowSize: 1024 },
-  medium: { scale: 0.75, shadows: true, shadowSize: 1024 },
-  high: { scale: 1, shadows: true, shadowSize: 2048 },
-  ultra: { scale: 1, shadows: true, shadowSize: 4096 },
+  low: { scale: 0.5, shadows: false, shadowSize: 1024, reflections: false, farShadows: false },
+  medium: { scale: 0.75, shadows: true, shadowSize: 1024, reflections: true, farShadows: true },
+  high: { scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true },
+  ultra: { scale: 1, shadows: true, shadowSize: 4096, reflections: true, farShadows: true },
 };
-const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, antialias: true, fps: true, open: false };
+// reflections: islands, hulls and sails mirrored in the water (reflect.js); farShadows: the islands' long shadows (farshadow.js)
+const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true, antialias: true, fps: true, open: false };
 
 function load() {
   try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') return { ...DEFAULTS, ...o }; } catch (e) { /* storage blocked */ }
@@ -73,6 +74,8 @@ export function createSettings({ renderer, scene, sun, camera }) {
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } // three re-creates it at the new size next frame
     }
   }
+  let fx = null;   // { mirror, farShadow } (index.html hands them over with attachFx once they exist)
+  function applyFx() { if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; }
   applyScale(); applyShadows();
 
   // ---------- DOM ----------
@@ -101,6 +104,10 @@ export function createSettings({ renderer, scene, sun, camera }) {
       <div class="twg-row"><label for="twgShadows">Shadows</label><input id="twgShadows" type="checkbox"></div>
       <div class="twg-row"><label for="twgShadowQ">Shadow quality</label>
         <select id="twgShadowQ"><option value="1024">1024</option><option value="2048">2048</option><option value="4096">4096</option></select></div>
+      <div class="twg-row"><label for="twgFarSh">Far shadows</label><input id="twgFarSh" type="checkbox">
+        <div class="twg-note twg-full">Islands cast long soft shadows over the sea.</div></div>
+      <div class="twg-row"><label for="twgRefl">Reflections</label><input id="twgRefl" type="checkbox">
+        <div class="twg-note twg-full">Islands, boats and sails show in the water.</div></div>
       <div class="twg-row"><label for="twgAA">Antialiasing</label>
         <select id="twgAA"><option value="1">On</option><option value="0">Off</option></select>
         <div class="twg-note twg-full" id="twgAANote"></div></div>
@@ -117,7 +124,7 @@ export function createSettings({ renderer, scene, sun, camera }) {
   document.body.appendChild(root);
   const $ = (id) => root.querySelector('#' + id);
   const el = { fps: $('twgFps'), gear: $('twgGear'), panel: $('twgPanel'), now: $('twgFpsNow'), low: $('twgFpsLow'), ms: $('twgFrameMs'), preset: $('twgPreset'),
-    scale: $('twgScale'), scaleVal: $('twgScaleVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps'), vol: $('twgVol'), volVal: $('twgVolVal'), musicOn: $('twgMusicOn'), musicVol: $('twgMusicVol'), musicVolVal: $('twgMusicVolVal'), mute: $('twgMute'), soundNote: $('twgSoundNote') };
+    scale: $('twgScale'), scaleVal: $('twgScaleVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), farSh: $('twgFarSh'), refl: $('twgRefl'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps'), vol: $('twgVol'), volVal: $('twgVolVal'), musicOn: $('twgMusicOn'), musicVol: $('twgMusicVol'), musicVolVal: $('twgMusicVolVal'), mute: $('twgMute'), soundNote: $('twgSoundNote') };
 
   // Keep game input and panel input apart. Only the panel's own events are stopped; key-up and pointer-up are left alone so
   // the game never misses a release (a stuck key or a stuck right-drag would be worse than a stray event).
@@ -125,13 +132,14 @@ export function createSettings({ renderer, scene, sun, camera }) {
     for (const t of ['keydown', 'pointerdown', 'mousedown', 'wheel', 'contextmenu', 'click', 'dblclick']) node.addEventListener(t, (e) => e.stopPropagation());
   }
   const release = (e) => { if (e.target && e.target.blur && e.target.tagName !== 'BUTTON') e.target.blur(); }; // hand the keyboard back to the game
-  for (const c of [el.preset, el.shadows, el.shadowQ, el.aa, el.showFps, el.mute, el.musicOn]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
+  for (const c of [el.preset, el.shadows, el.shadowQ, el.farSh, el.refl, el.aa, el.showFps, el.mute, el.musicOn]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
 el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
   el.scale.addEventListener('pointerup', release); el.vol.addEventListener('pointerup', release);
 
   function sync() {
     el.preset.value = st.preset; el.scale.value = Math.round(st.scale * 100); el.scaleVal.textContent = Math.round(st.scale * 100) + '%';
     el.shadows.checked = st.shadows; el.shadowQ.value = String(st.shadowSize); el.shadowQ.disabled = !st.shadows;
+    el.farSh.checked = st.farShadows && st.shadows; el.farSh.disabled = !st.shadows; el.refl.checked = st.reflections;
     el.aa.value = st.antialias ? '1' : '0'; el.showFps.checked = st.fps;
     el.fps.classList.toggle('on', st.fps);
     el.panel.classList.toggle('open', st.open); el.gear.setAttribute('aria-expanded', String(st.open));
@@ -155,16 +163,18 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     const c = renderer.domElement;
     el.size.textContent = `Rendering at ${c.width} × ${c.height} pixels`;
   }
-  function matchPreset() { st.preset = Object.keys(PRESETS).find((k) => { const p = PRESETS[k]; return Math.abs(p.scale - st.scale) < 0.001 && p.shadows === st.shadows && p.shadowSize === st.shadowSize; }) || 'custom'; }
+  function matchPreset() { st.preset = Object.keys(PRESETS).find((k) => { const p = PRESETS[k]; return Math.abs(p.scale - st.scale) < 0.001 && p.shadows === st.shadows && p.shadowSize === st.shadowSize && p.reflections === st.reflections && p.farShadows === st.farShadows; }) || 'custom'; }
   function commit() { matchPreset(); save(st); sync(); }
 
   el.gear.addEventListener('click', () => { st.open = !st.open; save(st); sync(); });
   el.preset.addEventListener('change', () => {
     const p = PRESETS[el.preset.value]; if (!p) { sync(); return; }
-    Object.assign(st, p); applyScale(); applyShadows(); commit();
+    Object.assign(st, p); applyScale(); applyShadows(); applyFx(); commit();
   });
   el.scale.addEventListener('input', () => { st.scale = Number(el.scale.value) / 100; applyScale(); commit(); });
-  el.shadows.addEventListener('change', () => { st.shadows = el.shadows.checked; applyShadows(); commit(); });
+  el.shadows.addEventListener('change', () => { st.shadows = el.shadows.checked; applyShadows(); applyFx(); commit(); });
+  el.farSh.addEventListener('change', () => { st.farShadows = el.farSh.checked; applyFx(); commit(); });
+  el.refl.addEventListener('change', () => { st.reflections = el.refl.checked; applyFx(); commit(); });
   el.shadowQ.addEventListener('change', () => { st.shadowSize = Number(el.shadowQ.value); applyShadows(); commit(); });
   el.aa.addEventListener('change', () => { st.antialias = el.aa.value === '1'; commit(); });
   el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
@@ -193,5 +203,9 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     if (st.fps) el.fps.innerHTML = `<b>${fps}</b> fps · 1% low <b>${low}</b>`;
     if (st.open) { el.now.textContent = fps; el.low.textContent = low; el.ms.textContent = (ema * 1000).toFixed(1); showSize(); }
   }
-  return { update, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); sync(); } };
+  return { update, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
+    /** index.html: the water's mirrored pass and the far shadow layer, so the two switches can reach them. */
+    attachFx(o) { fx = o; applyFx(); },
+    /** Set the two switches from code (tests): setFx({ reflections, farShadows }). Not saved. */
+    setFx(o) { if (typeof o.reflections === 'boolean') st.reflections = o.reflections; if (typeof o.farShadows === 'boolean') st.farShadows = o.farShadows; applyFx(); matchPreset(); sync(); } };
 }

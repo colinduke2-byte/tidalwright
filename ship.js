@@ -2,7 +2,7 @@
 // hull, deck, cabin, rails, rig, sails, telltales, running rigging, anchor and chain, lights, and the chain sound.
 // Boat space: +z bow, +x port, y up, waterline y = 0. Nothing here changes how she sails.
 import * as THREE from 'three';
-import { PALETTE, makeToonMaterial } from './shared.js';
+import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
 import { buildCharacter, poseSeated } from './character.js';
 import { audio } from './audio.js';
 
@@ -515,6 +515,7 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
         diffuseColor.rgb *= 0.55;`);
   } }));
   mesh.castShadow = true; mesh.frustumCulled = false;
+  mesh.layers.enable(LAYER.reflect);   // the water mirrors the sails (reflect.js)
   return mesh;
 }
 // Shapes the cloth between its three corners.
@@ -1031,7 +1032,7 @@ export function buildBoatModel(LOOK) {
 
   const HB_ = makeBatch(); buildHull(HB_); buildFittings(HB_);
   const mHull = hullMaterial();
-  const hull = HB_.mesh(mHull); hull.name = 'ship-hull'; root.add(hull);
+  const hull = HB_.mesh(mHull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); root.add(hull);   // the water mirrors the hull and the rig (reflect.js), not the small deck detail
   const DB = makeBatch(); buildDetails(DB);
   const detail = DB.mesh(mHull); detail.name = 'ship-detail'; detail.castShadow = false; root.add(detail);
 
@@ -1040,7 +1041,7 @@ export function buildBoatModel(LOOK) {
   const fading = (m) => { m.transparent = true; fadeMats.push(m); return m; };
   const mRig = fading(makeToonMaterial({ vertexColors: true, key: 'boat' }));
   const RB = makeBatch(); buildRig(RB);
-  const rig = RB.mesh(mRig); rig.name = 'ship-rig'; root.add(rig);
+  const rig = RB.mesh(mRig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); root.add(rig);
 
   // Boom and mainsail swing together about the mast.
   const boomPivot = new THREE.Group(); boomPivot.position.set(0, BOOM_Y, MAST_Z); root.add(boomPivot);
@@ -2250,9 +2251,9 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       }
     }
     if (!G.small) { buildUpgradeParts(HB_, DB, G, up, glass); buildFigurehead(HB_, G, look.figure | 0); }
-    const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; add(hull);
+    const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
-    const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; add(rig);
+    const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
     far += HB_.triangles + RB.triangles; near += DB.triangles;
 
     // Booms and boom sails. masts[0] is ocean.js's (model.boomPivot, model.main); the others are drawn by drawExtraRig.

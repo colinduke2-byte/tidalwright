@@ -55,8 +55,44 @@ export const SHARED = {
   // g and a the veil 0..1 times the downhill direction (0.5 + 0.5 v), b the shallowest seabed nearby as sqrt(depth / 40).
   veilTex: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([0, 128, 0, 128]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; })() },
   veilRect: { value: new THREE.Vector3(0, 0, 0) },
+
+  // Light and water (reflect.js, farshadow.js).
+  reflPass: { value: 0 },                                    // 1 while the mirrored pass for the water's reflections draws (toon surfaces then drop what is under the sea)
+  // The far shadow layer: the islands' shadows over a wide box round the focus (farshadow.js renders it; every toon
+  // surface and the water read it). farInfo = (1 / map size, strength 0..1 (0 = off), depth bias, offset along the normal in m).
+  farTex: { value: null },
+  farMat: { value: new THREE.Matrix4() },
+  farInfo: { value: new THREE.Vector4(1 / 2048, 0, 0.0006, 1.6) },
 };
 export const LAMP_COUNT = 6;
+// Render layers: what the water's mirrored pass draws (big shapes only: land, hulls, sails), and what casts into the far
+// shadow layer. Layer 0 stays the normal view.
+export const LAYER = { reflect: 20, farShadow: 21 };
+// Which pass is being drawn right now: 'main', 'reflect' or 'far' (tests/perf/views.mjs counts each).
+export const PASS = { name: 'main' };
+
+// The far shadow layer as GLSL (uniform names as bound below): twFarShadow(world position, world normal) -> 1 lit .. 0 shaded.
+// Four bilinear taps, so the edge is a soft ramp about two texels wide; it fades out at the edge of the layer's box.
+export const FAR_SHADOW_GLSL = /* glsl */`
+  uniform sampler2D uTwFarTex; uniform mat4 uTwFarMat; uniform vec4 uTwFarInfo;
+  float twFarTap(vec2 uv, float z) {
+    return step(z, dot(texture2D(uTwFarTex, uv), vec4(5.9371814e-8, 1.5199184e-5, 3.8909912e-3, 0.99609375)));
+  }
+  float twFarLerp(vec2 uv, float z) {
+    float t = uTwFarInfo.x; vec2 q = uv / t - 0.5, f = fract(q), c = (floor(q) + 0.5) * t;
+    return mix(mix(twFarTap(c, z), twFarTap(c + vec2(t, 0.0), z), f.x), mix(twFarTap(c + vec2(0.0, t), z), twFarTap(c + vec2(t, t), z), f.x), f.y);
+  }
+  float twFarShadow(vec3 wp, vec3 n) {
+    if (uTwFarInfo.y <= 0.0) return 1.0;
+    vec3 q = (uTwFarMat * vec4(wp + n * uTwFarInfo.w, 1.0)).xyz;
+    vec2 e = abs(q.xy - 0.5);
+    float edge = 1.0 - smoothstep(0.43, 0.485, max(e.x, e.y));
+    if (edge <= 0.0 || q.z >= 1.0 || q.z <= 0.0) return 1.0;
+    float z = q.z - uTwFarInfo.z, t = uTwFarInfo.x * 0.75;
+    float s = 0.25 * (twFarLerp(q.xy + vec2(-t, -t), z) + twFarLerp(q.xy + vec2(t, -t), z) + twFarLerp(q.xy + vec2(-t, t), z) + twFarLerp(q.xy + vec2(t, t), z));
+    return mix(1.0, s, edge * uTwFarInfo.y);
+  }
+`;
 
 let gradientMap = null;
 function toonGradient() {
@@ -108,6 +144,10 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwSpotCol = SHARED.spotCol;
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
+    shader.uniforms.uTwRefl = SHARED.reflPass;
+    shader.uniforms.uTwFarTex = SHARED.farTex;
+    shader.uniforms.uTwFarMat = SHARED.farMat;
+    shader.uniforms.uTwFarInfo = SHARED.farInfo;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTwWorld;\nvarying vec3 vTwNormal;\nuniform float uTwT;\nuniform vec4 uTwUw;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -144,6 +184,8 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform vec3 uTwSpotCol;
         uniform sampler2D uTwVeilTex;
         uniform vec3 uTwVeilRect;
+        uniform float uTwRefl;
+        ${FAR_SHADOW_GLSL}
         vec3 twSpot(vec3 p, vec3 n) {
           if (uTwSpotPos.w <= 0.0) return vec3(0.0);
           vec3 d = p - uTwSpotPos.xyz; float dist = length(d); d /= max(dist, 0.001);
@@ -197,6 +239,11 @@ export function applyWaterTint(mat, onShader, key = '') {
           float c = a * b * 1.8 + (a + b) * 0.3;
           return mix(min(c * c * 0.5, 2.2), 0.12, soft);
         }`)
+      // the water's mirrored pass: nothing from under the sea shows in a reflection
+      .replace('#include <clipping_planes_fragment>', 'if (uTwRefl > 0.5 && vTwWorld.y < -0.12) discard;\n#include <clipping_planes_fragment>')
+      // the far shadow layer dims the key light (the sun or moon) exactly as the near shadow map does
+      .replace('#include <lights_fragment_begin>', 'float twFarSh = twFarShadow(vTwWorld, inverseTransformDirection(normal, viewMatrix));\n'
+        + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= twFarSh;'))
       .replace('#include <fog_fragment>', 'if (uTwUw.x < 0.5) {\n#include <fog_fragment>\n}')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         vec3 twNn = normalize(vTwNormal);

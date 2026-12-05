@@ -1,8 +1,8 @@
 // Tidewright: ocean surface, wind and the sailing boat.
 // Conventions (shared.js): y up, sea level y = 0, metres, direction angle a = (sin a, 0, cos a).
 import * as THREE from 'three';
-import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial } from './shared.js';
-import { SKY_GLSL } from './horizon.js';
+import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL } from './shared.js';
+import { SKY_GLSL, CLOUD_GLSL, cloudUniforms } from './horizon.js';
 import { buildBoatModel, shapeSail, sailNormals, rigLines, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N } from './ship.js';
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
@@ -31,6 +31,7 @@ export const LOOK = {
   keyK: { value: 1 },                                   // key light strength 0..1 (sky.js: 0 while sun and moon swap): glitter path, lit crests
   sailGlow: { value: 0.62 },                            // how self-lit the sail cloth is (low at night)
   spray: new THREE.Color(PALETTE.foam),                 // bow spray colour (the spray material uses this Color)
+  cloud: cloudUniforms(),                               // the cloud deck (horizon.js): the sky draws it and the water mirrors it from the same values
 };
 
 // ───────────────────────────── Wind ─────────────────────────────
@@ -244,6 +245,27 @@ const WATER_FRAG = /* glsl */`
   ${HULL_GLSL}
   ${SKY_GLSL}
   ${GUST_GLSL}
+  ${CLOUD_GLSL}
+  ${FAR_SHADOW_GLSL}
+  // What the water mirrors besides the sky (reflect.js): the mirrored pass's picture, the matrix that finds a point of
+  // the flat sea in it, and its strength (0 = none: off, or the camera is under water).
+  uniform sampler2D uReflTex; uniform mat4 uReflMat; uniform float uReflK;
+  // The key light's own shadow map (farshadow.js hands it over): the boat's and the shore's shadows lie on the water too.
+  uniform sampler2D uShTex; uniform mat4 uShMat; uniform vec3 uShInfo;   // 1 / map size, map there (0 / 1), how strong shadows on the water are (follows the key light)
+  vec3 twToLin(vec3 c) { c = max(c, 0.0); return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+  float twShTap(vec2 uv, float z) { return step(z, dot(texture2D(uShTex, uv), vec4(5.9371814e-8, 1.5199184e-5, 3.8909912e-3, 0.99609375))); }
+  float twShLerp(vec2 uv, float z) {
+    float t = uShInfo.x; vec2 q = uv / t - 0.5, f = fract(q), c = (floor(q) + 0.5) * t;
+    return mix(mix(twShTap(c, z), twShTap(c + vec2(t, 0.0), z), f.x), mix(twShTap(c + vec2(0.0, t), z), twShTap(c + vec2(t, t), z), f.x), f.y);
+  }
+  float twNearShadow(vec3 wp) {   // 1 lit .. 0 shaded; four soft taps
+    if (uShInfo.y < 0.5) return 1.0;
+    vec4 q4 = uShMat * vec4(wp, 1.0); vec3 q = q4.xyz / q4.w;
+    vec2 e = abs(q.xy - 0.5);
+    if (max(e.x, e.y) > 0.495 || q.z >= 1.0 || q.z <= 0.0) return 1.0;
+    float z = q.z - 0.0009, t = uShInfo.x * 1.25;
+    return 0.25 * (twShLerp(q.xy + vec2(-t, -t), z) + twShLerp(q.xy + vec2(t, -t), z) + twShLerp(q.xy + vec2(-t, t), z) + twShLerp(q.xy + vec2(t, t), z));
+  }
   uniform vec3 uSun, uShallow, uMid, uDeep, uFoam;
   uniform float uDive, uChop, uRain, uCap, uMurk;   // weather: ripple strength (1), rain rings (0), extra whitecaps (0), opaque storm water (0)
   uniform float uWarm;               // 0..1: warm, cloudy water (after an eruption; ocean.setWarmCloudy)
@@ -349,6 +371,16 @@ const WATER_FRAG = /* glsl */`
     vec2 det = (d1.ba - 0.5) * (0.24 * ruffle);
     vec3 Nd = normalize(vec3(-(sx + rip.x) - det.x, 1.0, -(sz + rip.y) - det.y));
 
+    // Shadows on the water: the boat's, the dock's and the shore's from the key light's own map, the islands' long ones
+    // from the far layer. The water is looked up a little way along its own slope, so the edge of a shadow wobbles with
+    // the waves. In shadow the lit faces, the sparkle and the light in the water go; the mirrored sky stays.
+    float shade = 0.0;
+    if (uShInfo.z > 0.0 && (uShInfo.y > 0.5 || uTwFarInfo.y > 0.0)) {
+      vec3 sp = vWorld + vec3(sx + rip.x * 4.0, 0.0, sz + rip.y * 4.0) * 1.6;
+      shade = (1.0 - min(twNearShadow(sp), twFarShadow(sp, vec3(0.0, 1.0, 0.0)))) * uShInfo.z;
+    }
+    float lit = 1.0 - shade;
+
     // Depth of the seabed from the baked maps (near map inside the far one; open sea beyond both).
     float depth = 60.0, fine = 0.0, soft = 60.0, steep = 0.0;
     if (uDepthRect2.z > 0.0) {
@@ -399,10 +431,11 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, mix(cMid, cDeep, 0.35), deepK * 0.45);
     float swellT = clamp(tiltL * 9.0, -1.0, 1.0);                     // soft light and shade of the long swell
     col *= 1.0 + 0.10 * swellT * uKeyK;
-    col = mix(col, hi1, b1 * 0.55);   // highlight bands take the time-of-day foam colour (white by day)
-    col = mix(col, hi2, b2 * 0.65);
+    col = mix(col, hi1, b1 * 0.55 * lit);   // highlight bands take the time-of-day foam colour (white by day)
+    col = mix(col, hi2, b2 * 0.65 * lit);
     col = mix(col, mix(cDeep, cMid, 0.45), bd * 0.5);
     col = mix(col, mix(cDeep, cMid, 0.4), paw * 0.7);   // seaway: a cat's-paw has no light swell bands, only ripples
+    col *= 1.0 - 0.42 * shade;
     float alpha = 0.40 + b1 * 0.05 + b2 * 0.07 + bd * 0.08 - shallow * 0.12 + smoothstep(3.0, 30.0, dC) * 0.22   // the seabed fades out gradually with depth
       + max(smoothstep(3.0, 16.0, step_) * 0.30, smoothstep(0.02, 0.14, steep) * smoothstep(3.0, 9.0, dC) * 0.45);
 
@@ -426,7 +459,7 @@ const WATER_FRAG = /* glsl */`
     float clear = (1.0 - uMurk) * uKeyK;
     vec2 sunH = normalize(uSun.xz);
     float back = max(dot(-V.xz, sunH), 0.0) * (1.2 - uSun.y);
-    float sss = back * smoothstep(0.0, 0.09, -tilt) * smoothstep(0.0, 0.22, pinch + h * 0.15) * clear;
+    float sss = back * smoothstep(0.0, 0.09, -tilt) * smoothstep(0.0, 0.22, pinch + h * 0.15) * clear * lit;
     col = mix(col, mix(cShallow, uGlint, 0.30) * 1.15, smoothstep(0.10, 0.16, sss) * 0.26 + smoothstep(0.32, 0.40, sss) * 0.30);
 
     // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
@@ -436,7 +469,7 @@ const WATER_FRAG = /* glsl */`
       float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, cp * 1.31 + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
       float r1 = 1.0 - abs(2.0 * ca - 1.0), r2 = 1.0 - abs(2.0 * cb - 1.0);
       float thr = (smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz;
-      col += uCaustic * (thr * (0.14 + 0.10 * uDive));
+      col += uCaustic * (thr * (0.14 + 0.10 * uDive) * lit);
       aDive += thr * 0.14;   // (in the dive view the threads show on the clear water over the sand)
     }
 
@@ -452,10 +485,10 @@ const WATER_FRAG = /* glsl */`
     float sp2 = sp * sp; sp2 *= sp2; sp2 *= sp2; sp2 *= sp2; sp2 *= sp2;           // sp^32
     // Under the moon the path is the light on the water at night: wider and brighter for its height than the sun's.
     float pathK = mix(0.30 + 0.70 * lowSun, 0.9, uNight);
-    float sheen = sp2 * mix(sp2, 1.0, 0.35 * uNight) * mix(0.35 + 0.65 * lowSun, 1.4, uNight) * clear;   // sp^64 (wider under the moon)
+    float sheen = sp2 * mix(sp2, 1.0, 0.35 * uNight) * mix(0.35 + 0.65 * lowSun, 1.4, uNight) * clear * lit;   // sp^64 (wider under the moon)
     float road = sp2 * mix(sp2, sp, 0.5 * uNight); road *= road * pathK * clear;    // sp^128 (wider under the moon)
     float roadT = 0.75 - 0.45 * road;
-    glint = max(glint, smoothstep(roadT, roadT + 0.03, tw));
+    glint = max(glint, smoothstep(roadT, roadT + 0.03, tw)) * lit;
 
     // Crest foam, in two bands, broken up by noise. Whitecaps follow the wind: none in light airs, the fair breeze's
     // scattered horses, many in a blow.
@@ -518,17 +551,59 @@ const WATER_FRAG = /* glsl */`
     // takes the horizon and sunset colours, and a low sun lays a broad glow road across it.
     vec3 Rs = normalize(vec3(R.x, max(R.y, 0.02), R.z));
     vec3 skyRef = twSky(Rs);
+    // The clouds in it too (the same deck the sky draws), looked up along a calmer ray than the sky's: without the
+    // capillary detail, and flatter with distance, so far water shows the clouds' shapes instead of a shimmer.
+    float farK = smoothstep(60.0, 420.0, camDist);
+    // (a small tilt of the water swings the ray a long way across a deck that high: with the full wave normal every crest
+    // would show a different cloud and the picture would fall into stripes, so only a third of the tilt is used.) Looking
+    // steeply down the clouds show less: the eye is on what lies in the water there.
+    float calm = 0.34 - 0.2 * farK;
+    vec3 Rq = reflect(-V, normalize(vec3(N.x * calm, N.y, N.z * calm)));
+    vec4 cloudRef = twCloudRefl(normalize(vec3(Rq.x, max(Rq.y, 0.02), Rq.z)));
+    cloudRef.a *= 0.85 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
+    skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
     float graze = pow(1.0 - ndv, 4.0);
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres) + graze * 0.8, 0.0, 0.92);
     skyAmt *= 1.0 - 0.75 * uDive;   // looking down into the water, not at the sky on it
     skyAmt *= 1.0 - 0.5 * paw;      // the ruffled water of a cat's-paw mirrors less of the bright low sky
     col = mix(col, skyRef * (1.0 + 0.12 * graze), skyAmt);
-    col += uGlint * (sheen * 0.16);
+    // Islands, hulls and sails in the water (reflect.js): the flat sea's point in the mirrored picture, pushed to where this
+    // facet's own reflected ray points (more for far water, where what is mirrored is far beyond it), so the picture
+    // breaks up on the waves and stretches towards the eye. Strongest at low angles; rough water and rain wear it away.
+    float occl = 0.0; vec3 reflCol = vec3(0.0);
+    if (uReflK > 0.0) {
+      vec4 rc = uReflMat * vec4(vWorld.x, 0.0, vWorld.z, 1.0);
+      if (rc.w > 1e-3) {
+        vec2 ruv = rc.xy / rc.w;
+        vec3 Nr = normalize(mix(N, Nd, 0.5));
+        vec3 Rw = reflect(-V, Nr);
+        vec4 rd = uReflMat * vec4(Rw, 0.0);
+        if (rd.w > 1e-3 && Rw.y > 0.01) {
+          // (far water bends the picture less: what it mirrors stands close behind it, and with a full bend the sea beyond
+          // an island would pick up that island's picture from this side of it)
+          float bendFar = 1.0 - 0.88 * smoothstep(160.0, 620.0, camDist);
+          vec2 duv = (rd.xy / rd.w - ruv) * (0.30 + 0.40 * smoothstep(8.0, 140.0, camDist)) * bendFar;
+          ruv += clamp(duv, vec2(-0.045, -0.10 * bendFar), vec2(0.045, 0.10));
+        }
+        vec2 ed = min(ruv, 1.0 - ruv);
+        vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
+        float rough = clamp((uChop - 1.0) * 0.45 + max(uWind - 1.15, 0.0) * 0.5 + uRain * 0.7, 0.0, 1.0);
+        float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
+        float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
+        occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK;
+        reflCol = twToLin(rf.rgb) * 0.86;   // (water gives back a little less than it is shown)
+        col = mix(col, reflCol, occl * ramt);
+        alpha = max(alpha, occl * ramt * 0.95);
+        occl *= 1.0 - 0.72 * rough;
+      }
+    }
+    col += uGlint * (sheen * 0.16 * (1.0 - 0.85 * occl));
+    glint *= 1.0 - 0.85 * occl;   // no sparkle where an island or a sail stands between the water and the light
     // Stars reflected in the swell: sparse twinkling points looked up along the reflected ray.
     if (uStars > 0.0 && R.y > 0.05) {
       vec2 sq = R.xz / R.y * 34.0, cell = floor(sq);
       float hs = twHash(cell), star = step(0.975, hs) * (1.0 - smoothstep(0.08, 0.26, length(fract(sq) - 0.5)));
-      col += vec3(0.85, 0.9, 1.0) * star * uStars * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7);
+      col += vec3(0.85, 0.9, 1.0) * star * uStars * (0.55 + 0.45 * sin(uT * 3.0 + hs * 60.0)) * (1.0 - uDive * 0.7) * (1.0 - occl) * (1.0 - cloudRef.a);
     }
 
     // Where the hull meets the water: a thin foam ring hugging her at the waterline (it rides every wave: the gap is
@@ -606,7 +681,9 @@ const WATER_FRAG = /* glsl */`
     float fogK = smoothstep(uFogNear, uFogFar, camDist);
     float hz = smoothstep(150.0, 900.0, camDist) * (1.0 - smoothstep(0.006, 0.09, V.y)) * (1.0 - uDive);
     fogK = 1.0 - (1.0 - fogK) * (1.0 - 0.97 * hz);
-    col = mix(col, mix(uFogCol, twHorizon(V), fogK), fogK);   // (far haze is the sky's own horizon colour, glow included)
+    // (far haze is the sky's own horizon colour, glow included; but the horizon band is the far sea mirroring what stands
+    //  beyond it, so where an island or a sail is mirrored the band takes that instead of the sky, under the distance haze)
+    col = mix(col, mix(mix(uFogCol, twHorizon(V), fogK), reflCol, occl * 0.9 * (1.0 - smoothstep(uFogNear, uFogFar, camDist))), fogK);
     alpha = mix(alpha, 1.0, fogK);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
@@ -845,6 +922,10 @@ export function createOcean(scene, world = null) {
     uNight: SHARED.night, uStars: LOOK.stars, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uBioPts: LOOK.bioPts,
     uTwLampPos: SHARED.lampPos, uTwLampCol: SHARED.lampCol,
     ...HULL, ...gusts.uniforms,
+    ...LOOK.cloud,
+    uReflTex: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflK: { value: 0 },
+    uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector3(1 / 2048, 0, 0) },
+    uTwFarTex: SHARED.farTex, uTwFarMat: SHARED.farMat, uTwFarInfo: SHARED.farInfo,
     uWarm: { value: 0 }, uWaveN: { value: WAVES.length }, uWind: { value: 1 }, uKeyK: LOOK.keyK, uCaustic: SHARED.caustic, uNoiseTex: { value: makeNoiseTexture() },
   };
   const bakeZoneTint = createZoneTint(uniforms);

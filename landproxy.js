@@ -1,0 +1,142 @@
+// Tidewright: the land as one cheap shape per island, for the passes that only need the big picture.
+// The streamed terrain (terrain.js) draws every island in fine tiles; the water's mirrored pass (reflect.js) and the far
+// shadow layer (farshadow.js) would pay for all of those tiles again. Instead each island gets one coarse height-field
+// mesh of its land above the water (a few thousand triangles, one draw call), coloured by the terrain's own paint and lit
+// like the toon land. It is never drawn in the normal view: it lives on LAYER.reflect and LAYER.farShadow only.
+//   const land = createLandProxies({ world, sun, hemi, look });   land.update(focus) once per frame; land.scene holds them
+// They sit in a scene of their own (land.scene), so drawing them never walks the game's scene graph.
+// Proxies are built a little at a time when an island comes within reach, and rebuilt when the ground under them changes
+// by more than a few metres (an eruption's lava: terrain.js groundDirtySince; a dug hole is too small to show).
+import * as THREE from 'three';
+import { SHARED, LAYER } from './shared.js';
+import { ISLANDS } from './atlas.js';
+import { sliceMs } from './lod.js';
+import { groundDirtySince } from './terrain.js';
+
+const REACH = 6500;          // build an island's proxy when the focus is this near (m)
+const FLOOR = -0.7, CUT = 0.05;   // vertices are held at FLOOR; cells wholly under CUT are dropped
+
+// A toon look without three's light system (so the mirrored pass needs no lights of its own): the hemisphere light and
+// the key light in the same bands as shared.js toonGradient. Alpha falls with the haze, so a far
+// island's reflection melts into the reflected sky as the island itself melts into the haze.
+const VERT = /* glsl */`
+  attribute vec3 color; varying vec3 vCol; varying vec3 vN; varying vec3 vW;
+  void main() { vCol = color; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+const FRAG = /* glsl */`
+  uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGnd; uniform float uFogNear, uFogFar;
+  varying vec3 vCol; varying vec3 vN; varying vec3 vW;
+  void main() {
+    if (vW.y < -0.12) discard;
+    vec3 n = normalize(vN);
+    float g = dot(n, uSunDir) * 0.5 + 0.5;
+    float band = g < 0.25 ? 0.353 : g < 0.5 ? 0.667 : g < 0.75 ? 0.922 : 1.0;
+    vec3 irr = mix(uHemiGnd, uHemiSky, n.y * 0.5 + 0.5) + uSunCol * band;
+    float a = 1.0 - smoothstep(uFogNear, uFogFar, distance(cameraPosition, vW));
+    gl_FragColor = vec4(vCol * irr * 0.31831, a);
+    #include <colorspace_fragment>
+  }`;
+
+export function createLandProxies({ world, sun, hemi, look }) {
+  const field = world && world.field;
+  const scene = new THREE.Scene(); scene.name = 'tw-land-proxies'; scene.matrixWorldAutoUpdate = false;
+  const group = scene;
+  const uniforms = {
+    uSunDir: SHARED.sunDir, uSunCol: { value: new THREE.Color() }, uHemiSky: { value: new THREE.Color() }, uHemiGnd: { value: new THREE.Color() },
+    uFogNear: look ? look.fogNear : { value: 1e5 }, uFogFar: look ? look.fogFar : { value: 2e5 },
+  };
+  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: false });
+  material.name = 'tw-land-proxy';
+  const list = ISLANDS.map((I) => ({ I, mesh: null, gen: null, state: 'none' }));
+  const stats = { built: 0, tris: 0, buildMs: 0, pending: 0 };
+  const col = new THREE.Color();
+  let building = null, groundSeen = groundDirtySince(Infinity).seq;
+
+  function* build(E) {
+    const I = E.I, H = field.meshHeight;
+    // 1. where is the land? a coarse scan of the island's reach
+    const R = I.r * 1.1, c0 = Math.max(8, R / 40); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let z = I.z - R; z <= I.z + R; z += c0) {
+      for (let x = I.x - R; x <= I.x + R; x += c0) if (H(x, z) > CUT) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      yield;
+    }
+    if (!(x1 >= x0)) return null;
+    x0 -= c0 * 1.5; x1 += c0 * 1.5; z0 -= c0 * 1.5; z1 += c0 * 1.5;
+    // 2. a grid over it: fine for a small island, never more than about 100 cells a side
+    const cell = Math.min(14, Math.max(2.5, Math.max(x1 - x0, z1 - z0) / 96));
+    const nx = Math.ceil((x1 - x0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1;
+    const hs = new Float32Array(nx * nz), pos = new Float32Array(nx * nz * 3);
+    for (let j = 0, p = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++, p++) { const x = x0 + i * cell, z = z0 + j * cell, h = H(x, z); hs[p] = h; pos[p * 3] = x; pos[p * 3 + 1] = Math.max(h, FLOOR); pos[p * 3 + 2] = z; }
+      if ((j & 3) === 3) yield;
+    }
+    const idx = [];
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      if (Math.max(hs[a], hs[b], hs[c], hs[d]) < CUT) continue;
+      if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+    }
+    if (!idx.length) return null;
+    yield;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    yield;
+    const nor = g.attributes.normal.array, cols = new Float32Array(nx * nz * 3);
+    for (let j = 0, v = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++, v++) {
+        if (hs[v] < -3) continue;                                    // far under water: never drawn
+        field.paint(pos[v * 3], pos[v * 3 + 2], Math.max(hs[v], 0.3), nor[v * 3 + 1], col);   // (painted as dry land: the wet edge is under the reflection's own waterline)
+        cols[v * 3] = col.r; cols[v * 3 + 1] = col.g; cols[v * 3 + 2] = col.b;
+      }
+      if ((j & 7) === 7) yield;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    const m = new THREE.Mesh(g, material); m.name = 'land-proxy-' + I.id; m.matrixAutoUpdate = false;
+    m.layers.set(LAYER.reflect); m.layers.enable(LAYER.farShadow);
+    m.raycast = () => {};
+    m.userData.tris = idx.length / 3; m.userData.cell = cell;
+    return m;
+  }
+
+  function finish(E, mesh) {
+    if (E.mesh) { group.remove(E.mesh); E.mesh.geometry.dispose(); stats.tris -= E.mesh.userData.tris; stats.built--; }
+    E.mesh = mesh; E.state = 'built';
+    if (mesh) { group.add(mesh); stats.tris += mesh.userData.tris; stats.built++; }
+    stats.version++;
+  }
+  stats.version = 0;
+
+  return {
+    scene, material, stats, list,
+    /** Mark the proxies touching a box stale (the ground changed there): they rebuild in the background. */
+    dirty(x0, z0, x1, z1) { for (const E of list) { const r = E.I.r * 1.1; if (E.state === 'built' && E.I.x + r > x0 && E.I.x - r < x1 && E.I.z + r > z0 && E.I.z - r < z1) E.state = 'stale'; } },
+    /** Build everything within reach now (blocking): for tests and after a teleport. */
+    prime(focus) { for (let k = 0; k < 4000; k++) { this.update(focus, 50); if (!stats.pending) break; } },
+    update(focus, budgetMs) {
+      if (!field) return;
+      const g = groundDirtySince(groundSeen);
+      if (g.seq !== groundSeen) { groundSeen = g.seq; for (const D of g.boxes) if (D.x1 - D.x0 > 8 || D.z1 - D.z0 > 8) this.dirty(D.x0, D.z0, D.x1, D.z1); }
+      // the lights, as the toon land takes them
+      if (sun) uniforms.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+      if (hemi) { uniforms.uHemiSky.value.copy(hemi.color).multiplyScalar(hemi.intensity); uniforms.uHemiGnd.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity); }
+      let pending = 0;
+      for (const E of list) {
+        if (E.state === 'built' || E.state === 'empty') continue;
+        if (Math.hypot(focus.x - E.I.x, focus.z - E.I.z) - E.I.r > REACH) continue;
+        pending++;
+        if (!building) { building = E; E.gen = build(E); }
+      }
+      stats.pending = pending; stats.buildMs = 0;
+      if (!building) return;
+      const t0 = performance.now(), ms = budgetMs ?? sliceMs(1.2);
+      try {
+        for (;;) {
+          const s = building.gen.next();
+          if (s.done) { const E = building; building = null; E.gen = null; if (s.value) finish(E, s.value); else { E.state = 'empty'; stats.version++; } break; }
+          if (performance.now() - t0 > ms) break;
+        }
+      } catch (e) { console.warn(`Land proxy ${building.I.id}: ${e.message}`); building.state = 'empty'; building.gen = null; building = null; }
+      stats.buildMs = performance.now() - t0;
+    },
+  };
+}

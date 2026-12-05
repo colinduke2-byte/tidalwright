@@ -15,7 +15,7 @@
 // The trading sails and the home board are always there (a few hundred triangles).
 import * as THREE from 'three';
 import { sliceMs } from './lod.js';
-import { SHARED } from './shared.js';
+import { SHARED, LAYER } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
@@ -731,7 +731,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     return b.geometry();
   })();
   const sailMat = S.mats().solid2;
-  const sailIM = new THREE.InstancedMesh(sailGeo, sailMat, SAILS.length); sailIM.name = 'town-sails'; sailIM.frustumCulled = false; sailIM.castShadow = false;
+  const sailIM = new THREE.InstancedMesh(sailGeo, sailMat, SAILS.length); sailIM.name = 'town-sails'; sailIM.frustumCulled = false; sailIM.castShadow = false; sailIM.layers.enable(LAYER.reflect);   // the water mirrors them (reflect.js)
   // colour per sail: hull and canvas share one tint (instanceColor multiplies the white vertex colours)
   SAILS.forEach((s, i) => sailIM.setColorAt(i, C(s.col)));
   seaGroup.add(sailIM);

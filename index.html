@@ -94,6 +94,9 @@ import { music } from './music.js';                                   // calm ge
 import { createDiscs } from './discs.js';                              // music discs to find in the world and play from the journal
 import { createGameState, DAY_SECONDS } from './state.js';
 import { createSky } from './sky.js';
+import { createLandProxies } from './landproxy.js';                      // each island as one cheap shape, for the two passes below
+import { createFarShadow } from './farshadow.js';                        // soft shadows that reach far: the islands' shadows over the sea
+import { createReflection } from './reflect.js';                         // islands, hulls and sails mirrored in the water
 import { createPost } from './post.js';                                  // the filmic look: bloom, highlight roll-off, colour grade
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
@@ -226,6 +229,12 @@ const dive = createDive({ scene, camera, renderer, player, ocean, world, state, 
 const settings = createSettings({ renderer, scene, sun, camera });
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
 post.use(sky);   // the grade follows the sky's time of day and weather (sky.post for tests)
+// Light and water: the land as cheap shapes, the far shadow layer and the water's mirrored pass (both drawn in prepass(), just before the scene).
+const land = createLandProxies({ world, sun, hemi, look: ocean.look });
+const farShadow = createFarShadow({ renderer, sun, land, ocean });
+const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hemi });
+const fx = { land, farShadow, mirror, prepass(force = false) { farShadow.update(focus, force); mirror.render(); } };
+settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
 player.spearKit.connect({ market });   // Y: the Spear gear tab
@@ -590,10 +599,8 @@ function view(dt) {
   isle.afterSky(scene, ocean.look, focus);   // the eruption's sky and haze (after events, so the eruption wins)
   ocean.setWarmCloudy(isle.warmCloudyAt(focus.x, focus.z));   // Q: the warm cloudy sea after an eruption night
   world.extendView(scene, camera, ocean.look);   // islands visible a few km off above water
-  const texel = 180 / sun.shadow.mapSize.x;   // snap to shadow texels so shadows don't shimmer
-  const sfx = Math.round(focus.x / texel) * texel, sfz = Math.round(focus.z / texel) * texel;
-  sun.position.set(sfx + SHARED.sunDir.value.x * 120, SHARED.sunDir.value.y * 120, sfz + SHARED.sunDir.value.z * 120);
-  sun.target.position.set(sfx, 0, sfz);
+  farShadow.placeNear(focus);   // the key light's shadow box round the focus, snapped to its own texels so shadows don't crawl
+  land.update(focus);           // the islands' cheap shapes build a little at a time as they come within reach
 }
 
 function updateUI(dt) {
@@ -652,7 +659,7 @@ function frame(now) {
   menu.update(dt);
   journal.update(dt);
   if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
-  if (!window.__tw?.noRender) post.render(scene, camera);   // tests skip drawing so slow software frames don't stall the network
+  if (!window.__tw?.noRender) { fx.prepass(); post.render(scene, camera); }   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -666,7 +673,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, sharks, schools, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins,
+  town, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, fx, post,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

@@ -75,6 +75,8 @@ export function addGroundMod(fn, { box = null, paint = null } = {}) {
   return fn;
 }
 export function groundModsChanged(x0 = -Infinity, z0 = -Infinity, x1 = Infinity, z1 = Infinity) { GROUND_DIRTY.push({ x0, z0, x1, z1, seq: ++GROUND_SEQ }); if (GROUND_DIRTY.length > 64) GROUND_DIRTY.shift(); }
+/** The ground changes since `seq` (for landproxy.js, which keeps a coarse copy of each island): { seq, boxes }. */
+export function groundDirtySince(seq) { return { seq: GROUND_SEQ, boxes: GROUND_DIRTY.filter((D) => D.seq > seq) }; }
 function applyGroundMods(x, z, h) {
   for (let i = 0; i < GROUND_MODS.length; i++) { const m = GROUND_MODS[i]; if (x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1) h = m.fn(x, z, h); }
   return h;

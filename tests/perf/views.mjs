@@ -1,7 +1,9 @@
 // Frame budget per typical view (agent P). Repeatable: node tests/perf/views.mjs [label] [--shots] [--detail]
 // Loads index.html?play=1 (served from disk through Playwright routing), teleports through window.__tw, advances the
 // sim, renders twice and counts the second frame: renderer.info.render (main pass) plus the shadow map pass, which three
-// r160 does not include in info (it resets info after the shadow pass), counted by wrapping renderBufferDirect. Also times step() (JS only, no rendering) per view. Writes tests/perf/out/<label>.json and prints a table.
+// r160 does not include in info (it resets info after the shadow pass), counted by wrapping renderBufferDirect. The water's mirrored pass (reflect.js)
+// and the far shadow layer (farshadow.js) are drawn before the scene by __tw.fx.prepass; they are counted the same way (the far layer is forced to
+// draw on the measured frame, although it normally draws only every few frames). Also times step() (JS only, no rendering) per view. Writes tests/perf/out/<label>.json and prints a table.
 // --detail prints the top objects by triangles per view (main and shadow pass split); --shots saves p3shots/perf/<label>-<view>.png.
 import { open, ROOT } from '../zone/harness.mjs';
 import { writeFileSync, mkdirSync } from 'fs';
@@ -13,8 +15,9 @@ const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4
 const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
 const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
 const h = await open(PAGE, 'play=1&hour=11' + (QUERY ? '&' + QUERY : ''), { width: 1280, height: 720 });
-await h.ev(() => {
+await h.ev(async () => {
   const tw = window.__tw; tw.freeze = true; tw.advance(0.5);
+  const { PASS } = await import('/shared.js');   // which pass is drawing: 'main', 'reflect' or 'far' (undefined before the light and water work)
   // Per-object accounting: wrap renderBufferDirect and read the triangle counter around each call.
   const R = tw.renderer, info = R.info.render, orig = R.renderBufferDirect.bind(R);
   window.__perfAcc = null;
@@ -23,7 +26,7 @@ await h.ev(() => {
     if (!acc) return orig(camera, scene, geometry, material, object, group);
     const t0 = info.triangles; const r = orig(camera, scene, geometry, material, object, group);
     const names = []; for (let o = object; o && names.length < 3; o = o.parent) if (o.name) names.push(o.name);
-    const key = (scene ? 'main ' : 'shadow ') + (names.reverse().join('/') || object.type);
+    const key = (scene ? (PASS ? PASS.name : 'main') + ' ' : 'shadow ') + (names.reverse().join('/') || object.type);
     const e = acc[key] || (acc[key] = [0, 0, 0]); e[0]++; e[1] += info.triangles - t0; if (object.isInstancedMesh) e[2] += object.count;
     return r;
   };
@@ -89,14 +92,19 @@ for (const [name, kind, a0] of VIEWS) {
     }
     tw.advance(0.1);
     const R = tw.renderer, S = tw.scene, C = tw.camera, DETAILN = a.detailN || 14;
-    R.render(S, C); window.__perfAcc = {}; R.render(S, C);
+    const pre = (force) => { if (tw.fx && tw.fx.prepass) tw.fx.prepass(force); };   // the mirrored pass and the far shadow layer, as the frame loop draws them before the scene
+    pre(true); R.render(S, C); window.__perfAcc = {}; pre(true); R.render(S, C);
     const acc = window.__perfAcc; window.__perfAcc = null;
     const top = Object.entries(acc).sort((p, q) => (a.byCalls ? q[1][0] - p[1][0] : q[1][1] - p[1][1])).slice(0, DETAILN).map(([k, v]) => `${k}: ${v[0]}c ${Math.round(v[1] / 1000)}k${v[2] ? ` (${v[2]} inst)` : ''}`);
     const pos = [Math.round(P.position.x), Math.round(P.position.y * 10) / 10, Math.round(P.position.z)], mode = P.mode, info = { calls: R.info.render.calls, tris: R.info.render.triangles };
-    let shadowCalls = 0, shadowTris = 0;
-    for (const [k, v] of Object.entries(acc)) if (k.startsWith('shadow')) { shadowCalls += v[0]; shadowTris += v[1]; }
-    // three r160 resets renderer.info AFTER the shadow map pass, so info.render holds the main pass only; add the shadow pass.
-    return { calls: info.calls + shadowCalls, tris: info.tris + shadowTris, mainCalls: info.calls, mainTris: info.tris, shadowCalls, shadowTris, mode, pos, top };
+    let shadowCalls = 0, shadowTris = 0, reflCalls = 0, reflTris = 0, farCalls = 0, farTris = 0;
+    for (const [k, v] of Object.entries(acc)) {
+      if (k.startsWith('shadow')) { shadowCalls += v[0]; shadowTris += v[1]; }
+      else if (k.startsWith('reflect')) { reflCalls += v[0]; reflTris += v[1]; }
+      else if (k.startsWith('far')) { farCalls += v[0]; farTris += v[1]; }
+    }
+    // three r160 resets renderer.info AFTER the shadow map pass, so info.render holds the main pass only; add the shadow pass, the mirrored pass and the far shadow layer.
+    return { calls: info.calls + shadowCalls + reflCalls + farCalls, tris: info.tris + shadowTris + reflTris + farTris, mainCalls: info.calls, mainTris: info.tris, shadowCalls, shadowTris, reflCalls, reflTris, farCalls, farTris, mode, pos, top };
   }, [kind, a]);
   // screenshot of exactly the measured state (the frame loop is frozen), then time step(): median of 3 runs of 20 steps
   if (SHOTS) await h.page.screenshot({ path: `${ROOT}p3shots/perf/${label}-${name}.png` });
@@ -106,7 +114,7 @@ for (const [name, kind, a0] of VIEWS) {
     return runs.sort((p, q) => p - q)[1];
   });
   rows.push({ name, ...r });
-  console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);
+  console.log(`${name.padEnd(16)} ${String(r.tris).padStart(9)} tris ${String(r.calls).padStart(4)} calls (main ${Math.round(r.mainTris / 1000)}k/${r.mainCalls}c, shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, mirror ${Math.round(r.reflTris / 1000)}k/${r.reflCalls}c, far shadow ${Math.round(r.farTris / 1000)}k/${r.farCalls}c)  step ${r.stepMs.toFixed(2)} ms  ${r.mode} ${r.pos}`);
   if (DETAIL) for (const l of r.top) console.log('     ' + l);
 }
 mkdirSync(`${ROOT}tests/perf/out`, { recursive: true });
