@@ -1213,6 +1213,20 @@ export function createAnimator(rig) {
     // going up (Space, or out of breath): upright, one arm reaching for the surface, looking up
     st.asc += (sstep((climb - 0.75) / 0.35) * mb - st.asc) * damp(4, dt);
     if (st.asc > 0.004) { const a = st.asc; P.aLx += wrapPi(-2.95 - P.aLx) * a; P.aLz += (0.1 - P.aLz) * a; P.eL += (-0.08 - P.eL) * a; P.nkX += (-0.95 - P.nkX) * a * 0.6; }
+    // lying on the bottom (S.bed 0..1, S.bedSlope: the seabed's rise along the body, radians): the body follows the slope, the legs
+    // settle with the knees bent and the fins pointing a little up and out, not down into the sand
+    const bed = (S.bed ?? 0) * (1 - mb) * (1 - st.asc);
+    if (bed > 0.004) {
+      const b = sstep(bed);
+      P.pitch -= (S.bedSlope ?? 0) * b;
+      P.lLx += (0.06 - P.lLx) * b; P.lRx += (0.06 - P.lRx) * b; P.lLz += (0.1 - P.lLz) * b; P.lRz += (-0.12 - P.lRz) * b;
+      // shins a little up, the fin a little further: the blade ends about 15 to 20 degrees above the leg (the legs hang from the hip
+      // in the body's frame, fins point along the leg when the foot is at pi/2, and the knee lifts the shin by its angle)
+      P.kL += (0.22 + 0.04 * Math.sin(t * 0.6) - P.kL) * b; P.kR += (0.34 + 0.04 * Math.sin(t * 0.6 + 1.3) - P.kR) * b;
+      P.fL += (PI / 2 + 0.22 - P.kL - P.fL) * b; P.fR += (PI / 2 + 0.26 - P.kR - P.fR) * b;
+      // arms ahead and a little apart, as in a glide, so the hands do not hang down into the sand
+      P.aLx += wrapPi(-3.0 - P.aLx) * b; P.aRx += wrapPi(-3.0 - P.aRx) * b; P.aLz += (0.2 - P.aLz) * b; P.aRz += (-0.2 - P.aRz) * b; P.eL += (-0.1 - P.eL) * b; P.eR += (-0.1 - P.eR) * b;
+    }
     // the duck-dive pike eases out into the swimming pose (st.duckK), it does not let go in one frame
     if (duckIn > 0.001) { st.duckU = duckIn; st.duckK = sstep(duckIn * 2.6); } else st.duckK += (0 - st.duckK) * damp(4.5, dt);
     const duck = st.duckK > 0.001 ? st.duckU : 0;

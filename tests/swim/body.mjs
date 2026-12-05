@@ -75,6 +75,65 @@ await sect('seabed', () => {
   return out;
 });
 
+// ---------- the body against the bottom: lying still on it, hovering over it, swimming along it ----------
+// Every joint (head, chest, hips, hands, knees, ankles, and the fin blade's middle and tips) is measured against the ground under
+// it, not under the root: seabed height within the joint's radius, and the reef colliders (rock heads, wreck decks).
+// Sites: the sand (flat, and a 22 degree slope facing up, down and across it), the biggest coral head, a wreck deck.
+const bedSites = await h.ev(() => {
+  const w = __tw.world, T = __tw, g = (x, z) => w.groundAt(x, z), out = {};
+  const grad = (x, z) => { const e = 1.2; return [(g(x + e, z) - g(x - e, z)) / (2 * e), (g(x, z + e) - g(x, z - e)) / (2 * e)]; };
+  for (let r = 40; r < 700; r += 8) for (let a = 0; a < 6.28; a += 0.07) {
+    const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r), d = g(x, z); if (d > -3.5 || d < -9) continue;
+    const [gx, gz] = grad(x, z), m = Math.hypot(gx, gz);
+    if (!out.flat && m < 0.05 && [[4, 0], [-4, 0], [0, 4], [0, -4]].every(([dx, dz]) => Math.hypot(...grad(x + dx, z + dz)) < 0.07)) out.flat = { x, z };
+    if (!out.slope && m > 0.3 && m < 0.6 && [[3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => Math.hypot(...grad(x + dx, z + dz)) > 0.25)) out.slope = { x, z, yaw: Math.atan2(gx, gz) };
+  }
+  const heads = w.reefAnchors?.heads ?? []; if (heads.length) { const hd = heads.slice().sort((a, b) => b.r - a.r)[0]; out.head = { x: hd.x, z: hd.z }; }
+  const s = T.wrecks.sections.find((q) => q.id === 'home');
+  if (s) {   // the deck: the highest solid under open water, flat for a metre round and clear for two above
+    __twTeleport(s.cx + 25, s.cz, 'dive', s.cy + 5); T.advance(3); T.wrecks.buildNow(s.cx, s.cz, 60); T.advance(1);
+    for (let dx = -14; dx <= 14 && !out.deck; dx++) for (let dz = -14; dz <= 14 && !out.deck; dz++) {
+      const x = s.cx + dx, z = s.cz + dz; let hit = null;
+      for (let y = s.cy + 14; y > s.cy - 14; y -= 0.1) if (T.wrecks.solidAt(x, y, z)) { hit = y; break; }
+      if (hit == null || hit > -1 || hit < g(x, z) + 0.5) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([ex, ez]) => T.wrecks.solidAt(x + ex, hit - 0.05, z + ez) && !T.wrecks.solidAt(x + ex, hit + 0.25, z + ez)) && !T.wrecks.solidAt(x, hit + 2, z)) out.deck = { x, z, top: hit };
+    }
+  }
+  return out;
+});
+console.log('bed sites', JSON.stringify(bedSites));
+// one pose at a site: start `up` m above the ground (the deck's top for the deck), hold `ks` for `secs`, then watch 2 s of every step
+const bedPose = (o) => h.ev((o) => {
+  const { place, keys, step } = SW, T = __tw, P = T.player, ref = (x, z) => (o.top != null ? o.top : T.world.groundAt(x, z));
+  place('dive', o.x, o.z, ref(o.x, o.z) + (o.up ?? 2), o.yaw ?? 0, o.pitch ?? 0.3); step(30);
+  keys(o.keys ?? []); step(Math.round((o.secs ?? 5) * 60));
+  const win = o.moving ? o.secs2 ?? 2 : 2; let lowest = 9, joint = '', torsoLo = 9, torsoHi = -9, finUp = 9, last = null, modes = new Set();
+  for (let i = 0; i < Math.round(win * 60); i++) {
+    T.advance(1 / 60, 1 / 60); modes.add(P.mode); const hy = {}, c = BODY.bed(hy);
+    for (const k in c) if (c[k] < lowest) { lowest = c[k]; joint = k; }
+    torsoLo = Math.min(torsoLo, c.chest, c.pelvis); torsoHi = Math.max(torsoHi, c.chest, c.pelvis); last = c;
+    // fins: the clearance of the lowest point of each blade's end minus that ankle's clearance (negative = the blade is nearer the ground than the foot)
+    finUp = Math.min(finUp, Math.min(c.finTipOL, c.finTipIL) - c.ankleL, Math.min(c.finTipOR, c.finTipIR) - c.ankleR);
+  }
+  keys();
+  const f = (x) => +x.toFixed(3);
+  return { lowest: f(lowest), joint, torsoLo: f(torsoLo), torsoHi: f(torsoHi), modes: [...modes].join(), clip: P.animState.clip, finUp: f(finUp), knees: [f(last.kneeL), f(last.kneeR)] };
+}, o);
+const bedRes = {};
+for (const [site, S] of Object.entries({ flat: bedSites.flat, slope: bedSites.slope, head: bedSites.head, deck: bedSites.deck })) {
+  if (!S) { bedRes[site] = { error: 'no site found' }; continue; }
+  const yaws = site === 'slope' ? { up: S.yaw, down: S.yaw + Math.PI, across: S.yaw + Math.PI / 2 } : { a: 0, b: Math.PI / 2 };
+  for (const [yn, yaw] of Object.entries(yaws)) {
+    const base = { ...S, yaw };
+    for (const [pn, o] of Object.entries({ rest: { keys: ['KeyC'], secs: site === 'flat' || site === 'slope' ? 6 : 14 }, hover: { up: 1.0, secs: 2 }, along: { up: 0.6, keys: ['KeyW'], pitch: 0.6, secs: 1, moving: true, secs2: 2.5 } })) {
+      const name = `${site} ${yn} ${pn}`;
+      try { bedRes[name] = await bedPose({ ...base, ...o }); } catch (e) { bedRes[name] = { error: String(e.message).split('\n')[0] }; }
+      console.log(name.padEnd(20), JSON.stringify(bedRes[name]));
+    }
+  }
+}
+M.bed = bedRes;
+
 // ---------- checks ----------
 if (!process.env.BEFORE_DIR && label !== 'before') {
   let fails = 0;
@@ -93,6 +152,19 @@ if (!process.env.BEFORE_DIR && label !== 'before') {
   const cams = Object.entries(t.error ? {} : t).filter(([, v]) => v && v.cam);
   ok('the lens crosses the waterline once and quickly (under 0.25 s within 15 cm of it)', cams.length > 0 && cams.every(([, v]) => v.cam.crossings <= 1 && v.cam.atWaterline <= 0.25), cams.map(([k, v]) => `${k}: ${v.cam.atWaterline} s x${v.cam.crossings}`).join(', '));
   ok('swimming, the lens stays at least 30 cm above the water, calm and rough', c.camLow.lowestSwim >= 0.3 && r.camLow.lowestSwim >= 0.3, `${c.camLow.lowestSwim} ${r.camLow.lowestSwim}`);
+
+  {
+    const B = M.bed, rows = Object.entries(B);
+    const bad = rows.filter(([, v]) => v.error);
+    ok('bed: every pose could be set up', bad.length === 0 && rows.length >= 20, bad.length ? bad.map(([k, v]) => k + ' ' + v.error).join('; ') : rows.length + ' poses');
+    const worstAll = rows.filter(([, v]) => !v.error).sort((a, b) => a[1].lowest - b[1].lowest)[0];
+    ok('bed: no joint (torso, head, hands, knees, ankles, fin tips) is in the ground in any pose: resting, hovering, swimming along it; on sand, slope, rock head, wreck deck', !!worstAll && worstAll[1].lowest > -0.01, worstAll ? `${worstAll[0]}: ${worstAll[1].lowest} m (${worstAll[1].joint})` : '');
+    const rest = rows.filter(([k, v]) => k.endsWith(' rest') && !v.error);
+    ok('bed: lying still, every joint is clear of the ground by 1 cm or more', rest.every(([, v]) => v.lowest >= 0.01), rest.map(([k, v]) => `${k.replace(' rest', '')} ${v.lowest}`).join(', '));
+    ok('bed: lying still, the body lies on it: torso within 15 cm of the ground, not floating', rest.every(([, v]) => v.torsoHi <= 0.15), rest.map(([k, v]) => `${k.replace(' rest', '')} ${v.torsoLo}..${v.torsoHi}`).join(', '));
+    ok('bed: lying still, the fins point up from the foot, not into the ground (blade tips no nearer the ground than the ankle, within 6 cm) and the knees are off the ground', rest.every(([, v]) => v.finUp >= -0.06 && v.knees.every((kn) => kn > 0.01)), rest.map(([k, v]) => `${k.replace(' rest', '')} fin-ankle ${v.finUp} knees ${v.knees}`).join(', '));
+    ok('bed: still a diver (not standing or surfaced) while resting', rest.every(([, v]) => v.modes === 'dive'), rest.map(([k, v]) => v.modes).join(','));
+  }
   ok('no console errors', h.errors.length === 0, h.errors.length);
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 }

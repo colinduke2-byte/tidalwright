@@ -51,5 +51,41 @@ window.BODY = (() => {
   };
   // the lens against the waterline: seconds spent within 15 cm of it, how often it crosses, and the lowest it gets above the water while swimming
   const cam = (R) => { let near = 0, cross = 0, lo = 9; for (let i = 0; i < R.length; i++) { const h = R[i].camH; if (Math.abs(h) < 0.15) near++; if (i && (h < 0) !== (R[i - 1].camH < 0)) cross++; if (R[i].mode === 'swim') lo = Math.min(lo, h); } return { atWaterline: r(near * H, 2), crossings: cross, lowestSwim: lo > 8 ? null : r(lo, 2) }; };
-  return { JOINTS, snap, rec, stats, trans, mm, cam };
+  // ---- the body against the ground (seabed, coral heads, rock, wreck decks): clearance of every joint ----
+  // A point is (bone, local offset, radius of the flesh or gear around it). Clearance = height above the highest ground within the
+  // radius, or, where the reef colliders (world.reefCollide: wreck hulls and decks, rock, arches) hold something, 35 cm minus how far
+  // a sphere 35 cm bigger is pushed out (the distance to the rock, good to 35 cm). Negative = inside the ground.
+  const BED_REACH = 0.35;
+  let bedPts = null;
+  const findBed = () => {
+    const root = T().player.model, by = {}, hands = [], feet = [], knees = [];
+    root.traverse((o) => { if (o.name === 'mouth' || o.name === 'hat' || o.name === 'chest' || o.name === 'pelvis') by[o.name] = o; if (o.name === 'hand') hands.push(o); if (o.name === 'foot') feet.push(o); if (o.name === 'knee') knees.push(o); });
+    const P = [['crown', by.hat, [0, 0, 0], 0.1], ['mouth', by.mouth, [0, 0, 0], 0.06], ['chest', by.chest, [0, 0, 0], 0.13], ['pelvis', by.pelvis, [0, 0, 0], 0.13]];
+    hands.forEach((b, i) => P.push(['hand' + 'LR'[i], b, [0, -0.05, 0], 0.05]));
+    knees.forEach((b, i) => P.push(['knee' + 'LR'[i], b, [0, 0, 0], 0.08]));
+    feet.forEach((b, i) => { const n = 'LR'[i]; P.push(['ankle' + n, b, [0, 0, 0], 0.07]);
+      // the fin (foot-bone frame: y 0.06 up the shin, z toes-ward): the middle of the blade, the middle and the corners of its end
+      P.push(['finMid' + n, b, [0, 0.06, 0.3], 0.03], ['finTipC' + n, b, [0, 0.06, 0.585], 0.02], ['finTipO' + n, b, [0.15, 0.06, 0.66], 0.02], ['finTipI' + n, b, [-0.15, 0.06, 0.66], 0.02]); });
+    bedPts = P;
+  };
+  const mkv = () => new (T().camera.position.constructor)();
+  let _q = null, _pp = null;
+  const groundClear = (x, y, z, rad) => {
+    const w = T().world; let g = w.groundAt(x, z);
+    for (const [dx, dz] of [[rad, 0], [-rad, 0], [0, rad], [0, -rad]]) g = Math.max(g, w.groundAt(x + dx, z + dz));
+    let c = y - rad - g;
+    if (w.reefCollide) { if (!_q) _q = mkv(); _q.set(x, y, z); if (w.reefCollide(_q, rad + BED_REACH)) c = Math.min(c, BED_REACH - Math.hypot(_q.x - x, _q.y - y, _q.z - z)); }
+    return c;
+  };
+  // clearances of every point; `heights` (optional object) receives each point's world height too
+  const bed = (heights) => {
+    if (!bedPts) findBed(); if (!_pp) _pp = mkv();
+    T().player.model.updateMatrixWorld(true);
+    const out = {};
+    for (const [name, b, off, rad] of bedPts) { _pp.set(off[0], off[1], off[2]); b.localToWorld(_pp); out[name] = groundClear(_pp.x, _pp.y, _pp.z, rad); if (heights) heights[name] = _pp.y; }
+    return out;
+  };
+  // lowest clearance of any point and which, the lowest of the torso (chest, pelvis: how high the body floats), and every point's clearance
+  const bedStats = () => { const c = bed(); let lo = 9, lj = ''; for (const k in c) if (c[k] < lo) { lo = c[k]; lj = k; } return { lowest: r(lo), joint: lj, torso: r(Math.min(c.chest, c.pelvis)), all: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, r(v, 2)])) }; };
+  return { JOINTS, snap, rec, stats, trans, mm, cam, bed, bedStats };
 })();
