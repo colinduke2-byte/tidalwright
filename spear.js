@@ -345,6 +345,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (K.gear.mode === 'gun' && K.bands < 1) { if (press) player.say(K.gear.id === 'pneu' ? 'Still loading the gun.' : 'No band loaded yet.', t); return false; }
       return true;
     },
+    rockEntry,
     pad(h, aimed) { if (K.hiders.length && covered(h)) return -h.radius - 1; return (aimed ? 0.3 : 0.12) + (K.tip === 'paralyser' && h.length < 0.45 ? 0.14 : 0); },
     /** What a shot at this fish along dir would be (for the aim ring). */
     preview(h, dir) { return placement(h, dir, h.x, h.y, h.z); },
@@ -614,6 +615,38 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     const sites = coverHook ? coverHook() : globalThis.__tw && globalThis.__tw.corals && globalThis.__tw.corals.sites;
     if (sites) for (let i = 0; i < sites.length; i++) { const s = sites[i]; if (s.state === 'in' && s.anchors) look(s.anchors.heads); }
     return best;
+  }
+  // Rock stops the shaft: the same heads that hide a fish (and the home reef's 3D colliders) also stop the spear on screen.
+  const _rp = { x: 0, y: 0, z: 0 };
+  /**
+   * The first point where the tip's path a -> b enters rock: a coral head (the sphere covered() uses) or a reef collider
+   * (world.reefCollide). Returns the fraction 0..1 along the path, or -1 for clear water. No allocation.
+   */
+  function rockEntry(ax, ay, az, bx, by, bz) {
+    let best = 2;
+    const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz;
+    const look = (heads) => {
+      if (!heads) return;
+      for (let i = 0; i < heads.length; i++) {
+        const c = heads[i]; if (!(c.r >= 0.7)) continue;
+        const cx = c.x, cy = c.y - c.r * 0.5, cz = c.z, R = c.r * 0.95;
+        if (Math.abs(cx - ax) > R + Math.abs(dx) + 0.1 || Math.abs(cz - az) > R + Math.abs(dz) + 0.1) continue;
+        const fx = ax - cx, fy = ay - cy, fz = az - cz, B = fx * dx + fy * dy + fz * dz, Cc = fx * fx + fy * fy + fz * fz - R * R;
+        if (Cc <= 0) { best = 0; continue; }                 // already inside
+        if (l2 < 1e-12) continue;
+        const disc = B * B - l2 * Cc; if (disc < 0) continue;
+        const u = (-B - Math.sqrt(disc)) / l2; if (u >= 0 && u <= 1 && u < best) best = u;
+      }
+    };
+    look(world.reefAnchors && world.reefAnchors.heads);
+    const sites = coverHook ? coverHook() : globalThis.__tw && globalThis.__tw.corals && globalThis.__tw.corals.sites;
+    if (sites) for (let i = 0; i < sites.length; i++) { const q = sites[i]; if (q.state === 'in' && q.anchors) look(q.anchors.heads); }
+    if (world.reefCollide) for (let k = 1; k <= 4; k++) {   // the reef's arch, ledges and overhangs: probe along the path
+      const u = k / 4; if (u >= best) break;
+      _rp.x = ax + dx * u; _rp.y = ay + dy * u; _rp.z = az + dz * u;
+      if (world.reefCollide(_rp, 0.02)) { best = u; break; }
+    }
+    return best <= 1 ? best : -1;
   }
   function hiderOf(h) { const H = K.hiders; for (let i = 0; i < H.length; i++) if (H[i].pop === h.pop && H[i].index === h.index) return H[i]; return null; }
   /** Called for each nearby fish by herd(). True when the fish is hiding (or ducking), so the plain keep-away push is skipped. */

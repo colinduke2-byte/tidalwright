@@ -837,6 +837,13 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       const inWater = S.pos.y + S.dir.y * TIP < ocean.heightAt(S.pos.x, S.pos.z, t) - 0.05;
       if (inWater && !S.inWater) { S.inWater = true; _w.copy(S.pos).addScaledVector(S.dir, TIP); ring(_w.x, _w.z, t, 0.15, 0.9, 0.6); bubbles(4, _w.x, -0.2, _w.z, 0.2); }
       if (inWater && S.d - S.trail > 0.9) { S.trail = S.d; _w.copy(S.pos).addScaledVector(S.dir, 0.2); bubbles(1, _w.x, _w.y, _w.z, 0.06, 0.5); }   // a thread of bubbles behind the shaft
+      // rock in the way (a coral head, the reef's ledges): the shaft stops at its face, and nothing behind it can be hit
+      let rockU = -1;
+      if (inWater) {
+        _w.copy(S.prev).addScaledVector(S.dir, TIP); _v.copy(S.pos).addScaledVector(S.dir, TIP);
+        rockU = kit.rockEntry(_w.x, _w.y, _w.z, _v.x, _v.y, _v.z);
+        if (rockU >= 0) S.pos.lerpVectors(S.prev, S.pos, Math.max(0, rockU - 0.02));   // the tip sits at the rock
+      }
       if (inWater) {   // hits along this frame's path of the tip
         _w.copy(S.pos).addScaledVector(S.dir, TIP); _v.copy(S.prev).addScaledVector(S.dir, TIP - 0.5);
         const seg = _w.distanceTo(_v);
@@ -862,7 +869,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       }
       if (S.state === 'fly') {
         _w.copy(S.pos).addScaledVector(S.dir, TIP);
-        const stuck = _w.y < world.groundAt(_w.x, _w.z) + 0.03;
+        const stuck = rockU >= 0 || _w.y < world.groundAt(_w.x, _w.z) + 0.03;
         if (stuck || S.d >= S.range - 1e-4 || S.t > 3) {
           S.state = 'stop'; S.t = 0; S.stuck = stuck;
           // a miss: a puff at the point, and every fish nearby darts away
