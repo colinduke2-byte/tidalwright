@@ -5,9 +5,11 @@
 // the run, and the first and last few columns sink into the hillside, so a face starts and ends as a ramp. Rows carry strata:
 // a ledge every few rows instead of a per-row zigzag.
 //   cliffFaces(lines, H, opts) -> generator yielding while it works, returns a Mesh or null (same options as cliffMesh,
-//   plus minRun, gap, taper, ledge)
+//   plus minRun, gap, taper, ledge, apron (how far the foot leans out, m), soft (0..1, how smooth the shading is))
+//   The strata are drawn per pixel by strataMaterial at true heights; softenNormals blends facet normals toward smooth ones.
 import * as THREE from 'three';
-import { Builder, inland, mats, C } from './shore.js';
+import { Builder, inland, C } from './shore.js';
+import { makeToonMaterial } from './shared.js';
 import { N, mix, sm, resample } from './islands/common.js';
 
 const NOPACE = { due: () => false, resume() {} };
@@ -27,10 +29,11 @@ export function* cliffFaces(lines, H, opts = {}) {
     for (let i = 0; i < np; i++) {
       const [x, z] = pts[i]; inland(H, x, z, n, 1.2); nx[i] = n[0]; nz[i] = n[1];
       let tp = 0, dt = 0, last = H(x, z), steepRun = 0;
-      for (let s = 1; s <= (opts.maxRun ?? 30); s += 1) { const h = H(x + n[0] * s, z + n[1] * s); if (h - last < (opts.steep ?? 0.75) && s > 2) break; if (h - last >= 1) steepRun++; tp = h; dt = s; last = h; }
+      for (let s = 1; s <= (opts.maxRun ?? 30); s += 1) { const h = H(x + n[0] * s, z + n[1] * s); if (h - last < (opts.steep ?? 0.75) && s > 2) break; if (h - last >= 1) steepRun += Math.floor(h - last); tp = h; dt = s; last = h; }
       if (opts.maxTop) tp = Math.min(tp, opts.maxTop);
       top[i] = tp; dTop[i] = dt;
-      ok[i] = tp >= minTop && steepRun >= 2 && !(opts.skip && opts.skip(x, z)) ? 1 : 0;
+      ok[i] = tp >= minTop && steepRun >= 2   // steepRun: metres climbed in steps of a metre or more (a wall that rises in one step counts in full)
+        && !(opts.skip && opts.skip(x, z)) ? 1 : 0;
       if (pace.due()) { yield; pace.resume(); }
     }
     // 2. fill short gaps, then find runs (a closed line wraps)
@@ -67,18 +70,20 @@ export function* cliffFaces(lines, H, opts = {}) {
           const f = r / rows, y = mix(-2.5, tp + 0.25, f);
           let s = 0; for (let q = 0; q <= dt; q += 0.5) { if (H(x + n[0] * q, z + n[1] * q) >= y) { s = q; break; } s = q; }
           const strata = (r % 3 === 1 ? ledge : 0) + jag * (0.5 + 0.5 * N(x * 0.05 + r * 0.9 + seed, z * 0.05 - r * 0.7));
-          const out = (0.9 + strata + (r === rows ? -0.6 : 0)) * sm(0, 1, end);
+          // the foot leans out (up to opts.apron metres at the waterline) so the coarser streamed ground, whose triangles bridge from the sea
+          // floor to the cliff top, cannot poke out in front of the face as grey teeth
+          const out = (0.9 + strata + (r === rows ? -0.6 : 0) + (opts.apron ?? 2.5) * (1 - sm(-1, 7, y))) * sm(0, 1, end);
           col.push(new V3(x + n[0] * (s - out), y + 0.2 * N(x * 0.2 + r, z * 0.2), z + n[1] * (s - out)));
         }
         if (prevCol) {
           for (let r = 0; r < rows; r++) {
             const a = prevCol[r], bq = col[r], c = prevCol[r + 1], d = col[r + 1];
-            const t = (a.y + 2.5) / (tp + 2.75), bi = Math.min(bands.length - 1, Math.floor((a.y + 2.5 + 3 * N(a.x * 0.05, a.z * 0.05)) / 4.5) % bands.length);
-            const cc = r === rows - 1 ? lip : a.y < 0.6 ? foot : bands[Math.abs(bi)];
-            const j = 0.9 + 0.16 * N(a.x * 0.7 + r, a.z * 0.7);
-            tc.copy(cc).multiplyScalar(j * (0.92 + 0.12 * t));
+            // colour per vertex, never a tone per quad (that read as a chequerboard): a pale-to-grey wash at large scale, and the grass lip
+            // on the top row. The strata bands and the wet foot are drawn per pixel by the material (strataMaterial), at true heights, so
+            // they run level along the face whatever the mesh rows do.
+            const colAt = r === rows - 1 ? lip : (v) => tc.copy(bands[0]).lerp(bands[1], 0.5 + 0.5 * N(v.x * 0.03, v.z * 0.03)).multiplyScalar(0.96 + 0.06 * N(v.x * 0.07 + 3, v.z * 0.07 + v.y * 0.05));
             const g = new THREE.BufferGeometry().setFromPoints([a, c, bq, bq, c, d]);
-            b.add(g, null, tc.clone(), { jitter: 0.06 }); g.dispose();
+            b.add(g, null, colAt); g.dispose();
           }
         }
         prevCol = col;
@@ -87,6 +92,52 @@ export function* cliffFaces(lines, H, opts = {}) {
     }
   }
   if (!b.tris) return null;
-  const m = new THREE.Mesh(b.geometry(), mats().solid2); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
+  const m = new THREE.Mesh(softenNormals(b.geometry(), opts.soft ?? 0.55), strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
   return m;
+}
+
+/**
+ * Blend a flat-shaded triangle soup's normals toward smooth ones: vertices at the same spot (to 1 cm) share the average of their
+ * faces' normals, and each vertex gets mix(flat, smooth, k). The facets still catch the light a little, but a face of many quads
+ * shades as one surface, not a chequer of light and dark tiles. Returns geo.
+ */
+export function softenNormals(geo, k = 0.7) {
+  const p = geo.attributes.position, nm = geo.attributes.normal, acc = new Map(), key = (i) => `${Math.round(p.getX(i) * 100)},${Math.round(p.getY(i) * 100)},${Math.round(p.getZ(i) * 100)}`;
+  for (let i = 0; i < p.count; i++) { const kk = key(i); let e = acc.get(kk); if (!e) acc.set(kk, (e = [0, 0, 0])); e[0] += nm.getX(i); e[1] += nm.getY(i); e[2] += nm.getZ(i); }
+  const v = new V3();
+  for (let i = 0; i < p.count; i++) {
+    const e = acc.get(key(i)), l = Math.hypot(e[0], e[1], e[2]) || 1;
+    v.set(nm.getX(i) * (1 - k) + e[0] / l * k, nm.getY(i) * (1 - k) + e[1] / l * k, nm.getZ(i) * (1 - k) + e[2] / l * k).normalize();
+    nm.setXYZ(i, v.x, v.y, v.z);
+  }
+  nm.needsUpdate = true;
+  return geo;
+}
+
+/**
+ * The chalk face material: toon, double sided, vertex coloured, with level strata drawn per pixel from the world height: beds about 4.5 m
+ * thick that wander gently along the coast, each its own shade of the band colours, with a thin shadowed ledge line at the top of each bed.
+ * One material for all faces (the band colours are the first caller's).
+ */
+let STRATA = null;
+export function strataMaterial(bands, foot) {
+  if (STRATA) return STRATA;
+  const C2 = (b) => `vec3(${b.r.toFixed(3)}, ${b.g.toFixed(3)}, ${b.b.toFixed(3)})`;
+  const c = bands.slice(0, 4).map(C2);
+  STRATA = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'cliff-strata', onShader: (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float sOff = 1.3 * sin(vTwWorld.x * 0.031 + vTwWorld.z * 0.017) + 0.8 * sin(vTwWorld.z * 0.043 - vTwWorld.x * 0.013);
+        float sQ = (vTwWorld.y + 2.5 + sOff) / 4.5, sK = floor(sQ), sF = fract(sQ);
+        float sH = fract(sin(sK * 12.9898 + 4.1) * 43758.5453);
+        vec3 sB = sH < 0.25 ? ${c[0]} : sH < 0.5 ? ${c[1]} : sH < 0.75 ? ${c[2]} : ${c[3]};
+        float sRock = 1.0 - smoothstep(0.02, 0.12, abs(diffuseColor.g - diffuseColor.r) - 0.06);   // not on the green lip
+        vec3 sCol = diffuseColor.rgb * sB / max(vec3(0.3), ${c[0]}) ;
+        sCol *= 1.0 - 0.16 * smoothstep(0.88, 0.97, sF) * (1.0 - smoothstep(0.97, 1.0, sF));   // the ledge line under each bed's top
+        sCol = mix(${C2(foot)}, sCol, smoothstep(-0.4, 1.1, vTwWorld.y));   // the wet foot, a level line at the tide
+        diffuseColor.rgb = mix(diffuseColor.rgb, sCol, sRock);
+      }`);
+  } });
+  STRATA.customProgramCacheKey = () => 'cliff-strata';
+  return STRATA;
 }

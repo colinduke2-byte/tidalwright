@@ -1,5 +1,5 @@
 // Towns and islands audit screenshots (Phase A). node --import ./tests/zone/on-index.mjs tests/towns/shots.mjs [place,...] [--hours=11,19.2,23] [--hud]
-// Places: gull, home, cays, volcano, mangrove, atoll, kelprock, whalebone (default: all), and on request ember-trail, ember-scar, gull-coves. For each place a few spots (helm approach,
+// Places: gull, home, cays, volcano, mangrove, atoll, kelprock, whalebone (default: all), and on request ember-trail, ember-scar, gull-coves, gull-shingle, gull-arches. For each place a few spots (helm approach,
 // anchorage, walking on the quay or dock, a distance view); each spot is shot at every hour given. Writes p4shots/towns/<place>-<spot>-<hh>.png.
 // Helm and walk spots use the game's own camera; the distance spots place the camera by hand (the focus stays at the boat).
 import { open, ROOT } from '../zone/harness.mjs';
@@ -11,6 +11,7 @@ const HOURS = (args.find((a) => a.startsWith('--hours=')) || '--hours=11,19.2,23
 const RAIN = args.includes('--rain');
 const SPOTS = (args.find((a) => a.startsWith('--spots=')) || '').slice(8).split(',').filter(Boolean);   // only these spot names
 const TAG = (args.find((a) => a.startsWith('--tag=')) || '').slice(6);   // a suffix for before/after sets
+const PICK = (args.find((a) => a.startsWith('--pick=')) || '').slice(7).split(';').filter(Boolean).map((q) => q.split(',').map(Number));   // pixels to name the mesh under (x,y;x,y)
 const h = await open('index.html', 'play=1&hour=11', { width: 1280, height: 720 });
 if (!args.includes('--hud')) await h.page.addStyleTag({ content: 'body > :not(canvas) { visibility: hidden !important; }' });
 await h.ev(() => { const T = window.__tw; T.freeze = true; localStorage.clear(); });
@@ -79,6 +80,29 @@ const spotsFor = (place) => h.ev(async (place) => {
     for (const L of lows) if (pick.length < 3 && pick.every((p) => Math.abs(Math.atan2(Math.sin(p.th - L.th), Math.cos(p.th - L.th))) > 0.5)) pick.push(L);
     pick.forEach((L, k) => { const s = Math.sin(L.th), c = Math.cos(L.th), x = Q.x + s * L.R, z = Q.z + c * L.R, ox = Q.x + s * (L.R + 110) + c * 30, oz = Q.z + c * (L.R + 110) - s * 30;
       out.push([`cove${k}`, 'cam', { bx: Q.x + s * (L.R + 200), bz: Q.z + c * (L.R + 200), cx: ox, cy: 18, cz: oz, tx: x, ty: L.h * 0.5, tz: z }]); });
+  } else if (place === 'gull-arches') {   // Gullhaven's sea arches and cliffs: each arch from 300 m through it and from 300 m off its side; a cliff face at 1000 and 1400 m (near and far versions)
+    const { shape } = await import('/islands/cliffs.js'), Q = I('cliffs'), sh = shape(Q);
+    sh.gull.arches.forEach((A, k) => {
+      for (const sg of [1, -1]) { const x = A.x + A.tx * 300 * sg, z = A.z + A.tz * 300 * sg; if (sh.height(x, z) < -3) { out.push([`arch${k}-300`, 'helm', { x, z, lx: A.x, lz: A.z }]); break; } }
+      out.push([`arch${k}-side`, 'cam', { bx: A.x + A.rx * 320, bz: A.z + A.rz * 320, cx: A.x + A.rx * 300, cy: 12, cz: A.z + A.rz * 300, tx: A.x, ty: 14, tz: A.z }]);
+    });
+    const A = sh.gull.arches[0], th = Math.atan2(A.rx, A.rz) + 0.5, s = Math.sin(th), c = Math.cos(th);
+    let R = 300; while (R < 760 && sh.height(Q.x + s * R, Q.z + c * R) > 0) R += 2;
+    for (const d of [300, 1000, 1400]) out.push([`cliff-${d}`, 'cam', { bx: Q.x + s * (R + d), bz: Q.z + c * (R + d), cx: Q.x + s * (R + d), cy: 12, cz: Q.z + c * (R + d), tx: Q.x + s * R, ty: 15, tz: Q.z + c * R }]);
+  } else if (place === 'gull-shingle') {   // Gullhaven's open shingle beaches (outside the bay): three gentle stretches, walking along the shore and from 7 m up
+    const { shape } = await import('/islands/cliffs.js'), Q = I('cliffs'), sh = shape(Q), H = (x, z) => sh.height(x, z), cand = [];
+    for (let a = 0; a < 360; a += 3) {
+      const th = a * Math.PI / 180, s = Math.sin(th), c = Math.cos(th); let R = 300; while (R < 760 && H(Q.x + s * R, Q.z + c * R) > 0) R += 1;
+      if (sh.geo(Q.x + s * R, Q.z + c * R).bay > 0.2) continue;
+      let r = R; while (r > R - 40 && H(Q.x + s * r, Q.z + c * r) < 1.2) r -= 0.5;
+      if (R - r < 6) continue;   // a steep shore: no beach
+      cand.push({ th, R, r });
+    }
+    cand.sort((p, q) => (q.R - q.r) - (p.R - p.r)); const pick = [];
+    for (const L of cand) if (pick.length < 3 && pick.every((p) => Math.abs(Math.atan2(Math.sin(p.th - L.th), Math.cos(p.th - L.th))) > 0.6)) pick.push(L);
+    pick.forEach((L, k) => { const s = Math.sin(L.th), c = Math.cos(L.th), m = (L.R + L.r) / 2, x = Q.x + s * m, z = Q.z + c * m;
+      out.push([`beach${k}`, 'walk', { x, z, lx: x + c * 20, lz: z - s * 20 }]);
+      out.push([`beach${k}-top`, 'cam', { bx: Q.x + s * (L.R + 150), bz: Q.z + c * (L.R + 150), cx: Q.x + s * (L.R + 14) - c * 10, cy: 7, cz: Q.z + c * (L.R + 14) + s * 10, tx: x + c * 6, ty: 0.5, tz: z - s * 6 }]); });
   } else {
     const a = approach(place, 300), n = approach(place, 90, 0.5);
     out.push(['helm-300m', 'helm', { x: a.x, z: a.z, lx: a.lx, lz: a.lz }]);
@@ -121,6 +145,11 @@ for (const pl of PLACES) {
         await h.page.screenshot({ path: OUT + f, timeout: 240000 });
         const s = await stats();
         console.log('shot', f, `main pass ${s.calls} calls ${Math.round(s.tris / 1000)}k tris`);
+        if (PICK.length) console.log('  pick', JSON.stringify(await h.ev(async (P) => {
+          const T = window.__tw, THREE = await import('three'), rc = new THREE.Raycaster(), out = [];
+          for (const [px, py] of P) { rc.setFromCamera(new THREE.Vector2(px / 640 - 1, 1 - py / 360), T.camera); const hit = rc.intersectObjects(T.scene.children, true).find((q) => q.object.visible && q.object.isMesh);
+            out.push([px, py, hit ? `${hit.object.name || hit.object.type} < ${hit.object.parent?.name || ''}` : null, hit && +hit.distance.toFixed(0)]); }
+          return out; }, PICK)));
       }
     } catch (e) { console.log('FAIL', pl, name, e.message.split('\n')[0]); }
   }

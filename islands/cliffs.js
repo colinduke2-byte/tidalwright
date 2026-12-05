@@ -143,7 +143,7 @@ export function* build(I, ctx) {
   yield 'stacks';
   // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
   const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);
-  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 7, steep: 0.6, ds: 3.2, rows: 9, jag: 0.8, ledge: 0.6, minRun: 5, gap: 3, taper: 4, seed: 5,
+  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 4, steep: 0.6, ds: 3.2, rows: 9, jag: 0.8, ledge: 0.6, minRun: 5, gap: 3, taper: 4, seed: 5,
     skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   if (cliffs) K.group.add(cliffs);
   yield 'cliffs';
@@ -204,5 +204,11 @@ function* farOnly(I) {
   const b = new S.Builder(2);
   for (const k of P.stacks) b.add(new THREE.CylinderGeometry(k.r * 0.8, k.r, k.h + 3, 7), S.mat(k.x, (k.h - 3) / 2, k.z), S.C('#e8e3d6'));
   const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-stacks';
-  return yield* S.farIsland(I, shp, { lines, surfDs: 18, extra: [m, ...gullFar(I, S, shp)] });
+  // the cliff faces as the near version draws them (same contour, bands and ledges), at a quarter of the columns and a third of the rows,
+  // so the white cliffs do not change look when the island swaps to its far version, and the coarse far ground does not show its teeth
+  const { lines: cl } = yield* S.traceLines(H, I, 560, 6, undefined, 0.6);
+  const cf = yield* cliffFaces(cl, H, { minTop: 4, steep: 0.6, ds: 12, rows: 3, jag: 0.5, ledge: 0, minRun: 2, gap: 1, taper: 1, seed: 5,
+    skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
+  const extra = [m, ...gullFar(I, S, shp)]; if (cf) { cf.castShadow = false; cf.name = 'far-cliffs'; extra.push(cf); }
+  return yield* S.farIsland(I, shp, { lines, surfDs: 18, extra });
 }

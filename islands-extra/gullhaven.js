@@ -13,6 +13,7 @@ import { TAU, N, sm, mix, clamp, mulberry, angDiff } from '../islands/common.js'
 import { ISLANDS } from '../atlas.js';
 import { meshSDF, pushOut, noise3, fbm3, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from '../poi-sdf.js';
 import * as PP from '../poi-props.js';
+import { softenNormals } from '../cliff-kit.js';
 import { tideHeight, gameHours, hoursUntilBelow } from '../tides.js';
 import { DAY_SECONDS } from '../state.js';
 
@@ -253,13 +254,14 @@ function archMesh(S, b, A, detail = 1) {
   const rng = mulberry(A.seed * 97 + 1), bands = ['#ece7da', '#d9d2c2', '#f4f0e6', '#c8c0ad'].map((c) => S.C(c)), cap = S.C('#7da858'), streak = S.C('#f8f6ee'), tc = new THREE.Color();
   const R = (u, y) => ({ x: A.x + A.rx * u, z: A.z + A.rz * u, y });   // lateral u along the radial line through the pillars
   const layer = 2.6;
+  const bedCol = (v) => { const q = (v.y + 4) / layer, k = Math.floor(q); return tc.copy(bands[((k % 4) + 4) % 4]).lerp(bands[(((k + 1) % 4) + 4) % 4], sm(0.6, 1, q - k)); };
   for (const side of [-1, 1]) {   // pillars: chalk strata from the sea bed up to the spring and into the span
     const pu = side * (A.W + A.pr), layers = Math.ceil((A.spring + 7) / layer);
     for (let i = 0; i < layers; i++) {
       const y = -4 + i * layer, f = i / layers, r = A.pr * (1.04 - 0.12 * f + 0.08 * N(i * 0.7, A.seed + side));
       const geo = S.blobGeo(detail, 0.16, i * 3.7 + A.seed * 5 + side, -0.9), c = R(pu + (rng() - 0.5) * 0.6, 0);
       b.add(geo, S.mat(c.x, y + 1.3, c.z, 0, rng() * TAU, 0, r, 1.55, r * (0.88 + rng() * 0.16)),
-        (v) => tc.copy(bands[i % 4]).multiplyScalar(0.9 + 0.12 * N(v.x * 0.4, v.y * 0.6)), { jitter: 0.06 });
+        (v) => tc.copy(bands[i % 4]).lerp(bands[(i + 1) % 4], sm(0.3, 1.3, v.y - y)).multiplyScalar(0.93 + 0.08 * N(v.x * 0.15, v.y * 0.2)));   // each bed fades into the next; no per-facet speckle
       geo.dispose();
     }
   }
@@ -273,7 +275,7 @@ function archMesh(S, b, A, detail = 1) {
     const c = R(px + nx * off, 0), y = py + ny * off;
     const geo = S.blobGeo(detail, 0.2, i * 2.3 + A.seed, undefined);
     const thick = A.pr * 0.95;
-    b.add(geo, S.mat(c.x, y, c.z, 0, Math.atan2(A.tx, A.tz), 0, r, r, thick), (v) => (v.y > y + r * 0.62 ? cap : tc.copy(bands[i % 4]).lerp(streak, sm(0.6, 0.9, N(v.x * 0.5, v.z * 0.5 + v.y)) * 0.6)), { jitter: 0.05 });
+    b.add(geo, S.mat(c.x, y, c.z, 0, Math.atan2(A.tx, A.tz), 0, r, r, thick), (v) => (v.y > y + r * 0.62 ? cap : bedCol(v).lerp(streak, sm(0.6, 0.9, N(v.x * 0.2, v.z * 0.2 + v.y * 0.4)) * 0.6)));   // the beds by height, as in the pillars
     geo.dispose();
   }
 }
@@ -284,7 +286,7 @@ export function* gullBuild(K) {
   const S = K.ctx.shore, rng = mulberry(K.I.seed * 71);
   for (const A of plan.arches) {
     const b = new S.Builder(A.seed * 13 + 3); archMesh(S, b, A, 1);
-    const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isx-arch-' + A.id; K.group.add(m);
+    const m = new THREE.Mesh(softenNormals(b.geometry(), 0.75), S.mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isx-arch-' + A.id; K.group.add(m);
     K.landmarks.push({ name: A.name, x: A.x, y: A.spring + A.rise, z: A.z });
     const g = S.birds(K.group, 7, { x: A.x, z: A.z, y: A.spring + A.rise + 10, r: 26, spread: 8 }, rng); K.updaters.push(g);
     yield 'arch';
@@ -298,7 +300,7 @@ export function gullFar(I, S, shp) {
   const plan = shp && shp.gull; if (!plan || !plan.arches.length) return [];
   const b = new S.Builder(5);
   for (const A of plan.arches) archMesh(S, b, A, 0);
-  const m = new THREE.Mesh(b.geometry(), S.mats().solid); m.name = 'far-arches';
+  const m = new THREE.Mesh(softenNormals(b.geometry(), 0.75), S.mats().solid); m.name = 'far-arches';
   return [m];
 }
 
