@@ -12,10 +12,12 @@ const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
 export const hooks = { tower: false };
 /** Where the lighthouse stands (world x, z and the ground height there): on the big middle cay, a little off its crown. */
 export function lighthouseSite(I) { const shp = shape(I), [x, z] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6); return { x, z, y: shp.height(x, z), cottage: { x: x + 8.5, z: z + 2 } }; }
+const ROCK_C = new THREE.Color('#9a9484');   // beachrock: cemented sand, grey-brown
 const drop = profile([[0, -1.15], [10, -3], [40, -9.5], [120, -22], [260, -40]]);
 const CAYS = [ // along the bar (m), across, half-length, half-width, height
-  { u: -250, v: 6, a: 30, b: 17, h: 1.5 }, { u: -128, v: -4, a: 44, b: 24, h: 2.0 }, { u: -2, v: 3, a: 62, b: 33, h: 2.7 },
-  { u: 118, v: -6, a: 38, b: 20, h: 1.8 }, { u: 238, v: 2, a: 26, b: 15, h: 1.4 },
+  { u: -250, v: 6, a: 30, b: 17, h: 1.3, dune: 1.2, spit: -1, rock: -1 }, { u: -128, v: -4, a: 44, b: 24, h: 1.8, dune: 2.0, spit: 0, rock: 1 },
+  { u: -2, v: 3, a: 62, b: 33, h: 2.4, dune: 2.6, spit: 0, rock: 1 }, { u: 118, v: -6, a: 38, b: 20, h: 1.5, dune: 1.6, spit: 0.8, rock: -1 },
+  { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0 },
 ];
 
 export function shape(I) {
@@ -28,15 +30,30 @@ export function shape(I) {
     const L = local(x, z, _l), w = width(L.u), e = Math.abs(L.v) - w;
     let h = e < 0 ? -1.15 + 0.18 * N(x * 0.04, z * 0.04) + 0.06 * Math.sin(L.u * 1.1 + L.v * 0.3) : drop(e) + 0.6 * N(x * 0.03 + 4, z * 0.03) * sm(5, 30, e);
     if (Math.abs(L.v) < 60) for (const c of CAYS) {
-      const du = (L.u - c.u) / c.a; if (du * du > 2.2) continue;
+      const du = (L.u - c.u) / c.a; if (du * du > 6) continue;
       const dv = (L.v - c.v) / c.b, m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + c.u, z * 0.05);
-      if (m > -0.3) { const land = -1.15 + (c.h + 1.15) * Math.pow(sm(-0.1, 0.8, m), 0.8) + 0.25 * fbm(x * 0.08, z * 0.08, 2) * sm(0.3, 0.8, m); if (land > h) h = land; }
+      if (m > -0.3) {
+        let land = -1.15 + (c.h + 1.15) * Math.pow(sm(-0.1, 0.8, m), 0.8) + 0.25 * fbm(x * 0.08, z * 0.08, 2) * sm(0.3, 0.8, m);
+        // dunes along the weather side (+v), hummocky along their length, and a blown-sand apron behind them
+        const dn = Math.exp(-(((dv - 0.42) / 0.24) ** 2)) * sm(0.95, 0.6, Math.abs(du)) * sm(-0.15, 0.35, m);
+        land += dn * c.dune * (0.65 + 0.35 * N(L.u * 0.06 + c.u, 2.3)) + 0.4 * fbm(x * 0.03 + c.u, z * 0.03, 2) * sm(0.2, 0.7, m);
+        // a beachrock ledge at the weather end: a low step the paint turns to rock
+        if (c.rock) { const r = sm(0.55, 0.85, c.rock * du) * sm(-0.25, 0.1, m); land = Math.max(land, mix(land, 0.4 + 0.5 * N(x * 0.2, z * 0.2), r)); }
+        if (land > h) h = land;
+      }
+      // a sand spit trailing off the lee end
+      const su = (L.u - c.u) * c.spit / c.a;
+      if (c.spit && su > 0.6 && su < 2.0) { const sv = (L.v - c.v - 5 * c.spit * (su - 0.6) ** 2) / (c.b * 0.45 * (2.0 - su) / 1.4), q = sv * sv + 0.1 * N(x * 0.06, z * 0.06); if (q < 1) { const sp = -1.15 + 1.7 * sm(1, 0.15, q) * sm(2.0, 1.2, su); if (sp > h) h = sp; } }
     }
     return edgeBlend(h, Math.sqrt(d2), I.r, -44);
   }
   const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
+    if (h > -0.8 && h < 1.6) { const L = local(x, z, _l); for (const c of CAYS) if (c.rock) {   // the beachrock ledge
+      const du = (L.u - c.u) / c.a, dv = (L.v - c.v) / c.b; if (du * du > 2) continue;
+      const r = sm(0.55, 0.85, c.rock * du) * sm(1.6, 0.9, du * du + dv * dv); if (r > 0) out.lerp(ROCK_C, r * sm(-0.35, 0.25, N(x * 0.25 + 4, z * 0.25)) * 0.9);
+    } }
     if (h < -2 && h > -12) { const L = local(x, z, _l); if (Math.abs(L.v) > width(L.u)) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
     return out;
   }
