@@ -670,9 +670,11 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
 
   // boat space <-> world, riding her heave, pitch and roll (as crew.js places a player on deck)
   const toWorld = (x, y, z, out) => out.set(x, y, z).applyEuler(boat.group.rotation).add(boat.group.position);
-  function localOf(p) {   // the player's place on deck in boat space (heading only: near enough to find the hatch)
-    const h = boat.heading, c = Math.cos(h), s = Math.sin(h), dx = p.x - boat.position.x, dz = p.z - boat.position.z;
-    return { x: dx * c - dz * s, z: dx * s + dz * c };
+  const _lq = new THREE.Quaternion(), _lv = new THREE.Vector3();
+  function localOf(p) {   // the player's place on deck in boat space, by the boat's whole transform (heading, heel and pitch, heave)
+    _lv.set(p.x - boat.group.position.x, p.y - boat.group.position.y, p.z - boat.group.position.z);
+    _lv.applyQuaternion(_lq.setFromEuler(boat.group.rotation).invert());
+    return { x: _lv.x, z: _lv.z };
   }
 
   function setCuts(on) {

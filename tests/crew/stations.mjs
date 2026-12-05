@@ -93,6 +93,22 @@ const fishChecks = async () => {
   await stopFish(A); await press(A, 'KeyE'); await adv(1.5);
 };
 if (only === 'fish') { await fishChecks(); console.log('console errors:', errs.length, errs.slice(0, 6)); await browser.close(); process.exit(fails ? 1 : 0); }
+// A heeling boat: the hatch and the sails offer follow the boat's whole transform (cabins.js used the heading only, so on a heel
+// of 25 degrees a player beside the sails station at x 0.5 stood "in the hatch" and E went below).
+const heelChecks = async () => {
+  await ev(B, () => { const st = __tw.boat.debug.st; window.__rollD = Object.getOwnPropertyDescriptor(st, 'roll'); Object.defineProperty(st, 'roll', { get: () => 0.436, set: () => {}, configurable: true }); });
+  const at = async (x, z) => { await ev(B, ([x, z]) => { const m = __tw.crew.debug.my; m.lx = x; m.lz = z; }, [x, z]); await adv(0.5); const o = await S(B); const l = await ev(B, () => __tw.local()); return { prompt: o.prompt, mode: o.mode, localX: +l[0].toFixed(2) }; };
+  await ev(B, () => { __tw.local = () => { __tw.boat.group.updateMatrixWorld(true); const v = __tw.player.position.clone(); __tw.boat.group.worldToLocal(v); return [v.x, v.y, v.z]; }; });
+  const p5 = await at(0.5, -1.05), p65 = await at(0.65, -1.05), pHatch = await at(0.1, -0.85);
+  const rollNow = await ev(B, () => __tw.boat.group.rotation.z);
+  ok('heeled 25 degrees: the boat is really heeled', Math.abs(rollNow) > 0.4, rollNow);
+  ok('heeled: at x 0.5 beside the sails station E offers the sails, not the hatch', /^E trim the mainsail/.test(p5.prompt), p5);
+  ok('heeled: at x 0.65 E offers the sails', /^E trim the mainsail/.test(p65.prompt), p65);
+  ok('heeled: in the companionway E still offers the hatch', p5 && pHatch.prompt === 'E go below', pHatch);
+  await ev(B, () => { Object.defineProperty(__tw.boat.debug.st, 'roll', window.__rollD); });
+  await adv(0.5);
+};
+if (only === 'heel') { await heelChecks(); console.log('console errors:', errs.length, errs.slice(0, 6)); await browser.close(); process.exit(fails ? 1 : 0); }
 // ───────── 1. per-sail sync: the host works every sheet and reef; the guest's picture is recorded each step ─────────
 const rec = [];
 if (only !== 'stations') {   // (argument 'stations' skips this part)
@@ -238,6 +254,8 @@ await press(B, 'KeyE'); await adv(1.5);
   await ev(B, () => { Object.defineProperty(__tw.boat, 'awa', window.__awaD); });
   await press(B, 'KeyE'); await adv(1.5);
 }
+
+await heelChecks();
 
 // ───────── 3. an older client joins: sees the boat and the crew, its seats still work ─────────
 const O = await open('old', true); pages = [A, B, O];
