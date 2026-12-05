@@ -154,7 +154,8 @@ function planTrail(I, base, look) {
   const cross = (i, j) => { const a = g[j * nx + Math.min(nx - 1, i + 1)] - g[j * nx + Math.max(0, i - 1)], b = g[Math.min(nz - 1, j + 1) * nx + i] - g[Math.max(0, j - 1) * nx + i]; return Math.hypot(a, b) / (2 * C); };
   let path = null;
   for (const GR of [0.27, 0.34, 0.45, 0.7]) {
-    const dist = new Float32Array(nx * nz).fill(1e9), prev = new Int32Array(nx * nz).fill(-1), hp = [];
+    // Float64: a Float32 store rounds a cost down, and the 'stale entry' test below then skipped about half of the cells
+    const dist = new Float64Array(nx * nz).fill(1e9), prev = new Int32Array(nx * nz).fill(-1), hp = [];
     const push = (d, k) => { hp.push([d, k]); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break; [hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
     const pop = () => { const t = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (b < hp.length && hp[b][0] < hp[m][0]) m = b; if (m === i) break; [hp[m], hp[i]] = [hp[i], hp[m]]; i = m; } } return t; };
     dist[sj * nx + si] = 0; push(0, sj * nx + si);

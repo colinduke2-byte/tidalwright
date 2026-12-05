@@ -9,6 +9,8 @@ const OUT = ROOT + 'p4shots/towns/'; mkdirSync(OUT, { recursive: true });
 const PLACES = (args.find((a) => !a.startsWith('--')) || 'gull,home,cays,volcano,mangrove,atoll,kelprock,whalebone').split(',');
 const HOURS = (args.find((a) => a.startsWith('--hours=')) || '--hours=11,19.2,23').slice(8).split(',').map(Number);
 const RAIN = args.includes('--rain');
+const SPOTS = (args.find((a) => a.startsWith('--spots=')) || '').slice(8).split(',').filter(Boolean);   // only these spot names
+const TAG = (args.find((a) => a.startsWith('--tag=')) || '').slice(6);   // a suffix for before/after sets
 const h = await open('index.html', 'play=1&hour=11', { width: 1280, height: 720 });
 if (!args.includes('--hud')) await h.page.addStyleTag({ content: 'body > :not(canvas) { visibility: hidden !important; }' });
 await h.ev(() => { const T = window.__tw; T.freeze = true; localStorage.clear(); });
@@ -78,13 +80,14 @@ if (RAIN) await h.ev(() => { window.__tw.weather.force('squall'); window.__tw.ad
 for (const pl of PLACES) {
   const spots = await spotsFor(pl);
   for (const [name, kind, a] of spots) {
+    if (SPOTS.length && !SPOTS.includes(name)) continue;
     try {
       await place(kind, a);
       for (const hr of HOURS) {
         await setHour(hr, kind, a);
         await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await h.page.waitForTimeout(400);
-        const f = `${pl}-${name}-${String(hr).replace('.', '_')}${RAIN ? '-rain' : ''}.png`;
+        const f = `${pl}-${name}-${String(hr).replace('.', '_')}${RAIN ? '-rain' : ''}${TAG ? '-' + TAG : ''}.png`;
         await h.page.screenshot({ path: OUT + f, timeout: 240000 });
         const s = await stats();
         console.log('shot', f, `main pass ${s.calls} calls ${Math.round(s.tris / 1000)}k tris`);

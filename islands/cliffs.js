@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
+import { cliffFaces } from '../cliff-kit.js';
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
 
 const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
@@ -17,7 +18,18 @@ function plan(I) {
     const th = thB + a, c = Math.cos(th), s = Math.sin(th), R = coast(c, s, angDiff(th, thB)) + off;
     return { x: I.x + s * R, z: I.z + c * R, r, h, th };
   });
-  return { thB, coast, stacks, bc: Math.cos(thB), bs: Math.sin(thB) };
+  const bc = Math.cos(thB), bs = Math.sin(thB);
+  return { thB, coast, stacks, bc, bs, Rh: coast(bc, bs, 0) };   // Rh: the bay head's distance from the centre along the axis
+}
+
+// The combe's surface: behind = metres inland of the bay head (negative: out along the inlet), l = metres across the axis,
+// up = the downs' height there as if there were no bay. A floor that rises gently and then climbs to the downs about 300 m
+// in, and sides that rise over about 120 m (a slope of 0.3 to 0.4: room for the town to climb the hill).
+function combe(x, z, behind, l, up) {
+  const b = Math.max(0, behind), al = Math.abs(l + 20 * N(x * 0.006 + 4, z * 0.006 - 2));
+  const floor = 0.9 + 0.04 * b + up * 0.94 * sm(40, 300, b) + 1.4 * N(x * 0.017, z * 0.017) * sm(15, 70, b);
+  const w0 = mix(40, 26, sm(0, 260, b)), w1 = mix(165, 120, sm(0, 260, b));
+  return mix(floor, Math.max(floor, up), Math.pow(sm(w0, w1, al), 1.2));
 }
 
 export function shape(I) {
@@ -28,15 +40,29 @@ export function shape(I) {
     const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
     _g.d = d; _g.dB = dB; _g.cr = P.coast(c, s, dB); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
   }
+  // The land inland of the coast line: t metres in from the waterline; bay and wide are the bay weights (see geo).
+  function land(x, z, t, bay, wide) {
+    const plateau = 26 + 12 * fbm(x * 0.004 + 1, z * 0.004, 3) + 16 * sm(20, 300, t) + 3 * N(x * 0.02, z * 0.02);
+    const cliff = plateau * Math.pow(sm(0, 9, t), 0.55);
+    const vale = 0.03 * t + plateau * sm(40, 320, t + 120 * (1 - wide)) * 0.95;   // shingle beach, then a broad valley up to the downs
+    return mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, wide) * sm(0, 25, t)));
+  }
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
     const g = geo(x, z), s = g.d - g.cr, bay = sm(0.2, 0.75, g.bay);
     let h;
     if (s < 0) {
-      const t = -s, plateau = 26 + 12 * fbm(x * 0.004 + 1, z * 0.004, 3) + 16 * sm(20, 300, t) + 3 * N(x * 0.02, z * 0.02);
-      const cliff = plateau * Math.pow(sm(0, 9, t), 0.55);
-      const vale = 0.03 * t + plateau * sm(40, 320, t + 120 * (1 - g.wide)) * 0.95;   // shingle beach, then a broad valley up to the downs
-      h = mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, g.wide) * sm(0, 25, t)));
+      h = land(x, z, -s, bay, g.wide);
+      // The combe: the bay head opens into a broad valley that climbs to the downs, laid out in metres along and across the bay
+      // axis and cut into the land with a smooth minimum (the old blend was by angle from the island centre, so the valley
+      // pinched into a slot canyon behind the town, and the inlet's banks stood like walls round the beach).
+      const a = dx * P.bs + dz * P.bc, l = dx * P.bc - dz * P.bs, behind = P.Rh - a, al = Math.abs(l);
+      if (behind > -110 && al < 330) {
+        const up = 26 + 12 * fbm(x * 0.004 + 1, z * 0.004, 3) + 16 * sm(20, 300, 430 - g.d) + 3 * N(x * 0.02, z * 0.02);
+        if (behind > 0) h = mix(h, up, sm(0, 50, behind) * sm(300, 200, al));   // inland of the head the combe alone shapes the ground
+        const c = combe(x, z, behind, l, up), k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
+        h = mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
+      }
     } else {
       h = mix(cliffSea(s) + 0.8 * N(x * 0.04, z * 0.04) * sm(3, 20, s), baySea(s), bay);
       h = waterline(h, s, mix(4, 12, bay), mix(0.12, 0.06, bay));   // no lip at the waterline: the beach runs on under the water
@@ -105,8 +131,8 @@ export function* build(I, ctx) {
   yield 'stacks';
   // cliff faces along the steep coast (not in the bay), from a contour just above the waterline
   const { lines: cl } = yield* S.traceLines(H, I, 560, 3, K.pace, 0.6);
-  const cliffs = yield* S.cliffMesh(cl, H, { pace: K.pace, minTop: 7, steep: 0.6, ds: 3.2, rows: 8, jag: 1.6, seed: 5,
-    skip: (x, z) => shp.geo(x, z).bay > 0.35 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
+  const cliffs = yield* cliffFaces(cl, H, { pace: K.pace, minTop: 7, steep: 0.6, ds: 3.2, rows: 9, jag: 0.8, ledge: 0.6, minRun: 5, gap: 3, taper: 4, seed: 5,
+    skip: (x, z) => shp.geo(x, z).bay > 0.8 || P.stacks.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 6) });
   if (cliffs) K.group.add(cliffs);
   yield 'cliffs';
   const inBay = (x, z) => shp.geo(x, z).bay > 0.3;
