@@ -81,7 +81,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     g.translate(0, 0, -0.011); g.rotateX(Math.PI / 2);   // the board lies in x-z (flat, feathered), its length along -z from the neck
     return g;
   })();
-  const mkI = (g, m, n) => { const im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.castShadow = true; im.count = 0; boat.group.add(im); return im; };
+  const mkI = (g, m, n) => { const im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.castShadow = true; im.count = 0; im.visible = false; boat.group.add(im); return im; };   // hidden while empty: an empty instanced mesh still costs a draw call
   const shaftI = mkI(shaftG, wood, MAXO), gripI = mkI(gripG, blade, MAXO), bladeI = mkI(bladeG, blade, MAXO);
   // thole pins: a pair on the rail at each oarlock that is in use (the open boats have their own rowlocks)
   const pinI = mkI(new THREE.CylinderGeometry(0.018, 0.022, 0.17, 6).translate(0, 0.085, 0), wood, MAXO * 2); pinI.castShadow = false;
@@ -105,7 +105,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       }`,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
   });
-  const pudI = new THREE.InstancedMesh(pudG, pudM, PUD); pudI.frustumCulled = false; pudI.count = 0; pudI.renderOrder = 3;
+  const pudI = new THREE.InstancedMesh(pudG, pudM, PUD); pudI.frustumCulled = false; pudI.count = 0; pudI.visible = false; pudI.renderOrder = 3;
   if (scene) scene.add(pudI);
   const mk = () => Array.from({ length: MAXO }, () => new THREE.Vector3());
   const locks = mk(), handles = mk(), tips = mk();
@@ -238,7 +238,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     // A small open boat's oars stay aboard, lying on her seats, when shipped; a decked boat's sweeps are struck below.
     const RG = boat.rowGeom || null;   // a small boat's own rowlocks and oars (shipyard.js): { x, y, z, len, stow }
     for (let i = 0; i < MAXO; i++) { oars[i].visible = i < nO && (k > 0.001 || !!(RG && RG.stow)); oars[i].out = i < nO && k > 0.001; }
-    if (!oars[0].visible) { for (const im of [shaftI, gripI, bladeI, pinI]) im.count = 0; updatePuddles(t); return; }
+    if (!oars[0].visible) { for (const im of [shaftI, gripI, bladeI, pinI]) { im.count = 0; im.visible = false; } updatePuddles(t); return; }
     for (let i = 0; i < nO; i++) { const u = oars[i].userData; if (u.tier !== tier) fitOar(oars[i], P, tier); }
     if (pup) { guestPh = (guestPh + dt / P.period * clamp(Math.abs(boat.speed) / 1.2, 0, 1)) % 1; }
     const ph = pup ? guestPh : S.ph;
@@ -351,8 +351,8 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       mI.compose(handles[i], q4, sc.set(1, 1, 1)); mR.makeTranslation(0, 0, Lo).multiply(m4.makeRotationZ((o.feather || 0) * Math.PI / 2)).multiply(m4.makeScale(U.bw, 1, bl / 0.62));
       bladeI.setMatrixAt(i, mI.multiply(mR));
     }
-    for (const im of [shaftI, gripI, bladeI]) { im.count = nO; im.instanceMatrix.needsUpdate = true; }
-    pinI.count = pinN; pinI.instanceMatrix.needsUpdate = true;
+    for (const im of [shaftI, gripI, bladeI]) { im.count = nO; im.visible = true; im.instanceMatrix.needsUpdate = true; }
+    pinI.count = pinN; pinI.visible = pinN > 0; pinI.instanceMatrix.needsUpdate = true;
     updatePuddles(t);
     boat.group.updateWorldMatrix(true, false);
     if (atHelm && !pup && k > 0.001) {
@@ -370,7 +370,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       mI.makeRotationY(P2.s * age * 2.5).premultiply(m4.makeTranslation(P2.x, y, P2.z)).multiply(mR.makeScale(r, 1, r));
       pudI.setMatrixAt(pn, mI); pudAge.setXY(pn, age, P2.s); pn++;
     }
-    pudI.count = pn; pudI.instanceMatrix.needsUpdate = true; pudAge.needsUpdate = true;
+    pudI.count = pn; pudI.visible = pn > 0; pudI.instanceMatrix.needsUpdate = true; pudAge.needsUpdate = true;
   }
   // one oar's size for this hull: the loom thickens and the blade grows with the length (a 7.8 m sweep's loom is about 8 cm through)
   function fitOar(o, P, tier) {
