@@ -16,6 +16,7 @@ import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
+import { strataMaterial, softenNormals } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
 export const night = () => SHARED.night.value;
@@ -668,12 +669,11 @@ export function* cliffMesh(lines, H, opts = {}) {
       if (prevCol) {
         for (let r = 0; r < rows; r++) {
           const a = prevCol[r], bq = col[r], c = prevCol[r + 1], d = col[r + 1];
-          const t = (a.y + 2.5) / (top + 2.75), bi = Math.min(bands.length - 1, Math.floor((a.y + 2.5 + 3 * N(a.x * 0.05, a.z * 0.05)) / 4.5) % bands.length);
-          const cc = r === rows - 1 ? lip : a.y < 0.6 ? foot : bands[Math.abs(bi)];
-          const j = 0.9 + 0.16 * N(a.x * 0.7 + r, a.z * 0.7);
-          tc.copy(cc).multiplyScalar(j * (0.92 + 0.12 * t));
+          // colour per vertex, not a tone per quad (that read as a chequerboard): a large-scale wash and the lip on the top row; the strata
+          // and the wet foot are drawn per pixel at true heights by cliff-kit.js strataMaterial, as on Gullhaven
+          const colAt = r === rows - 1 ? lip : (v) => tc.copy(bands[0]).lerp(bands[1], 0.5 + 0.5 * N(v.x * 0.03, v.z * 0.03)).multiplyScalar(0.96 + 0.06 * N(v.x * 0.07 + 3, v.z * 0.07 + v.y * 0.05));
           const g = new THREE.BufferGeometry().setFromPoints([a, c, bq, bq, c, d]);
-          b.add(g, null, tc.clone(), { jitter: 0.06 }); g.dispose();
+          b.add(g, null, colAt); g.dispose();
         }
       }
       prevCol = col;
@@ -681,8 +681,8 @@ export function* cliffMesh(lines, H, opts = {}) {
     }
   }
   if (!b.tris) return null;
-  const g = b.geometry(); fixWinding(g);
-  const m = new THREE.Mesh(g, mats().solid2); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
+  const g = softenNormals(b.geometry(), opts.soft ?? 0.55); fixWinding(g);
+  const m = new THREE.Mesh(g, strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
   return m;
 }
 function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
