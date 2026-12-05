@@ -211,18 +211,22 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
   // ---------------- settings rows (added to the settings panel when it exists; no change to settings.js) ----------------
   let rowsDone = false, rowsT = 0, sensEl = null, sensVal = null, invEl = null;
-  function syncRows() { if (!sensEl) return; sensEl.value = String(Math.round(opts.sens * 100)); sensVal.textContent = Math.round(opts.sens * 100) + '%'; invEl.checked = opts.invertY; }
+  // The knob runs on a log scale from 20% to 300%, so 100% sits where it looks like the middle, not at 30%.
+  const SENS_MIN = 0.2, SENS_MAX = 3, SENS_STEPS = 1000;
+  const sensToKnob = (s) => Math.round(SENS_STEPS * Math.log(clamp(s, SENS_MIN, SENS_MAX) / SENS_MIN) / Math.log(SENS_MAX / SENS_MIN));
+  const knobToSens = (k) => { const v = SENS_MIN * Math.pow(SENS_MAX / SENS_MIN, clamp(Number(k) / SENS_STEPS, 0, 1)); return Math.abs(v - 1) < 0.02 ? 1 : v; };
+  function syncRows() { if (!sensEl) return; sensEl.value = String(sensToKnob(opts.sens)); sensVal.textContent = Math.round(opts.sens * 100) + '%'; invEl.checked = opts.invertY; }
   function addRows() {
     const panel = document.getElementById('twgPanel');
     if (!panel) return;
     rowsDone = true;
     const a = document.createElement('div'); a.className = 'twg-row';
-    a.innerHTML = '<label for="twcSens">Mouse look sensitivity</label><span class="twg-val" id="twcSensVal"></span><input class="twg-full" id="twcSens" type="range" min="20" max="300" step="5">';
+    a.innerHTML = '<label for="twcSens">Mouse look sensitivity</label><span class="twg-val" id="twcSensVal"></span><input class="twg-full" id="twcSens" type="range" min="0" max="1000" step="1">';
     const b = document.createElement('div'); b.className = 'twg-row';
     b.innerHTML = '<label for="twcInv">Invert up and down</label><input id="twcInv" type="checkbox">';
     panel.append(a, b);
     sensEl = a.querySelector('#twcSens'); sensVal = a.querySelector('#twcSensVal'); invEl = b.querySelector('#twcInv');
-    sensEl.addEventListener('input', () => { opts.sens = clamp(Number(sensEl.value) / 100, 0.2, 3); saveOpts(); syncRows(); });
+    sensEl.addEventListener('input', () => { opts.sens = clamp(knobToSens(sensEl.value), 0.2, 3); saveOpts(); syncRows(); });
     invEl.addEventListener('change', () => { opts.invertY = invEl.checked; saveOpts(); invEl.blur(); });
     syncRows();
   }

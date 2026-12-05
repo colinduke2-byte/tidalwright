@@ -31,7 +31,7 @@ if (on('look')) {
   // settings rows in the panel
   const rows = await ev(p, () => { __tw.settings?.setOpen?.(true); return { sens: !!document.getElementById('twcSens'), inv: !!document.getElementById('twcInv'), val: document.getElementById('twcSensVal')?.textContent }; });
   console.log('settings rows present', J(rows));
-  await ev(p, () => { const s = document.getElementById('twcSens'); s.value = '150'; s.dispatchEvent(new Event('input', { bubbles: true })); });
+  await ev(p, () => { const s = document.getElementById('twcSens'); s.value = '744'; s.dispatchEvent(new Event('input', { bubbles: true })); });
   console.log('after slider -> 150%: cam.sensitivity', await ev(p, () => __tw.cam.sensitivity), 'saved', await ev(p, () => localStorage.getItem('tidewright.look.v1')));
   await shot(p, 'settings-rows');
   await ev(p, () => { __tw.cam.sensitivity = 1; });
