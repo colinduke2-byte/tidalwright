@@ -126,6 +126,7 @@ import * as shoreKit from './shore.js';
 import * as terrainNS from './terrain.js';
 import { installRuinsGround, createRuins } from './ruins.js';            // M: sunken ruins and their story
 import { withLandmarks, createLandmarks } from './landmarks.js';        // J: sea landmarks
+import { createAvoid } from './avoid.js';                              // animals steer round each other, boats and the sea floor
 import { createPelagic } from './pelagic.js';                           // J: open-water life
 import { createDanger } from './danger.js';                             // B: health and black-out
 import { createSharks } from './sharks.js';                             // B
@@ -304,6 +305,7 @@ const bluewater = createBlueWater({ scene, camera, player, world, ocean, state, 
 landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat });   // J
 pelagic = createPelagic({ scene, world, ocean, camera, player, boat, state, landmarks, birds: false });   // J (the seabirds are S's)
 birds.setSources({ schools, pelagic });
+const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
@@ -511,6 +513,7 @@ function step(dt) {
     pelagic.update(dt, clock.t, focus, 'helm');
     islandLife.update(dt, clock.t, focus, player.mode);
     birds.update(dt, clock.t, focus, player.mode);
+    avoid.update(dt, clock.t);
     remote.update(dt);
     return;
   }
@@ -592,6 +595,7 @@ function step(dt) {
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);
   birds.update(dt, t, focus, player.mode);   // after schools and pelagic: birds work the bait balls
+  avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -678,7 +682,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   cam.reset(yaw, pitch); cam.settle();
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
-  danger, sharks, schools, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
+  danger, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
   town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, fx, post,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
