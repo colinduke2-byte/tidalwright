@@ -632,8 +632,12 @@ function makeDolphins(K, c, forced) {
         // where it wants to be
         let tx, tz, ty;
         if (leaving) { const a = d.ang + (i % 2 ? 1.2 : -1.2); tx = d.x + Math.sin(h + (i % 2 ? 1 : -1) * 1.1) * 30; tz = d.z + Math.cos(h + (i % 2 ? 1 : -1) * 1.1) * 30; ty = -6 - a * 0; }
-        else if (still) { d.ang += dt * 0.35; const r = 7 + (i % 3) * 1.5; tx = B.position.x + Math.sin(d.ang) * r; tz = B.position.z + Math.cos(d.ang) * r; ty = -d.depth - 0.4; }
-        else { tx = B.position.x + bfx * d.ahead + bfz * d.lat; tz = B.position.z + bfz * d.ahead - bfx * d.lat; ty = -d.depth + 0.25 * Math.sin(t * 1.3 + d.ph); }
+        else if (still) { d.ang += dt * 0.35; const r = 7 + (i % 3) * 1.5 + Math.max(0, (B.hullBow ?? 3.5) - 3.5) * 1.3; tx = B.position.x + Math.sin(d.ang) * r; tz = B.position.z + Math.cos(d.ang) * r; ty = -d.depth - 0.4; }
+        else { const ah = d.ahead + Math.max(0, (B.hullBow ?? 3.5) - 3.5) * 1.1 + ((B.hullBow ?? 3.5) > 3.6 ? 1.3 : 0);   // a longer hull (shipyard.js hullBow): ride beyond her stem, not inside it
+          tx = B.position.x + bfx * ah + bfz * d.lat; tz = B.position.z + bfz * ah - bfx * d.lat;
+          // not yet abreast of her stem: swim up her side, never through her (the hull is in the way of a straight line to the bow)
+          const rz = (d.x - B.position.x) * bfx + (d.z - B.position.z) * bfz, rx = (d.x - B.position.x) * bfz - (d.z - B.position.z) * bfx, hb = (B.hullBow ?? 3.5) + 0.5, wide = 3 + Math.max(0, hb - 4) * 0.12;
+          if (rz < ah - 1 && Math.abs(rx) < wide + 3 && rz > -hb - 10) { const sd = rx >= 0 ? 1 : -1; tx = B.position.x + bfx * (rz + 7) + bfz * sd * (wide + 2.5); tz = B.position.z + bfz * (rz + 7) - bfx * sd * (wide + 2.5); } ty = -d.depth + 0.25 * Math.sin(t * 1.3 + d.ph); }
         if (!d.leap && !leaving && d.breath < 0.9) ty = -0.05;   // comes up to breathe: the back breaks the surface
         if (d.leap) {
           const L = d.leap; L.t += dt;
@@ -686,7 +690,7 @@ function makeMantas(K, c, forced) {
   const sp = specOf('manta'); if (!sp) return null;
   const F = c, inW = c.inWater;
   // Feeding spot: ahead of the view, 14 m off for a diver, 18 m off the boat.
-  const d0 = inW ? 13 : 16;
+  const d0 = (inW ? 13 : 16) + (inW ? 0 : Math.max(0, (K.boat?.hullBow ?? 3.5) - 3.5) * 1.4);   // off a longer hull (shipyard.js hullBow): beyond her stem, not over her deck
   let cx = F.x + c.fx * d0, cz = F.z + c.fz * d0;
   if (K.ground(cx, cz) > -6 && !forced) { cx = F.x; cz = F.z; if (K.ground(cx, cz) > -6) return null; }
   const g = K.ground(cx, cz), cy = clamp(Math.min(-3.6, (inW ? c.py : -3.6)), g + 3.2, -3.2);

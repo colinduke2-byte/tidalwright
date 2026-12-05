@@ -37,7 +37,8 @@ window.__avm = (() => {
         if (Math.abs(cx - cp.x) > maxD || Math.abs(cz - cp.z) > maxD) continue;
         const L = 2 * b.hz * sz, r = Math.max(b.hy * sy, 0.3 * b.hx * sx, 0.03), half = Math.max(b.hz * sz - r, 0);
         const ax = e[o + 8] / sz, ay = e[o + 9] / sz, az = e[o + 10] / sz;
-        if (L < 0.7 && (Math.abs(cx - cp.x) > 70 || Math.abs(cz - cp.z) > 70)) continue;   // small fish are steered within 70 m of the camera (avoid.js FISH_R); beyond that they are a pixel or two
+        const dd = Math.max(Math.abs(cx - cp.x), Math.abs(cz - cp.z));   // avoid.js steers smaller animals only near the camera (FISH_R 50, MID_R 60, BIGC_R 120); beyond that they are a few pixels, and are not judged
+        if ((L < 0.7 && dd > 50) || (L >= 0.7 && L < 1.4 && dd > 60) || (L >= 1.4 && L < 3 && dd > 120)) continue;
         out.push({ name: m.name.replace(/^(encounter|shark|schools|reeflife|critter|pelagic)-/, '$1:'), i, cls: classOf(L), L, r, ax: cx - ax * half, ay: cy - ay * half, az: cz - az * half, bx: cx + ax * half, by: cy + ay * half, bz: cz + az * half, cx, cy, cz });
       }
     }
@@ -65,12 +66,14 @@ window.__avm = (() => {
   function boatHull() {
     const b = T.boat, tier = T.yard?.shown?.tier | 0, Ti = TIERS ? TIERS[tier] : { beam: 2.3, draught: 1.65, bow: 3.6, stern: 3.3 };
     const h = b.heading, fx = Math.sin(h), fz = Math.cos(h);
-    return { x: b.position.x, z: b.position.z, fx, fz, hb: Ti.beam / 2, dr: Ti.draught, bow: Ti.bow, stern: Ti.stern, top: 1.0 };
+    const hs = b.hullShape;   // shipyard.js: the planform of her hull (an ellipse)
+    if (hs) return { x: b.position.x, z: b.position.z, fx, fz, hb: hs.b, dr: Ti.draught, bow: hs.c + hs.a, stern: hs.a - hs.c, top: 1.0, pw: 2 };
+    return { x: b.position.x, z: b.position.z, fx, fz, hb: Ti.beam / 2, dr: Ti.draught, bow: Ti.bow, stern: Ti.stern, top: 1.0, pw: 4 };
   }
   // distance from point to hull box (negative inside), in the boat frame
   function hullDist(H, x, y, z) {
     const dx = x - H.x, dz = z - H.z, lz = dx * H.fx + dz * H.fz, lx = dx * H.fz - dz * H.fx;
-    const hl = (H.bow + H.stern) / 2, uu = Math.abs((lz - (H.bow - H.stern) / 2) / hl), hbz = uu >= 1 ? 0.15 : H.hb * Math.sqrt(Math.max(1 - uu * uu * uu * uu, 0.02)), ex = Math.abs(lx) - hbz, ez = Math.max(-H.stern - lz, lz - H.bow), ey = Math.max(-H.dr - y, y - H.top);
+    const hl = (H.bow + H.stern) / 2, uu = Math.abs((lz - (H.bow - H.stern) / 2) / hl), hbz = uu >= 1 ? 0.15 : H.hb * Math.sqrt(Math.max(1 - (H.pw === 2 ? uu * uu : uu * uu * uu * uu), 0.02)), ex = Math.abs(lx) - hbz, ez = Math.max(-H.stern - lz, lz - H.bow), ey = Math.max(-H.dr - y, y - H.top);
     const ox = Math.max(ex, 0), oy = Math.max(ey, 0), oz = Math.max(ez, 0);
     const out = Math.hypot(ox, oy, oz); return out > 0 ? out : Math.max(ex, ey, ez);
   }

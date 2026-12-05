@@ -557,6 +557,9 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     if (life?.scare) life.scare(s.x, s.y, s.z, 5, 3);
   }
 
+  // avoid.js: how far shark s is drawn from where its script has it (index.html passes avoid.offsetOf)
+  let drawnOff = null; const _so = [0, 0, 0], _no = [0, 0, 0];
+  const drawnShift = (s) => (drawnOff && s.dmesh && drawnOff(s.dmesh, s.dslot, _so) ? _so : _no);
   const PT = { x: 0, z: 0 };
   function updateShark(s, dt, t, P) {
     const K = s.K;
@@ -790,19 +793,20 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
           const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
           let best = null, bd = 1e9;
           for (const s of list) {
-            const reach = JAB_REACH + s.K.L * 0.3; if (s.dist > reach) continue;
-            const ux = (s.x - P.x) / (s.dist || 1), uy = (s.y - P.y) / (s.dist || 1), uz = (s.z - P.z) / (s.dist || 1);
+            const o = drawnShift(s), sx = s.x + o[0], sy = s.y + o[1], sz = s.z + o[2], sd = Math.hypot(sx - P.x, sy - P.y, sz - P.z);
+            const reach = JAB_REACH + s.K.L * 0.3; if (sd > reach) continue;
+            const ux = (sx - P.x) / (sd || 1), uy = (sy - P.y) / (sd || 1), uz = (sz - P.z) / (sd || 1);
             const inCone = ux * _fwd.x + uy * _fwd.y + uz * _fwd.z > JAB_CONE || ux * fx + uz * fz > JAB_CONE;
-            if (inCone && s.dist < bd) { best = s; bd = s.dist; }
+            if (inCone && sd < bd) { best = s; bd = sd; }
           }
-          if (best) { onJab(best); player.spearApi?.jabHit(best.x, best.y, best.z); }
+          if (best) { const o = drawnShift(best); onJab(best); player.spearApi?.jabHit(best.x + o[0], best.y + o[1], best.z + o[2]); }
         }
         if (S.state === 'fly') {
           if (!G.throwHit) {
             const tx = S.pos.x + S.dir.x * TIP, ty = S.pos.y + S.dir.y * TIP, tz = S.pos.z + S.dir.z * TIP;
             for (const s of list) {
               // distance from the spear point to the shark's spine (a segment of 0.8 L)
-              const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), rx = tx - s.x, ry = ty - s.y, rz = tz - s.z;
+              const o = drawnShift(s), hx = Math.sin(s.yaw), hz = Math.cos(s.yaw), rx = tx - s.x - o[0], ry = ty - s.y - o[1], rz = tz - s.z - o[2];
               const al = clamp(rx * hx + rz * hz, -0.4 * s.K.L, 0.4 * s.K.L);
               if (Math.hypot(rx - hx * al, ry, rz - hz * al) < 0.5 + s.K.L * 0.09 * s.K.shape.girth) {
                 G.throwHit = true; S.state = 'stop'; S.t = 0; S.stuck = false; onJab(s); break;
@@ -871,7 +875,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       followPose(s.draw ?? (s.draw = {}), dt, s.yaw, s.pitch, s.roll + s.flinch * 0.5 * s.dir, POSE[s.K.L > 5 ? 'bigshark' : 'shark']);
       _e.set(-s.draw.dPitch, s.draw.dYaw, s.draw.dRoll);
       _m.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e), _s.setScalar(data ? s.scale * s.K.L / mesh.userData.len : s.scale));
-      mesh.setMatrixAt(k, _m);
+      mesh.setMatrixAt(k, _m); s.dmesh = mesh; s.dslot = k;   // (avoid.js moves the drawn animal: jabs and thrown spears meet it where it is drawn)
       if (data) {
         const A = mesh.geometry.attributes.aSwim.array, B = mesh.geometry.attributes.aShk.array;
         A[k * 2] = s.phase; A[k * 2 + 1] = s.amp; B[k * 2] = s.arch; B[k * 2 + 1] = s.pec;
@@ -895,6 +899,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   if (state?.on) state.on('load', () => clear());
 
   return {
+    setDrawnOffset(fn) { drawnOff = fn; },
     update, list, counts, want, KINDS, sound: snd, blood: blood.pts,
     /** Scent in the water at (x, z), strength k 0..1 (chum from tackle.js): it draws sharks like blood does. */
     scent(x, z, k) { if (k > G.blood) { G.blood = Math.min(1, 0.6 * k); G.bx = x; G.by = -1; G.bz = z; } },
