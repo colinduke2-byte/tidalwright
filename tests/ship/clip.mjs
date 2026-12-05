@@ -187,7 +187,8 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
       const parts = {};
       for (const c of root.children) {
         if (c === model.boomPivot || model.extra?.booms?.some((bb) => bb.pivot === c) || c === model.hidden) continue;
-        if (c === model.captain) { c.traverse((o) => { if (o.isMesh && o.visible) (parts.captain ||= []).push(...trisOf(o)); }); continue; }
+        // the sailor sits up to windward on either tack (ocean.js capX, at most model.capMax off the middle): all three seats
+        if (c === model.captain) { const x0 = c.position.x, cm = model.capMax ?? 0.38; for (const cx of [-cm, 0, cm]) { c.position.x = cx; c.updateMatrixWorld(true); c.traverse((o) => { if (o.isMesh && o.visible) (parts.captain ||= []).push(...trisOf(o)); }); } c.position.x = x0; c.updateMatrixWorld(true); continue; }
         if (c === model.tiller) { c.traverse((o) => { if (o.isMesh) (parts.tiller ||= []).push(...trisOf(o)); }); continue; }
         if (!c.isMesh || !c.visible && c !== model.detail) continue;
         if (c.geometry.type === 'PlaneGeometry') { (parts.plate ||= []).push(...trisOf(c)); continue; }
