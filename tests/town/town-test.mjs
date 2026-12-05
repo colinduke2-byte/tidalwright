@@ -2,7 +2,7 @@
 // Checks: the town builds near Gullhaven (quay walkable and solid for the boat, folk out), the job boards (3 to 6 jobs,
 // solvable, accept / deliver / abandon / save and reload), rumours resolve to real places, the telescope spots and marks.
 import { open } from '../zone/harness.mjs';
-const SHOTS = '/home/user/tidalwright/p4shots/town/';
+const SHOTS = 'p4shots/town/';
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const h = await open('index-town.html', 'play=1&hour=11');

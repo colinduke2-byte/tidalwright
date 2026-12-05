@@ -3,7 +3,7 @@
 // first, they are never more than a stride from the door when they vanish, nobody moves faster than a walk); windows light up with them;
 // the tavern's regulars stay at its door until late; in the morning each comes out through an open door and the lights go out.
 import { open } from '../zone/harness.mjs';
-const SHOTS = '/home/user/tidalwright/p4shots/town5/';
+const SHOTS = 'p4shots/town5/';
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const h = await open('index-town.html', 'play=1&hour=11');

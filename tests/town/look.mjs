@@ -19,6 +19,6 @@ await h.page.waitForTimeout(5000);
 if (view === 'over') await h.ev(() => { const T = window.__tw, L = T.town.layout; T.freeze = true; T.town.update(0.01);
   const c = L.W(150, 40); T.camera.position.set(c.x, 70, c.z); const t = L.W(25, -5); T.camera.lookAt(t.x, 0, t.z); T.camera.fov = 50; T.camera.updateProjectionMatrix(); });
 await h.page.waitForTimeout(2500);
-await h.page.screenshot({ path: `/home/user/tidalwright/p4shots/town/${name}.png` });
+await h.page.screenshot({ path: `p4shots/town/${name}.png` });
 console.log('errors', h.errors);
 await h.close();

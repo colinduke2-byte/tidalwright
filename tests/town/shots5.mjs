@@ -1,6 +1,6 @@
 // Screenshots for the town's night life and the lookout trail (agent town5): node --import ./tests/zone/on-index.mjs tests/town/shots5.mjs [town|trail]
 import { open } from '../zone/harness.mjs';
-const OUT = '/home/user/tidalwright/p4shots/town5/', which = process.argv[2] ?? 'town';
+const OUT = 'p4shots/town5/', which = process.argv[2] ?? 'town';
 const h = await open('index-town.html', 'play=1&hour=11', { width: 1280, height: 720 });
 await h.ev(async () => {
   const T = window.__tw; T.freeze = true; T.noRender = true; localStorage.clear();
