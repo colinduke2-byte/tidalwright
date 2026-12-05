@@ -6,12 +6,18 @@ import { execFileSync } from 'child_process';
 const label = process.argv[2] || 'after', only = process.argv[3] ? process.argv[3].split(',') : null;
 const override = {};
 if (label === 'before') for (const f of ['player.js', 'character.js', 'camera.js']) override[f] = readFileSync(ROOT + 'tests/swim/before/' + f);
-const h = await open('index-swim.html', 'play=1&hour=11&mute=1', { width: 640, height: 360, override });
+if (process.env.BEFORE_DIR) for (const f of ['player.js', 'character.js', 'camera.js', 'remote-players.js']) override[f] = readFileSync(process.env.BEFORE_DIR + '/' + f);   // any earlier copy of the swim modules
+// W: cell width in pixels. ZOOM below 1 gives close-ups: the page is drawn larger and each cell is cut out around the swimmer.
+const CW = +(process.env.W || 640), ZM = Math.min(1, +(process.env.ZOOM || 1));
+const h = await open(process.env.PAGE || 'index.html', 'play=1&hour=11&mute=1', { width: Math.round(CW / ZM), height: Math.round(CW / ZM * 9 / 16), override });
 await h.page.addScriptTag({ path: ROOT + 'tests/swim/lib.js' });
-await h.ev(() => { __tw.freeze = true; __tw.noRender = false; document.querySelectorAll('.twc-hint').forEach((e) => (e.style.display = 'none')); });
+await h.ev(() => { __tw.freeze = true; __tw.noRender = false; document.querySelectorAll('.twc-hint').forEach((e) => (e.style.display = 'none')); if (!window.__keepHud) { const st = document.createElement('style'); st.textContent = 'body > *:not(canvas) { display: none !important; }'; document.head.appendChild(st); } });
 const TMP = OUT + 'cells/'; mkdirSync(TMP, { recursive: true });
 let cells = [];
-const cell = async () => { const f = `${TMP}${label}-${cells.length}.png`; await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: f }); cells.push(f); };
+const cell = async () => { const f = `${TMP}${label}-${cells.length}.png`; await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); let clip;
+  if (ZM < 1) { const c = await h.ev(() => { const v = __tw.player.position.clone(); v.y += 0.2; v.project(__tw.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, innerWidth, innerHeight]; }), ch = CW * 9 / 16;
+    clip = { x: Math.max(0, Math.min(c[2] - CW, c[0] - CW / 2)), y: Math.max(0, Math.min(c[3] - ch, c[1] - ch / 2)), width: CW, height: ch }; }
+  await h.page.screenshot({ path: f, clip }); cells.push(f); };
 const sheet = (name, cols) => { if (!cells.length) return; execFileSync('python3', [ROOT + 'tests/char/mont.py', `${OUT}${label}-${name}.png`, String(cols), ...cells]); for (const f of cells) rmSync(f); cells = []; console.log('sheet', `${OUT}${label}-${name}.png`); };
 const adv = (s) => h.ev((s) => SW.step(Math.round(s * 60)), s);
 const run = async (name, fn) => { if (only && !only.includes(name)) return; try { await fn(); } catch (e) { console.log(name, 'FAILED', String(e.message).split('\n')[0]); cells = []; } };

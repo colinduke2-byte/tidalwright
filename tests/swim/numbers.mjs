@@ -5,7 +5,7 @@ import { open, ROOT } from './harness.mjs';
 import { writeFileSync, mkdirSync } from 'fs';
 // label "before" serves the Demo 3 player.js, character.js and camera.js (kept in tests/swim/before/) in place of the current ones.
 import { readFileSync } from 'fs';
-const label = process.argv[2] || 'after', pageName = process.argv[3] || 'index-swim.html';
+const label = process.argv[2] || 'after', pageName = process.argv[3] || 'index.html';
 const override = {};
 if (label === 'before') for (const f of ['player.js', 'character.js', 'camera.js']) override[f] = readFileSync(ROOT + 'tests/swim/before/' + f);
 const h = await open(pageName, 'play=1&hour=11&mute=1', { override });
@@ -245,6 +245,7 @@ if (label !== 'before') {
   ok('camera: horizon never tilts, no jolts in a rough sea', M.ride_storm.swimLow.camPitchStep < 0.12 && M.ride_storm.swim.camPitchStep < 0.05 && M.ride_storm.swimLow.camYstep < 0.03, `${M.ride_storm.swimLow.camPitchStep} deg/frame, ${M.ride_storm.swimLow.camYstep} m/frame`);
   ok('walk to swim: one switch, hips move under 3 cm a frame, no speed jump', w.in.flips === 1 && w.in.hipStep < 0.03 && w.in.speedStep < 0.08, `${w.in.hipStep} m, ${w.in.speedStep} m/s`);
   ok('swim to walk: one switch, hips move under 3 cm a frame, reaches dry sand', w.out.flips === 1 && w.out.hipStep < 0.03 && w.out.dry != null, `${w.out.hipStep} m, dry at ${w.out.dry} s`);
+  ok('swim to walk: no speed jump on standing up (under 0.08 m/s a frame)', w.out.speedStep < 0.08, w.out.speedStep);
   ok('duck-dive: 1 m down in 0.5..1.0 s, 3 m in under 2.2 s', B(d.duck.d1, 0.5, 1.0) && d.duck.d3 < 2.2, `${d.duck.d1} s, ${d.duck.d3} s`);
   ok('a tap of C leaves you 2..3.5 m down', B(d.duckTap.depth5s, 2, 3.5) && d.duckTap.mode5s === 'dive', JSON.stringify(d.duckTap));
   ok('surfacing: breaches 10..35 cm, settles within 1.6 s, breath back within 3 s', B(d.surface.popMax, 0.1, 0.35) && d.surface.settle < 1.6 && d.surface.breathFull < 3, `${d.surface.popMax} m, ${d.surface.settle} s, ${d.surface.breathFull} s`);

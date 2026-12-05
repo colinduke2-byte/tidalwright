@@ -492,6 +492,11 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     S.rod = tool === 2 ? rs : 0; S.rodPower = c; S.rodT = rt; S.rodRun = rf; S.reel = rs === 6 || rs === 8 ? 9 : 0;
     S.toolDir = tool === 1 && e.hasDir && !kind && e.sp.state === 0 ? e.tdir : null;      // last frame's spear direction (see updateTools)
     S.knocked = cur[KN];
+    if (m === 1 && ocean) {   // a swimmer lies on the wave face: the slopes along and across the body, read off the local sea (nothing is sent for this)
+      const x = cur[X], z = cur[Z], tt = SHARED.time.value, fx = Math.sin(cur[F]), fz = Math.cos(cur[F]);
+      const sx = (ocean.heightAt(x + 0.7, z, tt) - ocean.heightAt(x - 0.7, z, tt)) / 1.4, sz = (ocean.heightAt(x, z + 0.7, tt) - ocean.heightAt(x, z - 0.7, tt)) / 1.4;
+      S.slopeF = sx * fx + sz * fz; S.slopeS = sx * fz - sz * fx;
+    } else { S.slopeF = 0; S.slopeS = 0; }
     if (kind) { const T = e.T; T.kind = kind; T.u = cur[TU]; T.fromSeat = (tk & 8) !== 0; T.toSeat = (tk & 16) !== 0; S.transit = T; }
     else S.transit = null;
     e.anim.update(dt, t, S);

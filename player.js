@@ -14,7 +14,7 @@ import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
-import { buildCharacter, createAnimator } from './character.js';
+import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
@@ -45,6 +45,9 @@ const FLOAT = 0.1;                           // m: a swimmer's root rides this f
 const BUOY_DEPTH = 2.2, BUOY_RISE = 0.4;     // idle within 2.2 m of the surface: float up at 0.4 m/s
 const BREATH_REFILL = 3.5;                   // seconds to refill at the surface
 const WADE_TO_SWIM = -1.15, SWIM_TO_WADE = -0.95;   // ground height thresholds (hysteresis): chest deep
+const SHALLOW_IN = -1.45, SHALLOW_OUT = -1.7;       // seabed heights: in water this shallow you breaststroke (the last strokes before you stand, the first after you push off)
+const SWIM_SHALLOW = 1.35;                   // m/s: breaststroke in the shallows (close to wading speed, so standing up is no jolt)
+const FIN_REST = 0.5;                        // how much of the push goes in the glide of a kick, kick, glide (finRest in character.js)
 // Walking ground contact (agent G, Phase 4): see canStep() in createPlayer.
 const STEP_UP = 0.45;                        // m: on dry land, a step you take without thinking
 const STEP_UP_WADE = 0.7;                    // m: in the water you are buoyed up and can haul yourself onto a knee-high ledge
@@ -163,7 +166,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const st = {
     vy: 0, yaw: 0, ph: 0, moveBlend: 0, charge: 0, charging: false, wantCharge: false, throwT: 0, reloadT: 0,
     jabCool: 0, jabT: 0, forceUp: false, scareT: 0, nearT: 0, transit: null, lastMode: 'helm', blendT: 0,
-    yawRate: 0, stepHalf: 0, strokeHalf: 0, knockT: 0, seated: false, bubbleT: 2, hitT: 0, lowAirSaid: false, wade: 0, slope: 0,
+    yawRate: 0, stepHalf: 0, strokeHalf: 0, standT: 0, knockT: 0, seated: false, bubbleT: 2, hitT: 0, lowAirSaid: false, wade: 0, slope: 0,
     grounded: true, glide: 0, action: null, dockClimb: false,
     recoilT: 0, postT: 0,                  // a speargun: the kick of a shot (1..0), and how long the gun stays up after it (s)
     boardAt: { x: 0, y: 0.8, z: -2.15 },   // target of a transit to mode 'crew', in boat space
@@ -464,7 +467,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     }
     if (!ok) return false;
     st.yaw = player.facing = Math.atan2(tx - position.x, tz - position.z) + Math.PI; ch.root.rotation.y = st.yaw;   // over backwards
-    startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.1, tz, 0.85, 0.9, 'tumble');
+    startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.6, tz, 0.85, 0.9, 'tumble');   // (the feet end 0.6 m down: the hips arrive at the surface)
     player.say('Washed overboard. Swim back to the boat and press E to climb aboard.', t);
     return true;
   }
@@ -506,7 +509,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const side = m === 'crew' && (position.x - boat.position.x) * Math.cos(h) - (position.z - boat.position.z) * Math.sin(h) < 0 ? -1 : 1;
     const tx = _b.x + Math.cos(h) * 2.2 * side, tz = _b.z - Math.sin(h) * 2.2 * side;
     st.yaw = player.facing = h + Math.PI / 2 * side; ch.root.rotation.y = st.yaw;
-    startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.1, tz, m === 'helm' ? 0.85 : 0.7, 1.0, 'dive');
+    startTransit('swim', tx, ocean.heightAt(tx, tz, t) - 0.95, tz, m === 'helm' ? 0.85 : 0.7, 1.0, 'dive');   // (the feet end 0.95 m down: the hips arrive at the surface)
     player.say('Over the side. Swim back to the boat and press E to climb aboard.', t);
   }
   // crew.js: hop (from land) or climb (from the water) aboard, to the spot (lx, lz) in boat space, ly above the boat's origin.
@@ -1030,7 +1033,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     // constant acceleration toward the wanted velocity: crisp starts, crisp stops, no long exponential tail
     const dvx = tx - velocity.x, dvz = tz - velocity.z, dv = Math.hypot(dvx, dvz);
     const braking = !has || (dvx * velocity.x + dvz * velocity.z) < -0.5 * dv * Math.hypot(velocity.x, velocity.z);
-    const acc = (braking ? WALK_DEC : WALK_ACC) * (1 - 0.45 * st.wade) * dt;
+    if (st.standT > 0) st.standT -= dt;                                   // just stood up out of a swim (updateSwim)
+    const acc = (braking ? WALK_DEC : WALK_ACC) * (1 - 0.45 * st.wade) * (st.standT > 0 && !braking ? 0.25 : 1) * dt;
     if (dv <= acc) { velocity.x = tx; velocity.z = tz; } else { velocity.x += dvx / dv * acc; velocity.z += dvz / dv * acc; }
     // horizontal move with step-up limit; slide along an axis if blocked
     const nx = position.x + velocity.x * dt, nz = position.z + velocity.z * dt, ox = position.x, oz = position.z;
@@ -1067,14 +1071,14 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // is a small surge. The body turns at a limited rate and the motion follows it round, so turns are arcs.
   // SW.stroke: 0 none (treading, hovering, gliding), 1 breaststroke (winded, or drifting while aiming), 2 crawl or fin kick, 3 sprint.
   const SW = { stroke: 0, effort: 0, turnV: 0, winded: false, duckT: 0, duckSplash: false, sinkT: 0, plungeT: 0, plunge: 0, header: false, gaspT: 0, glide: 0,
-    seaPrev: 0, seaV: 0, sprayT: 0 };
+    seaPrev: 0, seaV: 0, sprayT: 0, slF: 0, slS: 0, g: -9, shallow: false };
   const thrustFor = (v, d1, d2) => (d1 + d2 * v) * v;           // the mean push that holds speed v against the drag
   const bump = (u, c, w) => { const x = (u - c) / w; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; };
   // how hard the stroke pushes at this point of its cycle (1 on average): crawl, one pull per arm; breaststroke, the arm
   // pull and then the big frog kick; fins, a beat as each leg comes through
   function strokePulse(stroke, dive, ph) {
-    if (dive) return 1 + KICK_PULSE * Math.cos(2 * ph);
-    if (stroke === 1) { const u = ph / TAU - Math.floor(ph / TAU); return 1.54 * bump(u, 0.18, 0.13) + 8.2 * bump(u, 0.42, 0.09); }
+    if (dive) return (1 + KICK_PULSE * Math.cos(2 * ph)) * (stroke === 2 ? (1 - FIN_REST * finRest(ph)) / (1 - FIN_REST * 0.192) : 1);   // (0.192: the mean of finRest)
+    if (stroke === 1) { const u = ph / TAU - Math.floor(ph / TAU); return 0.25 + 1.2 * bump(u, 0.18, 0.13) + 4.2 * bump(u, 0.42, 0.13); }   // (the kick is a surge, not a jolt: at most a quarter of a metre a second gained in a tenth of a second)
     return 1 - CRAWL_PULSE * Math.cos(2 * ph);
   }
   // stroke cycles per second: it follows the speed, and starts at a working rate from rest
@@ -1137,7 +1141,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     SW.seaV = dt > 0 && Math.abs(dSea) < 0.4 ? SW.seaV + (dSea / dt - SW.seaV) * damp(12, dt) : 0;
     // which stroke: a sprint needs breath at the surface; winded, it is a slow breaststroke until the breath is back
     if (SW.winded && player.breath > RECOVERED) SW.winded = false;
-    const stroke = !has ? 0 : st.charging || (SW.winded && !dive) ? 1 : isFast(input) ? 3 : 2;
+    SW.shallow = !dive && (SW.shallow ? SW.g > SHALLOW_OUT : SW.g > SHALLOW_IN);
+    const stroke = !has ? 0 : st.charging || ((SW.winded || SW.shallow) && !dive) ? 1 : isFast(input) ? 3 : 2;
     if (stroke && !SW.stroke) st.ph = dive ? -0.5 : stroke === 1 ? 0.2 : Math.PI / 2 - 0.9;   // the first pull or kick starts at once
     SW.stroke = stroke; SW.effort = stroke === 3 ? 2 : stroke ? 1 : 0;
     const hs0 = Math.hypot(velocity.x, velocity.z);
@@ -1147,7 +1152,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const fwdKey = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), ly = input.lookY ?? 0;
     const look = dive && fwdKey !== 0 && Math.abs(ly) > 0.2 && !st.charging ? fwdKey * Math.sign(ly) * (Math.abs(ly) - 0.2) / 0.8 : 0;
     const d1 = dive ? UDRAG1 : DRAG1, d2 = dive ? UDRAG2 : DRAG2;
-    const top = (dive ? (stroke === 3 ? DIVE_FAST : DIVE) : stroke === 3 ? SWIM_FAST : stroke === 1 ? SWIM_SLOW : SWIM) * mult;
+    const top = (dive ? (stroke === 3 ? DIVE_FAST : DIVE) : stroke === 3 ? SWIM_FAST : stroke === 1 ? (SW.shallow && !SW.winded && !st.charging ? SWIM_SHALLOW : SWIM_SLOW) : SWIM) * mult;
     const sp3 = dive ? Math.hypot(hs0, st.vy) : hs0;
     let push = 0;                                                              // this frame's thrust, m/s^2
     if (st.charging) {   // aiming: drift slowly, any direction; the body faces the aim
@@ -1171,6 +1176,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const sx = ocean.heightAt(position.x + 0.7, position.z, t) - ocean.heightAt(position.x - 0.7, position.z, t);
         const sz = ocean.heightAt(position.x, position.z + 0.7, t) - ocean.heightAt(position.x, position.z - 0.7, t);
         velocity.x -= sx / 1.4 * WAVE_PUSH * dt; velocity.z -= sz / 1.4 * WAVE_PUSH * dt;
+        { const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); SW.slF = (sx * fx + sz * fz) / 1.4; SW.slS = (sx * fz - sz * fx) / 1.4; }   // the wave face along and across the body (the pose rides it)
         // ride the surface on a spring that knows how fast the water is rising: up the face, over the crest, down the back.
         // After a jump in, the spring is slack for a moment: you go under and come back up.
         if (SW.plungeT > 0) SW.plungeT = Math.max(0, SW.plungeT - dt);
@@ -1191,7 +1197,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       }
     }
     const g = world.groundAt(position.x + velocity.x * dt, position.z + velocity.z * dt);
+    SW.g = g;
     if (dive) {
+      SW.slF = SW.slS = 0;
       if (player.breath <= 0) st.forceUp = true;
       const depth = sea - position.y, vk = Math.sqrt(mult);
       if (SW.sinkT > 0) SW.sinkT -= dt;
@@ -1239,7 +1247,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       } else if (position.y > top && SW.duckT <= 0) { position.y = top; st.vy = Math.min(st.vy, 0); }
     }
     // shallow enough to stand: wade out
-    if (g > SWIM_TO_WADE && player.mode === 'swim') setMode('walk');
+    if (g > SWIM_TO_WADE && player.mode === 'swim') { setMode('walk'); st.standT = 0.6; }   // (finding your feet: the first steps build up gently, see updateWalk)
     // gliding: moving with no stroke (the animation streamlines)
     SW.glide += ((!stroke && !st.charging && Math.hypot(velocity.x, velocity.z, dive ? st.vy : 0) > 0.6 ? 1 : 0) - SW.glide) * damp(6, dt);
     // stalking: fast swimmers spook nearby fish
@@ -1265,9 +1273,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (SW.gaspT > 0) SW.gaspT = Math.max(0, SW.gaspT - dt / 0.9);
     if (!water) { SW.stroke = 0; SW.glide = 0; SW.plungeT = 0; SW.plunge = 0; SW.duckT = 0; SW.turnV = 0; }
     AS.stroke = water ? SW.stroke : null; AS.glide = SW.glide; AS.duck = m === 'dive' && SW.duckT > 0 ? 1 - SW.duckT / DUCK_TIME : 0;
+    AS.slopeF = m === 'swim' ? SW.slF : 0; AS.slopeS = m === 'swim' ? SW.slS : 0;
     AS.gasp = m === 'swim' ? SW.gaspT : 0; AS.plunge = m === 'swim' ? SW.plunge : 0; AS.header = SW.header;
     // running or jumping off an edge over deep water: a header, not a pencil drop
-    AS.airDive = m === 'walk' && !st.grounded && !T && hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5;
+    AS.airDive = m === 'walk' && !st.grounded && !T && (AS.airDive || (hs > 2.4 && position.y > 0.25 && world.groundAt(position.x + velocity.x * 0.25, position.z + velocity.z * 0.25) < -1.5));   // (once it is a header it stays one down to the water)
     AS.rod = 0; AS.toolDir = null; AS.gun = null;
     if (T) {
       AT.kind = T.kind; AT.u = T.kind === 'climb' ? T.ua : clamp(T.t / T.dur, 0, 1); AT.fromSeat = T.fromSeat; AT.toSeat = T.toSeat;
@@ -1374,7 +1383,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       player.prompt = '';
       if (u >= 1) {
         st.transit = null;
-        setMode(T.toMode, { x: T.x, y: T.y, z: T.z });
+        // into the water: through the move the root is the feet, a swimmer's is the body. Hand over at the hips, where
+        // the body is, so nothing is left standing above the surface to drop in the next frames.
+        if (T.toMode === 'swim') { const py = clamp(cur.pelvisY, 0, 1); setMode('swim', { x: T.x, y: T.y + py, z: T.z }); cur.pelvisY -= py; }
+        else setMode(T.toMode, { x: T.x, y: T.y, z: T.z });
         if (T.toMode === 'helm') player.say('Back at the helm.', t);
         if (T.toMode === 'swim') {
           splash(T.x, T.z, t, 0.7); st.vy = -3.2; SW.plungeT = 0.9; SW.header = T.kind === 'dive';   // under, and back up (updateSwim)

@@ -1,0 +1,615 @@
+{
+ "calm": {
+  "tread": {
+   "mouth": {
+    "min": 0.039,
+    "mean": 0.129,
+    "max": 0.216
+   },
+   "crown": {
+    "min": 0.226,
+    "mean": 0.308,
+    "max": 0.405
+   },
+   "chest": {
+    "min": -0.412,
+    "mean": -0.338,
+    "max": -0.234
+   },
+   "pelvis": {
+    "min": -0.608,
+    "mean": -0.534,
+    "max": -0.427
+   },
+   "feet": {
+    "min": -1.292,
+    "mean": -1.207,
+    "max": -1.091
+   },
+   "handHi": 0.451,
+   "handLo": -0.393,
+   "feetHi": -0.947,
+   "mouthUnder": 0,
+   "slopeRange": 0.21,
+   "slopeFollow": 0.23,
+   "slopeCorr": 0.86,
+   "hs": 0.03,
+   "clip": "tread",
+   "pop": 0.022,
+   "popJoint": "footR",
+   "popAt": 6.65
+  },
+  "crawl": {
+   "mouth": {
+    "min": -0.076,
+    "mean": -0.041,
+    "max": 0.005
+   },
+   "crown": {
+    "min": 0.029,
+    "mean": 0.128,
+    "max": 0.193
+   },
+   "chest": {
+    "min": -0.143,
+    "mean": -0.124,
+    "max": -0.093
+   },
+   "pelvis": {
+    "min": -0.168,
+    "mean": -0.152,
+    "max": -0.116
+   },
+   "feet": {
+    "min": -0.411,
+    "mean": -0.287,
+    "max": -0.112
+   },
+   "handHi": 0.467,
+   "handLo": -0.623,
+   "feetHi": 0.075,
+   "mouthUnder": 0.99,
+   "slopeRange": 0.21,
+   "slopeFollow": 0.64,
+   "slopeCorr": 0.95,
+   "hs": 2,
+   "clip": "crawl",
+   "pop": 0.077,
+   "popJoint": "handL",
+   "popAt": 2.78
+  },
+  "sprint": {
+   "mouth": {
+    "min": -0.07,
+    "mean": -0.04,
+    "max": -0.001
+   },
+   "crown": {
+    "min": 0.036,
+    "mean": 0.129,
+    "max": 0.184
+   },
+   "chest": {
+    "min": -0.11,
+    "mean": -0.101,
+    "max": -0.086
+   },
+   "pelvis": {
+    "min": -0.128,
+    "mean": -0.12,
+    "max": -0.101
+   },
+   "feet": {
+    "min": -0.364,
+    "mean": -0.24,
+    "max": -0.054
+   },
+   "handHi": 0.451,
+   "handLo": -0.609,
+   "feetHi": 0.154,
+   "mouthUnder": 1,
+   "slopeRange": 0.14,
+   "slopeFollow": 0.72,
+   "slopeCorr": 0.97,
+   "hs": 3.1,
+   "clip": "crawl",
+   "pop": 0.094,
+   "popJoint": "handL",
+   "popAt": 6.07
+  },
+  "breast": {
+   "mouth": {
+    "min": -0.038,
+    "mean": 0.04,
+    "max": 0.273
+   },
+   "crown": {
+    "min": 0.167,
+    "mean": 0.238,
+    "max": 0.439
+   },
+   "chest": {
+    "min": -0.215,
+    "mean": -0.178,
+    "max": -0.09
+   },
+   "pelvis": {
+    "min": -0.267,
+    "mean": -0.233,
+    "max": -0.166
+   },
+   "feet": {
+    "min": -0.411,
+    "mean": -0.359,
+    "max": -0.283
+   },
+   "handHi": 0.315,
+   "handLo": -0.213,
+   "feetHi": -0.261,
+   "mouthUnder": 0.625,
+   "slopeRange": 0.08,
+   "slopeFollow": 1.73,
+   "slopeCorr": 0.68,
+   "hs": 0.97,
+   "clip": "breast",
+   "pop": 0.04,
+   "popJoint": "footR",
+   "popAt": 0.72
+  },
+  "camLow": {
+   "atWaterline": 0,
+   "crossings": 0,
+   "lowestSwim": 0.95
+  }
+ },
+ "rough": {
+  "tread": {
+   "mouth": {
+    "min": 0.026,
+    "mean": 0.137,
+    "max": 0.216
+   },
+   "crown": {
+    "min": 0.206,
+    "mean": 0.311,
+    "max": 0.399
+   },
+   "chest": {
+    "min": -0.438,
+    "mean": -0.337,
+    "max": -0.238
+   },
+   "pelvis": {
+    "min": -0.632,
+    "mean": -0.533,
+    "max": -0.429
+   },
+   "feet": {
+    "min": -1.319,
+    "mean": -1.209,
+    "max": -1.056
+   },
+   "handHi": 0.441,
+   "handLo": -0.44,
+   "feetHi": -0.957,
+   "mouthUnder": 0,
+   "slopeRange": 0.35,
+   "slopeFollow": 0.24,
+   "slopeCorr": 0.87,
+   "hs": 0.07,
+   "clip": "tread",
+   "pop": 0.022,
+   "popJoint": "footL",
+   "popAt": 2.6
+  },
+  "crawl": {
+   "mouth": {
+    "min": -0.095,
+    "mean": -0.031,
+    "max": 0.09
+   },
+   "crown": {
+    "min": 0.028,
+    "mean": 0.14,
+    "max": 0.259
+   },
+   "chest": {
+    "min": -0.166,
+    "mean": -0.117,
+    "max": -0.015
+   },
+   "pelvis": {
+    "min": -0.191,
+    "mean": -0.146,
+    "max": -0.021
+   },
+   "feet": {
+    "min": -0.44,
+    "mean": -0.277,
+    "max": 0.03
+   },
+   "handHi": 0.534,
+   "handLo": -0.652,
+   "feetHi": 0.22,
+   "mouthUnder": 0.771,
+   "slopeRange": 0.41,
+   "slopeFollow": 0.71,
+   "slopeCorr": 0.95,
+   "hs": 2.03,
+   "clip": "crawl",
+   "pop": 0.079,
+   "popJoint": "handL",
+   "popAt": 7
+  },
+  "sprint": {
+   "mouth": {
+    "min": -0.109,
+    "mean": -0.06,
+    "max": 0
+   },
+   "crown": {
+    "min": -0.002,
+    "mean": 0.108,
+    "max": 0.184
+   },
+   "chest": {
+    "min": -0.147,
+    "mean": -0.114,
+    "max": -0.074
+   },
+   "pelvis": {
+    "min": -0.158,
+    "mean": -0.13,
+    "max": -0.095
+   },
+   "feet": {
+    "min": -0.368,
+    "mean": -0.239,
+    "max": -0.076
+   },
+   "handHi": 0.469,
+   "handLo": -0.655,
+   "feetHi": 0.147,
+   "mouthUnder": 1,
+   "slopeRange": 0.25,
+   "slopeFollow": 0.74,
+   "slopeCorr": 0.98,
+   "hs": 3.08,
+   "clip": "crawl",
+   "pop": 0.094,
+   "popJoint": "handL",
+   "popAt": 7.73
+  },
+  "breast": {
+   "mouth": {
+    "min": -0.036,
+    "mean": 0.037,
+    "max": 0.266
+   },
+   "crown": {
+    "min": 0.168,
+    "mean": 0.234,
+    "max": 0.428
+   },
+   "chest": {
+    "min": -0.216,
+    "mean": -0.185,
+    "max": -0.103
+   },
+   "pelvis": {
+    "min": -0.266,
+    "mean": -0.241,
+    "max": -0.179
+   },
+   "feet": {
+    "min": -0.403,
+    "mean": -0.36,
+    "max": -0.286
+   },
+   "handHi": 0.309,
+   "handLo": -0.212,
+   "feetHi": -0.272,
+   "mouthUnder": 0.625,
+   "slopeRange": 0.05,
+   "slopeFollow": 2.58,
+   "slopeCorr": 0.67,
+   "hs": 0.98,
+   "clip": "breast",
+   "pop": 0.04,
+   "popJoint": "footL",
+   "popAt": 0.78
+  },
+  "camLow": {
+   "atWaterline": 0,
+   "crossings": 0,
+   "lowestSwim": 0.49
+  }
+ },
+ "transitions": {
+  "tread to crawl": {
+   "pop": 0.111,
+   "popJoint": "handL",
+   "popAt": 0.17,
+   "pitchStep": 0.057,
+   "hipStep": 0.01,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -0.07,
+   "pelvisMax": -0.14,
+   "modes": "swim",
+   "clip": "crawl"
+  },
+  "crawl to tread": {
+   "pop": 0.112,
+   "popJoint": "handL",
+   "popAt": 0.23,
+   "pitchStep": 0.053,
+   "hipStep": 0.018,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -0.02,
+   "pelvisMax": -0.14,
+   "modes": "swim",
+   "clip": "tread"
+  },
+  "crawl to sprint": {
+   "pop": 0.093,
+   "popJoint": "handL",
+   "popAt": 1.32,
+   "pitchStep": 0.002,
+   "hipStep": 0.004,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -0.06,
+   "pelvisMax": -0.11,
+   "modes": "swim",
+   "clip": "crawl"
+  },
+  "duck-dive, moving": {
+   "pop": 0.125,
+   "popJoint": "handR",
+   "popAt": 0.15,
+   "pitchStep": 0.108,
+   "hipStep": 0.043,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -4.47,
+   "pelvisMax": -9,
+   "modes": "dive",
+   "clip": "dive",
+   "cam": {
+    "atWaterline": 0.07,
+    "crossings": 1,
+    "lowestSwim": null
+   }
+  },
+  "level off": {
+   "pop": 0.06,
+   "popJoint": "footL",
+   "popAt": 0.25,
+   "pitchStep": 0.016,
+   "hipStep": 0.034,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -5.86,
+   "pelvisMax": -9,
+   "modes": "dive",
+   "clip": "dive"
+  },
+  "glide to hover": {
+   "pop": 0.032,
+   "popJoint": "handL",
+   "popAt": 2.17,
+   "pitchStep": 0.003,
+   "hipStep": 0.004,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -6.58,
+   "pelvisMax": -9,
+   "modes": "dive",
+   "clip": "dive"
+  },
+  "duck-dive, rest": {
+   "pop": 0.11,
+   "popJoint": "handR",
+   "popAt": 0.15,
+   "pitchStep": 0.108,
+   "hipStep": 0.063,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -5.21,
+   "pelvisMax": -9,
+   "modes": "dive",
+   "clip": "dive",
+   "cam": {
+    "atWaterline": 0.07,
+    "crossings": 1,
+    "lowestSwim": null
+   }
+  },
+  "ascent, Space": {
+   "pop": 0.095,
+   "popJoint": "handL",
+   "popAt": 3.45,
+   "pitchStep": 0.068,
+   "hipStep": 0.049,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -6.11,
+   "pelvisMax": -0.07,
+   "modes": "dive>swim",
+   "clip": "tread",
+   "cam": {
+    "atWaterline": 0.07,
+    "crossings": 1,
+    "lowestSwim": 1.75
+   }
+  },
+  "ascent, swimming up": {
+   "pop": 0.111,
+   "popJoint": "handL",
+   "popAt": 5.9,
+   "pitchStep": 0.036,
+   "hipStep": 0.027,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -5.86,
+   "pelvisMax": -0.3,
+   "modes": "dive>swim",
+   "clip": "crawl",
+   "cam": {
+    "atWaterline": 0.02,
+    "crossings": 1,
+    "lowestSwim": 3.02
+   }
+  },
+  "float up": {
+   "pop": 0.103,
+   "popJoint": "footL",
+   "popAt": 4.38,
+   "pitchStep": 0.078,
+   "hipStep": 0.022,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -0.83,
+   "pelvisMax": -0.42,
+   "modes": "dive>swim",
+   "clip": "tread",
+   "cam": {
+    "atWaterline": 0.07,
+    "crossings": 1,
+    "lowestSwim": -0.26
+   }
+  },
+  "hover to kick": {
+   "pop": 0.049,
+   "popJoint": "footR",
+   "popAt": 1.23,
+   "pitchStep": 0.001,
+   "hipStep": 0.001,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -8.48,
+   "pelvisMax": -9,
+   "modes": "dive",
+   "clip": "dive"
+  },
+  "turn under water": {
+   "pop": 0.05,
+   "popJoint": "footL",
+   "popAt": 2.98,
+   "pitchStep": 0.001,
+   "hipStep": 0.001,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -8.22,
+   "pelvisMax": -9,
+   "modes": "dive",
+   "clip": "dive"
+  },
+  "wade in": {
+   "pop": 0.19,
+   "popJoint": "handR",
+   "popAt": 3.23,
+   "pitchStep": 0.053,
+   "hipStep": 0.01,
+   "ground": 0.057,
+   "groundJoint": "footR",
+   "mouthMin": -0.04,
+   "pelvisMax": -0.05,
+   "modes": "walk>swim",
+   "clip": "crawl"
+  },
+  "wade out": {
+   "pop": 0.227,
+   "popJoint": "handR",
+   "popAt": 9.32,
+   "pitchStep": 0.056,
+   "hipStep": 0.024,
+   "ground": 0.207,
+   "groundJoint": "handL",
+   "mouthMin": -0.16,
+   "pelvisMax": -0.05,
+   "modes": "swim>walk",
+   "clip": "walk"
+  },
+  "climb the dock": {
+   "pop": 0.112,
+   "popJoint": "handR",
+   "popAt": 0.1,
+   "pitchStep": 0.038,
+   "hipStep": 0.09,
+   "ground": 1.091,
+   "groundJoint": "footL",
+   "mouthMin": -0.04,
+   "pelvisMax": -9,
+   "modes": "swim:climb>walk",
+   "clip": "idle"
+  },
+  "run and jump in": {
+   "pop": 0.164,
+   "popJoint": "footL",
+   "popAt": 2.33,
+   "pitchStep": 0.133,
+   "hipStep": 0.221,
+   "ground": 2.816,
+   "groundJoint": "handR",
+   "mouthMin": -1.22,
+   "pelvisMax": 0.52,
+   "modes": "walk>swim",
+   "clip": "crawl"
+  },
+  "walk off the dock": {
+   "pop": 0.233,
+   "popJoint": "handL",
+   "popAt": 0.73,
+   "pitchStep": 0.133,
+   "hipStep": 0.203,
+   "ground": 1.986,
+   "groundJoint": "handL",
+   "mouthMin": -1.17,
+   "pelvisMax": 0.51,
+   "modes": "walk>swim",
+   "clip": "crawl"
+  },
+  "board the boat": {
+   "pop": 0.276,
+   "popJoint": "handR",
+   "popAt": 0.02,
+   "pitchStep": 0.046,
+   "hipStep": 0.064,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": 0.16,
+   "pelvisMax": -9,
+   "modes": "swim:climb>helm",
+   "clip": "helm"
+  },
+  "over the side": {
+   "pop": 0.147,
+   "popJoint": "handR",
+   "popAt": 0.27,
+   "pitchStep": 0.108,
+   "hipStep": 0.238,
+   "ground": null,
+   "groundJoint": "",
+   "mouthMin": -0.98,
+   "pelvisMax": 0.33,
+   "modes": "walk:dive>swim",
+   "clip": "tread",
+   "cam": {
+    "atWaterline": 0,
+    "crossings": 0,
+    "lowestSwim": 3.73
+   }
+  }
+ },
+ "seabed": {
+  "beach": {
+   "lowestClearance": 0.805,
+   "joint": "footL",
+   "mode": "swim"
+  }
+ },
+ "errors": []
+}

@@ -1,0 +1,540 @@
+{
+ "surface": {
+  "spot": {
+   "x": 250,
+   "z": -120
+  },
+  "cruise": {
+   "top": 1.99,
+   "surgeMin": 1.78,
+   "surgeMax": 2.21,
+   "v05": 1.33,
+   "v10": 1.88,
+   "t50": 0.2,
+   "t90": 0.77,
+   "strokeHz": 0.95,
+   "mPerStroke": 2.1,
+   "glideHalf": 0.78,
+   "glideStop": 4.87,
+   "glideDist": 2.71,
+   "breathAfter": 1,
+   "stamina": null,
+   "clip": "crawl"
+  },
+  "sprint": {
+   "top": 3.12,
+   "surgeMin": 2.78,
+   "surgeMax": 3.45,
+   "v05": 2.43,
+   "v10": 3.13,
+   "t50": 0.15,
+   "t90": 0.57,
+   "strokeHz": 1.23,
+   "mPerStroke": 2.54,
+   "glideHalf": 0.52,
+   "glideStop": 4.73,
+   "glideDist": 3.42,
+   "breathAfter": 0.62,
+   "stamina": null,
+   "clip": "crawl"
+  },
+  "back": {
+   "top": 1.98,
+   "yawEnd": -3.14,
+   "clip": "crawl"
+  },
+  "winded": {
+   "sprintFor": 14.5,
+   "breathMin": 0.12,
+   "slowSpeed": 1.13,
+   "slowClip": "breast",
+   "backAfter": 2.8
+  }
+ },
+ "turn": {
+  "t90": {
+   "yaw10": 0.6,
+   "vel10": 0.88,
+   "peakRate": 2.94,
+   "slipDeg": 28,
+   "minSpeed": 1.33,
+   "speed0": 2.18,
+   "carry": 1.14,
+   "rollPeak": 0.82,
+   "rollMean1s": -0.3
+  },
+  "t180": {
+   "yaw10": 0.97,
+   "vel10": 1.18,
+   "peakRate": 4.06,
+   "slipDeg": 44.7,
+   "minSpeed": 0.61,
+   "speed0": 1.95,
+   "carry": 0.82,
+   "rollPeak": 0.62,
+   "rollMean1s": -0.31
+  }
+ },
+ "ride_calm": {
+  "wave": 1,
+  "idle": {
+   "seaRange": 0.77,
+   "rideRms": 0.035,
+   "rideMax": 0.07,
+   "under": 0,
+   "bodyAccMax": 2.1,
+   "camYstd": 0.082,
+   "camYrange": 0.35,
+   "camPitchStd": 0,
+   "camPitchStep": 0,
+   "camYstep": 0.0028,
+   "playerNdcY": -0.23,
+   "playerNdcYstd": 0.05,
+   "camPitch": -17.2,
+   "hs": 0.03,
+   "modes": "swim"
+  },
+  "swim": {
+   "seaRange": 1.44,
+   "rideRms": 0.029,
+   "rideMax": 0.117,
+   "under": 0,
+   "bodyAccMax": 4.8,
+   "camYstd": 0.194,
+   "camYrange": 0.58,
+   "camPitchStd": 0,
+   "camPitchStep": 0,
+   "camYstep": 0.0066,
+   "playerNdcY": -0.28,
+   "playerNdcYstd": 0.101,
+   "camPitch": -17.2,
+   "hs": 2.01,
+   "modes": "swim"
+  },
+  "swimLow": {
+   "seaRange": 0.95,
+   "rideRms": 0.015,
+   "rideMax": 0.045,
+   "under": 0,
+   "bodyAccMax": 1.8,
+   "camYstd": 0.124,
+   "camYrange": 0.45,
+   "camPitchStd": 0,
+   "camPitchStep": 0,
+   "camYstep": 0.0036,
+   "playerNdcY": -0.28,
+   "playerNdcYstd": 0.07,
+   "camPitch": -4,
+   "hs": 2,
+   "modes": "swim"
+  }
+ },
+ "wade": {
+  "in": {
+   "modes": [
+    [
+     0.02,
+     "walk"
+    ],
+    [
+     7.63,
+     "swim"
+    ]
+   ],
+   "flips": 1,
+   "hipStep": 0.008,
+   "yStep": 0.795,
+   "speedStep": 0.04,
+   "speedBefore": 1.68,
+   "speedAfter05": 1.8,
+   "speedMin": 1.68,
+   "gAtSwim": -1.15,
+   "pitchStep": 0.063
+  },
+  "out": {
+   "modes": [
+    [
+     0.02,
+     "swim"
+    ],
+    [
+     11.57,
+     "walk"
+    ]
+   ],
+   "flips": 1,
+   "hipStep": 0.014,
+   "yStep": 0.976,
+   "speedStep": 0.036,
+   "speedBefore": 1.98,
+   "speedAfter05": 1.88,
+   "speedMin": 1.8,
+   "dry": 16.18,
+   "endX": 34.7,
+   "endY": 2.85,
+   "pitchStep": 0.062
+  },
+  "edgeIdleFlips": 0
+ },
+ "dive": {
+  "duck": {
+   "modes": [
+    [
+     0.02,
+     "dive"
+    ]
+   ],
+   "d1": 0.72,
+   "d2": 1.18,
+   "d3": 1.62,
+   "vyStep": 0.146,
+   "hsMin": 1.91,
+   "hs0": 2.14,
+   "pitch05": 2.77,
+   "pitch10": 2.38,
+   "pitchStep": 0.13,
+   "vyMax": 2.57
+  },
+  "duckRest": {
+   "d1": 0.63,
+   "d2": 1.05,
+   "d3": 1.62,
+   "vyStep": 0.147
+  },
+  "duckTap": {
+   "depth2s": 2.42,
+   "depth5s": 2.94,
+   "mode5s": "dive",
+   "maxDepth": 3.3
+  },
+  "lookDown": {
+   "modes": "swim",
+   "depthEnd": 0.02
+  },
+  "surface": {
+   "t": 2.92,
+   "vyAt": 2.1,
+   "popMax": 0.115,
+   "dipAfter": -0.053,
+   "settle": 0.52,
+   "yStep": 0.049,
+   "vyStep": 1.05,
+   "breathAtSurface": 0.56,
+   "breathFull": 1.57
+  },
+  "floatUp": {
+   "t": 3.65
+  }
+ },
+ "under": {
+  "spot": {
+   "x": 250,
+   "z": -120
+  },
+  "cruise": {
+   "top": 2.31,
+   "surgeMin": 2.17,
+   "surgeMax": 2.46,
+   "v05": 1.49,
+   "t50": 0.18,
+   "t90": 0.72,
+   "glideHalf": 0.77,
+   "glideStop": 4.97,
+   "glideDist": 3.23,
+   "breathPerSec": 0.0222,
+   "depthDrift": 0.04
+  },
+  "sprint": {
+   "top": 3.63,
+   "surgeMin": 3.37,
+   "surgeMax": 3.87,
+   "v05": 3.07,
+   "t50": 0.13,
+   "t90": 0.55,
+   "glideHalf": 0.58,
+   "glideStop": 5.28,
+   "glideDist": 4.17,
+   "breathPerSec": 0.0332,
+   "depthDrift": -0.05
+  },
+  "hover": {
+   "drift": 0.012,
+   "bob": 0.073
+  },
+  "down": {
+   "v": 2.1,
+   "t90": 0.67
+  },
+  "downStop": {
+   "tStop": 1.83,
+   "coast": 1.32
+  },
+  "lookDown45": {
+   "hs": 1.85,
+   "vy": -1.51,
+   "angle": 39.3,
+   "speed": 2.39
+  },
+  "turn90": {
+   "yaw10": 0.6,
+   "vel10": 0.87,
+   "minSpeed": 1.54,
+   "carry": 1.29,
+   "rollPeak": 0.38
+  }
+ },
+ "dock": {
+  "spots": [
+   {
+    "name": "walkway east",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.38,
+    "posStep": 0.05,
+    "yStep": 0.061,
+    "g": -2.39
+   },
+   {
+    "name": "walkway west",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.37,
+    "posStep": 0.05,
+    "yStep": 0.077,
+    "g": -2.85
+   },
+   {
+    "name": "end",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.37,
+    "posStep": 0.049,
+    "yStep": 0.057,
+    "g": -3.41
+   },
+   {
+    "name": "head east",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.38,
+    "posStep": 0.05,
+    "yStep": 0.042,
+    "g": -2.75
+   },
+   {
+    "name": "head west",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.37,
+    "posStep": 0.05,
+    "yStep": 0.059,
+    "g": -3.4
+   },
+   {
+    "name": "corner",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.38,
+    "posStep": 0.149,
+    "yStep": 0.082,
+    "g": -3.21
+   },
+   {
+    "name": "head inner",
+    "prompt": "E climb onto the dock",
+    "ok": true,
+    "t": 1.27,
+    "posStep": 0.048,
+    "yStep": 0.072,
+    "g": -2.53
+   }
+  ],
+  "ok": "7/7",
+  "promptAt": 1.83,
+  "endX": -5.28
+ },
+ "boat": {
+  "spots": [
+   {
+    "deg": 0,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 3.07,
+    "posStep": 0.137,
+    "yStep": 0.019
+   },
+   {
+    "deg": 45,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 2.55,
+    "posStep": 0.139,
+    "yStep": 0.005
+   },
+   {
+    "deg": 90,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 1.72,
+    "posStep": 0.128,
+    "yStep": 0.046
+   },
+   {
+    "deg": 135,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 1.6,
+    "posStep": 0.128,
+    "yStep": 0.049
+   },
+   {
+    "deg": 180,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 2.02,
+    "posStep": 0.151,
+    "yStep": 0.039
+   },
+   {
+    "deg": 225,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 1.58,
+    "posStep": 0.145,
+    "yStep": 0.036
+   },
+   {
+    "deg": 270,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 1.75,
+    "posStep": 0.111,
+    "yStep": 0.049
+   },
+   {
+    "deg": 315,
+    "prompt": "E board the boat",
+    "ok": true,
+    "t": 2.57,
+    "posStep": 0.142,
+    "yStep": 0.043
+   }
+  ],
+  "ok": "8/8",
+  "overboard": {
+   "t": null,
+   "plunge": -0.58,
+   "settle": null,
+   "yStep": 0.003
+  }
+ },
+ "jump": {
+  "walkOff": {
+   "modes": [
+    [
+     0.02,
+     "walk"
+    ],
+    [
+     1.25,
+     "swim"
+    ]
+   ],
+   "fall": 0.52,
+   "entryVy": -5.06,
+   "plunge": 0.65,
+   "reach": 0.98,
+   "rings": 4,
+   "settle": 0.93,
+   "yStep": 0.087,
+   "clipAir": "air",
+   "carry": 1.81
+  },
+  "runJump": {
+   "modes": [
+    [
+     0.02,
+     "walk"
+    ],
+    [
+     1.4,
+     "swim"
+    ]
+   ],
+   "fall": 0.92,
+   "entryVy": -6.04,
+   "plunge": 0.87,
+   "reach": 3.14,
+   "rings": 5,
+   "settle": 0.95,
+   "yStep": 0.107,
+   "clipAir": "air",
+   "carry": 3.21
+  }
+ },
+ "ride_storm": {
+  "wave": 2.4,
+  "idle": {
+   "seaRange": 2.14,
+   "rideRms": 0.051,
+   "rideMax": 0.145,
+   "under": 0,
+   "bodyAccMax": 5.6,
+   "camYstd": 0.305,
+   "camYrange": 1.02,
+   "camPitchStd": 0,
+   "camPitchStep": 0,
+   "camYstep": 0.0081,
+   "playerNdcY": -0.21,
+   "playerNdcYstd": 0.144,
+   "camPitch": -17.2,
+   "hs": 0.07,
+   "modes": "swim"
+  },
+  "swim": {
+   "seaRange": 1.89,
+   "rideRms": 0.044,
+   "rideMax": 0.153,
+   "under": 0,
+   "bodyAccMax": 6.1,
+   "camYstd": 0.276,
+   "camYrange": 0.89,
+   "camPitchStd": 0,
+   "camPitchStep": 0,
+   "camYstep": 0.0078,
+   "playerNdcY": -0.27,
+   "playerNdcYstd": 0.14,
+   "camPitch": -17.2,
+   "hs": 2.01,
+   "modes": "swim"
+  },
+  "swimLow": {
+   "seaRange": 3.49,
+   "rideRms": 0.033,
+   "rideMax": 0.139,
+   "under": 0,
+   "bodyAccMax": 3.8,
+   "camYstd": 0.501,
+   "camYrange": 1.92,
+   "camPitchStd": 0.04,
+   "camPitchStep": 0.057,
+   "camYstep": 0.0263,
+   "playerNdcY": -0.3,
+   "playerNdcYstd": 0.169,
+   "camPitch": -4,
+   "hs": 2.01,
+   "modes": "swim"
+  }
+ },
+ "remote": {
+  "still": "tread",
+  "slow 1.0": "breast",
+  "cruise 2.0": "crawl",
+  "sprint 3.1": "crawl",
+  "dive 2.3": "dive",
+  "hover": "dive",
+  "wade out": "wade",
+  "finite": true
+ },
+ "errors": []
+}

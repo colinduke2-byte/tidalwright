@@ -46,9 +46,9 @@
   "winded": {
    "sprintFor": 14.5,
    "breathMin": 0.12,
-   "slowSpeed": 1.13,
+   "slowSpeed": 1.14,
    "slowClip": "breast",
-   "backAfter": 2.8
+   "backAfter": 2.9
   }
  },
  "turn": {
@@ -56,23 +56,23 @@
    "yaw10": 0.6,
    "vel10": 0.88,
    "peakRate": 2.94,
-   "slipDeg": 28,
+   "slipDeg": 28.1,
    "minSpeed": 1.33,
    "speed0": 2.18,
    "carry": 1.14,
-   "rollPeak": 0.82,
-   "rollMean1s": -0.3
+   "rollPeak": 0,
+   "rollMean1s": 0
   },
   "t180": {
-   "yaw10": 0.97,
+   "yaw10": 0.98,
    "vel10": 1.18,
    "peakRate": 4.06,
-   "slipDeg": 44.7,
+   "slipDeg": 45.2,
    "minSpeed": 0.61,
-   "speed0": 1.95,
-   "carry": 0.82,
-   "rollPeak": 0.62,
-   "rollMean1s": -0.31
+   "speed0": 1.96,
+   "carry": 0.83,
+   "rollPeak": 0,
+   "rollMean1s": 0
   }
  },
  "ride_calm": {
@@ -80,7 +80,7 @@
   "idle": {
    "seaRange": 0.77,
    "rideRms": 0.035,
-   "rideMax": 0.07,
+   "rideMax": 0.069,
    "under": 0,
    "bodyAccMax": 2.1,
    "camYstd": 0.082,
@@ -144,12 +144,12 @@
    "flips": 1,
    "hipStep": 0.008,
    "yStep": 0.795,
-   "speedStep": 0.04,
+   "speedStep": 0.066,
    "speedBefore": 1.68,
-   "speedAfter05": 1.8,
-   "speedMin": 1.68,
+   "speedAfter05": 2.04,
+   "speedMin": 1.09,
    "gAtSwim": -1.15,
-   "pitchStep": 0.063
+   "pitchStep": 0.051
   },
   "out": {
    "modes": [
@@ -158,21 +158,21 @@
      "swim"
     ],
     [
-     11.57,
+     13.17,
      "walk"
     ]
    ],
    "flips": 1,
-   "hipStep": 0.014,
-   "yStep": 0.976,
-   "speedStep": 0.036,
-   "speedBefore": 1.98,
+   "hipStep": 0.029,
+   "yStep": 1.487,
+   "speedStep": 0.067,
+   "speedBefore": 1.21,
    "speedAfter05": 1.88,
-   "speedMin": 1.8,
-   "dry": 16.18,
-   "endX": 34.7,
-   "endY": 2.85,
-   "pitchStep": 0.062
+   "speedMin": 1.03,
+   "dry": 17.83,
+   "endX": 39.4,
+   "endY": 1.84,
+   "pitchStep": 0.05
   },
   "edgeIdleFlips": 0
  },
@@ -185,27 +185,27 @@
     ]
    ],
    "d1": 0.72,
-   "d2": 1.18,
-   "d3": 1.62,
+   "d2": 1.17,
+   "d3": 1.6,
    "vyStep": 0.146,
-   "hsMin": 1.91,
-   "hs0": 2.14,
+   "hsMin": 1.89,
+   "hs0": 1.98,
    "pitch05": 2.77,
-   "pitch10": 2.38,
-   "pitchStep": 0.13,
+   "pitch10": 2.42,
+   "pitchStep": 0.108,
    "vyMax": 2.57
   },
   "duckRest": {
-   "d1": 0.63,
+   "d1": 0.62,
    "d2": 1.05,
    "d3": 1.62,
    "vyStep": 0.147
   },
   "duckTap": {
-   "depth2s": 2.42,
-   "depth5s": 2.94,
+   "depth2s": 2.43,
+   "depth5s": 2.95,
    "mode5s": "dive",
-   "maxDepth": 3.3
+   "maxDepth": 3.31
   },
   "lookDown": {
    "modes": "swim",
@@ -232,15 +232,15 @@
    "z": -120
   },
   "cruise": {
-   "top": 2.31,
-   "surgeMin": 2.17,
-   "surgeMax": 2.46,
-   "v05": 1.49,
+   "top": 2.34,
+   "surgeMin": 2,
+   "surgeMax": 2.58,
+   "v05": 1.58,
    "t50": 0.18,
-   "t90": 0.72,
-   "glideHalf": 0.77,
-   "glideStop": 4.97,
-   "glideDist": 3.23,
+   "t90": 0.68,
+   "glideHalf": 0.78,
+   "glideStop": 4.92,
+   "glideDist": 3.12,
    "breathPerSec": 0.0222,
    "depthDrift": 0.04
   },
@@ -270,17 +270,17 @@
    "coast": 1.32
   },
   "lookDown45": {
-   "hs": 1.85,
-   "vy": -1.51,
+   "hs": 1.93,
+   "vy": -1.58,
    "angle": 39.3,
-   "speed": 2.39
+   "speed": 2.49
   },
   "turn90": {
    "yaw10": 0.6,
-   "vel10": 0.87,
-   "minSpeed": 1.54,
-   "carry": 1.29,
-   "rollPeak": 0.38
+   "vel10": 0.85,
+   "minSpeed": 1.32,
+   "carry": 1.27,
+   "rollPeak": 0
   }
  },
  "dock": {
@@ -300,7 +300,7 @@
     "ok": true,
     "t": 1.37,
     "posStep": 0.05,
-    "yStep": 0.077,
+    "yStep": 0.078,
     "g": -2.85
    },
    {
@@ -318,7 +318,7 @@
     "ok": true,
     "t": 1.38,
     "posStep": 0.05,
-    "yStep": 0.042,
+    "yStep": 0.041,
     "g": -2.75
    },
    {
@@ -336,7 +336,7 @@
     "ok": true,
     "t": 1.38,
     "posStep": 0.149,
-    "yStep": 0.082,
+    "yStep": 0.083,
     "g": -3.21
    },
    {
@@ -422,10 +422,10 @@
   ],
   "ok": "8/8",
   "overboard": {
-   "t": 0.87,
-   "plunge": 0.49,
-   "settle": 1.02,
-   "yStep": 0.123
+   "t": null,
+   "plunge": -0.58,
+   "settle": null,
+   "yStep": 0.003
   }
  },
  "jump": {
@@ -444,7 +444,7 @@
    "entryVy": -5.06,
    "plunge": 0.65,
    "reach": 0.98,
-   "rings": 5,
+   "rings": 4,
    "settle": 0.93,
    "yStep": 0.087,
    "clipAir": "air",

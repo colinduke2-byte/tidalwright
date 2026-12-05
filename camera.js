@@ -92,6 +92,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // tilts), and is lifted over a passing crest smoothly
   const swimLead = new THREE.Vector3();
   let swimSea = 0, swimFloor = 0, swimBoom = 1, swimLift = 0;
+  let dLeadY = 0;   // dive rig: how far the followed point leads the diver up or down
   const aim = { origin: new THREE.Vector3(), direction: new THREE.Vector3(0, 0, 1) };
 
   // ---------------- input state ----------------
@@ -281,7 +282,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     dSea = ocean.heightAt(pp.x, pp.z, t);
     const top = dSea - DIVE_SURF;
     // the diver's shoulders, followed softly (a little slower up and down): the camera has some weight
-    dTmp.set(pp.x, Math.min(pp.y + 0.3, top - 0.25), pp.z);
+    // (going down or up, the point leads the diver a little, so the view shows where they are heading and they do not sink to the edge of the frame)
+    dLeadY = dFirst ? 0 : dLeadY + (clamp(player.velocity.y, -3, 3) * 0.3 - dLeadY) * Math.min(1, dt * 2.5);
+    dTmp.set(pp.x, Math.min(pp.y + 0.3 + dLeadY, top - 0.25), pp.z);
     if (dFirst) dOrigin.copy(dTmp);
     else {
       const kh = Math.min(1, dt * 8), kv = Math.min(1, dt * 5.5);
@@ -381,7 +384,11 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (diving && !wasDive) { pitchDive = clamp(pitchFoot * 0.7, DIVE_PITCH[0], DIVE_PITCH[1]); dFirst = uw < 0.01; }
     else if (!diving && wasDive) pitchFoot = clamp(Math.max(pitchDive, 0.24), FOOT_PITCH[0], FOOT_PITCH[1]);
     wasDive = diving;
-    uw = clamp(uw + (diving ? dt : -dt) / 0.85, 0, 1);
+    // coming up: the view starts back to the surface camera in the last metre, so the lens is out of the water with the
+    // swimmer's head instead of watching their legs from below for a moment
+    const rising = diving && player.velocity.y > 0.8 && player.position.y > ocean.heightAt(player.position.x, player.position.z, SHARED.time.value) - 1.25;
+    if (rising) pitchFoot = clamp(Math.max(pitchDive, 0.24), FOOT_PITCH[0], FOOT_PITCH[1]);
+    uw = clamp(uw + (diving && !rising ? dt : -dt) / 0.85, 0, 1);
 
     // yaw. Helm: trails the boat's heading, plus the player's own orbit, which drifts back behind the boat when they
     // stop looking around while sailing. On foot: the camera keeps the heading the player gave it.
@@ -459,9 +466,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       updateDive(dt);
       const e = smooth01(uw);
       p.copy(base).lerp(dCam, e);
-      if (e < 1) {   // crossing the surface: linger at the waterline rather than snapping through it
+      if (e < 1) {   // crossing the surface: the lens goes through the waterline quickly (a view cut in half by it is hard to read)
         const sy = ocean.heightAt(p.x, p.z, SHARED.time.value), h = p.y - sy, ah = Math.abs(h);
-        p.y += (h * ah / (ah + 0.6) - h) * Math.sin(Math.PI * e);
+        p.y += (h * (ah + 0.55) / (ah + 0.2) - h) * Math.sin(Math.PI * e);
       }
       if (e < 1) { dTmp.copy(pivotS); dTmp.y += swimLift; dTmp.lerp(dLook, e); camera.lookAt(dTmp); } else camera.lookAt(dLook);
       camera.rotateZ(dRoll * e);

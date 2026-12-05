@@ -989,10 +989,10 @@ export function poseSeated(rig) {
 // the clip changes so walk, wade, swim, dive, seat and the scripted moves flow into each other. One-shot moves (hop,
 // climb, cast, throw, landing) are keyframe tracks. Hands reach real targets (rod, tiller, dock edge) with two-bone IK.
 // ---------------------------------------------------------------------------------------------
-const KEYS = ['pelvisY', 'pelvisX', 'pitch', 'twist', 'roll', 'chX', 'chY', 'chZ', 'nkX', 'nkY', 'nkZ',
+const KEYS = ['pelvisY', 'pelvisX', 'pitch', 'twist', 'roll', 'spin', 'chX', 'chY', 'chZ', 'nkX', 'nkY', 'nkZ',
   'aLx', 'aLy', 'aLz', 'eL', 'aRx', 'aRy', 'aRz', 'eR', 'lLx', 'lLz', 'kL', 'fL', 'lRx', 'lRz', 'kR', 'fR', 'gL', 'gR'];
 const WRAPS = { aLx: true, aRx: true, pitch: true };
-const REST = { pelvisY: 0.86, pelvisX: 0, pitch: 0.02, twist: 0, roll: 0, chX: 0.03, chY: 0, chZ: 0, nkX: -0.03, nkY: 0, nkZ: 0,
+const REST = { pelvisY: 0.86, pelvisX: 0, pitch: 0.02, twist: 0, roll: 0, spin: 0, chX: 0.03, chY: 0, chZ: 0, nkX: -0.03, nkY: 0, nkZ: 0,
   aLx: 0.02, aLy: 0, aLz: 0.15, eL: -0.2, aRx: 0.02, aRy: 0, aRz: -0.15, eR: -0.2, lLx: 0, lLz: 0.03, kL: 0.06, fL: -0.02, lRx: 0, lRz: -0.03, kR: 0.06, fR: -0.02, gL: 0, gR: 0 };
 const mk = (o) => Object.assign({}, REST, o);
 // feet stay under the hips while the knees bend by k
@@ -1006,7 +1006,7 @@ const K_HOP = {
   reach: mk({ pitch: 0.02, lLx: -0.45, kL: 0.3, lRx: -0.05, kR: 0.25, fL: -0.2, fR: 0.2, aLx: -0.7, aRx: -0.7, aLz: 0.85, aRz: -0.85, eL: -0.3, eR: -0.3 }),
   absorb: crouch(0.85, { pitch: 0.26, chX: 0.1, aLx: -0.55, aRx: -0.55, aLz: 0.35, aRz: -0.35, eL: -0.6, eR: -0.6, nkX: -0.2 }),
   leap: mk({ pitch: 0.55, chX: 0.1, lLx: 0.35, kL: 0.5, lRx: 0.1, kR: 0.2, fL: 0.6, fR: 0.6, aLx: -2.2, aRx: -2.2, aLz: 0.2, aRz: -0.2, eL: -0.2, eR: -0.2, nkX: -0.3 }),
-  dive: mk({ pitch: 2.0, chX: -0.05, lLx: 0.1, lRx: 0.1, kL: 0.08, kR: 0.08, fL: 0.9, fR: 0.9, aLx: -3.0, aRx: -3.0, aLz: 0.08, aRz: -0.08, eL: -0.1, eR: -0.1, nkX: 0.2 }),
+  dive: mk({ pitch: 2.0, chX: -0.05, lLx: 0.1, lRx: 0.1, kL: 0.08, kR: 0.08, fL: 0.9, fR: 0.9, aLx: -3.0, aRx: -3.0, aRy: 2.07, aLz: 0.08, aRz: -0.08, eL: -0.1, eR: -0.1, nkX: 0.2 }),
   seat: Object.assign({}, SEAT, { pelvisY: SEAT.pelvisY - SEAT_DROP }),
 };
 const K_CLIMB = {
@@ -1017,6 +1017,10 @@ const K_CLIMB = {
   squat: crouch(1.5, { pitch: 0.42, chX: 0.15, aLx: -0.7, aRx: -0.7, aLz: 0.3, aRz: -0.3, eL: -0.7, eR: -0.7, nkX: -0.3 }),
   stand: mk({}), seat: K_HOP.seat,
 };
+const TREAD_Y = -0.43;      // treading water: the hips this far below the swimmer's root (which rides 0.1 m under the surface), so the chin clears the water
+const DUCK_AUTO = 0.55;     // s: the length of a duck-dive (player.js DUCK_TIME), for other players
+/** Fin rhythm under water at a cruise: kick, kick, glide. 0 while kicking, up to 1 in the middle of the glide (one glide every two kick cycles). */
+export function finRest(ph) { const u = ph / (4 * Math.PI), x = (u - Math.floor(u) - 0.84) / 0.18; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; }
 const T_HOP = [0, 0.14, 0.46, 0.76, 0.9, 1], T_DIVE = [0, 0.16, 0.42, 1], T_CLIMB = [0, 0.16, 0.36, 0.58, 0.8, 1];
 const ROD_PITCH = [0.95, 0.95, 0.5, 0.62, 0.62, 0.6, 0.6, 1.3, 0.9];
 
@@ -1025,7 +1029,8 @@ export function createAnimator(rig) {
   const st = { ph: 0, mb: 0, air: 0, wade: 0, accF: 0, lastHs: 0, landT: 9, landAmp: 0, wasGround: true, lastVy: 0, shift: 0, shiftT: 0,
     lookY: 0, lookX: 0, lookTY: 0, lookTX: 0, lookAt: 1.5, world: 0, shiftGoal: 0.7, seed: 0x9e3779b9, clip: '', blendT: 0, snap: true, whipT: 9, lastRod: 0, haul: 0, breath: 0,
     wL: 0, wR: 0, eLik: 0, eRik: 0, aimR: 0, aimL: 0, rodPitch: 0.95, knock: 0, wet: 0,
-    stroke: 0, cw: 0, spr: 0, kick: 0, airD: 0, xf: 0, xfDur: 0 };   // swimming (agent F)
+    stroke: 0, cw: 0, spr: 0, kick: 0, airD: 0, xf: 0, xfDur: 0,     // swimming (agent F)
+    wvP: 0, wvR: 0, duckK: 0, duckU: 0, duckAuto: 0, wasSwim: false, asc: 0, shal: 0 };   // the swimming overhaul (Phase 5)
   const tL = new THREE.Vector3(0.16, 0, 0.28), tR = new THREE.Vector3(-0.16, 0, 0.28), gL = new THREE.Vector3(), gR = new THREE.Vector3();
   const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vx = new THREE.Vector3(), dirL = new THREE.Vector3();
@@ -1114,7 +1119,7 @@ export function createAnimator(rig) {
   function breastPose(B, u) {
     for (let i = 0; i < KEYS.length; i++) B[KEYS[i]] = REST[KEYS[i]];
     const pull = seg(u, 0.04, 0.26) * (1 - seg(u, 0.3, 0.46)), tuck = seg(u, 0.2, 0.3) * (1 - seg(u, 0.3, 0.44)), draw = seg(u, 0.14, 0.34) * (1 - seg(u, 0.36, 0.5));
-    B.pitch = PI / 2 - 0.16 - 0.16 * pull; B.pelvisY = -0.1 + 0.04 * pull; B.chX = -0.1 - 0.2 * pull; B.nkX = -0.3 - 0.4 * pull;
+    B.pitch = PI / 2 - 0.27 - 0.16 * pull; B.pelvisY = -0.12 + 0.04 * pull; B.chX = -0.14 - 0.2 * pull; B.nkX = -0.62 - 0.3 * pull;   // head up: the chin rides at the waterline and lifts clear on the pull
     B.aLx = -2.95 + 1.35 * pull; B.aRx = B.aLx; B.aLz = 0.08 + 0.95 * pull - 0.5 * tuck; B.aRz = -B.aLz; B.eL = -0.08 - 1.5 * tuck; B.eR = B.eL;
     B.lLx = 0.06 - 0.7 * draw; B.lRx = B.lLx; B.lLz = 0.05 + 0.5 * draw; B.lRz = -B.lLz; B.kL = 0.1 + 1.5 * draw; B.kR = B.kL; B.fL = 0.9 - 1.0 * draw; B.fR = B.fL;
   }
@@ -1132,12 +1137,20 @@ export function createAnimator(rig) {
     // the stroke clock: player.js owns it for the local player (its thrust follows it); else it follows the speed the same way
     if (S.strokePh != null) st.ph = S.strokePh;
     else st.ph += dt * TAU * (dive ? (stroke ? 0.5 + 0.2 * Math.max(hs, stroke === 3 ? 3 : 1.8) : 0.2) : stroke === 1 ? 0.72 : stroke ? 0.45 + 0.25 * Math.max(hs, stroke === 3 ? 2.6 : 1.6) : 0.42);
-    const mb = st.mb, ph = st.ph, bank = clamp(-(S.yawRate ?? 0) * 0.16, -0.45, 0.45) * mb;
+    const mb = st.mb, ph = st.ph, bank = (dive ? clamp(-(S.yawRate ?? 0) * 0.24, -0.62, 0.62) : clamp(-(S.yawRate ?? 0) * 0.16, -0.45, 0.45)) * mb;
+    // the wave face under the swimmer (slopes along and across the body, from player.js or remote-players.js), eased
+    st.wvP += (clamp(Math.atan(S.slopeF ?? 0), -0.6, 0.6) - st.wvP) * damp(5, dt); st.wvR += (clamp(Math.atan(S.slopeS ?? 0), -0.6, 0.6) - st.wvR) * damp(5, dt);
+    // a duck-dive seen from outside (another player sends no duck): going under from the surface is one
+    if (S.duck == null && dive && st.wasSwim && S.mode === 'dive' && vy < -0.2) st.duckAuto = DUCK_AUTO;
+    st.wasSwim = S.mode === 'swim';
+    let duckIn = S.duck ?? 0;
+    if (st.duckAuto > 0) { st.duckAuto = Math.max(0, st.duckAuto - dt); if (S.mode === 'dive') duckIn = 1 - st.duckAuto / DUCK_AUTO; else st.duckAuto = 0; }
     setP(REST);
     if (!dive) {
+      st.duckK = 0; st.asc = 0;
       // treading water when still: upright, sculling arms, an eggbeater kick, bobbing, looking around
       const s2 = Math.sin(ph * 2), c2 = Math.cos(ph * 2), br = Math.sin(st.breath);
-      P.pitch = 0.2; P.pelvisY = -0.62 + 0.02 * s2; P.chX = 0.05 + 0.02 * br; P.nkX = -0.12 + st.lookX; P.nkY = st.lookY * 0.8;
+      P.pitch = 0.2; P.pelvisY = TREAD_Y + 0.02 * s2; P.chX = 0.05 + 0.02 * br; P.nkX = -0.2 + st.lookX; P.nkY = st.lookY * 0.8;
       P.aLx = -0.55 + 0.3 * Math.sin(ph); P.aRx = -0.55 - 0.3 * Math.sin(ph); P.aLz = 1.0 + 0.28 * s2; P.aRz = -(1.0 - 0.28 * s2);
       P.eL = -0.75 - 0.2 * c2; P.eR = -0.75 + 0.2 * c2; P.aLy = 0.5; P.aRy = -0.5;
       P.lLx = -0.6 + 0.28 * s2; P.lRx = -0.6 - 0.28 * s2; P.lLz = 0.38; P.lRz = -0.38; P.kL = 1.05 + 0.4 * c2; P.kR = 1.05 - 0.4 * c2; P.fL = 0.5; P.fR = 0.5;
@@ -1155,19 +1168,19 @@ export function createAnimator(rig) {
         const cr = CR, cw = sstep(st.cw), spr = st.spr;
         // breaststroke, or stretched out in a glide (no stroke)
         breastPose(BR, stroke === 1 ? ph / TAU - Math.floor(ph / TAU) : 0.8);
-        BR.roll = bank; BR.chZ = bank * 0.3;
+        BR.spin = bank; BR.chZ = bank * 0.3;
         if (cw > 0.01) {
           // front crawl: the hand enters ahead, pulls down and back through the water, and recovers over it with a high elbow
           for (let i = 0; i < KEYS.length; i++) cr[KEYS[i]] = REST[KEYS[i]];
           const a = wrapPi(ph), b = wrapPi(ph + PI);                 // -PI..0 = the pull (under water), 0..PI = the recovery (over it)
-          cr.pitch = PI / 2 - 0.14 + 0.04 * spr; cr.pelvisY = -0.05 + 0.03 * spr; cr.chX = -0.1; cr.roll = Math.sin(ph) * 0.42 + bank;
+          cr.pitch = PI / 2 - 0.14 + 0.04 * spr; cr.pelvisY = -0.05 + 0.03 * spr; cr.chX = -0.1; cr.spin = Math.sin(ph) * 0.46 + bank;   // the shoulders roll about the spine: the recovering arm's side comes up
           cr.aLx = a; cr.aRx = b; cr.aLz = 0.16 + 0.2 * Math.max(0, Math.sin(a)); cr.aRz = -(0.16 + 0.2 * Math.max(0, Math.sin(b)));
           cr.eL = -(0.25 + 1.15 * Math.max(0, Math.sin(a)) + 0.45 * Math.max(0, -Math.sin(a))); cr.eR = -(0.25 + 1.15 * Math.max(0, Math.sin(b)) + 0.45 * Math.max(0, -Math.sin(b)));
           const ka = 0.3 + 0.14 * spr;                                 // a six-beat flutter kick, harder in a sprint
           cr.lLx = Math.sin(ph * 3) * ka; cr.lRx = -cr.lLx; cr.kL = 0.14 + 0.22 * Math.max(0, Math.sin(ph * 3 + 1)); cr.kR = 0.14 + 0.22 * Math.max(0, -Math.sin(ph * 3 + 1));
           cr.fL = 0.9; cr.fR = 0.9; cr.lLz = 0.04; cr.lRz = -0.04;
-          const breathe = Math.max(0, Math.sin(ph * 0.5)) ** 6;         // every other stroke the face turns out of the water
-          cr.nkX = -0.5 + 0.2 * breathe; cr.nkY = 0.95 * breathe; cr.chY = Math.sin(ph) * 0.12; cr.chZ = bank * 0.3;
+          const breathe = Math.max(0, Math.cos((ph - PI / 2) * 0.5)) ** 4;   // every other stroke, as the left shoulder comes up, the face turns out of the water
+          cr.nkX = -0.5 + 0.2 * breathe; cr.nkY = 0.9 * breathe; cr.chY = Math.sin(ph) * 0.12; cr.chZ = bank * 0.3;
           for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; if (!WRAPS[k] || k === 'pitch') BR[k] += (cr[k] - BR[k]) * cw; }
           if (cw > 0.5) { BR.aLx = cr.aLx; BR.aRx = cr.aRx; }           // full circles do not mix: switch, the output blend eases it
         }
@@ -1175,13 +1188,18 @@ export function createAnimator(rig) {
         for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; if (!WRAPS[k] || k === 'pitch') P[k] += (BR[k] - P[k]) * w; }
         if (w > 0.5) { P.aLx = BR.aLx; P.aRx = BR.aRx; }
       }
+      // riding the swell: lying flat the body takes the angle of the wave face (head up the face, a shoulder up across it);
+      // treading upright it only leans a little
+      { const lie = sstep(mb), pl = 1 - sstep(plunge);
+        P.pitch -= st.wvP * lerp(0.3, 0.75, lie) * pl; P.spin += st.wvR * 0.7 * lie * pl; P.roll += st.wvR * 0.25 * (1 - lie) * pl; }
       const gasp = S.gasp ?? 0;
-      if (gasp > 0.01) { const k = sstep(gasp); P.nkX -= 0.4 * k; P.chX -= 0.12 * k; P.pelvisY += 0.07 * k; P.nkY *= 1 - k; }   // up for air: chin up, chest out of the water
+      if (gasp > 0.01) { const k = sstep(gasp); P.nkX -= 0.4 * k; P.chX -= 0.12 * k; P.pelvisY += 0.02 * k; P.nkY *= 1 - k; }   // up for air: chin up, chest out of the water
       return mb < 0.5 ? 'tread' : st.cw > 0.5 ? 'crawl' : stroke === 1 ? 'breast' : 'glide';
     }
     // dive: streamlined, long fin kicks from the hip, the body pitched along the path; hovering = arms out, slow sculling;
     // gliding = the same shape held still
-    const climb = Math.atan2(vy, Math.max(0.6, hs)), kk = st.kick * (1 - glide), kick = lerp(0.12, 0.62, kk), sK = Math.sin(ph), spr = st.spr;
+    // (a cruise is kick, kick, glide: finBeat is the share of the kick left at this point of the cycle)
+    const climb = Math.atan2(vy, Math.max(0.6, hs)), kk = st.kick * (1 - glide) * (stroke === 2 ? 1 - 0.85 * finRest(ph) : 1), kick = lerp(0.12, 0.62, kk), sK = Math.sin(ph), spr = st.spr;
     P.pitch = PI / 2 - clamp(climb, -1.2, 1.2) * lerp(0.4, 1, mb);
     P.pelvisY = -0.1; P.chX = -0.06 - sK * 0.08 * kk; P.twist = sK * 0.07 * kk;
     P.lLx = sK * kick; P.lRx = -P.lLx; P.lLz = 0.05; P.lRz = -0.05;
@@ -1191,15 +1209,21 @@ export function createAnimator(rig) {
     P.aLz = lerp(0.95 + 0.15 * Math.sin(ph * 2), 0.14 - 0.06 * spr, mb); P.aRz = -lerp(0.95 - 0.15 * Math.sin(ph * 2), 0.14 - 0.06 * spr, mb);
     P.eL = lerp(-0.6, -0.12, mb); P.eR = P.eL; P.aLy = 0.4 * (1 - mb); P.aRy = -0.4 * (1 - mb);
     P.nkX = -0.7 + st.lookX * (1 - mb); P.nkY = st.lookY * (1 - mb);
-    P.roll = Math.sin(t * 0.9) * 0.06 + bank; P.chZ = bank * 0.3;
-    const duck = S.duck ?? 0;
+    P.spin = Math.sin(t * 0.9) * 0.06 + bank; P.chZ = bank * 0.25;   // a turn is a bank: the inside shoulder drops
+    // going up (Space, or out of breath): upright, one arm reaching for the surface, looking up
+    st.asc += (sstep((climb - 0.75) / 0.35) * mb - st.asc) * damp(4, dt);
+    if (st.asc > 0.004) { const a = st.asc; P.aLx += wrapPi(-2.95 - P.aLx) * a; P.aLz += (0.1 - P.aLz) * a; P.eL += (-0.08 - P.eL) * a; P.nkX += (-0.95 - P.nkX) * a * 0.6; }
+    // the duck-dive pike eases out into the swimming pose (st.duckK), it does not let go in one frame
+    if (duckIn > 0.001) { st.duckU = duckIn; st.duckK = sstep(duckIn * 2.6); } else st.duckK += (0 - st.duckK) * damp(4.5, dt);
+    const duck = st.duckK > 0.001 ? st.duckU : 0;
     if (duck > 0.001 || plunge > 0.3) {
       // duck-dive: fold at the hips, head down, the legs lift straight out of the water and slide under. A header from the
       // dock or the boat goes in the same way: arms ahead, legs together.
-      const k = plunge > 0.3 ? sstep(plunge) : sstep(duck * 2.6);
+      const k = plunge > 0.3 ? sstep(plunge) : st.duckK;
       if (duck > 0.001) P.pitch += (PI / 2 + 1.2 - P.pitch) * k;
       P.chX += (0.25 * (1 - duck) - P.chX) * k; P.nkX += (-0.15 - P.nkX) * k;
       P.aLx += wrapPi(-2.85 - P.aLx) * k; P.aRx += wrapPi(-2.85 - P.aRx) * k; P.aLz += (0.1 - P.aLz) * k; P.aRz += (-0.1 - P.aRz) * k; P.eL += (-0.1 - P.eL) * k; P.eR += (-0.1 - P.eR) * k;
+      P.aRy += (2.07 - P.aRy) * k;   // the spear arm turned the way the reach holds it overhead, so easing the reach in is no detour for the hand
       P.lLx *= 1 - k; P.lRx *= 1 - k; P.kL += (0.06 - P.kL) * k; P.kR += (0.06 - P.kR) * k; P.twist *= 1 - k;
     }
     return 'dive';
@@ -1308,7 +1332,7 @@ export function createAnimator(rig) {
         gR.set(-0.19, 0.8, 0.13); wantR = 1;
         if ((S.reload ?? 0) > 0) { gR.set(-0.2, 0.5, 0.2); act = 'reload'; }
       } else {                                // carried at the hip, point up and forward; the arm swings a little with the walk
-        gR.set(-0.255, 0.02 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.2 - 0.07 * Math.sin(st.ph) * st.mb); wantR = base === 'air' ? 0.3 : 1;
+        gR.set(-0.255, 0.02 + 0.015 * Math.sin(st.ph * 2) * st.mb, 0.2 - 0.07 * Math.sin(st.ph) * st.mb); wantR = base === 'air' ? 0.3 * (1 - st.airD) : 1;   // (a header: both arms go ahead, the reach lets go)
       }
     } else if (tool === 'rod' && !water) {
       const rs = S.rod ?? 0, pw = S.rodPower ?? 0, T = clamp(S.rodT ?? 0, 0, 1.2), run = S.rodRun ?? 0;
@@ -1352,7 +1376,7 @@ export function createAnimator(rig) {
       }
     }
     rig.face.brow += (brow - rig.face.brow) * damp(10, dt); rig.face.blink += (lid - rig.face.blink) * damp(10, dt);
-    st.wL += (wantL - st.wL) * damp(wantL > st.wL ? 14 : 9, dt); st.wR += (wantR - st.wR) * damp(wantR > st.wR ? 14 : 9, dt);
+    st.wL += (wantL - st.wL) * damp(wantL > st.wL ? 14 : 9, dt); st.wR += (wantR - st.wR) * damp(wantR > st.wR ? 14 : st.airD > 0.01 ? 30 : 9, dt);   // (a header: the reach lets go at once, before the arms are overhead)
     if (st.snap) { st.wL = wantL; st.wR = wantR; }
     st.world = world;
     if (wantL > 0 && !(world & 1)) { if (st.wL < 0.05 || st.snap) tL.copy(gL); else tL.lerp(gL, damp(22, dt)); }
@@ -1429,7 +1453,7 @@ export function createAnimator(rig) {
     const group = base === 'idle' || base === 'walk' || base === 'run' || base === 'wade' ? 'ground' : base === 'tread' || base === 'crawl' || base === 'breast' || base === 'glide' ? 'swim' : base;
     if (group !== st.clip) {   // between land, the surface and under water (agent F): a timed cross-fade that starts and ends gently
       const soft = (g) => g === 'ground' || g === 'swim' || g === 'dive';
-      if (soft(group) && soft(st.clip) && !st.snap) { st.xf = 0; st.xfDur = group === 'dive' || st.clip === 'dive' ? 0.34 : 0.5; for (let i = 0; i < KEYS.length; i++) XF[KEYS[i]] = cur[KEYS[i]]; }
+      if (soft(group) && soft(st.clip) && !st.snap) { st.xf = 0; st.xfDur = Math.max(group === 'dive' || st.clip === 'dive' ? 0.34 : 0.5, Math.abs(wrapPi(P.pitch - cur.pitch)) / 5.5); for (let i = 0; i < KEYS.length; i++) XF[KEYS[i]] = cur[KEYS[i]]; }
       else st.xfDur = 0;
     }
     if (group !== st.clip) { st.blendT = st.clip === '' ? 0 : (group === 'hop' || group === 'climb' || group === 'tumble' || st.clip === 'hop' || st.clip === 'climb' ? 0.18 : 0.42); st.clip = group; }
@@ -1439,11 +1463,13 @@ export function createAnimator(rig) {
     if (xs >= 1 || st.snap) st.xfDur = 0;
     for (let i = 0; i < KEYS.length; i++) {
       const k = KEYS[i], tv = P[k];
-      if (xs >= 0 && k === 'pitch') cur[k] = XF[k] + wrapPi(tv - XF[k]) * xs;
-      else if (WRAPS[k]) cur[k] += wrapPi(tv - cur[k]) * kk; else if (xs >= 0) cur[k] = XF[k] + (tv - XF[k]) * xs; else cur[k] += (tv - cur[k]) * kk;
+      if (xs >= 0 && k === 'pitch') { const d = wrapPi(XF[k] + wrapPi(tv - XF[k]) * xs - cur[k]), lim = water ? 6.5 * dt : 9; cur[k] += d > lim ? lim : d < -lim ? -lim : d; }
+      else if (WRAPS[k]) { const d = wrapPi(tv - cur[k]) * kk, lim = st.snap ? 9 : water && !act ? (k === 'pitch' ? 6.5 : 13) * dt : k === 'pitch' && st.airD > 0.01 ? 8 * dt : 9; cur[k] += d > lim ? lim : d < -lim ? -lim : d; }   // (in the water nothing whips round: arms and body turn at a human rate)
+      else if (xs >= 0) cur[k] = XF[k] + (tv - XF[k]) * xs; else cur[k] += (tv - cur[k]) * kk;
     }
     const C = cur;
     rig.pelvis.position.set(C.pelvisX, C.pelvisY, 0); rig.pelvis.rotation.set(C.pitch, C.twist, C.roll);
+    if (C.spin !== 0) rig.pelvis.rotateY(C.spin);   // about the spine, whatever the pitch (a swimmer's roll)
     rig.chest.rotation.set(C.chX, C.chY, C.chZ);
     rig.neck.rotation.set(C.nkX * 0.4, C.nkY * 0.4, C.nkZ * 0.4); rig.head.rotation.set(C.nkX * 0.6, C.nkY * 0.6, C.nkZ * 0.6);
     rig.L.sh.rotation.set(C.aLx, C.aLy, C.aLz); rig.R.sh.rotation.set(C.aRx, C.aRy, C.aRz);
