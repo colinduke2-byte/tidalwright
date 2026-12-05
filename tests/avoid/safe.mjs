@@ -62,7 +62,7 @@ function scene(name, { boat, world, ocean, kinds, script, frames = 900, camera =
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name.padEnd(28)} drawn deeper than script (m): ` + Object.entries(worst).map(([k, v]) => `${k} ${v.toFixed(3)}`).join('  ') + `   frames with an animal inside the hull: script ${inside.raw}, drawn ${inside.drawn}   (${JSON.stringify({ fixed: av.stats.fixed, scaled: av.stats.scaled })})`);
   return { ok, inside };
 }
-const flat = { groundAt: () => -30 }, calm = { heightAt: () => 0 }, swell = { heightAt: (x, z, t) => 0.5 * Math.sin(x * 0.25 + t * 1.3) + 0.3 * Math.cos(z * 0.31 - t) };
+const flat = { groundAt: () => -30 }, calm = { heightAt: () => 0, crestMax: () => 0 }, swell = { heightAt: (x, z, t) => 0.5 * Math.sin(x * 0.25 + t * 1.3) + 0.3 * Math.cos(z * 0.31 - t), crestMax: () => 0.8 };
 let pass = true;
 // 1. a boat at 5 m/s sails straight at a line of slow animals (dolphins, sea lions, a whale): each must pass beside her
 { const boat = { position: new THREE.Vector3(0, 0, -60), heading: 0, anchored: false, speed: 5, hullShape: { c: 1.3, a: 6.5, b: 2.2 } };

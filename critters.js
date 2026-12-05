@@ -1657,7 +1657,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
         if (!h) { h = g._hit = { species: sp, pop: { sp, n: 0, yaw: [0], scale: [1], gone: [0], p: [0, 0, 0], v: [0, 0, 0], fl: [0, 0, 0] }, index: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, dist: 0,
           length: +g.L.toFixed(3), weight: +Math.max(0.01, weightOf(sp, g.L)).toFixed(3), radius: Math.max(0.12, g.L * 0.3), critter: true,
           take() { g.taken = F.day; markTaken(g); h.pop.gone[0] = 1; stats.speared = (stats.speared || 0) + 1; sighting(sp.id); } }; h.pop.scale[0] = (g.L / sp.length) * (sp.show ?? 1); }
-        h.pop.gone[0] = 0; h.pop.yaw[0] = g.yaw; h.pop.p[0] = h.x = gx; h.pop.p[1] = h.y = gy + g.L * 0.15; h.pop.p[2] = h.z = gz; h.dist = Math.sqrt(d2);
+        h.drawn = g.dseen === F.t; h.pop.gone[0] = 0; h.pop.yaw[0] = g.yaw; h.pop.p[0] = h.x = gx; h.pop.p[1] = h.y = gy + g.L * 0.15; h.pop.p[2] = h.z = gz; h.dist = Math.sqrt(d2);
         out.push(h);
       }
       return out;
