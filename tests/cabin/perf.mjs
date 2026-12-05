@@ -36,10 +36,10 @@ for (const tier of tiers) {
     tw.yard.preview({ tier, owned: [0, 1, 2, 3], up, look: {}, paid: {}, name: '', cloth: 0 });
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
     tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; tw.boat.setAnchor(true); tw.advance(1);
-    tw.crew.standAt(0, -0.75); tw.cam.reset(tw.boat.heading + 0.5, 0.35); tw.cam.settle(); tw.advance(1);
+    tw.crew.standAt(0, (tw.yard.shown.tier | 0) === 3 ? 2.0 : -0.75); /* aft of her cabin house (the deckhouse on the three-master) */ tw.cam.reset(tw.boat.heading + 0.5, 0.35); tw.cam.settle(); tw.advance(1);
   }, tier);
   row(`t${tier} deck by the hatch`, await h.ev(() => window.__measure()));
-  await h.ev(() => { const tw = window.__tw; tw.cabins.goBelow(); tw.advance(3); tw.cabins.standAt(0, 0.3); tw.cam.reset(tw.boat.heading + (tw.cabins.plan.sit ? 0.9 : 0), 0.4); tw.advance(1); });
+  await h.ev(() => { const tw = window.__tw; tw.cabins.goBelow(); tw.advance(3); tw.cabins.standAt(0, tw.cabins.plan.za + 0.41 + 0.3); tw.cam.reset(tw.boat.heading + (tw.cabins.plan.sit ? 0.9 : 0), 0.4); tw.advance(1); });
   row(`t${tier} below, forward`, await h.ev(() => window.__measure()));
   await h.ev(() => { const tw = window.__tw; tw.cam.reset(tw.boat.heading + Math.PI + (tw.cabins.plan.sit ? -0.9 : 0.2), 0.3); tw.advance(1); });
   row(`t${tier} below, aft`, await h.ev(() => window.__measure()));

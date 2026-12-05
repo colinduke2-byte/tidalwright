@@ -11,8 +11,8 @@ await h.ev(async (tier) => {
   tw.yard.preview({ tier, owned: [0, 1, 2, 3], up, look: {}, paid: {}, name: '', cloth: 0 });
   tw.weather.force('calm', { instant: true }); tw.state.g.time = 22 * 50; tw.player.setMode('helm');
   tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; tw.boat.setAnchor(true); tw.advance(1);
-  tw.crew.standAt(0, -0.75); tw.advance(0.2); tw.cabins.goBelow(); tw.advance(3);
-  tw.cabins.standAt(0, 0.3); tw.cam.reset(tw.boat.heading + 0.25, 0.4); tw.advance(2);
+  tw.crew.standAt(0, (tw.yard.shown.tier | 0) === 3 ? 2.0 : -0.75); /* aft of her cabin house (the deckhouse on the three-master) */ tw.advance(0.2); tw.cabins.goBelow(); tw.advance(3);
+  tw.cabins.standAt(0, tw.cabins.plan.za + 0.41 + 0.3); tw.cam.reset(tw.boat.heading + 0.25, 0.4); tw.advance(2);
 }, tier);
 const close = async (name, hideBoat) => {
   await h.ev(([hideBoat]) => { const tw = window.__tw, C = tw.camera, B = tw.boat; tw.cam.room = () => ({ dist: 0, fov: 50, near: 0.01 });

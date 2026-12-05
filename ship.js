@@ -1183,7 +1183,9 @@ export const RIG = [
       { z: 5.0, y: 2.55, boom: 3.25, luff: 5.6, gaff: 2.35, gam: 0.84, hounds: 7.0, h: 11.6, rake: 0.09, r: 0.115, name: 'Mainsail' },
       { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail' }],
     heads: ['Staysail', 'Jib', 'Flying jib'], hullPorts: [0.2, 2.4, 3.8, 5.9, 7.6],
-    houses: [{ z0: -0.45, z1: 1.0, w: 1.0, h: 0.9, door: true, dog: true }, { z0: 2.3, z1: 4.6, w: 0.95, h: 0.6, ports: [2.75, 3.45, 4.15], roofDark: true, sky: 3.95 },
+    // cabin: the house the walk-in cabin is under (cabins.js): the saloon under the deckhouse, down its own companionway
+    // (the doghouse aft is the shelter by the helm). flueZ: where the cabin stove's pipe comes up through its roof.
+    cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 1.0, h: 0.9, door: true, dog: true }, { z0: 2.3, z1: 4.6, w: 0.95, h: 0.6, ports: [2.75, 3.45, 4.15], roofDark: true, sky: 3.95, door: true, flueZ: 4.36 },
       { z0: 7.15, z1: 7.85, w: 0.5, h: 0.12, low: true }] },
   // The small boats (see "The small boats" below): their own lines, open hulls, unstayed masts. `parts`: the upgrades that fit.
   { tier: 4, small: 'dinghy', L: 3.5, beamK: 0.6, sprit: 0, heads: [], houses: [], clear: 'free', lantern: [-0.38, 0.93, -3.12],
@@ -1599,10 +1601,10 @@ function buildUpgradeParts(B, D, G, up, glass) {
     if (G.gaff) gaffPlan(G).forEach((P) => { const q = mastPt(P.m, P.m.h + 0.13, P.zT); glass.push([0, q.y, q.z, 3]); });
     else for (const m of G.masts) glass.push([0, m.top + 0.09 * m.sy + 0.07, m.z, 3]);   // a bright masthead light on every mast
   }
-  if (up.bunk) { B.tag('bunk'); D.tag('bunk');   // the cabin made a home: a skylight over the bunk and (where there is no stove yet) a stove pipe with a cowl
-    const h = G.houses[0], z = t ? lerp(h.z0, h.z1, 0.62) : 0.45, sw = t ? 0.5 : 0.4, y = dy((h.z0 + h.z1) / 2) + h.h + 0.09;
-    B.box(sw, 0.09, sw, C.trim, 0.0, y + 0.02, z); glass.push([0, y + 0.07, z, t ? 4 : 5]);
-    if (t) { B.geo(new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6), C.dark, B.at(-h.w * 0.4, y + 0.16, h.z1 - 0.4)); B.geo(new THREE.CylinderGeometry(0.03, 0.09, 0.07, 6), C.dark, B.at(-h.w * 0.4, y + 0.37, h.z1 - 0.4)); }
+  if (up.bunk) { B.tag('bunk'); D.tag('bunk');   // the cabin made a home: a skylight over the bunk (unless her cabin house has one) and, on the cutter and bigger, the cabin stove's pipe with a cowl
+    const h = G.houses[G.cabin || 0], z = t ? lerp(h.z0, h.z1, 0.62) : 0.45, sw = t ? 0.5 : 0.4, y = dy((h.z0 + h.z1) / 2) + h.h + 0.09, fz = h.flueZ ?? h.z1 - 0.4;
+    if (h.sky == null) { B.box(sw, 0.09, sw, C.trim, 0.0, y + 0.02, z); glass.push([0, y + 0.07, z, t ? 4 : 5]); }
+    if (t) { B.geo(new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6), C.dark, B.at(-h.w * 0.4, y + 0.16, fz)); B.geo(new THREE.CylinderGeometry(0.03, 0.09, 0.07, 6), C.dark, B.at(-h.w * 0.4, y + 0.37, fz)); }
   }
   if (up.signal) { B.tag('signal'); D.tag('signal');   // a brass signal gun on a swivel on the port quarter, pointing out over the side
     const z = -2.7, onCap = t >= 2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72;

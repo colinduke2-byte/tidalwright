@@ -1,8 +1,8 @@
 // Walk-in cabins, what they do (no screenshots): E at the hatch goes below, you walk the sole and stay inside it,
 // each spot's prompt and its real use (chart -> map, bookshelf -> journal, bunk after dark -> sleep and save), the hat
 // comes off and goes back on, nothing from deck works below (going over the side, the spear, fishing), and E at the
-// ladder brings you back on deck with the openings closed. For the cutter, the schooner and the sloop's cuddy;
-// the three-master has no cabin yet (E at her hatch does nothing).
+// ladder brings you back on deck with the openings closed. For the cutter, the schooner, the classic three-master (her
+// saloon is under the deckhouse; the doghouse has no way below) and the sloop's cuddy; the open boats have no cabin.
 //   node --import ./tests/zone/on-index.mjs tests/cabin/walk.mjs
 import { open } from '../zone/harness.mjs';
 const h = await open('index.html', 'play=1', { width: 640, height: 360 });
@@ -18,7 +18,8 @@ await h.ev(async () => {
     if ((tw.yard.shown.tier | 0) !== tier || !!(tw.yard.shown.up && tw.yard.shown.up.bunk) !== bunk) throw new Error('the yard did not take the test boat');
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
     tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; if (tw.boat.setAnchor) tw.boat.setAnchor(true); tw.advance(1);
-    tw.crew.standAt(0, -0.75); tw.advance(0.3);
+    const { RIG } = await import('./ship.js'), G = RIG[tier], hs = G.houses[G.cabin || 0] || { z0: -0.45 };
+    tw.crew.standAt(0, hs.z0 - 0.3); tw.advance(0.3);   // at the companionway, aft of her cabin house
   };
   window.__press = (code, sec = 0.12) => { tw.pressed.add(code); tw.keys.add && tw.keys.add(code); tw.advance(sec); tw.keys.delete && tw.keys.delete(code); };
   window.__st = () => { const c = tw.cabins, r = tw.player.model.userData.rig; return { below: c.below, busy: c.busy, mode: tw.player.mode, indoors: tw.player.indoors, prompt: tw.player.prompt, msg: tw.player.message, lx: c.local.x, lz: c.local.z, hat: r ? r.hat.visible : null, hour: tw.state.hour() }; };
@@ -26,8 +27,8 @@ await h.ev(async () => {
 const st = () => h.ev(() => window.__st());
 const press = (code, sec) => h.ev(([c, s]) => window.__press(c, s), [code, sec]);
 
-for (const tier of [1, 2, 0]) {
-  const T = ['sloop', 'cutter', 'schooner'][tier];
+for (const tier of [1, 2, 3, 0]) {
+  const T = ['sloop', 'cutter', 'schooner', 'three-master'][tier];
   await h.ev((t) => window.__fit(t, true), tier);
   let s = await st();
   ok(s.prompt === 'E go below', `${T}: at the hatch the prompt is "E go below" (${s.prompt})`);
@@ -110,13 +111,16 @@ for (const tier of [1, 2, 0]) {
   ok(!s.below && !s.indoors && s.mode === 'crew', `${T}: E at the ladder goes back on deck (below ${s.below}, mode ${s.mode})`);
   ok(s.hat === true && cut2 === 0 && !vis, `${T}: on deck the hat is back on, the openings closed and the cabin hidden (hat ${s.hat}, cut ${cut2}, shown ${vis})`);
 }
-// without the bunk part there is no bunk below; the three-master has no cabin yet
+// without the bunk part there is no bunk below; the three-master's doghouse and the open boats have no way below
 await h.ev((t) => window.__fit(t, false), 1);
 await press('KeyE'); await h.ev(() => window.__tw.advance(3));
 { const ids = await h.ev(() => window.__tw.cabins.plan.spots.map((x) => x.id)); ok(!ids.includes('bunk'), `cutter without the bunk part: no bunk below (${ids.join(', ')})`); }
 await h.ev(() => { window.__tw.cabins.goUp(); window.__tw.advance(2.5); });
 await h.ev((t) => window.__fit(t, true), 3);
-{ const s = await st(); ok(s.prompt !== 'E go below', `three-master: no "E go below" yet (${s.prompt})`); }
+await h.ev(() => { window.__tw.crew.standAt(0, -0.75); window.__tw.advance(0.3); });
+{ const s = await st(); ok(s.prompt !== 'E go below', `three-master: no "E go below" at the doghouse (${s.prompt})`); }
+await h.ev((t) => window.__fit(t, false), 5);
+{ const s = await st(); ok(s.prompt !== 'E go below', `flats skiff: no "E go below" (${s.prompt})`); }
 console.log(h.errors.slice(0, 10).join('\n') || 'no console errors');
 ok(h.errors.length === 0, 'no console errors');
 console.log(fails ? `${fails} FAILED` : 'all passed');

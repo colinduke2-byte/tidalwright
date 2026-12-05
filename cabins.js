@@ -17,7 +17,10 @@
 //     which saves the game, the same as Z on deck), a cabin stove to starboard and a skylight over the bunk.
 //   the schooner (tier 2): the same saloon, wider, the bunk running forward under the deck.
 //   the sloop (tier 0): a small cuddy. There is no standing room, so below you sit on the berth.
-//   the three-master (tier 3): not yet (her rebuild is under way); E at her hatch does nothing.
+//   the classic three-master (tier 3): a saloon like the schooner's, under her deckhouse (RIG[3].cabin), down the
+//     companionway at its aft end, with the deckhouse's brass portholes and its butterfly skylight (open with or without
+//     the bunk part). Her doghouse aft is the shelter by the helm and has no way below.
+//   the dinghy and the flats skiff (tiers 4 and 5) are open boats: no cabin.
 // The galley is left out on purpose: cooking does not exist yet, and a stove that only says "later" is not a feature.
 //
 // How it fits in. On deck the player is in mode 'crew' (crew.js walks them on the deck in boat space). Below, the mode
@@ -73,6 +76,7 @@ const SPECS = {
   0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true },
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.78 },
   2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22 },
+  3: { sole: -0.6, za: 2.34, zf: 4.86, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.26 },   // under the deckhouse (z 2.3 to 4.6)
 };
 
 // ───────────────────────────── Materials ─────────────────────────────
@@ -249,7 +253,7 @@ const circle = (path, cx, cy, r, n = 20) => { path.moveTo(cx + r, cy); for (let 
 /** The cabin of a boat tier as fitted (up: the boat's parts; up.bunk adds the bunk, the stove and the skylight). */
 export function buildInterior(tier, up = {}) {
   const S = SPECS[tier]; if (!S) return null;
-  const H = hullOf(tier), G = H.G, h = G.houses[0], bunk = !!up.bunk;
+  const H = hullOf(tier), G = H.G, h = G.houses[G.cabin || 0], bunk = !!up.bunk;
   const B = makeBatch(), Bg = makeBatch(), M = mats(), group = new THREE.Group(); group.name = 'tw-cabin'; group.visible = false;
   const { sole, za, zf, xs } = S;
   // The deckhouse as ship.js builds it (buildHouse / buildFittings): walls lean in from wb at the deck to wt at the top.
@@ -280,7 +284,7 @@ export function buildInterior(tier, up = {}) {
         B.quad(V(sx * xh(z0, ya0), ya0, z0), V(sx * xh(z1, yb0), yb0, z1), V(sx * xh(z1, yb1), yb1, z1), V(sx * xh(z0, ya1), ya1, z0), COL.lining, n, n, n, n, BATTEN);
       }
       const under = z0 < zr - 1e-4;   // under the house roof: side deck to the house wall, else the deck right across
-      const xi0 = under ? xWall(yd(z0), z0) - 0.002 : 0, xi1 = under ? xWall(yd(z1), z1) - 0.002 : 0;   // tucked just past the wall
+      const xi0 = under ? xWall(yd(z0), z0) + 0.004 : 0, xi1 = under ? xWall(yd(z1), z1) + 0.004 : 0;   // tucked just behind the wall (its edge, seen past the wall, was a pale line)
       B.quad(V(sx * (xh(z0, yd(z0)) + 0.025), yd(z0), z0), V(sx * (xh(z1, yd(z1)) + 0.025), yd(z1), z1), V(sx * xi1, yd(z1), z1), V(sx * xi0, yd(z0), z0), COL.paint, V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), PAINT);
     }
   }
@@ -294,11 +298,12 @@ export function buildInterior(tier, up = {}) {
     s.moveTo(za, yd(za) - 0.012); for (let i = 1; i <= n; i++) { const z = lerp(za, zr, i / n); s.lineTo(z, yd(z) - 0.012); }
     s.lineTo(zr, yc); s.lineTo(za, yc); s.closePath();   // (the bottom edge laps below the side deck: no seam)
     for (const z of portsIn) s.holes.push(circle(new THREE.Path(), z, py, PR, 20));
-    const lean = (wb - wt) / (tw - deckAt(0.5) + 0.02);
+    const lean = (wb - wt) / (tw - deckAt(clamp(0.5, za, zr)) + 0.02);
     shapePiece(B, s, (u, v) => [sx * xWall(v, u), v, u], V(-sx, lean, 0).normalize(), COL.wood, PANEL);
   }
   // ceiling (painted, white) with the companionway opening aft and the skylight hole (bunk)
-  const skz = tier ? lerp(h.z0, h.z1, 0.62) : 0.45, sky = bunk && skz < zr - 0.25, skr = tier ? 0.19 : 0.15;
+  // (a house with a skylight of its own on deck, h.sky, always has the opening; else the bunk part brings one)
+  const skz = h.sky ?? (tier ? lerp(h.z0, h.z1, 0.62) : 0.45), sky = (bunk || h.sky != null) && skz < zr - 0.25, skr = h.sky != null ? 0.2 : tier ? 0.19 : 0.15;
   const hz1 = h.z0 + S.hatch, xo = 0.27;
   {
     const xc0 = xWall(yc, za), xc1 = xWall(yc, zr), s = new THREE.Shape();
@@ -546,7 +551,7 @@ export function buildInterior(tier, up = {}) {
       B.box(0.01, 0.15, 0.17, COL.brass, sx0 + sw / 2 - 0.002, sy - 0.03, zc, 0, 0, 0, METAL);
       B.rod(V(sx0 + 0.15, sy + 0.11, zc), V(sx0 + 0.24, sy + 0.11, zc), 0.007, 0.007, COL.brass, 4, true);   // rail across the front
       // flue: up from the top, a dog-leg to where the deck's pipe stands, up through the deckhead
-      const fx = -h.w * 0.4, fz = h.z1 - 0.4, ftop = yc;
+      const fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4, ftop = yc;   // (ship.js puts the pipe on the roof at the same place)
       const fa = V(sx0, sy + sh / 2 + 0.02, zc), fb = V(sx0, lerp(fa.y, ftop, 0.55), zc), fc = V(fx, lerp(fa.y, ftop, 0.75), fz), fd = V(fx, ftop + 0.02, fz);
       B.rod(fa, fb, 0.04, 0.04, COL.iron, 8, true); B.rod(fb, fc, 0.04, 0.04, COL.iron, 8, true); B.rod(fc, fd, 0.04, 0.04, COL.iron, 8, true);
       B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.015, 12), COL.brass, B.at(fx, yc - 0.01, fz), METAL);   // the deck iron
@@ -586,11 +591,11 @@ export function buildInterior(tier, up = {}) {
   }
   // The hanging lamp: gimballed from the deckhead (it hangs plumb while the boat rolls about it). Its own group.
   // Standing cabins: over the starboard settee, out of the way of your head as you walk the sole.
-  const lampZ = S.sit ? (za + zf) / 2 + 0.1 : (za + 0.5 + (bunk ? zStove0 : zf)) / 2, lampX = S.sit ? 0 : -(xs + 0.08);
+  const lampZ = S.sit ? zf - 0.3 : (za + 0.5 + (bunk ? zStove0 : zf)) / 2, lampX = S.sit ? 0 : -(xs + 0.08);   // (the cuddy's: forward, clear of your eyes on the berth)
   const lampG = new THREE.Group(); lampG.name = 'cabin-lamp';
   lampG.position.set(lampX, yc - 0.01, lampZ); group.add(lampG);
   {
-    const L = makeBatch(), drop = S.sit ? 0.22 : 0.3;
+    const L = makeBatch(), drop = S.sit ? 0.18 : 0.3;
     L.tag('cabin-lamp');
     L.rod(V(0, 0, 0), V(0, -drop + 0.12, 0), 0.006, 0.006, COL.brass, 4);
     L.geo(new THREE.ConeGeometry(0.06, 0.05, 12, 1, true), COL.brass, L.at(0, -drop + 0.115, 0), METAL);   // smoke bell
@@ -736,7 +741,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   }
   function atHatch() {
     if (my.below || my.seq || player.mode !== 'crew' || !hasCabin()) return false;
-    const G = RIG[spec().tier | 0], h = G.houses[0], p = localOf(player.position);
+    const G = RIG[spec().tier | 0], h = G.houses[G.cabin || 0], p = localOf(player.position);
     return Math.abs(p.x) < 0.42 && p.z > h.z0 - 0.85 && p.z < h.z0 + 0.05;
   }
 

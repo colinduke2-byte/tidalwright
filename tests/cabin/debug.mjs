@@ -9,7 +9,7 @@ const info = await h.ev(async ([tier, hour]) => {
   tw.yard.preview({ tier, owned: [0, 1, 2, 3], up, look: {}, paid: {}, name: '', cloth: 0 });
   tw.weather.force('calm', { instant: true }); tw.state.g.time = hour * 50; tw.player.setMode('helm');
   tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; tw.boat.setAnchor(true); tw.advance(1);
-  tw.crew.standAt(0, -0.75); tw.advance(0.2); tw.cabins.goBelow(); tw.advance(3);
+  tw.crew.standAt(0, (tw.yard.shown.tier | 0) === 3 ? 2.0 : -0.75); /* aft of her cabin house (the deckhouse on the three-master) */ tw.advance(0.2); tw.cabins.goBelow(); tw.advance(3);
   const c = tw.cabins, P = c.plan, ud = tw.player.model.userData;
   return { below: c.below, ud: Object.keys(ud), rigHat: !!(ud.rig && ud.rig.hat), plan: { sole: P.sole, za: P.za, zf: P.zf, zr: P.zr, yc: P.yc, top: P.top, walk: P.walk, camBox: P.camBox }, kids: c.group.children.map((o) => o.name + ':' + (o.geometry ? o.geometry.attributes.position.count : '-')), day: c.debug.U.uDayCol.value.toArray(), lampOn: c.debug.U.uLampOn.value };
 }, [tier, hour]);
