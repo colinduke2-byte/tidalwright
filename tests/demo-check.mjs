@@ -60,8 +60,9 @@ const hooked = (...a) => ['node', ...HOOK, ...a];
 const checks = [];
 const add = (c) => checks.push({ group: 'feature', quick: false, ...c, timeout: c.timeout ?? 15 * MIN });
 
-// Standing rule: sailing feel
-add({ name: 'sailing feel (trace)', group: 'standing', quick: true, timeout: 10 * MIN, cmd: node('tests/ship/trace.mjs', 'new'),
+// Standing rule: sailing feel. With the cat's-paws off (--no-gust): the paws of a fair breeze change the calm sail on
+// purpose (docs/BOATS.md section 7 has by how much); with them off it must match the old code bit for bit.
+add({ name: 'sailing feel (trace)', group: 'standing', quick: true, timeout: 10 * MIN, cmd: node('tests/ship/trace.mjs', 'new', '--no-gust'),
   judge: (o) => { const r = generic(o, { need: [/IDENTICAL/], key: (x) => lastLine(x, /IDENTICAL|worst difference/).replace(/^IDENTICAL: /, 'IDENTICAL, ').slice(0, 60) });
     if (/worst difference/.test(o)) r.problems.push(lastLine(o, /worst difference/)); return r; } });
 // Standing rule: zero console errors, core loop

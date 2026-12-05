@@ -19,7 +19,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 
 | Standing rule | Check | Command | Passes when |
 |---|---|---|---|
-| Sailing feel | sailing feel (trace) | `tests/ship/trace.mjs new` | prints `IDENTICAL` (calm sail matches the old code bit for bit) |
+| Sailing feel | sailing feel (trace) | `tests/ship/trace.mjs new --no-gust` | prints `IDENTICAL` (calm sail with the cat's-paws off matches the old code bit for bit) |
 | Zero console errors | core loop (eloop), and eloop muted | `tests/zone/eloop.mjs` (muted: `PAGE=index.html?mute=1`) | prints `no console errors` and no `error:` line |
 | Boat clipping | boat clipping (clip) | `tests/ship/clip.mjs 0,1,2,3 --quick` | prints `no clashes` and 0 errors |
 | Performance budget | perf budget | `tests/perf/views.mjs demo-check` | every view is at most 1.5 M triangles and at most 400 draw calls, no console errors |
@@ -33,6 +33,14 @@ anim bend, anim game, shark rules, HUD, audio music, audio settings, audio rende
 dive,sharks / encounters,landmarks,weather / island-life / fishing,spear,ship / master / sfx), yard fleet, holdwear, func, ui and smoke.
 Not run on purpose, because they only write screenshots or JSON, or diagnose a load failure, and give no verdict:
 `tests/yard/shots.mjs`, `shots5.mjs`, `loaderr.mjs`, `polars.mjs`.
+
+The cat's-paws (gusts.js) change the calm sail on purpose, so plain `tests/ship/trace.mjs new` is not IDENTICAL. Sloop, the
+150 s script, with the fair breeze's own paws against the old trace: auto trim, strongest paw felt +20% wind, largest
+differences heel 0.053 rad, speed 0.64 m/s, heading 0.145 rad, end position 8.9 m apart, mean speed 3.005 > 3.000 m/s;
+upgraded sails, paw +24%, heel 0.139 rad, speed 0.55 m/s, mean speed 4.019 > 4.082 m/s, mean heel 0.179 > 0.193 rad; manual
+sheet, paw +2%, heel 0.019 rad, speed 0.09 m/s. `node tests/ship/seaway-check.mjs calm` prints these; docs/BOATS.md section 7
+has the rest of the seaway numbers. Rough-water checks: `node tests/ship/seaway-check.mjs` (node, about 2 minutes) and
+`node tests/ship/coop-seaway.mjs` (co-op: the guest sees the host's waves and cat's-paws).
 
 ## How a check is judged
 
