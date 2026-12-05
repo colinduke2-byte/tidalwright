@@ -231,7 +231,19 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // Fraction (0..1) of the boom from p to c that is clear of the ground. A pivot that starts inside the ground (the
   // helm look-ahead point can lie inside the island) is skipped until the boom first comes out.
   // free(x, y, z): above the ground and (when the game sets cam.solidAt, e.g. discoveries.solidAt) outside cave rock
-  const free = (x, y, z) => y > world.groundAt(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z));
+  // On foot the boom also stops at solid boxes (house walls, the market stall, huts): world.boxesNear. A box carries its own
+  // height as `top` (town houses); the others are taken as low (a rowboat, a crate) or a stall-sized (3.4 m) block.
+  let boxBoom = false;
+  function inBox(x, y, z) {
+    if (!world.boxesNear) return false;
+    const bs = world.boxesNear(x, z, 0.4);
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i], c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lx) < b.hw + 0.15 && Math.abs(lz) < b.hd + 0.15 && y < (b.top ?? world.groundAt(b.x, b.z) + (Math.min(b.hw, b.hd) < 1 ? 1.8 : 3.4))) return true;
+    }
+    return false;
+  }
+  const free = (x, y, z) => y > world.groundAt(x, z) + GROUND_CLEAR && !(cam.solidAt && cam.solidAt(x, y, z)) && !(boxBoom && inBox(x, y, z));
   function clearFraction(p, c, n) {
     let buried = true, lastOk = 0;
     const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
@@ -446,7 +458,11 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // boom, shortened where the ground is in the way
     const yaw = camYaw + Math.PI, cp = Math.cos(pitch), sp = Math.sin(pitch);
     camPos.set(pivotS.x + Math.sin(yaw) * cp * dist, pivotS.y + sp * dist, pivotS.z + Math.cos(yaw) * cp * dist);
-    const clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / dist));
+    let clear = Math.max(clearFraction(pivotS, camPos, onFoot ? 12 : 18), Math.min(1, MIN_BOOM / dist));
+    if (onFoot && mode !== 'dive') {   // a wall behind you: the boom comes in as far as 0.8 m rather than ending inside the house
+      boxBoom = true; const cb = clearFraction(pivotS, camPos, 12); boxBoom = false;
+      if (cb < clear) clear = Math.max(cb, Math.min(1, 0.8 / dist));
+    }
     if (first) pull = clear; else pull += (clear - pull) * Math.min(1, dt * (clear < pull ? 14 : 2.5));
     if (pull < 0.999) camPos.set(pivotS.x + Math.sin(yaw) * cp * dist * pull, pivotS.y + sp * dist * pull, pivotS.z + Math.cos(yaw) * cp * dist * pull);
     if (first) { base.copy(camPos); first = false; }

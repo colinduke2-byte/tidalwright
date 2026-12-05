@@ -273,7 +273,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     }
     for (const sd of [-1, 1]) { const [wx, wz] = at(sd * (w / 2 + 0.03), 0); g.add(S.unitBox, S.mat(wx, y + rows[0], wz, 0, ry + Math.PI / 2, 0, 0.7, 0.8, 0.06), glassOff); }
     if (f.door) f.door.gv = [v0, g.pos.length / 3];
-    return { x, z, hw: w / 2 + 0.25, hd: d / 2 + 0.25, rot: ry };
+    return { x, z, hw: w / 2 + 0.25, hd: d / 2 + 0.25, rot: ry, top: y + (o.storeys === 2 ? 8.5 : 6) };
   }
   function lampPost(b, g, x, y, z) {
     S.cyl(b, x, y, z, 0.07, 3.0, IRON); S.box(b, x, y + 3.05, z, 0.42, 0.06, 0.42, IRON);
