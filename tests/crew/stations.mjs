@@ -124,7 +124,7 @@ await adv(4, (k, o) => rec.push(o));
   for (let k = 40 + Math.ceil(d); k < n; k++) {
     const H0 = hostAt(k - d), G0 = gst[k];
     if (near(k)) { skipped++; continue; }
-    mx.main = Math.max(mx.main, Math.abs(G0.main - H0.main)); mx.boom = Math.max(mx.boom, Math.abs(G0.boom - H0.boom)); mx.hoist = Math.max(mx.hoist, Math.abs(G0.hoist - H0.hoist));
+    { const e = Math.abs(G0.main - H0.main); if (e > mx.main) { mx.mainAt = [k, +(k * H).toFixed(2), +(((host[Math.ceil(k - d)].main - host[Math.floor(k - d)].main) / H)).toFixed(3)]; } } mx.main = Math.max(mx.main, Math.abs(G0.main - H0.main)); mx.boom = Math.max(mx.boom, Math.abs(G0.boom - H0.boom)); mx.hoist = Math.max(mx.hoist, Math.abs(G0.hoist - H0.hoist));
     for (let i = 0; i < H0.g.length; i++) { mx.gs = Math.max(mx.gs, Math.abs(G0.g[i][0] - H0.g[i][0])); oldErr.gs = Math.max(oldErr.gs, Math.abs(H0.main - H0.g[i][0])); }
     for (let i = 0; i < H0.booms.length; i++) mx.booms = Math.max(mx.booms, Math.abs(G0.booms[i] - H0.booms[i]));
     for (let i = 0; i < H0.heads.length; i++) if (host[Math.floor(k - d)].heads[i] > 0 && host[Math.ceil(k - d)].heads[i] > 0 && G0.heads[i] > 0) mx.heads = Math.max(mx.heads, Math.abs(G0.heads[i] - H0.heads[i]));
