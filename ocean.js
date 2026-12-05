@@ -1022,21 +1022,26 @@ function createSpray(scene) {
     uniforms: { uCol: { value: LOOK.spray } },   // sky.js tints it (bioluminescent at night)
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
-      attribute float aAge; varying vec2 vUv; varying float vAge;
+      attribute float aAge; varying vec2 vUv; varying float vAge, vFar;
       void main() {
         vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float k = length(instanceMatrix[0].xyz) * (1.0 + 4.0 * aAge * sqrt(aAge));   // a fine drop that swells into mist
+        // far off a drop is a sub-pixel speck that perspective shrinks to nothing: grow it with distance (x1 at 30 m, x4 at 130 m and beyond)
+        // so a bow wave still reads as a white fleck from a chase camera far back, with no extra droplets
+        vFar = smoothstep(30.0, 130.0, -c.z);
+        k *= 1.0 + 3.0 * vFar;
         k = min(k, 0.012 - 0.045 * c.z);   // never more than a small part of the view, however near the camera
         c.xy += position.xy * k;
         vUv = position.xy; vAge = aAge;
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; varying vec2 vUv; varying float vAge;
+      uniform vec3 uCol; varying vec2 vUv; varying float vAge, vFar;
       void main() {
         float r2 = dot(vUv, vUv);
         if (r2 > 1.0) discard;
         float a = (exp(-r2 * mix(9.0, 3.0, vAge)) - 0.05) * mix(1.0, 0.13, sqrt(vAge));   // bright fleck, then a faint haze
+        a = min(1.0, a * (1.0 + 1.2 * vFar));   // and a little denser, so the bigger far puff is not just fainter
         if (a <= 0.004) discard;
         gl_FragColor = vec4(uCol * (1.05 - 0.15 * vAge), a);
         #include <tonemapping_fragment>
