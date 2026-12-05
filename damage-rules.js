@@ -104,6 +104,8 @@ export function pickKit(kits, rec, wear) {
 /** How much water a boat draws, metres: the tier's draught (which counts the deep keel), 80% of it without the keel; the small boats float in tune.ground with the board up. */
 /** Squat: a hull at speed sits deeper, about 0.015 m per (m/s) squared (0.5 m at 12 knots). */
 export const squat = (speed) => 0.015 * speed * speed;
+/** Metres a keel can plough into a soft sandy bottom without harm (a sand flat, not a reef): she slows and is warned, but takes no damage. */
+export const SAND_GIVE = 0.25;
 export const draftOf = (tier, hasKeel) => (tier.tune && tier.tune.ground ? tier.tune.ground : tier.draught * (hasKeel ? 1 : 0.8));
 /** Depth under the keel in metres -> what to say at this speed (m/s), or null. level 1 shallow, 2 very shallow. */
 export function shallowWarning(clearance, speed) {

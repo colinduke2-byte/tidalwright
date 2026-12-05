@@ -21,7 +21,7 @@ import { zoneAt } from './atlas.js';
 import { sfx } from './sfx.js';
 import { TIERS, repairHooks } from './shipyard.js';
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
-  groundHit, stormHit, draftOf, squat, shallowWarning, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
+  groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -96,8 +96,9 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const c = clearance(); lastClear = c.clear;
     const w = shallowWarning(c.clear, boat.speed);
     if (w && warnCool <= 0) { say(w.text, clock); warnCool = w.level === 2 ? 8 : 20; }
-    if (c.clear < 0 && touchCool <= 0 && Math.abs(boat.speed) >= BUMP_MIN) {
-      const pl = placeOf(), kind = pl === 'reef' ? 'reef' : 'bottom', h = groundHit(boat.speed, kind);   // on a reef zone's shallows it is the reef
+    const pl = c.clear < 0 ? placeOf() : '', give = pl === 'aground' ? SAND_GIVE : 0;   // soft sand forgives a light touch; reef and dock do not
+    if (c.clear < -give && touchCool <= 0 && Math.abs(boat.speed) >= BUMP_MIN) {
+      const kind = pl === 'reef' ? 'reef' : 'bottom', h = groundHit(boat.speed, kind);   // on a reef zone's shallows it is the reef
       if (h) { hit(h, kind === 'reef' ? 'reef' : pl === 'dock' ? 'dock' : 'bottom'); if (kind === 'bottom' && pl !== 'dock') say(`${hitText(h, 'bottom')} She was drawing ${c.draft.toFixed(1)} m at that speed and there was ${c.depth.toFixed(1)} m.`, clock); }
     }
   }
