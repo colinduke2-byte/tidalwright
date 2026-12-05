@@ -5,6 +5,8 @@ import { join } from 'path';
 const dir = new URL('../../p4shots/avoid/', import.meta.url).pathname;
 const [a, b, re] = [process.argv[2], process.argv[3], new RegExp(process.argv[4] || '.')];
 const A = JSON.parse(readFileSync(join(dir, a + '.json'), 'utf8')), B = JSON.parse(readFileSync(join(dir, b + '.json'), 'utf8'));
+const TOL = +(process.env.TOL || 0.05);   // m: a category is "worse with avoid on" when its worst overlap grows by more than this
+const worse = [];
 for (const scene of Object.keys(A)) {
   const x = A[scene].cat, y = B[scene]?.cat || {};
   console.log(`\n${scene}   (off: ${A[scene].frames} frames, on: ${B[scene]?.frames ?? 0})`);
@@ -13,6 +15,10 @@ for (const scene of Object.keys(A)) {
   for (const k of keys) {
     const p = x[k] || { pen: 0, frames: 0 }, q = y[k] || { pen: 0, frames: 0 };
     if (p.pen < 0.02 && q.pen < 0.02) continue;
-    console.log(`  ${k.padEnd(16)} ${p.pen.toFixed(2).padStart(8)} m ${String(p.frames).padStart(10)}   ${q.pen.toFixed(2).padStart(8)} m ${String(q.frames).padStart(10)}`);
+    const bad = q.pen > p.pen + TOL; if (bad) worse.push(`${scene} ${k} ${p.pen.toFixed(2)} -> ${q.pen.toFixed(2)} m (${q.info || ''})`);
+    console.log(`  ${k.padEnd(16)} ${p.pen.toFixed(2).padStart(8)} m ${String(p.frames).padStart(10)}   ${q.pen.toFixed(2).padStart(8)} m ${String(q.frames).padStart(10)}${bad ? '   WORSE ON' : ''}`);
   }
 }
+console.log(`\nworse with avoid on than off by more than ${TOL} m in any category: ${worse.length ? 'YES, ' + worse.length : 'no'}`);
+for (const w of worse) console.log('  ' + w);
+process.exitCode = worse.length ? 1 : 0;

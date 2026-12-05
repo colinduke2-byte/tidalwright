@@ -306,7 +306,7 @@ landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat }
 pelagic = createPelagic({ scene, world, ocean, camera, player, boat, state, landmarks, birds: false });   // J (the seabirds are S's)
 birds.setSources({ schools, pelagic });
 const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
-life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
+life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in

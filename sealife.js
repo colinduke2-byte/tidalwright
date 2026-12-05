@@ -45,6 +45,20 @@ const LOD_D = 26;         // m: small fish (detail 0) beyond this from the focus
 const _off = [0, 0, 0];
 let drawnOff = null;   // avoid.js: (mesh, slot, out3) -> true when that drawn animal is displaced from its scripted pose (hit tests use where it is drawn)
 const BIG_SPAWN_L = 6;   // m: animals this long are not placed inside one another (Population.crowded)
+const SEG = { d: 0, x: 0, y: 0, z: 0 };   // segDist(): distance and the vector from the second segment's closest point to the first's
+function segDist(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1z) {
+  const d1x = p1x - p0x, d1y = p1y - p0y, d1z = p1z - p0z, d2x = q1x - q0x, d2y = q1y - q0y, d2z = q1z - q0z, rx = p0x - q0x, ry = p0y - q0y, rz = p0z - q0z;
+  const a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz, c = d1x * rx + d1y * ry + d1z * rz;
+  let s = 0, t = 0;
+  if (a > 1e-9 && e > 1e-9) {
+    const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a * e - b * b;
+    s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e;
+    if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+  } else if (a > 1e-9) s = clamp(-c / a, 0, 1); else if (e > 1e-9) t = clamp(f / e, 0, 1);
+  SEG.x = rx + d1x * s - d2x * t; SEG.y = ry + d1y * s - d2y * t; SEG.z = rz + d1z * s - d2z * t;
+  SEG.d = Math.sqrt(SEG.x * SEG.x + SEG.y * SEG.y + SEG.z * SEG.z); return SEG.d;
+}
+const BIG_SEP = [0, 0, 0, 0, 0, 0, 0];   // spaceBody(): push x y z, the near bodies' mean velocity x y z, their total weight
 const RELOC_MIN = 78;     // m: a relocated group lands at least this far from the focus
 const FLEE_DECAY = 1.6;   // 1/s: a scare() push fades over ~1.5 s
 const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing factor
@@ -75,7 +89,7 @@ function envCtx(x, z) {
 }
 // Performance: moving groups that are out of view to a new spot searches the seabed (up to a few ms each when the focus is
 // on land). At most PLACE_MS of it per frame, over all species; createSeaLife().update() resets the count.
-const PLACE = { ms: 0 }, PLACE_MS = 2;
+const PLACE = { ms: 0, n: 0, fixed: false }, PLACE_MS = 2;   // fixed (tests): count placements instead of timing them, so two runs stream the same animals
 const hashCell = (x, y, z) => Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);   // & mask before use
 
 class Population {
@@ -356,6 +370,7 @@ class Population {
           const sx = g.site.x - g.hx, sz = g.site.z - g.hz;
           if (sx * sx + sz * sz > (B.leash ?? 40) ** 2) g.head += clamp(wrap(Math.atan2(sx, sz) - g.head), -1, 1) * dt * 0.8;
         }
+        if (this.sp.length >= BIG_SPAWN_L) this.spaceHome(g, dt, speed);   // big animals' groups steer their paths apart (see spaceHome)
         const la = 10 + speed * 3, ax = g.hx + Math.sin(g.head) * la, az = g.hz + Math.cos(g.head) * la;
         if (this.ground(ax, az) > need || !this.inZone(ax, az)) {     // shallows (or the edge of its zone) ahead: turn toward the deeper side
           if (!g.avoid) {
@@ -399,7 +414,7 @@ class Population {
       const far = od > 150 && g.minD > VIEW_R + 10;
       const behind = F.speed > Math.max(2.5, cruise) && B.kind !== 'reef' && g.minD > VIEW_R + 12 && od > 70 && ox * F.fx + oz * F.fz < -0.3 * od;
       const off = g.offZone && g.minD > VIEW_R + 10;   // wandered out of its zone, out of view: move it somewhere right
-      if ((far || behind || off) && g.retry <= 0 && PLACE.ms < PLACE_MS) {   // (over the frame's placement budget: next frame; the group is out of view)
+      if ((far || behind || off) && g.retry <= 0 && (PLACE.fixed ? PLACE.n++ < 4 : PLACE.ms < PLACE_MS)) {   // (over the frame's placement budget: next frame; the group is out of view)
         const tp = performance.now(), placed = this.place(g, F, false);
         PLACE.ms += performance.now() - tp;
         if (!placed) g.retry = Math.max(g.retry, 2);
@@ -481,6 +496,11 @@ class Population {
           }
           dx += sx * sk; dy += sy * sk * 0.5; dz += sz * sk;
         }
+        const spaced = this.bigBody && this.spaceBody(i, g, px, py, pz, BIG_SEP);
+        if (spaced) {   // a body that would touch another big animal's is pushed off it (pods only sideways) and swims along with it, not across it
+          const f = Math.max(cruise, 0.8) * 3, al = Math.min(1, BIG_SEP[6]) * 0.4, wv = BIG_SEP[6] > 1e-6 ? 1 / BIG_SEP[6] : 0;
+          dx += (BIG_SEP[3] * wv - dx) * al + BIG_SEP[0] * f; dz += (BIG_SEP[5] * wv - dz) * al + BIG_SEP[2] * f; if (!pod) dy += BIG_SEP[1] * f * 0.5;
+        }
         const wa = t * 0.6 + i * 2.39;   // per-animal wander
         dx += Math.sin(wa) * cruise * 0.25; dz += Math.cos(wa * 0.83) * cruise * 0.25; dy += Math.sin(wa * 0.7) * cruise * 0.05;
         const hiding = this.hT[i] > 0;
@@ -524,7 +544,12 @@ class Population {
         let gP = this.gy[i];
         if (gP !== gP) gP = this.ground(px, pz);
         // (positions are stored as float32: test the terrain at exactly the stored point)
-        let nx = Math.fround(px + vx * dt), nz = Math.fround(pz + vz * dt), gN = this.ground(nx, nz);
+        let sdx = 0, sdz = 0;
+        if (spaced) {   // and at once, not only through the smoothed steering: a sideways slide of up to 0.8 m/s off the other body, growing with the overlap (the heading is left alone)
+          const ax = BIG_SEP[0], az = BIG_SEP[2], am = Math.sqrt(ax * ax + az * az), lim = Math.min(0.8, am * 1.5) * dt;
+          if (am > 1e-6) { sdx = ax / am * lim; sdz = az / am * lim; }
+        }
+        let nx = Math.fround(px + vx * dt + sdx), nz = Math.fround(pz + vz * dt + sdz), gN = this.ground(nx, nz);
         if (!hiding && this.blocked(gN, gP, sc, py, climb)) {   // (a fish ducking behind a head skims up its flank: the floor limit below keeps it off the rock)
           const gx = this.ground(nx + 1, nz) - this.ground(nx - 1, nz), gz = this.ground(nx, nz + 1) - this.ground(nx, nz - 1);
           const gl = Math.hypot(gx, gz), b = lerpK(5, dt);
@@ -537,7 +562,7 @@ class Population {
         const valid = this.bandAt(gN, sc), floor = this.floorAt(gN, sc);
         let ny, vyO;
         if (pod) {
-          ny = Math.max(floor, this.porpoise(i, dt, py, this.bBot));
+          ny = Math.max(floor, this.porpoise(i, dt, py, this.bBot, spaced));
           vyO = (ny - py) / dt;
         } else {
           // soft depth band: an animal outside it is eased back at a limited rate, never snapped
@@ -585,7 +610,7 @@ class Population {
 
   // Dolphins: cruise at a shallow depth, then arc up so the back and fin break the surface, then dive.
   // The arc is base + h * sin^2(pi u): it leaves and rejoins the cruise depth with zero vertical speed.
-  porpoise(i, dt, y, bottom) {
+  porpoise(i, dt, y, bottom, hold = false) {   // hold: touching another big body, so no new arc starts (it would rise or dive through it)
     const A = this.B.arc, T = A?.T ?? 1.6, peak = A?.top ?? 0.25, ev = A?.every ?? [2, 7];
     const top = -0.6 - this.halfH, base = Math.min(Math.max(A?.base ?? -2.4, bottom), top);
     if (this.arcT[i] >= 0) {
@@ -597,7 +622,7 @@ class Population {
     }
     this.arcNext[i] -= dt;
     const yy = y + clamp((base - y) * lerpK(1.5, dt), -this.vr * dt, this.vr * dt);
-    if (this.arcNext[i] < 0 && Math.abs(yy - base) < 0.4) { this.arcT[i] = 0; this.arcBase[i] = yy; }
+    if (this.arcNext[i] < 0 && !hold && Math.abs(yy - base) < 0.4) { this.arcT[i] = 0; this.arcBase[i] = yy; }
     return yy;
   }
 
@@ -623,6 +648,66 @@ class Population {
     this.phase[i] += dt * 6.2832 * W.freq * clamp(0.55 + 0.45 * rel, 0.4, 2);
     this.amp[i] += (clamp(0.75 + 0.3 * (rel - 1) + Math.abs(rate) * 0.5, 0.5, 1.5) * glide - this.amp[i]) * this.k3;
     this.bend[i] += (clamp(rate / (this.yawMax * 0.65), -1, 1) - this.bend[i]) * this.k3;   // the body curves into the turn
+  }
+
+  // Big animals (BIG_SPAWN_L and longer) of different groups used to wander into one another (their groups' homes are each
+  // pulled by its own wander, site leash and shallows turn, which can converge). Both of these read only the simulation's own
+  // state (positions, headings, seeded scales), never the clock, so a co-op guest's replay stays the same as the host's.
+  // spaceHome: a group's home turns away from, and drifts off, any other big group's home that is close enough for the bodies to meet.
+  spaceHome(g, dt, speed) {
+    const L = this.sp.length * (this.sp.show ?? 1);
+    for (const o of Population.bigAll) {
+      if (!o.mesh || !o.awake) continue;
+      for (const og of o.groups) {
+        if (og === g || og.hidden) continue;
+        const dx = g.hx - og.hx, dz = g.hz - og.hz, R = g.ext + og.ext + 0.5 * (L + o.sp.length * (o.sp.show ?? 1)) + 10, d2 = dx * dx + dz * dz;
+        if (d2 > R * R) continue;
+        const d = Math.sqrt(d2), w = 1 - d / R, ux = d > 1e-3 ? dx / d : Math.sin(g.seed), uz = d > 1e-3 ? dz / d : Math.cos(g.seed);
+        g.head += clamp(wrap(Math.atan2(ux, uz) - g.head), -1, 1) * dt * 1.2 * w;
+        const push = Math.max(speed, 0.6) * 0.8 * w * dt; g.hx += ux * push; g.hz += uz * push;
+      }
+    }
+  }
+  // spaceBody: the unit push (scaled by how deep) that keeps animal i's body (a capsule along its heading) off every other big
+  // animal's body near it, its own pod's included. Written to out; false when nothing is near.
+  // (the body capsule per unit scale, from the model's own bounding box as avoid.js and its meter see it)
+  capsule() {
+    if (this.cap || !this.mesh) return this.cap;
+    const g = this.mesh.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
+    const r = Math.max((b.max.y - b.min.y) / 2, 0.3 * (b.max.x - b.min.x) / 2);
+    return (this.cap = { r, h: Math.max((b.max.z - b.min.z) / 2 - r, 0), cy: (b.max.y + b.min.y) / 2, cz: (b.max.z + b.min.z) / 2 });
+  }
+  spaceBody(i, g, px, py, pz, out) {
+    const C = this.capsule(); if (!C) return false;
+    const sc = this.scale[i], r = C.r * sc, h = C.h * sc, cp = Math.cos(this.pitch[i]), fx = Math.sin(this.yaw[i]) * cp, fy = Math.sin(this.pitch[i]), fz = Math.cos(this.yaw[i]) * cp;
+    const cx = px + fx * C.cz * sc, cy = py + fy * C.cz * sc + C.cy * sc, cz = pz + fz * C.cz * sc, ux = fx * h, uy = fy * h, uz = fz * h;
+    let sx = 0, sy = 0, sz = 0, vxs = 0, vys = 0, vzs = 0, ws = 0, hit = false;
+    const pod = this.B.kind === 'pod';
+    for (const o of Population.bigAll) {
+      if (!o.mesh || !o.awake) continue;
+      const D = o.capsule(); if (!D) continue;
+      const op = o.p, reach = h + r + o.reach + 3;
+      for (const og of o.groups) {
+        if (og.hidden) continue;
+        const gx = og.hx - px, gz = og.hz - pz, rr = og.ext + reach + 4; if (gx * gx + gz * gz > rr * rr) continue;
+        for (let j = og.i0; j < og.i1; j++) {
+          if ((o === this && j === i) || o.gone[j] > 0) continue;
+          const q = j * 3, ex = op[q] - px, ey = op[q + 1] - py, ez = op[q + 2] - pz;
+          if (Math.abs(ex) > reach || Math.abs(ez) > reach || Math.abs(ey) > reach) continue;
+          const so = o.scale[j], rj = D.r * so, hj = D.h * so, cq = Math.cos(o.pitch[j]), gx2 = Math.sin(o.yaw[j]) * cq, gy2 = Math.sin(o.pitch[j]), gz2 = Math.cos(o.yaw[j]) * cq;
+          const qx = op[q] + gx2 * D.cz * so, qy = op[q + 1] + gy2 * D.cz * so + D.cy * so, qz = op[q + 2] + gz2 * D.cz * so;
+          const need = r + rj + (og === g ? 0.6 : 1.5);
+          const d = segDist(cx - ux, cy - uy, cz - uz, cx + ux, cy + uy, cz + uz, qx - gx2 * hj, qy - gy2 * hj, qz - gz2 * hj, qx + gx2 * hj, qy + gy2 * hj, qz + gz2 * hj);
+          if (d >= need) continue;
+          let nx = SEG.x, ny = SEG.y, nz = SEG.z, nl = d;
+          if (nl < 0.05) { nx = -ex; ny = -ey; nz = -ez; nl = Math.sqrt(nx * nx + ny * ny + nz * nz); if (nl < 0.05) { const ka = this.bigIdx * 131 + i, kb = o.bigIdx * 131 + j, a = (ka < kb ? 0 : Math.PI) + (Math.min(ka, kb) % 628) / 100; nx = Math.sin(a); ny = 0; nz = Math.cos(a); nl = 1; } }   // (coincident: opposite ways, from their indices, not random)
+          if (pod) { const hl = Math.sqrt(nx * nx + nz * nz); if (hl < 0.3 * nl) { nx = -ex; nz = -ez; const l2 = Math.sqrt(nx * nx + nz * nz); if (l2 > 0.05) { nx *= nl / l2; nz *= nl / l2; } else { const a = ((this.bigIdx * 131 + i) < (o.bigIdx * 131 + j) ? 0 : Math.PI) + (Math.min(this.bigIdx * 131 + i, o.bigIdx * 131 + j) % 628) / 100; nx = Math.sin(a) * nl; nz = Math.cos(a) * nl; } } ny = 0; }   // (a pod's depth is its own: push sideways)
+          const w = (need - d) / need; sx += nx / nl * w; sy += ny / nl * w; sz += nz / nl * w; hit = true;
+          const ov = o.v; vxs += ov[q] * w; vys += ov[q + 1] * w; vzs += ov[q + 2] * w; ws += w;
+        }
+      }
+    }
+    out[0] = sx; out[1] = sy; out[2] = sz; out[3] = vxs; out[4] = vys; out[5] = vzs; out[6] = ws; return hit;
   }
 
   /** Where animal i is drawn relative to its scripted pose (avoid.js), written to out[0..2]; false when it is not displaced. */
@@ -742,7 +827,8 @@ export function createSeaLife(scene, world, opts = {}) {
   indexSpecies(SPECIES);
   for (const w of SITES.wreck) if (w.id) setPlace(w.id, w.x, w.z);
   const pops = SPECIES.map((sp, i) => new Population(scene, world, sp, 1000 + i * 7919, F));
-  Population.all = pops;
+  Population.all = pops; Population.bigAll = pops.filter((p) => p.sp.length >= BIG_SPAWN_L);
+  Population.bigAll.forEach((p, k) => { p.bigBody = true; p.bigIdx = k; });
   for (const p of pops) if (NO_AMBIENT.has(p.sp.id)) p.zones = new Set();   // no zone wants them: they never wake, build or draw
   // Mesh streaming: a species gets its mesh when one of its zones is near the focus (a few per frame within a time
   // budget), and loses it after keepS seconds out of range. Its groups are placed when the mesh is ready.
@@ -819,6 +905,8 @@ export function createSeaLife(scene, world, opts = {}) {
     setDrawnOffset(fn) { drawnOff = fn; },
     /** How far forward the player's boat reaches (boat.hullBow): bow riders keep ahead of her stem. */
     setBow(m) { F.bow = m; },
+    /** Tests: true streams a fixed number of species and placements per frame instead of a time budget, so two runs (avoid off and on) see the same animals. */
+    set fixedBudget(v) { PLACE.fixed = !!v; },
     get env() { return { hour: ENV.hour, night: ENV.night, sleep: ENV.sleep }; },
     /**
      * Animals within radius r of (x, y, z), nearest first. Each hit:
@@ -935,15 +1023,15 @@ export function createSeaLife(scene, world, opts = {}) {
         F.speed = Math.hypot(F.vx, F.vz); F.moving = F.speed > 0.4;
         if (F.moving) { F.ang = Math.atan2(F.vx, F.vz); F.fx = F.vx / F.speed; F.fz = F.vz / F.speed; }
       }
-      PLACE.ms = 0;
+      PLACE.ms = 0; PLACE.n = 0;
       if ((zoneT -= dt) <= 0) { zoneT = 1.5; zoneCheck(1.5); }
       if (queue.length) {   // species coming into range: build a few per frame, then place their groups out of view
-        const tq = performance.now();
+        const tq = performance.now(); let nb = 0;
         do {
           const p = queue.shift();
           if (!want(p) || p.benched || p.mesh) { p.queued = false; continue; }
           buildNow(p, false);
-        } while (queue.length && performance.now() - tq < BUILD_MS);
+        } while (queue.length && (PLACE.fixed ? ++nb < 3 : performance.now() - tq < BUILD_MS));
         stats.maxFrameMs = Math.max(stats.maxFrameMs, performance.now() - tq);
       }
       for (const p of pops) if (p.awake) p.update(dt, t, F);
