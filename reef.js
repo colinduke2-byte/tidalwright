@@ -543,8 +543,15 @@ function reefMaterial(kind, opts = {}) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTwPol;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           if ( vTwPol > 0.01 ) {
-            float twH = fract( sin( dot( floor( vTwWorld * 15.0 ), vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
-            diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.7 + vec3( 0.36, 0.33, 0.3 ), vTwPol * ( 0.18 + 0.5 * step( 0.55, twH ) ) );
+            // speckle: smooth value noise (a hash of 7 cm cubes with a hard step showed as a blocky checker over the
+            // big domes); it settles to its mean where the cells get smaller than a pixel
+            vec3 twP = vTwWorld * 15.0, twI = floor( twP ), twF = fract( twP ); twF = twF * twF * ( 3.0 - 2.0 * twF );
+            #define TW_PH(o) fract( sin( dot( twI + o, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 )
+            float twH = mix( mix( mix( TW_PH(vec3(0,0,0)), TW_PH(vec3(1,0,0)), twF.x ), mix( TW_PH(vec3(0,1,0)), TW_PH(vec3(1,1,0)), twF.x ), twF.y ),
+                             mix( mix( TW_PH(vec3(0,0,1)), TW_PH(vec3(1,0,1)), twF.x ), mix( TW_PH(vec3(0,1,1)), TW_PH(vec3(1,1,1)), twF.x ), twF.y ), twF.z );
+            #undef TW_PH
+            float twS = mix( 0.45, smoothstep( 0.45, 0.7, twH ), 1.0 - smoothstep( 0.25, 0.9, length( fwidth( twP ) ) ) );
+            diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.7 + vec3( 0.36, 0.33, 0.3 ), vTwPol * ( 0.18 + 0.5 * twS ) );
           }`);
     },
   });

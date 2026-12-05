@@ -403,12 +403,13 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     const u = {
       uK: { value: 0 }, uCol: U.uSpotCol, uLP: { value: new THREE.Vector3() }, uLD: { value: new THREE.Vector3(0, 0, 1) },
       uLen: { value: BEAM_LEN }, uHit: { value: BEAM_LEN }, uCos2: { value: Math.cos(BEAM_MAX) ** 2 }, uInvX: { value: 1 / (1 - Math.cos(BEAM_CORE)) },
+      uAbs: SHARED.uwAbs,
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false,
       vertexShader: /* glsl */`varying vec3 vW;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: /* glsl */`uniform float uK, uLen, uHit, uCos2, uInvX; uniform vec3 uCol, uLP, uLD; varying vec3 vW;
+      fragmentShader: /* glsl */`uniform float uK, uLen, uHit, uCos2, uInvX; uniform vec3 uCol, uLP, uLD, uAbs; varying vec3 vW;
         float dens(vec3 p) {
           vec3 d = p - uLP; float t = dot(d, uLD);
           if (t <= 0.0) return 0.0;
@@ -428,9 +429,12 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
             else if (disc >= 0.0) { float sq = sqrt(disc), r1 = (-qb - sq) / qa, r2 = (-qb + sq) / qa; if (ra > 0.0) lo = max(lo, max(r1, r2)); else hi = min(hi, min(r1, r2)); }
           }
           if (hi <= lo) discard;
-          float ds = (hi - lo) / 24.0, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), acc = 0.0;
-          for (int i = 0; i < 24; i++) acc += dens(O + r * (lo + (float(i) + j) * ds));
-          gl_FragColor = vec4(uCol * (acc * ds * uK), 1.0);
+          float ds = (hi - lo) / 24.0, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          vec3 acc = vec3(0.0);
+          // the water takes the red, then the green, out of the light on its way from the lamp and back to the eye, so the
+          // beam is warm white near the lamp and turns sea green along its length (it was one flat grey)
+          for (int i = 0; i < 24; i++) { float s = lo + (float(i) + j) * ds; vec3 p = O + r * s; acc += dens(p) * exp(-(max(dot(p - uLP, uLD), 0.0) + s) * uAbs * 1.6); }
+          gl_FragColor = vec4(uCol * acc * (ds * uK * 1.25), 1.0);
         }`,
     });
     const mesh = new THREE.Mesh(geo, mat);

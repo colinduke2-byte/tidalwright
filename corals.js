@@ -553,8 +553,16 @@ function coralMaterial(kind) {
           if ( vCoGlow > 0.01 ) {
             vec3 coS = twSpot( vTwWorld, normalize( vTwNormal ) );
             float coB = clamp( dot( coS, vec3( 0.333 ) ), 0.0, 1.5 );
-            float coH = fract( sin( dot( floor( vTwWorld * 14.0 ), vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
-            gl_FragColor.rgb += vCoFl * vCoGlow * ( uCoNight * ( 0.05 + 0.1 * step( 0.6, coH ) ) + coB * ( 0.25 + 0.55 * uCoNight ) * ( 0.5 + 0.5 * step( 0.45, coH ) ) );
+            // polyp speckle: smooth value noise (it was a hash of 7 cm cubes with a hard step, which showed as a blocky
+            // checker over big domes in the beam); it settles to its mean where the cells get smaller than a pixel
+            vec3 coP = vTwWorld * 11.0, coI = floor( coP ), coF = fract( coP ); coF = coF * coF * ( 3.0 - 2.0 * coF );
+            #define CO_H(o) fract( sin( dot( coI + o, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 )
+            float coH = mix( mix( mix( CO_H(vec3(0,0,0)), CO_H(vec3(1,0,0)), coF.x ), mix( CO_H(vec3(0,1,0)), CO_H(vec3(1,1,0)), coF.x ), coF.y ),
+                             mix( mix( CO_H(vec3(0,0,1)), CO_H(vec3(1,0,1)), coF.x ), mix( CO_H(vec3(0,1,1)), CO_H(vec3(1,1,1)), coF.x ), coF.y ), coF.z );
+            #undef CO_H
+            float coFw = 1.0 - smoothstep( 0.25, 0.9, length( fwidth( coP ) ) );
+            float coA = mix( 0.4, smoothstep( 0.5, 0.75, coH ), coFw ), coC = mix( 0.55, smoothstep( 0.35, 0.6, coH ), coFw );
+            gl_FragColor.rgb += vCoFl * vCoGlow * ( uCoNight * ( 0.05 + 0.1 * coA ) + coB * ( 0.25 + 0.55 * uCoNight ) * ( 0.5 + 0.5 * coC ) );
           }`);
     },
   });
