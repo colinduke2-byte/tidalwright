@@ -17,7 +17,9 @@ import * as PP from '../poi-props.js';
 
 const EMBER = ISLANDS.find((I) => I.id === 'volcano');
 export const TRAIL_W = 1.8;            // m: half-width of the flat trail bench
-const TRAIL_R = 4.6;                   // m: the bench blends back into the hillside by here
+const TRAIL_R = 4.6;                   // m: the bench blends back into the hillside by here (on fill and level ground)
+const CUT_LAY = 0.6, CUT_MAX = 10;     // where the bench is cut into the slope or built up over a hollow, the wall or bank lays back:
+const TRAIL_RMAX = TRAIL_R + CUT_LAY * CUT_MAX;   // R grows 0.6 m per metre of cut or fill (the follow camera sees out of a cutting)
 const GRADE = 0.36;                    // the steepest the A* trail climbs (rise per metre); the player walks up to 2.0
 const CELL = 6;                        // A* grid (m): switchback legs are at least this far apart
 export const LAKE = { r: 27, y: 126.5, rim: 47 };   // crater lake radius, water level, where the crater carve ends
@@ -186,8 +188,8 @@ function makePlan(I, base) {
 
   const T = { pts: P, ys, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
   for (const p of P) { T.x0 = Math.min(T.x0, p[0]); T.x1 = Math.max(T.x1, p[0]); T.z0 = Math.min(T.z0, p[1]); T.z1 = Math.max(T.z1, p[1]); }
-  T.x0 -= TRAIL_R + 1; T.x1 += TRAIL_R + 1; T.z0 -= TRAIL_R + 1; T.z1 += TRAIL_R + 1;
-  T.grid = segGrid(P, TRAIL_R + 1);
+  T.x0 -= TRAIL_RMAX + 1; T.x1 += TRAIL_RMAX + 1; T.z0 -= TRAIL_RMAX + 1; T.z1 += TRAIL_RMAX + 1;
+  T.grid = segGrid(P, TRAIL_RMAX + 1);
 
   const plan = { I, trail: T, bridge, pools, start, lake: { x: cx, z: cz, ...LAKE }, H0, fumaroles: [], sulphur: [], obsidian: [], cairns: [] };
   const Hp = (x, z) => carve(plan, x, z, H0(x, z));   // the final height (the shape below wraps exactly this)
@@ -242,10 +244,18 @@ function resampleXZ(pts, ds) {
 }
 function smoothArr(a, r) { const b = a.slice(); for (let i = 0; i < a.length; i++) { let s = 0, c = 0; for (let k = -r; k <= r; k++) { const j = i + k; if (j >= 0 && j < a.length) { s += b[j]; c++; } } a[i] = s / c; } }
 function gradeLimit(y, lock, G, ds) {
-  const m = G * ds;
+  // the limit per sample: G, or (between two locked stretches that climb more than G allows, such as the bridge deck and
+  // the lake shore) up to 1.7 times the grade that stretch needs (at most 0.95), so the climb is spread along it instead of left as a step
+  const m = new Float32Array(y.length).fill(G * ds);
+  for (let a = 0; a < y.length;) {
+    if (!lock[a]) { a++; continue; }
+    let b = a + 1; while (b < y.length && !lock[b]) b++;
+    if (b < y.length && b > a + 1) { const need = Math.abs(y[b] - y[a]) / (b - a); if (need * 1.1 > G * ds) for (let i = a; i <= b; i++) m[i] = Math.min(need * 1.7, 0.95 * ds); }
+    a = b;
+  }
   for (let pass = 0; pass < 4; pass++) {
-    for (let i = 1; i < y.length; i++) if (!lock[i]) y[i] = clamp(y[i], y[i - 1] - m, y[i - 1] + m);
-    for (let i = y.length - 2; i >= 0; i--) if (!lock[i]) y[i] = clamp(y[i], y[i + 1] - m, y[i + 1] + m);
+    for (let i = 1; i < y.length; i++) if (!lock[i]) y[i] = clamp(y[i], y[i - 1] - m[i], y[i - 1] + m[i]);
+    for (let i = y.length - 2; i >= 0; i--) if (!lock[i]) y[i] = clamp(y[i], y[i + 1] - m[i + 1], y[i + 1] + m[i + 1]);
   }
 }
 function segGrid(P, pad) {
@@ -297,13 +307,19 @@ function carve(plan, x, z, h) {
   if (x > T.x0 && x < T.x1 && z > T.z0 && z < T.z1) {
     const l = T.grid.cells.get(Math.floor(x / T.grid.C) * 65536 + Math.floor(z / T.grid.C));
     if (l) {
-      let sw = 0, sy = 0, wm = 0;
+      // the bench and its blend exactly as planned (every leg within TRAIL_R, weighted); then, beyond that, the nearest leg's
+      // cut wall or fill bank lays back with the depth of the cut (the bridge's gully keeps its own banks)
+      let sw = 0, sy = 0, wm = 0, dn = Infinity, tn = 0;
       for (const i of l) {
-        segD(x, z, T.pts[i], T.pts[i + 1], _sq); if (_sq.d >= TRAIL_R) continue;
+        segD(x, z, T.pts[i], T.pts[i + 1], _sq); if (_sq.d >= TRAIL_RMAX) continue;
+        const ty = mix(T.ys[i], T.ys[i + 1], _sq.t); if (_sq.d < dn) { dn = _sq.d; tn = ty; }
+        if (_sq.d >= TRAIL_R) continue;
         const w = sm(TRAIL_R, TRAIL_W, _sq.d), w4 = w * w * w * w + 1e-9;
-        sw += w4; sy += w4 * mix(T.ys[i], T.ys[i + 1], _sq.t); if (w > wm) wm = w;
+        sw += w4; sy += w4 * ty; if (w > wm) wm = w;
       }
-      if (wm > 0) h = mix(h, sy / sw, wm);
+      const B = plan.bridge, nearB = B && Math.abs((x - B.x) * B.gz - (z - B.z) * B.gx) < 14 && Math.abs((x - B.x) * B.gx + (z - B.z) * B.gz - 8) < 52;
+      const wl = dn < TRAIL_RMAX && !nearB ? sm(TRAIL_R + CUT_LAY * Math.min(CUT_MAX, Math.abs(h - tn)), TRAIL_W, dn) : 0;
+      if (wm > 0) h = mix(h, sy / sw, Math.max(wm, wl)); else if (wl > 0) h = mix(h, tn, wl);
     }
   }
   for (const p of plan.pools) {
@@ -315,8 +331,13 @@ function carve(plan, x, z, h) {
   if (B) {
     const ex = x - B.x, ez = z - B.z, along = ex * B.gx + ez * B.gz, across = Math.abs(ex * B.gz - ez * B.gx);
     if (across < 7 && along > -30 && along < 46) {
-      const depth = 5.2 * sm(-30, -18, along) * (1 - sm(22, 46, along));
-      const floor = B.y - depth - 0.06 * along;
+      // the gully keeps about the same depth as it runs down the slope (under the deck it is cut to the bridge's own level);
+      // where another leg of the trail crosses it higher up, it shallows out under that leg's bench (no pit in the path)
+      let depth = 5.2 * sm(-30, -18, along) * (1 - sm(22, 46, along)), dTrail = Infinity;
+      const T = plan.trail, l = T.grid.cells.get(Math.floor(x / T.grid.C) * 65536 + Math.floor(z / T.grid.C));
+      if (l) for (const i of l) { if (Math.abs(i - B.i) <= 10) continue; segD(x, z, T.pts[i], T.pts[i + 1], _sq); dTrail = Math.min(dTrail, _sq.d); }
+      depth *= sm(TRAIL_W + 0.5, TRAIL_R + 2, dTrail);
+      const deck = B.y - depth - 0.06 * along, floor = mix(Math.min(deck, h - depth), h - depth, sm(6, 14, Math.abs(along)));
       h = Math.min(h, mix(floor, h, sm(1.6, 6.6, across)));
     }
   }

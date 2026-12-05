@@ -59,6 +59,11 @@ const spotsFor = (place) => h.ev(async (place) => {
   } else if (place === 'ember-trail') {   // walk the Emberpeak trail: five stops from the beach to the crater lake, facing uphill
     const { shape } = await import('/islands/volcano.js'), P = shape(I('volcano')).ember.trail.pts, n = P.length;
     for (const f of [0.05, 0.3, 0.55, 0.8, 0.97]) { const i = Math.min(n - 4, Math.floor(f * n)), p = P[i], q = P[i + 3]; out.push([`walk-${Math.round(f * 100)}`, 'walk', { x: p[0], z: p[1], lx: q[0], lz: q[1] }]); }
+    for (const f of [0.3, 0.55, 0.8]) {   // the same stops from the downhill side, 22 m off the trail and 10 m above it (its banks and cut walls)
+      const i = Math.floor(f * n), p = P[i], q = P[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]), sh = shape(I('volcano')), y = sh.height(p[0], p[1]);
+      const sd = sh.height(p[0] - (q[1] - p[1]) / L * 22, p[1] + (q[0] - p[0]) / L * 22) < sh.height(p[0] + (q[1] - p[1]) / L * 22, p[1] - (q[0] - p[0]) / L * 22) ? 1 : -1, nx = -sd * (q[1] - p[1]) / L, nz = sd * (q[0] - p[0]) / L;   // from the downhill side
+      out.push([`side-${Math.round(f * 100)}`, 'cam', { bx: p[0] + nx * 400, bz: p[1] + nz * 400, cx: p[0] + nx * 22, cy: Math.max(y + 10, sh.height(p[0] + nx * 22, p[1] + nz * 22) + 5), cz: p[1] + nz * 22, tx: p[0], ty: y, tz: p[1] }]);
+    }
   } else if (place === 'ember-scar') {   // into Emberpeak's collapse scar from the sea: 700 m out at 25 m, and 350 m out at 60 m
     const { shape } = await import('/islands/volcano.js'), Q = I('volcano'), th = shape(Q).plan.collapse.th, s = Math.sin(th), c = Math.cos(th);
     for (const [nm, R, y] of [['far', 700, 25], ['near', 350, 60]])
