@@ -112,6 +112,8 @@ export function createSettings({ renderer, scene, sun, camera }) {
         <select id="twgAA"><option value="1">On</option><option value="0">Off</option></select>
         <div class="twg-note twg-full" id="twgAANote"></div></div>
       <div class="twg-row"><label for="twgShowFps">Show fps readout</label><input id="twgShowFps" type="checkbox"></div>
+      <div class="twg-row"><label for="twgFull">Full screen <small>(F9)</small></label><button id="twgFull" type="button">Enter full screen</button>
+        <div class="twg-note twg-full" id="twgFullNote"></div></div>
       <h3>Sound</h3>
       <div class="twg-row"><label for="twgVol">Volume</label><span class="twg-val" id="twgVolVal"></span>
         <input class="twg-full" id="twgVol" type="range" min="0" max="100" step="5"></div>
@@ -180,6 +182,22 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   el.showFps.addEventListener('change', () => { st.fps = el.showFps.checked; commit(); });
   el.vol.addEventListener('input', () => audio.setVolume(Number(el.vol.value) / 100));
   el.mute.addEventListener('change', () => audio.setMuted(el.mute.checked));
+  // Full screen (Fullscreen API): the button here, or F9 anywhere. Esc leaves it, as the browser always does.
+  const fsOk = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  const fsBtn = $('twgFull');
+  function fsSync() { fsBtn.textContent = document.fullscreenElement ? 'Leave full screen' : 'Enter full screen'; }
+  async function toggleFullscreen() {
+    if (!fsOk) { $('twgFullNote').textContent = 'This browser does not allow full screen here.'; return false; }
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); $('twgFullNote').textContent = ''; }
+    catch (err) { $('twgFullNote').textContent = 'The browser refused full screen: ' + (err && err.message ? err.message : 'no reason given') + '.'; return false; }
+    return true;
+  }
+  if (!fsOk) { fsBtn.disabled = true; $('twgFullNote').textContent = 'This browser does not allow full screen here.'; }
+  fsBtn.addEventListener('click', () => { toggleFullscreen(); });
+  document.addEventListener('fullscreenchange', fsSync); fsSync();
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F9' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFullscreen(); }
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (e.code === 'F3' && !e.repeat) { e.preventDefault(); st.fps = !st.fps; commit(); }
   }, true); // capture phase so F3 works even while a panel control has focus
@@ -203,7 +221,7 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     if (st.fps) el.fps.innerHTML = `<b>${fps}</b> fps · 1% low <b>${low}</b>`;
     if (st.open) { el.now.textContent = fps; el.low.textContent = low; el.ms.textContent = (ema * 1000).toFixed(1); showSize(); }
   }
-  return { update, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
+  return { toggleFullscreen, update, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
     /** index.html: the water's mirrored pass and the far shadow layer, so the two switches can reach them. */
     attachFx(o) { fx = o; applyFx(); },
     /** Set the two switches from code (tests): setFx({ reflections, farShadows }). Not saved. */

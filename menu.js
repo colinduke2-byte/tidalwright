@@ -107,7 +107,7 @@ const CONTROLS = [
   ['Tools', [[kbd('1'), 'Spear: hold the left mouse button to aim, release to throw'], [kbd('2'), 'Rod: hold the left mouse button to cast, click to hook and reel in'],
     [kbd('Esc'), 'Reel in a line that is out']]],
   ['Inventory and menus', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('M'), 'Map: drag to pan, wheel to zoom, click to set a waypoint'], [kbd('J'), 'Journal: every creature, place and story you have found'], [kbd('Esc') + ' ' + kbd('P'), 'Pause menu'],
-    [kbd('K'), 'Under a night sky: draw the constellations from your star charts, and read a star\'s height and bearing in the ring (sextant)'], [kbd('H'), 'Hide or show the whole display, for a clean view'], [kbd('F3'), 'Show or hide the frame rate']]],
+    [kbd('K'), 'Under a night sky: draw the constellations from your star charts, and read a star\'s height and bearing in the ring (sextant)'], [kbd('H'), 'Hide or show the whole display, for a clean view'], [kbd('F3'), 'Show or hide the frame rate'], [kbd('F9'), 'Full screen on or off (also a button in the graphics settings)']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
 
