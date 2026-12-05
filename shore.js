@@ -14,6 +14,7 @@ import { LOOK } from './ocean.js';
 import { shadowNear } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
+import { UNDER, tint } from './veg-kit.js';
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
 export const night = () => SHARED.night.value;
@@ -275,33 +276,35 @@ libAdd('seaweed', () => { // a tangle of stranded weed lying on the sand
 }, 'solid2', false);
 libAdd('coconut', () => new Builder(4).add(blobGeo(0, 0.12, 2), mat(0, 0.14, 0, 0, 0, 0, 0.16), C('#6a4a2c')).geometry(), 'solid', false);
 
-function palmGeo(seed, H, lean, nf) {
+function palmGeo(seed, H, lean, nf, bend = 0.12) { // a coconut palm: an S-curved trunk with a flared base, ringed bark, a crown of fronds, a few dead ones hanging, nuts
   const b = new Builder(seed), rng = b.rng, WOOD = C('#a2704a'), WOOD_D = C('#7d5236'), WOOD_L = C('#c89868'), tc = new THREE.Color();
-  const pts = [], rad = [], wig = rng() * 6;
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8, o = lean * Math.pow(t, 1.5) * H * 0.55, w = Math.sin(t * 3 + wig) * 0.2 * t;
-    pts.push(new V3(o, -0.5 + t * (H + 0.5), w)); rad.push(0.3 - 0.13 * t + (i === 0 ? 0.12 : 0));
+  const pts = [], rad = [], wig = rng() * 6, bd = (rng() < 0.5 ? -1 : 1) * bend;
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10, o = lean * Math.pow(t, 1.5) * H * 0.55 + Math.sin(t * 3.4 + wig) * bd * H * 0.5 * t, w = Math.sin(t * 2.3 + wig * 1.7) * bend * H * 0.35 * t;
+    pts.push(new V3(o, -0.5 + t * (H + 0.5), w)); rad.push(0.27 - 0.1 * t + (i === 0 ? 0.16 : i === 1 ? 0.05 : 0) + 0.015 * Math.sin(i * 1.7 + wig));
   }
-  const top = pts[8];
-  b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y * 2.4) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
-  const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52');
-  for (let k = 0; k < nf + 4; k++) {
-    const young = k >= nf, a = young ? rng() * TAU : (k / nf) * TAU + (rng() - 0.5) * 0.35, dx = Math.sin(a), dz = Math.cos(a), L = young ? 2.0 + rng() * 0.7 : 3.0 + rng() * 1.3, droop = young ? 0.2 : 0.85 + rng() * 0.5, cen = [], sd = [], hw = [];
+  const top = pts[10], ring = 0.36 / (0.6 + H / 14);
+  b.add(tubeGeo(pts, rad, 6, false), null, (v) => lerpC((Math.floor(v.y / ring) & 1) ? WOOD_D : WOOD, WOOD_L, v.y / H * 0.5, tc), { sway: (v) => Math.pow(Math.max(0, v.y / H), 2) * 0.16 });
+  const gA = C('#4fa05a'), gB = C('#a6dc72'), gC = C('#6dc06a'), gD = C('#3f8a52'), dead = C('#9a7a45'), deadT = C('#6f5632'), FL = 2.7 + 0.2 * H;
+  const fr = (a, L, droop, young, col0, col1, wide = 1) => {
+    const dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [];
     for (let j = 0; j <= 7; j++) {
       const s = j / 7;
       cen.push(new V3(top.x + dx * L * s * (young ? 0.45 : 1), top.y + 0.3 + L * ((young ? 0.95 : 0.5) * s - droop * 0.62 * s * s), top.z + dz * L * s * (young ? 0.45 : 1)));
-      sd.push(new V3(dz, 0, -dx)); hw.push(0.58 * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
+      sd.push(new V3(dz, 0, -dx)); hw.push(0.15 * L * wide * (young ? 0.8 : 1) * (1 - 0.25 * s * s));
     }
-    const base = young ? gB : rng() < 0.5 ? gC : gA, tip = young ? gB : gD;
-    frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(base, tip, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
-  }
-  for (let k = 0; k < 3; k++) b.add(unitIco, mat(top.x + Math.sin(k * 2.1) * 0.28, top.y - 0.15, top.z + Math.cos(k * 2.1) * 0.28, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
+    frond(b, { cen, side: sd, hw, cell: 'frond', col: (v, s) => lerpC(col0, col1, s * 0.8 + (young ? 0 : 0.1), tc), sway: (v) => 0.16 + 0.45 * v.distanceTo(top) / L });
+  };
+  for (let k = 0; k < nf; k++) fr((k / nf) * TAU + (rng() - 0.5) * 0.45, FL * (0.75 + rng() * 0.45), 0.55 + rng() * 0.9, false, rng() < 0.5 ? gC : gA, gD);
+  for (let k = 0; k < 4; k++) fr(rng() * TAU, FL * (0.5 + rng() * 0.2), 0.2, true, gB, gB);
+  for (let k = 0; k < 2 + ((rng() * 2) | 0); k++) fr(rng() * TAU, FL * (0.6 + rng() * 0.2), 1.9 + rng() * 0.5, false, dead, deadT, 0.8);   // dead fronds hanging against the trunk
+  for (let k = 0; k < 4; k++) b.add(unitIco, mat(top.x + Math.sin(k * 1.7) * 0.3, top.y - 0.2 - 0.06 * (k & 1), top.z + Math.cos(k * 1.7) * 0.3, 0, 0, 0, 0.19), C('#5b3d26'), { sway: () => 0.16 });
   return b.geometry(true);
 }
-libAdd('palm0', () => palmGeo(11, 6.2, 0.45, 10), 'leaf');
-libAdd('palm1', () => palmGeo(12, 8.0, 0.7, 11), 'leaf');
-libAdd('palm2', () => palmGeo(13, 5.0, 0.25, 9), 'leaf');
-libAdd('palm3', () => palmGeo(14, 9.2, 0.95, 11), 'leaf');
+libAdd('palm0', () => palmGeo(11, 8.5, 0.45, 11, 0.10), 'leaf');       // mature, a gentle lean
+libAdd('palm1', () => palmGeo(12, 11.0, 0.7, 12, 0.14), 'leaf');       // tall, leaning, a curved trunk
+libAdd('palm2', () => palmGeo(13, 6.0, 0.25, 10, 0.08), 'leaf');       // young, nearly upright
+libAdd('palm3', () => palmGeo(14, 13.0, 0.95, 12, 0.18), 'leaf');      // old and tall, bent out over the water
 
 function shrubGeo(seed, gs, hi, big = 1, flowers) {
   const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0);
@@ -345,6 +348,24 @@ libAdd('flowers', () => {
   for (let i = 0; i < 5; i++) { const x = (rng() - 0.5) * 0.5, z = (rng() - 0.5) * 0.5, h = 0.3 + rng() * 0.2; b.add(bladeGeo([new V3(x, 0, z), new V3(x, h, z)], [new V3(1, 0, 0)], [0.02, 0.015]), null, C('#4d9a58'), { sway: (v) => v.y * 0.1 }); b.add(new THREE.OctahedronGeometry(0.08, 0), mat(x, h, z), cs[i & 3], { sway: () => h * 0.1 }); }
   return b.geometry(true);
 }, 'sway', false);
+function undergrowthGeo(seed, lush) { // one tuft of understorey in a single call: fronds or heath, grass blades and a small shrub
+  const b = new Builder(seed), rng = b.rng, tc = new THREE.Color();
+  const c0 = lush ? C('#3f8a48') : C('#6d6a44'), c1 = lush ? C('#8ed078') : C('#a8a070'), g0 = lush ? C('#3f8a4a') : C('#6e7442'), g1 = lush ? C('#a8da7c') : C('#c6b978');
+  for (let k = 0; k < (lush ? 5 : 3); k++) {
+    const a = (k / 5) * TAU + rng() * 0.6, dx = Math.sin(a), dz = Math.cos(a), L = 0.7 + rng() * 0.5, cen = [], sd = [], hw = [], d0 = 0.1 + rng() * 0.3;
+    for (let j = 0; j <= 4; j++) { const s = j / 4; cen.push(new V3(dx * (d0 + L * s), 0.05 + L * (0.75 * s - 0.65 * s * s), dz * (d0 + L * s))); sd.push(new V3(dz, 0, -dx)); hw.push(0.17); }
+    frond(b, { cen, side: sd, hw, cell: 'frond2', col: (v, s) => lerpC(c0, c1, s, tc), sway: (v) => Math.hypot(v.x, v.z) * 0.06 });
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = rng() * TAU, lean = 0.2 + rng() * 0.5, Hh = (lush ? 0.55 : 0.45) * (0.6 + rng() * 0.7), ox = (rng() - 0.5) * 0.9, oz = (rng() - 0.5) * 0.9, c = [], sd = [], hw = [];
+    for (let j = 0; j <= 2; j++) { const s = j / 2; c.push(new V3(ox + Math.sin(a) * lean * Hh * s * s, Hh * s, oz + Math.cos(a) * lean * Hh * s * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(0.045 * (1 - s * 0.9)); }
+    b.add(bladeGeo(c, sd, hw), null, (v) => lerpC(g0, g1, v.y / 0.6, tc), { jitter: 0.15, sway: (v) => Math.max(0, v.y) * 0.12 });
+  }
+  leafBlob(b, new V3((rng() - 0.5) * 0.5, 0.3, (rng() - 0.5) * 0.5), 0.42, 0.3, 0.42, 7, lush ? C('#4f9e55') : C('#5c5e3c'), lush ? C('#a4dc7c') : C('#9a9468'), { size: [0.3, 0.5], sway: (v) => Math.max(0, v.y) * 0.03 });
+  return b.geometry(true);
+}
+libAdd('undergrowthA', () => undergrowthGeo(37, true), 'leaf', false);    // lush: fronds, grass and a seedling bush (under palms)
+libAdd('undergrowthB', () => undergrowthGeo(38, false), 'leaf', false);   // dry: heath, tussock and a low scrub (under pines and wind trees)
 
 libAdd('mangrove', () => { // trunk on arching prop roots (the base sits at the waterline), dense rounded canopy
   const b = new Builder(41), rng = b.rng, bark = C('#6e5a44'), barkL = C('#9a8466'), tc = new THREE.Color();
@@ -398,7 +419,7 @@ const KINDS = {
 const KIND_OF = {};
 for (const k of ['palm0', 'palm1', 'palm2', 'palm3', 'windtree', 'deadtree', 'pine', 'mangrove']) KIND_OF[k] = 'tree';
 for (const k of ['shrubA', 'shrubB', 'gorse', 'heath', 'saltbush']) KIND_OF[k] = 'bush';
-for (const k of ['grass', 'dunegrass', 'tussock', 'reeds', 'fern', 'flowers']) KIND_OF[k] = 'cover';
+for (const k of ['grass', 'dunegrass', 'tussock', 'reeds', 'fern', 'flowers', 'undergrowthA', 'undergrowthB']) KIND_OF[k] = 'cover';
 for (const k of ['rockA', 'rockB', 'rockC', 'slab']) KIND_OF[k] = 'rock';
 for (const k of ['driftwood']) KIND_OF[k] = 'log';
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
@@ -798,16 +819,50 @@ libAdd('anemone', () => {
   return b.geometry();
 }, 'solid', false);
 
-/** Scatter vegetation over land: tries points in a box, keeps those where test(x, z, h) returns a prop spec. */
-export function* scatterLand(sc, rng, box, count, tries, H, test, pace = sc.pace ?? NOPACE) {
+/**
+ * Scatter vegetation over land: tries points in a box, keeps those where test(x, z, h) returns a prop spec ({ key, ry, s, dy, ... }).
+ * What it does on top of the test, so that every island gets it:
+ *  - clumping: most tries are drawn round points already kept (a Gaussian of about clumpR metres), the rest uniformly, so plants
+ *    come in groves and thickets with clearings between, not an even sprinkle. opts.clump (0..1, default 0.55 when count >= 12).
+ *  - bias: opts.bias(x, z, h) -> 0..1 chance to keep a point (thicken the shore, thin the middle: see veg-kit.js seaBias).
+ *  - footprint: the prop is sunk by its footprint and rocks and logs tilt to the slope (Scatter.addOn).
+ *  - variation: a spec without its own colour, lean or squash gets a tint, a little lean (trees) and a little squash.
+ *  - undergrowth: a tree gets ground cover round its foot (veg-kit.js UNDER). opts.under false to leave it out.
+ */
+export function* scatterLand(sc, rng, box, count, tries, H, test, pace = sc.pace ?? NOPACE, opts = {}) {
+  const area = (box.x1 - box.x0) * (box.z1 - box.z0), clump = opts.clump ?? (count >= 12 ? 0.55 : 0);
+  const cr = opts.clumpR ?? clamp(Math.sqrt(area / Math.max(1, count)) * 1.3, 4, 36), parents = [], vary = opts.vary ?? true, under = opts.under ?? true;
   let n = 0;
   for (let i = 0; i < tries && n < count; i++) {
     if ((i & 15) === 0 && pace.due()) { yield; pace.resume(); }
-    const x = box.x0 + rng() * (box.x1 - box.x0), z = box.z0 + rng() * (box.z1 - box.z0), h = H(x, z);
+    let x, z;
+    if (clump > 0 && parents.length >= 3 && rng() < clump) {
+      const p = parents[(rng() * parents.length) | 0], a = rng() * TAU, g = Math.sqrt(-2 * Math.log(1 - rng() * 0.999)) * cr * 0.5;
+      x = p[0] + Math.sin(a) * g; z = p[1] + Math.cos(a) * g;
+      if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue;
+    } else { x = box.x0 + rng() * (box.x1 - box.x0); z = box.z0 + rng() * (box.z1 - box.z0); }
+    const h = H(x, z);
     if (h == null) continue;
+    if (opts.bias && rng() > opts.bias(x, z, h)) continue;
     const it = test(x, z, h); if (!it) continue;
+    const f = it.key in KIND_OF ? KIND_OF[it.key] : 'none';
+    if (vary && (f === 'tree' || f === 'bush' || f === 'cover')) {
+      if (!it.c) it.c = tint(rng, f === 'cover' ? 0.1 : 0.14, f === 'tree' ? 0.06 : 0.1);
+      if (f === 'tree' && it.tilt === undefined && it.tz === undefined) { const l = rng() - 0.5, m = rng() - 0.5; it.tilt = l * 0.12; it.tz = m * 0.12; }
+      if (it.sx === undefined && it.sz === undefined && f !== 'cover') { const q = 1 + (rng() - 0.5) * 0.22; it.sx = q; it.sz = 1 / q; }
+    }
     if (sc.addOn(H, it.key, x, z, it) === null) continue;
     n++;
+    if (rng() < 0.3 || parents.length < 3) parents.push([x, z]);
+    const u = under && f === 'tree' && UNDER[it.key];
+    if (u && h >= u.minH) {
+      const k = u.n[0] + ((rng() * (u.n[1] - u.n[0] + 1)) | 0), s = it.s || 1;
+      for (let q = 0; q < k; q++) {
+        const a = rng() * TAU, d = (u.r[0] + rng() * (u.r[1] - u.r[0])) * Math.sqrt(s), px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, ph = H(px, pz);
+        if (ph == null || ph < u.minH || (opts.underOk && !opts.underOk(px, pz, ph))) continue;
+        sc.addOn(H, u.key, px, pz, { ry: rng() * TAU, s: 0.7 + rng() * 0.7, c: tint(rng, 0.12, 0.12) });
+      }
+    }
   }
   return n;
 }

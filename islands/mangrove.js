@@ -4,6 +4,7 @@
 import { TAU, N, fbm, sm, mix, polyDist, edgeBlend } from './common.js';
 import * as S from '../shore.js';
 import { dressForest } from '../mangroves.js';
+import { palmSize } from '../veg-kit.js';
 
 // channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep
 const CHANNELS = [
@@ -137,10 +138,11 @@ export function* build(I, ctx) {
   yield 'shore';
   // islet interiors: a few tall trees, ferns, reeds, shrubs on the mud; reeds in the shallows
   const box = { x0: I.x - 340, x1: I.x + 340, z0: I.z - 340, z1: I.z + 340 }, trees = [];
-  yield* S.scatterLand(sc, rng, box, 30, 9000, H, (x, z, h) => {   // a few palms on the highest mud
+  yield* S.scatterLand(sc, rng, box, 46, 12000, H, (x, z, h) => {   // palms on the highest mud, in small groves (scatterLand clumps them), young and old
     if (h < 0.9 || !forest.free(x, z, 3)) return null;
-    trees.push({ x, z, y: h, s: 1.3 }); obstacles.push({ x, z, r: 0.5 });
-    return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 1.0 + rng() * 0.6, dy: -0.6 };
+    const key = 'palm' + ((rng() * 4) | 0), s = palmSize(rng, key);
+    trees.push({ x, z, y: h, s }); obstacles.push({ x, z, r: 0.5 });
+    return { key, ry: rng() * TAU, s, dy: -0.6 };
   });
   yield* S.scatterLand(sc, rng, box, 650, 14000, H, (x, z, h) => {
     if (h < 0.15) return null; const r = rng();

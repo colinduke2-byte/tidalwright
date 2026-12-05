@@ -5,6 +5,7 @@
 // home result's update.
 import { TAU, sm } from './common.js';
 import * as S from '../shore.js';
+import { seaBias } from '../veg-kit.js';
 
 export function* build(I, ctx) {
   const H = ctx.groundAt;
@@ -38,6 +39,10 @@ export function* build(I, ctx) {
     if (h < 2.2 || keep(x, z) || S.slopeAt(H, x, z) > 0.7) return null; const r = rng();
     return { key: r < 0.4 ? 'fern' : r < 0.7 ? 'flowers' : r < 0.85 ? 'grass' : 'shrubA', ry: rng() * TAU, s: 0.6 + rng() * 0.5 * sm(2, 5, h) + 0.2 };
   });
+  // dune scrub and tufts, thicker on the low rim and the sea-facing slopes (what you see from the boat), thin in the middle; the same keys as
+  // above, so it adds instances and no draw calls
+  yield* S.scatterLand(sc, rng, box, 70, 6000, H, (x, z, h) => (h < 1.1 || h > 3.4 || keep(x, z) || S.slopeAt(H, x, z) > 0.55 ? null
+    : { key: rng() < 0.65 ? 'shrubA' : 'dunegrass', ry: rng() * TAU, s: 0.55 + rng() * 0.8 }), K.pace, { bias: (x, z) => 0.2 + 0.8 * seaBias(I, H, x, z) });
   yield 'land';
   return yield* S.finishIsland(K, null);
 }
