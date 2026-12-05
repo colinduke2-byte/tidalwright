@@ -72,12 +72,12 @@ add({ name: 'core loop (eloop)', group: 'standing', quick: true, timeout: 20 * M
 // If only the unmuted run dies with "page crashed", the crash is audio-only.
 add({ name: 'core loop, muted (eloop)', group: 'standing', quick: true, timeout: 20 * MIN, cmd: hooked('tests/zone/eloop.mjs'), env: { PAGE: 'index.html?mute=1&_=' }, judge: eloopJudge });
 // Standing rule: boat clipping
-add({ name: 'boat clipping (clip)', group: 'standing', quick: true, timeout: 40 * MIN, cmd: hooked('tests/ship/clip.mjs', '0,1,2,3', '--quick'),
-  judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-3'; return r; } });
+add({ name: 'boat clipping (clip)', group: 'standing', quick: true, timeout: 40 * MIN, cmd: hooked('tests/ship/clip.mjs', '0,1,2,3,4,5', '--quick'),
+  judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-5'; return r; } });
 // Standing rule: performance budget
 function perf(label, extra, quick) {
   const file = join(ROOT, 'tests/perf/out', `${label}.json`);
-  add({ name: `perf budget${extra.length ? ' (yard 3 full)' : ''}`, group: 'standing', quick, timeout: 30 * MIN,
+  add({ name: `perf budget${extra.length ? ` (yard ${extra[0].replace(/\D/g, '')} full)` : ''}`, group: 'standing', quick, timeout: 30 * MIN,
     cmd: node('tests/perf/views.mjs', label, ...extra), before: () => rmSync(file, { force: true }), after: () => { /* read in judge */ },
     judge: (o) => {
       const r = generic(o, { need: [/no console errors/] });
@@ -95,6 +95,8 @@ function perf(label, extra, quick) {
 }
 perf('demo-check', [], true);
 perf('demo-check-yard3full', ['--query=yard=3full'], false);
+perf('demo-check-yard4full', ['--query=yard=4full'], false);
+perf('demo-check-yard5full', ['--query=yard=5full'], false);
 
 // Standing rule: co-op
 add({ name: 'co-op: host and guest', group: 'standing', quick: true, cmd: node('tests/water/coop-routed.mjs'),
@@ -128,17 +130,19 @@ for (const part of ['dive,sharks', 'encounters,landmarks,weather', 'island-life'
 // tests/yard/*.mjs: the ones with a verdict. Skipped on purpose (no verdict, they only write screenshots/JSON or diagnose a load
 // failure): shots.mjs, shots5.mjs, loaderr.mjs, polars.mjs.
 suite('yard fleet', 'tests/yard/fleet.mjs', [/^PASS/m]);
+suite('cabins walk', 'tests/cabin/walk.mjs', [/all passed/, /no console errors/]);
+add({ name: 'mangrove canals (every boat)', cmd: node('tests/row/canals-node.mjs', '0,1,2,3,4,5'), judge: (o) => generic(o, { need: [/all canal checks pass/] }) });
 suite('yard holdwear', 'tests/yard/holdwear.mjs', [/^PASS/m]);
 suite('yard func', 'tests/yard/func.mjs', [/^PASS/m, /console errors: 0/]);     // prints rows, never sets an exit code
 suite('yard ui', 'tests/yard/ui.mjs', [/^PASS/m, /console errors: 0/]);
-add({ name: 'yard smoke (tiers 0-3)', cmd: hooked('tests/yard/smoke.mjs'),
+add({ name: 'yard smoke (tiers 0-5)', cmd: hooked('tests/yard/smoke.mjs'),
   judge: (o) => { const r = generic(o, { need: [/errors: 0/] });
     const rows = lines(o).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const tiers = rows.filter((x) => 'tier' in x);
-    if (tiers.length !== 8) r.problems.push(`${tiers.length} of 8 tier runs reported`);
+    if (tiers.length !== 12) r.problems.push(`${tiers.length} of 12 tier runs reported`);
     for (const x of rows) if (x.err) r.problems.push(`tier ${x.tier}${x.full ? ' full' : ''}: ${x.err.split('\n')[0]}`);
     if (tiers.some((x) => !(x.kn > 0))) r.problems.push('a tier did not move under sail');
-    r.key = `${tiers.length}/8 tier runs${tiers.length ? `, max ${Math.max(...tiers.map((x) => x.near))} tris` : ''}`; return r; } });
+    r.key = `${tiers.length}/12 tier runs${tiers.length ? `, max ${Math.max(...tiers.map((x) => x.near))} tris` : ''}`; return r; } });
 
 // ---- running ---------------------------------------------------------------------------------------------------------
 const selected = checks.filter((c) => (!QUICK || c.quick) && (!ONLY.length || ONLY.some((t) => c.name.includes(t))));
