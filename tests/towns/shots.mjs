@@ -49,6 +49,10 @@ const spotsFor = (place) => h.ev(async (place) => {
     out.push(['helm-approach', 'helm', { x: a.x, z: a.z, lx: Ls.x, lz: Ls.z }]);
     out.push(['helm-light', 'helm', { x: b.x, z: b.z, lx: Ls.x, lz: Ls.z }]);
     out.push(['cottage-walk', 'walk', { x: Ls.cottage.x - 10, z: Ls.cottage.z - 8, lx: Ls.cottage.x, lz: Ls.cottage.z }]);
+    const C = Ls.cottage, B = { bx: Ls.x - 30, bz: Ls.z + 70 };   // the keeper's place: from the south-west, from above (into the cottage), up the path
+    out.push(['keeper', 'cam', { ...B, cx: C.x - 24, cy: 9, cz: C.z + 20, tx: C.x - 3, ty: 2, tz: C.z - 1 }]);
+    out.push(['keeper-top', 'cam', { ...B, cx: C.x + 2, cy: 16, cz: C.z + 9, tx: C.x, ty: 0, tz: C.z }]);
+    out.push(['path-walk', 'walk', { x: Ls.x - 22, z: Ls.z + 12, lx: C.x, lz: C.z }]);
   } else if (place === 'ember-trail') {   // walk the Emberpeak trail: five stops from the beach to the crater lake, facing uphill
     const { shape } = await import('/islands/volcano.js'), P = shape(I('volcano')).ember.trail.pts, n = P.length;
     for (const f of [0.05, 0.3, 0.55, 0.8, 0.97]) { const i = Math.min(n - 4, Math.floor(f * n)), p = P[i], q = P[i + 3]; out.push([`walk-${Math.round(f * 100)}`, 'walk', { x: p[0], z: p[1], lx: q[0], lz: q[1] }]); }
