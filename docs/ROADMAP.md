@@ -92,12 +92,12 @@ ocean.js near the luff); the shallow and deep seabed seam (seabed shading); wake
   - the wet line and hull foam;
   - crew stations with sail sync;
   - the dinghy and flats skiff;
-  - walk-in cabins.
+  - walk-in cabins;
+  - light damage and repair kits (branch `damage`).
 - Not started:
   - the swimming overhaul;
   - reflections of islands and boats;
-  - soft shadows to the horizon;
-  - light damage and repair kits.
+  - soft shadows to the horizon.
 
 The boats, the ocean and the base mechanics at the standard of the whole game. Order: horizon and sky first, then water and ship, then boats, swimming and animals. Also in this phase: the speargun that works like a real gun (started in Phase 4), the swimming overhaul (carried from Phase 4), and the first step of the richer stylised art direction on the boats and water.
 Interface pass (player's pick): redesign the on-screen display, menus, journal and inventory in one consistent style.

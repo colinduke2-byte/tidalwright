@@ -146,6 +146,13 @@ Work and navigation
 - Effects are gentle: a damaged hull is slower and takes a little water (the bilge pump handles it); torn sails give
   less drive. Never sinking: at worst the boat is towed home for a fee.
 - Repair at a shipyard (best, costs coins), at an outpost (costs materials) or with a repair kit from the workbench.
+- Built (Phase 5, `damage.js` and `damage-rules.js`): a touch on rock, reef or the quay at 2.9 knots or more scuffs the hull (from 3.9 knots
+  it also springs a slow leak); a breaking wave that knocks her down chafes the sails and frays a sheet; scraping another boat wears the
+  hull. A leak fills the bilge (up to 8% slower, never more); hold Q to pump. A frayed sheet trims at up to half speed. Hull scuffs and a
+  torn, chafed sail are drawn on whatever boat is shown. Kits at the chandlery in Gullhaven and the market's Boat stores tab: hull patch
+  (45 coins), sail palm and twine (35), rope and twine (20); Shift+Q fits one in 2.6 seconds. The shipwright's full repair clears
+  everything. Saved in `g.dmg`. Co-op: the host's damage is what guests see (`w.dmg`), and a guest can pump and fit a kit to it.
+  Not drawn: the frayed sheet and the bilge water (shown in the readout only).
 - The boathouse dry dock at home (Phase 5 building) repairs, repaints and refits for less.
 
 ## 6. Where it goes in the roadmap

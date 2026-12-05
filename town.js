@@ -909,6 +909,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       else { state.addMoney(-BUCKET_PRICE); if (missions) missions.bucket = true; note = 'Bought a bait bucket. A small fish you catch on the rod stays alive in it for half a day.'; noteBad = false; state.save && state.save(); }
       return render();
     }
+    if (a === 'dmgkit') { const r = get('damage')?.chandleryAct?.(a, d); if (r) { note = r.note; noteBad = !!r.bad; } return render(); }
     if (a === 'oil') {
       const LH = get('lighthouse'); const r = LH && typeof LH.buyOil === 'function' ? LH.buyOil() : { ok: false, reason: 'Elowen has no lamp oil in today.' };
       note = r.ok ? 'You bought a can of lamp oil. Take it to the lamp room at Lantern Cays.' : r.reason; noteBad = !r.ok; return render();
@@ -953,6 +954,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       const has = missions && missions.bucket;
       body += `<section><h3>Bait bucket</h3><p class="q">A bucket of sea water with a lid. A small fish (up to 2.5 kg) caught on the rod stays alive in it for half a day: the aquarium jobs want them alive. Speared fish do not count.</p>
         <button class="${has ? '' : 'go'}" data-act="bucket"${has ? ' disabled' : ''}>${has ? 'You have one' : `Buy for ${BUCKET_PRICE} coins`}</button></section>
+        ${get('damage')?.chandleryHtml?.() ?? ''}
         ${lighthouseOil()}<section><h3>From the shelves</h3><p class="q">Lures and bait are sold at the market on Driftwood Key. Boat work is done at the shipwright's slip across the inlet. Elowen says the livewell from the shipwright keeps fish alive as long as you like.</p></section>`;
     }
     panel.innerHTML = `<div class="twt-head"><b>${esc(title)}</b><span>${esc(state.clockText())}</span><div class="twt-money">${state.g.money} coins</div><button class="twt-x" data-act="close">Esc</button></div>

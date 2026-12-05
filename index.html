@@ -143,6 +143,7 @@ import { createIslandPlaces } from './islands-extra/places.js';         // T: Em
 import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
 import { createMangroves } from './mangroves.js';                       // U
+import { createDamage } from './damage.js';                            // light damage and repair kits (damage-rules.js has the rules)
 import { createTown } from './town.js';                                 // V: Gullhaven town
 import { createMissions } from './missions.js';                         // V: job boards
 import { createStarVoyage } from './starvoyage.js';                    // night voyage job: sail by the stars, no compass
@@ -310,6 +311,8 @@ mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing 
 missions = createMissions({ state, world, boat, player, net, journal, sharedW });   // V: before the lighthouse
 createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, missions, starnav: getStarNav(), uiOpen: panelOpen });   // night voyage offered on the boards
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
+const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
+damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
 town.install();
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
@@ -528,6 +531,7 @@ function step(dt) {
   if (pressed.has('KeyO') && player.mode === 'helm') rowing.toggle(t);   // before crew.update: the boat rows this very step
   crew.update(dt, t, { keys, pressed });
   yard.update(dt, t);
+  damage.update(dt, t);
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
 
   player.aimRay = cam.aimRay;   // crosshair ray while the mouse is captured, else null (the cursor aims)
@@ -673,7 +677,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, sharks, schools, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, fx, post,
+  town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, fx, post,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

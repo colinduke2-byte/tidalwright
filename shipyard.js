@@ -105,6 +105,8 @@ export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'r
 export const slotCap = (tier, kind) => SLOTS[tier][SLOT_KINDS.indexOf(kind)];
 /** The labour fee for fitting a part on a boat: 25 coins and 4% of the part's price. Taking a part off is free. */
 export const partLabour = (k, lv) => 25 + Math.round(UPGRADES[k].levels[lv - 1].price * 0.04);
+/** Called as (tier, parts) after the shipwright repairs a boat: damage.js clears the leak, the bilge water and the frayed sheet. */
+export const repairHooks = [];
 // Light damage (docs/BOATS.md section 5). Wear is data plus gentle effects through boat.tune: at 100 a worn hull gives 6% less top speed
 // and worn sails 10% slower gathering way and 3% less top speed. Nothing ever sinks. Repairs are priced to the boat.
 export const WEAR_HULL_SPEED = 0.0006, WEAR_SAIL_ACC = 0.001, WEAR_SAIL_SPEED = 0.0003, KIT_PRICE = 60, KIT_POINTS = 30;
@@ -780,7 +782,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!parts.every((q) => q === 'hull' || q === 'sail')) return { ok: false, reason: 'The shipwright repairs the hull or the sails.' };
     const todo = parts.filter((q) => w[q] > 0); if (!todo.length) return { ok: false, reason: `Nothing to repair on the ${boatName(t)}: ${parts.length > 1 ? 'hull and sails are' : part === 'hull' ? 'the hull is' : 'the sails are'} as good as new.` };
     const cost = todo.reduce((a, q) => a + repairCost(t, q, w[q]), 0), r = pay(cost, `repairing the ${boatName(t)}`); if (!r.ok) return r;
-    for (const q of todo) w[q] = 0; done();
+    for (const q of todo) w[q] = 0; for (const f of repairHooks) f(t, todo); done();
     return { ok: true, text: `The shipwright repaired the ${boatName(t)} for ${cost} coins.` };
   }
   function buyKit(n = 1) {
