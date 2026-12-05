@@ -18,9 +18,10 @@
 // (hull, sail, water, fray, holes, tier); a guest sees that and may pump or fit a kit to the host's boat by net.request('dmg', ...).
 import * as THREE from 'three';
 import { zoneAt } from './atlas.js';
+import { sfx } from './sfx.js';
 import { TIERS, repairHooks } from './shipyard.js';
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
-  groundHit, stormHit, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
+  groundHit, stormHit, draftOf, squat, shallowWarning, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -63,6 +64,8 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (a.sail > 0) yard.addWear('sail', a.sail);
     const text = hitText(h, place, other);
     say(text, clock);
+    try { if (h.cause === 'storm') { sfx.hit(0.5); if (a.sail >= 4) sfx.rip(); } else sfx.hit(clamp(h.knots / 12, 0.15, 1)); } catch (e) { /* sound is a nicety */ }
+    touchCool = 6;
     state.emit('change'); lastHit = { cause: h.cause, place, hull: a.hull, sail: a.sail, holes: h.holes, fray: h.fray, text, was, t: clock };
     return text;
   }
@@ -77,6 +80,27 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (z.kind === 'reef' && z.id !== 'reef-home') return 'reef';
     return 'aground';
   }
+  // ───────── the keel on the bottom: each boat draws her own draught, wherever the seabed is ─────────
+  let touchCool = 0, warnCool = 0, lastClear = 99;
+  /** Least water under the hull in metres (bow, middle, stern), and the draft of the boat I sail. */
+  function clearance() {
+    const t = myTier(), T = TIERS[t] || TIERS[0], draft = draftOf(T, (yard.record.up.keel | 0) > 0), h = boat.heading, fx = Math.sin(h), fz = Math.cos(h), p = boat.position;
+    let depth = 99;
+    for (const o of [T.bow * 0.85, T.mid, -T.stern * 0.7]) depth = Math.min(depth, -world.groundAt(p.x + fx * o, p.z + fz * o));
+    const sq = squat(boat.speed);
+    return { depth, draft: draft + sq, clear: depth - draft - sq };
+  }
+  function bottomTick(dt, speed) {
+    touchCool = Math.max(0, touchCool - dt); warnCool = Math.max(0, warnCool - dt);
+    if (!world.groundAt || !aboard()) return;
+    const c = clearance(); lastClear = c.clear;
+    const w = shallowWarning(c.clear, boat.speed);
+    if (w && warnCool <= 0) { say(w.text, clock); warnCool = w.level === 2 ? 8 : 20; }
+    if (c.clear < 0 && touchCool <= 0 && Math.abs(boat.speed) >= BUMP_MIN) {
+      const pl = placeOf(), kind = pl === 'reef' ? 'reef' : 'bottom', h = groundHit(boat.speed, kind);   // on a reef zone's shallows it is the reef
+      if (h) { hit(h, kind === 'reef' ? 'reef' : pl === 'dock' ? 'dock' : 'bottom'); if (kind === 'bottom' && pl !== 'dock') say(`${hitText(h, 'bottom')} She was drawing ${c.draft.toFixed(1)} m at that speed and there was ${c.depth.toFixed(1)} m.`, clock); }
+    }
+  }
   boat.update = (dt, t, input) => {
     const T = boat.tune, solo = !boat.puppet && mode() !== 'guest';
     if (!solo) return baseUpdate(dt, t, input);
@@ -90,6 +114,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     // ocean.js bounces her off rock with speed *= -0.35 in one step: a sign flip at that ratio is a hard touch, whatever the cause
     const s1 = boat.speed;
     if (Math.abs(s0) >= BUMP_MIN && s1 * s0 < 0 && Math.abs(s1 / s0 + 0.35) < 0.1) { const h = groundHit(s0, placeOf()); if (h) hit(h, placeOf()); }
+    bottomTick(dt, s1 * s0 < 0 ? s0 : s1);
   };
   boat.knock = function (dx, dz, strength = 1) {
     const r = baseKnock.call(this, dx, dz, strength);
@@ -124,18 +149,23 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     save().kits[id] = have + n; state.emit('change'); state.save && state.save();
     return { ok: true, text: `Bought ${n > 1 ? n + ' ' : 'a '}${K.short}${n > 1 ? ' kits' : ' kit'}. You have ${save().kits[id]}.` };
   }
-  function chandleryHtml(cls = '') {
+  function chandleryHtml(kind = 'town') {
+    if (kind === 'market') {   // the market's own row classes, so it lays out like the Charts tab
+      return `<p class="twm-hint top">The chandler's shelf: kits for the knocks a boat takes at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds) and hold Q to work the bilge pump. The shipwright does a full repair for coins.</p><div class="twm-rows">`
+        + KIT_IDS.map((id) => { const K = KITS[id], can = state.g.money >= K.price;
+          return `<div class="twm-row"><div class="twm-name"><b>${esc(K.name)}</b><span>${esc(K.text)} You have ${save().kits[id]}.</span></div><div class="twm-val${can ? '' : ' dim'}">${K.price}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="dmgkit" data-kit="${id}" data-key="dk-${id}">Buy</button></div>`; }).join('') + '</div>';
+    }
     const rows = KIT_IDS.map((id) => { const K = KITS[id], can = state.g.money >= K.price;
       return `<div class="twd-row"><div><b>${esc(K.name)}</b><span>${esc(K.text)}</span><small>You have ${save().kits[id]}.</small></div>
         <button class="${can ? 'go' : ''}" data-act="dmgkit" data-kit="${id}" data-key="dk-${id}">Buy <small>${K.price}</small></button></div>`; }).join('');
-    return `<section class="twd-shop ${cls}"><h3>Repair kits</h3><p class="q">For knocks at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds), and hold Q to work the bilge pump. The shipwright does a full repair for coins.</p>${rows}</section>
+    return `<section class="twd-shop"><h3>Repair kits</h3><p class="q">For knocks at sea. Press Shift+Q on deck to fit one (about ${Math.round(MEND_SECONDS)} seconds), and hold Q to work the bilge pump. The shipwright does a full repair for coins.</p>${rows}</section>
       <style>.twd-row{display:flex;gap:1em;align-items:center;justify-content:space-between;margin:.5em 0}.twd-row span{display:block;opacity:.85;font-size:.92em}.twd-row small{opacity:.7}.twd-row button small{opacity:.8}</style>`;
   }
   function chandleryAct(a, d) {
     if (a !== 'dmgkit') return undefined;
     const r = buyKit(d.kit, 1); return r.ok ? { note: r.text } : { note: r.reason, bad: true };
   }
-  if (market && market.addTab) market.addTab({ id: 'boatstores', label: 'Boat stores', render: () => `<div class="twm-hint top">The chandler's shelf: kits for the knocks a boat takes at sea.</div>${chandleryHtml()}`, act: chandleryAct });
+  if (market && market.addTab) market.addTab({ id: 'boatstores', label: 'Kits', render: () => chandleryHtml('market'), act: chandleryAct });
 
   // ───────── the short action at sea ─────────
   let mendT = 0, mendId = null, pumping = false, pumpReq = 0;
@@ -208,7 +238,8 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
 
   // ───────── the readout: only while there is something wrong ─────────
   const css = document.createElement('style');
-  css.textContent = `.twd-hud{position:fixed;left:16px;top:164px;z-index:20;max-width:340px;padding:.55em .8em;border-radius:.6em;background:rgba(12,30,46,.78);color:#e6f2fb;
+  css.textContent = `.twm-tabs{flex-wrap:wrap;row-gap:4px}.twm-tabs button{white-space:nowrap}   /* a dozen market tabs no longer push the panel sideways */
+    .twd-hud{position:fixed;left:16px;top:164px;z-index:20;max-width:340px;padding:.55em .8em;border-radius:.6em;background:rgba(12,30,46,.78);color:#e6f2fb;
     font:13px/1.35 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.3)}.twd-hud[hidden]{display:none}.twd-hud b{color:#ffd9a0;font-weight:600}
     .twd-hud .twd-k{opacity:.75;font-size:12px;margin-top:.25em}.twd-hud .bar{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.18);margin-top:.35em;overflow:hidden}
     .twd-hud .bar i{display:block;height:100%;background:#7fd0ff}.twd-hud .bar.mend i{background:#9cf0b4}`;
@@ -258,16 +289,20 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     const T = TIERS[v.tier] || TIERS[0], R = seeded(v.tier * 31 + 11), meshes = [];
     group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();
     group.traverse((m) => { if (m.isMesh && m.visible && !m.userData.twDmg && !(m.geometry.attributes && m.geometry.attributes.aSail) && m.parent !== decals) meshes.push(m); });
-    const side0 = R() < 0.5 ? 1 : -1;
+    const side0 = R() < 0.5 ? 1 : -1, small = !!(T.tune && T.tune.ground), K = clamp((T.loa || 9) / 9, 0.55, 1.8);   // the small boats sit low: marks go nearer the waterline
     for (let i = 0; i < cnt; i++) {
-      const side = i % 2 ? -side0 : side0, z = i === 0 ? T.bow * (0.45 + 0.2 * R()) : (T.bow * 0.7 - (T.bow + T.stern) * (0.2 + 0.7 * R())), y = 0.42 + 0.2 * R();
-      o.set(side * 9, y, z).applyMatrix4(group.matrixWorld); d.set(-side, 0, 0).transformDirection(group.matrixWorld);
-      ray.set(o, d); ray.far = 20;
-      const hits = ray.intersectObjects(meshes, false); if (!hits.length) continue;
-      const h = hits[0]; if (!h.face) continue;
+      const side = i % 2 ? -side0 : side0;
+      let h = null;
+      for (let tryN = 0; tryN < 4 && !h; tryN++) {   // a ray can miss at one spot (a cabin step, the bow tuck): move a little
+        const z = (i === 0 ? T.bow * (0.45 + 0.2 * R()) : (T.bow * 0.7 - (T.bow + T.stern) * (0.2 + 0.7 * R()))) * (1 - 0.1 * tryN), y = (small ? 0.14 + 0.1 * R() : 0.42 + 0.2 * R()) * (K > 1 ? 1 + (K - 1) * 0.35 : 1) * (1 - 0.12 * tryN);
+        o.set(side * 12, y, z).applyMatrix4(group.matrixWorld); d.set(-side, 0, 0).transformDirection(group.matrixWorld);
+        ray.set(o, d); ray.far = 24;
+        const hits = ray.intersectObjects(meshes, false); if (hits.length && hits[0].face) h = hits[0];
+      }
+      if (!h) continue;
       p.copy(h.point).applyMatrix4(inv); n.copy(h.face.normal).transformDirection(h.object.matrixWorld).transformDirection(inv);
       if (n.dot(d.set(-side, 0, 0)) > 0) n.negate();
-      const sz = 1.1 + 0.6 * R() + 0.2 * T.beam / 2, mat = new THREE.MeshLambertMaterial({ map: scuffTexture(1 + ((i + v.tier) % 5)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, opacity: clamp(0.55 + v.hull / 160, 0.6, 1) });
+      const sz = (1.1 + 0.6 * R()) * K * (small ? 0.75 : 1), mat = new THREE.MeshLambertMaterial({ map: scuffTexture(1 + ((i + v.tier) % 5)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, opacity: clamp(0.55 + v.hull / 160, 0.6, 1) });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz * 0.44), mat); mesh.userData.twDmg = true; mesh.renderOrder = 3;
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); mesh.rotateZ((R() - 0.5) * 0.5);
       mesh.position.copy(p).addScaledVector(n, 0.018); decals.add(mesh);
@@ -309,8 +344,9 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   }
   let scanT = 0, sailKey = '';
   function scanSails() {
-    group.traverse((m) => { if (m.isMesh && m.geometry && m.geometry.attributes && m.geometry.attributes.aSail) patchSail(m); });
-    for (const m of [...sailMats]) if (!m.userData.twDmgU) sailMats.delete(m);
+    const live = new Set();
+    group.traverse((m) => { if (m.isMesh && m.geometry && m.geometry.attributes && m.geometry.attributes.aSail) { patchSail(m); live.add(m.material); } });
+    for (const m of [...sailMats]) if (!live.has(m)) sailMats.delete(m);   // the cloth of boats no longer drawn
   }
   function setSailLook(v) {
     // chafe from 5 wear, a tear from 30, opening to 70; the sails of a boat with no sail damage have both at 0 and draw as built
@@ -321,7 +357,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   }
 
   // ───────── per frame ─────────
-  let pubKey = '';
+  let pubKey = '', pumpSnd = 0;
   function update(dt, t) {
     clock = t ?? clock + dt;
     save();
@@ -330,12 +366,13 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (m !== 'guest' && !boat.puppet) {
       const r = recOf(v.tier), was = r.water;
       const pumped = pumping && aboard() && !state.paused;
+      if (pumped && r.water > 0) { pumpSnd -= dt; if (pumpSnd <= 0) { pumpSnd = 0.5; try { sfx.pump(); } catch (e) { /* sound is a nicety */ } } } else pumpSnd = 0;
       const nr = bilgeStep(r, dt, v.hull, pumped);
       r.water = nr.water; r.holes = nr.holes;
       for (const [lim, text] of [[75, 'The bilge is nearly full and she sails heavy. Hold Q to pump, or patch the hull.'], [40, 'The bilge is filling. Hold Q to pump.']]) if (was < lim && r.water >= lim) { say(text, clock); break; }
       if (was >= 3 && r.water < 3 && pumped) say('The bilge is dry.', clock);
     } else if (m === 'guest' && pumping && aboard() && !state.paused) {
-      pumpReq -= dt; if (pumpReq <= 0) { pumpReq = 0.3; net.request('dmg', { a: 'pump' }); }
+      pumpReq -= dt; if (pumpReq <= 0) { pumpReq = 0.3; net.request('dmg', { a: 'pump' }); try { sfx.pump(); } catch (e) { /* sound is a nicety */ } }
     }
     if (mendT > 0) {
       if (!aboard() || state.paused) { mendT = 0; mendId = null; } else { mendT -= dt; if (mendT <= 0) { mendT = 0; finishMend(); } }
@@ -356,7 +393,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   const api = {
     update, view, hit, mend, pump, buyKit, chandleryHtml, chandleryAct, addBoatSource,
     get kits() { return kits; }, get mending() { return mendT > 0; }, get lastHit() { return lastHit; },
-    debug: { get decals() { return decals.children.length; }, get sailMats() { return sailMats.size; }, hud, rebuild() { decalKey = ''; sailKey = ''; scanT = 0; }, get pumping() { return pumping; } },
+    debug: { get clearance() { return lastClear; }, get decals() { return decals.children.length; }, get sailMats() { return sailMats.size; }, hud, rebuild() { decalKey = ''; sailKey = ''; scanT = 0; }, reset() { touchCool = 0; warnCool = 0; }, get pumping() { return pumping; } },
   };
   return api;
 }

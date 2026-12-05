@@ -20,7 +20,8 @@ export function groundHit(speed, kind = 'aground') {
   const v = Math.abs(speed); if (!(v >= BUMP_MIN)) return null;
   const hull = Math.min(14, Math.round((2 + (v - BUMP_MIN) * 3.4) * 10) / 10);
   const sail = 0;
-  const holes = v >= LEAK_MIN ? (v >= 4 ? 2 : 1) : 0;
+  let holes = v >= LEAK_MIN ? (v >= 4 ? 2 : 1) : 0;
+  if (kind === 'bottom') return { cause: kind, hull: Math.round(hull * 0.7 * 10) / 10, sail, fray: 0, holes: Math.min(1, holes), knots: Math.round(v * KNOT) };   // the keel on sand or shingle: kinder than rock
   return { cause: kind, hull, sail, fray: 0, holes, knots: Math.round(v * KNOT) };
 }
 /** A breaking wave of strength 0..1.5 that knocks her down. Under 0.5 it is only spray. */
@@ -100,6 +101,18 @@ export function pickKit(kits, rec, wear) {
   const have = need.find(([id]) => (kits[id] | 0) > 0);
   return { id: have ? have[0] : null, needs: need.map((n) => n[0]) };
 }
+/** How much water a boat draws, metres: the tier's draught (which counts the deep keel), 80% of it without the keel; the small boats float in tune.ground with the board up. */
+/** Squat: a hull at speed sits deeper, about 0.015 m per (m/s) squared (0.5 m at 12 knots). */
+export const squat = (speed) => 0.015 * speed * speed;
+export const draftOf = (tier, hasKeel) => (tier.tune && tier.tune.ground ? tier.tune.ground : tier.draught * (hasKeel ? 1 : 0.8));
+/** Depth under the keel in metres -> what to say at this speed (m/s), or null. level 1 shallow, 2 very shallow. */
+export function shallowWarning(clearance, speed) {
+  if (!(Math.abs(speed) >= 0.8) || !(clearance > 0)) return null;
+  const c = Math.max(0, clearance).toFixed(1);
+  if (clearance < 0.4) return { level: 2, text: `Very shallow: only ${c} m under the keel. Slow down or turn away.` };
+  if (clearance < 1.2) return { level: 1, text: `The water is shallow: ${c} m under the keel.` };
+  return null;
+}
 /** Plain sentence for a hit, naming the real cause. `place`: 'reef' | 'rocks' | 'dock' | 'aground'; `other`: the other boat's name. */
 export function hitText(hit, place = 'aground', other = 'another boat') {
   const kt = `${hit.knots} ${hit.knots === 1 ? 'knot' : 'knots'}`;
@@ -110,6 +123,7 @@ export function hitText(hit, place = 'aground', other = 'another boat') {
   if (hit.cause === 'boat') a = `You scraped alongside ${other} at ${kt}.`;
   else if (place === 'reef') a = `You hit the reef at ${kt}.`;
   else if (place === 'rocks') a = `You hit the rocks at ${kt}.`;
+  else if (place === 'bottom') a = `The keel touched the bottom at ${kt}.`;
   else if (place === 'dock') a = `You hit the dock hard at ${kt}.`;
   else a = `You ran aground at ${kt}.`;
   const b = hit.holes ? 'The hull is scraped and taking a little water.' : 'The hull is scuffed.';

@@ -120,6 +120,35 @@ export const sfx = {
     const t = c.currentTime + 0.005;
     try { thump(c, t, 200, 90, 0.14, 0.10); burst(c, t, { type: 'bandpass', f0: 2600, f1: 1800, q: 2.5, dur: 0.16, att: 0.01, gain: 0.07 }); } catch (e) { /* sound is a nicety */ }
   },
+  /** A hull striking rock, reef or the bottom: a dull wooden knock and a grind, k 0..1 by how hard (about 3 to 12 knots). Gentle. */
+  hit(k = 0.5) {
+    const c = ready(); if (!c || !gate(c, 'hullhit', 0.25)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.15, k));
+    try {
+      thump(c, t, vary(95), 48, 0.18 + 0.12 * v, 0.10 + 0.10 * v);
+      burst(c, t, { type: 'lowpass', f0: 900 + 600 * v, f1: 260, q: 0.8, dur: 0.14 + 0.22 * v, att: 0.004, gain: 0.07 + 0.08 * v });
+      burst(c, t + 0.03, { type: 'bandpass', f0: vary(520), f1: 300, q: 1.2, dur: 0.18 + 0.3 * v, att: 0.04, gain: 0.03 + 0.04 * v });   // the grind
+    } catch (e) { /* sound is a nicety */ }
+  },
+  /** Canvas tearing: a short dry rasp rising in pitch. */
+  rip() {
+    const c = ready(); if (!c || !gate(c, 'rip', 0.8)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      burst(c, t, { type: 'bandpass', f0: 1500, f1: 3600, q: 1.6, dur: 0.38, att: 0.03, gain: 0.07 });
+      burst(c, t + 0.06, { type: 'highpass', f0: 2600, f1: 4200, q: 0.7, dur: 0.22, att: 0.02, gain: 0.03 });
+    } catch (e) { /* sound is a nicety */ }
+  },
+  /** One stroke of the hand bilge pump (call about twice a second while pumping): a wheeze of the leather, then water in a gush. */
+  pump() {
+    const c = ready(); if (!c || !gate(c, 'pump', 0.3)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      burst(c, t, { type: 'bandpass', f0: vary(420), f1: 300, q: 1.8, dur: 0.16, att: 0.02, gain: 0.05 });
+      burst(c, t + 0.12, { type: 'lowpass', f0: vary(1100), f1: 380, dur: 0.24, att: 0.03, gain: 0.07 });
+      thump(c, t + 0.15, vary(180), 120, 0.1, 0.025, 'triangle');
+    } catch (e) { /* sound is a nicety */ }
+  },
 };
 // (the offline audio test reaches the cues from here)
 (globalThis.__twAudio ??= {}).sfx = sfx;
