@@ -2,9 +2,10 @@
 // gorse and heath, and one deep sheltered harbour bay facing home with a shingle beach at its head and a broad combe
 // behind it where the town stands (town.js builds the quay and the houses). Gulls wheel over the cliffs.
 import * as THREE from 'three';
-import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline } from './common.js';
+import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline, mulberry } from './common.js';
 import * as S from '../shore.js';
 import { cliffFaces } from '../cliff-kit.js';
+import { rockTint } from '../rock-kit.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
 
@@ -150,8 +151,19 @@ export function* build(I, ctx) {
   const inBay = (x, z) => shp.geo(x, z).bay > 0.3;
   const sw = yield* S.swashMesh(K.lines, H, { skip: (x, z) => nearQuay(x, z) || !inBay(x, z), pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
+  // the shore rocks are fallen chalk: bedded blocks and broken slabs with flint nodules (rock-kit limestone, washed pale), a third of each buried
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: nearDock, rocks: 1, rockBias: 0.3, rockSize: 1.3, wrack: 0.8, pools: 0.7,
-    rockCols: ['#e2ddd0', '#cfc8b8', '#b9b2a2', '#d8d2c4'], shellCols: ['#f2efe6', '#e6d9c8', '#c9c2d8'], grass: 'tussock', grassH: 1.6, grassK: 0.4, seed: 5 });
+    rockKit: ['limeA', 'limeB', 'limeA'], rockSink: 0.35, rockCols: ['#fbf9f2', '#efece2', '#e2ded2', '#f6f3ea'], shellCols: ['#f2efe6', '#e6d9c8', '#c9c2d8'], grass: 'tussock', grassH: 1.6, grassK: 0.4, seed: 5 });
+  // flints washed out of the chalk: dark nodules in patches on the shingle, a few with a white crust, and small chalk lumps among them
+  const flintR = mulberry(5123), fl = S.coastPoints(K.lines, H, 3), FLINT = ['#3b3a3e', '#4a4744', '#2f3034', '#5a5650'].map((c) => S.C(c));
+  for (let i = 0; i < fl.length; i += 4) {
+    if (flintR() > 0.3) continue;
+    const d = 1 + flintR() * 6, x = fl[i] + fl[i + 2] * d, z = fl[i + 1] + fl[i + 3] * d, h = H(x, z);
+    if (h < 0.15 || h > 3 || nearDock(x, z) || nearQuay(x, z) || S.slopeAt(H, x, z) > 0.35) continue;
+    const c = FLINT[(flintR() * FLINT.length) | 0].clone(); if (flintR() < 0.25) c.lerp(S.C('#e8e4da'), 0.55);
+    sc.add('pebbles', x, h, z, { ry: flintR() * TAU, s: 0.7 + flintR() * 0.9, c });
+    if (flintR() < 0.35) sc.addOn(H, 'limeB', x + fl[i + 3] * 1.5, z - fl[i + 2] * 1.5, { ry: flintR() * TAU, s: 0.18 + flintR() * 0.3, sy: 0.6 + flintR() * 0.4, sink: 0.35, c: rockTint('limestone', flintR, 0.6) });
+  }
   yield 'shore';
 
   // uplands: tussock grass, gorse, heath, flowers; a few wind-bent trees and pines in the valley; boulders
@@ -179,7 +191,8 @@ export function* build(I, ctx) {
   yield* S.scatterLand(sc, rng, box, 160, 8000, H, (x, z, h) => {
     if (h < 3 || nearDock(x, z) || meadow(x, z)) return null;
     const s = 0.5 + Math.pow(rng(), 2) * 2.2; if (s > 0.8) obstacles.push({ x, z, r: s * 0.95 });
-    return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.4, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#e0dccf' : '#c8c2b4') };
+    // chalk blocks heaved out of the downs: limestone beds and slabs, washed pale, sunk by a third to two fifths of their height
+    return { key: rng() < 0.66 ? 'limeA' : 'limeB', ry: rng() * TAU, s, sy: 0.6 + rng() * 0.4, sink: 0.3 + flintR() * 0.1, c: rockTint('limestone', flintR, rng() < 0.5 ? 0.6 : 0.35) };
   });
   yield 'trees';
   // gulls over the cliffs and the stacks
