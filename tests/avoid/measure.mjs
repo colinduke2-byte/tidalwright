@@ -6,7 +6,7 @@
 import { open, table, OUT } from './lib.mjs';
 import { writeFileSync } from 'fs';
 const label = process.argv[2] || 'run';
-const want = (process.argv[3] || 'anchored-whale,anchored-whaleshark,buoy-orbit,pod,dolphins,mantas,sharks,school').split(',');
+const want = (process.argv[3] || 'anchored-whale,anchored-whaleshark,buoy-orbit,pod,dolphins,dolphins-bow,sail-whale,mantas,sharks,school').split(',');
 const h = await open(process.argv[4] === 'off' ? 'play=1&hour=10&mute=1&noavoid=1' : 'play=1&hour=10&mute=1');
 const results = {};
 const setup = (fn, arg) => h.page.evaluate(fn, arg);
@@ -40,7 +40,7 @@ await run('anchored-whale', async () => {
     if (only && !only.includes(ahead)) { seedN++; continue; }   // the boat lies on the whale's line, so the whale reaches her in a different part of its script each time
     await anchorAt(-200, 600, 24);
     await setup(() => { __tw.encounters.force('whale'); });
-    const a = await h.measure(55, online('humpback', 8, ahead), { every: 2, trace: process.env.TRACE ? `(s, t) => { const k = s.cat['whale-boat']; if (!k || k.pen < 0.02) return null; const W = __avm.bodies(300).filter((b) => /humpback/.test(b.name)); const bb = __tw.boat.position; return t.toFixed(1) + ' pen ' + k.pen.toFixed(2) + ' ' + W.map((q) => [(q.cx - bb.x).toFixed(1), q.cy.toFixed(1), (q.cz - bb.z).toFixed(1), q.L.toFixed(0)].join(',')).join(' ; ') + ' | ' + JSON.stringify(__tw.avoid.peek(/humpback/).map((p) => p.off.map((v) => +v.toFixed(1)))) + ' boat ' + bb.x.toFixed(0) + ',' + bb.z.toFixed(0) + ' hdg ' + __tw.boat.heading.toFixed(2); }` : null }); mergeAcc(acc, a); if (a.trace?.length) console.log(a.trace.join('\n'));
+    const a = await h.measure(55, online('humpback', 8, ahead), { every: 2, trace: process.env.TRACE ? `(s, t) => { const k = (s.cat['whale-chain'] && s.cat['whale-chain'].pen > 0.02) ? s.cat['whale-chain'] : s.cat['whale-boat']; if (!k || k.pen < 0.02) return null; const W = __avm.bodies(300).filter((b) => /humpback/.test(b.name)); const bb = __tw.boat.position; return t.toFixed(1) + ' pen ' + k.pen.toFixed(2) + ' ' + W.map((q) => [q.name.slice(8), (q.cx - bb.x).toFixed(1), q.cy.toFixed(1), (q.cz - bb.z).toFixed(1), q.L.toFixed(0)].join(',')).join(' ; ') + ' | ' + JSON.stringify(__tw.avoid.peek(/humpback/).map((p) => p.off.map((v) => +v.toFixed(1)))) + ' boat ' + bb.x.toFixed(0) + ',' + bb.z.toFixed(0) + ' hdg ' + __tw.boat.heading.toFixed(2); }` : null }); mergeAcc(acc, a); if (a.trace?.length) console.log(a.trace.join('\n'));
     console.log(`  trial ahead ${ahead} m: ` + ['whale-boat', 'whale-chain', 'whale-big', 'big-boat', 'fish-whale'].map((k) => k + ' ' + (a.cat[k]?.pen ?? 0).toFixed(2)).join('  '));
   }
   return acc;
@@ -52,7 +52,7 @@ await run('anchored-whaleshark', async () => {
     if (only && !only.includes(ahead)) { seedN++; continue; }
     await anchorAt(-200, 600, 24);
     await setup(() => { __tw.encounters.force('whaleshark'); });
-    { const a = await h.measure(60, online('whaleshark', 4, ahead), { every: 2, trace: process.env.TRACE ? `(s, t) => { const k = s.cat['whale-whale']; if (!k || k.pen < 0.02 || t % 2 > 0.1) return null; const W = __avm.bodies(300).filter((b) => /spermwhale|graywhale/.test(b.name)); return t.toFixed(1) + ' pen ' + k.pen.toFixed(2) + ' ' + W.map((q) => [q.name.slice(8), q.cx.toFixed(0), q.cy.toFixed(1), q.cz.toFixed(0), q.L.toFixed(0)].join(',')).join(' ; ') + ' | ' + JSON.stringify(__tw.avoid.peek(/spermwhale|graywhale/).map((p) => p.off.map((v) => +v.toFixed(1)))); }` : null }); if (a.trace?.length) console.log(a.trace.join('\n')); mergeAcc(acc, a); console.log(`  trial ahead ${ahead} m: ` + ['whale-boat', 'whale-chain', 'whale-whale', 'big-boat', 'fish-whale'].map((k) => k + ' ' + (a.cat[k]?.pen ?? 0).toFixed(2)).join('  ')); }
+    { const a = await h.measure(60, online('whaleshark', 4, ahead), { every: 2, trace: process.env.TRACE ? `(s, t) => { const k = s.cat['whale-whale']; if (!k || k.pen < 0.02 || t % 2 > 0.1) return null; const W = __avm.bodies(300).filter((b) => b.cls === "whale" && /sealife/.test(b.name)); return t.toFixed(1) + ' pen ' + k.pen.toFixed(2) + ' ' + W.map((q) => [q.name.slice(8), q.cx.toFixed(0), q.cy.toFixed(1), q.cz.toFixed(0), q.L.toFixed(0)].join(',')).join(' ; ') + ' | ' + JSON.stringify(__tw.avoid.peek(/sealife-(spermwhale|graywhale|humpback|orca|bluewhale|fin|minke|sei)/).map((p) => p.off.map((v) => +v.toFixed(1)))) + ' ' + JSON.stringify(__tw.avoid.bigs(/graywhale/)); }` : null }); if (a.trace?.length) console.log(a.trace.join('\n')); mergeAcc(acc, a); console.log(`  trial ahead ${ahead} m: ` + ['whale-boat', 'whale-chain', 'whale-whale', 'big-boat', 'fish-whale'].map((k) => k + ' ' + (a.cat[k]?.pen ?? 0).toFixed(2)).join('  ')); }
   }
   return acc;
 });
@@ -72,6 +72,22 @@ await run('dolphins', async () => {
   await anchorAt(-200, 600, 24);
   await setup(() => { __tw.encounters.force('dolphins'); });
   return h.measure(60);
+});
+await run('dolphins-bow', async () => {   // the boat under way (held at 4.5 m/s), a pod riding her bow wave: the real hull, dolphins just outside the stem
+  await anchorAt(-200, 600, 24);
+  await setup(() => { const T = __tw; T.boat.setAnchor(false); T.advance(0.5); T.encounters.force('dolphins'); });
+  return h.measure(50, `(i) => { __tw.boat.speed = 4.5; }`);
+});
+await run('sail-whale', async () => {   // the player's boat under way at 5 m/s straight at a humpback and calf (a moving hull, not an anchored one)
+  const acc = {};
+  for (const ahead of [120, 170]) {
+    await anchorAt(-200, 600, 24);
+    await setup(() => { const T = __tw; T.boat.setAnchor(false); T.advance(0.3); T.encounters.force('whale'); });
+    const a = await h.measure(40, `(i) => { const T = __tw; if (i === 1) { const B = __avm.bodies(400).filter((b) => /humpback/.test(b.name) && b.L > 8).sort((a, b) => b.L - a.L)[0]; if (!B) return; const dx = B.bx - B.ax, dz = B.bz - B.az, n = Math.hypot(dx, dz) || 1, ux = dx / n, uz = dz / n;
+      T.boat.position.set(B.cx + ux * ${ahead}, 0, B.cz + uz * ${ahead}); T.boat.heading = Math.atan2(-ux, -uz); } T.boat.speed = 5; }`, { every: 2 });
+    mergeAcc(acc, a); console.log(`  sail at a whale from ${ahead} m: whale-boat ` + (a.cat['whale-boat']?.pen ?? 0).toFixed(2) + '  whale-chain ' + (a.cat['whale-chain']?.pen ?? 0).toFixed(2) + '  big-boat ' + (a.cat['big-boat']?.pen ?? 0).toFixed(2));
+  }
+  return acc;
 });
 await run('mantas', async () => {
   await anchorAt(-200, 600, 24);

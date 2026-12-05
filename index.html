@@ -306,6 +306,7 @@ landmarks = createLandmarks({ scene, world, state, player, ocean, camera, boat }
 pelagic = createPelagic({ scene, world, ocean, camera, player, boat, state, landmarks, birds: false });   // J (the seabirds are S's)
 birds.setSources({ schools, pelagic });
 const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
+life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
@@ -572,7 +573,7 @@ function step(dt) {
   mangroves.update(dt, t, focus);
   seafloor.update(dt, t, focus);
   refreshBommies(dt);
-  life.update(dt, t, player.position);
+  life.setBow(boat.hullBow ?? 3.5); life.update(dt, t, player.position);
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   town.update(dt, t);
