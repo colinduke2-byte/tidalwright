@@ -26,7 +26,7 @@ export const GUST = {
   drift: 0.8,     // paws run downwind at this fraction of the wind speed...
   travel: 0.9,    // ...but cross at most this much of a cell (cells) in one life
   peak: 0.32,     // the strongest paw at strength 1: 32% more wind
-  dark: 0.24,     // how much a full-strength paw darkens the water (look only)
+  dark: 1,        // how strongly the paws show on the water, 0..1 (look only)
   smooth: 20,     // s: the wind speed the paws drift with is eased this much (weather.js puts fast gusts on the wind itself)
 };
 export const GUST_N = 16;

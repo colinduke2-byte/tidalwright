@@ -1,11 +1,13 @@
 // Seaway physics checks (headless, in node): the water moves the boat, with pass / fail limits. Every boat size.
-//   node tests/ship/seaway-check.mjs [calm,surf,head,gust,field] [tiers 0,1,2,3]
+//   node tests/ship/seaway-check.mjs [calm,surf,head,comfort,gust,field] [tiers 0,1,2,3]
 // calm   the tests/ship/trace.mjs script with no cat's-paws (gust 0) must match tests/ship/trace-old.json within CALM_TOL;
 //        with the default cat's-paws of a fair breeze it prints how far it moves (documented, not a limit)
 // surf   running dead before a storm sea: speed against the same leg with the wave push switched off (no surfing):
 //        mean and top speed must rise, she must spend time surfing; and no runaway
 // head   close-hauled into a storm sea: mean speed must drop against the same leg without the wave push, but she must
 //        keep sailing (no stall)
+// comfort close-hauled into a breezy and a storm sea: the motion must be kind (no jolts in her way, no hard pitching):
+//        surge (fore and aft deceleration) and pitch acceleration, with limits
 // gust   a beam reach through a breezy sea's cat's-paws: heel in the paws against the lulls, and its correlation with the
 //        field the water draws
 // field  the gust field the water draws (the texture of gusts.js) is the one the boat reads (ocean.gustAt)
@@ -20,7 +22,7 @@ const { refitBoatModel } = await import('../../ship.js');
 const { applyTune, createSailPlan } = await import('../../shipyard.js');
 const { GUST } = await import('../../gusts.js');
 
-const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['calm', 'surf', 'head', 'gust', 'field'];
+const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['calm', 'surf', 'head', 'comfort', 'gust', 'field'];
 const tiers = process.argv[3] ? process.argv[3].split(',').map(Number) : [0, 1, 2, 3];
 const NAMES = ['sloop', 'cutter', 'schooner', 'three-master'];
 const CALM_TOL = 1e-9;
@@ -137,6 +139,26 @@ if (only.includes('head')) {
     console.log(`  ${NAMES[tier]}: speed mean ${f2(ref.mean)} > ${f2(now.mean)} m/s (${f2(100 * (now.mean / ref.mean - 1))}%), min ${f2(ref.min)} > ${f2(now.min)} m/s`);
     check(now.finite && now.mean < ref.mean * 0.97, `${NAMES[tier]} is slowed by head seas (mean -3% or more)`);
     check(now.mean > ref.mean * 0.7, `${NAMES[tier]} keeps sailing (mean above 70% of flat-water)`);
+  }
+}
+if (only.includes('comfort')) {
+  // The jolts a person at the helm would feel: how hard her way is checked (deceleration, m/s^2) and how hard she is
+  // pitched (pitch acceleration, deg/s^2). Before the comfort tuning the sloop was checked at up to 3.4 m/s^2 in a breezy
+  // head sea and by more than 1 m/s^2 for 20% of the time in a storm.
+  console.log('comfort: close-hauled into a breezy and a storm sea, 150 s');
+  const LIM = { breezy: { decMax: 1.5, dec1: 1, pitchAcc: 32 }, storm: { decMax: 4, dec1: 8, pitchAcc: 60 } };
+  for (const tier of tiers) for (const sea of ['breezy', 'storm']) {
+    const S = make(tier, SEAS[sea], WAVE_DIR + Math.PI - 0.9), B = S.boat, d = B.debug.st;
+    S.run(20);
+    let n = 0, pa2 = 0, dec1 = 0, decMax = 0, pv = d.pitchV, v0 = B.speed;
+    S.run(150, () => {
+      const pa = (d.pitchV - pv) / h, ac = (B.speed - v0) / h; pv = d.pitchV; v0 = B.speed;
+      n++; pa2 += pa * pa; if (ac < -1) dec1++; decMax = Math.max(decMax, -ac);
+    });
+    const L = LIM[sea], par = Math.sqrt(pa2 / n) * 180 / Math.PI, d1 = 100 * dec1 / n;
+    console.log(`  ${NAMES[tier]} ${sea}: hardest check ${f2(decMax)} m/s^2, checked by more than 1 m/s^2 ${f2(d1)}% of the time, pitch acceleration rms ${par.toFixed(0)} deg/s^2`);
+    check(decMax < L.decMax && d1 < L.dec1, `${NAMES[tier]} ${sea}: no jolts in her way (hardest under ${L.decMax} m/s^2, over 1 m/s^2 under ${L.dec1}% of the time)`);
+    check(par < L.pitchAcc, `${NAMES[tier]} ${sea}: pitching kind enough (pitch acceleration rms under ${L.pitchAcc} deg/s^2)`);
   }
 }
 if (only.includes('gust')) {

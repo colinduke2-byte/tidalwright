@@ -151,6 +151,34 @@ Work and navigation
   every boat it fits; all 12 boats compared side by side and brought up to the best one.
 - After Phase 8: more boats from the candidates in section 1b, one at a time.
 
+## 7. The boat in a seaway (rough water, surfing, head seas, cat's-paws)
+
+Built in `ocean.js` (createSeaway, rideSeaway, seaPush, feelGust) and `gusts.js`. Checks: `node tests/ship/seaway-check.mjs`
+(limits, every boat size), `node tests/ship/seaway.mjs new` (before / after table), `tests/ship/seaway-paws.mjs` (frames).
+
+- **Riding the waves.** From sea state 1.0 up (fully at 1.4) heave, pitch and roll come from the plane fitted to the real wave
+  heights on her own waterline (five stations, both sides). In a fair-weather sea (wave 1) nothing of it runs.
+- **Surfing and head seas.** Down the face of a following sea she gains way and the drag wall past hull speed eases; a face
+  rising at the bow checks her. The push builds over about a second (her weight and the water she carries), and a check builds
+  and fades at 3/s, so a short steep sea is a surge, not a jolt. Storm, running, top speed against the same leg with no wave
+  push: sloop 6.26 > 7.71 m/s, three-master 7.17 > 8.62. Storm, close-hauled, mean speed: sloop 5.01 > 4.75 (-5%), cutter -5%,
+  schooner -4%, three-master -4%.
+- **Comfort (head seas).** The first version checked the sloop at up to 3.4 m/s^2 in a breezy head sea and by more than
+  1 m/s^2 for 20% of the time in a storm. Now: breezy at most 0.9 m/s^2 (never over 1), storm over 1 m/s^2 5% of the time; the
+  hardest storm check (3.2 m/s^2) is a knockdown, which the old boat had too. Sloop pitch acceleration rms, old fair-weather ride
+  > now: breezy 34 > 24 deg/s^2, storm 65 > 47. Pitch rms breezy 3.6 > 2.3 deg, storm 6.8 > 4.5 deg.
+- **Cat's-paws (gusts you can see coming).** One field (gusts.js) is read by the boat and drawn on the water as darker, ruffled
+  patches with a ragged edge, moving downwind; the water's outline is warped by up to 25 m for the look only. A paw adds up to
+  32% wind at full strength (strength from the wind: about 0.8 in a fair breeze of 7 m/s, 0 in a flat calm). Breezy beam reach,
+  extra heel in the paws against the same moment with none: sloop +5.2 deg, cutter +4.5, schooner +4.9, three-master +2.6;
+  correlation of that heel with the drawn field 0.94 to 0.99.
+- **The sailing-feel trace and the paws.** `node tests/ship/trace.mjs new --no-gust` is bit for bit IDENTICAL to the old boat.
+  Plain `trace.mjs new` (the fair breeze's own paws on) differs on purpose. Sloop, 150 s script, against the old trace:
+  manual sheet: strongest paw felt +2% wind, max difference heel 0.019 rad, speed 0.09 m/s, heading 0.041 rad, end position 1.8 m;
+  auto trim: paw +20%, heel 0.053 rad, speed 0.64 m/s, heading 0.145 rad, end 8.9 m, mean speed 3.005 > 3.000 m/s;
+  upgraded sails: paw +24%, heel 0.139 rad, speed 0.55 m/s, heading 0.000 rad, end 1.1 m, mean speed 4.019 > 4.082 m/s,
+  mean heel 0.179 > 0.193 rad. (`node tests/ship/seaway-check.mjs calm` prints these.)
+
 ## Open questions for later
 - Exact prices, speeds and slot counts are tuned in play.
 - How detailed cabin interiors get (one style per boat, or styles you choose).
