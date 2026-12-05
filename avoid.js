@@ -1,0 +1,403 @@
+// Tidewright avoid: animals steer round each other, boats, the diver and the sea floor instead of passing through them.
+//   createAvoid({ scene, camera, world, ocean, boat, player, yard }) -> avoid
+//     avoid.update(dt, t)     once per frame, AFTER every system that moves animals (it runs last in step())
+//     avoid.enabled           false = off (tests compare before and after); also ?noavoid=1 on the page
+//     avoid.stats             { ms, big, fish, shown, pushed, urgent }  last frame
+//
+// How it works. Each animal system keeps simulating exactly as before (scripted whale lines, orbits, schools, sharks: their
+// own paths, hit tests and random numbers are untouched, so a co-op guest still replays the host's encounter). This module
+// then reads the instance matrices of the animal meshes that those systems wrote this frame, and moves each animal a little:
+//   - every animal gets a smooth OFFSET from its scripted position (a spring with a speed limit and an acceleration limit per
+//     size class), so a whale banks slowly and early, a dolphin quickly, a fish at once; nothing ever jumps;
+//   - the offset is steered by what the animal's capsule (from its real model size) would hit in the next few seconds if it
+//     kept going: other animals, the boat's hull box, her anchor chain, the diver, the sea floor and rocks. Head-on threats
+//     become a sideways swerve (the side is remembered), side threats push away, the sea floor pushes up;
+//   - the displayed heading follows the displaced path with its own turn-rate limit;
+//   - if steering is not enough the same spring just gets a higher speed and acceleration limit (a last-resort push eased
+//     over about a second), never a teleport;
+//   - the offset relaxes back to the scripted path when nothing is in the way, and never lifts a submerged animal through the
+//     surface (a whale that surfaces on purpose does so by its own script).
+// Co-op: this is a render-side layer. It reads local poses (identical scripts on host and guest, boats from the synced puppet)
+// and writes only matrices, so the host's and guests' simulations stay the same and each client steers round what it sees.
+// Cost: only animals within BIG_R / FISH_R of the camera are touched; spatial hashes, no allocation per frame.
+import { TIERS } from './shipyard.js';
+
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const wrapA = (a) => a - 6.283185307179586 * Math.round(a / 6.283185307179586);
+// Meshes that hold animals (names from sealife.js, encounters.js, pelagic.js, sharks.js, schools.js, reef-life.js, critters.js).
+const NAME_OK = /^(encounter-|shark-|schools-|reeflife-|critter-|pelagic-|sealife-)/;
+const NAME_NO = /garden-eel|octopus|spray|foam|jelly|weed|gull|far$|particles|plankton|blood|bubble|spinner-?ring|island|crab|shell|urchin|anemone|starfish|bait-dig|fx$/i;
+const BIG_R = 230, FISH_R = 70;
+
+// Size classes: lateral speed limit (m/s), acceleration limit (m/s2), turn-rate limit (rad/s), look-ahead (s), relax rate (1/s).
+const CLASSES = [
+  { id: 'whale', minL: 7, vmax: 2.0, acc: 0.36, turn: 0.28, T: 20, relax: 0.1, zone: 3.0, offMax: 70 },
+  { id: 'large', minL: 3, vmax: 1.9, acc: 0.65, turn: 0.55, T: 11, relax: 0.2, zone: 1.6, offMax: 40 },
+  { id: 'big', minL: 1.4, vmax: 2.6, acc: 1.6, turn: 1.0, T: 5, relax: 0.35, zone: 0.6, offMax: 20 },
+  { id: 'mid', minL: 0.7, vmax: 2.0, acc: 3.0, turn: 2.0, T: 1.8, relax: 0.6, zone: 0.25, offMax: 6 },
+  { id: 'fish', minL: 0, vmax: 2.4, acc: 8.0, turn: 3.0, T: 0.8, relax: 1.3, zone: 0.08, offMax: 4.0 },
+];
+const classFor = (L) => { for (const c of CLASSES) if (L >= c.minL) return c; return CLASSES[CLASSES.length - 1]; };
+
+class Hash {   // cells of xz, arrays reused between frames
+  constructor(cell) { this.cell = cell; this.m = new Map(); this.pool = []; this.used = []; }
+  key(ix, iz) { return ix * 73856093 ^ iz * 19349663; }
+  clear() { for (const a of this.used) { a.length = 0; this.pool.push(a); } this.used.length = 0; this.m.clear(); }
+  add(x, z, v) {
+    const k = this.key(Math.floor(x / this.cell), Math.floor(z / this.cell));
+    let a = this.m.get(k); if (!a) { a = this.pool.pop() || []; this.m.set(k, a); this.used.push(a); }
+    a.push(v);
+  }
+  get(ix, iz) { return this.m.get(this.key(ix, iz)); }
+}
+
+export function createAvoid({ scene, camera, world, ocean, boat, player, yard = null }) {
+  const api = { enabled: !/[?&]noavoid=1/.test(typeof location !== 'undefined' ? location.search : ''), stats: { ms: 0, big: 0, fish: 0, shown: 0, pushed: 0, urgent: 0, meshes: 0 } };
+  const recs = new Map();   // mesh -> record
+  let uidN = 0;
+  let list = [], listT = -1e9, simT = 0, lastDt = 1 / 60;
+  const ground = (x, z) => { const g = world.groundAt(x, z); return Number.isFinite(g) ? g : -40; };
+  const cp = camera.position;
+
+  // ---- animal meshes
+  function refresh(now) {
+    if (now - listT < 1000) return; listT = now; list = [];
+    scene.traverse((o) => {
+      if (!o.isInstancedMesh || !o.name || !NAME_OK.test(o.name) || NAME_NO.test(o.name) || !o.geometry) return;
+      list.push(o);
+    });
+    for (const m of [...recs.keys()]) if (!list.includes(m)) recs.delete(m);
+  }
+  function recOf(m) {
+    let r = recs.get(m); const cap = m.instanceMatrix.count;
+    if (r && r.cap === cap) return r;
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox;
+    r = { m, cap, cx: (bb.max.x + bb.min.x) / 2, cy: (bb.max.y + bb.min.y) / 2, cz: (bb.max.z + bb.min.z) / 2,
+      hx: (bb.max.x - bb.min.x) / 2, hy: (bb.max.y - bb.min.y) / 2, hz: (bb.max.z - bb.min.z) / 2,
+      uid: ++uidN, raw: new Float32Array(cap * 16), last: new Float32Array(cap * 16), st: new Float32Array(cap * 12), live: new Uint8Array(cap),
+      shark: /^shark-/.test(m.name) };
+    recs.set(m, r); return r;
+  }
+  // st layout per instance: 0..2 offset, 3..5 offset velocity, 6 yaw offset, 7 side, 8..10 previous raw centre, 11 smoothed speed
+
+  // ---- bodies (reused objects)
+  const pool = []; let nb = 0;
+  const bodies = [];   // this frame's near animals (big first processed separately)
+  function body() { let b = pool[nb++]; if (!b) { b = { r: 0, half: 0, ax: 0, ay: 0, az: 0, cx: 0, cy: 0, cz: 0, ux: 0, uy: 0, uz: 1, vx: 0, vy: 0, vz: 0, L: 0, cls: null, rec: null, i: 0, uid: 0, big: false, grp: -1, k: 0, par: 0, worst: 0, xx: 0, xy: 0, xz: 0, sx: 0, sy: 0, sz: 0, lead: null, rawx: 0, rawy: 0, rawz: 0 }; pool.push(b); } return b; }
+  const bigHash = new Hash(24), fishHash = new Hash(1.6);
+  const grpDv = [], grpLead = [];
+  const bigs = [], fishes = [], touched = new Set(), sepOut = [0, 0, 0];
+
+  // ---- obstacles
+  const hull = { on: false, vx: 0, vz: 0, px: 0, pz: 0, x: 0, z: 0, fx: 0, fz: 1, hb: 1.2, dr: 1.7, bow: 3.6, stern: 3.3, top: 1.0 };
+  const chain = { on: false, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0 };
+  const diver = { on: false, x: 0, y: 0, z: 0, r: 0.75 };
+  function obstacles() {
+    const p = boat.position, T = TIERS[(yard && yard.shown && yard.shown.tier) | 0] || TIERS[0];
+    hull.on = Math.hypot(p.x - cp.x, p.z - cp.z) < 320;
+    if (hull.on) {
+      { const dtv = Math.max(lastDt, 1e-3), k = Math.min(1, dtv * 2); if (hull.px !== 0 || hull.pz !== 0) { hull.vx += ((p.x - hull.px) / dtv - hull.vx) * k; hull.vz += ((p.z - hull.pz) / dtv - hull.vz) * k; } hull.px = p.x; hull.pz = p.z; if (Math.hypot(hull.vx, hull.vz) > 12) hull.vx = hull.vz = 0; }
+      hull.x = p.x; hull.z = p.z; hull.fx = Math.sin(boat.heading); hull.fz = Math.cos(boat.heading);
+      hull.hb = T.beam / 2; hull.dr = T.draught; hull.bow = T.bow; hull.stern = T.stern;
+    }
+    const a = boat.anchored ? boat.anchorPoint : null;
+    chain.on = hull.on && !!a && a.depth > 0.5;
+    if (chain.on) { chain.ax = p.x + hull.fx * (hull.bow - 0.3); chain.ay = 0; chain.az = p.z + hull.fz * (hull.bow - 0.3); chain.bx = a.x; chain.by = -a.depth; chain.bz = a.z; }
+    const m = player.mode; diver.on = m === 'dive' || m === 'swim';
+    if (diver.on) { diver.x = player.position.x; diver.y = player.position.y; diver.z = player.position.z; }
+  }
+  // distance from a point to the hull box; out = escape vector (world) when inside
+  // the planform tapers to the stem and the transom: half beam at boat-frame z (a fuller shape than an ellipse)
+  const hullBeam = (lz) => { const hl = (hull.bow + hull.stern) / 2, u = (lz - (hull.bow - hull.stern) / 2) / hl, a = Math.abs(u); return a >= 1 ? 0.15 : hull.hb * Math.sqrt(Math.max(1 - a * a * a * a, 0.02)); };
+  const hv = { d: 0, x: 0, y: 0, z: 0 };
+  function hullAt(x, y, z, roomBelow) {
+    const dx = x - hull.x, dz = z - hull.z, lz = dx * hull.fx + dz * hull.fz, lx = dx * hull.fz - dz * hull.fx;
+    const hbz = hullBeam(lz), ex = Math.abs(lx) - hbz, ezf = lz - hull.bow, ezb = -hull.stern - lz, ez = Math.max(ezf, ezb), ey = Math.max(-hull.dr - y, y - hull.top);
+    const ox = Math.max(ex, 0), oy = Math.max(ey, 0), oz = Math.max(ez, 0);
+    let lxo, lyo, lzo;   // direction away from the box in the boat frame
+    if (ox > 0 || oy > 0 || oz > 0) {
+      lxo = ox > 0 ? Math.sign(lx) * ox : 0; lyo = oy > 0 ? (y > hull.top ? oy : -oy) : 0; lzo = oz > 0 ? (ezf > ezb ? oz : -oz) : 0;
+      hv.d = Math.hypot(ox, oy, oz);
+    } else {   // inside: leave by the nearest face (down only if there is water below)
+      const sx = hbz - Math.abs(lx), sf = hull.bow - lz, sb = lz + hull.stern, su = hull.top - y, sd = y + hull.dr;
+      let best = sx, kind = 0; if (sf < best) { best = sf; kind = 1; } if (sb < best) { best = sb; kind = 2; } if (su < best * 0.6) { best = su; kind = 3; } if (roomBelow && sd < best * 0.6) { best = sd; kind = 4; }
+      lxo = lyo = lzo = 0; if (kind === 0) lxo = lx >= 0 ? 1 : -1; else if (kind === 1) lzo = 1; else if (kind === 2) lzo = -1; else if (kind === 3) lyo = 1; else lyo = -1;
+      hv.d = -best;
+    }
+    const n = Math.hypot(lxo, lyo, lzo) || 1; lxo /= n; lyo /= n; lzo /= n;
+    hv.x = lxo * hull.fz + lzo * hull.fx; hv.z = -lxo * hull.fx + lzo * hull.fz; hv.y = lyo;   // back to world
+    return hv.d;
+  }
+  // closest points of segments P (p0,p1) and Q (q0,q1); fills cp
+  const C = { sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, d: 0 };
+  function segs(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1z) {
+    const d1x = p1x - p0x, d1y = p1y - p0y, d1z = p1z - p0z, d2x = q1x - q0x, d2y = q1y - q0y, d2z = q1z - q0z, rx = p0x - q0x, ry = p0y - q0y, rz = p0z - q0z;
+    const a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz, c = d1x * rx + d1y * ry + d1z * rz;
+    let s, t;
+    if (a < 1e-9 && e < 1e-9) { s = t = 0; }
+    else if (a < 1e-9) { s = 0; t = clamp(f / e, 0, 1); }
+    else if (e < 1e-9) { t = 0; s = clamp(-c / a, 0, 1); }
+    else {
+      const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a * e - b * b;
+      s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+    C.sx = p0x + d1x * s; C.sy = p0y + d1y * s; C.sz = p0z + d1z * s; C.tx = q0x + d2x * t; C.ty = q0y + d2y * t; C.tz = q0z + d2z * t;
+    C.d = Math.hypot(C.sx - C.tx, C.sy - C.ty, C.sz - C.tz); return C.d;
+  }
+
+  // ---- steering for one animal: fills dv (desired offset velocity) and returns worst penetration ratio (0..1+)
+  const dvX = { x: 0, y: 0, z: 0 }, dvS = { x: 0, y: 0, z: 0 }; let acc = dvX, urgent = 0;   // X: what the whole group must avoid; S: separation inside the group
+  const TAUS = [0, 0.25, 0.5, 0.75, 1];
+  function threats(b, st, o) {
+    const cls = b.cls, T = cls.T, vxz = Math.hypot(b.vx, b.vz), speed = Math.hypot(b.vx, b.vy, b.vz);
+    dvX.x = dvX.y = dvX.z = dvS.x = dvS.y = dvS.z = 0; acc = dvX; let worst = 0, alongSum = 0, side = st[o + 7];
+    const ux = speed > 0.3 ? b.vx / speed : 0, uy = speed > 0.3 ? b.vy / speed : 0, uz = speed > 0.3 ? b.vz / speed : 0, moving = speed > 0.3;
+    const lat0x = vxz > 0.2 ? b.vz / vxz : 1, lat0z = vxz > 0.2 ? -b.vx / vxz : 0;   // to the right of travel, horizontal
+    let sideVote = 0;
+    const add = (nx, ny, nz, pen, need, tau, isGround) => {   // threat pushing along (n) with penetration pen of `need`
+      const k = clamp(pen / Math.max(tau * 0.5, cls.T * 0.12) / cls.vmax, 0, 1.2); if (tau === 0) worst = Math.max(worst, pen / Math.max(b.r * 2, 0.05));
+      let px = nx * k, py = ny * k, pz = nz * k;
+      if (moving && !isGround) {   // steer round, not back: take out the part along travel, turn it into a swerve
+        const al = px * ux + py * uy + pz * uz; px -= al * ux; py -= al * uy; pz -= al * uz;
+        const head = Math.abs(al);
+        if (head > 0.25) { const sg = side !== 0 ? side : (nx * lat0x + nz * lat0z) >= 0 ? -1 : 1; px += lat0x * sg * head * 0.9; pz += lat0z * sg * head * 0.9; sideVote += sg * head; }
+        alongSum += al * (tau === 0 ? 0.35 : 0.1);
+        py *= 0.55;   // prefer going round to going over
+      }
+      acc.x += px; acc.y += py; acc.z += pz;
+    };
+    const nt = cls.id === 'fish' ? 2 : cls.id === 'mid' ? 3 : TAUS.length;
+    for (let ti = 0; ti < nt; ti++) {
+      const tau = TAUS[ti] * T, w = 1;
+      const pcx = b.vx * tau, pcy = b.vy * tau, pcz = b.vz * tau;
+      const a0x = b.ax + pcx, a0y = b.ay + pcy, a0z = b.az + pcz, a1x = b.bx + pcx, a1y = b.by + pcy, a1z = b.bz + pcz;
+      const zone = cls.zone * (tau === 0 ? 1 : 0.7);
+      // other animals
+      const hx = Math.floor((b.cx + pcx) / 24), hz = Math.floor((b.cz + pcz) / 24), rr = b.cls.id === 'whale' ? 2 : 1;
+      for (let ix = -rr; ix <= rr; ix++) for (let iz = -rr; iz <= rr; iz++) {
+        const cell = bigHash.get(hx + ix, hz + iz); if (!cell) continue;
+        for (let q = 0; q < cell.length; q++) {
+          const n = cell[q]; if (n === b) continue;
+          const nx0 = n.ax + n.vx * tau, ny0 = n.ay + n.vy * tau, nz0 = n.az + n.vz * tau, nx1 = n.bx + n.vx * tau, ny1 = n.by + n.vy * tau, nz1 = n.bz + n.vz * tau;
+          const need = b.r + n.r + zone * 0.5 + 0.12;
+          if (Math.abs(nx0 - a0x) > need + b.half + n.half + 2 && Math.abs(nx1 - a0x) > need + b.half + n.half + 2) continue;
+          const d = segs(a0x, a0y, a0z, a1x, a1y, a1z, nx0, ny0, nz0, nx1, ny1, nz1);
+          if (d < need) {
+            let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const L = Math.hypot(dx, dy, dz);
+            if (L < 0.04 * (b.r + n.r) + 1e-3) { const ang = ((Math.min(b.uid, n.uid) * 2654435761) >>> 0) / 4294967296 * 6.2832, sg = b.uid < n.uid ? 1 : -1; dx = Math.cos(ang) * sg; dy = 0.15 * sg; dz = Math.sin(ang) * sg; const q = Math.hypot(dx, dy, dz); dx /= q; dy /= q; dz /= q; } else { dx /= L; dy /= L; dz /= L; }
+            // a fish never shoves a bigger animal; a bigger one gives way a little less than a smaller one
+            const share = n.cls.id === 'fish' && cls.id !== 'fish' ? 0 : n.r > b.r ? 1 : 0.6;
+            acc = b.grp >= 0 && n.grp === b.grp ? dvS : dvX;   // a packmate only keeps its spacing; anything else is avoided by the whole group
+            if (share > 0) add(dx * share, dy * share, dz * share, need - d, need, ti === 0 ? 0 : tau, false);
+            acc = dvX;
+            if (ti === 0 && d < b.r + n.r) urgent++;
+          }
+        }
+      }
+      if (cls.id === 'fish') { /* fish: separation from neighbours handled by the caller */ }
+      // the boat's hull box. Big animals can surface at any moment (a script rises 7 m in a few seconds, which no look-ahead
+      // sees coming), so for them the hull is a column: they keep clear of her footprint at every depth.
+      if (hull.on) {
+        const col = cls.id === 'whale' || cls.id === 'large' || cls.id === 'big';
+        const need = b.r + zone + (cls.id === 'whale' ? 1.2 : col ? 0.5 : 0.2);
+        const roomBelow = !col && a0y - b.r - ground(a0x, a0z) > hull.dr + 2.5;
+        for (let s = 0; s <= 4; s++) {
+          const u = s / 4, x = a0x + (a1x - a0x) * u, y = a0y + (a1y - a0y) * u, z = a0z + (a1z - a0z) * u;
+          if (Math.abs(x - hull.x) > 24 || Math.abs(z - hull.z) > 24) continue;
+          const d = hullAt(x - hull.vx * tau, col ? clamp(y, 0.05 - hull.dr, hull.top - 0.05) : y, z - hull.vz * tau, roomBelow);   // (the boat swings at anchor: her own drift moves with the look-ahead)
+          if (d < need) {
+            let nx = hv.x, ny = col ? 0 : hv.y, nz = hv.z;
+            if (col || (!roomBelow && ny < 0)) { ny = 0; const l = Math.hypot(nx, nz); if (l > 0.01) { nx /= l; nz /= l; } else { nx = hull.fz; nz = -hull.fx; } }
+            add(nx, ny, nz, need - d, need, ti === 0 ? 0 : tau, false);
+            if (ti === 0 && d < b.r) { urgent++; }
+          }
+        }
+      }
+      // the anchor chain (a thin capsule)
+      if (chain.on && cls.id !== 'fish') {
+        const need = b.r + 0.1 + zone * 0.4, d = segs(a0x, a0y, a0z, a1x, a1y, a1z, chain.ax, chain.ay, chain.az, chain.bx, chain.by, chain.bz);
+        if (d < need) { let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const L = Math.hypot(dx, dy, dz) || 1; add(dx / L, dy / L, dz / L, need - d, need, ti === 0 ? 0 : tau, false); if (ti === 0 && d < b.r) urgent++; }
+      }
+      // the diver (predators keep their own rules with the player)
+      if (diver.on && !b.rec.shark) {
+        const need = b.r + diver.r + zone * 0.5 + 0.1;
+        const d = segs(a0x, a0y, a0z, a1x, a1y, a1z, diver.x, diver.y, diver.z, diver.x, diver.y, diver.z);
+        if (d < need) { let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const L = Math.hypot(dx, dy, dz) || 1; add(dx / L, dy / L, dz / L, need - d, need, ti === 0 ? 0 : tau, false); }
+      }
+      // the sea floor and rocks: up, and away from rising ground
+      {
+        const comfort = 0.25 + b.r * 0.35 + cls.zone * 0.5;
+        for (let s = 0, ns = cls.id === 'fish' ? 0 : 2; s <= ns; s++) {
+          const u = ns ? s / ns : 0.5, x = a0x + (a1x - a0x) * u, y = a0y + (a1y - a0y) * u, z = a0z + (a1z - a0z) * u, g = ground(x, z), clr = y - b.r - g;
+          if (clr < comfort) {
+            const gx = ground(x + 3, z) - ground(x - 3, z), gz = ground(x, z + 3) - ground(x, z - 3), gl = Math.hypot(gx, gz);
+            const k = clamp((comfort - clr) / Math.max(tau * 0.5, cls.T * 0.12) / cls.vmax, 0, 1.2);
+            let px = gl > 0.05 ? -gx / gl * 0.6 * k : 0, pz = gl > 0.05 ? -gz / gl * 0.6 * k : 0, py = k;
+            if (moving) { const al = px * ux + py * uy + pz * uz; if (al < -0.5 * k) { /* climbing into a wall: keep the lift, drop the backwards push */ px -= al * ux * 0.5; pz -= al * uz * 0.5; } }
+            dvX.x += px; dvX.y += py; dvX.z += pz; if (tau === 0) worst = Math.max(worst, (comfort - clr) / Math.max(b.r * 2, 0.05) * 0.5);
+          }
+        }
+      }
+    }
+    // scale to a speed limit
+    let m = Math.hypot(dvX.x, dvX.y, dvX.z); if (m > 1) { dvX.x /= m; dvX.y /= m; dvX.z /= m; }
+    m = Math.hypot(dvS.x, dvS.y, dvS.z); if (m > 1) { dvS.x /= m; dvS.y /= m; dvS.z /= m; }
+    if (sideVote !== 0) st[o + 7] = sideVote > 0 ? 1 : -1;
+    return worst;
+  }
+
+  // ---- per frame
+  function update(dt, t) {
+    if (!api.enabled || !(dt > 0)) return;
+    const t0 = performance.now(); simT = t; dt = Math.min(dt, 0.1); lastDt = dt;
+    refresh(t0); obstacles();
+    nb = 0; bigs.length = 0; fishes.length = 0; bigHash.clear(); fishHash.clear(); urgent = 0;
+    let shown = 0;
+    // pass 1: read every near animal's raw matrix (or keep the raw one when its system did not rewrite it)
+    for (const m of list) {
+      if (!m.visible) continue; const r = recOf(m), a = m.instanceMatrix.array, n = Math.min(m.count, r.cap), raw = r.raw, last = r.last, st = r.st;
+      for (let i = 0; i < n; i++) {
+        const o = i * 16, so = i * 12;
+        if (a[o + 13] < -5000 || (a[o + 12] === 0 && a[o + 13] === 0 && a[o + 14] === 0)) { r.live[i] = 0; continue; }
+        const dxc = a[o + 12] - cp.x, dzc = a[o + 14] - cp.z;
+        if (Math.abs(dxc) > BIG_R || Math.abs(dzc) > BIG_R) { r.live[i] = 0; continue; }
+        // did the system rewrite it? (our own output is what is in the array otherwise)
+        let same = r.live[i] === 1; if (same) for (let k = 0; k < 16; k++) if (a[o + k] !== last[o + k]) { same = false; break; }
+        if (!same) for (let k = 0; k < 16; k++) raw[o + k] = a[o + k];
+        // geometry from the raw matrix
+        const sx = Math.hypot(raw[o], raw[o + 1], raw[o + 2]), sy = Math.hypot(raw[o + 4], raw[o + 5], raw[o + 6]), sz = Math.hypot(raw[o + 8], raw[o + 9], raw[o + 10]);
+        if (!(sz > 1e-4)) { r.live[i] = 0; continue; }
+        const L = 2 * r.hz * sz, rad = Math.max(r.hy * sy, 0.3 * r.hx * sx, 0.03), half = Math.max(r.hz * sz - rad, 0);
+        const fishy = L < 0.7;
+        if (fishy && (Math.abs(dxc) > FISH_R || Math.abs(dzc) > FISH_R)) { r.live[i] = 0; continue; }
+        const cx = raw[o] * r.cx + raw[o + 4] * r.cy + raw[o + 8] * r.cz + raw[o + 12], cy = raw[o + 1] * r.cx + raw[o + 5] * r.cy + raw[o + 9] * r.cz + raw[o + 13], cz = raw[o + 2] * r.cx + raw[o + 6] * r.cy + raw[o + 10] * r.cz + raw[o + 14];
+        const ux = raw[o + 8] / sz, uy = raw[o + 9] / sz, uz = raw[o + 10] / sz;
+        // a jump in the raw position is a new animal in a reused slot (or a respawn): drop the offset
+        const px = st[so + 8], py = st[so + 9], pz = st[so + 10];
+        const had = r.live[i] === 1 || (st[so + 11] > 0);
+        let vx = 0, vy = 0, vz = 0;
+        if (had && (px !== 0 || pz !== 0)) {
+          const jx = cx - px, jy = cy - py, jz = cz - pz;
+          if (Math.hypot(jx, jy, jz) > 6 + 3 * dt * 20) { for (let k = 0; k < 8; k++) st[so + k] = 0; }
+          else { vx = jx / dt; vy = jy / dt; vz = jz / dt; }
+        } else for (let k = 0; k < 8; k++) st[so + k] = 0;
+        // smoothed velocity (raw motion is stepwise in some systems)
+        if (same === false || true) { const sm = Math.min(1, dt * 4); st[so + 11] = 1; r.vs ??= new Float32Array(r.cap * 3); r.vs[i * 3] += (vx - r.vs[i * 3]) * sm; r.vs[i * 3 + 1] += (vy - r.vs[i * 3 + 1]) * sm; r.vs[i * 3 + 2] += (vz - r.vs[i * 3 + 2]) * sm; }
+        st[so + 8] = cx; st[so + 9] = cy; st[so + 10] = cz;
+        const b = body(); b.rec = r; b.i = i; b.uid = r.uid * 8192 + i; b.r = rad; b.half = half; b.L = L; b.cls = classFor(L);
+        b.ux = ux; b.uy = uy; b.uz = uz; b.vx = r.vs[i * 3]; b.vy = r.vs[i * 3 + 1]; b.vz = r.vs[i * 3 + 2];
+        // displayed capsule = raw + current offset
+        const ox = st[so], oy = st[so + 1], oz = st[so + 2];
+        b.cx = cx + ox; b.cy = cy + oy; b.cz = cz + oz;
+        b.ax = b.cx - ux * half; b.ay = b.cy - uy * half; b.az = b.cz - uz * half; b.bx = b.cx + ux * half; b.by = b.cy + uy * half; b.bz = b.cz + uz * half;
+        b.rawx = cx; b.rawy = cy; b.rawz = cz; b.big = !fishy; b.grp = -1; r.live[i] = 1;
+        if (fishy) { fishes.push(b); fishHash.add(b.cx, b.cz, b); } else { bigs.push(b); bigHash.add(b.cx, b.cz, b); }
+      }
+    }
+    // pass 2: steer the big ones, then the fish, and write the matrices
+    let pushed = 0;
+    touched.clear();
+    const sepFish = (b, st, so) => {   // fish: keep apart in a school, flow round the big animals
+      let sx = 0, sy = 0, sz = 0, cnt = 0;
+      const cell = fishHash.cell, hx = Math.floor(b.cx / cell), hz = Math.floor(b.cz / cell);
+      for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+        const c = fishHash.get(hx + ix, hz + iz); if (!c) continue;
+        for (let q = 0, lim = Math.min(c.length, 10); q < lim; q++) {
+          const n = c[q]; if (n === b) continue;
+          const dx = b.cx - n.cx, dy = b.cy - n.cy, dz = b.cz - n.cz, d2 = dx * dx + dy * dy + dz * dz, need = (b.r + n.r) * 1.6 + 0.08;
+          if (d2 < need * need) { const d = Math.sqrt(d2) || 1e-3, k = (need - d) / need; if (d < 1e-2) { const ang = ((Math.min(b.uid, n.uid) * 2654435761) >>> 0) / 4294967296 * 6.2832, sg = b.uid < n.uid ? 1 : -1; sx += Math.cos(ang) * sg * k; sz += Math.sin(ang) * sg * k; } else { sx += dx / d * k; sy += dy / d * k; sz += dz / d * k; } cnt++; }
+        }
+      }
+      if (!cnt) return null; sepOut[0] = sx; sepOut[1] = sy; sepOut[2] = sz; return sepOut;
+    };
+    // write a big or small animal's matrix: raw basis turned about y by its heading offset, centre moved to raw + offset
+    const emit = (b) => {
+      const r = b.rec, st = r.st, so = b.i * 12, raw = r.raw, a = r.m.instanceMatrix.array, o = b.i * 16, cs = Math.cos(st[so + 6]), sn = Math.sin(st[so + 6]);
+      for (let c = 0; c < 3; c++) { const k = o + c * 4, X = raw[k], Z = raw[k + 2]; a[k] = X * cs + Z * sn; a[k + 1] = raw[k + 1]; a[k + 2] = -X * sn + Z * cs; a[k + 3] = 0; }
+      a[o + 12] = raw[o + 12] + st[so]; a[o + 13] = raw[o + 13] + st[so + 1]; a[o + 14] = raw[o + 14] + st[so + 2]; a[o + 15] = 1;
+      for (let k = 0; k < 16; k++) r.last[o + k] = a[o + k];
+      touched.add(r);
+      shown++;
+    };
+    const run = (b, isFish) => {
+      const r = b.rec, st = r.st, so = b.i * 12, cls = b.cls;
+      let worst, tx, ty, tz;
+      if (isFish) { worst = threats(b, st, so); tx = dvX.x + dvS.x; ty = dvX.y + dvS.y; tz = dvX.z + dvS.z; }
+      else {   // the group's shared avoidance (the most urgent member's), plus this one's own spacing
+        worst = b.worst; const G = b.grp >= 0 ? grpDv[b.grp] : null;
+        tx = (G ? G.x : b.xx) + b.sx; ty = (G ? G.y : b.xy) + b.sy; tz = (G ? G.z : b.xz) + b.sz;
+        const m0 = Math.hypot(tx, ty, tz); if (m0 > 1) { tx /= m0; ty /= m0; tz /= m0; }
+      }
+      if (isFish) { const s = sepFish(b, st, so); if (s) { tx += s[0]; ty += s[1]; tz += s[2]; } const m = Math.hypot(tx, ty, tz); if (m > 1) { tx /= m; ty /= m; tz /= m; } }
+      const mag = Math.hypot(tx, ty, tz);
+      const urg = clamp(worst * 2, 0, 1);   // steering is not keeping up: ease in a harder push
+      const vmax = cls.vmax * (1 + 2.5 * urg), accel = cls.acc * (1 + 3 * urg);
+      const offx = st[so], offy = st[so + 1], offz = st[so + 2];
+      let dvx = tx * vmax, dvy = ty * vmax, dvz = tz * vmax;
+      if (mag < 0.02) { const k = cls.relax; dvx = -offx * k; dvy = -offy * k; dvz = -offz * k; const rm = Math.hypot(dvx, dvy, dvz), lim = vmax * 0.5; if (rm > lim) { dvx *= lim / rm; dvy *= lim / rm; dvz *= lim / rm; } }
+      else pushed++;
+      // accelerate the offset velocity towards the wanted one, limited
+      let ax = dvx - st[so + 3], ay = dvy - st[so + 4], az = dvz - st[so + 5];
+      const am = Math.hypot(ax, ay, az), lim = accel * dt; if (am > lim) { ax *= lim / am; ay *= lim / am; az *= lim / am; }
+      st[so + 3] += ax; st[so + 4] += ay; st[so + 5] += az;
+      let nx = offx + st[so + 3] * dt, ny = offy + st[so + 4] * dt, nz = offz + st[so + 5] * dt;
+      // never lift a submerged animal through the surface; its own script surfaces it when it should
+      if (ny > offy) {
+        const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT), room = h - 0.12 - b.r - b.rawy;   // how far up it may go from its raw centre
+        const hy = Math.max(room, 0); if (ny > hy && b.rawy + b.r < h) { ny = Math.max(offy, Math.min(ny, hy)); if (st[so + 4] > 0) st[so + 4] *= 0.5; }
+        else if (b.rawy + b.r >= h - 0.12) { ny = Math.min(ny, Math.max(offy, 0)); }
+      }
+      const om = Math.hypot(nx, ny, nz);
+      if (om > cls.offMax) { const k = cls.offMax / om; nx *= k; ny *= k; nz *= k; st[so + 3] *= 0.5; st[so + 4] *= 0.5; st[so + 5] *= 0.5; }
+      st[so] = nx; st[so + 1] = ny; st[so + 2] = nz;
+      // heading follows the displaced path (turn-rate limited)
+      const rh = Math.hypot(b.vx, b.vz);
+      let want = 0;
+      if (rh > 0.4) { const dxv = b.vx + st[so + 3], dzv = b.vz + st[so + 5]; want = clamp(wrapA(Math.atan2(dxv, dzv) - Math.atan2(b.vx, b.vz)), -0.7, 0.7); }
+      const yo = st[so + 6], dy = clamp(want - yo, -cls.turn * dt, cls.turn * dt); st[so + 6] = yo + dy;
+      emit(b);
+    };
+    // groups: big animals of one mesh travelling together (a whale and her calf, a dolphin pod) avoid obstacles as one
+    for (let k = 0; k < bigs.length; k++) { const b = bigs[k]; b.k = k; b.par = k; b.grp = -1; }
+    const find = (k) => { while (bigs[k].par !== k) { bigs[k].par = bigs[bigs[k].par].par; k = bigs[k].par; } return k; };
+    for (const b of bigs) {
+      const sp = Math.hypot(b.vx, b.vy, b.vz); if (sp < 0.3) continue;
+      const hx = Math.floor(b.cx / 24), hz = Math.floor(b.cz / 24);
+      for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { const c = bigHash.get(hx + ix, hz + iz); if (!c) continue;
+        for (const n of c) { if (n === b || n.rec !== b.rec) continue; const sn = Math.hypot(n.vx, n.vy, n.vz); if (sn < 0.3) continue;
+          if ((b.vx * n.vx + b.vy * n.vy + b.vz * n.vz) < 0.6 * sp * sn) continue; if (Math.hypot(b.cx - n.cx, b.cy - n.cy, b.cz - n.cz) > 24) continue;
+          const ra = find(b.k), rb = find(n.k); if (ra !== rb) bigs[ra].par = rb; } }
+    }
+    let ng = 0; for (const b of bigs) { const root = find(b.k); if (bigs[root].grp < 0) bigs[root].grp = ng++; }
+    for (const b of bigs) b.grp = bigs[find(b.k)].grp;
+    for (let g = 0; g < ng; g++) { (grpDv[g] ??= { x: 0, y: 0, z: 0, m: 0 }); grpDv[g].x = grpDv[g].y = grpDv[g].z = grpDv[g].m = 0; grpLead[g] = null; }
+    const members = new Int16Array(Math.max(ng, 1)); for (const b of bigs) members[b.grp]++;
+    for (const b of bigs) { if (members[b.grp] < 2) { b.grp = -1; } }
+    for (const b of bigs) {
+      b.worst = threats(b, b.rec.st, b.i * 12);
+      if (api.watch && b.L > 8 && b.L > (api.watchOut?.L ?? 0) - 1e-6) api.watchOut = { L: b.L, v: [b.vx, b.vy, b.vz], X: [dvX.x, dvX.y, dvX.z], S: [dvS.x, dvS.y, dvS.z], worst: b.worst, grp: b.grp, cls: b.cls.id, T: b.cls.T }; b.xx = dvX.x; b.xy = dvX.y; b.xz = dvX.z; b.sx = dvS.x; b.sy = dvS.y; b.sz = dvS.z;
+      if (b.grp >= 0) { const G = grpDv[b.grp], m = Math.hypot(b.xx, b.xy, b.xz); if (m > G.m) { G.m = m; G.x = b.xx; G.y = b.xy; G.z = b.xz; } if (!grpLead[b.grp] || b.L > grpLead[b.grp].L) grpLead[b.grp] = b; }
+    }
+    for (const b of bigs) b.lead = b.grp >= 0 ? grpLead[b.grp] : b;
+    // whale pods move as one rigid body: the leader steers, her calf keeps its place beside her through every swerve
+    const rigid = (b) => b.grp >= 0 && b.lead !== b && b.lead.cls.id === 'whale' && b.L < 0.6 * b.lead.L;
+    for (const b of bigs) if (!rigid(b)) run(b, false);
+    for (const b of bigs) if (rigid(b)) {
+      const L = b.lead, ls = L.rec.st, lo = L.i * 12, st = b.rec.st, so = b.i * 12, psi = ls[lo + 6], c = Math.cos(psi), sn = Math.sin(psi);
+      const rx = b.rawx - L.rawx, rz = b.rawz - L.rawz;
+      st[so] = ls[lo] + (rx * c + rz * sn - rx); st[so + 1] = ls[lo + 1]; st[so + 2] = ls[lo + 2] + (-rx * sn + rz * c - rz);
+      st[so + 3] = ls[lo + 3]; st[so + 4] = ls[lo + 4]; st[so + 5] = ls[lo + 5]; st[so + 6] = psi;
+      const fl = ground(b.rawx + st[so], b.rawz + st[so + 2]) + b.r + 0.3; if (b.rawy + st[so + 1] < fl) st[so + 1] = fl - b.rawy;   // a calf near the bottom still clears it
+      emit(b); pushed++;
+    }
+    for (const b of fishes) run(b, true);
+    for (const r of touched) r.m.instanceMatrix.needsUpdate = true;
+    const s = api.stats; s.ms = performance.now() - t0; s.big = bigs.length; s.fish = fishes.length; s.shown = shown; s.pushed = pushed; s.urgent = urgent; s.meshes = list.length;
+  }
+  /** Debug and tests: the current offsets of animals whose mesh name matches re: [{ name, i, off: [x, y, z], speed, yaw }]. */
+  api.peek = (re) => { const out = []; for (const [m, r] of recs) { if (!re.test(m.name)) continue; for (let i = 0; i < r.cap; i++) if (r.live[i]) { const k = i * 12; out.push({ name: m.name, i, off: [r.st[k], r.st[k + 1], r.st[k + 2]], speed: Math.hypot(r.st[k + 3], r.st[k + 4], r.st[k + 5]), yaw: r.st[k + 6] }); } } return out; };
+  api.update = update;
+  api.dispose = () => { recs.clear(); list = []; };
+  return api;
+}
