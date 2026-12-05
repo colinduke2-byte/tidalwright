@@ -31,7 +31,7 @@ const open = async (tag, old = false) => {
   p.on('pageerror', (e) => errs.push(tag + ' pageerror: ' + e.message));
   await p.goto(`http://127.0.0.1:${PORT}/${old ? 'old/' : ''}index.html?net=local&play=1&mute=1`, { timeout: 180000 });
   await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.yard, null, { timeout: 180000 });
-  await p.evaluate(() => { __tw.noRender = true; __tw.freeze = true; });
+  await p.evaluate(() => { __tw.noRender = true; __tw.freeze = true; __tw.cam.debug.forceFallback?.(); });   // (no pointer lock: a synthetic pointerdown would ask for it, and headless Chromium then grows without bound)
   return p;
 };
 const H = 1 / 30;
@@ -63,6 +63,33 @@ const peerA = await ev(A, () => __tw.net.selfPeer), peerB = await ev(B, () => __
 let a = await S(A), b = await S(B);
 ok('guest sees the schooner\'s stations', JSON.stringify(b.st) === JSON.stringify(['helm', 'sails', 'm1', 'head', 'look', 'rod']), b.st);
 
+// the real thing: cast with the pointer through fishing.js, a fast bite, strike, and the fight state comes from the fishing code
+const realFish = async (P, who) => {
+  await ev(P, () => { const d = __tw.fishing.debug; d.fastBite = true; d.forceSpecies = 'snapper'; d.forceLen = 0.5; __tw.fishing.tackle.select?.('bait'); });
+  const ptr = (type) => ev(P, (t) => { (t === 'pointerdown' ? __tw.renderer.domElement : window).dispatchEvent(new PointerEvent(t, { button: 0, bubbles: true })); }, type);
+  await adv(0.2); await ptr('pointerdown'); await adv(0.7); await ptr('pointerup');
+  let st = '', t = 0; while (t < 25) { await adv(0.2); t += 0.2; st = await ev(P, () => __tw.fishing.debug.rawState); if (process.env.FISHLOG) console.log('  ', who, t.toFixed(1), st, await ev(P, () => { const d = __tw.fishing.debug; return JSON.stringify([d.bobber && [d.bobber.x | 0, d.bobber.z | 0], d.events.slice(-2), __tw.player.mode, __tw.player.tool]); })); if (st === 'bite' || st === 'fight') break; }
+  // (from a boat the rod trolls, and the fish hooks itself on the strike; on foot a bite needs the click)
+  const sawBite = st === 'bite';
+  if (sawBite) { await ptr('pointerdown'); await adv(0.1); await ptr('pointerup'); }
+  st = await ev(P, () => __tw.fishing.debug.rawState);
+  return { who, sawBite, fightState: st, species: await ev(P, () => __tw.fishing.debug.fish?.id ?? null) };
+};
+const stopFish = async (P) => { await ev(P, () => { const d = __tw.fishing.debug; d.fastBite = false; d.forceSpecies = null; d.forceLen = null; __tw.pressed.add('Escape'); }); await adv(1.6); };
+let rf, a2, b2;
+const fishChecks = async () => {
+  let a, b;
+  await put(B, 'rod'); await adv(0.4); await press(B, 'KeyE'); await adv(1.5);
+  rf = await realFish(B, 'guest'); await adv(1.5); a = await S(A);
+  ok('a fish really hooked by the guest at the stern rod is heard by the host', rf.fightState === 'fight' && /^Ben has a fish on at the stern rod\./.test(a.msg), { rf, msg: a.msg });
+  await stopFish(B); await press(B, 'KeyE'); await adv(1.5);
+  { const sa = (await S(A)).seat; if (sa && !sa.startsWith('deck')) { await press(A, 'KeyE'); await adv(1.5); } }   // the host leaves any station, then takes the stern rod
+  await put(A, 'rod'); await adv(0.4); await press(A, 'KeyE'); await adv(1.5);
+  rf = await realFish(A, 'host'); await adv(1.5); b = await S(B);
+  ok('a fish really hooked by the host at the stern rod is heard by the guest', rf.fightState === 'fight' && /^Ana has a fish on at the stern rod\./.test(b.msg), { rf, msg: b.msg });
+  await stopFish(A); await press(A, 'KeyE'); await adv(1.5);
+};
+if (only === 'fish') { await fishChecks(); console.log('console errors:', errs.length, errs.slice(0, 6)); await browser.close(); process.exit(fails ? 1 : 0); }
 // ───────── 1. per-sail sync: the host works every sheet and reef; the guest's picture is recorded each step ─────────
 const rec = [];
 if (only !== 'stations') {   // (argument 'stations' skips this part)
@@ -162,6 +189,7 @@ await adv(1.5); a = await S(A);
 ok('a fish on at the stern rod is heard by the host', /^Ben has a fish on at the stern rod\./.test(a.msg), a.msg);
 await ev(B, () => { Object.defineProperty(__tw.fishing.debug, 'state', window.__fishState); });   // (put the real one back)
 await press(B, 'KeyE'); await adv(1.5);
+await fishChecks();
 // the guest at the helm chooses the foresail with G: W then trims it on the host
 await press(A, 'KeyE'); await adv(1); a = await S(A);
 await put(B, 'helm'); await adv(0.4); await press(B, 'KeyE'); await adv(1.5); b = await S(B);
