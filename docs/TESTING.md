@@ -55,6 +55,13 @@ Run each with the routing hook, one at a time: `node --import ./tests/zone/on-in
 | `solo-trace.mjs <page> <out.json>` | Solo sailing script: run on main and on the branch and `cmp` the two JSON files (identical on crew2). |
 | `shots5.mjs`, `shots.mjs`, `closeup.mjs` | Screenshots only. `TIER=1\|2\|3 [STN=helm,head,...] shots5.mjs` writes a guest at each station, as the guest sees it and as the host draws it, into `p4shots/crew5/`. |
 
+Part tiers and customising (not in demo-check yet; run by hand, desktop width only):
+`node --import ./tests/zone/on-index.mjs tests/yard/custom.mjs` (what each best part does, looks, the panel), `tests/yard/panel-all.mjs`
+(every boat class: each tier of each part and each look changes the model, the panel fits at basic, good and best, a save and reload
+brings everything back; screenshots in `p4shots/panel/`), `tests/yard/shots-custom.mjs [filter,filter]` (model screenshots in
+`p4shots/custom/`), `tests/yard/custom-node.mjs` and `tests/ship/refit-node.mjs` (node only). `tests/ship/clip.mjs 0,1,2,3 --quick --look=finish:1,cloth:2,rope:3,boot:2`
+checks the clash rules with the looks on.
+
 ## How a check is judged
 
 Exit codes alone are not trusted: several tests print failures and exit 0 (`dive/spear-main`, `yard/func`, `yard/ui`,

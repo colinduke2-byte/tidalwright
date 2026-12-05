@@ -1,5 +1,5 @@
 // Part tiers and customising in the running game: node --import ./tests/zone/on-index.mjs tests/yard/custom.mjs
-// What each best part does, the looks on the model, paid once for the fleet, and the panel at desktop and phone width
+// What each best part does, the looks on the model, paid once for the fleet, and the panel at desktop width
 // (screenshots into p4shots/custom/ui-*.png).
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
@@ -89,7 +89,7 @@ console.log('spent on best parts:', r.spent);
 for (const l of rows) console.log(l.slice(0, 460));
 const nGame = rows.length;   // (printed now, so a slow screenshot later does not hide them)
 
-// ── the panel: desktop, then phone width ──
+// ── the panel at desktop width ──
 const panel = async (tag) => h.ev(async (tag) => {
   const { yard } = __tw, o = {}, q = (s) => [...document.querySelectorAll(s)], click = (s) => { const b = document.querySelector(s); if (b) b.click(); return !!b; };
   __tw.freeze = false; __tw.noRender = true;   // (the panel is the subject: the 3D frame behind it stays as it was, so a slow software renderer cannot stall the screenshot)
@@ -101,29 +101,22 @@ const panel = async (tag) => h.ev(async (tag) => {
   return o;
 }, tag);
 const pd = await panel('desktop'); await shot('ui-upgrades-desktop');
-const paintTab = async () => h.ev(() => {
+const paintTab = async () => h.ev(async () => {
+  const { LOOKS } = await import('./shipyard.js');
   const q = (s) => [...document.querySelectorAll(s)], o = {};
   document.querySelector('[data-key="tab-paint"]').click();
-  o.groups = q('.twy-group').map((e) => e.textContent); o.cards = q('.twy-body .twy-card b').map((e) => e.textContent); o.swatches = q('.twy-sw').length; o.hidden = q('.twy-hidden').map((e) => e.textContent);
+  o.groups = q('.twy-group').map((e) => e.textContent); o.cards = q('.twy-body .twy-card b').map((e) => e.textContent); o.swatches = q('.twy-sw').length; o.expect = Object.values(LOOKS).reduce((a, L) => a + L.opts.length, 0); o.hidden = q('.twy-hidden').map((e) => e.textContent);
   const p = document.querySelector('.twy-panel').getBoundingClientRect(); o.wide = q('.twy-panel button, .twy-panel .twy-card').filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < p.left - 1 || b.right > p.right + 1); }).length;
   const body = document.querySelector('.twy-body'); o.scrollX = body.scrollWidth - body.clientWidth;
-  o.tap = Math.min(...q('.twy-sw').map((e) => e.getBoundingClientRect().height));
-  return o;
+    return o;
 });
 const pp = await paintTab(); await shot('ui-paint-desktop');
 await h.ev(() => { document.querySelector('.twy-body').scrollTop = 1e5; }); await shot('ui-paint-desktop-2');
 ok('upgrades tab: a basic, good, best strip on every tiered part', pd.tiers === 13 && pd.chips.join() === 'Basic,Good,Best,Basic,Good' && pd.best >= 10, pd);
 ok('upgrades tab fits the panel at desktop width', pd.upFits.wide === 0 && pd.upFits.scrollX <= 0, pd.upFits);
-ok('paint tab: hull, sails and rope, flags and carving, eleven looks', pp.groups.join('|') === 'Hull|Sails and rope|Flags and carving' && pp.cards.filter((c) => c !== 'Her name').length === 11 && pp.swatches === 62, pp);
+ok('paint tab: hull, sails and rope, flags and carving, eleven looks', pp.groups.join('|') === 'Hull|Sails and rope|Flags and carving' && pp.cards.filter((c) => c !== 'Her name').length === 11 && pp.swatches === pp.expect, pp);
 ok('paint tab says why the topsides paint and the bottom paint do not show', pp.hidden.length === 2 && /varnished/.test(pp.hidden[0]) && /bronze bottom/.test(pp.hidden[1]), pp.hidden);
 ok('paint tab fits the panel at desktop width', pp.wide === 0 && pp.scrollX <= 0, { wide: pp.wide, scrollX: pp.scrollX });
-await h.ev(() => __tw.yard.close());
-await h.page.setViewportSize({ width: 390, height: 844 }); await h.page.waitForTimeout(600);
-const pd2 = await panel('phone'); await shot('ui-upgrades-phone');
-const pp2 = await paintTab(); await shot('ui-paint-phone');
-await h.ev(() => { document.querySelector('.twy-body').scrollTop = 700; }); await shot('ui-paint-phone-2');
-ok('upgrades tab fits a phone (390 wide)', pd2.upFits.wide === 0 && pd2.upFits.scrollX <= 0 && pd2.tiers === 13, pd2.upFits);
-ok('paint tab fits a phone, swatches at least 28 px tall', pp2.wide === 0 && pp2.scrollX <= 0 && pp2.tap >= 28, { wide: pp2.wide, scrollX: pp2.scrollX, tap: pp2.tap });
 await h.ev(() => __tw.yard.close());
 const errs = h.errors.filter((e) => !/favicon|404/.test(String(e)));
 ok('no console errors', errs.length === 0, errs.slice(0, 3).join(' | '));

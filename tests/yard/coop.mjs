@@ -17,9 +17,12 @@ const open = async (tag) => {
 const A = await open('host'), B = await open('guest');
 const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { await A.evaluate((x) => __tw.advance(x), step); await B.evaluate((x) => __tw.advance(x), step); await A.waitForTimeout(15); } };
 const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
-await A.evaluate(() => { __tw.state.g.money = 1e5; __tw.yard.buyTier(1); __tw.yard.buyTier(2); __tw.yard.buyUp('signal'); __tw.yard.buyUp('lights'); __tw.yard.setLook('hull', 1); __tw.yard.rename('Kittiwake');
+await A.evaluate(() => { __tw.state.g.money = 1e6; __tw.yard.buyTier(1); __tw.yard.buyTier(2); __tw.yard.buyUp('signal'); __tw.yard.buyUp('lights'); __tw.yard.setLook('hull', 1); __tw.yard.rename('Kittiwake');
   // part tiers and the newer looks travel too: the best signal gun, brass lanterns, varnished teak, tanbark cloth, tarred rope, a black boot top
-  __tw.yard.buyUp('signal'); __tw.yard.buyUp('signal'); __tw.yard.buyUp('lights'); for (const [k, i] of [['finish', 2], ['cloth', 1], ['rope', 1], ['boot', 2]]) __tw.yard.setLook(k, i); });
+  __tw.yard.buyUp('signal'); __tw.yard.buyUp('signal'); __tw.yard.buyUp('lights'); for (const [k, i] of [['finish', 2], ['cloth', 1], ['rope', 1], ['boot', 2]]) __tw.yard.setLook(k, i);
+  // and the rest: every other part to its best, every other look changed
+  for (const k of ['keel', 'rudder', 'copper', 'winch', 'sonar', 'livewell', 'nest']) for (let n = 0; n < 3; n++) __tw.yard.buyUp(k);
+  for (const [k, i] of [['stripe', 3], ['bottom', 2], ['sail', 4], ['pattern', 3], ['figure', 2], ['flag', 5]]) __tw.yard.setLook(k, i); });
 const h = await A.evaluate(() => __tw.net.host({ name: 'Ana', pal: 'islander' }));
 const j = await B.evaluate((c) => __tw.net.join(c, { name: 'Ben', pal: 'coral' }), h.code);
 ok('host and join', h.ok && j.ok, j.reason || '');
@@ -30,6 +33,7 @@ const a = await S(A), b = await S(B);
 ok('host sails her schooner', a.shown === 2 && a.plan, a);
 ok('guest sees the host\'s schooner, upgrades, paint and name', b.shown === 2 && b.up.signal === 3 && b.up.lights === 2 && b.look.hull === 1 && b.name === 'Kittiwake' && b.tris === a.tris, b);
 ok('guest sees the host\'s part tiers, wood finish, sail cloth, rope and boot top', b.up.signal === 3 && b.up.lights === 2 && b.look.finish === 2 && b.look.cloth === 1 && b.look.rope === 1 && b.look.boot === 2 && JSON.stringify(b.spec) === JSON.stringify(a.spec), b.spec);
+ok('guest sees every other part tier and look too, and builds the same boat (same triangle count, same spec)', ['keel', 'rudder', 'copper', 'winch', 'sonar', 'livewell', 'nest'].every((k) => b.up[k] === 3 && a.up[k] === 3) && b.look.stripe === 3 && b.look.bottom === 2 && b.look.sail === 4 && b.look.pattern === 3 && b.look.figure === 2 && b.look.flag === 5 && b.tris === a.tris && JSON.stringify(b.spec) === JSON.stringify(a.spec), { tris: [a.tris, b.tris], up: b.up, look: b.look });
 ok('guest keeps their own boat and hold', b.mine === 0 && b.hold === 120, `mine ${b.mine}, hold ${b.hold}`);
 ok('wire string is compact', typeof b.wire === 'string' && b.wire.length <= 64, `"${b.wire}" (${(b.wire || '').length} chars)`);
 // sail for a while with the host steering: the guest's copy follows
@@ -44,7 +48,7 @@ ok('guest sees the host\'s flare, burning as long as the bronze cannon\'s (18 s)
 const gb = await B.evaluate(() => { __tw.state.g.money = 1e5; return __tw.yard.buyUp('keel'); });
 ok('guest cannot refit while crewing', !gb.ok, gb.reason);
 // host changes boat mid-session
-const far = await A.evaluate(() => __tw.yard.buyTier(3));
+const far = await A.evaluate(() => { const bp = __tw.boat.position.clone(); __tw.boat.position.set(bp.x + 500, 0, bp.z - 500); const r = __tw.yard.buyTier(3); __tw.boat.position.copy(bp); return r; });   // (sent far away: how near the dock she drifts depends on the parts)
 ok('host cannot buy a boat away from the dock', !far.ok, far.reason);
 await A.evaluate(() => { const d = __tw.world.dock; __tw.boat.position.set(d.x + 4, 0, d.zend - 2); __tw.boat.speed = 0; }); await adv(0.5);
 const near = await A.evaluate(() => __tw.yard.buyTier(3)); ok('host buys the three-master at the dock', near.ok, near.text || near.reason); await adv(3);

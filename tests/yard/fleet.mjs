@@ -77,7 +77,7 @@ const r = await h.ev(async () => {
   o.roundtrip = canon(rec().fleet) === canon(raw.fleet) && canon(rec().store) === canon(raw.store) && rec().tier === raw.tier && canon(raw.up) === canon(raw.fleet[raw.tier].up);
   // ---- co-op wire string: unchanged format, decodes to the boat
   const d = M.decodeYard(yard.wire()); o.wire = yard.wire(); o.decoded = d && { tier: d.tier, up: d.up, name: d.name };
-  o.wireFmt = /^1\d[0-9a-z]{15}\.[0-9a-z]{7}\.[0-9a-z]\./.test(o.wire);
+  o.wireFmt = /^1\d[0-9a-z]{15}\.[0-9a-z]{11}\.[0-9a-z]\./.test(o.wire);
   // ---- an old save: one shared set of parts and looks, no fleet
   const key = Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades);
   const all = {}; for (const k of M.UP_KEYS) all[k] = M.UPGRADES[k].levels.length;
@@ -117,7 +117,7 @@ ok('the boat I am sailing cannot be sold; the sloop is not for sale', !r.sellAct
 ok('selling returns half the price and the parts go to storage', r.sold.ok && r.gained === r.expect && !r.ownedAfter.includes(1) && !r.fleetKeys.split(',').includes('1') && r.storeGrew === 2 && r.sellNotOwned.ok === false, r.sold.text || r.sold.reason);
 ok('nothing can be done away from the dock', !r.awayMove.ok && !r.awaySell.ok && /Bring the boat/.test(r.awayMove.reason), r.awayMove.reason);
 ok('the saved record round-trips (fleet and storage)', r.roundtrip, r.rawKeys);
-ok('the co-op string keeps its format', r.wireFmt && r.decoded && r.decoded.tier === rec0(r), r.wire);
+ok('the co-op string keeps its format (eleven looks since the part tiers; an older string with seven still reads, custom-node.mjs)', r.wireFmt && r.decoded && r.decoded.tier === rec0(r), r.wire);
 function rec0(x) { return x.decoded ? x.decoded.tier : -1; }
 ok('old save: the shared set lands on the boat being sailed', r.old.tier === 2 && r.old.name === 'Old Salt' && r.old.look.hull === 2 && r.old.look.flag === 1 && r.old.others === 0 && r.old.shown === 2, r.old);
 ok('old save: parts beyond the slots wait in storage, none lost', r.old.slotsOk && r.old.parts === 15 && r.old.stored > 0 && r.old.levelsKept, r.old);

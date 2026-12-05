@@ -9,7 +9,7 @@
 // yard.wire()               the boat as one short string for co-op; update() puts the host's in w.yard and reads it as a guest
 // yard.craneLift(kg) / hasCrane / craneMaxKg()   salvage hook: can the crane lift this right now? { ok, text }
 // yard.spec()               { tier, up, look } as drawn right now (the host's while a guest)
-// Keys aboard: G next sail (helm), V wind vane, B signal flare, Z sleep in the bunk. ?yard=3full previews a boat (tests).
+// Keys aboard: G next sail (helm), V wind vane, B signal flare, Z sleep in the bunk. ?yard=3full previews a boat (tests): every part at its best, varnished, tanbark sails.
 //
 // How it fits in. ship.js builds every tier and every upgrade part (refitBoatModel) and draws the extra masts and
 // headsails (drawExtraRig). ocean.js sails her exactly as before, with two small hooks this file fills in: boat.tune
@@ -1098,7 +1098,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   try {
     const q = new URLSearchParams(location.search).get('yard');
     if (q) { const all = {}, qt = clamp(parseInt(q, 10) || 0, 0, TIERS.length - 1); if (q.includes('full')) for (const k of UP_KEYS) if (partFits(qt, k)) all[k] = UPGRADES[k].levels.length;
-      forced = Object.assign(cleanYard({ tier: parseInt(q, 10) || 0, up: all, look: q.includes('full') ? { figure: 1, pattern: 2 } : {} }), { cloth: q.includes('full') ? 3 : 0 }); }
+      forced = Object.assign(cleanYard({ tier: parseInt(q, 10) || 0, up: all, look: q.includes('full') ? { figure: 1, pattern: 2, finish: 1, cloth: 1, rope: 1, boot: 1 } : {} }), { cloth: q.includes('full') ? 3 : 0 }); }
   } catch (e) { /* no URL here */ }
   update(0, 0);
   current = api;

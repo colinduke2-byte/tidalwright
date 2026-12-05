@@ -1,14 +1,15 @@
-// node --import ./tests/zone/on-index.mjs tests/yard/shots-custom.mjs [filter] [--tiers=0,1,2,3]
+// node --import ./tests/zone/on-index.mjs tests/yard/shots-custom.mjs [filter, comma list ok] [--tiers=0,1,2,3]
 // Screenshots of every part tier and every customising option on every boat, into p4shots/custom/ (git-ignored):
 //   t<boat>-L<1|2|3>-deck | -stern | -aloft | -hull   every part at basic, good, best: on deck, from astern, at the masthead, and hauled out
 //   t<boat>-finish<0..3>, -cloth<0..2>, -dye<cloth>, -rope<n>, -boot<n>   one look changed on the boat as built
 //   t<boat>-night-L<n>   the lanterns after dark
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
-const args = process.argv.slice(2), filter = args.find((a) => !a.startsWith('--')) || '';
+const args = process.argv.slice(2), filter = args.find((a) => !a.startsWith('--')) || '', want = (name) => !filter || filter.split(',').some((f) => name.includes(f));   // a comma list is allowed: t2-L3,t2-all
 const tiers = ((args.find((a) => a.startsWith('--tiers=')) || '').slice(8) || '0,1,2,3').split(',').map(Number);
 mkdirSync(ROOT + 'p4shots/custom', { recursive: true });
 const h = await open('index.html', 'play=1&hour=11', { width: 960, height: 540 });
+await h.page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', key: 'h', bubbles: true })));   // H hides the display for a clean view
 const pre = `
 const { boat, camera, advance, player, yard, state } = __tw;
 const Y = await import('./shipyard.js'), S = await import('./ship.js');
@@ -45,7 +46,7 @@ for (const t of tiers) {
 }
 let n = 0;
 for (const sc of scenes) {
-  if (filter && !sc.name.includes(filter)) continue;
+  if (!want(sc.name)) continue;
   await h.page.evaluate(`(async () => { ${sc.js} })()`);
   await h.page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(res)))));
   await h.page.screenshot({ path: ROOT + 'p4shots/custom/' + sc.name + '.png' }); n++;
