@@ -583,6 +583,9 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
         diffuseColor.rgb *= 0.55;`);
   } }));
   mesh.castShadow = true; mesh.frustumCulled = false;
+  // One pass: three draws a transparent double-sided material twice (back faces, then front), and the sails are transparent
+  // only so the rig can fade off the player. A sail is an open sheet: one pass looks the same and halves its draw calls.
+  mesh.material.forceSinglePass = true;
   mesh.layers.enable(LAYER.reflect);   // the water mirrors the sails (reflect.js)
   return mesh;
 }
@@ -858,9 +861,11 @@ export function makeRopes(maxSeg, material) {
   const CS = [1, -0.5, -0.5], SN = [0, 0.8660254, -0.8660254];
   return {
     mesh,
+    minR: 0,   // the thinnest a rope is drawn (m): set from the camera distance so a far rope stays about a pixel wide
     begin() { n = 0; },
     seg(ax, ay, az, bx, by, bz, r = 0.012) {
       if (n >= maxSeg) return;
+      if (r < this.minR) r = this.minR;
       let dx = bx - ax, dy = by - ay, dz = bz - az; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
       // a perpendicular pair (u, w)
       let ux = Math.abs(dy) < 0.9 ? -dz : 0, uy = Math.abs(dy) < 0.9 ? 0 : dz, uz = Math.abs(dy) < 0.9 ? dx : -dy;
@@ -902,7 +907,7 @@ export function makeAnchorGear(scene) {
   anchor.frustumCulled = false; scene.add(anchor);
   const link = new THREE.BoxGeometry(0.04, 0.105, LINK * 0.92);   // every other link is turned a quarter, so the run reads as chain
   const chain = new THREE.InstancedMesh(link, makeToonMaterial({ color: '#77828c', key: 'boat' }), CHAIN_MAX);
-  chain.frustumCulled = false; chain.count = 0; chain.castShadow = false; scene.add(chain);
+  chain.frustumCulled = false; chain.count = 0; chain.castShadow = false; chain.visible = false; scene.add(chain);   // hidden while stowed: an empty instanced mesh is still a draw call
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qr = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
   const p = new THREE.Vector3(), pn = new THREE.Vector3(), ring = new THREE.Vector3(), dir = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const curve = (a, b, slack, floor, u, out) => {   // a: roller, b: anchor ring. Slack chain hangs steeply, then lies along the bottom.
@@ -913,7 +918,7 @@ export function makeAnchorGear(scene) {
   return {
     anchor, chain, triangles: B.triangles,
     // Stowed on the bow roller: position and attitude come from the boat.
-    stow(pos, quat) { anchor.position.copy(pos); anchor.quaternion.copy(quat); chain.count = 0; },
+    stow(pos, quat) { anchor.position.copy(pos); anchor.quaternion.copy(quat); chain.count = 0; chain.visible = false; },
     // Deployed: anchor at `at` (lying over when on the bottom), chain from the roller.
     deploy(roller, at, lie, slack, floor, yaw) {
       anchor.position.copy(at);
@@ -932,7 +937,7 @@ export function makeAnchorGear(scene) {
         chain.setMatrixAt(k, m4.compose(p, q, one));
         p.copy(pn);
       }
-      chain.count = n; chain.instanceMatrix.needsUpdate = true;
+      chain.count = n; chain.visible = true; chain.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -1111,7 +1116,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
 
   // Standing rig and everything else that fades when it hides a swimmer from the camera.
   const fadeMats = [];
-  const fading = (m) => { m.transparent = true; fadeMats.push(m); return m; };
+  const fading = (m) => { m.transparent = true; m.forceSinglePass = true; fadeMats.push(m); return m; };   // one pass, as the sails (makeSail)
   const mRig = fading(makeToonMaterial({ vertexColors: true, key: 'boat' }));
   const RB = makeBatch(); buildRig(RB);
   const rig = RB.mesh(mRig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); root.add(rig);
@@ -1666,7 +1671,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
     D.rod(V(xe + 0.05, ye - 0.03, z), V(xe + 0.05, y - 0.1, z), 0.01, 0.01, C.rope, 3); D.geo(new THREE.TorusGeometry(0.06, 0.018, 4, 8, Math.PI * 1.4), C.metal, D.at(xe + 0.05, y - 0.18, z));
     B.box(0.14, 0.06, 0.14, C.dark, x, y, z);
   }
-  if (up.lights) { B.tag('lights'); D.tag('lights');   // deck lanterns hung under the spreaders, one under the bowsprit; glass shares the stern lantern's light
+  if (up.lights) { B.tag('lights'); D.tag('lights');   // deck lanterns: one under the port spreader, one under the bowsprit; glass shares the stern lantern's light
     if (G.gaff) {   // gaff rig: a lantern lashed in the mizzen's forward shrouds on each side
       const P = gaffPlan(G)[0];
       for (let sd = 0; sd < 2; sd++) {
@@ -1675,7 +1680,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
         B.geo(new THREE.CylinderGeometry(0.03, 0.11, 0.08, 6), C.dark, B.at(p.x, p.y + 0.16, p.z)); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 6), C.dark, B.at(p.x, p.y - 0.14, p.z));
         glass.push([p.x, p.y, p.z, 2]);
       }
-    } else for (const sx of [1, -1]) {
+    } else for (const sx of [1]) {   // under the port spreader only: the starboard one carries the burgee's flag halyard, which would fly through it
       const p = V(sx * 0.5, 4.6, MAST_Z + (t ? 0.04 : -0.05)).applyMatrix4(M0),   // forward of the shroud line on the bigger rigs, which ease further
          s = V(sx * 0.5, 5.13, MAST_Z - 0.052).applyMatrix4(M0);
       B.geo(new THREE.CylinderGeometry(0.03, 0.11, 0.08, 6), C.dark, B.at(p.x, p.y + 0.16, p.z)); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 6), C.dark, B.at(p.x, p.y - 0.14, p.z));
@@ -2486,7 +2491,8 @@ function buildPartTiers(B, D, G, up, glass) {
         B.rod(q, V(p.x, q.y, p.z), 0.012, 0.012, C.metal, 4, true); lantern(p, V(p.x, q.y + 0.01, p.z));
       }
     } else for (const m of G.masts) { const M = unitMatrix(m);
-      for (const sx of [1, -1]) { const p = V(sx * 0.5, 4.6, MAST_Z + (flush ? -0.05 : 0.04)).applyMatrix4(M), s = V(sx * 0.5, 5.13, MAST_Z - 0.052).applyMatrix4(M); lantern(p, V(p.x, s.y, s.z)); } }
+      // (not under the starboard spreader of masts[0]: the burgee's flag halyard comes down there and it would fly through it)
+      for (const sx of m === G.masts[0] ? [1] : [1, -1]) { const p = V(sx * 0.5, 4.6, MAST_Z + (flush ? -0.05 : 0.04)).applyMatrix4(M), s = V(sx * 0.5, 5.13, MAST_Z - 0.052).applyMatrix4(M); lantern(p, V(p.x, s.y, s.z)); } }
     const bz = flush ? 3.98 : G.bow + (G.gaff ? 0.32 : 0.4) * G.sprit, sp = flush ? 0.99 + 0.11 * (bz - 3.05) / 1.15 : spritAt(G, bz), bx = flush ? -0.3 : -0.15;
     lantern(V(bx, sp - 0.3, bz), V(bx * 0.15, sp - 0.02, bz), 0.85, 2);   // (the bow lantern keeps the basic one's size: the bobstay and its whiskers are close)
     if (G.gaff) gaffPlan(G).forEach((P) => { const q = mastPt(P.m, P.m.h + 0.13, P.zT); glass.push([0, q.y, q.z, 3]); });
@@ -2623,7 +2629,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const BB = makeBatch(); buildBoom(BB); const bm = BB.mesh(M.rig); bm.scale.y = m.s / m.sy; pivot.add(bm); far += BB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.sy), Math.round(11 * m.s), cloth); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
       sail.userData.deferNormals = true; far += SAIL_ROWS * SAIL_COLS * 2;
-      return { pivot, sail };
+      return { pivot, sail, spars: [bm] };
     };
     // A gaff boom: the mast's raked frame, in it the pivot that swings (boom, gaff, sail, telltales), all in metres.
     const mkGaffBoom = (m, i) => {
@@ -2635,7 +2641,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       sail.userData.deferNormals = true; far += SAIL_ROWS * SAIL_COLS * 2;
       const tell = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], M.tellR); pivot.add(tell); near += 3 * 4;
       const P = gaffPlan(G)[i];
-      return { rake, pivot, sail, gaff, tell, m, i, core: i === 0, pi: i - 1, a: 0, luff: 0, fill: 0, reefF: 0, phase: 1.1 * i, lines: P.lines, clear: null, stop: P.stop,
+      return { rake, pivot, sail, gaff, spars: null, tell, m, i, core: i === 0, pi: i - 1, a: 0, luff: 0, fill: 0, reefF: 0, phase: 1.1 * i, lines: P.lines, clear: null, stop: P.stop,
         blocks: [mastPt(m, P.cap - 0.14, -P.rH * 0.95), mastPt(m, m.hounds + 0.22, -P.rH * 0.95)] };
     };
     let core, tellMain;
@@ -2800,7 +2806,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     gD.subVectors(gP, gT); const gl = gD.length() || 1; gD.multiplyScalar(1 / gl);
     gN.copy(UP_Y).addScaledVector(gD, -gD.y).normalize();   // square to the gaff, upward: the spar sits on the head of the sail
     b.gaff.position.copy(gT).addScaledVector(gN, 0.05); b.gaff.quaternion.setFromUnitVectors(UP_Y, gD); b.gaff.scale.y = gl / m.gaff;
-    b.tell.visible = hoist > 0.6 && !far;
+    b.tell.visible = hoist > 0.6 && st.fine !== false;
     if (b.tell.visible) shapeTelltales(b.tell, b.sail, flutter, t + 0.9 * n);
     b.pivot.updateMatrix(); gM.multiplyMatrices(b.rake.matrix, b.pivot.matrix);
     if (X.ensignBoom === b) {   // the ensign: at the mizzen peak under sail, on its staff at the taffrail with the sails down
@@ -2823,6 +2829,11 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
   const hs = st.hoist, hoist = hs * hs * (3 - 2 * hs), awa = st.awa, aws = st.aws, A = Math.abs(awa), windward = awa >= 0 ? 1 : -1;
   const gust = clamp(aws / 7, 0.4, 1.3), kf = Math.min(1, dt * 5), wxl = -Math.sin(awa), wzl = -Math.cos(awa), far = st.far;
   const R = X.ropes; if (R.mesh.visible !== !far) R.mesh.visible = !far;
+  // Beyond 64 m (the helm view and out) ropes and the extra masts' booms and gaffs cast no shadow: a spar's shadow there is
+  // a pixel or two, and each one is a draw call in the shadow pass.
+  const fine = st.fine !== false;
+  if (X.shadowFine !== fine) { X.shadowFine = R.mesh.castShadow = fine; for (const b of X.booms) if (b.spars) for (const s of b.spars) s.castShadow = fine; }
+  R.minR = st.ropeMin || 0;
   if (!far) R.begin();
   // The sheet of masts[0], which ocean.js swings: from its boom to its horse.
   const sheetOf = (m, bang) => { if (far || !m.sheet) return; const sx = -SHEET_BOOM * m.s * Math.sin(bang), sz = m.z - SHEET_BOOM * m.s * Math.cos(bang), y = m.y - 0.13;

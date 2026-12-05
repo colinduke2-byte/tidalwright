@@ -49,6 +49,10 @@ function windAt(t, out) {
   return out;
 }
 
+// The player's boat's levels of detail (viewFade): the helm level shows out to HELM_LOD_OUT metres (and comes back inside
+// HELM_LOD_IN), so the default helm camera sees sheets and small gear; ropes are drawn at least ROPE_MIN_K x distance thick.
+const HELM_LOD_OUT = 250, HELM_LOD_IN = 230, ROPE_MIN_K = 0.00035;
+
 // ───────────────────────────── Waves ─────────────────────────────
 // One Gerstner set, used by both the shader and the CPU. [wavelength m, amplitude m, direction offset rad]
 const SHARPNESS = 2.2;   // horizontal orbit radius / amplitude (stylised, pointier crests)
@@ -1719,7 +1723,7 @@ export function createBoat(scene, ocean, world) {
   const st = { lee: 0, yawRate: 0, sheet: -1, boom: 0, side: 0, luff: 0, hoist: 1, jib: 0, wing: 0, fillM: 0, fillJ: 0,
     twa: 0, awa: 0, aws: 0, ideal: 0.5, quality: 1, point: 'Beam reach', hint: '', trimHint: 0,
     heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, heel: 0, bump: 0, capX: 0,
-    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0 };
+    reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
   const F = { drive: 0, side: 0, luff: 0 }, G = { drive: 0, side: 0, luff: 0 }, bow = new THREE.Vector3();
@@ -1927,9 +1931,17 @@ export function createBoat(scene, ocean, world) {
     // ── Camera ── fade the rig when it hides the player from the camera. cam, target: world points; on: false at the helm.
     viewFade(cam, target, on, dt) {
       let want = 1;
-      if (cam) {   // level of detail: small gear, telltales and sheets only show within about 60 m of the camera
-        const d2 = cam.distanceToSquared(group.position), far = st.far ? d2 > 56 * 56 : d2 > 64 * 64;
+      if (cam) {   // levels of detail (each switch has a few metres of hysteresis so it does not flicker):
+        //   near, inside about 60 m: everything; telltales, sheets and flags cast shadows.
+        //   helm, out to about 250 m (the default helm camera is 80 to 190 m off, by the boat's size): the small gear,
+        //     sheets, running rigging and the burgee still show, the ropes drawn at least a fraction of a pixel thick;
+        //     no telltales, and the ropes and flags cast no shadows.
+        //   far, beyond: the hull, the rig and the sails only.
+        const d2 = cam.distanceToSquared(group.position), far = st.far ? d2 > HELM_LOD_IN * HELM_LOD_IN : d2 > HELM_LOD_OUT * HELM_LOD_OUT;
+        const fine = st.fine ? d2 < 64 * 64 : d2 < 56 * 56;
         if (far !== st.far) { st.far = far; model.detail.visible = model.burgee.visible = model.ropes.mesh.visible = !far; }
+        st.fine = fine; st.ropeMin = Math.sqrt(d2) * ROPE_MIN_K;
+        model.ropes.mesh.castShadow = model.pennant.castShadow = model.ensign.castShadow = fine;
       }
       if (on && cam && target) {
         const c = Math.cos(boat.heading), s = Math.sin(boat.heading), p = group.position;
@@ -1952,7 +1964,7 @@ export function createBoat(scene, ocean, world) {
     },
     get rigFade() { return st.fadeSet; },
     // Triangles of the boat's own meshes with the anchor stowed (the helm sailor is character.js's): far = beyond about
-    // 60 m, where the small gear is hidden; near = everything.
+    // 250 m, where the small gear is hidden; near = everything (the helm level is near less the telltales).
     triangles: { far: model.triangles.far + gear.triangles, near: model.triangles.near + gear.triangles },
     get detailShown() { return !st.far; },
     debug: { st, anc, model, gear, sound, wake, spray, mainClear, seaway },
@@ -2150,7 +2162,7 @@ export function createBoat(scene, ocean, world) {
         st.fillM * camber, st.luff, t, 0, st.side * (0.07 + 0.16 * ease) * hoist, st.reefF * hoist, 0.1 * hoist);
       mainClear.fit(model.main, model.boomPivot);   // the cloth lies against the rig instead of through it
       const flutter = Math.max(st.luff, (1 - st.quality) * 0.45);
-      model.tellMain.visible = hoist > 0.6 && !st.far;
+      model.tellMain.visible = hoist > 0.6 && st.fine;
       if (model.tellMain.visible) shapeTelltales(model.tellMain, model.main, flutter, t);
 
       // Jib: sheeted to leeward, or goosewinged out to windward on a run so both sails show from above. Reefs roll it up.
@@ -2165,13 +2177,13 @@ export function createBoat(scene, ocean, world) {
       st.fillJ += (clamp((jx * wxl + jz * wzl) / (Math.hypot(jx, jz) + 1e-6) * 6, -1, 1) - st.fillJ) * kf;
       model.jib.visible = hoist > 0.06 && st.jibK > 0.04;
       shapeSail(model.jib, tA, tB, tC, st.fillJ * camber * 1.15, st.luff, t, 1.7);
-      model.tellJibP.visible = model.tellJibS.visible = model.jib.visible && hoist > 0.6 && st.jibK > 0.5 && !st.far;
+      model.tellJibP.visible = model.tellJibS.visible = model.jib.visible && hoist > 0.6 && st.jibK > 0.5 && st.fine;
       if (model.tellJibP.visible) { shapeTelltales(model.tellJibP, model.jib, flutter, t); shapeTelltales(model.tellJibS, model.jib, flutter, t + 0.7); }
 
       // Sheets (boat frame): the mainsheet from the boom to the horse on the cabin top, the jib sheets to their winches.
       const R = model.ropes, bang = model.boomPivot.rotation.y;
       if (!st.far) {
-      R.begin();
+      R.minR = st.ropeMin; R.begin();
       { const sxb = -SHEET_BOOM * Math.sin(bang), szb = MAST_Z - SHEET_BOOM * Math.cos(bang), yb = BOOM_Y - 0.13;
         R.seg(sxb - 0.025, yb, szb, SHEET_BLOCK.x - 0.03, SHEET_BLOCK.y, SHEET_BLOCK.z, 0.011); R.seg(sxb + 0.025, yb, szb, SHEET_BLOCK.x + 0.03, SHEET_BLOCK.y, SHEET_BLOCK.z, 0.011); }
       if (model.jib.visible) {

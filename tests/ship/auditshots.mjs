@@ -1,10 +1,10 @@
 // Boat audit screenshots, one tier at a time, into p4shots/boataudit/:
-//   node --import ./tests/zone/on-index.mjs tests/ship/auditshots.mjs <tier> [filter]
+//   node --import ./tests/zone/on-index.mjs tests/ship/auditshots.mjs <tier> [scene,...] [--tag=label]
 // Angles: helm camera, broadside, quarters, deck close-ups aft and forward, the waterline from outside, aloft,
 // close-hauled, a run, at anchor, every upgrade fitted, and at night with the lights. Prints a few numbers per shot.
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
-const tier = +(process.argv[2] || 0), filter = process.argv[3] || '';
+const tier = +(process.argv[2] || 0), filter = process.argv.slice(3).find((a) => !a.startsWith('--')) || '', tag = (process.argv.find((a) => a.startsWith('--tag=')) || '--tag=').slice(6);
 mkdirSync(ROOT + 'p4shots/boataudit', { recursive: true });
 const h = await open('index.html', 'play=1&hour=11', { width: 1280, height: 720 });
 h.page.setDefaultTimeout(600000);
@@ -58,7 +58,7 @@ for (const [name, js] of scenes) {
   let r;
   try { r = await h.page.evaluate(`(async () => { ${pre}${js} })()`); } catch (e) { console.log(name, 'FAILED', e.message.slice(0, 200)); continue; }
   await h.page.evaluate(() => { __tw.noRender = false; return new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(res)))); });
-  await h.page.screenshot({ path: ROOT + `p4shots/boataudit/t${tier}-${name}.png`, timeout: 300000 });
+  await h.page.screenshot({ path: ROOT + `p4shots/boataudit/${tag ? tag + '-' : ''}t${tier}-${name}.png`, timeout: 300000 });
   const ri = await h.page.evaluate(() => { const i = __tw.renderer.info.render; return { calls: i.calls, tris: i.triangles, boat: __tw.boat.triangles }; });
   console.log(name, r === undefined ? '' : JSON.stringify(r), 'main pass', JSON.stringify(ri));
   await h.page.evaluate(() => { __tw.noRender = true; });
