@@ -25,11 +25,29 @@ from rest on a beam reach: 3 m/s after   4.6 s, 90 % of full speed ( 10.8 kn) af
 heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  16.6 /  18.2 /  28.2 deg
 beam reach at 7 m/s: every sheet ganged to the main 10.93 kn, each sail trimmed 11.11 kn
 
-== Three-masted schooner ==
-wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   5.7   7.5   8.1   6.5   4.3   4.0   best   8.1
-wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =  10.7  11.5  11.8  11.2   8.6   7.6   best  11.8
-wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =  12.5  13.2  13.7  13.2  11.9  11.5   best  13.7
-turn from a beam reach (full helm): 90 deg in   4.9 s, 180 deg in   9.2 s, peak yaw  20.8 deg/s
-from rest on a beam reach: 3 m/s after   6.1 s, 90 % of full speed ( 11.8 kn) after  12.7 s
-heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  14.7 /  15.1 /  21.0 deg
-beam reach at 7 m/s: every sheet ganged to the main 11.85 kn, each sail trimmed 12.16 kn
+== Classic three-master ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   3.7   6.0   8.2   7.8   5.1   4.7   best   8.2
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =   8.3  10.5  11.7  11.4   9.6   8.8   best  11.7
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =  10.9  12.3  13.9  13.4  12.4  12.1   best  13.9
+turn from a beam reach (full helm): 90 deg in   4.7 s, 180 deg in   8.8 s, peak yaw  21.9 deg/s
+from rest on a beam reach: 3 m/s after   4.9 s, 90 % of full speed ( 11.7 kn) after  10.3 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  15.7 /  16.6 /  24.5 deg
+beam reach at 7 m/s: every sheet ganged to the main 11.77 kn, each sail trimmed 12.06 kn
+
+== Dinghy ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   2.9   3.9   4.4   4.2   3.4   3.3   best   4.4
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =   4.7   5.5   6.1   5.9   5.3   5.3   best   6.1
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =   6.1   6.9   7.7   7.6   7.1   7.1   best   7.7
+turn from a beam reach (full helm): 90 deg in   1.5 s, 180 deg in   2.9 s, peak yaw  64.3 deg/s
+from rest on a beam reach: 3 m/s after   3.5 s, 90 % of full speed (  6.1 kn) after   3.1 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  13.6 /  28.6 /  37.8 deg
+beam reach at 7 m/s: every sheet ganged to the main  6.16 kn, each sail trimmed  6.16 kn
+
+== Flats skiff ==
+wind  4 m/s (8 kn): boat knots at TWA 45/60/90/120/150/175 =   3.1   5.1   6.2   5.7   4.0   3.8   best   6.2
+wind  7 m/s (14 kn): boat knots at TWA 45/60/90/120/150/175 =   6.1   7.5   8.2   8.0   7.0   6.8   best   8.2
+wind 11 m/s (21 kn): boat knots at TWA 45/60/90/120/150/175 =   7.8   9.0  10.0   9.8   8.9   8.9   best  10.0
+turn from a beam reach (full helm): 90 deg in   2.1 s, 180 deg in   4.0 s, peak yaw  47.3 deg/s
+from rest on a beam reach: 3 m/s after   2.7 s, 90 % of full speed (  8.2 kn) after   3.6 s
+heel close-hauled (TWA 52) at 7 / 11 / 16 m/s:  13.0 /  22.0 /  34.0 deg
+beam reach at 7 m/s: every sheet ganged to the main  8.30 kn, each sail trimmed  8.30 kn

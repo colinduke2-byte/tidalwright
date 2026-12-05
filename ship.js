@@ -1550,7 +1550,8 @@ function buildUpgradeParts(B, D, G, up, glass) {
     D.box(0.012, 0.03, 0.012, C.dark, r.x, r.y - 0.018, r.z);
   }
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit
-    const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.4]; const e = Math.min(...ze.map(deckEdge)) - 0.06, ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
+    const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.46];   // (the sloop: clear of the helm's feet)
+    const e = Math.min(...ze.map(deckEdge)) - 0.06, ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (up.livewell) { B.tag('livewell'); D.tag('livewell');
       const [xo, y, zc, ww = 0.36] = fit(0.44), dz = t ? 0.62 : 0.5;
       B.box(ww, 0.34, dz, '#2a7fa6', xo, y + 0.17, zc); B.box(ww + 0.03, 0.04, dz + 0.03, '#f4f1ea', xo, y + 0.36, zc); D.box(ww * 0.45, 0.012, dz * 0.48, '#7fd3e8', xo, y + 0.385, zc);
