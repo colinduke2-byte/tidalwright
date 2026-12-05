@@ -116,8 +116,9 @@ export function* build(I, ctx) {
   qlen += 4;
   const quayMid = { x: qs.x + qd[0] * qlen / 2, z: qs.z + qd[1] * qlen / 2 };
   K.docks.push({ x: quayMid.x, z: quayMid.z, y: 1.35, heading: Math.atan2(qd[0], qd[1]) });
-  const nearDock = (x, z) => Math.hypot(x - hx, z - hz) < 12 ||
-    (Math.abs((x - qs.x) * qd[1] - (z - qs.z) * qd[0]) < 7 && ((x - qs.x) * qd[0] + (z - qs.z) * qd[1]) > -6 && ((x - qs.x) * qd[0] + (z - qs.z) * qd[1]) < qlen + 6);
+  const nearQuay = (x, z) => Math.abs((x - qs.x) * qd[1] - (z - qs.z) * qd[0]) < 7 && ((x - qs.x) * qd[0] + (z - qs.z) * qd[1]) > -6 && ((x - qs.x) * qd[0] + (z - qs.z) * qd[1]) < qlen + 6;
+  // the town's waterfront: the head beach and both banks out past the quay (the street runs along them; a boulder there blocks the townsfolk)
+  const nearDock = (x, z) => { const u = (x - hx) * P.bs + (z - hz) * P.bc, v = (x - hx) * P.bc - (z - hz) * P.bs; return u > -20 && u < 110 && Math.abs(v) < 75; };
   yield 'harbour';
 
   // sea stacks
@@ -130,7 +131,7 @@ export function* build(I, ctx) {
   if (cliffs) K.group.add(cliffs);
   yield 'cliffs';
   const inBay = (x, z) => shp.geo(x, z).bay > 0.3;
-  const sw = yield* S.swashMesh(K.lines, H, { skip: (x, z) => nearDock(x, z) || !inBay(x, z), pace: K.pace }); if (sw) K.group.add(sw);
+  const sw = yield* S.swashMesh(K.lines, H, { skip: (x, z) => nearQuay(x, z) || !inBay(x, z), pace: K.pace }); if (sw) K.group.add(sw);
   yield 'swash';
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, skip: nearDock, rocks: 1, rockBias: 0.3, rockSize: 1.3, wrack: 0.8, pools: 0.7,
     rockCols: ['#e2ddd0', '#cfc8b8', '#b9b2a2', '#d8d2c4'], shellCols: ['#f2efe6', '#e6d9c8', '#c9c2d8'], grass: 'tussock', grassH: 1.6, grassK: 0.4, seed: 5 });
@@ -138,28 +139,28 @@ export function* build(I, ctx) {
 
   // uplands: tussock grass, gorse, heath, flowers; a few wind-bent trees and pines in the valley; boulders
   const box = { x0: I.x - 520, x1: I.x + 520, z0: I.z - 520, z1: I.z + 520 };
-  const nearSheds = nearDock;
+  const nearHead = (x, z) => Math.hypot(x - hx, z - hz) < 12;
   const meadow = (x, z) => Math.hypot(x - (hx - dv[0] * 55), z - (hz - dv[1] * 55)) < 40;   // the future town site stays open
   yield* S.scatterLand(sc, rng, box, 1900, 20000, H, (x, z, h) => {
-    if (h < 2 || nearSheds(x, z)) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
+    if (h < 2 || nearHead(x, z)) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
     const r = rng();
     return { key: r < 0.55 ? 'tussock' : r < 0.75 ? 'grass' : r < 0.9 ? 'flowers' : 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.7 };
   });
   yield 'grass';
   yield* S.scatterLand(sc, rng, box, 650, 12000, H, (x, z, h) => {
-    if (h < 6 || nearSheds(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.5) return null;
+    if (h < 6 || nearHead(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.5) return null;
     const r = rng(); return { key: r < 0.5 ? 'gorse' : r < 0.85 ? 'heath' : 'shrubA', ry: rng() * TAU, s: 0.8 + rng() * 0.6 };
   });
   yield 'shrubs';
   const trees = [];
   yield* S.scatterLand(sc, rng, box, 90, 9000, H, (x, z, h) => {
-    if (h < 4 || h > 45 || nearSheds(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.45) return null;
+    if (h < 4 || h > 45 || nearDock(x, z) || meadow(x, z) || S.slopeAt(H, x, z) > 0.45) return null;
     const vale = shp.geo(x, z).bay; if (rng() > 0.15 + vale * 1.5) return null;
     trees.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 });
     return { key: vale > 0.2 && rng() < 0.6 ? 'pine' : 'windtree', ry: -0.37 + (rng() - 0.5) * 0.4, s: 0.9 + rng() * 0.5 };   // bent away from the prevailing wind
   });
   yield* S.scatterLand(sc, rng, box, 160, 8000, H, (x, z, h) => {
-    if (h < 3 || nearSheds(x, z) || meadow(x, z)) return null;
+    if (h < 3 || nearDock(x, z) || meadow(x, z)) return null;
     const s = 0.5 + Math.pow(rng(), 2) * 2.2; if (s > 0.8) obstacles.push({ x, z, r: s * 0.95 });
     return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.4, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#e0dccf' : '#c8c2b4') };
   });
