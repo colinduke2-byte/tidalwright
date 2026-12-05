@@ -41,9 +41,22 @@ export function shape(I) {
     const dB = Math.atan2(s * P.bc - c * P.bs, c * P.bc + s * P.bs);   // angle from the bay axis
     _g.d = d; _g.dB = dB; _g.cr = P.coast(c, s, dB); _g.bay = Math.exp(-(dB * dB) / (2 * 0.26 * 0.26)); _g.wide = Math.exp(-(dB * dB) / (2 * 0.5 * 0.5)); return _g;
   }
+  // The downs: rolling chalk upland. A few broad hills, and dry valleys running out to the coast, so the cliff top rises and
+  // falls along the shore (a row of 'sisters') instead of standing level like a table.
+  const hills = [[2.55, 170, 330, 26], [-2.15, 240, 260, 20], [Math.PI, 40, 300, 10], [1.2, 290, 200, 12]].map(([a, d, r, hh]) => {
+    const th = P.thB + a; return { x: I.x + Math.sin(th) * d, z: I.z + Math.cos(th) * d, r, h: hh };
+  });
+  function downs(x, z, t) {
+    let h = 22 + 10 * fbm(x * 0.004 + 1, z * 0.004, 3) + 12 * sm(20, 300, t) + 3 * N(x * 0.02, z * 0.02);
+    for (const k of hills) { const e = Math.hypot(x - k.x, z - k.z); if (e < k.r) { const q = 1 - e / k.r; h += k.h * q * q * (3 - 2 * q); } }
+    const th = Math.atan2(x - I.x, z - I.z), wob = 0.5 * N(Math.cos(th) * 2 + 9, Math.sin(th) * 2 - 3);
+    const mea = 2.2 * N(x * 0.005 + 3, z * 0.005 - 8) + 1.2 * N(x * 0.013 - 5, z * 0.013 + 2);   // the valleys wander
+    const dry = Math.pow(Math.max(0, Math.sin(th * 9 + wob * 3 + mea)), 3);             // dry valleys, about 9 round the island
+    return h - (14 + 8 * wob) * dry * sm(280 + 80 * wob, 30, t);
+  }
   // The land inland of the coast line: t metres in from the waterline; bay and wide are the bay weights (see geo).
   function land(x, z, t, bay, wide) {
-    const plateau = 26 + 12 * fbm(x * 0.004 + 1, z * 0.004, 3) + 16 * sm(20, 300, t) + 3 * N(x * 0.02, z * 0.02);
+    const plateau = downs(x, z, t);
     const cliff = plateau * Math.pow(sm(0, 9, t), 0.55);
     const vale = 0.03 * t + plateau * sm(40, 320, t + 120 * (1 - wide)) * 0.95;   // shingle beach, then a broad valley up to the downs
     return mix(cliff, Math.min(vale, cliff), Math.max(bay, sm(0.25, 0.8, wide) * sm(0, 25, t)));
@@ -59,7 +72,7 @@ export function shape(I) {
       // pinched into a slot canyon behind the town, and the inlet's banks stood like walls round the beach).
       const a = dx * P.bs + dz * P.bc, l = dx * P.bc - dz * P.bs, behind = P.Rh - a, al = Math.abs(l);
       if (behind > -110 && al < 330) {
-        const up = 26 + 12 * fbm(x * 0.004 + 1, z * 0.004, 3) + 16 * sm(20, 300, 430 - g.d) + 3 * N(x * 0.02, z * 0.02);
+        const up = downs(x, z, 430 - g.d);
         if (behind > 0) h = mix(h, up, sm(0, 50, behind) * sm(300, 200, al));   // inland of the head the combe alone shapes the ground
         const c = combe(x, z, behind, l, up), k = 6, e = Math.max(k - Math.abs(h - c), 0) / k;
         h = mix(h, Math.min(h, c) - e * e * k * 0.25, sm(-110, -20, behind) * sm(330, 260, al));
