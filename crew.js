@@ -161,15 +161,15 @@ function poseRod(rig) {
 // Where a station is, in boat space, on the rig of tier `tier`: { x, z, f } (f = facing in boat space, 0 = to the bow).
 // Sheets of a mast: on its port side just aft of it; headsails: forward of the foremast; lookout: the bow; rod: the
 // starboard quarter, facing aft. Kept on the walkable deck (constrain), so it is right for every hull.
-function stationSpot(id, tier, out) {
+function stationSpot(id, tier, out, hs = -1) {   // hs: -1..1, which side the headsail station stands on (crew follows the tack)
   const G = RIG[tier] || RIG[0];
   out.f = 0;
   if (id === 'helm') { out.x = HELM.x; out.z = HELM.z; return out; }
   if (id === 'sails') { out.x = SAILS_SPOT.x; out.z = SAILS_SPOT.z; return out; }   // beside the companionway, not in it (cabins.js: E there goes below)
   if (id === 'm1' || id === 'm2') { const m = G.masts[Math.min(G.masts.length - 1, +id[1])]; out.x = 0.75; out.z = m.z - 0.55; out.f = Math.PI; }
-  else if (id === 'head') {   // just aft of the staysail's sheet lead on the port side, so the sheet runs ahead of the hands
+  else if (id === 'head') {   // at the staysail's sheet lead on the leeward side (x follows the tack), so the sheet runs ahead of the hands
     const L = headSheetLead(tier, 0);
-    if (L) { out.x = -(L.x - 0.15); out.z = L.z - 0.35; } else { const m = G.masts[G.masts.length - 1]; out.x = -0.75; out.z = m.z + 0.7; }
+    if (L) { out.x = hs * (L.x - 0.15); out.z = L.z + 0.1; } else { const m = G.masts[G.masts.length - 1]; out.x = hs * 0.75; out.z = m.z + 0.7; }
   }
   else if (id === 'look') { out.x = 0; out.z = DECK ? DECK.zmax - 0.1 : 3.0; }
   else if (id === 'rod') { out.x = -0.65; out.z = -2.35; out.f = Math.PI; }
@@ -216,7 +216,15 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
   const isStation = (id) => stations().includes(id);
   const groupIx = (id) => { const pl = planOf(); if (!pl) return -1; for (let i = 0; i < pl.groups.length; i++) if (pl.groups[i].id === id) return i; return -1; };
-  const spotOf = (id, out = _s) => stationSpot(id, tierOf(), out);
+  // The headsail station stands on the leeward side, where the sheet is drawn (ship.js: lead on the side -sign(awa)). When the boat
+  // tacks with a player at it, they walk across the foredeck (about 1.5 s) instead of jumping; with nobody there it just follows.
+  let leeSide = -1, headHs = -1;
+  const spotOf = (id, out = _s) => stationSpot(id, tierOf(), out, headHs);
+  function followTack(dt) {
+    const aw = boat.awa; if (Number.isFinite(aw) && Math.abs(aw) > 0.2) leeSide = aw >= 0 ? -1 : 1;   // (a dead run or head to wind keeps the last side)
+    if (my.seat === 'head' && player.mode === 'helm' && !my.pend) { const k = dt * 1.3; headHs += Math.max(-k, Math.min(k, leeSide - headHs)); }
+    else headHs = leeSide;
+  }
   // 'the helm', 'the sails' (sloop, or a host without stations: one sheet works them all), 'the mainsail', 'the foresail',
   // 'the headsails', 'the lookout', 'the stern rod'
   function label(id) {
@@ -473,8 +481,9 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         deckGroup.add(root); e.pull = 0;
         if (seat === 'haul') poseHauler(e.rig, 0, e.hd = !!(c && c.st === 'head')); else if (seat === 'look') poseLookout(e.rig); else { poseRod(e.rig); rodFor(e).visible = true; }
       }
-      e.x = tx; e.z = tz; e.f = tf;
-      root.position.set(tx, deckY(tz), tz); root.rotation.set(0, tf, 0);
+      if (fresh) { e.x = tx; e.z = tz; } else { const kk = Math.min(1, dt * 10); e.x += (tx - e.x) * kk; e.z += (tz - e.z) * kk; }   // (a headsail hand walks across on a tack)
+      e.f = tf;
+      root.position.set(e.x, deckY(e.z), e.z); root.rotation.set(0, tf, 0);
       if (seat === 'haul') {   // lean back on the sheet while hauling
         const pull = Math.abs(num(c && c.trim, -1, 1, 0));
         if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseHauler(e.rig, e.pull, e.hd); }
@@ -810,6 +819,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       return;
     }
     clock += dt;
+    followTack(dt);
     const seated = player.mode === 'helm' && !my.pend, atHelm = seated && my.seat === 'helm', atSails = seated && my.seat === 'sails';
     const atSheet = seated && SHEETS.has(my.seat) ? my.seat : null;          // 'sails' or a group's sheets
     const mine = atHelm ? 'helm' : atSheet;                                  // the station my keys work this frame
@@ -951,7 +961,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     deckY, constrain,
     /** Stand on deck at (lx, lz) in boat space, facing forward (coming up from the cabin, cabins.js). */
     standAt(lx, lz) { const p = constrain({ x: lx, z: lz }); standUp(p.x, p.z); },
-    debug: { my, G, P, buf, snap, rigs, claim, release, spotOf, label, get hostCv() { return hostCv; }, get clock() { return clock; } },
+    debug: { my, G, P, buf, snap, rigs, claim, release, spotOf, label, get headHs() { return headHs; }, get hostCv() { return hostCv; }, get clock() { return clock; } },
   };
   return crew;
 }

@@ -9,7 +9,10 @@ import { join, extname } from 'path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url).pathname, PORT = 8853, only = process.argv[2] || 'all';
 // The old client is the game as it was on main before the crew work: the merge-base with main (override with OLD_REV).
-const BASE = process.env.OLD_REV || execSync('git merge-base HEAD main', { cwd: ROOT }).toString().trim();
+const BASE = process.env.OLD_REV || (() => {   // the commit just before the crew work (once it is on main, the merge-base with main is no longer old)
+  const c = execSync('git log --format=%H --grep="^Co-op: per-sail sync" --reverse', { cwd: ROOT }).toString().trim().split('\n')[0];
+  return execSync(c ? `git rev-parse ${c}^` : 'git merge-base HEAD main', { cwd: ROOT }).toString().trim();
+})();
 const CHANGED = new Set(execSync(`git diff --name-only ${BASE}`, { cwd: ROOT }).toString().split('\n').filter(Boolean));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
 const oldCache = new Map();
@@ -219,6 +222,22 @@ await hold(B, 'KeyS'); await adv(1); await lift(B, 'KeyS'); await adv(1.5);
 const o1 = await ev(A, () => __tw.boat.plan.groups[0].off);
 ok('guest helm: G picks the foresail and S eases it on the host', b.seat === 'helm' && sel === 0 && o1 > o0 + 0.2, { seat: b.seat, sel, o0, o1 });
 await press(B, 'KeyE'); await adv(1.5);
+
+// the headsail station follows the tack: the guest at it walks across the foredeck to the leeward side, and the host sees the same walk
+{
+  await put(B, 'head'); await adv(0.4); await press(B, 'KeyE'); await adv(2); b = await S(B);
+  const setAwa = (v) => ev(B, (v) => { const bt = __tw.boat; if (!window.__awaD) window.__awaD = Object.getOwnPropertyDescriptor(bt, 'awa'); Object.defineProperty(bt, 'awa', { get: () => v, configurable: true }); }, v);
+  const hostX = () => ev(A, (p) => { const e = __tw.crew.debug.rigs.get(p); return e ? e.rig.root.position.x : null; }, peerB);
+  await setAwa(0.8); await adv(2.5);
+  const x0 = await hostX(), spot0 = await ev(B, () => __tw.crew.debug.spotOf('head', { x: 0, z: 0, f: 0 }).x);
+  await setAwa(-0.8);
+  const xs = []; for (let k = 0; k < 90; k++) { await adv(H); xs.push(await hostX()); }
+  const x1 = xs[xs.length - 1], spot1 = await ev(B, () => __tw.crew.debug.spotOf('head', { x: 0, z: 0, f: 0 }).x);
+  let step = 0, mid = 0; for (let k = 1; k < xs.length; k++) { step = Math.max(step, Math.abs(xs[k] - xs[k - 1])); if (Math.abs(xs[k]) < 0.4) mid++; }
+  ok('headsail station: on a tack the guest walks across to the leeward side (host sees it, no jump)', b.seat === 'head' && x0 < -0.3 && x1 > 0.3 && spot0 < 0 && spot1 > 0 && step < 0.3 && mid >= 5, { seat: b.seat, x0, x1, spot0, spot1, maxStepPerFrame: +step.toFixed(3), framesInTransit: mid });
+  await ev(B, () => { Object.defineProperty(__tw.boat, 'awa', window.__awaD); });
+  await press(B, 'KeyE'); await adv(1.5);
+}
 
 // ───────── 3. an older client joins: sees the boat and the crew, its seats still work ─────────
 const O = await open('old', true); pages = [A, B, O];
