@@ -628,7 +628,7 @@ function updateUI(dt) {
   const w = ocean.wind;
   windRot.setAttribute('transform', `rotate(${(-(w.dir + cam.yaw) * 180 / Math.PI + 180).toFixed(1)})`);
   ui.wind.textContent = (w.speed * 1.944).toFixed(0);
-  ui.boat.textContent = (boat.speed * 1.944).toFixed(1);
+  ui.boat.textContent = Math.abs(boat.speed * 1.944).toFixed(1);
   const inWater = player.mode === 'swim' || player.mode === 'dive';
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }

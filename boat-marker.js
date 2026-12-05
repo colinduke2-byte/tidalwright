@@ -14,6 +14,8 @@ const SHOW_FAR = 14, SHOW_NEAR = 10;           // metres: fully on beyond SHOW_F
 const ARROW_BASE = 0.46;                       // peak opacity of the ground arrow
 const EDGE_BASE = 0.62;                        // peak opacity of the edge chevron
 
+const CARD_BOTTOM = 215, CARD_L = 390, CARD_R = 340;   // px: the HUD card columns in the top corners and where they end
+
 const STYLE_ID = 'tw-edge-marker-style';
 const CSS = `
 .twe { position: fixed; left: 0; top: 0; z-index: 12; pointer-events: none; opacity: 0; display: none; will-change: transform, opacity; }
@@ -61,6 +63,9 @@ export function createEdgeMarker({ camera, color = CREAM, name = 'Boat' } = {}) 
         const lim = (c, a) => (c === 0 ? Infinity : a / Math.abs(c));
         const k = Math.min(lim(dx, dx < 0 ? W / 2 - inset.l : W / 2 - inset.r), lim(dy, dy < 0 ? hy : hyb));
         sx = W / 2 + dx * k; sy = H / 2 + dy * k;
+        // the HUD cards (title card and journal toast on the left, wind and coins on the right) fill the top corners:
+        // keep the chevron and its label below them (they used to sit on top of the cards)
+        if (sy < CARD_BOTTOM && (sx < CARD_L || sx > W - CARD_R)) sy = CARD_BOTTOM;
         state.angle = Math.atan2(dy, dx); state.x = sx; state.y = sy;
       }
     }
