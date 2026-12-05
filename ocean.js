@@ -1519,6 +1519,8 @@ const GALE_IN = 11, GALE_FULL = 17;        // true wind, m/s: where sails start 
 const HEEL_FAIR = 0.44, HEEL_GALE = 0.5;   // fair-weather heel limit (rad), and how much more a gale can add
 const BROACH_HEEL = 0.74, ROLL_MAX = 1.3;  // lying over this far she broaches (rad); a knockdown never goes past ROLL_MAX
 // Anchor.
+// Weighing anchor: the rode draws her up over it gently, so the pull is capped (m/s^2); with the full set-anchor pull she surged to 8 kn.
+const RAISE_PULL = 1.1;
 const ANCHOR_DEPTH = 40, ANCHOR_DROP = 5, ANCHOR_HAUL = 3, ANCHOR_SPEED = 5.5;   // deepest water (m), fall and haul rates (m/s), fastest to let go (m/s)
 const REEF_TEXT = ['Reefs shaken out. Full sail.', 'First reef in.', 'Second reef in.', 'Third reef in. Storm canvas.'];
 const moveTo = (x, target, step) => (x < target ? Math.min(target, x + step) : Math.max(target, x - step));
@@ -2035,7 +2037,7 @@ export function createBoat(scene, ocean, world) {
         let au = wk * (wx * fx + wz * fz), al = wk * (wx * lx + wz * lz), yawAcc = 0;
         const rx = anc.x - (pos.x + fx * ROLLER.z), rz = anc.z - (pos.z + fz * ROLLER.z), rd = Math.hypot(rx, rz);
         if (anc.state !== 'dropping' && rd > anc.scope) {
-          const T = Math.min(7, (rd - anc.scope) * 2.2) / rd, tl = T * (rx * lx + rz * lz);
+          const T = Math.min(anc.state === 'raising' ? RAISE_PULL : 7, (rd - anc.scope) * 2.2) / rd, tl = T * (rx * lx + rz * lz);
           au += T * (rx * fx + rz * fz); al += tl; yawAcc = tl * 0.9;
         }
         boat.speed = (boat.speed + au * dt) * Math.exp(-(riding && anc.state === 'dropping' ? 0.6 : 1.0) * dt);
