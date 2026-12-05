@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
 import { cliffFaces } from '../cliff-kit.js';
+import { makeGroundPainter } from '../ground-paint.js';
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
 
 const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
@@ -73,8 +74,9 @@ export function shape(I) {
     }
     return edgeBlend(h, g.d, I.r);
   }
-  const paint = S.makePainter({ sand: '#ddd0b4', sandHi: '#e8decb', wet: '#a99b80', shallow: '#d6caa8', reef: '#bfb294', deep: '#868c86',
-    grass: '#86b85e', grassDark: '#5e9a4a', grassLight: '#b4d47a', rock: '#e6e1d3', rockDark: '#c9c2b0', sandTop: 1.4, rockSlope: 0.66 });
+  const paint = makeGroundPainter({ sand: '#ddd0b4', sandHi: '#e8decb', wet: '#a99b80', shallow: '#d6caa8', reef: '#bfb294', deep: '#868c86',
+    grass: '#86b85e', grassDark: '#5e9a4a', grassLight: '#b4d47a', rock: '#e6e1d3', rockDark: '#c9c2b0', soil: '#9a8564', dry: '#b3ae70', wrack: '#6e6754',
+    beach: 10, beachMax: 2.8, rockSlope: 0.66 });
   const heathC = S.C('#8a8452'), path = S.C('#b8a684');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);

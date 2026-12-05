@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend } from './common.js';
 import * as S from '../shore.js';
+import { makeGroundPainter } from '../ground-paint.js';
 
 const seaBeach = profile([[0, 0], [25, -1.6], [80, -5], [200, -13], [420, -32]]);
 const seaRock = profile([[0, 0], [5, -3.5], [30, -13], [120, -28], [300, -42]]);
@@ -39,8 +40,8 @@ export function shape(I) {
     }
     return edgeBlend(h, G.d, I.r);
   }
-  const paint = S.makePainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
-    grass: '#8f9a5a', grassDark: '#6d7a46', grassLight: '#b8ad70', rock: '#5f5a54', rockDark: '#47433f', sandTop: 2.2, rockSlope: 0.78, grassVar: 1.3 });
+  const paint = makeGroundPainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
+    grass: '#8f9a5a', grassDark: '#6d7a46', grassLight: '#b8ad70', rock: '#5f5a54', rockDark: '#47433f', beach: 12, beachMax: 3, rockSlope: 0.78, grassVar: 1.3 });
   const heather = S.C('#8c6878'), bracken = S.C('#a87e4a');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);

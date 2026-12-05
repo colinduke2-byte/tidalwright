@@ -4,6 +4,7 @@
 import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
 import * as THREE from 'three';
 import * as S from '../shore.js';
+import { makeGroundPainter } from '../ground-paint.js';
 
 const ROT = 0.3, CR = Math.cos(ROT), SR = Math.sin(ROT);
 // lighthouse.js (agent X) sets hooks.tower = true when it is imported: it then draws the climbable tower itself, so the ruin
@@ -33,7 +34,7 @@ export function shape(I) {
     }
     return edgeBlend(h, Math.sqrt(d2), I.r, -44);
   }
-  const paint = S.makePainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', sandTop: 1.35, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
+  const paint = makeGroundPainter({ sand: '#f7e6bd', sandHi: '#fff3d6', wet: '#d8bd8a', shallow: '#f6e8c4', reef: '#e8d4a6', deep: '#8f9a92', beach: 30, beachMax: 3.4, grass: '#9cc46e', grassDark: '#6fa25a', grassLight: '#c4dc8a' });
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     if (h < -2 && h > -12) { const L = local(x, z, _l); if (Math.abs(L.v) > width(L.u)) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water

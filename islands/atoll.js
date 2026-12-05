@@ -3,6 +3,7 @@
 // A small dock on the big islet next to the passage, on the lagoon side.
 import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
 import * as S from '../shore.js';
+import { makeGroundPainter } from '../ground-paint.js';
 
 const outer = profile([[0, -0.55], [6, -2.6], [20, -9], [55, -19], [120, -30], [230, -44]]);
 const inner = profile([[0, -0.55], [7, -2.2], [26, -5.6], [70, -7.4], [200, -8]]);
@@ -56,7 +57,7 @@ export function shape(I) {
     }
     return edgeBlend(h, g.d, I.r);
   }
-  const paint = S.makePainter({ sand: '#f5e3b6', sandHi: '#fbf0d2', wet: '#cfb383', shallow: '#f0e1b8', reef: '#d9c49a', deep: '#9a9886', sandTop: 1.5, grass: '#86c46a', grassDark: '#5aa458' });
+  const paint = makeGroundPainter({ sand: '#f5e3b6', sandHi: '#fbf0d2', wet: '#cfb383', shallow: '#f0e1b8', reef: '#d9c49a', deep: '#9a9886', beach: 14, beachMax: 2.4, grass: '#86c46a', grassDark: '#5aa458' });
   const rubble = S.C('#b89a78'), coral = S.C('#d89a8a'), algae = S.C('#8a9a5a');
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);

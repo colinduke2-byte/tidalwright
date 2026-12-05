@@ -5,7 +5,7 @@ register('../ship/hooks.mjs', import.meta.url);
 globalThis.window ??= globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), head: { appendChild() {} }, body: { appendChild() {} } };
 const { ISLANDS } = await import('../../atlas.js');
 const id = process.argv[2] || 'cliffs', I = ISLANDS.find((q) => q.id === id);
-const mod = await import(`../../islands/${I.kind}.js`);
+const mod = await import(process.env.SHAPE_FILE ? new URL(process.env.SHAPE_FILE, `file://${process.cwd()}/`).href : `../../islands/${I.kind}.js`);   // SHAPE_FILE: try a variant
 const shp = mod.shape(I);
 export { I, shp };
 const out = process.argv[3];
@@ -18,7 +18,7 @@ if (out) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = I.x + OX - half + i * step, z = I.z + OZ - half + j * step, h = H(x, z);
     const dx = H(x + step, z) - h, dz = H(x, z + step) - h; const ny = 1 / Math.hypot(dx / step, 1, dz / step);
-    const shade = Math.max(0.15, Math.min(1.2, 0.75 + (-dx - dz) / step * 0.9)) * (h > 0 && Math.floor(h / 5) !== Math.floor((h + Math.abs(dx) + Math.abs(dz)) / 5) ? 0.55 : 1);
+    const shade = Math.max(0.15, Math.min(1.2, 0.75 + (-dx - dz) / step * 0.9)) * (!process.env.NOCONT && h > 0 && Math.floor(h / 5) !== Math.floor((h + Math.abs(dx) + Math.abs(dz)) / 5) ? 0.55 : 1);
     if (shp.color) shp.color(x, z, h, ny, fake); else fake.setRGB(0.5, 0.5, 0.5);
     let r = fake.r, g = fake.g, b = fake.b; if (h < 0) { r *= 0.5; g *= 0.6; b = Math.min(1, b * 0.8 + 0.25); }
     const k = (j * n + i) * 3; px[k] = Math.min(255, r * shade * 330); px[k + 1] = Math.min(255, g * shade * 330); px[k + 2] = Math.min(255, b * shade * 330);
