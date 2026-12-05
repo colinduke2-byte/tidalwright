@@ -57,41 +57,157 @@ class Pool {
   }
 }
 
-// ---- jellyfish: a bell and trailing tentacles that pulse; they glow softly at night ---------------------------------
+// ---- jellyfish: a domed, translucent bell with a frilled rim, oral arms and long thin trailing tentacles ----------------
+// One shared geometry for every jelly (about 380 triangles), one draw call. aJ per vertex: x part (0 bell, 1 frilled rim,
+// 2 oral arm, 3 tentacle), y how far along the arm or tentacle (0 at the bell, 1 at the tip), z side of a tentacle (-1, 1:
+// the shader turns each tentacle's two edges to face the camera, so it reads as a thin strand from any side), w a phase.
+// Under water it fades into the water with distance exactly like the toon materials (shared.js), colour and all.
 function jellyGeometry() {
-  const pos = [], tag = [];
-  const bell = new THREE.SphereGeometry(0.5, 10, 4, 0, TAU, 0, Math.PI * 0.5).toNonIndexed();
-  const bp = bell.attributes.position;
-  for (let i = 0; i < bp.count; i++) { pos.push(bp.getX(i), bp.getY(i) * 0.75, bp.getZ(i)); tag.push(0); }
-  bell.dispose();
-  for (let k = 0; k < 5; k++) {   // ribbons hanging from the rim, each two triangles per segment
-    const a = k / 5 * TAU, cx = Math.sin(a) * 0.3, cz = Math.cos(a) * 0.3, nx = Math.cos(a) * 0.05, nz = -Math.sin(a) * 0.05;
-    for (let s = 0; s < 4; s++) {
-      const y0 = -s * 0.35, y1 = -(s + 1) * 0.35, t0 = 1 + s, t1 = 2 + s;
-      pos.push(cx - nx, y0, cz - nz, cx + nx, y0, cz + nz, cx - nx, y1, cz - nz); tag.push(t0, t0, t1);
-      pos.push(cx + nx, y0, cz + nz, cx + nx, y1, cz + nz, cx - nx, y1, cz - nz); tag.push(t0, t1, t1);
+  const pos = [], aj = [], idx = [];
+  const v = (x, y, z, part, u = 0, side = 0, ph = 0) => { pos.push(x, y, z); aj.push(part, u, side, ph); return pos.length / 3 - 1; };
+  const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d);
+  // tentacles first and the bell last, so within one jelly the bell is drawn over what hangs behind it
+  const NT = 10, TS = 6;
+  for (let k = 0; k < NT; k++) {
+    const a = (k + 0.5) / NT * TAU, r = 0.44, cx = Math.cos(a) * r, cz = Math.sin(a) * r, len = 2.3 + 0.7 * ((k * 7) % 5) / 4, ph = k * 2.39;
+    let p0 = -1, p1 = -1;
+    for (let s = 0; s <= TS; s++) {
+      const u = s / TS, y = -0.02 - u * len, q = 1 - 0.25 * u;   // they hang a little inward as they go down
+      const l = v(cx * q, y, cz * q, 3, u, -1, ph), rr = v(cx * q, y, cz * q, 3, u, 1, ph);
+      if (s > 0) quad(p0, p1, rr, l);
+      p0 = l; p1 = rr;
     }
+  }
+  // four oral arms: frilled curtains under the middle of the bell, each two crossed strips
+  for (let k = 0; k < 4; k++) {
+    const a = k / 4 * TAU + 0.4, cx = Math.cos(a) * 0.07, cz = Math.sin(a) * 0.07, ph = 1.3 + k * 1.7;
+    for (const turn of [0, Math.PI / 2]) {
+      const sx = Math.cos(a + turn), sz = Math.sin(a + turn), AS = 5, len = 1.0;
+      let p0 = -1, p1 = -1;
+      for (let s = 0; s <= AS; s++) {
+        const u = s / AS, y = 0.02 - u * len, w = 0.055 * (1 - 0.6 * u) * (0.7 + 0.5 * Math.abs(Math.sin(u * 11 + k * 1.9)));   // ruffled edges
+        const l = v(cx - sx * w, y, cz - sz * w, 2, u, 0, ph), rr = v(cx + sx * w, y, cz + sz * w, 2, u, 0, ph);
+        if (s > 0) quad(p0, p1, rr, l);
+        p0 = l; p1 = rr;
+      }
+    }
+  }
+  // the bell: a smooth dome (a cap from the apex to a rim that flares a little), then a scalloped frill below the rim
+  const NS = 18, NR = 4, ring = [];
+  const apex = v(0, 0.34, 0, 0, 0);
+  for (let j = 1; j <= NR; j++) {
+    const t = j / NR, e = t * Math.PI * 0.5, row = [];
+    for (let i = 0; i < NS; i++) {
+      const a = i / NS * TAU, r = 0.5 * Math.sin(e) * (1 + 0.05 * t * t), y = 0.34 * Math.cos(e) - 0.03 * t * t;
+      row.push(v(Math.cos(a) * r, y, Math.sin(a) * r, 0, t));
+    }
+    ring.push(row);
+  }
+  for (let i = 0; i < NS; i++) idx.push(apex, ring[0][(i + 1) % NS], ring[0][i]);
+  for (let j = 1; j < NR; j++) for (let i = 0; i < NS; i++) quad(ring[j - 1][i], ring[j - 1][(i + 1) % NS], ring[j][(i + 1) % NS], ring[j][i]);
+  const frill = [];
+  for (let i = 0; i < NS * 2; i++) {   // twice as many points as the rim: every other one dips, so the edge is scalloped
+    const a = i / (NS * 2) * TAU, r = 0.515, y = -0.06 - (i % 2 ? 0.045 : 0);
+    frill.push(v(Math.cos(a) * r, y, Math.sin(a) * r, 1, 1));
+  }
+  const rim = ring[NR - 1];
+  for (let i = 0; i < NS; i++) {
+    const a = rim[i], b = rim[(i + 1) % NS], f0 = frill[i * 2], f1 = frill[i * 2 + 1], f2 = frill[(i * 2 + 2) % (NS * 2)];
+    idx.push(a, b, f1, a, f1, f0, b, f2, f1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aT', new THREE.Float32BufferAttribute(tag, 1));
+  g.setAttribute('aJ', new THREE.Float32BufferAttribute(aj, 4));
+  g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
+const JELLY_VERT = /* glsl */`
+  attribute vec4 aJ;
+  uniform float uTime;
+  varying vec3 vW, vN, vCol; varying vec2 vJ;
+  void main() {
+    vec3 p = position; float part = aJ.x, u = aJ.y;
+    vec3 ip = instanceMatrix[3].xyz;
+    float ph = uTime * 1.5 + ip.x * 0.71 + ip.z * 0.37, c = 0.5 + 0.5 * sin(ph);   // c: 1 = bell fully contracted
+    if (part < 1.5) {
+      float rimK = smoothstep(0.08, 0.5, length(p.xz));
+      p.xz *= 1.0 - 0.15 * c * rimK;
+      p.y = p.y * (1.0 + 0.1 * c) - 0.05 * c * rimK;
+      if (part > 0.5) { float a = atan(p.z, p.x); p.y += 0.018 * sin(a * 7.0 + ph * 1.3); p.xz *= 1.0 - 0.08 * c; }   // the frill ripples and tucks in on each beat
+    } else {
+      // arms and tentacles: each beat sends a slow wave down them, and they trail and drift more toward the tips
+      float lag = ph - u * 3.4, amp = (part > 2.5 ? 0.3 : 0.12) * u * (0.4 + 0.6 * u);
+      p.x += sin(lag * 0.7 + aJ.w) * amp + sin(uTime * 0.37 + aJ.w * 2.1) * amp * 0.8;
+      p.z += cos(lag * 0.6 + aJ.w * 1.7) * amp + cos(uTime * 0.29 + aJ.w * 1.3) * amp * 0.8;
+      p.xz *= 1.0 - 0.12 * (0.5 + 0.5 * sin(ph - u * 2.0)) * (1.0 - u);
+      if (part < 2.5) { float tw = u * 2.4 + 0.5 * sin(ph * 0.5 + aJ.w); float cs = cos(tw), sn = sin(tw); p.xz = mat2(cs, sn, -sn, cs) * p.xz; }   // the oral arms spiral as they hang
+      p.y += 0.05 * c * (1.0 - u);
+    }
+    mat4 m = modelMatrix * instanceMatrix;
+    vec4 w = m * vec4(p, 1.0);
+    if (part > 2.5) {   // a thin strand: its two edges are pushed apart across the view
+      vec3 dn = normalize(mat3(m) * vec3(0.0, -1.0, 0.0));
+      vec3 side = cross(dn, cameraPosition - w.xyz); float sl = length(side);
+      side = sl > 1e-5 ? side / sl : vec3(1.0, 0.0, 0.0);
+      w.xyz += side * aJ.z * 0.011 * length(m[0].xyz) * (1.0 - 0.55 * u);
+    }
+    vW = w.xyz; vN = mat3(m) * normal; vJ = aJ.xy;   // (zero on the tentacles: only the bell uses it)
+    #ifdef USE_INSTANCING_COLOR
+      vCol = instanceColor;
+    #else
+      vCol = vec3(1.0);
+    #endif
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+const JELLY_FRAG = /* glsl */`
+  uniform float uNight; uniform vec4 uUw; uniform vec3 uFog[3]; uniform vec3 uAbs;
+  uniform vec4 uSpotPos, uSpotDir; uniform vec3 uSpotCol;
+  varying vec3 vW, vN, vCol; varying vec2 vJ;
+  void main() {
+    float part = vJ.x, u = vJ.y;
+    vec3 to = vW - cameraPosition; float dist = length(to); vec3 V = to / max(dist, 1e-4);
+    vec3 base = pow(vCol, vec3(1.0 / 2.2));        // instance colours are linear; this shader writes display values like the rest
+    vec3 col; float a;
+    if (part < 0.5) {
+      float rim = 1.0 - abs(dot(normalize(vN), V));          // the bell: clear in the middle, milky toward its silhouette, a faint warm cross of gonads on top
+      col = base * (0.55 + 0.6 * rim * rim); a = 0.14 + 0.5 * pow(rim, 1.6);
+      col += vec3(1.0, 0.85, 0.9) * 0.12 * (1.0 - smoothstep(0.15, 0.45, u));
+    } else if (part < 1.5) {   // the frilled rim
+      col = base * 1.05 + 0.08; a = 0.5;
+    } else if (part < 2.5) {   // oral arms
+      col = base * vec3(1.0, 0.9, 0.95) * 0.95; a = 0.42 * (1.0 - 0.5 * u);
+    } else {                   // tentacles
+      col = base * 0.95 + 0.05; a = 0.5 * (1.0 - 0.7 * u);
+    }
+    col *= 0.75 + uNight * 0.5;
+    a = min(1.0, a * (1.0 + uNight * 0.4));
+    // the dive light shines through them
+    if (uSpotPos.w > 0.0) {
+      vec3 d = vW - uSpotPos.xyz; float dl = length(d);
+      float cone = smoothstep(uSpotDir.w, uSpotDir.w + (1.0 - uSpotDir.w) * 0.5, dot(d / max(dl, 1e-3), uSpotDir.xyz));
+      float f = 1.0 - clamp(dl / uSpotPos.w, 0.0, 1.0);
+      col += base * uSpotCol * cone * f * f * 0.9; a = min(1.0, a + cone * f * f * 0.25);
+    }
+    if (uUw.x > 0.5) {
+      // under water: sunlight fades with depth, then the jelly fades into the water with distance (the same colour and rate
+      // as the toon materials, so it goes the way the seabed behind it goes)
+      vec3 att = max(exp(-max(-vW.y, 0.0) * uAbs), vec3(0.012, 0.03, 0.05));
+      col *= mix(att, vec3(1.0), uNight * 0.6);
+      float up = V.y;
+      vec3 fogC = up > 0.0 ? mix(uFog[1], uFog[0], smoothstep(0.0, 1.0, up)) : mix(uFog[1], uFog[2], smoothstep(0.0, 1.0, -up));
+      vec3 k = 1.0 - exp(-dist * uUw.y * vec3(1.5, 1.0, 0.84));
+      col = mix(col, fogC, k);
+      a *= 1.0 - 0.6 * k.g;
+    }
+    gl_FragColor = vec4(col, a);
+  }`;
 function jellyMaterial() {
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = SHARED.time; sh.uniforms.uNight = SHARED.night;
-    sh.vertexShader = 'attribute float aT; uniform float uTime; varying float vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT = aT;
-      float jph = uTime * 1.9 + instanceMatrix[3].x * 0.71 + instanceMatrix[3].z * 0.37, jp = sin(jph);
-      if (aT < 0.5) { transformed.xz *= 1.0 + 0.14 * jp * (1.0 - transformed.y); transformed.y *= 1.0 - 0.1 * jp; }
-      else { float d = aT - 1.0; transformed.x += sin(jph * 0.6 + d * 1.4) * 0.07 * d; transformed.z += cos(jph * 0.5 + d * 1.2) * 0.07 * d; }`);
-    sh.fragmentShader = 'uniform float uNight; varying float vT;\n' + sh.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );',
-      'vec4 diffuseColor = vec4( diffuse * (0.75 + uNight * 1.6), opacity * (vT > 0.5 ? 0.55 + uNight * 0.35 : 0.8 + uNight * 0.2) );');
-  };
-  m.customProgramCacheKey = () => 'pel-jelly';
-  return m;
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: SHARED.time, uNight: SHARED.night, uUw: SHARED.uw, uFog: SHARED.uwFog, uAbs: SHARED.uwAbs,
+      uSpotPos: SHARED.spotPos, uSpotDir: SHARED.spotDir, uSpotCol: SHARED.spotCol },
+    vertexShader: JELLY_VERT, fragmentShader: JELLY_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  });
 }
 
 // ---- sargassum: a raft of floating golden weed ------------------------------------------------------------------------
@@ -146,7 +262,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   speciesPool('grouper', 'goliath', 2, 200);
   speciesPool('fly', 'flyingfish', 20, 500);
   { const e = libGeo('gull'); pools.gull = new Pool(root, new THREE.InstancedMesh(e.geo, shoreMats().flap, 64), 1, 900); pools.gull.mesh.name = 'pelagic-gulls'; }
-  { const mesh = new THREE.InstancedMesh(jellyGeometry(), jellyMaterial(), 140); mesh.name = 'pelagic-jelly'; mesh.renderOrder = 0;   // before the water (order 1), which then tints them
+  { const mesh = new THREE.InstancedMesh(jellyGeometry(), jellyMaterial(), 140); mesh.name = 'pelagic-jelly'; mesh.renderOrder = 0;   // seen from the boat: before the sea (order 1), which then tints them
     const c = new THREE.Color(), J = ['#cfe8ff', '#f4c6e6', '#d8c8ff', '#bff2e8', '#ffe0b8'];
     for (let i = 0; i < 140; i++) mesh.setColorAt(i, c.set(J[i % J.length]));
     pools.jelly = new Pool(root, mesh, 1, 160); }
