@@ -523,7 +523,7 @@ function buildBoom(B) {
 // bigger sail gets more, so the panels keep their real size).
 // cloth (look.cloth): 0 canvas as built, 1 tanbark (bark-dyed canvas: the dye takes unevenly, heavy seams), 2 modern
 // white sailcloth (crisp narrow panels, a luff tape, reinforcing patches at the three corners). See SAIL_CLOTH_GLSL.
-export const SAIL_ROWS = 12, SAIL_COLS = 8;
+export const SAIL_ROWS = 18, SAIL_COLS = 12;   // (was 12 by 8: the cloth curves smoothly at the helm camera now, 432 triangles a sail)
 export const CLOTHS = [null, '#a24c35', '#f9fcff'];   // the cloth's own colour (canvas takes SAIL_CLOTH by its level)
 const SAIL_CLOTH_GLSL = `
         if (uCloth > 1.5) {
@@ -540,16 +540,21 @@ const SAIL_CLOTH_GLSL = `
           diffuseColor.rgb *= 0.86 + 0.16 * tn + 0.1 * tpan;
         }`;
 export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seams = 8, ties = 11, cloth = 0) {
-  const n = (SAIL_ROWS + 1) * (SAIL_COLS + 1), idx = [], sr = new Float32Array(n * 2);
+  // Reef points (a sail with reef bands): a short ribbon each side of the cloth at every point the shader paints, kept in
+  // this mesh after the cloth grid so they cost no draw call of their own (reefPoints places them).
+  const pts = reefMarks ? reefPointSpots(ties) : [], nG = (SAIL_ROWS + 1) * (SAIL_COLS + 1);
+  const n = nG + pts.length * 2 * RP_V, idx = [], sr = new Float32Array(n * 2).fill(-1);
   for (let i = 0, o = 0; i <= SAIL_ROWS; i++) for (let j = 0; j <= SAIL_COLS; j++, o += 2) { sr[o] = i / SAIL_ROWS; sr[o + 1] = j / SAIL_COLS; }
   for (let i = 0; i < SAIL_ROWS; i++) for (let j = 0; j < SAIL_COLS; j++) {
     const a = i * (SAIL_COLS + 1) + j, b = a + 1, c = a + SAIL_COLS + 1, d = c + 1;
     idx.push(a, b, c, b, d, c);
   }
+  for (let r = 0; r < pts.length * 2; r++) for (let k = 0; k + 1 < RP_V / 2; k++) { const a = nG + r * RP_V + k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('aSail', new THREE.BufferAttribute(sr, 2));   // height up the cloth (0 foot, 1 head), luff → leech
-  g.setIndex(idx);
+  g.setIndex(idx); g.userData.clothIdx = SAIL_ROWS * SAIL_COLS * 6; g.userData.reefPts = pts; g.userData.gridV = nG;
+  if (pts.length) g.setDrawRange(0, g.userData.clothIdx);   // the ribbons are drawn only near (reefPoints)
   const uBand = { value: new THREE.Color(band) }, uReef = { value: reefMarks ? 1 : 0 }, uPat = { value: pattern }, uSeamN = { value: cloth === 2 ? Math.round(seams * 1.75) : seams }, uTieN = { value: ties }, uCloth = { value: cloth };   // pattern: 0 two bands (the sloop's), 1 plain, 2 sunburst panels, 3 a deep coloured foot
   const mesh = new THREE.Mesh(g, makeToonMaterial({ color, side: THREE.DoubleSide, key: 'ship-sail', onShader(sh) {
     sh.uniforms.uBand = uBand; sh.uniforms.uReefMarks = uReef; sh.uniforms.uSailPat = uPat; sh.uniforms.uSeamN = uSeamN; sh.uniforms.uTieN = uTieN;
@@ -558,6 +563,7 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSail = aSail;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBand;\nuniform float uSailGlow, uReefMarks, uSailPat, uSeamN, uTieN, uCloth;\nvarying vec2 vSail;\nfloat twHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }')
       .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 twCloth = diffuseColor.rgb;
         float twAa = fwidth(vSail.x) * 1.2, twAaY = fwidth(vSail.y) * 1.2;
         // Bands with edges a pixel soft, so they hold still on a moving sail instead of crawling.
         float twIn = smoothstep(-0.5 * twAa, 0.5 * twAa, vSail.x - 0.5) * smoothstep(-0.5 * twAa, 0.5 * twAa, 0.63 - vSail.x)
@@ -572,6 +578,12 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
         float twSeam = 1.0 - smoothstep(0.004 * 8.0 / uSeamN, 0.004 * 8.0 / uSeamN + twAa, abs(fract(vSail.x * uSeamN + 0.5) - 0.5) / uSeamN);
         float twEdge = 1.0 - smoothstep(0.012, 0.012 + twAaY, min(vSail.y, 1.0 - vSail.y) * (1.0 - vSail.x));
         float twLine = max(twSeam * (uCloth < 0.5 ? 0.13 : uCloth < 1.5 ? 0.26 : 0.09), twEdge * 0.2);
+        // Every other panel of canvas a shade darker (cloth cut from different bolts takes the light differently; the other
+        // cloths have their own panel look), and the leech line: a cord in the leech tabling, a thin darker line inside the leech.
+        float twPanel = uCloth < 0.5 ? mod(floor(vSail.x * uSeamN), 2.0) * 0.035 : 0.0;
+        float twLd = (1.0 - vSail.y) * mix(1.0, 0.4, vSail.x), twLw = fwidth(twLd);
+        float twLeech = (1.0 - smoothstep(0.003, 0.003 + twLw, abs(twLd - 0.022))) * step(0.04, vSail.x) * step(vSail.x, 0.96);
+        twLine = max(max(twLine, twPanel), twLeech * 0.28);
         if (uReefMarks > 0.5) {
           float rd = min(abs(vSail.x - ${REEF_LUFF[1].toFixed(2)}), min(abs(vSail.x - ${REEF_LUFF[2].toFixed(2)}), abs(vSail.x - ${REEF_LUFF[3].toFixed(2)})));
           float tu = vSail.y * (1.0 - vSail.x) * uTieN, tw = fwidth(tu);
@@ -579,6 +591,7 @@ export function makeSail(color, band, LOOK, reefMarks = false, pattern = 0, seam
           twLine = max(twLine, max((1.0 - smoothstep(0.009, 0.009 + twAa, rd)) * tie * 0.5, (1.0 - smoothstep(0.0015, 0.0015 + twAa, rd)) * 0.16));
         }
         diffuseColor.rgb *= 1.0 - twLine * twNear;${SAIL_CLOTH_GLSL}
+        if (vSail.x < -0.5) diffuseColor.rgb = twCloth * 0.82;   // a reef point: a ribbon of the cloth, a shade darker
         totalEmissiveRadiance = diffuseColor.rgb * uSailGlow;
         diffuseColor.rgb *= 0.55;`);
   } }));
@@ -815,7 +828,8 @@ export function shapeStreamer(mesh, t, strength) {
 }
 
 // Telltales: short ribbons on the cloth that stream aft when the sail is drawing and dance when it luffs.
-// spots: [row, column, side] on the sail grid (side ±1 = which face, 0 = off the leech).
+// spots: [row, column, side] on a 12 by 8 grid over the cloth, whatever SAIL_ROWS and SAIL_COLS are (side ±1 = which face,
+// 0 = off the leech).
 const TELL_LEN = 0.27;
 export function makeTelltales(spots, material) {
   const n = spots.length, g = new THREE.BufferGeometry(), idx = [];
@@ -823,7 +837,7 @@ export function makeTelltales(spots, material) {
   for (let k = 0; k < n; k++) { const b = k * 6; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b + 2, b + 3, b + 4, b + 3, b + 5, b + 4); }
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false;
-  mesh.userData.spots = spots;
+  mesh.userData.spots = spots.map(([r, c, sd]) => [Math.round(r * SAIL_ROWS / 12), Math.round(c * SAIL_COLS / 8), sd]);
   return mesh;
 }
 export function shapeTelltales(mesh, sail, luff, t) {
@@ -924,7 +938,8 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
   let n = 0, nt = 0, wantTies = true;
   const B = {
     mesh, ties, maxRolls, maxTies,
-    begin(showTies = true) { n = 0; nt = 0; wantTies = showTies; mesh.visible = false; ties.visible = false; ties.count = 0; g.setDrawRange(0, 0); },
+    fine: false,   // reef points hang from the sails (reefPoints, via footBundle): only near
+    begin(showTies = true, fine = false) { B.fine = fine; n = 0; nt = 0; wantTies = showTies; mesh.visible = false; ties.visible = false; ties.count = 0; g.setDrawRange(0, 0); },
     // A roll of cloth from A to B, radius rA at A and rB at B (ends rounded off), pinched by nTie ties along it (0: none);
     // flat squashes it to lie on a boom (0 round .. 1); cloth and band colours; stripe: turns of a band-coloured strip
     // spiralling round it (a furled headsail's cover), 0 for none; seed varies the lumps.
@@ -980,7 +995,63 @@ export function makeBundles(maxRolls, maxTies, LOOK, tieMaterial) {
 // it when it is all rolled up. Both return whether the sail's own cloth should still be drawn.
 const _fA = new THREE.Vector3(), _fB = new THREE.Vector3(), _fU = new THREE.Vector3(0, 1, 0), _fM = new THREE.Matrix4();
 const _cloth = new THREE.Color(), _band = new THREE.Color();
+// Reef points: where the shader paints them (rows at REEF_LUFF[1..3], ties evenly along each row), as [row, k, x, y].
+const RP_V = 6;   // vertices per ribbon: three pairs down its length
+function reefPointSpots(ties) {
+  const out = [];
+  for (let k = 1; k < REEF_LUFF.length; k++) {
+    const x = REEF_LUFF[k], per = ties * (1 - x);
+    for (let m = 0; ; m++) { const y = (m + 0.5) / per; if (y > 0.97) break; out.push([k, x, y]); }
+  }
+  return out;
+}
+// Hangs the reef points of a sail (its cloth already shaped this frame): the rows above the cloth that is down (gather, as a
+// fraction of the luff) hang from both sides of the cloth, the rows tied into the bundle are folded away. Only near (show):
+// further off the ribbons are left out of the draw range. Ribbons hang under gravity, lie on the cloth on the side the sail
+// leans over, and trail a little aft.
+const _rM = new THREE.Matrix4(), _rD = new THREE.Vector3(), _rP = new THREE.Vector3(), _rX = new THREE.Vector3(), _rY = new THREE.Vector3(),
+  _rN = new THREE.Vector3(), _rS = new THREE.Vector3(), _rQ = new THREE.Vector3();
+export function reefPoints(sail, gather, show) {
+  const g = sail.geometry, pts = g.userData.reefPts;
+  if (!pts || !pts.length) return;
+  if (!show) { g.setDrawRange(0, g.userData.clothIdx); return; }
+  g.setDrawRange(0, Infinity);
+  sail.updateWorldMatrix(true, false);
+  const e = sail.matrixWorld.elements, sc = Math.hypot(e[0], e[1], e[2]) || 1;
+  _rD.set(0, -1, 0).transformDirection(_rM.copy(sail.matrixWorld).invert());   // down, in the sail's frame
+  const P = g.attributes.position.array, A = g.attributes.normal ? g.attributes.normal.array : null, W = SAIL_COLS + 1;
+  const L = 0.15 / sc, w = 0.008 / sc, off = 0.004 / sc;
+  const at = (i, j, v) => v.set(P[(i * W + j) * 3], P[(i * W + j) * 3 + 1], P[(i * W + j) * 3 + 2]);
+  let o = g.userData.gridV * 3;
+  for (const [, x, y] of pts) {
+    const fi = x * SAIL_ROWS, i0 = Math.min(SAIL_ROWS - 1, Math.floor(fi)), fr = fi - i0, fj = y * SAIL_COLS, j0 = Math.min(SAIL_COLS - 1, Math.floor(fj)), fc = fj - j0;
+    // The point on the cloth (bilinear in the grid) and the cloth's directions there.
+    at(i0, j0, _rP).multiplyScalar((1 - fr) * (1 - fc)).addScaledVector(at(i0, j0 + 1, _rQ), (1 - fr) * fc)
+      .addScaledVector(at(i0 + 1, j0, _rQ), fr * (1 - fc)).addScaledVector(at(i0 + 1, j0 + 1, _rQ), fr * fc);
+    at(i0, j0 + 1, _rY).sub(at(i0, j0, _rQ)).add(at(i0 + 1, j0 + 1, _rQ)).sub(at(i0 + 1, j0, _rQ));     // luff to leech
+    at(i0 + 1, j0, _rX).sub(at(i0, j0, _rQ)).add(at(i0 + 1, j0 + 1, _rQ)).sub(at(i0, j0 + 1, _rQ));     // foot to head
+    _rN.crossVectors(_rY, _rX); const nl = _rN.length(), yl = _rY.length();
+    const hide = x <= gather + 0.01 || nl < 1e-9 || yl < 1e-9;
+    if (!hide) { _rN.multiplyScalar(1 / nl); _rY.multiplyScalar(1 / yl); }
+    for (const side of [1, -1]) {
+      if (hide) { for (let v = 0; v < RP_V; v++, o += 3) { P[o] = _rP.x; P[o + 1] = _rP.y; P[o + 2] = _rP.z; } continue; }
+      _rS.copy(_rN).multiplyScalar(side);
+      const dn = _rD.dot(_rS);   // > 0: the ribbon falls away from the cloth on this side; < 0 it lies on it
+      _rQ.copy(_rD).addScaledVector(_rS, -Math.min(0, dn) + 0.12).addScaledVector(_rY, 0.3).normalize();
+      for (let k = 0; k < RP_V / 2; k++) {
+        const t = k / (RP_V / 2 - 1), bx = _rP.x + _rS.x * off + _rQ.x * L * t, by = _rP.y + _rS.y * off + _rQ.y * L * t, bz = _rP.z + _rS.z * off + _rQ.z * L * t;
+        const ww = w * (1 - 0.35 * t);
+        P[o] = bx - _rY.x * ww; P[o + 1] = by - _rY.y * ww; P[o + 2] = bz - _rY.z * ww;
+        P[o + 3] = bx + _rY.x * ww; P[o + 4] = by + _rY.y * ww; P[o + 5] = bz + _rY.z * ww;
+        if (A) for (let q = 0; q < 2; q++) { A[o + q * 3] = _rS.x; A[o + q * 3 + 1] = _rS.y; A[o + q * 3 + 2] = _rS.z; }
+        o += 6;
+      }
+    }
+  }
+  g.attributes.position.needsUpdate = true; if (A) g.attributes.normal.needsUpdate = true;
+}
 export function footBundle(Bn, sail, root, gather, lowered, seed) {
+  reefPoints(sail, gather, !!(Bn && Bn.fine) && gather < 0.97);
   if (!Bn || gather < 0.015) return true;
   const rFull = sail.userData.bundleR || 0.14;
   _fM.identity(); for (let o = sail; o && o !== root; o = o.parent) { o.updateMatrix(); _fM.premultiply(o.matrix); }
@@ -1250,7 +1321,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
 
   // Telltales: three off the mainsail leech, three pairs on the jib luff (red to port, green to starboard).
   const mTellR = fading(new THREE.MeshBasicMaterial({ color: '#d8362a', side: THREE.DoubleSide })), mTellG = fading(new THREE.MeshBasicMaterial({ color: '#27a05a', side: THREE.DoubleSide }));
-  const tellMain = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], mTellR); boomPivot.add(tellMain);
+  const tellMain = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], mTellR); boomPivot.add(tellMain);
   const tellJibP = makeTelltales([[3, 2, 1], [6, 2, 1], [9, 2, 1]], mTellR), tellJibS = makeTelltales([[3, 2, -1], [6, 2, -1], [9, 2, -1]], mTellG);
   root.add(tellJibP, tellJibS);
 
@@ -1457,13 +1528,21 @@ function headPlan(G) {
   return out;
 }
 // Where a headsail's sheet comes to the deck on tier `tier`: the lead block, in boat space, on the side the sail is sheeted to
-// (x is the magnitude: mirror it for the other side). Same formula as the sheet line drawExtraRig draws (the clew with the sheet at
-// angle `phi`, its lead 0.9 m aft of the clew, at the deck edge). crew.js puts the hands of a player trimming the headsails there.
+// (x is the magnitude: mirror it for the other side): 0.9 m aft of the clew with the sheet at angle `phi`, at the deck edge. With
+// phi 0.5 it is where the lead car stands on its track (sheetLeads), the block the sheet drawExtraRig draws runs through. crew.js puts the hands of a player trimming the headsails there.
 const _lead = new Map();
+const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16 };
+const SONAR_X = -0.71, SONAR_Z = -1.92;   // the depth sounder on the starboard coaming of the keelboats: aft of the best winches' second pair, inboard of the ice chest
 export function headSheetLead(tier, k = 0, phi = 0.5) {
   const key = tier + ':' + k + ':' + phi; let r = _lead.get(key); if (r) return r;
   const G = RIG[tier]; if (!G || !G.heads.length) return null;
-  const hp = headPlan(G)[Math.min(k, G.heads.length - 1)], zl = hp.A.z - hp.R * Math.cos(phi) - 0.9;
+  const kk = Math.min(k, G.heads.length - 1), hp = headPlan(G)[kk];
+  // On the side deck, where it is still wide (85% of its widest), and an outer sail's lead aft of the one inside it.
+  const d = G.deck, wMax = Math.max(...d.W); let zMax = d.Z[0];
+  for (let i = 0; i < d.Z.length; i++) if (d.W[i] >= 0.85 * wMax) zMax = d.Z[i];
+  for (let i = 1; i < d.Z.length; i++) if (d.Z[i - 1] >= zMax && d.W[i] < 0.85 * wMax) { zMax = lerp(d.Z[i - 1], d.Z[i], (d.W[i - 1] - 0.85 * wMax) / (d.W[i - 1] - d.W[i])); break; }
+  let zl = Math.min(hp.A.z - hp.R * Math.cos(phi) - 0.9, zMax);
+  if (kk > 0) zl = Math.min(zl, headSheetLead(tier, kk - 1, phi).z - 0.6);
   r = { x: Math.max(0.5, widthAt(G, zl) - 0.2), y: deckAt(G, zl) + 0.12, z: zl }; _lead.set(key, r); return r;
 }
 // Radius of mast m (a RIG mast) at boat height y.
@@ -1678,8 +1757,30 @@ function buildBigFittings(B, G, glass, D) {
   }
 }
 // Small gear of the larger hulls (hidden beyond about 60 m).
+// The headsail sheet leads (tiers 1 up): each headsail's sheet runs from its clew through a lead car on a short track at the
+// deck edge (where headSheetLead puts it, the sail sheeted half out), then aft to a cleat. Low on the deck, so the hand who
+// trims there (crew.js) stands clear of it. Returns [{ x, y, z, cz }] for drawExtraRig (x mirrored for port).
+function sheetLeads(G) {
+  if (!G.heads || !G.heads.length) return [];
+  const tier = RIG.indexOf(G);
+  return headPlan(G).map((hp, k) => {
+    const L = headSheetLead(tier, k, 0.5), z = L.z, x = L.x, d = deckAt(G, z);
+    return { x, y: d + 0.075, z, d, cz: z - 0.62, cd: deckAt(G, z - 0.62) };
+  });
+}
+function buildSheetLeads(B, G) {
+  B.tag('blocks');
+  for (const L of sheetLeads(G)) for (const sx of [1, -1]) {
+    const x = sx * L.x;
+    B.box(0.035, 0.016, 0.62, C.metal, x, L.d + 0.008, L.z);                               // the track
+    B.box(0.05, 0.035, 0.09, C.metal, x, L.d + 0.03, L.z);                                 // the car
+    B.box(0.045, 0.06, 0.06, C.dark, x, L.y, L.z); B.geo(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 8), C.brass, B.at(x, L.y, L.z, 0, 0, Math.PI / 2));   // its block
+    B.box(0.03, 0.025, 0.12, C.dark, x, L.cd + 0.0125, L.cz);                              // the cleat aft of it
+  }
+}
 function buildBigDetails(B, G) {
   const dy = deckHeight, WHITE = '#f4f1ea', BLUE = '#2f5d8a', bow = G.bow;
+  buildSheetLeads(B, G);
   B.tag('fenders'); for (const sx of [1, -1]) for (const z of [-1.25, bow * 0.28, bow * 0.6]) {   // fenders
     const y = sheerAt(z) - 0.5, x = sx * (Math.max(halfBreadth(z, y), beamAt(z)) + 0.1);
     B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), WHITE, B.at(x, y, z));
@@ -1779,8 +1880,9 @@ function buildUpgradeParts(B, D, G, up, glass) {
       B.box(ww, 0.36, dz, '#f4f1ea', -xo, y + 0.18, zc); B.box(ww + 0.03, 0.06, dz + 0.03, '#2f5d8a', -xo, y + 0.39, zc); D.box(0.2, 0.03, 0.04, C.metal, -xo, y + 0.435, zc); }
   }
   if (up.sonar) { B.tag('sonar'); D.tag('sonar');   // a sounder on a bracket by the helm, its transducer under the counter
-    B.rod(V(-0.42, dy(-1.72) - 0.01, -1.72), V(-0.42, 1.12, -1.72), 0.018, 0.018, C.metal, 4); B.box(0.27, 0.19, 0.06, C.dark, -0.42, 1.2, -1.72, -0.35, 0, 0);
-    glass.push([-0.42, 1.2, -1.756, 9]);
+    // on the starboard coaming top, its face turned inboard: clear of the helmsman sitting up to windward on either tack
+    B.box(0.06, 0.19, 0.27, C.dark, SONAR_X, 0.84 + 0.095, SONAR_Z); B.box(0.07, 0.02, 0.12, C.metal, SONAR_X, 0.84 + 0.005, SONAR_Z);
+    glass.push([SONAR_X + 0.032, 0.84 + 0.105, SONAR_Z, 12]);
     let yb = keelAt(-2.4); while (halfBreadth(-2.4, yb) < 0.18 && yb < 0.5) yb += 0.01;
     B.geo(new THREE.CylinderGeometry(0.06, 0.04, 0.06, 8), C.dark, B.at(0.12, yb - 0.015, -2.4));
   }
@@ -2529,13 +2631,14 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('sonar') > 1) { B.tag('sonar'); D.tag('sonar');   // fish finder: a hooded screen; scanning sonar: two screens in a brass frame, and a scanning head under the forefoot
-    const n = lv('sonar') > 2 ? 2 : 1, x = -0.42, y = 1.2, z = -1.72, a = -0.35, uy = [Math.cos(a), Math.sin(a)], uz = [-Math.sin(a), Math.cos(a)];
-    const at = (ly, lz) => [y + ly * uy[0] + lz * uz[0], z + ly * uy[1] + lz * uz[1]];   // a place in the tilted screen's own frame
-    if (n > 1) { const [by, bz] = at(0.215, 0); B.box(0.27, 0.19, 0.06, C.dark, x, by, bz, a, 0, 0); glass.push([x, by, bz - 0.036, 9]);
-      for (const sx of [1, -1]) { const [fy, fz] = at(0.1075, -0.005); B.box(0.014, 0.425, 0.075, C.brass, x + sx * 0.142, fy, fz, a, 0, 0); } }
-    { const top = 0.215 * (n - 1), [hy, hz] = at(top + 0.105, -0.05), [cy, cz] = at(top + 0.02, -0.065);
-      B.box(0.32, 0.018, 0.17, C.dark, x, hy, hz, a, 0, 0);
-      for (const sx of [1, -1]) B.box(0.016, 0.17, 0.07, C.dark, x + sx * 0.152, cy, cz, a, 0, 0); }
+    // (round the screen on the starboard coaming, which faces inboard: up the screen is y, out of its face is +x)
+    const n = lv('sonar') > 2 ? 2 : 1, X = SONAR_X, Y = 0.84 + 0.095, Z = SONAR_Z;
+    const at = (ly, lz) => [Y + ly, X - lz];   // a place in the screen's own frame (lz < 0: in front of it)
+    if (n > 1) { const [by, bx] = at(0.19, 0); B.box(0.06, 0.19, 0.27, C.dark, bx, by, Z); glass.push([bx + 0.032, by, Z, 12]);
+      for (const sx of [1, -1]) { const [fy, fx] = at(0.095, -0.005); B.box(0.075, 0.38, 0.014, C.brass, fx, fy, Z + sx * 0.142); } }
+    { const top = 0.19 * (n - 1), [hy, hx] = at(top + 0.105, -0.03), [cy, cx] = at(top + 0.02, -0.04);   // a hood, shallow: the helmsman sits close inboard of it
+      B.box(0.12, 0.018, 0.32, C.dark, hx, hy, Z);
+      for (const sx of [1, -1]) B.box(0.06, 0.17, 0.016, C.dark, cx, cy, Z + sx * 0.152); }
     let yb = keelAt(-2.4); while (halfBreadth(-2.4, yb) < 0.18 && yb < 0.5) yb += 0.01;
     B.geo(new THREE.SphereGeometry(1, 8, 5), C.dark, B.at(0.12, yb - 0.02, -2.4, 0, 0, 0, 0.075, 0.045, 0.15));   // a faired housing round the transducer
     if (n > 1) { const zf = G.bow * 0.45; let yf = keelAt(zf); while (halfBreadth(zf, yf) < 0.27 && yf < 0.5) yf += 0.01;
@@ -2712,7 +2815,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   ROLLER.x = G.gaff ? 0.2 : 0.13; ROLLER.y = tier ? sheerAt(G.bow - 0.05) + 0.02 : 0.93; ROLLER.z = tier ? G.bow + 0.2 : 3.88;
   if (G.small) { ROLLER.x = 0.05; ROLLER.y = sheerAt(G.bow - 0.05) + 0.03; ROLLER.z = G.bow + 0.1; }
   model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL.skiff.sole) + FOOT_DOWN : 0.78;   // her feet on the sole
-  const glass = [], X = { tier, G, booms: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null };
+  model.capMax = G.small ? CAP_MAX_SMALL[G.small] : 0.38;   // how far up to windward the sailor slides (ocean.js), clear of the hull's sides
+  const glass = [], X = { tier, G, booms: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null, leads: G.small ? [] : sheetLeads(G) };
   let far = 0, near = 0;
   try {
     const HB_ = makeBatch(), DB = makeBatch(), RB = makeBatch();
@@ -2761,7 +2865,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const GB = makeBatch(); buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); gaff.castShadow = false; pivot.add(gaff); far += BB.triangles + GB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.luff / 6.6), Math.round(11 * m.s)); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
       sail.userData.deferNormals = true; sail.userData.bundleR = 0.042 * Math.sqrt(0.5 * m.luff * (m.boom + m.gaff)); far += SAIL_ROWS * SAIL_COLS * 2;
-      const tell = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], M.tellR); pivot.add(tell); near += 3 * 4;
+      const tell = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], M.tellR); pivot.add(tell); near += 3 * 4;
       const P = gaffPlan(G)[i];
       return { rake, pivot, sail, gaff, spars: null, tell, m, i, core: i === 0, pi: i - 1, a: 0, luff: 0, fill: 0, reefF: 0, phase: 1.1 * i, lines: P.lines, clear: null, stop: P.stop,
         blocks: [mastPt(m, P.cap - 0.14, -P.rH * 0.95), mastPt(m, m.hounds + 0.22, -P.rH * 0.95)] };
@@ -2781,7 +2885,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
         sail.userData.quad = lug.quad; sail.userData.bundleR = 0.07; far += SAIL_ROWS * SAIL_COLS * 2;
         core = { pivot, sail }; X.lug = lug;
       } else core = mkBoom(G.masts[0]);
-      tellMain = makeTelltales([[4, SAIL_COLS, 0], [7, SAIL_COLS, 0], [10, SAIL_COLS, 0]], M.tellR); core.pivot.add(tellMain);
+      tellMain = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], M.tellR); core.pivot.add(tellMain);
       for (let i = 1; i < G.masts.length; i++) { const b = mkBoom(G.masts[i]); X.booms.push({ ...b, m: G.masts[i], i, a: 0, luff: 0, fill: 0, reefF: 0, phase: 1.1 * i }); }
     }
     core.sail.userData.deferNormals = !!model.main.userData.deferNormals;
@@ -2862,6 +2966,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       else if (kind === 7) LB.box(g[5], g[6], 0.012, '#ffffff', x, y, z, g[4], 0, 0);        // a pane in a house front: lean, width, height
       else if (kind === 8) LB.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.008, 10), '#ffffff', LB.at(x, y, z, 0, g[4], g[5]));   // a hull porthole
       else if (kind === 10) LB.geo(new THREE.CylinderGeometry(0.048, 0.048, 0.15, 6), '#ffffff', LB.at(x, y, z));
+      else if (kind === 12) LB.box(0.012, 0.14, 0.22, '#ffffff', x, y, z);                  // a screen facing inboard (+x)
       else if (kind === 11) LB.geo(new THREE.SphereGeometry(0.036, 6, 5), '#ffffff', LB.at(x, y, z));
     }
     const gl = LB.mesh(model.lanternMat); gl.castShadow = gl.receiveShadow = false; gl.name = 'ship-glass'; add(gl); far += LB.triangles;
@@ -3009,7 +3114,12 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     h.fill += (clamp((jx * wxl + jz * wzl) / (Math.hypot(jx, jz) + 1e-6) * 6, -1, 1) - h.fill) * kf;
     const camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * (1 - 0.8 * luff) * hoist;
     shapeSail(h.mesh, xA, xB, xC, h.fill * camber * 1.15, luff, t, h.phase);
-    if (!far) { const s = xC.x >= 0 ? 1 : -1, zl = xC.z - 0.9, G = X.G; R.seg(xC.x, xC.y, xC.z, s * Math.max(0.5, widthAt(G, zl) - 0.2), deckAt(G, zl) + 0.12, zl, 0.011); }
+    if (!far) {   // the sheet: clew to the lead block on the leeward rail, then aft to its cleat
+      const s = xC.x >= 0 ? 1 : -1, Lk = X.leads[k];
+      if (!Lk) { const zl = xC.z - 0.9; R.seg(xC.x, xC.y, xC.z, s * Math.max(0.5, widthAt(X.G, zl) - 0.2), deckAt(X.G, zl) + 0.12, zl, 0.011); continue; }
+      R.seg(xC.x, xC.y, xC.z, s * Lk.x, Lk.y + 0.01, Lk.z, 0.011);
+      R.seg(s * Lk.x, Lk.y - 0.015, Lk.z - 0.02, s * Lk.x, Lk.cd + 0.03, Lk.cz + 0.04, 0.009);
+    }
   }
   if (!far) R.end();
 }

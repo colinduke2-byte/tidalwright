@@ -1631,6 +1631,9 @@ function createSeaway(ocean) {
 const CLEAR = { gap: 0.06, maxMargin: 0.15, open: Math.PI / 2 - 0.12, bin: 0.04, soft: 0.18, boomR: 0.06, row: 0.35 };
 export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {}) {
   const rig = lines.filter((l) => l[4] !== 'mast').map(([a, b, r0, r1]) => ({ a, b, r: Math.max(r0, r1) }));
+  // The mast itself: the cloth aft of the luff keeps at least this far off its axis (a short row near the head would
+  // otherwise have its first points inside it).
+  const ml = lines.find((l) => l[4] === 'mast'), mastR = ml ? (y) => lerp(ml[2], ml[3], clamp((y - ml[0].y) / (ml[1].y - ml[0].y || 1), 0, 1)) + 0.012 : null;
   let y0 = Infinity, y1 = -Infinity;
   for (const l of rig) { y0 = Math.min(y0, l.a.y, l.b.y); y1 = Math.max(y1, l.a.y, l.b.y); }
   const nb = Math.max(1, Math.ceil((y1 - y0) / CLEAR.bin)), lim = [new Float32Array(nb + 1), new Float32Array(nb + 1)];   // [−x side, +x side]
@@ -1679,8 +1682,9 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
         const x0 = P[o], y0_ = P[o + 1], z0 = P[o + 2];
         const xa = x0 * cyw + z0 * syw, za = -x0 * syw + z0 * cyw;
         let X = xa, Y = y0_ * ct - za * stt, Z = y0_ * stt + za * ct;   // relative to the gooseneck
-        const yb = Y + py, rho = Math.hypot(X, Z);
+        const yb = Y + py; let rho = Math.hypot(X, Z);
         if (rho > 1e-4) {
+          if (j > 0 && mastR) rho = Math.max(rho, mastR(yb));
           let ang = Math.atan2(-X, -Z);
           // the tightest stop within half a row above and below: an edge of cloth between two rows cannot cut across
           // a wire that ends between them (a lower shroud at its tang, where a deep reef puts the head)
@@ -2166,7 +2170,7 @@ export function createBoat(scene, ocean, world) {
       // Cloth that is down (ship.js makeBundles): a reef tied along the boom, or the sail lowered and flaked on it. The sail
       // itself is drawn while some of it is up. (On a gaff rig drawExtraRig draws every sail and this main is a stand-in.)
       const Bn = model.bundles, standIn = model.main.parent === model.hidden;
-      if (Bn) Bn.begin(!st.far);
+      if (Bn) Bn.begin(!st.far, st.fine);
       if (!standIn) model.main.visible = footBundle(Bn, model.main, model.root, 1 - hoist * (1 - st.reefF), hoist < 0.5, 0.4);
       const flutter = Math.max(st.luff, (1 - st.quality) * 0.45);
       model.tellMain.visible = hoist > 0.6 && st.fine;
@@ -2213,7 +2217,7 @@ export function createBoat(scene, ocean, world) {
       model.ensign.rotation.y = Math.atan2(wxl, wzl) + 0.14 * Math.sin(t * 5.3 + 1) * gust;
       shapeStreamer(model.ensign, t + 1.3, clamp(aws / 7, 0.1, 1));
       model.tiller.rotation.y += (-rudder * 0.45 - model.tiller.rotation.y) * Math.min(1, dt * 8);
-      st.capX += (windward * 0.38 * clamp(Math.abs(st.heel) * 4, 0.25, 1) - st.capX) * Math.min(1, dt * 2);   // sits to windward
+      st.capX += (windward * (model.capMax ?? 0.38) * clamp(Math.abs(st.heel) * 4, 0.25, 1) - st.capX) * Math.min(1, dt * 2);   // sits to windward
       model.captain.position.x = st.capX; model.captain.rotation.z = -st.roll * 0.7;
       // Side lights and portholes follow the stern lantern, which sky.js lights at dusk.
       const lampL = clamp((model.lanternMat.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1);
