@@ -3103,7 +3103,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       M.plate.map = tex; M.plate.emissiveMap = tex; M.plate.needsUpdate = true; model.plateTex = tex;
       const k = G.small ? (X.lug ? 0.32 : 0.56) : tier ? 1 + 0.22 * (G.like ?? tier) : 1, plate = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * k, 0.22 * k), M.plate);
       if (G.small) plate.position.set(X.lug ? -0.27 : -0.4, X.lug ? 0.31 : 0.25, STERN_Z - 0.006);   // to starboard of the rudder
-      else plate.position.set(tier ? 0 : -0.16, tier ? sheerAt(STERN_Z) - 0.36 - 0.05 * tier : 0.47, STERN_Z - 0.006);
+      else plate.position.set(tier ? 0 : -0.16, tier ? sheerAt(STERN_Z) - 0.36 - 0.05 * (G.like ?? tier) : 0.47, STERN_Z - 0.006);
       plate.rotation.y = Math.PI; add(plate); far += 2;
     }
     Object.assign(model, { hull, detail, rig, boomPivot: core.pivot, main: core.sail, jib, ropes, tellMain, tellJibP, tellJibS, extra: X, geom: G });
