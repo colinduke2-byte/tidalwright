@@ -58,7 +58,7 @@ await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('tidewright.s
 await load(); const okBad = await resume(); const bad = await rig();
 check(okBad && bad.anchor === 'up' && bad.reef === 0, 'bad anchor/reef values are ignored');
 // New game after a save at anchor: anchor up, full sail.
-await p.evaluate(() => { __tw.boat.speed = 0; __tw.boat.reef = 3; __tw.boat.setAnchor(true); __tw.advance(3); __tw.state.newGame(); __tw.menu.onNewGame(); });
+await p.evaluate(() => { __tw.boat.speed = 0; __tw.boat.reef = 3; __tw.boat.setAnchor(true); __tw.advance(3); __tw.state.newGame(); __tw.menu.onNewGame(); document.querySelector('.twk [data-act="done"]')?.click(); });   // Set sail: the sailor maker (char-ui.js) opens on a new game
 const ng = await rig(); check(ng.anchor === 'up' && ng.reef === 0, 'a new game starts with the anchor up and full sail');
 
 // 4. Bushes: walk straight through one; the leaves part; she is slowed a little, not stopped.

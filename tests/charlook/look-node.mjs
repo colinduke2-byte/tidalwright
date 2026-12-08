@@ -165,6 +165,13 @@ function fakeState(g = {}) {
   rig.restyle(LK.lookOpts({ ...d, build: 'slight', dive: 'woolcostume' }));
   ok(rig.build === 'slight' && rig.geometries.length === 4, 'the costume comes as a near and a far mesh');
   rig.setSuit(true); ok(rig.suit === true, 'setSuit puts it on'); rig.setSuit(false); ok(rig.suit === false, 'and takes it off');
+  // the maker's picture of the costume (suit.bare): no dive knife and no creel strap over it; the suit worn in the game keeps them
+  { const o = LK.lookOpts({ ...d, build: 'slight', dive: 'woolcostume' }), tri = (op) => CH.buildCharacter(op).geometries.slice(2).map((g) => g.attributes.position.count / 3), game = tri(o), bare = tri({ ...o, suit: { ...o.suit, bare: true } });
+    ok(bare[0] < game[0] && bare[1] < game[1], 'the costume picture has no knife and no strap', `near ${game[0]} to ${bare[0]}, far ${game[1]} to ${bare[1]}`);
+    ok(tri(o)[0] === game[0], 'the suit in the game still has them (same triangles on a second build)'); }
+  // a restyle while diving does not show the hat, even for one frame; on the surface it does
+  { const r2 = CH.buildCharacter(LK.lookOpts({ ...d, hat: 'strawhat' })); r2.inDive = true; r2.restyle(LK.lookOpts({ ...d, hat: 'strawhat', top: d.top })); ok(r2.hasHat && r2.hat.visible === false, 'restyle while diving: the hat stays off');
+    r2.inDive = false; r2.restyle(LK.lookOpts({ ...d, hat: 'strawhat' })); ok(r2.hat.visible === true, 'restyle on the surface: the hat is on'); }
 }
 
 // ─────────────── char-ui.js with stand-ins: given and found clothes, the beach hook, the save ───────────────

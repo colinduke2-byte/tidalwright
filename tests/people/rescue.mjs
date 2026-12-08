@@ -8,7 +8,7 @@ const rows = await h.ev(async () => {
   const tw = window.__tw, out = [], ok = (name, cond, info = '') => out.push([cond ? 'PASS' : 'FAIL', name, String(info)]);
   const btn = (txt) => [...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim().startsWith(txt));
   try {
-  btn('New game')?.click(); tw.advance(0.5);
+  btn('New game')?.click(); document.querySelector('.twk [data-act="done"]')?.click(); tw.advance(0.5);   // a new game opens the sailor maker (char-ui.js), which pauses play until Set sail
   for (let i = 0; i < 100 && !tw.people; i++) await new Promise((r) => setTimeout(r, 100));
   ok('people module loaded', !!tw.people);
   const P = tw.people, R = P.rescues, S = tw.state, B = tw.boat, pl = tw.player;

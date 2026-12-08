@@ -364,6 +364,7 @@ export function buildCharacter(opts = {}) {
   // top bone above y0, bottom bone below, blended over +-band
   const hinge = (top, bot, y0, band) => { const a = top.userData.i, b = bot.userData.i; return (x, y, z, o) => { o[0] = a; o[1] = b; o[2] = sstep((y0 + band - y) / (2 * band)); }; };
 
+  let suitBare = false;   // set while the bathing costume is made for the maker's picture (opts.suit.bare): no knife and no creel strap over it
   const makeGeo = (lo) => {
   const g = new Geo(); g.lo = lo;
   { const B = BUILDS[build]; if (B.torso !== 1 || B.limb !== 1) {
@@ -381,7 +382,8 @@ export function buildCharacter(opts = {}) {
   g.loft([[0.99, 0.156, 0.114, 0.004], [0.998, 0.164, 0.121, 0.004], [1.036, 0.164, 0.121, 0.004], [1.044, 0.154, 0.112, 0.004]], N, [C.belt, C.belt, C.beltLight], { e: 0.88, capB: false, capT: false });
   if (tucked) g.box(0.052, 0.04, 0.016, C.buckle, 0, 1.017, 0.125);
   g.det(() => { if (!tucked) return; g.box(0.03, 0.02, 0.018, C.belt, 0, 1.017, 0.126); g.box(0.03, 0.03, 0.012, C.belt, 0.05, 1.017, 0.122, 0, 0.2, 0); });   // the buckle's window, the belt's tail in its keeper
-  // a dive knife in its sheath on the right hip, hung from the belt
+  // a dive knife in its sheath on the right hip, hung from the belt (not in the maker's picture of the bathing costume: suit.bare)
+  if (!suitBare) {
   g.box(0.03, 0.15, 0.046, C.strap, -0.172, 0.925, 0.012, 0.12, 0, 0.06);
   g.box(0.026, 0.07, 0.03, C.accent, -0.167, 1.03, 0.026, 0.12, 0, 0.06);
   g.det(() => {
@@ -389,6 +391,7 @@ export function buildCharacter(opts = {}) {
     g.box(0.036, 0.016, 0.05, C.bagLight, -0.17, 0.985, 0.019, 0.12, 0, 0.06);         // the sheath's keeper strap
     for (const bx of [-0.09, 0.09]) g.box(0.02, 0.058, 0.012, C.shortsShade, bx, 1.017, 0.119 - Math.abs(bx) * 0.08);   // belt loops
   });
+  }
   // a coil of line on the back of the belt, right side
   g.at(TRS(-0.088, 0.945, -0.118, 0.1, 0.42, 0.1));
   g.add(new THREE.TorusGeometry(0.05, 0.0135, lo ? 4 : 5, lo ? 7 : 11), null, C.rope);
@@ -528,9 +531,11 @@ export function buildCharacter(opts = {}) {
   }
   // the creel's strap: over the right shoulder, across the chest and back, down to the left hip
   g.part(hinge(chest, pelvis, 1.06, 0.075), 50);
-  g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
-  { const jw = top === 'jacket' ? 0.016 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false }); }
-  g.det(() => { g.box(0.03, 0.052, 0.014, C.buckle, 0.05, 0, 0.147); g.box(0.016, 0.03, 0.016, C.strap, 0.05, 0, 0.149); });   // its buckle on the chest
+  if (!suitBare) {
+    g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
+    { const jw = top === 'jacket' ? 0.016 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false }); }
+    g.det(() => { g.box(0.03, 0.052, 0.014, C.buckle, 0.05, 0, 0.147); g.box(0.016, 0.03, 0.016, C.strap, 0.05, 0, 0.149); });   // its buckle on the chest
+  }
   g.at(null);
 
   // ---- neck ----
@@ -853,7 +858,9 @@ export function buildCharacter(opts = {}) {
     if (!o || !o.suit) return null;
     const keep = { C, F, hairStyle, hasHat, hatKind, build };
     ({ C, F, hairStyle, hasHat, hatKind, build } = lookOf({ ...o, ...o.suit, palette: { ...(typeof o.palette === 'object' ? o.palette : PALETTES[o.palette] ?? {}), ...(o.suit.palette ?? {}) } }));
+    suitBare = !!o.suit.bare;
     const pair = [makeGeo(false), makeGeo(true)];
+    suitBare = false;
     ({ C, F, hairStyle, hasHat, hatKind, build } = keep);
     return pair;
   };
@@ -1013,8 +1020,8 @@ export function buildCharacter(opts = {}) {
     mesh.geometry = pickGeo();
     for (const gm of old) gm.dispose();
     const w = wetState.w; wetState.sets = null; wetState.w = -1; setWet(w);
-    hat.visible = hasHat;
     Object.assign(rig, lookFields());
+    hat.visible = hasHat && (!rig.inDive || hatKind === 'bandana') && !rig.hatOff;   // the animator's rule (below), so a restyle while diving does not show a hat for one frame
     return rig;
   }
   const lookFields = () => ({ outfit: { top: C.top, sleeve: C.sleeve, tuck: C.tuck, legs: C.legs, feet: C.feet, scarf: C.scarf, face: F }, hairStyle, hasHat, hatKind, palette: C, build,
@@ -1579,6 +1586,7 @@ export function createAnimator(rig) {
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
     const gearOn = water || (S.transit && (S.transit.kind === 'climb' && S.transit.u < 0.75));
     if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; if (rig.setSuit) rig.setSuit(!!gearOn); }   // the bathing costume, if the look has one
+    rig.inDive = mode === 'dive';
     const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)
     if (rig.hat.visible !== hatOn) rig.hat.visible = hatOn;
 

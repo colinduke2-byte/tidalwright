@@ -1,7 +1,7 @@
 const tw = window.__tw, out = [];
 const btn = (txt) => [...document.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.trim().startsWith(txt));
 const S = () => tw.state;
-btn('New game')?.click(); tw.advance(0.5);
+btn('New game')?.click(); document.querySelector('.twk [data-act="done"]')?.click(); tw.advance(0.5);   // Set sail: the sailor maker (char-ui.js) pauses play on a new game
 out.push(['after new game paused', S().paused, S().g.money]);
 // catch three fish into the bag
 for (const [id, name, L, W] of [['snapper','Red snapper',0.6,2.8],['sardine','Sardine',0.2,0.1],['tuna','Bluefin tuna',2.1,120]]) out.push(['catch', id, tw.log.add({ speciesId: id, name, length: L, weight: W, method: 'rod' })]);

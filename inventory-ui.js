@@ -105,12 +105,13 @@ export function createInventoryUI({ state, player, boat, log }) {
   function select(tool) { if (player.tool !== tool) { player.tool = tool; } paintBar(); }
   let barKey = '';
   function paintBar() {
-    const k = SLOTS.map((s) => `${s.tool === player.tool}${state.upgradeLevel(s.up)}`).join('|');
+    const fly = globalThis.__tw && globalThis.__tw.fly, flyUp = !!(fly && fly.on);   // fly.js: while the fly rod is up the rod slot shows it, not the bamboo rod
+    const k = SLOTS.map((s) => `${s.tool === player.tool}${state.upgradeLevel(s.up)}${s.tool === 'rod' && flyUp}`).join('|');
     if (k === barKey) return; barKey = k;
     for (const s of SLOTS) {
-      const on = s.tool === player.tool;
+      const on = s.tool === player.tool, ff = flyUp && s.tool === 'rod';
       s.btn.classList.toggle('on', on); s.btn.setAttribute('aria-pressed', on);
-      s.btn.innerHTML = `<kbd>${s.key}</kbd><b>${s.label}</b><small>${esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)])}</small>`;
+      s.btn.innerHTML = `<kbd>${s.key}</kbd><b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)])}</small>`;
     }
   }
 
