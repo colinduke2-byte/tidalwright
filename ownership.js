@@ -537,7 +537,9 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
       const V = [];
       for (let k = s; k < e; k++) { _v.fromBufferAttribute(P, k).applyMatrix4(rel); V.push(_v.x, _v.y, _v.z); lo = Math.min(lo, _v.y); hi = Math.max(hi, _v.y); }
       const yd = deckY(G, mm.z), y0 = Math.max(lo, yd);
-      const centre = (y) => { let sx = 0, sz = 0, rr = 0, c = 0; for (let k = 0; k < V.length; k += 3) if (Math.abs(V[k + 1] - y) < 0.12) { sx += V[k]; sz += V[k + 2]; c++; } if (!c) return null; const cx = sx / c, cz = sz / c; for (let k = 0; k < V.length; k += 3) if (Math.abs(V[k + 1] - y) < 0.12) rr = Math.max(rr, Math.hypot(V[k] - cx, V[k + 2] - cz)); return { x: cx, z: cz, r: rr }; };
+      const ring = (y, w) => { let sx = 0, sz = 0, rr = 0, c = 0; for (let k = 0; k < V.length; k += 3) if (Math.abs(V[k + 1] - y) < w) { sx += V[k]; sz += V[k + 2]; c++; } if (!c) return null; const cx = sx / c, cz = sz / c; for (let k = 0; k < V.length; k += 3) if (Math.abs(V[k + 1] - y) < w) rr = Math.max(rr, Math.hypot(V[k] - cx, V[k + 2] - cz)); return { x: cx, z: cz, r: rr }; };
+      // (a tall tapered mast has few rings: with none within 12 cm, lerp between the rings just below and above, so the line still starts on the raked mast)
+      const centre = (y) => { const r0 = ring(y, 0.12); if (r0) return r0; let yl = -1e9, yh = 1e9; for (let k = 1; k < V.length; k += 3) { if (V[k] <= y && V[k] > yl) yl = V[k]; if (V[k] >= y && V[k] < yh) yh = V[k]; } const a = yl > -1e8 && ring(yl, 0.02), b = yh < 1e8 && ring(yh, 0.02); if (!a || !b) return a || b || null; const u = (y - yl) / (yh - yl || 1); return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, r: a.r + (b.r - a.r) * u }; };
       out.push({ at(k, sx, sz) { const y = y0 + (hi - y0) * k, c = centre(y) || { x: 0, z: mm.z, r: 0.08 }, d = Math.hypot(sx * 0.6, sz) || 1; return new THREE.Vector3(c.x + (sx * 0.6 / d) * (c.r + 0.004), y, c.z + (sz / d) * (c.r + 0.004)); } });
     });
     return out;

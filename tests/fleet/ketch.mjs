@@ -19,7 +19,7 @@ const { ROW_TIERS } = await import('../../rowing.js');
 const { BOATS } = await import('../../mangroves.js');
 const { LIVE_SLOTS } = await import('../../galley.js');
 const { SURVIVAL, litresFor } = await import('../../modes.js');
-const { skipperQuote, TRAVEL, routeKey, PLACES } = await import('../../travel.js');
+const { skipperQuote, skipperRateText, TRAVEL, routeKey, PLACES } = await import('../../travel.js');
 const CAB = await import('../../cabins.js');
 const DL = await import('../../boatlooks.js');
 
@@ -94,6 +94,7 @@ check(storesOf(T) === KETCH.stores && storesOf(TIERS[CLASSIC]) === null, 'her st
 { const [a, b] = [PLACES[0], PLACES[1]], routes = { [routeKey(a.id, b.id)]: { km: 6, sec: 1800, n: 2 } }, storm = () => TRAVEL.skipper.storm + 0.1;
   const plain = skipperQuote({ routes, from: a.id, to: b.id, money: 1e6, weatherAt: (x, z, t) => (t > 0 ? storm() : 0), now: 0 });
   const hers = skipperQuote({ routes, from: a.id, to: b.id, money: 1e6, weatherAt: (x, z, t) => (t > 0 ? storm() : 0), now: 0, stores: storesOf(T) });
+  check(/20 coins a kilometre\./.test(skipperRateText(null)) && /15 coins a kilometre, instead of the usual 20/.test(skipperRateText(storesOf(T))), `the skipper text names her own rate: "${skipperRateText(storesOf(T))}"`);
   check(plain.ok && hers.ok && hers.fee === Math.round(plain.fee * 0.75), `a hired skipper costs a quarter less on her (${hers.fee} coins against ${plain.fee})`);
   check(hers.delay > 0 && Math.abs(hers.delay - plain.delay / 2) < 1e-6, `bad weather on the way holds her up half as long (${Math.round(hers.delay)} s against ${Math.round(plain.delay)} s)`); }
 check(KETCH.stores.sleepStorm > TRAVEL.sleep.storm, `asleep aboard, a blow wakes you only above ${KETCH.stores.sleepStorm} (the other boats ${TRAVEL.sleep.storm})`);

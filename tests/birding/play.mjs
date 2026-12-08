@@ -66,6 +66,19 @@ ok('line of sight: a gull wholly behind a wall shows nothing', los.hidden.ids.jo
 ok('line of sight: a gull half behind a post is still named', los.half.ids.includes('Laughing gull') && los.half.share >= 0.3 && los.half.share < 0.9, JSON.stringify(los.half));
 ok('line of sight: in clear view it is named', los.clear.ids.includes('Laughing gull') && los.clear.share > 0.9, JSON.stringify(los.clear));
 ok('line of sight: a few looks a second at most', [los.hidden, los.half, los.clear].every((x) => x.probes <= 5), JSON.stringify([los.hidden.probes, los.half.probes, los.clear.probes, 'worst ms', los.hidden.worstMs, los.half.worstMs, los.clear.worstMs]));
+// counting needs line of sight too: a count survey's gull behind a wall is not counted, in clear view it is
+const cnt = await ev(async ([dist]) => {
+  const tw = window.__tw, B = tw.birding, THREE = await import('three'), BM = await import('./birding.js'), g = window.__bdGull, c = tw.camera, scene = tw.birds.group.parent;
+  const eye = new THREE.Vector3(g.x + 8, g.y + 5, g.z - dist), at = new THREE.Vector3(g.x, g.y + 0.2 * g.s, g.z), dir = at.clone().sub(eye).normalize();
+  const Q = { id: 'sv-testcount', kind: 'count', bird: 'laughing', isle: null, pose: null, stars: 3, pay: 0, text: 'Count the laughing gulls.', rare: false };
+  BM.SURVEYS.push(Q); const open0 = B.data().sv.open.slice(); B.data().sv.open = [Q.id];
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), new THREE.MeshLambertMaterial({ color: 0x806040 })); scene.add(wall);
+  wall.position.copy(at).addScaledVector(dir, -5); wall.lookAt(eye); wall.updateMatrixWorld();
+  const run = (n) => { for (let k = 0; k < n; k++) { window.__bdT += 0.1; c.position.copy(eye); c.lookAt(at); c.updateMatrixWorld(); B.update(0.1, window.__bdT); } return B.counted; };
+  const behind = run(30); scene.remove(wall); wall.geometry.dispose(); const clear = run(30);
+  B.data().sv.open = open0; BM.SURVEYS.pop(); return { behind, clear };
+}, [45]);
+ok('counting: a gull wholly behind a wall is not counted, in clear view it is', cnt.behind === 0 && cnt.clear >= 1, JSON.stringify(cnt));
 const far = await aim(900, 6);
 ok('glasses: a bird too far off cannot be told', !far.target || /Too far|^$/.test(far.id) || far.target.dist > 400, JSON.stringify({ id: far.id, t: far.target }));
 
