@@ -153,3 +153,11 @@ under this script's control. A browser step that times out is reported as `brows
 Estimated `--quick` time on a loaded machine is about an hour, the full run several hours.
 
 Some test files were being changed by other agents during these runs; failures are reported as found.
+
+## Travel and outposts tests (`tests/travel/`)
+
+| Test | What it checks |
+|---|---|
+| `node tests/travel/rules.mjs` | Node: route recording (landing to landing, a jump or a drift is no route, best time kept), skipper and fast-travel prices and rules, the hands' share, the crew roster shared with agent people, outpost build steps and materials, and state.g.travel / state.g.outposts through a real save and load; `ALL PASS` |
+| `node tests/travel/autopilot.mjs` | Node: the real boat (ocean.js) steered by travel.js's `vaneRudder` (the wind vane's tiller) and `handHelm` (a hired helmsman): holds the wind angle, follows a shift, the course keeper holds a compass course, the vane hangs slack in no wind, a helmsman stops her short of a shoal; `ALL PASS` |
+| `node --import ./tests/zone/on-index.mjs tests/travel/outpost-fast.mjs [shotDir]` | Browser: builds an outpost (jetty, hut, beacon) through the travel panel, sleeps aboard only at anchor, fast-travels from home to the outpost, a skipper takes you home on a sailed route, hires a hand; `ALL PASS` and no console errors |

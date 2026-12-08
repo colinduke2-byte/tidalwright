@@ -703,8 +703,11 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     else if (a === 'sell') r = outposts.sell(siteId, d.where);
     else if (a === 'store') { const items = [...state.g.bag, ...(outposts.holdHere(siteId) ? state.g.hold : [])].filter((f) => !f.loot); r = outposts.store(siteId, items); }
     else if (a === 'unstore') { const st = (outposts.save.sites[siteId] || {}).store || []; r = outposts.unstore(siteId, st.map((f) => f.id)); }
-    else if (a === 'skipper') { r = skipperTo(d.to); if (r.ok) { close(); return; } }
-    else if (a === 'fast') { r = fastTo(d.to); if (r.ok) { close(); return; } }
+    else if (a === 'skipper' || a === 'fast') {   // close first: the voyage card keeps its own pause and must not inherit the panel's
+      const keep = { tab, siteId }; close(); r = a === 'skipper' ? skipperTo(d.to) : fastTo(d.to);
+      if (r.ok) return;
+      open(keep.tab, keep.siteId);
+    }
     else if (a === 'hire') r = hire(d.type);
     else if (a === 'letgo') r = letGo(d.type);
     else if (a === 'job') { r = roster.assign(d.id, d.job || null, handCap(tier(), tiers)); state.save(); }
