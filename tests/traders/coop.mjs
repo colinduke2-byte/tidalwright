@@ -30,7 +30,9 @@ await adv(5);
 let a = await ships(A), b = await ships(B);
 const gap = () => Math.max(...a.map((s, i) => Math.hypot(s.x - b[i].x, s.z - b[i].z)));
 ok('the guest draws every ship where the host has her (within 6 m, with 80 ms of lag)', gap() < 6, `${gap().toFixed(2)} m`);
-ok('heading, speed and next port agree', a.every((s, i) => Math.abs(Math.atan2(Math.sin(s.h - b[i].h), Math.cos(s.h - b[i].h))) < 0.1 && Math.abs(s.v - b[i].v) < 0.3 && s.bound === b[i].bound));
+const dh = Math.max(...a.map((s, i) => Math.abs(Math.atan2(Math.sin(s.h - b[i].h), Math.cos(s.h - b[i].h))))), dv = Math.max(...a.map((s, i) => Math.abs(s.v - b[i].v)));
+// a ship still turning onto her course leads the guest's copy by the 4 Hz publish plus the smoothing, about half a second of turn
+ok('heading (within 0.25 rad while turning), speed and next port agree', dh < 0.25 && dv < 0.3 && a.every((s, i) => s.bound === b[i].bound), `heading ${dh.toFixed(3)} rad, speed ${dv.toFixed(2)} m/s, ports ${a.filter((s, i) => s.bound !== b[i].bound).length} differ`);
 const size = await A.evaluate(() => JSON.stringify(__tw.net.hostPresence?.()?.w?.tr ?? __tw.coophome.hostW?.('tr') ?? []).length);
 const pub = await B.evaluate(() => JSON.stringify(__tw.coophome.hostW('tr') || []).length);
 ok('the fleet is one block of under 300 bytes in the host\'s presence', pub > 40 && pub < 300, `${pub} bytes`);
