@@ -2,6 +2,7 @@
 // palms, lanterns on the dock (lit at night), and fish split and hung on the drying rack. world.js calls these from its
 // buildProps and update; everything solid goes into the props Builder, so only the flame and the lantern glass are meshes.
 import * as THREE from 'three';
+import { Builder } from '../shore.js';
 
 const C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const mat = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
@@ -99,3 +100,15 @@ export function campExtras(b, groundAt, palms, near, dock, rng, avoid = []) {
   const glass = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })); glass.name = 'dock-lantern-glass';
   return { glass, boxes, hammock, lanterns: glassPos.length };
 }
+
+/** A fire for any beach (activities.js, campfire nights): a ring of stones, four crossed logs, a bed of ash and glowing embers, as one
+ *  vertex-coloured geometry (the flame is flameMesh(), added by the caller). About 330 triangles, centred on the fire, base at y = 0. */
+export function beachFireGeometry() {
+  const b = new Builder(41), stone = [C('#8d8f8c'), C('#a39f96'), C('#7b7e80')], log = [C('#5b4330'), C('#6d5238')];
+  b.add(new THREE.CylinderGeometry(0.62, 0.7, 0.03, 10), mat(0, 0.015, 0), C('#4a4642'));                                              // the ash bed
+  b.add(new THREE.CylinderGeometry(0.34, 0.4, 0.04, 8), mat(0, 0.04, 0), C('#c2501f'));                                                 // the embers
+  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.2, r = 0.82 + (i % 2) * 0.05; b.add(new THREE.DodecahedronGeometry(0.2, 0), mat(Math.cos(a) * r, 0.1, Math.sin(a) * r, i, i * 1.7, 0, 1.1, 0.8, 0.9), stone[i % 3], { jitter: 0.12 }); }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI + 0.4; b.add(CYL_GEO, mat(0, 0.1 + (i % 2) * 0.1, 0, Math.PI / 2 - 0.15, a, 0, 0.09, 0.95, 0.09), log[i % 2], { jitter: 0.1 }); }
+  return b.geometry();
+}
+const CYL_GEO = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0, 0);

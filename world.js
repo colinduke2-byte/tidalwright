@@ -640,7 +640,7 @@ export function createWorld(scene, opts = {}) {
     },
     island: { x: 0, z: 0, radius: 55, peak: 10, cove: { x: 0, z: -25 } }, dock: { x: dock.x, zroot: dock.zroot, zend: dock.zend, y: 1.15 },
     reef: { x: REEF.x, z: REEF.z, rx: REEF.rx, rz: REEF.rz }, wreck: { x: wreck.x, z: wreck.z, y: wreck.h, heading: wreck.heading },
-    hut: { x: hut.x, z: hut.z }, fire: { x: fire.x, z: fire.z }, hammock: spots.camp.hammock, channelCx,
+    hut: { x: hut.x, z: hut.z }, fire: { x: fire.x, z: fire.z }, hammock: spots.camp.hammock, channelCx, palms: spots.palms,   // palms: [[x, z]] of Driftwood Key's palms (activities.js shakes them)
     // Walking-character data. obstacles: circles {x,z,r} (palm trunks, boulders, campfire, dock bollards, barrel, rack posts).
     // boxes: oriented rectangles {x,z,hw,hd,rot} (hut body + porch, crates, rowboat); rot is the rotation about +Y in three.js
     // convention, so local x = (cos rot, -sin rot) and local z = (sin rot, cos rot) in world (x,z). hw is the half extent along local x.

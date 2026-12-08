@@ -5,6 +5,7 @@
 // `entries` keeps every catch landed this session (including ones later released or sold).
 // The inventory panel lives in inventory-ui.js.
 import SPECIES_DATA from './species/index.js';
+import { FIND_PRICES } from './activities.js';   // world: beach finds, coconuts (prices live in the table at the top of activities.js)
 
 const CSS = `
 .tw-toast { position: fixed; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -12px);
@@ -212,6 +213,7 @@ export const LOOT_PRICES = {
   'loot-depthgauge': { base: 160, perKg: 0 },
   'loot-chrono': { base: 300, perKg: 0 },
   'loot-binoculars': { base: 120, perKg: 0 },
+  ...FIND_PRICES,   // activities.js: beachcombing finds and coconuts
 };
 
 // Prices from the species data (species/README.md: price { base, perKg }, or a number = perKg). A `like` variant without

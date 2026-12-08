@@ -52,7 +52,6 @@ export const TUNE = {
   findReach: 1.7,          // m to pick one up
   findNear: 220,           // m: finds are placed for an island once you are this close to its coast
   rareStorm: 2.2,          // a big storm makes rare finds this much likelier
-  pocketStack: 10,         // commons of one kind in one pocket stack
   pocketMax: 40,           // commons in the pocket in all
   // 3. debris
   debrisCell: 420, debrisChance: 0.34, debrisMinDepth: 25, debrisMinCoast: 300, debrisSee: 160, debrisKinds: { small: 0.6, mahi: 0.28, turtle: 0.12 },
@@ -67,10 +66,13 @@ export const TUNE = {
   // 6. trees
   palmReach: 2.4, palmRefresh: 3, palmCoconuts: [1, 3], palmGreen: 0.25,
   // 7. campfire
-  fireWood: 2, fireHours: 6, fireReach: 3.6, fireWind: 0.5, fireRain: 0.55, sleepStorm: 0.55,
+  fireWood: 2, fireHours: 6, fireReach: 3.6, fireRain: 0.5, sleepStorm: 0.55, fireSite: 12,
   // coins
   coconut: 3, greenCoconut: 2,
 };
+
+// Prices of everything found (catch.js adds these to LOOT_PRICES, so the market's Sell tab and price list know them)
+export const FIND_PRICES = {};
 
 // ---------------------------------------------------------------------------------------------
 // The save: state.g.activities
@@ -152,6 +154,231 @@ export function potReady(pot, g) { return absTime(g) - pot.setAbs >= TUNE.potSoa
 export const potDays = (pot, g) => (absTime(g) - pot.setAbs) / DAY_SECONDS;
 
 // ---------------------------------------------------------------------------------------------
+// 2. Beachcombing
+// ---------------------------------------------------------------------------------------------
+// After every storm each island's beaches get fresh finds on the wrack line (the high-water line of weed and driftwood). The
+// storm is read from weather.at(island).sigma: above TUNE.stormOn it is a storm, and when it falls below TUNE.stormOff the
+// beach is renewed (generation + 1); a bigger storm leaves more, and better. Which finds, where on the sand, and what is still
+// there is deterministic from the island, the generation and what you have taken (state.g.activities.beach).
+// Text, rarity and price of the 40 finds are from docs/drafts/campfire-beachcombing.md (corrected). Commons go into a pocket
+// (10 to a stack, 40 in all) so a 2 coin find does not take a bag slot; they are sold on the market's Shore tab. The rest are bag items.
+// [id, name, text, rarity, coins, look (how it is drawn), where it can wash up]
+//   where: any | mangrove (home and the Tangle Isles) | volcanic (Emberpeak, Whalebone, Lantern Cays) | tavari (Palm Ring, Lantern Cays)
+export const FINDS = [
+  ['forkeddriftwood', 'Forked driftwood', 'Two smooth prongs meet where salt has whitened the grain.', 'common', 2, 'wood', 'any'],
+  ['cedarslat', 'Cedar slat', 'A split cedar slat still smells faintly sweet when wet.', 'common', 3, 'wood', 'any'],
+  ['driftwoodknot', 'Driftwood knot', 'The softer wood has worn away around this hard knot.', 'common', 3, 'wood', 'any'],
+  ['greyroot', 'Grey root', 'Sand still clings between the branches of this bleached root.', 'common', 2, 'wood', 'any'],
+  ['greenseaglass', 'Green sea glass', 'One edge keeps the curve of a thick bottle shoulder.', 'common', 4, 'glass', 'any'],
+  ['brownseaglass', 'Brown sea glass', 'A flat brown chip with corners rounded by the surf.', 'common', 3, 'glass', 'any'],
+  ['clearseaglass', 'Clear sea glass', 'The glass looks white until a little water clears it.', 'common', 3, 'glass', 'any'],
+  ['bluebottlelip', 'Blue bottle lip', 'A deep blue rim with a seam still visible inside.', 'uncommon', 18, 'glass', 'any'],
+  ['glassstopper', 'Glass stopper', 'A milky stopper with a narrow neck and a rounded head.', 'uncommon', 25, 'glass', 'any'],
+  ['bottlebase', 'Bottle base', 'A thick disc of green glass with a shallow dimple underneath.', 'uncommon', 14, 'glass', 'any'],
+  ['cockleshell', 'Cockle shell', 'Fine ridges run from the hinge to the chipped edge.', 'common', 2, 'shell', 'any'],
+  ['pinkscallopshell', 'Pink scallop shell', 'The colour is strongest in the hollows between the ribs.', 'common', 3, 'shell', 'any'],
+  ['limpetshell', 'Limpet shell', 'A small limpet shell with a hole through its point.', 'common', 1, 'shell', 'any'],
+  ['whelkshell', 'Whelk shell', 'The outer whorl is worn down to a pale spiral.', 'common', 3, 'shell', 'any'],
+  ['cowrieshell', 'Cowrie shell', 'Two rows of blunt teeth line the narrow opening underneath.', 'uncommon', 8, 'shell', 'any'],
+  ['seaurchinshell', 'Sea urchin shell', 'The green shell is bare of spines and nearly whole.', 'uncommon', 10, 'shell', 'any'],
+  ['cuttlebone', 'Cuttlebone', 'This chalky strip leaves white dust on a dry thumb.', 'common', 3, 'bone', 'any'],
+  ['mangroveseedling', 'Mangrove seedling', 'A green shoot has begun to split the long seed case.', 'common', 3, 'plant', 'mangrove'],
+  ['pumicestone', 'Pumice stone', 'This thumb-sized stone floats with one dark face above water.', 'common', 3, 'stone', 'volcanic'],
+  ['crabmoult', 'Crab moult', 'The empty claw still opens when you press the joint.', 'common', 2, 'shell', 'any'],
+  ['seabean', 'Sea bean', 'The hard brown seed is polished along its raised seam.', 'uncommon', 12, 'plant', 'any'],
+  ['tubewormstone', 'Tubeworm stone', 'Brittle white tubes cover one face of a flat pebble.', 'common', 2, 'stone', 'any'],
+  ['spongefragment', 'Sponge fragment', 'The dry sponge holds coarse sand deep in its pores.', 'common', 3, 'plant', 'any'],
+  ['gianttritonshell', 'Giant triton shell', 'The lip is chipped but the long spiral is sound.', 'rare', 55, 'shell', 'any'],
+  ['corknetfloat', 'Cork net float', 'A groove circles the cork where the line wore into it.', 'common', 4, 'cork', 'any'],
+  ['netneedle', 'Net needle', 'A short length of twine is still wound around the tongue.', 'common', 6, 'wood', 'any'],
+  ['handlinewinder', 'Handline winder', 'Two deep notches hold a few turns of tarred line.', 'common', 5, 'wood', 'any'],
+  ['leadsinker', 'Lead sinker', 'The eye is flattened where it caught against a rock.', 'common', 4, 'metal', 'any'],
+  ['brassswivel', 'Brass swivel', 'The centre still turns after the salt has been rinsed away.', 'uncommon', 14, 'metal', 'any'],
+  ['bonefishhook', 'Bone fishhook', 'The point is ground thin and the shank has two grooves.', 'uncommon', 22, 'bone', 'any'],
+  ['woodentrollinglure', 'Wooden trolling lure', 'A small strip of shell is pinned to one flank.', 'uncommon', 20, 'wood', 'any'],
+  ['creellatch', 'Creel latch', 'Salt has stiffened the hinge on this small brass latch.', 'uncommon', 14, 'metal', 'any'],
+  ['glassnetfloat', 'Glass net float', 'The green globe still wears a tight net of tarred cord.', 'rare', 75, 'glass', 'any'],
+  ['brassreelspool', 'Brass reel spool', 'A few turns of linen line remain beneath the bent flange.', 'rare', 60, 'metal', 'any'],
+  ['tavarijarrim', 'Tavari jar rim', 'A thumbprint shows in the clay on the inside lip.', 'uncommon', 24, 'clay', 'tavari'],
+  ['tavaripothandle', 'Tavari pot handle', 'Three finger hollows show where the clay was pressed into shape.', 'uncommon', 20, 'clay', 'tavari'],
+  ['tavaripaintedsherd', 'Tavari painted sherd', 'A red stripe runs across the grey clay and stops at the break.', 'uncommon', 32, 'clay', 'tavari'],
+  ['tavaricarvedfloat', 'Tavari carved float', 'This pumice float has two cut channels where the cord once held it.', 'rare', 85, 'stone', 'tavari'],
+  ['tavarisoundingweight', 'Tavari sounding weight', 'A shallow hollow under the stone once held tallow to bring up the sand.', 'rare', 110, 'stone', 'tavari'],
+  ['tavaribowlfoot', 'Tavari bowl foot', 'The broken base keeps its full ring of pierced clay.', 'rare', 45, 'clay', 'tavari'],
+];
+export const FIND = Object.fromEntries(FINDS.map(([id, name, text, rarity, price, look, where]) => [id, { id, name, text, rarity, price, look, where }]));
+// Fruit shaken from palms (6) go in the pocket like any common find; their prices are in TUNE.
+FIND.coconut = { id: 'coconut', name: 'Coconut', text: 'The husk is heavy and the water inside slops when you shake it.', rarity: 'common', price: TUNE.coconut, look: 'coconut', where: 'palm' };
+FIND.greencoconut = { id: 'greencoconut', name: 'Green coconut', text: 'A young coconut, smooth and green, full of sweet water.', rarity: 'common', price: TUNE.greenCoconut, look: 'coconut', where: 'palm' };
+/** The Tavari finds keep their plain names until you have read a Tavari fragment (the journal names the people only then). */
+const PLAIN_NAME = { tavarijarrim: 'Old clay jar rim', tavaripothandle: 'Old clay pot handle', tavaripaintedsherd: 'Old painted sherd', tavaricarvedfloat: 'Old carved float', tavarisoundingweight: 'Old sounding weight', tavaribowlfoot: 'Old clay bowl foot' };
+export const tavariKnown = (g) => Object.keys(g.found || {}).some((k) => /f\d+$/.test(k));
+export const findName = (f, g) => (f.where === 'tavari' && !tavariKnown(g) && PLAIN_NAME[f.id]) || f.name;
+const WOOD_FINDS = FINDS.filter((f) => f[5] === 'wood' && f[3] === 'common').map((f) => f[0]);
+export const isWood = (id) => WOOD_FINDS.includes(id);
+export const isCommon = (id) => FIND[id] && FIND[id].rarity === 'common';
+for (const k of Object.keys(FIND)) FIND_PRICES['loot-find-' + k] = { base: FIND[k].price, perKg: 0 };
+const WHERE_OK = {
+  any: () => true, mangrove: (I) => I.kind === 'mangrove' || I.kind === 'home', volcanic: (I) => I.kind === 'volcano' || I.kind === 'whalebone' || I.kind === 'cays',
+  tavari: (I) => I.kind === 'atoll' || I.kind === 'cays',
+};
+const RARE_W = { common: 1, uncommon: 0.3, rare: 0.06 };
+
+/** Feed the storm tracker one reading of the storm value; returns the storm's power 0..1 when a storm has just ended, else 0. */
+export function stormStep(st, sigma) {
+  if (sigma >= TUNE.stormOn) { st.on = true; st.max = Math.max(st.max || 0, sigma); return 0; }
+  if (st.on && sigma <= TUNE.stormOff) { const p = clamp((st.max - TUNE.stormOn) / (1 - TUNE.stormOn), 0.05, 1); st.on = false; st.max = 0; return p; }
+  return 0;
+}
+/** Points on an island's wrack line: rays from outside inward find where the sand first rises above the sea. groundAt(x, z) is the land height. */
+export function shorePoints(groundAt, I, from = 0, to = 240, rays = 240, step = 3) {
+  const out = [], R = I.r * 1.15;
+  for (let k = from; k < Math.min(to, rays); k++) {
+    const a = k / rays * TAU + 0.013, dx = Math.sin(a), dz = Math.cos(a);
+    let r = R, h = groundAt(I.x + dx * r, I.z + dz * r), hit = null;
+    for (; r > 0; r -= step) { const h2 = groundAt(I.x + dx * r, I.z + dz * r); if (h2 >= TUNE.findHeight[0] && h < TUNE.findHeight[0]) { hit = r; break; } h = h2; }
+    if (hit == null) continue;
+    // inland of the waterline, the wrack line: the first spot up to 4 m on whose height is in range and which is not steep
+    for (let s = 0; s <= 4; s += 0.5) {
+      const rr = hit - s, x = I.x + dx * rr, z = I.z + dz * rr, y = groundAt(x, z), e = 1.1, sl = hyp(groundAt(x + e, z) - groundAt(x - e, z), groundAt(x, z + e) - groundAt(x, z - e)) / (2 * e);
+      if (y >= TUNE.findHeight[0] && y <= TUNE.findHeight[1] && sl < 0.32) { out.push({ x: +x.toFixed(2), z: +z.toFixed(2), y: +y.toFixed(2), a }); break; }
+    }
+  }
+  return out;
+}
+/** Is (x, z) a beach? Sand above the water, gentle, with the sea within 25 m downhill. Used for finds and for lighting a campfire. */
+export function isBeach(groundAt, x, z) {
+  const y = groundAt(x, z); if (y < 0.35 || y > 2.2) return false;
+  const e = 1.1, gx = groundAt(x + e, z) - groundAt(x - e, z), gz = groundAt(x, z + e) - groundAt(x, z - e), sl = hyp(gx, gz) / (2 * e);
+  if (sl > 0.34) return false;
+  const l = hyp(gx, gz) || 1, ux = -gx / l, uz = -gz / l;
+  for (let d = 1; d <= 25; d += 1) if (groundAt(x + ux * d, z + uz * d) < -0.1) return true;
+  return false;
+}
+/** What lies on island I's beaches in generation gen after a storm of the given power (0 = none yet). Deterministic. Returns [{ i, id, x, z, ry }]. */
+export function findsFor(I, gen, power, points, g = {}) {
+  if (!points.length) return [];
+  const rng = mulberry(Math.floor(hash3(I.seed || 1, gen, 4242) * 4294967296));
+  const n = gen === 0 ? TUNE.findsBase : Math.round(TUNE.findsStorm[0] + power * (TUNE.findsStorm[1] - TUNE.findsStorm[0])), pool = FINDS.filter((f) => WHERE_OK[f[6]](I));
+  const bonus = 1 + power * (TUNE.rareStorm - 1), out = [], used = new Set();
+  for (let i = 0; i < n; i++) {
+    let r = 0; const w = pool.map((f) => (RARE_W[f[3]] ?? 0.1) * (f[3] === 'common' ? 1 : bonus)), tot = w.reduce((p, q) => p + q, 0);
+    r = rng() * tot; let pick = pool[0]; for (let j = 0; j < pool.length; j++) { r -= w[j]; if (r <= 0) { pick = pool[j]; break; } }
+    let pi = Math.floor(rng() * points.length), tries = 0; while (used.has(pi) && tries++ < 12) pi = Math.floor(rng() * points.length);
+    used.add(pi); const p = points[pi], t = (rng() - 0.5) * 3, off = rng() * 1.6;   // along and across the beach
+    out.push({ i, id: pick[0], look: pick[5], x: +(p.x + Math.cos(p.a) * t + Math.sin(p.a) * off).toFixed(2), z: +(p.z - Math.sin(p.a) * t + Math.cos(p.a) * off).toFixed(2), ry: +(rng() * TAU).toFixed(2) });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 7. Stories from the campfire (docs/drafts/campfire-beachcombing.md, corrected): who told them, and what
+// ---------------------------------------------------------------------------------------------
+export const STORIES = [
+  { n: 1, teller: "Jago", text: "The old flying boat west of Driftwood Key lies in about nine metres of water. On a calm morning you can see her pale shape from the boat.", kind: 'rumour' },
+  { n: 2, teller: "Loveday", text: "My father kept the good tea in a tin under his bait bench. He reckoned the shopkeeper gave him a better price when the tin smelt of pilchards. The shopkeeper's sister told me she only felt sorry for him.", kind: 'story' },
+  { n: 3, teller: "Lowen", text: "Brown water runs out of the Tangle Isles canals after a hard rain, with sticks in it thick enough to stop an oar. Off Muddy Mouth I wait for the tide to bring clear water back.", kind: 'story' },
+  { n: 4, teller: "Morwenna", text: "The cave under the white cliffs is dry only at low water. The sea shuts the mouth twice a day, so go in as it falls.", kind: 'rumour' },
+  { n: 5, teller: "Tressa", text: "My aunt used to hang her wet apron on the harbour rail. A gull took it once with a sardine still in the pocket. She found the apron on the net loft roof the following spring.", kind: 'story' },
+  { n: 6, teller: "Old Tam", text: "A north wind puts a wrinkle on the water outside the harbour mouth. In the lee of the quay you will never feel it. When I was your age I learnt to look past the mouth before I put up a sail.", kind: 'story' },
+  { n: 7, teller: "Pasco", text: "Take the spur off Heron Run to the Still Pool. I have taken snook in the bend there on the last of the flood.", kind: 'rumour' },
+  { n: 8, teller: "Kerensa", text: "The keeper at Kestrel Light set his bread to rise beside the stair. On rough nights the dough came out with a lean to it. He moved the bowl downstairs after one loaf rose into the handrail.", kind: 'story' },
+  { n: 9, teller: "Tamsyn", text: "If Emberpeak has a smooth cap of cloud, I bring the washing in. The hill can wear that same cap all morning. By supper the rain is usually running off the back step.", kind: 'story' },
+  { n: 10, teller: "Senara", text: "At the eastern tip of the Lantern Cays sandbar a line of cut stone runs out into five metres of clear water. It is an old quay.", kind: 'rumour' },
+  { n: 11, teller: "Meraud", text: "The boatbuilder before Piran kept a chalk mark for each of her children on the shed door. When the youngest passed her mark, she asked for an oar of her own. Her mother gave her a plane and a length of ash.", kind: 'story' },
+  { n: 12, teller: "Wenna", text: "The sand goes dark first where the rain comes up from the south, from Whalebone. You can watch the wet edge cross the beach. If it reaches the dock before I have folded my sail, I leave the sail loose and get under cover.", kind: 'story' },
+  { n: 13, teller: "Steren", text: "Watch for the gannets over Gannet Ledge, south-east of Driftwood Key. On a falling tide the mackerel push small fish against the lip.", kind: 'rumour' },
+  { n: 14, teller: "Demelza", text: "My brother hung a spoon above his bunk after a rough crossing. When it taps the boards, the swell has reached the harbour, so check your moorings. They say he did it in his socks.", kind: 'story' },
+  { n: 15, teller: "Gwenno", text: "The woman who sold eels on the Gullhaven quay used to mend her boots with sail thread. She left a loop at the heel so she could pull them on with cold hands. I still put loops on mine.", kind: 'story' },
+];
+
+// ---------------------------------------------------------------------------------------------
+// 3. Floating logs and debris
+// ---------------------------------------------------------------------------------------------
+// Each 420 m cell of open sea may hold one floating log or tangle of weed for a day (its day starts at a different hour in each
+// cell, so they come and go all the time, fading in and out over 15 s). It drifts slowly. Under it live small fish (pilotfish),
+// mahi-mahi or a turtle: the shade and the weed hold the food chain. Only in open water: deep, away from any coast and reef.
+export function debrisRecord(groundAt, cx, cz, abs) {
+  const off = hash3(cx, cz, 5) * DAY_SECONDS, tt = abs + off, slot = Math.floor(tt / DAY_SECONDS), age = tt - slot * DAY_SECONDS;
+  if (hash3(cx, cz, slot * 31 + 11) > TUNE.debrisChance) return null;
+  const C = TUNE.debrisCell, a = hash3(cx, cz, slot * 31 + 12) * TAU, v = 0.08 + hash3(cx, cz, slot * 31 + 13) * 0.1;
+  const x = (cx + 0.1 + hash3(cx, cz, slot * 31 + 14) * 0.8) * C + Math.sin(a) * v * age, z = (cz + 0.1 + hash3(cx, cz, slot * 31 + 15) * 0.8) * C + Math.cos(a) * v * age;
+  if (groundAt(x, z) > -TUNE.debrisMinDepth || islandNear(x, z, 0).dist < TUNE.debrisMinCoast) return null;
+  const k = zoneAt(x, z).kind; if (k !== 'open' && k !== 'deep') return null;
+  const r = hash3(cx, cz, slot * 31 + 16), K = TUNE.debrisKinds, kind = r < K.small ? 'small' : r < K.small + K.mahi ? 'mahi' : 'turtle';
+  return { id: `${cx},${cz},${slot}`, x, z, kind, age, ry: hash3(cx, cz, slot * 31 + 17) * TAU, fade: clamp(Math.min(age, DAY_SECONDS - age) / 15, 0, 1) };
+}
+/** Debris within r of (x, z) at game time abs. */
+export function debrisNear(groundAt, x, z, r, abs, out = []) {
+  out.length = 0; const C = TUNE.debrisCell, c0 = Math.floor((x - r) / C), c1 = Math.floor((x + r) / C), d0 = Math.floor((z - r) / C), d1 = Math.floor((z + r) / C);
+  for (let cx = c0 - 1; cx <= c1 + 1; cx++) for (let cz = d0 - 1; cz <= d1 + 1; cz++) { const d = debrisRecord(groundAt, cx, cz, abs); if (d && hyp(d.x - x, d.z - z) <= r) out.push(d); }
+  return out;
+}
+export const DEBRIS_TEXT = {
+  small: 'A floating log, with small fish sheltering in its shade.',
+  mahi: 'A drifting log, and mahi-mahi flashing gold and green under it.',
+  turtle: 'A green turtle rests beside a drifting log.',
+};
+export const DEBRIS_BOOST = { small: 0.7, mahi: 0.5, turtle: 1 };   // multiplies the mean wait for a bite within 40 m (like schools.biteBoost)
+
+// ---------------------------------------------------------------------------------------------
+// 4. Fish frenzies
+// ---------------------------------------------------------------------------------------------
+// schools.js already makes the bait balls and the predators that drive them up: when one boils at the surface (boil > 0.6) this
+// tells you which way and how far, and counts how fast you get there. Birds working it (birds.js) show it from far away.
+const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+/** Compass word for the direction from (x, z) to (bx, bz): the map's -z is north. */
+export function compassWord(x, z, bx, bz) { const a = Math.atan2(bx - x, -(bz - z)), i = Math.round(((a % TAU) + TAU) % TAU / (TAU / 8)) % 8; return POINTS[i]; }
+export const roundDist = (m) => (m >= 950 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(50, Math.round(m / 50) * 50)} m`);
+export function frenzyText(x, z, b) { return `The surface is boiling about ${roundDist(hyp(b.x - x, b.z - z))} to the ${compassWord(x, z, b.x, b.z)}, with birds diving on it. A frenzy: get there while it lasts.`; }
+export const gameMinutes = (s) => { const m = Math.max(1, Math.round(s / (DAY_SECONDS / 24 / 60))); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+
+// ---------------------------------------------------------------------------------------------
+// 5. Tired seabirds
+// ---------------------------------------------------------------------------------------------
+/** Chance per game second that a tired bird comes to the boat: far from land, by day, more in a wind. */
+export function birdChance(coastDist, hour, wind) {
+  if (coastDist < TUNE.birdSea || hour < 6 || hour > 18.5) return 0;
+  return TUNE.birdChancePerHour * clamp(0.25 + (wind - 2) / (TUNE.birdWind - 2) * 0.75, 0.15, 2.2) / (DAY_SECONDS / 24);
+}
+/** How long it stays, game seconds, from a roll in 0..1. */
+export const birdStay = (r) => (TUNE.birdStay[0] + (TUNE.birdStay[1] - TUNE.birdStay[0]) * r) * (DAY_SECONDS / 24);
+
+// ---------------------------------------------------------------------------------------------
+// 6. Shaking trees
+// ---------------------------------------------------------------------------------------------
+/** What falls when you shake a palm on a given game day (deterministic), and whether it is ready (it refills in TUNE.palmRefresh days). */
+export function palmYield(key, day) {
+  let h = 2166136261; for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const rng = mulberry((h >>> 0) + day * 7919), n = TUNE.palmCoconuts[0] + Math.floor(rng() * (TUNE.palmCoconuts[1] - TUNE.palmCoconuts[0] + 1)), out = [];
+  for (let i = 0; i < n; i++) out.push(rng() < TUNE.palmGreen ? 'greencoconut' : 'coconut');
+  return out;
+}
+export const palmReady = (a, key, day) => !(key in a.trees) || day - a.trees[key] >= TUNE.palmRefresh;
+export const palmKey = (islandId, x, z) => `${islandId}:${Math.round(x)},${Math.round(z)}`;
+
+// ---------------------------------------------------------------------------------------------
+// 7. Campfire nights
+// ---------------------------------------------------------------------------------------------
+// On a beach, with two pieces of driftwood from the wrack line, E lights a fire (it burns a few game hours and goes out in
+// rain). By a lit fire (this one, or the camp fire on Driftwood Key) after dusk, E in turn: listens to a story or rumour (one a
+// night, from the fifteen of the draft, in order, none twice until all are heard), cooks a fish from the bag, and sleeps until
+// 06:00 (not in a storm). The fire is ash by morning.
+export const isEvening = (hour) => hour >= 17 || hour < 5.5;
+/** The night a moment belongs to: nights run from 05:30 to 05:30. */
+export const nightOf = (g) => Math.floor((absTime(g) - 5.5 / 24 * DAY_SECONDS) / DAY_SECONDS);
+/** The next story to tell: the first, in a fixed shuffled order, that you have not heard and that may be told yet. Returns an index in STORIES. */
+export function nextStory(heard, g = {}) {
+  const order = STORIES.map((s, i) => i).sort((p, q) => hash3(p, 77) - hash3(q, 77)), known = Object.keys(g.found || {}).some((k) => /f15$/.test(k));
+  const may = (i) => STORIES[i].n !== 10 || known;   // the Last Landing is found through the star disc (STORY-RUINS.md): its rumour waits for fragment 15
+  let pick = order.find((i) => !heard.includes(i) && may(i));
+  if (pick === undefined) pick = order.find((i) => may(i));   // all heard: start again
+  return pick;
+}
+/** A story as short lines for the screen: the teller, then its sentences (the toast shows 3 s). */
+export function storyLines(st) { return [`${st.teller} tells it by the fire.`, ...st.text.match(/[^.!?]+[.!?]+(\s|$)/g).map((x) => x.trim())]; }
+
+// ---------------------------------------------------------------------------------------------
 // createActivities
 // ---------------------------------------------------------------------------------------------
 export function createActivities({ state, world, weather = null, boat = null, player = null, schools = null, ocean = null, market = null, view = null } = {}) {
@@ -159,6 +386,9 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const say = (text) => { if (player && player.say) player.say(text, player._t ?? 0); else state.emit('message', text); };
   const gnd = (x, z) => world.groundAt(x, z);
   const api = { TUNE };
+  const updaters = [], loaders = [];
+  api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
+  api.onReload = (f) => loaders.push(f);
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
 
   // Boat-local position of a world point (boat frame as player.js: +x port, +z bow).
@@ -264,19 +494,287 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       <div class="twd-row"><div><b>Pot</b><span>You own ${n} of ${TUNE.potMax}; ${down} ${down === 1 ? 'is' : 'are'} down.</span></div>
       <button class="${n < TUNE.potMax && state.g.money >= TUNE.potPrice ? 'go' : ''}" data-act="shore-buypot" data-key="sh-pot">Buy <small>${TUNE.potPrice}</small></button></div></section>`;
   });
-  function shoreAct(a) {
+  function shoreAct(a, d) {
     if (a === 'shore-buypot') { const r = api.buyPot(); return r.ok ? { note: `Bought a pot. You own ${G().potsOwned}.` } : { note: r.reason, bad: true }; }
-    for (const f of api.shoreActs || []) { const r = f(a); if (r !== undefined) return r; }
+    for (const f of api.shoreActs || []) { const r = f(a, d); if (r !== undefined) return r; }
     return undefined;
   }
   api.shoreActs = [];
   if (market && market.addTab) market.addTab({ id: 'shore', label: 'Shore', render: () => shoreSections.map((f) => f()).join(''), act: shoreAct });
 
+  // ---- 2. beachcombing
+  const shores = new Map();      // island id -> { points, k (rays done), done }
+  const stormSt = new Map();     // island id -> storm tracker
+  let stormT = 0, nearFinds = [], findsT = 0, lastAbs = null;
+  const islandOf = (id) => ISLANDS.find((I) => I.id === id);
+  const genOf = (I) => G().beach.gen[I.id] | 0;
+  /** A storm has passed this island: its beaches are renewed. power 0..1. */
+  api.stormEnded = (id, power = 0.5) => {
+    const a = G(); a.beach.gen[id] = (a.beach.gen[id] | 0) + 1; a.beach.power[id] = power; delete a.beach.taken[id];
+    const I = islandOf(id); if (I && hyp(I.x - focusX, I.z - focusZ) < I.r + 900) say(`The storm has passed ${I.name}. The tide has left new things on the beach.`);
+    state.emit('change');
+  };
+  /** The finds lying on island I now (not yet taken), or [] while its shore is still being surveyed. */
+  api.findsOn = (I) => {
+    const sh = shores.get(I.id); if (!sh || !sh.done) return [];
+    const a = G(), gen = genOf(I), taken = a.beach.taken[I.id] && a.beach.taken[I.id].gen === gen ? a.beach.taken[I.id].ids : [];
+    if (!sh.list || sh.gen !== gen) { sh.list = findsFor(I, gen, a.beach.power[I.id] || 0, sh.points, state.g); sh.gen = gen; }
+    return sh.list.filter((f) => !taken.includes(f.i));
+  };
+  api.surveyNow = (I) => { const sh = shores.get(I.id) || (shores.set(I.id, { points: [], k: 0, done: false }), shores.get(I.id)); sh.points = shorePoints(gnd, I); sh.done = true; sh.list = null; return sh.points.length; };
+  function survey(I) {
+    let sh = shores.get(I.id); if (!sh) { sh = { points: [], k: 0, done: false }; shores.set(I.id, sh); }
+    if (sh.done) return;
+    sh.points.push(...shorePoints(gnd, I, sh.k, sh.k + 12)); sh.k += 12; if (sh.k >= 240) { sh.done = true; sh.list = null; }
+  }
+  const pocketTotal = () => Object.values(G().pocket).reduce((p, q) => p + q, 0);
+  const lc = (n) => (/^(Tavari)/.test(n) ? n : n[0].toLowerCase() + n.slice(1));
+  /** Take a find (by its record) into the pocket or the bag. Returns { ok, text }. */
+  api.takeFind = (I, f) => {
+    const a = G(), def = FIND[f.id], name = findName(def, state.g);
+    if (isCommon(f.id)) {
+      if (pocketTotal() >= TUNE.pocketMax) return { ok: false, text: `Your pocket is full of small finds (${TUNE.pocketMax}). Sell some at the market's Shore tab.` };
+      a.pocket[f.id] = (a.pocket[f.id] | 0) + 1;
+    } else {
+      const where = state.addLoot({ speciesId: 'loot-find-' + f.id, name, length: 0.1, weight: 0.1, loot: 'find-' + f.id });
+      if (!where) return { ok: false, text: 'Your bag is full. Sell or put away a fish first.' };
+    }
+    const t = a.beach.taken[I.id]; if (!t || t.gen !== genOf(I)) a.beach.taken[I.id] = { gen: genOf(I), ids: [f.i] }; else t.ids.push(f.i);
+    a.stats.finds++; state.emit('change');
+    return { ok: true, text: `${name}. ${def.text}${isCommon(f.id) ? '' : ` (${def.rarity})`}` };
+  };
+  api.nearestFind = (x, z, r = TUNE.findReach) => {
+    let best = null, bd = r;
+    for (const f of nearFinds) { const d = hyp(f.x - x, f.z - z); if (d < bd) { bd = d; best = f; } }
+    return best;
+  };
+  api.onInteract(() => {
+    if (!player || player.mode !== 'walk') return false;
+    const f = api.nearestFind(player.position.x, player.position.z); if (!f) return false;
+    const r = api.takeFind(f.island, f); say(r.text); if (r.ok) { nearFinds = nearFinds.filter((q) => q !== f); view && view.setFinds && view.setFinds(nearFinds); }
+    return true;
+  });
+  api.onNear(() => {
+    if (!player || player.mode !== 'walk' || player.prompt) return;
+    const f = api.nearestFind(player.position.x, player.position.z); if (f) player.prompt = `E pick up ${lc(findName(FIND[f.id], state.g))}`;
+  });
+  api.addShoreSection(() => {
+    const a = G(), ids = Object.keys(a.pocket).filter((k) => a.pocket[k] > 0); let total = 0, n = 0;
+    const rows = ids.map((k) => { const f = FIND[k], c = a.pocket[k]; total += f.price * c; n += c; return `<div class="twd-row"><div><b>${esc(findName(f, state.g))}</b><span>${esc(f.text)}</span><small>${c} in your pocket, ${f.price} coins each</small></div>
+      <button data-act="shore-sell1" data-id="${k}" data-key="sh-s-${k}">Sell <small>${f.price * c}</small></button></div>`; }).join('');
+    return `<section class="twd-shop"><h3>Things from the beach</h3><p class="q">Small finds go in your pocket, ${TUNE.pocketMax} in all, and do not use a bag slot. Walk the wrack line of a beach after a storm and press E to pick things up.</p>
+      ${ids.length ? rows + `<div class="twd-row"><div><b>${n} finds</b></div><button class="go" data-act="shore-sellall" data-key="sh-sa">Sell all <small>${total}</small></button></div>` : '<p class="q">Your pocket is empty.</p>'}</section>`;
+  });
+  api.sellPocket = (id = null) => {
+    const a = G(); let total = 0, n = 0;
+    for (const k of Object.keys(a.pocket)) { if (id && k !== id) continue; const c = a.pocket[k] | 0; if (!c || !FIND[k]) continue; total += FIND[k].price * c; n += c; delete a.pocket[k]; }
+    if (total) { state.addMoney(total); state.g.stats.sold += n; state.g.stats.earned += total; state.emit('change'); }
+    return { n, total };
+  };
+  api.shoreActs.push((act, d) => {
+    if (act === 'shore-sellall' || act === 'shore-sell1') { const r = api.sellPocket(act === 'shore-sell1' ? d.id : null); return r.n ? { note: `Sold ${r.n} ${r.n === 1 ? 'find' : 'finds'} for ${r.total} coins.` } : { note: 'Nothing to sell.', bad: true }; }
+    return undefined;
+  });
+  let focusX = 0, focusZ = 0;
+  api.addUpdater((dt, t, focus) => {
+    focusX = focus.x; focusZ = focus.z;
+    // storms: read each island's weather now and then; after a jump of the clock (sleep, travel) look at the whole stretch in between
+    if (weather && (stormT -= dt) <= 0) {
+      stormT = TUNE.stormCheck;
+      const now = absTime(state.g), from = lastAbs == null || now < lastAbs || now - lastAbs > 4 * DAY_SECONDS ? now : lastAbs;
+      for (const I of ISLANDS) {
+        let st = stormSt.get(I.id); if (!st) { st = { on: false, max: 0 }; stormSt.set(I.id, st); }
+        let p = 0; for (let T = from; ; T += 100) { const w = Math.min(T, now), q = stormStep(st, weather.at(I.x, I.z, w).sigma); if (q > p) p = q; if (w >= now) break; }
+        if (p > 0) api.stormEnded(I.id, p);
+      }
+      lastAbs = now;
+    }
+    // beaches near you: survey the shore (a few rays a frame), then show what is there
+    for (const I of ISLANDS) if (hyp(I.x - focus.x, I.z - focus.z) < I.r * 1.15 + TUNE.findNear) survey(I);
+    if ((findsT -= dt) <= 0) {
+      findsT = 0.4; nearFinds = [];
+      for (const I of ISLANDS) if (shores.get(I.id) && shores.get(I.id).done && hyp(I.x - focus.x, I.z - focus.z) < I.r * 1.15 + 150) for (const f of api.findsOn(I)) if (hyp(f.x - focus.x, f.z - focus.z) < 150) { f.island = I; nearFinds.push(f); }
+      view && view.setFinds && view.setFinds(nearFinds);
+    }
+  });
+  api.onReload(() => { shores.clear(); stormSt.clear(); nearFinds = []; findsT = 0; lastAbs = null; });
+
+  // ---- 3. debris, 4. frenzies, 5. the bird on the rail
+  const absNow = () => absTime(state.g);
+  let debrisT = 0, debris = [], seenNow = new Set(), frenzyT = 0, frenzy = null, frenzyAt = new Map(), joined = new Set();
+  api.debrisNear = (x, z, r) => debrisNear(gnd, x, z, r, absNow());
+  /** Multiplier on the mean wait for a bite at (x, z) from debris and frenzies, 1 = none (fishing may multiply its wait by it). */
+  api.biteBoost = (x, z) => {
+    let k = 1;
+    for (const d of debris) if (hyp(d.x - x, d.z - z) < 40) k = Math.min(k, DEBRIS_BOOST[d.kind]);
+    if (frenzy && hyp(frenzy.x - x, frenzy.z - z) < TUNE.frenzyJoin * 1.4) k = Math.min(k, 0.3);
+    return k;
+  };
+  const bird = { on: false, side: 1, z: 0, ph: 'perch', t: 0, until: 0 };
+  api.bird = bird;
+  const aboard = () => player && (player.mode === 'helm' || player.mode === 'crew');
+  api.landBird = (side = 1, z = -0.8, stay = null) => {
+    Object.assign(bird, { on: true, side, z, ph: 'arrive', t: 0, until: stay ?? birdStay(0.5) }); G().stats.birds++;
+    say('A tired seabird flaps in and lands on the rail. Keep still and it will rest a while.');
+  };
+  api.birdLeaves = (why) => { if (!bird.on || bird.ph === 'leave') return; bird.ph = 'leave'; bird.t = 0; if (why) say(why); };
+  api.addUpdater((dt, t, focus) => {
+    const abs = absNow();
+    // debris
+    if ((debrisT -= dt) <= 0) {
+      debrisT = 0.5; debris = debrisNear(gnd, focus.x, focus.z, 320, abs).slice();
+      view && view.setDebris && view.setDebris(debris);
+      for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee && d.fade > 0.9) {
+        seenNow.add(d.id); const A = G(); if (!A.seen.debris[d.id]) { A.seen.debris[d.id] = 1; const ks = Object.keys(A.seen.debris); if (ks.length > 40) delete A.seen.debris[ks[0]]; A.stats.debris++; }
+        say(DEBRIS_TEXT[d.kind]);
+      }
+      if (seenNow.size > 200) seenNow = new Set([...seenNow].slice(-60));
+    }
+    // frenzies
+    if (schools && (frenzyT -= dt) <= 0) {
+      frenzyT = 1;
+      let best = null; for (const b of schools.baitBalls(focus.x, focus.z, TUNE.frenzySee)) if (b.formed && b.boil >= TUNE.frenzyBoil) { best = b; break; }
+      frenzy = best ? { id: best.id, x: best.x, z: best.z, boil: best.boil } : null;
+      if (frenzy) {
+        const d = hyp(frenzy.x - focus.x, frenzy.z - focus.z);
+        if (!frenzyAt.has(frenzy.id)) { frenzyAt.set(frenzy.id, { t: abs, d }); if (d > TUNE.frenzyJoin) say(frenzyText(focus.x, focus.z, frenzy)); }
+        if (d <= TUNE.frenzyJoin && !joined.has(frenzy.id)) {
+          joined.add(frenzy.id); const A = G(), t0 = frenzyAt.get(frenzy.id); A.stats.frenzies++;
+          const secs = t0 && t0.d > TUNE.frenzyJoin ? abs - t0.t : 0; if (secs > 0 && (!A.stats.frenzyBest || secs < A.stats.frenzyBest)) A.stats.frenzyBest = Math.round(secs);
+          say(secs > 0 ? `You are in the frenzy, ${gameMinutes(secs)} after you saw it. Fish bite fast here.` : 'You are in the frenzy. Fish bite fast here.');
+        }
+      }
+      if (frenzyAt.size > 60) frenzyAt.clear();
+    }
+    // the bird
+    if (bird.on) {
+      bird.t += dt;
+      if (bird.ph === 'arrive' && bird.t > 2.6) { bird.ph = 'perch'; bird.t = 0; }
+      else if (bird.ph === 'perch') {
+        if (bird.t > bird.until) api.birdLeaves('The seabird shakes itself and flies off, rested.');
+        else if (!aboard() || (weather && weather.state.storm > 0.6)) api.birdLeaves();
+        else if (player.mode === 'crew' && !player.indoors) { const l = local(player.position.x, player.position.z); if (hyp(l.x - bird.side * 0.95, l.z - bird.z) < TUNE.birdScare) api.birdLeaves('The seabird startles and flies off.'); }
+      } else if (bird.ph === 'leave' && bird.t > 3) bird.on = false;
+    } else if (aboard() && boat && weather) {
+      const coast = islandNear(boat.position.x, boat.position.z, 0).dist, p = birdChance(coast, state.hour(), weather.state.wind.speed) * dt;
+      if (p > 0 && (birdRng() < p)) api.landBird(birdRng() < 0.5 ? -1 : 1, -0.5 + birdRng() * 1.4, birdStay(birdRng()));
+    }
+    view && view.setBird && view.setBird(bird);
+  });
+  let birdSeed = 12345; const birdRng = () => { birdSeed = (birdSeed * 1664525 + 1013904223) >>> 0; return birdSeed / 4294967296; };
+  api.onReload(() => { debris = []; seenNow = new Set(); frenzy = null; frenzyAt.clear(); joined.clear(); bird.on = false; debrisT = 0; });
+  api.frenzy = () => frenzy;
+
+  // ---- 6. shaking trees
+  const palms = new Map();    // island id -> [{ x, z, key }] of the island's loaded palms
+  let palmT = 0, nearPalm = null;
+  const gatherPalms = (rec) => {
+    const out = [];
+    if (rec.id === 'home') { for (const p of world.palms || []) out.push({ x: p[0], z: p[1], key: palmKey('home', p[0], p[1]) }); return out; }
+    const e = world._islands && world._islands.list && world._islands.list.find((q) => q.I.id === rec.id), grp = e && e.res && e.res.group; if (!grp || !grp.traverse) return out;
+    grp.traverse((o) => { if (!o.isInstancedMesh || !o.name.startsWith('isle-palm')) return; const A = o.instanceMatrix.array, n = Math.min(o.count, 500); for (let k = 0; k < n; k++) out.push({ x: A[k * 16 + 12], z: A[k * 16 + 14], key: palmKey(rec.id, A[k * 16 + 12], A[k * 16 + 14]) }); });
+    return out;
+  };
+  api.palmsOf = (id) => palms.get(id) || [];
+  api.nearestPalm = (x, z, r = TUNE.palmReach) => { let best = null, bd = r; for (const L of palms.values()) for (const p of L) { const d = hyp(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } } return best; };
+  /** Shake palm p. Returns { ok, text }. */
+  api.shakePalm = (p) => {
+    const a = G(), day = state.g.day;
+    if (!palmReady(a, p.key, day)) return { ok: false, text: 'Nothing falls. Someone has shaken this palm lately: give it a few days.' };
+    const fruit = palmYield(p.key, day); if (pocketTotal() + fruit.length > TUNE.pocketMax) return { ok: false, text: `Your pocket is full (${TUNE.pocketMax}). Sell some finds at the market's Shore tab first.` };
+    for (const id of fruit) a.pocket[id] = (a.pocket[id] | 0) + 1;
+    a.trees[p.key] = day; a.stats.coconuts += fruit.length; const keys = Object.keys(a.trees); if (keys.length > 400) delete a.trees[keys[0]];
+    view && view.dropFruit && view.dropFruit(p.x, world.groundAt(p.x, p.z), p.z, fruit.length); state.emit('change');
+    const n = fruit.length, green = fruit.filter((f) => f === 'greencoconut').length;
+    return { ok: true, text: `You shake the palm and ${n === 1 ? 'a coconut thumps' : `${n} coconuts thump`} onto the sand${green ? `, ${green === 1 ? 'one of them a green one' : 'green ones among them'}` : ''}.` };
+  };
+  api.onInteract(() => {
+    if (!player || player.mode !== 'walk' || !nearPalm) return false;
+    say(api.shakePalm(nearPalm).text); return true;
+  });
+  api.onNear(() => { if (player && player.mode === 'walk' && !player.prompt) { nearPalm = api.nearestPalm(player.position.x, player.position.z); if (nearPalm) player.prompt = 'E shake the palm'; } else nearPalm = null; });
+  api.addUpdater((dt, t, focus) => {
+    if ((palmT -= dt) > 0) return; palmT = 2;
+    const loaded = new Set();
+    for (const rec of world.islands || []) {
+      if (!rec.loaded) continue; loaded.add(rec.id);
+      if (!palms.has(rec.id)) palms.set(rec.id, gatherPalms(rec));
+    }
+    for (const id of [...palms.keys()]) if (!loaded.has(id)) palms.delete(id);
+  });
+  api.onReload(() => { palms.clear(); palmT = 0; nearPalm = null; });
+
+  // ---- 7. campfire nights
+  const fireSites = () => { const a = G(), out = []; if (world.fire) out.push({ x: world.fire.x, z: world.fire.z, home: true }); if (a.fire) out.push({ x: a.fire.x, z: a.fire.z, home: false }); return out; };
+  const nearFire = (x, z) => { for (const s of fireSites()) if (hyp(s.x - x, s.z - z) <= TUNE.fireReach) return s; return null; };
+  const woodCount = () => Object.entries(G().pocket).reduce((p, [k, c]) => p + (isWood(k) ? c : 0), 0);
+  const takeWood = (n) => { const a = G(); for (const k of Object.keys(a.pocket)) { if (!isWood(k)) continue; while (n > 0 && a.pocket[k] > 0) { a.pocket[k]--; n--; } if (!a.pocket[k]) delete a.pocket[k]; } };
+  const evening = () => isEvening(state.hour());
+  const rainNow = () => (weather ? weather.state.rain : 0);
+  api.canLight = (x, z) => {
+    const a = G();
+    if (!isBeach(gnd, x, z)) return { ok: false, text: 'Light a fire on a beach, on dry sand above the tide.' };
+    if (world.fire && hyp(x - world.fire.x, z - world.fire.z) < TUNE.fireSite) return { ok: false, text: 'The camp fire on Driftwood Key is close: sit at that one.' };
+    if (a.fire && hyp(x - a.fire.x, z - a.fire.z) < 6) return { ok: false, text: 'There is a fire here already.' };
+    if (rainNow() > TUNE.fireRain) return { ok: false, text: 'The rain would put a fire out. Wait for it to ease.' };
+    if (woodCount() < TUNE.fireWood) return { ok: false, text: `A fire needs ${TUNE.fireWood} pieces of driftwood. Look along the wrack line after a storm: forked driftwood, a cedar slat, a knot or a grey root will do.` };
+    return { ok: true };
+  };
+  api.lightFire = (x, z) => {
+    const r = api.canLight(x, z); if (!r.ok) return r;
+    takeWood(TUNE.fireWood); const a = G(), abs = absNow();
+    a.fire = { x: +x.toFixed(2), z: +z.toFixed(2), lit: abs, until: abs + TUNE.fireHours / 24 * DAY_SECONDS };
+    view && view.setFire && view.setFire(a.fire); state.emit('change');
+    return { ok: true, text: 'You pile the driftwood and light it. The fire catches and the sand glows orange.' };
+  };
+  const putOut = (why) => { const a = G(); if (!a.fire) return; a.fire = null; view && view.setFire && view.setFire(null); if (why) say(why); };
+  const nightState = () => { const a = G(), id = nightOf(state.g); if (!a.fireNight || a.fireNight.id !== id) a.fireNight = { id, heard: false, cooked: 0 }; return a.fireNight; };
+  const rawFish = () => state.g.bag.filter((f) => !f.loot && !f.cooked).sort((p, q) => p.weight - q.weight)[0];
+  let lines = [], lineT = 0;
+  api.tellStory = () => {
+    const a = G(), i = nextStory(a.heard, state.g), st = STORIES[i]; if (!a.heard.includes(i)) a.heard.push(i); else if (a.heard.length >= STORIES.length) a.heard = [i];
+    nightState().heard = true; a.stats.stories++; lines = storyLines(st); lineT = 0; say(lines.shift()); lineT = 3.3; return st;
+  };
+  api.cookFish = () => {
+    const f = rawFish(); if (!f) return { ok: false, text: 'You have no fish to cook.' };
+    state.removeFish([f.id]); const a = G(); a.stats.meals++; nightState().cooked++; state.emit('meal', f); state.emit('change');
+    return { ok: true, text: `You cook the ${f.name.toLowerCase()} on a green stick over the coals and eat it. It tastes of smoke and salt.` };
+  };
+  api.sleepByFire = () => {
+    if (weather && weather.state.storm > TUNE.sleepStorm) return { ok: false, text: 'The wind is too hard to sleep out here. Wait for the storm to pass.' };
+    const a = G(); a.stats.nights++; putOut(); state.sleep(); lastAbs = null;
+    return { ok: true, text: 'You sleep on the sand by the fire. At dawn it is cold ash, and the sea is quiet.' };
+  };
+  /** The one thing E does at a lit fire right now: 'story' | 'cook' | 'sleep' | null. */
+  const fireAction = () => { if (!evening()) return null; const n = nightState(); if (!n.heard) return 'story'; if (rawFish()) return 'cook'; return 'sleep'; };
+  api.fireAction = fireAction;
+  api.onInteract(() => {
+    if (!player || player.mode !== 'walk') return false;
+    const x = player.position.x, z = player.position.z, site = nearFire(x, z);
+    if (site) {
+      const act = fireAction(); if (!act) { say('The fire crackles. It is too early to settle in: come back after dusk.'); return true; }
+      if (act === 'story') api.tellStory(); else if (act === 'cook') say(api.cookFish().text); else say(api.sleepByFire().text);
+      return true;
+    }
+    if (isBeach(gnd, x, z) && evening() && !api.nearestFind(x, z) && !nearPalm) { const r = api.lightFire(x, z); say(r.text); return true; }
+    return false;
+  });
+  api.onNear(() => {
+    if (!player || player.mode !== 'walk' || player.prompt) return;
+    const x = player.position.x, z = player.position.z;
+    if (nearFire(x, z)) { const act = fireAction(); player.prompt = { story: 'E listen to a story by the fire', cook: 'E cook a fish', sleep: 'E sleep by the fire' }[act] || ''; return; }
+    if (evening() && isBeach(gnd, x, z) && !(world.fire && hyp(x - world.fire.x, z - world.fire.z) < TUNE.fireSite)) player.prompt = woodCount() >= TUNE.fireWood ? 'E light a campfire' : 'E gather driftwood for a fire';
+  });
+  api.addUpdater((dt) => {
+    if (lines.length && (lineT -= dt) <= 0) { lineT = 3.3; say(lines.shift()); }
+    const a = G(); if (!a.fire) return;
+    const abs = absNow();
+    if (abs >= a.fire.until) putOut(hyp(a.fire.x - focusX, a.fire.z - focusZ) < 40 ? 'The fire burns down to embers.' : '');
+    else if (rainNow() > 0.8) putOut(hyp(a.fire.x - focusX, a.fire.z - focusZ) < 40 ? 'The rain puts the fire out.' : '');
+  });
+  api.onReload(() => { lines = []; lineT = 0; const a = G(); view && view.setFire && view.setFire(a.fire); });
+
   // ---- per frame
-  const updaters = [];
-  api.addUpdater = (f) => updaters.push(f);
-  const loaders = [];
-  api.onReload = (f) => loaders.push(f);
   function reload() {
     const a = G();
     if (view && view.reset) view.reset();
@@ -296,8 +794,3 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   reload();
   return api;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Prices of everything found (catch.js adds these to LOOT_PRICES, so the market's Sell tab and price list know them)
-// ---------------------------------------------------------------------------------------------
-export const FIND_PRICES = { 'loot-coconut': { base: TUNE.coconut, perKg: 0 }, 'loot-greencoconut': { base: TUNE.greenCoconut, perKg: 0 } };
