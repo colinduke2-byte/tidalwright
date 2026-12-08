@@ -14,13 +14,15 @@
 //    rides heel, pitch and heave; it leans a little against the heel.
 //  - by day it sleeps in a sunny spot on the foredeck, at night beside the hatch, in rain and storm it crouches against the cabin side.
 //  - a catch brings it to you to beg; a bird near makes it sit and watch (and chatter); a parrot squawks at dolphins and whales.
-//  - E beside it pets it, or feeds it a small fish from the bag when it is hungry. A petted and fed pet is happier (mood 0..1): it
+//  - it shows each reaction in words too (pet-data.js PET_LINES, from docs/drafts/phase6-people.md): catch, seabirds, storm, fed, named.
+//  - E beside it pets it, or feeds it when it is hungry (the cat a small fish from the bag, the parrot fruit and seed from the stores). A petted and fed pet is happier (mood 0..1): it
 //    comes to meet you, purrs, and carries its tail high. A neglected one is only quieter: nothing is ever taken away.
 //  - saved in state.g.pet (old saves have none). Co-op: the host's pet is drawn on the host's boat for everyone (sharedW.pet).
 import * as THREE from 'three';
 import { RIG } from './ship.js';
 import { sfx } from './sfx.js';
 import { buildPet, COAT_NAMES } from './pet-model.js';
+import { PET, PET_PRICE, NAME_MAX, COAT_COUNT, cleanName, cleanRec, ageRec, moodWord, hungerWord, petLine } from './pet-data.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -29,32 +31,18 @@ const wrapPi = (a) => a - TAU * Math.round(a / TAU);
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-export const PET_PRICE = { cat: 40, parrot: 150 };
-export const NAME_MAX = 14;
-const DAY_SECONDS = 1200;
+export { PET_PRICE, NAME_MAX, cleanName, moodWord };
+const DAY_SECONDS = PET.daySeconds;
 const CELL = 0.15, RADIUS = 14;                  // the deck grid: 15 cm cells, 2.1 m either side of the centreline
 const REACH = 1.15;                              // how close you must stand to pet it, m
-const FEED_KG = 1.5;                             // the biggest fish it takes from the bag, kg
+const FEED_KG = PET.feedKg;                      // the biggest fish it takes from the bag, kg
 const HIDE_DIST = 70;                            // beyond this from the camera it is not drawn, m
 const SCALE = { cat: 1.1, parrot: 1.0 };
 
 const ACT = { idle: 0, walk: 1, sit: 2, sleep: 3, stretch: 4, beg: 5, watch: 6, hide: 7, eat: 8, purr: 9, trot: 10, fly: 11, squawk: 12, ruffle: 13, perch: 14 };
 const ACT_NAME = Object.keys(ACT);
-
-/** A name as it is kept: letters, digits, spaces, apostrophes and hyphens, at most NAME_MAX long, first letter capital. '' if nothing is left. */
-export function cleanName(s) {
-  s = String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : '';
-}
-function cleanRec(r) {
-  if (!r || typeof r !== 'object' || (r.type !== 'cat' && r.type !== 'parrot')) return null;
-  const n = (v, d) => (Number.isFinite(v) ? clamp(v, 0, 1) : d);
-  return { type: r.type, coat: clamp(Math.round(Number.isFinite(r.coat) ? r.coat : 0), 0, COAT_NAMES[r.type].length - 1), name: cleanName(r.name), mood: n(r.mood, 0.6), fed: n(r.fed, 0.7), day: Number.isFinite(r.day) ? r.day | 0 : 1 };
-}
-export const moodWord = (m) => (m < 0.3 ? 'a little wary' : m < 0.55 ? 'settled' : m < 0.8 ? 'content' : 'very happy');
-const hungerWord = (f) => (f < 0.25 ? 'hungry' : f < 0.55 ? 'peckish' : f < 0.85 ? 'fed' : 'full');
+for (const k of ['cat', 'parrot']) if (COAT_NAMES[k].length !== COAT_COUNT[k]) console.error(`pet-data.js COAT_COUNT.${k} does not match pet-model.js`);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const lc = (s) => String(s).toLowerCase();
 
 export function createPet({ scene, boat, player, crew, yard = null, state, camera = null, weather = null, birds = null, encounters = null, net = null, sharedW = null, market = null, sky = null } = {}) {
   const tierNow = () => (yard && yard.shown ? yard.shown.tier | 0 : 0);
@@ -236,6 +224,18 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
   };
   let gT = 0;   // time, s
   const setAct = (a, dur = 4) => { B.act = a; B.t = 0; B.dur = dur; };
+  // A reaction you can read (docs/drafts/phase6-people.md, pet reactions): only when you are aboard and near enough to see it,
+  // and each kind at most once in PET.lineCooldown seconds. force: always (naming and feeding are things you just did).
+  const lastLine = {};
+  let lastSaid = '';
+  function speak(kind, force = false) {
+    if (!rec || mode() === 'guest') return false;
+    if (!force && (!E.aboard || !shown || Math.hypot(B.x - E.px, B.z - E.pz) > 9)) return false;
+    if (!force && gT - (lastLine[kind] ?? -1e9) < PET.lineCooldown) return false;
+    const s = petLine(rec, kind); if (!s) return false;
+    lastLine[kind] = gT; lastSaid = s; say(s, gT);
+    return true;
+  }
   const sound = (kind, k = 1) => {
     B.sndN++; B.sndK = kind;
     if (!E.near && E.camD > 0) { /* too far to hear: still counted for friends */ }
@@ -305,8 +305,9 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     const dPlayer = E.aboard ? Math.hypot(B.x - E.px, B.z - E.pz) : 99;
     // a catch: the cat comes to beg, the parrot cries out
     if (catchFresh) {
-      catchFresh = false; rec.mood = clamp(rec.mood + 0.03, 0, 1);
+      catchFresh = false; rec.mood = clamp(rec.mood + PET.catchMood, 0, 1);
       if (E.aboard && !(E.wet && !parrot)) {
+        speak('catch');
         if (parrot) { setAct('squawk', 1.6); sound('squawk', 0.7); }
         else {
           B.begT = 16; B.mewN = 0; B.mewT = 0.8;
@@ -322,10 +323,10 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
       B.birdGone = 0; B.lastBird = b;
       const watchers = ['idle', 'sit', 'walk', 'sleep', 'stretch', 'perch', 'ruffle'];
       if (parrot) {
-        if (watchers.includes(B.act) && B.act !== 'sleep') { B.watchT = 4; }
+        if (watchers.includes(B.act) && B.act !== 'sleep') { B.watchT = 4; if (b.d < 20) speak('birds'); }
         if (b.d < 12 && b.air === false && B.squawkAt < gT - 25) { B.squawkAt = gT; B.ruffleT = 1; setAct('ruffle', 1.4); sound('chirp', 0.6); }
       } else if (watchers.includes(B.act) && !(B.act === 'sleep' && b.d > 12)) {
-        if (B.act !== 'watch') { B.path = null; B.goal = null; setAct('watch', 9); B.watchT = 0; }
+        if (B.act !== 'watch') { B.path = null; B.goal = null; setAct('watch', 9); B.watchT = 0; if (b.d < 20) speak('birds'); }
       }
     } else B.birdGone += dt;
     if (B.act === 'watch' && B.birdGone > 3) setAct('idle', 1.5);
@@ -338,6 +339,8 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if (parrot && E.flash > 0.5 && !B.flashed && B.act !== 'fly' && L.perches.length > 1) { B.flashed = true; let i = B.perch; while (i === B.perch) i = (Math.random() * L.perches.length) | 0; hopTo(i, true); }
     if (E.flash < 0.2) B.flashed = false;
     // rain: hide (the cat), huddle on the sheltered perch (the parrot)
+    if (E.wet && !B.wasWet) speak('storm');
+    B.wasWet = E.wet;
     if (E.wet && B.act !== 'hide' && B.act !== 'fly' && !(B.nextAct && B.nextAct.a === 'hide') && !(parrot && B.act === 'perch' && B.perch === L.perches.indexOf(L.perchStorm))) {
       B.nextAct = null; B.path = null; B.goal = null; B.act = 'idle'; B.t = B.dur;   // drop what it was doing: choose again (and it will hide)
     }
@@ -528,12 +531,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
   // Per frame
   // ------------------------------------------------------------------------------------------
   let pubT = 0, saveT = 0;
-  function ageBy(dd) {
-    rec.fed = clamp(rec.fed - 0.55 * dd, 0, 1);
-    const floor = rec.fed < 0.25 ? 0.2 : 0.3;
-    if (rec.mood > floor) rec.mood = Math.max(floor, rec.mood - (rec.fed < 0.25 ? 0.25 : 0.12) * dd);
-    else if (rec.mood < floor) rec.mood = Math.min(floor, rec.mood + 0.3 * dd);
-  }
+  function ageBy(dd) { ageRec(rec, dd); }
   function update(dt, t) {
     gT = t ?? gT + dt;
     dt = clamp(dt, 0, 0.1); B.dtLast = dt;
@@ -588,8 +586,8 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
   };
   function petIt() {
     if (!rec) return false;
-    const parrot = rec.type === 'parrot', hungry = rec.fed < 0.4;
-    if (gT - B.petAt > 20) rec.mood = clamp(rec.mood + 0.08, 0, 1); else rec.mood = clamp(rec.mood + 0.01, 0, 1);
+    const parrot = rec.type === 'parrot', hungry = rec.fed < PET.hungryBelow;
+    rec.mood = clamp(rec.mood + (gT - B.petAt > 20 ? PET.petMood : PET.petMoodSoon), 0, 1);
     B.petAt = gT; B.path = null; B.goal = null; B.purrT = 0;
     if (parrot) { setAct('purr', 3); sound('whistle', 0.8); say(`${label()} bobs and whistles back.`, gT); }
     else { setAct('purr', 4); say(hungry && !smallFish() ? `${label()} purrs, then sniffs your hands. A small fish from the bag would go down well.` : `${label()} purrs.`, gT); }
@@ -598,12 +596,12 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
   }
   function feedIt() {
     if (!rec) return false;
-    const f = smallFish();
-    if (!f) { say(`You have no small fish to spare. ${label()} would take one under ${FEED_KG} kg.`, gT); return false; }
-    state.removeFish([f.id]);
-    rec.fed = 1; rec.mood = clamp(rec.mood + 0.2, 0, 1); B.petAt = gT; B.path = null; B.goal = null; state.g.pet = rec;
+    const parrot = rec.type === 'parrot', f = parrot ? null : smallFish();   // the parrot eats fruit and seed from the ship's stores
+    if (!parrot && !f) { say(`You have no small fish to spare. ${label()} would take one under ${FEED_KG} kg.`, gT); return false; }
+    if (f) state.removeFish([f.id]);
+    rec.fed = 1; rec.mood = clamp(rec.mood + PET.feedMood, 0, 1); B.petAt = gT; B.path = null; B.goal = null; state.g.pet = rec;
     setAct('eat', 3.2); B.eatT = 0;
-    say(rec.type === 'parrot' ? `${label()} picks at the ${lc(f.name)}.` : `${label()} eats the ${lc(f.name)} and washes its face.`, gT);
+    speak('fed', true); if (f) { lastSaid = petLine(rec, 'fed', f.name); say(lastSaid, gT); }
     sound(rec.type === 'parrot' ? 'chirp' : 'mew', 0.8);
     state.save();
     return true;
@@ -627,7 +625,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if (!rec || player.mode !== 'crew' || player.indoors || reachOf() > REACH) return;
     const p = player.prompt || '';
     if (p && p !== 'E jump overboard' && p !== 'E step ashore') return;   // a seat, the hatch or a deck fitting comes first
-    promptKind = !rec.name ? 'name' : rec.fed < 0.4 && smallFish() ? 'feed' : 'pet';
+    promptKind = !rec.name ? 'name' : rec.fed < PET.hungryBelow && (rec.type === 'parrot' || smallFish()) ? 'feed' : 'pet';
     player.prompt = promptText();
     if (crew) crew.prompt = player.prompt;
   };
@@ -643,7 +641,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
       <input type="text" maxlength="${NAME_MAX}" placeholder="A short name" autocomplete="off" spellcheck="false" aria-label="Name"><span class="twp-help">Up to ${NAME_MAX} letters. Enter to keep it, Esc to leave it for now.</span>
       <div class="twp-row"><button data-go>Keep this name</button><button data-no>Not yet</button></div></div>`;
     const input = root.querySelector('input'), close = () => { root.remove(); nameDialog = null; };
-    const done = () => { const r = rename(input.value); if (r.ok) { say(`${r.name} it is.`, gT); close(); } else { input.classList.add('bad'); root.querySelector('.twp-help').textContent = r.reason; } };
+    const done = () => { const r = rename(input.value); if (r.ok) { lastSaid = `${r.name} it is. ${petLine(rec, 'named')}`; say(lastSaid, gT); close(); } else { input.classList.add('bad'); root.querySelector('.twp-help').textContent = r.reason; } };
     root.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter') { e.preventDefault(); done(); } else if (e.code === 'Escape') { e.preventDefault(); close(); } });
     for (const ev of ['pointerdown', 'mousedown', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation());
     root.querySelector('[data-go]').addEventListener('click', done); root.querySelector('[data-no]').addEventListener('click', close);
@@ -667,7 +665,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
       const kind = rec.type === 'cat' ? 'cat' : 'parrot';
       return `<div class="twp-tab"><div class="twp-own"><b>${rec.name ? esc(rec.name) : `Your ${kind}`}</b><span>${esc(COAT_NAMES[rec.type][rec.coat])} ${kind} · aboard since day ${rec.day}</span>
         <span>Mood: ${moodWord(rec.mood)} · ${hungerWord(rec.fed)}</span></div>
-        <p class="twp-p">Press E beside ${rec.name ? esc(rec.name) : 'it'} on deck to pet it. When it is hungry, E gives it a small fish from your bag. A boat has room for one pet.</p>
+        <p class="twp-p">Press E beside ${rec.name ? esc(rec.name) : 'it'} on deck to pet it. When it is hungry, E ${rec.type === 'cat' ? 'gives it a small fish from your bag' : 'gives it fruit and seed from the ship\'s stores'}. A boat has room for one pet.</p>
         <label class="twp-l">${rec.name ? 'A new name' : 'Give it a name'}<input type="text" class="twp-in" data-key="pet-name" maxlength="${NAME_MAX}" value="${esc(draft)}" placeholder="Up to ${NAME_MAX} letters" autocomplete="off" spellcheck="false"></label>
         <button class="go" data-act="pet-rename" data-key="pet-rename">${rec.name ? 'Change the name' : 'Keep this name'}</button></div>`;
     }
@@ -719,6 +717,8 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     update, buy, rename, petIt, feedIt, group,
     get has() { return !!rec; }, get rec() { return rec; },
     get act() { return B.act; },
+    /** The last reaction it showed in words (tests), and a way for other modules to make it react: react('birds'). */
+    get lastLine() { return lastSaid; }, react: (kind, force = false) => speak(kind, force),
     get naming() { return !!nameDialog; },
     openNameDialog,
     /** What is drawn now, in boat space (a guest sees the host's pet). */
