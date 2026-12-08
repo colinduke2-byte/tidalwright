@@ -67,6 +67,7 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
     if (state.paused || uiOpen()) return;   // not while a panel is open
     log.release();
   });
+  const photoListeners = [];
   const log = {
     entries,
     busy: false,       // true while add() runs, so other toasts can skip the state's own 'message'
@@ -87,6 +88,19 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
       state.emit('release', item, where);
       for (const fn of relListeners) fn(item, where);
       return true;
+    },
+    /** Fish measured, photographed and let go without entering the bag (release-only and aquarium species; fishing.js and nets.js). */
+    released: [],
+    /** fn(entry) when such a fish is let go. A listener that takes the fish alive (an aquarium tank) returns 'aquarium'. */
+    onReleased(fn) { photoListeners.push(fn); },
+    /** entry: { speciesId, name, length, weight, method, rule: 'release' | 'aquarium' | 'keep', how, photo }. Never touches the bag. Returns 'aquarium' or null. */
+    addReleased(entry) {
+      const st = state.g.stats; st.released = (st.released | 0) + 1;
+      log.released.push(entry); if (log.released.length > 60) log.released.shift();
+      let where = null;
+      for (const fn of photoListeners) { try { if (fn(entry) === 'aquarium') where = 'aquarium'; } catch (e) { console.error(e); } }
+      state.emit('released', entry, where);
+      return where;
     },
     add(entry) {
       log.busy = true;
