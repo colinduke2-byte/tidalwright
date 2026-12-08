@@ -209,7 +209,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const tierOf = () => { const pl = planOf(); return pl && pl.tier > 0 ? pl.tier : 0; };
   let stKey = '', stList = ['helm', 'sails'];
   function stations() {
-    const pl = planOf(), tier = tierOf(), ok = tier > 0 && tier < 4 && (mode !== 'guest' || hostCv >= CREW_V);
+    const pl = planOf(), tier = tierOf(), ok = tier > 0 && !RIG[tier].small && (mode !== 'guest' || hostCv >= CREW_V);   // (every decked keelboat; the dinghy and the skiff have one sail and one sheet)
     const key = ok ? tier + ':' + pl.groups.length : '0';
     if (key !== stKey) { stKey = key; stList = ok ? ['helm', 'sails', ...pl.groups.map((g) => g.id), 'look', 'rod'] : ['helm', 'sails']; }
     return stList;

@@ -20,6 +20,7 @@
 //   the classic three-master (tier 3): a saloon like the schooner's, under her deckhouse (RIG[3].cabin), down the
 //     companionway at its aft end, with the deckhouse's brass portholes and its butterfly skylight (open with or without
 //     the bunk part). Her doghouse aft is the shelter by the helm: no door (a pane in its aft face) and no way below.
+//   the fishing smack (tier 6): the schooner's saloon under her aft doghouse, forward of it the fish hold.
 //   the dinghy and the flats skiff (tiers 4 and 5) are open boats: no cabin.
 // The galley and the fish-keeping fittings (galley.js; cooking itself is Phase 6, so E at the stove, the sink, the grill and
 // the smoker says what they are for and that cooking comes later):
@@ -89,6 +90,8 @@ const SPECS = {
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.78 },
   2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22 },
   3: { sole: -0.6, za: 2.34, zf: 4.86, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.26 },   // under the deckhouse (z 2.3 to 4.6)
+  // the fishing smack (tier 6): the schooner's saloon under her aft doghouse (z -0.45 to 1.3), shut off from the fish hold by a bulkhead at 1.6
+  6: { sole: -0.55, za: -0.41, zf: 1.6, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 0.95 },
 };
 
 // ───────────────────────────── Materials ─────────────────────────────
@@ -786,7 +789,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   let deckKey = '', deckList = [];
   function deckSpotNear() {
     if (my.below || my.seq || player.mode !== 'crew') return null;
-    const s = spec(), t = s.tier | 0; if (t > 3) return null;
+    const s = spec(), t = s.tier | 0; if (t === 4 || t === 5) return null;   // (the open boats have no deck fittings of the galley's)
     const key = keyOf(s); if (key !== deckKey) { deckKey = key; deckList = deckSpots(t, s.up || {}, hullOf(t)); }
     const p = localOf(player.position); let best = null, bd = 1e9;
     for (const sp of deckList) { const d = Math.hypot(p.x - sp.x, p.z - sp.z); if (d < sp.r && d < bd) { bd = d; best = sp; } }

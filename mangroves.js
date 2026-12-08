@@ -34,7 +34,7 @@ export const REG = { forests: new Set() };
 export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter', beam: 3.01, room: 7.2 }, { name: 'schooner', beam: 3.51, room: 8.4 }, { name: 'classic three-master', beam: 3.84, room: 9.8 },
   // (the three-master's 9.0 m let her into Firefly Reach, 9.3 m, only by lifting every sweep clear of the roots: she could not row it)
   // the dinghy and the flats skiff row every canal cleanly (the narrowest is 6.5 m), so their rooms are their beam and oars, not a measured limit
-  { name: 'dinghy', beam: 1.5, room: 4.4 }, { name: 'flats skiff', beam: 1.98, room: 5.2 }];
+  { name: 'dinghy', beam: 1.5, room: 4.4 }, { name: 'flats skiff', beam: 1.98, room: 5.2 }, { name: 'fishing smack', beam: 3.67, room: 9.6 }];
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or
@@ -611,7 +611,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
     return false;
   }
   // The boats' beams (shipyard.js TIERS[i].beam, tests/row checks they agree), and which hull she is now.
-  const tierNow = () => { if (rowing && rowing.tier != null) return rowing.tier; const h = (boat && boat.tune && boat.tune.hull) || 1; return h < 1.08 ? 0 : h < 1.26 ? 1 : h < 1.45 ? 2 : 3; };   // (without rowing.js: tiers 4 and 5 are only named by boat.tune.tier)
+  const tierNow = () => { if (rowing && rowing.tier != null) return Math.min(rowing.tier, BOATS.length - 1); const h = (boat && boat.tune && boat.tune.hull) || 1; return h < 1.08 ? 0 : h < 1.26 ? 1 : h < 1.45 ? 2 : 3; };   // (without rowing.js: tiers 4 and 5 are only named by boat.tune.tier)
   const tooWide = (Cn) => Cn.pinch < BOATS[tierNow()].room;
   /** The plain sentence for a canal she cannot enter. */
   function narrowText(Cn) { const B = BOATS[tierNow()]; return `${Cn.name} is too narrow for the ${B.name}: with ${tierNow() > 1 ? 'her sweeps' : 'her oars'} out and her length in the bends she needs ${B.room.toFixed(1)} m of clear water between the roots, and here it is ${Cn.pinch.toFixed(1)} m at the tightest.`; }

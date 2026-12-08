@@ -60,6 +60,12 @@ export const TIERS = [
   { id: 'skiff', name: 'Flats skiff', price: 2500, crew: 2, holdK: 0.6, lengthM: 6,
     text: 'A flat, quiet hull that floats in knee-deep water, with casting decks and a poling platform over the stern. Over water less than 3.5 metres deep fish bite 20% sooner from her, and 38% sooner when you cast from the platform.',
     tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 4.0, accel: 3.6, heel: 22 } },
+  // The fishing smack (gaff cutter): a working boat. Big hold, deep steady hull, trolling lines that bite sooner (lineK); slower than the
+  // schooner, with more leeway and a lower point. Her numbers are measured by tests/yard/polars.mjs --tier=6.
+  { id: 'smack', name: 'Fishing smack', price: 9000, crew: 3, holdK: 4.8, lengthM: 12.2, lineK: 0.7,
+    text: 'A 40 foot gaff cutter built to work: a deep, beamy hull with a high bulwark, a gaff mainsail with a topsail over it, a staysail and a jib on a long bowsprit. She has the biggest fish hold of any boat under the three-master, four work slots, and her trolling lines bite sooner. She is slow and steady, slips sideways more than the schooner and will not point as high.',
+    tune: { hull: 1.0, acc: 0.52, turn: 0.62, turnLag: 0.56, flow: 3.2, heel: 0.7, lee: 0.98, knock: 0.55, gale: 2, point: -0.12 }, K: 0.9, polar: { close: 0.8, free: 1.0, run: 0.9 },
+    stats: { speed: 8.9, turn: 8.3, accel: 9.5, heel: 14 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 // Most parts come in three: basic, good and best, each a different thing to see on the boat (ship.js buildPartTiers) and each priced
@@ -114,7 +120,7 @@ export const UP_KEYS = Object.keys(UPGRADES);
 // Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
 export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabin', work: 'Work' };
-export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2]];
+export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4]];
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => !RIG[tier].parts || RIG[tier].parts.includes(k);
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
@@ -140,9 +146,9 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
+  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
   if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });
@@ -436,7 +442,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     }
     applyTune(boat, rec.tier, rec.up); applyWear();
     const lad = boat.group.getObjectByName('tw-ladder');   // player.js's boarding ladder: aft of the name plate, whose length grows with the boat (it hid the first letters of the bigger boats' names)
-    if (lad) lad.position.x = rec.tier ? 0.44 * (1 + 0.22 * rec.tier) + 0.22 : 0.5;
+    if (lad) lad.position.x = rec.tier ? 0.44 * (1 + 0.22 * (RIG[rec.tier].like ?? rec.tier)) + 0.22 : 0.5;
     plan = createSailPlan(boat, rec.tier);
     boat.plan = plan;                                                        // crew.js: the sail groups are crew stations
     if (plan) { plan.auto = (rec.up.winch | 0) >= 2; plan.autoRate = (rec.up.winch | 0) >= 3 ? 0.8 : 0.4; plan.followReef(boat.reef); }
@@ -582,7 +588,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       L.t = 0;
       FM.biteTable(SL.zoneKindAt(p.x, p.z), 'plug', water, { trolling: true, speed: sp, x: p.x, z: p.z, hour: state.hour() }, table);
       // An unwatched line fishes far slower than the rod in your hands: a bite every four to ten minutes on each line.
-      L.sec = clamp((Number.isFinite(table.mean) ? table.mean : 45) * 24, 220, 600) * (0.75 + 0.5 * Math.random());
+      L.sec = clamp((Number.isFinite(table.mean) ? table.mean : 45) * 24, 220, 600) * (0.75 + 0.5 * Math.random()) * (TIERS[Y.tier].lineK || 1);
       if (!(table.W > 0)) continue;
       let got = null, big = null;
       for (let tries = 0; tries < 3 && !got; tries++) {   // the big ones break a line nobody is holding

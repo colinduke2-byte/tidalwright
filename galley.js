@@ -23,7 +23,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ───────────────────────────── 1. Live fish ─────────────────────────────
 export const LIVE_BONUS = 1.2;             // live fish sell for a fifth more
-export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff
+export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack
+// The tier whose deck fittings a boat takes (ship.js RIG[].like): the fishing smack's grill and smoker are the classic three-master's.
+const KIN = [0, 1, 2, 3, 4, 5, 3], kin = (t) => KIN[t | 0] ?? t;
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
 const smallEnough = (f, kg) => !f.loot && f.method !== 'spear' && f.weight < kg;
@@ -62,6 +64,7 @@ const K = { enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6'
  * own faired hull lines, cabins.js the hull mask: near enough for the E reach).
  */
 export function deckPlan(tier, geo) {
+  tier = kin(tier);
   if (!(tier >= 0 && tier <= 3)) return null;
   const taff = TAFF[tier], zr = -3.05, yr = geo.sheer(zr) + taff, bx = geo.beam(zr) * 0.985 - 0.03;
   const edge = (z) => geo.half(z, geo.sheer(z) - geo.bul);
@@ -155,8 +158,8 @@ function ironSmoker(B, D, S) {
 // ───────────────────────────── 3. Below deck ─────────────────────────────
 // What each run of the starboard side (-x) is, from the ladder forward. A part that is not fitted leaves its run to the saloon
 // (settee, lockers and the bookshelf), which cabins.js builds as before.
-export const GALLEY_LEN = { 1: 1.18, 2: 1.0, 3: 1.22 };      // the counter with the sink and the stove
-const TANK_LEN = { 2: 0.46, 3: 0.5 }, ICE_LEN = { 2: 0.36, 3: 0.38 };
+export const GALLEY_LEN = { 1: 1.18, 2: 1.0, 3: 1.22, 6: 1.0 };      // the counter with the sink and the stove
+const TANK_LEN = { 2: 0.46, 3: 0.5, 6: 0.46 }, ICE_LEN = { 2: 0.36, 3: 0.38, 6: 0.36 };
 
 /**
  * The starboard side's runs: [{ kind: 'galley' | 'tank' | 'ice' | 'fill', z0, z1 }] from za to zEnd (the heater or the forward end).
@@ -312,7 +315,7 @@ export function tankUnit(c, z0, z1, tier) {
  * three-master a tall cold cupboard with a heavy door. A cold lamp over it.
  */
 export function iceUnit(c, z0, z1, tier) {
-  const { B, sole, xs, xh, xWall, yd, yc, COL, K: code } = c, up = V(0, 1, 0), yt = sole + 0.78, mid = (z0 + z1) / 2, tall = tier >= 3;
+  const { B, sole, xs, xh, xWall, yd, yc, COL, K: code } = c, up = V(0, 1, 0), yt = sole + 0.78, mid = (z0 + z1) / 2, tall = tier === 3;   // (the three-master's tall ice room; the smack's is the schooner's)
   const pale = '#e6eef0', blue = '#5f8ea6', white = '#f7fbfc';
   B.tag('cabin-ice');
   if (!tall) {

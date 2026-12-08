@@ -25,7 +25,7 @@ in play. Every boat keeps the sloop's feel at its core: the sloop itself stays b
 | Sloop | 7 m | owned | 2 | 2/2/2/1/1 | The starter: easy, quick to turn, a good all-rounder. |
 | Flats skiff | 6 m | 2,500 | 2 | 2/1/2/0/2 | Specialist for the flats and reefs: very shallow draught, a poling platform for sight fishing, a quiet hull that spooks fewer fish. |
 | Cutter | 9.4 m | 4,500 | 3 | 3/2/3/2/2 | A tough sea boat: handles storms well, points high, a real cabin below. |
-| Fishing smack (gaff ketch) | 11 m | 9,000 | 3 | 3/3/3/2/4 | Specialist for fishing: big hold, wide work deck, pot and net gear, strong rod holders, slow but steady. |
+| Fishing smack (gaff cutter, built) | 12.2 m | 9,000 | 3 | 3/3/3/2/4 | Specialist for fishing: big hold, wide work deck, pot and net gear, strong rod holders, slow but steady. Built as tier 6: one raked gaff mainsail with a topsail, staysail and jib on a 3.4 m bowsprit; 14 knots of wind (`tests/yard/polars.mjs --tier=6`): 5.9 kn at 45 degrees, 8.9 kn best on a beam reach (schooner 9.5 and 10.8), 180 degree turn in 8.3 s, 14 degrees of heel close-hauled. Mangrove canals: only Heron Run (12.1 m) is wide enough; Firefly Reach is too narrow. |
 | Catamaran | 12 m | 14,000 | 4 | 3/2/5/3/2 | Fast on a reach, almost no heel, a huge flat deck, very shallow draught. Great base for diving and parties in co-op. Turns slowly and does not like beating into big seas. |
 | Racing yacht | 12 m | 16,000 | 3 | 3/3/2/1/1 | Specialist for regattas: the fastest boat upwind, tender and twitchy, small hold. |
 | Schooner | 13 m | 15,000 | 4 | 4/3/4/3/3 | Two masts, a good all-round voyager with room below. |
