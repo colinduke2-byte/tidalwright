@@ -92,6 +92,11 @@ export const RUMOURS = PARTS.map((p) => ({ id: 'lh-' + p.id, part: p.id, text: p
 const KEEPER_NOTE = 'If you are reading this, you have done what I could not. Keep her turning: two flashes every ten seconds, and every boat on this sea will know where she is. The night she went dark the lens was still turning and nobody was in the tower. I heard the bell. I never found out why. Ada Marrow.';
 const LAST_ENTRY = 'Eleventh night. The light went out on its own. The lens was still turning, there was oil in the lamp, and nobody was in the tower but me, on the stair. Then the fog bell rang once. The bell has no rope.';
 
+// Phase 7 (agent story): where Ada's two notes lie, for tavaren.js. BELL_NOTE: on the bell bracket's post on the gallery;
+// OIL_JUG: the oil jug on the cottage floor, across the room from her sea chest (the stoppered flask is beside it).
+export const BELL_NOTE = (() => { const a = T.GAL_A + 0.55, r = T.RAIL - 0.05; return { x: T.X + Math.sin(a) * r, y: T.TOP + 1.05, z: T.Z + Math.cos(a) * r }; })();
+export const OIL_JUG = { x: T.cottage.x - 1.5, z: T.cottage.z - 0.9 };
+
 // Where each part lies: resolved at start from the live seabed (and from kelpforest.js / landmarks.js when they are there).
 function siteDefs(world) {
   const G = (x, z) => { const g = world.groundAt(x, z); return Number.isFinite(g) ? g : -30; };
@@ -565,7 +570,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
     }
     if (celebrate > 9) celebrate = -1;
   }
-  const REWARD = 600, OIL_PRICE = 45;
+  const REWARD = 600, OIL_PRICE = 45, KEY_R = 260;   // KEY_R: within this many metres of the Key's middle you are in the village
 
   // ---- player hooks: E and the prompt (wrapping whatever is set, like discoveries.js and ruins.js)
   let nearI = null, nearT = 0;
@@ -741,7 +746,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
 
   // ---- per frame
   const _cam = new THREE.Vector3(), _f = new THREE.Vector3();
-  let psi = 0, isOn = false, onK = 0, bellSwing = 0, bellPh = 0, seenT = 0;
+  let psi = 0, isOn = false, onK = 0, bellSwing = 0, bellPh = 0, seenT = 0, keyT = 0;
   const BAR_A = Math.atan2(Math.cos(0.3), Math.sin(0.3));   // bearing of the sandbar's axis (sector light: red along the reef)
   const sectorRed = (a) => { const d = Math.abs(((a - BAR_A) % Math.PI + Math.PI * 1.5) % Math.PI - Math.PI / 2); return sstep(0.32, 0.22, d); };
   const WHITE_B = new THREE.Color('#fff2c4'), RED_B = new THREE.Color('#ff6a52');
@@ -751,6 +756,10 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
   const api = {
     root, parts: null, sites, marks, stats, debug, TOWER: T, PARTS, RUMOURS, CHARACTERISTIC,
     get isLit() { return !!view().l; }, get isOn() { return isOn; },
+    /** The bell rings once on its own (story.js: a tremor). True when the bell is there to ring. */
+    ringBell() { if (!fittedNow('bell')) return false; bellSwing = Math.max(bellSwing, 1.6); return true; },
+    /** The light seen from the Driftwood Key village at night (the first time a toast says so; saved in state.g.light.key). */
+    get seenFromKey() { return !!L().key; },
     solidAt, snapshot, apply, rumours, hear, missions: missionList, buyOil,
     onChange(fn) { changeFns.push(fn); return () => { const i = changeFns.indexOf(fn); if (i >= 0) changeFns.splice(i, 1); }; },
     walkHeightAt: walkH, journalPage: page,
@@ -781,6 +790,11 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
       // the lamp: lit, and burning at night or in fog
       const night = SHARED.night.value, wx = weather && weather.state ? weather.state : null, fog = wx ? wx.fog || 0 : 0, rain = wx ? wx.rain || 0 : 0;
       isOn = !!v.l && (night > 0.3 || fog > 0.35);
+      // a village landmark: the first night the relit light is seen from Driftwood Key (on land or at the dock), say so once
+      if (isOn && !g.key && !isGuest() && player && (keyT -= dt) <= 0) {
+        keyT = 1; const pp = player.position;
+        if (Math.hypot(pp.x, pp.z) < KEY_R && pp.y > -0.5) { g.key = state.g.day || 1; ui.toast('The Lantern Cays light from the Key', `${CHARACTERISTIC}, low over the water to the east. The village can see her every night now.`); save(); }
+      }
       const cel = celebrate >= 0 ? sstep(0, 3, celebrate) : 1;
       onK += ((isOn ? 1 : v.l && celebrate >= 0 ? 0.6 : 0) - onK) * Math.min(1, dt * 1.5);
       if (v.l) spin = Math.min(1, spin + dt / 8); else spin = 0;

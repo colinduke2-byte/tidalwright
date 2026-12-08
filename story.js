@@ -12,6 +12,14 @@
 //     story.onChange(fn)        fn() after any change (a read, a load)
 //     story.cardOpen            the page is showing
 // Pure data and DOM; no three.js. Fragments assemble in any order: the journal lists them by site in story order.
+//
+// Phase 7 (agent story): story.p7, the found story from Hale's chart room to the Long Gate, with its ending. See P7_FINDS below.
+//     story.p7.read(id)        read a Phase 7 piece (saved in state.g.found['t7:<id>']); { first, n, total, ending }
+//     story.p7.isRead(id), available(id), count(), data() (state.g.tavaren), takeFlask(), hasFlask
+//     story.p7.fireBlocker({ T, lit, atSill }) / lightFire(T) / tick(T) -> 'gate' on the dawn the gate rises / enterGate()
+//     story.p7.ending          the tablet inside the open gate is read: the closing page replaces EPILOGUE
+//     story.p7.hear(id)        a rumour heard on land (P7_RUMOURS)
+import { tideHeight } from './tides.js';
 
 export const SITES = {
   seren:   { name: 'Seren, the sunken town', short: 'Seren', where: 'in the lagoon of Palm Ring',
@@ -83,6 +91,118 @@ export const EPILOGUE = {
     'The old fishers of Driftwood Key tie a knot they call the turning knot. It is the knot carved on the farewell stone. None of them can say who taught it to their grandparents.',
   ],
 };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 7: the found story, from Hale's chart room to the Long Gate (docs/drafts/phase7-found-story.md, docs/WRITING.md 8).
+// The pieces sit in the world (tavaren.js and lighthouse.js place them); this file keeps the words, the rules and the save.
+// Saved: state.g.found['t7:<id>'] = day read, and state.g.tavaren = { flask, fire, gate, gateSeen, basin, end, heard }.
+// The rules are pure functions of game hours T (tides.js), so node tests can walk the whole story to its end.
+// ---------------------------------------------------------------------------------------------------------------------
+export const P7_GROUPS = {
+  chart: { name: 'Hale\'s chart room', where: 'inside the temple off Emberpeak, behind the door with three suns',
+           rumour: 'Captain Hale wrote that the temple door off Emberpeak opened, and that everything they said was true.' },
+  sub:   { name: 'The lost submarine', where: 'on the lip of the trench south of Whalebone',
+           rumour: 'The submarine on the trench lip may have kept more of her log than the pages inside her.' },
+  wren:  { name: 'The Wren', where: 'on the trench lip west of Whalebone, near the straight edge',
+           rumour: 'Hale wrote that the Wren lies in the deep water off Whalebone.' },
+  ada:   { name: 'Ada Marrow\'s notes', where: 'in the lighthouse and the keeper\'s cottage on Lantern Cays',
+           rumour: 'The keeper of the Lantern Cays light left more than her log.' },
+  stair: { name: 'The sill of the Tide Stair', where: 'at the head of the Tide Stair, west of Tangle Isles',
+           rumour: 'A stone sill at the head of the Tide Stair, where the shallows fall away.' },
+  gate:  { name: 'The Long Gate', where: 'on the lip of the trench, on the line of the Tide Stair and the Lantern Cays light',
+           rumour: 'A straight edge just before the bottom falls away, south of the Star Ring.' },
+};
+export const P7_ORDER = ['chart', 'sub', 'wren', 'ada', 'stair', 'gate'];
+// needs: what must be true before the piece can be found (the world hides it until then). Text: the checked draft.
+export const P7_FINDS = [
+  { id: 'c01', group: 'chart', title: 'A wall panel cut with steps', what: 'Tavari carving in Hale\'s chart room', draw: 'chartsteps',
+    text: 'Set your finger where the steps meet the water. This is the Tide Stair. The cuts above it belong to the land we had when my mother was young. Follow the lower cuts for the coast as it stands this summer. I have marked the house where you left your basket.' },
+  { id: 'c02', group: 'chart', title: 'A wall panel cut with boats', what: 'Tavari carving in Hale\'s chart room', draw: 'chartboats',
+    text: 'Follow the coast from Seren until the houses give way to open water. The boats with eyes on their bows lie at Tavaren. The long stroke across their harbour is the gate. Bring your boat inside before the ebb. I have left a sack of salt at our berth for you.' },
+  { id: 'c03', group: 'chart', title: 'A wall panel cut with a knot', what: 'Tavari carving in Hale\'s chart room', draw: 'chartknot', hints: ['gate'],
+    text: 'The line from the Star Ring to Seren ends at the steps. Use the other line when you go south. It runs to the lip of the deep water and ends in the turning knot. I cut the loose end long so you can see which way it passes under.' },
+  { id: 'c04', group: 'chart', title: 'A page with a torn corner', what: 'Hale\'s page on the chart room floor, behind the three-suns door', draw: 'tornpage',
+    text: 'To whoever finds this. Everything they said was true. I took the boats on the wall for a list of vessels. They are shown at their berths, and behind them are streets. The name above the gate is Tavaren. I have copied the southern line onto my chart. Mara lent me her pencil. Mine is down to the wood.' },
+  { id: 'c05', group: 'sub', title: 'A pencilled log page', what: 'Lieutenant Okafor\'s fourth log page, from the patrol submarine', draw: 'sounder', needs: 'chart', hints: ['gate'],
+    text: 'Sounder returned a flat shelf at 40 metres. Chart gives 200. Ran across the shelf again at right angles. The return fell away on both sides. This was the top of a harbour wall. Beyond it the sounder read 200. I owe the watchkeeper a dry sleeve. I spilt his tea when I reached for the chart.' },
+  { id: 'c06', group: 'wren', title: 'A salt-stiff log leaf', what: 'The Wren\'s last log, first page', draw: 'logleaf',
+    text: 'To whoever finds this. We came by sea to see the gate. At the trench lip, Tomas brought the Wren round until the line on my chart lay under her bow. I saw a straight edge in the water before the swell took it from view. Mara brought my coat up from below. I had put my arms into it before I knew I was cold.' },
+  { id: 'c07', group: 'wren', title: 'A log leaf with a split fold', what: 'The Wren\'s last log, second page', draw: 'logleaf2',
+    text: 'To whoever finds this. The storm reached us while we were still over the trench lip. Tomas had the sail shortened before I got the chart folded. I turned the Wren back down the coast. Mara asked whether I meant to come out again in the morning. I told her to get her wet boots off first.' },
+  { id: 'c08', group: 'ada', title: 'A note pinned by the bell', what: 'Ada Marrow\'s keeper\'s notes, Lantern Cays', draw: 'bellnote',
+    text: 'Twelfth night. Checked the bell after supper. It has no rope. The floor moved again just before bed. A small movement this time. I heard the clapper touch the rim while I had my hand on the stair rail. I cannot say what moved the floor. The cup on the sill has lost its handle.' },
+  { id: 'c09', group: 'ada', title: 'A note tucked beneath the oil jug', what: 'Ada Marrow\'s keeper\'s notes, Lantern Cays', draw: 'flask',
+    text: 'Thirteenth morning. Washed the lamp glass and set the wick. The Lantern Cays light can be lit as soon as you bring oil. Fill the cup here first. Take a stoppered flask to the Tide Stair for the low water. I do not know who used to carry it. The narrow strap fits over a coat.' },
+  { id: 'c10', group: 'stair', title: 'A stone face cut with tide marks', what: 'Tavari carving at the Tide Stair', draw: 'steps',
+    text: 'Read the tide clock from the steps. Your grandmother cut the high mark by her door. I cut mine where the water stood when we moved the hearth uphill. Cut yours when you know where the water comes to rest. A shallow cut will serve. Leave room for the hand that comes after yours.' },
+  { id: 'c11', group: 'stair', title: 'A sill with a mason\'s notch', what: 'Tavari carving on the sill at the head of the Tide Stair', draw: 'notch',
+    text: 'Come down at the lowest spring tide of the year. The sill will lie bare while a loaf bakes in a hot hearth. Set your oil above the notch. When the coast fell I barred the gate. We could not hold it. My bar is still there. I left my good hammer on the landing.' },
+  { id: 'c12', group: 'stair', title: 'A clay oil cup', what: 'Tavari words pressed into a cup at the Tide Stair', draw: 'cup',
+    text: 'Bring oil to the sill when the step is dry. Set the fire where you can see the light at the cays above it. The boats will bring the two lights together to see the way home. Keep the wick trimmed until the last bow comes in. Your brother can smell burnt oil from the quay.' },
+  { id: 'c13', group: 'gate', title: 'A clay tablet inside the gate', what: 'The returning harbour master\'s hand, a generation after the departure from Seren', draw: 'tablet', needs: 'gate',
+    text: 'We came back. My mother\'s boat went east. In her lifetime she found no shore that stayed. This one stayed. We built on the hill above the old harbour. I tied the turning knot on the landing post so our children would know the way in. Do not rebuild the city. Keep the light. Take the small oil cup from the box. Your mother could fill it without spilling a drop.' },
+];
+const P7_BY_ID = Object.fromEntries(P7_FINDS.map((f, i) => [f.id, { ...f, n: i + 1 }]));
+// The new closing page: it takes the place of EPILOGUE once the tablet inside the gate is read.
+export const ENDING = {
+  title: 'What became of the Tavari',
+  text: [
+    'Seren lies beneath Palm Ring\'s lagoon. Tavaren stood farther out, where the old coast met the trench. When the coast dropped, the harbour master barred the Long Gate. The tally records thirty-one boats and two hundred and twelve people sailing east. A generation later their families came back. They built above the drowned harbour on what is now Driftwood Key.',
+    'At the lowest spring tide, the fire on the Tide Stair and the Lantern Cays light marked the bearing to the gate. A tremor shifted the exposed sill. At dawn the gate rose a few metres. The fishers on Driftwood Key still finish a mooring line with the old knot.',
+  ],
+};
+// Heard on land, labelled by where (each once, after the chart room is known). island: atlas id where it is heard.
+export const P7_RUMOURS = [
+  { id: 'r15', island: 'whalebone', who: 'A Whalebone fisher', text: 'South of the Star Ring, there\'s a straight edge just before the bottom falls away. I\'ve lost a lead there.' },
+  { id: 'r16', island: 'home', who: 'A Driftwood Key fisher', text: 'My father tied the turning knot with the loose end towards the water. You can still see one on the oldest landing post at Driftwood Key.' },
+  { id: 'r17', island: 'cays', who: 'A Lantern Cays boatman', text: 'The bell at the Lantern Cays rang once while I was tying up. I went to put the rope back in its place and found there wasn\'t one.' },
+  { id: 'r18', island: 'mangrove', who: 'A Tangle Isles fisher', text: 'At the lowest spring tide of the year, there\'s a flat sill below the last step at the Tide Stair. It\'s wet again by the time you\'ve had your breakfast.' },
+  { id: 'r19', island: 'cliffs', who: 'The Gullhaven chandler', text: 'Ada used to take a full oil jug to the Lantern Cays. There was always a small stoppered flask in the basket beside it.' },
+  { id: 'r20', island: 'volcano', who: 'An Emberpeak fisher', text: 'Sail south from the Star Ring until the blue goes dark under you. My grandfather said that\'s where the old ones stopped their boats.' },
+];
+// The toasts (title, line). gateIn: the draft's "You pass beneath the gate and enter the harbour basin" becomes a view,
+// because the basin itself is a region for a later phase.
+export const P7_TOASTS = {
+  chart: ['The chart room', 'The door with three suns opens onto a room with a coast cut into its walls.'],
+  fire: ['The fire on the Tide Stair', 'The fire catches on the sill, in line with the Lantern Cays light.'],
+  tremor: ['The ground moves', 'A long shudder runs through the water and the stones of the sill.'],
+  gate: ['The Long Gate', 'At dawn the sill shifts and the gate rises a few metres.'],
+  gateIn: ['Beneath the gate', 'You pass beneath the gate. Fallen stone closes the way into the harbour basin; through the gap the city lies below you in the dark.'],
+  end: ['What became of the Tavari', 'The last page is in your journal, under Lost people. Keep the light.'],
+};
+// Every number of the story's rules in one place.
+export const P7 = {
+  sillBare: -0.95,       // m: the tide height below which the sill at the Tide Stair is dry (only near a spring low water)
+  dawn: 5.5,             // hour: the gate rises at the first dawn after the fire (state.isNight: before 05:30 or after 20:00)
+  nightFrom: 20,         // the fire is lit after dark (the cays light only burns at night or in fog)
+  reward: 1200,          // coins once, at the end (docs/PROGRESSION.md: the hour 40 to 50 story beat; tune here)
+};
+const hourOf = (T) => ((T % 24) + 24) % 24;
+export const isNightAt = (T) => { const h = hourOf(T); return h < P7.dawn || h >= P7.nightFrom; };
+/** The sill at the Tide Stair lies bare at game hour T (a spring low water). */
+export const sillBare = (T) => tideHeight(T) < P7.sillBare;
+/** Why the fire cannot be lit, or '' when it can. c: { flask, lit (the cays light relit), T (game hours), atSill, done } */
+export function fireBlocker(c) {
+  if (c.done) return 'The fire has already been lit here.';
+  if (!c.flask) return 'You have nothing to carry oil in. The keeper kept a stoppered flask.';
+  if (!c.lit) return 'The Lantern Cays light is dark. The fire has to line up with it.';
+  if (!isNightAt(c.T)) return 'The Lantern Cays light only shows after dark.';
+  if (!sillBare(c.T)) return 'The sill is under water. It lies bare only at the low water of a spring tide.';
+  return '';
+}
+/** The next hour from T (searching `days` ahead, in 10-minute steps) when the sill is bare after dark, or null. */
+export function nextFireWindow(T, days = 40) {
+  for (let t = T; t < T + days * 24; t += 1 / 6) if (isNightAt(t) && sillBare(t)) return t;
+  return null;
+}
+/** The first dawn after game hour T. */
+export function dawnAfter(T) { const d0 = Math.floor(T / 24) * 24 + P7.dawn; return d0 > T ? d0 : d0 + 24; }
+/** Hours, as text, from T to the window W ("in about 3 hours", "on day 5 at about 02:10"). */
+export function windowText(W) {
+  if (W == null) return 'No dry sill after dark in the coming weeks.';
+  const day = Math.floor(W / 24) + 1, h = hourOf(W), hh = Math.floor(h), mm = Math.floor((h - hh) * 6) * 10;
+  return `Day ${day}, about ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -181,6 +301,61 @@ const DRAW = {
     g.font = '13px Georgia, serif'; g.fillStyle = INK; g.fillText('212', 220, 70);
     wave(g, 52, 110, 196, 3); star(g, 240, 120, 6);
   },
+  // Phase 7
+  chartsteps(g) {   // a coast cut in stone, two lines of it, and steps going down into the water
+    g.beginPath(); g.moveTo(20, 50); g.bezierCurveTo(90, 30, 150, 70, 280, 40); g.stroke();
+    g.save(); g.setLineDash([5, 4]); g.beginPath(); g.moveTo(20, 80); g.bezierCurveTo(90, 62, 150, 100, 280, 74); g.stroke(); g.restore();
+    for (let k = 0; k < 6; k++) { line(g, 120 + k * 9, 58 + k * 7, 129 + k * 9, 58 + k * 7); line(g, 129 + k * 9, 58 + k * 7, 129 + k * 9, 65 + k * 7); }
+    wave(g, 20, 120, 260, 4); g.beginPath(); g.rect(210, 44, 10, 8); g.stroke();
+  },
+  chartboats(g) {
+    g.beginPath(); g.moveTo(20, 40); g.bezierCurveTo(80, 30, 120, 60, 170, 50); g.stroke();
+    for (let k = 0; k < 4; k++) boat(g, 190 + (k % 2) * 40, 70 + Math.floor(k / 2) * 34, 16);
+    g.lineWidth = 4; line(g, 175, 118, 285, 118); g.lineWidth = 2;
+    for (let k = 0; k < 5; k++) g.strokeRect(186 + k * 18, 24, 12, 10);
+  },
+  chartknot(g) {
+    star(g, 60, 30, 8); line(g, 60, 30, 230, 34); g.beginPath(); g.arc(240, 34, 7, 0, 6.28); g.stroke();
+    g.lineWidth = 3; line(g, 60, 30, 130, 112); g.lineWidth = 2; knot(g, 150, 118);
+    g.save(); g.setLineDash([2, 5]); line(g, 20, 136, 280, 136); g.restore();
+  },
+  tornpage(g) {
+    g.beginPath(); g.moveTo(70, 14); g.lineTo(230, 14); g.lineTo(230, 120); g.lineTo(205, 138); g.lineTo(70, 138); g.closePath(); g.stroke();
+    for (let k = 0; k < 8; k++) line(g, 84, 32 + k * 12, 84 + 120 - (k % 3) * 18, 32 + k * 12);
+    g.lineWidth = 3; line(g, 240, 30, 268, 120); g.lineWidth = 2; tri(g, 266, 114, 272, 128, 262, 124);
+  },
+  sounder(g) {   // a sounding trace: a flat shelf, then nothing under it
+    g.strokeRect(20, 14, 260, 122);
+    g.beginPath(); g.moveTo(24, 118); g.lineTo(90, 116); g.lineTo(100, 52); g.lineTo(190, 52); g.lineTo(200, 118); g.lineTo(276, 120); g.stroke();
+    g.font = '12px Georgia, serif'; g.fillStyle = INK; g.fillText('40', 136, 46); g.fillText('200', 238, 112);
+  },
+  logleaf(g) { g.strokeRect(80, 12, 140, 126); for (let k = 0; k < 9; k++) line(g, 92, 28 + k * 12, 92 + 110 - (k % 4) * 15, 28 + k * 12); boat(g, 248, 70, 22); },
+  logleaf2(g) { g.strokeRect(80, 12, 140, 126); line(g, 150, 12, 150, 138); for (let k = 0; k < 8; k++) line(g, 92, 30 + k * 12, 140, 30 + k * 12); wave(g, 230, 60, 60, 2); wave(g, 230, 80, 60, 3); },
+  bellnote(g) {
+    g.beginPath(); g.moveTo(130, 30); g.quadraticCurveTo(112, 40, 108, 100); g.lineTo(192, 100); g.quadraticCurveTo(188, 40, 170, 30); g.closePath(); g.stroke();
+    line(g, 150, 18, 150, 30); g.beginPath(); g.arc(150, 104, 6, 0, 6.28); g.stroke(); g.strokeRect(205, 40, 50, 64); for (let k = 0; k < 4; k++) line(g, 212, 54 + k * 12, 248, 54 + k * 12);
+  },
+  flask(g) {
+    g.beginPath(); g.ellipse(150, 92, 34, 40, 0, 0, 6.28); g.stroke(); g.strokeRect(141, 34, 18, 18); g.fillRect(143, 26, 14, 8);
+    g.beginPath(); g.moveTo(118, 70); g.quadraticCurveTo(150, -10, 182, 70); g.stroke();
+    g.beginPath(); g.moveTo(40, 130); g.quadraticCurveTo(60, 70, 80, 130); g.closePath(); g.stroke(); line(g, 60, 62, 60, 50);
+  },
+  notch(g) {
+    g.strokeRect(30, 60, 240, 36); g.beginPath(); g.moveTo(140, 60); g.lineTo(150, 74); g.lineTo(160, 60); g.stroke();
+    g.fillStyle = OCHRE; g.beginPath(); g.moveTo(150, 22); g.quadraticCurveTo(162, 38, 150, 50); g.quadraticCurveTo(138, 38, 150, 22); g.fill();
+    wave(g, 20, 112, 260, 5);
+  },
+  cup(g) {
+    g.beginPath(); g.moveTo(110, 60); g.quadraticCurveTo(115, 118, 150, 118); g.quadraticCurveTo(185, 118, 190, 60); g.closePath(); g.stroke();
+    g.beginPath(); g.ellipse(150, 60, 40, 9, 0, 0, 6.28); g.stroke();
+    g.fillStyle = OCHRE; g.beginPath(); g.moveTo(150, 22); g.quadraticCurveTo(160, 38, 150, 50); g.quadraticCurveTo(140, 38, 150, 22); g.fill();
+    star(g, 250, 30, 6); star(g, 270, 50, 4);
+  },
+  tablet(g) {
+    g.strokeRect(50, 12, 200, 126);
+    for (let k = 0; k < 6; k++) line(g, 64, 30 + k * 14, 64 + 120 - (k % 3) * 20, 30 + k * 14);
+    knot(g, 210, 105); for (let k = 0; k < 4; k++) boat(g, 80 + k * 30, 122, 10);
+  },
 };
 function line(g, a, b, c, d) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }
 function tri(g, a, b, c, d, e, f) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineTo(e, f); g.closePath(); g.stroke(); }
@@ -246,6 +421,60 @@ export function createStory({ state, menu = null }) {
     if (discWhole()) out.add('landing');
     return out;
   }
+  // ---- Phase 7: the found story and its ending
+  const T7 = () => {
+    let d = state.g.tavaren; if (!d || typeof d !== 'object' || Array.isArray(d)) d = state.g.tavaren = {};
+    for (const k of ['flask', 'fire', 'gate', 'gateSeen', 'basin', 'end']) if (!Number.isFinite(d[k])) d[k] = 0;
+    if (!d.heard || typeof d.heard !== 'object' || Array.isArray(d.heard)) d.heard = {};
+    return d;
+  };
+  const isRead7 = (id) => !!fmap()['t7:' + id];
+  const count7 = () => [P7_FINDS.filter((f) => isRead7(f.id)).length, P7_FINDS.length];
+  const groupKnown = (g) => P7_FINDS.some((f) => f.group === g && isRead7(f.id)) || (g === 'gate' && T7().gate > 0);
+  const ending = () => isRead7('c13') && T7().gate > 0;
+  /** May this piece be found now? (the world shows it only then) */
+  function available7(id) {
+    const F = P7_BY_ID[id]; if (!F) return false;
+    if (F.needs === 'chart') return groupKnown('chart');
+    if (F.needs === 'gate') return T7().gate > 0;
+    return true;
+  }
+  function save7() { state.emit && state.emit('change'); state.save && state.save(); }
+  function read7(id) {
+    const F = P7_BY_ID[id]; if (!F || !available7(id)) return null;
+    const first = !isRead7(id), endBefore = ending(), chartBefore = groupKnown('chart');
+    if (first) { fmap()['t7:' + id] = state.g.day || 1; save7(); }
+    const [n, total] = count7();
+    if (ui) ui.show(F, [n, total], P7_GROUPS[F.group].name);
+    const res = { first, n, total, chart: first && !chartBefore && F.group === 'chart', ending: first && !endBefore && ending() };
+    if (res.ending && !T7().end) { T7().end = state.g.day || 1; if (state.addMoney) state.addMoney(P7.reward); save7(); }
+    if (first) emit();
+    return res;
+  }
+  const p7 = {
+    FINDS: P7_FINDS, GROUPS: P7_GROUPS, RUMOURS: P7_RUMOURS, TOASTS: P7_TOASTS, P7,
+    read: read7, isRead: isRead7, available: available7, count: count7, groupKnown, data: () => T7(),
+    find: (id) => P7_BY_ID[id] || null,
+    open(id) { const F = P7_BY_ID[id]; if (F && ui) ui.show(F, count7(), P7_GROUPS[F.group].name); },
+    get hasFlask() { return T7().flask > 0; },
+    takeFlask() { const d = T7(); if (d.flask) return false; d.flask = state.g.day || 1; save7(); emit(); return true; },
+    fireBlocker: (c) => fireBlocker({ flask: T7().flask > 0, done: T7().fire > 0, ...c }),
+    /** Light the fire at game hour T (the caller checked fireBlocker). */
+    lightFire(T) { const d = T7(); if (d.fire) return false; d.fire = T; save7(); emit(); return true; },
+    get fireAt() { return T7().fire || 0; },
+    get gateOpen() { return T7().gate > 0; },
+    /** Once a frame or so: the gate rises at the first dawn after the fire. Returns 'gate' on that call. */
+    tick(T) { const d = T7(); if (d.fire && !d.gate && T >= dawnAfter(d.fire)) { d.gate = T; save7(); emit(); return 'gate'; } return null; },
+    /** The diver passed beneath the open gate (once). */
+    enterGate() { const d = T7(); if (!d.gate || d.basin) return false; d.basin = state.g.day || 1; save7(); return true; },
+    get ending() { return ending(); },
+    /** Hints on the map: group ids pointed to by what has been read (approximate circles until found). */
+    rumours() { const out = new Set(); for (const f of P7_FINDS) if (isRead7(f.id) && f.hints) for (const g of f.hints) out.add(g); if (fmap()['note-6']) out.add('wren'); return out; },
+    hear(id) { const R = P7_RUMOURS.find((r) => r.id === id), d = T7(); if (!R || d.heard[id]) return null; d.heard[id] = state.g.day || 1; save7(); emit(); return R; },
+    heard: (id) => !!T7().heard[id],
+    nextWindow: (T) => nextFireWindow(T),
+  };
+
   function read(id) {
     const F = BY_ID[id]; if (!F) return null;
     const first = !isRead(id), discBefore = discWhole(), epiBefore = epilogue();
@@ -277,13 +506,40 @@ export function createStory({ state, menu = null }) {
       }
       h += '</div></section>';
     }
-    if (epilogue()) h += `<section class="ru-j-epi"><h3>${esc(EPILOGUE.title)}</h3>${EPILOGUE.text.map((p) => `<p>${esc(p)}</p>`).join('')}</section>`;
+    h += journal7();
+    if (ending()) h += `<section class="ru-j-epi"><h3>${esc(ENDING.title)}</h3>${ENDING.text.map((p) => `<p>${esc(p)}</p>`).join('')}</section>`;
+    else if (epilogue()) h += `<section class="ru-j-epi"><h3>${esc(EPILOGUE.title)}</h3>${EPILOGUE.text.map((p) => `<p>${esc(p)}</p>`).join('')}</section>`;
     else h += `<p class="ru-j-intro">${discWhole() ? 'The star disc is whole. Its line runs east, past the Lantern Cays.' : 'The story is not whole yet.'}</p>`;
     return h + '</div>';
   }
+  // Phase 7 sections: shown once anything of them is known; a group stays unnamed until something in it is read.
+  function journal7() {
+    const [n] = count7(), rum = p7.rumours(), d = T7();
+    if (!n && !rum.size && !d.flask) return '';
+    let h = `<p class="ru-j-intro">Beyond the stones: ${n} of ${P7_FINDS.length} other things found that belong to the same story.</p>`;
+    for (const gid of P7_ORDER) {
+      const G = P7_GROUPS[gid], fs = P7_FINDS.filter((f) => f.group === gid), got = fs.filter((f) => isRead7(f.id)), known = groupKnown(gid);
+      if (!known && !rum.has(gid)) continue;
+      h += `<section class="ru-j-site"><h3>${known ? esc(G.name) : 'A place you have heard of'}<small>${got.length} of ${fs.length}</small></h3>`;
+      h += `<p class="ru-j-where">${esc(known ? G.where[0].toUpperCase() + G.where.slice(1) + '.' : G.rumour)}</p><div class="ru-j-frags">`;
+      for (const f of fs) {
+        const F = P7_BY_ID[f.id];
+        if (isRead7(f.id)) h += `<article class="ru-j-frag"><img alt="" src="${drawingURL(f.draw)}"><div><b>${esc(f.title)}</b><i>${esc(f.what)}</i><p>${esc(f.text)}</p></div></article>`;
+        else h += `<article class="ru-j-frag unk"><div><b>Not yet found</b></div></article>`;
+      }
+      h += '</div></section>';
+    }
+    if (d.flask) h += `<p class="ru-j-where">You carry Ada's stoppered flask, filled with lamp oil.${isRead7('c11') && !d.fire ? ` The tide tables give the next spring low water after dark as ${esc(windowText(nextFireWindow(gameHoursNow())))}.` : ''}</p>`;
+    if (d.fire && !d.gate) h += '<p class="ru-j-where">The fire burned on the Tide Stair, in line with the Lantern Cays light.</p>';
+    const heard = P7_RUMOURS.filter((r) => d.heard[r.id]);
+    if (heard.length) h += `<section class="ru-j-site"><h3>Things you have heard<small>${heard.length} of ${P7_RUMOURS.length}</small></h3>${heard.map((r) => `<p class="ru-j-where">${esc(r.who)}: “${esc(r.text)}”</p>`).join('')}</section>`;
+    return h;
+  }
+  const gameHoursNow = () => ((state.g.day || 1) - 1) * 24 + (state.hour ? state.hour() : 12);
   const isFoundSite = (sid) => !!fmap()['ru-site:' + sid];
   if (state.on) state.on('load', () => emit());
   return {
+    p7,
     FRAGMENTS, SITES, read, open, isRead, count, siteCount, rumours, journalHTML, isFoundSite,
     close() { if (ui) ui.hide(); },
     get cardOpen() { return !!(ui && ui.isOpen); },
@@ -292,7 +548,7 @@ export function createStory({ state, menu = null }) {
     fragment: (id) => BY_ID[id] || null,
     onChange(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
     /** Journal page hook: { id, label, count() -> [n, total], html() }. */
-    journalPage: { id: 'lost', label: 'Lost people', count: () => count(), html: () => journalHTML() },
+    journalPage: { id: 'lost', label: 'Lost people', count: () => { const a = count(), b = count7(); return [a[0] + b[0], a[1] + b[1]]; }, html: () => journalHTML() },
   };
 }
 
@@ -338,10 +594,11 @@ function makeCard(menu) {
     if (e.code === 'Escape' || e.code === 'Enter') { hide(); e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
   return {
-    show(F, [n, total]) {
-      const S = SITES[F.site];
-      card.innerHTML = `<h3>${esc(F.title)}</h3><div class="ru-what">${esc(F.what)}, ${esc(S.short)}</div><img alt="" src="${drawingURL(F.draw)}"><p>${esc(F.text)}</p>`
-        + `<small>Fragment ${F.n} of ${total} · you have read ${n}. Click, or press Esc or E, to put it away. The journal keeps a copy under Lost people.</small>`;
+    show(F, [n, total], group = null) {
+      const S = F.site ? SITES[F.site] : null;
+      card.innerHTML = `<h3>${esc(F.title)}</h3><div class="ru-what">${esc(F.what)}${S ? ', ' + esc(S.short) : ''}</div><img alt="" src="${drawingURL(F.draw)}"><p>${esc(F.text)}</p>`
+        + (group ? `<small>${esc(group)} · ${n} of ${total} found. Click, or press Esc or E, to put it away. The journal keeps a copy under Lost people.</small>`
+          : `<small>Fragment ${F.n} of ${total} · you have read ${n}. Click, or press Esc or E, to put it away. The journal keeps a copy under Lost people.</small>`);
       card.style.display = 'block'; open = true;
       if (menu && !menu.suspend && !menu.isOpen) { menu.suspend = true; suspended = true; }
     },

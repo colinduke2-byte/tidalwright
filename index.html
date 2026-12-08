@@ -154,6 +154,8 @@ import { createMissions } from './missions.js';                         // V: jo
 import { createStarVoyage } from './starvoyage.js';                    // night voyage job: sail by the stars, no compass
 import { createEvents } from './events.js';                             // W: fishing spots, fishing and sky events
 import { createLighthouse } from './lighthouse.js';                     // X (importing it hands the Lantern Cays tower to it)
+import { createTavaren } from './tavaren.js';                           // story (Phase 7): the found story in the world, to the Long Gate
+import { createQuests } from './quests.js';                             // story (Phase 7): side quests in the journal
 import { createModes } from './modes.js';                                                      // econ: Normal and Survival
 import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
 import { withSeafloor, createSeafloor } from './seafloor.js';             // L: walls, canyon, dunes, lava, caves, brine falls
@@ -369,6 +371,8 @@ state.on('load', () => tips.reset());
 const parts2 = createParts2({ state, boat, yard, player, weather, events, wrecks, modes });   // after integ: it chains modes.caskExtra
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
+const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
+const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...isle.places);   // T: the Emberpeak trail, crater lake and springs, the Gullhaven arches and cave (journal)
@@ -393,7 +397,7 @@ foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); 
   // wrecks.js made player.airAt a property that adds its own air pockets to whatever is assigned: assign the rest of the chain
   // (never the old value, which would call itself).
   player.airAt = (p) => discoveries.airAt(p) || isle.airAt(p) || seafloor.airAt(p);
-  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, seafloor, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
+  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
   cam.solidAt = (x, y, z) => { for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
@@ -645,6 +649,7 @@ function step(dt) {
   life.setBow(boat.hullBow ?? 3.5); life.setHull(boat, (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught); life.update(dt, t, player.position);
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
+  tavaren.update(dt, t, focus); quests.update(dt);   // story (Phase 7)
   town.update(dt, t);
   outposts.update(dt, t, focus); travel.update(dt, t); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
   home.update(dt, t, focus);
@@ -764,7 +769,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
+  town, home, damage, missions, cooking, events, lighthouse, tavaren, quests, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
