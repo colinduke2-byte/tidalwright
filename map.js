@@ -358,6 +358,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   }
   const me = () => (player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position);
   let blind = false;   // star voyage (starvoyage.js): no marker for you, your boat or the waypoint, no trail, no centring on you
+  let blindText = '';  // wayfinder.js: its own line under the map while blind (setBlind's second argument)
   function centreOnMe() { if (blind) return; goal = null; view.cx = me().x; view.cz = me().z; clampView(); }
   function setView(cx, cz, s) { goal = null; view.cx = cx; view.cz = cz; view.s = s; clampView(); }
 
@@ -752,7 +753,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   // ---------- public ----------
   let revealT = 0, hidden = false, wpRd = -1, wpLabel = '', statT = 0, scanT = 0;
   const pct = () => Math.max(grid.count ? 1 : 0, Math.round(grid.count / (NC * NC) * 100));
-  function updateStat() { statEl.textContent = blind ? 'Night voyage: your position is not shown. Steer by the stars.' : `${pct()}% explored · ${found.size} of ${ISLANDS.length} islands found`; }
+  function updateStat() { statEl.textContent = blind ? (blindText || 'Night voyage: your position is not shown. Steer by the stars.') : `${pct()}% explored · ${found.size} of ${ISLANDS.length} islands found`; }
   const api = {
     get isOpen() { return isOpen; },
     open() {
@@ -805,7 +806,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     get waypoint() { return waypoint ? { ...waypoint } : null; },
     setWaypoint, clearWaypoint, setView, centreOnMe,
     /** Star voyage hook (starvoyage.js): true hides you, your boat and the waypoint (and the edge marker), stops the explored trail and ignores new waypoints; false brings them back. The saved waypoint is kept. */
-    setBlind(on) { blind = !!on; if (isOpen) { if (blind) fitWorld(); updateStat(); } },
+    setBlind(on, text = '') { blind = !!on; blindText = blind && typeof text === 'string' ? text : ''; if (isOpen) { if (blind) fitWorld(); updateStat(); } },
     get blind() { return blind; },
     get bounds() { return { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF }; },
     get features() { return { islands: ISLANDS, places: placesList, bounds: api.bounds }; },
