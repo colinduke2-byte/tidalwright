@@ -132,13 +132,33 @@ if (want('bird')) {
     tw.advance(3.2); const m = []; tw.scene.traverse((o) => { if (o.name === 'activity-bird') m.push(o); });
     out.bird = m.length === 1 && m[0].visible; out.ph = A.bird.ph;
     if (m[0]) { const p = m[0].position; out.pos = [p.x, p.y, p.z]; out.onBoat = m[0].parent === B.group; }
-    P.setMode('helm'); tw.advance(1); out.ph2 = A.bird.ph; tw.advance(4); out.gone = !A.bird.on;
+    // size and feet: the folded gull's own geometry (metres), and where its feet are against the rail data of the hull
+    const RIG = (await import('/ship.js')).RIG, perchInfo = (tier) => {
+      const mm = []; tw.scene.traverse((o) => { if (o.name === 'activity-bird') mm.push(o); }); const q = mm[0]; if (!q || !q.visible) return null;
+      q.geometry.computeBoundingBox(); const bb = q.geometry.boundingBox, sc = q.scale.y, R = (B.deck && B.deck.rail) || RIG[0].deck.rail;
+      const side = q.position.x > 0 ? 1 : -1, z = q.position.z; let i = 0; while (i < R.length - 2 && z > R[i + 1][0]) i++;
+      const u = Math.max(0, Math.min(1, (z - R[i][0]) / (R[i + 1][0] - R[i][0]))), rx = R[i][1] + (R[i + 1][1] - R[i][1]) * u, ry = R[i][2] + (R[i + 1][2] - R[i][2]) * u;
+      return { tier, len: +((bb.max.z - bb.min.z) * sc).toFixed(3), span: +((bb.max.x - bb.min.x) * sc).toFixed(3), high: +((bb.max.y - bb.min.y) * sc).toFixed(3), foot: +(q.position.y + bb.min.y * sc).toFixed(3), rail: +ry.toFixed(3), dx: +(Math.abs(q.position.x) - rx).toFixed(3), side };
+    };
+    out.perch = [perchInfo(0)];
+    // every hull: buy it at the dock, take it out, and land a bird
+    tw.state.g.money = 1e7; P.setMode('walk'); tw.advance(0.2);
+    for (const tier of [1, 2, 3]) {
+      B.position.set(tw.world.dock.x + 4, 0, tw.world.dock.zend - 2); const bought = tw.yard.buyTier(tier); tw.advance(0.3);
+      B.position.set(3000, 0, 1200); B.speed = 0; P.setMode('crew'); tw.advance(1.5); tw.crew.standAt(-0.6, -1.7); tw.advance(0.5);
+      A.landBird(tier % 2 ? 1 : -1, 0.3 + tier * 0.2, 9999); tw.advance(0.5); tw.advance(3.4);
+      out.perch.push(perchInfo(tier) || { tier, none: true, bought: String(bought && bought.ok) });
+    }
     return out;
   });
   ok(/tired seabird/.test(r.msg || ''), 'a tired seabird lands on the rail', r.msg);
   ok(r.bird && r.ph === 'perch' && r.onBoat, 'it perches on the boat', [r.ph, r.pos]);
   ok(r.pos && Math.abs(r.pos[0]) > 0.5 && Math.abs(r.pos[0]) < 1.6 && r.pos[1] > 0.6 && r.pos[1] < 1.8, 'on the rail: out at the side, above the deck', r.pos);
-  ok(r.ph2 === 'perch' && r.gone === false || r.ph2 !== undefined, 'it rides along while you steer');
+  ok(Array.isArray(r.perch) && r.perch.length === 4 && r.perch.every((q) => q && !q.none), 'a bird perches on the sloop, the cutter, the schooner and the three-master', r.perch);
+  ok(r.perch.every((q) => q.len >= 0.35 && q.len <= 0.6 && q.high >= 0.15 && q.high <= 0.4), 'its world size is a gull\'s: 0.35 to 0.6 m long, 0.15 to 0.4 m tall', r.perch.map((q) => [q.len, q.high]));
+  ok(r.perch.every((q) => q.span <= 0.3), 'perched, its wings are folded along the body (under 0.3 m across)', r.perch.map((q) => q.span));
+  ok(r.perch.every((q) => Math.abs(q.foot - q.rail) <= 0.05), 'its feet are within 5 cm of the rail on every hull', r.perch.map((q) => [q.tier, q.foot, q.rail]));
+  ok(r.perch.every((q) => Math.abs(q.dx) <= 0.05), 'and over the rail, not inboard of it', r.perch.map((q) => [q.tier, q.dx]));
 }
 
 if (want('frenzy')) {
@@ -196,14 +216,18 @@ if (want('camp')) {
     S.g.activities.pocket = { forkeddriftwood: 1, cedarslat: 1, corknetfloat: 2 }; (P.prompt = '', P.onNear()); out.promptWood = P.prompt;
     P.onInteract(0); out.litMsg = P.message; out.fire = !!S.g.activities.fire; out.fireDist = S.g.activities.fire ? Math.hypot(S.g.activities.fire.x - P.position.x, S.g.activities.fire.z - P.position.z) : -1; out.pocketLeft = { ...S.g.activities.pocket };
     tw.advance(0.5); out.drawn = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawn.push(o.name); });
+    { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.value[3], C3 = SHARED.lampCol.value[3], fx = S.g.activities.fire, cols = []; out.lampX = fx.x; out.lampZ = fx.z;
+      for (let i = 0; i < 6; i++) { tw.sky.update(0.01, tw.camera.position); tw.advance(0.17); cols.push(+C3.x.toFixed(3)); }
+      out.lamp = { w: +P3.w.toFixed(1), hold: !!(SHARED.lampHold && SHARED.lampHold[3]), d: +Math.hypot(P3.x - fx.x, P3.z - fx.z).toFixed(2), up: +(P3.y - W.groundAt(fx.x, fx.z)).toFixed(2), cols, lit: +SHARED.lamp.value.toFixed(2) }; }
     (P.prompt = '', P.onNear()); out.promptStory = P.prompt;
     P.onInteract(0); out.story1 = P.message; tw.advance(3.6); out.story2 = P.message;
     S.g.bag.push({ id: 900, speciesId: 'snapper', name: 'Red snapper', length: 0.3, weight: 1, method: 'rod' }); (P.prompt = '', P.onNear()); out.promptCook = P.prompt;
     P.onInteract(0); out.cookMsg = P.message; out.bagAfterCook = S.g.bag.length;
     (P.prompt = '', P.onNear()); out.promptSleep = P.prompt;
     const day0 = S.g.day; P.onInteract(0); out.sleepMsg = P.message; out.day = [day0, S.g.day, +S.hour().toFixed(1)]; out.fireAfter = S.g.activities.fire; out.nights = S.g.activities.stats.nights;
-    out.heard = S.g.activities.heard.length;
-    tw.advance(0.5); out.drawnAfter = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawnAfter.push(o.name); });
+    out.heard = S.g.activities.heard.length; out.fireAt = null;
+    tw.advance(0.5); { const { SHARED } = await import('/shared.js'), P3 = SHARED.lampPos.value[3]; out.lampAfter = { hold: !!(SHARED.lampHold && SHARED.lampHold[3]), w: +P3.w.toFixed(1), x: +P3.x.toFixed(1), z: +P3.z.toFixed(1) }; }
+    out.drawnAfter = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawnAfter.push(o.name); });
     // the next night a different story, by the camp fire of the home island
     S.g.time = 20 / 24 * 1200; P.setMode('walk', { x: W.fire.x + 1.5, z: W.fire.z, facing: 0 }); tw.advance(1); (P.prompt = '', P.onNear()); out.promptHome = P.prompt;
     P.onInteract(0); out.story3 = P.message;
@@ -216,6 +240,9 @@ if (want('camp')) {
   ok(r.promptNoWood === 'E gather driftwood for a fire' && /needs 2 pieces of driftwood/.test(r.noWoodMsg), 'on a beach after dusk, without wood, it says what a fire needs', r.noWoodMsg);
   ok(r.promptWood === 'E light a campfire' && r.fire && /light it/.test(r.litMsg) && r.pocketLeft.corknetfloat === 2 && !r.pocketLeft.forkeddriftwood, 'with two pieces of driftwood E lights a fire and uses them', r.pocketLeft);
   ok(r.drawn.length === 1, 'the fire is drawn');
+  ok(r.lamp && r.lamp.hold && r.lamp.w >= 4 && r.lamp.w <= 12 && r.lamp.d < 0.1 && r.lamp.up > 0.3 && r.lamp.up < 1.5, 'a lit fire has a warm light pool at the fire, a few metres wide, just above the sand', r.lamp);
+  ok(r.lamp && new Set(r.lamp.cols).size >= 3 && Math.min(...r.lamp.cols) > 0, 'the light flickers', r.lamp && r.lamp.cols);
+  ok(r.lampAfter && !r.lampAfter.hold && !(r.lampAfter.w > 0 && Math.abs(r.lampAfter.x - r.lampX) < 2 && Math.abs(r.lampAfter.z - r.lampZ) < 2), 'when the fire is out its light is gone', r.lampAfter);
   ok(r.fireDist > 1 && r.fireDist < 3, 'the fire is laid on the sand beside you, not under your feet', r.fireDist);
   ok(r.promptStory === 'E listen to a story by the fire' && /tells it by the fire/.test(r.story1) && r.story2.length > 20 && r.story2 !== r.story1, 'by the fire E tells the night\'s story, a line at a time', [r.story1, r.story2]);
   ok(r.promptCook === 'E cook a fish' && /You cook the red snapper/.test(r.cookMsg) && r.bagAfterCook === 0, 'with a fish in the bag, E cooks it', r.cookMsg);

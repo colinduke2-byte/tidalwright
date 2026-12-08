@@ -1511,6 +1511,17 @@ function makeLines(G) {
   return { Z, B: HB.map((b, i) => b * G.beamK * (sB[i] ?? 1)), S: HS.map((s, i) => s + up(i)), K: HK.map((v, i) => (v < 0 ? v * G.keelK : v + up(i)) + (sK[i] || 0)),
     stern: STERN_Z, bow: Z[n - 1], bul: G.bul, map: (z) => STERN_Z + (z - STERN_Z) / k, k, dk: Math.sqrt(k) };   // dk: scale of paint bands, rails, planks
 }
+// Where a bird can stand on the rail of tier G, port side (mirror x for starboard): rows of [z, x, y] in boat space, from aft to
+// forward, the top of what is drawn there. The sloop and the cutter have lifelines on stanchions (the top wire, the same points
+// buildBoat and the refit put it through); the keelboats with bulwarks and the small boats have the cap rail, whose top is
+// at the sheer. Read by activities-view.js through boat.deck.rail (RIG[0].deck.rail for the sloop). Needs HL = G.lines.
+function railTable(G) {
+  const wire = !G.small && G.tier < 2, rows = [];
+  if (wire && G.tier === 0) for (const z of [-3.05, -2.05, -1.0, 0.15, 1.3, 2.3, 3.05]) rows.push([z, (beamAt(z) - 0.03) * 0.985, sheerAt(z) + (z > 3 ? 0.44 : 0.56)]);
+  else if (wire) for (let i = 1; i <= 8; i++) { const z = lerp(-3.05, G.bow - 0.7, i / 8); rows.push([z, (beamAt(z) - 0.03) * 0.985, sheerAt(z) + 0.5]); }
+  else { const dk = HL.dk, z0 = G.deck.zmin, z1 = G.deck.zmax; for (let i = 0; i <= 12; i++) { const z = lerp(z0, z1, i / 12); rows.push([z, Math.max(0, beamAt(z) - 0.02 * dk), sheerAt(z) + 0.015 * dk]); } }
+  return rows.map((r) => r.map((v) => +v.toFixed(3)));
+}
 for (const G of RIG) {
   G.lines = G.small ? smallLines(SMALL[G.small].lines) : G.tier ? makeLines(G) : LINES0; G.bow = G.lines.bow; G.cz = G.tier ? (G.bow + STERN_Z) / 2 : 0;
   for (const m of G.masts) {
@@ -1528,6 +1539,7 @@ for (const G of RIG) {
   G.deck = { Z: G.lines.Z.slice(), Y: G.lines.Z.map((z) => +deckHeight(z).toFixed(3)), W: G.lines.Z.map((z) => +deckEdge(z).toFixed(3)),
     zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })) };
   if (G.small) G.deck = smallDeck(G);
+  G.deck.rail = railTable(G);
   HL = LINES0;
 }
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));

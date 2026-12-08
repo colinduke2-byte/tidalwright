@@ -665,7 +665,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       else if (bird.ph === 'perch') {
         if (bird.t > bird.until) api.birdLeaves('The seabird shakes itself and flies off, rested.');
         else if (!aboard() || (weather && weather.state.storm > 0.6)) api.birdLeaves();
-        else if (player.mode === 'crew' && !player.indoors) { const l = local(player.position.x, player.position.z); if (hyp(l.x - bird.side * 0.95, l.z - bird.z) < TUNE.birdScare) api.birdLeaves('The seabird startles and flies off.'); }
+        else if (player.mode === 'crew' && !player.indoors) { const l = local(player.position.x, player.position.z), pp = view && view.perchLocal ? view.perchLocal(bird.side, bird.z) : { x: bird.side * 0.95, z: bird.z }; if (hyp(l.x - pp.x, l.z - pp.z) < TUNE.birdScare) api.birdLeaves('The seabird startles and flies off.'); }
       } else if (bird.ph === 'leave' && bird.t > 3) bird.on = false;
     } else if (aboard() && boat && weather) {
       const coast = islandNear(boat.position.x, boat.position.z, 0).dist, p = birdChance(coast, state.hour(), weather.state.wind.speed) * dt;
