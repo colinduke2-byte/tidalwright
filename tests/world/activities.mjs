@@ -132,7 +132,7 @@ if (want('frenzy')) {
     tw.schools.force({ x: 3000 + 500, z: 1200 - 500, age: 80, preds: { tuna: 3, dolphin: 2 } });
     for (let i = 0; i < 40 && !A.frenzy(); i++) tw.advance(1);
     out.frenzy = A.frenzy(); out.msg = P.message; out.status = tw.schools.status().live.map((b) => [b.boil, b.formed]);
-    B.position.set(3000 + 490, 0, 1200 - 490); tw.advance(2.5); out.msg2 = P.message; out.stat = tw.state.g.activities.stats.frenzies;
+    B.position.set(3000 + 490, 0, 1200 - 490); tw.advance(2.5); out.msg2 = P.message; for (let i = 0; i < 3 && !/You are in the frenzy/.test(out.msg2 || ''); i++) { tw.advance(3.4); out.msg2 = P.message; } out.stat = tw.state.g.activities.stats.frenzies;
     tw.schools.force(null);
     return out;
   });
@@ -147,7 +147,7 @@ if (want('palm')) {
     const p = A.palmsOf('home')[0]; out.gathered = A.palmsOf('home').length;
     B.position.set(p.x + 40, 0, p.z + 40); P.setMode('walk', { x: p.x + 1.4, z: p.z, facing: 0 }); tw.advance(1);
     P.onNear(); out.prompt = P.prompt; const h0 = S.g.day;
-    out.handled = P.onInteract(0); out.msg = P.message; out.pocket = { ...S.g.activities.pocket }; tw.advance(0.4);
+    tw.advance(8); out.handled = P.onInteract(0); out.msg = P.message; out.pocket = { ...S.g.activities.pocket }; tw.advance(0.4);
     out.nuts = 0; tw.scene.traverse((o) => { if (o.name === 'activity-nuts') out.nuts = o.count; });
     P.onInteract(0); out.msg2 = P.message;
     S.g.day += 3; P.onInteract(0); out.msg3 = P.message; out.coconuts = S.g.activities.stats.coconuts;

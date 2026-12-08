@@ -383,15 +383,15 @@ export function storyLines(st) { return [`${st.teller} tells it by the fire.`, .
 // ---------------------------------------------------------------------------------------------
 export function createActivities({ state, world, weather = null, boat = null, player = null, schools = null, ocean = null, market = null, view = null } = {}) {
   const G = () => ensure(state.g);
-  const say = (text) => { if (player && player.say) player.say(text, player._t ?? 0); else state.emit('message', text); };
+  const noticeQ = []; let noticeT = 0;
+  const say = (text) => { noticeT = 3.3; if (player && player.say) player.say(text, player._t ?? 0); else state.emit('message', text); };   // a message you caused holds back the queued ones
   const gnd = (x, z) => world.groundAt(x, z);
   const api = { TUNE };
   const updaters = [], loaders = [];
   api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
   // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
-  const noticeQ = []; let noticeT = 0;
-  const notice = (text) => { if (noticeT <= 0 && !noticeQ.length) { say(text); noticeT = 3.3; } else if (noticeQ.length < 4) noticeQ.push(text); };
-  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (noticeT <= 0 && noticeQ.length) { say(noticeQ.shift()); noticeT = 3.3; } });
+  const notice = (text) => { if (noticeT <= 0 && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
+  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (noticeT <= 0 && noticeQ.length) { say(noticeQ.shift()); } });
   api.onReload = (f) => loaders.push(f);
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
 
