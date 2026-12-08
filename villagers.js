@@ -542,7 +542,12 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   function act(cmd) {
     const [k, id, arg] = String(cmd).split(':'), c = crewOf(id), m = roster.get(id);
     if (!m) return { ok: false, reason: 'Nobody by that name is on your roster.' };
-    if (k === 'station') { if (arg === 'none') { roster.unassign(id); return { ok: true }; } return roster.assign(id, arg); }
+    if (k === 'station') {
+      if (arg === 'none') { roster.unassign(id); return { ok: true }; }
+      const T = window.__tw && window.__tw.travel;   // travel.js: the same stations, with the places the boat has for crew
+      if (T && T.roster && typeof T.roster.assign === 'function') { const r = T.roster.assign(id, arg, typeof T.crewCap === 'function' ? T.crewCap() : Infinity); return r.ok ? { ok: true } : { ok: false, reason: r.text }; }
+      return roster.assign(id, arg);
+    }
     if (k === 'move') {
       if (m.status !== 'crew') return { ok: false, reason: `${m.name} is not aboard.` };
       if (!nearKey()) return { ok: false, reason: `Bring ${m.name} to Driftwood Key first.` };
@@ -581,6 +586,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       const c = crewOf(m.id);
       h += `<section class="ru-j-site"><h3>${esc(m.name)}${c ? `, ${c.age}` : ''}<small>${m.status === 'crew' ? (m.station ? 'aboard, at ' + STATION_NAME[m.station] : 'aboard') : m.status === 'villager' ? 'lives on Driftwood Key' : 'ashore'}</small></h3>`;
       if (c) h += `<p class="ru-j-where">${esc(c.role)}. ${esc(c.aboard)}</p><p>${esc(c.backstory)}</p>`;
+      else if (m.source === 'hired') h += '<p class="ru-j-where">A hired hand. They take a share of what you sell, paid each morning.</p>';
       h += '<div class="twp-row">';
       if (m.status === 'crew') {
         for (const s of ROSTER_STATIONS) h += btn(`station:${m.id}:${s}`, s === 'look' ? 'Lookout' : s === 'helm' ? 'Helm' : 'Sails', m.station === s);
