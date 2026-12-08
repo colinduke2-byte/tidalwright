@@ -267,7 +267,10 @@ export function createLureLooks(scene) {
       case 'pulse': out.pulse = 1 + 0.12 * Math.sin(t * (mv ? 11 : 3)); out.roll = Math.sin(t * (mv ? 7 : 2)) * 0.2; out.pitch = mv ? -0.05 : 0; break;
       case 'jig': out.pitch = s.hop > 0 ? 0.7 : -0.6; out.roll = Math.sin(t * 3) * 0.2; break;
       default:   // live and cut bait: a live one swims in small circles; a dead one turns slowly
-        if (it.group === 'live' || it.group === 'gathered') { out.yaw = Math.sin(t * 1.7) * 0.9 + Math.sin(t * 5.3) * 0.2; out.roll = Math.sin(t * 9) * 0.25; out.side = Math.sin(t * 1.7) * 0.12; }
+        if (it.group === 'live' || it.group === 'gathered') {
+          const f = s.scared ?? 0;   // 0..1: a fish is closing in, and the bait darts about on its hook
+          out.yaw = Math.sin(t * (1.7 + 7 * f)) * 0.9 + Math.sin(t * 5.3) * 0.2; out.roll = Math.sin(t * (9 + 14 * f)) * (0.25 + 0.3 * f); out.side = Math.sin(t * (1.7 + 5 * f)) * (0.12 + 0.3 * f); out.pitch = f * 0.4 * Math.sin(t * 6.1);
+        }
         else { out.yaw = Math.sin(t * 0.6) * 0.5; out.roll = Math.sin(t * 1.1) * 0.2; }
     }
     return out;
@@ -377,8 +380,8 @@ const BOX_CSS = `
 .tk-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 .tk-desc { margin-top: 8px; color: #cfe4f2; min-height: 2.6em; }
 `;
-const SWATCH = { live: '#7fd0ff', cut: '#e08a7a', gathered: '#d8b880', soft: '#b8e05a', hard: '#ff8a5a', metal: '#dfe7ec', troll: '#ff6ab0', special: '#9dffbf', basic: '#ffd27a' };
-const BEST_WORD = { still: 'wait', steady: 'steady', twitch: 'twitch', jig: 'jig', troll: 'troll' };
+const SWATCH = { live: '#7fd0ff', cut: '#e08a7a', gathered: '#d8b880', soft: '#b8e05a', hard: '#ff8a5a', metal: '#dfe7ec', troll: '#ff6ab0', special: '#9dffbf', basic: '#ffd27a', nets: '#c9b48a' };
+const BEST_WORD = { still: 'wait', steady: 'steady', twitch: 'twitch', jig: 'jig', troll: 'troll', net: 'a net, in place of the rod' };
 export function createTackleBox() {
   const st = document.createElement('style'); st.textContent = BOX_CSS; document.head.appendChild(st);
   const el = document.createElement('div'); el.className = 'tk-box'; el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Tackle box');
