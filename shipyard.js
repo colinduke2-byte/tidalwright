@@ -288,7 +288,7 @@ export function specOf(y, cloth = 0) {
 
 // ───────────────────────────── Handling ─────────────────────────────
 const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, wakeW: 1, wakeL: 1,
-  b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6 };
+  b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, spar: 0 };
 const PROBES0 = [3.5, 0, -3.1];
 /** Set boat.tune for a tier and its upgrades. The sloop with no upgrades gets exactly ocean.js's own numbers back. */
 export function applyTune(boat, tier, up = {}) {
@@ -303,9 +303,12 @@ export function applyTune(boat, tier, up = {}) {
   } else if (tier) {
     const b0 = G.bow * 0.84, bw = G.beamK;
     T.b0 = b0; T.b1 = 2.8; T.bl = b0 + 2.8; T.bw = bw; T.bwid = 2 * bw; T.bow = G.bow - 0.1;
-    // the smack's bow probe reaches 1.2 m past her stem (her bowsprit): she stops that much earlier at a shore, and at the shut mouth of a canal
-    // she cannot enter she stays out in the parent water where she can turn (tests/row/canals-node.mjs, Grandmother spur)
-    T.probes = [G.bow - 0.2 + (G.smack ? 1.2 : 0), G.bow * 0.5, 0, -3.1];
+    // she grounds where her hull does (the bow probe at her forefoot). The smack's bowsprit (spar: a probe 1 m past her stem) stops
+    // her only at what stands at the water's edge or above it, such as roots or the root wall across the shut mouth of a canal she
+    // cannot enter, so there she stays out in the parent water where she can turn (tests/row/canals-node.mjs, Grandmother spur);
+    // over a shoaling bottom it overhangs the water (tests/ship/ground-node.mjs)
+    T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
+    if (G.smack) T.spar = G.bow + 1.0;
   } else T.probes = PROBES0;
   const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
   const cu = up.copper | 0;

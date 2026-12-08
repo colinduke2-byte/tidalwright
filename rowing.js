@@ -43,15 +43,18 @@ export const ROW = {
 //   blade   blade and loom size    z        oarlock stations along the hull (m from the boat's origin; the helm is at -2.15)
 //   period  s per stroke           reach    fore-and-aft travel of the handle (m)      eff  1/s: how fast an oar answers the helm
 //   hull, acc, turn   the TU numbers of the tier (shipyard.js TIERS tune): the rudder and copper upgrades are applied as a ratio
+//   helm    (optional) how far aft of its station the helm pair's oarlock sits (m); the handles keep the station's stroke path,
+//           so the loom runs out more nearly square to the side and passes aft of the fender hung abreast of the station
 export const ROW_TIERS = [
-  { name: 'oars',   pairs: 1, Lo: 3.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 2.3, reach: 0.42, eff: 6,   thrust: 2.9,  c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 1.5,  yawDamp: 1.25, hull: 1,    acc: 1,    turn: 1 },
+  { name: 'oars',   pairs: 1, Lo: 3.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 2.3, reach: 0.42, eff: 6,   thrust: 2.9,  c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 1.5,  yawDamp: 1.25, hull: 1,    acc: 1,    turn: 1, helm: 0.15 },
   // the cutter's and the schooner's forward stations put each loom forward of the cabin top (tests/row/clear.mjs): the cutter's
   // ahead of her mast and shrouds (house -0.45..2.15, mast 2.6), the schooner's between her masts' shrouds (2.0 and 6.3)
   { name: 'oars',   pairs: 2, Lo: 4.6, inb: 0.86, blade: 1.25, z: [-1.43, 3.9],             period: 2.9, reach: 0.55, eff: 5,   thrust: 1.5,  c1: 0.22, c2: 0.16, inertia: 1.2, yaw: 0.3,  yawDamp: 0.45, hull: 1.16, acc: 0.78, turn: 0.84 },
   { name: 'sweeps', pairs: 3, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 3.3, 5.9],        period: 3.5, reach: 0.7,  eff: 4,   thrust: 0.85,  c1: 0.16, c2: 0.12, inertia: 0.9, yaw: 0.174, yawDamp: 0.45,  hull: 1.36, acc: 0.6,  turn: 0.68 },
   // the classic three-master's own stations (tests/row/clear.mjs): each loom swings in the clear between her houses, aft of
-  // the mizzen and main shrouds and clear of the fore shrouds (doghouse -0.45..1.0, deckhouse 2.3..4.6, masts and their shrouds at 1.35, 5.0, 8.5)
-  { name: 'sweeps', pairs: 4, Lo: 7.8, inb: 1.45, blade: 2,    z: [-1.43, 2.45, 6.6, 9.3], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.5, c1: 0.12, c2: 0.1,  inertia: 0.7, yaw: 0.087,  yawDamp: 0.35, hull: 1.47, acc: 0.42, turn: 0.58 },
+  // the mizzen and main shrouds and clear of the fore shrouds (doghouse -0.45..1.0, deckhouse 2.3..4.6, masts and their shrouds at 1.35, 5.0, 8.5);
+  // the third pair just forward of the fender hung at bow * 0.28, so its loom runs out forward, away from it
+  { name: 'sweeps', pairs: 4, Lo: 7.8, inb: 1.45, blade: 2,    z: [-1.43, 2.45, 6.9, 9.3], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.5, c1: 0.12, c2: 0.1,  inertia: 0.7, yaw: 0.087,  yawDamp: 0.35, hull: 1.47, acc: 0.42, turn: 0.58, helm: 0.25 },
   // the small open boats (tiers 4 and 5) row like the sloop from their own rowlocks (boat.rowGeom), with her stroke scaled by
   // their tune as before: period x sqrt(hull), thrust x acc, yaw x acc x turn
   { name: 'oars',   pairs: 1, Lo: 2.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 1.626, reach: 0.42, eff: 6, thrust: 4.35, c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 3.825,  yawDamp: 1.25, hull: 0.5,  acc: 1.5,  turn: 1.7 },
@@ -257,6 +260,8 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       const s = (i & 1) === 0 ? 1 : -1, e = (i & 1) === 0 ? effP : effS, back = e < -0.05, pr = i >> 1;
       const o = oars[i], rad = 0.034 * o.userData.th;
       let lz = cz + 0.72 + (P.z[pr] - P.z[0]);              // this oarlock's station
+      const sz = lz;                                         // the handles' station (the stroke path is laid out from it)
+      if (pr === 0 && P.helm) lz -= P.helm;                  // the helm pair's lock sits aft of it (ROW_TIERS helm)
       let lx = s * (hb - 0.02), ly = cy + 0.27;
       if (RG) { lx = s * RG.x; ly = RG.y; lz = RG.z; }
       if (tier && D) { lx = s * (interp(D, D.W, lz) - 0.02); ly = cy + 0.27 + interp(D, D.Y, lz) - interp(D, D.Y, cz + 0.72); }
@@ -277,7 +282,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       // less far out to the side; a blade that still touches roots is lifted and the oar lies along the rail (tuck)
       const swing = fit[i] * 1.7 * P.inb;
       const hx = wide ? s * Math.max(0.3, Math.abs(lx) - P.inb) : s * 0.3;
-      const hz = lz - (wide ? 0.62 * P.inb : 0.42) + P.reach * (tr - 0.5) * sweep - swing;
+      const hz = sz - (wide ? 0.62 * P.inb : 0.42) + P.reach * (tr - 0.5) * sweep - swing;
       // the blade's height over the water through the stroke: it drops in at the catch, stays buried through the drive, comes
       // out cleanly at the finish and is carried clear on the recovery, lowering again just before the next catch
       const LIFT = 0.41;
@@ -296,9 +301,12 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       wp.y = sea; boat.group.worldToLocal(wp);
       const by = wp.y + bh;
       // handle height that puts the blade tip at by: tip.y = hy + (lock.y - hy) * Lo / |lock - handle| (a few fixed-point steps)
-      const hd = Math.hypot(locks[i].x - hx, locks[i].z - hz);
+      // The tip is lowest with the loom at angle a below the lock, cos(a)^3 = hd / Lo (the handle then hd tan(a) above it); with the handle
+      // swung far forward in a canal (fit) it may not reach the water at all, and the steps would run away (the handle tens of metres up),
+      // so the handle stays within that height of the lock: the blade as low as it can go.
+      const hd = Math.hypot(locks[i].x - hx, locks[i].z - hz), ca = Math.cbrt(clamp(hd / Lo, 1e-3, 1)), eMax = hd * Math.sqrt(1 - ca * ca) / ca;
       let hy = locks[i].y + 0.4;
-      for (let it = 0; it < 4; it++) { const dy = locks[i].y - hy, kk = Lo / Math.max(0.3, Math.hypot(hd, dy)); hy = (by - locks[i].y * kk) / (1 - kk); }
+      for (let it = 0; it < 4; it++) { const dy = locks[i].y - hy, kk = Lo / Math.max(0.3, Math.hypot(hd, dy)); hy = clamp((by - locks[i].y * kk) / (1 - kk), locks[i].y - eMax, locks[i].y + eMax); }
       if (RG) hy = Math.max(hy, locks[i].y - 0.06);   // a small boat: the handle stays over the rower's knees, clear of the stern sheets (the blade lifts higher)
       handles[i].set(hx, hy, hz);
       dir.subVectors(locks[i], handles[i]).normalize();

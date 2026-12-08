@@ -1431,15 +1431,17 @@ const SMALL = {
     // the lug sail, in the boom pivot's frame (metres; the pivot stands on the mast's axis at the boom's height)
     // (the boom is cocked up aft, so it and the reefed cloth pass over the helm's head)
     lug: { x: 0.068, tack: [0.03, 0.2], throat: [1.42, 0.5], peak: [2.85, -1.3], clew: [0.5, -2.2] },   // [y, z]
-    locks: { x: 0.72, y: 0.475, z: -1.3, len: 2.3, stow: { x: 0.17, y: 0.375, z: -2.95 } },   // z: the looms at the catch stay clear of the stern sheets (tests/row/clear.mjs);
-    // stow: shipped, the oars lie fore and aft on the stern sheets and the centre thwart, blades forward (handle end, the seat's top)
+    locks: { x: 0.72, y: 0.475, z: -1.3, len: 2.3, stow: { x: 0.3, y: 0.375, z: -2.95 } },   // z: the looms at the catch stay clear of the stern sheets (tests/row/clear.mjs);
+    // stow: shipped, the oars lie fore and aft on the stern sheets and the centre thwart, blades forward (handle end, the seat's top),
+    // outboard of the painter coil on the stern sheets
   },
   skiff: {
     lines: { Z: [-3.3, -2.6, -1.5, -0.3, 0.9, 1.8, 2.4, 2.7], B: [0.8, 0.9, 0.95, 0.93, 0.8, 0.55, 0.26, 0.02], S: [0.4, 0.39, 0.39, 0.41, 0.45, 0.5, 0.54, 0.57],
       K: [-0.06, -0.1, -0.12, -0.12, -0.11, -0.07, 0.03, 0.42], P: [0.2, 0.2, 0.22, 0.24, 0.3, 0.45, 0.7, 0.95], bul: 0.02 },
     sole: 0.07, wellAft: -1.95, wellFwd: 1.0, wellW: 0.7, plat: { z0: -3.2, z1: -2.62, w: 0.4, y: 1.4 },
-    locks: { x: 0.955, y: 0.47, z: -1.25, len: 2.9, stow: { x: 0.24, y: 0.48, z: -1.6 } },   // z: the looms at the catch stay forward of the well's aft end (wellAft; tests/row/clear.mjs);
-    // stow: shipped, the oars lie on the well's thwart and the foredeck, blades forward
+    locks: { x: 0.955, y: 0.53, rise: 0.06, z: -1.25, len: 2.9, stow: { x: 0.24, y: 0.48, z: -1.82 } },   // z: the looms at the catch stay forward of the well's aft end (wellAft; tests/row/clear.mjs);
+    // y, rise: the rowlocks stand on 6 cm risers so the looms pass over the push pole on the side deck; stow: shipped, the oars
+    // lie on the well's thwart and the foredeck, blades forward, their blades ending aft of the foredeck's rope coil
   },
 };
 const smallLines = (L) => ({ Z: L.Z, B: L.B, S: L.S, K: L.K, P: L.P, stern: L.Z[0], bow: L.Z[L.Z.length - 1], bul: L.bul, map: null, k: 1, dk: 1 });
@@ -2378,7 +2380,8 @@ function slab(B, z0, z1, top, thick, xe, color, deck = DRY, steps = 4) {
   for (const [z, f] of [[z0, V(0, 0, -1)], [z1, V(0, 0, 1)]]) { const x = xe(z); B.quad(V(x, top, z), V(-x, top, z), V(-x, top - thick, z), V(x, top - thick, z), color, f, f, f, f, DRY); }
 }
 // A rowlock: a pad on the gunwale, a pin and two horns.
-function rowlock(B, x, y, z) {
+function rowlock(B, x, y, z, rise = 0) {
+  if (rise > 0) B.box(0.06, rise, 0.16, C.trim, x, y - 0.053 - rise / 2, z);   // a riser block on the gunwale under the socket
   B.box(0.05, 0.016, 0.13, C.trim, x, y - 0.045, z); B.rod(V(x, y - 0.045, z), V(x, y - 0.01, z), 0.011, 0.011, C.brass, 5, true);
   for (const s of [1, -1]) B.rod(V(x, y - 0.012, z), V(x, y + 0.045, z + s * 0.034), 0.008, 0.007, C.brass, 4, true);
 }
@@ -2497,7 +2500,7 @@ function buildSkiff(B, D, R, up, glass, G) {
     D.rod(a, b, 0.019, 0.016, '#d9c9a0', 6, true); D.box(0.05, 0.03, 0.09, C.dark, b.x, b.y, b.z + 0.03);
     for (const u of [0.2, 0.8]) { const c = a.clone().lerp(b, u); D.box(0.07, 0.04, 0.05, C.trim, c.x, c.y - 0.035, c.z); } }
   // Rowlocks, cleats, the anchor locker hatch, a rope coil and a bait bucket.
-  B.tag('locks'); for (const sx of [1, -1]) rowlock(B, sx * S.locks.x, S.locks.y, S.locks.z);
+  B.tag('locks'); for (const sx of [1, -1]) rowlock(B, sx * S.locks.x, S.locks.y, S.locks.z, S.locks.rise);
   D.tag('cleats'); for (const [x, z] of [[0, 2.28], [0.62, -3.12], [-0.62, -3.12]]) { D.box(0.04, 0.035, 0.04, C.dark, x, dy(z) + 0.017, z); D.box(0.035, 0.022, 0.17, C.dark, x, dy(z) + 0.045, z); }
   D.tag('hatch'); D.box(0.46, 0.02, 0.4, C.trim, 0, dy(1.72) + 0.01, 1.72); D.box(0.38, 0.012, 0.32, C.cabin, 0, dy(1.72) + 0.026, 1.72); D.box(0.08, 0.016, 0.025, C.brass, 0, dy(1.72) + 0.04, 1.58);
   D.tag('coils'); D.geo(new THREE.TorusGeometry(0.12, 0.028, 5, 11), C.rope, D.at(0.3, dy(1.3) + 0.028, 1.28, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.075, 0.024, 5, 9), C.rope, D.at(0.3, dy(1.3) + 0.07, 1.28, Math.PI / 2, 0, 0));
