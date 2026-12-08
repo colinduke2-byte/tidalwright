@@ -479,6 +479,10 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     if (better && journal && journal.recheck) journal.recheck();
   }
   state.on('photo', onPhoto);
+  // Nest climbing (nestclimb.js, Phase 7): a bird picture is judged by where you stood before it is kept and paid for (wildlife.js
+  // PHOTO_HOOKS): from a marked nest's viewing place the long lens counts as close; from inside its boundary the bird is disturbed.
+  let nestHook = null;
+  if (typeof window !== 'undefined') import('./wildlife.js').then((m) => { if (m.PHOTO_HOOKS) m.PHOTO_HOOKS.adjust = (best, cam) => (nestHook && best && typeof best.key === 'string' && best.key.startsWith('bird:') ? nestHook(best, cam) : undefined); }).catch(() => {});
 
   // ---------------------------------------------------------------------------------------------
   // 4. Surveys
@@ -674,6 +678,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
 
   const api = {
     update, open, close, nameFor: (id) => nameFor(id, known(id)), shopHtml, shopAct, buy, data: D, stats, thumbs, refillSurveys,
+    setNestHook(fn) { nestHook = typeof fn === 'function' ? fn : null; },   // nestclimb.js
     get active() { return G.active; }, get kind() { return G.kind; }, get zoom() { return G.zoom; }, set zoom(z) { const Z = BIRDING.optics[G.kind].zoom; G.zoom = clamp(+z || Z[1], Z[0], Z[1]); },
     get target() { return tgt.id ? tgt : null; }, get sight() { return { share: SI.lastShare, probes: SI.probes }; }, get counted() { return counted.size; }, get countTotal() { return countTotal; },
     hint: (K) => (G.active ? `${K('Wheel')} zoom · hold a bird in the middle and keep still to name it · ${K('Esc')} put the ${G.kind === 'scope' ? 'scope' : 'binoculars'} away` : ''),

@@ -1054,6 +1054,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     if (a === 'home-buy') { const r = get('home')?.shopAct?.(a, d); if (r) { note = r.note; noteBad = !!r.bad; } return render(); }   // home: building materials
     if (a === 'fly-buy') { const r = get('fly')?.shopAct?.(a, d); if (r) { note = r.note; noteBad = !!r.bad; } return render(); }   // fly.js: the fly rod, line and flies
     if (a === 'bird-buy') { const r = get('birding')?.shopAct?.(a, d); if (r) { note = r.note; noteBad = !!r.bad; } return render(); }   // birding.js: binoculars and the spotting scope
+    if (a === 'lamp-buy') { const r = get('nightfish')?.shopAct?.(a, d); if (r) { note = r.note; noteBad = !!r.bad; } return render(); }   // nightfish.js: lamps for night fishing
     if (a === 'dmgkit') { const r = get('damage')?.chandleryAct?.(a, d); if (r) { note = r.note; noteBad = !!r.bad; } return render(); }
     if (a === 'oil') {
       const LH = get('lighthouse'); const r = LH && typeof LH.buyOil === 'function' ? LH.buyOil() : { ok: false, reason: 'Elowen has no lamp oil in today.' };
@@ -1103,6 +1104,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         ${get('home')?.shopHtml?.() ?? ''}
         ${get('fly')?.shopHtml?.() ?? ''}
         ${get('birding')?.shopHtml?.() ?? ''}
+        ${get('nightfish')?.shopHtml?.() ?? ''}
         ${lighthouseOil()}<section><h3>From the shelves</h3><p class="q">Lures and bait are sold at the market on Driftwood Key. Boat work is done at the shipwright's slip across the inlet. Elowen says the livewell from the shipwright keeps fish alive as long as you like.</p></section>`;
     }
     panel.innerHTML = `<div class="twt-head"><b>${esc(title)}</b><span>${esc(state.clockText())}</span><div class="twt-money">${state.g.money} coins</div><button class="twt-x" data-act="close">Esc</button></div>

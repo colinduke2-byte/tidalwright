@@ -39,6 +39,10 @@ export const NET_TUNE = {
   handSpine: 0.35,          // chance a spiny or venomous fish gets you through the fine mesh
 };
 
+// nightfish.js (Phase 7): the lamp you own. r is its pool's radius (m), draw how much faster than the oil lamp it gathers animals.
+export const LAMP = { r: null, draw: 1 };
+const lampR = () => LAMP.r ?? NET_TUNE.lampR;
+
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rand = (a, b) => a + Math.random() * (b - a);
 const isNight = (h, [a, b]) => h == null ? false : a > b ? (h >= a || h < b) : (h >= a && h < b);
 
@@ -186,14 +190,14 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       aimPoint(ctx, net.reach * 0.7, net.reach * 0.7, tgt);
       if (!isNight(ctx.hour, net.night) && !dbg.night) { host.say('The lamp draws nothing by day', 3, 'warn', 'Flying fish and squid come to a light after dark.'); host.note('dip-day'); return; }
       if (!host.isWater(tgt.x, tgt.z)) { host.say('Hang the lamp over water', 2.8, 'warn', 'Stand at the rail of the boat or at the edge of a dock.'); return; }
-      set('wait'); dip.next = dbg.fast ? 0.3 : rand(net.gather[0], net.gather[1]); dip.sp = null; dip.swing = -1;
+      set('wait'); dip.next = dbg.fast ? 0.3 : rand(net.gather[0], net.gather[1]) / (LAMP.draw || 1); dip.sp = null; dip.swing = -1;
       host.say('Lamp lit', 2.2, 'gold', 'Keep still. Wait for something to swim into the light.'); host.note('lamp');
       return;
     }
     if (state !== 'wait') return;
     const sy = host.surfaceY(tgt.x, tgt.z, t);
     lamp.visible = pool.visible = true; lamp.position.set(lerp(o.x, tgt.x, 0.45), sy + 1.5, lerp(o.z, tgt.z, 0.45));
-    pool.position.set(tgt.x, sy + 0.04, tgt.z); pool.scale.setScalar(NET_TUNE.lampR * (1 + 0.04 * Math.sin(t * 9))); pool.material.opacity = 0.2 + 0.03 * Math.sin(t * 13);
+    pool.position.set(tgt.x, sy + 0.04, tgt.z); pool.scale.setScalar(lampR() * (1 + 0.04 * Math.sin(t * 9))); pool.material.opacity = 0.2 + 0.03 * Math.sin(t * 13);
     if (Math.hypot(o.x - tgt.x, o.z - tgt.z) > net.reach + 1.5 || !host.isWater(tgt.x, tgt.z)) { reset(); host.say('You moved away from the lamp', 2.2); return; }
     // an animal comes into the light, circles in reach for a few seconds and slips away again
     if (!dip.sp) {
@@ -205,7 +209,7 @@ export function createNets({ scene, ocean, world, life, camera, host }) {
       }
     } else if (dip.swing < 0) {
       dip.t += dt;
-      const inn = clamp(dip.t / 1.2, 0, 1), out = clamp((dip.t - dip.stay + 1.2) / 1.2, 0, 1), r = lerp(NET_TUNE.lampR + 3, 0.9, inn) + out * (NET_TUNE.lampR + 3);
+      const inn = clamp(dip.t / 1.2, 0, 1), out = clamp((dip.t - dip.stay + 1.2) / 1.2, 0, 1), r = lerp(lampR() + 3, 0.9, inn) + out * (lampR() + 3);
       const an = dip.ang + dip.t * 0.9, x = tgt.x + Math.sin(an) * r, z = tgt.z + Math.cos(an) * r;
       host.placeFish(dip.mesh, dip.sp, dip.len, x, sy - 0.25, z, an + Math.PI / 2, 0, 0, 1, dt, 1.4);
       dip.x = x; dip.z = z; dip.near = r < net.reach * 0.6;
