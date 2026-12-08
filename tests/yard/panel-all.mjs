@@ -1,4 +1,4 @@
-// The customising panel on every boat: node --import ./tests/zone/on-index.mjs tests/yard/panel-all.mjs [--tiers=0,1,2,3,4,5] [--noshots]
+// The customising panel on every boat: node --import ./tests/zone/on-index.mjs tests/yard/panel-all.mjs [--tiers=0,1,2,3,4,5,6] [--noshots]
 // For each boat class (sloop, cutter, schooner, three-master):
 //   - every part at basic, good and best: the model must change at each step (a signature of every mesh) and the panel's strip must show it
 //   - the panel at each level and the Paint tab with every look changed: no text or button spills out of a card or the panel
@@ -8,7 +8,7 @@ import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 mkdirSync(ROOT + 'p4shots/panel', { recursive: true });
 const args = process.argv.slice(2), NOSHOTS = args.includes('--noshots');
-const tiers = ((args.find((a) => a.startsWith('--tiers=')) || '').slice(8) || '0,1,2,3,4,5').split(',').map(Number);
+const tiers = ((args.find((a) => a.startsWith('--tiers=')) || '').slice(8) || '0,1,2,3,4,5,6').split(',').map(Number);
 const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
 const h = await open(process.env.PAGE || 'index.html', 'play=1&mute=1&hour=11', { width: 1280, height: 720 });
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));
