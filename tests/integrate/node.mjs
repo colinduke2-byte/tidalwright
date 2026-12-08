@@ -105,5 +105,36 @@ const scene = { add() {}, remove() {} };
   ok('release and aquarium species exist to guard', F.ruleOf('clownfish') === 'aquarium' && F.ruleOf('snapper') === 'keep');
 }
 
+// ── 6. the stuck villager: a goal in a cluster of obstacles is moved where a villager can stand ──
+{
+  const V = await import('../../villagers.js');
+  const ring = [{ x: 0, z: 0, r: 1.5 }, { x: 1.6, z: 0.2, r: 0.8 }, { x: -1.4, z: 1.1, r: 0.9 }, { x: 0.3, z: -1.7, r: 0.7 }, { x: 0.9, z: 1.6, r: 0.6 }];
+  const clearOf = (p) => ring.every((o) => Math.hypot(p.x - o.x, p.z - o.z) >= o.r + V.TUNE.clear - 1e-6);
+  // the old rule (three passes, each circle in turn) can leave the goal inside another circle
+  const oldRule = (p) => { for (let k = 0; k < 3; k++) for (const o of ring) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5; if (d < rr && d > 1e-4) { p.x = o.x + dx / d * rr; p.z = o.z + dz / d * rr; } } return p; };
+  let left = 0; for (let i = 0; i < 400; i++) if (!clearOf(oldRule({ x: Math.sin(i * 2.4) * (i % 9) * 0.3, z: Math.cos(i * 2.4) * (i % 7) * 0.35 }))) left++;
+  ok('the old rule left goals inside the cluster (the cause)', left > 0, `${left} of 400`);
+  let all = true; for (let i = 0; i < 200; i++) { const p = V.freeSpot({ x: Math.sin(i * 2.4) * (i % 7) * 0.4, z: Math.cos(i * 2.4) * (i % 5) * 0.5 }, ring); if (!clearOf(p)) { all = false; break; } }
+  ok('freeSpot: every goal ends clear of every obstacle', all);
+  ok('freeSpot: a clear goal is left where it is', (() => { const p = V.freeSpot({ x: 9, z: 9 }, ring); return p.x === 9 && p.z === 9; })());
+  // walk the villager (the rule of updateVillage) from all round towards goals in the cluster: everyone arrives
+  let worst = 0, fails2 = 0;
+  for (let i = 0; i < 64; i++) {
+    const tgt = V.freeSpot({ x: Math.sin(i) * 0.8, z: Math.cos(i * 1.7) * 0.8 }, ring), a = i * 0.39;
+    const W = { x: tgt.x + Math.sin(a) * 9, z: tgt.z + Math.cos(a) * 9, best: 1e9, stuck: 0 }; let t = 0, arrived = false;
+    for (; t < 30 && !arrived; t += 1 / 30) {
+      const dx = tgt.x - W.x, dz = tgt.z - W.z, d = Math.hypot(dx, dz); let jumped = false;
+      if (W.stuck > V.TUNE.stuckS) { W.x = tgt.x; W.z = tgt.z; W.stuck = 0; W.best = 0; jumped = true; }
+      else if (d < 0.4 || d < W.best - 0.3) { W.best = d; W.stuck = 0; } else W.stuck += 1 / 30;
+      if (jumped || d < 0.4) { arrived = true; break; }
+      const st = Math.min(d, V.TUNE.walk / 30); W.x += dx / d * st; W.z += dz / d * st;
+      for (const o of ring) { const ox = W.x - o.x, oz = W.z - o.z, rr = o.r + 0.3, q = ox * ox + oz * oz; if (q < rr * rr && q > 1e-8) { const s = Math.sqrt(q); W.x = o.x + ox / s * rr; W.z = o.z + oz / s * rr; } }
+    }
+    if (!arrived) fails2++; worst = Math.max(worst, t);
+  }
+  ok('villagers reach goals in a cluster of obstacles (walking, or put there when caught)', fails2 === 0, `slowest ${worst.toFixed(1)} s`);
+  ok('no timer workaround left', !('indoorsAfter' in V.TUNE));
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

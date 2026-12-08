@@ -51,7 +51,7 @@ export const TUNE = {
   awayDist: 800, homeDist: 300, awayHours: 3,        // homecoming: away beyond, back within, gone this many game hours
   keyR: 300, villageBuild: 450, villageDrop: 650,    // near the Key; villagers drawn within, dropped beyond (m)
   walk: 1.2, rise: 6.3, workFrom: 7.2, lunch: [12.0, 12.8], fireFrom: 17.6, bed: 22.0,   // a villager's day (hours)
-  indoorsAfter: 25,                                       // seconds after bedtime when a villager is indoors even if a palm is in the way
+  clear: 0.5, stuckS: 3,                             // m a villager's goal keeps clear of a palm or post; s without progress before they are put there
 };
 
 // ───────────────────────── jobs ─────────────────────────
@@ -78,6 +78,27 @@ export const PERSONALITY = { hedra: 'proudhelmsman', agnes: 'warysailor', bram: 
   hester: 'quiethand', iwan: 'quiethand', nell: 'proudhelmsman', tilda: 'carefulcook', peter: 'patientfisher', rosa: 'repairhand' };
 const ROLE_STATION = { Sails: 'sails', Lookout: 'look', Helm: 'helm' };
 export const roleStation = (c) => ROLE_STATION[c.role] || null;
+
+// ───────────────────────── a villager's goal, clear of obstacles ─────────────────────────
+/**
+ * The nearest point to p that no obstacle circle (world.obstacles { x, z, r }) covers with TUNE.clear to spare. The old
+ * rule pushed p out of each circle in turn three times; in a cluster (the fire ring and its logs, palms side by side) that
+ * could leave the goal inside another circle. A villager can never stand there (the walk keeps r + 0.3 clear), so they
+ * stopped short, were put on the goal after TUNE.stuckS, pushed straight back out, and never counted as arrived: indoors
+ * only by a timer. Now the goal is always somewhere they can stand. Pure; changes p.
+ */
+export function freeSpot(p, obs, clear = TUNE.clear) {
+  const blocked = (x, z) => { for (const o of obs) { const dx = x - o.x, dz = z - o.z, rr = o.r + clear; if (dx * dx + dz * dz < rr * rr - 1e-9) return o; } return null; };
+  for (let k = 0; k < 12; k++) {
+    const o = blocked(p.x, p.z); if (!o) return p;
+    const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), rr = o.r + clear + 1e-3;
+    if (d > 1e-4) { p.x = o.x + dx / d * rr; p.z = o.z + dz / d * rr; } else p.x = o.x + rr;
+  }
+  if (!blocked(p.x, p.z)) return p;
+  const x0 = p.x, z0 = p.z;   // still in a cluster: the nearest clear place on rings round it
+  for (let r = 0.5; r <= 8; r += 0.5) for (let a = 0; a < 16; a++) { const x = x0 + Math.sin(a * 0.3927) * r, z = z0 + Math.cos(a * 0.3927) * r; if (!blocked(x, z)) { p.x = x; p.z = z; return p; } }
+  return p;
+}
 
 // ───────────────────────── places the stories use ─────────────────────────
 export const PLACES = {
@@ -482,12 +503,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     const work = need && hasBuilding(need) ? 'b:' + need : (JOB_SPOT[m.job] || 'hutA');   // the real building once it stands
     const door = m.home === 'house' && H && hasBuilding('house') ? 'b:house' : 'door';
     const p = plan === 'fire' ? spotFor('fire', i) : plan === 'work' ? spotFor(work, i) : spotFor(door, i);
-    const obs = world.obstacles || [];   // nobody stands inside a palm, a rack post or the fire ring
-    for (let k = 0; k < 3; k++) for (const o of obs) {
-      const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5;
-      if (d < rr) { if (d > 1e-4) { p.x = o.x + dx / d * rr; p.z = o.z + dz / d * rr; } else p.x = o.x + rr; }
-    }
-    return p;
+    return freeSpot(p, world.obstacles || []);   // nobody stands inside a palm, a rack post or the fire ring
   }
   // home.js: a new building is a new workplace or door, and a house with spare beds takes in villagers from the lean-to
   let homeHooked = null;
@@ -527,17 +543,18 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
         V1.tx = tgt.x; V1.tz = tgt.z; V1.plan = plan; V1.job = m.job; V1.home = m.home; V1.i = i; V1.best = 1e9; V1.stuck = 0; V1.planT = 0;
       }
       const dx = V1.tx - V1.x, dz = V1.tz - V1.z, d = Math.hypot(dx, dz);
-      if (d > 60 || V1.stuck > 3) { V1.x = V1.tx; V1.z = V1.tz; V1.stuck = 0; V1.best = 0; }   // a jump in time, or caught on a palm: they are already there
       V1.planT += dt;
-      if (d < 0.4 || V1.talkT > 0 || d < V1.best - 0.3) { V1.best = d; V1.stuck = 0; } else V1.stuck += dt;
-      let sp = 0;
-      if (V1.talkT > 0) { V1.talkT -= dt; V1.yaw += wrap(Math.atan2(player.position.x - V1.x, player.position.z - V1.z) - V1.yaw) * Math.min(1, dt * 4); }
+      let sp = 0, jumped = false;
+      if (d > 60 || V1.stuck > TUNE.stuckS) { V1.x = V1.tx; V1.z = V1.tz; V1.stuck = 0; V1.best = 0; jumped = true; }   // a jump in time, or caught on a palm: they are already there (the goal is clear of obstacles: freeSpot)
+      else if (d < 0.4 || V1.talkT > 0 || d < V1.best - 0.3) { V1.best = d; V1.stuck = 0; } else V1.stuck += dt;
+      if (jumped) { /* put on the goal this frame: arrived (it is clear of obstacles, so nothing pushes them off it) */ }
+      else if (V1.talkT > 0) { V1.talkT -= dt; V1.yaw += wrap(Math.atan2(player.position.x - V1.x, player.position.z - V1.z) - V1.yaw) * Math.min(1, dt * 4); }
       else if (d > 0.4) {
         sp = TUNE.walk; const st = Math.min(d, sp * dt); V1.x += dx / d * st; V1.z += dz / d * st;
         V1.yaw += wrap(Math.atan2(dx, dz) - V1.yaw) * Math.min(1, dt * 5);
         for (let k = 0; k < obs.length; k++) { const o = obs[k], ox = V1.x - o.x, oz = V1.z - o.z, rr = o.r + 0.3, q = ox * ox + oz * oz; if (q < rr * rr && q > 1e-8) { const s = Math.sqrt(q); V1.x = o.x + ox / s * rr; V1.z = o.z + oz / s * rr; } }
       } else if (plan === 'fire' && world.fire) V1.yaw += wrap(Math.atan2(world.fire.x - V1.x, world.fire.z - V1.z) - V1.yaw) * Math.min(1, dt * 3);
-      const inside = plan === 'inside' && (d < 2 || V1.planT > TUNE.indoorsAfter);   // at the door, or long enough to have got there
+      const inside = plan === 'inside' && (jumped || d < 2);   // at the door (or put there when caught on the way)
       V1.pr.rig.root.visible = !inside;
       if (inside) continue;
       V1.pr.rig.root.position.set(V1.x, ground(V1.x, V1.z), V1.z); V1.pr.rig.root.rotation.y = V1.yaw;
