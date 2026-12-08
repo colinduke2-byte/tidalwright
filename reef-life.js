@@ -1233,7 +1233,7 @@ function createRays(scene, A, world, rng, fx, count = 2) {
   const st = [];
   for (let i = 0; i < count; i++) {
     const s = sand[(i * 2) % sand.length];
-    st.push({ x: s.x, z: s.z, y: world.groundAt(s.x, s.z) - 0.02, yaw: rng() * TAU, speed: 0, mode: 'rest', timer: 8 + rng() * 20, tx: s.x, tz: s.z, flap: 0, bury: 1, s: 1 + rng() * 0.25, patch: s, pitch: 0 });
+    st.push({ x: s.x, z: s.z, y: world.groundAt(s.x, s.z) - 0.02, yaw: rng() * TAU, speed: 0, mode: 'rest', timer: 8 + rng() * 20, tx: s.x, tz: s.z, flap: 0, bury: 1, s: 1 + rng() * 0.25, patch: s, pitch: 0, w: 0, fy: 0, flee: 0 });
     sw[i * 2] = rng() * TAU;
   }
   return {
@@ -1247,7 +1247,7 @@ function createRays(scene, A, world, rng, fx, count = 2) {
         r.timer -= dt;
         if (r.mode === 'rest' && (dd < 3.6 + F.dsp || r.timer <= 0)) {
           r.mode = 'lift'; r.timer = 1.2; fx.puff(r.x, gy + 0.05, r.z, 1.2, 3); fx.puff(r.x, gy + 0.05, r.z, 1.2, 3);
-          if (dd < 6) { const l = Math.max(dd, 0.1); r.yaw = Math.atan2(r.x - F.dx, r.z - F.dz); r.flee = 1; void l; } else r.flee = 0;
+          if (dd < 6) { r.fy = Math.atan2(r.x - F.dx, r.z - F.dz); r.flee = 1; } else r.flee = 0;   // (it turns away as it lifts, not in one frame)
         }
         let ty = gy + 0.55, sp = 0.75, flap = 1, bury = 0;
         if (r.mode === 'lift') { sp = r.flee ? 1.8 : 0.8; flap = 1.4; if (r.timer <= 0) { r.mode = 'glide'; r.timer = 15 + rnd() * 20 * (1 + night); const s = sand[(rnd() * sand.length) | 0]; r.patch = s; r.tx = s.x; r.tz = s.z; } }
@@ -1259,9 +1259,10 @@ function createRays(scene, A, world, rng, fx, count = 2) {
           ty = gy - 0.02; sp = 0.15; flap = 1.2;
           if (r.timer <= 0) { r.mode = 'rest'; r.timer = (25 + rnd() * 30) * (1 - 0.6 * night); fx.puff(r.x, gy + 0.03, r.z, 1.0, 2.2); }
         } else { ty = gy - 0.02; sp = 0; flap = 0; bury = 1; }
-        if (r.mode !== 'rest') {
-          const dx = r.tx - r.x, dz = r.tz - r.z;
-          if (!(r.mode === 'lift' && r.flee)) r.yaw = turnTo(r.yaw, Math.atan2(dx, dz), dt * 0.7);
+        {   // the turn rate eases in and out
+          const away = r.mode === 'lift' && r.flee, wm = away ? 2.5 : 0.7;
+          const want = r.mode === 'rest' ? 0 : clamp(wrapA((away ? r.fy : Math.atan2(r.tx - r.x, r.tz - r.z)) - r.yaw) * 2, -wm, wm);
+          r.w += clamp(want - r.w, -4 * dt, 4 * dt); r.yaw += r.w * dt;
         }
         r.speed += (sp - r.speed) * lerpK(1.2, dt);
         r.x += Math.sin(r.yaw) * r.speed * dt; r.z += Math.cos(r.yaw) * r.speed * dt;
