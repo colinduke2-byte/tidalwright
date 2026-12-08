@@ -568,7 +568,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   function hail(i) {
     if (open >= 0 || !V[i]) return false;
     ensurePanel(); open = i; note = ''; noteBad = false; wasPaused = state.paused; state.paused = true;
-    if (mode() === 'guest') { const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request({ k: 'trh', s: i }); } catch (e) { /* the host may be gone */ } }
+    if (mode() === 'guest') { const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request('trh', { s: i }); } catch (e) { /* the host may be gone */ } }
     if (root) { document.body.appendChild(root); render(); }
     return true;
   }

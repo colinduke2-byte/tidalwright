@@ -240,7 +240,7 @@ installFreshness(state);   // cooking.js: the freshness curve, before shipyard.j
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 // any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
-const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen) || !!window.__tw?.charLooks?.isOpen || !!window.__tw?.skills?.isOpen;
+const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen) || !!window.__tw?.charLooks?.isOpen || !!window.__tw?.skills?.isOpen || !!window.__tw?.traders?.isOpen;
 const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
 let myPalette = 'islander';
@@ -266,7 +266,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.coophome?.isWaiting });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.traders?.isOpen });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -448,7 +448,7 @@ import('./villagers.js').then((m) => { people = m.createPeople({ scene, world, s
   .catch((e) => console.error('villagers.js: ' + e.message));
 // Phase 7 traders (traders.js): the trading ships at sea, hailed with E. town.js stops drawing its own sails once this is there.
 let traders = null;
-import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = T; window.__tw.traders = T; })
+import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = T; })
   .catch((e) => console.error('traders.js: ' + e.message));
 let fishing = null;
 import('./fishing.js').then((m) => {
@@ -770,7 +770,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
   town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
-  get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
+  get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
 </html>
