@@ -24,6 +24,9 @@ const DECK_MOUNTS = `MOUNTS.push(['railcap', 'cap'], ['railcap', 'rails'], ['rai
   ['lantern', 'lanternpole'], ['lantern', 'glass'], ['awning', 'cap'], ['awning', 'rails'], ['awning', 'bulwark'], ['awning', 'mast*']);\n`;
 body0 = body0.replace('  const match = (p, n) =>', DECK_MOUNTS + "  for (const [p, q] of [...MOUNTS]) { if (p === 'cap') MOUNTS.push(['railcap', q]); if (q === 'cap') MOUNTS.push([p, 'railcap']); }   // the oak capping is part of the cap rail\n" + '  const match = (p, n) =>');
 if (body0 === src) throw new Error('clip.mjs changed: the mounts hook did not apply');
+// the cabin check: cabins.js as this test imported it (furniture comes in through its hooks)
+{ const k = "await import('./cabins.js').catch(() => null)"; if (!body0.includes(k)) throw new Error('clip.mjs changed: the cabin hook did not apply'); body0 = body0.replace(k, '__CAB'); }
+const CABM = await import('../../cabins.js');
 const stowedOnly = (s) => { const k = 'cases.push([0, 90, null, 0, 0]);'; if (!s.includes(k)) throw new Error('clip.mjs changed: the stowed case hook did not apply'); return s.replace(k, 'cases.length = 0; ' + k); };
 
 const scene = new THREE.Scene(), ocean = createOcean(scene);
@@ -58,15 +61,17 @@ const passes = [
   ['oak rail, ship\'s lantern, rail lamps', { rail: 1, lantern: 3, string: 1 }, false],
   ['rope handrail, horn-pane lantern, rail lamps', { rail: 3, lantern: 1, string: 1 }, false],
   ['awning at anchor, hooded lamp', { awning: 1, lantern: 2 }, true],
+  ['below: rug, pictures, bulkhead lamp, bedding', { bedding: 1, rug: 1, pictures: 2, cablamp: 1 }, false],
 ];
 let bad = 0;
 for (const [name, look, aw] of passes) {
   deckLook = look; awningPass = aw;
   const body = aw ? stowedOnly(body0) : body0;
-  const results = await new AsyncFn('THREE', 'Y', 'tiers', 'QUICK', 'LV', 'LOOK', body)(THREE, Y, tiers, QUICK, 9, {});
+  const results = await new AsyncFn('THREE', 'Y', 'tiers', 'QUICK', 'LV', 'LOOK', '__CAB', body)(THREE, Y, tiers, QUICK, 9, {}, CABM);
   // only what involves a deck part is this test's business (tests/ship/clip-node.mjs covers the rest)
-  const mine = results.filter((r) => /railcap|ropehand|raillamps|lantern\b|awning/.test(`${r.a} ${r.b}`) && !(r.kind === 'float' && /^(glass|nav)/.test(r.a)));
+  const mine = results.filter((r) => /railcap|ropehand|raillamps|lantern\b|awning|cabin-rug|cabin-lamp2|cabin-pictures|^cabin$/.test(`${r.a} ${r.b}`) && !(r.kind === 'float' && /^(glass|nav)/.test(r.a)));
   console.log(`── ${name}: ${mine.length ? `${mine.length} clashes` : 'no clashes'} (${results.length - mine.length} not deck parts)`);
+  if (process.env.SHOW_ALL) for (const r of results) if (!mine.includes(r)) console.log(`   (not ours) tier ${r.tier} ${r.kind} ${r.a} x ${r.b}: ${r.n} ${r.where || ""}`);
   for (const r of mine) { bad++; console.log(`   tier ${r.tier} ${r.kind} ${r.a} x ${r.b}: ${r.n}${r.cases ? ` in ${r.cases} cases` : ''} ${r.where || r.loc || r.at || ''}`); }
 }
 console.log(bad ? `${bad} clashes` : 'no clashes');

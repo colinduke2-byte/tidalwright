@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { RIG, makeBatch, TOPPED, BOOM_LEN } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
 import { makeToonMaterial, SHARED } from './shared.js';
+import { CABIN_HOOKS, hasCabinFor } from './cabins.js';
 
 // ───────── the price list (coins for a boat of factor 1) and the options. Index 0 is always the boat as built (free). ─────────
 // New keys go at the end: the co-op string lists them in this order.
@@ -35,6 +36,12 @@ export const DECK_LOOKS = {
     ['Round glass lantern', 0], ['Horn-pane lantern', 1], ['Hooded stern lamp', 2], ['Brass ship\'s lantern', 3]] },
   string:   { name: 'Rail lamps', price: 400, hint: 'Small oil lamps hung along both rails. Lit at dusk.', opts: [['None', 0], ['Rail lamp string', 1]] },
   glow:     { name: 'Cabin lamps', price: 300, hint: 'Lamps lit below at night: a warm glow at the portholes and hatches.', opts: [['Unlit', 0], ['Warm cabin glow', 1]] },
+  // below deck (boats with a cabin): each in its own place in the cabin
+  bedding:  { name: 'Bedding', price: 150, below: true, hint: 'Cushion covers and the quilt on the bunk.', opts: [
+    ['Blue cushions', null, '#2f5470'], ['Wool blankets', '#9b3a2e', '#9b3a2e'], ['Sailcloth covers', '#d9ccb0', '#d9ccb0'], ['Green check', '#3f6b50', '#3f6b50']] },
+  rug:      { name: 'Rug', price: 120, below: true, hint: 'On the cabin sole.', opts: [['Bare sole', 0], ['Rag rug', 1, '#b4553f'], ['Coir mat', 2, '#b08850']] },
+  pictures: { name: 'Pictures', price: 200, below: true, hint: 'Two framed pictures on the after bulkhead.', opts: [['None', 0], ['Your best wildlife photos', 1], ['Sea prints', 2]] },
+  cablamp:  { name: 'Bulkhead lamp', price: 180, below: true, hint: 'A brass oil lamp in gimbals on the after bulkhead. Lit at night.', opts: [['None', 0], ['Gimballed oil lamp', 1, '#d6a94c']] },
 };
 export const DECK_KEYS = Object.keys(DECK_LOOKS);
 // Looks are paid per boat: price times her factor (docs/PROGRESSION.md, item 4). A boat not named goes by her length.
@@ -52,6 +59,7 @@ export function traitsOf(tier) {
   const small = !!G.small, houses = G.houses || [];
   const t = { deck: G.small !== 'dinghy', rail: !small, fittings: true, hatch: !small || G.small === 'skiff', awning: !small && !!(G.masts && G.masts.length),
     covers: true, lantern: true, string: !small && !!(G.deck && G.deck.rail && G.deck.rail.length > 3), glow: !small && houses.length > 0 };
+  const cab = hasCabinFor(tier); t.bedding = t.rug = t.pictures = t.cablamp = cab;
   return Object.assign(t, G.deckLooks || {});
 }
 export const fits = (tier, k) => !!traitsOf(tier)[k];
@@ -258,9 +266,12 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
   // ───────── the panel in the shipyard's Paint tab ─────────
   lookPanels.push({
     render(ctx) {
-      const tier = myTier(), B = boatRec(tier), keys = DECK_KEYS.filter((k) => fits(tier, k));
-      if (!keys.length) return '';
-      let h = `<h3 class="twy-group">Deck and lights</h3><p class="twy-lead">Bought for this boat: each boat has her own deck, rail and lamps. Prices are for the ${ctx.esc(TIERS[tier].name.toLowerCase())}.</p><div class="twy-cards">`;
+      const tier = myTier(), B = boatRec(tier);
+      let h = '';
+      for (const [title, below] of [['Deck and lights', false], ['Below deck', true]]) {
+      const keys = DECK_KEYS.filter((k) => fits(tier, k) && !!DECK_LOOKS[k].below === below);
+      if (!keys.length) continue;
+      h += `<h3 class="twy-group">${title}</h3>${below ? '' : `<p class="twy-lead">Bought for this boat: each boat has her own deck, rail, lamps and cabin things. Prices are for the ${ctx.esc(TIERS[tier].name.toLowerCase())}.</p>`}<div class="twy-cards">`;
       for (const k of keys) {
         const Lk = DECK_LOOKS[k], cur = B.look[k] | 0, price = lookPrice(k, tier);
         h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${ctx.esc(Lk.name)}</b><small>${ctx.esc(Lk.hint)} ${price} coins for a new one.</small></div></div><div class="twy-swatches">`;
@@ -270,7 +281,9 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
         });
         h += '</div></div>';
       }
-      return h + '</div>';
+      h += '</div>';
+      }
+      return h;
     },
     act(a, d, ctx) { return a === 'deck' ? setLook(d.k, +d.i, ctx) : null; },
   });
@@ -307,6 +320,8 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       shownKey = key; shownLook = L; shownTier = tier;
       recolor(L, tier); lanternShown(!L.lantern); build(L, tier);
       model.bundles.cover = L.covers ? new THREE.Color(DECK_LOOKS.covers.opts[L.covers][1]) : null;
+      belowLook = {}; for (const k of DECK_KEYS) if (DECK_LOOKS[k].below && L[k]) belowLook[k] = L[k];
+      belowKey = Object.keys(belowLook).length ? `|${encodeDeck(belowLook)}` : '';
     }
     // the awning: rigged while the sails are down (the boom is then amidships)
     if (shownLook.awning) {
@@ -331,6 +346,17 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       P.set(lampPos.x, lampPos.y, lampPos.z, 6 + 0.55 * (G.L || 7)); Cc.set(1.0, 0.5, 0.16).multiplyScalar(k * night); lampMine = true;
     } else if (lampMine && (k === 0 || night <= 0.02)) { P.w = 0; Cc.set(0, 0, 0); lampMine = false; }
     else if (lampMine && !free) lampMine = false;
+  }
+
+  // ───────── below deck: built into the cabin as cabins.js builds it (CABIN_HOOKS) ─────────
+  let belowKey = '', belowLook = {};
+  CABIN_HOOKS.key.push(() => belowKey);
+  CABIN_HOOKS.build.push((ctx) => buildFurniture(ctx, belowLook, mode() === 'guest' ? null : photos));
+  function photos() {   // the best wildlife photos as data URLs, best first (wildlife.js keeps them in this browser)
+    try {
+      const o = JSON.parse(localStorage.getItem('tidewright.photos.v1') || '{}'), ph = (state.g.wild && state.g.wild.ph) || {};
+      return Object.keys(o).filter((k) => typeof o[k] === 'string' && o[k].startsWith('data:image/')).sort((a, b) => ((ph[b] && ph[b][0]) || 0) - ((ph[a] && ph[a][0]) || 0)).slice(0, 2).map((k) => o[k]);
+    } catch (e) { return []; }
   }
 
   const api = {
@@ -566,4 +592,86 @@ function buildAwning(A, G, model, cols, obs) {
     }
     if (foot) A.rod(top, foot, 0.006, 0.006, '#c9b083', 3);
   }
+}
+
+// ───────── the cabin's furniture (each piece in its fixed place, from the cabin's own measures) ─────────
+const RAG = ['#b4553f', '#3f6e9e', '#e2c27a', '#5f8a5a', '#efe6d2', '#8a4f6b'];
+function buildFurniture(c, L, photos) {
+  const { S, group, body, lamps, LAMPS, xh, yc, za, zf, sole, walkX, codes, COL } = c;
+  const B = c.makeBatch(), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  // bedding: the cushions' and the quilt's colours
+  if (L.bedding) {
+    const to = new THREE.Color(DECK_LOOKS.bedding.opts[L.bedding][1]), cu = [new THREE.Color(COL.cushion), new THREE.Color(COL.cushionB)], qu = new THREE.Color(COL.quilt), qt = to.clone().lerp(new THREE.Color('#ffffff'), 0.25);
+    const a = body.geometry.attributes.color.array, d = body.geometry.attributes.aDeck.array;
+    for (let i = 0, v = 0; v < a.length; i++, v += 3) {
+      if (Math.round(d[i]) === codes.CLOTH && (near(a, v, cu[0]) || near(a, v, cu[1]))) put(a, v, to);
+      else if (Math.round(d[i]) === codes.QUILT && near(a, v, qu)) put(a, v, qt);
+    }
+    body.geometry.attributes.color.needsUpdate = true;
+  }
+  // a rug down the middle of the sole, clear of the foot of the ladder
+  if (L.rug) {
+    B.tag('cabin-rug');
+    const z0 = za + 0.5 + (S.ladder || 0) + 0.45, z1 = Math.max(z0 + 0.4, (S.walkZ1 ?? zf - 0.25) - 0.05), w = Math.min(0.62, 2 * walkX + 0.2), y = sole + 0.012;
+    if (L.rug === 2) B.box(w, 0.012, z1 - z0, '#b08850', 0, y, (z0 + z1) / 2, 0, 0, 0, codes.RUG);
+    else { const n = Math.max(4, Math.round((z1 - z0) / 0.09)); for (let i = 0; i < n; i++) B.box(w, 0.012, (z1 - z0) / n, RAG[i % RAG.length], 0, y, z0 + (i + 0.5) * (z1 - z0) / n, 0, 0, 0, codes.CLOTH); }
+  }
+  // on the after bulkhead, to port of the ladder: the pictures and the lamp
+  const zb = za + 0.012, xIn = 0.3, yMid = Math.min(sole + 1.3, yc - 0.3);
+  const xOut = Math.max(xIn + 0.3, xh(za + 0.05, yMid) - 0.1);
+  if (L.cablamp) {
+    B.tag('cabin-lamp2');
+    const x = Math.min(xOut, xIn + 0.62), y = yMid + 0.02;
+    B.box(0.05, 0.12, 0.02, COL.brass, x, y, zb + 0.01, 0, 0, 0, codes.METAL);                                       // the bracket
+    B.geo(new THREE.TorusGeometry(0.06, 0.006, 4, 16), COL.brass, B.at(x, y - 0.02, zb + 0.075, Math.PI / 2, 0, 0), codes.METAL);   // the gimbal ring
+    B.box(0.012, 0.012, 0.06, COL.brass, x, y - 0.02, zb + 0.035, 0, 0, 0, codes.METAL);
+    B.geo(new THREE.CylinderGeometry(0.035, 0.04, 0.05, 10), COL.brass, B.at(x, y - 0.05, zb + 0.075), codes.METAL);  // the font
+    B.geo(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 10, 1, true), COL.glowLamp, B.at(x, y + 0.01, zb + 0.075), codes.GLOW);   // the lit chimney
+    if (lamps.length < LAMPS) lamps.push({ local: V3(x, y + 0.01, zb + 0.12), col: new THREE.Color('#ffc274'), power: S.sit ? 0.08 : 0.1, flicker: 0.5 });
+  }
+  if (L.pictures) {
+    const n = 2, fw = Math.min(0.24, (Math.min(xOut, xIn + (L.cablamp ? 0.52 : 0.7)) - xIn) / n - 0.04), fh = fw * 0.78;
+    B.tag('cabin-pictures');
+    const centres = [];
+    for (let i = 0; i < n; i++) {
+      const x = xIn + (i + 0.5) * (fw + 0.04), y = yMid + (i % 2 ? -0.03 : 0.03);
+      centres.push([x, y]);
+      B.box(fw + 0.03, fh + 0.03, 0.015, COL.woodDark, x, y, zb + 0.0075, 0, 0, 0, codes.PANEL);   // the frame
+    }
+    // the pictures themselves: one canvas, both side by side, on the cabin's own light
+    const P = c.makeBatch();
+    for (const [x, y] of centres) {
+      const z = zb + 0.0165, nz = V3(0, 0, 1);
+      P.quad(V3(x - fw / 2, y - fh / 2, z), V3(x + fw / 2, y - fh / 2, z), V3(x + fw / 2, y + fh / 2, z), V3(x - fw / 2, y + fh / 2, z), '#ffffff', nz, nz, nz, nz);
+    }
+    const pg = P.mesh(null).geometry, uv = new Float32Array(pg.attributes.position.count * 2);
+    // each quad's corners go a b c a c d (makeBatch.quad keeps this order when the normal agrees)
+    for (let q = 0; q < n; q++) uv.set([q / n, 0, (q + 1) / n, 0, (q + 1) / n, 1, q / n, 0, (q + 1) / n, 1, q / n, 1], q * 12);
+    pg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const tex = picturesTexture(L.pictures === 1 && photos ? photos() : []);
+    const pm = new THREE.Mesh(pg, c.material({ map: tex })); if (!tex) pm.material.color.set('#e9dcc0');
+    pm.name = 'cabin-pictures'; pm.frustumCulled = false; pm.castShadow = pm.receiveShadow = false; group.add(pm);
+  }
+  if (B.triangles) { const m = B.mesh(c.mats.body); m.name = 'cabin-furniture'; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; group.add(m); }
+}
+// Two pictures side by side on one canvas: the photos given (data URLs, drawn when they load), else painted sea prints.
+function picturesTexture(urls) {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 200; const g = cv.getContext('2d'); if (!g) return null;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const prints = [(x) => {   // a schooner on a blue sea
+    g.fillStyle = '#e9dfc8'; g.fillRect(x, 0, 256, 200); g.fillStyle = '#7fa6b8'; g.fillRect(x + 14, 120, 228, 66);
+    g.fillStyle = '#5b3a24'; g.beginPath(); g.moveTo(x + 70, 120); g.lineTo(x + 190, 120); g.lineTo(x + 178, 138); g.lineTo(x + 82, 138); g.fill();
+    g.fillStyle = '#f6f1e4'; g.beginPath(); g.moveTo(x + 110, 116); g.lineTo(x + 110, 40); g.lineTo(x + 160, 116); g.fill(); g.beginPath(); g.moveTo(x + 104, 116); g.lineTo(x + 104, 56); g.lineTo(x + 74, 116); g.fill();
+  }, (x) => {   // a fish, as in an old natural history plate
+    g.fillStyle = '#efe6cf'; g.fillRect(x, 0, 256, 200); g.fillStyle = '#c0663e'; g.beginPath(); g.ellipse(x + 120, 100, 70, 30, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(x + 185, 100); g.lineTo(x + 225, 70); g.lineTo(x + 225, 130); g.fill(); g.fillStyle = '#2b2a2e'; g.beginPath(); g.arc(x + 75, 92, 5, 0, Math.PI * 2); g.fill();
+  }];
+  prints.forEach((f, i) => f(i * 256));
+  urls.slice(0, 2).forEach((u, i) => {
+    const im = new Image();
+    im.onload = () => { const s = Math.max(256 / im.width, 200 / im.height), w = im.width * s, h = im.height * s; g.drawImage(im, i * 256 + (256 - w) / 2, (200 - h) / 2, w, h); tex.needsUpdate = true; };
+    im.src = u;
+  });
+  return tex;
 }

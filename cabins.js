@@ -94,6 +94,11 @@ const SPECS = {
   6: { sole: -0.55, za: -0.41, zf: 1.6, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 0.95 },
 };
 
+// Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
+// that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
+export const CABIN_HOOKS = { build: [], key: [] };
+export const hasCabinFor = (tier) => !!SPECS[tier];
+
 // ───────────────────────────── Materials ─────────────────────────────
 // One shader for the whole cabin: MeshBasicMaterial with vertex colours, its own light (daylight through the openings,
 // the lamps, a little occlusion low down) and the wood, cloth and paint patterns by code. Positions are taken into boat
@@ -642,6 +647,8 @@ export function buildInterior(tier, up = {}) {
   const body = B.mesh(M.body); body.name = 'cabin-body'; body.castShadow = body.receiveShadow = false; group.add(body);
   const glass = Bg.mesh(M.glass); glass.name = 'cabin-glass'; glass.castShadow = glass.receiveShadow = false; glass.renderOrder = 2; group.add(glass);
   group.traverse((o) => { o.frustumCulled = false; });
+  for (const f of CABIN_HOOKS.build) f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
+    makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL });
 
   // ── the plan: where you walk, where the camera may go, what E does, what ship.js cuts open ──
   const zFoot = za + 0.5 + S.ladder + 0.2;   // standing at the foot of the ladder
@@ -699,7 +706,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
   const _up = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
   const spec = () => (yard && yard.shown) || { tier: 0, up: {} };
-  const keyOf = (s) => `${s.tier | 0}:${s.up && s.up.bunk ? 1 : 0}:${s.up && s.up.livewell ? 1 : 0}:${s.up && s.up.icebox ? 1 : 0}`;
+  const keyOf = (s) => `${s.tier | 0}:${s.up && s.up.bunk ? 1 : 0}:${s.up && s.up.livewell ? 1 : 0}:${s.up && s.up.icebox ? 1 : 0}${CABIN_HOOKS.key.map((f) => f(s)).join('')}`;
   function ensure() {
     const s = spec(), key = keyOf(s);
     if (built && key === builtKey) return built;

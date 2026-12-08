@@ -84,5 +84,36 @@ SHARED.lamp.value = 0; yard.update(0, 0);
 ok('by day it is given back', P.w === 0);
 P.w = 30; SHARED.lampCol.value[5].set(1, 1, 1); SHARED.lamp.value = 1; yard.update(0, 0);
 ok('a slot the shipyard\'s lanterns hold is left alone', P.w === 30 && SHARED.lampCol.value[5].x === 1);
+// below deck: the furniture is built into the cabin (cabins.js CABIN_HOOKS), and a change rebuilds it
+const CAB = await import('../../cabins.js');
+for (const tier of [0, 1, 2, 3, 6]) {
+  rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6] }); refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
+  looks.giveAll({}); yard.update(0, 0);
+  const k0 = CAB.CABIN_HOOKS.key.map((f) => f(rec)).join(''), plain = CAB.buildInterior(tier, { bunk: 1 });
+  looks.giveAll({ bedding: 1, rug: 1, pictures: 2, cablamp: 1 }); yard.update(0, 0);
+  const k1 = CAB.CABIN_HOOKS.key.map((f) => f(rec)).join(''), cab = CAB.buildInterior(tier, { bunk: 1 });
+  const names = cab.group.children.map((m) => m.name);
+  const body = (g) => g.group.children.find((m) => m.name === 'cabin-body').geometry.attributes.color.array;
+  let diff = 0; { const a = body(plain), b = body(cab); for (let i = 0; i < a.length; i++) diff += Math.abs(a[i] - b[i]); }
+  ok(`tier ${tier}: the cabin is furnished (bedding recoloured, rug, lamp, pictures) and rebuilt on a change`, k0 !== k1 && names.includes('cabin-furniture') && names.includes('cabin-pictures') && diff > 1
+    && cab.plan.lamps.length >= Math.min(6, plain.plan.lamps.length + 1), { names: names.join(','), lamps: [plain.plan.lamps.length, cab.plan.lamps.length], diff: Math.round(diff) });
+}
+looks.giveAll({}); yard.update(0, 0);
+ok('the dinghy and the skiff have no cabin things', !DL.fits(4, 'rug') && !DL.fits(5, 'pictures'));
+// co-op: the host sends the look of the boat she sails; a guest draws the host's, not her own
+{
+  const w = {}, hostNet = { mode: 'host' }, sH = { g: { deck: null }, on() {} };
+  let recH = Y.cleanYard({ tier: 3, owned: [0, 3] });
+  const yH = { get record() { return recH; }, get shown() { return recH; }, update() {} };
+  rec = recH; refitBoatModel(model, ocean.look, Y.specOf(recH, 0));
+  const host = DL.createBoatLooks({ state: sH, boat, yard: yH, net: hostNet, w });
+  host.giveAll({ deck: 2, awning: 1, lantern: 1, rug: 1, bogus: 3 }); yH.update(0, 0);
+  ok('the host puts her boat\'s look in the shared world block', w.deck === DL.encodeDeck({ deck: 2, awning: 1, lantern: 1, rug: 1 }), w.deck);
+  const sG = { g: { deck: null }, on() {} }, guestNet = { mode: 'guest', hostPresence: () => ({ w }) };
+  const yG = { get record() { return Y.cleanYard({ tier: 0 }); }, get shown() { return recH; }, update() {} };
+  const guest = DL.createBoatLooks({ state: sG, boat, yard: yG, net: guestNet });
+  yG.update(0, 0);
+  ok('a guest draws the host\'s look on the host\'s boat (and keeps her own record empty)', JSON.stringify(guest.shown) === JSON.stringify({ deck: 2, awning: 1, lantern: 1, rug: 1 }) && JSON.stringify(sG.g.deck.boats) === '{}', guest.shown);
+}
 console.log(fails ? `${fails} checks failed` : 'every check passed');
 process.exit(fails ? 1 : 0);
