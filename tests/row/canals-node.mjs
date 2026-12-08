@@ -130,7 +130,7 @@ for (const tier of tiers) for (const C of F.canals) {
   } else {
     check(r.maxS <= (C.mouth ?? 3.5) && !r.done, `${head}: her position stops ${r.maxS <= 0 ? 'short of' : 'at'} the mouth (${r.maxS.toFixed(1)} m along the canal; the bow is ${(RIG[tier].bow).toFixed(1)} m ahead of that)`);
     const named = F.canals.find((c) => r.msg.includes(c.name + ' is too narrow'));   // (a canal that joins this one may be the one she meets first)
-    check(!!named && named.pinch < MG.BOATS[tier].room && r.msg.includes(MG.BOATS[tier].name) && r.msg.includes(MG.BOATS[tier].room.toFixed(1) + ' m') && r.msg.includes(named.pinch.toFixed(1) + ' m'), `${head}: the helm reads "${r.msg}"`);
+    check(!!named && named.pinch < MG.BOATS[tier].room && r.msg.includes(MG.BOATS[tier].name) && r.msg.includes(MG.BOATS[tier].room.toFixed(1) + ' m') && r.msg.includes(named.pinch.toFixed(1) + ' m') && r.msg.includes(`her ${rowMod.ROW_TIERS[tier].name} out`), `${head}: the helm reads "${r.msg}" (her ${rowMod.ROW_TIERS[tier].name})`);
     check(r.back && r.back.moved >= (parent ? 10 : 4), `${head}: gets clear again (${parent ? 'turns away and rows off' : 'backs out'}) ${r.back ? r.back.moved.toFixed(1) : '?'} m in ${r.back ? r.back.t.toFixed(0) : '?'} s`);
   }
 }

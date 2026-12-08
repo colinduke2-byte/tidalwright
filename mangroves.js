@@ -23,6 +23,7 @@ import { Builder, tubeGeo, blobGeo, C, lerpC, mat as M4, coastPoints } from './s
 import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
 import { clumpField } from './veg-kit.js';
 import { foliageMaterial, cluster, core } from './foliage.js';
+import { ROW_TIERS } from './rowing.js';
 
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
@@ -616,7 +617,7 @@ export function createMangroves({ scene = null, world = null, boat = null, playe
   const tierNow = () => { if (rowing && rowing.tier != null) return Math.min(rowing.tier, BOATS.length - 1); const h = (boat && boat.tune && boat.tune.hull) || 1; return h < 1.08 ? 0 : h < 1.26 ? 1 : h < 1.45 ? 2 : 3; };   // (without rowing.js: tiers 4 and 5 are only named by boat.tune.tier)
   const tooWide = (Cn) => Cn.pinch < BOATS[tierNow()].room;
   /** The plain sentence for a canal she cannot enter. */
-  function narrowText(Cn) { const B = BOATS[tierNow()]; return `${Cn.name} is too narrow for the ${B.name}: with ${tierNow() > 1 ? 'her sweeps' : 'her oars'} out and her length in the bends she needs ${B.room.toFixed(1)} m of clear water between the roots, and here it is ${Cn.pinch.toFixed(1)} m at the tightest.`; }
+  function narrowText(Cn) { const B = BOATS[tierNow()]; return `${Cn.name} is too narrow for the ${B.name}: with her ${ROW_TIERS[tierNow()] ? ROW_TIERS[tierNow()].name : 'oars'} out and her length in the bends she needs ${B.room.toFixed(1)} m of clear water between the roots, and here it is ${Cn.pinch.toFixed(1)} m at the tightest.`; }
   // A canal that is too narrow for her is shut at its mouth (a wall of roots across the water, 3.5 m in, or Cn.mouth for a spur): ocean.js bounces her off.
   function shut(x, z) {
     for (const F of REG.forests) {
