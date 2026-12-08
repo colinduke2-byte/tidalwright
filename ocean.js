@@ -1344,9 +1344,9 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float age = min(1.0, life * ${(WAKE_LIFE / WAKE_ARMS).toFixed(3)});              // the arms and the churn keep their old timing
         float n = twNoise(vW * 1.6) * 0.6 + twNoise(vW * 4.3 + uT * 0.2) * 0.4;
         float ue = u + (n - 0.5) * 0.22;                                                  // ragged, not ruled, edges
-        float edge = smoothstep(0.42, 0.8, ue) * (1.0 - smoothstep(0.78, 1.0, ue));        // the two arms of the V
-        float cu = 1.0 - u * u;
-        float churn = smoothstep(6.4, 8.0, d) * cu * cu * (1.0 - age) * (1.0 - age) * (0.55 + 0.7 * n);   // bubbly water astern, in patches, thinning to its edges
+        float edge = smoothstep(0.3, 0.75, ue) * (1.0 - smoothstep(0.8, 1.0, ue));        // the two arms of the V
+        float cu = 1.0 - u * u * (0.6 + 0.4 * u);   // fuller toward the edges than a plain parabola
+        float churn = smoothstep(5.2, 7.6, d) * cu * (1.0 - age) * sqrt(1.0 - age) * (0.45 + 0.8 * n);   // bubbly water astern, in patches, thinning to its edges
         float stern = 1.0 + 0.8 * exp(-max(d - 6.4, 0.0) / 5.0);                            // churned hardest right behind the stern
         float m = max(edge * (1.0 - age * 0.7), churn * 0.85) * vData.z * (1.0 - smoothstep(0.75, 1.0, age)) * stern;
         // Soft-edged foam that breaks into lace and loose bubbles at its rim and, as it ages, into fewer, smaller flecks.
@@ -1385,7 +1385,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = wk === 1 && wl === 1 ? width(d) : wk * width(d / wl);
+    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.45 * s);   // wider at speed
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
