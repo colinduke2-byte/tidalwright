@@ -79,3 +79,36 @@ row of stone mooring posts stands out of the water along the old harbour mole. F
 ## Loot (prices in `catch.js` LOOT_PRICES)
 Painted jar, clay lamp, gold earrings (Seren), bronze fishhooks (Watcher), bronze mirror (Tide Stair), bronze sighting
 rod (Star Ring), gold armband and gold star pendant (Last Landing). Nothing is taken from the burials.
+
+## Phase 7: the found story and its ending (agent story)
+Words: `story.js` (P7_FINDS, ENDING, P7_RUMOURS, P7_TOASTS), from docs/drafts/phase7-found-story.md. Placement: `tavaren.js`.
+Rules: `story.js` (fireBlocker, nextFireWindow, dawnAfter). Tests: `tests/story/progress.mjs` (node), `tests/story/play.mjs` (browser).
+
+| Act | Piece | Where it lies | Shown when |
+|---|---|---|---|
+| 3 | Three wall carvings and Hale's page (the chart room) | inside the temple shrine off Emberpeak | the three-suns door is open |
+| 3 | Okafor's fourth page | in a tin by the submarine's open forward hatch | any chart room piece is read |
+| 3 | The Wren's two log leaves | a small wreck on the trench lip, about 180 m from the gate toward Whalebone | always |
+| 4 | Ada's two notes, the stoppered flask | the bell bracket on the gallery; under the oil jug in the cottage | always (the flask once the jug note is read) |
+| 4 | Tide marks, the notch, the clay cup | a stone sill at the head of the Tide Stair, awash at mean tide | always |
+| 5 | The returning harbour master's tablet | in the passage behind the Long Gate | the gate has risen |
+
+The ending: carry Ada's flask to the sill and light the fire after dark at a spring low water (tide below -0.95 m, about
+2 h around low water on the days around new and full moon) with the Lantern Cays light relit. A tremor follows; the bell on
+Lantern Cays rings once. At the first dawn after, the gate rises 4 m. The diver passes beneath it into a short passage; fallen
+stone closes the way into the harbour basin, with a gap to look through at a wide stair and the first houses below. Reading
+the tablet there ends the story: the journal's closing page "What became of the Tavari" is replaced by the draft's, and the
+harbour board pays 1,200 coins. Free play goes on; the capital is a region for a later phase.
+
+The Long Gate lies where the line from the Lantern Cays light through the sill meets the trench lip (about (-360, 5560));
+the top of its harbour wall is 40 m down, which is the flat shelf Okafor's sounder found. Six rumours are heard ashore on
+the island named with each, one at a time, once the chart room is known. Edits to the draft: "lowest landing" became "the
+sill" in the cup's words (c12), the notch's object line and the fire toast, because the stair's lowest landing is 28 m down;
+the "Entering the harbour basin" toast became a view, because the basin is not built yet.
+
+Not placed in this wave: the six star-path carvings of docs/drafts/phase7-wayfinder.md section 3. Their courses do not
+match the map. The draft's bearing against the true bearing between the island centres (game north is -z): Driftwood Key to
+Gullhaven 000° against 334°, Gullhaven to Lantern Cays 077° against 117°, Driftwood Key to Palm Ring 108° against 056°,
+Palm Ring to Tangle Isles 238° against 174°, Tangle Isles to Emberpeak 048° against 281°, Emberpeak to Whalebone 041°
+against 141°. A carving that gives a wrong course would teach the player a false way, so they wait until the legs (or the
+stars named for them) are chosen again to fit the islands.
