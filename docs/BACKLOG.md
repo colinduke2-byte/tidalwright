@@ -29,8 +29,8 @@ Seen in the player's screenshots:
 - **Spotted shark near the surface.** Check swim curve and depth for wobbegong / zebra shark types.
 
 Known from the checks:
-- row/clear fails on tiers 0, 3, 4 and 5 (oars graze rigging and deck gear); already failing on f963015.
-- The fishing smack grounds about 1.2 m before her bowsprit tip, a side effect of the longer tier-6 bow probe.
+- Fixed in f4a74ba: row/clear passes on every tier; the smack grounds at her forefoot, with a bowsprit probe for roots.
+  Still failing as before: clip-node (tier 3 stowed sails, 1 triangle) and small-clip-node (tier 4 boom against pennant).
 - Real-GPU load time with the new prewarm is not measured (`?prewarm=0` turns it off).
 - Flaky tests: fixed in the tests (whale encounters seeded; hullmask waits for islands to finish loading; saveload now
   checks the bird journal reset with a planted record instead of comparing the whole bird list). Root cause still open:
