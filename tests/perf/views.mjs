@@ -5,6 +5,8 @@
 // and the far shadow layer (farshadow.js) are drawn before the scene by __tw.fx.prepass; they are counted the same way (the far layer is forced to
 // draw on the measured frame, although it normally draws only every few frames). Also times step() (JS only, no rendering) per view. Writes tests/perf/out/<label>.json and prints a table.
 // --detail prints the top objects by triangles per view (main and shadow pass split); --shots saves p3shots/perf/<label>-<view>.png.
+// A view may carry its own URL parameters (q: e.g. the fully upgraded three-master); it is measured on a page of its own,
+// its parameters taking precedence over --query. Ends with a budget line (<= 1.5 M triangles and <= 400 calls per view); exit code 1 when over.
 import { open, ROOT } from '../zone/harness.mjs';
 import { writeFileSync, mkdirSync } from 'fs';
 const args = process.argv.slice(2);
@@ -14,23 +16,33 @@ const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4));
 const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
 const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
-const h = await open(PAGE, 'play=1&hour=11' + (QUERY ? '&' + QUERY : ''), { width: 1280, height: 720 });
-await h.ev(async () => {
-  const tw = window.__tw; tw.freeze = true; tw.advance(0.5);
-  const { PASS } = await import('/shared.js');   // which pass is drawing: 'main', 'reflect' or 'far' (undefined before the light and water work)
-  // Per-object accounting: wrap renderBufferDirect and read the triangle counter around each call.
-  const R = tw.renderer, info = R.info.render, orig = R.renderBufferDirect.bind(R);
-  window.__perfAcc = null;
-  R.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
-    const acc = window.__perfAcc;
-    if (!acc) return orig(camera, scene, geometry, material, object, group);
-    const t0 = info.triangles; const r = orig(camera, scene, geometry, material, object, group);
-    const names = []; for (let o = object; o && names.length < 3; o = o.parent) if (o.name) names.push(o.name);
-    const key = (scene ? (PASS ? PASS.name : 'main') + ' ' : 'shadow ') + (names.reverse().join('/') || object.type);
-    const e = acc[key] || (acc[key] = [0, 0, 0]); e[0]++; e[1] += info.triangles - t0; if (object.isInstancedMesh) e[2] += object.count;
-    return r;
-  };
-});
+const BUDGET = { tris: 1.5e6, calls: 400 };
+const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
+let h = null, hq = null;
+async function pageFor(vq) {   // the page for a view's parameters (reused while they stay the same)
+  const q = queryFor(vq);
+  if (h && hq === q) return h;
+  if (h) { errors.push(...h.errors); await h.close(); }
+  h = await open(PAGE, q, { width: 1280, height: 720 }); hq = q;
+  await h.ev(async () => {
+    const tw = window.__tw; tw.freeze = true; tw.advance(0.5);
+    const { PASS } = await import('/shared.js');   // which pass is drawing: 'main', 'reflect' or 'far' (undefined before the light and water work)
+    // Per-object accounting: wrap renderBufferDirect and read the triangle counter around each call.
+    const R = tw.renderer, info = R.info.render, orig = R.renderBufferDirect.bind(R);
+    window.__perfAcc = null;
+    R.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+      const acc = window.__perfAcc;
+      if (!acc) return orig(camera, scene, geometry, material, object, group);
+      const t0 = info.triangles; const r = orig(camera, scene, geometry, material, object, group);
+      const names = []; for (let o = object; o && names.length < 3; o = o.parent) if (o.name) names.push(o.name);
+      const key = (scene ? (PASS ? PASS.name : 'main') + ' ' : 'shadow ') + (names.reverse().join('/') || object.type);
+      const e = acc[key] || (acc[key] = [0, 0, 0]); e[0]++; e[1] += info.triangles - t0; if (object.isInstancedMesh) e[2] += object.count;
+      return r;
+    };
+  });
+  return h;
+}
+const errors = [];
 const VIEWS = [
   // [name, kind, args]
   ['home-helm', 'helm', { spawn: true }],
@@ -49,10 +61,14 @@ const VIEWS = [
   ['kestrel-light-helm', 'helm', { x: -150, z: 3140, lookX: -150, lookZ: 3300 }],
   ['sub-dive', 'dive', { x: 700, z: 6250, y: -18, yaw: 0.7 }],
   ['cays-bommie-dive', 'dive', { x: 4338, z: -182, y: -6, yaw: 0.7 }],
+  // Phase 6 (perf): the harbour view with the biggest boat fully upgraded and every deck option (shipyard.js ?yard=3full,
+  // boatlooks.js ?deck=full), the worst case for the boat; last, so it costs one extra page load
+  ['gullhaven-harbour-helm-full', 'helm', { town: 'quayEnd', off: 70, q: 'yard=3full&deck=full' }],
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
   const a = { ...a0, detailN: NTOP, byCalls: BYCALLS };
+  await pageFor(a0.q);
   const r = await h.ev(async ([kind, a]) => {
     const tw = window.__tw, W = tw.world, B = tw.boat, P = tw.player;
 
@@ -120,5 +136,9 @@ for (const [name, kind, a0] of VIEWS) {
 }
 mkdirSync(`${ROOT}tests/perf/out`, { recursive: true });
 writeFileSync(`${ROOT}tests/perf/out/${label}.json`, JSON.stringify(rows, null, 1));
-console.log(h.errors.length ? h.errors.slice(0, 20).join('\n') : 'no console errors');
-await h.close();
+if (h) { errors.push(...h.errors); await h.close(); }
+const over = rows.filter((r) => r.tris > BUDGET.tris || r.calls > BUDGET.calls);
+console.log(over.length ? `budget: OVER in ${over.map((r) => `${r.name} (${(r.tris / 1e6).toFixed(3)} M tris, ${r.calls} calls)`).join(', ')}`
+  : `budget: every view within ${BUDGET.tris / 1e6} M triangles and ${BUDGET.calls} calls`);
+if (over.length) process.exitCode = 1;
+console.log(errors.length ? errors.slice(0, 20).join('\n') : 'no console errors');
