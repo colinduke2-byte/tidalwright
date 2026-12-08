@@ -44,17 +44,17 @@ const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` 
 // tavern door until bed. night: 'lamps' is the lamplighter's round.
 const FOLK = [
   { id: 'morwenna', name: 'Morwenna', job: 'the harbour master', pal: 'coral', look: { hat: 'cap' }, stops: ['office', 'quayEnd', 'office', 'quayRoot'], night: 'office', home: 'office', bed: 19.4, rise: 6.3,
-    lines: ['The board is fresh every morning. Fish must come in fresh, mind.', 'Moor alongside the quay and we can unload your hold for a job.', 'Do good work and the harbour remembers. Do bad work and it remembers longer.'] },
+    lines: ['The board is fresh every morning. Fish must come in fresh, mind.', 'Moor alongside the quay and we can unload your hold for a job.', 'Do good work and the harbour remembers. Do bad work and it remembers longer.', 'Small camps stand on the islands with no town. Sail close to one and your map marks it. Stand there and press E to build.'] },
   { id: 'tam', name: 'Old Tam', job: 'a retired whaler', pal: 'dusk', look: { hat: false }, stops: ['tavern', 'head', 'tavern'], night: 'tavern', home: 'tavern', bed: 23.3, rise: 7.4, late: true,
     lines: ['Buy me a drink and I will tell you something worth knowing.', 'I harpooned whales off Whalebone when I was your age. I would not do it now.', 'Storms come in from the south-west. You see them first from the lookout.'] },
   { id: 'jory', name: 'Jory', job: 'a net mender', pal: 'amber', look: {}, stops: ['loft1', 'quayRoot', 'loft2', 'head'], night: 'tavern', home: 'loft1', bed: 20.2, rise: 6.8,
     lines: ['Mending nets is like fishing, only the fish never come.', 'The gulls know where the bait balls are. Watch where they dive.', 'Cod and pollack love the kelp off Stillwater Rock.'] },
   { id: 'elowen', name: 'Elowen', job: 'the chandler', pal: 'moss', look: {}, stops: ['chandlery', 'quayRoot', 'chandlery'], night: 'chandlery', home: 'chandlery', bed: 19.7, rise: 6.0,
-    lines: ['A bait bucket keeps a small fish alive for the aquarium. Forty coins.', 'Rope, lamp oil, hooks: if it floats or sinks, I sell it.', 'The aquarium pays well for a live fish. Do not spear it.'] },
+    lines: ['A bait bucket keeps a small fish alive for the aquarium. Forty coins.', 'Rope, lamp oil, hooks: if it floats or sinks, I sell it.', 'The aquarium pays well for a live fish. Do not spear it.', 'For the fly rod, wade the seagrass flats of the Tangle Isles with it in hand (key 2) and press E at the water.'] },
   { id: 'piran', name: 'Piran', job: 'the shipwright', pal: 'storm', look: {}, stops: ['slip', 'slipShed', 'slip', 'head'], night: 'tavern', home: 'slipShed', bed: 20.5, rise: 6.5,
     lines: ['Bring her up to the slip and I will look her over.', 'A bigger hull carries more fish and rides out more weather.', 'Copper on the bottom, she slides like a seal.'] },
   { id: 'demelza', name: 'Demelza', job: 'a fisher', pal: 'islander', look: { hat: 'bandana' }, stops: ['quayEnd', 'quayRoot', 'tavern', 'head'], night: 'tavern', home: 'cottage0', bed: 23.8, rise: 7.8, late: true,
-    lines: ['Snapper bite all day on the reef. Tuna want a lure that moves.', 'Bring the fish in before a storm and the market pays double.', 'I saw a sail on the horizon with no flag. Smugglers, they say.'] },
+    lines: ['Snapper bite all day on the reef. Tuna want a lure that moves.', 'Bring the fish in before a storm and the market pays double.', 'I saw a sail on the horizon with no flag. Smugglers, they say.', 'Dr Quayle pays for good pictures of animals. The box camera is sold at the Driftwood Key market, and you open it from the pause menu.'] },
   { id: 'lamp', name: 'Kitto', job: 'the lamplighter', pal: 'amber', look: { hat: 'cap' }, stops: ['head', 'quayRoot', 'office', 'tavern'], night: 'lamps', home: 'cottage1', bed: 22.5, rise: 5.3,
     lines: ['Every lamp lit by dark, every lamp out by dawn.', 'From the lookout you can see the far islands on a clear day.', 'The old telescope up there was a captain\'s. It still finds sails.'] },
 ];

@@ -32,6 +32,7 @@ import { makeToonMaterial, SHARED } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
 import { coopHub } from './coophome.js';
 import { encodeOutposts, decodeOutposts } from './coophome-rules.js';
+import { tipsOf } from './tips.js';   // discover: which sites you have been near (state.g.tips.outposts)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -344,14 +345,14 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
   const night = () => { const h = state.hour(); return h >= 18 || h < 5; };
 
-  // ---- the map: built outposts as huts, sites you could build on as a dashed mark ----
+  // ---- the map: built outposts as huts, sites you could build on as a dashed mark (once you have been near the site) ----
   function refreshMap() {
     if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
     const L = world.mapPlaces; for (let i = L.length - 1; i >= 0; i--) if (L[i].outpost) L.splice(i, 1);
     for (const s of sites) {
       const b = builtOf(s.id);
       if (b.length) L.push({ id: 'op-' + s.id, kind: b.includes('beacon') ? 'light-lit' : 'hut', name: s.name, x: s.hut.x, z: s.hut.z, outpost: true });
-      else L.push({ id: 'op-' + s.id, kind: 'landmark-rumour', name: `${s.name} (outpost site)`, x: s.x, z: s.z, outpost: true });
+      else if (tipsOf(state).outposts[s.id]) L.push({ id: 'op-' + s.id, kind: 'landmark-rumour', name: `${s.name} (outpost site)`, x: s.x, z: s.z, outpost: true, always: true });   // marked once you have been near it (tips.js)
     }
   }
   refreshMap();

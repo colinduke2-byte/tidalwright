@@ -13,19 +13,21 @@ with the quay, the chandlery, the job board and the shipwright.
 - Space switches to the underwater view. M opens the map; click it to set a waypoint.
 - **Docking anywhere.** Bring the boat alongside any dock, jetty or the Gullhaven quay, slow (under about 2.5 knots)
   and nearly parallel. The prompt "E throw the lines" appears. E again at the helm casts off. You cannot moor with the
-  anchor down. Free.
-- **Autopilot.** V at the helm sets the wind vane (the shipwright sells it, 1,400 coins; the course keeper is 4,200).
+  anchor down. Free. Within about 30 m of a berth, going too fast or lying at a bad angle shows "Slow down to moor" in the
+  line under the compass.
+- **Autopilot.** V at the helm (the helm hint line shows "V wind vane" once it is fitted) sets the wind vane (the shipwright sells it, 1,400 coins; the course keeper is 4,200).
   The vane keeps steering while you walk the deck or fish. Steer to take over. Without wind the vane hangs slack.
 - **Sleep aboard.** Z after 18:00, anchored or tied up, once the boat has a bunk (the shipwright's "Bunk and stove",
   1,200 coins). Sleeping saves the game. Below deck, E at the bunk does the same.
 - **Hired skipper.** Pause menu, "Travel and crew", Skipper tab. A skipper sails routes you have already sailed. The fee
-  is 20 coins a kilometre, at least 40.
+  is 20 coins a kilometre, at least 40. After your first crossing between two islands a toast tells you about it once.
 - **Fast travel.** Same panel. It needs a jetty at both ends: your home jetty or an outpost jetty. The cost is 30 coins
   plus 25 a kilometre.
 - **Outposts.** Small camps on islands without a town. Stand at one and press E to build in steps: jetty (500 coins,
   20 wood, 6 rope), hut (700), trading stall (900), storage (600), smokehouse (1,200), beacon (1,500). Each step also
-  needs materials. Sleeping in a hut saves the game. **Not confirmed:** how a new player finds an outpost; see the
-  report.
+  needs materials. Sleeping in a hut saves the game. **Finding one:** sail within about 450 m of a site and the map
+  marks it (a dashed ring named "... (outpost site)") with a one-time toast. Morwenna, the Gullhaven harbour master, also
+  mentions the camps.
 - **Hired hands.** Same panel, Hands tab: 150 coins to hire. A hand takes a station (helm, sails or lookout) and takes
   a tenth of what you sold the day before.
 - **The boat in trouble at sea.** Hold Q to work the bilge pump. Shift and Q mend a knock with a repair kit (kits are in the market's Kits tab and at the chandlery).
@@ -44,9 +46,12 @@ with the quay, the chandlery, the job board and the shipwright.
   net (60): over shallow reef, aim at a small fish and click. A live fish from the hand net can go into the aquarium.
   The boat net (120) lands bigger fish.
 - **Fly fishing.** Buy the rod (300 coins), the line (60) and flies (50 for 2) from Elowen at the Gullhaven chandlery.
-  Walk to the water's edge on the flats with the rod in hand (key 2) and press E. Hold the left button to false cast,
+  Walk to the water's edge on the seagrass flats of the Tangle Isles with the rod in hand (key 2) and press E. Elowen
+  says so when you chat. Hold the left button to false cast,
   let go on the forward stroke, click to strip. E ties on the next fly; 1 or 2 puts the rod away.
-- **Digging for bait.** Where the prompt says "E dig for bait". **Not confirmed:** which ground allows it.
+- **Digging for bait.** On foot, on the strip of wet sand the waves wash at the water's edge (not on rock, a cliff foot,
+  or from the boat), where the prompt says "E dig for bait". A patch refills overnight. The market's Tackle tab says so in
+  the Sandworm text.
 
 ## 3. Diving and the spear
 
@@ -64,7 +69,7 @@ with the quay, the chandlery, the job board and the shipwright.
 - **Campfires.** On a beach from 17:00 the prompt reads "E gather driftwood for a fire". Two pieces of driftwood make a
   fire. At the fire: "E cook a fish", "E listen to a story by the fire" or "E sleep by the fire".
 - **Floating debris and frenzies.** Logs and fish frenzies show on the water as you sail. Sail up to them.
-  **Not confirmed:** whether a first-time player is told about them.
+  The first time you see a log or a frenzy, a message names it and gives a bearing (this was already in the game).
 
 ## 5. Home: Driftwood Key
 
@@ -104,8 +109,8 @@ with the quay, the chandlery, the job board and the shipwright.
 
 ## 8. Animals beyond catching
 
-- **Photography.** Buy the box camera at the Driftwood Key market (Camera tab, 300 coins). Open it from the pause menu.
-  The wheel zooms, the left mouse takes the picture, Esc puts it away. The best picture of each animal is kept in the
+- **Photography.** Buy the box camera at the Driftwood Key market (Camera tab, 300 coins). Open it from the pause menu (a Gullhaven townsperson
+  mentions it). The wheel zooms, the left mouse takes the picture, Esc puts it away. The best picture of each animal is kept in the
   journal's Photos page.
 - **Research.** Dr Quayle asks for particular pictures. Three requests are open at a time on the Photos page; a good
   enough picture pays at once.
@@ -138,6 +143,14 @@ with the quay, the chandlery, the job board and the shipwright.
 - Pause menu or title screen, "Play with friends": host or join.
 - The host's Key, boat, village, pet, care pen and aquarium are shared. The host builds; a guest can give coins and
   materials to the Key fund. Each player keeps their own purse, catch, photos and pantry.
-- The night passes only when everyone in the game has turned in. Everyone sees every pot buoy and beach fire; only the
+- The night passes only when everyone in the game has turned in. A guest can turn in with Z in the bunk of the host's
+  boat (as the host can) or in any bed, and waits for the others; Esc gets you up again. Everyone sees every pot buoy and beach fire; only the
   owner hauls a pot.
 - **Not confirmed in a live browser here:** co-op needs a hosted connection; the rules above are from the code.
+
+## 12. Tips and hints
+
+- A small tip card shows each in-game morning, one tip at a time, until you have seen them all: first the pause menu
+  entries (Travel and crew, Skills, Camera), then the tips for your mode. Nothing shows while a menu is open.
+- Each one-time toast (outpost sites, the hired skipper) is remembered in the save, under `state.g.tips`; an older save
+  simply shows them once.

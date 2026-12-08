@@ -558,12 +558,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     hud.dirty = true;
   }
   function sleepAboard() {
-    if (!Y.up.bunk || S !== Y) { if (!Y.up.bunk) say('No bunk aboard. The shipyard fits one.'); else say('This is not your boat. Sleep on your own.'); return; }
+    const gst = mode() === 'guest';   // a guest sleeps in the bunk of the boat they crew (the host's), and joins the sleep vote
+    if (!S.up.bunk || (S !== Y && !gst)) { if (!S.up.bunk) say('No bunk aboard. The shipyard fits one.'); else say('This is not your boat. Sleep on your own.'); return; }
     const h = state.hour();
     if (!(h >= 18 || h < 5)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
     if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set') { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }
-    if (mode() === 'guest') { say('Only the host can sleep the night away.'); return; }
-    if (api.sleepHook) { api.sleepHook(); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night
+    if (api.sleepHook) { api.sleepHook(); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night; a guest too (coophome.js holds the night until everyone has turned in)
+    if (gst) { say('Sleeping aboard is not available here.'); return; }
     if (market && market.sleep) market.sleep(); else { state.sleep(); say('You slept aboard until morning. Game saved.'); }
   }
   window.addEventListener('keydown', (e) => {
@@ -730,7 +731,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. <kbd>V</kbd> ${up('vane') >= 2 ? 'compass course' : 'off'}`;
     else if (up('vane') && player.mode === 'helm' && mode() !== 'guest') text += `${text ? '<br>' : ''}<kbd>V</kbd> wind vane`;
     if (up('signal')) text += `${text ? ' · ' : ''}<kbd>B</kbd> flare`;
-    if (Y.up.bunk && S === Y && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}<kbd>Z</kbd> sleep aboard`;
+    if (S.up.bunk && (S === Y || mode() === 'guest') && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}<kbd>Z</kbd> sleep aboard`;
     if (text !== sailsText) { sailsText = text; hud.sails.innerHTML = text; hud.sails.style.display = text ? 'block' : 'none'; }
     // sounder
     const son = up('sonar') > 0;

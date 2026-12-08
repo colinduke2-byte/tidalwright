@@ -143,7 +143,7 @@ for (const tier of [7, 8]) {
   await A.evaluate(() => { if (__tw.docking.moored) __tw.docking.castOff(); }); await adv(3);
   await A.evaluate(async (tier) => {
     const T = __tw, DK = await import('./docking.js');
-    T.yard.preview({ tier, owned: [0, tier] }); T.boat.restoreRig({ reef: 0, anchor: 0 }); T.state.g.time = 14 / 24 * 1200;
+    T.yard.preview({ tier, owned: [0, tier], up: { bunk: 1 } }); T.boat.restoreRig({ reef: 0, anchor: 0 }); T.state.g.time = 14 / 24 * 1200;
     const Bh = T.docking.berths().find((x) => x.id === 'home:l'), H = DK.hullFor(tier), st = T.boat.debug.st;
     const th = Math.atan2(Bh.ax, Bh.az) + 0.08, al = Bh.a1 - 6, d = H.bmax + 1.2, cx = Bh.ox + Bh.ax * al + Bh.nx * d, cz = Bh.oz + Bh.az * al + Bh.nz * d;
     T.boat.position.set(cx - Math.sin(th) * H.zm, 0, cz - Math.cos(th) * H.zm); T.boat.heading = th; T.boat.speed = 0.5; st.lee = 0; st.yawRate = 0;
@@ -163,9 +163,9 @@ for (const tier of [7, 8]) {
   const r1 = await A.evaluate(() => __tw.travel.sleep()); await adv(2);
   const aw = await A.evaluate(() => ({ w: __tw.coophome.isWaiting, day: __tw.state.g.day }));
   ok(`tier ${tier}: the host in the bunk waits for the guest`, r1.waiting && aw.w && aw.day === a.day, JSON.stringify([r1, aw]));
-  const r2 = await B.evaluate(() => __tw.travel.sleep()); await adv(1.5); await A.waitForTimeout(3600); await adv(1);
+  const r2 = await B.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ' })); return { ok: true, key: 'Z', msg: __tw.player.message || '' }; }); await adv(1.5);   // the guest presses Z in the host's bunk (it used to say only the host can sleep) await A.waitForTimeout(3600); await adv(1);
   const d2 = [await A.evaluate(() => __tw.state.g.day), await B.evaluate(() => __tw.state.g.day)];
-  ok(`tier ${tier}: both in the bunk, the night passes for both`, r2.ok && d2[0] === a.day + 1 && d2[1] === b.day + 1, JSON.stringify({ r2, d2, a: a.day, b: b.day }));
+  ok(`tier ${tier}: both in the bunk (the guest on Z), the night passes for both`, r2.ok && !/Only the host/.test(r2.msg) && d2[0] === a.day + 1 && d2[1] === b.day + 1, JSON.stringify({ r2, d2, a: a.day, b: b.day }));
   await A.waitForTimeout(1500); await adv(0.5);
 }
 await A.evaluate(() => __tw.yard.preview(null));
