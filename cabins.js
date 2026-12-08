@@ -118,6 +118,11 @@ const SPECS = {
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.78, shelf: 1.1, berth: 0.78, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
     seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
 };
+// the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
+// to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
+// small galley forward to starboard
+SPECS[tierOf('yacht')] = { sole: -0.18, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.12, shelf: 0.42, berth: 0.12, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
+  counter: 0.45, seatZ: 1.2, room: 'cabin' };
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
 // bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
@@ -555,10 +560,11 @@ export function buildInterior(tier, up = {}) {
       if (bunk) {   // the stove's flue: from the back of the stove up through the deckhead to the pipe on the roof (ship.js)
         B.tag('cabin-stove');
         const zc = (galley.stove.z0 + galley.stove.z1) / 2, yt = sole + S.counter, fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4;
-        const fa = V(-(xs + 0.42), yt + 0.1, zc), fb = V(fa.x, lerp(fa.y, yc, 0.45), zc), fc = V(fx, lerp(fa.y, yc, 0.8), fz), fd = V(fx, yc + 0.02, fz);
+        const yT = fz > h.z1 ? yd(fz) : yc;   // (a flue that goes up through the flush deck forward of the house, the racing yacht's: under the deck, not the roof)
+        const fa = V(-(xs + 0.42), yt + 0.1, zc), fb = V(fa.x, lerp(fa.y, yT, 0.45), zc), fc = V(fx, lerp(fa.y, yT, 0.8), fz), fd = V(fx, yT + 0.02, fz);
         B.box(0.1, 0.1, 0.1, COL.iron, fa.x, yt + 0.06, zc, 0, 0, 0, METAL);   // the flue's collar on the stove's back
         B.rod(fa, fb, 0.035, 0.035, COL.iron, 8, true); B.rod(fb, fc, 0.035, 0.035, COL.iron, 8, true); B.rod(fc, fd, 0.035, 0.035, COL.iron, 8, true);
-        B.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 12), COL.brass, B.at(fx, yc - 0.01, fz), METAL);   // the deck iron
+        B.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 12), COL.brass, B.at(fx, yT - 0.01, fz), METAL);   // the deck iron
       }
     }
   } else {

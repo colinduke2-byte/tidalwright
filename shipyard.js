@@ -27,6 +27,7 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
+import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
 import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
@@ -86,6 +87,8 @@ export const TIERS = [
     stats: { speed: 13.2, turn: 10.1, accel: 6.2, heel: 3 } },
   // The expedition ketch: long voyages and research (ketch.js has her numbers, her lab and her stores). Measured by polars.mjs --tier=<tierOf('ketch')>.
   { ...KETCH.yard },
+  // The racing yacht (yacht.js): fastest to windward and in light air, points highest, tender and quick on the helm, a small hold.
+  { ...YACHT_TIER },
 ];
 TIERS.push(JUNK_TIER);
 /** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
@@ -148,6 +151,7 @@ export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabi
 export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4], [2, 2, 3, 2, 3], [3, 2, 5, 3, 2]];
 SLOTS[tierOf('ketch')] = KETCH.slots;   // the expedition ketch
 SLOTS[tierOf('junk')] = JUNK_SLOTS;
+SLOTS[tierOf('yacht')] = [3, 3, 2, 1, 1];   // the racing yacht
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
@@ -173,9 +177,9 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3][i] ?? (G.ketch ? KETCH.mastH : T.mastH);          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3][i] ?? (G.ketch ? KETCH.mastH : G.yacht ? 17.45 : T.mastH);          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5][i] ?? (G.ketch ? KETCH.draught : T.draught);   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
+  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5][i] ?? (G.ketch ? KETCH.draught : G.yacht ? 2.65 : T.draught);   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
   if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });

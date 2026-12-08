@@ -70,6 +70,9 @@ export const ROW_TIERS = [
   // of the house, aft of her shrouds; she is light to pull and slow to turn
   { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 2.57],            period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.75, acc: 0.62, turn: 0.5 },
   KETCH.row,   // the expedition ketch (ketch.js): three pairs of sweeps
+  // the racing yacht (yacht.js): two pairs of sweeps over her low rail, abreast of the helm and of her skylight, aft of her shrouds
+  // (tests/row/clear.mjs); a light, easy hull to pull, quick to answer
+  { name: 'sweeps', pairs: 2, Lo: 5.2, inb: 1.0,  blade: 1.5,  z: [-1.43, 1.9],             period: 3.3, reach: 0.65, eff: 4.5, thrust: 1.15, c1: 0.16, c2: 0.12, inertia: 0.95, yaw: 0.2,  yawDamp: 0.5,  hull: 1.45, acc: 0.95, turn: 0.98 },
 ];
 onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's three pairs of sweeps (junk.js)
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */

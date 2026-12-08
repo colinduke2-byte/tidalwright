@@ -17,6 +17,7 @@ const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4
 const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
 const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
 const BUDGET = { tris: 1.7e6, calls: 400 };
+const YACHT = await (async () => { const { register } = await import('node:module'); register('../ship/hooks.mjs', import.meta.url); return (await import('../../shipyard.js')).tierOf('yacht'); })();
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
 let h = null, hq = null;
 async function pageFor(vq) {   // the page for a view's parameters (reused while they stay the same)
@@ -72,6 +73,7 @@ const VIEWS = [
   // fleet wave 2: the expedition ketch (ketch.js), fully upgraded with every deck option, off the home dock and in the harbour
   ['ketch-helm-full', 'helm', { spawn: true, q: 'yard=ketchfull&deck=full' }],
   ['ketch-harbour-helm-full', 'helm', { town: 'quayEnd', off: 70, q: 'yard=ketchfull&deck=full' }],
+  ['yacht-helm-full', 'helm', { spawn: true, q: `yard=${YACHT}full&deck=full` }],   // the racing yacht (yacht.js), her tier from shipyard.js tierOf
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {

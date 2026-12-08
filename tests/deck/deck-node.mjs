@@ -51,8 +51,8 @@ ok('the shipyard panel is registered', Y.lookPanels.length === 1);
 const full = { deck: 1, rail: 1, fittings: 1, hatch: 1, awning: 1, covers: 1, lantern: 3, string: 1, glow: 1 };
 const colSum = (m) => { let s = 0; const a = m.geometry.attributes.color.array; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
 const finite = (m) => { const a = m.geometry.attributes.position.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
-for (const tier of [0, 1, 2, 3, 4, 5, 6]) {
-  rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 4, 5, 6] });
+for (const tier of [0, 1, 2, 3, 4, 5, 6, Y.tierOf('yacht')]) {   // (the racing yacht: by her id, not her number)
+  rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 4, 5, 6, tier] });
   if (tier) refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
   state.g.deck = DL.cleanDeck({}); yard.update(0, 0);
   const plain = colSum(model.hull) + colSum(model.detail);
@@ -93,7 +93,7 @@ ok('the deck lamps give the slot back to the shipyard\'s lanterns when they hold
 SHARED.lampHold[5] = false; P.w = 0; SHARED.lampCol.value[5].set(0, 0, 0);
 // below deck: the furniture is built into the cabin (cabins.js CABIN_HOOKS), and a change rebuilds it
 const CAB = await import('../../cabins.js');
-for (const tier of [0, 1, 2, 3, 6, 7, 8, Y.tierOf('junk')]) {
+for (const tier of [0, 1, 2, 3, 6, 7, 8, Y.tierOf('junk'), Y.tierOf('yacht'), Y.tierOf('ketch')]) {
   rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6, tier] }); refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
   looks.giveAll({}); yard.update(0, 0);
   const k0 = CAB.CABIN_HOOKS.key.map((f) => f(rec)).join(''), plain = CAB.buildInterior(tier, { bunk: 1 });
@@ -107,7 +107,7 @@ for (const tier of [0, 1, 2, 3, 6, 7, 8, Y.tierOf('junk')]) {
 }
 // the pearl lugger's cabin under her deckhouse and the catamaran's saloon in her bridge-deck house: you sit on the
 // starboard settee, the galley is forward of it, the berth with the bunk part, and E sleeps there at night
-for (const tier of [7, 8]) {
+for (const tier of [7, 8, Y.tierOf('yacht')]) {   // (and the racing yacht's little cabin under her doghouse)
   const { plan } = CAB.buildInterior(tier, { bunk: 1 }), ids = plan.spots.map((x) => x.id), st = plan.spots.find((x) => x.id === 'stove');
   ok(`tier ${tier}: a ${plan.room} to sit in, with a berth, the hatch and a galley forward of the seat`, CAB.hasCabinFor(tier) && plan.sit && plan.bunk && ['up', 'bunk', 'stove', 'sink'].every((k) => ids.includes(k))
     && plan.seat && st.z > plan.seat.z && plan.seat.z > plan.za && plan.sole < plan.yc - 0.85, { room: plan.room, ids: ids.join(','), seat: plan.seat, stove: st && st.z });
