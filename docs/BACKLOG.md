@@ -63,10 +63,9 @@ Unfinished work saved on GitHub, to review and merge:
   (the snapshot left a debug colour in the water shader), drafts batch 8 (the remark rewrite corrupted 51 remarks;
   redo it from fieldguide.md batches 1-7), water2's foam.mjs (water4's foamwind covers it).
 - Horizon: the far-land haze fix leaves the noon step at 5.42 against a 5.5 limit. Little margin left for sky work.
-- Clipping (clip-node and small-clip-node now pass on every tier). Still open: full clip run, three-master ensign
-  streams forward along the gaff on a dead run with the sheet hard in (needs a wind-aware hoist); clip --lv=2 tier 0
-  captain x livewell; on the dinghy the helmsman's outboard foot goes through the hull past a 0.2 rad lean, because
-  his lean pivots at the group origin (ocean.js).
+- Clipping (clip-node and small-clip-node now pass on every tier). Still open: full clip run; clip --lv=2 tier 0
+  captain x livewell. Fixed on wip/clip2: the three-master's ensign rides above the gaff peak when the wind would stream
+  it back at the gaff (ship.js drawGaffBooms), and the small boats' helmsman leans about his outboard foot (ocean.js, model.capFoot).
 - Performance: home-helm with the fully upgraded boat is 1,477k triangles, only 23k under budget (seagrass seen
   through the water 237k, reef fish swarm 109k). Next savings: a far version of the limestone rocks (about 25k at
   Gullhaven) and the home seagrass. Far island bushes and grass switch detail at 170 m (lod.js lodSplit).
