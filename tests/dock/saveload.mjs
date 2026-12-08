@@ -46,7 +46,8 @@ const A = await h.ev(async (KEY) => {
     T.state.load(); T.menu.onContinue(); T.advance(k === 'gone' ? 45 : 3); o[k] = window.__snap(); o[k].kn = T.boat.speed;
   }
   // a new game
-  await window.__moorAt('home:l'); o.again = T.docking.moored; T.state.newGame(); T.menu.onNewGame(); T.advance(2); o.fresh = window.__snap();
+  await window.__moorAt('home:l'); o.again = T.docking.moored; T.state.newGame(); T.menu.onNewGame(); document.querySelector('.twk [data-act="done"]')?.click(); T.advance(2);   // the sailor maker (char-ui.js) pauses play until Set sail
+  o.fresh = window.__snap();
   return o;
 }, KEY);
 ok('a game starts with state.g.dock = null', A.before === null);
