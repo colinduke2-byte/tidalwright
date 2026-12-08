@@ -63,6 +63,9 @@ if (info) {
   // sails up into a canal: the branches snag
   const snag = await h.ev(() => {
     const tw = window.__tw, B = tw.boat, F = tw.mangroves.forests.find((f) => f.canals.length), Cn = F.canals[2], P = Cn.pts;
+    // the canal rows above take about 15 game hours, so the hour (and with it the tide and the wind) at this point depended on how long they took:
+    // pin the clock to 10:00 (where the test starts, tide read from it too) and the weather to calm, so the check is repeatable
+    tw.state.g.time = 10 * 50; tw.weather.force('calm', { instant: true }); tw.advance(1);
     if (tw.rowing.out) tw.rowing.toggle(0);
     const i = 4; B.position.set(P[i][0], 0, P[i][1]); B.heading = Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
     tw.advance(2); B.speed = 2.6; const v0 = B.speed; tw.advance(2);
