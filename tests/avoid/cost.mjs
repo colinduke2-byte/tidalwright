@@ -2,13 +2,14 @@
 // of 1/60 s in the real game scene. Two cases: at the helm at the home start, and diving over the home reef.
 //   node --import ./tests/zone/on-index.mjs tests/avoid/cost.mjs [frames=700]
 // The machine is shared, so the numbers are an upper bound; tests/avoid/bench.mjs gives the CPU-time cost in node.
+// On a build without avoid.js (main before it) the avoid column reads 0 and the whole step is the comparison.
 import { open } from './lib.mjs';
 const N = Math.max(600, +(process.argv[2] || 700));
 const h = await open('play=1&hour=10&mute=1'); await h.seed(5);
 const sample = (setup) => h.page.evaluate(([N, setup]) => {
   const T = __tw; new Function('return ' + setup)()(T); T.advance(8);
   const xs = [], st = []; let max = null;
-  for (let i = 0; i < N; i++) { const t0 = performance.now(); T.advance(1 / 60); st.push(performance.now() - t0); xs.push(T.avoid.stats.ms); if (!max || T.avoid.stats.ms > max.ms) max = { ...T.avoid.stats }; }
+  for (let i = 0; i < N; i++) { const t0 = performance.now(); T.advance(1 / 60); st.push(performance.now() - t0); const a = T.avoid ? T.avoid.stats : { ms: 0 }; xs.push(a.ms); if (!max || a.ms > max.ms) max = { ...a }; }
   const q = (a, p) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
   return { frames: N, median: q(xs, 0.5), p95: q(xs, 0.95), p99: q(xs, 0.99), max: Math.max(...xs), stepMedian: q(st, 0.5), share: q(xs, 0.5) / q(st, 0.5), worstFrame: max };
 }, [N, setup]);
