@@ -379,7 +379,7 @@ export default [
     id: 'cuttlefish', name: 'Common cuttlefish', latin: 'Sepia officinalis',
     zones: ['kelp', 'flats'], depth: [3, 100], time: 'any', rarity: 'common',
     size: [0.2, 0.4], weightK: 12, price: { base: 6, perKg: 14 },
-    catch: { spear: true, rod: false, hand: false, trap: true, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: true, lures: ['jig'] },
     school: null, behaviour: 'hover',
     facts: [
       'A cuttlefish changes colour and pattern in a flash, rippling dark bands across its body to stun prey.',

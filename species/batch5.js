@@ -608,6 +608,7 @@ export default [
     like: 'amberjack',
     zones: ['wreck', 'open'], depth: [8, 60], time: 'any', rarity: 'uncommon',
     size: [0.6, 1.1], weightK: 14, price: { base: 14, perKg: 2 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 0.6, spoon: 0.9, popper: 0.7, jig: 1.4, plug: 0.6 } },
     school: { size: [4, 6] }, behaviour: 'school',
     facts: [
       'Almaco jacks run in small groups around wrecks and offshore reefs and are strong fighters on the line.',
