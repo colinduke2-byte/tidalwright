@@ -40,8 +40,8 @@ export const DECK_LOOKS = {
   bedding:  { name: 'Bedding', price: 150, below: true, hint: 'Cushion covers and the quilt on the bunk.', opts: [
     ['Blue cushions', null, '#2f5470'], ['Wool blankets', '#9b3a2e', '#9b3a2e'], ['Sailcloth covers', '#d9ccb0', '#d9ccb0'], ['Green check', '#3f6b50', '#3f6b50']] },
   rug:      { name: 'Rug', price: 120, below: true, hint: 'On the cabin sole.', opts: [['Bare sole', 0], ['Rag rug', 1, '#b4553f'], ['Coir mat', 2, '#b08850']] },
-  pictures: { name: 'Pictures', price: 200, below: true, hint: 'Two framed pictures on the after bulkhead.', opts: [['None', 0], ['Your best wildlife photos', 1], ['Sea prints', 2]] },
-  cablamp:  { name: 'Bulkhead lamp', price: 180, below: true, hint: 'A brass oil lamp in gimbals on the after bulkhead. Lit at night.', opts: [['None', 0], ['Gimballed oil lamp', 1, '#d6a94c']] },
+  pictures: { name: 'Pictures', price: 200, below: true, hint: 'Two framed pictures, aft in the cabin, facing forward.', opts: [['None', 0], ['Your best wildlife photos', 1], ['Sea prints', 2]] },
+  cablamp:  { name: 'Bulkhead lamp', price: 180, below: true, hint: 'A brass oil lamp in gimbals beside the pictures. Lit at night.', opts: [['None', 0], ['Gimballed oil lamp', 1, '#d6a94c']] },
 };
 export const DECK_KEYS = Object.keys(DECK_LOOKS);
 // Looks are paid per boat: price times her factor (docs/PROGRESSION.md, item 4). A boat not named goes by her length.
@@ -134,6 +134,9 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       gl_FragColor = vec4(vec3(1.0, 0.62, 0.26) * a * uK, 1.0); }` });
   let stowedFor = 0, awningKey = '', shownKey = '', shownLook = {}, shownTier = -1, hostStr = null, hostLook = {}, lampMine = false;
   const lampPos = new THREE.Vector3();
+  // ?deck=full draws every option on whatever boat is drawn, the awning rigged under sail too (tests, the frame budget: the worst case)
+  const FULL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deck') === 'full'
+    ? { deck: 1, rail: 3, fittings: 1, hatch: 3, awning: 1, covers: 1, lantern: 3, string: 1, glow: 1, bedding: 1, rug: 1, pictures: 1, cablamp: 1 } : null;
 
   function clearGroup() {
     for (const m of [solid, glass, awning, glow]) if (m) { group.remove(m); m.geometry.dispose(); }
@@ -315,6 +318,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       look = hostLook;
     } else { hostStr = null; look = boatRec(tier).look; }   // (a preview of another of my boats shows hers)
     if (m === 'host' && w) w.deck = encodeDeck(fittedLook(boatRec(myTier()).look, myTier()));
+    if (FULL) look = FULL;
     const L = fittedLook(look, tier), key = `${tier}|${encodeDeck(L)}|${geomKey()}`;
     if (key !== shownKey) {
       shownKey = key; shownLook = L; shownTier = tier;
@@ -325,7 +329,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
     }
     // the awning: rigged while the sails are down (the boom is then amidships)
     if (shownLook.awning) {
-      const stowed = st.hoist < 0.03;
+      const stowed = st.hoist < 0.03 || !!FULL;
       stowedFor = stowed ? stowedFor + dt : 0;   // rigged once the spars have come to rest on the boom
       if (stowedFor > 2.5 && awningKey !== shownKey) { awningKey = shownKey; buildAwningNow(shownLook, RIG[shownTier]); }
       if (awning) awning.visible = stowed;
@@ -470,7 +474,7 @@ function buildString(S, Gl, G, metalHex, glowPts, obs, onRope = false) {
     S.geo(new THREE.ConeGeometry(0.04, 0.04, 6), dark, S.at(x, y - 0.075, z));
     Gl.geo(new THREE.CylinderGeometry(0.03, 0.026, 0.075, 6), '#ffffff', Gl.at(x, y - 0.13, z));
     S.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.014, 6), metalHex, S.at(x, y - 0.175, z));
-    glowPts.push([x, y - 0.13, z, 0.34]);
+    glowPts.push([x, y - 0.13, z, 0.22]);
   };
   for (const sx of [1, -1]) {
     const zs = onRope && !lifel ? railSpots(G, 1.1, obs, sx, 0.2) : railSpots(G, lifel ? 1.0 : 1.3, obs, sx, 0.25);
@@ -597,7 +601,7 @@ function buildAwning(A, G, model, cols, obs) {
 // ───────── the cabin's furniture (each piece in its fixed place, from the cabin's own measures) ─────────
 const RAG = ['#b4553f', '#3f6e9e', '#e2c27a', '#5f8a5a', '#efe6d2', '#8a4f6b'];
 function buildFurniture(c, L, photos) {
-  const { S, group, body, lamps, LAMPS, xh, yc, za, zf, sole, walkX, codes, COL } = c;
+  const { S, group, body, lamps, LAMPS, xh, yd, yc, za, zf, sole, walkX, codes, COL } = c;
   const B = c.makeBatch(), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   // bedding: the cushions' and the quilt's colours
   if (L.bedding) {
@@ -616,9 +620,11 @@ function buildFurniture(c, L, photos) {
     if (L.rug === 2) B.box(w, 0.012, z1 - z0, '#b08850', 0, y, (z0 + z1) / 2, 0, 0, 0, codes.RUG);
     else { const n = Math.max(4, Math.round((z1 - z0) / 0.09)); for (let i = 0; i < n; i++) B.box(w, 0.012, (z1 - z0) / n, RAG[i % RAG.length], 0, y, z0 + (i + 0.5) * (z1 - z0) / n, 0, 0, 0, codes.CLOTH); }
   }
-  // on the after bulkhead, to port of the ladder: the pictures and the lamp
-  const zb = za + 0.012, xIn = 0.3, yMid = Math.min(sole + 1.3, yc - 0.3);
-  const xOut = Math.max(xIn + 0.3, xh(za + 0.05, yMid) - 0.1);
+  // the pictures and the lamp face forward, aft to port: in a standing cabin on the forward face of the hanging locker by the
+  // ladder (cabins.js: x from the settee's front out to the hull, z = za + 0.5), in the sloop's cuddy on the after bulkhead
+  const zb = S.sit ? za + 0.012 : za + 0.5 + 0.004, xIn = S.sit ? 0.3 : S.xs + 0.06;
+  const yMid = S.sit ? Math.min(sole + 1.3, yc - 0.3) : Math.min(S.seat + 0.78, yd(za + 0.5) - 0.2);
+  const xOut = Math.max(xIn + 0.3, xh(zb, yMid + 0.15) - 0.1);
   if (L.cablamp) {
     B.tag('cabin-lamp2');
     const x = Math.min(xOut, xIn + 0.62), y = yMid + 0.02;
