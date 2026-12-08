@@ -3,7 +3,7 @@
 import { open } from '../zone/harness.mjs';
 const fails = [];
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
-const h = await open('index.html', 'mute=1');
+const h = await open('index.html', 'play=1&mute=1');   // play=1 skips the title menu: the graphics panel hides behind any open menu (settings.js)
 h.page.setDefaultTimeout(240000);
 const q = (fn, a) => h.page.evaluate(fn, a);
 await q(() => { window.__tw.freeze = true; window.__tw.noRender = true; window.__tw.settings?.setOpen?.(true); window.__tw.advance(0.3); });
