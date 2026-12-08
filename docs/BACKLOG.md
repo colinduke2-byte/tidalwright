@@ -63,6 +63,11 @@ Unfinished work saved on GitHub, to review and merge:
   (the snapshot left a debug colour in the water shader), drafts batch 8 (the remark rewrite corrupted 51 remarks;
   redo it from fieldguide.md batches 1-7), water2's foam.mjs (water4's foamwind covers it).
 - Horizon: the far-land haze fix leaves the noon step at 5.42 against a 5.5 limit. Little margin left for sky work.
+- Swimming (swim3 done): small reef fish still dart sideways in shallow water at the beach scene. Drawn sideways
+  share against the script: sergeant major 18%, green chromis 14%, blue tang 12%, reef squid 32-39%. One fish's
+  avoid offset jumps about 0.9 m/s in a frame; the source was not found (logging in run() and safe() never fired).
+  Dolphins: single 1000-1250 m/s^2 pops remain when safe() scales one back off a podmate. safe.mjs "pod riding in
+  her bow" is near its margin.
 - shore.js and cliff-kit.js import each other (used only at call time). Untangle if load order ever bites.
 - Economy: the world pots (wip/world) pay too much at hour 1. Suggested potPerDay 0.8, potDaysCap 2, potPrice 60.
   Hour 50 income (3,808/h) sits at the floor of its target and rests on the module guesses in tests/econ/sim.mjs;
