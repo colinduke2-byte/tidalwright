@@ -452,6 +452,7 @@ function createSwarms(scene, A, rng) {
   scene.add(mesh);
   const P = new Float32Array(n * 3), V = new Float32Array(n * 3), O = new Float32Array(n * 3), Y = new Float32Array(n), S = new Float32Array(n), PH = new Float32Array(n);
   const phys = new Uint8Array(H), shown = new Uint8Array(H), alarm = new Float32Array(H), spin = new Float32Array(H);
+  const VS = new Float32Array(n * 2), WY = new Float32Array(n);   // smoothed drift velocity and turn rate (no per-frame allocation)
   const pal = [[C('#7ee8dc'), C('#62d6ee'), C('#9af0d4')], [C('#ff8a5c'), C('#ff6fa8'), C('#ffa86a'), C('#b183ff')], [C('#7ee8dc'), C('#ff8a5c'), C('#ffd166'), C('#62d6ee')]];
   for (let h = 0; h < H; h++) {
     const hd = heads[h], p = pal[(rng() * 3) | 0], base = p === pal[1] ? 0.27 : 0.24;
@@ -509,10 +510,14 @@ function createSwarms(scene, A, rng) {
             const hs = V[k] * V[k] + V[k + 2] * V[k + 2];
             yawT = hs > 0.09 ? Math.atan2(V[k], V[k + 2]) : F.curYaw + Math.sin(PH[i] * 7.3) * 0.5;
           } else {
+            // carried round the head by its slow spin: a fish moving faster than a drift faces the way it goes (it used to
+            // face the current while it slid sideways at up to 0.7 m/s); hanging still, it faces into the current
+            if (dt > 1e-5) { const vx = (homeX - P[k]) / dt, vz = (homeZ - P[k + 2]) / dt; if (vx * vx + vz * vz < 4) { const e = lerpK(1.5, dt); VS[i * 2] += (vx - VS[i * 2]) * e; VS[i * 2 + 1] += (vz - VS[i * 2 + 1]) * e; } }   // (smoothed: the sway turns it no more than the spin)
             P[k] = homeX; P[k + 1] = homeY; P[k + 2] = homeZ;
             yawT = F.curYaw + Math.sin(PH[i] * 7.3 + F.t * 0.3) * 0.5;
+            const ms = Math.hypot(VS[i * 2], VS[i * 2 + 1]), wv = clamp((ms - 0.08) / 0.12, 0, 1); if (wv > 0) yawT += wrapA(Math.atan2(VS[i * 2], VS[i * 2 + 1]) - yawT) * wv;
           }
-          Y[i] = turnTo(Y[i], yawT, dt * 5);
+          { const wm = usePhys ? 5 : 1.5, ac = (usePhys ? 40 : 6) * dt, want = clamp(wrapA(yawT - Y[i]) * 4, -wm, wm); WY[i] += clamp(want - WY[i], -ac, ac); Y[i] += WY[i] * dt; }   // eased turn rate
           const pitch = usePhys ? clamp(V[k + 1] * 0.5, -0.6, 0.6) : 0;
           writeTRS(arr, i * 16, P[k], Math.min(P[k + 1], -0.25), P[k + 2], Y[i], -pitch, 0, S[i] * sc);
         }
