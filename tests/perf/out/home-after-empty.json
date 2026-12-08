@@ -1,0 +1,74 @@
+[
+ {
+  "name": "home-helm",
+  "calls": 328,
+  "tris": 1395377,
+  "mainCalls": 258,
+  "mainTris": 1216696,
+  "shadowCalls": 50,
+  "shadowTris": 157769,
+  "reflCalls": 18,
+  "reflTris": 15448,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "helm",
+  "pos": [
+   14,
+   0.5,
+   -88
+  ],
+  "top": [
+   "main world/scn-seagrass/scn-seagrass: 5c 227k (2421 inst)",
+   "main world/terrain/tile: 39c 192k",
+   "main tw-water/tw-water-part: 24c 132k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "shadow world: 2c 37k",
+   "main world: 2c 37k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-rocks/scn-rocks: 3c 31k (382 inst)",
+   "main world/scn-kelp/scn-kelp: 6c 25k (244 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
+  ],
+  "stepMs": 26.579999999981375
+ },
+ {
+  "name": "home-dock-walk",
+  "calls": 285,
+  "tris": 1378009,
+  "mainCalls": 224,
+  "mainTris": 1196978,
+  "shadowCalls": 49,
+  "shadowTris": 156829,
+  "reflCalls": 10,
+  "reflTris": 18738,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "walk",
+  "pos": [
+   1,
+   1.2,
+   -32
+  ],
+  "top": [
+   "main world/scn-seagrass/scn-seagrass: 3c 198k (1620 inst)",
+   "main world/terrain/tile: 31c 142k",
+   "main tw-water/tw-water-part: 21c 121k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main reeflife/reeflife-clownfish: 1c 67k (90 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "shadow world: 1c 35k",
+   "main world: 1c 35k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-rocks/scn-rocks: 3c 32k (398 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/scn-kelp/scn-kelp: 3c 23k (155 inst)"
+  ],
+  "stepMs": 17.420000000018625
+ }
+]

@@ -146,7 +146,8 @@ import { updateTidePools } from './tide-pools.js';                  // wet sand 
 import { createRowing } from './rowing.js';                             // U
 import { createMangroves } from './mangroves.js';                       // U
 import { createDamage } from './damage.js';                            // light damage and repair kits (damage-rules.js has the rules)
-import { createTown } from './town.js';                                 // V: Gullhaven town
+import { createTown } from './town.js';
+import { createHome } from './home.js';                                 // home: Driftwood Key buildings                                 // V: Gullhaven town
 import { createMissions } from './missions.js';                         // V: job boards
 import { createStarVoyage } from './starvoyage.js';                    // night voyage job: sail by the stars, no compass
 import { createEvents } from './events.js';                             // W: fishing spots, fishing and sky events
@@ -195,7 +196,7 @@ installRuinsGround(terrainNS);   // M: the Star Ring's drowned hill
 withLandmarks();                 // J: the banks under the sea landmarks
 withSeafloor();                  // L: walls, the canyon, the dune field, the lava bench
 const world = createWorld(scene, { kinds: withDiscoveries(isleKinds), shore: shoreKit });
-let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null;
+let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null;
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
@@ -208,6 +209,7 @@ const boatWorld = Object.assign(Object.create(world), {
     const ig = isle && isle.boatGround(x, z); if (ig != null) return ig;
     const mg = mangroves && mangroves.boatGround(x, z); if (mg != null) return mg;
     const tg = town && town.boatGround(x, z); if (tg != null) return tg;
+    const hb = home && home.boatGround(x, z); if (hb != null) return hb;   // home: the Key's jetty and boat shed
     return world.groundAt(x, z);
   },
 });
@@ -223,7 +225,7 @@ const state = createGameState();
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 // any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
-const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen);
+const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen);
 const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
 let myPalette = 'islander';
@@ -249,7 +251,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -327,6 +329,7 @@ town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW
 const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
 damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
 town.install();
+home = createHome({ scene, world, state, player, camera, net, sharedW, market, clock: { get t() { return clock.t; } } });   // home: claim Driftwood Key and build on it
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
 // Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
@@ -597,6 +600,7 @@ function step(dt) {
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   town.update(dt, t);
   outposts.update(dt, t, focus); travel.update(dt, t);   // Phase 6 travel
+  home.update(dt, t, focus);
   missions.update(dt);
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
@@ -707,7 +711,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster,
+  town, home, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
