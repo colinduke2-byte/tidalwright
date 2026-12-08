@@ -413,7 +413,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   function psiRange(b) {
     const r = b.rec, i = b.i, o = i * 16, ry = Math.atan2(r.raw[o + 8], r.raw[o + 10]);
     if (r.pf[i] !== frameN - 1) { psiLo = -9; psiHi = 9; r.ry[i] = ry; return; }   // (not drawn by us last frame: its psi is 0 or it was just placed)
-    const dRaw = wrapA(ry - r.ry[i]), p = psiRate(b.cls) * lastDt, tot = Math.max(Math.abs(dRaw), p);
+    const dRaw = wrapA(ry - r.ry[i]), p = psiRate(rigid(b) ? b.lead.cls : b.cls) * lastDt, tot = Math.max(Math.abs(dRaw), p);   // (a calf turns with its mother: at a whale's rate, not at its own size class's)
     psiLo = r.pe[i] + Math.max(-p, -tot - dRaw); psiHi = r.pe[i] + Math.min(p, tot - dRaw); r.ry[i] = ry;
     psiPe = r.pe[i]; psiL0 = psiLo; psiH0 = psiHi;
   }

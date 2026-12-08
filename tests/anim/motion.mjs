@@ -1,5 +1,5 @@
 // Natural animal movement of the big swimmers (whales, dolphins, sharks, mantas and rays, turtles): the drawn motion.
-//   node --import ./tests/zone/on-index.mjs tests/anim/motion.mjs [--node] [--only=whale,dolphin,shark,manta,turtle]
+//   node --import ./tests/zone/on-index.mjs tests/anim/motion.mjs [--node] [--only=whale,dolphin,shark,manta,turtle] [--seed=N]
 // Node part (always): the spine (swimbend.js spineAt, the JS mirror of the shader) and the pose filter (swimpose.js):
 //   - the bend's curvature is continuous along the spine (no hinge where the wave starts);
 //   - with a turn bend the body curves toward the turn (head and tail toward the inside), with an arch nose and tail rise;
@@ -17,6 +17,10 @@ const { speciesById } = await import('../../sealife.js');
 const { spineAt, bendParams } = await import('../../swimbend.js');
 const { PoseFilter, POSE, poseGroup, poseOfMatrix } = await import('../../swimpose.js');
 const args = process.argv.slice(2), NODE_ONLY = args.includes('--node');
+// --seed=N: the page's Math.random is replaced by a seeded generator once the game has loaded (the encounters draw their
+// own seed from it when they start), so a run can be repeated exactly; different seeds give different whale and dolphin
+// scripts. Default 1. (Modules that kept their own reference to Math.random at load, such as the birds, stay unseeded.)
+const SEED = +((args.find((a) => a.startsWith('--seed=')) || '').slice(7)) || 1;
 const ONLY = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
@@ -112,6 +116,7 @@ if (!NODE_ONLY) {
   const { open } = await import('../dive/harness.mjs');
   const h = await open('index.html', 'play=1&hour=11&mute=1', { width: 320, height: 200 });
   await h.ev(() => { __tw.freeze = true; __tw.noRender = true; __tw.sharks.debug.G.censusT = 1e9; });
+  await h.ev((seed) => { let a = seed >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }, SEED);
   const deepSpot = (x, z, lo, hi) => h.ev(([x, z, lo, hi]) => { for (let d = 0; d <= 600; d += 20) for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, g = __tw.world.groundAt(px, pz); if (g < lo && g > hi) return { x: px, z: pz }; } return null; }, [x, z, lo, hi]);
   // every step: per instance of the meshes matching re, the matrix, aSwim (phase, amp), aBend and aArch
   const SAMPLE = `(re) => { const out = []; __tw.scene.traverse((o) => { if (!o.isInstancedMesh || !re.test(o.name) || !o.visible) return; const a = o.geometry.attributes, sw = a.aSwim?.array, po = a.aPose?.array;
