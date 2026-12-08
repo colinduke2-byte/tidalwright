@@ -9,7 +9,7 @@ Source: ChatGPT, checked by the lead on 8 December 2026. Content only; nothing h
   binding: build the prompts from the Controls table, never from this draft's letters.
 - The coin path balances: 25 purse + 20 mullet + 20 research - 35 rod holder - 30 sheet block = 0, so the skip option
   gives the same end state (both parts owned, 0 coins).
-- "Small bream" is not in the species list; use a common shallow fish the game has (a white grunt or a lane snapper).
+- "Small bream" is not in the species list; use a common shallow fish the game has (a French grunt or a yellowtail snapper; the white grunt and lane snapper are not in the game yet).
 - Dr Quayle's pronoun is not fixed anywhere in the game text yet; GPT used "she". Decide once and record it in
   docs/WRITING.md before any of this ships.
 - Every beat waits for the player and counts an action done early (rule 8). The struggle hints are one line from the

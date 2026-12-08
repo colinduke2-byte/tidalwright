@@ -16,7 +16,7 @@ visible and describe what you find without saying what it means.
 | 6 | A varied fleet | Sail between two islands in each of four different fleet types. | Sailing and boats | Rare | No | Four different hulls at a landing. |
 | 7 | Reef before rain | Reef before the first gust of a squall and keep sailing until the squall passes. | Sailing and boats | Uncommon | Yes | A shortened sail under a rain cloud. |
 | 8 | Time on paper | Win a Gullhaven regatta race on corrected time after another boat crosses the finish first. | Sailing and boats | Rare | No | Two boats crossing beneath a finish flag. |
-| 9 | First fish aboard | Land your first fish on rod and line. | Fishing | Common | No | A white grunt beside a landing net. |
+| 9 | First fish aboard | Land your first fish on rod and line. | Fishing | Common | No | A French grunt beside a landing net. |
 | 10 | Back to water | Unhook a fish while it remains submerged and watch it swim away. | Fishing | Common | No | A fish swimming away from an open hand. |
 | 11 | Clear of roots | Cast a net over bare sand beside the mangrove channels and retrieve it without a snag. | Fishing | Uncommon | No | A cast net opening over pale sand. |
 | 12 | Every pot home | Retrieve all three pots from a single three-pot set and release every undersized animal caught in them. | Fishing | Uncommon | No | Three wet pots stacked by the rail. |
@@ -80,8 +80,8 @@ visible and describe what you find without saying what it means.
 
 ## Review notes (8 December 2026)
 
-- **No bream.** The icon for #9 said a bream; there is none in the species list. Changed to a white grunt, matching
-  the first-hour draft.
+- **No bream.** The icon for #9 said a bream; there is none in the species list. Changed to a French grunt, which the game has
+  (the white grunt is not in the species list yet).
 - **Things that exist today:** Gullhaven, Driftwood Key, the Tide Stair, the 64-bird life list, humpbacks (watched,
   never caught), the cast net, lift bags, the care pen, the smokehouse and the aquarium.
 - **Things that depend on later phases:** the regatta and corrected time (#8, Phase 8 draft), the eight scored
