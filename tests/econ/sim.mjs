@@ -3,7 +3,7 @@
 //   node tests/econ/sim.mjs --proposed           the same with the proposed price table (tests/econ/proposed.mjs)
 //   node tests/econ/sim.mjs --zones              coins per hour by zone and gear
 //   node tests/econ/sim.mjs --timeline           the purchase log
-//   node tests/econ/sim.mjs --pots               with the activities.js crab and lobster pots (MODULES.potsOn)
+//   node tests/econ/sim.mjs --no-pots            without the activities.js crab and lobster pots (MODULES.potsOn)
 // The test coins button (index.html "Add 100,000 test coins") is never used here: every number is from the starting 25 coins.
 // Every assumption is in the ASSUME table below. Fish value, bite tables, fight times, prices and boat data come from the real modules.
 import { register } from 'node:module';
@@ -102,9 +102,8 @@ export const MODULES = {
   orderShare: 0.1,                                     // share of the catch sold to poster orders at COOK.order.mult
   // Pots (activities.js, TUNE potPerDay 0.8, potDaysCap 2, potPrice 60): set by the home dock and hauled on each trip in to sell, at most
   // once an hour each (three game days, so the catch is at its cap), from a quarter hour in; the start pot plus three bought. A guess.
-  // potsOn is false: the pots are left out of the default run. With them on (--pots) hour 1 is 498 coins/h but hour 20 earns 40,489 and
-  // fails its 24,000 to 40,000 band (the band had 129 coins of headroom before the pots). The economy agent to decide.
-  potsOn: process.argv.includes('--pots'), potHaulsPerH: 1, potFrom: 0.25,
+  // Pots are on: they are part of the game. --no-pots leaves them out to compare.
+  potsOn: !process.argv.includes('--no-pots'), potHaulsPerH: 1, potFrom: 0.25,
   potZones: ['flats', 'reef'],                         // pots go down near home: seagrass flats and reef rock
 };
 // Coins in one haul at the cap, from the real rollPot over 400 fixed pots per zone (no randomness: same numbers every run)

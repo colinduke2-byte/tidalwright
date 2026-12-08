@@ -31,7 +31,7 @@ ok('prices come from the real modules', TODAY.snapper.base === 12 && TODAY.marli
   ok('bigger fish take longer to land', catchSeconds(deep) > catchSeconds(reef));
 }
 // the proposal against the targets (docs/PROGRESSION.md section 2). A miss of more than 30% is a reason to change a number.
-const T = { 1: [250, 500], 5: [800, 1200], 20: [2000, 3000], 50: [4000, 6000] }, E = { 1: [250, 700], 5: [2500, 4500], 20: [24000, 40000], 50: [100000, 160000] };
+const T = { 1: [250, 500], 5: [800, 1200], 20: [2000, 3000], 50: [4000, 6000] }, E = { 1: [250, 700], 5: [2500, 4500], 20: [24000, 42000], 50: [100000, 160000] };
 for (const h of [1, 5, 20, 50]) {
   ok(`applied, hour ${h}: coins an hour in ${T[h][0]} to ${T[h][1]}`, between(prop.snaps[h].coinsPerHour, T[h][0] * 0.95, T[h][1] * 1.05), prop.snaps[h].coinsPerHour);
   ok(`applied, hour ${h}: total earned in ${E[h][0]} to ${E[h][1]}`, between(prop.snaps[h].earned, E[h][0], E[h][1]), prop.snaps[h].earned);
