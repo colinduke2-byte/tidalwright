@@ -164,6 +164,15 @@ export function* build(I, ctx) {
     sc.add('pebbles', x, h, z, { ry: flintR() * TAU, s: 0.7 + flintR() * 0.9, c });
     if (flintR() < 0.35) sc.addOn(H, 'limeB', x + fl[i + 3] * 1.5, z - fl[i + 2] * 1.5, { ry: flintR() * TAU, s: 0.18 + flintR() * 0.3, sy: 0.6 + flintR() * 0.4, sink: 0.35, c: rockTint('limestone', flintR, 0.6) });
   }
+  // weedy rocks on the head-beach flat (G6; the shore there is short since the combe was cut, so no stream channel): knee-high chalk lumps and flint-grey stones furred green below the high-tide line
+  const wr = mulberry(5207), WEED = ['#5b6a44', '#6a7048', '#4f5e3e', '#7a7c58', '#56634a'].map((c) => S.C(c));
+  for (let i = 0, n = 0; i < 400 && n < 46; i++) {
+    const behind = -42 + wr() * 52, l = -40 + wr() * 90, x = I.x + P.bs * (P.Rh - behind) + P.bc * l, z = I.z + P.bc * (P.Rh - behind) - P.bs * l, h = H(x, z);
+    if (h < 0.05 || h > 1.0 || nearQuay(x, z) || S.slopeAt(H, x, z) > 0.3) continue;
+    n++; const c = WEED[(wr() * WEED.length) | 0].clone().multiplyScalar(0.9 + wr() * 0.2), sz = 0.25 + Math.pow(wr(), 2) * 0.55;
+    sc.addOn(H, wr() < 0.5 ? 'rockA' : 'limeB', x, z, { ry: wr() * TAU, s: sz, sy: 0.6 + wr() * 0.4, sink: 0.3, c });
+    if (wr() < 0.6) sc.add('seaweed', x + (wr() - 0.5), H(x, z), z + (wr() - 0.5), { ry: wr() * TAU, s: 0.7 + wr() * 0.5 });
+  }
   yield 'shore';
 
   // uplands: tussock grass, gorse, heath, flowers; a few wind-bent trees and pines in the valley; boulders
