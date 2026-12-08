@@ -481,7 +481,10 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   // about half the breaking strain; the wind over a tight line adds a slow waver. All ramps, no steps.
   function updateSing(T, wind = 0) {
     const ac = sound.ac; if (!ac || ac.state === 'suspended') return;
-    const now = ac.currentTime, on = sound.on && !document.hidden, v = on ? clamp((T - 0.5) / 0.45, 0, 1) : 0;
+    const now = ac.currentTime, on = sound.on && !document.hidden, v = on && Number.isFinite(T) ? clamp((T - 0.5) / 0.45, 0, 1) : 0;
+    if (!sound.sing && v === 0) return;
+    if (sound.sing && now - sound.singAt < 0.04 && Math.abs(v - sound.singV) < 0.3) return;   // a few updates a second are plenty: the ramps do the rest
+    sound.singAt = now; sound.singV = v;
     if (v > 0 && !sound.sing) {
       const o1 = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), bp = ac.createBiquadFilter(), lfo = ac.createOscillator(), lg = ac.createGain();
       o1.type = 'triangle'; o2.type = 'sine'; bp.type = 'bandpass'; bp.Q.value = 3; g.gain.value = 0; lfo.frequency.value = 5.5; lg.gain.value = 6;
