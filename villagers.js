@@ -282,12 +282,18 @@ export function cleanVillageSave(v) {
   return { v: 1, q, fav, folk, ms, boats: Number.isFinite(o.boats) ? o.boats : -1, away: Number.isFinite(o.away) ? o.away : null, hc: ids(o.hc), an: ids(o.an), got: ids(o.got), talks };
 }
 
+// Beachcombing (agent world, activities.js): uncommon and rare finds go into the bag as loot under their name; common finds
+// (the Cork net float among them) go into the pocket, state.g.activities.pocket { findId: n }, findId being the name in
+// lower case without spaces ('Cork net float' -> 'corknetfloat'). A 'have' part looks in both.
+const findId = (name) => String(name).toLowerCase().replace(/[^a-z]+/g, '');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const crewOf = (id) => CREW.find((c) => c.id === id);
 const STATION_NAME = { helm: 'the helm', sails: 'the sails', look: 'the lookout' };
 
 export function createPeople({ scene, world, state, player, boat, ocean = null, weather = null, camera = null, net = null, journal = null, town = null, isle = null } = {}) {
   const roster = getRoster(state);
+  let HAVE = null; const haveItems = () => HAVE || (HAVE = [...new Set([...Object.values(FAVOURS), ...Object.values(QUESTS).flat(2)].filter((p) => p && p.k === 'have').map((p) => p.item))]);
+  const pocket = () => { const A = state.g.activities; return A && A.pocket && typeof A.pocket === 'object' ? A.pocket : null; };
   const getHome = () => (window.__tw && window.__tw.home) || null;
   const getTides = () => (isle && isle.tides) || (window.__tw && window.__tw.isle && window.__tw.isle.tides) || null;
   const rescues = createRescues({ scene, world, state, player, boat, ocean, weather, camera, net, journal, getTides, getTown: () => town });
@@ -366,6 +372,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   }
   function useItem(name) {
     for (const k of ['bag', 'hold']) { const i = state.g[k].findIndex((f) => f.name === name); if (i >= 0) { state.removeFish([state.g[k][i].id]); return true; } }
+    const P = pocket(), id = findId(name); if (P && P[id] > 0) { P[id]--; if (!P[id]) delete P[id]; return true; }   // a common find in the pocket
     return false;
   }
   const folkMem = (id) => { const v = save(); return v.folk[id] || (v.folk[id] = { n: 0, d: 0, f: 0, gi: 0, said: {} }); };
@@ -701,6 +708,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
         try { const T = getTides(); tick.tide = T ? T.phase() : null; } catch (e) { tick.tide = null; }
         tick.anchored = !!boat.anchored; tick.depth = Math.max(0, -world.groundAt(boat.position.x, boat.position.z));
         tick.bag = state.g.bag.map((b) => b.name).concat(state.g.hold.map((b) => b.name));
+        const P = pocket(); if (P) for (const c of haveItems()) if (P[findId(c)] > 0) tick.bag.push(c);
         feed(tick);
         refreshFetch(); watchAway();
         const owned = state.g.yard && Array.isArray(state.g.yard.owned) ? state.g.yard.owned.length : 1;
