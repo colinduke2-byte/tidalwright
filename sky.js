@@ -351,7 +351,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         look.discK.value = P.discK * (h >= MOON_UP || h < MOON_DOWN ? 0 : swap);   // the sun's disc (the moon is drawn elsewhere)
         look.stars.value = P.stars; look.bio.value = P.bio; look.sailGlow.value = P.sail;
         if (look.keyK) look.keyK.value = swap;   // the water's glitter path fades out while sun and moon swap
-        look.spray.copy(P.foam).lerp(look.bioCol.value, P.bio * 0.85);
+        look.spray.copy(P.foam).lerp(look.bioCol.value, P.bio * 0.35).multiplyScalar(1 - 0.45 * P.bio);   // a faint teal tint at night, not a glowing ball
       }
       SHARED.waterShallow.value.copy(P.uwShallow); SHARED.waterDeep.value.copy(P.uwDeep);
       SHARED.caustic.value.copy(P.caustic).multiplyScalar(P.causticK);
