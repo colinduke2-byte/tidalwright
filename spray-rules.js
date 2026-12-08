@@ -10,7 +10,7 @@ export const SPRAY = {
   // sea (1 + roughK x rough, rough = sea state above the fair swell), times size^sizePow. `from` = fromK x sqrt(length): a hull starts
   // throwing water as she nears her hull speed (about 1.16 x sqrt(length) m/s), so a dinghy throws at 1.7 m/s and a three-master not until 3.4.
   // Nothing below it unless she slams.
-  bow: { fromK: 0.9, perMS: 5, perSlam: 60, slamMin: 0.25, roughK: 0.8, sizePow: 1.3, max: 110, throw: 1.5, up: 1.5 },
+  bow: { fromK: 0.9, perMS: 7, perSlam: 60, slamMin: 0.25, roughK: 0.8, sizePow: 1.1, max: 110, throw: 1.5, up: 1.5 },
   // The wake: drops lifted off the two stern quarters and the churn behind her, only when she is going fast.
   wake: { fromK: 1.3, perMS: 6, roughK: 0.5, sizePow: 1.1, max: 70, up: 1.3, sternBack: 0.4 },
   // A hull slamming into a wave (slam 0..1, or a pitch rate for the player) throws one sheet at once.
