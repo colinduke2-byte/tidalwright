@@ -574,7 +574,7 @@ modules is edited from here; the right-hand column is a recommendation to the ow
 |---|---|---|---|
 | life (pet, wildlife) | `wip/life` holds the pet (`pet.js`) | cat 40, parrot 150 (`PET_PRICE`) | Fine: under 0.2 hours of income. No rescue or photography rewards in the branch yet. |
 | travel | `wip/travel`: `travel.js`, `outposts.js` | Outposts: jetty 500, hut 700, trading stall 900, storage 600, smokehouse 1,200, beacon 1,500, plus timber 4, stone 3, rope 5 each. Skipper 20 coins a km (at least 40). Fast travel 30 plus 25 a km (x0.75 to a beacon). Hired hand 150 and 10% of the day's earnings. | All match the table in 5.6, so no change. The hand's 10% is fair at hour 5 and grows with income: at hour 50 one hand costs about 430 coins an hour, a fair price for the work. Sleeping: see 5.7, call `modes.sleeping()`. |
-| world | `wip/world`: `activities.js` (pots) | Pot 18 coins, 1 owned, up to 4; 1.6 animals a soaked day, up to 3 days and 5 animals a haul; finds in `FIND_PRICES` (coconut 3, green coconut 2). Trap animals sell for about 10 to 50 coins (lobsters 48 to 52, octopus 26, crabs 10 to 19, deep spider crab 129). | **Too strong at hour 1.** Four pots hauled every few days make about 100 coins an hour each (a haul of up to 5 animals at about 20 coins, once an hour of play), so 18 coins of pots can nearly double the 448 coins an hour of the first hour. The module should add 10 to 20% to income (100 to 200 coins an hour at hour 5 with 4 pots). Suggested: `potPerDay` 0.8, `potDaysCap` 2, `potPrice` 60 (the first still free): about 50 coins an hour a pot, 190 for four, 19% of the income at hour 5. |
+| world | `wip/world`: `activities.js` (pots) | Pot 18 coins, 1 owned, up to 4; 1.6 animals a soaked day, up to 3 days and 5 animals a haul; finds in `FIND_PRICES` (coconut 3, green coconut 2). Trap animals sell for about 10 to 50 coins (lobsters 48 to 52, octopus 26, crabs 10 to 19, deep spider crab 129). | **Too strong at hour 1 (fixed, see the end of section 8).** Four pots hauled every few days make about 100 coins an hour each (a haul of up to 5 animals at about 20 coins, once an hour of play), so 18 coins of pots can nearly double the 448 coins an hour of the first hour. The module should add 10 to 20% to income (100 to 200 coins an hour at hour 5 with 4 pots). Suggested: `potPerDay` 0.8, `potDaysCap` 2, `potPrice` 60 (the first still free): about 50 coins an hour a pot, 190 for four, 19% of the income at hour 5. |
 | fish | `wip/fish`: the fight model | No prices | A fight that is easier or harder moves the seconds per fish in 5.2; the simulation reads `fightK` and the `tire` formula from `fishing.js` and must be rechecked when it merges. |
 | home | no branch pushed | none | Use the table in 5.6 (house 1,200 to boathouse 3,500). Keep every price in one table at the top of `home.js`. |
 | cook | no branch pushed | none | Tavern dishes 10 to 25 coins; food values from `COOK_STUB` for Survival; smoked fish worth 1.5 to 2 times far from home. |
@@ -620,4 +620,13 @@ Applied game changes (each at the top of its file, or one line):
 - rescues.js rewards crew 40, tow 60, pump 70, cut 60, dive 50 to 120, 200, 220, 200, 160 (a rescue is a 10 to 20 minute detour at most once in four game days).
 - travel.js and outposts.js: no change; their numbers already match the proposal.
 
-Left open: the world pots (branch wip/world, not merged) are too strong at hour 1; suggest potPerDay 0.8, potDaysCap 2, potPrice 60. Hour 50 is at the bottom of its range (3,808): the three-master purchase and trade runs carry late income, so measure it in play (section 4).
+World pots, applied (`activities.js` TUNE): `potPerDay` 1.6 to 0.8, `potDaysCap` 3 to 2, `potPrice` 18 to 60 (the first pot stays free). Income from `node tests/econ/sim.mjs`, coins an hour:
+
+| Hour | No pots | Old pots (1.6 a day, 3 day cap, 18 coins) | New pots (0.8 a day, 2 day cap, 60 coins) |
+|---|---|---|---|
+| 1 | 481 | 530 (+10%) | 499 (+4%) |
+| 5 | 894 | 944 (+6%) | 913 (+2%) |
+| 20 | 3,851 | 3,962 (+3%) | 3,893 (+1%) |
+| 50 | 4,776 | 4,871 (+2%) | 4,812 (+1%) |
+
+The pots now add 1 to 4% in the first hours and leave hour 50 well above the 4,000 floor: it is 4,812 with them and 4,776 without, so they do not push it down. The 3,808 at hour 50 in the table above was measured before later price changes by other agents; the current simulation gives 4,812. Hour 20 (3,893) is above its 2,000 to 3,000 target with or without pots; that is not caused by the pots and is left for the economy owner. Still a module guess: measure pots in real play.

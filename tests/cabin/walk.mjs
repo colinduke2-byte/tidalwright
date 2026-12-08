@@ -93,7 +93,11 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
       await h.ev((c) => { const tw = window.__tw; tw.player.message = ''; tw.cabins.standAt(c.x, c.z); tw.cam.reset(tw.boat.heading + (c.id === 'sink' ? Math.PI : 0), 0.3); tw.advance(0.35); }, sp);   // (the sink is in the corner behind the stove: you look aft at it)
       s = await st(); ok(s.prompt === sp.label, `${T}: at the ${id} the prompt is "${sp.label}" (${s.prompt})`);
       await press('KeyE');
-      s = await st(); ok(!!s.msg && say[id].test(s.msg), `${T}: E at the ${id} says what it is for ("${s.msg}")`);
+      s = await st();
+      if (id === 'stove') {   // cooking.js: E at the galley stove opens the cook panel (on purpose; it pauses the game), so close it like the player does
+        const cp = await h.ev(() => { const c = window.__tw.cooking; const o = !!c.isOpen, p = !!window.__tw.state.paused; if (o) { c.close(); window.__tw.advance(0.1); } return { o, p, after: !!c.isOpen, paused: !!window.__tw.state.paused }; });
+        ok(cp.o && cp.p && !cp.after && !cp.paused, `${T}: E at the stove opens the cook panel, and closing it unpauses (open ${cp.o}, paused ${cp.p}, after ${cp.after}/${cp.paused})`);
+      } else ok(!!s.msg && say[id].test(s.msg), `${T}: E at the ${id} says what it is for ("${s.msg}")`);
     }
   }
   // the bunk: not at noon; after dark it sleeps you until morning (and saves), still below
@@ -105,7 +109,11 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
     await h.ev(() => { const tw = window.__tw; tw.state.g.time = 21 * 50; if (tw.cabins.plan.sit) tw.cam.reset(tw.boat.heading + 1.5, 0.4); tw.advance(0.35); });
     s = await st(); ok(s.prompt === bunk.label, `${T}: after dark at the bunk the prompt is "${bunk.label}" (${s.prompt})`);
     const day0 = await h.ev(() => window.__tw.state.g.day ?? null);
-    await press('KeyE', 0.2); await h.page.waitForTimeout(4200); await h.ev(() => window.__tw.advance(0.3));   // market.sleep: a fade on real timers
+    await press('KeyE', 0.2);
+    // travel.sleep: the voyage card is a fade on real timers (about 4.8 s) and the game stays paused behind it, so the prompt only
+    // refreshes once the card is gone. Wait for that, not a fixed time (a fixed 4.2 s left the card up and the old prompt showing).
+    await h.page.waitForFunction(() => { const t = window.__tw; return !t.travel.busy && !t.state.paused; }, null, { timeout: 15000 });
+    await h.ev(() => window.__tw.advance(0.3));
     s = await st();
     const day1 = await h.ev(() => window.__tw.state.g.day ?? null);
     ok(s.hour >= 5 && s.hour < 12, `${T}: E at the bunk sleeps until morning (hour ${s.hour.toFixed(1)}, day ${day0} -> ${day1}, "${s.msg}")`);
