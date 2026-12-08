@@ -1,0 +1,74 @@
+[
+ {
+  "name": "home-helm",
+  "calls": 334,
+  "tris": 1427475,
+  "mainCalls": 263,
+  "mainTris": 1247928,
+  "shadowCalls": 51,
+  "shadowTris": 158635,
+  "reflCalls": 18,
+  "reflTris": 15448,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "helm",
+  "pos": [
+   14,
+   0.5,
+   -88
+  ],
+  "top": [
+   "main world/scn-seagrass/scn-seagrass: 5c 227k (2421 inst)",
+   "main world/terrain/tile: 39c 192k",
+   "main tw-water/tw-water-part: 24c 132k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "shadow world: 2c 37k",
+   "main world: 2c 37k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main home-key/home-buildings: 1c 31k",
+   "main world/scn-rocks/scn-rocks: 3c 31k (382 inst)",
+   "main world/scn-kelp/scn-kelp: 6c 25k (244 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)"
+  ],
+  "stepMs": 22.654999999981374
+ },
+ {
+  "name": "home-dock-walk",
+  "calls": 289,
+  "tris": 1410071,
+  "mainCalls": 227,
+  "mainTris": 1228174,
+  "shadowCalls": 50,
+  "shadowTris": 157695,
+  "reflCalls": 10,
+  "reflTris": 18738,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "walk",
+  "pos": [
+   1,
+   1.2,
+   -32
+  ],
+  "top": [
+   "main world/scn-seagrass/scn-seagrass: 3c 198k (1620 inst)",
+   "main world/terrain/tile: 31c 142k",
+   "main tw-water/tw-water-part: 21c 121k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main reeflife/reeflife-clownfish: 1c 67k (90 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "shadow world: 1c 35k",
+   "main world: 1c 35k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-rocks/scn-rocks: 3c 32k (398 inst)",
+   "main home-key/home-buildings: 1c 31k",
+   "main sealife-blackfin: 1c 24k (24 inst)"
+  ],
+  "stepMs": 22.179999999981373
+ }
+]

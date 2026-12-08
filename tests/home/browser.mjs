@@ -180,7 +180,7 @@ ok(K.back === 3, 'leaving co-op shows your own Key again', K.back);
 await pose(70, 60, 85, 5, 2, 10); await shot('key-overview');
 await pose(-2, 22, -40, 5, 3, 15); await shot('key-from-north');
 await pose(70, 8, 55, 40, 1.5, 32); await shot('jetty-boatshed');
-await pose(-28, 9, 20, -12, 3, 2); await shot('house-garden');
+await pose(-27, 17, 27, -13, 10, 7); await shot('house-garden');
 await pose(28, 8, 48, 12, 2, 28); await shot('aquarium-icehouse-smokehouse');
 await pose(-20, 6, 6, -8, 2, -10); await shot('trophy-lookout');
 await pose(14, 9, -6, 30, 2, 12); await shot('workshop-netloft');

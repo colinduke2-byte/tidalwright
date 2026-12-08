@@ -390,11 +390,10 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (lv && I && I.beds && !(building && building.id === 'garden' && building.t < BUILD_SECONDS)) {
       const crops = cropsAt(lv), h = G();
       I.beds.forEach((b, bi) => {
-        for (let k = 0; k < 18 && n < plants.count + 96; k++) {
+        for (let k = 0; k < 18 && n < 96; k++) {
           const c = crops[(bi * 3 + Math.floor(k / 6)) % crops.length]; if (!c || c.level === 3) continue;   // the fruit grows on the trees
           const u = ((k % 6) + 0.5) / 6 - 0.5, v = (Math.floor(k / 6) + 0.5) / 3 - 0.5, lx = u * b.w, lz = v * b.d, cs = Math.cos(b.ry), sn = Math.sin(b.ry);
           const x = b.x + lx * cs + lz * sn, z = b.z - lx * sn + lz * cs, full = guest() ? 1 : 0.55 + 0.45 * Math.min(1, (h.crops[c.id] | 0) / c.cap);
-          if (n >= 96) break;
           setI(plants, n, x, b.y, z, hash2(k, bi) * 6, 0.9 * full, (0.7 + 0.6 * hash2(bi, k)) * full); plants.setColorAt(n, _c.set(c.col)); n++;
         }
       });
@@ -708,7 +707,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (building) {
         building.t += dt; const k = Math.min(1, building.t / BUILD_SECONDS), e = 1 - Math.pow(1 - k, 3);
         if (risingMesh) risingMesh.scale.y = 0.02 + 0.98 * e;
-        if (scaffold.visible) { for (let i = 0; i < scaffold.count; i++) { scaffold.getMatrixAt(i, _m); _m.decompose(_p, _q, _s); _s.y = 0.1 + (1 - Math.abs(k - 0.5) * 0) * Math.min(6, 1 + 5 * e); scaffold.setMatrixAt(i, _m.compose(_p, _q, _s)); } scaffold.instanceMatrix.needsUpdate = true; }
+        if (scaffold.visible) { for (let i = 0; i < scaffold.count; i++) { scaffold.getMatrixAt(i, _m); _m.decompose(_p, _q, _s); _s.y = 0.1 + Math.min(6, 1 + 5 * e); scaffold.setMatrixAt(i, _m.compose(_p, _q, _s)); } scaffold.instanceMatrix.needsUpdate = true; }
         if (k >= 1) finishBuild();
       }
       if (focus) lod(focus);
