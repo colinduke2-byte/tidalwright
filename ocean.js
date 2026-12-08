@@ -2207,6 +2207,8 @@ export function createBoat(scene, ocean, world) {
       const nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
+      // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
+      if (TU.spar && !pup && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
       for (const o of TU.probes) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
