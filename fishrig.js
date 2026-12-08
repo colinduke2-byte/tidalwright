@@ -417,6 +417,8 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   bool front = aRig.y < 2.5;
   float a = front ? uFlap.x * sin(slPh * uFlap.w) : uFlap.y * sin(slPh * uFlap.w + uFlap.z);
   #if SL_MODE == 3
+  // turtle steering: the flipper on the inside of a turn strokes short and is held out as a brake, the outer one sweeps long
+  a *= 1.0 - 0.6 * max(0.0, side * aBend) + 0.3 * max(0.0, -side * aBend);
   float steer = 0.0;
   #else
   // pectoral fins and flippers steer: in a turn the inner fin drops and the outer lifts (the body banks over them), and
