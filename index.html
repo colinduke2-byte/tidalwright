@@ -446,6 +446,10 @@ setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave ev
 let people = null;
 import('./villagers.js').then((m) => { people = m.createPeople({ scene, world, state, player, boat, ocean, weather, camera, net, journal, town, isle }); window.__tw.people = people; })
   .catch((e) => console.error('villagers.js: ' + e.message));
+// Phase 7 traders (traders.js): the trading ships at sea, hailed with E. town.js stops drawing its own sails once this is there.
+let traders = null;
+import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = T; window.__tw.traders = T; })
+  .catch((e) => console.error('traders.js: ' + e.message));
 let fishing = null;
 import('./fishing.js').then((m) => {
   // C: rarity weights the bite, a bait ball nearby speeds it; T: so does the turn of the tide near land. (W's events chain themselves on top.)
@@ -652,6 +656,7 @@ function step(dt) {
   cooking.update(dt);
   skills.update(dt); charLooks.update(dt);   // char
   if (people) people.update(dt, t);   // villagers.js and rescues.js (Phase 6 people)
+  if (traders) traders.update(dt, t);   // Phase 7 traders
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
   zones.update(dt, t, focus, player.mode);

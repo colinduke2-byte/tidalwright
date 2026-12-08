@@ -1,0 +1,38 @@
+[
+ {
+  "name": "mid-sea",
+  "calls": 126,
+  "tris": 693874,
+  "mainCalls": 108,
+  "mainTris": 642501,
+  "shadowCalls": 11,
+  "shadowTris": 39121,
+  "reflCalls": 6,
+  "reflTris": 8034,
+  "farCalls": 1,
+  "farTris": 4218,
+  "mode": "helm",
+  "pos": [
+   3000,
+   1.2,
+   1203
+  ],
+  "top": [
+   "main tw-water/tw-water-part: 25c 134k",
+   "main world/terrain/tile: 24c 106k",
+   "main pelagic/pelagic-bait: 1c 55k (148 inst)",
+   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)",
+   "main sealife-milkfish: 1c 20k (27 inst)",
+   "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
+   "main pelagic/pelagic-jelly: 1c 18k (47 inst)"
+  ],
+  "stepMs": 18.775
+ }
+]

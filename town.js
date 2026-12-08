@@ -901,6 +901,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   });
   const _e = new THREE.Euler();
   function updateSails(t) {
+    if (get('traders')) { if (seaGroup.visible) seaGroup.visible = false; return; }   // Phase 7: traders.js sails the real ships; these stand-ins are put away
     // position is a pure function of the game clock (the same in co-op): ping-pong along the route
     const T = ((state.g.day - 1) * 1200 + state.g.time), oc = get('ocean'), wd = oc && oc.wind ? oc.wind.dir : 0, ws = oc && oc.wind ? oc.wind.speed : 8, night = SHARED.night.value;
     for (let i = 0; i < sailState.length; i++) {
@@ -1212,7 +1213,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   // what the telescope can pick out, refreshed a few times a second
   function scopeTargets() {
     const T = L.look.tel, out = [];
-    for (const R of sailState) out.push({ id: 'sail-' + R.s.name, x: R.x, z: R.z, y: 6, range: 9000, name: `${R.s.name}, bound for ${ISLANDS.find((I) => I.id === R.bound)?.name ?? 'somewhere'}`, kind: 'sail' });
+    for (const R of (get('traders') ? get('traders').sails.map((q) => ({ s: q, x: q.x, z: q.z, bound: q.bound })) : sailState)) out.push({ id: 'sail-' + R.s.name, x: R.x, z: R.z, y: 6, range: 9000, name: `${R.s.name}, bound for ${ISLANDS.find((I) => I.id === R.bound)?.name ?? 'somewhere'}`, kind: 'sail' });
     if (extra.landmarks) for (const Lm of extra.landmarks) out.push({ id: 'lm-' + Lm.id, x: Lm.x, z: Lm.z, y: Lm.surface ? 8 : 0, range: Lm.surface ? 9000 : 4500, name: Lm.surface ? Lm.name : `Birds and pale water: ${Lm.name}?`, kind: 'landmark', keep: true });
     for (const bb of BAIT_SITES.baitball || []) if (Number.isFinite(bb.x)) out.push({ id: 'bait-' + Math.round(bb.x / 50) + '-' + Math.round(bb.z / 50), x: bb.x, z: bb.z, y: 4, range: 6000, name: 'Birds diving: a bait ball', kind: 'bait' });
     for (const I of ISLANDS) if (I.id !== 'cliffs') out.push({ id: 'isle-' + I.id, x: I.x, z: I.z, y: 20, range: 9000, name: I.name, kind: 'island' });
@@ -1309,7 +1310,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   return {
     warm, update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
     get layout() { return L; }, get built() { return !!built; }, get parts() { return built; }, get farBuilt() { return !!far; }, get farVisible() { return !!far && far.grp.visible; }, get isOpen() { return !!open || scope.on; },
-    get sails() { return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
+    get sails() { const TR = get('traders'); if (TR) return TR.sails; return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
     computeLayout: () => (L = computeLayout()), scopeTargets: () => (L ? scopeTargets() : []),
   };
