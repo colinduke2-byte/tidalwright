@@ -46,3 +46,7 @@ Unfinished work saved on GitHub, to review and merge:
   almost a mirror in a whitecapped chop. It should break up and fade within a hull length as wind rises. Whitecaps
   look like large flat smeared sheets with a repeating streak pattern spread evenly. They should be smaller, sit on the
   crests, with thin wind streaks between them, and less visible tiling. Sent to the water agent (wip/water4).
+- Rough sea from astern (21 kn, broad reach): the wake is a hard-edged flat white V that looks painted on and is too
+  wide; the bottom quarter of the screen near the camera goes almost solid white; whitecaps form regular horizontal rows
+  across the screen to the horizon; a dark grey smoke-like smudge off the starboard quarter at the stern; a small cyan patch
+  in 46 m of water; the distant Lantern Cays float on a pale band above the horizon with a vertical reflection. Sent to the water agent.
