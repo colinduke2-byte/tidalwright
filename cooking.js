@@ -31,7 +31,7 @@ export const COOK = {
   // Gullhaven quay market (town goods and what the traders bring). The recipes draft proposed these prices.
   pantry: {
     lime: 3, coconut: 4, breadfruit: 6, herbs: 2, seaweed: 1, salt: 2, pepper: 2,
-    onion: 2, chilli: 3, biscuit: 3, ice: 4,
+    onion: 2, chilli: 3, biscuit: 3, ice: 4, tomato: 3, ginger: 3, mango: 5,
   },
   // Dishes: the Gull and Anchor (through the quay market) pays base by strength plus the fish's value times fishK, times
   // the cooking quality (0.5 to 1.15) and the market's supply factor.
@@ -107,6 +107,8 @@ export const PANTRY = [
   { id: 'lime', name: 'Lime', at: 'home' }, { id: 'coconut', name: 'Coconut', at: 'home' }, { id: 'breadfruit', name: 'Breadfruit', at: 'home' },
   { id: 'herbs', name: 'Wild herbs', at: 'home' }, { id: 'seaweed', name: 'Seaweed', at: 'home' },
   { id: 'pepper', name: 'Pepper', at: 'home' },
+  // the garden's other crops (home.js CROPS; integrate.js moves them into the pantry)
+  { id: 'tomato', name: 'Tomato', at: 'home' }, { id: 'ginger', name: 'Ginger', at: 'home' }, { id: 'mango', name: 'Mango', at: 'home' },
   // bought in town or from the traders
   { id: 'salt', name: 'Sea salt', at: 'both' }, { id: 'onion', name: 'Onion', at: 'gull' }, { id: 'chilli', name: 'Chilli', at: 'gull' },
   { id: 'biscuit', name: 'Ship\'s biscuit', at: 'gull' }, { id: 'ice', name: 'Ice', at: 'gull' },
@@ -253,6 +255,12 @@ export const RECIPES = [
   { id: 'fishbroth', name: 'Fish broth', fish: [], any: true, extras: { salt: 1 }, where: 'stove', buff: 'all', str: 'small', min: 5, teach: ['every cook', 0], start: true, desc: 'Any scraps, a pinch of salt and water. Small or damaged fish are good for nothing better.' },
   { id: 'cratercichlid', name: 'Fried crater cichlid with lime', fish: ['cratercichlid'], extras: { lime: 1, pepper: 1 }, where: 'grill', buff: 'warmth', str: 'small', min: 8, teach: ['a fish stall keeper', 0], desc: 'Score the sides and fry it whole. It is best eaten on the crater rim after the climb.' },
   { id: 'smokedeel', name: 'Smoked ember eel with breadfruit', fish: ['embereel'], pres: 'smoke', extras: { breadfruit: 1 }, where: 'stove', buff: 'warmth', str: 'large', min: 26, teach: ['Mrs Penhale at her smokery', 2], desc: 'Warm the smoked eel through. Serve it on the split breadfruit.' },
+  // garden crops: tomato, ginger and mango from the home garden
+  { id: 'tomatosnapper', name: 'Snapper stewed with tomato', fish: ['snapper'], group: 'reef', extras: { tomato: 1, herbs: 1 }, where: 'stove', buff: 'healing', str: 'small', min: 9, teach: ['the harbour cook', 0], desc: 'Let the tomato break down in the pot before the snapper goes in. Add the herbs at the end.' },
+  { id: 'gingersquid', name: 'Ginger squid', fish: ['reefsquid'], extras: { ginger: 1, chilli: 1 }, where: 'grill', buff: 'warmth', str: 'medium', min: 16, teach: ['a night fisher', 1], desc: 'Grate the ginger over the strips. Take the squid off as soon as the edges curl.' },
+  { id: 'mangogoatfish', name: 'Goatfish with mango', fish: ['yellowgoatfish'], group: 'reef', extras: { mango: 1, lime: 1 }, where: 'grill', buff: 'luck', str: 'small', min: 7, teach: ['Demelza, a fisher', 0], desc: 'Cut the mango into thick slices. Lay them on the grill beside the fish and squeeze the lime over both.' },
+  // a story reward (integrate.js): Maud's recipe from the old bread tins
+  { id: 'tinbread', name: 'Maud\'s tin bread with white fish', fish: ['commonsole', 'mojarra'], group: 'white', extras: { breadfruit: 1, biscuit: 1 }, where: 'stove', buff: 'healing', str: 'small', min: 11, teach: ['Maud, on Driftwood Key', 0], desc: 'Press crumbled biscuit and mashed breadfruit into the warm tin and lay the fish on top. It is done when the bottom sounds hollow.' },
 ];
 export const RECIPE_BY = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
 export const BUFF_NAME = { breath: 'Longer breath', warmth: 'Warmth in cold water', healing: 'Faster healing', luck: 'Luck with rare fish', all: 'A little of everything' };

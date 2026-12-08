@@ -90,13 +90,56 @@ const scene = { add() {}, remove() {} };
   const I = await import('../../integrate.js'), C = await import('../../cooking.js'), M = await import('../../modes.js'), F = await import('../../fight.js');
   ok('every garden crop mapped to the pantry is a pantry ingredient', Object.values(I.CROP_PANTRY).every((p) => C.PANTRY_BY[p]) && Object.keys(I.CROP_PANTRY).every((k) => HM.CROPS.some((c) => c.id === k)));
   const tp = I.cropsToPantry({ herbs: 3, mint: 2, tomato: 4, lime: 0 });
-  ok('crops to the pantry: herbs and mint are herbs, tomatoes stay', tp.add.herbs === 5 && !tp.take.tomato && !tp.add.lime);
+  ok('crops to the pantry: herbs and mint are herbs, tomatoes are tomatoes', tp.add.herbs === 5 && tp.add.tomato === 4 && tp.take.tomato === 4 && !tp.add.lime);
   const D0 = await import('../../people-data.js');
   ok('every reward is for a crew member', Object.keys(I.REWARDS).every((id) => D0.CREW.some((c) => c.id === id)));
   ok('the reward recipe exists', Object.values(I.REWARDS).filter((r) => r.recipe).every((r) => C.RECIPES.some((x) => x.id === r.recipe)));
   const g = {}; I.giveReward(g, 'hedra'); I.giveReward(g, 'tilda');
   ok('rewards: a sail kit and a recipe', g.dmg.kits.sail === 1 && g.cook.known.includes('smokedmullet'));
-  ok('a reward with no module is told only', I.giveReward(g, 'agnes') === '');
+  ok('a crew member with no reward entry gives nothing', I.giveReward(g, 'nobody') === '');
+  // every crew member's story ends in something real
+  ok('every crew story reward is given by something', D0.CREW.every((c) => I.REWARDS[c.id]));
+  // new rewards: each given once through the module (a fresh save), survives a JSON save and load
+  const who = ['agnes', 'bram', 'maud', 'ansel', 'iwan', 'nell', 'peter'];
+  const gg = { money: 5 }; const S = mkState(gg), msgs = []; S.g = gg;
+  const store = {}; for (const id of who) store[id] = I.giveReward(gg, id);
+  ok('the seven new rewards each tell what they give', who.every((id) => store[id].length > 20));
+  const gh = JSON.parse(JSON.stringify(gg));
+  ok('agnes: palm thatch in the home store', gh.home.mat.thatch === 10 && HM.migrateHome({ ...gh.home, v: 1 }).mat.thatch === 10);
+  ok('bram: rope; nell: timber and ironwork (one home store)', gh.home.mat.rope === 4 && gh.home.mat.timber === 4 && gh.home.mat.iron === 2);
+  ok('maud: the tin bread recipe is known', gh.cook.known.includes('tinbread') && C.cleanCook(gh.cook).known.includes('tinbread'));
+  ok('ansel: flat baits in the tackle box', gh.tackle.n.sandworm === 6 && gh.tackle.n['hermit-crab'] === 3 && gh.tackle.own.includes('sandworm'));
+  ok('iwan: the dip net and lamp, and fish oil', gh.tackle.gear['dip-net'] === true && gh.cook.goods.oil === 3);
+  ok('peter: a cast net', gh.tackle.gear['cast-net'] === true);
+  const T = await import('../../tackle.js');
+  ok('a saved tackle box with the gifts is still valid', T.tackleOk(T.normalizeTackle(gh.tackle)) && T.normalizeTackle(gh.tackle).n.sandworm === 6);
+  // a net already owned gives the small tackle instead
+  const g2 = { tackle: T.normalizeTackle({ gear: { 'cast-net': true } }) }; I.giveReward(g2, 'peter');
+  ok('a cast net already owned: a sabiki rig instead', g2.tackle.n.sabiki === 1);
+  // coins: nothing worth more than 300
+  const worth = (id) => { const R = I.REWARDS[id]; let v = 0; for (const [m, n] of Object.entries(R.mat || {})) v += (HM.MATERIALS[m].price || 0) * n; if (R.gear) v += T.NET_BY[R.gear].price; if (R.goods) v += (C.COOK.goods.oil || 0) * (R.goods.oil || 0); return v; };
+  ok('no reward is worth more than 300 coins', who.every((id) => worth(id) <= 300), who.map((id) => id + ' ' + worth(id)).join(' '));
+  // through the module: given once, also after a load
+  const I2 = await import('../../integrate.js');
+  const S3 = mkState({ people: { v: { got: ['agnes', 'maud', 'peter'] } } }); S3.save = () => true; S3.g.cook = C.emptyCook();
+  const inst = I2.createIntegration({ state: S3, world: { islands: [] }, boat: {}, player: { say: (t) => msgs.push(t) } });
+  ok('on creation the finished stories give their rewards once', S3.g.integ.rw.length === 3 && S3.g.home.mat.thatch === 10 && S3.g.cook.known.includes('tinbread') && S3.g.tackle.gear['cast-net']);
+  S3.emit('people-reward', { id: 'agnes' }); await Promise.resolve(); S3.emit('load'); await Promise.resolve();
+  ok('no reward is given twice', S3.g.home.mat.thatch === 10 && S3.g.integ.rw.length === 3);
+  S3.g.people.v.got.push('nell'); S3.emit('people-reward', { id: 'nell' }); await Promise.resolve();
+  const saved = JSON.parse(JSON.stringify(S3.g)), S4 = mkState(saved); S4.save = () => true;
+  I2.createIntegration({ state: S4, world: { islands: [] }, boat: {}, player: { say() {} } }); S4.emit('load');
+  ok('a new reward is given once and survives save and load', S4.g.home.mat.timber === 4 && S4.g.home.mat.iron === 2 && S4.g.integ.rw.includes('nell') && S4.g.home.mat.thatch === 10);
+  // the tin bread and the garden recipes
+  const r = C.RECIPE_BY.tinbread;
+  ok('tin bread: ingredients the game has, a real fish, cooks at the home kitchen', r && Object.keys(r.extras).every((e) => C.PANTRY_BY[e] && C.COOK.pantry[e] > 0) && C.canCookAt(r, 'home') && C.fishFit(r, { speciesId: 'mojarra', weight: 1 }, 'fish') > 0);
+  for (const crop of ['tomato', 'ginger', 'mango']) {
+    const used = C.RECIPES.filter((x) => x.extras[crop]);
+    ok(crop + ': a pantry ingredient with a price and a recipe', C.PANTRY_BY[crop] && C.COOK.pantry[crop] > 0 && used.length >= 1, used.map((x) => x.id).join());
+    ok(crop + ': picking it from the garden fills the pantry', I.CROP_PANTRY[crop] === crop && C.canMake(used[0], { ...Object.fromEntries(Object.keys(used[0].extras).map((e) => [e, 1])) }, [{ speciesId: used[0].fish[0], weight: 1 }]));
+  }
+  const used = C.RECIPES.filter((x) => x.extras.tomato);
+  const cc = C.emptyCook(); cc.pantry = { tomato: 1, herbs: 1 }; ok('the crop recipe is found by trying tomato and herbs on a snapper', C.matchRecipe('snapper', ['tomato', 'herbs'])?.id === 'tomatosnapper' && used.length);
   // 'eat': cooking's meal is what modes.eat takes
   const meal = C.mealOf(C.RECIPES.find((r) => r.str === 'medium'), 1);
   const ms = M.emptyMode('survival'); ms.food = 10; ms.water = 10;
