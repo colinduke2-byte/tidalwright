@@ -301,9 +301,12 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       wp.y = sea; boat.group.worldToLocal(wp);
       const by = wp.y + bh;
       // handle height that puts the blade tip at by: tip.y = hy + (lock.y - hy) * Lo / |lock - handle| (a few fixed-point steps)
-      const hd = Math.hypot(locks[i].x - hx, locks[i].z - hz);
+      // The tip is lowest with the loom at angle a below the lock, cos(a)^3 = hd / Lo (the handle then hd tan(a) above it); with the handle
+      // swung far forward in a canal (fit) it may not reach the water at all, and the steps would run away (the handle tens of metres up),
+      // so the handle stays within that height of the lock: the blade as low as it can go.
+      const hd = Math.hypot(locks[i].x - hx, locks[i].z - hz), ca = Math.cbrt(clamp(hd / Lo, 1e-3, 1)), eMax = hd * Math.sqrt(1 - ca * ca) / ca;
       let hy = locks[i].y + 0.4;
-      for (let it = 0; it < 4; it++) { const dy = locks[i].y - hy, kk = Lo / Math.max(0.3, Math.hypot(hd, dy)); hy = (by - locks[i].y * kk) / (1 - kk); }
+      for (let it = 0; it < 4; it++) { const dy = locks[i].y - hy, kk = Lo / Math.max(0.3, Math.hypot(hd, dy)); hy = clamp((by - locks[i].y * kk) / (1 - kk), locks[i].y - eMax, locks[i].y + eMax); }
       if (RG) hy = Math.max(hy, locks[i].y - 0.06);   // a small boat: the handle stays over the rower's knees, clear of the stern sheets (the blade lifts higher)
       handles[i].set(hx, hy, hz);
       dir.subVectors(locks[i], handles[i]).normalize();
