@@ -11,10 +11,10 @@
 // shoved it backwards a fixed step each frame), swarms 66.5% sideways (carried round the head by its spin while facing
 // into the current): 9 checks failed. New: 129, 120, 25 and 6 rad/s^2; 23, 17, 24 and 34 m/s^2; 3%, 2%, 4% and 1%.
 // Puffer and boxfish: bang-bang turns of 48 rad/s^2, and the puffer rose and sank faster than it swam (up to 12% sideways
-// in one run); new 8 rad/s^2.
+// in one run); new 8 rad/s^2. Mantas: bang-bang turns of 45 rad/s^2; new 4.
 import { open } from '../dive/harness.mjs';
 const args = process.argv.slice(2), SECS = +((args.find((a) => a.startsWith('--secs=')) || '').slice(7)) || 12;
-const NAMES = ['reeflife-clownfish', 'reeflife-cleaner', 'reeflife-parrotfish', 'reeflife-swarm', 'reeflife-reef-puffer', 'reeflife-reef-boxfish'];
+const NAMES = ['reeflife-clownfish', 'reeflife-cleaner', 'reeflife-parrotfish', 'reeflife-swarm', 'reeflife-reef-puffer', 'reeflife-reef-boxfish', 'reeflife-manta'];
 const h = await open('index.html', 'play=1&hour=10&mute=1', { width: 320, height: 200 });
 await h.ev(() => { __tw.freeze = true; __tw.noRender = true; });
 await h.ev(() => {
@@ -63,7 +63,7 @@ const rows = await h.ev(([names, secs]) => {
 await h.browser.close();
 let fails = 0;
 const ok = (name, cond, info) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + '  ' + info); if (!cond) fails++; };
-for (const [name, snapMax, popMax, nMin] of [['reeflife-clownfish', 300, 120, 500], ['reeflife-cleaner', 300, 120, 500], ['reeflife-parrotfish', 60, 45, 200], ['reeflife-swarm', 60, 120, 5000], ['reeflife-reef-puffer', 25, 30, 200], ['reeflife-reef-boxfish', 25, 30, 200]]) {
+for (const [name, snapMax, popMax, nMin] of [['reeflife-clownfish', 300, 120, 500], ['reeflife-cleaner', 300, 120, 500], ['reeflife-parrotfish', 60, 45, 200], ['reeflife-swarm', 60, 120, 5000], ['reeflife-reef-puffer', 25, 30, 200], ['reeflife-reef-boxfish', 25, 30, 200], ['reeflife-manta', 20, 30, 500]]) {
   const x = rows.find((q) => q.name === name);
   if (!x || !x.n) { ok(`${name}: seen`, false, 'not drawn in the scene'); continue; }
   const info = `${x.n} samples: snap ${x.snap.toFixed(0)} rad/s^2, pop ${x.pop.toFixed(0)} m/s^2, sideways ${x.crab == null ? '-' : (x.crab * 100).toFixed(1) + '%'}`;
