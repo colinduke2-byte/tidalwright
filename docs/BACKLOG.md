@@ -84,8 +84,6 @@ Unfinished work saved on GitHub, to review and merge:
   15) and "Q on the lookout" (a frenzy message can overwrite the call).
 - Co-op home leftovers: the cabins' own bunk UI has no co-op card (sleep still goes through the gated
   travel.sleep); a garden pick in progress is lost if the host leaves; guests see other players' pots but cannot haul them.
-- tests/cabin/walk.mjs is broken on main: a cook panel opened at the stove stalls the cutter, schooner and
-  three-master; after sleeping, "E sleep until morning" can stay up while looking aft (sloop, lugger, sometimes the catamaran).
 - Night deck lanterns now pool at LAMP_POOL 0.85 on lamp slot 5; check in play that nights are not too dark aboard.
 - The catamaran's deckhouse is 1.2 m tall for a sitting saloon and looks boxier; the lugger's stove pipe runs
   diagonally aft through her cabin. Revisit if they read badly in play.

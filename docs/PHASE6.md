@@ -63,6 +63,29 @@ with a default so old saves load.
 Later waves: the fleet (pearl lugger, fishing smack, catamaran), deck customising and boat lights, cabin furnishing,
 character customisation and skills, fly fishing, co-op home and fleet.
 
+## Fleet wave 2: the last three boats and more upgrades
+The player's direction: about 12 boats of different styles and sizes, with lots of upgrades that make them more useful
+and more your own. docs/BOATS.md sections 1, 1b and 1d hold the plan and the quality bar; every new boat meets it.
+
+| Agent | Model | Owns | Job |
+|---|---|---|---|
+| yacht | Opus | new `yacht.js` | The racing yacht (id `yacht`, 12 m, 16,000): fastest upwind, tender and twitchy, small hold |
+| junk | Fable | new `junk.js` | The junk-rigged trader (id `junk`, 16 m, 30,000): battened sails that reef in one pull, the biggest hold, cargo hatch and derrick |
+| ketch | Opus | new `ketch.js` | The expedition ketch (id `ketch`, 15 m, 36,000): long voyages and research, big stores, a lab bench |
+| parts | Opus | new `parts2.js` | New upgrade parts on the existing nine boats, each shown on the boat, with basic, good and best tiers |
+| mine | Opus | new `ownership.js` | Making a boat yours: cabin furnishing, wheel or tiller, bell, string lights, nameboard lettering, burgees, trophies |
+
+Rules for this wave:
+- A new boat is appended to every tier table (TIERS, SLOTS, RIG, ROW_TIERS and the rest). Never write a new boat's
+  tier number in code or tests: use `tierOf('yacht')` (shipyard.js). The lead merges the boats as 9 yacht, 10 junk,
+  11 ketch, whatever order they finish in.
+- Boat code goes in your own module, wired to ship.js, ocean.js, shipyard.js and the rest with the smallest hooks, as
+  fleet.js does for the pearl lugger and the catamaran. Read fleet.js and its hooks first.
+- Every boat: its own handling measured by tests/yard/polars.mjs, crew stations, oars or sweeps for the canals, a cabin
+  in cabins.js (or a plain reason why not), every existing part that fits shown and clear (clip-node and small-clip-node
+  pass for her), deck looks and lights, a far version, mooring at docks, co-op, saves, and the perf budget.
+- The sloop's trace stays IDENTICAL, and every other boat's handling is unchanged (tests/ship/tier-trace.mjs).
+
 ## Keys
 Taken: WASD, Space, Shift, E, C, I, M, P, J, L, T, F, R, X, O, G, V, B, Z, Q, Tab, 1, 2, Esc. Ask the lead before taking
 a new key; prefer E for context actions and a menu entry over a new key.
