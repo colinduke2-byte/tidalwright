@@ -1056,7 +1056,7 @@ function createOctopus(scene, A, world, rng, fx) {
   mesh.name = 'reeflife-octopus'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.scale.setScalar(1.35);
   scene.add(mesh);
   const d0 = dens[0] ?? A.heads[0];
-  const o = { x: d0.x, z: d0.z, y: world.groundAt(d0.x, d0.z), yaw: rng() * TAU, mode: 'den', timer: 5 + rng() * 10, den: 0, tx: 0, tz: 0, vx: 0, vy: 0, vz: 0, pitch: 0, jetT: 0, alarm: 0, gait: 0, walk: 0, jet: 0, curl: 1 };
+  const o = { x: d0.x, z: d0.z, y: world.groundAt(d0.x, d0.z), yaw: rng() * TAU, mode: 'den', timer: 5 + rng() * 10, den: 0, tx: 0, tz: 0, vx: 0, vy: 0, vz: 0, pitch: 0, w: 0, jetT: 0, alarm: 0, gait: 0, walk: 0, jet: 0, curl: 1 };
   const target = new THREE.Color(), cRock = C('#9a7d66'), cSand = C('#cdb68a'), cCoral = C('#b0745a'), cPale = C('#f2e9de'), cDark = C('#6e2620'), cHunt = C('#9a4a3a');
   const lastD = { x: 0, z: 0, ok: false };
   function pickDen(rnd, far) {
@@ -1085,41 +1085,43 @@ function createOctopus(scene, A, world, rng, fx) {
         o.alarm = 1;
       }
       o.timer -= dt;
-      let walkT = 0, jetT = 0, curlT = 0;
+      let walkT = 0, jetT = 0, curlT = 0, pitchT = 0, turned = false;
       if (o.mode === 'jet') {
         jetT = 1; o.jetT -= dt;
         const drag = Math.exp(-1.4 * dt); o.vx *= drag; o.vz *= drag; o.vy = o.vy * drag - 0.6 * dt;
         o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
         const gy = world.groundAt(o.x, o.z); if (o.y < gy + 0.1) { o.y = gy + 0.1; o.vy = 0; }
         o.y = Math.min(o.y, -0.5);
-        o.yaw = turnTo(o.yaw, Math.atan2(-o.vx, -o.vz), dt * 8);   // mantle first
-        o.pitch = 0.5;
+        easeTurn(o, Math.atan2(-o.vx, -o.vz), 8, dt, 60); turned = true;   // mantle first
+        pitchT = 0.5;
         if (o.jetT <= 0) { o.mode = 'settle'; o.timer = 8 + rnd() * 8; fx.puff(o.x, gy + 0.05, o.z, 0.6, 1.6); }
       } else if (o.mode === 'settle') {
-        curlT = 0.8; o.pitch = 0;
+        curlT = 0.8;
         const gy = world.groundAt(o.x, o.z); o.y += (gy - o.y) * lerpK(3, dt);
         if (o.timer <= 0) { o.mode = 'crawl'; o.den = pickDen(rnd, false); }
       } else if (o.mode === 'den') {
-        curlT = 1; o.pitch = 0;
+        curlT = 1;
         const d = dens[o.den]; o.x += (d.x - o.x) * lerpK(1, dt); o.z += (d.z - o.z) * lerpK(1, dt); o.y = world.groundAt(o.x, o.z);
-        if (F.din && dd < 8) o.yaw = turnTo(o.yaw, Math.atan2(F.dx - o.x, F.dz - o.z), dt * 0.8);   // eyes on the diver
+        if (F.din && dd < 8) { easeTurn(o, Math.atan2(F.dx - o.x, F.dz - o.z), 0.8, dt); turned = true; }   // eyes on the diver
         if (o.timer <= 0) {
           o.mode = 'crawl'; o.den = pickDen(rnd, night > 0.5);
           if (night > 0.5 && rnd() < 0.5) { const h = A.heads[(rnd() * A.heads.length) | 0]; o.tx = h.x + h.r + 0.5; o.tz = h.z; o.hunt = true; } else o.hunt = false;
         }
       } else {   // crawl
-        walkT = 1; o.pitch = 0;
+        walkT = 1;
         const d = dens[o.den], tx = o.hunt ? o.tx : d.x, tz = o.hunt ? o.tz : d.z;
         const dx = tx - o.x, dz = tz - o.z, l = Math.hypot(dx, dz);
         if (l < 0.4) { o.mode = 'den'; o.timer = night > 0.5 ? 4 + rnd() * 6 : 18 + rnd() * 30; if (o.hunt) { o.hunt = false; } }
         else {
-          o.yaw = turnTo(o.yaw, Math.atan2(dx, dz), dt * 1.2);
+          easeTurn(o, Math.atan2(dx, dz), 1.2, dt); turned = true;
           const sp = 0.35 + 0.2 * night;
           o.x += Math.sin(o.yaw) * sp * dt; o.z += Math.cos(o.yaw) * sp * dt;
           o.y += (world.groundAt(o.x, o.z) - o.y) * lerpK(6, dt);
           o.gait += dt * 5;
         }
       }
+      if (!turned) easeTurn(o, null, 8, dt, 20);   // (a turn under way runs down, it does not stop dead)
+      o.pitch += (pitchT - o.pitch) * lerpK(jetT ? 10 : 4, dt);   // (it was set: a 0.5 rad step at the start and the end of a jet)
       o.walk += (walkT - o.walk) * lerpK(3, dt); o.jet += (jetT - o.jet) * lerpK(jetT ? 10 : 2, dt); o.curl += (curlT - o.curl) * lerpK(1.5, dt);
       // colour: match the bottom; flash pale then dark when alarmed; reddish when hunting at night
       const sn = sandNear(o.x, o.z);
