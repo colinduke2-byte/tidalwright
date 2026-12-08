@@ -34,14 +34,21 @@
 // home.build(id, { free }) (tests), home.shopHtml() / home.shopAct(a, d) (the Gullhaven chandlery sells materials).
 //
 // Save: state.g.home (defaultHome below; migrateHome fills in anything an older save lacks).
-// Co-op: the host owns the island. The host publishes { c, l, m } in sharedW.home; a guest sees the host's buildings and can
-// gather and buy materials for itself, but only the host builds.
+// Co-op (agent coophome, rules in coophome.js): the host owns the island and publishes it in sharedW.home: { c claimed, l levels,
+// m trophies, mt the Key's materials, f the Key fund, cr the garden store, b the build going up [building, level, tenths of s] }.
+// A guest sees the host's buildings and the build going up, gathers and buys materials for its own store, and can give
+// materials and coins to the Key (requests hGive, hFund; back to the guest if the host leaves first). A guest starts a build
+// (hBuild) only when the Key fund and the Key's store pay all of it; the host's builds take the fund first, then his purse.
+// A garden pick (hPick) gives the guest half of what is ripe (coophome pickShare). Saved: h.fund (coins) and h.gifts
+// ({ name: coins }, the last eight givers).
 // Test hook: ?home=all claims the Key and shows every building at its finest step (not saved).
 import * as THREE from 'three';
 import * as Kit from './town-kit.js';
 import * as S from './shore.js';
 import { SHARED } from './shared.js';
 import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
+import { coopHub } from './coophome.js';
+import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, COOP_RULES } from './coophome-rules.js';
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 /** The prevailing wind blows TOWARD this bearing (ocean.js WIND_DIR, radians, x = sin, z = cos): from the north-west. */
@@ -174,7 +181,7 @@ export const TROPHY_KEEP = 24;
 
 // ═════════════════════════════ rules (pure; node tests use these) ═════════════════════════════
 export function defaultHome() {
-  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0 };
+  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0, fund: 0, gifts: {} };
 }
 const int = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
 /** An older save (or none) becomes a valid home: every field present, levels 0..3, counts whole and not negative. */
@@ -187,6 +194,8 @@ export function migrateHome(h) {
   if (h.taken && typeof h.taken === 'object') out.taken = { day: int(h.taken.day, 0, 1e6), ids: Array.isArray(h.taken.ids) ? h.taken.ids.filter((s) => typeof s === 'string').slice(0, 64) : [] };
   if (Array.isArray(h.trophies)) out.trophies = h.trophies.filter((t) => t && typeof t.speciesId === 'string' && Number.isFinite(t.kg)).slice(0, TROPHY_KEEP)
     .map((t) => ({ speciesId: t.speciesId, name: String(t.name || t.speciesId).slice(0, 40), kg: +t.kg, len: Number.isFinite(t.len) ? +t.len : 0.5, day: int(t.day, 0, 1e6) }));
+  out.fund = int(h.fund, 0, 1e7);   // co-op: coins friends gave to the Key (and what is left of them)
+  if (h.gifts && typeof h.gifts === 'object') for (const k of Object.keys(h.gifts).slice(-8)) { const n = int(h.gifts[k], 0, 1e7); if (n && k.length <= 16) out.gifts[k] = n; }
   if (!out.claimed) out.lv = {};   // nothing stands on an unclaimed Key
   return out;
 }
@@ -280,9 +289,10 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       const w = net.hostPresence()?.w?.home; const lv = {};
       if (w && typeof w.l === 'string') IDS.forEach((id, i) => { const n = +w.l[i] || 0; if (n > 0 && n <= 3) lv[id] = n; });
       const tr = Array.isArray(w?.m) ? w.m.filter((x) => Array.isArray(x)).slice(0, 8).map(([len, kg], i) => ({ speciesId: 'host' + i, name: 'A fish', len: Math.max(0.2, Math.min(4, +len || 0.5)), kg: +kg || 1, day: 0 })) : [];
-      return { claimed: !!(w && w.c), lv, trophies: tr };
+      const b = Array.isArray(w?.b) && IDS[w.b[0]] ? { id: IDS[w.b[0]], level: Math.max(1, Math.min(3, w.b[1] | 0)), t: Math.max(0, +w.b[2] || 0) / 10 } : null;
+      return { claimed: !!(w && w.c), lv, trophies: tr, mat: decodeCounts(MATERIAL_IDS, w?.mt), fund: Math.max(0, +w?.f || 0), crops: decodeCounts(CROPS.map((c) => c.id), w?.cr), b };
     }
-    const h = G(); return { claimed: h.claimed, lv: h.lv, trophies: h.trophies };
+    const h = G(); return { claimed: h.claimed, lv: h.lv, trophies: h.trophies, mat: h.mat, fund: h.fund | 0, crops: h.crops, b: null };
   }
   let view = shown();
   const lvOf = (id) => (view.lv[id] | 0);
@@ -498,11 +508,13 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (b) { emit('built', b.id, b.level); state.emit('home-built', b.id, b.level); emit('change'); say(`The ${BUILDINGS[b.id].levels[b.level - 1].name.toLowerCase()} is built.`); }
   }
   function build(id, o = {}) {
-    if (guest()) return { ok: false, reason: 'The host owns the Key: only the host can build on it.' };
+    if (guest()) return askBuild(id);
     if (building) return { ok: false, reason: `The ${nameOf(building.id)} is still going up.` };
-    const h = G(), r = applyBuild(h, id, state.g.money, !!o.free);
+    const h = G(), fundOnly = !!o.fundOnly, money = fundOnly ? 0 : state.g.money;
+    if (fundOnly && !o.free) { const c = costOf(id, levelOf(h, id) + 1), gp = c ? guestPays(c.coins, h.fund) : { ok: false, reason: 'There is no such building.' }; if (!gp.ok) return gp; }
+    const r = applyBuild(h, id, money + (h.fund | 0), !!o.free);
     if (!r.ok) return r;
-    if (r.coins) state.addMoney(-r.coins);
+    if (r.coins) { const p = payBuild(r.coins, h.fund, money); h.fund = (h.fund | 0) - p.fromFund; if (p.fromPurse) state.addMoney(-p.fromPurse); r.fromFund = p.fromFund; }
     view = shown(); state.emit('change'); state.save && state.save();
     if (o.instant) { rebuild(); placeStakes(); placePlants(); emit('built', id, r.level); state.emit('home-built', id, r.level); emit('change'); }
     else startBuild(id, r.level);
@@ -537,19 +549,81 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (farMesh) farMesh.visible = st === 'far';
   }
 
-  // ---- co-op: the host publishes the island; a guest follows it
-  let pubT = 0, sig = '';
+  // ---- co-op: the host publishes the island; a guest follows it (and sees a build go up)
+  let pubT = 0, sig = '', sig2 = '';
   function coop(dt) {
     if (!net || net.mode === 'solo' || SHOW_ALL) return;
     if (net.mode === 'host' && sharedW) {
-      if ((pubT -= dt) > 0) return; pubT = 1;
-      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]) };
+      if ((pubT -= dt) > 0) return; pubT = building ? 0.25 : 1;
+      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]),
+        mt: encodeCounts(MATERIAL_IDS, h.mat), f: h.fund | 0, cr: encodeCounts(CROPS.map((c) => c.id), h.crops), b: building ? [IDS.indexOf(building.id), building.level, Math.round(building.t * 10)] : null };
       return;
     }
-    if ((pubT -= dt) > 0) return; pubT = 0.5;
+    if ((pubT -= dt) > 0) return; pubT = 0.25;
     const v = shown(), s = (v.claimed ? 'c' : '') + IDS.map((id) => v.lv[id] | 0).join('') + v.trophies.map((t) => t.len).join(',');
-    if (s !== sig) { sig = s; view = v; rebuild(); placeStakes(); placePlants(); emit('change'); }
+    const hb = v.b;
+    if (s !== sig) {
+      sig = s; view = v;
+      if (hb && !building) { startBuild(hb.id, hb.level); building.t = hb.t; }
+      else rebuild();
+      placeStakes(); placePlants(); emit('change');
+    } else {
+      const s2 = JSON.stringify([v.mat, v.fund, v.crops]); view = v; if (s2 !== sig2) { sig2 = s2; emit('change'); if (openId !== undefined) render(); }
+      if (hb && !building) { startBuild(hb.id, hb.level); building.t = hb.t; }
+    }
+    if (building && !hb && building.t > 0.5) building.t = Math.max(building.t, BUILD_SECONDS);   // the host's build is up: finish ours now
+    else if (building && hb && hb.id === building.id && Math.abs(hb.t - building.t) > 1) building.t = hb.t;
   }
+  // ---- co-op: what a guest asks of the host's Key (net requests; coophome.js keeps a gift if the host leaves first)
+  const CH = () => coopHub.inst;
+  const mats0 = () => { const o = {}; for (const m of MATERIAL_IDS) o[m] = G().mat[m] | 0; return o; };
+  function giveMats(want) {
+    const C = CH(); if (!guest() || !C) return { ok: false, reason: 'Only a guest gives to the host\'s Key.' };
+    const g = giftOf(mats0(), want); if (!g.total) return { ok: false, reason: 'You have none of those materials in your store. Gather them on the Key or buy them at the Gullhaven chandlery.' };
+    const h = G();
+    for (const [m, n] of Object.entries(g.give)) {
+      h.mat[m] = (h.mat[m] | 0) - n; if (!h.mat[m]) delete h.mat[m];
+      C.send('hGive', { m, n }, () => { const hh = G(); hh.mat[m] = (hh.mat[m] | 0) + n; emit('change'); });
+    }
+    state.emit('change'); state.save && state.save(); emit('change');
+    return { ok: true, reason: '', text: `You give ${Object.entries(g.give).map(([m, n]) => `${n} ${MATERIALS[m].name.toLowerCase()}`).join(', ')} to the Key.` };
+  }
+  function giveCoins(n) {
+    const C = CH(); n = Math.floor(n); if (!guest() || !C || !(n > 0)) return { ok: false, reason: 'Only a guest gives to the Key fund.' };
+    if (state.g.money < n) return { ok: false, reason: `You have ${Math.floor(state.g.money)} coins, not ${n}.` };
+    state.addMoney(-n); C.send('hFund', { n }, () => state.addMoney(n)); state.save && state.save();
+    return { ok: true, reason: '', text: `You put ${n} coins in the Key fund.` };
+  }
+  function askBuild(id) {
+    const C = CH(), B = BUILDINGS[id]; if (!C || !B) return { ok: false, reason: 'The host owns the Key: only the host can build on it.' };
+    if (view.b) return { ok: false, reason: `The ${nameOf(view.b.id)} is still going up.` };
+    const c = checkBuild({ claimed: view.claimed, lv: view.lv, mat: view.mat }, id, view.fund);
+    if (!c.ok) return { ok: false, reason: c.reason.replace('you have', 'the Key fund holds') };
+    C.send('hBuild', { b: id });   // not 'id': net.request uses that for its own id
+    return { ok: true, level: c.level, asked: true };
+  }
+  if (net && net.onRequest) net.onRequest((peer, req) => {
+    if (!req || net.mode !== 'host' || !/^h(Give|Fund|Build|Pick)$/.test(req.k)) return;
+    const C = CH(), who = C ? C.peerName(peer) : 'Your friend', h = G();
+    const note = (t) => { if (C) C.grant(peer, 'note', 0, t.slice(0, 64)); };
+    if (req.k === 'hGive' && MATERIALS[req.m]) {
+      const n = Math.max(0, Math.min(COOP_RULES.maxGift, Math.floor(req.n) || 0)); if (!n) return;
+      h.mat[req.m] = (h.mat[req.m] | 0) + n; say(`${who} gives ${n} ${MATERIALS[req.m].name.toLowerCase()} to the Key.`); emit('change'); state.save && state.save();
+    } else if (req.k === 'hFund') {
+      const n = Math.max(0, Math.min(COOP_RULES.maxGift, Math.floor(req.n) || 0)); if (!n) return;
+      h.fund = (h.fund | 0) + n; h.gifts[who] = (h.gifts[who] | 0) + n;
+      const ks = Object.keys(h.gifts); if (ks.length > 8) delete h.gifts[ks[0]];
+      say(`${who} puts ${n} coins in the Key fund. It holds ${h.fund}.`); emit('change'); state.save && state.save();
+    } else if (req.k === 'hBuild' && typeof req.b === 'string' && BUILDINGS[req.b]) {
+      const id = req.b, r = build(id, { fundOnly: true });
+      if (r.ok) { say(`${who} starts work on the ${BUILDINGS[id].levels[r.level - 1].name.toLowerCase()}, paid from the Key fund.`); note(`Work starts on the ${BUILDINGS[id].levels[r.level - 1].name.toLowerCase()}.`); }
+      else note(r.reason);
+    } else if (req.k === 'hPick') {
+      let n = 0;
+      for (const c of CROPS) { const have = h.crops[c.id] | 0, k = pickShare(have, true); if (!k) continue; const got = api.takeCrop(c.id, k); if (got && C) { C.grant(peer, 'crop', got, c.id); n += got; } }
+      if (C) C.grant(peer, 'cropDone', n, ''); if (n) say(`${who} picks ${n} from the garden.`);
+    }
+  });
   // the save follows a session change (a guest goes back to its own Key)
   if (net && net.on) net.on('mode', () => { sig = ''; pubT = 0; refresh(true); });
 
@@ -582,18 +656,39 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   function act(a, d) {
     if (a === 'close') return close();
     if (a === 'claim') { const r = claim(); note = r.ok ? 'Driftwood Key is yours. The plots are marked with stakes: walk to one and press E to build.' : r.reason; noteBad = !r.ok; return render(); }
-    if (a === 'build') { const r = build(d.id); if (r.ok) { close(); say(`Work starts on the ${BUILDINGS[d.id].levels[r.level - 1].name.toLowerCase()}.`); return; } note = r.reason; noteBad = true; return render(); }
+    if (a === 'build') { const r = build(d.id); if (r.ok && r.asked) { note = `You ask to start the ${BUILDINGS[d.id].levels[r.level - 1].name.toLowerCase()} from the Key fund.`; noteBad = false; return render(); } if (r.ok) { close(); say(`Work starts on the ${BUILDINGS[d.id].levels[r.level - 1].name.toLowerCase()}.`); return; } note = r.reason; noteBad = true; return render(); }
+    if (a === 'give') { const id = d.id, want = id ? missingMats(costOf(id, lvOf(id) + 1).mats, view.mat) : (d.m ? { [d.m]: 1e6 } : null); const r = giveMats(want); note = r.ok ? r.text : r.reason; noteBad = !r.ok; return render(); }
+    if (a === 'fund') { const r = giveCoins(+d.n); note = r.ok ? r.text : r.reason; noteBad = !r.ok; return render(); }
     if (a === 'go') { openId = d.id; note = ''; return render(); }
     if (a === 'plan') { openId = null; note = ''; return render(); }
     if (a === 'sleep') { close(); if (market && market.sleep) market.sleep(); else state.sleep(); return; }
     if (a === 'buy') { const r = shopAct('home-buy', d); note = r.note; noteBad = r.bad; return render(); }
   }
   const matLine = (mats, have) => Object.entries(mats).map(([m, n]) => { const hv = (have[m] | 0); return `<span class="${hv >= n ? 'ok' : 'short'}">${esc(MATERIALS[m].name)} ${Math.min(hv, n)}/${n}</span>`; }).join(' ');
+  function guestStepHtml(id, s) {
+    const lv = lvOf(id), B = BUILDINGS[id];
+    if (lv >= 3) return s + '<p class="q">This is the finest it gets.</p></section>';
+    const L = B.levels[lv], cost = costOf(id, lv + 1), c = checkBuild({ claimed: view.claimed, lv: view.lv, mat: view.mat }, id, view.fund);
+    const miss = missingMats(cost.mats, view.mat), mine = giftOf(mats0(), miss);
+    s += `<div class="step"><b>${lv ? 'Next' : 'First'}: ${esc(L.name)}</b><p>${esc(L.text)}</p><p class="cost">${cost.coins} coins · ${matLine(cost.mats, view.mat)}</p>
+      <p class="q">The host owns the Key. You can give materials from your own store and coins to the Key fund, and start this step yourself once the fund and the Key's store pay for all of it.</p>
+      <button data-act="give" data-id="${id}"${mine.total ? '' : ' disabled'}>Give what is missing from your store</button>
+      <button class="${c.ok && !view.b ? 'go' : ''}" data-act="build" data-id="${id}"${c.ok && !view.b ? '' : ' disabled'}>Build it from the Key fund</button>${c.ok ? '' : `<p class="why">${esc(c.reason.replace('and you have', 'and the Key fund holds'))}</p>`}</div>`;
+    return s + '</section>';
+  }
+  function fundHtml() {
+    const h = G(), f = guest() ? view.fund : h.fund | 0, gifts = guest() ? null : Object.entries(h.gifts || {});
+    if (!guest() && !f && !(gifts && gifts.length)) return '';
+    let s = `<section><h3>The Key fund</h3><p class="q">The fund holds ${f} coins. ${guest() ? 'Builds take their coins from the fund first. Only the fund pays for a step you start.' : 'Your builds take their coins from the fund first, then from your purse.'}</p>`;
+    if (gifts && gifts.length) s += `<p class="q">Given by ${gifts.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}.</p>`;
+    if (guest()) s += `<p>${COOP_RULES.giveCoins.map((n) => `<button data-act="fund" data-n="${n}"${state.g.money >= n ? '' : ' disabled'}>Give ${n} coins</button>`).join(' ')}</p>`;
+    return s + '</section>';
+  }
   function stepHtml(id) {
-    const h = G(), lv = lvOf(id), B = BUILDINGS[id], c = guest() ? null : checkBuild(h, id, state.g.money);
+    const h = G(), lv = lvOf(id), B = BUILDINGS[id], c = guest() ? null : checkBuild(h, id, state.g.money + (h.fund | 0));
     let s = `<section><h3>${esc(B.name)}${lv ? ` · ${esc(B.levels[lv - 1].name)}` : ''}</h3>`;
     if (lv) s += `<p class="q">${esc(B.levels[lv - 1].text)}</p>`;
-    if (guest()) return s + '<p class="q">The host owns the Key, so only the host can build on it.</p></section>';
+    if (guest()) return guestStepHtml(id, s);
     if (lv < 3) {
       const L = B.levels[lv], cost = costOf(id, lv + 1);
       s += `<div class="step"><b>${lv ? 'Next' : 'First'}: ${esc(L.name)}</b><p>${esc(L.text)}</p><p class="cost">${cost.coins} coins · ${matLine(cost.mats, h.mat)}</p>
@@ -621,12 +716,13 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   function planHtml() {
     const h = G();
     let s = `<section><h3>The plan</h3><p class="q">Plots are marked with stakes. Walk to one and press E, or choose here.</p><table>`;
-    for (const id of IDS) { const lv = lvOf(id), B = BUILDINGS[id], c = guest() ? null : checkBuild(h, id, state.g.money);
+    for (const id of IDS) { const lv = lvOf(id), B = BUILDINGS[id], c = guest() ? checkBuild({ claimed: view.claimed, lv: view.lv, mat: view.mat }, id, view.fund) : checkBuild(h, id, state.g.money + (h.fund | 0));
       s += `<tr><td><button class="link" data-act="go" data-id="${id}">${esc(B.name)}</button></td><td>${lv ? esc(B.levels[lv - 1].name) : '<span class="q">not built</span>'}</td><td>${lv < 3 ? `${esc(B.levels[lv].name)}: ${costOf(id, lv + 1).coins} coins${c && c.ok ? ' <b class="ok">ready</b>' : ''}` : 'finest'}</td></tr>`; }
     return s + '</table></section>';
   }
   function matsHtml() {
     const h = G();
+    if (guest()) return `<section><h3>Materials</h3><table><tr><td></td><td class="n q">on the Key</td><td class="n q">yours</td><td></td></tr>${MATERIAL_IDS.map((m) => `<tr><td>${esc(MATERIALS[m].name)}</td><td class="n">${view.mat[m] | 0}</td><td class="n">${h.mat[m] | 0}</td><td>${h.mat[m] ? `<button data-act="give" data-m="${m}">Give all</button>` : ''}</td></tr>`).join('')}</table></section>`;
     return `<section><h3>Materials on the Key</h3><table>${MATERIAL_IDS.map((m) => `<tr><td>${esc(MATERIALS[m].name)}</td><td class="n">${h.mat[m] | 0}</td><td class="q">${esc(MATERIALS[m].from)}</td></tr>`).join('')}</table></section>`;
   }
   function render() {
@@ -636,8 +732,8 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       body = guest() ? '<section><p class="q">The host has not claimed the Key yet.</p></section>' : `<section><h3>Claim the Key</h3><p class="q">The island has a dock, a hut and a market, and nobody holds it. Drive in the marker post and it is yours to build on: a house, a smokehouse, a jetty on the sheltered side and more, each in three steps.</p>
         <p class="q">You pay for each building in coins and materials. Gather driftwood, stone and thatch on the Key, salvage from the old wreck on the home reef, or buy the rest at the Gullhaven chandlery.</p>
         <button class="go" data-act="claim">Claim Driftwood Key</button></section>`;
-    } else if (openId) { title = BUILDINGS[openId].name; body = stepHtml(openId) + useHtml(openId) + `<section><button class="link" data-act="plan">See the whole plan</button></section>` + matsHtml(); }
-    else body = planHtml() + matsHtml();
+    } else if (openId) { title = BUILDINGS[openId].name; body = stepHtml(openId) + useHtml(openId) + `<section><button class="link" data-act="plan">See the whole plan</button></section>` + fundHtml() + matsHtml(); }
+    else body = planHtml() + fundHtml() + matsHtml();
     panel.innerHTML = `<div class="twh-head"><b>${esc(title)}</b><span>${esc(state.clockText())}</span><div class="twh-money">${Math.floor(state.g.money)} coins</div><button class="twh-x" data-act="close">Esc</button></div>
       <div class="twh-body">${body}</div>${note ? `<div class="twh-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
   }
@@ -691,8 +787,12 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     jetty() { const I = placed.info.docks, p = plots.docks; if (!I || !lvOf('docks')) return null; return { root: { x: p.x, z: p.z }, heading: p.ry, len: I.len, hw: 1.1, y: p.y }; },
     homes() { const lv = lvOf('house'); return lv ? [{ building: 'house', beds: CAPACITY.house.beds[lv - 1] - 1 }] : []; },
     jobs() { const out = []; for (const J of JOBS) { const lv = lvOf(J.building); if (lv && J.slots[lv - 1]) out.push({ building: J.building, job: J.job, slots: J.slots[lv - 1] }); } return out; },
-    crops() { return { ...G().crops }; },
-    takeCrop(id, n = 1) { const h = G(), have = h.crops[id] | 0, k = Math.max(0, Math.min(have, n | 0)); if (k) { h.crops[id] = have - k; if (!h.crops[id]) delete h.crops[id]; placePlants(); emit('change'); } return k; },
+    crops() { return { ...(guest() ? view.crops || {} : G().crops) }; },
+    /** co-op: how many of n ripe a pick takes here (half in a co-op game, coophome pickShare); a guest's pick asks the host. */
+    pickShare: (n) => pickShare(n, !!(net && net.mode !== 'solo')),
+    coopPick() { const C = CH(); if (!guest() || !C) return false; C.send('hPick', {}); return true; },
+    giveMats, giveCoins, get fund() { return guest() ? view.fund : G().fund | 0; }, keyMaterials() { return { ...(guest() ? view.mat : G().mat) }; },
+    takeCrop(id, n = 1) { if (guest()) return 0; const h = G(), have = h.crops[id] | 0, k = Math.max(0, Math.min(have, n | 0)); if (k) { h.crops[id] = have - k; if (!h.crops[id]) delete h.crops[id]; placePlants(); emit('change'); } return k; },
     trophies() { return view.trophies.map((t) => ({ ...t })); },
     materials() { const h = G(), o = {}; for (const m of MATERIAL_IDS) o[m] = h.mat[m] | 0; return o; },
     addMaterial(id, n) { if (!MATERIALS[id]) return 0; const h = G(); h.mat[id] = Math.max(0, (h.mat[id] | 0) + Math.round(n)); if (!h.mat[id]) delete h.mat[id]; emit('change'); return h.mat[id] | 0; },
@@ -711,7 +811,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
         building.t += dt; const k = Math.min(1, building.t / BUILD_SECONDS), e = 1 - Math.pow(1 - k, 3);
         if (risingMesh) risingMesh.scale.y = 0.02 + 0.98 * e;
         if (scaffold.visible) { for (let i = 0; i < scaffold.count; i++) { scaffold.getMatrixAt(i, _m); _m.decompose(_p, _q, _s); _s.y = 0.1 + Math.min(6, 1 + 5 * e); scaffold.setMatrixAt(i, _m.compose(_p, _q, _s)); } scaffold.instanceMatrix.needsUpdate = true; }
-        if (k >= 1) finishBuild();
+        if (k >= 1 && !(guest() && view.b && view.b.id === building.id)) finishBuild();   // a guest finishes with the host
       }
       if (focus) lod(focus);
       lights();

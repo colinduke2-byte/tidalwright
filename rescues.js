@@ -20,12 +20,18 @@
 // The rescued crew go on the roster (roster.js) as crew aboard; villagers.js does the rest.
 //
 // Saved in state.g.people.r: { v, inc, saved: { crewId: day }, ships: { shipId: day }, fail: { id: day }, lastCheck, n }.
-// Co-op: only a solo player or the host puts out rescues; a guest sees none (they are not shared yet).
+// Co-op (agent coophome): only a solo player or the host puts out rescues. The host publishes the one in progress (sharedW.rs,
+// coophome-rules.js encodeRescue); a guest sees her, her signs and the map mark, and joins in: what E does for a guest is asked
+// of the host (request 'rsc'), who does it with the shared boat. A guest swimming someone back carries them on the guest's
+// screen (gc: people carried by guests). The rescued crew join the host's roster. A ship's skipper pays every player who joined
+// (helped, or was within COOP_RULES.rescueJoinR of her, aboard or not) the full reward, each into their own purse.
 import * as THREE from 'three';
 import { CREW, SHIPS } from './people-data.js';
 import { getRoster } from './roster.js';
 import { buildCharacter, createAnimator } from './character.js';
 import { buildTrader } from './trader-boat.js';
+import { coopHub } from './coophome.js';
+import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
 export const TUNE = {
@@ -352,7 +358,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   let action = null;   // the action E would do now, or null
   const hull = () => (boat.hullBow ?? 3.5);
   function nowAction() {
-    const r = save(), inc = r.inc; if (!inc || !built || isGuest()) return null;
+    const inc = isGuest() ? gInc : save().inc; if (!inc || !built) return null;
     const step = built.info.help[inc.step]; if (!step) return null;
     const m = player.mode, bd = Math.hypot(boat.position.x - built.x, boat.position.z - built.z);
     const pd = Math.hypot(player.position.x - built.x, player.position.z - built.z);
@@ -372,6 +378,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     return null;
   }
   function act(a, t) {
+    if (isGuest()) { guestAct(a); return; }
     const r = save(), inc = r.inc, info = incidentInfo(inc.kind, inc.ref);
     if (a === 'waitTide') { say(`<b>${esc(cap(info.boat))}</b><span>She is hard aground. Wait for the flood to lift her.</span>`); return; }
     if (a === 'crew') { takeAboard(info.people - (inc.taken || 0)); return; }
@@ -388,11 +395,11 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     void t;
   }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  function takeAboard(n) {
+  function takeAboard(n, fromGuest = false) {
     const r = save(), inc = r.inc; if (!inc) return;
     inc.taken = (inc.taken || 0) + n;
-    for (const pr of built.people.splice(0, n)) if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root);
-    if (built.sw && n > 0) { if (built.sw.rig.root.parent) built.sw.rig.root.parent.remove(built.sw.rig.root); built.sw = null; }
+    if (built && !fromGuest) for (const pr of built.people.splice(0, n)) if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root);
+    if (built && built.sw && n > 0 && !fromGuest) { if (built.sw.rig.root.parent) built.sw.rig.root.parent.remove(built.sw.rig.root); built.sw = null; }
     if (inc.kind === 'crew') { rescued(inc.ref); return; }
     if (inc.taken >= incidentInfo(inc.kind, inc.ref).people) nextStep();
   }
@@ -402,6 +409,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (inc.step >= info.help.length) {
       const pay = TUNE.reward[info.help[info.help.length - 1]] || 0;
       if (pay) state.addMoney(pay);
+      for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
       say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
       state.emit('rescue', { kind: 'ship', ref: inc.ref });
       endIncident(true);
@@ -413,6 +421,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const m = roster.add({ id, name: c.name, source: 'rescue', status: 'crew', job: null }) || roster.get(id);
     if (m && m.status !== 'crew') roster.setStatus(id, 'crew');
     say(`<b>${esc(c.name)} is aboard</b><span>Rescued from the ${esc(SITES[id].boat)}. Open the People page in your journal (J) to give ${esc(c.name)} a station.</span>`, 8);
+    if (r.inc) for (const peer of joiners(r.inc)) coopHub.inst.grant(peer, 'note', 0, `${c.name} is aboard, rescued from the ${SITES[id].boat}.`.slice(0, 64));
     state.emit('rescue', { kind: 'crew', ref: id });
     endIncident(true);
     for (const fn of savedFns) { try { fn(roster.get(id)); } catch (e) { console.error(e); } }
@@ -431,18 +440,103 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     const mineN = () => {
       if (otherN) otherN();
       action = nowAction();
-      if (action && (player.prompt === 'E jump overboard' || player.prompt === 'E leave the helm' || !player.prompt)) player.prompt = ACT[action];
+      if (action && (player.prompt === 'E jump overboard' || player.prompt === 'E leave the helm' || !player.prompt || (isGuest() && !/^E /.test(player.prompt)))) player.prompt = ACT[action];   // a guest on deck: over crew.js's "Ana has the helm"
       else if (action && player.prompt !== ACT[action]) action = null;
     };
     Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
     Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
   }
 
+  // ───────── co-op (coophome.js) ─────────
+  let gc = 0, gcRef = '', pubT = 0;
+  const acted = new Set();   // host: guests who helped with the incident now
+  function joiners(inc) {
+    const C = coopHub.inst; if (!C || C.mode !== 'host') return [];
+    const players = C.guests().map((i) => { const pl = i.p && i.p.pl, on = pl && (pl.m === 'crew' || pl.m === 'helm');
+      return { peer: i.peer, role: 'guest', x: on ? boat.position.x : pl ? +pl.x : NaN, z: on ? boat.position.z : pl ? +pl.z : NaN }; });
+    return rescueJoiners(players, inc.x, inc.z, acted);
+  }
+  function hostCoop(dt) {
+    const C = coopHub.inst; if (!C || C.mode !== 'host') return;
+    const inc = save().inc;
+    if (!inc || inc.ref !== gcRef) { gc = 0; gcRef = inc ? inc.ref : ''; acted.clear(); }
+    if ((pubT -= dt) > 0) return; pubT = 0.25;
+    C.publish('rs', encodeRescue(inc, gc));
+  }
+  if (net && net.onRequest) net.onRequest((peer, req) => {
+    if (!req || req.k !== 'rsc' || isGuest() || !net || net.mode !== 'host') return;
+    const r = save(), inc = r.inc; if (!inc || req.r !== inc.ref) return;
+    acted.add(peer);
+    if (!built) build(inc);
+    const info = incidentInfo(inc.kind, inc.ref), step = info.help[inc.step], C = coopHub.inst, who = C ? C.peerName(peer) : 'Your friend';
+    if (req.a === 'swim') { if (step !== 'crew') return; gc++; const pr = built.people.shift(); if (pr && pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); say(`<b>${esc(info.name)}</b><span>${esc(who)} swims one of them back to the boat.</span>`); return; }
+    if (req.a === 'in') { if (gc > 0) gc--; if (step === 'crew') takeAboard(1, true); return; }
+    if (req.a === step && ['crew', 'tow', 'pump', 'cut', 'dive'].includes(step)) {
+      if (step === 'tow' && inc.towing) return; if (step === 'pump' && inc.pump > 0) return;
+      say(`<b>${esc(who)}</b><span>${esc({ crew: 'takes the crew aboard.', tow: 'passes a towline across.', pump: 'passes a pump across.', cut: 'cuts the trailing rigging free.', dive: 'frees the anchor.' }[step])}</span>`, 4);
+      act(step, 0);
+    }
+  });
+  // a guest: the host's incident, drawn and joined
+  let gInc = null, gMarked = false;
+  const total = (inc) => (inc.kind === 'crew' ? 1 : incidentInfo(inc.kind, inc.ref).people);
+  function guestAct(a) {
+    const inc = gInc, C = coopHub.inst; if (!inc || !C || !built) return;
+    const info = incidentInfo(inc.kind, inc.ref);
+    if (a === 'waitTide') { say(`<b>${esc(cap(info.boat))}</b><span>She is hard aground. Wait for the flood to lift her.</span>`); return; }
+    if (a === 'swim') {
+      const pr = built.people.shift(); if (!pr) return;
+      pr.rig.root.parent.remove(pr.rig.root); scene.add(pr.rig.root); built.sw = pr;
+      C.send('rsc', { a: 'swim', r: inc.ref });
+      say(`<b>${esc(info.name)}</b><span>Swim back to the boat. They will hold on.</span>`);
+      return;
+    }
+    C.send('rsc', { a, r: inc.ref });
+    say(`<b>${esc(info.name)}</b><span>${esc({ crew: 'You help them aboard.', tow: `Towline across. Tow her to ${towTarget(inc).name}, slowly.`, pump: 'Pump across. Stay alongside while they pump her out.', cut: 'You cut the trailing rigging free.', dive: 'You free the anchor.' }[a] || '')}</span>`);
+  }
+  function guestUpdate(dt, t) {
+    const C = coopHub.inst, g = C ? decodeRescue(C.hostW('rs')) : null;
+    if (!g || !SITES[g.ref]) { if (gInc) { drop(); unmark(); gInc = null; gMarked = false; } return; }
+    if (!gInc || gInc.ref !== g.ref) { drop(); unmark(); gMarked = false; gInc = { id: g.ref + '-host', kind: g.kind, ref: g.ref, x: g.x, z: g.z, h: g.h, type: SITES[g.ref].type, step: 0, born: 0, seen: false, near: false, sink: g.sink, towing: false, pump: 0, taken: 0 }; }
+    const inc = gInc;
+    inc.step = g.step; inc.taken = g.taken; inc.towing = g.towing; inc.sink = g.sink; inc.seen = g.seen; inc.pump = g.pump; inc.x = g.x; inc.z = g.z; inc.h = g.h;
+    const f = focus(), d = Math.hypot(f.x - inc.x, f.z - inc.z), info = incidentInfo(inc.kind, inc.ref);
+    if (inc.seen && !gMarked) { gMarked = true; mark(inc); say(`<b>A boat in trouble</b><span>${esc(cap(info.boat))} is in trouble to the ${bearingWord(f.x, f.z, inc.x, inc.z)}, about ${kmText(d)} off. It is marked on your map.</span>`, 8); }
+    if (!built && d < TUNE.buildDist) build(inc);
+    else if (built && d > TUNE.dropDist && !inc.towing) drop();
+    if (!built) return;
+    built.inc = inc;
+    const k = Math.min(1, dt * 4); built.x += (inc.x - built.x) * k; built.z += (inc.z - built.z) * k; built.h += wrapPi(inc.h - built.h) * k;
+    const want = Math.max(0, total(inc) - inc.taken - Math.max(g.gc, built.sw ? 1 : 0));
+    if (built.people.length > want) for (const pr of built.people.splice(0, built.people.length - want)) if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root);
+    else if (built.people.length < want && !built.sw) { drop(); build(inc); }
+    if (!inc.near && d < 60) { inc.near = true; say(inc.kind === 'crew' ? `<b>${esc(info.name)}</b><span>“${esc(info.call)}”</span>` : `<b>${esc(info.name)}</b><span>On arrival: ${esc(info.arrival)} Help: ${esc(info.helpText)}</span>`, inc.kind === 'crew' ? 7 : 10); }
+    built.tow.visible = inc.towing;
+    if (inc.towing) {
+      const h = boat.heading, pa = built.tow.geometry.attributes.position;
+      pa.setXYZ(0, boat.position.x - Math.sin(h) * (hull() + 0.3), 0.9, boat.position.z - Math.cos(h) * (hull() + 0.3));
+      pa.setXYZ(1, built.x + Math.sin(built.h) * 3.6, 0.9, built.z + Math.cos(built.h) * 3.6); pa.needsUpdate = true;
+    }
+    if (built.sw) {   // swimming one of them back to the host's boat
+      const pr = built.sw, fx = Math.sin(player.facing), fz = Math.cos(player.facing), tx = player.position.x - fx * 1.3, tz = player.position.z - fz * 1.3;
+      pr.rig.root.position.set(tx, (ocean && ocean.heightAt ? ocean.heightAt(tx, tz, t) : 0) - 1.25, tz); pr.rig.root.rotation.y = player.facing;
+      if (Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < TUNE.swimHome + hull() || player.mode === 'helm' || player.mode === 'crew') {
+        if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); built.sw = null; C.send('rsc', { a: 'in', r: inc.ref });
+        say(`<b>${esc(info.name)}</b><span>You help them up the side and aboard.</span>`);
+      }
+    }
+    place(dt, t); signs(dt, t, state.isNight ? state.isNight() : false);
+  }
+  let wasGuest = false;
+
   // ───────── per frame ─────────
   let lastHour = -1, warnT = 0;
   const api = {
-    get incident() { return save().inc; },
+    get incident() { return isGuest() ? gInc : save().inc; },
     update(dt, t) {
+      if (isGuest()) { wasGuest = true; guestUpdate(dt, t); return; }
+      if (wasGuest) { wasGuest = false; drop(); unmark(); gInc = null; gMarked = false; }   // back to my own game
+      hostCoop(dt);
       const r = save();
       const hk = Math.floor(hourAbs()); if (hk !== lastHour) { lastHour = hk; hourly(); }
       const inc = r.inc; if (!inc) { if (built) drop(); return; }

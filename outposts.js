@@ -30,6 +30,8 @@
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
+import { coopHub } from './coophome.js';
+import { encodeOutposts, decodeOutposts } from './coophome-rules.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -282,7 +284,9 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     sites.push({ ...S, islandName: I.name, ...P, mesh: null, glow: null, key: '' });
   }
   const byId = Object.fromEntries(sites.map((s) => [s.id, s]));
-  const builtOf = (id) => (O().sites[id] && O().sites[id].built) || [];
+  // co-op (coophome.js): a guest sees the host's outposts (hostBuilt), and may sell at their stalls; only the host builds and stores
+  let hostBuilt = null, hostSig = '', coopT = 0;
+  const builtOf = (id) => (hostBuilt ? hostBuilt[id] || [] : (O().sites[id] && O().sites[id].built) || []);
   const has = (id, step) => builtOf(id).includes(step);
 
   // ---- meshes ----
@@ -394,7 +398,10 @@ export function createOutposts({ scene, world, state, player, boat, market, came
     return Math.min(Math.hypot(p.x - s.hut.x, p.z - s.hut.z), Math.hypot(b.x - s.x, b.z - s.z), Math.hypot(p.x - s.x, p.z - s.z)) <= OUTPOST.reach; };
 
   const view = () => ({ sites: O().sites, mats: mats.get() });   // the rules see the one store
-  function quote(id, step) { return quoteStep(view(), id, step, { money: state.g.money, near: nearSite(id), solo: isSolo() }); }
+  function quote(id, step) {
+    if (hostBuilt) return { ok: false, coins: STEP[step] ? STEP[step].coins : 0, mats: { ...(STEP[step] ? STEP[step].mats : {}) }, hours: STEP[step] ? STEP[step].hours : 0, step: STEP[step], reason: 'The host builds the outposts in a co-op game. You can sell your catch at their stalls.' };
+    return quoteStep(view(), id, step, { money: state.g.money, near: nearSite(id), solo: isSolo() || (coopHub.inst && coopHub.inst.mode === 'host') });
+  }
   function build(id, step) {
     const q = quote(id, step); if (!q.ok) return q;
     if (!mats.take(q.mats)) return { ...q, ok: false, reason: 'Not enough materials.' };
@@ -406,6 +413,7 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   // ---- storage ----
   const storeKg = (id) => ((O().sites[id] && O().sites[id].store) || []).reduce((a, f) => a + (f.weight || 0), 0);
   function store(id, items) {
+    if (hostBuilt) return { ok: false, text: 'The store shed is the host\'s. Keep your fish in your own bag and hold.' };
     if (!has(id, 'store')) return { ok: false, text: 'Build the store shed first.' };
     const s = O().sites[id]; let n = 0;
     for (const f of items) {
@@ -456,7 +464,15 @@ export function createOutposts({ scene, world, state, player, boat, market, came
 
   // ---- per frame ----
   let tick = 0;
+  function coop(dt) {
+    if ((coopT -= dt) > 0) return; coopT = 1;
+    const C = coopHub.inst, m = C ? C.mode : 'solo';
+    if (m === 'host') C.publish('op', encodeOutposts(O().sites));
+    const hb = m === 'guest' ? decodeOutposts(C.hostW('op')) : null, sig = hb ? JSON.stringify(hb) : '';
+    if (sig !== hostSig) { hostSig = sig; hostBuilt = hb; rebuildAll(); refreshMap(); tick = 0; }
+  }
   function update(dt, t, focus) {
+    coop(dt);
     tick -= dt;
     if (tick <= 0) {
       tick = 0.5;

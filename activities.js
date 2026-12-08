@@ -16,7 +16,8 @@
 import SPECIES_DATA from './species/index.js';
 import { ISLANDS, zoneAt, islandNear } from './atlas.js';
 import { DAY_SECONDS } from './state.js';
-import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
+import { FX as SKILL_FX } from './skills.js';   // agent char
+import { coopHub } from './coophome.js';           // coophome: the sleep vote: the spotting skill sees debris and frenzies from further off
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -668,7 +669,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
         else if (!aboard() || (weather && weather.state.storm > 0.6)) api.birdLeaves();
         else if (player.mode === 'crew' && !player.indoors) { const l = local(player.position.x, player.position.z), pp = view && view.perchLocal ? view.perchLocal(bird.side, bird.z) : { x: bird.side * 0.95, z: bird.z }; if (hyp(l.x - pp.x, l.z - pp.z) < TUNE.birdScare) api.birdLeaves('The seabird startles and flies off.'); }
       } else if (bird.ph === 'leave' && bird.t > 3) bird.on = false;
-    } else if (aboard() && boat && weather) {
+    } else if (aboard() && boat && weather && !api.noBird) {   // co-op guest (coophome.js): the bird is the host's
       const coast = islandNear(boat.position.x, boat.position.z, 0).dist, p = birdChance(coast, state.hour(), weather.state.wind.speed) * dt;
       if (p > 0 && (birdRng() < p)) api.landBird(birdRng() < 0.5 ? -1 : 1, -0.5 + birdRng() * 1.4, birdStay(birdRng()));
     }
@@ -718,7 +719,8 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.onReload(() => { palms.clear(); palmT = 0; nearPalm = null; });
 
   // ---- 7. campfire nights
-  const fireSites = () => { const a = G(), out = []; if (world.fire) out.push({ x: world.fire.x, z: world.fire.z, home: true }); if (a.fire) out.push({ x: a.fire.x, z: a.fire.z, home: false }); return out; };
+  api.peerFires = [];   // co-op (coophome.js): the other players' fires, which anyone may sit at
+  const fireSites = () => { const a = G(), out = []; if (world.fire) out.push({ x: world.fire.x, z: world.fire.z, home: true }); if (a.fire) out.push({ x: a.fire.x, z: a.fire.z, home: false }); for (const f of api.peerFires) out.push(f); return out; };
   const nearFire = (x, z) => { for (const s of fireSites()) if (hyp(s.x - x, s.z - z) <= TUNE.fireReach) return s; return null; };
   const woodCount = () => Object.entries(G().pocket).reduce((p, [k, c]) => p + (isWood(k) ? c : 0), 0);
   const takeWood = (n) => { const a = G(); for (const k of Object.keys(a.pocket)) { if (!isWood(k)) continue; while (n > 0 && a.pocket[k] > 0) { a.pocket[k]--; n--; } if (!a.pocket[k]) delete a.pocket[k]; } };
@@ -755,6 +757,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   };
   api.sleepByFire = () => {
     if (weather && weather.state.storm > TUNE.sleepStorm) return { ok: false, text: 'The wind is too hard to sleep out here. Wait for the storm to pass.' };
+    const C = coopHub.inst; if (C && C.sleepGate('fire', () => { const r2 = api.sleepByFire(); say(r2.text); })) return { ok: true, text: 'You lie down by the fire.' };   // co-op: everyone turns in first
     const a = G(); a.stats.nights++; putOut(); state.sleep(); lastAbs = null;
     return { ok: true, text: 'You sleep on the sand by the fire. At dawn it is cold ash, and the sea is quiet.' };
   };

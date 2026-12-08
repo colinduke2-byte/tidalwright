@@ -20,6 +20,7 @@
 // Save: state.g.integ = { v: 1, rw: [crewId] } (the rewards already given). A save without it gives the finished stories'
 // rewards when it loads.
 import { cleanCook } from './cooking.js';
+import { coopHub } from './coophome.js';
 import { cleanSave as cleanDmg, KIT_CAP } from './damage-rules.js';
 import { normalizeTackle, addItem as addTackle, gearOf } from './tackle.js';
 
@@ -168,9 +169,14 @@ export function createIntegration({ state, world, boat, player, home = null, doc
   const gate = { id: 'integ-garden', x: 1e9, z: 1e9, r: 2.2, label: 'E pick from the garden',
     enabled: () => !!(home && home.has('garden') && cooking && Object.keys(cropsToPantry(home.crops()).take).length), use: () => pick() };
   if (home && cooking && typeof state.addInteractable === 'function') state.addInteractable(gate);
+  // co-op (coophome.js): a guest asks the host, who sends half of what is ripe; the host's own pick takes half too
+  let picked = 0;
+  coopHub.onGrant('crop', (n, id) => { if (CROP_PANTRY[id] && cooking && cooking.addIngredient(CROP_PANTRY[id], n)) picked += n; });
+  coopHub.onGrant('cropDone', () => { say(picked ? `You pick ${picked} from the garden for the pantry. The rest is left for your friend.` : 'There is nothing ripe to pick.'); if (picked) state.save && state.save(); picked = 0; });
   function pick() {
+    if (home.coopPick && home.coopPick()) return 0;
     const { take } = cropsToPantry(home.crops()); let n = 0;
-    for (const [id, k] of Object.entries(take)) { const got = home.takeCrop(id, k); if (got && cooking.addIngredient(CROP_PANTRY[id], got)) n += got; }
+    for (const [id, k0] of Object.entries(take)) { const k = home.pickShare ? home.pickShare(k0) : k0, got = home.takeCrop(id, k); if (got && cooking.addIngredient(CROP_PANTRY[id], got)) n += got; }
     say(n ? `You pick ${n} from the garden for the pantry.` : 'There is nothing ripe to pick.');
     if (n) state.save && state.save();
     return n;
