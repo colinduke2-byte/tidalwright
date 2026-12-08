@@ -349,7 +349,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   }
   function fillTurtles(g, n, deep) {
     for (let k = 0; k < n; k++) { const a = agent('turtle', TURTLE, g); if (!a) break; const th = rnd() * TAU, r = rnd() * 30;
-      a.x = g.x + Math.sin(th) * r; a.z = g.z + Math.cos(th) * r; a.oy = deep; a.y = deep; a.yaw = rnd() * TAU; a.r = 60; a.t = 8 + rnd() * 40; a.st = 0; a.f = 0.35; }
+      a.x = g.x + Math.sin(th) * r; a.z = g.z + Math.cos(th) * r; a.oy = deep; a.y = deep; a.yaw = rnd() * TAU; a.r = 60; a.t = 8 + rnd() * 40; a.st = 0; a.f = 0.35; a.sp = 0.7; a.vy = 0; }
   }
   function fillJelly(g, n, y0, y1, spread) {
     for (let k = 0; k < n; k++) { const a = agent('jelly', JELLY, g); if (!a) break; const th = rnd() * TAU, r = Math.sqrt(rnd()) * spread;
@@ -554,7 +554,9 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           let turn = Math.sin(t * 0.17 + a.ph) * 0.15;
           if (d > a.r) { const want = Math.atan2(-dx, -dz); let df = want - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df, -0.5, 0.5); }
           a.yaw += turn * dt;
-          const sp = a.st === 2 ? 0.25 : 0.7;
+          // speed, climb and pitch all ease (a.sp, a.vy, a.pitch), so the turtle noses up to breathe and tips back down
+          // smoothly instead of flicking its pitch when it reaches the surface or leaves it
+          const spT = a.st === 2 ? 0.25 : 0.7; a.sp = (a.sp ?? spT) + (spT - (a.sp ?? spT)) * (1 - Math.exp(-dt * 0.8)); const sp = a.sp;
           a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
           a.t -= dt;
           const surf = H(a.x, a.z, t) - 0.25;
@@ -562,9 +564,11 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           if (a.st === 0 && a.t <= 0) { a.st = 1; }
           if (a.st === 1) { ty = surf; if (a.y > surf - 0.3) { a.st = 2; a.t = 5 + rnd() * 4; } }
           else if (a.st === 2) { ty = surf; if (a.t <= 0) { a.st = 0; a.t = 35 + rnd() * 50; } }
-          const vy = clamp(ty - a.y, -0.5, 0.5);
-          a.y = a.st === 2 ? surf : a.y + vy * dt;
-          place(a, a.x, a.y, a.z, a.yaw, -Math.atan(vy / sp) * 0.8, Math.sin(t * 0.4 + a.ph) * 0.08, a.s); swim(a, dt, a.st === 2 ? 0.4 : 1); break;
+          const vyT = clamp((ty - a.y) * (a.st === 2 ? 3 : 1), -0.5, 0.5);
+          a.vy = (a.vy ?? vyT) + (vyT - (a.vy ?? vyT)) * (1 - Math.exp(-dt * 2)); a.y += a.vy * dt;
+          if (a.st === 2 && a.y > surf + 0.05) a.y = surf + 0.05;   // breathing: the head at the surface, never lifted out of it
+          const pT = clamp(-Math.atan(a.vy / 0.7) * 0.8, -0.5, 0.5); a.pitch += (pT - a.pitch) * (1 - Math.exp(-dt * 2));
+          place(a, a.x, a.y, a.z, a.yaw, a.pitch, Math.sin(t * 0.4 + a.ph) * 0.08, a.s); swim(a, dt, a.st === 2 ? 0.4 : 1); break;
         }
         case JELLY: {
           const x = g.x + a.ox + Math.sin(t * 0.021 + a.ph) * 5, z = g.z + a.oz + Math.cos(t * 0.017 + a.ph) * 5;
