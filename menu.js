@@ -5,6 +5,7 @@
 //   menu.onTitle  true while the title screen (or a card opened from it) is showing: orbit the camera, hide the HUD, etc.
 // The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
 import { SAVE_KEY } from './state.js';
+import { MODES, MODE_ORDER, newGameMode } from './modes.js';   // Normal and Survival, chosen on the title screen (modes.js)
 
 const CSS = `
 .twm, .twm * { box-sizing: border-box; }
@@ -128,9 +129,10 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     // Hook for other screens (co-op lobby): extra buttons on the title and pause menus, `act(name)` runs a menu action,
     // `suspend` = true hands the keyboard to that screen, `refresh()` redraws.
     extras: [], act: (a) => act(a), suspend: false, refresh: () => { if (open) render(); } };
-  const extraBtns = () => api.extras.map((x, i) => btn('x' + i, x.label, { sub: x.sub })).join('');
+  const extraBtns = () => api.extras.map((x, i) => (x.show && !x.show(view) ? '' : btn('x' + i, x.label, { sub: x.sub }))).join('');   // x.show(view): optional, hides the button in some views
 
   let open = true, onTitle = true, view = 'title', base = 'title', resumeTo = false, status = '';
+  let pickedMode = 'normal';                 // the mode the next New game starts in (modes.js)
   let settingsWasOpen = false;
   let suppressSaved = false;
   state.paused = true;
@@ -141,7 +143,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
       const g = JSON.parse(raw);
       if (!g || typeof g !== 'object') return { bad: true };
-      return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null };
+      return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null, survival: !!(g.mode && g.mode.id === 'survival') };
     } catch (e) { return { bad: true }; }
   }
   /** Why saving would fail, in plain words, or '' when storage works. */
@@ -190,12 +192,13 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     if (view === 'title') {
       const pk = state.hasSave() ? peekSave() : null, prob = storageProblem();
       let sub = '';
-      if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : ''].filter(Boolean).join(', ');
+      if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : '', pk.survival ? 'Survival' : ''].filter(Boolean).join(', ');
       else if (pk) sub = 'Saved game found';
       return `<header class="twm-brand">${WAVE}<h1 id="twmH">Tidewright</h1><p>Sail out, fish the reef, and bring the catch home before dark.</p></header>
         <div class="twm-menu-panel">
           ${pk ? btn('continue', 'Continue', { primary: true, sub }) : ''}
           ${btn('new', 'New game', { primary: !pk })}
+          ${btn('mode', `Mode for a new game: ${MODES[pickedMode].name}`, { sub: MODES[pickedMode].sub })}
           ${extraBtns()}
           ${btn('settings', 'Settings')}
           ${btn('controls', 'Controls')}
@@ -302,7 +305,8 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
         if (!state.load()) { status = 'The saved game could not be loaded. It may be damaged or from a newer version of the game.'; render('continue'); return; }
         startPlaying(); if (api.onContinue) api.onContinue(); return;
       case 'new': if (state.hasSave()) go('confirm-new', 'back'); else act('new-yes'); return;
-      case 'new-yes': state.newGame(); startPlaying(); if (api.onNewGame) api.onNewGame(); return;
+      case 'mode': pickedMode = MODE_ORDER[(MODE_ORDER.indexOf(pickedMode) + 1) % MODE_ORDER.length]; render('mode'); return;
+      case 'new-yes': state.newGame(); newGameMode(state, pickedMode); startPlaying(); if (api.onNewGame) api.onNewGame(); if (pickedMode !== 'normal') state.emit('message', MODES[pickedMode].welcome); return;
       case 'resume': closeMenu(); return;
       case 'save': manualSave(); return;
       case 'controls': go('controls', 'back'); return;

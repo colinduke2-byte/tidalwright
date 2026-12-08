@@ -151,6 +151,7 @@ import { createMissions } from './missions.js';                         // V: jo
 import { createStarVoyage } from './starvoyage.js';                    // night voyage job: sail by the stars, no compass
 import { createEvents } from './events.js';                             // W: fishing spots, fishing and sky events
 import { createLighthouse } from './lighthouse.js';                     // X (importing it hands the Lantern Cays tower to it)
+import { createModes } from './modes.js';                                                      // econ: Normal and Survival
 import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
 import { withSeafloor, createSeafloor } from './seafloor.js';             // L: walls, canyon, dunes, lava, caves, brine falls
 import { createCabins } from './cabins.js';                             // walk-in cabins below deck (docs/BOATS.md section 3)
@@ -293,6 +294,10 @@ discoveries = createDiscoveries({ scene, world, state, player, ocean, camera, ma
 // Everything below wraps the same E / prompt hooks as discoveries, so it comes after it.
 const baitDig = createBaitGathering({ player, state, world });   // R: E on wet sand digs worms and hermit crabs
 const danger = createDanger({ state, player, boat, world, ocean, cam, net, life });   // B: the ONE health model (sharks, wrecks, hot springs)
+// econ: Normal and Survival (modes.js). Normal does nothing; Survival adds food, water and rest. The pause menu can turn Survival off, never on.
+const modes = createModes({ state, player, boat, world, market, danger, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop' });
+menu.extras.push({ label: 'Switch to Normal mode', sub: 'Stops the need to eat, drink and rest. A new game is the only way back to Survival.', show: (v) => v === 'pause' && modes.isSurvival,
+  run: () => { modes.setMode('normal'); menu.refresh(); } });
 const sharks = createSharks({ scene, world, ocean, camera, player, boat, state, life, danger, dive, getFishing: () => fishing });
 sharks.prewarm(renderer);
 const wrecks = createWrecks({ scene, world, zones, state, player, ocean, camera, market, boat, danger });   // D
@@ -686,7 +691,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   cam.reset(yaw, pitch); cam.settle();
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
-  danger, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
+  danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
   town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, fx, post,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
