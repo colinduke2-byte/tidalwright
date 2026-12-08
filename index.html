@@ -266,7 +266,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.coophome?.isWaiting });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),

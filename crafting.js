@@ -336,7 +336,7 @@ export function createCrafting({ state, player = null, home = null, market = nul
   }
   function matLine(R) {
     const g = G();
-    return Object.entries(R.mats).map(([m, n]) => { const h = have(g, m); return `<span class="${h < n ? 'short' : ''}">${esc(MATS[m].name)} ${Math.min(h, 999)}/${n}</span>`; }).join('');
+    return Object.entries(R.mats).map(([m, n]) => { const h = have(g, m); return `<span class="${h < n ? 'short' : ''}">${esc(MATS[m].name)} ${n} (you have ${Math.min(h, 999)})</span>`; }).join('');
   }
   function render() {
     if (!isOpen) return;

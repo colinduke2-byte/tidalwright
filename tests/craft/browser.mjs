@@ -12,8 +12,9 @@ const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !
 const h = await open('index.html', 'play=1&mute=1&hour=11');
 await h.page.waitForFunction(() => window.__tw && window.__tw.crafting && window.__tw.lamps, null, { timeout: 120000 });
 const frames = () => h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-const draw = async () => { await h.ev(() => { window.__tw.noRender = false; }); await frames(); const i = await h.ev(() => { const r = window.__tw.renderer.info.render; return { calls: r.calls, tris: r.triangles }; }); return i; };
-const shot = async (name, clip) => { await draw(); await h.page.waitForTimeout(200); const b = await h.page.screenshot({ path: SHOTS + name + '.png', clip }); await h.ev(() => { window.__tw.noRender = true; }); return b; };
+// the main pass's draw calls, drawn directly (the frame loop's post passes reset renderer.info)
+const draw = async () => { await h.ev(() => { window.__tw.noRender = false; }); await frames(); return h.ev(() => { const T = window.__tw; T.renderer.render(T.scene, T.camera); const r = T.renderer.info.render; return { calls: r.calls, tris: r.triangles }; }); };
+const shot = async (name, clip) => { await draw(); await h.page.waitForTimeout(200); const b = await h.page.screenshot({ path: SHOTS + name + '.png', clip, timeout: 180000 }); await h.ev(() => { window.__tw.noRender = true; }); return b; };
 const click = (sel) => h.ev((sel) => { const b = document.querySelector(sel); if (!b) return false; b.click(); return true; }, sel);
 
 // ---- 1. a fresh game: no workshop, no bench
@@ -96,19 +97,19 @@ const meanRGB = (buf) => h.page.evaluate(async (b64) => { const img = new Image(
   const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let r = 0, gg = 0, bb = 0; const n = d.length / 4; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; } return [r / n, gg / n, bb / n].map((v) => +v.toFixed(2)); }, buf.toString('base64'));
 calls.blue = await draw();
 const on = await meanRGB(await shot('lamp-blue', clip));
-const off = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const L = window.__tw.lamps; window.__twFlHold = SHARED.spotFl; return true; });
-// hold the glow at 0 for one frame: dive.update runs in the frame, so zero it after the lamps by wrapping their update once
-await h.ev(async () => { const { SHARED } = await import('./shared.js'); const D = window.__tw.dive, u = D.update; D.update = (dt) => { u(dt); SHARED.spotFl.value = 0; }; window.__twRestore = () => { D.update = u; }; });
+// the game is frozen (the frame loop draws but does not step), so the glow can be switched off for one picture by hand
+const flWas = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const v = SHARED.spotFl.value; SHARED.spotFl.value = 0; return v; });
 const noGlow = await meanRGB(await shot('lamp-blue-noglow', clip));
-await h.ev(() => window.__twRestore());
-ok(on[0] + on[1] > noGlow[0] + noGlow[1] + 0.3, 'with the blue lamp, the coral and fish in the beam glow (red and green rise on screen)', { on, noGlow, off });
-ok(calls.wide.calls === calls.long.calls && calls.long.calls === calls.blue.calls, 'changing lamps draws nothing new', calls);
+await h.ev(async (v) => { const { SHARED } = await import('./shared.js'); SHARED.spotFl.value = v; }, flWas);
+ok(on[0] + on[1] > noGlow[0] + noGlow[1] + 0.3, 'with the blue lamp, the coral and fish in the beam glow (red and green rise on screen)', { on, noGlow, flWas });
+const same = await h.ev(async () => { const T = window.__tw, out = {}; T.state.g.upgrades.diveLight = 1;
+  for (const id of ['std', 'wide', 'long', 'blue']) { T.lamps.carry(id); T.dive.update(1 / 30); T.renderer.render(T.scene, T.camera); out[id] = T.renderer.info.render.calls; }
+  T.dive.light.on = false; T.dive.update(1 / 30); T.dive.update(1 / 30); T.renderer.render(T.scene, T.camera); out.off = T.renderer.info.render.calls; T.dive.light.on = true; T.lamps.carry('blue'); T.dive.update(1 / 30); return out; });
+ok(same.std === same.wide && same.wide === same.long && same.long === same.blue, 'every lamp draws the same calls as the plain dive light, in the same frame', same);
 // back to the plain dive light: no shaping left behind
 const Std = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw; T.state.g.upgrades.diveLight = 1; T.lamps.carry('std'); T.advance(0.3); const b = T.dive.debug.beam.u;
   return { cur: T.lamps.cur, reach: SHARED.spotPos.value.w, cos: +SHARED.spotDir.value.w.toFixed(3), fl: SHARED.spotFl.value, len: b.uLen.value }; });
 ok(Std.cur === 'std' && Std.reach === 24 && Math.abs(Std.cos - Math.cos(0.62)) < 0.002 && Std.fl === 0 && Std.len === 15, 'carrying the plain dive light again puts its own beam back', Std);
-calls.std = await draw();
-ok(calls.std.calls === calls.wide.calls, 'the lamps cost no draw calls over the plain dive light', calls);
 
 // ---- 6. the head lamp: on land at night, never under water
 const HL = await h.ev(async () => { const { SHARED } = await import('./shared.js'); const T = window.__tw, it = T.state.interactables.find((i) => i.id === 'craft-bench');
