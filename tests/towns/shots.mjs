@@ -57,6 +57,22 @@ const spotsFor = (place) => h.ev(async (place) => {
     out.push(['keeper', 'cam', { ...B, cx: C.x - 24, cy: 9, cz: C.z + 20, tx: C.x - 3, ty: 2, tz: C.z - 1 }]);
     out.push(['keeper-top', 'cam', { ...B, cx: C.x + 2, cy: 16, cz: C.z + 9, tx: C.x, ty: 0, tz: C.z }]);
     out.push(['path-walk', 'walk', { x: Ls.x - 22, z: Ls.z + 12, lx: C.x, lz: C.z }]);
+  } else if (place === 'gull-rocks') {   // the shore rocks and flint patches in Gullhaven's bay (G8): two clusters found by instance positions, each from the east and the west at 9 m
+    const L = T.town.layout || T.town.computeLayout(), anch = L.W(95, 6), H = (x, z) => T.world.groundAt(x, z);
+    for (const [nm, x, z] of [['a', -1529.5, -2995], ['b', -1394, -3052]]) for (const [dn, dx, dz] of [['e', 9, 0], ['w', -9, 0], ['n', 0, 9]])
+      out.push([`rocks-${nm}${dn}`, 'cam', { bx: anch.x, bz: anch.z, cx: x + dx, cy: Math.max(H(x + dx, z + dz), 0) + 2.6, cz: z + dz, tx: x, ty: H(x, z) + 0.3, tz: z }]);
+  } else if (place === 'cliff-volcano' || place === 'cliff-whalebone') {   // the island's cliff faces (shore.js cliffMesh): the three highest steep stretches, close (40 m out, 7 m up) and from 450 m
+    const id = place.slice(6), { shape } = await import(`/islands/${id}.js`), Q = I(id), sh = shape(Q), H = (x, z) => sh.height(x, z), cand = [];
+    for (let a = 0; a < 360; a += 2) {
+      const th = a * Math.PI / 180, s = Math.sin(th), c = Math.cos(th); let R = Q.r * 1.3; while (R > 100 && H(Q.x + s * R, Q.z + c * R) < 0) R -= 1;
+      const top = H(Q.x + s * (R - 12), Q.z + c * (R - 12)), foot = H(Q.x + s * (R - 2), Q.z + c * (R - 2));
+      if (top - foot > 3) cand.push({ th, R, top });
+    }
+    cand.sort((p, q) => q.top - p.top); const pick = [];
+    for (const L of cand) if (pick.length < 3 && pick.every((p) => Math.abs(Math.atan2(Math.sin(p.th - L.th), Math.cos(p.th - L.th))) > 0.7)) pick.push(L);
+    pick.forEach((L, k) => { const s = Math.sin(L.th), c = Math.cos(L.th), x = Q.x + s * L.R, z = Q.z + c * L.R, sx = c * 25, sz = -s * 25;
+      out.push([`cliff${k}-near`, 'cam', { bx: Q.x + s * (L.R + 200), bz: Q.z + c * (L.R + 200), cx: Q.x + s * (L.R + 40) + sx, cy: 7, cz: Q.z + c * (L.R + 40) + sz, tx: x - sx * 0.4, ty: L.top * 0.5, tz: z - sz * 0.4 }]);
+      out.push([`cliff${k}-far`, 'cam', { bx: Q.x + s * (L.R + 500), bz: Q.z + c * (L.R + 500), cx: Q.x + s * (L.R + 450), cy: 20, cz: Q.z + c * (L.R + 450), tx: x, ty: L.top * 0.5, tz: z }]); });
   } else if (place === 'ember-trail') {   // walk the Emberpeak trail: five stops from the beach to the crater lake, facing uphill
     const { shape } = await import('/islands/volcano.js'), P = shape(I('volcano')).ember.trail.pts, n = P.length;
     for (const f of [0.05, 0.3, 0.55, 0.8, 0.97]) { const i = Math.min(n - 4, Math.floor(f * n)), p = P[i], q = P[i + 3]; out.push([`walk-${Math.round(f * 100)}`, 'walk', { x: p[0], z: p[1], lx: q[0], lz: q[1] }]); }

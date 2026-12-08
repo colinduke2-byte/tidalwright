@@ -265,7 +265,9 @@ export function applyWaterTint(mat, onShader, key = '') {
         // keeps a faint shape of its own. The same terms as the water's (ocean.js), so sea, land and sky agree.
         vec3 twHr = vTwWorld - cameraPosition; float twHd = length(twHr);
         float twHk = smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vTwWorld.y));
-        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk * uHazeP.z);
+        float twFh = twFarHaze(twHd, -twHr.y / max(twHd, 0.001));   // the sea's horizon melt, for land and sails at those angles
+        twHk = max(twHk * uHazeP.z, twFh);
+        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk);
         #endif
         }`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
