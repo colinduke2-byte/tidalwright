@@ -3,6 +3,20 @@
 import { open } from '../zone/harness.mjs';
 const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
 const want = (k) => !only.length || only.includes(k);
+// With no --only, each section runs in its own page (a child process): sections change the save (a lobster left in the bag, the
+// pocket, a bait ball), and run in one page they fail on each other's leftovers, not on the activities. Every check still runs.
+const SECTIONS = ['pot', 'beach', 'debris', 'bird', 'frenzy', 'palm', 'camp'];
+if (!only.length) {
+  const { spawnSync } = await import('child_process'); let failed = 0;
+  for (const s of SECTIONS) {
+    console.log(`-- ${s}`);
+    const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1], `--only=${s}`], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', timeout: 900000 });
+    process.stdout.write((r.stdout || '').split('\n').filter((l) => !/^(ALL PASS|\d+ FAILED)$/.test(l)).join('\n'));
+    if (r.status !== 0) { failed++; if (r.status === null) console.log(`FAIL section ${s} did not finish (${r.signal || 'timeout'})`); }
+  }
+  console.log(failed ? `${failed} section(s) FAILED` : 'ALL PASS');
+  process.exit(failed ? 1 : 0);
+}
 let fails = 0;
 const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
 const h = await open('index.html', 'play=1&hour=11');
@@ -58,7 +72,9 @@ if (want('beach')) {
     setAbs(17.0); tw.advance(2.2); out.gen0 = S.g.activities.beach.gen.home | 0; out.start = A.findsOn(home).length;
     // the storm of day 17.3 to 17.6 (weather.at, read from the game clock) passes: jump past it
     out.sigmaMid = 0; for (let d = 17.2; d < 17.7; d += 0.01) out.sigmaMid = Math.max(out.sigmaMid, tw.weather.at(home.x, home.z, d * DAY).sigma);
-    setAbs(17.8); tw.advance(2.2); out.gen1 = S.g.activities.beach.gen.home | 0; out.msg = P.message; out.finds = A.findsOn(home).length;
+    setAbs(17.8); tw.advance(2.2); out.gen1 = S.g.activities.beach.gen.home | 0; out.msg = P.message;
+    for (let i = 0; i < 4 && !/storm has passed/.test(out.msg || ''); i++) { tw.advance(3.4); out.msg = P.message; }   // announcements queue (a frenzy can come first)
+    out.finds = A.findsOn(home).length;
     // walk to the nearest find
     const list = A.findsOn(home), f = list[0], pts = [];
     P.setMode('walk', { x: f.x + 1.0, z: f.z, facing: 0 }); B(tw); tw.advance(1.5);
