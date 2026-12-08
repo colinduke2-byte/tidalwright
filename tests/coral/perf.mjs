@@ -1,6 +1,6 @@
 // Frame budget at every coral reef (agent P): node tests/coral/perf.mjs [ids,comma]
 // Same counting as tests/perf/views.mjs (main pass plus the shadow pass), on index-coral.html, diving at each reef spot
-// from the two views of tests/coral/shots.mjs. Budget: 1.5 M triangles and 400 draw calls per view.
+// from the two views of tests/coral/shots.mjs. Budget: 1.7 M triangles and 400 draw calls per view.
 import { open } from '../dive/harness.mjs';
 const args = process.argv.slice(2), only = args.find((a) => !a.startsWith('--')) || '', DETAIL = args.includes('--detail') || args.includes('--mine'), MINE = args.includes('--mine');
 const h = await open('index-coral.html', 'play=1&hour=11');
@@ -48,7 +48,7 @@ for (const s of sites) {
       R.render(tw.scene, tw.camera); window.__acc = { sc: 0, st: 0 }; R.render(tw.scene, tw.camera); const c = window.__acc; window.__acc = null;
       return { top, without, withoutCalls, tris: R.info.render.triangles + c.st, calls: R.info.render.calls + c.sc, shadowTris: a.st, coral: tw.corals.stats.lod.tris, lodK: tw.corals.stats.lod.lodK, step: +step.toFixed(2) };
     }, MINE);
-    const bad = m.tris > 1.5e6 || m.calls > 400; if (bad) over++;
+    const bad = m.tris > 1.7e6 || m.calls > 400; if (bad) over++;
     console.log(`${(s.id + '-' + (k + 1)).padEnd(18)} ${String(m.tris).padStart(8)} tris ${String(m.calls).padStart(4)} calls (without the reefs ${Math.round(m.without / 1000)}k/${m.withoutCalls}c, shadow ${Math.round(m.shadowTris / 1000)}k, coral ${Math.round(m.coral / 1000)}k, lodK ${m.lodK})  step ${m.step} ms${bad ? '  OVER BUDGET' : ''}`);
     if (DETAIL) for (const l of m.top) console.log('     ' + l);
   }

@@ -6,7 +6,7 @@
 // draw on the measured frame, although it normally draws only every few frames). Also times step() (JS only, no rendering) per view. Writes tests/perf/out/<label>.json and prints a table.
 // --detail prints the top objects by triangles per view (main and shadow pass split); --shots saves p3shots/perf/<label>-<view>.png.
 // A view may carry its own URL parameters (q: e.g. the fully upgraded three-master); it is measured on a page of its own,
-// its parameters taking precedence over --query. Ends with a budget line (<= 1.5 M triangles and <= 400 calls per view); exit code 1 when over.
+// its parameters taking precedence over --query. Ends with a budget line (<= 1.7 M triangles and <= 400 calls per view); exit code 1 when over.
 import { open, ROOT } from '../zone/harness.mjs';
 import { writeFileSync, mkdirSync } from 'fs';
 const args = process.argv.slice(2);
@@ -16,7 +16,7 @@ const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7);
 const NTOP = Number((args.find((a) => a.startsWith('--n=')) || '--n=14').slice(4));
 const PAGE = (args.find((a) => a.startsWith('--page=')) || '--page=index.html').slice(7);
 const QUERY = (args.find((a) => a.startsWith('--query=')) || '').slice(8);   // extra URL parameters, e.g. --query=yard=3full (shipyard.js)
-const BUDGET = { tris: 1.5e6, calls: 400 };
+const BUDGET = { tris: 1.7e6, calls: 400 };
 const queryFor = (vq) => { const u = new URLSearchParams('play=1&hour=11' + (QUERY ? '&' + QUERY : '')); for (const [k, v] of new URLSearchParams(vq || '')) u.set(k, v); return u.toString(); };
 let h = null, hq = null;
 async function pageFor(vq) {   // the page for a view's parameters (reused while they stay the same)

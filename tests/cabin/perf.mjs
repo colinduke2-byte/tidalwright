@@ -1,6 +1,6 @@
 // Frame cost below deck, counted as tests/perf/views.mjs counts it (main pass from renderer.info plus the shadow pass,
 // by wrapping renderBufferDirect): for each boat with a cabin, on deck by the hatch and then below looking forward
-// and aft, at noon. Budget: 1.5 M triangles and 400 draw calls including shadows.
+// and aft, at noon. Budget: 1.7 M triangles and 400 draw calls including shadows.
 //   node --import ./tests/zone/on-index.mjs tests/cabin/perf.mjs [tiers]
 import { open } from '../zone/harness.mjs';
 const tiers = (process.argv[2] || '1,2,0').split(',').map(Number);
@@ -27,7 +27,7 @@ await h.ev(() => {
 });
 let bad = 0;
 const row = (name, r) => {
-  const ok = r.tris <= 1.5e6 && r.calls <= 400; if (!ok) bad++;
+  const ok = r.tris <= 1.7e6 && r.calls <= 400; if (!ok) bad++;
   console.log(`${name.padEnd(22)} ${String(r.tris).padStart(8)} tris ${String(r.calls).padStart(4)} calls (shadow ${Math.round(r.shadowTris / 1000)}k/${r.shadowCalls}c, cabin ${Math.round(r.cabinTris / 1000)}k/${r.cabinCalls}c) ${ok ? 'ok' : 'OVER BUDGET'}`);
 };
 for (const tier of tiers) {

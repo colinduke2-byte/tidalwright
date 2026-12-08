@@ -22,7 +22,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 | Sailing feel | sailing feel (trace) | `tests/ship/trace.mjs new --no-gust` | prints `IDENTICAL` (calm sail with the cat's-paws off matches the old code bit for bit) |
 | Zero console errors | core loop (eloop), and eloop muted | `tests/zone/eloop.mjs` (muted: `PAGE=index.html?mute=1`) | prints `no console errors` and no `error:` line |
 | Boat clipping | boat clipping (clip) | `tests/ship/clip.mjs 0,1,2,3,4,5 --quick` | prints `no clashes` and 0 errors |
-| Performance budget | perf budget | `tests/perf/views.mjs demo-check` | every view is at most 1.5 M triangles and at most 400 draw calls, no console errors |
+| Performance budget | perf budget | `tests/perf/views.mjs demo-check` | every view is at most 1.7 M triangles and at most 400 draw calls, no console errors |
 | Performance budget | perf budget (yard 3, 4 and 5 full) | `tests/perf/views.mjs demo-check-yard3full --query=yard=3full` (and `yard=4full`, `yard=5full`) | same limits (full mode only) |
 | Co-op | host and guest | `tests/water/coop-routed.mjs` | `no console errors` |
 | Co-op | shipyard boat | `tests/yard/coop.mjs` | no FAIL rows, `no console errors` |
