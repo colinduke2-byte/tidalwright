@@ -107,3 +107,7 @@ Unfinished work saved on GitHub, to review and merge:
   tests/yard/code-node.mjs). Watch for other one-character tier fields in net code as the fleet grows past 36.
 - Fitting pass still to do: parts2's six parts and the ownership items on the yacht, junk and ketch
   (tests/fleet/ketch.mjs checks only the first parts set until then).
+- Ketch (found by the fit pass, already on main): the ensign touches the boom while sailing (full `clip-node.mjs 9`,
+  2 triangles); the string lights at anchor float free near (0.5, 6.5, 7.5) (`own-clip-node.mjs 9`).
+- Yacht: no wall shelf or trophies (only 0.17 m of doghouse wall); confirm with the player.
+- Ketch: the bait tank and casks sit close under the mizzen shrouds (no contact, but crowded).
