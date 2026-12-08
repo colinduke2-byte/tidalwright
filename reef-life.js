@@ -452,6 +452,7 @@ function createSwarms(scene, A, rng) {
   scene.add(mesh);
   const P = new Float32Array(n * 3), V = new Float32Array(n * 3), O = new Float32Array(n * 3), Y = new Float32Array(n), S = new Float32Array(n), PH = new Float32Array(n);
   const phys = new Uint8Array(H), shown = new Uint8Array(H), alarm = new Float32Array(H), spin = new Float32Array(H);
+  const VS = new Float32Array(n * 2), WY = new Float32Array(n);   // smoothed drift velocity and turn rate (no per-frame allocation)
   const pal = [[C('#7ee8dc'), C('#62d6ee'), C('#9af0d4')], [C('#ff8a5c'), C('#ff6fa8'), C('#ffa86a'), C('#b183ff')], [C('#7ee8dc'), C('#ff8a5c'), C('#ffd166'), C('#62d6ee')]];
   for (let h = 0; h < H; h++) {
     const hd = heads[h], p = pal[(rng() * 3) | 0], base = p === pal[1] ? 0.27 : 0.24;
@@ -509,10 +510,14 @@ function createSwarms(scene, A, rng) {
             const hs = V[k] * V[k] + V[k + 2] * V[k + 2];
             yawT = hs > 0.09 ? Math.atan2(V[k], V[k + 2]) : F.curYaw + Math.sin(PH[i] * 7.3) * 0.5;
           } else {
+            // carried round the head by its slow spin: a fish moving faster than a drift faces the way it goes (it used to
+            // face the current while it slid sideways at up to 0.7 m/s); hanging still, it faces into the current
+            if (dt > 1e-5) { const vx = (homeX - P[k]) / dt, vz = (homeZ - P[k + 2]) / dt; if (vx * vx + vz * vz < 4) { const e = lerpK(1.5, dt); VS[i * 2] += (vx - VS[i * 2]) * e; VS[i * 2 + 1] += (vz - VS[i * 2 + 1]) * e; } }   // (smoothed: the sway turns it no more than the spin)
             P[k] = homeX; P[k + 1] = homeY; P[k + 2] = homeZ;
             yawT = F.curYaw + Math.sin(PH[i] * 7.3 + F.t * 0.3) * 0.5;
+            const ms = Math.hypot(VS[i * 2], VS[i * 2 + 1]), wv = clamp((ms - 0.08) / 0.12, 0, 1); if (wv > 0) yawT += wrapA(Math.atan2(VS[i * 2], VS[i * 2 + 1]) - yawT) * wv;
           }
-          Y[i] = turnTo(Y[i], yawT, dt * 5);
+          { const wm = usePhys ? 5 : 1.5, ac = (usePhys ? 40 : 6) * dt, want = clamp(wrapA(yawT - Y[i]) * 4, -wm, wm); WY[i] += clamp(want - WY[i], -ac, ac); Y[i] += WY[i] * dt; }   // eased turn rate
           const pitch = usePhys ? clamp(V[k + 1] * 0.5, -0.6, 0.6) : 0;
           writeTRS(arr, i * 16, P[k], Math.min(P[k + 1], -0.25), P[k + 2], Y[i], -pitch, 0, S[i] * sc);
         }
@@ -1233,7 +1238,7 @@ function createRays(scene, A, world, rng, fx, count = 2) {
   const st = [];
   for (let i = 0; i < count; i++) {
     const s = sand[(i * 2) % sand.length];
-    st.push({ x: s.x, z: s.z, y: world.groundAt(s.x, s.z) - 0.02, yaw: rng() * TAU, speed: 0, mode: 'rest', timer: 8 + rng() * 20, tx: s.x, tz: s.z, flap: 0, bury: 1, s: 1 + rng() * 0.25, patch: s, pitch: 0 });
+    st.push({ x: s.x, z: s.z, y: world.groundAt(s.x, s.z) - 0.02, yaw: rng() * TAU, speed: 0, mode: 'rest', timer: 8 + rng() * 20, tx: s.x, tz: s.z, flap: 0, bury: 1, s: 1 + rng() * 0.25, patch: s, pitch: 0, w: 0, fy: 0, flee: 0 });
     sw[i * 2] = rng() * TAU;
   }
   return {
@@ -1247,7 +1252,7 @@ function createRays(scene, A, world, rng, fx, count = 2) {
         r.timer -= dt;
         if (r.mode === 'rest' && (dd < 3.6 + F.dsp || r.timer <= 0)) {
           r.mode = 'lift'; r.timer = 1.2; fx.puff(r.x, gy + 0.05, r.z, 1.2, 3); fx.puff(r.x, gy + 0.05, r.z, 1.2, 3);
-          if (dd < 6) { const l = Math.max(dd, 0.1); r.yaw = Math.atan2(r.x - F.dx, r.z - F.dz); r.flee = 1; void l; } else r.flee = 0;
+          if (dd < 6) { r.fy = Math.atan2(r.x - F.dx, r.z - F.dz); r.flee = 1; } else r.flee = 0;   // (it turns away as it lifts, not in one frame)
         }
         let ty = gy + 0.55, sp = 0.75, flap = 1, bury = 0;
         if (r.mode === 'lift') { sp = r.flee ? 1.8 : 0.8; flap = 1.4; if (r.timer <= 0) { r.mode = 'glide'; r.timer = 15 + rnd() * 20 * (1 + night); const s = sand[(rnd() * sand.length) | 0]; r.patch = s; r.tx = s.x; r.tz = s.z; } }
@@ -1259,9 +1264,10 @@ function createRays(scene, A, world, rng, fx, count = 2) {
           ty = gy - 0.02; sp = 0.15; flap = 1.2;
           if (r.timer <= 0) { r.mode = 'rest'; r.timer = (25 + rnd() * 30) * (1 - 0.6 * night); fx.puff(r.x, gy + 0.03, r.z, 1.0, 2.2); }
         } else { ty = gy - 0.02; sp = 0; flap = 0; bury = 1; }
-        if (r.mode !== 'rest') {
-          const dx = r.tx - r.x, dz = r.tz - r.z;
-          if (!(r.mode === 'lift' && r.flee)) r.yaw = turnTo(r.yaw, Math.atan2(dx, dz), dt * 0.7);
+        {   // the turn rate eases in and out
+          const away = r.mode === 'lift' && r.flee, wm = away ? 2.5 : 0.7;
+          const want = r.mode === 'rest' ? 0 : clamp(wrapA((away ? r.fy : Math.atan2(r.tx - r.x, r.tz - r.z)) - r.yaw) * 2, -wm, wm);
+          r.w += clamp(want - r.w, -4 * dt, 4 * dt); r.yaw += r.w * dt;
         }
         r.speed += (sp - r.speed) * lerpK(1.2, dt);
         r.x += Math.sin(r.yaw) * r.speed * dt; r.z += Math.cos(r.yaw) * r.speed * dt;

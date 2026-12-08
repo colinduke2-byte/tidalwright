@@ -545,8 +545,11 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     const vmax = cls.vmax * (1 + 2.5 * urg), accel = cls.acc * (1 + 3 * urg);
     const offx = st[so], offy = st[so + 1], offz = st[so + 2];
     let dvx = tx * vmax, dvy = ty * vmax, dvz = tz * vmax;
-    if (mag < 0.02) { const k = cls.relax; dvx = -offx * k; dvy = -offy * k; dvz = -offz * k; const rm = hyp(dvx, dvy, dvz), lim = vmax * 0.5; if (rm > lim) { dvx *= lim / rm; dvy *= lim / rm; dvz *= lim / rm; } }
-    else pushed++;
+    // the pull back onto the script fades out as a push comes in (it used to switch on below a push of 0.02: an animal held at
+    // the edge of a push, a fish on the floor, flickered between the two, a sideways shiver of 0.3-0.9 m/s on a fish at rest)
+    const kr = mag < 0.05 ? 1 - mag / 0.05 : 0;
+    if (kr > 0) { const k = cls.relax * kr; let rx = -offx * k, ry = -offy * k, rz = -offz * k; const rm = hyp(rx, ry, rz), lim = vmax * 0.5 * kr; if (rm > lim) { rx *= lim / rm; ry *= lim / rm; rz *= lim / rm; } dvx += rx; dvy += ry; dvz += rz; }
+    if (mag >= 0.02) pushed++;
     // accelerate the offset velocity towards the wanted one, limited
     let ax = dvx - st[so + 3], ay = dvy - st[so + 4], az = dvz - st[so + 5];
     const am = hyp(ax, ay, az), lim = accel * lastDt; if (am > lim) { ax *= lim / am; ay *= lim / am; az *= lim / am; }
@@ -554,7 +557,12 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     let nx = offx + st[so + 3] * lastDt, ny = offy + st[so + 4] * lastDt, nz = offz + st[so + 5] * lastDt;
     // never lift a submerged animal through the surface; its own script surfaces it when it should
     if (ny > offy) {
-      const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT), room = h - 0.12 - b.r - b.rawy;   // how far up it may go from its raw centre
+      const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT);
+      let room = h - 0.12 - b.r - b.rawy;   // how far up it may go from its raw centre
+      if (cls.id !== 'fish') for (let e = -1; e <= 1; e += 2) {   // and from both ends of its body (a long body under a wave's trough breaks the surface at one end)
+        const hx = b.ux * b.half * e, hz = b.uz * b.half * e, he = ocean.heightAt(b.rawx + nx + hx, b.rawz + nz + hz, simT);
+        room = Math.min(room, he - 0.12 - b.r - (b.rawy + b.uy * b.half * e));
+      }
       const hy = Math.max(room, 0); if (ny > hy && b.rawy + b.r < h) { ny = Math.max(offy, Math.min(ny, hy)); if (st[so + 4] > 0) st[so + 4] *= 0.5; }
       else if (b.rawy + b.r >= h - 0.12) { ny = Math.min(ny, Math.max(offy, 0)); }
     }
