@@ -30,7 +30,7 @@ in play. Every boat keeps the sloop's feel at its core: the sloop itself stays b
 | Racing yacht | 12 m | 16,000 | 3 | 3/3/2/1/1 | Specialist for regattas: the fastest boat upwind, tender and twitchy, small hold. |
 | Schooner | 13 m | 15,000 | 4 | 4/3/4/3/3 | Two masts, a good all-round voyager with room below. |
 | Classic three-master (the player's flagship) | 14.6 m (48 ft) | 32,000 | 4 | 5/4/5/5/4 | A classic three-masted sailboat: beautiful, fast off the wind, and the most cabin space for living aboard: captain's cabin, saloon, galley and crew bunks. |
-| Junk-rigged trader | 16 m | 30,000 | 4 | 4/3/4/4/5 | Specialist for trade: the biggest hold, battened sails that reef in one pull and are easy for one person, a cargo hatch and derrick. Steady, not fast. |
+| Junk-rigged trader | 16 m | 30,000 | 4 | 4/3/4/4/5 | Specialist for trade: the biggest hold, battened sails that reef in one pull and are easy for one person, a cargo hatch and derrick. Steady, not fast. Built (junk.js): three unstayed masts, six-panel battened lug sails that reef a panel at a time in about a second and keep 90 / 78 / 64 % of their drive, a hold 7 times the sloop's, a derrick on the mainmast that lifts 2,600 kg without the crane part, a poop cabin, three pairs of sweeps (Heron Run only). 9.2 kn at best in 14 kn of wind, against the schooner's 10.8. |
 | Expedition ketch | 15 m | 36,000 | 4 | 5/3/4/4/5 | Specialist for long voyages and research: big water and food stores, a lab bench for the scientist's research jobs, ice-strengthened bow for the far north if we add it. |
 | Pearl lugger | 10 m | 7,000 | 2 | 2/2/3/2/3 | Specialist for diving: a low, wide deck close to the water, dive platforms both sides, a quick anchor and a shallow draught for working reefs and pearl beds all day. Built as tier 7 (`fleet.js`): two unstayed pole masts with a standing lug sail on each and a jib on a short bowsprit, a low deckhouse, an air pump, hose, helmet and shell baskets on deck, and a dive platform each side that folds down when she lies still with her sails down (a swimmer climbs aboard from 7 m off). 14 knots of wind: 8.7 knots at TWA 90, 6.1 at 45; 12 degrees of heel; 180 degrees in 5.9 s; she grounds in 0.5 m; her anchor goes down and comes home in half the sloop's time. Two pairs of oars (of the mangrove canals she rows Heron Run). No cabin below. |
 
@@ -123,6 +123,39 @@ on every boat you own.
 
 All of these work by name on any hull: the hull builders mark their own planks through `hullFlag` (`'top'` and
 `'bottom'`), so a new hull gets varnish and sheathing by calling it for its plank rows.
+
+## 1e. Working parts (built, fleet wave 2)
+
+Six more parts make a boat more useful (`parts2.js`, registered into `shipyard.js` `UPGRADES` and `KIND_OF` with small
+hooks). Each is drawn on the boat at every level (`parts2.js` `buildParts2`, called from `ship.js` `refitBoatModel`) and
+each does one plain thing in a system that already existed. A level costs about three times the one before. They do not
+earn money by themselves: they make fishing, potting and long passages easier, so they are things to save up for.
+
+| Part (slot) | Basic | Good | Best | Rare (not for sale) | What it does | What you see |
+|---|---|---|---|---|---|---|
+| Fighting chair (deck) | 900 | Padded 2,700 | Teak 8,100 | Contest fighting chair: won at the Gullhaven fishing contest | A fish of 8 kg or more tires in 80%, 70%, 60% (rare 50%) of the time while you fight it from your own boat (`fishing.js` multiplies `F.tire`) | A swivel chair on a pedestal in the cockpit, then padded with arm rests, then teak and bronze with a harness and rod rack; the rare one in gilt bronze |
+| Pot hauler (deck) | Pot davit 500 | Geared 1,500 | Bronze 4,500 | | A pot buoy can be hauled from 11, 15, 20 m in place of 7 (`activities.js` pot reach) | A post and sheave on the starboard rail with the pot line, then a drum and crank, then a bronze drum on a long arm and a spare pot on deck |
+| Storm sails and reefing gear (rig) | Storm jib 800 | And trysail 2,400 | Storm locker 7,200 | | The gale overpowers her 1.5, 3, 4.5 m/s of wind later, and breaking seas knock her 10%, 20%, 30% less (`ocean.js` tune `gale` and `knock`) | An orange sail bag in chocks, then a second bag, then both on a teak locker |
+| Chart table and barometer (cabin) | Barometer 600 | And ship's clock 1,800 | And storm glass 5,400 | Admiral's weather station: lies beside the marine chronometer in the submarine wreck | A line in the boat HUD reads the weather where she lies 3, 6, 12 (rare 24) hours ahead; the best names the wind it brings (`weather.js` `at`) | Brass instruments on a teak board on the aft face of the house (on the pearl lugger, the fore face) |
+| Bait tank (work) | Bait tub 450 | Tank and chum 1,350 | Teak tank 4,000 | | Bites come 12%, 20%, 28% sooner while she lies at anchor or drifts (`boat.biteQuiet`, on top of the skiff's quiet hull) | A tub with a lid, then a blue tank with an aerator pipe, then teak-clad with bronze bands and a pump |
+| Water casks (work) | One cask 300 | Two casks 900 | Casks and stores 2,700 | | 15, 35, 60 litres more fresh water aboard in Survival (`modes.js` `caskExtra`) | Casks in chocks, then a rack of two, then two big casks and a stores barrel |
+
+Which boats take them. Each part names its boats in `parts2.js` `PARTS2[k].boats` (a list of ids, not `RIG[tier].parts`),
+so a new boat gets a part by adding her id once the part has a place on her and passes `tests/ship/clip.mjs`.
+
+| Part | Sloop | Cutter | Schooner | Three-master | Smack | Pearl lugger | Catamaran | Dinghy, skiff |
+|---|---|---|---|---|---|---|---|---|
+| Fighting chair | no (small cockpit) | yes | yes | yes | yes | no (open cockpit) | yes | no |
+| Pot hauler | yes | yes | yes | yes | yes | yes | yes | no |
+| Storm sails | no (no room on deck) | yes | yes | yes | yes | yes | yes | no |
+| Chart table | yes | yes | yes | yes | yes | yes | yes | no |
+| Bait tank | yes | yes | yes | yes | yes | yes | yes | no |
+| Water casks | no (no room on deck) | yes | yes | yes | yes | yes | yes | no |
+
+The yacht, the junk and the ketch are fitted after they are built. A rare part goes to the shipyard's storage when it is
+found or won (once, `state.g.parts2.rare`) and is fitted in the Fitting tab for the usual labour. Each part takes a slot
+of its kind, so a boat still has to choose. All six at their best on one boat cost 46,100 coins (basic 3,550, good
+10,650, best 31,900).
 
 ## 1c. Crew (player's pick)
 Hired hands, including people you rescue, sail with you: they trim the sails, keep lookout and take the helm, so the

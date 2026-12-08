@@ -1981,7 +1981,7 @@ export function createBoat(scene, ocean, world) {
   // Per-tier handling (shipyard.js). These are the sloop's own numbers: with them every line below computes exactly what it
   // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
   // changes the values, never the code.
-  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, anchorK: 1, twin: 0, punch: 1,
+  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, anchorK: 1, reefArea: null, reefRate: 1, twin: 0, punch: 1,
     b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1] };
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
@@ -2037,7 +2037,7 @@ export function createBoat(scene, ocean, world) {
     // Values that are missing or out of range are ignored. Returns { reef, anchored }.
     restoreRig({ reef, anchor } = {}) {
       if (Number.isFinite(reef) && reef >= 0 && reef <= 3) {
-        st.reef = Math.round(reef); st.reefA = REEF_AREA[st.reef]; st.reefF = REEF_LUFF[st.reef]; st.jibK = JIB_ROLL[st.reef];
+        st.reef = Math.round(reef); st.reefA = (TU.reefArea || REEF_AREA)[st.reef]; st.reefF = REEF_LUFF[st.reef]; st.jibK = JIB_ROLL[st.reef];
       }
       if (anchor === 1 && anc.state === 'up' && -groundAt(bowX(), bowZ()) <= ANCHOR_DEPTH) {
         letGo(true); anc.y = -anc.depth + 0.1; anc.state = 'set'; anc.lie = 1; st.hoist = 0;
@@ -2153,8 +2153,8 @@ export function createBoat(scene, ocean, world) {
       sailForces(aws, awa, boomAngle, power * hoist, F);
       if (boat.sailPlan) boat.sailPlan(F, aws, awa, boomAngle, power * hoist, sailForces, st);
       // Reefs: tying them in or shaking them out takes a few seconds. Full sail is a factor of exactly 1.
-      st.reefA = moveTo(st.reefA, REEF_AREA[st.reef], dt * 0.22);
-      st.reefF = moveTo(st.reefF, REEF_LUFF[st.reef], dt * 0.16);
+      st.reefA = moveTo(st.reefA, (TU.reefArea || REEF_AREA)[st.reef], dt * 0.22 * TU.reefRate);   // (TU.reefArea, reefRate: the junk's battened sails reef in one pull and lose little, junk.js; null and 1 on every other boat)
+      st.reefF = moveTo(st.reefF, REEF_LUFF[st.reef], dt * 0.16 * TU.reefRate);
       st.jibK = moveTo(st.jibK, JIB_ROLL[st.reef], dt * 0.4);
       const sideF = F.side * st.reefA;                                        // sideways push of the sail that is set
       st.gale = sstep(GALE_IN + TU.gale, GALE_FULL + TU.gale, wsp);                        // 0 in fair weather
@@ -2358,6 +2358,8 @@ export function createBoat(scene, ocean, world) {
       model.tiller.rotation.y += (-rudder * 0.45 - model.tiller.rotation.y) * Math.min(1, dt * 8);
       st.capX += (windward * (model.capMax ?? 0.38) * clamp(Math.abs(st.heel) * 4, 0.25, 1) - st.capX) * Math.min(1, dt * 2);   // sits to windward
       model.captain.position.x = st.capX; model.captain.rotation.z = -st.roll * 0.7;
+      if (model.capFoot) { const th = model.captain.rotation.z, [fx, fd, y0] = model.capFoot, px = th > 0 ? -fx : fx, c1 = 1 - Math.cos(th), s1 = Math.sin(th);   // a small boat: the lean pivots on the outboard foot (on the sole), not the group origin, so the foot stays on the floor
+        model.captain.position.x += px * c1 - fd * s1; model.captain.position.y = y0 - fd * c1 - px * s1; }
       // Side lights and portholes follow the stern lantern, which sky.js lights at dusk.
       const lampL = clamp((model.lanternMat.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1);
       model.navMat.color.setScalar(0.22 + 0.78 * lampL);

@@ -7,7 +7,7 @@ says who builds what in the first wave and the rules everyone follows.
 ## Rules (every agent)
 - Stack: three.js r160 ES modules, import map, no build. Read docs/PHASE1.md to PHASE4.md: all their rules still apply
   (zero console errors, no per-frame allocations in hot loops, plain sentence-case text, `makeToonMaterial`, solo play
-  unchanged when nobody hosts, co-op keeps working, the performance budget of <= 1.5 M triangles and <= 400 draw calls
+  unchanged when nobody hosts, co-op keeps working, the performance budget of <= 1.7 M triangles (raised from 1.5 M on 8 December 2026 at the user's request) and <= 400 draw calls
   per typical view, checked with `tests/perf/views.mjs`).
 - Work only in your own clone: `git clone -q /home/user/tidalwright <scratchpad>/wt-<name>`, branch `wip/<name>`. Never
   edit, commit, stash, checkout, reset, restore or clean anything in /home/user/tidalwright. The lead merges.

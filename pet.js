@@ -42,7 +42,7 @@ const FEED_KG = PET.feedKg;                      // the biggest fish it takes fr
 const HIDE_DIST = 70;                            // beyond this from the camera it is not drawn, m
 const SCALE = { cat: 1.1, parrot: 1.0 };
 
-const ACT = { idle: 0, walk: 1, sit: 2, sleep: 3, stretch: 4, beg: 5, watch: 6, hide: 7, eat: 8, purr: 9, trot: 10, fly: 11, squawk: 12, ruffle: 13, perch: 14 };
+const ACT = { idle: 0, walk: 1, sit: 2, sleep: 3, stretch: 4, beg: 5, watch: 6, hide: 7, eat: 8, purr: 9, trot: 10, fly: 11, squawk: 12, ruffle: 13, perch: 14, below: 15 };
 const ACT_NAME = Object.keys(ACT);
 for (const k of ['cat', 'parrot']) if (COAT_NAMES[k].length !== COAT_COUNT[k]) console.error(`pet-data.js COAT_COUNT.${k} does not match pet-model.js`);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -118,6 +118,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     lay.comp = comp; lay.n = bestN;
     // places to be
     const houses = G.houses || [], cab = houses[G.cabin || 0] || houses.find((h) => !h.low) || null;
+    lay.below = !small && !!cab && !cab.low;   // a boat with a cabin: the cat goes below when it storms
     const ideal = (x, z) => lay.nearest(x, z) || { x: 0, z: (zLo + zHi) / 2 };
     const mid = (zLo + zHi) / 2;
     lay.spots.sun = ideal(0.2, small ? mid : zHi - 0.3);
@@ -262,6 +263,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
   // ---- cat routine
   function chooseCat() {
     const night = E.night, r = Math.random(), mood = rec.mood;
+    if (E.wet && L.below) { const s = L.spots.night; if (atSpot(s, 0.35)) setAct('below', 12); else goTo(s.x, s.z, 'below', 1.3, 12); return; }   // down the hatch until it passes
     if (E.wet) { const s = Math.abs(B.x - L.spots.stormL.x) + Math.abs(B.z - L.spots.stormL.z) < Math.abs(B.x - L.spots.stormR.x) + Math.abs(B.z - L.spots.stormR.z) ? L.spots.stormL : L.spots.stormR; if (atSpot(s, 0.35)) setAct('hide', 12); else goTo(s.x, s.z, 'hide', 1.3, 12); return; }
     if (night) {
       const s = spotFor('night');
@@ -349,9 +351,10 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     // rain: hide (the cat), huddle on the sheltered perch (the parrot)
     if (E.wet && !B.wasWet) speak('storm');
     B.wasWet = E.wet;
-    if (E.wet && B.act !== 'hide' && B.act !== 'fly' && !(B.nextAct && B.nextAct.a === 'hide') && !(parrot && B.act === 'perch' && B.perch === L.perches.indexOf(L.perchStorm))) {
+    if (E.wet && B.act !== 'hide' && B.act !== 'below' && B.act !== 'fly' && !(B.nextAct && (B.nextAct.a === 'hide' || B.nextAct.a === 'below')) && !(parrot && B.act === 'perch' && B.perch === L.perches.indexOf(L.perchStorm))) {
       B.nextAct = null; B.path = null; B.goal = null; B.act = 'idle'; B.t = B.dur;   // drop what it was doing: choose again (and it will hide)
     }
+    if (!E.wet && B.act === 'below') { B.hideT = 0; setAct('stretch', 2.6); }   // the squall has passed: it comes up the hatch
     if (!E.wet && B.act === 'hide') { B.hideT += dt; if (B.hideT > 14) { B.hideT = 0; setAct('stretch', 2.6); } } else if (B.act !== 'hide') B.hideT = 0;
     // you step on deck after a while away: it comes to say hello
     if (E.aboard && !B.wasAboard && B.awayT > 25 && mood > 0.4 && !E.wet && !E.night && !parrot && ['idle', 'sit', 'sleep', 'walk', 'stretch'].includes(B.act)) {
@@ -528,8 +531,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     const saveRec = rec; rec = { type: gs.type, coat: gs.coat, name: gs.name, mood: gs.mood, fed: 0.7, day: 1 };
     sense(dt);
     const w = wantFor(act);
-    rig.root.visible = camera ? E.camD < HIDE_DIST : true;
-    shown = rig.root.visible;
+    rig.root.visible = (camera ? E.camD < HIDE_DIST : true) && act !== 'below'; shown = rig.root.visible;
     if (shown) { place(dt); rig.anim.update(dt, w); }
     rec = saveRec;
   }
@@ -550,8 +552,9 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     ensureLayout();
     sense(dt);
     const near = !camera || E.camD < HIDE_DIST;
-    rig.root.visible = near; shown = near;
     brain(dt, gT);
+    const up = near && B.act !== 'below';   // below decks it is not drawn (view() says shown false, act below)
+    rig.root.visible = up; shown = up;
     if (B.act === 'eat') B.eatT += dt; else B.eatT = 0;
     if (B.puff > 0) B.puff = Math.max(0, B.puff - dt * 0.4);
     if (near) { place(dt); rig.anim.update(dt, wantFor(B.act)); }

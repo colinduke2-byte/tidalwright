@@ -45,7 +45,7 @@ export const DECK_LOOKS = {
 };
 export const DECK_KEYS = Object.keys(DECK_LOOKS);
 // Looks are paid per boat: price times her factor (docs/PROGRESSION.md, item 4). A boat not named goes by her length.
-export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, ketch: 3 };
+export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, junk: 3, ketch: 3 };
 export function boatFactor(tier) {
   const T = TIERS[tier]; if (!T) return 1;
   if (BOAT_FACTOR[T.id] != null) return BOAT_FACTOR[T.id];

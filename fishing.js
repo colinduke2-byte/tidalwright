@@ -850,6 +850,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     const B0 = behaviourOf(fish.sp), q = strike ? Math.max(0.7, B0.bite === 'hit' ? 0.9 : 0.8) : hook.q;
     if (strike) hook.q = q;
     newFight(F, fish.wt, bob.x, bob.z, ctx.origin.x, ctx.origin.z, Math.random, profileOf(fish.sp), { hook: q, dep: clamp(lure.depth || 0.6, 0.4, 40) });
+    { const B = boatRef(); if (aboard && B && B.fightTire) F.tire *= B.fightTire(fish.wt); }   // parts2.js: a fighting chair tires a big fish sooner
     if (F.d < 2) { F.x = ctx.origin.x + Math.sin(castYaw) * 4; F.z = ctx.origin.z + Math.cos(castYaw) * 4; F.d = 4; }
     fish.y = Math.min(-0.6, bob.y); fish.thrash = 1; fish.roll = 0; fish.best = game?.g?.stats?.best?.[fish.sp.id] ?? 0;
     env.jumper = isJumper(fish.sp); coverHere(bob.x, bob.z); fightLine = false;

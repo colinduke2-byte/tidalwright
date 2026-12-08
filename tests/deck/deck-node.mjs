@@ -93,7 +93,7 @@ ok('the deck lamps give the slot back to the shipyard\'s lanterns when they hold
 SHARED.lampHold[5] = false; P.w = 0; SHARED.lampCol.value[5].set(0, 0, 0);
 // below deck: the furniture is built into the cabin (cabins.js CABIN_HOOKS), and a change rebuilds it
 const CAB = await import('../../cabins.js');
-for (const tier of [0, 1, 2, 3, 6, 7, 8]) {
+for (const tier of [0, 1, 2, 3, 6, 7, 8, Y.tierOf('junk')]) {
   rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6, tier] }); refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
   looks.giveAll({}); yard.update(0, 0);
   const k0 = CAB.CABIN_HOOKS.key.map((f) => f(rec)).join(''), plain = CAB.buildInterior(tier, { bunk: 1 });

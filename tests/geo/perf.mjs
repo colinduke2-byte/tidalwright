@@ -1,5 +1,5 @@
 // Frame cost at the seafloor's own views, counted like tests/perf/views.mjs (main pass + shadow pass, by wrapping
-// renderBufferDirect). Usage: node tests/geo/perf.mjs [page]   Budget: 1.5 M triangles, 400 draw calls.
+// renderBufferDirect). Usage: node tests/geo/perf.mjs [page]   Budget: 1.7 M triangles, 400 draw calls.
 import { open } from './h.mjs';
 const page = process.argv[2] || 'index-geo.html';
 const h = await open('play=1&hour=11', page);
@@ -47,7 +47,7 @@ for (const [name, x, z, y, yaw, pitch, mode] of views) {
   const T = r.main[1] + r.shadow[1], C = r.main[0] + r.shadow[0]; worst = Math.max(worst, T); worstCalls = Math.max(worstCalls, C);
   console.log(name.padEnd(54), String(r.main[1]).padStart(9), String(r.main[0]).padStart(5), String(r.shadow[1]).padStart(9), String(r.shadow[0]).padStart(5), String(T).padStart(9), String(C).padStart(5), `${r.geo[1]}/${r.geo[0]}`.padStart(14), r.ms.toFixed(2).padStart(7));
 }
-console.log(`busiest: ${worst} triangles (budget 1500000), ${worstCalls} calls (budget 400): ${worst <= 1.5e6 && worstCalls <= 400 ? 'WITHIN BUDGET' : 'OVER BUDGET'}`);
+console.log(`busiest: ${worst} triangles (budget 1700000), ${worstCalls} calls (budget 400): ${worst <= 1.7e6 && worstCalls <= 400 ? 'WITHIN BUDGET' : 'OVER BUDGET'}`);
 if (L) console.log('seafloor stats', JSON.stringify(await h.ev(() => __tw.seafloor.stats)));
 console.log('console errors', h.errors.length, h.errors.slice(0, 3));
 await h.close();

@@ -139,7 +139,8 @@ await A.waitForTimeout(2800); await adv(0.5);
 
 // ── 6b. the new boats (pearl lugger, tier 7; catamaran, tier 8): moored at the jetty, seen moored by the guest, and the
 // night aboard passes only when both are in the bunk
-for (const tier of [7, 8]) {
+const JUNK_TIER = await A.evaluate(async () => (await import('./shipyard.js')).tierOf('junk'));   // the junk-rigged trader, by her id
+for (const tier of [7, 8, JUNK_TIER]) {
   await A.evaluate(() => { if (__tw.docking.moored) __tw.docking.castOff(); }); await adv(3);
   await A.evaluate(async (tier) => {
     const T = __tw, DK = await import('./docking.js');
