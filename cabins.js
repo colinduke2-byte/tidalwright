@@ -120,8 +120,10 @@ const SPECS = {
 
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
 // that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
-export const CABIN_HOOKS = { build: [], key: [] };
+// ownership.js also uses plan(plan, ctx) (after the plan is made: the walk and the E spots) and use(spot, t) -> true (E at a spot of its own).
+export const CABIN_HOOKS = { build: [], key: [], plan: [], use: [] };
 export const hasCabinFor = (tier) => !!SPECS[tier];
+export const cabinSpec = (tier) => SPECS[tier] || null;
 
 // ───────────────────────────── Materials ─────────────────────────────
 // One shader for the whole cabin: MeshBasicMaterial with vertex colours, its own light (daylight through the openings,
@@ -691,7 +693,7 @@ export function buildInterior(tier, up = {}) {
   group.traverse((o) => { o.frustumCulled = false; });
   const aftX = (y) => (y > yd(za) ? xWall(y, za) : xh(za, y));   // the inside half width of the after bulkhead at height y
   for (const f of CABIN_HOOKS.build) f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, aftX, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
-    makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL });
+    makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL, ports: portsIn, py, PR, chartZ, chartY, up });
 
   // ── the plan: where you walk, where the camera may go, what E does, what ship.js cuts open ──
   const zFoot = za + 0.5 + S.ladder + 0.2;   // standing at the foot of the ladder
@@ -732,6 +734,7 @@ export function buildInterior(tier, up = {}) {
   if (tank) plan.spots.push({ id: 'tank', x: wx, z: tank.z, zr: tank.zr, r: 0.4, label: LABEL.tank });
   if (ice) plan.spots.push({ id: 'ice', x: wx, z: ice.z, zr: ice.zr, r: 0.4, label: LABEL.ice });
   plan.tank = tank ? { box: tank.box, slots: LIVE_SLOTS[tier] } : null; plan.hasIce = !!ice;
+  for (const f of CABIN_HOOKS.plan) f(plan, { tier, S, up });
   return { group, plan };
 }
 
@@ -822,6 +825,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     else if (sp.id === 'chart') { if (map && map.open) map.open(); }
     else if (sp.id === 'journal') { if (journal && journal.open) journal.open(); }
     else if (sp.id === 'stove' || sp.id === 'sink' || sp.id === 'tank' || sp.id === 'ice') tellAbout(sp.id, t);
+    else for (const f of CABIN_HOOKS.use) if (f(sp, t)) break;
   }
   // What a galley or fish-keeping fitting is for, as one plain sentence (galley.js SAY). Cooking is Phase 6: it says so.
   const liveKg = () => LIVE_KG[clamp((spec().up && spec().up.livewell) | 0, 0, LIVE_KG.length - 1)];   // the fitted livewell's size limit (shipyard.js)

@@ -342,12 +342,13 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       glowU.uH.value = viewH * 0.9;
     }
     const P = SHARED.lampPos.value[5], Cc = SHARED.lampCol.value[5];
-    const k = (shownLook.string ? 0.7 : 0) + (shownLook.glow ? 0.45 : 0);
+    const xl = api.lampExtra ? api.lampExtra() : null;   // ownership.js: its string lights add to the pool, and the lantern colour tints it
+    const k = (shownLook.string ? 0.7 : 0) + (shownLook.glow ? 0.45 : 0) + (xl ? xl.k : 0);
     const free = !(SHARED.lampHold && SHARED.lampHold[5]) && (lampMine || P.w === 0);   // (the shipyard's lanterns hold it while they burn)
     if (k > 0 && night > 0.02 && free) {
       const G = RIG[shownTier];
       lampPos.set(0, 2.6, G.cz || 0).applyEuler(boat.group.rotation).add(boat.position);
-      P.set(lampPos.x, lampPos.y, lampPos.z, 6 + 0.55 * (G.L || 7)); Cc.set(1.0, 0.5, 0.16).multiplyScalar(k * night); lampMine = true;
+      P.set(lampPos.x, lampPos.y, lampPos.z, 6 + 0.55 * (G.L || 7)); (xl && xl.col ? Cc.copy(xl.col) : Cc.set(1.0, 0.5, 0.16)).multiplyScalar(k * night); lampMine = true;
     } else if (lampMine && !free) lampMine = false;
     else if (lampMine && (k === 0 || night <= 0.02)) { P.w = 0; Cc.set(0, 0, 0); lampMine = false; }
   }
@@ -364,7 +365,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
   }
 
   const api = {
-    update, group, setLook,
+    update, group, setLook, lampExtra: null,
     get record() { return D; },
     /** The look drawn now (fitted to the boat that is drawn). */
     get shown() { return shownLook; },
