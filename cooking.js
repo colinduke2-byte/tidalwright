@@ -96,7 +96,7 @@ export const COOK = {
 // HOME_STUB: every building answers true, so smoking, drying, tanning and the home kitchen can be played now. When a
 // real home module is passed in (or found at window.__tw.home), its has(id) answers instead.
 export const HOME_STUB = { smokehouse: true, rack: true, kitchen: true, workshop: true };
-const HOME_IDS = { smokehouse: ['smokehouse'], rack: ['rack', 'dryingrack', 'drying-rack'], kitchen: ['kitchen', 'house'], workshop: ['workshop'] };
+const HOME_IDS = { smokehouse: ['smokehouse'], rack: ['rack', 'dryingrack', 'drying-rack', 'smokehouse'], kitchen: ['kitchen', 'house'], workshop: ['workshop'] };
 
 // ═════════════════════════════ ingredients ═════════════════════════════
 export const PANTRY = [
