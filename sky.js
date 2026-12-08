@@ -276,10 +276,10 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`attribute float aLife; varying float vL; uniform float uK;
       void main() { vL = aLife; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = aLife > 0.0 ? min((6.0 + 10.0 * aLife) * uK * 60.0 / -mv.z, 46.0) : 0.0; }   // capped: the dive camera is close`,
+        gl_PointSize = aLife > 0.0 ? min((4.0 + 7.0 * aLife) * uK * 60.0 / -mv.z, 20.0) : 0.0; }   // capped: the dive camera is close (and a wading swimmer's sparks are near the helm camera: no big glowing balls)`,
     fragmentShader: /* glsl */`uniform vec3 uCol; uniform float uK; varying float vL;
       void main() { float d = length(gl_PointCoord - 0.5); if (vL <= 0.0 || d > 0.5) discard;
-        gl_FragColor = vec4(uCol * 1.4, (1.0 - d * 2.0) * vL * uK);
+        float k = 1.0 - d * 2.0; gl_FragColor = vec4(uCol * 1.1, k * k * vL * uK);   // a small bright point with a short soft falloff
         #include <colorspace_fragment>
       }`,
   });
