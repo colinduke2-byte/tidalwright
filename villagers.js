@@ -303,7 +303,8 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     if (state.g !== g0 || !V || state.g.people.v !== V) { g0 = state.g; V = state.g.people.v = cleanVillageSave(state.g.people.v); }
     return V;
   };
-  const say = (html, secs = 6) => { if (journal && journal.toast) journal.toast(html, secs); else if (player.say) player.say(String(html).replace(/<[^>]+>/g, ''), player._t); };
+  // (a toast's title is a <b> and its text a <span> after it: a line break between them, as other toasts have; spoken plain, a full stop)
+  const say = (html, secs = 6) => { html = String(html).replace(/(<\/b>[^<]*)<span>/, '$1<br><span>'); if (journal && journal.toast) journal.toast(html, secs); else if (player.say) player.say(html.replace(/<br>/g, '. ').replace(/<[^>]+>/g, ''), player._t); };
   const hourAbs = () => (state.g.day - 1) * 24 + state.hour();
   const focus = () => (player.mode === 'helm' ? boat.position : player.position);
   const WX = { storm: false, rain: false };

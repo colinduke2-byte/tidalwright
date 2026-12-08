@@ -205,7 +205,8 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (state.g !== g0 || !R || state.g.people.r !== R) { g0 = state.g; R = state.g.people.r = cleanRescueSave(state.g.people.r); drop(); }
     return R;
   };
-  const say = (html, secs = 6) => { if (journal && journal.toast) journal.toast(html, secs); else if (player.say) player.say(String(html).replace(/<[^>]+>/g, ''), player._t); };
+  // (a toast's title is a <b> and its text a <span> after it: a line break between them, as other toasts have; spoken plain, a full stop)
+  const say = (html, secs = 6) => { html = String(html).replace(/(<\/b>[^<]*)<span>/, '$1<br><span>'); if (journal && journal.toast) journal.toast(html, secs); else if (player.say) player.say(html.replace(/<br>/g, '. ').replace(/<[^>]+>/g, ''), player._t); };
   const isGuest = () => !!(net && net.mode === 'guest');
   const hourAbs = () => (state.g.day - 1) * 24 + state.hour();
   const reef = () => (world.reef && Number.isFinite(world.reef.x) ? world.reef : null);
