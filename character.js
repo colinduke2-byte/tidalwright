@@ -1036,7 +1036,7 @@ export function createAnimator(rig) {
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vx = new THREE.Vector3(), dirL = new THREE.Vector3();
   const ZAX = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(0, 0, 0, 'ZXY'), secCtx = { t: 0, speed: 0, mode: 'walk', water: false, yawRate: 0 };
   const rnd = () => { st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0; return st.seed / 4294967296; };
-  const anim = { state: 'idle', cur, target: P, st, update, snap() { st.snap = true; } };
+  const anim = { state: 'idle', cur, target: P, st, rig, update, snap() { st.snap = true; } };
 
   const setP = (K) => { for (let i = 0; i < KEYS.length; i++) P[KEYS[i]] = K[KEYS[i]]; };
   const mixP = (A, B, s) => { for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; P[k] = A[k] + (B[k] - A[k]) * s; } };
@@ -1313,7 +1313,13 @@ export function createAnimator(rig) {
         gR.addScaledVector(v2, 0.09).addScaledVector(G.dir, 0.53 - 0.07 * rc); gR.y += (water ? 0.1 : 0.17) + 0.03 * rc;
         rig.chest.worldToLocal(gR); act = 'aim'; brow = -0.8; lid = 0.8;   // (gR in chest space, so the raise blends in)
         if (!water) { P.lLx -= 0.12; P.lRx += 0.1; P.kR += 0.12; P.kL += 0.08; P.chX -= 0.04; }   // a braced stance
-        P.aLx = lerp(P.aLx, water ? -0.3 : 0.1, 0.6); P.eL = lerp(P.eL, -0.4, 0.6);
+        if (water) {
+          const s2 = Math.sin(st.ph * 2), c2 = Math.cos(st.ph * 2);
+          // at the surface the free arm treads water: out to the side, elbow bent, the forearm level just under the surface,
+          // the hand sculling fore and aft. Under water it lies relaxed along the side, the hand finning a little at the hip.
+          if (S.mode === 'dive') { P.aLx += wrapPi(0.15 + 0.08 * s2 - P.aLx); P.aLz = 0.4 + 0.1 * s2; P.aLy = 0; P.eL = -0.55 + 0.12 * c2; }
+          else { P.aLx += wrapPi(-0.35 + 0.16 * s2 - P.aLx); P.aLz = 1.1; P.aLy = 0.2 + 0.12 * c2; P.eL = -1.3 + 0.2 * c2; }
+        } else { P.aLx = lerp(P.aLx, 0.1, 0.6); P.eL = lerp(P.eL, -0.4, 0.6); }
       } else if ((G.load ?? -1) >= 0) {   // loading: the butt against the belly, the other hand on the band (or pushing the shaft)
         if (water) gR.set(-0.1, 0.36, 0.3 - 0.2 * (S.bed ?? 0)); else gR.set(-0.1, 0.0, 0.3);   // (lying on the bottom the butt stays at the belly's own height: the hand does not dig into the sand)
         act = 'load'; P.chX += water ? 0 : 0.1; P.nkX += 0.25;

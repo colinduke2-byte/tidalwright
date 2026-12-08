@@ -31,6 +31,12 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const wrapA = (a) => a - TAU * Math.round(a / TAU);
 const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);
 const turnTo = (a, target, maxStep) => { const d = wrapA(target - a); return a + clamp(d, -maxStep, maxStep); };
+// turn a bird's yaw toward a target at up to `max` rad/s, easing the turn rate in and out (a.yw, at most 30 rad/s^2), so a
+// bird on the ground or the water starts and ends a turn smoothly instead of at full rate at once
+const turnSmooth = (a, target, max, dt) => {
+  const want = clamp(wrapA(target - a.yaw) * 6, -max, max), w = a.yw ?? 0;
+  a.yw = w + clamp(want - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt;
+};
 const hyp = Math.hypot;
 const R = Math.random;   // behaviour randomness (placement uses the island's seeded rng)
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -295,6 +301,32 @@ const PLAN = {
   },
 };
 
+/** The drawn turn of a bird. The brains set yaw (and now and then rx and roll) outright when a bird flushes, takes off,
+ *  lines up a dive or rolls into one; drawn as is, the body snaps round in one frame. Any step faster than a bird turns
+ *  (UNSNAP_LIM rad/s) goes into an offset instead, so the drawn body keeps its turn rate, and the offset eases out with
+ *  a bounded turn acceleration (UNSNAP_ACC) and rate (UNSNAP_V). Smooth turns pass through untouched. Draw-only: the
+ *  brain's own yaw (where it flies) is never changed. u = [last yaw, offset, offset rate] for yaw, rx and roll, frame. */
+const UNSNAP_LIM = [6, 5, 5], UNSNAP_ACC = 70, UNSNAP_V = 10, UNSNAP_W = 10;
+function unsnap(a, dt, frame) {
+  let u = a.u;
+  if (u && u[9] === frame - 1 && !(dt > 0)) { u[9] = frame; return; }   // paused: hold the drawn turn as it is
+  const fresh = !u || u[9] !== frame - 1;
+  if (!u) u = a.u = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  u[9] = frame;
+  for (let c = 0; c < 3; c++) {
+    const raw = c === 0 ? a.yaw : c === 1 ? a.rx : a.roll, o = c * 3;
+    if (fresh) { u[o] = raw; u[o + 1] = 0; u[o + 2] = 0; continue; }
+    const d = wrapA(raw - u[o]); u[o] = raw;
+    let off = u[o + 1], v = u[o + 2];
+    if (Math.abs(d) > UNSNAP_LIM[c] * dt) off = wrapA(off - d);
+    if (off === 0 && v === 0) continue;
+    const acc = clamp(-UNSNAP_W * UNSNAP_W * off - 2 * UNSNAP_W * v, -UNSNAP_ACC, UNSNAP_ACC);
+    v = clamp(v + acc * dt, -UNSNAP_V, UNSNAP_V); off += v * dt;
+    if (Math.abs(off) < 1e-4 && Math.abs(v) < 1e-3) { off = 0; v = 0; }
+    u[o + 1] = off; u[o + 2] = v;
+  }
+}
+
 /** One InstancedMesh per body plan; instances are compacted each frame (begin, push..., end). */
 class BirdKit {
   constructor(name, species, cap) {
@@ -339,7 +371,8 @@ ${BIRD_GLSL(far)}`)
   push(a) {
     if (this.n >= this.cap) return false;
     const i = this.n++, k = i * 4;
-    writeTRS(this.mesh.instanceMatrix.array, i * 16, a.x, a.y, a.z, a.yaw, a.rx, a.roll, a.s);
+    const u = a.u;   // the drawn turn (unsnap): the brain's yaw, rx and roll plus the offsets that ease out their jumps
+    writeTRS(this.mesh.instanceMatrix.array, i * 16, a.x, a.y, a.z, u ? a.yaw + u[1] : a.yaw, u ? a.rx + u[4] : a.rx, u ? a.roll + u[7] : a.roll, a.s);
     const A = this.iA.array, B = this.iB.array, C = this.iC.array, D = this.iD.array;
     A[k] = a.ph; A[k + 1] = a.amp; A[k + 2] = a.fold; A[k + 3] = a.sweep;
     B[k] = a.span; B[k + 1] = a.beak; B[k + 2] = a.neck; B[k + 3] = this.far ? a.B.g : a.B.idx;
@@ -411,14 +444,16 @@ function fly(a, tx, ty, tz, spd, dt, E, flapK = 0, clear = 0) {
     if (d < reach) { const k = (reach - d) / reach * 3 * dh; dx += rx / d * k; dz += rz / d * k; }
   }
   const want = Math.atan2(dx, dz), dyaw = clamp(wrapA(want - a.yaw) * 2.2, -F.turn, F.turn);
-  a.yaw += dyaw * dt;
-  a.pitch += (clamp(Math.atan2(dy, climb ? clamp(dh, 3, 12) : Math.max(dh, 3)), -0.8, 0.6) - a.pitch) * lerpK(3, dt);
+  { const w = a.yw ?? dyaw; a.yw = w + clamp(dyaw - w, -30 * dt, 30 * dt); a.yaw += a.yw * dt; }   // the turn rate eases in and out (as turnSmooth)
+  a.pitch += (clamp(Math.atan2(dy, climb ? clamp(dh, 3, 12) : Math.max(dh, 3)), -0.8, 0.6) - a.pitch) * lerpK(3, dt); a.dpt = a.pitch;
   a.v += (spd - a.v) * lerpK(1.2, dt);
   const cp = Math.cos(a.pitch);
   a.x += Math.sin(a.yaw) * cp * a.v * dt; a.z += Math.cos(a.yaw) * cp * a.v * dt; a.y += Math.sin(a.pitch) * a.v * dt;
   const floor = Math.max(E.g(a.x, a.z), E.sea(a.x, a.z)) + 0.5 * a.s + 0.15;
   if (a.y < floor) a.y = floor;
-  a.roll += (clamp(-dyaw * 0.5, -0.95, 0.95) - a.roll) * lerpK(4, dt);
+  // bank into the turn through two lags, so the roll eases in when the turn starts instead of starting at full rate
+  a.bank = (a.bank ?? a.roll) + (clamp(-a.yw * 0.5, -0.95, 0.95) - (a.bank ?? a.roll)) * lerpK(5, dt);
+  a.roll += (a.bank - a.roll) * lerpK(4, dt);
   a.flare += (a.flareT - a.flare) * lerpK(6, dt); a.fan += (a.flareT - a.fan) * lerpK(6, dt);
   a.tuck += ((a.legsDown ? 0 : 1) - a.tuck) * lerpK(4, dt);
   a.rx += (-a.pitch * 0.8 - a.flare * 0.75 - a.rx) * lerpK(5, dt);
@@ -437,7 +472,7 @@ function fly(a, tx, ty, tz, spd, dt, E, flapK = 0, clear = 0) {
 function settle(a, dt, x, y, z, yaw, rate = 10) {
   a.x += (x - a.x) * lerpK(rate, dt); a.y += (y - a.y) * lerpK(rate, dt); a.z += (z - a.z) * lerpK(rate, dt);
   a.fold += (1 - a.fold) * lerpK(5, dt); a.amp += (0 - a.amp) * lerpK(5, dt); a.sweep *= 0.9; a.tuck *= 0.85; a.flare *= 0.85; a.fan *= 0.85;
-  a.roll += (0 - a.roll) * lerpK(6, dt); a.rx += (a.standRx - a.rx) * lerpK(6, dt); a.yaw = turnTo(a.yaw, yaw, dt * 3); a.tail *= 0.9; a.lamp *= 0.8;
+  a.roll += (0 - a.roll) * lerpK(6, dt); a.rx += (a.standRx - a.rx) * lerpK(6, dt); turnSmooth(a, yaw, 3, dt); a.tail *= 0.9; a.lamp *= 0.8;
   a.neck += ((a.B.sh.neck ?? 1) - a.neck) * lerpK(4, dt);
 }
 /** Approach a landing spot: aim a little above it, lower the legs, flare (pitch up, wings forward, tail fanned). */
@@ -493,14 +528,16 @@ function plunge(a, dt, E) {
   const P = a.P;
   switch (a.st) {
     case 'hover':
-      a.ht -= dt; a.v += (0.3 - a.v) * lerpK(4, dt); a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt;
+      a.ht -= dt; turnSmooth(a, a.yaw, 3, dt); a.pitch = -a.rx; a.dpt = a.pitch; a.v += (0.3 - a.v) * lerpK(4, dt); a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt;
       a.amp += (0.8 - a.amp) * lerpK(6, dt); a.ph += dt * TAU * 6.5; a.rx += (-0.6 - a.rx) * lerpK(4, dt); a.roll *= 0.9; a.hp = 0.75; a.fold = 0; a.tuck = 1; a.fan = 0.6;
       if (a.ht <= 0) a.st = 'dive';
       return true;
     case 'dive': {
-      a.v += (18 - a.v) * lerpK(2, dt); a.pitch += (-1.35 - a.pitch) * lerpK(4, dt);
+      // tip over into the plunge through two lags (a.dpt leads), so the nose goes down smoothly instead of at full rate at once
+      a.dpt = (a.dpt ?? a.pitch) + (-1.35 - (a.dpt ?? a.pitch)) * lerpK(5, dt);
+      turnSmooth(a, a.yaw, 3, dt); a.v += (18 - a.v) * lerpK(2, dt); a.pitch += (a.dpt - a.pitch) * lerpK(6, dt);
       const cp = Math.cos(a.pitch); a.x += Math.sin(a.yaw) * cp * a.v * dt; a.z += Math.cos(a.yaw) * cp * a.v * dt; a.y += Math.sin(a.pitch) * a.v * dt;
-      a.rx = -a.pitch; a.roll *= 0.9; a.fold += (0.62 - a.fold) * lerpK(6, dt); a.amp *= 0.85; a.sweep = 0; a.hp = 0.1; a.tuck = 1; a.flare = 0; a.fan = 0;
+      a.rx += (-a.pitch - a.rx) * lerpK(10, dt); a.roll *= 0.9; a.fold += (0.62 - a.fold) * lerpK(6, dt); a.amp *= 0.85; a.sweep = 0; a.hp = 0.1; a.tuck = 1; a.flare = 0; a.fan = 0;
       const sea = E.sea(a.x, a.z);
       if (a.y <= sea + 0.1) { E.splash(a.x, sea, a.z, 0.5 * a.s); E.stats.dives++; a.st = 'under'; a.tm = 0.7 + R() * 0.8; a.vis = false; if (P && P.call && R() < 0.3) E.call(P.call, a.x, a.y, a.z); }
       return true;
@@ -737,7 +774,7 @@ function stepTo(a, tx, tz, spd, dt) {
   if (d < 0.04) { a.lamp += (0 - a.lamp) * lerpK(8, dt); return true; }
   const st = Math.min(d, spd * dt), ux = dx / d, uz = dz / d;
   a.x += ux * st; a.z += uz * st;
-  a.yaw = turnTo(a.yaw, Math.atan2(ux, uz), dt * 5);
+  turnSmooth(a, Math.atan2(ux, uz), 5, dt);
   a.lph += st / (a.stride * a.s) * Math.PI; a.lamp += (a.legAmp - a.lamp) * lerpK(10, dt);
   return d - st < 0.04;
 }
@@ -758,7 +795,7 @@ function shorebird(a, dt, E) {
     if (stepTo(a, a.tx, a.tz, P.speed, dt)) { a.st = 'probe'; a.tm = 0.4 + R() * 1.6; }
     a.hp += (0.1 - a.hp) * lerpK(10, dt);
   } else {
-    a.tm -= dt; a.hp = 0.2 + 0.9 * Math.max(0, Math.sin(E.t * (P.peck ?? 13) + a.oa)) ** 2; a.lamp *= 0.7;
+    a.tm -= dt; a.hp = 0.2 + 0.9 * Math.max(0, Math.sin(E.t * (P.peck ?? 13) + a.oa)) ** 2; a.lamp *= 0.7; turnSmooth(a, a.yaw, 5, dt);   // a turn in hand runs out
     if (a.tm <= 0) { for (let k = 0; k < 5; k++) { a.tx = F.x + (R() - 0.5) * F.spread; a.tz = F.z + (R() - 0.5) * F.spread; const h = E.g(a.tx, a.tz); if (h > F.lo && h < F.hi) break; a.tx = F.x; a.tz = F.z; } a.st = 'run'; }
   }
   if (a.dp < P.shy * E.fearK && !F.alarm) {   // the whole flock moves off together
@@ -1161,7 +1198,7 @@ function patterer(a, dt, E) {
   a.st = 'patter'; a.tm -= dt;
   if (a.tm <= 0) { a.tx = G.x + (R() - 0.5) * 14; a.tz = G.z + (R() - 0.5) * 14; a.tm = 2 + R() * 4; }
   const dx = a.tx - a.x, dz = a.tz - a.z, d = hyp(dx, dz) || 1;
-  a.yaw = turnTo(a.yaw, Math.atan2(dx, dz), dt * 2.5);
+  turnSmooth(a, Math.atan2(dx, dz), 2.5, dt);
   const v = Math.min(1.4, d); a.x += Math.sin(a.yaw) * v * dt; a.z += Math.cos(a.yaw) * v * dt;
   a.y += (E.sea(a.x, a.z) + 0.01 - a.y) * lerpK(10, dt);
   a.fold = 0; a.amp = 0.5 + 0.15 * Math.sin(E.t * 3 + a.oa); a.ph += dt * TAU * 7; a.sweep = -0.45; a.rx = -0.5; a.roll = 0.15 * Math.sin(E.t * 2 + a.oa);
@@ -1458,11 +1495,12 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   if (state && state.on) state.on('load', () => { for (const k in seenT) delete seenT[k]; for (const k in countT) delete countT[k]; });
 
   // ---- per frame
-  let nNear = 0, nFar = 0;
+  let nNear = 0, nFar = 0, drawFrame = 0;
   function stepAgent(a, dt) {
     const dx = a.x - E.px, dz = a.z - E.pz;
     a.dp = Math.sqrt(dx * dx + dz * dz); a.d3 = Math.sqrt(a.dp * a.dp + (a.y - E.py) * (a.y - E.py));
     if (a.d3 < SIM_R || a.always) a.brain(a, dt, E);
+    if (a.vis) unsnap(a, dt, drawFrame);   // every frame, drawn or not, so a bird panned into view mid-turn is still smooth
   }
   function drawAgent(a, cp, maxD) {
     if (!a.vis) return;
@@ -1478,7 +1516,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   }
 
   function update(dt, t, focus, mode = 'walk') {
-    dt = Math.min(Math.max(dt, 0), 0.1); E.t = t;
+    dt = Math.min(Math.max(dt, 0), 0.1); E.t = t; drawFrame++;
     const fx = focus ? focus.x : 0, fz = focus ? focus.z : 0, fy = focus ? focus.y ?? 0 : 0;
     const spd = lastP.ok && dt > 0 ? hyp(fx - lastP.x, fz - lastP.z) / dt : 0; lastP.x = fx; lastP.z = fz; lastP.ok = true;
     E.px = fx; E.py = fy; E.pz = fz; E.mode = mode; E.boat = mode === 'helm' || mode === 'crew';

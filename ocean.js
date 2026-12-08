@@ -1283,6 +1283,8 @@ export function createOcean(scene, world = null) {
   const hulls = createHulls(scene);
   return {
     wind, mesh, heightAt, normalAt, hulls,
+    /** No crest is higher than this now (m): the sum of the wave amplitudes the CPU samples, plus a rogue wave's. */
+    crestMax: () => { let a = 0; for (const w of SEA) a += Math.abs(w.A); return a + Math.max(0, ROGUE.amp); },
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =
     // 30% more); the water draws the same field as dark patches. Valid for the t of the last update().
     gustAt: (x, z, t) => gusts.at(x, z, t + gustShift), gusts,
