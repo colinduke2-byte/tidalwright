@@ -135,5 +135,15 @@ ok('bonefish are the commonest fish of the flat by day', FLY_SPECIES.every((id) 
 { const inc = R.flyIncome(() => 20, (id) => (id === 'tarpon' ? 60 : 0)); ok('fly fishing earns a modest income', inc.coinsPerH > 0 && inc.fishPerH > 5 && inc.fishPerH < 20, JSON.stringify(inc)); }
 ok('fly fish in BEHAVIOUR', FLY_SPECIES.every((id) => BEHAVIOUR[id] || byId(id)));
 
+// ---------------------------------------------------------------- 9. the old "Flats fly" lure is retired (tackle.js), its stock goes to the fly box
+{
+  const T = await import(pathToFileURL(ROOT + 'tackle.js').href);
+  ok('the old Flats fly lure is gone from the tackle table', !T.TACKLE_BY.fly);
+  const old = T.normalizeTackle({ v: 2, own: ['bait', 'spoon', 'fly'], n: { spoon: 1, fly: 3 }, cur: 'fly' });
+  ok('an old save with flats flies loads: the lure is dropped, the count kept for the fly box, the rod falls back to bait', !old.own.includes('fly') && !('fly' in old.n) && old.flyCarry === 3 && old.cur === 'bait' && old.own.includes('spoon'), JSON.stringify(old));
+  const again = T.normalizeTackle(old); ok('normalising again does not count them twice', again.flyCarry === 3);
+  ok('an old save that owned one but has no count carries a pack of two', T.normalizeTackle({ v: 1, own: ['bait', 'fly'] }).flyCarry === 2);
+  ok('a save without them has nothing to carry', !T.normalizeTackle({ v: 2, own: ['bait'], n: {} }).flyCarry);
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

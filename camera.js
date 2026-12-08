@@ -77,7 +77,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // ---------------- view state ----------------
   let camYaw = boat.heading, followYaw = boat.heading, orbit = 0, helmOff = 0, pitchFoot = 0.3, pitchDive = 0.2;
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
-  let zoom = 1.5, footZoom = 1, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
+  let zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
   // dive rig
   const base = new THREE.Vector3(), dOrigin = new THREE.Vector3(), dCam = new THREE.Vector3(), dDir = new THREE.Vector3(), dRight = new THREE.Vector3(),
@@ -426,7 +426,10 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
     const footPitch = diving ? Math.max(pitchFoot, 0.3) : pitchFoot;
     swimBoom += ((mode === 'swim' && Math.hypot(player.velocity.x, player.velocity.z) > 2.6 ? 1.07 : 1) - swimBoom) * Math.min(1, dt * 1.2);   // a sprint: the view drops back a touch
-    const footDist = footDistS * footZoom * swimBoom;
+    // fly casting (fly.js castBack): the close view crops the high back cast, so ease back while casting and home after
+    if (fishing && fishing.cam) castCfg = fishing.cam;
+    if (castCfg) { const to = fishing && fishing.castBack ? 1 : 0; castBack += (to - castBack) * (1 - Math.exp(-dt / (to ? castCfg.in : castCfg.out))); if (castBack < 0.002) castBack = 0; }
+    const footDist = footDistS * (castBack > 0 ? lerp(footZoom, Math.max(footZoom, castCfg.zoom), castBack) : footZoom) * swimBoom;
     const dist = lerp(helmDist, footDist, footMix);
     const pitch = lerp(clamp(helmPitchBase(diveMix) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
     pitchNow = pitch; distNow = dist;

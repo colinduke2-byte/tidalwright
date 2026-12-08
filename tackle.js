@@ -6,7 +6,7 @@
 // FAMILIES are the five broad styles that species data names in `catch.lures` (bait, spoon, popper, jig, plug). Every
 // item fishes as a mix of families (`fam`), then its own `targets`, `prefers` and `avoid` tags, its depth band, its
 // zones, the time of day and the way it is retrieved move the bite odds species by species. Species data may also name
-// a tackle id directly in `catch.lures` (e.g. { bait: 0.8, fly: 1.6 } or ['fly', 'bait']) to mark a favourite.
+// a tackle id directly in `catch.lures` (e.g. { bait: 0.8, spoon: 1.6 } or ['spoon', 'bait']) to mark a favourite.
 //
 // Save shape (state.g.tackle): { own: [ids with at least one], cur: id, n: { id: count }, teaser: bool, v: 2,
 //   gear: { net, gaff, cast-net, dip-net, hand-net } (Phase 6: landing gear and nets), net: id of the net in hand or null }.
@@ -195,11 +195,6 @@ export const TACKLE = [
     targets: ['swordfish', 'opah', 'tuna', 'snapper', 'moray'], prefers: ['night', 'deepish'], avoid: ['small'],
     desc: 'A squid jig that glows green in the dark. Weak by day; at night it brings up swordfish from the deep.',
     how: 'Fish it after dark. Hold to hop it.' },
-  { id: 'fly', name: 'Flats fly', short: 'Fly', group: 'special', mode: 'cast', fam: { bait: 0.5, jig: 0.5 }, run: 'surface', band: [0, 1.5], action: 'strip', dive: 0.4, castK: 0.8, speedK: 0.8,
-    retrieve: R(0.4, 0.7, 1.45), best: 'twitch', time: { dawn: 1.1, day: 1.15, dusk: 1.0, night: 0.5 }, zonesOnly: ['flats'], size: [0.8, 1.15], price: 50, pack: 2, sold: ['home'], lose: { bite: 0.05, snag: 0.04 },
-    targets: ['bonefish', 'permit', 'tarpon'], prefers: ['flats'], avoid: ['pelagic', 'bottom'],
-    desc: 'A tiny shrimp fly of hair and bead eyes. On the seagrass flats it is the best way to catch bonefish and permit.',
-    how: 'Cast ahead of fish on the flats. Tap to strip it in short darts.' },
 
   // ---- chum (not on the line)
   { id: 'chum', name: 'Chum bucket', short: 'Chum', group: 'special', mode: 'chum', fam: {}, run: 'surface', band: [0, 1],
@@ -424,6 +419,9 @@ export function normalizeTackle(t) {
   if (!t || typeof t !== 'object') t = {};
   if (!Array.isArray(t.own)) t.own = ['bait'];
   if (!t.n || typeof t.n !== 'object') t.n = {};
+  // The old "Flats fly" lure is retired: fly fishing is its own kit now (fly.js, state.g.fly). Any the player held go to t.flyCarry,
+  // and fly.js puts them in the fly box as thread shrimp flies (the same tiny shrimp fly of hair and bead eyes) the next time it reads its record.
+  { const old = t.n.fly > 0 ? Math.floor(t.n.fly) : t.own.includes('fly') ? 2 : 0; if (old > 0) t.flyCarry = (t.flyCarry | 0) + old; delete t.n.fly; t.own = t.own.filter((id) => id !== 'fly'); }
   const own = [];
   for (let id of t.own) {
     if (typeof id !== 'string') continue;

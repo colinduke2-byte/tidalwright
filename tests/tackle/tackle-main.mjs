@@ -24,7 +24,7 @@ const out = await h.ev(async () => {
   g.money = 5000;
   ok('buy a pack of live shrimp', f.tackle.buy('live-shrimp').ok && f.tackle.count('live-shrimp') === 8, `count ${f.tackle.count('live-shrimp')}, money ${g.money}`);
   ok('worms are not sold', !f.tackle.buy('sandworm').ok, f.tackle.buy('sandworm').reason);
-  ok('buy lures and chum', ['spoon', 'popper', 'stickbait', 'jig', 'sabiki', 'fly', 'teaser', 'chum', 'chum', 'skirt', 'glow', 'fish-head'].every((id) => f.tackle.buy(id).ok), `money left ${g.money}`);
+  ok('buy lures and chum', ['spoon', 'popper', 'stickbait', 'jig', 'sabiki', 'teaser', 'chum', 'chum', 'skirt', 'glow', 'fish-head'].every((id) => f.tackle.buy(id).ok), `money left ${g.money}`);
   tw.state.save(); const saved = JSON.parse(localStorage.getItem('tidewright.save.v1')).tackle;
   g.tackle = null; tw.state.load(); g = tw.state.g; adv(0.1);
   ok('save and load keep counts', f.tackle.count('live-shrimp') === 8 && f.tackle.count('chum') === 2 && f.tackle.count('fish-head') === 3 && f.tackle.count('spoon') === 1, `saved ${JSON.stringify(saved.n)}`);
@@ -32,22 +32,21 @@ const out = await h.ev(async () => {
   // ---- 2. every mode casts and fishes from the dock
   tw.cam.debug.forceFallback?.();
   const modes = {}; d.noBite = true;
-  for (const id of ['bait', 'live-shrimp', 'fish-head', 'spoon', 'popper', 'jig', 'sabiki', 'fly']) {
+  for (const id of ['bait', 'live-shrimp', 'fish-head', 'spoon', 'popper', 'jig', 'sabiki']) {
     f.tackle.select(id); adv(0.2);
     const s = cast(0.7);
     let depth = 0, style = '';
     if (id === 'spoon') { down(); adv(1.2); style = d.style; up(); }
     if (id === 'popper') { for (let i = 0; i < 3; i++) { down(); adv(1 / 30); up(); adv(0.4); } style = d.style; }
     if (id === 'jig' || id === 'fish-head' || id === 'sabiki') { adv(4); depth = d.lureDepth; if (id === 'jig') { down(); adv(0.5); style = d.style; up(); } }
-    if (id === 'fly') { down(); adv(1 / 30); up(); adv(0.2); style = d.style; }
     modes[id] = { state: s, item: d.lure, mode: d.item.mode, depth: +depth.toFixed(1), style, mesh: !!d.looks.meshes[id]?.visible, events: d.events.slice(-2).join(' ') };
     reel();
   }
   d.noBite = false; L.push('modes ' + JSON.stringify(modes));
   ok('every item reaches the water', Object.values(modes).every((m) => m.state === 'wait'), Object.entries(modes).map(([k, m]) => k + ':' + m.state).join(' '));
   ok('bottom bait and jigs sink', modes['fish-head'].depth > 1 && modes.jig.depth > 1, `fish head ${modes['fish-head'].depth} m, jig ${modes.jig.depth} m`);
-  ok('retrieve styles read', modes.spoon.style === 'steady' && modes.popper.style === 'twitch' && modes.jig.style === 'jig' && modes.fly.style === 'twitch', `spoon ${modes.spoon.style}, popper ${modes.popper.style}, jig ${modes.jig.style}, fly ${modes.fly.style}`);
-  ok('each lure shows its own model', ['spoon', 'popper', 'jig', 'sabiki', 'fly', 'fish-head'].every((id) => modes[id].mesh), Object.entries(modes).map(([k, m]) => k + ':' + m.mesh).join(' '));
+  ok('retrieve styles read', modes.spoon.style === 'steady' && modes.popper.style === 'twitch' && modes.jig.style === 'jig', `spoon ${modes.spoon.style}, popper ${modes.popper.style}, jig ${modes.jig.style}`);
+  ok('each lure shows its own model', ['spoon', 'popper', 'jig', 'sabiki', 'fish-head'].every((id) => modes[id].mesh), Object.entries(modes).map(([k, m]) => k + ':' + m.mesh).join(' '));
 
   // ---- 3. the bite clock follows the retrieve: popper twitched vs held steady vs left still (same spot, same table)
   f.tackle.select('popper'); adv(0.2);

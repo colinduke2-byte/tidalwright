@@ -148,12 +148,13 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     r.LL.hip.rotation.set(0, 0, 0.03); r.RL.hip.rotation.set(0, 0, -0.03); r.setGrip('L', 0.25); r.setGrip('R', 0.25);
   }
   const _cc = new THREE.Color();
+  const pvOpts = (L) => { const o = lookOpts(L); if (o.suit) o.suit.bare = true; return o; };   // the picture of the bathing costume shows the costume alone: no knife, no creel strap
   function drawPreview(canvas) {
     if (!canvas || !renderer) return;
     if (!pv) previewInit();
     const L = draft, code = encodeLook(L);
-    if (!pv.rig) { pv.rig = buildCharacter(lookOpts(L)); pv.rig.autoLOD = false; pv.rig.autoWet = false; pv.s.add(pv.rig.root); poseRig(pv.rig); pv.code = code; }
-    else if (code !== pv.code) { pv.rig.restyle(lookOpts(L)); pv.code = code; }
+    if (!pv.rig) { pv.rig = buildCharacter(pvOpts(L)); pv.rig.autoLOD = false; pv.rig.autoWet = false; pv.s.add(pv.rig.root); poseRig(pv.rig); pv.code = code; }
+    else if (code !== pv.code) { pv.rig.restyle(pvOpts(L)); pv.code = code; }
     const r = pv.rig, w = pv.water;
     r.setSuit(w); r.mask.visible = w; r.LL.fin.visible = r.RL.fin.visible = w; r.hat.visible = r.hasHat && !w;
     r.setWet(w ? 1 : 0);
