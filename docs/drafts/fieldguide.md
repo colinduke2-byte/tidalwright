@@ -368,7 +368,7 @@ In the game: reefs, wrecks; 1 to 30 m; night; uncommon; 0.4 to 1 m long; spear a
 
 Field note: Eight arms surround a rounded body that can change colour and grow rough-looking against stone. The common octopus lives in the eastern Atlantic and Mediterranean, often in dens on rocky coastal bottoms. A diver may see one carry shells or stones to the entrance and pull them into place.
 Photo tip: Keep the den entrance clear and photograph the octopus from the side as it reaches out.
-Remark: "Leave the stones in the frame. They show what it is been doing with its arms."
+Remark: "Leave the stones in the frame. They show what it has been doing with its arms."
 Safety: Leave it in place, as it can bite if handled. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
 Sources: none given in the draft.
 
@@ -496,7 +496,7 @@ In the game: reefs; 3 to 30 m; day; uncommon; 0.35 to 0.6 m long; rod and spear;
 
 Field note: A small juvenile has large pale spots on a brown body, while an adult is pale with many dark spots. The young live in tropical Indo-Pacific lagoons. Watch a small one swim with its head down and sweep its fins from side to side in broad strokes.
 Photo tip: Give a juvenile room to cross a clear patch and take the picture mid-turn.
-Remark: I will put the young one beside the adult. The pattern has turned inside out between the two.
+Remark: "I will put the young one beside the adult. The pattern has turned inside out between the two."
 Safety: None.
 In the islands: Only the adult is made (0.35 to 0.6 m, reefs, 3 to 30 m); there is no juvenile.
 Sources: australian.museum spotted-sweetlips.
@@ -1580,7 +1580,7 @@ In the game: reefs, wrecks; 2 to 40 m; night; common; 1.2 to 2.2 m long; rod and
 
 Field note: Yellowish mucus over dark skin gives this large moray its green colour. Green morays live around reefs, rocky shores and mangroves in the tropical western Atlantic. One often rests with its head outside a crevice, opening and closing its mouth as it moves water over the gills.
 Photo tip: Stay outside the crevice and wait for a side view that shows the small gill opening behind the jaw.
-Remark: Gill opening and teeth both show. The gill opening was the part I needed.
+Remark: "Gill opening and teeth both show. The gill opening was the part I needed."
 Safety: Keep hands clear of the crevice and never feed it by hand.
 Sources: none given in the draft.
 
@@ -1684,7 +1684,7 @@ In the game: open water, deep water; 2 to 12 m; rare; 5.5 to 8.5 m long; protect
 
 Field note: A tall black back fin rises above a black body with a white patch behind each eye. Killer whales live in oceans around the world, from coastal channels to offshore waters. A group travelling together may surface in sequence, so the next fin appears just as the first goes under.
 Photo tip: Use a long lens from shore and frame the water ahead of the first fin.
-Remark: The pale patch behind the eye is clear. We can compare it with the earlier photographs.
+Remark: "The pale patch behind the eye is clear. We can compare it with the earlier photographs."
 Safety: Keep well clear and never put yourself in the group's path.
 Check: The field note names the white patch behind each eye. The draft remark named a pale patch behind the fin, which is the grey saddle patch. A killer whale has both, so neither is wrong, but the two disagreed. The remark now names the eye patch to match the note. If the saddle patch is wanted, add it to the note.
 Sources: fisheries.noaa.gov killer-whale.
@@ -1721,7 +1721,7 @@ In the game: flats, reefs; 1 to 10 m; uncommon; 2.2 to 3 m long; protected, cann
 
 Field note: A broad muzzle turns down towards the bottom, and a forked tail moves the heavy grey body. Dugongs feed in shallow seagrass meadows in the Indo-Pacific. A grazer can pull up whole plants as it goes and leave a bare track through the grass behind it.
 Photo tip: Use a long lens over clear water and leave enough room to show the feeding track.
-Remark: "That bare strip tells me where it is been. Keep it in the print."
+Remark: "That bare strip tells me where it has been. Keep it in the print."
 Safety: None.
 Sources: JCU research.
 
