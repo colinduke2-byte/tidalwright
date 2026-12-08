@@ -31,7 +31,7 @@ const aim = async (dist, steps, dt = 0.1, untilNew = false) => ev(([dist, steps,
   if (!g) return { err: 'no perched laughing gull' };
   c.position.set(g.x - dist * 0.6, g.y + 1.2, g.z + dist * 0.8); c.lookAt(g.x, g.y + 0.2, g.z); c.updateMatrixWorld();
   const texts = [];
-  for (let k = 0; k < steps; k++) { B.update(dt, tw.clock.t); c.position.set(g.x - dist * 0.6, g.y + 1.2, g.z + dist * 0.8); c.lookAt(g.x, g.y + 0.2, g.z); c.updateMatrixWorld(); texts.push(document.querySelector('.twbd-view .id').textContent); if (untilNew && document.querySelector('.twbd-view .sub').textContent === 'New on your life list') break; }
+  for (let k = 0; k < steps; k++) { window.__bdT = (window.__bdT || tw.clock.t) + dt; B.update(dt, window.__bdT); c.position.set(g.x - dist * 0.6, g.y + 1.2, g.z + dist * 0.8); c.lookAt(g.x, g.y + 0.2, g.z); c.updateMatrixWorld(); texts.push(document.querySelector('.twbd-view .id').textContent); if (untilNew && document.querySelector('.twbd-view .sub').textContent === 'New on your life list') break; }
   return { g: [g.x, g.y, g.z], st: g.st, target: B.target && { ...B.target }, id: document.querySelector('.twbd-view .id').textContent, sub: document.querySelector('.twbd-view .sub').textContent, texts: [...new Set(texts)], fov: c.fov };
 }, [dist, steps, dt, untilNew]);
 await ev(() => { const tw = window.__tw, B = tw.birding; delete tw.state.g.birds.laughing; delete B.data().life.laughing; B.open('bino'); B.zoom = 8; });
@@ -46,6 +46,26 @@ ok('glasses: keep watching and it is identified, and goes on the life list', s2.
 await shot('identification');
 const s3 = await aim(45, 3);
 ok('glasses: a known bird is named at a glance, with its Latin name', s3.id === 'Laughing gull' && /Leucophaeus atricilla/.test(s3.sub), s3.sub);
+// line of sight: a wall between you and the gull hides it; a post over half of it does not
+const los = await ev(async ([dist]) => {
+  const tw = window.__tw, B = tw.birding, THREE = await import('three'), g = window.__bdGull, c = tw.camera, scene = tw.birds.group.parent;
+  const eye = new THREE.Vector3(g.x + 8, g.y + 5, g.z - dist) /* from the sea, the island behind the gull */, at = new THREE.Vector3(g.x, g.y + 0.2 * g.s, g.z);
+  const dir = at.clone().sub(eye).normalize(), side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), new THREE.MeshLambertMaterial({ color: 0x806040 })); scene.add(wall);
+  const look = (off) => {   // the wall 5 m in front of the gull, moved sideways by off metres
+    wall.position.copy(at).addScaledVector(dir, -5).addScaledVector(side, off); wall.lookAt(eye); wall.updateMatrixWorld();
+    const out = []; let ms = 0, n0 = B.sight.probes;
+    for (let k = 0; k < 14; k++) { window.__bdT += 0.1; c.position.copy(eye); c.lookAt(at); c.updateMatrixWorld(); const t0 = performance.now(); B.update(0.1, window.__bdT); ms = Math.max(ms, performance.now() - t0); out.push(document.querySelector('.twbd-view .id').textContent); }
+    return { ids: [...new Set(out.slice(5))], share: +B.sight.share.toFixed(2), probes: B.sight.probes - n0, worstMs: +ms.toFixed(1), target: B.target && B.target.id };
+  };
+  const hidden = look(0), half = look(1.0), clear = look(6);
+  scene.remove(wall); wall.geometry.dispose();
+  return { hidden, half, clear };
+}, [45]);
+ok('line of sight: a gull wholly behind a wall shows nothing', los.hidden.ids.join() === '' && !los.hidden.target && los.hidden.share < 0.3, JSON.stringify(los.hidden));
+ok('line of sight: a gull half behind a post is still named', los.half.ids.includes('Laughing gull') && los.half.share >= 0.3 && los.half.share < 0.9, JSON.stringify(los.half));
+ok('line of sight: in clear view it is named', los.clear.ids.includes('Laughing gull') && los.clear.share > 0.9, JSON.stringify(los.clear));
+ok('line of sight: a few looks a second at most', [los.hidden, los.half, los.clear].every((x) => x.probes <= 5), JSON.stringify([los.hidden.probes, los.half.probes, los.clear.probes, 'worst ms', los.hidden.worstMs, los.half.worstMs, los.clear.worstMs]));
 const far = await aim(900, 6);
 ok('glasses: a bird too far off cannot be told', !far.target || /Too far|^$/.test(far.id) || far.target.dist > 400, JSON.stringify({ id: far.id, t: far.target }));
 
@@ -77,7 +97,7 @@ const sv = await ev(() => {
   const tw = window.__tw, B = tw.birding, d = B.data(), c = tw.camera, col = [...tw.birds._test.islandCols].find((q) => q.I.id === 'home');
   const k = col.agents.find((a) => a.B.id === 'kiskadee'); if (!k) return { err: 'no kiskadee at home' };
   d.sv.open = ['sv-kiskadee']; const m0 = tw.state.g.money; B.open('bino'); B.zoom = 8;
-  for (let i = 0; i < 30; i++) { c.position.set(k.x + 30, k.y + 2, k.z + 30); c.lookAt(k.x, k.y + 0.1, k.z); c.updateMatrixWorld(); B.update(0.1, tw.clock.t); }
+  for (let i = 0; i < 30; i++) { c.position.set(k.x + 30, k.y + 2, k.z + 30); c.lookAt(k.x, k.y + 0.1, k.z); c.updateMatrixWorld(); window.__bdT += 0.1; B.update(0.1, window.__bdT); }
   B.close();
   return { done: d.sv.done.includes('sv-kiskadee'), open: d.sv.open, paid: tw.state.g.money - m0, target: B.stats.surveys };
 });

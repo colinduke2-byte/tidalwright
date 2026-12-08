@@ -13,6 +13,11 @@ hooks in `birds.js`, `wildlife.js`, `journal.js`, `map.js`, `town.js` and `index
 2. **Spotting and naming.** Hold a bird near the middle of the view and keep still. After 0.7 s you know the kind of bird:
    its name if you have seen one before, otherwise "An unknown gull" (the family word is in `FAMILY`). After 1.8 s an
    unknown bird is identified and goes on the life list. A bird too small in the glass shows "Too far to tell".
+   **Line of sight:** a bird wholly behind something (a hut, a hill, a hull, a wall) shows nothing; one half behind a post is
+   still named. Only the bird held in the middle is checked, at most four times a second: a 16 x 16 render from the eye
+   straight at the bird's body, with the far plane just short of it and the birds, sea and sky hidden. Every pixel something
+   drew is cover; at least 30 % of the body must be clear (`BIRDING.sight`). Counting a colony for a survey does not check
+   line of sight.
 3. **Hearing.** A call within 90 m from a bird you cannot see gives one quiet line above the hint bar: "Great kiskadee
    calling to the north." (or "An unknown gull…" for a bird you have not seen). At dawn and dusk the birds near you call
    more often.

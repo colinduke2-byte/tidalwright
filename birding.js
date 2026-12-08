@@ -41,6 +41,7 @@ export const BIRDING = {
     scope: { name: 'Spotting scope', price: 650, zoom: [6, 22], reach: 1100, text: 'A long brass scope on a swivel mount for the rail. Twenty-two times: a bird a kilometre off, from the deck of your boat.' },
   },
   look: { glimpse: 0.7, identify: 1.8, steady: 0.3, aim: 0.16, minSize: 0.012, countRing: 0.75, countSteady: 0.4 },
+  sight: { res: 16, minShare: 0.3, every: 0.35, gap: 0.25, body: 0.25, skip: 0.4 },   // line of sight: a 16 x 16 look at the bird's body (radius body x size); 30 % must be in view; nothing within skip x size of it counts
   hear: { range: 90, perKind: 25, gap: 7, show: 5 },
   dawn: [5.3, 7.8], dusk: [17.0, 19.8], chorusEvery: 2.2,   // game hours; at dawn and dusk the birds near you call more (s between extra calls)
   vagrant: { dayChance: 0.05, stormChance: 0.5, stormDays: 2, stayDays: [1, 2], near: 2400, rumourJitter: 350 },
@@ -302,6 +303,41 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     if (S.counting && a.B.id === S.count && (!S.cr2 || countTotal === 0 || (a.x - S.cx) ** 2 + (a.z - S.cz) ** 2 < S.cr2) && r < BIRDING.look.countRing && size > BIRDING.look.minSize * 0.6) counted.add(a);
     if (r < BIRDING.look.aim && size > BIRDING.look.minSize * 0.5 && (!S.best || r < S.bestR)) { S.best = a; S.bestR = r; S.bestD = d; }
   }
+  // Line of sight. Only for the bird held in the middle, at most a few times a second: render a tiny view (16 x 16) from the eye
+  // straight at the bird with the far plane just short of it, birds, sea and sky hidden. Every pixel that something drew is
+  // something between you and the bird. A bird half behind a post is still in sight; one wholly behind a hut or a hill is not.
+  const SI = { a: null, t: -1e9, last: -1e9, share: 1, rt: null, cam: null, buf: null, hide: null, probes: 0, lastShare: 1 };
+  const HIDE = ['tw-water', 'tw-sky', 'tw-sky-dome', 'tw-clouds', 'tw-stars', 'tw-weather', 'tw-spray', 'tw-bluewater', 'schools-spray', 'schools-foam', 'player', 'spear-aim', 'tw-zones'];
+  const _cc = new THREE.Color();
+  function sightShare(a, d) {
+    const scene = birds.group && birds.group.parent; if (!renderer || !scene || !renderer.setRenderTarget) return 1;
+    const C = BIRDING.sight, n = C.res;
+    if (!SI.rt) { SI.rt = new THREE.WebGLRenderTarget(n, n); SI.cam = new THREE.PerspectiveCamera(10, 1, 0.1, 100); SI.buf = new Uint8Array(n * n * 4); }
+    if (!SI.hide || SI.hide.some((o) => o && !o.parent)) SI.hide = HIDE.map((nm) => scene.getObjectByName(nm)).filter(Boolean);
+    const r = C.body * a.s, cam = SI.cam;
+    cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(r / d)); cam.near = Math.min(0.1, d * 0.05); cam.far = Math.max(cam.near + 0.01, d - C.skip * a.s); cam.updateProjectionMatrix();
+    cam.position.copy(camera.position); cam.lookAt(a.x, a.y + 0.2 * a.s, a.z); cam.updateMatrixWorld();   // (the scene's matrices are as the last frame left them)
+    const vis = []; for (const o of SI.hide) { vis.push(o.visible); o.visible = false; } const bv = birds.group.visible; birds.group.visible = false;
+    const bg = scene.background, prevRT = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, ca = renderer.getClearAlpha(); renderer.getClearColor(_cc);
+    const mwa = scene.matrixWorldAutoUpdate; scene.background = null; scene.matrixWorldAutoUpdate = false; renderer.shadowMap.autoUpdate = false;   // (fog stays: the same shaders as the main view, nothing new to compile)
+    try {
+      renderer.setRenderTarget(SI.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+      renderer.readRenderTargetPixels(SI.rt, 0, 0, n, n, SI.buf);
+    } finally {
+      renderer.setRenderTarget(prevRT); renderer.setClearColor(_cc, ca); renderer.shadowMap.autoUpdate = auto; scene.background = bg; scene.matrixWorldAutoUpdate = mwa;
+      SI.hide.forEach((o, i) => { o.visible = vis[i]; }); birds.group.visible = bv;
+    }
+    let inside = 0, open = 0; const h = (n - 1) / 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if ((x - h) ** 2 + (y - h) ** 2 > (h + 0.5) ** 2) continue; inside++; if (SI.buf[(y * n + x) * 4 + 3] < 128) open++; }
+    SI.probes++; return inside ? open / inside : 1;
+  }
+  function inSight(a, d) {
+    const C = BIRDING.sight;
+    if (a === SI.a && T - SI.t < C.every) return SI.share >= C.minShare;   // the last look at this bird still holds
+    if (T - SI.last < C.gap) return a === SI.a && SI.share >= C.minShare;     // too soon for another look: a new bird waits for it
+    SI.a = a; SI.t = SI.last = T; SI.share = SI.lastShare = sightShare(a, d);
+    return SI.share >= C.minShare;
+  }
   function countSurvey() {
     const d = D();
     for (const id of d.sv.open) { const Q = SURVEYS.find((s) => s.id === id); if (Q && Q.kind === 'count') return Q; }
@@ -328,8 +364,8 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     const Q = countSurvey(); S.counting = !!Q && G.still > BIRDING.look.countSteady; S.count = Q ? Q.bird : null; if (Q) countArea(Q);
     if (Q && countFor !== Q.id) { countFor = Q.id; counted = new Set(); countTotal = 0; }
     birds.each(scanOne);
-    // the target: hold it steady to know the kind of bird, longer to identify it
-    const a = S.best;
+    // the target (if it is not hidden behind something): hold it steady to know the kind of bird, longer to identify it
+    const a = S.best && inSight(S.best, S.bestD) ? S.best : null;
     if (a && a === G.target && steady) G.hold += dt; else { G.target = a; G.hold = 0; }
     let idText = '', subText = '';
     if (a) {
@@ -639,10 +675,10 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   const api = {
     update, open, close, nameFor: (id) => nameFor(id, known(id)), shopHtml, shopAct, buy, data: D, stats, thumbs, refillSurveys,
     get active() { return G.active; }, get kind() { return G.kind; }, get zoom() { return G.zoom; }, set zoom(z) { const Z = BIRDING.optics[G.kind].zoom; G.zoom = clamp(+z || Z[1], Z[0], Z[1]); },
-    get target() { return tgt.id ? tgt : null; }, get counted() { return counted.size; }, get countTotal() { return countTotal; },
+    get target() { return tgt.id ? tgt : null; }, get sight() { return { share: SI.lastShare, probes: SI.probes }; }, get counted() { return counted.size; }, get countTotal() { return countTotal; },
     hint: (K) => (G.active ? `${K('Wheel')} zoom · hold a bird in the middle and keep still to name it · ${K('Esc')} put the ${G.kind === 'scope' ? 'scope' : 'binoculars'} away` : ''),
     visitor: currentVisitor, sets: () => birdSets(lifeIds(), bestStarsMap()), pageHtml,
-    _test: { canUse, onCall, onPhoto, completeSurvey, noteLife, setRumour, updateVisitor, updateCoop, friendSeen },
+    _test: { canUse, sightShare, onCall, onPhoto, completeSurvey, noteLife, setRumour, updateVisitor, updateCoop, friendSeen },
   };
   return api;
 }
