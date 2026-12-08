@@ -49,6 +49,9 @@ const VIEWS = [
   ['kestrel-light-helm', 'helm', { x: -150, z: 3140, lookX: -150, lookZ: 3300 }],
   ['sub-dive', 'dive', { x: 700, z: 6250, y: -18, yaw: 0.7 }],
   ['cays-bommie-dive', 'dive', { x: 4338, z: -182, y: -6, yaw: 0.7 }],
+  // the newer boats, every part fitted, at the helm off the home dock (fleet.js: the pearl lugger and the catamaran with her two hulls)
+  ['lugger-helm', 'helm', { spawn: true, tier: 7 }],
+  ['catamaran-helm', 'helm', { spawn: true, tier: 8 }],
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {
@@ -67,6 +70,11 @@ for (const [name, kind, a0] of VIEWS) {
       x = I.x + dx / l * d; z = I.z + dz / l * d; yaw = Math.atan2(I.x - x, I.z - z);
     } else if (a.lookX != null) { x = a.x; z = a.z; yaw = Math.atan2(a.lookX - x, a.lookZ - z); }
     else { x = a.x; z = a.z; yaw = a.yaw; }
+    if (a.tier != null) {   // another boat than the sloop, with every part that fits her
+      const Y = await import('/shipyard.js'), up = {}; for (const u of Y.UP_KEYS) if (Y.partFits(a.tier, u)) up[u] = Y.UPGRADES[u].levels.length;
+      tw.yard.preview({ tier: a.tier, owned: [0, a.tier], up, look: {}, paid: {}, name: 'Sea Otter', cloth: 3 });
+      if (a.spawn && W.spawn) B.heading = W.spawn.heading;   // as home-helm starts, whatever view came before
+    }
     if (kind === 'helm') {
       if (x != null) { B.position.set(x, 0, z); if (yaw != null) B.heading = yaw; }
       B.speed = 0; P.setMode('helm');
@@ -105,6 +113,7 @@ for (const [name, kind, a0] of VIEWS) {
       else if (k.startsWith('far')) { farCalls += v[0]; farTris += v[1]; }
     }
     // three r160 resets renderer.info AFTER the shadow map pass, so info.render holds the main pass only; add the shadow pass, the mirrored pass and the far shadow layer.
+    if (a.tier != null) { tw.yard.preview(null); tw.advance(0.2); }   // back to the boat the save has
     return { calls: info.calls + shadowCalls + reflCalls + farCalls, tris: info.tris + shadowTris + reflTris + farTris, mainCalls: info.calls, mainTris: info.tris, shadowCalls, shadowTris, reflCalls, reflTris, farCalls, farTris, mode, pos, top };
   }, [kind, a]);
   // screenshot of exactly the measured state (the frame loop is frozen), then time step(): median of 3 runs of 20 steps
