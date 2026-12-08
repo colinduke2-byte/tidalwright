@@ -74,7 +74,7 @@ const K = { enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6'
  * own faired hull lines, cabins.js the hull mask: near enough for the E reach).
  */
 export function deckPlan(tier, geo) {
-  tier = kin(tier);
+  const own = tier | 0; tier = kin(tier);
   if (!(tier >= 0 && tier <= 3)) return null;
   const taff = TAFF[tier], zr = -3.05, yr = geo.sheer(zr) + taff, bx = geo.beam(zr) * 0.985 - 0.03;
   const edge = (z) => geo.half(z, geo.sheer(z) - geo.bul);
@@ -83,7 +83,7 @@ export function deckPlan(tier, geo) {
   const r = 0.17, gx = GRILL_X(tier, bx);
   P.grill = { x: gx, z: -3.62, y: Math.max(yr - 0.05, geo.sheer(-3.3) + 0.3), r };
   if (tier >= 2) {
-    const sz = SMOKER_Z[tier], sx = edge(sz) - SMOKER_IN[tier], y = geo.sheer(sz) - geo.bul;
+    const at = SMOKER_AT[own], sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = geo.sheer(sz) - geo.bul;
     const room = geo.ceil ? geo.ceil(sx, sz) - 0.06 - (y + 0.1) - 0.45 : 0.78;   // the pipe and its cap add 0.45; a boom sweeps over the side deck
     P.smoker = { x: sx, z: sz, y, w: 0.4, d: 0.36, h: clamp(room, 0.42, 0.78) };
   }
@@ -96,6 +96,10 @@ export function deckPlan(tier, geo) {
 }
 const GRILL_X = (tier, bx) => (tier === 0 ? 0.2 : 0);   // clear of the rod holders, the sloop's stern rods and the backstay's feet
 const SMOKER_Z = { 2: -0.8, 3: -0.8 }, SMOKER_IN = { 2: 0.3, 3: 0.3 };   // on the port side deck (+x), between the house and the livewell
+// A boat whose smoker stands somewhere else (by her own tier): the catamaran's against the port side of her bridge-deck house
+// (ship.js RIG[8].houses[0]: 1.15 m its half width at the deck), between its first two ports, in its lee and off her open
+// side deck. x is its middle: the house's side, a hand's breadth, half its width (0.4).
+const SMOKER_AT = { 8: { x: 1.15 + 0.04 + 0.2, z: 0.55 } };
 
 /** The deck E spots (boat space) for the fittings that are on this boat. up: the fitted parts. */
 export function deckSpots(tier, up, geo) {
