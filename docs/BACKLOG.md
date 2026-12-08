@@ -32,7 +32,10 @@ Known from the checks:
 - row/clear fails on tiers 0, 3, 4 and 5 (oars graze rigging and deck gear); already failing on f963015.
 - The fishing smack grounds about 1.2 m before her bowsprit tip, a side effect of the longer tier-6 bow probe.
 - Real-GPU load time with the new prewarm is not measured (`?prewarm=0` turns it off).
-- Flaky tests: the saveload birds check; hullmask gives a small, varying green count.
+- Flaky tests: fixed in the tests (whale encounters seeded; hullmask waits for islands to finish loading; saveload now
+  checks the bird journal reset with a planted record instead of comparing the whole bird list). Root cause still open:
+  island and town building is sliced by wall-clock time (world.js, island-life.js), so anything that depends on what is
+  in view can vary with machine speed. The whale calf turn cap in the motion check is with the swim agent.
 - Three commits on main before 75e28af carry the wrong co-author trailer (left as they are).
 
 Unfinished work saved on GitHub, to review and merge:
