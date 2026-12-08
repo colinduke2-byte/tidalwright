@@ -28,38 +28,40 @@ export const KETCH = {
   // ── her shipyard entry (shipyard.js appends it to TIERS; stats measured by tests/yard/polars.mjs --tier=<tierOf('ketch')>) ──
   yard: {
     id: 'ketch', name: 'Expedition ketch', price: 36000, crew: 4, holdK: 3.4, lengthM: 15,
-    text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a short bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any other boat and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on deck.',
+    text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any other boat and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on deck.',
     tune: { hull: 1.4, acc: 0.46, turn: 0.6, turnLag: 0.54, flow: 3.4, heel: 0.6, lee: 0.84, knock: 0.4, gale: 3.5, point: -0.06 }, K: 0.95,
     polar: { close: 0.78, free: 1.1, run: 0.85 },
-    stats: { speed: 11.0, turn: 8.6, accel: 9.8, heel: 14 },
+    stats: { speed: 11.0, turn: 8.5, accel: 11.1, heel: 14 },   // measured: polars.mjs, 14 knots of wind
   },
   slots: [5, 3, 4, 4, 5],
   // her sweeps for the canals (rowing.js ROW_TIERS): three pairs, abreast of the helm, abreast of the deckhouse's after end
   // (between the mizzen's shrouds and the casks) and forward of the main's shrouds; she rows like the heavy boat she is.
   // hull, acc and turn are filled from yard.tune below (rowing.js applies the rudder and copper upgrades as a ratio of them).
-  row: { name: 'sweeps', pairs: 3, Lo: 7.8, inb: 1.45, blade: 2, z: [-1.43, 2.5, 7.1], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.62, c1: 0.12, c2: 0.1,
+  row: { name: 'sweeps', pairs: 3, Lo: 7.8, inb: 1.45, blade: 2, z: [-1.43, 2.45, 7.1], period: 4.2, reach: 0.85, eff: 3.2, thrust: 0.62, c1: 0.12, c2: 0.1,
     inertia: 0.7, yaw: 0.09, yawDamp: 0.35, helm: 0.25 },
   // the mangrove canals (mangroves.js BOATS): her beam and the room she needs between the roots to row (tests/row/canals)
-  canal: { name: 'expedition ketch', beam: 3.97, room: 10.0 },
-  mastH: 15.4, draught: 2.0,
+  canal: { name: 'expedition ketch', beam: 4.03, room: 10.0 },
+  mastH: 16.3, draught: 2.1,   // measured: tests/fleet/ketch-size.mjs (the top of her main's staff; her keel with the deep keel fitted)
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
-    L: 15.0, beamK: 1.72, bul: 0.4, rise: 0.6, keelK: 1.85, sprit: 1.7, gaff: true, ketch: true, like: 3, headFoot: [0, 1], noBurgee: true,
+    L: 15.0, beamK: 1.72, bul: 0.4, rise: 0.6, keelK: 1.85, sprit: 3.0, gaff: true, ketch: true, like: 3, headFoot: [0, 1], bowLamp: 0.36, noBurgee: true,
     // B: a full, strong bow and a narrow raked transom over a counter; K: the counter lifts the stern clear of the water, the
     // keel runs long and deep, the forefoot stays down (no cut-away) so she tracks and lies quiet hove-to.
-    shape: { B: [0.74, 0.92, 1, 1.02, 1.02, 0.99, 0.94, 1], K: [0.34, 0.1, 0, 0, 0, 0, 0.02, 0.0] },
-    masts: [{ z: 1.35, y: 2.5, boom: 3.3, luff: 4.4, gaff: 2.3, gam: 0.76, hounds: 5.7, h: 8.9, rake: 0.08, r: 0.1, name: 'Mizzen' },
-      { z: 5.9, y: 2.6, boom: 4.0, luff: 6.2, gaff: 3.4, gam: 0.8, hounds: 7.8, h: 12.2, rake: 0.06, r: 0.135, name: 'Mainsail' }],
+    shape: { B: [0.85, 0.93, 1, 1.02, 1.02, 0.99, 0.94, 1], K: [0.3, 0.3, 0, 0, 0, 0, 0.02, 0.0] },
+    masts: [{ z: 1.35, y: 2.5, boom: 3.1, luff: 4.0, gaff: 2.1, gam: 0.76, hounds: 5.3, h: 8.4, rake: 0.08, r: 0.1, name: 'Mizzen' },
+      { z: 5.9, y: 2.6, boom: 4.0, luff: 6.5, gaff: 3.6, gam: 0.8, hounds: 8.1, h: 12.6, rake: 0.06, r: 0.14, name: 'Mainsail' }],
     heads: ['Staysail', 'Jib'], hullPorts: [0.4, 2.6, 3.9, 7.0, 8.4],
     // the wheelhouse (dog: the shelter by the helm), the deckhouse with the saloon and the lab below (cabin: 1), the forehatch
-    cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 1.05, h: 0.95, dog: true },
-      { z0: 2.3, z1: 4.9, w: 1.0, h: 0.62, ports: [2.8, 3.5, 4.2], roofDark: true, sky: 3.9, door: true, flueZ: 4.3 },
+    cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 0.95, h: 0.95, dog: true },
+      { z0: 2.3, z1: 4.9, w: 0.95, h: 0.62, ports: [2.8, 3.5, 4.2], roofDark: true, sky: 3.9, door: true, flueZ: 4.3 },
       { z0: 7.5, z1: 8.15, w: 0.5, h: 0.12, low: true }],
-    boxes: [{ x: 0.72, z0: 8.45, z1: 10.75 }],   // the tender in her chocks on the foredeck (crew.js keeps the crew off it)
-    post: 0.55,
+    boxes: [{ x: 0.72, z0: 6.6, z1: 9.1 }],
+    smoker: { x: 1.22, z: -0.8 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
+    fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)   // the tender in her chocks on the foredeck (crew.js keeps the crew off it)
+    post: 0.8, plateY: 0.62,   // her rudder stock shows under the counter; her name sits high on her short transom
   },
   // the tender: where she lies upside down on the foredeck, and her size (m)
-  tender: { z0: 8.55, len: 2.3, beam: 1.0 },
+  tender: { z0: 6.7, len: 2.3, beam: 1.0 },
   // her cabin below the deckhouse (cabins.js SPECS): standing headroom, the saloon aft, the lab bench on the forward bulkhead
   cabin: { sole: -0.6, za: 2.36, zf: 5.1, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.5 },
 };
@@ -78,7 +80,7 @@ export const storesOf = (t) => (t && t.id === KETCH.id ? KETCH.stores : null);
 
 Object.assign(KETCH.row, { hull: KETCH.yard.tune.hull, acc: KETCH.yard.tune.acc, turn: KETCH.yard.tune.turn });
 
-const BRONZE = '#a8743c', CANVAS = '#d9cfb3', OAK = '#8a5a2e', TENDER = '#2f5d4e', CASK = '#7a5230', HOOP = '#3c3a36';
+const BRONZE = '#a8743c', OAK = '#8a5a2e', TENDER = '#2f5d4e', CASK = '#7a5230', HOOP = '#3c3a36';
 
 /** Her own gear on deck. B, D: the hull batch and the details batch; G: her RIG entry; K: ship.js's kit; glass: lit panes. */
 export function buildKetchGear(B, D, G, K, glass) {
@@ -87,16 +89,16 @@ export function buildKetchGear(B, D, G, K, glass) {
   // Dorades: cowl vents on boxes on the deckhouse roof (two) and the wheelhouse roof (two), turned aft into the wind's lee.
   tag('dorades');
   const cowl = (x, z, roof, turn) => {
-    const y = K.roofTop(G, z);
+    const y = K.houseTop(G, z) - 0.04;   // (sunk a little into the roof's crown)
     B.box(0.24, 0.1, 0.3, C.trim, x, y + 0.05, z);
     B.rod(V(x, y + 0.1, z), V(x, y + 0.3, z), 0.045, 0.045, C.brass, 8);
     const g = new THREE.TorusGeometry(0.075, 0.045, 6, 10, Math.PI * 0.6);
-    B.geo(g, C.brass, B.at(x, y + 0.3, z + turn * 0.075, 0, Math.PI / 2, Math.PI));
+    B.geo(g, C.brass, B.at(x, y + 0.3, z + turn * 0.075, 0, turn * Math.PI / 2, Math.PI));   // (mirrored for a cowl turned aft)
     B.geo(new THREE.CylinderGeometry(0.09, 0.06, 0.08, 10, 1, true), C.brass, B.at(x, y + 0.36, z + turn * 0.15, turn * Math.PI / 2, 0, 0));
     D.geo(new THREE.CircleGeometry(0.075, 10), '#24201c', D.at(x, y + 0.36, z + turn * 0.19, 0, turn > 0 ? 0 : Math.PI, 0));
   };
-  { const h = houses[1]; for (const sx of [1, -1]) cowl(sx * 0.62, h.z1 - 0.28, true, 1); }
-  { const h = houses[0]; for (const sx of [1, -1]) cowl(sx * 0.66, h.z0 + 0.25, true, -1); }
+  { const h = houses[1]; for (const sx of [1, -1]) cowl(sx * 0.3, h.z1 - 0.28, true, 1); }
+  { const h = houses[0]; for (const sx of [1, -1]) cowl(sx * 0.3, h.z0 + 0.42, true, -1); }
   // The tender: a small clinker rowing boat upside down in two oak chocks on the foredeck, lashed down.
   tag('tender');
   const tz0 = T.z0, tz1 = T.z0 + T.len, tc = (tz0 + tz1) / 2, ty = Math.max(dy(tz0), dy(tz1)) + 0.28;
@@ -113,9 +115,9 @@ export function buildKetchGear(B, D, G, K, glass) {
     // her oars lashed alongside on the deck
     for (const sx of [1, -1]) D.rod(V(sx * (T.beam / 2 + 0.12), dy(tc) + 0.05, tz0 - 0.1), V(sx * (T.beam / 2 + 0.12), dy(tc) + 0.05, tz1 + 0.1), 0.02, 0.02, K.SPRUCE, 5, true);
   }
-  // Water casks in chocks on each side deck, abreast of the deckhouse: part of her big stores.
+  // Water casks in chocks on each side deck, abreast of the deckhouse's forward half: part of her big stores.
   tag('casks');
-  for (const sx of [1, -1]) for (const z of [houses[1].z0 + 0.5, houses[1].z0 + 1.15]) {
+  for (const sx of [1, -1]) for (const z of [houses[1].z1 - 1.15, houses[1].z1 - 0.5]) {   // (forward on the house's sides, clear of the sweeps worked abreast of its after end)
     const x = sx * Math.min(K.deckEdge(z) - 0.38, houses[1].w + 0.3), y = dy(z) + 0.2;
     B.geo(new THREE.CylinderGeometry(0.17, 0.17, 0.5, 10), CASK, B.at(x, y, z, Math.PI / 2, 0, 0));
     B.geo(new THREE.CylinderGeometry(0.2, 0.2, 0.4, 12), CASK, B.at(x, y, z, Math.PI / 2, 0, 0));
@@ -124,16 +126,14 @@ export function buildKetchGear(B, D, G, K, glass) {
   }
   // A bronze band down her stem: she was built to meet ice and driftwood.
   tag('stemband');
-  { const n = 7, pts = [];
-    for (let i = 0; i <= n; i++) { const z = lerp(G.bow - 1.1, G.bow, i / n); pts.push(V(0, K.keelAt(z), z)); }
-    pts.push(V(0, K.sheerAt(G.bow) + 0.02, G.bow));
+  { const n = 14, pts = [], TOP = 0.3;
+    for (let i = 0; i <= n; i++) {   // along her forefoot and up the stem to just under the bobstay's iron and any figurehead
+      const z = lerp(G.bow - 1.1, G.bow, i / n), y = K.keelAt(z);
+      if (y > TOP) { const zp = pts[pts.length - 1].z, yp = pts[pts.length - 1].y; pts.push(V(0, TOP, zp + (z - zp) * (TOP - yp) / (y - yp))); break; }
+      pts.push(V(0, y, z));
+    }
     for (let i = 1; i < pts.length; i++) B.rod(pts[i - 1], pts[i], 0.045, 0.045, BRONZE, 5, true);
   }
-  // Canvas dodger over the wheelhouse's aft end would hide the helm: she has none. A sounding lead and line hang ready aft.
-  tag('lead');
-  { const z = -2.8, x = -(K.deckEdge(z) - 0.12), y = K.sheerAt(z) + 0.1;
-    D.geo(new THREE.TorusGeometry(0.1, 0.018, 4, 12), C.rope, D.at(x, y, z, Math.PI / 2, 0, 0)).geo(new THREE.CylinderGeometry(0.03, 0.04, 0.16, 6), '#6d7780', D.at(x - 0.02, y - 0.1, z + 0.12)); }
-  void CANVAS;
 }
 const lerp = (a, b, t) => a + (b - a) * t;
 

@@ -2,10 +2,10 @@
 // the lab bench, and at night with her lights. Every part that fits is fitted.
 //   node --import ./tests/zone/on-index.mjs tests/fleet/ketch-shots.mjs <out dir> [views, default all] [label]
 // (helm: the game's helm camera, wheeled in as close as it goes)
-// views: helm,abeam,astern,bow,deck,cabin,lab,night,sail (sail: under way in a breeze, from her quarter)
+// views: helm,abeam,astern,counter,bow,deck,cabin,lab,night,sail (sail: under way in a breeze, from her quarter)
 import { open } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
-const out = process.argv[2] || 'p4shots/ketch', views = (process.argv[3] || 'helm,abeam,astern,bow,deck,cabin,lab,night,sail').split(','), label = process.argv[4] || 'now';
+const out = process.argv[2] || 'p4shots/ketch', views = (process.argv[3] || 'helm,abeam,astern,counter,bow,deck,cabin,lab,night,sail').split(','), label = process.argv[4] || 'now';
 mkdirSync(out, { recursive: true });
 const h = await open('index.html', 'play=1', { width: 1280, height: 720 });
 await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
@@ -27,6 +27,7 @@ for (const view of views) {
     if (view === 'helm') { tw.cam.zoom = 0.45; tw.cam.reset(B.heading + 0.35); tw.cam.settle(); tw.advance(0.5); }
     else if (view === 'abeam') look(at(mid, 26, 3.2), at(mid, 0, 5.2));
     else if (view === 'astern') look(at(-19, 2, 4.2), at(3, 0, 4.0));
+    else if (view === 'counter') look(at(-8, 8.5, 1.3), at(-1.5, 0, 0.6));   // low off her quarter: the counter stern, rudder and keel
     else if (view === 'bow') look(at(G.bow + 12, -7, 2.6), at(4, 0, 4.2));
     else if (view === 'deck') { tw.player.setMode('crew'); tw.crew.standAt(0.9, -1.2); tw.advance(0.4); look(at(-2.6, 1.3, 2.75), at(4.5, 0.4, 1.9)); }
     else if (view === 'night' || view === 'sail') look(at(-mid * 1.2 - 4, 15, 6.5), at(mid * 0.6, 0, 3));

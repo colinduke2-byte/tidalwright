@@ -1519,7 +1519,7 @@ export const RIG = [
     parts: ['rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'crane', 'lights', 'signal', 'nest', 'bunk', 'sonar', 'livewell', 'icebox'] },
   // The expedition ketch, 15 m on deck: a gaff ketch for long voyages and research (ketch.js has her numbers and her own gear).
   // KETCH.rig: her hull (a deep long keel, a counter stern, a high strong bow), a mizzen stepped through her doghouse forward
-  // of the rudder post and a main forward of her deckhouse, gaff sails on both, staysail and jib on a short bowsprit.
+  // of the rudder post and a main forward of her deckhouse, gaff sails on both, staysail and jib on a bowsprit.
   { ...KETCH.KETCH.rig },
 ];
 RIG.forEach((G, i) => { if (G.tier == null) G.tier = i; });   // (a boat appended without her number: her place in the list is her tier)
@@ -2103,7 +2103,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
     for (let k = 1; k < 9 && !gp; k++) { const u = k / 9; D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, y1, u), lerp(zl, z1, u)); }
   }
   // The galley's deck fittings (galley.js): a kettle grill on the stern rail of every keelboat, a smoker on the schooners.
-  buildDeckFittings(B, D, G.tier, { sheer: sheerAt, beam: beamAt, half: halfBreadth, bul: HL.bul, ceil: (x, z) => boomCeiling(G, x, z) });
+  buildDeckFittings(B, D, G.tier, { sheer: sheerAt, beam: beamAt, half: halfBreadth, bul: HL.bul, ceil: (x, z) => boomCeiling(G, x, z), smoker: G.smoker });
 }
 // Where the stern lantern hangs: on its pole to port of the helm (the lantern group, which sky.js lights, sits there).
 const lanternAt = (G) => (G && G.lantern) || [-0.62, 1.82, STERN_Z + 0.45];
