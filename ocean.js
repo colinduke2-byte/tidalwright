@@ -840,7 +840,7 @@ const WATER_FRAG = /* glsl */`
     // the water it is seen through: clear over sand at the edge, turquoise over the shallows, deep blue as it deepens.
     // A sample that lands on something in front of the water (a hull above it, the shore) is not used: the straight-through
     // one is, so nothing standing in the water gets a halo. The surface's own colour then goes over it as before.
-    vec3 under = vec3(0.0); float underK = 0.0;
+    vec3 under = vec3(0.0); float underK = 0.0; float dbgTh = 0.0, dbgW = 0.0, dbgTh0 = 0.0;
     if (uGrabInfo.x > 0.5 && alpha < 0.999) {
       vec2 suv = gl_FragCoord.xy * uGrabPx;
       float zW = twViewZ(gl_FragCoord.z);
@@ -856,6 +856,11 @@ const WATER_FRAG = /* glsl */`
       vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
       float th = mix(thick0, max(thick1, 0.0), ok);
       vec3 sigma = vec3(0.12, 0.078, 0.066) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;   // red goes first, blue last; about the toon tint's 1/11 per metre
+      // Where the seabed falls away in a step (a shelf edge, a reef wall) the true thickness jumps and the water colour with it,
+      // drawing a line. There the thickness follows the blurred depth instead, over the same wide band the surface colour uses.
+      dbgTh0 = th; dbgW = smoothstep(1.5, 8.0, step_) * smoothstep(1.0, 3.0, depth);
+      th = mix(th, max(dC, 0.0) / cosT, 0.85 * smoothstep(1.5, 8.0, step_) * smoothstep(1.0, 3.0, depth) * (1.0 - uDive));
+      dbgTh = th;
       vec3 T = exp(-sigma * th);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), teal over the shallows to deep blue, carrying the sea zone's tint; dimmer in murky or dark water
@@ -866,6 +871,7 @@ const WATER_FRAG = /* glsl */`
       underK = 1.0;
     }
     gl_FragColor = vec4(col, alpha);
+    if (underK > 0.0) { gl_FragColor = vec4(dbgTh / 40.0, dbgW, dbgTh0 / 40.0, 1.0); return; }
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     if (underK > 0.0) gl_FragColor = vec4(mix(twToSrgb(under), gl_FragColor.rgb, alpha), 1.0);   // (mixed as the blend did: in display values)
