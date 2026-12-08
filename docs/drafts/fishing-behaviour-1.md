@@ -6,18 +6,19 @@ fishing-system numbers by us, not by ChatGPT. The source links ChatGPT gave have
 Check notes:
 - All 130 names match the game's species list exactly.
 - Catch methods: the species data in species/*.js stays the source of truth. ChatGPT marked 29 species differently.
-  - 25 are reef, aquarium or protected animals that the game lets you spear or hook but ChatGPT calls "not a catch",
-    for example the clownfish, butterflyfish, chromis, cleaner wrasse, Banggai cardinalfish, the morays and reef sharks.
-    Phase 6 decision for these: keep them catchable, but steer players to photographs, the aquarium (caught alive) and
-    release. The humphead wrasse, goliath grouper and giant guitarfish become release-only, because they are
-    endangered in real life.
+  - 25 are reef, aquarium or protected animals that ChatGPT calls "not a catch". The player's rule: almost every
+    fish and shark can be caught; dolphins and whales cannot. So they all stay catchable on rod and spear. The
+    endangered ones (humphead wrasse, goliath grouper, giant guitarfish) are catch-and-release: you land, measure and
+    photograph them, then let them go. Marine mammals (dolphins, whales, porpoises, seals, sea lions, dugongs) are
+    never caught. Sea turtles are not caught either; you meet them on dives and in rescues.
   - Common cuttlefish: the game allows spear and trap; ChatGPT adds squid jigs on rod and line. Add rod.
   - Flying fish: the game allows rod and spear; ChatGPT says dip net at night. Add a night dip net with a lamp,
     which fits night fishing with lights.
-  - Giant Pacific octopus: the game allows spear and trap; ChatGPT says not a catch. Keep trap, make spear release-only.
+  - Giant Pacific octopus: the game allows spear and trap; ChatGPT says not a catch. Keep both.
   - Almaco jack has no catch methods in the game data, but it is a rod-and-line fish. Fix the data.
-- Species ChatGPT left without fight details (those it marked not caught) take the fight of their family when
-  hooked: small reef fish dart for cover briefly, morays pull hard into holes, and sharks make long runs.
+- Fish and sharks that ChatGPT marked "not caught" have no fight details yet. A follow-up ChatGPT prompt fills them in;
+  until then they take the fight of their family (small reef fish dart briefly for cover, morays pull hard into
+  holes, sharks make long, heavy runs).
 
 Albacore
 
