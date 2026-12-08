@@ -126,6 +126,39 @@ on every boat you own.
 All of these work by name on any hull: the hull builders mark their own planks through `hullFlag` (`'top'` and
 `'bottom'`), so a new hull gets varnish and sheathing by calling it for its plank rows.
 
+## 1e. Working parts (built, fleet wave 2)
+
+Six more parts make a boat more useful (`parts2.js`, registered into `shipyard.js` `UPGRADES` and `KIND_OF` with small
+hooks). Each is drawn on the boat at every level (`parts2.js` `buildParts2`, called from `ship.js` `refitBoatModel`) and
+each does one plain thing in a system that already existed. A level costs about three times the one before. They do not
+earn money by themselves: they make fishing, potting and long passages easier, so they are things to save up for.
+
+| Part (slot) | Basic | Good | Best | Rare (not for sale) | What it does | What you see |
+|---|---|---|---|---|---|---|
+| Fighting chair (deck) | 900 | Padded 2,700 | Teak 8,100 | Contest fighting chair: won at the Gullhaven fishing contest | A fish of 8 kg or more tires in 80%, 70%, 60% (rare 50%) of the time while you fight it from your own boat (`fishing.js` multiplies `F.tire`) | A swivel chair on a pedestal in the cockpit, then padded with arm rests, then teak and bronze with a harness and rod rack; the rare one in gilt bronze |
+| Pot hauler (deck) | Pot davit 500 | Geared 1,500 | Bronze 4,500 | | A pot buoy can be hauled from 11, 15, 20 m in place of 7 (`activities.js` pot reach) | A post and sheave on the starboard rail with the pot line, then a drum and crank, then a bronze drum on a long arm and a spare pot on deck |
+| Storm sails and reefing gear (rig) | Storm jib 800 | And trysail 2,400 | Storm locker 7,200 | | The gale overpowers her 1.5, 3, 4.5 m/s of wind later, and breaking seas knock her 10%, 20%, 30% less (`ocean.js` tune `gale` and `knock`) | An orange sail bag in chocks, then a second bag, then both on a teak locker |
+| Chart table and barometer (cabin) | Barometer 600 | And ship's clock 1,800 | And storm glass 5,400 | Admiral's weather station: lies beside the marine chronometer in the submarine wreck | A line in the boat HUD reads the weather where she lies 3, 6, 12 (rare 24) hours ahead; the best names the wind it brings (`weather.js` `at`) | Brass instruments on a teak board on the aft face of the house (on the pearl lugger, the fore face) |
+| Bait tank (work) | Bait tub 450 | Tank and chum 1,350 | Teak tank 4,000 | | Bites come 12%, 20%, 28% sooner while she lies at anchor or drifts (`boat.biteQuiet`, on top of the skiff's quiet hull) | A tub with a lid, then a blue tank with an aerator pipe, then teak-clad with bronze bands and a pump |
+| Water casks (work) | One cask 300 | Two casks 900 | Casks and stores 2,700 | | 15, 35, 60 litres more fresh water aboard in Survival (`modes.js` `caskExtra`) | Casks in chocks, then a rack of two, then two big casks and a stores barrel |
+
+Which boats take them. Each part names its boats in `parts2.js` `PARTS2[k].boats` (a list of ids, not `RIG[tier].parts`),
+so a new boat gets a part by adding her id once the part has a place on her and passes `tests/ship/clip.mjs`.
+
+| Part | Sloop | Cutter | Schooner | Three-master | Smack | Pearl lugger | Catamaran | Dinghy, skiff |
+|---|---|---|---|---|---|---|---|---|
+| Fighting chair | no (small cockpit) | yes | yes | yes | yes | no (open cockpit) | yes | no |
+| Pot hauler | yes | yes | yes | yes | yes | yes | yes | no |
+| Storm sails | no (no room on deck) | yes | yes | yes | yes | yes | yes | no |
+| Chart table | yes | yes | yes | yes | yes | yes | yes | no |
+| Bait tank | yes | yes | yes | yes | yes | yes | yes | no |
+| Water casks | no (no room on deck) | yes | yes | yes | yes | yes | yes | no |
+
+The yacht, the junk and the ketch are fitted after they are built. A rare part goes to the shipyard's storage when it is
+found or won (once, `state.g.parts2.rare`) and is fitted in the Fitting tab for the usual labour. Each part takes a slot
+of its kind, so a boat still has to choose. All six at their best on one boat cost 46,100 coins (basic 3,550, good
+10,650, best 31,900).
+
 ## 1c. Crew (player's pick)
 Hired hands, including people you rescue, sail with you: they trim the sails, keep lookout and take the helm, so the
 big boats work when you sail alone. Bigger boats need more crew to sail at their best; crew sleep in the bunks.

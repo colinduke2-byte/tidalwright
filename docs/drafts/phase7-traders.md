@@ -20,6 +20,9 @@ Notes for the build:
   Lantern Cays (Ada Marrow), a ferry (Bram and Nell, the ferry hand; Pell the ferryman), the Driftwood Key smokehouse
   and jetty. New ones it assumes: a sail loft and smithy at Gullhaven, salt pans at the Lantern Cays, a quarry, kilns
   and a potter at Stillwater Rock, a sawyard at Whalebone. Each is a small dressing job on its island.
+- The game's trading sails already have names (town.js): Morning Star, Kestrel (to become Skylark, WRITING.md 3.2),
+  Patience, Three Sisters, Wanderer and Grey Lady. Three Sisters and Skylark match this draft. Give the other four of
+  these names to four of the draft's ships, or keep both sets and have twelve traders.
 - Job rewards run from 420 to 1,780 coins. Check them against docs/PROGRESSION.md before building.
 
 ## 1. Trading ships

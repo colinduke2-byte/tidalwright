@@ -1,5 +1,5 @@
 // The clip test's own checks (tests/ship/clip.mjs), run headless in node on a boat built without the game around it:
-//   node tests/ship/clip-node.mjs [tiers] [--quick]
+//   node tests/ship/clip-node.mjs [tiers] [--quick] [--lv=N] [--look=k:v,...]
 // Quick to run while building a boat; the browser test stays the reference (it also checks the name plate).
 import { register } from 'node:module';
 import fs from 'node:fs';
@@ -29,7 +29,10 @@ const advance = (sec) => { for (let i = 0, n = Math.round(sec / h); i < n; i++) 
   drawExtraRig(model, st, boat.debug.mainClear, plan, h, t, 0.62, createMainClearance); } };
 globalThis.window = { __tw: { boat, yard, player: { setMode() {} }, state: {}, ocean, advance } };
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('THREE', 'Y', 'tiers', 'QUICK', 'LV', 'LOOK', body);
-const results = await fn(THREE, Y, tiers, QUICK, 9, {});
+// --lv=N: no part above level N (as clip.mjs); --look=finish:1,cloth:2 extra looks
+const LV = +((args.find((a) => a.startsWith('--lv=')) || '').slice(5)) || 9;
+const LOOK = Object.fromEntries((args.find((a) => a.startsWith('--look=')) || '').slice(7).split(',').filter(Boolean).map((q) => q.split(':')).map(([k, v]) => [k, +v]));
+const results = await fn(THREE, Y, tiers, QUICK, LV, LOOK);
 let bad = 0;
 for (const r of results) { bad++; console.log(r.kind === 'float' ? (r.b === 'rail' ? `tier ${r.tier} float   ${r.a}: ${r.n} cm off the deck or rail, ${r.where}` : `tier ${r.tier} float   ${r.a}: ${r.n} triangles hang free, ${r.where}`) : r.kind === 'hides' ? `tier ${r.tier} hides   ${r.a}: ${r.where}`
   : `tier ${r.tier} ${r.kind.padEnd(7)} ${r.a} x ${r.b}: ${r.n} triangles${r.cases ? ` in ${r.cases} cases, worst: ` : ', '}${r.where}`); }

@@ -8,6 +8,7 @@ import { audio } from './audio.js';
 import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
 import * as FLEET from './fleet.js';               // the pearl lugger's and the catamaran's own builders (docs/BOATS.md, Phase 6)
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
+import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -1572,7 +1573,7 @@ for (const G of RIG) {
 }
 // What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
 const KIT = { V, C, makeBatch, hullFlag, deckHeight, deckEdge, beamAt, sheerAt, keelAt, halfBreadth, mastPt, mastZAt, gaffMastR, SPRUCE, ROLLER, TAFF, horseZ, mastR,
-  buildHouse: (B, h, glass, i) => buildHouse(B, h, glass, i), lanternAt: (G) => lanternAt(G),
+  buildHouse: (B, h, glass, i) => buildHouse(B, h, glass, i), lanternAt: (G) => lanternAt(G), boomCeiling: (G, x, z) => boomCeiling(G, x, z), STERN_Z,
   get dk() { return HL.dk; }, get bul() { return HL.bul; }, gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));
 // The top of the crown of the roof over z (the deck where there is no house).
@@ -3003,6 +3004,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   if (G.small) { ROLLER.x = 0.05; ROLLER.y = sheerAt(G.bow - 0.05) + 0.03; ROLLER.z = G.bow + 0.1; }
   if (G.roller) [ROLLER.x, ROLLER.y, ROLLER.z] = G.roller;
   model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL.skiff.sole) + FOOT_DOWN : 0.78;   // her feet on the sole
+  model.capFoot = G.small ? [0.16, FOOT_DOWN, model.captain.position.y] : null;   // (ocean.js: the foot spread and the sole's drop below the group, for the lean's pivot)
   model.capMax = G.small ? CAP_MAX_SMALL[G.small] : 0.38;   // how far up to windward the sailor slides (ocean.js), clear of the hull's sides
   const glass = [], X = { tier, G, booms: [], topsails: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null, leads: G.small ? [] : sheetLeads(G) };
   let far = 0, near = 0;
@@ -3032,7 +3034,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       X.ensignAt = split.clone().lerp(head, 0.55 / (head.y - split.y));   // the ensign flies on the backstay over the stern, as on the sloop
       }
     }
-    if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
+    if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
@@ -3252,7 +3254,8 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
       const eh = model.ensign.userData.hoist * model.ensign.scale.y;
       if (up) {
         gQ.copy(gP).addScaledVector(gD, 0.06).applyMatrix4(gM); qV.copy(gP).addScaledVector(gD, 1.06).applyMatrix4(gM).sub(gQ); qV.y = 0;
-        const hl = Math.hypot(qV.x, qV.z) || 1; model.ensign.position.set(gQ.x + qV.x / hl * 0.25, gQ.y - 0.05 - eh, gQ.z + qV.z / hl * 0.25);
+        const hl = Math.hypot(qV.x, qV.z) || 1, ek = clamp((0.2 - (wxl * qV.x + wzl * qV.z) / hl) / 0.7, 0, 1);   // ek: how much the wind streams the flag back at the gaff (a dead run, the sheet hard in)
+        model.ensign.position.set(gQ.x + qV.x / hl * 0.25 * (1 - ek), gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh) * ek, gQ.z + qV.z / hl * 0.25 * (1 - ek));   // then it rides above the peak, over the gaff and the sail
         if (m.lug) model.ensign.position.copy(gQ.copy(gP).addScaledVector(gD, 0.14 + eh).applyMatrix4(gM));   // (a lug: on the staff at the yard's peak, above the yard)
       } else model.ensign.position.copy(X.ensignStaff);
       if (up && !far && !m.lug) { const e = model.ensign.position; R.seg(gQ.x, gQ.y - 0.02, gQ.z, e.x, e.y + eh, e.z, 0.006); R.seg(e.x, e.y - eh, e.z, e.x, e.y - eh - 0.35, e.z, 0.006); }   // the halyard: block to the head, on from the foot
