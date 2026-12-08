@@ -7,6 +7,7 @@ import { PALETTE, SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, inShape } from './atlas.js';
 import { buildSpeciesGeometry, buildSpeciesMesh, resolveAll, SEALIFE_BEHAVIOURS } from './fishrig.js';
 import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (cheap) fish geometry
+import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
 import SPECIES_DATA from './species/index.js';
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
 
@@ -92,12 +93,14 @@ class Population {
     this.yaw = new Float32Array(n); this.pitch = new Float32Array(n); this.roll = new Float32Array(n);
     this.yr = new Float32Array(n);       // yaw rate, rad/s
     this.bend = new Float32Array(n);     // -1..1: how far the body curves into its turn (aBend, swimbend.js)
+    this.arch = new Float32Array(n);     // -1..1: the body's arch in a pull-up or push-down (aArch, from the pitch rate)
     this.phase = new Float32Array(n); this.amp = new Float32Array(n).fill(1); this.scale = new Float32Array(n);
     this.gone = new Float32Array(n);   // seconds until a caught animal reappears (0 = present)
     this.arcT = new Float32Array(n).fill(-1); this.arcNext = new Float32Array(n); this.arcBase = new Float32Array(n);
     this.halfH = Math.max(...sp.body.depth) * sp.length * 0.5;
     this.halfW = Math.max(...sp.body.width) * sp.length * 0.5;
     this.yawMax = clamp(4.5 / Math.sqrt(sp.length * (sp.show ?? 1)), 0.6, 7);   // rad/s: big animals turn slowly
+    this.pitchMax = POSE[poseGroup(sp)]?.pitch ?? 99;   // rad/s: the drawn pitch (render only; pitch does not steer)
     this.vr = Math.max(0.8, sp.speed[1] * 0.35);   // m/s: how fast depth-band corrections move an animal
     this.bTop = 0; this.bBot = 0; this.k12 = this.k3 = this.kP = 0;
     this.gy = new Float32Array(n).fill(NaN);   // seabed height under each animal (NaN = not sampled yet)
@@ -132,12 +135,12 @@ class Population {
     this.mesh = buildSpeciesMesh(sp, n);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
-    this.swimAttr = this.mesh.geometry.getAttribute('aSwim'); this.bendAttr = this.mesh.geometry.getAttribute('aBend');
+    this.swimAttr = this.mesh.geometry.getAttribute('aSwim'); this.bendAttr = this.mesh.geometry.getAttribute('aBend'); this.archAttr = this.mesh.geometry.getAttribute('aArch');
     // Performance: small fish (detail 0: sardine schools, flying fish) beyond LOD_D of the focus are drawn with a cheaper
     // geometry in a second instanced mesh; write() packs each animal into the near or the far mesh (absent ones into neither).
     if ((sp.detail ?? 1) === 0) {
       const geo = buildSpeciesGeometry(sp, true), swim = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
-      swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim); this.farBend = bendAttr(n); geo.setAttribute('aBend', this.farBend);
+      swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim); this.farBend = bendAttr(n); geo.setAttribute('aBend', this.farBend); geo.setAttribute('aArch', bendAttr(n));
       const fm = new THREE.InstancedMesh(geo, this.mesh.material, n);
       fm.customDepthMaterial = this.mesh.customDepthMaterial; fm.castShadow = this.mesh.castShadow;
       fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fm.frustumCulled = false; fm.name = this.mesh.name + '-far'; fm.count = 0; fm.visible = false;
@@ -583,8 +586,10 @@ class Population {
     this.yr[i] += (clamp(dyaw * 6, -maxR, maxR) - this.yr[i]) * this.k12;
     this.yaw[i] = wrap(this.yaw[i] + this.yr[i] * dt);
     const rate = this.yr[i];
-    const pt = clamp(Math.atan2(vy, Math.max(hs, 0.05)), pod ? -1 : -0.5, pod ? 1 : 0.5), pmax = (pod ? 2.5 : 1.2) * dt;
-    this.pitch[i] += clamp((pt - this.pitch[i]) * this.kP, -pmax, pmax);
+    const pt = clamp(Math.atan2(vy, Math.max(hs, 0.05)), pod ? -1 : -0.5, pod ? 1 : 0.5), pmax = Math.min(pod ? 2.5 : 1.2, this.pitchMax) * dt;
+    const dp = clamp((pt - this.pitch[i]) * this.kP, -pmax, pmax);
+    this.pitch[i] += dp;
+    if (dt > 1e-4) this.arch[i] += (clamp(dp / dt * 0.8, -1, 1) - this.arch[i]) * this.k3;   // render only: the body arches with its pitch rate
     const rt = clamp(-rate * (this.sp.family === 'ray' ? 0.9 : 0.35), -0.6, 0.6);
     this.roll[i] += (rt - this.roll[i]) * this.k3;
     const rel = s / cruise, W = this.sp.swim, u = this.arcT[i] / (this.B.arc?.T ?? 1.6);
@@ -605,12 +610,12 @@ class Population {
       _q.setFromEuler(_e);
       _m.compose(_p.set(this.p[k], this.p[k + 1], this.p[k + 2]), _q, _s.setScalar(here ? this.scale[i] : 0));
       this.mesh.setMatrixAt(i, _m);
-      sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i];
+      sw[i * 2] = this.phase[i]; sw[i * 2 + 1] = this.amp[i]; bd[i] = this.bend[i]; if (this.archAttr) this.archAttr.array[i] = this.arch[i];
       if (here) { const x = _p.x, y = _p.y, z = _p.z; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     }
     this.bound(this.mesh, x0, y0, z0, x1, y1, z1);
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.swimAttr.needsUpdate = true; this.bendAttr.needsUpdate = true;
+    this.swimAttr.needsUpdate = true; this.bendAttr.needsUpdate = true; if (this.archAttr) this.archAttr.needsUpdate = true;
   }
   // Performance: a sphere around the animals that are present, so the mesh is skipped when the school is behind the camera
   // and in the sun's shadow pass when it is outside the shadow box (the meshes used to be drawn always).

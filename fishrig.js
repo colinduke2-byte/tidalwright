@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { LURE_IDS } from './tackle.js';   // pure data: every bait and lure on sale
-import { GLSL_DECL as BEND_DECL, bendUniform, bendAttr } from './swimbend.js';   // burst and glide, turn bend
+import { GLSL_DECL as BEND_DECL, bendUniform, bendAttr, envPow } from './swimbend.js';   // burst and glide, turn bend
 
 // ---------------------------------------------------------------------------------------------
 // 1. Mesh generator
@@ -400,10 +400,10 @@ const MODES = { lateral: 0, vertical: 1, ray: 2, flipper: 3, pulse: 4, still: 5 
 
 const VERT_DECL = /* glsl */`
 attribute vec4 aRig; attribute vec3 aSurf; attribute vec2 aSwim;
-uniform vec4 uSwim; uniform vec4 uFlap; uniform float uHeadAmp; uniform float uLenG; uniform float uSpan;
+uniform vec4 uSwim; uniform vec4 uFlap; uniform float uHeadAmp; uniform float uLenG; uniform float uSpan; uniform vec2 uTailS;
 varying vec3 vSurf; varying vec2 vRig;
-float slOff(float s, float ph) {
-  float e = mix(uHeadAmp, 1.0, pow(clamp((s - uSwim.z) / (1.0 - uSwim.z), 0.0, 1.0), uSwim.w));
+float slOff(float s, float ph) {   // uSwim.w: the envelope power (swimbend.js envPow, > 2: no hinge where the wave starts)
+  float e = mix(uHeadAmp, 1.0, pow(max(clamp((s - uSwim.z) / (1.0 - uSwim.z), 0.0, 1.0), 1e-5), uSwim.w));
   return uSwim.x * uLenG * e * sin(ph - 6.2832 * uSwim.y * s);
 }
 vec2 slRot(vec2 d, float a) { float c = cos(a), s = sin(a); return vec2(d.x * c - d.y * s, d.x * s + d.y * c); }
@@ -416,7 +416,19 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   float side = aRig.z >= 0.0 ? 1.0 : -1.0;
   bool front = aRig.y < 2.5;
   float a = front ? uFlap.x * sin(slPh * uFlap.w) : uFlap.y * sin(slPh * uFlap.w + uFlap.z);
-  transformed.xy = aRig.zw + slRot(transformed.xy - aRig.zw, a * side * slA);
+  #if SL_MODE == 3
+  float steer = 0.0;
+  #else
+  // pectoral fins and flippers steer: in a turn the inner fin drops and the outer lifts (the body banks over them), and
+  // they flare down a little in a pull-up (aArch)
+  float steer = front ? -0.3 * aBend - 0.25 * aArch * side : 0.0;
+  #endif
+  transformed.xy = aRig.zw + slRot(transformed.xy - aRig.zw, a * side * slA + steer);
+  { // the flipper is not a plank: its outer part lags the stroke, so it curves through each beat (more for a turtle's long flipper)
+    vec2 d = transformed.xy - aRig.zw; float r = clamp(length(d) / (0.32 * uLenG), 0.0, 1.0);
+    float lagA = (front ? 1.0 : 0.6) * (SL_MODE == 3 ? 0.45 : 0.2) * cos(slPh * uFlap.w) * side * slA * r * r * sign(uFlap.x + uFlap.y);
+    transformed.xy = aRig.zw + slRot(d, -lagA * (front ? uFlap.x : uFlap.y) / max(abs(uFlap.x) + abs(uFlap.y), 1e-3));
+  }
   #if SL_MODE == 3
   // turtle stroke: flippers also row back on the downstroke (figure-of-eight tip path)
   float row = (front ? 0.35 : 0.2) * cos(slPh * uFlap.w) * slA;
@@ -439,10 +451,17 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
   float o = slOff(s, slPh) * gate;
   float slope = (slOff(s + 0.01, slPh) * gate - o) / (0.01 * uLenG);
   float t0 = slTurn(s), tSlope = (slTurn(s + 0.01) - t0) / (0.01 * uLenG);
+  float a0 = slArch(s), aSlope = (slArch(s + 0.01) - a0) / (0.01 * uLenG);   // nose and tail rise in a pull-up (swimpose.js)
   #if SL_MODE == 0
-  transformed.z += transformed.x * (slope + tSlope); transformed.x += o + t0;   // side to side: fish and sharks
+  transformed.z += transformed.x * (slope + tSlope) + transformed.y * aSlope; transformed.x += o + t0; transformed.y += a0;   // side to side: fish and sharks
   #else
-  transformed.z += transformed.y * slope + transformed.x * tSlope; transformed.y += o; transformed.x += t0;   // up and down: cetaceans (they still turn sideways)
+  { // thunniform: past the peduncle the fluke pitches further than the spine (it leads the heave), a flick at each stroke
+    // f(ft) = ft^3 / (ft^2 + c^2): starts with zero slope and curvature at the peduncle, then turns the fluke by uTailS.y * fs
+    float ft = max(s - uTailS.x, 0.0), fs = (slOff(uTailS.x + 0.01, slPh) - slOff(uTailS.x, slPh)) * gate / (0.01 * uLenG);
+    float c2 = 0.0144, q = ft * ft + c2;
+    o += uTailS.y * fs * uLenG * ft * ft * ft / q; slope += uTailS.y * fs * (ft * ft * ft * ft + 3.0 * c2 * ft * ft) / (q * q);
+  }
+  transformed.z += transformed.y * (slope + aSlope) + transformed.x * tSlope; transformed.y += o + a0; transformed.x += t0;   // up and down: cetaceans (they still turn sideways)
   #endif
 }
 #elif SL_MODE == 4
@@ -540,8 +559,9 @@ function buildMaterial(sp) {
   const col = (h) => new THREE.Color(h ?? '#000000');
   const v4 = (a = -9, b = -9, c = -9, d = -9) => new THREE.Vector4(a, b, c, d);
   const u = {
-    uSwim: { value: v4(W.amp, W.waves, W.start, W.pow) }, uHeadAmp: { value: W.head }, uBend: { value: bendUniform(sp) },
+    uSwim: { value: v4(W.amp, W.waves, W.start, envPow(W)) }, uHeadAmp: { value: W.head }, uBend: { value: bendUniform(sp) },
     uFlap: { value: v4(...W.flap) }, uLenG: { value: sp.length },
+    uTailS: { value: new THREE.Vector2(be, W.mode === 'vertical' && sp.family === 'cetacean' ? (W.flick ?? 0.7) : 0) },   // fluke flick past the peduncle
     uSpan: { value: Math.max(...sp.body.width) * sp.length * 0.5 },
     uDorsal: { value: col(C.dorsal) }, uFlank: { value: col(C.flank) }, uBelly: { value: col(C.belly) },
     uLine: { value: new THREE.Vector3(...C.line) },
@@ -604,6 +624,7 @@ export function buildSpeciesMesh(sp, count) {
   swim.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aSwim', swim);
   geo.setAttribute('aBend', bendAttr(count));   // turn bend per animal (swimbend.js); stays 0 for code that does not write it
+  geo.setAttribute('aArch', bendAttr(count));   // pitch-rate arch per animal (swimpose.js); 0 unless written
   const { mat, depth } = buildMaterial(sp);
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.customDepthMaterial = depth;

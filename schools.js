@@ -64,7 +64,7 @@ class FishPool {
     if (withFar) {
       const geo = buildSpeciesGeometry(sp, true), swim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
       swim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', swim);
-      const fbend = bendAttr(cap); geo.setAttribute('aBend', fbend); this.fBend = fbend;
+      const fbend = bendAttr(cap); geo.setAttribute('aBend', fbend); this.fBend = fbend; geo.setAttribute('aArch', bendAttr(cap));
       const far = new THREE.InstancedMesh(geo, near.material, cap);
       far.instanceMatrix.setUsage(THREE.DynamicDrawUsage); far.frustumCulled = false; far.castShadow = false;
       far.name = 'schools-' + sp.id + '-far'; far.count = 0; far.visible = false;

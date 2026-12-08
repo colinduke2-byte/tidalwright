@@ -23,6 +23,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { ISLANDS, zoneAt } from './atlas.js';
 import { BendTracker, turnRef } from './swimbend.js';   // bodies curve into turns
+import { PoseFilter } from './swimpose.js';   // drawn pose: capped turn, pitch and roll rates, banking, arch, a beat that follows speed
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -104,7 +105,7 @@ function writeHidden(a, o) { for (let k = 0; k < 16; k++) a[o + k] = 0; a[o + 13
 
 /** n animals of one species in one draw call; the sealife.js swim shader animates them from a CPU stroke phase. */
 class Herd {
-  constructor(scene, sp, n) {
+  constructor(scene, sp, n, opts = {}) {
     this.sp = sp; this.n = n; this.scene = scene;
     this.mesh = buildSpeciesMesh(sp, n); this.mesh.name = 'encounter-' + sp.id;
     this.mesh.castShadow = sp.length >= 1.5;
@@ -112,16 +113,30 @@ class Herd {
     this.m = this.mesh.instanceMatrix.array;
     this.ph = new Float32Array(n); this.amp = new Float32Array(n).fill(1);
     this.bendAttr = this.mesh.geometry.getAttribute('aBend'); this.bt = new BendTracker(n); this.dt = new Float32Array(n); this.ref = turnRef(sp.length);
+    this.archAttr = this.mesh.geometry.getAttribute('aArch');
     for (let i = 0; i < n; i++) { this.ph[i] = rand() * TAU; writeHidden(this.m, i * 16); }
+    // Render side only (swimpose.js): the drawn pose is the script's, filtered; this.ph stays the script's own stroke
+    // (the nesting turtle's crawl reads it). opts.beat: the drawn beat follows the measured speed (else the script's rate).
+    this.pose = opts.pose === false ? null : new PoseFilter(n, sp); if (this.pose && !this.pose.C) this.pose = null;
+    this.autoBeat = !!(this.pose && opts.beat); this.rate = new Float32Array(n).fill(1);
+    if (this.pose) for (let i = 0; i < n; i++) this.pose.ph[i] = this.ph[i];
     scene.add(this.mesh);
   }
-  set(i, x, y, z, yaw, pitch, roll, s = 1) { writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); this.bendAttr.array[i] = this.bt.step(i, yaw, this.dt[i], this.ref); }
-  hide(i) { writeHidden(this.m, i * 16); this.bt.reset(i); }
-  stroke(i, dt, rate = 1) { this.dt[i] = dt; this.ph[i] = (this.ph[i] + dt * TAU * this.sp.swim.freq * rate) % 6283.1853; }
+  set(i, x, y, z, yaw, pitch, roll, s = 1) {
+    const P = this.pose;
+    if (P && P.step(i, this.dt[i], x, y, z, yaw, pitch, roll)) {
+      yaw = P.yaw[i]; pitch = P.pitch[i]; roll = P.roll[i]; this.archAttr.array[i] = P.arch[i];
+      // a whale at the surface to breathe glides on slow, gentle strokes
+      if (this.autoBeat) P.beat(i, this.dt[i], this.rate[i], P.group === 'whale' && y > -2.4 ? 0.6 : 1); else P.ph[i] = this.ph[i];
+    }
+    writeTRS(this.m, i * 16, x, y, z, yaw, pitch, roll, s); this.bendAttr.array[i] = this.bt.step(i, yaw, this.dt[i], this.ref);
+  }
+  hide(i) { writeHidden(this.m, i * 16); this.bt.reset(i); this.pose?.reset(i); }
+  stroke(i, dt, rate = 1) { this.dt[i] = dt; this.rate[i] = rate; this.ph[i] = (this.ph[i] + dt * TAU * this.sp.swim.freq * rate) % 6283.1853; }
   flush() {
-    const a = this.swim.array;
-    for (let i = 0; i < this.n; i++) { a[i * 2] = this.ph[i]; a[i * 2 + 1] = this.amp[i]; }
-    this.swim.needsUpdate = true; this.bendAttr.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true;
+    const a = this.swim.array, P = this.autoBeat ? this.pose : null;
+    for (let i = 0; i < this.n; i++) { a[i * 2] = P ? P.ph[i] : this.ph[i]; a[i * 2 + 1] = this.amp[i] * (P ? P.amp[i] : 1); }
+    this.swim.needsUpdate = true; this.bendAttr.needsUpdate = true; this.archAttr.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true;
   }
   dispose() {
     this.scene.remove(this.mesh);
@@ -505,7 +520,7 @@ function makeWhale(K, c, forced) {
     if (!best && forced) best = { px, pz };
   }
   if (!best) return null;
-  const L = sp.length, herd = new Herd(K.scene, sp, 2);
+  const L = sp.length, herd = new Herd(K.scene, sp, 2, { beat: true });
   const W = { x: best.px - dx * 95, z: best.pz - dz * 95, y: -8, yaw: Math.atan2(dx, dz), pitch: 0, roll: 0, v: 2.6, fy: -8 };
   const calf = { x: 0, y: -8, z: 0, lag: [] };
   // Script: [phase, seconds]
@@ -675,7 +690,7 @@ function makeMantas(K, c, forced) {
   let cx = F.x + c.fx * d0, cz = F.z + c.fz * d0;
   if (K.ground(cx, cz) > -6 && !forced) { cx = F.x; cz = F.z; if (K.ground(cx, cz) > -6) return null; }
   const g = K.ground(cx, cz), cy = clamp(Math.min(-3.6, (inW ? c.py : -3.6)), g + 3.2, -3.2);
-  const N = 3, herd = new Herd(K.scene, sp, N), M = [];
+  const N = 3, herd = new Herd(K.scene, sp, N, { beat: true }), M = [];
   for (let i = 0; i < N; i++) M.push({ th: i * 2.1, w: rnd(0.42, 0.55), R: rnd(2.0, 2.6), psi: rnd(0, TAU), dpsi: rnd(-0.08, 0.08), ox: rnd(-4, 4), oz: rnd(-4, 4), oy: rnd(-0.6, 0.6),
     ex: 0, ez: 0, s: rnd(0.9, 1.15), x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
   // Plankton: a cloud of pale specks that drifts and slowly turns.
@@ -841,7 +856,7 @@ function makeWhaleShark(K, c, forced) {
   const wantY = (x, z) => clamp(Math.min(c.py - 1.2, -3), K.ground(x, z) + 3.5, -2.5);   // at the diver's depth when it began
   S.y = wantY(S.x, S.z);
   if (K.ground(px, pz) > -6 && !forced) return null;
-  const herd = new Herd(K.scene, sp, 1), NP = small ? 9 : 0, pilots = small ? new Herd(K.scene, small, NP) : null;
+  const herd = new Herd(K.scene, sp, 1, { beat: true }), NP = small ? 9 : 0, pilots = small ? new Herd(K.scene, small, NP) : null;
   const off = []; for (let i = 0; i < NP; i++) off.push({ a: rnd(-0.6, 0.6), b: rnd(-1.1, -0.6), f: rnd(0.15, 0.4), ph: rnd(0, TAU) });
   const v = 1.35, L = sp.length;
   return {
@@ -886,7 +901,7 @@ function makeSeaLions(K, c, forced) {
       break;
     }
   }
-  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH), fx = K.getFx();
+  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH, { pose: false }), fx = K.getFx();
   const W = [];
   for (let i = 0; i < NW; i++) {
     const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);
