@@ -16,6 +16,7 @@
 import SPECIES_DATA from './species/index.js';
 import { ISLANDS, zoneAt, islandNear } from './atlas.js';
 import { DAY_SECONDS } from './state.js';
+import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -636,7 +637,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     if ((debrisT -= dt) <= 0) {
       debrisT = 0.5; debris = debrisNear(gnd, focus.x, focus.z, 320, abs).slice();
       view && view.setDebris && view.setDebris(debris);
-      for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee && d.fade > 0.9) {
+      for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee * SKILL_FX.spot && d.fade > 0.9) {
         seenNow.add(d.id); const A = G(); if (!A.seen.debris[d.id]) { A.seen.debris[d.id] = 1; const ks = Object.keys(A.seen.debris); if (ks.length > 40) delete A.seen.debris[ks[0]]; A.stats.debris++; }
         notice(DEBRIS_TEXT[d.kind]);
       }
@@ -645,7 +646,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     // frenzies
     if (schools && (frenzyT -= dt) <= 0) {
       frenzyT = 1;
-      let best = null; for (const b of schools.baitBalls(focus.x, focus.z, TUNE.frenzySee)) if (b.formed && b.boil >= TUNE.frenzyBoil) { best = b; break; }
+      let best = null; for (const b of schools.baitBalls(focus.x, focus.z, TUNE.frenzySee * SKILL_FX.spot)) if (b.formed && b.boil >= TUNE.frenzyBoil) { best = b; break; }
       frenzy = best ? { id: best.id, x: best.x, z: best.z, boil: best.boil } : null;
       if (frenzy) {
         const d = hyp(frenzy.x - focus.x, frenzy.z - focus.z);

@@ -195,6 +195,9 @@ export const LOOKS = {
 // The Paint tab's order and headings (the co-op string keeps LOOK_KEYS' order).
 export const LOOK_GROUPS = [['Hull', ['finish', 'hull', 'stripe', 'boot', 'bottom']], ['Sails and rope', ['cloth', 'sail', 'pattern', 'rope']], ['Flags and carving', ['flag', 'figure']]];
 export const LOOK_KEYS = Object.keys(LOOKS);
+// More cards for the Paint tab from other modules (boatlooks.js: deck and lights): { render(ctx) -> html, act(a, data, ctx) -> result or null }.
+// ctx = { pay(price, what), done(), esc }.
+export const lookPanels = [];
 const CODE = '0123456789abcdefghijklmnopqrstuvwxyz';
 
 // wear: 0 (as new) to 100 (worn out), hull and sails, per boat. hold: the fish aboard while she is NOT the boat being sailed (the sailed
@@ -800,6 +803,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   let pendingSell = -1;   // the boat whose Sell button was pressed once (it asks again before selling)
   const done = () => { state.emit('change'); state.save(); };
+  const panelCtx = { pay: (price, what) => pay(price, what), done: () => done(), esc: (t) => esc(t) };
   const boatName = (t) => { const n = (Y.fleet[t] || {}).name; return `${TIERS[t].name.toLowerCase()}${n ? ` ${n}` : ''}`; };
   /** Sail boat i: each boat keeps her own hold, so the fish aboard now go with the boat I leave and her successor's come out. */
   function setTier(i) {
@@ -980,6 +984,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     else if (a === 'kituse') r = useKit();
     else if (a === 'sell') { if (pendingSell === +d.i) r = sellBoat(+d.i); else { pendingSell = +d.i; r = { ok: true, text: `Selling the ${boatName(+d.i)} returns ${sellPrice(+d.i).toLocaleString('en-US')} coins and puts her parts in storage. Press Sell again to confirm.` }; } }
     else if (a === 'look') r = setLook(d.k, +d.i);
+    else if (a !== 'rename' && a !== 'base') for (const p of lookPanels) { r = p.act(a, d, panelCtx); if (r) break; }
     else if (a === 'rename') r = rename(panel.querySelector('.twy-nameinput')?.value ?? '');
     else if (a === 'base') { const q = state.buyUpgrade(d.k); r = q.ok ? { ok: true, text: `Bought: ${state.UPGRADES[d.k].levels[state.upgradeLevel(d.k)].toLowerCase()}.` } : q; }
     if (r) { note = r.ok ? r.text : r.reason; noteBad = !r.ok; if (a !== 'sell') pendingSell = -1; }
@@ -1097,6 +1102,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       }
       h += '</div>';
     }
+    for (const p of lookPanels) h += p.render(panelCtx);
     return h;
   }
   function render() {

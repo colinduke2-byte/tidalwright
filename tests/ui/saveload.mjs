@@ -12,6 +12,7 @@ await h.page.reload(); await h.page.waitForFunction(() => window.__tw && window.
 await q(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
 const click = (act) => q((act) => { const b = document.querySelector(`.twm [data-act="${act}"]`); if (!b) return false; b.click(); return true; }, act);
 ok(await click('new'), 'title: New game button');
+await q(() => document.querySelector('.twk [data-act="done"]')?.click());   // a new game opens the sailor maker (char-ui.js): Set sail
 await q(() => window.__tw.advance(0.5));
 const strip = (g) => JSON.stringify({ ...g, time: 0, world: 0, explored: 0 });
 const first = await q(() => JSON.stringify(window.__tw.state.g));
@@ -55,6 +56,7 @@ const views = await q(() => [window.__tw.menu.view, window.__tw.menu.onTitle]);
 console.log('menu after quit', JSON.stringify(views));
 ok(await click('new'), 'title: New game with a save asks first'); await q(() => window.__tw.advance(0.2));
 ok(await click('new-yes'), 'confirm: Replace it and start over'); await q(() => window.__tw.advance(0.5));
+await q(() => document.querySelector('.twk [data-act="done"]')?.click());   // a new game opens the sailor maker (char-ui.js): Set sail
 const fresh = await q(() => { const T = window.__tw, g = T.state.g; return { money: g.money, day: g.day, rod: g.upgrades.rod, wp: g.waypoint, bag: g.bag.length, mode: T.player.mode, active: (T.missions.active?.() ?? []).length }; });
 console.log('fresh', JSON.stringify(fresh));
 ok(fresh.money === 25 && fresh.day === 1 && fresh.rod === 0 && !fresh.wp && fresh.bag === 0 && fresh.active === 0 && fresh.mode === 'helm', 'new game: coins, day, upgrades, waypoint, bag, job all reset; at the helm');
