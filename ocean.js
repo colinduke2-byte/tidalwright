@@ -830,7 +830,7 @@ const WATER_FRAG = /* glsl */`
         float f = 1.0 - smoothstep(B.z * 0.35, B.z, length(vWorld.xz - B.xy));
         bio += f * B.w * (spkS * 1.0 + 0.10);
       }
-      bio *= uBio * (1.0 - 0.8 * (1.0 - smoothstep(0.5, 6.0, depth)) * wet);   // wading water over a pale seabed glows less: it was a bright teal pool
+      bio *= uBio * (1.0 - 0.93 * (1.0 - smoothstep(0.5, 6.0, depth)) * wet);   // wading water over a pale seabed glows less: it was a bright teal pool
       col += uBioCol * bio;
       alpha = max(alpha, clamp(bio, 0.0, 0.9));
     }
