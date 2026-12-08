@@ -166,7 +166,7 @@ for (const tier of [7, 8, JUNK_TIER, YACHT]) {
   const r1 = await A.evaluate(() => __tw.travel.sleep()); await adv(2);
   const aw = await A.evaluate(() => ({ w: __tw.coophome.isWaiting, day: __tw.state.g.day }));
   ok(`tier ${tier}: the host in the bunk waits for the guest`, r1.waiting && aw.w && aw.day === a.day, JSON.stringify([r1, aw]));
-  const r2 = await B.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ' })); return { ok: true, key: 'Z', msg: __tw.player.message || '' }; }); await adv(1.5);   // the guest presses Z in the host's bunk (it used to say only the host can sleep) await A.waitForTimeout(3600); await adv(1);
+  const r2 = await B.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ' })); return { ok: true, key: 'Z', msg: __tw.player.message || '' }; }); await adv(1.5); await A.waitForTimeout(3600); await adv(1);   // the guest presses Z in the host's bunk (it used to say only the host can sleep)
   const d2 = [await A.evaluate(() => __tw.state.g.day), await B.evaluate(() => __tw.state.g.day)];
   ok(`tier ${tier}: both in the bunk (the guest on Z), the night passes for both`, r2.ok && !/Only the host/.test(r2.msg) && d2[0] === a.day + 1 && d2[1] === b.day + 1, JSON.stringify({ r2, d2, a: a.day, b: b.day }));
   await A.waitForTimeout(1500); await adv(0.5);
