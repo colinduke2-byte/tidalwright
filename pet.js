@@ -124,8 +124,13 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     const mid = (zLo + zHi) / 2;
     lay.spots.sun = ideal(0.2, small ? mid : zHi - 0.3);
     lay.spots.night = ideal(cab ? 0.62 : 0, cab ? cab.z0 - 0.45 : mid);
-    lay.spots.stormL = ideal(cab ? cab.w + 0.4 : 0.5, cab ? (cab.z0 + cab.z1) / 2 : mid);
-    lay.spots.stormR = ideal(cab ? -(cab.w + 0.4) : -0.5, cab ? (cab.z0 + cab.z1) / 2 : mid);
+    // the storm spots keep a margin from the rail on the big boats: in a squall the sea runs a hand's breadth under the deck edge
+    // there (schooner and three-master, whose house is wide), and the cat must not hide where the waves reach its feet
+    const dry = (x, z) => { const g = ideal(x, z); if (small) return g; const sg = x >= 0 ? 1 : -1; let best = null, bd = 1e9;
+      for (let i = 0; i < free.length; i++) { if (comp[i] !== 1) continue; const c = lay.at(i); if (!inside(c.x + sg * 1.0, c.z)) continue; const d = (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z); if (d < bd) { bd = d; best = c; } }
+      return best || g; };
+    lay.spots.stormL = dry(cab ? cab.w + 0.4 : 0.5, cab ? (cab.z0 + cab.z1) / 2 : mid);
+    lay.spots.stormR = dry(cab ? -(cab.w + 0.4) : -0.5, cab ? (cab.z0 + cab.z1) / 2 : mid);
     // perches for the parrot: the roofs of the deck houses (the crown of the roof, as ship.js draws it), or deck spots on the open boats
     if (!small) for (const h of houses) {
       if (h.low) continue;
@@ -647,7 +652,9 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     const gst = mode() === 'guest';
     if ((!rec && !gst) || player.mode !== 'crew' || player.indoors || reachOf() > REACH) return;
     const p = player.prompt || '';
-    if (p && p !== 'E jump overboard' && p !== 'E step ashore') return;   // a seat, the hatch or a deck fitting comes first
+    // a seat, the hatch or a deck fitting comes first; the pot prompt (activities.js, a general "over the side") yields to the pet
+    // once you stand within reach of it (REACH is under 1.2 m, so you are next to it; the pot prompt works everywhere else on deck)
+    if (p && p !== 'E jump overboard' && p !== 'E step ashore' && p !== 'E set a pot over the side') return;
     promptKind = gst ? (G.hungry && (G.type === 'parrot' || smallFish()) ? 'feed' : 'pet') : !rec.name ? 'name' : rec.fed < PET.hungryBelow && (rec.type === 'parrot' || smallFish()) ? 'feed' : 'pet';
     player.prompt = promptText();
     if (crew) crew.prompt = player.prompt;

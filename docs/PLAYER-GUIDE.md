@@ -1,0 +1,143 @@
+# Tidewright player guide (Demo 7)
+
+A short guide to what is in the game and how to start each activity. Every key here is wired in the code; every price
+is read from the tables in the code on the day this was written (they can be tuned later). Anything that could not be
+confirmed is marked **Not confirmed**. The Controls card in the pause menu lists the same keys by group.
+
+Places you need: **Driftwood Key** is your home island, with the market stall by the dock. **Gullhaven** is the town,
+with the quay, the chandlery, the job board and the shipwright.
+
+## 1. Sailing
+
+- Steer with A and D, trim with W and S. X drops or raises the anchor, R reefs in strong wind, O puts the oars out.
+- Space switches to the underwater view. M opens the map; click it to set a waypoint.
+- **Docking anywhere.** Bring the boat alongside any dock, jetty or the Gullhaven quay, slow (under about 2.5 knots)
+  and nearly parallel. The prompt "E throw the lines" appears. E again at the helm casts off. You cannot moor with the
+  anchor down. Free.
+- **Autopilot.** V at the helm sets the wind vane (the shipwright sells it, 1,400 coins; the course keeper is 4,200).
+  The vane keeps steering while you walk the deck or fish. Steer to take over. Without wind the vane hangs slack.
+- **Sleep aboard.** Z after 18:00, anchored or tied up, once the boat has a bunk (the shipwright's "Bunk and stove",
+  1,200 coins). Sleeping saves the game. Below deck, E at the bunk does the same.
+- **Hired skipper.** Pause menu, "Travel and crew", Skipper tab. A skipper sails routes you have already sailed. The fee
+  is 20 coins a kilometre, at least 40.
+- **Fast travel.** Same panel. It needs a jetty at both ends: your home jetty or an outpost jetty. The cost is 30 coins
+  plus 25 a kilometre.
+- **Outposts.** Small camps on islands without a town. Stand at one and press E to build in steps: jetty (500 coins,
+  20 wood, 6 rope), hut (700), trading stall (900), storage (600), smokehouse (1,200), beacon (1,500). Each step also
+  needs materials. Sleeping in a hut saves the game. **Not confirmed:** how a new player finds an outpost; see the
+  report.
+- **Hired hands.** Same panel, Hands tab: 150 coins to hire. A hand takes a station (helm, sails or lookout) and takes
+  a tenth of what you sold the day before.
+- **The boat in trouble at sea.** Hold Q to work the bilge pump. Shift and Q mend a knock with a repair kit (kits are in the market's Kits tab and at the chandlery).
+
+## 2. Fishing
+
+- Press 2 for the rod. Hold the left mouse button to cast, let go to throw. Click when the float goes under (or the rod
+  tip pulls down), then hold to reel and let go when the fish runs or jumps. Keep the line in the green.
+- **Trolling.** Over about 2.5 knots a click lets a line out astern. Hold to reel in.
+- **Tackle.** Tap T for the next bait or lure, hold T for the tackle box. Buy tackle at the Driftwood Key market, Tackle
+  tab. Baits are used up; lures can be lost.
+- **The fight.** The mouse wheel sets the reel's drag. Esc lets the fish go. A fish of 12 kg or more is brought beside
+  the boat: F gaffs it. If it must be released, F takes the leader and measures it. Y lets a keeper go.
+- **Nets**, all in the Tackle tab and picked with T. Cast net (90 coins): hold to wind up, let go to throw it over a
+  school in the shallows. Dip net and lamp (140): use it after dark and click when something swims into the light. Hand
+  net (60): over shallow reef, aim at a small fish and click. A live fish from the hand net can go into the aquarium.
+  The boat net (120) lands bigger fish.
+- **Fly fishing.** Buy the rod (300 coins), the line (60) and flies (50 for 2) from Elowen at the Gullhaven chandlery.
+  Walk to the water's edge on the flats with the rod in hand (key 2) and press E. Hold the left button to false cast,
+  let go on the forward stroke, click to strip. E ties on the next fly; 1 or 2 puts the rod away.
+- **Digging for bait.** Where the prompt says "E dig for bait". **Not confirmed:** which ground allows it.
+
+## 3. Diving and the spear
+
+- Swim with W A S D, C to dive, Space to rise, Shift to swim faster (it scares fish). Breath is limited.
+- Press 1 for the spear: hold the left mouse button to aim, let go to throw. G scratches the bottom to draw fish in.
+- L is the dive light, once you own one. E climbs back into the boat.
+
+## 4. Ashore
+
+- **Pots.** You start with one. Buy more at the Driftwood Key market, Shore tab (60 coins each, up to four). Stand on
+  deck away from the helm and press E to set one over the side in 1.5 to 40 m of water. Check it the next game day: E
+  hauls it. Your own buoy only; in co-op everyone sees every buoy.
+- **Beachcombing.** After a storm, walk the wrack line. "E pick up ..." takes a find. Sell finds in the Shore tab.
+- **Palms.** "E shake the palm" for coconuts.
+- **Campfires.** On a beach from 17:00 the prompt reads "E gather driftwood for a fire". Two pieces of driftwood make a
+  fire. At the fire: "E cook a fish", "E listen to a story by the fire" or "E sleep by the fire".
+- **Floating debris and frenzies.** Logs and fish frenzies show on the water as you sail. Sail up to them.
+  **Not confirmed:** whether a first-time player is told about them.
+
+## 5. Home: Driftwood Key
+
+- **Claim it.** E at the marker post above the dock. Claiming is free. The post then opens the building plan.
+- **Build.** Twelve buildings, each with three steps: house (from 1,200 coins), smokehouse (900), workshop (1,500), boat
+  shed (3,500), jetty (600), garden (250), aquarium (1,800), care pen (700), trophy wall (800), lookout tower (2,000),
+  ice house (1,000), net loft (600). Steps also need materials. Gather driftwood, stone and thatch from the heaps on the
+  island (E, once a day each); Gullhaven's chandlery sells the rest. Higher steps need other buildings first.
+- **Garden.** E picks what is ripe. The kitchen uses it.
+- **The sea chest** by the hut changes your sailor's look. Gullhaven has clothes stalls beside the chandlery.
+- **Skills.** Pause menu, "Skills". Sailing, fishing, diving, cooking and spotting start at 50 percent and reach full
+  after about six hours of doing each. The effects are small.
+
+## 6. Cooking, market, orders and barter
+
+- **Cook.** E at the grill or stove on a boat (the smoker is on the larger boats), at the campfire or at the home
+  kitchen. Pick a fish and ingredients and time the bar. Dishes give a short buff in Normal mode; in Survival they feed
+  you instead.
+- **Keep fish fresh.** Fish lose value. Ice, salt, smoke and drying keep them. The ice chest and livewell are boat
+  upgrades; the smokehouse and ice house are Key buildings.
+- **Driftwood Key market.** Tabs: Sell, Upgrades, Price list, Tackle, Shore, Pantry, Catch register, and the others the
+  game adds (Camera, Ship's pet, Kits). The catch register records fish you measure and let go, and pays for them.
+- **Gullhaven quay market.** E at the market cart at the root of the quay. Tabs: Sell, Buy, Orders, Barter, Catch
+  register, Recipes, Your dishes. Orders are posters: bring the thing asked for, take coins or the poster's goods
+  (barter). Three orders at a time.
+
+## 7. Rescues, villagers and townsfolk
+
+- **Rescues.** A boat in trouble shows a red distress flag by day, smoke, or flares. A toast gives the bearing and the
+  distance and the map marks it. Come alongside slowly and press E, or swim to the wreck and help the crew into the
+  water. Some ships need a tow, a pump, a cut rope or a freed anchor; the skipper pays 120 to 220 coins. A sinking boat
+  stays afloat about five minutes after you first see her.
+- **Villagers.** Rescued crew join you. They take stations on the boat, or move into a free bed on the Key and take a
+  job. Talk with E. The journal's People page lists them and has the buttons.
+- **Townsfolk.** Press E beside anyone in Gullhaven. They greet you by the weather and time, share news, and in time
+  ask a favour.
+
+## 8. Animals beyond catching
+
+- **Photography.** Buy the box camera at the Driftwood Key market (Camera tab, 300 coins). Open it from the pause menu.
+  The wheel zooms, the left mouse takes the picture, Esc puts it away. The best picture of each animal is kept in the
+  journal's Photos page.
+- **Research.** Dr Quayle asks for particular pictures. Three requests are open at a time on the Photos page; a good
+  enough picture pays at once.
+- **Animals in trouble.** Now and then you meet a turtle in a net or a seabird with a hook. E helps. Some are lifted
+  into the carrying box and taken to the care pen on the Key (build it first); others need the carer, whom you ask at
+  the pen. Everything goes in the journal's Rescue log.
+- **The aquarium.** Build it on the Key. Live fish from the rod or a net go in at once if there is room (otherwise use
+  E at the tank). Visitors leave coins in the box.
+- **The ship's pet.** Buy a cat (40 coins) or a parrot (150) in the Driftwood Key market, Ship's pet tab. E beside it
+  pets it or feeds it. Nothing is ever taken away if you ignore it.
+
+## 9. Boats
+
+- **The shipwright.** E at the bench on the Driftwood Key dock (or talk to the shipwright in Gullhaven), with your boat
+  at the dock. Tabs 1 to 4: Boats, Upgrades, Fitting, Paint.
+- **Pearl lugger** (7,000 coins, 10 m). A dive boat with a platform that folds down on each side when she lies stopped
+  with sails down. A swimmer can climb aboard from 7 m. She floats in half a metre of water. **Catamaran** (14,000
+  coins, 12 m). Two hulls, hardly heels, fast on a reach.
+- **Deck looks.** Paint tab: deck, rail, fittings and hatch colours; an awning at anchor; sail covers; a stern lantern;
+  rail lamps; cabin lamps. Each is 120 to 400 coins, scaled to the boat. A colour you buy once can go on any boat.
+- **Crew stations.** On deck, E at a station: take the helm, trim, keep lookout, fish from the stern.
+
+## 10. Character
+
+- A new game opens the character maker. The sea chest on the Key and the clothes stalls in Gullhaven open it again. A
+  few pieces are found: on beaches, at Kestrel Light and in a wreck off Whalebone.
+
+## 11. Playing with friends
+
+- Pause menu or title screen, "Play with friends": host or join.
+- The host's Key, boat, village, pet, care pen and aquarium are shared. The host builds; a guest can give coins and
+  materials to the Key fund. Each player keeps their own purse, catch, photos and pantry.
+- The night passes only when everyone in the game has turned in. Everyone sees every pot buoy and beach fire; only the
+  owner hauls a pot.
+- **Not confirmed in a live browser here:** co-op needs a hosted connection; the rules above are from the code.

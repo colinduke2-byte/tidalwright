@@ -76,16 +76,17 @@ Unfinished work saved on GitHub, to review and merge:
   Dolphins: single 1000-1250 m/s^2 pops remain when safe() scales one back off a podmate. safe.mjs "pod riding in
   her bow" is near its margin.
 - shore.js and cliff-kit.js import each other (used only at call time). Untangle if load order ever bites.
-- Economy: the world pots (wip/world) pay too much at hour 1. Suggested potPerDay 0.8, potDaysCap 2, potPrice 60.
-  Hour 50 income (3,808/h) sits at the floor of its target and rests on the module guesses in tests/econ/sim.mjs;
-  measure in real play. Home buildings total about 128,000 coins, a second big sink beside the boats.
+- Economy: the world pots are set to potPerDay 0.8, potDaysCap 2, potPrice 60 (hour 1 499/h, was 530). Hour 50 is
+  4,812/h in tests/econ/sim.mjs; hour 20 (3,893/h) is above its 2,000 to 3,000 target. Measure in real play. Home buildings total about 128,000 coins, a second big sink beside the boats.
 - Tests failing on main before co-op home: tests/pet/pet.mjs (5 checks: the cat's out-of-water samples, and the
   feed prompt is taken by "E set a pot over the side"); tests/crew/stations.mjs "per-sail sync" (16-18 mrad against
   15) and "Q on the lookout" (a frenzy message can overwrite the call).
 - Co-op home leftovers: the cabins' own bunk UI has no co-op card (sleep still goes through the gated
   travel.sleep); a garden pick in progress is lost if the host leaves; guests see other players' pots but cannot haul them.
-- tests/cabin/walk.mjs is broken on main: a cook panel opened at the stove stalls the cutter, schooner and
-  three-master; after sleeping, "E sleep until morning" can stay up while looking aft (sloop, lugger, sometimes the catamaran).
 - Night deck lanterns now pool at LAMP_POOL 0.85 on lamp slot 5; check in play that nights are not too dark aboard.
 - The catamaran's deckhouse is 1.2 m tall for a sitting saloon and looks boxier; the lugger's stove pipe runs
   diagonally aft through her cabin. Revisit if they read badly in play.
+- Catch data (checked): rod cuttlefish, the molly and cichlid on the register, and the three nets already work. Still to
+  build (Phase 7): tiger shark catch-and-release (a rod fight row, a leader-release landing with measure and photo, a
+  register entry) and the endangered-fish release rules (release rows, the journal's catchable flag, the register
+  payout); the journal shows garibaldi as not catchable although the hand net takes it.
