@@ -1,32 +1,34 @@
 // Tidewright: rare parts (Phase 7, agent gear; draft docs/drafts/phase7-rare-parts-used-boats.md). Special versions of parts the
-// shipyard already has, found or earned and never sold: raised from four wrecks, given for knowing two islands, and won at the
+// shipyard already has, found or earned and never sold: raised from four wrecks, given by Whalebone once it knows you, and won at the
 // Gullhaven contest. Each is a little better at one thing and pays for it with a small trade-off.
 //
 //   part         slot   is a rare level of    where it comes from                                  what it does / what it costs
 //   sheathing    hull   copper (sheathing)    the wreck of the White Wake, 18 m off Whalebone      hull wear builds 12% slower / hull repairs cost 10% more
 //   keelshoe     hull   keel                  Whalebone's boatyard, once Whalebone knows you       slips sideways 8% less than the deep keel / turns 6% slower
 //   vane         rig    vane (steering)       the wreck of the Saltern, 14 m below the Lantern Cays   steers 10% harder to the wind / damped 10% less, so it settles more slowly
-//   trysail      rig    storm (parts2.js)     the Lantern Cays keeper, once the Cays know you      breaking seas knock her 12% less than the storm locker / gathers way 5% slower
 //   longwinch    rig    winch                 the wreck of the White Thread, 16 m off Emberpeak    the anchor comes home 12% faster / sheets move 10% slower than two-speed winches
-//   baitwell     work   bait (parts2.js)      the wreck of the Brine Jar, on the bar outside the Tangle Isles   bites 12% sooner while she moves slowly / no gain at rest, a 10% smaller fish hold
-//   swivel       deck   chair (parts2.js)     the Gullhaven contest: release a fish of 8 kg or more on contest day   big fish tire 45% sooner / gathers way 3% slower
+//   baitwell     work   livewell              the wreck of the Brine Jar, on the bar outside the Tangle Isles   as the livewell; bites 12% sooner while she moves slowly / no gain at rest, a 10% smaller fish hold
+//   swivel       deck   rods                  the Gullhaven contest: release a fish of 8 kg or more on contest day   big fish tire 45% sooner / gathers way 3% slower
 //
 // The draft's stone anchor, woven sail patch, bone line guide, clipped chart board and hooded cabin lamp are not built: the game
 // has no anchor, seam, handline-wear, plotting or lamp-oil system to hang them on, and the draft's two Tavari wrecks only carry those.
+// The draft's storm trysail is not built either: the only sail part is parts2.js's storm locker, and rare parts stay off parts2.js's
+// own parts (its effects read the fitted level straight from its tables, so a rare level there would need hooks in that file too).
+// So the bait well is a livewell and the contest prize sits on the rods.
 //
-// How a rare part is stored. It is one more level of its part (UPGRADES[key].levels, after the levels for sale), marked
-// { rare: true, alt: true, rid }. So the co-op string (shipyard.js encodeYard: one character per part from the CODE alphabet)
-// carries it with no change of format, and a save keeps it like any other part. Two numbers say how the rest of the game reads it:
+// How a rare part is stored. It has the level number after its part's own levels (a keel has three, so the keel shoe is level 4),
+// but it is not put in UPGRADES[key].levels: that list stays the ladder for sale, which other code and tests walk. shipyard.js reads
+// any level through levelOf(k, lv) and clamps to maxLv(k). So the co-op string (shipyard.js encodeYard: one character per part from
+// the CODE alphabet) carries it with no change of format, and a save keeps it like any other part. Two numbers say how the rest of the game reads it:
 //   as    the level it is drawn as (ship.js and parts2.js draw levels 1..3; specOf hands them drawUp(up))
 //   eff   the level its plain effects count as (shipyard.js applyTune, the vane's compass, the self-tailing winches, parts2.js effects)
-// and rareTune adds its own difference on top. The rare levels parts2.js already had (the contest chair, the admiral's weather
-// station) are not `alt`: they are the best of their part, and nothing here changes them.
+// and rareTune adds its own difference on top. parts2.js's parts get none (see above), so its own rare levels (the contest chair,
+// the admiral's weather station) and its effects are untouched.
 //
 // Hooks (all small):
-//   shipyard.js  rareLevelsInto(UPGRADES); specOf -> drawUp; applyTune -> effUp + rareTune; up() and the winches -> effLv;
+//   shipyard.js  rareLevelsInto(UPGRADES); levelOf / maxLv where it named or clamped a level; specOf -> drawUp; applyTune -> effUp + rareTune; up() and the winches -> effLv;
 //                fitProblem asks rareFits and lets a rare part and a sold one replace each other; yardHooks.repairK (sheathing);
 //                yardPanels (the Fitting tab's card of rare parts)
-//   parts2.js    its effects read effLv; grant() gives its own rare level, not ours
 //   index.html   createRareParts({ ... }) after parts2, ownership and travel (it wraps boat.fightTire, boat.biteQuiet, pilot.steer,
 //                yard.addWear and state.stat)
 // Saved in state.g.rare = { v: 1, got: { rid: day }, rel: { day: kg } } (got: found or earned, once each; rel: the biggest fish
@@ -41,7 +43,6 @@ export const RARE_TUNE = {
   sheathing: { wear: 0.88, repair: 1.1 },          // hull wear points times this; hull repair price times this
   keelshoe: { lee: 0.92, turn: 0.94 },             // on top of the deep keel
   vane: { gain: 1.1, damp: 0.9 },                  // the vane's steering rule (travel.js TRAVEL.vane) times these
-  trysail: { knock: 0.88, acc: 0.95 },             // on top of the storm locker
   longwinch: { anchor: 1.12, sheet: 0.9 },         // anchor hauls this much faster; sheets at this share of the two-speed winches
   baitwell: { wait: 0.88, min: 0.6, max: 3.0, hold: 0.9 },   // the wait for a bite times `wait` while |speed| is min..max m/s; fish hold times `hold`
   swivel: { tire: 0.55, minKg: 8, acc: 0.97, relKg: 8 },     // big fish (minKg+) tire in this share of the time; relKg: the released fish that wins it
@@ -62,28 +63,24 @@ export const RARE = [
     fits: ['sloop', 'cutter', 'schooner', 'yacht', 'ketch'], from: { site: 'saltern' },
     text: 'A vane with a filed brass weight. It holds her 10% harder to the wind she is set to, and settles 10% more slowly after she is knocked off it.',
     hist: 'Saltern\'s skipper filed the weight until the vane moved in the evening breeze off Palm Ring.' },
-  { rid: 'trysail', key: 'storm', as: 2, eff: 3, value: 9000, name: 'Stout storm trysail',
-    fits: ['cutter', 'schooner', 'yacht', 'ketch'], from: { burgee: 'cays' },
-    text: 'Heavy cloth with a storm jib. As the storm locker, and breaking seas knock her 12% less again. The heavy sails aboard make her gather way 5% slower.',
-    hist: 'The keeper kept it rolled beneath the oil bench for the supply boat\'s rough crossings.' },
   { rid: 'longwinch', key: 'winch', as: 1, eff: 1, value: 1600, name: 'Long-arm hand winch',
     fits: ['smack', 'lugger', 'schooner', 'classic', 'junk', 'ketch'], from: { site: 'whitethread' },
     text: 'A drum and pawl with a long handle. The anchor comes home 12% faster, and the sheets move 10% slower than with two-speed winches.',
     hist: 'The pearl crew fitted the longer handle when the winch began seeing more work than their oars.' },
-  { rid: 'baitwell', key: 'bait', as: 2, eff: 0, value: 3000, name: 'Flow-through bait well',
+  { rid: 'baitwell', key: 'livewell', as: 2, eff: 1, value: 3000, name: 'Flow-through bait well',
     fits: ['smack', 'lugger', 'ketch'], from: { site: 'brinejar' },
-    text: 'A well with a grating and an inlet, so the sea runs through it. Bites come 12% sooner while she moves slowly under way, with no gain at rest. It takes 10% of the fish hold.',
+    text: 'A livewell with a grating and an inlet, so the sea runs through it. As the livewell, and bites come 12% sooner while she moves slowly under way, with no gain at rest. It takes 10% of the fish hold.',
     hist: 'Brine Jar\'s crew widened the grating after weed stopped the old inlet on the run home.' },
-  { rid: 'swivel', key: 'chair', as: 3, eff: 3, value: 9000, name: 'Swivelling fighting chair',
+  { rid: 'swivel', key: 'rods', as: 3, eff: 3, value: 9000, name: 'Swivel rod mounts',
     fits: ['cutter', 'schooner', 'classic', 'smack', 'catamaran', 'ketch'], from: { contest: 'release' },
-    text: 'The contest committee\'s prize for the biggest fish released alive. Big fish tire 45% sooner. The heavy chair makes her gather way 3% slower.',
-    hist: 'Demelza had the stop fitted after the first chair swung the rod against the rail.' },
+    text: 'The contest committee\'s prize for a big fish released alive: four rods and outriggers on bronze swivel mounts. Big fish tire 45% sooner. The heavy mounts make her gather way 3% slower.',
+    hist: 'Demelza had the stops fitted after the first mount swung a rod against the rail.' },
 ];
 export const RARE_BY_ID = Object.fromEntries(RARE.map((r) => [r.rid, r]));
 
 // The wreck sites, placed on the sea bed at the depths the draft gives near the named islands (found with tests/gear/probe-sites.mjs
-// and checked by tests/gear/browser.mjs). The Brine Jar lies on the bar where the Tangle Isles' shallows end (about 4 m): the
-// isles' shelf drops from 4 m to 45 m within 100 m, with no ground at the draft's 11 m to lay a hull on. len: hull length, m.
+// and checked by tests/gear/browser.mjs). The Brine Jar lies on the bar where the Tangle Isles' shallows end (about 3 m): the
+// isles' shelf drops from 3 to 4 m to 45 m within 100 m, with no ground at the draft's 11 m to lay a hull on. len: hull length, m.
 export const WRECK_SITES = [
   { id: 'whitewake', name: 'White Wake', island: 'Whalebone', x: 239, z: 5365, depth: 17.6, ry: 0.9, len: 15, rid: 'sheathing', what: 'a copper-sheathed coastal schooner that struck the outer reef',
     raise: 'the spare sheathing bundle', beside: 'A carpenter\'s rule and a tally slate with the last load marked lie in the silt beside it.' },
@@ -91,24 +88,31 @@ export const WRECK_SITES = [
     raise: 'the vane linkage and its brass weight', beside: 'A capped oil flask and a pair of brass chart clips lie under her stern.' },
   { id: 'whitethread', name: 'White Thread', island: 'Emberpeak', x: -1745, z: 806, depth: 16, ry: -0.6, len: 10, rid: 'longwinch', what: 'a pearl lugger that flooded through an opened seam',
     raise: 'the winch drum, its pawl and handle', beside: 'A brass measure and a coil of line lie in her deck locker.' },
-  { id: 'brinejar', name: 'Brine Jar', island: 'the Tangle Isles', x: 1982, z: 2818, depth: 4.2, ry: 1.4, len: 12, rid: 'baitwell', what: 'a fishing smack caught broadside on a bar',
+  { id: 'brinejar', name: 'Brine Jar', island: 'the Tangle Isles', x: 1982, z: 2818, depth: 3.2, ry: 1.4, len: 12, rid: 'baitwell', what: 'a fishing smack caught broadside on a bar',
     raise: 'the bait-well grating and inlet', beside: 'A net needle and a marked float lie in her bilge.' },
 ];
 
 // ───────────────────────────── Levels ─────────────────────────────
 let LEVELS = null;   // shipyard.js UPGRADES, once rareLevelsInto has run
-/** shipyard.js: add each rare part as one more level of its part (once). */
+const ALT = {};      // part key -> its rare levels, in order: level U.levels.length + 1, + 2, ...
+/** shipyard.js: give each rare part its level number, after its part's own levels (once). UPGRADES itself is not changed. */
 export function rareLevelsInto(UPGRADES) {
   LEVELS = UPGRADES;
   for (const R of RARE) {
-    const U = UPGRADES[R.key]; if (!U || U.levels.some((L) => L.rid === R.rid)) continue;
-    U.levels.push({ name: R.name, price: R.value, rare: true, alt: true, rid: R.rid, as: R.as, eff: R.eff, text: R.text });
-    R.lv = U.levels.length;
+    const U = UPGRADES[R.key], A = ALT[R.key] || (ALT[R.key] = []); if (!U || A.some((L) => L.rid === R.rid)) continue;
+    A.push({ name: R.name, price: R.value, rare: true, alt: true, rid: R.rid, as: R.as, eff: R.eff, text: R.text });
+    R.lv = U.levels.length + A.length;
   }
   return UPGRADES;
 }
+/** The rare level lv of part k ({ name, price, rare, alt, rid, as, eff, text }), or null when lv is not a rare part. */
+export const rareLevel = (k, lv) => { const U = LEVELS && LEVELS[k], A = ALT[k]; return (U && A && A[(lv | 0) - U.levels.length - 1]) || null; };
+/** Any level of part k, for sale or rare (1-based), or null. */
+export const levelOf = (k, lv) => (LEVELS && LEVELS[k] && LEVELS[k].levels[(lv | 0) - 1]) || rareLevel(k, lv);
+/** The highest level part k can be at, its rare parts included. */
+export const maxLv = (k) => (LEVELS && LEVELS[k] ? LEVELS[k].levels.length + (ALT[k] ? ALT[k].length : 0) : 0);
 /** The rare part at level lv of part k, or null. */
-export const altOf = (k, lv) => { const L = LEVELS && LEVELS[k] && LEVELS[k].levels[(lv | 0) - 1]; return L && L.alt ? RARE_BY_ID[L.rid] : null; };
+export const altOf = (k, lv) => { const L = rareLevel(k, lv); return L ? RARE_BY_ID[L.rid] : null; };
 /** The level a part at lv is drawn as / counts as for plain effects. */
 export const drawLv = (k, lv) => { const R = altOf(k, lv); return R ? R.as : lv | 0; };
 export const effLv = (k, lv) => { const R = altOf(k, lv); return R ? R.eff : lv | 0; };
@@ -125,7 +129,6 @@ export const rareFits = (id, k, lv) => { const R = altOf(k, lv); return !R || R.
 export function rareTune(T, up) {
   if (!up) return;
   if (hasRare(up, 'keelshoe')) { T.lee *= RARE_TUNE.keelshoe.lee; T.turn *= RARE_TUNE.keelshoe.turn; }
-  if (hasRare(up, 'trysail')) { T.knock *= RARE_TUNE.trysail.knock; T.acc *= RARE_TUNE.trysail.acc; }
   if (hasRare(up, 'longwinch')) { T.anchorK *= RARE_TUNE.longwinch.anchor; T.sheetRate *= RARE_TUNE.longwinch.sheet; }
   if (hasRare(up, 'swivel')) T.acc *= RARE_TUNE.swivel.acc;
 }
@@ -134,7 +137,6 @@ export function whereText(R) {
   const f = R.from;
   if (f.site) { const S = WRECK_SITES.find((s) => s.id === f.site); return `In the wreck of the ${S.name}, ${Math.round(S.depth)} m down off ${S.island}.`; }
   if (f.burgee === 'whalebone') return 'A gift from the Whalebone boatyard once the island knows you: find it and every hidden place in its waters.';
-  if (f.burgee === 'cays') return 'A gift from the Lantern Cays keeper once the Cays know you: find them and every hidden place in their waters.';
   if (f.contest) return `The Gullhaven contest committee gives it for a fish of ${RARE_TUNE.swivel.relKg} kg or more released alive in the contest water on contest day.`;
   return '';
 }
@@ -173,7 +175,7 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
   const markGot = (rid) => { const G = D(); if (RARE_BY_ID[rid] && !G.got[rid]) G.got[rid] = state.g.day || 1; };
 
   // ── effects that are not in boat.tune ──
-  // the swivelling chair: big fish tire sooner (fishing.js multiplies a new fight's tire time by boat.fightTire)
+  // the swivel rod mounts: big fish tire sooner (fishing.js multiplies a new fight's tire time by boat.fightTire)
   const tire0 = boat.fightTire;
   boat.fightTire = (kg) => (sailed('swivel') && kg >= RARE_TUNE.swivel.minKg ? RARE_TUNE.swivel.tire : tire0 ? tire0(kg) : 1);
   // the flow-through bait well: sooner while she moves slowly under way (parts2.js gives it nothing at rest: eff 0)
@@ -210,7 +212,6 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
     const own = yard.own; if (!own || !own.burgees) return;
     const B = own.burgees();
     if (B.includes('whalebone')) grant('keelshoe', 'The Whalebone boatyard sends word: the boatwright has made you a keel shoe.');
-    if (B.includes('cays')) grant('trysail', 'The Lantern Cays keeper sends her storm trysail with the supply boat, for the help you have been in her waters.');
   }
   // ── the contest: a big fish released in the contest water on contest day ──
   const contestAt = (x, z) => (events && events.inEvent ? events.inEvent(x, z, 'contest') : null);
@@ -223,7 +224,7 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
   if (events && events.on) events.on((type, e) => {
     if (type !== 'contest' || !e || !e.event) return;
     const kg = D().rel[String(e.event.day | 0)] || D().rel[String(state.g.day | 0)] || 0;
-    if (kg >= RARE_TUNE.swivel.relKg) grant('swivel', `The contest committee thanks you for the ${kg} kg fish you let go: a swivelling fighting chair.`);
+    if (kg >= RARE_TUNE.swivel.relKg) grant('swivel', `The contest committee thanks you for the ${kg} kg fish you let go: a set of swivel rod mounts.`);
   });
 
   // ── the wreck sites: a broken hull on the sea bed, and the part to raise ──
@@ -259,11 +260,10 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
     if (ok && state.emit) state.emit('rare-found', { site: S.id, rid: R.rid });
     return ok;
   }
-  if (player) {   // E under water at a site: raise the part (chained like wrecks.js)
-    const otherI = player.onInteract || null, otherN = player.onNear || null;
-    player.onInteract = (t) => { if (nearSite) { raise(nearSite); nearSite = null; return true; } return otherI ? otherI(t) : false; };
-    player.onNear = () => { if (otherN) otherN(); if (nearSite) player.prompt = `E raise ${nearSite.S.raise} from the ${nearSite.S.name}`; };
-  }
+  if (player) hookInteract(player, {   // E under water at a site: raise the part (in front of the other hooks, as discs.js does)
+    interact: () => { if (!nearSite) return false; raise(nearSite); nearSite = null; return true; },
+    near: () => { if (nearSite) player.prompt = `E raise ${nearSite.S.raise} from the ${nearSite.S.name}`; },
+  });
 
   // ── the Fitting tab: every rare part, found or where to look ──
   if (yardPanels) yardPanels.push({ tab: 'fitting', render(ctx) {
@@ -292,6 +292,17 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
   const api = { update, grant, markGot, sites, raise, get record() { return D(); }, checkBurgees, debug: { contestAt } };
   if (typeof window !== 'undefined' && window.__tw) window.__tw.rare = api;
   return api;
+}
+// Chain in front of whatever answers E and sets the prompt (the wrapping of discs.js / critters.js: a hook installed with a getter
+// and a setter, as cabins.js does, keeps working).
+function hookInteract(player, { interact, near }) {
+  for (const [key, mine] of [['onInteract', interact], ['onNear', near]]) {
+    const prev = Object.getOwnPropertyDescriptor(player, key);
+    let other = prev && !prev.get ? prev.value : null;
+    const inner = () => (prev && prev.get ? prev.get() : other);
+    const fn = key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); };
+    Object.defineProperty(player, key, { configurable: true, get: () => fn, set: (f) => { if (prev && prev.set) prev.set(f); else other = f; } });
+  }
 }
 const listText = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 

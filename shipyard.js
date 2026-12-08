@@ -30,8 +30,8 @@ import { FLEET, stepFlaps, catProfile } from './fleet.js';
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
-import { KETCH, KETCH_NOW } from './ketch.js';
-import { rareLevelsInto, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are rare levels of these parts (drawn and counted as a level for sale, plus their own difference)   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
+import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
+import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -145,7 +145,7 @@ export const UPGRADES = {
       { name: 'Great top', price: 12000, text: 'A brass-bound top on braces, with a spyglass on the rail. The lookout sees more than twice as far.' }] },
   ...PARTS2,   // parts2.js: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks (new keys stay at the end)
 };
-rareLevelsInto(UPGRADES);   // rareparts.js: the found and earned versions, after each part's levels (never for sale)
+rareLevelsInto(UPGRADES);   // rareparts.js: the found and earned versions get the level numbers after each part's levels (never for sale; read with levelOf)
 export const UP_KEYS = Object.keys(UPGRADES);
 // Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
 export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
@@ -161,7 +161,7 @@ export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'r
   bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work', ...P2_KIND };
 export const slotCap = (tier, kind) => SLOTS[tier][SLOT_KINDS.indexOf(kind)];
 /** The labour fee for fitting a part on a boat: 25 coins and 4% of the part's price. Taking a part off is free. */
-export const partLabour = (k, lv) => 25 + Math.round(UPGRADES[k].levels[lv - 1].price * 0.04);
+export const partLabour = (k, lv) => 25 + Math.round(levelOf(k, lv).price * 0.04);
 /** Called as (tier, parts) after the shipwright repairs a boat: damage.js clears the leak, the bilge water and the frayed sheet. */
 export const repairHooks = [];
 // Light damage (docs/BOATS.md section 5). Wear is data plus gentle effects through boat.tune: at 100 a worn hull gives 6% less top speed
@@ -251,7 +251,7 @@ export function emptyYard() { return withActive({ tier: 0, owned: [0], fleet: { 
 function cleanBoat(y) {
   const out = emptyBoat();
   if (!y || typeof y !== 'object') return out;
-  for (const k of UP_KEYS) { const v = clamp((y.up && y.up[k]) | 0, 0, UPGRADES[k].levels.length); if (v) out.up[k] = v; }
+  for (const k of UP_KEYS) { const r = (y.up && y.up[k]) | 0, v = r > UPGRADES[k].levels.length && r <= maxLv(k) ? r : clamp(r, 0, UPGRADES[k].levels.length); if (v) out.up[k] = v; }   // (a rare part keeps its level: rareparts.js)
   for (const k of LOOK_KEYS) { const v = clamp((y.look && y.look[k]) | 0, 0, LOOKS[k].opts.length - 1); if (v) out.look[k] = v; }
   out.name = typeof y.name === 'string' ? cleanName(y.name) : '';
   if (y.wear && typeof y.wear === 'object') for (const k of ['hull', 'sail']) out.wear[k] = clamp(Math.round(+y.wear[k]) || 0, 0, 100);
@@ -275,7 +275,7 @@ export function cleanYard(y, slots = false) {
   out.kits = clamp(y.kits | 0, 0, 99);
   if (Array.isArray(y.store)) for (const it of y.store.slice(0, 300)) {
     const k = it && it.k, lv = it && it.lv | 0;
-    if (UPGRADES[k] && lv >= 1 && lv <= UPGRADES[k].levels.length) out.store.push({ k, lv });
+    if (UPGRADES[k] && lv >= 1 && lv <= maxLv(k)) out.store.push({ k, lv });
   }
   if (slots) for (const t of out.owned) {
     const b = out.fleet[t], n = {};
@@ -302,8 +302,8 @@ export function fitProblem(y, tier, k, lv) {
   const b = y.fleet[tier], kind = KIND_OF[k], cur = b ? b.up[k] | 0 : 0, name = TIERS[tier].name.toLowerCase();
   if (!b) return `You do not own the ${name}.`;
   if (!partFits(tier, k)) return `The ${name} is too small for ${UPGRADES[k].name.toLowerCase()}.`;
-  if (!rareFits(TIERS[tier].id, k, lv)) return `The ${UPGRADES[k].levels[lv - 1].name.toLowerCase()} is not made for the ${name}.`;   // (rareparts.js: a rare part fits fewer boats)
-  if (cur === lv || (cur > lv && !altOf(k, cur) && !altOf(k, lv))) return `The ${name} already has ${UPGRADES[k].levels[cur - 1].name.toLowerCase()}, which is as good or better.`;
+  if (!rareFits(TIERS[tier].id, k, lv)) return `The ${levelOf(k, lv).name.toLowerCase()} is not made for the ${name}.`;   // (rareparts.js: a rare part fits fewer boats)
+  if (cur === lv || (cur > lv && !altOf(k, cur) && !altOf(k, lv))) return `The ${name} already has ${levelOf(k, cur).name.toLowerCase()}, which is as good or better.`;
   if (!cur && !slotCap(tier, kind)) return `The ${name} has no ${kind} slots.`;
   if (!cur && slotUse(y, tier)[kind].free <= 0) return `The ${name} has no free ${kind} slot: all ${slotCap(tier, kind)} are in use. Take a ${kind} part off first.`;
   return '';
@@ -877,14 +877,14 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     let si = -1;
     if (from === 'store') { si = Y.store.findIndex((p) => p.k === k && p.lv === (lv | 0)); if (si < 0) return { ok: false, reason: `There is no ${U.name.toLowerCase()} like that in storage.` }; lv = Y.store[si].lv; }
     else { lv = Y.fleet[from].up[k] | 0; if (!lv) return { ok: false, reason: `The ${boatName(from)} has no ${U.name.toLowerCase()} fitted.` }; }
-    const pname = U.levels[lv - 1].name.toLowerCase();
+    const pname = levelOf(k, lv).name.toLowerCase();
     const take = () => { if (from === 'store') Y.store.splice(si, 1); else delete Y.fleet[from].up[k]; };
     if (to === 'store') { take(); Y.store.push({ k, lv }); pendingSell = -1; done(); return { ok: true, text: `Took the ${pname} off the ${boatName(from)}. It is in storage and costs nothing.` }; }
     const why = fitProblem(Y, to, k, lv); if (why) return { ok: false, reason: why };
     const fee = partLabour(k, lv), r = pay(fee, `the labour to fit the ${pname}`); if (!r.ok) return r;
     const old = Y.fleet[to].up[k] | 0;
     take(); if (old) Y.store.push({ k, lv: old }); Y.fleet[to].up[k] = lv; pendingSell = -1; done();
-    return { ok: true, text: `Fitted the ${pname} to the ${boatName(to)} for ${fee} coins of labour.${old ? ` Her old ${U.levels[old - 1].name.toLowerCase()} is in storage.` : ''}` };
+    return { ok: true, text: `Fitted the ${pname} to the ${boatName(to)} for ${fee} coins of labour.${old ? ` Her old ${levelOf(k, old).name.toLowerCase()} is in storage.` : ''}` };
   }
   /** Sell a boat I am not sailing: half her price back, and every part fitted to her goes to storage. The starter sloop stays. */
   function sellBoat(i) {
@@ -927,7 +927,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!Y.owned.includes(t)) return { ok: false, reason: 'You do not own that boat.' };
     const w = wearOf(t), parts = part === 'all' ? ['hull', 'sail'] : [part];
     if (!parts.every((q) => q === 'hull' || q === 'sail')) return { ok: false, reason: 'The shipwright repairs the hull or the sails.' };
-    const todo = parts.filter((q) => w[q] > wearFloor(t, q)); if (!todo.length) return { ok: false, reason: `Nothing to repair on the ${boatName(t)}: ${parts.length > 1 ? 'hull and sails are' : part === 'hull' ? 'the hull is' : 'the sails are'} as good as new.` };
+    const todo = parts.filter((q) => w[q] > wearFloor(t, q)); if (!todo.length) return { ok: false, reason: parts.some((q) => w[q] > 0) ? `The ${boatName(t)} has a fault an ordinary repair cannot mend: see her card for the shipwright's price.` : `Nothing to repair on the ${boatName(t)}: ${parts.length > 1 ? 'hull and sails are' : part === 'hull' ? 'the hull is' : 'the sails are'} as good as new.` };
     const cost = todo.reduce((a, q) => a + fixCost(t, q, w[q]), 0), r = pay(cost, `repairing the ${boatName(t)}`); if (!r.ok) return r;
     for (const q of todo) w[q] = wearFloor(t, q); for (const f of repairHooks) f(t, todo); done();
     return { ok: true, text: `The shipwright repaired the ${boatName(t)} for ${cost} coins.` };
@@ -1080,11 +1080,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv] && !U.levels[lv].rare ? U.levels[lv] : null, can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
       const stored = Y.store.filter((q) => q.k === k).length;
       // the tiers of this part: a chip each (basic, good, best), filled up to the one fitted
-      const LV = U.levels.filter((L) => !L.alt), nT = LV.length, alt = altOf(k, lv), tierWord = (n) => (nT > 1 ? TIER_WORDS[nT === 2 && n === 1 ? 2 : n] : '');
+      const LV = U.levels, nT = LV.length, alt = altOf(k, lv), tierWord = (n) => (nT > 1 ? TIER_WORDS[nT === 2 && n === 1 ? 2 : n] : '');
       const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${alt ? 'a rare find fitted' : lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${LV.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv && !Lv.rare ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.rare ? 'not for sale' : `${Lv.price.toLocaleString('en-US')} coins`}">${tierWord(n)}</span>`).join('')}</div>` : '';
-      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}</small></div>
+      h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(levelOf(k, lv).name)} fitted` : 'Not fitted'}</small></div>
         ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
-        ${chips}<p>${esc(U.does)}${alt ? `<br><span class="twy-stored">${esc(U.levels[lv - 1].name)}, a rare find: ${esc(U.levels[lv - 1].text)}</span>` : ''}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
+        ${chips}<p>${esc(U.does)}${alt ? `<br><span class="twy-stored">${esc(levelOf(k, lv).name)}, a rare find: ${esc(levelOf(k, lv).text)}</span>` : ''}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
     }
     return h + '</div>';
   }
@@ -1102,8 +1102,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     for (const t of Y.owned) { if (t === from) continue; const why = fitProblem(Y, t, k, lv); dests.push([t, `${TIERS[t].name}${Y.fleet[t].name ? ` ${Y.fleet[t].name}` : ''}, ${why ? (!partFits(t, k) ? 'too small for it' : Y.fleet[t].up[k] ? 'has as good' : `no free ${kind} slot`) : `${partLabour(k, lv)} coins`}`, !!why]); }
     const first = dests.findIndex((d) => !d[2]);
     const opts = dests.map((d, n) => `<option value="${d[0]}"${d[2] ? ' disabled' : ''}${n === first ? ' selected' : ''}>${esc(d[1])}</option>`).join('');
-    return `<div class="twy-part"><div class="nm"><b>${esc(U.levels[lv - 1].name)}</b><small>${SLOT_NAMES[kind]} slot, ${esc(U.name.toLowerCase())}${U.levels[lv - 1].alt ? ', a rare find' : ''}</small></div>
-      <select data-sel="${sel}" aria-label="Move ${esc(U.levels[lv - 1].name.toLowerCase())} to" data-key="sel-${sel}">${opts}</select>
+    return `<div class="twy-part"><div class="nm"><b>${esc(levelOf(k, lv).name)}</b><small>${SLOT_NAMES[kind]} slot, ${esc(U.name.toLowerCase())}${altOf(k, lv) ? ', a rare find' : ''}</small></div>
+      <select data-sel="${sel}" aria-label="Move ${esc(levelOf(k, lv).name.toLowerCase())} to" data-key="sel-${sel}">${opts}</select>
       <button data-act="move" data-k="${k}" data-from="${from}" data-lv="${lv}" data-sel="${sel}" data-key="mv-${sel}"${first < 0 ? ' disabled' : ''}>${from === 'store' ? 'Fit' : 'Move'}</button></div>`;
   }
   function renderFitting() {
@@ -1128,7 +1128,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const sheath = Y.up.copper | 0;
     // why a choice does not show right now (it is kept, and shows again when the cause goes)
     const hidden = { hull: (Y.look.finish | 0) ? 'Hidden while the topsides are varnished: choose Painted above to show it.' : '',
-      bottom: sheath ? `Hidden under the ${UPGRADES.copper.levels[sheath - 1].name.toLowerCase()}: the metal shows instead.` : '' };
+      bottom: sheath ? `Hidden under the ${levelOf('copper', sheath).name.toLowerCase()}: the metal shows instead.` : '' };
     const hint = { finish: 'Paint, or the wood itself under varnish.', cloth: 'What the sails are made of. Every sail changes.', sail: 'A dye over the cloth you chose.', rope: 'Sheets, falls and the coils on deck.', boot: 'The band at the waterline.' };
     for (const [title, keys] of LOOK_GROUPS) {
       h += `<h3 class="twy-group">${title}</h3><div class="twy-cards">`;

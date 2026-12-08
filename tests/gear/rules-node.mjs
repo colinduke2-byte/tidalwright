@@ -19,21 +19,21 @@ const R = RP.RARE_BY_ID;
 ok(RP.RARE.every((r) => r.lv > Y.UPGRADES[r.key].levels.filter((q) => !q.rare).length), 'every rare part sits after its part\'s levels for sale');
 ok(RP.RARE.every((r) => r.fits.every((id) => T(id) >= 0 && Y.partFits(T(id), r.key))), 'every rare part fits only boats its part fits', RP.RARE.map((r) => r.fits.filter((id) => !(T(id) >= 0 && Y.partFits(T(id), r.key))).map((id) => r.rid + ':' + id)).flat());
 ok(RP.effLv('keel', R.keelshoe.lv) === 2 && RP.drawLv('keel', R.keelshoe.lv) === 2 && RP.effLv('keel', 3) === 3, 'effLv / drawLv map a rare level and leave the rest');
-ok(RP.effLv('chair', 4) === 4 && !RP.altOf('chair', 4) && !RP.altOf('chart', 4), 'parts2\'s own rare levels (contest chair, weather station) are untouched');
-{ const s = Y.specOf({ tier: T('ketch'), up: { storm: R.trysail.lv, keel: R.keelshoe.lv, bait: R.baitwell.lv }, look: {}, name: '' });
-  ok(s.up.storm === 2 && s.up.keel === 2 && s.up.bait === 2, 'specOf draws a rare part as its `as` level', s.up); }
+ok(RP.RARE.every((r) => !P2.PARTS2[r.key]) && Object.keys(P2.PARTS2).every((k) => Y.UPGRADES[k] === P2.PARTS2[k] && !Y.UPGRADES[k].levels.some((L) => L.alt)), 'no rare part sits on a parts2.js part: its table and its own rare levels are untouched');
+{ const s = Y.specOf({ tier: T('ketch'), up: { rods: R.swivel.lv, keel: R.keelshoe.lv, livewell: R.baitwell.lv }, look: {}, name: '' });
+  ok(s.up.rods === 3 && s.up.keel === 2 && s.up.livewell === 2, 'specOf draws a rare part as its `as` level', s.up); }
 // handling: each rare part is its eff level plus its own difference, nothing else moves
 const sch = T('schooner'), kt = T('ketch'), ct = T('cutter');
 { const a = tune(ct, { keel: 2 }), b = tune(ct, { keel: R.keelshoe.lv });
   ok(near(b.lee, a.lee * 0.92) && near(b.turn, a.turn * 0.94) && near(b.heel, a.heel) && near(b.point, a.point), 'keel shoe: 8% less leeway and 6% slower turn than the deep keel', { a: a.lee, b: b.lee }); }
-{ const a = tune(kt, { storm: 3 }), b = tune(kt, { storm: R.trysail.lv });
-  ok(near(b.knock, a.knock * 0.88) && near(b.gale, a.gale) && near(b.acc, a.acc * 0.95), 'storm trysail: the storm locker, a 12% softer knock, 5% slower to gather way', { a, b: { knock: b.knock, gale: b.gale } }); }
+{ const a = tune(kt, { livewell: 1 }), b = tune(kt, { livewell: R.baitwell.lv });
+  ok(JSON.stringify(a) === JSON.stringify(b), 'the flow-through bait well handles as the livewell'); }
 { const a = tune(sch, { winch: 1 }), b = tune(sch, { winch: R.longwinch.lv });
   ok(near(b.sheetRate, a.sheetRate * 0.9) && near(b.anchorK, a.anchorK * 1.12), 'long-arm winch: sheets 10% slower than two-speed, anchor 12% faster'); }
 { const a = tune(sch, { copper: 1 }), b = tune(sch, { copper: R.sheathing.lv });
   ok(near(b.hull, a.hull) && near(b.acc, a.acc), 'overlapped sheathing sails as the copper sheathing'); }
-{ const a = tune(sch, { chair: 3 }), b = tune(sch, { chair: R.swivel.lv });
-  ok(near(b.acc, a.acc * 0.97), 'swivelling chair: 3% slower to gather way'); }
+{ const a = tune(sch, { rods: 3 }), b = tune(sch, { rods: R.swivel.lv });
+  ok(near(b.acc, a.acc * 0.97), 'swivel rod mounts: 3% slower to gather way'); }
 { const a = tune(0, {}), b = tune(0, {}); ok(JSON.stringify(a) === JSON.stringify(b) && a.hull === 1 && a.lee === 1, 'the bare sloop keeps her own numbers'); }
 // fitting rules
 { const y = Y.cleanYard({ tier: 0, owned: [0, ct, sch], fleet: { 0: { up: {} }, [ct]: { up: { keel: 3 } }, [sch]: { up: {} } } });
@@ -45,10 +45,8 @@ const sch = T('schooner'), kt = T('ketch'), ct = T('cutter');
   ok(/already has/.test(Y.fitProblem(y, ct, 'keel', 2)), 'a worse part for sale is still refused'); }
 { const y = Y.cleanYard({ tier: 0, owned: [0, sch], fleet: { 0: { up: {} }, [sch]: { up: { keel: R.keelshoe.lv } } } }, true);
   ok(!y.fleet[sch].up.keel && y.store.some((p) => p.k === 'keel' && p.lv === R.keelshoe.lv), 'a saved rare part on a boat it does not fit goes to storage'); }
-// parts2 still grants its own rare level, and its tables cover what effLv hands it
-ok(P2.PARTS2.chair.levels.findIndex((L) => L.rare && !L.alt) + 1 === 4, 'parts2\'s contest chair is still level 4');
-ok(P2.P2.bait.wait[RP.effLv('bait', R.baitwell.lv)] === 1, 'the bait well gives no gain at rest (eff 0)');
-ok(P2.P2.storm.gale[RP.effLv('storm', R.trysail.lv)] === 4.5, 'the trysail counts as the storm locker for the gale');
+// the plain effects read the eff level: the bait well keeps small fish alive as the livewell, the mounts carry four rods
+ok(RP.effLv('livewell', R.baitwell.lv) === 1 && RP.effLv('rods', R.swivel.lv) === 3, 'the bait well counts as the livewell, the mounts as four rods');
 // wreck sites
 ok(RP.WRECK_SITES.length === 4 && RP.WRECK_SITES.every((s) => R[s.rid] && R[s.rid].from.site === s.id), 'four wreck sites, each with its rare part');
 ok(RP.RARE.every((r) => RP.whereText(r).length > 20), 'every rare part says where it comes from');

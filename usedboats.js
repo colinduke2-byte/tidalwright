@@ -39,7 +39,7 @@ export const USED = [
     fault: { text: 'The winch pawl is rounded.', fix: 'replace the pawl', done: 'The pawl is replaced.', part: 'sail', share: 0.08, wear: 25 },
     quirk: 'A rope grip Hester laid herself on the winch handle.',
     says: 'She came into Gullhaven with a plain handle and left with that grip before the tide turned.' },
-  { id: 'eveningrill', boat: 'ketch', name: 'Evening Rill', owner: 'rosa', ownerName: 'Rosa', share: 0.88, rare: 'trysail',
+  { id: 'eveningrill', boat: 'ketch', name: 'Evening Rill', owner: 'rosa', ownerName: 'Rosa', share: 0.88,
     fault: { text: 'The companionway seal is tired and the cask cradle loose.', fix: 'reseal the hatch and fix the cradle', done: 'The hatch is resealed and the cradle is fast.', part: 'hull', share: 0.06, wear: 20 },
     quirk: 'A thumb groove worn into one corner of the hatch.',
     says: 'Rosa brought her in for the loose cask before it had done any harm to the boards.' },

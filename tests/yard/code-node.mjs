@@ -1,5 +1,5 @@
 // Every boat's record survives the string a host sends to a guest (encodeYard / decodeYard), tier 10 and up included,
-// and so does every part at every level, the rare parts (rareparts.js: one more level of a part, one CODE character) among them.
+// and so does every part at every level, the rare parts (rareparts.js: the levels after a part's own, one CODE character) among them.
 // Run: node --import ./tests/zone/on-index.mjs tests/yard/code-node.mjs
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -12,7 +12,7 @@ console.log(bad ? `${bad} FAILED` : `every tier 0-${Y.TIERS.length - 1} round-tr
 // every level of every part, on a boat it fits (a level of 36 or more would not fit one CODE character)
 let n = 0;
 for (const k of Y.UP_KEYS) {
-  const L = Y.UPGRADES[k].levels.length;
+  const L = RP.maxLv(k);
   if (L > 35) fail(k, 'has', L, 'levels: more than one CODE character');
   for (let lv = 1; lv <= L; lv++) {
     const t = Y.TIERS.findIndex((T, i) => Y.partFits(i, k) && RP.rareFits(T.id, k, lv)); if (t < 0) { fail(k, lv, 'fits no boat'); continue; }
@@ -31,9 +31,9 @@ for (let t = 0; t < Y.TIERS.length; t++) {
 }
 // the rare levels are where rareparts.js says, each after the levels for sale, never for sale, one per rare part
 for (const R of RP.RARE) {
-  const Lv = Y.UPGRADES[R.key].levels[R.lv - 1];
+  const Lv = RP.levelOf(R.key, R.lv);
   if (!Lv || Lv.rid !== R.rid || !Lv.rare || !Lv.alt) fail('rare level', R.rid, R.lv);
-  if (Y.UPGRADES[R.key].levels.slice(R.lv).some((q) => !q.rare)) fail('a level for sale after', R.rid);
+  if (R.lv <= Y.UPGRADES[R.key].levels.length || Y.UPGRADES[R.key].levels.some((q) => q.alt)) fail('a rare part inside the levels for sale', R.rid);
 }
 console.log(bad ? `${bad} FAILED` : `${n} part levels and ${RP.RARE.length} rare parts round-trip; every boat with all she can carry decodes`);
 if (bad) process.exit(1);
