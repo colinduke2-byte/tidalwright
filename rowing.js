@@ -64,6 +64,8 @@ export const ROW_TIERS = [
   { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 6.4],              period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.3,  acc: 0.52, turn: 0.62 },
   // the pearl lugger: the cutter's two pairs of oars, the forward pair between her house and her mainmast (tests/row/clear.mjs)
   { name: 'oars',   pairs: 2, Lo: 4.6, inb: 0.86, blade: 1.25, z: [-1.43, 3.68],            period: 2.8, reach: 0.55, eff: 5,   thrust: 1.5,  c1: 0.22, c2: 0.16, inertia: 1.2, yaw: 0.3,  yawDamp: 0.45, hull: 0.93, acc: 0.74, turn: 0.86 },
+  // the catamaran carries no oars (pairs 0: toggle says why): her hulls are six metres apart, far out of a rower's reach
+  { name: 'oars',   pairs: 0, Lo: 4.6, inb: 0.86, blade: 1.25, z: [],                       period: 2.9, reach: 0.55, eff: 5,   thrust: 0,    c1: 0.22, c2: 0.16, inertia: 1.2, yaw: 0,    yawDamp: 0.45, hull: 1.75, acc: 0.95, turn: 0.5 },
 ];
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {
@@ -156,6 +158,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     if (net && net.mode === 'guest') { const r = { ok: false, text: 'The skipper ships the oars on this boat.' }; say(r.text, t); return r; }
     let r;
     if (S.out) { S.out = false; hook.out = false; r = { ok: true, text: `${cap1(ROW_TIERS[rowTier(boat)].name)} in. Sails up.` }; }
+    else if (!ROW_TIERS[rowTier(boat)].pairs) r = { ok: false, text: 'She carries no oars: her hulls are too far apart to row.' };
     else if (boat.anchored) r = { ok: false, text: 'The anchor is down. Raise it first (X).' };
     else if (Math.abs(boat.speed) > ROW.maxShip) r = { ok: false, text: 'Too fast to ship the oars. Ease the sail and slow down first.' };
     else { S.out = true; hook.out = true; S.ph = 0; r = { ok: true, text: `${cap1(ROW_TIERS[rowTier(boat)].name)} out. W and S to row, A and D to turn.` }; }

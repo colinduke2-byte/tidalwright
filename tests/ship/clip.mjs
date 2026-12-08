@@ -60,6 +60,7 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     ['cockpit', 'livewell'], ['cockpit', 'icebox'], ['cockpit', 'bucket'], ['cockpit', 'rodholders'], ['hull', 'pplat'], ['hull', 'pole'], ['hull', 'hatch'],
     ['rails', 'grill'], ['staff', 'grill'],   // the grill's clamp is bolted to the stern rail (galley.js), beside the ensign staff
     ['lugger*', 'hull'], ['lugger*', 'cap'], ['lugger*', 'bulwark'], ['lugger*', 'house*'], ['flap', 'hull'], ['flap', 'luggerknees'],   // the pearl lugger's diving gear stands on her deck, house and rail; her platforms hinge on her topsides
+    ['cat*', 'hull'], ['cat*', 'rodholders'], ['cat*', 'cleats'], ['cat*', 'cap'], ['cat*', 'bulwark'], ['cat*', 'cat*'], ['cat*', 'rails'], ['cat*', 'stays'], ['cat*', 'backstay'], ['cat*', 'platform'], ['cat*', 'windlass'], ['cat*', 'roller'], ['cat*', 'chain'], ['cat*', 'lights'], ['cat*', 'plate'],   // the catamaran: her beams, catwalk, net and rudders join her hulls; the taffrail, the stays and the ground tackle stand on them
     ['smack*', 'hull'], ['smack*', 'cap'], ['smack*', 'bulwark'], ['smack*', 'house*'], ['smack*', 'battens'], ['smack*', 'partners'],   // the fishing smack's deck gear stands on her deck and houses and rail
     ['house*', 'fiferail'], ['sprit', 'lights'], ['rails', 'shrouds*'], ['winch', 'blocks'], ['bulwark', 'sprit'], ['bulwark', 'figurehead'], ['bulwark', 'chain'], ['bulwark', 'crane'], ['bobstay', 'whiskers'], ['stays', 'backstay'], ['bulwark', 'shrouds*'],
   ];

@@ -23,10 +23,10 @@
 // sold, wait in Y.store. Moving a part to another boat costs a little labour (partLabour). A save from before this (one shared
 // set of parts and looks) loads onto the boat being sailed; parts beyond its slots go to storage, never lost.
 import * as THREE from 'three';
-import { RIG, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
+import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_C, SHIP_NAME, SHIP_PORT, REEF_LUFF, WOODS, CLOTHS, SHEATHING } from './ship.js';
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
-import { FLEET, stepFlaps } from './fleet.js';
+import { FLEET, stepFlaps, catProfile } from './fleet.js';
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -74,6 +74,13 @@ export const TIERS = [
     text: 'A 10 metre dive boat: a low, wide deck close to the water, a platform that folds down to the water on each side, a hand pump and a copper helmet on the cabin top, and an anchor catted at the bow that goes down and comes home in half the time. She floats in half a metre of water and stands up stiffly under two lug sails. She slips sideways more than a keelboat and will not point high.',
     tune: { hull: 0.93, acc: 0.74, turn: 0.86, turnLag: 0.84, flow: 2.8, heel: 0.6, lee: 1.2, knock: 0.7, gale: 0.5, point: -0.1, ground: 0.5, anchorK: 2 }, K: 0.9, polar: { close: 0.78, free: 1.04, run: 0.9 },
     stats: { speed: 8.7, turn: 5.9, accel: 6.0, heel: 12 } },
+  // The catamaran: two fine hulls far apart. She hardly heels, is the fastest boat on a reach, floats in half a metre, and pays for it:
+  // she turns slowly (two long hulls, small rudders), slips to leeward, will not point, and a head sea checks her hard (punch:
+  // ocean.js's head-sea check times this). twin: her hulls in the water (ocean.js). No oars (rowing.js). Measured by polars.mjs --tier=8.
+  { id: 'catamaran', name: 'Catamaran', price: 14000, crew: 4, holdK: 2.2, lengthM: 12,
+    text: 'Two slim hulls under one huge flat deck, with a trampoline between the bows. She is the fastest boat on a reach, hardly heels and floats in half a metre of water. She turns slowly, will not point high and is checked hard by a head sea. She is too wide to row.',
+    tune: { hull: 1.75, acc: 0.62, turn: 0.5, turnLag: 0.5, flow: 3.4, heel: 0.14, lee: 1.25, knock: 0.3, gale: 1, point: -0.14, ground: 0.5, punch: 2.6, twin: FLEET.cat.off }, K: 1.15, polar: { close: 0.72, free: 1.5, run: -0.55 },
+    stats: { speed: 13.2, turn: 10.1, accel: 6.2, heel: 3 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 // Most parts come in three: basic, good and best, each a different thing to see on the boat (ship.js buildPartTiers) and each priced
@@ -128,7 +135,7 @@ export const UP_KEYS = Object.keys(UPGRADES);
 // Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
 export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabin', work: 'Work' };
-export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4], [2, 2, 3, 2, 3]];
+export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4], [2, 2, 3, 2, 3], [3, 2, 5, 3, 2]];
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => !RIG[tier].parts || RIG[tier].parts.includes(k);
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
@@ -154,9 +161,9 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
+  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
   if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });
@@ -295,7 +302,7 @@ export function specOf(y, cloth = 0) {
 }
 
 // ───────────────────────────── Handling ─────────────────────────────
-const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, wakeW: 1, wakeL: 1, anchorK: 1,
+const TUNE0 = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, wakeW: 1, wakeL: 1, anchorK: 1, twin: 0, punch: 1, twinProfile: null,
   b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, spar: 0 };
 const PROBES0 = [3.5, 0, -3.1];
 /** Set boat.tune for a tier and its upgrades. The sloop with no upgrades gets exactly ocean.js's own numbers back. */
@@ -317,6 +324,7 @@ export function applyTune(boat, tier, up = {}) {
     // over a shoaling bottom it overhangs the water (tests/ship/ground-node.mjs)
     T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
     if (G.smack) T.spar = G.bow + 1.0;
+    if (G.cat) T.twinProfile = G.twinProfile || (G.twinProfile = catProfile(G, HULL_MASK_N));
   } else T.probes = PROBES0;
   const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
   const cu = up.copper | 0;
