@@ -27,6 +27,7 @@ export const LOOK = {
   stars: { value: 0 },                                  // stars reflected in the water, 0..1
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
   wetK: { value: 0 },                                   // rain or storm water 0..1 (ocean.setWeather): the bow spray loses its teal tint in it at night
+  windK: { value: 1 },                                  // wind strength as the water's uWind (1 = the fair 7 m/s breeze): a rough sea breaks the wake up
   bioCol: { value: new THREE.Color('#5cffd8') },
   bioPts: { value: [new THREE.Vector4(), new THREE.Vector4()] },   // (x, z, radius, strength): the boat and a swimmer
   keyK: { value: 1 },                                   // key light strength 0..1 (sky.js: 0 while sun and moon swap): glitter path, lit crests
@@ -571,6 +572,10 @@ const WATER_FRAG = /* glsl */`
     // (the bright band's threshold wanders with a slow noise, so its peaks do not line up in the wave set's lattice)
     float b2t = 0.085 + (n1 - 0.5) * 0.07 + (0.5 - d1.g) * 0.05;
     float b1 = smoothstep(0.030 - tw_, 0.042 + tw_, tilt), b2 = smoothstep(b2t - tw_, b2t + 0.015 + tw_, tilt), bd = smoothstep(0.035 - tw_, 0.050 + tw_, -tilt);
+    // Under the moon in a stiff breeze the lit faces of the chop lie in a regular lattice of pale stripes across the whole sea:
+    // fainter there, and broken into patches by a slow noise.
+    float bandN = uNight * smoothstep(0.8, 1.5, uWind);
+    if (bandN > 0.0) { float bg = smoothstep(0.35, 0.7, twNoise(p * 0.035 + vec2(5.1, -uT * 0.03))); b1 *= 1.0 - bandN * (0.85 - 0.5 * bg); b2 *= 1.0 - bandN * (0.9 - 0.5 * bg); }
     // with a low sun the lit faces take the warm light, not the shallow-water teal
     float lowLight = (1.0 - smoothstep(0.25, 0.65, uSun.y)) * uKeyK;
     vec3 cShB = mix(cShallow, cMid * 1.12, deepK * 0.7);   // in deep water the pale bands are not the shallows' teal
@@ -609,7 +614,8 @@ const WATER_FRAG = /* glsl */`
     vec2 sunH = normalize(uSun.xz);
     float back = max(dot(-V.xz, sunH), 0.0) * (1.2 - uSun.y);
     float sss = back * smoothstep(0.0, 0.09, -tilt) * smoothstep(0.0, 0.22, pinch + h * 0.15) * clear * lit;
-    col = mix(col, mix(cShallow, uGlint, 0.30) * 1.15, smoothstep(0.10, 0.16, sss) * 0.26 + smoothstep(0.32, 0.40, sss) * 0.30);
+    // (in deep water the light through a crest is blue-green, not the shallows' teal: a lone cyan patch over 40 m of water)
+    col = mix(col, mix(mix(cShallow, cMid * 1.2, deepK * 0.6), uGlint, 0.30) * 1.15, smoothstep(0.10, 0.16, sss) * 0.26 + smoothstep(0.32, 0.40, sss) * 0.30);
 
     // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
     float cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
@@ -651,22 +657,27 @@ const WATER_FRAG = /* glsl */`
     float fnF = twNoise(p * 4.1 + uT * 0.2 + 5.7) * 0.5 + twNoise(p * 1.7 - uT * 0.1) * 0.5;
     float fn = mix(fnN, fnF, capFar * 0.8);
     float life = twNoise(p * 0.075 - uWindDir * (uT * 0.9) + 3.1) * 0.6 + twNoise(p * 0.2 + vec2(uT * 0.13, -uT * 0.09)) * 0.4;
-    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.23);                      // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
-    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK);
+    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.2);                       // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
+    // Whitecaps break in scattered groups, not all along every crest of the wave set: whole crest lines read as regular rows
+    // across the sea to the horizon. A slow noise about 40 m across, drifting down the wind, lifts some stretches of crest and
+    // drops others, so in a blow the foam sits on some crests with open water between.
+    float capG = twNoise(p * 0.026 - uWindDir * (uT * 0.05) + 7.3) * 0.6 + twNoise(p * 0.071 + vec2(uT * 0.02, -uT * 0.03) + 2.1) * 0.4;
+    float capB = twNoise(p * 0.42 + uWindDir * (uT * 0.3) + 11.3);                    // breaks a cap into a few smaller ones, 2 to 3 m across
+    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.1 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK) + ((capG - 0.5) * 0.8 + (capB - 0.5) * 0.22) * smoothstep(0.1, 0.5, capK);
     // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
     float streakN = twNoise(vec2(wq.x * 3.4, wq.y * 0.9 - uT * 0.35)) * 0.6 + twNoise(vec2(wq.x * 7.3 + 4.0, wq.y * 2.1 - uT * 0.5)) * 0.4;
     float bubN = twNoise(p * 9.0 + vec2(uT * 0.4, -uT * 0.3)) * 0.55 + twNoise(p * 17.0 - uT * 0.5) * 0.45;
     float crestL = crest + (streakN - 0.5) * 0.16 * fineK;                              // ragged edge: the solid foam breaks into streaks
-    float foam = smoothstep(0.325, 0.385, crestL);                                       // soft ramp, not a hard step
-    float fr = smoothstep(0.17, 0.30, crest) * (1.0 - smoothstep(0.30, 0.37, crest));    // the fringe band
-    float lace = fr * smoothstep(0.50, 0.62, streakN) * 0.8;
+    float foam = smoothstep(0.335 + 0.02 * capK, 0.395 + 0.02 * capK, crestL);            // soft ramp, not a hard step (higher in a blow: on the crest tops)
+    float fr = smoothstep(0.22, 0.31, crest) * (1.0 - smoothstep(0.31, 0.37, crest));    // the fringe band (narrow: a wide one smeared the caps into sheets)
+    float lace = fr * smoothstep(0.54, 0.64, streakN) * 0.6;
     lace = max(lace, fr * smoothstep(0.60, 0.68, bubN) * 0.95 * fineK);
     lace = max(lace, smoothstep(0.30, 0.325, crestL) * (1.0 - foam) * 0.55);             // thin soft skirt, kept faint so it never reads as a rim
     // a little tone inside the foam so thick patches are not one flat white
     foam *= 0.86 + 0.14 * smoothstep(0.35, 0.65, bubN * 0.5 + streakN * 0.5);
     // Wind streaks: in a strong wind the foam is blown into long thin lines down the wind, more of them as it rises to a gale.
-    float sk = smoothstep(1.3, 2.1, uWind);
+    float sk = smoothstep(1.05, 2.1, uWind);   // (from about 15 kn: thin streaks between the caps)
     if (sk > 0.0) {
       vec2 q = wq;
       float qx = (q.x + 0.5 * sin(q.y * 0.07 + n1 * 6.0) + (d1.r - 0.5) * 0.6) * 0.26;  // lanes 4 m wide; the lines wander
@@ -674,7 +685,7 @@ const WATER_FRAG = /* glsl */`
       float run = texture2D(uNoiseTex, vec2(lh * 13.7, q.y * 0.0022 - uT * 0.006 + lh)).g;   // some lanes carry foam, in stretches about 14 m long
       float lw = max(0.022, fwidth(qx));
       float line = (1.0 - smoothstep(lw, lw * 2.0, abs(fract(qx) - 0.2 - 0.6 * lh))) * min(1.0, 0.045 / lw);
-      lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.2 + 0.3 * sk));
+      lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.15 + 0.3 * sk));
     }
     // At night the whitecaps are scattered patches, not whole crest lines (which read as regular stripes across the sea).
     float capPatch = smoothstep(0.45, 0.75, twNoise(p * 0.21 + vec2(uT * 0.05, -uT * 0.04)) * 0.6 + twNoise(p * 0.63 - uT * 0.07) * 0.4);
@@ -682,7 +693,14 @@ const WATER_FRAG = /* glsl */`
     // of foam that run right across the sea in the screen's direction.
     float dayBreak = smoothstep(0.7, 1.5, uWind) * 0.5 * (1.0 - uNight);
     float nightBreak = mix(1.0, 0.15 + 0.85 * capPatch, max(uNight * smoothstep(0.35, 1.0, uWind), dayBreak));
-    foam *= nightBreak; lace *= nightBreak;
+    // (by day, dimming a cap by the patch noise left wide translucent grey sheets: instead the noise eats into it, so what is
+    //  left is crisp white in blobs a metre or two across, fewer where the cap is thin; far off it simply fades)
+    float blobN = twNoise(p * 1.3 - uWindDir * (uT * 0.5) + 2.7) * 0.6 + twNoise(p * 3.1 + uT * 0.3) * 0.4;
+    float fb = foam * nightBreak;
+    foam = mix(fb, smoothstep(0.56, 0.68, fb + (blobN - 0.5) * 0.9), fineK * (1.0 - uNight) * smoothstep(0.6, 1.2, uWind));
+    lace *= nightBreak;
+    float capFade = 1.0 - 0.45 * smoothstep(150.0, 700.0, camDist);   // far off the caps thin out, so their rows do not run on to the horizon
+    foam *= capFade; lace *= capFade;
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
@@ -725,6 +743,7 @@ const WATER_FRAG = /* glsl */`
     vec3 Rq = reflect(-V, normalize(vec3(N.x * calm, N.y, N.z * calm)));
     vec4 cloudRef = twCloudRefl(normalize(vec3(Rq.x, max(Rq.y, 0.02), Rq.z)));
     cloudRef.a *= 0.85 * mix(1.0, 0.45, smoothstep(0.18, 0.6, V.y));
+    cloudRef.a *= 1.0 - 0.6 * smoothstep(1.0, 1.6, uWind);   // a whitecapped chop mirrors no cloud shapes (they read as pale smeared sheets)
     skyRef = mix(skyRef, cloudRef.rgb, cloudRef.a);
     float graze = pow(1.0 - ndv, 4.0);
     float skyAmt = clamp(uSkyK * (0.45 + 1.5 * fres) + fres * (1.0 - ndv) * (1.0 - ndv) * 0.6 + glassy * (0.10 + 0.5 * fres) + graze * 0.8, 0.0, 0.92);
@@ -831,7 +850,7 @@ const WATER_FRAG = /* glsl */`
       float spk = smoothstep(0.30, 0.42, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));
       // (the whitecaps glow only in scattered patches and faintly: whole crest lines lit at once read as regular stripes)
       float spkS = smoothstep(0.22, 0.5, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));   // softer-edged patches for the glow round a swimmer or hull
-      float bio = shore * 0.06 * (0.4 + spk) + breaking * capPatch * (0.06 + 0.7 * spk) * 0.35;
+      float bio = shore * 0.06 * (0.4 + spk) + breaking * capPatch * (0.02 + 0.85 * spk * spk) * 0.3;   // (a faint base and a few bright sparks)
       bio += (hullFoam * uBioPts[0].w + hullFoamX) * (0.25 + 1.2 * spk);   // the boat (and any other boat): light where she breaks the water, nowhere else
       for (int i = 0; i < 2; i++) {
         vec4 B = uBioPts[i];
@@ -1312,6 +1331,7 @@ export function createOcean(scene, world = null) {
       if (o.gust === null || Number.isFinite(o.gust)) WX.gust = o.gust === null ? null : clamp(o.gust, 0, 2);   // seaway: cat's-paws (null: from the wind)
       LOOK.wetK.value = Math.max(uniforms.uRain.value, uniforms.uMurk.value);
       uniforms.uWind.value = WX.windSpeed / WIND_SPEED;   // look only: whitecaps, wind streaks, glassy patches
+      LOOK.windK.value = uniforms.uWind.value;
       const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
       if (wave === WX.wave && chop === WX.chop) return;
       WX.wave = wave; WX.chop = chop; uniforms.uChop.value = chop;
@@ -1357,7 +1377,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, ...HULL, ...HULLX },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;
@@ -1365,7 +1385,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
     fragmentShader: /* glsl */`
       ${NOISE_GLSL}
       ${HULL_GLSL}
-      uniform vec3 uFoam, uBioCol; uniform float uDive, uT, uBio; varying vec4 vData; varying vec2 vW; varying vec3 vP;
+      uniform vec3 uFoam, uBioCol; uniform float uDive, uT, uBio, uWindK; varying vec4 vData; varying vec2 vW; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;                                                         // nor inside another boat
@@ -1376,7 +1396,9 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float edge = smoothstep(0.3, 0.75, ue) * (1.0 - smoothstep(0.8, 1.0, ue));        // the two arms of the V
         float cu = 1.0 - u * u * (0.6 + 0.4 * u);   // fuller toward the edges than a plain parabola
         float churn = smoothstep(5.2, 7.6, d) * cu * (1.0 - age) * sqrt(1.0 - age) * (0.45 + 0.8 * n);   // bubbly water astern, in patches, thinning to its edges
-        float stern = 1.0 + 0.8 * exp(-max(d - 6.4, 0.0) / 5.0);                            // churned hardest right behind the stern
+        churn *= 1.0 - smoothstep(0.4, 0.85, ue);                                           // narrower than her track, with a ragged edge (not a painted slab)
+        float stern = 1.0 + 0.5 * exp(-max(d - 6.4, 0.0) / 5.0);                            // churned hardest right behind the stern
+        float rw = smoothstep(1.0, 1.6, uWindK);                                             // a rough sea tears the wake up sooner
         float m = max(edge * (1.0 - age * 0.7), churn * 0.85) * vData.z * (1.0 - smoothstep(0.75, 1.0, age)) * stern;
         // Soft-edged foam that breaks into lace and loose bubbles at its rim and, as it ages, into fewer, smaller flecks.
         float bn = twNoise(vW * 6.5 + vec2(uT * 0.35, -uT * 0.25)) * 0.55 + twNoise(vW * 14.0 - uT * 0.4) * 0.45;
@@ -1385,13 +1407,13 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (1.0 - solid) * (smoothstep(0.52, 0.66, bn) * 0.9 + smoothstep(0.58, 0.7, sn) * 0.4);
         // lumpy, not a solid sheet: holes and thin places in the foam, more of them as it ages and further out
         float lump = twNoise(vW * 1.7 + vec2(uT * 0.1, 3.0)) * 0.6 + twNoise(vW * 3.9 - uT * 0.15) * 0.4;
-        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * smoothstep(0.30 + 0.25 * age, 0.58 + 0.2 * age, lump);
+        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * smoothstep(0.30 + 0.25 * age + 0.14 * rw, 0.58 + 0.2 * age + 0.06 * rw, lump);
         // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
         float n2 = twNoise(vW * 0.85 + 7.0) * 0.6 + twNoise(vW * 2.9 - uT * 0.12) * 0.4;
         float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
         float trail = smoothstep(n2 * 0.8 + 0.04, n2 * 0.8 + 0.2, tr) * (0.28 + 0.4 * smoothstep(0.45, 0.72, bn));
         float foamA = max(max(solid, lace * (1.0 - 0.3 * uBio)), trail);   // (at night the thin lace is barely seen)
-        float a = foamA * mix(0.92, 0.4, uDive);
+        float a = foamA * mix(0.92 - 0.2 * rw, 0.4, uDive);
         vec3 col = uFoam;
         if (uBio > 0.0) {
           // At night the churned water glows where the foam is (the arms, the churn and the trail, not the whole V), with
