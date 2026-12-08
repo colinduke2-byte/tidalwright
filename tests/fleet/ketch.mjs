@@ -108,8 +108,7 @@ const finite = (m) => { const a = m.geometry.attributes.position.array; for (let
 let meshes = 0, bad = 0; model.root.traverse((o) => { if (o.isMesh) { meshes++; if (!finite(o)) bad++; } });
 check(['ketchdorades', 'ketchtender', 'ketchcasks', 'ketchstemband'].every((n) => names.has(n)), 'her own gear is built: dorades, the tender, water casks, the stem band');
 check(meshes > 10 && !bad, `built with every part (${meshes} meshes, none with a bad number)`);
-// (the second set of parts, parts2.js, fits each boat by name once her places are measured: the fleet-wave-2 fitting pass adds her)
-check(UP_KEYS.filter((k) => !Y.KIND_OF[k] || !['chair', 'hauler', 'storm', 'chart', 'bait', 'casks'].includes(k)).every((k) => partFits(K, k)), 'every part of the first set fits her');
+check(UP_KEYS.every((k) => partFits(K, k)), 'every part fits her');
 check(G.boxes.some((b) => b.z0 <= KETCH.tender.z0 && b.z1 >= KETCH.tender.z0 + KETCH.tender.len), 'the crew walk round her tender');
 
 // ── below ──

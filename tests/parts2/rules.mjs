@@ -2,7 +2,9 @@
 //   node --import ./tests/zone/on-index.mjs tests/parts2/rules.mjs
 // - the six parts: three levels for sale, each about three times the one before; the two rare levels are dearer and never for sale
 // - registered in shipyard.js (UPGRADES, KIND_OF, UP_KEYS after the fifteen older parts, so old co-op strings still read)
-// - they fit the nine boats of the first fleet as their lists say (never the dinghy or the skiff), only where she has a slot
+// - they fit the boats their lists say (never the dinghy or the skiff), only where she has a slot; the three boats of the second
+//   wave take the parts that make sense on them (the racing yacht refuses the pot hauler, the bait tank and the casks; the junk
+//   the storm sails)
 // - storm sails move ocean.js's gale start and soften the knock on a real boat (applyTune); nothing else in her tune moves
 // - the co-op string with every part at its top level still fits in 64 characters and reads back the same
 // - the glass's words (forecastText), and createParts2's effects on fakes: chair, hauler, bait tank, casks, the glass,
@@ -10,7 +12,8 @@
 // Prints ok / FAIL rows; exits 1 on any FAIL.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
-const { P2, PARTS2, P2_KEYS, P2_KIND, p2Fits, p2SaleMax, p2Tune, forecastText, createParts2 } = await import('../../parts2.js');
+const { P2, PARTS2, P2_KEYS, P2_KIND, p2Fits, p2SaleMax, p2Tune, forecastText, createParts2, PLACE, idOfRig } = await import('../../parts2.js');
+const { RIG } = await import('../../ship.js');
 const Y = await import('../../shipyard.js');
 const THREE = await import('three');
 const { createOcean, createBoat } = await import('../../ocean.js');
@@ -18,6 +21,9 @@ const { createOcean, createBoat } = await import('../../ocean.js');
 let fails = 0;
 const check = (ok, text, v) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${v !== undefined ? ' : ' + JSON.stringify(v) : ''}`); if (!ok) fails++; };
 const FIRST = ['sloop', 'cutter', 'schooner', 'classic', 'dinghy', 'skiff', 'smack', 'lugger', 'catamaran'];
+const SECOND = ['ketch', 'yacht', 'junk'], ALL = [...FIRST, ...SECOND];
+// what the second wave takes (parts2.js PLACE has where; tests/ship/clip-node.mjs checks each is clear of her)
+const WAVE2 = { ketch: ['chair', 'hauler', 'storm', 'chart', 'bait', 'casks'], yacht: ['chair', 'storm', 'chart'], junk: ['chair', 'hauler', 'chart', 'bait', 'casks'] };
 const OLD = ['keel', 'rudder', 'copper', 'winch', 'vane', 'sonar', 'rods', 'livewell', 'icebox', 'platform', 'crane', 'lights', 'bunk', 'signal', 'nest'];
 
 // ── the table ──
@@ -43,12 +49,15 @@ check(Y.TIER_WORDS[3] === 'Rare', 'the shipyard names a fourth level rare');
 
 // ── which boats ──
 for (const k of P2_KEYS) {
-  const on = FIRST.filter((id) => Y.partFits(Y.tierOf(id), k));
+  const on = ALL.filter((id) => Y.partFits(Y.tierOf(id), k));
   check(on.length >= 2 && on.every((id) => p2Fits(id, k)) && !on.includes('dinghy') && !on.includes('skiff'), `${k} fits ${on.join(', ')}`);
-  check(PARTS2[k].boats.every((id) => FIRST.includes(id)), `${k}: only boats of the first fleet are in its list`);
+  check(PARTS2[k].boats.every((id) => ALL.includes(id) && Y.tierOf(id) >= 0), `${k}: only boats the game has are in its list`);
   for (const id of on) { const t = Y.tierOf(id); if (Y.slotCap(t, P2_KIND[k]) < 1) check(false, `${k} fits the ${id} but she has no ${P2_KIND[k]} slot`); }
-  for (const id of ['yacht', 'junk', 'ketch']) { const t = Y.tierOf(id); if (t >= 0) check(!Y.partFits(t, k), `${k} is not fitted to the ${id} yet`); }
+  check(PARTS2[k].boats.every((id) => PLACE[id] && PLACE[id][k]), `${k}: every boat in its list has a place for it`, PARTS2[k].boats.filter((id) => !(PLACE[id] && PLACE[id][k])));
+  for (const id of SECOND) { const t = Y.tierOf(id); check(t >= 0 && Y.partFits(t, k) === WAVE2[id].includes(k), `${k} ${WAVE2[id].includes(k) ? 'fits' : 'is refused by'} the ${id}`); }
 }
+
+check(ALL.every((id) => idOfRig(RIG[Y.tierOf(id)]) === id), 'idOfRig names every boat by her own id', ALL.map((id) => idOfRig(RIG[Y.tierOf(id)])));
 
 // ── storm sails in the physics tune ──
 {

@@ -21,6 +21,11 @@
 //   activities.js the pot reach is boat.potReach() when it is set
 // A part fits only the boats named in its `boats` list (fitted and checked on each of them: tests/parts2, tests/ship/clip.mjs).
 // A boat added later gets a part by adding her id to that list once the part has a place on her and passes the clip test.
+// The second wave: the expedition ketch takes all six. The racing yacht takes the chair, the storm sails and the chart table, and
+// refuses the pot hauler (a flush deck and a 7 cm toe rail: nothing to step a davit's post through, and a racer works no pots),
+// the bait tank and the casks (dead weight on deck where she races; her narrow side decks are her jib sheets' lead). The junk
+// takes all but the storm sails: her masts stand unstayed, with no stay to hank a storm jib to, and her battened sails already
+// reef down to a storm rig in one pull.
 // Boat space: +z bow, +x port, y up, waterline y = 0. Parts are tagged 'p2<key>' for the clip test.
 import * as THREE from 'three';
 
@@ -40,34 +45,34 @@ const HOUR = 50;   // game seconds in a game hour (state.js: a day is 1200)
 
 // The parts, shaped like shipyard.js UPGRADES (levels: [{ name, price, text }]); `rare: true` marks a level that is never sold.
 export const PARTS2 = {
-  chair: { name: 'Fighting chair', kind: 'deck', boats: ['cutter', 'schooner', 'classic', 'smack', 'catamaran'],
+  chair: { name: 'Fighting chair', kind: 'deck', boats: ['cutter', 'schooner', 'classic', 'smack', 'catamaran', 'ketch', 'yacht', 'junk'],
     does: 'A chair in the cockpit to fight big fish from. A fish of 8 kg or more tires sooner while you fight it from your own boat.',
     levels: [{ name: 'Fighting chair', price: 900, text: 'A swivel chair with a rod socket and a foot rest. Big fish tire 20% sooner.' },
       { name: 'Padded fighting chair', price: 2700, text: 'Padded, with arm rests and a gimballed rod socket. Big fish tire 30% sooner.' },
       { name: 'Teak fighting chair', price: 8100, text: 'Teak and bronze, with a harness and a rod rack on its back. Big fish tire 40% sooner.' },
       { name: 'Contest fighting chair', price: 12000, rare: true, text: 'The prize of the Gullhaven fishing contest: teak and gilt bronze, with the winner\'s plate. Big fish tire in half the time.' }] },
-  hauler: { name: 'Pot hauler', kind: 'deck', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+  hauler: { name: 'Pot hauler', kind: 'deck', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk'],
     does: 'A davit and sheave on the rail for the pot lines: haul your crab and lobster pots from further off than the 7 metres of a bare rail.',
     levels: [{ name: 'Pot davit', price: 500, text: 'A post and a sheave on the rail. Haul a pot from 11 metres.' },
       { name: 'Geared pot hauler', price: 1500, text: 'A geared drum with a crank. Haul a pot from 15 metres.' },
       { name: 'Bronze pot hauler', price: 4500, text: 'A bronze drum on a long arm, and a spare pot on deck. Haul a pot from 20 metres.' }] },
-  storm: { name: 'Storm sails and reefing gear', kind: 'rig', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+  storm: { name: 'Storm sails and reefing gear', kind: 'rig', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'yacht'],
     does: 'A storm jib and the gear to reef fast: she carries her way in a blow, and breaking seas knock her about less.',
     levels: [{ name: 'Storm jib', price: 800, text: 'An orange storm jib in its bag. She stands up to 1.5 m/s more wind before a gale overpowers her, and breaking seas knock her 10% less.' },
       { name: 'Storm jib and trysail', price: 2400, text: 'A trysail as well. 3 m/s more wind before a gale overpowers her, and breaking seas knock her 20% less.' },
       { name: 'Storm locker', price: 7200, text: 'Both storm sails in a teak locker with the reefing gear. 4.5 m/s more wind before a gale overpowers her, and breaking seas knock her 30% less.' }] },
-  chart: { name: 'Chart table and barometer', kind: 'cabin', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+  chart: { name: 'Chart table and barometer', kind: 'cabin', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'yacht', 'junk'],
     does: 'A barometer by the companionway and charts below: the glass forecasts the weather where she lies.',
     levels: [{ name: 'Barometer', price: 600, text: 'The glass reads the weather 3 hours ahead.' },
       { name: 'Barometer and ship\'s clock', price: 1800, text: 'With a ship\'s clock and a chart table below. The glass reads the weather 6 hours ahead.' },
       { name: 'Chart table and storm glass', price: 5400, text: 'With a storm glass as well. The glass reads the weather 12 hours ahead, with the wind it brings.' },
       { name: 'Admiral\'s weather station', price: 10000, rare: true, text: 'Found with a marine chronometer in a wreck: gilt brass instruments on a carved board. The glass reads the weather a full day ahead.' }] },
-  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk'],
     does: 'Live bait and chum aboard: fish bite sooner while she lies at anchor or drifts.',
     levels: [{ name: 'Bait tub', price: 450, text: 'A tub of live bait. Bites come 12% sooner while she lies still.' },
       { name: 'Bait tank and chum bucket', price: 1350, text: 'A tank with an aerator pipe, and chum to scatter. Bites come 20% sooner while she lies still.' },
       { name: 'Teak bait tank', price: 4000, text: 'Teak-clad, with a hand pump and a chum box. Bites come 28% sooner while she lies still.' }] },
-  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran', 'ketch', 'junk'],
     does: 'Fresh water casks lashed on deck: more water aboard for long passages in Survival.',
     levels: [{ name: 'Water cask', price: 300, text: 'One cask in a chock. 15 litres more water aboard.' },
       { name: 'Two water casks', price: 900, text: 'Two casks in a rack. 35 litres more water aboard.' },
@@ -88,12 +93,15 @@ export function p2Tune(T, up) {
 
 // ───────────────────────────── Where each part goes, per boat ─────────────────────────────
 // The id of the boat a RIG entry draws (ship.js RIG has no ids; a boat this file does not know gets nothing drawn).
-export const idOfRig = (G) => (G.cat ? 'catamaran' : G.lugger ? 'lugger' : G.smack ? 'smack' : G.small ? G.small : ['sloop', 'cutter', 'schooner', 'classic'][G.tier] || null);
-// Places in boat space, measured on each boat (ptools free-space maps and tests/ship/clip.mjs):
+export const idOfRig = (G) => (G.cat ? 'catamaran' : G.lugger ? 'lugger' : G.smack ? 'smack' : G.small ? G.small : G.ketch ? 'ketch' : G.yacht ? 'yacht' : G.junk ? 'junk'
+  : ['sloop', 'cutter', 'schooner', 'classic'][G.tier] || null);
+// Places in boat space, measured on each boat (ptools free-space maps and tests/ship/clip.mjs). The ketch's barometer is on her
+// deckhouse's after face by its door (her companionway: the wheelhouse aft is a shelter, its mizzen horse across the face's foot);
+// the yacht's on her doghouse's forward face (the after one has the door, the life ring and the boom crutch).
 //   chair  [x, z, ry]               on the cockpit sole, facing aft (ry turns it)
 //   hauler [z, side]                on the rail at z (side 1 port, -1 starboard)
 //   storm  [x, z, on]               the bag's middle; on 'roof' (the house roof over z) or 'deck'
-//   chart  [x, y, z]                the middle of the instrument board on the aft face of a house, y above the deck there
+//   chart  [x, y, z, fwd]           the middle of the instrument board on the aft face of the house at z (fwd: its forward face), y above the deck there
 //   bait   [x, z]                   on deck
 //   casks  [x, z, ry]               on deck (the rack's middle; ry: 0 the casks lie fore and aft)
 export const PLACE = {
@@ -104,6 +112,9 @@ export const PLACE = {
   smack:     { chair: [0, -1.05, 0], hauler: [2.2, -1], storm: [1.1, 6.1, 'deck'], chart: [-0.6, 0.34, -0.45], bait: [1.25, 0.6], casks: [-1.32, 0.6, Math.PI / 2] },
   lugger:    { hauler: [3.55, -1], storm: [1.1, 2.0, 'deck'], chart: [-0.45, 0.26, 3.3, 'fwd'], bait: [1.15, -0.5], casks: [-1.15, -0.4, Math.PI / 2] },
   catamaran: { chair: [0, -1.0, 0], hauler: [4.2, -1], storm: [2.0, 1.6, 'deck'], chart: [-0.75, 0.62, -0.45], bait: [2.2, 0.3], casks: [-2.2, 0.6, Math.PI / 2] },
+  ketch:     { chair: [0, -0.75, 0], hauler: [5.3, -1], storm: [1.35, 2.9, 'deck'], chart: [-0.6, 0.3, 2.3], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
+  yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0, 0.21, 0.62, 'fwd'] },
+  junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },
 };
 
 // ───────────────────────────── Drawing ─────────────────────────────

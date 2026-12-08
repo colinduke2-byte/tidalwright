@@ -88,9 +88,10 @@ export const N = {
 
 // ───────── which boats take what (from her shape; RIG[tier].own overrides) ─────────
 // Measured, not guessed: the lugger's cabin is too low under her deckhouse for a shelf under the portholes (the side deck
-// comes up to them), so she has no wall shelf and no trophies. tests/own/own-node.mjs checks every boat that offers a
-// thing really builds it.
-export const NO_ROOM = { lugger: ['shelves', 'trophies'] };
+// comes up to them), so she has no wall shelf and no trophies. The racing yacht's doghouse is too short and too low for one:
+// 0.17 m of wall between the hanging locker and the end of its roof, and 5 cm under its portholes (forward of it her flush
+// deck comes down to the settee backs). tests/own/own-node.mjs checks every boat that offers a thing really builds it.
+export const NO_ROOM = { lugger: ['shelves', 'trophies'], yacht: ['shelves', 'trophies'] };
 export function traitsOf(tier) {
   const G = RIG[tier]; if (!G) return {};
   const small = !!G.small, houses = (G.houses || []).filter((h) => !h.low), cab = hasCabinFor(tier), S = cabinSpec(tier);
@@ -366,10 +367,17 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
   }
 
   // The bell: on a bracket on the after face of the cabin house, to port of the companionway (starboard if port is taken),
-  // found by casting at the house and kept clear of what is on that face (doors, glass, a life ring).
+  // found by casting at the house and kept clear of what is on that face (doors, glass, a life ring). A boat over 10 m hangs
+  // the bigger bell (k 1.2); where her house's faces are too low to hang it clear of the deck (the racing yacht's 0.4 m
+  // doghouse), the ordinary bell (k 1) is tried in the same places.
   function bellPlace(G, style) {
     const h = (G.houses || []).filter((q) => !q.low).sort((p, q) => p.z0 - q.z0)[0]; if (!h) return null;
-    const k = G.L > 10 ? 1.2 : 1, cloud = gearCloud(/^(deck|hull|keel|house\d+|cap|bulwark)$/), r = N.bellR * k, drop0 = 0.05 * k + N.bellH * k + 0.03;
+    const cloud = gearCloud(/^(deck|hull|keel|house\d+|cap|bulwark)$/);
+    for (const k of G.L > 10 ? [1.2, 1] : [1]) { const P = bellPlaceK(G, style, h, k, cloud); if (P) return P; }
+    return null;
+  }
+  function bellPlaceK(G, style, h, k, cloud) {
+    const r = N.bellR * k, drop0 = 0.05 * k + N.bellH * k + 0.03;
     // the after face first (to port, then starboard, high then lower), then the forward face; each spot clear of the gear on that face
     for (const s of [-1, 1]) for (const yk of [0.8, 0.62]) for (const sx of [1, -1]) for (let x = 0.3; x < h.w - 0.1; x += 0.04) {
       const zf = s < 0 ? h.z0 : h.z1, y = deckY(G, zf) + h.h * yk - 0.05 * k, X = sx * x;
@@ -965,8 +973,12 @@ function buildCabin(c, L, T) {
   // ── the wall chart: framed, aft to starboard (on the after bulkhead above the side deck; in a small cabin beside the hatch) ──
   if (L.charts) {
     const W = N.wallChartW, H = N.wallChartH, zb = za + 0.004;
-    const y = S.sit ? Math.min(sole + 1.3, yc - 0.3) - 0.02 : Math.min(yd(za) + 0.06 + H / 2, yc - H / 2 - 0.06);
-    const xIn = 0.3, xOut = (c.aftX ? c.aftX(y + H / 2) : xWall(y, za)) - 0.04;
+    let y = S.sit ? Math.min(sole + 1.3, yc - 0.3) - 0.02 : Math.min(yd(za) + 0.06 + H / 2, yc - H / 2 - 0.06);
+    const xIn = 0.3; let xOut = (c.aftX ? c.aftX(y + H / 2) : xWall(y, za)) - 0.04;
+    if (S.sit && xOut - xIn <= 0.2 && c.aftX) {   // a house too narrow aft to take it beside the hatch (the racing yacht's doghouse): lower,
+      const y2 = yd(za) - 0.06 - H / 2, x2 = Math.min(c.aftX(y2 + H / 2), c.aftX(y2 - H / 2)) - 0.04;   // on the bulkhead under the deck, where her hull is wider
+      if (x2 - xIn > 0.2 && y2 - H / 2 > S.seat + 0.1) { y = y2; xOut = x2; }
+    }
     if (xOut - xIn > 0.2) {
       const w = Math.min(W, xOut - xIn - 0.02), hgt = w * H / W, x = -(xIn + w / 2 + 0.01);
       B.tag('own-wallchart');
