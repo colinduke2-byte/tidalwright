@@ -1,0 +1,367 @@
+// Tidewright: the second set of boat parts (Phase 6, fleet wave 2; docs/BOATS.md section 1e). Six parts that make a boat more
+// useful, each shown on the boat and each with a plain effect in a system that already exists:
+//
+//   chair    Fighting chair (deck)            a big fish on the rod tires sooner while you fight it from your own boat (fishing.js, fight.js)
+//   hauler   Pot hauler (deck)                your crab and lobster pots can be hauled from further off (activities.js)
+//   storm    Storm sails and reefing gear (rig)   she stands up to more wind before a gale overpowers her, and breaking seas knock her about less (ocean.js tune)
+//   chart    Chart table and barometer (cabin)    the glass forecasts the weather where she lies, hours ahead (weather.js)
+//   bait     Bait tank (work)                 fish bite sooner while she lies at anchor or drifts (fishing.js boat.biteQuiet)
+//   casks    Water casks (work)               more fresh water aboard in Survival (modes.js caskExtra)
+//
+// Most come in basic, good and best, each about three times the price of the one before (docs/PROGRESSION.md). Two have a rare
+// fourth that is never for sale: the contest fighting chair (won at the Gullhaven fishing contest, events.js) and the admiral's
+// weather station (found with the marine chronometer in a wreck, wrecks.js). A rare part goes to the shipyard's storage.
+//
+// How it is wired (small hooks only):
+//   shipyard.js   UPGRADES gets PARTS2 and KIND_OF gets P2_KIND (new keys at the end: the co-op string lists parts in order);
+//                 partFits asks p2Fits for these parts; applyTune calls p2Tune; a rare level is never offered for sale
+//   ship.js       refitBoatModel calls buildParts2 after the other parts (its helpers come in as K, ship.js KIT)
+//   index.html    createParts2({ ... }) after the shipyard, weather, events, wrecks and modes exist
+//   fishing.js    one line: a new fight's tire time times boat.fightTire(kg)
+//   activities.js the pot reach is boat.potReach() when it is set
+// A part fits only the boats named in its `boats` list (fitted and checked on each of them: tests/parts2, tests/ship/clip.mjs).
+// A boat added later gets a part by adding her id to that list once the part has a place on her and passes the clip test.
+// Boat space: +z bow, +x port, y up, waterline y = 0. Parts are tagged 'p2<key>' for the clip test.
+import * as THREE from 'three';
+
+const { clamp, lerp } = THREE.MathUtils;
+
+// ───────────────────────────── Numbers (one table, for tuning) ─────────────────────────────
+export const P2 = {
+  chair: { minKg: 8, tire: [1, 0.8, 0.7, 0.6, 0.5] },        // a fish of minKg or more tires in this share of the time (by level)
+  hauler: { reach: [7, 11, 15, 20] },                          // m from the boat a pot buoy can be hauled (activities.js TUNE.potReach is 7)
+  storm: { gale: [0, 1.5, 3, 4.5], knock: [1, 0.9, 0.8, 0.7] }, // m/s more wind before the gale overpowers her (ocean.js tune.gale); share of a breaking sea's knock
+  chart: { hours: [0, 3, 6, 12, 24], every: 2 },              // how far ahead the glass reads (game hours); seconds between readings
+  bait: { wait: [1, 0.88, 0.8, 0.72], still: 0.6 },            // the wait for a bite times this while she lies still (|speed| under `still` m/s, or at anchor)
+  casks: { litres: [0, 15, 35, 60] },                          // litres of fresh water more in her cask (modes.js SURVIVAL.caskLitres)
+  rare: { chairContest: true, chartLoot: 'wk-sub-chrono' },    // where the rare ones come from
+};
+const HOUR = 50;   // game seconds in a game hour (state.js: a day is 1200)
+
+// The parts, shaped like shipyard.js UPGRADES (levels: [{ name, price, text }]); `rare: true` marks a level that is never sold.
+export const PARTS2 = {
+  chair: { name: 'Fighting chair', kind: 'deck', boats: ['cutter', 'schooner', 'classic', 'smack', 'catamaran'],
+    does: 'A chair in the cockpit to fight big fish from. A fish of 8 kg or more tires sooner while you fight it from your own boat.',
+    levels: [{ name: 'Fighting chair', price: 900, text: 'A swivel chair with a rod socket and a foot rest. Big fish tire 20% sooner.' },
+      { name: 'Padded fighting chair', price: 2700, text: 'Padded, with arm rests and a gimballed rod socket. Big fish tire 30% sooner.' },
+      { name: 'Teak fighting chair', price: 8100, text: 'Teak and bronze, with a harness and a rod rack on its back. Big fish tire 40% sooner.' },
+      { name: 'Contest fighting chair', price: 12000, rare: true, text: 'The prize of the Gullhaven fishing contest: teak and gilt bronze, with the winner\'s plate. Big fish tire in half the time.' }] },
+  hauler: { name: 'Pot hauler', kind: 'deck', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+    does: 'A davit and sheave on the rail for the pot lines: haul your crab and lobster pots from further off than the 7 metres of a bare rail.',
+    levels: [{ name: 'Pot davit', price: 500, text: 'A post and a sheave on the rail. Haul a pot from 11 metres.' },
+      { name: 'Geared pot hauler', price: 1500, text: 'A geared drum with a crank. Haul a pot from 15 metres.' },
+      { name: 'Bronze pot hauler', price: 4500, text: 'A bronze drum on a long arm, and a spare pot on deck. Haul a pot from 20 metres.' }] },
+  storm: { name: 'Storm sails and reefing gear', kind: 'rig', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+    does: 'A storm jib and the gear to reef fast: she carries her way in a blow, and breaking seas knock her about less.',
+    levels: [{ name: 'Storm jib', price: 800, text: 'An orange storm jib in its bag. She stands up to 1.5 m/s more wind before a gale overpowers her, and breaking seas knock her 10% less.' },
+      { name: 'Storm jib and trysail', price: 2400, text: 'A trysail as well. 3 m/s more wind before a gale overpowers her, and breaking seas knock her 20% less.' },
+      { name: 'Storm locker', price: 7200, text: 'Both storm sails in a teak locker with the reefing gear. 4.5 m/s more wind before a gale overpowers her, and breaking seas knock her 30% less.' }] },
+  chart: { name: 'Chart table and barometer', kind: 'cabin', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+    does: 'A barometer by the companionway and charts below: the glass forecasts the weather where she lies.',
+    levels: [{ name: 'Barometer', price: 600, text: 'The glass reads the weather 3 hours ahead.' },
+      { name: 'Barometer and ship\'s clock', price: 1800, text: 'With a ship\'s clock and a chart table below. The glass reads the weather 6 hours ahead.' },
+      { name: 'Chart table and storm glass', price: 5400, text: 'With a storm glass as well. The glass reads the weather 12 hours ahead, with the wind it brings.' },
+      { name: 'Admiral\'s weather station', price: 10000, rare: true, text: 'Found with a marine chronometer in a wreck: gilt brass instruments on a carved board. The glass reads the weather a full day ahead.' }] },
+  bait: { name: 'Bait tank', kind: 'work', boats: ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+    does: 'Live bait and chum aboard: fish bite sooner while she lies at anchor or drifts.',
+    levels: [{ name: 'Bait tub', price: 450, text: 'A tub of live bait. Bites come 12% sooner while she lies still.' },
+      { name: 'Bait tank and chum bucket', price: 1350, text: 'A tank with an aerator pipe, and chum to scatter. Bites come 20% sooner while she lies still.' },
+      { name: 'Teak bait tank', price: 4000, text: 'Teak-clad, with a hand pump and a chum box. Bites come 28% sooner while she lies still.' }] },
+  casks: { name: 'Water casks', kind: 'work', boats: ['cutter', 'schooner', 'classic', 'smack', 'lugger', 'catamaran'],
+    does: 'Fresh water casks lashed on deck: more water aboard for long passages in Survival.',
+    levels: [{ name: 'Water cask', price: 300, text: 'One cask in a chock. 15 litres more water aboard.' },
+      { name: 'Two water casks', price: 900, text: 'Two casks in a rack. 35 litres more water aboard.' },
+      { name: 'Casks and stores', price: 2700, text: 'Two big casks and a stores barrel. 60 litres more water aboard.' }] },
+};
+export const P2_KEYS = Object.keys(PARTS2);
+export const P2_KIND = Object.fromEntries(P2_KEYS.map((k) => [k, PARTS2[k].kind]));
+/** Does part k fit the boat with this id? */
+export const p2Fits = (id, k) => !!PARTS2[k] && PARTS2[k].boats.includes(id);
+/** The highest level of part k that is for sale. */
+export const p2SaleMax = (k) => PARTS2[k].levels.filter((L) => !L.rare).length;
+
+/** shipyard.js applyTune: storm sails move where the gale starts and soften the knock of a breaking sea. */
+export function p2Tune(T, up) {
+  const s = up.storm | 0;
+  if (s) { T.gale += P2.storm.gale[s]; T.knock *= P2.storm.knock[s]; }
+}
+
+// ───────────────────────────── Where each part goes, per boat ─────────────────────────────
+// The id of the boat a RIG entry draws (ship.js RIG has no ids; a boat this file does not know gets nothing drawn).
+export const idOfRig = (G) => (G.cat ? 'catamaran' : G.lugger ? 'lugger' : G.smack ? 'smack' : G.small ? G.small : ['sloop', 'cutter', 'schooner', 'classic'][G.tier] || null);
+// Places in boat space, measured on each boat (ptools free-space maps and tests/ship/clip.mjs):
+//   chair  [x, z, ry]               on the cockpit sole, facing aft (ry turns it)
+//   hauler [z, side]                on the rail at z (side 1 port, -1 starboard)
+//   storm  [x, z, on]               the bag's middle; on 'roof' (the house roof over z) or 'deck'
+//   chart  [x, y, z]                the middle of the instrument board on the aft face of a house, y above the deck there
+//   bait   [x, z]                   on deck
+//   casks  [x, z, ry]               on deck (the rack's middle; ry: 0 the casks lie fore and aft)
+export const PLACE = {
+  sloop:     { hauler: [1.35, -1], chart: [-0.45, 0.22, -0.45], bait: [0.9, -0.62] },
+  cutter:    { chair: [0, -1.05, 0], hauler: [3.3, -1], storm: [1.06, 0.7, 'deck'], chart: [-0.56, 0.22, -0.45], bait: [0.85, 2.85], casks: [-1.08, 0.75, Math.PI / 2] },
+  schooner:  { chair: [0, -0.75, 0], hauler: [0.6, -1], storm: [1.15, 0.15, 'deck'], chart: [-0.6, 0.24, -0.45], bait: [1.15, 2.6], casks: [-1.15, 2.6, Math.PI / 2] },
+  classic:   { chair: [0, -0.75, 0], hauler: [4.3, -1], storm: [1.35, 3.0, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
+  smack:     { chair: [0, -1.05, 0], hauler: [2.2, -1], storm: [1.1, 6.1, 'deck'], chart: [-0.6, 0.34, -0.45], bait: [1.25, 0.6], casks: [-1.32, 0.6, Math.PI / 2] },
+  lugger:    { hauler: [3.55, -1], storm: [1.1, 2.0, 'deck'], chart: [-0.45, 0.26, 3.3, 'fwd'], bait: [1.15, -0.5], casks: [-1.15, -0.4, Math.PI / 2] },
+  catamaran: { chair: [0, -1.0, 0], hauler: [4.2, -1], storm: [2.0, 1.6, 'deck'], chart: [-0.75, 0.62, -0.45], bait: [2.2, 0.3], casks: [-2.2, 0.6, Math.PI / 2] },
+};
+
+// ───────────────────────────── Drawing ─────────────────────────────
+const ORANGE = '#e8742c', ORANGE2 = '#c95f22', TRYSAIL = '#d4b089', TEAK = '#9a6a43', TEAK2 = '#7a5233', BRASS = '#d6a94c', BRONZE = '#b17b3d', GILT = '#e8c25a',
+  IRON = '#3b3f45', DIAL = '#f4eedc', WATER = '#3e8fb0', WATER2 = '#7fd3e8', CASK = '#a87a4a', HOOP = '#4a4f55', PAD = '#2f5d8a', ROPE = '#c9b083', CHUM = '#8a4a3a', GLASSC = '#bfe3ee';
+const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4();
+/** A frame at (x, y, z) turned ry about y: everything drawn in it is in its own coordinates. */
+function frame(B, D, x, y, z, ry = 0, rx = 0) { const m = new THREE.Matrix4().makeTranslation(x, y, z).multiply(M5.makeRotationY(ry)); if (rx) m.multiply(M5.makeRotationX(rx)); B.xform(m); D.xform(m); }
+function unframe(B, D) { B.xform(null); D.xform(null); }
+
+/** ship.js refitBoatModel: draw the parts of `up` that this file owns. K: ship.js KIT (its helpers and colours). */
+export function buildParts2(B, D, G, up, glass, K) {
+  const id = idOfRig(G), P = PLACE[id]; if (!P) return;
+  const lv = (k) => (p2Fits(id, k) ? up[k] | 0 : 0);
+  const tag = (n) => { B.tag('p2' + n); D.tag('p2' + n); };
+  if (lv('chair') && P.chair) { tag('chair'); drawChair(B, D, G, K, P.chair, lv('chair')); }
+  if (lv('hauler') && P.hauler) { tag('hauler'); drawHauler(B, D, G, K, P.hauler, lv('hauler')); }
+  if (lv('storm') && P.storm) { tag('storm'); drawStorm(B, D, G, K, P.storm, lv('storm')); }
+  if (lv('chart') && P.chart) { tag('chart'); drawChart(B, D, G, K, P.chart, lv('chart')); }
+  if (lv('bait') && P.bait) { tag('bait'); drawBait(B, D, G, K, P.bait, lv('bait')); }
+  if (lv('casks') && P.casks) { tag('casks'); drawCasks(B, D, G, K, P.casks, lv('casks')); }
+  unframe(B, D);
+}
+const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r1, r0, h, n);
+
+// The fighting chair: a pedestal on the cockpit sole, a swivel seat facing aft, a foot rest, a rod socket in front of the seat.
+// good: padded with arm rests and a gimballed socket; best: teak with bronze, a harness and a rod rack behind; rare: gilt bronze and a plate.
+function drawChair(B, D, G, K, [x, z, ry], L) {
+  const y0 = 0.6;   // the cockpit sole (ship.js buildBigFittings: the seats are at 0.72)
+  frame(B, D, x, y0, z, Math.PI + ry);   // its +z faces aft: the angler looks astern
+  const best = L >= 3, rare = L >= 4, metal = rare ? GILT : best ? BRONZE : K.C.metal, seatC = L >= 2 ? (best ? TEAK : PAD) : '#e9e2d0';
+  B.geo(cyl(0.16, 0.16, 0.03, 12), metal, B.at(0, 0.015, 0));                               // the foot plate on the sole
+  B.geo(cyl(0.06, 0.05, 0.32, 10), metal, B.at(0, 0.18, 0));                                // pedestal
+  B.geo(cyl(0.1, 0.1, 0.04, 10), K.C.dark, B.at(0, 0.35, 0));                               // the swivel
+  B.box(0.46, 0.06, 0.4, seatC, 0, 0.4, 0.02);                                             // seat
+  B.box(0.46, 0.38, 0.06, seatC, 0, 0.6, -0.17, -0.12, 0, 0);                               // back
+  if (L >= 2) { for (const sx of [1, -1]) { B.box(0.05, 0.05, 0.34, seatC, sx * 0.25, 0.52, 0.0); B.box(0.04, 0.12, 0.04, metal, sx * 0.25, 0.46, 0.13); } }   // arm rests
+  B.rod(new THREE.Vector3(0, 0.37, 0.16), new THREE.Vector3(0, 0.2, 0.36), 0.02, 0.02, metal, 6, true);   // the foot rest's arm
+  B.box(0.36, 0.03, 0.1, metal, 0, 0.19, 0.38);                                            // foot rest
+  // the rod socket in the front of the seat (a gimbal on the good ones)
+  B.geo(cyl(0.035, 0.035, 0.14, 8), metal, B.at(0, 0.38, 0.23, 0.5, 0, 0));
+  if (L >= 2) D.geo(new THREE.TorusGeometry(0.05, 0.008, 4, 10), metal, D.at(0, 0.4, 0.23, Math.PI / 2 + 0.5, 0, 0));
+  if (best) {
+    for (const sx of [1, -1]) D.rod(new THREE.Vector3(sx * 0.18, 0.76, -0.2), new THREE.Vector3(sx * 0.1, 0.45, 0.08), 0.012, 0.012, PAD, 4);   // the harness straps
+    for (const sx of [1, -1]) B.geo(cyl(0.025, 0.025, 0.16, 6), metal, B.at(sx * 0.16, 0.74, -0.24));   // two rod tubes on the back
+    D.box(0.46, 0.025, 0.07, metal, 0, 0.8, -0.215, -0.12, 0, 0);                            // the back's cap rail
+  }
+  if (rare) { D.box(0.16, 0.06, 0.012, GILT, 0, 0.62, -0.135, -0.12, 0, 0); D.box(0.12, 0.035, 0.004, '#3b2a1a', 0, 0.62, -0.128, -0.12, 0, 0); }   // the winner's plate
+  unframe(B, D);
+}
+
+// The pot hauler on the rail: a post from the deck, an arm out over the side with a sheave, the line down to the water.
+// good: a geared drum with a crank on the post; best: a bronze drum on a longer arm and a spare pot on deck beside it.
+function drawHauler(B, D, G, K, [z, side], L) {
+  const { V, C } = K, sx = side, edge = K.deckEdge(z), yd = K.deckHeight(z), ys = K.sheerAt(z), bul = (G.bul || 0) > 0.05;
+  const xp = sx * (edge - 0.12), top = Math.max(yd + 0.95, ys + 0.45), reach = L >= 3 ? 0.62 : 0.48, best = L >= 3, metal = best ? BRONZE : C.metal;
+  const xo = sx * (K.beamAt(z) + reach);
+  const yb = Math.min(yd, ys - (G.bul || 0)) - 0.12;   // its heel, through the deck at the side (the deck falls off to the rail)
+  B.rod(V(xp, yb, z), V(xp, top, z), 0.045, 0.04, TEAK, 8, true);                      // the post
+
+  B.rod(V(xp, top - 0.05, z), V(xo, top + 0.01, z), 0.03, 0.026, metal, 6, true);            // the arm, to the sheave's pin
+  B.rod(V(xp, top - 0.3, z), V(lerp(xp, xo, 0.45), top - 0.02, z), 0.016, 0.016, metal, 4);   // its brace
+  B.geo(cyl(0.09, 0.09, 0.03, 12), metal, B.at(xo, top + 0.0, z, 0, 0, 0));                    // the sheave, flat: the line comes up and turns inboard
+  B.geo(new THREE.TorusGeometry(0.085, 0.015, 5, 12), C.dark, B.at(xo, top - 0.01, z, Math.PI / 2, 0, 0));
+  D.rod(V(xo + sx * 0.085, top - 0.02, z), V(xo + sx * 0.085, 0.25, z), 0.006, 0.006, ROPE, 3);   // the pot line, down to the water
+  if (L >= 2) {   // the drum and its crank, on the post's inboard face
+    const xd = xp - sx * 0.12, yd2 = yd + 0.55;
+    B.geo(cyl(0.08, 0.08, 0.16, 12), best ? BRONZE : '#c9cfd2', B.at(xd, yd2, z, 0, 0, Math.PI / 2));
+    for (const e of [-0.09, 0.09]) B.geo(cyl(0.1, 0.1, 0.02, 12), C.dark, B.at(xd + e, yd2, z, 0, 0, Math.PI / 2));
+    B.box(0.2, 0.05, 0.05, C.dark, (xd + xp) / 2, yd2, z);
+    D.box(0.03, 0.2, 0.03, C.dark, xd - sx * 0.11, yd2 - 0.1, z); D.geo(cyl(0.02, 0.02, 0.1, 6), C.trim, D.at(xd - sx * 0.16, yd2 - 0.2, z, 0, 0, Math.PI / 2));   // the crank
+    D.geo(new THREE.TorusGeometry(0.075, 0.012, 4, 10), ROPE, D.at(xd, yd2, z, 0, Math.PI / 2, 0));   // turns of line on the drum
+  }
+  if (best) {   // a spare pot on deck, inboard of the post, aft of it: a slatted box
+    const px = xp - sx * 0.05, pz = z - 0.42, w = 0.36, d = 0.3, h = 0.26, yd = K.deckHeight(pz) - 0.004;
+    B.box(w, 0.025, d, TEAK2, px, yd + 0.0125, pz);
+    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) B.box(0.03, h, 0.03, TEAK2, px + a * (w / 2 - 0.015), yd + h / 2, pz + b * (d / 2 - 0.015));
+    for (const yy of [0.1, 0.2, h]) { B.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz - d / 2 + 0.0125); B.box(w, 0.02, 0.025, TEAK, px, yd + yy, pz + d / 2 - 0.0125); B.box(0.025, 0.02, d, TEAK, px - w / 2 + 0.0125, yd + yy, pz); B.box(0.025, 0.02, d, TEAK, px + w / 2 - 0.0125, yd + yy, pz); }
+    D.box(w - 0.06, 0.01, d - 0.06, '#5d6b5a', px, yd + h - 0.005, pz);   // the net top
+  }
+  void bul;
+}
+
+// Storm sails: an orange sail bag in chocks (basic); the trysail's bag beside it (good); both on a teak locker with the reefing
+// gear's coil (best). On a house roof or on deck.
+function drawStorm(B, D, G, K, [x, z, on], L) {
+  const y0 = on === 'roof' ? K.roofTop(G, z) : K.deckHeight(z), best = L >= 3;
+  frame(B, D, x, y0, z, 0);
+  let base = 0;
+  if (best) {   // the locker: a teak box with a lid, brass hinges
+    B.box(0.5, 0.3, 0.92, TEAK, 0, 0.07, 0); B.box(0.54, 0.035, 0.96, TEAK2, 0, 0.235, 0);
+    for (const sz of [-0.28, 0.28]) D.box(0.02, 0.04, 0.08, BRASS, 0.27, 0.22, sz);
+    D.box(0.08, 0.05, 0.02, BRASS, 0, 0.17, 0.47);
+    base = 0.25;
+  } else for (const sz of [-0.3, 0.3]) B.box(0.44, 0.1, 0.05, TEAK2, 0, 0.0, sz);   // two chocks (bedded in the deck's camber)
+  const bag = (bx, r, len, col) => {
+    B.geo(new THREE.CapsuleGeometry(r, len, 4, 10), col, B.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), 0, Math.PI / 2, 0, 0, 1, 0.82, 1));
+    for (const sz of [-len * 0.3, len * 0.3]) D.geo(new THREE.TorusGeometry(r + 0.006, 0.01, 4, 12), ROPE, D.at(bx, base + r * 0.82 + (best ? -0.015 : 0.02), sz, 0, 0, 0, 1, 0.82, 1));
+  };
+  if (L >= 2) { bag(0.11, 0.1, 0.62, ORANGE); bag(-0.11, 0.09, 0.56, TRYSAIL); }
+  else bag(0, 0.12, 0.6, ORANGE);
+  unframe(B, D);
+}
+
+// The barometer (basic), with a ship's clock (good), and a storm glass between them (best), on a teak board on the aft face of a
+// house; the rare station is gilt, on a carved board. [x, y, z]: the board's middle, y above the deck there; it faces aft.
+function drawChart(B, D, G, K, [x, yU, z, fwd], L) {
+  const y = K.deckHeight(z) + yU, rare = L >= 4, rim = rare ? GILT : BRASS, board = rare ? TEAK2 : TEAK;
+  if (fwd) {   // a house's fore face leans aft (ship.js buildHouse: rake): stand on it at this height, leaning with it
+    const h = G.houses.find((q) => Math.abs(q.z1 - z) < 0.02), yb = K.deckHeight(z) - 0.02, tw = K.deckHeight((h.z0 + h.z1) / 2) + h.h + 0.025, rake = h.low ? 0 : 0.12;
+    frame(B, D, x, y, z - rake * (y - yb) / (tw - yb) + 0.004, 0, -Math.atan(rake / (tw - yb)));
+  } else frame(B, D, x, y, z - 0.004, Math.PI);   // local +z points out of the face (aft)
+  const items = L >= 2 ? [-1, 1] : [0], w = L >= 3 ? 0.44 : L >= 2 ? 0.4 : 0.22, h = rare ? 0.28 : 0.22;
+  B.box(w, h, 0.024, board, 0, 0, 0.012);
+  if (rare) { B.box(w + 0.02, 0.03, 0.03, GILT, 0, h / 2, 0.015); B.box(w + 0.02, 0.03, 0.03, GILT, 0, -h / 2, 0.015); }
+  for (const it of items) {
+    const cx = it * (L >= 3 ? 0.135 : 0.1), r = rare ? 0.078 : 0.07;
+    B.geo(cyl(r + 0.012, r + 0.012, 0.04, 14), rim, B.at(cx, 0, 0.044, Math.PI / 2, 0, 0));
+    B.geo(cyl(r, r, 0.01, 14), DIAL, B.at(cx, 0, 0.066, Math.PI / 2, 0, 0));
+    D.box(0.008, r * 0.85, 0.004, '#2b2a2e', cx, r * 0.2, 0.073, 0, 0, it < 0 ? 0.6 : -0.3);   // the needle (the clock's hand)
+    if (it > 0 || items.length === 1) { /* barometer: a second, set hand */ D.box(0.006, r * 0.7, 0.004, '#b8463a', cx, r * 0.18, 0.075, 0, 0, -0.9); }
+  }
+  if (L >= 3) {   // the storm glass: a tall glass in brass caps between them
+    B.geo(cyl(0.022, 0.022, 0.03, 8), rim, B.at(0, 0.09, 0.05)); B.geo(cyl(0.022, 0.022, 0.03, 8), rim, B.at(0, -0.09, 0.05));
+    B.geo(cyl(0.017, 0.017, 0.15, 8), GLASSC, B.at(0, 0, 0.05)); D.geo(cyl(0.012, 0.012, 0.04, 6), '#f4f4f4', D.at(0, -0.05, 0.05));
+    D.box(0.012, 0.012, 0.04, rim, 0, 0.09, 0.03); D.box(0.012, 0.012, 0.04, rim, 0, -0.09, 0.03);
+  }
+  unframe(B, D);
+}
+
+// The bait tank: a tub with a lid (basic); a tank with an aerator pipe and a chum bucket (good); teak-clad with bronze bands, a
+// hand pump and a chum box (best).
+function drawBait(B, D, G, K, [x, z], L) {
+  const y0 = K.deckHeight(z), best = L >= 3;
+  frame(B, D, x, y0, z, 0);
+  if (L === 1) {
+    B.geo(cyl(0.19, 0.2, 0.4, 12), '#e9e2d0', B.at(0, 0.14, 0)); B.geo(cyl(0.205, 0.205, 0.03, 12), '#2f6d4f', B.at(0, 0.34, 0));
+    D.geo(cyl(0.17, 0.17, 0.01, 12), WATER2, D.at(0, 0.356, 0));
+    D.geo(cyl(0.1, 0.1, 0.02, 10), '#2f6d4f', D.at(0.06, 0.37, -0.05));   // the lid, half off
+  } else {
+    const w = 0.4, d = 0.44, h = 0.36;
+    B.box(w, h + 0.06, d, best ? TEAK : '#2a7fa6', 0, (h - 0.06) / 2, 0); B.box(w + 0.03, 0.035, d + 0.03, best ? TEAK2 : '#f4f1ea', 0, h + 0.017, 0);
+    D.box(w * 0.7, 0.01, d * 0.7, WATER2, 0, h + 0.037, 0);
+    if (best) for (const u of [0.25, 0.75]) B.box(w + 0.014, 0.03, d + 0.014, BRONZE, 0, h * u, 0);
+    const pz = -d / 2 + 0.07, col = best ? BRONZE : K.C.dark;   // the aerator pipe, up from the tank and back down into it
+    D.rod(new THREE.Vector3(0.12, h + 0.03, pz), new THREE.Vector3(0.12, h + 0.24, pz), 0.016, 0.016, col, 5, true); D.rod(new THREE.Vector3(0.12, h + 0.23, pz), new THREE.Vector3(0.12, h + 0.19, pz + 0.12), 0.013, 0.013, col, 5, true);
+    if (best) { D.box(0.025, 0.025, 0.18, BRASS, 0.12, h + 0.25, pz - 0.07); }   // pump handle
+    // the chum: a bucket (good) or a lidded box (best) beside the tank, with a ladle
+    if (best) { B.box(0.22, 0.26, 0.22, TEAK2, 0, 0.07, d / 2 + 0.14); B.box(0.24, 0.03, 0.24, TEAK, 0, 0.215, d / 2 + 0.14); D.box(0.05, 0.02, 0.02, BRASS, 0, 0.215, d / 2 + 0.255); }
+    else { B.geo(cyl(0.09, 0.11, 0.26, 10), '#c0483a', B.at(0, 0.07, d / 2 + 0.13)); D.geo(cyl(0.095, 0.095, 0.01, 10), CHUM, D.at(0, 0.196, d / 2 + 0.13)); }
+    D.rod(new THREE.Vector3(0.03, (best ? 0.23 : 0.2), d / 2 + 0.13), new THREE.Vector3(0.11, (best ? 0.42 : 0.38), d / 2 + 0.2), 0.008, 0.008, TEAK2, 4);   // the ladle's handle
+  }
+  unframe(B, D);
+}
+
+// Water casks lying in a rack lashed to the deck: one (basic), two (good), two big ones and a stores barrel standing (best).
+function drawCasks(B, D, G, K, [x, z, ry], L) {
+  const y0 = K.deckHeight(z), best = L >= 3, r = best ? 0.17 : 0.15, len = best ? 0.56 : 0.48;
+  frame(B, D, x, y0, z, ry);
+  const n = L >= 2 ? 2 : 1, gap = 2 * r + 0.04, xs = n === 2 ? [gap / 2, -gap / 2] : [0];
+  const w = n * gap + 0.04;
+  for (const sz of [-len * 0.32, len * 0.32]) B.box(w, 0.1, 0.06, TEAK2, 0, 0.01, sz);   // the rack's two cross bearers (bedded in the deck's camber)
+  for (const cx of xs) {
+    const yc = r + 0.035;
+    const g = new THREE.LatheGeometry([[0.001, -0.5], [0.86, -0.5], [0.95, -0.25], [1, 0], [0.95, 0.25], [0.86, 0.5], [0.001, 0.5]].map(([a, b]) => new THREE.Vector2(a * r, b * len)), 12);
+    B.geo(g, CASK, B.at(cx, yc, 0, Math.PI / 2, 0, 0));
+    for (const u of [-0.36, -0.12, 0.12, 0.36]) B.geo(new THREE.TorusGeometry(r * (0.9 + 0.1 * Math.cos(Math.PI * u)), 0.012, 4, 14), HOOP, B.at(cx, yc, u * len, 0, 0, 0));
+    D.geo(cyl(0.025, 0.025, 0.05, 6), TEAK2, D.at(cx, yc + r * 0.98, 0.02));   // the bung
+    D.geo(new THREE.TorusGeometry(r + 0.012, 0.008, 3, 12, Math.PI), ROPE, D.at(cx, yc, 0.0, 0, 0, 0));   // a lashing over it
+  }
+  if (best) {   // a stores barrel standing at the end of the rack
+    const bx = -(w / 2 + 0.2);   // beside the rack
+    B.geo(cyl(0.17, 0.17, 0.5, 12), CASK, B.at(bx, 0.19, 0)); B.geo(cyl(0.175, 0.175, 0.03, 12), TEAK2, B.at(bx, 0.445, 0));
+    for (const yy of [0.08, 0.36]) B.geo(new THREE.TorusGeometry(0.172, 0.012, 4, 14), HOOP, B.at(bx, yy, 0, Math.PI / 2, 0, 0));
+  }
+  unframe(B, D);
+}
+
+// ───────────────────────────── At sea: the effects ─────────────────────────────
+/** What the barometer says, from samples of the weather ahead: kinds[i] is the weather kind at i half-hours from now
+ *  ('calm' | 'breezy' | 'squall' | 'storm' | 'fog'), sigma[i] its strength. hours: how far the glass reads. */
+export function forecastText(kinds, sigma, hours, withWind = false) {
+  const RANK = { calm: 0, breezy: 1, fog: 1, squall: 2, storm: 3 }, now = kinds[0];
+  const word = { calm: 'fair weather', breezy: 'a fresh breeze', squall: 'a squall', storm: 'a storm', fog: 'fog' };
+  const when = (i) => { const h = i / 2; return h <= 1 ? 'within the hour' : `in about ${Math.round(h)} hours`; };
+  const wind = (s) => (s > 0.75 ? ' with winds near gale force' : s > 0.4 ? ' with strong gusts' : s > 0.15 ? ' with a fresh wind' : '');
+  for (let i = 1; i < kinds.length; i++) {
+    if (kinds[i] === now) continue;
+    const worse = RANK[kinds[i]] > RANK[now] || (kinds[i] === 'fog' && now !== 'fog');
+    if (worse) return `The glass is falling: ${word[kinds[i]]} ${when(i)}${withWind && kinds[i] !== 'fog' ? wind(sigma[i]) : ''}.`;
+    return `The glass is rising: ${kinds[i] === 'calm' ? 'clearing' : word[kinds[i]]} ${when(i)}.`;
+  }
+  return `The glass is steady: ${now === 'calm' ? 'fair weather' : word[now]} for the next ${hours} hours.`;
+}
+
+/** The parts at sea. Call once, after the shipyard (it reads yard.record and yard.shown) and after createShipyard has set boat.biteQuiet. */
+export function createParts2({ state, boat, yard, player = null, weather = null, events = null, wrecks = null, modes = null } = {}) {
+  const mine = () => yard.shown === yard.record;
+  const lv = (k) => (mine() ? yard.record.up[k] | 0 : 0);
+  const aboard = () => !player || player.mode === 'helm' || player.mode === 'crew';
+  const say = (text) => { if (player && player.say) player.say(text); else if (state.emit) state.emit('message', text); };
+
+  // the fighting chair: fishing.js multiplies a new fight's tire time by this
+  boat.fightTire = (kg) => (kg >= P2.chair.minKg ? P2.chair.tire[lv('chair')] ?? 1 : 1);
+  // the pot hauler: activities.js hauls within this many metres
+  boat.potReach = () => P2.hauler.reach[lv('hauler')] ?? P2.hauler.reach[0];
+  // the bait tank: on top of the skiff's quiet hull (shipyard.js), while she lies still
+  const quiet0 = boat.biteQuiet;
+  boat.biteQuiet = (x, z) => {
+    const q = quiet0 ? quiet0(x, z) : 1, b = lv('bait');
+    if (!b || !aboard()) return q;
+    const still = boat.anchorState === 'set' || boat.anchored || Math.abs(boat.speed) < P2.bait.still;
+    return still ? q * P2.bait.wait[b] : q;
+  };
+  // the water casks: more litres in the cask (Survival), on top of what integrate.js gives
+  if (modes) { const cask0 = modes.caskExtra; modes.caskExtra = () => (typeof cask0 === 'function' ? cask0() | 0 : 0) + (P2.casks.litres[yard.record.up.casks | 0] || 0); }
+
+  // ── the glass: a line in the shipyard's HUD while aboard your own boat with a barometer fitted ──
+  let chip = null, readT = 0, text = '';
+  const kinds = [], sig = [];
+  function reading() {
+    const L = lv('chart'), hrs = P2.chart.hours[L] || 0;
+    if (!L || !weather || !weather.at || !state.g) return '';
+    const T = ((state.g.day || 1) - 1) * 1200 + (state.g.time || 0), p = boat.position;
+    kinds.length = 0; sig.length = 0;
+    for (let i = 0; i <= hrs * 2; i++) { const w = weather.at(p.x, p.z, T + i * HOUR / 2); kinds.push(w.kind); sig.push(w.sigma); }
+    return forecastText(kinds, sig, hrs, L >= 3);
+  }
+  function hud(dt) {
+    if (typeof document === 'undefined') return;
+    if (!chip) { const root = document.querySelector('.twy-hud'); if (!root) return; chip = document.createElement('div'); chip.className = 'twy-chip twy-glass'; chip.style.display = 'none'; root.appendChild(chip); }
+    const show = lv('chart') > 0 && aboard() && !(yard.isOpen);
+    if ((readT -= dt) <= 0 || (show && !text)) { readT = P2.chart.every; text = show ? reading() : ''; }
+    const t = show ? text : '';
+    if (chip.textContent !== t) chip.textContent = t;
+    chip.style.display = t ? '' : 'none';
+  }
+
+  // ── rare parts: into the shipyard's storage, once each ──
+  const got = () => { const g = state.g; if (!g.parts2 || typeof g.parts2 !== 'object') g.parts2 = { rare: {} }; if (!g.parts2.rare) g.parts2.rare = {}; return g.parts2.rare; };
+  function grant(k, why) {
+    const R = got(); if (R[k]) return false;
+    const top = PARTS2[k].levels.length, Y = yard.record;
+    R[k] = state.g.day || 1;
+    Y.store.push({ k, lv: top });
+    say(`${why} The ${PARTS2[k].levels[top - 1].name.toLowerCase()} is waiting in the shipyard's storage: fit it in the Fitting tab.`);
+    if (state.emit) state.emit('change');
+    return true;
+  }
+  if (events && events.on && P2.rare.chairContest) events.on((type, e) => { if (type === 'contest' && e && e.won) grant('chair', 'The contest committee adds a prize: a fighting chair in teak and gilt bronze.'); });
+  const lootId = P2.rare.chartLoot;
+  if (wrecks && wrecks.onItem) wrecks.onItem((it) => { if (it && it.id === lootId) grant('chart', 'Beside the chronometer lies a ship\'s weather station in gilt brass, still sound.'); });
+  const catchUp = () => { if (state.g && state.g.found && state.g.found[lootId]) grant('chart', 'You remember the gilt weather station beside the chronometer in the wreck.'); };   // a save from before this part
+  catchUp(); if (state.on) state.on('load', catchUp);
+
+  const baseUpdate = yard.update;
+  yard.update = (dt, t) => { baseUpdate(dt, t); hud(dt || 0); };
+  const api = { reading, grant, get text() { return text; }, debug: { kinds, sig } };
+  if (typeof window !== 'undefined' && window.__tw) window.__tw.parts2 = api;
+  return api;
+}
