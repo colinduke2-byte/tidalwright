@@ -18,6 +18,9 @@ for (const t of tiers) for (const sea of seas) for (const heel of heels) for (co
     yard.preview({ tier: t, owned: [0, 1, 2, 3, 4, 5], up: {}, look: {}, paid: {}, name: '', cloth: 0 });
     tw.weather.force(sea, { instant: true }); player.setMode('helm');
     boat.position.set(-2142, 0, 1289); boat.heading = 1.658; boat.autoTrim = true; boat.speed = 2.5;
+    // Islands build in slices cut by wall-clock time, so how much land is drawn depends on machine speed: let every build near the boat finish first.
+    for (let i = 0, quiet = 0; i < 1500 && quiet < 30; i++) { advance(0.05); quiet = tw.world.stats.loading ? 0 : quiet + 1; }
+    boat.position.set(-2142, 0, 1289); boat.heading = 1.658; boat.speed = 2.5;   // (she sailed on while we waited)
     state.g.time = hour / 24 * 1200;
     const st = boat.debug.st;
     for (let i = 0; i < 24; i++) { state.g.time = hour / 24 * 1200; st.kick = heel * Math.PI / 180; advance(0.25); }
