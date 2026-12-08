@@ -594,7 +594,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       L.t = 0;
       FM.biteTable(SL.zoneKindAt(p.x, p.z), 'plug', water, { trolling: true, speed: sp, x: p.x, z: p.z, hour: state.hour() }, table);
       // An unwatched line fishes far slower than the rod in your hands: a bite every four to ten minutes on each line.
-      L.sec = clamp((Number.isFinite(table.mean) ? table.mean : 45) * 24, 220, 600) * (0.75 + 0.5 * Math.random()) * (TIERS[Y.tier].lineK || 1);
+      L.sec = clamp((Number.isFinite(table.mean) ? table.mean : 45) * 24, 600, 900) * (0.75 + 0.5 * Math.random()) * (TIERS[Y.tier].lineK || 1);
       if (!(table.W > 0)) continue;
       let got = null, big = null;
       for (let tries = 0; tries < 3 && !got; tries++) {   // the big ones break a line nobody is holding

@@ -438,19 +438,21 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   // ---------- sets and rewards ----------
   function sets() {
     const out = [];
-    const rewardFor = { reef: 150, kelp: 200, wreck: 200, flats: 150, open: 250, deep: 300 };
+    const rewardFor = { reef: 500, kelp: 700, wreck: 700, flats: 500, open: 900, deep: 1200 };   // econ (docs/PROGRESSION.md 5.6): 20 to 40 minutes of income when the set is usually finished
     for (const [k, label] of ZONE_KINDS) {
       const list = species.filter((s) => (s.zones || []).includes(k));
       if (!list.length) continue;
-      out.push({ id: 'z-' + k, name: `${label} life`, desc: `See every creature that lives ${ZONE_WHERE[k]}.`, have: list.filter((s) => known.has(s.id)).length, need: list.length, money: rewardFor[k] ?? 150 });
+      out.push({ id: 'z-' + k, name: `${label} life`, desc: `See every creature that lives ${ZONE_WHERE[k]}.`, have: list.filter((s) => known.has(s.id)).length, need: list.length, money: rewardFor[k] ?? 500 });
     }
     const isl = foundIslands(), zs = seenZones(), up = underwaterPlaces();
-    out.push({ id: 'zones', name: 'Every sea', desc: 'Sail into every named sea area.', have: ZONES.filter((Z) => zs.has(Z.id)).length, need: ZONES.length, money: 200, hat: 'kelp' });
-    out.push({ id: 'islands', name: 'Every island', desc: 'Find all eight islands.', have: ISLANDS.filter((I) => isl.has(I.id)).length, need: ISLANDS.length, money: 400, hat: 'coral' });
+    out.push({ id: 'zones', name: 'Every sea', desc: 'Sail into every named sea area.', have: ZONES.filter((Z) => zs.has(Z.id)).length, need: ZONES.length, money: 800, hat: 'kelp' });
+    out.push({ id: 'islands', name: 'Every island', desc: 'Find all eight islands.', have: ISLANDS.filter((I) => isl.has(I.id)).length, need: ISLANDS.length, money: 1000, hat: 'coral' });
     const e = J().e;
-    out.push({ id: 'encounters', name: 'Rare moments', desc: 'Witness every encounter.', have: ENCOUNTERS.filter((E) => e[E.id]).length, need: ENCOUNTERS.length, money: 500, hat: 'abyss' });
-    if (up.length) out.push({ id: 'places', name: 'Hidden places', desc: 'Find every hidden place, under water and ashore.', have: up.filter((p) => p.found).length, need: up.length, money: 300, hat: 'pearl' });
-    out.push({ id: 'all', name: 'The whole sea', desc: 'See every creature in this journal.', have: species.filter((s) => known.has(s.id)).length, need: species.length, money: 1000, hat: 'gold' });
+    out.push({ id: 'encounters', name: 'Rare moments', desc: 'Witness every encounter.', have: ENCOUNTERS.filter((E) => e[E.id]).length, need: ENCOUNTERS.length, money: 1500, hat: 'abyss' });
+    if (up.length) out.push({ id: 'places', name: 'Hidden places', desc: 'Find every hidden place, under water and ashore.', have: up.filter((p) => p.found).length, need: up.length, money: 1200, hat: 'pearl' });
+    out.push({ id: 'all', name: 'The whole sea', desc: 'See every creature in this journal.', have: species.filter((s) => known.has(s.id)).length, need: species.length, money: 5000, hat: 'gold' });
+    const legends = species.filter((s) => s.rarity === 'legendary');   // econ: the first legend of each kind marked; the sale price stays so a legend cannot be farmed
+    if (legends.length) out.push({ id: 'legends', name: 'Legends', desc: 'See every legendary fish.', have: legends.filter((s) => known.has(s.id)).length, need: legends.length, money: 3000 });
     for (const s of out) { s.done = s.have >= s.need; s.paid = J().r.includes(s.id); }
     return out;
   }

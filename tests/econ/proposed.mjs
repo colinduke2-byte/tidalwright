@@ -1,6 +1,6 @@
-// The proposed price and reward table (agent econ). Pure data, so sim.mjs can run with it (--proposed). NOTHING here is applied to the game:
-// catch.js, market.js, shipyard.js, state.js, missions.js, journal.js and events.js are shared or other agents' files, and the lead decides.
-// Each row says the file and what to change; docs/PROGRESSION.md section 5 explains why. The test coins button is out of every number.
+// The price and reward table (agent econ), now APPLIED on wip/econ2: the game's files carry these numbers and econ-test.mjs checks the source
+// text of each file against them. BEFORE holds the old numbers so the test can still print the "before" snapshot.
+// Each row says the file and what changed; docs/PROGRESSION.md section 5 explains why. The test coins button is out of every number.
 
 /** Changes to numbers that exist today. `file` is where today's value lives. */
 export const CHANGES = [
@@ -16,10 +16,27 @@ export const CHANGES = [
 /** Sim inputs for the proposal (sim.mjs P argument). Money values are coins. */
 export const P = {
   lineBiteS: 600,
-  sets: [[4, 'reef', 500], [7, 'flats', 500], [10, 'kelp', 700], [14, 'wreck', 700], [20, 'open', 900], [30, 'deep', 1200], [24, 'every sea', 800], [35, 'every island', 1000], [45, 'moments', 1500]],
-  treasure: [{ from: 0, to: 5, total: 600 }, { from: 5, to: 20, total: 6000 }, { from: 20, to: 50, total: 8500 }],
-  // income the planned modules must add, coins an hour: [from hour, to hour, rate at from, rate at to]. Trade runs, outposts, research pay and homestead goods (see section 4).
-  tradeRamp: [10, 50, 100, 2000],
+  sets: [[4, 'reef', 500], [7, 'flats', 500], [10, 'kelp', 700], [14, 'wreck', 700], [20, 'open', 900], [30, 'deep', 1200], [24, 'every sea', 800], [35, 'every island', 1000], [45, 'moments', 1500], [40, 'legends', 3000]],
+  treasure: [{ from: 0, to: 5, total: 300 }, { from: 5, to: 20, total: 6300 }, { from: 20, to: 50, total: 8500 }],   // the idol is 500 less
 };
 
 export const PROPOSED = { prices: (today) => ({ ...today, 'loot-idol': { base: 1000, perKg: 0 } }), P, tradePerH: 0 };
+
+/** The numbers before this change, for the "before" snapshot. COOK, WILD and RESCUE are applied over the code's tables by sim.mjs. */
+export const BEFORE = {
+  lineBiteS: 220,
+  sets: [[4, 'reef', 150], [7, 'flats', 150], [10, 'kelp', 200], [14, 'wreck', 200], [20, 'open', 250], [30, 'deep', 300], [24, 'every sea', 200], [35, 'every island', 400], [45, 'moments', 500]],
+  treasure: [{ from: 0, to: 5, total: 300 }, { from: 5, to: 20, total: 6800 }, { from: 20, to: 50, total: 8500 }],
+  edit: { COOK: (c) => { c.dish.base = { small: 14, medium: 30, large: 55 }; c.preserve.away = 1.3; c.register = { ...c.register, common: 20, uncommon: 45, rare: 140, legendary: 300 }; },
+    WILD: (w) => { w.pay.request = { common: 30, uncommon: 50, rare: 90, legendary: 150 }; },
+    RESCUE: (r) => { r.reward = { crew: 40, tow: 60, pump: 70, cut: 60, dive: 50 }; } },
+};
+
+/** Changes to the Phase 6 modules' own number tables (each at the top of its file). */
+export const MODULE_CHANGES = [
+  { file: 'cooking.js COOK.preserve.away', now: 1.3, to: 2.0, why: 'COOKING-TRADE.md section 6: preserved goods "sell far better far from where they came from". A carried smoked fish is the reason to sail to Gullhaven or an outpost, and it is the main late-game income the map needs (the fish at the rod is flat at 800 to 900 coins an hour after hour 20).' },
+  { file: 'cooking.js COOK.dish.base', now: '14, 30, 55', to: '18, 40, 70', why: 'A medium dish was worth 1.5 times a raw fish at hour 5; with the cook time it was barely worth the stop. 40 makes a cooked meal about 1.75 times the raw fish.' },
+  { file: 'cooking.js COOK.register', now: '20, 45, 140, 300', to: '30, 70, 200, 400', why: 'The register only pays for release-only and crater species, a few records an hour at most; it should be felt.' },
+  { file: 'wildlife.js WILD.pay.request', now: '30, 50, 90, 150', to: '50, 80, 140, 220', why: 'A request is a 5 to 10 minute task; at 30 coins it paid less than fishing for the same time (about 250 coins at hour 5).' },
+  { file: 'rescues.js TUNE.reward', now: 'crew 40, tow 60, pump 70, cut 60, dive 50', to: 'crew 120, tow 200, pump 220, cut 200, dive 160', why: 'A boat in trouble is a 10 to 20 minute detour and at most one in four game days: 30 to 90 minutes of income at the hour needs 120 to 220 coins, not 40 to 70.' },
+];

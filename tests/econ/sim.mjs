@@ -8,12 +8,20 @@
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const F = await import('../../fishing.js');
+const FT = await import('../../fight.js');   // Phase 6 fight model: seconds to tire = (tireBase + tireK * k^tirePow) * the species' stamina (profileOf)
 const Y = await import('../../shipyard.js');
 const C = await import('../../catch.js');
 const SL = await import('../../sealife.js');
 const ST = await import('../../state.js');
 const R = await import('../../rarity.js');
 const { PROPOSED } = await import('./proposed.mjs');
+// Phase 6 modules: their real number tables (home.js, cooking.js, wildlife.js, rescues.js, outposts.js)
+const HM = await import('../../home.js');
+const CK = await import('../../cooking.js');
+const WL = await import('../../wildlife.js');
+const RS = await import('../../rescues.js');
+const OP = await import('../../outposts.js');
+const matCoins = (m) => Object.entries(m || {}).reduce((a, [k, n]) => a + (HM.MATERIALS[k] && HM.MATERIALS[k].price ? HM.MATERIALS[k].price * n : 0), 0);
 
 // ---------------------------------------------------------------- assumptions (every one of them an estimate; see docs/PROGRESSION.md)
 export const ASSUME = {
@@ -35,7 +43,7 @@ export const ASSUME = {
   jobMult: [1.5, 1.5, 1.9, 2.45],          // pay over the market value of the catch, by rank (missions.js MULT)
   repPerJobHour: 12,                       // reputation points an hour of job play earns (5 jobs, 2 to 7 each)
   // one-time treasure from diving, spread over the hours as the diver gets deeper (docs/PROGRESSION.md E6; a lower bound)
-  treasure: [{ from: 0, to: 5, total: 600 }, { from: 5, to: 20, total: 6500 }, { from: 20, to: 50, total: 8500 }],
+  treasure: [{ from: 0, to: 5, total: 300 }, { from: 5, to: 20, total: 6800 }, { from: 20, to: 50, total: 8500 }],
   // set rewards (journal.js sets), paid once at about these hours
   sets: [[4, 'reef', 150], [7, 'flats', 150], [10, 'kelp', 200], [14, 'wreck', 200], [20, 'open', 250], [30, 'deep', 300], [24, 'every sea', 200], [35, 'every island', 400], [45, 'moments', 500]],
   tradeFromHour: 20, tradePerH: 0,         // trade runs are not in the game yet: 0 today, the proposal sets this
@@ -65,9 +73,9 @@ export function fishStats(kind, lureId, prices, { reel = 1, maxKg = Infinity } =
     const w = t.w[i] * (tierW[rarityOf(sp)] ?? 1);   // rare fish bite less (rarity.js BITE_W)
     if (!(w > 0)) continue;
     const L = (sp.length || 0.4) * sizeK, wt = SL.weightOf(sp, L);
-    if (wt > maxKg) continue;
+    if (wt > maxKg || !FT.canBag(sp)) continue;   // release-only fish are not sold
     wSum += w; value += w * priceFor(prices, sp.id, wt); kg += w * wt;
-    tire += w * (3 + 90 * Math.pow(F.fightK(wt), 1.8)); if (wt >= 12) big += w;
+    tire += w * (FT.TUNE.tireBase + FT.TUNE.tireK * Math.pow(FT.fightK(wt), FT.TUNE.tirePow)) * (FT.profileOf(sp).stam || 1); if (wt >= 12) big += w;
   }
   if (!(wSum > 0)) return null;
   return { value: value / wSum, kg: kg / wSum, tire: tire / wSum, wait: t.mean, bigShare: big / wSum, W: t.W };
@@ -81,22 +89,51 @@ export function catchSeconds(s, reel = 1) {
 // ---------------------------------------------------------------- the player
 const KIT = [   // the typical order of buying, with what each does in the model. price from state.js / shipyard.js; [group, name, price, effect]
 ];
+/** What the Phase 6 modules pay and cost, from their own tables. Every share is an assumption (ASSUME.modules). */
+export const MODULES = {
+  dishShareMax: 0.45, dishFrom: 2, dishRamp: 30,       // share of the catch cooked into dishes: none before hour 2, 45% from hour 32
+  smokeShareMax: 0.45, smokeFrom: 6, smokeRamp: 44,    // share smoked and carried to the quay market (needs the smokehouse), from hour 6, full at hour 50
+  supply: 0.85,                                        // average supply factor of the quay market (cooking.js COOK.supply)
+  regNew: 0.6, regDecay: 25, regRepeat: 1,             // catch register (release-only and crater species only): new records an hour (falling), repeat records an hour
+  requestsPerH: 1.5, photosPerH: 8,                    // Dr Quayle's requests done and first pictures taken an hour, once the camera is bought
+  rescueAvailability: 0.75,                            // share of rescue boats the player reaches
+  orderShare: 0.1,                                     // share of the catch sold to poster orders at COOK.order.mult
+};
+function moduleIncome(p, avgFish, fishCph, h, P) {
+  const M = MODULES, C = (P.COOK || CK.COOK), W = (P.WILD || WL.WILD), T = (P.RESCUE || RS.TUNE);
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const sd = M.dishShareMax * clamp01((h - M.dishFrom) / M.dishRamp);
+  const ss = p.smoke ? M.smokeShareMax * clamp01((h - M.smokeFrom) / M.smokeRamp) : 0;
+  const v = Math.max(1, avgFish);
+  const mDish = ((C.dish.base.medium + C.dish.fishK * v) * 0.9 * C.taste.gull.dish) / v;      // a medium dish at cooking quality 0.9
+  const mSmoke = C.preserve.smoke.mult * C.preserve.away * 1.05;
+  const cooked = fishCph * (sd * (mDish - 1) + ss * (mSmoke - 1) + M.orderShare * (C.order.mult - 1)) * M.supply;
+  const rg = C.register, avgReg = 0.6 * rg.common + 0.3 * rg.uncommon + 0.1 * rg.rare;     // a first record, by the rarity mix of what is met
+  const reg = (M.regNew * Math.exp(-h / M.regDecay) + 0.3) * avgReg + M.regRepeat * rg.repeat * avgReg;
+  const rewards = Object.values(T.reward || RS.TUNE.reward); const avgR = rewards.reduce((a, b) => a + b, 0) / rewards.length;
+  const rescue = h < 2 ? 0 : avgR / (4 * (20 / 60)) * M.rescueAvailability;                                    // one boat in trouble every four game days at most
+  const rq = W.pay.request, avgReq = 0.6 * rq.common + 0.3 * rq.uncommon + 0.1 * rq.rare, rm = W.pay.rarityMult;
+  const avgFirst = W.pay.first[3] * (0.6 * rm.common + 0.3 * rm.uncommon + 0.1 * rm.rare);
+  const wild = p.camera ? M.requestsPerH * avgReq + M.photosPerH * avgFirst * Math.exp(-h / 40) : 0;
+  return { cooked, reg, rescue, wild, total: cooked + reg + rescue + wild };
+}
 function buildQueue(P) {
   const U = ST.UPGRADES, up = (k, lv) => ({ name: U[k].levels[lv] + ' (' + k + ')', price: P.base?.[k]?.[lv] ?? U[k].price[lv], fx: { [k]: lv } });
   const Ub = Y.UPGRADES, bu = (k, lv) => ({ name: Ub[k].levels[lv - 1].name, price: P.parts?.[k]?.[lv - 1] ?? Ub[k].levels[lv - 1].price, fx: { part: [k, lv] } });
   const boat = (id) => { const i = Y.TIERS.findIndex((t) => t.id === id); return { name: Y.TIERS[i].name, price: P.boats?.[id] ?? Y.TIERS[i].price, fx: { boat: id } }; };
+  const home = (id, lv, fx = {}) => { const L = HM.BUILDINGS[id].levels[lv - 1]; return { name: 'Home: ' + L.name, price: P.home?.[id]?.[lv - 1] ?? L.coins + matCoins(L.mats), fx }; };
   const gear = (name, price, fx) => ({ name, price: P.gear?.[name] ?? price, fx });
   return [
     up('bag', 1), up('rod', 1), up('hold', 1), gear('Lures and bait for the open sea', 200, { lures: 1 }),
     up('spear', 1), up('fins', 1), up('sails', 1), gear('Dive light', 250, { dive: 1 }), up('bag', 2),
     gear('Breath training 1', 150, { dive: 1 }), up('rod', 2), gear('Charts, first three', 370, {}),
-    bu('rods', 1), up('fins', 2), up('spear', 2), up('sails', 2), gear('Breath training 2', 450, { dive: 1 }),
-    bu('keel', 1), bu('rudder', 1), up('hold', 2), boat('cutter'), bu('rods', 2), up('bag', 3), gear('Remaining charts', 720, {}),
+    home('house', 1), bu('rods', 1), home('smokehouse', 1, { smoke: 1 }), up('fins', 2), up('spear', 2), up('sails', 2), gear('Breath training 2', 450, { dive: 1 }),
+    bu('keel', 1), bu('rudder', 1), up('hold', 2), gear('Box camera', 300, { camera: 1 }), boat('cutter'), home('docks', 1), home('garden', 1), home('workshop', 1), bu('rods', 2), up('bag', 3), gear('Remaining charts', 720, {}),
     bu('livewell', 1), bu('sonar', 1), bu('copper', 1), up('rod', 3), up('spear', 3), up('fins', 3), up('sails', 3), up('hold', 3),
-    gear('Air tank', 2400, { dive: 1 }), bu('winch', 1), bu('lights', 1), bu('platform', 1), bu('keel', 2), bu('icebox', 1), bu('sonar', 2),
-    boat('schooner'), bu('rods', 3), bu('copper', 2), bu('winch', 2), bu('rudder', 2), bu('crane', 1), bu('vane', 1), bu('nest', 1),
-    boat('smack'), bu('livewell', 2), bu('icebox', 2), bu('lights', 2), bu('keel', 3), bu('rudder', 3), bu('platform', 2), bu('nest', 2), bu('sonar', 3),
-    boat('classic'), bu('copper', 3), bu('winch', 3), bu('livewell', 3), bu('icebox', 3), bu('lights', 3), bu('nest', 3), bu('platform', 3), bu('vane', 2),
+    gear('Air tank', 2400, { dive: 1 }), home('trophy', 1), home('lookout', 1), home('house', 2), bu('winch', 1), bu('lights', 1), bu('platform', 1), bu('keel', 2), bu('icebox', 1), bu('sonar', 2),
+    boat('schooner'), home('smokehouse', 2), home('boatshed', 1), home('aquarium', 1), bu('rods', 3), bu('copper', 2), bu('winch', 2), bu('rudder', 2), bu('crane', 1), bu('vane', 1), bu('nest', 1),
+    boat('smack'), home('docks', 2), home('workshop', 2), boat('classic'), bu('livewell', 2), bu('icebox', 2), bu('lights', 2), bu('keel', 3), bu('rudder', 3), bu('platform', 2), bu('nest', 2), bu('sonar', 3),
+    home('house', 3), home('boatshed', 2), bu('copper', 3), bu('winch', 3), bu('livewell', 3), bu('icebox', 3), bu('lights', 3), bu('nest', 3), bu('platform', 3), bu('vane', 2),
   ];
 }
 const ZONES = ['reef', 'flats', 'kelp', 'wreck', 'open', 'deep'];
@@ -151,7 +188,7 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
     const fishCph = rate.cph;                                         // coins per hour of fishing at the market
     const jobsCph = share * fishCph * (mult - 1) ;                    // the extra a job pays over selling the same fish
     const lines = lineRate(p, prices);
-    const tr = P.tradeRamp; const tradeCph = tr && h >= tr[0] ? tr[2] + (tr[3] - tr[2]) * Math.min(1, (h - tr[0]) / (tr[1] - tr[0])) : 0;
+    const tr = P.tradeRamp; const mod = P.noModules ? { total: 0 } : moduleIncome(p, rate.avg || 0, fishCph, h, P); const tradeCph = mod.total + (tr && h >= tr[0] ? tr[2] + (tr[3] - tr[2]) * Math.min(1, (h - tr[0]) / (tr[1] - tr[0])) : 0);
     const treasureCph = (P.treasure || A.treasure).reduce((a, t) => a + (h >= t.from && h < t.to ? t.total / (t.to - t.from) : 0), 0);
     const gain = (fishCph + jobsCph + lines + treasureCph + tradeCph) * step;
     src.fish += fishCph * step; src.jobs += jobsCph * step; src.lines += lines * step; src.treasure += treasureCph * step; src.trade += tradeCph * step;
@@ -165,6 +202,7 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
       for (const k of Object.keys(ST.UPGRADES)) if (fx[k] != null) p.base[k] = Math.max(p.base[k], fx[k]);
       if (fx.part) p.parts[fx.part[0]] = Math.max(p.parts[fx.part[0]] || 0, fx.part[1]);
       if (fx.boat) { p.boat = fx.boat; p.owned.push(fx.boat); }
+      if (fx.smoke) p.smoke = 1; if (fx.camera) p.camera = 1;
       if (fx.lures) p.lures = 1; if (fx.dive) p.dive += fx.dive;
       purchases.push({ h, name: q.name, price: q.price });
     }

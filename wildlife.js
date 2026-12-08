@@ -63,7 +63,7 @@ export const WILD = {
     first: [0, 0, 4, 8, 14, 22],       // the first picture of an animal with this many stars (index = stars): coins ...
     rarityMult: { common: 1, uncommon: 1.6, rare: 3, legendary: 5 },   // ... times this
     protectedMult: 1.5,                // ... times this for a protected animal (turtles, rays, dolphins, whales, seals)
-    request: { common: 30, uncommon: 50, rare: 90, legendary: 150 },   // a request of Dr Quayle's, done
+    request: { common: 50, uncommon: 80, rare: 140, legendary: 220 },   // a request of Dr Quayle's, done
     requestStars: 3,                   // stars a request needs (2 for a rare animal)
     openRequests: 3,
     rescue: { free: 15, carry: 20, carer: 25 },   // thanks for a rescue, paid when the animal is free or in the pen

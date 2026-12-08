@@ -7,7 +7,7 @@ How to read this page:
 - A reference like `state.js:33` is a file and line in the code today. Every price, reward and rule below has one.
 - A number marked **(E1)** to **(E6)** is an estimate. The method for each is in "Estimate methods" below. An estimate is
   a range to be checked with the measuring steps in section 4, never a fact.
-- Anything marked **Proposal** is a suggestion for the lead and the player. Nothing in this file has been changed in the code.
+- Anything marked **Proposal** was a suggestion. Since branch wip/econ2 (section 8) the price table in 5.6 is **applied** in the game, with the module tables listed there; tests/econ/econ-test.mjs checks the source files against it.
 - One in-game day is 20 minutes of real time (`state.js:6`), so one hour of play is three game days.
 
 **Phase 6 update (agent econ).** Sections 1 to 4 below are the first write-up, from reading the code. Section 5 onward is new:
@@ -595,3 +595,29 @@ modules is edited from here; the right-hand column is a recommendation to the ow
 ### History (addition)
 
 - Phase 6, agent econ: the simulation, the map at hours 1, 5, 20 and 50, the proposed table, the Survival costs.
+
+
+## 8. Applied on wip/econ2 (agent econ, Phase B)
+
+The simulation now reads the Phase 6 fight model (`fight.js`: tire seconds = (tireBase + tireK * k^tirePow) times the species' stamina; release-only species are skipped) and the real tables of home.js, cooking.js, wildlife.js, rescues.js and outposts.js. `node tests/econ/econ-test.mjs` prints the before and applied snapshots and checks the applied numbers in the source files.
+
+| Hour | Before (old tables) coins/h, earned | Applied coins/h, earned | Target coins/h |
+|---|---|---|---|
+| 1 | 459, 429 | 480, 450 | 250 to 500 |
+| 5 | 795, 3,103 | 887, 3,780 | 800 to 1,200 |
+| 20 | 3,528, 44,318 | 2,992, 39,871 | 2,000 to 3,000 |
+| 50 | 4,089, 164,457 | 3,808, 150,020 | 4,000 to 6,000 (5% tolerance) |
+
+Key purchases land at cutter hour 9.8, schooner 25.2, three-master 44.7. The first home building (shore hut, 1,244 coins) is the longest wait in the first five hours (0.9 h). Home buildings total about 128,000 coins plus about 12,000 in materials: a second large sink beside the boats.
+
+Applied game changes (each at the top of its file, or one line):
+- shipyard.js rod-holder bite clamp bite floor 220 s to a 600 to 900 s clamp: four lines paid more than hand fishing. Lines are now 15% of income at hour 20.
+- journal.js zone sets 500 to 1,200, every sea 800, every island 1,000, rare moments 1,500, hidden places 1,200, whole sea 5,000; new Legends set 3,000: a set should be worth 20 to 40 minutes of income.
+- events.js contest prize 500 plus 8 per kg (was 150 plus 4): about half an hour of income at hour 10 to 20.
+- catch.js ember idol 1,000 (was 1,500): one find paid three hours of early fishing.
+- cooking.js: preserve.away 1.3 to 2.0 (COOKING-TRADE.md: preserved goods sell far better far away; the late-game income the map needs); dish base 14/30/55 to 18/40/70 (a cooked dish was barely worth the stop); register 20/45/140/300 to 30/70/200/400.
+- wildlife.js request pay 30/50/90/150 to 50/80/140/220 (a request is a 5 to 10 minute task that paid less than fishing).
+- rescues.js rewards crew 40, tow 60, pump 70, cut 60, dive 50 to 120, 200, 220, 200, 160 (a rescue is a 10 to 20 minute detour at most once in four game days).
+- travel.js and outposts.js: no change; their numbers already match the proposal.
+
+Left open: the world pots (branch wip/world, not merged) are too strong at hour 1; suggest potPerDay 0.8, potDaysCap 2, potPrice 60. Hour 50 is at the bottom of its range (3,808): the three-master purchase and trade runs carry late income, so measure it in play (section 4).
