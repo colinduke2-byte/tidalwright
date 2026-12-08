@@ -573,7 +573,7 @@ function step(dt) {
   mangroves.update(dt, t, focus);
   seafloor.update(dt, t, focus);
   refreshBommies(dt);
-  life.setBow(boat.hullBow ?? 3.5); life.update(dt, t, player.position);
+  life.setBow(boat.hullBow ?? 3.5); life.setHull(boat, (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught); life.update(dt, t, player.position);
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   town.update(dt, t);

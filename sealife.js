@@ -58,6 +58,28 @@ function segDist(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1z) {
   SEG.x = rx + d1x * s - d2x * t; SEG.y = ry + d1y * s - d2y * t; SEG.z = rz + d1z * s - d2z * t;
   SEG.d = Math.sqrt(SEG.x * SEG.x + SEG.y * SEG.y + SEG.z * SEG.z); return SEG.d;
 }
+// The player's boat, as life animals keep off her (life.setHull): her planform is an ellipse from the stem to the transom
+// (shipyard.js hullShape, as avoid.js, camera.js and the overlap meter see it), keel (dr) to deck (top), and her velocity. (Steering
+// treats her as reaching up from her keel: a dolphin in the air above her may come down on her.)
+// Scripts used to ride, roam and turn through her: a bow-riding pod's home sat a metre or two ahead of her stem, measured from
+// the player at the helm, with the pod spread round it, so most of the pod swam inside her bow; a roaming pod or whale never
+// knew she was there. Now a group's home keeps clear of her, bow riders ride beyond her stem, and every body steers off her
+// and is slid out past her side if it still touches (hullBody).
+const HULL = { on: false, x: 0, z: 0, fx: 0, fz: 1, mid: 0, hl: 5, hb: 1.5, dr: 1.7, top: 1, vx: 0, vz: 0, sp: 0, slides: 0, maxSlide: 0 };   // (slides, maxSlide: tests)
+const HP = { x: 0, z: 0, d: 0 };   // hullPush() / hullBody(): the way out (world x, z, m) and how deep
+// How deep the sphere (x, y, z, r) is inside her planform grown by m; HP gets the shorter way out: past her side, or ahead of
+// her stem (behind her transom). 0 when clear.
+function hullPush(x, y, z, r, m, sg = 1) {
+  if (y - r > HULL.top || y + r < -HULL.dr) return 0;
+  const dx = x - HULL.x, dz = z - HULL.z, lz = dx * HULL.fx + dz * HULL.fz - HULL.mid, lx = dx * HULL.fz - dz * HULL.fx;
+  const A = HULL.hl + r + m, Bm = HULL.hb + r + m, u = lz / A, w = lx / Bm;
+  if (u * u + w * w >= 1) return 0;
+  const dl = Bm * Math.sqrt(1 - u * u) - Math.abs(lx), da = A * Math.sqrt(1 - w * w) - Math.abs(lz);
+  let px = 0, pz = 0;
+  if (dl <= da) px = (lx > 0 ? 1 : lx < 0 ? -1 : sg) * dl; else pz = (lz >= 0 ? 1 : -1) * da;
+  HP.x = px * HULL.fz + pz * HULL.fx; HP.z = -px * HULL.fx + pz * HULL.fz; HP.d = dl <= da ? dl : da;
+  return HP.d;
+}
 const BIG_SEP = [0, 0, 0, 0, 0, 0, 0];   // spaceBody(): push x y z, the near bodies' mean velocity x y z, their total weight
 const RELOC_MIN = 78;     // m: a relocated group lands at least this far from the focus
 const FLEE_DECAY = 1.6;   // 1/s: a scare() push fades over ~1.5 s
@@ -359,11 +381,14 @@ class Population {
         if (g.modeT < 0) { g.mode = g.mode === 'bow' ? 'roam' : 'bow'; g.modeT = g.mode === 'bow' ? 25 + this.r() * 15 : 20 + this.r() * 25; }
         bow = g.mode === 'bow' && F.speed > 2 && B.bow !== false;   // only a boat under way has a bow wave to ride
       }
-      if (bow) {   // ride just ahead of the bow
-        const ride = 7 + Math.max(0, (F.bow ?? 3.5) - 3.5) * 1.4, tx = F.x + F.fx * ride, tz = F.z + F.fz * ride, dx = tx - g.hx, dz = tz - g.hz, d = Math.hypot(dx, dz);
+      if (bow) {   // ride ahead of the bow: the pod's home beyond her stem by part of its spread and half a body (a member that drops back is steered off her)
+        let tx, tz, ang = F.ang;
+        if (HULL.on) { const s = HULL.mid + HULL.hl + 0.3 * Math.min(B.radius ?? 1, 6) + 0.5 * sp.length * show + 1; tx = HULL.x + HULL.fx * s; tz = HULL.z + HULL.fz * s; ang = Math.atan2(HULL.fx, HULL.fz); }
+        else { const ride = 7 + Math.max(0, (F.bow ?? 3.5) - 3.5) * 1.4; tx = F.x + F.fx * ride; tz = F.z + F.fz * ride; }
+        const dx = tx - g.hx, dz = tz - g.hz, d = Math.hypot(dx, dz);
         const step = Math.min(d, Math.max(sp.speed[0], F.speed + 1.5) * (d > 12 ? 1.6 : 1) * dt);
         if (d > 1e-3) { g.hx += dx / d * step; g.hz += dz / d * step; g.head = Math.atan2(dx, dz); }
-        if (d < 4) g.head = F.ang;
+        if (d < 4) g.head = ang;
       } else {
         g.head += dt * (Math.sin(t * 0.11 + g.seed) * 0.25 + Math.sin(t * 0.047 + g.seed * 2) * 0.2) * (B.turn ?? 1);
         if (g.site) {   // keep near its wreck
@@ -387,6 +412,10 @@ class Population {
       if (B.above != null) g.ty = this.pickDepth(g.hx, g.hz);
       this.bandAt(this.ground(g.hx, g.hz), show);
       ty = this.bBot > this.bTop ? this.bTop : clamp(g.ty, this.bBot, this.bTop);
+    }
+    if (HULL.on && B.kind !== 'reef' && g.hy + this.halfH * show + 1.5 > -HULL.dr) {   // the home of a group at her depth goes round the player's boat, not through her (a school deeper than her keel may still pass under her)
+      const clr = 0.5 * sp.length * show + Math.min(B.radius ?? 1, 6);
+      if (hullPush(g.hx, -0.5, g.hz, clr, 0.5, g.dir) > 0) { g.hx += HP.x; g.hz += HP.z; }
     }
     g.hy += clamp((ty - g.hy) * lerpK(0.5, dt), -vr * dt, vr * dt);
     const k = 1 / Math.max(dt, 1e-4), cap = sp.speed[1] * 1.6;
@@ -423,6 +452,7 @@ class Population {
         else if ((g.hx - F.x) ** 2 + (g.hz - F.z) ** 2 > 150 * 150) g.retry = 4;
       }
       this.moveHome(g, dt, t, F);
+      const nearHull = HULL.on && Math.hypot(g.hx - HULL.x, g.hz - HULL.z) < g.ext + this.reach + HULL.hl + Math.abs(HULL.mid) + 6 + HULL.sp * 1.5;   // (bodies of this group can reach her this frame or in the next 1.5 s)
       const multi = g.i1 - g.i0 > 1 && !this.big;
       let mcx = 0, mcy = 0, mcz = 0, mvx = 0, mvy = 0, mvz = 0, mn = 0, cs = 1;
       if (this.big) {   // school sums and a separation grid, both from the start-of-frame positions
@@ -500,6 +530,10 @@ class Population {
         if (spaced) {   // a body that would touch another big animal's is pushed off it (pods only sideways) and swims along with it, not across it
           const f = Math.max(cruise, 0.8) * 3, al = Math.min(1, BIG_SEP[6]) * 0.4, wv = BIG_SEP[6] > 1e-6 ? 1 / BIG_SEP[6] : 0;
           dx += (BIG_SEP[3] * wv - dx) * al + BIG_SEP[0] * f; dz += (BIG_SEP[5] * wv - dz) * al + BIG_SEP[2] * f; if (!pod) dy += BIG_SEP[1] * f * 0.5;
+        }
+        if (nearHull) {   // steer off the player's boat: where this body will be in 1.2 s relative to her (she may be sailing at it)
+          const tau = 1.2, d0 = this.hullBody(i, px + (v[k] - HULL.vx) * tau, Math.min(py, 0), pz + (v[k + 2] - HULL.vz) * tau, 1.0);   // (one in the air now may come down on her: her side reaches up to it)
+          if (d0 > 0) { const f = (Math.max(cruise, 1) + HULL.sp) * 1.5 * Math.min(1, d0 / 1.5) / d0; dx += HP.x * f; dz += HP.z * f; }
         }
         const wa = t * 0.6 + i * 2.39;   // per-animal wander
         dx += Math.sin(wa) * cruise * 0.25; dz += Math.cos(wa * 0.83) * cruise * 0.25; dy += Math.sin(wa * 0.7) * cruise * 0.05;
@@ -597,6 +631,13 @@ class Population {
         this.gy[i] = gN;
         p[k] = nx; p[k + 1] = ny; p[k + 2] = nz; v[k] = vx; v[k + 1] = pod ? 0 : vy; v[k + 2] = vz;
         this.orient(i, dt, vx, vyO, vz, s, cruise, fear);
+        if (nearHull) for (let it = 0; it < 2; it++) {   // still touching her (with this frame's heading and pitch): slide out past her side (or ahead of her stem), and no velocity left into her
+          const d = this.hullBody(i, nx, ny, nz, 0.2); if (d <= 0) break;
+          const ux = HP.x / d, uz = HP.z / d, e = d + 0.02; HULL.slides++; if (e > HULL.maxSlide) HULL.maxSlide = e;
+          nx = Math.fround(nx + ux * e); nz = Math.fround(nz + uz * e); p[k] = nx; p[k + 2] = nz;
+          const vn = (v[k] - HULL.vx) * ux + (v[k + 2] - HULL.vz) * uz; if (vn < 0) { v[k] -= ux * vn; v[k + 2] -= uz * vn; }
+          this.gy[i] = this.ground(nx, nz);
+        }
         if (B.leap && this.arcT[i] >= 0) this.amp[i] = this.arcT[i] < 0.2 ? 1.5 : 0.12;   // a few hard beats, then a glide
         const fx = nx - F.x, fz = nz - F.z, hx = nx - g.hx, hz = nz - g.hz;
         minD2 = Math.min(minD2, fx * fx + fz * fz); ext2 = Math.max(ext2, hx * hx + hz * hz);
@@ -676,6 +717,19 @@ class Population {
     const g = this.mesh.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
     const r = Math.max((b.max.y - b.min.y) / 2, 0.3 * (b.max.x - b.min.x) / 2);
     return (this.cap = { r, h: Math.max((b.max.z - b.min.z) / 2 - r, 0), cy: (b.max.y + b.min.y) / 2, cz: (b.max.z + b.min.z) / 2 });
+  }
+  // hullBody: how deep animal i's body (its capsule along its heading and pitch, centred at x y z) is inside the player's hull
+  // grown by m; HP gets the way out of the deepest point. 0 when clear.
+  hullBody(i, x, y, z, m) {
+    const C = this.capsule(), sc = this.scale[i], r = C ? C.r * sc : Math.max(this.halfW, this.halfH) * sc, h = C ? C.h * sc : Math.max(0.5 * this.sp.length * sc - r, 0);
+    const oz = C ? C.cz * sc : 0, oy = C ? C.cy * sc : 0, cp = Math.cos(this.pitch[i]), fx = Math.sin(this.yaw[i]) * cp, fy = Math.sin(this.pitch[i]), fz = Math.cos(this.yaw[i]) * cp;
+    const n = h > 2 ? 5 : h > 0.3 ? 3 : 1, sg = (i & 1) ? 1 : -1, mm = m + 0.15 * r;   // (mm: a sphere swept round an ellipse reaches a little past the grown ellipse)
+    let best = 0, bx = 0, bz = 0;
+    for (let s = 0; s < n; s++) {
+      const q = oz + (n === 1 ? 0 : (2 * s / (n - 1) - 1) * h), d = hullPush(x + fx * q, y + oy + fy * q, z + fz * q, r, mm, sg);
+      if (d > best) { best = d; bx = HP.x; bz = HP.z; }
+    }
+    HP.x = bx; HP.z = bz; HP.d = best; return best;
   }
   spaceBody(i, g, px, py, pz, out) {
     const C = this.capsule(); if (!C) return false;
@@ -905,6 +959,18 @@ export function createSeaLife(scene, world, opts = {}) {
     setDrawnOffset(fn) { drawnOff = fn; },
     /** How far forward the player's boat reaches (boat.hullBow): bow riders keep ahead of her stem. */
     setBow(m) { F.bow = m; },
+    /** The player's boat, every frame (before update): her animals keep off her hull. draught: her keel below the waterline (m). Null: no boat. */
+    /** Tests: how many times a body was slid out of the player's hull (its own steering was not enough) and the longest slide (m) since the last reset. */
+    get hullSlides() { return { n: HULL.slides, max: HULL.maxSlide }; },
+    resetHullSlides() { HULL.slides = 0; HULL.maxSlide = 0; },
+    setHull(boat, draught = 1.7) {
+      if (!boat || !boat.position) { HULL.on = false; return; }
+      const hs = boat.hullShape, h = Number.isFinite(boat.heading) ? boat.heading : 0, s = Number.isFinite(boat.speed) ? boat.speed : 0;
+      HULL.on = Number.isFinite(boat.position.x + boat.position.z); HULL.x = boat.position.x; HULL.z = boat.position.z; HULL.fx = Math.sin(h); HULL.fz = Math.cos(h);
+      if (hs) { HULL.mid = hs.c; HULL.hl = hs.a; HULL.hb = hs.b; }
+      else { const bw = boat.hullBow ?? 3.5; HULL.mid = (bw - 3.3) / 2; HULL.hl = (bw + 3.3) / 2 * 1.1; HULL.hb = 1.4; }   // (no planform: the small boat's box, a little fuller)
+      HULL.dr = Number.isFinite(draught) ? draught : 1.7; HULL.vx = HULL.fx * s; HULL.vz = HULL.fz * s; HULL.sp = Math.abs(s);
+    },
     /** Tests: true streams a fixed number of species and placements per frame instead of a time budget, so two runs (avoid off and on) see the same animals. */
     set fixedBudget(v) { PLACE.fixed = !!v; },
     get env() { return { hour: ENV.hour, night: ENV.night, sleep: ENV.sleep }; },
