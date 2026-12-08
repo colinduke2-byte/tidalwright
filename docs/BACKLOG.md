@@ -50,3 +50,8 @@ Unfinished work saved on GitHub, to review and merge:
   wide; the bottom quarter of the screen near the camera goes almost solid white; whitecaps form regular horizontal rows
   across the screen to the horizon; a dark grey smoke-like smudge off the starboard quarter at the stern; a small cyan patch
   in 46 m of water; the distant Lantern Cays float on a pale band above the horizon with a vertical reflection. Sent to the water agent.
+- New gear the fishing drafts need (not in the catch data yet): a night dip net with a lamp (flying fish), a cast net
+  (striped mullet), an aquarium hand net (Banggai cardinalfish, garibaldi, release only). Cuttlefish now has rod in the
+  data, but the rod bite tables only draw swimming sea life, so rod cuttlefish needs a code change too. Tiger shark as
+  targeted catch-and-release and the endangered-fish release rules are still to build. Sulphur molly and Arrow cichlid
+  should move from the market to the catch register (crater-species.md).
