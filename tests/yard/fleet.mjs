@@ -20,7 +20,7 @@ const r = await h.ev(async () => {
       moved: !y.fleet[4].up.crane && y.fleet[4].up.rods === 1 && y.store.some((q) => q.k === 'crane') }; }
   // ---- buy out of order: the three-master first, no cutter or schooner
   o.b3 = yard.buyTier(3); o.owned1 = [...rec().owned]; o.tier1 = rec().tier;
-  o.bad = yard.buyTier(9);
+  o.bad = yard.buyTier(M.TIERS.length);   // (past the last boat: no such boat)
   // ---- per boat parts, looks and names
   o.k3 = yard.buyUp('keel'); o.l3 = yard.setLook('hull', 2); o.n3 = yard.rename('Alpha');
   o.b0 = yard.buyTier(0);   // already owned: sail her
@@ -93,7 +93,7 @@ const r = await h.ev(async () => {
   o.none = { tier: rec().tier, owned: [...rec().owned], parts: Object.keys(rec().up).length + rec().store.length };
   return o;
 });
-ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2', r.table);
+ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2 | 5/3/4/4/5', r.table);   // (the last: the expedition ketch)
 ok('the small boats are offered only the parts made for them', r.small.crane && /too small/.test(r.small.crane) && r.small.bunk && /too small|no cabin/.test(r.small.bunk) && r.small.rods === '' && r.small.skiffSonar === '', r.small);
 ok('a save with a part the small boat cannot carry puts it in storage', r.small.moved, r.small);
 ok('all 15 upgrades map to a slot kind', r.mapped && r.nKeys === 15, r.perKind);

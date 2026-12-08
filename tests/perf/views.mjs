@@ -67,6 +67,9 @@ const VIEWS = [
   // Phase 6 (fleet): the pearl lugger and the catamaran (fleet.js), fully upgraded with every deck option, at the helm off the home dock; a page each
   ['lugger-helm-full', 'helm', { spawn: true, q: 'yard=7full&deck=full' }],
   ['catamaran-helm-full', 'helm', { spawn: true, q: 'yard=8full&deck=full' }],
+  // fleet wave 2: the expedition ketch (ketch.js), fully upgraded with every deck option, off the home dock and in the harbour
+  ['ketch-helm-full', 'helm', { spawn: true, q: 'yard=ketchfull&deck=full' }],
+  ['ketch-harbour-helm-full', 'helm', { town: 'quayEnd', off: 70, q: 'yard=ketchfull&deck=full' }],
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {

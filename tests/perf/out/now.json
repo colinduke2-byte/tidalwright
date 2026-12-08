@@ -1,0 +1,110 @@
+[
+ {
+  "name": "catamaran-helm-full",
+  "calls": 347,
+  "tris": 1460593,
+  "mainCalls": 276,
+  "mainTris": 1259644,
+  "shadowCalls": 51,
+  "shadowTris": 169561,
+  "reflCalls": 18,
+  "reflTris": 25924,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "helm",
+  "pos": [
+   12,
+   0.5,
+   -89
+  ],
+  "top": [
+   "main world/scn-seagrass/scn-seagrass: 6c 237k (2707 inst)",
+   "main world/terrain/tile: 40c 201k",
+   "main tw-water/tw-water-part: 25c 135k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main sealife-sardine-far: 1c 43k (238 inst)",
+   "main world/scn-rocks/scn-rocks: 4c 38k (480 inst)",
+   "shadow world: 2c 37k",
+   "main world: 2c 37k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-kelp/scn-kelp: 7c 26k (272 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
+  ],
+  "stepMs": 33.63500000014901
+ },
+ {
+  "name": "ketch-helm-full",
+  "calls": 346,
+  "tris": 1474662,
+  "mainCalls": 273,
+  "mainTris": 1271203,
+  "shadowCalls": 51,
+  "shadowTris": 169989,
+  "reflCalls": 20,
+  "reflTris": 28006,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "helm",
+  "pos": [
+   15,
+   0.2,
+   -88
+  ],
+  "top": [
+   "main world/scn-seagrass/scn-seagrass: 6c 238k (2714 inst)",
+   "main world/terrain/tile: 43c 214k",
+   "main tw-water/tw-water-part: 26c 137k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "main world/scn-rocks/scn-rocks: 4c 38k (480 inst)",
+   "shadow world: 2c 37k",
+   "main world: 2c 37k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-kelp/scn-kelp: 7c 26k (275 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
+  ],
+  "stepMs": 47.390000000223516
+ },
+ {
+  "name": "ketch-harbour-helm-full",
+  "calls": 252,
+  "tris": 1291683,
+  "mainCalls": 197,
+  "mainTris": 1116762,
+  "shadowCalls": 41,
+  "shadowTris": 131047,
+  "reflCalls": 13,
+  "reflTris": 33774,
+  "farCalls": 1,
+  "farTris": 10100,
+  "mode": "helm",
+  "pos": [
+   -1460,
+   0.5,
+   -3055
+  ],
+  "top": [
+   "main world/terrain/tile: 52c 318k",
+   "main tw-water/tw-water-part: 27c 140k",
+   "main town/town-near/town-buildings: 1c 63k",
+   "main islands/isle-cliffs/isle-gorse-far: 1c 52k (323 inst)",
+   "shadow world/terrain/tile-shadow: 16c 37k (16 inst)",
+   "main islands/isle-cliffs/isle-limeA: 1c 36k (288 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main islands/isle-cliffs/isle-heath-far: 1c 30k (187 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "main islands/isle-cliffs/isle-tussock-far: 1c 25k (1057 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)"
+  ],
+  "stepMs": 12.340000000223517
+ }
+]

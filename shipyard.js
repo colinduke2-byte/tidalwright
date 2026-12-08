@@ -1154,11 +1154,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     get hasCrane() { return !!Y.up.crane && S === Y; }, craneMaxKg: () => (Y.up.crane ? CRANE_KG * (1 + 0.5 * Y.tier) : 0),
     debug: { hud, flares, lines, lookout, get linesReady() { return { fishing: !!FM, sealife: !!SL, log: !!log, mine: S === Y, aboard: aboard(), rods: Y.up.rods | 0 }; }, get refitted() { return refitted; } },
   };
-  // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the biggest with everything.
+  // ?yard=<tier>[full] draws that boat without buying it (tests, the frame budget): ?yard=3full is the biggest with everything; ?yard=<id>[full] by her id.
   try {
     const q = new URLSearchParams(location.search).get('yard');
-    if (q) { const all = {}, qt = clamp(parseInt(q, 10) || 0, 0, TIERS.length - 1); if (q.includes('full')) for (const k of UP_KEYS) if (partFits(qt, k)) all[k] = UPGRADES[k].levels.length;
-      forced = Object.assign(cleanYard({ tier: parseInt(q, 10) || 0, up: all, look: q.includes('full') ? { figure: 1, pattern: 2, finish: 1, cloth: 1, rope: 1, boot: 1 } : {} }), { cloth: q.includes('full') ? 3 : 0 }); }
+    const qn = q && !/^\d/.test(q) ? Math.max(0, tierOf(q.replace(/full$/, ''))) : parseInt(q, 10) || 0;   // (?yard=ketchfull: a boat by her id)
+    if (q) { const all = {}, qt = clamp(qn, 0, TIERS.length - 1); if (q.includes('full')) for (const k of UP_KEYS) if (partFits(qt, k)) all[k] = UPGRADES[k].levels.length;
+      forced = Object.assign(cleanYard({ tier: qn, up: all, look: q.includes('full') ? { figure: 1, pattern: 2, finish: 1, cloth: 1, rope: 1, boot: 1 } : {} }), { cloth: q.includes('full') ? 3 : 0 }); }
   } catch (e) { /* no URL here */ }
   update(0, 0);
   current = api;
