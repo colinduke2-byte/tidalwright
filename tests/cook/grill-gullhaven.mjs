@@ -67,6 +67,18 @@ const E = await h.ev(() => {
 ok(E.breath === A.breath0 + 18, 'eating octopus in coconut broth adds 18 s of breath', [A.breath0, E.breath]);
 ok(!E.hidden && /Longer breath/.test(E.chip || ''), 'the buff shows in the corner', E.chip);
 
+// ── luck: eat grilled goatfish, and uncommon fish bite more often (through fishing.js BITE_HOOKS, chained with events.js) ──
+const LK = await h.ev(async () => {
+  const tw = window.__tw, F = await import('./fishing.js'), sp = { id: 'wahoo', rarity: 'uncommon' }, com = { id: 'snapper', rarity: 'common' };
+  const w0 = F.BITE_HOOKS.weight(sp, 160, -260, 20), c0 = F.BITE_HOOKS.weight(com, 160, -260, 20);
+  const c = tw.state.g.cook; c.dishes.push({ r: 'goatfishsalt', q: 1, v: 20, at: tw.state.g.day + tw.state.g.time / 1200 });
+  tw.cooking.open('station', 'grill'); document.querySelector('[data-act=tab][data-tab=dishes]').click();
+  document.querySelector(`[data-act=eat][data-i="${c.dishes.findIndex((d) => d.r === 'goatfishsalt')}"]`).click(); tw.cooking.close(); tw.advance(1.2);
+  return { ratio: F.BITE_HOOKS.weight(sp, 160, -260, 20) / w0, common: F.BITE_HOOKS.weight(com, 160, -260, 20) / c0, breath: tw.state.stat('breathSeconds') };
+});
+ok(Math.abs(LK.ratio - 1.15) < 1e-6 && Math.abs(LK.common - 1) < 1e-9, 'grilled goatfish: uncommon fish bite 15% more, common fish the same', LK);
+ok(LK.breath === A.breath0 + 8 * 0.5, 'the octopus broth stays on as a small side buff at half strength', LK.breath);
+
 // ── Gullhaven: the quay market by the cart ──
 const G = await h.ev(async () => {
   const tw = window.__tw, T = tw.town; tw.freeze = true;

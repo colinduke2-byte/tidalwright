@@ -443,6 +443,8 @@ export function pickFish(recipe, items, freshOf) {
   const b = recipe.fish2 ? best('fish2', a.f) : null; if (recipe.fish2 && !b) return null;
   return { a: a.f, b: b ? b.f : null, fit: a.k };
 }
+/** How a dish of quality q came out, in words. */
+export const cookedWord = (q) => (q >= 1.1 ? 'just right' : q >= 0.9 ? 'well' : q >= 0.7 ? 'not quite right' : 'burnt at the edges');
 /** Value in coins of a dish of quality q made with fish worth fishValue coins. */
 export const dishValue = (recipe, q, fishValue) => Math.max(1, Math.round((COOK.dish.base[recipe.str] + COOK.dish.fishK * fishValue) * q));
 /** Experiment: the recipe this combination makes (fish species, sorted extras), or null. */
@@ -611,7 +613,18 @@ export function createCooking({ state, player, world, market, town, danger, home
     if (normalMode() && sp && sp.rarity && sp.rarity !== 'common') { const c = state.g.cook; if (c && c.buff) w *= buffAmount(c, 'luck', now()); }
     return w;
   };
-  const chainLuck = () => { if (biteHooks && biteHooks.weight !== myWeight) { myWeight.inner = biteHooks.weight; biteHooks.weight = myWeight; } };
+  // Chain into fishing.js BITE_HOOKS.weight. Other modules (events.js) chain themselves on top and self-heal by stepping
+  // back in front, so this one goes in at the bottom of the chain, just above the plain hook (rarity.js), and never in
+  // front of a chained wrapper: that would make a loop.
+  myWeight.inner = null;
+  const inChain = (f) => { for (let k = 0; f && k < 32; k++, f = f.inner) if (f === myWeight) return true; return false; };
+  const chainLuck = () => {
+    if (!biteHooks || inChain(biteHooks.weight)) return;
+    let prev = null, f = biteHooks.weight;
+    for (let k = 0; f && 'inner' in f && k < 32; k++) { prev = f; f = f.inner; }
+    myWeight.inner = f || null;
+    if (prev) prev.inner = myWeight; else biteHooks.weight = myWeight;
+  };
   import('./fishing.js').then((m) => { if (m.BITE_HOOKS) { biteHooks = m.BITE_HOOKS; chainLuck(); } }).catch(() => {});
 
   // ---- the register: records as the fish land ----
@@ -723,7 +736,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const dish = { r: r.id, q, v: dishValue(r, q, fishV), at: now() };
     c.dishes.push(dish);
     if (job.learn && !c.known.includes(r.id)) c.known.push(r.id);
-    const word = q >= 1.1 ? 'just right' : q >= 0.9 ? 'well' : q >= 0.7 ? 'a little underdone' : 'burnt at the edges';
+    const word = cookedWord(q);
     setNote(`${job.learn ? 'A new dish for your cookbook. ' : ''}${r.name}, cooked ${word}.${scraps.bait ? ` The trimmings make ${scraps.bait} bait strip${scraps.bait > 1 ? 's' : ''}.` : ''}`);
     tab = 'dishes'; state.save(); render();
     return dish;
@@ -877,7 +890,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   function renderDishes(c, q) {
     if (!c.dishes.length) return `<p class="twm-empty">You have no dishes. Cook one at the deck grill, the galley stove or the campfire.</p>${buffText(c)}`;
     let h = buffText(c) + '<div class="twm-rows">';
-    c.dishes.forEach((D, i) => { const r = RECIPE_BY[D.r]; h += row(esc(r.name), `${esc(BUFF_NAME[r.buff])}, ${r.str}. Quality ${Math.round(D.q * 100)}%.`, q ? `${dishPrice(D)}<small> coins</small>` : null, `<button class="go" data-act="eat" data-i="${i}">Eat</button>${q ? `<button data-act="sell-dish" data-i="${i}">Sell</button>` : ''}`); });
+    c.dishes.forEach((D, i) => { const r = RECIPE_BY[D.r]; h += row(esc(r.name), `${esc(BUFF_NAME[r.buff])}, ${r.str}. Cooked ${cookedWord(D.q)}.`, q ? `${dishPrice(D)}<small> coins</small>` : null, `<button class="go" data-act="eat" data-i="${i}">Eat</button>${q ? `<button data-act="sell-dish" data-i="${i}">Sell</button>` : ''}`); });
     return h + '</div>';
   }
   function buffText(c) {
@@ -1022,7 +1035,7 @@ function injectCss() {
 .twc-picks{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0;font-size:12.5px;color:#cfe3ef}
 .twc-picks label{cursor:pointer;white-space:nowrap}
 .twc-panel button[disabled]{opacity:.45;cursor:default}
-.twc-chip{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:rgba(8,30,46,.72);color:#ffd27a;
+.twc-chip{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));background:rgba(8,30,46,.72);color:#ffd27a;
   border-radius:9px;padding:5px 11px;font:12px/1.4 system-ui,sans-serif;pointer-events:none;z-index:5}
 .twc-chip[hidden]{display:none}`;
   document.head.appendChild(s);
