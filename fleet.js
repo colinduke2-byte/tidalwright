@@ -32,6 +32,7 @@ export const FLEET = {
     thick: 0.14,              // the bridge deck's depth
     z0: -3.0, z1: 3.6,        // the bridge deck, from the after beam to its fore edge
     beam: { z: 7.75, y: 0.765, r: 0.085 },   // the forward crossbeam between the bows (ship.js RIG[8].stem and .roller stand on it)
+    figureK: -0.25,   // her figureheads' size, as a beamK (ship.js buildFigurehead: 0.75 + 0.25 beamK of the sloop's)
     moor: { bow: [0.55, 0.9, 7.75], stern: [0.9, 0.76, -3.24] },   // where her dock lines are made fast (docking.js): a cleat on the crossbeam and one on the after beam, each side
     net: 0.17,                // the trampoline's mesh (m)
     spine: 0.42,              // the catwalk's width
@@ -242,6 +243,11 @@ export function catProfile(G, n) {
   const at = (A, z) => { let i = 0; while (i < Z.length - 2 && z > Z[i + 1]) i++; const u = clamp((z - Z[i]) / (Z[i + 1] - Z[i]), 0, 1); return lerp(A[i], A[i + 1], u); };
   for (let i = 0; i < n; i++) { const z = lerp(Z[0], Z[Z.length - 1], i / (n - 1)); data[i * 4] = Math.max(0.02, at(C.hullB, z)); data[i * 4 + 1] = at(C.hullS, z); data[i * 4 + 2] = at(C.hullK, z); data[i * 4 + 3] = 0.45; }
   return { z0: Z[0], z1: Z[Z.length - 1], data };
+}
+// A figurehead on each bow, drawn small for her slim hulls. draw(g): ship.js draws one on the centre line of a boat like g.
+export function catFigureheads(B, G, draw) {
+  for (const sx of [1, -1]) { B.xform(new THREE.Matrix4().makeTranslation(sx * FLEET.cat.off, 0, 0)); draw({ bow: G.bow, beamK: FLEET.cat.figureK }); }
+  B.xform(null);
 }
 // Both hulls (B: the hull batch). hull(L): ship.js draws one hull of lines L on the centre line.
 export function buildCatHulls(B, G, K, hull) {
