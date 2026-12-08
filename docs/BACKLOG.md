@@ -86,3 +86,7 @@ Unfinished work saved on GitHub, to review and merge:
 - Night deck lanterns now pool at LAMP_POOL 0.85 on lamp slot 5; check in play that nights are not too dark aboard.
 - The catamaran's deckhouse is 1.2 m tall for a sitting saloon and looks boxier; the lugger's stove pipe runs
   diagonally aft through her cabin. Revisit if they read badly in play.
+- Catch data (checked): rod cuttlefish, the molly and cichlid on the register, and the three nets already work. Still to
+  build (Phase 7): tiger shark catch-and-release (a rod fight row, a leader-release landing with measure and photo, a
+  register entry) and the endangered-fish release rules (release rows, the journal's catchable flag, the register
+  payout); the journal shows garibaldi as not catchable although the hand net takes it.
