@@ -97,5 +97,12 @@ if (want('turtle')) {
   await h.ev(() => { __tw.encounters.force('barnacle'); });
   await sequence('turtle', '^encounter-oldbarnacle$', 0, 2.7, [[4, 'swim 4 s'], [6, 'swim 11 s']]);
 }
+if (want('school')) {   // a bait ball beside a diver: the ripple band running round it
+  const w = await deepSpot(-200, -300, -14, -40); await go(w.x, w.z, 'dive', -6, 0);
+  await h.ev(() => { const P = __tw.player.position; __tw.schools.force({ x: P.x + 8, z: P.z, age: 60, preds: { tuna: 0, dolphin: 0, sailfish: 0 } }); __tw.advance(2); });
+  const nm = await h.ev(() => __tw.schools.pools.bait.near.name);
+  await sequence('school', '^' + nm + '$', 0, 2.4, [[1, 'bait ball']], 0.15);
+  await h.ev(() => __tw.schools.force(null));
+}
 const errs = h.errors.filter((x) => !/favicon/.test(x)); console.log(errs.length ? 'ERRORS ' + errs.slice(0, 3).join(' | ') : 'no console errors');
 await h.browser.close();

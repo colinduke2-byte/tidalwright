@@ -30,6 +30,14 @@ const GROUPS = {
 };
 const want = (g) => !ONLY.length || ONLY.includes(g);
 
+// ---- 0. reef fish burst and glide (the shader gate, swimbend.js): a reef fish's tail beat comes in kicks and coasts ----
+if (want('school')) for (const id of ['muttonsnapper', 'bluetang', 'sergeantmajor', 'frenchangel', 'snapper']) {
+  const sp = speciesById(id); if (!sp) continue;
+  const amps = []; for (let ph = 0; ph < 300; ph += 0.4) amps.push(Math.abs(spineAt(sp, 1, ph, 1, 0, 0)[0]) / sp.length);
+  const hi = Math.max(...amps), lo = amps.map((a, i) => Math.max(...amps.slice(i, i + 16))).reduce((m, v) => Math.min(m, v), 9);
+  ok(`school: ${id} (${sp.plan}) bursts and glides`, bendParams(sp)[0] > 0.3 && lo < 0.35 * hi, `burst depth ${bendParams(sp)[0]}, coasting tail swing ${(lo / hi * 100).toFixed(0)}% of a kick`);
+}
+
 // ---- 1. spine: continuous curvature, curving into a turn, arch ----
 for (const [g, ids] of Object.entries(GROUPS)) {
   if (!want(g)) continue;
@@ -139,6 +147,22 @@ if (!NODE_ONLY) {
   if (want('dolphin')) { await helm(); await h.ev(() => { __tw.boat.speed = 4; __tw.encounters.force('dolphins'); }); judge('dolphins (bow riding, leaps)', await record('^encounter-dolphin$', 30), speciesById('dolphin'), { beatCheck: false }); }
   if (want('manta')) { await dive(-10, -30); await h.ev(() => __tw.encounters.force('mantas')); judge('mantas (feeding loops)', await record('^encounter-manta$', 25), speciesById('manta')); }
   if (want('turtle')) { await dive(-6, -20); await h.ev(() => __tw.encounters.force('barnacle')); judge('turtle (Old Barnacle)', await record('^encounter-oldbarnacle$', 25), speciesById('turtle'), { beatCheck: false }); }
+  if (want('school')) {   // a bait ball: a ripple band (bend, harder beat) runs round it
+    await dive(-14, -40);
+    await h.ev(() => { const P = __tw.player.position; __tw.schools.force({ x: P.x + 8, z: P.z, age: 60, preds: { tuna: 0, dolphin: 0, sailfish: 0 } }); __tw.advance(2); });
+    const fr = await h.ev(([src]) => { const f = eval(src), out = []; for (let k = 0; k < 60; k++) { __tw.advance(1 / 30); const b = __tw.schools.live.find((q) => q.id === 'bb-test');
+      out.push({ b: b ? [b.x, b.y, b.z] : null, f: f(new RegExp('^' + __tw.schools.pools.bait.near.name + '(-far)?$')).map((q) => [q.e[12], q.e[13], q.e[14], q.bend]) }); } return out; }, [SAMPLE]);
+    const withBall = fr.filter((q) => q.b && q.f.length > 50);
+    ok('school: a bait ball is drawn', withBall.length > 50, `${withBall.length} frames, ${withBall[0]?.f.length ?? 0} fish`);
+    if (withBall.length > 50) {
+      const share = withBall.map((q) => q.f.filter((v) => Math.abs(v[3]) > 0.15).length / q.f.length), mean = share.reduce((a, b) => a + b, 0) / share.length;
+      ok('school: a band of the fish is in the ripple at a time (not all, not none)', mean > 0.02 && mean < 0.4, `${(mean * 100).toFixed(1)}% of fish bent by the ripple`);
+      const ang = withBall.map((q) => { let sx = 0, sz = 0; for (const v of q.f) if (Math.abs(v[3]) > 0.15) { const a = Math.atan2(v[0] - q.b[0], v[2] - q.b[2]); sx += Math.sin(a); sz += Math.cos(a); } return Math.atan2(sx, sz); });
+      let moved = 0; for (let k = 1; k < ang.length; k++) moved += wrap(ang[k] - ang[k - 1]);
+      ok('school: the ripple travels round the ball', Math.abs(moved) > 0.8, `band moved ${moved.toFixed(2)} rad in 2 s`);
+    }
+    await h.ev(() => __tw.schools.force(null));
+  }
   if (want('shark')) {
     await dive(-7, -12);
     await h.ev(() => { const S = __tw.sharks; for (const [k, d, a] of [['greyreef', 9, 0], ['tiger', 12, 2]]) { const s = S.debug.spawn(k, d, a); S.debug.force(s, 'orbit', { esc: 0.3, rad: 8, interest: 1 }); } });

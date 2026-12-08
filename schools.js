@@ -45,6 +45,9 @@ const SPRAY_R = 900;         // m: balls this close make surface spray
 const MAX_HOLES = 12;
 
 /** Writes a scale * Ry(yaw) * Rx(-pitch) matrix (sealife's convention: nose +z) into a matrix array at element o. */
+// Ripple band: 0 outside, a smooth bump to 1 where cos(a) is near 1 (narrow, so a few fish at a time are in it).
+const RIP_W = 1.9;   // rad/s: how fast the band runs round a bait ball, relative to its spin
+function ripple(a) { const c = Math.cos(a); return c > 0.6 ? ((c - 0.6) / 0.4) ** 2 : 0; }
 function writeFish(A, o, x, y, z, yaw, pitch, s) {
   const a = Math.cos(pitch), b = -Math.sin(pitch), c = Math.cos(yaw), d = Math.sin(yaw);
   A[o] = c * s; A[o + 1] = 0; A[o + 2] = -d * s; A[o + 3] = 0;
@@ -359,8 +362,11 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       }
       if (y > ceil) y = ceil - (y - ceil) * 0.2;
       const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
-      const yaw = Math.atan2(fx, fz), pitch = clamp(fy, -0.6, 0.6);
-      pool.add(x, y, z, yaw, pitch, P[o + 4], t * 11 * P[o + 3] + P[o] * 5, 1, dx * dx + dy * dy + dz * dz < NEAR_D * NEAR_D);
+      // ripple (render only): a band of startled fish runs round the ball, faster than they swim and more often under
+      // pressure; in it each fish kicks harder, flicks its flank out and curves its body, then settles back
+      const wv = ripple(th + 1.2 * hgt + b.spin * t * RIP_W + b.phase0) * (0.45 + 0.55 * b.pressure);
+      const yaw = Math.atan2(fx, fz) + 0.5 * wv * b.spin, pitch = clamp(fy, -0.6, 0.6);
+      pool.add(x, y, z, yaw, pitch, P[o + 4], t * 11 * P[o + 3] + P[o] * 5 + 0.8 * wv, 1 + 1.2 * wv, dx * dx + dy * dy + dz * dz < NEAR_D * NEAR_D, 0.9 * wv * b.spin);
     }
     stats.fish += shown;
   }
@@ -380,7 +386,9 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
       }
       if (y > -0.4) y = -0.4;
       const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
-      pool.add(x, y, z, Math.atan2(fx, fz), clamp(fy, -0.5, 0.5), P[o + 4], t * (T.pool === 'jack' ? 7 : 11) * P[o + 3] + P[o] * 5, 1 - 0.4 * night, dx * dx + dy * dy + dz * dz < NEAR_D * NEAR_D);
+      const wv = ripple(TAU * (h - t * 0.16) + 0.6 * th) * 0.7 * (1 - night);   // ripple (render only): a band of kicks climbing the column
+      pool.add(x, y, z, Math.atan2(fx, fz) + 0.4 * wv * T.spin, clamp(fy, -0.5, 0.5), P[o + 4], t * (T.pool === 'jack' ? 7 : 11) * P[o + 3] + P[o] * 5 + 0.8 * wv,
+        (1 - 0.4 * night) * (1 + 1.1 * wv), dx * dx + dy * dy + dz * dz < NEAR_D * NEAR_D, 0.8 * wv * T.spin);
     }
     stats.fish += n;
   }
