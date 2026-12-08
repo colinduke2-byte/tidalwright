@@ -2358,6 +2358,8 @@ export function createBoat(scene, ocean, world) {
       model.tiller.rotation.y += (-rudder * 0.45 - model.tiller.rotation.y) * Math.min(1, dt * 8);
       st.capX += (windward * (model.capMax ?? 0.38) * clamp(Math.abs(st.heel) * 4, 0.25, 1) - st.capX) * Math.min(1, dt * 2);   // sits to windward
       model.captain.position.x = st.capX; model.captain.rotation.z = -st.roll * 0.7;
+      if (model.capFoot) { const th = model.captain.rotation.z, [fx, fd, y0] = model.capFoot, px = th > 0 ? -fx : fx, c1 = 1 - Math.cos(th), s1 = Math.sin(th);   // a small boat: the lean pivots on the outboard foot (on the sole), not the group origin, so the foot stays on the floor
+        model.captain.position.x += px * c1 - fd * s1; model.captain.position.y = y0 - fd * c1 - px * s1; }
       // Side lights and portholes follow the stern lantern, which sky.js lights at dusk.
       const lampL = clamp((model.lanternMat.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1);
       model.navMat.color.setScalar(0.22 + 0.78 * lampL);
