@@ -74,11 +74,13 @@ const Bq = await h.ev(async () => {
 });
 ok('moored at the Gullhaven quay', Bq.moored && Bq.s0.berth === 'gull:r', JSON.stringify(Bq.s0.dock));
 ok('another boat brought out at the berth gets her own lines and fenders', Bq.sloop2.moored && Bq.sloop2.clear > 0 && Bq.saved, `clearance ${Bq.sloop2.clear.toFixed(3)} m`);
+// the page autosaves once a minute of play, and the harness page starts playing: keep the quay save and put it back
+const kept = await h.ev((KEY) => localStorage.getItem(KEY), KEY);
 await h.page.reload();
 await h.page.waitForFunction(() => window.__tw && window.__tw.player, null, { timeout: 120000 });
 await h.ev(defs);
-const C = await h.ev(async () => {
-  const T = window.__tw; T.freeze = true; T.noRender = true;
+const C = await h.ev(async ([KEY, kept]) => {
+  const T = window.__tw; T.freeze = true; T.noRender = true; localStorage.setItem(KEY, kept);
   const o = { has: T.state.hasSave(), layout0: !!T.town.layout };
   o.loaded = T.state.load(); T.menu.onContinue(); T.advance(1 / 30); o.s0 = window.__snap(); o.pending = !!T.docking.debug.pending;
   const p0 = { x: T.boat.position.x, z: T.boat.position.z };
@@ -86,7 +88,7 @@ const C = await h.ev(async () => {
   o.wait = t; o.s1 = window.__snap(); o.drift = Math.hypot(o.s1.x - p0.x, o.s1.z - p0.z);
   T.advance(20); o.s2 = window.__snap(); o.drift2 = Math.hypot(o.s2.x - p0.x, o.s2.z - p0.z);
   return o;
-});
+}, [KEY, kept]);
 ok('fresh page: the save is there and loads', C.has && C.loaded, `town laid out before the load: ${C.layout0}`);
 ok('fresh page: she is held until her berth is known, then made fast', C.s1.moored && C.s1.berth === 'gull:r' && C.drift < 0.3, `waited ${C.wait} s, moved ${C.drift.toFixed(3)} m meanwhile`);
 ok('fresh page: 20 s later she lies at her berth, clear of the quay', C.s2.moored && C.drift2 < 0.5 && C.s2.clear > 0 && C.s2.hoist < 0.05, `moved ${C.drift2.toFixed(3)} m, clearance ${C.s2.clear.toFixed(3)} m`);
