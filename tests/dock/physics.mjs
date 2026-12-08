@@ -115,7 +115,7 @@ for (let tier = 0; tier < TIERS.length; tier++) for (const [rn, dtOf] of RATES) 
 // 4. A long frame (a hitch of a quarter of a second) in a big swell.
 for (let tier = 0; tier < TIERS.length; tier++) { const r = run({ tier, B: jetty[1], H: 2.5, dtOf: fixed(60), hitchAt: 1500, secs: 60 }); ok(`${TIERS[tier].name}: a quarter second hitch in a 2.5 m swell`, !r.nan && r.lowGap >= DOCK.hull.clear - 1e-9 && r.maxSpeed < 2.5, `speed ${f3(r.maxSpeed)}`); }
 // 5. Casting off: she drifts clear on the shove.
-for (let tier = 0; tier < TIERS.length; tier++) { const r = run({ tier, B: quay[1], H: 0.4, dtOf: fixed(30), cast: 30, secs: 30 + DOCK.cast.time }); ok(`${TIERS[tier].name}: cast off, she drifts clear`, !r.nan && r.M.phase === 'adrift' && r.castGap > 0.4 && r.castGap < 3, `${f3(r.castGap)} m in ${DOCK.cast.time} s`); }
+for (let tier = 0; tier < TIERS.length; tier++) { const r = run({ tier, B: quay[1], H: 0.4, dtOf: fixed(30), cast: 30, secs: 30 + DOCK.cast.time }); ok(`${TIERS[tier].name}: cast off, she drifts clear`, !r.nan && r.M.phase === 'adrift' && r.castGap > 0.4 && r.castGap < 4, `${f3(r.castGap)} m in ${DOCK.cast.time} s`); }
 // 6. The lines work one way only: slack when she lies in, taut when she is drawn off.
 { const r = run({ tier: 0, B: quay[1], H: 2.5, dtOf: fixed(30) }), c = run({ tier: 0, B: quay[1], H: 0, dtOf: fixed(30) });
   ok('in a calm every line is taut; in a 2.5 m swell they go slack and come taut', c.slack === 0 && r.slack > 50 && r.taut > 50, `calm ${c.slack} slack; swell ${r.slack} slack samples, ${r.taut} taut`); }

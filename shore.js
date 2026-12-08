@@ -940,7 +940,8 @@ export function addDock(b, rng, G, x0, z0, dir, len, opt = {}) {
   const walk = [rect(cx, cz, ex, ez), rect(...P(len - head, -headW / 2), bx, bz)];
   const [hx, hz] = P(len - head / 2, 0);
   void ax; void az;
-  return { walk, dock: { x: hx, z: hz, y: top, heading: ry }, obstacles, end: { x: hx, z: hz } };
+  // berth: what docking.js needs to moor a boat alongside (the root, the direction out to sea, the sizes given above)
+  return { walk, dock: { x: hx, z: hz, y: top, heading: ry, berth: { x0, z0, dx: d[0], dz: d[1], len, w, head, headW, y } }, obstacles, end: { x: hx, z: hz } };
 }
 
 // ───────────────────────── far islands and test land ─────────────────────────

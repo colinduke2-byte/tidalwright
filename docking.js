@@ -18,7 +18,7 @@
 //   is held, by stepMooring below: springy lines that pull only when taut, fenders that push only when squeezed, wind and
 //   the slope of the swell pushing her about, and one hard rule on top: no part of her side comes nearer the face than
 //   DOCK.hull.clear. E at the helm casts off: the lines come aboard, she is shoved off and drifts clear for
-//   DOCK.cast.time seconds, then sails as ever.
+//   DOCK.cast.time seconds (poled off with the boat hook if the wind pins her), then sails as ever.
 //   The anchor: ocean.js holds an anchored boat in its own branch of update(); a moored boat takes this module's branch
 //   instead (boat.moor, the same kind of hook as rowing.js's boat.oars), so only one of them ever moves her. She cannot
 //   moor with the anchor down, and cannot anchor while made fast; both say why.
@@ -74,7 +74,9 @@ export const DOCK = {
   swell: 0.5,            // how much of the slope of the swell pushes her (1 = she slides down it freely)
   swellMax: 2.5,         // m/s^2: the most the swell pushes
   wind: 0.022, windMax: 10,   // windage as in ocean.js at anchor: push per m/s of wind, and the wind beyond which it grows no more
-  cast: { shove: 0.5, time: 3.0, sway: 0.25 },   // casting off: the shove (m/s), how long she drifts before she sails (s), her sway damping meanwhile (1/s)
+  // casting off: the shove (m/s), then she is poled off (m/s^2) while her side is within poleReach (m) of the face; how
+  // long she drifts before she sails (s), and her sway damping meanwhile (1/s)
+  cast: { shove: 0.35, pole: 1.5, poleReach: 0.6, time: 3.0, sway: 0.25 },
   substep: 1 / 120,      // s: the longest step of the line and fender physics
   shallow: 0.6,          // m of water a face must stand in to be a berth
   loadWait: 40,          // s: how long a saved mooring waits for its island to load before the lines are let go
@@ -179,13 +181,15 @@ export function quaySpec(Q) {
 }
 
 // ───────────────────────────── Lying alongside: where, and with which lines ─────────────────────────────
-const _fit = { ok: false, why: '', berth: null, side: 1, face: 1, gap: 0, a: 0, aNom: 0, sin: 0 };
+const _fit = { ok: false, shallow: false, berth: null, side: 1, face: 1, gap: 0, a: 0, aNom: 0, sin: 0 };
 /**
  * How the boat at (x, z, heading) lies to berth B. Fills `out`: side (+1 her port side to the dock, -1 starboard), face
  * (+1 bow along the berth's axis), gap (her widest side to the face, m), a (her middle, metres along), aNom (where the
- * lines will bring it), ok (close, parallel and alongside enough to throw the lines).
+ * lines will bring it), ok (close, parallel and alongside enough to throw the lines). deep(a, face): is there water
+ * enough for her with her middle at a? Given, her place is moved along the face to the nearest that has it; with none,
+ * shallow is set and ok is false.
  */
-export function fitBerth(B, H, x, z, heading, out = _fit) {
+export function fitBerth(B, H, x, z, heading, out = _fit, deep = null) {
   const fx = Math.sin(heading), fz = Math.cos(heading), lx = fz, lz = -fx;
   const cx = x + fx * H.zm, cz = z + fz * H.zm;
   const fa = fx * B.ax + fz * B.az, fn = fx * B.nx + fz * B.nz;
@@ -199,8 +203,14 @@ export function fitBerth(B, H, x, z, heading, out = _fit) {
   let m0 = Infinity, m1 = -Infinity; for (const c of B.cleats) { if (c.a < m0) m0 = c.a; if (c.a > m1) m1 = c.a; }
   const q0 = out.face * (H.bow.z - H.zm), q1 = out.face * (H.stern.z - H.zm), e0 = m0 + 0.3 - Math.min(q0, q1), e1 = m1 - 0.3 - Math.max(q0, q1);
   if (e0 <= e1) { const k0 = Math.max(c0, e0), k1 = Math.min(c1, e1); if (k0 <= k1) { c0 = k0; c1 = k1; } else c0 = c1 = clamp((e0 + e1) / 2, c0, c1); }
-  out.aNom = clamp(out.a, c0, c1);
-  out.ok = Math.abs(fn) <= Math.sin(DOCK.angle) && out.gap <= DOCK.reach && out.gap >= -DOCK.inside && Math.abs(out.a - out.aNom) <= DOCK.along + 0.2 * H.L;
+  let aN = clamp(out.a, c0, c1); out.shallow = false;
+  if (deep && !deep(aN, out.face)) {
+    let found = false;
+    for (let d = 0.25; !found && (aN - d >= B.a0 - lo || aN + d <= B.a1 - hi); d += 0.25) for (const q of [aN + d, aN - d]) if (q >= B.a0 - lo && q <= B.a1 - hi && deep(q, out.face)) { aN = q; found = true; break; }
+    out.shallow = !found;
+  }
+  out.aNom = aN;
+  out.ok = !out.shallow && Math.abs(fn) <= Math.sin(DOCK.angle) && out.gap <= DOCK.reach && out.gap >= -DOCK.inside && Math.abs(out.a - out.aNom) <= DOCK.along + 0.2 * H.L;
   return out;
 }
 // The dock cleat for a line from her cleat at `from` (metres along the face) that should lead `want` metres along
@@ -322,6 +332,7 @@ export function stepMooring(M, dtIn, env) {
   for (let it = 0; it < n; it++) {
     const fx = Math.sin(M.th), fz = Math.cos(M.th), lx = fz, lz = -fx;
     let ax = E.ax, az = E.az, al = 0;
+    if (!fast && M.minGap < P.cast.poleReach) { ax += B.nx * P.cast.pole; az += B.nz * P.cast.pole; }   // the boat hook, against a wind that pins her
     if (fast) for (const L of M.lines) {
       const xr = L.lx * cr - L.ly * sr, jx = L.zr * lx - xr * fx, jz = L.zr * lz - xr * fz;   // d(point)/d(heading)
       const dx = L.cx - (M.x + fx * L.zr + lx * xr), dz = L.cz - (M.z + fz * L.zr + lz * xr);
@@ -382,10 +393,11 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
   const tierNow = () => (yard && yard.shown ? yard.shown.tier | 0 : 0);
   const seabed = (x, z) => world.groundAt(x, z);
   const st = () => boat.debug.st;
-  let clock = 0, dockKey = '', M = null, pending = null, pendT = 0, cand = null, guestKey = '', lastX = NaN, lastZ = NaN, tierOf = -1;
+  let clock = 0, pubM = null, M = null, pending = null, pendT = 0, cand = null, guest = false, lastX = NaN, lastZ = NaN, tierOf = -1;
 
   // ── berths: the home jetty, every loaded island's docks, the quay once the town is laid out, and docks other modules add ──
   let list = [], sig = '', scanT = 0;
+  const gk = ['', 0, 0, 0, 0, ''];   // the host's mooring as a guest last drew it
   const extra = [];
   function scan() {
     let s = '';
@@ -483,24 +495,31 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     if (mode() !== 'guest') { state.g.dock = record(); state.emit('change'); }
   }
   /** The berth she could be made fast to right now, or null. */
+  let deepB = null, deepH = null, shallowSeen = false;
+  const deep = (a, face) => {   // water enough under her keel with her middle at a (the same probes her grounding uses)
+    const need = boat.tune?.ground ?? 0.8, dN = deepH.bmax + deepH.D * DOCK.fender.set, pr = boat.tune?.probes;
+    for (let i = 0, n = pr ? pr.length : 1; i < n; i++) { const al = a + face * ((pr ? pr[i] : 0) - deepH.zm); if (seabed(deepB.ox + deepB.ax * al + deepB.nx * dN, deepB.oz + deepB.az * al + deepB.nz * dN) > -need) return false; }
+    return true;
+  };
   function candidate() {
     const H = hullFor(tierNow()), p = boat.position; let best = null, bg = Infinity;
+    deepH = H; shallowSeen = false;
     for (const B of list) {
       if (Math.abs(p.x - B.ox) + Math.abs(p.z - B.oz) > DOCK.seek + B.a1) continue;
-      const f = fitBerth(B, H, p.x, p.z, boat.heading); if (f.ok && f.gap < bg) { bg = f.gap; best = B; }
+      deepB = B; const f = fitBerth(B, H, p.x, p.z, boat.heading, _fit, deep); if (f.ok && f.gap < bg) { bg = f.gap; best = B; }
+      if (f.shallow && Math.abs(f.sin) <= Math.sin(DOCK.angle) && f.gap <= DOCK.reach && f.gap >= -DOCK.inside) shallowSeen = true;
     }
-    return best ? { ...fitBerth(best, H, p.x, p.z, boat.heading) } : null;
+    if (!best) return null;
+    deepB = best; return { ...fitBerth(best, H, p.x, p.z, boat.heading, _fit, deep) };
   }
   function tryMoor() {
     if (M) return { ok: true, text: '' };
     scan(); const c = candidate();
-    if (!c) return { ok: false, text: 'No berth within reach. Bring her alongside a dock, slowly and nearly parallel.' };
+    if (!c) return { ok: false, text: shallowSeen ? `Too shallow to lie alongside here. She needs ${(boat.tune?.ground ?? 0.8).toFixed(1)} m of water.` : 'No berth within reach. Bring her alongside a dock, slowly and nearly parallel.' };
     if (boat.anchorState && boat.anchorState !== 'up') return { ok: false, text: 'The anchor is down. Weigh it before you throw the lines.' };
     const v = Math.hypot(boat.speed, st().lee);
     if (v > DOCK.speed) return { ok: false, text: `Too fast to throw the lines. Slow to under ${(DOCK.speed * KN).toFixed(1)} knots; she is doing ${(v * KN).toFixed(1)}.` };
-    // enough water where she will lie
-    const B = c.berth, H = hullFor(tierNow()), need = boat.tune?.ground ?? 0.8, dN = H.bmax + H.D * DOCK.fender.set;
-    for (const o of boat.tune?.probes ?? [0]) { const a = c.aNom + c.face * (o - H.zm); if (seabed(B.ox + B.ax * a + B.nx * dN, B.oz + B.az * a + B.nz * dN) > -need) return { ok: false, text: `Too shallow to lie alongside here. She needs ${need.toFixed(1)} m of water.` }; }
+    const B = c.berth;
     attach(B, c);
     return { ok: true, text: `Lines ashore. She is made fast to the ${B.name}.` };
   }
@@ -570,15 +589,15 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     const m = mode();
     if (m === 'guest') {
       // the host's mooring, drawn on the host's boat
-      const hd = net.hostPresence()?.w?.dock, key = Array.isArray(hd) ? hd.join(',') + ':' + tierNow() + ':' + sig : '';
-      if (key !== guestKey) {
-        guestKey = key; M = null; hook.on = false;
-        if (key && typeof hd[0] === 'string') fromRecord({ id: hd[0], side: hd[1], face: hd[2], a: hd[3] / 100 }, true);
+      const hd = net.hostPresence()?.w?.dock, has = Array.isArray(hd) && typeof hd[0] === 'string', tn = tierNow();
+      if (!guest || has !== !!M || (has && (hd[0] !== gk[0] || hd[1] !== gk[1] || hd[2] !== gk[2] || hd[3] !== gk[3] || tn !== gk[4] || sig !== gk[5]))) {
+        guest = true; M = null; hook.on = false;
+        if (has) { gk[0] = hd[0]; gk[1] = hd[1]; gk[2] = hd[2]; gk[3] = hd[3]; gk[4] = tn; gk[5] = sig; fromRecord({ id: hd[0], side: hd[1], face: hd[2], a: hd[3] / 100 }, true); }
         hook.on = false;
       }
       if (M) { M.x = boat.position.x + Math.sin(boat.heading) * M.hull.zm; M.z = boat.position.z + Math.cos(boat.heading) * M.hull.zm; M.th = boat.heading; const S = st(); M.env.y = boat.position.y; M.env.roll = S.roll; M.env.pitch = S.pitch; measure(M); }
     } else {
-      if (guestKey) { guestKey = ''; M = null; hook.on = false; pending = state.g.dock || null; pendT = 0; }   // back from a friend's game: my own boat, as I left her
+      if (guest) { guest = false; M = null; hook.on = false; pending = state.g.dock || null; pendT = 0; }   // back from a friend's game: my own boat, as I left her
       if (pending && !boat.puppet) {
         scan(); pendT += dt; hook.on = true; hook.x = boat.position.x; hook.z = boat.position.z;   // she is held where she was saved until her berth is known
         if (!M) { boat.speed = 0; if (fromRecord(pending, true) || pendT > DOCK.loadWait) { pending = null; if (!M) { hook.on = false; state.g.dock = null; } else if (player.mode === 'helm' && crew && crew.standAt && m === 'solo') crew.standAt(0.45, -1.95); } }
@@ -587,7 +606,10 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
         const r = record(), B = M.berth; M = null; hook.on = false;
         attach(B, { side: r.side, face: r.face, aNom: r.a }, {});
       }
-      if (sharedW) { if (m === 'host' && M && M.phase === 'fast') { const r = record(), k = `${r.id},${r.side},${r.face},${Math.round(r.a * 100)}`; if (dockKey !== k) { dockKey = k; sharedW.dock = [r.id, r.side, r.face, Math.round(r.a * 100)]; } } else if (sharedW.dock) { delete sharedW.dock; dockKey = ''; } }
+      if (sharedW) {
+        if (m === 'host' && M && M.phase === 'fast') { if (pubM !== M) { pubM = M; sharedW.dock = [M.berth.id, M.side, M.face, Math.round(M.aNom * 100)]; } }
+        else if (sharedW.dock) { delete sharedW.dock; pubM = null; }
+      }
     }
     draw(dt);
   }
