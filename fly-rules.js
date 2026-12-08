@@ -125,9 +125,12 @@ export function kitReady(g) {
 }
 /** The next fly in the box after the one on the line (null when there is no other). */
 export function nextFly(g) {
-  const own = FLIES.filter((f) => g.n[f.id] > 0); if (own.length < 2) return null;
-  const i = own.findIndex((f) => f.id === g.cur);
-  return own[(i + 1) % own.length].id;
+  // no arrays made: it runs every frame for the E prompt and the fly chip
+  const N = FLIES.length; let at = -1, own = 0;
+  for (let i = 0; i < N; i++) if (g.n[FLIES[i].id] > 0) { own++; if (FLIES[i].id === g.cur) at = i; }
+  if (own < 2) return null;
+  for (let k = 1; k <= N; k++) { const f = FLIES[(at + k + N) % N]; if (g.n[f.id] > 0 && f.id !== g.cur) return f.id; }
+  return null;
 }
 
 // ------------------------------------------------------------------ which fly for which fish

@@ -171,7 +171,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   function standing(x, z) {
     _st.depth = depthAt(x, z);
     let tw = _st.depth > 0.05 ? 0 : 99;
-    if (tw) for (let i = 0; i < 12 && tw > 1; i++) { const a = i * Math.PI / 6; for (const r of [1.5, 3]) if (depthAt(x + Math.sin(a) * r, z + Math.cos(a) * r) > 0.05) tw = Math.min(tw, r); }
+    if (tw) for (let i = 0; i < 12 && tw > 1; i++) { const a = i * Math.PI / 6; for (let ri = 0; ri < 2; ri++) { const r = ri ? 3 : 1.5; if (depthAt(x + Math.sin(a) * r, z + Math.cos(a) * r) > 0.05) tw = Math.min(tw, r); } }
     _st.toWater = tw; _st.zone = zoneAt(x, z).kind;
     _st.err = standCheck(_st.depth, tw);
     return _st;
@@ -388,13 +388,13 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       let x, y, z;
       if (s <= a) { x = tx + sx * s; z = tz + sz * s; y = ty + rise * s; }
       else if (s <= a + Math.PI * r) {
-        const th = (s - a) / r;   // round the loop, top to bottom
-        x = tx + sx * (a + Math.sin(th) * r); z = tz + sz * (a + Math.sin(th) * r); y = ty + rise * a - r + Math.cos(th) * r;
+        const th = (s - a) / r;   // round the loop, bottom to top: the rod leg is underneath, the fly leg rolls over it
+        x = tx + sx * (a + Math.sin(th) * r); z = tz + sz * (a + Math.sin(th) * r); y = ty + rise * a + r - Math.cos(th) * r;
       } else {
-        const b = s - a - Math.PI * r;   // the lower leg, still travelling, back toward the fly
+        const b = s - a - Math.PI * r;   // the upper (fly) leg, still travelling, back toward the fly
         x = tx + sx * (a - b); z = tz + sz * (a - b);
         const q = b / Math.max(1, low), sag = 0.02 * q * q * low;
-        y = ty + rise * (a - b) - 2 * r - sag;
+        y = ty + rise * (a - b) + 2 * r - sag;
       }
       const g = surf(x, z, t) + 0.05; if (y < g) y = g;
       lp(j, x, y, z);
@@ -785,6 +785,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
 
   // ------------------------------------------------------------------ the panel, the fly chip and the hints
   function setShow(e, key, on, disp = 'block') { if (cache[key] !== on) { cache[key] = on; e.style.display = on ? disp : 'none'; } }
+  function firstFish(mode) { for (let i = 0; i < fishes.length; i++) if (fishes[i].mode === mode) return fishes[i]; return null; }
   function updateUI(dt, ctx) {
     let text = '', sub = '', tone = '';
     if (msgT > 0 && msg) { text = msg; sub = msgSub; tone = msgTone; }
@@ -792,13 +793,13 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     else if (raw === 'idle') {
       const s = _st;
       if (s.err) { text = s.depth > 0 ? 'Too deep to cast' : 'On the sand'; tone = s.depth > 0 ? 'warn' : ''; sub = s.err; }
-      else { const f = fishes.find((x) => x.mode === 'show'); text = f ? (f.show === 'tail' ? `A ${lower(f.sp.name)} tailing, ${Math.round(Math.hypot(f.x - hand.x, f.z - hand.z))} m off` : f.show === 'roll' ? `A ${lower(f.sp.name)} rolled, ${Math.round(Math.hypot(f.x - hand.x, f.z - hand.z))} m off` : `A ${lower(f.sp.name)} cruising, ${Math.round(Math.hypot(f.x - hand.x, f.z - hand.z))} m off`) : 'Watching the flat'; tone = f ? 'gold' : ''; sub = f ? 'Hold to false cast. Let go on the forward stroke, a little ahead of the fish.' : fishable(hand.x, hand.z) ? 'Look for tails, wakes and rolling fish. Wade slowly.' : 'Few fish come here. The flats of the Tangle Isles are the place.'; }
+      else { const f = firstFish('show'); text = f ? (f.show === 'tail' ? `A ${lower(f.sp.name)} tailing, ${Math.round(Math.hypot(f.x - hand.x, f.z - hand.z))} m off` : f.show === 'roll' ? `A ${lower(f.sp.name)} rolled, ${Math.round(Math.hypot(f.x - hand.x, f.z - hand.z))} m off` : `A ${lower(f.sp.name)} cruising, ${Math.round(Math.hypot(f.x - hand.x, f.z - hand.z))} m off`) : 'Watching the flat'; tone = f ? 'gold' : ''; sub = f ? 'Hold to false cast. Let go on the forward stroke, a little ahead of the fish.' : fishable(hand.x, hand.z) ? 'Look for tails, wakes and rolling fish. Wade slowly.' : 'Few fish come here. The flats of the Tangle Isles are the place.'; }
     } else if (raw === 'false') {
       text = `False casting, ${Math.round(cast.carried)} m of line`; sub = `It reaches about ${Math.round(castReach(cast.carried))} m. Let go as the rod comes forward.`;
-      const [a, b] = FLY.timing.good; tone = cast.u >= a && cast.u <= b ? 'good' : '';
+      tone = cast.u >= FLY.timing.good[0] && cast.u <= FLY.timing.good[1] ? 'good' : '';
     } else if (raw === 'shoot' || raw === 'lay') { text = ' '; }
     else if (raw === 'fishing') {
-      const f = fishes.find((x) => x.mode === 'follow');
+      const f = firstFish('follow');
       text = f ? `The ${lower(f.sp.name)} is following` : `${FLY_BY[G().cur]?.name ?? 'Fly'} out, ${Math.round(Math.hypot(fl.x - hand.x, fl.z - hand.z))} m`; tone = f ? 'gold' : '';
       sub = f ? (FLY_BY[G().cur]?.still >= 0.9 ? 'Strip once, then let it sit.' : 'Click to strip, short pulls with a pause.') : 'Click to strip. Hold to strip it in fast.';
     } else if (raw === 'take') { text = 'It has eaten! Hold to strip-strike'; tone = 'gold'; sub = 'A long firm pull on the line, not a lift of the rod.'; }
@@ -831,10 +832,12 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
       if (dragShow > 0) dragShow -= dt;
     }
     setShow(panel, 'panel', (api.on || panelHold > 0) && text.trim() !== '');
-    const g = G(), cur = FLY_BY[g.cur];
-    const chipT = api.on && cur ? `${cur.name} <b>${g.n[cur.id] | 0}</b>${nextFly(g) && raw === 'idle' ? ' · <kbd>E</kbd>next fly' : ''}` : '';
-    setShow(chip, 'chipOn', !!chipT);
-    if (chipT !== cache.chip) { cache.chip = chipT; chip.innerHTML = chipT; }
+    const g = G(), cur = api.on ? FLY_BY[g.cur] : null, cn = cur ? g.n[cur.id] | 0 : 0, nx = !!cur && raw === 'idle' && !!nextFly(g);
+    if (cur !== cache.cCur || cn !== cache.cN || nx !== cache.cNx) {   // rebuilt only when it changes
+      cache.cCur = cur; cache.cN = cn; cache.cNx = nx;
+      chip.innerHTML = cur ? `${cur.name} <b>${cn}</b>${nx ? ' · <kbd>E</kbd>next fly' : ''}` : '';
+    }
+    setShow(chip, 'chipOn', !!cur);
   }
   api.hint = function hint(K) {
     if (raw === 'idle') return `${K('Left mouse')} hold to false cast, let go on the forward stroke${nextFly(G()) ? ` · ${K('E')} next fly` : ''} · ${K('2')} put the fly rod away`;
