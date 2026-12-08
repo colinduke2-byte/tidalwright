@@ -5,6 +5,7 @@ import { PALETTE, SHARED, LAMP_COUNT, makeToonMaterial, FAR_SHADOW_GLSL } from '
 import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.js';
 import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
+import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 
 const TAU = Math.PI * 2;
@@ -1168,7 +1169,7 @@ function stepWetLine(W, dt, t, mat, inv, halfAt, z0, z1) {
 //              the hull's wet line (dark damp band, glossy edge) then follows the waves on her sides as it does on the player's boat
 //   h.speed (m/s, signed), h.heel (rad, + = port down), h.slam (0..1), h.on: set them as she sails. h.remove() when she goes.
 //   ocean.update() refreshes the set; call ocean.hulls.sync() again after moving the boats if that happens later in the frame.
-function createHulls(scene) {
+function createHulls(scene, sprayFx = null) {
   const U = HULLX, tex = U.uHullXTex.value, texData = tex.image.data, list = [], slots = new Array(HULLX_N).fill(null);
   const pick = new Array(HULLX_N).fill(null), pickD = new Float32Array(HULLX_N), tiers = new Map(), sea = { heightAt };
   const fx = new THREE.Vector3(0, 0, 0), half = THREE.DataUtils.toHalfFloat;
@@ -1248,6 +1249,7 @@ function createHulls(scene) {
           const fl = Math.hypot(e[8], e[10]) || 1, pl = Math.hypot(e[0], e[2]) || 1;
           h._wake.update(t, e[12] + e[8] * P.z1, e[14] + e[10] * P.z1, e[0] / pl, e[2] / pl, sstep(0.3, 3.2, Math.abs(V)) * (fl > 0 ? 1 : 0));
         } else if (h._wake) h._wake.clear();
+        if (sprayFx) sprayFx.hull(h, P, e, t);   // spray off her bow and wake (spray.js)
       }
       U.uHullXN.value = n; used = n > 0; wetT = t;
     },
@@ -1299,9 +1301,10 @@ export function createOcean(scene, world = null) {
   const grabFirst = () => { if (SHARED.grab.fn && SHARED.uw.value.x < 0.5) SHARED.grab.fn(); };
   for (const c of mesh.children) c.onBeforeRender = grabFirst;
   scene.add(mesh);
-  const hulls = createHulls(scene);
+  const sprayFx = createSprayFx(scene, { heightAt, profHalf: (P, zb) => profHalf(P, zb, 0.1), wave: () => WX.wave }, LOOK);
+  const hulls = createHulls(scene, sprayFx);
   return {
-    wind, mesh, heightAt, normalAt, hulls,
+    wind, mesh, heightAt, normalAt, hulls, sprayFx,
     /** No crest is higher than this now (m): the sum of the wave amplitudes the CPU samples, plus a rogue wave's. */
     crestMax: () => { let a = 0; for (const w of SEA) a += Math.abs(w.A); return a + Math.max(0, ROGUE.amp); },
     // gustAt(x, z, t): the cat's-paw field (gusts.js) as the boat feels it, the relative extra wind there (0 = none, 0.3 =
@@ -1358,6 +1361,7 @@ export function createOcean(scene, world = null) {
       mesh.position.set(Math.round(focus.x / GRID_SNAP) * GRID_SNAP, 0, Math.round(focus.z / GRID_SNAP) * GRID_SNAP);
       depthMap.update(focus); farDepth.update(focus);
       hulls.sync(t, focus);
+      sprayFx.update(t, focus, uniforms.uRain.value);   // spray.js: steps its drops and rain rings
     },
   };
 }
@@ -1860,7 +1864,7 @@ export function createBoat(scene, ocean, world) {
   const mainClear = createMainClearance(rigLines(), MAST_Z, BOOM_Y, { backstay: [new THREE.Vector3(0, MAST_TOP - 0.02, MAST_Z), new THREE.Vector3(0, 2.75, -2.62)] });
   model.main.userData.deferNormals = true;
   const group = new THREE.Group(); group.add(model.root); group.rotation.order = 'YXZ'; scene.add(group);
-  const wake = createWake(scene, ocean), spray = createSpray(scene);
+  const wake = createWake(scene, ocean), spray = createSpray(scene), sprayFx = ocean.sprayFx || null, spraySrc = sprayFx ? sprayFx.source() : null;
   const seaway = createSeaway(ocean);   // the water moves the boat (nothing of it runs in a fair-weather sea)
   const gear = makeAnchorGear(scene), sound = makeChainSound();
   const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) : -30);
@@ -2430,6 +2434,7 @@ export function createBoat(scene, ocean, world) {
       spray.setWind(wx, wz);
       tearSpray(dt, t, fx, fz, lx, lz, sp, rough);
       spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), TU.twin ? 0.3 : hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t);
+      if (sprayFx && !TU.twin) sprayFx.boat(spraySrc, dt, t, bow.x, bow.z, pos.x + fx * maskZ.z0, pos.z + fz * maskZ.z0, fx, fz, lx, lz, boat.speed, slamK, ocean.weather.wave, maskZ.z1 - maskZ.z0, hullHalf(TU.bow - 0.45, 0.1));   // Phase 7 spray.js: size-scaled drops off the bow and the wake
       if (rough > 0.3 && slam > 0.9 && st.slam <= 0) {                  // green water over the bow (thrown from above her deck)
         spray.burst(18 + Math.round(10 * Math.min(2, rough)), bow.x - fx * 0.6, pos.y + Math.max(0.6, hullSt(TU.bow - 0.6, 1) + 0.1), bow.z - fz * 0.6, lx * 0.6, lz * 0.6, -fx * 2.5 + fx * boat.speed, -fz * 2.5 + fz * boat.speed, 3.4, 1.3);
         st.wet = Math.min(1, st.wet + 0.35); st.slam = 1.2;
