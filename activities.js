@@ -480,10 +480,11 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.onNear = (f) => nearFns.push(f);
   api.prompt = (text) => { if (!player.prompt) player.prompt = text; };
 
+  const potReach = () => (boat && boat.potReach ? boat.potReach() : TUNE.potReach);   // parts2.js: a pot hauler reaches further
   api.onInteract(() => {
     const l = onDeckStation(); if (!l) return false;
-    const near = nearestPot(boat.position.x, boat.position.z, TUNE.potReach + 3);
-    if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= TUNE.potReach + 1.5) {
+    const near = nearestPot(boat.position.x, boat.position.z, potReach() + 3);
+    if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) {
       const r = api.haulPot(near.id); say(r.ok ? potText(r) : r.reason); return true;
     }
     if (api.potsAvailable() <= 0) return false;                 // nothing to set: E does what it did (over the side)
@@ -492,8 +493,8 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   });
   api.onNear(() => {
     const l = onDeckStation(); if (!l) return;
-    const near = nearestPot(boat.position.x, boat.position.z, TUNE.potReach + 3);
-    if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= TUNE.potReach + 1.5) { player.prompt = potReady(near, state.g) || near.catch ? 'E haul the pot' : 'E look at the pot'; return; }
+    const near = nearestPot(boat.position.x, boat.position.z, potReach() + 3);
+    if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= potReach() + 1.5) { player.prompt = potReady(near, state.g) || near.catch ? 'E haul the pot' : 'E look at the pot'; return; }
     if (api.potsAvailable() > 0) player.prompt = 'E set a pot over the side';
   });
 
