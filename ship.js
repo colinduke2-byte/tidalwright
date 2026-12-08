@@ -3288,7 +3288,11 @@ function headClear(I, O) {
   const A = I.cA, ux = I.cB.x - A.x, uy = I.cB.y - A.y, uz = I.cB.z - A.z, vx = I.cC.x - A.x, vy = I.cC.y - A.y, vz = I.cC.z - A.z;
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
   const nl = Math.hypot(nx, ny, nz); if (nl < 1e-6) return; nx /= nl; ny /= nl; nz /= nl;
-  const sg = nx * side >= 0 ? 1 : -1, w = Math.min(1, Math.abs(side) / 0.3);   // leeward along n; eased in as she comes out of a tack
+  // A sail being lowered draws its clew in to its tack: the foot is short and runs across the boat, so the sail's plane lies over
+  // on its side and its normal points down and aft, not to leeward (nx near 0). 'Leeward along n' means nothing then, and the push
+  // would shove the outer cloth a metre through the inner one; the lowered sails lie flat on their own stays and need none.
+  const sg = nx * side >= 0 ? 1 : -1, w = Math.min(1, Math.abs(side) / 0.3) * clamp((Math.abs(nx) - 0.1) / 0.2, 0, 1);   // leeward along n; eased in as she comes out of a tack
+  if (w <= 0) return;
   const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, det = uu * vv - uv * uv;
   if (det < 1e-9) return;
   const lu = Math.sqrt(uu), lv = Math.sqrt(vv), P = I.mesh.geometry.attributes.position.array, pos = O.mesh.geometry.attributes.position, a = pos.array;
@@ -3312,7 +3316,8 @@ function headClear(I, O) {
     if (out >= HEAD_FADE) continue;
     const i0 = Math.min(SAIL_ROWS - 1, clamp(s, 0, 1) * SAIL_ROWS | 0);
     let dIn = -1e9; for (let i = Math.max(0, i0 - 1); i <= Math.min(SAIL_ROWS, i0 + 2); i++) dIn = Math.max(dIn, rowAt(i, b));   // (leeward positive)
-    const d = px * nx + py * ny + pz * nz, need = (dIn - sg * d + HEAD_GAP) * w * (1 - out / HEAD_FADE);
+    const d = px * nx + py * ny + pz * nz, pen = dIn - sg * d + HEAD_GAP;   // how far the point lies behind the inner cloth's leeward face
+    const need = pen * w * (1 - out / HEAD_FADE);
     if (need > 0) { a[o] += sg * nx * need; a[o + 1] += sg * ny * need; a[o + 2] += sg * nz * need; moved = true; }
   }
   if (moved) { pos.needsUpdate = true; sailNormals(O.mesh); }
