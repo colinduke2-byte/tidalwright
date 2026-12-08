@@ -82,6 +82,9 @@ export const TIERS = [
     tune: { hull: 1.75, acc: 0.62, turn: 0.5, turnLag: 0.5, flow: 3.4, heel: 0.14, lee: 1.25, knock: 0.3, gale: 1, point: -0.14, ground: 0.5, punch: 2.6, twin: FLEET.cat.off }, K: 1.15, polar: { close: 0.72, free: 1.5, run: -0.55 },
     stats: { speed: 13.2, turn: 10.1, accel: 6.2, heel: 3 } },
 ];
+/** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
+ *  so boats built side by side merge in any order. */
+export const tierOf = (id) => TIERS.findIndex((t) => t.id === id);
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 // Most parts come in three: basic, good and best, each a different thing to see on the boat (ship.js buildPartTiers) and each priced
 // about three times the one before (docs/PROGRESSION.md). The crane and the bunk are one of a kind.
