@@ -7,7 +7,8 @@ import * as S from './shore.js';
 import * as Kit from './town-kit.js';
 import { flameMesh, beachFireGeometry } from './islands-extra/camp.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
-import { deckY, constrain } from './crew.js';
+import { RIG } from './ship.js';
+import { SHARED } from './shared.js';
 
 const C = (h) => new THREE.Color(h);
 const mat = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
@@ -134,19 +135,56 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   };
   updates.push(drawDebris);
 
-  // ---- 5. the tired seabird on the rail: sealife-free, the island gull of shore.js, a child of the boat so it rides with her
-  let birdMesh = null;
-  const perchOf = (side, z, out) => { const p = constrain({ x: side * 9, z }); out.set(p.x + side * 0.02, deckY(z) + 0.52, p.z); return out; };
+  // ---- 5. the tired seabird on the rail: the island gull of shore.js flies in and out (raised wings, 0.4 of its size: about half a
+  // metre nose to tail), and a folded one stands on the rail. A child of the boat so it rides with her. The rail comes from the
+  // boat's deck data (ship.js railTable: boat.deck.rail, or the sloop's), so its feet are on the top wire or the cap rail of every hull.
+  const FLY = 0.4, PERCH = 0.76;   // flying: the gull of shore.js at 0.4; perched: foldedGull below (0.62 m with bill and tail) at 0.76, so 0.47 m, a herring gull
+  let birdMesh = null, perchMesh = null;
+  const foldedGull = () => {   // a perched gull standing on its feet at y = 0, bill to +z, wings folded along the body
+    const b = new S.Builder(62), w = C('#f4f4f0'), g = C('#9aa4ac'), k = C('#2c2c2c'), y = C('#f2b33d'), f = C('#d98a6a');
+    b.add(new THREE.IcosahedronGeometry(1, 1), mat(0, 0.145, -0.01, 0.12, 0, 0, 0.08, 0.075, 0.21), w);
+    b.add(new THREE.IcosahedronGeometry(1, 0), mat(0, 0.215, 0.14, 0, 0, 0, 0.05, 0.055, 0.07), w);
+    b.add(new THREE.IcosahedronGeometry(1, 0), mat(0, 0.255, 0.185, 0, 0, 0, 0.04, 0.04, 0.05), w);
+    b.add(new THREE.ConeGeometry(0.013, 0.07, 4).rotateX(Math.PI / 2), mat(0, 0.25, 0.25), y);
+    const tri = (a, bb, c, col) => b.add(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...bb), new THREE.Vector3(...c)]), null, col, { double: true });
+    tri([-0.05, 0.15, -0.18], [0.05, 0.15, -0.18], [0, 0.14, -0.31], w);   // tail
+    for (const sd of [-1, 1]) {
+      tri([sd * 0.075, 0.2, 0.1], [sd * 0.088, 0.13, 0.04], [sd * 0.07, 0.17, -0.2], g);   // folded wing along the flank
+      tri([sd * 0.088, 0.13, 0.04], [sd * 0.07, 0.12, -0.2], [sd * 0.07, 0.17, -0.2], g);
+      tri([sd * 0.07, 0.17, -0.18], [sd * 0.08, 0.13, -0.2], [sd * 0.035, 0.15, -0.34], k);   // black wing tips crossing over the tail
+      b.add(new THREE.CylinderGeometry(0.007, 0.007, 0.11, 4).translate(0, 0.055, 0), mat(sd * 0.032, 0, 0.0), f);   // legs
+      b.add(new THREE.BoxGeometry(0.03, 0.006, 0.05).translate(0, 0.003, 0.015), mat(sd * 0.032, 0, 0.0), f);   // feet
+    }
+    return b.geometry();
+  };
+  const railRows = () => (boat && boat.deck && boat.deck.rail) || RIG[0].deck.rail;   // boat.deck is null for the sloop
+  /** Where a gull's feet stand on the rail at side (+1 port, -1 starboard) and z, boat space, written to out. */
+  const perchOf = (side, z, out) => {
+    const R = railRows(); let i = 0; z = Math.max(R[0][0], Math.min(R[R.length - 1][0], z));
+    while (i < R.length - 2 && z > R[i + 1][0]) i++;
+    const u = Math.max(0, Math.min(1, (z - R[i][0]) / (R[i + 1][0] - R[i][0] || 1)));
+    return out.set(side * (R[i][1] + (R[i + 1][1] - R[i][1]) * u), R[i][2] + (R[i + 1][2] - R[i][2]) * u, z);
+  };
+  view.perchLocal = (side, z) => perchOf(side, z, new THREE.Vector3());
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
   view.setBird = (bd) => {
     if (!boat) return;
-    if (!birdMesh) { birdMesh = new THREE.Mesh(S.libGeo('gull').geo, S.mats().flap); birdMesh.name = 'activity-bird'; birdMesh.frustumCulled = false; birdMesh.castShadow = false; boat.group.add(birdMesh); }
-    birdMesh.visible = !!bd.on; if (!bd.on) return;
+    if (!birdMesh) {
+      birdMesh = new THREE.Mesh(S.libGeo('gull').geo, S.mats().flap); birdMesh.name = 'activity-bird-flying'; birdMesh.frustumCulled = false; birdMesh.castShadow = false;
+      perchMesh = new THREE.Mesh(foldedGull(), S.mats().solid2); perchMesh.name = 'activity-bird'; perchMesh.frustumCulled = false; perchMesh.castShadow = false;
+      boat.group.add(birdMesh, perchMesh);
+    }
+    birdMesh.visible = perchMesh.visible = false; if (!bd.on) return;
     perchOf(bd.side, bd.z, _a);
-    const ease = (u) => u * u * (3 - 2 * u);
-    if (bd.ph === 'arrive') { const u = ease(Math.min(1, bd.t / 2.6)); _b.set(_a.x + bd.side * 13, _a.y + 3.2, _a.z - 7); birdMesh.position.lerpVectors(_b, _a, u); birdMesh.position.y += Math.sin(u * 9) * 0.1 * (1 - u); birdMesh.rotation.set(0.25 * (1 - u), bd.side > 0 ? 1.1 * (1 - u) : -1.1 * (1 - u) + 0, 0); birdMesh.scale.set(1 - 0.55 * u, 1, 1); }
-    else if (bd.ph === 'perch') { birdMesh.position.copy(_a); birdMesh.position.y += Math.sin(bd.t * 1.6) * 0.004; birdMesh.rotation.set(0, Math.sin(bd.t * 0.35) * 0.5 * (Math.sin(bd.t * 0.11) > 0.5 ? 1 : 0), 0); birdMesh.scale.set(0.45, 1, 1); }
-    else { const u = ease(Math.min(1, bd.t / 3)); _b.set(_a.x + bd.side * 10, _a.y + 6, _a.z + 16); birdMesh.position.lerpVectors(_a, _b, u); birdMesh.rotation.set(-0.3 * u, 0, 0); birdMesh.scale.set(0.45 + 0.55 * Math.min(1, u * 3), 1, 1); }
+    const ease = (u) => u * u * (3 - 2 * u), perch = bd.ph === 'perch';
+    if (perch) {
+      perchMesh.visible = true; perchMesh.position.copy(_a); perchMesh.position.y += Math.sin(bd.t * 1.6) * 0.002;
+      perchMesh.rotation.set(0, (bd.side > 0 ? 0.35 : -0.35) + Math.sin(bd.t * 0.35) * 0.5 * (Math.sin(bd.t * 0.11) > 0.5 ? 1 : 0), 0); perchMesh.scale.setScalar(PERCH);
+      return;
+    }
+    birdMesh.visible = true; birdMesh.scale.setScalar(FLY);
+    if (bd.ph === 'arrive') { const u = ease(Math.min(1, bd.t / 2.6)); _b.set(_a.x + bd.side * 13, _a.y + 3.2, _a.z - 7); birdMesh.position.lerpVectors(_b, _a, u); birdMesh.position.y += Math.sin(u * 9) * 0.1 * (1 - u) + 0.05 * u; birdMesh.rotation.set(0.25 * (1 - u), (bd.side > 0 ? 1.1 : -1.1) * (1 - u) + (bd.side > 0 ? 0.35 : -0.35) * u, 0); }
+    else { const u = ease(Math.min(1, bd.t / 3)); _b.set(_a.x + bd.side * 10, _a.y + 6, _a.z + 16); birdMesh.position.lerpVectors(_a, _b, u); birdMesh.position.y += 0.05 * (1 - u); birdMesh.rotation.set(-0.3 * u, bd.side > 0 ? 0.35 : -0.35, 0); }
   };
 
   // ---- 6. coconuts falling from a shaken palm (shore.js's coconut, one instanced mesh, a short fall)
@@ -161,10 +199,26 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
   };
   updates.push(drawNuts);
 
-  // ---- 7. a beach fire: stones, logs, the flame from camp.js and a glow on the sand (no light source: it would change every shader)
+  // ---- 7. a beach fire: stones, logs, the flame from camp.js and a glow disc on the sand, and a warm flickering pool of light on everything near it
+  // (one of the shared lamp slots, SHARED.lampPos: no real light source, which would change every shader; no extra draw call)
   let fireGroup = null, fireGeo = null, glow = null;
+  // The camp fire's slot (3, sky.js SLOT.fire) is the free one by a beach: while this fire burns and is the nearer to the camera it
+  // takes the slot (SHARED.lampHold keeps sky.js from rewriting it); otherwise sky.js has it back. Gone when the fire goes out.
+  const FIRE_SLOT = 3, FIRE_REACH = 7, FIRE_COL = new THREE.Color('#ff8a3a');
+  const fireLamp = (on, t = 0) => {
+    const P = SHARED.lampPos.value[FIRE_SLOT], Cc = SHARED.lampCol.value[FIRE_SLOT], hold = SHARED.lampHold || (SHARED.lampHold = []);
+    if (on && fireGroup) {
+      const c = camera ? camera.position : null, hf = world.fire, g = fireGroup.position;
+      if (!c || !hf || (g.x - c.x) ** 2 + (g.z - c.z) ** 2 <= (hf.x - c.x) ** 2 + (hf.z - c.z) ** 2) {
+        const night = SHARED.lamp.value, ff = 0.8 + 0.12 * Math.sin(t * 13) + 0.08 * Math.sin(t * 7.3 + 1) + 0.04 * Math.sin(t * 31 + 2);
+        hold[FIRE_SLOT] = true; P.set(g.x, g.y + 0.7, g.z, FIRE_REACH); Cc.set(FIRE_COL.r * 1.6 * night * ff, FIRE_COL.g * 1.6 * night * ff, FIRE_COL.b * 1.6 * night * ff);
+        return;
+      }
+    }
+    if (hold[FIRE_SLOT]) { hold[FIRE_SLOT] = false; P.w = 0; Cc.set(0, 0, 0); }
+  };
   view.setFire = (f) => {
-    if (!f) { if (fireGroup) fireGroup.visible = false; return; }
+    if (!f) { if (fireGroup) fireGroup.visible = false; fireLamp(false); return; }
     if (!fireGroup) {
       fireGeo = beachFireGeometry(); const m = new THREE.Mesh(fireGeo, S.mats().solid2); m.name = 'activity-fire'; m.castShadow = false;
       const fl = flameMesh(); fl.name = 'activity-flame';
@@ -173,9 +227,9 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
     }
     fireGroup.position.set(f.x, world.groundAt(f.x, f.z), f.z); fireGroup.visible = true;
   };
-  updates.push((dt, t) => { if (fireGroup && fireGroup.visible) { const fl = fireGroup.children[1]; fl.scale.set(0.9 + 0.1 * Math.sin(t * 9), 0.9 + 0.2 * Math.sin(t * 13 + 1) * Math.sin(t * 5), 0.9 + 0.1 * Math.sin(t * 11)); glow.material.opacity = 0.16 + 0.05 * Math.sin(t * 7); } });
+  updates.push((dt, t) => { if (fireGroup && fireGroup.visible) { const fl = fireGroup.children[1]; fl.scale.set(0.9 + 0.1 * Math.sin(t * 9), 0.9 + 0.2 * Math.sin(t * 13 + 1) * Math.sin(t * 5), 0.9 + 0.1 * Math.sin(t * 11)); glow.material.opacity = 0.16 + 0.05 * Math.sin(t * 7); fireLamp(true, t); } });
 
-  view.reset = () => { for (const id of [...pots.keys()]) view.potRemoved(id); view.setFinds([]); deb = []; fall.length = 0; if (fireGroup) fireGroup.visible = false; if (birdMesh) birdMesh.visible = false; for (const f of resets) f(); };
+  view.reset = () => { for (const id of [...pots.keys()]) view.potRemoved(id); view.setFinds([]); deb = []; fall.length = 0; if (fireGroup) fireGroup.visible = false; fireLamp(false); if (birdMesh) birdMesh.visible = perchMesh.visible = false; for (const f of resets) f(); };
   view.addReset = (f) => resets.push(f);
   view.addUpdate = (f) => updates.push(f);
   view.THREE = THREE; view.S = S; view.Kit = Kit;
