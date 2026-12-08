@@ -26,6 +26,7 @@ export const LOOK = {
   fogNear: HAZE.near, fogFar: HAZE.far, hazeP: HAZE.p,      // distance fog on the water (matches scene.fog)
   stars: { value: 0 },                                  // stars reflected in the water, 0..1
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
+  wetK: { value: 0 },                                   // rain or storm water 0..1 (ocean.setWeather): the bow spray loses its teal tint in it at night
   bioCol: { value: new THREE.Color('#5cffd8') },
   bioPts: { value: [new THREE.Vector4(), new THREE.Vector4()] },   // (x, z, radius, strength): the boat and a swimmer
   keyK: { value: 1 },                                   // key light strength 0..1 (sky.js: 0 while sun and moon swap): glitter path, lit crests
@@ -572,8 +573,9 @@ const WATER_FRAG = /* glsl */`
     float b1 = smoothstep(0.030 - tw_, 0.042 + tw_, tilt), b2 = smoothstep(b2t - tw_, b2t + 0.015 + tw_, tilt), bd = smoothstep(0.035 - tw_, 0.050 + tw_, -tilt);
     // with a low sun the lit faces take the warm light, not the shallow-water teal
     float lowLight = (1.0 - smoothstep(0.25, 0.65, uSun.y)) * uKeyK;
-    vec3 hi1 = mix(mix(cShallow, uFoam, 0.18), mix(cMid, uGlint, 0.30), lowLight * 0.8);
-    vec3 hi2 = mix(mix(cShallow, uFoam, 0.50), mix(cMid, uGlint, 0.50), lowLight * 0.8);
+    vec3 cShB = mix(cShallow, cMid * 1.12, deepK * 0.7);   // in deep water the pale bands are not the shallows' teal
+    vec3 hi1 = mix(mix(cShB, uFoam, 0.18), mix(cMid, uGlint, 0.30), lowLight * 0.8);
+    vec3 hi2 = mix(mix(cShB, uFoam, 0.50), mix(cMid, uGlint, 0.50), lowLight * 0.8);
     vec3 col = mix(cMid, cShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
     col = mix(col, mix(cMid, cDeep, 0.35), deepK * 0.45);
     float swellT = clamp(tiltL * 9.0, -1.0, 1.0);                     // soft light and shade of the long swell
@@ -649,7 +651,7 @@ const WATER_FRAG = /* glsl */`
     float fnF = twNoise(p * 4.1 + uT * 0.2 + 5.7) * 0.5 + twNoise(p * 1.7 - uT * 0.1) * 0.5;
     float fn = mix(fnN, fnF, capFar * 0.8);
     float life = twNoise(p * 0.075 - uWindDir * (uT * 0.9) + 3.1) * 0.6 + twNoise(p * 0.2 + vec2(uT * 0.13, -uT * 0.09)) * 0.4;
-    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.22);                      // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
+    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.23);                      // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
     float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK);
     // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
@@ -674,6 +676,13 @@ const WATER_FRAG = /* glsl */`
       float line = (1.0 - smoothstep(lw, lw * 2.0, abs(fract(qx) - 0.2 - 0.6 * lh))) * min(1.0, 0.045 / lw);
       lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.2 + 0.3 * sk));
     }
+    // At night the whitecaps are scattered patches, not whole crest lines (which read as regular stripes across the sea).
+    float capPatch = smoothstep(0.45, 0.75, twNoise(p * 0.21 + vec2(uT * 0.05, -uT * 0.04)) * 0.6 + twNoise(p * 0.63 - uT * 0.07) * 0.4);
+    // By day in a stiff breeze the same break-up applies, less strongly: whitecaps are scattered patches on the crests, not rows
+    // of foam that run right across the sea in the screen's direction.
+    float dayBreak = smoothstep(0.7, 1.5, uWind) * 0.5 * (1.0 - uNight);
+    float nightBreak = mix(1.0, 0.15 + 0.85 * capPatch, max(uNight * smoothstep(0.35, 1.0, uWind), dayBreak));
+    foam *= nightBreak; lace *= nightBreak;
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
@@ -740,12 +749,23 @@ const WATER_FRAG = /* glsl */`
           vec2 duv = (rd.xy / rd.w - ruv) * (0.30 + 0.40 * smoothstep(8.0, 140.0, camDist)) * bendFar;
           ruv += clamp(duv, vec2(-0.045, -0.10 * bendFar), vec2(0.045, 0.10));
         }
+        // The ripples tear the picture: a thin tall shape (a red jib) would otherwise stretch into one long clean streak.
+        // A fine jitter, longer up and down, breaks it into the wobbling dashes real ripples make, and weaker with distance.
+        float chopK = max(smoothstep(0.55, 1.6, uWind), smoothstep(1.0, 1.9, uChop));   // 0 in a calm, 1 in a 20 kn chop
+        vec2 rj = vec2(twNoise(p * vec2(2.4, 1.6) + uT * 0.35) - 0.5, twNoise(p * vec2(1.7, 2.6) + 9.1 - uT * 0.3) - 0.5);
+        ruv += rj * vec2(0.07, 0.10) * (1.0 + 2.2 * chopK) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - uDive);
         vec2 ed = min(ruv, 1.0 - ruv);
         vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
         float rough = clamp((uChop - 1.0) * 0.45 + max(uWind - 1.15, 0.0) * 0.5 + uRain * 0.7, 0.0, 1.0);
+        rough = max(rough, chopK * 0.85);
         float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
-        occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK;
+        // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
+        float rbreak = smoothstep(0.30, 0.62, twNoise(p * vec2(1.9, 1.2) + vec2(uT * 0.25, 4.0)) * 0.65 + twNoise(p * vec2(5.1, 3.3) - uT * 0.4) * 0.35);
+        occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
+        // In a chop a boat's reflection is short: it gives out within about a hull length of her.
+        float dBoat = length(vWorld.xz - uBioPts[0].xy);
+        occl *= mix(1.0, mix(1.0, 1.0 - smoothstep(3.0, 16.0, dBoat), chopK), (1.0 - smoothstep(30.0, 60.0, dBoat)) * step(0.0, uBioPts[0].w));
         reflCol = twToLin(rf.rgb) * 0.86;   // (water gives back a little less than it is shown)
         col = mix(col, reflCol, occl * ramt);
         alpha = max(alpha, occl * ramt * 0.95);
@@ -809,15 +829,17 @@ const WATER_FRAG = /* glsl */`
     // sparks where the whitecaps break.
     if (uBio > 0.0) {
       float spk = smoothstep(0.30, 0.42, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));
-      float bio = shore * 0.06 * (0.4 + spk) + breaking * (0.10 + 0.8 * spk) * 0.55;
+      // (the whitecaps glow only in scattered patches and faintly: whole crest lines lit at once read as regular stripes)
+      float spkS = smoothstep(0.22, 0.5, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));   // softer-edged patches for the glow round a swimmer or hull
+      float bio = shore * 0.06 * (0.4 + spk) + breaking * capPatch * (0.06 + 0.7 * spk) * 0.35;
       bio += (hullFoam * uBioPts[0].w + hullFoamX) * (0.25 + 1.2 * spk);   // the boat (and any other boat): light where she breaks the water, nowhere else
       for (int i = 0; i < 2; i++) {
         vec4 B = uBioPts[i];
         if (B.w <= 0.0 || (i == 0 && uHullZ.z > 0.5)) continue;
         float f = 1.0 - smoothstep(B.z * 0.35, B.z, length(vWorld.xz - B.xy));
-        bio += f * B.w * (spk * 1.3 + 0.12);
+        bio += f * B.w * (spkS * 1.0 + 0.10);
       }
-      bio *= uBio;
+      bio *= uBio * (1.0 - 0.93 * (1.0 - smoothstep(0.5, 6.0, depth)) * wet);   // wading water over a pale seabed glows less: it was a bright teal pool
       col += uBioCol * bio;
       alpha = max(alpha, clamp(bio, 0.0, 0.9));
     }
@@ -856,6 +878,10 @@ const WATER_FRAG = /* glsl */`
       vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
       float th = mix(thick0, max(thick1, 0.0), ok);
       vec3 sigma = vec3(0.12, 0.078, 0.066) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;   // red goes first, blue last; about the toon tint's 1/11 per metre
+      // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
+      // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
+      // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
+      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive));
       vec3 T = exp(-sigma * th);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), teal over the shallows to deep blue, carrying the sea zone's tint; dimmer in murky or dark water
@@ -1282,6 +1308,7 @@ export function createOcean(scene, world = null) {
       if (Number.isFinite(o.cap)) uniforms.uCap.value = clamp(o.cap, -0.3, 0.3);
       if (Number.isFinite(o.murk)) uniforms.uMurk.value = clamp(o.murk, 0, 1);
       if (o.gust === null || Number.isFinite(o.gust)) WX.gust = o.gust === null ? null : clamp(o.gust, 0, 2);   // seaway: cat's-paws (null: from the wind)
+      LOOK.wetK.value = Math.max(uniforms.uRain.value, uniforms.uMurk.value);
       uniforms.uWind.value = WX.windSpeed / WIND_SPEED;   // look only: whitecaps, wind streaks, glassy patches
       const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
       if (wave === WX.wave && chop === WX.chop) return;
@@ -1354,7 +1381,9 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float sn = twNoise(vec2(vW.x * 3.0, vW.y * 3.0) + uT * 0.2);
         float solid = smoothstep(n * 0.62 + 0.07, n * 0.62 + 0.24, m + (bn - 0.5) * 0.08);
         float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (1.0 - solid) * (smoothstep(0.52, 0.66, bn) * 0.9 + smoothstep(0.58, 0.7, sn) * 0.4);
-        solid *= 0.84 + 0.16 * smoothstep(0.35, 0.7, bn);
+        // lumpy, not a solid sheet: holes and thin places in the foam, more of them as it ages and further out
+        float lump = twNoise(vW * 1.7 + vec2(uT * 0.1, 3.0)) * 0.6 + twNoise(vW * 3.9 - uT * 0.15) * 0.4;
+        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * smoothstep(0.30 + 0.25 * age, 0.58 + 0.2 * age, lump);
         // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
         float n2 = twNoise(vW * 0.85 + 7.0) * 0.6 + twNoise(vW * 2.9 - uT * 0.12) * 0.4;
         float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
@@ -1385,7 +1414,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.45 * s);   // wider at speed
+    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;
@@ -1434,7 +1463,7 @@ function createSpray(scene) {
   geo.setAttribute('aA', aA); geo.setAttribute('aB', aB); geo.setAttribute('aC', aC);
   geo.instanceCount = 0; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: LOOK.spray } },   // sky.js tints it (bioluminescent at night)
+    uniforms: { uCol: { value: LOOK.spray }, uWet: LOOK.wetK, uBio: LOOK.bio },   // sky.js tints it (bioluminescent at night)
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       attribute vec4 aA, aB; attribute vec2 aC;
@@ -1457,7 +1486,7 @@ function createSpray(scene) {
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;
+      uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;
       vec2 sprHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       void main() {
         float r2 = dot(vUv, vUv);
@@ -1479,7 +1508,11 @@ function createSpray(scene) {
         a *= (1.0 - smoothstep(0.6, 1.0, age)) * smoothstep(0.0, 0.06 + 0.2 * kind, age + 0.03) * vK.w;   // mist fades in; everything fades out
         a = min(1.0, a);
         if (a <= 0.004) discard;
-        gl_FragColor = vec4(uCol * (1.04 - 0.14 * max(age, kind)), a);
+        // in rain and storms at night the spray is grey-white spume, not a teal glow
+        float wk = uWet * uBio;
+        vec3 sc = uCol * (1.04 - 0.14 * max(age, kind));
+        sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * (1.0 - 0.3 * wk), 0.65 * wk);
+        gl_FragColor = vec4(sc, a * (1.0 - 0.25 * wk));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
