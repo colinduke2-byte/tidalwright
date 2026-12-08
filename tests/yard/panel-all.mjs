@@ -34,7 +34,7 @@ const fits = () => h.ev(async () => {
 const scrollTo = (y) => h.ev((y) => { document.querySelector('.twy-body').scrollTop = y; return document.querySelector('.twy-body').scrollHeight; }, y);
 
 for (const t of tiers) {
-  const name = ['sloop', 'cutter', 'schooner', 'classic three-master', 'dinghy', 'flats skiff'][t];
+  const name = ['sloop', 'cutter', 'schooner', 'classic three-master', 'dinghy', 'flats skiff', 'fishing smack'][t];
   // ── the model changes at every step of every part ──
   const m = await h.ev(async (t) => {
     const { yard, boat, state, world } = __tw, Y = await import('./shipyard.js'), o = { steps: [], same: [] };
@@ -71,13 +71,29 @@ for (const t of tiers) {
   ok(`${name}: the hull mesh is in the water's mirror and carries the parts (full set adds triangles to it)`, m.reflect.onHull && m.reflect.grows, m.reflect);
   ok(`${name}: every paint, cloth and rope choice changes the model`, m.lookSame.length === 0, m.lookSame.length ? 'no change: ' + m.lookSame.join(', ') : 'all distinct');
 
+  // ── fitting every part the real way (yard.buyUp: it refuses when no slot of the kind is free) never takes more than her slots ──
+  const real = await h.ev(async () => {
+    const { yard } = __tw, Y = await import('./shipyard.js'); yard.record.up = {}; __tw.advance(0.2);
+    for (const k of Y.UP_KEYS) for (let i = 0; i < 3; i++) yard.buyUp(k);
+    const su = Y.slotUse(yard.record), o = {}; for (const kd of Y.SLOT_KINDS) o[kd] = `${su[kd].used}/${su[kd].cap}`;
+    const over = Y.SLOT_KINDS.filter((kd) => su[kd].used > su[kd].cap);
+    yard.record.up = {}; __tw.advance(0.2); return { over, o };
+  });
+  ok(`${name}: buying every part the real way never fills a slot kind past its slots`, real.over.length === 0, real.o);
+
   // ── the panel at basic, good and best ──
   for (const lv of [1, 2, 3]) {
     await h.ev(async ([lv]) => {
       const { yard } = __tw, Y = await import('./shipyard.js'); __tw.freeze = false; __tw.noRender = true;
-      const up = {}; for (const k of Y.UP_KEYS) if (Y.partFits(__tw.yard.record.tier, k)) up[k] = Math.min(lv, Y.UPGRADES[k].levels.length); yard.record.up = up;
+      // as many parts as her slots take (a part goes in a free slot of its kind: Y.slotCap), so the panel shows a state the game allows
+      const up = {}, tk = __tw.yard.record.tier, taken = {};
+      for (const k of Y.UP_KEYS) if (Y.partFits(tk, k) && (taken[Y.KIND_OF[k]] | 0) < Y.slotCap(tk, Y.KIND_OF[k])) { up[k] = Math.min(lv, Y.UPGRADES[k].levels.length); taken[Y.KIND_OF[k]] = (taken[Y.KIND_OF[k]] | 0) + 1; }
+      yard.record.up = up;
       yard.close(); yard.open(); document.querySelector('[data-key="tab-upgrades"]').click();
     }, [lv]);
+    // no slot may show more parts used than slots: read the words and the pips the player reads
+    const sl = await h.ev(() => [...document.querySelectorAll('.twy-slot')].map((e) => { const m = /^(\w+): (\d+) of (\d+) used/.exec(e.getAttribute('aria-label') || ''); return m ? { kind: m[1], used: +m[2], cap: +m[3] } : { kind: 'unread', label: e.getAttribute('aria-label') }; }));
+    ok(`${name}: upgrades tab at level ${lv}: no slot is used past its slots`, sl.length === 5 && sl.every((q) => q.used <= q.cap), sl.map((q) => q.label ? q.label : `${q.kind} ${q.used}/${q.cap}`).join(', '));
     const f = await fits(); const hh = await scrollTo(0); await shot(`t${t}-up-L${lv}-top`);
     const f2 = await (async () => { await scrollTo(1e5); return fits(); })(); await shot(`t${t}-up-L${lv}-end`);
     ok(`${name}: upgrades tab at level ${lv} fits the panel`, f.n === 0 && f2.n === 0 && f.scrollX <= 0 && f.tiers >= f.expect, { top: f.bad, end: f2.bad, scrollX: f.scrollX, strips: f.tiers, lit: f.on });
