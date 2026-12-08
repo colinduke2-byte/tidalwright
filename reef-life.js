@@ -952,7 +952,7 @@ function createBumblers(scene, A, world, rng, sp, count, canPuff) {
   const st = [];
   for (let i = 0; i < n; i++) {
     const h = heads[(i * 3 + (canPuff ? 1 : 2)) % heads.length];
-    st.push({ h, x: h.x + h.r, y: h.y + 0.5, z: h.z, yaw: rng() * TAU, tx: h.x, ty: h.y + 0.5, tz: h.z, timer: 0, speed: 0, inflate: 0, puffT: 0, s: (sp.show ?? 1) * (0.9 + rng() * 0.25), shown: false, wob: rng() * TAU });
+    st.push({ h, x: h.x + h.r, y: h.y + 0.5, z: h.z, yaw: rng() * TAU, tx: h.x, ty: h.y + 0.5, tz: h.z, timer: 0, speed: 0, w: 0, inflate: 0, puffT: 0, s: (sp.show ?? 1) * (0.9 + rng() * 0.25), shown: false, wob: rng() * TAU });
     sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
   }
   return {
@@ -983,9 +983,9 @@ function createBumblers(scene, A, world, rng, sp, count, canPuff) {
         f.speed += (wantSp - f.speed) * lerpK(1.5, dt);
         let yawT = l > 0.3 ? Math.atan2(dx, dz) : f.yaw + Math.sin(F.t * 0.4 + f.wob) * 0.6;
         if (dd > 2.5 && dd < 6 && f.puffT <= 0 && rest < 0.5) yawT = Math.atan2(F.dx - f.x, F.dz - f.z);   // curious: turns to look
-        f.yaw = turnTo(f.yaw, yawT, dt * 1.6);
+        { const want = clamp(wrapA(yawT - f.yaw) * 3, -1.6, 1.6); f.w += clamp(want - f.w, -8 * dt, 8 * dt); f.yaw += f.w * dt; }   // eased turn rate
         f.x += Math.sin(f.yaw) * f.speed * dt; f.z += Math.cos(f.yaw) * f.speed * dt;
-        f.y += dy * lerpK(0.8, dt) + Math.sin(F.t * 1.3 + f.wob) * 0.05 * dt;
+        { const vm = Math.max(0.1, f.speed * 0.6); f.y += clamp(dy * lerpK(0.8, dt), -vm * dt, vm * dt) + Math.sin(F.t * 1.3 + f.wob) * 0.05 * dt; }   // it rises and sinks slowly, finning, not straight up past its own speed
         f.y = Math.max(f.y, world.groundAt(f.x, f.z) + 0.25);
         sw[i * 2] += dt * TAU * (0.9 + f.speed * 2.5) * (1 - rest * 0.6); sw[i * 2 + 1] = 0.8 + f.speed * 1.5;
         const inf = f.inflate, s = f.s;
