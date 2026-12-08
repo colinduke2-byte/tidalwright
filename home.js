@@ -598,7 +598,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     const C = CH(), B = BUILDINGS[id]; if (!C || !B) return { ok: false, reason: 'The host owns the Key: only the host can build on it.' };
     if (view.b) return { ok: false, reason: `The ${nameOf(view.b.id)} is still going up.` };
     const c = checkBuild({ claimed: view.claimed, lv: view.lv, mat: view.mat }, id, view.fund);
-    if (!c.ok) return { ok: false, reason: c.reason.replace('you have', 'the Key fund holds') };
+    if (!c.ok) return { ok: false, reason: `${c.reason.replace('you have', 'the Key fund holds')} Give what is missing from your own store and purse, or ask the host to build it.` };
     C.send('hBuild', { b: id });   // not 'id': net.request uses that for its own id
     return { ok: true, level: c.level, asked: true };
   }

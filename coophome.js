@@ -76,8 +76,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
 
   // ───────── grants: the host gives one guest something, exactly once ─────────
   const out = [];                    // host: [peer, seq, kind, a, b, born]
-  const nonce = Math.floor(Math.random() * 1e6);
-  let gseq = 0, lastNonce = null, seen = new Set(), clock = 0, outDirty = false, tickT = 0;
+  let gseq = 0, hostRun = 0, lastNonce = null, seen = new Set(), clock = 0, outDirty = false, tickT = 0;
   function grant(peer, kind, a = 0, b = '') {
     if (mode() !== 'host' || !peer || peer === net.selfPeer || peer === 'self') { runGrant(kind, a, b); return; }
     out.push([peer, ++gseq, String(kind).slice(0, 12), Number.isFinite(a) ? a : 0, String(b).slice(0, 64), clock]);
@@ -92,7 +91,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     if (mode() === 'host') {
       while (out.length && clock - out[0][5] > COOP_HOME.grantKeep) { out.shift(); outDirty = true; }
       if (!outDirty) return; outDirty = false;
-      publish('cg', out.length ? { n: nonce, g: out.map((e) => [e[0], e[1], e[2], e[3], e[4]]) } : null);
+      publish('cg', out.length ? { n: `${net.selfPeer}:${hostRun}`, g: out.map((e) => [e[0], e[1], e[2], e[3], e[4]]) } : null);
     } else if (mode() === 'guest') {
       const cg = hostW('cg'); if (!cg) return;
       if (cg.n !== lastNonce) { lastNonce = cg.n; seen = new Set(); }
@@ -243,7 +242,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
   });
 
   if (net && net.on) net.on('mode', (m) => {
-    outDirty = true;
+    outDirty = true; if (m === 'host') { hostRun++; out.length = 0; }   // a new session: its grants are told apart from the last one's
     if (m === 'solo') { refundAll(); getUp(''); goSeen = null; readyWas.clear(); }
     else if (m === 'guest') { goSeen = null; }
   });

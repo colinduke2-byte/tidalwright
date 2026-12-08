@@ -16,8 +16,8 @@
 import SPECIES_DATA from './species/index.js';
 import { ISLANDS, zoneAt, islandNear } from './atlas.js';
 import { DAY_SECONDS } from './state.js';
-import { FX as SKILL_FX } from './skills.js';   // agent char
-import { coopHub } from './coophome.js';           // coophome: the sleep vote: the spotting skill sees debris and frenzies from further off
+import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
+import { coopHub } from './coophome.js';           // coophome: the sleep vote
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
