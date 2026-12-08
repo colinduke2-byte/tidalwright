@@ -205,5 +205,21 @@ const fish = (speciesId, weight = 1, at = 1, extra = {}) => ({ id: Math.floor(Ma
   ok(JSON.stringify(K.cleanCook(JSON.parse(JSON.stringify(c)))) === JSON.stringify(c), 'a clean record survives a save and load unchanged');
 }
 
+// ── garden crops and Maud's tin bread ──
+{
+  for (const crop of ['tomato', 'ginger', 'mango']) {
+    const rs = K.RECIPES.filter((r) => r.extras[crop]);
+    ok(!!K.PANTRY_BY[crop] && K.COOK.pantry[crop] > 0 && rs.length >= 1, `${crop} is a priced pantry ingredient used by ${rs.map((r) => r.id).join(', ')}`);
+    for (const r of rs) {
+      const sp = r.fish[0], pantry = Object.fromEntries(Object.entries(r.extras).map(([k, v]) => [k, v]));
+      ok(K.canMake(r, pantry, [fish(sp)]) && !K.canMake(r, { ...pantry, [crop]: 0 }, [fish(sp)]), `${r.id} needs the ${crop}`);
+      ok(K.matchRecipe(sp, Object.keys(r.extras))?.id === r.id, `${r.id} is found by trying its ingredients`);
+    }
+  }
+  const t = K.RECIPE_BY.tinbread;
+  ok(!!t && !t.start && K.canCookAt(t, 'home') && K.canMake(t, { breadfruit: 1, biscuit: 1 }, [fish('commonsole')]) && K.canMake(t, { breadfruit: 1, biscuit: 1 }, [fish('mojarra')]), 'tin bread: breadfruit and biscuit with a sole or a mojarra, at the home kitchen');
+  const c = K.cleanCook(null); ok(!c.known.includes('tinbread'), 'tin bread is not known until Maud gives it');
+}
+
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);

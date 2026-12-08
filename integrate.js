@@ -21,6 +21,7 @@
 // rewards when it loads.
 import { cleanCook } from './cooking.js';
 import { cleanSave as cleanDmg, KIT_CAP } from './damage-rules.js';
+import { normalizeTackle, addItem as addTackle, gearOf } from './tackle.js';
 
 // ───────────────────────── numbers (one table) ─────────────────────────
 export const INTEG = {
@@ -30,15 +31,28 @@ export const INTEG = {
   near: 400,                                             // m: jetties further than this from the boat are not tested
   reward: { caskLitres: 10, kits: 1 },                   // Rosa's water cask; the kits a mended part gives
 };
-// Garden crops (home.js CROPS) that are cooking.js pantry ingredients. Tomatoes, ginger and mangoes have no pantry use yet.
-export const CROP_PANTRY = { herbs: 'herbs', chives: 'herbs', mint: 'herbs', onion: 'onion', pepper: 'pepper', chilli: 'chilli', lime: 'lime', breadfruit: 'breadfruit' };
-// Story rewards (people-data.js CREW[].story.reward) and what each gives where a module exists for it. The rest are told only.
+// Garden crops (home.js CROPS) that are cooking.js pantry ingredients.
+export const CROP_PANTRY = { herbs: 'herbs', chives: 'herbs', mint: 'herbs', onion: 'onion', pepper: 'pepper', chilli: 'chilli', lime: 'lime', breadfruit: 'breadfruit', tomato: 'tomato', ginger: 'ginger', mango: 'mango' };
+// Story rewards (people-data.js CREW[].story.reward) and what each gives. One entry per crew member; each is given once.
+//   kit: a mending kit (damage-rules.js) | recipe: a cooking.js recipe id | cask: the water cask (modes.caskExtra)
+//   mat: building materials into home.js's store (g.home.mat) | tackle: baits and lures into the tackle box { id: n }
+//   gear: a net (tackle.js NETS) put in the tackle box, or, if already owned, the tackle in `else`
+//   goods: cooking.js crafted goods { oil: n }
+// Where the story promises a thing no module has (a lidded basket, a tide lesson, a lamp bracket, a boarding rail, a mesh
+// lesson) the nearest small real thing is given instead; each is worth well under 300 coins and none touches the boat's tier.
 export const REWARDS = {
   hedra: { kit: 'sail', text: 'The mended sail goes into the locker as a spare sail patch.' },
   cadan: { kit: 'patch', text: 'The ash rubbing strip goes into the locker with the hull patches.' },
   hester: { kit: 'rope', text: 'The hemp line goes into the locker as spare rope.' },
   tilda: { recipe: 'smokedmullet', text: 'Smoked mullet and breadfruit is in your cookbook.' },
   rosa: { cask: true, text: 'The new cask holds more water aboard.' },
+  agnes: { mat: { thatch: 10 }, text: 'Agnes leaves the spare cane and fronds from the lidded basket: ten palm thatch go into the home store.' },
+  bram: { mat: { rope: 4 }, text: 'Bram shows you to come in on the rising tide, so the stern swings to the berth by itself. He leaves four lengths of rope for your lines.' },
+  maud: { recipe: 'tinbread', text: 'Maud\'s tin bread is in your cookbook.' },
+  ansel: { tackle: { sandworm: 6, 'hermit-crab': 3 }, text: 'Ansel shows you how to work a line along the edge of a flat, and leaves bait for it: sandworms and hermit crabs in the tackle box.' },
+  iwan: { gear: 'dip-net', else: { glow: 1 }, goods: { oil: 3 }, text: 'Iwan leaves a hooded lamp for the landing: the dip net and lamp are in the tackle box, with three flasks of fish oil.' },
+  nell: { mat: { timber: 4, iron: 2 }, text: 'Nell cuts a boarding rail to fit the landing: four sawn timber and two nails and ironwork go into the home store.' },
+  peter: { gear: 'cast-net', else: { sabiki: 1 }, text: 'Peter shows you to mend a torn mesh without tightening the rest, and gives you his spare cast net.' },
 };
 
 // ───────────────────────── pure parts (node tests) ─────────────────────────
@@ -98,6 +112,13 @@ export function giveReward(g, id) {
   const R = REWARDS[id]; if (!R) return '';
   if (R.kit) { g.dmg = g.dmg && typeof g.dmg === 'object' ? g.dmg : cleanDmg(g.dmg); if (!g.dmg.kits) g.dmg.kits = cleanDmg(null).kits; g.dmg.kits[R.kit] = Math.min(KIT_CAP, (g.dmg.kits[R.kit] | 0) + INTEG.reward.kits); }
   if (R.recipe) { const c = g.cook = cleanCook(g.cook); if (!c.known.includes(R.recipe)) c.known.push(R.recipe); }
+  if (R.mat) { const h = g.home && typeof g.home === 'object' ? g.home : (g.home = { v: 1 }); if (!h.mat || typeof h.mat !== 'object') h.mat = {}; for (const [m, n] of Object.entries(R.mat)) h.mat[m] = (h.mat[m] | 0) + n; }
+  if (R.goods) { const c = g.cook = cleanCook(g.cook); for (const [k, n] of Object.entries(R.goods)) c.goods[k] = (c.goods[k] | 0) + n; }
+  if (R.tackle || R.gear) {
+    const t = g.tackle = normalizeTackle(g.tackle);
+    for (const [id, n] of Object.entries(R.tackle || {})) addTackle(t, id, n);
+    if (R.gear) { const gr = gearOf(t); if (!gr[R.gear]) gr[R.gear] = true; else for (const [id, n] of Object.entries(R.else || {})) addTackle(t, id, n); }
+  }
   return R.text;
 }
 export const cleanInteg = (o) => ({ v: 1, rw: o && Array.isArray(o.rw) ? o.rw.filter((s) => typeof s === 'string').slice(0, 32) : [] });
