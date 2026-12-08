@@ -129,7 +129,7 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
   let q = OP.quoteStep(O, id, 'hut', { money: 9999, near: true });
   ok('outposts: the hut needs the jetty first', !q.ok && /jetty first/.test(q.reason), q.reason);
   q = OP.quoteStep(O, id, 'jetty', { money: 9999, near: true });
-  ok('outposts: materials are a second price', !q.ok && /20 timber, 6 rope more/.test(q.reason), q.reason);
+  ok('outposts: materials are a second price', !q.ok && /20 sawn timber, 6 rope more/.test(q.reason), q.reason);
   O.mats = { wood: 100, stone: 100, rope: 100 };
   q = OP.quoteStep(O, id, 'jetty', { money: 100, near: true });
   ok('outposts: and coins', !q.ok && /costs 500 coins and you have 100/.test(q.reason), q.reason);

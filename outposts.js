@@ -1,14 +1,15 @@
 // Tidewright outposts: small outposts on the islands that have no town (ROADMAP Phase 6, agent travel).
 //
-// const outposts = createOutposts({ scene, world, state, player, boat, market, camera });
+// const outposts = createOutposts({ scene, world, state, player, boat, market, camera, home });
 //   outposts.update(dt, t, focus)   once per frame: builds the near outposts' meshes, lights the beacons at night
 //   outposts.sites                  every site: { id, name, island, islandName, where, x, z, ... } once placed (see findSite)
 //   outposts.siteNear(x, z, r)      the site within r m of (x, z) (its jetty root, hut or berth), or null
 //   outposts.berthNear(x, z, r)     the built jetty whose berth is within r m, or null (travel.js: a boat lying there is docked)
 //   outposts.built(id) -> ['jetty', 'hut', ...]   outposts.has(id, step) -> bool   outposts.mine() -> sites with a jetty
 //   outposts.quote(id, step, ctx) -> { ok, reason?, coins, mats, hours }   outposts.build(id, step) -> the same, and builds
-//   outposts.mats                   { get(), add({ wood, stone, rope }), take(...) }: building materials. Other modules
-//                                   (beachcombing driftwood, the home build system) can add to it with outposts.mats.add.
+//   outposts.mats                   { get(), add({ wood, stone, rope }), take(...) }: a view of the ONE material store, home.js's
+//                                   (home.materials() / home.addMaterial(id, n)): wood is home's sawn timber, stone and rope
+//                                   are the same (MAT_HOME). Without home.js (node tests) it falls back to state.g.outposts.mats.
 //   outposts.store(id, items) / unstore(id, ids)   storage at an outpost: fish left there (state.js counts their ids)
 //   outposts.onOpen = (siteId) => {}  travel.js sets it: what E at an outpost opens (its panel)
 //   outposts.onSleep = () => {}       travel.js sets it: E at a built hut after dark (sleep until morning, saves)
@@ -23,7 +24,9 @@
 // The search is deterministic, so a save only stores the site id and what is built there.
 //
 // Save: state.g.outposts = { v: 1, sites: { <id>: { built: ['jetty', ...], store: [fish items], storedAt: game s } },
-//                            mats: { wood, stone, rope } }. A save without it is a game with no outposts.
+//                            mats: { wood, stone, rope } }. A save without it is a game with no outposts. With home.js the
+// materials live in state.g.home.mat; an older save's outposts.mats are moved there when it loads (and mats left at 0).
+//   outposts.dockSpec(id)           the built jetty of a site as a docking.js dock spec (docking.addDock), or null
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
@@ -49,9 +52,11 @@ export const OUTPOST_STEPS = [
     does: 'An oil lamp on a tall post, lit from dusk to dawn. Fast travel to here costs a quarter less.', work: 'You raise the post and hang the lamp' },
 ];
 export const STEP = Object.fromEntries(OUTPOST_STEPS.map((s) => [s.id, s]));
+// The outposts' three materials are home.js's (MAT_HOME): names and prices are home.js MATERIALS (one store, one price list).
 export const MATERIALS = {
-  wood: { name: 'Timber', price: 4 }, stone: { name: 'Stone', price: 3 }, rope: { name: 'Rope', price: 5 },
+  wood: { name: 'Sawn timber', price: 6 }, stone: { name: 'Building stone', price: 3 }, rope: { name: 'Rope', price: 5 },
 };
+export const MAT_HOME = { wood: 'timber', stone: 'stone', rope: 'rope' };
 export const OUTPOST = {
   storeKg: 200,          // what the store shed holds
   reach: 150,            // m: how close you (or the boat) must be to build or use an outpost
@@ -262,9 +267,9 @@ function buildOutpostGeometry(P, built, g) {
 }
 
 // ───────────────────────── The module ─────────────────────────
-export function createOutposts({ scene, world, state, player, boat, market, camera }) {
+export function createOutposts({ scene, world, state, player, boat, market, camera, home = null }) {
   const O = () => { if (!state.g.outposts || state.g.outposts.v !== 1) state.g.outposts = cleanOutposts(state.g.outposts); return state.g.outposts; };
-  state.on('load', () => { state.g.outposts = cleanOutposts(state.g.outposts); rebuildAll(); refreshMap(); });
+  state.on('load', () => { state.g.outposts = cleanOutposts(state.g.outposts); moveMats(); rebuildAll(); refreshMap(); });
   const g = (x, z) => world.groundAt(x, z);
   const say = (text) => { if (player && player.say) player.say(text); else state.emit('message', text); };
 
@@ -347,12 +352,29 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   }
   refreshMap();
 
-  // ---- materials ----
+  // ---- materials: one store, home.js's. Without home.js (node) they stay in state.g.outposts.mats ----
+  const H = () => { const h = home || (typeof window !== 'undefined' && window.__tw && window.__tw.home) || null; return h && typeof h.addMaterial === 'function' && typeof h.materials === 'function' ? h : null; };
+  function moveMats() {   // an older save's outpost materials go into home's store, once
+    const h = H(); if (!h) return; const M = O().mats; let any = false;
+    for (const k of Object.keys(MATERIALS)) if ((M[k] | 0) > 0) { h.addMaterial(MAT_HOME[k], M[k] | 0); M[k] = 0; any = true; }
+    if (any) state.emit('change');
+  }
   const mats = {
-    get: () => ({ ...O().mats }),
-    add(m) { const M = O().mats; for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0) M[k] = (M[k] | 0) + Math.round(m[k]); state.emit('change'); },
-    take(m) { const M = O().mats; for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0 && (M[k] | 0) < m[k]) return false; for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0) M[k] -= m[k]; state.emit('change'); return true; },
+    get() { const h = H(); if (!h) return { ...O().mats }; moveMats(); const hm = h.materials(), o = {}; for (const k of Object.keys(MATERIALS)) o[k] = hm[MAT_HOME[k]] | 0; return o; },
+    add(m) {
+      const h = H();
+      if (h) { moveMats(); for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0) h.addMaterial(MAT_HOME[k], Math.round(m[k])); }
+      else { const M = O().mats; for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0) M[k] = (M[k] | 0) + Math.round(m[k]); }
+      state.emit('change');
+    },
+    take(m) {
+      const have = mats.get(); for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0 && (have[k] | 0) < m[k]) return false;
+      const h = H();
+      for (const k of Object.keys(MATERIALS)) if (m && m[k] > 0) { if (h) h.addMaterial(MAT_HOME[k], -m[k]); else O().mats[k] -= m[k]; }
+      state.emit('change'); return true;
+    },
   };
+  moveMats();   // a save loaded before this module was made
 
   // ---- near ----
   function siteNear(x, z, r = OUTPOST.reach) {
@@ -371,10 +393,12 @@ export function createOutposts({ scene, world, state, player, boat, market, came
   const nearSite = (id) => { const s = byId[id]; if (!s) return false; const p = player.position, b = boat.position;
     return Math.min(Math.hypot(p.x - s.hut.x, p.z - s.hut.z), Math.hypot(b.x - s.x, b.z - s.z), Math.hypot(p.x - s.x, p.z - s.z)) <= OUTPOST.reach; };
 
-  function quote(id, step) { return quoteStep(O(), id, step, { money: state.g.money, near: nearSite(id), solo: isSolo() }); }
+  const view = () => ({ sites: O().sites, mats: mats.get() });   // the rules see the one store
+  function quote(id, step) { return quoteStep(view(), id, step, { money: state.g.money, near: nearSite(id), solo: isSolo() }); }
   function build(id, step) {
     const q = quote(id, step); if (!q.ok) return q;
-    state.addMoney(-q.coins); applyStep(O(), id, step);
+    if (!mats.take(q.mats)) return { ...q, ok: false, reason: 'Not enough materials.' };
+    state.addMoney(-q.coins); applyStep({ sites: O().sites, mats: {} }, id, step);
     makeMesh(byId[id]); refreshMap(); state.emit('change');
     return q;
   }
