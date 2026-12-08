@@ -744,12 +744,18 @@ const WATER_FRAG = /* glsl */`
           vec2 duv = (rd.xy / rd.w - ruv) * (0.30 + 0.40 * smoothstep(8.0, 140.0, camDist)) * bendFar;
           ruv += clamp(duv, vec2(-0.045, -0.10 * bendFar), vec2(0.045, 0.10));
         }
+        // The ripples tear the picture: a thin tall shape (a red jib) would otherwise stretch into one long clean streak.
+        // A fine jitter, longer up and down, breaks it into the wobbling dashes real ripples make, and weaker with distance.
+        vec2 rj = vec2(twNoise(p * vec2(2.4, 1.6) + uT * 0.35) - 0.5, twNoise(p * vec2(1.7, 2.6) + 9.1 - uT * 0.3) - 0.5);
+        ruv += rj * vec2(0.07, 0.10) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - uDive);
         vec2 ed = min(ruv, 1.0 - ruv);
         vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
         float rough = clamp((uChop - 1.0) * 0.45 + max(uWind - 1.15, 0.0) * 0.5 + uRain * 0.7, 0.0, 1.0);
         float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
-        occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK;
+        // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
+        float rbreak = smoothstep(0.30, 0.62, twNoise(p * vec2(1.9, 1.2) + vec2(uT * 0.25, 4.0)) * 0.65 + twNoise(p * vec2(5.1, 3.3) - uT * 0.4) * 0.35);
+        occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
         reflCol = twToLin(rf.rgb) * 0.86;   // (water gives back a little less than it is shown)
         col = mix(col, reflCol, occl * ramt);
         alpha = max(alpha, occl * ramt * 0.95);
