@@ -167,6 +167,7 @@ import { createWildlife } from './wildlife.js';                       // photogr
 import { createBirding } from './birding.js';                         // birding: binoculars, the life list, bird surveys, storm-blown visitors
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
+import { createTips } from './tips.js';                                 // discover: one-time hints for the Phase 6 features and the morning tip card
 import { createParts2 } from './parts2.js';   // wave 2: six more boat parts (fighting chair, pot hauler, storm sails, chart table, bait tank, water casks)
 import { createIntegration } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
 import { createSkills } from './skills.js';                              // char: skills that grow with practice
@@ -363,6 +364,8 @@ const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, 
 const outposts = createOutposts({ scene, world, state, player, boat, market, camera, home });   // one material store: home.js
 const travel = createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers: BOAT_TIERS, schools });
 integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
+const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen() });   // discover: toasts that say where the Phase 6 features are, the morning tip card
+state.on('load', () => tips.reset());
 const parts2 = createParts2({ state, boat, yard, player, weather, events, wrecks, modes });   // after integ: it chains modes.caskExtra
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
@@ -524,7 +527,7 @@ function hintFor() {
     const e = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : '';
     if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${K('1')} ${K('2')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
@@ -643,7 +646,7 @@ function step(dt) {
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   town.update(dt, t);
-  outposts.update(dt, t, focus); travel.update(dt, t); integ.update(dt);   // Phase 6 travel; integrate.js
+  outposts.update(dt, t, focus); travel.update(dt, t); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
   home.update(dt, t, focus);
   missions.update(dt);
   cooking.update(dt);
@@ -719,7 +722,7 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, boat.sailHint || skills.trimNote()].filter(Boolean).join(' · ') : '';
+  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, docking.slowHint || boat.sailHint || skills.trimNote()].filter(Boolean).join(' · ') : '';
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off
@@ -761,7 +764,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

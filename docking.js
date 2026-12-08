@@ -44,6 +44,7 @@ export const DOCK = {
   along: 3.0,            // m: how far the lines may have to haul her along the face, plus a fifth of her length
   minBear: 1.0,          // m of face her side must be able to lie against
   seek: 90,              // m: berths further than this from the boat are not looked at
+  hintR: 30,             // m: within this of a berth, a boat that is too fast or lies at the wrong angle is told to slow down (the sail hint line)
   line: {
     k: 18, k2: 500,      // tension (m/s^2 of the boat) per unit of strain and per unit squared: firm, then hard. A short line is stiffer.
     c: 2.6,              // damping of a line that is being stretched, 1/s
@@ -584,8 +585,25 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     return true;
   }
 
+  // The sail hint line, "Slow down to moor": a berth within DOCK.hintR of the boat, she is not moored, and she is going too fast or lies too far off parallel to throw the lines.
+  let hintT = 0, slowHint = '';
+  const _hf = { ok: false, shallow: false, berth: null, side: 1, face: 1, gap: 0, a: 0, aNom: 0, sin: 0 };
+  function slowCheck() {
+    if (M || player.mode !== 'helm' || (boat.anchorState && boat.anchorState !== 'up') || mode() === 'guest') return '';
+    const H = hullFor(tierNow()), p = boat.position, v = Math.hypot(boat.speed, st().lee), sa = Math.sin(DOCK.angle);
+    for (const B of list) {
+      if (Math.abs(p.x - B.ox) + Math.abs(p.z - B.oz) > DOCK.hintR + B.a1 + 20) continue;
+      fitBerth(B, H, p.x, p.z, boat.heading, _hf);
+      const alongOff = _hf.a < B.a0 ? B.a0 - _hf.a : _hf.a > B.a1 ? _hf.a - B.a1 : 0;
+      if (Math.hypot(Math.max(0, _hf.gap), alongOff) > DOCK.hintR || _hf.gap < -DOCK.inside) continue;
+      if (v > DOCK.speed || (Math.abs(_hf.sin) > sa && _hf.gap <= DOCK.reach * 3 && v > DOCK.speed * 0.5)) return 'Slow down to moor';
+    }
+    return '';
+  }
+
   function update(dt, t) {
     clock = t;
+    hintT -= dt; if (hintT <= 0) { hintT = 0.3; slowHint = slowCheck(); }
     scanT -= dt; if (scanT <= 0) { scanT = 1; scan(); }
     const m = mode();
     if (m === 'guest') {
@@ -636,6 +654,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     get moored() { return !!M && M.phase === 'fast'; },
     get mooring() { return M; },
     get candidate() { return cand; },
+    get slowHint() { return slowHint; },
     berths() { scan(); return list; },
     addDock(spec) { extra.push(spec); sig = ''; return () => { const i = extra.indexOf(spec); if (i >= 0) { extra.splice(i, 1); sig = ''; } }; },
     info() {

@@ -88,7 +88,7 @@ export const TACKLE = [
     retrieve: R(1, 0, 0), best: 'still', time: T_FLAT, size: [0.6, 1.0], uses: true, price: 0, pack: null, sold: [], gather: 'dig',
     targets: ['bonefish', 'peacockflounder', 'sheephead', 'calicobass', 'sardine'], prefers: ['small', 'mid', 'flats'], avoid: ['big', 'pelagic'],
     desc: 'A fat worm dug from wet sand. Flatfish, bonefish and the small bottom fish take it.',
-    how: 'Dig them on wet sand at the water\'s edge (E). It sits on the bottom.' },
+    how: 'Dig them on foot, on the wet sand where the waves wash at the water\'s edge (E when the prompt shows). Not on rock or from the boat. It sits on the bottom.' },
   { id: 'hermit-crab', name: 'Hermit crab', short: 'Hermit', group: 'gathered', mode: 'bottom', fam: { bait: 0.85, jig: 0.15 }, run: 'bottom', band: null,
     retrieve: R(1, 0, 0), best: 'still', time: T_FLAT, size: [0.8, 1.15], uses: true, price: 0, pack: null, sold: [], gather: 'dig',
     targets: ['permit', 'bonefish', 'sheephead', 'snapper', 'peacockflounder'], prefers: ['flats', 'bottom'], avoid: ['pelagic', 'small'],
