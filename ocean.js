@@ -649,7 +649,7 @@ const WATER_FRAG = /* glsl */`
     float fnF = twNoise(p * 4.1 + uT * 0.2 + 5.7) * 0.5 + twNoise(p * 1.7 - uT * 0.1) * 0.5;
     float fn = mix(fnN, fnF, capFar * 0.8);
     float life = twNoise(p * 0.075 - uWindDir * (uT * 0.9) + 3.1) * 0.6 + twNoise(p * 0.2 + vec2(uT * 0.13, -uT * 0.09)) * 0.4;
-    float capW = uWind < 1.0 ? (uWind - 1.0) * 0.26 : min((uWind - 1.0) * 0.05, 0.06);
+    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.22);                      // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
     float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK);
     // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
