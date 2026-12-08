@@ -194,7 +194,7 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
     claimed = '';
     const P = player.prompt;
     if (nearLamp() && (player.mode === 'helm' || player.mode === 'crew' || player.mode === 'walk') && (!P || /jump overboard|step ashore/.test(P))) { player.prompt = 'E take the lamp in'; claimed = 'in'; }
-    else if ((!P || /jump overboard/.test(P)) && canHang()) { player.prompt = player.mode === 'walk' ? 'E hang the lamp over the water' : 'E hang the lamp over the side'; claimed = 'hang'; }
+    else if ((!P || /jump overboard/.test(P) || (P === 'E set a pot over the side' && player.tool === 'rod')) && canHang()) { player.prompt = player.mode === 'walk' ? 'E hang the lamp over the water' : 'E hang the lamp over the side'; claimed = 'hang'; }   // rod in hand: the lamp before a pot
   }
   function interact() {
     if (claimed === 'in') { takeIn('Lamp taken in', ''); claimed = ''; return true; }
@@ -268,7 +268,8 @@ export function createNightFish({ scene, state, player, boat = null, ocean = nul
   function checkLamp() {
     if (L.boat) {
       if (!boat) return takeIn();
-      if (Math.abs(boat.speed || 0) > NIGHT.maxBoat) return takeIn('Lamp taken in', 'You took the lamp in to get under way.');
+      // at anchor she swings to the wind and the log reads up to a knot or two: that is not getting under way
+      if (boat.anchorState !== 'set' && Math.abs(boat.speed || 0) > NIGHT.maxBoat) return takeIn('Lamp taken in', 'You took the lamp in to get under way.');
       if (player.mode !== 'helm' && player.mode !== 'crew') {
         if (Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) > NIGHT.footReach) return takeIn('Lamp taken in', 'You left the boat, so the lamp was put out.');
       }

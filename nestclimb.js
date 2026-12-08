@@ -39,7 +39,7 @@ export const NESTS = {
     { id: 'frigate', bird: 'frigate', isle: 'atoll', place: 'Palm Ring', name: 'the frigatebird platforms', look: 'hide', viewName: 'the screened hide',
       text: 'A loose stick platform rests in low mangroves above the lagoon. Use the screened hide across the water. Landing beneath the nesting shrubs is too close, and adults may call or leave their platforms.',
       season: 'Used from the dry season into spring.', tree: 2.2, nestCol: '#5d4a32', nestS: 1.1,
-      nest: { x: 2182, z: -1255 }, view: { x: 2168, z: -1230.8 }, foot: { x: 2168, z: -1230.8 }, feather: { x: 2168, z: -1230.8 }, R: 16 },
+      nest: { x: 2182, z: -1255 }, view: { x: 2168, z: -1230.8 }, foot: { x: 2168, z: -1226.8 }, feather: { x: 2172, z: -1230.3 }, R: 16 },
     { id: 'egret', bird: 'egret', isle: 'volcano', place: 'Emberpeak', name: 'the egret nest', look: 'screen', viewName: 'the screened opening',
       text: 'A stick platform sits in trees above a pool at the foot of a ravine. Climb the upper path to a screened opening on the opposite slope. The pool bank beneath the trees is too close, and adults may stand rigid or stop coming in with food.',
       season: 'Used in spring as the feeding pools begin to shrink.', tree: 4.5, nestCol: '#6a5638', nestS: 1.1,
@@ -163,7 +163,7 @@ export function createNestClimb({ scene, state, player, world = null, birding = 
   const props = NESTS.sites.map((S) => {
     const grp = new THREE.Group(); grp.visible = false; root.add(grp);
     grp.add(new THREE.Mesh(buildProps(S, G), mat));
-    const F = NESTS.feathers[S.id], fm = new THREE.Mesh(featherGeo, new THREE.MeshLambertMaterial({ color: F.col, side: THREE.DoubleSide }));
+    const F = NESTS.feathers[S.id], fm = new THREE.Mesh(featherGeo, makeToonMaterial({ color: F.col, side: THREE.DoubleSide, key: 'nc-feather' }));
     fm.position.set(S.feather.x, G(S.feather.x, S.feather.z) + 0.03, S.feather.z); fm.rotation.y = S.id.length; fm.name = 'nc-feather-' + S.id;
     grp.add(fm);
     return { S, grp, feather: fm };
@@ -171,9 +171,10 @@ export function createNestClimb({ scene, state, player, world = null, birding = 
 
   // ---- E: climb to the viewing place and down again; pick up the feather
   let claimed = null, nearS = null;
+  const SOFT = /^E (gather driftwood for a fire|light a campfire|hang the lamp over the water)$/;   // prompts a marked place may take over (activities.js, nightfish.js)
   function near() {
     claimed = null; nearS = null;
-    if (player.mode !== 'walk' || player.prompt) return;
+    if (player.mode !== 'walk' || (player.prompt && !SOFT.test(player.prompt))) return;   // a nest path's own E before the beach fire and the night lamp
     const p = player.position, d = D();
     for (const S of NESTS.sites) {
       if (Math.abs(p.x - S.nest.x) > 160 || Math.abs(p.z - S.nest.z) > 160) continue;

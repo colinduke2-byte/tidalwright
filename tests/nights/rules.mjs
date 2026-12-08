@@ -63,8 +63,9 @@ ok('every predator and bait of the light is a fish you can catch on the rod', [.
   state.g.money = 1000; const r = nf.buy('storm'); nf.debug.sync();
   ok('buying a storm lantern costs its price and lights a wider dip net pool', r.ok && state.g.money === 1000 - NIGHT.lamps.storm.price && nf.lamp === 'storm' && NETS.LAMP.r === NIGHT.lamps.storm.r && NETS.LAMP.draw === NIGHT.lamps.storm.draw);
   ok('you cannot buy it twice or buy the free oil lamp', !nf.buy('storm').ok && !nf.buy('oil').ok);
-  boat.speed = 2; nf.update(1.1, 2); ok('getting under way takes the lamp in', !nf.hung);
-  boat.speed = 0; nf.hang(); nf.debug.dbg.wind = 20; nf.update(1.1, 3); ok('a gale puts even the storm lantern out', !nf.hung);
+  boat.speed = 1.2; nf.update(1.1, 2); ok('swinging at anchor (the log reads a knot or so) keeps the lamp hung', nf.hung);
+  boat.anchorState = 'up'; boat.speed = 2; nf.update(1.1, 2); ok('getting under way takes the lamp in', !nf.hung);
+  boat.anchorState = 'set'; boat.speed = 0; nf.hang(); nf.debug.dbg.wind = 20; nf.update(1.1, 3); ok('a gale puts even the storm lantern out', !nf.hung);
   nf.debug.dbg.wind = null; state.hour = () => 12; player.prompt = ''; player.onNear(); ok('by day nothing is offered', player.prompt !== 'E hang the lamp over the side');
   const shop = nf.shopHtml(); ok('Elowen\'s shelf lists the two lamps with prices', shop.includes('Storm lantern') && shop.includes('Reflector lamp') && shop.includes('data-act="lamp-buy"'));
 }
@@ -72,9 +73,10 @@ ok('every predator and bait of the light is a fish you can catch on the rod', [.
 // ================================================================= cliff diving
 const { DIVE, scoreDive } = CD;
 const draft = readFileSync(new URL('../../docs/drafts/phase7-dives-nests-whalefall.md', import.meta.url), 'utf8');
-ok('the eight marks of the draft, with their islands, heights and ways up', DIVE.spots.length === 8 && DIVE.spots.every((s) => draft.includes(s.name) && draft.includes(`${s.h} m / ${s.draft} m`) && draft.includes(s.way) && draft.includes(s.tricky)));
+ok('the eight marks of the draft, with their islands, heights and ways up', DIVE.spots.length === 8 && DIVE.spots.every((s) => draft.includes(s.name) && draft.includes(`${s.drafted ?? s.h} m / ${s.draft} m`) && draft.includes(s.way) && draft.includes(s.tricky)));
 ok('the six dives of the draft', DIVE.styles.map((s) => s.name).join() === 'Pencil,Tuck,Pike,Twist,Backward entry,Swan' && DIVE.styles.every((s) => draft.includes(s.text)));
-ok('Demelza\'s ten lines and the five messages are the draft\'s', CD.ADVICE.length === 10 && CD.ADVICE.every((l) => draft.includes(l.replace(/'/g, '’')) || draft.includes(l)) && Object.values(CD.MESSAGES).every(([a, b]) => draft.includes(a) && (draft.includes(b) || draft.includes(b.replace(/'/g, '’')))));
+ok('Demelza\'s ten lines and the five messages are the draft\'s', CD.ADVICE.length === 10 && CD.ADVICE.every((l) => draft.includes(l.replace(/'/g, '’')) || draft.includes(l)) && Object.entries(CD.MESSAGES).every(([k, [a, b]]) => draft.includes(a) && (k === 'all' || draft.includes(b) || draft.includes(b.replace(/'/g, '’')))));
+ok('only Root Bridge is left out (no safe water near the Tangle Isles) and only Black Step is lower than drafted (18 m, not 22 m)', DIVE.spots.filter((s) => s.placed === false).map((s) => s.id).join() === 'root' && DIVE.spots.filter((s) => s.drafted).map((s) => `${s.id}:${s.h}`).join() === 'black:18');
 ok('the swan only from the lowest marks (6 m or lower): the high marks take feet-first entries', CD.stylesFor(5).some((s) => s.swan) && CD.stylesFor(6).some((s) => s.swan) && !CD.stylesFor(8).some((s) => s.swan) && !CD.stylesFor(22).some((s) => s.swan)
   && DIVE.spots.filter((s) => s.h <= DIVE.swanMax).map((s) => s.id).sort().join() === 'ladder,notch,root');
 ok('deeper water is needed for higher marks', CD.needDepth(5) < CD.needDepth(12) && CD.needDepth(12) < CD.needDepth(22) && CD.needDepth(5) >= 3.5);
@@ -119,7 +121,7 @@ ok('closed marks: shallow water, wind, swell, timber after rain at Root Bridge, 
 ok('every closed reason has a title and a line from the draft', Object.values(CD.CLOSED_TEXT).every(([a, b]) => a && b && b.endsWith('.')));
 ok('the depth is the tide above the sea floor', CD.depthAt(-6, 1) === 7 && CD.depthAt(-6, -1) === 5);
 { const g = {}; const d = CD.diveData(g); ok('an old save gets a diving record', g.cliffdive === d && d.done.length === 0 && d.high === 0 && d.all === false); }
-for (const s of DIVE.spots) { const L = CD.landingOf(s), k = CD.deckOf(s); if (!(Math.hypot(L.x - k.fx, L.z - k.fz) > 2)) ok(s.name + ' lands out from the deck', false); }
+for (const s of DIVE.spots.filter((q) => q.placed !== false)) { const L = CD.landingOf(s), k = CD.deckOf(s); if (!(Math.hypot(L.x - k.fx, L.z - k.fz) > 2)) ok(s.name + ' lands out from the deck', false); }
 
 // ================================================================= nest climbing
 const { NESTS } = NC;

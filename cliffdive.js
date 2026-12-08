@@ -1,9 +1,9 @@
-// Tidewright cliff diving (Phase 7, agent nights): eight marked jumps from cliffs and platforms, with style points.
+// Tidewright cliff diving (Phase 7, agent nights): the draft's marked jumps from cliffs and platforms (seven built), with style points.
 // Text (the spots, the styles, Demelza's advice, the messages) is from docs/drafts/phase7-dives-nests-whalefall.md.
 //
 //   const cd = createCliffDive({ scene, state, player, ocean, world, weather, boat })
 //   cd.update(dt, t)        once per frame after player.update
-//   cd.spots                the eight marks with where they are (DIVE.spots) and the water below now
+//   cd.spots                the marks that are built (seven of the draft's eight) with where they are (DIVE.spots) and the water below now
 //   cd.data()               the saved record (state.g.cliffdive)
 //   cd.hint(K)              the hint bar's line while choosing a dive or in the air
 // How it plays:
@@ -28,32 +28,33 @@ import { hookInteract } from './nightfish.js';
 export const DIVE = {
   // The marks. x, z: the cliff top or shore point the deck stands on; a: the way you dive (radians, 0 = +z); o: how far the deck
   // reaches out beyond that point (m); h: the deck's height above mean sea level (the draft's height); foot: where the way up starts.
-  // Found on the islands' real ground (tests/nights/spots.mjs checks the height, the clear fall and the water below each).
+  // Found on the islands' real ground (tests/nights/play.mjs checks the ground, the clear fall, the water below and the foot of each). placed: false leaves a
+  // mark out where the island has no safe water; drafted: the draft's height where the island cannot give it.
   spots: [
     { id: 'ladder', name: 'The Ladder', isle: 'home', h: 5, draft: 6, kind: 'platform',
       way: 'Take the shore steps to the platform above the outer dock.', tricky: 'A side current catches you as soon as you surface.', tide: 'Near high water, when the current eases.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
+      x: 36, z: -39, a: 2.88, o: 9, foot: { x: 32.4, z: -33.8 } },
     { id: 'chalk', name: 'Chalk Lip', isle: 'cliffs', h: 12, draft: 10, kind: 'cliff',
       way: 'Follow the fenced cliff path down to a shelf beneath the white stacks.', tricky: 'A submerged shelf runs along the cliff outside the marked landing.', tide: 'High water in calm conditions.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
+      x: -2066.3, z: -3129.9, a: 4.123, o: 2.4, foot: { x: -2063.2, z: -3126.3 } },
     { id: 'bowl', name: 'Blue Bowl', isle: 'atoll', h: 8, draft: 8, kind: 'platform',
       way: 'Climb the old stone steps on the lagoon side of the wall.', tricky: 'Clear water makes the steep edge of the pool hard to judge.', tide: 'Near high water, when the flow through the pass slackens.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
-    { id: 'black', name: 'Black Step', isle: 'volcano', h: 22, draft: 16, kind: 'cliff',
+      x: 1756, z: -1093, a: 4.189, o: 5, foot: { x: 1757.2, z: -1090.3 } },
+    { id: 'black', name: 'Black Step', isle: 'volcano', h: 18, drafted: 22, draft: 16, kind: 'cliff',   // Emberpeak has no rock face over deep water: an 18 m deck on 9 m of posts is the highest that fits (the draft's 22 m does not)
       way: 'Follow the ravine path to the railed platform on the black rock.', tricky: 'Gusts come down the ravine and strike the platform from the side.', tide: 'High water, with no swell or gusts.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
-    { id: 'root', name: 'Root Bridge', isle: 'mangrove', h: 6, draft: 7, kind: 'platform',
+      x: -2719, z: 1814, a: 0, o: 9, foot: { x: -2717, z: 1812.3 } },
+    { id: 'root', name: 'Root Bridge', isle: 'mangrove', h: 6, draft: 7, kind: 'platform', placed: false,   // not built: the Tangle Isles flats are under 3.5 m deep for 200 m from any shore
       way: 'Take the stair up to the timber platform above the channel bend.', tricky: 'After rain, branches drift through the landing area just below the surface.', tide: 'Near high water at local slack, once the channel is clear.',
       x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
     { id: 'notch', name: 'Sand Notch', isle: 'cays', h: 5, draft: 7, kind: 'platform',
       way: 'Climb the platform steps from the inner landing.', tricky: 'The shifting sandbar sometimes leaves less room than the marker showed the day before.', tide: 'High water, after the bottom has been checked.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
+      x: 4039, z: -387, a: 5.76, o: 28, foot: { x: 4041.7, z: -388.2 } },
     { id: 'lee', name: 'Lee Shelf', isle: 'kelprock', h: 10, draft: 11, kind: 'cliff',
       way: 'Climb the cut steps on the side away from the seabird ledges.', tricky: 'A passing swell can wash over the exit shelf after the landing water looks calm.', tide: 'Near high water in calm seas.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
+      x: -4299, z: -1836, a: 0.524, o: 13, foot: { x: -4298.2, z: -1838.5 } },
     { id: 'long', name: 'Long Face', isle: 'whalebone', h: 18, draft: 14, kind: 'cliff',
       way: 'Follow the inland track to the fenced shelf at the end of the headland.', tricky: 'Reflected swell crosses the incoming swell below the cliff.', tide: 'Near high water, when there is no reflected swell.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
+      x: 927, z: 5953.5, a: 0, o: 4.5, foot: { x: 927, z: 5943.6 } },
   ],
   styles: [   // dd: difficulty; spin: turns a second while Space is held; goal: turns at entry (0 feet first, 0.5 hands first); per: dd for each turn beyond the first
     { id: 'pencil', name: 'Pencil', key: 'Digit1', dd: 1.0, spin: 0, goal: 0, axis: 'line', text: 'The diver holds a straight line with legs together and enters feet first with little splash.' },
@@ -75,7 +76,7 @@ export const DIVE = {
   closeWind: 11, closeWave: 1.4, closeRain: 0.3,   // m/s of wind, metres of sea, rain share that close the marks
   boatClear: 8,               // m: your boat inside this of the landing closes it
   footR: 2.2, deckR: 1.1,     // m: how close to the foot of the steps and the front of the deck E works
-  pay: { first: 25, all: 400, clean: 10 },   // coins: Demelza's purse for a first clean dive at a mark, for all eight, and for each later clean dive at a new best
+  pay: { first: 25, all: 400, clean: 10 },   // coins: Demelza's purse for a first clean dive at a mark, for all the built marks, and for each later clean dive at a new best
 };
 
 // Demelza's advice and the on-screen messages (the draft, 1c and 1d)
@@ -95,7 +96,7 @@ export const MESSAGES = {
   clean: ['Clean entry', 'You went in straight and left a small splash.'],
   slap: ['Slap on entry', 'You struck the surface flat.'],
   height: ['New height', 'You\'ve cleared a higher mark.'],
-  all: ['All spots', 'You\'ve dived all eight marked spots.'],
+  all: ['All spots', 'You\'ve dived all the marked spots.'],   // the draft says "all eight": Root Bridge is not built
   shallow: ['Shallow water', 'The water below the mark is too shallow at this tide.'],
 };
 
@@ -197,7 +198,7 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
   // ---- the decks: one merged mesh per mark (timber, rails, posts, the steps' handrail) and a painted board with its name and height
   const root = new THREE.Group(); root.name = 'cliffdive'; scene.add(root);
   const mat = makeToonMaterial({ vertexColors: true, key: 'cd-deck' });
-  const marks = DIVE.spots.map((s) => {
+  const marks = DIVE.spots.filter((s) => s.placed !== false).map((s) => {
     const dk = deckOf(s), land = landingOf(s);
     const g = buildDeck(s, dk, G), mesh = new THREE.Mesh(g, mat); mesh.name = 'cd-' + s.id;
     const board = signBoard(s); const sx = dk.bx + dk.dz * 1.0, sz = dk.bz - dk.dx * 1.0;
@@ -231,10 +232,11 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
 
   // ---- E: climb the steps, come down, dive
   let claimed = null, nearM = null;
+  const SOFT = /^E (gather driftwood for a fire|light a campfire|hang the lamp over the water)$/;   // prompts a marked place may take over (activities.js, nightfish.js)
   const onDeckOf = (M) => { const p = player.position; return player.mode === 'walk' && Math.abs(p.y - M.s.h) < 0.6 && deckAt(p.x, p.z) != null && Math.hypot(p.x - M.dk.bx - M.dk.dx * M.dk.len * 0.5, p.z - M.dk.bz - M.dk.dz * M.dk.len * 0.5) < M.dk.len; };
   function near() {
     claimed = null; nearM = null;
-    if (A.phase !== 'idle' || player.mode !== 'walk' || player.prompt) return;
+    if (A.phase !== 'idle' || player.mode !== 'walk' || (player.prompt && !SOFT.test(player.prompt))) return;   // a mark's own E before the beach fire and the night lamp
     const p = player.position;
     for (const M of marks) {
       if (Math.abs(p.x - M.s.x) > 140 || Math.abs(p.z - M.s.z) > 140) continue;
@@ -365,7 +367,7 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
     if (M.s.h > d.high) { if (d.high > 0) lines.push(MESSAGES.height); d.high = M.s.h; }
     if (first && R.entry === 'clean') paid += DIVE.pay.first;
     else if (better && R.entry === 'clean' && !first) paid += DIVE.pay.clean;
-    if (!d.all && d.done.length >= DIVE.spots.length) { d.all = true; lines.push(MESSAGES.all); paid += DIVE.pay.all; }
+    if (!d.all && d.done.length >= marks.length) { d.all = true; lines.push(MESSAGES.all); paid += DIVE.pay.all; }
     if (paid > 0) { state.addMoney(paid); d.paid += paid; }
     showScore(M, S, R, lines, paid, better);
     state.emit('change'); if (state.save) state.save();
@@ -441,6 +443,7 @@ function signBoard(s) {
       tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     }
   }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), tex ? new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ color: '#e9e1cc', side: THREE.DoubleSide }));
+  const bm = makeToonMaterial({ color: tex ? '#ffffff' : '#e9e1cc', side: THREE.DoubleSide, key: 'cd-board' }); if (tex) bm.map = tex;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), bm);
   m.name = 'cd-board'; return m;
 }

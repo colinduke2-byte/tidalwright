@@ -166,7 +166,7 @@ import { createOwnership } from './ownership.js';                     // making 
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 import { createBirding } from './birding.js';                         // birding: binoculars, the life list, bird surveys, storm-blown visitors
 import { createNightFish } from './nightfish.js';                     // nights: a lamp over the side after dark draws bait, then predators
-import { createCliffDive } from './cliffdive.js';                     // nights: eight marked dive spots with style points
+import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
 import { createNestClimb } from './nestclimb.js';                     // nights: climbs to watch nests (photos and moulted feathers, never eggs)
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
@@ -355,15 +355,16 @@ const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean
 // Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
 const birding = createBirding({ state, birds, wildlife, journal, menu, camera, player, boat, world, weather, net, renderer, islandLife });   // binoculars from the Gullhaven chandlery, the life list (Birds page)
-const nightfish = createNightFish({ scene, state, player, boat, ocean, world, weather, beam: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).beam ?? 2.4 });   // nights: E at anchor after dark hangs the lamp
-const cliffdive = createCliffDive({ scene, state, player, ocean, world, weather, boat });   // nights: E at a mark's steps and on its deck
-const nests = createNestClimb({ scene, state, player, world, birding, wildlife, camera });   // nights: E at a nest's path; birding.js judges its pictures
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
 createOwnership({ state, boat, yard, net, w: sharedW, player, crew, pet, journal, map });   // after the pet (its bed, its E) and before the cabins (their furniture hooks); tests reach it as yard.own
 const cooking = createCooking({ state, player, world, market, town, danger, yard, camera });   // cook: the cook panel, the quay market
 const activities = createActivities({ state, world, weather, boat, player, schools, ocean, market, view: createActivityView({ scene, world, ocean, camera, boat }) });   // before the cabins: its E hook sits inside theirs
 coophome.attach({ activities, makeView: () => createActivityView({ scene, world, ocean, camera, boat }) });   // the friends' pots and fires, the host's bird
+// Nights (Phase 7): after the activities, so a lamp can be hung with the rod in hand where a pot would be set; inside the cabins.
+const nightfish = createNightFish({ scene, state, player, boat, ocean, world, weather, beam: () => (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).beam ?? 2.4 });   // nights: E at anchor after dark hangs the lamp
+const cliffdive = createCliffDive({ scene, state, player, ocean, world, weather, boat });   // nights: E at a mark's steps and on its deck
+const nests = createNestClimb({ scene, state, player, world, birding, wildlife, camera });   // nights: E at a nest's path; birding.js judges its pictures
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
