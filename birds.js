@@ -305,20 +305,26 @@ const PLAN = {
  *  lines up a dive or rolls into one; drawn as is, the body snaps round in one frame. Any step faster than a bird turns
  *  (UNSNAP_LIM rad/s) goes into an offset instead, so the drawn body keeps its turn rate, and the offset eases out with
  *  a bounded turn acceleration (UNSNAP_ACC) and rate (UNSNAP_V). Smooth turns pass through untouched. Draw-only: the
- *  brain's own yaw (where it flies) is never changed. u = [last yaw, offset, offset rate] for yaw, rx and roll, frame. */
-const UNSNAP_LIM = [6, 5, 5], UNSNAP_ACC = 70, UNSNAP_V = 10, UNSNAP_W = 10;
+ *  brain's own yaw (where it flies) is never changed. A step in the turn rate itself (over UNSNAP_STEP rad/s^2: a turn
+ *  started or stopped at full rate) goes into the offset's rate the same way, so the drawn turn rate ramps instead.
+ *  u = [last yaw, offset, offset rate] for yaw, rx and roll, frame, then the last turn rate of each. */
+const UNSNAP_LIM = [6, 5, 5], UNSNAP_STEP = 40, UNSNAP_ACC = 70, UNSNAP_V = 14, UNSNAP_W = 10;
 function unsnap(a, dt, frame) {
   let u = a.u;
   if (u && u[9] === frame - 1 && !(dt > 0)) { u[9] = frame; return; }   // paused: hold the drawn turn as it is
   const fresh = !u || u[9] !== frame - 1;
-  if (!u) u = a.u = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  if (!u) u = a.u = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   u[9] = frame;
   for (let c = 0; c < 3; c++) {
     const raw = c === 0 ? a.yaw : c === 1 ? a.rx : a.roll, o = c * 3;
-    if (fresh) { u[o] = raw; u[o + 1] = 0; u[o + 2] = 0; continue; }
-    const d = wrapA(raw - u[o]); u[o] = raw;
+    if (fresh) { u[o] = raw; u[o + 1] = 0; u[o + 2] = 0; u[10 + c] = 0; continue; }
+    const d = wrapA(raw - u[o]), w = d / dt, wr = u[10 + c]; u[o] = raw;
     let off = u[o + 1], v = u[o + 2];
-    if (Math.abs(d) > UNSNAP_LIM[c] * dt) off = wrapA(off - d);
+    if (Math.abs(d) > UNSNAP_LIM[c] * dt) off = wrapA(off - d + wr * dt);   // a jump: the drawn body carries on at its turn rate
+    else {
+      if (Math.abs(w - wr) > UNSNAP_STEP * dt) v += wr - w;   // a step in the turn rate (a turn begun or ended at full rate): eased
+      u[10 + c] = w;
+    }
     if (off === 0 && v === 0) continue;
     const acc = clamp(-UNSNAP_W * UNSNAP_W * off - 2 * UNSNAP_W * v, -UNSNAP_ACC, UNSNAP_ACC);
     v = clamp(v + acc * dt, -UNSNAP_V, UNSNAP_V); off += v * dt;
@@ -528,14 +534,14 @@ function plunge(a, dt, E) {
   const P = a.P;
   switch (a.st) {
     case 'hover':
-      a.ht -= dt; turnSmooth(a, a.yaw, 3, dt); a.pitch = -a.rx; a.dpt = a.pitch; a.v += (0.3 - a.v) * lerpK(4, dt); a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt;
+      a.ht -= dt; turnSmooth(a, a.aim ?? a.yaw, 3, dt); a.pitch = -a.rx; a.dpt = a.pitch; a.v += (0.3 - a.v) * lerpK(4, dt); a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt;
       a.amp += (0.8 - a.amp) * lerpK(6, dt); a.ph += dt * TAU * 6.5; a.rx += (-0.6 - a.rx) * lerpK(4, dt); a.roll *= 0.9; a.hp = 0.75; a.fold = 0; a.tuck = 1; a.fan = 0.6;
       if (a.ht <= 0) a.st = 'dive';
       return true;
     case 'dive': {
       // tip over into the plunge through two lags (a.dpt leads), so the nose goes down smoothly instead of at full rate at once
       a.dpt = (a.dpt ?? a.pitch) + (-1.35 - (a.dpt ?? a.pitch)) * lerpK(5, dt);
-      turnSmooth(a, a.yaw, 3, dt); a.v += (18 - a.v) * lerpK(2, dt); a.pitch += (a.dpt - a.pitch) * lerpK(6, dt);
+      turnSmooth(a, a.aim ?? a.yaw, 4, dt); a.v += (18 - a.v) * lerpK(2, dt); a.pitch += (a.dpt - a.pitch) * lerpK(6, dt);
       const cp = Math.cos(a.pitch); a.x += Math.sin(a.yaw) * cp * a.v * dt; a.z += Math.cos(a.yaw) * cp * a.v * dt; a.y += Math.sin(a.pitch) * a.v * dt;
       a.rx += (-a.pitch - a.rx) * lerpK(10, dt); a.roll *= 0.9; a.fold += (0.62 - a.fold) * lerpK(6, dt); a.amp *= 0.85; a.sweep = 0; a.hp = 0.1; a.tuck = 1; a.flare = 0; a.fan = 0;
       const sea = E.sea(a.x, a.z);
@@ -548,7 +554,7 @@ function plunge(a, dt, E) {
       if (d < 2.2 || a.y < sea + 1.0 && hyp(a.tx - a.x, a.tz - a.z) < 3) { if (a.B.id !== 'frigate') E.splash(a.x, sea, a.z, 0.22 * a.s); E.stats.dives++; a.st = 'up'; a.tm = 1.4; a.legsDown = false; }
       return true;
     }
-    case 'under': a.tm -= dt; a.vis = false; if (a.tm <= 0) { a.vis = true; a.y = E.sea(a.x, a.z); a.pitch = 0; a.rx = 0; if (P && P.float) { a.st = 'float'; a.tm = 4 + R() * 6; } else { a.st = 'up'; a.tm = 1.5; a.v = 3; } } return true;
+    case 'under': a.tm -= dt; a.vis = false; a.aim = null; if (a.tm <= 0) { a.vis = true; a.y = E.sea(a.x, a.z); a.pitch = 0; a.rx = 0; if (P && P.float) { a.st = 'float'; a.tm = 4 + R() * 6; } else { a.st = 'up'; a.tm = 1.5; a.v = 3; } } return true;
     case 'float':
       a.tm -= dt; a.y = E.sea(a.x, a.z) - 0.12 * a.s; a.fold += (1 - a.fold) * lerpK(6, dt); a.amp *= 0.9; a.rx = 0.05; a.roll = 0.08 * Math.sin(E.t * 1.3 + a.oa); a.hp = -0.2; a.tuck = 0; a.flare = 0;
       a.yaw += dt * 0.1;
@@ -708,7 +714,7 @@ function diver(a, dt, E) {
     if (deep && a.dp > 8 && near) {
       if (P.style === 'surf') { const th = R() * TAU, r = R() * P.orbit.r * 0.6; a.tx = P.orbit.x + Math.sin(th) * r; a.tz = P.orbit.z + Math.cos(th) * r; if (E.g(a.tx, a.tz) < -1.5) a.st = 'alight'; }
       else if (P.style === 'dip') { a.st = 'dip'; a.tx = a.x + Math.sin(a.yaw) * 14; a.tz = a.z + Math.cos(a.yaw) * 14; }
-      else if (a.y > 5) { a.st = P.hover ? 'hover' : 'dive'; a.ht = 0.6 + R() * 0.8; a.v = Math.min(a.v, 12); if (P.ball) a.yaw = Math.atan2(P.orbit.x - a.x + (R() - 0.5) * 6, P.orbit.z - a.z + (R() - 0.5) * 6); }
+      else if (a.y > 5) { a.st = P.hover ? 'hover' : 'dive'; a.ht = 0.6 + R() * 0.8; a.v = Math.min(a.v, 12); a.aim = P.ball ? Math.atan2(P.orbit.x - a.x + (R() - 0.5) * 6, P.orbit.z - a.z + (R() - 0.5) * 6) : null; }   // hover and dive turn onto the aim
     }
   }
 }
@@ -805,7 +811,7 @@ function shorebird(a, dt, E) {
   }
   if (a.flk !== F.gen) {
     a.flk = F.gen; a.tx = F.x + (R() - 0.5) * F.spread * 0.7; a.tz = F.z + (R() - 0.5) * F.spread * 0.7;
-    if (hyp(a.tx - a.x, a.tz - a.z) > 7) { a.st = 'takeoff'; a.tm = 0.6; a.v = 2; a.pitch = 0.4; a.yaw = Math.atan2(a.tx - a.x, a.tz - a.z); } else a.st = 'run';
+    if (hyp(a.tx - a.x, a.tz - a.z) > 7) { a.st = 'takeoff'; a.tm = 0.6; a.v = 2; a.pitch = 0.4; }   // (fly() banks round toward the new spot) else a.st = 'run';
   }
   a.y += (E.g(a.x, a.z) - a.y) * lerpK(10, dt);
 }
@@ -1164,7 +1170,7 @@ function follower(a, dt, E) {
   if (G.leaving) { a.st = 'fly'; fly(a, a.x + Math.sin(a.yaw) * 60, 25, a.z + Math.cos(a.yaw) * 60, a.F.speed, dt, E, 0); return; }
   if (a.st === 'lineup') {   // climb to diving height over the target, then plunge
     a.tm -= dt; fly(a, a.tx, E.sea(a.tx, a.tz) + 9, a.tz, a.F.speed * 1.1, dt, E, 0);
-    if (hyp(a.tx - a.x, a.tz - a.z) < 6 && a.y > 6) { a.st = 'dive'; a.yaw = Math.atan2(a.tx - a.x, a.tz - a.z); a.back = 'fly'; if (G.lure) E.stats.lureDives++; }
+    if (hyp(a.tx - a.x, a.tz - a.z) < 6 && a.y > 6) { a.st = 'dive'; a.aim = Math.atan2(a.tx - a.x, a.tz - a.z); a.back = 'fly'; if (G.lure) E.stats.lureDives++; }
     else if (a.tm <= 0) a.st = 'fly';
     return;
   }

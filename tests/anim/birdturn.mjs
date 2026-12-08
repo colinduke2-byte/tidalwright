@@ -1,5 +1,7 @@
 // Birds turn smoothly as drawn: no snap round when a bird flushes, takes off, lines up a dive or rolls into one.
-//   node --import ./tests/zone/on-index.mjs tests/anim/birdturn.mjs [--secs=30]
+//   node --import ./tests/zone/on-index.mjs tests/anim/birdturn.mjs [--secs=30] [--seed=N]
+// --seed=N (default 1): Math.random is seeded before the page loads (the birds keep their own reference to it), so a run
+// repeats exactly; different seeds give different flushes, takeoffs and dives.
 // Scenes: on foot on Driftwood Key (the dock gulls, waders, the lagoon terns), at the helm under Gullhaven (the cliff
 // colony), and over a bait ball (a working flock plunge-diving). Every drawn bird is sampled each 1/30 s step: the drawn
 // yaw, rx and roll (the brain's value plus birds.js' unsnap offset). Per channel, the turn acceleration (change of the
@@ -10,9 +12,11 @@ import { open } from '../dive/harness.mjs';
 const args = process.argv.slice(2);
 const SECS = +((args.find((a) => a.startsWith('--secs=')) || '').slice(7)) || 30;
 const ACC_MAX = 120;
+const SEED = +((args.find((a) => a.startsWith('--seed=')) || '').slice(7)) || 1;
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
-const h = await open('index.html', 'play=1&hour=10&mute=1', { width: 320, height: 200 });
+const init = `{ let a = ${SEED} >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }`;
+const h = await open('index.html', 'play=1&hour=10&mute=1', { width: 320, height: 200, init });
 await h.ev(() => { __tw.freeze = true; __tw.noRender = true; });
 for (const scene of ['beach', 'cliffs', 'bait ball']) {
   const r = await h.ev(([scene, SECS]) => {

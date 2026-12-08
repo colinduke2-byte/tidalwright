@@ -95,8 +95,11 @@ let h = await openBirds('play=1&hour=10');
     const tw = window.__tw, T = tw.birds._test, { ISLANDS } = await import('/atlas.js');
     let x = 0, z = 0;   // a spot of deep water far from land
     for (let k = 0; k < 400; k++) { x = (Math.random() - 0.5) * 6000; z = (Math.random() - 0.5) * 6000; if (tw.world.groundAt(x, z) < -30 && ISLANDS.every((I) => Math.hypot(I.x - x, I.z - z) > I.r + 600)) break; }
+    // the ball goes in before the first step: with three boiling schools.js balls near the spot, their flocks filled the
+    // four working-flock places in that first step and the test ball got none (a flaky FAIL that depended on the spot)
+    T.clearBalls(); const b = T.addBall(x + 350, z);
     tw.boat.position.set(x, 0, z); tw.boat.speed = 0; tw.player.setMode('helm'); tw.advance(2);
-    T.clearBalls(); const b = T.addBall(x + 350, z); const d0 = tw.birds.stats.dives;
+    const d0 = tw.birds.stats.dives;
     tw.advance(40);
     const G = T.groups.find((g) => g.kind === 'work' && Math.hypot(g.orbit.x - b.x, g.orbit.z - b.z) < 30);
     if (!G) return { err: 'no working flock', groups: tw.birds.stats.groups };

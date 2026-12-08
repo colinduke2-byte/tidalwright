@@ -9,7 +9,7 @@ export const OUT = join(ROOT, 'p3shots/dive/');
 mkdirSync(OUT, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
 
-export async function open(pageName = 'index-dive.html', query = 'play=1', { width = 1280, height = 720, override = {} } = {}) {
+export async function open(pageName = 'index-dive.html', query = 'play=1', { width = 1280, height = 720, override = {}, init = null } = {}) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   const errors = [];
@@ -21,6 +21,7 @@ export async function open(pageName = 'index-dive.html', query = 'play=1', { wid
     if (!existsSync(f)) return route.fulfill({ status: 404, body: 'not found' });
     route.fulfill({ status: 200, contentType: TYPES[extname(f)] ?? 'application/octet-stream', body: readFileSync(f) });
   });
+  if (init) await page.addInitScript(init);   // init: a script run before the page's own (for example a seeded Math.random)
   await page.goto(`http://tw.test/${pageName}?${query}`);
   await page.waitForFunction(() => window.__tw && window.__tw.player, null, { timeout: 120000 });
   await page.evaluate(() => { __tw.freeze = true; __tw.advance(0.3); });
