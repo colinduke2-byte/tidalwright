@@ -17,6 +17,7 @@
 //
 // Money, cash and the ledger are not touched here. Nothing here talks to the network.
 import * as THREE from 'three';
+import { JUNK_LIVE, onJunkTier } from './junk.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -26,6 +27,7 @@ export const LIVE_BONUS = 1.2;             // live fish sell for a fifth more
 export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran
 // The tier whose deck fittings a boat takes (ship.js RIG[].like): the fishing smack's grill and smoker are the classic three-master's.
 const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2], kin = (t) => KIN[t | 0] ?? t;
+onJunkTier((t) => { LIVE_SLOTS[t] = JUNK_LIVE; KIN[t] = 3; });   // the junk-rigged trader: the three-master's deck fittings, the biggest tanks
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
 const smallEnough = (f, kg) => !f.loot && f.method !== 'spear' && f.weight < kg;
@@ -174,6 +176,7 @@ function ironSmoker(B, D, S) {
 // (settee, lockers and the bookshelf), which cabins.js builds as before.
 export const GALLEY_LEN = { 1: 1.18, 2: 1.0, 3: 1.22, 6: 1.0 };      // the counter with the sink and the stove
 const TANK_LEN = { 2: 0.46, 3: 0.5, 6: 0.46 }, ICE_LEN = { 2: 0.36, 3: 0.38, 6: 0.36 };
+onJunkTier((t) => { GALLEY_LEN[t] = 1.1; TANK_LEN[t] = 0.48; ICE_LEN[t] = 0.38; });   // the junk-rigged trader's poop cabin
 
 /**
  * The starboard side's runs: [{ kind: 'galley' | 'tank' | 'ice' | 'fill', z0, z1 }] from za to zEnd (the heater or the forward end).

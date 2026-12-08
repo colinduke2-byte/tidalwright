@@ -118,6 +118,10 @@ const SPECS = {
     seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
 };
 
+// the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
+// bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
+SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, za: -0.41, zf: 2.05, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 1.5, room: 'poop cabin' };
+
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
 // that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
 export const CABIN_HOOKS = { build: [], key: [] };

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
+import { JUNK_ROW, onJunkTier } from './junk.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const sstep = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -68,6 +69,7 @@ export const ROW_TIERS = [
   // of the house, aft of her shrouds; she is light to pull and slow to turn
   { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 2.57],            period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.75, acc: 0.62, turn: 0.5 },
 ];
+onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's three pairs of sweeps (junk.js)
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {
   const tt = boat && boat.tune ? boat.tune.tier : undefined; if (Number.isInteger(tt) && tt >= 0 && tt < ROW_TIERS.length) return tt;
