@@ -34,6 +34,12 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const wrapA = (a) => a - TAU * Math.round(a / TAU);
 const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);
 const turnTo = (a, target, maxStep) => { const d = wrapA(target - a); return a + clamp(d, -maxStep, maxStep); };
+/** An animal (o.yaw, o.w its turn rate) turning toward target (null: no turn wanted) with an eased turn rate: at most wmax
+ *  rad/s, the rate changing at most acc rad/s^2. turnTo's bang-bang rate jumped from 0 to full and back in one frame. */
+function easeTurn(o, target, wmax, dt, acc = wmax * 4) {
+  const want = target === null ? 0 : clamp(wrapA(target - o.yaw) * 3, -wmax, wmax);
+  o.w += clamp(want - o.w, -acc * dt, acc * dt); o.yaw += o.w * dt;
+}
 /** Small reef fish moving to a target (T) the way fish do: the velocity eases (no step in speed at a new target), the
  *  fish turns toward where it is going with an eased turn rate (W, at most wmax rad/s), and it swims where it faces: the
  *  forward part of its velocity is used in full, the sideways part only as fin sculling (a third), so it never slides
@@ -952,7 +958,7 @@ function createBumblers(scene, A, world, rng, sp, count, canPuff) {
   const st = [];
   for (let i = 0; i < n; i++) {
     const h = heads[(i * 3 + (canPuff ? 1 : 2)) % heads.length];
-    st.push({ h, x: h.x + h.r, y: h.y + 0.5, z: h.z, yaw: rng() * TAU, tx: h.x, ty: h.y + 0.5, tz: h.z, timer: 0, speed: 0, inflate: 0, puffT: 0, s: (sp.show ?? 1) * (0.9 + rng() * 0.25), shown: false, wob: rng() * TAU });
+    st.push({ h, x: h.x + h.r, y: h.y + 0.5, z: h.z, yaw: rng() * TAU, tx: h.x, ty: h.y + 0.5, tz: h.z, timer: 0, speed: 0, w: 0, inflate: 0, puffT: 0, s: (sp.show ?? 1) * (0.9 + rng() * 0.25), shown: false, wob: rng() * TAU });
     sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
   }
   return {
@@ -983,9 +989,9 @@ function createBumblers(scene, A, world, rng, sp, count, canPuff) {
         f.speed += (wantSp - f.speed) * lerpK(1.5, dt);
         let yawT = l > 0.3 ? Math.atan2(dx, dz) : f.yaw + Math.sin(F.t * 0.4 + f.wob) * 0.6;
         if (dd > 2.5 && dd < 6 && f.puffT <= 0 && rest < 0.5) yawT = Math.atan2(F.dx - f.x, F.dz - f.z);   // curious: turns to look
-        f.yaw = turnTo(f.yaw, yawT, dt * 1.6);
+        { const want = clamp(wrapA(yawT - f.yaw) * 3, -1.6, 1.6); f.w += clamp(want - f.w, -8 * dt, 8 * dt); f.yaw += f.w * dt; }   // eased turn rate
         f.x += Math.sin(f.yaw) * f.speed * dt; f.z += Math.cos(f.yaw) * f.speed * dt;
-        f.y += dy * lerpK(0.8, dt) + Math.sin(F.t * 1.3 + f.wob) * 0.05 * dt;
+        { const vm = Math.max(0.1, f.speed * 0.6); f.y += clamp(dy * lerpK(0.8, dt), -vm * dt, vm * dt) + Math.sin(F.t * 1.3 + f.wob) * 0.05 * dt; }   // it rises and sinks slowly, finning, not straight up past its own speed
         f.y = Math.max(f.y, world.groundAt(f.x, f.z) + 0.25);
         sw[i * 2] += dt * TAU * (0.9 + f.speed * 2.5) * (1 - rest * 0.6); sw[i * 2 + 1] = 0.8 + f.speed * 1.5;
         const inf = f.inflate, s = f.s;
@@ -1050,7 +1056,7 @@ function createOctopus(scene, A, world, rng, fx) {
   mesh.name = 'reeflife-octopus'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.scale.setScalar(1.35);
   scene.add(mesh);
   const d0 = dens[0] ?? A.heads[0];
-  const o = { x: d0.x, z: d0.z, y: world.groundAt(d0.x, d0.z), yaw: rng() * TAU, mode: 'den', timer: 5 + rng() * 10, den: 0, tx: 0, tz: 0, vx: 0, vy: 0, vz: 0, pitch: 0, jetT: 0, alarm: 0, gait: 0, walk: 0, jet: 0, curl: 1 };
+  const o = { x: d0.x, z: d0.z, y: world.groundAt(d0.x, d0.z), yaw: rng() * TAU, mode: 'den', timer: 5 + rng() * 10, den: 0, tx: 0, tz: 0, vx: 0, vy: 0, vz: 0, pitch: 0, w: 0, jetT: 0, alarm: 0, gait: 0, walk: 0, jet: 0, curl: 1 };
   const target = new THREE.Color(), cRock = C('#9a7d66'), cSand = C('#cdb68a'), cCoral = C('#b0745a'), cPale = C('#f2e9de'), cDark = C('#6e2620'), cHunt = C('#9a4a3a');
   const lastD = { x: 0, z: 0, ok: false };
   function pickDen(rnd, far) {
@@ -1079,41 +1085,43 @@ function createOctopus(scene, A, world, rng, fx) {
         o.alarm = 1;
       }
       o.timer -= dt;
-      let walkT = 0, jetT = 0, curlT = 0;
+      let walkT = 0, jetT = 0, curlT = 0, pitchT = 0, turned = false;
       if (o.mode === 'jet') {
         jetT = 1; o.jetT -= dt;
         const drag = Math.exp(-1.4 * dt); o.vx *= drag; o.vz *= drag; o.vy = o.vy * drag - 0.6 * dt;
         o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
         const gy = world.groundAt(o.x, o.z); if (o.y < gy + 0.1) { o.y = gy + 0.1; o.vy = 0; }
         o.y = Math.min(o.y, -0.5);
-        o.yaw = turnTo(o.yaw, Math.atan2(-o.vx, -o.vz), dt * 8);   // mantle first
-        o.pitch = 0.5;
+        easeTurn(o, Math.atan2(-o.vx, -o.vz), 8, dt, 60); turned = true;   // mantle first
+        pitchT = 0.5;
         if (o.jetT <= 0) { o.mode = 'settle'; o.timer = 8 + rnd() * 8; fx.puff(o.x, gy + 0.05, o.z, 0.6, 1.6); }
       } else if (o.mode === 'settle') {
-        curlT = 0.8; o.pitch = 0;
+        curlT = 0.8;
         const gy = world.groundAt(o.x, o.z); o.y += (gy - o.y) * lerpK(3, dt);
         if (o.timer <= 0) { o.mode = 'crawl'; o.den = pickDen(rnd, false); }
       } else if (o.mode === 'den') {
-        curlT = 1; o.pitch = 0;
+        curlT = 1;
         const d = dens[o.den]; o.x += (d.x - o.x) * lerpK(1, dt); o.z += (d.z - o.z) * lerpK(1, dt); o.y = world.groundAt(o.x, o.z);
-        if (F.din && dd < 8) o.yaw = turnTo(o.yaw, Math.atan2(F.dx - o.x, F.dz - o.z), dt * 0.8);   // eyes on the diver
+        if (F.din && dd < 8) { easeTurn(o, Math.atan2(F.dx - o.x, F.dz - o.z), 0.8, dt); turned = true; }   // eyes on the diver
         if (o.timer <= 0) {
           o.mode = 'crawl'; o.den = pickDen(rnd, night > 0.5);
           if (night > 0.5 && rnd() < 0.5) { const h = A.heads[(rnd() * A.heads.length) | 0]; o.tx = h.x + h.r + 0.5; o.tz = h.z; o.hunt = true; } else o.hunt = false;
         }
       } else {   // crawl
-        walkT = 1; o.pitch = 0;
+        walkT = 1;
         const d = dens[o.den], tx = o.hunt ? o.tx : d.x, tz = o.hunt ? o.tz : d.z;
         const dx = tx - o.x, dz = tz - o.z, l = Math.hypot(dx, dz);
         if (l < 0.4) { o.mode = 'den'; o.timer = night > 0.5 ? 4 + rnd() * 6 : 18 + rnd() * 30; if (o.hunt) { o.hunt = false; } }
         else {
-          o.yaw = turnTo(o.yaw, Math.atan2(dx, dz), dt * 1.2);
+          easeTurn(o, Math.atan2(dx, dz), 1.2, dt); turned = true;
           const sp = 0.35 + 0.2 * night;
           o.x += Math.sin(o.yaw) * sp * dt; o.z += Math.cos(o.yaw) * sp * dt;
           o.y += (world.groundAt(o.x, o.z) - o.y) * lerpK(6, dt);
           o.gait += dt * 5;
         }
       }
+      if (!turned) easeTurn(o, null, 8, dt, 20);   // (a turn under way runs down, it does not stop dead)
+      o.pitch += (pitchT - o.pitch) * lerpK(jetT ? 10 : 4, dt);   // (it was set: a 0.5 rad step at the start and the end of a jet)
       o.walk += (walkT - o.walk) * lerpK(3, dt); o.jet += (jetT - o.jet) * lerpK(jetT ? 10 : 2, dt); o.curl += (curlT - o.curl) * lerpK(1.5, dt);
       // colour: match the bottom; flash pale then dark when alarmed; reddish when hunting at night
       const sn = sandNear(o.x, o.z);
@@ -1150,7 +1158,7 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
   const st = [];
   for (let i = 0; i < count; i++) {
     const h = heads[(i * 5) % heads.length];
-    st.push({ x: h.x + 3, y: h.y + 1, z: h.z, yaw: rng() * TAU, pitch: 0, roll: 0, speed: 0.5, mode: 'travel', h, timer: 0, air: 30 + rng() * 60, stroke: 1, s: 1.05 + rng() * 0.2, bubbleT: 0 });
+    st.push({ x: h.x + 3, y: h.y + 1, z: h.z, yaw: rng() * TAU, pitch: 0, roll: 0, speed: 0.5, w: 0, mode: 'travel', h, timer: 0, air: 30 + rng() * 60, stroke: 1, s: 1.05 + rng() * 0.2, bubbleT: 0 });
     sw[i * 2] = rng() * TAU;
   }
   const out = st;   // read by garden eels (things passing over)
@@ -1205,7 +1213,7 @@ function createTurtles(scene, A, world, rng, fx, count = 2) {
         if (dd < 3.5 && t.mode !== 'sleep') { const l = Math.max(dd, 0.1); tx = t.x + (t.x - F.dx) / l * 4; tz = t.z + (t.z - F.dz) / l * 4; sp = 0.9; stroke = 1; if (t.mode === 'graze') { t.mode = 'travel'; t.h = nextHead(t, rnd); } }
         const dx = tx - t.x, dz = tz - t.z, l = Math.hypot(dx, dz);
         const oldYaw = t.yaw;
-        if (l > 0.2 && (sp > 0 || t.look > 0)) t.yaw = turnTo(t.yaw, Math.atan2(dx, dz), dt * (t.look > 0 ? 1.2 : 0.6));
+        easeTurn(t, l > 0.2 && (sp > 0 || t.look > 0) ? Math.atan2(dx, dz) : null, t.look > 0 ? 1.2 : 0.6, dt);
         t.speed += (sp - t.speed) * lerpK(0.8, dt);
         t.x += Math.sin(t.yaw) * t.speed * dt; t.z += Math.cos(t.yaw) * t.speed * dt;
         const vy = clamp((ty - t.y) * 0.8, -0.5, 0.6);
@@ -1238,7 +1246,7 @@ function createRays(scene, A, world, rng, fx, count = 2) {
   const st = [];
   for (let i = 0; i < count; i++) {
     const s = sand[(i * 2) % sand.length];
-    st.push({ x: s.x, z: s.z, y: world.groundAt(s.x, s.z) - 0.02, yaw: rng() * TAU, speed: 0, mode: 'rest', timer: 8 + rng() * 20, tx: s.x, tz: s.z, flap: 0, bury: 1, s: 1 + rng() * 0.25, patch: s, pitch: 0, w: 0, fy: 0, flee: 0 });
+    st.push({ x: s.x, z: s.z, y: world.groundAt(s.x, s.z) - 0.02, yaw: rng() * TAU, speed: 0, mode: 'rest', timer: 8 + rng() * 20, tx: s.x, tz: s.z, flap: 0, bury: 1, s: 1 + rng() * 0.25, patch: s, pitch: 0, w: 0, fy: 0, flee: 0, vy: 0, pt: 0 });
     sw[i * 2] = rng() * TAU;
   }
   return {
@@ -1272,9 +1280,9 @@ function createRays(scene, A, world, rng, fx, count = 2) {
         r.speed += (sp - r.speed) * lerpK(1.2, dt);
         r.x += Math.sin(r.yaw) * r.speed * dt; r.z += Math.cos(r.yaw) * r.speed * dt;
         const ny = world.groundAt(r.x, r.z);
-        const vy = clamp((Math.max(ty, ny - 0.02) - r.y) * 1.5, -0.6, 0.8);
-        r.y += vy * dt;
-        r.pitch += (Math.atan2(vy, Math.max(r.speed, 0.3)) * 0.6 - r.pitch) * lerpK(2, dt);
+        r.vy += (clamp((Math.max(ty, ny - 0.02) - r.y) * 1.5, -0.6, 0.8) - r.vy) * lerpK(4, dt); const vy = r.vy;   // (eased: a lift starts with a beat of the wings, not at full climb)
+        r.y = Math.max(r.y + vy * dt, ny - 0.04);
+        r.pt += (Math.atan2(vy, Math.max(r.speed, 0.3)) * 0.6 - r.pt) * lerpK(3, dt); r.pitch += (r.pt - r.pitch) * lerpK(3, dt);
         r.flap += (flap - r.flap) * lerpK(2, dt); r.bury += (bury - r.bury) * lerpK(1, dt);
         sw[i * 2] += dt * TAU * SP_STINGRAY.swim.freq * (0.5 + r.flap); sw[i * 2 + 1] = r.flap;
         const vis = nearFocus(F, r.x, r.z, R_FAR) && inView(F, r.x, r.y, r.z, 1.5);
@@ -1373,7 +1381,7 @@ function createMantas(scene, S, world, rng, fx, count = 3) {
   const st = [];
   for (let i = 0; i < count; i++) {
     const a = i / count * TAU, R0 = 6 + i * 1.8;
-    st.push({ a, R0, x: S.x + Math.sin(a) * R0, y: S.y + 2 + i * 0.7, z: S.z + Math.cos(a) * R0, yaw: a + Math.PI / 2, pitch: 0, roll: 0, speed: 1.1, mode: 'circle', timer: 6 + rng() * 10 + i * 7, dir: i & 1 ? -1 : 1, s: 0.85 + rng() * 0.3, flap: 1, away: 0 });
+    st.push({ a, R0, x: S.x + Math.sin(a) * R0, y: S.y + 2 + i * 0.7, z: S.z + Math.cos(a) * R0, yaw: a + Math.PI / 2, w: 0, pitch: 0, roll: 0, speed: 1.1, mode: 'circle', timer: 6 + rng() * 10 + i * 7, dir: i & 1 ? -1 : 1, s: 0.85 + rng() * 0.3, flap: 1, away: 0 });
     sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
   }
   S.client = -1; S.cx = S.x; S.cy = S.y; S.cz = S.z; S.cyaw = 0;
@@ -1409,7 +1417,7 @@ function createMantas(scene, S, world, rng, fx, count = 3) {
           if (m.timer <= 0) { m.mode = 'circle'; m.timer = 8 + rnd() * 8; m.a = Math.atan2(m.x - S.x, m.z - S.z); }
         }
         const dx = tx - m.x, dz = tz - m.z, l = Math.hypot(dx, dz), oy = m.yaw;
-        if (l > 0.15) m.yaw = turnTo(m.yaw, Math.atan2(dx, dz), dt * (m.mode === 'away' ? 1.4 : 0.7));
+        easeTurn(m, l > 0.15 ? Math.atan2(dx, dz) : null, m.mode === 'away' ? 1.4 : 0.7, dt);
         m.speed += ((m.mode === 'hover' ? Math.min(spd, l * 0.5) : spd) - m.speed) * lerpK(0.8, dt);
         m.x += Math.sin(m.yaw) * m.speed * dt; m.z += Math.cos(m.yaw) * m.speed * dt;
         const gy = world.groundAt(m.x, m.z), vy = clamp((ty - m.y) * 0.6, -0.6, 0.6);
@@ -1468,7 +1476,7 @@ function createNurseSharks(scene, rests, world, rng, fx) {
   const st = [];
   for (let i = 0; i < n; i++) {
     const r = rests[i];
-    st.push({ r, x: r.x, y: r.y + 0.12, z: r.z, yaw: r.yaw, pitch: 0, speed: 0, mode: 'rest', timer: 30 + rng() * 60 + i * 25, s: 0.85 + rng() * 0.3, flap: 0.15, lap: 0, cx: r.x, cz: r.z });
+    st.push({ r, x: r.x, y: r.y + 0.12, z: r.z, yaw: r.yaw, w: 0, pitch: 0, speed: 0, mode: 'rest', timer: 30 + rng() * 60 + i * 25, s: 0.85 + rng() * 0.3, flap: 0.15, lap: 0, cx: r.x, cz: r.z });
     sw[i * 2] = rng() * TAU;
   }
   return {
@@ -1490,10 +1498,10 @@ function createNurseSharks(scene, rests, world, rng, fx) {
           sp = 0.55; flap = 0.7; ty = s.r.y + 0.25;
           if (Math.hypot(tx - s.x, tz - s.z) < 0.6) { s.mode = 'settle'; s.timer = 2.5; }
         } else if (s.mode === 'settle') {
-          sp = 0.12; flap = 0.4; s.yaw = turnTo(s.yaw, s.r.yaw, dt * 0.8);
+          sp = 0.12; flap = 0.4; easeTurn(s, s.r.yaw, 0.8, dt);
           if (s.timer <= 0) { s.mode = 'rest'; s.timer = 60 + rnd() * 90; fx.puff(s.x, s.r.y + 0.04, s.z, 0.7, 2); }
         }
-        if (s.mode !== 'rest' && s.mode !== 'settle') { const dx = tx - s.x, dz = tz - s.z; if (Math.hypot(dx, dz) > 0.2) s.yaw = turnTo(s.yaw, Math.atan2(dx, dz), dt * 0.9); }
+        if (s.mode !== 'settle') { const dx = tx - s.x, dz = tz - s.z; easeTurn(s, s.mode !== 'rest' && Math.hypot(dx, dz) > 0.2 ? Math.atan2(dx, dz) : null, 0.9, dt); }
         s.speed += (sp - s.speed) * lerpK(1, dt);
         s.x += Math.sin(s.yaw) * s.speed * dt; s.z += Math.cos(s.yaw) * s.speed * dt;
         const gy = world.groundAt(s.x, s.z), vy = clamp((ty - s.y) * 0.8, -0.4, 0.4);
