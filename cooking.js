@@ -696,11 +696,12 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
   function beginBar(job) {
     const dur = 3.6;
-    cookRun = { ...job, t0: performance.now(), x: 0, raf: 0 };
+    cookRun = { ...job, last: performance.now(), x: 0, raf: 0 };
     render();
+    // the mark moves with real time, but never more than 0.1 s a frame: a stalled frame does not burn the dish
     const step = () => {
       if (!cookRun) return;
-      cookRun.x = (performance.now() - cookRun.t0) / 1000 / dur;
+      const t = performance.now(); cookRun.x += Math.min(0.1, (t - cookRun.last) / 1000) / dur; cookRun.last = t;
       const m = panel.querySelector('.twc-mark'); if (m) m.style.left = `${Math.min(100, cookRun.x * 100)}%`;
       if (cookRun.x >= 1.05) { takeOff(); return; }
       cookRun.raf = requestAnimationFrame(step);

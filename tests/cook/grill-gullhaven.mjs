@@ -9,7 +9,8 @@ import { mkdirSync } from 'fs';
 const OUT = new URL('../../p6shots/cook/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
 const h = await open('index.html', 'play=1', { width: 1100, height: 680 });
 let fails = 0; const ok = (c, m, x) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}${x !== undefined ? '  ' + JSON.stringify(x) : ''}`); if (!c) fails++; };
-const shot = async (n) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: OUT + n + '.png' }); };
+// screenshots are for looking at, not part of the verdict: a slow software renderer may miss one
+const shot = async (n) => { try { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: OUT + n + '.png', timeout: 60000 }); } catch (e) { console.log(`    (screenshot ${n} skipped: ${e.message.split('\n')[0]})`); } };
 const press = async (key) => { await h.page.keyboard.press(key); await h.ev(() => window.__tw.advance(0.15)); };
 
 // ── at sea on the sloop, by the grill ──
