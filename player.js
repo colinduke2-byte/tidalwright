@@ -1237,7 +1237,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         }
       }
       else if (st.forceUp) st.vy += (VERT * 1.3 - st.vy) * damp(3.5, dt);
-      else if (down || up) st.vy += (((down ? -1 : 0) + (up ? 1 : 0)) * VERT * vk - st.vy) * damp(3.5, dt);
+      else if (down || up) st.vy += (((down ? -(player.sinkK ? player.sinkK() : 1) : 0) + (up ? (player.riseK ? player.riseK() : 1) : 0)) * VERT * vk - st.vy) * damp(3.5, dt);   // (sinkK, riseK: deep gear, dive.js)
       else if (look !== 0 && stroke) st.vy = (st.vy + push * look * dt) / (1 + (d1 + d2 * sp3) * dt);   // dive camera (agent I): W swims where you look, up or down
       else {
         // nothing asked: glide to a stop and hang there, weightless, rising and sinking a hand's width with each breath;
@@ -1502,7 +1502,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
     // breath: lasts state.stat('breathSeconds'); sprinting underwater burns it half again as fast
     if (mode === 'dive' && position.y < -0.45 && !(player.airAt && player.airAt(position))) {   // airAt: an air pocket (the diving bell)
-      const burn = isFast(input) && want.lengthSq() > 0.01 ? 1.5 : 1;
+      const burn = (isFast(input) && want.lengthSq() > 0.01 ? 1.5 : 1) * (player.burnK ? player.burnK() : 1);   // (burnK: deep gear, dive.js)
       player.breath = Math.max(0, player.breath - dt * burn / (player.breathSeconds ? player.breathSeconds() : stat('breathSeconds', 45)));
       if (player.breath <= 0 && !st.forceUp) { st.forceUp = true; player.say('Out of breath. Kicking for the surface.', t); }
       if (player.breath < 0.3 && !st.lowAirSaid) { st.lowAirSaid = true; player.say('Low on air. Head up for a breath.', t); }

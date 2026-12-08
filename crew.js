@@ -966,3 +966,50 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   };
   return crew;
 }
+
+// ───────── Hands per mast (Phase 7, agent gear) ─────────
+// On a boat with more than one sail group (the schooner, the three-master, the lugger, the ketch, the junk; and the headsails of
+// every cutter-rigged boat) a member of your crew (roster.js: hired hands and rescued crew) can be stationed at one mast's sheet:
+// 'm1', 'm2' (the second and third mast's sail, the same stations a co-op crewmate takes) or 'head' (the headsails). A hand at a
+// mast trims that sail to the wind while you sail, as a self-tailing winch does, and keeps that sail on the reef you set at the
+// helm. The 'sails' hand (travel.js) still trims every sail at once. The helm's own mainsail (the first mast) stays yours.
+// Solo and host only, and never a group a player holds (plan.hands). With no hand at a mast nothing here touches the boat, so
+// the sailing trace is unchanged.
+export const MAST_JOBS = ['m1', 'm2', 'head'];
+export const MAST_TUNE = { rate: 0.4 };   // how fast a hand brings the sheet to its best, rad/s (the self-tailing winches' rate)
+/** The mast stations of a sail plan (shipyard.js createSailPlan): [{ id, name }] in the order of its groups; [] for one sail group or none. */
+export function mastJobs(plan) {
+  if (!plan || !plan.groups || !plan.groups.length) return [];
+  return plan.groups.filter((g) => MAST_JOBS.includes(g.id)).map((g) => ({ id: g.id, name: g.name }));
+}
+/** One step of a hand at group g: the sheet eased toward the group's best (g.ideal), relative to the main sheet. */
+export function handTrim(g, main, dt, rate = MAST_TUNE.rate) {
+  const want = g.ideal - main - g.off, k = rate * dt;
+  g.off += want < -k ? -k : want > k ? k : want;
+}
+/** createMastHands({ boat, yard, player, roster, net? }) -> { update? , active(), names }: wraps boat.update (call after travel.js). */
+export function createMastHands({ boat, yard, player, roster, net = null }) {
+  const st = boat.debug && boat.debug.st;
+  const solo = () => !net || !net.mode || net.mode === 'solo' || net.mode === 'host';
+  const mine = () => !yard || yard.shown === yard.record;
+  const working = [null, null, null, null];   // per group: the member at it this frame, or null
+  let any = false;
+  function refresh() {
+    any = false; working.fill(null);
+    const plan = boat.plan; if (!plan || !roster || !solo() || !mine() || !(player.mode === 'helm' || player.mode === 'crew') || boat.puppet) return;
+    for (let i = 0; i < plan.groups.length && i < working.length; i++) {
+      const id = plan.groups[i].id; if (!MAST_JOBS.includes(id) || (plan.hands && plan.hands[i])) continue;
+      const m = roster.at(id); if (m && m.status === 'crew') { working[i] = m; any = true; }
+    }
+  }
+  const base = boat.update;
+  boat.update = (dt, t, input) => {
+    refresh();
+    if (any && st) {
+      const plan = boat.plan, main = st.sheet;
+      for (let i = 0; i < plan.groups.length && i < working.length; i++) if (working[i] && plan.select !== i) handTrim(plan.groups[i], main, dt);
+    }
+    return base(dt, t, input);
+  };
+  return { active: () => any, at: (i) => working[i] || null, jobs: () => mastJobs(boat.plan) };
+}
