@@ -31,15 +31,15 @@ export function hash3(a, b = 0, c = 0) {
 // ---------------------------------------------------------------------------------------------
 export const TUNE = {
   // 1. pots
-  potPrice: 18,            // coins for one pot at the market's Shore tab
+  potPrice: 60,            // coins for one pot at the market's Shore tab
   potStart: 1,             // pots you own in a new game
   potMax: 4,               // pots you may own, and so set, at once
   potDepth: [1.5, 40],     // m of water a pot may be set in (the buoy line is about 1.3 x the depth; the flats are 1 to 4 m deep)
   potSpacing: 12,          // m between two of your pots
   potReach: 7,             // m from the boat a buoy can be hauled
   potSoak: 0.5,            // game days a pot must soak before it can be checked, and it must also be a new day
-  potDaysCap: 3,           // days that add to the catch
-  potPerDay: 1.6,          // animals per soaked day, on average
+  potDaysCap: 2,           // days that add to the catch
+  potPerDay: 0.8,          // animals per soaked day, on average
   potCatchMax: 5,          // animals in one pot
   potEmpty: 0.1,           // chance a pot comes up empty
   potSlope: 0.45,          // steepest bottom a pot sits on (rise over run)
@@ -388,6 +388,10 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const api = { TUNE };
   const updaters = [], loaders = [];
   api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
+  // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
+  const noticeQ = []; let noticeT = 0;
+  const notice = (text) => { if (noticeT <= 0 && !noticeQ.length) { say(text); noticeT = 3.3; } else if (noticeQ.length < 4) noticeQ.push(text); };
+  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (noticeT <= 0 && noticeQ.length) { say(noticeQ.shift()); noticeT = 3.3; } });
   api.onReload = (f) => loaders.push(f);
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
 
@@ -511,7 +515,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   /** A storm has passed this island: its beaches are renewed. power 0..1. */
   api.stormEnded = (id, power = 0.5) => {
     const a = G(); a.beach.gen[id] = (a.beach.gen[id] | 0) + 1; a.beach.power[id] = power; delete a.beach.taken[id];
-    const I = islandOf(id); if (I && hyp(I.x - focusX, I.z - focusZ) < I.r + 900) say(`The storm has passed ${I.name}. The tide has left new things on the beach.`);
+    const I = islandOf(id); if (I && hyp(I.x - focusX, I.z - focusZ) < I.r + 900) notice(`The storm has passed ${I.name}. The tide has left new things on the beach.`);
     state.emit('change');
   };
   /** The finds lying on island I now (not yet taken), or [] while its shore is still being surveyed. */
@@ -615,7 +619,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const aboard = () => player && (player.mode === 'helm' || player.mode === 'crew');
   api.landBird = (side = 1, z = -0.8, stay = null) => {
     Object.assign(bird, { on: true, side, z, ph: 'arrive', t: 0, until: stay ?? birdStay(0.5) }); G().stats.birds++;
-    say('A tired seabird flaps in and lands on the rail. Keep still and it will rest a while.');
+    notice('A tired seabird flaps in and lands on the rail. Keep still and it will rest a while.');
   };
   api.birdLeaves = (why) => { if (!bird.on || bird.ph === 'leave') return; bird.ph = 'leave'; bird.t = 0; if (why) say(why); };
   api.addUpdater((dt, t, focus) => {
@@ -626,7 +630,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       view && view.setDebris && view.setDebris(debris);
       for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee && d.fade > 0.9) {
         seenNow.add(d.id); const A = G(); if (!A.seen.debris[d.id]) { A.seen.debris[d.id] = 1; const ks = Object.keys(A.seen.debris); if (ks.length > 40) delete A.seen.debris[ks[0]]; A.stats.debris++; }
-        say(DEBRIS_TEXT[d.kind]);
+        notice(DEBRIS_TEXT[d.kind]);
       }
       if (seenNow.size > 200) seenNow = new Set([...seenNow].slice(-60));
     }
@@ -637,11 +641,11 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       frenzy = best ? { id: best.id, x: best.x, z: best.z, boil: best.boil } : null;
       if (frenzy) {
         const d = hyp(frenzy.x - focus.x, frenzy.z - focus.z);
-        if (!frenzyAt.has(frenzy.id)) { frenzyAt.set(frenzy.id, { t: abs, d }); if (d > TUNE.frenzyJoin) say(frenzyText(focus.x, focus.z, frenzy)); }
+        if (!frenzyAt.has(frenzy.id)) { frenzyAt.set(frenzy.id, { t: abs, d }); if (d > TUNE.frenzyJoin) notice(frenzyText(focus.x, focus.z, frenzy)); }
         if (d <= TUNE.frenzyJoin && !joined.has(frenzy.id)) {
           joined.add(frenzy.id); const A = G(), t0 = frenzyAt.get(frenzy.id); A.stats.frenzies++;
           const secs = t0 && t0.d > TUNE.frenzyJoin ? abs - t0.t : 0; if (secs > 0 && (!A.stats.frenzyBest || secs < A.stats.frenzyBest)) A.stats.frenzyBest = Math.round(secs);
-          say(secs > 0 ? `You are in the frenzy, ${gameMinutes(secs)} after you saw it. Fish bite fast here.` : 'You are in the frenzy. Fish bite fast here.');
+          notice(secs > 0 ? `You are in the frenzy, ${gameMinutes(secs)} after you saw it. Fish bite fast here.` : 'You are in the frenzy. Fish bite fast here.');
         }
       }
       if (frenzyAt.size > 60) frenzyAt.clear();

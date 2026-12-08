@@ -173,7 +173,7 @@ const slept = (state, days, hour = 8) => { state.g.day += days; state.g.time = h
   const fs = { baitBalls: () => balls }, fz = mk(); fz.act = A.createActivities({ state: fz.state, world: fz.world, boat: fz.boat, player: fz.player, schools: fs });
   fz.act.update(1, 0, { x: 0, z: 0 }); ok(fz.act.frenzy() && /boiling about 1.1 km to the north-east/.test(msgs.at(-1)), 'a boiling bait ball is announced with its direction', msgs.at(-1));
   const nmsg = msgs.length; fz.act.update(1, 0, { x: 0, z: 0 }); ok(msgs.length === nmsg, 'only once');
-  fz.state.g.time += 120; fz.act.update(1, 0, { x: 790, z: -790 }); ok(fz.state.g.activities.stats.frenzies === 1 && /You are in the frenzy, [0-9]+ (h|min)/.test(msgs.at(-1)) && fz.state.g.activities.stats.frenzyBest > 100, 'arriving counts, with the time it took', msgs.at(-1));
+  fz.state.g.time += 120; fz.act.update(4, 0, { x: 790, z: -790 }); ok(fz.state.g.activities.stats.frenzies === 1 && /You are in the frenzy, [0-9]+ (h|min)/.test(msgs.at(-1)) && fz.state.g.activities.stats.frenzyBest > 100, 'arriving counts, with the time it took', msgs.at(-1));
   ok(fz.act.biteBoost(790, -790) === 0.3 && fz.act.biteBoost(0, 0) === 1, 'fish bite fast inside a frenzy');
   balls[0].boil = 0.3; fz.act.update(1.1, 0, { x: 0, z: 0 }); ok(!fz.act.frenzy(), 'a ball that settles is no longer a frenzy');
 }

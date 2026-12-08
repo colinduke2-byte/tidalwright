@@ -16,7 +16,7 @@ if (want('pot')) {
     for (let i = 0; i < 400 && !spot; i++) { const x = W.reef.x + (i % 20) * 6 - 60, z = W.reef.z + Math.floor(i / 20) * 5 - 50; if (W.groundAt(x, z) < -4 && M.potSpot(W.groundAt, x + 3.2, z + 1.3).ok && M.potSpot(W.groundAt, x, z).ok) spot = { x, z }; }
     out.spot = spot; B.position.set(spot.x, 0, spot.z); B.heading = 0; B.speed = 0; tw.advance(2);
     tw.state.g.time = 17 / 24 * 1200; tw.advance(0.1);
-    P.setMode('crew'); tw.advance(1); tw.crew.standAt(0.9, 1.3); tw.advance(0.5);
+    P.setMode('crew'); tw.advance(1); tw.crew.standAt(-1.0, 2.0); tw.advance(0.5);
     P.onNear(); out.prompt = P.prompt;
     out.depth = -W.groundAt(B.position.x + 3, B.position.z);
     const handled = P.onInteract(0); out.handled = handled; out.msg = P.message;
@@ -98,7 +98,7 @@ if (want('debris')) {
     B.position.set(d.x + 60, 0, d.z); B.speed = 0; P.setMode('helm'); tw.advance(1); A.reload(); tw.advance(2.5);
     const vis = []; tw.scene.traverse((o) => { if ((o.name === 'activity-log' || o.name.startsWith('activity-under-')) && o.visible) vis.push(o.name); }); out.vis = vis;
     out.underCount = 0; tw.scene.traverse((o) => { if (o.name.startsWith('activity-under-') && o.visible) { const a = o.instanceMatrix.array; for (let i = 0; i < o.count; i++) if (a[i * 16 + 13] > -9000) out.underCount++; } });
-    B.position.set(d.x + 20, 0, d.z); tw.advance(2.5); out.msg = P.message; out.boost = A.biteBoost(d.x, d.z); out.debrisStat = S.g.activities.stats.debris;
+    B.position.set(d.x + 20, 0, d.z); tw.advance(2.5); out.msg = P.message; for (let i = 0; i < 4 && !/log|turtle/.test(out.msg || ''); i++) { tw.advance(3.4); out.msg = P.message; } out.boost = A.biteBoost(d.x, d.z); out.debrisStat = S.g.activities.stats.debris;
     return out;
   });
   ok(r.found, 'floating debris exists in open water at a game hour', r.kind);
@@ -111,7 +111,7 @@ if (want('debris')) {
 if (want('bird')) {
   const r = await h.ev(async () => {
     const tw = window.__tw, B = tw.boat, P = tw.player, A = tw.activities, out = {};
-    B.position.set(3000, 0, 1200); B.speed = 0; P.setMode('crew'); tw.advance(1.5); tw.crew.standAt(0.9, 1.3); tw.advance(0.5); tw.state.g.time = 10 / 24 * 1200;
+    B.position.set(3000, 0, 1200); B.speed = 0; P.setMode('crew'); tw.advance(1.5); tw.crew.standAt(-1.0, 2.0); tw.advance(0.5); tw.state.g.time = 10 / 24 * 1200;
     A.landBird(1, 0.2, 9999); tw.advance(0.5); out.msg = P.message;
     tw.advance(3.2); const m = []; tw.scene.traverse((o) => { if (o.name === 'activity-bird') m.push(o); });
     out.bird = m.length === 1 && m[0].visible; out.ph = A.bird.ph;
