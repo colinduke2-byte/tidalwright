@@ -573,8 +573,9 @@ const WATER_FRAG = /* glsl */`
     float b1 = smoothstep(0.030 - tw_, 0.042 + tw_, tilt), b2 = smoothstep(b2t - tw_, b2t + 0.015 + tw_, tilt), bd = smoothstep(0.035 - tw_, 0.050 + tw_, -tilt);
     // with a low sun the lit faces take the warm light, not the shallow-water teal
     float lowLight = (1.0 - smoothstep(0.25, 0.65, uSun.y)) * uKeyK;
-    vec3 hi1 = mix(mix(cShallow, uFoam, 0.18), mix(cMid, uGlint, 0.30), lowLight * 0.8);
-    vec3 hi2 = mix(mix(cShallow, uFoam, 0.50), mix(cMid, uGlint, 0.50), lowLight * 0.8);
+    vec3 cShB = mix(cShallow, cMid * 1.12, deepK * 0.7);   // in deep water the pale bands are not the shallows' teal
+    vec3 hi1 = mix(mix(cShB, uFoam, 0.18), mix(cMid, uGlint, 0.30), lowLight * 0.8);
+    vec3 hi2 = mix(mix(cShB, uFoam, 0.50), mix(cMid, uGlint, 0.50), lowLight * 0.8);
     vec3 col = mix(cMid, cShallow, clamp(0.22 + 0.6 * shallow + h * 0.25, 0.0, 1.0));
     col = mix(col, mix(cMid, cDeep, 0.35), deepK * 0.45);
     float swellT = clamp(tiltL * 9.0, -1.0, 1.0);                     // soft light and shade of the long swell
@@ -650,7 +651,7 @@ const WATER_FRAG = /* glsl */`
     float fnF = twNoise(p * 4.1 + uT * 0.2 + 5.7) * 0.5 + twNoise(p * 1.7 - uT * 0.1) * 0.5;
     float fn = mix(fnN, fnF, capFar * 0.8);
     float life = twNoise(p * 0.075 - uWindDir * (uT * 0.9) + 3.1) * 0.6 + twNoise(p * 0.2 + vec2(uT * 0.13, -uT * 0.09)) * 0.4;
-    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.22);                      // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
+    float capW = (capK - 0.06) * (capK < 0.06 ? 0.5 : 0.23);                      // the fair breeze (7 m/s) is the old calibration; below it foam dies out, above it it spreads
     float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK);
     // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
@@ -677,7 +678,10 @@ const WATER_FRAG = /* glsl */`
     }
     // At night the whitecaps are scattered patches, not whole crest lines (which read as regular stripes across the sea).
     float capPatch = smoothstep(0.45, 0.75, twNoise(p * 0.21 + vec2(uT * 0.05, -uT * 0.04)) * 0.6 + twNoise(p * 0.63 - uT * 0.07) * 0.4);
-    float nightBreak = mix(1.0, 0.15 + 0.85 * capPatch, uNight * smoothstep(0.35, 1.0, uWind));
+    // By day in a stiff breeze the same break-up applies, less strongly: whitecaps are scattered patches on the crests, not rows
+    // of foam that run right across the sea in the screen's direction.
+    float dayBreak = smoothstep(0.7, 1.5, uWind) * 0.5 * (1.0 - uNight);
+    float nightBreak = mix(1.0, 0.15 + 0.85 * capPatch, max(uNight * smoothstep(0.35, 1.0, uWind), dayBreak));
     foam *= nightBreak; lace *= nightBreak;
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
@@ -747,16 +751,21 @@ const WATER_FRAG = /* glsl */`
         }
         // The ripples tear the picture: a thin tall shape (a red jib) would otherwise stretch into one long clean streak.
         // A fine jitter, longer up and down, breaks it into the wobbling dashes real ripples make, and weaker with distance.
+        float chopK = max(smoothstep(0.55, 1.6, uWind), smoothstep(1.0, 1.9, uChop));   // 0 in a calm, 1 in a 20 kn chop
         vec2 rj = vec2(twNoise(p * vec2(2.4, 1.6) + uT * 0.35) - 0.5, twNoise(p * vec2(1.7, 2.6) + 9.1 - uT * 0.3) - 0.5);
-        ruv += rj * vec2(0.07, 0.10) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - uDive);
+        ruv += rj * vec2(0.07, 0.10) * (1.0 + 2.2 * chopK) * (1.0 - 0.6 * smoothstep(40.0, 300.0, camDist)) * (1.0 - uDive);
         vec2 ed = min(ruv, 1.0 - ruv);
         vec4 rf = texture2D(uReflTex, clamp(ruv, 0.002, 0.998));
         float rough = clamp((uChop - 1.0) * 0.45 + max(uWind - 1.15, 0.0) * 0.5 + uRain * 0.7, 0.0, 1.0);
+        rough = max(rough, chopK * 0.85);
         float rfres = 1.0 - mix(max(V.y, 0.0), ndv, 0.5);
         float ramt = clamp(0.18 + 0.78 * rfres * rfres * rfres + 0.2 * glassy, 0.0, 0.94) * (1.0 - 0.72 * rough) * (1.0 - 0.8 * uDive);
         // and the far end of a long reflection gives out in patches (a facet turned away from the object shows sky, not it)
         float rbreak = smoothstep(0.30, 0.62, twNoise(p * vec2(1.9, 1.2) + vec2(uT * 0.25, 4.0)) * 0.65 + twNoise(p * vec2(5.1, 3.3) - uT * 0.4) * 0.35);
         occl = rf.a * smoothstep(0.0, 0.035, min(ed.x, ed.y)) * uReflK * mix(1.0, 0.2 + 0.8 * rbreak, 0.9 * (1.0 - uDive));
+        // In a chop a boat's reflection is short: it gives out within about a hull length of her.
+        float dBoat = length(vWorld.xz - uBioPts[0].xy);
+        occl *= mix(1.0, mix(1.0, 1.0 - smoothstep(3.0, 16.0, dBoat), chopK), (1.0 - smoothstep(30.0, 60.0, dBoat)) * step(0.0, uBioPts[0].w));
         reflCol = twToLin(rf.rgb) * 0.86;   // (water gives back a little less than it is shown)
         col = mix(col, reflCol, occl * ramt);
         alpha = max(alpha, occl * ramt * 0.95);
@@ -1372,7 +1381,9 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float sn = twNoise(vec2(vW.x * 3.0, vW.y * 3.0) + uT * 0.2);
         float solid = smoothstep(n * 0.62 + 0.07, n * 0.62 + 0.24, m + (bn - 0.5) * 0.08);
         float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (1.0 - solid) * (smoothstep(0.52, 0.66, bn) * 0.9 + smoothstep(0.58, 0.7, sn) * 0.4);
-        solid *= 0.84 + 0.16 * smoothstep(0.35, 0.7, bn);
+        // lumpy, not a solid sheet: holes and thin places in the foam, more of them as it ages and further out
+        float lump = twNoise(vW * 1.7 + vec2(uT * 0.1, 3.0)) * 0.6 + twNoise(vW * 3.9 - uT * 0.15) * 0.4;
+        solid *= (0.78 + 0.22 * smoothstep(0.35, 0.7, bn)) * smoothstep(0.30 + 0.25 * age, 0.58 + 0.2 * age, lump);
         // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
         float n2 = twNoise(vW * 0.85 + 7.0) * 0.6 + twNoise(vW * 2.9 - uT * 0.12) * 0.4;
         float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
@@ -1403,7 +1414,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1;   // wk, wl: the wake's width and length for a hull smaller than the sloop's (1 = hers)
   function put(t, x, z, kx, kz, age, s) {
     d += Math.hypot(x - px, z - pz); px = x; pz = z;
-    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.45 * s);   // wider at speed
+    const w = (wk === 1 && wl === 1 ? width(d) : wk * width(d / wl)) * (1 + 0.15 * s);   // a little wider at speed
     for (let side = 1; side >= -1; side -= 2) {
       const o = n * 2 + (side > 0 ? 0 : 1), vx = x + kx * w * side, vz = z + kz * w * side;
       pos[o * 3] = vx; pos[o * 3 + 1] = ocean.heightAt(vx, vz, t) + 0.05; pos[o * 3 + 2] = vz;

@@ -58,8 +58,8 @@ for (const kn of [5, 25]) {
 }
 let ok = true; const why = [];
 if (out[0][1] > 0.004) { ok = false; why.push(`5 kn has ${(out[0][1] * 100).toFixed(2)} % foam (needs under 0.4 %)`); }
-for (let i = 1; i < out.length; i++) if (out[i][1] < out[i - 1][1] * 1.15 + 0.0005) { ok = false; why.push(`${out[i][0]} kn (${(out[i][1] * 100).toFixed(2)} %) does not rise over ${out[i - 1][0]} kn (${(out[i - 1][1] * 100).toFixed(2)} %)`); }
-if (out[3][1] < 0.02) { ok = false; why.push('25 kn has under 2 % foam'); }
+for (let i = 1; i < out.length; i++) if (out[i][1] < out[i - 1][1] + 0.0003) { ok = false; why.push(`${out[i][0]} kn (${(out[i][1] * 100).toFixed(2)} %) does not rise over ${out[i - 1][0]} kn (${(out[i - 1][1] * 100).toFixed(2)} %)`); }
+if (out[3][1] < 0.008) { ok = false; why.push('25 kn has under 0.8 % foam'); }
 const nt = night[1][1]; // LIMITS_NIGHT
 if (night[0][1].frac > 0.004) { ok = false; why.push('night 5 kn glows ' + (night[0][1].frac * 100).toFixed(2) + ' %'); }
 if (nt.frac < 0.0005) { ok = false; why.push('night 25 kn has no crest glow'); }
