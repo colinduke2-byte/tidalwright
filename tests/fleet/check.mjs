@@ -81,6 +81,12 @@ for (const t of [LUG, CAT]) { const fits = UP_KEYS.filter((u) => partFits(t, u))
 { const { ROW_TIERS } = await import('../../rowing.js'), { BOATS } = await import('../../mangroves.js');
   check(ROW_TIERS[LUG].pairs === 2 && ROW_TIERS[CAT].pairs === 2 && ROW_TIERS[LUG].hull === TIERS[LUG].tune.hull && ROW_TIERS[CAT].hull === TIERS[CAT].tune.hull, 'both carry two pairs of oars or sweeps, with their own hull numbers (rowing.js)');
   check(BOATS.length === TIERS.length && BOATS[LUG].name === 'pearl lugger' && BOATS[CAT].name === 'catamaran' && BOATS[CAT].room > 12.1, `mangrove canals: the pearl lugger needs ${BOATS[LUG].room} m between the roots, the catamaran ${BOATS[CAT].room} m (wider than every canal)`); }
+{ // save, load and co-op: the yard record of each boat survives cleaning and the string a guest is sent (shipyard.js encodeYard)
+  const Y = await import('../../shipyard.js');
+  for (const t of [LUG, CAT]) { const up = {}; for (const u of UP_KEYS) if (partFits(t, u)) up[u] = 1;
+    const y = Y.cleanYard({ tier: t, owned: [0, t], up: { rudder: 1, rods: 1, lights: 1 }, look: { hull: 2, sail: 3 }, paid: {}, name: 'Sea Otter' }), back = Y.decodeYard(Y.encodeYard(y, 2));
+    check(y.tier === t && y.owned.includes(t) && back && back.tier === t && back.up.rudder === 1 && back.up.rods === 1 && back.look.hull === 2 && back.name === 'Sea Otter' && back.cloth === 2,
+      `${TIERS[t].name}: her record comes back from a save and from the string sent to a guest ("${Y.encodeYard(y, 2)}")`); } }
 check(!partFits(LUG, 'nest'), 'pearl lugger: no crow\'s nest (her pole masts carry a lug yard where it would stand)');
 
 // ── pearl lugger ──
