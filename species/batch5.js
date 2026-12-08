@@ -175,7 +175,9 @@ export default [
         { type: 'spots', size: 0.018, fill: 0.3, from: 0.15, to: 0.9, top: 0.9, bottom: -0.1, colour: '#34322e' },
       ],
     },
-    beh: { kind: 'school', groups: 2, count: 3, radius: 3, sep: 1.4, sepK: 1.3, pull: 0.4, agility: 0.9, near: [18, 40], minWater: 2 },
+    // a bottom shark: cruises in loose groups just over the sand and the kelp holdfasts (it used to swim anywhere from 1 to 20 m
+    // down, so a group could pass mid-water just under the surface)
+    beh: { kind: 'school', groups: 2, count: 3, radius: 3, sep: 1.4, sepK: 1.3, pull: 0.4, agility: 0.9, near: [18, 40], minWater: 2, above: 0.5 },
   },
   {
     id: 'zebrashark', name: 'Zebra shark', latin: 'Stegostoma tigrinum',
@@ -199,8 +201,11 @@ export default [
       ],
       colors: { dorsal: '#b79c64', flank: '#cdb27a', belly: '#f0e6c8', fin: '#b89e68' },
       pattern: [{ type: 'spots', size: 0.02, fill: 0.35, from: 0.08, to: 0.9, top: 1, bottom: -0.3, jitter: 0.4, colour: '#5a432a' }],
-      swim: { freq: 0.5 },
+      // a carpet shark swims like an eel: a long wave runs down the whole body and out along the long tail (not the reef
+      // sharks' stiff body with a beating tail)
+      swim: { freq: 0.45, waves: 1.15, start: 0.05, head: 0.18, amp: 0.1, pow: 1.3 },
     },
+    speed: [0.45, 1.8],   // an unhurried night forager (its build alone would make it cruise like a reef shark)
     beh: { kind: 'cruise', groups: 2, count: 1, pull: 0.4, agility: 0.6, near: [14, 35], turn: 0.4, minWater: 3, above: 0.4 },
   },
   {
@@ -230,8 +235,9 @@ export default [
         { type: 'saddle', n: 6, from: 0.15, to: 0.85, width: 0.5, bottom: -0.1, colour: '#3a2e1c' },
         { type: 'spots', size: 0.03, fill: 0.35, from: 0.05, to: 0.9, top: 1, bottom: -0.4, jitter: 0.6, colour: '#d8c698' },
       ],
-      swim: { freq: 0.4 },
+      swim: { freq: 0.4, waves: 1.05, start: 0.05, head: 0.18, amp: 0.09, pow: 1.3 },   // a carpet shark: the wave runs down the whole flat body
     },
+    speed: [0.3, 1.5],   // creeps over the reef (its build alone would make it cruise like a reef shark)
     beh: { kind: 'reef', groups: 2, count: 1, radius: 1.5, pull: 0.5, agility: 0.5, near: [12, 30], above: 0.2, minWater: 3 },
   },
   {

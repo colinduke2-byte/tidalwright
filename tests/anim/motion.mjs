@@ -27,6 +27,7 @@ const GROUPS = {
   shark: ['blacktip', 'caribreef', 'tigershark', 'hammerhead', 'greatwhite'],
   manta: ['manta', 'eagleray', 'stingray'],
   turtle: ['turtle'],
+  carpet: ['wobbegong', 'zebrashark'],   // (node checks only: carpet sharks swim like eels, a long wave down the whole body)
 };
 const want = (g) => !ONLY.length || ONLY.includes(g);
 
@@ -58,6 +59,11 @@ for (const [g, ids] of Object.entries(GROUPS)) {
         return worst / peak; };
       const s1 = steps(200), s4 = steps(800);
       ok(`${g}: ${id} spine curvature is continuous (no hinge)`, s4 < 0.4 * s1 || s4 < 0.02, `largest curvature step ${(s1 * 100).toFixed(1)}% of peak at 1/200 spacing, ${(s4 * 100).toFixed(1)}% at 1/800`);
+      if (g === 'carpet') {   // an eel-like wave: the middle of the body swings too, and at least one whole wave is on the body
+        const sw = (u) => Math.max(...Array.from({ length: 32 }, (_, k) => Math.abs(spineAt(sp, u, k / 32 * TAU, 1, 0, 0)[0])));
+        const mid = sw(0.5), tip = sw(1);
+        ok(`${g}: ${id} swims with a long wave down the whole body`, mid > 0.3 * tip && sp.swim.waves >= 1, `mid-body swing ${(mid / tip * 100).toFixed(0)}% of the tail's, ${sp.swim.waves} waves on the body`);
+      }
       const b = bendParams(sp);
       if (b[1] > 0) {
         const head = spineAt(sp, 0, 0, 0, 1, 0), mid = spineAt(sp, b[2], 0, 0, 1, 0), tail = spineAt(sp, 1, 0, 0, 1, 0);
