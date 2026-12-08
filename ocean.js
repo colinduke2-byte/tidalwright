@@ -26,6 +26,7 @@ export const LOOK = {
   fogNear: HAZE.near, fogFar: HAZE.far, hazeP: HAZE.p,      // distance fog on the water (matches scene.fog)
   stars: { value: 0 },                                  // stars reflected in the water, 0..1
   bio: { value: 0 },                                    // bioluminescence, 0..1 (night)
+  wetK: { value: 0 },                                   // rain or storm water 0..1 (ocean.setWeather): the bow spray loses its teal tint in it at night
   bioCol: { value: new THREE.Color('#5cffd8') },
   bioPts: { value: [new THREE.Vector4(), new THREE.Vector4()] },   // (x, z, radius, strength): the boat and a swimmer
   keyK: { value: 1 },                                   // key light strength 0..1 (sky.js: 0 while sun and moon swap): glitter path, lit crests
@@ -1298,6 +1299,7 @@ export function createOcean(scene, world = null) {
       if (Number.isFinite(o.cap)) uniforms.uCap.value = clamp(o.cap, -0.3, 0.3);
       if (Number.isFinite(o.murk)) uniforms.uMurk.value = clamp(o.murk, 0, 1);
       if (o.gust === null || Number.isFinite(o.gust)) WX.gust = o.gust === null ? null : clamp(o.gust, 0, 2);   // seaway: cat's-paws (null: from the wind)
+      LOOK.wetK.value = Math.max(uniforms.uRain.value, uniforms.uMurk.value);
       uniforms.uWind.value = WX.windSpeed / WIND_SPEED;   // look only: whitecaps, wind streaks, glassy patches
       const wave = Number.isFinite(o.wave) ? clamp(o.wave, 0.3, 4) : WX.wave, chop = Number.isFinite(o.chop) ? clamp(o.chop, 0, 4) : WX.chop;
       if (wave === WX.wave && chop === WX.chop) return;
@@ -1450,7 +1452,7 @@ function createSpray(scene) {
   geo.setAttribute('aA', aA); geo.setAttribute('aB', aB); geo.setAttribute('aC', aC);
   geo.instanceCount = 0; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: LOOK.spray } },   // sky.js tints it (bioluminescent at night)
+    uniforms: { uCol: { value: LOOK.spray }, uWet: LOOK.wetK, uBio: LOOK.bio },   // sky.js tints it (bioluminescent at night)
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       attribute vec4 aA, aB; attribute vec2 aC;
@@ -1473,7 +1475,7 @@ function createSpray(scene) {
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCol; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;
+      uniform vec3 uCol; uniform float uWet, uBio; varying vec2 vUv; varying vec4 vK; varying float vSw, vFar;
       vec2 sprHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       void main() {
         float r2 = dot(vUv, vUv);
@@ -1495,7 +1497,11 @@ function createSpray(scene) {
         a *= (1.0 - smoothstep(0.6, 1.0, age)) * smoothstep(0.0, 0.06 + 0.2 * kind, age + 0.03) * vK.w;   // mist fades in; everything fades out
         a = min(1.0, a);
         if (a <= 0.004) discard;
-        gl_FragColor = vec4(uCol * (1.04 - 0.14 * max(age, kind)), a);
+        // in rain and storms at night the spray is grey-white spume, not a teal glow
+        float wk = uWet * uBio;
+        vec3 sc = uCol * (1.04 - 0.14 * max(age, kind));
+        sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * (1.0 - 0.3 * wk), 0.65 * wk);
+        gl_FragColor = vec4(sc, a * (1.0 - 0.25 * wk));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
