@@ -557,7 +557,12 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     let nx = offx + st[so + 3] * lastDt, ny = offy + st[so + 4] * lastDt, nz = offz + st[so + 5] * lastDt;
     // never lift a submerged animal through the surface; its own script surfaces it when it should
     if (ny > offy) {
-      const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT), room = h - 0.12 - b.r - b.rawy;   // how far up it may go from its raw centre
+      const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT);
+      let room = h - 0.12 - b.r - b.rawy;   // how far up it may go from its raw centre
+      if (cls.id !== 'fish') for (let e = -1; e <= 1; e += 2) {   // and from both ends of its body (a long body under a wave's trough breaks the surface at one end)
+        const hx = b.ux * b.half * e, hz = b.uz * b.half * e, he = ocean.heightAt(b.rawx + nx + hx, b.rawz + nz + hz, simT);
+        room = Math.min(room, he - 0.12 - b.r - (b.rawy + b.uy * b.half * e));
+      }
       const hy = Math.max(room, 0); if (ny > hy && b.rawy + b.r < h) { ny = Math.max(offy, Math.min(ny, hy)); if (st[so + 4] > 0) st[so + 4] *= 0.5; }
       else if (b.rawy + b.r >= h - 0.12) { ny = Math.min(ny, Math.max(offy, 0)); }
     }
