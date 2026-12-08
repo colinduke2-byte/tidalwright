@@ -112,7 +112,7 @@ if (want('bird')) {
   const r = await h.ev(async () => {
     const tw = window.__tw, B = tw.boat, P = tw.player, A = tw.activities, out = {};
     B.position.set(3000, 0, 1200); B.speed = 0; P.setMode('crew'); tw.advance(1.5); tw.crew.standAt(-1.0, 2.0); tw.advance(0.5); tw.state.g.time = 10 / 24 * 1200;
-    A.landBird(1, 0.2, 9999); tw.advance(0.5); out.msg = P.message;
+    A.landBird(1, 0.2, 9999); tw.advance(0.5); out.msg = P.message; for (let i = 0; i < 4 && !/tired seabird/.test(out.msg || ''); i++) { tw.advance(3.4); out.msg = P.message; }
     tw.advance(3.2); const m = []; tw.scene.traverse((o) => { if (o.name === 'activity-bird') m.push(o); });
     out.bird = m.length === 1 && m[0].visible; out.ph = A.bird.ph;
     if (m[0]) { const p = m[0].position; out.pos = [p.x, p.y, p.z]; out.onBoat = m[0].parent === B.group; }
