@@ -7,7 +7,9 @@ const REEF = process.env.MID ? ' (reef: ' + process.env.MID + ' mid-size animals
 const FRAMES = +(process.argv[2] || 2000), NFISH = +(process.argv[3] || 1500);
 let seed = 12345; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(); camera.position.set(0, -4, 0);
-const world = { groundAt: (x, z) => -26 + 6 * Math.sin(x * 0.02) * Math.cos(z * 0.02) };
+const GUS = +(process.env.GROUND_US || 0);   // GROUND_US=2: make each floor lookup cost about as much as the game's world.groundAt (about 2 us)
+let gCalls = 0; const gBy = {};
+const world = { groundAt: (x, z) => { gCalls++; if (process.env.WHERE && (gCalls & 7) === 0) { const l = (new Error().stack.split('\n')[3] || '').replace(/.*avoid\.js[^:]*:/, 'avoid.js:').replace(/:\d+\)?$/, ''); gBy[l] = (gBy[l] || 0) + 8; } if (GUS) { const e = performance.now() + GUS / 1000; while (performance.now() < e); } return -26 + 6 * Math.sin(x * 0.02) * Math.cos(z * 0.02); } };
 const boat = { position: new THREE.Vector3(30, 0, 40), heading: 0.6, anchored: true, anchorPoint: { x: 20, z: 55, depth: 20 }, speed: 0, hullShape: { c: 4, a: 7.5, b: 2.4 } };
 const player = { mode: 'dive', position: new THREE.Vector3(0, -4, 0) };
 const yard = { shown: { tier: 3 } };
@@ -49,6 +51,8 @@ for (let f = 0; f < FRAMES + 120; f++) {
 }
 const q = (a, p) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
 const f2 = (v) => v.toFixed(2);
+if (process.env.WHERE) console.log('floor lookups per frame by line:', Object.entries(gBy).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => k.trim() + ' ' + (v / (FRAMES + 120)).toFixed(0)).join(', '));
+console.log(`floor lookups per frame: ${(gCalls / (FRAMES + 120)).toFixed(0)}`);
 console.log(`avoid.update over ${FRAMES} frames, ${meshes.reduce((n, o) => n + o.A.length, 0)} animals (${JSON.stringify(avoid.stats)})`);
 console.log(`  cpu ms:  median ${f2(q(cpu, 0.5))}  p95 ${f2(q(cpu, 0.95))}  p99 ${f2(q(cpu, 0.99))}  max ${f2(Math.max(...cpu))}`);
 console.log(`  wall ms: median ${f2(q(wall, 0.5))}  p95 ${f2(q(wall, 0.95))}  p99 ${f2(q(wall, 0.99))}  max ${f2(Math.max(...wall))}`);
