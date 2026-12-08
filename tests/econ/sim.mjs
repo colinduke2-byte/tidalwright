@@ -3,6 +3,7 @@
 //   node tests/econ/sim.mjs --proposed           the same with the proposed price table (tests/econ/proposed.mjs)
 //   node tests/econ/sim.mjs --zones              coins per hour by zone and gear
 //   node tests/econ/sim.mjs --timeline           the purchase log
+//   node tests/econ/sim.mjs --pots               with the activities.js crab and lobster pots (MODULES.potsOn)
 // The test coins button (index.html "Add 100,000 test coins") is never used here: every number is from the starting 25 coins.
 // Every assumption is in the ASSUME table below. Fish value, bite tables, fight times, prices and boat data come from the real modules.
 import { register } from 'node:module';
@@ -21,6 +22,7 @@ const CK = await import('../../cooking.js');
 const WL = await import('../../wildlife.js');
 const RS = await import('../../rescues.js');
 const OP = await import('../../outposts.js');
+const AC = await import('../../activities.js');   // world: crab and lobster pots (TUNE.potPrice, potPerDay, potDaysCap; rollPot)
 const matCoins = (m) => Object.entries(m || {}).reduce((a, [k, n]) => a + (HM.MATERIALS[k] && HM.MATERIALS[k].price ? HM.MATERIALS[k].price * n : 0), 0);
 
 // ---------------------------------------------------------------- assumptions (every one of them an estimate; see docs/PROGRESSION.md)
@@ -98,7 +100,23 @@ export const MODULES = {
   requestsPerH: 1.5, photosPerH: 8,                    // Dr Quayle's requests done and first pictures taken an hour, once the camera is bought
   rescueAvailability: 0.75,                            // share of rescue boats the player reaches
   orderShare: 0.1,                                     // share of the catch sold to poster orders at COOK.order.mult
+  // Pots (activities.js, TUNE potPerDay 0.8, potDaysCap 2, potPrice 60): set by the home dock and hauled on each trip in to sell, at most
+  // once an hour each (three game days, so the catch is at its cap), from a quarter hour in; the start pot plus three bought. A guess.
+  // potsOn is false: the pots are left out of the default run. With them on (--pots) hour 1 is 498 coins/h but hour 20 earns 40,489 and
+  // fails its 24,000 to 40,000 band (the band had 129 coins of headroom before the pots). The economy agent to decide.
+  potsOn: process.argv.includes('--pots'), potHaulsPerH: 1, potFrom: 0.25,
+  potZones: ['flats', 'reef'],                         // pots go down near home: seagrass flats and reef rock
 };
+// Coins in one haul at the cap, from the real rollPot over 400 fixed pots per zone (no randomness: same numbers every run)
+function potHaulCoins(prices) {
+  let coins = 0, n = 0;
+  for (const z of MODULES.potZones) for (let id = 1; id <= 400; id++) {
+    for (const c of AC.rollPot({ id, setAbs: id * 977, zone: z, depth: z === 'flats' ? 3 : 8 }, AC.TUNE.potDaysCap)) coins += priceFor(prices, c.speciesId, c.weight);
+    n++;
+  }
+  return coins / n;
+}
+const POT_HAUL = potHaulCoins(TODAY);   // about 25 coins at the cap (flats and reef)
 function moduleIncome(p, avgFish, fishCph, h, P) {
   const M = MODULES, C = (P.COOK || CK.COOK), W = (P.WILD || WL.WILD), T = (P.RESCUE || RS.TUNE);
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -115,7 +133,8 @@ function moduleIncome(p, avgFish, fishCph, h, P) {
   const rq = W.pay.request, avgReq = 0.6 * rq.common + 0.3 * rq.uncommon + 0.1 * rq.rare, rm = W.pay.rarityMult;
   const avgFirst = W.pay.first[3] * (0.6 * rm.common + 0.3 * rm.uncommon + 0.1 * rm.rare);
   const wild = p.camera ? M.requestsPerH * avgReq + M.photosPerH * avgFirst * Math.exp(-h / 40) : 0;
-  return { cooked, reg, rescue, wild, total: cooked + reg + rescue + wild };
+  const pots = !M.potsOn || h < M.potFrom ? 0 : (p.pots || AC.TUNE.potStart) * Math.min(M.potHaulsPerH, p.tripsPerH || 0) * POT_HAUL * ASSUME.freshness;
+  return { cooked, reg, rescue, wild, pots, total: cooked + reg + rescue + wild + pots };
 }
 function buildQueue(P) {
   const U = ST.UPGRADES, up = (k, lv) => ({ name: U[k].levels[lv] + ' (' + k + ')', price: P.base?.[k]?.[lv] ?? U[k].price[lv], fx: { [k]: lv } });
@@ -123,12 +142,13 @@ function buildQueue(P) {
   const boat = (id) => { const i = Y.TIERS.findIndex((t) => t.id === id); return { name: Y.TIERS[i].name, price: P.boats?.[id] ?? Y.TIERS[i].price, fx: { boat: id } }; };
   const home = (id, lv, fx = {}) => { const L = HM.BUILDINGS[id].levels[lv - 1]; return { name: 'Home: ' + L.name, price: P.home?.[id]?.[lv - 1] ?? L.coins + matCoins(L.mats), fx }; };
   const gear = (name, price, fx) => ({ name, price: P.gear?.[name] ?? price, fx });
+  const pot = (n) => (MODULES.potsOn ? Array.from({ length: n }, () => gear('Crab pot', AC.TUNE.potPrice, { pots: 1 })) : []);   // activities.js pots
   return [
     up('bag', 1), up('rod', 1), up('hold', 1), gear('Lures and bait for the open sea', 200, { lures: 1 }),
     up('spear', 1), up('fins', 1), up('sails', 1), gear('Dive light', 250, { dive: 1 }), up('bag', 2),
-    gear('Breath training 1', 150, { dive: 1 }), up('rod', 2), gear('Charts, first three', 370, {}),
+    gear('Breath training 1', 150, { dive: 1 }), ...pot(1), up('rod', 2), gear('Charts, first three', 370, {}),
     home('house', 1), bu('rods', 1), home('smokehouse', 1, { smoke: 1 }), up('fins', 2), up('spear', 2), up('sails', 2), gear('Breath training 2', 450, { dive: 1 }),
-    bu('keel', 1), bu('rudder', 1), up('hold', 2), gear('Box camera', 300, { camera: 1 }), boat('cutter'), home('docks', 1), home('garden', 1), home('workshop', 1), bu('rods', 2), up('bag', 3), gear('Remaining charts', 720, {}),
+    bu('keel', 1), bu('rudder', 1), ...pot(2), up('hold', 2), gear('Box camera', 300, { camera: 1 }), boat('cutter'), home('docks', 1), home('garden', 1), home('workshop', 1), bu('rods', 2), up('bag', 3), gear('Remaining charts', 720, {}),
     bu('livewell', 1), bu('sonar', 1), bu('copper', 1), up('rod', 3), up('spear', 3), up('fins', 3), up('sails', 3), up('hold', 3),
     gear('Air tank', 2400, { dive: 1 }), home('trophy', 1), home('lookout', 1), home('house', 2), bu('winch', 1), bu('lights', 1), bu('platform', 1), bu('keel', 2), bu('icebox', 1), bu('sonar', 2),
     boat('schooner'), home('smokehouse', 2), home('boatshed', 1), home('aquarium', 1), bu('rods', 3), bu('copper', 2), bu('winch', 2), bu('rudder', 2), bu('crane', 1), bu('vane', 1), bu('nest', 1),
@@ -159,7 +179,7 @@ function bestRate(p, prices) {
     const trip = (2 * A.zoneKm[z] * 1000 / speed + A.sellS) / load;                                        // seconds of travel per fish
     const fph = 3600 * A.activeShare * A.handling * skill(p.h) / (sec + trip);
     const cph = fph * s.value * A.freshness;
-    if (cph > best.cph) best = { cph, zone: z, fph, avg: s.value };
+    if (cph > best.cph) best = { cph, zone: z, fph, avg: s.value, tripsPerH: fph / load };
   }
   return best;
 }
@@ -188,6 +208,7 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
     const fishCph = rate.cph;                                         // coins per hour of fishing at the market
     const jobsCph = share * fishCph * (mult - 1) ;                    // the extra a job pays over selling the same fish
     const lines = lineRate(p, prices);
+    p.tripsPerH = rate.tripsPerH;
     const tr = P.tradeRamp; const mod = P.noModules ? { total: 0 } : moduleIncome(p, rate.avg || 0, fishCph, h, P); const tradeCph = mod.total + (tr && h >= tr[0] ? tr[2] + (tr[3] - tr[2]) * Math.min(1, (h - tr[0]) / (tr[1] - tr[0])) : 0);
     const treasureCph = (P.treasure || A.treasure).reduce((a, t) => a + (h >= t.from && h < t.to ? t.total / (t.to - t.from) : 0), 0);
     const gain = (fishCph + jobsCph + lines + treasureCph + tradeCph) * step;
@@ -204,6 +225,7 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
       if (fx.boat) { p.boat = fx.boat; p.owned.push(fx.boat); }
       if (fx.smoke) p.smoke = 1; if (fx.camera) p.camera = 1;
       if (fx.lures) p.lures = 1; if (fx.dive) p.dive += fx.dive;
+      if (fx.pots) p.pots = Math.min(AC.TUNE.potMax, (p.pots || AC.TUNE.potStart) + fx.pots);
       purchases.push({ h, name: q.name, price: q.price });
     }
     for (const w of want) if (!snaps[w] && h >= w - 1e-9) snaps[w] = { hour: w, money: Math.round(money), earned: Math.round(earned), spent: Math.round(spentTotal), boat: p.boat, base: { ...p.base }, parts: { ...p.parts }, rank, rep: Math.round(p.rep),
