@@ -34,6 +34,7 @@ import { makeToonMaterial } from './shared.js';
 import { ISLANDS, zoneAt } from './atlas.js';
 import * as SEALIFE from './sealife.js';
 import { turnRef } from './swimbend.js';   // the body curves into a turn
+import { followPose, POSE } from './swimpose.js';   // drawn pose under per-species rate caps
 const SITES = SEALIFE.SITES;
 
 const TAU = Math.PI * 2;
@@ -495,6 +496,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     s.scale = 0.9 + rnd() * 0.2; s.state = 'patrol'; s.st = 0; s.hx = x; s.hz = z; s.hr = 12 + rnd() * 10; s.dir = rnd() < 0.5 ? -1 : 1; s.rad = 14; s.radOff = 0; s.yOff = (rnd() - 0.5) * 2;
     s.interest = 0; s.esc = 0; s.bumps = 0; s.wary = 0; s.jabs = 0; s.nerveT = 0; s.dispT = 0; s.leaveT = 0; s.watchedT = 0; s.dist = dist0; s.deepX = x; s.deepZ = z;
     s.timid = timid; s.huntT = 0; s.flinch = 0; s.watched = false; s.gone = false; s.facedDowns = 0; s.slot = 0; s.pyaw = NaN; s.bend = 0;
+    s.draw = undefined; s.ppitch = undefined; s.archP = 0;   // drawn pose (render only) starts from the spawn pose
     const g = world.groundAt(x, z);
     s.y = clamp(lerp(K.depth[0], K.depth[1], rnd()), g + 1 + K.L * 0.15, -0.6 - K.L * 0.08);
     let n = 0; for (const o of list) if (o.K === K) { n++; s.slot = Math.max(s.slot, o.slot + 1); }
@@ -859,8 +861,15 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     for (let i = 0; i < list.length; i++) {
       const s = list[i], mesh = meshFor(s.K), k = mesh.count;
       if (k >= s.K.max) continue;
-      _e.set(-s.pitch, s.yaw, s.roll + s.flinch * 0.5 * s.dir);
       const data = mesh.userData.data === true;
+      // render only: the body arches with its pitch rate (aArch, swimbend.js); position, heading, pitch and the bank stay the script's
+      if (data && dt > 1e-4) {
+        const pr = s.ppitch === s.ppitch && s.ppitch !== undefined ? (s.pitch - s.ppitch) / dt : 0; s.ppitch = s.pitch;
+        s.archP = (s.archP ?? 0) + (clamp(pr * 0.5, -1, 1) - (s.archP ?? 0)) * Math.min(1, dt * 4);
+      }
+      // render only: the drawn heading, pitch and roll follow the script's under the species' rate caps (no pops)
+      followPose(s.draw ?? (s.draw = {}), dt, s.yaw, s.pitch, s.roll + s.flinch * 0.5 * s.dir, POSE[s.K.L > 5 ? 'bigshark' : 'shark']);
+      _e.set(-s.draw.dPitch, s.draw.dYaw, s.draw.dRoll);
       _m.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e), _s.setScalar(data ? s.scale * s.K.L / mesh.userData.len : s.scale));
       mesh.setMatrixAt(k, _m);
       if (data) {
@@ -868,7 +877,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
         A[k * 2] = s.phase; A[k * 2 + 1] = s.amp; B[k * 2] = s.arch; B[k * 2 + 1] = s.pec;
         // the whole body curves into a turn (swimbend.js): the yaw change since the last drawn frame
         if (s.pyaw === s.pyaw && dt > 1e-4) { let dw = s.yaw - s.pyaw; dw -= TAU * Math.round(dw / TAU); s.bend += (clamp(dw / dt / turnRef(s.K.L), -1, 1) - s.bend) * Math.min(1, dt * 5); }
-        s.pyaw = s.yaw; mesh.geometry.attributes.aBend.array[k] = s.bend;
+        s.pyaw = s.yaw; mesh.geometry.attributes.aBend.array[k] = s.bend; mesh.geometry.attributes.aArch.array[k] = s.archP ?? 0;
       } else {
         const A = mesh.geometry.attributes.aPose.array;
         A[k * 4] = s.phase; A[k * 4 + 1] = s.amp; A[k * 4 + 2] = s.arch; A[k * 4 + 3] = s.pec;
@@ -877,7 +886,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
     }
     for (const id in meshes) {
       const m = meshes[id]; m.visible = m.count > 0;
-      if (m.visible) { m.instanceMatrix.needsUpdate = true; const a = m.geometry.attributes; if (a.aPose) a.aPose.needsUpdate = true; else { a.aSwim.needsUpdate = true; a.aShk.needsUpdate = true; a.aBend.needsUpdate = true; } }
+      if (m.visible) { m.instanceMatrix.needsUpdate = true; const a = m.geometry.attributes; if (a.aPose) a.aPose.needsUpdate = true; else { a.aSwim.needsUpdate = true; a.aShk.needsUpdate = true; a.aBend.needsUpdate = true; a.aArch.needsUpdate = true; } }
     }
   }
 
