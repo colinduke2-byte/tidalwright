@@ -163,6 +163,7 @@ import { createCabins } from './cabins.js';                             // walk-
 import { createBoatLooks } from './boatlooks.js';                       // deck looks, boat lights and cabin furniture (docs/BOATS.md 1b, 1d)
 import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
+import { createBirding } from './birding.js';                         // birding: binoculars, the life list, bird surveys, storm-blown visitors
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
 import { createIntegration } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
@@ -347,6 +348,7 @@ const docking = createDocking({ scene, world, boat, player, ocean, state, net, s
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
 // Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
+const birding = createBirding({ state, birds, wildlife, journal, menu, camera, player, boat, world, weather, net, renderer, islandLife });   // binoculars from the Gullhaven chandlery, the life list (Birds page)
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
 const cooking = createCooking({ state, player, world, market, town, danger, yard, camera });   // cook: the cook panel, the quay market
@@ -510,6 +512,7 @@ let last = performance.now(), uiTimer = 0, lastMode = player.mode, lastTool = pl
 const K = (k) => `<kbd>${k}</kbd>`;
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
+  if (birding.active) return birding.hint(K);   // the binoculars or the spotting scope are up
   const act = rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : player.spearKit?.gear.mode === 'gun' ? `${K('Right mouse')} hold to aim · ${K('Left mouse')} shoot` : `${K('Left mouse')} hold to aim, release to throw`;
   const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
   if (sh) return `${sh} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
@@ -565,6 +568,7 @@ function step(dt) {
     birds.update(dt, clock.t, focus, player.mode);
     avoid.update(dt, clock.t);
     wildlife.update(dt, clock.t);   // paused: it puts the camera away and keeps its pause-menu entry right
+    birding.update(dt, clock.t);
     remote.update(dt);
     return;
   }
@@ -663,6 +667,7 @@ function step(dt) {
   coophome.update(dt, t, focus);
   avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
   wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
+  birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -752,7 +757,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

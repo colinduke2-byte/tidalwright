@@ -436,6 +436,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   }
 
   // ---------- sets and rewards ----------
+  const extraSets = [];   // other modules' sets: fn() -> [{ id, name, desc, have, need, money, hat? }] (paid like the built-in ones)
   function sets() {
     const out = [];
     const rewardFor = { reef: 500, kelp: 700, wreck: 700, flats: 500, open: 900, deep: 1200 };   // econ (docs/PROGRESSION.md 5.6): 20 to 40 minutes of income when the set is usually finished
@@ -453,6 +454,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     out.push({ id: 'all', name: 'The whole sea', desc: 'See every creature in this journal.', have: species.filter((s) => known.has(s.id)).length, need: species.length, money: 5000, hat: 'gold' });
     const legends = species.filter((s) => s.rarity === 'legendary');   // econ: the first legend of each kind marked; the sale price stays so a legend cannot be farmed
     if (legends.length) out.push({ id: 'legends', name: 'Legends', desc: 'See every legendary fish.', have: legends.filter((s) => known.has(s.id)).length, need: legends.length, money: 3000 });
+    for (const f of extraSets) { try { for (const x of f() || []) out.push(x); } catch (e) { console.warn(`A journal set failed (${e.message})`); } }   // birding.js: the bird sets
     for (const s of out) { s.done = s.have >= s.need; s.paid = J().r.includes(s.id); }
     return out;
   }
@@ -947,6 +949,10 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     noteSpecies, setHat, applyHat, sets, counts, data: () => J(), get known() { return [...known]; },
     /** Another module's page: { id, label, count() -> [n, total], html() -> string }. Added as a tab after the built-in ones. */
     addPage(pg) { if (!pg || !pg.id || extraPages.has(pg.id)) return; extraPages.set(pg.id, pg); if (!PAGES.some(([id]) => id === pg.id)) PAGES.push([pg.id, pg.label]); tabBtns.push(mkTab([pg.id, pg.label])); if (isOpen) render(); },
+    /** Another module's sets (fn() -> [{ id, name, desc, have, need, money }]), shown on Rewards and paid like the built-in ones. */
+    addSets(fn) { if (typeof fn === 'function') { extraSets.push(fn); rewardCheckT = 0.3; } },
+    /** Check the sets soon (another module's progress changed). */
+    recheck() { rewardCheckT = 0.3; dirty = true; },
     get page() { return page; }, set page(p) { if (PAGES.some(([id]) => id === p)) { page = p; if (isOpen) render(); } },
     saveBytes: () => JSON.stringify(J()).length,
     pendingToasts: () => toasts.map((t) => t[0]),

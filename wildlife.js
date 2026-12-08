@@ -719,7 +719,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         lastId = b.id; lastX = b.x;
         const B = BIRD_BY_ID[b.id]; if (!B || B.hidden) continue;
         const s = (B.sh && B.sh.s) || 1;
-        consider('bird:' + b.id, B.name, null, b.x, b.y, b.z, 0.45 * s, 0.9 * s, behaviourOf({ birdState: b.st }), B.kit === 'sea' && /albatross|frigate|tropicbird/.test(b.id) ? 'uncommon' : 'common', true, { bird: b.id });
+        const bd = window.__tw && window.__tw.birding;   // birding.js: an unknown bird is "an unknown tern" until you have seen one
+        consider('bird:' + b.id, bd && bd.nameFor ? bd.nameFor(b.id) : B.name, null, b.x, b.y, b.z, 0.45 * s, 0.9 * s, behaviourOf({ birdState: b.st }), B.rarity || (B.kit === 'sea' && /albatross|frigate|tropicbird/.test(b.id) ? 'uncommon' : 'common'), true, { bird: b.id });
       }
     }
     // the animal in trouble
@@ -1343,6 +1344,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     aquarium: { get place() { return placeOf('aquarium'); }, get fish() { return D().aq.fish; }, addFromBag: aqAddFromBag, addLive: aqAddLive, cap: aqCap, letGo: aqLetGo, collect: aqCollect, build: aqBuild,
       get takings() { return D().aq.tk; }, get visitorsPerDay() { return visitorsPerDay(D().aq.fish); }, day: aqDay, action: aqAction },
     place: placeOf, data: D, get panel() { return panelKind; }, closePanel, openPen, openAquarium,
+    /** Dr Quayle pays for other work (birding.js surveys) through the same register: coins actually paid. */
+    payResearch: (coins, why, speciesId = null, kind = 'survey') => pay(coins, why, speciesId, kind),
   };
   return api;
 }
