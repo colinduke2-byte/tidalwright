@@ -335,7 +335,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
 
   // ── sleeping aboard (Z, the bunk) and in an outpost hut ──
   function docked() {
-    if (boat.docked) return true;   // docking.js (agent dock) may say so
+    if (boat.docked || (typeof window !== 'undefined' && window.__tw && window.__tw.docking && window.__tw.docking.moored)) return true;   // made fast with docking.js
     if (Math.abs(boat.speed) > TRAVEL.sleep.dockSpeed) return false;
     const p = boat.position, R = TRAVEL.sleep.dockR, D = world.dock;
     if (D && Number.isFinite(D.zend)) { const z = clamp(p.z, Math.min(D.zend, D.zroot), Math.max(D.zend, D.zroot)); if (Math.hypot(p.x - D.x, p.z - z) < R) return true; }

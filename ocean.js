@@ -2085,7 +2085,8 @@ export function createBoat(scene, ocean, world) {
       }
       const riding = anc.state !== 'up';            // the anchor is down or on its way: sails stay furled
       const rowOut = !pup && !!(boat.oars && boat.oars.out);   // rowing.js: oars out, sails furled, the sheet left as it was
-      st.hoist = clamp(st.hoist + (crewed && !riding && !rowOut ? dt : -dt) / HOIST_TIME, 0, 1);
+      const moored = !pup && !!(boat.moor && boat.moor.on);    // docking.js: made fast alongside, sails furled; its lines and fenders move her
+      st.hoist = clamp(st.hoist + (crewed && !riding && !rowOut && !moored ? dt : -dt) / HOIST_TIME, 0, 1);
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; if (pup.hoist >= 0) st.hoist = clamp(pup.hoist, 0, 1); }
       const hoist = st.hoist * st.hoist * (3 - 2 * st.hoist);
       const wind = windOf(t);
@@ -2147,7 +2148,8 @@ export function createBoat(scene, ocean, world) {
 
       const v = boat.speed;
       let drag = 0;
-      if (riding && !pup) {
+      if (moored) boat.moor.step(dt, t, st, boat, TU, wx, wz, wsp);   // docking.js: lines and fenders in place of sails, oars or anchor
+      else if (riding && !pup) {
         // At anchor: the wind pushes her back until the rode comes taut, the rode holds her bow, and she swings head to wind.
         const wk = 0.022 * Math.min(wsp, 10);   // windage on hull and bare rig
         let au = wk * (wx * fx + wz * fz), al = wk * (wx * lx + wz * lz), yawAcc = 0;
@@ -2208,8 +2210,8 @@ export function createBoat(scene, ocean, world) {
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
-      if (TU.spar && !pup && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
-      for (const o of TU.probes) if (!pup && !hit && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      if (TU.spar && !pup && !moored && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
+      for (const o of TU.probes) if (!pup && !moored && !hit && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);
@@ -2220,6 +2222,7 @@ export function createBoat(scene, ocean, world) {
         st.lee = 0; st.bump = 0.6;
       } else { pos.x = nx; pos.z = nz; }
       if (pup) { pos.x = pup.x; pos.z = pup.z; }
+      else if (moored) boat.moor.place(pos);   // docking.js: exactly where her lines and fenders hold her
 
       // Buoyancy: sample the swell under the hull and spring toward it.
       const hB = ocean.heightAt(pos.x + fx * TU.b0, pos.z + fz * TU.b0, t), hS = ocean.heightAt(pos.x - fx * TU.b1, pos.z - fz * TU.b1, t);

@@ -144,6 +144,7 @@ import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
 import { updateTidePools } from './tide-pools.js';                  // wet sand and rock pools follow the tide
 import { createRowing } from './rowing.js';                             // U
+import { createDocking } from './docking.js';                           // dock: moor alongside docks, jetties and the quay
 import { createMangroves } from './mangroves.js';                       // U
 import { createDamage } from './damage.js';                            // light damage and repair kits (damage-rules.js has the rules)
 import { createTown } from './town.js';
@@ -330,6 +331,7 @@ const damage = createDamage({ world, state, boat, yard, player, net, market, tow
 damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
 town.install();
 home = createHome({ scene, world, state, player, camera, net, sharedW, market, clock: { get t() { return clock.t; } } });   // home: claim Driftwood Key and build on it
+const docking = createDocking({ scene, world, boat, player, ocean, state, net, sharedW, town: () => town, yard, crew, camera });   // after crew.js (it wraps its E): E at the helm throws the lines or casts off
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
 // Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
@@ -520,6 +522,7 @@ function step(dt) {
     focus.copy(player.mode === 'helm' ? boat.position : player.position);
     stepWeather(dt, clock.t);
     if (net.mode !== 'solo') crew.update(dt, clock.t, { keys: _noKeys, pressed: _noKeys });   // the shared boat keeps sailing while you are in a menu
+    docking.update(dt, clock.t);
     yard.update(dt, clock.t);
     ocean.update(clock.t, focus); world.update(clock.t, focus);
     view(dt);
@@ -559,6 +562,7 @@ function step(dt) {
   crew.update(dt, t, { keys, pressed });
   yard.update(dt, t);
   damage.update(dt, t);
+  docking.update(dt, t);   // after the boat has moved: the mooring lines and fenders
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
 
   player.aimRay = cam.aimRay;   // crosshair ray while the mouse is captured, else null (the cursor aims)
@@ -669,7 +673,7 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' ? '' : boat.pointOfSail, boat.status, boat.sailHint].filter(Boolean).join(' · ') : '';
+  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, boat.sailHint].filter(Boolean).join(' · ') : '';
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off
@@ -711,7 +715,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster,
+  town, home, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster, docking,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
