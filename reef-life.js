@@ -1302,7 +1302,7 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
   const st = [];
   for (let i = 0; i < n; i++) {
     const h = heads[i % heads.length];
-    st.push({ x: h.x + h.r, y: h.y + 0.6, z: h.z, yaw: rng() * TAU, pitch: 0, speed: 0.4, mode: 'swim', h, timer: rng() * 4, tx: h.x, ty: h.y, tz: h.z, poop: 8 + rng() * 20, s: 0.85 + rng() * 0.45, flee: 0, bed: beds[i % Math.max(1, beds.length)] });
+    st.push({ x: h.x + h.r, y: h.y + 0.6, z: h.z, yaw: rng() * TAU, pitch: 0, speed: 0.4, mode: 'swim', h, timer: rng() * 4, tx: h.x, ty: h.y, tz: h.z, poop: 8 + rng() * 20, w: 0, jv: 0, pt: 0, s: 0.85 + rng() * 0.45, flee: 0, bed: beds[i % Math.max(1, beds.length)] });
     sw[i * 2] = rng() * TAU; sw[i * 2 + 1] = 1;
   }
   function biteSpot(p, rnd) { const h = p.h, a = rnd() * TAU, r = h.r * (0.3 + rnd() * 0.6), x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r; p.tx = x; p.tz = z; p.ty = Math.min(world.groundAt(x, z), h.y) + 0.22; }
@@ -1315,7 +1315,7 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
         const p = st[i], dd = diverDist(F, p.x, p.y, p.z);
         p.timer -= dt; p.flee = Math.max(0, p.flee - dt);
         if (dd < 3.2 + F.dsp * 1.2 && F.dsp > 0.9 && p.flee <= 0) { p.flee = 3; const l = Math.max(dd, 0.1); p.tx = p.x + (p.x - F.dx) / l * 6; p.tz = p.z + (p.z - F.dz) / l * 6; p.ty = p.y + 0.5; p.mode = 'swim'; p.timer = 3; }
-        let sp = 0.5, flap = 1, pitchT = 0;
+        let sp = 0.5, flap = 1, pitchT = 0, jt = 0;
         if (night > 0.5 && p.bed && p.flee <= 0) {   // tuck into a crevice for the night
           p.tx = p.bed.x + (p.bed.nx ?? 0) * 0.4; p.tz = p.bed.z + (p.bed.nz ?? 0) * 0.4; p.ty = (p.bed.y ?? world.groundAt(p.tx, p.tz)) + 0.15; sp = 0.3; flap = 0.3;
           if (Math.hypot(p.tx - p.x, p.tz - p.z) < 0.4) { sp = 0; flap = 0.08; }
@@ -1329,7 +1329,7 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
           }
         } else if (p.mode === 'bite') {   // nose down on the coral, short scraping jerks
           const d = Math.hypot(p.tx - p.x, p.tz - p.z); sp = d > 0.35 ? 0.4 : 0.02; pitchT = 0.55; flap = 0.6;
-          if (d < 0.35) { const j = Math.max(0, Math.sin(F.t * 9 + i)) * 0.03; p.x -= Math.sin(p.yaw) * j; p.z -= Math.cos(p.yaw) * j; }
+          if (d < 0.35) { const j = Math.max(0, Math.sin(F.t * 6 + i)); jt = -0.12 * j; pitchT += 0.1 * j; }   // pull back off each bite, nose nodding
           if (p.timer <= 0) {
             p.mode = 'swim'; p.timer = 1.5 + rnd() * 2; const a = rnd() * TAU; p.tx = p.x + Math.sin(a) * 3; p.tz = p.z + Math.cos(a) * 3; p.ty = p.y + 0.5;
             p.poop -= 1;
@@ -1337,12 +1337,16 @@ function createParrotfish(scene, A, world, rng, fx, count = 4) {
           }
         }
         const dx = p.tx - p.x, dz = p.tz - p.z, l = Math.hypot(dx, dz);
-        if (l > 0.05 && sp > 0.01) p.yaw = turnTo(p.yaw, Math.atan2(dx, dz), dt * (p.flee > 0 ? 6 : 2.2));
-        p.speed += (sp - p.speed) * lerpK(2.5, dt);
-        p.x += Math.sin(p.yaw) * p.speed * dt; p.z += Math.cos(p.yaw) * p.speed * dt;
-        const gy = world.groundAt(p.x, p.z), vy = clamp((p.ty - p.y) * 1.2, -0.6, 0.6);
+        // the turn rate eases in and out (no snap round onto a new target); the bite pull-back is a velocity, not a per-frame shove
+        const wm = p.flee > 0 ? 6 : 2.2, want = l > 0.05 && sp > 0.01 ? clamp(wrapA(Math.atan2(dx, dz) - p.yaw) * 4, -wm, wm) : 0;
+        p.w += clamp(want - p.w, -18 * dt, 18 * dt); p.yaw += p.w * dt;
+        p.speed += (sp - p.speed) * lerpK(2.5, dt); p.jv += (jt - p.jv) * lerpK(8, dt);
+        const v = p.speed + p.jv; p.x += Math.sin(p.yaw) * v * dt; p.z += Math.cos(p.yaw) * v * dt;
+        // climbs and dives are swum, nose first: the climb rate is held to the forward speed and the body pitches into it
+        // (negative pitch is nose up)
+        const hs = Math.max(Math.abs(v), 0.1), vm = Math.max(0.12, hs * 0.8), gy = world.groundAt(p.x, p.z), vy = clamp((p.ty - p.y) * 1.2, -vm, vm);
         p.y = clamp(p.y + vy * dt, gy + 0.18, -0.4);
-        p.pitch += ((pitchT || clamp(vy * 0.6, -0.5, 0.5)) - p.pitch) * lerpK(3, dt);
+        p.pt += ((pitchT || clamp(-Math.atan2(vy, hs), -0.6, 0.6)) - p.pt) * lerpK(4, dt); p.pitch += (p.pt - p.pitch) * lerpK(4, dt);
         sw[i * 2] += dt * TAU * SP_PARROT.swim.freq * (0.4 + flap * 0.8); sw[i * 2 + 1] = flap;
         const vis = nearFocus(F, p.x, p.z, F.close ? R_NEAR + 16 : 0) && inView(F, p.x, p.y, p.z, 1);
         if (vis) { any = true; writeTRS(arr, i * 16, p.x, p.y, p.z, p.yaw, p.pitch, 0, p.s); } else writeHidden(arr, i * 16);
