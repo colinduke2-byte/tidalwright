@@ -27,6 +27,7 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
+import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -81,6 +82,8 @@ export const TIERS = [
     text: 'Two slim hulls under one huge flat deck, with a trampoline between the bows. She is the fastest boat on a reach, hardly heels and floats in half a metre of water. She turns slowly, will not point high and is checked hard by a head sea.',
     tune: { hull: 1.75, acc: 0.62, turn: 0.5, turnLag: 0.5, flow: 3.4, heel: 0.14, lee: 1.25, knock: 0.3, gale: 1, point: -0.14, ground: 0.5, punch: 2.6, twin: FLEET.cat.off }, K: 1.15, polar: { close: 0.72, free: 1.5, run: -0.55 },
     stats: { speed: 13.2, turn: 10.1, accel: 6.2, heel: 3 } },
+  // The expedition ketch: long voyages and research (ketch.js has her numbers, her lab and her stores). Measured by polars.mjs --tier=<tierOf('ketch')>.
+  { ...KETCH.yard },
 ];
 /** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
  *  so boats built side by side merge in any order. */
@@ -139,6 +142,7 @@ export const UP_KEYS = Object.keys(UPGRADES);
 export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabin', work: 'Work' };
 export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4], [2, 2, 3, 2, 3], [3, 2, 5, 3, 2]];
+SLOTS.push(KETCH.slots);   // the expedition ketch (appended: her place in TIERS is her tier)
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => !RIG[tier].parts || RIG[tier].parts.includes(k);
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
@@ -164,9 +168,9 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3][i] ?? (G.ketch ? KETCH.mastH : undefined);          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
+  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5][i] ?? (G.ketch ? KETCH.draught : undefined);   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
   if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });
@@ -457,6 +461,8 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
 
   /** On the flats skiff's poling platform (standing, aft of the helm, well above the deck). */
   const onPlatform = () => RIG[S.tier].small === 'skiff' && player.mode === 'crew' && player.position.y - boat.position.y > 1.0;
+  // The expedition ketch's lab (ketch.js labNow): the boat that is drawn is the ketch, and you are aboard or within m metres of her.
+  KETCH_NOW.near = (m) => TIERS[S.tier].id === KETCH.id && (aboard() || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < m);
   boat.biteQuiet = (x, z) => {   // fishing.js multiplies the mean wait for a bite by this
     if (S !== Y || RIG[S.tier].small !== 'skiff' || !aboard()) return 1;
     const depth = world && world.groundAt ? -world.groundAt(x, z) : 99;

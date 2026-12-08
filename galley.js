@@ -23,9 +23,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ───────────────────────────── 1. Live fish ─────────────────────────────
 export const LIVE_BONUS = 1.2;             // live fish sell for a fifth more
-export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran
+export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6, 6];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran, expedition ketch
 // The tier whose deck fittings a boat takes (ship.js RIG[].like): the fishing smack's grill and smoker are the classic three-master's.
-const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2], kin = (t) => KIN[t | 0] ?? t;
+const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2, 3], kin = (t) => KIN[t | 0] ?? t;
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
 const smallEnough = (f, kg) => !f.loot && f.method !== 'spear' && f.weight < kg;
@@ -180,6 +180,7 @@ const TANK_LEN = { 2: 0.46, 3: 0.5, 6: 0.46 }, ICE_LEN = { 2: 0.36, 3: 0.38, 6: 
  * No galley on the sloop's cuddy (tier 0).
  */
 export function cabinLayout(tier, up, za, zEnd) {
+  if (!GALLEY_LEN[tier] && tier !== kin(tier)) tier = kin(tier);   // a newer boat with no runs of her own lays out like her kin (the expedition ketch: the three-master)
   if (!GALLEY_LEN[tier]) return [{ kind: 'fill', z0: za, z1: zEnd }];
   const runs = []; let z = za;
   const add = (kind, len) => { const z1 = Math.min(zEnd, z + len); if (z1 > z + 1e-3) runs.push({ kind, z0: z, z1 }); z = z1; };
