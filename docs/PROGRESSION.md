@@ -10,6 +10,13 @@ How to read this page:
 - Anything marked **Proposal** is a suggestion for the lead and the player. Nothing in this file has been changed in the code.
 - One in-game day is 20 minutes of real time (`state.js:6`), so one hour of play is three game days.
 
+**Phase 6 update (agent econ).** Sections 1 to 4 below are the first write-up, from reading the code. Section 5 onward is new:
+a simulation that reads the real price tables, bite tables, fight formula and boat data (`tests/econ/sim.mjs`), the map at
+hours 1, 5, 20 and 50 from it, a proposed price table checked against it, the Survival mode's costs, and a place for the
+numbers the Phase 6 modules add. Where section 5 disagrees with an estimate above, section 5 wins: it is the same method with
+the code run instead of added up by hand, and it is repeatable (`node tests/econ/econ-test.mjs`). The test coins button
+("Add 100,000 test coins", `index.html`) is never used in any number here; a fair play-through has it off.
+
 ## Estimate methods
 
 - **E1, value of one fish.** For each zone I took every rod-catchable species and weighted it by how often it should
@@ -99,6 +106,17 @@ Everything with a price in the code, grouped. The total of all fixed prices is a
 
 What the planned content adds, from `docs/BOATS.md`: the ten boats listed there total **159,300 coins** (300, 2,500,
 4,500, 9,000, 14,000, 16,000, 15,000, 32,000, 30,000, 36,000). The fleet alone is 1.5 times the whole catalogue above.
+
+### 1.3a Fixed since this was written (checked in the Phase 6 code)
+
+- Problem 2 and 3, boats: any boat can be bought in any order (`shipyard.js` `buyTier` has no order check), the three-master costs 32,000, and
+  the fleet now holds seven boats: dinghy 300, flats skiff 2,500, cutter 4,500, fishing smack 9,000, schooner 15,000, three-master 32,000, and
+  the sloop you start with (63,300 in all). The smack has `lineK 0.7`: her rod holders bite 30% sooner (`shipyard.js:593`).
+- Looks (item 4 of the proposals): paid per boat now (`Y.paid[k]` is kept for each boat), a cost the first write-up proposed (change 4).
+- New sinks that exist: fitting a part on another boat costs 25 coins plus 4% of its price (`shipyard.js:131`), repairs are priced to the boat
+  (0.04% of her price per point of hull wear, 0.03% for sails, `shipyard.js:138`), and selling a boat returns half her price (`shipyard.js:141`).
+- Still open and unchanged: the rod holder floor of 220 s, the reputation ranks, set rewards, the contest prize and the Ember idol. These are the
+  proposals in section 5.5.
 
 ### 1.3 Problems I found
 
@@ -341,3 +359,231 @@ selling 120 sardines.
 ### History
 
 - First write-up (agent PG): the numbers above are from reading the code. Every E1 to E6 estimate is unmeasured. Nothing has been tuned yet.
+
+---
+
+## 5. The simulated map (Phase 6, agent econ)
+
+### 5.1 How the simulation works
+
+`node tests/econ/sim.mjs` (and `--zones`, `--timeline`, `--proposed`) plays a typical player in expected values, with no
+randomness, so the same run prints the same numbers. `node tests/econ/econ-test.mjs` prints the hour 1, 5, 20 and 50
+snapshot with today's prices and with the proposed table, and checks the proposal against the targets of section 2.
+
+What is real (read from the code, not typed in): the market price table (`catch.js` ZONE_PRICES, LOOT_PRICES, the species
+files), the bite table of every zone and lure (`fishing.js` `biteTable`, with the rarity bite weights of `rarity.js`), the
+fight formula (`3 + 90 x k^1.8` seconds, `fishing.js:128`), fish weights (`sealife.js` `weightOf`), every base-kit price
+(`state.js`), every boat, boat part and tier (`shipyard.js` TIERS and UPGRADES), boat speeds, hold sizes and the smack's `lineK`.
+
+What is assumed (table `ASSUME` at the top of `sim.mjs`; each is an estimate to be measured in play):
+
+| Assumption | Value | Why |
+|---|---|---|
+| Cast, nibble and hook, land | 3 s, 4 s, 3 s | E2 of the first write-up |
+| Rest phases lengthen the fight | x1.4 | The fish alternates rest and run |
+| Fish that get away | 15% | |
+| Handling (fumbled casts, repositioning) | 62% of the pure cycle | E2 said 60 to 70% |
+| A new player's skill | 50% at the start, full after 6 hours | The learning curve of the first hour |
+| Share of an hour at the rod | 80% | The rest is walking and menus |
+| Sailing speed | 3.3 m/s in the sloop, scaled by boat and sails | 70% of top speed |
+| Distance to the dock | reef 0.3 km, flats 1.2, kelp 1.5, wreck 2.5, open 4, deep 6.2 | atlas |
+| Selling | 60 s a visit, one visit per full bag and hold | |
+| Jobs | 25 to 45% of play hours by rank, paying 1.5 to 2.45 times the market | `missions.js` MULT |
+| Treasure from diving | 600 coins in hours 0 to 5, about 6,500 in 5 to 20, 8,500 in 20 to 50 | E6, a lower bound |
+| Sets | paid once, at hours 4 to 45 | `journal.js` |
+| Buying order | `buildQueue` in `sim.mjs`: bag, rod, hold, lures, spear, fins, sails, dive gear, charts, rod holders, the cutter, the schooner, the smack, the three-master, with parts between | A typical order |
+
+The player picks the best zone they can practically reach (the open sea needs a lure or the first rod, the trench needs a boat
+bigger than the sloop) and fishes it until the next purchase.
+
+### 5.2 What a zone pays, per hour at the rod (today's prices)
+
+Fish value is the mean over the zone's bite table at the middle of the lure's size range; seconds is the whole cycle for
+one landed fish; coins an hour is at 80% of an hour with full skill and no handling loss. The figures `sim.mjs` uses are 62%
+of this and ramp up over six hours, so read the table as a ceiling.
+
+| Zone | Bait: coins a fish | Seconds | Coins/h | Metal jig: coins a fish | Seconds | Coins/h |
+|---|---|---|---|---|---|---|
+| Reef | 10.3 | 30 | 934 | 27.8 | 53 | 1,406 |
+| Flats | 10.1 | 34 | 804 | 21.7 | 47 | 1,235 |
+| Kelp | 8.1 | 31 | 705 | 23.0 | 48 | 1,285 |
+| Wreck | 9.9 | 33 | 789 | 33.5 | 65 | 1,378 |
+| Open | 15.9 | 45 | 948 | 52.6 | 75 | 1,889 |
+| Deep | 19.4 | 48 | 1,090 | 65.6 | 79 | 2,228 |
+
+Two things stand out. A **jig is worth two to three times a bait** on every zone, because it takes bigger fish; the first lure
+purchase is the best 200 coins in the game, and tackle should stay cheap. And **the reef, flats and kelp pay within 15% of
+each other on bait**, so the home sea has no obvious best spot early; the open sea and the trench pay about twice as much
+with a jig, which is what pulls the player out of the home sea around hour 3 to 5.
+
+### 5.3 The snapshot: today's prices against the proposed table
+
+Both from the starting 25 coins, the test coins off.
+
+| Hour | Today: coins/h | Today: earned | Proposed: coins/h | Proposed: earned | Target coins/h | Target earned |
+|---|---|---|---|---|---|---|
+| 1 | 448 | 420 | 448 | 420 | 250 to 500 | about 400 |
+| 5 | 1,419 | 3,486 | 1,019 | 3,666 | 800 to 1,200 | about 3,500 |
+| 10 | 2,593 | 13,809 | 1,761 | 11,549 | | |
+| 20 | 3,102 | 42,575 | 2,840 | 36,215 | 2,000 to 3,000 | about 30,000 |
+| 35 | 3,724 | 94,312 | 3,680 | 87,404 | | |
+| 50 | 3,267 | 148,784 | 4,334 | 150,228 | 4,000 to 6,000 | about 130,000 |
+
+How today's curve misses: it is **too high at hours 5 to 20** (rod holders make 630 coins an hour from hour 4 and 1,260 by
+hour 20, 41% of the income) and it **stops growing after hour 20** (3,100 to 3,700 coins an hour for the rest of the game,
+because fish prices are flat and the boats add speed, not money). The proposed table fixes the first with the line floor and
+the second with income the planned modules must add (5.6).
+
+The jobs column is strong in this run (555 coins an hour at hour 20, a fifth of income), so the rank table stays as it is.
+
+Income by source, proposed run:
+
+| Hour | Fish at the rod | Jobs (extra over selling) | Passive lines | Treasure | Trade, outposts, research (to be built) |
+|---|---|---|---|---|---|
+| 1 | 291 | 36 | 0 | 120 | 0 |
+| 5 | 581 | 87 | 231 | 120 | 0 |
+| 20 | 851 | 555 | 463 | 400 | 570 |
+| 50 | 918 | 599 | 538 | 283 | 1,995 |
+
+Fish at the rod barely moves after hour 20 (850 to 920 coins an hour): by then the player fishes the best zone with the
+best gear. Every extra coin an hour after that has to come from somewhere else, which is what the trade runs, outposts and
+research pay in `COOKING-TRADE.md` and the Phase 6 modules are for.
+
+### 5.4 The map: what the player does, owns and earns
+
+From the simulation with the proposed table. "Owns" is what the typical buying order has bought by then.
+
+| | Hour 1 | Hour 5 | Hour 20 | Hour 50 |
+|---|---|---|---|---|
+| **Does** | Fishes the home reef and flats with bait, sells at the stall, takes the first board jobs, walks Driftwood Key, finds the hut. About 30 fish an hour while learning. | Fishes the open sea with a lure, 12 big fish an hour. Dives the reefs and the Palm Ring lagoon, first wreck pieces, Gullhaven jobs. First rod holders. In Survival, drinks at the hut spring and buys a meal at the stall. | Runs jobs at Known face, fishes open water and the trench from the cutter, relights the lighthouse, builds the home and the first outpost, deep dives. Sets for reef, flats, kelp and wreck are done. | Trades between outposts, hunts legends, buys the three-master (about hour 46), builds village homes, finishes the sets. Fish at the rod is under a quarter of income. |
+| **Owns** | Sloop, shoulder bag (60), fibreglass rod (120), ice box (90): 3 purchases, 270 coins spent, 175 in hand. | Sloop; carbon rod, band speargun, long fins, dive bag, new canvas, ice box; two rod holders, dive light, lung training 2, three charts: 15 purchases, 3,270 spent. | Cutter (hour 9); all six base items at their best (deep-sea rod, pneumatic gun, freediving set, laminate sails, large hold, large dive bag); four rod holders, livewell, fish finder, copper bottom, deep keel, ice chest, dive platform, lanterns, air tank: 39 purchases, 30,240 spent. | Three-master (hour 46), the schooner (23) and the smack (30) before it, parts at their second and third tiers: 59 purchases, 149,840 spent. |
+| **Earns** | 448 coins an hour; 420 earned | 1,019 an hour; 3,666 earned | 2,840 an hour; 36,215 earned | 4,334 an hour; 150,228 earned |
+| **Saves for next** | Lures (200), the dive light (250) | Racing sails (500), the cutter (4,500) | The schooner (15,000) | Bronze bottom (12,000), the next outpost, the far-voyage boat |
+| **Practical places** | Home reef, the dock, the shore, the shallows to Palm Ring | The home sea in fair weather: Gullhaven, Emberpeak, Tangle Isles | The home sea in any weather, the trench lip, Whalebone | All of it; the far regions as they arrive |
+
+### 5.5 When each key purchase lands
+
+| Purchase | Price | Hour (proposed) | Hour (today) | Target |
+|---|---|---|---|---|
+| Shoulder bag | 60 | 0.1 | 0.1 | within 10 minutes |
+| Fibreglass rod | 120 | 0.4 | 0.4 | within 20 minutes |
+| First lures | 200 | 1.1 | 1.1 | hour 1 |
+| Dive light | 250 | 2.2 | 2.2 | hour 2 to 3 |
+| Carbon rod | 400 | 3.4 | 3.4 | hour 3 to 5 |
+| Two rod holders | 450 | 4.1 | 4.4 | hour 4 to 6 |
+| Cutter | 4,500 | 9.1 | 8.4 | hour 6 to 11 |
+| Four rod holders | 1,100 | 9.8 | 9.0 | hour 8 to 12 |
+| Deep-sea rod | 1,200 | 12.3 | 11.1 | hour 10 to 15 |
+| Air tank | 2,400 | 14.9 | 13.5 | hour 12 to 20 |
+| Schooner | 15,000 | 22.9 | 20.9 | hour 15 to 25 |
+| Fishing smack | 9,000 | 30.3 | 28.7 | hour 10 to 30 |
+| Three-master | 32,000 | 45.7 | 45.0 | hour 40 to 55 |
+
+The smack is priced for hour 10 to 15 in `BOATS.md` but arrives at hour 30 in this order, because the sim buys the schooner
+first. A player who wants the work boat early (4.8 times the sloop's hold, lines that bite 30% sooner) can have it around hour
+13 by waiting on the schooner. Watch which one players buy first; if the smack nearly always comes first, raise it to 11,000.
+
+### 5.6 The proposed price table
+
+Nothing below is applied. `catch.js`, `market.js`, `shipyard.js`, `state.js`, `missions.js`, `journal.js` and `events.js` are
+shared or other agents' files; the lead decides. The same table is code (`tests/econ/proposed.mjs`, `CHANGES` and `P`) and
+feeds the simulation.
+
+**Changes to numbers that exist today**
+
+| # | File | Now | Proposed | Why |
+|---|---|---|---|---|
+| 1 | `shipyard.js:593` rod holder bite clamp | 220 to 600 s | 600 to 900 s | Four lines pay 1,260 coins an hour at hour 20, 41% of income and more than the person at the rod. At ten minutes a line the comment at `shipyard.js:592` ("four to ten minutes") is true and the lines are a fifth of income. |
+| 2 | `missions.js:43-48` reputation ranks | 12, 35, 80 | **Keep, unless play shows more than 6 reputation an hour** | At 12 reputation per hour of job play, with jobs taking 25 to 45% of the hours, the simulation reaches Known face at hour 4, Trusted hand at 10 and Friend of the harbour at 20, which is on the map. The first write-up estimated two to four times that rate, which would put Friend at hour 4 to 7; if a measured play agrees, use 40, 120, 260. |
+| 3 | `missions.js:51-55` rare gifts | 15, 45, 90 | Keep with the ranks (45, 135, 280 if they move) | Each gift stays just after its rank. |
+| 4 | `journal.js:436-448` set rewards | zone sets 150 to 300; seas 200; islands 400; moments 500; whole sea 1,000 | reef 500, flats 500, kelp 700, wreck 700, open 900, deep 1,200; seas 800; islands 1,000; moments 1,500; hidden places 1,200; whole sea 5,000 | A set should be felt: 20 to 40 minutes of income at the hour it is usually finished. |
+| 5 | `events.js:251,1052` contest prize | 150 plus 4 a kg | 500 plus 8 a kg | About half an hour of income at hour 10 to 20. |
+| 6 | `catch.js` `loot-idol` | 1,500 | 1,000 | One find paid three hours of early fishing. |
+| 7 | New journal set "Legends" | none | 3,000 once | The first legend caught is marked. The sale price stays (480 to 960) so a legend cannot be farmed. |
+
+**Kept (checked against the simulation and fine):** the starting 25 coins, every base-kit price, every boat price (cutter
+4,500, smack 9,000, schooner 15,000, three-master 32,000), every part price, charts, tackle, the job multipliers 1.5, 1.9 and
+2.45, and the 15% daily price swing.
+
+**What the other modules must add.** The proposed run needs about **570 coins an hour from trade, outposts, research pay and
+homestead goods at hour 20, and about 2,000 at hour 50** (a ramp from hour 10, `tradeRamp` in `proposed.mjs`). That is the gap
+between the fish income the game has (850 to 920 an hour at the rod) and the target. If the Phase 6 modules produce less,
+the late game stalls at about 2,300 coins an hour; if more, the three-master and the fleet arrive early and the prices below
+must rise.
+
+**Prices for the planned modules** (kept from section 3.3; "hours of income" is the price over the proposed coins an hour at
+that hour):
+
+| Item | Price | Built around hour | Coins an hour then | Hours of income |
+|---|---|---|---|---|
+| Home: house | 1,200 | 3 to 6 | 800 to 1,000 | 1.2 to 1.5 |
+| Home: longer dock | 600 | 4 to 8 | 900 to 1,400 | 0.5 |
+| Home: smokehouse | 900 | 6 to 10 | 1,100 to 1,700 | 0.6 |
+| Home: workshop | 1,500 | 8 to 12 | 1,500 to 1,900 | 0.9 |
+| Home: boathouse | 3,500 | 10 to 15 | 1,700 to 2,200 | 1.8 |
+| Home: lookout tower | 2,000 | 15 to 25 | 2,200 to 2,600 | 0.8 |
+| Outpost: jetty and hut | 1,200 | 12 to 25 | 2,000 to 2,600 | 0.5 |
+| Outpost: trading stall | 900 | 15 to 30 | 2,200 to 3,100 | 0.4 |
+| Cat, parrot (`wip/life`, `PET_PRICE`) | 40, 150 | 1 to 5 | 450 to 1,000 | 0.1 to 0.2 |
+| Fast travel, a 2.3 km leg | 88 | any | | A 12 minute sail is 200 to 500 coins of income |
+
+Each is under two hours of income when it is meant to be bought. That is deliberate: these make the world feel like home, so
+they should arrive in the first 20 hours rather than be a grind.
+
+### 5.7 Survival mode costs
+
+The numbers are in `SURVIVAL` at the top of `modes.js` (meters 0 to 100; a game day is 20 minutes of play):
+
+| Meter | Starts at | Falls per game day at the helm (walking, swimming) | Empty after, from the start | Restored by |
+|---|---|---|---|---|
+| Food | 80 | 24 (33, 42) | 3.3 days, 67 minutes | A dish (cook), or a meal at the stall: 8 coins, 40 food, 8 water |
+| Water | 90 | 40 (54, 68) | 2.2 days, 44 minutes | The spring at the hut, the dock tap, the cask aboard (1 litre is 12 points) |
+| Rest | 100 | 36 (44, 68; x1.25 at night) | 2.8 days, 56 minutes | Sleep in the hut or a bunk (`state.sleep()`: full) |
+
+Low is under 30 and very low under 12. The worst meter sets the penalty: swim speed x0.92, 0.82 then 0.66; breath x0.9,
+0.78, 0.6; walking x0.96, 0.9, 0.8; and the screen edge darkens. Two game hours (40 minutes of play) with any meter empty is a
+black-out: the bag's fish are lost as with a shark, money, gear and the hold are safe, and you wake with food 35, water 45 and
+rest 60. A cask holds 4 litres in the dinghy, 8 in the skiff, 20 in the sloop, 40 in the cutter, 60 in the smack, 80 in the
+schooner and 100 in the three-master; the sloop's 20 litres last about five days of drinking, the dinghy's about one.
+
+What it costs in coins: a meal every 1.5 game days is 8 coins per 30 minutes of play, 16 coins an hour. That is 3.5% of the
+income at hour 1 (448), 1.6% at hour 5 and under 1% from hour 20: a reminder, not a tax. Water is free. The real cost of
+Survival is time (a sleep each day, a stop to eat), not coins. If the cook agent wants cooked meals to be a small sink, a
+tavern meal at 10 to 25 coins is right: more than the 8 coin plain meal, less than the fish that goes into it.
+
+The `COOK_STUB` table in `modes.js` holds the suggested food value of each dish (raw fish 8, ship's biscuit 15, sea grape
+salad 18, fish broth 20, smoked fish 30, grilled fish 35, coconut fish curry 55, a full meal 70). Cook calls
+`window.__tw.modes.eat({ food, water, rest, name })` or `state.emit('eat', { ... })`; in Normal both do nothing.
+
+---
+
+## 6. Numbers from the other Phase 6 modules
+
+To be filled as their branches appear, fetched with
+`git fetch -q https://github.com/colinduke2-byte/tidalwright.git 'refs/heads/wip/*:refs/remotes/gh/wip/*'`. Nothing in their
+modules is edited from here; the right-hand column is a recommendation to the owner.
+
+| Agent | Branch state at the last fetch | Prices and rewards found | Recommendation |
+|---|---|---|---|
+| life (pet, wildlife) | `wip/life` holds the pet (`pet.js`) | cat 40, parrot 150 (`PET_PRICE`) | Fine: under 0.2 hours of income. No rescue or photography rewards in the branch yet. |
+| home | no branch pushed | none | Use the table in 5.6 (house 1,200 to boathouse 3,500). Keep every price in one table at the top of `home.js`. |
+| cook | no branch pushed | none | Tavern dishes 10 to 25 coins; food values from `COOK_STUB` for Survival; smoked fish worth 1.5 to 2 times far from home. |
+| travel | no branch pushed | none | Fast travel 30 plus 25 a km, hired skipper 20 a km, outposts per 5.6. Sleeping aboard must call `state.sleep()` so Survival restores rest. |
+| people | no branch pushed | none | Rescue rewards 150 to 600 by tier (30 to 90 minutes of income at the hour) and a share of the catch for a hired hand, never a wage. |
+| world | no branch pushed | none | Pots and beachcombing should add 10 to 20% to income, not more: they are passive. |
+
+---
+
+## 7. How to keep this current
+
+1. `node tests/econ/econ-test.mjs` prints the snapshot. Run it after any price change. It fails when the proposal leaves a
+   target of section 2 by more than 5%.
+2. Change a price in `tests/econ/proposed.mjs` first, read the snapshot, then ask the owner of the file to change the game.
+3. When a module lands, add its purchases to `buildQueue` in `sim.mjs`, its income to `tradeRamp` or a new source, and rerun.
+   Anything that moves hour 20 or 50 by more than 30% is a reason to change a number.
+4. The simulation is a model. The first measured play of hour 1 (checklist item 1 of section 4) replaces the assumptions
+   of 5.1 one by one; until then every figure above is an estimate.
+
+### History (addition)
+
+- Phase 6, agent econ: the simulation, the map at hours 1, 5, 20 and 50, the proposed table, the Survival costs.

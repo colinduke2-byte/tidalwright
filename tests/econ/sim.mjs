@@ -139,13 +139,15 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
   const p = { base: { rod: 0, spear: 0, fins: 0, sails: 0, hold: 0, bag: 0 }, parts: {}, boat: 'sloop', lures: 0, dive: 0, owned: ['sloop'], rep: 0 };
   let money = 25, earned = 0, h = 0, next = 0, spentTotal = 0;
   const src = { fish: 0, lines: 0, jobs: 0, treasure: 0, sets: 0, trade: 0 };
-  const purchases = [], snaps = {}, want = [1, 5, 20, 50];
+  const purchases = [], snaps = {}, want = [1, 5, 10, 15, 20, 35, 50];
   const setLeft = (P.sets || A.sets).map((x) => ({ at: x[0], coins: x[2], paid: false }));
   let incomeNow = {};
+  const rankHit = [];   // the hour each reputation rank (Known face, Trusted hand, Friend of the harbour) was reached
   while (h < hours - 1e-9) {
     p.h = h; p.lineBiteS = P.lineBiteS; const rate = bestRate(p, prices);
     const rank = (P.ranks || RANKS_TODAY).filter((r) => p.rep >= r).length - 1;
     const share = A.jobShare[rank], mult = A.jobMult[rank];
+    if (rank > rankHit.length) rankHit.push(Math.round(h * 10) / 10);
     const fishCph = rate.cph;                                         // coins per hour of fishing at the market
     const jobsCph = share * fishCph * (mult - 1) ;                    // the extra a job pays over selling the same fish
     const lines = lineRate(p, prices);
@@ -170,7 +172,7 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
       zone: incomeNow.zone, fishPerHour: Math.round(incomeNow.fph), coinsPerHour: Math.round(incomeNow.total), by: { fish: Math.round(incomeNow.fishCph), jobs: Math.round(incomeNow.jobsCph), lines: Math.round(incomeNow.lines), treasure: Math.round(incomeNow.treasureCph), trade: Math.round(incomeNow.tradeCph) },
       next: queue[next] ? `${queue[next].name} ${queue[next].price}` : 'none left', bought: purchases.length };
   }
-  return { snaps, purchases, src, queue };
+  return { snaps, purchases, src, queue, rankHit };
 }
 
 // ---------------------------------------------------------------- report
