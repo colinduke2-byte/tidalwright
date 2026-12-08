@@ -55,6 +55,7 @@ import * as THREE from 'three';
 import { buildCharacter, poseSeated, PALETTES } from './character.js';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
+import { isLookCode, rigOptsFor } from './looks-char.js';   // char: a crewmate's own look (a code in their presence)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -424,12 +425,12 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     bench = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.3), makeToonMaterial({ color: PALETTE.wood, key: 'boat' }));   // a thwart for the trimmer
     bench.position.set(0, 0.72, SAILS.z - 0.32); bench.castShadow = bench.receiveShadow = true; capParent.add(bench);
   }
-  const palOf = (p) => (typeof p === 'string' && Object.prototype.hasOwnProperty.call(PALETTES, p) ? p : 'islander');
+  const palOf = (p) => (typeof p === 'string' && (Object.prototype.hasOwnProperty.call(PALETTES, p) || isLookCode(p)) ? p : 'islander');   // a palette name or a look code
   function rigFor(peer, pal) {
     let e = rigs.get(peer);
     if (e && e.pal === pal) return e;
     if (e) dropRig(peer);
-    const rig = buildCharacter({ palette: pal });
+    const rig = buildCharacter(rigOptsFor(pal));
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     e = { rig, pal, seat: null, x: 0, z: 0, f: 0, ph: 0, sp: 0, pull: 0, seen: 0 };
     rigs.set(peer, e);
@@ -531,7 +532,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       const s = c && typeof c.st === 'string' && c.st ? c.st : c && typeof c.s === 'string' ? c.s : null;
       const seat = s === 'helm' || s === 'sails' ? s : SHEETS.has(s) ? 'haul' : s === 'look' || s === 'rod' ? s : s && s.startsWith('deck') ? 'deck' : null;
       if (!seat) continue;
-      const e = rigFor(info.peer, palOf(info.pal));
+      const e = rigFor(info.peer, palOf(typeof info.p.lk === 'string' ? info.p.lk : info.pal));
       if (seat === 'sails' || seat === 'haul') {
         const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f; _trim.st = s;
         showAt(e, seat, _trim, dt);

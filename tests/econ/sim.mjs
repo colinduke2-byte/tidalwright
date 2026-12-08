@@ -22,7 +22,8 @@ const CK = await import('../../cooking.js');
 const WL = await import('../../wildlife.js');
 const RS = await import('../../rescues.js');
 const OP = await import('../../outposts.js');
-const AC = await import('../../activities.js');   // world: crab and lobster pots (TUNE.potPrice, potPerDay, potDaysCap; rollPot)
+const AC = await import('../../activities.js');
+const SK = await import('../../skills.js');   // char: the fishing skill's strike window (SKILL_TABLE)   // world: crab and lobster pots (TUNE.potPrice, potPerDay, potDaysCap; rollPot)
 const matCoins = (m) => Object.entries(m || {}).reduce((a, [k, n]) => a + (HM.MATERIALS[k] && HM.MATERIALS[k].price ? HM.MATERIALS[k].price * n : 0), 0);
 
 // ---------------------------------------------------------------- assumptions (every one of them an estimate; see docs/PROGRESSION.md)
@@ -36,6 +37,7 @@ export const ASSUME = {
   activeShare: 0.8,                        // share of an hour at the rod (the rest is walking, menus, looking)
   handling: 0.62,                          // fumbled casts, repositioning, line management: the share of the pure cast-wait-fight cycle a person reaches (E2 gave 60 to 70%)
   skillFrom: 0.5, skillHours: 6,           // a new player works at skillFrom of that and reaches full speed after skillHours of play
+  strikeMiss: 0.1,                         // share of bites a new hand strikes too late (part of the handling loss); skills.js widens the window, so fewer are missed
   swing: 1,                                // daily price swing averages out
   zoneKm: { reef: 0.3, flats: 1.2, kelp: 1.5, wreck: 2.5, open: 4, deep: 6.2 },    // from the dock, atlas.js
   zoneWater: { reef: 8, flats: 2, kelp: 10, wreck: 25, open: 60, deep: 200 },
@@ -163,6 +165,9 @@ const RANKS_TODAY = [0, 12, 35, 80];
 
 /** What the player can do right now: best zone by coins per hour at the rod, with trips to sell. */
 const skill = (h) => ASSUME.skillFrom + (1 - ASSUME.skillFrom) * Math.min(1, h / ASSUME.skillHours);
+// The fishing skill (skills.js): practice is the time at the rod; the strike window grows by up to SKILL_TABLE.effect.fishing.strike,
+// and the late strikes it saves come back as fish (missed share strikeMiss / window). About 1.4% more fish at full skill.
+export const strikeGain = (h) => { const p = Math.min(1, h * ASSUME.activeShare / SK.SKILL_TABLE.hours), w = 1 + SK.SKILL_TABLE.effect.fishing.strike * p; return (1 - ASSUME.strikeMiss / w) / (1 - ASSUME.strikeMiss); };
 function bestRate(p, prices) {
   const A = ASSUME, reel = ST.UPGRADES && [1, 1.15, 1.3, 1.5][p.base.rod], bag = [6, 9, 12, 16][p.base.bag];
   const holdKg = [120, 250, 500, 1000][p.base.hold] * BOAT_HOLD[p.boat] / BOAT_HOLD.sloop;
@@ -176,7 +181,7 @@ function bestRate(p, prices) {
     const sec = catchSeconds(s, reel);
     const load = Math.max(1, Math.min(bag + Math.floor((holdKg * 0.8) / Math.max(0.2, s.kg)), 40));   // fish per trip to the dock
     const trip = (2 * A.zoneKm[z] * 1000 / speed + A.sellS) / load;                                        // seconds of travel per fish
-    const fph = 3600 * A.activeShare * A.handling * skill(p.h) / (sec + trip);
+    const fph = 3600 * A.activeShare * A.handling * skill(p.h) * strikeGain(p.h) / (sec + trip);
     const cph = fph * s.value * A.freshness;
     if (cph > best.cph) best = { cph, zone: z, fph, avg: s.value, tripsPerH: fph / load };
   }

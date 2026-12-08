@@ -24,6 +24,7 @@
 import SPECIES_DATA from './species/index.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
+import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
 
 // ═════════════════════════════ THE TABLE (every number the economy agent may tune) ═════════════════════════════
 export const COOK = {
@@ -736,7 +737,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
   function beginBar(job) {
     const dur = 3.6;
-    cookRun = { ...job, last: performance.now(), x: 0, raf: 0 };
+    cookRun = { ...job, last: performance.now(), x: SKILL_FX.cookHead, raf: 0 };
     render();
     // the mark moves with real time, but never more than 0.1 s a frame: a stalled frame does not burn the dish
     const step = () => {
@@ -761,7 +762,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const scraps = {}; for (const f of used) for (const [k, v] of Object.entries(scrapYield(f))) scraps[k] = (scraps[k] || 0) + v;
     giveYield(scraps);
     const dish = { r: r.id, q, v: dishValue(r, q, fishV), at: now() };
-    c.dishes.push(dish);
+    c.dishes.push(dish); state.emit('cooked', dish);   // skills.js: cooking practice
     if (job.learn && !c.known.includes(r.id)) c.known.push(r.id);
     const word = cookedWord(q);
     setNote(`${job.learn ? 'A new dish for your cookbook. ' : ''}${r.name}, cooked ${word}.${scraps.bait ? ` The trimmings make ${scraps.bait} bait strip${scraps.bait > 1 ? 's' : ''}.` : ''}`);
