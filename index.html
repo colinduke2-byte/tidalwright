@@ -239,7 +239,7 @@ let myPalette = 'islander';
 try { const p = JSON.parse(localStorage.getItem('tidewright.coop') || '{}')?.pal; if (typeof p === 'string' && /^[a-z]{1,16}$/.test(p)) myPalette = p; } catch (e) { /* storage blocked: the default look */ }
 player = createPlayer(scene, ocean, world, boat, life, log, camera, renderer.domElement, state, { palette: myPalette });
 // The camera must be created BEFORE the menu: its Esc handler (the Esc that frees the mouse does nothing else) has to run first.
-const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => fishing,
+const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, getFishing: () => (fly && fly.on ? fly : fishing),   // fly.js: the fly rod has the same public face as the rod
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });
 const dive = createDive({ scene, camera, renderer, player, ocean, world, state, cam,
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
@@ -258,7 +258,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -437,6 +437,9 @@ import('./fishing.js').then((m) => {
   if (fishing.debug?.chum) fishing.debug.chum.onScent = (x, z, k) => sharks.scent(x, z, k);   // R: chum draws sharks
 })
   .catch((e) => console.info('Rod fishing not loaded:', e.message));
+// Fly fishing (fly.js, rules in fly-rules.js): a mode of the rod. E takes up the fly rod at the water's edge; while it is up, rod fishing is off.
+let fly = null;
+import('./fly.js').then((m) => { fly = m.createFly({ scene, ocean, world, camera, state, log, player }); window.__tw.fly = fly; }).catch((e) => console.error('fly.js: ' + e.message));
 // At the helm the rod is held at the stern, beside the sailor.
 const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45); boat.group.add(sternHand);
 const _origin = new THREE.Vector3();
@@ -511,6 +514,7 @@ function hintFor() {
   const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
+    if (m === 'walk' && fly && fly.on) return `Fly fishing: ${fly.hint(K) || 'watch the flat'}`;
     if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the cuddy' : `${K('W')}${K('A')}${K('S')}${K('D')} move about the cabin`}${use} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
     if (m === 'crew') return `${K('W')}${K('A')}${K('S')}${K('D')} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
     return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
@@ -579,7 +583,7 @@ function step(dt) {
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
 
   player.aimRay = cam.aimRay;   // crosshair ray while the mouse is captured, else null (the cursor aims)
-  player.update(dt, t, { keys, pressed, camYaw: cam.yaw, lookY: cam.lookY, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
+  player.update(dt, t, { keys, pressed, camYaw: cam.yaw, lookY: cam.lookY, locked: !!(fishing && fishing.active) || !!(fly && fly.active), faceAim: !!(fishing && fishing.active) || !!(fly && fly.active) });
   rowing.update(dt, t);   // after the player: it poses the helm sailor on the oars
   cabins.update(dt, t);   // after the player, before the camera: going below and up, the cabin's lamps and light
   pet.update(dt, t);      // the ship's pet: after the player and the crew (where you stand on deck), before the camera
@@ -590,14 +594,20 @@ function step(dt) {
     hand.getWorldPosition(_origin);
     const cancel = pressed.has('Escape') || player.tool !== lastTool || player.mode !== lastMode;
     fishing.update(dt, t, {
-      enabled: player.tool === 'rod' && (m === 'walk' || atHelm || m === 'crew') && !player.indoors,
+      enabled: player.tool === 'rod' && (m === 'walk' || atHelm || m === 'crew') && !player.indoors && !(fly && fly.on),
       aboard: atHelm || m === 'crew', boat, pressed,   // trolling from a moving boat; T (bait or lure) and F (gaff) keys
       hand, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,
       press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
       aimRay: atHelm ? null : cam.aimRay,   // on foot the cast lands at the crosshair; at the helm it stays hold-for-distance
     });
   }
-  if (net.mode !== 'solo') net.setPresence({ pl: localAvatarState(player, fishing, crew.mySeat) });
+  if (fly) {   // fly fishing: after the rod (which it turns off while the fly rod is up); the arms follow whichever rod is in hand
+    player.hand.getWorldPosition(_origin);
+    fly.update(dt, t, { origin: _origin, facing: player.facing, aim: player.aim, aimRay: cam.aimRay, press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released,
+      cancel: pressed.has('Escape') || player.tool !== lastTool || player.mode !== lastMode, pressed });
+    player.fishing = fly.on ? fly : fishing;
+  }
+  if (net.mode !== 'solo') net.setPresence({ pl: localAvatarState(player, fly && fly.on ? fly : fishing, crew.mySeat) });
   lastMode = player.mode; lastTool = player.tool;
   pressed.clear();
 
