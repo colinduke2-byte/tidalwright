@@ -2074,9 +2074,9 @@ function buildUpgradeParts(B, D, G, up, glass) {
     else for (const m of G.masts) glass.push([0, m.top + 0.09 * m.sy + 0.07, m.z, 3]);   // a bright masthead light on every mast
   }
   if (up.bunk) { B.tag('bunk'); D.tag('bunk');   // the cabin made a home: a skylight over the bunk (unless her cabin house has one) and, on the cutter and bigger, the cabin stove's pipe with a cowl
-    const h = G.houses[G.cabin || 0], z = t ? lerp(h.z0, h.z1, 0.62) : 0.45, sw = t ? 0.5 : 0.4, y = dy((h.z0 + h.z1) / 2) + h.h + 0.09, fz = h.flueZ ?? h.z1 - 0.4;
-    if (h.sky == null && !G.yacht) { B.box(sw, 0.09, sw, C.trim, 0.0, y + 0.02, z); glass.push([0, y + 0.07, z, t ? 4 : 5]); }   // (the yacht's skylight is on her deck over the cabin)
-    if (t) { const px = -h.w * 0.4; let ph = 0.36;
+    const h = G.houses[G.cabin || 0], z = t ? lerp(h.z0, h.z1, 0.62) : 0.45, sw = t ? 0.5 : 0.4, yR = dy((h.z0 + h.z1) / 2) + h.h + 0.09, fz = h.flueZ ?? h.z1 - 0.4;
+    if (h.sky == null && !G.yacht) { B.box(sw, 0.09, sw, C.trim, 0.0, yR + 0.02, z); glass.push([0, yR + 0.07, z, t ? 4 : 5]); }   // (the yacht's skylight is on her deck over the cabin)
+    if (t) { const px = -h.w * 0.4, onDeck = fz > h.z1; let ph = 0.36; const y = onDeck ? dy(fz) + 0.02 : yR;   // (onDeck: the yacht's flue comes up through her flush deck forward of the house)
       // under a boom, the cowl stays 10 cm below its vang as that swings round (buildBoom: from 0.62 under the gooseneck
       // and 0.09 aft, up to the boom 1.15 aft, in the mast's unit frame)
       if (!G.gaff) for (const m of G.masts) { const d = Math.hypot(px, fz - m.z) / m.s; if (fz < m.z && d < 1.2) ph = Math.min(ph, Math.max(0.2, m.y + (-0.62 + (d - 0.09) * 0.58 / 1.06) * m.sy - 0.1 - y - 0.045)); }

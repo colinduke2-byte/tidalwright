@@ -551,10 +551,11 @@ export function buildInterior(tier, up = {}) {
       if (bunk) {   // the stove's flue: from the back of the stove up through the deckhead to the pipe on the roof (ship.js)
         B.tag('cabin-stove');
         const zc = (galley.stove.z0 + galley.stove.z1) / 2, yt = sole + S.counter, fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4;
-        const fa = V(-(xs + 0.42), yt + 0.1, zc), fb = V(fa.x, lerp(fa.y, yc, 0.45), zc), fc = V(fx, lerp(fa.y, yc, 0.8), fz), fd = V(fx, yc + 0.02, fz);
+        const yT = fz > h.z1 ? yd(fz) : yc;   // (a flue that goes up through the flush deck forward of the house, the racing yacht's: under the deck, not the roof)
+        const fa = V(-(xs + 0.42), yt + 0.1, zc), fb = V(fa.x, lerp(fa.y, yT, 0.45), zc), fc = V(fx, lerp(fa.y, yT, 0.8), fz), fd = V(fx, yT + 0.02, fz);
         B.box(0.1, 0.1, 0.1, COL.iron, fa.x, yt + 0.06, zc, 0, 0, 0, METAL);   // the flue's collar on the stove's back
         B.rod(fa, fb, 0.035, 0.035, COL.iron, 8, true); B.rod(fb, fc, 0.035, 0.035, COL.iron, 8, true); B.rod(fc, fd, 0.035, 0.035, COL.iron, 8, true);
-        B.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 12), COL.brass, B.at(fx, yc - 0.01, fz), METAL);   // the deck iron
+        B.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 12), COL.brass, B.at(fx, yT - 0.01, fz), METAL);   // the deck iron
       }
     }
   } else {

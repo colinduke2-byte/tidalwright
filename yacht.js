@@ -44,12 +44,13 @@ export const YACHT = {
 // Her place in ship.js's RIG (no tier number: ship.js gives each entry its index). yacht: true selects this file's hull,
 // keel, rudder and deck gear. like: the tier whose size tables (name plate, ensign, grill, rod holders) her fittings follow.
 // One mast (z, gooseneck y, the sloop's rig scaled by s across and sy up: a tall, narrow mainsail on a long boom), one big
-// headsail from the stem head (headGap < 0: its clew stands aft of the mast, an overlapping genoa). houses: the varnished
+// headsail from the stem head: a big jib whose clew falls just short of the mast (headGap 0.15; an overlapping genoa, headGap < 0,
+// fouls her shrouds and spreaders on the shared headsail sheeting, tests/ship/clip-node.mjs). houses: the varnished
 // doghouse over the companionway (the cabin is below it and forward of it, under her flush deck), a fore hatch.
 export const RIG_ENTRY = {
   id: 'yacht', L: YACHT.L, beamK: 1.2, bul: YACHT.bul, rise: 0, keelK: 1.15, sprit: 0, yacht: true, like: 1, noBurgee: false,
-  masts: [{ z: 3.45, y: 2.3, s: 1.5, sy: 1.95, name: 'Mainsail' }], heads: ['Genoa'], headGap: -0.55,
-  houses: [{ z0: -0.45, z1: 0.62, w: 0.5, h: 0.4, door: true, doorH: 0.3, varnish: true, roofDark: true },
+  masts: [{ z: 3.45, y: 2.3, s: 1.5, sy: 1.95, name: 'Mainsail' }], heads: ['Jib'], headGap: 0.15,
+  houses: [{ z0: -0.45, z1: 0.62, w: 0.5, h: 0.4, door: true, doorH: 0.3, varnish: true, roofDark: true, flueZ: 2.2 },   // (flueZ: the cabin stove's pipe comes up through the deck over the galley, forward of the doghouse)
     { z0: 5.55, z1: 6.05, w: 0.3, h: 0.1, low: true }],
   cabin: 0, plateY: 0.6, lampZ: 8.8, fenders: [-1.2, 2.6, 5.2],
   // lampZ: the bow lantern hangs just ahead of her stem (bow 8.7) from the arm of a bronze light post on the stem head (lampY), above any figurehead
@@ -79,6 +80,8 @@ export function lines() {
 }
 
 // ───────────────────────────── The hull ─────────────────────────────
+const CAP_IN = 0.075, CAP_UP = 0.022;   // the toe rail's top: this far (times dk) inboard of the sheer and above it (ship.js railTable puts the rail's top at
+// 0.015 dk; the awning's guys, boatlooks.js, are made fast a hand's breadth inboard of that, and bear on it)
 // Drawn as ship.js draws the larger hulls (the same station spacing and bands, hullFlag for varnish and sheathing), but
 // her bands are measured from the water, not from her keel: the counter and the spoon bow stand clear of the sea, so
 // there the bottom paint and the boot top end where the hull does and the topsides run down to the keel line. A gilt
@@ -132,7 +135,7 @@ export function buildHull(B, G, K) {
     for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, upN, upN, upN, upN, dk);
     B.tag('cap');
     for (const sx of [1, -1]) {
-      const cap = (z) => { const bm = K.beamAt(z), s = K.sheerAt(z) + 0.012 * dk; return [V(sx * (bm + 0.02 * dk), s - 0.04 * dk, z), V(sx * (bm + 0.02 * dk), s, z), V(sx * Math.max(0, bm - 0.06 * dk), s, z), V(sx * Math.max(0, bm - 0.06 * dk), s - 0.035 * dk, z)]; };
+      const cap = (z) => { const bm = K.beamAt(z), s = K.sheerAt(z) + CAP_UP * dk; return [V(sx * (bm + 0.02 * dk), s - 0.04 * dk, z), V(sx * (bm + 0.02 * dk), s, z), V(sx * Math.max(0, bm - CAP_IN * dk), s, z), V(sx * Math.max(0, bm - CAP_IN * dk), s - 0.035 * dk, z)]; };
       const p = cap(zs[i]), n = cap(zs[i + 1]), outN = V(sx, 0, 0), inN = V(-sx, 0, 0);
       B.quad(p[0], n[0], n[1], p[1], C.trim, outN, outN, outN, outN);
       B.quad(p[1], n[1], n[2], p[2], C.trim, upN, upN, upN, upN);
@@ -140,7 +143,7 @@ export function buildHull(B, G, K) {
     }
     B.tag('bulwark');
     for (const sx of [1, -1]) {
-      const iw = (z) => { const bm = K.beamAt(z), s = K.sheerAt(z); return [V(sx * K.deckEdge(z), s - HL.bul, z), V(sx * Math.max(0, bm - 0.06 * dk), s - 0.025 * dk, z)]; };
+      const iw = (z) => { const bm = K.beamAt(z), s = K.sheerAt(z); return [V(sx * K.deckEdge(z), s - HL.bul, z), V(sx * Math.max(0, bm - CAP_IN * dk), s - 0.025 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
       B.quad(p[0], n[0], n[1], p[1], C.trim, inN, inN, inN, inN);
     }
@@ -252,15 +255,15 @@ export function buildDeck(B, D, G, K, glass) {
   const tag = (n) => { B.tag('yacht' + n); D.tag('yacht' + n); };
   // the stem head: a bronze fitting over the stem with the forestay's tang, and a pair of fairleads either side
   tag('stem');
-  { const z = G.bow - 0.12, y = K.sheerAt(z) + 0.012 * dk;
+  { const z = G.bow - 0.12, y = K.sheerAt(z) + CAP_UP * dk;
     B.box(0.11, 0.05, 0.34, BR, 0, y + 0.02, z - 0.08); B.box(0.035, 0.12, 0.1, BR, 0, y + 0.09, z);
     // the bow light's post on the stem head and its arm out ahead of the stem (ship.js hangs the lantern's iron from the arm's end: lampY, lampZ)
     B.rod(V(0, y + 0.03, z + 0.04), V(0, y + 0.52, z + 0.04), 0.018, 0.016, BR, 6, true);
     B.box(0.035, 0.035, G.lampZ + 0.03 - (z + 0.02), BR, 0, y + 0.5, (G.lampZ + 0.03 + z + 0.02) / 2);
-    for (const sx of [1, -1]) { const zc = G.bow - 0.75, x = sx * (K.beamAt(zc) - 0.06), yc = K.sheerAt(zc) + 0.012 * dk;
+    for (const sx of [1, -1]) { const zc = G.bow - 0.75, x = sx * (K.beamAt(zc) - 0.06), yc = K.sheerAt(zc) + CAP_UP * dk;
       B.box(0.06, 0.06, 0.2, BR, x, yc + 0.03, zc); D.box(0.05, 0.03, 0.12, BR, x - sx * 0.03, yc + 0.075, zc); } }
   tag('chocks');
-  for (const sx of [1, -1]) { const z = -2.85, x = sx * (K.beamAt(z) - 0.06), y = K.sheerAt(z) + 0.012 * dk; B.box(0.06, 0.06, 0.18, BR, x, y + 0.03, z); D.box(0.05, 0.03, 0.1, BR, x - sx * 0.03, y + 0.075, z); }
+  for (const sx of [1, -1]) { const z = -2.85, x = sx * (K.beamAt(z) - 0.06), y = K.sheerAt(z) + CAP_UP * dk; B.box(0.06, 0.06, 0.18, BR, x, y + 0.03, z); D.box(0.05, 0.03, 0.1, BR, x - sx * 0.03, y + 0.075, z); }
   // the butterfly skylight: a varnished box, two glazed lids hinged on the middle, brass guard bars over each pane
   tag('sky');
   { const S = YACHT.skylight, y = dy(S.z), h = 0.2;
@@ -301,4 +304,4 @@ export function sternRail(B, G, K, z, bx) {
   for (const x of [-bx * 0.8, 0, bx * 0.8]) B.box(0.05, 0.05, 0.06, BR, x, y + 0.02, z);
 }
 /** Where the bow lantern's iron is made fast: the height of the stem head at z (ship.js spritAt). */
-export const lampY = (G, K, z) => K.sheerAt(G.bow - 0.12) + 0.012 * K.dk + 0.52;   // (ship.js: the lantern's iron comes up to 0.02 under this, at the light post's arm)
+export const lampY = (G, K, z) => K.sheerAt(G.bow - 0.12) + CAP_UP * K.dk + 0.52;   // (ship.js: the lantern's iron comes up to 0.02 under this, at the light post's arm)
