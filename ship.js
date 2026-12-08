@@ -1081,6 +1081,7 @@ export function footBundle(Bn, sail, root, gather, lowered, seed) {
   if (_fA.distanceTo(_fB) < 0.2) return true;
   const len = _fA.distanceTo(_fB), nTie = lowered ? Math.max(3, Math.round(len / 0.75)) : Math.max(3, Math.round((sail.userData.ties || 11) * (1 - g)));
   _cloth.copy(sail.material.color); _band.copy(sail.userData.band || sail.material.color);
+  if (lowered && Bn.cover) { _cloth.copy(Bn.cover); _band.copy(Bn.cover); }   // a sail cover (boatlooks.js) over the furled sail
   Bn.roll(_fA, _fB, _fU, r * 0.8, r * 0.65, nTie, 1, _cloth, _band, 0, seed);   // (flat: fullest in the middle, see roll)
   return gather < 0.97;
 }
@@ -1088,6 +1089,7 @@ export function stayFurl(Bn, sail, A, H, out, rFoot, nTie, seed) {
   if (!Bn || out > 0.985) return true;
   const k = Math.sqrt(1 - Math.max(0, out));
   _cloth.copy(sail.material.color); _band.copy(sail.userData.band || sail.material.color);
+  if (out < 0.04 && Bn.cover) { _cloth.copy(Bn.cover); _band.copy(Bn.cover); }
   _fB.subVectors(H, A); const len = _fB.length();
   _fB.copy(A).lerp(H, Math.max(0, 1 - 0.12 / len));   // up to the swivel, under the head of the stay
   Bn.roll(A, _fB, _fU.set(0, 0, 1), rFoot * k, rFoot * k * 0.28, out < 0.04 ? nTie : 0, 0, _cloth, _band, len / 1.1, seed);
