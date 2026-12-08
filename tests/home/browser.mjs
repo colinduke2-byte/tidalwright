@@ -99,12 +99,13 @@ const F = await h.ev(() => {
   const mine = new Set([...H._placed.boxes, ...H._placed.obstacles]);
   const obs = W.obstacles.filter((o) => !mine.has(o) && o.r >= 0.3 && !o.bush), boxes = W.boxes.filter((b) => !mine.has(b));
   const its = T.state.interactables.filter((i) => !String(i.id).startsWith('home-') && Math.hypot(i.x, i.z) < 90);
+  const OWN = { garden: ['integ-garden'], carepen: ['wild-carepen'], aquarium: ['wild-aquarium'] };   // the building's own E points (integrate.js, wildlife.js)
   for (const id of Object.keys(H._plots)) {
     const p = H.plot(id), c = Math.cos(p.ry), s = Math.sin(p.ry); let lo = 1e9, hi = -1e9;
     for (let u = -1; u <= 1; u += 0.25) for (let v = -1; v <= 1; v += 0.25) { const lx = u * p.w / 2, lz = v * p.d / 2, g = W.groundAt(p.x + lx * c + lz * s, p.z - lx * s + lz * c); lo = Math.min(lo, g); hi = Math.max(hi, g); }
     const inside = (x, z, pad) => { const dx = x - p.x, dz = z - p.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) < p.w / 2 + pad && Math.abs(lz) < p.d / 2 + pad; };
     const hitO = obs.filter((o) => inside(o.x, o.z, o.r)).map((o) => [+o.x.toFixed(1), +o.z.toFixed(1), o.r]);
-    const hitB = boxes.filter((b) => inside(b.x, b.z, Math.max(b.hw, b.hd))).length, hitI = its.filter((i) => inside(i.x, i.z, 0.5)).map((i) => i.id);
+    const hitB = boxes.filter((b) => inside(b.x, b.z, Math.max(b.hw, b.hd))).length, hitI = its.filter((i) => inside(i.x, i.z, 0.5) && !(OWN[id] || []).includes(i.id)).map((i) => i.id);
     out[id] = { lo: +lo.toFixed(2), hi: +hi.toFixed(2), floor: +p.y.toFixed(2), hitO, hitB, hitI };
   }
   const others = Object.keys(H._plots); let overlap = [];

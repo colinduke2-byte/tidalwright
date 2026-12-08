@@ -5,7 +5,9 @@
 //   wildlife.camera           the camera mode: open(), close(), toggle(), shoot(), active, zoom, owned, buy(), last (the last photo)
 //   wildlife.research         Dr Quayle's requests: open (the ones on offer), done, all
 //   wildlife.rescue           spawn(kind, x, z), active (the animal in trouble), act() (what E does there), carrying, pen, log, release(i)
-//   wildlife.aquarium         place, fish, addFromBag(), letGo(i), takings, collect(), visitorsPerDay
+//   wildlife.aquarium         place, fish, addFromBag(), addLive(entry), letGo(i), takings, collect(), visitorsPerDay, cap()
+//                             addLive: a live aquarium fish let go from a net or the rod (catch.js addReleased) goes
+//                             straight into the tank, if the aquarium is built and has room (home.capacity('aquarium').fish)
 //   wildlife.data()           the saved record (state.g.wild)
 //
 // 1. Photography. The box camera is bought at the market stall (its own tab). Open it from the pause menu (Camera): a
@@ -31,7 +33,7 @@
 //    two the drafts release because there is no hatchery) go in the tank at home. Visitors come by day and leave coins in
 //    the box; the visitors' lines are section C of the animals draft, each shown only when its animal is in the tank.
 //    "Live" means caught on a line or in a net within WILD.aquarium.liveHours game hours; a speared fish is not live.
-// The care pen and the aquarium are buildings of home.js (agent home). It is not in yet, so this file asks home.building(id)
+// The care pen and the aquarium are buildings of home.js (agent home). It is not in yet, so this file asks home.plot(id) and home.has(id)
 // -> { x, z, r, built } for 'carepen' and 'aquarium' when window.__tw.home (or opts.home) has it, and otherwise stands in a
 // small pen and tank shed of its own near the Driftwood Key dock (the stub aquarium is bought here at WILD.aquarium.stubPrice).
 //
@@ -581,9 +583,16 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
   /** { x, z, r, built, stub } for 'carepen' or 'aquarium' (one reused object per place: copy it to keep it). */
   const places = { carepen: { x: 0, z: 0, r: 3, built: false, stub: true }, aquarium: { x: 0, z: 0, r: 3, built: false, stub: true } };
+  // home.js's api has a `building` getter (the build in progress) that hides its building(id), so read plot + has instead
+  function homePlace(H, id) {
+    if (!H) return null;
+    if (typeof H.building === 'function') { const b = H.building(id); if (b && Number.isFinite(b.x)) return b; }
+    if (typeof H.plot === 'function' && typeof H.has === 'function') { const p = H.plot(id); if (p && Number.isFinite(p.x)) return { x: p.x, z: p.z, r: Math.max(p.w || 6, p.d || 6) / 2, built: H.has(id) }; }
+    return null;
+  }
   function placeOf(id) {
     const H = homeApi(), o = places[id];
-    if (H && typeof H.building === 'function') { const b = H.building(id); if (b && Number.isFinite(b.x)) { o.x = b.x; o.z = b.z; o.r = b.r ?? 3.5; o.built = !!b.built; o.stub = false; return o; } }
+    const b = homePlace(H, id); if (b) { o.x = b.x; o.z = b.z; o.r = b.r ?? 3.5; o.built = !!b.built; o.stub = false; return o; }
     const s = stubSpots()[id];
     o.x = s.x; o.z = s.z; o.r = s.r; o.built = id === 'carepen' ? true : !!D().aq.built; o.stub = true;
     return o;
@@ -591,7 +600,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // the stand-in models (only while home.js is not there)
   let stubGroup = null;
   function buildStubs() {
-    if (stubGroup || (homeApi() && homeApi().building)) return;
+    if (stubGroup || homePlace(homeApi(), 'aquarium')) return;
     stubGroup = new THREE.Group(); stubGroup.name = 'wildlife-stand-ins'; scene.add(stubGroup);
     const S = stubSpots(), wood = makeToonMaterial({ color: '#8a6a44' });
     { const p = S.carepen, y = world.groundAt(p.x, p.z), parts = [];
@@ -1018,11 +1027,24 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   // 4. The aquarium
   // ===========================================================================================
+  /** How many fish the tank holds: home.js's aquarium step (capacity fish), at most WILD.aquarium.maxFish. */
+  function aqCap() {
+    const P = placeOf('aquarium'), H = homeApi(); let n = WILD.aquarium.maxFish;
+    if (!P.stub && H && typeof H.capacity === 'function') { const c = H.capacity('aquarium'); if (c && Number.isFinite(c.fish)) n = Math.min(n, c.fish); }
+    return n;
+  }
+  function aqAddLive(e) {
+    if (!e || e.method === 'spear' || !(AQ_SET.has(e.speciesId) || e.rule === 'aquarium')) return false;
+    const P = placeOf('aquarium'), A = D().aq; if (!P.built || A.fish.length >= aqCap()) return false;
+    A.fish.push({ s: e.speciesId, d: state.g.day | 0, kg: Math.round((e.weight || 0) * 100) / 100 });
+    if (A.day == null) A.day = state.g.day | 0;
+    state.emit('change'); return true;
+  }
   function aqAddFromBag() {
     const P = placeOf('aquarium'), A = D().aq; if (!P.built) return { ok: false, n: 0, reason: 'There is no aquarium yet.' };
-    const ids = [], names = [];
-    for (const k of ['bag', 'hold']) for (const f of state.g[k]) if (isLive(f, state.g) && A.fish.length + ids.length < WILD.aquarium.maxFish) { ids.push(f.id); names.push(f.name); A.fish.push({ s: f.speciesId, d: state.g.day | 0, kg: Math.round((f.weight || 0) * 100) / 100 }); }
-    if (!ids.length) return { ok: false, n: 0, reason: A.fish.length >= WILD.aquarium.maxFish ? 'The tank is full.' : 'You have no live aquarium fish. Small reef fish caught on a line or in a net in the last few hours will do.' };
+    const ids = [], names = [], cap = aqCap();
+    for (const k of ['bag', 'hold']) for (const f of state.g[k]) if (isLive(f, state.g) && A.fish.length + ids.length < cap) { ids.push(f.id); names.push(f.name); A.fish.push({ s: f.speciesId, d: state.g.day | 0, kg: Math.round((f.weight || 0) * 100) / 100 }); }
+    if (!ids.length) return { ok: false, n: 0, reason: A.fish.length >= cap ? 'The tank is full.' : 'You have no live aquarium fish. Small reef fish caught on a line or in a net in the last few hours will do.' };
     if (A.day == null) A.day = state.g.day | 0;   // visitors start counting from the day the first fish goes in
     state.removeFish(ids); state.emit('change'); state.save();
     return { ok: true, n: ids.length, names };
@@ -1130,7 +1152,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const P = placeOf('aquarium'), A = D().aq;
     if (!P.built) return `<h2>The tank shed</h2><p>A shed with a long glass tank for live fish. Visitors pay a few coins a day to look in.</p><div class="row"><button data-a="build" class="go">Build it for ${WILD.aquarium.stubPrice} coins</button></div>`;
     const v = visitorsPerDay(A.fish), lines = visitorLinesFor(A.fish);
-    let h = `<h2>The aquarium</h2><p class="q">${A.fish.length} of ${WILD.aquarium.maxFish} fish. About ${v} ${v === 1 ? 'visitor' : 'visitors'} a day, ${v * WILD.aquarium.perVisitor} coins a day.</p>`;
+    let h = `<h2>The aquarium</h2><p class="q">${A.fish.length} of ${aqCap()} fish. About ${v} ${v === 1 ? 'visitor' : 'visitors'} a day, ${v * WILD.aquarium.perVisitor} coins a day.</p>`;
     if (lines.length) { const [who, l] = lines[(state.g.day | 0) % lines.length]; h += `<p class="say">${esc(who)}: "${esc(l)}"</p>`; }
     h += `<div class="row"><button data-a="add">Put live fish in</button><button data-a="collect" ${A.tk >= 1 ? 'class="go"' : 'disabled'}>Take the takings (${Math.floor(A.tk)} coins)</button></div>`;
     A.fish.forEach((f, i) => { h += `<div class="it"><b>${esc(nameOf(f.s))}</b><span class="q">In the tank since day ${f.d}.</span><button data-a="letgo" data-i="${i}">Let it go</button></div>`; });
@@ -1230,7 +1252,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     rescue: { spawn: spawnRescue, clear() { const R = D().res; R.active = null; work = null; }, get active() { return D().res.active; }, act: actRescue, get working() { return !!work; }, get carrying() { return D().res.carry; },
       get pen() { return D().res.pen; }, get log() { return D().res.log; }, get carer() { return !!D().res.carer; }, penAction, release: releaseFromPen,
       get model() { return rescueObj; }, get prompt() { return myPrompt; }, reachTo: () => (D().res.active ? reachTo(D().res.active) : null) },
-    aquarium: { get place() { return placeOf('aquarium'); }, get fish() { return D().aq.fish; }, addFromBag: aqAddFromBag, letGo: aqLetGo, collect: aqCollect, build: aqBuild,
+    aquarium: { get place() { return placeOf('aquarium'); }, get fish() { return D().aq.fish; }, addFromBag: aqAddFromBag, addLive: aqAddLive, cap: aqCap, letGo: aqLetGo, collect: aqCollect, build: aqBuild,
       get takings() { return D().aq.tk; }, get visitorsPerDay() { return visitorsPerDay(D().aq.fish); }, day: aqDay, action: aqAction },
     place: placeOf, data: D, get panel() { return panelKind; }, closePanel, openPen, openAquarium,
   };

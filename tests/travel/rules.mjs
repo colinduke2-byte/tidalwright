@@ -98,18 +98,28 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
   ok('places aboard: crew less you', T.handCap(0, tiers) === 1 && T.handCap(2, tiers) === 3);
   const tv = T.cleanTravel({ hands: [{ type: 'quiet' }, { type: 'wary', job: 'look' }, { type: 'nobody' }, { type: 'quiet' }] });
   ok('save: unknown and doubled hands are dropped', tv.hands.length === 2 && tv.hands[1].job === 'look');
-  const R = T.createRoster(() => tv);
+  // the roster is roster.js's (one list with agent people's rescued crew); old saves' hands move onto it
+  const { getRoster } = await import('../../roster.js');
+  const mini = () => { const fns = {}; return { g: { day: 4 }, on: (e, f) => (fns[e] = fns[e] || []).push(f), emit: (e, ...a) => (fns[e] || []).forEach((f) => f(...a)) }; };
+  const S0 = mini(); S0.g.travel = tv;
+  ok('roster: an old save\'s hands move onto roster.js', T.migrateHands(S0) === 2 && tv.hands.length === 0 && getRoster(S0).get('hand-wary').source === 'hired' && getRoster(S0).at('look').id === 'hand-wary');
+  const R = T.createRoster(S0), RO = getRoster(S0);
   let changes = 0; R.onChange(() => changes++);
-  ok('roster: lists hired hands', R.list().length === 2 && R.list()[0].kind === 'hired');
-  ok('roster: one hand per job', R.assign('hand:quiet', 'look', 3).ok && R.jobOf('look').id === 'hand:quiet' && tv.hands[1].job === null);
-  const full = R.assign('hand:wary', 'helm', 1);
+  ok('roster: lists hired hands', R.list().length === 2 && R.list()[0].kind === 'hired' && R.list()[0].lines.id === 'quiet');
+  ok('roster: one hand per job', R.assign('hand-quiet', 'look', 3).ok && R.jobOf('look').id === 'hand-quiet' && RO.get('hand-wary').station === null);
+  const full = R.assign('hand-wary', 'helm', 1);
   ok('roster: a full boat refuses another hand', !full.ok && /room for 1 hand/.test(full.text), full.text);
-  // agent people's rescued crew through the same roster
-  const rescued = [{ id: 'rescued:hedra', name: 'Hedra', job: null, lines: { helm: 'Hedra has the helm.' } }];
-  R.addSource({ list: () => rescued, setJob: (id, job) => { rescued.find((m) => m.id === id).job = job; } });
-  ok('roster: rescued crew join the list', R.list().length === 3 && R.list()[2].kind === 'rescued');
-  ok('roster: a rescued crew member takes the helm', R.assign('rescued:hedra', 'helm', 3).ok && R.jobOf('helm').name === 'Hedra' && rescued[0].job === 'helm');
-  ok('roster: and goes ashore again', R.assign('rescued:hedra', null).ok && rescued[0].job === null && changes >= 3);
+  // agent people's rescued crew are on the same roster and share the stations
+  RO.add({ id: 'hedra', name: 'Hedra', source: 'rescue' });
+  ok('roster: rescued crew join the list', R.list().length === 3 && R.list()[2].kind === 'rescued' && R.list()[2].lines === null);
+  ok('roster: a rescued crew member takes the helm', R.assign('hedra', 'helm', 3).ok && R.jobOf('helm').name === 'Hedra' && RO.get('hedra').station === 'helm');
+  ok('roster: a hired hand takes her station over', R.assign('hand-wary', 'helm', 3).ok && RO.get('hedra').station === null && R.jobOf('helm').id === 'hand-wary');
+  R.assign('hedra', 'helm', 3);
+  ok('roster: and stands down again', R.assign('hedra', null).ok && RO.get('hedra').station === null && changes >= 3);
+  RO.setStatus('hedra', 'villager');
+  ok('roster: a villager is not aboard, so takes no station', !R.assign('hedra', 'sails', 3).ok && R.list().length === 2);
+  ok('roster: hired hands counted for the share', T.hiredOf(RO).length === 2);
+  T.migrateHands(S0); ok('roster: migrating twice adds nobody', RO.list().length === 3);
 }
 
 // ── outposts: steps, materials, the save ──
@@ -119,7 +129,7 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
   let q = OP.quoteStep(O, id, 'hut', { money: 9999, near: true });
   ok('outposts: the hut needs the jetty first', !q.ok && /jetty first/.test(q.reason), q.reason);
   q = OP.quoteStep(O, id, 'jetty', { money: 9999, near: true });
-  ok('outposts: materials are a second price', !q.ok && /20 timber, 6 rope more/.test(q.reason), q.reason);
+  ok('outposts: materials are a second price', !q.ok && /20 sawn timber, 6 rope more/.test(q.reason), q.reason);
   O.mats = { wood: 100, stone: 100, rope: 100 };
   q = OP.quoteStep(O, id, 'jetty', { money: 100, near: true });
   ok('outposts: and coins', !q.ok && /costs 500 coins and you have 100/.test(q.reason), q.reason);
@@ -143,13 +153,15 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
   const S = createGameState();
   S.g.travel = T.cleanTravel(null);
   S.g.travel.routes[T.routeKey('home', 'cliffs')] = { km: 3.7, sec: 1300, n: 2 };
-  S.g.travel.hands.push({ id: 'hand:cook', type: 'cook', job: 'sails' });
+  S.g.travel.hands.push({ id: 'hand:cook', type: 'cook', job: 'sails' });   // an old save's hand, kept in g.travel
+  { const { getRoster } = await import('../../roster.js'); T.migrateHands(S); getRoster(S); }
   S.g.outposts = OP.cleanOutposts({ sites: { 'kelp-steps': { built: ['jetty', 'hut', 'store'], store: [{ id: 41, speciesId: 'snapper', name: 'Snapper', weight: 3, caughtDay: 1, caughtTime: 0 }] } }, mats: { wood: 12 } });
   ok('save: written', S.save());
   const S2 = createGameState(); ok('save: read back', S2.load());
   const t2 = T.cleanTravel(S2.g.travel), o2 = OP.cleanOutposts(S2.g.outposts);
   ok('save: routes kept', t2.routes['cliffs~home'] && t2.routes['cliffs~home'].km === 3.7 && t2.routes['cliffs~home'].n === 2);
-  ok('save: hands and their jobs kept', t2.hands.length === 1 && t2.hands[0].type === 'cook' && t2.hands[0].job === 'sails');
+  const { cleanRoster } = await import('../../roster.js'), r2 = cleanRoster(S2.g.roster).m;
+  ok('save: hands and their jobs kept (on the roster)', t2.hands.length === 0 && r2.length === 1 && r2[0].id === 'hand-cook' && r2[0].src === 'hired' && r2[0].stn === 'sails' && r2[0].data.type === 'cook', JSON.stringify(r2));
   ok('save: outposts, storage and materials kept', o2.sites['kelp-steps'].built.join() === 'jetty,hut,store' && o2.sites['kelp-steps'].store[0].id === 41 && o2.mats.wood === 12);
   S2.addCatch({ speciesId: 'sardine', name: 'Sardine', length: 0.15, weight: 0.1, method: 'rod' });
   ok('save: a stored fish\'s id is never handed out again', S2.g.bag[S2.g.bag.length - 1].id > 41, `new id ${S2.g.bag[S2.g.bag.length - 1].id}`);

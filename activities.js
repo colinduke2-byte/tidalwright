@@ -319,6 +319,14 @@ export const DEBRIS_TEXT = {
   mahi: 'A drifting log, and mahi-mahi flashing gold and green under it.',
   turtle: 'A green turtle rests beside a drifting log.',
 };
+/** fishing.js BITE_HOOKS.speed: the base multiplier (bait balls, tides) times activities.biteBoost (debris, frenzies) when there
+ *  are activities. getAct() returns the activities api or null; a missing or broken value counts as 1. */
+export function chainBiteSpeed(base, getAct) {
+  return (x, z) => {
+    const b = base ? base(x, z) : 1, a = getAct && getAct(), k = a && typeof a.biteBoost === 'function' ? a.biteBoost(x, z) : 1;
+    return b * (Number.isFinite(k) && k > 0 ? k : 1);
+  };
+}
 export const DEBRIS_BOOST = { small: 0.7, mahi: 0.5, turtle: 1 };   // multiplies the mean wait for a bite within 40 m (like schools.biteBoost)
 
 // ---------------------------------------------------------------------------------------------

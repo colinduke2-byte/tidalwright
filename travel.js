@@ -6,8 +6,9 @@
 //   travel.update(dt, t)      once per frame while playing (not while paused)
 //   travel.open(tab?, site?)  the travel panel: 'here' (the outpost where you are), 'skipper', 'fast', 'hands', 'supplies'
 //   travel.sleep(opts)        sleep until morning (the bunk, Z, or an outpost hut): only anchored, tied up or ashore
-//   travel.roster             the crew roster shared with agent people (below); also window.__tw.roster
+//   travel.roster             the crew aboard, as this module works them (below); window.__tw.roster is roster.js itself
 //   travel.routes()           the routes you have sailed: [{ a, b, km, sec, n }]
+//   travel.crewCap()          places for crew at the stations besides you on the boat you sail (shipyard tiers: crew - 1)
 //
 // What V does today (shipyard.js): at the helm V sets the wind vane (hold the angle to the wind), with the course keeper a
 // second V holds a compass course, the next V lets go; steering takes over. The vane keeps steering while you walk the
@@ -18,22 +19,24 @@
 // the wind shifts and the vane takes the bow with it, when it hangs slack, and when there is shallow water ahead.
 // With the vane off nothing here touches the boat, and ocean.js is not changed: the sailing trace stays IDENTICAL.
 //
-// Crew roster API (shared with agent people, who own the rescued crew in rescues.js / villagers.js). One list of people
-// who can work aboard; this module owns the hired hands (state.g.travel.hands), people owns the rescued crew.
-//   roster.list()                 -> [{ id, name, kind: 'hired' | 'rescued' | ..., job: null | 'helm' | 'sails' | 'look', lines? }]
-//   roster.jobOf(job)             -> the member working that job aboard, or null
-//   roster.assign(id, job, cap?)  -> { ok, text }: one member per job; job null sends them ashore; cap = places aboard
-//   roster.addSource(src)         people's module registers its crew: src = { list() -> [{ id, name, job, lines? }],
-//                                 setJob(id, job) }; ids must be unique across sources (prefix them, e.g. 'rescued:hedra').
-//                                 lines (optional) = { helm, sails, look, catch } in their own voice.
-//   roster.onChange(fn)           called after any change
+// The crew. roster.js (agent people) is the one list of people aboard and on Driftwood Key; rescued crew (source 'rescue')
+// and the hands hired here (source 'hired', id 'hand-<type>', data { type }) share its three stations: helm, sails, look.
+// travel.roster is a thin view over it for this module and its panel:
+//   roster.list()                 -> the members aboard: [{ id, name, kind: 'hired' | 'rescued', type?, job: null | 'helm' | 'sails' | 'look', lines? }]
+//   roster.jobOf(job)             -> the member aboard at that station, or null
+//   roster.assign(id, job, cap?)  -> { ok, text }: one member per station; job null stands them down; cap = places aboard
+//   roster.onChange(fn)           called after any change to the roster
+// A hand at a station works it whoever they are: the sails hand trims, the helm hand steers while you are on deck, the
+// lookout warns of shallows from further off. Only hired hands have this module's lines; rescued crew speak through villagers.js.
 // Hired hands take a share of the catch, not a wage: each morning they take TRAVEL.hands.share of the coins you earned
 // selling the day before (docs/PROGRESSION.md section 3.3). Rescued crew are people's to pay or not.
 //
-// Save: state.g.travel = { v: 1, routes: { 'a~b': { km, sec, n } }, at, from, leg: { d, s } | null, hands: [{ id, type, job }],
-//                          payDay, earnMark }. A save without it starts with no routes and no hands.
+// Save: state.g.travel = { v: 1, routes: { 'a~b': { km, sec, n } }, at, from, leg: { d, s } | null, hands: [], payDay, earnMark }.
+// The hands themselves are on the roster (state.g.roster). An older save that kept them in state.g.travel.hands [{ id, type,
+// job }] is moved onto the roster when it loads (migrateHands). A save without state.g.travel starts with no routes and no hands.
 import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST } from './outposts.js';
+import { getRoster } from './roster.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -246,45 +249,59 @@ export function voyageLines(A, B, { outpost = false } = {}) {
   return out;
 }
 
-// ───────────────────────── The roster (shared API) ─────────────────────────
-export function createRoster(getT) {
-  const sources = [], fns = [];
-  const emit = () => { for (const f of fns) { try { f(); } catch (e) { console.error(e); } } };
-  function list() {
-    const out = getT().hands.map((h) => { const H = typeOf(h.type); return { id: h.id, name: H.name, kind: 'hired', type: h.type, job: h.job || null, lines: H }; });
-    for (const s of sources) { let L = []; try { L = s.list() || []; } catch (e) { L = []; }
-      for (const m of L) if (m && m.id) out.push({ id: m.id, name: m.name || 'A crew member', kind: m.kind || 'rescued', job: JOBS.includes(m.job) ? m.job : null, lines: m.lines || null, src: s }); }
-    return out;
+// ───────────────────────── The crew (roster.js is the one list) ─────────────────────────
+/** A hired hand's id on the roster. Old saves used 'hand:<type>' in state.g.travel.hands. */
+export const handId = (type) => 'hand-' + type;
+/** Moves the hired hands of an old save (state.g.travel.hands) onto the roster as source 'hired', keeping their jobs as
+ *  stations where the station is free. Returns how many were added. */
+export function migrateHands(state, R = getRoster(state)) {
+  const t = state.g.travel; if (!t || !Array.isArray(t.hands) || !t.hands.length) return 0;
+  let n = 0;
+  for (const h of t.hands) {
+    if (!h || !HAND_TYPES.some((x) => x.id === h.type)) continue;
+    const id = handId(h.type);
+    if (!R.has(id) && R.add({ id, name: typeOf(h.type).name, source: 'hired', status: 'crew', wage: { share: TRAVEL.hands.share }, data: { type: h.type } })) n++;
+    if (JOBS.includes(h.job) && !R.at(h.job)) R.assign(id, h.job);
   }
-  function setJob(m, job) {
-    if (m.kind === 'hired' && !m.src) { const h = getT().hands.find((x) => x.id === m.id); if (h) h.job = job; }
-    else if (m.src && m.src.setJob) m.src.setJob(m.id, job);
+  t.hands = [];
+  return n;
+}
+/** The hired hands on the roster. */
+export const hiredOf = (R) => R.list().filter((m) => m.source === 'hired');
+/** travel.roster: this module's view of the members aboard (see the header). state: the game state (roster.js getRoster). */
+export function createRoster(state) {
+  const R = getRoster(state), cache = new Map();
+  function view(m) {   // one object per member, reused (refreshHands reads these once a second)
+    let v = cache.get(m.id);
+    if (!v || v.m !== m) { const type = m.data && m.data.type; v = { m, id: m.id, name: m.name, kind: m.source === 'hired' ? 'hired' : 'rescued', type, job: null, lines: m.source === 'hired' ? typeOf(type) : null }; cache.set(m.id, v); }
+    v.job = m.station; return v;
   }
+  const list = () => R.aboard().map(view);
   function assign(id, job, cap = Infinity) {
     if (job != null && !JOBS.includes(job)) return { ok: false, text: 'There is no such job aboard.' };
-    const all = list(), m = all.find((x) => x.id === id); if (!m) return { ok: false, text: 'Nobody by that name is on your crew.' };
-    if (job) {
-      const others = all.filter((x) => x.job && x.id !== id && x.job !== job).length;
-      if (others + 1 > cap) return { ok: false, text: `This boat has room for ${cap} ${cap === 1 ? 'hand' : 'hands'} besides you. Send someone ashore first.` };
-      for (const o of all) if (o.job === job && o.id !== id) setJob(o, null);
-    }
-    setJob(m, job || null); emit();
-    return { ok: true, text: job ? `${m.name} takes the ${JOB_NAMES[job].toLowerCase()}.` : `${m.name} stays ashore.` };
+    const m = R.get(id); if (!m) return { ok: false, text: 'Nobody by that name is on your crew.' };
+    if (!job) { R.unassign(id); return { ok: true, text: `${m.name} stands down.` }; }
+    if (m.status !== 'crew') return { ok: false, text: `${m.name} is not aboard. Bring them aboard first.` };
+    const others = R.aboard().filter((x) => x.station && x.id !== id && x.station !== job).length;
+    if (others + 1 > cap) return { ok: false, text: `This boat has room for ${cap} ${cap === 1 ? 'hand' : 'hands'} besides you. Stand someone down first.` };
+    const r = R.assign(id, job); if (!r.ok) return { ok: false, text: r.reason };
+    return { ok: true, text: `${m.name} takes the ${JOB_NAMES[job].toLowerCase()}.` };
   }
   return {
-    list, assign, jobOf: (job) => list().find((m) => m.job === job) || null,
-    addSource(src) { if (src && typeof src.list === 'function' && !sources.includes(src)) { sources.push(src); emit(); } },
-    onChange(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
-    emit,
+    list, assign,
+    jobOf: (job) => { const m = R.at(job); return m && m.status === 'crew' ? view(m) : null; },
+    onChange: (fn) => R.onChange(() => fn()),
+    roster: R,
   };
 }
 
 // ───────────────────────── The module ─────────────────────────
 export function createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers, schools }) {
   const T = () => { if (!state.g.travel || state.g.travel.v !== 1) state.g.travel = cleanTravel(state.g.travel); return state.g.travel; };
-  state.on('load', () => { state.g.travel = cleanTravel(state.g.travel); mem.x = null; });
-  const roster = createRoster(T);
-  if (typeof window !== 'undefined') { window.__tw = window.__tw || {}; window.__tw.roster = roster; }
+  state.on('load', () => { state.g.travel = cleanTravel(state.g.travel); migrateHands(state); mem.x = null; });
+  const roster = createRoster(state), crew = roster.roster;
+  T(); migrateHands(state);
+  if (typeof window !== 'undefined') { window.__tw = window.__tw || {}; window.__tw.roster = crew; }
   const say = (text) => { if (player.say) player.say(text); else state.emit('message', text); };
   const solo = () => !net || !net.mode || net.mode === 'solo';
   const pilot = yard && yard.pilot;
@@ -494,20 +511,22 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   // ── hands: hiring, the morning share ──
   const inPort = () => { const p = herePlace(); if (p === 'home' || p === 'cliffs') return true; const s = outposts && outposts.siteNear(boat.position.x, boat.position.z, 200); return !!(s && outposts.has(s.id, 'hut')); };
   function hire(type) {
-    const tv = T(); if (tv.hands.some((h) => h.type === type)) return { ok: false, text: 'That hand is on your crew already.' };
+    const tv = T(); if (!HAND_TYPES.some((x) => x.id === type)) return { ok: false, text: 'There is no such hand for hire.' };
+    if (crew.has(handId(type))) return { ok: false, text: 'That hand is on your crew already.' };
     if (!inPort()) return { ok: false, text: 'Hands are hired in port: at Driftwood Key, Gullhaven or an outpost with a hut.' };
     if (state.g.money < TRAVEL.hands.hire) return { ok: false, text: `Not enough money: hiring costs ${TRAVEL.hands.hire} coins and you have ${state.g.money}.` };
-    state.addMoney(-TRAVEL.hands.hire); tv.hands.push({ id: 'hand:' + type, type, job: null });
+    state.addMoney(-TRAVEL.hands.hire); crew.add({ id: handId(type), name: typeOf(type).name, source: 'hired', status: 'crew', wage: { share: TRAVEL.hands.share }, data: { type } });
     if (!tv.payDay) { tv.payDay = state.g.day; tv.earnMark = state.g.stats.earned || 0; }
-    roster.emit(); state.save();
+    state.save();
     return { ok: true, text: `${typeOf(type).name} joins your crew. Give them a job aboard.` };
   }
-  function letGo(type) { const tv = T(), i = tv.hands.findIndex((h) => h.type === type); if (i < 0) return { ok: false, text: '' }; tv.hands.splice(i, 1); roster.emit(); state.save(); return { ok: true, text: `${typeOf(type).name} leaves your crew.` }; }
+  function letGo(type) { if (!crew.remove(handId(type))) return { ok: false, text: '' }; state.save(); return { ok: true, text: `${typeOf(type).name} leaves your crew.` }; }
   function payShare() {
     const tv = T(), earned = state.g.stats.earned || 0;
-    if (!tv.hands.length) { tv.payDay = state.g.day; tv.earnMark = earned; return; }
+    const nHands = hiredOf(crew).length;
+    if (!nHands) { tv.payDay = state.g.day; tv.earnMark = earned; return; }
     if (state.g.day <= tv.payDay) return;
-    const due = Math.min(state.g.money, shareDue(earned - tv.earnMark, tv.hands.length));
+    const due = Math.min(state.g.money, shareDue(earned - tv.earnMark, nHands));
     tv.payDay = state.g.day; tv.earnMark = earned;
     if (due > 0) { state.addMoney(-due); say(`Your hired hands took their share of yesterday's sales: ${due} coins.`); }
   }
@@ -544,7 +563,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       if (d > 0) { shoalT = clock; say(hands.look ? `${hands.look.name}: shallow water about ${Math.round(d / 10) * 10} m ahead.` : `Shallow water ${Math.round(d / 10) * 10} m ahead. Take the helm.`); }
     }
     // the lookout's calls: rain coming, birds working a bait ball
-    if (hands.look && clock - lookT > 45) {
+    if (hands.look && hands.look.lines && clock - lookT > 45) {   // rescued crew call what they see through villagers.js
       const L = hands.look.lines || {}, kind = L.lookKind || 'rain', h = boat.heading, ax = boat.position.x + Math.sin(h) * 900, az = boat.position.z + Math.cos(h) * 900;
       const s = weatherAt(ax, az, nowW() + 300);
       if (kind === 'rain' && s > 0.27 && lastSigma <= 0.27) { lookT = clock; say(`${hands.look.name}: "${L.look}"`); }
@@ -662,16 +681,16 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     return h;
   }
   function renderHands() {
-    const tv = T(), cap = handCap(tier(), tiers), all = roster.list(), working = all.filter((m) => m.job).length;
+    const cap = handCap(tier(), tiers), all = roster.list(), working = all.filter((m) => m.job).length;
     let h = `<p class="twv-q">Hands trim the sails, keep the lookout and take the helm while you fish. Hiring costs ${TRAVEL.hands.hire} coins; after that each takes a tenth of what you earn selling, paid each morning, not a wage. Your boat has room for ${cap} ${cap === 1 ? 'hand' : 'hands'} besides you (${working} at work).</p>`;
     h += '<h3>Your crew</h3>';
     if (!all.length) h += '<p>Nobody yet.</p>';
     for (const m of all) {
-      h += `<div class="twv-row"><div><b>${esc(m.name)}</b>${m.kind !== 'hired' ? ' <em>crew</em>' : ''}<small>${m.job ? `Works the ${JOB_NAMES[m.job].toLowerCase()}.` : 'Ashore.'}${m.kind === 'hired' ? ` ${esc(typeOf(m.type).about)}` : ''}</small></div><div class="twv-jobs">`
+      h += `<div class="twv-row"><div><b>${esc(m.name)}</b>${m.kind !== 'hired' ? ' <em>crew</em>' : ''}<small>${m.job ? `Works the ${JOB_NAMES[m.job].toLowerCase()}.` : 'On deck, at no station.'}${m.kind === 'hired' ? ` ${esc(typeOf(m.type).about)}` : ''}</small></div><div class="twv-jobs">`
         + JOBS.map((j) => `<button type="button" class="twv-btn sm${m.job === j ? ' on' : ''}" data-act="job" data-id="${esc(m.id)}" data-job="${j}">${JOB_NAMES[j]}</button>`).join('')
-        + `<button type="button" class="twv-btn sm${!m.job ? ' on' : ''}" data-act="job" data-id="${esc(m.id)}" data-job="">Ashore</button>${m.kind === 'hired' ? btn('Let go', 'letgo', { type: m.type }) : ''}</div></div>`;
+        + `<button type="button" class="twv-btn sm${!m.job ? ' on' : ''}" data-act="job" data-id="${esc(m.id)}" data-job="">Stand down</button>${m.kind === 'hired' ? btn('Let go', 'letgo', { type: m.type }) : ''}</div></div>`;
     }
-    const free = HAND_TYPES.filter((x) => !tv.hands.some((y) => y.type === x.id));
+    const free = HAND_TYPES.filter((x) => !crew.has(handId(x.id)));
     if (free.length) {
       h += `<h3>Hands for hire</h3>${inPort() ? '' : '<p class="twv-why">Hands are hired in port: at Driftwood Key, Gullhaven or an outpost with a hut.</p>'}`;
       for (const x of free) h += `<div class="twv-row"><div><b>${esc(x.name)}</b><small>${esc(x.about)} "${esc(x.helm)}"</small></div>${btn(`Hire, ${TRAVEL.hands.hire}`, 'hire', { type: x.id }, !inPort() || state.g.money < TRAVEL.hands.hire)}</div>`;
@@ -726,7 +745,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   }
 
   return {
-    update, open, close, sleep, sleepRule, roster, routes, skipperTo, fastTo, fastQuoteTo, fastPoints, hire, letGo, docked, skipClock,
+    update, open, close, sleep, sleepRule, roster, routes, crewCap: () => handCap(tier(), tiers), skipperTo, fastTo, fastQuoteTo, fastPoints, hire, letGo, docked, skipClock,
     get isOpen() { return isOpen; }, get busy() { return card.busy; }, get hands() { return hands; },
     debug: { vane, helmHand, mem, payShare, anchorageAt, herePlace },
   };

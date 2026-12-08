@@ -94,9 +94,9 @@ const hire = await page.$('.twv-btn[data-act="hire"][data-type="quiet"]');
 ok('panel offers a hand for hire', !!hire && await hire.isEnabled(), await h.ev(() => (document.querySelector('.twv-body') || {}).innerText?.slice(0, 400)));
 if (hire) await hire.dispatchEvent('click');
 console.log('  note:', await h.ev(() => document.querySelector('.twv-note')?.textContent));
-const job = await page.$('.twv-btn[data-act="job"][data-id="hand:quiet"][data-job="sails"]');
+const job = await page.$('.twv-btn[data-act="job"][data-id="hand-quiet"][data-job="sails"]');
 if (job) await job.dispatchEvent('click');
-const crew = await h.ev(() => { const W = window.__tw; W.travel.close(); W.boat.restoreRig({ anchor: 0 }); W.advance(3); return { list: W.roster.list().map((m) => `${m.name}:${m.job}`), hands: !!W.travel.hands.sails, paused: W.state.paused, mode: W.player.mode, mine: W.yard.shown === W.yard.record, freeze: !!W.freeze }; });
+const crew = await h.ev(() => { const W = window.__tw; W.travel.close(); W.boat.restoreRig({ anchor: 0 }); W.advance(3); return { list: W.roster.list().map((m) => `${m.name}:${m.station}`), hands: !!W.travel.hands.sails, paused: W.state.paused, mode: W.player.mode, mine: W.yard.shown === W.yard.record, freeze: !!W.freeze }; });
 ok('a hand is hired and works the sails', crew.list.includes('The quiet hand:sails') && crew.hands, JSON.stringify(crew));
 
 console.log(h.errors.length ? h.errors.slice(0, 20).join('\n') : 'no console errors');

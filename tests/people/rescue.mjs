@@ -41,7 +41,8 @@ const rows = await h.ev(async () => {
   const it = S.interactables.find((o) => o.id === 'villager-nell');
   ok('Nell walks on the Key and can be talked to', !!it && it.enabled(), it ? `${Math.round(it.x)},${Math.round(it.z)}` : 'none');
   if (it) { const before = toasts(); it.use(); tw.advance(0.2); ok('Nell says a line from the drafts', toasts() !== before && /Nell/.test(toasts()), toasts().slice(-140)); }
-  S.g.time = 23 / 24 * 1200; tw.advance(30);
+  // she walks home from the landing (about 34 m at walking pace, after the 4 s she stood talking): no timer hides her on the way
+  S.g.time = 23 / 24 * 1200; tw.advance(45);
   const it2 = S.interactables.find((o) => o.id === 'villager-nell');
   ok('at night she is indoors', it2 && !it2.enabled(), it2 ? `${Math.round(it2.x)},${Math.round(it2.z)} same ${it === it2} h ${S.hour().toFixed(1)} V ${JSON.stringify(P.village.get('nell'), (k, v) => (k === 'pr' || k === 'it' || k === 'rm' ? undefined : v))} journal ${tw.journal.isOpen} focus ${Math.round(pl.position.x)},${Math.round(pl.position.z)} ${pl.mode}` : 'none');
   // 3. a swim rescue: Rosa on the lava rocks off Emberpeak

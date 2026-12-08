@@ -5,6 +5,7 @@
 //   modes.meters()                   { food, water, rest } 0..100 (all 100 in Normal)
 //   modes.eat({ food, water, rest, name })   what a meal restores. Agent "cook": call this, or state.emit('eat', entry). See COOK_STUB below.
 //   modes.drink(points) / modes.rest(points) / modes.fillCask() / modes.setMode(id)
+//   modes.caskExtra = () => litres   optional, set by integrate.js: more cask aboard (a story reward)
 //   modes.penalty(kind)              1 when fed and rested; below 1 when low: kind 'swim' | 'breath' | 'walk'
 //   menu.js                          shows MODES on the title screen and calls newGameMode(state, id) after state.newGame()
 //
@@ -180,7 +181,7 @@ export function createModes({ state, player = null, boat = null, world = null, m
     rows = Object.fromEntries([...panel.querySelectorAll('p')].map((p) => [p.dataset.k, p])); caskEl = panel.querySelector('.cask');
   }
 
-  const capacity = () => litresFor(boatId());
+  const capacity = () => litresFor(boatId()) + (typeof api.caskExtra === 'function' ? Math.max(0, api.caskExtra() | 0) : 0);   // caskExtra: integrate.js (a crew member's cask)
   const aboard = () => !!(boat && player && (player.mode === 'helm' || player.mode === 'crew' || (player.position && Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < 6)));
   const notice = (k, before, after) => {
     const lv0 = levelOf(before), lv1 = levelOf(after); if (lv1 <= lv0 || lv1 === 0) return;

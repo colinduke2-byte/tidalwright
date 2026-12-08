@@ -231,5 +231,33 @@ const slept = (state, days, hour = 8) => { state.g.day += days; state.g.time = h
   const bad = { activities: { fire: 'x', heard: 5, trees: [], fireNight: 3 } }; A.ensure(bad); ok(bad.activities.fire === null && Array.isArray(bad.activities.heard) && !Array.isArray(bad.activities.trees), 'damaged fire and tree saves are repaired', bad.activities);
 }
 
+// ---- 8. the fishing bite hook (index.html chains activities.biteBoost into fishing.js BITE_HOOKS.speed) and villagers' favours
+{
+  const { readFileSync } = await import('fs');
+  const base = (x, z) => (x > 0 ? 0.5 : 1);
+  ok(A.chainBiteSpeed(base, () => null)(1, 0) === 0.5 && A.chainBiteSpeed(base, () => ({}))(1, 0) === 0.5, 'without activities the bite speed is the base (bait balls, tides) alone');
+  ok(A.chainBiteSpeed(base, () => ({ biteBoost: () => 0.7 }))(1, 0) === 0.35 && A.chainBiteSpeed(null, () => ({ biteBoost: () => 0.3 }))(0, 0) === 0.3, 'with activities the boost multiplies the base');
+  ok(A.chainBiteSpeed(base, () => ({ biteBoost: () => NaN }))(-1, 0) === 1, 'a broken boost counts as 1');
+  // the real biteBoost: a log within 40 m and a frenzy shorten the wait
+  const f = mk(() => -60), abs = A.absTime(f.state.g); let d = null;
+  for (let i = 0; i < 400 && !d; i++) { const x = 2600 + (i % 20) * 200, z = 800 + Math.floor(i / 20) * 200; const l = A.debrisNear(() => -60, x, z, 150, abs).filter((q) => q.kind !== 'turtle' && q.fade > 0.95); if (l.length) d = l[0]; }
+  ok(!!d, 'there is a log with fish under it in open water', d && d.kind);
+  if (d) {
+    f.boat.position.x = d.x + 20; f.boat.position.z = d.z; f.player.mode = 'helm';
+    for (let i = 0; i < 20; i++) f.act.update(0.25, i * 0.25, { x: d.x + 20, z: d.z });
+    const hook = A.chainBiteSpeed(() => 1, () => f.act);
+    ok(hook(d.x + 5, d.z) === A.DEBRIS_BOOST[d.kind] && hook(d.x + 500, d.z) === 1, 'the bite hook is faster by the log and normal away from it', [hook(d.x + 5, d.z), hook(d.x + 500, d.z)]);
+  }
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  ok(/BITE_HOOKS\.speed = chainBiteSpeed\(/.test(html) && /\(\) => activities\)/.test(html), 'index.html wires activities.biteBoost into the bite speed');
+  // villagers.js 'have' favours look in state.g.activities.pocket under findId(name): every find they ask for must be a find with that id
+  (await import('node:module')).register('../ship/hooks.mjs', import.meta.url);   // three.js for villagers.js in node
+  const V = await import('../../villagers.js'), fid = (n) => String(n).toLowerCase().replace(/[^a-z]+/g, '');
+  const asked = [...new Set([...Object.values(V.FAVOURS), ...Object.values(V.QUESTS).flat(2)].flat(2).filter((p) => p && p.k === 'have').map((p) => p.item))];
+  const byName = Object.values(A.FIND).filter((q) => asked.includes(q.name));
+  ok(asked.includes('Cork net float') && byName.every((q) => fid(q.name) === q.id), 'every beach find a favour asks for is kept in the pocket under the id villagers.js looks up', byName.map((q) => q.id));
+  ok(A.isCommon('corknetfloat'), 'the Cork net float is a common find, so it goes in the pocket');
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);
