@@ -79,7 +79,24 @@ function rockBuilder(seed, o) {   // o: { pts: [[n, rx, ry, rz, rough, chip, x, 
 }
 function flatBottom(g, y) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < y) p.setY(i, y); g.computeVertexNormals(); return g; }
 
-/** { key: make() } for shore.js (it calls libAdd for each). */
+/**
+ * The far version of a chipped hull set (limeA, limeB): every chipped face is three triangles (a, b, m) (b, c, m) (c, a, m);
+ * the far one keeps the face as one triangle (a, b, c) in the mean colour, a third of the triangles, the same outline.
+ * (Phase 6 performance pass: drawn beyond about 170 m through shore.js makeLod.)
+ */
+function unchip(g) {
+  const P = g.attributes.position.array, Cc = g.attributes.color.array, n = P.length / 9 / 3;   // groups of 9 vertices = 27 floats
+  const pos = new Float32Array(n * 9), col = new Float32Array(n * 9);
+  for (let f = 0; f < n; f++) {
+    const s = f * 27, o = f * 9;
+    for (const [dst, src] of [[0, 0], [3, 3], [6, 12]]) for (let k = 0; k < 3; k++) pos[o + dst + k] = P[s + src + k];   // a = v0, b = v1, c = v4
+    for (let k = 0; k < 3; k++) { const m = (Cc[s + k] + Cc[s + 9 + k] + Cc[s + 18 + k]) / 3; col[o + k] = col[o + 3 + k] = col[o + 6 + k] = m; }
+  }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(pos, 3)); o.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  o.computeVertexNormals(); return o;
+}
+
+/** { key: make() } for shore.js (it calls libAdd for each). Keys ending in Lo are far versions (shore.js reads them as makeLod). */
 export function rockDefs() {
   const tc = new THREE.Color(), tc2 = new THREE.Color();
   const defs = {};
@@ -140,6 +157,7 @@ export function rockDefs() {
     for (let i = 0; i < 2; i++) b.add(geoOf(rockTris(blobPts(rng, 8, 0.2, 0.14, 0.17, 0.3), rng, 0.1)), mat(-0.7 + i * 1.2, -0.28, 0.5 - i * 0.9, 0, rng() * 6, 0), C('#38383c'), { jitter: 0.2 });
     return b.geometry();
   };
+  defs.limeALo = () => unchip(defs.limeA()); defs.limeBLo = () => unchip(defs.limeB());
   return defs;
 }
 // the kinds are declared by shore.js when it registers the keys
