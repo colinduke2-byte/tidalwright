@@ -200,6 +200,11 @@ function worstAlong(weatherAt, a, b, T0, sec) {
   }
   return { worst, mid, start: weatherAt(a.x, a.z, T0) || 0 };
 }
+/** The skipper's rate as the menu says it (the ketch's big stores cut the fee, ketch.js skipperFee, so her text names her own rate). */
+export function skipperRateText(stores = null) {
+  const k = stores ? stores.skipperFee : 1, usual = TRAVEL.skipper.perKm;
+  return k === 1 ? `${usual} coins a kilometre.` : `${Math.round(usual * k)} coins a kilometre, instead of the usual ${usual}, because your boat carries big stores.`;
+}
 /** A hired skipper on a route you sailed: { ok, reason?, fee, sec, delay, line, km }. */
 export function skipperQuote({ routes, from, to, money = 0, weatherAt = () => 0, now = 0, solo = true, stores = null }) {   // stores: ketch.js storesOf (her fee and weather delay)
   const S = TRAVEL.skipper, A = placeById(from), B = placeById(to);
@@ -664,7 +669,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   }
   function renderSkipper() {
     const from = herePlace(), rs = routes();
-    let h = `<p class="twv-q">A skipper sails your own boat along a route you have sailed yourself, for ${TRAVEL.skipper.perKm} coins a kilometre. The voyage takes a little longer than yours did, and weather on the way can hold you up. The clock moves on, and the fish in the hold age with it.</p>`;
+    let h = `<p class="twv-q">A skipper sails your own boat along a route you have sailed yourself, for ${skipperRateText(myStores())} The voyage takes a little longer than yours did, and weather on the way can hold you up. The clock moves on, and the fish in the hold age with it.</p>`;
     if (!rs.length) return h + '<p>No routes sailed yet. Sail from one island to another yourself, and the route is remembered.</p>';
     if (!from) h += '<p class="twv-why">Bring the boat in to an island first: a skipper starts from a landing.</p>';
     h += '<h3>Your routes</h3>';

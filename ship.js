@@ -3269,7 +3269,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
       if (up) {
         gQ.copy(gP).addScaledVector(gD, 0.06).applyMatrix4(gM); qV.copy(gP).addScaledVector(gD, 1.06).applyMatrix4(gM).sub(gQ); qV.y = 0;
         const hl = Math.hypot(qV.x, qV.z) || 1, ek = clamp((0.2 - (wxl * qV.x + wzl * qV.z) / hl) / 0.7, 0, 1);   // ek: how much the wind streams the flag back at the gaff (a dead run, the sheet hard in)
-        model.ensign.position.set(gQ.x + qV.x / hl * 0.25 * (1 - ek), gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh) * ek, gQ.z + qV.z / hl * 0.25 * (1 - ek));   // then it rides above the peak, over the gaff and the sail
+        model.ensign.position.set(gQ.x + qV.x / hl * 0.25 * (1 - ek), gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh + 0.25 * ek) * ek, gQ.z + qV.z / hl * 0.25 * (1 - ek));   // then it rides above the peak, over the gaff and the sail
         if (m.lug) model.ensign.position.copy(gQ.copy(gP).addScaledVector(gD, 0.14 + eh).applyMatrix4(gM));   // (a lug: on the staff at the yard's peak, above the yard)
       } else model.ensign.position.copy(X.ensignStaff);
       if (up && !far && !m.lug) { const e = model.ensign.position; R.seg(gQ.x, gQ.y - 0.02, gQ.z, e.x, e.y + eh, e.z, 0.006); R.seg(e.x, e.y - eh, e.z, e.x, e.y - eh - 0.35, e.z, 0.006); }   // the halyard: block to the head, on from the foot

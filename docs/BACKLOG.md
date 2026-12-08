@@ -97,17 +97,22 @@ Unfinished work saved on GitHub, to review and merge:
   agent's scenes. The deep-water crest light is now blue-green (the likely cause of the cyan patch), unconfirmed.
 - Sea: at 18–25 kn the thin wind-streak lines read as fine scratches; may need taste tuning. The shader does about six
   more noise lookups per pixel; frame time on a real GPU is unmeasured.
-- Birding: counting birds for a survey does not check line of sight (naming one does). Glass and thick leaves count as
-  cover in the sight check.
+- Birding: counting birds for a survey does not check line of sight (naming one does) (fixed in Phase 7: a count now
+  looks at one bird in the ring every 0.12 s, birding.js countLook; tests/birding/play.mjs "counting"). Glass and thick
+  leaves count as cover in the sight check (a design call: left as it is).
 - Racing yacht: under full sail on a beam reach in 21 kn she broaches in a strong gust (a third reef stops it). No
   spinnaker (ship.js has no pole or sail type); a big jib rather than a genoa (a genoa fouls the shrouds).
-- Expedition ketch: the general skipper text still says 20 coins per km; her 25% discount shows only in the quote. Her
-  tender is looks only.
+- Expedition ketch: the general skipper text still says 20 coins per km; her 25% discount shows only in the quote (fixed in
+  Phase 7: travel.js skipperRateText names her 15 coins a kilometre). Her tender is looks only (a design decision for the
+  player: a rowable tender would be a feature).
 - Co-op: encodeYard wrote the tier as a decimal, so tier 10 and up reached the guest as tier 1. Fixed (one character,
   tests/yard/code-node.mjs). Watch for other one-character tier fields in net code as the fleet grows past 36.
 - Fitting pass still to do: parts2's six parts and the ownership items on the yacht, junk and ketch
   (tests/fleet/ketch.mjs checks only the first parts set until then).
 - Ketch (found by the fit pass, already on main): the ensign touches the boom while sailing (full `clip-node.mjs 9`,
-  2 triangles); the string lights at anchor float free near (0.5, 6.5, 7.5) (`own-clip-node.mjs 9`).
+  2 triangles); the string lights at anchor float free near (0.5, 6.5, 7.5) (`own-clip-node.mjs 9`). (Both fixed in
+  Phase 7. The ensign rides 0.25 m higher over the peak on a dead run, ship.js drawGaffBooms. The lights' forward lines
+  started 0.6 m ahead of her raked main: ownership.js mastAxes had no mast ring within 12 cm of that height on the tall
+  tapered mast, so it fell back to the unraked axis; it now interpolates between the rings above and below.)
 - Yacht: no wall shelf or trophies (only 0.17 m of doghouse wall); confirm with the player.
 - Ketch: the bait tank and casks sit close under the mizzen shrouds (no contact, but crowded).

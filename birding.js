@@ -41,7 +41,7 @@ export const BIRDING = {
     scope: { name: 'Spotting scope', price: 650, zoom: [6, 22], reach: 1100, text: 'A long brass scope on a swivel mount for the rail. Twenty-two times: a bird a kilometre off, from the deck of your boat.' },
   },
   look: { glimpse: 0.7, identify: 1.8, steady: 0.3, aim: 0.16, minSize: 0.012, countRing: 0.75, countSteady: 0.4 },
-  sight: { res: 16, minShare: 0.3, every: 0.35, gap: 0.25, body: 0.25, skip: 0.4 },   // line of sight: a 16 x 16 look at the bird's body (radius body x size); 30 % must be in view; nothing within skip x size of it counts
+  sight: { res: 16, minShare: 0.3, every: 0.35, gap: 0.25, countGap: 0.12, body: 0.25, skip: 0.4 },   // line of sight: a 16 x 16 look at the bird's body (radius body x size); 30 % must be in view; nothing within skip x size of it counts
   hear: { range: 90, perKind: 25, gap: 7, show: 5 },
   dawn: [5.3, 7.8], dusk: [17.0, 19.8], chorusEvery: 2.2,   // game hours; at dawn and dusk the birds near you call more (s between extra calls)
   vagrant: { dayChance: 0.05, stormChance: 0.5, stormDays: 2, stayDays: [1, 2], near: 2400, rumourJitter: 350 },
@@ -290,7 +290,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   // the scan: the bird nearest the middle of the view that is big enough to tell, and the count of a survey colony
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
   const S = { best: null, bestD: 0, bestR: 0, tanH: 1, reach: 450, count: null, counting: false, cx: 0, cz: 0, cr2: 0 };
-  let counted = new Set(), countFor = '';
+  let counted = new Set(), countFor = '', countProbeT = 0; const cands = [];   // cands: [bird, distance, ...] in the count ring this frame, not yet counted
   function scanOne(a, Bc) {
     if (!a.vis || a.B.hidden) return;
     const cp = camera.position, dx = a.x - cp.x, dy = a.y - cp.y, dz = a.z - cp.z;
@@ -300,7 +300,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     const nx = _v.x * camera.aspect, ny = _v.y, r = Math.hypot(nx, ny);   // distance from the middle, in frame heights
     if (r > 1.0) return;
     const size = (0.5 * a.s) / (d * S.tanH);   // the bird's size as a share of the frame height
-    if (S.counting && a.B.id === S.count && (!S.cr2 || countTotal === 0 || (a.x - S.cx) ** 2 + (a.z - S.cz) ** 2 < S.cr2) && r < BIRDING.look.countRing && size > BIRDING.look.minSize * 0.6) counted.add(a);
+    if (S.counting && a.B.id === S.count && (!S.cr2 || countTotal === 0 || (a.x - S.cx) ** 2 + (a.z - S.cz) ** 2 < S.cr2) && r < BIRDING.look.countRing && size > BIRDING.look.minSize * 0.6 && !counted.has(a)) { if (cands.length < 64) cands.push(a, d); }   // (counted once it is in sight: countLook)
     if (r < BIRDING.look.aim && size > BIRDING.look.minSize * 0.5 && (!S.best || r < S.bestR)) { S.best = a; S.bestR = r; S.bestD = d; }
   }
   // Line of sight. Only for the bird held in the middle, at most a few times a second: render a tiny view (16 x 16) from the eye
@@ -338,6 +338,15 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     SI.a = a; SI.t = SI.last = T; SI.share = SI.lastShare = sightShare(a, d);
     return SI.share >= C.minShare;
   }
+  // Counting needs line of sight too (a bird behind a hut or a hill is not counted): one look at one candidate every countGap
+  // seconds, the one in the ring that has waited longest (rotating), counted when enough of it is in view.
+  let countPick = 0;
+  function countLook(dt) {
+    if ((countProbeT -= dt) > 0 || !cands.length) return;
+    countProbeT = BIRDING.sight.countGap;
+    const n = cands.length >> 1, i = countPick++ % n, a = cands[2 * i], d = cands[2 * i + 1];
+    if (sightShare(a, d) >= BIRDING.sight.minShare) counted.add(a);
+  }
   function countSurvey() {
     const d = D();
     for (const id of d.sv.open) { const Q = SURVEYS.find((s) => s.id === id); if (Q && Q.kind === 'count') return Q; }
@@ -363,7 +372,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     S.best = null; S.bestR = 1e9; S.tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2); S.reach = BIRDING.optics[G.kind].reach;
     const Q = countSurvey(); S.counting = !!Q && G.still > BIRDING.look.countSteady; S.count = Q ? Q.bird : null; if (Q) countArea(Q);
     if (Q && countFor !== Q.id) { countFor = Q.id; counted = new Set(); countTotal = 0; }
-    birds.each(scanOne);
+    cands.length = 0; birds.each(scanOne); if (S.counting) countLook(dt);
     // the target (if it is not hidden behind something): hold it steady to know the kind of bird, longer to identify it
     const a = S.best && inSight(S.best, S.bestD) ? S.best : null;
     if (a && a === G.target && steady) G.hold += dt; else { G.target = a; G.hold = 0; }
