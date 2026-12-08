@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
 import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
-import { shadowNear } from './lod.js';
+import { shadowNear, lodSplit } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
@@ -234,8 +234,12 @@ export function mats() {
 // ───────────────────────── prop library (shared geometries, built on first use) ─────────────────────────
 const gray = (v) => new THREE.Color().setRGB(v, v, v);
 const LIB = {}, LIBMAT = {};
-function libAdd(key, makeGeo, matKey, cast = true) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast }; }
+// Phase 6 performance pass: sets of at least LOD_MIN_N instances draw their far look-alike (makeLod) beyond LOD_NEAR_D m of the focus
+const LOD_NEAR_D = 170, LOD_MIN_N = 24;
+// makeLod (optional): a cheaper look-alike drawn for the instances far from the focus (lod.js lodSplit; Scatter.finishG)
+function libAdd(key, makeGeo, matKey, cast = true, makeLod = null) { LIB[key] = { make: makeGeo, geo: null, mat: matKey, cast, makeLod, lodGeo: null }; }
 export function libGeo(key) { const e = LIB[key]; if (!e.geo) { e.geo = e.make(); e.tris = (e.geo.index ? e.geo.index.count : e.geo.attributes.position.count) / 3; } return e; }
+function libLod(key) { const e = libGeo(key); if (e.makeLod && !e.lodGeo) e.lodGeo = e.makeLod(); return e.lodGeo; }
 
 function rockGeo(seed, rough, flat, squash = 1) {
   const g = blobGeo(1, rough, seed, flat), tc = new THREE.Color();
@@ -309,33 +313,44 @@ libAdd('palm1', () => palmGeo(12, 11.0, 0.7, 12, 0.14), 'leaf');       // tall, 
 libAdd('palm2', () => palmGeo(13, 6.0, 0.25, 10, 0.08), 'leaf');       // young, nearly upright
 libAdd('palm3', () => palmGeo(14, 13.0, 0.95, 12, 0.18), 'leaf');      // old and tall, bent out over the water
 
-function shrubGeo(seed, gs, hi, big = 1, flowers) {
-  const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0);
+// lod: the far look-alike (Phase 6 performance pass): the same masses in the same places, each a fuller, lighter core under 10 larger
+// cards instead of 24, and no flowers (a 9 cm flower is far under a pixel from 170 m); about a third of the triangles.
+function shrubGeo(seed, gs, hi, big = 1, flowers, lod = false) {
+  const b = new Builder(seed), rng = b.rng, n = 4 + ((rng() * 2) | 0), lb = lod ? new Builder(seed + 500) : null;
   for (let i = 0; i < n; i++) {
     const r = (0.6 + rng() * 0.5) * big, g = gs[(rng() * gs.length) | 0];
-    leafBlob(b, new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big), r * 1.25, r * 0.85, r * 1.25, 24, g, hi, { size: [r * 0.85, r * 1.4], sway: (v) => Math.max(0, v.y) * 0.02 });
+    const c = new V3((rng() - 0.5) * 1.1 * big, r * 0.45 + r * 0.85 * 0.75, (rng() - 0.5) * 1.1 * big);
+    leafBlob(b, c, r * 1.25, r * 0.85, r * 1.25, 24, g, hi, { size: [r * 0.85, r * 1.4], sway: (v) => Math.max(0, v.y) * 0.02 });
+    if (lb) leafBlob(lb, c.clone(), r * 1.25, r * 0.85, r * 1.25, 10, g.clone().lerp(hi, 0.2), hi, { size: [r * 1.35, r * 1.95], sway: (v) => Math.max(0, v.y) * 0.02, coreK: 0.6 });
   }
+  if (lb) return lb.geometry(true);
   if (flowers) for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6 * big; b.add(unitIco, mat(Math.sin(a) * d, 0.55 * big + rng() * 0.45 * big, Math.cos(a) * d, 0, 0, 0, 0.09), flowers, { sway: () => 0.02 }); }
   return b.geometry(true);
 }
-libAdd('shrubA', () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a')), 'leaf');
-libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'leaf');
-libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d')), 'leaf');
-libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'leaf');
-libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'leaf');
+libAdd('shrubA', () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a')), 'leaf', true, () => shrubGeo(21, [C('#4f9e55'), C('#68b562'), C('#3f8a4a')], C('#b4e68a'), 1, null, true));
+libAdd('shrubB', () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3')), 'leaf', true, () => shrubGeo(22, [C('#5a9a48'), C('#7cb85a')], C('#c8e88c'), 0.8, C('#ff8fa3'), true));
+libAdd('gorse', () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d')), 'leaf', true, () => shrubGeo(23, [C('#4f6e3a'), C('#5e7d40')], C('#9fb466'), 0.85, C('#ffd23d'), true));
+libAdd('heath', () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0')), 'leaf', true, () => shrubGeo(24, [C('#6d6a44'), C('#7f7a4c'), C('#5c5e3c')], C('#a8a070'), 0.7, C('#b58ad0'), true));
+libAdd('saltbush', () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7), 'leaf', true, () => shrubGeo(25, [C('#7f9a86'), C('#94ad98')], C('#c9dccb'), 0.7, null, true));
 
-function tuftGeo(seed, n, h, w, c0, c1, spread = 0.25) {
-  const b = new Builder(seed), rng = b.rng, tc = new THREE.Color();
+// lod: the far look-alike (Phase 6 performance pass): every other blade of the same tuft, 1.8 times as wide, in two segments
+function tuftGeo(seed, n, h, w, c0, c1, spread = 0.25, lod = false) {
+  const b = new Builder(seed), rng = b.rng, tc = new THREE.Color(), lb = lod ? new Builder(seed + 500) : null;
   for (let i = 0; i < n; i++) {
     const a = rng() * TAU, lean = 0.25 + rng() * 0.45, H = h * (0.6 + rng() * 0.6), ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread, c = [], sd = [], hw = [];
     for (let j = 0; j <= 3; j++) { const s = j / 3; c.push(new V3(ox + Math.sin(a) * lean * H * s * s, H * s, oz + Math.cos(a) * lean * H * s * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(w * (1 - s * 0.9)); }
     b.add(bladeGeo(c, sd, hw), null, (v) => lerpC(c0, c1, v.y / h, tc), { jitter: 0.15, sway: (v) => Math.max(0, v.y) * 0.12 });
+    if (lb && i % 2 === 0) {
+      const c2 = [], sd2 = [], hw2 = [];
+      for (let j = 0; j <= 2; j++) { const s = j / 2; c2.push(new V3(ox + Math.sin(a) * lean * H * s * s, H * s, oz + Math.cos(a) * lean * H * s * s)); sd2.push(sd[0]); hw2.push(w * 1.8 * (1 - s * 0.9)); }
+      lb.add(bladeGeo(c2, sd2, hw2), null, (v) => lerpC(c0, c1, v.y / h, tc), { sway: (v) => Math.max(0, v.y) * 0.12 });
+    }
   }
-  return b.geometry(true);
+  return (lb || b).geometry(true);
 }
-libAdd('grass', () => tuftGeo(31, 8, 0.55, 0.05, C('#3f8a4a'), C('#a8da7c')), 'sway', false);
-libAdd('dunegrass', () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a'), 0.4), 'sway', false);
-libAdd('tussock', () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3), 'sway', false);
+libAdd('grass', () => tuftGeo(31, 8, 0.55, 0.05, C('#3f8a4a'), C('#a8da7c')), 'sway', false, () => tuftGeo(31, 8, 0.55, 0.05, C('#3f8a4a'), C('#a8da7c'), 0.25, true));
+libAdd('dunegrass', () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a'), 0.4), 'sway', false, () => tuftGeo(32, 10, 0.95, 0.04, C('#7f8a4a'), C('#d8d49a'), 0.4, true));
+libAdd('tussock', () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3), 'sway', false, () => tuftGeo(33, 11, 0.7, 0.045, C('#6e7442'), C('#c6b978'), 0.3, true));
 libAdd('reeds', () => tuftGeo(34, 10, 1.6, 0.035, C('#4e7a3a'), C('#b8c46a'), 0.5), 'sway', false);
 libAdd('fern', () => {
   const b = new Builder(35), rng = b.rng, tc = new THREE.Color(), c0 = C('#3f8a48'), c1 = C('#8ed078');
@@ -452,7 +467,7 @@ const ground = (H, x, z, fb) => { const h = H(x, z); return h == null || !isFini
  * InstancedMesh per prop kind. Returns triangle counts in s.tris.
  */
 export class Scatter {
-  constructor() { this.items = new Map(); this.tris = 0; this.meshes = []; this.shadowSets = []; this.cover = []; }
+  constructor() { this.items = new Map(); this.tris = 0; this.meshes = []; this.shadowSets = []; this.cover = []; this.lodSets = []; }
   add(key, x, y, z, o = {}) {
     let l = this.items.get(key); if (!l) { l = []; this.items.set(key, l); }
     l.push(x, y, z, o.ry || 0, o.s || 1, o.sx || 1, o.sy || 1, o.sz || o.sx || 1, o.tilt || 0, o.tz || 0, o.c ? o.c.r : 1, o.c ? o.c.g : 1, o.c ? o.c.b : 1);
@@ -524,6 +539,8 @@ export class Scatter {
       if (minY > 0.3 && e.geo.boundingBox.max.y * maxS < 1.8) this.cover.push(im);
       // performance: a big casting set casts only from the instances inside the sun's shadow box (lod.js shadowNear)
       if (e.cast && n >= 12) { const sn = shadowNear(im); group.add(sn.mesh); this.shadowSets.push(sn); }
+      // performance (Phase 6): far from the focus a cheaper look-alike is drawn (lod.js lodSplit; finishIsland re-packs it)
+      if (e.makeLod && n >= LOD_MIN_N && !matOverride?.[key]) { const sp = lodSplit(im, libLod(key), { nearD: LOD_NEAR_D }); group.add(sp.mesh); this.lodSets.push(sp); im.userData.lodSplit = sp; }
     }
     this.items.clear();
   }
@@ -1167,7 +1184,9 @@ export function* finishIsland(K, far) {
   const group = K.group, ups = K.updaters, shs = K.sc.shadowSets;
   if (shs.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < shs.length; i++) shs[i].update(focus, SHARED.sunDir.value); });
   const cover = K.sc.cover; let coverOff = false;
-  if (cover.length) ups.push(() => { const uw = SHARED.uw.value.x > 0.5; if (uw !== coverOff) { coverOff = uw; for (let i = 0; i < cover.length; i++) cover[i].visible = !uw; } });
+  if (cover.length) ups.push(() => { const uw = SHARED.uw.value.x > 0.5; if (uw !== coverOff) { coverOff = uw; for (let i = 0; i < cover.length; i++) { const sp = cover[i].userData.lodSplit; if (sp) sp.hide(uw); else cover[i].visible = !uw; } } });
+  const lods = K.sc.lodSets;
+  if (lods.length) ups.push((dt, t, focus) => { if (focus) for (let i = 0; i < lods.length; i++) lods[i].update(focus); });
   const res = {
     group, far, obstacles: K.obstacles, boxes: K.boxes, walk: K.walk, landmarks: K.landmarks, docks: K.docks, anchors: K.anchors,
     stats: { near: stats(group), far: far ? stats(far) : null, buildMs: Math.round(performance.now() - K.t0) },
