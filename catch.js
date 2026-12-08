@@ -144,12 +144,15 @@ export const ZONE_PRICES = {
   moonfish:   { base: 400, perKg: 3 },
   oldthunder: { base: 300, perKg: 1.0 },
   kelpking:   { base: 250, perKg: 4 },
-  // the Emberpeak crater lake (islands-extra/crater-species.js; agent T), caught on the lake's hand line
-  sulphurmolly:  { base: 6,  perKg: 0 },
+  // the Emberpeak crater lake (islands-extra/crater-species.js; agent T), caught on the lake's hand line (the
+  // sulphur molly and the arrow cichlid are released: see below)
   cratercichlid: { base: 10, perKg: 22 },
-  arrowcichlid:  { base: 12, perKg: 30 },
   embereel:      { base: 30, perKg: 40 },
 };
+// The sulphur molly and the arrow cichlid are endangered in the wild (docs/drafts/crater-species.md): the market does not buy
+// them. They are measured and let go, and the scientist's catch register pays instead (cooking.js). Their species data keeps
+// a price only because species/validate.mjs asks every catchable species for one.
+for (const id of ['sulphurmolly', 'arrowcichlid']) delete ZONE_PRICES[id];
 
 // Treasure found while diving (discoveries.js; bag items with speciesId 'loot-<kind>'). Sold on the market's Sell tab like
 // fish, but it never spoils (state.freshness is 1 for loot) and has no weight price. Rough guide: a pearl is worth a good

@@ -55,7 +55,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     const p = PRICES[item.speciesId] ?? FALLBACK_PRICE;
     // an undersize fish (catch.js: under the fair minimum for its species) sells for less
     // a fish alive in the boat's livewell sells for a fifth more (galley.js LIVE_BONUS)
-    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (isUndersize(item) ? UNDERSIZE_PRICE : 1) * (state.isLive && state.isLive(item) ? LIVE_BONUS : 1)));
+    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (isUndersize(item) ? UNDERSIZE_PRICE : 1) * (state.isLive && state.isLive(item) ? LIVE_BONUS : 1) * (state.valueMult ? state.valueMult(item, 'home') : 1)));   // cooking.js: supply, reputation, preserving
   };
 
   // ---- the stall ----------------------------------------------------------------------------
@@ -192,6 +192,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     for (const where of fromHold ? ['bag', 'hold'] : ['bag']) {
       const m = new Map();
       for (const f of state.g[where]) {
+        if (state.unsellable && state.unsellable(f)) continue;   // cooking.js: release-only fish (the catch register pays for them)
         let g = m.get(f.speciesId); if (!g) { g = { where, id: f.speciesId, name: f.name, items: [], kg: 0, value: 0, fresh: 0, live: 0 }; m.set(f.speciesId, g); out.push(g); }
         if (state.isLive && state.isLive(f)) g.live++;
         g.items.push(f); g.kg += f.weight; g.value += priceOf(f); g.fresh += state.freshness(f);
@@ -203,6 +204,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function sell(items) {
     if (!items.length) return;
     let total = 0; for (const f of items) total += priceOf(f);
+    state.emit('sold', items, 'home', total);   // cooking.js: moving prices and reputation
     const ids = items.map((f) => f.id), n = state.removeFish(ids);
     state.addMoney(total);
     const st = state.g.stats; st.sold = (st.sold ?? 0) + n; st.earned = (st.earned ?? 0) + total;

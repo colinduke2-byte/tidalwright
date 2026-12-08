@@ -161,6 +161,7 @@ import { createPet } from './pet.js';                                 // the shi
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
+import { installFreshness, createCooking } from './cooking.js';         // cook: recipes and buffs, freshness, markets, orders, the catch register
 const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
@@ -223,6 +224,7 @@ const reefSites = createReefSites({ scene, world, ocean, camera, corals });   //
 const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
 { const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
 const state = createGameState();
+installFreshness(state);   // cooking.js: the freshness curve, before shipyard.js wraps it (ice chest, livewell)
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 // any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
@@ -337,6 +339,7 @@ const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
+const cooking = createCooking({ state, player, world, market, town, danger, yard, camera });   // cook: the cook panel, the quay market
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
@@ -606,6 +609,7 @@ function step(dt) {
   outposts.update(dt, t, focus); travel.update(dt, t);   // Phase 6 travel
   home.update(dt, t, focus);
   missions.update(dt);
+  cooking.update(dt);
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
   zones.update(dt, t, focus, player.mode);
@@ -715,7 +719,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster, docking,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster, docking,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
