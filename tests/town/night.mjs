@@ -40,7 +40,7 @@ const run = (secs) => h.ev((secs) => {
 await setHour(11); await h.ev(() => window.__tw.advance(2));
 const day = await run(10);
 const dayOut = Object.values(day[day.length - 1].folk).filter((f) => f.vis && !f.inside).length;
-ok(dayOut === 7, 'by day all seven townsfolk are out', dayOut);
+ok(dayOut === 14, 'by day all fourteen townsfolk are out', dayOut);
 
 // ---- the evening: 18.0 to 24.5 (about 5.5 minutes of game time at 20 min a day)
 await setHour(18.0);
@@ -51,7 +51,7 @@ const names = Object.keys(eve[0].folk);
 const when = {};   // first second each person was indoors
 for (const n of names) { const r = eve.find((r) => r.folk[n].inside); when[n] = r ? r.hour : null; }
 console.log('  went indoors at (game hour):', JSON.stringify(when));
-const BED = { morwenna: 19.4, tam: 23.3, jory: 20.2, elowen: 19.7, piran: 20.5, demelza: 23.8, lamp: 22.5 };
+const BED = { morwenna: 19.4, tam: 23.3, jory: 20.2, elowen: 19.7, piran: 20.5, demelza: 23.8, lamp: 22.5, tegan: 20.0, loveday: 19.8, pasco: 20.4, cador: 20.8, treve: 21.5, nance: 19.6, quayle: 21.8 };
 ok(names.every((n) => when[n] != null), 'everybody is indoors by the end of the evening');
 ok(names.every((n) => Math.abs(when[n] - BED[n]) < 0.5), 'each goes in about their own bedtime', Object.fromEntries(names.map((n) => [n, +(when[n] - BED[n]).toFixed(2)])));
 ok(['morwenna', 'elowen', 'jory', 'piran'].every((n) => when[n] < 21.5), 'most are home by the end of dusk (21:00)', when);
@@ -78,7 +78,7 @@ await setHour(4.8);
 const morn = await run(180);
 const out = {}; for (const n of names) { const r = morn.find((r) => !r.folk[n].inside && r.folk[n].vis); out[n] = r ? r.hour : null; }
 console.log('  came out at (game hour):', JSON.stringify(out));
-const RISE = { morwenna: 6.3, tam: 7.4, jory: 6.8, elowen: 6.0, piran: 6.5, demelza: 7.8, lamp: 5.3 };
+const RISE = { morwenna: 6.3, tam: 7.4, jory: 6.8, elowen: 6.0, piran: 6.5, demelza: 7.8, lamp: 5.3, tegan: 5.8, loveday: 6.2, pasco: 5.9, cador: 6.4, treve: 7.2, nance: 7.0, quayle: 6.6 };
 ok(names.every((n) => out[n] != null && Math.abs(out[n] - RISE[n]) < 0.5), 'each comes out at their own hour', out);
 let openAtExit = 1;
 for (const n of names) { const i = morn.findIndex((r) => !r.folk[n].inside && r.folk[n].vis); if (i >= 0) openAtExit = Math.min(openAtExit, morn[i].folk[n].open); }
@@ -86,7 +86,7 @@ ok(openAtExit > 0.8, 'the door is open when they come out', openAtExit);
 ok(Math.max(...morn.map((r) => r.jump)) < 1.6, 'nobody moves faster than a walk in the morning either', Math.max(...morn.map((r) => r.jump)).toFixed(2));
 ok(morn[morn.length - 1].lit < eve.find((r) => r.hour >= 21.5).lit, 'the windows are dark again by day', [morn[morn.length - 1].lit]);
 const day2 = await run(5);
-ok(Object.values(day2[day2.length - 1].folk).filter((f) => f.vis && !f.inside).length === 7, 'everyone is out again by 8:30');
+ok(Object.values(day2[day2.length - 1].folk).filter((f) => f.vis && !f.inside).length === 14, 'everyone is out again by 8:30');
 ok(h.errors.length === 0, 'no console errors', h.errors);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 await h.close(); process.exit(fails ? 1 : 0);

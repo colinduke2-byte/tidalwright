@@ -148,6 +148,7 @@ import { createDocking } from './docking.js';                           // dock:
 import { createMangroves } from './mangroves.js';                       // U
 import { createDamage } from './damage.js';                            // light damage and repair kits (damage-rules.js has the rules)
 import { createTown } from './town.js';
+import { createBarks } from './barks.js';                               // Phase 7: townsfolk barks (a short line as you walk past)
 import { createCoopHome } from './coophome.js';                          // coophome: co-op home life (Phase 6 later wave)
 import { createHome } from './home.js';                                 // home: Driftwood Key buildings                                 // V: Gullhaven town
 import { createMissions } from './missions.js';                         // V: job boards
@@ -346,6 +347,7 @@ town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW
 const damage = createDamage({ world, state, boat, yard, player, net, market, town, sharedW, camera, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) });
 damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
 town.install();
+const barks = createBarks({ state, weather, town, player, camera, uiOpen: () => panelOpen() });   // Phase 7 town: speech lines over the townsfolk
 home = createHome({ scene, world, state, player, camera, net, sharedW, market, clock: { get t() { return clock.t; } } });   // home: claim Driftwood Key and build on it
 const docking = createDocking({ scene, world, boat, player, ocean, state, net, sharedW, town: () => town, yard, crew, camera });   // after crew.js (it wraps its E): E at the helm throws the lines or casts off
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
@@ -645,7 +647,7 @@ function step(dt) {
   life.setBow(boat.hullBow ?? 3.5); life.setHull(boat, (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught); life.update(dt, t, player.position);
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
-  town.update(dt, t);
+  town.update(dt, t); barks.update(dt);
   outposts.update(dt, t, focus); travel.update(dt, t); integ.update(dt); tips.update(dt);   // Phase 6 travel; integrate.js; discover
   home.update(dt, t, focus);
   missions.update(dt);
@@ -764,7 +766,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
