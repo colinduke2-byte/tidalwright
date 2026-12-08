@@ -34,6 +34,24 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const wrapA = (a) => a - TAU * Math.round(a / TAU);
 const lerpK = (rate, dt) => 1 - Math.exp(-rate * dt);
 const turnTo = (a, target, maxStep) => { const d = wrapA(target - a); return a + clamp(d, -maxStep, maxStep); };
+/** Small reef fish moving to a target (T) the way fish do: the velocity eases (no step in speed at a new target), the
+ *  fish turns toward where it is going with an eased turn rate (W, at most wmax rad/s), and it swims where it faces: the
+ *  forward part of its velocity is used in full, the sideways part only as fin sculling (a third), so it never slides
+ *  sideways or backwards at speed. k = i * 3; kv: how fast it closes the gap (1/s); vm: top speed (m/s); ka: velocity
+ *  ease (1/s). Moves P, returns the speed it moved at. */
+function finSteer(P, V, Y, W, i, T, kv, vm, ka, wmax, dt) {
+  const k = i * 3;
+  let vx = (T[k] - P[k]) * kv, vy = (T[k + 1] - P[k + 1]) * kv, vz = (T[k + 2] - P[k + 2]) * kv;
+  const l = Math.hypot(vx, vy, vz); if (l > vm) { vx *= vm / l; vy *= vm / l; vz *= vm / l; }
+  const e = lerpK(ka, dt); V[k] += (vx - V[k]) * e; V[k + 1] += (vy - V[k + 1]) * e; V[k + 2] += (vz - V[k + 2]) * e;
+  const hs = Math.hypot(V[k], V[k + 2]);
+  const want = hs > 0.04 ? clamp(wrapA(Math.atan2(V[k], V[k + 2]) - Y[i]) * 8, -wmax, wmax) : 0;
+  W[i] += clamp(want - W[i], -wmax * 12 * dt, wmax * 12 * dt); Y[i] += W[i] * dt;
+  const fx = Math.sin(Y[i]), fz = Math.cos(Y[i]), fw = V[k] * fx + V[k + 2] * fz, sd = V[k] * fz - V[k + 2] * fx;
+  const f = Math.max(fw, 0), sc = sd * 0.33, mx = fx * f + fz * sc, mz = fz * f - fx * sc;
+  P[k] += mx * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += mz * dt;
+  return Math.hypot(mx, mz);
+}
 
 /** Writes a TRS matrix straight into an instance matrix array. Euler order YXZ: rx tilts the nose (negative = nose up). */
 function writeTRS(a, o, x, y, z, yaw, rx, roll, sx, sy = sx, sz = sx) {
@@ -517,6 +535,7 @@ function createClownfish(scene, A, rng) {
   scene.add(mesh);
   const swim = mesh.geometry.getAttribute('aSwim'), sw = swim.array, arr = mesh.instanceMatrix.array;
   const P = new Float32Array(n * 3), T = new Float32Array(n * 3), Y = new Float32Array(n), timer = new Float32Array(n), dart = new Uint8Array(n), shown = new Uint8Array(n), S = new Float32Array(n);
+  const V = new Float32Array(n * 3), W = new Float32Array(n);   // velocity and turn rate (finSteer)
   for (let i = 0; i < n; i++) {
     const a = an[list[i]];
     P[i * 3] = a.x; P[i * 3 + 1] = a.y + a.r; P[i * 3 + 2] = a.z; T.set([a.x, a.y + a.r, a.z], i * 3);
@@ -545,16 +564,13 @@ function createClownfish(scene, A, rng) {
           } else { const rr = a.r * (0.2 + rnd() * 0.7); T[k] = a.x + Math.sin(th) * rr; T[k + 1] = a.y + a.r * (0.7 + rnd() * 0.6); T[k + 2] = a.z + Math.cos(th) * rr; timer[i] = 0.8 + rnd() * 2; dart[i] = 0; }
         }
         if (hide > 0.6 && dart[i]) timer[i] = 0;   // abort a dart when someone comes close
-        const kk = lerpK(dart[i] ? 4.5 : hide > 0.35 ? 5 : 1.8, dt);
-        const mx = (T[k] - P[k]) * kk, my = (T[k + 1] - P[k + 1]) * kk, mz = (T[k + 2] - P[k + 2]) * kk;
-        P[k] += mx; P[k + 1] += my; P[k + 2] += mz;
-        const spd = Math.hypot(mx, mz) / Math.max(dt, 1e-4);
-        let yawT = Y[i];
-        if (spd > 0.12) yawT = Math.atan2(mx, mz);
-        else if (F.din && dd < 7) yawT = Math.atan2(F.dx - P[k], F.dz - P[k + 2]);
-        Y[i] = turnTo(Y[i], yawT, dt * 7);
+        const spd = finSteer(P, V, Y, W, i, T, dart[i] ? 4.5 : hide > 0.35 ? 5 : 1.8, dart[i] ? 1.4 : 0.6, dart[i] ? 10 : 6, 7, dt);
+        if (spd < 0.12 && F.din && dd < 7) {   // hovering: face the diver (eased, as finSteer turns)
+          const want = clamp(wrapA(Math.atan2(F.dx - P[k], F.dz - P[k + 2]) - Y[i]) * 8, -3, 3);
+          W[i] += clamp(want - W[i], -36 * dt, 36 * dt); Y[i] += W[i] * dt;
+        }
         sw[i * 2] += dt * TAU * (1.3 + spd * 2.5); sw[i * 2 + 1] = 0.7 + Math.min(1.2, spd * 1.5);
-        writeTRS(arr, i * 16, P[k], P[k + 1], P[k + 2], Y[i], clamp(-my / Math.max(dt, 1e-4) * 0.4, -0.5, 0.5), 0, S[i]);
+        writeTRS(arr, i * 16, P[k], P[k + 1], P[k + 2], Y[i], clamp(-V[k + 1] * 0.4, -0.5, 0.5), 0, S[i]);
       }
       mesh.visible = any;
       if (dirty) { mesh.instanceMatrix.needsUpdate = true; swim.needsUpdate = true; }
@@ -1407,6 +1423,7 @@ function createCleaners(scene, S, rng, n = 14) {
   const mesh = makeInstanced(tinyFishGeo(), mat, n, 'cleaner', { colors: true });
   scene.add(mesh);
   const arr = mesh.instanceMatrix.array, P = new Float32Array(n * 3), T = new Float32Array(n * 3), Y = new Float32Array(n), tm = new Float32Array(n);
+  const V = new Float32Array(n * 3), W = new Float32Array(n);   // velocity and turn rate (finSteer)
   for (let i = 0; i < n; i++) { P[i * 3] = S.x; P[i * 3 + 1] = S.y + 0.3; P[i * 3 + 2] = S.z; tm[i] = rng(); Y[i] = rng() * TAU; mesh.setColorAt(i, SP_CLEANER_COLS[i % 3]); }
   mesh.instanceColor.needsUpdate = true;
   return {
@@ -1422,9 +1439,7 @@ function createCleaners(scene, S, rng, n = 14) {
           if (busy && i < n - 3) { const a = rnd() * TAU, r = rnd() * 1.1; T[k] = S.cx + Math.sin(a) * r; T[k + 1] = S.cy - 0.22; T[k + 2] = S.cz + Math.cos(a) * r * 0.8; }
           else { const a = rnd() * TAU, r = rnd() * S.r * 0.6; T[k] = S.x + Math.sin(a) * r; T[k + 1] = S.y + 0.25 + rnd() * 0.5; T[k + 2] = S.z + Math.cos(a) * r; }
         }
-        const kk = lerpK(6, dt), mx = (T[k] - P[k]) * kk, my = (T[k + 1] - P[k + 1]) * kk, mz = (T[k + 2] - P[k + 2]) * kk;
-        P[k] += mx; P[k + 1] += my; P[k + 2] += mz;
-        if (Math.hypot(mx, mz) > dt * 0.1) Y[i] = turnTo(Y[i], Math.atan2(mx, mz), dt * 10);
+        finSteer(P, V, Y, W, i, T, 6, 1.0, 10, 10, dt);
         writeTRS(arr, i * 16, P[k], P[k + 1], P[k + 2], Y[i], 0, 0, 0.09);
       }
       mesh.instanceMatrix.needsUpdate = true;
