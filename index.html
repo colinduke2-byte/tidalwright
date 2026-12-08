@@ -161,6 +161,7 @@ import { createPet } from './pet.js';                                 // the shi
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
+import { createIntegration } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
 import { installFreshness, createCooking } from './cooking.js';         // cook: recipes and buffs, freshness, markets, orders, the catch register
 const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
@@ -198,7 +199,7 @@ installRuinsGround(terrainNS);   // M: the Star Ring's drowned hill
 withLandmarks();                 // J: the banks under the sea landmarks
 withSeafloor();                  // L: walls, the canyon, the dune field, the lava bench
 const world = createWorld(scene, { kinds: withDiscoveries(isleKinds), shore: shoreKit });
-let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null;
+let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null, integ = null;
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
@@ -212,6 +213,7 @@ const boatWorld = Object.assign(Object.create(world), {
     const mg = mangroves && mangroves.boatGround(x, z); if (mg != null) return mg;
     const tg = town && town.boatGround(x, z); if (tg != null) return tg;
     const hb = home && home.boatGround(x, z); if (hb != null) return hb;   // home: the Key's jetty and boat shed
+    const jg = integ && integ.boatGround(x, z); if (jg != null) return jg;   // integrate.js: island and outpost jetties
     return world.groundAt(x, z);
   },
 });
@@ -345,6 +347,7 @@ const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, 
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
 const outposts = createOutposts({ scene, world, state, player, boat, market, camera, home });   // one material store: home.js
 const travel = createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers: BOAT_TIERS, schools });
+integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
@@ -610,7 +613,7 @@ function step(dt) {
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   town.update(dt, t);
-  outposts.update(dt, t, focus); travel.update(dt, t);   // Phase 6 travel
+  outposts.update(dt, t, focus); travel.update(dt, t); integ.update(dt);   // Phase 6 travel; integrate.js
   home.update(dt, t, focus);
   missions.update(dt);
   cooking.update(dt);
@@ -724,7 +727,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster.roster, docking,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster.roster, docking, integ,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

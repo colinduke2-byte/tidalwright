@@ -5,6 +5,7 @@
 // `entries` keeps every catch landed this session (including ones later released or sold).
 // The inventory panel lives in inventory-ui.js.
 import SPECIES_DATA from './species/index.js';
+import { ruleOf } from './fight.js';
 
 const CSS = `
 .tw-toast { position: fixed; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -12px);
@@ -103,6 +104,13 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
       return where;
     },
     add(entry) {
+      // Release-only and aquarium species never go into the bag, however they were caught (the spear too): measured,
+      // photographed and let go, as the rod does it (fishing.js handRelease). A tank may still take one alive.
+      if (entry && !entry.loot && entry.method !== 'found' && ruleOf(entry.speciesId) !== 'keep') {
+        const rule = ruleOf(entry.speciesId), r = log.addReleased({ speciesId: entry.speciesId, name: entry.name, length: entry.length, weight: entry.weight, method: entry.method || 'rod', rule, how: entry.method === 'spear' ? 'spear' : 'hand', photo: true });
+        show(`${entry.method === 'spear' ? 'Speared' : 'Caught'} a <b>${entry.name}</b><span>${(entry.length * 100).toFixed(0)} cm · ${fmtKg(entry.weight)}</span><span>${r === 'aquarium' ? 'Kept alive for the aquarium.' : 'Not one to keep. Measured, photographed and let go.'}</span>`);
+        return null;
+      }
       log.busy = true;
       let where;
       try { where = state.addCatch(entry, { nearBoat: !!nearBoat() }); } finally { log.busy = false; }

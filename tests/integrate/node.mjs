@@ -50,5 +50,60 @@ const scene = { add() {}, remove() {} };
   ok('no stub kinds left (cottage, count)', !/H\.count|'cottage'/.test((await import('node:fs')).readFileSync(new URL('../../villagers.js', import.meta.url), 'utf8')));
 }
 
+// ── 4. research pay through the register; released fish make their record ──
+{
+  const C = await import('../../cooking.js');
+  const c = C.cleanCook(null);
+  ok('payResearch records research pay in the register', C.researchRecord(c, { coins: 60.4 }) === 60 && c.reg.res === 60 && c.reg.rn === 1 && c.reg.paid === 60);
+  ok('nothing for nothing', C.researchRecord(c, { coins: -5 }) === 0 && c.reg.rn === 1);
+  const old = C.cleanCook({ ...C.emptyCook(), reg: { n: {}, best: {}, day: {}, pend: [], paid: 5 } });
+  ok('an older register gets the research fields', old.reg.res === 0 && old.reg.rn === 0 && old.reg.paid === 5);
+}
+
+// ── 5. docking berths for the Key's jetty and the outposts' jetties ──
+{
+  const I = await import('../../integrate.js'), D = await import('../../docking.js');
+  const sea = () => -4, J = { root: { x: 39, z: 28 }, heading: 0.57, len: 12, hw: 1.1, y: 1.21 };
+  const b1 = I.homeJettySpecs(J, 1).flatMap((s) => D.dockBerths(s, sea));
+  ok('shore jetty: a berth each side', b1.length === 2 && b1.every((b) => b.cleats.length >= 3 && b.a1 === 12), b1.map((b) => b.id + ' ' + b.cleats.length).join());
+  const along = Math.hypot(b1[0].ax - Math.sin(0.57), b1[0].az - Math.cos(0.57));
+  ok('the berth runs along the jetty, its face 1.15 m off the centre line', along < 1e-9 && b1.every((b) => Math.abs(((b.ox - 39) * b.nx + (b.oz - 28) * b.nz) - 1.15) < 1e-9));
+  const J2 = { ...J, len: 26 }, b2 = I.homeJettySpecs(J2, 2).flatMap((s) => D.dockBerths(s, sea));
+  ok('tide pier: longer berths with its bollards', b2.length === 2 && b2[0].a1 === 26 && b2[0].cleats.some((c) => c.inb > 0.2));
+  const J3 = { ...J, len: 34 }, s3 = I.homeJettySpecs(J3, 3), b3 = s3.flatMap((s) => D.dockBerths(s, sea));
+  const end = b3.find((b) => b.id.startsWith('keylanding'));
+  const ex = 39 + Math.sin(0.57) * 38.55, ez = 28 + Math.cos(0.57) * 38.55;   // the landing's outer face, 0.05 m proud of its edge
+  ok('outer landing: an end berth facing out to sea', b3.length === 3 && !!end && Math.abs((ex - end.ox) * end.nx + (ez - end.oz) * end.nz) < 1e-6 && end.nx * Math.sin(0.57) + end.nz * Math.cos(0.57) > 0.999, end && JSON.stringify({ ox: end.ox, oz: end.oz, nx: end.nx, nz: end.nz }));
+  ok('a jetty on dry ground has no berth', I.homeJettySpecs(J, 1).flatMap((s) => D.dockBerths(s, () => 1)).length === 0);
+  ok('nothing before the jetty is built', I.homeJettySpecs(null, 0).length === 0);
+  const site = { id: 'kelp-steps', name: 'Kelp steps', x: 100, z: 50, a: 1.2, len: 14 };
+  const bo = D.dockBerths(I.outpostJettySpec(site), sea);
+  ok('an outpost jetty: a berth each side, ids for the save', bo.length === 2 && bo[0].id === 'op-kelp-steps:l' && bo[0].cleats.length >= 4);
+  const r = I.outpostRect(site), on = (u, v) => I.rectHit(r, 100 + Math.sin(1.2) * u + Math.cos(1.2) * v, 50 + Math.cos(1.2) * u - Math.sin(1.2) * v);
+  ok('an outpost jetty is solid to the boat on its deck only', on(7, 0) && on(13.9, 0.9) && !on(7, 1.4) && !on(15, 0) && !on(-4, 0));
+  const sr = I.shoreDockRects({ x0: 0, z0: 0, dx: 0, dz: 1, len: 20, w: 2, head: 4, headW: 6 });
+  ok('an island dock: walkway and wider head', sr.some((q) => I.rectHit(q, 0.9, 5)) && !sr.some((q) => I.rectHit(q, 2.5, 5)) && sr.some((q) => I.rectHit(q, 2.5, 18)) && !sr.some((q) => I.rectHit(q, 0, 21)));
+}
+
+// ── 7. cross-agent hooks: garden crops, rewards, eat, released fish ──
+{
+  const I = await import('../../integrate.js'), C = await import('../../cooking.js'), M = await import('../../modes.js'), F = await import('../../fight.js');
+  ok('every garden crop mapped to the pantry is a pantry ingredient', Object.values(I.CROP_PANTRY).every((p) => C.PANTRY_BY[p]) && Object.keys(I.CROP_PANTRY).every((k) => HM.CROPS.some((c) => c.id === k)));
+  const tp = I.cropsToPantry({ herbs: 3, mint: 2, tomato: 4, lime: 0 });
+  ok('crops to the pantry: herbs and mint are herbs, tomatoes stay', tp.add.herbs === 5 && !tp.take.tomato && !tp.add.lime);
+  const D0 = await import('../../people-data.js');
+  ok('every reward is for a crew member', Object.keys(I.REWARDS).every((id) => D0.CREW.some((c) => c.id === id)));
+  ok('the reward recipe exists', Object.values(I.REWARDS).filter((r) => r.recipe).every((r) => C.RECIPES.some((x) => x.id === r.recipe)));
+  const g = {}; I.giveReward(g, 'hedra'); I.giveReward(g, 'tilda');
+  ok('rewards: a sail kit and a recipe', g.dmg.kits.sail === 1 && g.cook.known.includes('smokedmullet'));
+  ok('a reward with no module is told only', I.giveReward(g, 'agnes') === '');
+  // 'eat': cooking's meal is what modes.eat takes
+  const meal = C.mealOf(C.RECIPES.find((r) => r.str === 'medium'), 1);
+  const ms = M.emptyMode('survival'); ms.food = 10; ms.water = 10;
+  ok('eat: cooking\'s meal has the fields modes.js reads', ['food', 'water', 'rest', 'name'].every((k) => k in meal) && meal.food > 0);
+  // the spear loophole: catch.js refuses release-only and aquarium species
+  ok('release and aquarium species exist to guard', F.ruleOf('clownfish') === 'aquarium' && F.ruleOf('snapper') === 'keep');
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

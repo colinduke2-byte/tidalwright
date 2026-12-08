@@ -14,6 +14,9 @@
 //    It must run before shipyard.js wraps state.freshness, so the ice chest and the livewell still work on top of it.
 //
 // Save: state.g.cook (see emptyCook). Old saves load: a missing or broken record starts empty.
+// The register also takes: fish let go without entering the bag (catch.js state.emit('released', entry), fishing.js,
+// nets.js and the spear guard), and the naturalist's research pay from wildlife.js through cooking.payResearch({ speciesId,
+// kind, coins, note }) -> coins paid at once (state.addMoney) and recorded in state.g.cook.reg (res, rn).
 // Normal mode only for buffs: in survival mode (agent econ, modes.js: state.g.mode.id) a dish gives no buff; it fills the
 // meters instead through state.emit('eat', mealOf(recipe, quality)), which modes.js listens for.
 // Smokehouse, drying rack, kitchen and workshop come from agent home (home.has(id)). Until home.js exists, HOME_STUB
@@ -300,7 +303,7 @@ const minToDays = (m) => m * 60 / DAY_S;
 export function emptyCook() {
   return { v: 1, pantry: {}, dishes: [], known: RECIPES.filter((r) => r.start).map((r) => r.id), goods: {},
     buff: { main: null, side: null }, mk: { home: {}, gull: {} }, rep: { home: 0, gull: 0 }, sold: { home: 0, gull: 0 },
-    orders: { act: [], done: [] }, reg: { n: {}, best: {}, day: {}, pend: [], paid: 0 } };
+    orders: { act: [], done: [] }, reg: { n: {}, best: {}, day: {}, pend: [], paid: 0, res: 0, rn: 0 } };
 }
 /** Bring any save record to the current shape (in place where it can). */
 export function cleanCook(c) {
@@ -311,6 +314,7 @@ export function cleanCook(c) {
   for (const m of ['home', 'gull']) { if (!c.mk[m] || typeof c.mk[m] !== 'object') c.mk[m] = {}; if (!Number.isFinite(c.rep[m])) c.rep[m] = 0; if (!Number.isFinite(c.sold[m])) c.sold[m] = 0; }
   for (const k of ['n', 'best', 'day']) if (!c.reg[k] || typeof c.reg[k] !== 'object') c.reg[k] = {};
   if (!Array.isArray(c.reg.pend)) c.reg.pend = [];
+  for (const k of ['paid', 'res', 'rn']) if (!Number.isFinite(c.reg[k])) c.reg[k] = 0;
   if (!Array.isArray(c.orders.act)) c.orders.act = []; if (!Array.isArray(c.orders.done)) c.orders.done = [];
   c.known = c.known.filter((id) => RECIPE_BY[id]); for (const r of RECIPES) if (r.start && !c.known.includes(r.id)) c.known.push(r.id);
   c.dishes = c.dishes.filter((d) => d && RECIPE_BY[d.r]);
@@ -544,6 +548,12 @@ export function registerRecord(c, speciesId, cm, day) {
   if (pay > 0) { R.day[speciesId] = day; R.pend.push([speciesId, cm, day, pay]); }
   return pay;
 }
+/** Research pay from the naturalist (wildlife.js photographs and rescues): recorded in the register. Returns the coins. */
+export function researchRecord(c, { coins } = {}) {
+  const n = Math.max(0, Math.round(+coins || 0)); if (!n) return 0;
+  c.reg.res += n; c.reg.rn += 1; c.reg.paid += n;
+  return n;
+}
 /** Hand the pending records to the scientist: returns the coins and clears them. */
 export function registerClaim(c) { let t = 0; for (const p of c.reg.pend) t += p[3]; c.reg.pend = []; c.reg.paid += t; return t; }
 
@@ -636,6 +646,15 @@ export function createCooking({ state, player, world, market, town, danger, home
       queueMicrotask(() => { if (state.removeFish([item.id])) { const st = state.g.stats; st.released = (st.released | 0) + 1; say(`You measure the ${lowerName(item.name)} (${cm} cm) and let it go.${pay ? ` The scientist's register will pay ${pay} coins for the record.` : ''}`); state.emit('change'); } });   // after catch.js's add() has shown where the fish went
     } else if (pay) setTimeout(() => say(`Recorded for the scientist's catch register: ${pay} coins at the quay market in Gullhaven.`), 3000);
   });
+
+  // fish let go without entering the bag (catch.js addReleased): a measured release still makes its record
+  state.on('released', (e) => {
+    if (!e || !e.photo || !onRegister(e.speciesId)) return;
+    const cm = Math.round((e.length || 0) * 100), pay = registerRecord(C(), e.speciesId, cm, state.g.day);
+    if (pay) setTimeout(() => say(`Recorded for the scientist's catch register: ${pay} coins at the quay market in Gullhaven.`), 3000);
+  });
+  // the naturalist's research pay (wildlife.js): paid at once, recorded in the register
+  function payResearch(o = {}) { const n = researchRecord(C(), o); if (n) { state.addMoney(n); state.emit('change'); } return n; }
 
   // ---- the panel ----
   injectCss();
@@ -968,7 +987,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   function renderRegister(c) {
     const R = c.reg, pend = R.pend.reduce((s, p) => s + p[3], 0);
     let h = `<p class="twm-hint top">Dr Quayle, the naturalist, keeps the catch register for fish that are released or not eaten: marlins, swordfish, the reef fish that can carry ciguatera, the endangered ones, and the sulphur molly and arrow cichlid of the crater lake. A first record of a kind pays best; a longer fish pays again.</p>`;
-    h += `<div class="twm-foot"><span>${R.pend.length} new record${R.pend.length === 1 ? '' : 's'}, ${fmt(pend)}. Paid so far: ${fmt(R.paid)}.</span><button class="${pend ? 'go' : ''}" data-act="claim">Hand in the records</button></div><div class="twm-rows">`;
+    h += `<div class="twm-foot"><span>${R.pend.length} new record${R.pend.length === 1 ? '' : 's'}, ${fmt(pend)}. Paid so far: ${fmt(R.paid)}${R.rn ? `, ${fmt(R.res)} of it for ${R.rn} research ${R.rn === 1 ? 'picture or rescue' : 'pictures and rescues'}` : ''}.</span><button class="${pend ? 'go' : ''}" data-act="claim">Hand in the records</button></div><div class="twm-rows">`;
     for (const [sp, n] of Object.entries(R.n)) h += row(esc((BY_ID.get(sp) || { name: sp }).name), `${n} recorded, longest ${R.best[sp] || 0} cm`, null, '');
     return h + '</div>';
   }
@@ -1017,7 +1036,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   }
 
   const api = { update, open, close, takeOff, get isOpen() { return isOpen; }, get cooking() { return !!cookRun; }, get quay() { return quayIt; },
-    homeHas, normalMode, hereMarket, quayPrice, dishPrice, goodPrice, buff: (k) => buffAmount(C(), k, now()),
+    homeHas, normalMode, hereMarket, quayPrice, dishPrice, goodPrice, buff: (k) => buffAmount(C(), k, now()), payResearch,
     addIngredient(id, n = 1) { if (!PANTRY_BY[id]) return false; const c = C(); c.pantry[id] = (c.pantry[id] || 0) + n; state.emit('change'); return true; },   // for gathering and gardens (agents world, home)
     get goods() { return C().goods; }, get pantry() { return C().pantry; } };
   return api;
