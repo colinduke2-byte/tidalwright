@@ -110,3 +110,22 @@ NASA Earth Observatory (Bahamas shallows); National Weather Service marine defin
 - **For the modes agent:** milestones and recoveries assume an old fisher in Gullhaven as the teacher; use an
   existing townsperson rather than adding a new named one. The carvings are Tavari finds, so coordinate with the
   story agent (they can be journal entries in the found story).
+
+## Correction (8 December 2026, after the story agent checked the map)
+
+My note above was wrong: GPT guessed the island layout, and five of the six courses don't match the real map.
+The story agent measured the true bearing between island centres. New stars, chosen so each rises or sets on the
+real bearing at 20° N:
+
+| Leg | Draft | Map | New star | Star's bearing |
+|---|---|---|---|---|
+| Driftwood Key to Gullhaven | 000° (Polaris) | 334° | Merak setting (the Pointers' lower star) | 332° |
+| Gullhaven to Lantern Cays | 077° (Regulus) | 117° | Antares rising | 118° |
+| Driftwood Key to Palm Ring | 108° (Sirius) | 056° | Castor rising | 056° |
+| Palm Ring to Tangle Isles | 238° (Fomalhaut) | 174° | The Southern Cross upright, a hand east of its foot (it stands only 7° high at 20° N, so it works only on clear, low southern horizons; roughly) | about 175° |
+| Tangle Isles to Emberpeak | 048° (Vega) | 281° | Regulus setting | 283° |
+| Emberpeak to Whalebone | 041° (Deneb) | 141° | Alnair rising (the Crane) | 141° |
+
+The carvings' pictures need redrawing to match: the Pointers, Antares in the Scorpion's curve, the Twins, the Cross,
+the Sickle of the Lion setting, the Crane. Island centres are not landing places; recheck each leg from its real
+departure stone once the stones are placed.
