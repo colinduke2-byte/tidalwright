@@ -7,8 +7,8 @@
 //     fish. shipyard.js defines state.isLive from isLiveItem(); the ice chest's freshness (shipyard.js ICE_LOSS by tier) stays as it was.
 //
 //  2. Deck fittings, built into the boat's own batches by ship.js (buildUpgradeParts calls buildDeckFittings): a kettle
-//     grill clamped to the stern rail on every keelboat, and a smoker on the schooner and the three-master. They are
-//     fittings today: cooking is Phase 6, so E at them says what they are for and that cooking comes later. deckPlan()
+//     grill clamped to the stern rail on every keelboat, and a smoker on the schooner and the three-master. E at
+//     them opens the cook panel (cooking.js, through GALLEY_USE). deckPlan()
 //     gives where they stand (boat space), for the geometry and for cabins.js, which answers E on deck.
 //
 //  3. Below deck, for cabins.js buildInterior: the galley (counter, sink, a two-burner stove with a kettle and a pot,
@@ -41,18 +41,28 @@ export function isLiveItem(hold, item, tier, kg) { return liveItems(hold, tier, 
 export function tankHasRoom(hold, tier, entry, kg) { return smallEnough(entry, kg) && liveItems(hold, tier, kg).length < slotsOf(tier); }
 
 // ───────────────────────────── What E says ─────────────────────────────
-// Plain sentences. The cooking ones say so: cooking is Phase 6 (docs/COOKING-TRADE.md).
+// Cooking is built (cooking.js, Phase 6): E at the grill, the stove or the smoker opens the cook panel through GALLEY_USE,
+// which cooking.js sets and cabins.js asks first. SAY is what E says when cooking.js is not running.
+export const GALLEY_USE = { fn: null };   // fn(id) -> true when it handled E at fitting `id` ('grill', 'stove', 'smoker')
+// What each galley fitting can do in the kitchen (cooking.js STATIONS): the grill grills (every keelboat), the stove
+// boils and stews (cutter and larger), the smoker smokes fish (schooner, three-master, fishing smack).
+export const STATION_OF = { grill: 'grill', stove: 'stove', smoker: 'smoker' };
+/** The cooking places a boat of this tier carries (ship.js tier numbers; the open boats carry none). */
+export function stationsOf(tier) {
+  const k = kin(tier); if (!(k >= 0 && k <= 3)) return [];
+  return ['grill', ...(k >= 1 ? ['stove'] : []), ...(k >= 2 ? ['smoker'] : [])];
+}
 export const SAY = {
-  grill: 'The stern grill: charcoal in the bowl and a grate for fresh fish. Cooking comes in a later update, so it is only fitted for now.',
-  smoker: 'The smoker: a cabinet where fish and meat will hang over wood smoke and keep for weeks. Smoking comes in a later update, so it is only fitted for now.',
-  stove: 'The galley stove: two burners, with a kettle and a pot on top. Cooking at sea comes in a later update, so the stove stays cold for now.',
-  sink: 'The galley sink, with a brass tap and a hand pump. There is nothing to wash up yet.',
+  grill: 'The stern grill: charcoal in the bowl and a grate for fresh fish.',
+  smoker: 'The smoker: a cabinet where fish hang over wood smoke and keep for weeks.',
+  stove: 'The galley stove: two burners, with a kettle and a pot on top.',
+  sink: 'The galley sink, with a brass tap and a hand pump.',
   icebox: (n) => `The ice chest keeps the hold's fish fresh: they lose their value more slowly.${n ? ` ${n === 1 ? 'One fish is' : `${n} fish are`} on ice in the hold.` : ' The hold is empty.'}`,
   livewell: (n, list, cap, kg) => n
     ? `The livewell holds ${n} of ${cap} live fish: ${list}. Live fish sell for a fifth more at the market. Open your bag with Tab to release any of them.`
     : `The livewell is empty. It keeps small fish under ${kg} kg alive (up to ${cap}), and live fish sell for a fifth more at the market.`,
 };
-export const LABEL = { grill: 'E look at the grill', smoker: 'E look at the smoker', stove: 'E look at the stove', sink: 'E look at the sink', icebox: 'E look at the ice chest', livewell: 'E look in the livewell', tank: 'E look in the livewell', ice: 'E look at the ice room' };
+export const LABEL = { grill: 'E cook at the grill', smoker: 'E use the smoker', stove: 'E cook at the stove', sink: 'E look at the sink', icebox: 'E look at the ice chest', livewell: 'E look in the livewell', tank: 'E look in the livewell', ice: 'E look at the ice room' };
 
 // ───────────────────────────── 2. Deck fittings ─────────────────────────────
 const TAFF = [0.56, 0.56, 0.22, 0.22];   // ship.js: the stern rail's height above the sheer

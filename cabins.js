@@ -44,7 +44,7 @@ import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
 import { SHARED } from './shared.js';
 import { LIVE_KG } from './shipyard.js';
-import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL } from './galley.js';
+import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -776,6 +776,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const liveKg = () => LIVE_KG[clamp((spec().up && spec().up.livewell) | 0, 0, LIVE_KG.length - 1)];   // the fitted livewell's size limit (shipyard.js)
   const tier = () => spec().tier | 0, ownBoat = () => !yard || !yard.record || yard.shown === yard.record;
   function tellAbout(id, t) {
+    if (GALLEY_USE.fn && GALLEY_USE.fn(id)) return;   // cooking.js: the grill, the stove and the smoker open the cook panel
     let text = SAY[id] || '';
     if (id === 'livewell' || id === 'tank') {
       const live = ownBoat() ? liveItems(state.g.hold, tier(), liveKg()) : [], by = new Map();
