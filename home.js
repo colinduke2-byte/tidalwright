@@ -48,12 +48,12 @@ export const WIND_TOWARD = 0.8;
 /** Building materials. price: coins per unit at Gullhaven (null: not sold there). lot: units per purchase. */
 export const MATERIALS = {
   driftwood: { name: 'Driftwood', price: null, lot: 0, from: 'Gather it on the Driftwood Key beaches.' },
-  thatch:    { name: 'Palm thatch', price: 2, lot: 10, from: 'Gather fallen fronds under the Key\'s palms, or buy it from the basket maker at Gullhaven market.' },
-  stone:     { name: 'Building stone', price: 3, lot: 10, from: 'Gather it on the Key\'s rocky beach, or buy dressed stone at Gullhaven.' },
-  timber:    { name: 'Sawn timber', price: 6, lot: 10, from: 'Buy it from the sawyer at the Gullhaven boatwright\'s yard, or salvage planks from the old wreck on the home reef.' },
-  rope:      { name: 'Rope', price: 5, lot: 5, from: 'Buy it from the ropemaker in the Gullhaven net loft, or salvage it from the old wreck.' },
-  iron:      { name: 'Nails and ironwork', price: 8, lot: 5, from: 'Buy it from the smith behind the Gullhaven chandlery, or salvage it from the old wreck.' },
-  brick:     { name: 'Brick', price: 2, lot: 20, from: 'Buy it at Gullhaven: it comes in on the trading boats.' },
+  thatch:    { name: 'Palm thatch', price: 2, lot: 10, from: 'Gather fallen fronds under the Key\'s palms, or order it at the Gullhaven chandlery from the basket maker.' },
+  stone:     { name: 'Building stone', price: 3, lot: 10, from: 'Gather it on the Key\'s rocky beach, or order dressed stone at the Gullhaven chandlery.' },
+  timber:    { name: 'Sawn timber', price: 6, lot: 10, from: 'Order it at the Gullhaven chandlery from the sawyer, or salvage planks from the old wreck on the home reef.' },
+  rope:      { name: 'Rope', price: 5, lot: 5, from: 'Order it at the Gullhaven chandlery from the ropemaker, or salvage it from the old wreck.' },
+  iron:      { name: 'Nails and ironwork', price: 8, lot: 5, from: 'Order it at the Gullhaven chandlery from the smith, or salvage it from the old wreck.' },
+  brick:     { name: 'Brick', price: 2, lot: 20, from: 'Order it at the Gullhaven chandlery: it comes in on the trading boats.' },
   glass:     { name: 'Glass panes', price: 20, lot: 2, from: 'Buy it at the Gullhaven chandlery.' },
 };
 export const MATERIAL_IDS = Object.keys(MATERIALS);
@@ -551,7 +551,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     if (s !== sig) { sig = s; view = v; rebuild(); placeStakes(); placePlants(); emit('change'); }
   }
   // the save follows a session change (a guest goes back to its own Key)
-  if (net && net.on) net.on('mode', () => { sig = ''; refresh(true); });
+  if (net && net.on) net.on('mode', () => { sig = ''; pubT = 0; refresh(true); });
 
   // ---- catches: the biggest of each species goes on the trophy wall
   state.on('catch', (item) => { if (guest()) return; if (addTrophy(G(), item) && lvOf('trophy')) { view = shown(); rebuild(); emit('change'); } });
@@ -717,7 +717,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
     get building() { return building ? { ...building } : null; },
     refresh: () => refresh(true),
-    _plots: plots, _placed: placed, _group: group, _spots: spots,
+    _plots: plots, _placed: placed, _group: group, _spots: spots, _sharedW: sharedW,
   };
   refresh(true);
   return api;
