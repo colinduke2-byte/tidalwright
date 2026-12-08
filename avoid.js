@@ -266,9 +266,12 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
         const comfort = cls.id === 'mid' || cls.id === 'fish' ? b.r + 0.04 : 0.25 + b.r * 0.35 + cls.zone * 0.5;   // (reef animals live on the bottom: only stop them going into it)
         const reach = b.half + hyp(b.cx - b.rawx, b.cz - b.rawz) + speed * tau;   // how far across the ground this look-ahead's capsule can be from the script centre
         const fishy = cls.id === 'fish';
-        if (!fishy && Math.min(a0y, a1y) - b.r - g0Of(b) - BED_S * reach > comfort + 0.1) continue;   // too high above the floor to come near it
+        // (a descent is looked ahead at most 0.5 s: a script's dive or the fall of a porpoising arc bottoms out on its own, and
+        // carried on straight for seconds it read as a dive into the floor, which lifted whole dolphin pods in shallow water)
+        const fy = b.vy < 0 ? Math.max(pcy, b.vy * Math.min(tau, 0.5)) - pcy : 0;
+        if (!fishy && Math.min(a0y, a1y) + fy - b.r - g0Of(b) - BED_S * reach > comfort + 0.1) continue;   // too high above the floor to come near it
         for (let s = 0, ns = fishy ? 0 : 2; s <= ns; s++) {
-          const u = ns ? s / ns : 0.5, x = a0x + (a1x - a0x) * u, y = a0y + (a1y - a0y) * u, z = a0z + (a1z - a0z) * u, g = fishy ? g0Of(b) : groundQ(x, z), clr = y - b.r - g;
+          const u = ns ? s / ns : 0.5, x = a0x + (a1x - a0x) * u, y = a0y + (a1y - a0y) * u + fy, z = a0z + (a1z - a0z) * u, g = fishy ? g0Of(b) : groundQ(x, z), clr = y - b.r - g;
           if (clr < comfort) {
             const gx = groundQ(x + 3, z) - groundQ(x - 3, z), gz = groundQ(x, z + 3) - groundQ(x, z - 3), gl = hyp(gx, gz);
             const k = clamp((comfort - clr) / Math.max(tau * 0.5, cls.T * 0.12) / cls.vmax, 0, 1.2);
@@ -554,6 +557,12 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT), room = h - 0.12 - b.r - b.rawy;   // how far up it may go from its raw centre
       const hy = Math.max(room, 0); if (ny > hy && b.rawy + b.r < h) { ny = Math.max(offy, Math.min(ny, hy)); if (st[so + 4] > 0) st[so + 4] *= 0.5; }
       else if (b.rawy + b.r >= h - 0.12) { ny = Math.min(ny, Math.max(offy, 0)); }
+    }
+    // a lift is let down in good time while the script is up at the surface (a breath, a leap): safe() allows a body there to
+    // poke out further than its script only by a little, so a lift kept through a leap was cut away in one frame as it went back in
+    if (ny > 0.25 && cls.id !== 'fish') {
+      const h = ocean.heightAt(b.rawx + nx, b.rawz + nz, simT);
+      if (b.rawy + b.r > h - 0.6 - Math.max(0, b.vy) * 0.3) { const dn = Math.max(0.25, offy - 1.5 * lastDt); if (ny > dn) { ny = dn; if (st[so + 4] > 0) st[so + 4] = 0; } }
     }
     const om = hyp(nx, ny, nz);
     if (om > cls.offMax) { const k = cls.offMax / om; nx *= k; ny *= k; nz *= k; st[so + 3] *= 0.5; st[so + 4] *= 0.5; st[so + 5] *= 0.5; }
