@@ -1,0 +1,104 @@
+// Tidewright: the prewarm step. Runs once behind a small loading card before the first frame, so a game starts without the
+// hitches of shaders compiling and geometry and textures being uploaded the first time something is drawn.
+//
+//   const done = prewarmGame({ renderer, scene, camera, post, fx, extra: [() => ...] });   // returns a promise
+//
+// What it does, in order (each step yields to the page so the card can paint and the page never freezes for long):
+//   1. compileAsync (or compile) of the whole scene graph. Three compiles the material of every object in it, visible or
+//      not, so the hidden far versions, the town, the reef and the sea life that already exist are all covered.
+//   2. a dry draw of each top-level group into a 4 x 4 pixel target with every hidden object shown and frustum culling off.
+//      That uploads their geometry and textures and links the shadow-pass programs, the things compile alone leaves for the
+//      first frame that really draws them. Visibility and culling are put back before the next frame.
+//   3. initTexture for the textures the materials carry, then one real frame of the mirrored water pass, the far shadow
+//      layer and the post passes (bloom, grade), so those programs are linked too.
+//   4. `extra`: functions other modules hand in for what is built on demand (they run last, each in a try block).
+// Skipped on its own for automated browsers (tests) unless the page address has prewarm=1; prewarm=0 skips it anywhere.
+import * as THREE from 'three';
+
+const CARD_CSS = `
+.tw-loading { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #082433; color: #eaf7ff; transition: opacity .5s; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.tw-loading.off { opacity: 0; pointer-events: none; }
+.tw-loading .box { width: min(360px, 70vw); text-align: center; }
+.tw-loading h1 { margin: 0 0 14px; font-size: 22px; font-weight: 600; letter-spacing: .02em; }
+.tw-loading .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.14); overflow: hidden; }
+.tw-loading .bar i { display: block; height: 100%; width: 0; background: #ffd27a; border-radius: 3px; transition: width .2s; }
+.tw-loading p { margin: 10px 0 0; color: #a9cbe0; font-size: 14px; min-height: 1.4em; }
+@media (prefers-reduced-motion: reduce) { .tw-loading, .tw-loading .bar i { transition: none; } }
+`;
+const frame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 300); });   // a painted frame, or 300 ms at most (a hidden tab does not run frames)
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** True when the prewarm should run for this page: always for a person, only with prewarm=1 for an automated browser. */
+export function prewarmWanted(search = typeof location !== 'undefined' ? location.search : '') {
+  const q = new URLSearchParams(search).get('prewarm');
+  if (q === '0') return false;
+  if (q === '1') return true;
+  return !(typeof navigator !== 'undefined' && navigator.webdriver);
+}
+
+export async function prewarmGame({ renderer, scene, camera, post = null, fx = null, extra = [], card = true, log = null } = {}) {
+  const t0 = performance.now(), stats = { ms: 0, programs0: 0, programs1: 0, textures: 0, steps: [] };
+  const programs = () => (renderer.info.programs ? renderer.info.programs.length : 0);
+  stats.programs0 = programs();
+  let root = null, fill = null, msg = null;
+  if (card && typeof document !== 'undefined') {
+    const st = document.createElement('style'); st.textContent = CARD_CSS; document.head.appendChild(st);
+    root = document.createElement('div'); root.className = 'tw-loading'; root.setAttribute('role', 'status');
+    root.innerHTML = '<div class="box"><h1>Tidewright</h1><div class="bar"><i></i></div><p>Preparing the sea</p></div>';
+    document.body.appendChild(root); fill = root.querySelector('i'); msg = root.querySelector('p');
+  }
+  const progress = (k, text) => { if (fill) fill.style.width = Math.round(k * 100) + '%'; if (msg && text) msg.textContent = text; };
+  const step = async (name, fn) => { const s = performance.now(); try { await fn(); } catch (e) { console.warn(`Prewarm step "${name}" failed (${e.message})`); } stats.steps.push([name, Math.round(performance.now() - s)]); await tick(); };
+  const hold = { size: new THREE.Vector2(), autoClear: renderer.autoClear, target: renderer.getRenderTarget(), shadowAuto: renderer.shadowMap.autoUpdate };
+  try {
+    const f0 = performance.now(); await frame();   // let the card paint before the first long task
+    stats.steps.push(['card', Math.round(performance.now() - f0)]);
+    progress(0.05, 'Compiling shaders');
+    await step('compile', async () => {
+      if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
+    });
+    progress(0.4, 'Uploading the world');
+    // 2. a dry draw of each top-level group, everything hidden shown, nothing culled, into a tiny target
+    await step('draw', async () => {
+      const rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+      const kids = scene.children.filter((c) => !c.isLight);
+      const saved = [];
+      const lights = []; scene.traverse((o) => { if (o.isLight) lights.push(o); });
+      for (let i = 0; i < kids.length; i++) {
+        const k = kids[i], changed = [];
+        // only this group is drawn (the lights stay on, they decide which program variants are needed)
+        const was = kids.map((o) => o.visible); kids.forEach((o) => { o.visible = o === k; });
+        k.traverse((o) => { if (o.visible === false && o !== k) { changed.push([o, 'v']); o.visible = true; } if (o.frustumCulled) { changed.push([o, 'f']); o.frustumCulled = false; } });
+        try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); } catch (e) { /* one odd group must not stop the others */ }
+        for (const [o, w] of changed) { if (w === 'v') o.visible = false; else o.frustumCulled = true; }
+        kids.forEach((o, j) => { o.visible = was[j]; });
+        progress(0.4 + 0.4 * (i + 1) / kids.length);
+        if (i % 3 === 2) await tick();
+      }
+      renderer.setRenderTarget(hold.target); rt.dispose(); saved.length = 0;
+    });
+    progress(0.8, 'Warming the water and the sky');
+    await step('textures', async () => {
+      const seen = new Set();
+      scene.traverse((o) => {
+        const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of mats) for (const key in m) { const v = m[key]; if (v && v.isTexture && !seen.has(v) && v.image && !v.isRenderTargetTexture) { seen.add(v); try { renderer.initTexture(v); } catch (e) { /* not uploadable yet */ } } }
+      });
+      stats.textures = seen.size;
+    });
+    await step('passes', async () => {
+      if (fx && fx.prepass) fx.prepass(true);
+      if (post && post.render) post.render(scene, camera);
+      else renderer.render(scene, camera);
+    });
+    progress(0.92, 'Almost ready');
+    for (const f of extra) { await step('extra', async () => { await f(); }); }
+    renderer.setRenderTarget(hold.target);
+  } finally {
+    stats.programs1 = programs(); stats.ms = Math.round(performance.now() - t0);
+    progress(1, 'Ready');
+    if (root) { root.classList.add('off'); setTimeout(() => root.remove(), 700); }
+    if (log) log(stats);
+  }
+  return stats;
+}

@@ -101,6 +101,7 @@ import { createPost } from './post.js';                                  // the 
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud } from './hud.js';
+import { prewarmGame, prewarmWanted } from './prewarm.js';             // the loading card: shaders, geometry and textures ready before the first frame
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
@@ -668,7 +669,9 @@ function frame(now) {
   if (!window.__tw?.noRender) { fx.prepass(); post.render(scene, camera); }   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+// the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1
+if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, extra: [() => town.warm(renderer, camera)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
+else requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
 function advance(seconds, h = 1 / 30) { for (let i = 0, n = Math.round(seconds / h); i < n; i++) step(h); updateUI(1); }
 // test helper: put the player somewhere (the boat waits 60 m off)

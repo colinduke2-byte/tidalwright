@@ -1291,8 +1291,16 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   let tavernRefresh = 0;
   if (Array.isArray(world.mapPlaces) || true) setTimeout(restoreMarks, 500);
 
+  /** Compile the town's own materials (glass, the glow's additive program, the shadow proxy) on tiny stand-ins, so the first sight of the town does not stall on them (prewarm.js). */
+  function warm(renderer, cam) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(9).fill(1), 3));
+    const tmp = new THREE.Group(); for (const m of [glassMat, glowMat, proxyMat]) tmp.add(new THREE.Mesh(g, m));
+    try { const M = S.mats(); tmp.add(new THREE.Mesh(g, M.solid), new THREE.InstancedMesh(g, M.solid2, 1)); } catch (e) { /* the shared kit is optional here */ }   // the houses and the swinging doors (instanced) use the shore kit's materials
+    try { renderer.compile(tmp, cam, scene); } catch (e) { /* best effort */ }
+    g.dispose();
+  }
   return {
-    update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
+    warm, update, boatGround, install, addRumours, scope, folk, stats, rumours: rumourPool, hearRumour, openPanel, closePanel,
     get layout() { return L; }, get built() { return !!built; }, get parts() { return built; }, get farBuilt() { return !!far; }, get farVisible() { return !!far && far.grp.visible; }, get isOpen() { return !!open || scope.on; },
     get sails() { return sailState.map((R) => ({ name: R.s.name, x: R.x, z: R.z, bound: R.bound })); },
     get voyage() { return currentVoyage(); }, setVoyage(v) { voyage = v; },
