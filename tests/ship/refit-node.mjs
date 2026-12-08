@@ -10,11 +10,11 @@ const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -30, spawn: { x: 0, z: 0, heading: 2.2 } });
 const model = boat.debug.model;
 let bad = 0;
-for (const tier of [0, 1, 2, 3, 6]) {
+for (const tier of [0, 1, 2, 3, 6, 7, 8].filter((t) => t < Y.TIERS.length)) {
   const row = [];
   for (const lv of [0, 1, 2, 3]) for (const look of [{}, { finish: 1, cloth: 1, rope: 1, boot: 1 }, { finish: 3, cloth: 2, rope: 3, boot: 4, sail: 2, hull: 3 }]) {
     const up = {}; for (const k of Y.UP_KEYS) up[k] = Math.min(lv, Y.UPGRADES[k].levels.length);
-    const rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6], up, look, name: 'Sea Otter' });
+    const rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6, 7, 8], up, look, name: 'Sea Otter' });
     const t0 = Date.now();
     try { refitBoatModel(model, ocean.look, Y.specOf(rec, 3)); if (!Object.keys(look).length) row.push(`L${lv} ${model.triangles.near} near ${model.triangles.far} far (${Date.now() - t0} ms)`); }
     catch (e) { bad++; console.log(`FAIL tier ${tier} level ${lv} look ${JSON.stringify(look)}: ${e.stack.split('\n').slice(0, 4).join(' | ')}`); }

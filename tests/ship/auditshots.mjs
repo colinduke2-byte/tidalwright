@@ -14,7 +14,7 @@ const Y = await import('./shipyard.js'); const S = await import('./ship.js');
 const T = ${tier}, G = S.RIG[T], bow = G.bow, L = bow + 3.3, mid = (bow - 3.3) / 2, top = Math.max(...G.masts.map((m) => m.top));
 const sm = !!G.small, k = Math.max(0.55, L / 14.6);   // camera distances scale with the boat
 const allUp = {}; for (const u of Y.UP_KEYS) if (Y.partFits(T, u)) allUp[u] = Y.UPGRADES[u].levels.length;
-const fit = (full, look = {}) => { yard.preview({ tier: T, owned: [0,1,2,3,4,5], up: full ? allUp : {}, look, paid: {}, name: full ? 'Sea Otter' : '', cloth: full ? 3 : 0 }); };
+const fit = (full, look = {}) => { yard.preview({ tier: T, owned: [0,1,2,3,4,5,6,7,8], up: full ? allUp : {}, look, paid: {}, name: full ? 'Sea Otter' : '', cloth: full ? 3 : 0 }); };
 const look = (dx, dy, dz, tx = 0, ty = 2.5, tz = 0, fov = 40) => {
   const h = boat.heading, c = Math.cos(h), s = Math.sin(h), p = boat.position;
   const W = (x, y, z) => [p.x + x * c + z * s, p.y + y, p.z - x * s + z * c];

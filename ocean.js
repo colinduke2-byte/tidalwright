@@ -1937,19 +1937,19 @@ export function createBoat(scene, ocean, world) {
     anc.rode = clamp(anc.depth * 1.5 + 7, 9, 75);
     anc.scope = Math.sqrt(Math.max(1, anc.rode * anc.rode - (anc.depth + 1) * (anc.depth + 1)));
     anc.state = 'dropping';
-    if (!quiet) { sound.splash(0.4); sound.rattle(anc.depth / ANCHOR_DROP + 0.5, 24, 0.5); }
+    if (!quiet) { sound.splash(0.4); sound.rattle(anc.depth / (ANCHOR_DROP * TU.anchorK) + 0.5, 24, 0.5); }
   }
   function weigh() {
     if (anc.state === 'dropping') anc.scope = 0.4;
     anc.state = 'raising'; anc.t = 0;
-    sound.rattle(anc.scope / ANCHOR_HAUL + anc.depth / 4, 9, 0.42);
+    sound.rattle(anc.scope / (ANCHOR_HAUL * TU.anchorK) + anc.depth / (4 * TU.anchorK), 9, 0.42);
   }
 
   const pennantEmissive = model.pennant.material.emissive.clone(), ensignEmissive = model.ensign.material.emissive.clone(), burgeeEmissive = model.burgee.material.emissive.clone();
   // Per-tier handling (shipyard.js). These are the sloop's own numbers: with them every line below computes exactly what it
   // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
   // changes the values, never the code.
-  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8,
+  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, anchorK: 1,
     b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1] };
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
@@ -2333,13 +2333,13 @@ export function createBoat(scene, ocean, world) {
       else {
         const floor = -anc.depth + 0.1;
         if (anc.state === 'dropping') {
-          anc.y -= ANCHOR_DROP * dt;
+          anc.y -= ANCHOR_DROP * TU.anchorK * dt;   // (TU.anchorK: the pearl lugger's quick anchor, shipyard.js; 1 on every other boat)
           if (anc.y <= floor) { anc.y = floor; anc.state = 'set'; sound.clunk(0.3); }
         } else if (anc.state === 'raising') {
           anc.t += dt;
-          if (anc.scope > 0.45 && anc.t < anc.rode / ANCHOR_HAUL + 5) anc.scope = Math.max(0.4, anc.scope - ANCHOR_HAUL * dt);   // hauling in: she is drawn up over the anchor
+          if (anc.scope > 0.45 && anc.t < anc.rode / (ANCHOR_HAUL * TU.anchorK) + 5) anc.scope = Math.max(0.4, anc.scope - ANCHOR_HAUL * TU.anchorK * dt);   // hauling in: she is drawn up over the anchor
           else {
-            anc.y += 4 * dt; anc.x += (roller.x - anc.x) * Math.min(1, dt * 2.5); anc.z += (roller.z - anc.z) * Math.min(1, dt * 2.5);
+            anc.y += 4 * TU.anchorK * dt; anc.x += (roller.x - anc.x) * Math.min(1, dt * 2.5); anc.z += (roller.z - anc.z) * Math.min(1, dt * 2.5);
             if (anc.y >= roller.y - 0.6) { anc.state = 'up'; sound.clunk(0.5); }
           }
         }

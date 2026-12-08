@@ -6,6 +6,7 @@ import { PALETTE, makeToonMaterial, LAYER } from './shared.js';
 import { buildCharacter, poseSeated } from './character.js';
 import { audio } from './audio.js';
 import { buildDeckFittings } from './galley.js';   // the grill and the smoker (docs/BOATS.md section 3)
+import * as FLEET from './fleet.js';               // the pearl lugger's and the catamaran's own builders (docs/BOATS.md, Phase 6)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -1492,8 +1493,18 @@ export const RIG = [
       topsail: { tack: 0.1 } }],
     heads: ['Staysail', 'Jib'], hullPorts: [],
     cabin: 0, houses: [{ z0: -0.45, z1: 1.3, w: 0.95, h: 0.62, dog: true, door: true }, { z0: 1.8, z1: 3.5, w: 0.7, h: 0.34, low: true }, { z0: 5.6, z1: 6.7, w: 0.56, h: 0.26, low: true }] },
+  // The pearl lugger, 10 m on deck: a dive boat. A low, wide, shallow hull with little sheer, two stout pole masts (pole: no topmast)
+  // each setting a standing lug (lug: the share of the yard that lies ahead of the mast; the sail hangs to port of it), a jib on a short
+  // bowsprit, a low cabin trunk between the masts, and her diving gear (fleet.js buildLuggerGear): a platform that folds down to the water
+  // on each side, the divers' air pump, a helmet, shell baskets, an anchor catted at the bow ready to let go. Period-correct: no engine.
+  { tier: 7, L: 10.0, beamK: 1.42, bul: 0.16, rise: 0.14, keelK: 0.75, sprit: 1.8, gaff: true, lugger: true, like: 1, headFoot: [1], bowLamp: 0.3, noBurgee: true,
+    shape: { B: [0.96, 1.0, 1.02, 1.02, 1.05, 1.14, 1.22, 1.0], K: [0.05, 0.02, 0, 0, 0, 0, -0.1, 0] }, fenders: [-1.25, 0.55, 3.55], boxes: [{ x: 0.78, z0: 0.02, z1: 0.62 }],   // (boxes: the shell baskets abreast of the mizzen, for crew.js)
+    masts: [{ z: 0.2, y: 2.45, boom: 2.7, luff: 3.0, gaff: 3.2, gam: 0.42, lug: 0.2, pole: true, hounds: 4.5, h: 5.25, rake: 0.07, r: 0.1, name: 'Mizzen' },
+      { z: 3.9, y: 2.4, boom: 3.3, luff: 3.6, gaff: 4.2, gam: 0.42, lug: 0.2, pole: true, hounds: 5.3, h: 6.05, rake: 0.04, r: 0.115, name: 'Mainsail' }],
+    heads: ['Jib'], hullPorts: [],
+    cabin: 0, houses: [{ z0: 0.8, z1: 2.9, w: 0.85, h: 0.48, door: true, ports: [1.5, 2.3] }] },
 ];
-const TAFF = [0.56, 0.56, 0.22, 0.22, 0.56, 0.56, 0.22];
+const TAFF = [0.56, 0.56, 0.22, 0.22, 0.56, 0.56, 0.22, 0.22, 0.22];
 const GAFF_STEEVE = 0.03, SPRUCE = '#dcae72';   // a gaff boom stands this much above level when amidships (rad); varnished spars
 // The axis of mast m (raked aft by m.rake): its z at boat height y, and the point h metres up the mast from the gooseneck.
 const mastZAt = (m, y) => (m.rake ? m.z - (y - m.y) * Math.tan(m.rake) : m.z);
@@ -1537,11 +1548,14 @@ for (const G of RIG) {
   // The deck for crew.js: stations, deck height, half width inside the rail; deck houses to walk round.
   HL = G.lines;
   G.deck = { Z: G.lines.Z.slice(), Y: G.lines.Z.map((z) => +deckHeight(z).toFixed(3)), W: G.lines.Z.map((z) => +deckEdge(z).toFixed(3)),
-    zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })) };
+    zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })).concat(G.boxes || []) };
   if (G.small) G.deck = smallDeck(G);
   G.deck.rail = railTable(G);
   HL = LINES0;
 }
+// What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
+const KIT = { V, C, makeBatch, hullFlag, deckHeight, deckEdge, beamAt, sheerAt, keelAt, halfBreadth, mastPt, mastZAt, gaffMastR, SPRUCE, ROLLER,
+  get dk() { return HL.dk; }, get bul() { return HL.bul; }, gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));
 // The top of the crown of the roof over z (the deck where there is no house).
 const fifeZ = (m) => mastZAt(m, deckHeight(m.z)) + 0.45 * m.s;   // the fife rail before a mast on the open deck
@@ -1822,7 +1836,7 @@ function buildSheetLeads(B, G) {
 function buildBigDetails(B, G) {
   const dy = deckHeight, WHITE = '#f4f1ea', BLUE = '#2f5d8a', bow = G.bow;
   buildSheetLeads(B, G);
-  B.tag('fenders'); for (const sx of [1, -1]) for (const z of [G.smack ? -0.45 : -1.25, bow * 0.28, bow * 0.6]) {   // fenders (the smack's first is moved forward, out of the helm sweep's reach)
+  B.tag('fenders'); for (const sx of [1, -1]) for (const z of G.fenders || [G.smack ? -0.45 : -1.25, bow * 0.28, bow * 0.6]) {   // fenders (the smack's first is moved forward, out of the helm sweep's reach)
     const y = sheerAt(z) - 0.5, x = sx * (Math.max(halfBreadth(z, y), beamAt(z)) + 0.1);
     B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), WHITE, B.at(x, y, z));
     B.geo(new THREE.CylinderGeometry(0.06, 0.1, 0.07, 8), BLUE, B.at(x, y + 0.245, z)); B.geo(new THREE.CylinderGeometry(0.1, 0.06, 0.07, 8), BLUE, B.at(x, y - 0.245, z));
@@ -2091,7 +2105,7 @@ const gaffPlans = new WeakMap();
 function gaffPlan(G) {
   let P = gaffPlans.get(G); if (P) return P;
   P = G.masts.map((m) => {
-    const F = mastFrame(m), Fi = F.clone().invert(), rH = gaffMastR(m, m.hounds), zT = rH * 0.76 + m.r * 0.6 + 0.012, cap = m.hounds + CAP_UP, dk = HL.dk;
+    const F = mastFrame(m), Fi = F.clone().invert(), rH = gaffMastR(m, m.hounds), zT = m.pole ? rH + 0.02 : rH * 0.76 + m.r * 0.6 + 0.012, cap = m.hounds + CAP_UP, dk = HL.dk;   // (a pole mast has no topmast: zT is its fore face)
     const zr = mastZAt(m, sheerAt(m.z)), feet = [], feetM = [], tops = [], lines = [[V(0, -2, 0), V(0, m.h, 0), m.r, m.r * 0.4, 'mast']];
     for (const sx of [1, -1]) {
       const f = [], fm = [], tp = [];
@@ -2101,7 +2115,7 @@ function gaffPlan(G) {
       }
       feet.push(f); feetM.push(fm); tops.push(tp);
       const tip = V(sx * CROSS, m.hounds + 0.03, zT + 0.13);
-      lines.push([V(0, m.hounds + 0.03, zT + 0.13), tip, 0.022, 0.018, 'crosstree'], [V(sx * m.r * 0.3, m.h - 0.55, zT), tip, 0.008, 0.008, 'topmast shroud'], [tip, V(sx * rH, m.hounds - 0.6, 0.02), 0.008, 0.008, 'futtock shroud']);
+      if (!m.pole) lines.push([V(0, m.hounds + 0.03, zT + 0.13), tip, 0.022, 0.018, 'crosstree'], [V(sx * m.r * 0.3, m.h - 0.55, zT), tip, 0.008, 0.008, 'topmast shroud'], [tip, V(sx * rH, m.hounds - 0.6, 0.02), 0.008, 0.008, 'futtock shroud']);
     }
     // How far round the gaff may swing (rad from aft): its spar must clear every wire by 2.5 cm at every reef.
     let stop = 1.5;
@@ -2111,6 +2125,7 @@ function gaffPlan(G) {
       a.set(-r0 * Math.sin(ph), ty, -r0 * Math.cos(ph)); b.set(-(r0 + m.gaff * sg) * Math.sin(ph), ty + m.gaff * cg, -(r0 + m.gaff * sg) * Math.cos(ph));
       for (const l of lines) if (l[4] !== 'mast' && l[0].x <= 0 && l[1].x <= 0 && segDist(a, b, l[0], l[1]) < 0.058 + Math.max(l[2], l[3]) + 0.025) { stop = ph - 0.01; break; }
     }
+    if (m.lug) stop = FLEET.lugStop(m, lines, segDist, gaffMastR);   // a lug yard crosses the mast: both its ends swing
     return { m, F, Fi, zT, cap, rH, feet, feetM, tops, lines, stop };
   });
   gaffPlans.set(G, P); return P;
@@ -2202,6 +2217,7 @@ function buildGaffSpar(B, m) {
 }
 // The four corners of gaff mast m's sail in its pivot's frame at this hoist (0..1): out = [A, B, C, D].
 function gaffCorners(m, hoist, out) {
+  if (m.lug) return FLEET.lugCorners(m, hoist, out, GAFF_STEEVE);
   const bt = m.rake + GAFF_STEEVE, sb = Math.sin(bt), cb = Math.cos(bt), rA = m.r + 0.03, rB = gaffMastR(m, m.luff) + 0.03;
   const ty = lerp(0.5, m.luff, hoist), gam = lerp(Math.PI / 2 - bt - 0.05, m.gam, hoist);
   out[0].set(0, 0.16, -rA); out[1].set(0, ty, -lerp(rA, rB, hoist));
@@ -2220,10 +2236,10 @@ function topsailPts(m, P) {
 // the headstays. Returns nothing; the feet, tops and clearance lines are in gaffPlan(G).
 function buildGaffStanding(RB, DB, G) {
   const P = gaffPlan(G), wk = HL.dk; let tallest = G.masts[0]; for (const m of G.masts) if (m.top > tallest.top) tallest = m;
-  G.masts.forEach((m, i) => buildGaffMast(RB, DB, G, i, m === tallest ? 1.1 : i === G.masts.length - 1 ? 0.62 : 0));
+  G.masts.forEach((m, i) => (m.pole ? FLEET.buildPoleMast : buildGaffMast)(RB, DB, G, i, m === tallest ? (m.pole ? 0.7 : 1.1) : i === G.masts.length - 1 ? 0.62 : 0, KIT));
   RB.tag('stays');
   for (let i = 0; i + 1 < P.length; i++) {
-    const a = P[i], b = P[i + 1];
+    const a = P[i], b = P[i + 1]; if (a.m.lug || b.m.lug) continue;   // (a lug's yard peaks above its masthead: no stay can cross between the masts)
     RB.rod(mastPt(a.m, a.cap + 0.02, a.rH * 0.6), mastPt(b.m, b.cap + 0.02, -b.rH * 0.6), 0.011 * wk, 0.011 * wk, C.wire, 4);            // triatic stay, cap to cap
     RB.rod(mastPt(a.m, a.m.h - 0.3, a.zT), mastPt(b.m, b.m.h - 0.3, b.zT), 0.008 * wk, 0.008 * wk, C.wire, 4);                         // topmast stay
   }
@@ -2952,7 +2968,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.small) { /* an open boat: everything is built above */ }
     else if (tier === 0) { buildFittings(HB_); buildDetails(DB); buildRig(RB); }
     else {
-      buildBigFittings(HB_, G, glass, DB); buildBigDetails(DB, G); if (G.smack) buildSmackGear(HB_, DB, G);
+      buildBigFittings(HB_, G, glass, DB); buildBigDetails(DB, G); if (G.smack) buildSmackGear(HB_, DB, G); if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT);
       // Standing rig: each mast unit, then the stays between them, the headstays and the backstay.
       if (G.gaff) buildGaffStanding(RB, DB, G); else {
       let tallest = G.masts[0]; for (const m of G.masts) if (m.top > tallest.top) tallest = m;
@@ -2974,6 +2990,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
     far += HB_.triangles + RB.triangles; near += DB.triangles;
+    if (G.lugger) { X.flaps = FLEET.buildFlaps(G, KIT, M.hull, add); far += X.flaps.triangles; }   // her dive platforms (shipyard.js folds them)
 
     // Booms and boom sails. masts[0] is ocean.js's (model.boomPivot, model.main); the others are drawn by drawExtraRig.
     const fadeMats = model.fadeMats; fadeMats.length = 0; fadeMats.push(M.rig);
@@ -2989,7 +3006,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const rake = new THREE.Group(); rake.position.set(0, m.y, m.z); rake.rotation.x = -m.rake; rake.updateMatrix(); add(rake);
       const pivot = new THREE.Group(); rake.add(pivot);
       const BB = makeBatch(); buildGaffBoom(BB, m); const boomMesh = BB.mesh(M.rig); boomMesh.castShadow = false; pivot.add(boomMesh);   // (a thin spar's shadow is not worth a draw call in the shadow pass)
-      const GB = makeBatch(); buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); gaff.castShadow = false; pivot.add(gaff); far += BB.triangles + GB.triangles;
+      const GB = makeBatch(); if (m.lug) FLEET.buildLugYard(GB, m, KIT); else buildGaffSpar(GB, m); const gaff = GB.mesh(M.rig); gaff.castShadow = false; pivot.add(gaff); far += BB.triangles + GB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.luff / 6.6), Math.round(11 * m.s)); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
       sail.userData.deferNormals = true; sail.userData.bundleR = 0.042 * Math.sqrt(0.5 * m.luff * (m.boom + m.gaff)); far += SAIL_ROWS * SAIL_COLS * 2;
       const tell = makeTelltales([[4, 8, 0], [7, 8, 0], [10, 8, 0]], M.tellR); pivot.add(tell); near += 3 * 4;
@@ -3143,7 +3160,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
   const awaA = Math.abs(st.awa), windward = st.awa >= 0 ? 1 : -1, W = SAIL_COLS + 1, flutter = Math.max(st.luff, (1 - st.quality) * 0.45);
   for (let n = 0; n < X.booms.length; n++) {
     const b = X.booms[n], m = b.m, p = plan && b.pi >= 0 ? plan.booms[b.pi] : null;
-    if (!b.clear && mkClear) b.clear = mkClear(b.lines, 0, 0);
+    if (!b.clear && mkClear && !m.lug) b.clear = mkClear(b.lines, 0, 0);   // (a lug's luff stands ahead of its mast: the clearance's fit is for cloth abaft it; its swing is held by b.stop alone)
     if (b.core) { b.luff = st.luff; b.a = st.boom; b.reefF = st.reefF; }
     else {
       const sheet = p ? p.sheet : st.sheet, luffT = p ? p.luff : st.luff, reef = p ? p.reef : st.reef;
@@ -3162,7 +3179,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     const cb = Math.cos(b.a), sb = Math.sin(b.a);
     b.fill += (clamp((wxl * cb - wzl * sb) * -6, -1, 1) - b.fill) * kf;
     gaffCorners(m, hoist, gC);
-    shapeSail(b.sail, gC[0], gC[1], gC[2], b.fill * camber, b.luff, t, ph, st.side * Math.min(twistMax, (0.09 + 0.2 * ease) * hoist), b.reefF * hoist, 0.03 * hoist, gC[3]);
+    shapeSail(b.sail, gC[0], gC[1], gC[2], b.fill * camber, b.luff, t, ph, st.side * Math.min(twistMax, (0.09 + 0.2 * ease) * hoist) * (m.lug ? 0.3 : 1), b.reefF * hoist, 0.03 * hoist, gC[3]);   // (a lug's yard is held to its mast at the sling: little twist)
     if (b.clear) { _proxy0.rotation = b.pivot.rotation; b.clear.fit(b.sail, _proxy0); } else sailNormals(b.sail);
     b.sail.visible = footBundle(model.bundles, b.sail, model.root, 1 - hoist * (1 - b.reefF), hoist < 0.5, 0.7 + 1.9 * n);   // (the gaff still follows its head)
     // The head of the cloth is laced to the gaff: straight from throat to peak, and the spar lies along it.
@@ -3209,7 +3226,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     const bt = m.rake + GAFF_STEEVE, sl = SHEET_BOOM * m.s;
     if (m.sheet) { gQ.set(0, sl * Math.sin(bt) - 0.14 * Math.cos(bt), -sl * Math.cos(bt) - 0.14 * Math.sin(bt)).applyMatrix4(gM);
       R.seg(gQ.x - 0.025, gQ.y, gQ.z, -0.03, m.sheet.y, m.sheet.z, 0.012); R.seg(gQ.x + 0.025, gQ.y, gQ.z, 0.03, m.sheet.y, m.sheet.z, 0.012); }
-    for (let k = 0; k < 2; k++) { gQ.copy(b.gaff.position).addScaledVector(gD, gl * (k ? 0.45 : 0.8)).addScaledVector(gN, 0.05).applyMatrix4(gM); const q = b.blocks[k]; R.seg(gQ.x, gQ.y, gQ.z, q.x, q.y, q.z, 0.009); }
+    for (let k = m.lug ? 1 : 0; k < 2; k++) { gQ.copy(b.gaff.position).addScaledVector(gD, gl * (m.lug ? m.lug : k ? 0.45 : 0.8)).addScaledVector(gN, 0.05).applyMatrix4(gM); const q = b.blocks[k]; R.seg(gQ.x, gQ.y, gQ.z, q.x, q.y, q.z, 0.009); }
   }
 }
 export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear = null) {
