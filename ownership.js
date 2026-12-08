@@ -35,7 +35,7 @@ import SPECIES_DATA from './species/index.js';
 export const OWN = {
   tiller:   { name: 'Tiller', group: 'helm', price: 220, hint: 'The tiller you steer by.', opts: [
     ['Plain varnished', 0, '#b07a48'], ['Turk\'s heads and a leather grip', 1, '#6e4528'], ['Brass-capped', 2, '#d0a548'], ['Carved mahogany', 3, '#7e3f24']] },
-  bell:     { name: 'Ship\'s bell', group: 'helm', price: 300, hint: 'On the after face of the cabin, to port of the hatch. E beside it rings it.', opts: [
+  bell:     { name: 'Ship\'s bell', group: 'helm', price: 300, hint: 'On the after face of the cabin, or its forward face where the after one is taken. E beside it rings it.', opts: [
     ['None', 0], ['Brass bell', 1, '#d6ad4f'], ['Bronze bell with a bell rope', 2, '#a8743a'], ['The old wreck bell', 3, '#6f8f74', 'loot-bell']] },
   bed:      { name: 'Pet\'s bed', group: 'helm', price: 150, hint: 'Where the ship\'s cat sleeps at night, aft of the cabin.', opts: [
     ['None', 0], ['Wicker basket', 1, '#c99b5b'], ['Sea-chest bed', 2, '#7a4b2c'], ['Rope mat', 3, '#cdb48a']] },

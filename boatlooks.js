@@ -348,7 +348,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
     if (k > 0 && night > 0.02 && free) {
       const G = RIG[shownTier];
       lampPos.set(0, 2.6, G.cz || 0).applyEuler(boat.group.rotation).add(boat.position);
-      P.set(lampPos.x, lampPos.y, lampPos.z, 6 + 0.55 * (G.L || 7)); (xl && xl.col ? Cc.copy(xl.col) : Cc.set(1.0, 0.5, 0.16)).multiplyScalar(k * night); lampMine = true;
+      P.set(lampPos.x, lampPos.y, lampPos.z, 6 + 0.55 * (G.L || 7)); (xl && xl.col ? Cc.set(xl.col.r, xl.col.g, xl.col.b) : Cc.set(1.0, 0.5, 0.16)).multiplyScalar(k * night); lampMine = true;
     } else if (lampMine && !free) lampMine = false;
     else if (lampMine && (k === 0 || night <= 0.02)) { P.w = 0; Cc.set(0, 0, 0); lampMine = false; }
   }

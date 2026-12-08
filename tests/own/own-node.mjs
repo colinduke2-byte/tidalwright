@@ -145,7 +145,7 @@ rec = Y.cleanYard({ tier: 0, owned: [0], up: {} }); refitBoatModel(model, ocean.
 own.giveAll({ string: 1, lampcol: 1 }); st.hoist = 0; for (let i = 0; i < 100; i++) yard.update(h, 0);
 SHARED.lamp.value = 0; yard.update(h, 0); const day = yard.looks.lampExtra();
 SHARED.lamp.value = 1; yard.update(h, 0); yard.update(h, 0); const nightX = yard.looks.lampExtra(), P = SHARED.lampPos.value[5];
-ok('at night the string lights add to the free lamp slot in their colour; by day they do not', day === null && nightX && nightX.k > 0 && nightX.col.r > nightX.col.g && P.w > 0, [day, nightX && nightX.k, P.w]);
+ok('at night the string lights add to the free lamp slot in their colour; by day they do not', day === null && nightX && nightX.k > 0 && nightX.col.r > nightX.col.g && P.w > 0 && SHARED.lampCol.value[5].toArray().every(Number.isFinite) && SHARED.lampCol.value[5].x > SHARED.lampCol.value[5].y, [day, nightX && nightX.k, P.w, SHARED.lampCol.value[5].toArray()]);
 (SHARED.lampHold || (SHARED.lampHold = []))[5] = true; P.w = 30; SHARED.lampCol.value[5].set(1, 1, 1); yard.update(h, 0); yard.update(h, 0);
 ok('a slot the shipyard\'s lanterns hold is left alone', P.w === 30 && SHARED.lampCol.value[5].x === 1);
 SHARED.lampHold[5] = false; P.w = 0; SHARED.lampCol.value[5].set(0, 0, 0); SHARED.lamp.value = 0;
