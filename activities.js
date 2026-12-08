@@ -66,7 +66,7 @@ export const TUNE = {
   // 6. trees
   palmReach: 2.4, palmRefresh: 3, palmCoconuts: [1, 3], palmGreen: 0.25,
   // 7. campfire
-  fireWood: 2, fireHours: 6, fireReach: 3.6, fireRain: 0.5, sleepStorm: 0.55, fireSite: 12,
+  fireWood: 2, fireHours: 6, fireReach: 3.6, fireRain: 0.5, sleepStorm: 0.55, fireSite: 12, fireAhead: 1.3,   // fireAhead: m in front of you the fire is laid
   // coins
   coconut: 3, greenCoconut: 2,
 };
@@ -768,7 +768,12 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       if (act === 'story') api.tellStory(); else if (act === 'cook') say(api.cookFish().text); else say(api.sleepByFire().text);
       return true;
     }
-    if (isBeach(gnd, x, z) && evening() && !api.nearestFind(x, z) && !nearPalm) { const r = api.lightFire(x, z); say(r.text); return true; }
+    if (isBeach(gnd, x, z) && evening() && !api.nearestFind(x, z) && !nearPalm) {
+      // the fire goes on the sand beside you, not under your feet: ahead if that is beach, else to a side, else behind
+      let fx = x, fz = z; const f = player.facing || 0;
+      for (const da of [0, 1.57, -1.57, 3.14]) { const ax = x + Math.sin(f + da) * TUNE.fireAhead, az = z + Math.cos(f + da) * TUNE.fireAhead; if (isBeach(gnd, ax, az)) { fx = ax; fz = az; break; } }
+      const r = api.lightFire(fx, fz); say(r.text); return true;
+    }
     return false;
   });
   api.onNear(() => {

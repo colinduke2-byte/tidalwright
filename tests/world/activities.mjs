@@ -194,7 +194,7 @@ if (want('camp')) {
     P.setMode('walk', { x: q.x, z: q.z, facing: 0 }); tw.advance(1.5); (P.prompt = '', P.onNear()); out.promptNoWood = P.prompt;
     out.noWoodMsg = (P.onInteract(0), P.message);
     S.g.activities.pocket = { forkeddriftwood: 1, cedarslat: 1, corknetfloat: 2 }; (P.prompt = '', P.onNear()); out.promptWood = P.prompt;
-    P.onInteract(0); out.litMsg = P.message; out.fire = !!S.g.activities.fire; out.pocketLeft = { ...S.g.activities.pocket };
+    P.onInteract(0); out.litMsg = P.message; out.fire = !!S.g.activities.fire; out.fireDist = S.g.activities.fire ? Math.hypot(S.g.activities.fire.x - P.position.x, S.g.activities.fire.z - P.position.z) : -1; out.pocketLeft = { ...S.g.activities.pocket };
     tw.advance(0.5); out.drawn = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawn.push(o.name); });
     (P.prompt = '', P.onNear()); out.promptStory = P.prompt;
     P.onInteract(0); out.story1 = P.message; tw.advance(3.6); out.story2 = P.message;
@@ -216,6 +216,7 @@ if (want('camp')) {
   ok(r.promptNoWood === 'E gather driftwood for a fire' && /needs 2 pieces of driftwood/.test(r.noWoodMsg), 'on a beach after dusk, without wood, it says what a fire needs', r.noWoodMsg);
   ok(r.promptWood === 'E light a campfire' && r.fire && /light it/.test(r.litMsg) && r.pocketLeft.corknetfloat === 2 && !r.pocketLeft.forkeddriftwood, 'with two pieces of driftwood E lights a fire and uses them', r.pocketLeft);
   ok(r.drawn.length === 1, 'the fire is drawn');
+  ok(r.fireDist > 1 && r.fireDist < 3, 'the fire is laid on the sand beside you, not under your feet', r.fireDist);
   ok(r.promptStory === 'E listen to a story by the fire' && /tells it by the fire/.test(r.story1) && r.story2.length > 20 && r.story2 !== r.story1, 'by the fire E tells the night\'s story, a line at a time', [r.story1, r.story2]);
   ok(r.promptCook === 'E cook a fish' && /You cook the red snapper/.test(r.cookMsg) && r.bagAfterCook === 0, 'with a fish in the bag, E cooks it', r.cookMsg);
   ok(r.promptSleep === 'E sleep by the fire' && r.day[1] === r.day[0] + 1 && r.day[2] === 6 && r.fireAfter === null && r.nights === 1, 'then E sleeps until 06:00 next morning and the fire is out', r.day);
