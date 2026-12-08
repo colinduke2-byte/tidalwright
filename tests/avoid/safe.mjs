@@ -48,7 +48,7 @@ function scene(name, { boat, world, ocean, kinds, script, frames = 900, camera =
     };
     const all = [];
     meshes.forEach(({ m, k }, mi) => { for (let i = 0; i < k.A.length; i++) { const o = i * 16, R = caps(raws[mi], o, k.L), D = caps(m.instanceMatrix.array, o, k.L); all.push({ R, D }); const pr = pens(R), pd = pens(D);
-      for (const key of ['hull', 'chain', 'bed', 'surf']) worst[key] = Math.max(worst[key], pd[key] - Math.max(pr[key], 0));
+      for (const key of ['hull', 'chain', 'bed', 'surf']) worst[key] = Math.max(worst[key], pd[key] - Math.max(pr[key], 0) - (key === 'surf' && pr.surf > 0 ? 0.35 : 0));   // (an animal its script has breaking the surface may poke 0.35 m further out: avoid.js surfTol)
       if (pr.hull > 0.05) inside.raw++; if (pd.hull > 0.05) { inside.drawn++; if (process.env.DBGH) console.log('H', f, k.name, i, pr.hull.toFixed(2), pd.hull.toFixed(2), JSON.stringify(av.stats), JSON.stringify(av.peek(/dolphin/).filter((q) => q.i === i).map((q) => q.off.map((v) => +v.toFixed(2)))), [D.ax, D.ay, D.az, D.bx, D.by, D.bz].map((v) => +(v).toFixed(2)).join(','), boat.position.z.toFixed(2)); } } });
     for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
       const A = all[a], B = all[b]; if (Math.abs(A.D.ax - B.D.ax) > 30 || Math.abs(A.D.az - B.D.az) > 30) continue;
