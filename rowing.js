@@ -56,9 +56,9 @@ export const ROW_TIERS = [
   // their tune as before: period x sqrt(hull), thrust x acc, yaw x acc x turn
   { name: 'oars',   pairs: 1, Lo: 2.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 1.626, reach: 0.42, eff: 6, thrust: 4.35, c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 3.825,  yawDamp: 1.25, hull: 0.5,  acc: 1.5,  turn: 1.7 },
   { name: 'oars',   pairs: 1, Lo: 2.9, inb: 0.68, blade: 1,    z: [-1.43],                   period: 2.158, reach: 0.42, eff: 6, thrust: 3.77, c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 2.4375, yawDamp: 1.25, hull: 0.88, acc: 1.3,  turn: 1.25 },
-  // the fishing smack: two pairs of long sweeps, one abreast of the helm and one forward of her mast and its shrouds, between the main
-  // hatch and the forward hatch (tests/row/clear.mjs); she rows like a heavy boat: slow, with a weak pull for her weight and a slow turn
-  { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 5.5],              period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.3,  acc: 0.52, turn: 0.62 },
+  // the fishing smack: two pairs of long sweeps, one abreast of the helm and one abreast of the forward hatch, forward of her mast, shrouds, davit and pots
+  // (tests/row/clear.mjs); she rows like a heavy boat: slow, with a weak pull for her weight and a slow turn
+  { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 6.4],              period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.3,  acc: 0.52, turn: 0.62 },
 ];
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {

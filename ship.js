@@ -1808,7 +1808,7 @@ function buildSheetLeads(B, G) {
 function buildBigDetails(B, G) {
   const dy = deckHeight, WHITE = '#f4f1ea', BLUE = '#2f5d8a', bow = G.bow;
   buildSheetLeads(B, G);
-  B.tag('fenders'); for (const sx of [1, -1]) for (const z of [-1.25, bow * 0.28, bow * 0.6]) {   // fenders
+  B.tag('fenders'); for (const sx of [1, -1]) for (const z of [G.smack ? -0.45 : -1.25, bow * 0.28, bow * 0.6]) {   // fenders (the smack's first is moved forward, out of the helm sweep's reach)
     const y = sheerAt(z) - 0.5, x = sx * (Math.max(halfBreadth(z, y), beamAt(z)) + 0.1);
     B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), WHITE, B.at(x, y, z));
     B.geo(new THREE.CylinderGeometry(0.06, 0.1, 0.07, 8), BLUE, B.at(x, y + 0.245, z)); B.geo(new THREE.CylinderGeometry(0.1, 0.06, 0.07, 8), BLUE, B.at(x, y - 0.245, z));
