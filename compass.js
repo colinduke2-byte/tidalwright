@@ -11,6 +11,7 @@
 // Hidden while any menu, the market, the bag or the map is open (the `hidden` callback), and while the game is paused.
 // Bearings: 0 = north (-z), 90 = east (+x). Size follows the window up to a cap, so it stays small at 4K. Respects safe areas.
 import * as THREE from 'three';
+import { hudZoom } from './hud.js';   // the display's one size rule: the strip is drawn at that scale (hud.js sets --hud-z)
 
 const W0 = 420, H0 = 50, STRIP_L = 62, STRIP_R = 352, FOV = 50;      // logical units; strip shows heading +- FOV degrees
 const INK = '#eaf7ff', QUIET = '#a9cbe0', ACCENT = '#ffd27a', WAYPOINT = '#ff8e72', CREAM = '#fff0c8';
@@ -23,7 +24,7 @@ const DEG3 = Array.from({ length: 360 }, (_, i) => `${String(i).padStart(3, '0')
 const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km` : `${Math.round(m / 10) * 10} m`);
 
 const CSS = `
-.twc { position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 10; pointer-events: none;
+.twc { zoom: var(--hud-z, 1); position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 10; pointer-events: none;
   background: rgba(8,30,46,0.62); border-radius: 12px; backdrop-filter: blur(3px); opacity: 1; transition: opacity .25s; }
 .twc.off { opacity: 0; }
 /* phone: the pause button owns the top-right corner (44 px + 16 px edge), so the strip hugs the left and shrinks to fit (layout() sizes it) */
@@ -43,9 +44,9 @@ export function createCompass({ camera, boat, player, ocean, state, map, hidden 
   const debug = { heading: 0, boatBearing: 0, hidden: true, waypoint: null, markers: [], wind: { toward: 0, from: 0, kn: 0 }, redraws: 0 };
 
   function layout() {
-    const w = window.innerWidth; dpr = Math.min(2, window.devicePixelRatio || 1);
+    const z = hudZoom(), w = window.innerWidth / z; dpr = Math.min(2, window.devicePixelRatio || 1) * z;   // the strip is zoomed by hud.js: size it in the zoomed units, draw it at full resolution
     if (w === lastW && dpr === lastDpr) return; lastW = w; lastDpr = dpr;
-    u = Math.min(1.25, Math.max(0.75, w * 0.34 / W0));            // about a third of the window, capped (525 px) so it stays small at 4K
+    u = Math.min(1.25, Math.max(0.75, w * 0.34 / W0));            // about a third of the window, capped (525 px) before the display zoom
     // phone: leave the top-right corner to the pause button (8 px edge, 16 px + 44 px button, 8 px gap)
     if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches) u = Math.min(u, Math.max(0.5, (w - 76) / W0));
     cv.style.width = `${Math.round(W0 * u)}px`; cv.style.height = `${Math.round(H0 * u)}px`;

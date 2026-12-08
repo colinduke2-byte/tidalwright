@@ -30,7 +30,48 @@ export const HUD_STYLE = Object.freeze({
   width: 296, widthSmall: 196, widthPhone: 164,   // the right column: wide, 980 px and under, 760 px and under
 });
 const S = HUD_STYLE;
-const CSS = `
+// ---- one size rule for the display (same unit as the shop and menu panels, ui-style.js UI_PX) ----
+// The display grows with the smaller side of the window: 1 at 768 px tall and under, 1.2 at 1920x1080, 1.44 at 2560x1440,
+// 1.92 at 3840x2160, never more than 2. It also never grows past the point where the window, divided by the unit, is
+// narrower than 1100 px, so a tall narrow window keeps the layout it has today. Two ways of applying it, so that nothing
+// has to be edited in the thirty modules that make a toast or a bar:
+//   - the column on the right (HUD_STYLE panels, the sounder, the sail line) is written in px here and every px length is
+//     turned into a multiple of --hud-px (scaleHud), so its boxes, type and the sounder's drawing grow together;
+//   - every other fixed piece of the display (compass, title card, key strip, tool bar, toasts, prompts cards, fishing panel,
+//     frame rate, map button) takes `zoom: var(--hud-z)`, which scales its lengths, type, padding and position in one go.
+// --hud-z is the number (1.2), --hud-px the same as a length (1.2px), --hud-w the window width in the zoomed pieces' own
+// units (a vw length is not divided by the zoom there). All three are set on :root by setHudVars() and follow a resize.
+export function hudZoom(w = typeof innerWidth === 'number' ? innerWidth : 1280, h = typeof innerHeight === 'number' ? innerHeight : 720) {
+  const unit = Math.min(2, Math.max(1, 0.000667 * Math.min(w, h) + 0.4815));
+  return Math.max(1, Math.min(unit, w / 1100));
+}
+export function setHudVars() {
+  if (typeof document === 'undefined' || !document.documentElement) return 1;
+  const z = +hudZoom().toFixed(4), st = document.documentElement.style;
+  st.setProperty('--hud-z', String(z)); st.setProperty('--hud-px', z + 'px'); st.setProperty('--hud-w', (innerWidth / z).toFixed(1) + 'px');
+  return z;
+}
+if (typeof window !== 'undefined') { setHudVars(); window.addEventListener('resize', setHudVars); }
+/** Turn every px length inside the rules of `css` into calc(n * var(--hud-px)); media conditions and rules matching `skip` are left alone. */
+function scaleHud(css, skip) {
+  return css.replace(/([^{}]*)\{([^{}]*)\}/g, (m, sel, body) => (skip.test(sel.replace(/\/\*[\s\S]*?\*\//g, '').trim()) ? m
+    : sel + '{' + body.replace(/(-?)(\d*\.?\d+)px\b/g, (_, sg, n) => `calc(${sg}${n} * var(--hud-px))`) + '}'));
+}
+/** Pieces of the display that sit straight in the page and take the zoom. */
+export const HUD_ZOOM_SELECTORS = ['.hud', '.keys', '.hint', '.tool', '.breath', '.sailhint', '.msg', '.tw-tide', '.twc-hint', '.twc-cross', '.tw-toast', '.tw-release',
+  '.tw-spear', '.tw-best', '.twd-hud', '.tw-health', '.twb-hud', '.twb-toast', '.twt-toast', '.gd-toast', '.kelp-toast', '.isx-toast', '.poi-toast', '.poi-note', '.geo-toast',
+  '.wk-toast', '.wk-note', '.ru-toast', '.lm-toast', '.lm-note', '.lh-toast', '.lh-card', '.bw-toast', '.bw-gauge', '.twev', '.twl-toasts', '.rp-toasts', '.twsn-read',
+  '.fx-panel', '.fx-lure', '.inv-bar', '.inv-note', '.twg-fps', '.twg-gear', '.twmap-open', '.twj-toast', '.tw-hudnote'];
+// small floating prompts and name tags are placed by script in window pixels, so they cannot take a zoom: size them instead
+const HUD_PROMPTS = ['.poi-prompt', '.lm-prompt', '.wk-prompt', '.kelp-prompt', '.lh-prompt', '.ru-prompt', '.geo-prompt'];
+const COL_SKIP = /^(:root|body|\.twm-toast|\.tw-hudnote|\.tw-touch2|\.tw-rel|\.tw-mid)/;   // :root keeps the plain HUD_STYLE numbers; the rest is touch, narrow-window and zoomed-piece rules
+const CSS_RAW = `
+:root { --hud-z: 1; --hud-px: 1px; --hud-w: 100vw; }
+${HUD_ZOOM_SELECTORS.join(', ')} { zoom: var(--hud-z, 1); }
+body :is(${HUD_PROMPTS.join(', ')}) { font-size: calc(13px * var(--hud-z, 1)); padding: calc(4px * var(--hud-z, 1)) calc(9px * var(--hud-z, 1)); border-radius: calc(7px * var(--hud-z, 1)); }
+body .rp-tags > * { font-size: calc(12px * var(--hud-z, 1)); }
+`;
+const CSS_BODY = `
 :root { --tw-panel: ${S.panel}; --tw-radius: ${S.radius}px; --tw-gap: ${S.gap}px; --tw-pad: ${S.padY}px ${S.padX}px; --tw-font-size: ${S.fontSize}px; --tw-ink: ${S.ink}; --tw-quiet: ${S.quiet}; --tw-accent: ${S.accent}; }
 .tw-col { position: fixed; right: calc(${S.edge}px + env(safe-area-inset-right, 0px)); top: calc(${S.edge}px + env(safe-area-inset-top, 0px)); z-index: 5;
   width: min(${S.width}px, calc(100vw - ${2 * S.edge}px)); display: flex; flex-direction: column; align-items: stretch; gap: ${S.gap}px; pointer-events: none;
@@ -38,7 +79,7 @@ const CSS = `
 .tw-col > .stats, .tw-col > .inv-hud, .tw-col > .twl-list, .tw-col .twy-chip, .tw-col .twy-sonar { position: static; box-sizing: border-box; width: 100%; max-width: none; min-width: 0; margin: 0;
   padding: ${S.padY}px ${S.padX}px; border-radius: ${S.radius}px; background: ${S.panel}; backdrop-filter: blur(${S.blur}px); font-size: ${S.fontSize}px; line-height: ${S.lineHeight}; text-align: left; }
 .tw-col > .stats { justify-content: space-between; gap: 10px; }
-.tw-col > .stats #windArrow { flex: none; }
+.tw-col > .stats #windArrow { flex: none; width: 44px; height: 44px; }
 .tw-col > .stats .stat b { font-size: 15px; line-height: 1.3; }
 .tw-col > .stats .stat span { font-size: 11.5px; white-space: nowrap; }
 .tw-col > .inv-hud { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 2px; }
@@ -50,13 +91,17 @@ const CSS = `
 .tw-col .twy-sonar .twy-depth b { font-size: 15px; }
 .tw-col .twy-sonar .twy-depth span, .tw-col .twy-sonar .twy-fish { font-size: 11.5px; }
 .tw-col > .twl-list { pointer-events: auto; }
+.tw-col > .twl-list h2, .tw-col > .twl-list small { font-size: 11.5px; }
+.tw-col > .twl-list div { gap: 6px; }
+.tw-col > .twl-list .twl-dot { width: 10px; height: 10px; }
+.tw-col .twy-chip kbd { font-size: 11px; }
 /* the save notice (menu.js) sits just left of the column */
 .twm-toast { right: calc(max(${S.edge}px, env(safe-area-inset-right)) + ${S.width + S.gap}px); }
 @media (max-width: 980px) { .twm-toast { right: calc(max(${S.edge}px, env(safe-area-inset-right)) + ${S.widthSmall + S.gap}px); } }
 @media (max-width: 760px) { .twm-toast { right: calc(max(${S.edge}px, env(safe-area-inset-right)) + ${S.widthPhone + S.gap}px); } }
 .tw-col.quiet .twy-sonar { display: none !important; }
 /* small windows: the readouts lose their labels (index.html), so the column narrows and the purse goes back to one row per line */
-@media (max-width: 980px) { .tw-col { width: min(${S.widthSmall}px, calc(100vw - ${2 * S.edge}px)); } .tw-col > .stats, .tw-col > .inv-hud, .tw-col > .twl-list, .tw-col .twy-chip, .tw-col .twy-sonar { padding: ${S.padY - 2}px ${S.padX - 2}px; } .tw-col > .inv-hud { grid-template-columns: 1fr; } }
+@media (max-width: 980px) { .tw-col { width: min(${S.widthSmall}px, calc(100vw - ${2 * S.edge}px)); } .tw-col > .stats, .tw-col > .inv-hud, .tw-col > .twl-list, .tw-col .twy-chip, .tw-col .twy-sonar { padding: ${S.padY - 2}px ${S.padX - 2}px; } .tw-col > .inv-hud { grid-template-columns: 1fr; } .tw-col > .stats #windArrow { width: 34px; height: 34px; } }
 /* phone width: the compass takes the whole top row, the column starts under it */
 @media (max-width: 760px) { .tw-col { width: min(${S.widthPhone}px, calc(100vw - ${2 * S.edge}px)); top: calc(54px + env(safe-area-inset-top, 0px)); } .tw-col > .stats #windArrow { width: 30px; height: 30px; } }
 /* ---- narrow windows: one stack of notices on the left */
@@ -111,7 +156,7 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
 @media (min-width: 981px) {
   body .inv-bar, body .fx-panel, body .fx-lure { box-sizing: border-box; width: ${S.width}px; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; }
-  body .hint { max-width: calc(100vw - 360px); }
+  body .hint { max-width: calc(var(--hud-w, 100vw) - 360px); }
 }
 body.tw-nohud > :not(canvas):not(script):not(style):not(#err):not(.tw-hudnote):not(.tw-touch2) { visibility: hidden !important; pointer-events: none !important; }
 .tw-hudnote { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 90; padding: 8px 14px; border-radius: ${S.radius}px;
@@ -121,6 +166,7 @@ body.tw-nohud > :not(canvas):not(script):not(style):not(#err):not(.tw-hudnote):n
 .tw-hudnote kbd { background: rgba(255,255,255,0.12); border-radius: 4px; padding: 1px 5px; font: inherit; }
 @media (prefers-reduced-motion: reduce) { .tw-hudnote { transition: none; } }
 `;
+const CSS = CSS_RAW + scaleHud(CSS_BODY, COL_SKIP);
 
 export function createHud({ state, player, uiOpen = () => false, starNav = () => null, catchLog = null }) {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
