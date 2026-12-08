@@ -38,6 +38,7 @@ import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel r
 import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST } from './outposts.js';
 import { getRoster } from './roster.js';
+import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -200,16 +201,16 @@ function worstAlong(weatherAt, a, b, T0, sec) {
   return { worst, mid, start: weatherAt(a.x, a.z, T0) || 0 };
 }
 /** A hired skipper on a route you sailed: { ok, reason?, fee, sec, delay, line, km }. */
-export function skipperQuote({ routes, from, to, money = 0, weatherAt = () => 0, now = 0, solo = true }) {
+export function skipperQuote({ routes, from, to, money = 0, weatherAt = () => 0, now = 0, solo = true, stores = null }) {   // stores: ketch.js storesOf (her fee and weather delay)
   const S = TRAVEL.skipper, A = placeById(from), B = placeById(to);
   if (!A || !B || from === to) return { ok: false, reason: 'Choose somewhere else to go.' };
   const r = routes[routeKey(from, to)];
   if (!r) return { ok: false, reason: `You have not sailed between ${A.name} and ${B.name} yourself yet. A skipper only takes a route you know.` };
-  const fee = Math.max(S.minFee, Math.round(S.perKm * r.km)), base = r.sec * S.slow;
+  const fee = Math.max(S.minFee, Math.round(S.perKm * r.km * (stores ? stores.skipperFee : 1))), base = r.sec * S.slow, dk = stores ? stores.stormDelayK : 1;
   const w = worstAlong(weatherAt, A, B, now, base);
   let delay = 0, line = LINES.skipperGo[(r.n + Math.round(r.km * 10)) % LINES.skipperGo.length];
-  if (w.worst > S.storm) { delay = base * S.stormDelay; line = LINES.skipperStorm; }
-  else if (w.worst > S.squall) { delay = base * S.squallDelay; line = LINES.skipperSquall; }
+  if (w.worst > S.storm) { delay = base * S.stormDelay * dk; line = LINES.skipperStorm; }
+  else if (w.worst > S.squall) { delay = base * S.squallDelay * dk; line = LINES.skipperSquall; }
   const out = { ok: true, fee, sec: base + delay, delay, line, km: r.km, from: A, to: B, risk: w.worst };
   if (!solo) return { ...out, ok: false, reason: 'A hired skipper is for solo games for now.' };
   if (w.start > S.storm) return { ...out, ok: false, reason: 'No skipper will cast off in a storm. Wait for it to pass.' };
@@ -313,6 +314,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   const tier = () => (yard && yard.record ? yard.record.tier | 0 : 0);
   const draught = () => ((tiers && tiers[(yard && yard.shown ? yard.shown.tier : 0) | 0]) || { draught: 1.2 }).draught || 1.2;
   const mine = () => !yard || !yard.shown || yard.shown === yard.record;   // sailing my own boat (not a friend's)
+  const myStores = () => storesOf(tiers && tiers[tier()]), shownStores = () => storesOf(tiers && tiers[(yard && yard.shown ? yard.shown.tier : 0) | 0]);   // the ketch's stores (ketch.js), or null
   const aboard = () => player.mode === 'helm' || player.mode === 'crew';
   const weatherAt = (x, z, Tw) => (weather && weather.at ? weather.at(x, z, Tw).sigma : 0);
   const nowW = () => ((state.g.day || 1) - 1) * DAY_SECONDS + state.g.time;
@@ -395,7 +397,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       if (modes && modes.sleeping) modes.sleeping(true);
       skipClock(target, (left) => {
         if (safe || target - left < HOUR_S) return true;   // (the first hour you sleep through anything)
-        if (weatherAt(boat.position.x, boat.position.z, nowW()) > TRAVEL.sleep.storm) { woke = true; return false; }   // a blow at anchor wakes you
+        if (weatherAt(boat.position.x, boat.position.z, nowW()) > (shownStores() ? shownStores().sleepStorm : TRAVEL.sleep.storm)) { woke = true; return false; }   // a blow at anchor wakes you (the ketch rides out more)
         return true;
       });
       if (modes && modes.sleeping) modes.sleeping(null);
@@ -469,7 +471,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     const from = herePlace();
     if (!from) return { ok: false, text: 'A skipper starts from a landing: bring the boat in to an island first.' };
     if (!boatReady()) return { ok: false, text: 'Go back aboard first. The skipper sails your own boat.' };
-    const q = why(skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: goOk() }));
+    const q = why(skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: goOk(), stores: myStores() }));
     if (!q.ok) return { ok: false, text: q.reason };
     state.addMoney(-q.fee);
     const A = placeById(from), B = placeById(to);
@@ -668,7 +670,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     h += '<h3>Your routes</h3>';
     for (const r of rs) {
       const A = placeById(r.a), B = placeById(r.b), to = from === r.a ? r.b : from === r.b ? r.a : null;
-      const q = to ? why(skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: goOk() })) : null;
+      const q = to ? why(skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: goOk(), stores: myStores() })) : null;
       h += `<div class="twv-row"><div><b>${esc(A.name)} and ${esc(B.name)}</b><small>${r.km.toFixed(1)} km, your best ${hoursText(r.sec)}; sailed ${r.n} ${r.n === 1 ? 'time' : 'times'}.${q ? ` To ${esc(placeById(to).name)}: ${coins(q.fee)}, ${hoursText(q.sec)}${q.delay ? ', with weather on the way' : ''}.` : ''}</small>${q && !q.ok ? `<small class="twv-why">${esc(q.reason)}</small>` : ''}</div>${to ? btn(`Sail to ${placeById(to).name}`, 'skipper', { to }, !q.ok) : ''}</div>`;
     }
     return h;

@@ -24,9 +24,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ───────────────────────────── 1. Live fish ─────────────────────────────
 export const LIVE_BONUS = 1.2;             // live fish sell for a fifth more
-export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran
+export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6, 6];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran, expedition ketch
 // The tier whose deck fittings a boat takes (ship.js RIG[].like): the fishing smack's grill and smoker are the classic three-master's.
-const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2], kin = (t) => KIN[t | 0] ?? t;
+const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2, 3], kin = (t) => KIN[t | 0] ?? t;
 onJunkTier((t) => { LIVE_SLOTS[t] = JUNK_LIVE; KIN[t] = 3; });   // the junk-rigged trader: the three-master's deck fittings, the biggest tanks
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
@@ -85,7 +85,7 @@ export function deckPlan(tier, geo) {
   const r = 0.17, gx = GRILL_X(tier, bx);
   P.grill = { x: gx, z: -3.62, y: Math.max(yr - 0.05, geo.sheer(-3.3) + 0.3), r };
   if (tier >= 2) {
-    const at = SMOKER_AT[own], sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = geo.sheer(sz) - geo.bul;
+    const at = SMOKER_AT[own] || geo.smoker || (geo.G && geo.G.smoker), sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = geo.sheer(sz) - geo.bul;
     const room = geo.ceil ? geo.ceil(sx, sz) - 0.06 - (y + 0.1) - 0.45 : 0.78;   // the pipe and its cap add 0.45; a boom sweeps over the side deck
     P.smoker = { x: sx, z: sz, y, w: 0.4, d: 0.36, h: clamp(room, 0.42, 0.78) };
   }
@@ -102,6 +102,7 @@ const SMOKER_Z = { 2: -0.8, 3: -0.8 }, SMOKER_IN = { 2: 0.3, 3: 0.3 };   // on t
 // (ship.js RIG[8].houses[0]: 1.15 m its half width at the deck), between its first two ports, in its lee and off her open
 // side deck. x is its middle: the house's side, a hand's breadth, half its width (0.4).
 const SMOKER_AT = { 8: { x: 1.15 + 0.04 + 0.2, z: 0.55 } };
+// (a newer boat gives her own as RIG[].smoker, { x, z }: geo.smoker from ship.js, geo.G from cabins.js. The expedition ketch's.)
 
 /** The deck E spots (boat space) for the fittings that are on this boat. up: the fitted parts. */
 export function deckSpots(tier, up, geo) {
@@ -183,6 +184,7 @@ onJunkTier((t) => { GALLEY_LEN[t] = 1.1; TANK_LEN[t] = 0.48; ICE_LEN[t] = 0.38; 
  * No galley on the sloop's cuddy (tier 0).
  */
 export function cabinLayout(tier, up, za, zEnd) {
+  if (!GALLEY_LEN[tier] && tier !== kin(tier)) tier = kin(tier);   // a newer boat with no runs of her own lays out like her kin (the expedition ketch: the three-master)
   if (!GALLEY_LEN[tier]) return [{ kind: 'fill', z0: za, z1: zEnd }];
   const runs = []; let z = za;
   const add = (kind, len) => { const z1 = Math.min(zEnd, z + len); if (z1 > z + 1e-3) runs.push({ kind, z0: z, z1 }); z = z1; };

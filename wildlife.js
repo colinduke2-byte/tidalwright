@@ -48,6 +48,7 @@ import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
 import { coopHub } from './coophome.js';
+import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
@@ -774,11 +775,12 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!rec || sc.total >= rec[0]) { const u = grabThumb(); if (u) { thumbs.delete(key); thumbs.set(key, u); saveThumbs(); } }
     // pay: the record fee for a better picture, and an open request of Dr Quayle's
     let paid = 0, request = null;
-    const fee = photoPay(sc.stars, best.rarity, best.prot, before);
+    const lab = labNow(), need = labStars(best.rarity === 'rare' || best.rarity === 'legendary' ? WILD.pay.requestStars - 1 : WILD.pay.requestStars, lab);   // (her lab: one star fewer)
+    const fee = labFee(photoPay(sc.stars, best.rarity, best.prot, before), lab);
     if (fee > 0) paid += pay(fee, `A ${sc.stars}-star picture of ${keepCaps(best.name)}`, key.startsWith('bird:') ? null : key);
     const q = REQUESTS.find((r) => r.s === key && d.rq.open.includes(r.id));
-    if (q && sc.stars >= (best.rarity === 'rare' || best.rarity === 'legendary' ? WILD.pay.requestStars - 1 : WILD.pay.requestStars)) {
-      const coins = WILD.pay.request[best.rarity] ?? WILD.pay.request.common;
+    if (q && sc.stars >= need) {
+      const coins = labFee(WILD.pay.request[best.rarity] ?? WILD.pay.request.common, lab);
       paid += pay(coins, `Dr Quayle's request: ${q.text}`, key);
       d.rq.open = d.rq.open.filter((id) => id !== q.id); d.rq.done.push(q.id); request = q; refillRequests();
     }
@@ -786,9 +788,10 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const why = sc.words.length ? sc.words.join(', ') : 'a fair picture';
     let html = `<b>${esc(best.name)}</b><span class="st" aria-label="${sc.stars} of 5 stars">${stars}</span><span>${esc(why[0].toUpperCase() + why.slice(1))}.</span>`;
     if (first) html += '<span>New in your album.</span>';
-    if (request) html += `<span class="pay">Dr Quayle wanted this one. ${WILD.pay.request[best.rarity] ?? WILD.pay.request.common} coins.</span>`;
-    if (paid > 0 && (!request || paid > (WILD.pay.request[best.rarity] ?? 0))) html += `<span class="pay">${request ? 'With the record fee' : 'Record fee'}: ${paid} coins in all.</span>`;
-    if (!request) { const want = REQUESTS.find((r) => r.s === key && d.rq.open.includes(r.id)); if (want) html += `<span>Dr Quayle wants a picture with ${best.rarity === 'rare' || best.rarity === 'legendary' ? WILD.pay.requestStars - 1 : WILD.pay.requestStars} stars or more of this one.</span>`; }
+    if (request) html += `<span class="pay">Dr Quayle wanted this one. ${labFee(WILD.pay.request[best.rarity] ?? WILD.pay.request.common, lab)} coins.</span>`;
+    if (lab && paid > 0) html += '<span>Studied at the ketch\'s lab bench: research pays half as much again.</span>';
+    if (paid > 0 && (!request || paid > labFee(WILD.pay.request[best.rarity] ?? 0, lab))) html += `<span class="pay">${request ? 'With the record fee' : 'Record fee'}: ${paid} coins in all.</span>`;
+    if (!request) { const want = REQUESTS.find((r) => r.s === key && d.rq.open.includes(r.id)); if (want) html += `<span>Dr Quayle wants a picture with ${need} stars or more of this one.</span>`; }
     showCard(html, 6);
     C.last = { key, name: best.name, score: sc.total, stars: sc.stars, words: sc.words, paid, request: request ? request.id : null, first, behaviour: best.beh, dist: best.dist };
     state.emit('photo', C.last); state.emit('change');
@@ -1284,9 +1287,10 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         let h = `<div class="twl-j"><p class="q">${d.cam ? `${keys.length} ${keys.length === 1 ? 'animal' : 'animals'} in your album. Pictures and rescues have earned ${Math.round(d.paid)} coins.` : 'Buy the box camera at the market stall to take pictures of animals.'}</p>`;
         if (d.cam) {
           h += '<h3>Dr Quayle\'s requests</h3>';
+          const lab = labNow(); if (lab) h += '<p class="q">You are near the ketch\'s lab bench: each request needs one star fewer, and research pays half as much again.</p>';
           if (!d.rq.open.length) h += '<p class="q">No requests just now.</p>';
           for (const id of d.rq.open) { const q = REQUESTS.find((r) => r.id === id); if (!q) continue; const sp = speciesById(q.s); const rar = (sp && sp.rarity) || 'common';
-            h += `<div class="it"><b>${esc(nameOf(q.s))}</b><span>${esc(q.text)}</span><span class="q">${rar === 'rare' || rar === 'legendary' ? WILD.pay.requestStars - 1 : WILD.pay.requestStars} stars or more: ${WILD.pay.request[rar] ?? WILD.pay.request.common} coins.</span></div>`; }
+            h += `<div class="it"><b>${esc(nameOf(q.s))}</b><span>${esc(q.text)}</span><span class="q">${labStars(rar === 'rare' || rar === 'legendary' ? WILD.pay.requestStars - 1 : WILD.pay.requestStars, lab)} stars or more: ${labFee(WILD.pay.request[rar] ?? WILD.pay.request.common, lab)} coins.</span></div>`; }
           if (d.rq.done.length) h += `<p class="q">Requests done: ${d.rq.done.length}.</p>`;
         }
         if (keys.length) {

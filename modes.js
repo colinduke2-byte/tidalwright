@@ -53,7 +53,7 @@ export const SURVIVAL = {
   skipNight: [18, 6],                    // a clock skip while the game is paused, starting in these hours (from, until), counts as sleep unless modes.sleeping(false) was called
   // water: free from the spring at the hut and the tap at the dock; a cask aboard (litres by boat id); 1 litre = 12 points
   pointsPerLitre: 12,
-  caskLitres: { sloop: 20, dinghy: 4, skiff: 8, cutter: 40, smack: 60, lugger: 50, catamaran: 80, schooner: 80, classic: 100, junk: 140 },
+  caskLitres: { sloop: 20, dinghy: 4, skiff: 8, cutter: 40, smack: 60, lugger: 50, catamaran: 80, schooner: 80, classic: 100, junk: 140, ketch: 200 },
   autoSipBelow: 40,                      // aboard with the cask: sip from it when water falls under this
   // provisions bought on shore, until cooking has its own dishes: a meal at the market stall
   meal: { price: 8, food: 40, water: 8 },

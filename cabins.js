@@ -48,7 +48,8 @@
 import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
 import { SHARED } from './shared.js';
-import { LIVE_KG } from './shipyard.js';
+import { LIVE_KG, tierOf } from './shipyard.js';
+import { KETCH, buildLabBench } from './ketch.js';   // the expedition ketch's saloon and lab bench (fleet wave 2)
 import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -125,6 +126,10 @@ SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, za: -0.41, zf: 2.05, xs: 0.5
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
 // that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
 export const CABIN_HOOKS = { build: [], key: [] };
+// The expedition ketch (ketch.js): her saloon under the deckhouse and her lab bench across its forward end. A build hook may
+// return { spots: [{ id, x, z, r, label, say() }] }: E there shows say()'s text.
+SPECS[tierOf('ketch')] = KETCH.cabin;
+CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
 export const hasCabinFor = (tier) => !!SPECS[tier];
 
 // ───────────────────────────── Materials ─────────────────────────────
@@ -694,8 +699,9 @@ export function buildInterior(tier, up = {}) {
   const glass = Bg.mesh(M.glass); glass.name = 'cabin-glass'; glass.castShadow = glass.receiveShadow = false; glass.renderOrder = 2; group.add(glass);
   group.traverse((o) => { o.frustumCulled = false; });
   const aftX = (y) => (y > yd(za) ? xWall(y, za) : xh(za, y));   // the inside half width of the after bulkhead at height y
-  for (const f of CABIN_HOOKS.build) f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, aftX, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
-    makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL });
+  const hookSpots = [];
+  for (const f of CABIN_HOOKS.build) { const r = f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, aftX, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
+    makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL }); if (r && r.spots) hookSpots.push(...r.spots); }
 
   // ── the plan: where you walk, where the camera may go, what E does, what ship.js cuts open ──
   const zFoot = za + 0.5 + S.ladder + 0.2;   // standing at the foot of the ladder
@@ -735,6 +741,7 @@ export function buildInterior(tier, up = {}) {
   }
   if (tank) plan.spots.push({ id: 'tank', x: wx, z: tank.z, zr: tank.zr, r: 0.4, label: LABEL.tank });
   if (ice) plan.spots.push({ id: 'ice', x: wx, z: ice.z, zr: ice.zr, r: 0.4, label: LABEL.ice });
+  plan.spots.push(...hookSpots);   // (a build hook's own: the ketch's lab bench)
   plan.tank = tank ? { box: tank.box, slots: LIVE_SLOTS[tier] } : null; plan.hasIce = !!ice;
   return { group, plan };
 }
@@ -826,6 +833,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     else if (sp.id === 'chart') { if (map && map.open) map.open(); }
     else if (sp.id === 'journal') { if (journal && journal.open) journal.open(); }
     else if (sp.id === 'stove' || sp.id === 'sink' || sp.id === 'tank' || sp.id === 'ice') tellAbout(sp.id, t);
+    else if (sp.say) { const text = sp.say(); player.say(text, t + clamp(text.length * 0.05, 3.2, 9) - 3.2); }   // (a build hook's spot: the ketch's lab bench)
   }
   // What a galley or fish-keeping fitting is for, as one plain sentence (galley.js SAY). Cooking is Phase 6: it says so.
   const liveKg = () => LIVE_KG[clamp((spec().up && spec().up.livewell) | 0, 0, LIVE_KG.length - 1)];   // the fitted livewell's size limit (shipyard.js)
