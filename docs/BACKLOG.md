@@ -14,3 +14,30 @@
 - Bushes on the home island now block walking (they got colliders so the market stall avoids them).
 - Not yet checked: real 4K frame rate on a GPU, co-op between real players on the published link, pointer lock in the
   published page, and how the new sounds actually sound.
+
+## Phase 6 notes (from the Demo 6.1 playtest)
+Seen in the player's screenshots:
+- **Night foam reads as stripes.** In stronger wind the foam-by-wind patches form regular teal bands across the whole
+  sea at night. They should be faint and broken up (ocean.js foam, tests/water/foamwind.mjs).
+- **Shallows glow too teal at night.** Wading water near a beach is bright teal in the foreground. Related to the
+  "teal edge" work on `wip/water3` (unchecked).
+- **Bow spray glow.** Toned down in 84c2dc4 (sky.js spray tint). The player liked the result; keep an eye on it in rain
+  and storms.
+- **Swimmer's free arm.** With the speargun raised the other arm trails stiffly behind and the hand looks detached; it
+  should scull. Sent to the movement agent (`wip/swim3`).
+- **Fish against the hull.** A fish sat right against the hull by a fender; check that animals avoid hulls.
+- **Spotted shark near the surface.** Check swim curve and depth for wobbegong / zebra shark types.
+
+Known from the checks:
+- row/clear fails on tiers 0, 3, 4 and 5 (oars graze rigging and deck gear); already failing on f963015.
+- The fishing smack grounds about 1.2 m before her bowsprit tip, a side effect of the longer tier-6 bow probe.
+- Real-GPU load time with the new prewarm is not measured (`?prewarm=0` turns it off).
+- Flaky tests: the saveload birds check; hullmask gives a small, varying green count.
+- Three commits on main before 75e28af carry the wrong co-author trailer (left as they are).
+
+Unfinished work saved on GitHub, to review and merge:
+- `wip/avoid4` animal clipping (8 commits, not fully tested); `wip/swim3` the movement agent's ongoing work.
+- `wip/isles` islands (has fixup and WIP commits); `wip/pet` the ship's pet (in testing).
+- `wip/far` far islands and clouds, `wip/water3` water fixes, `wip/smack2` smack slot-check test fix: each ends in an
+  unchecked snapshot of uncommitted files.
+- `wip/drafts` the ChatGPT field guide for all 260 species: batches 1 to 9 drafted, not all checked against the game.
