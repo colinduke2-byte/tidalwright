@@ -15,18 +15,21 @@
 //    view and keep still: after a short look you know what kind of bird it is ("a tern", "an unknown tern" if you have never
 //    seen one); keep looking and you identify it, and it goes on your life list. A bird too small in the glass cannot be told.
 //    A call you hear from a bird you cannot see gives a quiet line in the hint stack: "A laughing gull calling to the north-east."
-// 2. The life list (state.g.birding.life): first day, place and time of day, and the best picture of each species in four
-//    poses (perched, in flight, diving or feeding, at the nest), rated in stars by wildlife.js's scorePhoto. The Birds journal
-//    page shows it, with where and when to find each bird.
-// 3. Reasons to go out: dawn and dusk (more calling, flights to and from the roosts, the night herons come out), and the rare
-//    storm-blown visitors (a wandering albatross, a great skua, a northern gannet, a black-legged kittiwake). After a storm one
-//    may turn up for a day or two; a rumour and a dashed ring on the map say where to look.
-// 4. Dr Quayle's bird surveys: count a colony with the glasses, or photograph a particular bird. Paid through wildlife.js's
-//    research payment (cooking.js's register when it is there). The bird sets on the journal's Rewards page.
+// 2. The life list (state.g.birding.life): first day, place and time of day, and the best picture of each species in up to four
+//    poses (perched, in flight, diving or feeding, at the nest; no nest picture for a bird that does not nest here), rated in stars by
+//    wildlife.js's scorePhoto. The Birds journal page shows it with the field notes (bird-notes.js): where, best time, how to tell it,
+//    its call and Dr Quayle's note.
+// 3. Reasons to go out: dawn and dusk (more calling, flights to and from the roosts, the night herons come out), and the thirteen rare
+//    visitors of the field notes (storm-blown northern and ocean birds, and an escaped scarlet macaw). After a storm one may turn up for
+//    a day or two; a rumour and a dashed ring on the map say where to look.
+// 4. Dr Quayle's bird surveys, one per species from the field notes: count birds with the glasses, photograph one (in a pose), or find
+//    and name one. Paid through wildlife.js's research payment. The five bird sets of the notes, the whole list and the photographer
+//    set are on the journal's Rewards page.
 // 5. Co-op: your sightings and pictures are your own. A rare bird a friend identifies shows on your map for a few hours.
 // Nothing allocates per frame: the scan over the birds reuses one callback and a few vectors.
 import * as THREE from 'three';
 import { BIRDS, BIRD_BY_ID, BIRD_LIST, silhouette } from './birds.js';
+import { BIRD_NOTES, NOTE_RUMOURS } from './bird-notes.js';
 import { ISLANDS } from './atlas.js';
 
 // =============================================================================================
@@ -41,8 +44,8 @@ export const BIRDING = {
   hear: { range: 90, perKind: 25, gap: 7, show: 5 },
   dawn: [5.3, 7.8], dusk: [17.0, 19.8], chorusEvery: 2.2,   // game hours; at dawn and dusk the birds near you call more (s between extra calls)
   vagrant: { dayChance: 0.05, stormChance: 0.5, stormDays: 2, stayDays: [1, 2], near: 2400, rumourJitter: 350 },
-  survey: { open: 2, countShare: 0.8 },
-  sets: { sea: 500, shore: 500, land: 500, rare: 1200, all: 2500, photo: 800, photoNeed: 25, photoStars: 3 },
+  survey: { open: 2, countShare: 0.8, countMin: 3, countReach: 500, pay: { common: 50, uncommon: 80, rare: 120, vagrant: 140 }, stars: { common: 3, uncommon: 3, rare: 2, vagrant: 2 } },
+  sets: { sea: 600, shore: 600, land: 600, prey: 400, rare: 1500, all: 3000, photo: 800, photoNeed: 25, photoStars: 3 },
   coop: { showHours: 8 },
   thumb: { w: 120, h: 68, keep: 140 },
 };
@@ -56,13 +59,15 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 
 /** What a birder calls a bird before knowing the species. */
 export const FAMILY = {
-  gull: 'gull', kittiwake: 'gull', laughing: 'gull', tern: 'tern', sooty: 'tern', whitetern: 'tern', royaltern: 'tern', bridled: 'tern', noddy: 'tern',
-  tropicbird: 'tropicbird', redtropic: 'tropicbird', shearwater: 'shearwater', audubon: 'shearwater', petrel: 'storm petrel', albatross: 'big seabird',
-  skua: 'dark seabird', frigate: 'frigatebird', booby: 'booby', redfoot: 'booby', masked: 'booby', gannet: 'booby', cormorant: 'cormorant', pelican: 'pelican',
-  puffin: 'auk', guillemot: 'auk', macaw: 'parrot', amazon: 'parrot', hawk: 'hawk', osprey: 'hawk', peregrine: 'falcon', kestrel: 'falcon', swift: 'swift',
-  kingfisher: 'kingfisher', heron: 'heron', egret: 'heron', reddish: 'heron', tricolor: 'heron', greenheron: 'heron', nightheron: 'heron', ibis: 'ibis',
-  spoonbill: 'wading bird', flamingo: 'flamingo', sanderling: 'sandpiper', turnstone: 'sandpiper', plover: 'plover', oystercatcher: 'shorebird', stilt: 'shorebird',
-  whimbrel: 'curlew', hummer: 'hummingbird', bananaquit: 'small songbird', warbler: 'warbler', kiskadee: 'flycatcher', ani: 'black bird', wcpigeon: 'pigeon',
+  gull: 'gull', kittiwake: 'gull', laughing: 'gull', tern: 'tern', sooty: 'tern', whitetern: 'tern', royaltern: 'tern', sandwich: 'tern', bridled: 'tern',
+  noddy: 'noddy', blacknoddy: 'noddy', tropicbird: 'tropicbird', redtropic: 'tropicbird', shearwater: 'shearwater', audubon: 'shearwater', petrel: 'storm petrel',
+  albatross: 'albatross', skua: 'dark seabird', frigate: 'frigatebird', booby: 'booby', redfoot: 'booby', masked: 'booby', gannet: 'booby', cormorant: 'cormorant',
+  pelican: 'pelican', puffin: 'auk', guillemot: 'auk', macaw: 'parrot', amazon: 'parrot', hawk: 'hawk', osprey: 'hawk', caracara: 'falcon', peregrine: 'falcon',
+  kestrel: 'falcon', swift: 'swift', kingfisher: 'kingfisher', heron: 'heron', egret: 'heron', reddish: 'heron', tricolor: 'heron', littleblue: 'heron',
+  greenheron: 'heron', nightheron: 'heron', ibis: 'ibis', spoonbill: 'wading bird', woodstork: 'stork', flamingo: 'flamingo', sanderling: 'sandpiper',
+  turnstone: 'sandpiper', whimbrel: 'curlew', plover: 'plover', oystercatcher: 'shorebird', stilt: 'shorebird', hermit: 'hummingbird', emerald: 'hummingbird',
+  bananaquit: 'small songbird', warbler: 'warbler', honeycreeper: 'tanager', kiskadee: 'flycatcher', ani: 'cuckoo', cuckoo: 'cuckoo', wcpigeon: 'pigeon',
+  zenaida: 'dove', woodpecker: 'woodpecker',
 };
 export const familyOf = (id) => FAMILY[id] || 'bird';
 export const withArticle = (noun) => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
@@ -71,13 +76,13 @@ export function nameFor(id, known) {
   const B = BIRD_BY_ID[id]; if (!B) return 'A bird';
   return known ? B.name : `An unknown ${familyOf(id)}`;
 }
-/** The life-list group of a species: 'rare' (storm-blown visitors), 'north' (not in these waters), 'sea', 'shore' or 'land'. */
+/** The life-list group of a species, the journal set of the field notes: 'sea', 'shore', 'land', 'prey' or 'rare' (rare visitors). */
 export function groupOf(B) {
-  if (B.vagrant) return 'rare';
-  if (B.north) return 'north';
-  return B.kit === 'wader' ? 'shore' : B.kit === 'land' ? 'land' : 'sea';
+  const N = BIRD_NOTES[B.id]; if (N) return N.grp;
+  return B.vagrant ? 'rare' : B.kit === 'wader' ? 'shore' : B.kit === 'land' ? 'land' : 'sea';
 }
-export const GROUP_NAMES = { sea: 'Seabirds', shore: 'Waders and shorebirds', land: 'Island birds', rare: 'Storm-blown visitors', north: 'The cold north' };
+export const GROUPS = ['sea', 'shore', 'land', 'prey', 'rare'];
+export const GROUP_NAMES = { sea: 'Seabirds', shore: 'Shore and waders', land: 'Island and forest birds', prey: 'Birds of prey', rare: 'Rare visitors' };
 /** The pose of a picture from what the bird was doing: 'perch', 'flight', 'feed' (diving or feeding) or 'nest' (at the nest, or with young). */
 export function poseOf(st, atNest = false) {
   if (atNest) return 'nest';
@@ -86,6 +91,8 @@ export function poseOf(st, atNest = false) {
   return 'perch';
 }
 export const POSES = [['perch', 'Perched'], ['flight', 'In flight'], ['feed', 'Diving or feeding'], ['nest', 'At the nest']];
+/** The poses a species can be pictured in here: no nest pose for a bird that does not nest in these islands (the field notes). */
+export function posesFor(id) { const N = BIRD_NOTES[id]; return N && !N.nest ? POSES.slice(0, 3) : POSES; }
 /** Eight-point compass word for a direction (north is -z, as on the map). */
 export function compassWord(dx, dz) {
   const a = (Math.atan2(dx, -dz) / TAU * 8 + 8.5) % 8 | 0;
@@ -97,26 +104,28 @@ export function partOfDay(h) {
   if (h >= BIRDING.dusk[0] && h < BIRDING.dusk[1]) return 'dusk';
   return h >= BIRDING.dawn[1] && h < BIRDING.dusk[0] ? 'day' : 'night';
 }
-/** When each bird is best found (the life list's field notes). */
-export const WHEN = {
-  nightheron: 'Dusk and night; it roosts in the trees by day.', wcpigeon: 'At dawn and dusk, flying between the mangroves and the fruit trees.',
-  macaw: 'Dawn and dusk, when the flocks move and call.', amazon: 'Dawn and dusk, when the flocks move and call.', ani: 'All day, loudest in the morning.',
-  egret: 'By day in the shallows; at dusk they gather in the treetops.', frigate: 'By day, high up; they sleep on the wing or in the trees.',
-  shearwater: 'By day at sea; they come ashore only after dark.', audubon: 'By day at sea; they come ashore only after dark.', hummer: 'By day, busiest in the morning.',
-  kestrel: 'By day, hovering over open ground.', osprey: 'By day, over calm clear water.', flamingo: 'All day; they feed through the night too.',
-};
+/** When each bird is best found (the field notes). */
 export function whenFor(B) {
-  if (WHEN[B.id]) return WHEN[B.id];
-  if (B.vagrant) return 'Only now and then, after a storm. Listen for rumours.';
-  return B.kit === 'wader' ? 'By day at low water, and at dawn and dusk.' : B.kit === 'land' ? 'Dawn and dusk are best, when birds call and move.' : 'By day; strings of them fly home to land at dusk.';
+  const N = BIRD_NOTES[B.id]; if (N) return N.when;
+  return B.vagrant ? 'Only now and then, after a storm.' : 'Dawn and dusk are best, when birds call and move.';
 }
 
-/** Where storm-blown visitors turn up: the island they are seen off, and the rumour you hear. */
+/** Where the rare visitors turn up (the field notes' places): the island, how far off its shore (inland: a share of its radius,
+ *  over the land), how the bird behaves (birds.js spawnVisitor) and the rumour you hear. kittiwake, petrel and macaw: the notes' own rumours. */
 export const VAGRANTS = {
-  albatross: { isle: 'whalebone', off: 700, rumour: 'Fishermen talk of a huge white bird gliding off Whalebone without a wingbeat. The storm must have carried it up from the far south.' },
-  skua: { isle: 'cays', off: 350, rumour: 'A big brown bird has been chasing the terns at Lantern Cays until they drop their fish. Nobody here has seen one before.' },
-  gannet: { isle: 'kelprock', off: 450, rumour: 'There is a strange white booby with black wingtips and a yellow head diving off Stillwater Rock. The gale brought it.' },
-  kittiwake: { isle: 'cliffs', off: 500, rumour: 'A small gull with black legs and ink-dipped wingtips is sitting among the noddies off Gullhaven. It is a long way from home.' },
+  gull: { isle: 'cliffs', off: 120, how: 'dip', rumour: 'A big pale gull with pink legs has been standing on the Gullhaven quay since the northerly. The laughing gulls give it room.' },
+  kittiwake: { isle: 'cliffs', off: 200, how: 'dip', rumour: NOTE_RUMOURS.kittiwake },
+  whitetern: { isle: 'cays', off: 350, how: 'dip', rumour: 'A small white tern with a black eye has been hovering off the Lantern Cays. Against the sky it looks almost see-through.' },
+  shearwater: { isle: 'whalebone', off: 900, how: 'soar', rumour: 'A big shearwater with a wedge-shaped tail has been seen gliding far out beyond Whalebone. It was gone by the next tack.' },
+  petrel: { isle: 'whalebone', off: 500, how: 'patter', rumour: NOTE_RUMOURS.petrel },
+  albatross: { isle: 'whalebone', off: 800, how: 'soar', rumour: 'Fishermen talk of a huge white bird gliding off Whalebone without a wingbeat. The storm must have carried it a very long way.' },
+  skua: { isle: 'whalebone', off: 500, how: 'wheel', rumour: 'A heavy brown bird has been chasing the boobies off Whalebone until they drop their fish. Nobody here has seen one before.' },
+  gannet: { isle: 'whalebone', off: 600, how: 'plunge', rumour: 'There is a big white booby with black wingtips and a yellow head diving off Whalebone. The northerly brought it.' },
+  cormorant: { isle: 'cliffs', off: 60, how: 'surf', rumour: 'A large dark cormorant with a white chin has been diving below Gullhaven\'s cliffs. The fishermen say it is not one of ours.' },
+  puffin: { isle: 'cliffs', off: 450, how: 'surf', rumour: 'A small black and white bird with a striped bill is riding the swell beyond Gullhaven\'s cliffs. It dives when a boat comes near.' },
+  guillemot: { isle: 'cliffs', off: 250, how: 'surf', rumour: 'A dark-backed diving bird with a dagger of a bill is sitting on the water below Gullhaven\'s cliffs. It looks lost.' },
+  macaw: { isle: 'volcano', inland: 0.45, how: 'wheel', rumour: NOTE_RUMOURS.macaw + ' Some say a Gullhaven trader lost a macaw last season.' },
+  kingfisher: { isle: 'mangrove', off: 40, how: 'hover', rumour: 'A blue and white kingfisher with a white collar has been diving in the Tangle Isles channels. It is a long way from its own islands.' },
 };
 export const VAGRANT_IDS = Object.keys(VAGRANTS);
 /** The visitor of a game day, or null: deterministic from the day (every player in a co-op game gets the same one) and the storm. */
@@ -125,41 +134,45 @@ export function vagrantFor(day, stormy) {
   const chance = stormy ? BIRDING.vagrant.stormChance : BIRDING.vagrant.dayChance;
   if (rng() >= chance) return null;
   const id = VAGRANT_IDS[(rng() * VAGRANT_IDS.length) | 0], V = VAGRANTS[id], I = ISLANDS.find((q) => q.id === V.isle);
-  const a = rng() * TAU, d = I.r + V.off * (0.8 + rng() * 0.4), [s0, s1] = BIRDING.vagrant.stayDays;
+  const a = rng() * TAU, d = V.inland ? I.r * V.inland * (0.8 + rng() * 0.4) : I.r + V.off * (0.8 + rng() * 0.4), [s0, s1] = BIRDING.vagrant.stayDays;
   return { id, day: day | 0, until: (day | 0) + s0 + Math.round(rng() * (s1 - s0)), x: Math.round(I.x + Math.sin(a) * d), z: Math.round(I.z + Math.cos(a) * d),
     rx: Math.round((rng() - 0.5) * 2 * BIRDING.vagrant.rumourJitter), rz: Math.round((rng() - 0.5) * 2 * BIRDING.vagrant.rumourJitter) };
 }
 
-/** Dr Quayle's bird surveys. count: count a colony with the glasses (share of the birds there); photo: a picture with stars (and a pose). */
-export const SURVEYS = [
-  { id: 'sv-booby', kind: 'count', bird: 'booby', isle: 'kelprock', pay: 120, text: 'Count the brown boobies nesting on Stillwater Rock. Use your glasses from the water: the colony is on the steep ledges.' },
-  { id: 'sv-sooty', kind: 'count', bird: 'sooty', isle: 'cays', pay: 140, text: 'Count the sooty terns at the Lantern Cays colony, the sitting birds and the ones in the air.' },
-  { id: 'sv-noddy', kind: 'count', bird: 'noddy', isle: 'cliffs', pay: 120, text: 'Count the brown noddies nesting on the cliffs of Gullhaven.' },
-  { id: 'sv-flamingo', kind: 'count', bird: 'flamingo', isle: 'atoll', pay: 120, text: 'Count the flamingos in the Palm Ring lagoon. They are shy: keep your distance.' },
-  { id: 'sv-masked', kind: 'count', bird: 'masked', isle: 'whalebone', pay: 140, text: 'Count the masked boobies nesting on the open ground of Whalebone.' },
-  { id: 'sv-visitor', kind: 'photo', bird: '@vagrant', stars: 2, pay: 140, text: 'Photograph a storm-blown visitor, whichever turns up, with two stars or more.' },
-  { id: 'sv-nightheron', kind: 'photo', bird: 'nightheron', stars: 3, pay: 80, text: 'Photograph a yellow-crowned night heron. It comes out to hunt at dusk.' },
-  { id: 'sv-tropic', kind: 'photo', bird: 'redtropic', pose: 'flight', stars: 3, pay: 80, text: 'Photograph a red-billed tropicbird in flight, streamers and all.' },
-  { id: 'sv-osprey', kind: 'photo', bird: 'osprey', pose: 'feed', stars: 2, pay: 80, text: 'Photograph an osprey as it dives for a fish.' },
-  { id: 'sv-nest', kind: 'photo', bird: '*', pose: 'nest', stars: 3, pay: 50, text: 'Photograph a seabird at its nest, with three stars or more.' },
-];
+/** Dr Quayle's bird surveys, one per species, from the field notes' survey line. kind 'count': count that bird near the island the line
+ *  names with the glasses held steady; 'photo': a picture of it with enough stars (in a pose when the line asks for one); 'watch': find
+ *  it and name it with the glasses. A rare visitor's survey is offered only while that visitor is here. */
+const ISLE_NAMES = [['Driftwood Key', 'home'], ['Palm Ring', 'atoll'], ['Emberpeak', 'volcano'], ['Tangle Isles', 'mangrove'], ['Gullhaven', 'cliffs'], ['Lantern Cays', 'cays'], ['Stillwater Rock', 'kelprock'], ['Whalebone', 'whalebone']];
+export function surveyKind(text) { return /\bcount\b/i.test(text) ? 'count' : /\bphotograph\b/i.test(text) ? 'photo' : 'watch'; }
+export function surveyPose(text) {
+  if (/\bnest\b/i.test(text)) return 'nest';
+  if (/\b(feeding|fishing|hunting|lifting|taking a crab|catches)\b/i.test(text)) return 'feed';
+  if (/\b(in flight|banking|hovering|landing|circling|crossing|passes|spread wings|open wing)\b/i.test(text)) return 'flight';
+  if (/\b(braced|resting|settle)\b/i.test(text)) return 'perch';
+  return null;
+}
+export const SURVEYS = BIRDS.filter((B) => BIRD_NOTES[B.id]).map((B) => {
+  const N = BIRD_NOTES[B.id], kind = surveyKind(N.survey), isle = (ISLE_NAMES.find(([n]) => N.survey.includes(n)) || [null, null])[1], S = BIRDING.survey;
+  const pose = kind === 'photo' ? surveyPose(N.survey) : null;
+  return { id: 'sv-' + B.id, kind, bird: B.id, isle, pose: pose === 'nest' && !N.nest ? null : pose, stars: S.stars[N.rarity] ?? 3, pay: S.pay[N.rarity] ?? 60, text: N.survey, rare: N.grp === 'rare' };
+});
 /** Does a picture (species id, pose, stars) meet a photo survey? */
 export function surveyMet(S, id, pose, stars) {
   if (S.kind !== 'photo' || stars < (S.stars ?? 1)) return false;
   if (S.pose && S.pose !== pose) return false;
-  const B = BIRD_BY_ID[id]; if (!B) return false;
-  return S.bird === '*' || (S.bird === '@vagrant' ? !!B.vagrant : S.bird === id);
+  return S.bird === id;
 }
-/** The bird sets for the journal's Rewards page, from the life list (ids) and the best stars per species. */
+/** The bird sets for the journal's Rewards page (the field notes' five groups, the whole list and the photographer), from the life list and best stars. */
 export function birdSets(lifeIds, bestStars = {}) {
   const have = new Set(lifeIds), T = BIRDING.sets, out = [];
   const grp = (g) => BIRD_LIST.filter((B) => groupOf(B) === g);
   const add = (id, name, desc, list, money) => out.push({ id, name, desc, have: list.filter((B) => have.has(B.id)).length, need: list.length, money });
   add('b-sea', 'Seabirds', 'See every seabird of these waters.', grp('sea'), T.sea);
-  add('b-shore', 'Waders and shorebirds', 'See every wader and shorebird.', grp('shore'), T.shore);
-  add('b-land', 'Island birds', 'See every bird of the islands\' forests, gardens and mangroves.', grp('land'), T.land);
-  add('b-rare', 'Storm-blown visitors', 'See every rare visitor a storm brings.', grp('rare'), T.rare);
-  add('b-all', 'The whole list', 'See every bird of these waters, visitors too.', BIRD_LIST, T.all);
+  add('b-shore', 'Shore and waders', 'See every wader and shorebird.', grp('shore'), T.shore);
+  add('b-land', 'Island and forest birds', 'See every bird of the forests, gardens and mangroves.', grp('land'), T.land);
+  add('b-prey', 'Birds of prey', 'See every hawk, falcon and osprey of the islands.', grp('prey'), T.prey);
+  add('b-rare', 'Rare visitors', 'See every rare visitor: storm-blown birds and one escaped parrot.', grp('rare'), T.rare);
+  add('b-all', 'The whole list', 'See every bird on the list, the rare visitors too.', BIRD_LIST, T.all);
   const good = BIRD_LIST.filter((B) => (bestStars[B.id] | 0) >= T.photoStars).length;
   out.push({ id: 'b-photo', name: 'Bird photographer', desc: `Take a picture with ${T.photoStars} stars or more of ${T.photoNeed} kinds of bird.`, have: Math.min(good, T.photoNeed), need: T.photoNeed, money: T.photo });
   return out;
@@ -275,7 +288,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
 
   // the scan: the bird nearest the middle of the view that is big enough to tell, and the count of a survey colony
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
-  const S = { best: null, bestD: 0, bestR: 0, tanH: 1, reach: 450, count: null, countIsle: '', counting: false };
+  const S = { best: null, bestD: 0, bestR: 0, tanH: 1, reach: 450, count: null, counting: false, cx: 0, cz: 0, cr2: 0 };
   let counted = new Set(), countFor = '';
   function scanOne(a, Bc) {
     if (!a.vis || a.B.hidden) return;
@@ -286,7 +299,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     const nx = _v.x * camera.aspect, ny = _v.y, r = Math.hypot(nx, ny);   // distance from the middle, in frame heights
     if (r > 1.0) return;
     const size = (0.5 * a.s) / (d * S.tanH);   // the bird's size as a share of the frame height
-    if (S.counting && a.B.id === S.count && Bc && Bc.I.id === S.countIsle && r < BIRDING.look.countRing && size > BIRDING.look.minSize * 0.6) counted.add(a);
+    if (S.counting && a.B.id === S.count && (!S.cr2 || countTotal === 0 || (a.x - S.cx) ** 2 + (a.z - S.cz) ** 2 < S.cr2) && r < BIRDING.look.countRing && size > BIRDING.look.minSize * 0.6) counted.add(a);
     if (r < BIRDING.look.aim && size > BIRDING.look.minSize * 0.5 && (!S.best || r < S.bestR)) { S.best = a; S.bestR = r; S.bestD = d; }
   }
   function countSurvey() {
@@ -294,10 +307,13 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     for (const id of d.sv.open) { const Q = SURVEYS.find((s) => s.id === id); if (Q && Q.kind === 'count') return Q; }
     return null;
   }
-  function colonyTotal(Q) {
-    let n = 0; birds.each((a, Bc) => { if (Bc && Bc.I.id === Q.isle && a.B.id === Q.bird) n++; });
-    return n;
+  function countArea(Q) {   // the island the survey names, with a margin of water round it (S.cr2 0: anywhere)
+    const I = Q.isle && ISLANDS.find((q) => q.id === Q.isle);
+    if (I) { S.cx = I.x; S.cz = I.z; S.cr2 = (I.r + BIRDING.survey.countReach) ** 2; } else S.cr2 = 0;
   }
+  let totalN = 0;
+  function totalOne(a) { if (a.B.id === S.count && (!S.cr2 || (a.x - S.cx) ** 2 + (a.z - S.cz) ** 2 < S.cr2)) totalN++; }
+  function colonyTotal() { totalN = 0; birds.each(totalOne); return totalN; }
   let countTotal = 0, countTotalT = 0;
   function updateGlasses(dt) {
     if (!G.active) return;
@@ -309,7 +325,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     const steady = G.turn < BIRDING.look.steady / Math.max(1, G.zoom / 4);
     G.still = steady ? G.still + dt : 0;
     S.best = null; S.bestR = 1e9; S.tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2); S.reach = BIRDING.optics[G.kind].reach;
-    const Q = countSurvey(); S.counting = !!Q && G.still > BIRDING.look.countSteady; S.count = Q ? Q.bird : null; S.countIsle = Q ? Q.isle : '';
+    const Q = countSurvey(); S.counting = !!Q && G.still > BIRDING.look.countSteady; S.count = Q ? Q.bird : null; if (Q) countArea(Q);
     if (Q && countFor !== Q.id) { countFor = Q.id; counted = new Set(); countTotal = 0; }
     birds.each(scanOne);
     // the target: hold it steady to know the kind of bird, longer to identify it
@@ -322,9 +338,10 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
       tgt.identified = tgt.known && G.hold >= BIRDING.look.glimpse;
       if (!big) { idText = 'Too far to tell'; subText = `${Math.round(S.bestD)} m. Zoom in or get closer.`; }
       else if (G.hold < BIRDING.look.glimpse) { idText = 'Hold steady…'; subText = `${Math.round(S.bestD)} m`; }
-      else if (tgt.known) { idText = B.name; subText = `${Math.round(S.bestD)} m · ${lcFirst(B.latin)}`; }
+      else if (tgt.known) { idText = B.name; subText = `${Math.round(S.bestD)} m · ${B.latin}`; }
       else if (G.hold < BIRDING.look.identify) { idText = `${withArticle('unknown ' + tgt.family).replace(/^a/, 'A')}`; subText = `${Math.round(S.bestD)} m · keep watching it`; }
       else { birds.see(B.id); noteLife(B.id, a.x, a.z); idText = B.name; subText = 'New on your life list'; tgt.known = true; tgt.identified = true; }
+      if (tgt.identified) watched(B.id);
       tgt.name = idText;
     } else tgt.id = '';
     idCache = setText(vId, idText, idCache); subCache = setText(vSub, subText, subCache);
@@ -332,12 +349,11 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     // the colony count
     let ct = '';
     if (Q) {
-      if ((countTotalT -= dt) <= 0) { countTotalT = 1; countTotal = colonyTotal(Q); }
-      if (countTotal > 0) {
-        const need = Math.ceil(countTotal * BIRDING.survey.countShare);
-        ct = `${BIRD_BY_ID[Q.bird].name} counted: ${Math.min(counted.size, countTotal)} of about ${countTotal}`;
-        if (counted.size >= need) completeSurvey(Q, `${counted.size} ${lcFirst(BIRD_BY_ID[Q.bird].name)}s counted`);
-      }
+      if ((countTotalT -= dt) <= 0) { countTotalT = 1; countTotal = colonyTotal(); }
+      // most of the birds there, or a few when none are near yet (a flock that comes and goes)
+      const about = Math.max(countTotal, BIRDING.survey.countMin), need = countTotal > 0 ? Math.max(1, Math.ceil(countTotal * BIRDING.survey.countShare)) : BIRDING.survey.countMin;
+      if (counted.size || countTotal) ct = `${BIRD_BY_ID[Q.bird].name} counted: ${Math.min(counted.size, about)} of about ${about}`;
+      if (counted.size >= need) completeSurvey(Q, `${counted.size} counted`);
     }
     countCache = setText(vCount, ct, countCache);
   }
@@ -400,6 +416,9 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     for (const B of BIRDS) if (!B.hidden && Array.isArray(g[B.id]) && !Array.isArray(D().life[B.id])) noteLife(B.id, p.x, p.z);
   }
   const P_IDX = { perch: 0, flight: 1, feed: 2, nest: 3 };
+  function watched(id) {   // a 'watch' survey is done when you name its bird with the glasses
+    const d = D(); for (const sid of d.sv.open) { const Q = SURVEYS.find((q) => q.id === sid); if (Q && Q.kind === 'watch' && Q.bird === id) { completeSurvey(Q, `${BIRD_BY_ID[id].name} found`); return; } }
+  }
   // the camera's picture: the pose from what the bird in the middle of the frame was doing
   const PF = { id: '', best: null, bestR: 0 };
   function photoPick(a) {
@@ -412,14 +431,15 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     const id = rec.key.slice(5), B = BIRD_BY_ID[id]; if (!B || B.hidden) return;
     camera.updateMatrixWorld(); PF.id = id; PF.best = null; PF.bestR = 1e9; birds.each(photoPick);
     const a = PF.best, nest = !!a && (a.B.id === 'chick' || (a.P && a.P.style === 'nest' && a.st === 'idle' && !!(a.perch && a.perch.chick)));
-    const pose = poseOf(a ? a.st : '', nest), stars = rec.stars | 0;
+    let pose = poseOf(a ? a.st : '', nest); const stars = rec.stars | 0;
+    if (pose === 'nest' && posesFor(id).length < 4) pose = 'perch';   // a bird that does not nest here has no nest picture
     noteLife(id, a ? a.x : camera.position.x, a ? a.z : camera.position.z);
     const d = D(); let row = d.ph[id]; if (!Array.isArray(row)) row = d.ph[id] = [0, 0, 0, 0];
     const i = P_IDX[pose], better = stars > (row[i] | 0);
     if (better) { row[i] = stars; const u = grabThumb(); if (u) { thumbs.delete(id + ':' + pose); thumbs.set(id + ':' + pose, u); saveThumbs(); } }
     stats.lastPhoto = { id, pose, stars, better };
     // photo surveys
-    for (const sid of d.sv.open.slice()) { const Q = SURVEYS.find((s) => s.id === sid); if (Q && surveyMet(Q, id, pose, stars)) completeSurvey(Q, `${B.name}, ${POSES.find((p) => p[0] === pose)[1].toLowerCase()}, ${stars} stars`); }
+    for (const sid of d.sv.open.slice()) { const Q = SURVEYS.find((s) => s.id === sid); if (Q && surveyMet(Q, id, pose, stars)) completeSurvey(Q, `${POSES.find((p) => p[0] === pose)[1].toLowerCase()}, ${stars} stars`); }
     if (better && journal && journal.recheck) journal.recheck();
   }
   state.on('photo', onPhoto);
@@ -429,9 +449,11 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   // ---------------------------------------------------------------------------------------------
   function refillSurveys() {
     const d = D(); if (!d.opt.bino && !d.opt.scope) return;
-    const rng = mulberry(day() * 131 + d.sv.done.length * 7 + 3);
-    while (d.sv.open.length < BIRDING.survey.open) {
-      const pool = SURVEYS.filter((s) => !d.sv.done.includes(s.id) && !d.sv.open.includes(s.id)); if (!pool.length) break;
+    const rng = mulberry(day() * 131 + d.sv.done.length * 7 + 3), v = currentVisitor();
+    d.sv.open = d.sv.open.filter((id) => { const Q = SURVEYS.find((q) => q.id === id); return Q && (!Q.rare || (v && v.id === Q.bird)); });   // a visitor's survey goes with it
+    if (v && !d.sv.done.includes('sv-' + v.id) && !d.sv.open.includes('sv-' + v.id)) d.sv.open.unshift('sv-' + v.id);   // and comes with it
+    while (d.sv.open.length < BIRDING.survey.open + (v ? 1 : 0)) {
+      const pool = SURVEYS.filter((s) => !s.rare && !d.sv.done.includes(s.id) && !d.sv.open.includes(s.id)); if (!pool.length) break;
       d.sv.open.push(pool[(rng() * pool.length) | 0].id);
     }
   }
@@ -439,10 +461,10 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     const d = D(); if (!d.sv.open.includes(Q.id)) return;
     d.sv.open = d.sv.open.filter((x) => x !== Q.id); d.sv.done.push(Q.id);
     let paid = 0;
-    if (wildlife && wildlife.payResearch) paid = wildlife.payResearch(Q.pay, `Dr Quayle's bird survey: ${what}`, Q.bird.startsWith('@') || Q.bird === '*' ? null : 'bird:' + Q.bird);
+    if (wildlife && wildlife.payResearch) paid = wildlife.payResearch(Q.pay, `Dr Quayle's bird survey: ${BIRD_BY_ID[Q.bird].name}, ${what}`, 'bird:' + Q.bird);
     else { state.addMoney(Q.pay); paid = Q.pay; }
     d.paid += paid; stats.surveys++;
-    say(`Survey done for Dr Quayle: ${what}. ${paid} coins.`);
+    say(`Survey done for Dr Quayle: ${BIRD_BY_ID[Q.bird].name}, ${what}. ${paid} coins.`);
     if (Q.kind === 'count') { counted = new Set(); countFor = ''; }
     refillSurveys(); state.emit('change');
   }
@@ -471,7 +493,16 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     if (!v) { vgGroup = null; return; }
     const p = player.mode === 'helm' && boat ? boat.position : player.position, near = Math.hypot(p.x - v.x, p.z - v.z) < BIRDING.vagrant.near;
     const alive = vgGroup && birds.visitors().includes(vgGroup);
-    if (near && !alive && (!world || world.groundAt(v.x, v.z) < -4)) { vgGroup = birds.spawnVisitor(v.id, v.x, v.z, { life: 6 * 3600, far: BIRDING.vagrant.near + 400 }); stats.visitorsSpawned++; }
+    if (near && !alive) {
+      const V = VAGRANTS[v.id], I = ISLANDS.find((q) => q.id === V.isle); let x = v.x, z = v.z, y;
+      if (V.how === 'wheel' && V.inland) y = Math.max(0, world ? world.groundAt(x, z) : 0) + 28;   // over the trees
+      else if (world && I) {   // a sea bird needs open water: move out from the island until there is some
+        const dx = x - I.x, dz = z - I.z, L = Math.hypot(dx, dz) || 1;
+        for (let k = 0; k < 16 && world.groundAt(x, z) > (V.how === 'hover' ? -1 : -4); k++) { x += dx / L * 50; z += dz / L * 50; }
+      }
+      vgGroup = birds.spawnVisitor(v.id, x, z, { life: 6 * 3600, far: BIRDING.vagrant.near + 400, how: V.how, y }); stats.visitorsSpawned++;
+      refillSurveys();
+    }
   }
   function setRumour(v) {
     if (!world) return; if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
@@ -558,23 +589,25 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
       for (const sid of d.sv.open) { const Q = SURVEYS.find((s) => s.id === sid); if (Q) h += `<div class="sv"><b>${Q.kind === 'count' ? 'Count' : 'Picture'}</b><span>${esc(Q.text)}</span><span class="q">${Q.pay} coins.</span></div>`; }
       if (d.sv.done.length) h += `<p class="q">Surveys done: ${d.sv.done.length}. Bird work has earned ${Math.round(d.paid)} coins.</p>`;
     }
-    for (const g of ['sea', 'shore', 'land', 'rare', 'north']) {
-      const list = BIRDS.filter((B) => !B.hidden && groupOf(B) === g && (g !== 'north' || Array.isArray(L[B.id])));
+    for (const g of GROUPS) {
+      const list = BIRD_LIST.filter((B) => groupOf(B) === g);
       if (!list.length) continue;
       const n = list.filter((B) => Array.isArray(L[B.id])).length;
-      h += `<h3>${GROUP_NAMES[g]} <small>${g === 'north' ? '' : `${n} of ${list.length}`}</small></h3>`;
-      if (g === 'north') h += '<p class="q">Birds of colder seas, for a voyage north one day.</p>';
+      h += `<h3>${GROUP_NAMES[g]} <small>${n} of ${list.length}</small></h3>`;
+      if (g === 'rare') h += '<p class="q">Birds blown here by storms from colder or farther seas, and one escaped parrot. A rumour says when one is about.</p>';
       h += '<div class="grid">';
       for (const B of list) {
         const rec = L[B.id], k = Array.isArray(rec), ph = d.ph[B.id] || [0, 0, 0, 0];
         h += `<div class="card${k ? '' : ' unk'}" data-bird="${B.id}">${silhouette(B, k)}<div class="tx"><b>${esc(B.name)}</b>${k ? ` <i>${esc(B.latin)}</i>` : ''}`;
         h += `<div class="seen">${k ? esc(firstSeenText(rec)) : 'Not seen yet'}</div>`;
-        h += `<div class="w">${esc(B.where)}</div><div class="w">${esc(whenFor(B))}</div>`;
+        const N = BIRD_NOTES[B.id] || {};
+        h += `<div class="w">${esc(B.where)}</div><div class="w">Best time: ${esc(lcFirst(whenFor(B)))}</div>`;
+        if (k && N.tell) h += `<div class="w"><b>How to tell it.</b> ${esc(N.tell)}</div><div class="w"><b>Call.</b> ${esc(N.call)}</div>`;
         if (k) {
           h += '<div class="poses">';
-          for (const [p, label] of POSES) { const s = ph[P_IDX[p]] | 0, u = thumbs.get(B.id + ':' + p);
-            h += `<figure class="${s ? '' : 'none'}">${u ? `<img src="${u}" alt="${esc(B.name)}, ${label.toLowerCase()}" width="${BIRDING.thumb.w}" height="${BIRDING.thumb.h}">` : '<div class="ph" aria-hidden="true"></div>'}<figcaption>${label}<span>${s ? stars(s) : 'no picture'}</span></figcaption></figure>`; }
-          h += '</div>' + B.facts.map((f) => `<p>${esc(f)}</p>`).join('');
+          for (const [p, label] of posesFor(B.id)) { const s = ph[P_IDX[p]] | 0, u = thumbs.get(B.id + ':' + p);
+            h += `<figure class="${s ? '' : 'none'}" title="${esc(N[p] || label)}">${u ? `<img src="${u}" alt="${esc(B.name)}, ${label.toLowerCase()}" width="${BIRDING.thumb.w}" height="${BIRDING.thumb.h}">` : '<div class="ph" aria-hidden="true"></div>'}<figcaption>${label}<span>${s ? stars(s) : 'no picture'}</span></figcaption></figure>`; }
+          h += '</div>' + B.facts.map((f) => `<p>${esc(f)}</p>`).join('') + (N.quayle ? `<p class="quayle">Dr Quayle: “${esc(N.quayle)}”</p>` : '');
         }
         h += '</div></div>';
       }
@@ -609,7 +642,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     get target() { return tgt.id ? tgt : null; }, get counted() { return counted.size; }, get countTotal() { return countTotal; },
     hint: (K) => (G.active ? `${K('Wheel')} zoom · hold a bird in the middle and keep still to name it · ${K('Esc')} put the ${G.kind === 'scope' ? 'scope' : 'binoculars'} away` : ''),
     visitor: currentVisitor, sets: () => birdSets(lifeIds(), bestStarsMap()), pageHtml,
-    _test: { onCall, onPhoto, completeSurvey, noteLife, setRumour, updateVisitor, updateCoop, friendSeen },
+    _test: { canUse, onCall, onPhoto, completeSurvey, noteLife, setRumour, updateVisitor, updateCoop, friendSeen },
   };
   return api;
 }
@@ -636,7 +669,7 @@ const PAGE_CSS = `.twbd-page{color:#eaf7ff}.twbd-intro{color:#a9cbe0;margin:0 0 
 .twbd-page .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,24em),1fr));gap:.6em}
 .twbd-page .card{display:flex;gap:.7em;align-items:flex-start;background:rgba(8,30,46,.6);border-radius:10px;padding:.6em .7em;font-size:.92em;line-height:1.35}
 .twbd-page .card.unk{opacity:.78}.twbd-page .card b{font-weight:600}.twbd-page .card i{color:#a9cbe0}.twbd-page .card p{margin:.35em 0 0}
-.twbd-page .tx{min-width:0;flex:1}.twbd-page .seen{color:#ffd27a;font-size:.88em;margin-top:.15em}.twbd-page .unk .seen{color:#a9cbe0}.twbd-page .w{color:#a9cbe0;font-size:.88em;margin-top:.2em}
+.twbd-page .tx{min-width:0;flex:1}.twbd-page .seen{color:#ffd27a;font-size:.88em;margin-top:.15em}.twbd-page .unk .seen{color:#a9cbe0}.twbd-page .w{color:#a9cbe0;font-size:.88em;margin-top:.2em}.twbd-page .w b{color:#eaf7ff;font-weight:600}.twbd-page .quayle{color:#cfe6c8;font-style:italic}
 .twbd-page .poses{display:grid;grid-template-columns:repeat(4,1fr);gap:.3em;margin-top:.45em}.twbd-page figure{margin:0;font-size:.78em;color:#a9cbe0}
 .twbd-page figure img,.twbd-page figure .ph{display:block;width:100%;height:auto;aspect-ratio:120/68;border-radius:4px;background:rgba(255,255,255,.06);object-fit:cover}
 .twbd-page figure span{display:block;color:#ffd27a}.twbd-page figure.none span{color:#6f8fa3}`;

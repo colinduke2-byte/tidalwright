@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE, islandNear } from './atlas.js';
 import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, PAL_SLOTS } from './island-life.js';
+import { BIRD_NOTES } from './bird-notes.js';
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -199,9 +200,10 @@ export const BIRDS = [
   { id: 'kestrel', kit: 'land', name: 'American kestrel', latin: 'Falco sparverius', call: 'killy', pal: ['#e8d8c0', '#b05a30', '#3a4a6a', '#e8c040', '#c8c0b8', '#e8c040'],
     sh: { s: 0.55, span: 1.0, chord: 0.8, beak: 0.55, neck: 0.7, tail: 1.2 }, F: FL(10, 4, 0.7, 0.3, 0.2, 1.6), stand: -0.5, where: 'Hovering over the grass of Driftwood Key and the lower slopes of Emberpeak.',
     facts: ['The smallest falcon: it hangs on quick wingbeats in one spot, watching the grass below.', 'It eats lizards, grasshoppers and the odd mouse.'] },
-  { id: 'hummer', kit: 'land', name: 'Antillean crested hummingbird', latin: 'Orthorhyncus cristatus', call: 'hum', pal: ['#6a746a', '#2e8a5a', '#1a3a2a', '#1a1a1a', '#3aa070', '#2a2a2a'],
-    sh: { s: 0.13, span: 0.9, chord: 0.8, beak: 1.4, depth: 0.6, neck: 0.6, tail: 0.9 }, F: FL(9, 30, 0.8, 0, 0, 3), stand: -0.4, where: 'Among the flowering trees by the houses of Gullhaven and on Driftwood Key.',
-    facts: ['Smaller than your thumb, it beats its wings about thirty times a second and can fly backwards.', 'The male\'s green crest flashes blue in the sun.', 'It visits hundreds of flowers a day and chases off any other hummingbird.'] },
+  { id: 'hermit', kit: 'land', name: 'Rufous-breasted hermit', latin: 'Glaucis hirsutus', call: 'hum', pal: ['#b8683a', '#4a6a40', '#2a3a28', '#1a1a1a', '#5a6a48', '#3a2a20'],
+    sh: { s: 0.15, span: 0.9, chord: 0.8, beak: 1.8, droop: 0.6, depth: 0.6, neck: 0.6, tail: 1.0 }, F: FL(9, 28, 0.8, 0, 0, 3), stand: -0.4, where: '', facts: [] },
+  { id: 'emerald', kit: 'land', name: 'Puerto Rican emerald', latin: 'Riccordia maugaeus', call: 'hum', pal: ['#2e9a5a', '#2a7a48', '#1a3a2a', '#1a1a1a', '#34a060', '#2a2a2a'],
+    sh: { s: 0.12, span: 0.9, chord: 0.8, beak: 1.2, depth: 0.6, neck: 0.6, tail: 1.0, fork: 0.5 }, F: FL(9, 32, 0.8, 0, 0, 3), stand: -0.4, where: '', facts: [] },
   { id: 'bananaquit', kit: 'land', name: 'Bananaquit', latin: 'Coereba flaveola', call: 'quit', pal: ['#f0d020', '#3a3a3e', '#2a2a2e', '#1a1a1a', '#2a2a2e', '#4a4a4a'],
     sh: { s: 0.2, span: 0.85, beak: 0.9, droop: 0.4, tail: 0.8 }, F: FL(8, 14, 0.75, 0.05, 0.05, 2.4), stand: -0.45, where: 'In the gardens of Gullhaven and the scrub of Emberpeak, wherever there are flowers.',
     facts: ['It pierces the base of a flower to take the nectar without carrying any pollen away.', 'Bold and quick, it will come to a dish of sugar on a table.'] },
@@ -217,14 +219,39 @@ export const BIRDS = [
   { id: 'wcpigeon', kit: 'land', name: 'White-crowned pigeon', latin: 'Patagioenas leucocephala', call: 'coo', pal: ['#4a5060', '#3e4454', '#2a2e38', '#b84a5a', '#f4f4f0', '#b84a5a'],
     sh: { s: 0.75, span: 1.0, beak: 0.6, fat: 1.1 }, F: FL(15, 5, 0.6, 0.15, 0.1, 1.4), stand: -0.4, where: 'Roosting in the mangroves of the Tangle Isles; flying out at dawn to the fruit trees of the other islands.',
     facts: ['It nests in mangroves and flies far each day to fruiting trees, fast and low over the sea.', 'Its call is a deep who-took-two.'] },
+  { id: 'zenaida', kit: 'land', name: 'Zenaida dove', latin: 'Zenaida aurita', call: 'coo', pal: ['#b08a70', '#8a6a52', '#3a3a3e', '#1a1a1a', '#a07e68', '#c04a5a'],
+    sh: { s: 0.55, span: 0.95, beak: 0.55, fat: 1.1, tail: 1.0 }, F: FL(13, 6, 0.6, 0.15, 0.1, 1.5), stand: -0.4, where: '', facts: [] },
+  { id: 'cuckoo', kit: 'land', name: 'Mangrove cuckoo', latin: 'Coccyzus minor', call: 'gawk', pal: ['#e0c49a', '#7a6a52', '#4a3e30', '#2a2a2a', '#6a5e4a', '#4a4a4a'],
+    sh: { s: 0.5, span: 0.85, beak: 1.0, droop: 0.3, tail: 2.0, fork: -0.3 }, F: FL(8, 6, 0.7, 0.2, 0.1, 1.3), stand: -0.45, where: '', facts: [] },
+  { id: 'honeycreeper', kit: 'land', name: 'Green honeycreeper', latin: 'Chlorophanes spiza', call: 'chip', pal: ['#3ab07a', '#2e9a6a', '#1e5a40', '#e8c020', '#141418', '#3a3a3a'],
+    sh: { s: 0.22, span: 0.85, beak: 0.8, droop: 0.2, tail: 0.85 }, F: FL(8, 13, 0.75, 0.05, 0.05, 2.4), stand: -0.45, where: '', facts: [] },
+  { id: 'woodpecker', kit: 'land', name: 'Puerto Rican woodpecker', latin: 'Melanerpes portoricensis', call: 'churr', pal: ['#c03a3a', '#18181c', '#101014', '#2a2a2a', '#1c1c20', '#3a3a3a'],
+    sh: { s: 0.45, span: 0.9, beak: 1.0, depth: 1.0, tail: 0.9, fork: -0.2 }, F: FL(8, 7, 0.75, 0.25, 0.1, 1.4), stand: -0.45, where: '', facts: [] },
+  { id: 'caracara', kit: 'land', name: 'Crested caracara', latin: 'Caracara plancus', call: 'caracara', pal: ['#f0ebe0', '#2a2420', '#18140f', '#e07a30', '#f0ebe0', '#e8c040'],
+    sh: { s: 1.1, span: 1.05, chord: 1.1, beak: 0.85, neck: 1.0, tail: 1.1 }, F: FL(9, 2.6, 0.7, 0.7, 0.2, 0.9), stand: -0.5, where: '', facts: [] },
+  { id: 'sandwich', kit: 'sea', name: 'Sandwich tern', latin: 'Thalasseus sandvicensis', call: 'tern', pal: ['#f8f8f4', '#d0d8de', '#6b7278', '#1e1e22', '#1e1e22', '#1a1a1a'],
+    sh: { s: 0.82, span: 1.12, beak: 1.2, neck: 0.9, leg: 0.5, tail: 1.2, fork: 0.5 }, F: FL(8.5, 2.9, 0.82, 0.28, 0.4, 1.7), stand: -0.1, where: '', facts: [] },
+  { id: 'blacknoddy', kit: 'sea', name: 'Black noddy', latin: 'Anous minutus', call: 'noddy', pal: ['#26201c', '#1e1a16', '#141210', '#141414', '#e8e6e0', '#1a1a1a'],
+    sh: { s: 0.7, span: 1.08, beak: 1.15, tail: 1.3, fork: 0.15, leg: 0.5 }, F: FL(8.5, 3.0, 0.8, 0.4, 0.4, 1.6), stand: -0.12, where: '', facts: [] },
+  { id: 'littleblue', kit: 'wader', name: 'Little blue heron', latin: 'Egretta caerulea', call: 'heron', pal: ['#3e4a6a', '#34405e', '#232c44', '#7a8ab0', '#5a3e5a', '#3e4a3a'],
+    sh: { s: 0.66, beak: 1.05, neck: 1.05 }, F: FL(6.5, 2.1, 0.85, 0.2, 0.1, 1.1), stand: 0, where: '', facts: [] },
+  { id: 'woodstork', kit: 'wader', name: 'Wood stork', latin: 'Mycteria americana', call: 'clatter', pal: ['#f4f2ec', '#f0eee8', '#16161a', '#4a4038', '#5a5450', '#3a3632'],
+    sh: { s: 1.15, beak: 1.3, depth: 1.4, droop: 0.3, neck: 0.95 }, F: FL(8, 1.8, 0.75, 0.6, 0.15, 0.9), stand: 0, where: '', facts: [] },
   // not listed in the encyclopedia
   { id: 'chick', kit: 'dive', hidden: true, name: 'Chick', latin: '', call: null, pal: ['#c8c4bc', '#b8b4ac', '#a8a49c', '#3a3a3a', '#d4d0c8', '#6a6660'],
     sh: { s: 0.34, span: 0.35, fat: 1.5, neck: 0.6, beak: 0.7, tail: 0.3 }, F: FL(4, 4, 0.5, 0, 0, 1), stand: -0.4, where: '', facts: [] },
 ];
+// The field notes (bird-notes.js, agent birding) give each species its name, Latin name, facts, where it lives and its rarity.
+// The rare visitors (journal group 'rare') are storm-blown or escaped birds: never part of the regular island and sea flocks.
+for (const b of BIRDS) {
+  const N = BIRD_NOTES[b.id]; if (!N) continue;
+  Object.assign(b, { name: N.name, latin: N.latin, facts: N.facts, where: N.where, rarity: N.rarity === 'vagrant' ? 'rare' : N.rarity, vagrant: N.grp === 'rare' });
+  delete b.north;
+}
 const BY = Object.fromEntries(BIRDS.map((b, i) => [b.id, Object.assign(b, { g: i })]));
 export const BIRD_BY_ID = BY;
 /** Species shown in the encyclopedia. */
-export const BIRD_LIST = BIRDS.filter((b) => !b.hidden && !b.north);   // the northern birds (puffin, guillemot) wait for the cold north region (Roadmap Phase 11)
+export const BIRD_LIST = BIRDS.filter((b) => !b.hidden);
 
 // ---------------------------------------------------------------------------------------------
 // 3. Bodies, shader and kits
@@ -1123,50 +1150,47 @@ const RECIPES = {
   *home(Bc, S, ctx) {
     const { world, rng, I } = Bc, g = world.groundAt;
     const D = world.dock;
-    if (D) {   // gulls on the dock posts
+    if (D) {   // laughing gulls on the dock posts (the field notes: the common harbour gull)
       const x0 = D.x, y = D.y ?? 1.15, perches = [];
       for (let z = D.zroot - 1; z > D.zend + 0.2; z -= 3.4) for (const sx of [-1.1, 1.1]) perches.push({ x: x0 + sx + (z < D.zend + 3.6 ? Math.max(0, sx) * 1.6 : 0), y: y + 0.44, z, yaw: sx > 0 ? Math.PI / 2 : -Math.PI / 2 });
       perches.push({ x: x0 + 2.35, y: y + 0.9, z: D.zend - 0.1, yaw: Math.PI }, { x: x0 - 1.1, y: y + 0.9, z: D.zend - 0.1, yaw: Math.PI });
-      Bc.perchers('gull', perches, 5, { orbit: { x: x0, z: D.zend - 10, r: 22, y: 12, dy: 3 }, shy: 5, restless: 1 / 150, call: 'gull', callEvery: 45, gap: 3 });
+      Bc.perchers('laughing', perches.slice(0, -2), 5, { orbit: { x: x0, z: D.zend - 10, r: 22, y: 12, dy: 3 }, shy: 5, restless: 1 / 150, call: 'laugh', callEvery: 45, gap: 3 });
+      Bc.perchers('pelican', perches.slice(-2), 2, { orbit: { x: x0, z: D.zend - 20, r: 30, y: 9, dy: 2 }, shy: 7, restless: 1 / 200, gap: 1 });   // pelicans on the dock end (the field notes)
     }
-    // a heron in the shallows
+    // a little blue heron in the quiet pools
     const shallows = S.shallow.concat(S.wet).filter((p) => p.h > -0.3 && p.h < 0.02);
-    for (const p of pickSpread(rng, shallows, 1, 30)) Bc.add('heron', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 14, speed: 0.22, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, stride: 0.45, legAmp: 0.5 });
+    for (const p of pickSpread(rng, shallows, 1, 30)) Bc.add('littleblue', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 14, speed: 0.22, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, stride: 0.45, legAmp: 0.5 });
     yield 'birds-home';
-    // sanderlings running the waterline
-    for (const c of pickSpread(rng, S.wet, 2, 50)) Bc.groundFlock('sanderling', 7, c, { spots: S.wet, shy: 7, speed: 1.9, spread: 7, call: 'peep' });
     // terns fishing over the reef
     const reef = world.reef || { x: 30, z: 60 };
     Bc.flyers('tern', diver, 3, { orbit: { x: reef.x, z: reef.z, r: 40, y: 10, spread: 3, dy: 2 }, hover: true, every: 10, call: 'tern', shy: 6 });
     yield 'birds-home-2';
-    // warm-sea birds (agent birding): turnstones on the tideline, a reddish egret dashing in the shallows, a night heron at dusk
-    const rocky = S.wet.concat(S.rock.filter((p) => p.h < 1.2));
-    for (const c of pickSpread(rng, rocky, 1, 60)) Bc.groundFlock('turnstone', 5, c, { spots: rocky, shy: 6, speed: 1.4, spread: 5, call: 'rattle', peck: 10 });
-    for (const p of pickSpread(rng, shallows, 1, 30)) Bc.add('reddish', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 13, speed: 0.75, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.55, flyHp: -0.3, stride: 0.45, legAmp: 0.6 });
+    // birds of Driftwood Key from the field notes (agent birding): a green heron in the pools, an osprey over the bay, a kiskadee on the dock
+    for (const p of pickSpread(rng, shallows, 1, 30)) Bc.add('greenheron', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 8, speed: 0.12, call: 'skeow' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, stride: 0.4, legAmp: 0.5 });
+    Bc.flyers('osprey', diver, 1, { orbit: { x: reef.x, z: reef.z, r: 90, y: 24, spread: 3, dy: 3 }, hover: true, every: 18, call: 'osprey', shy: 8 });
+    if (D) { const posts = [{ x: D.x + 1.1, y: (D.y ?? 1.15) + 0.44, z: D.zroot - 4, yaw: Math.PI / 2 }, { x: D.x - 1.1, y: (D.y ?? 1.15) + 0.44, z: D.zroot - 8, yaw: -Math.PI / 2 }];
+      const water = S.shallow.concat(S.water).filter((p) => p.h < -0.4 && hyp(p.x - D.x, p.z - (D.zroot + D.zend) / 2) < 60);
+      if (water.length) Bc.add('kiskadee', kingfisher, posts[0].x, posts[0].y, posts[0].z, { perch: posts[0], yaw: posts[0].yaw, P: { perches: posts, water, shy: 6, call: 'kiskadee' }, tm: rng() * 8 }); }
     const crowns = S.palms.concat(S.veg).filter((p) => (p.top ?? 0) > 1.5);
     const roosts = treeTops(crowns.slice(0, 40), rng);
-    for (const p of pickSpread(rng, shallows, 1, 30)) Bc.add('nightheron', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 11, speed: 0.2, call: 'quok', roosts }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, noct: true, ...NOON, roostI: (rng() * 999) | 0, stride: 0.4, legAmp: 0.5 });
     // a kestrel hovering over the grass, anis in the scrub
     Bc.flyers('kestrel', wheeler, 1, { orbit: { x: I.x, z: I.z, r: Math.min(90, I.r * 0.5), y: 16, spread: 3, dy: 2 }, mode: 'hover', call: 'killy', callEvery: 50 });
     const scrub = treeTops(S.veg.concat(S.palms), rng).filter((p) => p.y > 1);
     if (scrub.length > 10) { const c = scrub[(rng() * scrub.length) | 0]; Bc.airFlock('ani', 6, { orbit: { x: c.x, z: c.z, r: 30, y: c.y + 6, dy: 2 }, perches: nearList(scrub, c.x, c.z, 70, 24), speed: 7, spread: 4, shy: 9, call: 'ani', callEvery: 10, perchT: [25, 60], flyT: [8, 16] }); }
-    // hummingbirds and warblers in the bushes by the hut
+    // emeralds and bananaquits in the garden by the hut, zenaida doves and a woodpecker in the trees
     const hut = world.hut || { x: I.x, z: I.z };
-    Bc.nectar('hummer', 2, flowersNear(S.veg.concat(S.palms), rng, hut.x, hut.z, 70, 6), { shy: 3, call: 'hum', callEvery: 18 });
-    Bc.nectar('warbler', 2, flowersNear(S.veg, rng, hut.x + 30, hut.z - 20, 90, 8), { shy: 4, call: 'sweet', callEvery: 14 });
+    Bc.nectar('emerald', 2, flowersNear(S.veg.concat(S.palms), rng, hut.x, hut.z, 70, 6), { shy: 3, call: 'hum', callEvery: 18 });
+    Bc.nectar('bananaquit', 2, flowersNear(S.veg, rng, hut.x + 30, hut.z - 20, 90, 8), { shy: 3, call: 'quit', callEvery: 12 });
+    if (roosts.length) { Bc.perchers('zenaida', roosts, 3, { orbit: { x: hut.x, z: hut.z, r: 40, y: 10, dy: 2 }, shy: 6, restless: 1 / 70, call: 'coo', callEvery: 30, gap: 4 });
+      Bc.perchers('woodpecker', roosts, 1, { orbit: { x: hut.x, z: hut.z, r: 50, y: 10, dy: 2 }, shy: 7, restless: 1 / 60, call: 'churr', callEvery: 35 }); }
   },
   *atoll(Bc, S, ctx) {
     const { I, rng } = Bc, A = ctx.anchors || {};
     const lag = A.lagoon || { x: I.x, z: I.z, r: I.r * 0.5 };
     Bc.flyers('frigate', wheeler, 4, { orbit: { x: I.x, z: I.z, r: 120, y: 70, spread: 15, dy: 4 } });
-    Bc.flyers('tern', diver, 6, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.6, y: 11, spread: 3, dy: 2 }, hover: true, every: 9, call: 'tern', shy: 6 });
-    // white terns fluttering round the palm tops, settling in them together
+    for (const id of ['royaltern', 'sandwich']) Bc.flyers(id, diver, 3, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.6, y: 11, spread: 3, dy: 2 }, hover: true, every: 9, call: id === 'royaltern' ? 'royal' : 'tern', shy: 6 });
     const tops = treeTops(S.palms, rng);
-    if (tops.length > 8) for (const c of pickSpread(rng, tops, 3, 60)) Bc.airFlock('whitetern', 4, { orbit: { x: c.x, z: c.z, r: 16, y: c.y + 6, dy: 3 }, perches: nearList(tops, c.x, c.z, 40, 24), speed: 7, spread: 4, shy: 7, call: 'whitetern', callEvery: 14, perchT: [20, 50], flyT: [15, 35] });
-    else Bc.flyers('whitetern', wheeler, 6, { orbit: { x: I.x, z: I.z, r: I.r * 0.5, y: 12, spread: 4, dy: 3 }, call: 'whitetern', callEvery: 20 });
     yield 'birds-atoll';
-    // tropicbirds high over the lagoon, long streamers trailing
-    Bc.flyers('tropicbird', wheeler, 4, { orbit: { x: lag.x + 40, z: lag.z - 30, r: 90, y: 38, spread: 8, dy: 6 }, call: 'tropic', callEvery: 25 });
     yield 'birds-atoll-2';
     // flamingos sieving the lagoon shallows, stilts at the edges (agent birding)
     const lr = (lag.r || 200) * 1.1, inLag = (p) => hyp(p.x - lag.x, p.z - lag.z) < lr;
@@ -1177,12 +1201,20 @@ const RECIPES = {
     const ed = edge.length > 10 ? edge : S.wet;
     for (const c of pickSpread(rng, ed, 1, 60)) Bc.groundFlock('stilt', 6, c, { spots: ed, shy: 12, speed: 0.9, spread: 6, lo: -0.2, hi: 0.3, call: 'yip', peck: 8 });
     Bc.flyers('osprey', diver, 1, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.5, y: 24, spread: 3, dy: 3 }, hover: true, every: 16, call: 'osprey', shy: 8 });
-    if (tops.length > 8) Bc.perchers('redfoot', tops, 8, { orbit: { x: I.x, z: I.z, r: I.r * 0.6, y: 22, dy: 4 }, shy: 7, restless: 1 / 90, gap: 6 });
+    // the lagoon's herons, spoonbills, wood storks and shorebirds, pelicans fishing, a cuckoo in the scrub (the field notes)
+    const lw = fl.filter((p) => p.h > -0.3);
+    for (const [id, n, call] of [['heron', 1, 'heron'], ['egret', 3, 'heron'], ['tricolor', 2, 'heron'], ['reddish', 1, 'heron'], ['spoonbill', 2, null], ['woodstork', 2, 'clatter']])
+      for (const p of pickSpread(rng, lw.length > 10 ? lw : fl, n, 25)) Bc.add(id, wader, p.x, Bc.world.groundAt(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: lw.length > 10 ? lw : fl, shy: 13, speed: id === 'reddish' ? 0.75 : 0.3, sweep: id === 'spoonbill', call }, st: id === 'spoonbill' ? 'stalk' : 'freeze', tm: rng() * 4, flyNeck: id === 'spoonbill' || id === 'woodstork' ? 0.9 : 0.5, flyHp: id === 'spoonbill' || id === 'woodstork' ? 0 : -0.3, stride: 0.45, legAmp: 0.5 });
+    for (const c of pickSpread(rng, ed, 1, 60)) Bc.groundFlock('whimbrel', 3, c, { spots: ed, shy: 13, speed: 0.8, spread: 6, call: 'whimbrel', peck: 5 });
+    for (const c of pickSpread(rng, S.wet, 1, 60)) Bc.groundFlock('plover', 5, c, { spots: S.wet, shy: 7, speed: 1.9, spread: 7, call: 'peep' });
+    for (const c of pickSpread(rng, S.wet, 1, 70)) Bc.groundFlock('oystercatcher', 2, c, { spots: S.wet, shy: 10, speed: 1.2, spread: 3, call: 'piper', peck: 9 });
+    Bc.flyers('pelican', diver, 3, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.45, y: 9, spread: 2, dy: 2 }, every: 12, float: true, shy: 7 });
+    const scrubA = treeTops(S.veg.length ? S.veg : S.palms, rng);
+    if (scrubA.length) Bc.perchers('cuckoo', scrubA, 1, { orbit: { x: I.x, z: I.z, r: 40, y: 8, dy: 2 }, shy: 8, restless: 1 / 90, call: 'gawk', callEvery: 40 });
   },
   *volcano(Bc, S, ctx) {
     const { I, rng, world } = Bc, g = world.groundAt;
     const crater = (ctx.landmarks || []).find((l) => /crater/i.test(l.name)), peak = crater ? crater.y : 150;
-    Bc.flyers('frigate', wheeler, 3, { orbit: { x: I.x, z: I.z, r: 110, y: peak + 25, spread: 12, dy: 5 } });
     // a hawk circling up the thermals off the slopes
     Bc.flyers('hawk', wheeler, 2, { orbit: { x: I.x + 60, z: I.z - 40, r: 170, y: Math.max(40, peak * 0.4), spread: 5 }, mode: 'thermal', call: 'hawk', callEvery: 45 });
     // swifts racing round the cone
@@ -1190,25 +1222,23 @@ const RECIPES = {
     yield 'birds-volcano';
     // parrots: flocks that leave one grove, wheel over the forest, and settle in another
     const trees = treeTops(S.palms.length ? S.palms : S.veg, rng).filter((p) => p.y > 2.5 && p.y < peak * 0.7);
-    for (const [id, n, call, speed] of [['macaw', 4, 'macaw', 11], ['amazon', 8, 'parrot', 12]]) {
+    for (const [id, n, call, speed] of [['amazon', 8, 'parrot', 12]]) {   // (the scarlet macaw is a rare escaped visitor here: birding.js)
       let c = null, bn = 0;   // the grove with the most trees round it (palms on Emberpeak are spread thin)
       for (let i = 0; i < 24 && trees.length; i++) { const p = trees[(rng() * trees.length) | 0]; let k = 0; for (const q of trees) if (hyp(q.x - p.x, q.z - p.z) < 110) k++; if (k > bn) { bn = k; c = p; } }
       if (!c) continue;
       const near = nearList(trees, c.x, c.z, 110, 40); if (near.length < n + 2) continue;
-      Bc.airFlock(id, n, { orbit: { x: c.x, z: c.z, r: 55, y: c.y + 14, dy: 4 }, perches: near, speed, spread: id === 'macaw' ? 3 : 5, shy: 10, call, callEvery: 6, perchT: [25, 60], flyT: [12, 25], pairs: id === 'macaw' });
+      Bc.airFlock(id, n, { orbit: { x: c.x, z: c.z, r: 55, y: c.y + 14, dy: 4 }, perches: near, speed, spread: 5, shy: 10, call, callEvery: 6, perchT: [25, 60], flyT: [12, 25] });
     }
-    // boobies diving in a cove
-    const cove = pickSpread(rng, S.rock.filter((p) => p.h > 0.25 && p.h < 3.5).concat(S.wet), 1, 25)[0] || { x: I.x + I.r * 0.7, z: I.z, dx: 1, dz: 0 };
-    const bo = seaward(g, cove.x, cove.z, cove.dx || 1, cove.dz || 0, -6, 120) || cove;
-    Bc.flyers('booby', diver, 5, { orbit: { x: bo.x, z: bo.z, r: 45, y: 16, spread: 4, dy: 3 }, every: 7, shy: 8 });
     yield 'birds-volcano-2';
-    // red-billed tropicbirds off the sea cliffs, a kestrel on the lower slopes, anis and bananaquits in the scrub (agent birding)
-    const cl = pickSpread(rng, S.cliff.filter((p) => p.h > 8), 1, 40)[0] || { x: I.x + I.r * 0.8, z: I.z, h: 20, dx: 1, dz: 0 };
-    Bc.flyers('redtropic', wheeler, 3, { orbit: { x: cl.x + (cl.dx || 0) * 40, z: cl.z + (cl.dz || 0) * 40, r: 60, y: (cl.h || 20) + 12, spread: 6, dy: 5 }, call: 'tropic', callEvery: 30 });
-    Bc.flyers('kestrel', wheeler, 1, { orbit: { x: I.x - I.r * 0.45, z: I.z + I.r * 0.3, r: 80, y: 30, spread: 4, dy: 3 }, mode: 'hover', call: 'killy', callEvery: 50 });
+    // a caracara over the open lower slopes; hermits, honeycreepers and a woodpecker in the forest edge (the field notes, agent birding)
+    Bc.flyers('caracara', wheeler, 1, { orbit: { x: I.x - I.r * 0.45, z: I.z + I.r * 0.3, r: 90, y: 34, spread: 4, dy: 3 }, call: 'caracara', callEvery: 60 });
     const low = trees.filter((p) => p.y < peak * 0.35);
     if (low.length > 10) { const c = low[(rng() * low.length) | 0]; Bc.airFlock('ani', 6, { orbit: { x: c.x, z: c.z, r: 35, y: c.y + 6, dy: 2 }, perches: nearList(low, c.x, c.z, 80, 24), speed: 7, spread: 4, shy: 9, call: 'ani', callEvery: 10, perchT: [25, 60], flyT: [8, 16] });
-      Bc.nectar('bananaquit', 3, flowersNear(S.veg.length ? S.veg : S.palms, rng, c.x, c.z, 90, 8), { shy: 3, call: 'quit', callEvery: 12 }); }
+      Bc.nectar('bananaquit', 3, flowersNear(S.veg.length ? S.veg : S.palms, rng, c.x, c.z, 90, 8), { shy: 3, call: 'quit', callEvery: 12 });
+      Bc.nectar('hermit', 2, flowersNear(S.veg.length ? S.veg : S.palms, rng, c.x + 40, c.z - 30, 90, 6), { shy: 3, call: 'hum', callEvery: 20 });
+      Bc.nectar('emerald', 2, flowersNear(S.veg.length ? S.veg : S.palms, rng, c.x - 40, c.z + 20, 90, 6), { shy: 3, call: 'hum', callEvery: 20 });
+      Bc.nectar('honeycreeper', 2, flowersNear(S.veg.length ? S.veg : S.palms, rng, c.x, c.z + 50, 90, 6), { shy: 4, call: 'chip', callEvery: 16 });
+      Bc.perchers('woodpecker', low, 2, { orbit: { x: c.x, z: c.z, r: 50, y: c.y + 8, dy: 2 }, shy: 7, restless: 1 / 60, call: 'churr', callEvery: 30, gap: 20 }); }
   },
   *mangrove(Bc, S, ctx) {
     const { rng, world } = Bc, g = world.groundAt;   // (the later species: agent birding)
@@ -1221,10 +1251,10 @@ const RECIPES = {
     // scarlet ibis probing the mud in flocks
     const mud = S.wet.concat(S.beach.filter((p) => p.h < 0.9));
     for (const c of pickSpread(rng, mud, 2, 70)) Bc.groundFlock('ibis', 6, c, { spots: mud, shy: 11, speed: 0.7, spread: 10, lo: -0.25, hi: 0.9, peck: 6 });
-    // kingfishers on mangrove branches over the channels
+    // the channel edges (the collared kingfisher is a rare visitor here: birding.js); little blue herons on the mudbanks
     const water = S.shallow.concat(S.water).filter((p) => p.h < -0.4);
     const edge = S.mangroves.filter((m) => nearList(water, m.x, m.z, 14, 1).length).map((m) => ({ x: m.x, y: m.top - 0.25, z: m.z, yaw: rng() * TAU }));
-    for (const pr of pickSpread(rng, edge, 3, 40)) Bc.add('kingfisher', kingfisher, pr.x, pr.y, pr.z, { perch: pr, yaw: pr.yaw, P: { perches: edge, water, shy: 9, call: 'kingfisher' }, tm: rng() * 8 });
+    for (const p of pickSpread(rng, mud, 3, 30)) Bc.add('littleblue', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: mud, shy: 11, speed: 0.3, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, stride: 0.45, legAmp: 0.5 });
     yield 'birds-mangrove-2';
     // more herons of the channels: tricolored, green and night herons (agent birding)
     for (const p of pickSpread(rng, shallows, 3, 25)) Bc.add('tricolor', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: shallows, shy: 12, speed: 0.3, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, stride: 0.45, legAmp: 0.5 });
@@ -1232,9 +1262,9 @@ const RECIPES = {
     for (const p of pickSpread(rng, roots.length > 6 ? roots : shallows, 3, 30)) Bc.add('greenheron', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: roots.length > 6 ? roots : shallows, shy: 8, speed: 0.12, call: 'skeow' }, st: 'freeze', tm: rng() * 6, flyNeck: 0.45, flyHp: -0.2, stride: 0.35, legAmp: 0.4 });
     for (const p of pickSpread(rng, mud, 2, 30)) Bc.add('nightheron', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: mud, shy: 10, speed: 0.2, call: 'quok', roosts }, st: 'freeze', tm: rng() * 4, flyNeck: 0.5, flyHp: -0.3, noct: true, ...NOON, roostI: (rng() * 999) | 0, stride: 0.4, legAmp: 0.5 });
     for (const c of pickSpread(rng, mud, 1, 70)) Bc.groundFlock('whimbrel', 3, c, { spots: mud, shy: 13, speed: 0.8, spread: 6, lo: -0.15, hi: 0.9, call: 'whimbrel', peck: 5 });
-    // flamingos on the open salt flats
+    // wood storks on the open feeding pools
     const salt = S.wet.concat(S.shallow).filter((p) => p.h > -0.4 && p.h < 0.05 && !nearList(S.mangroves, p.x, p.z, 12, 1).length);
-    for (const c of pickSpread(rng, salt, 1, 90)) Bc.groundFlock('flamingo', 8, c, { spots: salt, shy: 22, speed: 0.35, spread: 10, lo: -0.45, hi: 0.08, call: 'flamingo', peck: 3 });
+    for (const p of pickSpread(rng, salt.length > 6 ? salt : shallows, 3, 20)) Bc.add('woodstork', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: salt.length > 6 ? salt : shallows, shy: 14, speed: 0.3, call: 'clatter' }, st: 'stalk', tm: rng() * 4, flyNeck: 0.9, flyHp: 0, stride: 0.45, legAmp: 0.5 });
     yield 'birds-mangrove-3';
     // an osprey over the channels, kiskadees on the branches, warblers in the leaves, white-crowned pigeons roosting in the mangroves
     const ch = water.length ? water[(rng() * water.length) | 0] : { x: Bc.I.x, z: Bc.I.z };
@@ -1242,23 +1272,29 @@ const RECIPES = {
     for (const pr of pickSpread(rng, edge, 2, 40)) Bc.add('kiskadee', kingfisher, pr.x, pr.y, pr.z, { perch: pr, yaw: pr.yaw, P: { perches: edge, water, shy: 7, call: 'kiskadee' }, tm: rng() * 8 });
     const mg = S.mangroves.map((m) => ({ x: m.x, z: m.z, top: m.top, r: m.r }));
     if (mg.length) { const c = mg[(rng() * mg.length) | 0]; Bc.nectar('warbler', 3, flowersNear(mg, rng, c.x, c.z, 60, 8), { shy: 4, call: 'sweet', callEvery: 12 }); }
+    // red-footed boobies in the outer mangroves, frigatebirds overhead, a hermit at the edge, a mangrove cuckoo
+    const outer = S.mangroves.slice().sort((a, b) => hyp(b.x - Bc.I.x, b.z - Bc.I.z) - hyp(a.x - Bc.I.x, a.z - Bc.I.z)).slice(0, 40).map((m) => ({ x: m.x, y: m.top - 0.2, z: m.z }));
+    if (outer.length > 6) Bc.perchers('redfoot', outer, 8, { orbit: { x: outer[0].x, z: outer[0].z, r: 60, y: 22, dy: 4 }, shy: 7, restless: 1 / 90, gap: 5 });
+    Bc.flyers('frigate', wheeler, 4, { orbit: { x: Bc.I.x, z: Bc.I.z, r: 140, y: 60, spread: 12, dy: 4 } });
+    if (edge.length) { const c = edge[(rng() * edge.length) | 0]; Bc.nectar('hermit', 2, flowersNear(mg, rng, c.x, c.z, 60, 6), { shy: 3, call: 'hum', callEvery: 20 });
+      Bc.perchers('cuckoo', roosts, 2, { orbit: { x: c.x, z: c.z, r: 40, y: 8, dy: 2 }, shy: 8, restless: 1 / 90, call: 'gawk', callEvery: 40, gap: 30 }); }
     if (roosts.length > 12) { const c = roosts[(rng() * roosts.length) | 0]; Bc.airFlock('wcpigeon', 8, { orbit: { x: c.x, z: c.z, r: 60, y: c.y + 10, dy: 3 }, perches: nearList(roosts, c.x, c.z, 90, 30).map((p) => ({ x: p.x, y: p.y, z: p.z })), speed: 13, spread: 5, shy: 12, call: 'coo', callEvery: 20, perchT: [40, 90], flyT: [10, 20] }); }
   },
   *cays(Bc, S, ctx) {
     const { I, rng, world, C } = Bc, g = world.groundAt, A = ctx.anchors || {};
     const L = A.lighthouse;
-    if (L) {   // pelicans on the lighthouse ruin
+    if (L) {   // laughing gulls on the lighthouse ruin
       const cand = [];
       for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU + 0.2; cand.push({ x: L.x + Math.sin(a) * 1.85, z: L.z + Math.cos(a) * 1.85, y0: L.y + 30, min: L.y + 8, yaw: a }); }
       const cx = L.x + 8.5, cz = L.z + 2;
       for (let k = 0; k < 5; k++) cand.push({ x: cx - 2.5 + k * 1.2, z: cz - 2.5, y0: L.y + 8, min: L.y + 0.4, yaw: Math.PI });
       for (let k = 0; k < 3; k++) cand.push({ x: cx - 3, z: cz - 1.6 + k * 1.4, y0: L.y + 8, min: L.y + 0.4, yaw: -Math.PI / 2 });
       const perches = yield* harvestPropsTop(ctx.res, cand, ctx.pace); yield 'birds-perches';
-      if (perches.length) Bc.perchers('pelican', perches, 6, { orbit: { x: L.x, z: L.z, r: 40, y: L.y + 20, dy: 3 }, shy: 8, restless: 1 / 120, gap: 1.2 });
+      if (perches.length) Bc.perchers('laughing', perches, 6, { orbit: { x: L.x, z: L.z, r: 40, y: L.y + 20, dy: 3 }, shy: 8, restless: 1 / 120, call: 'laugh', callEvery: 40, gap: 1.2 });
     }
     const bar = A.bar;
     const edge = bar ? { x: bar.x + Math.sin(bar.rot ?? 0) * (bar.halfWidth + 25), z: bar.z + Math.cos(bar.rot ?? 0) * (bar.halfWidth + 25) } : { x: I.x, z: I.z + I.r * 0.6 };
-    Bc.flyers('pelican', diver, 3, { orbit: { x: edge.x, z: edge.z, r: 70, y: 9, spread: 2, dy: 2 }, every: 12, float: true, shy: 7 });
+    Bc.flyers('tern', diver, 4, { orbit: { x: edge.x, z: edge.z, r: 70, y: 10, spread: 3, dy: 2 }, hover: true, every: 10, call: 'tern', shy: 6 });
     yield 'birds-cays';
     // the sooty tern colony: nests on open sand, chicks, adults coming and going and mobbing anyone who walks in
     const sand = S.beach.filter((p) => p.h > 0.45 && p.h < 2.4 && p.sl < 0.22 && (!C || C.clear(p.x, p.z, 0.5)));
@@ -1276,87 +1312,88 @@ const RECIPES = {
     const rk = S.rocks.filter((r) => r.top < 4).map((r) => ({ x: r.x, y: r.top, z: r.z }));
     const np = rk.length > 6 ? rk : S.beach.map(flat);
     Bc.perchers('noddy', np, 8, { orbit: { x: I.x, z: I.z, r: I.r * 0.5, y: 10, dy: 3 }, shy: 6, restless: 1 / 80, call: 'noddy', callEvery: 30, gap: 1.5 });
-    // oystercatcher pairs and a plover flock on the wet sand
-    for (const c of pickSpread(rng, S.wet, 2, 70)) Bc.groundFlock('oystercatcher', 2, c, { spots: S.wet, shy: 10, speed: 1.2, spread: 3, call: 'piper', peck: 9 });
+    Bc.perchers('blacknoddy', np, 2, { orbit: { x: I.x, z: I.z, r: I.r * 0.5, y: 10, dy: 3 }, shy: 6, restless: 1 / 80, gap: 3 });   // a scarce black noddy among them
+    // a plover flock and sanderlings on the wet sand
+    for (const c of pickSpread(rng, S.wet, 2, 50)) Bc.groundFlock('sanderling', 7, c, { spots: S.wet, shy: 7, speed: 1.9, spread: 7, call: 'peep' });
     for (const c of pickSpread(rng, S.wet, 1, 60)) Bc.groundFlock('plover', 6, c, { spots: S.wet, shy: 7, speed: 1.9, spread: 7, call: 'peep' });
     yield 'birds-cays-2';
     // royal terns crowded on the sand and diving along the beach (agent birding)
     const low = S.beach.filter((p) => p.h > 0.15 && p.h < 1.2 && p.sl < 0.25).map(flat);
     if (low.length) { const c = low[(rng() * low.length) | 0]; Bc.perchers('royaltern', nearList(low, c.x, c.z, 30, 200), 10, { orbit: { x: c.x, z: c.z, r: 40, y: 10, dy: 2 }, shy: 9, restless: 1 / 60, call: 'royal', callEvery: 20, gap: 0.9 }); }
     Bc.flyers('royaltern', diver, 3, { orbit: { x: edge.x, z: edge.z, r: 60, y: 11, spread: 3, dy: 2 }, hover: true, every: 11, call: 'royal', shy: 7 });
-    // a masked booby colony on the open sand away from the sooty terns
-    const far = sand.filter((p) => !best || hyp(p.x - best.x, p.z - best.z) > 60);
-    if (far.length > 10) { const c = far[(rng() * far.length) | 0];
-      Bc.colony('masked', pickSpread(rng, nearList(far, c.x, c.z, 25, 200), 8, 3).map((p) => ({ x: p.x, y: g(p.x, p.z), z: p.z, yaw: rng() * TAU })), { chick: 0.5, nest: null, shy: 7, restless: 1 / 90, orbit: { x: c.x, z: c.z, r: 40, y: 18, dy: 4 } }); }
+    if (low.length) { const c = low[(rng() * low.length) | 0]; Bc.perchers('sandwich', nearList(low, c.x, c.z, 30, 200), 4, { orbit: { x: c.x, z: c.z, r: 40, y: 10, dy: 2 }, shy: 9, restless: 1 / 60, call: 'tern', callEvery: 25, gap: 0.9 }); }
     const wetS = S.wet.filter((p) => p.h > -0.25);
     for (const p of pickSpread(rng, wetS, 2, 60)) Bc.add('reddish', wader, p.x, g(p.x, p.z), p.z, { yaw: rng() * TAU, P: { spots: wetS, shy: 13, speed: 0.75, call: 'heron' }, st: 'freeze', tm: rng() * 4, flyNeck: 0.55, flyHp: -0.3, stride: 0.45, legAmp: 0.6 });
-    for (const c of pickSpread(rng, S.wet, 1, 80)) Bc.groundFlock('whimbrel', 3, c, { spots: S.wet, shy: 13, speed: 0.8, spread: 6, call: 'whimbrel', peck: 5 });
-    for (const c of pickSpread(rng, S.wet, 1, 60)) Bc.groundFlock('turnstone', 5, c, { spots: S.wet, shy: 6, speed: 1.4, spread: 5, call: 'rattle', peck: 10 });
   },
   *kelprock(Bc, S, ctx) {
     const { I, rng, world } = Bc, g = world.groundAt;
-    // cormorants drying their wings on the high rocks
+    // brown boobies resting on the high rocks (the great cormorant is a rare visitor: birding.js)
     const high = S.rocks.filter((r) => r.top > 1.2).map((r) => ({ x: r.x, y: r.top, z: r.z })).concat(S.rock.concat(S.grass).filter((p) => p.h > 2 && p.h < 9 && p.sl < 0.6).map(flat));
-    Bc.perchers('cormorant', high, 7, { orbit: { x: I.x, z: I.z, r: I.r * 0.9, y: 5, dy: 1.5 }, shy: 9, restless: 1 / 100, style: 'dry', gap: 2.5 });
+    Bc.perchers('booby', high, 5, { orbit: { x: I.x, z: I.z, r: I.r * 0.9, y: 8, dy: 2 }, shy: 9, restless: 1 / 100, gap: 2.5 });
     // brown boobies nesting on the steep ledges, with chicks (guillemots belong to the cold north)
     const ledges = S.rock.concat(S.cliff).filter((p) => p.h > 3 && p.sl > 0.35).map((p) => ({ x: p.x + p.dx * 0.15, y: p.h, z: p.z + p.dz * 0.15, yaw: Math.atan2(p.dx, p.dz) }));
     const lc = ledges.length ? ledges[(rng() * ledges.length) | 0] : null;
     if (lc) Bc.colony('booby', pickSpread(rng, nearList(ledges, lc.x, lc.z, 20, 300), 12, 1.2), { chick: 0.45, nest: null, shy: 10, restless: 1 / 90,
       orbit: { x: lc.x + Math.sin(lc.yaw) * 40, z: lc.z + Math.cos(lc.yaw) * 40, r: 30, y: lc.y + 2, dy: 4 } });
     yield 'birds-kelprock';
-    // brown noddies roosting on the top, cormorants fishing from the water below (puffins belong to the cold north)
+    // brown noddies (and a black noddy) roosting on the top, masked boobies on the bare ground, oystercatchers and turnstones on the shell beds
     const tops = S.grass.concat(S.rock).filter((p) => p.h > 3 && p.sl < 0.45).map(flat);
     Bc.perchers('noddy', tops, 12, { orbit: { x: I.x, z: I.z, r: I.r * 0.85, y: 9, dy: 2 }, shy: 7, restless: 1 / 60, call: 'noddy', callEvery: 30, gap: 1.2 });
-    const wpts = S.water.filter((p) => p.h < -3);
-    const raft = wpts.length ? wpts[(rng() * wpts.length) | 0] : { x: I.x + I.r, z: I.z };
-    Bc.flyers('cormorant', diver, 4, { orbit: { x: raft.x, z: raft.z, r: 25, y: 4, spread: 1, dy: 1 }, style: 'surf', every: 6, shy: 9 });
+    Bc.perchers('blacknoddy', tops, 2, { orbit: { x: I.x, z: I.z, r: I.r * 0.85, y: 9, dy: 2 }, shy: 7, restless: 1 / 60, gap: 3 });
+    const bare = S.grass.concat(S.rock).filter((p) => p.h > 2 && p.sl < 0.3);
+    if (bare.length > 10) { const c = bare[(rng() * bare.length) | 0];
+      Bc.colony('masked', pickSpread(rng, nearList(bare, c.x, c.z, 30, 200), 6, 3).map((p) => ({ x: p.x, y: g(p.x, p.z), z: p.z, yaw: rng() * TAU })), { chick: 0.5, nest: null, shy: 7, restless: 1 / 90, orbit: { x: c.x, z: c.z, r: 40, y: 18, dy: 4 } }); }
+    const shore = S.wet.concat(S.rock.filter((p) => p.h < 1.2));
+    for (const c of pickSpread(rng, shore, 1, 60)) Bc.groundFlock('turnstone', 5, c, { spots: shore, shy: 6, speed: 1.4, spread: 5, call: 'rattle', peck: 10 });
+    for (const c of pickSpread(rng, shore, 1, 60)) Bc.groundFlock('oystercatcher', 2, c, { spots: shore, shy: 10, speed: 1.2, spread: 3, call: 'piper', peck: 9 });
     const off = seaward(g, I.x, I.z, Math.sin(CLIMATE.prevailingDir), Math.cos(CLIMATE.prevailingDir), -12, 400) || { x: I.x + I.r * 1.4, z: I.z };
     Bc.flyers('booby', diver, 6, { orbit: { x: off.x, z: off.z, r: 50, y: 18, spread: 5, dy: 3 }, every: 6, shy: 8 });
   },
   *cliffs(Bc, S, ctx) {
     const { I, rng, world } = Bc, A = ctx.anchors || {};
-    // brown noddies nesting on the cliff ledges (seaweed nests), a wheeling crowd off the face, and a peregrine above them
+    // white-tailed tropicbirds nesting in the cliff holes, a wheeling crowd off the face, and a peregrine above them (the field notes)
     const ledges = S.cliff.filter((p) => p.h > 10).map((p) => ({ x: p.x + p.dx * 0.25, y: p.h, z: p.z + p.dz * 0.25, yaw: Math.atan2(p.dx, p.dz) }));
     let prey = null;
     for (const c of pickSpread(rng, ledges, 2, 90)) {
       const sites = pickSpread(rng, nearList(ledges, c.x, c.z, 22, 300), 16, 1.0);
       const orbit = { x: c.x + Math.sin(c.yaw) * 30, z: c.z + Math.cos(c.yaw) * 30, r: 24, y: c.y, dy: 6 };
-      Bc.colony('noddy', sites, { chick: 0.5, nest: '#4f5434', nestS: 0.75, shy: 8, restless: 1 / 50, call: 'noddy', callEvery: 12, orbit });
-      const F = Bc.airFlock('noddy', 10, { orbit, speed: 8.5, spread: 12, shy: 0, call: 'noddy', callEvery: 6 });
+      Bc.colony('tropicbird', sites.slice(0, 8), { chick: 0.5, nest: null, shy: 8, restless: 1 / 50, call: 'tropic', callEvery: 20, orbit });
+      const F = Bc.airFlock('tropicbird', 6, { orbit, speed: 9, spread: 14, shy: 0, call: 'tropic', callEvery: 10 });
       prey = prey || F;
     }
     yield 'birds-cliffs';
     const po = prey ? prey.orbit : { x: I.x, z: I.z, y: 40 };
     Bc.flyers('peregrine', wheeler, 1, { orbit: { x: po.x, z: po.z, r: 70, y: po.y + 45, spread: 5, dy: 4 }, mode: prey ? 'stoop' : '', prey, call: 'falcon', callEvery: 60 });
-    // gulls in the harbour: on the rocks and dipping for scraps
+    // the harbour (the herring gull is a rare storm visitor here: birding.js)
     const hb = A.harbour || { x: I.x, z: I.z + I.r * 0.6, r: 90 };
-    Bc.flyers('gull', diver, 5, { orbit: { x: hb.x, z: hb.z, r: (hb.r || 90) * 0.6, y: 12, spread: 4, dy: 3 }, style: 'dip', every: 8, shy: 6, call: 'gull', callEvery: 35 });
     const hr = S.rocks.filter((r) => hyp(r.x - hb.x, r.z - hb.z) < (hb.r || 90) * 1.4 && r.top < 4).map((r) => ({ x: r.x, y: r.top, z: r.z }));
-    if (hr.length) Bc.perchers('gull', hr, 5, { orbit: { x: hb.x, z: hb.z, r: 30, y: 12, dy: 3 }, shy: 6, restless: 1 / 90, call: 'gull', callEvery: 50, gap: 2 });
     yield 'birds-cliffs-2';
     // laughing gulls round the harbour, red-billed tropicbirds off the cliffs, a kiskadee, hummingbirds and bananaquits in the town gardens (agent birding)
     Bc.flyers('laughing', diver, 4, { orbit: { x: hb.x, z: hb.z, r: (hb.r || 90) * 0.5, y: 10, spread: 3, dy: 2 }, style: 'dip', every: 9, shy: 6, call: 'laugh', callEvery: 30 });
     if (hr.length) Bc.perchers('laughing', hr, 5, { orbit: { x: hb.x, z: hb.z, r: 30, y: 11, dy: 3 }, shy: 6, restless: 1 / 80, call: 'laugh', callEvery: 40, gap: 2 });
     Bc.flyers('redtropic', wheeler, 3, { orbit: { x: po.x, z: po.z, r: 55, y: po.y + 8, spread: 6, dy: 5 }, call: 'tropic', callEvery: 30 });
-    const water = S.shallow.concat(S.water).filter((p) => p.h < -0.4 && hyp(p.x - hb.x, p.z - hb.z) < (hb.r || 90) * 1.5);
-    const posts = hr.map((r) => ({ x: r.x, y: r.y, z: r.z, yaw: rng() * TAU }));
-    if (posts.length && water.length) for (const pr of pickSpread(rng, posts, 1, 30)) Bc.add('kiskadee', kingfisher, pr.x, pr.y, pr.z, { perch: pr, yaw: pr.yaw, P: { perches: posts, water, shy: 6, call: 'kiskadee' }, tm: rng() * 8 });
-    const gardens = S.veg.concat(S.palms).filter((p) => hyp(p.x - hb.x, p.z - hb.z) < 320);
-    if (gardens.length) { const c = gardens[(rng() * gardens.length) | 0];
-      Bc.nectar('hummer', 3, flowersNear(gardens, rng, c.x, c.z, 80, 6), { shy: 3, call: 'hum', callEvery: 18 });
-      Bc.nectar('bananaquit', 3, flowersNear(gardens, rng, c.x + 20, c.z, 100, 8), { shy: 3, call: 'quit', callEvery: 12 }); }
+    // a kestrel over the slopes above the town and a red-tailed hawk along the cliff tops
+    Bc.flyers('kestrel', wheeler, 1, { orbit: { x: I.x, z: I.z, r: Math.min(110, I.r * 0.5), y: 40, spread: 3, dy: 2 }, mode: 'hover', call: 'killy', callEvery: 50 });
+    Bc.flyers('hawk', wheeler, 1, { orbit: { x: po.x, z: po.z, r: 120, y: po.y + 30, spread: 5 }, mode: 'thermal', call: 'hawk', callEvery: 50 });
+    void rng; void world;
   },
   *whalebone(Bc, S, ctx) {
     const { I, rng } = Bc, A = ctx.anchors || {};
     const wd = CLIMATE.prevailingDir, wx = Math.sin(wd), wz = Math.cos(wd);
-    // shearwaters gliding low over the waves on the windward side, settling on the sea now and then (the albatross is a storm-blown rarity here)
-    Bc.flyers('shearwater', wheeler, 5, { orbit: { x: I.x + wx * I.r * 1.2, z: I.z + wz * I.r * 1.2, r: 160, y: 5, spread: 2, dy: 4 }, mode: 'soar', sit: true });
-    // masked boobies nesting on the open moor near the skeleton, and frigatebirds patrolling to rob them (skuas belong to colder seas)
+    // Audubon's shearwaters gliding low over the waves on the windward side, settling on the sea now and then (the field notes)
+    Bc.flyers('audubon', wheeler, 5, { orbit: { x: I.x + wx * I.r * 1.2, z: I.z + wz * I.r * 1.2, r: 160, y: 4, spread: 2, dy: 3 }, mode: 'soar', sit: true });
+    // masked boobies nesting on the open moor near the skeleton, brown boobies fishing on the seaward side, tropicbirds off the sea cliffs
     const sk = A.skeleton || { x: I.x, z: I.z };
     const C = Bc.C, moor = S.grass.filter((p) => { const d = hyp(p.x - sk.x, p.z - sk.z); return d < 90 && d > 18 && p.sl < 0.4 && (!C || C.clear(p.x, p.z, 0.6)); }).map(flat);
     Bc.perchers('masked', moor, 6, { orbit: { x: sk.x, z: sk.z, r: 50, y: 16, dy: 4 }, shy: 8, restless: 1 / 70, gap: 5 });
-    Bc.flyers('frigate', wheeler, 2, { orbit: { x: I.x - wx * I.r * 0.4, z: I.z - wz * I.r * 0.4, r: 90, y: 30, spread: 6, dy: 4 } });
-    void rng;
+    Bc.flyers('booby', diver, 4, { orbit: { x: I.x + wx * I.r * 0.9, z: I.z + wz * I.r * 0.9, r: 60, y: 16, spread: 4, dy: 3 }, every: 7, shy: 8 });
+    for (const id of ['tropicbird', 'redtropic']) Bc.flyers(id, wheeler, 2, { orbit: { x: I.x - wz * I.r * 0.9, z: I.z + wx * I.r * 0.9, r: 70, y: 30, spread: 6, dy: 5 }, call: 'tropic', callEvery: 30 });
+    // sanderlings and turnstones on the beach, zenaida doves in the scrub, a caracara on the short grass
+    for (const c of pickSpread(rng, S.wet, 1, 60)) Bc.groundFlock('sanderling', 6, c, { spots: S.wet, shy: 7, speed: 1.9, spread: 7, call: 'peep' });
+    for (const c of pickSpread(rng, S.wet, 1, 60)) Bc.groundFlock('turnstone', 4, c, { spots: S.wet, shy: 6, speed: 1.4, spread: 5, call: 'rattle', peck: 10 });
+    const scrubW = S.veg.length ? treeTops(S.veg, rng) : S.grass.map(flat);
+    if (scrubW.length) Bc.perchers('zenaida', scrubW, 3, { orbit: { x: I.x, z: I.z, r: 50, y: 10, dy: 2 }, shy: 6, restless: 1 / 70, call: 'coo', callEvery: 30, gap: 4 });
+    if (moor.length) Bc.perchers('caracara', moor, 1, { orbit: { x: sk.x, z: sk.z, r: 70, y: 25, dy: 3 }, shy: 12, restless: 1 / 120, call: 'caracara', callEvery: 60 });
   },
 };
 
@@ -1482,6 +1519,11 @@ function defineCalls(sound) {
   sound.define('kiskadee', (o, t) => { [[1800, 2200], [2400, 2600], [2600, 1900]].forEach(([a, b], i) => v(o, t + i * 0.16, { type: 'sawtooth', f: [[0, a], [0.1, b]], dur: i === 2 ? 0.22 : 0.12, filt: ['bandpass', 2200, 2], gain: 0.12 })); });
   sound.define('ani', (o, t) => v(o, t, { type: 'sine', f: [[0, 900], [0.35, 1500]], dur: 0.4, vib: [8, 30], gain: 0.1 }));
   sound.define('coo', (o, t) => { [[0, 0.3], [0.45, 0.2], [0.75, 0.35]].forEach(([d, l]) => v(o, t + d, { type: 'sine', f: [[0, 380], [l, 330]], dur: l, am: [12, 0.3], gain: 0.16 })); });
+  sound.define('gawk', (o, t) => { for (let i = 0; i < 5; i++) v(o, t + i * 0.2, { type: 'sawtooth', f: [[0, 520], [0.12, 470]], dur: 0.13, filt: ['bandpass', 800, 1.6], am: [30, 0.5], gain: 0.08 }); });
+  sound.define('chip', (o, t) => { for (let i = 0; i < 2; i++) v(o, t + i * 0.14, { type: 'square', f: [[0, 6000], [0.04, 5200]], dur: 0.05, filt: ['bandpass', 5600, 3], gain: 0.04 }); });
+  sound.define('churr', (o, t) => { for (let i = 0; i < 6; i++) v(o, t + i * 0.11, { type: 'square', f: [[0, 1500], [0.07, 1250]], dur: 0.08, filt: ['bandpass', 1400, 2], gain: 0.07 }); });
+  sound.define('clatter', (o, t) => v(o, t, { noise: 1, dur: 0.6, filt: ['bandpass', 1800, 2], am: [18, 1], gain: 0.07 }));
+  sound.define('caracara', (o, t) => v(o, t, { type: 'sawtooth', f: [[0, 700], [0.6, 520]], dur: 0.65, filt: ['bandpass', 900, 1.4], am: [16, 0.9], gain: 0.12 }));
   return true;
 }
 
@@ -1520,19 +1562,20 @@ const NEAR_BASE = 90, NEAR_PER_S = 60;   // m: full body nearer than NEAR_BASE +
 const ISLE_DRAW = 800, SEA_DRAW = 1800, WADER_DRAW = 320, NEST_DRAW = 140;
 const SEEN_BASE = 25, SEEN_PER_S = 45;   // m: a bird this close and in view counts as seen
 // Sea mixes by region: the warm sea, the windy south round Whalebone and the trench, the west by Gullhaven and Stillwater. The whole sea is
-// tropical: the cold-water birds (albatross, skua, gannet, kittiwake) come only as storm-blown visitors (birding.js), and puffins and
-// guillemots wait for the cold north region (Roadmap Phase 11).
+// tropical (the field notes, bird-notes.js): the laughing gull is the harbour gull, and the herring gull, the cold-water birds and the
+// out-of-range ones (kittiwake, white tern, wedge-tailed shearwater, storm petrel, albatross, skua, gannet, great cormorant, puffin,
+// guillemot, collared kingfisher, the escaped scarlet macaw) come only as rare visitors (birding.js spawns them with spawnVisitor).
 const MIX = {
-  warm: { work: ['booby', 'booby', 'noddy', 'noddy', 'sooty', 'sooty', 'tern', 'shearwater', 'masked', 'bridled'], high: 'frigate',
-    follow: [['booby', 'bow'], ['redfoot', 'bow'], ['frigate', 'high']], raft: ['noddy', 'shearwater', 'audubon'] },
-  cold: { work: ['shearwater', 'shearwater', 'masked', 'audubon', 'booby', 'shearwater'], high: 'frigate',
-    follow: [['redfoot', 'bow'], ['shearwater', 'stern'], ['shearwater', 'stern']], raft: ['shearwater', 'audubon'] },
+  warm: { work: ['booby', 'booby', 'noddy', 'noddy', 'sooty', 'sooty', 'tern', 'audubon', 'masked', 'bridled'], high: 'frigate',
+    follow: [['booby', 'bow'], ['redfoot', 'bow'], ['frigate', 'high']], raft: ['noddy', 'audubon', 'audubon'] },
+  cold: { work: ['audubon', 'audubon', 'masked', 'sooty', 'booby', 'bridled'], high: 'frigate',
+    follow: [['redfoot', 'bow'], ['laughing', 'stern'], ['laughing', 'stern']], raft: ['audubon', 'audubon'] },
   west: { work: ['booby', 'booby', 'noddy', 'noddy', 'laughing', 'royaltern'], high: 'frigate',
-    follow: [['booby', 'bow'], ['laughing', 'stern'], ['gull', 'stern']], raft: ['audubon', 'shearwater'] },
+    follow: [['booby', 'bow'], ['laughing', 'stern'], ['laughing', 'stern']], raft: ['audubon', 'noddy'] },
 };
 const regionAt = (x, z) => (z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' : x < -1000 && z < -300 ? 'west' : 'warm');
 const DIP = new Set(['noddy', 'sooty', 'gull', 'kittiwake', 'skua', 'laughing', 'bridled']);
-const HOME_FLIGHT = { home: ['gull', 'laughing'], atoll: ['frigate', 'tropicbird', 'redfoot'], volcano: ['booby'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['noddy', 'laughing'], cays: ['noddy', 'pelican', 'royaltern'], kelprock: ['cormorant', 'booby'], whalebone: ['shearwater', 'masked'] };
+const HOME_FLIGHT = { home: ['laughing'], atoll: ['frigate', 'pelican', 'royaltern'], volcano: ['wcpigeon'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['tropicbird', 'laughing'], cays: ['noddy', 'laughing', 'royaltern'], kelprock: ['booby', 'noddy'], whalebone: ['audubon', 'masked'] };
 
 export function createBirds({ scene, world, ocean = null, camera, state = null, weather = null, boat = null, player = null, islandLife = null, getFishing = null, schools = null, pelagic = null } = {}) {
   const root = new THREE.Group(); root.name = 'birds'; scene.add(root);
@@ -1580,7 +1623,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   }
   const count = (kind) => { let n = 0; for (const G of groups) if (G.kind === kind) n++; return n; };
   function spawnFollow(reg, nearLand) {
-    const h = boat.heading, list = nearLand ? [['gull', 'stern'], ['gull', 'stern'], ['gull', 'stern']] : MIX[reg].follow;
+    const h = boat.heading, list = nearLand ? [['laughing', 'stern'], ['laughing', 'stern'], ['laughing', 'stern']] : MIX[reg].follow;
     const G = newGroup('follow', { x: boat.position.x, z: boat.position.z, h, speed: 0, lure: null, lureP: { x: 0, z: 0 }, leaveT: 0 });
     list.forEach(([id, role], i) => {
       const th = h + Math.PI + (R() - 0.5) * 1.2, d = 70 + R() * 60;
@@ -1608,12 +1651,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   function spawnSkim(fx, fz) {
     const th = R() * TAU, d = 250 + R() * 350, h = R() * TAU, n = 5 + ((R() * 5) | 0);
     const G = newGroup('skim', { x: fx + Math.sin(th) * d, z: fz + Math.cos(th) * d, hx: Math.sin(h), hz: Math.cos(h), v: 10 });
-    for (let k = 0; k < n; k++) { const ox = (R() - 0.5) * 30, oz = -k * 7 - R() * 6; addSea(G, 'shearwater', skimmer, G.x + G.hz * ox + G.hx * oz, 2, G.z - G.hx * ox + G.hz * oz, { ox, oz, yaw: h, oa: R() * TAU }); }
-  }
-  function spawnPatter(fx, fz) {
-    const th = R() * TAU, d = 120 + R() * 280, x = fx + Math.sin(th) * d, z = fz + Math.cos(th) * d, n = 3 + ((R() * 4) | 0);
-    const G = newGroup('patter', { x, z });
-    for (let k = 0; k < n; k++) addSea(G, 'petrel', patterer, x + (R() - 0.5) * 10, 0.2, z + (R() - 0.5) * 10, { st: 'patter', fold: 0, tm: R() * 3 });
+    for (let k = 0; k < n; k++) { const ox = (R() - 0.5) * 30, oz = -k * 7 - R() * 6; addSea(G, 'audubon', skimmer, G.x + G.hz * ox + G.hx * oz, 2, G.z - G.hx * ox + G.hz * oz, { ox, oz, yaw: h, oa: R() * TAU }); }
   }
   function spawnRaft(x, z, reg, src) {
     const M = MIX[reg], n = 6 + ((R() * 7) | 0);
@@ -1628,20 +1666,26 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     let sx, sz, h;
     if (dusk) { sx = fx + ux * out + uz * lat; sz = fz + uz * out - ux * lat; h = Math.atan2(I.x - sx, I.z - sz); }
     else { sx = I.x + ux * (I.r * 0.8) + uz * lat * 0.5; sz = I.z + uz * (I.r * 0.8) - ux * lat * 0.5; if (hyp(sx - fx, sz - fz) > 900) { sx = fx - ux * out + uz * lat; sz = fz - uz * out - ux * lat; } h = Math.atan2(sx - I.x, sz - I.z) + (R() - 0.5) * 0.5; }
-    const ids = HOME_FLIGHT[I.id] || ['gull'], id = ids[(R() * ids.length) | 0], B = BY[id], n = 5 + ((R() * 5) | 0);
+    const ids = HOME_FLIGHT[I.id] || ['laughing'], id = ids[(R() * ids.length) | 0], B = BY[id], n = 5 + ((R() * 5) | 0);
     const G = newGroup('commute', { x: sx, y: 18 + R() * 14, z: sz, h, v: B.F.speed, I, dusk, start: hyp(sx - I.x, sz - I.z) });
     for (let k = 0; k < n; k++) { const rank = (k + 1) >> 1, side = k % 2 ? 1 : -1; addSea(G, id, commuter, sx - Math.sin(h) * rank * 3.4, G.y, sz - Math.cos(h) * rank * 3.4, { rank, side, yaw: h, fold: 0 }); }
     stats.commuteSpawned = (stats.commuteSpawned || 0) + 1;
   }
   /** A storm-blown visitor (birding.js): one or two birds of a species at sea near (x, z), until `life` seconds pass or the player is far. */
+  /** A rare visitor (birding.js) round (x, z). o.how: 'soar' (albatross, shearwaters), 'wheel' (skua, macaw over the trees), 'dip', 'plunge',
+   *  'surf' (sits on the sea and dives: puffin, guillemot, cormorant), 'patter' (storm petrel), 'hover' (kingfisher); o.y: the orbit height. */
   function spawnVisitor(id, x, z, o = {}) {
     const B = BY[id]; if (!B) return null;
+    const how = o.how || (DIP.has(id) ? 'dip' : 'plunge');
     const G = newGroup('visit', { x, z, id, life: o.life ?? 900, far: o.far ?? 2600 });
-    const n = o.n ?? 1, orbit = { x, z, r: o.r ?? (id === 'albatross' ? 140 : 45), y: id === 'albatross' ? 6 : id === 'skua' ? 20 : 16, dy: id === 'albatross' ? 5 : 3, spread: 3 };
+    const n = o.n ?? 1, oy = o.y ?? (how === 'soar' ? 5 : how === 'wheel' ? 20 : how === 'surf' ? 4 : how === 'hover' ? 8 : 16);
+    const orbit = { x, z, r: o.r ?? (how === 'soar' ? 140 : how === 'hover' ? 25 : 45), y: oy, dy: how === 'soar' ? 4 : 3, spread: 3 };
     for (let k = 0; k < n; k++) {
       const th = R() * TAU, orR = orbit.r * (0.7 + R() * 0.5), dir = R() < 0.5 ? -1 : 1;
-      const brain = id === 'albatross' || id === 'skua' ? wheeler : diver;
-      const P = id === 'albatross' ? { orbit, mode: 'soar', sit: true } : id === 'skua' ? { orbit, call: 'skua', callEvery: 40 } : { orbit, every: 6 + R() * 4, shy: 7, style: DIP.has(id) ? 'dip' : 'plunge', call: B.call };
+      if (how === 'patter') { addSea(G, id, patterer, x + (R() - 0.5) * 10, 0.2, z + (R() - 0.5) * 10, { st: 'patter', fold: 0, tm: R() * 3 }); continue; }
+      const brain = how === 'soar' || how === 'wheel' ? wheeler : diver;
+      const P = how === 'soar' ? { orbit, mode: 'soar', sit: true, call: B.call, callEvery: 60 } : how === 'wheel' ? { orbit, call: B.call, callEvery: 30 }
+        : { orbit, every: 6 + R() * 4, shy: 7, style: how === 'hover' ? undefined : how, hover: how === 'hover', call: B.call, callEvery: 40 };
       addSea(G, id, brain, x + Math.sin(th) * orR, orbit.y, z + Math.cos(th) * orR, { P, orR, orY: orbit.y + (R() - 0.5) * 3, ow: dir * B.F.speed / orR * 0.9, oa: th, tm: R() * 5 });
     }
     return G;
@@ -1671,7 +1715,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     // open water: shearwaters skimming, storm petrels pattering, rafts resting
     if (openSea && day) {
       if (count('skim') < 2 && R() < 0.2) spawnSkim(fx, fz);
-      if (count('patter') < 2 && R() < 0.12) spawnPatter(fx, fz);
+      // (Wilson's storm petrels patter only as a rare visitor now: birding.js spawns one with spawnVisitor)
       if (count('rest') < 1 && R() < 0.04) { const th = R() * TAU, d = 200 + R() * 300, x = fx + Math.sin(th) * d, z = fz + Math.cos(th) * d; if (world.groundAt(x, z) < -10) spawnRaft(x, z, reg, null); }
     }
     restT -= 0.5;
@@ -1850,7 +1894,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     /** birding.js: hooks.call(kind, x, y, z) on every call, hooks.page() -> the Birds page html. */
     setHooks(o = {}) { if ('call' in o) hooks.call = o.call; if ('page' in o) hooks.page = o.page; },
     /** Record a species as seen now (birding.js: a long look through the binoculars). */
-    see(id) { const B = BY[id]; if (B && !B.hidden) markSeen(B); },
+    see(id) { const B = BY[id]; if (!B || B.hidden) return; if (!Array.isArray(recs()[id])) delete seenT[id]; markSeen(B); },
     visitors: () => groups.filter((G) => G.kind === 'visit'),
     /** Bait ball sources: schools.js (baitBalls(x, z, r, out)) and pelagic.js (baitBalls(out), groups()); pelagic's own gulls are switched off. */
     setSources(o = {}) {
