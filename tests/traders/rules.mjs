@@ -94,7 +94,8 @@ ok('every line of dialogue is there', T.SHIPS.every((D) => D.greet && D.tip && D
   }
   ok('a guest draws each ship within 4 m of the host\'s, and port and leg agree', worst < 4 && H.ships.every((S) => Gs.ships[S.i].mode === S.mode && Gs.ships[S.i].leg === S.leg), `${worst.toFixed(2)} m`);
   ok('the message is under 300 bytes', bytes < 300, `${bytes} bytes`);
-  ok('a damaged message changes nothing', Gs.apply([1, 2, 3]) === false && Gs.apply(null) === false);
+  ok('a damaged message changes nothing', Gs.apply([1, 2, 3]) === false && Gs.apply(null) === false && Gs.apply(H.encode().map((e) => e.slice(0, 4))) === false);
+  ok('no list in the message is longer than the 32 entries net.js keeps', H.encode().length <= 32 && H.encode().every((e) => e.length <= 32));
 }
 // ── the far models ──
 {

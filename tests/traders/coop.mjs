@@ -39,16 +39,16 @@ a = await ships(A); b = await ships(B);
 ok('and they stay together as the ships sail on', gap() < 6 && a.some((s) => s.v > 2), `${gap().toFixed(2)} m`);
 // a ship lying off a port on the host lies there for the guest, sails down
 await A.evaluate(() => { const v = __tw.traders.view(2); v.S.mode = 'port'; v.S.wait = 200; });
-await adv(2);
+await adv(10);
 b = await ships(B);
-ok('a ship lying off her port on the host lies there for the guest', b[2].mode === 'port' && b[2].v < 1.5, b[2]);
+ok('a ship lying off her port on the host lies there for the guest, stopped', b[2].mode === 'port' && b[2].v < 0.5, b[2]);
 // the guest hails a ship: she heaves to on the host
 await A.evaluate(() => { __tw.traders.put(4, __tw.boat.position.x + 40, __tw.boat.position.z + 10, 0.3); });
 await adv(1.5);
 const hailed = await B.evaluate(() => { const T = __tw.traders; const r = T.hail(4); return { r, open: T.isOpen, ship: T.openShip, html: (document.querySelector('.twt-panel') || {}).textContent || '' }; });
 ok('the guest hails the Ebb Tern and her panel opens for the guest', hailed.r && hailed.open && hailed.ship === 'ebbtern' && /Rafael Soto/.test(hailed.html), hailed.html.slice(0, 80));
 await B.evaluate(() => { __tw.state.paused = false; });   // (the panel pauses the guest's own game; let its net run for the test)
-await adv(4);
+await adv(9);
 a = await ships(A);
 ok('and she heaves to on the host', a[4].hold === true && a[4].v < 1.2, a[4]);
 await B.evaluate(() => { __tw.traders.close(); });

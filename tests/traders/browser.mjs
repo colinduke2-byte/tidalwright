@@ -103,7 +103,7 @@ const t = await h.ev(async () => {
   return o;
 });
 ok('E at the helm hails her: the panel opens with her captain, greeting, goods and jobs', t.took === true && t.open && t.paused && /The schooner Skylark/.test(t.html) && /Tressa, of Gullhaven/.test(t.html) && /Come up on the lee side/.test(t.html) && /She carries sailcloth, hooks, lamp oil and iron tools/.test(t.html) && /It pays \d+ coins/.test(t.html), t.html.slice(0, 160));
-ok('buying a lot of iron tools adds 5 ironwork to the home store and takes the coins', t.buy.side === 'sell' && t.buy.iron === 5 && t.buy.money === 1000 - 5 * t.buy.price && /Bought 5 of iron tools/.test(t.buy.note), t.buy);
+ok('buying a lot of iron tools adds 5 ironwork to the home store and takes the coins', t.buy.side === 'sell' && t.buy.iron === 5 && t.buy.money === 1000 - 5 * t.buy.price && /Bought 5 units of iron tools for \d+ coins\./.test(t.buy.note), t.buy);
 ok('she has 20 units a day to spare and then says so', t.soldOut.iron === 20 && /no more iron tools to spare today/.test(t.soldOut.note), t.soldOut);
 ok('a good the boat cannot hold yet is refused in a plain sentence', t.poor && t.poor.ok === false && t.poor.text.length > 10, t.poor);
 ok('taking a job saves it and marks the island; a second job is refused until it is done', t.job.ok && /"ship":"skylark"/.test(t.saved) && /Deliver 30 metres of sailcloth/.test(t.mark || '') && t.second === false, { text: t.job.text, mark: t.mark });

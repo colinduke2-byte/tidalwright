@@ -58,6 +58,7 @@ export const LOD = {
   ropes: 70,                   // m: sheets and halyards are drawn inside this
   waves: 2600,                 // m: beyond this she is not put on the swell (she is a few pixels)
   hull: 400,                   // m: inside this the sea is cut round her hull and she leaves a wake (ocean.hulls)
+  sink: 0.12,                  // m: she sits this far below the mean of the swell under her (a laden hull, and her keel stays wet in a trough)
 };
 export const HAIL = { r: 60, key: 'E' };   // m between the player and the ship's middle for the prompt
 export const TRADE = {
@@ -312,23 +313,21 @@ export function createFleet({ islands = ISLANDS, ships = SHIPS, depthAt = null }
       if (d < SAIL.arrive && S.hold <= 0) { S.mode = 'port'; S.wait = SAIL.portSecs; }
     }
   }
-  // co-op: five whole numbers a ship (x, z, heading in hundredths of a radian, speed in tenths, leg * 4 + port + 2 * hove to)
-  function encode(out = []) {
-    out.length = 0;
-    for (const S of fleet) out.push(Math.round(S.x), Math.round(S.z), Math.round((wrap(S.h) + Math.PI) * 100), Math.round(S.v * 10), S.leg * 4 + (S.mode === 'port' ? 1 : 0) + (S.hold > 0 ? 2 : 0));
-    return out;
+  // co-op: five whole numbers a ship (x, z, heading in hundredths of a radian, speed in tenths, leg * 4 + port + 2 * hove to),
+  // one small list per ship (net.js keeps at most 32 entries of a list in a presence block)
+  function encode() {
+    return fleet.map((S) => [Math.round(S.x), Math.round(S.z), Math.round((wrap(S.h) + Math.PI) * 100), Math.round(S.v * 10), S.leg * 4 + (S.mode === 'port' ? 1 : 0) + (S.hold > 0 ? 2 : 0)]);
   }
   const last = new Float64Array(fleet.length * 5).fill(NaN);
   function apply(list) {
-    if (!Array.isArray(list) || list.length !== fleet.length * 5) return false;
-    let same = true; for (let k = 0; k < list.length; k++) if (list[k] !== last[k]) { same = false; break; }
+    if (!Array.isArray(list) || list.length !== fleet.length) return false;
+    for (let i = 0; i < list.length; i++) { const e = list[i]; if (!Array.isArray(e) || e.length !== 5) return false; for (let k = 0; k < 5; k++) if (!Number.isFinite(e[k])) return false; }
+    let same = true; for (let i = 0; same && i < list.length; i++) for (let k = 0; k < 5; k++) if (list[i][k] !== last[i * 5 + k]) { same = false; break; }
     if (same) return true;
-    for (let k = 0; k < list.length; k++) last[k] = Number.isFinite(list[k]) ? list[k] : NaN;
     for (const S of fleet) {
-      const o = S.i * 5; let ok = true; for (let k = 0; k < 5; k++) if (!Number.isFinite(list[o + k])) ok = false;
-      if (!ok) continue;
-      S.tx = list[o]; S.tz = list[o + 1]; S.th = list[o + 2] / 100 - Math.PI; S.tv = list[o + 3] / 10;
-      S.leg = (list[o + 4] >> 2) % S.wp.length; S.mode = list[o + 4] & 1 ? 'port' : 'sail'; S.hold = list[o + 4] & 2 ? 1 : 0;
+      const e = list[S.i]; for (let k = 0; k < 5; k++) last[S.i * 5 + k] = e[k];
+      S.tx = e[0]; S.tz = e[1]; S.th = e[2] / 100 - Math.PI; S.tv = e[3] / 10;
+      S.leg = (e[4] >> 2) % S.wp.length; S.mode = e[4] & 1 ? 'port' : 'sail'; S.hold = e[4] & 2 ? 1 : 0;
       if (!S.got || Math.hypot(S.tx - S.x, S.tz - S.z) > 150) { S.x = S.tx; S.z = S.tz; S.h = S.th; }
       S.got = true;
     }
@@ -451,14 +450,14 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
 
   // ───────── hail: the prompt, the panel, trade and jobs ─────────
   const stats = { near: 0, far: 0, built: 0, triangles: 0 };
-  let open = -1, note = '', noteBad = false, wasPaused = false, root = null, panel = null, hailSent = 0;
+  let open = -1, note = '', noteBad = false, wasPaused = false, root = null, panel = null, hailTimer = 0;
   const pPos = () => (player && (player.mode === 'helm' || player.mode === 'crew') && boat ? boat.position : player ? player.position : null);
   function nearest() {
     const p = pPos(); if (!p) return -1; let best = -1, bd = HAIL.r;
     for (let i = 0; i < V.length; i++) { const S = V[i].S, d = Math.hypot(S.x - p.x, S.z - p.z); if (d < bd) { bd = d; best = i; } }
     return best;
   }
-  const promptOf = (i) => `${HAIL.key} hail ${shipTitle(V[i].D)}`;
+  const prompts = V.map((v) => `${HAIL.key} hail ${shipTitle(v.D)}`), promptOf = (i) => prompts[i];
   let cand = -1;
   if (player) {
     let otherI = player.onInteract || null, otherN = player.onNear || null;
@@ -509,17 +508,17 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     if (dir === 'buy') {
       if (q.side !== 'sell') return { ok: false, text: `The ${D.name} does not sell ${GOODS[good].name}.` };
       const n = Math.min(TRADE.lot, left); if (n <= 0) return { ok: false, text: `The ${D.name} has no more ${GOODS[good].name} to spare today.` };
-      const cost = n * q.price; if (state.g.money < cost) return { ok: false, text: `${n} of ${GOODS[good].name} costs ${cost} coins and you have ${state.g.money}.` };
+      const cost = n * q.price; if (state.g.money < cost) return { ok: false, text: `${n} units of ${GOODS[good].name} cost ${cost} coins and you have ${state.g.money}.` };
       if (!move(good, n)) return { ok: false, text: 'You have nowhere to stow it.' };
       state.addMoney(-cost); T.stock[D.id].n[good] = (T.stock[D.id].n[good] | 0) + n; tell(D, good, -n);
-      return { ok: true, text: `Bought ${n} of ${GOODS[good].name} for ${cost} coins.` };
+      return { ok: true, text: `Bought ${n} units of ${GOODS[good].name} for ${cost} coins.` };
     }
     if (q.side !== 'buy') return { ok: false, text: `The ${D.name} does not buy ${GOODS[good].name}.` };
     if (left <= 0) return { ok: false, text: `${D.captain}: "${D.no}"` };
     const n = Math.min(TRADE.lot, left, have); if (n <= 0) return { ok: false, text: `You have no ${GOODS[good].name} to sell.` };
     if (!move(good, -n)) return { ok: false, text: `You have no ${GOODS[good].name} to sell.` };
     state.addMoney(n * q.price); T.stock[D.id].n[good] = (T.stock[D.id].n[good] | 0) + n; tell(D, good, n);
-    return { ok: true, text: `${D.captain}: "${D.yes}" Sold ${n} of ${GOODS[good].name} for ${n * q.price} coins.` };
+    return { ok: true, text: `${D.captain}: "${D.yes}" Sold ${n} units of ${GOODS[good].name} for ${n * q.price} coins.` };
   }
   function tell(D, good, n) { const e = E(); try { if (e && typeof e.traded === 'function') e.traded(D.home, good, n); } catch (err) { /* optional */ } state.emit && state.emit('change'); state.save && state.save(); }
 
@@ -568,12 +567,15 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   function hail(i) {
     if (open >= 0 || !V[i]) return false;
     ensurePanel(); open = i; note = ''; noteBad = false; wasPaused = state.paused; state.paused = true;
-    if (mode() === 'guest') { const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request('trh', { s: i }); } catch (e) { /* the host may be gone */ } }
+    if (mode() === 'guest') {   // tell the host, and again every few seconds while the panel is open (the panel pauses this player's own game, not the host's ships)
+      const tellHost = () => { if (open !== i || mode() !== 'guest') { clearInterval(hailTimer); hailTimer = 0; return; } const C = coopHub && coopHub.inst; try { if (C) C.send('trh', { s: i }); else if (net.request) net.request('trh', { s: i }); } catch (e) { /* the host may be gone */ } };
+      tellHost(); clearInterval(hailTimer); hailTimer = setInterval(tellHost, 5000);
+    }
     if (root) { document.body.appendChild(root); render(); }
     return true;
   }
   function close() {
-    if (open < 0) return; const D = V[open].D; open = -1; if (root) root.remove(); state.paused = wasPaused;
+    if (open < 0) return; const D = V[open].D; open = -1; if (root) root.remove(); state.paused = wasPaused; if (hailTimer) { clearInterval(hailTimer); hailTimer = 0; }
     say(`<b>${esc(D.captain)}</b><br><span>"${esc(D.part)}"</span>`, 6);
   }
   function act(a, d = {}) {
@@ -589,7 +591,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     const D = V[i].D, T = save(), night = SHARED.night.value > 0.5;
     const goods = [...D.carries, ...D.buys].filter(canHold);
     const rows = goods.map((g) => { const q = quote(D, g), left = stockLeft(D, g), have = held(g);
-      return `<tr><td>${esc(cap(GOODS[g].name))}</td><td>${q.side === 'sell' ? 'She sells' : 'She buys'} at ${q.price} coins</td><td>You have ${have}</td><td><button data-act="${q.side === 'sell' ? 'buy' : 'sell'}" data-good="${g}"${left <= 0 || (q.side === 'buy' && have <= 0) ? ' disabled' : ''}>${q.side === 'sell' ? 'Buy' : 'Sell'} ${TRADE.lot}</button></td></tr>`; }).join('');
+      return `<tr><td>${esc(cap(GOODS[g].name))}</td><td>${q.side === 'sell' ? 'She sells' : 'She buys'} at ${q.price} coins each</td><td>You have ${have}</td><td><button data-act="${q.side === 'sell' ? 'buy' : 'sell'}" data-good="${g}"${left <= 0 || (q.side === 'buy' && have <= 0) ? ' disabled' : ''}>${q.side === 'sell' ? 'Buy' : 'Sell'} ${TRADE.lot}</button></td></tr>`; }).join('');
     const jobs = D.jobs.map((j, k) => {
       const mine = T.job && T.job.ship === D.id && T.job.i === k, last = T.done[jobKey(D, k)], resting = Number.isFinite(last) && state.g.day - last < JOB.again;
       return `<p class="q">${esc(j.text)} It pays ${jobPay(D, j)} coins.</p>${mine ? `<p class="q">You have this job. ${T.job.stage === 'collect' ? `Collect ${esc(j.cargo)} at ${esc(islandName(j.from))}.` : `Take ${esc(j.cargo)} to ${esc(islandName(j.to))}.`}</p><button data-act="drop">Give the job up</button>`
@@ -608,7 +610,7 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
   markJob();
 
   // ───────── every frame ─────────
-  const env = { windDir: 0, windSpeed: 8, px: NaN, pz: NaN, hail: -1 }, wire = [], order = V.map((_, i) => i);
+  const env = { windDir: 0, windSpeed: 8, px: NaN, pz: NaN, hail: -1 }, order = V.map((_, i) => i);
   let pubT = 0, buildT = 0;
   const byD = (a, b) => V[a].d - V[b].d;
   function update(dt, t) {
@@ -619,9 +621,8 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
       env.windDir = wd; env.windSpeed = ws; env.px = boat ? boat.position.x : NaN; env.pz = boat ? boat.position.z : NaN;
       env.hail = open >= 0 ? open : guestHail; guestHail = -1;
       fleet.step(simDt, env);
-      if (m === 'host' && C && (pubT -= dt) <= 0) { pubT = 0.25; C.publish('tr', fleet.encode(wire).slice()); }
+      if (m === 'host' && C && (pubT -= dt) <= 0) { pubT = 0.25; C.publish('tr', fleet.encode()); }
     }
-    if (m === 'guest' && open >= 0 && (hailSent -= dt) <= 0) { hailSent = 5; try { if (C) C.send('trh', { s: open }); } catch (e) { /* ignore */ } }   // keep her hove to while the panel is open
     jobTick(simDt);
     // nearest first: the full model for the nearest ships, the far one for the rest
     const cp = camera ? camera.position : pPos() || tA.set(0, 0, 0);
@@ -645,7 +646,7 @@ ${rows ? `<table>${rows}</table>` : '<p class="q">Nothing she carries fits your 
       let y = 0, pitch = 0, roll = 0;
       if (ocean && ocean.heightAt && v.d < LOD.waves) {
         const hb = ocean.heightAt(S.x + fx * hl, S.z + fz * hl, t), hs = ocean.heightAt(S.x - fx * hl, S.z - fz * hl, t), hp = ocean.heightAt(S.x + lx * 1.4, S.z + lz * 1.4, t), hq = ocean.heightAt(S.x - lx * 1.4, S.z - lz * 1.4, t);
-        y = (hb + hs + hp + hq) / 4; pitch = -Math.atan2(hb - hs, 2 * hl) * 0.8; roll = Math.atan2(hp - hq, 2.8) * 0.6;
+        y = (hb + hs + hp + hq) / 4 - LOD.sink; pitch = -Math.atan2(hb - hs, 2 * hl) * 0.8; roll = Math.atan2(hp - hq, 2.8) * 0.6;
       }
       const heel = (twa >= 0 ? 1 : -1) * clamp(0.012 * ws, 0, 0.13) * Math.sin(Math.abs(twa)) * clamp(S.v / 3, 0, 1) * (S.mode === 'port' ? 0 : 1);
       _e.set(pitch, S.h, roll + heel, 'YXZ'); v.root.quaternion.setFromEuler(_e);
