@@ -89,3 +89,21 @@ Unfinished work saved on GitHub, to review and merge:
   build (Phase 7): tiger shark catch-and-release (a rod fight row, a leader-release landing with measure and photo, a
   register entry) and the endangered-fish release rules (release rows, the journal's catchable flag, the register
   payout); the journal shows garibaldi as not catchable although the hand net takes it.
+
+### Phase 6 notes: fleet wave 2 and the sea (8 December 2026)
+- Sea: the pale band under the Lantern Cays is the sea's own horizon haze (it stays with the land hidden). Fixing it
+  means changing `twHorizonBand` in horizon.js or the land haze; the noon step is 5.27 against a 5.5 limit.
+- Sea: the grey smoke-like smudge off the starboard quarter and the cyan patch in 46 m of water did not show in the sea
+  agent's scenes. The deep-water crest light is now blue-green (the likely cause of the cyan patch), unconfirmed.
+- Sea: at 18–25 kn the thin wind-streak lines read as fine scratches; may need taste tuning. The shader does about six
+  more noise lookups per pixel; frame time on a real GPU is unmeasured.
+- Birding: counting birds for a survey does not check line of sight (naming one does). Glass and thick leaves count as
+  cover in the sight check.
+- Racing yacht: under full sail on a beam reach in 21 kn she broaches in a strong gust (a third reef stops it). No
+  spinnaker (ship.js has no pole or sail type); a big jib rather than a genoa (a genoa fouls the shrouds).
+- Expedition ketch: the general skipper text still says 20 coins per km; her 25% discount shows only in the quote. Her
+  tender is looks only.
+- Co-op: encodeYard wrote the tier as a decimal, so tier 10 and up reached the guest as tier 1. Fixed (one character,
+  tests/yard/code-node.mjs). Watch for other one-character tier fields in net code as the fleet grows past 36.
+- Fitting pass still to do: parts2's six parts and the ownership items on the yacht, junk and ketch
+  (tests/fleet/ketch.mjs checks only the first parts set until then).
