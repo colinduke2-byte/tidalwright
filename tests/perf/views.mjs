@@ -64,6 +64,9 @@ const VIEWS = [
   // Phase 6 (perf): the harbour view with the biggest boat fully upgraded and every deck option (shipyard.js ?yard=3full,
   // boatlooks.js ?deck=full), the worst case for the boat; last, so it costs one extra page load
   ['gullhaven-harbour-helm-full', 'helm', { town: 'quayEnd', off: 70, q: 'yard=3full&deck=full' }],
+  // Phase 6 (fleet): the pearl lugger and the catamaran (fleet.js), fully upgraded with every deck option, at the helm off the home dock; a page each
+  ['lugger-helm-full', 'helm', { spawn: true, q: 'yard=7full&deck=full' }],
+  ['catamaran-helm-full', 'helm', { spawn: true, q: 'yard=8full&deck=full' }],
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {

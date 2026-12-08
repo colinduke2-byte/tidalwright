@@ -1,0 +1,358 @@
+// Tidewright: the Phase 6 fleet (docs/BOATS.md): what the pearl lugger and the catamaran have that no other boat has.
+// ship.js owns every boat (RIG, refitBoatModel, drawExtraRig) and calls in here through small hooks, handing over its own
+// helpers as K (ship.js KIT): V, C (the colours in use), the hull functions of the lines in use (deckHeight, deckEdge, beamAt,
+// sheerAt, keelAt, halfBreadth), mastPt, gaffMastR, gaffPlan, roofTop, houseTop, hullFlag, makeBatch. Nothing here sails her.
+// Boat space: +z bow, +x port, y up, waterline y = 0.
+//
+//   The pearl lugger (RIG[7]): pole masts with shrouds, standing lug sails (the yard crosses the mast, the luff stands ahead of
+//   it), the diving gear on deck, and a dive platform on each side that folds down to the water when she lies stopped with
+//   her sails down, and up against her topsides under way and at a berth.
+//   The catamaran (RIG[8]): two hulls, the bridge deck between them, the trampoline forward, twin rudders.
+import * as THREE from 'three';
+
+const { clamp, lerp } = THREE.MathUtils;
+
+// ───────────────────────────── Numbers (one table, for tuning) ─────────────────────────────
+export const FLEET = {
+  lug: { side: 0.11,          // m: the lug sail and its yard hang this far off the mast's port face
+    stopMax: 1.2,             // rad: a lug's boom never swings further than this (its cloth has no fit round the shrouds)
+    belly: 0.22,              // m: its boom keeps this far off every wire, room for the belly of the cloth above it
+    lamp: 1.22 },             // m above the deck: the iron a deck lantern hangs from on the mizzen (the lights part)
+  flap: { z: 2.0, len: 1.4, wide: 0.55, y: 0.15, rate: 0.9,   // the lugger's dive platforms: middle (z), length, width, height above the water (m), fold speed (rad/s)
+    downSpeed: 0.6,           // m/s: they come down below this speed with the sails down, and go up above it
+    reach: 7 },               // m: how far off a swimmer can climb aboard over a lowered platform (shipyard.js boat.boardReach)
+  // The catamaran. Her two hulls are the sloop's lines drawn fine (ship.js buildBigHull draws them), `off` either side of
+  // the centre line; everything else aboard stands on the envelope of the two (catLines): one flat deck from side to side.
+  cat: { off: 2.35,           // m: each hull's centre line off the boat's
+    hullB: [0.34, 0.5, 0.6, 0.62, 0.55, 0.38, 0.19, 0.02],          // a hull's half breadth at the eight stations, stern to stem (m)
+    hullS: [0.68, 0.68, 0.68, 0.68, 0.68, 0.69, 0.74, 0.83],         // its sheer: level, lifting to the bows
+    hullK: [-0.2, -0.36, -0.44, -0.46, -0.42, -0.3, -0.12, 0.42],   // its keel
+    bul: 0.02,                // its low toe rail (m): the hulls' decks are level with the bridge deck
+    deck: 0.66,               // the bridge deck, the catwalk and the trampoline: what you walk on (m above the water)
+    thick: 0.14,              // the bridge deck's depth
+    z0: -3.0, z1: 3.6,        // the bridge deck, from the after beam to its fore edge
+    beam: { z: 7.75, y: 0.765, r: 0.085 },   // the forward crossbeam between the bows (ship.js RIG[8].stem and .roller stand on it)
+    figureK: -0.25,   // her figureheads' size, as a beamK (ship.js buildFigurehead: 0.75 + 0.25 beamK of the sloop's)
+    moor: { bow: [0.55, 0.9, 7.75], stern: [0.9, 0.76, -3.24] },   // where her dock lines are made fast (docking.js): a cleat on the crossbeam and one on the after beam, each side
+    net: 0.17,                // the trampoline's mesh (m)
+    spine: 0.42,              // the catwalk's width
+    rudder: { z: -3.34, y: 0.52, deep: 0.92, wide: 0.34 } },   // each hull's rudder: its stock (boat frame), the blade's depth and width
+};
+
+// ───────────────────────────── The lug rig ─────────────────────────────
+// The four corners of mast m's lug sail in its pivot's frame (origin at the gooseneck, y up the raked mast, -z aft) at this
+// hoist (0..1): out = [tack, throat (the fore end of the yard), clew, peak]. The yard is slung on the mast at m.lug of its
+// length from its fore end; lowered, the sling comes down the mast and the yard levels onto the boom.
+export function lugCorners(m, hoist, out, steeve) {
+  const bt = m.rake + steeve, sb = Math.sin(bt), cb = Math.cos(bt), xo = m.r + FLEET.lug.side, L = m.gaff, f = m.lug;
+  const gam = lerp(Math.PI / 2 - bt - 0.05, m.gam, hoist), sg = Math.sin(gam), cg = Math.cos(gam);
+  const ys = lerp(0.55, m.luff + f * L * Math.cos(m.gam), hoist);
+  out[0].set(xo, 0.16, 0.08);
+  out[1].set(xo, ys - f * L * cg, f * L * sg);
+  out[2].set(0, (m.boom - 0.12) * sb + 0.085 * cb, -(m.boom - 0.12) * cb + 0.085 * sb);
+  out[3].set(xo, ys + (1 - f) * L * cg, -(1 - f) * L * sg);
+  return out;
+}
+// How far round a lug's boom may swing (rad from aft, either way): the yard, both its ends, clears every wire by 2.5 cm at
+// every hoist. lines: gaffPlan's [from, to, r0, r1, name] in the mast frame; segDist: ship.js's.
+export function lugStop(m, lines, segDist) {
+  const xo = m.r + FLEET.lug.side, L = m.gaff, f = m.lug, sg = Math.sin(m.gam), cg = Math.cos(m.gam), a = new THREE.Vector3(), b = new THREE.Vector3();
+  let stop = FLEET.lug.stopMax;
+  for (let ph = 0.2; ph < stop; ph += 0.01) for (let q = 0; q <= 8 && ph < stop; q++) for (const sgn of [1, -1]) {
+    const ys = lerp(0.52, 1, q / 8) * (m.luff + f * L * cg), th = sgn * ph, c = Math.cos(th), s = Math.sin(th);
+    const z0 = f * L * sg, z1 = -(1 - f) * L * sg;
+    a.set(xo * c + z0 * s, ys - f * L * cg, -xo * s + z0 * c); b.set(xo * c + z1 * s, ys + (1 - f) * L * cg, -xo * s + z1 * c);
+    for (const l of lines) if (l[4] !== 'mast' && segDist(a, b, l[0], l[1]) < 0.058 + Math.max(l[2], l[3]) + 0.025) { stop = ph - 0.01; break; }
+    if (!q) { a.set(0.3 * s, 0.05, -0.3 * c); b.set(m.boom * s, 0.05 + m.boom * 0.1, -m.boom * c);   // the boom, and the cloth above it
+      for (const l of lines) if (l[4] !== 'mast' && segDist(a, b, l[0], l[1]) < FLEET.lug.belly) { stop = ph - 0.01; break; } }
+  }
+  return stop;
+}
+// The yard of a lug sail: a spar along +y from its fore end at the origin (drawExtraRig lays it along the head of the sail),
+// with the iron traveller that holds it to the mast at the sling and the band its halyard is made fast to.
+export function buildLugYard(B, m, K) {
+  const { V, C, SPRUCE } = K, L = m.gaff, f = m.lug, xo = m.r + FLEET.lug.side, rM = K.gaffMastR(m, m.luff + f * L * Math.cos(m.gam));
+  B.tag('gaff');
+  B.rod(V(0, -0.06, 0), V(0, L * 0.4, 0), 0.04, 0.056, SPRUCE, 7, true);
+  B.rod(V(0, L * 0.4, 0), V(0, L - 0.3, 0), 0.056, 0.042, SPRUCE, 7, true);
+  B.rod(V(0, L - 0.3, 0), V(0, L + 0.06, 0), 0.0425, 0.034, C.cabin, 7, true);                            // white peak
+  B.geo(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 7), C.metal, B.at(0, f * L, 0));                      // the sling band
+  B.geo(new THREE.CylinderGeometry(0.047, 0.047, 0.035, 7), C.metal, B.at(0, L * 0.78, 0));
+  if (m.pen) B.rod(V(0, L + 0.04, 0), V(0, L + 0.64, 0), 0.012, 0.009, C.metal, 4);                                      // the peak staff: the pennant's on the main, the ensign's on the mizzen
+  // the traveller: an iron ring round the mast, square to it (the yard lies at the peak angle to the mast), hooked to the sling band
+  B.geo(new THREE.TorusGeometry(rM + 0.03, 0.013, 5, 14), C.dark, B.at(-xo, f * L, 0, m.gam - Math.PI / 2, 0, 0));
+  B.box(Math.max(0.02, xo - rM - 0.08), 0.03, 0.03, C.dark, -(0.06 + (xo - rM - 0.03)) / 2 - 0.0, f * L, 0);
+}
+// The standing part of pole mast i (B: the rig batch, D: the detail batch, both in the boat frame): one stout spar from below
+// the deck to its truck, a white masthead, the halyard's sheave blocks, a spider band. It stands unstayed, as a lugger's masts
+// do: a lug yard crosses its mast and swings both ways, and the luff stands ahead of it, so shrouds would foul yard and cloth
+// on one tack or the other. (The headsail's stay still comes to the foremast: ship.js buildGaffStanding.)
+export function buildPoleMast(B, D, G, i, staff, K) {
+  const { V, C, SPRUCE } = K, P = K.gaffPlan(G)[i], m = P.m, { rH } = P, dkY = K.houseTop(G, m.z), h0 = (dkY - m.y) / Math.cos(m.rake) - 0.12, dk = K.dk;
+  B.xform(P.F); B.tag('mast' + i);
+  B.rod(V(0, h0, 0), V(0, m.hounds, 0), K.gaffMastR(m, h0), rH, SPRUCE, 10, true);
+  B.rod(V(0, m.hounds - 0.02, 0), V(0, m.h, 0), rH * 0.98, rH * 0.78, C.cabin, 10, true);                  // masthead, painted
+  B.geo(new THREE.CylinderGeometry(m.r + 0.016, m.r + 0.016, 0.08, 10), C.metal, B.at(0, 0, 0));           // gooseneck band
+  B.geo(new THREE.CylinderGeometry(rH + 0.014, rH + 0.014, 0.07, 10), C.metal, B.at(0, m.hounds - 0.08, 0)); // hounds band, where the shrouds meet
+  B.geo(new THREE.SphereGeometry(rH * 0.78 + 0.02, 8, 6), C.brass, B.at(0, m.h + 0.01, 0, 0, 0, 0, 1, 0.55, 1)); // truck
+  if (staff) B.rod(V(0, m.h, P.zT), V(0, m.h + staff, P.zT), 0.014, 0.01, C.metal, 4);
+  for (const h of [P.cap - 0.14, m.hounds + 0.22]) B.box(0.05, 0.1, 0.06, C.dark, 0, h, -rH * 0.95 - 0.02);   // the halyard's blocks on the aft face
+  { const y = Math.max(h0 + 0.75, -1.05), r = K.gaffMastR(m, y);                                           // a spider band with belaying pins
+    B.geo(new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.035, 10), C.metal, B.at(0, y, 0));
+    for (let k = 0; k < 6; k++) { const a = (k + 0.5) * Math.PI / 3; B.rod(V((r + 0.035) * Math.sin(a), y - 0.07, (r + 0.035) * Math.cos(a)), V((r + 0.035) * Math.sin(a), y + 0.1, (r + 0.035) * Math.cos(a)), 0.009, 0.013, C.margin, 4, true); } }
+  B.xform(null);
+}
+
+// Where a deck lantern hangs on pole mast P (ship.js hangs a gaff boat's in her shrouds): q, on the mast's side, and p, the
+// lantern, out on the iron that ship.js then draws from q. sd: 0 port, 1 starboard.
+export function lampIron(P, sd, q, p, G, K) {
+  const m = P.m, sx = sd ? -1 : 1, y = K.deckHeight(m.z) + FLEET.lug.lamp, ym = (y - m.y) / Math.cos(m.rake), c = K.mastPt(m, ym, 0);
+  q.set(sx * (K.gaffMastR(m, ym) - 0.01), c.y, c.z); p.set(sx * (K.gaffMastR(m, ym) + 0.2), c.y - 0.2, c.z);
+}
+
+// ───────────────────────────── The pearl lugger's diving gear ─────────────────────────────
+const COPPER = '#b8683a', WICKER = '#c09a58', WICKER2 = '#a07d44', SHELL = '#e9e2d0', SHELL2 = '#cfd6d2', HOSE = '#7c5a3a', IRON = '#3b3f45';
+// Where a dive platform is hinged to the port side (mirror x for starboard): the hinge line's ends, and how far it folds up
+// to lie against the topsides. Call with the lugger's lines in use.
+function flapPlan(K) {
+  const F = FLEET.flap, z0 = F.z - F.len / 2, z1 = F.z + F.len / 2, hx = (z) => K.halfBreadth(z, F.y) + 0.035;
+  let up = Math.PI / 2;
+  for (const z of [z0, F.z, z1]) { const top = F.y + F.wide * 0.86; up = Math.min(up, Math.atan2(top - F.y, Math.max(0.01, K.halfBreadth(z, top) + 0.06 - hx(z)))); }
+  return { z0, z1, x0: hx(z0), x1: hx(z1), up };
+}
+// The static gear (B: always drawn, D: near only). Tags begin 'lugger' (tests/ship/clip.mjs).
+export function buildLuggerGear(B, D, G, K) {
+  const { V, C } = K, dy = K.deckHeight, F = FLEET.flap, P = flapPlan(K), h = G.houses[0];
+  const tag = (n) => { B.tag('lugger' + n); D.tag('lugger' + n); };
+  // Under each platform: two iron knees on the topsides that it rests on when down, and at the rail a gate, two posts with a
+  // man rope between them, where the divers go over the side.
+  tag('knees');
+  for (const sx of [1, -1]) for (const z of [P.z0 + 0.22, P.z1 - 0.22]) {
+    const x = K.halfBreadth(z, F.y - 0.03), xl = K.halfBreadth(z, F.y - 0.3);
+    B.box(0.34, 0.035, 0.05, IRON, sx * (x + 0.17), F.y - 0.045, z);
+    B.rod(V(sx * (x + 0.32), F.y - 0.06, z), V(sx * (xl + 0.01), F.y - 0.3, z), 0.016, 0.016, IRON, 4);
+  }
+  tag('gate');
+  for (const sx of [1, -1]) {
+    const tops = [];
+    for (const z of [P.z0 + 0.05, P.z1 - 0.05]) { const x = sx * (K.beamAt(z) - 0.02 * K.dk), y = K.sheerAt(z) + 0.015 * K.dk;
+      B.rod(V(x, y - 0.01, z), V(x, y + 0.36, z), 0.022, 0.018, C.trim, 5, true); B.geo(new THREE.SphereGeometry(0.03, 6, 4), C.brass, B.at(x, y + 0.37, z)); tops.push(V(x, y + 0.33, z)); }
+    const N = 5; let prev = tops[0];
+    for (let k = 1; k <= N; k++) { const u = k / N, p = tops[0].clone().lerp(tops[1], u); p.y -= 0.1 * 4 * u * (1 - u); D.rod(prev, p, 0.011, 0.011, C.rope, 3); prev = p; }
+  }
+  // On the cabin top: the divers' air pump (a teak case, two iron flywheels with cranks, a brass gauge), its hose coiled beside it,
+  // and a copper helmet on its stand.
+  { const z = h.z0 + 0.72, y = K.roofTop(G, z);
+    tag('pump');
+    B.box(0.44, 0.3, 0.3, C.trim, 0, y + 0.15, z); B.box(0.48, 0.03, 0.34, C.margin, 0, y + 0.31, z); B.box(0.48, 0.03, 0.34, C.margin, 0, y + 0.015, z);
+    for (const sx of [1, -1]) {
+      const x = sx * 0.27;
+      B.geo(new THREE.TorusGeometry(0.17, 0.02, 5, 14), IRON, B.at(x, y + 0.2, z, 0, Math.PI / 2, 0));
+      for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; D.rod(V(x, y + 0.2 - 0.16 * Math.sin(a), z - 0.16 * Math.cos(a)), V(x, y + 0.2 + 0.16 * Math.sin(a), z + 0.16 * Math.cos(a)), 0.009, 0.009, IRON, 3); }
+      B.rod(V(sx * 0.22, y + 0.2, z), V(sx * 0.3, y + 0.2, z), 0.02, 0.02, IRON, 5, true);
+      D.rod(V(x, y + 0.2 + sx * 0.12, z + 0.1), V(x + sx * 0.1, y + 0.2 + sx * 0.12, z + 0.1), 0.012, 0.012, C.margin, 4, true);   // crank handle
+    }
+    D.geo(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10), C.brass, D.at(0, y + 0.335, z + 0.02)); D.geo(new THREE.CylinderGeometry(0.036, 0.036, 0.022, 10), '#f4f1ea', D.at(0, y + 0.337, z + 0.02));
+    tag('hose');
+    const hz = h.z1 - 0.27, hy = K.roofTop(G, hz), hx = -0.22;
+    for (let k = 0; k < 3; k++) B.geo(new THREE.TorusGeometry(0.16 - 0.015 * k, 0.022, 4, 12), HOSE, B.at(hx, hy + 0.024 + 0.04 * k, hz, Math.PI / 2, 0, 0));
+    D.geo(new THREE.CylinderGeometry(0.024, 0.024, 0.07, 6), C.brass, D.at(hx + 0.17, hy + 0.11, hz, Math.PI / 2, 0, 0));
+    tag('helmet');
+    const ex = 0.22, ez = h.z1 - 0.27, ey = K.roofTop(G, ez) - 0.012;
+    B.geo(new THREE.CylinderGeometry(0.1, 0.13, 0.05, 8), C.trim, B.at(ex, ey + 0.025, ez));                 // its stand
+    B.geo(new THREE.CylinderGeometry(0.1, 0.19, 0.11, 10), COPPER, B.at(ex, ey + 0.105, ez));               // the corselet
+    B.geo(new THREE.SphereGeometry(0.15, 10, 8), COPPER, B.at(ex, ey + 0.27, ez));
+    B.geo(new THREE.TorusGeometry(0.105, 0.014, 4, 12), C.brass, B.at(ex, ey + 0.165, ez, Math.PI / 2, 0, 0));
+    for (const [a, up] of [[0, 0], [Math.PI / 2, 0], [-Math.PI / 2, 0], [0, 1]]) {   // the face plate, the side lights, the top light
+      const nx = up ? 0 : Math.sin(a), nz = up ? 0.45 : Math.cos(a), ny = up ? 0.89 : 0.05, r = up ? 0.035 : a ? 0.04 : 0.055;
+      D.geo(new THREE.CylinderGeometry(r, r, 0.03, 8), C.brass, D.at(ex + nx * 0.145, ey + 0.27 + ny * 0.145, ez + nz * 0.145, Math.PI / 2 - (up ? 1.1 : 0), up ? 0 : a, 0, 1, 1, 1));
+    }
+  }
+  // Abreast of the mizzen: baskets of pearl shell, one either side.
+  tag('baskets');
+  { const z = G.masts[0].z - 0.05;
+    for (const sx of [1, -1]) {
+      const x = sx * 0.52, y = dy(z) - 0.005, hh = 0.34;
+      B.geo(new THREE.CylinderGeometry(0.21, 0.16, hh, 9, 1, true), WICKER, B.at(x, y + hh / 2, z));
+      B.geo(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 9), WICKER2, B.at(x, y + 0.012, z));
+      D.geo(new THREE.TorusGeometry(0.21, 0.014, 4, 12), WICKER2, D.at(x, y + hh, z, Math.PI / 2, 0, 0));
+      D.geo(new THREE.TorusGeometry(0.185, 0.012, 4, 12), WICKER2, D.at(x, y + hh * 0.5, z, Math.PI / 2, 0, 0));
+      B.geo(new THREE.SphereGeometry(0.19, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), SHELL2, B.at(x, y + hh - 0.06, z, 0, 0, 0, 1, 0.45, 1));   // the heap of shell
+      for (let k = 0; k < 5; k++) { const a = k * 1.9 + sx, r = 0.1 + 0.02 * (k % 2);
+        D.geo(new THREE.CylinderGeometry(0.075, 0.07, 0.014, 7), k % 2 ? SHELL : SHELL2, D.at(x + r * Math.cos(a), y + hh + 0.022 + 0.012 * (k % 3), z + r * Math.sin(a), 0.5 * Math.sin(a * 1.7), a, 0.4 * Math.cos(a))); }
+    } }
+  // The quick anchor: a second anchor catted at the port bow on a timber cathead, hanging by its ring, ready to let go.
+  tag('cat');
+  { const z = G.bow - 1.75, xi = K.deckEdge(z) - 0.35, xo = K.beamAt(z) + 0.42, y = K.sheerAt(z) + 0.015 * K.dk + 0.045, xa = xo - 0.08;
+    B.box(xo - xi, 0.11, 0.12, C.trim, (xi + xo) / 2, y + 0.01, z); B.box(0.03, 0.13, 0.14, IRON, xo + 0.005, y + 0.01, z);
+    B.box(0.1, 0.02, 0.16, IRON, (K.beamAt(z) + xi) / 2 + 0.1, y + 0.068, z);
+    B.rod(V(xa, y - 0.03, z), V(xa, y - 0.215, z), 0.011, 0.011, C.rope, 3);                                   // the cat stopper
+    B.geo(new THREE.TorusGeometry(0.05, 0.012, 4, 8), IRON, B.at(xa, y - 0.25, z, 0, Math.PI / 2, 0));
+    B.rod(V(xa, y - 0.27, z), V(xa, y - 0.95, z), 0.022, 0.026, IRON, 5, true);                              // shank
+    B.rod(V(xa, y - 0.34, z - 0.27), V(xa, y - 0.34, z + 0.27), 0.02, 0.02, C.trim, 5, true);                // the wooden stock, fore and aft
+    for (const sx of [1, -1]) {   // the arms and their flukes, athwartships under the hull's flare
+      B.rod(V(xa, y - 0.95, z), V(xa + sx * 0.2, y - 0.8, z), 0.022, 0.017, IRON, 5, true);
+      B.box(0.09, 0.1, 0.012, IRON, xa + sx * 0.21, y - 0.78, z, 0, 0, sx * 0.9);
+    } }
+}
+// The dive platforms: one teak grating on a frame with a short ladder at its outer edge, drawn twice (the starboard one is
+// the port one mirrored). Returns [{ pivot (set its rotation.z: 0 down, `up` folded), up, sx }]. add(o): puts o on the boat.
+export function buildFlaps(G, K, material, add) {
+  const { V, C } = K, F = FLEET.flap, P = flapPlan(K), B = K.makeBatch(), L = F.len, W = F.wide;
+  B.tag('flap');
+  for (const z of [-L / 2 + 0.03, L / 2 - 0.03]) B.box(W, 0.05, 0.06, C.trim, W / 2, -0.005, z);              // frame: ends, inner and outer rails
+  B.box(0.06, 0.05, L, C.trim, 0.03, -0.005, 0); B.box(0.06, 0.05, L, C.trim, W - 0.03, -0.005, 0);
+  for (let k = 0; k < 5; k++) B.box(0.068, 0.028, L - 0.12, C.deck, 0.1 + k * (W - 0.2) / 4, 0.012, 0);        // the grating's slats
+  for (const z of [-L / 6, L / 6]) B.box(W - 0.1, 0.03, 0.045, C.margin, W / 2, -0.02, z);                    // bearers under them
+  for (const z of [-L / 2 + 0.22, L / 2 - 0.22]) { B.box(0.16, 0.012, 0.07, IRON, 0.07, 0.03, z); B.geo(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 6), IRON, B.at(0, 0.005, z, Math.PI / 2, 0, 0)); }   // hinge straps
+  for (const z of [-0.17, 0.17]) B.rod(V(W - 0.03, 0.0, z), V(W - 0.03, -0.62, z), 0.016, 0.016, C.metal, 5, true);   // the ladder into the water
+  for (let k = 0; k < 2; k++) B.box(0.035, 0.028, 0.34, C.trim, W - 0.03, -0.24 - 0.27 * k, 0);
+  const out = [];
+  for (const sx of [1, -1]) {
+    const hinge = new THREE.Group(), pivot = new THREE.Group(), mesh = B.mesh(material);
+    hinge.position.set(sx * (P.x0 + P.x1) / 2, F.y, F.z); hinge.rotation.y = sx * Math.atan2(P.x0 - P.x1, L); hinge.scale.x = sx;
+    mesh.name = 'ship-flap'; mesh.castShadow = false; pivot.rotation.z = P.up; pivot.add(mesh); hinge.add(pivot); add(hinge);
+    out.push({ pivot, up: P.up, sx });
+  }
+  out.triangles = B.triangles * 2;
+  return out;
+}
+/** Fold the lugger's platforms toward down (true) or up; returns how far down they are (0..1). */
+export function stepFlaps(flaps, dt, down) {
+  let k = 0;
+  for (const f of flaps) { const to = down ? 0 : f.up, r = f.pivot.rotation; r.z += clamp(to - r.z, -FLEET.flap.rate * dt, FLEET.flap.rate * dt); k = 1 - r.z / f.up; }
+  return k;
+}
+
+// ───────────────────────────── The catamaran ─────────────────────────────
+// Her lines for ship.js. catLines: the envelope of both hulls, what the deck, the rail, the berth and the helm are measured
+// on (half breadth to the outer topsides, a flat deck at FLEET.cat.deck, straight sides). catHullLines: one hull.
+const catZ = (G) => { const k = G.L / 7; return [-3.3, -2.6, -1.5, 0, 1.4, 2.5, 3.2, 3.7].map((z) => -3.3 + (z + 3.3) * k); };
+export function catHullLines(G) {
+  const C = FLEET.cat, k = G.L / 7;
+  return { Z: catZ(G), B: C.hullB, S: C.hullS, K: C.hullK, stern: -3.3, bow: -3.3 + 7 * k, bul: C.bul, map: (z) => -3.3 + (z + 3.3) / k, k, dk: 1 };
+}
+export function catLines(G) {
+  const C = FLEET.cat, k = G.L / 7, n = C.hullB.length;
+  return { Z: catZ(G), B: C.hullB.map((b) => b + C.off), S: C.hullS.slice(), K: C.hullK.map((v) => Math.min(v, -0.2)), P: new Array(n).fill(0.04),
+    stern: -3.3, bow: -3.3 + 7 * k, bul: C.bul, map: (z) => -3.3 + (z + 3.3) / k, k, dk: 1 };
+}
+/** One hull's stations for the sea (ocean.js hulls: half beam, sheer, keel, section power at n even stations): { z0, z1, data }. */
+export function catProfile(G, n) {
+  const C = FLEET.cat, Z = catZ(G), data = new Float32Array(n * 4);
+  const at = (A, z) => { let i = 0; while (i < Z.length - 2 && z > Z[i + 1]) i++; const u = clamp((z - Z[i]) / (Z[i + 1] - Z[i]), 0, 1); return lerp(A[i], A[i + 1], u); };
+  for (let i = 0; i < n; i++) { const z = lerp(Z[0], Z[Z.length - 1], i / (n - 1)); data[i * 4] = Math.max(0.02, at(C.hullB, z)); data[i * 4 + 1] = at(C.hullS, z); data[i * 4 + 2] = at(C.hullK, z); data[i * 4 + 3] = 0.45; }
+  return { z0: Z[0], z1: Z[Z.length - 1], data };
+}
+// A figurehead on each bow, drawn small for her slim hulls. draw(g): ship.js draws one on the centre line of a boat like g.
+export function catFigureheads(B, G, draw) {
+  for (const sx of [1, -1]) { B.xform(new THREE.Matrix4().makeTranslation(sx * FLEET.cat.off, 0, 0)); draw({ bow: G.bow, beamK: FLEET.cat.figureK }); }
+  B.xform(null);
+}
+// Both hulls (B: the hull batch). hull(L): ship.js draws one hull of lines L on the centre line.
+export function buildCatHulls(B, G, K, hull) {
+  const L = catHullLines(G);
+  for (const sx of [1, -1]) { B.xform(new THREE.Matrix4().makeTranslation(sx * FLEET.cat.off, 0, 0)); hull(L); }
+  B.xform(null);
+}
+// Everything on deck (B: always drawn, D: near only), with the envelope lines in use. The parts other code looks for keep the
+// names they have on every boat (cockpit, house0, horse, partners, rails, cleats, windlass, roller, chain, lanternpole,
+// lifering, door, mastcleats); her own begin 'cat' (tests/ship/clip.mjs).
+export function buildCatDeck(B, D, G, K, glass) {
+  const { V, C } = K, T = FLEET.cat, dy = K.deckHeight, HLs = catHullLines(G), up = V(0, 1, 0), dn = V(0, -1, 0);
+  const hb = (z) => { const Z = HLs.Z; let i = 0; while (i < Z.length - 2 && z > Z[i + 1]) i++; return lerp(T.hullB[i], T.hullB[i + 1], clamp((z - Z[i]) / (Z[i + 1] - Z[i]), 0, 1)); };
+  const xi = (z) => T.off - hb(z) - 0.025;   // the bridge deck's edge: against each hull's inner toe rail
+  const y1 = T.deck, y0 = T.deck - T.thick;
+  // The bridge deck: planked on top (a margin plank at each edge), painted under, with a fairing at its fore and after edges.
+  B.tag('deck');
+  { const zs = []; for (let z = T.z0; z < T.z1 - 0.01; z += 0.6) zs.push(z); zs.push(T.z1);
+    for (let i = 0; i + 1 < zs.length; i++) {
+      const col = (z) => { const e = xi(z); return [V(e, y1, z), V(e - 0.13, y1, z), V(0, y1, z), V(0.13 - e, y1, z), V(-e, y1, z)]; }, a = col(zs[i]), b = col(zs[i + 1]);
+      for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, up, up, up, up, 1);
+      B.quad(V(xi(zs[i]), y0, zs[i]), V(xi(zs[i + 1]), y0, zs[i + 1]), V(-xi(zs[i + 1]), y0, zs[i + 1]), V(-xi(zs[i]), y0, zs[i]), C.hull, dn, dn, dn, dn);
+    }
+    const fN = V(0, 0, 1), aN = V(0, 0, -1), e1 = xi(T.z1), e0 = xi(T.z0);
+    B.quad(V(e1, y0, T.z1), V(-e1, y0, T.z1), V(-e1, y1, T.z1), V(e1, y1, T.z1), C.hull, fN, fN, fN, fN);
+    B.quad(V(e0, y0, T.z0), V(-e0, y0, T.z0), V(-e0, y1, T.z0), V(e0, y1, T.z0), C.hull, aN, aN, aN, aN);
+    B.box(2 * e1, 0.035, 0.09, C.trim, 0, y1 + 0.005, T.z1 - 0.045);                                        // a varnished nosing at the fore edge
+  }
+  B.tag('catpod'); B.box(1.1, 0.17, T.z1 - T.z0 - 0.5, C.hull, 0, y0 - 0.07, (T.z0 + T.z1) / 2);             // the pod under the bridge deck (the mast's heel is in it)
+  // The after beam, from quarter to quarter (her name is on it, the taffrail stands on it).
+  B.tag('catbeam');
+  { const s = K.sheerAt(-3.15), w = 2 * (T.off + 0.2);
+    B.box(w, 0.34, 0.3, C.hull, 0, s - 0.17, -3.15); B.box(w + 0.04, 0.03, 0.34, C.trim, 0, s + 0.005, -3.15);
+    // The forward crossbeam: a spar from bow to bow on chocks, its striker under the middle with its stays, and the forestay's iron.
+    const b = T.beam;
+    B.rod(V(-T.off, b.y, b.z), V(T.off, b.y, b.z), b.r, b.r, C.spar, 8, true);
+    for (const sx of [1, -1]) { B.box(0.3, 0.1, 0.22, C.trim, sx * T.off, b.y - b.r - 0.02, b.z); B.geo(new THREE.CylinderGeometry(b.r + 0.012, b.r + 0.012, 0.07, 8), C.metal, B.at(sx * (T.off - 0.2), b.y, b.z, 0, 0, Math.PI / 2)); }
+    B.rod(V(0, b.y, b.z), V(0, b.y - 0.42, b.z), 0.03, 0.022, C.metal, 5, true);
+    for (const sx of [1, -1]) B.rod(V(0, b.y - 0.41, b.z), V(sx * (T.off - 0.25), b.y - 0.02, b.z), 0.01, 0.01, C.wire, 4);
+    B.geo(new THREE.CylinderGeometry(b.r + 0.014, b.r + 0.014, 0.09, 8), C.metal, B.at(0, b.y, b.z, 0, 0, Math.PI / 2));
+    B.box(0.05, 0.1, 0.03, C.metal, 0, b.y + b.r + 0.04, b.z);
+    B.box(0.03, 0.03, 0.17, C.metal, -0.022, b.y - 0.005, b.z + b.r + 0.07);   // the bow lantern's iron
+  }
+  // The catwalk from the bridge deck to the crossbeam, and the trampoline either side of it: a net laced to the hulls.
+  B.tag('catspine');
+  { const za = T.z1 - 0.06, zb = T.beam.z + 0.02; B.box(T.spine, 0.07, zb - za, C.trim, 0, y1 - 0.035, (za + zb) / 2);
+    for (const sx of [1, -1]) B.box(0.035, 0.03, zb - za, C.margin, sx * (T.spine / 2 - 0.018), y1 + 0.012, (za + zb) / 2); }
+  B.tag('catnet');
+  { const NET = '#ece6d4', za = T.z1 + 0.05, zb = T.beam.z - T.beam.r - 0.03, yn = y1 - 0.035, x0 = T.spine / 2, nz = Math.round((zb - za) / T.net);
+    for (const sx of [1, -1]) {
+      for (let i = 0; i <= nz; i++) { const z = lerp(za, zb, i / nz), x1 = T.off - hb(z) - 0.03; B.box(x1 - x0, 0.007, i === 0 || i === nz ? 0.03 : 0.016, NET, sx * (x0 + x1) / 2, yn, z); }
+      const xe = T.off - hb(za) - 0.03, nx = Math.round((xe - x0) / T.net);
+      for (let i = 1; i < nx; i++) { const x = lerp(x0, xe, i / nx); B.box(0.016, 0.007, zb - za, NET, sx * x, yn + 0.004, (za + zb) / 2); }
+    } }
+  // The cockpit, as on every keelboat: coamings with a sheet winch each, the helm seat across them.
+  B.tag('cockpit');
+  for (const sx of [1, -1]) {
+    B.box(0.07, 0.2, 2.2, C.trim, sx * 0.72, 0.74, -1.6);
+    B.geo(new THREE.CylinderGeometry(0.055, 0.07, 0.12, 8), C.metal, B.at(sx * 0.72, 0.9, -0.95));
+    B.box(0.16, 0.035, 0.05, C.dark, sx * 0.72, 0.975, -0.95);
+  }
+  B.box(1.38, 0.2, 0.07, C.trim, 0, 0.74, -2.92); B.box(1.37, 0.12, 0.3, C.trim, 0, 0.72, -2.55);
+  // The deck house, the mainsheet's horse on its roof, the mast's collar on the deck and its cleats.
+  G.houses.forEach((h, i) => K.buildHouse(B, h, glass, i));
+  B.tag('horse');
+  for (const m of G.masts) { const z = K.horseZ(m), y = K.roofTop(G, z) + 0.02; B.box(0.64, 0.04, 0.06, C.metal, 0, y, z); m.sheet = { y: y + 0.065, z }; }
+  B.tag('partners'); for (const m of G.masts) B.geo(new THREE.CylinderGeometry(0.2 * m.s, 0.24 * m.s, 0.1, 8), C.trim, B.at(0, K.houseTop(G, m.z) + 0.04, m.z));
+  B.tag('mastcleats');
+  for (const m of G.masts) { const y = K.houseTop(G, m.z) + 0.55, r = (yy) => K.mastR(m, yy);
+    B.box(0.05, 0.035, 0.14, C.dark, r(y + 0.1) + 0.015, y + 0.1, m.z); B.box(0.05, 0.035, 0.14, C.dark, -r(y - 0.05) - 0.015, y - 0.05, m.z);
+    B.geo(new THREE.TorusGeometry(0.08, 0.024, 4, 8), C.rope, B.at(r(y) + 0.05, y + 0.005, m.z, 0, Math.PI / 2, 0));
+    B.box(0.07, 0.09, 0.06, C.dark, 0, m.sheet.y, m.sheet.z); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.075, 8), C.brass, B.at(0, m.sheet.y, m.sheet.z, 0, 0, Math.PI / 2)); }
+  B.tag('lifering'); for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(0.17, 0.05, 6, 5, Math.PI / 2), k % 2 ? '#ffffff' : C.stripe, B.at(0.36, dy(-0.45) + 0.36, -0.51, 0, 0, k * Math.PI / 2));
+  B.tag('door'); B.geo(new THREE.CylinderGeometry(0.03, 0.05, 0.07, 6), C.brass, B.at(-0.33, dy(-0.45) + 0.5, -0.49));
+  // Mooring cleats on the hulls' decks, the taffrail on its balusters along the after beam, the stern lantern's pole.
+  B.tag('cleats'); for (const z of [-2.4, 2.4, 6.6]) for (const sx of [1, -1]) { const x = sx * (K.deckEdge(z) - 0.16), y = dy(z); B.box(0.05, 0.05, 0.05, C.dark, x, y + 0.03, z); B.box(0.04, 0.03, 0.22, C.dark, x, y + 0.065, z); }
+  for (const sx of [1, -1]) for (const [x, y, z] of [T.moor.bow, T.moor.stern]) { B.box(0.05, 0.05, 0.05, C.dark, sx * x, y - 0.035, z); B.box(0.22, 0.03, 0.04, C.dark, sx * x, y, z); }   // the dock lines' cleats
+  B.tag('rails');
+  { const z = -3.05, y = K.sheerAt(z), bx = K.beamAt(z) * 0.985 - 0.03, th = K.TAFF[G.tier];
+    B.box(2 * bx + 0.08, 0.05, 0.09, C.trim, 0, y + th, z);
+    for (let k = 0; k <= 15; k++) { const x = lerp(-bx, bx, k / 15); B.rod(V(x, y - 0.01, z), V(x, y + th - 0.02, z), 0.022, 0.03, C.trim, 5, true); } }
+  { const [lx, ly, lz] = K.lanternAt(G);
+    B.tag('lanternpole'); B.rod(V(lx, dy(lz) - 0.02, lz), V(lx, ly - 0.14, lz), 0.035, 0.03, C.trim, 5);
+    B.geo(new THREE.CylinderGeometry(0.03, 0.15, 0.1, 6), C.dark, B.at(lx, ly + 0.2, lz)); B.geo(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), C.dark, B.at(lx, ly - 0.17, lz)); }
+  // Ground tackle on the catwalk: the windlass, its chain forward to the roller on the crossbeam.
+  { const R = K.ROLLER, wz = T.beam.z - 1.0;
+    B.tag('windlass'); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.3, 8), C.metal, B.at(R.x, y1 + 0.16, wz, 0, 0, Math.PI / 2));
+    for (const sx of [1, -1]) B.box(0.05, 0.24, 0.18, C.trim, R.x + sx * 0.17, y1 + 0.12, wz);
+    B.tag('roller'); B.box(0.1, 0.08, 0.36, C.metal, R.x, R.y - 0.06, R.z - 0.12);
+    B.tag('chain');
+    const a = V(R.x, y1 + 0.2, wz + 0.06), b = V(R.x, R.y - 0.03, R.z - 0.22), n = Math.ceil(a.distanceTo(b) / 0.06), d = b.clone().sub(a), rx = -Math.atan2(d.y, Math.hypot(d.x, d.z));
+    for (let k = 0; k <= n; k++) { const p = a.clone().lerp(b, k / n); B.box(k % 2 ? 0.02 : 0.045, k % 2 ? 0.045 : 0.02, 0.085, '#77828c', p.x, p.y, p.z, rx, 0, 0); } }
+}
+// Her rudders: one hung on each hull's transom, a stock with a short tiller and the blade. Returns the two pivots (ship.js
+// drawExtraRig turns them with the helm's tiller) with .triangles. lv: the rudder part's level (a broader blade, an end plate).
+export function buildCatRudders(G, K, material, add, lv) {
+  const { V, C } = K, R = FLEET.cat.rudder, B = K.makeBatch(), rw = lv ? 1.3 : 1;
+  B.tag('catrudder');
+  B.box(0.06, 0.62, 0.08, C.trim, 0, -0.14, 0);
+  B.box(0.045, R.deep, R.wide * rw, lv ? C.bottom : C.trim, 0, -0.1 - R.deep / 2, -R.wide * rw / 2 + 0.06);
+  if (lv) B.box(0.09, 0.03, R.wide * rw + 0.04, lv > 2 ? '#a8763a' : C.metal, 0, -0.1 - R.deep, -R.wide * rw / 2 + 0.06);
+  for (const y of [-0.02, -0.3]) B.box(0.075, 0.035, 0.16, C.metal, 0, y, 0.03);                             // pintle straps
+  B.rod(V(0, 0.15, 0), V(0, 0.2, 0.62), 0.028, 0.02, C.trim, 5, true);                                     // its tiller
+  const out = [];
+  for (const sx of [1, -1]) { const p = new THREE.Group(), mesh = B.mesh(material); mesh.name = 'ship-rudder'; mesh.castShadow = false; p.position.set(sx * FLEET.cat.off, R.y, R.z); p.add(mesh); add(p); out.push(p); }
+  out.triangles = B.triangles * 2;
+  return out;
+}

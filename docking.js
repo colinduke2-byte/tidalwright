@@ -112,7 +112,8 @@ const _prof = new Float32Array(HULL_MASK_N * 4), hulls = [];
 /** The hull of boat tier `tier` (shipyard.js TIERS). */
 export function hullFor(tier) {
   const t = tier | 0;
-  if (!hulls[t]) { const r = hullMaskProfile(t, _prof); hulls[t] = makeHull(_prof, r.z0, r.z1); hulls[t].tier = t; }
+  if (!hulls[t]) { const r = hullMaskProfile(t, _prof); hulls[t] = makeHull(_prof, r.z0, r.z1); hulls[t].tier = t;
+    if (r.moor) { const [bx, by, bz] = r.moor.bow, [sx, sy, sz] = r.moor.stern; hulls[t].bow = { x: bx, y: by, z: bz }; hulls[t].stern = { x: sx, y: sy, z: sz }; } }   // (the catamaran: her lines come from her crossbeams, not from her outer rail (fleet.js FLEET.cat.moor), so they draw her in and not only along the dock)
   return hulls[t];
 }
 

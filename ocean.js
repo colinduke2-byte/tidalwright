@@ -1903,7 +1903,16 @@ export function createBoat(scene, ocean, world) {
       HULL.uHullZ.value.x = maskZ.z0; HULL.uHullZ.value.y = maskZ.z1; HULL.uHullM.value.z = Math.sqrt((maskZ.z1 - maskZ.z0) / 7);
     }
     group.updateMatrix(); hullInv.copy(group.matrix).invert();
-    HULL.uHullZ.value.z = group.visible ? 1 : 0;
+    HULL.uHullZ.value.z = group.visible && !TU.twin ? 1 : 0;
+    if (TU.twin || twins) syncTwins();
+  }
+  // A boat with two hulls (tune.twin: each hull's centre line off hers, m; tune.twinProfile: one hull's stations, as
+  // ocean.hulls takes them): the sea is cut round each hull, not round her envelope, and each makes its own waves and wake.
+  let twins = null, twinSide = 1;
+  function syncTwins() {
+    if (!twins) twins = [1, -1].map((sx) => { const o = new THREE.Object3D(); group.add(o); return { o, sx, h: ocean.hulls.add({ object: o, profile: TU.twinProfile, wake: true }) }; });
+    for (const w of twins) { w.o.position.x = w.sx * TU.twin; w.h.on = TU.twin > 0 && group.visible; if (TU.twin) w.h.profile = TU.twinProfile; w.h.speed = boat.speed; w.h.heel = -st.roll; w.h.slam = slamK; }
+    ocean.hulls.sync();
   }
   // Seaway, step 1: heave, pitch and roll from the surface fitted under her own waterline (createSeaway), blended in from
   // the fair-weather five-probe ride by k (0..1]. The springs follow the moving target (RIDE.lead) instead of lagging it.
@@ -1935,7 +1944,7 @@ export function createBoat(scene, ocean, world) {
     const bowRise = rise + (seaway.z1 - 0.1 * seaway.len) * seaway.slopeV, hit = Math.max(0, bowRise - HEAD.r0);
     const punch = fwd * sstep(HEAD.s0, HEAD.s1, b) * Math.min(HEAD.max, HEAD.k * hit);
     st.punch += (punch - st.punch) * Math.min(1, dt * HEAD.rate);                                  // the check builds over a moment: no jolt
-    a -= st.punch * clamp((v - 1) / 2, 0, 1) * Math.pow(TU.acc, 0.3);                             // a heavy hull carries her way through it better
+    a -= st.punch * clamp((v - 1) / 2, 0, 1) * Math.pow(TU.acc, 0.3) * TU.punch;                             // a heavy hull carries her way through it better
     // her own weight and the water she carries with her (added mass) take the edge off each wave: the push builds over a
     // moment, so a short steep sea is a surge and a check, not a jolt (SURF.lag, 1/s)
     st.seaA += (a * k - st.seaA) * Math.min(1, dt * SURF.lag);
@@ -1960,19 +1969,19 @@ export function createBoat(scene, ocean, world) {
     anc.rode = clamp(anc.depth * 1.5 + 7, 9, 75);
     anc.scope = Math.sqrt(Math.max(1, anc.rode * anc.rode - (anc.depth + 1) * (anc.depth + 1)));
     anc.state = 'dropping';
-    if (!quiet) { sound.splash(0.4); sound.rattle(anc.depth / ANCHOR_DROP + 0.5, 24, 0.5); }
+    if (!quiet) { sound.splash(0.4); sound.rattle(anc.depth / (ANCHOR_DROP * TU.anchorK) + 0.5, 24, 0.5); }
   }
   function weigh() {
     if (anc.state === 'dropping') anc.scope = 0.4;
     anc.state = 'raising'; anc.t = 0;
-    sound.rattle(anc.scope / ANCHOR_HAUL + anc.depth / 4, 9, 0.42);
+    sound.rattle(anc.scope / (ANCHOR_HAUL * TU.anchorK) + anc.depth / (4 * TU.anchorK), 9, 0.42);
   }
 
   const pennantEmissive = model.pennant.material.emissive.clone(), ensignEmissive = model.ensign.material.emissive.clone(), burgeeEmissive = model.burgee.material.emissive.clone();
   // Per-tier handling (shipyard.js). These are the sloop's own numbers: with them every line below computes exactly what it
   // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
   // changes the values, never the code.
-  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8,
+  const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, anchorK: 1, twin: 0, punch: 1,
     b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1] };
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
@@ -2235,6 +2244,8 @@ export function createBoat(scene, ocean, world) {
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
       if (TU.spar && !pup && !moored && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
       for (const o of TU.probes) if (!pup && !moored && !hit && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      if (TU.twin && !pup && !moored && !hit) for (const o of TU.probes) for (let sd = -1; sd <= 1 && !hit; sd += 2)   // the catamaran: each hull touches for itself
+        if (groundAt(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);
@@ -2356,13 +2367,13 @@ export function createBoat(scene, ocean, world) {
       else {
         const floor = -anc.depth + 0.1;
         if (anc.state === 'dropping') {
-          anc.y -= ANCHOR_DROP * dt;
+          anc.y -= ANCHOR_DROP * TU.anchorK * dt;   // (TU.anchorK: the pearl lugger's quick anchor, shipyard.js; 1 on every other boat)
           if (anc.y <= floor) { anc.y = floor; anc.state = 'set'; sound.clunk(0.3); }
         } else if (anc.state === 'raising') {
           anc.t += dt;
-          if (anc.scope > 0.45 && anc.t < anc.rode / ANCHOR_HAUL + 5) anc.scope = Math.max(0.4, anc.scope - ANCHOR_HAUL * dt);   // hauling in: she is drawn up over the anchor
+          if (anc.scope > 0.45 && anc.t < anc.rode / (ANCHOR_HAUL * TU.anchorK) + 5) anc.scope = Math.max(0.4, anc.scope - ANCHOR_HAUL * TU.anchorK * dt);   // hauling in: she is drawn up over the anchor
           else {
-            anc.y += 4 * dt; anc.x += (roller.x - anc.x) * Math.min(1, dt * 2.5); anc.z += (roller.z - anc.z) * Math.min(1, dt * 2.5);
+            anc.y += 4 * TU.anchorK * dt; anc.x += (roller.x - anc.x) * Math.min(1, dt * 2.5); anc.z += (roller.z - anc.z) * Math.min(1, dt * 2.5);
             if (anc.y >= roller.y - 0.6) { anc.state = 'up'; sound.clunk(0.5); }
           }
         }
@@ -2375,8 +2386,9 @@ export function createBoat(scene, ocean, world) {
 
       // Wake and bow spray: more of both with speed, and bigger, wetter spray as the sea gets up.
       bow.set(pos.x + fx * TU.bow, pos.y, pos.z + fz * TU.bow);
+      if (TU.twin) { twinSide = -twinSide; bow.x += lx * twinSide * TU.twin; bow.z += lz * twinSide * TU.twin; }   // two bows: the spray comes off each in turn
       const sp = Math.abs(boat.speed), sea = seaOf(), rough = Math.max(0, sea - 1);
-      wake.update(t, bow.x, bow.z, lx, lz, sstep(0.3, 3.2, sp), TU.wakeW, TU.wakeL);   // (shipyard.js sets wakeW / wakeL for the small boats)
+      wake.update(t, bow.x, bow.z, lx, lz, TU.twin ? 0 : sstep(0.3, 3.2, sp), TU.wakeW, TU.wakeL);   // (shipyard.js sets wakeW / wakeL for the small boats)
       const slam = Math.max(0, -st.pitchV);
       // The hull in the water (look only): mask, her own waves, the slam foam round the bow.
       syncHull();
@@ -2392,7 +2404,7 @@ export function createBoat(scene, ocean, world) {
       if (st.broach > 0) rate += 40 * st.broach;
       spray.setWind(wx, wz);
       tearSpray(dt, t, fx, fz, lx, lz, sp, rough);
-      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t);
+      spray.update(dt, bow, fx, fz, lx, lz, boat.speed, rate, 1 + 0.25 * sstep(2.6, 5, sp) + 0.45 * Math.min(2.5, rough), TU.twin ? 0.3 : hullHalf(TU.bow - 0.45, 0.1), insideHull, ocean, t);
       if (rough > 0.3 && slam > 0.9 && st.slam <= 0) {                  // green water over the bow (thrown from above her deck)
         spray.burst(18 + Math.round(10 * Math.min(2, rough)), bow.x - fx * 0.6, pos.y + Math.max(0.6, hullSt(TU.bow - 0.6, 1) + 0.1), bow.z - fz * 0.6, lx * 0.6, lz * 0.6, -fx * 2.5 + fx * boat.speed, -fz * 2.5 + fz * boat.speed, 3.4, 1.3);
         st.wet = Math.min(1, st.wet + 0.35); st.slam = 1.2;

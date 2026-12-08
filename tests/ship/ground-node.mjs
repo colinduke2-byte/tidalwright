@@ -65,6 +65,7 @@ for (let tier = 0; tier < TIERS.length; tier++) {
       check(g0 <= -r.limit && g1 > -r.limit - 1e-9,
         `tier ${tier} (${name}) ${shore}: grounds with ${(-g0).toFixed(2)} m of water under her forefoot (her limit ${r.limit} m), at z ${z.toFixed(2)}`);
     } else check(stem < 40 + 1e-9, `tier ${tier} (${name}) roots: stops with her stem ${(40 - stem).toFixed(2)} m short of the root wall`);
+    if (!o) continue;   // (a boat newer than the record, the pearl lugger and the catamaran: only where she grounds is checked)
     const same = JSON.stringify(r.at) === JSON.stringify(o.at) && r.hitN === o.hitN && JSON.stringify(r.after) === JSON.stringify(o.after);
     if (tier !== 6 || shore === 'roots') check(same, `tier ${tier} (${name}) ${shore}: grounds exactly as before (frame ${r.hitN}, z ${r.at[0]}; before: frame ${o.hitN}, z ${o.at[0]})`);
     else check(r.at[0] - o.at[0] > 1.1, `tier ${tier} (${name}) ${shore}: now grounds at z ${r.at[0].toFixed(2)}, ${(r.at[0] - o.at[0]).toFixed(2)} m further in than before (z ${o.at[0].toFixed(2)}; her old bow probe reached 1.2 m past her forefoot)`);
