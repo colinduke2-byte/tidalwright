@@ -70,10 +70,14 @@ never deeper into anything than its own script put it. Browser tests run with th
 | Test | What it checks |
 |---|---|
 | `node --import ./tests/avoid/register.mjs tests/avoid/safe.mjs` | Node, no browser: synthetic scenes (a boat sailing at animals, a whale by a rising floor, dolphins round the chain, a crowd). Every drawn animal against its script pose for hull, chain, floor, surface and every pair; `ALL PASS` |
-| `node --import ./tests/avoid/register.mjs tests/avoid/bench.mjs [frames] [fish]` | Node CPU cost of `avoid.update` in a dense synthetic scene (median, p95, p99) |
+| `node --import ./tests/avoid/register.mjs tests/avoid/bench.mjs [frames] [fish]` | Node CPU cost of `avoid.update` in a dense synthetic scene (median, p95, p99) and its floor lookups per frame. `GROUND_US=2` makes each lookup cost about what the game's `world.groundAt` does; `WHERE=1` counts them by line |
 | `measure.mjs <label> [scenes] [off]` | The avoid scenes (anchored whale, whale shark, buoy orbit, pod, dolphins, bow riders, sailing at a whale, mantas, sharks, school): worst overlap per category into `p4shots/avoid/<label>.json`. `PAIRED=1` also writes `<label>-raw.json`, the same frames at the scripts' own poses |
 | `node tests/avoid/compare.mjs <off> <on>` | The before and after table, and the row "worse with avoid on than off by more than 0.05 m in any category" (exit 1 if yes) |
-| `cost.mjs` | Browser: avoid's own time per frame over 700 frames at the home start and diving the home reef (median, p95) |
+| `cost.mjs` | Browser: avoid's own time per frame over 700 frames at the home start and diving the home reef (median, p95); on a build without avoid.js it reads 0 and the whole step is the comparison |
+| `lifehull.mjs [anchored,bow,sail] [secs]` | Avoid off: the life system's own scripts (sealife.js) never put a body inside the player's hull, at anchor, riding her bow at 4.5 m/s or sailing and turning at 5 m/s, tiers 3 and 1; also prints how far ahead of her stem the bow riders swim and how often a body had to be slid out of her; `ALL PASS` |
+| `prof.mjs` | Browser: the floor and sea lookups avoid.js makes per frame at the helm, by line |
+| `cpuprof.mjs [helm\|reef] [frames]` | Browser CPU profile of the game step: self time per function, with avoid.js's share |
+| `shots.mjs on whale-boat,dolphins,bow,whale-under,bow-under` | Screenshots into `p4shots/avoid/`; `whale-under` and `bow-under` are a diver's view of her hull with a whale or a bow-riding pod passing it |
 | `hits.mjs`, `spawn.mjs` | Spear, hook and sonar hits (sealife.fishNear and critters.spearNear) are where the animal is drawn; life-system whales are not spawned inside one another |
 
 ## How a check is judged
