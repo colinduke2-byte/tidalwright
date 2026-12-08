@@ -296,7 +296,7 @@ export function fitProblem(y, tier, k, lv) {
 export function cleanName(s) { return String(s).replace(/[^\p{L}\p{N} '\-.]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); }
 /** The boat as one short string for co-op: tier, upgrade levels, looks, cloth level, name. */
 export function encodeYard(y, cloth = 0) {
-  return `1${y.tier}${UP_KEYS.map((k) => CODE[y.up[k] | 0]).join('')}.${LOOK_KEYS.map((k) => CODE[y.look[k] | 0]).join('')}.${CODE[cloth | 0]}.${y.name || ''}`;
+  return `1${CODE[y.tier | 0]}${UP_KEYS.map((k) => CODE[y.up[k] | 0]).join('')}.${LOOK_KEYS.map((k) => CODE[y.look[k] | 0]).join('')}.${CODE[cloth | 0]}.${y.name || ''}`;
 }
 export function decodeYard(s) {
   if (typeof s !== 'string' || s[0] !== '1' || s.length > 64) return null;
