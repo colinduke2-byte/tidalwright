@@ -164,6 +164,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
   // While open, swallow game keys (keyup still passes so held keys release). Esc and E close.
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
+    if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Escape' && !e.repeat) { close(); e.preventDefault(); } return; }   // typing in a text field (the pet's name): the field gets its keys, the game never does (root stops them)
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
     if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
