@@ -389,17 +389,35 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { const c = fishHash.get(hx + ix, hz + iz); if (c) for (let q = 0, lim = Math.min(c.length, 16); q < lim; q++) if (c[q].rec === b.rec) nbAdd(c[q]); }
     }
   }
-  let rawH = -9, rawC = -9, rawB = 0, rawS = -9, sBed = 1, sNear = 0, sChain = 0, sNs = 4;
+  let rawH = -9, rawC = -9, rawB = 0, rawS = -9, rawLeap = false, sBed = 1, sNear = 0, sChain = 0, sNs = 4;
   // An animal its own script already has breaking the surface (a dolphin breathing, a leap) may poke up to 0.35 m further out than
   // the script has it where the swell under its drawn place is higher: holding it to the script's exact surface depth pulled
   // a swerving dolphin back onto its script in one frame (a snap of a metre or more) every time it came up to breathe.
-  const surfTol = () => (rawS > 0 ? 0.35 : 0);
+  const surfTol = () => (rawLeap ? 1e9 : 0.35 * clamp((rawS + 0.3) / 0.3, 0, 1));   // (rises from 0 to 0.35 m as the script comes up from 0.3 m under to breaking the surface: no step;
+  // none while the script has the animal out of the water in a leap: its drawn body may be partly back in)
   function viol(b, ox, oy, oz, psi) {   // how much deeper than the script's own pose the drawn animal is into anything (m)
     caps(b, ox, oy, oz, psi, Q);
     let v = Math.max(sBed ? bedPen(Q, b.r, sNs) - Math.max(rawB, 0) : -1, surfPen(Q, b.r, sNs) - Math.max(rawS, 0) - surfTol());
     if (sNear) v = Math.max(v, hullPen(Q, b.r) - Math.max(rawH, 0));
     if (sChain) v = Math.max(v, chainPen(Q, b.r) - Math.max(rawC, 0));
     for (let j = 0; j < nbN; j++) { const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]); v = Math.max(v, b.r + nbC[k + 6] - d - nbC[k + 7]); }
+    return v;
+  }
+  const nbOff = [0, 0, 0];
+  function pushOffNeighbours(b, ox, oy, oz, psi, passes) {   // translate the pose (o, psi) off any near animal it is drawn deeper into than the two scripts are
+    for (let pass = 0; pass < passes; pass++) for (let j = 0; j < nbN; j++) for (let it = 0; it < 2; it++) {
+      caps(b, ox, oy, oz, psi, Q); const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]), e = b.r + nbC[k + 6] - d - nbC[k + 7];
+      if (e <= EPS) break;
+      let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const l = hyp(dx, dy, dz); if (l > 1e-3) { dx /= l; dy /= l; dz /= l; } else { dx = (b.uid & 1 ? 1 : -1); dy = 0; dz = 0; }
+      ox += dx * (e + 0.02); oy += dy * (e + 0.02); oz += dz * (e + 0.02);
+    }
+    nbOff[0] = ox; nbOff[1] = oy; nbOff[2] = oz;
+  }
+  function violWorld(b, ox, oy, oz, psi) {   // viol() without the other animals: the floor, the surface, the hull and the chain
+    caps(b, ox, oy, oz, psi, Q);
+    let v = Math.max(sBed ? bedPen(Q, b.r, sNs) - Math.max(rawB, 0) : -1, surfPen(Q, b.r, sNs) - Math.max(rawS, 0) - surfTol());
+    if (sNear) v = Math.max(v, hullPen(Q, b.r) - Math.max(rawH, 0));
+    if (sChain) v = Math.max(v, chainPen(Q, b.r) - Math.max(rawC, 0));
     return v;
   }
   // could the drawn capsule (offset o, heading offset psi), or any pose between it and the script's, reach the sea floor?
@@ -418,7 +436,10 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     psiPe = r.pe[i]; psiL0 = psiLo; psiH0 = psiHi;
   }
   // safety first: when the limited psi cannot keep the drawn animal out of something its script is clear of, the limit is
-  // widened (by half, then three times, then lifted) for this frame: the first step keeps a whale under its own turn cap; a quick turn is better than a body in the sea floor or the hull
+  // widened (by half, then three times) for this frame, and past that set to the safe heading offset nearest the limit (found
+  // by bisection toward the script's own heading, which is safe) when the floor, the surface, the hull or the chain need it;
+  // when only another animal is in the way the least bad pose within the limit is drawn. The first step keeps a whale
+  // under its own turn cap; a quick turn is better than a body in the sea floor or the hull
   const psiWiden = (f) => { if (psiL0 < -8) return; psiLo = f > 100 ? -9 : psiPe + (psiL0 - psiPe) * f; psiHi = f > 100 ? 9 : psiPe + (psiH0 - psiPe) * f; };
   let psiWide = 0;
   const psiC = (v) => (v < psiLo ? psiLo : v > psiHi ? psiHi : v);
@@ -436,7 +457,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     caps(b, 0, 0, 0, 0, RQ);
     rawH = sNear ? hullPen(RQ, b.r) : -9; rawC = sChain ? chainPen(RQ, b.r) : -9;
     if (!moved && rawH <= -HULL_M && rawC <= -CHAIN_M) return;   // in its script's pose and clear of the boat: nothing to do
-    rawB = NaN; rawS = surfPen(RQ, b.r, sNs);   // (rawB: the script pose's floor depth, looked up only if the drawn pose comes near the floor)
+    rawB = NaN; rawS = surfPen(RQ, b.r, sNs); rawLeap = rawS === -9 && Math.max(RQ.ay, RQ.by) + b.r > -crest;   // (rawB: the script pose's floor depth, looked up only if the drawn pose comes near the floor)
     gather(b, b.cls.id === 'fish' ? om + 0.3 : om + (sNear || sChain ? 3 : 1.2));   // (room for the pushes below: the hull and the chain push further than an animal does)
     if (!sNear && !sChain && nbN === 0 && rawS < -1 && !bedNear(b, ox, oy, oz, psi)) {   // far from the boat, the chain, the floor, the surface and every animal: nothing to check
       caps(b, ox, oy, oz, psi, Q); if (surfPen(Q, b.r, sNs) <= EPS) { safeSkip++; return; }
@@ -453,12 +474,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       let dx = C.sx - C.tx, dz = C.sz - C.tz; const l = hyp(dx, dz); if (l > 1e-3) { dx /= l; dz /= l; } else { dx = hull.fz; dz = -hull.fx; }
       const d = c + CHAIN_M + 0.02; ox += dx * d; oz += dz * d;
     }
-    for (let j = 0; j < nbN; j++) for (let it = 0; it < 2; it++) {   // off any near animal it is drawn deeper into than the two scripts are
-      caps(b, ox, oy, oz, psi, Q); const k = j * 8, d = segs(Q.ax, Q.ay, Q.az, Q.bx, Q.by, Q.bz, nbC[k], nbC[k + 1], nbC[k + 2], nbC[k + 3], nbC[k + 4], nbC[k + 5]), e = b.r + nbC[k + 6] - d - nbC[k + 7];
-      if (e <= EPS) break;
-      let dx = C.sx - C.tx, dy = C.sy - C.ty, dz = C.sz - C.tz; const l = hyp(dx, dy, dz); if (l > 1e-3) { dx /= l; dy /= l; dz /= l; } else { dx = (b.uid & 1 ? 1 : -1); dy = 0; dz = 0; }
-      ox += dx * (e + 0.02); oy += dy * (e + 0.02); oz += dz * (e + 0.02);
-    }
+    if (nbN) { pushOffNeighbours(b, ox, oy, oz, psi, nbN > 1 ? 3 : 1); ox = nbOff[0]; oy = nbOff[1]; oz = nbOff[2]; }   // (passes: a push off one can push into another)
     caps(b, ox, oy, oz, psi, Q);
     sBed = bedNear(b, ox, oy, oz, psi);
     if (sBed) {   // the drawn pose first: clear of the floor by more than it moved, then every pose between it and the script's is clear
@@ -466,13 +482,28 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       if (dB < -2 * D - 0.3) sBed = 0;
       else { if (rawB !== rawB) rawB = bedPen(RQ, b.r, sNs); const e = dB - Math.max(rawB, 0); if (e > EPS) { oy += e; caps(b, ox, oy, oz, psi, Q); } }
     }
-    { const e = surfPen(Q, b.r, sNs) - Math.max(rawS, 0) - surfTol(); if (e > EPS) { oy -= e; caps(b, ox, oy, oz, psi, Q); if (!sBed && bedNear(b, ox, oy, oz, psi)) { const D = hyp(ox, oy, oz) + Math.abs(psi) * (b.half + hyp(b.bcx, b.bcz)) + 0.3; if (rawB !== rawB) rawB = bedPen(RQ, b.r, sNs); sBed = rawB > -2 * D - 0.3 ? 1 : 0; } } }
+    for (let it = 0; it < 3; it++) { const e = surfPen(Q, b.r, sNs) - Math.max(rawS, 0) - surfTol(); if (e <= EPS) break; { oy -= e + (it ? 0.02 : 0); caps(b, ox, oy, oz, psi, Q); if (!sBed && bedNear(b, ox, oy, oz, psi)) { const D = hyp(ox, oy, oz) + Math.abs(psi) * (b.half + hyp(b.bcx, b.bcz)) + 0.3; if (rawB !== rawB) rawB = bedPen(RQ, b.r, sNs); sBed = rawB > -2 * D - 0.3 ? 1 : 0; } } }
     // (2) verify; scale back towards the script's pose if anything is still worse than it
     let s = 1;
     if (viol(b, ox, oy, oz, psi) > EPS) {
       safeScale++;
-      let f = 1; while (f < 100 && viol(b, 0, 0, 0, psiC(0)) > EPS && viol(b, 0, 0, 0, 0) <= EPS) { f = f === 1 ? 1.5 : f === 1.5 ? 3 : 1e9; psiWiden(f); psiWide++; }
-      if (viol(b, 0, 0, 0, psiC(0)) <= EPS) { let lo = 0, hi = 1; for (let it = 0; it < 6; it++) { const m = (lo + hi) / 2; if (viol(b, ox * m, oy * m, oz * m, psiC(psi * m)) <= EPS) lo = m; else hi = m; } s = lo; ox *= s; oy *= s; oz *= s; psi = psiC(psi * s); }
+      // The end the scale-back runs to: the script's place with the limited psi. When only another animal is in the way
+      // there, that place pushed off it (a small slide, no turn). Otherwise the limit widens by half, then to three times,
+      // and past that psi is set to the safe value nearest the limit (bisection toward the script's own heading, which is safe).
+      let ex = 0, ey = 0, ez = 0;
+      const endOk = () => viol(b, ex, ey, ez, psiC(0)) <= EPS;
+      const slide = () => { if (!nbN || rigid(b) || violWorld(b, 0, 0, 0, psiC(0)) > EPS) return; pushOffNeighbours(b, 0, 0, 0, psiC(0), 3); if (viol(b, nbOff[0], nbOff[1], nbOff[2], psiC(0)) <= EPS) { ex = nbOff[0]; ey = nbOff[1]; ez = nbOff[2]; } };
+      if (!endOk()) slide();
+      if (!endOk() && viol(b, 0, 0, 0, 0) <= EPS) {
+        ex = ey = ez = 0;
+        let f = 1; while (f < 3 && !endOk()) { f = f === 1 ? 1.5 : 3; psiWiden(f); psiWide++; if (!endOk()) slide(); }
+        if (!endOk() && psiL0 > -8) {
+          ex = ey = ez = 0;
+          const p3 = psiC(0); let lo = 0, hi = 1; for (let it = 0; it < 8; it++) { const m = (lo + hi) / 2; if (viol(b, 0, 0, 0, p3 * (1 - m)) <= EPS) hi = m; else lo = m; }
+          psiLo = psiHi = p3 * (1 - hi); psiWide++;
+        }
+      }
+      if (viol(b, ex, ey, ez, psiC(0)) <= EPS) { let lo = 0, hi = 1; for (let it = 0; it < 6; it++) { const m = (lo + hi) / 2; if (viol(b, ex + (ox - ex) * m, ey + (oy - ey) * m, ez + (oz - ez) * m, psiC(psi * m)) <= EPS) lo = m; else hi = m; } s = lo; ox = ex + (ox - ex) * s; oy = ey + (oy - ey) * s; oz = ez + (oz - ez) * s; psi = psiC(psi * s); }
       else {   // another animal has already been drawn onto its script's place: the least bad of these
         let best = 1e9, bx = 0, by = 0, bz = 0, bp = 0;
         for (let k = 0; k <= 4; k++) { const m = k / 4, v = viol(b, ox * m, oy * m, oz * m, psiC(psi * m)); if (v < best - 1e-4) { best = v; s = m; bx = ox * m; by = oy * m; bz = oz * m; bp = psiC(psi * m); } }
