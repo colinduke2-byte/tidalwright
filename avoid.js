@@ -102,6 +102,9 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
       uid: ++uidN, raw: new Float32Array(cap * 16), last: new Float32Array(cap * 16), st: new Float32Array(cap * 12), cache: new Float32Array(cap * 8), dirty: new Uint8Array(cap), live: new Uint8Array(cap),
       // the drawn heading offset's own motion: wanted (smoothed), its rate, the last drawn one and its frame, the script's last heading
       ws: new Float32Array(cap), pv: new Float32Array(cap), pe: new Float32Array(cap), pf: new Int32Array(cap), ry: new Float32Array(cap),
+      // the body bend for the drawn heading offset's turn (aBend, swimbend.js): the bend avoid adds, the script's own bend
+      // under it, the value avoid wrote and its frame (a script that did not rewrite its bend leaves that value)
+      bendA: g.getAttribute('aBend') || null, bk: new Float32Array(cap), braw: new Float32Array(cap), bw: new Float32Array(cap), bf: new Int32Array(cap),
       shark: /^shark-/.test(m.name) };
     recs.set(m, r); return r;
   }
@@ -302,6 +305,15 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     for (let c = 0; c < 3; c++) { const k = o + c * 4, X = raw[k], Z = raw[k + 2]; a[k] = X * cs + Z * sn; a[k + 1] = raw[k + 1]; a[k + 2] = -X * sn + Z * cs; a[k + 3] = 0; }
     a[o + 12] = raw[o + 12] + st[so]; a[o + 13] = raw[o + 13] + st[so + 1]; a[o + 14] = raw[o + 14] + st[so + 2]; a[o + 15] = 1;
     for (let k = 0; k < 16; k++) r.last[o + k] = a[o + k];
+    const ba = r.bendA;
+    if (ba) {   // a turn avoid draws bends the body into it, as the script's own turns do (else the body turns stiff)
+      const i = b.i, arr = ba.array; let raw = arr[i];
+      if (r.bf[i] === frameN - 1 && raw === r.bw[i]) raw = r.braw[i];
+      const pr = r.pf[i] === frameN - 1 && lastDt > 0 ? wrapA(st[so + 6] - r.pe[i]) / lastDt : 0;
+      const ref = Math.min(3, Math.max(0.3, 2.6 / Math.sqrt(Math.max(0.05, b.L))));   // swimbend.js turnRef
+      r.bk[i] += (pr / ref - r.bk[i]) * Math.min(1, lastDt * 5);
+      const v = clamp(raw + r.bk[i], -1, 1); arr[i] = v; r.braw[i] = raw; r.bw[i] = v; r.bf[i] = frameN; ba.needsUpdate = true;
+    }
     r.pe[b.i] = st[so + 6]; r.pf[b.i] = frameN;
     touched.add(r);
     shown++;
