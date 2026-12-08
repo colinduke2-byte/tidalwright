@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
+import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
@@ -1000,7 +1001,29 @@ export function* farIsland(I, shape, opts = {}) {
   return grp;
 }
 let SURF = null;
-function farSurfMat() { if (!SURF) { SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide }); SURF.onBeforeCompile = (sh) => { sh.uniforms.uFoam = LOOK.foam; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFoam;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );'); }; SURF.customProgramCacheKey = () => 'isle-farsurf'; } return SURF; }
+function farSurfMat() {
+  if (!SURF) {
+    SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide });
+    SURF.onBeforeCompile = (sh) => {
+      sh.uniforms.uFoam = LOOK.foam;
+      sh.uniforms.uHzCol = HAZE.hz; sh.uniforms.uZenCol = HAZE.zen; sh.uniforms.uGlowCol = HAZE.glow; sh.uniforms.uGlowK = HAZE.glowK;
+      sh.uniforms.uBandK = HAZE.bandK; sh.uniforms.uSkySun = SHARED.sunDir; sh.uniforms.uHazeP = HAZE.p;
+      sh.uniforms.uTwHzNear = HAZE.near; sh.uniforms.uTwHzFar = HAZE.far;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw;').replace('#include <project_vertex>', '#include <project_vertex>\nvSw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      // the ring is far land's foot: it takes the same haze as the land and the sea beside it (a bright ring left standing in the sky would mark where the island floats)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform vec3 uFoam; uniform float uTwHzNear, uTwHzFar; varying vec3 vSw;
+        ${SKY_GLSL}
+        ${HAZE_GLSL}`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );')
+        .replace('#include <fog_fragment>', `#include <fog_fragment>
+        { vec3 twHr = vSw - cameraPosition; float twHd = length(twHr);
+          float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001)));
+          if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk); }`);
+    };
+    SURF.customProgramCacheKey = () => 'isle-farsurf2';
+  }
+  return SURF;
+}
 
 /**
  * Far vegetation: one merged mesh of cheap trees (about 20 triangles each) standing in groves over the island's green ground, thicker along the rim,

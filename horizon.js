@@ -51,6 +51,14 @@ export const HAZE_GLSL = /* glsl */`
     float m = abs(d) < 0.002 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d;
     return m * uHazeP.x;
   }
+  // The horizon band: the sea within a few degrees below the horizon melts into the sky's horizon colour so the two meet
+  // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon);
+  // land and sails seen through the same angles take the very same melt (twFarHaze), so a far island fades into the band
+  // exactly like the sea under it instead of standing in it as a pale cut-out with a flat bottom.
+  float twHorizonBand(float s) { return 1.0 - smoothstep(0.003, 0.018, s); }
+  // Haze strength (0..0.97) for a thing at distance dist along sight line s (sin of the angle below the horizon, negative above):
+  // the sea's own melt at that angle, carried a little way above the horizon so the tops of far land fade with their feet.
+  float twFarHaze(float dist, float s) { return smoothstep(150.0, 900.0, dist) * twHorizonBand(s * 0.6) * (1.0 - smoothstep(0.003, 0.014, -s)) * 0.97; }
   vec3 twHazeCol(vec3 d) { return twSky(normalize(vec3(d.x, clamp(d.y, 0.0, 0.1), d.z) + vec3(1e-5, 0.0, 0.0))); }
 `;
 
