@@ -137,6 +137,39 @@ ok('both turned in: the night passes for both', day1[0] === day0[0] + 1 && day1[
 ok('nobody is left waiting', !(await A.evaluate(() => __tw.coophome.isWaiting)) && !(await B.evaluate(() => __tw.coophome.isWaiting)));
 await A.waitForTimeout(2800); await adv(0.5);
 
+// ── 6b. the new boats (pearl lugger, tier 7; catamaran, tier 8): moored at the jetty, seen moored by the guest, and the
+// night aboard passes only when both are in the bunk
+for (const tier of [7, 8]) {
+  await A.evaluate(() => { if (__tw.docking.moored) __tw.docking.castOff(); }); await adv(3);
+  await A.evaluate(async (tier) => {
+    const T = __tw, DK = await import('./docking.js');
+    T.yard.preview({ tier, owned: [0, tier] }); T.boat.restoreRig({ reef: 0, anchor: 0 }); T.state.g.time = 14 / 24 * 1200;
+    const Bh = T.docking.berths().find((x) => x.id === 'home:l'), H = DK.hullFor(tier), st = T.boat.debug.st;
+    const th = Math.atan2(Bh.ax, Bh.az) + 0.08, al = Bh.a1 - 6, d = H.bmax + 1.2, cx = Bh.ox + Bh.ax * al + Bh.nx * d, cz = Bh.oz + Bh.az * al + Bh.nz * d;
+    T.boat.position.set(cx - Math.sin(th) * H.zm, 0, cz - Math.cos(th) * H.zm); T.boat.heading = th; T.boat.speed = 0.5; st.lee = 0; st.yawRate = 0;
+    T.player.setMode('helm'); T.advance(0.2); T.pressed.add('KeyE');
+  }, tier);
+  await adv(12);
+  await B.evaluate(async (tier) => {   // swims up on the open-water side and climbs aboard (E)
+    const T = __tw; if (T.player.mode === 'crew' || T.player.mode === 'helm') return;
+    const DK = await import('./docking.js'), Bh = T.docking.berths().find((x) => x.id === 'home:l'), H = DK.hullFor(tier), r = H.bmax + 1.4;
+    T.player.setMode('swim', { x: T.boat.position.x + Bh.nx * r, z: T.boat.position.z + Bh.nz * r }); T.advance(0.2); T.pressed.add('KeyE');
+  }, tier);
+  await adv(3);
+  a = await A.evaluate(() => ({ m: __tw.docking.moored, b: __tw.docking.info().berth, day: __tw.state.g.day }));
+  b = await B.evaluate(() => ({ m: __tw.docking.moored, b: __tw.docking.info().berth, tier: __tw.yard.shown.tier, pm: __tw.player.mode, day: __tw.state.g.day }));
+  ok(`tier ${tier}: the host moors her and the guest aboard sees her moored at the same berth`, a.m && b.m && a.b === 'home:l' && b.b === 'home:l' && b.tier === tier && (b.pm === 'crew' || b.pm === 'helm'), JSON.stringify([a, b]));
+  await A.evaluate(() => { __tw.state.g.time = 22.5 / 24 * 1200; }); await adv(6);   // the guest's clock follows
+  const r1 = await A.evaluate(() => __tw.travel.sleep()); await adv(2);
+  const aw = await A.evaluate(() => ({ w: __tw.coophome.isWaiting, day: __tw.state.g.day }));
+  ok(`tier ${tier}: the host in the bunk waits for the guest`, r1.waiting && aw.w && aw.day === a.day, JSON.stringify([r1, aw]));
+  const r2 = await B.evaluate(() => __tw.travel.sleep()); await adv(1.5); await A.waitForTimeout(3600); await adv(1);
+  const d2 = [await A.evaluate(() => __tw.state.g.day), await B.evaluate(() => __tw.state.g.day)];
+  ok(`tier ${tier}: both in the bunk, the night passes for both`, r2.ok && d2[0] === a.day + 1 && d2[1] === b.day + 1, JSON.stringify({ r2, d2, a: a.day, b: b.day }));
+  await A.waitForTimeout(1500); await adv(0.5);
+}
+await A.evaluate(() => __tw.yard.preview(null));
+
 // ── 7. the host leaves before taking a gift: it comes back to the guest
 const m0 = await B.evaluate(() => __tw.state.g.money);
 await Promise.all([B.evaluate(() => __tw.home.giveCoins(100)), A.evaluate(() => __tw.net.leave())]);
