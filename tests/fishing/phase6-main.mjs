@@ -133,7 +133,7 @@ const out = await h.ev(async () => {
   adv(3.6); nd.force = 'reefsquid'; bag0 = bagN();
   if (nd.state !== 'wait') click();
   until(() => !!nd.dip.sp && nd.dip.near, 14); click(); until(() => /net:dipnet:[01]:0:0/.test(d.lastEnd), 3);
-  ok('dip net: a reef squid is kept', d.lastEnd === 'net:dipnet:1:0:0' && bagN() === bag0 + 1, `end ${d.lastEnd}, bag ${bag0} -> ${bagN()}`);
+  ok('dip net: a reef squid is kept', d.lastEnd === 'net:dipnet:1:0:0' && bagN() === bag0 + 1, `end ${d.lastEnd}, bag ${bag0} -> ${bagN()}, net state ${nd.state}, dip ${nd.dip.sp?.id} near ${nd.dip.near} next ${nd.dip.next?.toFixed?.(1)}, events ${d.events.slice(-8).join(' ')}`);
   adv(3.6); reel(); adv(0.5);
 
   // ---- 10. the hand net: too deep off the dock; in the shallows a clownfish is netted alive and never bagged
@@ -141,20 +141,33 @@ const out = await h.ev(async () => {
   click(); adv(0.2);
   ok('hand net refuses deep water', d.events.includes('hand-deep') || d.events.includes('sweep'), d.events.slice(-3).join(' '));
   adv(4);
-  // walk to a beach: find a dry spot with wadeable water 4 m east of it
+  // walk to a beach: find a dry spot with wadeable water 4 m in front of it
   const P = tw.player, depth = (x, z) => -tw.world.groundAt(x, z); let spot = null;
-  for (let z = -30; z <= 30 && !spot; z += 3) for (let x = 30; x < 120; x += 0.5) { const a = depth(x, z), b = depth(x + 4.2, z); if (a < 0.2 && a > -1.2 && b > 0.9 && b < 2.6) { spot = [x, z]; break; } }
-  if (spot) { P.position.set(spot[0], Math.max(0, tw.world.groundAt(spot[0], spot[1])), spot[1]); P.facing = Math.PI / 2; adv(0.4); }
+  for (let z = -70; z <= 70 && !spot; z += 2) for (let x = -80; x <= 80 && !spot; x += 2) for (let k = 0; k < 8; k++) {
+    const an = k * Math.PI / 4, a = depth(x, z), b = depth(x + Math.sin(an) * 4.2, z + Math.cos(an) * 4.2), m = depth(x + Math.sin(an) * 2, z + Math.cos(an) * 2);
+    if (a < 0.1 && a > -1 && b > 0.9 && b < 2.6 && m > 0 && m < 2.6) { spot = [x, z, an]; break; }
+  }
+  if (spot) { P.position.set(spot[0], Math.max(0, tw.world.groundAt(spot[0], spot[1])), spot[1]); P.facing = spot[2]; adv(0.4); }
   bag0 = bagN(); const relN = tw.log.released.length;
   if (spot) { click(); until(() => d.lastEnd.startsWith('net:handnet'), 5); }
   const lastH = tw.log.released[tw.log.released.length - 1];
   ok('hand net: a clownfish is netted, measured and let go', !!spot && d.lastEnd === 'net:handnet:0:0:1' && bagN() === bag0 && tw.log.released.length === relN + 1 && lastH.rule === 'aquarium' && lastH.method === 'net',
-    `spot ${spot}, end ${d.lastEnd}, bag ${bag0} -> ${bagN()}, events ${d.events.slice(-4).join(' ')}`);
+    `spot ${spot}, at ${P.position.x.toFixed(1)} ${P.position.z.toFixed(1)} facing ${P.facing.toFixed(2)}, end ${d.lastEnd}, bag ${bag0} -> ${bagN()}, events ${d.events.slice(-4).join(' ')}`);
   adv(4);
 
   // ---- 11. T cycles through the nets and back to the rod; the save keeps the gear
   d.changeTo('bait'); adv(0.2);
   ok('back to the rod', f.tackle.net === null && f.tackle.inHand === 'bait' && f.state === 'idle');
+  // the tackle box shows the nets; picking one there takes it in hand, and a tap on T goes on to the next thing
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' })); tw.pressed.add('KeyT'); adv(0.5);
+  const opened = d.box.isOpen; let turns = 0;
+  while (d.box.selected?.id !== 'cast-net' && turns < 40) { window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true })); turns++; }
+  const picked = d.box.selected?.id;
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyT' })); adv(0.3);
+  ok('the tackle box holds the nets', opened && picked === 'cast-net' && f.tackle.net === 'cast-net', `opened ${opened}, picked ${picked} after ${turns} turns, in hand ${f.tackle.inHand}`);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' })); tw.pressed.add('KeyT'); adv(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyT' })); adv(0.3);
+  ok('a tap on T moves on from the net', f.tackle.inHand !== 'cast-net', `in hand ${f.tackle.inHand}`);
+  d.changeTo('bait'); adv(0.2);
   tw.state.save(); const saved = JSON.parse(localStorage.getItem('tidewright.save.v1')).tackle;
   ok('the save keeps nets and landing gear', !!saved.gear && saved.gear['cast-net'] === true && saved.gear['dip-net'] === true && saved.gear['hand-net'] === true, JSON.stringify(saved.gear));
   // no protected, release-only or aquarium species anywhere in the bag or hold

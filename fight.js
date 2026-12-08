@@ -68,6 +68,7 @@ export const TUNE = {
   castSweet: [0.72, 1.0],   // power band of a clean cast
   castOver: 0.9,            // seconds at full power before the wind-up starts to wobble
   scatter: [0.012, 0.06],   // landing scatter as a share of the distance: clean cast, worst cast
+  floatDrift: 0.02,         // m/s a float drifts downwind per m/s of wind
   windDrift: 0.3,           // metres of drift per m/s of cross wind per second of flight, for a light lure
 };
 
@@ -308,7 +309,7 @@ export function canBag(sp) { return ruleOf(sp) === 'keep'; }
 export function rodCatchable(sp) {
   if (!sp || sp.lake) return false;
   const b = BEHAVIOUR[sp.id];
-  if (b && b.via.includes('r')) return true;
+  if (b) return b.via.includes('r');   // the drafts say how each of these is taken: a fish they give to the hand net or the spear takes no hook
   return sp.rod !== false && !sp.protect && (sp.family === 'bony' || sp.rod === true);
 }
 /** Is it taken with this net: 'c' cast net, 'd' night dip net, 'h' aquarium hand net. */
@@ -357,14 +358,17 @@ export function hookQuality(p, t) {
 // ------------------------------------------------------------------ landing
 /** How a fish is landed. gear: { net: 1 hand net | 2 boat net, gaff: bool }. ctx: { nearBoat, aboard }.
  *  Returns { tool: 'lift' | 'net' | 'gaff' | 'leader' | 'beach', alongside (bool: wait beside the boat for F), stam (how tired it must be), keep (bool) }. */
-export function landingFor(sp, wt, len, gear = { net: 1, gaff: true }, ctx = {}) {
+export function landingFor(sp, wt, len, gear = DEF_GEAR, ctx = NO_CTX, out = {}) {
   const b = behaviourOf(sp), keep = b.rule === 'keep' && !b.instant, tier = gear.net === 2 ? 1 : 0;
   const fits = wt <= TUNE.netKg[tier] && len <= TUNE.netLen[tier];
-  if (wt >= TUNE.bigKg && ctx.nearBoat) return { tool: keep && gear.gaff !== false ? 'gaff' : 'leader', alongside: true, stam: FIGHT.tired, keep };
-  if (fits) return { tool: wt < 0.4 ? 'lift' : 'net', alongside: false, stam: FIGHT.tired, keep };
-  if (!ctx.nearBoat && !ctx.aboard) return { tool: 'beach', alongside: false, stam: wt >= TUNE.bigKg ? FIGHT.tired : TUNE.greenLift, keep };
-  return { tool: 'lift', alongside: false, stam: TUNE.greenLift, keep };   // too big for the net: swung in on the line once it is played right out
+  out.keep = keep; out.alongside = false; out.stam = FIGHT.tired;
+  if (wt >= TUNE.bigKg && ctx.nearBoat) { out.tool = keep && gear.gaff !== false ? 'gaff' : 'leader'; out.alongside = true; }
+  else if (fits) out.tool = wt < 0.4 ? 'lift' : 'net';
+  else if (!ctx.nearBoat && !ctx.aboard) { out.tool = 'beach'; out.stam = wt >= TUNE.bigKg ? FIGHT.tired : TUNE.greenLift; }
+  else { out.tool = 'lift'; out.stam = TUNE.greenLift; }   // too big for the net: swung in on the line once it is played right out
+  return out;
 }
+const DEF_GEAR = { net: 1, gaff: true }, NO_CTX = {};
 
 // ------------------------------------------------------------------ the cast
 /** Where a cast really lands. power 0..1, over: seconds held past full power, d: aimed distance (m), yaw: aimed direction,

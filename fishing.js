@@ -677,6 +677,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   let dragSet = TUNE.dragDefault, dragShow = 0;   // the reel's drag (mouse wheel during a fight), as a share of the line's breaking strain
   const hook = { q: 0.8 };                          // how well the last strike set the hook (fight.js hookQuality)
   const Ld = { tool: 'net', alongside: false, stam: FIGHT.tired, keep: true };   // how this fish will be landed (fight.js landingFor)
+  const ldCtx = { nearBoat: false, aboard: false };
   const numb = { t: 0, slow: 1, kind: '' };        // a spiked, stung or shocked hand reels slowly for a while
   const cast = { dx: 0, dz: 0, wx: 0, wz: 0, clean: 1, dur: 1, apex: 3, drift: 0, scatter: 0, over: 0, ax: 0, az: 0 };
   let fightLine = false, instantT = 0, coverWord = '';
@@ -880,8 +881,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     env.awayV = 0;
     const B = boatRef();
     {
-      const nearBoat = aboard || (!!B && Math.hypot(ctx.origin.x - B.position.x, ctx.origin.z - B.position.z) < 8);
-      Object.assign(Ld, landingFor(fish.sp, fish.wt, fish.len, gearOf(tk()), { nearBoat, aboard }));
+      ldCtx.nearBoat = aboard || (!!B && Math.hypot(ctx.origin.x - B.position.x, ctx.origin.z - B.position.z) < 8); ldCtx.aboard = aboard;
+      landingFor(fish.sp, fish.wt, fish.len, gearOf(tk()), ldCtx, Ld);
       env.landStam = Ld.stam;
     }
     if (aboard && B) {
@@ -1402,7 +1403,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   api.update = function update(dt, t, ctx) {
     dt = clamp(dt, 0, 0.05); clockT = t; lastCtx = ctx; st += dt;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
-    const tKey = ctx.pressed ? ctx.pressed.has('KeyT') : keyQ.t, fKey = ctx.pressed ? ctx.pressed.has('KeyF') : keyQ.f;
+    const tKey = ctx.pressed ? ctx.pressed.has('KeyT') : keyQ.t, fKey = keyQ.f || !!ctx.pressed?.has('KeyF');
     const yKey = keyQ.y || !!ctx.pressed?.has('KeyY');
     keyQ.t = keyQ.f = keyQ.y = false;
     if (numb.t > 0) numb.t = Math.max(0, numb.t - dt);
@@ -1693,7 +1694,13 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
         if (Math.random() < bite.bp.steal) baitGone('Too early');
       }
       if (bottom) { lure.depth = Math.min(lure.depthT, lure.depth + dt * 3); bob.y = sy - lure.depth; }
-      else bob.y = sy + 0.08;
+      else {
+        bob.y = sy + 0.08;
+        if (!reeling && !bite.nibbling) {   // a float drifts slowly downwind
+          const w = ocean.wind, k = TUNE.floatDrift * (w?.speed ?? 0) * dt, nx = bob.x + Math.sin(w?.dir ?? 0) * k, nz = bob.z + Math.cos(w?.dir ?? 0) * k;
+          if (isWater(nx, nz) && Math.hypot(nx - o.x, nz - o.z) > 2.2) { bob.x = nx; bob.z = nz; }
+        }
+      }
       if (!reeling) bite.t += dt * (bottom && lure.depth < lure.depthT - 0.1 ? 0.5 : 1);
       if (!bite.picked && bite.t > bite.sec - APPROACH && !reeling) pickCatch();
       if (!bite.nibbling && bite.t > bite.sec && !reeling) {
@@ -1821,7 +1828,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       const dip = under ? 0.55 * sc * Math.min(1, bobDip) : 0.28 * sc * bobDip;
       let bx = bob.x, bz = bob.z;
       if (surf && state === 'wait') { const w = Math.sin(t * 0.9) * 0.35 + Math.sin(t * 2.3) * 0.08; bx += shore.x * w; bz += shore.z * w; }
-      const bobY = bob.y - (state === 'wait' && troll.on ? 0 : dip) + (state === 'wait' ? Math.sin(t * 2.1) * 0.03 : 0);
+      const fright = state === 'wait' && bite.picked && !bite.nibbling && item.group === 'live' ? clamp((bite.t - (bite.sec - APPROACH)) / APPROACH, 0, 1) : 0;   // the float trembles over a frightened live bait
+      const bobY = bob.y - (state === 'wait' && troll.on ? 0 : dip) + (state === 'wait' ? Math.sin(t * 2.1) * 0.03 + Math.sin(t * 31) * 0.025 * fright : 0);
       bobber.position.set(bx, bobY, bz);
       const rock = state === 'flight' ? 0 : surf ? 0.22 : 0.12;
       bobber.rotation.set(Math.sin(t * 1.7) * rock, 0, Math.cos(t * 1.3) * rock);
@@ -1832,6 +1840,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       m.visible = state === 'wait' && !troll.on;
       if (m.visible) {
         poseIn.state = 'wait'; poseIn.moving = false; poseIn.t = t; poseIn.st = st;
+        poseIn.scared = bite.picked ? clamp((bite.t - (bite.sec - APPROACH)) / APPROACH, 0, 1) : 0;   // a live bait panics as a fish closes in
         looks.pose(item, poseIn, poseOut);
         const k = clamp(camD / 12, 1.3, 3.2) * looks.drawK(item.id), hang = Math.min(lure.depthT || 0.8, 2.5);
         _e.set(-poseOut.pitch, castYaw + poseOut.yaw, poseOut.roll, 'YXZ'); m.quaternion.setFromEuler(_e);

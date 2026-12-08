@@ -267,7 +267,10 @@ export function createLureLooks(scene) {
       case 'pulse': out.pulse = 1 + 0.12 * Math.sin(t * (mv ? 11 : 3)); out.roll = Math.sin(t * (mv ? 7 : 2)) * 0.2; out.pitch = mv ? -0.05 : 0; break;
       case 'jig': out.pitch = s.hop > 0 ? 0.7 : -0.6; out.roll = Math.sin(t * 3) * 0.2; break;
       default:   // live and cut bait: a live one swims in small circles; a dead one turns slowly
-        if (it.group === 'live' || it.group === 'gathered') { out.yaw = Math.sin(t * 1.7) * 0.9 + Math.sin(t * 5.3) * 0.2; out.roll = Math.sin(t * 9) * 0.25; out.side = Math.sin(t * 1.7) * 0.12; }
+        if (it.group === 'live' || it.group === 'gathered') {
+          const f = s.scared ?? 0;   // 0..1: a fish is closing in, and the bait darts about on its hook
+          out.yaw = Math.sin(t * (1.7 + 7 * f)) * 0.9 + Math.sin(t * 5.3) * 0.2; out.roll = Math.sin(t * (9 + 14 * f)) * (0.25 + 0.3 * f); out.side = Math.sin(t * (1.7 + 5 * f)) * (0.12 + 0.3 * f); out.pitch = f * 0.4 * Math.sin(t * 6.1);
+        }
         else { out.yaw = Math.sin(t * 0.6) * 0.5; out.roll = Math.sin(t * 1.1) * 0.2; }
     }
     return out;
