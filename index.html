@@ -157,6 +157,8 @@ import { withSeafloor, createSeafloor } from './seafloor.js';             // L: 
 import { createCabins } from './cabins.js';                             // walk-in cabins below deck (docs/BOATS.md section 3)
 import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
+import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
+import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
 const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
@@ -332,6 +334,9 @@ const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, pla
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
+// Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
+const outposts = createOutposts({ scene, world, state, player, boat, market, camera });
+const travel = createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers: BOAT_TIERS, schools });
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
@@ -591,6 +596,7 @@ function step(dt) {
   view(dt);
   lighthouse.update(dt, t, focus);   // after the camera, so the beam does not lag a frame
   town.update(dt, t);
+  outposts.update(dt, t, focus); travel.update(dt, t);   // Phase 6 travel
   missions.update(dt);
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
@@ -701,7 +707,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post,
+  town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

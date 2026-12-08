@@ -177,8 +177,10 @@ export function createGameState() {
 
 /** Fish aboard the boats that are not being sailed (shipyard.js keeps them in g.yard.fleet[tier].hold): their ids count for nextId. */
 function otherHolds(g) {
-  const fl = g.yard && g.yard.fleet; if (!fl || typeof fl !== 'object') return [];
-  return Object.values(fl).flatMap((b) => (b && Array.isArray(b.hold) ? b.hold.filter((f) => f && Number.isFinite(f.id)) : []));
+  const fl = g.yard && g.yard.fleet, op = g.outposts && g.outposts.sites;   // (and fish left in outpost storage, outposts.js)
+  const stored = op && typeof op === 'object' ? Object.values(op).flatMap((s) => (s && Array.isArray(s.store) ? s.store.filter((f) => f && Number.isFinite(f.id)) : [])) : [];
+  if (!fl || typeof fl !== 'object') return stored;
+  return Object.values(fl).flatMap((b) => (b && Array.isArray(b.hold) ? b.hold.filter((f) => f && Number.isFinite(f.id)) : [])).concat(stored);
 }
 
 function migrate(g) {

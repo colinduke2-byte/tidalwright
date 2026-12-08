@@ -107,7 +107,7 @@ export const UPGRADES = {
   lights:   { name: 'Deck lanterns', does: 'Lanterns and masthead lights: a wide pool of light around the boat at night.',
     levels: [{ name: 'Lanterns and masthead lights', price: 500, text: 'Lit from dusk to dawn.' }, { name: 'Brass lanterns', price: 1500, text: 'Polished brass lanterns on every mast. The pool of light is a quarter wider.' },
       { name: 'Great bronze lanterns', price: 4500, text: 'Big bronze lanterns with tall glasses. The pool of light is half as wide again, and brighter.' }] },
-  bunk:     { name: 'Cabin bunk', does: 'Sleep aboard after dark, stopped or at anchor: go below (E at the hatch) and turn in, or press Z. Sleeping saves the game where you are.',
+  bunk:     { name: 'Cabin bunk', does: 'Sleep aboard after dark, at anchor or tied up: go below (E at the hatch) and turn in, or press Z. Sleeping saves the game where you are.',
     levels: [{ name: 'Bunk and stove', price: 1200, text: 'A made-up bunk below. The cutter and the bigger boats also get a cabin stove; the sloop\'s cuddy has no room for one.' }] },
   signal:   { name: 'Signal gun', does: 'Press B to fire a flare. Friends in your game see it from far away.',
     levels: [{ name: 'Brass signal gun', price: 350, text: 'A swivel gun on the port quarter.' }, { name: 'Long signal gun', price: 1000, text: 'A longer brass barrel on a pedestal. The flare climbs a third higher and burns for 13 seconds.' },
@@ -493,7 +493,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (pilot.on) {
       if (!input || !boat.crewed || boat.anchored || !up('vane')) pilot.on = false;
       else if (input.rudder) { pilot.on = false; say('You have the helm.'); }
-      else { rud0 = input.rudder; input.rudder = clamp(2.6 * (pilot.compass ? wrapPi(pilot.hdg - boat.heading) : wrapPi(boat.twa - pilot.twa)) - 1.4 * boat.yawRate, -1, 1); }
+      else { rud0 = input.rudder; input.rudder = pilot.steer ? pilot.steer(boat, pilot) : clamp(2.6 * (pilot.compass ? wrapPi(pilot.hdg - boat.heading) : wrapPi(boat.twa - pilot.twa)) - 1.4 * boat.yawRate, -1, 1); }   // pilot.steer: travel.js (the same rule, and the vane hangs slack in no wind)
     }
     const h0 = boat.heading;
     baseUpdate(dt, t, input);
@@ -537,6 +537,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!(h >= 18 || h < 5)) { say('Too early to sleep. The bunk is for after dark (from 18:00).'); return; }
     if (Math.abs(boat.speed) > 0.6 && boat.anchorState !== 'set') { say('Stop the boat or drop the anchor (X) before you turn in.'); return; }
     if (mode() === 'guest') { say('Only the host can sleep the night away.'); return; }
+    if (api.sleepHook) { api.sleepHook(); return; }   // travel.js: anchored or tied up only, the weather and tide move on through the night
     if (market && market.sleep) market.sleep(); else { state.sleep(); say('You slept aboard until morning. Game saved.'); }
   }
   window.addEventListener('keydown', (e) => {
