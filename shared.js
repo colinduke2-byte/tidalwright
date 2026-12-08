@@ -55,6 +55,7 @@ export const SHARED = {
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
   spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge
   spotCol: { value: new THREE.Vector3() },                  // dive light: linear colour times strength
+  spotFl: { value: 0 },                                     // dive light: fluorescence 0..1 (divelights.js, the blue-glass reef lamp): coloured surfaces in the cone glow their own colour
 
   // Drop-off veil (terrain.js bakes and sets both): a map around the focus of where the seabed steps down. Seen from
   // above the water, looking out over a step at a low angle, the bottom near it fades into the water's colour so shallow
@@ -150,6 +151,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uTwSpotPos = SHARED.spotPos;
     shader.uniforms.uTwSpotDir = SHARED.spotDir;
     shader.uniforms.uTwSpotCol = SHARED.spotCol;
+    shader.uniforms.uTwSpotFl = SHARED.spotFl;
     shader.uniforms.uTwVeilTex = SHARED.veilTex;
     shader.uniforms.uTwVeilRect = SHARED.veilRect;
     shader.uniforms.uTwRefl = SHARED.reflPass;
@@ -194,6 +196,7 @@ export function applyWaterTint(mat, onShader, key = '') {
         uniform vec4 uTwSpotPos;
         uniform vec4 uTwSpotDir;
         uniform vec3 uTwSpotCol;
+        uniform float uTwSpotFl;
         uniform sampler2D uTwVeilTex;
         uniform vec3 uTwVeilRect;
         uniform float uTwRefl;
@@ -285,6 +288,11 @@ export function applyWaterTint(mat, onShader, key = '') {
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           vec3 lit = gl_FragColor.rgb * att + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
+          if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark
+            float twMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), twSat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - twMn;
+            vec3 twHue = (diffuseColor.rgb - twMn) / max(twSat, 0.001);
+            lit += twHue * vec3(1.0, 1.0, 0.35) * smoothstep(0.06, 0.3, twSat) * dot(twSpot(vTwWorld, twNn), vec3(0.6)) * uTwSpotFl;
+          }
           vec3 twTo = vTwWorld - cameraPosition; float twDist = length(twTo); float twUp = twTo.y / max(twDist, 0.001);
           vec3 twFogC = twUp > 0.0 ? mix(uTwUwFog[1], uTwUwFog[0], smoothstep(0.0, 1.0, twUp)) : mix(uTwUwFog[1], uTwUwFog[2], smoothstep(0.0, 1.0, -twUp));
           // with distance the water takes red first, then green: far things go blue-green before they are lost in it

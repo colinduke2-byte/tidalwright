@@ -552,7 +552,7 @@ function coralMaterial(kind) {
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
           if ( vCoGlow > 0.01 ) {
             vec3 coS = twSpot( vTwWorld, normalize( vTwNormal ) );
-            float coB = clamp( dot( coS, vec3( 0.333 ) ), 0.0, 1.5 );
+            float coB = clamp( dot( coS, vec3( 0.333 ) ) * ( 1.0 + 2.5 * uTwSpotFl ), 0.0, 1.5 + uTwSpotFl );   // the blue-glass lamp (divelights.js) brings the glow out
             // polyp speckle: smooth value noise (it was a hash of 7 cm cubes with a hard step, which showed as a blocky
             // checker over big domes in the beam); it settles to its mean where the cells get smaller than a pixel
             vec3 coP = vTwWorld * 11.0, coI = floor( coP ), coF = fract( coP ); coF = coF * coF * ( 3.0 - 2.0 * coF );
