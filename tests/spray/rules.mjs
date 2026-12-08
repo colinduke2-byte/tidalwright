@@ -22,19 +22,21 @@ ok(near(K('sloop'), 1), 'the sloop (7 m) is size 1');
 ok(K('dinghy') < K('sloop') && K('sloop') < K('cutter') && K('cutter') < K('schooner') && K('schooner') < K('classic'), 'size grows dinghy < sloop < cutter < schooner < classic');
 
 // bow: nothing at rest, grows with speed, sea and size, capped
-ok(R.bowRate(0, 0, 0, 7) === 0 && R.bowRate(2.4, 0, 0, 7) === 0, 'no bow spray at rest or below the speed floor');
+ok(R.bowRate(0, 0, 0, 7) === 0 && R.bowRate(R.floorOf('bow', 7), 0, 0, 7) === 0, 'no bow spray at rest or at the speed floor');
+for (const id of ids) { const L = TIERS[tierOf(id)].lengthM, f = R.floorOf('bow', L); ok(R.bowRate(f * 0.99, 0, 0, L) === 0 && R.bowRate(f + 1, 0, 0, L) > 0, `${id}: bow spray starts at her own floor (${f.toFixed(1)} m/s)`); ok(R.floorOf('wake', L) > f, `${id}: the wake starts above the bow`); }
+ok(R.floorOf('bow', 3.5) < R.floorOf('bow', 7) && R.floorOf('bow', 7) < R.floorOf('bow', 14.6), 'a small boat starts throwing at a lower speed than a big one');
 ok(R.bowRate(-6, 0, 0, 7) === R.bowRate(6, 0, 0, 7), 'backing down throws the same (speed is signed)');
 let prev = 0; for (const v of [3, 4, 5, 6, 8, 10]) { const r = R.bowRate(v, 0, 0, 7); ok(r > prev, `bow spray rises with speed at ${v} m/s`); prev = r; }
 ok(R.bowRate(5, 0, 1.5, 7) > R.bowRate(5, 0, 0, 7) * 1.5, 'a rough sea throws more');
 ok(R.bowRate(0.5, 0.9, 1, 7) > 0, 'a slow boat slamming into a wave still throws water');
 ok(R.bowRate(0.5, 0.2, 1, 7) === 0, 'a slight pitch throws none');
 ok(R.bowRate(40, 1.5, 2.5, 30) <= R.SPRAY.bow.max, 'bow rate is capped');
-for (const v of [4, 7]) { let p = 0; for (const id of ['dinghy', 'sloop', 'cutter', 'schooner', 'classic']) { const r = R.bowRate(v, 0, 0.5, TIERS[tierOf(id)].lengthM); ok(r >= p, `bow rate at ${v} m/s does not fall with size (${id})`); p = r; } }
-ok(R.bowRate(5, 0, 0, 14.6) > 2 * R.bowRate(5, 0, 0, 7), 'a three-master throws more than twice what a sloop does at the same speed');
+for (const v of [6, 8]) { let p = 0; for (const id of ['dinghy', 'sloop', 'cutter', 'schooner', 'classic']) { const r = R.bowRate(v, 0, 0.5, TIERS[tierOf(id)].lengthM); ok(r >= p, `bow rate at ${v} m/s does not fall with size (${id})`); p = r; } }
+ok(R.bowRate(7, 0, 0, 14.6) > 1.5 * R.bowRate(7, 0, 0, 7), 'a three-master throws over half as much again as a sloop at the same speed');
 ok(R.throwUp(6, 14.6) > R.throwUp(6, 7) && R.throwOut(6, 14.6) > R.throwOut(6, 3.5), 'bigger boats throw it higher and wider');
 
 // wake: only fast
-ok(R.wakeRate(3.4, 0, 7) === 0 && R.wakeRate(0, 0, 7) === 0, 'no wake spray at or below the floor');
+ok(R.wakeRate(R.floorOf('wake', 7), 0, 7) === 0 && R.wakeRate(0, 0, 7) === 0, 'no wake spray at or below the floor');
 ok(R.wakeRate(6, 0, 7) > 0 && R.wakeRate(8, 0, 7) > R.wakeRate(6, 0, 7), 'wake spray rises with speed');
 ok(R.wakeRate(7, 0, 12) > R.wakeRate(7, 0, 4), 'a bigger boat lifts more');
 

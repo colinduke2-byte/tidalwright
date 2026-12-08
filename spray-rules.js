@@ -7,10 +7,12 @@
 export const SPRAY = {
   size: { ref: 7, min: 0.45, max: 2.4 },                                    // size k = clamp(length / ref)
   // The bow throws drops off the shoulders of her bow wave. Per second: (speed over `from`) x perMS + slam x perSlam, times the
-  // sea (1 + roughK x rough, rough = sea state above the fair swell), times size^sizePow. Nothing below `from` unless she slams.
-  bow: { from: 2.4, perMS: 5, perSlam: 60, slamMin: 0.25, roughK: 0.8, sizePow: 1.3, max: 110, throw: 1.5, up: 1.5 },
+  // sea (1 + roughK x rough, rough = sea state above the fair swell), times size^sizePow. `from` = fromK x sqrt(length): a hull starts
+  // throwing water as she nears her hull speed (about 1.16 x sqrt(length) m/s), so a dinghy throws at 1.7 m/s and a three-master not until 3.4.
+  // Nothing below it unless she slams.
+  bow: { fromK: 0.9, perMS: 5, perSlam: 60, slamMin: 0.25, roughK: 0.8, sizePow: 1.3, max: 110, throw: 1.5, up: 1.5 },
   // The wake: drops lifted off the two stern quarters and the churn behind her, only when she is going fast.
-  wake: { from: 3.4, perMS: 6, roughK: 0.5, sizePow: 1.1, max: 70, up: 1.3, sternBack: 0.4 },
+  wake: { fromK: 1.3, perMS: 6, roughK: 0.5, sizePow: 1.1, max: 70, up: 1.3, sternBack: 0.4 },
   // A hull slamming into a wave (slam 0..1, or a pitch rate for the player) throws one sheet at once.
   sheet: { slamMin: 0.55, perSlam: 26, sizePow: 1.2, max: 70, cooldown: 0.7 },
   // Rain rings: small rings and a tiny splash where rain falls, only within `radius` of the camera.
@@ -25,20 +27,23 @@ export const SPRAY = {
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const sizeK = (lengthM) => (Number.isFinite(lengthM) ? clamp(lengthM / SPRAY.size.ref, SPRAY.size.min, SPRAY.size.max) : 1);
 /** Sea state above the fair swell (weather wave 1 = fair): 0 in fair weather, up to about 2.5 in a storm. */
+/** The speed (m/s) above which this boat's bow (k = 'bow') or wake (k = 'wake') throws water. */
+export const floorOf = (k, lengthM) => SPRAY[k].fromK * Math.sqrt(Number.isFinite(lengthM) ? Math.max(lengthM, 1) : 7);
 export const roughOf = (wave) => (Number.isFinite(wave) ? clamp(wave - 1, 0, 2.5) : 0);
 
 /** Drops per second off the bow. speed m/s (signed), slam 0..1, rough 0.., length m. */
 export function bowRate(speed, slam, rough, lengthM) {
   const B = SPRAY.bow, s = Math.abs(Number.isFinite(speed) ? speed : 0), sl = clamp(Number.isFinite(slam) ? slam : 0, 0, 1.5);
-  const drive = Math.max(0, s - B.from) * B.perMS, hit = sl > B.slamMin ? (sl - B.slamMin) * B.perSlam : 0;
+  const drive = Math.max(0, s - floorOf('bow', lengthM)) * B.perMS, hit = sl > B.slamMin ? (sl - B.slamMin) * B.perSlam : 0;
   const r = (drive + hit) * (1 + B.roughK * Math.max(0, rough || 0)) * Math.pow(sizeK(lengthM), B.sizePow);
   return Math.min(B.max, r);
 }
 /** Drops per second off the stern quarters and the wake. Only above wake.from. */
 export function wakeRate(speed, rough, lengthM) {
   const W = SPRAY.wake, s = Math.abs(Number.isFinite(speed) ? speed : 0);
-  if (s <= W.from) return 0;
-  return Math.min(W.max, (s - W.from) * W.perMS * (1 + W.roughK * Math.max(0, rough || 0)) * Math.pow(sizeK(lengthM), W.sizePow));
+  const f = floorOf('wake', lengthM);
+  if (s <= f) return 0;
+  return Math.min(W.max, (s - f) * W.perMS * (1 + W.roughK * Math.max(0, rough || 0)) * Math.pow(sizeK(lengthM), W.sizePow));
 }
 /** How many drops one slam throws at once (0 under the threshold). Slam 0..1. */
 export function sheetCount(slam, rough, lengthM) {

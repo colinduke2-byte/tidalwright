@@ -39,11 +39,11 @@ export function createSprayFx(scene, sea, look) {
       void main() {
         float age = aB.w; vec4 c = viewMatrix * vec4(aA.xyz, 1.0);
         float far = smoothstep(25.0, 110.0, -c.z);
-        float r = aA.w * (1.0 + 1.6 * age * age) * (1.0 + 2.5 * far);        // drops spread a little as they fall; far ones are drawn bigger
+        float r = aA.w * (1.0 + 0.7 * age * age) * (1.0 + 2.5 * far);        // drops spread a little as they fall; far ones are drawn bigger
         r = min(r, 0.012 - 0.045 * c.z);
         vec3 vv = (viewMatrix * vec4(aB.xyz, 0.0)).xyz; float sp = length(vv.xy);
         vec2 dir = sp > 1e-3 ? vv.xy / sp : vec2(0.0, 1.0);
-        float st = min(sp * 0.02 * (1.0 - far), r * 2.2);                      // drawn out along the path while it is fast
+        float st = min(sp * 0.02 * (1.0 - far), r * 1.6);                      // drawn out along the path while it is fast
         c.xy += dir * (position.y * (r + st)) + vec2(dir.y, -dir.x) * (position.x * r);
         vUv = position.xy; vK = vec3(age, aC.y, 1.0 - smoothstep(110.0, 260.0, -c.z));
         gl_Position = projectionMatrix * c;

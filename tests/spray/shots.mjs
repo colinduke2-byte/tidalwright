@@ -55,9 +55,9 @@ for (const [name, a] of SCENES) {
   }, a);
   const frame = () => h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
   await frame(); const on = await h.page.screenshot({ path: `${DIR}/${name}-${label}.png`, timeout: 180000 });
-  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.userData.v = S.drops.visible; S.rings.userData.v = S.rings.visible; S.drops.visible = S.rings.visible = false; });
+  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = false; });
   await frame(); const off = await h.page.screenshot({ path: `${DIR}/${name}-${label}-off.png`, timeout: 180000 });
-  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.visible = S.drops.userData.v; S.rings.visible = S.rings.userData.v; });
+  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = true; });
   const changed = await h.page.evaluate(async ([a, b]) => {   // pixels that differ between the two frames (decoded in the page)
     const px = async (s) => { const bm = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d'); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, bm.width, bm.height).data; };
     const A = await px(a), B = await px(b); let n = 0;
