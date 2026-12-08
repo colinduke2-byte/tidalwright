@@ -23,9 +23,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ───────────────────────────── 1. Live fish ─────────────────────────────
 export const LIVE_BONUS = 1.2;             // live fish sell for a fifth more
-export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack
+export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger
 // The tier whose deck fittings a boat takes (ship.js RIG[].like): the fishing smack's grill and smoker are the classic three-master's.
-const KIN = [0, 1, 2, 3, 4, 5, 3], kin = (t) => KIN[t | 0] ?? t;
+const KIN = [0, 1, 2, 3, 4, 5, 3, 1], kin = (t) => KIN[t | 0] ?? t;
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
 const smallEnough = (f, kg) => !f.loot && f.method !== 'spear' && f.weight < kg;

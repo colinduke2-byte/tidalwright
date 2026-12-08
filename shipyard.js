@@ -72,8 +72,8 @@ export const TIERS = [
   // anchorK: her anchor falls and comes home this many times faster (ocean.js). Numbers measured by tests/yard/polars.mjs --tier=7.
   { id: 'lugger', name: 'Pearl lugger', price: 7000, crew: 2, holdK: 1.8, lengthM: 10, boardReach: 7,
     text: 'A 10 metre dive boat: a low, wide deck close to the water, a platform that folds down to the water on each side, a hand pump and a copper helmet on the cabin top, and an anchor catted at the bow that goes down and comes home in half the time. She floats in half a metre of water and stands up stiffly under two lug sails. She slips sideways more than a keelboat and will not point high.',
-    tune: { hull: 1.1, acc: 0.74, turn: 0.86, turnLag: 0.84, flow: 2.8, heel: 0.6, lee: 1.2, knock: 0.7, gale: 0.5, point: -0.1, ground: 0.5, anchorK: 2 }, K: 0.92, polar: { close: 0.78, free: 1.04, run: 0.9 },
-    stats: { speed: 8.5, turn: 6.0, accel: 6.0, heel: 12 } },
+    tune: { hull: 0.93, acc: 0.74, turn: 0.86, turnLag: 0.84, flow: 2.8, heel: 0.6, lee: 1.2, knock: 0.7, gale: 0.5, point: -0.1, ground: 0.5, anchorK: 2 }, K: 0.9, polar: { close: 0.78, free: 1.04, run: 0.9 },
+    stats: { speed: 8.7, turn: 5.9, accel: 6.0, heel: 12 } },
 ];
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 // Most parts come in three: basic, good and best, each a different thing to see on the boat (ship.js buildPartTiers) and each priced

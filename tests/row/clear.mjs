@@ -8,7 +8,7 @@
 // Prints the nearest approach per oar station and part, and one line per contact. Exit code 1 on any contact.
 // ROWZ=z,z,.. tries other oarlock stations for the (single) tier given, without changing rowing.js.
 import { open } from '../zone/harness.mjs';
-const tiers = (process.argv[2] || '0,1,2,3,4,5,6').split(',').map(Number), ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
+const tiers = (process.argv[2] || '0,1,2,3,4,5,6,7').split(',').map(Number), ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
 const h = await open('index-yard.html', 'play=1', { width: 480, height: 300 });
 let fails = 0;
 for (const tier of tiers) {

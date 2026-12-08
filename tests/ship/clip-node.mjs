@@ -5,7 +5,7 @@ import { register } from 'node:module';
 import fs from 'node:fs';
 register('./hooks.mjs', import.meta.url);
 const args = process.argv.slice(2);
-const tiers = (args.find((a) => /^[0-6](,[0-6])*$/.test(a)) || '3').split(',').map(Number), QUICK = args.includes('--quick');
+const tiers = (args.find((a) => /^[0-8](,[0-8])*$/.test(a)) || '3').split(',').map(Number), QUICK = args.includes('--quick');
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat, createMainClearance } = await import('../../ocean.js');

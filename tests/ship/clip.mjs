@@ -12,7 +12,7 @@ import { createRequire } from 'module';
 import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
-const tiers = (args.find((a) => /^[0-6](,[0-6])*$/.test(a)) || '0,1,2,3,4,5,6').split(',').map(Number);
+const tiers = (args.find((a) => /^[0-8](,[0-8])*$/.test(a)) || '0,1,2,3,4,5,6,7,8').split(',').map(Number);
 const LV = +((args.find((a) => a.startsWith('--lv=')) || '').slice(5)) || 9;
 const LOOK = Object.fromEntries((args.find((a) => a.startsWith('--look=')) || '').slice(7).split(',').filter(Boolean).map((q) => q.split(':')).map(([k, v]) => [k, +v]));
 const QUICK = args.includes('--quick'), JSON_OUT = (args.find((a) => a.startsWith('--json=')) || '').slice(7);
@@ -59,6 +59,7 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     ['case', 'keel'], ['case', 'blocks'], ['case', 'winch'], ['case', 'cockpit'], ['cockpit', 'staff'], ['cockpit', 'door'], ['cockpit', 'partners'], ['cockpit', 'mast*'], ['cockpit', 'keel'],
     ['cockpit', 'livewell'], ['cockpit', 'icebox'], ['cockpit', 'bucket'], ['cockpit', 'rodholders'], ['hull', 'pplat'], ['hull', 'pole'], ['hull', 'hatch'],
     ['rails', 'grill'], ['staff', 'grill'],   // the grill's clamp is bolted to the stern rail (galley.js), beside the ensign staff
+    ['lugger*', 'hull'], ['lugger*', 'cap'], ['lugger*', 'bulwark'], ['lugger*', 'house*'], ['flap', 'hull'], ['flap', 'luggerknees'],   // the pearl lugger's diving gear stands on her deck, house and rail; her platforms hinge on her topsides
     ['smack*', 'hull'], ['smack*', 'cap'], ['smack*', 'bulwark'], ['smack*', 'house*'], ['smack*', 'battens'], ['smack*', 'partners'],   // the fishing smack's deck gear stands on her deck and houses and rail
     ['house*', 'fiferail'], ['sprit', 'lights'], ['rails', 'shrouds*'], ['winch', 'blocks'], ['bulwark', 'sprit'], ['bulwark', 'figurehead'], ['bulwark', 'chain'], ['bulwark', 'crane'], ['bobstay', 'whiskers'], ['stays', 'backstay'], ['bulwark', 'shrouds*'],
   ];
@@ -314,8 +315,9 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
       for (const k of dn) dg[k] = grid(dyn[k]);
       const cfg = stowed ? 'at anchor, the sails down' : `${side > 0 ? 'stbd' : 'port'} tack twa ${twa} sheet ${sheet === null ? 'auto' : sheet}${off ? ' off ' + off : ''} reef ${reef}`;
       const own = (d, s) => { const i = d.replace(/\D/g, ''); return (d.startsWith('sail') || d.startsWith('boom')) && (s === 'mast' + i || s === 'boom' + i || s === 'sail' + i)
-        || (d.startsWith('head') && (s === 'stays' || s === 'sprit')) || (d === 'jib' && (s === 'stays' || s === 'sprit')) || (d === 'pennant' && s.startsWith('mast'))
-        || (d === 'burgee' && s.startsWith('shrouds')) || (d === 'ensign' && (s === 'backstay' || s === 'staff')) || (d.startsWith('sail') && s.startsWith('boom') && d.slice(4) === s.slice(4))
+        || (d.startsWith('head') && (s === 'stays' || s === 'sprit')) || (d === 'jib' && (s === 'stays' || s === 'sprit')) || (d === 'pennant' && (s.startsWith('mast') || (model.extra?.pennantBoom && s === 'boom' + model.extra.pennantBoom.i)))   // (the lugger's flies from a staff at her main yard's peak)
+       
+        || (d === 'burgee' && s.startsWith('shrouds')) || (d === 'ensign' && (s === 'backstay' || s === 'staff' || (model.extra?.ensignBoom?.m.lug && s === 'boom' + model.extra.ensignBoom.i))) || (d.startsWith('sail') && s.startsWith('boom') && d.slice(4) === s.slice(4))
         // a roll lies on its boom, against the reef band of its own sail, and round a stay with its headsail's luff in it
         || (d === 'bundles' && (s.startsWith('boom') || s.startsWith('topsail') || s.startsWith('sail') || s === 'stays' || s === 'sprit' || s === 'jib' || s.startsWith('head-'))); };
       const note = (a, c, n) => { const at = where(); if (!n) return; const k = a + ' x ' + c, w = worst.get(k); if (!w || n > w.n) worst.set(k, { n, cfg: cfg + at, count: (w?.count || 0) + 1 }); else w.count++; };

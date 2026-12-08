@@ -15,7 +15,9 @@ const { clamp, lerp } = THREE.MathUtils;
 // ───────────────────────────── Numbers (one table, for tuning) ─────────────────────────────
 export const FLEET = {
   lug: { side: 0.11,          // m: the lug sail and its yard hang this far off the mast's port face
-    stopMax: 1.2 },           // rad: a lug's boom never swings further than this (its cloth has no fit round the shrouds)
+    stopMax: 1.2,             // rad: a lug's boom never swings further than this (its cloth has no fit round the shrouds)
+    belly: 0.22,              // m: its boom keeps this far off every wire, room for the belly of the cloth above it
+    lamp: 1.22 },             // m above the deck: the iron a deck lantern hangs from on the mizzen (the lights part)
   flap: { z: 2.0, len: 1.4, wide: 0.55, y: 0.15, rate: 0.9,   // the lugger's dive platforms: middle (z), length, width, height above the water (m), fold speed (rad/s)
     downSpeed: 0.6,           // m/s: they come down below this speed with the sails down, and go up above it
     reach: 7 },               // m: how far off a swimmer can climb aboard over a lowered platform (shipyard.js boat.boardReach)
@@ -45,6 +47,8 @@ export function lugStop(m, lines, segDist) {
     const z0 = f * L * sg, z1 = -(1 - f) * L * sg;
     a.set(xo * c + z0 * s, ys - f * L * cg, -xo * s + z0 * c); b.set(xo * c + z1 * s, ys + (1 - f) * L * cg, -xo * s + z1 * c);
     for (const l of lines) if (l[4] !== 'mast' && segDist(a, b, l[0], l[1]) < 0.058 + Math.max(l[2], l[3]) + 0.025) { stop = ph - 0.01; break; }
+    if (!q) { a.set(0.3 * s, 0.05, -0.3 * c); b.set(m.boom * s, 0.05 + m.boom * 0.1, -m.boom * c);   // the boom, and the cloth above it
+      for (const l of lines) if (l[4] !== 'mast' && segDist(a, b, l[0], l[1]) < FLEET.lug.belly) { stop = ph - 0.01; break; } }
   }
   return stop;
 }
@@ -58,13 +62,15 @@ export function buildLugYard(B, m, K) {
   B.rod(V(0, L - 0.3, 0), V(0, L + 0.06, 0), 0.0425, 0.034, C.cabin, 7, true);                            // white peak
   B.geo(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 7), C.metal, B.at(0, f * L, 0));                      // the sling band
   B.geo(new THREE.CylinderGeometry(0.047, 0.047, 0.035, 7), C.metal, B.at(0, L * 0.78, 0));
+  if (m.pen) B.rod(V(0, L + 0.04, 0), V(0, L + 0.64, 0), 0.012, 0.009, C.metal, 4);                                      // the peak staff: the pennant's on the main, the ensign's on the mizzen
   // the traveller: an iron ring round the mast, square to it (the yard lies at the peak angle to the mast), hooked to the sling band
   B.geo(new THREE.TorusGeometry(rM + 0.03, 0.013, 5, 14), C.dark, B.at(-xo, f * L, 0, m.gam - Math.PI / 2, 0, 0));
   B.box(Math.max(0.02, xo - rM - 0.08), 0.03, 0.03, C.dark, -(0.06 + (xo - rM - 0.03)) / 2 - 0.0, f * L, 0);
 }
 // The standing part of pole mast i (B: the rig batch, D: the detail batch, both in the boat frame): one stout spar from below
-// the deck to its truck, a white masthead, the halyard's sheave blocks, three shrouds a side to deadeyes on the cap rail with a
-// sheer pole and ratlines, chainplates. The names (mast, shrouds) are the gaff masts', so everything that looks for them finds them.
+// the deck to its truck, a white masthead, the halyard's sheave blocks, a spider band. It stands unstayed, as a lugger's masts
+// do: a lug yard crosses its mast and swings both ways, and the luff stands ahead of it, so shrouds would foul yard and cloth
+// on one tack or the other. (The headsail's stay still comes to the foremast: ship.js buildGaffStanding.)
 export function buildPoleMast(B, D, G, i, staff, K) {
   const { V, C, SPRUCE } = K, P = K.gaffPlan(G)[i], m = P.m, { rH } = P, dkY = K.houseTop(G, m.z), h0 = (dkY - m.y) / Math.cos(m.rake) - 0.12, dk = K.dk;
   B.xform(P.F); B.tag('mast' + i);
@@ -78,32 +84,14 @@ export function buildPoleMast(B, D, G, i, staff, K) {
   { const y = Math.max(h0 + 0.75, -1.05), r = K.gaffMastR(m, y);                                           // a spider band with belaying pins
     B.geo(new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.035, 10), C.metal, B.at(0, y, 0));
     for (let k = 0; k < 6; k++) { const a = (k + 0.5) * Math.PI / 3; B.rod(V((r + 0.035) * Math.sin(a), y - 0.07, (r + 0.035) * Math.cos(a)), V((r + 0.035) * Math.sin(a), y + 0.1, (r + 0.035) * Math.cos(a)), 0.009, 0.013, C.margin, 4, true); } }
-  B.tag('shrouds' + i);
-  const w = 0.013;
-  for (let sd = 0; sd < 2; sd++) {
-    const ups = [];
-    for (let k = 0; k < 3; k++) {
-      const foot = P.feetM[sd][k], top = P.tops[sd][k], d = top.clone().sub(foot).normalize(), lo = foot.clone().addScaledVector(d, 0.07), up = foot.clone().addScaledVector(d, 0.36);
-      B.rod(up, top, w, w, C.wire, 4);
-      B.rod(foot.clone().addScaledVector(d, -0.01), up, 0.02, 0.02, C.dark, 5, true);                       // the lanyards between the deadeyes
-      for (const q of [lo, up]) B.geo(new THREE.CylinderGeometry(0.052, 0.052, 0.034, 8), C.dark, B.at(q.x, q.y, q.z, 0, 0, Math.PI / 2));
-      ups.push(up.clone().addScaledVector(d, 0.1));
-    }
-    B.rod(ups[0].clone().lerp(ups[1], -0.12), ups[2].clone().lerp(ups[1], -0.12), 0.014, 0.014, C.trim, 4, true);   // sheer pole
-  }
-  D.xform(P.F); D.tag('shrouds' + i);
-  for (let sd = 0; sd < 2; sd++) {
-    const at = (k, y) => { const a = P.feetM[sd][k], b = P.tops[sd][k]; return a.clone().lerp(b, (y - a.y) / (b.y - a.y)); };
-    const y0 = Math.max(...P.feetM[sd].map((f) => f.y)) + 0.85;
-    for (let y = y0; y < m.hounds - 0.9; y += 0.4) { D.rod(at(0, y), at(1, y), 0.006, 0.006, C.wire, 3); D.rod(at(1, y), at(2, y), 0.006, 0.006, C.wire, 3); }
-  }
-  D.xform(null); B.xform(null);
-  B.tag('shrouds' + i);
-  for (let sd = 0; sd < 2; sd++) for (const f of P.feet[sd]) {
-    const sx = sd ? -1 : 1, y1 = f.y - 0.42 * dk;
-    B.rod(V(f.x, f.y - 0.015, f.z), V(sx * (K.beamAt(f.z) + 0.034 * dk), f.y - 0.05 * dk, f.z), 0.014, 0.014, C.metal, 4);
-    B.rod(V(sx * (K.beamAt(f.z) + 0.034 * dk), f.y - 0.05 * dk, f.z), V(sx * (K.halfBreadth(f.z, y1) + 0.006), y1, f.z), 0.014, 0.014, C.metal, 4);
-  }
+  B.xform(null);
+}
+
+// Where a deck lantern hangs on pole mast P (ship.js hangs a gaff boat's in her shrouds): q, on the mast's side, and p, the
+// lantern, out on the iron that ship.js then draws from q. sd: 0 port, 1 starboard.
+export function lampIron(P, sd, q, p, G, K) {
+  const m = P.m, sx = sd ? -1 : 1, y = K.deckHeight(m.z) + FLEET.lug.lamp, ym = (y - m.y) / Math.cos(m.rake), c = K.mastPt(m, ym, 0);
+  q.set(sx * (K.gaffMastR(m, ym) - 0.01), c.y, c.z); p.set(sx * (K.gaffMastR(m, ym) + 0.2), c.y - 0.2, c.z);
 }
 
 // ───────────────────────────── The pearl lugger's diving gear ─────────────────────────────
@@ -138,7 +126,7 @@ export function buildLuggerGear(B, D, G, K) {
   }
   // On the cabin top: the divers' air pump (a teak case, two iron flywheels with cranks, a brass gauge), its hose coiled beside it,
   // and a copper helmet on its stand.
-  { const z = h.z0 + 0.86, y = K.roofTop(G, z);
+  { const z = h.z0 + 0.72, y = K.roofTop(G, z);
     tag('pump');
     B.box(0.44, 0.3, 0.3, C.trim, 0, y + 0.15, z); B.box(0.48, 0.03, 0.34, C.margin, 0, y + 0.31, z); B.box(0.48, 0.03, 0.34, C.margin, 0, y + 0.015, z);
     for (const sx of [1, -1]) {
@@ -150,11 +138,11 @@ export function buildLuggerGear(B, D, G, K) {
     }
     D.geo(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10), C.brass, D.at(0, y + 0.335, z + 0.02)); D.geo(new THREE.CylinderGeometry(0.036, 0.036, 0.022, 10), '#f4f1ea', D.at(0, y + 0.337, z + 0.02));
     tag('hose');
-    const hz = h.z1 - 0.34, hy = K.roofTop(G, hz);
-    for (let k = 0; k < 3; k++) B.geo(new THREE.TorusGeometry(0.19 - 0.015 * k, 0.022, 4, 12), HOSE, B.at(-0.12, hy + 0.024 + 0.04 * k, hz, Math.PI / 2, 0, 0));
-    D.geo(new THREE.CylinderGeometry(0.024, 0.024, 0.07, 6), C.brass, D.at(-0.12 + 0.2, hy + 0.11, hz, Math.PI / 2, 0, 0));
+    const hz = h.z1 - 0.27, hy = K.roofTop(G, hz), hx = -0.22;
+    for (let k = 0; k < 3; k++) B.geo(new THREE.TorusGeometry(0.16 - 0.015 * k, 0.022, 4, 12), HOSE, B.at(hx, hy + 0.024 + 0.04 * k, hz, Math.PI / 2, 0, 0));
+    D.geo(new THREE.CylinderGeometry(0.024, 0.024, 0.07, 6), C.brass, D.at(hx + 0.17, hy + 0.11, hz, Math.PI / 2, 0, 0));
     tag('helmet');
-    const ex = 0.33, ez = h.z1 - 0.3, ey = K.roofTop(G, ez) - 0.012;
+    const ex = 0.22, ez = h.z1 - 0.27, ey = K.roofTop(G, ez) - 0.012;
     B.geo(new THREE.CylinderGeometry(0.1, 0.13, 0.05, 8), C.trim, B.at(ex, ey + 0.025, ez));                 // its stand
     B.geo(new THREE.CylinderGeometry(0.1, 0.19, 0.11, 10), COPPER, B.at(ex, ey + 0.105, ez));               // the corselet
     B.geo(new THREE.SphereGeometry(0.15, 10, 8), COPPER, B.at(ex, ey + 0.27, ez));
@@ -166,7 +154,7 @@ export function buildLuggerGear(B, D, G, K) {
   }
   // Abreast of the mizzen: baskets of pearl shell, one either side.
   tag('baskets');
-  { const z = G.masts[0].z + 0.12;
+  { const z = G.masts[0].z - 0.05;
     for (const sx of [1, -1]) {
       const x = sx * 0.52, y = dy(z) - 0.005, hh = 0.34;
       B.geo(new THREE.CylinderGeometry(0.21, 0.16, hh, 9, 1, true), WICKER, B.at(x, y + hh / 2, z));
@@ -181,10 +169,10 @@ export function buildLuggerGear(B, D, G, K) {
   tag('cat');
   { const z = G.bow - 1.75, xi = K.deckEdge(z) - 0.35, xo = K.beamAt(z) + 0.42, y = K.sheerAt(z) + 0.015 * K.dk + 0.045, xa = xo - 0.08;
     B.box(xo - xi, 0.11, 0.12, C.trim, (xi + xo) / 2, y + 0.01, z); B.box(0.03, 0.13, 0.14, IRON, xo + 0.005, y + 0.01, z);
-    B.box(0.1, 0.02, 0.16, IRON, (K.beamAt(z) + xi) / 2 + 0.1, y + 0.075, z);
-    D.rod(V(xa, y - 0.05, z), V(xa, y - 0.2, z), 0.011, 0.011, C.rope, 3);                                   // the cat stopper
-    B.geo(new THREE.TorusGeometry(0.05, 0.012, 4, 8), IRON, B.at(xa, y - 0.24, z, 0, Math.PI / 2, 0));
-    B.rod(V(xa, y - 0.28, z), V(xa, y - 0.95, z), 0.022, 0.026, IRON, 5, true);                              // shank
+    B.box(0.1, 0.02, 0.16, IRON, (K.beamAt(z) + xi) / 2 + 0.1, y + 0.068, z);
+    B.rod(V(xa, y - 0.03, z), V(xa, y - 0.215, z), 0.011, 0.011, C.rope, 3);                                   // the cat stopper
+    B.geo(new THREE.TorusGeometry(0.05, 0.012, 4, 8), IRON, B.at(xa, y - 0.25, z, 0, Math.PI / 2, 0));
+    B.rod(V(xa, y - 0.27, z), V(xa, y - 0.95, z), 0.022, 0.026, IRON, 5, true);                              // shank
     B.rod(V(xa, y - 0.34, z - 0.27), V(xa, y - 0.34, z + 0.27), 0.02, 0.02, C.trim, 5, true);                // the wooden stock, fore and aft
     for (const sx of [1, -1]) {   // the arms and their flukes, athwartships under the hull's flare
       B.rod(V(xa, y - 0.95, z), V(xa + sx * 0.2, y - 0.8, z), 0.022, 0.017, IRON, 5, true);
