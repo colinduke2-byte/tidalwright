@@ -172,24 +172,24 @@ if (want('camp')) {
     const { ISLANDS } = await import('/atlas.js'), home = ISLANDS.find((I) => I.id === 'home'), M = await import('/activities.js');
     S.g.activities = M.defaults(); A.reload(); A.surveyNow(home);
     // a beach spot at least 14 m from the camp fire
-    const pts = M.shorePoints(W.groundAt, home).filter((q) => Math.hypot(q.x - W.fire.x, q.z - W.fire.z) > 14 && M.isBeach(W.groundAt, q.x, q.z));
+    const pts = M.shorePoints(W.groundAt, home).filter((q) => Math.hypot(q.x - W.fire.x, q.z - W.fire.z) > 14 && M.isBeach(W.groundAt, q.x, q.z) && !W.palms.some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < 6));
     out.beachSpots = pts.length; const q = pts[0];
     S.g.time = 19 / 24 * 1200; B.position.set(q.x + 50, 0, q.z + 50);
-    P.setMode('walk', { x: q.x, z: q.z, facing: 0 }); tw.advance(1.5); P.onNear(); out.promptNoWood = P.prompt;
+    P.setMode('walk', { x: q.x, z: q.z, facing: 0 }); tw.advance(1.5); (P.prompt = '', P.onNear()); out.promptNoWood = P.prompt;
     out.noWoodMsg = (P.onInteract(0), P.message);
-    S.g.activities.pocket = { forkeddriftwood: 1, cedarslat: 1, corknetfloat: 2 }; P.onNear(); out.promptWood = P.prompt;
+    S.g.activities.pocket = { forkeddriftwood: 1, cedarslat: 1, corknetfloat: 2 }; (P.prompt = '', P.onNear()); out.promptWood = P.prompt;
     P.onInteract(0); out.litMsg = P.message; out.fire = !!S.g.activities.fire; out.pocketLeft = { ...S.g.activities.pocket };
     tw.advance(0.5); out.drawn = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawn.push(o.name); });
-    P.onNear(); out.promptStory = P.prompt;
+    (P.prompt = '', P.onNear()); out.promptStory = P.prompt;
     P.onInteract(0); out.story1 = P.message; tw.advance(3.6); out.story2 = P.message;
-    S.g.bag.push({ id: 900, speciesId: 'snapper', name: 'Red snapper', length: 0.3, weight: 1, method: 'rod' }); P.onNear(); out.promptCook = P.prompt;
+    S.g.bag.push({ id: 900, speciesId: 'snapper', name: 'Red snapper', length: 0.3, weight: 1, method: 'rod' }); (P.prompt = '', P.onNear()); out.promptCook = P.prompt;
     P.onInteract(0); out.cookMsg = P.message; out.bagAfterCook = S.g.bag.length;
-    P.onNear(); out.promptSleep = P.prompt;
+    (P.prompt = '', P.onNear()); out.promptSleep = P.prompt;
     const day0 = S.g.day; P.onInteract(0); out.sleepMsg = P.message; out.day = [day0, S.g.day, +S.hour().toFixed(1)]; out.fireAfter = S.g.activities.fire; out.nights = S.g.activities.stats.nights;
     out.heard = S.g.activities.heard.length;
     tw.advance(0.5); out.drawnAfter = []; tw.scene.traverse((o) => { if (o.name === 'activity-campfire' && o.visible) out.drawnAfter.push(o.name); });
     // the next night a different story, by the camp fire of the home island
-    S.g.time = 20 / 24 * 1200; P.setMode('walk', { x: W.fire.x + 1.5, z: W.fire.z, facing: 0 }); tw.advance(1); P.onNear(); out.promptHome = P.prompt;
+    S.g.time = 20 / 24 * 1200; P.setMode('walk', { x: W.fire.x + 1.5, z: W.fire.z, facing: 0 }); tw.advance(1); (P.prompt = '', P.onNear()); out.promptHome = P.prompt;
     P.onInteract(0); out.story3 = P.message;
     // rain: no fire
     S.g.activities.pocket = { forkeddriftwood: 2 }; P.setMode('walk', { x: q.x, z: q.z, facing: 0 }); tw.advance(1); tw.weather.force('storm', { instant: true }); tw.advance(3);
