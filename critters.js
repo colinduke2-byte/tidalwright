@@ -1339,7 +1339,7 @@ function buildCell(world, i, j) {
 // Those flagged catch.hand can be picked up with E while diving (catchLog.add, else state.addCatch: method 'hand').
 export const GENERIC_BEHAVIOURS = ['crawl', 'sessile', 'drift', 'hover', 'den', 'burrow'];
 const OWN_IDS = new Set(CRITTER_DATA.map((d) => d.id));
-export const GEN_SPECIES = ALL_SPECIES.filter((sp) => GENERIC_BEHAVIOURS.includes(sp.behaviour) && !OWN_IDS.has(sp.id));
+export const GEN_SPECIES = ALL_SPECIES.filter((sp) => GENERIC_BEHAVIOURS.includes(sp.behaviour) && !OWN_IDS.has(sp.id) && !sp.lake);   // lake fish (crater lake) live only in their lake
 const RARITY_W = { common: 1, uncommon: 0.45, rare: 0.16, legendary: 0.04 };
 const GEN_GROUP = { urchin: [3, 6], star: [1, 3], jelly: [3, 6], cucumber: [1, 3], conch: [1, 2], crab: [1, 3], shrimp: [2, 4] };
 const GEN_CAP = 24, GEN_R = 44, GEN_DRAW = 30, GEN_DRAW_JELLY = 42, GEN_MAX_DRAWN = 90;

@@ -117,7 +117,7 @@ function pools() {
   POOLS = {
     rod: SPECIES.filter((sp) => ok(sp) && sp.family === 'bony' && SEA_BEH.has(sp.behaviour) && sp.catch?.rod && lureList(sp).length),
     spear: SPECIES.filter((sp) => ok(sp) && SEA_BEH.has(sp.behaviour) && sp.catch?.spear),
-    hand: ALL_SPECIES.filter((sp) => ok(sp) && HAND_BEH.has(sp.behaviour) && sp.catch?.hand),
+    hand: ALL_SPECIES.filter((sp) => ok(sp) && HAND_BEH.has(sp.behaviour) && sp.catch?.hand && !sp.lake),   // not the crater lake fish
     lureList,
   };
   POOLS.food = POOLS.rod.filter((sp) => typKg(sp) >= 0.25);   // nobody orders kilos of neon gobies

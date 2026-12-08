@@ -36,4 +36,6 @@ ok('no crater fish in the sea rod or spear pools', !seaRod.some((s) => LAKE.incl
 ok('crater ids are unique in the species list', LAKE.every((id) => ALL.filter((s) => s.id === id).length === 1));
 const crater = (await import(pathToFileURL(ROOT + 'islands-extra/crater-species.js').href)).default;
 ok('the lake hand line list is the same four ids', JSON.stringify(crater.map((e) => e.id).sort()) === JSON.stringify([...LAKE].sort()));
+const { GEN_SPECIES } = await import(pathToFileURL(ROOT + 'critters.js').href);
+ok('no crater fish in the sea-floor critter spawns', !GEN_SPECIES.some((s) => LAKE.includes(s.id)));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
