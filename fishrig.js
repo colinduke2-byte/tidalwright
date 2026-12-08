@@ -474,8 +474,13 @@ if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate abo
 }
 #elif SL_MODE == 2
 { // ray: wings flap with a wave running nose to tail; the whip tail trails
-  float ax = clamp(abs(transformed.x) / uSpan, 0.0, 1.0);
-  transformed.y += uSwim.x * uLenG * slA * pow(ax, 1.5) * sin(slPh - 6.2832 * uSwim.y * aRig.x);
+  // mobuliform: the wave runs nose to tail and out along the span (the tips trail the root); the outer wing beats harder in
+  // a turn; the disc heaves against the stroke, and it curls a little in a pull-up
+  float ax = clamp(abs(transformed.x) / uSpan, 0.0, 1.0), sideR = transformed.x >= 0.0 ? 1.0 : -1.0;
+  float wk = 1.0 - 0.45 * aBend * sideR;
+  transformed.y += uSwim.x * uLenG * slA * wk * pow(ax, 1.5) * sin(slPh - 6.2832 * uSwim.y * aRig.x - 0.8 * ax);
+  transformed.y -= 0.08 * uSwim.x * uLenG * slA * sin(slPh - 0.4);
+  { float r0 = slArch(aRig.x), rS = (slArch(aRig.x + 0.01) - r0) / (0.01 * uLenG); transformed.z += transformed.y * rS; transformed.y += r0; }
   transformed.x += 0.04 * uLenG * slA * smoothstep(0.7, 1.0, aRig.x) * sin(slPh * 0.7 - 5.0 * aRig.x);
   { float t0 = slTurn(aRig.x), tS = (slTurn(aRig.x + 0.01) - t0) / (0.01 * uLenG);   // the disc and tail curve into a turn, on top of the bank
     transformed.z += transformed.x * tS; transformed.x += t0; }
