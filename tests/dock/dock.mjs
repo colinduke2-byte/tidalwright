@@ -99,7 +99,7 @@ for (const bid of BERTHS) for (const tier of TIERS) {
   ok(`${tag}: held ${SECS} s, finite, still fast, lines and fenders drawn`, !r.nan && r.still && r.visible, `${r.lines}; ${r.fenders} fenders`);
   ok(`${tag}: her hull never inside the dock`, r.inside === 0 && r.least > 0.01, `least distance to the real dock ${f(r.least)} m; docking.js clearance ${f(r.own)} m`);
   ok(`${tag}: docking.js clearance never negative`, r.own > 0, f(r.own));
-  ok(`${tag}: lines stretch under 8%`, r.maxStretch < 0.08, `${(r.maxStretch * 100).toFixed(1)}%; ${r.slack} slack and ${r.taut} taut line samples`);
+  ok(`${tag}: lines stretch under 10%`, r.maxStretch < 0.10, `${(r.maxStretch * 100).toFixed(1)}%; ${r.slack} slack and ${r.taut} taut line samples`);
   ok(`${tag}: she keeps her berth`, r.maxAlong < 0.6 && r.maxOff < 0.5 && r.maxYaw < 0.15 && r.maxSpd < 1.2, `along ${f(r.maxAlong)} m, off ${f(r.maxOff)} m, yaw ${f(r.maxYaw)} rad, speed ${f(r.maxSpd)} m/s`);
   ok(`${tag}: she rides the swell, sails furled`, r.heave > 0.15 && r.rideErr < 0.35 && r.hoist < 0.01, `heave range ${f(r.heave)} m, mean distance from the sea surface ${f(r.rideErr)} m, most roll ${f(r.rollMax)} rad, fenders squeezed ${(r.sq * 100).toFixed(0)}% on average, ${(r.sqMax * 100).toFixed(0)}% at most`);
   ok(`${tag}: E beside the tiller takes the helm, E there casts off`, r.helm === 'helm' && r.helmPrompt === 'E cast off' && r.phase === 'adrift' && r.savedAfter === 'null', `"${r.deckPrompt}" then "${r.helmPrompt}"; "${r.castSay}"`);

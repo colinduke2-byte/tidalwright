@@ -76,7 +76,7 @@ export const DOCK = {
   wind: 0.022, windMax: 10,   // windage as in ocean.js at anchor: push per m/s of wind, and the wind beyond which it grows no more
   // casting off: the shove (m/s), then she is poled off (m/s^2) while her side is within poleReach (m) of the face; how
   // long she drifts before she sails (s), and her sway damping meanwhile (1/s)
-  cast: { shove: 0.35, pole: 1.5, poleReach: 0.6, time: 3.0, sway: 0.25 },
+  cast: { shove: 0.35, pole: 0.5, poleReach: 1.3, time: 3.0, sway: 0.25 },   // casting off: shove off (m/s); the boat hook pushes pole (m/s2) more than whatever pins her, while she is within poleReach (m); adrift for time (s); sway drag adrift
   substep: 1 / 120,      // s: the longest step of the line and fender physics
   shallow: 0.6,          // m of water a face must stand in to be a berth
   loadWait: 40,          // s: how long a saved mooring waits for its island to load before the lines are let go
@@ -332,7 +332,7 @@ export function stepMooring(M, dtIn, env) {
   for (let it = 0; it < n; it++) {
     const fx = Math.sin(M.th), fz = Math.cos(M.th), lx = fz, lz = -fx;
     let ax = E.ax, az = E.az, al = 0;
-    if (!fast && M.minGap < P.cast.poleReach) { ax += B.nx * P.cast.pole; az += B.nz * P.cast.pole; }   // the boat hook, against a wind that pins her
+    if (!fast && M.minGap < P.cast.poleReach) { const q = P.cast.pole + Math.max(0, -(E.ax * B.nx + E.az * B.nz)); ax += B.nx * q; az += B.nz * q; }   // the boat hook, against a wind that pins her
     if (fast) for (const L of M.lines) {
       const xr = L.lx * cr - L.ly * sr, jx = L.zr * lx - xr * fx, jz = L.zr * lz - xr * fz;   // d(point)/d(heading)
       const dx = L.cx - (M.x + fx * L.zr + lx * xr), dz = L.cz - (M.z + fz * L.zr + lz * xr);
