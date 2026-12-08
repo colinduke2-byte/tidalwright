@@ -406,7 +406,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     psiPe = r.pe[i]; psiL0 = psiLo; psiH0 = psiHi;
   }
   // safety first: when the limited psi cannot keep the drawn animal out of something its script is clear of, the limit is
-  // widened (three times, then lifted) for this frame: a quick turn is better than a body in the sea floor or the hull
+  // widened (by half, then three times, then lifted) for this frame: the first step keeps a whale under its own turn cap; a quick turn is better than a body in the sea floor or the hull
   const psiWiden = (f) => { if (psiL0 < -8) return; psiLo = f > 100 ? -9 : psiPe + (psiL0 - psiPe) * f; psiHi = f > 100 ? 9 : psiPe + (psiH0 - psiPe) * f; };
   let psiWide = 0;
   const psiC = (v) => (v < psiLo ? psiLo : v > psiHi ? psiHi : v);
@@ -459,7 +459,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     let s = 1;
     if (viol(b, ox, oy, oz, psi) > EPS) {
       safeScale++;
-      let f = 1; while (f < 100 && viol(b, 0, 0, 0, psiC(0)) > EPS && viol(b, 0, 0, 0, 0) <= EPS) { f = f === 1 ? 3 : 1e9; psiWiden(f); psiWide++; }
+      let f = 1; while (f < 100 && viol(b, 0, 0, 0, psiC(0)) > EPS && viol(b, 0, 0, 0, 0) <= EPS) { f = f === 1 ? 1.5 : f === 1.5 ? 3 : 1e9; psiWiden(f); psiWide++; }
       if (viol(b, 0, 0, 0, psiC(0)) <= EPS) { let lo = 0, hi = 1; for (let it = 0; it < 6; it++) { const m = (lo + hi) / 2; if (viol(b, ox * m, oy * m, oz * m, psiC(psi * m)) <= EPS) lo = m; else hi = m; } s = lo; ox *= s; oy *= s; oz *= s; psi = psiC(psi * s); }
       else {   // another animal has already been drawn onto its script's place: the least bad of these
         let best = 1e9, bx = 0, by = 0, bz = 0, bp = 0;
