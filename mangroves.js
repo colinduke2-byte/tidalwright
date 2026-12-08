@@ -24,6 +24,7 @@ import { TAU, N, sm, clamp, mulberry } from './islands/common.js';
 import { clumpField } from './veg-kit.js';
 import { foliageMaterial, cluster, core } from './foliage.js';
 import { ROW_TIERS } from './rowing.js';
+import { JUNK_CANAL, onJunkTier } from './junk.js';
 
 const V3 = THREE.Vector3;
 // Live forests (one per loaded mangrove island): the runtime reads them for collisions, canals and pools.
@@ -37,7 +38,8 @@ export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter'
   // the dinghy and the flats skiff row every canal cleanly (the narrowest is 6.5 m), so their rooms are their beam and oars, not a measured limit
   { name: 'dinghy', beam: 1.5, room: 4.4 }, { name: 'flats skiff', beam: 1.98, room: 5.2 }, { name: 'fishing smack', beam: 3.67, room: 9.6 },
   { name: 'pearl lugger', beam: 3.42, room: 9.4 },   // (she rowed Heron Run cleanly and stuck in a bend of Firefly Reach, 9.3 m)
-  { name: 'catamaran', beam: 6.06, room: 12.5 }];   // (wider than any canal: she is stopped at every mouth)
+  { name: 'catamaran', beam: 6.06, room: 12.5 }];
+onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: wider with her sweeps out than any canal (junk.js)   // (wider than any canal: she is stopped at every mouth)
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or
