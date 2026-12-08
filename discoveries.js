@@ -63,7 +63,7 @@ export const NOTES = [
   { id: 'note-3', title: 'A third note', text: 'The lagoon at Palm Ring hides a hole so deep the water turns black. Tomas went down to the cave in its side and came back with the second tablet. He will not say what else he saw down there.' },
   { id: 'note-4', title: 'The captain\'s log', text: 'We lowered the bell off Emberpeak so a man can breathe at the bottom. Swim up inside it and the air is good. The door will not move. The third tablet must be in the burnt tunnel on the north side.' },
   { id: 'note-5', title: 'A crumpled note', text: 'Storm coming. The crew want to go home and I cannot blame them. I have all three tablets now. I am going down alone. If you find this, tell Mara I tried.' },
-  { id: 'note-6', title: 'The last note', text: 'It opened. Everything they said was true. The Wren lies in the deep water north of Whalebone. I am too tired to swim up. Whoever you are, it is yours now. Edmund Hale.' },
+  { id: 'note-6', title: 'The last note', text: 'It opened. Everything they said was true. The Wren lies on the lip of the deep water off Whalebone. I am too tired to swim up. Whoever you are, it is yours now. Edmund Hale.' },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------------

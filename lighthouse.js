@@ -793,7 +793,7 @@ export function createLighthouse({ scene, world, state, player = null, camera = 
       // a village landmark: the first night the relit light is seen from Driftwood Key (on land or at the dock), say so once
       if (isOn && !g.key && !isGuest() && player && (keyT -= dt) <= 0) {
         keyT = 1; const pp = player.position;
-        if (Math.hypot(pp.x, pp.z) < KEY_R && pp.y > -0.5) { g.key = state.g.day || 1; ui.toast('The Lantern Cays light from the Key', `${CHARACTERISTIC}, low over the water to the east. The village can see her every night now.`); save(); }
+        if (Math.hypot(pp.x, pp.z) < KEY_R && (player.mode === 'walk' || pp.y > -0.5)) { g.key = state.g.day || 1; ui.toast('The Lantern Cays light from the Key', `${CHARACTERISTIC}, low over the water to the east. The village can see her every night now.`); save(); }
       }
       const cel = celebrate >= 0 ? sstep(0, 3, celebrate) : 1;
       onK += ((isOn ? 1 : v.l && celebrate >= 0 ? 0.6 : 0) - onK) * Math.min(1, dt * 1.5);

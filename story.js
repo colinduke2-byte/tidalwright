@@ -104,7 +104,7 @@ export const P7_GROUPS = {
   sub:   { name: 'The lost submarine', where: 'on the lip of the trench south of Whalebone',
            rumour: 'The submarine on the trench lip may have kept more of her log than the pages inside her.' },
   wren:  { name: 'The Wren', where: 'on the trench lip west of Whalebone, near the straight edge',
-           rumour: 'Hale wrote that the Wren lies in the deep water off Whalebone.' },
+           rumour: 'Hale wrote that the Wren lies on the lip of the deep water off Whalebone.' },
   ada:   { name: 'Ada Marrow\'s notes', where: 'in the lighthouse and the keeper\'s cottage on Lantern Cays',
            rumour: 'The keeper of the Lantern Cays light left more than her log.' },
   stair: { name: 'The sill of the Tide Stair', where: 'at the head of the Tide Stair, west of Tangle Isles',
@@ -548,7 +548,7 @@ export function createStory({ state, menu = null }) {
     fragment: (id) => BY_ID[id] || null,
     onChange(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
     /** Journal page hook: { id, label, count() -> [n, total], html() }. */
-    journalPage: { id: 'lost', label: 'Lost people', count: () => { const a = count(), b = count7(); return [a[0] + b[0], a[1] + b[1]]; }, html: () => journalHTML() },
+    journalPage: { id: 'lost', label: 'Lost people', count: () => count(), html: () => journalHTML() },
   };
 }
 
