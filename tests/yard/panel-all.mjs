@@ -34,7 +34,7 @@ const fits = () => h.ev(async () => {
 const scrollTo = (y) => h.ev((y) => { document.querySelector('.twy-body').scrollTop = y; return document.querySelector('.twy-body').scrollHeight; }, y);
 
 for (const t of tiers) {
-  const name = ['sloop', 'cutter', 'schooner', 'classic three-master', 'dinghy', 'flats skiff'][t];
+  const name = ['sloop', 'cutter', 'schooner', 'classic three-master', 'dinghy', 'flats skiff', 'fishing smack'][t];
   // ── the model changes at every step of every part ──
   const m = await h.ev(async (t) => {
     const { yard, boat, state, world } = __tw, Y = await import('./shipyard.js'), o = { steps: [], same: [] };
