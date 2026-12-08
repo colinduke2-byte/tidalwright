@@ -400,8 +400,10 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   const updaters = [], loaders = [];
   api.addUpdater = (f) => updaters.push(f);   // every activity adds its per-frame work and its reset here
   // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
-  const notice = (text) => { if (noticeT <= 0 && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
-  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (noticeT <= 0 && noticeQ.length) { say(noticeQ.shift()); } });
+  // Nor does one overwrite a message someone else just put up (a lookout's call, a fish landed): it waits until that has been read.
+  const heldBack = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
+  const notice = (text) => { if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
+  updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (!heldBack() && noticeQ.length) { say(noticeQ.shift()); } });
   api.onReload = (f) => loaders.push(f);
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
 
