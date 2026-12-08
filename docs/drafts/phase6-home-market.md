@@ -10,8 +10,11 @@ Check notes:
 - Sellers: the chandlery is real (Elowen, town.js). The cobbler, the cloth stall, the quay stall, the basket maker's
   stall and the sailmaker's shop are new Gullhaven sellers, to add along with the clothes.
 - Order 14 asks for a Tavari jar rim. The Tavari exist (ruins.js, story.js), so this fits the ruins story.
-- Outpost 12 sits on Gullhaven's own quay; the other outposts are on uninhabited islands. Decide whether a stall in
-  town counts as an outpost.
+- Decided (the player left world realism to us): outposts are only on islands without a town. Outpost 12 became a
+  landing in the cays; a stall on Gullhaven's quay is a rented market pitch instead, which the market system can offer.
+- Decided: the new sellers go into buildings Gullhaven already has. The cloth stall, the quay stall and the basket
+  maker are pitches in the market square, the sailmaker works in one of the net lofts, and the cobbler takes a
+  cottage front by the market. No new building types.
 
 ## A. Clothes and gear
 1. **Palm sun hat**: sold by the basket maker at Gullhaven market. The wide woven brim dips low over the ears.
@@ -94,4 +97,4 @@ Check notes:
 9. **Kelp steps**: a landing cut into rock above a sheltered kelp bed.
 10. **Reef edge hut**: a hut on a sandy islet overlooking a gap in the reef.
 11. **Wreck watch**: a shelter on Whalebone's headland above the outer wrecks.
-12. **East quay stall**: a covered stall on Gullhaven's quay, within reach of the landing steps.
+12. **Cay landing**: a short jetty in the lee of the cays, with a hut above the sand.
