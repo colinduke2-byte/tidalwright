@@ -24,6 +24,7 @@ import * as S from './shore.js';
 import * as Kit from './town-kit.js';
 import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
+import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { SITES as BAIT_SITES } from './sealife.js';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
@@ -42,21 +43,31 @@ const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` 
 // The people of Gullhaven. stops: named spots (see layout.spots) they walk between by day. home: the door they go in at (layout.doors),
 // bed: the hour they go indoors (they set off early enough to arrive then), rise: the hour they come out; late: they stand about at the
 // tavern door until bed. night: 'lamps' is the lamplighter's round.
+const barkLines = (role) => BARKS[role].any;   // barks-data.js: a person with no talk of their own says their "any time" lines
 const FOLK = [
-  { id: 'morwenna', name: 'Morwenna', job: 'the harbour master', pal: 'coral', look: { hat: 'cap' }, stops: ['office', 'quayEnd', 'office', 'quayRoot'], night: 'office', home: 'office', bed: 19.4, rise: 6.3,
+  { id: 'morwenna', bark: 'harbourmaster', name: 'Morwenna', job: 'the harbour master', pal: 'coral', look: { hat: 'cap' }, stops: ['office', 'quayEnd', 'office', 'quayRoot'], night: 'office', home: 'office', bed: 19.4, rise: 6.3,
     lines: ['The board is fresh every morning. Fish must come in fresh, mind.', 'Moor alongside the quay and we can unload your hold for a job.', 'Do good work and the harbour remembers. Do bad work and it remembers longer.', 'Small camps stand on the islands with no town. Sail close to one and your map marks it. Stand there and press E to build.'] },
   { id: 'tam', name: 'Old Tam', job: 'a retired whaler', pal: 'dusk', look: { hat: false }, stops: ['tavern', 'head', 'tavern'], night: 'tavern', home: 'tavern', bed: 23.3, rise: 7.4, late: true,
     lines: ['Buy me a drink and I will tell you something worth knowing.', 'I harpooned whales off Whalebone when I was your age. I would not do it now.', 'Storms come in from the south-west. You see them first from the lookout.'] },
-  { id: 'jory', name: 'Jory', job: 'a net mender', pal: 'amber', look: {}, stops: ['loft1', 'quayRoot', 'loft2', 'head'], night: 'tavern', home: 'loft1', bed: 20.2, rise: 6.8,
+  { id: 'jory', bark: 'netmender', name: 'Jory', job: 'a net mender', pal: 'amber', look: {}, stops: ['loft1', 'quayRoot', 'loft2', 'head'], night: 'tavern', home: 'loft1', bed: 20.2, rise: 6.8,
     lines: ['Mending nets is like fishing, only the fish never come.', 'The gulls know where the bait balls are. Watch where they dive.', 'Cod and pollack love the kelp off Stillwater Rock.'] },
   { id: 'elowen', name: 'Elowen', job: 'the chandler', pal: 'moss', look: {}, stops: ['chandlery', 'quayRoot', 'chandlery'], night: 'chandlery', home: 'chandlery', bed: 19.7, rise: 6.0,
     lines: ['A bait bucket keeps a small fish alive for the aquarium. Forty coins.', 'Rope, lamp oil, hooks: if it floats or sinks, I sell it.', 'The aquarium pays well for a live fish. Do not spear it.', 'For the fly rod, wade the seagrass flats of the Tangle Isles with it in hand (key 2) and press E at the water.'] },
-  { id: 'piran', name: 'Piran', job: 'the shipwright', pal: 'storm', look: {}, stops: ['slip', 'slipShed', 'slip', 'head'], night: 'tavern', home: 'slipShed', bed: 20.5, rise: 6.5,
+  { id: 'piran', bark: 'boatwright', name: 'Piran', job: 'the shipwright', pal: 'storm', look: {}, stops: ['slip', 'slipShed', 'slip', 'head'], night: 'tavern', home: 'slipShed', bed: 20.5, rise: 6.5,
     lines: ['Bring her up to the slip and I will look her over.', 'A bigger hull carries more fish and rides out more weather.', 'Copper on the bottom, she slides like a seal.'] },
   { id: 'demelza', name: 'Demelza', job: 'a fisher', pal: 'islander', look: { hat: 'bandana' }, stops: ['quayEnd', 'quayRoot', 'tavern', 'head'], night: 'tavern', home: 'cottage0', bed: 23.8, rise: 7.8, late: true,
     lines: ['Snapper bite all day on the reef. Tuna want a lure that moves.', 'Bring the fish in before a storm and the market pays double.', 'I saw a sail on the horizon with no flag. Smugglers, they say.', 'Dr Quayle pays for good pictures of animals. The box camera is sold at the Driftwood Key market, and you open it from the pause menu.'] },
   { id: 'lamp', name: 'Kitto', job: 'the lamplighter', pal: 'amber', look: { hat: 'cap' }, stops: ['head', 'quayRoot', 'office', 'tavern'], night: 'lamps', home: 'cottage1', bed: 22.5, rise: 5.3,
     lines: ['Every lamp lit by dark, every lamp out by dawn.', 'From the lookout you can see the far islands on a clear day.', 'The old telescope up there was a captain\'s. It still finds sails.'] },
+  // Phase 7 (barks.js): the other roles of docs/drafts/phase9-town-barks.md. Their talk lines are their "any time" barks. The ice house is not built
+  // (no new building: the island is at its triangle budget); the keeper works the quay side and the chandlery with the others.
+  { id: 'tegan', bark: 'fishmonger', name: 'Tegan', job: 'the fishmonger', pal: 'coral', look: { hat: false }, stops: ['quayRoot', 'quayEnd', 'quayRoot', 'chandlery'], night: 'tavern', home: 'cottage2', bed: 20.0, rise: 5.8, lines: barkLines('fishmonger') },
+  { id: 'loveday', bark: 'grower', name: 'Loveday', job: 'a market grower', pal: 'moss', look: { hat: 'bandana' }, stops: ['quayRoot', 'loft2', 'quayRoot', 'head'], night: 'tavern', home: 'cottage3', bed: 19.8, rise: 6.2, lines: barkLines('grower') },
+  { id: 'pasco', bark: 'icehouse', name: 'Pasco', job: 'the ice-house keeper', pal: 'dusk', look: { hat: 'cap' }, stops: ['chandlery', 'quayRoot', 'loft2', 'quayRoot'], night: 'tavern', home: 'cottage4', bed: 20.4, rise: 5.9, lines: barkLines('icehouse') },
+  { id: 'cador', bark: 'ferryhand', name: 'Cador', job: 'a ferry hand', pal: 'islander', look: { hat: 'cap' }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'head'], night: 'tavern', home: 'cottage5', bed: 20.8, rise: 6.4, lines: barkLines('ferryhand') },
+  { id: 'treve', bark: 'diver', name: 'Treve', job: 'a retired diver', pal: 'storm', look: { hat: false }, stops: ['slip', 'quayEnd', 'slip', 'head'], night: 'tavern', home: 'loft2', bed: 21.5, rise: 7.2, lines: barkLines('diver') },
+  { id: 'nance', bark: 'child', scale: 0.62, name: 'Nance', job: 'a child on the quay', pal: 'amber', look: { hat: false }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'office'], night: 'tavern', home: 'cottage3', bed: 19.6, rise: 7.0, lines: barkLines('child') },
+  { id: 'quayle', bark: 'quayle', name: 'Dr Quayle', job: 'the naturalist', pal: 'moss', look: { hat: 'hat' }, stops: ['head', 'slip', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 21.8, rise: 6.6, lines: barkLines('quayle') },
 ];
 
 // Trading sails on routes between islands (far off, they make the sea feel used). Names are made up.
@@ -668,6 +679,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const folk = FOLK.map((d, i) => {
     const rig = buildCharacter({ palette: d.pal, ...d.look });
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
+    if (d.scale) rig.root.scale.setScalar(d.scale);   // a child
     const anim = createAnimator(rig);
     return { d, rig, anim, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
       on: false, inside: false, talkT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0 };

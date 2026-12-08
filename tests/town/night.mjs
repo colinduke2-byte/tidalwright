@@ -40,7 +40,7 @@ const run = (secs) => h.ev((secs) => {
 await setHour(11); await h.ev(() => window.__tw.advance(2));
 const day = await run(10);
 const dayOut = Object.values(day[day.length - 1].folk).filter((f) => f.vis && !f.inside).length;
-ok(dayOut === 7, 'by day all seven townsfolk are out', dayOut);
+ok(dayOut === 14, 'by day all fourteen townsfolk are out', dayOut);
 
 // ---- the evening: 18.0 to 24.5 (about 5.5 minutes of game time at 20 min a day)
 await setHour(18.0);
@@ -86,7 +86,7 @@ ok(openAtExit > 0.8, 'the door is open when they come out', openAtExit);
 ok(Math.max(...morn.map((r) => r.jump)) < 1.6, 'nobody moves faster than a walk in the morning either', Math.max(...morn.map((r) => r.jump)).toFixed(2));
 ok(morn[morn.length - 1].lit < eve.find((r) => r.hour >= 21.5).lit, 'the windows are dark again by day', [morn[morn.length - 1].lit]);
 const day2 = await run(5);
-ok(Object.values(day2[day2.length - 1].folk).filter((f) => f.vis && !f.inside).length === 7, 'everyone is out again by 8:30');
+ok(Object.values(day2[day2.length - 1].folk).filter((f) => f.vis && !f.inside).length === 14, 'everyone is out again by 8:30');
 ok(h.errors.length === 0, 'no console errors', h.errors);
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 await h.close(); process.exit(fails ? 1 : 0);
