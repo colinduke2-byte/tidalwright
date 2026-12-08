@@ -55,6 +55,22 @@ Run each with the routing hook, one at a time: `node --import ./tests/zone/on-in
 | `solo-trace.mjs <page> <out.json>` | Solo sailing script: run on main and on the branch and `cmp` the two JSON files (identical on crew2). |
 | `shots5.mjs`, `shots.mjs`, `closeup.mjs` | Screenshots only. `TIER=1\|2\|3 [STN=helm,head,...] shots5.mjs` writes a guest at each station, as the guest sees it and as the host draws it, into `p4shots/crew5/`. |
 
+## The ship's pet (`tests/pet/`)
+
+`node --import ./tests/zone/on-index.mjs tests/pet/pet.mjs [--quick]` prints `PASS` or `FAIL` per check and exits 1 on a failure: buying and naming (also the
+market tab typed by hand and the pet's own E prompt), the cat and the parrot on the deck of every boat tier (0 to 5) for 2 minutes of sailing in a squall with heel
+(`--quick`: 40 s), a landed fish, feeding, petting, mood, birds, rain, dolphins and thunder, save and load (an old save, a broken record), and co-op (a guest sees the
+host's pet). `tests/pet/shots.mjs [scene,...]` writes screenshots to `p4shots/pet/`; `tests/pet/viewer-shots.mjs [cat|parrot|fly]` draws the models in every pose
+without the game (fast; `tests/pet/viewer.html`). Not in `demo-check.mjs` yet.
+
+## Wildlife: camera, rescue, care pen, aquarium (`tests/wildlife/`)
+
+`node --import ./tests/zone/on-index.mjs tests/wildlife/node.mjs` (fast, no browser): the photo score, behaviour and pay, the research lines, the rescue
+kinds and log, the care timer, cleaning a saved `state.g.wild`, the aquarium's visitors and the pet's saved record and lines.
+`node --import ./tests/zone/on-index.mjs tests/wildlife/play.mjs [shots]` (about 2 minutes) drives the game: buying the camera, photographing a fish under
+water, freeing a turtle from a net at the helm, a pelican carried to the care pen and released, a seal that needs the carer, the aquarium, the pet reacting to a
+catch, the journal pages, save, load and a new game. `shots` writes screenshots to `p4shots/wildlife/`. Not in `demo-check.mjs` yet.
+
 Part tiers and customising (in demo-check full mode as "part tiers (node)", "refit every part (node)", "yard part tiers and looks" and "yard panel, every boat"; desktop width only):
 `node --import ./tests/zone/on-index.mjs tests/yard/custom.mjs` (what each best part does, looks, the panel), `tests/yard/panel-all.mjs`
 (every boat class including the dinghy and the skiff, which only get the parts made for them: each tier of each part and each look changes the model, the panel fits at basic, good and best, a save and reload

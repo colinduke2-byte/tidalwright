@@ -8,6 +8,7 @@
 //   sfx.oar(inWater, back)   an oar blade going in (with the knock of the oarlock) or coming out (a drip)
 //   sfx.cast(p)              a rod cast, p 0..1 the power
 //   sfx.nibble(), sfx.bite(), sfx.hook()   the tug on the line, the strike, the fish taking the hook
+//   sfx.pet(kind, k)         the ship's pet: 'meow' | 'mew' | 'purr' | 'chatter' | 'squawk' | 'whistle' | 'chirp'; k 0..1 how near
 import { audio } from './audio.js';
 
 let noiseCtx = null, noise = null;
@@ -137,6 +138,48 @@ export const sfx = {
     try {
       burst(c, t, { type: 'bandpass', f0: 1500, f1: 3600, q: 1.6, dur: 0.38, att: 0.03, gain: 0.07 });
       burst(c, t + 0.06, { type: 'highpass', f0: 2600, f1: 4200, q: 0.7, dur: 0.22, att: 0.02, gain: 0.03 });
+    } catch (e) { /* sound is a nicety */ }
+  },
+  /** The ship's pet (pet.js): kind 'meow' | 'mew' | 'purr' | 'chatter' | 'squawk' | 'whistle' | 'chirp'; k 0..1 how near (the volume). All soft. */
+  pet(kind = 'meow', k = 1) {
+    const c = ready(); if (!c || !gate(c, 'pet-' + kind, kind === 'purr' ? 0.8 : 0.25)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.05, k));
+    try {
+      if (kind === 'meow' || kind === 'mew') {
+        const long = kind === 'meow', f = vary(long ? 520 : 760, 0.1), dur = long ? 0.55 : 0.26;
+        // a glide up and down through a vowel-ish band: two detuned triangles under a moving bandpass, a breath of noise at the start
+        for (const d of [1, 1.012]) {
+          const o = c.createOscillator(), g = c.createGain(), bp = c.createBiquadFilter();
+          o.type = 'triangle'; o.frequency.setValueAtTime(f * d * 0.85, t); o.frequency.linearRampToValueAtTime(f * d * 1.25, t + dur * 0.35); o.frequency.linearRampToValueAtTime(f * d * 0.8, t + dur);
+          bp.type = 'bandpass'; bp.Q.value = 2.2; bp.frequency.setValueAtTime(900, t); bp.frequency.linearRampToValueAtTime(1700, t + dur * 0.4); bp.frequency.linearRampToValueAtTime(1000, t + dur);
+          g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 * v, t + 0.06); g.gain.setValueAtTime(0.05 * v, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(bp); bp.connect(g); g.connect(audio.out); o.start(t); o.stop(t + dur + 0.03);
+        }
+        burst(c, t, { type: 'bandpass', f0: 2400, q: 1.5, dur: 0.07, att: 0.01, gain: 0.012 * v });
+      } else if (kind === 'purr') {
+        // filtered noise whose loudness pulses about 25 times a second, for a second and a half
+        const dur = 1.6, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
+        s.buffer = noiseOf(c); s.loop = true; f.type = 'lowpass'; f.frequency.value = 260; f.Q.value = 0.8;
+        g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03 * v, t + 0.25); g.gain.setValueAtTime(0.03 * v, t + dur - 0.4); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+        lfo.frequency.value = vary(25, 0.06); depth.gain.value = 0.02 * v; lfo.connect(depth); depth.connect(g.gain);
+        s.connect(f); f.connect(g); g.connect(audio.out); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05);
+      } else if (kind === 'chatter') {
+        // the quick clicking cats make at birds
+        for (let i = 0; i < 6; i++) thump(c, t + i * 0.055, vary(1500, 0.1), 900, 0.03, 0.02 * v, 'square');
+      } else if (kind === 'squawk') {
+        const f = vary(820, 0.1), dur = 0.34;
+        for (const d of [1, 1.5]) {
+          const o = c.createOscillator(), g = c.createGain(), bp = c.createBiquadFilter();
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(f * d, t); o.frequency.linearRampToValueAtTime(f * d * 1.5, t + 0.07); o.frequency.exponentialRampToValueAtTime(f * d * 0.7, t + dur);
+          bp.type = 'bandpass'; bp.Q.value = 1.6; bp.frequency.setValueAtTime(1600, t); bp.frequency.linearRampToValueAtTime(2600, t + 0.08); bp.frequency.linearRampToValueAtTime(1500, t + dur);
+          g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.045 * v / d, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(bp); bp.connect(g); g.connect(audio.out); o.start(t); o.stop(t + dur + 0.03);
+        }
+      } else if (kind === 'whistle') {
+        for (const [dt, f0, f1] of [[0, 1500, 2300], [0.2, 2200, 1600]]) thump(c, t + dt, vary(f0, 0.04), f1, 0.18, 0.03 * v, 'sine');
+      } else {
+        for (let i = 0; i < 3; i++) thump(c, t + i * 0.09, vary(2400, 0.08), 3000, 0.05, 0.02 * v, 'sine');
+      }
     } catch (e) { /* sound is a nicety */ }
   },
   /** One stroke of the hand bilge pump (call about twice a second while pumping): a wheeze of the leather, then water in a gush. */

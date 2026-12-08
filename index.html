@@ -155,6 +155,8 @@ import { createModes } from './modes.js';                                       
 import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
 import { withSeafloor, createSeafloor } from './seafloor.js';             // L: walls, canyon, dunes, lava, caves, brine falls
 import { createCabins } from './cabins.js';                             // walk-in cabins below deck (docs/BOATS.md section 3)
+import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
+import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
   try { isleKinds[k] = await import(`./islands/${k}.js`); } catch (e) { console.error(`islands/${k}.js: ${e.message}`); }
@@ -324,6 +326,10 @@ const damage = createDamage({ world, state, boat, yard, player, net, market, tow
 damage.addBoatSource(() => (town.sails || []).map((s) => ({ id: 'sail-' + s.name, name: 'the ' + s.name, x: s.x, z: s.z, r: 5 })));
 town.install();
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
+// Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
+const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
+// The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
+const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
@@ -521,6 +527,7 @@ function step(dt) {
     islandLife.update(dt, clock.t, focus, player.mode);
     birds.update(dt, clock.t, focus, player.mode);
     avoid.update(dt, clock.t);
+    wildlife.update(dt, clock.t);   // paused: it puts the camera away and keeps its pause-menu entry right
     remote.update(dt);
     return;
   }
@@ -550,6 +557,7 @@ function step(dt) {
   player.update(dt, t, { keys, pressed, camYaw: cam.yaw, lookY: cam.lookY, locked: !!(fishing && fishing.active), faceAim: !!(fishing && fishing.active) });
   rowing.update(dt, t);   // after the player: it poses the helm sailor on the oars
   cabins.update(dt, t);   // after the player, before the camera: going below and up, the cabin's lamps and light
+  pet.update(dt, t);      // the ship's pet: after the player and the crew (where you stand on deck), before the camera
 
   if (fishing) {
     const m = player.mode, atHelm = m === 'helm';
@@ -603,6 +611,7 @@ function step(dt) {
   islandLife.update(dt, t, focus, player.mode);
   birds.update(dt, t, focus, player.mode);   // after schools and pelagic: birds work the bait balls
   avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
+  wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -692,7 +701,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, fx, post,
+  town, damage, missions, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>pet viewer</title>
+<style>html,body{margin:0;background:#789}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../../vendor/three.module.js" } }</script>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { buildPet } from '../../pet-model.js';
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H); renderer.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9db8c8');
+scene.add(new THREE.HemisphereLight('#bfe6ff', '#6a5a48', 1.6));
+const sun = new THREE.DirectionalLight('#fff1d6', 2.4); sun.position.set(3, 5, 4); scene.add(sun);
+const deck = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshToonMaterial({ color: '#d9ad7a' })); deck.rotation.x = -Math.PI / 2; scene.add(deck);
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 50);
+const items = [];
+window.__v = {
+  tris: [],
+  clear() { for (const r of items) scene.remove(r.root); items.length = 0; this.tris.length = 0; },
+  add(type, coat, x, want, yaw = 0) { const r = buildPet(type, coat); r.root.position.set(x, 0, 0); r.root.rotation.y = yaw; r.want = want; scene.add(r.root); items.push(r); this.tris.push(r.tris); return items.length - 1; },
+  setWant(i, w) { items[i].want = w; },
+  step(sec, dt = 1 / 30) { for (let k = 0; k < sec / dt; k++) for (const r of items) r.anim.update(dt, r.want); },
+  view(cx, cy, cz, tx, ty, tz, fov = 30) { camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz); renderer.render(scene, camera); },
+};
+window.__ready = true;
+</script>
