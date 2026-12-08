@@ -117,14 +117,15 @@ export function softenNormals(geo, k = 0.7) {
 /**
  * The chalk face material: toon, double sided, vertex coloured, with level strata drawn per pixel from the world height: beds about 4.5 m
  * thick that wander gently along the coast, each its own shade of the band colours, with a thin shadowed ledge line at the top of each bed.
- * One material for all faces (the band colours are the first caller's).
+ * One material per set of band and foot colours (Gullhaven's chalk, Emberpeak's lava, Whalebone's dark rock).
  */
-let STRATA = null;
+const STRATA = new Map();
 export function strataMaterial(bands, foot) {
-  if (STRATA) return STRATA;
+  const key = bands.map((c) => c.getHexString()).join('') + foot.getHexString();
+  if (STRATA.has(key)) return STRATA.get(key);
   const C2 = (b) => `vec3(${b.r.toFixed(3)}, ${b.g.toFixed(3)}, ${b.b.toFixed(3)})`;
   const c = bands.slice(0, 4).map(C2);
-  STRATA = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'cliff-strata', onShader: (sh) => {
+  const M = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'cliff-strata-' + key, onShader: (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         float sOff = 1.3 * sin(vTwWorld.x * 0.031 + vTwWorld.z * 0.017) + 0.8 * sin(vTwWorld.z * 0.043 - vTwWorld.x * 0.013);
@@ -132,12 +133,13 @@ export function strataMaterial(bands, foot) {
         float sH = fract(sin(sK * 12.9898 + 4.1) * 43758.5453);
         vec3 sB = sH < 0.25 ? ${c[0]} : sH < 0.5 ? ${c[1]} : sH < 0.75 ? ${c[2]} : ${c[3]};
         float sRock = 1.0 - smoothstep(0.02, 0.12, abs(diffuseColor.g - diffuseColor.r) - 0.06);   // not on the green lip
-        vec3 sCol = diffuseColor.rgb * sB / max(vec3(0.3), ${c[0]}) ;
+        vec3 sCol = diffuseColor.rgb * sB / max(vec3(0.01), ${c[0]}) ;
         sCol *= 1.0 - 0.16 * smoothstep(0.88, 0.97, sF) * (1.0 - smoothstep(0.97, 1.0, sF));   // the ledge line under each bed's top
         sCol = mix(${C2(foot)}, sCol, smoothstep(-0.4, 1.1, vTwWorld.y));   // the wet foot, a level line at the tide
         diffuseColor.rgb = mix(diffuseColor.rgb, sCol, sRock);
       }`);
   } });
-  STRATA.customProgramCacheKey = () => 'cliff-strata';
-  return STRATA;
+  M.customProgramCacheKey = () => 'cliff-strata-' + key;
+  STRATA.set(key, M);
+  return M;
 }

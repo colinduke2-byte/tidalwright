@@ -1,7 +1,7 @@
 // Palm Ring (atoll): a ring of palm-covered sandy islets on a shallow reef flat around a turquoise lagoon, with one
 // deep boat passage facing home. Calm lagoon inside (5 to 8 m, a few coral heads), reef wall dropping away outside.
 // A small dock on the big islet next to the passage, on the lagoon side.
-import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
+import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 
@@ -111,6 +111,19 @@ export function* build(I, ctx) {
     yield* S.scatterLand(sc, rng, box, Math.round(area / 45), 4000, H, (x, z, h) => (h < 1.1 || nearDock(x, z) ? null : { key: rng() < 0.85 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }));
     yield 'islet';
   }
+  // litter under the palms: fallen coconuts in twos and threes, a few split open, and a dry frond or two (their own random sequence, so nothing else moves)
+  const lit = mulberry(6113);
+  for (const p of palms) {
+    const n = 1 + ((lit() * 4) | 0);
+    for (let i = 0; i < n; i++) {
+      const a = lit() * TAU, d = 0.7 + lit() * 2.6, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, h = H(x, z);
+      if (h < 0.7 || nearDock(x, z)) continue;
+      sc.add('coconut', x, h - 0.03, z, { ry: lit() * 6, s: 0.9 + lit() * 0.35, c: S.C(lit() < 0.3 ? '#e6d6a8' : '#ffffff') });
+      if (lit() < 0.35) sc.add('coconut', x + 0.22, H(x + 0.22, z + 0.1) - 0.03, z + 0.1, { ry: lit() * 6, s: 0.8 + lit() * 0.3 });
+    }
+    if (lit() < 0.5) { const a = lit() * TAU, x = p.x + Math.cos(a) * (1.6 + lit() * 1.5), z = p.z + Math.sin(a) * 2, h = H(x, z); if (h > 0.7 && !nearDock(x, z)) sc.add('fern', x, h, z, { ry: lit() * TAU, s: 0.5 + lit() * 0.3 }); }
+  }
+  yield 'litter';
   K.anchors.lagoon = { x: I.x, z: I.z, r: 200 };
   K.anchors.passage = { x: P.pass.cx, z: P.pass.cz, heading: P.thP + Math.PI };
   K.landmarks.push({ name: 'Palm Ring lagoon', x: I.x, y: 0, z: I.z }, { name: 'Palm Ring passage', x: K.anchors.passage.x, y: 0, z: K.anchors.passage.z },

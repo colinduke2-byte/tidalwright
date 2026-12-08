@@ -58,3 +58,14 @@ Unfinished work saved on GitHub, to review and merge:
   data, but the rod bite tables only draw swimming sea life, so rod cuttlefish needs a code change too. Tiger shark as
   targeted catch-and-release and the endangered-fish release rules are still to build. Sulphur molly and Arrow cichlid
   should move from the market to the catch register (crater-species.md).
+- Old branches triaged (wip/merge). Left out on purpose: isles M2 (softer far mangrove crowns, put mangrove-300m
+  over 1.5 M triangles), the far cloud edge feathering and lit rim (untested), water3's shelf-edge thickness blend
+  (the snapshot left a debug colour in the water shader), drafts batch 8 (the remark rewrite corrupted 51 remarks;
+  redo it from fieldguide.md batches 1-7), water2's foam.mjs (water4's foamwind covers it).
+- Headsails: tests/ship/heads.mjs still finds 7 frames where the three-master's jib crosses the flying jib while
+  lowering at twa -170. The test exits 1 until that is fixed.
+- Horizon: the far-land haze fix leaves the noon step at 5.42 against a 5.5 limit. Little margin left for sky work.
+- shore.js and cliff-kit.js import each other (used only at call time). Untangle if load order ever bites.
+- Economy: the world pots (wip/world) pay too much at hour 1. Suggested potPerDay 0.8, potDaysCap 2, potPrice 60.
+  Hour 50 income (3,808/h) sits at the floor of its target and rests on the module guesses in tests/econ/sim.mjs;
+  measure in real play. Home buildings total about 128,000 coins, a second big sink beside the boats.

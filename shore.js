@@ -11,11 +11,13 @@
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { LOOK } from './ocean.js';
+import { HAZE, SKY_GLSL, HAZE_GLSL } from './horizon.js';
 import { shadowNear } from './lod.js';
 import { foliageMaterial, frond, leafBlob } from './foliage.js';
 import { TAU, N, fbm, sm, mix, clamp, mulberry, resample, traceContours, runToEnd } from './islands/common.js';
 import { UNDER, tint, poissonCluster, seaBias, clumpField } from './veg-kit.js';
 import { rockDefs } from './rock-kit.js';
+import { strataMaterial, softenNormals } from './cliff-kit.js';   // the cliff faces' strata material (cliff-kit imports this module too; both are used at call time only)
 export { runToEnd };
 /** 0 by day .. 1 at night (sky.js drives it). */
 export const night = () => SHARED.night.value;
@@ -668,12 +670,11 @@ export function* cliffMesh(lines, H, opts = {}) {
       if (prevCol) {
         for (let r = 0; r < rows; r++) {
           const a = prevCol[r], bq = col[r], c = prevCol[r + 1], d = col[r + 1];
-          const t = (a.y + 2.5) / (top + 2.75), bi = Math.min(bands.length - 1, Math.floor((a.y + 2.5 + 3 * N(a.x * 0.05, a.z * 0.05)) / 4.5) % bands.length);
-          const cc = r === rows - 1 ? lip : a.y < 0.6 ? foot : bands[Math.abs(bi)];
-          const j = 0.9 + 0.16 * N(a.x * 0.7 + r, a.z * 0.7);
-          tc.copy(cc).multiplyScalar(j * (0.92 + 0.12 * t));
+          // colour per vertex, not a tone per quad (that read as a chequerboard): a large-scale wash and the lip on the top row; the strata
+          // and the wet foot are drawn per pixel at true heights by cliff-kit.js strataMaterial, as on Gullhaven
+          const colAt = r === rows - 1 ? lip : (v) => tc.copy(bands[0]).lerp(bands[1], 0.5 + 0.5 * N(v.x * 0.03, v.z * 0.03)).multiplyScalar(0.96 + 0.06 * N(v.x * 0.07 + 3, v.z * 0.07 + v.y * 0.05));
           const g = new THREE.BufferGeometry().setFromPoints([a, c, bq, bq, c, d]);
-          b.add(g, null, tc.clone(), { jitter: 0.06 }); g.dispose();
+          b.add(g, null, colAt); g.dispose();
         }
       }
       prevCol = col;
@@ -681,8 +682,8 @@ export function* cliffMesh(lines, H, opts = {}) {
     }
   }
   if (!b.tris) return null;
-  const g = b.geometry(); fixWinding(g);
-  const m = new THREE.Mesh(g, mats().solid2); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
+  const g = softenNormals(b.geometry(), opts.soft ?? 0.55); fixWinding(g);
+  const m = new THREE.Mesh(g, strataMaterial(bands, foot)); m.castShadow = true; m.receiveShadow = true; m.name = 'isle-cliffs';
   return m;
 }
 function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
@@ -691,6 +692,7 @@ function fixWinding() { /* faces are double-sided (solid2); nothing to do */ }
  * Typical beach and rocky-shore dressing along coast lines. Adds to a Scatter; returns colliders.
  * o: { rng, H, palette: { rock: [colours], shell: [colours] }, wrack: 0..1, rocks: 0..1, pools: 0..1, grass: 'dunegrass',
  *      rockKit (prop keys for the rocks, default rockA, rockB, rockC; rock-kit.js ROCK_KITS.basalt etc.), rockCols (instance colours), rockSize,
+ *      rockSink (share of each rock's height buried, by its footprint; default: the old fixed 0.25 of its scale under the ground plane),
  *      skip(x, z), obstacles (array to push {x, z, r}), anchors (object: tidePools, perches) }
  * Rocks, driftwood and grass are placed with Scatter.addOn: sunk by their footprint, rocks tilted to the slope.
  */
@@ -712,7 +714,7 @@ export function* dressShore(sc, lines, o) {
       for (let i = 0; i < k; i++) {
         const off = (rng() - 0.6) * 5, side = (rng() - 0.5) * 3, px = x + nx * off - nz * side, pz = z + nz * off + nx * side, py = H(px, pz);
         const s = 0.35 + Math.pow(rng(), 2.2) * 2.4 * (o.rockSize ?? 1), c = tmp.copy(rockCols[(rng() * rockCols.length) | 0]).multiplyScalar(0.9 + rng() * 0.2).clone();
-        sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, dy: -s * 0.25 });
+        sc.addOn(H, rng() < 0.2 ? 'slab' : kinds[(rng() * kinds.length) | 0], px, pz, { ry: rng() * TAU, s, sx: 1 + rng() * 0.4, sy: 0.7 + rng() * 0.5, c, ...(o.rockSink !== undefined ? { sink: o.rockSink } : { dy: -s * 0.25 }) });
         if (obs && py + s * 0.5 > -0.4 && s > 0.6) obs.push({ x: px, z: pz, r: s * 1.05 });   // knee-high rocks (top < about 0.45 m) are stepped over, not walls
         if (s < 1.2 && rng() < 0.3) sc.add('pebbles', px + nx * 1.2, H(px + nx * 1.2, pz + nz * 1.2), pz + nz * 1.2, { ry: rng() * TAU, s: 0.8 + rng() * 0.8, c: tmp.copy(rockCols[0]).clone() });
       }
@@ -1000,7 +1002,29 @@ export function* farIsland(I, shape, opts = {}) {
   return grp;
 }
 let SURF = null;
-function farSurfMat() { if (!SURF) { SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide }); SURF.onBeforeCompile = (sh) => { sh.uniforms.uFoam = LOOK.foam; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFoam;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );'); }; SURF.customProgramCacheKey = () => 'isle-farsurf'; } return SURF; }
+function farSurfMat() {
+  if (!SURF) {
+    SURF = new THREE.MeshBasicMaterial({ color: '#f4fbff', side: THREE.DoubleSide });
+    SURF.onBeforeCompile = (sh) => {
+      sh.uniforms.uFoam = LOOK.foam;
+      sh.uniforms.uHzCol = HAZE.hz; sh.uniforms.uZenCol = HAZE.zen; sh.uniforms.uGlowCol = HAZE.glow; sh.uniforms.uGlowK = HAZE.glowK;
+      sh.uniforms.uBandK = HAZE.bandK; sh.uniforms.uSkySun = SHARED.sunDir; sh.uniforms.uHazeP = HAZE.p;
+      sh.uniforms.uTwHzNear = HAZE.near; sh.uniforms.uTwHzFar = HAZE.far;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSw;').replace('#include <project_vertex>', '#include <project_vertex>\nvSw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      // the ring is far land's foot: it takes the same haze as the land and the sea beside it (a bright ring left standing in the sky would mark where the island floats)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform vec3 uFoam; uniform float uTwHzNear, uTwHzFar; varying vec3 vSw;
+        ${SKY_GLSL}
+        ${HAZE_GLSL}`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );')
+        .replace('#include <fog_fragment>', `#include <fog_fragment>
+        { vec3 twHr = vSw - cameraPosition; float twHd = length(twHr);
+          float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001)));
+          if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk); }`);
+    };
+    SURF.customProgramCacheKey = () => 'isle-farsurf2';
+  }
+  return SURF;
+}
 
 /**
  * Far vegetation: one merged mesh of cheap trees (about 20 triangles each) standing in groves over the island's green ground, thicker along the rim,
