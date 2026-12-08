@@ -674,6 +674,10 @@ const WATER_FRAG = /* glsl */`
       float line = (1.0 - smoothstep(lw, lw * 2.0, abs(fract(qx) - 0.2 - 0.6 * lh))) * min(1.0, 0.045 / lw);
       lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.2 + 0.3 * sk));
     }
+    // At night the whitecaps are scattered patches, not whole crest lines (which read as regular stripes across the sea).
+    float capPatch = smoothstep(0.45, 0.75, twNoise(p * 0.21 + vec2(uT * 0.05, -uT * 0.04)) * 0.6 + twNoise(p * 0.63 - uT * 0.07) * 0.4);
+    float nightBreak = mix(1.0, 0.15 + 0.85 * capPatch, uNight * smoothstep(0.35, 1.0, uWind));
+    foam *= nightBreak; lace *= nightBreak;
     float breaking = max(foam, lace);         // open-sea foam only (for the night glow)
     // The rogue wave: dark steep faces, a breaking crest, lace streaming down its back.
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
@@ -809,15 +813,17 @@ const WATER_FRAG = /* glsl */`
     // sparks where the whitecaps break.
     if (uBio > 0.0) {
       float spk = smoothstep(0.30, 0.42, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));
-      float bio = shore * 0.06 * (0.4 + spk) + breaking * (0.10 + 0.8 * spk) * 0.55;
+      // (the whitecaps glow only in scattered patches and faintly: whole crest lines lit at once read as regular stripes)
+      float spkS = smoothstep(0.22, 0.5, twNoise(p * 2.4 + vec2(uT * 0.9, -uT * 0.6)) * twNoise(p * 5.3 - uT * 1.1));   // softer-edged patches for the glow round a swimmer or hull
+      float bio = shore * 0.06 * (0.4 + spk) + breaking * capPatch * (0.06 + 0.7 * spk) * 0.35;
       bio += (hullFoam * uBioPts[0].w + hullFoamX) * (0.25 + 1.2 * spk);   // the boat (and any other boat): light where she breaks the water, nowhere else
       for (int i = 0; i < 2; i++) {
         vec4 B = uBioPts[i];
         if (B.w <= 0.0 || (i == 0 && uHullZ.z > 0.5)) continue;
         float f = 1.0 - smoothstep(B.z * 0.35, B.z, length(vWorld.xz - B.xy));
-        bio += f * B.w * (spk * 1.3 + 0.12);
+        bio += f * B.w * (spkS * 1.0 + 0.10);
       }
-      bio *= uBio;
+      bio *= uBio * (1.0 - 0.8 * (1.0 - smoothstep(0.5, 6.0, depth)) * wet);   // wading water over a pale seabed glows less: it was a bright teal pool
       col += uBioCol * bio;
       alpha = max(alpha, clamp(bio, 0.0, 0.9));
     }
