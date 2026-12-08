@@ -1546,8 +1546,21 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     };
   }
 
+  // The nearest bird within r metres of (x, z) and under 40 m up, as { d, x, y, z, id, st, air } (one reused record), or null. It reads
+  // only: the ship's pet (pet.js) watches the birds that come near the boat. air: still on the wing (landing counts until its feet are down).
+  const _near = { d: 0, x: 0, y: 0, z: 0, id: '', st: '', air: false };
+  const AIRBORNE = /^(fly|lineup|dive|hover|takeoff|up|stoop|alight|land|runup)$/;
+  function nearest(x, z, r) {
+    let best = null, bd = r * r;
+    const scan = (A) => { for (let i = 0; i < A.length; i++) { const a = A[i], dx = a.x - x, dz = a.z - z, d2 = dx * dx + dz * dz; if (d2 < bd && a.y < 40) { bd = d2; best = a; } } };
+    for (const Bc of islandCols) scan(Bc.agents);
+    for (const G of groups) scan(G.members);
+    if (!best) return null;
+    _near.d = Math.sqrt(bd); _near.x = best.x; _near.y = best.y; _near.z = best.z; _near.id = best.B ? best.B.id : ''; _near.st = best.st || ''; _near.air = AIRBORNE.test(best.st || 'fly');
+    return _near;
+  }
   return {
-    update, stats, group: root, journalPage,
+    update, stats, group: root, journalPage, nearest,
     /** Bait ball sources: schools.js (baitBalls(x, z, r, out)) and pelagic.js (baitBalls(out), groups()); pelagic's own gulls are switched off. */
     setSources(o = {}) {
       if (o.schools !== undefined) schools = o.schools;
