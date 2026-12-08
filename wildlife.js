@@ -288,10 +288,10 @@ export const RESEARCH = [
 export const RESEARCH_EXTRA = [
   ['turtle', 'Photograph the scutes on the shell from above so this turtle can be told from others.'],
   ['dolphin', 'Photograph the back fin from the side: its nicks tell one dolphin from another.'],
-  ['humpback', 'Photograph the underside of the tail as it dives.'],
+  ['humpback', 'Photograph the underside of the tail as it lifts to dive: the black and white pattern is different on every whale.'],
   ['manta', 'Photograph the spots on the belly: each manta has its own.'],
   ['whaleshark', 'Photograph the spots behind the gills, from the side.'],
-  ['seal', 'Photograph the face and whiskers at close range without disturbing it.'],
+  ['seal', 'Photograph the mottled coat from a distance: the spots differ from seal to seal.'],
 ].filter(([id]) => !!speciesById(id));
 const REQUESTS = [...RESEARCH_EXTRA, ...RESEARCH].map(([s, text]) => ({ id: 'q-' + s, s, text }));
 
