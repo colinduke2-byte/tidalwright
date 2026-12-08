@@ -115,10 +115,58 @@ export const sfx = {
       thump(c, t + 0.07, 660, 640, 0.22, 0.04, 'triangle');   // a soft bright note under the tug so it cannot be missed
     } catch (e) { /* sound is a nicety */ }
   },
-  hook() {
+  hook(q = 0.8) {   // q: how well the hook went in (fight.js); a solid strike thumps, a poor one only ticks
     const c = ready(); if (!c || !gate(c, 'hook', 0.3)) return;
+    const t = c.currentTime + 0.005, v = Math.min(1, Math.max(0.3, q));
+    try { thump(c, t, 200, 90, 0.14, 0.10 * v); burst(c, t, { type: 'bandpass', f0: 2600, f1: 1800, q: 2.5, dur: 0.16, att: 0.01, gain: 0.07 }); } catch (e) { /* sound is a nicety */ }
+  },
+  // ---- fishing (Phase 6): the reel's drag knob, the lure going in, the rod, nets, the gaff, a parted line
+  drag(up = true) {
+    const c = ready(); if (!c || !gate(c, 'drag', 0.03)) return;
+    try { burst(c, c.currentTime + 0.003, { type: 'bandpass', f0: up ? 3400 : 2600, q: 6, dur: 0.025, att: 0.002, gain: 0.06 }); } catch (e) { /* sound is a nicety */ }
+  },
+  plop(k = 0.6) {
+    const c = ready(); if (!c || !gate(c, 'plop', 0.2)) return;
     const t = c.currentTime + 0.005;
-    try { thump(c, t, 200, 90, 0.14, 0.10); burst(c, t, { type: 'bandpass', f0: 2600, f1: 1800, q: 2.5, dur: 0.16, att: 0.01, gain: 0.07 }); } catch (e) { /* sound is a nicety */ }
+    try { thump(c, t, vary(260 - 110 * k), 70, 0.07 + 0.06 * k, 0.04 + 0.07 * k); burst(c, t + 0.01, { type: 'bandpass', f0: 1800, f1: 900, q: 0.9, dur: 0.12 + 0.1 * k, att: 0.008, gain: 0.03 + 0.05 * k }); } catch (e) { /* sound is a nicety */ }
+  },
+  creak(k = 0.5) {   // a loaded rod: a short dry groan of cork and cane
+    const c = ready(); if (!c || !gate(c, 'creak', 0.5)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'bandpass', f0: vary(520), f1: vary(380), q: 9, dur: 0.16 + 0.1 * k, att: 0.03, gain: 0.03 + 0.05 * k }); burst(c, t + 0.07, { type: 'bandpass', f0: vary(760), f1: vary(610), q: 11, dur: 0.1, att: 0.02, gain: 0.02 + 0.03 * k }); } catch (e) { /* sound is a nicety */ }
+  },
+  lineSnap() {
+    const c = ready(); if (!c || !gate(c, 'lineSnap', 0.5)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'highpass', f0: 3800, q: 0.8, dur: 0.03, att: 0.001, gain: 0.16 }); thump(c, t, 1900, 500, 0.09, 0.06, 'triangle'); } catch (e) { /* sound is a nicety */ }
+  },
+  netScoop() {
+    const c = ready(); if (!c || !gate(c, 'netScoop', 0.3)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'bandpass', f0: 500, f1: 1600, q: 0.8, dur: 0.3, att: 0.08, gain: 0.07 }); burst(c, t + 0.22, { type: 'highpass', f0: 2600, q: 0.7, dur: 0.35, att: 0.02, gain: 0.03 }); } catch (e) { /* sound is a nicety */ }
+  },
+  netThrow(k = 0.6) {   // a cast net opening in the air, then its lead line hitting the water all round
+    const c = ready(); if (!c || !gate(c, 'netThrow', 0.5)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'bandpass', f0: 300, f1: 1500, q: 0.9, dur: 0.4, att: 0.12, gain: 0.05 + 0.05 * k }); } catch (e) { /* sound is a nicety */ }
+  },
+  gaff() {
+    const c = ready(); if (!c || !gate(c, 'gaff', 0.4)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'bandpass', f0: 900, f1: 2200, q: 1.2, dur: 0.14, att: 0.05, gain: 0.06 }); thump(c, t + 0.3, 150, 60, 0.12, 0.12); } catch (e) { /* sound is a nicety */ }
+  },
+  shutter() {   // the photograph: a plate camera's leaf shutter, two dry clicks
+    const c = ready(); if (!c || !gate(c, 'shutter', 0.4)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'bandpass', f0: 2900, q: 4, dur: 0.02, att: 0.001, gain: 0.09 }); burst(c, t + 0.09, { type: 'bandpass', f0: 2100, q: 4, dur: 0.03, att: 0.001, gain: 0.07 }); } catch (e) { /* sound is a nicety */ }
+  },
+  sting(kind = 'spines') {
+    const c = ready(); if (!c || !gate(c, 'sting', 0.5)) return;
+    const t = c.currentTime + 0.005;
+    try {
+      if (kind === 'shock') { for (let i = 0; i < 5; i++) burst(c, t + i * 0.035, { type: 'bandpass', f0: vary(2400, 0.3), q: 3, dur: 0.02, att: 0.001, gain: 0.07 }); }
+      else thump(c, t, 420, 180, 0.09, 0.08, 'triangle');
+    } catch (e) { /* sound is a nicety */ }
   },
   /** A hull striking rock, reef or the bottom: a dull wooden knock and a grind, k 0..1 by how hard (about 3 to 12 knots). Gentle. */
   hit(k = 0.5) {

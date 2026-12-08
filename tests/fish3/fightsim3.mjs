@@ -1,10 +1,8 @@
 // Node sim of the Phase 3 fight model (fishing.js FIGHT-MODEL): drag, jumps and a moving boat.
 // Bots react after 0.25 s. good: holds when tension < 0.62 and the fish is not running or in the air.
 // holdjump: like good but keeps holding through jumps. greedy: holds whenever tension < 0.9. never: never holds.
-import fs from 'fs';
-const src = fs.readFileSync(new URL('../../fishing.js', import.meta.url), 'utf8');
-const code = src.split('// FIGHT-MODEL-BEGIN')[1].split('// FIGHT-MODEL-END')[0].replace(/export /g, '');
-const M = new Function(code + '; return { FIGHT, fightK, newFight, stepFight };')();
+// (Phase 6: the model moved to fight.js and is imported from there.)
+import * as M from '../../fight.js';
 let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 function run(wt, d0, o = {}) {
   const f = {}, env = { ox: 0, oz: 0, rnd, lineStrength: o.ls ?? 1, reelSpeed: 1, depthAt: () => 30, landR: 3.2, drag: o.drag === false ? undefined : 0.8, jumper: !!o.jumper, awayV: o.away ?? 0, maxLine: 130 };
@@ -16,7 +14,7 @@ function run(wt, d0, o = {}) {
     q.push([t + 0.25, want]); while (q.length && q[0][0] <= t) held = q.shift()[1];
     if (o.easeAfter != null && t > o.easeAfter) env.awayV = 0;
     const ev = M.stepFight(f, held, dt, env); t += dt; if (ev === 'jump') jumps++;
-    if (ev === 'land' || ev === 'snap' || ev === 'thrown') return { ev, t, jumps };
+    if (ev === 'land' || ev === 'snap' || ev === 'thrown' || ev === 'cut' || ev === 'pulled') return { ev, t, jumps };
   }
   return { ev: 'timeout', t, jumps };
 }

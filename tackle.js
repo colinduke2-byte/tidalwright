@@ -8,7 +8,8 @@
 // zones, the time of day and the way it is retrieved move the bite odds species by species. Species data may also name
 // a tackle id directly in `catch.lures` (e.g. { bait: 0.8, fly: 1.6 } or ['fly', 'bait']) to mark a favourite.
 //
-// Save shape (state.g.tackle): { own: [ids with at least one], cur: id, n: { id: count }, teaser: bool, v: 2 }.
+// Save shape (state.g.tackle): { own: [ids with at least one], cur: id, n: { id: count }, teaser: bool, v: 2,
+//   gear: { net, gaff, cast-net, dip-net, hand-net } (Phase 6: landing gear and nets), net: id of the net in hand or null }.
 // Saves from Phase 3 ({ own, cur } with ids bait, spoon, popper, jig, plug) load unchanged: those five ids still exist.
 // 'bait' (scraps under a float) is free and never runs out.
 
@@ -216,6 +217,41 @@ export const LEGACY_IDS = { float: 'bait', 'trolling-plug': 'plug', trollplug: '
 export const isConsumable = (it) => !!it && it.uses === true;
 export const isLineItem = (it) => !!it && it.mode !== 'teaser' && it.mode !== 'chum';
 
+// ------------------------------------------------------------------ nets and landing gear (Phase 6)
+// Not on the line: a net is held instead of the rod (state.g.tackle.net is the one in hand, or null), and landing gear is used
+// when a fish comes to hand. Owned gear is state.g.tackle.gear = { net: 1 | 2, gaff: bool, 'cast-net': bool, 'dip-net': bool,
+// 'hand-net': bool }. Every price and size is here for the economy agent. What each net catches is in fight.js (netCatchable).
+/** Nets you fish with. mode: castnet | dipnet | handnet. */
+export const NETS = [
+  { id: 'cast-net', name: 'Cast net', short: 'Cast net', group: 'nets', mode: 'castnet', best: 'net', price: 90, sold: ['home'],
+    range: [4, 11], open: 2.3, sink: 1.3, haul: 1.6, max: 9,   // throw distance (m), open radius (m), seconds to sink and to haul, most fish in one throw
+    desc: 'A round weighted net thrown from the shoulder. It opens flat, sinks over a school and draws shut: mullet, sardines and other bait fish.',
+    how: 'Hold to wind up and let go to throw. A throw let go near full power opens the net wide. Stand close to a school in the shallows.' },
+  { id: 'dip-net', name: 'Dip net and lamp', short: 'Dip net', group: 'nets', mode: 'dipnet', best: 'net', price: 140, sold: ['home'],
+    reach: 2.6, gather: [7, 16], pass: [1.1, 2.2], night: [19.5, 5],   // reach of the net (m), seconds before the first animal comes to the light, seconds each one stays in reach, hours it works
+    desc: 'A long-handled net and an oil lamp to hang over the side after dark. Flying fish and squid gather in the pool of light.',
+    how: 'Use it at night from the boat or a dock. Wait for an animal to swim into the light, then click to dip it out.' },
+  { id: 'hand-net', name: 'Aquarium hand net', short: 'Hand net', group: 'nets', mode: 'handnet', best: 'net', price: 60, sold: ['home'],
+    reach: 4.2, water: 3.2, settle: 1.6, chance: 0.4,   // reach (m), deepest water it works in (m), seconds the fish struggles in the mesh, chance a sweep with no fish in sight finds one
+    desc: 'A soft, fine net on a short handle for taking small reef fish alive and unharmed. They are measured, photographed and let go, or kept for an aquarium.',
+    how: 'Wade or stand over shallow reef, aim at a small fish and click to sweep the net under it.' },
+];
+export const NET_BY = Object.fromEntries(NETS.map((x) => [x.id, x]));
+/** Landing gear. The hand net and the gaff come with the rod; the boat net is bought once. Sizes are fight.js TUNE.netKg and netLen. */
+export const GEAR = [
+  { id: 'net-hand', name: 'Landing net', price: 0, own: true, desc: 'A small hooped net. Takes fish to 4 kg and 60 cm; bigger ones must be played right out and swung in on the line.' },
+  { id: 'net-boat', name: 'Boat net', price: 120, sold: ['home'], desc: 'A wide net on a long pole. Takes fish to 15 kg and 1.3 m as soon as they tire.' },
+  { id: 'gaff', name: 'Gaff', price: 0, own: true, desc: 'A hook on a pole for heaving big keepers aboard. Fish that must be released are freed on the leader instead.' },
+];
+export const isNet = (it) => !!it && (it.mode === 'castnet' || it.mode === 'dipnet' || it.mode === 'handnet');
+/** The gear record of a tackle store, with defaults so old saves load. */
+export function gearOf(t) {
+  if (!t.gear || typeof t.gear !== 'object') t.gear = {};
+  if (t.gear.net !== 2) t.gear.net = 1;
+  if (t.gear.gaff !== false) t.gear.gaff = true;
+  return t.gear;
+}
+
 // ------------------------------------------------------------------ family likes (Phase 3 table; species data now carries these)
 const AFF = {
   sardine: { bait: 1, spoon: 0.12, popper: 0, jig: 0.04, plug: 0 }, clownfish: { bait: 0.8, spoon: 0.04, popper: 0, jig: 0, plug: 0 },
@@ -409,6 +445,8 @@ export function normalizeTackle(t) {
   if (typeof t.cur === 'string' && !TACKLE_BY[t.cur] && LEGACY_IDS[t.cur]) t.cur = LEGACY_IDS[t.cur];
   if (!TACKLE_BY[t.cur] || !t.own.includes(t.cur) || !isLineItem(TACKLE_BY[t.cur])) t.cur = 'bait';
   t.teaser = !!t.teaser && t.own.includes('teaser');
+  const gear = gearOf(t);
+  if (!NET_BY[t.net] || !gear[t.net]) t.net = null;
   t.v = 2;
   return t;
 }

@@ -1,9 +1,7 @@
 // Node sim of the fight model in fishing.js (code between FIGHT-MODEL markers). Bot = "decent player":
 // holds when tension < 0.62 and no run arrow is showing; reacts after a delay.
-import fs from 'fs';
-const src = fs.readFileSync(new URL('../../fishing.js', import.meta.url), 'utf8');
-const code = src.split('// FIGHT-MODEL-BEGIN')[1].split('// FIGHT-MODEL-END')[0].replace(/export /g, '');
-const M = new Function(code + '; return { FIGHT, fightK, newFight, stepFight };')();
+// (Phase 6: the model moved to fight.js and is imported from there.)
+import * as M from '../../fight.js';
 let seed = 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const depthAt = () => 20;
 function run(wt, d0, opts = {}) {
@@ -16,7 +14,7 @@ function run(wt, d0, opts = {}) {
     queue.push([t + react, want]);
     while (queue.length && queue[0][0] <= t) held = queue.shift()[1];
     const ev = M.stepFight(f, held, dt, env); t += dt; maxD = Math.max(maxD, f.d);
-    if (ev === 'land' || ev === 'snap' || ev === 'thrown') return { ev, t, maxD };
+    if (ev === 'land' || ev === 'snap' || ev === 'thrown' || ev === 'cut' || ev === 'pulled') return { ev, t, maxD };
   }
   return { ev: 'timeout', t, maxD };
 }

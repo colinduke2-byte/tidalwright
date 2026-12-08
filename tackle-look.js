@@ -377,8 +377,8 @@ const BOX_CSS = `
 .tk-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 .tk-desc { margin-top: 8px; color: #cfe4f2; min-height: 2.6em; }
 `;
-const SWATCH = { live: '#7fd0ff', cut: '#e08a7a', gathered: '#d8b880', soft: '#b8e05a', hard: '#ff8a5a', metal: '#dfe7ec', troll: '#ff6ab0', special: '#9dffbf', basic: '#ffd27a' };
-const BEST_WORD = { still: 'wait', steady: 'steady', twitch: 'twitch', jig: 'jig', troll: 'troll' };
+const SWATCH = { live: '#7fd0ff', cut: '#e08a7a', gathered: '#d8b880', soft: '#b8e05a', hard: '#ff8a5a', metal: '#dfe7ec', troll: '#ff6ab0', special: '#9dffbf', basic: '#ffd27a', nets: '#c9b48a' };
+const BEST_WORD = { still: 'wait', steady: 'steady', twitch: 'twitch', jig: 'jig', troll: 'troll', net: 'a net, in place of the rod' };
 export function createTackleBox() {
   const st = document.createElement('style'); st.textContent = BOX_CSS; document.head.appendChild(st);
   const el = document.createElement('div'); el.className = 'tk-box'; el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Tackle box');

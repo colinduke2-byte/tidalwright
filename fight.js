@@ -229,7 +229,7 @@ export const BEHAVIOUR = {
   royalgramma: R('aquarium', 'h', 'take', [0.7, 0.75, 0, 0.25, 0, 0], 's', 'fine', 'spines', 'firm', 'It turns belly-up against the mesh.'),
   sailfish: R('keep', 'r', 'slash', [1.3, 1.2, 0.85, 0.25, 0, 0], '', 'leader', 'bill', 'firm', 'The tall fin opens as it breaks the surface.'),
   sandtiger: R('release', 'r+i', 'take', [1.3, 0.8, 0, 0.25, 0, 0], '', 'leader', 'teeth', 'teeth', 'A slow, heavy turn carries it past the wreck.'),
-  sardine: R('keep', 'c', 'take', [0.7, 0.8, 0, 0.25, 0, 0], '', 'net', '', 'firm', 'The whole net flashes silver.'),
+  sardine: R('keep', 'rc', 'take', [0.7, 0.8, 0, 0.25, 0, 0], '', 'net', '', 'firm', 'The whole net flashes silver.'),
   senorita: R('aquarium', 'h', 'take', [0.7, 0.75, 0, 0.25, 0, 0], '', 'fine', '', 'firm', 'The tail spot runs the length of the mesh.'),
   sergeantmajor: R('aquarium', 'rh', 'peck', [0.5, 0.75, 0, 0.25, 0, 0.7], '', 'net', 'spines', 'firm', 'The barred side turns and stiffens.'),
   sheepshead: R('keep', 'r', 'peck', [0.85, 0.8, 0, 0.25, 0, 0.7], '', 'net', 'spines', 'teeth', 'The line slips towards the barnacles.'),
@@ -323,7 +323,7 @@ export function netCatchable(sp, kind) {
 /** The landing hazard of a species: '' | 'spines' | 'venom' | 'shock' | 'teeth' | 'bill' | 'tail'. Only the first three hurt. */
 export function hazardOf(sp) { return behaviourOf(sp).hazard; }
 export const HAZARD = {   // hurt: health lost (danger.js, 0..1); numb: seconds of a slow reel hand; text for the catch card
-  spines: { hurt: 0.06, numb: 15, slow: 0.85, card: 'Spines', hit: 'Its spines went into your hand', tip: 'Tire a spiny fish right out before you net it.' },
+  spines: { hurt: 0, numb: 15, slow: 0.85, card: 'Spines', hit: 'Its spines went into your hand', tip: 'Tire a spiny fish right out before you net it.' },
   venom: { hurt: 0.14, numb: 60, slow: 0.65, card: 'Venomous spines', hit: 'A venomous spine caught your hand', tip: 'Your hand will be slow for a minute. Tire it right out before you net it.' },
   shock: { hurt: 0.1, numb: 10, slow: 0.5, card: 'Electric shock', hit: 'It gave you an electric shock', tip: 'Never touch it. Play it out and free it on the leader.' },
   teeth: { card: 'Teeth' }, bill: { card: 'Bill' }, tail: { card: 'Heavy tail' },
@@ -350,7 +350,7 @@ export function biteProfile(sp) { const st = behaviourOf(sp).bite; const p = BIT
 /** How well a strike t seconds into the window sets the hook: 1 solid (in the sweet part), 0.55 fair, 0.3 barely (the very start of a long take). */
 export function hookQuality(p, t) {
   if (t >= p.sweet[0] && t <= p.sweet[1]) return 1;
-  if (t < p.sweet[0]) return t < p.sweet[0] * 0.45 ? 0.3 : 0.55;
+  if (t < p.sweet[0]) return p.sweet[0] > 0.25 && t < p.sweet[0] * 0.45 ? 0.3 : 0.55;   // only the slow takers can be struck far too soon
   return 0.55;
 }
 
