@@ -41,3 +41,8 @@ Unfinished work saved on GitHub, to review and merge:
 - `wip/far` far islands and clouds, `wip/water3` water fixes, `wip/smack2` smack slot-check test fix: each ends in an
   unchecked snapshot of uncommitted files.
 - `wip/drafts` the ChatGPT field guide for all 260 species: batches 1 to 9 drafted, not all checked against the game.
+
+- Daytime rough sea (screenshot at 19 kn wind, broad reach, light rain): the reflection of the hull and sails is
+  almost a mirror in a whitecapped chop. It should break up and fade within a hull length as wind rises. Whitecaps
+  look like large flat smeared sheets with a repeating streak pattern spread evenly. They should be smaller, sit on the
+  crests, with thin wind streaks between them, and less visible tiling. Sent to the water agent (wip/water4).
