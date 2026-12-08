@@ -476,6 +476,10 @@ setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave ev
 let people = null;
 import('./villagers.js').then((m) => { people = m.createPeople({ scene, world, state, player, boat, ocean, weather, camera, net, journal, town, isle }); window.__tw.people = people; })
   .catch((e) => console.error('villagers.js: ' + e.message));
+// Phase 7 living (whalefall.js, settlers.js): the whale fall off Whalebone, and settlers who move in to Driftwood Key.
+let living = null;
+Promise.all([import('./whalefall.js'), import('./settlers.js')]).then(([W, S]) => { living = { fall: W.createWhaleFall({ scene, world, state, player, boat, ocean, camera, cam, net, journal }), settlers: S.createSettlers({ scene, world, state, player, camera, net, journal, weather }) }; window.__tw.whalefall = living.fall; window.__tw.settlers = living.settlers; })
+  .catch((e) => console.error('living: ' + e.message));
 let fishing = null;
 import('./fishing.js').then((m) => {
   // C: rarity weights the bite, a bait ball nearby speeds it; T: so does the turn of the tide near land. (W's events chain themselves on top.)
@@ -686,6 +690,7 @@ function step(dt) {
   cooking.update(dt);
   skills.update(dt); charLooks.update(dt);   // char
   if (people) people.update(dt, t);   // villagers.js and rescues.js (Phase 6 people)
+  if (living) { living.fall.update(dt, t, focus); living.settlers.update(dt, t); }   // Phase 7 living: the whale fall, the settlers
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
   zones.update(dt, t, focus, player.mode);
