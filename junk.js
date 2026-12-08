@@ -91,7 +91,7 @@ export const JUNK_RIG = {
   boxes: [{ x: JUNK.cargo.x, z0: JUNK.cargo.z0 - 0.05, z1: JUNK.cargo.z1 + 0.05 }],
   fenders: [0.2, 4.6, 8.6], deckLooks: { awning: false },   // (her mizzen's boom and its folded sail lie over the poop cabin where an awning would spread)
   // every part fits her but the salvage crane (her derrick is one) and the crow's nest (her yards hoist to the mastheads)
-  parts: ['keel', 'rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'lights', 'signal', 'bunk', 'sonar', 'livewell', 'icebox'],
+  parts: ['keel', 'rudder', 'copper', 'winch', 'vane', 'rods', 'lights', 'signal', 'bunk', 'sonar', 'livewell', 'icebox'],
 };
 
 // Her entry in shipyard.js TIERS. The stats are measured by tests/yard/polars.mjs (14 knots of wind, flat water) and checked
@@ -100,11 +100,11 @@ export const JUNK_RIG = {
 export const JUNK_TIER = { id: 'junk', name: 'Junk-rigged trader', price: 30000, crew: 4, holdK: 7, lengthM: 16, derrickKg: JUNK.derrick.kg, mastH: 11.9, draught: 1.6,
   text: 'A 16 metre trading junk with the biggest hold of any boat: a broad, deep hull with a flat transom, high quarters and a bluff bow, and three masts that need no rigging. Each sets one battened sail that reefs in a single pull and loses little drive, so one person can handle her in any weather. The derrick on her mainmast lifts cargo and heavy salvage finds without a crane. She is steady and dry and sails well with the wind free. She is slower than the schooner, will not point high and turns slowly.',
   tune: { hull: 1.08, acc: 0.4, turn: 0.52, turnLag: 0.46, flow: 3.5, heel: 0.5, lee: 1.12, knock: 0.35, gale: 3, point: -0.17, reefArea: JUNK.reefArea, reefRate: JUNK.reefRate }, K: 0.84, polar: { close: 0.62, free: 1.0, run: 0.55 },
-  stats: { speed: 8.6, turn: 9.4, accel: 11.0, heel: 9 } };
+  stats: { speed: 9.2, turn: 9.9, accel: 12.9, heel: 13 } };
 export const JUNK_SLOTS = [4, 3, 4, 4, 5];   // hull / rig / deck / cabin / work (docs/BOATS.md)
 // rowing.js ROW_TIERS: three pairs of long sweeps over her rail, the first abreast of the helm forward of her raised quarters, the
 // others in the clear between her houses, masts and cargo (tests/row/clear.mjs). She is the heaviest boat to pull.
-export const JUNK_ROW = { name: 'sweeps', pairs: 3, Lo: 7.8, inb: 1.45, blade: 2, z: [-1.43, 2.95, 6.3], period: 4.4, reach: 0.85, eff: 3.0, thrust: 0.42, c1: 0.11, c2: 0.09, inertia: 0.62, yaw: 0.075, yawDamp: 0.35,
+export const JUNK_ROW = { name: 'sweeps', pairs: 3, Lo: 7.8, inb: 1.28, blade: 2, z: [-1.43, 3.45, 6.3], period: 4.4, reach: 0.85, eff: 3.0, thrust: 0.42, c1: 0.11, c2: 0.09, inertia: 0.62, yaw: 0.075, yawDamp: 0.35,
   hull: JUNK_TIER.tune.hull, acc: JUNK_TIER.tune.acc, turn: JUNK_TIER.tune.turn };
 
 // Her tier number is her place in ship.js RIG, which is not known here (boats built side by side merge in any order). ship.js
@@ -116,7 +116,7 @@ export function onJunkTier(f) { if (_tier >= 0) f(_tier); else _wait.push(f); }
 export const junkTier = () => _tier;
 // galley.js: live fish her tanks hold (the most of any boat). mangroves.js BOATS: her beam and the clear water she needs between the
 // roots: more than any canal has (Heron Run, the widest, pinches to 12.1 m), so she is stopped at every mouth.
-export const JUNK_LIVE = 10, JUNK_CANAL = { name: 'junk-rigged trader', beam: 4.63, room: 12.6 };
+export const JUNK_LIVE = 10, JUNK_CANAL = { name: 'junk-rigged trader', beam: 4.19, room: 11.6 };
 
 // ───────────────────────────── The battened sail ─────────────────────────────
 // How many panels are down: all of them with the sail lowered, the reef's with it set. reefF is the luff fraction ship.js and
@@ -152,12 +152,15 @@ export function shapeJunkSail(mesh, m, drop, belly, luff, t, phase, twist, K) {
     const nl = Math.hypot(cx, cz) || 1, nx = cz / nl, nz = -cx / nl;                       // (0, 1, 0) x chord
     const edge = i === 0 || i === ROWS ? 0 : 1, sl = (yy - g.y0) / g.top;
     const sc = edge * open * (JUNK.camber + (1 - JUNK.camber) * Math.sin(Math.PI * f)) * (0.75 + 0.25 * Math.sin(Math.PI * Math.min(1, sl)));
+    const rM = K.gaffMastR(m, yy);
     const flapAmp = luff * gust * Math.max(len, 1) * JUNK.flog * edge * open;
     for (let j = 0; j <= COLS; j++, o += 3) {
       const r = j / COLS, fill = Math.sin(Math.PI * Math.pow(r, 0.85));
       const flap = flapAmp * Math.pow(r, 0.7) * (Math.sin(r * 7 - t * 14 + sl * 5 + phase) * 0.26 + Math.sin(r * 4 + t * 22 + sl * 9 + phase) * 0.1);
       const d = len * belly * fill * sc + flap;
-      arr[o] = xo + cx * r + nx * d; arr[o + 1] = yy + cy * r; arr[o + 2] = g.zf + cz * r + nz * d;
+      const z = g.zf + cz * r + nz * d, x = xo + cx * r + nx * d, az = Math.abs(z);
+      // on the tack that blows her against the mast the cloth lies on it, it does not pass through
+      arr[o] = az < rM + 0.45 ? Math.max(x, (rM + 0.035) * Math.min(1, (rM + 0.45 - az) / 0.3)) : x; arr[o + 1] = yy + cy * r; arr[o + 2] = z;
     }
   }
   mesh.geometry.attributes.position.needsUpdate = true;
@@ -332,10 +335,10 @@ export function buildJunkGear(B, D, G, K) {
 // stern, y 0.9): a big barn-door blade of planks hung on a long stock abaft the transom, deeper than her keel, with its
 // cheek pieces and straps. lv: the rudder part's level: a broader blade, then a shod foot (iron, then bronze).
 export function buildJunkRudder(TB, G, K, lv) {
-  const { C } = K, w = [1.0, 1.14, 1.26, 1.36][lv] * 1.05, deep = 2.25, top = -0.55, z0 = -0.2, shoe = lv > 2 ? '#a8763a' : C.metal;
-  TB.box(0.1, 1.5, 0.12, C.trim, 0, -0.62, -0.13);                                                            // the stock, up through the transom's head to the tiller
+  const { C } = K, w = [1.0, 1.14, 1.26, 1.36][lv] * 1.05, deep = 1.9, top = -0.6, z0 = -0.2, shoe = lv > 2 ? '#a8763a' : C.metal;
+  TB.box(0.1, 0.8, 0.12, C.trim, 0, -0.98, -0.13);                                                            // the stock: its head goes into a trunk in the transom under her name, and up inside to the tiller
   for (let k = 0; k < 4; k++) { const zz = z0 - w * (k + 0.5) / 4 + 0.06, h = deep - 0.12 * k; TB.box(0.075, h, w / 4 - 0.012, k % 2 ? C.bottom : C.boot || C.bottom, 0, top - h / 2, zz); }   // the blade's planks, shorter toward its after edge
   for (const y of [top - 0.35, top - 1.05, top - 1.7]) TB.box(0.1, 0.07, w * 0.86, C.trim, 0, y, z0 - w * 0.43 + 0.06);   // cheek pieces across the planks
-  for (const y of [-0.2, -0.95]) TB.box(0.13, 0.05, 0.2, C.metal, 0, y, -0.08);                                // straps on the transom
+  for (const y of [-0.64, -1.02]) TB.box(0.13, 0.05, 0.2, C.metal, 0, y, -0.08);                                // straps on the transom
   if (lv) TB.box(0.11, 0.06, w * 0.9, shoe, 0, top - deep + 0.03, z0 - w * 0.43 + 0.08);
 }

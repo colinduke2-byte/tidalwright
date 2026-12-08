@@ -2037,7 +2037,7 @@ export function createBoat(scene, ocean, world) {
     // Values that are missing or out of range are ignored. Returns { reef, anchored }.
     restoreRig({ reef, anchor } = {}) {
       if (Number.isFinite(reef) && reef >= 0 && reef <= 3) {
-        st.reef = Math.round(reef); st.reefA = REEF_AREA[st.reef]; st.reefF = REEF_LUFF[st.reef]; st.jibK = JIB_ROLL[st.reef];
+        st.reef = Math.round(reef); st.reefA = (TU.reefArea || REEF_AREA)[st.reef]; st.reefF = REEF_LUFF[st.reef]; st.jibK = JIB_ROLL[st.reef];
       }
       if (anchor === 1 && anc.state === 'up' && -groundAt(bowX(), bowZ()) <= ANCHOR_DEPTH) {
         letGo(true); anc.y = -anc.depth + 0.1; anc.state = 'set'; anc.lie = 1; st.hoist = 0;

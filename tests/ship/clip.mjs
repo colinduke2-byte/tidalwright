@@ -12,7 +12,7 @@ import { createRequire } from 'module';
 import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
-const tiers = (args.find((a) => /^[0-8](,[0-8])*$/.test(a)) || '0,1,2,3,4,5,6,7,8').split(',').map(Number);
+const tiers = (args.find((a) => /^\d+(,\d+)*$/.test(a)) || '0,1,2,3,4,5,6,7,8').split(',').map(Number);
 const LV = +((args.find((a) => a.startsWith('--lv=')) || '').slice(5)) || 9;
 const LOOK = Object.fromEntries((args.find((a) => a.startsWith('--look=')) || '').slice(7).split(',').filter(Boolean).map((q) => q.split(':')).map(([k, v]) => [k, +v]));
 const QUICK = args.includes('--quick'), JSON_OUT = (args.find((a) => a.startsWith('--json=')) || '').slice(7);
@@ -60,6 +60,7 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     ['cockpit', 'livewell'], ['cockpit', 'icebox'], ['cockpit', 'bucket'], ['cockpit', 'rodholders'], ['hull', 'pplat'], ['hull', 'pole'], ['hull', 'hatch'],
     ['rails', 'grill'], ['staff', 'grill'],   // the grill's clamp is bolted to the stern rail (galley.js), beside the ensign staff
     ['lugger*', 'hull'], ['lugger*', 'cap'], ['lugger*', 'bulwark'], ['lugger*', 'house*'], ['flap', 'hull'], ['flap', 'luggerknees'],   // the pearl lugger's diving gear stands on her deck, house and rail; her platforms hinge on her topsides
+    ['junk*', 'hull'], ['junk*', 'cap'], ['junk*', 'bulwark'], ['junk*', 'rails'], ['junkderrick', 'mast1'], ['junkderrick', 'house1'], ['junkbow', 'roller'], ['junkbow', 'chain'], ['junkbow', 'figurehead'], ['junkquarter', 'rods'], ['junkquarter', 'rodholders'], ['junkquarter', 'grill'], ['junkquarter', 'signal'],   // the junk-rigged trader: her bow plate and raised quarters are built on her hull and rails; the derrick's heel is on the mainmast and its crutch on the hatch; the roller, the chain and the figurehead are on the bow plate; the rod holders are let into her corner posts, the grill hangs on her stern board and the signal gun's swivel stands in her quarter rail
     ['cat*', 'hull'], ['cat*', 'rodholders'], ['cat*', 'cleats'], ['cat*', 'cap'], ['cat*', 'bulwark'], ['cat*', 'cat*'], ['cat*', 'rails'], ['cat*', 'stays'], ['cat*', 'backstay'], ['cat*', 'platform'], ['cat*', 'windlass'], ['cat*', 'roller'], ['cat*', 'chain'], ['cat*', 'lights'], ['cat*', 'plate'],   // the catamaran: her beams, catwalk, net and rudders join her hulls; the taffrail, the stays and the ground tackle stand on them
     ['smack*', 'hull'], ['smack*', 'cap'], ['smack*', 'bulwark'], ['smack*', 'house*'], ['smack*', 'battens'], ['smack*', 'partners'],   // the fishing smack's deck gear stands on her deck and houses and rail
     ['house*', 'fiferail'], ['sprit', 'lights'], ['rails', 'shrouds*'], ['winch', 'blocks'], ['bulwark', 'sprit'], ['bulwark', 'figurehead'], ['bulwark', 'chain'], ['bulwark', 'crane'], ['bobstay', 'whiskers'], ['stays', 'backstay'], ['bulwark', 'shrouds*'],

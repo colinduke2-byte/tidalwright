@@ -39,7 +39,7 @@ export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter'
   { name: 'dinghy', beam: 1.5, room: 4.4 }, { name: 'flats skiff', beam: 1.98, room: 5.2 }, { name: 'fishing smack', beam: 3.67, room: 9.6 },
   { name: 'pearl lugger', beam: 3.42, room: 9.4 },   // (she rowed Heron Run cleanly and stuck in a bend of Firefly Reach, 9.3 m)
   { name: 'catamaran', beam: 6.06, room: 12.5 }];
-onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: wider with her sweeps out than any canal (junk.js)   // (wider than any canal: she is stopped at every mouth)
+onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: her room with her sweeps out is in junk.js
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or

@@ -176,6 +176,7 @@ function ironSmoker(B, D, S) {
 // (settee, lockers and the bookshelf), which cabins.js builds as before.
 export const GALLEY_LEN = { 1: 1.18, 2: 1.0, 3: 1.22, 6: 1.0 };      // the counter with the sink and the stove
 const TANK_LEN = { 2: 0.46, 3: 0.5, 6: 0.46 }, ICE_LEN = { 2: 0.36, 3: 0.38, 6: 0.36 };
+onJunkTier((t) => { GALLEY_LEN[t] = 1.1; TANK_LEN[t] = 0.48; ICE_LEN[t] = 0.38; });   // the junk-rigged trader's poop cabin
 
 /**
  * The starboard side's runs: [{ kind: 'galley' | 'tank' | 'ice' | 'fill', z0, z1 }] from za to zEnd (the heater or the forward end).

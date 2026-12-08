@@ -29,7 +29,7 @@ const st = () => h.ev(() => window.__st());
 const press = (code, sec) => h.ev(([c, s]) => window.__press(c, s), [code, sec]);
 
 for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
-  const T = { 0: 'sloop', 1: 'cutter', 2: 'schooner', 3: 'three-master', 7: 'pearl lugger', 8: 'catamaran' }[tier];
+  const T = { 0: 'sloop', 1: 'cutter', 2: 'schooner', 3: 'three-master', 7: 'pearl lugger', 8: 'catamaran' }[tier] ?? (process.argv[3] || `boat ${tier}`);   // (a boat added later: her name is the next argument, her galley fittings the one after)
   await h.ev((t) => window.__fit(t, true), tier);
   let s = await st();
   ok(s.prompt === 'E go below', `${T}: at the hatch the prompt is "E go below" (${s.prompt})`);
@@ -84,7 +84,7 @@ for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
       await h.ev(() => { const tw = window.__tw; if (tw.journal.close) tw.journal.close(); tw.advance(0.1); });
     }
     // the galley and fish-keeping fittings: each has its own prompt, and E says what it is for in a plain sentence
-    const want = { 1: ['stove', 'sink'], 2: ['stove', 'sink', 'tank', 'ice'], 3: ['stove', 'sink', 'tank', 'ice'] }[tier];
+    const want = { 1: ['stove', 'sink'], 2: ['stove', 'sink', 'tank', 'ice'], 3: ['stove', 'sink', 'tank', 'ice'] }[tier] ?? (process.argv[4] || 'stove,sink,tank,ice').split(',');
     const say = { stove: /cold|cooking/i, sink: /sink/i, tank: /livewell/i, ice: /ice/i };
     for (const id of ['stove', 'sink', 'tank', 'ice']) {
       const sp = P.spots.find((x) => x.id === id);
