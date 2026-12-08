@@ -166,7 +166,7 @@ synthesized sounds, mix levels and distance falloff, and add audio settings. Mus
 discs hidden across the world (wrecks, ruins, landmarks, the tavern, rare finds) that you collect and play on a
 player aboard or at home, with an option for music on or off. Open: the player's "home island" idea, still to hear.
 
-## Phase 6: home and life at sea (Demo 6)
+## Phase 6: home and life at sea (Demo 7)
 Your island becomes a home, the boat becomes a place you live on, and every catch is useful.
 Fleet (docs/BOATS.md): the pearl lugger, the fishing smack and the catamaran; deck customising (teak or painted,
 rails, fittings, awnings), boat lights (lantern style, string lights, cabin glow) and furnishing the cabins.
@@ -222,7 +222,18 @@ becomes a reef over in-game weeks; beachcombing with fresh finds after every sto
 with style points; climbing to bird nests for photos and feathers (never eggs); shaking trees for coconuts and fruit;
 campfire nights on a beach to sleep, cook and hear a story or rumour.
 
-## Phase 7: trade, fleet and the found story (Demo 7)
+## Phase 7: trade, fleet and the found story (Demo 8)
+Moved from Phase 6 (player's decision, so Demo 7 is not held up):
+- crafting at the workshop: lures, nets, pots, spear tips and lift bags;
+- better dive lights: a wide-beam torch, a long-throw torch, a blue torch that makes coral and some fish glow, and a head lamp;
+- night fishing with a lamp over the side that draws squid and baitfish, then predators after them, with lamp upgrades
+  (the dip net's oil lamp for flying fish and squid is built);
+- cliff diving from marked heights with style points, and climbing to bird nests for photos and feathers (never eggs);
+- a whale fall that floats, sinks and becomes a reef over in-game weeks;
+- settlers who move in, take jobs and need homes (the villagers on the Key are built);
+- the relit lighthouse as a village landmark;
+- the Wayfinder mode (no compass or markers) and the Creative sandbox.
+
 Markets and traders, the bigger fleet from docs/BOATS.md, and the light story you piece together from finds, with an ending you can reach (free play goes on after it).
 Story ending (player's pick): a big discovery: what happened to the lost people, and the way into their drowned
 capital, which opens as a region in the huge world.
@@ -232,7 +243,7 @@ Prices that differ by island and change with supply; trade runs and island reque
 traders (player's note: up close today they are grey placeholder shapes, a box hull and two flat sails in one colour, unlit at night, not riding the waves; give them real hulls and rigs from the ship builder with a cheap far version, running lights and lit cabins at night, motion on the waves, wakes, steering clear of you, and the option to hail them, trade and take jobs); the racing yacht, the junk-rigged trader and the expedition ketch from docs/BOATS.md with their work rooms; rare parts from wrecks, contests and reputation; second-hand boats; crew stations per mast; a light story tying the lost
 civilisation, the lighthouse keeper, Captain Hale and the lost submarine together; deeper dive gear for the trench.
 
-## Phase 8: the home sea complete (Demo 8)
+## Phase 8: the home sea complete (Demo 9)
 Everything in the current 16 km sea finished to the AA standard before the world grows.
 Fleet finishing pass (docs/BOATS.md): carving, gold leaf, nameboards, sail emblems, signal flags and island burgees,
 bell, wheel and tiller styles; every option checked on every boat; all 12 boats brought up to the best one. More
