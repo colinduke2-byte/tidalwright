@@ -1,8 +1,8 @@
 // Tidewright: the racing yacht (docs/BOATS.md section 1, Phase 6 fleet wave 2): a 12 m classic racing yacht of the
 // game's era. A long, narrow, low hull with long overhangs (a spoon bow and a counter stern), a long lead keel with a
 // cut-away forefoot and the rudder hung on its sternpost, a flush deck with a small varnished doghouse over the
-// companionway, a butterfly skylight and two cowl vents, a tall Bermudan mainsail on a long boom and a big overlapping
-// jib (the genoa) from the stem head.
+// companionway, a butterfly skylight and two cowl vents, a tall Bermudan mainsail on a long boom and a big jib from
+// the stem head, its clew just short of the mast (not overlapping: see RIG_ENTRY).
 //
 // ship.js owns every boat (RIG, refitBoatModel, drawExtraRig) and calls in here through small hooks, as it does for
 // fleet.js: K is ship.js's KIT (V, C, the hull functions of the lines in use, makeBatch, hullFlag, dk, bul). Her rig,
@@ -63,14 +63,16 @@ export const RIG_ENTRY = {
 
 // Her entry in shipyard.js TIERS. Measured by tests/yard/polars.mjs --tier=<tierOf('yacht')> and tests/fleet/yacht.mjs.
 // tune (ocean.js boat.tune): a long, light, narrow hull that is quick (hull, acc), points higher than any boat (point),
-// heels a lot and early (heel, gale: overpowered sooner), is knocked about by a breaking sea (knock), answers the helm at
+// heels a lot (heel; gale at the sloop's 0, which is faster to windward in 11 m/s than -1). Under full sail on a beam reach in
+// 11 m/s a strong cat's-paw lays her past the broach angle and she rounds up (the cutter does the same with her heel); her
+// third reef stops it. She is knocked about by a breaking sea (knock), answers the helm at
 // once and turns quickly for her length (turn, turnLag, flow), and her deep keel holds her up to windward (lee).
 // polar: her drive by apparent wind angle (shipyard.js createSailPlan): the best of all close-hauled, less with the wind free.
 export const TIER = { id: 'yacht', name: 'Racing yacht', price: 16000, crew: 3, holdK: 1.2, lengthM: 12,
-  text: 'A 12 metre racing yacht: a long, low hull with long overhangs, a deep lead keel, a flush deck and a tall mainsail over a big overlapping genoa. She is the fastest boat to windward and in light air, and points higher than any other. She heels a long way, is quick and lively on the helm, and has a small hold and a little cabin.',
-  tune: { hull: 1.45, acc: 0.95, turn: 0.98, turnLag: 1.1, flow: 2.3, heel: 1.2, lee: 0.62, knock: 1.35, gale: -1, point: 0.1, ground: 1.0 },
+  text: 'A 12 metre racing yacht: a long, low hull with long overhangs, a deep lead keel, a flush deck and a tall mainsail on a long boom and a big jib. She is the fastest boat to windward and in light air, and points higher than any other. She heels a long way, is quick and lively on the helm, and has a small hold and a little cabin.',
+  tune: { hull: 1.45, acc: 0.95, turn: 0.98, turnLag: 1.1, flow: 2.3, heel: 1.2, lee: 0.62, knock: 1.35, gale: 0, point: 0.1, ground: 1.0 },
   K: 1.12, polar: { close: 1.25, free: 0.66, run: 0.08 },
-  stats: { speed: 11.0, turn: 5.6, accel: 5.0, heel: 27 } };
+  stats: { speed: 11.4, turn: 5.1, accel: 8.6, heel: 33 } };
 
 /** Her lines for ship.js (as makeLines returns them). */
 export function lines() {
