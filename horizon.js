@@ -51,6 +51,14 @@ export const HAZE_GLSL = /* glsl */`
     float m = abs(d) < 0.002 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d;
     return m * uHazeP.x;
   }
+  // The horizon band: the sea within a few degrees below the horizon melts into the sky's horizon colour so the two meet
+  // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon);
+  // land and sails seen through the same angles take the very same melt (twFarHaze), so a far island fades into the band
+  // exactly like the sea under it instead of standing in it as a pale cut-out with a flat bottom.
+  float twHorizonBand(float s) { return 1.0 - smoothstep(0.003, 0.018, s); }
+  // Haze strength (0..0.97) for a thing at distance dist along sight line s (sin of the angle below the horizon, negative above):
+  // the sea's own melt at that angle, carried a little way above the horizon so the tops of far land fade with their feet.
+  float twFarHaze(float dist, float s) { return smoothstep(150.0, 900.0, dist) * twHorizonBand(s * 0.6) * (1.0 - smoothstep(0.003, 0.014, -s)) * 0.97; }
   vec3 twHazeCol(vec3 d) { return twSky(normalize(vec3(d.x, clamp(d.y, 0.0, 0.1), d.z) + vec3(1e-5, 0.0, 0.0))); }
 `;
 
@@ -83,6 +91,8 @@ export const CLOUD_GLSL = /* glsl */`
     vec3 c = mix(uCloudShade, uCloudLit, lit);
     float sd = max(dot(d, uSkySun), 0.0);
     c += uGlowCol * (pow(sd, 6.0) * (1.0 - a * 0.6) * uGlowK * 0.9);  // silver lining round the sun, strongest on thin edges
+    float rim = 1.0 - smoothstep(th, th + w * 3.0, n);                // a lit rim on the feathered edge: the sun-side glow catches the thin cloud
+    c += uGlowCol * (rim * (0.12 + 0.5 * pow(sd, 3.0)) * uGlowK);
     c = mix(c, uHzCol, (1.0 - fade) * 0.6 + 0.3 * exp(-d.y * 9.0));   // aerial haze low down
     return vec4(c, a);
   }
@@ -188,7 +198,7 @@ function createClouds(scene, geo, sky, shared = null) {
         float fine = (texture2D(uCloudTex, p * 0.7 + uCloudOff * 2.3).g - 0.5) * 0.12
           + (texture2D(uCloudTex, p * 2.3 + uCloudOff * 4.1).r - 0.5) * 0.07;
         float n = twCloudBody(p) + fine;
-        float w = clamp(fwidth(n) * 1.2, 0.004, 0.06);                 // painted edge: crisp, but never aliased
+        float w = clamp(fwidth(n) * 1.2, 0.05, 0.13);                  // feathered edge: soft, never a hard cut-out
         vec4 c = twCloudCol(d, p, n, fine, w);
         if (c.a < 0.003) discard;
         gl_FragColor = c;
