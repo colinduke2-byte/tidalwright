@@ -445,7 +445,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
   }
   function updateWalkers(dt, t) {
     const v = view(), h = state.hour(), plan = dayPlan(h, storm()), cp = camera ? camera.position : player.position;
-    const near = Math.hypot(cp.x, cp.z) < TUNE.drawR;
+    const pp = player.position, near = Math.hypot(cp.x, cp.z) < TUNE.drawR || Math.hypot(pp.x, pp.z) < TUNE.drawR;
     let i = 0;
     for (const S of SETTLERS) {
       const rec = v.s[S.id], on = near && rec && (rec.st === 'home' || rec.st === 'waiting');
@@ -594,6 +594,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       if (state.g.money < cost.coins) return { ok: false, reason: `Not enough money: it costs ${cost.coins} coins and you have ${state.g.money}.` };
       state.addMoney(-cost.coins); for (const [m, n] of Object.entries(cost.mats)) H.addMaterial(m, -n);
       v.h[p.id] = { style, size, addon, who: S.id }; rec.st = 'home'; rec.plot = p.id; rec.sad = 0; dirty = true;
+      rebuildHouses();   // now: the game is paused behind the board
       state.emit && state.emit('change'); state.save && state.save();
       return { ok: true, text: `The ${STYLES[style][size][0].toLowerCase()} is built and ${first(S)} moves in. “${S.arriving}”` };
     }

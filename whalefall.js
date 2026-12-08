@@ -263,7 +263,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
     return (state.g.day - s.d0) + (state.hour() - s.h0) / 24;
   }
   function start(day = state.g.day, hour = state.hour()) {
-    const s = save(); s.d0 = Math.max(1, day | 0); s.h0 = hour; state.emit && state.emit('change');
+    const s = save(); s.d0 = Math.max(1, day | 0); s.h0 = hour; tick = 0; state.emit && state.emit('change');   // tick 0: the map mark and the host's block now
   }
 
   // ───────── the scene ─────────
@@ -383,7 +383,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
     camUI.innerHTML = '<div class="box"><b class="t"></b><p class="s"></p><p class="a"></p><p class="f"></p><p class="j"></p><p class="n"></p></div><div class="help"><kbd>A</kbd><kbd>D</kbd> round · <kbd>W</kbd><kbd>S</kbd> up and down · <kbd>Wheel</kbd> nearer · <kbd>F</kbd> photograph · <kbd>E</kbd> or <kbd>Esc</kbd> bring it up</div>';
     const css = document.createElement('style');
     css.textContent = `.twwf{position:fixed;inset:0;pointer-events:none;z-index:24;font:12.5px/1.45 system-ui,sans-serif;color:#eaf7ff;box-shadow:inset 0 0 160px 60px rgba(0,0,0,.7)}
-.twwf .box{position:absolute;left:16px;top:16px;max-width:min(30em,calc(100vw - 32px));background:rgba(8,30,46,.72);border-radius:10px;padding:10px 12px}
+.twwf .box{position:absolute;right:16px;top:170px;max-width:min(26em,calc(100vw - 32px));max-height:calc(100vh - 260px);overflow:auto;background:rgba(8,30,46,.72);border-radius:10px;padding:10px 12px}
 .twwf .t{color:#ffd27a;font-size:15px;font-weight:600}.twwf p{margin:5px 0 0}.twwf .f{color:#a9cbe0;font-style:italic}.twwf .j{color:#8fe3b0}.twwf .n{color:#cfe3ef;white-space:pre-wrap}
 .twwf .help{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(8,30,46,.72);border-radius:10px;padding:6px 12px;white-space:nowrap}
 .twwf kbd{display:inline-block;min-width:1.4em;padding:0 4px;margin:0 2px;border-radius:4px;background:rgba(255,255,255,.12);text-align:center;font:inherit}`;

@@ -37,7 +37,7 @@ ok(A.map.length === 1 && /dead whale/.test(A.map[0]), 'the map marks the gulls o
 
 const B = await h.ev(() => {
   const T = window.__tw, F = T.whalefall, out = {};
-  T.state.g.time += 1200 * 0.5; T.boat.position.set(F.site.x + 200, 0, F.site.z - 150); T.advance(0.5);   // half a day on: everything has gathered
+  T.state.g.time += 1200 * 0.7; T.boat.position.set(F.site.x + 200, 0, F.site.z - 150); T.advance(0.5);   // most of a day on: everything has gathered
   const G = F.groups.surf; out.surf = G.visible; out.gulls = G.getObjectByName('whalefall-gulls').count; out.tigers = G.getObjectByName('whalefall-tigers').count;
   out.carcass = G.getObjectByName('whalefall-carcass').visible; out.slick = G.getObjectByName('whalefall-slick').visible; out.bottom = F.groups.bottom.visible;
   out.canLower = F.canLower(); T.player.onNear(); out.prompt = T.player.prompt;
@@ -97,11 +97,11 @@ const K = await h.ev(() => { const T = window.__tw, F = T.whalefall; window.disp
 ok(!K.lowered && !K.paused && !K.ui, 'E brings the camera up and the game goes on', K);
 // save and an old save
 const Sv = await h.ev(() => { const T = window.__tw; T.state.save(); const k = 'tidewright.save.v1', g = JSON.parse(localStorage.getItem(k)); const kept = g.whalefall; delete g.whalefall; localStorage.setItem(k, JSON.stringify(g)); T.state.load(); T.advance(0.1); const old = T.whalefall.age(); g.whalefall = kept; localStorage.setItem(k, JSON.stringify(g)); T.state.load(); T.advance(0.1); return { kept: kept && kept.d0, old, again: T.whalefall.age() != null, jobs: T.state.g.whalefall.jobs }; });
-ok(Sv.kept === 2 && Sv.old === null && Sv.again && Sv.jobs.fish > 0, 'the fall and the jobs are saved; an old save without it loads with none', Sv);
+ok(Sv.kept === 2 && Sv.old != null && Sv.old < 0.01 && Sv.again && Sv.jobs.fish > 0, 'the fall and the jobs are saved; an old save without it has none of its own (a fresh one starts near Whalebone)', Sv);
 // co-op: a guest sees the host's fall
 const Co = await h.ev(() => {
   const T = window.__tw, F = T.whalefall, net = T.net, real = Object.getOwnPropertyDescriptor(net, 'mode'), realHP = net.hostPresence, out = {};
-  Object.defineProperty(net, 'mode', { configurable: true, get: () => 'host' }); T.advance(0.1); out.pub = JSON.parse(JSON.stringify(T.home._sharedW.wf || null));
+  Object.defineProperty(net, 'mode', { configurable: true, get: () => 'host' }); T.advance(1.1); out.pub = JSON.parse(JSON.stringify(T.home._sharedW.wf || null));
   Object.defineProperty(net, 'mode', { configurable: true, get: () => 'guest' }); net.hostPresence = () => ({ w: { wf: [3, 1200, 5, 1200] } });
   out.guestAge = F.age(); out.guestStage = F.stage().id;
   Object.defineProperty(net, 'mode', real); net.hostPresence = realHP; out.back = F.age() > 10;
@@ -110,7 +110,7 @@ const Co = await h.ev(() => {
 ok(Array.isArray(Co.pub) && Co.pub[0] === 2 && Co.guestAge === 2 && Co.guestStage === 'drift' && Co.back, 'co-op: the host publishes the fall and a guest reads its age from the host', Co);
 
 // ═════════════ 2. the settlers ═════════════
-await h.ev(() => { const T = window.__tw; localStorage.clear(); T.state.newGame(); T.state.g.money = 1e6; T.advance(0.2); });
+await h.ev(() => { const T = window.__tw; localStorage.clear(); T.state.newGame(); T.state.g.money = 1e6; T.boat.position.set(-4, 0, -96); T.boat.speed = 0; T.player.setMode('helm'); T.advance(0.2); });   // back home from Whalebone
 const PL = await h.ev(async () => {
   const T = window.__tw, W = T.world, M = await import('./settlers.js'), out = [];
   for (const p of M.PLOTS) {
@@ -171,8 +171,9 @@ const S4 = await h.ev(() => {
   const W = St.walkers.get('endellion'); out.plan = W && W.plan;
   T.state.interactables.find((i) => i.id === 'settler-endellion').use(); out.req = T.state.g.settlers.s.endellion.req;
   // fetch the sand at Palm Ring
-  __twTeleport(1900 + 60, -1300 + 40, 'walk'); T.advance(0.3);
-  const g = T.world.groundAt(1960, -1260); out.palmGround = +g.toFixed(1);
+  let px = 0, pz = 0, g = -1e9;   // a dry spot on the ring
+  for (let r = 200; r <= 500 && g < 1.5; r += 20) for (let k = 0; k < 24 && g < 1.5; k++) { px = 1900 + Math.sin(k / 24 * Math.PI * 2) * r; pz = -1300 + Math.cos(k / 24 * Math.PI * 2) * r; g = T.world.groundAt(px, pz); }
+  __twTeleport(px, pz, 'walk'); T.advance(0.3); out.palmGround = +g.toFixed(1); out.mode = T.player.mode;
   T.player.near.use = null; T.player.onNear(); out.fetchPrompt = T.player.prompt; T.player.onInteract(T.clock.t); out.req2 = T.state.g.settlers.s.endellion.req;
   __twTeleport(-30, 18, 'walk'); T.advance(0.3);
   St.talk('endellion'); out.req3 = T.state.g.settlers.s.endellion.req; out.keep = T.state.g.settlers.keep;
@@ -194,7 +195,7 @@ const S6b = await h.ev(() => {
   out.build = St.act('build', { id: 'wilmet', plot: 'p6', style: 'stone' }).ok;
   out.lesson = St.act('lesson', { id: 'wilmet' }); out.again = St.act('lesson', { id: 'wilmet' }).reason;
   // nobody talks to her and her house loses its front room (a test edit): she grows unhappy and leaves
-  T.state.g.settlers.h.p6.addon = false; T.state.g.settlers.s.wilmet.talk = T.state.g.day - 10;
+  T.state.g.settlers.h.p6.addon = false; T.state.g.settlers.s.wilmet.talk = Math.max(1, T.state.g.day - 10);
   const toasts = []; const J = T.journal, t0 = J.toast; J.toast = (h) => { toasts.push(h); return t0.call(J, h); };
   for (let i = 0; i < 6 && T.state.g.settlers.s.wilmet.st === 'home'; i++) { T.state.g.day++; T.advance(0.2); }
   J.toast = t0;
@@ -208,7 +209,8 @@ await h.ev(() => { const T = window.__tw, St = T.settlers; const r = St.list().f
 await h.ev(() => { const T = window.__tw, c = T.camera; __twTeleport(-20, 0, 'walk'); T.advance(0.2); c.position.set(-62, 26, 40); c.lookAt(-27, 3, 15); c.fov = 50; c.updateProjectionMatrix(); });
 await shot('7-village-west');
 // save and reload
-const Sv2 = await h.ev(() => { const T = window.__tw; T.state.save(); const before = JSON.stringify(T.state.g.settlers); T.state.load(); T.advance(0.2); return { same: JSON.stringify(T.state.g.settlers) === before, houses: Object.keys(T.settlers.houses()).length, mesh: !!T.settlers.group.getObjectByName('settler-houses') }; });
+const Sv2 = await h.ev(() => { const T = window.__tw; T.state.save(); const before = JSON.stringify(T.state.g.settlers); T.state.load(); T.advance(0.2); const after = JSON.stringify(T.state.g.settlers), diff = []; const walk = (a, b, k) => { if (a && b && typeof a === 'object' && typeof b === 'object') { for (const q of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[q], b[q], k + '.' + q); } else if (JSON.stringify(a) !== JSON.stringify(b)) diff.push(k + ': ' + JSON.stringify(a) + ' -> ' + JSON.stringify(b)); }; walk(JSON.parse(before), JSON.parse(after), 'settlers');
+  return { same: after === before, diff: diff.slice(0, 8), houses: Object.keys(T.settlers.houses()).length, mesh: !!T.settlers.group.getObjectByName('settler-houses') }; });
 ok(Sv2.same && Sv2.houses >= 2 && Sv2.mesh, 'the settlers and their houses come back with the save', Sv2);
 // co-op: the host publishes the village, a guest draws it and cannot build
 const Co2 = await h.ev(() => {
