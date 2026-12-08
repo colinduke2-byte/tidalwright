@@ -901,7 +901,7 @@ function makeSeaLions(K, c, forced) {
       break;
     }
   }
-  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH, { pose: false }), fx = K.getFx();
+  const NW = 4, NH = spots.length, herd = new Herd(K.scene, sp, NW + NH), fx = K.getFx();
   const W = [];
   for (let i = 0; i < NW; i++) {
     const a = a0 + rnd(-0.8, 0.8), r = I.r + rnd(10, 30);

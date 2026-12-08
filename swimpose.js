@@ -26,6 +26,8 @@ export const POSE = {
   bigshark: { yaw: 0.5, pitch: 0.4, roll: 1.0, k: 2.5, bank: 1.0, bankMax: 0.3, arch: 0.9, beat: 0.7 },
   manta:    { yaw: 1.0, pitch: 1.4, roll: 1.6, k: 3.5, bank: 1.2, bankMax: 0.6, arch: 0.25, beat: 0.6 },
   ray:      { yaw: 1.5, pitch: 1.2, roll: 2.0, k: 4, bank: 0.9, bankMax: 0.6, arch: 0.3, beat: 0.6 },
+  seal:     { yaw: 3.0, pitch: 3.0, roll: 4.0, k: 6, bank: 0.3, bankMax: 0.5, arch: 0.4, beat: 0.5 },
+  squid:    { yaw: 1.6, pitch: 1.2, roll: 1.5, k: 4, bank: 0.3, bankMax: 0.3, arch: 0, beat: 0.5 },
   turtle:   { yaw: 0.9, pitch: 0.8, roll: 1.4, k: 3.5, bank: 0.8, bankMax: 0.35, arch: 0, beat: 0.6 },
 };
 /** The pose group for a resolved species, or null for animals this module leaves alone. */
@@ -35,6 +37,8 @@ export function poseGroup(sp) {
   if (sp.family === 'cetacean') return sp.length > 6 ? 'whale' : 'dolphin';
   if (sp.family === 'ray') return plan === 'manta' || sp.length > 2.5 ? 'manta' : 'ray';
   if (sp.family === 'turtle') return 'turtle';
+  if (sp.family === 'seal') return 'seal';
+  if (sp.family === 'squid') return 'squid';
   if (sp.family === 'shark') return sp.length > 5 ? 'bigshark' : 'shark';
   return null;
 }
@@ -72,7 +76,7 @@ export class PoseFilter {
     const ey = wrap(yaw - this.yaw[i]);
     this.yr[i] += (clamp(ey * k, -C.yaw, C.yaw) - this.yr[i]) * kk;
     this.yaw[i] = wrap(this.yaw[i] + this.yr[i] * dt);
-    const ep = pitch - this.pitch[i];
+    const ep = wrap(pitch - this.pitch[i]);   // a loop that wraps keeps turning the same way
     this.pr[i] += (clamp(ep * k, -C.pitch, C.pitch) - this.pr[i]) * kk;
     this.pitch[i] += this.pr[i] * dt;
     if (Math.abs(this.pitch[i] - pitch) > Math.PI) this.pitch[i] += TAU * Math.round((pitch - this.pitch[i]) / TAU);   // a loop that wrapped
@@ -109,7 +113,8 @@ export function followPose(o, dt, yaw, pitch, roll, C) {
   if (o.dYaw === undefined || !(dt > 1e-4) || !C) { if (o.dYaw === undefined || !C) { o.dYaw = yaw; o.dPitch = pitch; o.dRoll = roll; o.dYr = o.dPr = o.dRr = 0; } return; }
   const k = C.k, kk = Math.min(1, dt * k * 1.6);
   o.dYr += (clamp(wrap(yaw - o.dYaw) * k, -C.yaw, C.yaw) - o.dYr) * kk; o.dYaw = wrap(o.dYaw + o.dYr * dt);
-  o.dPr += (clamp((pitch - o.dPitch) * k, -C.pitch, C.pitch) - o.dPr) * kk; o.dPitch += o.dPr * dt;
+  o.dPr += (clamp(wrap(pitch - o.dPitch) * k, -C.pitch, C.pitch) - o.dPr) * kk; o.dPitch += o.dPr * dt;
+  if (Math.abs(o.dPitch - pitch) > Math.PI) o.dPitch += TAU * Math.round((pitch - o.dPitch) / TAU);
   o.dRr += (clamp(wrap(roll - o.dRoll) * k * 1.5, -C.roll, C.roll) - o.dRr) * Math.min(1, dt * k * 2.4); o.dRoll += o.dRr * dt;
 }
 

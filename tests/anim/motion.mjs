@@ -163,6 +163,20 @@ if (!NODE_ONLY) {
     }
     await h.ev(() => __tw.schools.force(null));
   }
+  if (want('seal')) {   // the sea lion colony at Stillwater Rock: playing round a diver (dashes, loops)
+    const I = { x: -4300, z: -1900, r: 200 };   // Stillwater Rock (atlas.js kelprock)
+    if (I) { const w = await deepSpot(I.x, I.z + I.r + 30, -6, -25); if (w) await h.ev(([x, z]) => { __tw.sharks.debug.clear(); __twTeleport(x, z, 'dive', -4, 0, 0.1); __tw.life.reset(__tw.player.position); __tw.advance(2); }, [w.x, w.z]); }
+    await h.ev(() => __tw.encounters.force('sealions'));
+    judge('sea lions (colony)', await record('^encounter-sealion$', 30), speciesById('sealion'), { beatCheck: false });
+  }
+  if (want('guide')) {   // the guide animals (guides.js): a turtle and a dolphin leading the player
+    for (const [id, spid, mode] of [['turtle', 'turtle', 'dive'], ['dolphin', 'dolphin', 'swim']]) {
+      await dive(-6, -20); if (mode === 'swim') await h.ev(() => { const P = __tw.player.position; __twTeleport(P.x, P.z, 'swim', 0, 0, 0.1); __tw.advance(1); });
+      const okF = await h.ev((id) => __tw.guides.force(id), id);
+      if (!okF) { ok(`guide ${id} starts`, false); continue; }
+      judge(`guide ${id}`, await record('^critter-' + id + '$', 25), speciesById(spid), { beatCheck: false });
+    }
+  }
   if (want('shark')) {
     await dive(-7, -12);
     await h.ev(() => { const S = __tw.sharks; for (const [k, d, a] of [['greyreef', 9, 0], ['tiger', 12, 2]]) { const s = S.debug.spawn(k, d, a); S.debug.force(s, 'orbit', { esc: 0.3, rad: 8, interest: 1 }); } });

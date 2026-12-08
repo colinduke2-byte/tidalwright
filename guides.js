@@ -29,6 +29,7 @@ import { ISLANDS } from './atlas.js';
 import { WRECKS } from './zones.js';
 import { meshSDF, pushOut, fbm3, sdEllipsoid, sdCapsule, sdBox, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
+import { followPose, POSE, poseGroup } from './swimpose.js';   // drawn pose under per-species turn and pitch rate caps
 import { Body, FishBody, GeoBuilder, critMat, matrixOf as M, colourOf as C, mulberry, specById, hookInteract } from './critters.js';
 
 const TAU = Math.PI * 2;
@@ -339,14 +340,20 @@ function makeBody(scene, kind, critters) {
     glow.name = 'guide-squid-glow'; root.add(glow);
   }
   let ph = 0; const who = {}, extras = [];   // turn-bend state of the lead animal and of the others (extra())
+  // render only: the drawn heading, pitch and roll follow the trail's under the species' rate caps (swimpose.js)
+  const capsP = POSE[poseGroup(sp)] ?? POSE.squid, lead = {}, extrasP = [];
   return { kind, root,
     put(x, y, z, yaw, pitch, roll, v, flap = 1, dt = 0) {
       ph += dt * (2 + v * 2.5);
       if (dt > 0) { FishBody.dt = dt; FishBody.now += dt; }
+      followPose(lead, dt, yaw, pitch, roll, capsP); yaw = lead.dYaw; pitch = lead.dPitch; roll = lead.dRoll;
       fish.begin(); fish.put(x, y, z, yaw, pitch, roll, s, ph, 0.5 + 0.5 * flap, who);
       if (glow) { glow.position.set(x, y, z); glow.material.opacity = 0.06 + 0.12 * SHARED.night.value + 0.03 * Math.sin(ph * 0.5); }
     },
-    extra(x, y, z, yaw, pitch) { fish.put(x, y, z, yaw, pitch, 0, s, ph + 1.7, 1, extras[fish.n] ?? (extras[fish.n] = {})); },
+    extra(x, y, z, yaw, pitch) {
+      const q = extrasP[fish.n] ?? (extrasP[fish.n] = {}); followPose(q, FishBody.dt, yaw, pitch, 0, capsP);
+      fish.put(x, y, z, q.dYaw, q.dPitch, q.dRoll, s, ph + 1.7, 1, extras[fish.n] ?? (extras[fish.n] = {}));
+    },
     end() { fish.end(); },
     dispose() { scene.remove(root); fish.mesh.geometry.dispose(); if (glow) { glow.geometry.dispose(); glow.material.dispose(); } } };
 }
