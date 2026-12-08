@@ -15,7 +15,9 @@ const src = fs.readFileSync(new URL('./clip.mjs', import.meta.url), 'utf8');
 const a = src.indexOf('const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {'), b = src.indexOf('}, [tiers, QUICK, LV, LOOK]);');
 let body = src.slice(src.indexOf('{', a) + 1, b).replace("const THREE = await import('three'); const Y = await import('./shipyard.js');", '');
 const scene = new THREE.Scene(), ocean = createOcean(scene);
-const boat = createBoat(scene, ocean, { groundAt: () => -60, spawn: { x: 0, z: 0, heading: 0 } });
+// 12 m of water: the last case of each tier lets the anchor go with the sails down (ocean.js restoreRig sets it only within
+// ANCHOR_DEPTH, 40 m); in 60 m it never held, so every tier reported 'stowed sails x down' and the next tier began heeled.
+const boat = createBoat(scene, ocean, { groundAt: () => -12, spawn: { x: 0, z: 0, heading: 0 } });
 const model = boat.debug.model, st = boat.debug.st;
 let plan = null, t = 0;
 const yard = {
