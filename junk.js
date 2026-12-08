@@ -99,8 +99,8 @@ export const JUNK_RIG = {
 // mastH, draught: her size for arches and berths (the other boats' are tables in shipyard.js).
 export const JUNK_TIER = { id: 'junk', name: 'Junk-rigged trader', price: 30000, crew: 4, holdK: 7, lengthM: 16, derrickKg: JUNK.derrick.kg, mastH: 11.9, draught: 1.6,
   text: 'A 16 metre trading junk with the biggest hold of any boat: a broad, deep hull with a flat transom, high quarters and a bluff bow, and three masts that need no rigging. Each sets one battened sail that reefs in a single pull and loses little drive, so one person can handle her in any weather. The derrick on her mainmast lifts cargo and heavy salvage finds without a crane. She is steady and dry and sails well with the wind free. She is slower than the schooner, will not point high and turns slowly.',
-  tune: { hull: 1.08, acc: 0.4, turn: 0.52, turnLag: 0.46, flow: 3.5, heel: 0.5, lee: 1.12, knock: 0.35, gale: 3, point: -0.17, reefArea: JUNK.reefArea, reefRate: JUNK.reefRate }, K: 0.84, polar: { close: 0.62, free: 1.0, run: 0.55 },
-  stats: { speed: 9.2, turn: 9.9, accel: 12.9, heel: 13 } };
+  tune: { hull: 1.08, acc: 0.4, turn: 0.55, turnLag: 0.46, flow: 3.5, heel: 0.5, lee: 1.12, knock: 0.35, gale: 3, point: -0.12, reefArea: JUNK.reefArea, reefRate: JUNK.reefRate }, K: 0.84, polar: { close: 0.62, free: 1.0, run: 0.55 },
+  stats: { speed: 9.2, turn: 9.4, accel: 12.9, heel: 13 } };
 export const JUNK_SLOTS = [4, 3, 4, 4, 5];   // hull / rig / deck / cabin / work (docs/BOATS.md)
 // rowing.js ROW_TIERS: three pairs of long sweeps over her rail, the first abreast of the helm forward of her raised quarters, the
 // others in the clear between her houses, masts and cargo (tests/row/clear.mjs). She is the heaviest boat to pull.
