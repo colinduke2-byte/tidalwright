@@ -136,11 +136,11 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   let pv = null;
   function previewInit() {
     const s = new THREE.Scene();
-    s.add(new THREE.HemisphereLight('#e4f2ff', '#8a7a64', 1.5));
-    const sun = new THREE.DirectionalLight('#fff2dc', 2.0); sun.position.set(2.5, 4, 3.5); s.add(sun);
+    s.add(new THREE.HemisphereLight('#cfe6f5', '#4a5a60', 1.05));   // close to the main scene's light (index.html: hemisphere 1.1, sun 2.2)
+    const sun = new THREE.DirectionalLight('#fff2dc', 1.8); sun.position.set(3, 4, 3); s.add(sun);
     const cam = new THREE.PerspectiveCamera(22, PV.w / PV.h, 0.1, 30); cam.position.set(0, 1.02, 5.4); cam.lookAt(0, 0.93, 0);
     const W = PV.w * PV.k, H = PV.h * PV.k;
-    const rt = new THREE.WebGLRenderTarget(W, H); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;   // drawn as to the canvas (sRGB), as post.js does
+    const rt = new THREE.WebGLRenderTarget(W, H); rt.texture.colorSpace = THREE.SRGBColorSpace;   // an sRGB 8-bit buffer: the GPU encodes on write, so the pixels read back are as on the canvas
     pv = { s, cam, rt, W, H, buf: new Uint8Array(W * H * 4), img: null, rig: null, code: '', yaw: 0.45, water: false };
   }
   function poseRig(r) {
@@ -183,6 +183,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     mode = TABS[m] ? m : 'chest'; tab = TABS[mode][0][0]; note = ''; noteBad = false;
     saved = C().look ? cleanLook(C().look, C()) : defaultLook();
     draft = { ...saved };
+    if (pv) { pv.water = false; pv.yaw = 0.45; }   // each opening starts on deck, three-quarter view
     root = document.createElement('div'); root.className = 'twk';
     for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu', 'keydown']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
     root.addEventListener('click', onClick);
@@ -233,7 +234,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
       h += `<h3>${esc(SELLERS[k])}</h3>`;
       for (const w of list[k]) {
         const have = owns(c, w.id), trying = draft[w.slot] === w.id;
-        h += `<div class="twk-row"><div><b>${esc(w.name)}</b><span>${esc(w.text)}</span></div>${btn('try', trying ? 'Trying on' : 'Try on', trying, `data-s="${w.slot}" data-id="${w.id}"`)}${have ? '<small>In your chest</small>' : btn('buy', `Buy <small>${w.price}</small>`, false, `data-id="${w.id}"`)}</div>`;
+        h += `<div class="twk-row"><div><b>${esc(w.name)}</b><span>${esc(w.text)}</span></div>${btn('try', trying ? (have && saved[w.slot] === w.id ? 'Wearing' : 'Trying on') : 'Try on', trying, `data-s="${w.slot}" data-id="${w.id}"`)}${have ? '<small>In your chest</small>' : btn('buy', `Buy <small>${w.price}</small>`, false, `data-id="${w.id}"`)}</div>`;
       }
     }
     return h;
