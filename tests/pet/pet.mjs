@@ -109,7 +109,10 @@ for (const type of ['cat', 'parrot']) for (let tier = 0; tier <= 5; tier++) {
     let last = null, steps = 0;
     const gp = tw.boat.group;
     const sample = () => {
-      const v = P.view(); if (!v.shown) { return; }
+      const v = P.view();
+      // below decks in a squall (a boat with a cabin): sheltered, a state the game reports (shown false, act 'below'), counted as a sample
+      if (!v.shown && v.act === 'below') { worst.n++; worst.acts.below = (worst.acts.below || 0) + 1; return; }
+      if (!v.shown) { return; }
       worst.n++;
       const parrot = v.type === 'parrot', x = v.x, z = v.z;
       // the outline of the deck, with the rail's margin
@@ -223,12 +226,16 @@ for (const type of ['cat', 'parrot']) for (let tier = 0; tier <= 5; tier++) {
     // rain: it goes to the cabin side and crouches
     d.setOverride('wet', true); tw.advance(0.1); const wacts = []; for (let k = 0; k < 150; k++) { tw.advance(0.1); if (wacts[wacts.length - 1] !== P.act) wacts.push(P.act); }
     const v = P.view(), L = d.layout, nearStorm = Math.min(Math.hypot(v.x - L.spots.stormL.x, v.z - L.spots.stormL.z), Math.hypot(v.x - L.spots.stormR.x, v.z - L.spots.stormR.z));
+    const nearHatch = Math.hypot(v.x - L.spots.night.x, v.z - L.spots.night.z), below = !!L.below;
     d.setOverride('wet', false);
-    return { bird, after, wacts, nearStorm, act: P.act };
+    return { bird, after, wacts, nearStorm, nearHatch, below, act: P.act };
   });
   ok('birds: a gull near makes the cat sit and watch, facing it', r.bird.acts.includes('watch') && r.bird.yawToBird < 0.5, `${r.bird.acts.join(' > ')}, off by ${r.bird.yawToBird.toFixed(2)} rad`);
   ok('birds: when the gull is gone it goes back to what it was doing', r.after !== 'watch', r.after);
-  ok('rain: the cat goes to the cabin side and hides', r.wacts.includes('hide') && r.nearStorm < 0.4 && r.act === 'hide', `${r.wacts.join(' > ')}, ${r.nearStorm.toFixed(2)} m from the storm spot`);
+  // a boat with a cabin: the cat goes down the hatch (act below, not drawn); a boat without one: it crouches at the storm spot
+  ok(r.below ? 'rain: on a boat with a cabin the cat goes below' : 'rain: the cat goes to the cabin side and hides',
+    r.below ? r.wacts.includes('below') && r.nearHatch < 0.4 && r.act === 'below' : r.wacts.includes('hide') && r.nearStorm < 0.4 && r.act === 'hide',
+    `${r.wacts.join(' > ')}, ${r.below ? r.nearHatch.toFixed(2) + ' m from the hatch' : r.nearStorm.toFixed(2) + ' m from the storm spot'}`);
   const pr = await ev(async () => {
     const tw = window.__tw, S = tw.state, P = tw.pet, d = P.debug;
     delete S.g.pet; S.emit('load', S.g); S.g.money = 500; P.buy('parrot', 'Polly', 1); tw.advance(0.5);

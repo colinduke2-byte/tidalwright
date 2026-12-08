@@ -27,6 +27,7 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
+import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -88,7 +89,7 @@ export const tierOf = (id) => TIERS.findIndex((t) => t.id === id);
 // Boat upgrades. levels: [{ name, price, text }] (level 0 = not fitted). does: one plain sentence for the list.
 // Most parts come in three: basic, good and best, each a different thing to see on the boat (ship.js buildPartTiers) and each priced
 // about three times the one before (docs/PROGRESSION.md). The crane and the bunk are one of a kind.
-export const TIER_WORDS = ['Basic', 'Good', 'Best'];
+export const TIER_WORDS = ['Basic', 'Good', 'Best', 'Rare'];   // (a rare level is never for sale: parts2.js)
 export const UPGRADES = {
   keel:     { name: 'Keel and ballast', does: 'Less heel, less leeway, and she points closer to the wind.',
     levels: [{ name: 'Lead ballast', price: 600, text: 'Heels 12% less, slips sideways 20% less and points 2 degrees closer to the wind.' }, { name: 'Deep keel', price: 1800, text: 'Heels 22% less, slips sideways 38% less and points 4 degrees closer to the wind.' },
@@ -133,6 +134,7 @@ export const UPGRADES = {
   nest:     { name: 'Crow\'s nest', does: 'A lookout aloft calls out bait balls, big fish and wrecks from far off, with a bearing.',
     levels: [{ name: 'Crow\'s nest', price: 1600, text: 'On the tallest mast.' }, { name: 'Railed crow\'s nest', price: 4800, text: 'A taller tub with a guard rail. The lookout sees half as far again.' },
       { name: 'Great top', price: 12000, text: 'A brass-bound top on braces, with a spyglass on the rail. The lookout sees more than twice as far.' }] },
+  ...PARTS2,   // parts2.js: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks (new keys stay at the end)
 };
 export const UP_KEYS = Object.keys(UPGRADES);
 // Slots. Five kinds; a part fits only a free slot of its kind. SLOTS[tier] lists hull / rig / deck / cabin / work (docs/BOATS.md).
@@ -140,10 +142,10 @@ export const SLOT_KINDS = ['hull', 'rig', 'deck', 'cabin', 'work'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabin', work: 'Work' };
 export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4], [2, 2, 3, 2, 3], [3, 2, 5, 3, 2]];
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
-export const partFits = (tier, k) => !RIG[tier].parts || RIG[tier].parts.includes(k);
+export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
 export const KIND_OF = { keel: 'hull', rudder: 'hull', copper: 'hull', winch: 'rig', vane: 'rig',
   rods: 'deck', platform: 'deck', crane: 'deck', lights: 'deck', signal: 'deck', nest: 'deck',
-  bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work' };
+  bunk: 'cabin', sonar: 'work', livewell: 'work', icebox: 'work', ...P2_KIND };
 export const slotCap = (tier, kind) => SLOTS[tier][SLOT_KINDS.indexOf(kind)];
 /** The labour fee for fitting a part on a boat: 25 coins and 4% of the part's price. Taking a part off is free. */
 export const partLabour = (k, lv) => 25 + Math.round(UPGRADES[k].levels[lv - 1].price * 0.04);
@@ -338,6 +340,7 @@ export function applyTune(boat, tier, up = {}) {
   if (rud) { T.turn *= [1, 1.14, 1.28, 1.4][rud]; T.turnLag *= [1, 1.2, 1.4, 1.6][rud]; T.flow *= [1, 0.85, 0.7, 0.58][rud]; }
   if (cu) { T.hull *= [1, 1.05, 1.07, 1.09][cu]; T.acc *= [1, 1.08, 1.11, 1.14][cu]; }
   if (winch) T.sheetRate *= [1, 1.5, 2.2, 3][winch];
+  p2Tune(T, up);   // storm sails (parts2.js)
 }
 
 // The sail plan of a larger rig: the sheets and reefs of every sail that is not ocean.js's own mainsail, and what they
@@ -828,6 +831,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   }
   function buyUp(k) {
     const U = UPGRADES[k], lv = Y.up[k] | 0; if (!U || lv >= U.levels.length) return { ok: false, reason: 'Already at the best one.' };
+    if (U.levels[lv].rare) return { ok: false, reason: `The ${U.levels[lv].name.toLowerCase()} is not for sale. ${U.levels[lv].text.split('.')[0]}.` };
     const b = blocked(); if (b) return { ok: false, reason: b };
     const why = fitProblem(Y, Y.tier, k, lv + 1); if (why) return { ok: false, reason: why };
     const r = pay(U.levels[lv].price, U.levels[lv].name.toLowerCase()); if (!r.ok) return r;
@@ -1045,11 +1049,11 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     }
     for (const k of UP_KEYS) {
       if (!partFits(Y.tier, k)) continue;   // a small boat is only offered the parts made for her
-      const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv], can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
+      const U = UPGRADES[k], lv = Y.up[k] | 0, nx = U.levels[lv] && !U.levels[lv].rare ? U.levels[lv] : null, can = nx && state.g.money >= nx.price, kind = KIND_OF[k], full = !lv && slotUse(Y, Y.tier)[kind].free <= 0;
       const stored = Y.store.filter((q) => q.k === k).length;
       // the tiers of this part: a chip each (basic, good, best), filled up to the one fitted
       const nT = U.levels.length, tierWord = (n) => (nT > 1 ? TIER_WORDS[nT === 2 && n === 1 ? 2 : n] : '');
-      const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${U.levels.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.price.toLocaleString('en-US')} coins">${tierWord(n)}</span>`).join('')}</div>` : '';
+      const chips = nT > 1 ? `<div class="twy-tiers" role="list" aria-label="${esc(U.name)}: ${lv ? `${tierWord(lv - 1).toLowerCase()} fitted` : 'not fitted'}">${U.levels.map((Lv, n) => `<span role="listitem" class="${n < lv ? 'on' : n === lv && !Lv.rare ? 'next' : ''}" title="${esc(Lv.name)}, ${Lv.rare ? 'not for sale' : `${Lv.price.toLocaleString('en-US')} coins`}">${tierWord(n)}</span>`).join('')}</div>` : '';
       h += `<div class="twy-card${lv ? ' here' : ''}"><div class="twy-cardhead"><div><b>${esc(U.name)}</b><small><span class="twy-kind">${SLOT_NAMES[kind]} slot</span> ${lv ? `${esc(U.levels[lv - 1].name)} fitted` : 'Not fitted'}</small></div>
         ${nx ? `<div class="twy-price${can ? '' : ' dim'}">${nx.price.toLocaleString('en-US')}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="up" data-k="${k}" data-key="u${k}">Buy</button>` : `<div class="twy-tag">${nT > 1 ? 'Best fitted' : 'Fitted'}</div>`}</div>
         ${chips}<p>${esc(U.does)}${nx ? `<br><span>Next${nT > 1 ? ` (${tierWord(lv).toLowerCase()})` : ''}: ${esc(nx.name.toLowerCase())}. ${esc(nx.text)}</span>` : ''}${full ? `<br><span class="twy-bad">No free ${kind} slot on this boat.</span>` : ''}${stored ? `<br><span class="twy-stored">You have ${stored === 1 ? 'one' : stored} in storage: fit ${stored === 1 ? 'it' : 'them'} from the Fitting tab for the labour fee only.</span>` : ''}</p></div>`;
