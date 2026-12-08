@@ -555,6 +555,13 @@ The `COOK_STUB` table in `modes.js` holds the suggested food value of each dish 
 salad 18, fish broth 20, smoked fish 30, grilled fish 35, coconut fish curry 55, a full meal 70). Cook calls
 `window.__tw.modes.eat({ food, water, rest, name })` or `state.emit('eat', { ... })`; in Normal both do nothing.
 
+Sleeping: `state.sleep()` (the hut bed, the market) is wrapped: rest goes to full and food and water fall at 35% of the day
+rate for the hours slept. `travel.js` sleeps by calling `state.advanceTime` in hour steps while the game is paused behind its
+card, as it does for the hired skipper and fast travel. `modes.js` reads a paused skip that starts between 18:00 and 06:00 as
+sleep (rest +14.5 an hour, food and water at the sleeping rate) and any other paused skip as a voyage at the helm. The owner
+can be exact: `window.__tw.modes.sleeping(true)` before the skip, `sleeping(false)` for a voyage that happens at night, and
+`sleeping(null)` after. Recommendation to the travel agent: call it, three lines in `travel.js` `sleep()` and `skipper()`.
+
 ---
 
 ## 6. Numbers from the other Phase 6 modules
@@ -566,11 +573,12 @@ modules is edited from here; the right-hand column is a recommendation to the ow
 | Agent | Branch state at the last fetch | Prices and rewards found | Recommendation |
 |---|---|---|---|
 | life (pet, wildlife) | `wip/life` holds the pet (`pet.js`) | cat 40, parrot 150 (`PET_PRICE`) | Fine: under 0.2 hours of income. No rescue or photography rewards in the branch yet. |
+| travel | `wip/travel`: `travel.js`, `outposts.js` | Outposts: jetty 500, hut 700, trading stall 900, storage 600, smokehouse 1,200, beacon 1,500, plus timber 4, stone 3, rope 5 each. Skipper 20 coins a km (at least 40). Fast travel 30 plus 25 a km (x0.75 to a beacon). Hired hand 150 and 10% of the day's earnings. | All match the table in 5.6, so no change. The hand's 10% is fair at hour 5 and grows with income: at hour 50 one hand costs about 430 coins an hour, a fair price for the work. Sleeping: see 5.7, call `modes.sleeping()`. |
+| world | `wip/world`: `activities.js` (pots) | Pot 18 coins, 1 owned, up to 4; 1.6 animals a soaked day, up to 3 days and 5 animals a haul; finds in `FIND_PRICES` (coconut 3, green coconut 2). Trap animals sell for about 10 to 50 coins (lobsters 48 to 52, octopus 26, crabs 10 to 19, deep spider crab 129). | **Too strong at hour 1.** Four pots hauled every few days make about 100 coins an hour each (a haul of up to 5 animals at about 20 coins, once an hour of play), so 18 coins of pots can nearly double the 448 coins an hour of the first hour. The module should add 10 to 20% to income (100 to 200 coins an hour at hour 5 with 4 pots). Suggested: `potPerDay` 0.8, `potDaysCap` 2, `potPrice` 60 (the first still free): about 50 coins an hour a pot, 190 for four, 19% of the income at hour 5. |
+| fish | `wip/fish`: the fight model | No prices | A fight that is easier or harder moves the seconds per fish in 5.2; the simulation reads `fightK` and the `tire` formula from `fishing.js` and must be rechecked when it merges. |
 | home | no branch pushed | none | Use the table in 5.6 (house 1,200 to boathouse 3,500). Keep every price in one table at the top of `home.js`. |
 | cook | no branch pushed | none | Tavern dishes 10 to 25 coins; food values from `COOK_STUB` for Survival; smoked fish worth 1.5 to 2 times far from home. |
-| travel | no branch pushed | none | Fast travel 30 plus 25 a km, hired skipper 20 a km, outposts per 5.6. Sleeping aboard must call `state.sleep()` so Survival restores rest. |
 | people | no branch pushed | none | Rescue rewards 150 to 600 by tier (30 to 90 minutes of income at the hour) and a share of the catch for a hired hand, never a wage. |
-| world | no branch pushed | none | Pots and beachcombing should add 10 to 20% to income, not more: they are passive. |
 
 ---
 

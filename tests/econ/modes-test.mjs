@@ -5,7 +5,7 @@ const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 const M = await import('../../modes.js');
 const { createGameState, DAY_SECONDS, SAVE_KEY } = await import('../../state.js');
-const { MODES, SURVIVAL, emptyMode, migrateMode, newGameMode, stepMeters, levelOf, worstLevel, penaltyOf, blackoutDue, blackoutCause, applyRestore, applySleep, createModes } = M;
+const { MODES, SURVIVAL, stepSleep, emptyMode, migrateMode, newGameMode, stepMeters, levelOf, worstLevel, penaltyOf, blackoutDue, blackoutCause, applyRestore, applySleep, createModes } = M;
 let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `  [${typeof info === 'string' ? info : JSON.stringify(info)}]` : ''}`); };
 const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
@@ -120,6 +120,20 @@ async function game(id) {
   g.s.g.mode.rest = 4; g.s.g.time = 22 / 24 * DAY_SECONDS; g.s.sleep();
   ok('Survival: sleeping through the real state.sleep() fills rest', g.s.g.mode.rest === 100 && g.s.hour() === 6);
   ok('Survival: eat() and the \'eat\' event restore', (() => { g.s.g.mode.food = 10; g.modes.eat({ food: 35, name: 'grilled fish' }); const a = g.s.g.mode.food; g.s.emit('eat', { food: 20 }); return a === 45 && g.s.g.mode.food === 65; })());
+  {   // a clock skip behind a card (travel.js): sleep at night, a voyage by day, or what its owner says
+    const k = await game('survival'); k.s.g.mode.rest = 10; k.s.g.mode.food = 60; k.s.g.mode.water = 70; k.s.g.time = 22 / 24 * DAY_SECONDS; k.s.paused = true;
+    for (let i = 0; i < 8; i++) k.s.advanceTime(DAY_SECONDS / 24);
+    ok('Survival: a paused clock skip through the night counts as sleep: rest is back, food and water fell slowly', k.s.g.mode.rest >= 99 && k.s.g.mode.food > 56 && k.s.g.mode.water > 64, [k.s.g.mode.rest, k.s.g.mode.food, k.s.g.mode.water]);
+    const d = await game('survival'); d.s.g.mode.rest = 50; d.s.g.time = 10 / 24 * DAY_SECONDS; d.s.paused = true;
+    for (let i = 0; i < 4; i++) d.s.advanceTime(DAY_SECONDS / 24);
+    ok('Survival: a paused skip by day is a voyage: rest falls', d.s.g.mode.rest < 50, d.s.g.mode.rest);
+    d.modes.sleeping(true); d.s.advanceTime(DAY_SECONDS / 24); const r1 = d.s.g.mode.rest; d.modes.sleeping(null);
+    ok('modes.sleeping(true) forces sleep at any hour', r1 > 50 - 6 && d.s.g.mode.rest === r1);
+    const n = await game('survival'); n.s.g.mode.rest = 10; n.s.g.time = 22 / 24 * DAY_SECONDS; n.s.paused = true; n.modes.sleeping(false);
+    n.s.advanceTime(DAY_SECONDS / 24); ok('modes.sleeping(false) says it is a voyage even at night', n.s.g.mode.rest < 10);
+    const m2 = emptyMode('survival'); m2.rest = 0; stepSleep(m2, 8 * DAY_SECONDS / 24); ok('stepSleep: eight hours fills rest, never above 100', m2.rest === 100);
+    const nn = await game('normal'); nn.s.paused = true; nn.s.advanceTime(1000); ok('Normal: a paused skip changes nothing', nn.s.g.mode.id === 'normal');
+  }
   ok('Survival: Normal may be switched to, Survival may not be switched back to', g.modes.setMode('normal') === true && g.s.g.mode.id === 'normal' && g.modes.setMode('survival') === false);
 }
 {

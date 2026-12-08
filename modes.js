@@ -48,6 +48,8 @@ export const SURVIVAL = {
   blur: [0, 0.15, 0.35, 0.6],            // edge darkening of the view, 0..1
   blackoutHours: 2,                      // game hours at empty before a black-out
   wake: { food: 35, water: 45, rest: 60 },   // meters after a black-out
+  restPerSleepHour: 14.5,                // rest gained for each game hour asleep (a full night from 22:00 to 06:00 fills it)
+  skipNight: [18, 6],                    // a clock skip while the game is paused, starting in these hours (from, until), counts as sleep unless modes.sleeping(false) was called
   // water: free from the spring at the hut and the tap at the dock; a cask aboard (litres by boat id); 1 litre = 12 points
   pointsPerLitre: 12,
   caskLitres: { sloop: 20, dinghy: 4, skiff: 8, cutter: 40, smack: 60, schooner: 80, classic: 100 },
@@ -129,6 +131,13 @@ export function applyRestore(m, r) {
   if (m.food > 0 && m.water > 0 && m.rest > 0) m.zero = 0;
   return m;
 }
+/** Asleep for dt game seconds (a clock skip at night, or modes.sleeping(true)): rest rises, food and water fall at the sleeping rate. */
+export function stepSleep(m, dt) {
+  if (m.id !== 'survival' || !(dt > 0)) return m;
+  stepMeters(m, dt, { sleeping: true });
+  m.rest = clamp(m.rest + SURVIVAL.restPerSleepHour * dt / (DAY / 24), 0, SURVIVAL.max); m.zero = 0;
+  return m;
+}
 /** Sleeping from `hour` until 06:00: rest comes back to full, food and water fall at the sleeping rate for those hours. */
 export function applySleep(m, hour) {
   if (m.id !== 'survival') return m;
@@ -195,12 +204,18 @@ export function createModes({ state, player = null, boat = null, world = null, m
   }
 
   // ---- time: wrap state.advanceTime and state.sleep (index.html needs no edit). Both do nothing in Normal mode.
+  // A clock skip (travel.js: sleep aboard, the hired skipper, fast travel) calls advanceTime while the game is paused behind its card. At night that
+  // is sleep; the owner of the skip can say so exactly with modes.sleeping(true/false) (false: it is a voyage, not sleep). An ordinary frame is never paused.
+  let forcedSleep = null;
+  const nightSkip = (h) => h >= SURVIVAL.skipNight[0] || h < SURVIVAL.skipNight[1];
   const advance0 = state.advanceTime.bind(state);
   state.advanceTime = (dt) => {
+    const hour0 = state.hour();
     advance0(dt);
     if (!survival() || !(dt > 0)) return;
     const m = mode(), before = { food: m.food, water: m.water, rest: m.rest };
-    stepMeters(m, dt, { activity: player ? player.mode : 'helm', hour: state.hour() });
+    const asleep = forcedSleep != null ? forcedSleep : (state.paused && nightSkip(hour0));
+    if (asleep) stepSleep(m, dt); else stepMeters(m, dt, { activity: state.paused ? 'helm' : (player ? player.mode : 'helm'), hour: state.hour() });
     for (const k of ['food', 'water', 'rest']) notice(k, before[k], m[k]);
     // aboard with water in the cask: take a sip when thirsty
     if (m.water < SURVIVAL.autoSipBelow && m.cask > 0 && aboard()) {
@@ -236,6 +251,8 @@ export function createModes({ state, player = null, boat = null, world = null, m
       if (id === 'normal' && m.id === 'survival') { state.g.mode = { id: 'normal' }; paint(); state.emit('mode', 'normal'); state.emit('change'); state.save(); return true; }
       return id === m.id;
     },
+    /** The owner of a clock skip says whether it is sleep (true), a voyage (false), or lets modes.js guess (null). Always set it back to null. */
+    sleeping(v) { forcedSleep = v == null ? null : !!v; },
     paint, COOK_STUB, SURVIVAL, MODES,
   };
   state.on('eat', (e) => api.eat(e));
