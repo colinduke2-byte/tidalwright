@@ -79,3 +79,8 @@ Unfinished work saved on GitHub, to review and merge:
 - Economy: the world pots (wip/world) pay too much at hour 1. Suggested potPerDay 0.8, potDaysCap 2, potPrice 60.
   Hour 50 income (3,808/h) sits at the floor of its target and rests on the module guesses in tests/econ/sim.mjs;
   measure in real play. Home buildings total about 128,000 coins, a second big sink beside the boats.
+- Tests failing on main before co-op home: tests/pet/pet.mjs (5 checks: the cat's out-of-water samples, and the
+  feed prompt is taken by "E set a pot over the side"); tests/crew/stations.mjs "per-sail sync" (16-18 mrad against
+  15) and "Q on the lookout" (a frenzy message can overwrite the call).
+- Co-op home leftovers: the cabins' own bunk UI has no co-op card (sleep still goes through the gated
+  travel.sleep); a garden pick in progress is lost if the host leaves; guests see other players' pots but cannot haul them.
