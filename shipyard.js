@@ -580,7 +580,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (player.mode !== 'helm' || boat.anchored) return;
     // V: wind angle, then (with the course keeper) compass course, then off
     if (!pilot.on) { pilot.on = true; pilot.compass = false; pilot.twa = boat.twa; }
-    else if (!pilot.compass && up('vane') >= 2) { pilot.compass = true; pilot.hdg = boat.heading; }
+    else if (!pilot.compass && up('vane') >= 2 && !blind()) { pilot.compass = true; pilot.hdg = boat.heading; }   // (no compass course with the compass hidden: Wayfinder, a night voyage)
     else pilot.on = false;
     say(!pilot.on ? 'Wind vane off. You have the helm.' : pilot.compass ? `Course keeper set: holding ${compassDeg(pilot.hdg)} degrees by the compass. Steer to take over.`
       : `Wind vane set: holding ${Math.round(Math.abs(boat.twa) * 180 / Math.PI)} degrees off the wind. Steer to take over.`);

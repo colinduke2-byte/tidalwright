@@ -81,7 +81,7 @@ ok(!(await q(() => window.__tw.modes.setMode('survival'))), 'Survival cannot be 
 // ---- a plain New game is Normal and looks like it always did
 await q(() => window.__tw.menu.showTitle());
 ok(/Normal|Survival/.test(await label('mode')), 'title again');
-await q(() => { const m = [...document.querySelectorAll('.twm [data-act="mode"]')][0]; if (/Survival/.test(m.textContent)) m.click(); });
+for (let i = 0; i < 4; i++) await q(() => { const m = [...document.querySelectorAll('.twm [data-act="mode"]')][0]; if (!/Normal/.test(m.textContent)) m.click(); });   // (four modes since Phase 7: step round to Normal)
 ok(/Normal/.test(await label('mode')), 'title: mode button is back on Normal');
 ok(await click('new'), 'title: New game with a save asks first'); await q(() => window.__tw.advance(0.2));
 ok(await click('new-yes'), 'confirm: Replace it and start over'); await q(() => window.__tw.advance(0.5));

@@ -102,6 +102,14 @@ export function createGameState() {
       S.g.bag.push(item); S.emit('change');
       return 'bag';
     },
+    /** A fish or find from another player (cooptrade.js): it keeps its own catch day, so its freshness is right, and it is not
+     *  counted as your catch. Goes to `to` ('bag' or 'hold') when there is room. Returns where it went, or null. */
+    giveItem(entry, to = 'bag') {
+      if (to === 'bag' ? S.bagFull() : S.holdKgUsed() + entry.weight > S.stat('holdKg')) return null;
+      const item = { ...entry, id: nextId++ };
+      S.g[to === 'bag' ? 'bag' : 'hold'].push(item); S.emit('change');
+      return to === 'bag' ? 'bag' : 'hold';
+    },
     /** Move items between 'bag' and 'hold'. Returns number moved (stops when the destination is full). */
     moveFish(ids, from, to) {
       let n = 0;
@@ -156,21 +164,22 @@ export function createGameState() {
 
     // ---- save / load (localStorage, wrapped: storage can be blocked)
     writeWorld: null,          // the lead sets this: () => ({ boat, player }) captured into g.world on save
+    saveKey: SAVE_KEY,         // modes.js: a Creative game saves under its own key (menu.js picks the key before New game or Continue)
     save() {
-      try { if (S.writeWorld) S.g.world = S.writeWorld(); localStorage.setItem(SAVE_KEY, JSON.stringify(S.g)); S.emit('saved'); return true; }
+      try { if (S.writeWorld) S.g.world = S.writeWorld(); localStorage.setItem(S.saveKey, JSON.stringify(S.g)); S.emit('saved'); return true; }
       catch (e) { return false; }
     },
-    hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } },
+    hasSave(key = S.saveKey) { try { return !!localStorage.getItem(key); } catch (e) { return false; } },
     load() {
       try {
-        const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false;
+        const raw = localStorage.getItem(S.saveKey); if (!raw) return false;
         const g = migrate(JSON.parse(raw)); if (!g) return false;
         S.g = g; nextId = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));
         S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
       } catch (e) { return false; }
     },
     newGame() { S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
-    deleteSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ } },
+    deleteSave() { try { localStorage.removeItem(S.saveKey); } catch (e) { /* storage blocked */ } },
   };
   return S;
 }

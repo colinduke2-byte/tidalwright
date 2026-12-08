@@ -5,7 +5,7 @@
 //   menu.onTitle  true while the title screen (or a card opened from it) is showing: orbit the camera, hide the HUD, etc.
 // The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
 import { SAVE_KEY } from './state.js';
-import { MODES, MODE_ORDER, newGameMode } from './modes.js';   // Normal and Survival, chosen on the title screen (modes.js)
+import { MODES, MODE_ORDER, newGameMode, saveKeyFor } from './modes.js';   // Normal, Survival, Wayfinder and Creative, chosen on the title screen (modes.js)
 
 const CSS = `
 .twm, .twm * { box-sizing: border-box; }
@@ -101,7 +101,7 @@ const CONTROLS = [
     [kbd('B'), 'Fire a signal flare, once you carry them'], [kbd('Z'), 'Sleep aboard after 18:00, anchored or tied up, once the boat has a bunk'],
     [kbd('Q'), 'Hold to work the bilge pump when she is taking water'], [kbd('Shift', 'Q'), 'Mend a knock with a repair kit'],
     [kbd('K'), 'Under a night sky: draw the constellations from your star charts, and read a star\'s height and bearing in the ring (sextant)'],
-    [kbd('U'), 'On a night voyage: take a fix from the stars'], [kbd('N'), 'On a night voyage: press twice to give up'],
+    [kbd('U'), 'On a night voyage: take a fix from the stars. In Wayfinder mode, at sea: read the sun, the stars, the swell, the birds and the land'], [kbd('N'), 'On a night voyage: press twice to give up'],
     [kbd('E'), 'Let go of the helm and stand up on deck; she sails on as you left her']]],
   ['Fishing', [[kbd('2'), 'Take the rod in hand'], [kbd('Left mouse'), 'Hold to cast, let go to throw. Over about 2.5 knots, click to let a line out astern and troll'],
     [kbd('T'), 'Tap for the next bait or lure you own. Hold to open the tackle box'],
@@ -140,7 +140,8 @@ const CONTROLS = [
   ['Playing with friends', [['Pause menu', '"Play with friends" hosts or joins a game'],
     ['Shared', 'The host\'s Key, boat and village are shared. The host builds; a guest can give coins and materials to the Key'],
     ['Night', 'The night passes only when everyone in the game has turned in'],
-    ['Pots and fires', 'Everyone sees every pot buoy and beach fire. Only the one who set a pot can haul it']]],
+    ['Pots and fires', 'Everyone sees every pot buoy and beach fire. Only the one who set a pot can haul it'],
+    ['Trade', '"Trade with friends" in the pause menu gives or sells a catch, a find or a boat part. E at the shared stall beside the market puts your catch up for sale']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
 
@@ -174,7 +175,8 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
       const g = JSON.parse(raw);
       if (!g || typeof g !== 'object') return { bad: true };
-      return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null, survival: !!(g.mode && g.mode.id === 'survival') };
+      return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null, survival: !!(g.mode && g.mode.id === 'survival'),
+        mode: g.mode && Object.prototype.hasOwnProperty.call(MODES, g.mode.id) && g.mode.id !== 'normal' ? MODES[g.mode.id].name : '' };
     } catch (e) { return { bad: true }; }
   }
   /** Why saving would fail, in plain words, or '' when storage works. */
@@ -221,9 +223,9 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
 
   function html() {
     if (view === 'title') {
-      const pk = state.hasSave() ? peekSave() : null, prob = storageProblem();
+      const pk = state.hasSave(SAVE_KEY) ? peekSave() : null, prob = storageProblem();   // (the normal game's save; a Creative sandbox has its own button, creative.js)
       let sub = '';
-      if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : '', pk.survival ? 'Survival' : ''].filter(Boolean).join(', ');
+      if (pk && !pk.bad) sub = [pk.day != null ? `Day ${pk.day}` : '', pk.money != null ? coins(pk.money) : '', pk.mode].filter(Boolean).join(', ');
       else if (pk) sub = 'Saved game found';
       return `<header class="twm-brand">${WAVE}<h1 id="twmH">Tidewright</h1><p>Sail out, fish the reef, and bring the catch home before dark.</p></header>
         <div class="twm-menu-panel">
@@ -262,7 +264,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     }
     if (view === 'confirm-new') {
       return `<header class="twm-brand"><h1 id="twmH">Start a new game?</h1></header>
-        <div class="twm-menu-panel"><p class="twm-text">This replaces your saved game.</p>
+        <div class="twm-menu-panel"><p class="twm-text">${pickedMode === 'creative' ? 'This replaces your Creative sandbox. Your normal game is kept.' : 'This replaces your saved game.'}</p>
           ${btn('back', 'Keep my saved game', { primary: true })}
           ${btn('new-yes', 'Replace it and start over', { danger: true })}</div>`;
     }
@@ -332,10 +334,11 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   }
   function act(a) {
     switch (a) {
-      case 'continue':
+      case 'continue': state.saveKey = SAVE_KEY;   // falls through: the title's Continue is the normal game
+      case 'continue-slot':   // creative.js: Continue the sandbox, after it set state.saveKey
         if (!state.load()) { status = 'The saved game could not be loaded. It may be damaged or from a newer version of the game.'; render('continue'); return; }
         startPlaying(); if (api.onContinue) api.onContinue(); return;
-      case 'new': if (state.hasSave()) go('confirm-new', 'back'); else act('new-yes'); return;
+      case 'new': state.saveKey = saveKeyFor(pickedMode); if (state.hasSave()) go('confirm-new', 'back'); else act('new-yes'); return;
       case 'mode': pickedMode = MODE_ORDER[(MODE_ORDER.indexOf(pickedMode) + 1) % MODE_ORDER.length]; render('mode'); return;
       case 'new-yes': state.newGame(); newGameMode(state, pickedMode); startPlaying(); if (api.onNewGame) api.onNewGame(); if (pickedMode !== 'normal') state.emit('message', MODES[pickedMode].welcome); return;
       case 'resume': closeMenu(); return;

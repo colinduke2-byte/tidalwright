@@ -11,12 +11,12 @@ const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass 
 const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
 
 // ---- the data
-ok('two modes, Normal first', M.MODE_ORDER.join() === 'normal,survival' && MODES.normal.name === 'Normal' && MODES.survival.name === 'Survival');
+ok('four modes, Normal first (Phase 7 added Wayfinder and Creative)', M.MODE_ORDER.join() === 'normal,survival,wayfinder,creative' && MODES.normal.name === 'Normal' && MODES.survival.name === 'Survival' && MODES.wayfinder.name === 'Wayfinder' && MODES.creative.name === 'Creative');
 ok('each mode has a welcome and six tips, plain sentences', Object.values(MODES).every((m) => m.welcome.endsWith('.') && m.tips.length === 6 && m.tips.every((t) => /\.$/.test(t) && !/!/.test(t))));
 
 // ---- the save
 ok('an old save with no mode is Normal', migrateMode(undefined).id === 'normal' && migrateMode(null).id === 'normal' && migrateMode('x').id === 'normal');
-ok('an unknown mode id is Normal', migrateMode({ id: 'creative' }).id === 'normal');
+ok('an unknown mode id is Normal', migrateMode({ id: 'arcade' }).id === 'normal' && migrateMode({ id: 'toString' }).id === 'normal');
 const dmg = migrateMode({ id: 'survival', food: 'lots', water: -50, rest: 500, cask: -3, zero: NaN, blackouts: 2.9 });
 ok('a damaged survival record is repaired', dmg.id === 'survival' && dmg.food === SURVIVAL.start.food && dmg.water === 0 && dmg.rest === SURVIVAL.max && dmg.cask === 0 && dmg.zero === 0 && dmg.blackouts === 2, dmg);
 ok('Normal saves as a bare id', JSON.stringify(migrateMode({ id: 'normal', food: 5 })) === '{"id":"normal"}');

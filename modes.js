@@ -1,4 +1,5 @@
-// Tidewright game modes (Phase 6, agent econ): Normal and Survival, chosen at a new game.
+// Tidewright game modes (Phase 6, agent econ): Normal and Survival, chosen at a new game. Phase 7 (agent modes) adds Wayfinder
+// (wayfinder.js: no compass, no position on the map) and Creative (creative.js: the sandbox, saved under CREATIVE_SAVE_KEY).
 //
 //   const modes = createModes({ state, player, boat, world, market, danger, boatId });   // once, after those exist; boatId: () => id of the boat sailed (shipyard TIERS id)
 //   modes.id / modes.isSurvival      the mode of the game in play (state.g.mode.id)
@@ -8,6 +9,7 @@
 //   modes.caskExtra = () => litres   optional, set by integrate.js: more cask aboard (a story reward)
 //   modes.penalty(kind)              1 when fed and rested; below 1 when low: kind 'swim' | 'breath' | 'walk'
 //   menu.js                          shows MODES on the title screen and calls newGameMode(state, id) after state.newGame()
+//   modes.isWayfinder / isCreative   Phase 7: wayfinder.js and creative.js read these (a getter each)
 //
 // NORMAL stays exactly as before: nothing below runs, nothing is drawn, no save field changes behaviour (state.g.mode = { id: 'normal' }).
 // SURVIVAL: three gentle meters (food, water, rest) that fall with game time, are restored by food, water and sleep, and slow you a little
@@ -30,8 +32,29 @@ export const MODES = {
     tips: ['Fill the water cask before leaving a settled island.', 'Use the fresh catch first. Leave the dried stores for later.', 'Salted fish keeps well, but it still takes water to soak it.',
       'Rest in shelter before taking a tired crew through a rough passage.', 'Keep biscuit dry and leave room in the stores for rain gear.', 'Check the cask and ice chest before deciding whether to make another crossing.'],
   },
+  // Phase 7 (agent modes): the two below. Their own code is in wayfinder.js and creative.js; this file keeps the data and the save.
+  wayfinder: {
+    id: 'wayfinder', name: 'Wayfinder', sub: 'No compass, no position on the map, no waypoint. Steer by sun, stars, swell, birds and land.',
+    welcome: 'There is no compass strip and the map does not show where you are. Read the sea instead: the sun by day, the stars by night, the long swell, the birds and the islands you know. Press U at sea to read the signs around you. The journal has a page on how.',
+    tips: ['The sun comes up on one side of the sky and goes down on the other. Learn which.', 'The long swell keeps its direction for hours. Feel which way it lifts the boat.', 'Seabirds fly out to sea at dawn and home to land at dusk.',
+      'A high island shows from far off. A low one shows only when you are close.', 'Polaris stands over the north all night. The Pole Star chart shows you how to find it.', 'Note how long you sailed and in what direction. That is dead reckoning.'],
+  },
+  creative: {
+    id: 'creative', name: 'Creative', sub: 'Every boat and part unlocked, money no object. Set the time and the weather. Kept apart from your other saves.',
+    welcome: 'This is the sandbox. Every boat is yours, every upgrade is fitted, and the shipyard storage holds every part. Money is no object. Open the pause menu and choose Sandbox to set the time and the weather. This game is saved apart from your normal game.',
+    tips: ['Every boat is waiting at the shipwright\'s bench. Switch between them there.', 'The best of every part is in storage. Fit what you like.', 'Set a storm to see how each boat handles it.',
+      'Stop the clock to keep a sunset for as long as you want.', 'Fog and a night sky make good practice for Wayfinder mode.', 'The sandbox save never touches your normal game.'],
+  },
 };
-export const MODE_ORDER = ['normal', 'survival'];
+export const MODE_ORDER = ['normal', 'survival', 'wayfinder', 'creative'];
+/** Each Creative game is saved under its own key, so a sandbox never replaces a normal game (state.saveKey, menu.js). */
+export const CREATIVE_SAVE_KEY = 'tidewright.save.creative.v1';
+export const MAIN_SAVE_KEY = 'tidewright.save.v1';   // state.js SAVE_KEY (not imported: this file imports nothing)
+/** A known mode id (own keys only: 'toString' is not a mode). */
+export const isMode = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(MODES, id);
+export const saveKeyFor = (id) => (id === 'creative' ? CREATIVE_SAVE_KEY : MAIN_SAVE_KEY);
+/** Creative numbers. money: what the purse is filled to; floor: below this it is filled again (money is no object). */
+export const CREATIVE = { money: 1000000, floor: 500000, weather: ['natural', 'calm', 'breezy', 'squall', 'storm', 'fog'] };
 
 /** Survival numbers. One game day is 20 minutes of play (state.js DAY_SECONDS), so "per day" is per 20 minutes. */
 export const SURVIVAL = {
@@ -79,12 +102,19 @@ const DAY = 20 * 60;   // state.js DAY_SECONDS: kept here so this file imports n
 // ───────────────────────────── pure functions (node tests) ─────────────────────────────
 export const emptyMode = (id = 'normal') => (id === 'survival'
   ? { id: 'survival', ...SURVIVAL.start, cask: 0, zero: 0, blackouts: 0 }
+  : id === 'creative' ? { id: 'creative', wx: 'natural', freeze: 0, unlocked: 0 }
+  : id === 'wayfinder' ? { id: 'wayfinder' }
   : { id: 'normal' });
 
 /** Old saves have no mode: they are Normal. Unknown ids and damaged fields are repaired, never trusted. */
 export function migrateMode(m) {
-  if (!m || typeof m !== 'object' || !MODES[m.id]) return emptyMode('normal');
-  if (m.id === 'normal') return { id: 'normal' };
+  if (!m || typeof m !== 'object' || !isMode(m.id)) return emptyMode('normal');
+  if (m.id === 'normal' || m.id === 'wayfinder') return { id: m.id };
+  if (m.id === 'creative') {
+    const c = emptyMode('creative');
+    c.wx = CREATIVE.weather.includes(m.wx) ? m.wx : 'natural'; c.freeze = m.freeze ? 1 : 0; c.unlocked = m.unlocked ? 1 : 0;
+    return c;
+  }
   const out = emptyMode('survival');
   for (const k of ['food', 'water', 'rest']) out[k] = Number.isFinite(m[k]) ? clamp(m[k], 0, SURVIVAL.max) : out[k];
   out.cask = Number.isFinite(m.cask) ? Math.max(0, m.cask) : 0;
@@ -95,7 +125,8 @@ export function migrateMode(m) {
 
 /** Called by menu.js right after state.newGame(). Returns the mode record. */
 export function newGameMode(state, id) {
-  state.g.mode = emptyMode(MODES[id] ? id : 'normal');
+  state.g.mode = emptyMode(isMode(id) ? id : 'normal');
+  if ('saveKey' in state) state.saveKey = saveKeyFor(state.g.mode.id);   // a Creative game saves apart from the normal game
   if (state.g.mode.id === 'survival') state.g.mode.cask = SURVIVAL.caskLitres.sloop;   // the cask starts full
   if (state.emit) state.emit('mode', state.g.mode.id);
   return state.g.mode;
@@ -239,6 +270,7 @@ export function createModes({ state, player = null, boat = null, world = null, m
   // ---- sources: the spring at the hut, the tap at the dock, a meal at the market stall (all only in Survival)
   const api = {
     get id() { return mode().id; }, get isSurvival() { return survival(); },
+    get isWayfinder() { return mode().id === 'wayfinder'; }, get isCreative() { return mode().id === 'creative'; },
     meters() { const m = mode(); return m.id === 'survival' ? { food: m.food, water: m.water, rest: m.rest } : { food: 100, water: 100, rest: 100 }; },
     get cask() { return mode().cask || 0; }, get capacity() { return capacity(); },
     penalty(kind) { return penaltyOf(mode(), kind); },
@@ -246,10 +278,11 @@ export function createModes({ state, player = null, boat = null, world = null, m
     drink(points) { if (!survival()) return false; applyRestore(mode(), { water: points }); paint(); state.emit('change'); return true; },
     rest(points) { if (!survival()) return false; applyRestore(mode(), { rest: points }); paint(); state.emit('change'); return true; },
     fillCask() { if (!survival()) return false; const m = mode(); m.cask = capacity(); tell(`You filled the water cask: ${m.cask} litres.`); paint(); state.emit('change'); return true; },
-    /** Switch the running game. Survival to Normal is allowed (the meters are dropped); Normal to Survival is refused: it starts at a new game. */
+    /** Switch the running game. Survival or Wayfinder to Normal is allowed (the meters are dropped, the compass comes back); anything else is
+     *  refused: those modes start at a new game, and a Creative game never becomes a normal one (its save is kept apart). */
     setMode(id) {
       const m = mode();
-      if (id === 'normal' && m.id === 'survival') { state.g.mode = { id: 'normal' }; paint(); state.emit('mode', 'normal'); state.emit('change'); state.save(); return true; }
+      if (id === 'normal' && (m.id === 'survival' || m.id === 'wayfinder')) { state.g.mode = { id: 'normal' }; paint(); state.emit('mode', 'normal'); state.emit('change'); state.save(); return true; }
       return id === m.id;
     },
     /** The owner of a clock skip says whether it is sleep (true), a voyage (false), or lets modes.js guess (null). Always set it back to null. */
