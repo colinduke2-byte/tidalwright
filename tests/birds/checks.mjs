@@ -29,7 +29,7 @@ let h = await openBirds('play=1&hour=10');
     const tw = window.__tw, D = tw.world.dock;
     tw.player.setMode('walk', { x: D.x, z: D.zroot - 40, facing: 0 }); tw.advance(20);
     const col = [...tw.birds._test.islandCols].find((c) => c.I.id === 'home');
-    const gulls = col.agents.filter((a) => a.B.id === 'gull' && a.brain.name === 'percher');
+    const gulls = col.agents.filter((a) => a.B.id === 'laughing' && a.brain.name === 'percher');   // the laughing gull is the dock gull now (agent birding)
     const idle0 = gulls.filter((a) => a.st === 'idle');
     const g = idle0[0]; if (!g) return { err: 'no perched gull', states: gulls.map((a) => a.st) };
     const f0 = tw.birds.stats.flushes;
