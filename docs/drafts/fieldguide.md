@@ -1,6 +1,6 @@
 # Field guide
 
-One section per species, in the species-file order (`species/index.js`: the first 26 species keep their old order, the rest follow the group files). Written so far: 88 species from draft batches 1, 2, 3. The full guide is 260 species.
+One section per species, in the species-file order (`species/index.js`: the first 26 species keep their old order, the rest follow the group files). Written so far: 117 species from draft batches 1, 2, 3, 4. The full guide is 260 species.
 
 How each section was checked:
 - The name is the game's name for the species (`name` in the species files).
@@ -82,6 +82,15 @@ Remark: "There is a piece of urchin still at the mouth. That is the detail I wil
 Safety: None.
 Sources: montereybayaquarium.org california-sheephead.
 
+### Garibaldi
+In the game: kelp; 2 to 16 m; day; common; 0.2128 to 0.3472 m long; protected, cannot be caught.
+
+Field note: The adult is bright orange, while younger fish carry small blue spots on the orange body. Garibaldi live on rocky reefs and in kelp forests off California and Baja California. A male guarding a nest may chase another fish away and return to hover over the same patch of algae.
+Photo tip: Stay well back from a nest and photograph the male as he returns to it.
+Remark: "Leave the patch of algae in. It explains why he kept coming back."
+Safety: None.
+Sources: none given in the draft.
+
 ### Blue marlin
 In the game: deep water, open water; 3 to 22 m; uncommon; 2.28 to 3.72 m long; rod and spear; about 229 coins.
 
@@ -99,6 +108,24 @@ Photo tip: Watch a calm flat from the bank and frame the fish as it tips forward
 Remark: "A tail above water and a mouth in the sand. That'll do for the feeding page."
 Safety: None.
 Sources: none given in the draft.
+
+### Flying fish
+In the game: open water; 0.4 to 2 m; common; 0.228 to 0.372 m long; rod and spear; about 8 coins.
+
+Field note: Long fins behind the gills fold back along the sides when the fish is in water. Flying fish live near the surface of warm seas, often well offshore. A fish can beat its tail against the surface, lift clear and spread those fins to glide above the waves.
+Photo tip: From the boat, frame a stretch of water ahead of the first fish to leave the surface.
+Remark: "You caught the tail just clear of the water. I will use that for the launch."
+Safety: None.
+Sources: none given in the draft.
+
+### Foureye butterflyfish
+In the game: reefs; 1 to 20 m; day; common; 0.07 to 0.15 m long; rod and spear; about 5 coins.
+
+Field note: Fine diagonal lines cross the pale sides, and a dark band runs through the true eye. A large dark spot near the tail gives this western Atlantic reef fish its name. A diver often sees two together as they pick small food from coral and other reef surfaces.
+Photo tip: Wait for a side view that shows both the head band and the spot near the tail.
+Remark: "The eye band is clear enough to see where the fish is facing."
+Safety: None.
+Sources: floridamuseum.ufl.edu foureye-butterflyfish.
 
 ### Red lionfish
 In the game: reefs, wrecks; 2 to 50 m; dusk; uncommon; 0.2 to 0.38 m long; rod and spear; about 19 coins.
@@ -154,6 +181,16 @@ Remark: "You got the eyes under the lip. That is the part the empty shells leave
 Safety: None.
 Sources: fisheries.noaa.gov queen-conch.
 
+### Cushion sea star
+In the game: flats, reefs; 0.5 to 20 m; common; 0.2 to 0.4 m long; protected, cannot be caught.
+
+Field note: The Caribbean cushion sea star has five thick arms and raised knobs that often show darker than the rest of the body. It lives on shallow sandy bottoms and in seagrass beds in the tropical western Atlantic. A quiet watcher may see it creep across a patch of bare sand.
+Photo tip: Take a low side view when the raised knobs stand out against open water.
+Remark: "From that height I can see how far the knobs stand up."
+Safety: None.
+Check: The note has it creeping across sand. The species file gives it the behaviour "sessile".
+Sources: none given in the draft.
+
 ### Common octopus
 In the game: reefs, wrecks; 1 to 30 m; night; uncommon; 0.4 to 1 m long; spear and trap; about 26 coins.
 
@@ -162,6 +199,25 @@ Photo tip: Keep the den entrance clear and photograph the octopus from the side 
 Remark: "Leave the stones in the frame. They show what it is been doing with its arms."
 Safety: Leave it in place, as it can bite if handled. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
 Sources: none given in the draft.
+
+### Donkey dung sea cucumber
+In the game: flats, reefs; 1 to 25 m; common; 0.25 to 0.5 m long; hand; about 10 coins.
+
+Field note: The body is dark, thick and roughly cylindrical, with a softer underside that stays against the bottom. This sea cucumber lives in shallow Caribbean waters on sand, rubble and seagrass beds. It takes in sediment with its mouth tentacles and leaves small heaps of processed sand behind.
+Photo tip: Set the frame low enough to show the mouth tentacles and the sand they are gathering.
+Remark: "The tentacles are out in that one. Most of my old photographs just show the back."
+Safety: None.
+Sources: sta.uwi.edu Holothuria_mexicana.
+
+### Emperor angelfish
+In the game: reefs; 3 to 60 m; day; uncommon; 0.25 to 0.4 m long; rod and spear; about 37 coins.
+
+Field note: An adult has narrow yellow stripes across a blue body and a dark band through the eye. The juvenile has curved pale bands on a dark body. Emperor angelfish live on tropical Indo-Pacific reefs, where adults work along reef faces and pick at sponges and other growth.
+Photo tip: Wait beside a reef face and take a side view while the fish pauses to feed.
+Remark: "Put that beside the juvenile. It is easier to believe when you see them together."
+Safety: None.
+In the islands: Only the adult is made (0.25 to 0.4 m); there is no juvenile with curved bands.
+Sources: australian.museum emperor-angelfish.
 
 ### Bluehead wrasse
 In the game: reefs; 1 to 20 m; day; common; 0.08 to 0.15 m long; rod and spear; about 3 coins.
@@ -182,6 +238,15 @@ Remark: "Leave the coral in. It explains where all those fish went."
 Safety: None.
 Sources: none given in the draft.
 
+### Coral trout
+In the game: reefs; 3 to 100 m; uncommon; 0.4 to 0.7 m long; rod and spear; about 48 coins.
+
+Field note: Small blue spots cover the head and body of the common coral trout, whose colour ranges from olive brown to red. It lives on tropical reefs of the western Pacific. A diver may see one wait near coral cover before making a short rush at a smaller fish.
+Photo tip: Hold still beside the reef and wait for a broadside view with the spots on the cheek in focus.
+Remark: "You can see the spots on the head as well. That is a useful view."
+Safety: Reef-caught coral trout can carry ciguatera toxin. In the game: There is no toxin flag; it can be caught and sold.
+Sources: none given in the draft.
+
 ### Bluestreak cleaner wrasse
 In the game: reefs; 2 to 40 m; day; common; 0.07 to 0.12 m long; rod and spear; about 3 coins.
 
@@ -199,6 +264,15 @@ Photo tip: Wait beside the mouth of a shaded recess for the group to turn into t
 Remark: "Four stripes on that one. The rest of them can stay where they are."
 Safety: None.
 Sources: none given in the draft.
+
+### French grunt
+In the game: reefs; 1 to 30 m; dusk; common; 0.18 to 0.3 m long; rod and spear; about 6 coins.
+
+Field note: Narrow yellow stripes run across a pale body and angle downwards on the lower sides. French grunts live around reefs in the tropical western Atlantic and often gather in groups by day. At dusk they can leave the reef to feed on small animals over sand or seagrass.
+Photo tip: Look beside a reef ledge in daylight and wait for a fish at the edge of the group to turn.
+Remark: "The stripes below the middle are clear. Keep the lower half in the print."
+Safety: None.
+Sources: floridamuseum.ufl.edu french-grunt.
 
 ### Harlequin sweetlips
 In the game: reefs; 3 to 30 m; day; uncommon; 0.35 to 0.6 m long; rod and spear; about 28 coins.
@@ -228,6 +302,15 @@ Photo tip: Wait for an adult to turn broadside so the horn and tail base are bot
 Remark: "You have shown the tail as well as the horn. I will need both."
 Safety: The sharp spines at the tail base can cut skin.
 Sources: none given in the draft.
+
+### Foxface rabbitfish
+In the game: reefs; 2 to 30 m; day; uncommon; 0.15 to 0.25 m long; rod and spear; about 9 coins.
+
+Field note: The body is usually yellow, with a long snout and a strong black and white pattern across the head. Foxface rabbitfish live on western Pacific reefs and in lagoons. A diver may see one graze algae from hard surfaces, stopping at several patches along the same piece of reef.
+Photo tip: Wait at the side of an algal patch until the fish lifts its head and shows the full snout.
+Remark: "That long face is plain in profile. I will keep this angle."
+Safety: Do not handle it, as the fin spines are venomous. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
+Sources: australian.museum foxface-siganus-vulpinus.
 
 ### Banggai cardinalfish
 In the game: reefs; 1 to 6 m; day; rare; 0.045 to 0.08 m long; spear; about 4 coins.
@@ -347,6 +430,17 @@ Remark: "You have caught the bronze stripe. It goes dull once the fish is out of
 Safety: None.
 Sources: none given in the draft.
 
+### Giant oarfish
+In the game: deep water, open water; 12 to 40 m; rare; 2.5 to 8 m long; protected, cannot be caught.
+
+Field note: The body is a long silver ribbon, and the first rays of the red back fin rise above the head. Giant oarfish live in open water, usually well below the surface. Deep cameras have recorded them hanging nearly upright and moving by rippling the long fin along the back.
+Photo tip: With a deep-water camera, leave room above the head for the long red fin rays.
+Remark: "We will turn the page sideways. It would be a shame to cut the fin off."
+Safety: None.
+In the islands: At 12 to 40 m in the deep and open water, far shallower than the real fish's usual depth; never caught.
+Check: The tip needs a deep-water or lowered camera. The game has none.
+Sources: australian.museum oarfish-regalecus-glesne.
+
 ### Bluefish
 In the game: open water, flats; 1 to 12 m; common; 0.4 to 0.8 m long; rod and spear; about 16 coins.
 
@@ -373,6 +467,27 @@ Photo tip: Wait for a side view in slanting light so the raised scales cast smal
 Remark: "The hard scales show up well. They are easier to feel than to photograph."
 Safety: None.
 Sources: fao.org/4/t0438e/T0438E11.pdf#page=5.
+
+### Escolar
+In the game: deep water, open water; 15 to 40 m; night; uncommon; 0.7 to 1.4 m long; rod and spear; about 50 coins.
+
+Field note: The body is long and dark, with a line of small finlets between the main fins and the tail. Escolar live in deep offshore waters in warm and temperate seas. They can move up into shallower water at night to feed on fish, squid and other prey.
+Photo tip: Use a lowered camera offshore after dark and look for a side view with the finlets in silhouette.
+Remark: "Those little fins are sharp enough to count on the print."
+Safety: The flesh contains wax esters that can cause severe digestive upset. [canada.ca escolar-adverse-reactions] In the game: Nothing marks the flesh as harmful. The fish has a price and can be sold.
+Check: The tip needs a deep-water or lowered camera. The game has none.
+Sources: none given in the draft.
+
+### Deep sea anglerfish
+In the game: deep water; 20 to 40 m; uncommon; 0.1 to 0.18 m long; protected, cannot be caught.
+
+Field note: In many deep-sea anglerfish, the female has a wide mouth and a lure on a stalk above the head. These fishes live far below the sunlit surface. When a deep camera finds one in open water, the fish may hang almost still with the lure held out in front.
+Photo tip: Use a deep-water camera and leave space in front of the mouth for the whole stalk.
+Remark: "The stalk is clear against the water. I can see where it joins the head."
+Safety: None.
+In the islands: At 20 to 40 m in the deep water, far shallower than the real fish's home; never caught.
+Check: The tip needs a deep-water or lowered camera. The game has none.
+Sources: none given in the draft.
 
 ### Golden redfish
 In the game: deep water; 18 to 40 m; common; 0.3 to 0.6 m long; rod and spear; about 20 coins.
@@ -407,6 +522,24 @@ In the islands: At 25 to 40 m in the deep water, shallow enough for daylight to 
 Check: The tip needs a deep-water camera. The game has none.
 Sources: montereybayaquarium.org barreleye.
 
+### Dungeness crab
+In the game: kelp, flats; 2 to 60 m; common; 0.14 to 0.23 m long; hand and trap; about 15 coins.
+
+Field note: The broad shell is reddish brown to purplish above, and the stout claws usually have pale tips. Dungeness crabs live along the eastern North Pacific coast on sandy or muddy bottoms, including in bays and estuaries. One can work itself backwards into soft sand until most of the shell is covered.
+Photo tip: Watch from just above the bottom and take the picture before the shell disappears into the sand.
+Remark: "You got the pale claw tips before it tucked them away."
+Safety: Keep your fingers clear of the claws.
+Sources: none given in the draft.
+
+### Florida stone crab
+In the game: flats, reefs; 1 to 30 m; night; common; 0.1 to 0.16 m long; hand and trap; about 19 coins.
+
+Field note: Two heavy claws with black tips sit in front of a broad brownish shell. Florida stone crabs live in shallow western Atlantic waters around rocks, oyster beds and seagrass. A crab may sit just inside its burrow and reach out to seize a snail or other prey with a claw.
+Photo tip: Keep the burrow open in the frame and wait for the black claw tips to come into view.
+Remark: "Those tips came out clearly. I can see why you left the rest of the crab in its hole."
+Safety: The claws can crush fingers.
+Sources: none given in the draft.
+
 ### American lobster
 In the game: kelp, deep water; 4 to 120 m; night; uncommon; 0.25 to 0.5 m long; hand and trap; about 52 coins.
 
@@ -431,6 +564,15 @@ In the game: flats, reefs; 0.3 to 8 m; common; 0.02 to 0.04 m long; protected, c
 Field note: Blue bands mark the walking legs, and the crab carries its soft abdomen inside an empty snail shell. It lives in shallow tropical western Atlantic waters among rocks, rubble and reef growth. A diver may see one picking food from the bottom before dragging its shell on to the next patch.
 Photo tip: Set the camera near the bottom and wait for the walking legs to come clear of the shell.
 Remark: "The shell can go in the background. It is the legs I am after."
+Safety: None.
+Sources: none given in the draft.
+
+### Giant clam
+In the game: reefs; 1 to 20 m; day; rare; 0.4 to 1 m long; protected, cannot be caught.
+
+Field note: The heavy shell has a deeply wavy edge, and the exposed mantle can be mottled in blue, green or brown. Giant clams live on shallow Indo-Pacific reefs where daylight reaches them. A passing shadow can make the mantle draw in and the two halves of the shell move closer together.
+Photo tip: Approach from the side without casting a shadow and photograph the mantle while it is spread.
+Remark: "The shell edge is clear all the way round the mantle. I will keep that view."
 Safety: None.
 Sources: none given in the draft.
 
@@ -464,6 +606,15 @@ Remark: "A fine view of the eyes. I will put that beside the shell drawing."
 Safety: None.
 In the islands: On the Tangle Isles flats and in the Stillwater Rock kelp forest, 0.5 to 20 m. The real animal lives in eelgrass bays; the kelp forest has no eelgrass.
 Sources: none given in the draft.
+
+### Geography cone
+In the game: reefs; 1 to 30 m; night; uncommon; 0.08 to 0.14 m long; protected, cannot be caught.
+
+Field note: The broad cone-shaped shell has a low spire and an irregular brown pattern over a pale ground. Geography cones live on tropical Indo-Pacific reefs, often in sand or rubble. At night one may creep out to hunt small fish, with its narrow siphon extended ahead of the shell.
+Photo tip: Use a longer lens where the snail lies and leave the shell and nearby rubble untouched.
+Remark: "The siphon shows it was alive. That is worth a note beside the photograph."
+Safety: Never pick one up, as its venom can kill. [pmc.ncbi.nlm.nih.gov PMC6356772] In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you. It is also protected and cannot be caught.
+Sources: animaldiversity.org Conus_geographus.
 
 ### Chambered nautilus
 In the game: deep water, reefs; 60 to 300 m; night; rare; 0.15 to 0.22 m long; protected, cannot be caught.
@@ -533,6 +684,15 @@ Remark: "Plain colours will do. The resting animal belongs in the guide too."
 Safety: Never handle one, as its bite can be fatal. [australian.museum blue-lined-octopus]
 Sources: none given in the draft.
 
+### Crown-of-thorns starfish
+In the game: reefs; 1 to 30 m; night; uncommon; 0.25 to 0.4 m long; protected, cannot be caught.
+
+Field note: Long spines cover the upper surface of this broad sea star, and adults have many arms. It lives on Indo-Pacific coral reefs, where it climbs over living coral to feed. It spreads its stomach over the coral tissue and can leave a pale patch of bare skeleton behind.
+Photo tip: Photograph it from above and include the edge of the coral colony.
+Remark: "Leave that pale patch in. It shows where the animal has fed."
+Safety: Do not touch it, as the venomous spines can cause a painful wound. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you. It is also protected and cannot be caught.
+Sources: aquariumofpacific.org crown_of_thorns_sea_star.
+
 ### Blue sea star
 In the game: reefs, flats; 1 to 20 m; day; common; 0.15 to 0.3 m long; protected, cannot be caught.
 
@@ -540,6 +700,24 @@ Field note: Five long, rounded arms spread from a small central disc, and the wh
 Photo tip: Take the picture from above when all five arms are clear of the rubble.
 Remark: "That shows how narrow the middle is. I will keep the whole outline."
 Safety: None.
+Sources: none given in the draft.
+
+### Feather star
+In the game: reefs; 2 to 40 m; night; common; 0.15 to 0.3 m long; protected, cannot be caught.
+
+Field note: Slender arms branch into rows of fine side branches, giving a feather star its feathery outline. Different kinds live on reefs and rocky bottoms, where many perch above the seabed. One may spread its arms into the current to catch small particles of food carried past it.
+Photo tip: Wait until the arms open across the current and frame them against darker water.
+Remark: "You can see the small branches between the arms. That will print well."
+Safety: None.
+Sources: australian.museum orange-feather-star.
+
+### Copper rockfish
+In the game: kelp; 3 to 40 m; day; common; 0.25 to 0.5 m long; rod and spear; about 17 coins.
+
+Field note: The body can be brown, yellowish or coppery, with a pale stripe along the rear part of the side. Copper rockfish live along the eastern North Pacific coast on rocky reefs and around other hard cover. A diver may see one hold beside a crevice and retreat into it when disturbed.
+Photo tip: Wait outside the crevice for a side view with the pale stripe clear of the rock.
+Remark: "The colour varies a good deal. That stripe is worth keeping in the picture."
+Safety: The venomous fin spines can give a painful sting. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
 Sources: none given in the draft.
 
 ### Blue rockfish
@@ -587,6 +765,15 @@ Remark: "Keep both fish in the print. The little one needs its customer."
 Safety: None.
 Sources: NOAA hobson 1971.
 
+### Giant kelpfish
+In the game: kelp; 1 to 30 m; common; 0.2 to 0.4 m long; rod and spear; about 4 coins.
+
+Field note: The long, flattened body can be green, brown or red, and the pointed head fits neatly among blades of seaweed. Giant kelpfish live in kelp and other weed along the eastern North Pacific coast. One may hold with its body angled like a blade as the surrounding weed moves.
+Photo tip: Keep the camera on a gap in the weed and wait for the eye to come clear.
+Remark: "I would have followed the wrong blade if you hadn't caught the eye."
+Safety: None.
+Sources: none given in the draft.
+
 ### Atlantic cod
 In the game: kelp; 5 to 150 m; uncommon; 0.5 to 1.1 m long; rod and spear; about 49 coins.
 
@@ -605,6 +792,15 @@ Remark: "The lips are clear. I would trust those before I trusted the colour."
 Safety: None.
 Sources: none given in the draft.
 
+### European sea bass
+In the game: kelp, flats; 1 to 40 m; dusk; uncommon; 0.4 to 0.8 m long; rod and spear; about 47 coins.
+
+Field note: Silver sides meet a darker back, and there are two separate fins along the top. European sea bass live along eastern Atlantic and Mediterranean coasts and often enter estuaries. A fisher may see them work a tide line where the current carries small fish past a point or bank.
+Photo tip: Watch from the bank on a moving tide and frame the clear side of the current seam.
+Remark: "Both back fins show. I will put that one with the full side views."
+Safety: The stiff fin spines and sharp gill covers can injure hands.
+Sources: none given in the draft.
+
 ### Pollack
 In the game: kelp; 3 to 100 m; common; 0.4 to 0.8 m long; rod and spear; about 23 coins.
 
@@ -614,6 +810,16 @@ Remark: "That bend in the line is sharp enough to see without my glasses."
 Safety: None.
 In the islands: Only in the Stillwater Rock kelp forest, 3 to 100 m. None live at the wrecks, though the note says they do.
 Sources: none given in the draft.
+
+### Common snook
+In the game: flats; 0.5 to 8 m; dusk; uncommon; 0.5 to 0.95 m long; rod and spear; about 52 coins.
+
+Field note: A dark line runs from the gill cover towards the tail, and the lower jaw projects beneath a broad mouth. Common snook live in warm western Atlantic coastal waters and enter estuaries and rivers. One may hold beside a piling and rush out when a small fish drifts past.
+Photo tip: Watch the down-current side of a piling and wait for the fish to turn across the light.
+Remark: "That black line is clear right back to the tail."
+Safety: The sharp edge of the gill cover can cut skin.
+Check: The tip needs a piling. The game has dock posts at home and the old jetty at Whalebone, but snook live only on the Tangle Isles flats.
+Sources: floridamuseum.ufl.edu common-snook.
 
 ### Spotted seatrout
 In the game: flats; 0.5 to 6 m; dusk; common; 0.3 to 0.65 m long; rod and spear; about 16 coins.
@@ -659,6 +865,15 @@ Photo tip: Keep low over the sand and focus on the eyes without stirring the bot
 Remark: "I can see both eyes. The fish was doing its best to leave you with neither."
 Safety: Keep fingers clear of the teeth on a landed fish.
 Sources: montereybayaquarium.org california-halibut.
+
+### Common sole
+In the game: flats; 1 to 80 m; night; common; 0.25 to 0.5 m long; rod and spear; about 20 coins.
+
+Field note: Both eyes sit on the right side of the flat, oval body, which is usually brown and mottled above. Common sole live over sand and mud in the eastern Atlantic and Mediterranean. By day a sole may bury itself until little more than its eyes shows above the sand.
+Photo tip: Look across the sand at a low angle and focus on the eyes without uncovering the fish.
+Remark: "Two eyes and a little sand will do for the first print."
+Safety: None.
+Sources: none given in the draft.
 
 ### Banded archerfish
 In the game: flats; 0.2 to 3 m; day; uncommon; 0.15 to 0.28 m long; rod and spear; about 7 coins.
@@ -707,6 +922,15 @@ Remark: "That is a good view of the saddles. The sand kept out of the way."
 Safety: None.
 Sources: none given in the draft.
 
+### Common thresher shark
+In the game: open water, deep water; 5 to 100 m; dusk; rare; 3 to 4.8 m long; spear; about 243 coins.
+
+Field note: The upper lobe of the tail is nearly as long as the rest of the shark. Common threshers live in temperate and subtropical seas and hunt in coastal as well as offshore waters. A thresher can whip its tail through a school of small fish to stun them before feeding.
+Photo tip: Use a wide frame from the boat and leave plenty of room behind the body for the tail.
+Remark: "I will give the tail its share of the page."
+Safety: Stay well clear of the tail, especially if the shark is hooked.
+Sources: fisheries.noaa.gov pacific-common-thresher-shark.
+
 ### Horn shark
 In the game: kelp, reefs; 2 to 40 m; night; common; 0.7 to 1.1 m long; spear; about 9 coins.
 
@@ -716,6 +940,15 @@ Remark: "That is a tidy view of the head. You can see both ridges from there."
 Safety: The stiff spines in front of the back fins can puncture skin. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
 Sources: none given in the draft.
 
+### Cownose ray
+In the game: flats, reefs; 1 to 20 m; day; common; 0.8 to 1.3 m long; protected, cannot be caught.
+
+Field note: The front of the head has a shallow notch, and the broad fins give the ray a pointed outline on either side. Cownose rays live in western Atlantic coastal waters and visit shallow bays. They sometimes travel in schools, lifting and lowering those fins as they pass over the bottom.
+Photo tip: Watch over clear shallows from a boat and frame the front of the head as the ray passes.
+Remark: "That notch shows better from above. I will file it with the head views."
+Safety: Leave room around the tail, which carries a venomous spine. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you. It is also protected and cannot be caught.
+Sources: floridamuseum.ufl.edu cownose-ray.
+
 ### Bluespotted ribbontail ray
 In the game: reefs; 1 to 25 m; day; common; 0.5 to 0.8 m long; protected, cannot be caught.
 
@@ -724,6 +957,33 @@ Photo tip: Wait beside a ledge for the ray to come clear on its own and leave it
 Remark: "The lines on the tail came out. They are easy to miss under a ledge."
 Safety: Give the tail room, as its venomous spines can cause a serious wound. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you. It is also protected and cannot be caught.
 Sources: flaquarium.org bluespotted-ribbontail-ray.
+
+### Giant guitarfish
+In the game: flats, reefs; 2 to 30 m; uncommon; 1.5 to 2.6 m long; rod and spear; about 88 coins.
+
+Field note: The head and front fins form a broad wedge that narrows into a thick, shark-like tail. Giant guitarfish live on shallow coastal bottoms in the Indo-West Pacific, often over sand or mud. One may rest flat against the bottom and then swim off with slow strokes of the tail.
+Photo tip: Photograph from well to the side when it lifts off, with enough room for the wedge and tail.
+Remark: "That is the whole shape in one frame. The tail makes more sense with the head in view."
+Safety: None.
+Sources: none given in the draft.
+
+### Giant moray
+In the game: reefs, wrecks; 3 to 45 m; night; rare; 1.6 to 2.6 m long; rod and spear; about 77 coins.
+
+Field note: A thick brown body with dark mottling trails behind a broad head. Giant morays live around tropical Indo-Pacific reefs and often spend daylight in holes or under ledges. A diver may see the head at the entrance, with the mouth opening and closing as the eel moves water over its gills.
+Photo tip: Stay well outside the hole and take a side view that shows the mouth and the small gill opening.
+Remark: "That little opening behind the jaw is easy to see here."
+Safety: Keep clear of the jaws and never feed a moray by hand.
+Sources: fishbase.se Gymnothorax javanicus.
+
+### European conger
+In the game: wrecks, kelp; 5 to 120 m; night; common; 1.2 to 2.4 m long; rod and spear; about 41 coins.
+
+Field note: The body is long and grey to brown, with a pale belly and a heavy head. European congers live around rocky ground and wrecks in the eastern Atlantic and Mediterranean. By day one may show only its head from a hole, then come out after dark to hunt.
+Photo tip: Keep back from the hole and use a longer lens when the head is clear of the entrance.
+Remark: "That is a good look at the jaw. There was no need to see how far back it went."
+Safety: Keep hands away from its shelter, as a large conger can give a serious bite.
+Sources: none given in the draft.
 
 ### Cobia
 In the game: wrecks, open water; 2 to 60 m; day; common; 0.9 to 1.5 m long; rod and spear; about 70 coins.
@@ -820,6 +1080,15 @@ Safety: Keep clear and never handle it, as the bite is dangerously venomous. In 
 In the islands: Only in the water on the reefs, 1 to 20 m; nothing rests on land, so the shore photograph has no game counterpart.
 Sources: none given in the draft.
 
+### Flashlight fish
+In the game: reefs, wrecks; 2 to 30 m; night; uncommon; 0.1 to 0.14 m long; spear; about 2 coins.
+
+Field note: A pale light organ sits beneath each eye of the dark-bodied splitfin flashlight fish. It lives on tropical Indo-Pacific reefs and shelters in caves or crevices by day. At night it can turn each light organ out of sight and back again, making the light appear to blink.
+Photo tip: Watch from outside the shelter after dark and photograph the lights without a flash.
+Remark: "A dark body and two small lights. There is enough there for the guide."
+Safety: None.
+Sources: aquariumofpacific.org splitfin_flashlight_fish.
+
 ### Blotcheye soldierfish
 In the game: reefs, wrecks; 3 to 40 m; dusk; common; 0.2 to 0.3 m long; rod and spear; about 7 coins.
 
@@ -854,3 +1123,10 @@ The species files carry no venom, toxin or edibility flag. The only danger code 
 | Cabezon | the roe is toxic | no flag, and the game has no roe |
 | Checkered puffer | potent toxins, do not eat | no toxin flag; protected, so it cannot be caught |
 | Common octopus | can bite if handled | no effect |
+| Copper rockfish | venomous fin spines give a painful sting | no effect |
+| Coral trout | ciguatera toxin in reef-caught fish | no flag, and it can be sold |
+| Cownose ray | venomous tail spine | no effect |
+| Crown-of-thorns starfish | venomous spines cause a painful wound | no effect |
+| Escolar | wax esters in the flesh cause digestive upset | no edibility flag, and it can be sold |
+| Foxface rabbitfish | venomous fin spines | no effect |
+| Geography cone | venom can kill | no effect |
