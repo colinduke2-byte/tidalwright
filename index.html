@@ -164,6 +164,8 @@ import { createWildlife } from './wildlife.js';                       // photogr
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
 import { createIntegration } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
+import { createSkills } from './skills.js';                              // char: skills that grow with practice
+import { createCharLooks } from './char-ui.js';                          // char: your sailor's look and clothes
 import { installFreshness, createCooking } from './cooking.js';         // cook: recipes and buffs, freshness, markets, orders, the catch register
 const isleKinds = {};   // Phase 3 island generators (islands/<kind>.js)
 for (const k of ['home', 'atoll', 'volcano', 'mangrove', 'cliffs', 'cays', 'kelprock', 'whalebone']) {
@@ -232,7 +234,7 @@ installFreshness(state);   // cooking.js: the freshness curve, before shipyard.j
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 // any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
-const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen);
+const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen) || !!window.__tw?.charLooks?.isOpen || !!window.__tw?.skills?.isOpen;
 const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
 let myPalette = 'islander';
@@ -282,7 +284,7 @@ menu.extras.push({
 });
 menu.refresh();
 const sharedW = {};   // the host's world block; crew.js fills sharedW.boat and publishes it
-const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => net.myPal || 'islander' });
+const crew = createCrew({ net, boat, player, ocean, world, state, w: sharedW, palette: () => window.__tw?.charLooks?.code || net.myPal || 'islander' });   // char: your own look at the helm when crewed
 // K: boat tiers and upgrades. After crew.js: it wraps boat.update. Keys: G next sail group (helm), V wind vane, B flare, Z sleep aboard.
 const yard = createShipyard({ scene, world, state, boat, player, ocean, camera, life, log, net, w: sharedW, market, getFishing: () => fishing, blind: () => !!compass.blind,
   uiOpen: () => menu.isOpen || market.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen });
@@ -421,6 +423,8 @@ function applyWorld() {
 }
 menu.onNewGame = () => resetWorld();
 menu.onContinue = () => applyWorld();
+const skills = createSkills({ state, player, boat, menu, activities });   // char: the skills page in the pause menu
+const charLooks = createCharLooks({ scene, state, player, renderer, menu, net, world, town, activities, wrecks, palette: () => net.myPal || 'islander' });   // char: after onNewGame (it wraps it)
 setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave every minute of play
 
 // Rod fishing is optional: the demo runs without fishing.js.
@@ -630,6 +634,7 @@ function step(dt) {
   home.update(dt, t, focus);
   missions.update(dt);
   cooking.update(dt);
+  skills.update(dt); charLooks.update(dt);   // char
   if (people) people.update(dt, t);   // villagers.js and rescues.js (Phase 6 people)
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
@@ -699,7 +704,7 @@ function updateUI(dt) {
   const label = inWater ? 'your depth, m' : 'depth, m';
   if (label !== cache.depthLabel) { cache.depthLabel = label; ui.depthLabel.textContent = label; }
   ui.depth.textContent = inWater ? player.depth.toFixed(1) : Math.max(0, -world.groundAt(focus.x, focus.z)).toFixed(0);
-  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, boat.sailHint].filter(Boolean).join(' · ') : '';
+  const sh = player.mode === 'helm' ? [rowing.out ? 'Rowing' : boat.anchorState !== 'up' || docking.mooring ? '' : boat.pointOfSail, boat.status, boat.sailHint || skills.trimNote()].filter(Boolean).join(' · ') : '';
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off
@@ -741,7 +746,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster.roster, docking, integ, activities,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster.roster, docking, integ, activities, skills, charLooks,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

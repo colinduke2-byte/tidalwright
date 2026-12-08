@@ -20,6 +20,7 @@ ok(/Normal/.test(await label('mode')), 'title: the mode button starts on Normal'
 ok(await click('mode'), 'title: pressing it changes the mode');
 ok(/Survival/.test(await label('mode')), 'title: it now says Survival', await label('mode'));
 ok(await click('new'), 'title: New game');
+await q(() => document.querySelector('.twk [data-act="done"]')?.click());   // a new game opens the sailor maker (char-ui.js): Set sail
 await q(() => window.__tw.advance(0.5));
 let s = await q(() => ({ id: window.__tw.state.g.mode.id, m: window.__tw.modes.meters(), cask: window.__tw.modes.cask, paused: window.__tw.state.paused, money: window.__tw.state.g.money }));
 ok(s.id === 'survival' && s.m.food > 79.9 && s.m.water > 89.9 && s.m.rest > 99.9 && s.cask === 20 && !s.paused && s.money === 25, 'new game: Survival, start meters, full cask, 25 coins, playing', s);
@@ -84,6 +85,7 @@ await q(() => { const m = [...document.querySelectorAll('.twm [data-act="mode"]'
 ok(/Normal/.test(await label('mode')), 'title: mode button is back on Normal');
 ok(await click('new'), 'title: New game with a save asks first'); await q(() => window.__tw.advance(0.2));
 ok(await click('new-yes'), 'confirm: Replace it and start over'); await q(() => window.__tw.advance(0.5));
+await q(() => document.querySelector('.twk [data-act="done"]')?.click());   // a new game opens the sailor maker (char-ui.js): Set sail
 s = await q(() => ({ id: window.__tw.state.g.mode.id, on: !!document.querySelector('.twmodes.on'), m: window.__tw.modes.meters() }));
 ok(s.id === 'normal' && !s.on && s.m.food === 100, 'a Normal new game: no meters, nothing to eat', s);
 await q(() => { for (let i = 0; i < 300; i++) window.__tw.advance(1); });

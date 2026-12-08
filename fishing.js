@@ -34,6 +34,7 @@ import { FIGHT, TUNE, HAZARD, fightK, newFight, stepFight, startJump, profileOf,
   castSolve, lureLight } from './fight.js';
 import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
+import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
 const ROD_L = 2.25, BUTT = 0.42, BLANK0 = 0.24, RAD = 7, FREE_N = 40, WATER_N = 8, GUIDE_N = 6, ARC_N = 16;
@@ -1524,7 +1525,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       case 'wait': updateWait(dt, t, ctx, held); if (state === 'wait') { lineEnd = bob; lineTension = waitTension; } else if (state === 'fight' || state === 'bite' || state === 'retract') lineEnd = bob; break;
       case 'bite': {
         bob.y = item.mode === 'float' || lure.depth < 0.2 ? surfaceY(bob.x, bob.z, t) + 0.08 : surfaceY(bob.x, bob.z, t) - lure.depth; bobDip = 1;
-        const bp = bite.bp, runs = bp.style === 'run', W = bp.window;
+        const bp = bite.bp, runs = bp.style === 'run', W = bp.window * SKILL_FX.strike;
         const drag = runs ? 3.2 * dt : Math.min(st, W) * 0.9 * dt * 2;   // the fish tows the float a little; a runner goes off with it
         if (isWater(bob.x + Math.sin(fish.yaw) * drag, bob.z + Math.cos(fish.yaw) * drag)) { bob.x += Math.sin(fish.yaw) * drag; bob.z += Math.cos(fish.yaw) * drag; }
         lineEnd = bob;
