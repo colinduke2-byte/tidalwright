@@ -440,7 +440,8 @@ for (const k of ['shrubA', 'shrubB', 'gorse', 'heath', 'saltbush']) KIND_OF[k] =
 for (const k of ['grass', 'dunegrass', 'tussock', 'reeds', 'fern', 'flowers', 'undergrowthA', 'undergrowthB']) KIND_OF[k] = 'cover';
 for (const k of ['rockA', 'rockB', 'rockC', 'slab']) KIND_OF[k] = 'rock';
 for (const k of ['driftwood']) KIND_OF[k] = 'log';
-for (const [k, make] of Object.entries(rockDefs())) { libAdd(k, make, 'rock'); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
+const ROCK_DEFS = rockDefs();
+for (const [k, make] of Object.entries(ROCK_DEFS)) { if (k.endsWith('Lo')) continue; libAdd(k, make, 'rock', true, ROCK_DEFS[k + 'Lo'] || null); KIND_OF[k] = 'rock'; }   // rock-kit.js: basalt, granite, coral rag, limestone
 for (const k of ['pebbles', 'shell', 'seaweed', 'coconut']) KIND_OF[k] = 'flat';
 /** Declare the kind of a new prop key (rock-kit.js and any later prop library call this). opt overrides the kind's defaults (sink, tiltK, dy, share). */
 export function setKind(key, kind, opt = null) { KIND_OF[key] = kind; if (opt) KIND_OVER[key] = opt; if (FOOT[key]) delete FOOT[key]; }

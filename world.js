@@ -574,7 +574,7 @@ export function createWorld(scene, opts = {}) {
     { name: 'scn-stars', cast: false, cell: 140, fullD: 60, farD: 130, minK: 0.5, yRange: [0, 0.3] }));
   const sgItems = scatter(5200, rng, { x: 0, z: -20, rx: 270, rz: 270 }, (x, z, h) => { const d = -h, m = seagrassMask(x, z); if (d < 1.3 || d > 7 || nearDock(x, z) || m < 0.18 || rng() > m * 1.3) return null; return { ry: rng() * 6, s: 0.8 + rng() * 1.0, sy: 0.7 + rng() * 0.8, sink: 0.05, c: lerpC(C('#d8f0d0'), C('#ffffff'), rng()) }; }, 40);
   scenery.push(chunked(seagrassClump(), swayMaterial('tw-grass', 0.09, 1.7), sgItems,
-    { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 128, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
+    { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 64, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
   const kelpItems = scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
   scenery.push(chunked(kelpPlant(), swayMaterial('tw-kelp', 0.028, 1.1), kelpItems,
     { name: 'scn-kelp', lodGeo: kelpPlant(true), cast: false, cell: 160, fullD: 80, lodD: 34, farD: 240, minK: 0.6, yRange: [0, 7] }));
