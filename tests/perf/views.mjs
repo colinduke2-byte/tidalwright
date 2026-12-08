@@ -35,6 +35,7 @@ const VIEWS = [
   // [name, kind, args]
   ['home-helm', 'helm', { spawn: true }],
   ['home-dock-walk', 'walk', { dock: true }],
+  ['home-beach-walk', 'walk', { x: -20, z: -26, yaw: 1.2 }],   // the home beach by the Driftwood Key camp fire (Phase 6, world)
   ['home-reef-dive', 'dive', { reef: true, y: -5 }],
   ['mid-sea', 'helm', { x: 3000, z: 1200, lookX: 3000, lookZ: 0 }],
   ['kelp-dive', 'dive', { x: -3924, z: -1640, y: -6, yaw: 0.4 }],

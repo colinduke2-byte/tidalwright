@@ -156,6 +156,8 @@ import { createLighthouse } from './lighthouse.js';                     // X (im
 import { createModes } from './modes.js';                                                      // econ: Normal and Survival
 import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
 import { withSeafloor, createSeafloor } from './seafloor.js';             // L: walls, canyon, dunes, lava, caves, brine falls
+import { createActivities } from './activities.js';                    // world: pots, beachcombing, debris, frenzies, tired birds, palms, campfire nights
+import { createActivityView } from './activities-view.js';
 import { createCabins } from './cabins.js';                             // walk-in cabins below deck (docs/BOATS.md section 3)
 import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
@@ -340,6 +342,7 @@ const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, pla
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
 const cooking = createCooking({ state, player, world, market, town, danger, yard, camera });   // cook: the cook panel, the quay market
+const activities = createActivities({ state, world, weather, boat, player, schools, ocean, market, view: createActivityView({ scene, world, ocean, camera, boat }) });   // before the cabins: its E hook sits inside theirs
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
@@ -633,6 +636,7 @@ function step(dt) {
   pelagic.update(dt, t, focus, player.mode);
   islandLife.update(dt, t, focus, player.mode);
   birds.update(dt, t, focus, player.mode);   // after schools and pelagic: birds work the bait balls
+  activities.update(dt, t, focus);   // pots, finds, debris, frenzies, the bird on the rail, palms, the beach fire
   avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
   wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
   remote.update(dt);   // after the camera so name tags line up
@@ -724,7 +728,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster, docking,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, fx, post, outposts, travel, roster: travel.roster, docking, activities,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

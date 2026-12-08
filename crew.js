@@ -94,7 +94,7 @@ function deckOf(z, arr) {
 export const deckY = (z) => deckOf(z, DY);
 const CABIN = { x: 0.725, z0: -0.5, z1: 1.75 };   // cabin and mast, with a foot of margin
 // Keep a point on the walkable deck: inside the rail, outside the cabin.
-function constrain(p) {
+export function constrain(p) {
   p.z = clamp(p.z, DECK ? DECK.zmin : -2.6, DECK ? DECK.zmax : 3.0);
   for (let i = 0, n = DECK ? DECK.boxes.length : 1; i < n; i++) {
     const B = DECK ? DECK.boxes[i] : CABIN;
