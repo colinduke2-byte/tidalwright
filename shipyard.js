@@ -303,7 +303,9 @@ export function applyTune(boat, tier, up = {}) {
   } else if (tier) {
     const b0 = G.bow * 0.84, bw = G.beamK;
     T.b0 = b0; T.b1 = 2.8; T.bl = b0 + 2.8; T.bw = bw; T.bwid = 2 * bw; T.bow = G.bow - 0.1;
-    T.probes = [G.bow - 0.2, G.bow * 0.5, 0, -3.1];
+    // the smack's bow probe reaches 1.2 m past her stem (her bowsprit): she stops that much earlier at a shore, and at the shut mouth of a canal
+    // she cannot enter she stays out in the parent water where she can turn (tests/row/canals-node.mjs, Grandmother spur)
+    T.probes = [G.bow - 0.2 + (G.smack ? 1.2 : 0), G.bow * 0.5, 0, -3.1];
   } else T.probes = PROBES0;
   const keel = up.keel | 0, rud = up.rudder | 0, winch = up.winch | 0;
   const cu = up.copper | 0;
