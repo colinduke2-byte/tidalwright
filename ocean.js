@@ -1727,7 +1727,7 @@ function createSeaway(ocean) {
 //                      mast and shrouds at its height, keeps the luff on the mast when the boom lifts, keeps the leech
 //                      clear of a backstay in the centre plane, and recomputes the normals.
 // Angles are measured round the mast from straight aft, positive toward -x (the boom side for a positive boom angle).
-const CLEAR = { gap: 0.06, maxMargin: 0.15, open: Math.PI / 2 - 0.12, bin: 0.04, soft: 0.18, boomR: 0.06, row: 0.35 };
+const CLEAR = { gap: 0.06, maxMargin: 0.15, open: Math.PI / 2 - 0.12, bin: 0.04, soft: 0.18, boomR: 0.06, row: 0.35, near: 0.5 };
 export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {}) {
   const rig = lines.filter((l) => l[4] !== 'mast').map(([a, b, r0, r1]) => ({ a, b, r: Math.max(r0, r1) }));
   // The mast itself: the cloth aft of the luff keeps at least this far off its axis (a short row near the head would
@@ -1737,6 +1737,12 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
   for (const l of rig) { y0 = Math.min(y0, l.a.y, l.b.y); y1 = Math.max(y1, l.a.y, l.b.y); }
   const nb = Math.max(1, Math.ceil((y1 - y0) / CLEAR.bin)), lim = [new Float32Array(nb + 1), new Float32Array(nb + 1)];   // [−x side, +x side]
   lim[0].fill(CLEAR.open); lim[1].fill(CLEAR.open);
+  // Close to the mast the margin above is capped (maxMargin), so where a wire comes in to its tang on the mast it would
+  // leave the cloth by the luff less than its clearance: the cloth there swung out with the boom ran through the lower
+  // shrouds under the spreaders and the cap shrouds under the hounds. near[side][k]: the wire points within CLEAR.near of
+  // the axis at that height, as rho, angle from aft and clearance, flat; fit keeps the cloth by the luff clear of each
+  // (the luff lies back toward the mast's after side there, the rest of the row as before).
+  const near = [[], []]; for (let k = 0; k <= nb; k++) { near[0].push([]); near[1].push([]); }
   const pt = new THREE.Vector3();
   for (let k = 0; k <= nb; k++) {
     const ya = y0 + (k - 0.5) * CLEAR.bin, yb = ya + CLEAR.bin;
@@ -1747,13 +1753,26 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
         const y = clamp(ya + (yb - ya) * m / 4, ly0, ly1), f = ly1 - ly0 > 1e-6 ? (y - l.a.y) / (l.b.y - l.a.y) : m / 4;
         pt.lerpVectors(l.a, l.b, clamp(f, 0, 1));
         const X = pt.x, Z = pt.z - mastZ, rho = Math.hypot(X, Z);
-        if (rho < 0.02 || Math.abs(X) < 1e-4) continue;
+        if (Math.abs(X) < 1e-4) continue;
+        if (rho < CLEAR.near && rho > 1e-3) near[X < 0 ? 0 : 1][k].push(rho, Math.atan2(Math.abs(X), -Z), CLEAR.gap + l.r);
+        if (rho < 0.02) continue;
         const ang = Math.atan2(Math.abs(X), -Z) - Math.min(CLEAR.maxMargin, (CLEAR.gap + l.r) / rho), side = X < 0 ? 0 : 1;
         if (ang < lim[side][k]) lim[side][k] = ang;
       }
     }
   }
   const limAt = (side, y) => { const k = Math.round((y - y0) / CLEAR.bin); return k < 0 || k > nb ? CLEAR.open : lim[side][k]; };
+  // The widest angle from aft at which a point of cloth rho off the axis at height y keeps clear of every wire point near
+  // the axis within a row above or below (measured across, at its own height); 0 (straight aft) where none does.
+  const nearLim = (side, y, rho) => {
+    let best = CLEAR.open; const k0 = Math.max(0, Math.round((y - CLEAR.row - y0) / CLEAR.bin)), k1 = Math.min(nb, Math.round((y + CLEAR.row - y0) / CLEAR.bin));
+    for (let k = k0; k <= k1; k++) { const L = near[side][k];
+      for (let q = 0; q < L.length; q += 3) {
+        const rw = L[q], D = L[q + 2], c = (rho * rho + rw * rw - D * D) / (2 * rho * rw); if (c >= 1) continue;
+        const a = Math.max(0, L[q + 1] - (c <= -1 ? Math.PI : Math.acos(c))); if (a < best) best = a;
+      } }
+    return best;
+  };
   // The boom stop: the boom (and the luff above it, which turns with it) must clear every wire from the gooseneck up.
   const stop = [CLEAR.open, CLEAR.open];
   for (let side = 0; side < 2; side++) for (let k = 0; k <= nb; k++) if (y0 + k * CLEAR.bin >= boomY - 0.1) stop[side] = Math.min(stop[side], lim[side][k]);
@@ -1773,14 +1792,17 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
     fit(mesh, pivot) {
       const g = mesh.geometry, P = g.attributes.position.array, W = SAIL_COLS_ + 1;
       const by = pivot.rotation.y, bx = pivot.rotation.x, cyw = Math.cos(by), syw = Math.sin(by);
-      const py = pivot.position.y, boomSide = by >= 0 ? 1 : -1;
+      // The cloth is in the pivot's frame, the clearance's frame with the gooseneck at boomY (a bigger boat's pivot stands at
+      // her own gooseneck in the boat, scaled from the sloop's frame: its height there is not this one). Its scale may be
+      // taller than wide (ship.js unitMatrix): the lift then turns the cloth as that scale draws it, k = sy / s.
+      const py = boomY, boomSide = by >= 0 ? 1 : -1, k = pivot.scale ? pivot.scale.y / pivot.scale.x : 1;
       for (let i = 0, o = 0; i <= SAIL_ROWS_; i++) for (let j = 0; j <= SAIL_COLS_; j++, o += 3) {
         // To the boat frame: yaw, then the boom lift only partly: none at the luff, which stays in the mast track, and none
         // at the head, which stays at the masthead; the clew rises with the boom end.
         const r = j / SAIL_COLS_, th = bx * r * (1 - i / SAIL_ROWS_), ct = Math.cos(th), stt = Math.sin(th);
         const x0 = P[o], y0_ = P[o + 1], z0 = P[o + 2];
         const xa = x0 * cyw + z0 * syw, za = -x0 * syw + z0 * cyw;
-        let X = xa, Y = y0_ * ct - za * stt, Z = y0_ * stt + za * ct;   // relative to the gooseneck
+        let X = xa, Y = y0_ * ct - za * stt / k, Z = k * y0_ * stt + za * ct;   // relative to the gooseneck
         const yb = Y + py; let rho = Math.hypot(X, Z);
         if (rho > 1e-4) {
           if (j > 0 && mastR) rho = Math.max(rho, mastR(yb));
@@ -1789,6 +1811,7 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
           // a wire that ends between them (a lower shroud at its tang, where a deep reef puts the head)
           const hi = Math.min(limAt(0, yb), limAt(0, yb + CLEAR.row), limAt(0, yb - CLEAR.row)), lo = -Math.min(limAt(1, yb), limAt(1, yb + CLEAR.row), limAt(1, yb - CLEAR.row));
           if (ang > hi) ang = hi; else if (ang < lo) ang = lo;
+          if (rho < CLEAR.near + CLEAR.gap + 0.03) { const n = nearLim(ang >= 0 ? 0 : 1, yb, rho); if (ang > n) ang = n; else if (ang < -n) ang = -n; }
           if (bs && j > 0 && yb < bs.top.y && yb > bs.bot.y) {   // the backstay, straight aft of the mast at this height
             const f = (yb - bs.top.y) / (bs.bot.y - bs.top.y), rb = (mastZ - (bs.top.z + (bs.bot.z - bs.top.z) * f));
             const need = (CLEAR.gap + 0.02) / Math.max(rho, 0.3);
@@ -1797,7 +1820,7 @@ export function createMainClearance(lines, mastZ, boomY, { backstay = null } = {
           X = -rho * Math.sin(ang); Z = -rho * Math.cos(ang);
         }
         // Back to the pivot frame: undo the full lift, then the yaw.
-        const ycl = Y * Math.cos(bx) + Z * Math.sin(bx), zcl = -Y * Math.sin(bx) + Z * Math.cos(bx);
+        const ycl = Y * Math.cos(bx) + Z * Math.sin(bx) / k, zcl = -k * Y * Math.sin(bx) + Z * Math.cos(bx);
         P[o] = X * cyw - zcl * syw; P[o + 1] = ycl; P[o + 2] = X * syw + zcl * cyw;
       }
       g.attributes.position.needsUpdate = true;
