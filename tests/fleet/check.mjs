@@ -78,6 +78,9 @@ check(TIERS[LUG].price === 7000 && TIERS[LUG].crew === 2 && TIERS[LUG].lengthM =
 check(TIERS[CAT].price === 14000 && TIERS[CAT].crew === 4 && TIERS[CAT].lengthM === 12 && String(SLOTS[CAT]) === '3,2,5,3,2', `catamaran: 12 m, ${TIERS[CAT].price} coins, crew ${TIERS[CAT].crew}, slots ${SLOTS[CAT].join('/')}`);
 check(Math.abs(RIG[LUG].L - 10) < 1e-9 && Math.abs(RIG[CAT].L - 12) < 1e-9, `their hulls are ${RIG[LUG].L} m and ${RIG[CAT].L} m on deck`);
 for (const t of [LUG, CAT]) { const fits = UP_KEYS.filter((u) => partFits(t, u)); check(fits.length >= 10 && !fits.includes('engine'), `${TIERS[t].name}: ${fits.length} kinds of part fit her, and no engine`); }
+{ const { ROW_TIERS } = await import('../../rowing.js'), { BOATS } = await import('../../mangroves.js');
+  check(ROW_TIERS[LUG].pairs === 2 && ROW_TIERS[CAT].pairs === 2 && ROW_TIERS[LUG].hull === TIERS[LUG].tune.hull && ROW_TIERS[CAT].hull === TIERS[CAT].tune.hull, 'both carry two pairs of oars or sweeps, with their own hull numbers (rowing.js)');
+  check(BOATS.length === TIERS.length && BOATS[LUG].name === 'pearl lugger' && BOATS[CAT].name === 'catamaran' && BOATS[CAT].room > 12.1, `mangrove canals: the pearl lugger needs ${BOATS[LUG].room} m between the roots, the catamaran ${BOATS[CAT].room} m (wider than every canal)`); }
 check(!partFits(LUG, 'nest'), 'pearl lugger: no crow\'s nest (her pole masts carry a lug yard where it would stand)');
 
 // ── pearl lugger ──

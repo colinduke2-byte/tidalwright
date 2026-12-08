@@ -76,9 +76,9 @@ export const TIERS = [
     stats: { speed: 8.7, turn: 5.9, accel: 6.0, heel: 12 } },
   // The catamaran: two fine hulls far apart. She hardly heels, is the fastest boat on a reach, floats in half a metre, and pays for it:
   // she turns slowly (two long hulls, small rudders), slips to leeward, will not point, and a head sea checks her hard (punch:
-  // ocean.js's head-sea check times this). twin: her hulls in the water (ocean.js). No oars (rowing.js). Measured by polars.mjs --tier=8.
+  // ocean.js's head-sea check times this). twin: her hulls in the water (ocean.js). Two pairs of sweeps over her outer rails (rowing.js). Measured by polars.mjs --tier=8.
   { id: 'catamaran', name: 'Catamaran', price: 14000, crew: 4, holdK: 2.2, lengthM: 12,
-    text: 'Two slim hulls under one huge flat deck, with a trampoline between the bows. She is the fastest boat on a reach, hardly heels and floats in half a metre of water. She turns slowly, will not point high and is checked hard by a head sea. She is too wide to row.',
+    text: 'Two slim hulls under one huge flat deck, with a trampoline between the bows. She is the fastest boat on a reach, hardly heels and floats in half a metre of water. She turns slowly, will not point high and is checked hard by a head sea.',
     tune: { hull: 1.75, acc: 0.62, turn: 0.5, turnLag: 0.5, flow: 3.4, heel: 0.14, lee: 1.25, knock: 0.3, gale: 1, point: -0.14, ground: 0.5, punch: 2.6, twin: FLEET.cat.off }, K: 1.15, polar: { close: 0.72, free: 1.5, run: -0.55 },
     stats: { speed: 13.2, turn: 10.1, accel: 6.2, heel: 3 } },
 ];
