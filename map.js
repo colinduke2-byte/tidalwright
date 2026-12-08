@@ -21,6 +21,7 @@ import { PALETTES } from './character.js';
 import { createEdgeMarker } from './boat-marker.js';
 import { ISLANDS, ZONES, WORLD_HALF, zoneAt, inShape } from './atlas.js';
 import { CHARTS, chartById } from './charts.js';
+import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the hint on the flats)
 import * as THREE from 'three';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
@@ -557,6 +558,22 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     ctx.beginPath();
     if (Z.r != null) ctx.arc(toX(Z.x), toY(Z.z), Z.r * view.s, 0, TAU); else ctx.ellipse(toX(Z.x), toY(Z.z), Z.rx * view.s, Z.rz * view.s, Z.rot || 0, 0, TAU);
   }
+  // Where you can wade on a seagrass flat (fly.js: water no deeper than FLY.wade.maxCast at your waist): the shallows sampled once on a coarse
+  // grid into a small canvas, drawn as soft pale patches inside the zone you have seen. A hint, not a survey: cells are about 20 m.
+  const wade = new Map();
+  function wadeLayer(Z) {
+    const r = Z.r ?? Math.max(Z.rx, Z.rz), c = wade.get(Z.id);
+    if (c && (c.n > 0 || time - c.at < 5)) return c.n > 0 ? c : null;
+    const M = 64, cv = c ? c.cv : document.createElement('canvas'); cv.width = cv.height = M;
+    const g = cv.getContext('2d'), img = g.createImageData(M, M); let n = 0;
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const x = Z.x + ((i + 0.5) / M * 2 - 1) * r, z = Z.z + ((j + 0.5) / M * 2 - 1) * r;
+      if (!inShape(Z, x, z)) continue;
+      const d = -world.groundAt(x, z); if (!(d > 0.05 && d <= FLY.wade.maxCast)) continue;
+      const o = (j * M + i) * 4; img.data[o] = 255; img.data[o + 1] = 252; img.data[o + 2] = 224; img.data[o + 3] = 150; n++;
+    }
+    g.putImageData(img, 0, 0); const rec = { cv, n, at: time, r }; wade.set(Z.id, rec); return n > 0 ? rec : null;
+  }
   const worldIsland = (id) => (world.islands || []).find((w) => w.id === id);
 
   function draw() {
@@ -583,6 +600,8 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     ctx.restore();
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     for (const I of ISLANDS) if (found.has(I.id)) { const r = recs.get(I.id); if (r) drawIsland(r); }
+    // the shallows you can wade on a seagrass flat you have seen: over the islands' own shelf, under the fog
+    for (const Z of ZONES) if (Z.kind === 'flats' && seen.has(Z.id)) { const L = wadeLayer(Z); if (L) { ctx.imageSmoothingEnabled = true; ctx.drawImage(L.cv, toX(Z.x - L.r), toY(Z.z - L.r), L.r * 2 * view.s, L.r * 2 * view.s); } }
     ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(234,247,255,0.28)'; ctx.strokeRect(wx0, wy0, ws, ws);
     for (const p of places()) if (p.kind === 'dock' && p.x2 != null && view.s > 0.5) {
       ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(toX(p.x), toY(p.z)); ctx.lineTo(toX(p.x2), toY(p.z2));
@@ -599,7 +618,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       const rr = (Z.r ?? Math.min(Z.rx, Z.rz)) * view.s; if (rr < 26) continue;
       const zr = Z.r ?? Z.rz; let ly = toY(Z.z - zr * 0.78);
       if (inShape(Z, fromX(W / 2), fromZ(H / 2))) ly = clamp(ly, 96 * k, H - 70 * k);       // a big zone you are looking into keeps its name on screen
-      label(zoneName(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
+      label(Z.kind === 'flats' && wade.get(Z.id)?.n > 0 ? `${zoneName(Z)}, pale shallows to wade` : zoneName(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
     }
     for (const I of ISLANDS) {
       if (!found.has(I.id)) continue;

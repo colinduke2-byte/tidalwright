@@ -62,7 +62,12 @@ const CSS = `
 `;
 
 export function createFly({ scene, ocean, world, camera, state, log = null, player = null, get = (k) => (globalThis.__tw ? globalThis.__tw[k] ?? null : null) }) {
-  const G = () => { if (!state.g.fly || state.g.fly.v !== 1) state.g.fly = normalizeFly(state.g.fly); return state.g.fly; };
+  const G = () => {
+    if (!state.g.fly || state.g.fly.v !== 1) state.g.fly = normalizeFly(state.g.fly);
+    const tk = state.g.tackle;   // an old save's "Flats fly" lures (tackle.js retired them, normalizeTackle leaves the count in flyCarry) join the fly box as shrimp flies
+    if (tk && tk.flyCarry > 0) { const g = state.g.fly; g.n['fly-shrimp'] = (g.n['fly-shrimp'] | 0) + tk.flyCarry; tk.flyCarry = 0; normalizeFly(g); state.emit?.('message', 'Your old flats flies went into the fly box.'); }
+    return state.g.fly;
+  };
   const depthAt = (x, z) => -world.groundAt(x, z);
   const surf = (x, z, t) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, t) : 0);
   const hourNow = () => { try { return state.hour(); } catch (e) { return 12; } };
@@ -134,13 +139,13 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   }
 
   // ------------------------------------------------------------------ state
-  const api = { on: false, active: false, state: 'idle', lookAt: null };
-  let raw = 'off', st = 0, msg = '', msgSub = '', msgTone = '', msgT = 0, clockT = 0;
+  const api = { on: false, active: false, state: 'idle', lookAt: null, castBack: false, cam: FLY.cam, tool: FLY.tool };   // castBack: false casting, so the camera backs off (camera.js eases it in and out, and home once the rod is put away)
+  let raw = 'off', st = 0, msg = '', msgSub = '', msgTone = '', msgT = 0;
   const say = (s, secs = 2.6, tone = '', sub = '') => { msg = s; msgT = secs; msgTone = tone; msgSub = sub; };
   const setRaw = (s) => { raw = s; st = 0; note('state:' + s); };
   const dbg = { events: [], lastEnd: '', aimAt: null, trueCast: false, noSpawn: false, fixedFish: false, safeHands: false };
   function note(e) { dbg.events.push(e); if (dbg.events.length > 60) dbg.events.shift(); }
-  const hand = new THREE.Vector3(), tip = new THREE.Vector3(), butt = new THREE.Vector3(), flyPos = new THREE.Vector3(), look = new THREE.Vector3();
+  const hand = new THREE.Vector3(), tip = new THREE.Vector3(), butt = new THREE.Vector3(), look = new THREE.Vector3();
   const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand, butt, reelHandle: null, tension: 0, lineOut: 0 };
   api.rodState = rodState;
   let yaw = 0, castYaw = 0, elev = FLY.rod.rest, elevV = 0, bendAmt = 0;
@@ -609,11 +614,12 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   // ------------------------------------------------------------------ per frame
   const _aim = new THREE.Vector3();
   api.update = function update(dt, t, ctx) {
-    dt = clamp(dt, 0, 0.05); clockT = t; lastCtx = ctx; st += dt; heldT = ctx.held ? heldT + dt : 0;
+    dt = clamp(dt, 0, 0.05); lastCtx = ctx; st += dt; heldT = ctx.held ? heldT + dt : 0;
     wadeSpeed = player ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
     if (panelHold > 0) panelHold -= dt;
     updateRings(dt, t);
+    api.castBack = api.on && FLY.cam.raw.includes(raw);
     if (!api.on) { if (panelHold > 0) updateUI(dt, ctx); else { setShow(panel, 'panel', false); } return; }
     // put away: another tool chosen, out of the water, off your feet
     const pk = ctx.pressed;

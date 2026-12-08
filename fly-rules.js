@@ -28,6 +28,10 @@ export const FLY = {
   kit: { rod: 300, line: 60, flyPack: 2, flyPrice: 50 },
   // ---- the rod and the casting stroke
   rod: { len: 2.75, fwd: 0.62, back: 1.92, rest: 0.95 },   // m; elevation of the rod (rad above the forward horizontal): forward stop, back stop, at rest
+  // the camera backs off while you false cast (the high back cast is cropped by the close walking view); it eases out in `in` s and home in `out` s.
+  // `zoom` is the walking-view zoom to reach (camera.js footZoom scale; a player already zoomed further out is left alone); `raw` the casting states.
+  cam: { zoom: 2.2, in: 0.4, out: 1.3, raw: ['false', 'shoot', 'lay'] },
+  tool: { label: 'Fly rod', sub: 'Split-cane' },   // what the tool slot of the hotbar reads while the fly rod is up (inventory-ui.js)
   stroke: 1.15,                                            // s for one back cast and one forward cast
   // phase of a stroke: 0 .. 0.5 the back cast, 0.5 .. 1 the forward cast. A release in `good` shoots a clean loop.
   timing: { good: [0.6, 0.86], early: 0.5 },

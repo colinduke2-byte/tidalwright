@@ -13,7 +13,13 @@ await q(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
 const click = (act) => q((act) => { const b = document.querySelector(`.twm [data-act="${act}"]`); if (!b) return false; b.click(); return true; }, act);
 ok(await click('new'), 'title: New game button');
 await q(() => document.querySelector('.twk [data-act="done"]')?.click());   // a new game opens the sailor maker (char-ui.js): Set sail
-await q(() => window.__tw.advance(0.5));
+// Settle: the same play after Set sail in both new games, then each is snapshotted. The late-loading modules (people, fishing, fly) must be
+// in before the first snapshot, or their save fields are missing in the first game only; 3 s lets every once-a-second ticker run.
+// The anchor goes down first: the sailing skill grows with the seconds the boat is under way, and how soon she gathers way depends on the wind,
+// which is a function of the clock since the page loaded (and the cat's-paws), so it is a different breeze in the second new game. That is not
+// leaked game state, but it would make the skill differ; at anchor both runs practise nothing and everything else is compared as it is.
+const settle = () => q(async () => { const T = window.__tw; for (let i = 0; i < 100 && !(T.people && T.fly && T.fishing); i++) await new Promise((r) => setTimeout(r, 100)); T.boat.setAnchor(true); T.advance(3); });
+await settle();
 const strip = (g) => JSON.stringify({ ...g, time: 0, world: 0, explored: 0 });
 const first = await q(() => JSON.stringify(window.__tw.state.g));
 const before = await q(() => {
@@ -55,8 +61,9 @@ ok(await click('quit-now'), 'confirm: Quit without saving'); await q(() => windo
 const views = await q(() => [window.__tw.menu.view, window.__tw.menu.onTitle]);
 console.log('menu after quit', JSON.stringify(views));
 ok(await click('new'), 'title: New game with a save asks first'); await q(() => window.__tw.advance(0.2));
-ok(await click('new-yes'), 'confirm: Replace it and start over'); await q(() => window.__tw.advance(0.5));
+ok(await click('new-yes'), 'confirm: Replace it and start over');
 await q(() => document.querySelector('.twk [data-act="done"]')?.click());   // a new game opens the sailor maker (char-ui.js): Set sail
+await settle();   // same settle as the first new game (the maker pauses play until Set sail, so this must come after it)
 const fresh = await q(() => { const T = window.__tw, g = T.state.g; return { money: g.money, day: g.day, rod: g.upgrades.rod, wp: g.waypoint, bag: g.bag.length, mode: T.player.mode, active: (T.missions.active?.() ?? []).length }; });
 console.log('fresh', JSON.stringify(fresh));
 ok(fresh.money === 25 && fresh.day === 1 && fresh.rod === 0 && !fresh.wp && fresh.bag === 0 && fresh.active === 0 && fresh.mode === 'helm', 'new game: coins, day, upgrades, waypoint, bag, job all reset; at the helm');
@@ -64,7 +71,7 @@ const second = await q(() => JSON.stringify(window.__tw.state.g));
 const a = JSON.parse(first), b = JSON.parse(second); const birdsNow = b.birds || {}; for (const o of [a, b]) delete o.birds;   // checked just below
 for (const o of [a, b]) if (o.town?.m) delete o.town.m.seed;   // each new game draws its own job seed
 const diff = Object.keys({ ...a, ...b }).filter((k) => !['time', 'world', 'explored'].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-console.log('state keys that differ from a first new game:', diff.join(', ') || 'none'); for (const k of diff) console.log(k, 'first:', JSON.stringify(a[k]), 'second:', JSON.stringify(b[k]).slice(0, 600));
+console.log('state keys that differ from a first new game:', diff.join(', ') || 'none'); for (const k of diff) console.log(k, 'first:', String(JSON.stringify(a[k])).slice(0, 600), 'second:', String(JSON.stringify(b[k])).slice(0, 600));
 ok(diff.length === 0, 'new game after playing matches a first new game');
 ok(!('test-planted-bird' in birdsNow) && Object.values(birdsNow).every((r) => r[0] === 1), 'new game: the bird journal was reset (no old record; anything in it was first seen on day 1)');
 console.log(h.errors.length ? h.errors.join('\n') : 'no console errors');

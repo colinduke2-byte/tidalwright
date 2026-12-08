@@ -115,7 +115,8 @@ export function shadowOnly(geometry, material) {
  * @returns {{ mesh, update(focus, sunDir), stats }}  add `mesh` beside `im`; call update every frame (cheap unless it refreshes)
  */
 export function shadowNear(im, o = {}) {
-  const n = im.count, src = im.instanceMatrix.array, pad = o.pad ?? 10, move = o.move ?? 6;
+  // a copy of the matrices: lodSplit (below) re-packs im's own array into near and far instances
+  const n = im.count, src = Float32Array.from(im.instanceMatrix.array.subarray(0, n * 16)), pad = o.pad ?? 10, move = o.move ?? 6;
   im.castShadow = false;
   if (!im.geometry.boundingSphere) im.geometry.computeBoundingSphere();
   const bs = im.geometry.boundingSphere, gr = bs.radius + bs.center.length();
@@ -152,4 +153,54 @@ export function shadowNear(im, o = {}) {
     stats.near = k; stats.refreshes++;
   }
   return { mesh, update, stats };
+}
+
+// ───────────────────────── a cheaper geometry far from the focus (Phase 6 performance pass) ─────────────────────────
+// The island scatter (gorse, heath, tussock...) is one InstancedMesh per kind for the whole island, drawn with its full
+// geometry however far away the instance is. From the Gullhaven harbour most of the cliffs' bushes are 250 m and more away,
+// where a 400-triangle bush covers a few pixels. lodSplit(im, lodGeo) keeps in `im` only the instances within nearD of the
+// focus and draws the others in a second InstancedMesh with lodGeo (same attributes and material, fewer leaf cards).
+// It re-packs when the focus has moved `move` metres: a copy of at most a few thousand matrices, no allocation.
+/**
+ * @param {THREE.InstancedMesh} im  a static instanced set (its matrices are not changed elsewhere; shadowNear copies them first)
+ * @param {THREE.BufferGeometry} lodGeo  the far geometry
+ * @param {object} o  nearD: full geometry within this distance (m, on the ground plane); move: re-pack after the focus moved this far
+ * @returns {{ mesh, update(focus), hide(bool), stats }}  add `mesh` beside `im`; hide() replaces setting im.visible
+ */
+export function lodSplit(im, lodGeo, o = {}) {
+  const n = im.count, nearD = o.nearD ?? 170, move = o.move ?? 12, D2 = nearD * nearD;
+  const srcM = Float32Array.from(im.instanceMatrix.array.subarray(0, n * 16));
+  const srcC = im.instanceColor ? Float32Array.from(im.instanceColor.array.subarray(0, n * 3)) : null;
+  const mesh = new THREE.InstancedMesh(lodGeo, im.material, n);
+  if (srcC) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+  if (im.customDepthMaterial) mesh.customDepthMaterial = im.customDepthMaterial;
+  mesh.name = im.name + '-far'; mesh.castShadow = im.castShadow; mesh.receiveShadow = im.receiveShadow;
+  mesh.matrixAutoUpdate = false; mesh.matrix.copy(im.matrix);
+  if (!im.boundingSphere) im.computeBoundingSphere();
+  mesh.boundingSphere = im.boundingSphere.clone();   // over every instance: the sets only re-pack, so it still holds both
+  mesh.count = 0; mesh.visible = false;
+  const nm = im.instanceMatrix.array, nc = srcC ? im.instanceColor.array : null, fm = mesh.instanceMatrix.array, fc = srcC ? mesh.instanceColor.array : null;
+  const stats = { n, near: n, far: 0, refreshes: 0 };
+  let lx = Infinity, lz = Infinity, hidden = false, nNear = n, nFar = 0;
+  const show = () => { im.visible = !hidden && nNear > 0; mesh.visible = !hidden && nFar > 0; };
+  function update(focus) {
+    const dx = focus.x - lx, dz = focus.z - lz;
+    if (dx * dx + dz * dz < move * move) return;
+    lx = focus.x; lz = focus.z;
+    let a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+      const q = i * 16, rx = srcM[q + 12] - lx, rz = srcM[q + 14] - lz, near = rx * rx + rz * rz < D2;
+      const dm = near ? nm : fm, d = (near ? a : b) * 16;
+      for (let j = 0; j < 16; j++) dm[d + j] = srcM[q + j];
+      if (srcC) { const dc = near ? nc : fc, e = (near ? a : b) * 3, c = i * 3; dc[e] = srcC[c]; dc[e + 1] = srcC[c + 1]; dc[e + 2] = srcC[c + 2]; }
+      if (near) a++; else b++;
+    }
+    nNear = a; nFar = b; im.count = a; mesh.count = b;
+    im.instanceMatrix.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
+    if (srcC) im.instanceColor.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    stats.near = a; stats.far = b; stats.refreshes++;
+    show();
+  }
+  function hide(h) { hidden = !!h; show(); }
+  return { mesh, update, hide, stats };
 }

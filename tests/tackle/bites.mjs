@@ -28,9 +28,6 @@ let pass = 0, fail = 0;
 const check = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: ${detail}`); };
 const rel = (kind, sp, id, base = 'bait', o = {}) => { const a = tab(kind, id, o), b = tab(kind, base, o); return share(a, sp) / Math.max(1e-6, share(b, sp)); };
 const w = (kind, sp, id, o = {}) => { const t = tab(kind, id, o); return t.ids.includes(sp) ? t.w[t.ids.indexOf(sp)] : 0; };
-{ const r = share(tab('flats', 'fly'), 'bonefish') + share(tab('flats', 'fly'), 'permit'), b = share(tab('flats', 'bait'), 'bonefish') + share(tab('flats', 'bait'), 'permit');
-  check('fly on the flats: bonefish and permit', r > b * 1.4, `${(r * 100).toFixed(0)}% vs bait ${(b * 100).toFixed(0)}%`); }
-check('fly is weak off the flats', tab('reef', 'fly').W < tab('flats', 'fly').W * 0.5, `reef W ${tab('reef', 'fly').W.toFixed(2)} vs flats ${tab('flats', 'fly').W.toFixed(2)}`);
 check('live sardine: no sardines bite it', share(tab('reef', 'live-sardine'), 'sardine') < share(tab('reef', 'bait'), 'sardine') * 0.3, `${(share(tab('reef', 'live-sardine'), 'sardine') * 100).toFixed(0)}% vs bait ${(share(tab('reef', 'bait'), 'sardine') * 100).toFixed(0)}%`);
 check('live sardine raises tuna in open water', rel('open', 'tuna', 'live-sardine') > 1.5, `x${rel('open', 'tuna', 'live-sardine').toFixed(2)} share vs bait`);
 const smallShare = (t) => t.ids.reduce((a, id, i) => a + (F.rodSpecies().find((s) => s.id === id).length < 0.4 ? t.w[i] / t.W : 0), 0);

@@ -67,6 +67,9 @@ Unfinished work saved on GitHub, to review and merge:
   streams forward along the gaff on a dead run with the sheet hard in (needs a wind-aware hoist); clip --lv=2 tier 0
   captain x livewell; on the dinghy the helmsman's outboard foot goes through the hull past a 0.2 rad lean, because
   his lean pivots at the group origin (ocean.js).
+- Performance: home-helm with the fully upgraded boat is 1,477k triangles, only 23k under budget (seagrass seen
+  through the water 237k, reef fish swarm 109k). Next savings: a far version of the limestone rocks (about 25k at
+  Gullhaven) and the home seagrass. Far island bushes and grass switch detail at 170 m (lod.js lodSplit).
 - Swimming (swim3 done): small reef fish still dart sideways in shallow water at the beach scene. Drawn sideways
   share against the script: sergeant major 18%, green chromis 14%, blue tang 12%, reef squid 32-39%. One fish's
   avoid offset jumps about 0.9 m/s in a frame; the source was not found (logging in run() and safe() never fired).
