@@ -130,7 +130,7 @@ function TRS(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1
 }
 
 class Geo {
-  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.grp = []; this.m = null; this.flip = false; this.skin = null; this.g = 0; this.crease = []; this._o = [0, 0, 0]; this.lo = false; this.base = null; }
+  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.grp = []; this.m = null; this.flip = false; this.skin = null; this.g = 0; this.crease = []; this._o = [0, 0, 0]; this.lo = false; this.base = null; this.wid = null; }
   // low detail (the far LOD): tubes and balls get about half the segments, and det(fn) parts are left out
   det(fn) { if (!this.lo) fn(); return this; }
   at(m) { if (this.base) m = m ? this.base.clone().multiply(m) : this.base; this.m = m; this.flip = m ? m.determinant() < 0 : false; return this; }
@@ -141,6 +141,10 @@ class Geo {
   _push(x, y, z, c) {
     if (this.m) { _v.set(x, y, z).applyMatrix4(this.m); x = _v.x; y = _v.y; z = _v.z; }
     const o = this._o; this.skin(x, y, z, o);
+    if (this.wid) {   // the body build: widen about each bone's own axis (wid[bone] = [factor, axis x], or null to leave it)
+      const A = this.wid[o[0]], B = this.wid[o[1]], t = o[2];
+      if (A || B) { const ka = A ? A[0] : 1, kb = B ? B[0] : 1, xa = A ? A[1] : 0, xb = B ? B[1] : 0, k = ka + (kb - ka) * t, ax = xa + (xb - xa) * t; x = ax + (x - ax) * k; z *= k; }
+    }
     this.p.push(x, y, z); this.c.push(c.r, c.g, c.b); this.si.push(o[0], o[1]); this.sw.push(1 - o[2], o[2]); this.grp.push(this.g);
   }
   tri(a, b, c, hex) {
@@ -282,21 +286,33 @@ const hmY = (y) => HEAD.C + (y - 1.63) * HEAD.SY - HEAD.Y0, hmZ = (z) => 0.002 +
 const LID_Y = HEAD.EY + 0.018 - HEAD.Y0, LID_DROP = 0.034, BROW_Y = HEAD.BY - HEAD.Y0, MOUTH_Y = HEAD.MY - HEAD.Y0;
 
 // ---------------------------------------------------------------------------------------------
-export function buildCharacter(opts = {}) {
+// Body builds (Phase 6 character customisation): how much wider the torso and the limbs are drawn. Only the mesh changes:
+// the skeleton, the poses and every contact point stay the same for every build.
+export const BUILDS = { slight: { torso: 0.92, limb: 0.9 }, average: { torso: 1, limb: 1 }, sturdy: { torso: 1.09, limb: 1.1 } };
+const TOPS = ['camp', 'jersey', 'vest', 'jacket'], SLEEVES = ['short', 'elbow', 'none', 'long'], FEET = ['sandal', 'boot', 'bare', 'shoe'], HATS = ['bandana', 'cap', 'watch', 'souwester'];
+// Everything about a look that the mesh is made from: the colours (C), the face (F), the hair and the hat.
+function lookOf(opts) {
   const C0 = resolvePalette(opts.palette);
   const F = { eyes: 'almond', brows: 'soft', nose: 'straight', beard: 'none', freckles: false, lashes: false, ...(C0.face ?? {}), ...(opts.face ?? {}) };
   const pale = col(C0.hair).getHSL({}).l > 0.6;        // white or blond hair: the brows and lashes want to be darker than the hair
+  const pick = (v, list, d) => (list.includes(v) ? v : d);
+  const top = pick(opts.top ?? C0.top, TOPS, 'camp');
   const C = { ...C0,
-    top: ['camp', 'jersey', 'vest'].includes(opts.top ?? C0.top) ? (opts.top ?? C0.top) : 'camp', sleeve: ['short', 'elbow', 'none'].includes(opts.sleeve ?? C0.sleeve) ? (opts.sleeve ?? C0.sleeve) : 'short',
-    tuck: opts.tuck ?? C0.tuck ?? true, legs: (opts.legs ?? C0.legs) === 'trousers' ? 'trousers' : 'shorts', feet: ['sandal', 'boot', 'bare'].includes(opts.feet ?? C0.feet) ? (opts.feet ?? C0.feet) : 'sandal', scarf: opts.scarf ?? C0.scarf ?? true,
+    top, sleeve: top === 'jacket' ? 'long' : pick(opts.sleeve ?? C0.sleeve, SLEEVES, 'short'),
+    tuck: top === 'jacket' ? false : opts.tuck ?? C0.tuck ?? true, legs: (opts.legs ?? C0.legs) === 'trousers' ? 'trousers' : 'shorts', feet: pick(opts.feet ?? C0.feet, FEET, 'sandal'), scarf: opts.scarf ?? C0.scarf ?? true,
+    roll: opts.roll ?? C0.roll ?? true, collar: opts.collar ?? C0.collar ?? true,
     blush: mixHex(C0.skin, '#ff6a5a', 0.3), cheek: mixHex(C0.skin, '#ff6a5a', 0.13), lip: mixHex(C0.skin, '#b8483f', 0.3), mouth: mixHex(C0.skinShade, '#3d1614', 0.62), skinMid: mixHex(C0.skin, C0.skinShade, 0.55),
     lid: mixHex(C0.skin, C0.skinShade, 0.4), lash: mixHex(pale ? mixHex(C0.hair, '#3a2a22', 0.7) : C0.hair, '#0c0a0c', 0.45), brow: pale ? mixHex(C0.hair, '#4a3a30', 0.62) : mixHex(C0.hair, '#000000', 0.12),
     freckle: mixHex(C0.skinShade, '#8a4a2a', 0.45), stubble: mixHex(C0.skin, C0.hair, 0.3),
     shirtShade: mixHex(C0.shirt, '#10131c', 0.22), shortsShade: mixHex(C0.shorts, '#10131c', 0.25), hairLight: mixHex(C0.hair, '#ffffff', 0.16), hairMid: mixHex(C0.hair, pale ? '#8a7a66' : '#ffffff', pale ? 0.1 : 0.035), sole: mixHex(C0.sandal, '#000000', 0.25),
     beltLight: mixHex(C0.belt, '#ffffff', 0.14), accentLight: mixHex(C0.accent, '#ffffff', 0.18), ropeShade: mixHex(C0.rope, '#5a4630', 0.3), bootLight: mixHex(C0.boot, '#ffffff', 0.2) };
   const hairStyle = HAIR_STYLES.includes(opts.hair) ? opts.hair : (HAIR_STYLES.includes(C.hairStyle) ? C.hairStyle : 'tousle');
-  const hatOpt = opts.hat ?? C.wearsHat ?? true, hasHat = !!hatOpt, hatKind = !hasHat ? 'none' : hatOpt === 'bandana' ? 'bandana' : hatOpt === 'cap' ? 'cap' : 'hat';
-
+  const hatOpt = opts.hat ?? C.wearsHat ?? true, hasHat = !!hatOpt, hatKind = !hasHat ? 'none' : HATS.includes(hatOpt) ? hatOpt : 'hat';
+  const build = BUILDS[opts.build ?? C0.build] ? (opts.build ?? C0.build) : 'average';
+  return { C, F, hairStyle, hasHat, hatKind, build };
+}
+export function buildCharacter(opts = {}) {
+  let { C, F, hairStyle, hasHat, hatKind, build } = lookOf(opts);
   // ---- skeleton ----
   const root = new THREE.Group(); root.name = 'player'; root.rotation.order = 'YXZ';
   const bones = [];
@@ -350,6 +366,12 @@ export function buildCharacter(opts = {}) {
 
   const makeGeo = (lo) => {
   const g = new Geo(); g.lo = lo;
+  { const B = BUILDS[build]; if (B.torso !== 1 || B.limb !== 1) {
+    g.wid = []; const set = (b, k, x) => { g.wid[b.userData.i] = [k, x]; };
+    set(pelvis, B.torso, 0); set(chest, B.torso, 0);
+    for (const ar of [L, R]) { set(ar.sh, B.limb, ar.side * DIM.shX); set(ar.el, B.limb, ar.side * DIM.shX); }
+    for (const lg of [LL, RL]) { set(lg.hip, B.limb, lg.side * DIM.hipX); set(lg.knee, B.limb, lg.side * DIM.hipX); }
+  } }
   const N = 12;   // radial segments of the body tubes
   const tucked = !!C.tuck, top = C.top, legs = C.legs, feet = C.feet;
 
@@ -394,23 +416,25 @@ export function buildCharacter(opts = {}) {
     });
     g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
     // the leg: ankle, calf, knee, thigh. Trousers are the same tube in cloth, rolled above the ankle; boots take the bottom of it.
-    const boot = feet === 'boot', pad = cloth ? 0.017 : 0;
+    const boot = feet === 'boot', shoe = feet === 'shoe', pad = cloth ? 0.017 : 0, shod = shoe ? 0.105 : 0.24;   // shod: the top of the boot or shoe
     const LS = [[0.06, 0.037, 0.041, -0.004], [0.1, 0.037, 0.042, -0.004], [0.245, 0.051, 0.057, -0.011], [0.35, 0.06, 0.068, -0.015], [0.43, 0.055, 0.061, -0.002], [0.47, 0.059, 0.063, 0.007], [0.52, 0.064, 0.069, 0.002], [0.6, 0.073, 0.079, 0]];
-    const cuffY = 0.245;
-    g.loft(LS.map((r, i) => { const w = (boot && r[0] <= 0.25 ? 0.011 : 0) + (cloth && r[0] > cuffY ? pad : 0); return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), 10,
-      LS.map((r) => (boot && r[0] < 0.24 ? C.boot : cloth && r[0] >= cuffY ? C.shorts : C.skin)));
+    const cuffY = C.roll ? 0.245 : 0.1;     // rolled above the ankle, or down to it (over the boots)
+    g.loft(LS.map((r, i) => { const w = ((boot && r[0] <= 0.25) || (shoe && r[0] <= 0.1) ? 0.011 : 0) + (cloth && r[0] > cuffY ? pad : 0); return [r[0], r[1] + w, r[2] + w, r[3], hx]; }), 10,
+      LS.map((r) => (cloth && r[0] >= cuffY ? C.shorts : (boot || shoe) && r[0] < shod ? C.boot : C.skin)));
     g.part(rigid(lg.knee), 50);
     if (cloth) g.loft([[cuffY - 0.012, 0.068, 0.074, -0.011, hx], [cuffY - 0.002, 0.075, 0.081, -0.011, hx], [cuffY + 0.034, 0.076, 0.082, -0.012, hx], [cuffY + 0.044, 0.07, 0.076, -0.012, hx]], 10, C.shortsTrim, { capBCol: C.shortsShade, capT: false });   // the rolled cuff
-    if (boot) g.loft([[0.238, 0.066, 0.072, -0.011, hx], [0.262, 0.069, 0.075, -0.011, hx], [0.272, 0.062, 0.068, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
+    if (boot && !(cloth && !C.roll)) g.loft([[0.238, 0.066, 0.072, -0.011, hx], [0.262, 0.069, 0.075, -0.011, hx], [0.272, 0.062, 0.068, -0.011, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the boot's rim
+    if (shoe && !(cloth && !C.roll)) g.loft([[0.094, 0.047, 0.051, -0.004, hx], [0.108, 0.05, 0.054, -0.004, hx], [0.116, 0.045, 0.049, -0.004, hx]], 10, C.bootLight, { capB: false, capTCol: C.sole });   // the shoe's collar
     g.det(() => { if (!cloth) g.blob(hx, 0.452, 0.052, 0.034, 0.03, 0.02, C.skin, 0, 0, 0, 7, 4); });      // kneecap
     // foot: a rounded wedge, on a sandal or in a boot
     g.part(rigid(lg.foot), 60);
-    if (boot) {
+    if (boot || shoe) {
       g.at(TRS(hx, 0.066, 0, PI / 2, 0, 0));
       g.loft([[-0.072, 0.03, 0.022, 0.03], [-0.052, 0.048, 0.04, 0.024], [0.0, 0.054, 0.046, 0.016], [0.06, 0.056, 0.036, 0.026], [0.12, 0.058, 0.03, 0.032], [0.165, 0.052, 0.026, 0.036], [0.19, 0.032, 0.016, 0.042]], 10, C.boot);
       g.at(TRS(hx, 0, 0));
       g.prism([[-0.05, -0.08], [0.05, -0.08], [0.064, 0.06], [0.06, 0.16], [0.034, 0.2], [-0.034, 0.2], [-0.06, 0.16], [-0.064, 0.06]], 0.0, 0.022, C.sole, C.sole);
-      g.det(() => { g.box(0.1, 0.012, 0.05, C.bootLight, 0, 0.03, 0.17, 0.25); g.box(0.012, 0.11, 0.012, C.bootLight, 0, 0.14, -0.078); });   // toe cap, pull tab
+      if (boot) g.det(() => { g.box(0.1, 0.012, 0.05, C.bootLight, 0, 0.03, 0.17, 0.25); g.box(0.012, 0.11, 0.012, C.bootLight, 0, 0.14, -0.078); });   // toe cap, pull tab
+      else g.det(() => { for (let k = 0; k < 3; k++) g.box(0.07, 0.008, 0.012, C.bootLight, 0, 0.075 - k * 0.006, 0.07 + k * 0.03, -0.5); });   // laces
     } else {
       g.at(TRS(hx, 0.06, 0, PI / 2, 0, 0));          // loft axis (y) -> forward (z); loft z -> down
       g.loft([[-0.062, 0.024, 0.016, 0.03], [-0.045, 0.038, 0.03, 0.026], [0.0, 0.043, 0.036, 0.02], [0.05, 0.047, 0.027, 0.03], [0.1, 0.051, 0.019, 0.036], [0.145, 0.047, 0.014, 0.04], [0.172, 0.03, 0.009, 0.043]], 10, C.skin);
@@ -443,6 +467,7 @@ export function buildCharacter(opts = {}) {
     ? [[1.038, 0.15, 0.11, 0.004], [1.056, 0.178, 0.132, 0.005], [1.085, 0.177, 0.131, 0.005], [1.15, 0.166, 0.121, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.182, 0.128, 0.009]]
     : [[0.965, 0.19, 0.143, 0.004], [1.0, 0.183, 0.137, 0.004], [1.08, 0.168, 0.124, 0.005], [1.15, 0.166, 0.121, 0.006], [1.2, 0.172, 0.123, 0.007], [1.245, 0.182, 0.128, 0.009]];
   TP.push([1.275, 0.19, 0.131, 0.01], [1.31, 0.196, 0.13, 0.009], [1.35, 0.196, 0.12, 0.005], [1.385, 0.17, 0.102, 0], [1.415, 0.125, 0.089, -0.004], [1.442, 0.08, 0.074, -0.006]);
+  if (top === 'jacket') { TP[0] = [0.93, 0.198, 0.152, 0.004]; for (let i = 0; i < TP.length - 2; i++) TP[i] = [TP[i][0], TP[i][1] + 0.014, TP[i][2] + 0.014, TP[i][3]]; }   // a coat: looser and down over the hips
   const torsoAt = (y) => { let i = 0; while (i < TP.length - 2 && TP[i + 1][0] < y) i++; const a = TP[i], b = TP[i + 1], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1); return [y, lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t)]; };
   const hemF = (i, a) => (tucked ? (i === 1 || i === 2 ? [1 + 0.016 * Math.sin(7 * a + 0.6), i === 1 ? 0.004 * Math.sin(5 * a) : 0] : [1, 0])
     : (i === 0 ? [1 + 0.04 * Math.sin(6 * a + 0.6), 0.006 * Math.sin(3 * a)] : i === 1 ? [1 + 0.022 * Math.sin(6 * a + 0.6), 0] : i === 2 ? [1 + 0.008 * Math.sin(6 * a + 0.6), 0] : [1, 0]));
@@ -455,7 +480,8 @@ export function buildCharacter(opts = {}) {
     TC = TS.map((r, i) => (i < ys.length - 1 ? (i % 2 ? C.stripe : C.shirt) : C.shirt));
   } else if (top === 'vest') {    // a sleeveless work vest: bare shoulders
     TC = TP.map((r) => (r[0] >= 1.385 ? C.skin : C.shirt));
-  } else TC = TP.map((r) => (r[0] === 1.2 ? C.stripe : C.shirt));      // camp shirt with one chest band
+  } else if (top === 'jacket') TC = TP.map((r, i) => (i === 0 ? C.shirtShade : C.shirt));   // a coat in one cloth, its hem a shade darker
+  else TC = TP.map((r) => (r[0] === 1.2 ? C.stripe : C.shirt));      // camp shirt with one chest band
   g.loft(TS, 14, TC, { e: 0.9, capBCol: C.shirtShade, capT: false, f: hemF });
   g.part(rigid(chest), 40);
   if (top === 'camp') {
@@ -466,13 +492,19 @@ export function buildCharacter(opts = {}) {
       g.box(0.012, 0.012, 0.008, C.buckle, 0.1, 1.322, 0.139, -0.04, 0.3, 0);
       for (const y of [1.19, 1.262, 1.33]) g.box(0.016, 0.016, 0.008, C.buckle, 0, y, 0.148 - (y - 1.19) * 0.04);   // buttons
     });
-    for (const s of [1, -1]) {                                                                   // collar wings
+    if (C.collar) for (const s of [1, -1]) {                                                     // collar wings
       g.at(TRS(s * 0.064, 1.42, 0.072, -1.05, s * 0.5, s * -0.25));
       g.prism([[-0.048, -0.038], [0.054, -0.022], [0.032, 0.05], [-0.048, 0.022]], -0.007, 0.007, C.trim);
     }
     g.at(null);
-  } else if (top === 'jersey') {
-    g.loft([[1.412, 0.134, 0.094, -0.003], [1.446, 0.082, 0.077, -0.006]], 12, C.trim, { capB: false, capT: false });      // a ribbed crew neck
+  } else if (top === 'jacket') {
+    const high = C.collar === 'high';
+    g.loft([[1.395, 0.142, 0.105, -0.004], [1.43, 0.106, 0.09, -0.006], [high ? 1.5 : 1.462, high ? 0.078 : 0.088, high ? 0.074 : 0.082, -0.008]], 12, C.trim, { capB: false, capT: false });   // a turned-up collar
+    g.box(0.03, 0.4, 0.012, C.trim, 0.012, 1.17, 0.162, -0.03);                                    // the front edge (or the flap over the buttons)
+    g.det(() => {
+      for (const y of [1.06, 1.16, 1.26, 1.35]) g.box(0.018, 0.018, 0.01, C.buckle, 0.012, y, 0.17 - (y - 1.06) * 0.03);   // buttons
+      for (const s of [1, -1]) g.box(0.085, 0.07, 0.014, C.shirtShade, s * 0.1, 1.02, 0.15, 0, s * 0.32, 0);               // pockets
+    });
     g.det(() => g.box(0.05, 0.03, 0.01, C.accent, 0.105, 1.3, 0.127, -0.04, 0.3, 0));           // a little stitched patch
   } else {
     g.loft([[1.378, 0.172, 0.105, 0], [1.392, 0.166, 0.102, 0]], 12, C.trim, { capB: false, capT: false, e: 0.9 });        // the vest's top edge
@@ -485,7 +517,7 @@ export function buildCharacter(opts = {}) {
     g.box(0.008, 0.07, 0.012, C.shirtShade, 0.176, 1.2, 0.02, 0, 0, 0.12); g.box(0.008, 0.07, 0.012, C.shirtShade, -0.176, 1.2, 0.02, 0, 0, -0.12);
   });
   // open neck
-  if (top !== 'jersey') g.tri([-0.054, 1.424, 0.086], [0, top === 'vest' ? 1.35 : 1.325, 0.138], [0.054, 1.424, 0.086], C.skin);
+  if (top !== 'jersey' && top !== 'jacket') g.tri([-0.054, 1.424, 0.086], [0, top === 'vest' ? 1.35 : 1.325, 0.138], [0.054, 1.424, 0.086], C.skin);
   // neckerchief: a roll round the neck, a knot, and two ends that flutter
   if (C.scarf) {
     g.loft([[1.412, 0.098, 0.086, -0.002], [1.44, 0.088, 0.082, -0.004], [1.468, 0.07, 0.07, -0.006]], 10, C.accent, { capB: false, capT: false });
@@ -497,7 +529,7 @@ export function buildCharacter(opts = {}) {
   // the creel's strap: over the right shoulder, across the chest and back, down to the left hip
   g.part(hinge(chest, pelvis, 1.06, 0.075), 50);
   g.at(TRS(-0.012, 1.218, 0.004, 0, 0, -0.86));
-  g.loft([[-0.02, 0.262, 0.146, 0.002], [0.02, 0.262, 0.146, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false });
+  { const jw = top === 'jacket' ? 0.016 : 0; g.loft([[-0.02, 0.262 + jw, 0.146 + jw, 0.002], [0.02, 0.262 + jw, 0.146 + jw, 0.002]], 14, C.strap, { e: 0.62, capB: false, capT: false }); }
   g.det(() => { g.box(0.03, 0.052, 0.014, C.buckle, 0.05, 0, 0.147); g.box(0.016, 0.03, 0.016, C.strap, 0.05, 0, 0.149); });   // its buckle on the chest
   g.at(null);
 
@@ -514,17 +546,22 @@ export function buildCharacter(opts = {}) {
     const rollF = (i, a) => (i <= 1 ? [1 + 0.03 * Math.sin(4 * a + s), 0] : [1, 0]);
     if (sleeve === 'none') {      // bare shoulder
       g.loft([[1.24, 0.05, 0.053, 0, ax], [1.3, 0.057, 0.061, 0, ax + s * 0.002], [1.365, 0.056, 0.06, 0, ax], [1.4, 0.04, 0.044, 0, ax - s * 0.004], [1.414, 0.018, 0.02, 0, ax - s * 0.006]], 10, C.skin, { capB: false });
-    } else if (sleeve === 'elbow') {   // pushed up to just above the elbow
+    } else if (sleeve === 'elbow' || sleeve === 'long') {   // pushed up to just above the elbow, or (long) on down to the wrist
       const band = top === 'jersey';
       g.loft([[1.092, 0.064, 0.068, 0, ax + s * 0.003], [1.13, 0.063, 0.067, 0, ax + s * 0.003], [1.19, 0.066, 0.071, 0, ax + s * 0.004], [1.245, 0.069, 0.074, 0, ax + s * 0.004], ...dome], 10,
         [C.shirt, band ? C.stripe : C.shirt, C.shirt, band ? C.stripe : C.shirt, C.shirt, C.shirt, C.shirt], { capBCol: C.shirtShade, f: rollF });
-      g.det(() => g.loft([[1.082, 0.066, 0.07, 0, ax + s * 0.003], [1.094, 0.072, 0.076, 0, ax + s * 0.003], [1.122, 0.072, 0.076, 0, ax + s * 0.003], [1.134, 0.066, 0.07, 0, ax + s * 0.003]], 10, C.trim, { capT: false, capBCol: C.shirtShade }));
+      if (sleeve === 'elbow') g.det(() => g.loft([[1.082, 0.066, 0.07, 0, ax + s * 0.003], [1.094, 0.072, 0.076, 0, ax + s * 0.003], [1.122, 0.072, 0.076, 0, ax + s * 0.003], [1.134, 0.066, 0.07, 0, ax + s * 0.003]], 10, C.trim, { capT: false, capBCol: C.shirtShade }));
     } else {                       // short and rolled
       g.loft([[1.192, 0.074, 0.079, 0, ax + s * 0.006], [1.215, 0.074, 0.079, 0, ax + s * 0.006], ...dome], 10, [C.trim, C.shirt, C.shirt, C.shirt, C.shirt], { capBCol: C.shirtShade, f: rollF });
       g.det(() => g.loft([[1.186, 0.078, 0.083, 0, ax + s * 0.006], [1.2, 0.083, 0.088, 0, ax + s * 0.006], [1.222, 0.083, 0.088, 0, ax + s * 0.006], [1.234, 0.076, 0.081, 0, ax + s * 0.005]], 10, C.trim, { capT: false, capBCol: C.shirtShade }));
     }
     g.part(hinge(ar.sh, ar.el, 1.08, 0.04), 60);
-    g.loft([[0.835, 0.03, 0.034, 0, ax], [0.9, 0.036, 0.04, 0, ax], [1.0, 0.048, 0.05, 0.002, ax], [1.05, 0.045, 0.047, 0, ax], [1.08, 0.043, 0.045, -0.002, ax], [1.13, 0.047, 0.049, 0, ax], [1.25, 0.049, 0.052, 0, ax]], 10, C.skin, { capT: false });
+    const FA = [[0.835, 0.03, 0.034, 0, ax], [0.9, 0.036, 0.04, 0, ax], [1.0, 0.048, 0.05, 0.002, ax], [1.05, 0.045, 0.047, 0, ax], [1.08, 0.043, 0.045, -0.002, ax], [1.13, 0.047, 0.049, 0, ax], [1.25, 0.049, 0.052, 0, ax]];
+    if (sleeve === 'long') {        // the sleeve down to a cuff at the wrist (a coat's is a little fuller)
+      const sw = top === 'jacket' ? 0.018 : 0.011;
+      g.loft(FA.map((r, i) => (i === 0 ? r : [r[0], r[1] + sw, r[2] + sw, r[3], r[4]])), 10, [C.skin, C.shirt], { capT: false });
+      g.loft([[0.875, 0.04 + sw, 0.044 + sw, 0, ax], [0.885, 0.045 + sw, 0.049 + sw, 0, ax], [0.905, 0.045 + sw, 0.049 + sw, 0, ax]], 10, C.trim, { capT: false, capBCol: C.shirtShade });
+    } else g.loft(FA, 10, C.skin, { capT: false });
     g.det(() => {
       g.part(rigid(ar.el), 40);
       if (s > 0) g.loft([[0.848, 0.036, 0.04, 0, ax], [0.866, 0.037, 0.041, 0, ax]], 8, C.accent, { capB: false, capT: false });   // cord bracelet
@@ -654,7 +691,7 @@ export function buildCharacter(opts = {}) {
     g.loft([[-len * 0.12, w * 0.8, t * 0.8, -t * 0.5], [len * 0.3, w, t * 1.1, o * 0.1], [len * 0.72, w * 0.78, t * 0.9, o * 0.5], [len, w * 0.3, t * 0.4, o]], lo ? 4 : 6, hex, { capB: false });
     g.at(null);
   };
-  const flat = hatKind === 'hat' || hatKind === 'cap' ? 0.5 : 1;      // hair lies flatter under a hat
+  const flat = hatKind === 'hat' || hatKind === 'cap' || hatKind === 'watch' || hatKind === 'souwester' ? 0.5 : 1;      // hair lies flatter under a hat
   const OLD = new THREE.Matrix4().makeTranslation(0, HC - 1.63 * HEAD.SY, 0.002 - 0.004 * HEAD.SZ).multiply(new THREE.Matrix4().makeScale(HEAD.SX, HEAD.SY, HEAD.SZ));   // maps parts fitted to the old, bigger head
   const OC = 1.63;
   g.part(rigid(head), 66);
@@ -664,7 +701,7 @@ export function buildCharacter(opts = {}) {
     for (let i = 0; i < 7; i++) { const az = PI * 1.5 + (i - 3) * 0.44; lock(az, 0.22 - 0.1 * Math.cos((i - 3) * 0.44), 0.25 * (i % 2 ? 1 : -1), 0.085, 0.05, 0.22, i % 2 ? C.hairMid : C.hair, 1.07); }   // the back and round to the ears
     g.part(rigid(hairB), 66);
     for (let i = 0; i < 8; i++) { const az = 0.2 + i * TAU / 8; lock(az, 0.62, 0.3 + 0.25 * Math.sin(i * 2.4), Math.sin(az) > 0.3 ? 0.062 : 0.09, 0.056, 0.3 * flat, i % 2 ? C.hair : C.hairMid, 1.08); }
-    if (hatKind !== 'cap') {
+    if (hatKind !== 'cap' && hatKind !== 'watch') {
     lock(PI / 2 - 0.42, 0.74, 0.75, 0.085, 0.058, 0.35 * flat, C.hairMid, 1.09); lock(PI / 2 + 0.3, 0.78, 0.85, 0.08, 0.055, 0.3 * flat, C.hair, 1.09);      // the fringe, swept to one side
     for (let i = 0; i < 5; i++) { const az = 0.9 + i * TAU / 5; lock(az, 0.9, 0.5, 0.085, 0.06, (0.35 + 0.3 * (i % 2)) * flat, i % 2 ? C.hairMid : C.hair, 1.09); }           // the crown
     lock(PI * 1.5, 0.985, 0, 0.07, 0.055, 0.75 * flat, C.hair, 1.08);
@@ -730,6 +767,23 @@ export function buildCharacter(opts = {}) {
     g.prism([[-0.13, 0.118], [-0.075, 0.2], [0, 0.225], [0.075, 0.2], [0.13, 0.118], [0.07, 0.15], [-0.07, 0.15]].reverse(), -0.016, -0.004, C.hatEdge, C.hatEdge);
     g.det(() => g.box(0.03, 0.03, 0.012, C.buckle, 0, 0.012, 0.176));
     g.at(null);
+  } else if (hatKind === 'watch') {
+    // a knitted watch cap: a round crown pulled well down, the rim folded up thick
+    g.part(rigid(hatPivot), 50);
+    g.at(TRS(0, hpY - 0.004, hpZ - 0.006, -0.12));
+    g.loft([[-0.04, 0.172, 0.18], [-0.032, 0.18, 0.188], [0.022, 0.182, 0.19], [0.03, 0.172, 0.18]], 14, [C.hatEdge, C.hatEdge, C.hatEdge], { capB: false, capT: false });
+    g.loft([[0.026, 0.17, 0.178], [0.07, 0.168, 0.176], [0.11, 0.14, 0.148], [0.14, 0.085, 0.09], [0.152, 0.02, 0.022]], 14, [C.hat, C.hat, C.hatLight, C.hat], { capB: false, f: (i, a) => (i >= 1 && i <= 2 ? [1 + 0.012 * Math.sin(16 * a), 0] : [1, 0]) });   // ribs
+    g.at(null);
+  } else if (hatKind === 'souwester') {
+    // a rain hat: a low round crown and a brim that runs long and low over the back of the neck
+    g.part(rigid(hatPivot), 50);
+    g.at(TRS(0, hpY + 0.006, hpZ - 0.01, -0.1));
+    g.loft([[-0.004, 0.172, 0.18], [0.07, 0.168, 0.176], [0.115, 0.138, 0.145], [0.142, 0.06, 0.064]], 14, [C.hat, C.hatLight, C.hat], { capB: false, capTCol: C.hat });
+    const back = (a) => Math.max(0, -Math.sin(a));
+    g.loft([[-0.03, 0.27, 0.27], [-0.018, 0.276, 0.276], [-0.004, 0.176, 0.184], [0.006, 0.17, 0.178]], 14, [C.hatEdge, C.hat, C.hat],
+      { capBCol: C.hatEdge, capT: false, f: (i, a) => (i <= 1 ? [0.78 + 0.42 * back(a), -0.085 * back(a) + (i === 0 ? -0.004 : 0)] : [1, 0]) });
+    g.det(() => g.box(0.008, 0.06, 0.008, C.hatEdge, 0.16, -0.06, 0.02, 0, 0, 0.2));   // the chin tie
+    g.at(null);
   } else if (hasHat) {
     // straw hat: a floppy brim, a band, ribbon ends off the back
     g.part(rigid(hatPivot), 50);
@@ -793,7 +847,18 @@ export function buildCharacter(opts = {}) {
   return geo;
   };
   // Two levels of detail on the same skeleton: the full model, and a far one (half the segments, no small parts).
-  const geometry = makeGeo(false), geometryFar = makeGeo(true);
+  // opts.suit: the clothes worn in the water (a bathing costume), as outfit and colour overrides of this look. Its two
+  // meshes are made now, so going in the water never waits for them; setSuit(on) swaps them in (the animator does it).
+  const suitPair = (o) => {
+    if (!o || !o.suit) return null;
+    const keep = { C, F, hairStyle, hasHat, hatKind, build };
+    ({ C, F, hairStyle, hasHat, hatKind, build } = lookOf({ ...o, ...o.suit, palette: { ...(typeof o.palette === 'object' ? o.palette : PALETTES[o.palette] ?? {}), ...(o.suit.palette ?? {}) } }));
+    const pair = [makeGeo(false), makeGeo(true)];
+    ({ C, F, hairStyle, hasHat, hatKind, build } = keep);
+    return pair;
+  };
+  let geometry = makeGeo(false), geometryFar = makeGeo(true), suitGeo = suitPair(opts), suitOn = false, far = false;
+  const pickGeo = () => (suitOn && suitGeo ? suitGeo[far ? 1 : 0] : far ? geometryFar : geometry);
   const mesh = new THREE.SkinnedMesh(geometry, material());
   mesh.name = 'character'; mesh.castShadow = true; mesh.receiveShadow = false;   // shadow-map texels are bigger than a face
   mesh.boundingSphere = geometry.boundingSphere.clone(); mesh.boundingBox = geometry.boundingBox.clone();
@@ -801,8 +866,8 @@ export function buildCharacter(opts = {}) {
   root.add(mesh);
   mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
   // LOD: the far model beyond about 24 m from the camera that draws the main view (rig.autoLOD = false to drive it by hand)
-  let far = false;
-  function setLOD(wantFar) { wantFar = !!wantFar; if (wantFar === far) return; far = wantFar; mesh.geometry = far ? geometryFar : geometry; }
+  function setLOD(wantFar) { wantFar = !!wantFar; if (wantFar === far) return; far = wantFar; mesh.geometry = pickGeo(); }
+  function setSuit(on) { on = !!on; if (on === suitOn) return; suitOn = on; mesh.geometry = pickGeo(); }
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (!rig.autoLOD || !camera.isPerspectiveCamera || renderer.getRenderTarget()) return;
     const e = mesh.matrixWorld.elements, c = camera.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], d2 = dx * dx + dy * dy + dz * dz;
@@ -816,7 +881,7 @@ export function buildCharacter(opts = {}) {
     wetState.w = w;
     if (!wetState.sets) {
       const sk = [C.skin, C.skinShade, C.blush, C.cheek, C.lip, C.skinMid, C.lid, C.freckle, C.stubble, C.eyeWhite, C.eyeLight, C.iris, C.eye, C.mouth].map(col);
-      wetState.sets = [geometry, geometryFar].map((gm) => {
+      wetState.sets = [geometry, geometryFar, ...(suitGeo ?? [])].map((gm) => {
         const at = gm.attributes.color, base = at.array.slice(), k = new Float32Array(at.count);
         for (let i = 0; i < at.count; i++) { const r = base[i * 3], g2 = base[i * 3 + 1], b = base[i * 3 + 2]; k[i] = sk.some((c) => Math.abs(c.r - r) + Math.abs(c.g - g2) + Math.abs(c.b - b) < 0.004) ? 0.3 : 1; }
         return { at, base, k };
@@ -939,10 +1004,24 @@ export function buildCharacter(opts = {}) {
     creel.rotation.set(clamp(S.bagX.x, -0.2, 0.6), 0, clamp(S.bagZ.x, -0.4, 0.4));
   }
 
+  // restyle(opts): the same rig in another look (the same options as buildCharacter). Only the mesh is remade: the skeleton,
+  // the pose, the animator and anything held in the hands stay as they are. About 70 ms (twice that with a suit).
+  function restyle(o = {}) {
+    ({ C, F, hairStyle, hasHat, hatKind, build } = lookOf(o));
+    const old = [geometry, geometryFar, ...(suitGeo ?? [])];
+    geometry = makeGeo(false); geometryFar = makeGeo(true); suitGeo = suitPair(o);
+    mesh.geometry = pickGeo();
+    for (const gm of old) gm.dispose();
+    const w = wetState.w; wetState.sets = null; wetState.w = -1; setWet(w);
+    hat.visible = hasHat;
+    Object.assign(rig, lookFields());
+    return rig;
+  }
+  const lookFields = () => ({ outfit: { top: C.top, sleeve: C.sleeve, tuck: C.tuck, legs: C.legs, feet: C.feet, scarf: C.scarf, face: F }, hairStyle, hasHat, hatKind, palette: C, build,
+    stats: { triangles: geometry.attributes.position.count / 3, trianglesFar: geometryFar.attributes.position.count / 3, meshes: 1, bones: bones.length }, geometries: [geometry, geometryFar, ...(suitGeo ?? [])] });
   const rig = { root, mesh, pelvis, chest, neck, head, hat, mask, L, R, LL, RL, hand: handTool, handL, mats: { body: material() }, bones,
-    updateSecondary, setGrip, setLOD, setWet, autoLOD: true, autoWet: true, outfit: { top: C.top, sleeve: C.sleeve, tuck: C.tuck, legs: C.legs, feet: C.feet, scarf: C.scarf, face: F }, get lod() { return far ? 1 : 0; }, get wet() { return wetState.w; }, face, dims: DIM, hairStyle, hasHat, hatKind, palette: C,
-    stats: { triangles: geometry.attributes.position.count / 3, trianglesFar: geometryFar.attributes.position.count / 3, meshes: 1, bones: bones.length },
-    parts: { eyes, iris, lids, mouth, brows, hatPivot, ribbon, pony1, pony2, scarf, creel, hair: hairB }, geometries: [geometry, geometryFar] };
+    updateSecondary, setGrip, setLOD, setWet, setSuit, restyle, autoLOD: true, autoWet: true, get lod() { return far ? 1 : 0; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
+    parts: { eyes, iris, lids, mouth, brows, hatPivot, ribbon, pony1, pony2, scarf, creel, hair: hairB }, ...lookFields() };
   root.userData.rig = rig;
   return rig;
 }
@@ -1499,7 +1578,7 @@ export function createAnimator(rig) {
     rig.LL.foot.rotation.x = C.fL; rig.RL.foot.rotation.x = C.fR;
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
     const gearOn = water || (S.transit && (S.transit.kind === 'climb' && S.transit.u < 0.75));
-    if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; }
+    if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; if (rig.setSuit) rig.setSuit(!!gearOn); }   // the bathing costume, if the look has one
     const hatOn = rig.hasHat && (mode !== 'dive' || rig.hatKind === 'bandana') && !rig.hatOff;   // hatOff: below decks (cabins.js)
     if (rig.hat.visible !== hatOn) rig.hat.visible = hatOn;
 

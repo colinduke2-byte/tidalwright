@@ -42,6 +42,7 @@ import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
 import { createBedSettle } from './seabed.js';
+import { isLookCode, rigOptsFor, shirtOf } from './looks-char.js';   // char: a player's own look (lk in their presence)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -307,7 +308,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
   function buildRig(e) {
     disposeRig(e);
-    const rig = buildCharacter({ palette: e.pal || 'islander' });
+    const rig = buildCharacter(rigOptsFor(e.pal || 'islander'));
     const mat = makeToonMaterial({ vertexColors: true, key: 'character' });
     mat.transparent = false; mat.opacity = 1;
     rig.root.traverse((o) => { if (o.isMesh) o.material = mat; });
@@ -316,7 +317,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     e.rig = rig; e.mat = mat; e.lastA = -1; e.lastTransparent = false; e.anim = createAnimator(rig); e.bed = createBedSettle(rig, world);
     if (!e.lineMat) e.lineMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, side: THREE.DoubleSide, transparent: true, depthWrite: false });
     const pk = PALETTES[e.pal] ?? PALETTES.islander;
-    e.tagDot.style.background = pk.shirt;
+    e.tagDot.style.background = shirtOf(e.pal) ?? pk.shirt;
   }
   function ensureTools(e) {
     if (!e.spearMesh) { e.spearMesh = new THREE.Mesh(spearGeo, e.mat); e.spearMesh.castShadow = true; e.spearMesh.visible = false; e.spearMesh.frustumCulled = false; scene.add(e.spearMesh); }
@@ -416,7 +417,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     const p = pe.p; if (!p || typeof p !== 'object') return;
     const name = cleanText(pe.name ?? p.name, NAME_MAX) || 'Player';
     if (name !== e.name) { e.name = name; e.tagText.textContent = name; }
-    const pal = typeof (pe.pal ?? p.pal) === 'string' ? (pe.pal ?? p.pal).slice(0, 16) : 'islander';
+    const pal = isLookCode(p.lk) ? p.lk : typeof (pe.pal ?? p.pal) === 'string' ? (pe.pal ?? p.pal).slice(0, 16) : 'islander';   // a look code, else the lobby palette
     if (pal !== e.pal) { e.pal = pal; if (e.rig) buildRig(e); }
     handleEvents(e, p.ev);
     const pl = p.pl;
