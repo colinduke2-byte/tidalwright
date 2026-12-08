@@ -400,7 +400,7 @@ const MODES = { lateral: 0, vertical: 1, ray: 2, flipper: 3, pulse: 4, still: 5 
 
 const VERT_DECL = /* glsl */`
 attribute vec4 aRig; attribute vec3 aSurf; attribute vec2 aSwim;
-uniform vec4 uSwim; uniform vec4 uFlap; uniform float uHeadAmp; uniform float uLenG; uniform float uSpan; uniform vec2 uTailS;
+uniform vec4 uSwim; uniform vec4 uFlap; uniform float uHeadAmp; uniform float uLenG; uniform float uSpan; uniform vec2 uTailS; uniform vec4 uMouth; uniform vec2 uGill;
 varying vec3 vSurf; varying vec2 vRig;
 float slOff(float s, float ph) {   // uSwim.w: the envelope power (swimbend.js envPow, > 2: no hinge where the wave starts)
   float e = mix(uHeadAmp, 1.0, pow(max(clamp((s - uSwim.z) / (1.0 - uSwim.z), 0.0, 1.0), 1e-5), uSwim.w));
@@ -412,6 +412,16 @@ ${BEND_DECL}`;
 const VERT_BODY = /* glsl */`
 vSurf = aSurf; vRig = aRig.xy;
 float slPh = aSwim.x, slA = aSwim.y;
+if (aRig.y < 0.5 && uMouth.y + uMouth.w > 0.0) {
+  // breathing (big sharks, rays and groupers): the throat and lower jaw drop as the mouth opens, and the flanks over the
+  // gills swell and settle, on a slow rhythm tied to the stroke. uMouth = (mouth end s, gape in body lengths, breaths
+  // per tail beat, gill swell); uGill = the gill band in s. aSurf.z is the height round the body (-1 belly .. 1 back).
+  float s = aRig.x, br = 0.5 + 0.5 * sin(slPh * uMouth.z);
+  float gb = smoothstep(uGill.x, uGill.x + 0.03, s) * (1.0 - smoothstep(uGill.y - 0.03, uGill.y, s));
+  transformed.x *= 1.0 + uMouth.w * gb * br * (1.0 - abs(aSurf.z));
+  float jaw = smoothstep(0.0, 0.3 * uMouth.x, s) * (1.0 - smoothstep(0.6 * uMouth.x, 1.4 * uMouth.x, s));   // the lower jaw and throat
+  transformed.y -= uMouth.y * uLenG * (0.4 + 0.6 * br) * jaw * smoothstep(0.1, 0.7, -aSurf.z);
+}
 if (aRig.y > 1.5 && aRig.y < 3.5) {            // flapping appendage: rotate about its root (along the body axis)
   float side = aRig.z >= 0.0 ? 1.0 : -1.0;
   bool front = aRig.y < 2.5;
@@ -561,6 +571,15 @@ if (vRig.y < 0.5) diffuseColor.rgb = slBody(vSurf, vRig.x);
 else if (vRig.y < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, slAA(uTip.w, vSurf.x));
 `;
 
+// Breathing: which animals pump their mouths and gills (render only). Big sharks ram-ventilate with the mouth a little
+// open and the gill slits working; the whale shark and the manta feed with a wide gape; big groupers gulp.
+function mouthOf(sp) {
+  const W = sp.swim, v = (a, b, c, d) => new THREE.Vector4(a, b, c, d);
+  if (sp.family === 'shark' && sp.length > 1.2) return sp.length > 6 ? v(0.09, 0.03, 0.35, 0.06) : v(0.1, 0.012, 0.5, 0.045);
+  if (sp.family === 'ray' && sp.plan === 'manta') return v(0.07, 0.02, 0.5, 0);
+  if (sp.family === 'bony' && sp.length > 1.2 && W.mode === 'lateral') return v(0.12, 0.01, 0.4, 0.04);
+  return v(0.1, 0, 1, 0);
+}
 function buildMaterial(sp) {
   const C = sp.color, W = sp.swim, F = bodyFrame(sp), be = F.bodyEnd;
   const col = (h) => new THREE.Color(h ?? '#000000');
@@ -568,6 +587,7 @@ function buildMaterial(sp) {
   const u = {
     uSwim: { value: v4(W.amp, W.waves, W.start, envPow(W)) }, uHeadAmp: { value: W.head }, uBend: { value: bendUniform(sp) },
     uFlap: { value: v4(...W.flap) }, uLenG: { value: sp.length },
+    uMouth: { value: mouthOf(sp) }, uGill: { value: new THREE.Vector2(...(sp.family === 'shark' ? (sp.length > 6 ? [0.15, 0.3] : [0.14, 0.26]) : [0.14, 0.24])) },
     uTailS: { value: new THREE.Vector2(be, W.mode === 'vertical' && sp.family === 'cetacean' ? (W.flick ?? 0.7) : 0) },   // fluke flick past the peduncle
     uSpan: { value: Math.max(...sp.body.width) * sp.length * 0.5 },
     uDorsal: { value: col(C.dorsal) }, uFlank: { value: col(C.flank) }, uBelly: { value: col(C.belly) },

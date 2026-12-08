@@ -91,6 +91,17 @@ for (const [g, ids] of Object.entries(GROUPS)) {
 }
 
 // ---- 3. the real game ----
+if (!NODE_ONLY && want('breathe')) {   // breathing: with the tail beat off (amp 0), big sharks' and the manta's throat and gills still pump
+  const { openStrip } = await import('./shots.mjs');
+  const pg = await openStrip('ids=whaleshark&frames=1&w=480&h=240&view=side');
+  const PH = Array.from({ length: 8 }, (_, i) => i * 1.6);
+  for (const [id, want2] of [['whaleshark', true], ['greatwhite', true], ['manta', true], ['dolphin', false]]) {
+    const r = await pg.page.evaluate(([id, PH]) => window.__anim.measure(id, PH, { amp: 0 }), [id, PH]);
+    const px = r.map((x) => x.px), v = (Math.max(...px) - Math.min(...px)) / Math.max(...px);
+    ok(`breathe: ${id} ${want2 ? 'pumps its throat and gills' : 'keeps its head still (no gill pump)'} with the tail still`, want2 ? v > 0.002 : v < 0.0005, `silhouette varies ${(v * 100).toFixed(2)}%`);
+  }
+  await pg.browser.close();
+}
 if (!NODE_ONLY) {
   const { open } = await import('../dive/harness.mjs');
   const h = await open('index.html', 'play=1&hour=11&mute=1', { width: 320, height: 200 });
