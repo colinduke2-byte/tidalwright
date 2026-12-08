@@ -868,6 +868,10 @@ const WATER_FRAG = /* glsl */`
       vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
       float th = mix(thick0, max(thick1, 0.0), ok);
       vec3 sigma = vec3(0.12, 0.078, 0.066) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;   // red goes first, blue last; about the toon tint's 1/11 per metre
+      // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
+      // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
+      // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
+      th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive));
       vec3 T = exp(-sigma * th);
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), teal over the shallows to deep blue, carrying the sea zone's tint; dimmer in murky or dark water
