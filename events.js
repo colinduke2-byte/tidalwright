@@ -232,7 +232,7 @@ export const RUMOUR = {
   mahilog: (S, w) => `Someone saw a drifting log with weed on it near ${S}. Mahi will be under it ${w}.`,
   redtide: (S, w) => `The water near ${S} is turning rusty. A red tide ${w}: fish somewhere else.`,
   jellybloom: (S, w) => `Jellies are drifting toward ${S}. There will be a bloom ${w}.`,
-  contest: (S, w, e) => `The Gullhaven fishing contest is ${w}. Biggest fish in Gullhaven waters by sundown wins ${e?.prize ?? 150} coins and more.`,
+  contest: (S, w, e) => `The Gullhaven fishing contest is ${w}. Biggest fish in Gullhaven waters by sundown wins ${e?.prize ?? 500} coins and more.`,
 };
 const spotsFor = (kind) => (AREA_EV[kind] ? AREA_EV[kind].map((id) => SPOT_BY[id]) : SPOTS.filter((s) => s.ev.includes(kind)));
 
@@ -248,7 +248,7 @@ function makeEvent(kind, day, r, spot, opts = {}) {
   if (kind === 'contest') {
     const [fid, fname] = RIVAL_FISH[Math.floor(r() * RIVAL_FISH.length)];
     e.rival = { name: RIVALS[Math.floor(r() * RIVALS.length)], fish: fid, fishName: fname, kg: Math.round((14 + r() * 22) * 10) / 10 };
-    e.prize = 150;
+    e.prize = 500;   // econ: 500 plus 8 a kg (docs/PROGRESSION.md 5.6)
   }
   return e;
 }
@@ -1049,7 +1049,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     const key = 'contest:' + e.day; if (found()[key]) return;
     const mine = contest.id === e.id ? contest.best : null, rival = e.rival;
     if (mine && mine.kg > rival.kg) {
-      const prize = e.prize + Math.round(mine.kg * 4);
+      const prize = e.prize + Math.round(mine.kg * 8);
       found()[key] = 'won'; state.addMoney?.(prize);
       toast(`You won the Gullhaven contest: ${mine.kg} kg ${String(mine.name).toLowerCase()}`, `${prize} coins and a round of cheers on the quay. ${rival.name} came second with ${rival.kg} kg.`);
       emit('contest', { event: e, won: true, prize, kg: mine.kg });
@@ -1209,7 +1209,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
       spot: S?.id ?? null, place: S?.name ?? 'here', x, z, r: K.r, seed: 7, sky: false, forced: true };
     if (kind === 'mahilog') { e.dir = 0.8; e.drift = 0.15; }
     if (kind === 'spawning') e.species = 'grouper';
-    if (kind === 'contest') { e.rival = { name: RIVALS[0], fish: 'amberjack', fishName: 'an amberjack', kg: 21.5 }; e.prize = 150; e.x = GULLHAVEN.x; e.z = GULLHAVEN.z; e.place = 'Gullhaven';
+    if (kind === 'contest') { e.rival = { name: RIVALS[0], fish: 'amberjack', fishName: 'an amberjack', kg: 21.5 }; e.prize = 500; e.x = GULLHAVEN.x; e.z = GULLHAVEN.z; e.place = 'Gullhaven';
       e.end = (e.day - 1) * 24 + 20; if (e.end <= start + 0.5) e.end += 24; }   // sundown
     return e;
   }

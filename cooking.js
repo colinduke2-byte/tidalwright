@@ -32,7 +32,7 @@ export const COOK = {
   },
   // Dishes: the Gull and Anchor (through the quay market) pays base by strength plus the fish's value times fishK, times
   // the cooking quality (0.5 to 1.15) and the market's supply factor.
-  dish: { base: { small: 14, medium: 30, large: 55 }, fishK: 1.2, keepDays: 1.5 },
+  dish: { base: { small: 18, medium: 40, large: 70 }, fishK: 1.2, keepDays: 1.5 },
   // Cooking quality from the timing bar (0..1 across the bar): best inside [sweet0, sweet1], burnt beyond burn.
   timing: { sweet0: 0.62, sweet1: 0.8, best: 1.15, edge: 0.75, burn: 0.95, burnt: 0.5 },
   subQuality: 0.8,                   // a small dish made with another fish of the same food group
@@ -64,7 +64,7 @@ export const COOK = {
     smoke: { mult: 2.0, keep: 28, decay: 0.025, saltKg: 0 },
     dry: { mult: 1.6, keep: 42, decay: 0.02, saltKg: 6 },
     minFresh: 0.6,
-    away: 1.3,                       // preserved goods sell for this much more at a market other than where they were made
+    away: 2.0,                       // preserved goods sell for this much more at a market other than where they were made (econ: was 1.3)
   },
   // Moving prices (PROGRESSION.md: about 3% off per item sold, recovering over a few days). pressure decays by `recover`
   // of itself per day. The factor never leaves [min, max].
@@ -85,7 +85,7 @@ export const COOK = {
   barter: 1.2,                       // the quay market's barter: goods for fish at this times the fish's coin value
   // The catch register: a first record by rarity, later records at repeat x that (one a day per species), and a bonus
   // for a new longest fish.
-  register: { common: 20, uncommon: 45, rare: 140, legendary: 300, repeat: 0.2, longer: 0.5 },
+  register: { common: 30, uncommon: 70, rare: 200, legendary: 400, repeat: 0.2, longer: 0.5 },
   // What a dish fills in survival mode (modes.js meters, 0..100), by strength, times the cooking quality. Broth also gives water.
   fill: { small: { food: 30 }, medium: { food: 45, water: 5 }, large: { food: 60, water: 5, rest: 5 }, broth: { food: 20, water: 10 } },
   // Recipes taught at Gullhaven: coins by strength.

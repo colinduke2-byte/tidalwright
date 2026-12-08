@@ -181,7 +181,7 @@ export const LOOT_PRICES = {
   'loot-compass':    { base: 110, perKg: 0 },
   'loot-lantern':    { base: 60, perKg: 0 },
   'loot-obsidian':   { base: 90, perKg: 0 },
-  'loot-idol':       { base: 1500, perKg: 0 },
+  'loot-idol':       { base: 1000, perKg: 0 },   // econ: was 1500, three hours of early fishing in one find
   // found on the sea floor (seafloor.js): minerals from the lava field and the brine lake, whalers' relics
   'loot-sulphur':    { base: 40, perKg: 0 },
   // Emberpeak and Gullhaven on land (islands-extra/emberpeak.js, gullhaven.js; agent T): fresh ember glass after an eruption is loot-obsidian above
