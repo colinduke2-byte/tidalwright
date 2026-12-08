@@ -639,15 +639,34 @@ const WATER_FRAG = /* glsl */`
 
     // Crest foam, in two bands, broken up by noise. Whitecaps follow the wind: none in light airs, the fair breeze's
     // scattered horses, many in a blow.
-    float fn = n2 * 0.6 + twNoise(p * 2.6 + uT * 0.15) * 0.4;
+    // Whitecaps: foam sits on the crests, soft where it fades and lacy at its edges (streaks drawn out along the wind, then
+    // loose bubbles), and it comes and goes over a few seconds as a slow noise (the patch's life) rises and falls. Patches
+    // get finer with distance (two noise layers cross-fade, so nothing swims) and the lace and bubbles fade out before they
+    // could shimmer. How much foam there is follows the wind: none at 5 kn, plenty at 25 kn.
+    float capK = smoothstep(0.35, 2.0, uWind);                                           // 0 at 5 kn, 1 at about 25 kn
+    float capFar = smoothstep(50.0, 260.0, camDist), fineK = 1.0 - smoothstep(70.0, 230.0, camDist);
+    float fnN = n2 * 0.6 + twNoise(p * 2.6 + uT * 0.15) * 0.4;
+    float fnF = twNoise(p * 4.1 + uT * 0.2 + 5.7) * 0.5 + twNoise(p * 1.7 - uT * 0.1) * 0.5;
+    float fn = mix(fnN, fnF, capFar * 0.8);
+    float life = twNoise(p * 0.075 - uWindDir * (uT * 0.9) + 3.1) * 0.6 + twNoise(p * 0.2 + vec2(uT * 0.13, -uT * 0.09)) * 0.4;
     float capW = uWind < 1.0 ? (uWind - 1.0) * 0.26 : min((uWind - 1.0) * 0.05, 0.06);
-    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW;
-    float foam = smoothstep(0.33, 0.345, crest);
-    float lace = smoothstep(0.285, 0.3, crest) * 0.4;
+    float crest = pinch + (fn - 0.5) * 0.34 + h * 0.03 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK);
+    // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
+    vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
+    float streakN = twNoise(vec2(wq.x * 3.4, wq.y * 0.9 - uT * 0.35)) * 0.6 + twNoise(vec2(wq.x * 7.3 + 4.0, wq.y * 2.1 - uT * 0.5)) * 0.4;
+    float bubN = twNoise(p * 9.0 + vec2(uT * 0.4, -uT * 0.3)) * 0.55 + twNoise(p * 17.0 - uT * 0.5) * 0.45;
+    float crestL = crest + (streakN - 0.5) * 0.16 * fineK;                              // ragged edge: the solid foam breaks into streaks
+    float foam = smoothstep(0.325, 0.385, crestL);                                       // soft ramp, not a hard step
+    float fr = smoothstep(0.17, 0.30, crest) * (1.0 - smoothstep(0.30, 0.37, crest));    // the fringe band
+    float lace = fr * smoothstep(0.50, 0.62, streakN) * 0.8;
+    lace = max(lace, fr * smoothstep(0.60, 0.68, bubN) * 0.95 * fineK);
+    lace = max(lace, smoothstep(0.30, 0.325, crestL) * (1.0 - foam) * 0.55);             // thin soft skirt, kept faint so it never reads as a rim
+    // a little tone inside the foam so thick patches are not one flat white
+    foam *= 0.86 + 0.14 * smoothstep(0.35, 0.65, bubN * 0.5 + streakN * 0.5);
     // Wind streaks: in a strong wind the foam is blown into long thin lines down the wind, more of them as it rises to a gale.
     float sk = smoothstep(1.3, 2.1, uWind);
     if (sk > 0.0) {
-      vec2 q = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
+      vec2 q = wq;
       float qx = (q.x + 0.5 * sin(q.y * 0.07 + n1 * 6.0) + (d1.r - 0.5) * 0.6) * 0.26;  // lanes 4 m wide; the lines wander
       float lh = twHash(vec2(floor(qx), 7.3));
       float run = texture2D(uNoiseTex, vec2(lh * 13.7, q.y * 0.0022 - uT * 0.006 + lh)).g;   // some lanes carry foam, in stretches about 14 m long
@@ -1328,14 +1347,19 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
         float edge = smoothstep(0.42, 0.8, ue) * (1.0 - smoothstep(0.78, 1.0, ue));        // the two arms of the V
         float cu = 1.0 - u * u;
         float churn = smoothstep(6.4, 8.0, d) * cu * cu * (1.0 - age) * (1.0 - age) * (0.55 + 0.7 * n);   // bubbly water astern, in patches, thinning to its edges
-        float m = max(edge * (1.0 - age * 0.7), churn * 0.85) * vData.z * (1.0 - smoothstep(0.75, 1.0, age));
-        float solid = smoothstep(n * 0.62 + 0.10, n * 0.62 + 0.15, m);
-        float lace = smoothstep(n * 0.62 - 0.08, n * 0.62 - 0.04, m) * 0.4;
+        float stern = 1.0 + 0.8 * exp(-max(d - 6.4, 0.0) / 5.0);                            // churned hardest right behind the stern
+        float m = max(edge * (1.0 - age * 0.7), churn * 0.85) * vData.z * (1.0 - smoothstep(0.75, 1.0, age)) * stern;
+        // Soft-edged foam that breaks into lace and loose bubbles at its rim and, as it ages, into fewer, smaller flecks.
+        float bn = twNoise(vW * 6.5 + vec2(uT * 0.35, -uT * 0.25)) * 0.55 + twNoise(vW * 14.0 - uT * 0.4) * 0.45;
+        float sn = twNoise(vec2(vW.x * 3.0, vW.y * 3.0) + uT * 0.2);
+        float solid = smoothstep(n * 0.62 + 0.07, n * 0.62 + 0.24, m + (bn - 0.5) * 0.08);
+        float lace = smoothstep(n * 0.62 - 0.12, n * 0.62 + 0.02, m) * (1.0 - solid) * (smoothstep(0.52, 0.66, bn) * 0.9 + smoothstep(0.58, 0.7, sn) * 0.4);
+        solid *= 0.84 + 0.16 * smoothstep(0.35, 0.7, bn);
         // Foam trail: broken lace down the middle of the track that outlives the arms, wider and denser at speed.
         float n2 = twNoise(vW * 0.85 + 7.0) * 0.6 + twNoise(vW * 2.9 - uT * 0.12) * 0.4;
         float tr = (1.0 - smoothstep(0.12, 0.34 + 0.3 * vData.z, u)) * smoothstep(5.5, 10.0, d) * (1.0 - life) * (1.0 - life) * vData.z;
-        float trail = smoothstep(n2 * 0.8 + 0.06, n2 * 0.8 + 0.12, tr) * 0.42;
-        float foamA = max(max(solid, lace * (1.0 - 0.6 * uBio)), trail);   // (at night the thin lace is barely seen)
+        float trail = smoothstep(n2 * 0.8 + 0.04, n2 * 0.8 + 0.2, tr) * (0.28 + 0.4 * smoothstep(0.45, 0.72, bn));
+        float foamA = max(max(solid, lace * (1.0 - 0.3 * uBio)), trail);   // (at night the thin lace is barely seen)
         float a = foamA * mix(0.92, 0.4, uDive);
         vec3 col = uFoam;
         if (uBio > 0.0) {
