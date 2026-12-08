@@ -37,7 +37,7 @@
 import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel rules
 import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST } from './outposts.js';
-import { getRoster } from './roster.js';
+import { getRoster, MAST_STATIONS } from './roster.js';
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 
 const TAU = Math.PI * 2;
@@ -59,6 +59,9 @@ export const TRAVEL = {
 };
 export const JOBS = ['helm', 'sails', 'look'];
 export const JOB_NAMES = { helm: 'Helm', sails: 'Sails', look: 'Lookout' };
+// Phase 7 gear: a hand at one mast's sheet (crew.js createMastHands). The stations this boat has, and a station's name ('Foresail').
+export const mastJobsOf = (plan) => (plan && plan.groups ? plan.groups.filter((g) => MAST_STATIONS.includes(g.id)).map((g) => g.id) : []);
+export const jobName = (j, plan) => JOB_NAMES[j] || (plan && plan.groups && (plan.groups.find((g) => g.id === j) || {}).name) || 'Mast';
 
 // The hands you can hire (docs/drafts/phase6-people.md section B). They go by what they are like; no names are invented.
 export const HAND_TYPES = [
@@ -271,7 +274,7 @@ export function migrateHands(state, R = getRoster(state)) {
 /** The hired hands on the roster. */
 export const hiredOf = (R) => R.list().filter((m) => m.source === 'hired');
 /** travel.roster: this module's view of the members aboard (see the header). state: the game state (roster.js getRoster). */
-export function createRoster(state) {
+export function createRoster(state, planOf = () => null) {
   const R = getRoster(state), cache = new Map();
   function view(m) {   // one object per member, reused (refreshHands reads these once a second)
     let v = cache.get(m.id);
@@ -280,14 +283,14 @@ export function createRoster(state) {
   }
   const list = () => R.aboard().map(view);
   function assign(id, job, cap = Infinity) {
-    if (job != null && !JOBS.includes(job)) return { ok: false, text: 'There is no such job aboard.' };
+    if (job != null && !JOBS.includes(job) && !mastJobsOf(planOf()).includes(job)) return { ok: false, text: 'There is no such job aboard.' };
     const m = R.get(id); if (!m) return { ok: false, text: 'Nobody by that name is on your crew.' };
     if (!job) { R.unassign(id); return { ok: true, text: `${m.name} stands down.` }; }
     if (m.status !== 'crew') return { ok: false, text: `${m.name} is not aboard. Bring them aboard first.` };
     const others = R.aboard().filter((x) => x.station && x.id !== id && x.station !== job).length;
     if (others + 1 > cap) return { ok: false, text: `This boat has room for ${cap} ${cap === 1 ? 'hand' : 'hands'} besides you. Stand someone down first.` };
     const r = R.assign(id, job); if (!r.ok) return { ok: false, text: r.reason };
-    return { ok: true, text: `${m.name} takes the ${JOB_NAMES[job].toLowerCase()}.` };
+    return { ok: true, text: `${m.name} takes the ${jobName(job, planOf()).toLowerCase()}.` };
   }
   return {
     list, assign,
@@ -301,7 +304,7 @@ export function createRoster(state) {
 export function createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers, schools }) {
   const T = () => { if (!state.g.travel || state.g.travel.v !== 1) state.g.travel = cleanTravel(state.g.travel); return state.g.travel; };
   state.on('load', () => { state.g.travel = cleanTravel(state.g.travel); migrateHands(state); mem.x = null; });
-  const roster = createRoster(state), crew = roster.roster;
+  const roster = createRoster(state, () => yard && yard.plan), crew = roster.roster;
   T(); migrateHands(state);
   if (typeof window !== 'undefined') { window.__tw = window.__tw || {}; window.__tw.roster = crew; }
   const say = (text) => { if (player.say) player.say(text); else state.emit('message', text); };
@@ -689,12 +692,12 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   }
   function renderHands() {
     const cap = handCap(tier(), tiers), all = roster.list(), working = all.filter((m) => m.job).length;
-    let h = `<p class="twv-q">Hands trim the sails, keep the lookout and take the helm while you fish. Hiring costs ${TRAVEL.hands.hire} coins; after that each takes a tenth of what you earn selling, paid each morning, not a wage. Your boat has room for ${cap} ${cap === 1 ? 'hand' : 'hands'} besides you (${working} at work).</p>`;
+    let h = `<p class="twv-q">Hands trim the sails, keep the lookout and take the helm while you fish. ${mastJobsOf(yard && yard.plan).length ? 'On this boat a hand can also work one mast\'s sheet, or the headsails, and keep that sail trimmed. ' : ''}Hiring costs ${TRAVEL.hands.hire} coins; after that each takes a tenth of what you earn selling, paid each morning, not a wage. Your boat has room for ${cap} ${cap === 1 ? 'hand' : 'hands'} besides you (${working} at work).</p>`;
     h += '<h3>Your crew</h3>';
     if (!all.length) h += '<p>Nobody yet.</p>';
     for (const m of all) {
-      h += `<div class="twv-row"><div><b>${esc(m.name)}</b>${m.kind !== 'hired' ? ' <em>crew</em>' : ''}<small>${m.job ? `Works the ${JOB_NAMES[m.job].toLowerCase()}.` : 'On deck, at no station.'}${m.kind === 'hired' ? ` ${esc(typeOf(m.type).about)}` : ''}</small></div><div class="twv-jobs">`
-        + JOBS.map((j) => `<button type="button" class="twv-btn sm${m.job === j ? ' on' : ''}" data-act="job" data-id="${esc(m.id)}" data-job="${j}">${JOB_NAMES[j]}</button>`).join('')
+      h += `<div class="twv-row"><div><b>${esc(m.name)}</b>${m.kind !== 'hired' ? ' <em>crew</em>' : ''}<small>${m.job ? `Works the ${jobName(m.job, yard && yard.plan).toLowerCase()}.` : 'On deck, at no station.'}${m.kind === 'hired' ? ` ${esc(typeOf(m.type).about)}` : ''}</small></div><div class="twv-jobs">`
+        + [...JOBS, ...mastJobsOf(yard && yard.plan)].map((j) => `<button type="button" class="twv-btn sm${m.job === j ? ' on' : ''}" data-act="job" data-id="${esc(m.id)}" data-job="${j}">${esc(jobName(j, yard && yard.plan))}</button>`).join('')
         + `<button type="button" class="twv-btn sm${!m.job ? ' on' : ''}" data-act="job" data-id="${esc(m.id)}" data-job="">Stand down</button>${m.kind === 'hired' ? btn('Let go', 'letgo', { type: m.type }) : ''}</div></div>`;
     }
     const free = HAND_TYPES.filter((x) => !crew.has(handId(x.id)));

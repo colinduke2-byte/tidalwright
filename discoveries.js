@@ -944,6 +944,7 @@ export function createDiscoveries({ scene, world, state, player = null, ocean = 
     row('lungs', GEAR.lungs.name, GEAR.lungs.levels, GEAR.lungs.price, GEAR.lungs.what, `<br>Breath x${GEAR.lungs.mult[lvl('lungs')].toFixed(2)}`);
     row('diveLight', GEAR.diveLight.name, GEAR.diveLight.levels, GEAR.diveLight.price, GEAR.diveLight.what);
     row('tank', GEAR.tank.name, GEAR.tank.levels, GEAR.tank.price, GEAR.tank.what);
+    for (const k of Object.keys(GEAR)) if (!['lungs', 'diveLight', 'tank'].includes(k)) row(k, GEAR[k].name, GEAR[k].levels, GEAR[k].price, GEAR[k].what);   // (Phase 7 gear: the deep gear dive.js adds)
     return h + '</div><p class="twm-hint">Treasure you find (pearls, relics, amphorae) sells on the Sell tab like fish, and it never spoils.</p>';
   }
   function actGear(a, d) {

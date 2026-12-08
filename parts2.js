@@ -28,6 +28,7 @@
 // reef down to a storm rig in one pull.
 // Boat space: +z bow, +x port, y up, waterline y = 0. Parts are tagged 'p2<key>' for the clip test.
 import * as THREE from 'three';
+import { effLv } from './rareparts.js';   // Phase 7 gear: a rare part (a found level after these) counts as the level it acts as
 
 const { clamp, lerp } = THREE.MathUtils;
 
@@ -313,7 +314,7 @@ export function forecastText(kinds, sigma, hours, withWind = false) {
 /** The parts at sea. Call once, after the shipyard (it reads yard.record and yard.shown) and after createShipyard has set boat.biteQuiet. */
 export function createParts2({ state, boat, yard, player = null, weather = null, events = null, wrecks = null, modes = null } = {}) {
   const mine = () => yard.shown === yard.record;
-  const lv = (k) => (mine() ? yard.record.up[k] | 0 : 0);
+  const lv = (k) => (mine() ? effLv(k, yard.record.up[k] | 0) : 0);
   const aboard = () => !player || player.mode === 'helm' || player.mode === 'crew';
   const say = (text) => { if (player && player.say) player.say(text); else if (state.emit) state.emit('message', text); };
 
@@ -330,7 +331,7 @@ export function createParts2({ state, boat, yard, player = null, weather = null,
     return still ? q * P2.bait.wait[b] : q;
   };
   // the water casks: more litres in the cask (Survival), on top of what integrate.js gives
-  if (modes) { const cask0 = modes.caskExtra; modes.caskExtra = () => (typeof cask0 === 'function' ? cask0() | 0 : 0) + (P2.casks.litres[yard.record.up.casks | 0] || 0); }
+  if (modes) { const cask0 = modes.caskExtra; modes.caskExtra = () => (typeof cask0 === 'function' ? cask0() | 0 : 0) + (P2.casks.litres[effLv('casks', yard.record.up.casks | 0)] || 0); }
 
   // ── the glass: a line in the shipyard's HUD while aboard your own boat with a barometer fitted ──
   let chip = null, readT = 0, text = '';
@@ -357,7 +358,7 @@ export function createParts2({ state, boat, yard, player = null, weather = null,
   const got = () => { const g = state.g; if (!g.parts2 || typeof g.parts2 !== 'object') g.parts2 = { rare: {} }; if (!g.parts2.rare) g.parts2.rare = {}; return g.parts2.rare; };
   function grant(k, why) {
     const R = got(); if (R[k]) return false;
-    const top = PARTS2[k].levels.length, Y = yard.record;
+    const top = PARTS2[k].levels.findIndex((L) => L.rare && !L.alt) + 1, Y = yard.record;   // (its own rare level, not a found one: rareparts.js)
     R[k] = state.g.day || 1;
     Y.store.push({ k, lv: top });
     say(`${why} The ${PARTS2[k].levels[top - 1].name.toLowerCase()} is waiting in the shipyard's storage: fit it in the Fitting tab.`);

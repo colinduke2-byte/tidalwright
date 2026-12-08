@@ -168,6 +168,13 @@ import { createBirding } from './birding.js';                         // birding
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
 import { createTips } from './tips.js';                                 // discover: one-time hints for the Phase 6 features and the morning tip card
+import { createRareParts } from './rareparts.js';   // Phase 7 gear: rare parts from wrecks, contests and reputation
+import { createUsedBoats } from './usedboats.js';   // Phase 7 gear: second-hand boats at Piran's yard
+import { createMastHands } from './crew.js';   // Phase 7 gear: hands stationed per mast
+import { createDeepGear } from './dive.js';   // Phase 7 gear: the diving stone and the shot line
+import { yardPanels, yardHooks, tierOf as yardTierOf } from './shipyard.js';
+import { TRAVEL } from './travel.js';
+import { getRoster } from './roster.js';
 import { createParts2 } from './parts2.js';   // wave 2: six more boat parts (fighting chair, pot hauler, storm sails, chart table, bait tank, water casks)
 import { createIntegration } from './integrate.js';   // Phase 6: the hooks between the first-wave modules
 import { createSkills } from './skills.js';                              // char: skills that grow with practice
@@ -367,6 +374,12 @@ integ = createIntegration({ state, world, boat, player, home, docking, outposts,
 const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen() });   // discover: toasts that say where the Phase 6 features are, the morning tip card
 state.on('load', () => tips.reset());
 const parts2 = createParts2({ state, boat, yard, player, weather, events, wrecks, modes });   // after integ: it chains modes.caskExtra
+// Phase 7 gear: after parts2 (it wraps boat.fightTire and boat.biteQuiet after parts2's), ownership (burgees) and travel (pilot.steer)
+const rare = createRareParts({ state, boat, yard, player, scene, world, events, travelVane: TRAVEL.vane, yardHooks, yardPanels, tiers: BOAT_TIERS });
+const used = createUsedBoats({ state, yard, tiers: BOAT_TIERS, tierOf: yardTierOf, yardPanels, yardHooks, roster: getRoster(state), rare, player });
+const mastHands = createMastHands({ boat, yard, player, roster: getRoster(state), net });
+const deepGear = createDeepGear({ state, player, boat, yard, gear: discoveries.GEAR, scene });
+{ const u0 = yard.update; yard.update = (dt, t) => { u0(dt, t); rare.update(dt || 0); deepGear.update(); }; }
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
@@ -764,7 +777,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2,
+  town, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, fx, post, outposts, travel, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear,
   get fishing() { return fishing; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

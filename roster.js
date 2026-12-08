@@ -28,6 +28,8 @@
 // with an empty roster. Member fields as read: { id, name, source, status, station, job, home, joinedDay, wage, data }.
 
 export const ROSTER_STATIONS = ['helm', 'sails', 'look'];
+export const MAST_STATIONS = ['m1', 'm2', 'head'];   // Phase 7 gear: a hand at one mast's sheet (crew.js createMastHands); travel.js offers them where the boat has that mast
+const isStation = (s) => ROSTER_STATIONS.includes(s) || MAST_STATIONS.includes(s);
 export const ROSTER_STATUS = ['crew', 'villager', 'ashore'];
 const SOURCES = ['rescue', 'hired'];
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
@@ -35,7 +37,7 @@ const ID_RE = /^[a-z0-9_-]{1,32}$/;
 function cleanMember(o) {
   if (!o || typeof o !== 'object' || !ID_RE.test(o.id) || typeof o.name !== 'string' || !o.name) return null;
   const m = { id: o.id, name: o.name.slice(0, 40), src: SOURCES.includes(o.src) ? o.src : 'rescue', st: ROSTER_STATUS.includes(o.st) ? o.st : 'crew',
-    stn: ROSTER_STATIONS.includes(o.stn) ? o.stn : null, job: typeof o.job === 'string' ? o.job.slice(0, 32) : null,
+    stn: isStation(o.stn) ? o.stn : null, job: typeof o.job === 'string' ? o.job.slice(0, 32) : null,
     home: typeof o.home === 'string' ? o.home.slice(0, 32) : null, day: Number.isFinite(o.day) ? o.day : 1 };
   if (m.st !== 'crew') m.stn = null;
   if (o.wage !== undefined && smallJson(o.wage)) m.wage = o.wage;
@@ -102,7 +104,7 @@ export function getRoster(state) {
     assign(id, stn) {
       const m = find(id);
       if (!m) return { ok: false, reason: 'Nobody by that name is on your crew.' };
-      if (!ROSTER_STATIONS.includes(stn)) return { ok: false, reason: 'That is not a station on the boat.' };
+      if (!isStation(stn)) return { ok: false, reason: 'That is not a station on the boat.' };
       if (m.st !== 'crew') return { ok: false, reason: `${m.name} is not aboard. Bring them aboard first.` };
       for (const o of data().m) if (o !== m && o.stn === stn) { o.stn = null; tell('station', o); }
       m.stn = stn; tell('station', m); return { ok: true };

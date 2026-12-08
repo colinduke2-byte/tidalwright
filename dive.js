@@ -793,3 +793,59 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
     debug: { S, U, lens, rays, snow, bub, beam, backdrop, underside, lamp },
   };
 }
+
+// ───────────── Deep gear for the trench (Phase 7, agent gear) ─────────────
+// Two pieces of sailing-era diving gear, sold in the market's Dive gear tab beside the lungs and the tank (discoveries.js GEAR,
+// saved in state.g.upgrades like them):
+//   stone  the diving stone the sponge and pearl divers carry: hold C to sink fast with it, using less air on the way down; you
+//          rise a little slower while you carry it. A lead core makes it heavier still.
+//   shot   a shot line: a weighted line let down from your own boat while she lies at anchor. Within `reach` metres of it you pull
+//          yourself along it, and your breath lasts longer.
+// player.js reads three hooks set here: player.sinkK() (C's descent speed times this), player.riseK() (Space's ascent), and
+// player.burnK() (the breath used per second times this). With neither piece owned all three return 1 and nothing changes.
+export const DEEP_GEAR = {
+  stone: { name: 'Diving stone', levels: ['None', 'Diving stone', 'Lead-cored diving stone'], price: [0, 350, 1100],
+    sink: [1, 1.8, 2.4], burn: [1, 0.75, 0.65], rise: [1, 0.9, 0.85], sinking: -0.8,   // sinking: below this vertical speed (m/s) the stone carries you
+    what: 'A flat stone on a cord, as the sponge divers carry. Hold C to sink fast with it and use less air on the way down, for deep water like the trench. You rise a little slower while you carry it.' },
+  shot: { name: 'Shot line', levels: ['None', 'Shot line'], price: [0, 600], reach: 6, burn: 0.8,
+    what: 'A weighted line let down beside your anchor while your boat lies at anchor. Within 6 metres of it you pull yourself along the line and your breath lasts a quarter longer.' },
+};
+/** The breath multiplier (player.burnK) from the gear levels and what the diver is doing. Pure: tests call it. */
+export function deepBurn(stoneLv, shotLv, vy, nearLine) {
+  let k = 1;
+  if (stoneLv > 0 && vy < DEEP_GEAR.stone.sinking) k *= DEEP_GEAR.stone.burn[Math.min(stoneLv, 2)];
+  if (shotLv > 0 && nearLine) k *= DEEP_GEAR.shot.burn;
+  return k;
+}
+/** createDeepGear({ state, player, boat, yard?, gear?, scene? }) -> api. gear: discoveries.js GEAR (the Dive gear tab lists what is
+ *  added to it); call after createDiscoveries. */
+export function createDeepGear({ state, player, boat, yard = null, gear = null, scene = null }) {
+  if (gear) for (const k of Object.keys(DEEP_GEAR)) if (!gear[k]) gear[k] = DEEP_GEAR[k];
+  const lv = (k) => ((state.g.upgrades || {})[k] | 0);
+  const diving = () => player.mode === 'dive';
+  const anc = boat.debug && boat.debug.anc;
+  const mine = () => !yard || yard.shown === yard.record;
+  const lineOut = () => lv('shot') > 0 && mine() && boat.anchorState === 'set' && !!anc;
+  const nearLine = () => { if (!lineOut()) return false; const p = player.position; return Math.hypot(p.x - anc.x, p.z - anc.z) < DEEP_GEAR.shot.reach; };
+  player.sinkK = () => (diving() && lv('stone') ? DEEP_GEAR.stone.sink[Math.min(lv('stone'), 2)] : 1);
+  player.riseK = () => (diving() && lv('stone') ? DEEP_GEAR.stone.rise[Math.min(lv('stone'), 2)] : 1);
+  player.burnK = () => (diving() ? deepBurn(lv('stone'), lv('shot'), player.velocity ? player.velocity.y : 0, nearLine()) : 1);
+  // the shot line: from the boat's rail straight down to the bottom by her anchor
+  let line = null;
+  if (scene) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#d8cba8' })); line.name = 'tw-shot-line'; line.frustumCulled = false; line.visible = false; scene.add(line);
+  }
+  function update() {
+    if (!line) return;
+    const show = lineOut() && Math.hypot(player.position.x - anc.x, player.position.z - anc.z) < 120;
+    if (line.visible !== show) line.visible = show;
+    if (!show) return;
+    const a = line.geometry.attributes.position.array;
+    a[0] = anc.x; a[1] = 0.3; a[2] = anc.z; a[3] = anc.x; a[4] = Number.isFinite(anc.y) ? Math.min(anc.y, -0.5) : -10; a[5] = anc.z;
+    line.geometry.attributes.position.needsUpdate = true;
+  }
+  const api = { update, nearLine, lineOut, get line() { return line; } };
+  if (typeof window !== 'undefined' && window.__tw) window.__tw.deepGear = api;
+  return api;
+}
