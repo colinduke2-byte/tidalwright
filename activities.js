@@ -489,6 +489,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       const r = api.haulPot(near.id); say(r.ok ? potText(r) : r.reason); return true;
     }
     if (api.potsAvailable() <= 0) return false;                 // nothing to set: E does what it did (over the side)
+    if (player.prompt && player.prompt !== 'E set a pot over the side') return false;   // another prompt is showing (the pet beside you): E is for that
     const side = l.x >= 0 ? 1 : -1, p = world2(side * 3.2, l.z), r = api.setPot(p.x, p.z);
     say(r.ok ? r.text : r.reason); return true;
   });
@@ -496,7 +497,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     const l = onDeckStation(); if (!l) return;
     const near = nearestPot(boat.position.x, boat.position.z, TUNE.potReach + 3);
     if (near && hyp(near.x - boat.position.x, near.z - boat.position.z) <= TUNE.potReach + 1.5) { player.prompt = potReady(near, state.g) || near.catch ? 'E haul the pot' : 'E look at the pot'; return; }
-    if (api.potsAvailable() > 0) player.prompt = 'E set a pot over the side';
+    if (api.potsAvailable() > 0 && !/^E (name|feed|pet) /.test(player.prompt || '')) player.prompt = 'E set a pot over the side';   // the pet's prompt (pet.js runs first, beside the pet) wins
   });
 
   // ---- the market's Shore tab: buy pots (and, later, sell the pocket)

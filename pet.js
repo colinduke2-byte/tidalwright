@@ -651,9 +651,8 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if ((!rec && !gst) || player.mode !== 'crew' || player.indoors || reachOf() > REACH) return;
     const p = player.prompt || '';
     // a seat, the hatch or a deck fitting comes first; the pot prompt (activities.js, a general "over the side") yields to the pet
-    // when you are close to it and looking at it
-    const facingPet = Math.abs(wrapPi(wrapPi(player.facing - boat.heading) - Math.atan2(B.x - E.px, B.z - E.pz))) < 1.0;
-    if (p && p !== 'E jump overboard' && p !== 'E step ashore' && !(p === 'E set a pot over the side' && facingPet)) return;
+    // once you stand within reach of it (REACH is under 1.2 m, so you are next to it; the pot prompt works everywhere else on deck)
+    if (p && p !== 'E jump overboard' && p !== 'E step ashore' && p !== 'E set a pot over the side') return;
     promptKind = gst ? (G.hungry && (G.type === 'parrot' || smallFish()) ? 'feed' : 'pet') : !rec.name ? 'name' : rec.fed < PET.hungryBelow && (rec.type === 'parrot' || smallFish()) ? 'feed' : 'pet';
     player.prompt = promptText();
     if (crew) crew.prompt = player.prompt;
