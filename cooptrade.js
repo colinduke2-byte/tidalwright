@@ -58,7 +58,7 @@ const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/
 /** A fish or find from a save -> a lot. Its age (days since caught) travels instead of a catch day, so freshness is kept. */
 export function lotOfItem(item, day, time) {
   const age = Math.max(0, (day - (item.caughtDay ?? day)) + (time - (item.caughtTime ?? time)) / DAY);
-  return ['f', String(item.speciesId), r2(item.weight), r2(item.length || 0), r2(age), str(item.method || '', 12), item.loot ? (typeof item.loot === 'string' ? str(item.loot, 40) : 1) : 0, str(item.name || '', 40)];
+  return ['f', String(item.speciesId), r2(item.weight), r2(item.length || 0), r2(age), str(item.method || '', 12), item.loot ? (typeof item.loot === 'string' ? str(item.loot, 40) : 1) : 0, str(item.name || '', 24)];
 }
 export const lotOfPart = (k, lv) => ['p', k, lv | 0];
 /** A lot as one short string, for a request to the host (net.js passes only numbers and strings of up to 64 characters in a
@@ -79,12 +79,12 @@ export function lotFromStr(s) {
 /** A received lot, checked: null when it is not a fish, find or part this game knows. */
 export function cleanLot(a) {
   if (!Array.isArray(a)) return null;
-  if (a[0] === 'p') { const k = a[1], lv = a[2] | 0; return typeof k === 'string' && PARTS[k] && lv >= 1 && lv <= PARTS[k].levels.length ? ['p', k, lv] : null; }
+  if (a[0] === 'p') { const k = a[1], lv = a[2] | 0; return typeof k === 'string' && Object.prototype.hasOwnProperty.call(PARTS, k) && lv >= 1 && lv <= PARTS[k].levels.length ? ['p', k, lv] : null; }
   if (a[0] !== 'f' || typeof a[1] !== 'string' || !SP_RE.test(a[1])) return null;
   const w = +a[2], l = +a[3], age = +a[4];
   if (!(w > 0 && w <= 5000) || !(l >= 0 && l <= 50) || !(age >= 0 && age <= 3650)) return null;
   const loot = typeof a[6] === 'string' ? str(a[6], 40) : a[6] ? 1 : 0;
-  return ['f', a[1], r2(w), r2(l), r2(age), str(a[5], 12), loot, str(a[7], 40)];
+  return ['f', a[1], r2(w), r2(l), r2(age), str(a[5], 12), loot, str(a[7], 24)];
 }
 /** A lot -> an item for a save (without an id: state.giveItem gives it one), dated against this player's clock. */
 export function itemOfLot(lot, day, time) {
@@ -115,16 +115,16 @@ export const canTrade = (meCreative, otherCreative) => !!meCreative === !!otherC
 // The host's book. offers: { id, from, to, lot, price, name } (name: the seller's), stall: { id, owner, lot, price, name }.
 export const emptyBook = () => ({ offers: [], stall: [], sold: [] });
 export function bookOffer(B, o) {
+  if (B.offers.some((x) => x.from === o.from && x.id === o.id)) return { ok: true, dup: true };
   if (B.offers.length >= COOP_TRADE.maxOffers) return { ok: false, reason: `There are already ${COOP_TRADE.maxOffers} offers open in this game. Wait for one to be taken or withdrawn.` };
   if (o.from === o.to) return { ok: false, reason: 'You cannot sell to yourself.' };
-  if (B.offers.some((x) => x.from === o.from && x.id === o.id)) return { ok: true, dup: true };
   B.offers.push({ id: o.id, from: o.from, to: o.to, lot: o.lot, price: cleanPrice(o.price), name: str(o.name, 16) });
   return { ok: true };
 }
 export function bookTake(B, from, id) { const i = B.offers.findIndex((x) => x.from === from && x.id === id); return i < 0 ? null : B.offers.splice(i, 1)[0]; }
 export function bookStallPut(B, s) {
-  if (B.stall.length >= COOP_TRADE.maxStall) return { ok: false, reason: `The shared stall holds ${COOP_TRADE.maxStall} lots and it is full. Wait for a sale or take one back.` };
   if (B.stall.some((x) => x.owner === s.owner && x.id === s.id)) return { ok: true, dup: true };
+  if (B.stall.length >= COOP_TRADE.maxStall) return { ok: false, reason: `The shared stall holds ${COOP_TRADE.maxStall} lots and it is full. Wait for a sale or take one back.` };
   B.stall.push({ id: s.id, owner: s.owner, lot: s.lot, price: cleanPrice(s.price), name: str(s.name, 16) });
   return { ok: true };
 }
@@ -132,7 +132,8 @@ export function bookStallTake(B, owner, id) { const i = B.stall.findIndex((x) =>
 /** The stall's next sale: the oldest lot. Returns it (and logs the line) or null. */
 export function bookStallSell(B) {
   const s = B.stall.shift(); if (!s) return null;
-  B.sold.push(`${s.name || 'A friend'}: ${lotLabel(s.lot)} sold for ${s.price} coins.`); while (B.sold.length > COOP_TRADE.soldLines) B.sold.shift();
+  B.sold.push(`${s.name || 'A friend'}: ${s.lot[0] === 'f' ? s.lot[7] || s.lot[1] : lotLabel(s.lot)} sold for ${s.price} coins.`.slice(0, 64));   // (presence strings stop at 64)
+  while (B.sold.length > COOP_TRADE.soldLines) B.sold.shift();
   return s;
 }
 /** A player left: their offers and stall lots go, and so do offers made to them. Returns what was removed. */
@@ -141,14 +142,19 @@ export function bookDropPeer(B, peer) {
   B.offers = B.offers.filter((o) => !offers.includes(o)); B.stall = B.stall.filter((s) => !stall.includes(s));
   return { offers, stall };
 }
-/** The book on the wire: sharedW.ct = { n, o: [[id, from, to, lot, price, name]], s: [[id, owner, lot, price, name]], l: [lines], d: deliveries }. */
+/** The book on the wire, kept small (the host's whole presence has a 3 KiB budget): each peer id once in `p`, and the others
+ *  by their place in it; each name once in `m`. sharedW.ct = { n, p: [peer], m: [name], o: [[id, from, to, lot, price]],
+ *  s: [[id, owner, lot, price]], l: [lines], d: deliveries }. */
 export function encodeBook(B, n, deliveries = []) {
-  return { n, o: B.offers.map((o) => [o.id, o.from, o.to, o.lot, o.price, o.name]), s: B.stall.map((s) => [s.id, s.owner, s.lot, s.price, s.name]), l: B.sold.slice(), d: deliveries };
+  const p = [], m = [], at = (peer, name) => { let i = p.indexOf(peer); if (i < 0) { i = p.push(peer) - 1; m[i] = ''; } if (name) m[i] = name; return i; };
+  const o = B.offers.map((x) => [x.id, at(x.from, x.name), at(x.to), x.lot, x.price]), s = B.stall.map((x) => [x.id, at(x.owner, x.name), x.lot, x.price]);
+  return { n, p, m, o, s, l: B.sold.slice(), d: deliveries };
 }
 export function decodeBook(w) {
   const B = emptyBook(); if (!w || typeof w !== 'object') return B;
-  for (const o of Array.isArray(w.o) ? w.o : []) { const lot = Array.isArray(o) && cleanLot(o[3]); if (lot && typeof o[1] === 'string' && typeof o[2] === 'string') B.offers.push({ id: o[0] | 0, from: o[1], to: o[2], lot, price: cleanPrice(o[4]), name: str(o[5], 16) }); }
-  for (const s of Array.isArray(w.s) ? w.s : []) { const lot = Array.isArray(s) && cleanLot(s[2]); if (lot && typeof s[1] === 'string') B.stall.push({ id: s[0] | 0, owner: s[1], lot, price: cleanPrice(s[3]), name: str(s[4], 16) }); }
+  const P = Array.isArray(w.p) ? w.p : [], N = Array.isArray(w.m) ? w.m : [], peer = (i) => (Number.isInteger(i) && typeof P[i] === 'string' ? P[i] : null), name = (i) => str(N[i], 16);
+  for (const o of Array.isArray(w.o) ? w.o : []) { const lot = Array.isArray(o) && cleanLot(o[3]); if (lot && peer(o[1]) && peer(o[2])) B.offers.push({ id: o[0] | 0, from: peer(o[1]), to: peer(o[2]), lot, price: cleanPrice(o[4]), name: name(o[1]) }); }
+  for (const s of Array.isArray(w.s) ? w.s : []) { const lot = Array.isArray(s) && cleanLot(s[2]); if (lot && peer(s[1])) B.stall.push({ id: s[0] | 0, owner: peer(s[1]), lot, price: cleanPrice(s[3]), name: name(s[1]) }); }
   for (const l of Array.isArray(w.l) ? w.l : []) if (typeof l === 'string') B.sold.push(l);
   return B;
 }
@@ -220,10 +226,11 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     if (net.setPresence) net.setPresence({});   // a heartbeat publish carries it; this sends it sooner
     dirty = false;
   }
-  /** The host hands something to a player: to itself at once, to a guest through the delivery list. lost(): when it never arrives. */
-  function deliver(to, kind, { coins = 0, ref = 0, name = '', lot = null, lost = null } = {}) {
-    if (to === self()) { receive({ kind, coins, ref, name, lot }); return; }
-    dl.push({ gid: `${run.toString(36)}.${(++gseq).toString(36)}`, to, kind, coins, ref, name: str(name, 16), lot, at: clock, lost }); dirty = true;
+  /** The host hands something to a player: to itself at once, to a guest through the delivery list. done(): once it has arrived
+   *  (the guest confirmed it); lost(): when it never arrives. */
+  function deliver(to, kind, { coins = 0, ref = 0, name = '', lot = null, lost = null, done = null } = {}) {
+    if (to === self()) { receive({ kind, coins, ref, name, lot }); if (done) done(); return; }
+    dl.push({ gid: `${run.toString(36)}.${(++gseq).toString(36)}`, to, kind, coins, ref, name: str(name, 16), lot, at: clock, lost, done }); dirty = true;
   }
   const back = (to, ref, why) => deliver(to, 'back', { ref, name: why });
   function handle(peer, req) {
@@ -235,8 +242,8 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
       case 'ctGive': {
         if (!lot) return;
         if (!canTrade(peerCreative(from), peerCreative(a.to)) || !(a.to === self() || friends().some((f) => f.peer === a.to))) { back(from, id, 'k'); break; }
-        deliver(a.to, 'item', { name: fromName, lot, lost: () => back(from, id, 'x') });
-        deliver(from, 'given', { ref: id, name: nameOf(a.to) });
+        const toName = a.to === self() ? myName() : nameOf(a.to);   // the giver's hold is let go only once the gift has arrived
+        deliver(a.to, 'item', { name: fromName, lot, lost: () => back(from, id, 'x'), done: () => deliver(from, 'given', { ref: id, name: toName }) });
         break;
       }
       case 'ctOffer': {
@@ -276,20 +283,18 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   }
   if (net && net.onRequest) net.onRequest((peer, req) => handle(peer, req));
 
-  function hostTick(dt) {
-    // the stall sells while the host plays
-    if (B.stall.length) {
-      sellT += dt;
-      if (sellT >= COOP_TRADE.stallEvery) {
-        sellT = 0; const s = bookStallSell(B);
-        if (s) { deliver(s.owner, 'paid', { coins: s.price, ref: s.id, name: '' }); dirty = true; }
-      }
-    } else sellT = 0;
-    // deliveries the guest has confirmed go; ones that never arrive are given up
-    const here = new Map(); for (const i of net.peers()) here.set(i.peer, i);
+  function hostStall(dt) {   // every frame of the host's play (no allocation): the stall sells
+    if (!B.stall.length) { sellT = 0; return; }
+    sellT += dt;
+    if (sellT < COOP_TRADE.stallEvery) return;
+    sellT = 0; const s = bookStallSell(B);
+    if (s) { deliver(s.owner, 'paid', { coins: s.price, ref: s.id, name: '' }); dirty = true; }
+  }
+  const peerInfo = (peer) => { for (const i of net.peers()) if (i.peer === peer) return i; return null; };
+  function hostTick() {   // a few times a second: deliveries the guest has confirmed go; ones that never arrive are given up
     for (let k = dl.length - 1; k >= 0; k--) {
-      const d = dl[k], p = here.get(d.to), acks = p && p.p && Array.isArray(p.p.cta) ? p.p.cta : null;
-      if (acks && acks.includes(d.gid)) { dl.splice(k, 1); dirty = true; continue; }
+      const d = dl[k], p = peerInfo(d.to), acks = p && p.p && Array.isArray(p.p.cta) ? p.p.cta : null;
+      if (acks && acks.includes(d.gid)) { dl.splice(k, 1); dirty = true; if (d.done) d.done(); continue; }
       if (!p || clock - d.at > COOP_TRADE.ackWait) { dl.splice(k, 1); dirty = true; if (d.lost) d.lost(); }
     }
     if (dirty) publish();
@@ -370,7 +375,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
     for (const f of g.bag) out.push({ src: { from: 'bag', id: f.id }, lot: lotOfItem(f, g.day, g.time), where: 'Bag' });
     if (nearBoat()) for (const f of g.hold) out.push({ src: { from: 'hold', id: f.id }, lot: lotOfItem(f, g.day, g.time), where: 'Hold' });
     const st = g.yard && Array.isArray(g.yard.store) ? g.yard.store : [];
-    st.forEach((p) => { if (p && PARTS[p.k]) out.push({ src: { from: 'store', k: p.k, lv: p.lv }, lot: lotOfPart(p.k, p.lv), where: 'Shipyard storage' }); });
+    st.forEach((p) => { if (p && cleanLot(lotOfPart(p.k, p.lv))) out.push({ src: { from: 'store', k: p.k, lv: p.lv }, lot: lotOfPart(p.k, p.lv), where: 'Shipyard storage' }); });
     for (const L of out) L.price = priceOf(L.lot);
     return out;
   }
@@ -568,9 +573,9 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
   function update(dt) {
     if (!(dt > 0)) return;
     clock += dt;
-    if (mode() === 'host') hostTick(dt);
+    if (mode() === 'host') hostStall(dt);
     if ((tickT -= dt) > 0) return; tickT = COOP_TRADE.tick;
-    if (mode() === 'guest') guestTick();
+    if (mode() === 'host') hostTick(); else if (mode() === 'guest') guestTick();
     if (isOpen && signature() !== sig) render();
   }
   state.g.ctrade = migrateTrade(state.g.ctrade);

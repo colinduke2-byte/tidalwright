@@ -101,7 +101,7 @@ const CONTROLS = [
     [kbd('B'), 'Fire a signal flare, once you carry them'], [kbd('Z'), 'Sleep aboard after 18:00, anchored or tied up, once the boat has a bunk'],
     [kbd('Q'), 'Hold to work the bilge pump when she is taking water'], [kbd('Shift', 'Q'), 'Mend a knock with a repair kit'],
     [kbd('K'), 'Under a night sky: draw the constellations from your star charts, and read a star\'s height and bearing in the ring (sextant)'],
-    [kbd('U'), 'On a night voyage: take a fix from the stars'], [kbd('N'), 'On a night voyage: press twice to give up'],
+    [kbd('U'), 'On a night voyage: take a fix from the stars. In Wayfinder mode, at sea: read the sun, the stars, the swell, the birds and the land'], [kbd('N'), 'On a night voyage: press twice to give up'],
     [kbd('E'), 'Let go of the helm and stand up on deck; she sails on as you left her']]],
   ['Fishing', [[kbd('2'), 'Take the rod in hand'], [kbd('Left mouse'), 'Hold to cast, let go to throw. Over about 2.5 knots, click to let a line out astern and troll'],
     [kbd('T'), 'Tap for the next bait or lure you own. Hold to open the tackle box'],
@@ -140,7 +140,8 @@ const CONTROLS = [
   ['Playing with friends', [['Pause menu', '"Play with friends" hosts or joins a game'],
     ['Shared', 'The host\'s Key, boat and village are shared. The host builds; a guest can give coins and materials to the Key'],
     ['Night', 'The night passes only when everyone in the game has turned in'],
-    ['Pots and fires', 'Everyone sees every pot buoy and beach fire. Only the one who set a pot can haul it']]],
+    ['Pots and fires', 'Everyone sees every pot buoy and beach fire. Only the one who set a pot can haul it'],
+    ['Trade', '"Trade with friends" in the pause menu gives or sells a catch, a find or a boat part. E at the shared stall beside the market puts your catch up for sale']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
 
