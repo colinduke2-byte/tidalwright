@@ -42,6 +42,8 @@ const FEED_KG = PET.feedKg;                      // the biggest fish it takes fr
 const HIDE_DIST = 70;                            // beyond this from the camera it is not drawn, m
 const SCALE = { cat: 1.1, parrot: 1.0 };
 
+// ownership.js: the pet's bed, set out at the night spot (layout.spots.night): bedLift(tier) -> how high the cat lies in it, 0 for no bed.
+export const PET_HOOKS = { bedLift: null };
 const ACT = { idle: 0, walk: 1, sit: 2, sleep: 3, stretch: 4, beg: 5, watch: 6, hide: 7, eat: 8, purr: 9, trot: 10, fly: 11, squawk: 12, ruffle: 13, perch: 14, below: 15 };
 const ACT_NAME = Object.keys(ACT);
 for (const k of ['cat', 'parrot']) if (COAT_NAMES[k].length !== COAT_COUNT[k]) console.error(`pet-data.js COAT_COUNT.${k} does not match pet-model.js`);
@@ -411,7 +413,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
       else chooseCat();
     }
     if (!parrot) {
-      B.y = crew.deckY(B.z);
+      B.y = crew.deckY(B.z) + (PET_HOOKS.bedLift && Math.abs(B.x - L.spots.night.x) < 0.16 && Math.abs(B.z - L.spots.night.z) < 0.16 ? PET_HOOKS.bedLift(L.tier) : 0);   // (curled up in its bed)
       // face what it watches or whom it begs from
       if (B.act === 'watch' && E.bird) turnToward(E.bird.x, E.bird.z, 3, dt);
       else if (B.act === 'watch' && E.marine) { B.yaw += clamp(wrapPi((E.heel >= 0 ? 1 : -1) * Math.PI / 2 - B.yaw), -2 * dt, 2 * dt); }

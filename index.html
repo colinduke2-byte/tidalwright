@@ -162,6 +162,7 @@ import { createActivityView } from './activities-view.js';
 import { createCabins } from './cabins.js';                             // walk-in cabins below deck (docs/BOATS.md section 3)
 import { createBoatLooks } from './boatlooks.js';                       // deck looks, boat lights and cabin furniture (docs/BOATS.md 1b, 1d)
 import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
+import { createOwnership } from './ownership.js';                     // making the boat yours: helm, bell, string lights, names, burgees, the cabin set out
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { createTravel } from './travel.js';                             // Phase 6 travel: sleep aboard, the vane, skipper, fast travel, hired hands
@@ -350,6 +351,7 @@ const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
+createOwnership({ state, boat, yard, net, w: sharedW, player, crew, pet, journal, map });   // after the pet (its bed, its E) and before the cabins (their furniture hooks); tests reach it as yard.own
 const cooking = createCooking({ state, player, world, market, town, danger, yard, camera });   // cook: the cook panel, the quay market
 const activities = createActivities({ state, world, weather, boat, player, schools, ocean, market, view: createActivityView({ scene, world, ocean, camera, boat }) });   // before the cabins: its E hook sits inside theirs
 coophome.attach({ activities, makeView: () => createActivityView({ scene, world, ocean, camera, boat }) });   // the friends' pots and fires, the host's bird
