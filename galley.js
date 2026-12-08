@@ -23,9 +23,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ───────────────────────────── 1. Live fish ─────────────────────────────
 export const LIVE_BONUS = 1.2;             // live fish sell for a fifth more
-export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran
+export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6, 3];    // live fish each boat's tanks hold: sloop, cutter, schooner, three-master, dinghy, skiff, fishing smack, pearl lugger, catamaran, racing yacht
 // The tier whose deck fittings a boat takes (ship.js RIG[].like): the fishing smack's grill and smoker are the classic three-master's.
-const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2], kin = (t) => KIN[t | 0] ?? t;
+const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2, 1], kin = (t) => KIN[t | 0] ?? t;
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
 const smallEnough = (f, kg) => !f.loot && f.method !== 'spear' && f.weight < kg;
@@ -65,7 +65,7 @@ export const SAY = {
 export const LABEL = { grill: 'E cook at the grill', smoker: 'E use the smoker', stove: 'E cook at the stove', sink: 'E look at the sink', icebox: 'E look at the ice chest', livewell: 'E look in the livewell', tank: 'E look in the livewell', ice: 'E look at the ice room' };
 
 // ───────────────────────────── 2. Deck fittings ─────────────────────────────
-const TAFF = [0.56, 0.56, 0.22, 0.22];   // ship.js: the stern rail's height above the sheer
+const TAFF = [0.56, 0.56, 0.22, 0.22];   // ship.js: the stern rail's height above the sheer (geo.taff, when given, is the boat's own: the racing yacht's low rail)
 const K = { enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6', brass: '#d6a94c', wood: '#8a5a34', iron: '#2c2f33', ironLight: '#4a4f55',
   oak: '#8c5e36', oakDark: '#6b4527', steel: '#9aa4aa', rope: '#e9dcb8' };
 
@@ -76,11 +76,11 @@ const K = { enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6'
 export function deckPlan(tier, geo) {
   const own = tier | 0; tier = kin(tier);
   if (!(tier >= 0 && tier <= 3)) return null;
-  const taff = TAFF[tier], zr = -3.05, yr = geo.sheer(zr) + taff, bx = geo.beam(zr) * 0.985 - 0.03;
+  const taff = geo.taff ?? TAFF[tier], zr = -3.05, yr = geo.sheer(zr) + taff, bx = geo.beam(zr) * 0.985 - 0.03;
   const edge = (z) => geo.half(z, geo.sheer(z) - geo.bul);
   const P = { tier, rail: { z: zr, y: yr, bx }, grill: null, smoker: null, livewell: null, icebox: null };
   // the kettle grill hangs over the stern from the rail, aft of the cockpit, above the name plate
-  const r = 0.17, gx = GRILL_X(tier, bx);
+  const r = 0.17, gx = geo.grillX ?? GRILL_X(tier, bx);   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
   P.grill = { x: gx, z: -3.62, y: Math.max(yr - 0.05, geo.sheer(-3.3) + 0.3), r };
   if (tier >= 2) {
     const at = SMOKER_AT[own], sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = geo.sheer(sz) - geo.bul;

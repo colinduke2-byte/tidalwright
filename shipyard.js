@@ -167,9 +167,9 @@ export const sellPrice = (tier) => Math.round(TIERS[tier].price / 2);
 //   loa    stern to the tip of the bowsprit  mid  the middle of the hull ahead of boat.position (she turns about it)
 TIERS.forEach((T, i) => {
   const G = RIG[i];
-  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3, 17.2][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
+  T.mastH = [9.7, 12.0, 14.7, 15.2, 4.9, 6.6, 14.9, 10.6, 15.3, 17.45][i];          // measured on the model (tests/yard/smoke.mjs prints the bounding box)
   T.beam = +(2 * Math.max(...G.deck.W) + 0.12).toFixed(2);
-  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5, 2.45][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
+  T.draught = [1.65, 1.65, 1.8, 1.95, 0.8, 0.5, 1.9, 0.9, 0.5, 2.65][i];   // with the deep keel fitted (dinghy, skiff: board down; they float in TIERS[i].tune.ground with it up)
   if (G.small) T.beam = +(2.4 * G.beamK + 0.06).toFixed(2);
   T.bow = G.bow; T.stern = 3.3; T.loa = +(G.bow + G.sprit + 3.3).toFixed(2); T.mid = G.cz;
 });

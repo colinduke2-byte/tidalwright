@@ -24,19 +24,19 @@ export const YACHT = {
   L: 12.0,
   B: [0.78, 1.12, 1.36, 1.44, 1.24, 0.76, 0.33, 0.02],
   S: [0.76, 0.72, 0.7, 0.74, 0.86, 1.02, 1.15, 1.24],
-  K: [0.44, -0.06, -0.56, -0.6, -0.46, -0.1, 0.42, 1.06],
+  K: [0.44, 0.16, -0.46, -0.6, -0.46, -0.1, 0.42, 1.06],   // (the canoe body leaves the water about 1.7 m from either end: her overhangs)
   P: [0.62, 0.72, 0.78, 0.8, 0.84, 0.92, 1.0, 1.0],
   bul: 0.07,                  // m: her low toe rail (a flush deck, no bulwark)
   // The keel: a long lead keel faired into the canoe body. Its leading edge sweeps down and aft from the forefoot (z0 at the
   // hull) to its forward foot (z1), its bottom runs aft to the sternpost (z2), deepest aft; t: half its thickness.
-  keel: { z0: 5.0, z1: 1.9, z2: -2.66, y1: -1.92, y2: -1.98, t: 0.15, rows: 7, cols: 16 },
+  keel: { z0: 5.0, z1: 1.9, z2: -1.5, y1: -1.92, y2: -1.98, t: 0.15, rows: 7, cols: 16 },
   // The rudder, hung on the sternpost: its stock (boat frame), the blade's chord at the top and the foot, its foot.
-  rudder: { z: -2.73, chord: 0.5, foot: 0.36, y1: -1.9, t: 0.05 },
+  rudder: { z: -1.52, chord: 0.62, foot: 0.42, y1: -1.9, t: 0.05 },
   shoe: 0.12,                 // m: the lead shoe of the basic ballast part, under the keel's bottom
   deep: 0.26,                 // m: how much deeper the deep keel is
   bulb: { r: 0.2, len: 2.4 }, // the bulb keel's lead bulb: radius and length (m)
   skylight: { z: 1.62, w: 0.36, len: 0.62 },   // the butterfly skylight between the doghouse and the mast: centre, half width, length
-  vents: { z: 4.35, x: 0.42 }, // the two cowl vents forward of the mast
+  vents: { z: 4.95, x: 0.4 }, // the two cowl vents forward of the mast
   cove: '#d9b55a',            // the gilt cove line under her sheer
   bronze: '#b17b3d',
 };
@@ -51,8 +51,13 @@ export const RIG_ENTRY = {
   masts: [{ z: 3.45, y: 2.3, s: 1.5, sy: 1.95, name: 'Mainsail' }], heads: ['Genoa'], headGap: -0.55,
   houses: [{ z0: -0.45, z1: 0.62, w: 0.5, h: 0.4, door: true, doorH: 0.3, varnish: true, roofDark: true },
     { z0: 5.55, z1: 6.05, w: 0.3, h: 0.1, low: true }],
-  cabin: 0, plateY: 0.6, lampZ: null, fenders: [-1.2, 2.6, 5.2],
-  parts: ['keel', 'rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'lights', 'signal', 'bunk', 'sonar', 'livewell', 'icebox'],
+  cabin: 0, plateY: 0.6, lampZ: 8.8, fenders: [-1.2, 2.6, 5.2],
+  // lampZ: the bow lantern hangs just ahead of her stem (bow 8.7) from the arm of a bronze light post on the stem head (lampY), above any figurehead
+  bundleK: Math.sqrt(1 / 1.5),   // her furled or reefed main: its cloth lies along a boom 1.5 times the sloop's, so the roll is that much thinner
+  backX: 0.15,   // the backstay's legs come down close either side of the tiller's head, inboard of the rods
+  rods: [0.25, 0.13], grillX: 0.22, sonarZ: -1.0,   // (sonarZ: the transducer forward of the rudder, under her canoe body)   // rod holders on her narrow counter (inboard from the side, apart); the grill off the centre line, clear of the tiller
+  // no swim platform: her counter stands too high above the water to hang one from
+  parts: ['keel', 'rudder', 'copper', 'winch', 'vane', 'rods', 'lights', 'signal', 'bunk', 'sonar', 'livewell', 'icebox'],
 };
 
 // Her entry in shipyard.js TIERS. Measured by tests/yard/polars.mjs --tier=<tierOf('yacht')> and tests/fleet/yacht.mjs.
@@ -249,6 +254,9 @@ export function buildDeck(B, D, G, K, glass) {
   tag('stem');
   { const z = G.bow - 0.12, y = K.sheerAt(z) + 0.012 * dk;
     B.box(0.11, 0.05, 0.34, BR, 0, y + 0.02, z - 0.08); B.box(0.035, 0.12, 0.1, BR, 0, y + 0.09, z);
+    // the bow light's post on the stem head and its arm out ahead of the stem (ship.js hangs the lantern's iron from the arm's end: lampY, lampZ)
+    B.rod(V(0, y + 0.03, z + 0.04), V(0, y + 0.52, z + 0.04), 0.018, 0.016, BR, 6, true);
+    B.box(0.035, 0.035, G.lampZ + 0.03 - (z + 0.02), BR, 0, y + 0.5, (G.lampZ + 0.03 + z + 0.02) / 2);
     for (const sx of [1, -1]) { const zc = G.bow - 0.75, x = sx * (K.beamAt(zc) - 0.06), yc = K.sheerAt(zc) + 0.012 * dk;
       B.box(0.06, 0.06, 0.2, BR, x, yc + 0.03, zc); D.box(0.05, 0.03, 0.12, BR, x - sx * 0.03, yc + 0.075, zc); } }
   tag('chocks');
@@ -268,17 +276,29 @@ export function buildDeck(B, D, G, K, glass) {
   tag('vents');
   { const Vn = YACHT.vents;
     for (const sx of [1, -1]) { const x = sx * Vn.x, z = Vn.z, y = dy(z);
-      B.box(0.24, 0.14, 0.42, C.trim, x, y + 0.07, z);
+      B.box(0.24, 0.17, 0.42, C.trim, x, y + 0.055, z);   // (let into the deck a little: the deck is cambered under it)
       B.rod(V(x, y + 0.13, z + 0.1), V(x, y + 0.36, z + 0.1), 0.045, 0.045, BR, 8);
-      B.geo(new THREE.TorusGeometry(0.075, 0.045, 6, 10, Math.PI / 2), BR, B.at(x, y + 0.36, z + 0.025, 0, Math.PI / 2, 0));
-      B.geo(new THREE.CylinderGeometry(0.105, 0.075, 0.11, 10, 1, true), BR, B.at(x, y + 0.436, z - 0.07, Math.PI / 2, 0, 0));
-      D.geo(new THREE.CircleGeometry(0.1, 10), '#c0392b', D.at(x, y + 0.436, z - 0.12, 0, Math.PI, 0)); } }
+      B.geo(new THREE.TorusGeometry(0.075, 0.045, 6, 10, Math.PI / 2), BR, B.at(x, y + 0.36, z + 0.025, 0, -Math.PI / 2, 0));   // the elbow: up from the pipe and over, aft
+      B.geo(new THREE.CylinderGeometry(0.05, 0.1, 0.11, 10, 1, true), BR, B.at(x, y + 0.435, z - 0.03, Math.PI / 2, 0, 0));   // the cowl's bell, flaring aft from the elbow
+      D.geo(new THREE.CircleGeometry(0.095, 10), '#c0392b', D.at(x, y + 0.435, z - 0.08, 0, Math.PI, 0)); } }
   // deck prisms: little glass lights let into the deck over the cabin (near only; lit from below at night)
   for (const [x, z] of [[0.62, 0.95], [-0.62, 0.95], [0.62, 2.35], [-0.62, 2.35]]) D.geo(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 8), '#d8e6ea', D.at(x, dy(z) + 0.004, z));
+  // two bronze pads under the mainsheet horse's ends, down onto the doghouse's cambered roof (ship.js puts the horse at the roof's crown)
+  B.tag('horse');
+  { const h = G.houses[0], m = G.masts[0], z = K.horseZ(m), yr = dy((h.z0 + h.z1) / 2) + h.h + 0.085;
+    for (const sx of [1, -1]) B.box(0.05, 0.09, 0.07, BR, sx * 0.29, yr - 0.035, z); }
   // the boom crutch, stowed upright in its socket at the doghouse's after edge to starboard
   tag('crutch');
   { const h = G.houses[0], x = -h.w * 0.89 + 0.06, z = h.z0 + 0.12, y = dy(z);
     B.rod(V(x, y, z - 0.02), V(x, y + 0.38, z - 0.02), 0.02, 0.018, C.trim, 5, true); B.box(0.05, 0.07, 0.04, BR, x, y + 0.03, z - 0.02); }
 }
+/** The rail across her counter (ship.js, in place of a taffrail): a low varnished rail on the covering board, under the tiller's
+ *  sweep, on three bronze chocks; the rod holders and the grill's clamp are made fast to it. */
+export function sternRail(B, G, K, z, bx) {
+  const { C } = K, y = K.sheerAt(z), BR = YACHT.bronze;
+  B.tag('yachtrail');
+  B.box(2 * bx + 0.04, 0.035, 0.07, C.trim, 0, y + 0.05, z);
+  for (const x of [-bx * 0.8, 0, bx * 0.8]) B.box(0.05, 0.05, 0.06, BR, x, y + 0.02, z);
+}
 /** Where the bow lantern's iron is made fast: the height of the stem head at z (ship.js spritAt). */
-export const lampY = (G, K, z) => K.sheerAt(Math.min(z, G.bow - 0.05)) + 0.31;
+export const lampY = (G, K, z) => K.sheerAt(G.bow - 0.12) + 0.012 * K.dk + 0.52;   // (ship.js: the lantern's iron comes up to 0.02 under this, at the light post's arm)

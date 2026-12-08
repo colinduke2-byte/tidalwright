@@ -89,12 +89,13 @@ function runCanal(tier, Cn) {
     }
     if (dbg.fit) for (let i = 0; i < nO; i++) { oarFit = Math.max(oarFit, dbg.fit[i]); oarTuck = Math.max(oarTuck, dbg.tuck[i]); }
   };
+  // the point she steers for lies further ahead on a bigger boat: by tier for the first nine, by hull length for the boats added after them
   const keys = (W2, up, left, right) => ({ rudder: left ? 1 : right ? -1 : 0, trim: up ? 1 : 0 });
   while (T < tMax) {
     const [sp, off] = along(B.position.x, B.position.z); maxOff = Math.max(maxOff, off); maxS = Math.max(maxS, sp);
     if (fits && sp >= Cn.len - 2.5) { done = true; break; }
     if (sp > lastS + 0.4) { lastS = sp; stuckT = 0; } else if ((stuckT += h) > 60) { stuck = true; break; }
-    const [tx, tz] = at(sp + 7 + 2 * (RIG[tier].small ? 0 : tier)), err = wrap(Math.atan2(tx - B.position.x, tz - B.position.z) - B.heading);
+    const [tx, tz] = at(sp + 7 + (RIG[tier].small ? 0 : tier < 9 ? 2 * tier : 1.5 * (RIG[tier].bow - 3.7))), err = wrap(Math.atan2(tx - B.position.x, tz - B.position.z) - B.heading);
     W.step(keys(W, Math.abs(err) < 0.7, err > 0.06, err < -0.06), h); T += h;
     const bump = B.debug.st.bump; if (bump > lastBump + 0.3) hits++; lastBump = bump;
     for (const m of msgs) if (/too narrow/.test(m)) msg = m; msgs.length = 0;

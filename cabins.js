@@ -48,7 +48,7 @@
 import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
 import { SHARED } from './shared.js';
-import { LIVE_KG } from './shipyard.js';
+import { LIVE_KG, tierOf } from './shipyard.js';
 import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -117,6 +117,11 @@ const SPECS = {
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.78, shelf: 1.1, berth: 0.78, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
     seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
 };
+// the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
+// to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
+// small galley forward to starboard
+SPECS[tierOf('yacht')] = { sole: -0.18, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.12, shelf: 0.42, berth: 0.12, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
+  counter: 0.45, seatZ: 1.2, room: 'cabin' };
 
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
 // that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
