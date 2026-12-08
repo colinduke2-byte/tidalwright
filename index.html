@@ -267,7 +267,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.coophome?.isWaiting });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -460,6 +460,9 @@ import('./fishing.js').then((m) => {
 // Fly fishing (fly.js, rules in fly-rules.js): a mode of the rod. E takes up the fly rod at the water's edge; while it is up, rod fishing is off.
 let fly = null;
 import('./fly.js').then((m) => { fly = m.createFly({ scene, ocean, world, camera, state, log, player }); window.__tw.fly = fly; }).catch((e) => console.error('fly.js: ' + e.message));
+// Phase 7 workshop: the dive lamps (divelights.js, after dive.js: it wraps dive.update) and the bench on Driftwood Key (crafting.js).
+Promise.all([import('./divelights.js'), import('./crafting.js')]).then(([dl, cr]) => { window.__tw.lamps = dl.createDiveLights({ state, dive, player, market, world, uiOpen: panelOpen });
+  window.__tw.crafting = cr.createCrafting({ state, player, home, market }); }).catch((e) => console.error('workshop: ' + e.message));
 // At the helm the rod is held at the stern, beside the sailor.
 const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45); boat.group.add(sternHand);
 const _origin = new THREE.Vector3();
