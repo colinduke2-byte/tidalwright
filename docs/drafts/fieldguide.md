@@ -1,6 +1,6 @@
 # Field guide
 
-One section per species, in the species-file order (`species/index.js`: the first 26 species keep their old order, the rest follow the group files). Written so far: 145 species from draft batches 1, 2, 3, 4, 5. The full guide is 260 species.
+One section per species, in the species-file order (`species/index.js`: the first 26 species keep their old order, the rest follow the group files). Written so far: 172 species from draft batches 1, 2, 3, 4, 5, 6. The full guide is 260 species.
 
 How each section was checked:
 - The name is the game's name for the species (`name` in the species files).
@@ -169,12 +169,30 @@ Remark: "A tail above water and a mouth in the sand. That'll do for the feeding 
 Safety: None.
 Sources: none given in the draft.
 
+### Mahi-mahi
+In the game: open water; 1 to 9 m; common; 0.888 to 1.512 m long; rod and spear; about 74 coins.
+
+Field note: The long fin along the back begins just above the head, and large males have a steep forehead. Mahi-mahi live in warm open seas and often gather under floating weed or debris. A fisher may see one dash out from the shade to chase a smaller fish across the surface.
+Photo tip: Watch the clear water just outside a patch of floating weed and wait for a broadside turn.
+Remark: "There is still green along the back. I will use the picture you took in the water."
+Safety: None.
+Sources: fisheries.noaa.gov atlantic-mahi-mahi.
+
 ### Flying fish
 In the game: open water; 0.4 to 2 m; common; 0.228 to 0.372 m long; rod and spear; about 8 coins.
 
 Field note: Long fins behind the gills fold back along the sides when the fish is in water. Flying fish live near the surface of warm seas, often well offshore. A fish can beat its tail against the surface, lift clear and spread those fins to glide above the waves.
 Photo tip: From the boat, frame a stretch of water ahead of the first fish to leave the surface.
 Remark: "You caught the tail just clear of the water. I will use that for the launch."
+Safety: None.
+Sources: none given in the draft.
+
+### Moorish idol
+In the game: reefs; 3 to 60 m; day; uncommon; 0.12 to 0.22 m long; spear; about 8 coins.
+
+Field note: Broad black, white and yellow bands cross the thin body, and the front of the back fin trails into a long filament. Moorish idols live around tropical Indo-Pacific reefs and also occur in the eastern Pacific. One may pick at sponges and other growth in cracks along the reef.
+Photo tip: Wait for the fish to lift from the reef with the full fin filament against open water.
+Remark: "That fine end of the fin came out. I will leave some room above it."
 Safety: None.
 Sources: none given in the draft.
 
@@ -195,6 +213,15 @@ Photo tip: Frame the fish from outside its reach and wait for it to spread both 
 Remark: "You have shown the fins right to the tips. That is worth keeping."
 Safety: The venomous spines can sting even after the fish is dead. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
 Sources: none given in the draft.
+
+### Lined seahorse
+In the game: reefs, flats; 1 to 15 m; day; rare; 0.1 to 0.18 m long; protected, cannot be caught.
+
+Field note: Pale lines mark the head and neck, and bony rings show through the skin along the body. Lined seahorses live in western Atlantic bays and estuaries, often among seagrass or other cover. One can curl its tail round a stem and hold there while it picks small prey from the water.
+Photo tip: Wait for the current to part the grass and show where the tail grips the stem.
+Remark: "Leave the stem in. It shows how the fish stays put."
+Safety: None.
+Sources: floridamuseum.ufl.edu lined-seahorse.
 
 ### Blacksmith
 In the game: kelp; 2 to 25 m; day; common; 0.15 to 0.3 m long; rod and spear; about 5 coins.
@@ -251,6 +278,15 @@ Remark: "You got the eyes under the lip. That is the part the empty shells leave
 Safety: None.
 Sources: fisheries.noaa.gov queen-conch.
 
+### Long-spined sea urchin
+In the game: reefs, flats; 1 to 15 m; common; 0.08 to 0.14 m long; hand; about 6 coins.
+
+Field note: The Caribbean long-spined sea urchin has a small dark body surrounded by fine spines that reach well beyond it. It lives on reefs in the tropical western Atlantic. At night it may leave a crack in the rock and graze algae from the exposed reef surface.
+Photo tip: Frame the whole animal from outside the reach of its spines as it comes out to graze.
+Remark: "I am glad you left some water round it. The longest spines only just fit."
+Safety: The brittle spines can puncture skin and break off in the wound. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you. It can be gathered by hand.
+Sources: none given in the draft.
+
 ### Cushion sea star
 In the game: flats, reefs; 0.5 to 20 m; common; 0.2 to 0.4 m long; protected, cannot be caught.
 
@@ -259,6 +295,15 @@ Photo tip: Take a low side view when the raised knobs stand out against open wat
 Remark: "From that height I can see how far the knobs stand up."
 Safety: None.
 Check: The note has it creeping across sand. The species file gives it the behaviour "sessile".
+Sources: none given in the draft.
+
+### Moon jelly
+In the game: open water, reefs, kelp; 0.5 to 15 m; common; 0.15 to 0.35 m long; protected, cannot be caught.
+
+Field note: Four pale rings or horseshoes usually show through the clear bell, and short tentacles fringe its edge. Moon jellies occur in coastal waters, where several can drift together in a sheltered bay. Each moves by pulsing its bell, though the current often carries it farther than those small strokes do.
+Photo tip: Photograph down into still water with the four rings clear of reflections.
+Remark: "All four rings are there. The one at the back nearly went with the glare."
+Safety: None.
 Sources: none given in the draft.
 
 ### Common octopus
@@ -317,6 +362,15 @@ Remark: "Leave the coral in. It explains where all those fish went."
 Safety: None.
 Sources: none given in the draft.
 
+### Nassau grouper
+In the game: reefs; 3 to 90 m; uncommon; 0.5 to 0.9 m long; rod and spear; about 82 coins.
+
+Field note: Broad dark bars cross the pale sides, and a dark patch sits on top of the tail base. Nassau groupers live on reefs in the tropical western Atlantic. An adult may rest near a ledge and move out to take fish or crustaceans when they pass within reach.
+Photo tip: Hold back from the ledge until the fish turns with the tail base in view.
+Remark: "That last dark patch is clear. Keep it in if you trim the print."
+Safety: Reef-caught fish can carry ciguatera toxin. In the game: There is no toxin flag; it can be caught and sold.
+Sources: fisheries.noaa.gov nassau-grouper.
+
 ### Coral trout
 In the game: reefs; 3 to 100 m; uncommon; 0.4 to 0.7 m long; rod and spear; about 48 coins.
 
@@ -325,6 +379,15 @@ Photo tip: Hold still beside the reef and wait for a broadside view with the spo
 Remark: "You can see the spots on the head as well. That is a useful view."
 Safety: Reef-caught coral trout can carry ciguatera toxin. In the game: There is no toxin flag; it can be caught and sold.
 Sources: none given in the draft.
+
+### Mutton snapper
+In the game: reefs, flats; 3 to 60 m; common; 0.4 to 0.75 m long; rod and spear; about 31 coins.
+
+Field note: A dark spot marks the upper side, and fine blue lines can show across the cheek below the eye. Mutton snappers live in the tropical western Atlantic around reefs and nearby sand or seagrass. A diver may see one search the bottom for crabs, shrimp and small fish.
+Photo tip: Wait at the edge of a sandy patch for a side view that shows the cheek and dark spot.
+Remark: "Those lines under the eye are worth a closer print."
+Safety: Large reef-caught fish can carry ciguatera toxin. In the game: There is no toxin flag; it can be caught and sold.
+Sources: floridamuseum.ufl.edu mutton-snapper.
 
 ### Bluestreak cleaner wrasse
 In the game: reefs; 2 to 40 m; day; common; 0.07 to 0.12 m long; rod and spear; about 3 coins.
@@ -401,6 +464,33 @@ Safety: None.
 In the islands: On the reefs only, 1 to 6 m, rare, spear only. The real fish lives in one small island group; here it lives on the home reef, Palm Ring and the Lantern Cays.
 Sources: none given in the draft.
 
+### Longjaw squirrelfish
+In the game: reefs, wrecks; 2 to 100 m; night; common; 0.2 to 0.35 m long; rod and spear; about 9 coins.
+
+Field note: Pale lines run along the reddish sides, and the lower jaw projects below a large eye. Longjaw squirrelfish live around reefs in the tropical western Atlantic, where they shelter under ledges by day. After dark they come out to feed on small animals drifting in the water.
+Photo tip: Wait outside a shaded ledge and take a side view when the fish shows its jaw.
+Remark: "The jaw is clear of the shadow. That is what I was hoping for."
+Safety: None.
+Sources: biogeodb.stri.si.edu 3356.
+
+### Longnose hawkfish
+In the game: reefs; 10 to 100 m; day; rare; 0.09 to 0.13 m long; spear; about 6 coins.
+
+Field note: A red pattern crosses the pale body in narrow bars, and the pointed snout projects well beyond the eyes. Longnose hawkfish live on Indo-Pacific reefs, often among the branches of sea fans or black coral. One may perch on a branch and make a short dart at passing prey.
+Photo tip: Wait for the fish to settle on an outer branch with its snout clear of the fan.
+Remark: "That is a good view of the perch. I can see where the fish was resting."
+Safety: None.
+Sources: australian.museum longnose-hawkfish.
+
+### Neon goby
+In the game: reefs; 3 to 40 m; day; common; 0.035 to 0.06 m long; every catch method is off, so it is seen but cannot be caught.
+
+Field note: A narrow blue stripe runs from the head along each dark side of this small fish. Neon gobies live on reefs in the tropical western Atlantic and often keep a cleaning station on a coral head. A diver may see one hop onto a visiting fish and pick at its skin.
+Photo tip: Settle well back from the coral head and wait for a larger fish to stop at the station.
+Remark: "The stripe was enough to find it. The other fish shows what it was doing there."
+Safety: None.
+Sources: none given in the draft.
+
 ### Balloonfish
 In the game: reefs, flats; 2 to 50 m; night; common; 0.2 to 0.35 m long; rod and spear; about 9 coins.
 
@@ -409,6 +499,15 @@ Photo tip: Photograph the fish in its usual shape and wait for it to show the sp
 Remark: "There is the fish as it usually looks. That is the photograph I wanted."
 Safety: Leave it alone and do not eat it, as it can contain dangerous toxins. In the game: Nothing marks it as toxic: it has a price and can be sold. COOKING-TRADE.md says toxic species never go in the pot, and no flag says which.
 Sources: floridamuseum.ufl.edu balloonfish.
+
+### Longhorn cowfish
+In the game: reefs, flats; 1 to 50 m; day; common; 0.15 to 0.3 m long; spear; about 7 coins.
+
+Field note: Two horns project forwards above the eyes, and the body is enclosed in a box of hard plates. Longhorn cowfish live in Indo-Pacific lagoons and sheltered coastal waters. One may hover just above the bottom and blow a jet of water into the sand to uncover small prey.
+Photo tip: Wait beside a sandy patch for the fish to turn so both horns stand clear of the background.
+Remark: "Both horns show, and there is still sand in the water beneath it."
+Safety: None.
+Sources: georgiaaquarium.org longhorn-cowfish.
 
 ### Spotted trunkfish
 In the game: reefs, flats; 1 to 30 m; day; common; 0.2 to 0.4 m long; spear; about 10 coins.
@@ -438,6 +537,15 @@ Safety: Do not eat it, as it can contain potent toxins. In the game: No toxin fl
 Check: The note says some are yellow. Whether the game draws a yellow form was not checked.
 Sources: fishesofaustralia.net.au 849.
 
+### Mandarinfish
+In the game: reefs; 1 to 18 m; dusk; rare; 0.04 to 0.07 m long; every catch method is off, so it is seen but cannot be caught.
+
+Field note: Wavy blue and orange markings cover the body, and the small side fins often fan against the bottom. Mandarinfish live among rubble and branching coral in sheltered western Pacific reefs. Near dusk, a pair may rise together a short way above the reef to spawn before dropping back into cover.
+Photo tip: Keep still beside the rubble at dusk and frame the water just above the hiding places.
+Remark: "Both fish are clear of the rubble. That is a short moment to catch."
+Safety: None.
+Sources: none given in the draft.
+
 ### Yellowfin tuna
 In the game: open water, deep water; 2 to 25 m; day; common; 0.9 to 1.6 m long; rod and spear; about 147 coins.
 
@@ -465,6 +573,15 @@ Remark: "I can judge the eye against the head there. That is a useful angle."
 Safety: None.
 Sources: none given in the draft.
 
+### Little tunny
+In the game: open water, reefs; 1 to 12 m; day; common; 0.5 to 0.9 m long; rod and spear; about 17 coins.
+
+Field note: Dark, winding marks cross the rear of the back, and several dark spots sit below the fin behind the gills. Little tunny live in warm Atlantic coastal waters and also occur in the Mediterranean. A feeding school may send small fish jumping ahead of it at the surface.
+Photo tip: From the boat, wait for a fish to roll enough to show the spots beneath the fin.
+Remark: "The spots are there below the fin. That settles which fish we are looking at."
+Safety: None.
+Sources: floridamuseum.ufl.edu little-tunny.
+
 ### Atlantic bonito
 In the game: open water; 1 to 12 m; day; common; 0.45 to 0.75 m long; rod and spear; about 13 coins.
 
@@ -482,6 +599,15 @@ Photo tip: From the boat, watch the edge of a feeding patch for a fish turning b
 Remark: "The drop in that side line shows plainly. Keep the whole fish in the print."
 Safety: Keep fingers away from the sharp teeth, even after landing the fish.
 Sources: none given in the draft.
+
+### Narrow-barred Spanish mackerel
+In the game: open water, reefs; 1 to 25 m; day; uncommon; 0.9 to 1.8 m long; rod and spear; about 104 coins.
+
+Field note: Many narrow, often wavy bars run down the silver sides, and small finlets lead towards a deeply forked tail. This mackerel lives in warm Indo-West Pacific coastal seas. It hunts smaller fish and may pursue them into surface waters, where a fisher can sometimes see the chase break the surface.
+Photo tip: From the boat, look for a broadside turn at the edge of a school of small fish.
+Remark: "The bars stay narrow even down near the belly. That shows well here."
+Safety: The sharp teeth can cut, and some catches carry ciguatera toxin. In the game: There is no toxin flag; it can be caught and sold.
+Sources: ciesm.org Scomberomorus_commerson.
 
 ### Atlantic mackerel
 In the game: open water, kelp; 1 to 10 m; day; common; 0.28 to 0.42 m long; rod and spear; about 6 coins.
@@ -585,6 +711,47 @@ Safety: The flesh contains wax esters that can cause severe digestive upset. [ca
 Check: The tip needs a deep-water or lowered camera. The game has none.
 Sources: none given in the draft.
 
+### Longnose lancetfish
+In the game: deep water, open water; 10 to 40 m; uncommon; 0.6 to 1.5 m long; rod and spear; about 10 coins.
+
+Field note: A tall fin rises along the back of this long silver fish, and large teeth stand out in the narrow jaws. Lancetfish live in open oceans and occur from near the surface to deep water. They take fish and squid and sometimes turn up on offshore fishing lines.
+Photo tip: If one comes up on a line, photograph it from aboard while it is still alongside.
+Remark: "You caught the fin before it folded. That is often the part we miss."
+Safety: Keep hands clear of the long teeth.
+Sources: fs.fish.govt.nz AEBR-333-2024 p104.
+
+### Largehead hairtail
+In the game: open water, flats, deep water; 2 to 30 m; night; common; 0.7 to 1.4 m long; rod and spear; about 11 coins.
+
+Field note: The silver body narrows to a fine point, and a long fin runs along most of the back. Largehead hairtail live in warm and temperate coastal seas, often over muddy ground. In the water they can hang nearly upright with the head uppermost as they wait for prey.
+Photo tip: Use a lowered camera and leave room below the head for the long tapering body.
+Remark: "I will turn the page for that one. The tail needs the full length."
+Safety: Keep fingers away from the long, sharp teeth.
+Check: The tip needs a lowered camera. The game has none.
+Sources: fao.org e9163e p21.
+
+### Lanternfish
+In the game: deep water, open water; 12 to 40 m; night; common; 0.07 to 0.11 m long; protected, cannot be caught.
+
+Field note: Small light organs form rows along the belly and sides, in patterns that differ from one kind of lanternfish to another. Many spend the day in deep, dim water. After dusk they rise towards the surface to feed on small drifting animals and descend again before daylight.
+Photo tip: Lower a camera after dusk and look for a side view that shows the rows of light organs.
+Remark: "The lower row is clear. I will count it from the print."
+Safety: None.
+In the islands: Only at night, 12 to 40 m, in the deep and open water, in schools; never caught. The real fish spends the day deeper still.
+Check: The tip needs a lowered camera. The game has none.
+Sources: australian.museum lanternfishes.
+
+### Marine hatchetfish
+In the game: deep water; 14 to 40 m; common; 0.04 to 0.07 m long; protected, cannot be caught.
+
+Field note: The silver body is deep at the front and narrow towards the tail, with small light organs underneath. Marine hatchetfishes live in the dim waters below the sunlit surface. Light from the belly can help hide the fish's outline from animals looking upwards into the faint daylight.
+Photo tip: With a lowered camera, look for a side view that shows the deep front of the body and the lights beneath it.
+Remark: "The underside shows where the lights sit. I will put the sketch beside it."
+Safety: None.
+In the islands: At 14 to 40 m in the deep water, shallower than the real fish's dim home; never caught.
+Check: The tip needs a lowered camera. The game has none.
+Sources: none given in the draft.
+
 ### Deep sea anglerfish
 In the game: deep water; 20 to 40 m; uncommon; 0.1 to 0.18 m long; protected, cannot be caught.
 
@@ -665,6 +832,15 @@ Photo tip: Stay outside the shelter and wait for both claws to come into view.
 Remark: "Both claws in one photograph. That saves a drawing."
 Safety: The claws can crush fingers.
 Sources: none given in the draft.
+
+### Mediterranean slipper lobster
+In the game: reefs, wrecks; 4 to 100 m; night; uncommon; 0.25 to 0.45 m long; hand and trap; about 48 coins.
+
+Field note: The body is broad and flattened, with short, plate-like antennae across the front of the head. Mediterranean slipper lobsters live around rocky shores and under ledges in the Mediterranean and nearby Atlantic. They often stay in shelter during daylight and walk out across the bottom after dark.
+Photo tip: Wait at the edge of a rocky shelter after dusk for a front view of the flat antennae.
+Remark: "Those plates at the front are clear. They do look different from ordinary antennae."
+Safety: None.
+Sources: academic.oup.com icesjms 72 i147.
 
 ### Banded coral shrimp
 In the game: reefs, wrecks; 2 to 40 m; common; 0.04 to 0.08 m long; protected, cannot be caught.
@@ -857,6 +1033,15 @@ Remark: "You can see the small branches between the arms. That will print well."
 Safety: None.
 Sources: australian.museum orange-feather-star.
 
+### Lion's mane jellyfish
+In the game: kelp, open water; 0.5 to 40 m; uncommon; 0.3 to 0.8 m long; protected, cannot be caught.
+
+Field note: Long, fine tentacles trail in bunches beneath a broad bell that can be reddish or amber. Lion's mane jellyfish occur in cool waters and may drift near the surface. The bell contracts in slow pulses while the tentacles stream behind it and catch small animals in the water.
+Photo tip: Use a long lens from the boat and leave room in the frame for the trailing tentacles.
+Remark: "The fine strands show against the dark water. I can see where they separate."
+Safety: Keep clear of the tentacles, which can sting even when detached or stranded. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you. It is also protected and cannot be caught.
+Sources: montereybayaquarium.org lions-mane-jelly.
+
 ### Copper rockfish
 In the game: kelp; 3 to 40 m; day; common; 0.25 to 0.5 m long; rod and spear; about 17 coins.
 
@@ -883,6 +1068,15 @@ Photo tip: Wait beside a rocky opening for one fish to turn with its tail clear 
 Remark: "There is the mark by the gill cover. It does not take much light to lose it."
 Safety: None.
 Sources: escholarship.org qt73m5c8qm p115.
+
+### Lingcod
+In the game: kelp; 3 to 100 m; day; uncommon; 0.6 to 1.2 m long; rod and spear; about 61 coins.
+
+Field note: A broad mouth and large head sit on a long, mottled body, often with pale and dark patches that match the rock. Lingcod live on rocky bottoms along the eastern North Pacific coast. During breeding season a male may stay close to an egg mass laid in a crevice.
+Photo tip: Use a longer lens from outside the crevice if a fish is guarding eggs.
+Remark: "The eggs are clear just behind the fish. That is the part I wanted to see."
+Safety: Keep clear of the teeth, especially if the fish is hooked or guarding eggs.
+Sources: fisheries.noaa.gov lingcod.
 
 ### Cabezon
 In the game: kelp; 2 to 60 m; day; uncommon; 0.4 to 0.75 m long; rod and spear; about 41 coins.
@@ -1067,6 +1261,15 @@ Safety: None.
 In the islands: Only on the Tangle Isles flats, 0.5 to 20 m, at dusk, rare. There are no rivers or estuaries; the canals are the nearest.
 Sources: none given in the draft.
 
+### Milkfish
+In the game: flats, open water; 0.5 to 25 m; day; common; 0.4 to 1 m long; rod and spear; about 25 coins.
+
+Field note: The silver body is smooth in outline, with a small mouth and a deeply forked tail. Milkfish live in warm Indo-Pacific seas, and young fish often use lagoons, estuaries and other sheltered waters. A watcher may see young milkfish graze fine algae and other small food from shallow surfaces.
+Photo tip: Watch a quiet lagoon in calm light and frame a fish as it turns off the shallows.
+Remark: "You have got the small mouth in profile and the fork of the tail in the same print."
+Safety: None.
+Sources: none given in the draft.
+
 ### Black drum
 In the game: flats; 1 to 20 m; uncommon; 0.45 to 1 m long; rod and spear; about 46 coins.
 
@@ -1085,6 +1288,15 @@ Remark: "Good. I can see where the first fin starts."
 Safety: Give it room and never bait or corner it. In the game: Matches: a bite takes 28 per cent of health.
 In the islands: Patrols the reef edge at the Lantern Cays and Palm Ring, 2 to 9 m down (`sharks.js:58-61`); the species file also lists wrecks and 3 to 40 m, but the shark model stays on the reef. After a bump or two it can bite for 28 per cent of your health.
 Sources: floridamuseum.ufl.edu caribbean-reef-shark.
+
+### Lemon shark
+In the game: flats, reefs; 1 to 25 m; common; 2 to 3 m long; spear; about 107 coins.
+
+Field note: The back is yellowish brown, and the two fins along it are nearly the same size. Lemon sharks live in warm coastal waters, and young ones often use shallow mangrove creeks as shelter. A watcher may see a youngster follow the edge of the roots with its back close to the surface.
+Photo tip: Watch from the bank and wait for both back fins to show against pale sand.
+Remark: "Both fins are sharp in that one. They are nearly a match."
+Safety: Give the shark room and never bait or corner it.
+Sources: floridamuseum.ufl.edu lemon-shark.
 
 ### Great white shark
 In the game: open water, kelp; 3 to 80 m; day; rare; 3.5 to 5.5 m long; protected, cannot be caught.
@@ -1300,6 +1512,16 @@ Safety: Keep well back, especially from a mother with a pup.
 In the islands: Only in the water on the reefs and flats, 1 to 15 m. None haul out on beaches. The real animal lives around one island chain.
 Sources: fisheries.noaa.gov hawaiian-monk-seal.
 
+### Northern elephant seal
+In the game: open water, deep water, kelp; 3 to 40 m; common; 3 to 4.2 m long; protected, cannot be caught.
+
+Field note: An adult male has a large nose that hangs over the mouth, while a female has a much smaller muzzle. Northern elephant seals spend much of their time offshore in the North Pacific. They return to beaches to breed or moult, where a bull may lift his head and call.
+Photo tip: Use a long lens from well back and wait for the male to lift his head.
+Remark: "You caught the whole shape of the nose. It hangs quite differently when he calls."
+Safety: Keep well back, as elephant seals can charge and bite on land. In the game: No harm: only sharks, a falling beam in one wreck and the Emberpeak eruption can hurt you.
+In the islands: Only in the water, 3 to 40 m, at the kelp forest, open water and deep water. None come ashore to breed or moult, so a bull never calls on a beach.
+Sources: fisheries.noaa.gov northern-elephant-seal.
+
 ### Hawksbill turtle
 In the game: reefs; 2 to 25 m; day; common; 0.7 to 1 m long; protected, cannot be caught.
 
@@ -1308,6 +1530,24 @@ Photo tip: Watch from the side and wait for the turtle to draw its head clear of
 Remark: "You have shown what the beak is for. Keep the sponge in the frame."
 Safety: None.
 Sources: fisheries.noaa.gov hawksbill-turtle.
+
+### Loggerhead turtle
+In the game: open water, reefs, flats; 2 to 30 m; common; 0.9 to 1.2 m long; protected, cannot be caught.
+
+Field note: A broad head and heavy jaws stand out against the reddish-brown shell. Loggerheads travel through warm and temperate seas and feed in coastal waters as well as offshore. Over the seabed, one may pick up a crab or a hard-shelled mollusc and crush it between its jaws.
+Photo tip: Stay to one side of a feeding turtle and frame the head when it lifts clear of the bottom.
+Remark: "You can judge the width of the head from that angle. I will keep it."
+Safety: Keep clear of the jaws, as a loggerhead can bite if handled.
+Sources: fisheries.noaa.gov loggerhead-turtle.
+
+### Leatherback turtle
+In the game: open water, deep water; 4 to 40 m; rare; 1.4 to 2 m long; protected, cannot be caught.
+
+Field note: Long ridges run down a dark, flexible shell marked with pale spots. Leatherbacks spend much of their lives in the open ocean and range into cooler waters than other sea turtles. Near the surface, a leatherback may take a jellyfish in its mouth and swallow it as it swims.
+Photo tip: Use a long lens from the boat and wait for the ridges to catch the light as the turtle surfaces.
+Remark: "The ridges show clearly even with water running off them."
+Safety: None.
+Sources: fisheries.noaa.gov leatherback-turtle.
 
 ### Banded sea krait
 In the game: reefs; 1 to 20 m; day; common; 0.8 to 1.4 m long; protected, cannot be caught.
@@ -1345,6 +1585,15 @@ Photo tip: Wait outside a ledge for a fish to turn broadside at the opening.
 Remark: "You caught the yellow edge on the fin. That is what I needed."
 Safety: None.
 Sources: fishesofaustralia.net.au/Home/species/1404.
+
+### Northern sea robin
+In the game: flats, kelp; 2 to 30 m; common; 0.25 to 0.4 m long; rod and spear; about 5 coins.
+
+Field note: Wide side fins spread from a bony head, and three separate rays below each fin reach down like fingers. Northern sea robins live on sand and mud in western North Atlantic coastal waters. One can walk along the bottom on those free rays as it searches for small prey.
+Photo tip: Get low beside a clear patch of sand and wait for the free rays to touch down.
+Remark: "The rays are planted in the sand. I will use that one to show how it walks."
+Safety: Avoid handling the head and fins, as the sharp spines can puncture skin.
+Sources: none given in the draft.
 
 ### Inshore lizardfish
 In the game: reefs, flats; 1 to 30 m; day; common; 0.2 to 0.35 m long; rod and spear; about 2 coins.
@@ -1401,3 +1650,9 @@ The species files carry no venom, toxin or edibility flag. The only danger code 
 | Greater amberjack | ciguatera toxin in large reef-caught fish | no flag, and it can be sold |
 | Guineafowl puffer | potent toxins, do not eat | no flag; cannot be caught |
 | Humboldt squid | can grip and bite | no effect |
+| Lion's mane jellyfish | tentacles sting even when detached or stranded | no effect |
+| Long-spined sea urchin | brittle spines puncture skin and break off in the wound | no effect, and it can be gathered by hand |
+| Mutton snapper | ciguatera toxin in large reef-caught fish | no flag, and it can be sold |
+| Narrow-barred Spanish mackerel | teeth cut, and some catches carry ciguatera toxin | no effect and no flag |
+| Nassau grouper | ciguatera toxin in reef-caught fish | no flag, and it can be sold |
+| Northern elephant seal | can charge and bite on land | no effect, and none come ashore |
