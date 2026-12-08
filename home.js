@@ -1,0 +1,745 @@
+// Tidewright: Driftwood Key, your home island (agent home, Phase 6). Claim the Key, then build on its plots with coins and
+// materials: twelve buildings, each with three steps (docs/drafts/phase6-boat-home-skills.md section C). The look of the
+// buildings is in home-look.js; this file holds the numbers, the rules, the save, the build mode and the hooks.
+//
+// ───────────────────────────── API for other modules ─────────────────────────────
+// const home = createHome({ scene, world, state, player, camera, net, sharedW, market, clock });   (window.__tw.home)
+//
+// Reading the Key (in co-op a guest reads the host's island):
+//   home.claimed                      true once the Key is claimed
+//   home.has(id)                      true when building `id` stands (level 1 or more)
+//   home.level(id)                    0 (not built) .. 3
+//   home.capacity(id)                 numbers for the level built, e.g. { racks: 4 } (CAPACITY below; {} when not built)
+//   home.spot(id, name)               a named place at a building in world space { x, y, z } or null. Names per building:
+//                                       house: door, bed · smokehouse: door, racks, fire, bench (level 3) · workshop: door, bench
+//                                       boatshed: door, slip, winch · docks: root, end, steps, berthZ · garden: gate, beds
+//                                       aquarium: door, pool, view · carepen: door, pen, gate, tidal · trophy: door, wall
+//                                       lookout: door, ladder, top · icehouse: door, bench (level 3) · netloft: door, rack
+//   home.plot(id)                     the plot { id, x, z, ry, y, w, d } (where it stands or will stand)
+//   home.berths()                     docks: [{ x, z, y, heading, side }] where a boat lies alongside the jetty (agent dock)
+//   home.jetty()                      the jetty deck as world rectangles in its frame { root: {x,z}, heading, len, hw, y } or null
+//   home.homes()                      places villagers can live: [{ building, beds }] (agent people; the house's spare beds)
+//   home.jobs()                       jobs the buildings offer: [{ building, job, slots }] (agent people)
+//   home.crops()                      garden produce in store: { herbs: 4, onion: 2, ... } (agent cook)
+//   home.takeCrop(id, n)              take up to n of a crop from the store; returns how many were taken
+//   home.trophies()                   the mounted fish: [{ speciesId, name, kg, len, day }] biggest first
+//   home.materials()                  { timber: 12, stone: 0, ... }
+//   home.addMaterial(id, n)           add (or with n < 0 take) building materials; returns the new count
+// Events (fn gets the details):
+//   home.on('claim', fn())            the Key was claimed
+//   home.on('built', fn(id, level))   a building finished going up (also state.emit('home-built', id, level))
+//   home.on('change', fn())           anything about the Key changed (levels, materials, crops, trophies)
+// Also: home.boatGround(x, z) (the jetty and the boat shed are solid to boats), home.update(dt, t, focus), home.open(id),
+// home.build(id, { free }) (tests), home.shopHtml() / home.shopAct(a, d) (the Gullhaven chandlery sells materials).
+//
+// Save: state.g.home (defaultHome below; migrateHome fills in anything an older save lacks).
+// Co-op: the host owns the island. The host publishes { c, l, m } in sharedW.home; a guest sees the host's buildings and can
+// gather and buy materials for itself, but only the host builds.
+// Test hook: ?home=all claims the Key and shows every building at its finest step (not saved).
+import * as THREE from 'three';
+import * as Kit from './town-kit.js';
+import * as S from './shore.js';
+import { SHARED } from './shared.js';
+import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
+
+// ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
+/** The prevailing wind blows TOWARD this bearing (ocean.js WIND_DIR, radians, x = sin, z = cos): from the north-west. */
+export const WIND_TOWARD = 0.8;
+/** Building materials. price: coins per unit at Gullhaven (null: not sold there). lot: units per purchase. */
+export const MATERIALS = {
+  driftwood: { name: 'Driftwood', price: null, lot: 0, from: 'Gather it on the Driftwood Key beaches.' },
+  thatch:    { name: 'Palm thatch', price: 2, lot: 10, from: 'Gather fallen fronds under the Key\'s palms, or buy it from the basket maker at Gullhaven market.' },
+  stone:     { name: 'Building stone', price: 3, lot: 10, from: 'Gather it on the Key\'s rocky beach, or buy dressed stone at Gullhaven.' },
+  timber:    { name: 'Sawn timber', price: 6, lot: 10, from: 'Buy it from the sawyer at the Gullhaven boatwright\'s yard, or salvage planks from the old wreck on the home reef.' },
+  rope:      { name: 'Rope', price: 5, lot: 5, from: 'Buy it from the ropemaker in the Gullhaven net loft, or salvage it from the old wreck.' },
+  iron:      { name: 'Nails and ironwork', price: 8, lot: 5, from: 'Buy it from the smith behind the Gullhaven chandlery, or salvage it from the old wreck.' },
+  brick:     { name: 'Brick', price: 2, lot: 20, from: 'Buy it at Gullhaven: it comes in on the trading boats.' },
+  glass:     { name: 'Glass panes', price: 20, lot: 2, from: 'Buy it at the Gullhaven chandlery.' },
+};
+export const MATERIAL_IDS = Object.keys(MATERIALS);
+/** Gathering on the Key (spots refill each morning) and salvage from the old wreck on the home reef (once a day). */
+export const GATHER = {
+  driftwood: { spots: 8, yield: [2, 3], label: 'gather driftwood' },
+  stone:     { spots: 6, yield: [2, 4], label: 'gather building stone' },
+  thatch:    { spots: 8, yield: [2, 3], label: 'gather palm fronds for thatch' },
+  salvage:   { timber: 6, iron: 3, rope: 2, reach: 7, label: 'salvage planks, rope and ironwork from the wreck' },
+};
+/** Claiming the Key: free, a few minutes of walking. */
+export const CLAIM = { coins: 0, x: -5, z: -21 };
+/** Seconds a building takes to go up once paid for. */
+export const BUILD_SECONDS = 7;
+// The twelve buildings. Coins from docs/PROGRESSION.md section 3.3 (first step; later steps cost more, about 2.5 and 5 times);
+// care pen, ice house and net loft are not in that table: priced alongside. needs: what must stand first (building: level).
+// Names and texts: docs/drafts/phase6-boat-home-skills.md section C.
+export const BUILDINGS = {
+  house: { name: 'House', levels: [
+    { name: 'Shore hut', text: 'A timber room with a palm roof gives you a dry bed and somewhere to hang your coat.', coins: 1200, mats: { driftwood: 10, thatch: 12, rope: 4 } },
+    { name: 'Shuttered cottage', text: 'Hinged shutters and a stone hearth make the room easier to live in through wet weather.', coins: 3000, mats: { timber: 30, stone: 24, iron: 8 }, needs: { workshop: 1 } },
+    { name: 'Veranda house', text: 'A covered veranda runs along the front, and a spare room gives visiting crew somewhere to sleep.', coins: 6500, mats: { timber: 60, stone: 20, iron: 16, glass: 6 }, needs: { workshop: 2 } }] },
+  smokehouse: { name: 'Smokehouse', levels: [
+    { name: 'Smoke shed', text: 'A low timber shed has a fire pit and bars for hanging fish.', coins: 900, mats: { driftwood: 8, timber: 6, thatch: 6 }, needs: { house: 1 } },
+    { name: 'Brick smokehouse', text: 'A brick firebox sends smoke into a closed chamber where the racks are sheltered from the wind.', coins: 2400, mats: { brick: 120, timber: 12, iron: 6 }, needs: { workshop: 1 } },
+    { name: 'Curing house', text: 'A covered salting bench and a dry store sit beside the smoke room. The keeper can prepare the next catch while the racks are full.', coins: 5000, mats: { timber: 30, stone: 20, brick: 40 }, needs: { workshop: 2 } }] },
+  workshop: { name: 'Workshop', levels: [
+    { name: 'Work shelter', text: 'A roof over a rough bench gives small repairs a dry place.', coins: 1500, mats: { timber: 14, thatch: 6, rope: 2 }, needs: { house: 1 } },
+    { name: 'Tool shop', text: 'Shuttered walls surround a stout bench with a vice and pegs for tools.', coins: 3600, mats: { timber: 40, iron: 12, stone: 10 } },
+    { name: 'Fitting workshop', text: 'A long assembly bench and a separate metalworking hearth give the island somewhere to make fittings as well as mend them.', coins: 7500, mats: { timber: 50, brick: 60, iron: 24 } }] },
+  boatshed: { name: 'Boat shed', levels: [
+    { name: 'Haul-out shed', text: 'A timber roof stands over a sloping slip, with a hand winch to draw small boats clear of the tide.', coins: 3500, mats: { timber: 40, rope: 10, iron: 10 }, needs: { docks: 1, workshop: 1 } },
+    { name: 'Tidal repair dock', text: 'Stone walls and timber gates enclose a basin where a boat can settle on blocks as the tide falls.', coins: 8000, mats: { stone: 80, timber: 40, iron: 16 }, needs: { workshop: 2 } },
+    { name: 'Covered dry dock', text: 'A high roof spans the main berth, and a hand pump clears the water left after the ebb. The boatwright can work under the hull through a shower.', coins: 16000, mats: { timber: 90, iron: 30, rope: 16 }, needs: { workshop: 3 } }] },
+  docks: { name: 'Jetty', levels: [
+    { name: 'Shore jetty', text: 'A short timber walk reaches past the stones and provides a ring for a bow line.', coins: 600, mats: { timber: 16, rope: 6, iron: 4 } },
+    { name: 'Tide pier', text: 'The pier reaches deeper water and has steps at different heights for boarding as the tide changes.', coins: 1600, mats: { timber: 40, stone: 10, iron: 10, rope: 8 }, needs: { workshop: 1 } },
+    { name: 'Outer landing', text: 'A wider end berth takes visiting traders, with a sheltered side for small boats and space to stack their cargo.', coins: 3600, mats: { timber: 70, iron: 18, rope: 12 }, needs: { workshop: 2 } }] },
+  garden: { name: 'Garden', levels: [
+    { name: 'Kitchen beds', text: 'Boards hold soil and compost above the beach sand. Herbs and onions grow within reach of the house.', coins: 250, mats: { driftwood: 6, stone: 4 }, needs: { house: 1 } },
+    { name: 'Walled garden', text: 'A low stone wall shelters the beds from salt spray, and a rain barrel stands beside the gate.', coins: 1200, mats: { stone: 40, timber: 6 } },
+    { name: 'Orchard garden', text: 'Fruit trees shade a path through the beds, and a covered bench gives seedlings somewhere to start out of the wind.', coins: 3000, mats: { timber: 16, stone: 10, glass: 4 } }] },
+  aquarium: { name: 'Aquarium', levels: [
+    { name: 'Viewing pool', text: 'A stone pool fed by the tide has a shaded edge where visitors can look down.', coins: 1800, mats: { stone: 40, thatch: 6 }, needs: { house: 1 } },
+    { name: 'Reef and sand pools', text: 'Separate pools give the reef fish rock cover and leave open sand for bottom dwellers.', coins: 4500, mats: { stone: 60, timber: 10 } },
+    { name: 'Tidewater aquarium', text: 'Deep basins receive fresh seawater through gated channels as the tide turns. Glass viewing panes show the fish at eye level.', coins: 9500, mats: { stone: 60, glass: 24, iron: 12 }, needs: { workshop: 2 } }] },
+  carepen: { name: 'Care pen', levels: [
+    { name: 'Quiet pen', text: 'A shaded enclosure with a dry perch gives injured shorebirds somewhere to rest.', coins: 700, mats: { driftwood: 10, thatch: 6, rope: 4 }, needs: { house: 1 } },
+    { name: 'Recovery yard', text: 'A screened yard adds a shallow wash pool and separate shelter for animals that need quiet.', coins: 1800, mats: { timber: 20, stone: 10, rope: 6 } },
+    { name: 'Shore care station', text: 'A fenced tidal pen gives recovering swimmers room to practise before release. A covered handling bay lets the carer work out of the rain.', coins: 4200, mats: { timber: 40, rope: 16, iron: 8 } }] },
+  trophy: { name: 'Trophy wall', levels: [
+    { name: 'Catch board', text: 'A broad plank under the eaves holds a mounted fish and a small plaque.', coins: 800, mats: { driftwood: 6, iron: 2 }, needs: { house: 1 } },
+    { name: 'Trophy wall', text: 'Shallow shelves and a deeper roof give mounts and catch records shelter from spray.', coins: 2000, mats: { timber: 16, iron: 4 } },
+    { name: 'Catch gallery', text: 'A dry room has wall space for mounts, drawings and photographs. A long bench lets visitors sit and read the plaques.', coins: 4500, mats: { timber: 30, stone: 20, glass: 8 } }] },
+  lookout: { name: 'Lookout tower', levels: [
+    { name: 'Lookout platform', text: 'A ladder reaches a timber platform high enough to see over the beach huts.', coins: 2000, mats: { timber: 24, rope: 8, iron: 4 }, needs: { house: 1 } },
+    { name: 'Roofed lookout', text: 'A sheltered platform gives the watch a place to scan the channels in rain.', coins: 4000, mats: { timber: 16, thatch: 8, iron: 4 } },
+    { name: 'Watch tower', text: 'A higher gallery has a clear view around the island, with signal flags and an oil lamp for passing word to boats.', coins: 8000, mats: { timber: 40, iron: 10, rope: 8, glass: 2 }, needs: { workshop: 2 } }] },
+  icehouse: { name: 'Ice house', levels: [
+    { name: 'Ice chest shed', text: 'A shaded shed holds an insulated chest for ice brought from the colder islands.', coins: 1000, mats: { timber: 12, thatch: 6 }, needs: { house: 1 } },
+    { name: 'Banked ice store', text: 'An earth-banked room keeps blocks packed in sawdust, with a drain for meltwater.', coins: 2600, mats: { timber: 14, stone: 20 } },
+    { name: 'Stone ice house', text: 'Thick walls and a double doorway shelter a deep ice store. A separate packing bench lets the keeper fill fish boxes without opening the store for long.', coins: 5500, mats: { stone: 80, timber: 10, iron: 6 } }] },
+  netloft: { name: 'Net loft', levels: [
+    { name: 'Net rack', text: 'A covered frame holds small nets off the sand while they drain.', coins: 600, mats: { driftwood: 8, rope: 4 }, needs: { house: 1 } },
+    { name: 'Mending loft', text: 'An upstairs room has a long bench, drying poles and broad shutters for air.', coins: 1800, mats: { timber: 36, stone: 8, iron: 6 }, needs: { workshop: 1 } },
+    { name: 'Full net loft', text: 'An overhead beam and hand tackle lift heavy wet nets from the landing. Clear floor space lets menders spread a whole panel and see where the mesh has torn.', coins: 4000, mats: { timber: 20, rope: 12, iron: 10 } }] },
+};
+export const IDS = Object.keys(BUILDINGS);
+/**
+ * Where each building stands (world metres; north is -z). ry turns the building: its front faces (sin ry, cos ry).
+ * Chosen on the real terrain (tests/home/browser.mjs checks them): flat enough ground above the water for the land buildings, clear of the
+ * palms, boulders, hut, dock and market; the jetty, boat shed and aquarium at the shore on the sheltered south-east side (in the lee of
+ * the island from the north-west wind, where the shelf runs out to boat depth); the smokehouse downwind of the house; the lookout on the summit.
+ * w, d: the body's footprint (the floor height is the highest ground under it). shore: a building that meets the sea (fixed floor y).
+ */
+export const PLOTS = {
+  house:      { x: -15, z: 1, ry: 0, w: 7.6, d: 5.4 },
+  trophy:     { x: -10, z: -10, ry: 4.712, w: 7.2, d: 3.8 },
+  lookout:    { x: -1, z: -4, ry: 0, w: 3.4, d: 3.4 },
+  garden:     { x: -11, z: 15, ry: 2.356, w: 9.4, d: 7.0 },
+  smokehouse: { x: 3, z: 19, ry: 3.927, w: 4.2, d: 3.6 },
+  workshop:   { x: 27, z: 3, ry: 0.785, w: 7.2, d: 4.4 },
+  icehouse:   { x: 18, z: 26, ry: 4.712, w: 4.2, d: 3.8 },
+  netloft:    { x: 35, z: 22, ry: 0.785, w: 5.6, d: 4.2 },
+  docks:      { x: 39, z: 28, ry: 0.57, w: 2.4, d: 3, shore: true, y: 1.21 },
+  boatshed:   { x: 53, z: 23, ry: 0.57, w: 6.4, d: 11, shore: true, y: 1.1 },
+  aquarium:   { x: 19, z: 41, ry: 0.57, w: 9.2, d: 7, shore: true, y: 1.0 },
+  carepen:    { x: -14, z: 41, ry: 0, w: 6.6, d: 5.2 },
+};
+/** What each step gives other systems (read with home.capacity(id)). */
+export const CAPACITY = {
+  house: { beds: [1, 2, 4] }, smokehouse: { racks: [2, 4, 8] }, workshop: { benches: [1, 2, 3] }, boatshed: { boats: [1, 1, 2], dryDock: [0, 1, 1] },
+  docks: { berths: [2, 2, 3], length: [12, 26, 34] }, garden: { beds: [4, 4, 4] }, aquarium: { pools: [1, 2, 3], fish: [4, 10, 20] },
+  carepen: { animals: [1, 3, 6], swimmers: [0, 0, 2] }, trophy: { mounts: [1, 4, 8] }, lookout: { range: [2500, 4000, 6000] },
+  icehouse: { iceKg: [120, 300, 600] }, netloft: { nets: [2, 4, 8] },
+};
+/** Jobs the buildings offer to villagers (names from docs/drafts/phase6-people.md and the building texts). slots by level. */
+export const JOBS = [
+  { building: 'smokehouse', job: 'Smokehouse keeper', slots: [1, 1, 2] }, { building: 'garden', job: 'Gardener', slots: [1, 1, 2] },
+  { building: 'garden', job: 'Water keeper', slots: [0, 1, 1] }, { building: 'netloft', job: 'Net mender', slots: [1, 1, 2] },
+  { building: 'netloft', job: 'Sailmaker', slots: [0, 1, 1] }, { building: 'boatshed', job: 'Boatwright', slots: [1, 1, 2] },
+  { building: 'docks', job: 'Landing keeper', slots: [0, 1, 1] }, { building: 'carepen', job: 'Carer', slots: [1, 1, 2] },
+  { building: 'workshop', job: 'Basket maker', slots: [0, 1, 1] }, { building: 'icehouse', job: 'Ice house keeper', slots: [0, 1, 1] },
+  { building: 'aquarium', job: 'Aquarium keeper', slots: [0, 1, 1] }, { building: 'lookout', job: 'Lookout', slots: [0, 1, 1] },
+];
+/** Garden crops (names from docs/drafts/recipes.md, species-uses-1.md and phase6-people.md). Grow each morning into the store, up to cap. */
+export const CROPS = [
+  { id: 'herbs', name: 'Wild herbs', level: 1, perDay: 3, cap: 12, col: '#5f9a3c' }, { id: 'onion', name: 'Onions', level: 1, perDay: 2, cap: 10, col: '#c9b26a' },
+  { id: 'chives', name: 'Chives', level: 1, perDay: 2, cap: 8, col: '#4f8f3a' }, { id: 'mint', name: 'Mint', level: 1, perDay: 2, cap: 8, col: '#6fb85a' },
+  { id: 'tomato', name: 'Tomatoes', level: 2, perDay: 2, cap: 10, col: '#d0462e' }, { id: 'pepper', name: 'Peppers', level: 2, perDay: 2, cap: 8, col: '#3f8f2e' },
+  { id: 'chilli', name: 'Chillies', level: 2, perDay: 2, cap: 8, col: '#c8281e' }, { id: 'ginger', name: 'Ginger', level: 2, perDay: 1, cap: 6, col: '#c79a52' },
+  { id: 'lime', name: 'Limes', level: 3, perDay: 3, cap: 12, col: '#9acb3c' }, { id: 'mango', name: 'Mangoes', level: 3, perDay: 2, cap: 8, col: '#e8b03a' },
+  { id: 'breadfruit', name: 'Breadfruit', level: 3, perDay: 1, cap: 6, col: '#8fae4a' },
+];
+/** Mounts on the trophy wall per level (the biggest fish of each species, heaviest first). */
+export const TROPHY_KEEP = 24;
+
+// ═════════════════════════════ rules (pure; node tests use these) ═════════════════════════════
+export function defaultHome() {
+  return { v: 1, claimed: false, claimDay: 0, lv: {}, mat: {}, taken: { day: 0, ids: [] }, salvageDay: 0, trophies: [], crops: {}, cropDay: 0 };
+}
+const int = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
+/** An older save (or none) becomes a valid home: every field present, levels 0..3, counts whole and not negative. */
+export function migrateHome(h) {
+  const d = defaultHome(); if (!h || typeof h !== 'object') return d;
+  const out = { ...d, claimed: !!h.claimed, claimDay: int(h.claimDay, 0, 1e6), salvageDay: int(h.salvageDay, 0, 1e6), cropDay: int(h.cropDay, 0, 1e6) };
+  for (const id of IDS) { const l = int(h.lv && h.lv[id], 0, 3); if (l) out.lv[id] = l; }
+  for (const m of MATERIAL_IDS) { const n = int(h.mat && h.mat[m], 0, 1e6); if (n) out.mat[m] = n; }
+  for (const c of CROPS) { const n = int(h.crops && h.crops[c.id], 0, c.cap); if (n) out.crops[c.id] = n; }
+  if (h.taken && typeof h.taken === 'object') out.taken = { day: int(h.taken.day, 0, 1e6), ids: Array.isArray(h.taken.ids) ? h.taken.ids.filter((s) => typeof s === 'string').slice(0, 64) : [] };
+  if (Array.isArray(h.trophies)) out.trophies = h.trophies.filter((t) => t && typeof t.speciesId === 'string' && Number.isFinite(t.kg)).slice(0, TROPHY_KEEP)
+    .map((t) => ({ speciesId: t.speciesId, name: String(t.name || t.speciesId).slice(0, 40), kg: +t.kg, len: Number.isFinite(t.len) ? +t.len : 0.5, day: int(t.day, 0, 1e6) }));
+  if (!out.claimed) out.lv = {};   // nothing stands on an unclaimed Key
+  return out;
+}
+export const levelOf = (h, id) => (h && h.lv && h.lv[id]) | 0;
+export function costOf(id, level) { const L = BUILDINGS[id] && BUILDINGS[id].levels[level - 1]; return L ? { coins: L.coins, mats: { ...L.mats } } : null; }
+/** Can building `id` take its next step? { ok, level, cost, reason, missing: [[mat, need, have]], needs: [[id, level]] } */
+export function checkBuild(h, id, money) {
+  const B = BUILDINGS[id]; if (!B) return { ok: false, reason: 'There is no such building.' };
+  if (!h.claimed) return { ok: false, reason: 'Claim Driftwood Key first: the marker post stands above the dock.' };
+  const level = levelOf(h, id) + 1; if (level > 3) return { ok: false, level: 3, reason: `The ${B.levels[2].name.toLowerCase()} is the finest it gets.` };
+  const L = B.levels[level - 1], cost = costOf(id, level), needs = [], missing = [];
+  for (const k in L.needs || {}) if (levelOf(h, k) < L.needs[k]) needs.push([k, L.needs[k]]);
+  for (const m in cost.mats) { const have = (h.mat && h.mat[m]) | 0; if (have < cost.mats[m]) missing.push([m, cost.mats[m], have]); }
+  let reason = '';
+  if (needs.length) reason = `Build ${needs.map(([k, l]) => `the ${BUILDINGS[k].levels[l - 1].name.toLowerCase()}`).join(' and ')} first.`;
+  else if (missing.length) reason = `Not enough materials: ${missing.map(([m, n, hv]) => `${MATERIALS[m].name.toLowerCase()} ${hv} of ${n}`).join(', ')}.`;
+  else if (money < cost.coins) reason = `Not enough money: it costs ${cost.coins} coins and you have ${Math.floor(money)}.`;
+  return { ok: !reason, level, cost, reason, missing, needs };
+}
+/** Pay for and raise the next step (mutates h). Returns { ok, level, coins (paid), reason }. free: no cost (tests). */
+export function applyBuild(h, id, money, free = false) {
+  const c = checkBuild(h, id, free ? Infinity : money);
+  if (!c.ok && !(free && c.cost && !c.needs.length && levelOf(h, id) < 3)) return { ok: false, reason: c.reason };
+  if (!free) for (const m in c.cost.mats) h.mat[m] = ((h.mat[m] | 0) - c.cost.mats[m]) || undefined;
+  for (const m of MATERIAL_IDS) if (!h.mat[m]) delete h.mat[m];
+  h.lv[id] = c.level;
+  return { ok: true, level: c.level, coins: free ? 0 : c.cost.coins };
+}
+const fract = (x) => x - Math.floor(x);
+const hash2 = (a, b) => fract(Math.sin(a * 127.1 + b * 311.7 + 1.3) * 43758.5453);
+/** How much one gather spot gives on a given day (the same for everyone, so a co-op guest and the host agree). */
+export function gatherYield(kind, i, day) { const G = GATHER[kind], [lo, hi] = G.yield; return lo + Math.floor(hash2(i + kind.length * 31, day) * (hi - lo + 1)); }
+/** Crops that grow at a garden level. */
+export const cropsAt = (level) => CROPS.filter((c) => c.level <= level);
+/** Grow the garden from h.cropDay to `day` (one harvest per morning, capped). Returns true if the store changed. */
+export function growCrops(h, day) {
+  const lv = levelOf(h, 'garden'); if (!lv) { h.cropDay = day; return false; }
+  const days = Math.min(10, Math.max(0, day - (h.cropDay || day))); h.cropDay = day; if (!days) return false;
+  let changed = false;
+  for (const c of cropsAt(lv)) { const n = Math.min(c.cap, ((h.crops[c.id] | 0) + c.perDay * days)); if (n !== (h.crops[c.id] | 0)) { h.crops[c.id] = n; changed = true; } }
+  return changed;
+}
+/** A fish was caught: keep it if it is the heaviest of its species. Returns true when the record changed. */
+export function addTrophy(h, item) {
+  if (!item || item.loot || !item.speciesId || !Number.isFinite(item.weight)) return false;
+  const T = h.trophies, i = T.findIndex((t) => t.speciesId === item.speciesId);
+  if (i >= 0 && T[i].kg >= item.weight) return false;
+  const rec = { speciesId: item.speciesId, name: String(item.name || item.speciesId).slice(0, 40), kg: Math.round(item.weight * 100) / 100, len: Number.isFinite(item.length) ? Math.round(item.length * 100) / 100 : 0.5, day: item.caughtDay | 0 };
+  if (i >= 0) T.splice(i, 1);
+  T.push(rec); T.sort((a, b) => b.kg - a.kg); if (T.length > TROPHY_KEEP) T.length = TROPHY_KEEP;
+  return T.includes(rec);
+}
+/** Plaque text for a mount: species, length, weight and the day it was caught. */
+export const plaque = (t) => `${t.name}: ${Math.round(t.len * 100)} cm, ${t.kg >= 10 ? t.kg.toFixed(1) : t.kg.toFixed(2)} kg. Caught on day ${t.day}.`;
+/** Facts about the layout the node tests check (the browser test checks the terrain). */
+export function layoutFacts() {
+  const wx = Math.sin(WIND_TOWARD), wz = Math.cos(WIND_TOWARD), P = PLOTS, down = (a, b) => ((P[b].x - P[a].x) * wx + (P[b].z - P[a].z) * wz) / Math.hypot(P[b].x - P[a].x, P[b].z - P[a].z);
+  const lee = (id) => (P[id].x * wx + P[id].z * wz) / Math.hypot(P[id].x, P[id].z);   // > 0: the downwind (sheltered) side of the island
+  return { smokeDownwind: down('house', 'smokehouse'), smokeGap: Math.hypot(P.smokehouse.x - P.house.x, P.smokehouse.z - P.house.z),
+    docksLee: lee('docks'), boatshedLee: lee('boatshed'), jettyHeadingDownwind: Math.cos(P.docks.ry - WIND_TOWARD), lookoutR: Math.hypot(P.lookout.x, P.lookout.z) };
+}
+
+// ═════════════════════════════ the game side ═════════════════════════════
+const NEAR_D = 520, FAR_D = 3200;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nameOf = (id) => BUILDINGS[id].name.toLowerCase();
+
+export function createHome({ scene, world, state, player, camera, net = null, sharedW = null, market = null, clock = null, get = (k) => (typeof window !== 'undefined' && window.__tw ? window.__tw[k] ?? null : null) } = {}) {
+  const H = (x, z) => world.groundAt(x, z);
+  const listeners = new Map();
+  const emit = (ev, ...a) => { for (const fn of listeners.get(ev) || []) { try { fn(...a); } catch (e) { console.error(e); } } };
+  const now = () => (clock ? clock.t : 0);
+  const say = (t) => { if (player && player.say) player.say(t, now()); };
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const SHOW_ALL = q.get('home') === 'all';
+
+  // ---- the save
+  const G = () => { if (!state.g.home || state.g.home.v !== 1 || !state.g.home.lv) state.g.home = migrateHome(state.g.home); return state.g.home; };
+  state.on('load', () => { state.g.home = migrateHome(state.g.home); growCrops(G(), state.g.day); refresh(true); });
+  G();
+
+  // ---- plots: floor heights from the real ground
+  const plots = {};
+  for (const id of IDS) { const p = { id, ...PLOTS[id] }; p.y = p.shore ? p.y : floorOf(H, p); plots[id] = p; }
+
+  // ---- what is shown: the local save, or the host's island for a co-op guest, or everything (?home=all)
+  const guest = () => !!(net && net.mode === 'guest');
+  function shown() {
+    if (SHOW_ALL) return { claimed: true, lv: Object.fromEntries(IDS.map((id) => [id, 3])), trophies: G().trophies };
+    if (guest()) {
+      const w = net.hostPresence()?.w?.home; const lv = {};
+      if (w && typeof w.l === 'string') IDS.forEach((id, i) => { const n = +w.l[i] || 0; if (n > 0 && n <= 3) lv[id] = n; });
+      const tr = Array.isArray(w?.m) ? w.m.filter((x) => Array.isArray(x)).slice(0, 8).map(([len, kg], i) => ({ speciesId: 'host' + i, name: 'A fish', len: Math.max(0.2, Math.min(4, +len || 0.5)), kg: +kg || 1, day: 0 })) : [];
+      return { claimed: !!(w && w.c), lv, trophies: tr };
+    }
+    const h = G(); return { claimed: h.claimed, lv: h.lv, trophies: h.trophies };
+  }
+  let view = shown();
+  const lvOf = (id) => (view.lv[id] | 0);
+
+  // ---- meshes: merged near layers (solid, glass, glow), the far shells, a coarse shadow caster
+  const group = new THREE.Group(); group.name = 'home-key'; scene.add(group);
+  const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const solidMat = S.mats().solid2;
+  const near = { solid: null, glass: null, glow: null, glassBase: null, glassLit: null, glassTag: null, glowBase: null, glowLit: null, glowTag: null };
+  let farMesh = null, shadowMesh = null, risingMesh = null;
+  const cache = new Map();   // `${id}:${level}:${sig}` -> { solid, glass, glow (arrays), info }
+  function piece(id, lv) {
+    const tro = id === 'trophy' ? view.trophies.slice(0, CAPACITY.trophy.mounts[lv - 1]) : null;
+    const sig = tro ? tro.map((t) => Math.round(t.len * 20)).join(',') : '';
+    const key = `${id}:${lv}:${sig}`; let c = cache.get(key); if (c) return c;
+    const K = Kit.makeKit(H); const info = drawBuilding(K, plots[id], lv, { trophies: tro || [] });
+    c = { solid: { pos: K.solid.pos, col: K.solid.col }, glass: { pos: K.glass.pos, col: K.glass.col, lit: K.glass.lit, tag: K.glass.sway }, glow: { pos: K.glow.pos, col: K.glow.col, lit: K.glow.lit, tag: K.glow.sway }, info };
+    if (tro !== null) for (const k of [...cache.keys()]) if (k.startsWith(`trophy:${lv}:`)) cache.delete(k);
+    cache.set(key, c); return c;
+  }
+  function concat(parts, key) {
+    let n = 0; for (const p of parts) n += p[key].pos.length;
+    const pos = new Float32Array(n), col = new Float32Array(n), lit = key === 'solid' ? null : new Float32Array(n), tag = key === 'solid' ? null : new Float32Array(n / 3);
+    let o = 0, ot = 0;
+    for (const p of parts) { const L = p[key]; pos.set(L.pos, o); col.set(L.col, o); if (lit) { lit.set(L.lit, o); tag.set(L.tag, ot); } o += L.pos.length; ot += L.pos.length / 3; }
+    return { pos, col, lit, tag, n: n / 3 };
+  }
+  function geoOf(A) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(A.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(A.col, 3)); return g; }
+  function dropMesh(m) { if (!m) return; group.remove(m); m.geometry.dispose(); }
+  let building = null;   // { id, level, t } while a building goes up
+  const placed = { boxes: [], obstacles: [], walk: [], info: {} };   // what the built buildings add to the walker's world
+  function rebuild() {
+    const parts = [], farK = Kit.makeKit(H);
+    for (const m of ['solid', 'glass', 'glow']) { dropMesh(near[m]); near[m] = null; }
+    dropMesh(farMesh); dropMesh(shadowMesh); farMesh = shadowMesh = null;
+    placed.info = {};
+    for (const id of IDS) {
+      const lv = lvOf(id); if (!lv) continue;
+      const c = piece(id, lv); placed.info[id] = c.info;
+      if (building && building.id === id) continue;
+      parts.push(c); farShell(farK, plots[id], lv);
+    }
+    if (parts.length) {
+      const sA = concat(parts, 'solid'), gA = concat(parts, 'glass'), wA = concat(parts, 'glow');
+      const s = new THREE.Mesh(geoOf(sA), solidMat); s.geometry.computeVertexNormals(); s.name = 'home-buildings'; s.castShadow = false; s.receiveShadow = true; near.solid = s; group.add(s);
+      if (gA.n) { const m = new THREE.Mesh(geoOf(gA), glassMat); m.name = 'home-glass'; near.glass = m; near.glassBase = Float32Array.from(gA.col); near.glassLit = gA.lit; near.glassTag = gA.tag; group.add(m); }
+      if (wA.n) { const m = new THREE.Mesh(geoOf(wA), glowMat); m.name = 'home-glow'; m.renderOrder = 2; near.glow = m; near.glowBase = Float32Array.from(wA.col); near.glowLit = wA.lit; near.glowTag = wA.tag; group.add(m); }
+      if (farK.solid.tris) {
+        farMesh = new THREE.Mesh(farK.solid.geometry(), S.mats().solid2); farMesh.name = 'home-far'; farMesh.castShadow = false; group.add(farMesh);
+        shadowMesh = new THREE.Mesh(farMesh.geometry, proxyMat); shadowMesh.name = 'home-shadow'; shadowMesh.castShadow = true; shadowMesh.receiveShadow = false; group.add(shadowMesh);
+      }
+    }
+    lastGlow = -1; lodState = null;
+    placeColliders();
+  }
+  // ---- the walker's world: boxes, obstacles and the jetty and slip walkways
+  function placeColliders() {
+    const B = world.boxes, O = world.obstacles;
+    for (const b of placed.boxes) { const i = B.indexOf(b); if (i >= 0) B.splice(i, 1); }
+    for (const o of placed.obstacles) { const i = O.indexOf(o); if (i >= 0) O.splice(i, 1); }
+    placed.boxes = []; placed.obstacles = []; placed.walk = [];
+    for (const id in placed.info) {
+      if (building && building.id === id && building.t < BUILD_SECONDS) continue;
+      const I = placed.info[id]; for (const b of I.boxes) { B.push(b); placed.boxes.push(b); } for (const o of I.obstacles) { O.push(o); placed.obstacles.push(o); }
+      for (const w of I.walk) placed.walk.push({ ...w, p: plots[id] });
+    }
+  }
+  const walkAt = (x, z) => {
+    for (const w of placed.walk) {
+      const p = w.p, dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (lx >= w.x0 && lx <= w.x1 && lz >= w.z0 && lz <= w.z1) return w.y;
+    }
+    return null;
+  };
+  if (world.walkHeight) { const base = world.walkHeight; world.walkHeight = (x, z) => { const y = placed.walk.length ? walkAt(x, z) : null; return y != null ? y : base.call(world, x, z); }; }
+
+  // ---- instanced bits: plot stakes, gather heaps, scaffolding, garden crops
+  const stakeGeo = (() => { const b = new S.Builder(5), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.box(0, 0.55, 0, 0.09, 1.3, 0.09, Kit.PAL.woodL); P.box(0.02, 1.12, 0.06, 0.05, 0.22, 0.14, Kit.lin('#d8492e')); return b.geometry(); })();
+  const stakes = new THREE.InstancedMesh(stakeGeo, S.mats().solid, IDS.length * 4 + 1); stakes.name = 'home-stakes'; stakes.castShadow = false; stakes.frustumCulled = false; group.add(stakes);
+  const heapGeo = {
+    driftwood: (() => { const b = new S.Builder(6), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 4; i++) P.box(0, 0.09 + (i % 2) * 0.12, (i - 1.5) * 0.18, 1.5 - i * 0.15, 0.14, 0.14, Kit.lin(['#b9ad98', '#a89a84', '#c9bea8', '#9a8c78'][i]), { ry: i * 0.3 - 0.4 }); return b.geometry(); })(),
+    stone: (() => { const b = new S.Builder(7), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 5; i++) P.lathe((i % 3 - 1) * 0.35, 0, (i - 2) * 0.18, [[0.2, 0], [0.24, 0.1], [0.16, 0.2], [0, 0.24]], 5, Kit.lin(['#a39b8e', '#8c919b', '#b8b2a6'][i % 3])); return b.geometry(); })(),
+    thatch: (() => { const b = new S.Builder(8), P = new Kit.Poly(b); P.at(0, 0, 0, 0); for (let i = 0; i < 4; i++) { P.push(0, 0.03 + i * 0.03, 0, i * 0.8); P.quad([-0.1, 0, -0.9], [0.1, 0, -0.9], [0.35, 0, 0.9], [-0.35, 0, 0.9], Kit.lin(i % 2 ? '#a98a4a' : '#8f7a3e')); P.pop(); } return b.geometry(); })(),
+  };
+  const heaps = {}, spots = [];
+  for (const k of ['driftwood', 'stone', 'thatch']) { const m = new THREE.InstancedMesh(heapGeo[k], S.mats().solid2, GATHER[k].spots); m.name = 'home-heaps-' + k; m.castShadow = false; m.frustumCulled = false; heaps[k] = m; group.add(m); }
+  const scafGeo = new THREE.BoxGeometry(0.12, 1, 0.12).translate(0, 0.5, 0); scafGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(scafGeo.attributes.position.count * 3).fill(0.62), 3));
+  const scaffold = new THREE.InstancedMesh(scafGeo, S.mats().solid, 20); scaffold.name = 'home-scaffold'; scaffold.visible = false; scaffold.frustumCulled = false; group.add(scaffold);
+  const plantGeo = (() => { const b = new S.Builder(9), P = new Kit.Poly(b); P.at(0, 0, 0, 0); P.lathe(0, 0, 0, [[0.05, 0], [0.2, 0.12], [0.22, 0.25], [0.12, 0.36], [0, 0.4]], 5, [1, 1, 1]); return b.geometry(); })();
+  const plants = new THREE.InstancedMesh(plantGeo, S.mats().solid, 96); plants.name = 'home-crops'; plants.castShadow = false; plants.count = 0; group.add(plants);
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+  const setI = (im, i, x, y, z, ry, s, sy = s) => { _q.setFromEuler(_e.set(0, ry, 0)); im.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, sy, s))); };
+  function placeStakes() {
+    let n = 0;
+    if (view.claimed) for (const id of IDS) {
+      if (lvOf(id)) continue; const p = plots[id], hw = p.w / 2, hd = p.d / 2;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [x, z] = toWorld(p, sx * hw, sz * hd); setI(stakes, n++, x, H(x, z) - 0.15, z, p.ry, 1); }
+    }
+    if (!view.claimed || n === 0) { setI(stakes, n++, CLAIM.x, H(CLAIM.x, CLAIM.z) - 0.2, CLAIM.z, 0.4, 1.6, 1.5); }   // the marker post above the dock
+    stakes.count = n; stakes.instanceMatrix.needsUpdate = true;
+  }
+  function placePlants() {
+    const lv = lvOf('garden'), I = placed.info.garden; let n = 0;
+    if (lv && I && I.beds && !(building && building.id === 'garden' && building.t < BUILD_SECONDS)) {
+      const crops = cropsAt(lv), h = G();
+      I.beds.forEach((b, bi) => {
+        for (let k = 0; k < 18 && n < plants.count + 96; k++) {
+          const c = crops[(bi * 3 + Math.floor(k / 6)) % crops.length]; if (!c || c.level === 3) continue;   // the fruit grows on the trees
+          const u = ((k % 6) + 0.5) / 6 - 0.5, v = (Math.floor(k / 6) + 0.5) / 3 - 0.5, lx = u * b.w, lz = v * b.d, cs = Math.cos(b.ry), sn = Math.sin(b.ry);
+          const x = b.x + lx * cs + lz * sn, z = b.z - lx * sn + lz * cs, full = guest() ? 1 : 0.55 + 0.45 * Math.min(1, (h.crops[c.id] | 0) / c.cap);
+          if (n >= 96) break;
+          setI(plants, n, x, b.y, z, hash2(k, bi) * 6, 0.9 * full, (0.7 + 0.6 * hash2(bi, k)) * full); plants.setColorAt(n, _c.set(c.col)); n++;
+        }
+      });
+    }
+    plants.count = n; plants.instanceMatrix.needsUpdate = true; if (plants.instanceColor) plants.instanceColor.needsUpdate = true;
+  }
+  // gather spots: driftwood on the upper beach, stone on the beach, fronds under the palms (found on the real ground, avoiding the plots)
+  function nearPlot(x, z, pad) {
+    for (const id of IDS) { const p = plots[id], dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const ext = id === 'docks' ? [2, -2, 40] : id === 'boatshed' ? [4, -7, 12] : id === 'carepen' ? [p.w / 2 + 1, -p.d / 2 - 1, 12] : [p.w / 2 + 1.5, -p.d / 2 - 1.5, p.d / 2 + 3];
+      if (Math.abs(lx) < ext[0] + pad && lz > ext[1] - pad && lz < ext[2] + pad) return true; }
+    return Math.hypot(x - world.dock.x, z - (world.dock.zroot - 2)) < 9 || Math.hypot(x - world.hut.x, z - world.hut.z) < 7 || (market && market.stall && Math.hypot(x - market.stall.x, z - market.stall.z) < 6);
+  }
+  const blocked = (x, z, r) => world.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r) || world.boxes.some((b) => Math.hypot(b.x - x, b.z - z) < Math.max(b.hw, b.hd) + r);
+  function findSpots() {
+    const out = { driftwood: [], stone: [], thatch: [] };
+    for (const [k, h0, h1, a0] of [['driftwood', 0.7, 1.3, 0.2], ['stone', 0.3, 0.75, 1.9]]) {
+      for (let i = 0; i < 64 && out[k].length < GATHER[k].spots; i++) {
+        const a = a0 + i * 2.39996, dx = Math.sin(a), dz = Math.cos(a);
+        for (let r = 70; r > 20; r -= 0.5) { const x = dx * r, z = dz * r, h = H(x, z); if (h < h0) continue; if (h > h1) break;
+          if (!nearPlot(x, z, 1) && !blocked(x, z, 1.2) && out[k].every((s) => Math.hypot(s.x - x, s.z - z) > 12)) out[k].push({ x, z, y: h }); break; }
+      }
+    }
+    for (const o of world.obstacles) {
+      if (out.thatch.length >= GATHER.thatch.spots) break;
+      if (o.r !== 0.5 || o.bush || Math.hypot(o.x, o.z) > 60) continue;
+      const x = o.x + 1.3, z = o.z + 0.7, h = H(x, z); if (h < 0.8 || nearPlot(x, z, 0.5) || blocked(x, z, 0.6)) continue;
+      if (out.thatch.every((s) => Math.hypot(s.x - x, s.z - z) > 8)) out.thatch.push({ x, z, y: h });
+    }
+    return out;
+  }
+  const spotList = findSpots();
+  for (const k in spotList) spotList[k].forEach((s, i) => {
+    const id = `${k}-${i}`, sp = { id, kind: k, i, ...s };
+    spots.push(sp);
+    setI(heaps[k], i, s.x, s.y - 0.02, s.z, hash2(i, 7) * 6, 1);
+    state.addInteractable({ id: 'home-gather-' + id, x: s.x, z: s.z, r: 2.2, label: `E ${GATHER[k].label}`, enabled: () => !takenToday(id), use: () => gather(sp) });
+  });
+  for (const k in heaps) heaps[k].count = spotList[k].length;
+  const takenToday = (id) => { const h = G(); return h.taken.day === state.g.day && h.taken.ids.includes(id); };
+  function showHeaps() {
+    for (const sp of spots) { const t = takenToday(sp.id); setI(heaps[sp.kind], sp.i, sp.x, sp.y - 0.02, sp.z, hash2(sp.i, 7) * 6, t ? 0.0001 : 1); }
+    for (const k in heaps) heaps[k].instanceMatrix.needsUpdate = true;
+  }
+  function gather(sp) {
+    const h = G(); if (h.taken.day !== state.g.day) h.taken = { day: state.g.day, ids: [] };
+    if (h.taken.ids.includes(sp.id)) return;
+    const n = gatherYield(sp.kind, sp.i, state.g.day); h.taken.ids.push(sp.id);
+    h.mat[sp.kind] = (h.mat[sp.kind] | 0) + n;
+    say(`${MATERIALS[sp.kind].name}: ${n} gathered. You have ${h.mat[sp.kind]}.${h.claimed ? '' : ' Claim the Key at the marker post above the dock to build with it.'}`);
+    showHeaps(); emit('change'); state.emit('change');
+  }
+  // salvage on the old wreck of the home reef: E while diving beside it, once a day
+  const wreck = world.wreck;
+  let nearWreck = false;
+  if (player && wreck) {
+    let otherI = player.onInteract || null, otherN = player.onNear || null;
+    const can = () => player.mode === 'dive' && Math.hypot(player.position.x - wreck.x, player.position.z - wreck.z) < GATHER.salvage.reach + 6 && G().salvageDay !== state.g.day;
+    const mineI = (t) => { if (nearWreck && can()) { salvage(); return true; } return otherI ? otherI(t) : false; };
+    const mineN = () => { if (otherN) otherN(); nearWreck = can(); if (nearWreck && !player.prompt) player.prompt = 'E ' + GATHER.salvage.label; };
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+  }
+  function salvage() {
+    const h = G(); if (h.salvageDay === state.g.day) return; h.salvageDay = state.g.day;
+    const S2 = GATHER.salvage; for (const m of ['timber', 'iron', 'rope']) h.mat[m] = (h.mat[m] | 0) + S2[m];
+    say(`You work loose ${S2.timber} sound planks, ${S2.rope} lengths of rope and ${S2.iron} pieces of ironwork. They are stored on the Key.`);
+    emit('change'); state.emit('change');
+  }
+
+  // ---- interactables: the marker post, and one at each plot's front
+  state.addInteractable({ id: 'home-claim', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E claim Driftwood Key', enabled: () => !view.claimed && !guest(), use: () => open(null) });
+  state.addInteractable({ id: 'home-plan', x: CLAIM.x, z: CLAIM.z, r: 2.6, label: 'E open the building plan for the Key', enabled: () => view.claimed, use: () => open(null) });
+  const doorOf = (id) => { const I = placed.info[id]; if (lvOf(id) && I && I.spots.door) return I.spots.door; const p = plots[id], [x, z] = toWorld(p, 0, p.d / 2 + 1.6); return { x, y: p.y, z }; };
+  for (const id of IDS) {
+    const it = { id: 'home-plot-' + id, x: 0, z: 0, r: 2.4, get label() { return lvOf(id) ? `E ${nameOf(id)}: ${BUILDINGS[id].levels[lvOf(id) - 1].name.toLowerCase()}` : `E build here: the ${nameOf(id)}`; },
+      enabled: () => view.claimed && !(building && building.id === id), use: () => open(id) };
+    Object.defineProperty(it, 'x', { get: () => doorOf(id).x }); Object.defineProperty(it, 'z', { get: () => doorOf(id).z });
+    state.addInteractable(it);
+  }
+
+  // ---- building
+  function startBuild(id, level) {
+    building = { id, level, t: 0 };
+    rebuild();
+    const c = piece(id, level), g = geoOf(concat([c], 'solid')), p = plots[id];
+    g.translate(-p.x, -p.y, -p.z); g.computeVertexNormals();
+    risingMesh = new THREE.Mesh(g, solidMat); risingMesh.name = 'home-rising'; risingMesh.position.set(p.x, p.y, p.z); risingMesh.scale.set(1, 0.02, 1); group.add(risingMesh);
+    // scaffold poles round the footprint
+    let n = 0; const hw = p.w / 2 + 0.6, hd = p.d / 2 + 0.6;
+    for (let i = 0; i < 5 && n < 20; i++) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      if (n >= 20) break; const lx = sx * hw * (i < 4 ? 1 : 0.2), lz = sz * hd * (i % 2 ? 0.4 : 1), [x, z] = toWorld(p, lx, lz); setI(scaffold, n++, x, H(x, z) - 0.2, z, p.ry, 1, 0.1);
+    }
+    scaffold.count = n; scaffold.visible = true; scaffold.instanceMatrix.needsUpdate = true;
+    placeStakes();
+  }
+  function finishBuild() {
+    const b = building; building = null;
+    dropMesh(risingMesh); risingMesh = null; scaffold.visible = false;
+    rebuild(); placeStakes(); placePlants();
+    if (b) { emit('built', b.id, b.level); state.emit('home-built', b.id, b.level); emit('change'); say(`The ${BUILDINGS[b.id].levels[b.level - 1].name.toLowerCase()} is built.`); }
+  }
+  function build(id, o = {}) {
+    if (guest()) return { ok: false, reason: 'The host owns the Key: only the host can build on it.' };
+    if (building) return { ok: false, reason: `The ${nameOf(building.id)} is still going up.` };
+    const h = G(), r = applyBuild(h, id, state.g.money, !!o.free);
+    if (!r.ok) return r;
+    if (r.coins) state.addMoney(-r.coins);
+    view = shown(); state.emit('change'); state.save && state.save();
+    if (o.instant) { rebuild(); placeStakes(); placePlants(); emit('built', id, r.level); state.emit('home-built', id, r.level); emit('change'); }
+    else startBuild(id, r.level);
+    return r;
+  }
+  function claim() {
+    if (guest()) return { ok: false, reason: 'The host owns the Key.' };
+    const h = G(); if (h.claimed) return { ok: false, reason: 'The Key is already yours.' };
+    if (state.g.money < CLAIM.coins) return { ok: false, reason: `Claiming costs ${CLAIM.coins} coins.` };
+    if (CLAIM.coins) state.addMoney(-CLAIM.coins);
+    h.claimed = true; h.claimDay = state.g.day; h.cropDay = state.g.day; view = shown(); placeStakes();
+    emit('claim'); state.emit('home-claim'); emit('change'); state.emit('change'); state.save && state.save();
+    return { ok: true };
+  }
+
+  // ---- night: windows and the warm spill light up with the dusk
+  let lastGlow = -1;
+  function lights() {
+    const g = Math.round(Math.min(1, Math.max(0, (SHARED.night.value - 0.15) / 0.5)) * 20) / 20; if (g === lastGlow) return; lastGlow = g;
+    for (const [m, base, lit, tag] of [[near.glass, near.glassBase, near.glassLit, near.glassTag], [near.glow, near.glowBase, near.glowLit, near.glowTag]]) {
+      if (!m) continue; const a = m.geometry.attributes.color.array;
+      for (let v = 0, i = 0; v < tag.length; v++, i += 3) { const k = g * tag[v]; a[i] = base[i] + (lit[i] - base[i]) * k; a[i + 1] = base[i + 1] + (lit[i + 1] - base[i + 1]) * k; a[i + 2] = base[i + 2] + (lit[i + 2] - base[i + 2]) * k; }
+      m.geometry.attributes.color.needsUpdate = true;
+    }
+  }
+  // ---- level of detail: the detailed buildings near the Key, the shells from afar, nothing past the haze
+  let lodState = null;
+  function lod(focus) {
+    const d = Math.hypot(focus.x, focus.z), st = d > FAR_D ? 'off' : d > (lodState === 'near' ? NEAR_D + 40 : NEAR_D) ? 'far' : 'near';
+    if (st === lodState) return; lodState = st;
+    for (const m of [near.solid, near.glass, near.glow, stakes, plants, heaps.driftwood, heaps.stone, heaps.thatch, shadowMesh]) if (m) m.visible = st === 'near';
+    if (farMesh) farMesh.visible = st === 'far';
+  }
+
+  // ---- co-op: the host publishes the island; a guest follows it
+  let pubT = 0, sig = '';
+  function coop(dt) {
+    if (!net || net.mode === 'solo' || SHOW_ALL) return;
+    if (net.mode === 'host' && sharedW) {
+      if ((pubT -= dt) > 0) return; pubT = 1;
+      const h = G(); sharedW.home = { c: h.claimed ? 1 : 0, l: IDS.map((id) => h.lv[id] | 0).join(''), m: h.trophies.slice(0, 8).map((t) => [Math.round(t.len * 100) / 100, Math.round(t.kg * 10) / 10]) };
+      return;
+    }
+    if ((pubT -= dt) > 0) return; pubT = 0.5;
+    const v = shown(), s = (v.claimed ? 'c' : '') + IDS.map((id) => v.lv[id] | 0).join('') + v.trophies.map((t) => t.len).join(',');
+    if (s !== sig) { sig = s; view = v; rebuild(); placeStakes(); placePlants(); emit('change'); }
+  }
+  // the save follows a session change (a guest goes back to its own Key)
+  if (net && net.on) net.on('mode', () => { sig = ''; refresh(true); });
+
+  // ---- catches: the biggest of each species goes on the trophy wall
+  state.on('catch', (item) => { if (guest()) return; if (addTrophy(G(), item) && lvOf('trophy')) { view = shown(); rebuild(); emit('change'); } });
+  // the garden grows each morning
+  state.on('time', () => { if (guest()) return; if (growCrops(G(), state.g.day)) { placePlants(); emit('change'); } });
+
+  function refresh(geo) { view = shown(); if (geo) rebuild(); placeStakes(); placePlants(); showHeaps(); emit('change'); }
+
+  // ═════════════════════════════ the panel ═════════════════════════════
+  injectCss();
+  const root = document.createElement('div'); root.className = 'twh-root';
+  root.innerHTML = '<div class="twh-panel" role="dialog" aria-label="Driftwood Key"></div>';
+  const panel = root.firstChild;
+  let openId = undefined, note = '', noteBad = false, wasPaused = false;
+  for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'wheel' });
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) close(); });
+  window.addEventListener('keydown', (e) => {
+    if (openId === undefined) return; if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
+    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    e.stopImmediatePropagation();
+  }, true);
+  function open(id = null) {
+    if (openId !== undefined) return; openId = id; note = ''; noteBad = false; wasPaused = state.paused; state.paused = true;
+    if (!guest() && growCrops(G(), state.g.day)) placePlants();
+    document.body.appendChild(root); render();
+  }
+  function close() { if (openId === undefined) return; openId = undefined; root.remove(); state.paused = wasPaused; }
+  function act(a, d) {
+    if (a === 'close') return close();
+    if (a === 'claim') { const r = claim(); note = r.ok ? 'Driftwood Key is yours. The plots are marked with stakes: walk to one and press E to build.' : r.reason; noteBad = !r.ok; return render(); }
+    if (a === 'build') { const r = build(d.id); if (r.ok) { close(); say(`Work starts on the ${BUILDINGS[d.id].levels[r.level - 1].name.toLowerCase()}.`); return; } note = r.reason; noteBad = true; return render(); }
+    if (a === 'go') { openId = d.id; note = ''; return render(); }
+    if (a === 'plan') { openId = null; note = ''; return render(); }
+    if (a === 'sleep') { close(); if (market && market.sleep) market.sleep(); else state.sleep(); return; }
+    if (a === 'buy') { const r = shopAct('home-buy', d); note = r.note; noteBad = r.bad; return render(); }
+  }
+  const matLine = (mats, have) => Object.entries(mats).map(([m, n]) => { const hv = (have[m] | 0); return `<span class="${hv >= n ? 'ok' : 'short'}">${esc(MATERIALS[m].name)} ${Math.min(hv, n)}/${n}</span>`; }).join(' ');
+  function stepHtml(id) {
+    const h = G(), lv = lvOf(id), B = BUILDINGS[id], c = guest() ? null : checkBuild(h, id, state.g.money);
+    let s = `<section><h3>${esc(B.name)}${lv ? ` · ${esc(B.levels[lv - 1].name)}` : ''}</h3>`;
+    if (lv) s += `<p class="q">${esc(B.levels[lv - 1].text)}</p>`;
+    if (guest()) return s + '<p class="q">The host owns the Key, so only the host can build on it.</p></section>';
+    if (lv < 3) {
+      const L = B.levels[lv], cost = costOf(id, lv + 1);
+      s += `<div class="step"><b>${lv ? 'Next' : 'First'}: ${esc(L.name)}</b><p>${esc(L.text)}</p><p class="cost">${cost.coins} coins · ${matLine(cost.mats, h.mat)}</p>
+        ${L.needs ? `<p class="q">Needs ${Object.entries(L.needs).map(([k, l]) => `the ${esc(BUILDINGS[k].levels[l - 1].name.toLowerCase())}`).join(' and ')}.</p>` : ''}
+        <button class="${c.ok ? 'go' : ''}" data-act="build" data-id="${id}"${c.ok ? '' : ' disabled'}>${lv ? 'Build the next step' : 'Build it'}</button>${c.ok ? '' : `<p class="why">${esc(c.reason)}</p>`}</div>`;
+    } else s += '<p class="q">This is the finest it gets.</p>';
+    return s + '</section>';
+  }
+  function useHtml(id) {
+    const lv = lvOf(id); if (!lv) return '';
+    if (id === 'house') { const hr = state.hour(), ok = hr >= 18 || hr < 5; return `<section><h3>Your bed</h3><p class="q">${ok ? 'Sleep until morning. The game saves.' : 'You can sleep here from six in the evening.'}</p><button data-act="sleep"${ok ? '' : ' disabled'}>Sleep until morning</button></section>`; }
+    if (id === 'trophy') {
+      const n = CAPACITY.trophy.mounts[lv - 1], T = view.trophies.slice(0, n);
+      return `<section><h3>The plaques</h3>${T.length ? `<ul class="list">${T.map((t) => `<li>${esc(plaque(t))}</li>`).join('')}</ul>` : '<p class="q">Nothing mounted yet. The heaviest fish of each kind you catch goes on the wall.</p>'}<p class="q">Room for ${n} mount${n > 1 ? 's' : ''}.</p></section>`;
+    }
+    if (id === 'garden') {
+      const h = G(), cs = cropsAt(lv);
+      return `<section><h3>In the garden store</h3><ul class="list">${cs.map((c) => `<li>${esc(c.name)}: ${(h.crops[c.id] | 0)} of ${c.cap}</li>`).join('')}</ul><p class="q">The beds give a little every morning.</p></section>`;
+    }
+    if (id === 'lookout') { const S2 = sightings(); return `<section><h3>From the lookout</h3>${S2.length ? `<ul class="list">${S2.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="q">Nothing in sight just now.</p>'}<p class="q">The watch reaches about ${(CAPACITY.lookout.range[lv - 1] / 1000).toFixed(1)} km.</p></section>`; }
+    const cap = capacity(id), keys = Object.keys(cap); if (!keys.length) return '';
+    const words = { racks: 'fish racks', benches: 'work benches', boats: 'boats on the slip', dryDock: 'dry dock', berths: 'berths', length: 'metres of jetty', pools: 'pools', fish: 'fish in the pools', animals: 'animals in care', swimmers: 'swimmers in the tidal pen', iceKg: 'kg of fish on ice', nets: 'nets on the racks', beds: 'beds' };
+    return `<section><h3>What it holds</h3><p class="q">${keys.filter((k) => cap[k]).map((k) => (k === 'dryDock' ? 'A dry dock' : `${cap[k]} ${words[k] || k}`)).join(', ')}.</p></section>`;
+  }
+  function planHtml() {
+    const h = G();
+    let s = `<section><h3>The plan</h3><p class="q">Plots are marked with stakes. Walk to one and press E, or choose here.</p><table>`;
+    for (const id of IDS) { const lv = lvOf(id), B = BUILDINGS[id], c = guest() ? null : checkBuild(h, id, state.g.money);
+      s += `<tr><td><button class="link" data-act="go" data-id="${id}">${esc(B.name)}</button></td><td>${lv ? esc(B.levels[lv - 1].name) : '<span class="q">not built</span>'}</td><td>${lv < 3 ? `${esc(B.levels[lv].name)}: ${costOf(id, lv + 1).coins} coins${c && c.ok ? ' <b class="ok">ready</b>' : ''}` : 'finest'}</td></tr>`; }
+    return s + '</table></section>';
+  }
+  function matsHtml() {
+    const h = G();
+    return `<section><h3>Materials on the Key</h3><table>${MATERIAL_IDS.map((m) => `<tr><td>${esc(MATERIALS[m].name)}</td><td class="n">${h.mat[m] | 0}</td><td class="q">${esc(MATERIALS[m].from)}</td></tr>`).join('')}</table></section>`;
+  }
+  function render() {
+    if (openId === undefined) return;
+    let body = '', title = 'Driftwood Key';
+    if (!view.claimed) {
+      body = guest() ? '<section><p class="q">The host has not claimed the Key yet.</p></section>' : `<section><h3>Claim the Key</h3><p class="q">The island has a dock, a hut and a market, and nobody holds it. Drive in the marker post and it is yours to build on: a house, a smokehouse, a jetty on the sheltered side and more, each in three steps.</p>
+        <p class="q">You pay for each building in coins and materials. Gather driftwood, stone and thatch on the Key, salvage from the old wreck on the home reef, or buy the rest at the Gullhaven chandlery.</p>
+        <button class="go" data-act="claim">Claim Driftwood Key</button></section>`;
+    } else if (openId) { title = BUILDINGS[openId].name; body = stepHtml(openId) + useHtml(openId) + `<section><button class="link" data-act="plan">See the whole plan</button></section>` + matsHtml(); }
+    else body = planHtml() + matsHtml();
+    panel.innerHTML = `<div class="twh-head"><b>${esc(title)}</b><span>${esc(state.clockText())}</span><div class="twh-money">${Math.floor(state.g.money)} coins</div><button class="twh-x" data-act="close">Esc</button></div>
+      <div class="twh-body">${body}</div>${note ? `<div class="twh-note${noteBad ? ' bad' : ''}" role="status">${esc(note)}</div>` : ''}`;
+  }
+
+  // ---- the Gullhaven chandlery sells building materials (town.js shows this section and passes the clicks back)
+  function shopHtml() {
+    const h = G();
+    return `<section><h3>Building stores</h3><p class="q">Elowen takes orders for the sawyer, the ropemaker, the smith and the trading boats, and sends them over to Driftwood Key on the next boat.</p>
+      <table>${MATERIAL_IDS.filter((m) => MATERIALS[m].price).map((m) => { const M = MATERIALS[m], p = M.price * M.lot; return `<tr><td>${esc(M.name)}</td><td class="n">${h.mat[m] | 0} on the Key</td><td><button data-act="home-buy" data-m="${m}"${state.g.money >= p ? '' : ' disabled'}>${M.lot} for ${p} coins</button></td></tr>`; }).join('')}</table></section>`;
+  }
+  function shopAct(a, d) {
+    if (a !== 'home-buy') return null;
+    const M = MATERIALS[d.m]; if (!M || !M.price) return { note: 'That is not sold here.', bad: true };
+    const p = M.price * M.lot; if (state.g.money < p) return { note: `${M.lot} ${M.name.toLowerCase()} costs ${p} coins and you have ${Math.floor(state.g.money)}.`, bad: true };
+    state.addMoney(-p); const h = G(); h.mat[d.m] = (h.mat[d.m] | 0) + M.lot; emit('change'); state.save && state.save();
+    return { note: `Bought ${M.lot} ${M.name.toLowerCase()}. You have ${h.mat[d.m]} on the Key.`, bad: false };
+  }
+
+  // ---- the lookout: what the watch can see from the Key (sails, birds over bait, weather), lines from docs/drafts/phase6-home-market.md D
+  function sightings() {
+    const lv = lvOf('lookout'); if (!lv) return [];
+    const R = CAPACITY.lookout.range[lv - 1], out = [], seen = new Set(), T = get('town'), W = get('weather'), oc = get('ocean');
+    const dir = (x, z) => { const b = (Math.atan2(x, -z) * 180 / Math.PI + 360) % 360; return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(b / 45) % 8]; };
+    const km = (d) => (d < 1000 ? `${Math.round(d / 100) * 100} m` : `${(d / 1000).toFixed(1)} km`);
+    const tg = T && T.scopeTargets ? T.scopeTargets() : [];
+    for (const g of tg) {
+      const d = Math.hypot(g.x, g.z); if (d > R) continue;
+      if (g.kind === 'sail' && !seen.has('sail')) { seen.add('sail'); out.push(`"Trader off the point, with her deck crates under canvas." ${g.name.split(',')[0]}, ${km(d)} to the ${dir(g.x, g.z)}.`); }
+      if (g.kind === 'bait' && !seen.has('bait')) { seen.add('bait'); out.push(`"Terns are dropping into a tight patch off the reef." Birds over a bait ball, ${km(d)} to the ${dir(g.x, g.z)}.`); }
+    }
+    if (W && typeof W.at === 'function') for (let k = 0; k < 12 && !seen.has('wx'); k++) for (const dd of [R * 0.5, R]) {
+      const a = k / 12 * Math.PI * 2, x = Math.sin(a) * dd, z = Math.cos(a) * dd, w = W.at(x, z);
+      if (w && (w.sigma > 0.4 || w.fog > 0.5)) { seen.add('wx'); out.push(`${w.fog > 0.5 ? 'A fog bank' : '"A dark line\'s moving across the bay. There\'s wind behind it."'} ${w.fog > 0.5 ? '' : (w.sigma > 0.7 ? 'A storm front' : 'A squall line')} ${km(dd)} to the ${dir(x, z)}.`.replace(/\s+/g, ' ')); break; }
+    }
+    if (!out.length && oc && oc.wind && oc.wind.speed < 3) out.push('"The water\'s flat out to Whalebone. Even the flag\'s hanging."');
+    return out;
+  }
+
+  // ═════════════════════════════ hooks ═════════════════════════════
+  function capacity(id) { const lv = lvOf(id), C2 = CAPACITY[id]; if (!lv || !C2) return {}; const o = {}; for (const k in C2) o[k] = C2[k][lv - 1]; return o; }
+  const api = {
+    get claimed() { return !!view.claimed; },
+    has: (id) => lvOf(id) > 0,
+    level: (id) => lvOf(id),
+    capacity,
+    spot(id, name) { const I = placed.info[id]; return (I && lvOf(id) && I.spots[name]) ? { ...I.spots[name] } : null; },
+    plot: (id) => (plots[id] ? { ...plots[id] } : null),
+    berths() { const I = placed.info.docks; return I && lvOf('docks') ? I.berths.map((b) => ({ ...b })) : []; },
+    jetty() { const I = placed.info.docks, p = plots.docks; if (!I || !lvOf('docks')) return null; return { root: { x: p.x, z: p.z }, heading: p.ry, len: I.len, hw: 1.1, y: p.y }; },
+    homes() { const lv = lvOf('house'); return lv ? [{ building: 'house', beds: CAPACITY.house.beds[lv - 1] - 1 }] : []; },
+    jobs() { const out = []; for (const J of JOBS) { const lv = lvOf(J.building); if (lv && J.slots[lv - 1]) out.push({ building: J.building, job: J.job, slots: J.slots[lv - 1] }); } return out; },
+    crops() { return { ...G().crops }; },
+    takeCrop(id, n = 1) { const h = G(), have = h.crops[id] | 0, k = Math.max(0, Math.min(have, n | 0)); if (k) { h.crops[id] = have - k; if (!h.crops[id]) delete h.crops[id]; placePlants(); emit('change'); } return k; },
+    trophies() { return view.trophies.map((t) => ({ ...t })); },
+    materials() { const h = G(), o = {}; for (const m of MATERIAL_IDS) o[m] = h.mat[m] | 0; return o; },
+    addMaterial(id, n) { if (!MATERIALS[id]) return 0; const h = G(); h.mat[id] = Math.max(0, (h.mat[id] | 0) + Math.round(n)); if (!h.mat[id]) delete h.mat[id]; emit('change'); return h.mat[id] | 0; },
+    on(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); return () => { const a = listeners.get(ev), i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }; },
+    boatGround(x, z) {
+      for (const id of ['docks', 'boatshed']) {
+        if (!lvOf(id)) continue; const p = plots[id], dx = x - p.x, dz = z - p.z, c = Math.cos(p.ry), s = Math.sin(p.ry), lx = dx * c - dz * s, lz = dx * s + dz * c;
+        if (id === 'docks') { const L = CAPACITY.docks.length[lvOf(id) - 1]; if ((Math.abs(lx) < 1.4 && lz > -1 && lz < L + 0.3) || (lvOf(id) === 3 && Math.abs(lx) < 4.8 && lz > L && lz < L + 4.8)) return 1; }
+        else if (Math.abs(lx) < 3.4 && lz > -6 && lz < 6.5) return 1;
+      }
+      return null;
+    },
+    update(dt, t, focus) {
+      coop(dt);
+      if (building) {
+        building.t += dt; const k = Math.min(1, building.t / BUILD_SECONDS), e = 1 - Math.pow(1 - k, 3);
+        if (risingMesh) risingMesh.scale.y = 0.02 + 0.98 * e;
+        if (scaffold.visible) { for (let i = 0; i < scaffold.count; i++) { scaffold.getMatrixAt(i, _m); _m.decompose(_p, _q, _s); _s.y = 0.1 + (1 - Math.abs(k - 0.5) * 0) * Math.min(6, 1 + 5 * e); scaffold.setMatrixAt(i, _m.compose(_p, _q, _s)); } scaffold.instanceMatrix.needsUpdate = true; }
+        if (k >= 1) finishBuild();
+      }
+      if (focus) lod(focus);
+      lights();
+    },
+    open, close, get isOpen() { return openId !== undefined; }, build, claim, sightings, shopHtml, shopAct,
+    get building() { return building ? { ...building } : null; },
+    refresh: () => refresh(true),
+    _plots: plots, _placed: placed, _group: group, _spots: spots,
+  };
+  refresh(true);
+  return api;
+}
+
+function injectCss() {
+  if (typeof document === 'undefined' || document.getElementById('twh-css')) return;
+  const s = document.createElement('style'); s.id = 'twh-css';
+  s.textContent = `
+.twh-root{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,14,22,.35);font:13.5px/1.4 system-ui,sans-serif;color:#eaf7ff;padding:16px;box-sizing:border-box}
+.twh-panel{box-sizing:border-box;width:min(660px,100%);max-height:min(720px,100%);display:flex;flex-direction:column;background:rgba(14,30,26,.94);border:1px solid rgba(190,230,200,.22);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
+.twh-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(190,230,200,.15)}.twh-head b{font-size:16px}.twh-head span{color:#a9cbe0;font-size:12px}
+.twh-money{margin-left:auto;color:#ffd27a;font-weight:600}.twh-body{overflow:auto;padding:4px 16px 12px}
+.twh-body section{padding:10px 0;border-bottom:1px solid rgba(190,230,200,.1)}.twh-body h3{margin:0 0 6px;font-size:14px;color:#ffd27a}
+.twh-body p{margin:4px 0}.twh-body .q{color:#a9cbe0}.twh-body .why{color:#ffb4a0;font-size:12.5px}.twh-body .cost span{margin-right:8px;font-size:12.5px}
+.twh-body .ok{color:#9be3a8}.twh-body .short{color:#ffb4a0}.twh-body .step{background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin-top:6px}
+.twh-body table{width:100%;border-collapse:collapse;font-size:12.5px}.twh-body td{padding:3px 6px 3px 0;vertical-align:top}.twh-body td.n{text-align:right;white-space:nowrap}
+.twh-body .list{margin:4px 0;padding-left:18px}
+.twh-panel button{font:inherit;color:#eaf7ff;background:rgba(190,230,200,.12);border:1px solid rgba(190,230,200,.25);border-radius:8px;padding:6px 11px;cursor:pointer}
+.twh-panel button.go{background:#ffd27a;color:#2a1c00;border-color:#ffd27a;font-weight:600}.twh-panel button[disabled]{opacity:.5;cursor:default}
+.twh-panel button.link{background:none;border:none;padding:0;color:#9fd6e6;text-decoration:underline}
+.twh-panel button:focus-visible{outline:2px solid #ffd27a;outline-offset:1px}.twh-x{padding:4px 9px!important;font-size:12px}
+.twh-note{padding:9px 16px;border-top:1px solid rgba(190,230,200,.15);color:#9be3a8}.twh-note.bad{color:#ffb4a0}`;
+  document.head.appendChild(s);
+}
