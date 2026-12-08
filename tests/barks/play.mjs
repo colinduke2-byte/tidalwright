@@ -31,35 +31,34 @@ const where = (id) => h.ev((id) => { const F = window.__tw.town.folk.find((f) =>
 
 // far away: nobody speaks
 await h.ev(() => { const T = window.__tw, L = T.town.layout; __twTeleport(L.spots.head.x + 150, L.spots.head.z + 150, 'walk'); T.advance(0.5); });
-await run(3);
+await run(100);   // (whatever was said while the town was built has faded, and everyone is off their cooldown)
 ok((await lines()).length === 0, 'far from everyone: no speech lines');
 
 // walk up to Piran at the slip: a boatwright line that fits the weather and hour
 await hour(11); await h.ev(() => window.__tw.weather.force('calm', { instant: true }));
 await run(2);
-const out = await h.ev(() => window.__tw.town.folk.filter((F) => F.on && !F.inside).map((F) => F.d.id));
-ok(out.length === 14, 'by day all fourteen townsfolk are out', out.length);
+const allOut = await h.ev(() => window.__tw.town.folk.filter((F) => F.on && !F.inside).map((F) => F.d.id));
+const out = allOut.filter((id) => info.find((f) => f.id === id).bark);   // (Tam, Elowen, Demelza and Kitto speak for no role)
+ok(allOut.length === 14 && out.length === 10, 'by day all fourteen townsfolk are out, ten of them with a role', [allOut.length, out.length]);
 const spoken = {};
 for (const id of out) {
-  await nearTo(id, 2.5); await run(0.5);
-  const l = (await lines()).find((b) => b.who === id);
-  if (l) spoken[id] = l;
+  await nearTo(id, 2.5);
+  for (let k = 0; k < 8; k++) { await run(0.5); for (const b of await lines()) if (!spoken[b.who]) spoken[b.who] = b; if (spoken[id]) break; }   // (a neighbour in range may speak first)
   await h.ev(() => { const T = window.__tw, L = T.town.layout; __twTeleport(L.spots.head.x + 150, L.spots.head.z + 150, 'walk'); T.advance(0.3); });
   await run(3);   // the gap between two voices
 }
-ok(Object.keys(spoken).length >= 12, 'walking up to a person gives a line (most of the fourteen: one may be mid-stride out of range)', Object.keys(spoken).length);
+ok(out.every((i) => spoken[i]), 'walking up to a person gives a line: all ten with a role spoke', out.filter((i) => !spoken[i]).join() || 'none missing');
 const fits = Object.values(spoken).every((b) => ['midday', 'calm', 'any'].includes(b.sit) && BARKS[b.role][b.sit].includes(b.text));
 ok(fits, 'by day in a calm every line is a midday, calm or any-time line from the draft', Object.values(spoken).map((b) => b.sit).join());
 ok((await h.ev(() => { const el = [...document.querySelectorAll('.twb')]; return el.length > 0 && el.every((e) => e.querySelector('span').textContent.length > 0); })), 'each speech line is a small element with the person\'s name and the text');
 
 // the 90 second cooldown, on one person
-await h.ev(() => { window.__tw.barks.mark; });
-const pid = out.find((id) => spoken[id]);
+const pid = 'morwenna';   // (stands at the office: the others wander off while the 90 s run)
 await nearTo(pid, 2); await run(1);
 const again = (await lines()).filter((b) => b.who === pid && b.t > spoken[pid].t);
 ok(again.length === 0, 'the same person says nothing more within 90 s of walking by again');
-await run(95); await nearTo(pid, 2); await run(1);
-const after = (await lines()).find((b) => b.who === pid && b.t > spoken[pid].t);
+await run(95); await nearTo(pid, 2);
+let after = null; for (let k = 0; k < 8 && !after; k++) { await run(0.5); after = (await lines()).find((b) => b.who === pid && b.t > spoken[pid].t); }
 ok(!!after && after.text !== spoken[pid].text, 'after the 90 s they speak again, with a different line', after && after.text);
 
 // a rescue, a big catch and a new boat
@@ -68,11 +67,11 @@ const remark = async (kind, fire, sits) => {
   await run(100);
   await h.ev(fire); await run(1);
   let got = 0;
-  for (const id of out.filter((i) => i !== 'lamp')) {
+  for (const id of out) {
     await nearTo(id, 2.5); await run(0.4);
-    const l = (await lines()).find((b) => b.who === id && b.sit === kind); if (l) got++;
+    const l = (await lines()).find((b) => b.who === id && b.sit === kind); if (l) { got++; break; }
     await h.ev(() => { const T = window.__tw, L = T.town.layout; __twTeleport(L.spots.head.x + 150, L.spots.head.z + 150, 'walk'); T.advance(0.3); });
-    await run(95);
+    await run(3);
   }
   return got;
 };

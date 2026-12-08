@@ -62,11 +62,11 @@ const FOLK = [
   // Phase 7 (barks.js): the other roles of docs/drafts/phase9-town-barks.md. Their talk lines are their "any time" barks. The ice house is not built
   // (no new building: the island is at its triangle budget); the keeper works the quay side and the chandlery with the others.
   { id: 'tegan', bark: 'fishmonger', name: 'Tegan', job: 'the fishmonger', pal: 'coral', look: { hat: false }, stops: ['quayRoot', 'quayEnd', 'quayRoot', 'chandlery'], night: 'tavern', home: 'cottage2', bed: 20.0, rise: 5.8, lines: barkLines('fishmonger') },
-  { id: 'loveday', bark: 'grower', name: 'Loveday', job: 'a market grower', pal: 'moss', look: { hat: 'bandana' }, stops: ['quayRoot', 'loft2', 'quayRoot', 'head'], night: 'tavern', home: 'cottage3', bed: 19.8, rise: 6.2, lines: barkLines('grower') },
+  { id: 'loveday', bark: 'grower', name: 'Loveday', job: 'a market grower', pal: 'moss', look: { hat: 'bandana' }, stops: ['quayRoot', 'loft2', 'quayRoot', 'head'], night: 'tavern', home: 'cottage4', bed: 19.8, rise: 6.2, lines: barkLines('grower') },
   { id: 'pasco', bark: 'icehouse', name: 'Pasco', job: 'the ice-house keeper', pal: 'dusk', look: { hat: 'cap' }, stops: ['chandlery', 'quayRoot', 'loft2', 'quayRoot'], night: 'tavern', home: 'cottage4', bed: 20.4, rise: 5.9, lines: barkLines('icehouse') },
-  { id: 'cador', bark: 'ferryhand', name: 'Cador', job: 'a ferry hand', pal: 'islander', look: { hat: 'cap' }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'head'], night: 'tavern', home: 'cottage5', bed: 20.8, rise: 6.4, lines: barkLines('ferryhand') },
+  { id: 'cador', bark: 'ferryhand', name: 'Cador', job: 'a ferry hand', pal: 'islander', look: { hat: 'cap' }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 20.8, rise: 6.4, lines: barkLines('ferryhand') },
   { id: 'treve', bark: 'diver', name: 'Treve', job: 'a retired diver', pal: 'storm', look: { hat: false }, stops: ['slip', 'quayEnd', 'slip', 'head'], night: 'tavern', home: 'loft2', bed: 21.5, rise: 7.2, lines: barkLines('diver') },
-  { id: 'nance', bark: 'child', scale: 0.62, name: 'Nance', job: 'a child on the quay', pal: 'amber', look: { hat: false }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'office'], night: 'tavern', home: 'cottage3', bed: 19.6, rise: 7.0, lines: barkLines('child') },
+  { id: 'nance', bark: 'child', scale: 0.62, name: 'Nance', job: 'a child on the quay', pal: 'amber', look: { hat: false }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'office'], night: 'tavern', home: 'cottage2', bed: 19.6, rise: 7.0, lines: barkLines('child') },
   { id: 'quayle', bark: 'quayle', name: 'Dr Quayle', job: 'the naturalist', pal: 'moss', look: { hat: 'hat' }, stops: ['head', 'slip', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 21.8, rise: 6.6, lines: barkLines('quayle') },
 ];
 
