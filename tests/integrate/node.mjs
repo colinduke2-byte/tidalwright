@@ -38,5 +38,17 @@ const scene = { add() {}, remove() {} };
   O2.mats.add({ wood: 4 }); ok('without home.js the outposts keep their own store', O2.mats.get().wood === 4 && S2.g.outposts.mats.wood === 4);
 }
 
+// ── 3. villagers.js against the real home.js ──
+{
+  const V = await import('../../villagers.js');
+  const bad = Object.entries(V.JOB_NEED).filter(([, b]) => !HM.BUILDINGS[b]);
+  ok('every job\'s building is a home.js building', !bad.length, JSON.stringify(bad));
+  const homeJobs = HM.JOBS.map((J) => J.job.toLowerCase().replace(/[^a-z]+/g, ''));
+  const allowedHome = V.ALLOWED_JOBS.filter((j) => homeJobs.includes(j.id));
+  ok('the villagers\' jobs that home.js offers need its building', allowedHome.length >= 8 && allowedHome.every((j) => V.JOB_NEED[j.id] === HM.JOBS.find((J) => J.job.toLowerCase().replace(/[^a-z]+/g, '') === j.id).building), allowedHome.map((j) => j.id).join());
+  ok('a work spot named for every building a job needs', Object.values(V.JOB_NEED).every((b) => V.WORK_SPOT[b]));
+  ok('no stub kinds left (cottage, count)', !/H\.count|'cottage'/.test((await import('node:fs')).readFileSync(new URL('../../villagers.js', import.meta.url), 'utf8')));
+}
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

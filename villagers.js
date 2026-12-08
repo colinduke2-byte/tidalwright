@@ -22,13 +22,14 @@
 // townsfolk (phase6-townsfolk-crew.md A) greet you by time and weather, pass on gossip, react to milestones, grow from
 // stranger to regular to friend, and ask a favour (FAVOURS below).
 //
-// HOME (agent home owns buildings). Read as window.__tw.home when it is there, else a stub. What this module needs of it:
-//   home.has(kind) -> bool            kinds read: 'house', 'cottage', 'smokehouse', 'workshop', 'boatshed', 'garden', 'lookout'
-//   home.count(kind) -> number        optional (has() ? 1 : 0 without it)
-//   home.spot(kind) -> { x, z }       optional: where a building's door or work place is (a spot near the camp without it)
-//   events: state.emit('home', 'built' | 'removed', kind) or home.on('built' | 'removed', fn): beds and workplaces are re-read
-// Beds: TUNE.hutBeds in the hut's lean-to (the stub: without home.js only these), plus TUNE.beds[kind] for each built house
-// and settler's cottage.
+// HOME (agent home, home.js, read as window.__tw.home; without it the hut's lean-to is the only home). What is read:
+//   home.homes() -> [{ building, beds }]   the spare beds of the built homes (the house: its beds less your own)
+//   home.has(id) / home.level(id)          the buildings a job needs (JOB_NEED, from home.js JOBS and this module's own jobs)
+//   home.jobs() -> [{ building, job, slots }]   places at work in the built buildings (the People page shows them)
+//   home.spot(id, name) -> { x, y, z }     where a villager works (WORK_SPOT) and the door of the house they live in
+//   home.on('built', fn)                   a building went up: villagers walk to the new workplace and door
+// Beds: TUNE.hutBeds in the hut's lean-to, plus the beds home.homes() gives. A villager who moves in gets a bed in the
+// house while it has a spare one (roster home 'house'), else in the lean-to ('hut').
 //
 // Saved in state.g.people.v: { v, q: { crewId: { s, p } }, fav: { folkId: { st, p } }, folk: { folkId: { n, d, f, said: {} } },
 //   ms: { rescue, villager, bigFish, boat, light }, boats, away, hc: [ids], an: [ids], got: [crewId], talks: { crewId: n } }.
@@ -37,10 +38,11 @@ import { CREW, JOBS, PERSONALITIES, TOWNSFOLK } from './people-data.js';
 import { getRoster, ROSTER_STATIONS } from './roster.js';
 import { createRescues, LOOKS, buildPerson } from './rescues.js';
 import { deckY } from './crew.js';
+import { JOBS as HOME_JOBS, BUILDINGS as HOME_BUILDINGS } from './home.js';
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
 export const TUNE = {
-  hutBeds: 2, beds: { house: 2, cottage: 2 },        // beds on the Key: the hut's lean-to, and per built house or cottage
+  hutBeds: 2,                                        // beds in the hut's lean-to (the house's spare beds come from home.js)
   friend: { regular: 2, friend: 6 }, talkPoints: 1, favourPoints: 3,   // townsfolk friendship: points (one a day for talking)
   bigFishKg: 10, bigCatchKg: 8,                      // a "first big fish" for the townsfolk; a crew line for a big catch
   fetch: { flour: 6, socks: 4, hemp: 8, stave: 12, ash: 5, sack: 10, tally: 0, pieceOfAsh: 8 },   // Proposal: plain goods, no prices in the drafts
@@ -57,10 +59,16 @@ export const TUNE = {
 // phase6-townsfolk-crew.md C. A villager can take their own job or one of the eight. need: the home.js building it uses.
 const JOB_EXTRA = [{ id: 'ferryhand', name: 'Ferry hand' }, { id: 'cook', name: 'Cook' }, { id: 'ropemaker', name: 'Ropemaker' }, { id: 'lookout', name: 'Lookout' }, { id: 'cooper', name: 'Cooper' }];
 export const ALLOWED_JOBS = [...JOBS.map((j) => ({ id: j.id, name: j.name })), ...JOB_EXTRA];
-const JOB_NEED = { smokehousekeeper: 'smokehouse', boatwright: 'boatshed', cooper: 'workshop', ropemaker: 'workshop', gardener: 'garden', lookout: 'lookout' };
+const jobId0 = (name) => name.toLowerCase().replace(/[^a-z]+/g, '');
+// The building each job works in: home.js JOBS (by name), and this module's extra jobs.
+export const JOB_NEED = { cooper: 'workshop', ropemaker: 'workshop', ferryhand: 'docks', ...Object.fromEntries(HOME_JOBS.map((J) => [jobId0(J.job), J.building])) };
+// Where at a building of home.js a villager works (home.spot(id, name)): by building.
+export const WORK_SPOT = { smokehouse: 'racks', workshop: 'bench', boatshed: 'slip', docks: 'root', garden: 'gate', lookout: 'ladder', netloft: 'door',
+  carepen: 'gate', icehouse: 'door', aquarium: 'view', trophy: 'door', house: 'door' };
 const JOB_SPOT = { ferryhand: 'landing', landingkeeper: 'landing', netmender: 'beach', smokehousekeeper: 'rack', cook: 'fire', sailmaker: 'hutA', basketmaker: 'hutB',
   ropemaker: 'hutC', boatwright: 'beach2', gardener: 'garden', lookout: 'top', waterkeeper: 'hutD', cooper: 'hutE' };
-const jobId = (name) => name.toLowerCase().replace(/[^a-z]+/g, '');
+const jobId = jobId0;
+const JOB_SPOT_OPEN = { smokehouse: 'rack', boatshed: 'beach2', garden: 'garden', lookout: 'top', workshop: 'hutC', docks: 'landing', netloft: 'beach' };
 export const ownJob = (c) => jobId(c.key.job);
 export function jobsFor(c) { const own = ownJob(c), out = [ALLOWED_JOBS.find((j) => j.id === own)]; for (const j of JOBS) if (j.id !== own) out.push({ id: j.id, name: j.name }); return out.filter(Boolean); }
 export const jobName = (id) => (ALLOWED_JOBS.find((j) => j.id === id) || { name: id }).name;
@@ -286,12 +294,18 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
 
   // ───────── homes (agent home, or the stub) ─────────
   function homes() {
-    const H = getHome();
-    let beds = TUNE.hutBeds;
-    if (H && typeof H.has === 'function') for (const k of Object.keys(TUNE.beds)) { const n = typeof H.count === 'function' ? H.count(k) | 0 : H.has(k) ? 1 : 0; beds += n * TUNE.beds[k]; }
-    return { beds, used: roster.villagers().filter((m) => m.source === 'rescue').length, stub: !(H && typeof H.has === 'function') };
+    const H = getHome(), real = !!(H && typeof H.homes === 'function');
+    let house = 0; if (real) { try { for (const h of H.homes() || []) house += Math.max(0, h.beds | 0); } catch (e) { house = 0; } }
+    const vs = roster.villagers().filter((m) => m.source === 'rescue');
+    return { beds: TUNE.hutBeds + house, used: vs.length, house, inHouse: vs.filter((m) => m.home === 'house').length, stub: !real };
   }
   const hasBuilding = (kind) => { const H = getHome(); try { return !!(H && H.has && H.has(kind)); } catch (e) { return false; } };
+  /** home.jobs()'s places for a job at its built building, and how many villagers hold it: { slots, used } or null. */
+  function slotsOf(job) {
+    const H = getHome(); if (!H || typeof H.jobs !== 'function') return null;
+    let J = null; try { J = (H.jobs() || []).find((x) => jobId(x.job) === job); } catch (e) { J = null; }
+    return J ? { slots: J.slots, used: roster.villagers().filter((m) => m.job === job).length } : null;
+  }
 
   // ───────── stories and favours ─────────
   function storyToast(c, done) {
@@ -445,8 +459,11 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     const hut = world.hut || { x: -8, z: -6 }, fire = world.fire || { x: 6, z: 8 }, d = world.dock || { x: 0, zroot: 40, zend: 70 };
     const inl = Math.sign(d.zroot - d.zend) || -1;   // from the dock's end towards the shore
     const H = getHome();
-    const need = { rack: 'smokehouse', beach2: 'boatshed', garden: 'garden', top: 'lookout', hutC: 'workshop', hutE: 'workshop' }[kind];
-    if (need && H && H.has && H.has(need) && typeof H.spot === 'function') { const s = H.spot(need); if (s && Number.isFinite(s.x)) return { x: s.x + (i % 3 - 1) * 1.2, z: s.z + 1.5 }; }
+    if (kind.startsWith('b:') && H && typeof H.spot === 'function') {   // a building of home.js: 'b:<id>' (its work place) or 'b:house' (the door)
+      const id = kind.slice(2); let s = null; try { s = H.has(id) ? H.spot(id, WORK_SPOT[id] || 'door') || H.spot(id, 'door') : null; } catch (e) { s = null; }
+      if (s && Number.isFinite(s.x)) return { x: s.x + (i % 3 - 1) * 1.2, z: s.z + ((i / 3) | 0) * 1.2 };
+      kind = id === 'house' ? 'door' : JOB_SPOT_OPEN[id] || 'hutA';
+    }
     const a = i * 2.4;
     switch (kind) {
       case 'landing': return { x: d.x + 2.4, z: d.zroot + inl * 3 };
@@ -461,13 +478,27 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     }
   }
   function targetOf(m, i, plan) {
-    const p = plan === 'fire' ? spotFor('fire', i) : plan === 'work' ? spotFor(JOB_SPOT[m.job] || 'hutA', i) : spotFor('door', i);
+    const need = JOB_NEED[m.job], H = getHome();
+    const work = need && hasBuilding(need) ? 'b:' + need : (JOB_SPOT[m.job] || 'hutA');   // the real building once it stands
+    const door = m.home === 'house' && H && hasBuilding('house') ? 'b:house' : 'door';
+    const p = plan === 'fire' ? spotFor('fire', i) : plan === 'work' ? spotFor(work, i) : spotFor(door, i);
     const obs = world.obstacles || [];   // nobody stands inside a palm, a rack post or the fire ring
     for (let k = 0; k < 3; k++) for (const o of obs) {
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), rr = o.r + 0.5;
       if (d < rr) { if (d > 1e-4) { p.x = o.x + dx / d * rr; p.z = o.z + dz / d * rr; } else p.x = o.x + rr; }
     }
     return p;
+  }
+  // home.js: a new building is a new workplace or door, and a house with spare beds takes in villagers from the lean-to
+  let homeHooked = null;
+  function hookHome() {
+    const H = getHome(); if (!H || H === homeHooked || typeof H.on !== 'function') return;
+    homeHooked = H; H.on('built', () => { rehouse(); for (const V1 of vill.values()) V1.plan = null; });
+    rehouse();
+  }
+  function rehouse() {
+    const h = homes(); let free = h.house - h.inHouse;
+    for (const m of roster.villagers()) { if (free <= 0) break; if (m.source === 'rescue' && m.home !== 'house') { roster.setHome(m.id, 'house'); free--; } }
   }
   function buildVillage() {
     villageOn = true;
@@ -484,7 +515,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
       let V1 = vill.get(m.id);
-      if (!V1 || V1.plan !== plan || V1.job !== m.job || V1.i !== i) {   // where to go: worked out when the plan changes, not every frame
+      if (!V1 || V1.plan !== plan || V1.job !== m.job || V1.home !== m.home || V1.i !== i) {   // where to go: worked out when the plan changes, not every frame
         const tgt = targetOf(m, i, plan === 'inside' ? 'door' : plan);
         if (!V1) {
           const pr = buildPerson(LOOKS[m.id]); scene.add(pr.rig.root);
@@ -493,7 +524,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
           V1.it = it; V1.rm = state.addInteractable(it);
           vill.set(m.id, V1);
         }
-        V1.tx = tgt.x; V1.tz = tgt.z; V1.plan = plan; V1.job = m.job; V1.i = i; V1.best = 1e9; V1.stuck = 0; V1.planT = 0;
+        V1.tx = tgt.x; V1.tz = tgt.z; V1.plan = plan; V1.job = m.job; V1.home = m.home; V1.i = i; V1.best = 1e9; V1.stuck = 0; V1.planT = 0;
       }
       const dx = V1.tx - V1.x, dz = V1.tz - V1.z, d = Math.hypot(dx, dz);
       if (d > 60 || V1.stuck > 3) { V1.x = V1.tx; V1.z = V1.tz; V1.stuck = 0; V1.best = 0; }   // a jump in time, or caught on a palm: they are already there
@@ -552,7 +583,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       if (m.status !== 'crew') return { ok: false, reason: `${m.name} is not aboard.` };
       if (!nearKey()) return { ok: false, reason: `Bring ${m.name} to Driftwood Key first.` };
       const H = homes(); if (H.used >= H.beds) return { ok: false, reason: `There is no free bed on Driftwood Key: ${H.used} of ${H.beds} are taken. Build another home first.` };
-      roster.setStatus(id, 'villager'); if (c && !m.job) roster.setJob(id, ownJob(c)); roster.setHome(id, H.stub ? 'hut' : 'home');
+      roster.setStatus(id, 'villager'); if (c && !m.job) roster.setJob(id, ownJob(c)); roster.setHome(id, H.inHouse < H.house ? 'house' : 'hut');
       const first = save().ms.villager == null; milestone('villager');
       say(`<b>${esc(m.name)} lives on Driftwood Key now</b><span>${c ? `Working as the ${esc(jobName(m.job).toLowerCase())}. “${esc(c.onIsland)}”` : ''}</span>`, 8);
       if (first) state.emit('people-first-villager', id);
@@ -565,6 +596,8 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     }
     if (k === 'job') {
       if (!c || !jobsFor(c).some((j) => j.id === arg)) return { ok: false, reason: 'That job is not one they can take.' };
+      const sl = m.job !== arg && slotsOf(arg);
+      if (sl && sl.used >= sl.slots) return { ok: false, reason: `Every place for a ${jobName(arg).toLowerCase()} is taken: the ${HOME_BUILDINGS[JOB_NEED[arg]].name.toLowerCase()} has room for ${sl.slots}. Build its next step for more.` };
       roster.setJob(id, arg); return { ok: true };
     }
     if (k === 'talk') {
@@ -595,7 +628,8 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       } else if (m.status === 'villager') {
         h += btn(`aboard:${m.id}`, 'Come aboard');
         if (c) for (const j of jobsFor(c)) h += btn(`job:${m.id}:${j.id}`, j.name, (m.job || ownJob(c)) === j.id);
-        const need = JOB_NEED[m.job]; if (need && !hasBuilding(need)) h += `<p class="twp-note">No ${need === 'boatshed' ? 'boat shed' : need} on the Key yet: ${esc(m.name)} works in the open until one is built.</p>`;
+        const need = JOB_NEED[m.job]; if (need && !hasBuilding(need)) h += `<p class="twp-note">No ${esc((HOME_BUILDINGS[need] ? HOME_BUILDINGS[need].name : need).toLowerCase())} on the Key yet: ${esc(m.name)} works in the open until one is built.</p>`;
+        else if (need) { const s = slotsOf(m.job); if (s) h += `<p class="twp-note">${esc(jobName(m.job))}: ${s.used} of ${s.slots} ${s.slots === 1 ? 'place' : 'places'} at the ${esc(HOME_BUILDINGS[need].name.toLowerCase())} taken.</p>`; }
       }
       if (c) h += btn(`talk:${m.id}`, 'Talk');
       h += '</div>';
@@ -637,6 +671,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     animalRescued() { const v = save(); v.an = roster.villagers().filter((m) => m.source === 'rescue').map((m) => m.id); },
     update(dt, t) {
       save();
+      if (homeHooked !== getHome()) hookHome();
       rescues.update(dt, t);
       updateAboard(dt, t);
       const near = nearKey(villageOn ? TUNE.villageDrop : TUNE.villageBuild);
