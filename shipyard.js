@@ -409,7 +409,9 @@ export function createSailPlan(boat, tier) {
 const CRANE_KG = 400;
 // What each tier of a part does (index = level).
 export const BIG_KG = [12, 12, 12, 20], LIVE_KG = [0, 3, 6, 10], ICE_LOSS = [1, 0.5, 1 / 3, 0.2], BOARD_REACH = [3.5, 5.5, 7, 8.5];
-export const LAMP_REACH = [0, 1, 1.25, 1.5], LAMP_GLOW = [0, 1, 1.15, 1.35], FLARE_UP = [0, 34, 40, 50], FLARE_SEC = [0, 9, 13, 18], NEST_RANGE = [0, 1, 1.5, 2.2];
+// LAMP_POOL: the deck lanterns' pool of light at the boat (times LAMP_GLOW): at the best lanterns as bright as the deck lamps
+// at their brightest (boatlooks.js), so pale decks and topsides take a warm light, not a flood of orange.
+export const LAMP_POOL = 0.85, LAMP_REACH = [0, 1, 1.25, 1.5], LAMP_GLOW = [0, 1, 1.15, 1.35], FLARE_UP = [0, 34, 40, 50], FLARE_SEC = [0, 9, 13, 18], NEST_RANGE = [0, 1, 1.5, 2.2];
 // The flats skiff: over water shallower than SKIFF_SHALLOW metres the wait for a bite is this much shorter from her quiet hull,
 // and shorter still when the cast is made standing on her poling platform (you see the fish before they see you).
 export const SKIFF_SHALLOW = 3.5, SKIFF_QUIET = 0.8, SKIFF_SIGHT = 0.62;
@@ -759,15 +761,17 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (m === 'host' && w) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
     if (m === 'solo') boat.autoTrim = up('winch') >= 2;
     stepLines(dt);
-    // lanterns: a pool of light in the free lamp slot, as bright as the stern lantern's glass
+    // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
+    // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
+    // (a refit at night) and keeping it.
     if (shared) {
-      const P = shared.lampPos.value[5], Cc = shared.lampCol.value[5];
+      const P = shared.lampPos.value[5], Cc = shared.lampCol.value[5], hold = shared.lampHold || (shared.lampHold = []);
       const lv = up('lights'), L = lv ? clamp((model.lanternMat.color.r - GLASS_OFF_R) / (GLASS_ON_R - GLASS_OFF_R), 0, 1) : 0;
       if (L > 0.01) {
         const G = RIG[S.tier]; lampPos.set(0, 3.2, G.cz + 0.5).applyEuler(boat.group.rotation).add(boat.position);
-        P.set(lampPos.x, lampPos.y, lampPos.z, (13 + 0.9 * G.L) * LAMP_REACH[lv]); Cc.set(1.0, 0.45, 0.11).multiplyScalar(1.5 * L * LAMP_GLOW[lv]);
-        hud.lampOn = true;
-      } else if (hud.lampOn) { P.w = 0; Cc.set(0, 0, 0); hud.lampOn = false; }
+        P.set(lampPos.x, lampPos.y, lampPos.z, (13 + 0.9 * G.L) * LAMP_REACH[lv]); Cc.set(1.0, 0.45, 0.11).multiplyScalar(LAMP_POOL * L * LAMP_GLOW[lv]);
+        hud.lampOn = true; hold[5] = true;
+      } else if (hud.lampOn) { P.w = 0; Cc.set(0, 0, 0); hud.lampOn = false; hold[5] = false; }
     }
     // flares
     if (net && m !== 'solo') {
