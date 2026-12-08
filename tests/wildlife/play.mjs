@@ -5,7 +5,7 @@
 // 2 a turtle in a net beside the boat: E cuts it free, the rescue log has it, it swims off; it is never caught
 // 3 a pelican with a hook: lifted into the carrying box, handed to the carer at the care pen, notes change with the days, released
 // 4 a young seal with a strap needs the carer: fetched from the pen, then the strap comes off and the seal goes to the pen
-// 5 the aquarium: built (stand-in), a live clownfish goes in, a speared one does not, visitors pay by day, the takings are collected
+// 5 the aquarium: built (home's aquarium), a live clownfish goes in, a speared one does not, visitors pay by day, the takings are collected
 // 6 the ship's cat reacts to a catch in words and comes to beg; the parrot says its line
 // 7 the journal pages (Photos, Rescue log) and a save and load keep everything; no console errors
 import { mkdirSync } from 'fs';
@@ -163,8 +163,12 @@ await ev(() => { localStorage.clear(); const tw = window.__tw; tw.freeze = true;
   const a = await ev(() => {
     const tw = window.__tw, W = tw.wildlife, S = tw.state, out = {};
     const P = W.place('aquarium'); tw.player.setMode('walk', { x: P.x + 2, z: P.z }); tw.advance(0.3);
-    out.p0 = tw.player.prompt; out.built0 = P.built;
-    out.build = W.aquarium.build(); out.built = W.place('aquarium').built;
+    out.p0 = tw.player.prompt; out.built0 = P.built; out.stub = P.stub;
+    // with home.js in the game the tank is home's aquarium building (agent integrate): the stand-in shed is not sold
+    out.stubBuild = W.aquarium.build();
+    const H = tw.home; S.g.money += 1e5; if (!H.claimed) H.claim(); if (!H.has('house')) H.build('house', { free: true, instant: true });
+    out.build = H.build('aquarium', { free: true, instant: true }); tw.advance(0.3); out.built = W.place('aquarium').built;
+    tw.player.setMode('walk', { x: W.place('aquarium').x + 2, z: W.place('aquarium').z }); tw.advance(0.3);
     S.g.bag.length = 0;
     S.addCatch({ speciesId: 'clownfish', name: 'Clownfish', length: 0.09, weight: 0.02, method: 'rod' });
     S.addCatch({ speciesId: 'clownfish', name: 'Clownfish', length: 0.09, weight: 0.02, method: 'spear' });
@@ -177,7 +181,7 @@ await ev(() => { localStorage.clear(); const tw = window.__tw; tw.freeze = true;
     W.openAquarium(); out.panel = document.querySelector('.twl-pan')?.textContent || ''; W.closePanel();
     return out;
   });
-  ok('aquarium: the stand-in tank shed is built for its price', a.built0 === false && a.build.ok && a.built && /build an aquarium/.test(a.p0), JSON.stringify(a.build) + ' ' + a.p0);
+  ok('aquarium: it is home\'s aquarium building; the stand-in shed is not sold beside it', a.built0 === false && a.stub === false && a.stubBuild.ok === false && /at home/.test(a.stubBuild.reason) && a.build.ok && a.built, JSON.stringify(a.build) + ' ' + JSON.stringify(a.stubBuild));
   ok('aquarium: E puts the live clownfish in; the speared one and the snapper stay in the bag', /E put the live fish in the aquarium/.test(a.p1) && a.fish.join() === 'clownfish' && a.bag.join() === 'clownfish:spear,snapper:rod', JSON.stringify(a));
   ok('aquarium: visitors come by day and leave coins, which you take', a.v > 0 && a.tk === a.v * 2 && a.got === a.tk && a.money === a.got, JSON.stringify({ v: a.v, tk: a.tk, got: a.got }));
   ok('aquarium: a visitor talks about the clownfish', /orange fish/.test(a.panel), a.panel.slice(0, 200));

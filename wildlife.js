@@ -33,7 +33,7 @@
 //    two the drafts release because there is no hatchery) go in the tank at home. Visitors come by day and leave coins in
 //    the box; the visitors' lines are section C of the animals draft, each shown only when its animal is in the tank.
 //    "Live" means caught on a line or in a net within WILD.aquarium.liveHours game hours; a speared fish is not live.
-// The care pen and the aquarium are buildings of home.js (agent home). It is not in yet, so this file asks home.building(id)
+// The care pen and the aquarium are buildings of home.js (agent home). It is not in yet, so this file asks home.plot(id) and home.has(id)
 // -> { x, z, r, built } for 'carepen' and 'aquarium' when window.__tw.home (or opts.home) has it, and otherwise stands in a
 // small pen and tank shed of its own near the Driftwood Key dock (the stub aquarium is bought here at WILD.aquarium.stubPrice).
 //
@@ -583,9 +583,16 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
   /** { x, z, r, built, stub } for 'carepen' or 'aquarium' (one reused object per place: copy it to keep it). */
   const places = { carepen: { x: 0, z: 0, r: 3, built: false, stub: true }, aquarium: { x: 0, z: 0, r: 3, built: false, stub: true } };
+  // home.js's api has a `building` getter (the build in progress) that hides its building(id), so read plot + has instead
+  function homePlace(H, id) {
+    if (!H) return null;
+    if (typeof H.building === 'function') { const b = H.building(id); if (b && Number.isFinite(b.x)) return b; }
+    if (typeof H.plot === 'function' && typeof H.has === 'function') { const p = H.plot(id); if (p && Number.isFinite(p.x)) return { x: p.x, z: p.z, r: Math.max(p.w || 6, p.d || 6) / 2, built: H.has(id) }; }
+    return null;
+  }
   function placeOf(id) {
     const H = homeApi(), o = places[id];
-    if (H && typeof H.building === 'function') { const b = H.building(id); if (b && Number.isFinite(b.x)) { o.x = b.x; o.z = b.z; o.r = b.r ?? 3.5; o.built = !!b.built; o.stub = false; return o; } }
+    const b = homePlace(H, id); if (b) { o.x = b.x; o.z = b.z; o.r = b.r ?? 3.5; o.built = !!b.built; o.stub = false; return o; }
     const s = stubSpots()[id];
     o.x = s.x; o.z = s.z; o.r = s.r; o.built = id === 'carepen' ? true : !!D().aq.built; o.stub = true;
     return o;
@@ -593,7 +600,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // the stand-in models (only while home.js is not there)
   let stubGroup = null;
   function buildStubs() {
-    if (stubGroup || (homeApi() && homeApi().building)) return;
+    if (stubGroup || homePlace(homeApi(), 'aquarium')) return;
     stubGroup = new THREE.Group(); stubGroup.name = 'wildlife-stand-ins'; scene.add(stubGroup);
     const S = stubSpots(), wood = makeToonMaterial({ color: '#8a6a44' });
     { const p = S.carepen, y = world.groundAt(p.x, p.z), parts = [];
