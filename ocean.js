@@ -2242,10 +2242,11 @@ export function createBoat(scene, ocean, world) {
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)
-      if (TU.spar && !pup && !moored && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
-      for (const o of TU.probes) if (!pup && !moored && !hit && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+      if (TU.spar && !pup && !moored && boat.speed >= 0 && groundAt(nx + fx * TU.spar, nz + fz * TU.spar) > -0.25) hit = 1;
+      // (a probe at one end does not stop her going the other way: she backs off what her bow touched, or rows off what her stern did)
+      for (const o of TU.probes) if (!pup && !moored && !hit && o * boat.speed >= 0 && groundAt(nx + fx * o, nz + fz * o) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (TU.twin && !pup && !moored && !hit) for (const o of TU.probes) for (let sd = -1; sd <= 1 && !hit; sd += 2)   // the catamaran: each hull touches for itself
-        if (groundAt(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
+        if (o * boat.speed >= 0 && groundAt(nx + fx * o + lx * sd * TU.twin, nz + fz * o + lz * sd * TU.twin) > -TU.ground) hit = o === 0 ? (boat.speed >= 0 ? 1 : -1) : Math.sign(o);
       if (hit) {
         const e = 4, gx = groundAt(pos.x + e, pos.z) - groundAt(pos.x - e, pos.z), gz = groundAt(pos.x, pos.z + e) - groundAt(pos.x, pos.z - e);
         const gl = Math.hypot(gx, gz);

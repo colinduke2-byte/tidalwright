@@ -23,7 +23,7 @@ const shot = async (name) => { if (filter && !name.includes(filter)) return; awa
 const report = (tag) => h.ev((tag) => { const tw = window.__tw, c = tw.cabins; return `${tag}: below=${c.below} busy=${c.busy} mode=${tw.player.mode} indoors=${tw.player.indoors} local=${JSON.stringify(c.local, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v)} camDist=${(+tw.cam.distance).toFixed(2)} prompt="${tw.player.prompt}" msg="${tw.player.message}"`; }, tag).then(console.log);
 for (const tier of tiers) {
   const T = `t${tier}`;
-  await h.ev(async (tier) => { await window.__fit(tier, true); window.__sea(12); const tw = window.__tw; tw.crew.standAt(0, (tw.yard.shown.tier | 0) === 3 ? 2.0 : -0.75); /* aft of her cabin house (the deckhouse on the three-master) */ tw.cam.reset(tw.boat.heading + 0.5, 0.35); tw.cam.settle(); tw.advance(0.6); }, tier);
+  await h.ev(async (tier) => { await window.__fit(tier, true); window.__sea(12); const tw = window.__tw; const t = tw.yard.shown.tier | 0, { RIG } = await import('./ship.js'), G = RIG[t], hz = G.houses[G.cabin || 0].z0; tw.crew.standAt(0, t === 3 ? 2.0 : t >= 7 ? hz - 0.42 : -0.75); /* aft of her cabin house (the deckhouse on the three-master; the lugger's and the catamaran's own hatch) */ tw.cam.reset(tw.boat.heading + 0.5, 0.35); tw.cam.settle(); tw.advance(0.6); }, tier);
   await report(`${T} deck`); await shot(`${T}-hatch-from-deck`);
   await h.ev(() => { const tw = window.__tw; tw.pressed.add('KeyE'); tw.advance(0.12); });
   await report(`${T} after E`);

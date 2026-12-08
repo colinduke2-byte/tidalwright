@@ -40,7 +40,8 @@ const rows = await h.ev(async () => {
   S.g.time = 9 / 24 * 1200; pl.setMode('walk', { x: tw.world.hut.x + 4, z: tw.world.hut.z + 4 }); tw.advance(4);
   const it = S.interactables.find((o) => o.id === 'villager-nell');
   ok('Nell walks on the Key and can be talked to', !!it && it.enabled(), it ? `${Math.round(it.x)},${Math.round(it.z)}` : 'none');
-  if (it) { const before = toasts(); it.use(); tw.advance(0.2); ok('Nell says a line from the drafts', toasts() !== before && /Nell/.test(toasts()), toasts().slice(-140)); }
+  if (it) { const before = toasts(); it.use(); tw.advance(0.2); ok('Nell says a line from the drafts', toasts() !== before && /Nell/.test(toasts()), toasts().slice(-140));
+    ok('her toast breaks the line between her name and her words', /<b>Nell<\/b>[^<]*<br><span>/.test(toasts()), toasts().slice(-140)); }
   // she walks home from the landing (about 34 m at walking pace, after the 4 s she stood talking): no timer hides her on the way
   S.g.time = 23 / 24 * 1200; tw.advance(45);
   const it2 = S.interactables.find((o) => o.id === 'villager-nell');
@@ -53,6 +54,7 @@ const rows = await h.ev(async () => {
   pressE(); ok('she holds on', !!R.built?.sw);
   pl.setMode('swim', { x: B.position.x + 3, z: B.position.z + 1 }); tw.advance(0.6);
   ok('back at the boat, Rosa is aboard', P.roster.get('rosa')?.status === 'crew', P.roster.get('rosa')?.status);
+  ok('a rescue toast breaks the line between its title and its text', /<\/b><br><span>/.test(toasts()) && !/<\/b><span>/.test(toasts()), toasts().slice(-160));
   // 4. a sinking boat that goes down first
   R.force('maud'); inc = R.incident; pl.setMode('helm'); B.position.set(inc.x + 400, 0, inc.z); tw.advance(0.5);
   ok('the sinking boat is seen and the clock runs', inc.seen && inc.sink < 300, inc.sink);

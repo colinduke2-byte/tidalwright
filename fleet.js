@@ -320,7 +320,7 @@ export function buildCatDeck(B, D, G, K, glass) {
     B.box(0.05, 0.035, 0.14, C.dark, r(y + 0.1) + 0.015, y + 0.1, m.z); B.box(0.05, 0.035, 0.14, C.dark, -r(y - 0.05) - 0.015, y - 0.05, m.z);
     B.geo(new THREE.TorusGeometry(0.08, 0.024, 4, 8), C.rope, B.at(r(y) + 0.05, y + 0.005, m.z, 0, Math.PI / 2, 0));
     B.box(0.07, 0.09, 0.06, C.dark, 0, m.sheet.y, m.sheet.z); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.075, 8), C.brass, B.at(0, m.sheet.y, m.sheet.z, 0, 0, Math.PI / 2)); }
-  B.tag('lifering'); for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(0.17, 0.05, 6, 5, Math.PI / 2), k % 2 ? '#ffffff' : C.stripe, B.at(0.36, dy(-0.45) + 0.36, -0.51, 0, 0, k * Math.PI / 2));
+  B.tag('lifering'); for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(0.17, 0.05, 6, 5, Math.PI / 2), k % 2 ? '#ffffff' : C.stripe, B.at(0.72, dy(-0.45) + 0.62, -0.502, 0, 0, k * Math.PI / 2));   // (beside her saloon's door, against the house)
   B.tag('door'); B.geo(new THREE.CylinderGeometry(0.03, 0.05, 0.07, 6), C.brass, B.at(-0.33, dy(-0.45) + 0.5, -0.49));
   // Mooring cleats on the hulls' decks, the taffrail on its balusters along the after beam, the stern lantern's pole.
   B.tag('cleats'); for (const z of [-2.4, 2.4, 6.6]) for (const sx of [1, -1]) { const x = sx * (K.deckEdge(z) - 0.16), y = dy(z); B.box(0.05, 0.05, 0.05, C.dark, x, y + 0.03, z); B.box(0.04, 0.03, 0.22, C.dark, x, y + 0.065, z); }

@@ -71,5 +71,20 @@ for (let tier = 0; tier < TIERS.length; tier++) {
     else check(r.at[0] - o.at[0] > 1.1, `tier ${tier} (${name}) ${shore}: now grounds at z ${r.at[0].toFixed(2)}, ${(r.at[0] - o.at[0]).toFixed(2)} m further in than before (z ${o.at[0].toFixed(2)}; her old bow probe reached 1.2 m past her forefoot)`);
   }
 }
+// Backing off: her bow already in a root wall (the shut mouth of a canal she cannot enter) over a canal bottom with a ripple in
+// it, she backs straight off with the oars astern. Before, any probe touching stopped every move, so only the shove toward
+// deeper water moved her, and over a rippled bottom that pointed along the wall, not away from it (tests/row/canals-node.mjs,
+// the lugger at Firefly Reach and the catamaran at Heron Run).
+for (let tier = 0; tier < TIERS.length; tier++) {
+  const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
+  const ground = (x, z) => (z > 40 ? -0.2 : -2.4 + 0.02 * Math.sin(x * 0.9));
+  const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: 0, heading: 0 } });
+  applyTune(boat, tier, {});
+  boat.position.set(0, 0, 40.3 - boat.tune.probes[0]); boat.heading = 0;   // her forefoot 0.3 m into the wall
+  let t = 0; const z0 = boat.position.z, x0 = boat.position.x;
+  for (let n = 0; n < 90; n++) { t += DT; SHARED.time.value = t; ocean.update(t, boat.position); boat.heading = 0; boat.speed = -0.6; boat.update(DT, t, { rudder: 0, trim: 0, crewed: true }); }
+  const back = z0 - boat.position.z, side = Math.abs(boat.position.x - x0);
+  check(back > 1.2 && side < 0.5, `tier ${tier} (${TIERS[tier].name}): backs off a root wall her bow is in, ${back.toFixed(2)} m astern in 3 s (${side.toFixed(2)} m sideways)`);
+}
 console.log(fails ? `${fails} check(s) failed` : 'all grounding checks pass');
 process.exit(fails ? 1 : 0);

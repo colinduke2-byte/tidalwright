@@ -2,8 +2,9 @@
 // each spot's prompt and its real use (chart -> map, bookshelf -> journal, stove, sink, livewell and ice room -> a plain sentence, bunk after dark -> sleep and save), the hat
 // comes off and goes back on, nothing from deck works below (going over the side, the spear, fishing), and E at the
 // ladder brings you back on deck with the openings closed. For the cutter, the schooner, the classic three-master (her
-// saloon is under the deckhouse; the doghouse has no way below) and the sloop's cuddy; the open boats have no cabin.
-//   node --import ./tests/zone/on-index.mjs tests/cabin/walk.mjs
+// saloon is under the deckhouse; the doghouse has no way below), the sloop's cuddy, the pearl lugger's sitting cabin and
+// the catamaran's saloon in her bridge-deck house; the open boats have no cabin.
+//   node --import ./tests/zone/on-index.mjs tests/cabin/walk.mjs [tiers, default 1,2,3,0,7,8]
 import { open } from '../zone/harness.mjs';
 const h = await open('index.html', 'play=1', { width: 640, height: 360 });
 let fails = 0;
@@ -13,7 +14,7 @@ await h.ev(async () => {
   window.__fit = async (tier, bunk) => {
     // your own boat (the bunk sleeps only on your own boat): the save's yard record, then drawn as she is
     const Y = await import('./shipyard.js');
-    tw.state.g.yard = Y.cleanYard({ tier, owned: [0, 1, 2, 3], up: bunk ? { bunk: 1, livewell: 1, icebox: 1 } : {} }, true);
+    tw.state.g.yard = Y.cleanYard({ tier, owned: [0, 1, 2, 3, tier], up: bunk ? { bunk: 1, livewell: 1, icebox: 1 } : {} }, true);
     tw.yard.preview(null); tw.advance(0.1);
     if ((tw.yard.shown.tier | 0) !== tier || !!(tw.yard.shown.up && tw.yard.shown.up.bunk) !== bunk) throw new Error('the yard did not take the test boat');
     tw.weather.force('calm', { instant: true }); tw.state.g.time = 12 * 50; tw.player.setMode('helm');
@@ -27,8 +28,8 @@ await h.ev(async () => {
 const st = () => h.ev(() => window.__st());
 const press = (code, sec) => h.ev(([c, s]) => window.__press(c, s), [code, sec]);
 
-for (const tier of [1, 2, 3, 0]) {
-  const T = ['sloop', 'cutter', 'schooner', 'three-master'][tier];
+for (const tier of (process.argv[2] || '1,2,3,0,7,8').split(',').map(Number)) {
+  const T = { 0: 'sloop', 1: 'cutter', 2: 'schooner', 3: 'three-master', 7: 'pearl lugger', 8: 'catamaran' }[tier];
   await h.ev((t) => window.__fit(t, true), tier);
   let s = await st();
   ok(s.prompt === 'E go below', `${T}: at the hatch the prompt is "E go below" (${s.prompt})`);

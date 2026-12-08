@@ -129,6 +129,12 @@ check(ground[CAT] && Math.abs(ground[CAT].depth - 0.5) < 0.03, `catamaran: groun
   check(pr.z1 - pr.z0 > 11 && hb < 0.75 && hb < FLEET.cat.off / 3, `catamaran: each hull ${(pr.z1 - pr.z0).toFixed(1)} m long and at most ${(2 * hb).toFixed(2)} m wide, ${(2 * (FLEET.cat.off - hb)).toFixed(2)} m of open water between them`);
   applyTune(S.boat, 2, {}); check(T.twin === 0 && T.punch === 1 && T.anchorK === 1, 'changing to another boat puts the sea back to one hull, the plain head sea and the plain anchor');
   check(G.cat && G.masts.length === 1 && !G.gaff && 2 * (FLEET.cat.off + Math.max(...FLEET.cat.hullB)) > 5.5, `catamaran: one Bermudan mast, ${(2 * (FLEET.cat.off + Math.max(...FLEET.cat.hullB))).toFixed(2)} m across her two hulls`); }
+{ // her smoker stands in the lee of her house, against its side, not out on her open side deck (galley.js deckPlan)
+  const { deckPlan } = await import('../../galley.js'), G = RIG[CAT], h = G.houses[0];
+  const geo = { sheer: () => FLEET.cat.deck + G.bul, beam: () => FLEET.cat.off + 0.6, half: () => FLEET.cat.off + 0.6, bul: G.bul };   // (her deck is flat, side to side)
+  const sm = deckPlan(CAT, geo).smoker, inX = sm.x - sm.w / 2;
+  check(inX > h.w && inX < h.w + 0.12 && sm.z - sm.d / 2 - 0.15 > h.z0 && sm.z + sm.d / 2 < h.z1 && h.ports.every((z) => Math.abs(z - sm.z) > sm.d / 2 + 0.12),
+    `catamaran: her smoker stands against her house's side (its inner face ${(inX - h.w).toFixed(2)} m off it), between ${h.ports[0]} and ${h.ports[1]} m, clear of the ports, with its firebox inside the house's length`); }
 
 console.log(fails ? `${fails} check(s) failed` : 'all fleet checks pass');
 process.exit(fails ? 1 : 0);

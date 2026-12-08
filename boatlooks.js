@@ -343,13 +343,13 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
     }
     const P = SHARED.lampPos.value[5], Cc = SHARED.lampCol.value[5];
     const k = (shownLook.string ? 0.7 : 0) + (shownLook.glow ? 0.45 : 0);
-    const free = lampMine || P.w === 0;
+    const free = !(SHARED.lampHold && SHARED.lampHold[5]) && (lampMine || P.w === 0);   // (the shipyard's lanterns hold it while they burn)
     if (k > 0 && night > 0.02 && free) {
       const G = RIG[shownTier];
       lampPos.set(0, 2.6, G.cz || 0).applyEuler(boat.group.rotation).add(boat.position);
       P.set(lampPos.x, lampPos.y, lampPos.z, 6 + 0.55 * (G.L || 7)); Cc.set(1.0, 0.5, 0.16).multiplyScalar(k * night); lampMine = true;
-    } else if (lampMine && (k === 0 || night <= 0.02)) { P.w = 0; Cc.set(0, 0, 0); lampMine = false; }
-    else if (lampMine && !free) lampMine = false;
+    } else if (lampMine && !free) lampMine = false;
+    else if (lampMine && (k === 0 || night <= 0.02)) { P.w = 0; Cc.set(0, 0, 0); lampMine = false; }
   }
 
   // ───────── below deck: built into the cabin as cabins.js builds it (CABIN_HOOKS) ─────────
@@ -624,7 +624,7 @@ function buildFurniture(c, L, photos) {
   // ladder (cabins.js: x from the settee's front out to the hull, z = za + 0.5), in the sloop's cuddy on the after bulkhead
   const zb = S.sit ? za + 0.012 : za + 0.5 + 0.004, xIn = S.sit ? 0.3 : S.xs + 0.06;
   const yMid = S.sit ? Math.min(sole + 1.3, yc - 0.3) : Math.min(S.seat + 0.78, yd(za + 0.5) - 0.2);
-  const xOut = Math.max(xIn + 0.3, xh(zb, yMid + 0.15) - 0.1);
+  const xOut = Math.max(xIn + 0.3, (S.sit && S.galley && c.aftX ? c.aftX(yMid + 0.15) : xh(zb, yMid + 0.15)) - 0.1);   // (the lugger's and the catamaran's: inside the house walls)
   if (L.cablamp) {
     B.tag('cabin-lamp2');
     const x = Math.min(xOut, xIn + 0.62), y = yMid + 0.02;
