@@ -18,10 +18,13 @@
 //  - E beside it pets it, or feeds it when it is hungry (the cat a small fish from the bag, the parrot fruit and seed from the stores). A petted and fed pet is happier (mood 0..1): it
 //    comes to meet you, purrs, and carries its tail high. A neglected one is only quieter: nothing is ever taken away.
 //  - saved in state.g.pet (old saves have none). Co-op: the host's pet is drawn on the host's boat for everyone (sharedW.pet).
+//    A guest can pet it, and feed it when it is hungry (the cat a small fish from the guest's own bag): the host's pet is
+//    petted or fed (request 'pet', agent coophome); naming and buying stay the host's.
 import * as THREE from 'three';
 import { RIG } from './ship.js';
 import { sfx } from './sfx.js';
 import { buildPet, COAT_NAMES } from './pet-model.js';
+import { coopHub } from './coophome.js';
 import { PET, PET_PRICE, NAME_MAX, COAT_COUNT, cleanName, cleanRec, ageRec, moodWord, hungerWord, petLine } from './pet-data.js';
 
 const TAU = Math.PI * 2;
@@ -499,7 +502,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if (!G.has || G.type !== type || G.coat !== coat) { G.fresh = true; }
     G.has = true; G.type = type; G.coat = coat; G.name = cleanName(p.n);
     G.tx = clamp(+p.x || 0, -3, 3); G.tz = clamp(+p.z || 0, -6, 16); G.ty = clamp((+p.h || 0) / 100, 0, 3); G.tyaw = clamp(+p.f || 0, -7, 7);
-    G.act = ACT_NAME[clamp(p.a | 0, 0, ACT_NAME.length - 1)] || 'idle'; G.mood = clamp((+p.m || 0) / 100, 0, 1); G.perch = type === 'parrot';
+    G.act = ACT_NAME[clamp(p.a | 0, 0, ACT_NAME.length - 1)] || 'idle'; G.mood = clamp((+p.m || 0) / 100, 0, 1); G.perch = type === 'parrot'; G.hungry = p.u === 1;
     if (Number.isFinite(p.e) && p.e !== G.sndN) { if (G.sndN >= 0) { const kinds = ['meow', 'mew', 'purr', 'chatter', 'squawk', 'whistle', 'chirp']; const kk = kinds[p.s | 0]; if (kk) { const vol = clamp(1 - (E.camD || 0) / 22, 0, 1); if (vol > 0.04) sfx.pet(kk, vol * 0.9); } } G.sndN = p.e; }
   }
   const KINDS = ['meow', 'mew', 'purr', 'chatter', 'squawk', 'whistle', 'chirp'];
@@ -551,7 +554,7 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     if (mode() === 'host' && sharedW) {
       const p = sharedW.pet || (sharedW.pet = {});
       p.k = rec.type === 'cat' ? 'c' : 'p'; p.c = rec.coat; p.n = rec.name; p.x = Math.round(B.x * 100) / 100; p.z = Math.round(B.z * 100) / 100; p.f = Math.round(B.yaw * 100) / 100;
-      p.h = Math.round((rec.type === 'parrot' ? B.y : 0) * 100); p.a = ACT[B.act] ?? 0; p.m = Math.round(rec.mood * 100); p.e = B.sndN; p.s = Math.max(0, KINDS.indexOf(B.sndK));
+      p.h = Math.round((rec.type === 'parrot' ? B.y : 0) * 100); p.a = ACT[B.act] ?? 0; p.m = Math.round(rec.mood * 100); p.e = B.sndN; p.s = Math.max(0, KINDS.indexOf(B.sndK)); p.u = rec.fed < PET.hungryBelow ? 1 : 0;
     } else if (sharedW && sharedW.pet) delete sharedW.pet;
     saveT += dt; if (saveT > 20) { saveT = 0; if (rec) state.g.pet = rec; }
   }
@@ -594,9 +597,10 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
     state.g.pet = rec;
     return true;
   }
-  function feedIt() {
+  function feedIt(given = null) {
     if (!rec) return false;
-    const parrot = rec.type === 'parrot', f = parrot ? null : smallFish();   // the parrot eats fruit and seed from the ship's stores
+    const parrot = rec.type === 'parrot', f = parrot || given ? null : smallFish();   // the parrot eats fruit and seed from the ship's stores
+    if (given && !parrot) { rec.fed = 1; rec.mood = clamp(rec.mood + PET.feedMood, 0, 1); B.petAt = gT; B.path = null; B.goal = null; state.g.pet = rec; setAct('eat', 3.2); B.eatT = 0; lastSaid = petLine(rec, 'fed', given); say(lastSaid, gT); sound('mew', 0.8); return true; }
     if (!parrot && !f) { say(`You have no small fish to spare. ${label()} would take one under ${FEED_KG} kg.`, gT); return false; }
     if (f) state.removeFish([f.id]);
     rec.fed = 1; rec.mood = clamp(rec.mood + PET.feedMood, 0, 1); B.petAt = gT; B.path = null; B.goal = null; state.g.pet = rec;
@@ -609,23 +613,40 @@ export function createPet({ scene, boat, player, crew, yard = null, state, camer
 
   // ---- E beside it (hooks wrap whatever is set, cabins.js goes outside this one)
   let nameDialog = null, promptKind = '';
-  const reachOf = () => (rec && rig && shown && E.aboard && !E.seated && mode() !== 'guest' ? Math.hypot(B.x - E.px, B.z - E.pz) : 99);
+  const reachOf = () => (((rec && mode() !== 'guest') || (mode() === 'guest' && G.has)) && rig && shown && E.aboard && !E.seated ? Math.hypot(B.x - E.px, B.z - E.pz) : 99);
+  // a guest: pet or feed the host's pet (the host's record changes; the cat's fish comes from the guest's own bag)
+  const gLabel = () => G.name || (G.type === 'cat' ? 'the ship\'s cat' : 'the ship\'s parrot');
+  function guestPetAct(kind) {
+    const C = coopHub.inst; if (!C) return;
+    if (kind === 'feed') {
+      const f = G.type === 'parrot' ? null : smallFish();
+      if (G.type !== 'parrot' && !f) { say(`You have no small fish to spare. ${gLabel()} would take one under ${FEED_KG} kg.`, gT); return; }
+      if (f) state.removeFish([f.id]);
+      C.send('pet', { a: 'feed', n: f ? String(f.name).slice(0, 40) : '' });
+      say(f ? `You give ${gLabel()} the ${String(f.name).toLowerCase()}.` : `You give ${gLabel()} some fruit and seed.`, gT);
+    } else { C.send('pet', { a: 'pet' }); say(G.type === 'parrot' ? `${gLabel()} bobs and whistles at you.` : `${gLabel()} purrs.`, gT); }
+  }
+  if (net && net.onRequest) net.onRequest((peer, req) => {
+    if (!req || req.k !== 'pet' || mode() !== 'host' || !rec) return;
+    if (req.a === 'feed') feedIt(typeof req.n === 'string' && req.n ? req.n : null) || petIt(); else petIt();
+  });
   let otherI = player.onInteract || null, otherN = player.onNear || null;
   const mineI = (t) => {
     if (promptKind && player.prompt && player.prompt === promptText()) {
-      if (promptKind === 'name') openNameDialog(); else if (promptKind === 'feed') feedIt(); else petIt();
+      if (mode() === 'guest') guestPetAct(promptKind); else if (promptKind === 'name') openNameDialog(); else if (promptKind === 'feed') feedIt(); else petIt();
       return true;
     }
     return otherI ? otherI(t) : false;
   };
-  const promptText = () => (promptKind === 'name' ? `E name ${label()}` : promptKind === 'feed' ? `E feed ${label()}` : `E pet ${label()}`);
+  const promptText = () => { const L = mode() === 'guest' ? gLabel() : label(); return promptKind === 'name' ? `E name ${L}` : promptKind === 'feed' ? `E feed ${L}` : `E pet ${L}`; };
   const mineN = () => {
     if (otherN) otherN();
     promptKind = '';
-    if (!rec || player.mode !== 'crew' || player.indoors || reachOf() > REACH) return;
+    const gst = mode() === 'guest';
+    if ((!rec && !gst) || player.mode !== 'crew' || player.indoors || reachOf() > REACH) return;
     const p = player.prompt || '';
     if (p && p !== 'E jump overboard' && p !== 'E step ashore') return;   // a seat, the hatch or a deck fitting comes first
-    promptKind = !rec.name ? 'name' : rec.fed < PET.hungryBelow && (rec.type === 'parrot' || smallFish()) ? 'feed' : 'pet';
+    promptKind = gst ? (G.hungry && (G.type === 'parrot' || smallFish()) ? 'feed' : 'pet') : !rec.name ? 'name' : rec.fed < PET.hungryBelow && (rec.type === 'parrot' || smallFish()) ? 'feed' : 'pet';
     player.prompt = promptText();
     if (crew) crew.prompt = player.prompt;
   };

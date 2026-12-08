@@ -31,6 +31,9 @@
 // Beds: TUNE.hutBeds in the hut's lean-to, plus the beds home.homes() gives. A villager who moves in gets a bed in the
 // house while it has a spare one (roster home 'house'), else in the lean-to ('hut').
 //
+// Co-op (agent coophome): the host publishes the rescued crew aboard and the villagers (sharedW.vil, coophome-rules.js
+// encodeVillage); a guest draws the host's people (aboard the shared boat and on the host's Key) instead of its own, and can
+// talk to them (the lines are the guest's own; nothing in the host's save changes). A guest's own crew wait in its own save.
 // Saved in state.g.people.v: { v, q: { crewId: { s, p } }, fav: { folkId: { st, p } }, folk: { folkId: { n, d, f, said: {} } },
 //   ms: { rescue, villager, bigFish, boat, light }, boats, away, hc: [ids], an: [ids], got: [crewId], talks: { crewId: n } }.
 import * as THREE from 'three';
@@ -39,6 +42,8 @@ import { getRoster, ROSTER_STATIONS } from './roster.js';
 import { createRescues, LOOKS, buildPerson } from './rescues.js';
 import { deckY } from './crew.js';
 import { JOBS as HOME_JOBS, BUILDINGS as HOME_BUILDINGS } from './home.js';
+import { coopHub } from './coophome.js';
+import { encodeVillage, decodeVillage } from './coophome-rules.js';
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
 export const TUNE = {
@@ -309,7 +314,17 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   const focus = () => (player.mode === 'helm' ? boat.position : player.position);
   const WX = { storm: false, rain: false };
   const wx = () => { const s = weather && weather.state; WX.storm = !!s && (s.kind === 'storm' || s.storm > 0.55); WX.rain = !!s && s.rain > 0.3; return WX; };
-  const statusOf = (id) => { const m = roster.get(id); return m ? m.status : null; };
+  const isGuest = () => !!(net && net.mode === 'guest');
+  let gList = [], gSig = '', coopT = 0, wasGuest = false;   // co-op: the host's people (a guest), and their signature
+  const memberOf = (id) => (isGuest() ? gList.find((m) => m.id === id) || null : roster.get(id));
+  function coopPeople(dt) {
+    const C = coopHub.inst; if (!C) return;
+    if (isGuest() !== wasGuest) { wasGuest = isGuest(); gSig = ''; gList = []; listDirty = true; }
+    if ((coopT -= dt) > 0) return; coopT = 0.5;
+    if (C.mode === 'host') C.publish('vil', encodeVillage(roster.list()));
+    else if (C.mode === 'guest') { const w = C.hostW('vil'), sg = JSON.stringify(w); if (sg !== gSig) { gSig = sg; gList = decodeVillage(w, (id) => (crewOf(id) ? crewOf(id).name : id)); listDirty = true; } }
+  }
+  const statusOf = (id) => { const m = memberOf(id); return m ? m.status : null; };
   function placeOf(at) {
     const P = PLACES[at];
     if (P.dock) { const d = world.dock; return d ? { x: d.x, z: (d.zroot + d.zend) / 2, r: P.r + Math.abs(d.zroot - d.zend) / 2 } : { x: 0, z: 60, r: 40 }; }
@@ -434,8 +449,9 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   const aboardRigs = new Map();   // id -> person
   let aboardList = [], villList = [], listDirty = true;   // rebuilt when the roster changes, not every frame
   function relist() {
-    aboardList = roster.aboard().filter((m) => m.source === 'rescue' && LOOKS[m.id]).slice(0, 4);
-    villList = roster.villagers().filter((m) => m.source === 'rescue' && LOOKS[m.id]);
+    const g = isGuest();
+    aboardList = (g ? gList.filter((m) => m.status === 'crew') : roster.aboard()).filter((m) => m.source === 'rescue' && LOOKS[m.id]).slice(0, 4);
+    villList = (g ? gList.filter((m) => m.status === 'villager') : roster.villagers()).filter((m) => m.source === 'rescue' && LOOKS[m.id]);
     for (const [id, pr] of aboardRigs) if (!aboardList.some((m) => m.id === id)) { if (pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); dispose(pr); aboardRigs.delete(id); }
     for (const [id, V1] of vill) if (!villList.some((m) => m.id === id)) removeVillager(id, V1);
     listDirty = false;
@@ -521,6 +537,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     rehouse();
   }
   function rehouse() {
+    if (isGuest()) return;   // the host's Key: the host's villagers
     const h = homes(); let free = h.house - h.inHouse;
     for (const m of roster.villagers()) { if (free <= 0) break; if (m.source === 'rescue' && m.home !== 'house') { roster.setHome(m.id, 'house'); free--; } }
   }
@@ -573,9 +590,9 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
   }
   const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   function talkVillager(id) {
-    const v = save(), c = crewOf(id), m = roster.get(id), V1 = vill.get(id); if (!c || !m) return;
+    const v = save(), c = crewOf(id), m = memberOf(id), V1 = vill.get(id); if (!c || !m) return;
     if (V1) V1.talkT = 4;
-    feed({ k: 'crew', who: id, onKey: Math.hypot(player.position.x, player.position.z) < TUNE.keyR });
+    if (!isGuest()) feed({ k: 'crew', who: id, onKey: Math.hypot(player.position.x, player.position.z) < TUNE.keyR });
     const w = wx(), fire = world.fire, atFire = !!(V1 && fire && Math.hypot(V1.x - fire.x, V1.z - fire.z) < 5);
     const hc = v.hc.includes(id), an = v.an.includes(id);
     const closest = c.key.closestTo, closestHere = statusOf(closest) === 'villager';
@@ -605,6 +622,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       return roster.assign(id, arg);
     }
     if (k === 'move') {
+      if (isGuest()) return { ok: false, reason: `You are in a friend's game. ${m.name} can move in on your own Key when you sail alone.` };
       if (m.status !== 'crew') return { ok: false, reason: `${m.name} is not aboard.` };
       if (!nearKey()) return { ok: false, reason: `Bring ${m.name} to Driftwood Key first.` };
       const H = homes(); if (H.used >= H.beds) return { ok: false, reason: `There is no free bed on Driftwood Key: ${H.used} of ${H.beds} are taken. Build another home first.` };
@@ -697,6 +715,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     update(dt, t) {
       save();
       if (homeHooked !== getHome()) hookHome();
+      coopPeople(dt);
       rescues.update(dt, t);
       updateAboard(dt, t);
       const near = nearKey(villageOn ? TUNE.villageDrop : TUNE.villageBuild);

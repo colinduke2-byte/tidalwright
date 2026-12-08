@@ -37,14 +37,17 @@
 // -> { x, z, r, built } for 'carepen' and 'aquarium' when window.__tw.home (or opts.home) has it, and otherwise stands in a
 // small pen and tank shed of its own near the Driftwood Key dock (the stub aquarium is bought here at WILD.aquarium.stubPrice).
 //
-// Saved in state.g.wild (old saves have none; data() fills the defaults). Co-op: everything here is your own; a guest can
-// take pictures, the rescues and the aquarium are not shared yet. Randomness uses its own seeded generator, never
+// Saved in state.g.wild (old saves have none; data() fills the defaults). Co-op: photos, research and the animals in trouble
+// are each player's own. The care pen and the aquarium are the host's (agent coophome): the host publishes them (sharedW.wild);
+// a guest looks in, hands the animals in its carrying box to the host's carer, puts its live fish in the host's tank (they
+// become the host's), and releases a ready animal (the thanks are the releaser's). The takings stay the host's. Randomness uses its own seeded generator, never
 // Math.random, so nothing else in the game draws different numbers because of this file. Nothing allocates per frame.
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
+import { coopHub } from './coophome.js';
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
@@ -989,6 +992,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
 
   // the care pen and the carrying box
   function penAction() {
+    if (mode() === 'guest') return guestPen();
     const R = D().res, day = state.g.day | 0;
     if (R.carry.length) {
       const n = R.carry.length, names = R.carry.map((a) => lcFirst(RESCUE_BY_ID[a.k].name));
@@ -1008,6 +1012,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
   function penLabel() {
     const R = D().res, A = R.active, K = A && RESCUE_BY_ID[A.k];
+    if (mode() === 'guest' && !R.carry.length) return 'E look in the care pen';
     if (R.carry.length) return `E hand the ${R.carry.map((a) => lcFirst(RESCUE_BY_ID[a.k].name)).join(' and the ')} to the carer`;
     if (K && K.help === 'carer' && !R.carer) return 'E ask the carer to come with you';
     const ready = R.pen.filter((a) => careStage(a, nowDay()) === 2).length;
@@ -1071,6 +1076,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   state.on('time', (h) => { if (h >= 9) aqDay(); });
   function liveCount() { let n = 0; for (const f of state.g.bag) if (isLive(f, state.g)) n++; for (const f of state.g.hold) if (isLive(f, state.g)) n++; return n; }
   function aqLabel() {
+    if (mode() === 'guest') return liveCount() ? 'E put your live fish in the aquarium' : 'E look at the aquarium';
     const P = placeOf('aquarium'), A = D().aq;
     if (!P.built) return 'E the tank shed: build an aquarium';
     const live = liveCount();
@@ -1079,10 +1085,72 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     return 'E look at the aquarium';
   }
   function aqAction() {
+    if (mode() === 'guest') return guestAq();
     const P = placeOf('aquarium'); if (!P.built) { openAquarium(); return 'open'; }
     if (liveCount()) { const r = aqAddFromBag(); if (r.ok) say(`${r.n === 1 ? `The ${lcFirst(r.names[0])} goes` : `${r.n} fish go`} into the tank.`); return 'added'; }
     openAquarium(); return 'open';
   }
+
+  // ---- co-op (coophome.js): the host's pen and tank, published; a guest's hand-ins, fish and releases go to the host
+  let coopT = 0;
+  function coopPublish(dt) {
+    const C = coopHub.inst; if (!C || C.mode !== 'host' || (coopT -= dt) > 0) return; coopT = 1;
+    const d = D();
+    C.publish('wild', { p: d.res.pen.slice(0, 12).map((a) => [a.k, Math.round(a.in * 100), a.days || 0, a.d | 0]), a: d.aq.fish.slice(0, 30).map((f) => f.s), t: Math.floor(d.aq.tk), c: aqCap() });
+  }
+  const hostWild = () => { const C = coopHub.inst, w = C && C.hostW('wild'); return w && typeof w === 'object' ? w : { p: [], a: [], t: 0, c: 0 }; };
+  const hostPen = () => (Array.isArray(hostWild().p) ? hostWild().p : []).filter((e) => Array.isArray(e) && RESCUE_BY_ID[e[0]]).map((e) => ({ k: e[0], in: (+e[1] || 0) / 100, days: +e[2] || 0, d: e[3] | 0 }));
+  const hostFish = () => (Array.isArray(hostWild().a) ? hostWild().a : []).filter((x) => typeof x === 'string');
+  function guestPen() {
+    const R = D().res, C = coopHub.inst;
+    if (R.carry.length && C) {
+      const names = [];
+      for (const a of R.carry) {
+        const keep = { ...a };
+        names.push(lcFirst(RESCUE_BY_ID[a.k].name)); logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n });
+        C.send('wild', { a: 'pen', w: a.k, d: a.d | 0 }, () => { D().res.carry.push(keep); });
+      }
+      R.carry.length = 0;
+      say(`You hand the ${names.join(' and the ')} to the carer at your friend's pen.`); state.emit('change'); state.save();
+      return 'handed';
+    }
+    const A = R.active, K = A && RESCUE_BY_ID[A.k];
+    if (K && K.help === 'carer' && !R.carer) { R.carer = 1; say(`The carer picks up a bag and comes with you to the ${lcFirst(K.name)}.`); state.emit('change'); return 'carer'; }
+    openPen(); return 'open';
+  }
+  function guestAq() {
+    const C = coopHub.inst, room = Math.max(0, (+hostWild().c || aqCap()) - hostFish().length);
+    if (!liveCount() || !C) { openAquarium(); return 'open'; }
+    if (!room) { say('The tank is full.'); return 'full'; }
+    const names = []; let n = 0;
+    for (const k of ['bag', 'hold']) for (const f of state.g[k].slice()) {
+      if (n >= room || !isLive(f, state.g)) continue;
+      if (!state.removeFish([f.id])) continue;
+      n++; names.push(f.name);
+      C.send('wild', { a: 'aq', s: f.speciesId, kg: Math.round((f.weight || 0) * 100) / 100 }, () => { state.g[k].push(f); state.emit('change'); });
+    }
+    if (n) { say(`${n === 1 ? `The ${lcFirst(names[0])} goes` : `${n} fish go`} into your friend's tank.`); state.emit('change'); state.save(); }
+    return 'added';
+  }
+  coopHub.onGrant('wrel', (coins, k) => { const K = RESCUE_BY_ID[k]; if (!K) return; pay(coins, `Released: ${lcFirst(K.name)}`, K.species || null, 'rescue'); logRescue(D(), { k, d: state.g.day | 0, o: 'released', n: CARE_LINES[k][3] }); say(CARE_LINES[k][3]); state.emit('change'); state.save(); });
+  if (net && net.onRequest) net.onRequest((peer, req) => {
+    if (!req || req.k !== 'wild' || mode() !== 'host') return;   // the animal is req.w: net.request keeps 'k' and 'id' for itself
+    const C = coopHub.inst, who = C ? C.peerName(peer) : 'Your friend', d = D();
+    if (req.a === 'pen' && RESCUE_BY_ID[req.w]) {
+      d.res.pen.push({ k: req.w, in: nowDay(), days: WILD.care.days[req.w] || 3, d: req.d | 0 });
+      logRescue(d, { k: req.w, d: req.d, o: 'pen', n: `${who} brought it in.` });
+      say(`${who} hands the ${lcFirst(RESCUE_BY_ID[req.w].name)} to the carer.`); state.emit('change'); state.save();
+    } else if (req.a === 'aq' && typeof req.s === 'string' && (AQ_SET.has(req.s)) && d.aq.fish.length < aqCap() && placeOf('aquarium').built) {
+      d.aq.fish.push({ s: req.s, d: state.g.day | 0, kg: Math.max(0, +req.kg || 0) }); if (d.aq.day == null) d.aq.day = state.g.day | 0;
+      say(`${who} puts a ${lcFirst(nameOf(req.s))} in the aquarium.`); state.emit('change');
+    } else if (req.a === 'rel') {
+      const i = d.res.pen.findIndex((a) => a.k === req.w && careStage(a, nowDay()) === 2); if (i < 0) return;
+      const a = d.res.pen.splice(i, 1)[0];
+      logRescue(d, { k: a.k, d: state.g.day | 0, o: 'released', n: CARE_LINES[a.k][3], r: a.d });
+      if (C) C.grant(peer, 'wrel', WILD.pay.release, a.k);
+      say(`${who} releases the ${lcFirst(RESCUE_BY_ID[a.k].name)}.`); state.emit('change'); state.save();
+    }
+  });
 
   // ---- interactables on land (the care pen, the aquarium): built lazily so home.js can come later
   const uses = {};
@@ -1091,7 +1159,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       const P = placeOf(id);
       if (!uses[id]) {
         const it = { id: 'wild-' + id, x: P.x, z: P.z, r: P.r + 1.6, get label() { return id === 'carepen' ? penLabel() : aqLabel(); },
-          enabled: () => mode() !== 'guest' && (id === 'carepen' || placeOf(id).built || placeOf(id).stub), use: () => (id === 'carepen' ? penAction() : aqAction()) };
+          enabled: () => (mode() === 'guest' ? placeOf(id).built : (id === 'carepen' || placeOf(id).built || placeOf(id).stub)), use: () => (id === 'carepen' ? penAction() : aqAction()) };
         state.addInteractable(it); uses[id] = it;
       }
       uses[id].x = P.x; uses[id].z = P.z; uses[id].r = P.r + 1.6;
@@ -1138,6 +1206,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   function openPen() { showPanel('pen'); }
   function openAquarium() { showPanel('aq'); }
   function penHTML() {
+    if (mode() === 'guest') {
+      const pen = hostPen(), now = nowDay();
+      let h = '<h2>Your friend\'s care pen</h2><p class="q">The carer looks after the animals brought in. Hand in the animals in your carrying box here; you can let a ready one go.</p>';
+      if (!pen.length) h += '<p>The pen is empty.</p>';
+      pen.forEach((a, i) => { const K = RESCUE_BY_ID[a.k], st = careStage(a, now);
+        h += `<div class="it"><b>${esc(K.name)}</b><span>${esc(careNote(a, now))}</span><span class="q">${st === 2 ? 'Ready to go.' : `About ${Math.max(1, Math.ceil(careLeft(a, now)))} more days.`}</span>${st === 2 ? `<button data-a="release" data-i="${i}" class="go">Release it</button>` : ''}</div>`; });
+      return h;
+    }
     const R = D().res, now = nowDay();
     let h = '<h2>The care pen</h2><p class="q">The island\'s carer looks after the animals you bring in until they are ready to go back.</p>';
     if (!R.pen.length) h += '<p>The pen is empty.</p>';
@@ -1149,6 +1225,12 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     return h;
   }
   function aqHTML() {
+    if (mode() === 'guest') {
+      const F = hostFish(), cap = +hostWild().c || aqCap();
+      let h = `<h2>Your friend's aquarium</h2><p class="q">${F.length} of ${cap} fish. The visitors' coins go to the host. Live fish you put in become the host's.</p><div class="row"><button data-a="add"${liveCount() ? '' : ' disabled'}>Put live fish in</button></div>`;
+      for (const s2 of F) h += `<div class="it"><b>${esc(nameOf(s2))}</b></div>`;
+      return h;
+    }
     const P = placeOf('aquarium'), A = D().aq;
     if (!P.built) return `<h2>The tank shed</h2><p>A shed with a long glass tank for live fish. Visitors pay a few coins a day to look in.</p><div class="row"><button data-a="build" class="go">Build it for ${WILD.aquarium.stubPrice} coins</button></div>`;
     const v = visitorsPerDay(A.fish), lines = visitorLinesFor(A.fish);
@@ -1160,6 +1242,12 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
   function panelAct(a, i) {
     if (a === 'close') { closePanel(); return; }
+    if (mode() === 'guest') {
+      const C = coopHub.inst;
+      if (a === 'release') { const e = hostPen()[i]; if (e && C) { C.send('wild', { a: 'rel', i, w: e.k }); panelNote = 'You open the gate.'; } }
+      else if (a === 'add') { guestAq(); }
+      showPanel(panelKind); return;
+    }
     if (a === 'release') { const r = releaseFromPen(i); panelNote = r.ok ? r.line : r.reason; }
     else if (a === 'build') { const r = aqBuild(); panelNote = r.ok ? 'The tank shed is built. Bring live fish.' : r.reason; }
     else if (a === 'add') { const r = aqAddFromBag(); panelNote = r.ok ? `${r.n} ${r.n === 1 ? 'fish goes' : 'fish go'} into the tank.` : r.reason; }
@@ -1238,7 +1326,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (cardT > 0) { cardT -= dt; if (cardT <= 0) card.classList.remove('on'); }
     updateCamera(dt);
     if (state.paused) return;
-    buildStubs(); updateStubs(); syncUses();
+    buildStubs(); updateStubs(); syncUses(); coopPublish(dt);
     updateRescue(dt, T);
   }
   D(); refillRequests();

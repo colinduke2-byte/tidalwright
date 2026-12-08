@@ -34,6 +34,7 @@
 // Save: state.g.travel = { v: 1, routes: { 'a~b': { km, sec, n } }, at, from, leg: { d, s } | null, hands: [], payDay, earnMark }.
 // The hands themselves are on the roster (state.g.roster). An older save that kept them in state.g.travel.hands [{ id, type,
 // job }] is moved onto the roster when it loads (migrateHands). A save without state.g.travel starts with no routes and no hands.
+import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel rules
 import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST } from './outposts.js';
 import { getRoster } from './roster.js';
@@ -304,6 +305,10 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   if (typeof window !== 'undefined') { window.__tw = window.__tw || {}; window.__tw.roster = crew; }
   const say = (text) => { if (player.say) player.say(text); else state.emit('message', text); };
   const solo = () => !net || !net.mode || net.mode === 'solo';
+  // co-op (coophome.js): the host decides fast travel and the skipper, and only with everyone aboard; sleep waits for everyone
+  const coopBlock = () => { if (solo()) return null; const C = coopHub.inst; return C ? C.travelGate() : 'Fast travel is for solo games for now.'; };
+  const goOk = () => !coopBlock();
+  const why = (q) => { const b = coopBlock(); if (b && q && !q.ok) { q.reason = b; } return q; };
   const pilot = yard && yard.pilot;
   const tier = () => (yard && yard.record ? yard.record.tier | 0 : 0);
   const draught = () => ((tiers && tiers[(yard && yard.shown ? yard.shown.tier : 0) | 0]) || { draught: 1.2 }).draught || 1.2;
@@ -362,7 +367,6 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   }
   const night = () => { const h = state.hour(); return h >= TRAVEL.sleep.from || h < TRAVEL.sleep.until; };
   function sleepRule({ ashore = false } = {}) {
-    if (!solo() && net.mode === 'guest') return { ok: false, text: 'Only the host can sleep the night away.' };
     if (!night()) return { ok: false, text: `Too early to sleep. ${ashore ? 'The hut' : 'The bunk'} is for after dark (from ${TRAVEL.sleep.from}:00).` };
     if (ashore) return { ok: true };
     if (boat.anchorState === 'set' || docked()) return { ok: true };
@@ -382,6 +386,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   const settleWeather = () => { if (weather && weather.force) weather.force(weather.forced, { instant: true }); };
   function sleep(opts = {}) {
     const r = sleepRule(opts); if (!r.ok) { say(r.text); return r; }
+    { const C = coopHub.inst; if (C && C.sleepGate(opts.ashore ? 'hut' : 'bunk', () => sleep(opts))) return { ok: true, waiting: true }; }
     const safe = opts.ashore || docked();
     const cur = state.g.time, wake = TRAVEL.sleep.wake * HOUR_S, target = cur < wake ? wake - cur : DAY_SECONDS - cur + wake;
     let woke = false;
@@ -464,7 +469,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     const from = herePlace();
     if (!from) return { ok: false, text: 'A skipper starts from a landing: bring the boat in to an island first.' };
     if (!boatReady()) return { ok: false, text: 'Go back aboard first. The skipper sails your own boat.' };
-    const q = skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: solo() });
+    const q = why(skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: goOk() }));
     if (!q.ok) return { ok: false, text: q.reason };
     state.addMoney(-q.fee);
     const A = placeById(from), B = placeById(to);
@@ -489,8 +494,8 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   }
   function fastQuoteTo(id) {
     const from = fastHere(), to = fastPoints().find((p) => p.id === id);
-    return fastQuote({ from: from || { id: '-', name: 'here', x: boat.position.x, z: boat.position.z, home: true }, to, money: state.g.money,
-      here: !!from && boatReady(), weatherAt, now: nowW(), solo: solo() });
+    return why(fastQuote({ from: from || { id: '-', name: 'here', x: boat.position.x, z: boat.position.z, home: true }, to, money: state.g.money,
+      here: !!from && boatReady(), weatherAt, now: nowW(), solo: goOk() }));
   }
   function fastTo(id) {
     const q = fastQuoteTo(id); if (!q.ok) return { ok: false, text: q.reason };
@@ -663,7 +668,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     h += '<h3>Your routes</h3>';
     for (const r of rs) {
       const A = placeById(r.a), B = placeById(r.b), to = from === r.a ? r.b : from === r.b ? r.a : null;
-      const q = to ? skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: solo() }) : null;
+      const q = to ? why(skipperQuote({ routes: T().routes, from, to, money: state.g.money, weatherAt, now: nowW(), solo: goOk() })) : null;
       h += `<div class="twv-row"><div><b>${esc(A.name)} and ${esc(B.name)}</b><small>${r.km.toFixed(1)} km, your best ${hoursText(r.sec)}; sailed ${r.n} ${r.n === 1 ? 'time' : 'times'}.${q ? ` To ${esc(placeById(to).name)}: ${coins(q.fee)}, ${hoursText(q.sec)}${q.delay ? ', with weather on the way' : ''}.` : ''}</small>${q && !q.ok ? `<small class="twv-why">${esc(q.reason)}</small>` : ''}</div>${to ? btn(`Sail to ${placeById(to).name}`, 'skipper', { to }, !q.ok) : ''}</div>`;
     }
     return h;

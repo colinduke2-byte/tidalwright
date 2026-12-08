@@ -131,7 +131,9 @@ export function createMarket({ scene, world, state, camera, boat }) {
   let sleeping = false;
   const fade = el('div', 'twm-fade'); const card = el('div', 'twm-card'); fade.appendChild(card);
   function sleep() {
-    if (sleeping) return; sleeping = true; close();
+    if (sleeping) return;
+    if (window.__tw && window.__tw.coophome && window.__tw.coophome.sleepGate('bed', sleep)) { close(); return; }   // co-op: everyone turns in first (coophome.js)
+    sleeping = true; close();
     const wasPaused = state.paused; state.paused = true;
     document.body.appendChild(fade); void fade.offsetWidth; fade.style.opacity = '1';
     setTimeout(() => {
