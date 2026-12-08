@@ -7,6 +7,9 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.p
 const h = await open('index.html', 'mute=1');
 h.page.setDefaultTimeout(240000);
 const q = (fn, a) => h.page.evaluate(fn, a);
+// Birds (and other looks) draw on Math.random; which bird happens to be in view decides state.g.birds, so the "new game matches a first new game"
+// comparison below used to depend on luck. Every page load from here on (the reloads included) starts Math.random from the same seed.
+await h.page.addInitScript(() => { let a = 0x9e3779b9; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
 await q(() => { localStorage.clear(); });
 await h.page.reload(); await h.page.waitForFunction(() => window.__tw && window.__tw.player, null, { timeout: 120000 });
 await q(() => { window.__tw.freeze = true; window.__tw.noRender = true; });
