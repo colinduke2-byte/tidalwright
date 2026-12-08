@@ -1,4 +1,4 @@
-// Oars and sweeps clear of the boat: node --import ./tests/zone/on-index.mjs tests/row/clear.mjs [tiers, default every boat 0-5]
+// Oars and sweeps clear of the boat: node --import ./tests/zone/on-index.mjs tests/row/clear.mjs [tiers, default every boat 0-6]
 // Each boat rows in open water; over two full strokes (and while the oars are shipped, step by step, and once stowed) every oar's shaft,
 // from the handle to the blade, is sampled every 4 cm and must stay clear of every named part of the boat (ship.js makeBatch
 // tags: houses, masts, shrouds, channels, rails ...) by more than the loom's own radius (it thickens with length). The pairs nobody rows lie stowed on deck the whole time and
@@ -8,7 +8,7 @@
 // Prints the nearest approach per oar station and part, and one line per contact. Exit code 1 on any contact.
 // ROWZ=z,z,.. tries other oarlock stations for the (single) tier given, without changing rowing.js.
 import { open } from '../zone/harness.mjs';
-const tiers = (process.argv[2] || '0,1,2,3,4,5').split(',').map(Number), ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
+const tiers = (process.argv[2] || '0,1,2,3,4,5,6').split(',').map(Number), ROWZ = process.env.ROWZ ? process.env.ROWZ.split(',').map(Number) : null;
 const h = await open('index-yard.html', 'play=1', { width: 480, height: 300 });
 let fails = 0;
 for (const tier of tiers) {
