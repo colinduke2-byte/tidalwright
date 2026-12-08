@@ -96,6 +96,20 @@ never deeper into anything than its own script put it. Browser tests run with th
 | `shots.mjs on whale-boat,dolphins,bow,whale-under,bow-under` | Screenshots into `p4shots/avoid/`; `whale-under` and `bow-under` are a diver's view of her hull with a whale or a bow-riding pod passing it |
 | `hits.mjs`, `spawn.mjs` | Spear, hook and sonar hits (sealife.fishNear and critters.spearNear) are where the animal is drawn; life-system whales are not spawned inside one another |
 
+## Lint for the tests themselves (`tests/lint/tests-lint.mjs`)
+
+`node tests/lint/tests-lint.mjs` (node only, no browser, no hook, about a second) scans every `.mjs` and `.js` file under `tests/` for the patterns that hide a real failure, prints `file:line  rule  text` for each, and exits 1 if there is any. Run it before committing a test. It also checks itself against small samples on every run.
+
+| Rule | Finds | Why it matters |
+|---|---|---|
+| `swallowed-code` | a trailing `//` comment or a `/* */` block that holds statements (`; await ...`, `; ok(...)`, `await x(...)`) | the code after `//` never runs: a wait that sat in a comment once made a co-op check run too early |
+| `disabled-check` | a comment that is only a check call, like `// ok('name', cond)` | a check switched off by hand |
+| `always-true` | `ok('name', true)`, `ok(true, ...)`, `x \|\| true`, `.length >= 0` | a check that cannot fail |
+| `no-exit-code` | a file that prints `FAIL` rows but never sets `process.exitCode`, calls `process.exit`, or throws | it exits 0 when it fails, so a script or CI reads it as a pass |
+| `tight-wait` | `waitForTimeout(n)` under 150 ms next to a check, outside a pacing loop | too short on the shared machine, and a wait before "nothing happens" proves nothing |
+
+Deliberate cases are allowed in two ways: a comment on the same line, `// lint-allow <rule>: why`, or an entry in `ALLOW` at the top of the lint (`'tests/path/file.mjs': { 'rule': 'why' }`, the reason is required). Property loops that report `ok(false, ...)` on the first violation and then print one closing pass row use the line comment. The lint is not part of `demo-check.mjs` yet; a pass prints `PASS tests-lint: N files, no findings`.
+
 ## How a check is judged
 
 Exit codes alone are not trusted: several tests print failures and exit 0 (`dive/spear-main`, `yard/func`, `yard/ui`,

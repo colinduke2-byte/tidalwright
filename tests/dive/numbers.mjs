@@ -2,7 +2,7 @@
 import { open } from './harness.mjs';
 const h = await open('index-dive.html', 'play=1&hour=11&mute=1');
 let fails = 0;
-const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
+const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) { fails++; process.exitCode = 1; } };
 await h.ev(() => { __tw.noRender = true; });
 
 // 1. the lens is never inside anything: many spots, headings and tilts around the reef, the arch, the cave, the wrecks

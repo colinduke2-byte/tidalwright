@@ -49,4 +49,5 @@ console.log(`largest camera position difference ${worstP.toExponential(2)} m (at
 // On foot the run is exactly repeatable, so the difference must be zero. At the helm the boat's own state differs a few
 // millimetres from one page load to the next (run with a third argument `self` to compare the new camera with itself).
 const foot = Math.max(per.walk, per['walk-zoom'], per.swim);
+if (!(foot < 1e-9 && worstP < 0.01 && worstD < 1e-4 && worstF === 0)) process.exitCode = 1;
 console.log(foot < 1e-9 && worstP < 0.01 && worstD < 1e-4 && worstF === 0 ? 'PASS surface camera unchanged (on foot exactly; helm within the run-to-run noise of the boat)' : 'FAIL');

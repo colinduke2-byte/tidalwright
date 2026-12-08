@@ -22,8 +22,8 @@ const setup = await h.ev(() => {
   }
   return { heads: heads.length };
 });
-if (!setup.c) { ok('found a head and a wary fish', false, JSON.stringify(setup)); await h.close(); process.exit(1); }
-ok('found a head and a wary fish', true, `${setup.name} at a head of r=${setup.c.r.toFixed(1)} (${setup.heads} heads)`);
+ok('found a head and a wary fish', !!setup.c, setup.c ? `${setup.name} at a head of r=${setup.c.r.toFixed(1)} (${setup.heads} heads)` : JSON.stringify(setup));
+if (!setup.c) { await h.close(); process.exit(1); }
 const C = setup.c;
 // state helpers, all inside the page; loops run in the page (one round trip each) in steps of 0.1 s
 await h.ev(([C, popId, index]) => {

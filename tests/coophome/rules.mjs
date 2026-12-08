@@ -15,7 +15,7 @@ const fits = (v, d = 0) => d <= 6 && (typeof v === 'string' ? v.length <= 64 : t
 ok(R.pickShare(7, false) === 7, 'alone a pick takes all of it');
 ok(R.pickShare(7, true) === 4 && R.pickShare(1, true) === 1 && R.pickShare(0, true) === 0, 'in co-op half, rounded up');
 for (let i = 0; i < 500; i++) { const n = ri(200), s = R.pickShare(n, true); if (!(s <= n && s >= n / 2 && n - s <= s)) { ok(false, 'share bounds', [n, s]); break; } }
-ok(true, 'the share never takes more than there is, nor leaves the other player more than the picker');
+ok(true, 'the share never takes more than there is, nor leaves the other player more than the picker');   // lint-allow always-true: a property loop reports ok(false) on the first violation, this row is its pass
 ok(R.pickShare(-3, true) === 0 && R.pickShare(NaN, false) === 0, 'bad counts take nothing');
 
 // ---- 2. the sleep vote
@@ -38,7 +38,7 @@ for (let i = 0; i < 500; i++) {
   const c = ri(5000), f = ri(5000), m = ri(5000), q = R.payBuild(c, f, m);
   if (q.fromFund + q.fromPurse !== c || q.fromFund > f || q.fromFund < 0 || q.fromPurse < 0 || q.ok !== (q.fromPurse <= m) || (q.fromPurse > 0 && q.fromFund !== f)) { ok(false, 'payBuild property', [c, f, m, q]); break; }
 }
-ok(true, 'payBuild: the parts always add up, the fund is emptied before the purse, never overspent');
+ok(true, 'payBuild: the parts always add up, the fund is emptied before the purse, never overspent');   // lint-allow always-true: a property loop reports ok(false) on the first violation, this row is its pass
 ok(R.guestPays(300, 300).ok && !R.guestPays(301, 300).ok && /Key fund holds 300/.test(R.guestPays(301, 300).reason), 'a guest build needs the whole cost in the fund');
 
 // ---- 5. gifts and counts
@@ -50,7 +50,7 @@ for (let i = 0; i < 300; i++) {
   const g = R.giftOf(have, want);
   if (!Object.entries(g.give).every(([id, n]) => n > 0 && n <= (have[id] | 0) && n <= (want[id] | 0)) || g.total !== Object.values(g.give).reduce((a, b) => a + b, 0)) { ok(false, 'giftOf property', [have, want, g]); break; }
 }
-ok(true, 'a gift never gives more than the giver has, nor more than is wanted');
+ok(true, 'a gift never gives more than the giver has, nor more than is wanted');   // lint-allow always-true: a property loop reports ok(false) on the first violation, this row is its pass
 ok(JSON.stringify(R.giftOf({ wood: 5 }).give) === '{"wood":5}', 'give all gives everything');
 ok(JSON.stringify(R.missingMats({ wood: 10, stone: 4 }, { wood: 3, stone: 9 })) === '{"wood":7}', 'what is missing from the store');
 

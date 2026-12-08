@@ -20,4 +20,4 @@ const r = await h.ev(async () => {
   }
   return out;
 });
-const bad = r.filter((x) => x.camInside).length; console.log(bad + ' of ' + r.length + ' camera-in-wall'); console.log(bad <= 4 ? 'cam-walls: ok' : 'FAIL cam-walls'); console.log(JSON.stringify(r.filter((x) => x.camInside).slice(0, 6))); console.log(h.errors); await h.close();
+const bad = r.filter((x) => x.camInside).length; console.log(bad + ' of ' + r.length + ' camera-in-wall'); if (bad > 4) process.exitCode = 1; console.log(bad <= 4 ? 'cam-walls: ok' : 'FAIL cam-walls'); console.log(JSON.stringify(r.filter((x) => x.camInside).slice(0, 6))); console.log(h.errors); await h.close();

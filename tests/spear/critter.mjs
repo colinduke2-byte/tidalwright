@@ -1,7 +1,7 @@
 // The spear against critters.js bottom animals (agent Y). node tests/spear/critter.mjs
 import { open } from '../dive/harness.mjs';
 const h = await open('index-spear.html', 'play=1&hour=11&mute=1');
-let fails = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? '  ' + i : '')); if (!c) fails++; };
+let fails = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? '  ' + i : '')); if (!c) { fails++; process.exitCode = 1; } };
 await h.ev(() => { __tw.noRender = true; __tw.cam.debug.forceFallback(); __tw.cam.debug.forceCapture(true); __tw.player.spearKit.rng = () => 0.3; __tw.player.spearKit.craft = false; });
 const found = await h.ev(() => {
   const T = __tw, W = T.world, all = T.critters.GEN_SPECIES, sum = { species: all.length, spearable: all.filter((s) => s.catch && s.catch.spear).map((s) => s.id), protected: all.filter((s) => s.protect).map((s) => s.id) };

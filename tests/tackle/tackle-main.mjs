@@ -150,5 +150,6 @@ const out = await h.ev(async () => {
   return L;
 });
 for (const l of out) console.log(l);
+if (out.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 console.log(h.errors.length ? h.errors.join('\n') : 'no console errors');
 await h.close();

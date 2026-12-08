@@ -32,7 +32,7 @@ await ev(() => { localStorage.clear(); const tw = window.__tw; tw.freeze = true;
   const m = await ev(() => { const tw = window.__tw; tw.menu.open(); return [...document.querySelectorAll('.twm button')].map((x) => x.textContent); });
   ok('camera: the pause menu has a Camera entry', m.some((t) => /^Camera/.test(t)), m.join(' | '));
   await h.page.click('.twm button:has-text("Camera")');
-  await h.page.waitForTimeout(50);
+  await h.page.waitForTimeout(300);
   const o = await ev(() => { const tw = window.__tw; return { active: tw.wildlife.camera.active, menu: tw.menu.isOpen, vf: getComputedStyle(document.querySelector('.twl-vf')).display }; });
   ok('camera: the menu entry closes the menu and raises the viewfinder', o.active && !o.menu && o.vf === 'block', JSON.stringify(o));
   // under water over the home reef, with a fish in front of the lens

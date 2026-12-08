@@ -2,7 +2,7 @@
 import { open } from './lib.mjs';
 const h = await open();
 let fails = 0;
-const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
+const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) { fails++; process.exitCode = 1; } };
 await h.ev(() => { __tw.freeze = true; __tw.noRender = true; __tw.sharks.debug.G.censusT = 1e9; __tw.cam.debug.forceFallback();
   const el = __tw.renderer.domElement, R = el.getBoundingClientRect(); window.__mid = { clientX: R.left + R.width / 2, clientY: R.top + R.height / 2, button: 0, bubbles: true };
   window.dispatchEvent(new PointerEvent('pointermove', __mid)); el.dispatchEvent(new PointerEvent('pointerdown', __mid)); window.dispatchEvent(new PointerEvent('pointerup', __mid)); __tw.advance(0.3);

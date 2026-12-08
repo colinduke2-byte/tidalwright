@@ -3,7 +3,7 @@
 import { open } from '../zone/harness.mjs';
 const h = await open('index-mark.html', 'play=1&hour=11');
 const ok = [], bad = [];
-const check = (name, cond, info = '') => { (cond ? ok : bad).push(name); console.log(cond ? 'PASS' : 'FAIL', name, info); };
+const check = (name, cond, info = '') => { (cond ? ok : bad).push(name); if (!cond) process.exitCode = 1; console.log(cond ? 'PASS' : 'FAIL', name, info); };
 await h.ev(() => { __tw.freeze = true; __tw.state.newGame(); __tw.advance(0.5); });
 // a chart marks rumours on the map
 let r = await h.ev(() => { const s = __tw.state; s.addMoney(2000); const before = __tw.world.mapPlaces.filter((m) => String(m.id).startsWith('lm-')).length;

@@ -16,7 +16,7 @@ const open = async (tag) => {
 };
 const A = await open('host'), B = await open('guest');
 const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { await A.evaluate((x) => __tw.advance(x), step); await B.evaluate((x) => __tw.advance(x), step); await A.waitForTimeout(15); } };
-const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
+const rows = []; const ok = (name, pass, info = '') => (pass || (process.exitCode = 1), rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`));
 await A.evaluate(() => { __tw.state.g.money = 1e6; __tw.yard.buyTier(1); __tw.yard.buyTier(2); __tw.yard.buyUp('signal'); __tw.yard.buyUp('lights'); __tw.yard.setLook('hull', 1); __tw.yard.rename('Kittiwake');
   // part tiers and the newer looks travel too: the best signal gun, brass lanterns, varnished teak, tanbark cloth, tarred rope, a black boot top
   __tw.yard.buyUp('signal'); __tw.yard.buyUp('signal'); __tw.yard.buyUp('lights'); for (const [k, i] of [['finish', 2], ['cloth', 1], ['rope', 1], ['boot', 2]]) __tw.yard.setLook(k, i);

@@ -93,7 +93,7 @@ for (const pl of PLACES) {
         const s = await stats();
         console.log('shot', f, `main pass ${s.calls} calls ${Math.round(s.tris / 1000)}k tris`);
       }
-    } catch (e) { console.log('FAIL', pl, name, e.message.split('\n')[0]); }
+    } catch (e) { process.exitCode = 1; console.log('FAIL', pl, name, e.message.split('\n')[0]); }
   }
 }
 console.log(h.errors.length ? h.errors.slice(0, 10).join('\n') : 'no console errors');

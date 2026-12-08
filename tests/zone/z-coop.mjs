@@ -2,6 +2,7 @@
 // Host presence size with every Phase 4 block, and that a guest uses the host's day for events and the bait-ball schedule.
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
+const row = (...a) => { console.log(...a); if (String(a[0]).startsWith('FAIL')) process.exitCode = 1; };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
 const errs = [];
@@ -30,12 +31,12 @@ const probe = () => { const T = __tw, out = []; T.schools.baitBalls(T.boat.posit
 const a = await A.evaluate(probe), b = await B.evaluate(probe);
 console.log('HOST ', JSON.stringify(a)); console.log('GUEST', JSON.stringify(b));
 const same = JSON.stringify(a.balls) === JSON.stringify(b.balls) && a.nBalls === b.nBalls;
-console.log((b.evDay === 9 ? 'PASS' : 'FAIL') + ' guest events use the host day', b.evDay);
-console.log((same ? 'PASS' : 'FAIL') + ' guest bait balls match the host schedule', a.nBalls, b.nBalls);
-console.log((b.myDay === 1 ? 'PASS' : 'FAIL') + ' guest save day untouched', b.myDay);
-console.log((a.stats.maxBytes <= 3072 ? 'PASS' : 'FAIL') + ' host presence within the 3 KiB budget', a.stats.maxBytes);
+row((b.evDay === 9 ? 'PASS' : 'FAIL') + ' guest events use the host day', b.evDay);
+row((same ? 'PASS' : 'FAIL') + ' guest bait balls match the host schedule', a.nBalls, b.nBalls);
+row((b.myDay === 1 ? 'PASS' : 'FAIL') + ' guest save day untouched', b.myDay);
+row((a.stats.maxBytes <= 3072 ? 'PASS' : 'FAIL') + ' host presence within the 3 KiB budget', a.stats.maxBytes);
 await B.evaluate(() => __tw.net.leave()); await adv(2);
 const c = await B.evaluate(probe);
-console.log((c.evDay === 1 ? 'PASS' : 'FAIL') + ' after leaving, the guest is back on its own day', c.evDay);
+row((c.evDay === 1 ? 'PASS' : 'FAIL') + ' after leaving, the guest is back on its own day', c.evDay);
 console.log(errs.length ? errs.slice(0, 20).join('\n') : 'no console errors');
 await browser.close();

@@ -14,5 +14,6 @@ const r = await h.page.evaluate((w) => {
   return { ...out, tested, onTop: yes, openWaterFree: no };
 }, w);
 console.log(JSON.stringify(r));
+if (!(r.tested > 0 && r.onTop === r.tested && r.openWaterFree === r.tested)) process.exitCode = 1;
 console.log(r.tested > 0 && r.onTop === r.tested && r.openWaterFree === r.tested ? 'OK: a spot on another big animal is refused, open water is not' : 'FAIL or no pair of big populations to test (' + r.tested + ' pairs)');
 console.log('console errors:', h.errors.length ? h.errors.slice(0, 5) : 'none'); await h.close();

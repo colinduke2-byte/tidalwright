@@ -6,9 +6,9 @@ await h.page.waitForTimeout(1000);
 await h.ev(() => { window.__tw.freeze = true; window.__tw.noRender = true; });   // headless GL is slow: only the page is exercised
 await h.page.waitForTimeout(1500);
 let fails = 0;
-const check = (name, ok, info) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 200) : '')); };
+const check = (name, ok, info) => { if (!ok) { fails++; process.exitCode = 1; } console.log((ok ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 200) : '')); };
 const until = (fn, arg) => h.page.waitForFunction(fn, arg, { timeout: 400000, polling: 100 });
-const press = async (k) => { await h.page.keyboard.press(k); await h.page.waitForTimeout(80); };
+const press = async (k) => { await h.page.keyboard.press(k); await h.page.waitForTimeout(250); };
 const setup = await h.ev(() => {
   const j = window.__tw.journal, st = window.__tw.state; j.open('creatures'); j.ency.filter({ q: '', zone: '', rarity: '', status: '', sort: 'habitat', desc: false });
   const ids = j.ency.shown(); j.close();

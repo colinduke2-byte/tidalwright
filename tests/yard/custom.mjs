@@ -4,7 +4,7 @@
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 mkdirSync(ROOT + 'p4shots/custom', { recursive: true });
-const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
+const rows = []; const ok = (name, pass, info = '') => (pass || (process.exitCode = 1), rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`));
 const h = await open(process.env.PAGE || 'index.html', 'play=1&mute=1', { width: 1280, height: 720 });
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));
 const shot = async (name) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: ROOT + 'p4shots/custom/' + name + '.png', timeout: 180000 }); };

@@ -72,6 +72,6 @@ for (const id of ['galleon', 'schooner', 'steamer-bow', 'steamer-stern', 'ancien
   console.log('  camera', JSON.stringify(c));
   if (c && c.minCamDist < 0.1) bad++;
 }
-console.log(bad ? `FAIL: ${bad} section(s) with problems` : 'all wreck checks passed');
+console.log(bad ? `FAIL: ${bad} section(s) with problems` : 'all wreck checks passed'); if (bad) process.exitCode = 1;
 console.log(h.errors.length ? h.errors.slice(0, 20).join('\n') : 'no console errors');
 await h.close();

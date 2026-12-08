@@ -28,5 +28,5 @@ const r = await h.ev(async () => {
 });
 const bad = Object.values(r.inObs).reduce((a, b) => a + b, 0) + Object.values(r.pair).reduce((a, b) => a + b, 0) + Object.keys(r.inBox).length;
 console.log(JSON.stringify({ inObs: r.inObs, pair: r.pair, inBox: r.inBox }));
-console.log(bad <= 10 ? 'folk-props: ok (' + bad + ' samples)' : 'FAIL folk-props: ' + bad + ' samples'); console.log(h.errors.length ? h.errors.join('\n') : 'no console errors');
+if (bad > 10) process.exitCode = 1; console.log(bad <= 10 ? 'folk-props: ok (' + bad + ' samples)' : 'FAIL folk-props: ' + bad + ' samples'); console.log(h.errors.length ? h.errors.join('\n') : 'no console errors');
 await h.close();

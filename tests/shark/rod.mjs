@@ -2,7 +2,7 @@
 import { open } from './lib.mjs';
 const h = await open();
 let fails = 0;
-const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
+const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) { fails++; process.exitCode = 1; } };
 await h.page.waitForFunction(() => !!__tw.fishing, null, { timeout: 60000 });
 await h.ev(() => { __tw.freeze = true; __tw.noRender = !window.__shots; });
 const w = await h.findWater(3250, -3240, 15, 60);

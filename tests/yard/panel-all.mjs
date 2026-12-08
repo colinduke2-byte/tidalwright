@@ -9,7 +9,7 @@ import { mkdirSync } from 'fs';
 mkdirSync(ROOT + 'p4shots/panel', { recursive: true });
 const args = process.argv.slice(2), NOSHOTS = args.includes('--noshots');
 const tiers = ((args.find((a) => a.startsWith('--tiers=')) || '').slice(8) || '0,1,2,3,4,5,6').split(',').map(Number);
-const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
+const rows = []; const ok = (name, pass, info = '') => (pass || (process.exitCode = 1), rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`));
 const h = await open(process.env.PAGE || 'index.html', 'play=1&mute=1&hour=11', { width: 1280, height: 720 });
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));
 const shot = async (name) => { if (NOSHOTS) return; await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: ROOT + 'p4shots/panel/' + name + '.png', timeout: 180000 }); };

@@ -227,7 +227,7 @@ console.log('remote', JSON.stringify(M.remote));
 // ---------- checks (the new swimming; "before" just prints its numbers) ----------
 if (label !== 'before') {
   let fails = 0;
-  const ok = (name, cond, info) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + '  ' + info); if (!cond) fails++; };
+  const ok = (name, cond, info) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + '  ' + info); if (!cond) { fails++; process.exitCode = 1; } };
   const s = M.surface, t = M.turn, u = M.under, d = M.dive, w = M.wade, j = M.jump;
   const B = (x, lo, hi) => x != null && x >= lo && x <= hi;
   ok('cruise speed 1.9..2.1 m/s', B(s.cruise.top, 1.9, 2.1), s.cruise.top);

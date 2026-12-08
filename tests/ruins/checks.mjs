@@ -126,7 +126,7 @@ const rows = await h.ev(async () => {
   ok('no site failed to build', !R.stats.failed.length, R.stats.failed);
   return out;
 });
-let fails = 0; for (const r of rows) { if (!r.pass) fails++; console.log((r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.info ? '  ' + r.info : '')); }
+let fails = 0; for (const r of rows) { if (!r.pass) { fails++; process.exitCode = 1; } console.log((r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.info ? '  ' + r.info : '')); }
 console.log(h.errors.length ? h.errors.slice(0, 20).join('\n') : 'no console errors');
 console.log(fails ? `${fails} failed` : 'all passed');
 await h.close();
