@@ -291,6 +291,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
   let firstFrame = true, focusSpeed = 0;
 
   function setLamp(slot, pos, reach, col, k) {
+    if (SHARED.lampHold && SHARED.lampHold[slot]) return;   // a module that has taken the slot (activities-view.js: a beach fire)
     const p = SHARED.lampPos.value[slot], c = SHARED.lampCol.value[slot];
     if (k <= 0.001) { p.w = 0; c.set(0, 0, 0); return; }
     p.set(pos.x, pos.y, pos.z, reach); c.set(col.r * k, col.g * k, col.b * k);
@@ -311,6 +312,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
       const night = nightAt(hour);
       sky.night = night; sky.isNight = state?.isNight ? state.isNight() : night > 0.5; sky.lamp = P.lamp;
       SHARED.night.value = night;
+      SHARED.lamp.value = P.lamp;
 
       // Key light: direction follows the sun or moon; it fades to almost nothing where the two swap.
       keyDirAt(hour, SHARED.sunDir.value);
