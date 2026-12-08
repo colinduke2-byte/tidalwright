@@ -206,7 +206,7 @@ export const plaque = (text, sub) => (g, w, h) => {
  * Returns where the sink and the stove are, for the E spots.
  */
 export function galleyUnit(c, z0, z1) {
-  const { B, sole, xs, xh, COL, K: code } = c, up = V(0, 1, 0), yt = sole + 0.78, len = z1 - z0, mid = (z0 + z1) / 2;
+  const { B, sole, xs, xh, COL, K: code } = c, up = V(0, 1, 0), yt = sole + (c.counter ?? 0.78), len = z1 - z0, mid = (z0 + z1) / 2;   // (c.counter: a sitting cabin's lower counter)
   B.tag('cabin-galley');
   c.locker(-1, xs, sole + 0.002, yt, z0, z1, 3); B.tag('cabin-galley');
   B.box(0.022, 0.05, len, COL.woodDark, -(xs - 0.01), sole + 0.025, mid, 0, 0, 0, code.PANEL);                  // toe kick
@@ -266,7 +266,7 @@ export function galleyUnit(c, z0, z1) {
   B.geo(new THREE.TorusGeometry(0.022, 0.007, 5, 10), '#e7e2d6', B.at(-(xs + 0.2) - 0.04, yt + 0.045, sb + 0.1, 0, Math.PI / 2, 0));
   const wy = yt + 0.46;
   for (const [z, r, col] of [[zs0 + 0.08, 0.1, COL.iron], [zs0 + 0.34, 0.075, '#4d565c']]) {
-    const x = -(c.xWall(wy, z) - 0.014);
+    const x = -((c.counter != null && wy < c.yd(z) ? xh(z, wy) : c.xWall(wy, z)) - 0.014);   // (on the hull lining where it hangs below the side deck)
     B.geo(new THREE.CylinderGeometry(r, r, 0.014, 14), col, B.at(x, wy, z, 0, 0, Math.PI / 2), code.METAL);
     B.rod(V(x, wy - r, z), V(x, wy - r - 0.16, z), 0.011, 0.011, COL.woodDark, 5, true);
     B.geo(new THREE.SphereGeometry(0.012, 5, 4), COL.brass, B.at(x, wy - r - 0.16, z), code.METAL);

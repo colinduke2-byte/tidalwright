@@ -1504,7 +1504,7 @@ export const RIG = [
     masts: [{ z: 0.45, y: 2.45, boom: 2.7, luff: 3.0, gaff: 3.2, gam: 0.42, lug: 0.2, pole: true, pen: 'ensign', hounds: 3.72, h: 4.4, rake: 0.07, r: 0.1, name: 'Mizzen' },
       { z: 4.0, y: 2.4, boom: 3.15, luff: 3.6, gaff: 4.2, gam: 0.42, lug: 0.2, pole: true, pen: 'pennant', hounds: 4.52, h: 5.85, rake: 0.04, r: 0.115, name: 'Mainsail' }],   // (pen: a staff at the yard's peak for a flag: the ensign on the mizzen, the pennant on the main)
     heads: ['Jib'], hullPorts: [],
-    cabin: 0, houses: [{ z0: 0.8, z1: 3.3, w: 0.85, h: 0.48, door: true, ports: [1.4, 2.05, 2.7], sky: 2.58, flueZ: 1.05 }],
+    cabin: 0, houses: [{ z0: 0.8, z1: 3.3, w: 0.85, h: 0.48, door: true, ports: [1.4, 2.05, 2.7], sky: 2.58, flueZ: 1.92 }],   // (flueZ: between the air pump and the skylight, the flue from her galley stove comes aft to it: cabins.js)
     // (no crow's nest: the yards are hoisted to the mastheads. ring, bell: the life ring and the bell on her low house's aft face. post: her rudder post, m)
     parts: ['keel', 'rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'crane', 'lights', 'signal', 'bunk', 'sonar', 'livewell', 'icebox'], ring: [0.6, 0.27, 0.805], bell: [-0.45, 0.33, 0.81], post: 0.75 },
   // The catamaran, 12 m: two fine hulls 4.7 m apart under one flat deck, a bridge deck with the cockpit and a low house, a
@@ -1513,7 +1513,7 @@ export const RIG = [
   // half width for the sea's ride (shipyard.js). stem: where the forestay comes down; roller: the anchor's; plateY: her name's height.
   { tier: 8, L: 12.0, beamK: 2.4, bul: 0.02, rise: 0, keelK: 0.8, sprit: 0, cat: true, like: 2,
     masts: [{ z: 3.0, y: 2.87, s: 1.4, sy: 1.6, name: 'Mainsail' }], heads: ['Jib'],
-    houses: [{ z0: -0.45, z1: 2.45, w: 1.15, h: 0.7, door: true, ports: [0.15, 0.95, 1.75] }],
+    houses: [{ z0: -0.45, z1: 2.45, w: 1.15, h: 1.2, door: true, doorH: 1.06, ports: [0.15, 0.95, 1.75] }],   // (h: sitting headroom in her saloon, cabins.js; doorH: its door comes down to the deck)
     stem: [0, 0.87, 7.75], roller: [0.16, 0.95, 7.95], plateY: 0.5, backX: 1.9, lampZ: 7.95, under: 2.23, tankIn: 0.07, headGap: 0.8,   // (backX: the backstay's feet, on the after beam; lampZ: the bow lantern, on an iron ahead of the crossbeam; tankIn: her tanks stand this far inside her narrow rail; headGap: her jib's clew stays this far ahead of the mast; under: what hangs under a keelboat's hull hangs under her port hull)
     parts: ['rudder', 'copper', 'winch', 'vane', 'rods', 'platform', 'crane', 'lights', 'signal', 'nest', 'bunk', 'sonar', 'livewell', 'icebox'] },
 ];
@@ -1696,7 +1696,7 @@ function buildHouse(B, h, glass, i = 0) {
   for (const sx of [1, -1]) B.box(0.035, 0.05, rz1 - rz0, C.trim, sx * rw, top, (rz0 + rz1) / 2);
   B.box(rw * 2, 0.05, 0.035, C.trim, 0, top, rz0); B.box(rw * 2, 0.05, 0.035, C.trim, 0, top, rz1);
   if (h.door) {   // companionway: a door in the aft face, a sliding hatch on the roof
-    const dh = h.dog ? 0.68 : 0.44, yc = top - 0.05 - dh / 2;
+    const dh = h.doorH ?? (h.dog ? 0.68 : 0.44), yc = top - 0.05 - dh / 2;   // (doorH: a door down to the deck, the catamaran's saloon)
     B.box(0.5, dh, 0.03, C.trim, 0, yc, z0 - 0.012);
     B.box(0.2, dh - 0.1, 0.012, C.margin, -0.12, yc, z0 - 0.032); B.box(0.2, dh - 0.1, 0.012, C.margin, 0.12, yc, z0 - 0.032);
     B.box(0.56, 0.045, 0.62, C.trim, 0, top + 0.115, z0 + 0.3);

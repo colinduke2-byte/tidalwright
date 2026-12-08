@@ -93,8 +93,8 @@ ok('the deck lamps give the slot back to the shipyard\'s lanterns when they hold
 SHARED.lampHold[5] = false; P.w = 0; SHARED.lampCol.value[5].set(0, 0, 0);
 // below deck: the furniture is built into the cabin (cabins.js CABIN_HOOKS), and a change rebuilds it
 const CAB = await import('../../cabins.js');
-for (const tier of [0, 1, 2, 3, 6]) {
-  rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6] }); refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
+for (const tier of [0, 1, 2, 3, 6, 7, 8]) {
+  rec = Y.cleanYard({ tier, owned: [0, 1, 2, 3, 6, tier] }); refitBoatModel(model, ocean.look, Y.specOf(rec, 0));
   looks.giveAll({}); yard.update(0, 0);
   const k0 = CAB.CABIN_HOOKS.key.map((f) => f(rec)).join(''), plain = CAB.buildInterior(tier, { bunk: 1 });
   looks.giveAll({ bedding: 1, rug: 1, pictures: 2, cablamp: 1 }); yard.update(0, 0);
@@ -105,6 +105,16 @@ for (const tier of [0, 1, 2, 3, 6]) {
   ok(`tier ${tier}: the cabin is furnished (bedding recoloured, rug, lamp, pictures) and rebuilt on a change`, k0 !== k1 && names.includes('cabin-furniture') && names.includes('cabin-pictures') && diff > 1
     && cab.plan.lamps.length >= Math.min(6, plain.plan.lamps.length + 1), { names: names.join(','), lamps: [plain.plan.lamps.length, cab.plan.lamps.length], diff: Math.round(diff) });
 }
+// the pearl lugger's cabin under her deckhouse and the catamaran's saloon in her bridge-deck house: you sit on the
+// starboard settee, the galley is forward of it, the berth with the bunk part, and E sleeps there at night
+for (const tier of [7, 8]) {
+  const { plan } = CAB.buildInterior(tier, { bunk: 1 }), ids = plan.spots.map((x) => x.id), st = plan.spots.find((x) => x.id === 'stove');
+  ok(`tier ${tier}: a ${plan.room} to sit in, with a berth, the hatch and a galley forward of the seat`, CAB.hasCabinFor(tier) && plan.sit && plan.bunk && ['up', 'bunk', 'stove', 'sink'].every((k) => ids.includes(k))
+    && plan.seat && st.z > plan.seat.z && plan.seat.z > plan.za && plan.sole < plan.yc - 0.85, { room: plan.room, ids: ids.join(','), seat: plan.seat, stove: st && st.z });
+  ok(`tier ${tier}: no berth without the bunk part`, !CAB.buildInterior(tier, {}).plan.spots.some((x) => x.id === 'bunk'));
+  ok(`tier ${tier}: the cabin furnishings fit her`, ['bedding', 'rug', 'pictures', 'cablamp'].every((k) => DL.fits(tier, k)));
+}
+ok('the lugger has a cabin and the catamaran a saloon', CAB.buildInterior(7, {}).plan.room === 'cabin' && CAB.buildInterior(8, {}).plan.room === 'saloon');
 looks.giveAll({}); yard.update(0, 0);
 ok('the dinghy and the skiff have no cabin things', !DL.fits(4, 'rug') && !DL.fits(5, 'pictures'));
 // co-op: the host sends the look of the boat she sails; a guest draws the host's, not her own

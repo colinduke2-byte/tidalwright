@@ -624,7 +624,7 @@ function buildFurniture(c, L, photos) {
   // ladder (cabins.js: x from the settee's front out to the hull, z = za + 0.5), in the sloop's cuddy on the after bulkhead
   const zb = S.sit ? za + 0.012 : za + 0.5 + 0.004, xIn = S.sit ? 0.3 : S.xs + 0.06;
   const yMid = S.sit ? Math.min(sole + 1.3, yc - 0.3) : Math.min(S.seat + 0.78, yd(za + 0.5) - 0.2);
-  const xOut = Math.max(xIn + 0.3, xh(zb, yMid + 0.15) - 0.1);
+  const xOut = Math.max(xIn + 0.3, (S.sit && S.galley && c.aftX ? c.aftX(yMid + 0.15) : xh(zb, yMid + 0.15)) - 0.1);   // (the lugger's and the catamaran's: inside the house walls)
   if (L.cablamp) {
     B.tag('cabin-lamp2');
     const x = Math.min(xOut, xIn + 0.62), y = yMid + 0.02;

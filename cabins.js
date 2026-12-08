@@ -21,6 +21,11 @@
 //     companionway at its aft end, with the deckhouse's brass portholes and its butterfly skylight (open with or without
 //     the bunk part). Her doghouse aft is the shelter by the helm: no door (a pane in its aft face) and no way below.
 //   the fishing smack (tier 6): the schooner's saloon under her aft doghouse, forward of it the fish hold.
+//   the pearl lugger (tier 7): a small low cabin under her deckhouse, sitting headroom like the sloop's cuddy: a berth to
+//     port (the bunk with the bunk part), a settee to starboard where you sit, and forward of it a small galley at sitting
+//     height (sink and two-burner stove: E looking forward cooks), its flue up to the pipe on the roof (bunk part).
+//   the catamaran (tier 8): a saloon in her bridge-deck house (there is no depth under her bridge deck, and her hulls are
+//     too shallow to sit up in), its sole in the bridge deck: the lugger's plan, wider. You come in through the house's door.
 //   the dinghy and the flats skiff (tiers 4 and 5) are open boats: no cabin.
 // The galley and the fish-keeping fittings (galley.js; cooking itself is Phase 6, so E at the stove, the sink, the grill and
 // the smoker says what they are for and that cooking comes later):
@@ -76,6 +81,13 @@ function hullOf(tier) {
   return { G, half, deck: (z) => at(z, 1) - G.lines.bul, sheer: (z) => at(z, 1), beam: (z) => at(z, 0), bul: G.lines.bul };
 }
 
+// A cabin that is a house on deck (the catamaran's saloon): the 'hull' round it is the house's own walls at the deck (a hand's
+// breadth outside their inner face), so the lining is the walls' foot and there are no side decks inside.
+function houseHull(tier) {
+  const H = hullOf(tier), h = H.G.houses[H.G.cabin || 0];
+  return { ...H, half: () => h.w + 0.012 };
+}
+
 // Each tier's cabin: the sole, the ends, the furniture lines. Heights are in boat space (waterline y = 0).
 // The sole sits where the hull mask is true to the real hull (within 2 cm); lower down, in the bilge, the mask is wider
 // than the hull, so a lower sole would poke out through her bottom (tests/ship/clip.mjs checks it).
@@ -85,6 +97,11 @@ function hullOf(tier) {
 //   ladder    foot of the ladder (z)   hatch  how far forward the open hatch runs in the roof
 //   sit       true: no standing headroom, you sit on the berth (the sloop)
 //   walkZ1    the last standing place forward (under the house roof)
+//   galley    (sitting cabins) a galley this long at the forward end of the starboard side, its counter `counter` above the sole
+//   seatZ     (sitting cabins) where you sit, else the middle      treads  the ladder's treads (0: no ladder, a step in)
+//   deckX, hatchX   where you come out on deck (x), and how far off the centre line E at the hatch reaches (a mast in the way)
+//   house     the cabin is the house itself, its sole in the deck (the catamaran's bridge deck): walls, not a hull, round it
+//   room      what the cabin is called when you get there
 const SPECS = {
   0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true },
   1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.78 },
@@ -92,6 +109,13 @@ const SPECS = {
   3: { sole: -0.6, za: 2.34, zf: 4.86, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.26 },   // under the deckhouse (z 2.3 to 4.6)
   // the fishing smack (tier 6): the schooner's saloon under her aft doghouse (z -0.45 to 1.3), shut off from the fish hold by a bulkhead at 1.6
   6: { sole: -0.55, za: -0.41, zf: 1.6, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 0.95 },
+  // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
+  // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
+  7: { sole: -0.33, za: 0.84, zf: 3.14, xs: 0.3, seat: -0.03, shelf: 0.29, berth: -0.03, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin' },
+  // the catamaran (tier 8): her bridge-deck house (z -0.45 to 2.45, 2.3 m wide, ship.js RIG[8]), the sole in the bridge deck
+  8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.78, shelf: 1.1, berth: 0.78, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
+    seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
 };
 
 // Furniture from other modules (boatlooks.js): build(ctx) adds to a cabin as it is built; key(spec) -> a string that changes when
@@ -274,7 +298,7 @@ const circle = (path, cx, cy, r, n = 20) => { path.moveTo(cx + r, cy); for (let 
 /** The cabin of a boat tier as fitted (up: the boat's parts; up.bunk adds the bunk, the stove and the skylight). */
 export function buildInterior(tier, up = {}) {
   const S = SPECS[tier]; if (!S) return null;
-  const H = hullOf(tier), G = H.G, h = G.houses[G.cabin || 0], bunk = !!up.bunk;
+  const H = S.house ? houseHull(tier) : hullOf(tier), G = H.G, h = G.houses[G.cabin || 0], bunk = !!up.bunk;
   const B = makeBatch(), Bg = makeBatch(), M = mats(), group = new THREE.Group(); group.name = 'tw-cabin'; group.visible = false;
   const { sole, za, zf, xs } = S;
   // The deckhouse as ship.js builds it (buildHouse / buildFittings): walls lean in from wb at the deck to wt at the top.
@@ -376,8 +400,8 @@ export function buildInterior(tier, up = {}) {
   // the ladder: two cheeks and treads from the sole to the sill
   B.tag('cabin-ladder');
   {
-    const zb = za + 0.5 + S.ladder, a = V(0, sole, zb), b = V(0, sill - 0.01, za + 0.04), n = tier ? 5 : 3;
-    for (const sx of [1, -1]) B.rod(V(sx * 0.22, a.y, a.z), V(sx * 0.22, b.y, b.z), 0.03, 0.03, COL.wood, 4, true);
+    const zb = za + 0.5 + S.ladder, a = V(0, sole, zb), b = V(0, sill - 0.01, za + 0.04), n = S.treads ?? (tier ? 5 : 3);
+    if (n) for (const sx of [1, -1]) B.rod(V(sx * 0.22, a.y, a.z), V(sx * 0.22, b.y, b.z), 0.03, 0.03, COL.wood, 4, true);
     for (let i = 1; i <= n; i++) { const u = i / (n + 0.6), y = lerp(a.y, b.y, u), z = lerp(a.z, b.z, u); B.box(0.42, 0.035, 0.15, COL.teak, 0, y, z - 0.02, 0, 0, 0, SOLE); }
   }
   // ── the portholes: a bronze tube through the wall, a brass ring, glass ──
@@ -506,10 +530,28 @@ export function buildInterior(tier, up = {}) {
     },
   });
   if (S.sit) {
-    // ── the sloop's cuddy: a berth each side running forward into the bow, sitting headroom ──
-    for (const sx of [1, -1]) { if (bunk && sx > 0) bunkAt(sx, za + 0.42, zf); else settee(sx, za + 0.42, zf); }
-    shelfThings(-1, za + 0.5, zf - 0.1, ysh, 11);
+    // ── a sitting cabin (the sloop's cuddy): a berth each side running forward into the bow. With a galley (S.galley) the
+    //    starboard berth stops short of it and the galley, at sitting height, takes the forward end of that side. ──
+    const zg = S.galley ? zf - S.galley : zf;
+    for (const sx of [1, -1]) { const z1 = sx < 0 ? zg - 0.03 : zf; if (bunk && sx > 0) bunkAt(sx, za + 0.42, z1); else settee(sx, za + 0.42, z1); }
+    shelfThings(-1, za + 0.5, zg - 0.12, ysh, 11);
     if (!bunk) shelfThings(1, za + 0.5, zf - 0.1, ysh, 29);
+    if (S.galley) {
+      galley = galleyUnit({ ...galleyCtx(), counter: S.counter }, zg, zf);
+      // the galley's after end: a panel from the counter's front out to the hull, down to the sole
+      B.tag('cabin-galley');
+      { const yt = sole + S.counter, s2 = new THREE.Shape(), n = 6; s2.moveTo(xs, sole + 0.002);
+        for (let k = 0; k <= n; k++) { const y = lerp(sole + 0.002, yt, k / n); s2.lineTo(xh(zg, y) - 0.004, y); }
+        s2.lineTo(xs, yt); s2.closePath(); shapePiece(B, s2, (u, v) => [-u, v, zg - 0.006], V(0, 0, -1), COL.wood, PANEL); }
+      if (bunk) {   // the stove's flue: from the back of the stove up through the deckhead to the pipe on the roof (ship.js)
+        B.tag('cabin-stove');
+        const zc = (galley.stove.z0 + galley.stove.z1) / 2, yt = sole + S.counter, fx = -h.w * 0.4, fz = h.flueZ ?? h.z1 - 0.4;
+        const fa = V(-(xs + 0.42), yt + 0.1, zc), fb = V(fa.x, lerp(fa.y, yc, 0.45), zc), fc = V(fx, lerp(fa.y, yc, 0.8), fz), fd = V(fx, yc + 0.02, fz);
+        B.box(0.1, 0.1, 0.1, COL.iron, fa.x, yt + 0.06, zc, 0, 0, 0, METAL);   // the flue's collar on the stove's back
+        B.rod(fa, fb, 0.035, 0.035, COL.iron, 8, true); B.rod(fb, fc, 0.035, 0.035, COL.iron, 8, true); B.rod(fc, fd, 0.035, 0.035, COL.iron, 8, true);
+        B.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.015, 12), COL.brass, B.at(fx, yc - 0.01, fz), METAL);   // the deck iron
+      }
+    }
   } else {
     // ── a standing cabin: port settee or bunk; the starboard side is the galley, then (when fitted) the livewell tank and
     //    the ice room, then the saloon's settee and lockers (galley.js cabinLayout) ──
@@ -647,7 +689,8 @@ export function buildInterior(tier, up = {}) {
   const body = B.mesh(M.body); body.name = 'cabin-body'; body.castShadow = body.receiveShadow = false; group.add(body);
   const glass = Bg.mesh(M.glass); glass.name = 'cabin-glass'; glass.castShadow = glass.receiveShadow = false; glass.renderOrder = 2; group.add(glass);
   group.traverse((o) => { o.frustumCulled = false; });
-  for (const f of CABIN_HOOKS.build) f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
+  const aftX = (y) => (y > yd(za) ? xWall(y, za) : xh(za, y));   // the inside half width of the after bulkhead at height y
+  for (const f of CABIN_HOOKS.build) f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, aftX, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
     makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL });
 
   // ── the plan: where you walk, where the camera may go, what E does, what ship.js cuts open ──
@@ -662,9 +705,10 @@ export function buildInterior(tier, up = {}) {
     blocks: [],
     camBox: { x: S.sit ? 0.35 : Math.max(0.3, xWall(yc - 0.1, (za + zr) / 2) - 0.1), y0: sole + (S.sit ? 0.6 : 0.95), y1: yc - 0.07, z0: za + 0.08, z1: (S.sit ? zf : zr) - 0.08 },
     ladder: { top: V(0, deckAt(za - 0.05) + 0.02, za - 0.12), foot: V(0, sole, zFoot) },
-    deckSpot: { x: 0, z: h.z0 - 0.42 },                  // where you come out on deck (boat space)
+    deckSpot: { x: S.deckX ?? 0, z: h.z0 - 0.42 },       // where you come out on deck (boat space)
     hatchZone: { x: 0.42, z0: h.z0 - 0.85, z1: h.z0 },  // stand here on deck: E goes below
-    seat: S.sit ? { x: -(xs + 0.2), z: (za + zf) / 2 + 0.05, y: S.seat + 0.07 } : null,
+    seat: S.sit ? { x: -(xs + 0.2), z: S.seatZ ?? (za + zf) / 2 + 0.05, y: S.seat + 0.07 } : null,
+    room: S.room || 'cuddy',
     spots: [],
     lamps,
     light: { hatch: V(0, yc + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + 0.1, skz) : null },
@@ -806,9 +850,10 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   function spotNear() {
     if (!built || my.seq) return null;
     const P = built.plan; let best = null, bd = 1e9;
-    if (P.sit) {   // the cuddy: you sit still, so what you look at is what E uses (aft: the hatch; forward: the berth)
+    if (P.sit) {   // the cuddy: you sit still, so what you look at is what E uses (aft: the hatch; forward: the galley if she has one, else the berth)
       const aft = Math.abs(wrap(cam.yaw - boat.heading - Math.PI)) < 1.1, night = state.hour() >= 18 || state.hour() < 5;
-      const bunkSp = P.spots.find((x) => x.id === 'bunk');
+      const bunkSp = P.spots.find((x) => x.id === 'bunk'), stoveSp = P.spots.find((x) => x.id === 'stove');
+      if (stoveSp && Math.abs(wrap(cam.yaw - boat.heading)) < 0.7) return stoveSp;   // (the galley is ahead of the seat, on the same side)
       return (!aft && night && bunkSp) ? bunkSp : P.spots.find((x) => x.id === 'up');
     }
     for (const sp of P.spots) {
@@ -827,7 +872,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   function atHatch() {
     if (my.below || my.seq || player.mode !== 'crew' || !hasCabin()) return false;
     const G = RIG[spec().tier | 0], h = G.houses[G.cabin || 0], p = localOf(player.position);
-    return Math.abs(p.x) < 0.42 && p.z > h.z0 - 0.85 && p.z < h.z0 + 0.05;
+    return Math.abs(p.x) < (SPECS[spec().tier | 0].hatchX ?? 0.42) && p.z > h.z0 - 0.85 && p.z < h.z0 + 0.05;
   }
 
   // E and the prompt: outermost hooks (installed last)
@@ -974,7 +1019,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
           if (q.t >= q.dur) {
             my.seq = null; setFade(0); const P = built.plan;
             if (P.sit) { my.lx = P.seat.x; my.lz = P.seat.z; }
-            player.say(P.sit ? (P.bunk ? 'Below in the cuddy. Look aft to the hatch and press E to go back on deck.' : 'Below in the cuddy. E to go back on deck.') : 'Below deck. WASD to move about, E at the ladder to go up.', t);
+            player.say(P.sit ? (P.bunk || P.spots.some((x) => x.id === 'stove') ? `Below in the ${P.room}. Look aft to the hatch and press E to go back on deck.${P.spots.some((x) => x.id === 'stove') ? ' Look forward to the galley and press E to cook.' : ''}` : `Below in the ${P.room}. E to go back on deck.`) : 'Below deck. WASD to move about, E at the ladder to go up.', t);
             my.turnT = 0.9;
           }
         }

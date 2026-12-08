@@ -521,7 +521,7 @@ function hintFor() {
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
     if (m === 'walk' && fly && fly.on) return `Fly fishing: ${fly.hint(K) || 'watch the flat'}`;
-    if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the cuddy' : `${K('W')}${K('A')}${K('S')}${K('D')} move about the cabin`}${use} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the ' + (cabins.plan.room || 'cuddy') : `${K('W')}${K('A')}${K('S')}${K('D')} move about the cabin`}${use} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
     if (m === 'crew') return `${K('W')}${K('A')}${K('S')}${K('D')} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
     return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
