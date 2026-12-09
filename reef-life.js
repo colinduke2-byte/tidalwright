@@ -23,6 +23,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, buildSpeciesMesh, speciesById } from './sealife.js';
 import { buildReefFor } from './reef.js';
 import { ZONES } from './atlas.js';
+import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and colours
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -280,26 +281,8 @@ function gardenEelGeo() {   // tube along +y 0..1 (instance scale = height), hea
   for (const s of [1, -1]) b.add(new THREE.SphereGeometry(0.022, 4, 3), M(s * 0.045, 1.03, 0.06), C('#111111'), (v) => [v.y, 0, 0, 1]);
   return b.build();
 }
-function morayGeo() {   // along z, snout tip at z = 0, body back to z = -1.6. aP.x = jaw flag
-  const b = new GeoBuilder(), body = C('#ffffff');
-  const tube = new THREE.CylinderGeometry(1, 1, 1, 8, 16, true);   // rebuilt with a radius profile below
-  const P = tube.attributes.position;
-  for (let i = 0; i < P.count; i++) {
-    const t = P.getY(i) + 0.5, z = -1.6 + t * 1.42;   // t 0 tail .. 1 neck
-    const r = 0.1 * (0.5 + 0.5 * Math.sqrt(t));
-    P.setXYZ(i, P.getX(i) * r * 0.85, P.getZ(i) * r, z);
-  }
-  b.add(tube, null, body, ZERO4);
-  // Head: upper skull and lower jaw (jaw flagged for the breathing gape).
-  b.add(new THREE.SphereGeometry(1, 8, 6, 0, TAU, 0, Math.PI / 2), M(0, 0.0, -0.12, 0, 0, 0, 0.085, 0.1, 0.17), body, ZERO4);
-  b.add(new THREE.SphereGeometry(1, 8, 6, 0, TAU, Math.PI / 2, Math.PI / 2), M(0, 0.0, -0.12, 0, 0, 0, 0.08, 0.06, 0.165), C('#e8e8d8'), [1, 0, 0, 0]);
-  b.add(new THREE.CircleGeometry(1, 8), M(0, 0.0, -0.12, -Math.PI / 2, 0, 0, 0.075, 0.155, 1), C('#5a2a2a'), [1, 0, 0, 0]);   // mouth inside
-  for (const s of [1, -1]) {
-    b.add(new THREE.SphereGeometry(0.022, 5, 4), M(s * 0.06, 0.05, -0.08), C('#f2e27a'), ZERO4);
-    b.add(new THREE.SphereGeometry(0.013, 4, 3), M(s * 0.077, 0.056, -0.074), C('#0a0a0a'), ZERO4);
-  }
-  return b.build();
-}
+// The moray's body (moray-look.js, shared with critters.js): along z, snout tip at z = 0, body back to z = -1.6.
+const MORAY_LEN = 1.6, MORAY_HINGE = (MORAY_JAW_Z * MORAY_LEN).toFixed(3);
 function crabGeo() {   // faces +z, walks along local x. aP = (leg flag, gait offset, side, claw flag)
   const b = new GeoBuilder(), shell = C('#ffffff'), leg = C('#e6e0dc');
   b.add(new THREE.SphereGeometry(0.12, 9, 5, 0, TAU, 0, Math.PI * 0.55), M(0, 0.07, 0, 0, 0, 0, 1.25, 0.6, 0.95), shell, ZERO4);
@@ -671,11 +654,11 @@ function createMorays(scene, A, world, rng) {
   const n = holes.length;
   const mat = lifeMat('moray', {
     side: THREE.DoubleSide,
-    vdecl: 'attribute vec4 aAnim; varying vec3 vRlP;',
+    vdecl: 'attribute vec4 aAnim; ' + MORAY_GLSL.vdecl,
     vert: `{ vec3 p = transformed;
-      if (aP.x > 0.5) {   // lower jaw: rotate about the hinge
-        float a = aAnim.y * 0.55; vec2 d = p.yz - vec2(0.0, -0.24);
-        p.yz = vec2(0.0, -0.24) + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+      if (aP.x > 0.0) {   // lower jaw (and half as far the mouth lining): rotate about the hinge
+        float a = aAnim.y * 0.55 * aP.x; vec2 d = p.yz - vec2(0.0, -${MORAY_HINGE});
+        p.yz = vec2(0.0, -${MORAY_HINGE}) + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
       }
       p.z += aAnim.x * 1.15;
       p.z = max(p.z, -0.32);   // the part still inside the hole folds away
@@ -685,23 +668,22 @@ function createMorays(scene, A, world, rng) {
       p.x += sin(uTime * 1.5 + aAnim.w - z0 * 3.0) * 0.035 * rlOut;
       float ya = aAnim.z * smoothstep(0.0, 0.9, z0);
       p.xz = vec2(p.x * cos(ya) + p.z * sin(ya), -p.x * sin(ya) + p.z * cos(ya));
-      transformed = p; }
-      vRlP = position;`,
-    fdecl: `varying vec3 vRlP;\n${NOISE_GLSL}`,
-    frag: 'diffuseColor.rgb *= 1.0 - 0.6 * rlSpots(vRlP, 0.05, 0.45);',
+      transformed = p; }`,
+    color: MORAY_GLSL.vert,
+    fdecl: MORAY_GLSL.fdecl, frag: MORAY_GLSL.frag,
   });
-  const mesh = makeInstanced(morayGeo(), mat, n, 'moray', { anim: 4, colors: true });
+  const mesh = makeInstanced(addMorayColours(morayGeometry(MORAY_LEN), Math.max(1, n)), mat, n, 'moray', { anim: 4 });
+  mesh.userData.noAvoid = true;   // held in its hole: avoid.js must not steer it (it lifted morays metres out of their holes)
   scene.add(mesh);
   const anim = mesh.geometry.getAttribute('aAnim'), an = anim.array, arr = mesh.instanceMatrix.array;
   const ext = new Float32Array(n), want = new Float32Array(n), timer = new Float32Array(n), scared = new Float32Array(n), look = new Float32Array(n), gape = new Float32Array(n), shown = new Uint8Array(n);
-  const tints = [C('#8fae4a'), C('#d6c27a'), C('#9a8a5a'), C('#7f9f5f'), C('#c9b37a')];
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n; i++) {   // green morays, every third a spotted one; lengths from the species data
     const h = holes[i], yaw = Math.atan2(h.nx, h.nz), rx = -Math.asin(clamp(h.ny, -0.8, 0.8));
-    writeTRS(arr, i * 16, h.x, h.y, h.z, yaw, rx, 0, 1.0 + rng() * 0.25);
-    mesh.setColorAt(i, tints[i % tints.length]);
+    const kind = MORAY_KINDS[i % 3 === 2 ? 1 : 0], sz = (speciesById(kind.id) || {}).size || [1.2, 1.8];
+    writeTRS(arr, i * 16, h.x, h.y, h.z, yaw, rx, 0, (sz[0] + (sz[1] - sz[0]) * rng()) / MORAY_LEN);
+    setMorayColours(mesh.geometry, i, kind, 0.9 + (i % 4) * 0.06);
     want[i] = 0.4; timer[i] = rng() * 6; an[i * 4 + 3] = rng() * TAU;
   }
-  mesh.instanceColor.needsUpdate = true;
   const saved = new Float32Array(arr);   // the resting matrices (hidden ones are swapped in and out)
   for (let i = 0; i < n; i++) writeHidden(arr, i * 16);
   return {
@@ -1581,7 +1563,9 @@ function createParticles(scene, A, world, rng) {
     col[i * 4] = r; col[i * 4 + 1] = g; col[i * 4 + 2] = b; kindA[i] = k;
   }
   const sandCol = new THREE.Color('#e3cfa0');
-  const vents = A.holes.concat(A.caves.map((c) => ({ x: c.x, y: c.y + 0.3, z: c.z }))).map((h, i) => ({ x: h.x, y: h.y + 0.15, z: h.z, t: rng() * 8, burst: 0, every: 5 + (i % 4) * 2.5 }));
+  // (Crevices and caves used to puff streams of bubbles here. Rock does not breathe out air, and the streams read as rings
+  // floating up round the rocks, so they are gone; the draws stay so every creature placed after this keeps its place.)
+  for (let i = 0, n = A.holes.length + A.caves.length; i < n; i++) rng();
   return {
     points: pts,
     get alive() { return alive; },
@@ -1597,14 +1581,6 @@ function createParticles(scene, A, world, rng) {
     bundle(x, y, z) { const pk = rng() < 0.6; spawn(3, x, y, z, (rng() - 0.5) * 0.05, 0.05 + rng() * 0.05, (rng() - 0.5) * 0.05, 40 + rng() * 20, 0.05 + rng() * 0.03, 0.07, pk ? 1 : 1, pk ? 0.55 : 0.92, pk ? 0.72 : 0.78, 0.95); },
     update(F) {
       const dt = F.dt;
-      // bubble streams from crevices near the view (seen best underwater)
-      if (F.close) for (let vi = 0; vi < vents.length; vi++) {
-        const v = vents[vi];
-        if (!nearFocus(F, v.x, v.z, R_NEAR)) continue;
-        v.t -= dt;
-        if (v.t <= 0) { v.burst = 4 + ((rng() * 6) | 0); v.t = v.every * (0.7 + rng() * 0.6); }
-        if (v.burst > 0 && rng() < dt * 7) { v.burst--; spawn(0, v.x + (rng() - 0.5) * 0.1, v.y, v.z + (rng() - 0.5) * 0.1, 0, 0.35, 0, 30, 0.04 + rng() * 0.05, 0.11, 0.92, 0.98, 1, 0.7); }
-      }
       if (!alive) { pts.visible = false; return; }
       pts.visible = true;
       for (let i = 0; i < N; i++) {
