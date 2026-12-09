@@ -122,6 +122,7 @@ import { addChartsTab } from './charts.js';
 import { createEncounters } from './encounters.js';
 import { createIslandLife } from './island-life.js';
 import { createJournal } from './journal.js';
+import { createAchievements } from './achievements.js';
 import * as shoreKit from './shore.js';
 // ---- Phase 4 modules
 import * as terrainNS from './terrain.js';
@@ -416,6 +417,7 @@ const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, ui
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
+const achievements = createAchievements({ state, journal, boat, docking });
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...isle.places);   // T: the Emberpeak trail, crater lake and springs, the Gullhaven arches and cave (journal)
@@ -741,6 +743,7 @@ function step(dt) {
   wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
   landlife.update(dt, t);   // land animals (photos only)
   birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
+  achievements.update(dt);
   remote.update(dt);   // after the camera so name tags line up
 }
 
@@ -832,7 +835,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, achievements,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
