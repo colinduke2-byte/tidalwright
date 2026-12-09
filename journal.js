@@ -851,7 +851,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function render() {
     uid = 0;
     const c = counts();
-    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) ? extraPages.get(b.dataset.page).count() : [0, 0]); b.querySelector('small').textContent = `${n[0]} of ${n[1]}`; });
+    tabBtns.forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); const n = c[b.dataset.page] || (extraPages.has(b.dataset.page) && typeof extraPages.get(b.dataset.page).count === 'function' ? extraPages.get(b.dataset.page).count() : null); b.querySelector('small').textContent = n ? `${n[0]} of ${n[1]}` : ''; });
     sumEl.textContent = `${c.creatures[0]} of ${c.creatures[1]} creatures, ${c.encounters[0]} of ${c.encounters[1]} encounters, ${c.places[0]} of ${c.places[1]} places.`;
     if (page === 'creatures') renderCreatures();
     else { if (!cre) buildCreatures(); cre.hidden = true; oth.hidden = false; oth.innerHTML = extraPages.has(page) ? extraPages.get(page).html() : page === 'encounters' ? renderEncounters() : page === 'places' ? renderPlaces() : renderRewards(); }
