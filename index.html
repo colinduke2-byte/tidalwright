@@ -173,6 +173,7 @@ import { createOwnership } from './ownership.js';                     // making 
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 import { createLandlife } from './landlife.js';                      // critters: land animals for photos only
 import { createBirding } from './birding.js';                         // birding: binoculars, the life list, bird surveys, storm-blown visitors
+import { createPhotoCam } from './photocam.js';                       // photo mode: the box camera raised to your eye (` key), from anywhere
 import { createNightFish } from './nightfish.js';                     // nights: a lamp over the side after dark draws bait, then predators
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
 import { createNestClimb } from './nestclimb.js';                     // nights: climbs to watch nests (photos and moulted feathers, never eggs)
@@ -376,6 +377,7 @@ const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
 const landlife = createLandlife({ scene, world, camera, state, player, weather, journal, wildlife });   // photos only: crabs, lizards, bats, frogs, butterflies; hooks the camera
 const birding = createBirding({ state, birds, wildlife, journal, menu, camera, player, boat, world, weather, net, renderer, islandLife });   // binoculars from the Gullhaven chandlery, the life list (Birds page)
+const photo = createPhotoCam({ camera, cam, player, boat, ocean, world, state, wildlife, birding, renderer, uiOpen: () => panelOpen() });   // first-person camera (view() poses it)
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
 createOwnership({ state, boat, yard, net, w: sharedW, player, crew, pet, journal, map });   // after the pet (its bed, its E) and before the cabins (their furniture hooks); tests reach it as yard.own
@@ -574,6 +576,7 @@ const K = (k) => `<kbd>${k}</kbd>`;
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
   if (birding.active) return birding.hint(K);   // the binoculars or the spotting scope are up
+  if (photo.active) return photo.hint(K);       // the box camera is up (photocam.js)
   if (cliffdive.picking || cliffdive.flying) return cliffdive.hint(K);   // nights: choosing a dive, or in the air
   const act = rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : player.spearKit?.gear.mode === 'gun' ? `${K('Right mouse')} hold to aim · ${K('Left mouse')} shoot` : `${K('Left mouse')} hold to aim, release to throw`;
   const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
@@ -741,6 +744,7 @@ function step(dt) {
 
 function view(dt) {
   cam.update(dt);
+  photo.update(dt);   // photocam.js: while the box camera is up, the view is at the player's eyes
 
   { const age = MOON_AGE_AT_START + (state.g.day - 1) + state.hour() / 24; sky.moonLit = (1 - Math.cos(2 * Math.PI * age / SYNODIC_MONTH)) / 2; }   // the moon's lit fraction dims the night glow round a thin moon
   sky.update(dt, focus);
@@ -826,7 +830,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, tavaren, quests,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, tavaren, quests,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

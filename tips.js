@@ -27,7 +27,7 @@ export const TOASTS = {
 export const MENU_TIPS = [
   { id: 'crew', text: 'Pause menu, Travel and crew: hire a skipper for a route you have sailed, fast travel between outposts and hire hands.' },
   { id: 'skills', text: 'Pause menu, Skills: see what sailing, fishing, diving, cooking and spotting have taught you.' },
-  { id: 'camera', text: 'Pause menu, Camera: once you own the box camera from the market, photograph animals for the journal and for Dr Quayle.' },
+  { id: 'camera', text: 'Once you own the box camera from the market, the ` key raises it to your eye anywhere, even under water. Photograph animals for Dr Quayle, and places for your album.' },
 ];
 export function cardTips(modeId) {
   const m = MODES[modeId] || MODES.normal;

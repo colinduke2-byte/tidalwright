@@ -10,9 +10,10 @@
 //                             straight into the tank, if the aquarium is built and has room (home.capacity('aquarium').fish)
 //   wildlife.data()           the saved record (state.g.wild)
 //
-// 1. Photography. The box camera is bought at the market stall (its own tab). Open it from the pause menu (Camera): a
-//    viewfinder over the normal view, above or under water, the wheel zooms the lens, the left mouse takes the picture, Esc
-//    puts it away. Each picture is scored on framing (centred or on a third, filling the frame, nothing cut off), distance
+// 1. Photography. The box camera is bought at the market stall (its own tab). Raise it with the ` key or from the pause menu
+//    (Camera): photocam.js makes it first person (the view at your eyes, from the helm, the deck, ashore, swimming or diving),
+//    a viewfinder over it, the wheel zooms the lens, the left mouse takes the picture, the same key or Esc lowers it. A picture
+//    with no animal in it is a landscape (PHOTO_HOOKS.scene, from photocam.js): kept in the album as 'scene:<place>', unpaid. Each picture is scored on framing (centred or on a third, filling the frame, nothing cut off), distance
 //    (close for the animal's size, inside the clear water), behaviour (leaping, diving, hunting, a school turning, a bird on
 //    the wing ...) and rarity. scorePhoto() below is the whole formula. The best picture of each animal is kept: it fills
 //    the encyclopedia (a sighting for journal.js, a seen bird for birds.js), and the journal gets a Photos page with the
@@ -54,7 +55,7 @@ import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
 // =============================================================================================
 export const WILD = {
-  camera: { price: 300, zoomMin: 1, zoomMax: 4, reachAir: 80, reachWater: 24, cooldown: 0.7, thumbW: 160, thumbH: 90, keepThumbs: 60 },
+  camera: { price: 300, zoomMin: 1, zoomMax: 4, reachAir: 80, reachWater: 24, cooldown: 0.7, thumbW: 160, thumbH: 90, keepThumbs: 90, animalMin: 12 },
   score: {
     weights: { framing: 0.35, distance: 0.25, behaviour: 0.2, rarity: 0.2 },
     fill: [0.12, 0.5],                 // the animal's height as a share of the frame: inside this range is best
@@ -99,7 +100,8 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 // 1. The photo score (pure: node tests call it)
 // =============================================================================================
 /** birding.js sets adjust(best, camera): it may change best.score (stars, total, words) before the picture is kept and paid for. */
-export const PHOTO_HOOKS = { adjust: null, extra: null, name: null };   // extra(consider) and name(key): landlife.js offers its land animals ('land:<id>') to the camera
+export const PHOTO_HOOKS = { adjust: null, extra: null, name: null, scene: null, sceneName: null };   // extra(consider) and name(key): landlife.js offers its land animals ('land:<id>') to the camera
+// scene() -> { key, name, score } and sceneName(key): photocam.js, the landscape a picture with no animal in it is of ('scene:<place>')
 /**
  * Score one picture of one animal.
  *   s = { cx, cy: where its centre is in the frame (-1..1 each way, 0 the middle), size: its height as a share of the frame
@@ -554,6 +556,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   const nameOf = (key) => {
     if (key.startsWith('bird:')) { const B = BIRD_BY_ID[key.slice(5)]; return B ? B.name : 'A bird'; }
     if (key.startsWith('land:') && PHOTO_HOOKS.name) return PHOTO_HOOKS.name(key) || key;
+    if (key.startsWith('scene:')) return (PHOTO_HOOKS.sceneName && PHOTO_HOOKS.sceneName(key)) || 'A view';
     const sp = speciesById(key) || EXTRA_SPECIES.find((s) => s.id === key); return sp ? sp.name : key;
   };
   state.on('load', () => { D(); thumbs.clear(); loadThumbs(); rescueModelKey = ''; timerSet = false; work = null; });
@@ -653,10 +656,10 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
 
   function canUseCamera() { return !state.paused && !(player.indoors) && !!player; }
   function openCamera() {
-    if (!D().cam) { say('You have no camera. The market stall on Driftwood Key sells a box camera.'); return false; }
+    if (!D().cam) { say('You have no camera yet. The market stall on Driftwood Key sells a box camera.'); return false; }
     if (C.active || !canUseCamera()) return false;
     C.active = true; C.zoom = 1; C.lensBase = camera.fov; C.lastFov = camera.fov; C.cool = 0.25;
-    vf.classList.add('on'); vfHint.innerHTML = '<kbd>Left mouse</kbd> take a picture · <kbd>Wheel</kbd> zoom · <kbd>Esc</kbd> put the camera away';
+    vf.classList.add('on'); vfHint.innerHTML = '<kbd>Left mouse</kbd> take a picture · <kbd>Wheel</kbd> zoom · <kbd>`</kbd> or <kbd>Esc</kbd> lower the camera';
     return true;
   }
   function closeCamera() {
@@ -766,7 +769,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     C.cool = WILD.camera.cooldown; C.flash = 0.18;
     const best = look();
     if (best && PHOTO_HOOKS.adjust) { try { PHOTO_HOOKS.adjust(best, camera); } catch (e) { console.error(e); } }   // birding.js: a picture at a marked nest
-    if (!best || best.score.total < 12) {
+    if (!best || best.score.total < WILD.camera.animalMin) {
+      const sc = PHOTO_HOOKS.scene ? PHOTO_HOOKS.scene(camera) : null;   // no animal: a landscape (photocam.js)
+      if (sc && sc.key) return keepScene(sc);
       C.last = { none: true };
       showCard('<b>Nothing in the picture</b><span>Get closer to an animal and keep it in the frame.</span>', 4);
       return C.last;
@@ -804,6 +809,17 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     state.emit('photo', C.last); state.emit('change');
     return C.last;
   }
+  /** A landscape: kept in the album like an animal (best picture, stars, day, count), never paid, no sighting. */
+  function keepScene(v) {
+    const d = D(), key = v.key, rec = d.ph[key] || null, sc = v.score, day = state.g.day | 0, first = !rec;
+    d.ph[key] = [Math.max(rec ? rec[0] : 0, sc.total), Math.max(rec ? rec[1] : 0, sc.stars), rec && rec[0] >= sc.total ? rec[2] : day, Math.min(9999, (rec ? rec[3] : 0) + 1)];
+    if (!rec || sc.total >= rec[0]) { const u = grabThumb(); if (u) { thumbs.delete(key); thumbs.set(key, u); saveThumbs(); } }
+    const stars = '★'.repeat(sc.stars) + '☆'.repeat(5 - sc.stars), why = sc.words.length ? sc.words.join(', ') : 'a fair picture';
+    showCard(`<b>${esc(v.name)}</b><span class="st" aria-label="${sc.stars} of 5 stars">${stars}</span><span>${esc(why[0].toUpperCase() + why.slice(1))}.</span>${first ? '<span>New in your album.</span>' : ''}`, 5);
+    C.last = { key, name: v.name, score: sc.total, stars: sc.stars, words: sc.words, paid: 0, request: null, first, scene: true, dist: v.dist };
+    state.emit('photo', C.last); state.emit('change');
+    return C.last;
+  }
   function buyCamera() {
     const d = D(); if (d.cam) return { ok: false, reason: 'You have a camera already.' };
     const p = WILD.camera.price; if (state.g.money < p) return { ok: false, reason: `Not enough money: it costs ${p} coins and you have ${state.g.money}.` };
@@ -817,7 +833,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (state.paused || player.indoors) { closeCamera(); return; }
     applyLens();
     if ((C.frameT -= dt) <= 0) {   // name what is in the frame, a few times a second
-      C.frameT = 0.25; const b = look(); const t = b ? `${b.name}, ${Math.round(b.dist)} m` : '';
+      C.frameT = 0.25; const b = look(); let t = b && b.score.total >= WILD.camera.animalMin ? `${b.name}, ${Math.round(b.dist)} m` : '';
+      if (!t && PHOTO_HOOKS.scene) { const v = PHOTO_HOOKS.scene(camera); if (v) t = v.dist > 30 ? `${v.name}, ${v.dist >= 1000 ? (v.dist / 1000).toFixed(1) + ' km' : Math.round(v.dist) + ' m'}` : v.name; }
       if (vfSub.textContent !== t) vfSub.textContent = t;
       const z = `${C.zoom.toFixed(1)}x`; if (vfZoom.textContent !== z) vfZoom.textContent = z;
     }
@@ -1271,11 +1288,11 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   if (market && market.addTab) market.addTab({ id: 'camera', label: 'Camera', render: () => {
     const d = D(), p = WILD.camera.price, can = state.g.money >= p;
-    if (d.cam) return `<div class="twl-tab"><p>You have the box camera. Open it from the pause menu (Camera). Dr Quayle, the naturalist, pays for good pictures of animals; the journal (J) has the album and the requests.</p></div>`;
-    return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Box camera</b><span>A wooden camera with a good lens, sealed for spray and for use under water. Take pictures of animals for the journal and for Dr Quayle.</span></div>`
+    if (d.cam) return `<div class="twl-tab"><p>You have the box camera. Raise it to your eye with the <kbd>\`</kbd> key (left of 1) anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
+    return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Box camera</b><span>A wooden camera with a good lens, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
       + `<div class="twm-val${can ? '' : ' dim'}">${p}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="cam-buy" data-key="cam-buy">Buy</button></div></div>`;
-  }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Open it from the pause menu.' } : { note: r.reason, bad: true }; } });
-  const menuEntry = { label: 'Camera', get sub() { return D().cam ? 'Photograph animals' : 'Sold at the market stall'; }, run: () => { if (menu && menu.onTitle) return; if (menu && menu.close) menu.close(); setTimeout(() => openCamera(), 0); } };
+  }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Press the ` key (left of 1) to raise it to your eye.' } : { note: r.reason, bad: true }; } });
+  const menuEntry = { label: 'Camera', get sub() { return D().cam ? 'Photograph animals and places (the ` key)' : 'Sold at the market stall'; }, run: () => { if (menu && menu.onTitle) return; if (menu && menu.close) menu.close(); setTimeout(() => openCamera(), 0); } };
   function syncMenu() {
     if (!menu || !Array.isArray(menu.extras)) return;
     const want = !menu.onTitle, has = menu.extras.includes(menuEntry);
@@ -1291,7 +1308,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       count: () => [Object.keys(D().ph).length, Object.keys(D().ph).length + 0 || 1],
       html: () => {
         const d = D(), keys = Object.keys(d.ph).sort((a, b) => d.ph[b][0] - d.ph[a][0]);
-        let h = `<div class="twl-j"><p class="q">${d.cam ? `${keys.length} ${keys.length === 1 ? 'animal' : 'animals'} in your album. Pictures and rescues have earned ${Math.round(d.paid)} coins.` : 'Buy the box camera at the market stall to take pictures of animals.'}</p>`;
+        const nView = keys.filter((k) => k.startsWith('scene:')).length, nAnim = keys.length - nView;
+        const what = `${nAnim} ${nAnim === 1 ? 'animal' : 'animals'}${nView ? ` and ${nView} ${nView === 1 ? 'place' : 'places'}` : ''}`;
+        let h = `<div class="twl-j"><p class="q">${d.cam ? `${what} in your album. Pictures and rescues have earned ${Math.round(d.paid)} coins.` : 'Buy the box camera at the market stall to take pictures of animals and places.'}</p>`;
         if (d.cam) {
           h += '<h3>Dr Quayle\'s requests</h3>';
           const lab = labNow(); if (lab) h += '<p class="q">You are near the ketch\'s lab bench: each request needs one star fewer, and research pays half as much again.</p>';

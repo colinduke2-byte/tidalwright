@@ -8,7 +8,8 @@
 //   birding.shopHtml() / shopAct(a, d)   Elowen's chandlery at Gullhaven sells the optics (town.js hook)
 //   birding.data()               the saved record (state.g.birding)
 // Wiring (small hooks): birds.js (setHooks: every call, and the Birds page drawn as the life list; each(); see(); spawnVisitor()),
-// wildlife.js (the camera's 'photo' event, nameFor and payResearch), journal.js (addSets: the bird sets on Rewards), town.js
+// wildlife.js (the camera's 'photo' event, nameFor and payResearch; the camera itself is photocam.js's first-person view, raised with `,
+// which puts the glasses down: the glasses spot and name, the camera takes the picture), journal.js (addSets: the bird sets on Rewards), town.js
 // (the chandlery shelf), map.js (world.mapPlaces with the 'bird' and 'bird-rumour' icons), index.html (create, update, hint bar).
 //
 // 1. Spotting. Binoculars (8x) or a spotting scope on its deck mount (22x). The wheel zooms. Hold a bird near the middle of the
@@ -690,7 +691,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
     setNestHook(fn) { nestHook = typeof fn === 'function' ? fn : null; },   // nestclimb.js
     get active() { return G.active; }, get kind() { return G.kind; }, get zoom() { return G.zoom; }, set zoom(z) { const Z = BIRDING.optics[G.kind].zoom; G.zoom = clamp(+z || Z[1], Z[0], Z[1]); },
     get target() { return tgt.id ? tgt : null; }, get sight() { return { share: SI.lastShare, probes: SI.probes }; }, get counted() { return counted.size; }, get countTotal() { return countTotal; },
-    hint: (K) => (G.active ? `${K('Wheel')} zoom · hold a bird in the middle and keep still to name it · ${K('Esc')} put the ${G.kind === 'scope' ? 'scope' : 'binoculars'} away` : ''),
+    hint: (K) => (G.active ? `${K('Wheel')} zoom · hold a bird in the middle and keep still to name it · ${K('`')} take a picture with the camera · ${K('Esc')} put the ${G.kind === 'scope' ? 'scope' : 'binoculars'} away` : ''),
     visitor: currentVisitor, sets: () => birdSets(lifeIds(), bestStarsMap()), pageHtml,
     _test: { canUse, sightShare, onCall, onPhoto, completeSurvey, noteLife, setRumour, updateVisitor, updateCoop, friendSeen },
   };
