@@ -20,6 +20,7 @@ import { SHARED, LAYER } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
+import { folkActs, lookOf as personaOf, lanes } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
 import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
 import * as Kit from './town-kit.js';
@@ -46,31 +47,31 @@ const kmText = (m) => (m >= 950 ? `${(m / 1000).toFixed(m >= 9500 ? 0 : 1)} km` 
 // bed: the hour they go indoors (they set off early enough to arrive then), rise: the hour they come out; late: they stand about at the
 // tavern door until bed. night: 'lamps' is the lamplighter's round.
 const barkLines = (role) => BARKS[role].any;   // barks-data.js: a person with no talk of their own says their "any time" lines
-const FOLK = [
-  { id: 'morwenna', bark: 'harbourmaster', name: 'Morwenna', job: 'the harbour master', pal: 'coral', look: { hat: 'cap' }, stops: ['office', 'quayEnd', 'office', 'quayRoot'], night: 'office', home: 'office', bed: 19.4, rise: 6.3,
+export const FOLK = [
+  { id: 'morwenna', bark: 'harbourmaster', name: 'Morwenna', job: 'the harbour master', pal: 'coral', look: { hat: 'cap', tint: { skin: '#e8b48e', skinShade: '#cc9270', hair: '#6b2e1c', shirt: '#2f4660', stripe: '#d8c9a0', trim: '#d8c9a0', shorts: '#34343c', shortsTrim: '#44444e', hat: '#2f4660', hatLight: '#3f5a78', hatEdge: '#1c2a3a', accent: '#c9a14a' }, hair: 'bob', top: 'jacket', legs: 'trousers', feet: 'boot', face: { eyes: 'almond', brows: 'arched', nose: 'straight', lashes: true } }, stops: ['office', 'quayEnd', 'office', 'quayRoot'], night: 'office', home: 'office', bed: 19.4, rise: 6.3,
     lines: ['The board is fresh every morning. Fish must come in fresh, mind.', 'Moor alongside the quay and we can unload your hold for a job.', 'Do good work and the harbour remembers. Do bad work and it remembers longer.', 'Small camps stand on the islands with no town. Sail close to one and your map marks it. Stand there and press E to build.'] },
-  { id: 'tam', name: 'Old Tam', job: 'a retired whaler', pal: 'dusk', look: { hat: false }, stops: ['tavern', 'head', 'tavern'], night: 'tavern', home: 'tavern', bed: 23.3, rise: 7.4, late: true,
+  { id: 'tam', name: 'Old Tam', job: 'a retired whaler', pal: 'dusk', look: { hat: false, tint: { skin: '#a8704a', skinShade: '#8a5636', hair: '#e6e1d8', shirt: '#3c4a5a', stripe: '#c3c8cc', trim: '#c3c8cc', shorts: '#4a4038', shortsTrim: '#5a5046', accent: '#7d2f24' }, hair: 'crop', top: 'jersey', sleeve: 'long', legs: 'trousers', feet: 'boot', face: { eyes: 'narrow', brows: 'thick', nose: 'broad', beard: 'full' } }, stops: ['tavern', 'head', 'tavern'], night: 'tavern', home: 'tavern', bed: 23.3, rise: 7.4, late: true,
     lines: ['Buy me a drink and I will tell you something worth knowing.', 'I harpooned whales off Whalebone when I was your age. I would not do it now.', 'Storms come in from the south-west. You see them first from the lookout.'] },
-  { id: 'jory', bark: 'netmender', name: 'Jory', job: 'a net mender', pal: 'amber', look: {}, stops: ['loft1', 'quayRoot', 'loft2', 'head'], night: 'tavern', home: 'loft1', bed: 20.2, rise: 6.8,
+  { id: 'jory', bark: 'netmender', name: 'Jory', job: 'a net mender', pal: 'amber', look: { hat: 'watch', tint: { skin: '#c98d62', skinShade: '#a8704a', hair: '#2a1d16', shirt: '#8a6a4a', stripe: '#d9cfb8', trim: '#d9cfb8', shorts: '#4b5a4a', shortsTrim: '#5b6a5a', hat: '#8a3a2a', hatLight: '#a84a36', hatEdge: '#5a261c' }, hair: 'curls', top: 'camp', sleeve: 'elbow', legs: 'trousers', feet: 'bare', face: { eyes: 'round', brows: 'thick', nose: 'button', beard: 'stubble' } }, stops: ['loft1', 'quayRoot', 'loft2', 'head'], night: 'tavern', home: 'loft1', bed: 20.2, rise: 6.8,
     lines: ['Mending nets is like fishing, only the fish never come.', 'The gulls know where the bait balls are. Watch where they dive.', 'Cod and pollack love the kelp off Stillwater Rock.'] },
-  { id: 'elowen', name: 'Elowen', job: 'the chandler', pal: 'moss', look: {}, stops: ['chandlery', 'quayRoot', 'chandlery'], night: 'chandlery', home: 'chandlery', bed: 19.7, rise: 6.0,
+  { id: 'elowen', name: 'Elowen', job: 'the chandler', pal: 'moss', look: { hat: false, tint: { skin: '#f3cba8', skinShade: '#dba483', hair: '#c9893a', shirt: '#e9e2d0', stripe: '#8a6a4a', trim: '#8a6a4a', shorts: '#5a4a3c', shortsTrim: '#6a5a4a', accent: '#3f6f8c' }, hair: 'pony', top: 'camp', sleeve: 'elbow', legs: 'trousers', feet: 'shoe', face: { eyes: 'almond', brows: 'fine', nose: 'straight', freckles: true, lashes: true } }, stops: ['chandlery', 'quayRoot', 'chandlery'], night: 'chandlery', home: 'chandlery', bed: 19.7, rise: 6.0,
     lines: ['A bait bucket keeps a small fish alive for the aquarium. Forty coins.', 'Rope, lamp oil, hooks: if it floats or sinks, I sell it.', 'The aquarium pays well for a live fish. Do not spear it.', 'For the fly rod, wade the seagrass flats of the Tangle Isles with it in hand (key 2) and press E at the water.'] },
-  { id: 'piran', bark: 'boatwright', name: 'Piran', job: 'the shipwright', pal: 'storm', look: {}, stops: ['slip', 'slipShed', 'slip', 'head'], night: 'tavern', home: 'slipShed', bed: 20.5, rise: 6.5,
+  { id: 'piran', bark: 'boatwright', name: 'Piran', job: 'the shipwright', pal: 'storm', look: { hat: 'cap', tint: { skin: '#e2a987', skinShade: '#c48868', hair: '#6b4a2a', shirt: '#c9b48a', stripe: '#6b4a32', trim: '#6b4a32', shorts: '#3d4a52', shortsTrim: '#4d5a62', hat: '#4a3a2c', hatLight: '#5a4a3a', hatEdge: '#2a2018' }, hair: 'tousle', top: 'vest', sleeve: 'none', legs: 'trousers', feet: 'boot', face: { eyes: 'almond', brows: 'thick', nose: 'broad', beard: 'full' } }, stops: ['slip', 'slipShed', 'slip', 'head'], night: 'tavern', home: 'slipShed', bed: 20.5, rise: 6.5,
     lines: ['Bring her up to the slip and I will look her over.', 'A bigger hull carries more fish and rides out more weather.', 'Copper on the bottom, she slides like a seal.'] },
-  { id: 'demelza', name: 'Demelza', job: 'a fisher', pal: 'islander', look: { hat: 'bandana' }, stops: ['quayEnd', 'quayRoot', 'tavern', 'head'], night: 'tavern', home: 'cottage0', bed: 23.8, rise: 7.8, late: true,
+  { id: 'demelza', name: 'Demelza', job: 'a fisher', pal: 'islander', look: { hat: 'bandana', tint: { skin: '#b97a50', skinShade: '#9c6040', hair: '#1c1613', shirt: '#3f6f8c', stripe: '#e9e2d0', trim: '#e9e2d0', shorts: '#4a4038', shortsTrim: '#5a5046', accent: '#b8433a', hat: '#b8433a', hatLight: '#c85a4a', hatEdge: '#7a2a22' }, hair: 'pony', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'bare', face: { eyes: 'almond', brows: 'soft', nose: 'straight', lashes: true } }, stops: ['quayEnd', 'quayRoot', 'tavern', 'head'], night: 'tavern', home: 'cottage0', bed: 23.8, rise: 7.8, late: true,
     lines: ['Snapper bite all day on the reef. Tuna want a lure that moves.', 'Bring the fish in before a storm and the market pays double.', 'I saw a sail on the horizon with no flag. Smugglers, they say.', 'Dr Quayle pays for good pictures of animals. The box camera is sold at the Driftwood Key market, and you open it from the pause menu.'] },
-  { id: 'lamp', name: 'Kitto', job: 'the lamplighter', pal: 'amber', look: { hat: 'cap' }, stops: ['head', 'quayRoot', 'office', 'tavern'], night: 'lamps', home: 'cottage1', bed: 22.5, rise: 5.3,
+  { id: 'lamp', name: 'Kitto', job: 'the lamplighter', pal: 'amber', look: { hat: 'cap', tint: { skin: '#f0c4a0', skinShade: '#d8a07c', hair: '#3a2a22', shirt: '#5a5a3a', stripe: '#c9c4a0', trim: '#c9c4a0', shorts: '#2e2e30', shortsTrim: '#3e3e42', hat: '#2e2e30', hatLight: '#3e3e42', hatEdge: '#1a1a1c' }, hair: 'crop', top: 'jacket', legs: 'trousers', feet: 'boot', face: { eyes: 'narrow', brows: 'fine', nose: 'straight', beard: 'stubble' } }, stops: ['head', 'quayRoot', 'office', 'tavern'], night: 'lamps', home: 'cottage1', bed: 22.5, rise: 5.3,
     lines: ['Every lamp lit by dark, every lamp out by dawn.', 'From the lookout you can see the far islands on a clear day.', 'The old telescope up there was a captain\'s. It still finds sails.'] },
   // Phase 7 (barks.js): the other roles of docs/drafts/phase9-town-barks.md. Their talk lines are their "any time" barks. Since the layout wave
   // (town-plan.js) the fishmonger works the fish market, the ice-house keeper the ice house by the slip, the child goes up to the school and
   // the square, and the naturalist keeps to the aquarium and the museum.
-  { id: 'tegan', bark: 'fishmonger', name: 'Tegan', job: 'the fishmonger', pal: 'coral', look: { hat: false }, stops: ['market', 'quayEnd', 'market', 'chandlery'], night: 'tavern', home: 'cottage2', bed: 20.0, rise: 5.8, lines: barkLines('fishmonger') },
-  { id: 'loveday', bark: 'grower', name: 'Loveday', job: 'a market grower', pal: 'moss', look: { hat: 'bandana' }, stops: ['square', 'market', 'quayRoot', 'head'], night: 'tavern', home: 'cottage4', bed: 19.8, rise: 6.2, lines: barkLines('grower') },
-  { id: 'pasco', bark: 'icehouse', name: 'Pasco', job: 'the ice-house keeper', pal: 'dusk', look: { hat: 'cap' }, stops: ['icehouse', 'slip', 'icehouse', 'market'], night: 'tavern', home: 'cottage4', bed: 20.4, rise: 5.9, lines: barkLines('icehouse') },
-  { id: 'cador', bark: 'ferryhand', name: 'Cador', job: 'a ferry hand', pal: 'islander', look: { hat: 'cap' }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 20.8, rise: 6.4, lines: barkLines('ferryhand') },
-  { id: 'treve', bark: 'diver', name: 'Treve', job: 'a retired diver', pal: 'storm', look: { hat: false }, stops: ['slip', 'quayEnd', 'slip', 'head'], night: 'tavern', home: 'loft2', bed: 21.5, rise: 7.2, lines: barkLines('diver') },
-  { id: 'nance', bark: 'child', scale: 0.62, name: 'Nance', job: 'a child on the quay', pal: 'amber', look: { hat: false }, stops: ['quayEnd', 'school', 'square', 'quayRoot'], night: 'tavern', home: 'cottage2', bed: 19.6, rise: 7.0, lines: barkLines('child') },
-  { id: 'quayle', bark: 'quayle', name: 'Dr Quayle', job: 'the naturalist', pal: 'moss', look: { hat: 'hat' }, stops: ['aquarium', 'museum', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 21.8, rise: 6.6, lines: barkLines('quayle') },
+  { id: 'tegan', bark: 'fishmonger', name: 'Tegan', job: 'the fishmonger', pal: 'coral', look: { hat: false, tint: { skin: '#f0b888', skinShade: '#d9946a', hair: '#8a3a1a', shirt: '#d8d0c0', stripe: '#3b4a5c', trim: '#3b4a5c', shorts: '#3b4a5c', shortsTrim: '#4b5a6c' }, hair: 'bob', top: 'camp', sleeve: 'elbow', legs: 'trousers', feet: 'boot', face: { eyes: 'round', brows: 'soft', nose: 'button', freckles: true, lashes: true } }, stops: ['market', 'quayEnd', 'market', 'chandlery'], night: 'tavern', home: 'cottage2', bed: 20.0, rise: 5.8, lines: barkLines('fishmonger') },
+  { id: 'loveday', bark: 'grower', name: 'Loveday', job: 'a market grower', pal: 'moss', look: { hat: 'bandana', tint: { skin: '#d6a06c', skinShade: '#b97f50', hair: '#4a2a1a', shirt: '#b86a4a', stripe: '#efe3cc', trim: '#efe3cc', shorts: '#6a5a3a', shortsTrim: '#7a6a4a', accent: '#d9a23a', hat: '#d9a23a', hatLight: '#e9b84a', hatEdge: '#9a6a1a' }, hair: 'curls', top: 'camp', sleeve: 'short', legs: 'trousers', feet: 'sandal', face: { eyes: 'almond', brows: 'arched', nose: 'button', lashes: true } }, stops: ['square', 'market', 'quayRoot', 'head'], night: 'tavern', home: 'cottage4', bed: 19.8, rise: 6.2, lines: barkLines('grower') },
+  { id: 'pasco', bark: 'icehouse', name: 'Pasco', job: 'the ice-house keeper', pal: 'dusk', look: { hat: 'cap', tint: { skin: '#8a563a', skinShade: '#70422c', hair: '#17161a', shirt: '#5a6a7a', stripe: '#d9d4cc', trim: '#d9d4cc', shorts: '#2b3440', shortsTrim: '#3b4450', hat: '#d9d4cc', hatLight: '#ece8e0', hatEdge: '#8a8580' }, hair: 'crop', top: 'jersey', sleeve: 'short', legs: 'trousers', feet: 'boot', face: { eyes: 'round', brows: 'thick', nose: 'broad', beard: 'stubble' } }, stops: ['icehouse', 'slip', 'icehouse', 'market'], night: 'tavern', home: 'cottage4', bed: 20.4, rise: 5.9, lines: barkLines('icehouse') },
+  { id: 'cador', bark: 'ferryhand', name: 'Cador', job: 'a ferry hand', pal: 'islander', look: { hat: 'cap', tint: { skin: '#f3cba8', skinShade: '#dba483', hair: '#d9b25f', shirt: '#b8433a', stripe: '#f6efe0', trim: '#f6efe0', shorts: '#2c4f73', shortsTrim: '#3f6c98', hat: '#2c4f73', hatLight: '#3f6c98', hatEdge: '#1c2f43' }, hair: 'tousle', top: 'jersey', sleeve: 'short', legs: 'shorts', feet: 'bare', face: { eyes: 'round', brows: 'fine', nose: 'button', freckles: true } }, stops: ['quayEnd', 'quayRoot', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 20.8, rise: 6.4, lines: barkLines('ferryhand') },
+  { id: 'treve', bark: 'diver', name: 'Treve', job: 'a retired diver', pal: 'storm', look: { hat: false, tint: { skin: '#e8b48e', skinShade: '#c99270', hair: '#c9c4bc', shirt: '#465c6e', stripe: '#c3d3dc', trim: '#c3d3dc', shorts: '#3a3028', shortsTrim: '#4a4038' }, hair: 'crop', top: 'jersey', sleeve: 'elbow', legs: 'trousers', feet: 'boot', face: { eyes: 'narrow', brows: 'thick', nose: 'straight', beard: 'stubble' } }, stops: ['slip', 'quayEnd', 'slip', 'head'], night: 'tavern', home: 'loft2', bed: 21.5, rise: 7.2, lines: barkLines('diver') },
+  { id: 'nance', bark: 'child', scale: 0.62, name: 'Nance', job: 'a child on the quay', pal: 'amber', look: { hat: false, tint: { skin: '#f6cfae', skinShade: '#e2a987', hair: '#c9893a', shirt: '#e0b860', stripe: '#fff6dc', trim: '#fff6dc', shorts: '#6b4a32', shortsTrim: '#7b5a42' }, hair: 'pony', top: 'camp', sleeve: 'short', legs: 'shorts', feet: 'bare', scarf: false, face: { eyes: 'round', brows: 'soft', nose: 'button', freckles: true, lashes: true } }, stops: ['quayEnd', 'school', 'square', 'quayRoot'], night: 'tavern', home: 'cottage2', bed: 19.6, rise: 7.0, lines: barkLines('child') },
+  { id: 'quayle', bark: 'quayle', name: 'Dr Quayle', job: 'the naturalist', pal: 'moss', look: { hat: 'hat', tint: { skin: '#f0c4a0', skinShade: '#d8a07c', hair: '#6a5a4a', shirt: '#7a6a4a', stripe: '#e9e2d0', trim: '#e9e2d0', shorts: '#4a4038', shortsTrim: '#5a5046', hat: '#e6d6a0', hatLight: '#f3e6b8', hatEdge: '#a08a4a' }, hair: 'tousle', top: 'jacket', legs: 'trousers', feet: 'shoe', face: { eyes: 'almond', brows: 'soft', nose: 'straight', beard: 'stubble' } }, stops: ['aquarium', 'museum', 'quayEnd', 'head'], night: 'tavern', home: 'tavern', bed: 21.8, rise: 6.6, lines: barkLines('quayle') },
 ];
 
 // Trading sails on routes between islands (far off, they make the sea feel used). Names are made up.
@@ -798,13 +799,14 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
 
   // ───────────────────────── townsfolk ─────────────────────────
+  const FA = folkActs(scene), FCTX = { h: 0, folk: null, benches: null, lamps: null, camX: 0, camZ: 0 };
   const folk = FOLK.map((d, i) => {
-    const rig = buildCharacter({ palette: d.pal, ...d.look });
+    const look = personaOf(d.id, { palette: d.pal, kit: false, ...d.look }), rig = buildCharacter(look);
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
     if (d.scale) rig.root.scale.setScalar(d.scale);   // a child
-    const anim = createAnimator(rig);
-    return { d, rig, anim, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
-      on: false, inside: false, talkT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0 };
+    const anim = createAnimator(rig), S = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 };
+    return { d, rig, anim, S, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
+      on: false, inside: false, talkT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: FA.add(rig, anim, { look, kind: 'town', id: d.id, seed: i, kit: false, S }) };
   });
   // Where a folk's home door is (layout.doors); the cottages are the two residents' homes, the rest of the cottages are lit by a family.
   const homeDoor = (F) => L.doors[F.d.home] ?? L.doors.tavern ?? Object.values(L.doors)[0];
@@ -846,7 +848,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   function routeTo(F, s) {
     F.path.length = 0;
-    for (const q of netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z))) F.path.push(q);
+    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.obstacles, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
+    if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
   }
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
@@ -887,6 +890,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const _v = new THREE.Vector3();
   function updateFolk(dt, t) {
     const h = hrs(), camX = camera.position.x, camZ = camera.position.z, px = player.position.x, pz = player.position.z;
+    FCTX.h = h; FCTX.folk = folk; FCTX.benches = built.benches; FCTX.lamps = L.lamps; FCTX.camX = camX; FCTX.camZ = camZ;
     for (const k in L.doors) { const D = L.doors[k]; D.want = false; D.inside = 0; D.lit = false; }
     for (const F of folk) {
       if (!F.on) continue;
@@ -925,7 +929,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
             if (lurking(F, h)) { const tv = L.spots.tavern ?? L.spots.head, a = (t * 0.37 + F.seed * 2.1) % TAU; target = { x: tv.x + Math.cos(a) * 1.5, z: tv.z + Math.sin(a) * 0.9 }; }
             else if (F.d.night === 'lamps' && (h >= 19.5 || h < 6.5)) { const lp = L.lamps[(Math.floor(t / 14) + F.seed) % L.lamps.length]; target = { x: lp.x + 0.9, z: lp.z, y: lp.y }; }
             else { F.si = (F.si + 1) % F.d.stops.length; target = L.spots[F.d.stops[F.si]] ?? L.spots.head; }
-            routeTo(F, { x: target.x + (F.seed % 3 - 1) * (lurking(F, h) ? 0 : 1.1), z: target.z + ((F.seed >> 1) % 3 - 1) * (lurking(F, h) ? 0 : 1.1) });
+            const seat = FA.seat(F, h, built.benches, lurking(F, h), F.d.stops[F.si]);   // folk-acts.js: a bench at the tavern of an evening
+            if (!seat?.here) routeTo(F, seat ?? { x: target.x + (F.seed % 3 - 1) * (lurking(F, h) ? 0 : 1.1), z: target.z + ((F.seed >> 1) % 3 - 1) * (lurking(F, h) ? 0 : 1.1) });
             F.wait = lurking(F, h) ? 5 + F.seed : 6 + ((F.seed * 7 + state.g.day) % 9) * 2.5;
           }
         }
@@ -937,9 +942,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const near = !p.tight && Math.hypot(px - F.x, pz - F.z) < 1.3;
         F.blockT = near ? (F.blockT ?? 0) + dt : 0;
         const blocked = near && F.blockT < 3;
-        const sp = blocked ? 0 : 1.25 + (F.seed % 3) * 0.12;
+        const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1);
         if (d < (p.tight ? 0.1 : 0.6)) F.path.shift();
-        else { F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F); }
+        else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
+          // folk-acts.js lanes: pinned in a pocket between props (the hulls on the slip), they give up this waypoint for the next
+          F.stallT = sp > 0 && Math.hypot(F.x - x0, F.z - z0) < sp * dt * 0.1 ? (F.stallT ?? 0) + dt : 0; if (F.stallT > 1.5 && F.path.length > 1) { F.path.shift(); F.stallT = 0; } }
         F.S.speed += (sp - F.S.speed) * Math.min(1, dt * 6);
         // the door opens as they come up to it (or go out of it)
         if ((F.st === 'toDoor' || F.st === 'leaving') && (F.x - HD.x) ** 2 + (F.z - HD.z) ** 2 < 3.4 * 3.4) HD.want = true;
@@ -960,6 +967,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       // animate only near the camera (they hold their pose further off)
       const cd = (camX - F.x) ** 2 + (camZ - F.z) ** 2;
       if (cd < 90 * 90) { F.S.mode = 'walk'; F.anim.update(dt, t, F.S); }
+      FA.town(F, dt, t, FCTX);   // folk-acts.js: the act over the animator, props, contact shadow
     }
     updateDoors(dt);
   }
