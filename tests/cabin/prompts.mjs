@@ -4,7 +4,7 @@
 import { open } from '../zone/harness.mjs';
 const tiers = (process.argv[2] || '1,2,3').split(',').map(Number);
 const h = await open('index.html', 'play=1', { width: 640, height: 360 });
-let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
+let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) { fails++; process.exitCode = 1; } };
 await h.ev(async () => {
   const tw = window.__tw; tw.freeze = true;
   window.__fit = async (tier) => {

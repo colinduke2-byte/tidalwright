@@ -49,7 +49,7 @@ for (const C of F.canals) {
   B.forEach((b) => {
     const spare = pinch - b.room;
     if (spare >= 0) check(spare >= 0.5, `${C.name} lets in the ${b.name} with ${spare.toFixed(2)} m to spare over the ${b.room} m she needs (at least 0.5)`);
-    else check(true, `${C.name} keeps out the ${b.name}: ${(-spare).toFixed(2)} m short of the ${b.room} m she needs`);
+    else check(true, `${C.name} keeps out the ${b.name}: ${(-spare).toFixed(2)} m short of the ${b.room} m she needs`);   // lint-allow always-true: a boat wider than the pinch is kept out by definition: this row records the fact, the admitted boats are the checked ones
   });
 }
 check(B.every((b) => pinchOf(F.canals.find((c) => c.id === 'heron'), F.stands).pinch >= b.room), 'Heron Run lets every boat in');

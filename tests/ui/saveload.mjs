@@ -3,7 +3,7 @@
 // presses Continue and compares what came back. Then starts a new game from the title and checks everything is reset.
 import { open } from '../zone/harness.mjs';
 const fails = [];
-const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) { fails.push(m); process.exitCode = 1; } };
 const h = await open('index.html', 'mute=1');
 h.page.setDefaultTimeout(240000);
 const q = (fn, a) => h.page.evaluate(fn, a);

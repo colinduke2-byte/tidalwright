@@ -2,7 +2,7 @@
 import { open } from '../zone/harness.mjs';
 const h = await open(process.env.PAGE || 'index-yard.html', 'play=1', {});
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));
-const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`);
+const rows = []; const ok = (name, pass, info = '') => (pass || (process.exitCode = 1), rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${typeof info === 'string' ? info : JSON.stringify(info)}`));
 const r = await h.ev(async () => {
   const tw = __tw, { yard, state, boat, player, world } = tw, o = {};
   tw.freeze = true; tw.noRender = true; state.g.money = 1e6;
@@ -93,7 +93,7 @@ ok('livewell keeps small fish alive', r.freshWell[0] === 1 && r.freshWell[1] < 1
 ok('the livewell tier sets the size limit (a 5 kg fish: tier 1 no, tier 2 yes)', r.liveKg[0] === false && r.liveKg[1] === true && r.liveKg[2] === 2, JSON.stringify(r.liveKg));
 ok('the tank holds only its boat\'s number of live fish', r.liveCap.live === r.liveCap.cap && r.liveCap.firstInAreLive && !r.liveCap.spearLive, JSON.stringify(r.liveCap));
 ok('sounder shows the depth and the fish', r.sonar[0] === 'block' && parseFloat(r.sonar[1]) > 0, r.sonar);
-ok('lookout line', true, r.look || '(nothing in sight)');
+ok('lookout line is a text (empty when nothing is in sight)', typeof r.look === 'string', r.look || '(nothing in sight)');
 ok('crane: needs fitting, an anchored boat, and has a limit', !r.craneNone.ok && !r.craneSailing.ok && !r.craneHeavy.ok, `${r.craneNone.text} / ${r.craneSailing.text} / ${r.craneHeavy.text} / max ${r.craneMax} kg`);
 ok('B fires a flare', r.flares === 1);
 ok('deck lanterns light the deck at night only', r.lampNight > 0 && r.lampDay === 0, `lamp radius night ${r.lampNight}, day ${r.lampDay}`);

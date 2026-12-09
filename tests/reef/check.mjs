@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const { createWorld } = await import('../../world.js');
 const w = createWorld(new THREE.Scene());
 const A = w.reefAnchors, api = w.reefApi; let bad = 0;
-const fail = (m) => { bad++; console.log('FAIL', m); };
+const fail = (m) => { bad++; process.exitCode = 1; console.log('FAIL', m); };
 // 1. shallow: new obstacles to the boat (ground above -0.8 where the boat could sail before? compare to terrain-only sample)
 let shallow = 0;
 let ground = 0; for (let x = -20; x < 180; x += 1) for (let z = -220; z < -45; z += 1) { const g = w.groundAt(x, z); if (g > -1.1) shallow++; if (g > -0.8) ground++; }

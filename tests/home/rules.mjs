@@ -70,7 +70,7 @@ for (let trial = 0; trial < 300; trial++) {
     if (Object.values(h.mat).some((n) => !(n > 0))) good = false;
   }
   if (!good) { ok(false, 'random build sequence keeps the rules', trial); break; }
-  if (trial === 299) ok(true, 'random build sequences keep the rules (300 runs)');
+  if (trial === 299) ok(true, 'random build sequences keep the rules (300 runs)');   // lint-allow always-true: a property loop reports ok(false) on the first violation, this row is its pass
 }
 
 // ---- 3. the save

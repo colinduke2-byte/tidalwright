@@ -7,7 +7,7 @@ const { buildReefFor } = await import('../../reef.js');
 const kinds = {}; for (const k of ['home', 'atoll', 'cays']) kinds[k] = await import(`../../islands/${k}.js`);
 const shore = await import('../../shore.js');
 const w = createWorld(new THREE.Scene(), { kinds, shore });
-let bad = 0; const fail = (m) => { bad++; console.log('FAIL', m); };
+let bad = 0; const fail = (m) => { bad++; process.exitCode = 1; console.log('FAIL', m); };
 const cam = new THREE.PerspectiveCamera(38, 1.78, 0.5, 2000);
 for (const Z of ZONES.filter((z) => z.kind === 'reef' && z.id !== 'reef-home')) {
   const parent = new THREE.Group();

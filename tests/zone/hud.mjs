@@ -52,7 +52,7 @@ try {
   await h.ev(() => { __twTeleport(14, -88, 'helm'); __tw.advance(1); });
   const visible = () => h.ev(() => [...document.body.children].filter((e) => { if (e.tagName === 'CANVAS' || e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.id === 'err' || e.classList.contains('tw-hudnote')) return false; const s = getComputedStyle(e); const r = e.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0.05 && r.width > 2 && r.height > 2; }).map((e) => e.className || e.id || e.tagName));
   const v0 = await visible();
-  await h.page.keyboard.press('KeyH'); await h.page.waitForTimeout(100);
+  await h.page.keyboard.press('KeyH'); await h.page.waitForTimeout(350);
   const v1 = await visible(), n1 = await h.ev(() => ({ hidden: __tw.hud.hidden, applied: __tw.hud.applied, note: document.querySelector('.tw-hudnote').textContent, deep: [...document.querySelectorAll('.tw-col *, .hint *, .inv-bar *')].filter((e) => getComputedStyle(e).visibility !== 'hidden').length }));
   ok('H hides the whole display', v0.length >= 6 && v1.length === 0 && n1.hidden && n1.applied && n1.deep === 0, `${v0.length} panels before, ${v1.length} after: ${v1.join(' ')}`);
   ok('a short notice says how to bring it back', /Press H to show it again/.test(n1.note), n1.note);
@@ -63,12 +63,12 @@ try {
   await h.page.keyboard.press('KeyJ'); await h.page.waitForTimeout(350);
   const j = await h.ev(() => ({ open: __tw.journal.isOpen, applied: __tw.hud.applied, vis: getComputedStyle(__tw.journal.root).visibility }));
   ok('opening the journal while hidden shows it (the display is back while a menu is open)', j.open && !j.applied && j.vis === 'visible', j);
-  await h.page.keyboard.press('KeyH'); await h.page.waitForTimeout(100);
+  await h.page.keyboard.press('KeyH'); await h.page.waitForTimeout(350);
   ok('H does nothing while a menu is open', (await h.ev(() => __tw.hud.hidden)) === true);
   await h.page.keyboard.press('Escape'); await h.page.waitForTimeout(350);
   const j2 = await h.ev(() => ({ open: __tw.journal.isOpen, applied: __tw.hud.applied }));
   ok('closing it hides the display again', !j2.open && j2.applied, j2);
-  await h.page.keyboard.press('KeyH'); await h.page.waitForTimeout(100);
+  await h.page.keyboard.press('KeyH'); await h.page.waitForTimeout(350);
   const v2 = await visible();
   ok('H again shows everything that was there', v2.length >= v0.length - 1 && !(await h.ev(() => __tw.hud.applied)), `${v2.length} of ${v0.length}`);
   // small windows

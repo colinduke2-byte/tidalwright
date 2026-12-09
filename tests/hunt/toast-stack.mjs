@@ -13,6 +13,7 @@ console.log(JSON.stringify(await h.ev(() => ['.msg','.twc-hint','.twev'].map((c)
 const r = await h.ev(() => [...document.querySelectorAll('body > .msg, body > .twev, body > .twc-hint, body > .inv-note, body > .poi-toast, body > .geo-toast, body > .wk-toast')].filter((e) => parseFloat(getComputedStyle(e).opacity) > 0.05 && e.offsetHeight).map((e) => { const b = e.getBoundingClientRect(); return { c: e.className, t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), txt: e.innerText.slice(0, 40) }; }));
 console.log(JSON.stringify(r));
 let overlap = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].t < r[j].b && r[j].t < r[i].b && r[i].l < r[j].r && r[j].l < r[i].r) overlap++;
+if (r.length < 2 || overlap) process.exitCode = 1;
 console.log(r.length >= 2 ? (overlap ? 'FAIL overlap ' + overlap : 'PASS no overlap between ' + r.length + ' notices') : 'FAIL fewer than 2 notices were showing');
 await h.shot('toast-stack');
 await h.close();

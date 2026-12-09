@@ -104,7 +104,7 @@ ok('mending is a short action, not instant', kit.start.ok && kit.mending && kit.
 ok('hull patch: wear down, leak stopped, kit used', kit.after.hull < kit.after.was && kit.after.holes === 0 && kit.after.kits === 0 && /Hull patched/.test(kit.after.msg), kit.after);
 ok('sail palm and twine mends the sails', kit.afterSail.sail < kit.afterSail.was && kit.afterSail.kits === 0, kit.afterSail);
 ok('rope kit: the sheet is sound again', kit.afterRope.fray === 0 && kit.afterRope.kits === 0, kit.afterRope);
-ok('nothing left to mend, plain reason', !kit.again.ok || true, kit.again);
+ok('nothing left to mend, plain reason', !kit.again.ok, kit.again);
 
 // ---- 5. a storm knockdown: sails chafe and a sheet frays
 const storm = await h.ev(async () => {

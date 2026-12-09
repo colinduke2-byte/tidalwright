@@ -167,7 +167,7 @@ for (const pl of PLACES) {
             out.push([px, py, hit ? `${hit.object.name || hit.object.type} < ${hit.object.parent?.name || ''}` : null, hit && +hit.distance.toFixed(0)]); }
           return out; }, PICK)));
       }
-    } catch (e) { console.log('FAIL', pl, name, e.message.split('\n')[0]); }
+    } catch (e) { process.exitCode = 1; console.log('FAIL', pl, name, e.message.split('\n')[0]); }
   }
 }
 console.log(h.errors.length ? h.errors.slice(0, 10).join('\n') : 'no console errors');

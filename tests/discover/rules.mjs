@@ -36,7 +36,7 @@ ok('texts are plain sentences', texts.every((x) => /^[A-Z]/.test(x) && !/[!]/.te
   const O = OP.createOutposts({ scene: null, world, state: S, player, boat, market: null, camera: null, home: null });
   const marks = () => world.mapPlaces.filter((m) => m.outpost && /outpost site/.test(m.name));
   const sites = O.sites;
-  if (!sites.length) ok('outposts placed (needs the full world)', true, 'skipped: no sites in this harness');
+  if (!sites.length) console.log('SKIP outposts placed (needs the full world): no sites in this harness');
   else {
     S.g.tips.outposts = {}; O.refreshMap();
     ok('no site is marked before you have been near one', marks().length === 0);

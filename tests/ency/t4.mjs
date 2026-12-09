@@ -6,9 +6,9 @@ await h.page.waitForTimeout(1000);
 await h.ev(() => { window.__tw.freeze = true; window.__tw.noRender = true; });   // headless GL is slow: only the page is exercised
 await h.page.waitForTimeout(1500);
 let fails = 0;
-const check = (name, ok, info) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 200) : '')); };
+const check = (name, ok, info) => { if (!ok) { fails++; process.exitCode = 1; } console.log((ok ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 200) : '')); };
 const until = (fn, arg) => h.page.waitForFunction(fn, arg, { timeout: 400000, polling: 100 });
-const press = async (k) => { await h.page.keyboard.press(k); await h.page.waitForTimeout(80); };
+const press = async (k) => { await h.page.keyboard.press(k); await h.page.waitForTimeout(250); };
 const setup = await h.ev(() => {
   const j = window.__tw.journal, st = window.__tw.state; j.open('creatures'); j.ency.filter({ q: '', zone: '', rarity: '', status: '', sort: 'habitat', desc: false });
   const ids = j.ency.shown(); j.close();
@@ -18,7 +18,7 @@ const setup = await h.ev(() => {
   });
   return { n: ids.length, known: j.known.length, ids };
 });
-check('260 species, 90 found', setup.n === 260 && setup.known === 90, [setup.n, setup.known]);
+check('at least 260 species listed, 90 found', setup.n >= 260 && setup.known === 90, [setup.n, setup.known]);
 const t = await h.ev(async (ids) => {
   const j = window.__tw.journal, E = j.ency, out = {};
   const t0 = performance.now(); j.open('creatures'); out.openMs = performance.now() - t0;
@@ -32,10 +32,10 @@ const t = await h.ev(async (ids) => {
   return out;
 }, setup.ids);
 console.log(JSON.stringify(t));
-check('open and render 260 cards fast', t.cards === 260 && t.openMs < 400, { cards: t.cards, openMs: Math.round(t.openMs) });
+check('open and render every species card fast', t.cards === setup.n && t.openMs < 400, { cards: t.cards, openMs: Math.round(t.openMs) });
 check('filter re-render fast', t.filterMs < 60, Math.round(t.filterMs * 10) / 10 + ' ms');
-check('status counts add up', t.caught === 60 && t.seen === 30 && t.unknown === 170, [t.caught, t.seen, t.unknown]);
-check('rarity counts add up to 260', t.byRarity.reduce((a, b) => a + b, 0) === 260, t.byRarity);
+check('status counts add up', t.caught === 60 && t.seen === 30 && t.unknown === setup.n - 90, [t.caught, t.seen, t.unknown]);
+check('rarity counts add up to every species', t.byRarity.reduce((a, b) => a + b, 0) === setup.n, t.byRarity);
 // search: a known species is found by name, an unknown one never
 const s = await h.ev(({ kid, uid }) => {
   const E = window.__tw.journal.ency, nameOf = (id) => document.querySelector(`.twj-sp[data-id="${id}"] b`)?.textContent;

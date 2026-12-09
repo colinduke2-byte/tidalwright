@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const ctx = await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
 const errors = [];
 const results = [];
-const ok = (name, pass, detail) => { results.push({ name, pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${detail ?? ''}`); };
+const ok = (name, pass, detail) => { if (!pass) process.exitCode = 1; results.push({ name, pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}  ${detail ?? ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0;
 async function open(query, tag, viewport) {
@@ -348,7 +348,7 @@ if (parts.includes('shots')) {
   await U.waitForSelector('.twl.on');
   await U.waitForFunction(() => document.querySelector('.twl-col').textContent.includes('published demo'), null, { timeout: 15000 });
   await shot(U, '12-unavailable');
-  ok('unavailable explanation shown without a transport', true, '');
+  ok('unavailable explanation shown without a transport', await U.evaluate(() => document.querySelector('.twl-col').textContent.includes('published demo')), '');
   for (const p of [A, B, C, U]) await p.close();
 }
 

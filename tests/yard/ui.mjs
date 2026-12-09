@@ -1,6 +1,6 @@
 // Shipyard UI and buying: node tests/yard/ui.mjs   (screenshots into p4shots/yard/, checks printed as rows)
 import { open, ROOT } from '../zone/harness.mjs';
-const rows = []; const ok = (name, pass, info = '') => rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`);
+const rows = []; const ok = (name, pass, info = '') => (pass || (process.exitCode = 1), rows.push(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`));
 const shot = async (h, name) => { await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.page.screenshot({ path: ROOT + 'p4shots/yard/' + name + '.png', timeout: 180000 }); };
 let h = await open(process.env.PAGE || 'index-yard.html', 'play=1', { width: 1280, height: 720 });
 h.page.on('pageerror', (e) => console.log('pageerror stack:', String(e.stack).slice(0, 900)));

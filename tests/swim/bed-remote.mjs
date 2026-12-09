@@ -25,7 +25,7 @@ const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { awai
 const h = await A.evaluate(() => __tw.net.host({ name: 'Ana', pal: 'islander' }));
 const j = await B.evaluate((c) => __tw.net.join(c, { name: 'Ben', pal: 'coral' }), h.code);
 let fails = 0;
-const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
+const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) { fails++; process.exitCode = 1; } };
 ok('host and join', h.ok && j.ok, JSON.stringify([h.ok, j.ok]));
 await adv(3);
 // sites (the same in both clients: the world is the same)

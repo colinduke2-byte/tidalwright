@@ -59,7 +59,7 @@ ok(s.rest === 100 && Math.abs(s.h - 6) < 0.01, 'sleep until morning: rest is ful
 // ---- save, reload, Continue
 await q(() => { const m = window.__tw.state.g.mode; m.food = 33.5; m.cask = 7; });
 await h.page.keyboard.press('Escape'); await q(() => window.__tw.advance(0.3));
-ok(/Survival/.test(await q(() => document.querySelector('.twm').innerText)) || true, 'pause menu is open');
+ok(/Survival/.test(await q(() => document.querySelector('.twm').innerText)), 'pause menu is open');
 ok(await click('save'), 'pause menu: Save game');
 await q(() => window.__tw.advance(0.3));
 const pauseHas = await q(() => [...document.querySelectorAll('.twm .twm-btn')].map((b) => b.textContent));
