@@ -142,8 +142,9 @@ const SPECS = {
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.33, za: 0.84, zf: 3.14, xs: 0.3, seat: -0.03, shelf: 0.29, berth: -0.03, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
     seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white' },
-  // the catamaran (tier 8): her bridge-deck house (z -0.45 to 2.45, 2.3 m wide, ship.js RIG[8]), the sole in the bridge deck
-  8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.78, shelf: 1.1, berth: 0.78, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
+  // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
+  // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
+  8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
     seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
 };
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck

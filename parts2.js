@@ -111,7 +111,7 @@ export const PLACE = {
   classic:   { chair: [0, -0.75, 0], hauler: [4.3, -1], storm: [1.35, 3.0, 'deck'], chart: [-0.6, 0.3, -0.45], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
   smack:     { chair: [0, -1.05, 0], hauler: [2.2, -1], storm: [1.1, 6.1, 'deck'], chart: [-0.6, 0.34, -0.45], bait: [1.25, 0.6], casks: [-1.32, 0.6, Math.PI / 2] },
   lugger:    { hauler: [3.55, -1], storm: [1.1, 2.0, 'deck'], chart: [-0.45, 0.26, 3.3, 'fwd'], bait: [1.15, -0.5], casks: [-1.15, -0.4, Math.PI / 2] },
-  catamaran: { chair: [0, -1.0, 0], hauler: [4.2, -1], storm: [2.0, 1.6, 'deck'], chart: [-0.75, 0.62, -0.45], bait: [2.2, 0.3], casks: [-2.2, 0.6, Math.PI / 2] },
+  catamaran: { chair: [0, -1.0, 0], hauler: [4.2, -1], storm: [-1.45, 0.6, 'deck'], chart: [-0.75, 0.62, -0.45], bait: [1.32, -0.9], casks: [-1.45, -0.8, Math.PI / 2] },   // (on the platform: the bait tank and casks abaft the pod against a hull's inner side, the sail bag beside the pod to starboard)
   ketch:     { chair: [0, -0.75, 0], hauler: [5.3, -1], storm: [1.35, 2.9, 'deck'], chart: [-0.6, 0.3, 2.3], bait: [1.25, 1.6], casks: [-1.25, 1.6, Math.PI / 2] },
   yacht:     { chair: [0, -1.05, 0], storm: [0.82, 1.55, 'deck'], chart: [0, 0.21, 0.62, 'fwd'] },
   junk:      { chair: [0, -0.75, 0], hauler: [5.0, 1], chart: [-0.6, 0.34, -0.45], bait: [1.3, 2.75], casks: [-1.3, 2.55, Math.PI / 2] },

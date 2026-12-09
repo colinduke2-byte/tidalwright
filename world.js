@@ -402,17 +402,6 @@ function seagrassClump(lo = false) {
   }
   return b.geometry();
 }
-function kelpPlant(lo = false) {
-  const b = new Builder(lo ? 112 : 12), r = lo ? mulberry(12) : b.rng, dark = C('#6c8a3c'), light = C('#d6c24f'), tc = new THREE.Color(), H = 5;
-  const keep = lo ? [0, 2, 4, 6, 8, 9] : null;
-  for (let i = 0; i < 3; i++) {
-    const a = r() * TAU, yaw = r() * TAU, c = [], sd = [], hw = [], bx = Math.sin(a) * 0.3, bz = Math.cos(a) * 0.3, lean = (r() - 0.5) * 0.8;
-    for (let j = 0; j <= 9; j++) { if (keep && !keep.includes(j)) continue; const s = j / 9; c.push(new V3(bx + lean * s * s, s * H, bz + Math.sin(s * 5 + i) * 0.1)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push((0.04 + 0.34 * Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.95)) * (j & 1 ? 0.7 : 1)) * (s < 0.15 ? 0.3 : 1) * (lo ? 0.92 : 1)); }
-    if (lo) { for (let k = 0; k < 36; k++) r(); b.add(flatStrip(c, sd, hw), null, (v) => lerpC(dark, light, v.y / H, tc), { jitter: 0.1 }); }
-    else b.add(ribbonGeo(c, sd, hw, 0.15), null, (v) => lerpC(dark, light, v.y / H, tc), { double: true, jitter: 0.1 });
-  }
-  return b.geometry();
-}
 function shellGeo() {
   const g = new THREE.SphereGeometry(1, 12, 3, 0, TAU, 0, Math.PI / 2), p = g.attributes.position, v = new V3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.1 * Math.sin(a * 7); p.setXYZ(i, v.x * k, v.y * 0.4, v.z * k * 0.85); }
@@ -572,12 +561,14 @@ export function createWorld(scene, opts = {}) {
     { name: 'scn-shells', cast: false, cell: 140, fullD: 50, farD: 110, minK: 0.4, yRange: [0, 0.3] }));
   scenery.push(chunked(starGeo(), solid, scatter(130, rng, { x: 20, z: -40, rx: 200, rz: 200 }, (x, z, h) => { const d = -h; if (d < 0.8 || d > 7 || nearDock(x, z) || rng() > 0.2 + reefMask(x, z)) return null; return { ry: rng() * 6, s: 0.8 + rng() * 0.7, c: pick(rng, [C('#ff7a3c'), C('#ff5d5d'), C('#ffb347'), C('#ff8fb0')]), sink: 0.0 }; }, 200),
     { name: 'scn-stars', cast: false, cell: 140, fullD: 60, farD: 130, minK: 0.5, yRange: [0, 0.3] }));
-  const sgItems = scatter(5200, rng, { x: 0, z: -20, rx: 270, rz: 270 }, (x, z, h) => { const d = -h, m = seagrassMask(x, z); if (d < 1.3 || d > 7 || nearDock(x, z) || m < 0.18 || rng() > m * 1.3) return null; return { ry: rng() * 6, s: 0.8 + rng() * 1.0, sy: 0.7 + rng() * 0.8, sink: 0.05, c: lerpC(C('#d8f0d0'), C('#ffffff'), rng()) }; }, 40);
+  // turtle grass: meadows in soft-edged patches with bare sand between, none on the clean sand apron by the beach (under
+  // 1.8 m) or inside the reef; filtered after the scatter so the shared random stream (and everything after it) is unchanged
+  const sgItems = scatter(5200, rng, { x: 0, z: -20, rx: 270, rz: 270 }, (x, z, h) => { const d = -h, m = seagrassMask(x, z); if (d < 1.3 || d > 7 || nearDock(x, z) || m < 0.18 || rng() > m * 1.3) return null; return { ry: rng() * 6, s: 0.8 + rng() * 1.0, sy: 0.7 + rng() * 0.8, sink: 0.05, c: lerpC(C('#d8f0d0'), C('#ffffff'), rng()) }; }, 40)
+    .filter((it) => -it.y > 1.8 && reefMask(it.x, it.z) < 0.35 && N(it.x * 0.045 + 61, it.z * 0.045 - 23) + 0.3 * N(it.x * 0.15 + 7, it.z * 0.15) > -0.05);
   scenery.push(chunked(seagrassClump(), swayMaterial('tw-grass', 0.09, 1.7), sgItems,
     { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 64, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
-  const kelpItems = scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
-  scenery.push(chunked(kelpPlant(), swayMaterial('tw-kelp', 0.028, 1.1), kelpItems,
-    { name: 'scn-kelp', lodGeo: kelpPlant(true), cast: false, cell: 160, fullD: 80, lodD: 34, farD: 240, minK: 0.6, yRange: [0, 7] }));
+  // no kelp on the tropical home reef (kelp lives in the cold far zones); the scatter still runs so the random stream is unchanged
+  scatter(520, rng, { x: 40, z: -60, rx: 260, rz: 260 }, (x, z, h) => { const d = -h, k = sm(0.05, 0.4, N(x * 0.045 + 40, z * 0.045 + 3)); if (d < 6 || d > 19 || nearDock(x, z) || rng() > k * (0.3 + 0.7 * reefMask(x, z) + 0.2)) return null; return { ry: rng() * 6, s: 0.6 + rng() * 0.8, sink: 0.1, c: lerpC(C('#e8ffd8'), C('#ffffff'), rng()) }; }, 60);
   for (const sc of scenery) add(sc.group);
 
   const wm = new THREE.Mesh(buildWreck(), solid2); wm.position.set(wreck.x, wreck.h - 0.15, wreck.z); wm.rotation.y = wreck.heading; wm.castShadow = wm.receiveShadow = true; add(wm);

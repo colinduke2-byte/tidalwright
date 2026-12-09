@@ -1,4 +1,4 @@
-// Tidewright corals (Phase 4, agent P): a coral kit of 30 reef organisms and a reef generator with eight reef types.
+// Tidewright corals (Phase 4, agent P): a coral kit of 27 Caribbean reef organisms and a reef generator with eight reef types.
 //
 //   createCoralReefs({ scene, world, camera, spots?, budgetMs?, home? }) -> corals
 //     corals.update(dt, t, focus, diver?)   stream reef spots near the focus (a few ms per frame), LOD, animation hooks
@@ -201,13 +201,6 @@ function plateDisc(b, y, rr, ox, oz, seed, tilt = 0, ry = 0, thick = 0.1, cup = 
   }
   b.add(g, mat(ox, y, oz, tilt, ry, 0), (q) => { const d = Math.hypot(q.x - ox, q.z - oz) / rr; return gray((0.62 + 0.42 * d * d + 0.1 * Math.sin(Math.atan2(q.z - oz, q.x - ox) * 20)) * (q.y > y + 0.02 ? 1 : 0.55)); }, { jitter: 0.16, glow: (q) => (q.y > y ? 0.5 : 0.1) });
 }
-function tableCoral(seed, tiers) {
-  const b = new GB(seed);
-  const stalk = (h, rad) => b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0.04, h * 0.5, 0.02), new V3(0, h, 0)], [rad, rad * 0.75, rad * 0.7], 6, false), null, gray(0.55), { glow: 0.1 });
-  if (!tiers) { stalk(0.55, 0.22); plateDisc(b, 0.55, 1.05, 0, 0, seed); }
-  else { stalk(1.0, 0.2); plateDisc(b, 0.42, 0.95, 0, 0, seed); plateDisc(b, 0.74, 0.68, 0.22, -0.1, seed + 3); plateDisc(b, 1.02, 0.42, -0.12, 0.12, seed + 7); }
-  return b;
-}
 function plateCoral(seed, whorl) {   // foliose / mesophotic plates: thin tiers in a spiral (whorl) or a wide shingled shelf
   const b = new GB(seed), r = b.rng;
   if (whorl) {
@@ -240,16 +233,6 @@ function lettuce(seed, n = 7) {   // ruffled upright sheets
     const pt = (u, v) => { const s = (u - 0.5) * w, bend = 0.18 * Math.sin(u * 3 + ph) * v + 0.06 * Math.sin(u * 22 + ph) * v * v, yy = v * h * (1 - 0.3 * (2 * u - 1) ** 2); return [x0 + s * cy + bend * sy, yy - 0.03, z0 - s * sy + bend * cy]; };
     b.add(sheetGeo(7, 3, pt), null, (q) => gray(0.6 + 0.6 * clamp01(q.y / 0.6)), { double: true, jitter: 0.1, glow: (q) => 0.2 + 0.8 * clamp01(q.y / 0.6) });
   }
-  return b;
-}
-function mushroom(seed) {
-  const b = new GB(seed);
-  b.add(discGeo(2, 18, (a) => 0.5 + 0.04 * Math.sin(a * 3 + seed), (t, a) => 0.09 * (1 - t * t) + 0.02 * Math.abs(Math.sin(a * 9)) * t), null, (q) => gray(0.75 + 0.3 * Math.abs(Math.sin(Math.atan2(q.x, q.z) * 9)) - 0.1 * Math.hypot(q.x, q.z)), { glow: 0.7 });
-  return b;
-}
-function bubble(seed, n = 11) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.32, s = 0.11 + r() * 0.1; b.add(ico1(), mat(Math.sin(a) * d, s * 0.7 + r() * 0.18 * (1 - d * 2), Math.cos(a) * d, 0, 0, 0, s), (q) => gray(0.9 + 0.25 * q.y), { jitter: 0.12, glow: 0.5 }); }
   return b;
 }
 function starBoulder(seed, lobes, tall = 0.7) {   // star / boulder coral: massive lobes speckled with star-shaped polyps
@@ -301,22 +284,6 @@ function seaWhips(seed, n, candelabra) {
   }
   return b;
 }
-function leather(seed) {   // leather coral: a stalk and a folded cap that ripples
-  const b = new GB(seed);
-  b.add(tubeGeo([new V3(0, -0.05, 0), new V3(0.03, 0.18, 0), new V3(0, 0.34, 0)], [0.13, 0.11, 0.12], 6, false), null, gray(0.85), { tint: 0.5, sway: (v) => 0.015 * v.y });
-  b.add(discGeo(3, 16, (a) => 0.48 + 0.08 * Math.sin(a * 3 + seed), (t, a) => 0.36 + 0.12 * t - 0.1 * t * t * t + 0.07 * Math.sin(a * 7 + seed) * t * t), null, (q) => gray(0.8 + 0.35 * Math.hypot(q.x, q.z)), { double: true, sway: (v) => 0.02 + 0.07 * Math.hypot(v.x, v.z), glow: 0.8 });
-  return b;
-}
-function treeSoft(seed) {   // tree soft coral: a pale trunk and clusters of bright puffs
-  const b = new GB(seed), r = b.rng, H = 0.9, sw = (v) => 0.12 * Math.pow(clamp01(v.y / H), 1.5);
-  b.add(tubeGeo([new V3(0, -0.05, 0), new V3(0.03, 0.3, 0), new V3(0, 0.5, 0)], [0.12, 0.1, 0.08], 6, false), null, gray(1.05), { tint: 0.3, sway: sw });
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * TAU + r(), p0 = new V3(0, 0.3 + r() * 0.2, 0), l = 0.3 + r() * 0.2, p1 = p0.clone().add(new V3(Math.sin(a) * l, 0.25 + r() * 0.2, Math.cos(a) * l));
-    b.add(tubeGeo([p0, p1], [0.06, 0.04], 4, false), null, gray(1.0), { tint: 0.3, sway: sw });
-    for (let k = 0, nk = lq(3, 1); k < nk; k++) b.add(lq(ico0, octa)(), mat(p1.x + (r() - 0.5) * 0.18, p1.y + r() * 0.12, p1.z + (r() - 0.5) * 0.18, 0, r() * 6, 0, 0.08 + r() * 0.04), gray(0.95), { jitter: 0.15, sway: sw, glow: 1 });
-  }
-  return b;
-}
 function anemone(seed) {   // a host anemone: column and three rings of writhing tentacles with bulb tips
   const b = new GB(seed), r = b.rng;
   b.add(new THREE.CylinderGeometry(0.2, 0.27, 0.3, lq(8, 5)).translate(0, 0.1, 0), null, gray(0.5), { tint: 0.6 });
@@ -358,6 +325,15 @@ function tubeSponge(seed, n) {
     const a = r() * TAU, d = i ? 0.1 + r() * 0.2 : 0, h = 0.45 + r() * 0.8, rad = 0.08 + r() * 0.06, lean = 0.1 + r() * 0.25, m = mat(Math.sin(a) * d, -0.05, Math.cos(a) * d, lean, a, 0).clone();
     b.add(new THREE.CylinderGeometry(rad, rad * 0.8, h, lq(8, 5), lq(2, 1), true).translate(0, h / 2, 0), m, (v) => gray(0.7 + 0.35 * v.y / 1.2), { jitter: 0.1 });
     b.add(new THREE.CylinderGeometry(rad * 0.8, rad * 0.7, h * 0.7, lq(8, 5), 1, true).translate(0, h * 0.65, 0), m, gray(0.25), { double: true });
+  }
+  return b;
+}
+function ropeSponge(seed, n) {   // rope sponge: a few thin cords arching and trailing over the rock, knobbly and soft
+  const b = new GB(seed), r = b.rng;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + r() * 0.8, len = 0.6 + r() * 0.5, up = 0.35 + r() * 0.5, pts = [], rads = [], ns = lq(5, 2), curl = (r() - 0.5) * 1.4;
+    for (let k = 0; k <= ns; k++) { const t = k / ns, aa = a + curl * t; pts.push(new V3(Math.sin(aa) * len * t, up * Math.sin(Math.PI * Math.min(1, t * 1.25)) - 0.02, Math.cos(aa) * len * t)); rads.push(0.035 * (1 - 0.35 * t) * (1 + 0.25 * Math.sin(t * 17 + i))); }
+    b.add(tubeGeo(pts, rads, 4, true), null, (v) => gray(0.8 + 0.3 * clamp01(v.y / 0.8)), { jitter: 0.12, sway: (v) => 0.03 * clamp01(v.y / 0.8), glow: 0.3 });
   }
   return b;
 }
@@ -434,77 +410,70 @@ function deadStag(seed) {   // a dead staghorn thicket: broken stubs furred with
 }
 
 // =====================================================================================================
-// 2. The kit: 30 kinds. h = height at scale 1, foot = footprint radius at scale 1 (keeps big corals apart),
+// 2. The kit: 27 Caribbean kinds. h = height at scale 1, foot = footprint radius at scale 1 (keeps big corals apart),
 //    s = scale range, col = collider for big ones ({ r, y } as fractions of the scale), small = fades in closer.
 // =====================================================================================================
 export const CORAL_KINDS = {
-  brain:     { name: 'Brain coral', h: 0.62, variants: [() => brain(51, 10, 1), () => brain(52, 16, 1.35, 0.5)], pal: 'brain', s: [0.4, 1.6], sy: [0.85, 1.25], foot: 0.95, align: 0.8, sink: 0.12, col: { r: 0.9, y: 0.05 } },
-  staghorn:  { name: 'Staghorn coral', h: 1.5, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', s: [0.7, 1.5], foot: 0.55, align: 0.3 },
-  elkhorn:   { name: 'Elkhorn coral', h: 1.1, variants: [() => elkhorn(21, 5), () => elkhorn(23, 6)], pal: 'elk', s: [0.8, 1.7], foot: 0.95, align: 0.35, col: { r: 0.7, y: 0.45 } },
-  table:     { name: 'Table coral', h: 1.1, variants: [() => tableCoral(41, false), () => tableCoral(42, true)], pal: 'table', s: [0.7, 1.6], foot: 1.0, align: 0.12, col: { r: 0.75, y: 0.55 }, cast: true },
-  plate:     { name: 'Plate coral', h: 0.7, variants: [() => plateCoral(44, true), () => plateCoral(45, false)], pal: 'plate', s: [0.8, 1.8], foot: 0.9, align: 0.55, sink: 0.04 },
-  pillar:    { name: 'Pillar coral', h: 1.7, variants: [() => pillar(31, 7), () => pillar(32, 11)], pal: 'pillar', s: [0.8, 1.5], sy: [0.9, 1.4], foot: 0.45, align: 0.1, col: { r: 0.35, y: 0.5 } },
-  finger:    { name: 'Finger coral', h: 1.2, variants: [() => finger(211)], pal: 'finger', s: [0.6, 1.2], foot: 0.5, align: 0.4 },
+  brain:     { name: 'Brain coral', h: 0.62, variants: [() => brain(51, 10, 1), () => brain(52, 16, 1.35, 0.5)], pal: 'brain', s: [0.4, 1.6], hMax: 1.1, sy: [0.85, 1.25], foot: 0.95, align: 0.8, sink: 0.12, col: { r: 0.9, y: 0.05 } },
+  staghorn:  { name: 'Staghorn coral', h: 1.5, hMax: 1.2, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', s: [0.7, 1.5], foot: 0.55, align: 0.3 },
+  elkhorn:   { name: 'Elkhorn coral', h: 1.1, hMax: 1.4, variants: [() => elkhorn(21, 5), () => elkhorn(23, 6)], pal: 'elk', s: [0.8, 1.7], foot: 0.95, align: 0.35, col: { r: 0.7, y: 0.45 } },
+  plate:     { name: 'Plate coral (Agaricia)', h: 0.7, variants: [() => plateCoral(44, true), () => plateCoral(45, false)], pal: 'plate', s: [0.8, 1.8], foot: 0.9, align: 0.55, sink: 0.04 },
+  pillar:    { name: 'Pillar coral', h: 1.7, variants: [() => pillar(31, 7), () => pillar(32, 11)], pal: 'pillar', s: [0.8, 1.5], hMax: 2.4, sy: [0.9, 1.4], foot: 0.45, align: 0.1, col: { r: 0.35, y: 0.5 } },
+  finger:    { name: 'Finger coral', h: 1.2, hMax: 0.7, variants: [() => finger(211)], pal: 'finger', s: [0.6, 1.2], foot: 0.5, align: 0.4 },
   lettuce:   { name: 'Lettuce coral', h: 0.6, variants: [() => lettuce(231, 7), () => lettuce(232, 11)], pal: 'lettuce', s: [0.7, 1.5], foot: 0.5, align: 0.6 },
-  mushroom:  { name: 'Mushroom coral', h: 0.1, variants: [() => mushroom(71)], pal: 'mush', s: [0.3, 0.6], foot: 0.4, align: 0.9, sink: 0.01, small: true, occ: false },
-  bubble:    { name: 'Bubble coral', h: 0.5, variants: [() => bubble(81, 8)], pal: 'bubble', s: [0.6, 1.2], foot: 0.4, align: 0.6, small: true },
-  star:      { name: 'Star coral', h: 0.8, variants: [() => starBoulder(61, 1, 0.8), () => starBoulder(63, 5, 1.0)], pal: 'star', s: [0.5, 2.2], foot: 0.9, align: 0.7, sink: 0.15, col: { r: 0.62, y: 0.15 } },
-  fire:      { name: 'Fire coral', h: 0.95, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', s: [0.6, 1.3], foot: 0.5, align: 0.3 },
-  fan:       { name: 'Sea fan', h: 1.4, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', s: [0.7, 2.0], foot: 0.25, align: 0.4, sink: 0.02 },
-  whip:      { name: 'Sea whips', h: 2.2, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', s: [0.7, 1.4], sy: [0.8, 1.4], foot: 0.15, align: 0.25, occ: false },
-  leather:   { name: 'Leather coral', h: 0.55, variants: [() => leather(91)], mat: 'sway', pal: 'soft', s: [0.7, 1.6], foot: 0.5, align: 0.4 },
-  tree:      { name: 'Tree coral', h: 0.9, variants: [() => treeSoft(92)], mat: 'sway', pal: 'tree', s: [0.6, 1.4], foot: 0.45, align: 0.4 },
-  anemone:   { name: 'Host anemone', h: 0.75, variants: [() => anemone(201)], mat: 'anem', pal: 'anem', s: [0.7, 1.4], foot: 0.45, align: 0.7, host: true },
-  carpet:    { name: 'Carpet anemone', h: 0.15, variants: [() => carpetAnemone(202)], mat: 'anem', pal: 'carpet', s: [0.7, 1.3], foot: 0.5, align: 0.9, host: true, small: true },
-  zoanthid:  { name: 'Zoanthid carpet', h: 0.1, variants: [() => zoanthids(241), () => zoanthids(242)], pal: 'zoan', s: [0.6, 1.4], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
-  barrel:    { name: 'Giant barrel sponge', h: 1.2, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', s: [0.7, 2.0], foot: 0.6, align: 0.3, col: { r: 0.5, y: 0.45 }, cast: true },
+  star:      { name: 'Star and boulder coral', h: 0.8, hMax: 1.6, variants: [() => starBoulder(61, 1, 0.8), () => starBoulder(63, 5, 1.0)], pal: 'star', s: [0.5, 2.2], foot: 0.9, align: 0.7, sink: 0.15, col: { r: 0.62, y: 0.15 } },
+  fire:      { name: 'Fire coral', h: 0.95, hMax: 0.8, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', s: [0.6, 1.3], foot: 0.5, align: 0.3 },
+  fan:       { name: 'Sea fan', h: 1.4, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', s: [0.45, 1.0], hMax: 1.4, foot: 0.25, align: 0.4, sink: 0.02 },
+  whip:      { name: 'Sea rods and plumes', h: 2.2, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', s: [0.5, 0.9], sy: [0.8, 1.2], hMax: 2.0, foot: 0.15, align: 0.25, occ: false },
+  anemone:   { name: 'Giant Caribbean anemone', h: 0.75, variants: [() => anemone(201)], mat: 'anem', pal: 'anem', s: [0.5, 0.9], foot: 0.45, align: 0.7, host: true },
+  carpet:    { name: 'Sun anemone', h: 0.15, variants: [() => carpetAnemone(202)], mat: 'anem', pal: 'carpet', s: [0.7, 1.3], foot: 0.5, align: 0.9, host: true, small: true },
+  zoanthid:  { name: 'Mat zoanthids', h: 0.1, variants: [() => zoanthids(241), () => zoanthids(242)], pal: 'zoan', s: [0.6, 1.4], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
+  barrel:    { name: 'Giant barrel sponge', h: 1.2, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', s: [0.7, 1.6], hMax: 1.8, foot: 0.6, align: 0.3, col: { r: 0.5, y: 0.45 }, cast: true },
   tube:      { name: 'Tube sponge', h: 1.3, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', s: [0.7, 1.4], foot: 0.3, align: 0.5 },
-  vase:      { name: 'Vase sponge', h: 0.95, variants: [() => vaseSponge(251)], pal: 'vase', s: [0.6, 1.3], foot: 0.4, align: 0.4 },
+  vase:      { name: 'Azure vase sponge', h: 0.95, variants: [() => vaseSponge(251)], pal: 'vase', s: [0.6, 1.3], foot: 0.4, align: 0.4 },
+  rope:      { name: 'Rope sponge', h: 0.9, variants: [() => ropeSponge(311, 5)], pal: 'rope', s: [0.6, 1.2], foot: 0.35, align: 0.5, occ: false },
   encrust:   { name: 'Encrusting sponge', h: 0.1, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', s: [0.6, 1.7], sy: [0.8, 1.2], foot: 0.4, align: 1.0, sink: 0.02, small: true, occ: false },
   coralline: { name: 'Coralline algae', h: 0.08, variants: [() => coralline(261)], pal: 'coralline', s: [0.7, 1.8], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
   grass:     { name: 'Sea grass', h: 0.9, variants: [() => seaGrass(161)], mat: 'sway', pal: 'grass', s: [0.8, 1.5], foot: 0.3, align: 0.3, small: true, occ: false },
   pen:       { name: 'Sea pen', h: 0.7, variants: [() => seaPen(271)], mat: 'sway', pal: 'pen', s: [0.7, 1.3], foot: 0.15, align: 0.1, small: true, occ: false },
-  black:     { name: 'Black coral', h: 1.6, variants: [() => blackCoral(281), () => blackCoral(282)], mat: 'sway', pal: 'black', s: [0.8, 1.8], foot: 0.4, align: 0.3 },
-  cup:       { name: 'Sun coral', h: 0.2, variants: [() => cupCoral(291)], pal: 'cup', s: [0.6, 1.4], foot: 0.3, align: 0.9, small: true, occ: false },
-  bleached:  { name: 'Bleached coral', h: 1.0, variants: [() => staghorn(14, { trunks: 4, depth: 3, len: 0.42, spread: 0.9 }), () => tableCoral(46, false), () => brain(53, 12, 1)], pal: 'bleach', s: [0.7, 1.4], foot: 0.7, align: 0.3, glow: 0 },
+  black:     { name: 'Black coral', h: 1.6, variants: [() => blackCoral(281), () => blackCoral(282)], mat: 'sway', pal: 'black', s: [0.8, 1.4], hMax: 2.0, foot: 0.4, align: 0.3 },
+  cup:       { name: 'Orange cup coral', h: 0.2, variants: [() => cupCoral(291)], pal: 'cup', s: [0.6, 1.4], foot: 0.3, align: 0.9, small: true, occ: false },
+  bleached:  { name: 'Bleached coral', h: 1.0, variants: [() => staghorn(14, { trunks: 4, depth: 3, len: 0.42, spread: 0.9 }), () => elkhorn(24, 5), () => brain(53, 12, 1)], pal: 'bleach', s: [0.7, 1.4], foot: 0.7, align: 0.3, glow: 0 },
   dead:      { name: 'Dead coral', h: 0.8, variants: [() => deadStag(15)], pal: 'dead', s: [0.7, 1.4], foot: 0.6, align: 0.4, glow: 0 },
   rubble:    { name: 'Coral rubble', h: 0.1, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', s: [0.6, 1.4], foot: 0.6, align: 1.0, sink: 0.02, small: true, occ: false },
 };
 const KIND_KEYS = Object.keys(CORAL_KINDS);
-// Colours chosen to read under water: saturated, a little bright (sunlight loses its reds with depth; the dive light
-// gives them back). Each reef's recipe shifts these (hue, lightness) so no two reefs share a colour scheme.
+// Caribbean colours: about 80 percent earth tones (ochre, tan, golden and olive brown, mustard, muted purple) and the
+// rest accents (purple fans, yellow tube sponges, red rope sponges, an azure vase, orange cup corals). Water and the
+// dive light do the rest; recipeColour only nudges these a little and never brightens them.
 const PAL = {
-  brain: ['#e8b25a', '#6fd3a8', '#f08fb0', '#c49be8', '#e6d36b', '#9bd36f', '#f4a06a'],
-  stag: ['#ff9a3c', '#b45cf5', '#3fd8c4', '#ffd24a', '#ff5f8a', '#8fa8ff', '#f2a65a'],
-  elk: ['#e0a860', '#d49048', '#e8b870', '#c88a50'],
-  table: ['#ff9f45', '#22c7bb', '#b86bf0', '#ffd166', '#ff6f91', '#7fd0ff', '#9ee37d'],
-  plate: ['#c89a6a', '#8fb0d8', '#a88ad0', '#d8a0b0', '#9ac8a8', '#e0c080'],
-  pillar: ['#e8d4a2', '#d8c48e', '#cbd89c', '#f0dcb0'],
-  finger: ['#ffb060', '#c8a0ff', '#ff8fa3', '#f2c65a', '#7fe0c8'],
-  lettuce: ['#9ee37d', '#d8e070', '#7fd0a0', '#c0a0ff', '#ffb0a0'],
-  mush: ['#f4c89a', '#9fe0d0', '#f0a8c8', '#e8e0a0'],
-  bubble: ['#eef4dc', '#dce8ff', '#f8e4c4', '#e8f8f0'],
-  star: ['#c9a46e', '#a7b86a', '#b78ac2', '#d7c08f', '#8fb5a8', '#d9a0a0', '#9ab0d8'],
-  fire: ['#ffb830', '#ffd84a', '#e8a030', '#d8c040'],
-  fan: ['#ff5d7a', '#c04dd8', '#ff9340', '#ffd166', '#e8434d', '#9a6cff'],
-  whip: ['#ffd166', '#ff7b54', '#c04dd8', '#f5f1e3', '#ff5d7a'],
-  soft: ['#f7b2d0', '#c8f0e0', '#ffd6a5', '#d0b0ff', '#e8e0a0', '#a0d8b0'],
-  tree: ['#ff8fa3', '#ffb0e0', '#d0a0ff', '#ffd0a0', '#ff6f91', '#fff0a0'],
-  anem: ['#ff6fb0', '#b57dff', '#3fe0c8', '#ff9f45', '#9ee37d', '#ffd0e8'],
-  carpet: ['#4fd0ff', '#9ee37d', '#ff6fb0', '#c8a0ff', '#40e0b0'],
-  zoan: ['#40ffb0', '#ff8f40', '#5fd0ff', '#ff5fa0', '#d0ff60', '#c080ff'],
-  barrel: ['#c0623e', '#a8547a', '#d98a4a', '#b87a5a'],
-  tube: ['#9b5de5', '#ffcf3f', '#ff7f50', '#4cc9f0', '#e05a9a'],
-  vase: ['#4cc9f0', '#7f8fff', '#ff9fd0', '#b07cf0'],
-  encrust: ['#ff6f91', '#ff9f45', '#b57dff', '#e94f64', '#ffd166', '#5fd0c0'],
-  coralline: ['#e890b0', '#d880c8', '#f0a0a8', '#c890d8'],
+  brain: ['#a98a52', '#9c8a58', '#b09662', '#8e8a5c', '#a07e50', '#867f5a'],
+  stag: ['#b08850', '#a47c48', '#bc965c', '#9a7a4c'],
+  elk: ['#b48648', '#a67a42', '#c09252', '#9c7444'],
+  plate: ['#8a7458', '#9a8462', '#7e6e5a', '#a08a6a'],
+  pillar: ['#c2ae84', '#b6a47c', '#bcae88'],
+  finger: ['#b4a26c', '#a69e72', '#9a8e86', '#ae9a64'],
+  lettuce: ['#a68c5c', '#9a8a62', '#8c8a5e'],
+  star: ['#8e7c52', '#7e7a52', '#a08458', '#727452', '#98806a', '#8a7a5e'],
+  fire: ['#c4a24c', '#b89c52', '#ccac5a'],
+  fan: ['#7c5480', '#8a5c88', '#6e4c74', '#b0944c', '#946a8c'],
+  whip: ['#7a6450', '#8a6a5a', '#6e5a62', '#967858', '#64566a'],
+  anem: ['#d2c2a4', '#c4b09e', '#b8a0aa'],
+  carpet: ['#a49a6a', '#8f9670'],
+  zoan: ['#a8985a', '#9a9062', '#b0a070'],
+  barrel: ['#8a5a48', '#7c5046', '#946452', '#86604c'],
+  tube: ['#c8a83c', '#7c5c8c', '#a06a58', '#b08a48'],
+  vase: ['#5f86b0', '#8a7aa2'],
+  rope: ['#a84a3c', '#b0643e', '#7a5a8a'],
+  encrust: ['#a46a5a', '#ae7a52', '#8a6a6a', '#c08c50', '#9a7a8a'],
+  coralline: ['#b48a92', '#a6808e', '#bc9098'],
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
-  pen: ['#ffb060', '#fff0d0', '#ff8f70', '#f0e0ff'],
-  black: ['#f4f0e0', '#d8f0a0', '#ffd090', '#ffffff'],
-  cup: ['#ff8a20', '#ffb020', '#ff6a30', '#ffc848'],
-  bleach: ['#f6f3ea', '#eeeadf', '#f8f4f0', '#e8e8e0'],
-  dead: ['#8c8f78', '#9a9a86', '#7d846c', '#a09a88'],
-  rubble: ['#efe6d2', '#d8d2c4', '#c9bfa8', '#e8dcc8'],
+  pen: ['#c4a678', '#b89a70', '#a88a74'],
+  black: ['#e6dec6', '#d8cfa8', '#e0d4b4'],
+  cup: ['#d0782c', '#c86a32', '#d88a3a'],
+  bleach: ['#ece6d6', '#e2dccc', '#eee8de'],
+  dead: ['#7e8070', '#8a8a7a', '#727866', '#908a7c'],
+  rubble: ['#d6cab0', '#c8bca2', '#bfb39a', '#cec2a8'],
 };
 for (const k in PAL) PAL[k] = PAL[k].map(C);
 
@@ -797,14 +766,14 @@ function sphereGrid(list) {
 // =====================================================================================================
 // depth bands (by the depth of the spot): weights per kind, blended between neighbouring bands
 const BANDS = [
-  [0, { elkhorn: 4, fire: 3.5, brain: 1.2, star: 1, finger: 1.6, encrust: 0.8, coralline: 1.6, zoanthid: 1.5, staghorn: 1, anemone: 0.06, carpet: 0.06 }],
-  [4, { staghorn: 3.2, table: 2.2, brain: 2, star: 1.6, pillar: 0.8, finger: 1.4, lettuce: 1.1, bubble: 0.6, leather: 1.2, anemone: 0.1, carpet: 0.05, mushroom: 0.7, encrust: 0.6, zoanthid: 0.5, elkhorn: 0.6, fire: 0.6, tube: 0.3 }],
-  [11, { table: 1.8, plate: 1.4, star: 1.6, brain: 1, lettuce: 1.2, fan: 2, whip: 1.4, barrel: 1.1, tube: 1.3, vase: 0.8, encrust: 1.2, leather: 1, tree: 1.4, staghorn: 1, pillar: 0.5, bubble: 0.6, anemone: 0.05 }],
-  [22, { plate: 2.6, fan: 2.4, whip: 2, barrel: 1.6, tube: 1.2, vase: 1, tree: 1.4, black: 0.9, encrust: 1.2, star: 0.6 }],
-  [34, { plate: 3.5, black: 2.6, fan: 2, whip: 1.8, barrel: 1.2, tree: 0.8, vase: 0.6, encrust: 0.6 }],
+  [0, { elkhorn: 4, fire: 3.5, brain: 1.4, star: 1.2, finger: 1.4, encrust: 0.8, coralline: 1.6, zoanthid: 1.5, staghorn: 0.8, whip: 0.8, anemone: 0.05, carpet: 0.08 }],
+  [4, { staghorn: 2.4, star: 2.6, brain: 2.2, pillar: 0.6, finger: 1.2, lettuce: 1.0, whip: 2.0, fan: 1.4, encrust: 0.6, zoanthid: 0.5, elkhorn: 0.6, fire: 0.6, tube: 0.4, rope: 0.3, anemone: 0.08, carpet: 0.05 }],
+  [11, { star: 2.4, plate: 1.4, brain: 1.2, lettuce: 1.0, fan: 1.8, whip: 1.8, barrel: 1.2, tube: 1.2, rope: 0.8, vase: 0.6, encrust: 1.2, staghorn: 0.6, pillar: 0.3, anemone: 0.04 }],
+  [22, { plate: 2.4, fan: 1.6, whip: 1.6, barrel: 1.8, tube: 1.2, rope: 1, vase: 0.8, black: 0.9, encrust: 1.2, star: 1.0 }],
+  [34, { plate: 3.2, black: 2.6, fan: 1.2, whip: 1.4, barrel: 1.4, rope: 0.6, vase: 0.6, encrust: 0.6 }],
 ];
 const ROBUST = { elkhorn: 1, fire: 1, brain: 1, star: 1, encrust: 1, coralline: 1, zoanthid: 1, finger: 1 };
-const FRAGILE = { staghorn: 1, lettuce: 1, table: 1, tree: 1, fan: 1, plate: 1, pillar: 1, bubble: 1, whip: 1, black: 1 };
+const FRAGILE = { staghorn: 1, lettuce: 1, fan: 1, plate: 1, pillar: 1, whip: 1, black: 1, rope: 1 };
 const _zw = {};
 /** Kind weights at a depth (m, positive) and exposure (0 sheltered .. 1 surf), shaped by the recipe. Reuses one object. */
 function zoneWeights(depth, exposure, R) {
@@ -830,31 +799,29 @@ export const REEF_TYPES = {
   spurgroove: { name: 'Spur and groove', life: 'spurs', note: 'Long coral ridges running out to sea with white sand channels to swim along.' },
   cave:       { name: 'Coral cave', life: 'ledges', note: 'An undercut ridge with a cave you can swim into, its ceiling hung with sun corals and sponges.' },
 };
-const THEMES = {
-  vivid: { hue: 0, sat: 0.05, light: 0.02, pastel: 0 },
-  warm: { hue: -0.035, sat: 0.06, light: 0.02, pastel: 0 },
-  cool: { hue: 0.06, sat: 0, light: 0, pastel: 0.05 },
-  pastel: { hue: 0.01, sat: -0.12, light: 0.07, pastel: 0.32 },
-  jewel: { hue: 0.02, sat: 0.14, light: -0.02, pastel: 0 },
-  sunset: { hue: -0.06, sat: 0.08, light: 0.03, pastel: 0.08 },
-  dusk: { hue: 0.1, sat: -0.04, light: 0.02, pastel: 0.1 },
+const THEMES = {   // small shifts by habitat (light and water), never a new colour scheme
+  sunlit: { hue: 0, sat: 0, light: 0, pastel: 0 },
+  surge: { hue: -0.01, sat: -0.03, light: 0.01, pastel: 0 },
+  lagoon: { hue: 0.01, sat: -0.05, light: 0.03, pastel: 0.04 },
+  deep: { hue: 0.03, sat: -0.08, light: -0.02, pastel: 0 },
 };
-const SIGNATURE = ['giantTable', 'grandBrain', 'barrelGrove', 'fanGate', 'anemoneCity', 'pillarField', 'gardenOfWhips', 'staghornMaze'];
+const HABITAT = { fringing: 'sunlit', spurgroove: 'sunlit', cave: 'sunlit', barrier: 'surge', patch: 'lagoon', lagoon: 'lagoon', pinnacle: 'deep', mesophotic: 'deep' };
+const SIGNATURE = ['giantStar', 'grandBrain', 'barrelGrove', 'fanGate', 'elkhornStand', 'pillarField', 'gardenOfWhips', 'staghornMaze'];
 /** A reef's recipe from its type and seed: deterministic, different for every seed. */
 export function reefRecipe(type, seed) {
   const r = mulberry(seed * 7919 + 17), pick = (a) => a[(r() * a.length) | 0];
-  const themeKey = type === 'lagoon' ? pick(['pastel', 'pastel', 'cool', 'dusk']) : type === 'mesophotic' ? pick(['cool', 'dusk', 'jewel']) : pick(Object.keys(THEMES));
+  const themeKey = HABITAT[type] ?? 'sunlit';
   const th = THEMES[themeKey], w = {};
   const pool = KIND_KEYS.filter((k) => !['rubble', 'grass', 'bleached', 'dead', 'anemone', 'carpet'].includes(k));
   const dominant = [], missing = [];
   for (let i = 0; i < 3; i++) { const k = pick(pool); if (!dominant.includes(k)) { dominant.push(k); w[k] = 2.4 + r() * 1.6; } }
   for (let i = 0; i < 2; i++) { const k = pick(pool); if (!dominant.includes(k) && !missing.includes(k)) { missing.push(k); w[k] = 0.05; } }
   for (const k of pool) if (w[k] == null) w[k] = 0.65 + r() * 0.7;
-  if (type === 'lagoon') { w.staghorn = (w.staghorn ?? 1) * 2.2; w.lettuce = (w.lettuce ?? 1) * 1.8; w.bubble = (w.bubble ?? 1) * 1.6; w.finger = (w.finger ?? 1) * 1.6; w.anemone = 1.8; w.fan = 0.4; w.whip = 0.4; }
+  if (type === 'lagoon') { w.staghorn = (w.staghorn ?? 1) * 2.2; w.lettuce = (w.lettuce ?? 1) * 1.8; w.finger = (w.finger ?? 1) * 1.6; w.anemone = 0.6; w.fan = 0.6; w.whip = 0.8; }
   if (type === 'mesophotic') { w.plate = Math.max(w.plate, 2.5); w.black = Math.max(w.black, 2); }
   return {
     type, seed, theme: themeKey, dominant, missing, w,
-    hue: th.hue + (r() - 0.5) * 0.05, sat: th.sat, light: th.light + (r() - 0.5) * 0.04, pastel: th.pastel,
+    hue: th.hue + (r() - 0.5) * 0.02, sat: th.sat, light: th.light + (r() - 0.5) * 0.03, pastel: th.pastel,
     density: 0.85 + r() * 0.4, bleach: type === 'lagoon' || type === 'fringing' ? 1 : r() < 0.3 ? 1 : 0,
     signature: pick(SIGNATURE), anemones: 3 + ((r() * 5) | 0),
   };
@@ -864,10 +831,9 @@ function recipeColour(key, R, rng, depth) {
   const pal = PAL[CORAL_KINDS[key].pal], c = pal[(rng() * pal.length) | 0].clone();
   if (key === 'grass' || key === 'bleached' || key === 'dead' || key === 'rubble') return c.multiplyScalar(key === 'grass' ? 1 : 1.05);
   c.getHSL(_hsl);
-  c.setHSL((_hsl.h + R.hue + (rng() - 0.5) * 0.04 + 1) % 1, clamp01(_hsl.s + R.sat), clamp01(_hsl.l + R.light + (rng() - 0.5) * 0.06));
+  c.setHSL((_hsl.h + R.hue + (rng() - 0.5) * 0.03 + 1) % 1, clamp01(_hsl.s + R.sat), clamp01(_hsl.l + R.light + (rng() - 0.5) * 0.06));
   if (R.pastel) c.lerp(WHITE, R.pastel);
-  // a little brighter with depth, so colour still reads through the blue
-  return c.multiplyScalar(1.15 + Math.min(0.25, depth * 0.012));
+  return c;   // not brightened: the earth palette is the colour the player should see (the dive light brings out the rest)
 }
 
 // =====================================================================================================
@@ -921,7 +887,7 @@ function finishSpot(spec, p) {
 // 7. Building one reef (a generator: every step stays small, so streaming never hitches)
 // =====================================================================================================
 const ROCKS = {
-  fringing: { rock: ['#a89c8a', '#9a9488', '#b0a490'], turf: '#a8b070' },
+  fringing: { rock: ['#b0a07c', '#a8987a', '#b8a682'], turf: '#a8a070' },
   barrier: { rock: ['#8a8f99', '#7f8790', '#9a8f7c'], turf: '#8fa890' },
   patch: { rock: ['#b0a490', '#a89c8a', '#bcb09a'], turf: '#b0b078' },
   pinnacle: { rock: ['#6e7a80', '#767f8c', '#7a7480'], turf: '#7f9a92' },
@@ -931,9 +897,12 @@ const ROCKS = {
   cave: { rock: ['#7f8790', '#878079', '#8a8f99'], turf: '#8a9a80' },
 };
 for (const k in ROCKS) { ROCKS[k].rock = ROCKS[k].rock.map(C); ROCKS[k].turf = C(ROCKS[k].turf); }
-const BLEACH_SWAP = { staghorn: 0, table: 1, brain: 2, plate: 1, elkhorn: 0 };
-const DEAD_SWAP = { finger: 1, pillar: 1, lettuce: 1, star: 1, tree: 1, leather: 1 };
+const BLEACH_SWAP = { staghorn: 0, elkhorn: 1, brain: 2, star: 2 };
+const DEAD_SWAP = { finger: 1, pillar: 1, lettuce: 1, plate: 1 };
 
+// Indo-Pacific kinds that the Caribbean reefs no longer grow, and what grows in their place (anything asked for by an
+// older table or another module is swapped in put(), so it can never fail on a missing kind)
+const CARIB_SWAP = { table: 'star', leather: 'whip', tree: 'whip', bubble: 'brain', mushroom: 'rubble' };
 /** Placement context shared by the reef builders, the dressing of other reefs and the wall kit. */
 function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
   const r = () => rng(), ri = (a, b) => a + ((rng() * (b - a + 1)) | 0);
@@ -946,12 +915,13 @@ function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
   let count = 0;
   function put(key, x, z, o = {}) {
     let v = o.v;
+    if (!CORAL_KINDS[key]) { key = CARIB_SWAP[key]; v = null; if (!key) return null; }
     if (bleach.length && o.bleach !== false && inBleach(x, z)) {
       if (BLEACH_SWAP[key] != null && r() < 0.8) { v = BLEACH_SWAP[key]; key = 'bleached'; }
       else if (DEAD_SWAP[key] && r() < 0.7) { key = 'dead'; v = 0; }
     }
     const k = CORAL_KINDS[key], y = o.y ?? top(x, z), s0 = o.s ?? mix(k.s[0], k.s[1], r());
-    const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h); if (s < 0.15 || !Number.isFinite(y)) return null;
+    const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h, o.big ? Infinity : (k.hMax ?? 1.5) / k.h); if (s < 0.15 || !Number.isFinite(y)) return null;
     const foot = (k.foot ?? 0.5) * s;
     if (o.occ !== false && k.occ !== false) { if (!occFree(x, z, foot)) return null; occAdd(x, z, foot); }
     if (o.up) _u.copy(o.up); else { normalAt(x, z, y); _u.copy(UPV).lerp(_n, o.align ?? k.align ?? 0.4).normalize(); }
@@ -965,6 +935,7 @@ function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
     return it;
   }
   function cluster(key, x0, z0, o = {}) {
+    if (!CORAL_KINDS[key]) key = CARIB_SWAP[key] ?? 'rubble';
     const k = CORAL_KINDS[key], n = o.n ?? (k.small ? ri(2, 6) : ri(1, 4)), base = mix(k.s[0], k.s[1], Math.pow(r(), 1.5)) * (o.scale ?? 1), spread = (o.spread ?? (0.9 + k.foot * 1.4)) * (0.5 + 0.5 * base);
     let first = null;
     for (let i = 0; i < n; i++) {
@@ -1020,8 +991,8 @@ function* buildSiteGen(site, ctx) {
       grow(x, z, exposure, { weights: side, n: ri(1, 2), spread: 0.6 });
     }
   }
-  function sandBits(x, z, rad, n) {   // the floor between: rubble, mushrooms, sea pens, garden-eel sand
-    for (let i = 0; i < n; i++) { const a = r() * TAU, o = Math.sqrt(r()) * rad, xx = x + Math.sin(a) * o, zz = z + Math.cos(a) * o; cluster(pick(['rubble', 'rubble', 'mushroom', 'pen', 'coralline']), xx, zz); }
+  function sandBits(x, z, rad, n) {   // the floor between: rubble, sea pens, coralline lumps, garden-eel sand
+    for (let i = 0; i < n; i++) { const a = r() * TAU, o = Math.sqrt(r()) * rad, xx = x + Math.sin(a) * o, zz = z + Math.cos(a) * o; cluster(pick(['rubble', 'rubble', 'rubble', 'pen', 'coralline']), xx, zz); }
   }
   function grassEdge(rad, dMin, dMax, n) {
     for (let i = 0, m = 0; i < n * 12 && m < n; i++) { const a = r() * TAU, d = Math.sqrt(r()) * rad, x = sx + Math.sin(a) * d, z = sz + Math.cos(a) * d, g = ground(x, z); if (-g < dMin || -g > dMax || top(x, z) > g + 0.1) continue; m++; cluster('grass', x, z, { n: ri(4, 10), spread: 2.2 }); }
@@ -1031,24 +1002,71 @@ function* buildSiteGen(site, ctx) {
 
   // ---------------- the reef types ----------------
   if (type === 'fringing') {
-    const L = 52;
-    features.flat = { x: at(3, 0).x, z: at(3, 0).z, nx, nz };
-    for (let u = -L; u <= L; u += 3.6) {   // the crest: a low ridge just under the surface, parallel to the shore
-      const p = at(16 + 2.5 * N(u * 0.05, 3), u), g = ground(p.x, p.z);
-      const d = rocks.add(p.x, p.z, 2.3 + r() * 0.8, -1.25 - g + 0.4, { ax: 1.5, az: 0.8, rot: along, pw: 2.6, ceil: -1.25, rough: 0.15 });
-      if (d) d.crest = true;
+    // Zonation from the beach out (s = metres seaward of the spot, which sits about 37 m off the waterline):
+    //   s < -18  sand apron in 0 to 1.6 m: nothing grows (shells and starfish come from world.js)
+    //   -18..3   back-reef lagoon: turtle grass in soft patches with bare sand halos, a few small patch reefs
+    //   3..12    reef flat: rubble and coralline, low massive corals and fire coral in clumps
+    //   12..20   the crest: broken rock with elkhorn stands and fire coral, gaps where the surge runs through
+    //   20..62   fore reef: spurs running seaward (rock, boulder and brain coral, fans and rods on top) and sand grooves
+    // Cover is patchy (a noise mask), so open sand shows between the colonies.
+    const L = 52, SPUR = 10.5, spurAt = (u) => Math.round(u / SPUR) * SPUR + 2.2 * N(Math.round(u / SPUR) * 0.7, 9.1);
+    const patchy = (x, z, f, th) => N(x * f + 41.3, z * f - 17.7) + 0.35 * N(x * f * 3.1 - 5, z * f * 3.1 + 8) > th;
+    features.flat = { x: at(7, 0).x, z: at(7, 0).z, nx, nz };
+    for (let i = 0, n = 0; i < 120 && n < 34; i++) {   // the crest: low broken rock scattered through a band, with surge gaps (never a row)
+      const u = (r() - 0.5) * 2 * L, sC = 12.5 + 7.5 * r() + 2 * N(u * 0.05, 3);
+      if (N(u * 0.09, 5.5) > 0.3) continue;
+      const p = at(sC, u), g = ground(p.x, p.z);
+      const d = rocks.add(p.x, p.z, 0.9 + r() * 1.0, 0.45 + r() * 0.6, { ax: 1 + r() * 0.6, az: 0.7 + r() * 0.3, rot: r() * TAU, pw: 1.8 + r(), ceil: Math.max(g + 0.5, -1.5 - r() * 0.7), rough: 0.35 });
+      if (d) { d.crest = true; n++; }
     }
-    for (let i = 0; i < 9; i++) { const p = at(26 + r() * 30, (r() - 0.5) * 2 * L); const d = rocks.add(p.x, p.z, 1.4 + r() * 1.8, 1 + r() * 1.6); if (d) { headAnchor(d); holesOn(d, 2); } }
+    const spurs = [];
+    for (let k = -Math.floor(L / SPUR); k <= Math.floor(L / SPUR); k++) {   // spurs: low ridges of rock running out to sea
+      const u0 = spurAt(k * SPUR), len = 18 + r() * 18; spurs.push(u0);
+      for (let s = 22 + r() * 2; s < 21 + len; s += 7 + r() * 2.5) {
+        const p = at(s, u0 + 1.2 * Math.sin(s * 0.12 + k)), g = ground(p.x, p.z);
+        const d = rocks.add(p.x, p.z, 1.7 + r() * 0.6, 0.8 + r() * 0.9, { ax: 0.75, az: 1.9, rot: seaward + (r() - 0.5) * 0.25, pw: 2.2, seat: 'mid', ceil: Math.min(-1.6, g + 1.9), rough: 0.25 });
+        if (d) d.spur = true;
+      }
+      if (k % 2 === 0) { const g0 = at(32 + r() * 18, u0 + SPUR / 2); anchors.sand.push({ x: g0.x, z: g0.z, r: 2.4 }); }
+      if (k % 3 === 0) yield 2;
+    }
+    const patchHeads = [];
+    for (let i = 0, n = 0; i < 60 && n < 6; i++) {   // a few small patch reefs in the lagoon, each on its own pale sand ring
+      const p = at(-14 + r() * 15, (r() - 0.5) * 2 * L * 0.9);
+      if (patchHeads.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 16)) continue;
+      const d = rocks.add(p.x, p.z, 0.9 + r() * 0.8, 0.6 + r() * 0.6, { ceil: -1.0, pw: 2.4 });
+      if (!d) continue; n++; patchHeads.push(d); headAnchor(d); holesOn(d, 1);
+    }
+    for (let i = 0; i < 3; i++) { const p = at(30 + r() * 26, (r() - 0.5) * 2 * L); const d = rocks.add(p.x, p.z, 1.4 + r() * 1.2, 1 + r() * 1.2); if (d) { headAnchor(d); holesOn(d, 2); } }
     rocks.bounds(); yield 2;
     // a bleached patch on the flat: the shallowest, warmest water
-    if (R.bleach) { const p = at(6, (r() - 0.5) * L); bleach.push({ x: p.x, z: p.z, r: 5 + r() * 3 }); features.bleached = [{ x: p.x, z: p.z, r: 6 }]; }
-    for (let i = 0; i < 300 * dens; i++) { const s = -8 + r() * 22, u = (r() - 0.5) * 2 * L, p = at(s, u); grow(p.x, p.z, 0.45); if (i % 30 === 29) yield 3; }
-    for (let i = 0; i < 70; i++) { const p = at(-12 + r() * 9, (r() - 0.5) * 2 * L); if (top(p.x, p.z) < -1.4) cluster('grass', p.x, p.z, { n: ri(5, 11), spread: 2.4 }); }
-    for (let i = 0; i < 320 * dens; i++) { const s = 12 + r() * 9, u = (r() - 0.5) * 2 * L, p = at(s, u); grow(p.x, p.z, 1.0, { n: ri(2, 4) }); if (i % 30 === 29) yield 4; }
-    for (let i = 0; i < 420 * dens; i++) { const s = 21 + r() * 40, u = (r() - 0.5) * 2 * L, p = at(s, u); grow(p.x, p.z, mix(0.75, 0.35, (s - 21) / 40)); if (i % 30 === 29) yield 5; }
-    for (const d of rocks.domes) if (!d.crest) { dressDome(d, 0.6); yield 5; }
-    for (let i = 0; i < R.anemones; i++) { const p = at(r() * 10, (r() - 0.5) * L); cluster(r() < 0.7 ? 'anemone' : 'carpet', p.x, p.z, { n: ri(1, 3) }); }
-    for (let i = 0; i < 6; i++) { const p = at(30 + r() * 25, (r() - 0.5) * 80); anchors.sand.push({ x: p.x, z: p.z, r: 2.4 }); }
+    if (R.bleach) { const p = at(8, (r() - 0.5) * L); bleach.push({ x: p.x, z: p.z, r: 4 + r() * 2 }); features.bleached = [{ x: p.x, z: p.z, r: 5 }]; }
+    // lagoon: turtle grass meadows in soft-edged patches; patch reefs keep a bare halo
+    const halo = (x, z) => patchHeads.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * h.ax + 3.5);
+    for (let i = 0, m = 0; i < 260 && m < 46; i++) {
+      const p = at(-16 + r() * 18, (r() - 0.5) * 2 * L), y = top(p.x, p.z);
+      if (y > -1.5 || !patchy(p.x, p.z, 0.05, 0.05) || halo(p.x, p.z)) continue;
+      m++; cluster('grass', p.x, p.z, { n: ri(4, 9), spread: 2.2 });
+    }
+    for (const d of patchHeads) {   // one massive colony, a few sea rods and a ring of rubble
+      const y = rocks.domeY(d, d.x, d.z); put(r() < 0.6 ? 'star' : 'brain', d.x, d.z, { y: Number.isFinite(y) ? y : undefined, s: 0.9 + r() * 0.5 });
+      for (let i = 0; i < 3; i++) { const a = r() * TAU, o = d.r * 0.5; grow(d.x + Math.sin(a) * o, d.z + Math.cos(a) * o, 0.3, { weights: { whip: 2, fan: 0.8, finger: 1, encrust: 1, star: 0.6 }, n: ri(1, 2) }); }
+      for (let i = 0; i < 3; i++) { const a = r() * TAU, o = d.r * d.ax + 1 + r() * 1.5; cluster('rubble', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o, { n: 1 }); }
+      yield 3;
+    }
+    // reef flat: rubble, coralline and low corals in clumps
+    for (let i = 0; i < 150 * dens; i++) { const p = at(3 + r() * 9, (r() - 0.5) * 2 * L); if (!patchy(p.x, p.z, 0.08, -0.1)) continue; grow(p.x, p.z, 0.8, { n: ri(1, 2), weights: { rubble: 2.5, coralline: 1.6, zoanthid: 1, fire: 1.2, brain: 0.8, star: 0.6, finger: 0.8, carpet: 0.08 } }); if (i % 30 === 29) yield 3; }
+    // the crest: elkhorn stands and fire coral, thickest on the rock
+    for (let i = 0; i < 190 * dens; i++) { const s = 12 + r() * 8, u = (r() - 0.5) * 2 * L, p = at(s, u); if (!patchy(p.x, p.z, 0.07, -0.25)) continue; grow(p.x, p.z, 1.0, { n: ri(1, 3) }); if (i % 30 === 29) yield 4; }
+    // fore reef: on the spurs, with the grooves left as white sand and rubble
+    for (let i = 0; i < 300 * dens; i++) {
+      const s = 20 + r() * 42, k = Math.round(((r() - 0.5) * 2 * L) / SPUR), u0 = spurAt(k * SPUR), u = u0 + (r() - 0.5) * 6.5, p = at(s, u);
+      if (!patchy(p.x, p.z, 0.06, -0.3)) continue;
+      grow(p.x, p.z, mix(0.7, 0.35, (s - 20) / 42)); if (i % 30 === 29) yield 5;
+    }
+    for (const u0 of spurs) for (let i = 0; i < 3; i++) { const p = at(24 + r() * 34, u0 + SPUR / 2 + (r() - 0.5) * 3); cluster(r() < 0.8 ? 'rubble' : 'pen', p.x, p.z, { n: 1 }); }
+    for (const d of rocks.domes) if (!d.crest && !patchHeads.includes(d)) { dressDome(d, d.spur ? 0.6 : 0.5, d.spur ? 0.55 : 0.8); yield 5; }
+    for (let i = 0; i < Math.min(3, R.anemones); i++) { const p = at(6 + r() * 30, (r() - 0.5) * L); put(r() < 0.6 ? 'anemone' : 'carpet', p.x, p.z, { occ: false }); }
     for (let i = 0; i < 4; i++) { const p = at(18, (r() - 0.5) * 80); anchors.ledges.push({ x: p.x, y: top(p.x, p.z), z: p.z, r: 1.5 }); }
   } else if (type === 'barrier') {
     const L = 56;
@@ -1079,13 +1097,13 @@ function* buildSiteGen(site, ctx) {
       headAnchor(d);
     }
     rocks.bounds(); yield 2;
-    const GARDENS = ['staghorn', 'table', 'brain', 'leather', 'lettuce', 'pillar', 'fan', 'tree', 'star', 'bubble', 'anemone', 'finger'];
+    const GARDENS = ['staghorn', 'star', 'brain', 'whip', 'lettuce', 'pillar', 'fan', 'star', 'finger', 'tube', 'elkhorn'];
     for (const d of heads) {   // every bommie its own little garden: one or two species dominate it
       const own = pick(GARDENS), own2 = pick(GARDENS), w0 = R.w[own], w1 = R.w[own2];
       R.w[own] = (w0 ?? 1) * 5; R.w[own2] = (w1 ?? 1) * 2.5;
       dressDome(d, 0.45, 1.4); holesOn(d, 2);
       R.w[own] = w0; R.w[own2] = w1;
-      for (let i = 0; i < 3; i++) { const a = r() * TAU, o = d.r * d.ax + 1.2 + r() * 1.6; cluster(r() < 0.6 ? 'rubble' : 'mushroom', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
+      for (let i = 0; i < 3; i++) { const a = r() * TAU, o = d.r * d.ax + 1.2 + r() * 1.6; cluster(r() < 0.75 ? 'rubble' : 'coralline', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
       anchors.sand.push({ x: d.x + (d.r + 4) * Math.sin(d.sd), z: d.z + (d.r + 4) * Math.cos(d.sd), r: 2.4 });
       yield 3;
     }
@@ -1138,7 +1156,7 @@ function* buildSiteGen(site, ctx) {
     if (R.bleach) { const d = bom[(r() * bom.length) | 0]; if (d) { bleach.push({ x: d.x, z: d.z, r: d.r * 1.3 }); features.bleached = [{ x: d.x, z: d.z, r: d.r * 1.3 }]; } }
     for (let i = 0; i < bom.length; i++) { dressDome(bom[i], 0.15, 1.7); if (i % 2 === 1) yield 2; }
     // a skirt of thickets around each head: one branching species per side, the calm water lets them grow tall
-    const THICK = ['staghorn', 'staghorn', 'finger', 'lettuce', 'bubble', 'pillar', 'tree', 'leather', 'table', 'brain'];
+    const THICK = ['staghorn', 'staghorn', 'finger', 'lettuce', 'star', 'pillar', 'whip', 'fan', 'star', 'brain'];
     for (let i = 0; i < bom.length; i++) {
       const d = bom[i], R0 = d.r * Math.max(d.ax, d.az);
       for (let q = 0; q < 3; q++) {
@@ -1154,7 +1172,7 @@ function* buildSiteGen(site, ctx) {
     for (let i = 0, m = 0; i < 900 && m < 220 * dens; i++) { const a = r() * TAU, o = Math.sqrt(r()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; if (edge(x, z) > 3.2) continue; m++; grow(x, z, 0.1); if (m % 30 === 29) yield 4; }
     const chan = [];
     for (let i = 0; i < 400 && chan.length < 40; i++) { const a = r() * TAU, o = Math.sqrt(r()) * site.r, x = sx + Math.sin(a) * o, z = sz + Math.cos(a) * o; if (edge(x, z) > 4.5) chan.push({ x, z }); }
-    for (let i = 0; i < chan.length; i++) { const c = chan[i]; if (i % 3 === 0) cluster(pick(['rubble', 'mushroom', 'pen', 'pen', 'coralline']), c.x, c.z, { n: ri(1, 2) }); if (i < 10) anchors.sand.push({ x: c.x, z: c.z, r: 2.4 }); }
+    for (let i = 0; i < chan.length; i++) { const c = chan[i]; if (i % 3 === 0) cluster(pick(['rubble', 'rubble', 'pen', 'pen', 'coralline']), c.x, c.z, { n: ri(1, 2) }); if (i < 10) anchors.sand.push({ x: c.x, z: c.z, r: 2.4 }); }
     grassEdge(site.r + 18, 1.5, 9, 45);
     features.garden = { x: sx, z: sz, r: site.r };
     features.bommies = bom.map((d) => ({ x: d.x, z: d.z, y: Math.min(d.y0 + d.H, d.ceil), r: d.r * Math.max(d.ax, d.az) }));
@@ -1225,17 +1243,17 @@ function* buildSiteGen(site, ctx) {
   // ---------------- the signature: one thing this reef is known for ----------------
   {
     const p = at(type === 'pinnacle' ? 0 : 8 + r() * 6, (r() - 0.5) * 12), sig = R.signature;
-    if (sig === 'giantTable') { const y = top(p.x, p.z); if (y < -4.5) { put('table', p.x, p.z, { s: Math.min(3.4, (-1 - y) / 1.1), v: 0, align: 0.05, occ: false, c: C('#e9e1c4').multiplyScalar(1.15) }); features.signature = { kind: sig, x: p.x, z: p.z }; } }
-    else if (sig === 'grandBrain') { put('brain', p.x, p.z, { s: 2.6, align: 0, occ: false }); features.signature = { kind: sig, x: p.x, z: p.z }; }
+    if (sig === 'giantStar') { const y = top(p.x, p.z); if (y < -4.5) { put('star', p.x, p.z, { s: Math.min(3.2, (-1.5 - y) / 0.8), v: 1, align: 0.2, occ: false, big: true }); features.signature = { kind: sig, x: p.x, z: p.z }; } }
+    else if (sig === 'grandBrain') { put('brain', p.x, p.z, { s: 2.6, align: 0, occ: false, big: true }); features.signature = { kind: sig, x: p.x, z: p.z }; }
     else if (sig === 'barrelGrove') { for (let i = 0; i < 7; i++) put('barrel', p.x + (r() - 0.5) * 10, p.z + (r() - 0.5) * 10, { s: 1.4 + r() * 0.8 }); features.signature = { kind: sig, x: p.x, z: p.z }; }
     else if (sig === 'fanGate') { for (let i = -4; i <= 4; i++) for (const sg of [-1, 1]) put('fan', p.x + tx * i * 1.4 + nx * sg * 2.2, p.z + tz * i * 1.4 + nz * sg * 2.2, { s: 1.5 + r() * 0.6, ry: along, align: 0.1, occ: false }); features.signature = { kind: sig, x: p.x, z: p.z }; }
-    else if (sig === 'anemoneCity') { for (let i = 0; i < 12; i++) put(r() < 0.7 ? 'anemone' : 'carpet', p.x + (r() - 0.5) * 7, p.z + (r() - 0.5) * 7, { s: 0.9 + r() * 0.5 }); features.signature = { kind: sig, x: p.x, z: p.z }; }
+    else if (sig === 'elkhornStand') { for (let i = 0; i < 14; i++) put('elkhorn', p.x + (r() - 0.5) * 9, p.z + (r() - 0.5) * 9, { s: 1.1 + r() * 0.3 }); features.signature = { kind: sig, x: p.x, z: p.z }; }
     else if (sig === 'pillarField') { for (let i = 0; i < 9; i++) put('pillar', p.x + (r() - 0.5) * 9, p.z + (r() - 0.5) * 9, { s: 1.2 + r() * 0.4 }); features.signature = { kind: sig, x: p.x, z: p.z }; }
     else if (sig === 'gardenOfWhips') { for (let i = 0; i < 30; i++) put('whip', p.x + (r() - 0.5) * 10, p.z + (r() - 0.5) * 10, { occ: false }); features.signature = { kind: sig, x: p.x, z: p.z }; }
     else if (sig === 'staghornMaze') { for (let i = 0; i < 40; i++) { const a = r() * TAU, o = 2.5 + r() * 3; put('staghorn', p.x + Math.sin(a) * o, p.z + Math.cos(a) * o, { s: 1.2 + r() * 0.4 }); } features.signature = { kind: sig, x: p.x, z: p.z }; }
   }
   // halos of rubble at the foot of every head
-  for (let j = 0; j < rocks.domes.length; j++) { const d = rocks.domes[j]; if (j % 30 === 29) yield 6; if (d.spire || d.crest) continue; const a = r() * TAU, o = d.r * Math.max(d.ax, d.az) + 1 + r() * 1.5; cluster(r() < 0.6 ? 'rubble' : 'mushroom', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
+  for (let j = 0; j < rocks.domes.length; j++) { const d = rocks.domes[j]; if (j % 30 === 29) yield 6; if (d.spire || d.crest) continue; const a = r() * TAU, o = d.r * Math.max(d.ax, d.az) + 1 + r() * 1.5; cluster(r() < 0.75 ? 'rubble' : 'coralline', d.x + Math.sin(a) * o, d.z + Math.cos(a) * o); }
   rocks.bounds();
   yield 7;
 
@@ -1316,13 +1334,13 @@ const DOWN = new V3(0, -1, 0);
 const DRESS_THEME = {   // reef.js site themes -> what this reef gets more of
   spurs: { lettuce: 1.5, star: 1.5, plate: 0.6, zoanthid: 1.2, coralline: 1.5, pillar: 0.8, finger: 1 },
   station: { plate: 1.5, vase: 1.2, star: 1, coralline: 1, black: 0.6, zoanthid: 0.6 },
-  wall: { plate: 2.2, black: 1.6, vase: 1.4, cup: 1, star: 0.8, tree: 1 },
-  fans: { tree: 1.6, vase: 1.4, pen: 1.4, plate: 1, black: 0.8, lettuce: 0.6 },
+  wall: { plate: 2.2, black: 1.6, vase: 1.4, cup: 1, star: 0.8, rope: 1 },
+  fans: { whip: 1.6, vase: 1.4, pen: 1.4, plate: 1, black: 0.8, lettuce: 0.6 },
   eels: { pen: 2.2, carpet: 1.4, lettuce: 1, star: 1, zoanthid: 1.2, coralline: 1 },
-  ledges: { cup: 1.6, tree: 1.2, lettuce: 1, star: 1.2, zoanthid: 1, vase: 0.8 },
-  heart: { lettuce: 1.4, bubble: 1, carpet: 1, zoanthid: 1.4, pillar: 0.6, coralline: 1 },
-  anchor: { star: 1.2, lettuce: 1, tree: 1, zoanthid: 1, cup: 0.8, coralline: 1 },
-  home: { lettuce: 1.4, star: 1.2, pillar: 0.8, zoanthid: 1.2, coralline: 1.2, plate: 0.6, vase: 0.6, tree: 0.8, carpet: 0.6 },
+  ledges: { cup: 1.6, rope: 1.2, lettuce: 1, star: 1.2, zoanthid: 1, vase: 0.8 },
+  heart: { lettuce: 1.4, star: 1, carpet: 0.6, zoanthid: 1.4, pillar: 0.6, coralline: 1 },
+  anchor: { star: 1.2, lettuce: 1, whip: 1, zoanthid: 1, cup: 0.8, coralline: 1 },
+  home: { lettuce: 1.2, star: 1.4, pillar: 0.6, zoanthid: 1.2, coralline: 1.2, plate: 0.6, vase: 0.4, whip: 1.2, rope: 0.6, carpet: 0.3 },
 };
 function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k = 1 }) {
   const rng = mulberry(seed), r = () => rng(), R = reefRecipe('patch', seed), items = {}, big = [], ownAnchors = { anemones: [] };
@@ -1335,7 +1353,7 @@ function dressGen({ anchors, top, seed, theme, id, x, z, bleachChance = 0.35, k 
   for (const h of heads) {
     const n = Math.round((1 + h.r * 0.9) * k);
     for (let i = 0; i < n; i++) { const a = r() * TAU, o = Math.sqrt(r()) * h.r * 0.9, key = pickT(); if (key === 'cup' || key === 'pen') continue; P.cluster(key, h.x + Math.sin(a) * o, h.z + Math.cos(a) * o, { n: 1 + ((r() * 2) | 0) }); }
-    if (bleach.length && Math.hypot(h.x - bleach[0].x, h.z - bleach[0].z) < 1) for (let i = 0; i < 10; i++) { const a = r() * TAU, o = Math.sqrt(r()) * h.r; P.put(r() < 0.6 ? 'staghorn' : 'table', h.x + Math.sin(a) * o, h.z + Math.cos(a) * o); }
+    if (bleach.length && Math.hypot(h.x - bleach[0].x, h.z - bleach[0].z) < 1) for (let i = 0; i < 10; i++) { const a = r() * TAU, o = Math.sqrt(r()) * h.r; P.put(r() < 0.6 ? 'staghorn' : 'elkhorn', h.x + Math.sin(a) * o, h.z + Math.cos(a) * o); }
   }
   for (const c of anchors?.caves ?? []) for (let i = 0; i < (c.overhang ? 4 : 9); i++) { const a = r() * TAU, o = Math.sqrt(r()) * c.r * 1.2, xx = c.x + Math.sin(a) * o, zz = c.z + Math.cos(a) * o; P.put(r() < 0.75 ? 'cup' : 'encrust', xx, zz, { occ: false, s: 0.7 + r() * 0.6 }); }
   for (const l of anchors?.ledges ?? []) if (r() < 0.7) P.cluster(r() < 0.5 ? 'zoanthid' : 'coralline', l.x + (r() - 0.5) * l.r, l.z + (r() - 0.5) * l.r, { n: 2 });
