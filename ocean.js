@@ -6,6 +6,7 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
+import { heelTune, drawnHeel, bowLift } from './heel.js';   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 
 const TAU = Math.PI * 2;
@@ -1948,8 +1949,8 @@ export function createBoat(scene, ocean, world) {
     seaway.fit(pos.x, pos.z, fx, fz, lx, lz, t);
     const lead = RIDE.lead * k;
     const hT = lerp((hB + hS + hP + hR + 2 * hC) / 6, seaway.heave, k);
-    const pT = lerp(Math.atan2(hB - hS, TU.bl) * 1.5, seaway.pitch, k) + squat;
-    const rT = lerp(Math.atan2(hP - hR, TU.bwid) * 1.3, seaway.roll, k) + lean;
+    const pT = lerp(Math.atan2(hB - hS, TU.bl) * 1.5, seaway.pitch, k) * TU.wavePitch + squat;
+    const rT = lerp(Math.atan2(hP - hR, TU.bwid) * 1.3, seaway.roll, k) * TU.waveRoll + lean;
     const wh = lerp(5.0, RIDE.heaveW, k), wp = lerp(4.5, RIDE.pitchW, k), wr = lerp(4.0, RIDE.rollW, k);
     st.heaveV += ((hT - st.heave) * wh * wh - 2 * lerp(0.55, RIDE.heaveZ, k) * wh * (st.heaveV - lead * seaway.heaveV)) * dt;
     st.pitchV += ((pT - st.pitch) * wp * wp - 2 * lerp(0.5, RIDE.pitchZ, k) * wp * (st.pitchV - lead * seaway.pitchV)) * dt;
@@ -2008,7 +2009,7 @@ export function createBoat(scene, ocean, world) {
   // did before the hook existed (x * 1 and x + 0 are exact), which tests/ship/trace.mjs checks. A larger hull or an upgrade
   // changes the values, never the code.
   const TU = { hull: 1, acc: 1, turn: 1, turnLag: 1, flow: 2.6, heel: 1, lee: 1, knock: 1, gale: 0, point: 0, sheetRate: 1, sea: 1, ground: 0.8, anchorK: 1, reefArea: null, reefRate: 1, twin: 0, punch: 1,
-    b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1] };
+    b0: 3.0, b1: 2.8, bl: 5.8, bw: 1.0, bwid: 2.0, bow: 3.6, probes: [3.5, 0, -3.1], ...heelTune('sloop') };
   const boat = {
     group, position: group.position, heading: 0, speed: 0,
     driveMult: 1,                                  // multiplies the sails' driving force (sails upgrade); 1 = stock
@@ -2026,7 +2027,8 @@ export function createBoat(scene, ocean, world) {
     puppet: null,
     get yawRate() { return st.yawRate; },         // rad/s, for the host's snapshot of the boat
     get sheet() { return st.sheet; }, set sheet(v) { st.sheet = clamp(+v || 0, SHEET_MIN, SHEET_MAX); },   // boom limit, rad
-    get heel() { return st.heel; },
+    get heel() { return drawnHeel(st.heel, TU); },   // the lean the wind draws on her (rad): heel.js
+    get press() { return st.heel; },                // the wind's pressure on her rig as an angle (rad): what speed, broach and sound read
     get luffing() { return st.luff; },            // 0..1, how hard the sails are flapping
     get trimQuality() { return st.quality; },     // 0..1, drive now / drive at the best sheet for this wind angle
     get idealSheet() { return st.ideal; },        // boom angle (rad) that gives the most drive right now
@@ -2293,11 +2295,12 @@ export function createBoat(scene, ocean, world) {
       const press = sideF * 0.2;
       const heelTarget = windward * (Math.min(st.gust > 0 ? HEEL_FAIR * (1 + GUST_HEEL * st.gust) : HEEL_FAIR, press) + st.gale * Math.min(HEEL_GALE, Math.max(0, press - HEEL_FAIR) * 0.45)) * TU.heel;
       st.heel += (heelTarget - st.heel) * Math.min(1, dt * 2.2);
-      if (swRide > 0) rideSeaway(swRide, hB, hS, hP, hR, hC, clamp((drive - drag) * 0.02, -0.03, 0.03), st.heel - st.yawRate * v * 0.02 + st.kick, fx, fz, lx, lz, t, dt);   // a seaway: she rides the real surface
+      const lean = drawnHeel(st.heel, TU), squat = clamp((drive - drag) * 0.02, -0.03, 0.03) + bowLift(v, TU);   // heel.js: drawn, never read back by the sailing
+      if (swRide > 0) rideSeaway(swRide, hB, hS, hP, hR, hC, squat, lean - st.yawRate * v * 0.02 + st.kick, fx, fz, lx, lz, t, dt);   // a seaway: she rides the real surface
       else {
         st.heaveV = spring(st.heave, st.heaveV, (hB + hS + hP + hR + 2 * hC) / 6, 5.0, 0.55, dt);
-        st.pitchV = spring(st.pitch, st.pitchV, Math.atan2(hB - hS, TU.bl) * 1.5 + clamp((drive - drag) * 0.02, -0.03, 0.03), 4.5, 0.5, dt);
-        st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, TU.bwid) * 1.3 + st.heel - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
+        st.pitchV = spring(st.pitch, st.pitchV, Math.atan2(hB - hS, TU.bl) * 1.5 * TU.wavePitch + squat, 4.5, 0.5, dt);
+        st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, TU.bwid) * 1.3 * TU.waveRoll + lean - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
       }
       st.heave += st.heaveV * dt; st.pitch += st.pitchV * dt; st.roll += st.rollV * dt;
       if (st.kick !== 0) { st.kick *= Math.exp(-dt / 1.2); if (Math.abs(st.kick) < 1e-3) st.kick = 0; }

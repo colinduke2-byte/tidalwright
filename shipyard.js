@@ -32,6 +32,7 @@ import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second s
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
 import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
+import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
 
 const TAU = Math.PI * 2;
@@ -339,7 +340,7 @@ const PROBES0 = [3.5, 0, -3.1];
 export function applyTune(boat, tier, up = {}) {
   const T = boat.tune; if (!T) return;
   const G = RIG[tier], D = TIERS[tier].tune;
-  Object.assign(T, TUNE0, D); T.tier = tier;
+  Object.assign(T, TUNE0, D, heelTune(TIERS[tier].id)); T.tier = tier;
   const raw = up; up = effUp(up);   // rare parts count as a level for sale here, and rareTune adds their own difference at the end   // (rowing.js reads the tier: wear and upgrades scale T.hull, so the hull number alone cannot name her)
   if (G.small) {   // a short hull: her bow wave, and where she touches the bottom, from her own length
     const len = G.bow + 3.3;
