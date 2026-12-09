@@ -200,7 +200,8 @@ function profD(C, u, y) {
   return (Math.hypot(au / C.W, (y - C.spring) / C.rise) - 1) * Math.min(C.W, C.rise);
 }
 function hollowOf(C, s, u, y, x, z) {
-  const sEnd = C.through ? C.len + 6 : C.len + 1;
+  // the passage runs on into the chamber until the chamber is wide, so there is no waist where they meet
+  const sEnd = C.through ? C.len + 6 : Math.max(C.len + 1, C.chamber ? C.chamber.at - 0.3 * C.chamber.rz : 0);
   let h = Math.max(profD(C, u, y), -(s + 6), s - sEnd);
   const H = C.chamber;
   if (H) h = smin(h, (Math.hypot(u / H.rx, (y - H.cy) / H.ry, (s - H.at) / H.rz) - 1) * Math.min(H.rx, H.ry, H.rz), 2.2);
@@ -576,7 +577,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
     claimed = null;
     if (!player) return;
     const m = player.mode, p = m === 'helm' || m === 'crew' ? (boat ? boat.position : player.position) : player.position;
-    if (player.prompt && !/^(E jump overboard|E step ashore)?$/.test(player.prompt)) return;
+    if (player.prompt && !/^(E jump overboard|E step ashore|E leave the helm)?$/.test(player.prompt)) return;   // the plain ways off the boat give way to the find
     for (const E of L) {
       if (E.st !== 'live' || !E.findAt) continue;
       const F = E.findAt, reach = (m === 'helm' ? K.reach + 2.2 : K.reach) + (E.C.find.under ? 0.5 : 0);

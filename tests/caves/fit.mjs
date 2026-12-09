@@ -72,6 +72,10 @@ for (const C of SC.CAVES) for (let t = 0; t < TIERS.length; t++) {
     }
   }
   ok(lane > 20, `${C.name}, ${TIERS[t].id}: there is a lane to row in (${lane} places)`);
+  { // and the centre line is open all the way in (no waist where the passage meets the chamber)
+    let shut = null; for (let s = 1; s <= sEnd && shut == null; s += 0.25) { SC.worldOf(C, s, 0, W); if (caves.boatGround(W.x, W.z) != null) shut = s; }
+    ok(shut == null, `${C.name}, ${TIERS[t].id}: the centre line is open from the mouth to ${sEnd.toFixed(0)} m in${shut != null ? ` (shut at ${shut.toFixed(1)} m)` : ''}`);
+  }
   ok(worst.hull > 0, `${C.name}, ${TIERS[t].id}: hull and oars clear of the rock in the whole lane (closest ${worst.hull.toFixed(2)} m)`);
   ok(worst.mast > 0, `${C.name}, ${TIERS[t].id}: mast heeled ${K.heelDeg} degrees clear of the rock in the whole lane (closest ${worst.mast.toFixed(2)} m)`);
   ok(worst.keel > K.keel, `${C.name}, ${TIERS[t].id}: water under her keel in the whole lane (least ${worst.keel.toFixed(2)} m)`);
