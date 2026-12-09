@@ -50,9 +50,9 @@ for (const k of ['volcano', 'whalebone']) {
 
 // ---- 1. fixed places are kept, and their ground is unchanged -------------------------------------------------------
 const fixed = [];
-for (const s of CD.DIVE.spots) if (LF.KEEP[s.isle]) { fixed.push({ who: `dive mark ${s.id}`, isle: s.isle, x: s.x, z: s.z }); if (s.foot) fixed.push({ who: `dive mark ${s.id} foot`, isle: s.isle, x: s.foot.x, z: s.foot.z }); }
-for (const s of NC.NESTS.sites) if (LF.KEEP[s.isle]) for (const k of ['nest', 'view', 'foot', 'feather']) if (s[k]) fixed.push({ who: `nest ${s.id} ${k}`, isle: s.isle, x: s[k].x, z: s[k].z });
-for (const c of CARVINGS) { const I = ISLANDS.find((q) => Math.hypot(q.x - c.site.x, q.z - c.site.z) < q.r * 1.3); if (I && LF.KEEP[I.id]) fixed.push({ who: `star stone ${c.id}`, isle: I.id, x: c.site.x, z: c.site.z }); }
+for (const s of CD.DIVE.spots) if (ON[s.isle]) { fixed.push({ who: `dive mark ${s.id}`, isle: s.isle, x: s.x, z: s.z }); if (s.foot) fixed.push({ who: `dive mark ${s.id} foot`, isle: s.isle, x: s.foot.x, z: s.foot.z }); }
+for (const s of NC.NESTS.sites) if (ON[s.isle]) for (const k of ['nest', 'view', 'foot', 'feather']) if (s[k]) fixed.push({ who: `nest ${s.id} ${k}`, isle: s.isle, x: s[k].x, z: s[k].z });
+for (const c of CARVINGS) { const I = ISLANDS.find((q) => Math.hypot(q.x - c.site.x, q.z - c.site.z) < q.r * 1.3); if (I && ON[I.id]) fixed.push({ who: `star stone ${c.id}`, isle: I.id, x: c.site.x, z: c.site.z }); }
 ok('the fixed places on the reworked islands are found (dive marks, nests, star stones)', fixed.length >= 20, `${fixed.length} places`);
 for (const f of fixed) {
   const inKeep = LF.KEEP[f.isle].some((k) => Math.hypot(f.x - k.x, f.z - k.z) <= k.r - 4);
@@ -62,6 +62,33 @@ for (const f of fixed) {
     if (d > worst) worst = d;
   }
   ok(`${f.who} (${f.isle}): inside a kept circle and the ground within 6 m is as it was`, inKeep && worst < 1e-6, `change ${worst.toExponential(1)} m`);
+}
+
+// every kept circle (towns, harbours, caves, arches, docks ...): on an island this rework reshapes, the ground inside the circle
+// (its centre and rings at a third, two thirds and the edge less 4 m) is what it was; on the islands it does not reshape
+// (Palm Ring, Lantern Cays) the circle is listed for the next change of their shape
+{
+  let n = 0, bad = [];
+  for (const [isle, list] of Object.entries(LF.KEEP)) for (const k of list) {
+    if (!ON[isle]) continue;
+    let worst = 0;
+    for (const f of [0, 1 / 3, 2 / 3, 1]) for (let a = 0; a < 16; a++) {
+      const r = Math.max(0, k.r - 4) * f, x = k.x + Math.sin(a * 0.3927) * r, z = k.z + Math.cos(a * 0.3927) * r;
+      worst = Math.max(worst, Math.abs((hOn(isle, x, z) ?? 0) - (hOff(isle, x, z) ?? 0)));
+    }
+    n++; if (worst >= 1e-6) bad.push(`${k.what} ${worst.toFixed(3)} m`);
+  }
+  ok('every kept circle on a reshaped island keeps its ground as it was', n > 40 && !bad.length, bad.length ? bad.join('; ') : `${n} circles`);
+}
+{ // the kept circles named after another module's place stand where that module puts it
+  const SC = await import('../../seacaves.js'), GH = await import('../../islands-extra/gullhaven.js'), LH = await import('../../lighthouse.js');
+  const near = (isle, x, z, tol) => (LF.KEEP[isle] || []).some((k) => Math.hypot(k.x - x, k.z - z) <= tol);
+  const caves = SC.CAVES || SC.SEACAVES || [];
+  ok('every sea cave mouth has a kept circle round it', caves.length >= 4 && caves.every((C) => (LF.KEEP[C.isle] || []).some((k) => Math.hypot(k.x - C.x, k.z - C.z) <= 2)), `${caves.length} caves`);
+  const G = GH.gullPlan(ISL.cliffs, null), V = ON.volcano.plan, E = ON.volcano.ember;
+  ok('Gullhaven: the arches, the tide-gate cave and the lookout are kept', G.arches.every((A) => near('cliffs', A.x, A.z, 1)) && near('cliffs', G.cave.x, G.cave.z, 1) && near('cliffs', G.look.x, G.look.z, 1));
+  ok('Emberpeak: the hot springs, the rope bridge, the trail foot, the vent and the crater are kept', E.pools.every((q) => near('volcano', q.x, q.z, 1)) && near('volcano', E.bridge.x, E.bridge.z, 1) && near('volcano', E.start.x, E.start.z, 1) && near('volcano', V.vent.x, V.vent.z, 1) && near('volcano', ISL.volcano.x, ISL.volcano.z, 1));
+  ok('Lantern Cays: the tower is kept', near('cays', LH.TOWER.X, LH.TOWER.Z, 1));
 }
 
 // ---- 2. Emberpeak's own places -----------------------------------------------------------------------------------
@@ -86,7 +113,7 @@ ok('Emberpeak: the trail is the same', E0 && E1 && E0.trail.pts.length === E1.tr
 
 { // outposts.js searches the shore for its sites when the game starts: they must come out where they did
   const O = await import('../../outposts.js');
-  for (const S of O.SITES.filter((q) => LF.KEEP[q.island])) {
+  for (const S of O.SITES.filter((q) => ON[q.island])) {
     const I = ISL[S.island], a = O.findSite((x, z) => hOff(S.island, x, z) ?? -50, I, S), b = O.findSite((x, z) => hOn(S.island, x, z) ?? -50, I, S);
     ok(`outpost ${S.id}: the shore search finds the same place`, !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) < 0.01, a && b ? `${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} m apart` : 'not found');
   }

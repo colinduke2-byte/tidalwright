@@ -22,8 +22,8 @@ export const LAND = {
     { pts: [[0.95, 60], [0.82, 110], [0.7, 160], [0.62, 200]], w: [1, 2], wall: [0.25, 0.3], inc: [0.4, 2.5], grade: 0.01, rough: 0.6, maxReach: 30 },
   ],
   // wave-cut rock platforms under the bluffs (rock pools stand on them)
-  benches: [{ th: 0.3, w: 0.13 }, { th: -0.72, w: 0.1 }],
-  pools: [{ th: 0.3, n: 6 }, { th: -0.72, n: 5 }],
+  benches: [{ th: 0.3, w: 0.13 }, { th: -0.42, w: 0.1 }],
+  pools: [{ th: 0.3, n: 6 }, { th: -0.42, n: 5 }],
   // basalt flows in the bluffs: dark lava, a red-brown baked soil between flows, grey weathered tops
   strata: { bands: ['#3c3936', '#4a4540', '#6e4a3a', '#3f3b38', '#55504a'], spacing: 2.6, tilt: [0.6, -0.4], face: [0.78, 0.5], minH: 1.5, k: 0.7 },
 };
