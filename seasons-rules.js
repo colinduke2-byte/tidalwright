@@ -294,15 +294,19 @@ export function runPlaceK(R, x, z) {
 /** Season and water temperature factor for a species id at (x, z) on game day `day`. Pure. */
 export function fishMul(id, day, off = 0, hour = 12, x = NaN, z = NaN, temp = null) {
   if (!id) return 1;
+  return fishMulAt(id, calendar(day, off, hour, _cal).month, temp ?? waterTemp(day, off, hour), x, z);
+}
+/** The same from a month (0..11) and a water temperature already worked out (the runtime caches both). */
+export function fishMulAt(id, month, temp, x = NaN, z = NaN) {
+  if (!id) return 1;
   let m = 1;
   const F = FISH_SEASON[id];
   if (F) {
-    const month = calendar(day, off, hour, _cal).month, on = inMonths(F.months, month);
+    const on = inMonths(F.months, month);
     if (F.near) { if (on && Number.isFinite(x) && Math.hypot(x - F.near.x, z - F.near.z) < F.near.r) m *= F.in; }
     else m *= on ? F.in : F.out;
   }
-  const t = temp ?? waterTemp(day, off, hour);
-  for (const T of TEMP_FIT) if (T.re.test(id)) { m *= clamp(1 + T.k * (t - T.pivot), T.lo, T.hi); break; }
+  for (const T of TEMP_FIT) if (T.re.test(id)) { m *= clamp(1 + T.k * (temp - T.pivot), T.lo, T.hi); break; }
   return m;
 }
 /** Weight of a fishing event kind (events.js) in the week starting on game day `day`. */
