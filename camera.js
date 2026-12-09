@@ -82,7 +82,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // dive rig
   const base = new THREE.Vector3(), dOrigin = new THREE.Vector3(), dCam = new THREE.Vector3(), dDir = new THREE.Vector3(), dRight = new THREE.Vector3(),
     dUp = new THREE.Vector3(), dLook = new THREE.Vector3(), dTmp = new THREE.Vector3(), dTmp2 = new THREE.Vector3(), dVel = new THREE.Vector3();
-  let uw = 0, dFirst = true, dPull = 1, dTight = 1, dDistS = DIVE_DIST, dPitchS = 0.2, dRoll = 0, dYawPrev = 0, dSlide = 0, dHid = false, dProbe = 0, wasDive = false, under = false, dSea = 0, dFov = 0;
+  let uw = 0, dFirst = true, dPull = 1, dTight = 1, dDistS = DIVE_DIST, dPitchS = 0.2, dRoll = 0, dYawPrev = 0, dSlide = 0, dHid = false, dSqueeze = false, dProbe = 0, wasDive = false, under = false, dSea = 0, dFov = 0;
   const dProbes = new Float32Array(8);
   const baseFov = camera.fov, baseNear = camera.near;
   let projKey = 0;
@@ -345,6 +345,18 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     dCam.addScaledVector(dUp, Math.sin(t * 0.83) * 0.045 + Math.sin(t * 0.31 + 1.7) * 0.03).addScaledVector(dRight, Math.sin(t * 0.57 + 0.6) * 0.04);
     // last resort: out of the rock, above the seabed, below the waves
     if (world.reefCollide) world.reefCollide(dCam, DIVE_CLEAR - 0.06);
+    // In a tight corner (the bilge of a wreck's hold) the push out of one wall can leave the lens against another, and the
+    // shortest boom (DIVE_MIN) can still reach into the planking: then the boom comes in toward the diver's shoulders (or, when
+    // a deck is right over them, the diver) until it is clear. So close in, the view is through the diver's eyes (below).
+    dSqueeze = false;
+    if (cam.solidAt && cam.solidAt(dCam.x, dCam.y, dCam.z)) {
+      const O = !cam.solidAt(dOrigin.x, dOrigin.y, dOrigin.z) ? dOrigin : !cam.solidAt(pp.x, pp.y, pp.z) ? pp : null;
+      if (O) {
+        let lo = 0, hi = 1;
+        for (let k = 0; k < 6; k++) { const m = (lo + hi) * 0.5; dTmp.lerpVectors(O, dCam, m); if (cam.solidAt(dTmp.x, dTmp.y, dTmp.z)) hi = m; else lo = m; }
+        dCam.lerpVectors(O, dCam, lo); dSqueeze = dCam.distanceToSquared(pp) < 2.56;   // within 1.6 m: through the diver's eyes
+      }
+    }
     const g = world.groundAt(dCam.x, dCam.z) + DIVE_CLEAR - 0.04, s = ocean.heightAt(dCam.x, dCam.z, t) - DIVE_SURF + 0.06;
     if (g < s) dCam.y = clamp(dCam.y, g, s); else dCam.y = (g + s) * 0.5 - 0.05;
     dLook.copy(dCam).addScaledVector(dDir, Math.max(4, dDistS));
@@ -499,7 +511,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // squeezed right up against the diver (a cave, inside a hull): see through their eyes rather than the back of their head
     const model = player.model;
     if (model) {
-      const near = diving && uw >= 1 && dDistS * dPull < (dHid ? 1.95 : 1.6);
+      const near = diving && uw >= 1 && (dDistS * dPull < (dHid ? 1.95 : 1.6) || dSqueeze);
       if (near !== dHid) { dHid = near; if (near) model.visible = false; else if (mode !== 'helm') model.visible = true; }
     }
     // Is the lens itself under water? (dive.js builds the underwater look on this.) Lens, fov and clip planes follow.
