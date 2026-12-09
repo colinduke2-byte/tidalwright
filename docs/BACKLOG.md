@@ -129,3 +129,4 @@ Unfinished work saved on GitHub, to review and merge:
 - tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round.
 - Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test.
 - Flaky under load (passed on rerun): nights/play "nest osprey ... stays at the viewing place", birding/play "survey: finding the kiskadee". Make both timing-proof.
+- Land animals (landlife.js): only Driftwood Key tested in the browser; island-life.js still has its own iguanas, geckos and hermit crabs, so some animals appear twice; no animal sounds; behaviour not synced in co-op.
