@@ -18,7 +18,9 @@
 
 // ═════════════════════════════ THE TABLE (every number and colour in one place) ═════════════════════════════
 export const LOOK_TABLE = {
-  builds: [['slight', 'Slight'], ['average', 'Average'], ['sturdy', 'Sturdy']],
+  builds: [['slight', 'Slight'], ['average', 'Average'], ['sturdy', 'Sturdy'], ['broad', 'Broad'], ['stout', 'Stout']],
+  // height (character wave, A1): [key, name, scale of the whole figure]
+  heights: [['short', 'Short', 0.93], ['shortish', 'A little short', 0.965], ['average', 'Average', 1], ['tallish', 'A little tall', 1.03], ['tall', 'Tall', 1.06]],
   // skin tone: [skin, shade]
   skins: [['#f6cfae', '#e2a987'], ['#f3cba8', '#dba483'], ['#f0b888', '#d9946a'], ['#e2a47a', '#c4825a'], ['#d6a06c', '#b97f50'], ['#b97a50', '#9c6040'], ['#8a563a', '#70422c'], ['#5e3a26', '#4a2c1c']],
   hairStyles: [['tousle', 'Short and tousled'], ['pony', 'Tied back'], ['bob', 'Jaw length'], ['curls', 'Curls'], ['crop', 'Cropped']],
@@ -109,10 +111,11 @@ export const FOUND = { beach: { item: 'driftshirt', afterFinds: 3 }, landmark: {
 const START = WARDROBE.filter((w) => w.from === 'start').map((w) => w.id);
 const NONE_OK = { hat: true, neck: true, dive: true };
 const opt = (list, v, d) => (list.some((x) => x[0] === v) ? v : d);
+const idx = (list, v) => Math.max(0, list.findIndex((x) => x[0] === v));
 const inRange = (n, len, d) => (Number.isInteger(n) && n >= 0 && n < len ? n : d);
 
 export function defaultLook() {
-  return { build: 'average', skin: 2, hair: 'tousle', hairCol: 1, iris: 0, eyes: 'almond', brows: 'soft', nose: 'straight', beard: 'none', freckles: false, lashes: false,
+  return { build: 'average', height: 'average', skin: 2, hair: 'tousle', hairCol: 1, iris: 0, eyes: 'almond', brows: 'soft', nose: 'straight', beard: 'none', freckles: false, lashes: false,
     hat: 'palmhat', top: 'blueshirt', legs: 'shorts', feet: 'ropesandals', neck: 'redkerchief', dive: 'none' };
 }
 export function emptyChar() { return { v: 1, look: null, owned: START.slice(), rescues: 0, finds: 0, made: false }; }
@@ -131,7 +134,7 @@ export const owns = (c, id) => id === 'none' || (!!c && Array.isArray(c.owned) &
 export function cleanLook(raw, c = null) {
   const d = defaultLook(), T = LOOK_TABLE, L = raw && typeof raw === 'object' ? raw : {};
   const out = {
-    build: opt(T.builds, L.build, d.build), skin: inRange(L.skin, T.skins.length, d.skin), hair: opt(T.hairStyles, L.hair, d.hair),
+    build: opt(T.builds, L.build, d.build), height: opt(T.heights, L.height, d.height), skin: inRange(L.skin, T.skins.length, d.skin), hair: opt(T.hairStyles, L.hair, d.hair),
     hairCol: inRange(L.hairCol, T.hairColours.length, d.hairCol), iris: inRange(L.iris, T.irises.length, d.iris),
     eyes: opt(T.eyes, L.eyes, d.eyes), brows: opt(T.brows, L.brows, d.brows), nose: opt(T.noses, L.nose, d.nose), beard: opt(T.beards, L.beard, d.beard),
     freckles: !!L.freckles, lashes: !!L.lashes,
@@ -149,7 +152,7 @@ export function cleanLook(raw, c = null) {
 export function lookOpts(look) {
   const L = cleanLook(look), T = LOOK_TABLE, [skin, skinShade] = T.skins[L.skin];
   const pal = { skin, skinShade, hair: T.hairColours[L.hairCol][0], iris: T.irises[L.iris][0], accent: T.accentPlain, belt: '#5b4033', buckle: '#d8b878' };
-  const o = { palette: pal, hair: L.hair, build: L.build, face: { eyes: L.eyes, brows: L.brows, nose: L.nose, beard: L.beard, freckles: L.freckles, lashes: L.lashes }, scarf: false, hat: false };
+  const o = { palette: pal, hair: L.hair, build: L.build, height: T.heights[idx(T.heights, L.height)][2], face: { eyes: L.eyes, brows: L.brows, nose: L.nose, beard: L.beard, freckles: L.freckles, lashes: L.lashes }, scarf: false, hat: false };
   for (const s of ['hat', 'top', 'legs', 'feet', 'neck']) {
     const it = ITEM[L[s]]; if (!it) continue;
     const { c, ...rest } = it.look; Object.assign(o, rest); if (c) Object.assign(pal, c);
@@ -160,23 +163,28 @@ export function lookOpts(look) {
 }
 
 // ---- co-op: a look as a short text. 'c1' then one character for each body field and two for each slot (an item index).
+// 'c2' (character wave) is the same with one more body character, the height, at the end of the body fields; a look of
+// average height is still sent as 'c1', so older clients read it, and 'c1' always decodes (as average height).
 const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
-const idx = (list, v) => Math.max(0, list.findIndex((x) => x[0] === v));
 export function encodeLook(look) {
   const L = cleanLook(look), T = LOOK_TABLE;
   const one = [idx(T.builds, L.build), L.skin, idx(T.hairStyles, L.hair), L.hairCol, L.iris, idx(T.eyes, L.eyes), idx(T.brows, L.brows), idx(T.noses, L.nose), idx(T.beards, L.beard), L.freckles ? 1 : 0, L.lashes ? 1 : 0];
-  let s = 'c1' + one.map((n) => B36[n]).join('');
+  if (L.height !== 'average') one.push(idx(T.heights, L.height));
+  let s = (one.length > 11 ? 'c2' : 'c1') + one.map((n) => B36[n]).join('');
   for (const k of SLOTS) { const i = L[k] === 'none' ? 0 : WARDROBE.findIndex((w) => w.id === L[k]) + 1; s += B36[Math.floor(i / 36)] + B36[i % 36]; }
   return s;
 }
 /** The look in a text from encodeLook, or null if it is not one. Never throws; any odd field falls back to the default. */
 export function decodeLook(s) {
-  if (typeof s !== 'string' || s.length !== 2 + 11 + 2 * SLOTS.length || !s.startsWith('c1')) return null;
+  const nb = typeof s === 'string' && s.startsWith('c2') ? 12 : 11;
+  if (typeof s !== 'string' || s.length !== 2 + nb + 2 * SLOTS.length || !(s.startsWith('c1') || s.startsWith('c2'))) return null;
   const T = LOOK_TABLE, n = (i) => B36.indexOf(s[i]);
   for (let i = 2; i < s.length; i++) if (n(i) < 0) return null;
   const at = (list, i) => (list[n(i)] ? list[n(i)][0] : undefined);
   const L = { build: at(T.builds, 2), skin: n(3), hair: at(T.hairStyles, 4), hairCol: n(5), iris: n(6), eyes: at(T.eyes, 7), brows: at(T.brows, 8), nose: at(T.noses, 9), beard: at(T.beards, 10), freckles: n(11) === 1, lashes: n(12) === 1 };
-  SLOTS.forEach((k, j) => { const i = n(13 + j * 2) * 36 + n(14 + j * 2); L[k] = i === 0 ? 'none' : WARDROBE[i - 1] ? WARDROBE[i - 1].id : undefined; });
+  if (nb === 12) L.height = at(T.heights, 13);
+  const o = 2 + nb;
+  SLOTS.forEach((k, j) => { const i = n(o + j * 2) * 36 + n(o + 1 + j * 2); L[k] = i === 0 ? 'none' : WARDROBE[i - 1] ? WARDROBE[i - 1].id : undefined; });
   return cleanLook(L);
 }
 
@@ -204,7 +212,7 @@ export function rigOptsFor(key) { const L = decodeLook(key); return L ? lookOpts
 export function shirtOf(key) { const L = decodeLook(key); return L ? lookOpts(L).palette.shirt ?? null : null; }
 /** True for a well-formed look code, without making anything (safe to call on every presence update). */
 export function isLookCode(s) {
-  if (typeof s !== 'string' || s.length !== 2 + 11 + 2 * SLOTS.length || s.charCodeAt(0) !== 99 || s.charCodeAt(1) !== 49) return false;
+  if (typeof s !== 'string' || s.charCodeAt(0) !== 99 || !(s.charCodeAt(1) === 49 || s.charCodeAt(1) === 50) || s.length !== 2 + (s.charCodeAt(1) === 50 ? 12 : 11) + 2 * SLOTS.length) return false;
   for (let i = 2; i < s.length; i++) if (B36.indexOf(s[i]) < 0) return false;
   return true;
 }
