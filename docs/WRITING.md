@@ -221,10 +221,10 @@ give coordinates.
 - "A pale ring with a black eye, two kilometres west of Driftwood Key." (the Blue Hole; says what it looks like, a distance, a direction)
 - "A burial mound in deep water east of the white cliffs, where two stacks stand as one against the evening sun." (the Quiet Halls: a
   landmark and a time of day)
-- "A great stone head on the shelf south of the bone island, looking home." (the Watcher)
+- "A great stone head on the shelf north of the bone island, looking home." (the Watcher; it said "south" until the layout review, December 2026)
 
-### A hint to repair
-- The keeper's log says the lens prisms went down in "the wreck field south of Palm Ring" (`lighthouse.js:65`), but the wreck field
+### A hint repaired (layout review, December 2026)
+- The keeper's log said the lens prisms went down in "the wreck field south of Palm Ring" (`lighthouse.js:65`), but the wreck field
   is north-east of Palm Ring. A rumour that points the wrong way costs the player's trust. See 7.3.
 
 ---
@@ -304,7 +304,7 @@ give coordinates.
 - "The people of the turning sky". Fishers, salt makers and navigators on a long coast of low hills that is now a scatter of islands.
 - Seren was their harbour town (Palm Ring was the hill above it). Their dead are buried under the white cliffs of Gullhaven (the
   Quiet Halls). Their navigators watched the stars from Ama's Hill, a drowned seamount between Emberpeak and Whalebone (the Star Ring).
-  Ama Tavi "who first read the turning sky" is the great stone head, the Watcher, south of Whalebone, looking home toward Seren.
+  Ama Tavi "who first read the turning sky" is the great stone head, the Watcher, north of Whalebone, looking home toward Seren.
 - The sea climbed for generations (the quay raised three times in one life, the well turned salt, the tide marks on the Tide Stair)
   and then "the night of the shaking": the ground dropped the height of a man and a wave came over the houses.
 - Survivors buried their dead, gathered at the eastern shoal and sailed east "on the line of the morning star, to find a shore that

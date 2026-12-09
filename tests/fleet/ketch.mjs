@@ -1,6 +1,6 @@
 // The expedition ketch (ketch.js) against docs/BOATS.md and her brief, headless in node:
 //   node --import ./tests/zone/on-index.mjs tests/fleet/ketch.mjs
-// Numbers: 15 m, 36,000 coins (the dearest boat), crew 4, slots 5/3/4/4/5, appended to every tier table (her tier is
+// Numbers: 15 m, 32,000 coins, crew 4, slots 5/3/4/4/5, appended to every tier table (her tier is
 // tierOf('ketch'), never a number). Handling (ocean.js with shipyard.js applyTune, as tests/yard/polars.mjs drives it): the
 // best in a gale (the latest into heavy weather, the least heel in a blow), good all round and not the fastest at anything.
 // The lab: near her, the scientist's requests need one star fewer and research pays half as much again; away from her, as
@@ -28,8 +28,8 @@ const check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if
 const K = tierOf('ketch'), T = TIERS[K], G = RIG[K], CLASSIC = tierOf('classic');
 
 // ── her numbers, appended to every table ──
-check(K > 0 && T.name === 'Expedition ketch' && T.lengthM === 15 && T.price === 36000 && T.crew === 4, `she is in the fleet: ${T.name}, ${T.lengthM} m, ${T.price} coins, crew ${T.crew}`);
-check(TIERS.every((t, i) => i === K || t.price < T.price), `the most expensive boat (the next: ${Math.max(...TIERS.filter((t, i) => i !== K).map((t) => t.price))})`);
+check(K > 0 && T.name === 'Expedition ketch' && T.lengthM === 15 && T.price === 32000 && T.crew === 4, `she is in the fleet: ${T.name}, ${T.lengthM} m, ${T.price} coins, crew ${T.crew}`);
+check(TIERS.every((t, i) => i === K || t.id === 'classic' || t.price < T.price) && TIERS.find((t) => t.id === 'classic').price > T.price, `the second most expensive boat, under only the three-master (the next: ${Math.max(...TIERS.filter((t, i) => i !== K && t.id !== 'classic').map((t) => t.price))})`);
 check(SLOTS[K].join('/') === '5/3/4/4/5', `slots ${SLOTS[K].join('/')} as docs/BOATS.md`);
 check(G && G.ketch && G.tier === K && G.L === 15, 'her lines and rig are RIG[tierOf(\'ketch\')]');
 check(ROW_TIERS[K] && ROW_TIERS[K].name === 'sweeps' && ROW_TIERS[K].hull === T.tune.hull && ROW_TIERS[K].acc === T.tune.acc && ROW_TIERS[K].turn === T.tune.turn, `sweeps for the canals: ${ROW_TIERS[K].pairs} pairs at z ${ROW_TIERS[K].z.join(', ')}`);

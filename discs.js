@@ -56,7 +56,7 @@ export const DISCS = [
     where: 'on the seabed of the kelp forest off Stillwater Rock', hint: 'A rare find for divers: one lies on the sand in the kelp forest, east of Stillwater Rock.',
     site: { kind: 'seabed', island: 'kelprock', bearing: 1.45, dist: 330, depth: [-17, -9] } },
   { id: 'palmring', name: 'Palm Ring breeze', mood: 'day', bpm: 90, seed: 3384, phrases: 14, col: '#3fa7c4', ink: '#fdf6e0',
-    where: 'on the sand of the outer reef south of Palm Ring', hint: 'A rare find for divers: one lies on the sand of the outer reef, south of Palm Ring.',
+    where: 'on the sand of the outer reef north of Palm Ring', hint: 'A rare find for divers: one lies on the sand of the outer reef, north of Palm Ring.',
     site: { kind: 'seabed', island: 'atoll', bearing: Math.PI, dist: 470, depth: [-15, -7] } },
   { id: 'reel', name: 'Quayside reel', mood: 'town', bpm: 110, seed: 9475, phrases: 16, col: '#d98a2b', ink: '#fff0cc',
     where: 'from the harbour office, for your first job', hint: 'The harbour office gives one to anyone who finishes a job from the board.', site: { kind: 'jobs', jobs: 1 } },

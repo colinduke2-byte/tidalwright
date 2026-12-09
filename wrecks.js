@@ -817,7 +817,7 @@ export function createWrecks({ scene, world, zones, state, player = null, ocean 
       if (!S) S = { x: -420, z: -120, b: 4.5 };
       addSection('plane', 'plane', placed(S.x, S.z, S.b + Math.PI / 2 + 0.3, -0.04, 0.08, 0.35), { R: 16 });
     }
-    { // the submarine: north of Whalebone where the shelf drops into the trench, lying along the contour
+    { // the submarine: south of Whalebone where the shelf drops into the trench, lying along the contour
       const I = ISLANDS.find((q) => q.id === 'whalebone') ?? { x: 700, z: 5700, r: 460 }, Z = ZONES.find((z) => z.id === 'deep-north') ?? { x: 600, z: 6900 };
       const b = Math.atan2(Z.x - I.x, Z.z - I.z); let S = null;
       for (let d = I.r * 0.5; d < 3000 && !S; d += 5) { const x = I.x + Math.sin(b) * d, z = I.z + Math.cos(b) * d; if (G(x, z) < -32) S = { x, z }; }

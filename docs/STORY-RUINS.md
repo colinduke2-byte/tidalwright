@@ -13,13 +13,13 @@ where their navigators watched the stars.
 They were fishers first. Every house had a hearth, a quern and a net weight. Their wealth was salt, dried fish and,
 above all, knowledge: their navigators crossed open sea to far coasts by the rising points of stars and by the set of
 the currents, and every child was given a star of their own to learn. The first of them, Ama Tavi, "who first read the
-turning sky", is carved as a great stone head on the shelf south of Whalebone, looking home toward Seren.
+turning sky", is carved as a great stone head on the shelf north of Whalebone, looking home toward Seren.
 
 ## What they built (the sites in `ruins.js`)
 | Site | Where | What is there |
 |---|---|---|
 | Seren, the sunken town | west side of Palm Ring's lagoon, 2 to 8 m | streets of roofless houses you swim through, a well, steps from the islet beach down into the sea, a temple with a broken column whose top breaks the surface, a harbour mole with stone mooring posts standing out of the water, a lighthouse base |
-| The Watcher | the shelf south of Whalebone, about 14 m | the colossal stone head of Ama Tavi, half buried in sand, looking toward Seren; an offering bowl at its chin |
+| The Watcher | the shelf north of Whalebone (the side toward home), about 14 m | the colossal stone head of Ama Tavi, half buried in sand, looking toward Seren; an offering bowl at its chin |
 | The Tide Stair | the drop-off on the west side of Tangle Isles, 4 to 28 m | a long flight of carved steps down the edge, with landings, tide marks cut into the side walls and old salt pans at the top |
 | The Star Ring | a drowned hill in open sea between Emberpeak and Whalebone, top about 16 m | a ring of standing stones, some with lintels, sight stones pointing at rising stars, the central altar where the star disc lay |
 | The Quiet Halls | under the water east of Gullhaven, on the line of the two white stacks, about 27 m | a burial mound with a passage and a dark chamber: biers, niches, a wall painting. You need a light |

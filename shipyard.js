@@ -55,35 +55,35 @@ export const TIERS = [
   { id: 'schooner', name: 'Schooner', price: 15000, crew: 4, holdK: 2.6, lengthM: 13,
     text: 'Two masts and four sails on a deep hull. She carries her way, rides out rough weather, and needs room to turn.',
     tune: { hull: 1.36, acc: 0.6, turn: 0.68, turnLag: 0.62, flow: 3.3, heel: 0.72, lee: 0.82, knock: 0.6, gale: 2 }, K: 1.0, stats: { speed: 10.8, turn: 7.5, accel: 9.1, heel: 12 } },
-  { id: 'classic', name: 'Classic three-master', price: 32000, crew: 4, holdK: 4, lengthM: 14.6,
-    text: 'A classic of 48 feet: three raked masts, gaff sails, a long bowsprit, a doghouse and a deckhouse with brass portholes. The fastest boat with the wind free, and she carries her way. She will not point as high as the schooner, and she likes room to turn.',
+  { id: 'classic', name: 'Classic three-master', price: 38000, crew: 4, holdK: 4, lengthM: 14.6,
+    text: 'A classic of 48 feet: three raked masts, gaff sails, a long bowsprit, a doghouse and a deckhouse with brass portholes. The fastest monohull with the wind free, and she carries her way. She will not point as high as the schooner, and she likes room to turn.',
     // polar: the gaff rig's own drive by apparent wind angle (createSailPlan): a little less close-hauled, more with the wind free.
-    tune: { hull: 1.47, acc: 0.42, turn: 0.58, turnLag: 0.5, flow: 3.5, heel: 0.66, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.3, run: 0.6 },
-    stats: { speed: 11.7, turn: 8.8, accel: 10.3, heel: 11 } },
+    tune: { hull: 1.47, acc: 0.42, turn: 0.58, turnLag: 0.5, flow: 3.5, heel: 0.66, lee: 0.82, knock: 0.5, gale: 2.5, point: -0.06 }, K: 1.0, polar: { close: 0.7, free: 1.4, run: 0.6 },
+    stats: { speed: 11.8, turn: 8.8, accel: 9.7, heel: 11 } },
   // The small boats (new tiers go at the end: a saved boat is her tier's number). ground: the least water she floats in, metres.
   { id: 'dinghy', name: 'Dinghy', price: 300, crew: 1, holdK: 0.25, lengthM: 3.5,
     text: 'A small open boat with a pair of oars and one lug sail. She turns in her own length, floats in a hand of water, and fits the mangrove canals and shallow lagoons where no bigger boat can go.',
     tune: { hull: 0.5, acc: 1.5, turn: 1.7, turnLag: 1.8, flow: 1.4, heel: 1.2, lee: 1.35, knock: 1.5, gale: -3, ground: 0.3 }, K: 0.62, stats: { speed: 6.1, turn: 2.9, accel: 3.1, heel: 18 } },
-  { id: 'skiff', name: 'Flats skiff', price: 2500, crew: 2, holdK: 0.6, lengthM: 6,
+  { id: 'skiff', name: 'Flats skiff', price: 2000, crew: 2, holdK: 0.6, lengthM: 6,
     text: 'A flat, quiet hull that floats in knee-deep water, with casting decks and a poling platform over the stern. Over water less than 3.5 metres deep fish bite 20% sooner from her, and 38% sooner when you cast from the platform.',
     tune: { hull: 0.88, acc: 1.3, turn: 1.25, turnLag: 1.3, flow: 2.0, heel: 0.8, lee: 1.6, knock: 1.3, gale: -2, point: -0.06, ground: 0.25 }, K: 0.85, stats: { speed: 8.2, turn: 4.0, accel: 3.6, heel: 14 } },
   // The fishing smack (gaff cutter): a working boat. Big hold, deep steady hull, trolling lines that bite sooner (lineK); slower than the
   // schooner, with more leeway and a lower point. Her numbers are measured by tests/yard/polars.mjs --tier=6.
-  { id: 'smack', name: 'Fishing smack', price: 9000, crew: 3, holdK: 4.8, lengthM: 12.2, lineK: 0.7,
-    text: 'A 40 foot gaff cutter built to work: a deep, beamy hull with a high bulwark, a gaff mainsail with a topsail over it, a staysail and a jib on a long bowsprit. She has the biggest fish hold of any boat under the three-master, four work slots, and her trolling lines bite sooner. She is slow and steady, slips sideways more than the schooner and will not point as high.',
+  { id: 'smack', name: 'Fishing smack', price: 11000, crew: 3, holdK: 4.8, lengthM: 12.2, lineK: 0.7,
+    text: 'A 40 foot gaff cutter built to work: a deep, beamy hull with a high bulwark, a gaff mainsail with a topsail over it, a staysail and a jib on a long bowsprit. She has the biggest fish hold of any boat but the trading junk, four work slots, and her trolling lines bite sooner. She is slow and steady, slips sideways more than the schooner and will not point as high.',
     tune: { hull: 1.0, acc: 0.52, turn: 0.62, turnLag: 0.56, flow: 3.2, heel: 0.7, lee: 0.98, knock: 0.55, gale: 2, point: -0.12 }, K: 0.9, polar: { close: 0.8, free: 1.0, run: 0.9 },
     stats: { speed: 8.9, turn: 8.3, accel: 9.5, heel: 12 } },
   // The pearl lugger: a dive boat. Wide, stiff and shallow, two standing lugs: she is handy and steady, slips to leeward more than a
   // keelboat and points lower. boardReach: a swimmer climbs aboard over her dive platforms from this far off (no part needed).
   // anchorK: her anchor falls and comes home this many times faster (ocean.js). Numbers measured by tests/yard/polars.mjs --tier=7.
-  { id: 'lugger', name: 'Pearl lugger', price: 7000, crew: 2, holdK: 1.8, lengthM: 10, boardReach: 7,
+  { id: 'lugger', name: 'Pearl lugger', price: 6000, crew: 2, holdK: 1.8, lengthM: 10, boardReach: 7,
     text: 'A 10 metre dive boat: a low, wide deck close to the water, a platform that folds down to the water on each side, a hand pump and a copper helmet on the cabin top, and an anchor catted at the bow that goes down and comes home in half the time. She floats in half a metre of water and stands up stiffly under two lug sails. She slips sideways more than a keelboat and will not point high.',
     tune: { hull: 0.93, acc: 0.74, turn: 0.86, turnLag: 0.84, flow: 2.8, heel: 0.6, lee: 1.2, knock: 0.7, gale: 0.5, point: -0.1, ground: 0.5, anchorK: 2 }, K: 0.9, polar: { close: 0.78, free: 1.04, run: 0.9 },
     stats: { speed: 8.7, turn: 5.9, accel: 6.0, heel: 11 } },
   // The catamaran: two fine hulls far apart. She hardly heels, is the fastest boat on a reach, floats in half a metre, and pays for it:
   // she turns slowly (two long hulls, small rudders), slips to leeward, will not point, and a head sea checks her hard (punch:
   // ocean.js's head-sea check times this). twin: her hulls in the water (ocean.js). Two pairs of sweeps over her outer rails (rowing.js). Measured by polars.mjs --tier=8.
-  { id: 'catamaran', name: 'Catamaran', price: 14000, crew: 4, holdK: 2.2, lengthM: 12,
+  { id: 'catamaran', name: 'Catamaran', price: 20000, crew: 4, holdK: 2.2, lengthM: 12,
     text: 'Two slim hulls under one huge flat deck, with a trampoline between the bows. She is the fastest boat on a reach, hardly heels and floats in half a metre of water. She turns slowly, will not point high and is checked hard by a head sea.',
     tune: { hull: 1.75, acc: 0.62, turn: 0.5, turnLag: 0.5, flow: 3.4, heel: 0.14, lee: 1.25, knock: 0.3, gale: 1, point: -0.14, ground: 0.5, punch: 2.6, twin: FLEET.cat.off }, K: 1.15, polar: { close: 0.72, free: 1.5, run: -0.55 },
     stats: { speed: 13.2, turn: 10.1, accel: 6.2, heel: 3 } },
