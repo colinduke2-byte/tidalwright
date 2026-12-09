@@ -1572,7 +1572,7 @@ export function createAnimator(rig) {
       const bob = 0.012 * Math.sin(st.ph * 2) * mb;
       if (kd === 'shoulder') { gR.set(-0.13, 0.37 + bob, 0.1); AH.wR = 1; P.gR = 1; P.chZ -= 0.05; }
       else if (kd === 'side') { gR.set(-0.27, -0.32 + bob, 0.05); AH.wR = 1; P.gR = 1; P.chZ -= 0.07; P.aLz += 0.12; }
-      else { gL.set(0.165, -0.05 + bob, 0.3); gR.set(-0.165, -0.05 + bob, 0.3); AH.wL = AH.wR = 1; P.gL = P.gR = 0.7; P.chX -= 0.08; P.pitch -= 0.04; }
+      else { gL.set(0.2, -0.02 + bob, 0.34); gR.set(-0.2, -0.02 + bob, 0.34); AH.wL = AH.wR = 1; P.gL = P.gR = 0.7; P.chX -= 0.08; P.pitch -= 0.04; }
       return 'carry';
     }
     if (n === 'haul') {
@@ -1614,7 +1614,7 @@ export function createAnimator(rig) {
       else if (kd === 'sweep') { const sx = 0.18 * s(tt * 2.6); gR.set(-0.04 + sx, -0.22, 0.27); gL.set(0.02 + sx * 0.6, 0.12, 0.21); P.gL = P.gR = 1; P.chY += 0.25 * s(tt * 2.6); legs(0.12, 0.15, 0.05, 0.15, 0.18, 0.03); P.nkX += 0.2; }
       else if (kd === 'roll') { const p = 0.05 * s(tt * 3); gL.set(0.16, -0.24, 0.44 + p); gR.set(-0.16, -0.24, 0.44 + p); P.gL = P.gR = 0.3; legs(0.45, 0.55, 0.05, 0.6, 0.45, 0.1); P.nkX -= 0.2; }
       else if (kd === 'hammer') { const h = Math.pow(Math.max(0, s(tt * 3.4)), 0.6); gR.set(-0.1, -0.04 + 0.32 * h, 0.36 - 0.06 * h); gL.set(0.12, -0.13, 0.4); P.gR = 1; P.gL = 0.6; legs(0.15, 0.15, 0.05, 0.12, 0.2, 0.02); P.nkX += 0.35; }
-      else if (kd === 'lamp') { const w2 = 0.02 * s(tt * 1.4); gR.set(-0.05, 0.5 + w2, 0.27); gL.set(0.03, 0.22 + w2, 0.3); P.gL = P.gR = 1; P.nkX -= 0.45; P.chX -= 0.08; }
+      else if (kd === 'lamp') { const w2 = 0.02 * s(tt * 1.4); gR.set(-0.04, 0.62 + w2, 0.32); gL.set(0.02, 0.38 + w2, 0.32); P.gL = P.gR = 1; P.nkX -= 0.45; P.chX -= 0.08; }
       else if (kd === 'scrub') { const q = tt * 4; gL.set(0.12 + 0.06 * c(q), -0.42, 0.42 + 0.06 * s(q)); gR.set(-0.12 + 0.06 * c(q + 2), -0.42, 0.42 + 0.06 * s(q + 2)); P.gL = P.gR = 0.8; legs(0.5, 0.95, 0.2, 1.1, 0.55, 0.2); P.nkX += 0.1; }
       else if (kd === 'dig') { const h = Math.max(0, s(tt * 2.2)); gR.set(-0.05, 0.02 + 0.26 * h, 0.3 - 0.05 * h); gL.set(0.04, 0.24 + 0.18 * h, 0.3); P.gL = P.gR = 1; legs(0.3, 0.3, 0.1, 0.25, 0.25 + 0.1 * (1 - h), 0.05); P.nkX += 0.3; }
       else { gL.set(0.13, -0.16, 0.36); gR.set(-0.04, -0.12 + 0.03 * s(tt * 6), 0.38 + 0.05 * c(tt * 6)); P.gL = 0.9; P.gR = 1; P.pitch += 0.14 * (standing ? 1 : 0); P.nkX += 0.4; }   // 'gut' and any other bench work
@@ -1697,7 +1697,7 @@ export function createAnimator(rig) {
       st.whipT += dt;
       P.gR = 1; wantR = 1;
       let two = 0, reel = 0;
-      gR.set(-0.15, 0.03, 0.27);
+      gR.set(-0.17, 0.01, 0.31);     // at rest: the reel hand out in front of the shirt, not in it
       if (rs === 1) {            // wind-up: the rod goes back over the shoulder, the weight onto the back foot
         gR.set(lerp(-0.15, -0.2, pw), lerp(0.03, 0.47, pw), lerp(0.27, 0.02, pw)); two = pw;
         P.chX += -0.2 * pw; P.chY += -0.3 * pw; P.pitch += -0.06 * pw; P.lLx -= 0.14 * pw; P.lRx += 0.12 * pw; P.kR += 0.22 * pw; P.nkX += 0.1 * pw;
@@ -1708,7 +1708,7 @@ export function createAnimator(rig) {
         P.chX += lerp(-0.2, 0.32, e) * (1 - 0.6 * back); P.chY += lerp(-0.3, 0.2, e) * (1 - back); P.pitch += 0.1 * e * (1 - back);
         P.lLx -= 0.2 * e * (1 - back); P.kL += 0.25 * e * (1 - back); P.lRx += 0.18 * e * (1 - back);
         act = 'cast'; brow = -0.5;
-      } else if (rs === 3 || rs === 4) { gR.set(-0.15, 0.06, 0.29); two = 0.0; act = rs === 3 ? 'cast' : 'wait'; }
+      } else if (rs === 3 || rs === 4) { gR.set(-0.17, 0.05, 0.32); two = 0.0; act = rs === 3 ? 'cast' : 'wait'; }
       else if (rs === 5) { gR.set(-0.15, 0.1 + Math.sin(t * 38) * 0.008, 0.3); two = 1; P.chX += -0.06; act = 'bite'; brow = 1; }
       else if (rs === 6) {       // the fight: braced, leaning back against the line; a run drags the arms out; the other hand reels
         const drag = run === 2 ? 1 : run === 1 ? 0.4 : 0;
