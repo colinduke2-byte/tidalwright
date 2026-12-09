@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
 import { JUNK_ROW, onJunkTier } from './junk.js';
+import { BRIG, onBrigTier } from './brig.js';   // the brigantine: no sweeps (pairs 0), her own word for it
 import { KETCH } from './ketch.js';   // the expedition ketch's sweeps (appended to ROW_TIERS)
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -75,6 +76,7 @@ export const ROW_TIERS = [
   { name: 'sweeps', pairs: 2, Lo: 5.2, inb: 1.0,  blade: 1.5,  z: [-1.43, 1.9],             period: 3.3, reach: 0.65, eff: 4.5, thrust: 1.15, c1: 0.16, c2: 0.12, inertia: 0.95, yaw: 0.2,  yawDamp: 0.5,  hull: 1.45, acc: 0.95, turn: 0.98 },
 ];
 onJunkTier((t) => { ROW_TIERS[t] = JUNK_ROW; });   // the junk-rigged trader's three pairs of sweeps (junk.js)
+onBrigTier((t) => { ROW_TIERS[t] = BRIG.row; });   // the brigantine: too big to row (brig.js)
 /** Which hull she is: the tier shipyard.js applyTune wrote on boat.tune; without one (no shipyard), the nearest tier by boat.tune.hull. */
 export function rowTier(boat) {
   const tt = boat && boat.tune ? boat.tune.tier : undefined; if (Number.isInteger(tt) && tt >= 0 && tt < ROW_TIERS.length) return tt;
@@ -166,7 +168,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     if (net && net.mode === 'guest') { const r = { ok: false, text: 'The skipper ships the oars on this boat.' }; say(r.text, t); return r; }
     let r;
     if (S.out) { S.out = false; hook.out = false; r = { ok: true, text: `${cap1(ROW_TIERS[rowTier(boat)].name)} in. Sails up.` }; }
-    else if (!ROW_TIERS[rowTier(boat)].pairs) r = { ok: false, text: 'She carries no oars: her hulls are too far apart to row.' };
+    else if (!ROW_TIERS[rowTier(boat)].pairs) r = { ok: false, text: ROW_TIERS[rowTier(boat)].noRow || 'She carries no oars: her hulls are too far apart to row.' };
     else if (boat.anchored) r = { ok: false, text: 'The anchor is down. Raise it first (X).' };
     else if (Math.abs(boat.speed) > ROW.maxShip) r = { ok: false, text: 'Too fast to ship the oars. Ease the sail and slow down first.' };
     else { S.out = true; hook.out = true; S.ph = 0; r = { ok: true, text: `${cap1(ROW_TIERS[rowTier(boat)].name)} out. W and S to row, A and D to turn.` }; }

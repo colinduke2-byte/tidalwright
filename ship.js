@@ -11,6 +11,7 @@ import * as FLEET from './fleet.js';               // the pearl lugger's and the
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
+import * as BRIGS from './brig.js';   // the brigantine: her numbers, bowsprit, gear and square sails (boat 13, docs/LINEUP.md section 4)
 import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import * as RIGS from './rigging.js';            // running rigging: halyards, lifts, hoops, coils, blocks, the ensign's halyard (Phase 8)
@@ -1547,6 +1548,9 @@ export const RIG = [
   { ...YACHT.RIG_ENTRY },
 ];
 RIG.push({ ...JUNKS.JUNK_RIG, tier: RIG.length }); JUNKS.setJunkTier(RIG.length - 1);   // the junk-rigged trader (junk.js)
+// The brigantine, 24 m (brig.js): square sails on her foremast, a gaff main, three headsails on a bowsprit and jib-boom. Her deck
+// stands G.lift higher than every other boat's (makeLines); her hull's character is hulls.js's, registered under her tier here.
+RIG.push({ ...BRIGS.BRIG.rig, tier: RIG.length }); HULLS.HULLS[RIG.length - 1] = BRIGS.BRIG.hull; HULLS.SHAPES[RIG.length - 1] = BRIGS.BRIG.shape; BRIGS.setBrigTier(RIG.length - 1);
 RIG.forEach((G, i) => { if (G.tier == null) G.tier = i; });   // (a boat appended without her number: her place in the list is her tier)
 const TAFF = [0.56, 0.56, 0.22, 0.22, 0.56, 0.56, 0.22, 0.22, 0.22, 0.22, 0.05];
 for (const G of RIG) if (TAFF[G.tier] == null) TAFF[G.tier] = G.taff ?? 0.22;
@@ -1564,7 +1568,7 @@ function makeLines(G) {
   const k = G.L / 7, n = HZ.length, Z = HZ.map((z) => STERN_Z + (z - STERN_Z) * k);
   const up = (i) => (G.bul - 0.07) + G.rise * Math.pow(sstep(0.2, 1, i / (n - 1)), 1.3);
   const sh = G.shape || {}, sB = sh.B || [], sK = sh.K || [];
-  return { Z, B: HB.map((b, i) => b * G.beamK * (sB[i] ?? 1)), S: HS.map((s, i) => s + up(i)), K: HK.map((v, i) => (v < 0 ? v * G.keelK : v + up(i)) + (sK[i] || 0)),
+  return { Z, B: HB.map((b, i) => b * G.beamK * (sB[i] ?? 1)), S: HS.map((s, i) => s + up(i) + (G.lift || 0)), K: HK.map((v, i) => (v < 0 ? v * G.keelK : v + up(i)) + (sK[i] || 0)),
     stern: STERN_Z, bow: Z[n - 1], bul: G.bul, map: (z) => STERN_Z + (z - STERN_Z) / k, k, dk: Math.sqrt(k), P: sh.P };   // dk: scale of paint bands, rails, planks
 }
 // The drawn shape over a keelboat's lines (hulls.js SHAPES: freeboard and sheer; the sailing keeps L0, hullMaskProfile):
@@ -1593,7 +1597,10 @@ function railTable(G) {
 for (const G of RIG) {
   G.lines = G.small ? smallLines(SMALL[G.small].lines) : G.cat ? FLEET.catLines(G) : G.yacht ? YACHT.lines(G) : G.tier ? makeLines(G) : LINES0; G.bow = G.lines.bow; G.cz = G.tier ? (G.bow + STERN_Z) / 2 : 0;
   for (const m of G.masts) {
-    if (G.gaff) {   // a gaff mast: the old scale numbers are kept for the code that sizes things by them (sheets, horses, seams)
+    if (G.gaff && m.square) {   // a square-rigged mast (the brigantine's fore, brig.js): no boom; its yards brace round it
+      m.gaff0 = true; m.s = 1; m.sy = m.h / (MAST_TOP - BOOM_Y); m.top = m.y + m.h * Math.cos(m.rake); m.topZ = m.z - m.h * Math.sin(m.rake);
+      m.area = BRIGS.squareSails(m).reduce((a, q) => a + q.area, 0) / 11.22;
+    } else if (G.gaff) {   // a gaff mast: the old scale numbers are kept for the code that sizes things by them (sheets, horses, seams)
       m.gaff0 = true; m.s = m.boom / BOOM_LEN; m.sy = m.h / (MAST_TOP - BOOM_Y);
       m.top = m.y + m.h * Math.cos(m.rake); m.topZ = m.z - m.h * Math.sin(m.rake);
       // sail area in units of the sloop's mainsail (shipyard.js createSailPlan)
@@ -1623,7 +1630,7 @@ const KIT = { MAST_Z, MAST_TOP, BOOM_Y, BOOM_LEN, SAIL_ROWS, SAIL_COLS, makeRope
   get dk() { return HL.dk; }, get bul() { return HL.bul; }, get stern() { return HL.stern; }, transomZ: (y) => transomZ(y), spritAt: (G, z) => spritAt(G, z), gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));
 // The top of the crown of the roof over z (the deck where there is no house).
-const fifeZ = (m) => mastZAt(m, deckHeight(m.z)) + 0.45 * m.s;   // the fife rail before a mast on the open deck
+const fifeZ = (m) => mastZAt(m, deckHeight(m.z)) + 0.45 * m.s + (m.square ? 0.3 : 0);   // the fife rail before a mast on the open deck
 const roofTop = (G, z) => { for (const h of G.houses) if (z > h.z0 && z < h.z1) return deckHeight((h.z0 + h.z1) / 2) + h.h + 0.02 + (h.low ? 0.03 : 0.065); return deckHeight(z); };
 const houseTop = (G, z) => { let y = deckHeight(z); for (const h of G.houses) if (z > h.z0 && z < h.z1) y = Math.max(y, deckHeight((h.z0 + h.z1) / 2) + h.h + 0.06); return y; };
 
@@ -1641,7 +1648,7 @@ function headPlan(G) {
       : n === 3 ? [V(0, lerp(f.y, hounds.y, 0.82), f.z), hounds, top][k] : k === 0 ? hounds.clone() : hounds.clone().lerp(top, 0.7);
     if (!gp) head.z = f.z + mastR(f, head.y) - 0.005;   // made fast on the fore side of the mast
     const A = foot.clone().lerp(head, 0.035), B = foot.clone().lerp(head, 0.93);
-    const R = k === 0 ? A.z - f.z - (gp ? 0.8 : G.headGap ?? 0.45) : Math.min(A.z - f.z - 0.6, (A.z - out[k - 1].A.z) + 0.6 * out[k - 1].R);
+    const R = G.headR ? G.headR[k] : k === 0 ? A.z - f.z - (gp ? 0.8 : G.headGap ?? 0.45) : Math.min(A.z - f.z - 0.6, (A.z - out[k - 1].A.z) + 0.6 * out[k - 1].R);   // (headR: the brigantine's, short of her braced course)
     out.push({ name: G.heads[k], foot, top: head, A, B, R, cy: 0.45 + 0.3 * k });
   }
   return out;
@@ -1662,7 +1669,7 @@ const CAP_MAX_SMALL = { dinghy: 0.12, skiff: 0.16 };
 function horseZ(m) { if (m.horseZ != null) return m.horseZ;   // (a junk sail's sheet comes down from its leech: junk.js)
   const z = m.z - 2.05 * m.s; return z < -0.45 && Math.abs(z + 0.95) < 0.25 ? -1.25 : z; }   // the mainsheet horse under each boom (buildDeck)
 function sonarAt(G) {
-  const aft = !G.small && G.masts.some((m) => Math.abs(horseZ(m) + 1.265) < 0.3), X = aft ? -0.585 : -0.71, Z = aft ? -1.33 : -1.265, Y = 0.84;
+  const aft = !G.small && G.masts.some((m) => Math.abs(horseZ(m) + 1.265) < 0.3), X = aft ? -0.585 : -0.71, Z = aft ? -1.33 : -1.265, Y = 0.84 + (G.lift || 0);
   return { aft,
     box: (B, w, h, d, col, lx, ly, ln) => (aft ? B.box(w, h, d, col, X + lx, Y + ly, Z - ln) : B.box(d, h, w, col, X + ln, Y + ly, Z + lx)),
     glass: (ly, ln) => (aft ? [X, Y + ly, Z - ln, 13] : [X + ln, Y + ly, Z, 12]),
@@ -1705,7 +1712,7 @@ function unitChains(m) {
 // The booms sweep the deck: nothing at (x, z) may stand higher than this (Infinity where no boom reaches).
 function boomCeiling(G, x, z) {
   let c = Infinity;
-  for (const m of G.masts) if (Math.hypot(x, z - m.z) < BOOM_LEN * m.s + 0.6) c = Math.min(c, m.y - 0.06 * m.s - 0.3);
+  for (const m of G.masts) if (!m.square && Math.hypot(x, z - m.z) < BOOM_LEN * m.s + 0.6) c = Math.min(c, m.y - 0.06 * m.s - 0.3);   // (a square mast's yards swing high overhead)
   return c;
 }
 
@@ -1806,9 +1813,10 @@ function buildBigFittings(B, G, glass, D) {
   // two posts on deck.
   B.tag('horse');
   for (const m of G.masts) {
+    if (m.square) continue;   // (the brigantine's fore: no boom, no sheet horse)
     const z = horseZ(m);   // (clear of the winches)
     const ck = z < -0.45, onHouse = !ck && houseTop(G, z) > dy(z) + 0.05, w = ck ? 0.72 : 0.3;
-    const y = ck ? 0.86 : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;
+    const y = ck ? 0.86 + (G.lift || 0) : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;
     B.box(w * 2 + (ck ? 0.07 : 0.04), 0.04, 0.06, C.metal, 0, y, z);
     if (!ck && !onHouse) for (const sx of [1, -1]) B.box(0.04, 0.16, 0.05, C.metal, sx * w, y - 0.08, z);
     m.sheet = { y: y + 0.065, z };
@@ -1833,7 +1841,7 @@ function buildBigFittings(B, G, glass, D) {
   for (const sx of [1, -1]) B.box(0.06, 0.24, 0.18, C.trim, sx * 0.25, wy + 0.12, wz);
   }
   const tipY = sheerAt(bow - 0.12) + 0.4 + 0.07 * G.sprit;
-  if (G.gaff && !G.sprit) { /* no bowsprit (the junk) */ } else if (G.gaff) buildClassicSprit(B, D, G);
+  if (G.gaff && !G.sprit) { /* no bowsprit (the junk) */ } else if (G.brig) BRIGS.buildSprit(B, D, G, KIT); else if (G.gaff) buildClassicSprit(B, D, G);   // (the brigantine's bowsprit and jib-boom: brig.js)
   else if (G.yacht) YACHT.buildDeck(B, D, G, KIT, glass);   // (no bowsprit: the forestay comes to her stem head)
   else {
   B.tag('sprit'); B.rod(V(0, sy + 0.24, pz + 0.05), V(0, tipY, bow + G.sprit), 0.1, 0.055, C.spar, 6, true);
@@ -2052,8 +2060,9 @@ function buildUpgradeParts(B, D, G, up, glass) {
   }
   B.tag('winch'); D.tag('winch');
   if (up.winch) for (const sx of [1, -1]) {   // two-speed winches on the coamings
-    B.geo(new THREE.CylinderGeometry(0.085, 0.1, 0.17, 10), '#e6ecef', B.at(sx * 0.72, 0.925, -0.95)); B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10), C.brass, B.at(sx * 0.72, 1.02, -0.95));
-    D.box(0.03, 0.03, 0.26, C.stripe, sx * 0.72, 1.05, -0.84); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.dark, D.at(sx * 0.72, 1.07, -0.72));
+    const wl = G.lift || 0;   // a raised deck (the brigantine) lifts her coamings
+    B.geo(new THREE.CylinderGeometry(0.085, 0.1, 0.17, 10), '#e6ecef', B.at(sx * 0.72, 0.925 + wl, -0.95)); B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10), C.brass, B.at(sx * 0.72, 1.02 + wl, -0.95));
+    D.box(0.03, 0.03, 0.26, C.stripe, sx * 0.72, 1.05 + wl, -0.84); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.dark, D.at(sx * 0.72, 1.07 + wl, -0.72));
   }
   // The wind vane's tower top (y0) and its brackets' heights: on a transom at the deck (under a raised sheer's bulwark); on a
   // counter's transom between the deck and its knuckle, below the bulwark (the dive platform's struts stay under them).
@@ -2075,8 +2084,9 @@ function buildUpgradeParts(B, D, G, up, glass) {
     for (const [a, b] of cuts) for (const xb of (b - a < 0.6 ? [(a + b) / 2] : [a + 0.18, b - 0.18])) {
       B.box(0.05, 0.035, 0.6, C.trim, xb, y - 0.04, z);
       if (HL.ctr) {   // a counter: the strut runs up and forward to her bottom under the counter, just inside the transom
-        const zq = HL.stern + 0.2, xe = Math.sign(xb) * Math.min(Math.abs(xb), beam0(zq) * 0.8);
+        const zq = HL.stern + 0.2; let xe = Math.sign(xb) * Math.min(Math.abs(xb), beam0(zq) * 0.8);
         let yq = keelAt(zq); while (halfBreadth(zq, yq) < Math.abs(xe) - 0.01 && yq < sheerAt(zq)) yq += 0.01;
+        if (yq > deckHeight(zq) - 0.15) { yq = keelAt(zq) + 0.15; xe = Math.sign(xb) * (halfBreadth(zq, yq) - 0.02); }   // (a counter too narrow for her: in to her bottom, below the deck)
         B.rod(V(xb, y - 0.05, z - 0.18), rakePoint(V(xe, yq, zq)), 0.022, 0.022, C.metal, 4);
         continue;
       }
@@ -2191,7 +2201,7 @@ const lanternAt = (G) => (G && G.lantern) || [-0.62, 1.82, STERN_Z + 0.45];
 // Height of the bowsprit's centre line at z (larger hulls).
 function spritAt(G, z) { if (G.cat) return FLEET.FLEET.cat.beam.y;   // (her bow lantern hangs from an iron on the crossbeam)
   if (G.yacht) return YACHT.lampY(G, KIT, z);   // (on the yacht's stem head)
-  const pz = G.bow - 1.25, y0 = deckHeight(pz) + 0.24, y1 = sheerAt(G.bow - 0.12) + 0.4 + 0.07 * G.sprit; return lerp(y0, y1, (z - pz - 0.05) / (G.bow + G.sprit - pz - 0.05)); }
+  const pz = G.bow - 1.25, y0 = deckHeight(pz) + 0.24, y1 = sheerAt(G.bow - 0.12) + 0.4 + 0.07 * G.sprit; return lerp(y0, y1, (z - pz - 0.05) / (G.bow + G.sprit - pz - 0.05)) + (G.spritUp || 0); }   // (spritUp: the brigantine's heavier spar sits higher on her stem)
 // A figurehead under the bowsprit (kind 1 dolphin, 2 mermaid, 3 sea horse): a few carved, gilded shapes.
 function buildFigurehead(B, G, kind) {
   if (!kind) return;
@@ -2244,7 +2254,7 @@ function gaffPlan(G) {
     // How far round the gaff may swing (rad from aft): its spar must clear every wire by 2.5 cm at every reef.
     let stop = 1.5;
     const a = V(0, 0, 0), b = V(0, 0, 0), sg = Math.sin(m.gam), cg = Math.cos(m.gam);
-    for (let ph = 0.3; ph < stop; ph += 0.01) for (let q = 0; q <= 8 && ph < stop; q++) {
+    for (let ph = 0.3; !m.square && ph < stop; ph += 0.01) for (let q = 0; q <= 8 && ph < stop; q++) {
       const ty = lerp(m.luff * 0.52, m.luff, q / 8), r0 = gaffMastR(m, ty) + 0.03;
       a.set(-r0 * Math.sin(ph), ty, -r0 * Math.cos(ph)); b.set(-(r0 + m.gaff * sg) * Math.sin(ph), ty + m.gaff * cg, -(r0 + m.gaff * sg) * Math.cos(ph));
       for (const l of lines) if (l[4] !== 'mast' && l[0].x <= 0 && l[1].x <= 0 && segDist(a, b, l[0], l[1]) < 0.058 + Math.max(l[2], l[3]) + 0.025) { stop = ph - 0.01; break; }
@@ -2280,7 +2290,7 @@ function buildGaffMast(B, D, G, i, staff) {
   { const y = Math.max(h0 + 0.75, -1.05), r = gaffMastR(m, y);
     B.geo(new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.035, 10), C.metal, B.at(0, y, 0));
     for (let k = 0; k < 6; k++) { const a = (k + 0.5) * Math.PI / 3; B.rod(V((r + 0.035) * Math.sin(a), y - 0.07, (r + 0.035) * Math.cos(a)), V((r + 0.035) * Math.sin(a), y + 0.1, (r + 0.035) * Math.cos(a)), 0.009, 0.013, C.margin, 4, true); }
-    D.xform(P.F); D.tag('mast' + i); RIGS.gaffRunning(D, KIT, m, P, y, r); }   // the halyards' blocks and falls to these pins, coils on them (near only)
+    D.xform(P.F); D.tag('mast' + i); if (!m.square) RIGS.gaffRunning(D, KIT, m, P, y, r); }   // the halyards' blocks and falls to these pins, coils on them (near only)
   B.tag('shrouds' + i);
   const w = 0.013;
   for (let sd = 0; sd < 2; sd++) {
@@ -2883,17 +2893,17 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('winch') > 1) { B.tag('winch'); D.tag('winch');   // self-tailing winches: a taller drum under a toothed jaw; the best are bronze, with a second pair aft for the halyards
-    const best = lv('winch') > 2, drum = best ? BRONZE : STEEL, r = best ? 0.112 : 0.1;
+    const best = lv('winch') > 2, drum = best ? BRONZE : STEEL, r = best ? 0.112 : 0.1, wl = G.lift || 0;   // (a raised deck lifts her coamings)
     for (const sx of [1, -1]) {
       const x = sx * (best ? 0.734 : 0.72), z = best ? -0.964 : -0.95;   // (the bigger drum stands a little outboard, clear of the cooler)
-      B.geo(new THREE.CylinderGeometry(r * 0.84, r, 0.2, 12), drum, B.at(x, 0.94, z));
-      B.geo(new THREE.CylinderGeometry(r * 1.04, r * 1.04, 0.026, 12), C.dark, B.at(x, 1.053, z));
-      B.geo(new THREE.CylinderGeometry(r * 0.66, r * 0.88, 0.032, 12), best ? C.brass : STEEL, B.at(x, 1.082, z));
-      D.box(0.03, 0.03, 0.26, best ? C.brass : C.stripe, x, 1.113, z + 0.11); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.dark, D.at(x, 1.133, z + 0.23));
-      D.box(0.03, 0.05, 0.05, C.stripe, x - sx * r * 0.9, 1.05, z - 0.05);   // the stripper arm that feeds the tail off the drum
+      B.geo(new THREE.CylinderGeometry(r * 0.84, r, 0.2, 12), drum, B.at(x, 0.94 + wl, z));
+      B.geo(new THREE.CylinderGeometry(r * 1.04, r * 1.04, 0.026, 12), C.dark, B.at(x, 1.053 + wl, z));
+      B.geo(new THREE.CylinderGeometry(r * 0.66, r * 0.88, 0.032, 12), best ? C.brass : STEEL, B.at(x, 1.082 + wl, z));
+      D.box(0.03, 0.03, 0.26, best ? C.brass : C.stripe, x, 1.113 + wl, z + 0.11); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.dark, D.at(x, 1.133 + wl, z + 0.23));
+      D.box(0.03, 0.05, 0.05, C.stripe, x - sx * r * 0.9, 1.05 + wl, z - 0.05);   // the stripper arm that feeds the tail off the drum
       if (best) { const x2 = sx * 0.7, z2 = -1.52;
-        B.geo(new THREE.CylinderGeometry(0.054, 0.065, 0.14, 10), BRONZE, B.at(x2, 0.91, z2)); B.geo(new THREE.CylinderGeometry(0.068, 0.068, 0.02, 10), C.dark, B.at(x2, 0.99, z2));
-        B.geo(new THREE.CylinderGeometry(0.042, 0.056, 0.024, 10), C.brass, B.at(x2, 1.012, z2)); }
+        B.geo(new THREE.CylinderGeometry(0.054, 0.065, 0.14, 10), BRONZE, B.at(x2, 0.91 + wl, z2)); B.geo(new THREE.CylinderGeometry(0.068, 0.068, 0.02, 10), C.dark, B.at(x2, 0.99 + wl, z2));
+        B.geo(new THREE.CylinderGeometry(0.042, 0.056, 0.024, 10), C.brass, B.at(x2, 1.012 + wl, z2)); }
     }
   }
 
@@ -3039,7 +3049,7 @@ function buildPartTiers(B, D, G, up, glass) {
 function rudderZc(G, kk, rw, z) { return G.rudderK ? z + (rw - 1) * (0.08 - 0.2 * (0.7 + 0.3 * kk)) : z; }
 function buildRudderTier(TB, G, lv) {
   if (lv < 2) return;
-  const kk = G.rudderK || G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk, zc = rudderZc(G, kk, 1.45, 0.3 - 0.08 * 0.45), yb = yc - H / 2, best = lv > 2;
+  const kk = G.rudderK || G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk - (G.lift || 0), zc = rudderZc(G, kk, 1.45, 0.3 - 0.08 * 0.45), yb = yc - H / 2, best = lv > 2;
   for (const u of [0.3, 0, -0.3]) TB.box(0.092, 0.04, W + 0.03, BRONZE, 0, yc + H * u, zc);
   TB.box(0.1, 0.036, 0.13, C.brass, 0, 0.088, -0.02);                                                   // a cap on the rudder head
   for (const u of best ? [0.1, 0.36, 0.62] : [0.1, 0.5]) TB.geo(new THREE.CylinderGeometry(0.045 - 0.012 * u, 0.046 - 0.012 * u, 0.045, 8), best ? BRONZE : C.brass, TB.at(0, 0.02 + 0.08 * u, 1.22 * u, Math.PI / 2 - 0.065, 0, 0));
@@ -3092,10 +3102,10 @@ export function refitBoatModel(model, LOOK, spec = {}) {
   if (model.plateTex) { model.plateTex.dispose(); model.plateTex = null; }
   if (model.hidden.parent !== root) root.add(model.hidden);
   HL = G.lines;
-  ROLLER.x = G.gaff ? 0.2 : 0.13; ROLLER.y = tier ? sheerAt(G.bow - 0.05) + 0.02 : 0.93; ROLLER.z = tier ? G.bow + 0.2 : 3.88;
+  ROLLER.x = G.gaff ? G.rollerX || 0.2 : 0.13; ROLLER.y = tier ? sheerAt(G.bow - 0.05) + 0.02 : 0.93; ROLLER.z = tier ? G.bow + 0.2 : 3.88;
   if (G.small) { ROLLER.x = 0.05; ROLLER.y = sheerAt(G.bow - 0.05) + 0.03; ROLLER.z = G.bow + 0.1; }
   if (G.roller) [ROLLER.x, ROLLER.y, ROLLER.z] = G.roller;
-  model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL.skiff.sole) + FOOT_DOWN : 0.78;   // her feet on the sole
+  model.captain.position.y = G.small ? (G.small === 'dinghy' ? SMALL.dinghy.floor : SMALL.skiff.sole) + FOOT_DOWN : 0.78 + (G.lift || 0);   // (G.lift: the brigantine's higher deck)   // her feet on the sole
   model.capFoot = G.small ? [0.16, FOOT_DOWN, model.captain.position.y] : null;   // (ocean.js: the foot spread and the sole's drop below the group, for the lean's pivot)
   model.capMax = G.small ? CAP_MAX_SMALL[G.small] : 0.38;   // how far up to windward the sailor slides (ocean.js), clear of the hull's sides
   const glass = [], X = { tier, G, booms: [], topsails: [], heads: [], ropes: null, units: [], flagEm: null, pennantEm: null, leads: G.small ? [] : sheetLeads(G) };
@@ -3109,7 +3119,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.small) { /* an open boat: everything is built above */ }
     else if (tier === 0) { buildFittings(HB_, glass); buildDetails(DB); buildRig(RB, DB); }
     else {
-      if (G.cat) FLEET.buildCatDeck(HB_, DB, G, KIT, glass); else { buildBigFittings(HB_, G, glass, DB); buildBigDetails(DB, G); } if (G.smack) buildSmackGear(HB_, DB, G); if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT); if (G.junk) JUNKS.buildJunkGear(HB_, DB, G, KIT); if (G.ketch) KETCH.buildKetchGear(HB_, DB, G, KIT, glass);
+      if (G.cat) FLEET.buildCatDeck(HB_, DB, G, KIT, glass); else { buildBigFittings(HB_, G, glass, DB); buildBigDetails(DB, G); } if (G.smack) buildSmackGear(HB_, DB, G); if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT); if (G.junk) JUNKS.buildJunkGear(HB_, DB, G, KIT); if (G.ketch) KETCH.buildKetchGear(HB_, DB, G, KIT, glass); if (G.brig) BRIGS.buildBrigGear(HB_, DB, RB, G, KIT);
       // Standing rig: each mast unit, then the stays between them, the headstays and the backstay.
       if (G.gaff) buildGaffStanding(RB, DB, G); else {
       let tallest = G.masts[0]; for (const m of G.masts) if (m.top > tallest.top) tallest = m;
@@ -3173,8 +3183,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       const sail = new THREE.Mesh(new THREE.BufferGeometry(), M.tellR); sail.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SAIL_ROWS + 1) * (SAIL_COLS + 1) * 3), 3));
       core = { pivot: new THREE.Group(), sail }; core.pivot.position.set(0, BOOM_Y, MAST_Z);
       tellMain = makeTelltales([], M.tellR); model.hidden.add(core.pivot, sail, tellMain);
-      G.masts.forEach((m, i) => X.booms.push(mkGaffBoom(m, i)));
-      X.gaff = true; X.ensignBoom = X.booms[0]; X.ensignStaff = V(0, sheerAt(-3.14 + sternD()) + TAFF[tier] + 1.3 - 0.2 * 1.4, -3.3 + sternD());
+      G.masts.forEach((m, i) => { if (!m.square) X.booms.push(mkGaffBoom(m, i)); });   // (a square mast's yards and sails: X.square below)
+      X.gaff = true; X.ensignBoom = X.booms[0]; X.ensignOff = G.ensignOff; X.ensignStaff = V(0, sheerAt(-3.14 + sternD()) + TAFF[tier] + 1.3 - 0.2 * 1.4, -3.3 + sternD());
     } else {
       if (G.small === 'dinghy') {   // the lug: boom, yard and sail swing round the mast together
         const m = G.masts[0], pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); add(pivot);
@@ -3208,7 +3218,10 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       }
       if (G.junk) { if (!M.batten) M.batten = makeToonMaterial({ color: JUNKS.JUNK.bamboo, key: 'ship-batten' }); M.batten.transparent = true; fadeMats.push(M.batten);   // her battens: one mesh of rods, drawn at every distance
         X.battens = makeRopes(JUNKS.junkBattenSegs(G), M.batten); X.battens.mesh.name = 'ship-battens'; X.battens.mesh.castShadow = false; add(X.battens.mesh); far += JUNKS.junkBattenSegs(G) * 6; }
-      X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length + (G.junk ? JUNKS.junkRopes(G) : 0) + (G.gaff ? RIGS.hoopSegs(G) : 0), M.rope); X.ropes.mesh.visible = detail.visible; add(X.ropes.mesh); near += (40 + (G.gaff ? RIGS.hoopSegs(G) : 0)) * 6;
+      X.ropes = makeRopes(8 + 6 * G.masts.length + 6 * X.heads.length + (G.junk ? JUNKS.junkRopes(G) : 0) + (G.gaff ? RIGS.hoopSegs(G) : 0) + (G.brig ? 10 : 0), M.rope); X.ropes.mesh.visible = detail.visible; add(X.ropes.mesh); near += (40 + (G.gaff ? RIGS.hoopSegs(G) : 0) + (G.brig ? 10 : 0)) * 6;
+      if (G.brig) {   // the brigantine's square sails: one mesh of cloth for all three, one of yards, braced round the foremast (brig.js)
+        const sq = makeSail(sailCol, bandCol, LOOK, false, pattern, 6, 11, cloth); sq.material.transparent = true; fadeMats.push(sq.material);
+        X.square = BRIGS.buildSquareRig(G, KIT, sq, M.rig, add); far += X.square.triangles; }
     }
     M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
     fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material, model.bundles.mesh.material);
@@ -3236,7 +3249,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
 
     // Tiller and rudder: a longer blade under a deeper hull, a broader one with the rudder upgrade.
     const kk = G.rudderK || G.keelK || 1, rw = up.rudder ? 1.45 : 1;   // (rudderK: a blade that stops at the foot of her long keel)
-    model.tiller.position.set(0, 0.9, STERN_Z + 0.1);
+    model.tiller.position.set(0, 0.9 + (G.lift || 0), STERN_Z + 0.1);
     const TB = makeBatch();
     if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : 0.52, STERN_Z); smallTiller(TB, G, up); }
     else {
@@ -3245,9 +3258,11 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.cat) { model.tiller.position.z += 0.3; X.rudders = FLEET.buildCatRudders(G, KIT, M.tiller, add, up.rudder | 0); far += X.rudders.triangles; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)
     if (G.junk) JUNKS.buildJunkRudder(TB, G, KIT, up.rudder | 0); else {   // (her big rudder hangs abaft her transom)
-    HULLS.buildRudderBlade(TB, C.bottom, rudderZc(G, kk, rw, 0.3 - 0.08 * (rw - 1)), -1.205 - 0.475 * kk, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
-    if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, rudderZc(G, kk, rw, 0.3 - 0.03));   // an end plate on the bigger blade
-    if (G.post) TB.box(0.06, G.post, 0.09, C.trim, 0, -1.215 + G.post / 2, 0.3 + 0.14);   // (a shallow counter: the post shows between the blade and the hull)
+    const ly = G.lift || 0;   // (the brigantine's tiller stands G.lift higher over the same blade: its stock comes down to it)
+    HULLS.buildRudderBlade(TB, C.bottom, rudderZc(G, kk, rw, 0.3 - 0.08 * (rw - 1)), -1.205 - 0.475 * kk - ly, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
+    if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk - ly, rudderZc(G, kk, rw, 0.3 - 0.03));   // an end plate on the bigger blade
+    if (G.post) TB.box(0.06, G.post, 0.09, C.trim, 0, -1.215 - ly + G.post / 2, 0.3 + 0.14);   // (a shallow counter: the post shows between the blade and the hull)
+    if (ly) TB.rod(V(0, -0.2, -0.02), V(0, -1.215 - ly + (G.post || 0), 0.3 + 0.14), 0.07, 0.07, C.trim, 6);   // her rudder stock, down through the counter
     buildRudderTier(TB, G, up.rudder | 0);
     } } }
     model.tiller.add(TB.mesh(M.tiller)); far += TB.triangles;
@@ -3359,7 +3374,8 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
       if (up) {
         gQ.copy(gP).addScaledVector(gD, 0.06).applyMatrix4(gM); qV.copy(gP).addScaledVector(gD, 1.06).applyMatrix4(gM).sub(gQ); qV.y = 0;
         const hl = Math.hypot(qV.x, qV.z) || 1, ek = clamp((0.2 - (wxl * qV.x + wzl * qV.z) / hl) / 0.7, 0, 1);   // ek: how much the wind streams the flag back at the gaff (a dead run, the sheet hard in)
-        model.ensign.position.set(gQ.x + qV.x / hl * 0.25 * (1 - ek), gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh + 0.25 * ek) * ek, gQ.z + qV.z / hl * 0.25 * (1 - ek));   // then it rides above the peak, over the gaff and the sail
+        const eo = X.ensignOff || 0.25;   // (eo: how far aft of the block its luff hangs; further on the brigantine's big peak)
+        model.ensign.position.set(gQ.x + qV.x / hl * eo * (1 - ek), gQ.y + (-0.05 - eh) * (1 - ek) + (0.05 + eh + 0.25 * ek) * ek, gQ.z + qV.z / hl * eo * (1 - ek));   // then it rides above the peak, over the gaff and the sail
         if (m.lug) model.ensign.position.copy(gQ.copy(gP).addScaledVector(gD, 0.14 + eh).applyMatrix4(gM));   // (a lug: on the staff at the yard's peak, above the yard)
       } else model.ensign.position.copy(X.ensignStaff);
       if (up && !far && !m.lug) { const e = model.ensign.position; R.seg(gQ.x, gQ.y - 0.02, gQ.z, e.x, e.y + eh, e.z, 0.006); R.seg(e.x, e.y - eh, e.z, e.x, e.y - eh - 0.35, e.z, 0.006); }   // the halyard: block to the head, on from the foot
@@ -3414,6 +3430,7 @@ export function drawExtraRig(model, st, clear, plan, dt, t, glow = 0.62, mkClear
     if (!X.G.small) RIGS.liftRope(R, KIT, m, bang); };   // and its topping lift
   if (X.battens) X.battens.begin();
   if (X.gaff) drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far, R, mkClear);
+  if (X.square) BRIGS.drawSquare(X.square, plan ? plan.groups.find((g) => g.square) : null, st, dt, t, hoist, wxl, wzl, kf, far ? null : R, KIT);   // the brigantine's yards and square sails
   if (X.battens) X.battens.end();
   else sheetOf(X.G.masts[0], model.boomPivot.rotation.y);
   if (X.lug) {   // the dinghy's lug: the pennant flies from the peak of the yard; the sheet runs to the block on the case, the halyard to the masthead
@@ -3532,3 +3549,6 @@ function headClear(I, O) {
 function drawnDeck(G, z) { const s = HL; HL = G.lines; const y = deckHeight(z); HL = s; return y; }
 function deckAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.Y[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.Y[i - 1], d.Y[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.Y[n - 1]; }
 function widthAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.W[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.W[i - 1], d.W[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.W[n - 1]; }
+// The brigantine's headsails in the sail plan (shipyard.js createSailPlan): areas from their own geometry, in units of the
+// sloop's mainsail (the other rigs size theirs from the foremast, which on her carries the square sails).
+for (const G of RIG) if (G.brig) G.headArea = headPlan(G).map((h) => 0.5 * h.R * (h.B.y - h.A.y) / 11.22);

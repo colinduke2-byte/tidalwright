@@ -1,5 +1,5 @@
 // The clip test (tests/ship/clip.mjs, its own checks, run headless as tests/ship/clip-node.mjs does) with flags.js's things
-// on: node tests/flags/flags-clip-node.mjs [tiers] [--full]   (default: all twelve boats)
+// on: node tests/flags/flags-clip-node.mjs [tiers] [--full]   (default: all thirteen boats)
 // Passes per boat: the transom carving with its rope moulding, the bow scrolls and the gilt cove line, with the burgee where
 // flags.js flies it, checked at every point of sail; the same with ownership.js's bow boards and the carved tiller; and the
 // signal flags (code flags, bunting, and code flags with the string lights) at anchor with the sails down (they are struck
@@ -15,7 +15,7 @@ import fs from 'node:fs';
 register('../ship/hooks.mjs', import.meta.url);
 await import('./canvas-stub.mjs');   // (the name on the transom is built only with its texture: the carving goes round it)
 const args = process.argv.slice(2);
-const tiers = (args.find((a) => /^\d+(,\d+)*$/.test(a)) || '0,1,2,3,4,5,6,7,8,9,10,11').split(',').map(Number), QUICK = !args.includes('--full');
+const tiers = (args.find((a) => /^\d+(,\d+)*$/.test(a)) || '0,1,2,3,4,5,6,7,8,9,10,11,12').split(',').map(Number), QUICK = !args.includes('--full');
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
 const { createOcean, createBoat, createMainClearance } = await import('../../ocean.js');

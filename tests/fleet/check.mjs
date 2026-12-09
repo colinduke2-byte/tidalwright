@@ -65,7 +65,8 @@ function anchorTimes(tier) {
   return { down, up: S.t - t1 };
 }
 
-const old = []; for (let t = 0; t < TIERS.length; t++) if (t !== LUG && t !== CAT) old.push(t);
+const SHIP = TIERS.findIndex((T) => T.id === 'brig');   // (the brigantine is a ship, not one of the boats the catamaran is measured against: tests/fleet/brig.mjs)
+const old = []; for (let t = 0; t < TIERS.length; t++) if (t !== LUG && t !== CAT && t !== SHIP) old.push(t);
 const P = {}, heel = {}, turn = {}, ground = {};
 for (let t = 0; t < TIERS.length; t++) { P[t] = ANG.map((a) => speedAt(t, a)); heel[t] = heelAt(t); turn[t] = turn180(t); ground[t] = groundDepth(t); }
 console.log('wind 7 m/s (14 kn): boat knots at TWA ' + ANG.join('/') + ', heel close-hauled, 180 degree turn, water she grounds in');

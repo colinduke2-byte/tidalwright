@@ -48,7 +48,7 @@ const STYLE = {   // per boat: wood colour key (ship.js C), board ends, carved o
   work: { top: 'deck', end: 'trim', grate: 'margin', solidEnds: true },    // the working boats: a broad seat on solid ends
   cat: { top: 'trim', end: 'trim', grate: 'margin', solidEnds: true, back: true },
 };
-const styleOf = (G) => (G.cat ? STYLE.cat : G.smack || G.junk || G.ketch || G.lugger || G.gaff ? STYLE.work : STYLE.plain);
+const styleOf = (G) => (G.cat ? STYLE.cat : G.smack || G.junk || G.ketch || G.lugger || G.gaff ? STYLE.work : STYLE.plain);   // (the brigantine is gaff: a working seat)
 const col = (K, k) => (K.C && K.C[k]) || K.C.trim;
 
 /** The seat's box in boat space for a captain group at height capY: { x0, x1, z0, z1, top, under }. */
@@ -78,14 +78,14 @@ export function buildHelmSeat(B, G, K) {
     for (const x of [-0.2, 0, 0.2]) B.box(0.05, S.boardUnder - S.sole, gz1 - gz0, col(K, 'dark'), x, (S.boardUnder + S.sole) / 2, (gz0 + gz1) / 2);   // its bearers on the floor
     return B;
   }
-  const S = styleOf(G), b = seatBox(0.78), cz = (b.z0 + b.z1) / 2, dz = b.z1 - b.z0, w = b.x1 - b.x0;
+  const S = styleOf(G), L = G.lift || 0, b = seatBox(0.78 + L), cz = (b.z0 + b.z1) / 2, dz = b.z1 - b.z0, w = b.x1 - b.x0;
   B.tag('helmseat');
   B.box(w, HELM.board, dz, col(K, S.top), 0, b.top - HELM.board / 2, cz);                     // the seat board
   for (const sx of [1, -1]) B.box(0.16, 0.025, 0.03, col(K, 'dark'), sx * 0.6, b.top - HELM.board - 0.0125, b.z1 - 0.03);   // knees under its front edge, outboard of the tiller's swing
   for (const sx of [1, -1]) {
-    const x = sx * HELM.coamX, h = b.under - HELM.coamTop;
-    if (S.solidEnds) B.box(HELM.coamW + 0.02, h, dz, col(K, S.end), x, HELM.coamTop + h / 2, cz);        // a solid end on each coaming
-    else for (const z of [b.z0 + 0.04, b.z1 - 0.04]) B.box(HELM.coamW, h, 0.05, col(K, S.end), x, HELM.coamTop + h / 2, z);   // two chocks
+    const x = sx * HELM.coamX, h = b.under - HELM.coamTop - L;   // (L: the brigantine's deck, and her coamings, stand G.lift higher)
+    if (S.solidEnds) B.box(HELM.coamW + 0.02, h, dz, col(K, S.end), x, HELM.coamTop + L + h / 2, cz);        // a solid end on each coaming
+    else for (const z of [b.z0 + 0.04, b.z1 - 0.04]) B.box(HELM.coamW, h, 0.05, col(K, S.end), x, HELM.coamTop + L + h / 2, z);   // two chocks
   }
   if (S.back) {   // the catamaran: a seat back on two posts from the seat's after edge
     const H = HELM.back, z = b.z0 - H.z - H.t / 2;
@@ -95,7 +95,7 @@ export function buildHelmSeat(B, G, K) {
   }
   // The foot grating on the cockpit sole: its top where the soles of his shoes are, its foot below the sole (hidden in the hull).
   B.tag('helmgrating');
-  const top = 0.78 - HELM.footDown, bot = 0.57, gz0 = HELM.capZ + HELM.footZ[0], gz1 = HELM.capZ + HELM.footZ[1], gx = HELM.footX;
+  const top = 0.78 + L - HELM.footDown, bot = 0.57 + L, gz0 = HELM.capZ + HELM.footZ[0], gz1 = HELM.capZ + HELM.footZ[1], gx = HELM.footX;
   B.box(2 * gx, top - bot - 0.015, gz1 - gz0, col(K, S.grate), 0, (top - 0.015 + bot) / 2, (gz0 + gz1) / 2);   // the frame (under the slats)
   const n = 5;
   for (let i = 0; i < n; i++) B.box(2 * gx, 0.015, (gz1 - gz0) / n - 0.018, col(K, 'trim'), 0, top - 0.0075, gz0 + (i + 0.5) * (gz1 - gz0) / n);   // the slats

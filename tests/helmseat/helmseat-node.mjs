@@ -43,6 +43,7 @@ function poseLocal(dt) {   // player.js animateHelm, without the keys
 }
 
 // the boat's own meshes (not the sailors), as triangles in boat space near the helm
+let LIFT = 0;   // m the helm stands higher on this boat (RIG[].lift: the brigantine's deck, brig.js)
 function boatTris() {
   const out = [], inv = new THREE.Matrix4().copy(model.root.matrixWorld).invert(), m = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   model.root.updateMatrixWorld(true);
@@ -55,7 +56,7 @@ function boatTris() {
     for (let i = 0; i < nt; i++) {
       const i0 = I ? I.getX(3 * i) : 3 * i, i1 = I ? I.getX(3 * i + 1) : 3 * i + 1, i2 = I ? I.getX(3 * i + 2) : 3 * i + 2;
       a.fromBufferAttribute(P, i0).applyMatrix4(m); b.fromBufferAttribute(P, i1).applyMatrix4(m); c.fromBufferAttribute(P, i2).applyMatrix4(m);
-      if (Math.max(a.x, b.x, c.x) < -1.6 || Math.min(a.x, b.x, c.x) > 1.6 || Math.max(a.z, b.z, c.z) < -3.0 || Math.min(a.z, b.z, c.z) > -1.2 || Math.min(a.y, b.y, c.y) > 1.9 || Math.max(a.y, b.y, c.y) < -0.4) continue;
+      if (Math.max(a.x, b.x, c.x) < -1.6 || Math.min(a.x, b.x, c.x) > 1.6 || Math.max(a.z, b.z, c.z) < -3.0 || Math.min(a.z, b.z, c.z) > -1.2 || Math.min(a.y, b.y, c.y) > 1.9 + LIFT || Math.max(a.y, b.y, c.y) < -0.4) continue;
       n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); if (det) n.negate();
       const l = n.length(); if (l < 1e-12) continue; n.divideScalar(l);
       if (Math.abs(n.y) < 0.05) continue;     // a vertical face: never under or over anything
@@ -122,6 +123,7 @@ for (const b of tiers) runs.push(b);
 const rL = regions(local), rF = regions(friend);
 for (const run of runs) {
   if (!run.built) { refitBoatModel(model, ocean.look, { tier: run.tier, up: {}, look: {} }); Y.applyTune(boat, run.tier, {}); }
+  LIFT = run.built ? 0 : RIG[run.tier].lift || 0;
   const plan = Y.createSailPlan(boat, run.tier); if (plan) plan.followReef(0);
   const capY = cap.position.y;
   // a strong breeze (heel), on six headings

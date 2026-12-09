@@ -31,6 +31,7 @@ import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier en
 import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
 import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
+import { BRIG, squareDrive, squareSails } from './brig.js';   // the brigantine's shipyard entry, slots and square sails (boat 13)
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
@@ -93,6 +94,7 @@ export const TIERS = [
   { ...YACHT_TIER },
 ];
 TIERS.push(JUNK_TIER);
+TIERS.push({ ...BRIG.yard });   // the brigantine (brig.js): the first ship, square sails on her foremast
 /** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
  *  so boats built side by side merge in any order. */
 export const tierOf = (id) => TIERS.findIndex((t) => t.id === id);
@@ -154,6 +156,7 @@ export const SLOT_NAMES = { hull: 'Hull', rig: 'Rig', deck: 'Deck', cabin: 'Cabi
 export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 5, 5, 4], [1, 1, 1, 0, 0], [2, 1, 2, 0, 2], [3, 3, 3, 2, 4], [2, 2, 3, 2, 3], [3, 2, 5, 3, 2]];
 SLOTS[tierOf('ketch')] = KETCH.slots;   // the expedition ketch
 SLOTS[tierOf('junk')] = JUNK_SLOTS;
+SLOTS[tierOf('brig')] = BRIG.slots;   // the brigantine
 SLOTS[tierOf('yacht')] = [3, 3, 2, 1, 1];   // the racing yacht
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
@@ -388,12 +391,17 @@ export function createSailPlan(boat, tier) {
   let total = area0;
   for (let i = 1; i < G.masts.length; i++) {
     const m = G.masts[i], g = { id: 'm' + i, name: m.name, off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.08 * i, sails: [] };
+    if (m.square) {   // a square-rigged mast (the brigantine's fore): one sail per yard, braced round as one (brig.js), each clewed up at its own reef
+      g.square = T.square; g.sheet = g.ideal = T.square.min;
+      for (const q of squareSails(m)) { const s = { area: q.area / 11.22, g, k: 1, kT: 1, sheet: g.sheet, luff: 0, reef: 0, head: false, reefK: q.reef }; g.sails.push(s); sails.push(s); total += s.area; }
+      groups.push(g); continue;
+    }
     const s = { area: areaOf(m), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: false };
     g.sails.push(s); sails.push(s); groups.push(g); total += s.area;
   }
   { const g = { id: 'head', name: G.heads.length > 1 ? 'Headsails' : G.heads[0], off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.22, sails: [] };
     const f = G.masts[G.masts.length - 1];
-    for (let k = 0; k < G.heads.length; k++) { const s = { area: (f.area ? 0.5 * f.area : 0.42 * f.s * f.sy) * (1 - 0.12 * k), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: true, order: k }; g.sails.push(s); sails.push(s); total += s.area; }
+    for (let k = 0; k < G.heads.length; k++) { const s = { area: G.headArea ? G.headArea[k] : (f.area ? 0.5 * f.area : 0.42 * f.s * f.sy) * (1 - 0.12 * k), g, k: 1, kT: 1, sheet: 0.5, luff: 0, reef: 0, head: true, order: k }; g.sails.push(s); sails.push(s); total += s.area; }
     if (G.heads.length) groups.push(g); }   // (the junk sets no headsails)
   const plan = { tier, groups, select: -1, auto: false, autoRate: 0.4, booms: sails.filter((s) => !s.head), heads: sails.filter((s) => s.head), share0: area0 / total,
     names: [G.masts[0].name, ...groups.map((g) => g.name)], quality: 1, dt: 1 / 60,   // dt: the step about to run (the caller sets it)
@@ -411,22 +419,24 @@ export function createSailPlan(boat, tier) {
     let drive = plan.share0 * F.drive * rA0, side = plan.share0 * F.side * rA0, q = plan.share0, qn = plan.share0;
     const scan = (scanN++ & 3) === 0;
     for (let gi = 0; gi < groups.length; gi++) {
-      const g = groups[gi], Ag = Math.min(Math.PI, A + g.lift), reach = Math.min(SHEET_MAX, Ag);
+      const g = groups[gi], Q = g.square, Ag = Math.min(Math.PI, A + g.lift), lo = Q ? Q.min : SHEET_MIN, hi = Q ? Q.max : SHEET_MAX, reach = Math.min(hi, Ag);   // (Q: square sails brace only so far round)
       if (scan) {   // the best sheet for this group, every fourth step
         let best = -1e9, ideal = g.sheet;
-        for (let k = 0; k <= 12; k++) { const b = lerp(SHEET_MIN, Math.max(SHEET_MIN, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
+        for (let k = 0; k <= 12; k++) { const b = lerp(lo, Math.max(lo, reach), k / 12); if (sailForces(aws, Ag, b, power, fo).drive > best + 1e-5) { best = fo.drive; ideal = b; } }
         g.ideal += (ideal - g.ideal) * 0.3; g.best = best;
       }
-      if (plan.auto && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off += clamp(g.ideal - main - g.off, -plan.autoRate * dt, plan.autoRate * dt);   // (a co-op guest's sheets are the host's)
-      g.sheet = clamp(main + g.off, SHEET_MIN, SHEET_MAX);
+      if ((plan.auto || Q) && plan.select !== gi && !boat.puppet && !(plan.hands && plan.hands[gi])) g.off +=   // (Q: the watch braces the yards to the wind unless the player has them)
+        clamp(g.ideal - main - g.off, -plan.autoRate * dt, plan.autoRate * dt);   // (a co-op guest's sheets are the host's)
+      g.sheet = clamp(main + g.off, lo, hi);
       sailForces(aws, Ag, Math.min(g.sheet, Ag), power, fo);
       g.luff = fo.luff; g.quality = g.best > 0.02 ? clamp(fo.drive / g.best, 0, 1) : 1;
       for (let i = 0; i < g.sails.length; i++) {
         const s = g.sails[i]; s.sheet = g.sheet; s.luff = g.luff; s.reef = g.reef;
-        s.kT = s.head ? HEAD_ROLL[Math.min(3, g.reef + (s.order > 0 ? 1 : 0))] : (T.tune.reefArea || REEF_AREA)[g.reef];   // (reefArea, reefRate: the junk's battened sails, junk.js)
+        s.kT = s.head ? HEAD_ROLL[Math.min(3, g.reef + (s.order > 0 ? 1 : 0))] : s.reefK ? s.reefK[g.reef] : (T.tune.reefArea || REEF_AREA)[g.reef];   // (reefK: a square sail clewed up)   // (reefArea, reefRate: the junk's battened sails, junk.js)
         s.k += clamp(s.kT - s.k, -0.22 * dt * (T.tune.reefRate || 1), 0.22 * dt * (T.tune.reefRate || 1));
         const a = s.area / total * s.k;
-        drive += a * fo.drive; side += a * fo.side; q += s.area / total * g.quality; qn += s.area / total;
+        if (Q) { const f = squareDrive(A, Q); drive += a * fo.drive * f; side += a * fo.side * Math.min(1, f); }   // a square sail drives by its own curve (brig.js)
+        else { drive += a * fo.drive; side += a * fo.side; } q += s.area / total * g.quality; qn += s.area / total;
       }
     }
     plan.quality = q / qn;
@@ -511,10 +521,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       const G = RIG[rec.tier], small = !!G.small, mc = boat.debug.mainClear, gear = boat.debug.gear;
       if (mc) { if (!mc.base) mc.base = { boom: mc.boom, fit: mc.fit };
         mc.boom = G.clear === 'free' ? (a) => a : mc.base.boom; mc.fit = G.clear === 'free' ? (mesh) => sailNormals(mesh) : mc.base.fit; }   // an unstayed mast: nothing for the boom or the cloth to lie against
-      boat.group.traverse((o) => { if (o.name === 'tw-ladder') o.visible = !small; });   // her gunwale is low enough to climb over
+      boat.group.traverse((o) => { if (o.name === 'tw-ladder') { o.visible = !small; o.position.y = 0.78 + (G.lift || 0); } });   // (up to her higher deck on the brigantine)   // her gunwale is low enough to climb over
       if (gear && gear.anchor) gear.anchor.scale.setScalar(G.small === 'dinghy' ? 0.55 : small ? 0.75 : 1);
       boat.rowGeom = small ? RIG[rec.tier].locks : undefined;                // rowing.js: where her rowlocks are, how long her oars
-      boat.helmY = small ? model.captain.position.y + 0.02 : undefined;      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
+      boat.helmY = small || G.lift ? model.captain.position.y + 0.02 : undefined;   // (G.lift: the brigantine's helm stands higher with her deck)      // player.js: how high the helm sits above boat.position (0.8 on a decked boat)
     }
     boat.boardReach = rec.up.platform ? Math.max(BOARD_REACH[rec.up.platform], TIERS[rec.tier].boardReach || 0) : TIERS[rec.tier].boardReach;             // player.js: how close a swimmer must be to climb aboard
     boat.deck = rec.tier ? RIG[rec.tier].deck : null;                        // crew.js: the deck to walk on

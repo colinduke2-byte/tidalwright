@@ -52,7 +52,7 @@ export const RARE_TUNE = {
 // The parts. value: what it would be worth (the labour fee to fit it is 25 coins and 4% of this, as for any part).
 export const RARE = [
   { rid: 'sheathing', key: 'copper', as: 1, eff: 1, value: 3000, name: 'Overlapped copper sheathing',
-    fits: ['cutter', 'smack', 'lugger', 'schooner', 'classic', 'junk', 'ketch'], from: { site: 'whitewake' },
+    fits: ['cutter', 'smack', 'lugger', 'schooner', 'classic', 'junk', 'ketch', 'brig'], from: { site: 'whitewake' },
     text: 'Sheets laid with a wide overlap and a close fastening pattern. As the copper sheathing, and hull wear builds 12% slower. Damaged sheets cost 10% more to patch.',
     hist: 'The White Wake carried spare sheets flat under her cabin floor.' },
   { rid: 'keelshoe', key: 'keel', as: 2, eff: 2, value: 3600, name: 'Deep keel shoe',
@@ -64,7 +64,7 @@ export const RARE = [
     text: 'A vane with a filed brass weight. It holds her 10% harder to the wind she is set to, and settles 10% more slowly after she is knocked off it.',
     hist: 'Saltern\'s skipper filed the weight until the vane moved in the evening breeze off Palm Ring.' },
   { rid: 'longwinch', key: 'winch', as: 1, eff: 1, value: 1600, name: 'Long-arm hand winch',
-    fits: ['smack', 'lugger', 'schooner', 'classic', 'junk', 'ketch'], from: { site: 'whitethread' },
+    fits: ['smack', 'lugger', 'schooner', 'classic', 'junk', 'ketch', 'brig'], from: { site: 'whitethread' },
     text: 'A drum and pawl with a long handle. The anchor comes home 12% faster, and the sheets move 10% slower than with two-speed winches.',
     hist: 'The pearl crew fitted the longer handle when the winch began seeing more work than their oars.' },
   { rid: 'baitwell', key: 'livewell', as: 2, eff: 1, value: 3000, name: 'Flow-through bait well',
