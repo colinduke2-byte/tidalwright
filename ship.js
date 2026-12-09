@@ -1444,7 +1444,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
 // always is. The seated sailor (character.js poseSeated, 0.42 below the captain group) has the soles of the feet 0.07 m
 // under the group, the seat 0.30 m above it and the top of the head 1.45 m above it: the seat is SEAT_UP above the sole,
 // and a boom over the helm has to clear HEAD_UP above the sole.
-//   dinghy  3.5 m, clinker built and open: thwarts, floorboards, a daggerboard, a balance lug sail on an unstayed mast.
+//   dinghy  3.5 m, clinker built and open: thwarts, floorboards, a daggerboard, a standing lug sail on an unstayed mast.
 //   skiff   6 m flats skiff: a flat, shallow hull, casting decks, a cockpit well, a poling platform over the stern, a
 //           leg-of-mutton sail on an unstayed mast.
 const FOOT_DOWN = 0.07, SEAT_UP = 0.37, HEAD_UP = 1.52;
@@ -1455,7 +1455,8 @@ const SMALL = {
     floor: -0.04, seat: -0.04 + SEAT_UP, mastZ: -0.4, mastTop: 3.5, boomY: 1.5,
     // the lug sail, in the boom pivot's frame (metres; the pivot stands on the mast's axis at the boom's height)
     // (the boom is cocked up aft, so it and the reefed cloth pass over the helm's head)
-    lug: { x: 0.068, tack: [0.03, 0.2], throat: [1.42, 0.5], peak: [2.85, -1.3], clew: [0.5, -2.2] },   // [y, z]
+    // a standing lug: the tack is made fast at the mast, the yard is slung a third of its length from its fore end and peaked up
+    lug: { x: 0.068, tack: [0.03, 0.04], throat: [1.5, 0.42], peak: [3.0, -1.22], clew: [0.5, -2.2] },   // [y, z]
     locks: { x: 0.72, y: 0.475, z: -1.3, len: 2.3, stow: { x: 0.3, y: 0.375, z: -2.95 } },   // z: the looms at the catch stay clear of the stern sheets (tests/row/clear.mjs);
     // stow: shipped, the oars lie fore and aft on the stern sheets and the centre thwart, blades forward (handle end, the seat's top),
     // outboard of the painter coil on the stern sheets
@@ -1464,6 +1465,7 @@ const SMALL = {
     lines: { Z: [-3.3, -2.6, -1.5, -0.3, 0.9, 1.8, 2.4, 2.7], B: [0.8, 0.9, 0.95, 0.93, 0.8, 0.55, 0.26, 0.02], S: [0.4, 0.39, 0.39, 0.41, 0.45, 0.5, 0.54, 0.57],
       K: [-0.06, -0.1, -0.12, -0.12, -0.11, -0.07, 0.03, 0.42], P: [0.2, 0.2, 0.22, 0.24, 0.3, 0.45, 0.7, 0.95], bul: 0.02 },
     sole: 0.07, wellAft: -1.95, wellFwd: 1.0, wellW: 0.7, plat: { z0: -3.2, z1: -2.62, w: 0.4, y: 1.4 },
+    motorWell: { z1: -2.98, w: 0.3, y: 0.2 },   // the outboard well under the poling platform: its forward face (z), half width, floor (m); drawn only (no motor)
     locks: { x: 0.955, y: 0.53, rise: 0.06, z: -1.25, len: 2.9, stow: { x: 0.24, y: 0.48, z: -1.82 } },   // z: the looms at the catch stay forward of the well's aft end (wellAft; tests/row/clear.mjs);
     // y, rise: the rowlocks stand on 6 cm risers so the looms pass over the push pole on the side deck; stow: shipped, the oars
     // lie on the well's thwart and the foredeck, blades forward, their blades ending aft of the foredeck's rope coil
@@ -2526,10 +2528,17 @@ function buildSmallSkin(B, o) {
       B.quad(V(sx * w, ya + 0.004, a), V(sx * w, ya - h, a), V(sx * w, yb - h, b), V(sx * w, yb + 0.004, b), C.bottom, sN, sN, sN, sN);
       if (sx > 0) B.quad(V(w, ya - h, a), V(-w, ya - h, a), V(-w, yb - h, b), V(w, yb - h, b), C.bottom, dn, dn, dn, dn);
     }
-    if (o.skeg) { const [sz0, sz1, depth] = o.skeg, sN = V(1, 0, 0), y1 = keelAt(sz1) - 0.03;   // deepest at the sternpost, running out forward
-      for (const sx of [1, -1]) { const m = V(sx, 0, 0); B.quad(V(sx * 0.018, keelAt(sz0) - 0.02, sz0), V(sx * 0.018, -depth, sz0), V(sx * 0.018, y1 - 0.004, sz1), V(sx * 0.018, y1, sz1), C.bottom, m, m, m, m); }
-      B.quad(V(0.018, -depth, sz0), V(-0.018, -depth, sz0), V(-0.018, y1 - 0.004, sz1), V(0.018, y1 - 0.004, sz1), C.bottom, dn, dn, dn, dn);
-      const bk = V(0, 0, -1); B.quad(V(0.018, keelAt(sz0) - 0.02, sz0), V(-0.018, keelAt(sz0) - 0.02, sz0), V(-0.018, -depth, sz0), V(0.018, -depth, sz0), C.bottom, bk, bk, bk, bk); void sN; }
+    if (o.skeg) {   // a faired skeg: deepest at the sternpost, its foot sweeping up forward in a curve to the keel; thicker at the root, a rounded after edge
+      const [sz0, sz1, depth] = o.skeg, NZ = 8, NY = 3, top = (z) => keelAt(z) - 0.01;
+      const foot = (u) => lerp(-depth, keelAt(sz1) - 0.03, Math.pow(u, 1.6)), at = (i, j) => { const u = i / NZ, z = lerp(sz0, sz1, u), y = lerp(top(z), foot(u), j / NY); return [z, y, 0.026 - 0.012 * j / NY - 0.006 * u]; };
+      for (const sx of [1, -1]) for (let i = 0; i < NZ; i++) for (let j = 0; j < NY; j++) {
+        const P = (a, b) => { const [z, y, t] = at(a, b); return V(sx * t, y, z); }, m = V(sx, 0, 0);
+        B.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), C.bottom, m, m, m, m, hullFlag('bottom'));
+      }
+      for (let i = 0; i < NZ; i++) { const [za, ya, ta] = at(i, NY), [zb, yb, tb] = at(i + 1, NY), n = V(0, -1, 0.3 * (yb - ya) / (zb - za)).normalize();
+        B.quad(V(ta, ya, za), V(tb, yb, zb), V(-tb, yb, zb), V(-ta, ya, za), C.bottom, n, n, n, n, hullFlag('bottom')); }
+      const [z0, y0] = at(0, 0), [, y1] = at(0, NY); B.rod(V(0, y1 + 0.01, z0), V(0, y0, z0), 0.016, 0.02, C.bottom, 6, true);   // the after edge, rounded
+    }
   }
   return { zs, pt, nor, n };
 }
@@ -2544,6 +2553,17 @@ function slab(B, z0, z1, top, thick, xe, color, deck = DRY, steps = 4) {
     for (const sx of [1, -1]) { const m = V(sx, 0, 0); B.quad(V(sx * xa, top, a), V(sx * xb, top, b), V(sx * xb, top - thick, b), V(sx * xa, top - thick, a), color, m, m, m, m, DRY); }
   }
   for (const [z, f] of [[z0, V(0, 0, -1)], [z1, V(0, 0, 1)]]) { const x = xe(z); B.quad(V(x, top, z), V(-x, top, z), V(-x, top - thick, z), V(x, top - thick, z), color, f, f, f, f, DRY); }
+}
+// A painted non-skid deck: the paint (its colour) and a raised diamond pattern on it, near only (D, tagged `tag`): diamonds
+// `step` apart in rows across the deck between -xe(z) and xe(z), z0 to z1, on a deck at y(z); skip(x, z): leave a place clear.
+const NONSKID = '#dcd4c2';
+function nonSkid(D, tag, xe, z0, z1, y, step, skip = null) {
+  D.tag(tag); const up = V(0, 1, 0), r = step * 0.3, col = '#ebe5d6';
+  for (let j = 0, z = z0; z <= z1 + 1e-6; j++, z += step * 0.5) {
+    const e = xe(z) - r, yy = y(z) + 0.004;
+    for (let x = -e + (j % 2) * step * 0.5; x <= e + 1e-6; x += step) { if (skip && skip(x, z)) continue;
+      D.quad(V(x, yy, z - r), V(x + r, yy, z), V(x, yy, z + r), V(x - r, yy, z), col, up, up, up, up, DRY); }
+  }
 }
 // A rowlock: a pad on the gunwale, a pin and two horns.
 function rowlock(B, x, y, z, rise = 0) {
@@ -2572,10 +2592,16 @@ function buildDinghy(B, D, R, up, glass) {
   B.tag('thwarts'); slab(B, -1.2, -0.98, seat, 0.03, (z) => inX(z, seat - 0.015), C.trim, 1, 1);
   slab(B, mz - 0.13, mz + 0.11, seat + 0.07, 0.03, (z) => inX(z, seat + 0.055), C.trim, 1, 1);
   B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 10), C.brass, B.at(0, seat + 0.078, mz));                // the mast gate's brass ring
-  D.tag('knees');   // hanging knees from each thwart to the gunwale
+  D.tag('knees');   // hanging knees from each thwart up to the gunwale: grown crooks 3 cm thick, their inner edge hollowed
   for (const [z, y] of [[-1.09, seat], [mz, seat + 0.07]]) for (const sx of [1, -1]) {
-    const x0 = inX(z, y), x1 = Math.max(0.03, beamAt(z) - 0.04), m = V(0, 0, 1);
-    D.tri(V(sx * (x0 - 0.16), y + 0.002, z), V(sx * x0, y + 0.002, z), V(sx * x1, sheerAt(z) - 0.03, z), C.margin, m, m, m, DRY);
+    const x0 = inX(z, y), x1 = Math.max(0.03, beamAt(z) - 0.04), ys = sheerAt(z) - 0.03, t = 0.015, N = 4;
+    // the outline: along the thwart from its foot inboard, up the planking to the gunwale, and back down the hollow inner edge
+    const pts = [[x0 - 0.17, y + 0.002], [x0, y + 0.002], [x1, ys]];
+    for (let k = 1; k < N; k++) { const u = k / N, c = Math.sin(Math.PI * u) * 0.035; pts.push([lerp(x1, x0 - 0.17, u) - c, lerp(ys, y + 0.002, u) + c]); }
+    const P = (q, dz) => V(sx * q[0], q[1], z + dz), fz = V(0, 0, 1), bz = V(0, 0, -1);
+    for (let k = 1; k + 1 < pts.length; k++) { D.tri(P(pts[0], t), P(pts[k], t), P(pts[k + 1], t), C.margin, fz, fz, fz, DRY); D.tri(P(pts[0], -t), P(pts[k], -t), P(pts[k + 1], -t), C.margin, bz, bz, bz, DRY); }
+    for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[(k + 1) % pts.length], o = V(sx * (b[1] - a[1]), -(b[0] - a[0]), 0).normalize(); if (k === 1) continue;
+      D.quad(P(a, t), P(b, t), P(b, -t), P(a, -t), C.margin, o, o, o, o, DRY); }
   }
   // Breasthook and bow sheets (the anchor lies here), quarter knees at the transom.
   B.tag('cap');
@@ -2588,11 +2614,19 @@ function buildDinghy(B, D, R, up, glass) {
   const kl = up.keel | 0, cz0 = -0.98, cz1 = -0.6;
   B.tag('case'); B.box(0.075, seat - fy, cz1 - cz0, C.trim, 0, (seat + fy) / 2, (cz0 + cz1) / 2); B.box(0.11, 0.022, cz1 - cz0 + 0.04, C.margin, 0, seat + 0.011, (cz0 + cz1) / 2);
   B.tag('keel'); { const dep = [0.6, 0.7, 0.8][kl], top = seat + 0.1;
-    B.box(0.028, top + dep, 0.27, kl ? C.bottom : C.trim, 0, (top - dep) / 2, -0.79); B.box(0.07, 0.035, 0.2, C.trim, 0, top + 0.015, -0.79);
+    // the board: a plank with its leading edge and foot rounded, its trailing edge straight, a handle at its head
+    plate(B, [[-0.655, top], [-0.925, top], [-0.925, -dep + 0.06], [-0.9, -dep + 0.015], [-0.86, -dep], [-0.72, -dep + 0.01], [-0.67, -dep + 0.05], [-0.655, -dep + 0.11]], 0.028, kl ? C.bottom : C.trim);
+    B.box(0.07, 0.035, 0.2, C.trim, 0, top + 0.015, -0.79);
     if (kl) B.box(0.05, 0.1 + 0.05 * kl, 0.29, LEAD, 0, -dep + 0.04 + 0.02 * kl, -0.79); }
   // Rowlocks where rowing.js ships the oars, and a bow cleat.
   B.tag('locks'); for (const sx of [1, -1]) rowlock(B, sx * S.locks.x, S.locks.y, S.locks.z);
-  D.tag('cleats'); { const z = HL.bow - 0.33, y = sheerAt(z) + 0.004; D.box(0.035, 0.03, 0.035, C.dark, 0, y + 0.015, z); D.box(0.03, 0.02, 0.15, C.dark, 0, y + 0.04, z); }
+  D.tag('cleats'); { const z = HL.bow - 0.33, y = sheerAt(z) + 0.004; D.box(0.035, 0.03, 0.035, C.dark, 0, y + 0.015, z); D.box(0.03, 0.02, 0.15, C.dark, 0, y + 0.04, z);
+    // the painter: an eye on the stem head, the line in over the breasthook to the cleat and its fall coiled on the bow sheets to starboard
+    const eye = V(0, sheerAt(HL.bow) - 0.02, HL.bow + 0.035); D.geo(new THREE.TorusGeometry(0.026, 0.007, 4, 8), C.brass, D.at(eye.x, eye.y, eye.z, 0, Math.PI / 2, 0));
+    const over = V(0, sheerAt(HL.bow - 0.06) + 0.035, HL.bow - 0.06), cl = V(0, y + 0.056, z + 0.07);
+    D.rod(eye.clone().add(V(0, 0.02, 0)), over, 0.009, 0.009, C.rope, 4); D.rod(over, cl, 0.009, 0.009, C.rope, 4);
+    D.rod(cl, V(0, y + 0.056, z - 0.07), 0.01, 0.01, C.rope, 4); D.rod(V(0, y + 0.056, z - 0.07), V(-0.1, y + 0.03, z - 0.1), 0.009, 0.009, C.rope, 4);
+    D.geo(new THREE.TorusGeometry(0.06, 0.016, 4, 9), C.rope, D.at(-0.15, y + 0.02, z - 0.13, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.04, 0.014, 4, 8), C.rope, D.at(-0.15, y + 0.045, z - 0.13, Math.PI / 2, 0, 0)); }
   // the sculling notch: a leather-lined score in the transom's top to port of the rudder head, for an oar over the stern
   { const z = HL.stern + 0.012, y = sheerAt(z); D.box(0.06, 0.03, 0.035, '#4a2f1c', 0.2, y + 0.002, z); }
   // Small gear: a bailer bucket, the painter coiled in the bow, the sheet block on the case.
@@ -2626,17 +2660,22 @@ function buildDinghy(B, D, R, up, glass) {
 function buildSkiff(B, D, R, up, glass, G) {
   const S = SMALL.skiff, dy = deckHeight, sole = S.sole, zA = S.wellAft, zF = S.wellFwd, m = G.masts[0], BLUE = '#2f5d8a', WHITE = '#f4f1ea';
   const wellX = (z) => Math.min(S.wellW, halfBreadth(z, sole) - 0.05, deckEdge(z) - 0.16);
-  const skin = buildSmallSkin(B, { sub: 4, strakes: 12, lap: 0, sheerN: 1, inner: null, transom: null, cap: [0.03, 0.05, 0.02], stemL: 0.8, skeg: [-3.28, -1.9, 0.2], cuts: [zA, zF] });
+  const MW = S.motorWell;
+  const skin = buildSmallSkin(B, { sub: 4, strakes: 12, lap: 0, sheerN: 1, inner: null, transom: null, cap: [0.03, 0.05, 0.02], stemL: 0.8, skeg: [-3.28, -1.9, 0.2], cuts: [zA, zF, MW.z1] });
   const zs = skin.zs, upN = V(0, 1, 0);
-  // Casting decks fore and aft (planked), side decks along the cockpit well, the well's sides, sole and bulkheads.
+  // Casting decks fore and aft (planked), side decks along the cockpit well, the well's sides, sole and bulkheads; right aft,
+  // the outboard well let into the after deck under the poling platform.
   for (let i = 0; i < zs.length - 1; i++) {
-    const a = zs[i], b = zs[i + 1], zc = (a + b) / 2, open = zc > zA && zc < zF;
-    const col = (z) => { const e = deckEdge(z), mg = Math.min(0.07, e * 0.5), y = dy(z), w = open ? wellX(z) : 0; return [V(e, y, z), V(e - mg, y, z), V(w, y, z), V(-w, y, z), V(mg - e, y, z), V(-e, y, z)]; };
+    const a = zs[i], b = zs[i + 1], zc = (a + b) / 2, open = zc > zA && zc < zF, mw = zc < MW.z1;
+    const col = (z) => { const e = deckEdge(z), mg = Math.min(0.07, e * 0.5), y = dy(z), w = open ? wellX(z) : mw ? MW.w : 0; return [V(e, y, z), V(e - mg, y, z), V(w, y, z), V(-w, y, z), V(mg - e, y, z), V(-e, y, z)]; };
     const p = col(a), q = col(b);
     B.tag('deck');
     B.quad(p[0], q[0], q[1], p[1], C.margin, upN, upN, upN, upN, 1); B.quad(p[4], q[4], q[5], p[5], C.margin, upN, upN, upN, upN, 1);
     B.quad(p[1], q[1], q[2], p[2], C.deck, upN, upN, upN, upN, 1); B.quad(p[3], q[3], q[4], p[4], C.deck, upN, upN, upN, upN, 1);
-    if (!open) B.quad(p[2], q[2], q[3], p[3], C.deck, upN, upN, upN, upN, 1);
+    if (mw) {   // the outboard well: its sides and floor (the transom closes it aft)
+      for (const sx of [1, -1]) { const n = V(-sx, 0, 0); B.quad(V(sx * MW.w, dy(a), a), V(sx * MW.w, dy(b), b), V(sx * MW.w, MW.y, b), V(sx * MW.w, MW.y, a), C.cabin, n, n, n, n, DRY); }
+      B.quad(V(MW.w, MW.y, a), V(MW.w, MW.y, b), V(-MW.w, MW.y, b), V(-MW.w, MW.y, a), C.cabin, upN, upN, upN, upN, DRY);
+    } else if (!open) B.quad(p[2], q[2], q[3], p[3], C.deck, upN, upN, upN, upN, 1);
     else { B.tag('cockpit');
       for (const sx of [1, -1]) { const n = V(-sx, 0, 0), wa = wellX(a), wb = wellX(b); B.quad(V(sx * wa, dy(a), a), V(sx * wb, dy(b), b), V(sx * wb, sole, b), V(sx * wa, sole, a), C.cabin, n, n, n, n, DRY); }
       B.quad(V(wellX(a), sole, a), V(wellX(b), sole, b), V(-wellX(b), sole, b), V(-wellX(a), sole, a), C.deck, upN, upN, upN, upN, 1); }
@@ -2654,19 +2693,60 @@ function buildSkiff(B, D, R, up, glass, G) {
   D.tag('blocks'); D.box(0.06, 0.08, 0.05, C.dark, 0, thY + 0.04, -0.96); D.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.07, 8), C.brass, D.at(0, thY + 0.045, -0.96, 0, 0, Math.PI / 2));
   m.sheet = { y: thY + 0.09, z: -0.96 };
   if (up.winch) { B.tag('winch'); D.tag('winch'); for (const sx of [1, -1]) { B.geo(new THREE.CylinderGeometry(0.05, 0.06, 0.09, 10), '#e6ecef', B.at(sx * 0.3, thY + 0.045, -1.05)); D.geo(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 10), C.brass, D.at(sx * 0.3, thY + 0.1, -1.05)); } }
-  // The poling platform over the stern: a planked top on four raked legs, braces, and a step between the forward legs.
-  { const P = S.plat, yd = dy(-3.0), feet = [], heads = [];
-    B.tag('pplat'); slab(B, P.z0, P.z1, P.y, 0.035, () => P.w, C.deck, 1, 1);
-    for (const sx of [1, -1]) for (const fwd of [0, 1]) { const f = V(sx * 0.52, yd - 0.01, fwd ? P.z1 + 0.04 : P.z0 + 0.03), h = V(sx * (P.w - 0.05), P.y - 0.03, fwd ? P.z1 - 0.04 : P.z0 + 0.05); feet.push(f); heads.push(h);
-      B.rod(f, h, 0.024, 0.022, C.metal, 6, true); B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.014, 8), C.metal, B.at(f.x, yd + 0.007, f.z)); }
-    for (const sx of [0, 2]) { const a = feet[sx].clone().lerp(heads[sx], 0.5), b = feet[sx + 1].clone().lerp(heads[sx + 1], 0.5); B.rod(a, b, 0.016, 0.016, C.metal, 5); }   // fore-and-aft braces
-    { const a = feet[1].clone().lerp(heads[1], 0.46), b = feet[3].clone().lerp(heads[3], 0.46); B.rod(a, b, 0.02, 0.02, C.metal, 5); }   // the step
-    { const a = feet[0].clone().lerp(heads[0], 0.7), b = feet[2].clone().lerp(heads[2], 0.7); B.rod(a, b, 0.016, 0.016, C.metal, 5); }
-    for (const sx of [1, -1]) B.box(0.03, 0.03, P.z1 - P.z0 - 0.02, C.trim, sx * (P.w - 0.015), P.y + 0.012, (P.z0 + P.z1) / 2); }   // toe rails
-  // The push pole in its chocks along the starboard side deck.
-  D.tag('pole'); { const a = V(-0.85, dy(-2.9) + 0.055, -2.9), b = V(-0.715, dy(1.05) + 0.055, 1.05);
-    D.rod(a, b, 0.019, 0.016, '#d9c9a0', 6, true); D.box(0.05, 0.03, 0.09, C.dark, b.x, b.y, b.z + 0.03);
-    for (const u of [0.2, 0.8]) { const c = a.clone().lerp(b, u); D.box(0.07, 0.04, 0.05, C.trim, c.x, c.y - 0.035, c.z); } }
+  // The outboard well's forward face, a varnished lip round it and a drain in its floor.
+  { B.tag('deck'); const f = V(0, 0, 1), z = MW.z1, y = dy(z); B.quad(V(MW.w, y, z), V(-MW.w, y, z), V(-MW.w, MW.y, z), V(MW.w, MW.y, z), C.cabin, f, f, f, f, DRY);
+    for (const sx of [1, -1]) B.box(0.03, 0.022, z - HL.stern - 0.02, C.trim, sx * (MW.w + 0.015), dy(-3.1) + 0.011, (z + HL.stern) / 2 + 0.01);
+    B.box(2 * MW.w + 0.06, 0.022, 0.03, C.trim, 0, y + 0.011, z + 0.015);
+    D.tag('deck'); D.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.006, 8), C.dark, D.at(0, MW.y + 0.004, (z + HL.stern) / 2)); }
+  // The poling platform over the outboard well: a top of painted non-skid on a welded tube frame, four raked legs on
+  // footplates, a brace each side, a cross bar aft and a step forward with its own non-skid tread, a toe rail on each side.
+  { const P = S.plat, yd = dy(-3.0), feet = [], heads = [], TUBE = '#d6dde0', yt = P.y - 0.035 - 0.02;
+    B.tag('pplat'); slab(B, P.z0, P.z1, P.y, 0.035, () => P.w, NONSKID, DRY, 1);
+    for (const [a, b] of [[V(P.w - 0.02, yt, P.z0 + 0.02), V(P.w - 0.02, yt, P.z1 - 0.02)], [V(-P.w + 0.02, yt, P.z0 + 0.02), V(-P.w + 0.02, yt, P.z1 - 0.02)],
+      [V(P.w - 0.02, yt, P.z0 + 0.02), V(-P.w + 0.02, yt, P.z0 + 0.02)], [V(P.w - 0.02, yt, P.z1 - 0.02), V(-P.w + 0.02, yt, P.z1 - 0.02)]]) B.rod(a, b, 0.02, 0.02, TUBE, 6, true);   // the frame under the top
+    for (const sx of [1, -1]) for (const fwd of [0, 1]) { const f = V(sx * 0.52, yd - 0.01, fwd ? P.z1 + 0.04 : P.z0 + 0.03), h = V(sx * (P.w - 0.03), yt, fwd ? P.z1 - 0.03 : P.z0 + 0.04); feet.push(f); heads.push(h);
+      B.rod(f, h, 0.024, 0.022, TUBE, 7, true); B.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.014, 8), C.metal, B.at(f.x, yd + 0.007, f.z));
+      D.tag('pplat'); for (const dz of [-0.03, 0.03]) D.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 5), C.dark, D.at(f.x + sx * 0.03, yd + 0.016, f.z + dz)); B.tag('pplat'); }   // (the footplates' bolts)
+    for (const sx of [0, 2]) { const a = feet[sx].clone().lerp(heads[sx], 0.5), b = feet[sx + 1].clone().lerp(heads[sx + 1], 0.5); B.rod(a, b, 0.016, 0.016, TUBE, 6); }   // fore-and-aft braces
+    { const a = feet[0].clone().lerp(heads[0], 0.7), b = feet[2].clone().lerp(heads[2], 0.7); B.rod(a, b, 0.016, 0.016, TUBE, 6); }   // the cross bar aft
+    { const a = feet[1].clone().lerp(heads[1], 0.46), b = feet[3].clone().lerp(heads[3], 0.46), c = a.clone().lerp(b, 0.5);   // the step: a bar with a tread on it
+      B.rod(a, b, 0.02, 0.02, TUBE, 6); B.box(Math.abs(a.x - b.x) - 0.08, 0.025, 0.14, NONSKID, c.x, c.y + 0.032, c.z - 0.035); B.box(Math.abs(a.x - b.x) - 0.08, 0.02, 0.02, TUBE, c.x, c.y + 0.012, c.z - 0.035); }
+    for (const sx of [1, -1]) B.box(0.03, 0.03, P.z1 - P.z0 - 0.02, C.trim, sx * (P.w - 0.015), P.y + 0.012, (P.z0 + P.z1) / 2);   // toe rails
+    nonSkid(D, 'pplat', (z) => P.w - 0.05, P.z0 + 0.05, P.z1 - 0.05, () => P.y, 0.06); }
+  // The casting deck forward: a painted panel with a non-skid pattern on the foredeck, clear of the hatch and the coil.
+  { B.tag('deck'); const z0 = zF + 0.1, z1 = 2.22, xe = (z) => Math.max(0.05, deckEdge(z) - 0.12), yp = (z) => dy(z) + 0.01, n = 8, f = V(0, 0, -1);
+    for (let k = 0; k < n; k++) { const a = lerp(z0, z1, k / n), b = lerp(z0, z1, (k + 1) / n);   // the panel follows the deck's rise to the bow
+      B.quad(V(xe(a), yp(a), a), V(xe(b), yp(b), b), V(-xe(b), yp(b), b), V(-xe(a), yp(a), a), NONSKID, upN, upN, upN, upN, DRY);
+      for (const sx of [1, -1]) { const m = V(sx, 0, 0); B.quad(V(sx * xe(a), yp(a), a), V(sx * xe(b), yp(b), b), V(sx * xe(b), dy(b) - 0.004, b), V(sx * xe(a), dy(a) - 0.004, a), C.trim, m, m, m, m, DRY); } }
+    B.quad(V(xe(z0), yp(z0), z0), V(-xe(z0), yp(z0), z0), V(-xe(z0), dy(z0) - 0.004, z0), V(xe(z0), dy(z0) - 0.004, z0), C.trim, f, f, f, f, DRY);
+    nonSkid(D, 'deck', (z) => xe(z) - 0.04, z0 + 0.04, z1 - 0.04, yp, 0.07, (x, z) => (Math.abs(x) < 0.27 && Math.abs(z - 1.72) < 0.24) || Math.hypot(x - 0.3, z - 1.28) < 0.17); }
+  // The rub rail: a varnished half-round under the gunwale's outer edge, a brass strip let into its face (near only).
+  { const zr = zs.filter((z) => z < HL.bow - 0.12);
+    for (let i = 0; i < zr.length - 1; i++) for (const sx of [1, -1]) {
+      const at = (z, o) => V(sx * (beamAt(z) + 0.03 + o), sheerAt(z) - 0.035, z);
+      B.tag('cap'); B.rod(at(zr[i], 0.004), at(zr[i + 1], 0.004), 0.022, 0.022, C.margin, 6, i === 0);
+      D.tag('cap'); D.rod(at(zr[i], 0.024), at(zr[i + 1], 0.024), 0.006, 0.006, C.brass, 4); } }
+  // The push pole in clips along the starboard side deck: a fork at its foot over the stern, a point forward.
+  D.tag('pole'); { const a = V(-0.86, dy(-2.9) + 0.055, -3.62), b = V(-0.715, dy(1.05) + 0.055, 1.05), d = b.clone().sub(a).normalize();
+    D.rod(a, b, 0.019, 0.016, '#d9c9a0', 7, true);
+    D.rod(a.clone().addScaledVector(d, -0.01), a.clone().addScaledVector(d, 0.12), 0.024, 0.021, '#3a3a36', 6, true);   // the foot's ferrule
+    for (const sx of [1, -1]) D.rod(a, a.clone().addScaledVector(d, -0.16).add(V(sx * 0.07, -0.01, 0)), 0.013, 0.009, '#3a3a36', 5, true);   // its fork
+    D.rod(b, b.clone().addScaledVector(d, 0.14), 0.016, 0.004, '#3a3a36', 5, true);   // the point
+    for (const u of [0.12, 0.47, 0.82]) { const c = a.clone().lerp(b, u); D.box(0.07, 0.04, 0.05, C.trim, c.x, c.y - 0.035, c.z); D.box(0.012, 0.045, 0.05, C.dark, c.x - 0.03, c.y - 0.005, c.z); D.box(0.012, 0.045, 0.05, C.dark, c.x + 0.03, c.y - 0.005, c.z); } }   // chocks with their rubber jaws
+  // Rod tubes under the port side deck: two tubes along the well's side, a rod in each, its reel and butt aft.
+  { const x = Math.min(wellX(-1.78), wellX(-0.25)) - 0.05, ROD = '#b98a4a';
+    for (const [k, y] of [[0, sole + 0.13], [1, sole + 0.22]]) {
+      const za = -1.78 + 0.08 * k, zb = -0.25;
+      D.tag('rodholders'); D.rod(V(x, y, za), V(x, y, zb), 0.026, 0.026, C.dark, 7, true);
+      for (const z of [za + 0.15, zb - 0.1]) D.box(0.04, 0.05, 0.03, C.metal, x + 0.022, y, z);   // its clips to the well's side
+      D.tag('rods'); D.rod(V(x, y, za - 0.1), V(x, y, za + 0.02), 0.018, 0.018, '#2a2a2a', 6, true);   // the butt
+      D.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 8), '#9aa3a8', D.at(x - 0.02, y + 0.01, za - 0.05, 0, 0, Math.PI / 2));   // the reel
+      const zt = 0.6; D.rod(V(x, y, zb), V(Math.min(x, wellX(zt) - 0.03), y + 0.02 + 0.03 * k, zt), 0.008, 0.004, ROD, 4); } }
+  // The trimmer's thwart is a cooler's lid: the cooler under it, a cushion on top, rope handles at its ends.
+  { const z0 = -1.13, z1 = -0.95, h = thY - 0.035 - sole - 0.004, x = 0.3;
+    B.tag('thwarts'); B.box(2 * x, h, z1 - z0, WHITE, 0, sole + h / 2, (z0 + z1) / 2); B.box(2 * x + 0.01, 0.03, z1 - z0 + 0.01, BLUE, 0, sole + 0.015, (z0 + z1) / 2);
+    B.box(0.42, 0.018, 0.14, BLUE, 0, thY + 0.009, -1.09);
+    D.tag('thwarts'); for (const sx of [1, -1]) { D.box(0.02, 0.03, 0.09, C.dark, sx * (x + 0.01), sole + h - 0.06, (z0 + z1) / 2); } }
   // Rowlocks, cleats, the anchor locker hatch, a rope coil and a bait bucket.
   B.tag('locks'); for (const sx of [1, -1]) rowlock(B, sx * S.locks.x, S.locks.y, S.locks.z, S.locks.rise);
   D.tag('cleats'); for (const [x, z] of [[0, 2.28], [0.62, -3.12], [-0.62, -3.12]]) { D.box(0.04, 0.035, 0.04, C.dark, x, dy(z) + 0.017, z); D.box(0.035, 0.022, 0.17, C.dark, x, dy(z) + 0.045, z); }
@@ -2719,7 +2799,9 @@ function buildLug(material) {
   const by = (z) => lerp(L.tack[0], L.clew[0], (z - L.tack[1]) / (L.clew[1] - L.tack[1])) - 0.036;   // the boom's axis under the foot
   BB.tag('boom'); BB.rod(V(L.x, by(L.tack[1] + 0.07), L.tack[1] + 0.07), V(L.x, by(L.clew[1] - 0.09), L.clew[1] - 0.09), 0.03, 0.026, C.spar, 7, true);
   BB.geo(new THREE.TorusGeometry(0.06, 0.012, 5, 12), C.rope, BB.at(0, by(0), 0, Math.PI / 2, 0, 0));                         // the parrel that holds the boom to the mast
-  BB.rod(V(L.x, by(0.17) - 0.02, 0.17), V(0.03, -0.72, 0.04), 0.007, 0.007, C.rope, 3);                                       // tack downhaul
+  BB.rod(V(L.x, by(L.tack[1] + 0.03) - 0.02, L.tack[1] + 0.03), V(0.03, -0.72, 0.02), 0.007, 0.007, C.rope, 3);              // the tack line down to the mast thwart
+  for (let k = 0; k < 5; k++) { const z = lerp(L.tack[1] - 0.05, L.clew[1] + 0.05, (k + 0.5) / 5); BB.geo(new THREE.TorusGeometry(0.036, 0.006, 4, 8), C.rope, BB.at(L.x, by(z) + 0.01, z)); }   // the foot laced to the boom
+  BB.box(0.012, 0.05, 0.07, C.brass, L.x, by(L.clew[1] - 0.02) + 0.02, L.clew[1] - 0.02);                                  // the clew's outhaul cleat
   BB.box(0.04, 0.06, 0.05, C.dark, L.x, by(-1.25) - 0.055, -1.25);                                                            // sheet block under the boom
   const yl = throat.distanceTo(peak);
   YB.tag('yard'); YB.rod(V(0, 0, 0.08), V(0, 0, -yl - 0.08), 0.026, 0.02, C.spar, 6, true);
@@ -2727,7 +2809,8 @@ function buildLug(material) {
   // stop short of it). Leaning aft with the yard keeps the pennant clear of the yard and the boom on every point of sail.
   const yu = V(0, 1, 0), pk = V(0, 0, -yl - 0.05);
   YB.rod(pk, pk.clone().addScaledVector(yu, 0.47), 0.008, 0.006, C.metal, 4); YB.geo(new THREE.SphereGeometry(0.014, 6, 4), C.brass, YB.at(pk.x, pk.y + 0.47, pk.z));
-  YB.geo(new THREE.TorusGeometry(0.05, 0.011, 4, 10), C.rope, YB.at(-L.x * 0.5, 0, -yl * 0.26, 0, 0, 0));                    // the halyard's strop
+  YB.geo(new THREE.TorusGeometry(0.05, 0.011, 4, 10), C.rope, YB.at(-L.x * 0.5, 0, -yl * 0.3, 0, 0, 0));                     // the halyard's strop, a third of the way along
+  for (let k = 0; k < 6; k++) YB.geo(new THREE.TorusGeometry(0.032, 0.005, 4, 8), C.rope, YB.at(0, -0.01, -yl * (k + 0.5) / 6));   // the head laced to the yard
   const boom = BB.mesh(material), yard = YB.mesh(material);
   const quad = { tack, throat, peak, clew, stowThroat: V(L.x, L.tack[0] + 0.1, L.tack[1] + 0.03), stowPeak: V(L.x, L.clew[0] + 0.1, L.clew[1] + 0.3), yard, yardUp: 0.04, full: MAST_TOP - BOOM_Y - 0.3 - 0.12,
     keep: { side: 1, r: L.x - 0.002, z0: 0.38, fall: 0.6, top: S.mastTop - S.boomY } };
@@ -2792,7 +2875,7 @@ function buildSmallTiers(B, D, G, up) {
       const z = dinghy ? -2.75 : -2.3, x = dinghy ? sx * (beamAt(z) - 0.012) : sx * (deckEdge(z) - 0.05 - (sx < 0 ? 0.11 : 0)), y = dinghy ? sheerAt(z) + 0.012 : dy(z);
       const a = dinghy ? V(x + sx * 0.03, y + 0.1, z - 0.03) : V(x + sx * 0.04, y + 0.22, z - 0.03), tip   /* from the head of the basic holder */ = V(x + sx * 1.5, y + (dinghy ? 0.7 : 0.85), z - 0.5);
       B.rod(a, tip, 0.016, 0.006, BAMBOO, 4);
-      { const zf = z + 0.7, r1 = a.clone().lerp(tip, 0.55); D.rod(r1, V(sx * (beamAt(zf) + 0.03), sheerAt(zf) - 0.03, zf), 0.005, 0.005, C.rope, 3); }   // the guy forward, to the hull side below the gunwale
+      { const zf = z + 0.7, r1 = a.clone().lerp(tip, 0.55); D.rod(r1, V(sx * (beamAt(zf) + (dinghy ? 0.03 : 0.064)), sheerAt(zf) - (dinghy ? 0.03 : 0.035), zf), 0.005, 0.005, C.rope, 3); }   // the guy forward, to the hull side below the gunwale (the skiff's: to her rub rail)
       B.geo(new THREE.SphereGeometry(0.02, 5, 4), C.brass, B.at(tip.x, tip.y, tip.z)); } }
   if (lv('lights') > 1) { B.tag('lights'); D.tag('lights'); const best = lv('lights') > 2, col = best ? BRONZE : C.brass;   // brass (then bronze) caps and feet on the hurricane lamp
     const y = dinghy ? S.boomY - 0.42 : m.y - 0.42, z = dinghy ? S.mastZ - 0.14 : m.z + mastR(m, y) + 0.12, k = best ? 1.25 : 1;
@@ -2824,16 +2907,16 @@ function smallTiller(TB, G, up) {
   TB.box(0.05, 0.07, 0.07, C.trim, 0, 0.08, -0.1);
   if (dinghy) {
     TB.box(0.036, 0.78, 0.13, C.trim, 0, -0.22, -0.1);                                                      // rudder stock, hung on the transom
-    TB.box(0.03, 0.5, 0.3 * rw, up.rudder ? C.bottom : C.trim, 0, -0.71, -0.1 - 0.15 * rw + 0.065);          // blade
-    if (up.rudder) TB.box(0.07, 0.03, 0.3 * rw, rl > 2 ? BRONZE : C.metal, 0, -0.965, -0.1 - 0.15 * rw + 0.065);
-    if (rl > 1) for (const y of [-0.55, -0.85]) TB.box(0.044, 0.026, 0.3 * rw + 0.012, STRAP, 0, y, -0.1 - 0.15 * rw + 0.065);
+    HULLS.buildRudderBlade(TB, up.rudder ? C.bottom : C.trim, -0.1 - 0.15 * rw + 0.065, -0.71, 0.5, 0.3 * rw, 0.034);   // a shaped blade, its foot rounded aft
+    if (up.rudder) TB.box(0.07, 0.03, 0.2 * rw, rl > 2 ? BRONZE : C.metal, 0, -0.965, -0.1 - 0.1 * rw + 0.065);
+    if (rl > 1) for (const y of [-0.55, -0.82]) TB.box(0.044, 0.026, 0.2 * rw, STRAP, 0, y, -0.1 - 0.1 * rw + 0.065);
     if (rl > 2) TB.rod(V(0, 0.103, 0.45), V(0, 0.118, 0.98), 0.012, 0.01, C.trim, 5, true);   // a tiller extension
     for (const y of [-0.12, -0.42]) TB.box(0.05, 0.03, 0.05, C.metal, 0, y, -0.03);                         // pintles
   } else {
     TB.box(0.04, 0.72, 0.1, C.trim, 0, -0.2, -0.085);
-    TB.box(0.03, 0.36, 0.5 * rw, C.bottom, 0, -0.6, -0.035 - 0.25 * rw);                                    // a broad, shallow blade
-    if (up.rudder) TB.box(0.08, 0.03, 0.5 * rw, rl > 2 ? BRONZE : C.metal, 0, -0.785, -0.035 - 0.25 * rw);
-    if (rl > 1) for (const y of [-0.45, -0.72]) TB.box(0.044, 0.026, 0.5 * rw + 0.012, STRAP, 0, y, -0.035 - 0.25 * rw);
+    HULLS.buildRudderBlade(TB, C.bottom, -0.035 - 0.25 * rw, -0.6, 0.36, 0.5 * rw, 0.04);                    // a broad, shallow blade, shaped
+    if (up.rudder) TB.box(0.08, 0.03, 0.3 * rw, rl > 2 ? BRONZE : C.metal, 0, -0.785, -0.035 - 0.15 * rw);
+    if (rl > 1) for (const y of [-0.45, -0.68]) TB.box(0.05, 0.026, 0.3 * rw, STRAP, 0, y, -0.035 - 0.15 * rw);
     if (rl > 2) TB.rod(V(0, 0.103, 0.45), V(0, 0.118, 0.98), 0.012, 0.01, C.trim, 5, true);
     for (const y of [-0.1, -0.4]) TB.box(0.055, 0.03, 0.05, C.metal, 0, y, -0.025);
   }

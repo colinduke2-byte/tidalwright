@@ -10,8 +10,9 @@
 // shipyard.js takes her tier entry (TIER) and sails her with ocean.js through boat.tune and the sail plan, as every boat.
 // Boat space: +z bow, +x port, y up, waterline y = 0. Her tier number is never written: shipyard.js tierOf('yacht').
 //
-// Left out: a spinnaker. A spinnaker needs a pole, its own sheet and guy, and a sail shape of its own that sets and
-// collapses with the apparent wind; ship.js has only boom sails and headsails on stays, so it waits for a rig upgrade.
+// Left out: a flown spinnaker. It needs its own sheet and guy, and a sail shape of its own that sets and collapses with
+// the apparent wind; ship.js has only boom sails and headsails on stays, so it waits for a rig upgrade. Her pole is stowed on
+// deck and the sail is in its bag on the foredeck (racingGear).
 import * as THREE from 'three';
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -299,10 +300,65 @@ export function buildDeck(B, D, G, K, glass) {
     for (let k = 0; k < N; k++) D.rod(at(lerp(z0, z1, k / N)), at(lerp(z0, z1, (k + 1) / N)), 0.014, 0.014, BR, 4);
     const c = at(0.5); D.box(0.05, 0.035, 0.12, BR, c.x, c.y + 0.012, c.z); D.box(0.03, 0.07, 0.05, K.C.dark, c.x, c.y + 0.06, c.z);
   }
+  racingGear(B, D, G, K);
   // the boom crutch, stowed upright in its socket at the doghouse's after edge to starboard
   tag('crutch');
   { const h = G.houses[0], x = -h.w * 0.89 + 0.06, z = h.z0 + 0.12, y = dy(z);
     B.rod(V(x, y, z - 0.02), V(x, y + 0.38, z - 0.02), 0.02, 0.018, C.trim, 5, true); B.box(0.05, 0.07, 0.04, BR, x, y + 0.03, z - 0.02); }
+}
+// Her racing deck hardware: the mainsheet traveller on the doghouse roof (a car on the horse, end stops, its control
+// lines), the halyards led aft from turning blocks at the mast's foot along the deck to an organiser at the doghouse's fore
+// face and on its roof to a bank of clutches each side, a halyard winch abaft each bank, foot chocks and winch-handle
+// pockets in the cockpit, the spinnaker pole stowed in chocks on the starboard deck and the spinnaker in its bag forward.
+// Tags: 'horse' (on the horse), 'yachtroof' (on the doghouse), 'yachtlines' (on the deck), 'cockpit', 'yachtpole', 'yachtbag'.
+// (No flown spinnaker: ship.js sheets and sets only boom sails and headsails on stays; see the note at the top.)
+const SPI = { pole: { a: [-0.74, 3.95], b: [-0.3, 7.55], r: 0.034 }, bag: { x: 0.42, z: 6.55, r: 0.2 } };
+function racingGear(B, D, G, K) {
+  const { V, C } = K, dy = K.deckHeight, BR = YACHT.bronze, h = G.houses[0], m = G.masts[0];
+  const top = dy((h.z0 + h.z1) / 2) + h.h, wt = h.w * 0.89, rw = wt + 0.07, cr = rw * 0.45, tw = top + 0.025;
+  const roofY = (x) => { const ax = Math.abs(x); return top + 0.02 + 0.065 * (ax <= cr ? 1 : Math.max(0, 1 - (ax - cr) / (rw - cr))); };
+  const cyl = (T, r0, r1, hh, col, x, y, z) => T.geo(new THREE.CylinderGeometry(r1, r0, hh, 10), col, T.at(x, y, z));
+  // the traveller car on the horse (ship.js: the bar's top at roofTop + 0.04), its end stops and the control lines between them
+  { const z = K.horseZ(m), y = K.roofTop(G, z) + 0.04;
+    B.tag('horse'); for (const sx of [1, -1]) B.box(0.025, 0.035, 0.09, C.dark, sx * 0.05, y + 0.0175, z);   // the car's cheeks either side of the sheet's block (ship.js)
+    for (const sx of [1, -1]) B.box(0.03, 0.045, 0.07, BR, sx * 0.29, y + 0.02, z);
+    D.tag('horse'); for (const sx of [1, -1]) { D.rod(V(sx * 0.065, y + 0.02, z + 0.025), V(sx * 0.275, y + 0.02, z + 0.025), 0.005, 0.005, C.rope, 3); D.box(0.04, 0.02, 0.03, C.dark, sx * 0.25, y + 0.03, z - 0.05); } }
+  // the halyards: three a side from turning blocks at the mast's foot, along the deck outboard of the skylight, into an
+  // organiser at the doghouse's fore face; on the roof they come out of a second organiser and run aft into the clutches
+  const xs = [0.4, 0.44, 0.48], zc = 0.23, zw = -0.22, zo = h.z1 - 0.12 + 0.03;
+  for (const sx of [1, -1]) {
+    B.tag('yachtlines'); D.tag('yachtlines');
+    const zt = m.z - 0.45; B.box(0.16, 0.06, 0.07, BR, sx * 0.2, dy(zt) + 0.03, zt);   // the turning blocks' plate at the mast's foot
+    xs.forEach((x, k) => {
+      const a = V(sx * (0.15 + 0.03 * k), dy(zt) + 0.04, zt - 0.04), b = V(sx * x, dy(2.6) + 0.012, 2.6), c = V(sx * x, dy(0.73) + 0.012, 0.73);
+      D.rod(a, b, 0.0055, 0.0055, k === 1 ? C.stripe : C.rope, 3); D.rod(b, c, 0.0055, 0.0055, k === 1 ? C.stripe : C.rope, 3);
+      cyl(D, 0.024, 0.024, 0.02, BR, sx * (0.15 + 0.03 * k), dy(zt) + 0.07, zt - 0.02);
+    });
+    B.tag('yachtroof');
+    B.box(0.2, 0.07, 0.1, BR, sx * 0.44, dy(0.72) + 0.035, h.z1 + 0.05);   // the organiser at the fore face's foot
+    D.tag('yachtroof');
+    xs.forEach((x, k) => { const xr = sx * (0.335 + 0.05 * k), y = roofY(xr); D.rod(V(xr, y + 0.012, zo - 0.02), V(xr, y + 0.022, zc + 0.06), 0.0055, 0.0055, k === 1 ? C.stripe : C.rope, 3); });
+    { const xr = sx * 0.385; B.box(0.17, 0.025, 0.06, BR, xr, roofY(xr) + 0.008, zo); }   // the roof organiser
+    for (let k = 0; k < 3; k++) {   // the clutches: a body and its lever
+      const xr = sx * (0.335 + 0.05 * k), y = roofY(xr); B.box(0.042, 0.05, 0.12, C.dark, xr, y + 0.02, zc); D.box(0.03, 0.014, 0.09, C.stripe, xr, y + 0.05, zc - 0.01, -0.25, 0, 0);
+    }
+    { const xr = sx * 0.4, y = roofY(xr);   // the halyard winch abaft the clutches
+      cyl(B, 0.068, 0.064, 0.03, C.dark, xr, y + 0.008, zw); cyl(B, 0.055, 0.044, 0.08, C.metal, xr, y + 0.063, zw); cyl(B, 0.058, 0.058, 0.018, C.dark, xr, y + 0.112, zw); cyl(B, 0.048, 0.036, 0.02, C.metal, xr, y + 0.13, zw);
+      D.rod(V(xr - sx * 0.05, y + 0.08, zw + 0.02), V(xr - sx * 0.02, y + 0.08, zc - 0.07), 0.005, 0.005, C.stripe, 3); }   // a halyard's tail from its clutch round the drum
+  }
+  // the cockpit: foot chocks across the sole for the crew when she heels, a winch-handle pocket inside each coaming
+  B.tag('cockpit'); for (const z of [-1.25, -0.78]) B.box(1.0, 0.03, 0.045, C.trim, 0, dy(z) + 0.012 + 0.015, z);
+  D.tag('cockpit'); for (const sx of [1, -1]) { D.box(0.03, 0.17, 0.1, C.dark, sx * 0.665, 0.66, -1.05); D.rod(V(sx * 0.66, 0.66, -1.05), V(sx * 0.66, 0.78, -1.05), 0.012, 0.012, C.metal, 5); }
+  // the spinnaker pole, stowed in chocks along the starboard deck, its end fittings dark
+  { const P = SPI.pole, a = V(P.a[0], dy(P.a[1]) + P.r + 0.04, P.a[1]), b = V(P.b[0], dy(P.b[1]) + P.r + 0.04, P.b[1]), d = b.clone().sub(a).normalize();
+    B.tag('yachtpole'); B.rod(a, b, P.r, P.r, '#d4dade', 8, false);
+    for (const [p, s] of [[a, -1], [b, 1]]) B.rod(p, p.clone().addScaledVector(d, s * 0.14), P.r + 0.006, P.r - 0.004, C.dark, 8, true);
+    D.tag('yachtpole'); for (const u of [0.15, 0.5, 0.85]) { const c = a.clone().lerp(b, u); D.box(0.1, c.y - P.r - dy(c.z) + 0.02, 0.06, C.trim, c.x, (c.y - P.r + dy(c.z)) / 2 + 0.005, c.z, 0, Math.atan2(d.x, d.z), 0); } }
+  // the spinnaker in its bag, lashed down on the port foredeck abreast of the fore hatch
+  { const S = SPI.bag, y = dy(S.z);
+    B.tag('yachtbag'); B.geo(new THREE.SphereGeometry(1, 10, 7), '#2f5f8f', B.at(S.x, y + S.r * 0.62, S.z, 0, 0.3, 0, S.r * 0.85, S.r * 0.75, S.r * 1.3));
+    D.tag('yachtbag'); D.geo(new THREE.TorusGeometry(0.045, 0.012, 4, 10), C.rope, D.at(S.x, y + S.r * 1.36, S.z, Math.PI / 2, 0, 0));
+    cyl(D, 0.05, 0.035, 0.05, '#2f5f8f', S.x, y + S.r * 1.36, S.z); }
 }
 /** The rail across her counter (ship.js, in place of a taffrail): a low varnished rail on the covering board, under the tiller's
  *  sweep, on three bronze chocks; the rod holders and the grill's clamp are made fast to it. */
