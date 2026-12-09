@@ -393,3 +393,11 @@ the fastest thing at sea. The twelve boats stay sailable alone at full speed, as
 7. **Repairs on a ship:** a real sink (6,000 for a full hull repair at 150,000) or capped at the three-master's cost?
 8. **Camera:** may a ship have its own helm camera, higher and further back than the locked Phase 8 one?
 9. **Names:** "Trading junk" for the junk-rigged trader; the three-master no longer called the flagship once the ship exists?
+
+## The user's decisions (9 December 2026)
+- Flagship: option C. The 24 m brigantine first (the first square sails), then the 55 m four-masted barque.
+- In port: the barque is a true 55 m ship. She anchors off every town, you go ashore in a working ship's boat, and a
+  tow service brings her in and out of harbour.
+- Unlock: buy any time once you can afford her, like every other boat.
+- Prices: the eight price changes and the three-master's `polar.free` 1.4 are approved (wip/p9-prices).
+- Still open: crew numbers on the ships, repair cost on a ship, a separate ship camera.
