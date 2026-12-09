@@ -166,7 +166,7 @@ export function buildRudderBlade(TB, color, zc, yc, h, w, thick = 0.07, flag = 0
 
 // ───────────────────────────── Hull dress ─────────────────────────────
 // Drawn on the hull after ship.js buildBigHull, from the lines in use (K: ship.js KIT): the rubbing strakes and the cove
-// line, the stem (a post, a band, or a clipper's knee and trailboard), the transom's crown. Tagged 'hullswale', 'hullsstem',
+// line, the stem (a post, a band, or a clipper's knee and trailboard), the transom's crown. The strakes are tagged 'hull'; the stem 'hullsstem',
 // 'hullsknee', 'hullscrown' (tests/ship/clip.mjs mounts 'hulls*' on the hull, rail, keel and the gear that is bolted through them).
 export function buildHullDress(B, G, K) {
   const H = HULLS[G.tier]; if (!H) return;
@@ -174,9 +174,9 @@ export function buildHullDress(B, G, K) {
   const hb = (z, y) => K.halfBreadth(z, y);
   const pick = (c) => (c === 'trim' ? C.trim : c === 'stripe' ? C.wale || C.stripe : c === 'hull' ? C.hull : c === 'gilt' ? H.gilt || '#d4ac4e' : c || C.trim);
   // A strip standing proud of the hull along a line that follows the sheer: rubbing strakes and the cove line.
-  B.tag('hullswale');
+  B.tag('hull');   // (part of the hull: boatlooks.js reads anything else near the rail as an obstacle for its lines)
   for (const w of H.wale) {
-    const [hPl, proud, col = 'trim', hh0 = 0.07] = w, hh = hh0 * dk, zEnd = bow - 0.04 * dk, n = Math.max(12, Math.round((zEnd - stern) / 0.3));
+    const [hPl, proud, col = 'trim', hh0 = 0.07] = w, hh = hh0 * dk, zEnd = bow - 0.2 * dk, n = Math.max(12, Math.round((zEnd - stern) / 0.3));
     const color = pick(col);
     const row = (z) => {
       const yc = K.sheerAt(z) - hPl * 0.15 * dk, yb = yc - hh / 2, yt = yc + hh / 2, p = proud * dk * (1 - 0.75 * sstep(zEnd - 1.4 * dk, zEnd, z));

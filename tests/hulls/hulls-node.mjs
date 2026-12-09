@@ -42,7 +42,7 @@ for (const t of Object.keys(H.HULLS).map(Number)) {
       if (o.name === 'ship-hull') for (let i = 1; i < p.length; i += 3) keelY = Math.min(keelY, p[i]);
     });
     if (nan) fail(`tier ${t}: ${nan} bad numbers`);
-    if (t && !parts.has('hullswale') && H.HULLS[t].wale.length) fail(`tier ${t}: no wale`);
+    if (t && !parts.has('hullsstem') && !parts.has('hullsknee')) fail(`tier ${t}: no stem`);
     const mat = model.root.getObjectByName('ship-hull').material;
     if (!mat.userData.patina || Math.abs(mat.userData.patina.value.y - (P.PATINA_AGE[t] ?? 0.3)) > 1e-6) fail(`tier ${t}: age`);
     P.setHullWear(model.root, 0.5); if (mat.userData.patina.value.x !== 0.5) fail(`tier ${t}: wear`);

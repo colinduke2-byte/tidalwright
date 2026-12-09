@@ -339,7 +339,7 @@ function buildBigHull(B) {
     const z = lerp(HL.stern + 0.35, HL.bow - 1.2, k / nSt), y0 = sheerAt(z) - HL.bul, y1 = sheerAt(z) - 0.03 * dk;
     for (const sx of [1, -1]) { const x0 = deckEdge(z) - 0.035 * dk, x1 = Math.max(0, beamAt(z) - 0.075 * dk) - 0.03 * dk; B.quad(V(sx * x0, y0, z - 0.03 * dk), V(sx * x0, y0, z + 0.03 * dk), V(sx * x1, y1, z + 0.03 * dk), V(sx * x1, y1, z - 0.03 * dk), C.margin, V(-sx, 0, 0), V(-sx, 0, 0), V(-sx, 0, 0), V(-sx, 0, 0)); }
   }  // Her own character (hulls.js): rubbing strakes, the stem or the clipper's knee, the transom's crown.
-  { const G = RIG.find((g) => g.lines === HL); if (G) HULLS.buildHullDress(B, G, KIT); }
+  { const G = RIG.find((g) => g.lines === HL); if (G) { HULLS.buildHullDress(B, G, KIT); B.tag('bulwark'); } }   // (what is added next keeps the tag it had)
 }
 
 function buildFittings(B) {
