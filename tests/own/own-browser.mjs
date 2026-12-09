@@ -21,9 +21,13 @@ const panel = await q(() => {
   const T = window.__tw; T.yard.open();
   document.querySelector('.twy-panel [data-act="tab"][data-tab="paint"]').click();
   const p = document.querySelector('.twy-panel');
-  return { heads: [...p.querySelectorAll('.twy-group')].map((e) => e.textContent), buttons: p.querySelectorAll('[data-act="own"]').length };
+  // (the string lights and their colour are cards in the one "Deck and lights" group, after the deck's own lamps)
+  const g = [...p.querySelectorAll('.twy-group')].find((e) => e.textContent === 'Deck and lights'), cardsOf = g && g.nextElementSibling;
+  return { heads: [...p.querySelectorAll('.twy-group')].map((e) => e.textContent), buttons: p.querySelectorAll('[data-act="own"]').length,
+    lightsIn: !!(cardsOf && cardsOf.querySelector('[data-act="own"][data-k="string"]') && cardsOf.querySelector('[data-act="own"][data-k="lampcol"]') && cardsOf.querySelector('[data-act="deck"][data-k="string"]')) };
 });
-ok(['At the helm', 'Deck lights', 'Her name and burgee', 'Setting out the cabin'].every((x) => panel.heads.includes(x)) && panel.buttons > 30, 'the Paint tab has the four new groups', panel);
+ok(['At the helm', 'Deck and lights', 'Her name and burgee', 'Setting out the cabin'].every((x) => panel.heads.includes(x)) && !panel.heads.includes('Deck lights') && panel.lightsIn && panel.buttons > 30,
+  'the Paint tab has the new groups, every lamp in the one "Deck and lights" group', panel);
 const buy = (k, i) => q(([k, i]) => {
   const T = window.__tw, before = T.state.g.money, b = document.querySelector(`.twy-panel [data-act="own"][data-k="${k}"][data-i="${i}"]`);
   if (!b) return { missing: true };
