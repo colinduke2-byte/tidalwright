@@ -23,16 +23,16 @@ import { HELM, seatBox } from './helmseats.js';
 // face (z), work a working boat's well (painted capping, no winches), dark a varnished well (the yacht), front a board
 // across the forward end (her house is further forward).
 export const COCKPIT = {
-  sloop: { aft: -2.95, laz: -2.62 },
+  sloop: { aft: -2.9, laz: -2.62 },   // (her bait box stands on deck aft of the well)
   cutter: { aft: -2.97, laz: -2.6 },
   schooner: { aft: -3.0, laz: -2.6 },
   classic: { aft: -3.0, laz: -2.6 },
   ketch: { aft: -3.0, laz: -2.6 },
-  yacht: { aft: -2.95, laz: -2.62, dark: true },
+  yacht: { aft: -2.9, laz: -2.62, dark: true },   // (her stern rail comes down just aft of the well)
   smack: { aft: -3.0, laz: -2.6, work: true },
   lugger: { aft: -3.0, laz: -2.6, fwd: -0.45, work: true, front: true },
 };
-const WELL = { x: HELM.coamX, t: HELM.coamW, top: HELM.coamTop, cap: 0.025, capW: 0.1, lazTop: 0.8, solePly: 0.012, nSeg: 6, winch: -0.95 };
+const WELL = { x: HELM.coamX, t: HELM.coamW, top: HELM.coamTop, cap: 0.025, capW: 0.09, lazTop: 0.8, solePly: 0.012, nSeg: 6, winch: -0.95 };
 const CREW_ROD_Z = -2.35;   // crew.js: the hand at the stern rod stands here, in the well forward of the lazarette
 const SOLE_DECK = 1;   // the sole and the lids carry the deck plank flag (ship.js hull material): planks for nothing
 
@@ -70,18 +70,18 @@ export function buildCockpit(B, G, K) {
   const y0 = Math.min(dy(aft), dy(fwd)) - 0.03, yc = top - WELL.cap;
   for (const sx of [1, -1]) {
     B.box(WELL.t, yc - y0, fwd - aft, wall, sx * WELL.x, (yc + y0) / 2, (aft + fwd) / 2);
-    B.box(WELL.capW, WELL.cap, fwd - aft + 0.06, cap, sx * (WELL.x + (WELL.capW - WELL.t) / 2 - 0.005), top - WELL.cap / 2, (aft + fwd) / 2);
+    B.box(WELL.capW, WELL.cap, fwd - aft + 0.06, cap, sx * (xi - WELL.capW / 2), top - WELL.cap / 2, (aft + fwd) / 2);   // (proud inboard only: the side decks' gear stands against the coamings' outer faces)
   }
   // The after end: the coaming across the stern (low enough for the tiller to swing over it), and the lazarette locker.
   B.box(2 * xi, yc - y0, 0.06, wall, 0, (yc + y0) / 2, aft - 0.03);
-  B.box(2 * xi + 0.04, WELL.cap, WELL.capW, cap, 0, top - WELL.cap / 2, aft - 0.03);
+  B.box(2 * xi, WELL.cap, WELL.capW, cap, 0, top - WELL.cap / 2, aft - 0.03 + (WELL.capW - 0.06) / 2);
   { const ly0 = dy(laz) - 0.02, yl = WELL.lazTop;
     B.box(2 * xin, yl - ly0, laz - aft, wall, 0, (yl + ly0) / 2, (aft + laz) / 2);                                  // the locker
     slab(B, 2 * xin - 0.06, 0.02, laz - aft - 0.06, C.trim, 0, yl + 0.01, (aft + laz) / 2, 0, SOLE_DECK);          // its lid
     B.box(2 * xin, 0.03, 0.03, cap, 0, yl + 0.005, laz + 0.005); }                                                  // the lid's front edge
   if (P.front) {   // the forward end: a board across (her house is further forward)
     B.box(2 * xin, yc - y0, 0.05, wall, 0, (yc + y0) / 2, fwd + 0.025);
-    B.box(2 * xi + 0.04, WELL.cap, WELL.capW, cap, 0, top - WELL.cap / 2, fwd + 0.025);
+    B.box(2 * xi, WELL.cap, WELL.capW, cap, 0, top - WELL.cap / 2, fwd + 0.025);
   }
   if (!P.work) for (const sx of [1, -1]) {   // sheet winches on the coaming tops (the upgrade's bigger drum stands in the same place)
     B.geo(new THREE.CylinderGeometry(0.055, 0.07, 0.12, 8), C.metal, B.at(sx * WELL.x, top + 0.06, WELL.winch));

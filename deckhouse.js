@@ -25,9 +25,10 @@ export const HOUSE = {
 
 /**
  * Build one house into B. h: the G.houses entry; glass: ship.js's glass list; i: its index (tag 'house' + i); K: ship.js KIT;
- * busy: z positions on this roof that something else uses (masts, sheet horses, a stove flue). Returns B.
+ * busy: z positions on this roof that something else uses (masts, sheet horses, a stove flue); panes: front windows (2, or 1 in
+ * the middle where a chart board hangs to one side of the front: parts2.js). Returns B.
  */
-export function buildDeckhouse(B, h, glass, i, K, busy = []) {
+export function buildDeckhouse(B, h, glass, i, K, busy = [], panes = 2) {
   const { C, V } = K, dy = K.deckHeight;
   B.tag('house' + i);
   const { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = h.top ?? dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.025;
@@ -96,9 +97,9 @@ export function buildDeckhouse(B, h, glass, i, K, busy = []) {
     B.box(Hh.w + 0.1, 0.012, Hh.hood - 0.03, roof, 0, hy + 0.11, zh + Hh.len + Hh.hood / 2);
   }
   // Front windows: two panes in varnished frames in the raked front of a trunk cabin wide enough (a doghouse has its own).
-  if (!h.dog && wt >= H.front.minW && h.h >= 0.45) {
+  if (!h.dog && panes && wt >= H.front.minW && h.h >= 0.45) {
     const F = H.front, yw = top - 0.04 - F.h / 2 - 0.05, yb = y0(z1), f = (yw - yb) / (tw - yb), lean = Math.atan(rake / (tw - yb)), zf = z1 - rake * f;
-    for (const sx of [1, -1]) {
+    for (const sx of panes > 1 ? [1, -1] : [0]) {
       const x = sx * (F.gap / 2 + F.w / 2);
       B.box(F.w + 0.05, F.h + 0.05, 0.018, C.trim, x, yw, zf + 0.004, -lean, 0, 0);
       glass.push([x, yw, zf + 0.015, 7, -lean, F.w, F.h]);
@@ -147,7 +148,7 @@ export function buildDeckhouse(B, h, glass, i, K, busy = []) {
 // ───────────────────────────── Deck furniture ─────────────────────────────
 export const FURN = {
   windlass: { minL: 9.5, r: 0.085, len: 0.5, cheek: [0.1, 0.4, 0.24], gap: 0.31 },   // the barrel windlass on the bigger boats (L m and up)
-  bitts: { minL: 9, post: 0.09, h: 0.28, apart: 0.22, in: 0.3, back: 3.0 },        // a pair of mooring bitts each side, back m from the bow
+  bitts: { minL: 9, post: 0.09, h: 0.28, apart: 0.22, x: 0.34, minX: 0.3, back: 1.25 },       // a pair of mooring bitts each side of the samson post (back m from the bow; the side decks forward are the parts')
   king: 0.17,                                                                         // m: the king plank's width (times her plank scale)
   scupper: { every: 1.3, w: 0.13, h: 0.035 },                                         // slots in the foot of the bulwark
 };
@@ -160,12 +161,12 @@ const furnKey = (G) => !G || G.small || G.cat || G.junk || G.yacht ? null : true
  */
 export function buildWindlass(B, G, K, z, y) {
   if (!furnKey(G) || G.L < FURN.windlass.minL) return false;
-  const { C, V } = K, W = FURN.windlass, s = Math.min(1.25, G.L / 12), r = W.r * s, half = W.gap * s;
+  const { C, V } = K, W = FURN.windlass, s = Math.min(1.25, G.L / 12), r = W.r * s, half = Math.min(W.gap * s, K.deckEdge(z) - 0.12 - 0.16 * s);   // (narrower where the bow is: clear of the bulwark)
   B.tag('windlass');
   B.geo(new THREE.CylinderGeometry(r, r, 2 * half - 0.02, 8), C.dark, B.at(0, y + 0.17 * s, z, 0, 0, Math.PI / 2));             // the barrel
   for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; B.box(2 * half - 0.12, 0.025, 0.035, C.trim, 0, y + 0.17 * s + Math.cos(a) * (r + 0.006), z + Math.sin(a) * (r + 0.006), a, 0, 0); }   // its whelps
   for (const sx of [1, -1]) {
-    B.geo(new THREE.CylinderGeometry(r * 1.1, r * 1.45, 0.1, 8), C.metal, B.at(sx * (half + 0.1 * s), y + 0.17 * s, z, 0, 0, sx * Math.PI / 2));   // the gypsy outboard of each cheek
+    B.geo(new THREE.CylinderGeometry(r * 1.1, r * 1.45, 0.1, 8), C.metal, B.at(sx * (half + 0.09 * s), y + 0.17 * s, z, 0, 0, sx * Math.PI / 2));   // the gypsy outboard of each cheek
     const [cw, ch, cd] = W.cheek;
     B.box(cw * s, ch * s, cd * s, C.trim, sx * half, y + ch * s / 2, z);                                     // the cheek
     B.box(cw * s + 0.03, 0.035, cd * s + 0.03, C.trim, sx * half, y + ch * s + 0.017, z);                    // its cap
@@ -188,12 +189,13 @@ export function buildDeckFurniture(B, D, G, K) {
     const a = lerp(za, zb, k / n), b = lerp(za, zb, (k + 1) / n);
     B.quad(V(kw, dy(a) + 0.006, a), V(kw, dy(b) + 0.006, b), V(-kw, dy(b) + 0.006, b), V(-kw, dy(a) + 0.006, a), C.margin, up, up, up, up, dk);
   }
-  // Mooring bitts: a pair of posts each side forward, with a bar between them (the sloop has her cleats).
+  // Mooring bitts: a pair of posts each side of the samson post, with a bar between them (the sloop has her cleats).
   if (G.L >= FURN.bitts.minL) {
     const F = FURN.bitts, z = bow - F.back;
     B.tag('cleats');
     for (const sx of [1, -1]) {
-      const x = sx * (K.deckEdge(z) - F.in), y = dy(z);
+      const xa = Math.min(F.x, K.deckEdge(z + F.apart / 2 + F.post) - 0.14), x = sx * xa, y = dy(z);   // (inboard of the bulwark where the bow narrows)
+      if (xa < F.minX) continue;   // no room beside the chain where her bow is fine (the classic)
       for (const dz of [-F.apart / 2, F.apart / 2]) { B.box(F.post, F.h, F.post, C.trim, x, y + F.h / 2, z + dz); B.box(F.post + 0.025, 0.03, F.post + 0.025, C.trim, x, y + F.h + 0.015, z + dz); }
       B.box(0.04, 0.04, F.apart + 0.08, C.dark, x, y + F.h * 0.6, z);
     }

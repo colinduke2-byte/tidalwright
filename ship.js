@@ -436,7 +436,7 @@ function buildDetails(B) {
   for (const x of [0.02, -0.28]) B.rod(V(x, ry - 0.2, -3.01), V(x, ry + 0.08, -3.09), 0.03, 0.03, C.dark, 6);
   B.rod(V(-0.28, ry - 0.12, -3.04), V(-0.28, ry + 1.5, -3.52), 0.014, 0.006, '#b98a4a', 4); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), C.dark, B.at(-0.31, ry + 0.24, -3.14, 0, 0, Math.PI / 2));
   B.tag('baitbox'); B.box(0.26, 0.14, 0.17, '#3f7f6a', 0.32, dy(-3.11) + 0.07, -3.11); B.box(0.28, 0.035, 0.19, '#56a188', 0.32, dy(-3.11) + 0.155, -3.11); B.box(0.1, 0.02, 0.02, C.dark, 0.32, dy(-3.11) + 0.185, -3.11);
-  B.tag('cooler'); B.box(0.4, 0.26, 0.28, WHITE, -0.45, dy(-0.72) + 0.13, -0.72); B.box(0.42, 0.06, 0.3, BLUE, -0.45, dy(-0.72) + 0.29, -0.72); B.box(0.16, 0.02, 0.03, WHITE, -0.45, dy(-0.72) + 0.33, -0.72);
+  B.tag('cooler'); B.box(0.4, 0.26, 0.28, WHITE, -0.45, dy(-0.72) + 0.145, -0.72); B.box(0.42, 0.06, 0.3, BLUE, -0.45, dy(-0.72) + 0.305, -0.72); B.box(0.16, 0.02, 0.03, WHITE, -0.45, dy(-0.72) + 0.345, -0.72);   // (on the cockpit sole)
   // A bucket on the starboard side deck.
   B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(-0.9, dy(-1.9) + 0.09, -1.9)); B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', B.at(-0.9, dy(-1.9) + 0.02, -1.9));
   B.geo(new THREE.TorusGeometry(0.095, 0.008, 3, 8, Math.PI), C.metal, B.at(-0.9, dy(-1.9) + 0.18, -1.9));
@@ -1671,8 +1671,8 @@ function buildMastUnit(B, staff, i, m) {
 // A deck house or hatch: sides that lean in, a crowned roof with a wooden edge; portholes go to the glass list.
 // Every house but the catamaran's and the junk's (legacy: their own agents' boats) is built by deckhouse.js; busy: z
 // positions on its roof that other gear uses (deckhouse.js keeps its skylight clear of them).
-function buildHouse(B, h, glass, i = 0, legacy = true, busy = []) {
-  if (!legacy) return buildDeckhouse(B, h, glass, i, KIT, h.flueZ != null ? busy.concat(h.flueZ) : busy);
+function buildHouse(B, h, glass, i = 0, legacy = true, busy = [], panes = 2) {
+  if (!legacy) return buildDeckhouse(B, h, glass, i, KIT, h.flueZ != null ? busy.concat(h.flueZ) : busy, panes);
   B.tag('house' + i);
   const dy = deckHeight, { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.025;
   const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.stripe;
@@ -1721,7 +1721,7 @@ function buildHouse(B, h, glass, i = 0, legacy = true, busy = []) {
 function buildBigFittings(B, G, glass, D) {
   const dy = deckHeight, bow = G.bow, dk = HL.dk;
   const busy = G.masts.flatMap((m) => [m.z, horseZ(m)]);
-  G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy));
+  G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy, G.lugger ? 1 : 2));   // (the lugger's chart board hangs on her house front)
   const ckp = buildCockpit(B, G, KIT);   // the well and its coamings, winches (cockpits.js); the junk keeps the old tray
   if (!ckp) {
   B.tag('cockpit');
