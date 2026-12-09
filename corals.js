@@ -431,7 +431,7 @@ export const CORAL_KINDS = {
   barrel:    { name: 'Giant barrel sponge', h: 1.2, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', s: [0.7, 1.6], hMax: 1.8, foot: 0.6, align: 0.3, col: { r: 0.5, y: 0.45 }, cast: true },
   tube:      { name: 'Tube sponge', h: 1.3, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', s: [0.7, 1.4], foot: 0.3, align: 0.5 },
   vase:      { name: 'Azure vase sponge', h: 0.95, variants: [() => vaseSponge(251)], pal: 'vase', s: [0.6, 1.3], foot: 0.4, align: 0.4 },
-  rope:      { name: 'Rope sponge', h: 0.9, variants: [() => ropeSponge(311, 4), () => ropeSponge(312, 6)], pal: 'rope', s: [0.6, 1.2], foot: 0.35, align: 0.5, occ: false },
+  rope:      { name: 'Rope sponge', h: 0.9, variants: [() => ropeSponge(311, 5)], pal: 'rope', s: [0.6, 1.2], foot: 0.35, align: 0.5, occ: false },
   encrust:   { name: 'Encrusting sponge', h: 0.1, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', s: [0.6, 1.7], sy: [0.8, 1.2], foot: 0.4, align: 1.0, sink: 0.02, small: true, occ: false },
   coralline: { name: 'Coralline algae', h: 0.08, variants: [() => coralline(261)], pal: 'coralline', s: [0.7, 1.8], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
   grass:     { name: 'Sea grass', h: 0.9, variants: [() => seaGrass(161)], mat: 'sway', pal: 'grass', s: [0.8, 1.5], foot: 0.3, align: 0.3, small: true, occ: false },
