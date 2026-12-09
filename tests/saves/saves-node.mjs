@@ -7,7 +7,6 @@ import { CREATIVE_SAVE_KEY } from '../../modes.js';
 // Checks that fail because of a real bug in the game (not in this test). Each entry is "fixture: check name" and is described in the
 // report. An expected failure that starts to pass is reported as FIXED and fails the run, so this list cannot go stale.
 const EXPECTED_FAILURES = [
-  'damaged-bag-null.json: a failed load leaves the game state untouched',
 ];
 
 let fails = 0;

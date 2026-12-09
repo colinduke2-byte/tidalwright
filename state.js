@@ -176,7 +176,8 @@ export function createGameState() {
       try {
         const raw = localStorage.getItem(S.saveKey); if (!raw) return false;
         const g = migrate(JSON.parse(raw)); if (!g) return false;
-        S.g = g; nextId = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));
+        const id = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));   // before S.g changes: a bad save fails without leaving half of itself loaded
+        S.g = g; nextId = id;
         S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
       } catch (e) { return false; }
     },
