@@ -72,7 +72,9 @@ if (want('day')) {
 }
 if (want('evening')) {
   await toTown();
-  await R.ev(() => { const T = window.__tw; T.state.g.time = 20.4 / 24 * 1200; T.advance(80); const t = T.town.layout.spots.tavern; window.CR.aim({ x: t.x, y: T.world.groundAt(t.x, t.z), z: t.z }, 9, 0.6, 3, 1, 45); });
+  await R.ev(() => { const T = window.__tw; T.state.g.time = 20.4 / 24 * 1200; });
+  for (let i = 0; i < 8; i++) await R.ev(() => window.__tw.advance(10));
+  await R.ev(() => { const T = window.__tw; const t = T.town.layout.spots.tavern; window.CR.aim({ x: t.x, y: T.world.groundAt(t.x, t.z), z: t.z }, 9, 0.6, 3, 1, 45); });
   const folk = await R.ev(() => window.__tw.town.folk.map((F) => ({ id: F.d.id, vis: F.rig.root.visible && !F.inside, act: F.fa.act, lan: +F.fa.layers.lantern.toFixed(2), st: F.st })));
   console.log('evening', JSON.stringify(folk));
   await R.shot('folk-tavern-evening', { info: true });
