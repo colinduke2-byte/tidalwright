@@ -123,7 +123,7 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
   // (capture phase: camera.js, the spear and the rod never see it while the camera is in use)
   const onGame = (e) => !el || e.target === el;
   const sens = () => 1 / Math.max(1, W.zoom || 1);   // finer at a long zoom
-  function turn(dx, dy, k) { P.yaw = wrap(P.yaw - Math.max(-150, Math.min(150, dx)) * k * sens()); P.pitch = clampPitch(P.pitch - Math.max(-150, Math.min(150, dy)) * k * sens()); }
+  function turn(dx, dy, k) { k *= cam && Number.isFinite(cam.sensitivity) ? cam.sensitivity : 1; P.yaw = wrap(P.yaw - Math.max(-150, Math.min(150, dx)) * k * sens()); P.pitch = clampPitch(P.pitch - Math.max(-150, Math.min(150, dy)) * k * sens() * (cam && cam.invertY ? -1 : 1)); }   // the player's look sensitivity and invert Y (camera.js)
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || !onGame(e)) return;
     if (!P.on) { if (e.button === 0 && held() && !state.paused && !uiOpen() && !player.indoors) { if (raise()) e.stopImmediatePropagation(); } return; }

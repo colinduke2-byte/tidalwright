@@ -6,6 +6,8 @@
 // The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
 import { SAVE_KEY } from './state.js';
 import { MODES, MODE_ORDER, newGameMode, saveKeyFor } from './modes.js';   // Normal, Survival, Wayfinder and Creative, chosen on the title screen (modes.js)
+import { ACTIONS, codeLabel, keyLabel, onBindingsChange } from './controls-settings.js';   // the player's keys (Settings, Keys)
+export { keyFor, keyLabel, isAction, held } from './controls-settings.js';
 
 const CSS = `
 .twm, .twm * { box-sizing: border-box; }
@@ -148,6 +150,17 @@ export const CONTROLS = [   // (exported: firsthour.js builds its prompts from i
     ['Binoculars', 'For spotting and naming birds, from the pause menu. Lower them and raise the camera to take the picture']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
+// The player's keys: each row keeps its default keys, gets the actions they belong to as a third entry ([keys, text, ids]),
+// and its key cell is redrawn with the current bindings whenever they change (controls-settings.js).
+const DEF_ID = Object.fromEntries(ACTIONS.map((a) => [codeLabel(a.def), a.id]));
+const ROW_KEYS = new Map();
+for (const [, rows] of CONTROLS) for (const row of rows) {
+  const ids = [];
+  const tpl = String(row[0]).replace(/<kbd>(.*?)<\/kbd>/g, (m, lab) => { const id = lab === 'Shift' && /^Mend/.test(row[1]) ? null : DEF_ID[lab]; if (!id) return m; ids.push(id); return '\u0000' + id + '\u0000'; });
+  if (ids.length) { ROW_KEYS.set(row, tpl); row[2] = ids; }
+}
+function refreshControls() { for (const [row, tpl] of ROW_KEYS) row[0] = tpl.replace(/\u0000(\w+)\u0000/g, (m, id) => kbd(keyLabel(id))); }
+refreshControls(); onBindingsChange(refreshControls);
 
 export function createMenu({ state, settings, renderer, canOpen = () => true }) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
@@ -261,6 +274,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     if (view === 'controls') {
       return `<div class="twm-bar"><h1 id="twmH">Controls</h1>${btn('back', 'Back', { primary: true }).replace('class="twm-btn', 'class="twm-btn slim')}</div>
         <div class="twm-grid">${CONTROLS.map(([h, rows]) => `<section class="twm-sec"><h2>${esc(h)}</h2>${rows.map(([k, t]) => `<div><dt>${k}</dt><dd>${esc(t)}</dd></div>`).join('')}</section>`).join('')}</div>
+        <p class="twm-menu-note">These are your keys. Change any of them in Settings, under Keys.</p>
         <p class="twm-menu-note">Star data from the HYG database by David Nash (CC BY-SA 4.0). Constellation lines from d3-celestial by Olaf Frohn (BSD licence).</p>`;
     }
     if (view === 'settings') {

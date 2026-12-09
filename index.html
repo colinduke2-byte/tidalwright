@@ -81,6 +81,7 @@
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
+import { createControlsSettings } from './controls-settings.js';   // first: its key remap layer must run before every other key listener
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
@@ -100,7 +101,8 @@ import { createReflection } from './reflect.js';                         // isla
 import { createPost } from './post.js';                                  // the filmic look: bloom, highlight roll-off, colour grade
 import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
-import { createHud } from './hud.js';
+import { createHud, setHudTextScale } from './hud.js';
+import { UI_PX } from './ui-style.js';
 import { prewarmGame, prewarmWanted } from './prewarm.js';             // the loading card: shaders, geometry and textures ready before the first frame
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
@@ -431,6 +433,7 @@ const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, da
 const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 const achievements = createAchievements({ state, journal, boat, docking });
+const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...trails.places);   // Phase 8 plants: the island trails (journal)
@@ -864,7 +867,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
