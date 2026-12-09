@@ -17,7 +17,8 @@ const added = [];   // objects passed to Object3D.add since the last update (and
 function hookAdd() {
   if (hooked) return; hooked = true;
   const add = THREE.Object3D.prototype.add;
-  THREE.Object3D.prototype.add = function (...objs) { const r = add.apply(this, objs); if (added.length < 20000) for (const o of objs) if (o && o.isObject3D) added.push(o); return r; };
+  // a page that does not draw (tests with noRender) never empties the list: past 4000 it is dropped, so it holds nothing for long
+  THREE.Object3D.prototype.add = function (...objs) { const r = add.apply(this, objs); if (added.length > 4000) added.length = 0; for (const o of objs) if (o && o.isObject3D) added.push(o); return r; };
 }
 
 export function createWarmup({ renderer, scene, camera, maxMs = 4 } = {}) {
