@@ -15,6 +15,8 @@ import { buildCockpit, buildCockpitDetail } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import * as RIGS from './rigging.js';            // running rigging: halyards, lifts, hoops, coils, blocks, the ensign's halyard (Phase 8)
 import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
+import * as HULLS from './hulls.js';               // each keelboat's hull character: bow, stern, wales, keel, rudder, paint (Phase 8 boat wave)
+import { PATINA_GLSL, patinaUniform, setHullAge } from './patina.js';   // wear on the hull by shader: seams, grime, weed, rust, scuffs
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -258,8 +260,7 @@ function buildHull(B) {
   }
   // Keel fin (tapered) and a stem band of wood at the bow.
   B.tag('keel');
-  B.geo(new THREE.BoxGeometry(0.12, 0.95, 1.5), C.bottom, B.at(0, -0.95, 0.2));
-  B.box(0.16, 0.1, 0.5, C.bottom, 0, -1.42, 0.2);   // a little bulb, so the fin reads from the side under water
+  HULLS.buildSloopFin(B, C.bottom, C.bottom, hullFlag('bottom'));   // a foil fin with a faired bulb (hulls.js)
 }
 
 // The hull of the larger tiers: the sloop's lines stretched (makeLines), drawn as finely as the sloop's (the same station
@@ -276,7 +277,7 @@ function buildBigHull(B) {
     return [k, lerp(k, wl, 0.22), lerp(k, wl, 0.45), lerp(k, wl, 0.66), lerp(k, wl, 0.85), wl, boot, lerp(boot, st0, 0.34), lerp(boot, st0, 0.68), st0, st1, s - 0.1 * dk, s];
   };
   const NR = 13, STRIPE = 9;
-  const band = [C.bottom, C.bottom, C.bottom, C.bottom, C.bottom, C.boot, C.hull, C.hull, C.hull, C.stripe, C.hull, C.trim];
+  const band = [C.bottom, C.bottom, C.bottom, C.bottom, C.bottom, C.boot, C.hull, C.hull, C.hull, C.wale || C.stripe, C.hull, C.trim];   // (C.wale: her own sheer stripe, hulls.js)
   const pt = zs.map((z) => rowY(z).map((y) => V(halfBreadth(z, y), y, z)));
   const nor = pt.map((row, i) => row.map((p, r) => {
     const a = pt[Math.max(0, i - 1)][r], b = pt[Math.min(zs.length - 1, i + 1)][r];
@@ -303,10 +304,10 @@ function buildBigHull(B) {
   for (let i = 0; i < zs.length - 1; i++) for (const sx of [1, -1]) {
     const o = (j, r) => { const p = pt[j][r], n = nor[j][r]; return V(sx * (p.x + n.x * wo), p.y + n.y * wo, p.z + n.z * wo); }, f = (j, r) => V(sx * pt[j][r].x, pt[j][r].y, pt[j][r].z);
     const nA = V(sx * nor[i][STRIPE].x, nor[i][STRIPE].y, nor[i][STRIPE].z), nB = V(sx * nor[i + 1][STRIPE].x, nor[i + 1][STRIPE].y, nor[i + 1][STRIPE].z);
-    B.quad(o(i, STRIPE), o(i, STRIPE + 1), o(i + 1, STRIPE + 1), o(i + 1, STRIPE), C.stripe, nA, nA, nB, nB);
+    B.quad(o(i, STRIPE), o(i, STRIPE + 1), o(i + 1, STRIPE + 1), o(i + 1, STRIPE), band[STRIPE], nA, nA, nB, nB);
     const upN = V(0, 1, 0), dnN = V(0, -1, 0);
-    B.quad(f(i, STRIPE + 1), o(i, STRIPE + 1), o(i + 1, STRIPE + 1), f(i + 1, STRIPE + 1), C.stripe, upN, upN, upN, upN);
-    B.quad(f(i, STRIPE), o(i, STRIPE), o(i + 1, STRIPE), f(i + 1, STRIPE), C.stripe, dnN, dnN, dnN, dnN);
+    B.quad(f(i, STRIPE + 1), o(i, STRIPE + 1), o(i + 1, STRIPE + 1), f(i + 1, STRIPE + 1), band[STRIPE], upN, upN, upN, upN);
+    B.quad(f(i, STRIPE), o(i, STRIPE), o(i + 1, STRIPE), f(i + 1, STRIPE), band[STRIPE], dnN, dnN, dnN, dnN);
   }
   // Transom: the same bands, varnished above the boot top, with a moulding round its edge.
   const back = V(0, 0, -1);
@@ -340,7 +341,8 @@ function buildBigHull(B) {
   for (let k = 0; k <= nSt; k++) {
     const z = lerp(HL.stern + 0.35, HL.bow - 1.2, k / nSt), y0 = sheerAt(z) - HL.bul, y1 = sheerAt(z) - 0.03 * dk;
     for (const sx of [1, -1]) { const x0 = deckEdge(z) - 0.035 * dk, x1 = Math.max(0, beamAt(z) - 0.075 * dk) - 0.03 * dk; B.quad(V(sx * x0, y0, z - 0.03 * dk), V(sx * x0, y0, z + 0.03 * dk), V(sx * x1, y1, z + 0.03 * dk), V(sx * x1, y1, z - 0.03 * dk), C.margin, V(-sx, 0, 0), V(-sx, 0, 0), V(-sx, 0, 0), V(-sx, 0, 0)); }
-  }
+  }  // Her own character (hulls.js): rubbing strakes, the stem or the clipper's knee, the transom's crown.
+  { const G = RIG.find((g) => g.lines === HL); if (G) { HULLS.buildHullDress(B, G, KIT); B.tag('bulwark'); } }   // (what is added next keeps the tag it had)
 }
 
 function buildFittings(B, glass = null) {
@@ -1236,13 +1238,14 @@ function cutToon(sh) {
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + CUT_GLSL).replace('void main() {', 'void main() {\n  if (shipCut(vCutP)) discard;');
 }
 function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the player's boat's own; another boat brings hers, ocean.hulls fills them)
-  return makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
-    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; cutUniforms(sh);
+  const patina = patinaUniform();   // this hull's own wear and age (patina.js)
+  const mat = makeToonMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, key: 'ship-hull', onShader(sh) {
+    sh.uniforms.uWet = wet.uWet; sh.uniforms.uWetZ = wet.uWetZ; sh.uniforms.uPatina = patina; cutUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nvarying vec4 vDeck;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = vec4(position, aDeck);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec4 vDeck;
-        uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ;
+        uniform vec4 uWet[${HULL_WET_N}]; uniform vec4 uWetZ; uniform vec4 uPatina;
         float shipHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         ${CUT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -1283,8 +1286,11 @@ function hullMaterial(wet = HULL_WET) {   // wet: the wet line's uniforms (the p
           float wet = max(damp * 0.85, mark * 0.6);
           diffuseColor.rgb *= 1.0 - 0.4 * wet;
           diffuseColor.rgb += vec3(0.05) * (1.0 - smoothstep(0.0, 0.025, abs(above - 0.015)));   // the glossy edge
-        }`);
+        }
+        ${PATINA_GLSL}`);
   } });
+  mat.userData.patina = patina;
+  return mat;
 }
 
 export function makeHullWet() {   // a wet line for one more boat: pass it to buildBoatModel(LOOK, { wet }) and to ocean.hulls.add({ wet })
@@ -1346,7 +1352,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   const TB = makeBatch();
   TB.rod(V(0, 0.02, 0.0), V(0, 0.1, 1.22), 0.04, 0.026, C.trim, 5, true);
   TB.box(0.08, 0.3, 0.1, C.trim, 0, -0.08, -0.02);
-  TB.box(0.07, 0.95, 0.4, C.bottom, 0, -1.68, 0.3);             // rudder blade, under the counter (its post comes up through the deck)
+  HULLS.buildRudderBlade(TB, C.bottom, 0.3, -1.68, 0.95, 0.4);   // rudder blade, under the counter (its post comes up through the deck)
   tiller.add(TB.mesh(toon(0xffffff, { vertexColors: true })));
 
   // The sailor at the helm is the same character as on foot, in a seated pose with a hand on the tiller.
@@ -1836,7 +1842,8 @@ function buildBigFittings(B, G, glass, D) {
   // Long keel under the larger hulls.
   const kz0 = -2.4, kz1 = bow * 0.62, kd = 0.3 * G.keelK;
   B.tag('keel');
-  if (!G.yacht) B.box(0.16, kd, kz1 - kz0, C.bottom, 0, keelAt((kz0 + kz1) / 2) - kd / 2 + 0.06, (kz0 + kz1) / 2);   // (the yacht's lead keel is yacht.js's)
+  if (HULLS.hullOf(G.tier)?.keel) HULLS.buildLongKeel(B, G, KIT, C.bottom, hullFlag('bottom'));   // faired into the garboards (hulls.js)
+  else if (!G.yacht) B.box(0.16, kd, kz1 - kz0, C.bottom, 0, keelAt((kz0 + kz1) / 2) - kd / 2 + 0.06, (kz0 + kz1) / 2);   // (the yacht's lead keel is yacht.js's)
   // Channels: planks outboard of the hull that carry the shrouds where the hull is narrower than the rig (unitChains).
   B.tag('channels');
   for (const m of G.masts) {
@@ -2987,6 +2994,7 @@ const _proxy = { rotation: null, scale: null, position: { x: 0, y: BOOM_Y, z: MA
 export function refitBoatModel(model, LOOK, spec = {}) {
   const tier = clamp(spec.tier | 0, 0, RIG.length - 1), G = RIG[tier], up = spec.up || {}, look = spec.look || {}, root = model.root;
   const keepC = { ...C };
+  HULLS.paintAsBuilt(C, tier, look);   // her own paint as built (hulls.js), where the player has not painted her
   if (look.hull) C.hull = look.hull; if (look.stripe) C.stripe = look.stripe; if (look.bottom) C.bottom = look.bottom;
   if (look.boot) C.boot = look.boot; if (look.rope) C.rope = look.rope;
   // Finishes: varnished topsides show the wood instead of the paint; a sheathed bottom shows its metal instead of the bottom paint.
@@ -3051,6 +3059,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     }
     if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
     buildHelmSeat(HB_, G, KIT); fitHelm(model, G);
+    setHullAge(M.hull, tier);   // her age as built, for the wear the shader draws (patina.js)
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
@@ -3165,7 +3174,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.cat) { model.tiller.position.z += 0.3; X.rudders = FLEET.buildCatRudders(G, KIT, M.tiller, add, up.rudder | 0); far += X.rudders.triangles; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)
     if (G.junk) JUNKS.buildJunkRudder(TB, G, KIT, up.rudder | 0); else {   // (her big rudder hangs abaft her transom)
-    TB.box(0.07, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk), C.bottom, 0, -1.205 - 0.475 * kk, 0.3 - 0.08 * (rw - 1));
+    HULLS.buildRudderBlade(TB, C.bottom, 0.3 - 0.08 * (rw - 1), -1.205 - 0.475 * kk, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
     if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, 0.3 - 0.03);   // an end plate on the bigger blade
     if (G.post) TB.box(0.06, G.post, 0.09, C.trim, 0, -1.215 + G.post / 2, 0.3 + 0.14);   // (a shallow counter: the post shows between the blade and the hull)
     buildRudderTier(TB, G, up.rudder | 0);

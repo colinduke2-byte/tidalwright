@@ -1,0 +1,239 @@
+// Tidewright: the character of each keelboat's hull (Phase 8 boat wave, docs/BOATS-REVIEW.md sections 4 and 6). ship.js
+// draws the hulls; this file says how each one differs: her bow and stern, her wales and rubbing strakes, her keel and
+// rudder, and her paint. Everything here is drawn only: the lines the sailing and the sea read (ship.js makeLines, the
+// RIG numbers, the hull mask, the deck table) do not change, so she sails exactly as before.
+// Boat space: +z bow, +x port, y up, waterline y = 0.
+import * as THREE from 'three';
+
+const { clamp, lerp } = THREE.MathUtils;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// ───────────────────────────── Per boat ─────────────────────────────
+// By ship.js tier (always find a boat with shipyard.js tierOf(id)): 0 sloop, 1 cutter, 2 schooner, 3 three-master,
+// 6 smack, 7 lugger. The ketch, junk, yacht, catamaran and the small boats have builders of their own.
+//   bow     'clipper' (a hollow cutwater and knee reaching forward under the bowsprit), 'plumb' (an upright stem post),
+//           'spoon' (a rounded forefoot, the stem raked)
+//   stern   'counter' (the topsides carried aft over the rudder head and closed by a raked, curved transom),
+//           'lute' (the bulwark carried aft past the transom as a skirt), 'transom' (upright, the rudder hung on it)
+//   keel    the long keel in side view: fwd (where its leading edge leaves the hull, a share of the bow's z), toe (where
+//           it reaches full depth), root, foot (half thickness at the garboard and at the bottom, m, before the scale)
+//   wale    rubbing strakes besides the sheer wale: [height below the sheer in plank widths, proud (m), colour ('trim',
+//           'stripe', 'hull'), height (m)] per strake; a thin one in the stripe's colour is a cove line
+//   knee    the clipper's knee: how far it reaches forward of the stem at its head (m, before the scale)
+//   stemIron the stem band is iron (a working boat's)
+//   paint   her default colours where the player has not painted her (hull, stripe, bottom, boot, trim)
+export const HULLS = {
+  0: { name: 'sloop', bow: 'spoon', stern: 'transom', wale: [],
+    paint: { hull: '#fbf3e4', stripe: '#e8553d', bottom: '#1f5568', boot: '#ffffff' } },
+  1: { name: 'cutter', bow: 'plumb', stern: 'transom', keel: { fwd: 0.7, toe: 0.42, root: 0.1, foot: 0.075 }, wale: [[3.2, 0.022], [1.0, 0.006, 'gilt', 0.022]], gilt: '#d9b45a',
+    paint: { hull: '#2c4866', stripe: '#efe7d2', bottom: '#8a3328', boot: '#f3ead6' } },
+  2: { name: 'schooner', bow: 'spoon', stern: 'counter', keel: { fwd: 0.62, toe: 0.3, root: 0.11, foot: 0.08 }, wale: [[3.4, 0.02]],
+    paint: { hull: '#f6f1e4', stripe: '#1f4f6e', bottom: '#2c3a2f', boot: '#c9a24a' } },
+  3: { name: 'three-master', bow: 'clipper', knee: 0.4, stern: 'counter', keel: { fwd: 0.55, toe: 0.22, root: 0.12, foot: 0.085 }, wale: [[2.4, 0.03, 'hull', 0.09], [1.1, 0.008, 'gilt', 0.025]], gilt: '#dcb24c',
+    paint: { hull: '#26302c', stripe: '#ece3cb', bottom: '#9a4a2c', boot: '#efe6cf' } },
+  6: { name: 'smack', bow: 'plumb', stemIron: true, stern: 'lute', keel: { fwd: 0.78, toe: 0.5, root: 0.12, foot: 0.095 }, wale: [[2.0, 0.035], [4.2, 0.03]],
+    paint: { hull: '#2b2724', stripe: '#b8462e', bottom: '#5a3a28', boot: '#d8cdb4' } },
+  7: { name: 'lugger', bow: 'plumb', stern: 'counter', keel: { fwd: 0.72, toe: 0.45, root: 0.09, foot: 0.07 }, wale: [[2.6, 0.02]],
+    paint: { hull: '#eef0ea', stripe: '#2f7f86', bottom: '#4b2f24', boot: '#24302e' } },
+};
+export const hullOf = (tier) => HULLS[tier] || null;
+/** Her paint as built, into ship.js's colour table C before the player's own paint (look) goes on: hull, bottom and boot
+ *  top; her sheer stripe goes in C.wale (the hull's own stripe only: C.stripe also dyes sail bands, roofs and gear). */
+export function paintAsBuilt(C, tier, look = {}) {
+  const P = HULLS[tier]?.paint;
+  if (P) { C.hull = P.hull; C.bottom = P.bottom; C.boot = P.boot; }
+  C.wale = look.stripe || P?.stripe || null;
+}
+
+// ───────────────────────────── The deck table (read by the deck, rig and cabin agents; only this file writes it) ─────────────
+// Per tier: the hull stations Z (boat frame, from the transom to the stem), the deck's height Y at each (what the crew walks
+// on, ship.js G.deck), its half breadth W inside the rail, and the stretch of deck the crew walk (zmin to zmax). Read
+// between stations with deckAt / breadthAt (linear, as ship.js does). This wave draws the hulls' character without moving
+// the deck: these are the numbers the sailing build has, and tests/hulls/hulls-node.mjs checks they still match ship.js.
+export const DECKS = {
+  0: { Z: [-3.3, -2.6, -1.5, 0, 1.4, 2.5, 3.2, 3.7],
+    Y: [0.67, 0.64, 0.61, 0.63, 0.7, 0.8, 0.88, 0.95],
+    W: [0.774, 0.954, 1.115, 1.175, 0.997, 0.614, 0.283, 0.018],
+    zmin: -2.6, zmax: 2.8 },
+  1: { Z: [-3.3, -2.36, -0.883, 1.131, 3.011, 4.489, 5.429, 6.1],
+    Y: [0.67, 0.64, 0.612, 0.654, 0.77, 0.928, 1.058, 1.15],
+    W: [0.942, 1.168, 1.371, 1.447, 1.228, 0.747, 0.341, 0.02],
+    zmin: -2.6, zmax: 5.2 },
+  2: { Z: [-3.3, -2, 0.043, 2.829, 5.429, 7.471, 8.771, 9.7],
+    Y: [0.67, 0.64, 0.614, 0.676, 0.833, 1.043, 1.219, 1.33],
+    W: [1.079, 1.353, 1.599, 1.693, 1.435, 0.856, 0.384, 0.018],
+    zmin: -2.6, zmax: 8.8 },
+  3: { Z: [-3.3, -1.84, 0.454, 3.583, 6.503, 8.797, 10.257, 11.3],
+    Y: [0.67, 0.64, 0.616, 0.693, 0.882, 1.132, 1.344, 1.47],
+    W: [1.047, 1.433, 1.755, 1.861, 1.554, 0.875, 0.348, 0.016],
+    zmin: -2.6, zmax: 10.4 },
+  6: { Z: [-3.3, -2.08, -0.163, 2.451, 4.891, 6.809, 8.029, 8.9],
+    Y: [0.67, 0.64, 0.616, 0.691, 0.875, 1.119, 1.326, 1.45],
+    W: [1.018, 1.381, 1.675, 1.777, 1.506, 0.871, 0.391, 0.014],
+    zmin: -2.6, zmax: 8 },
+  7: { Z: [-3.3, -2.3, -0.729, 1.414, 3.414, 4.986, 5.986, 6.7],
+    Y: [0.67, 0.64, 0.612, 0.647, 0.749, 0.889, 1.005, 1.09],
+    W: [1.007, 1.303, 1.564, 1.652, 1.443, 0.946, 0.465, 0.022],
+    zmin: -2.6, zmax: 5.8 },
+};
+const lin = (Z, A, z) => { const n = Z.length; if (z <= Z[0]) return A[0]; for (let i = 1; i < n; i++) if (z <= Z[i]) return A[i - 1] + (A[i] - A[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return A[n - 1]; };
+/** The deck's height at z on tier t (null for a boat this file does not hold). */
+export const deckAt = (t, z) => (DECKS[t] ? lin(DECKS[t].Z, DECKS[t].Y, z) : null);
+/** The deck's half breadth inside the rail at z on tier t. */
+export const breadthAt = (t, z) => (DECKS[t] ? lin(DECKS[t].Z, DECKS[t].W, z) : null);
+
+// ───────────────────────────── Foils ─────────────────────────────
+// Half thickness of a foil section at u along the chord (0 leading edge, 1 trailing edge), 1 at its thickest.
+export const foil = (u) => { u = clamp(u, 0, 1); return Math.max(0, (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u * u * u - 0.1015 * u * u * u * u) / 0.1); };
+// A long keel's section along her length: a round leading edge, parallel sides, a squared heel where the rudder hangs.
+const longFoil = (u) => (u < 0.28 ? foil(u * 0.3 / 0.28) : lerp(1, 0.55, sstep(0.7, 1, u)));
+
+// A lofted solid of the port side and its mirror. P(i, j) -> [x, y, z]: i across the rows (top to bottom), j along the
+// chord (leading to trailing). Every point with x = 0 closes the solid there. Smooth normals from the grid.
+function loft(B, ni, nj, P, color, flag = 0) {
+  const V = (a) => new THREE.Vector3(a[0], a[1], a[2]), pt = [];
+  for (let i = 0; i < ni; i++) { const r = []; for (let j = 0; j < nj; j++) r.push(V(P(i, j))); pt.push(r); }
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  const nor = pt.map((row, i) => row.map((p, j) => {
+    tmpA.subVectors(pt[Math.min(ni - 1, i + 1)][j], pt[Math.max(0, i - 1)][j]);
+    tmpB.subVectors(row[Math.min(nj - 1, j + 1)], row[Math.max(0, j - 1)]);
+    const n = new THREE.Vector3().crossVectors(tmpB, tmpA);
+    if (n.x < 0) n.negate();
+    if (n.lengthSq() < 1e-12) n.set(1, 0, 0);
+    n.normalize(); n.x = Math.max(n.x, 0.05); return n.normalize();
+  }));
+  const m = (p) => new THREE.Vector3(-p.x, p.y, p.z);
+  for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) {
+    const a = pt[i][j], b = pt[i + 1][j], c = pt[i + 1][j + 1], d = pt[i][j + 1];
+    const na = nor[i][j], nb = nor[i + 1][j], nc = nor[i + 1][j + 1], nd = nor[i][j + 1];
+    B.quad(a, b, c, d, color, na, nb, nc, nd, flag);
+    B.quad(m(a), m(b), m(c), m(d), color, m(na), m(nb), m(nc), m(nd), flag);
+  }
+}
+
+// ───────────────────────────── Keels ─────────────────────────────
+// The long keel of a stretched hull, faired into the garboards: its root runs inside the hull along the keel line, its
+// leading edge sweeps down from the forefoot in a curve to the toe, its bottom is the old keel's underside (the keel
+// upgrades bolt on there), and its heel ends square at the sternpost (z0) ahead of the rudder. K: ship.js KIT.
+export function buildLongKeel(B, G, K, color, flag = 0) {
+  const H = HULLS[G.tier], k = H.keel, kq = Math.sqrt(G.keelK), bow = G.bow;
+  const z0 = -2.4, zf = bow * k.fwd, zt = lerp(z0, zf, k.toe + (1 - k.toe) * 0.25), kd = 0.3 * G.keelK;
+  const yk = K.keelAt((-2.4 + bow * 0.62) / 2) - kd + 0.06;   // the underside the old plate keel had: the upgrades fit there
+  const NI = 7, NJ = 19, root = (z) => K.keelAt(z) + 0.05;
+  // Row i: v from the root (0) to the bottom (1), then a closing row on the centre line.
+  const vs = [0, 0.12, 0.3, 0.55, 0.8, 1, 1];
+  loft(B, NI, NJ, (i, j) => {
+    const v = vs[i], u = Math.min(1, j / (NJ - 2));   // (the last column closes the heel on the centre line)
+    const zl = lerp(zf, zt, Math.pow(v, 0.55)), z = lerp(zl, z0, u);   // the leading edge curves down and aft
+    const yb = Math.min(yk, root(z) - 0.05), y = lerp(root(z), yb, v) - (i === NI - 1 ? 0.035 * kq : 0);
+    const T = (k.foot + (k.root - k.foot) * (1 - v) * (1 - v) + 0.06 * Math.pow(1 - v, 6)) * kq;   // a fillet into the garboards
+    return [i === NI - 1 ? 0 : T * longFoil(u) * (j === NJ - 1 ? 0.0 : 1), y, z];
+  }, color, flag);
+  return { yk, z0, zf };
+}
+
+// The sloop's fin: a foil fin from z -0.55 to 0.95 at the root, upright edges (the deep keel upgrade's plates join
+// them), down to y -1.43, with a faired lead bulb in place of the old block.
+export function buildSloopFin(B, color, lead, flag = 0) {
+  const NI = 6, NJ = 12, zl = 0.95, zt = -0.55, vs = [0, 0.25, 0.55, 0.85, 1, 1];
+  loft(B, NI, NJ, (i, j) => {
+    const v = vs[i], u = j / (NJ - 1), y = lerp(-0.47, -1.36, v) - (i === NI - 1 ? 0.02 : 0);
+    const c0 = zl - 0.08 * v, c1 = zt + 0.12 * v, z = lerp(c0, c1, u);   // a little taper to the tip
+    return [i === NI - 1 ? 0 : lerp(0.075, 0.05, v) * foil(u), y, z];
+  }, color, flag);
+  // The bulb: a lead torpedo under the tip, longer than the fin's tip chord, round nose, fine tail.
+  const NB = 7, NZ = 10, len = 1.25, zc = 0.22, yc = -1.39, r = 0.085;
+  loft(B, NB, NZ, (i, j) => {
+    const a = Math.PI * (i / (NB - 1)), u = j / (NZ - 1), rr = r * Math.pow(foil(u) / 1.0, 0.9);
+    return [Math.sin(a) * rr * 1.1, yc + Math.cos(a) * rr, zc + len * 0.4 - len * u];
+  }, lead, flag);
+}
+
+// ───────────────────────────── Rudders ─────────────────────────────
+// A rudder blade in the tiller's frame, inside the box the old plate filled (centre zc, yc; height h; chord w): a foil
+// section, an upright leading edge on the stock, the trailing edge raked and the lower aft corner well rounded.
+export function buildRudderBlade(TB, color, zc, yc, h, w, thick = 0.07, flag = 0) {
+  const NI = 7, NJ = 10, top = yc + h / 2, bot = yc - h / 2, zL = zc + w / 2, vs = [0, 0.2, 0.45, 0.7, 0.88, 1, 1];
+  loft(TB, NI, NJ, (i, j) => {
+    const v = vs[i], u = j / (NJ - 1), y = lerp(top, bot, v) - (i === NI - 1 ? 0.01 : 0);
+    const round = 1 - Math.sqrt(Math.max(0, 1 - Math.pow(sstep(0.55, 1, v), 2)));   // 0 above, rising to 1 at the bottom
+    const chord = w * (1 - 0.1 * v) * (1 - 0.55 * round), z = lerp(zL - 0.02 * round, zL - chord, u);
+    return [i === NI - 1 ? 0 : (thick / 2) * (1 - 0.3 * v) * foil(0.04 + 0.96 * u), y, z];
+  }, color, flag);
+  // The stock along the leading edge, from the head of the blade to its foot.
+  TB.geo(new THREE.CylinderGeometry(thick * 0.6, thick * 0.55, h - 0.02, 6, 1, false), color, TB.at(0, yc + 0.01, zL - 0.015));
+}
+
+// ───────────────────────────── Hull dress ─────────────────────────────
+// Drawn on the hull after ship.js buildBigHull, from the lines in use (K: ship.js KIT): the rubbing strakes and the cove
+// line, the stem (a post, a band, or a clipper's knee and trailboard), the transom's crown. The strakes are tagged 'hull'; the stem 'hullsstem',
+// 'hullsknee', 'hullscrown' (tests/ship/clip.mjs mounts 'hulls*' on the hull, rail, keel and the gear that is bolted through them).
+export function buildHullDress(B, G, K) {
+  const H = HULLS[G.tier]; if (!H) return;
+  const { V, C } = K, dk = K.dk, bow = G.bow, stern = -3.3, k = (bow - stern) / 7;
+  const hb = (z, y) => K.halfBreadth(z, y);
+  const pick = (c) => (c === 'trim' ? C.trim : c === 'stripe' ? C.wale || C.stripe : c === 'hull' ? C.hull : c === 'gilt' ? H.gilt || '#d4ac4e' : c || C.trim);
+  // A strip standing proud of the hull along a line that follows the sheer: rubbing strakes and the cove line.
+  B.tag('hull');   // (part of the hull: boatlooks.js reads anything else near the rail as an obstacle for its lines)
+  for (const w of H.wale) {
+    const [hPl, proud, col = 'trim', hh0 = 0.07] = w, hh = hh0 * dk, zEnd = bow - 0.2 * dk, n = Math.max(12, Math.round((zEnd - stern) / 0.3));
+    const color = pick(col);
+    const row = (z) => {
+      const yc = K.sheerAt(z) - hPl * 0.15 * dk, yb = yc - hh / 2, yt = yc + hh / 2, p = proud * dk * (1 - 0.75 * sstep(zEnd - 1.4 * dk, zEnd, z));
+      const xb = hb(z, yb), xt = hb(z, yt), dy = (xt - xb) / hh, dz = (hb(z + 0.05, yc) - hb(z - 0.05, yc)) / 0.1;
+      const n0 = new THREE.Vector3(1, -dy, -dz).normalize();
+      return { bi: V(xb - 0.004, yb, z), bo: V(xb + p, yb, z), to: V(xt + p, yt, z), ti: V(xt - 0.004, yt, z), n: n0 };
+    };
+    let a = row(stern + 0.06);
+    for (let i = 1; i <= n; i++) {
+      const b = row(lerp(stern + 0.06, zEnd, i / n));
+      for (const sx of [1, -1]) {
+        const m = (p) => V(sx * p.x, p.y, p.z), mn = (q) => new THREE.Vector3(sx * q.x, q.y, q.z), up = V(0, 1, 0), dn = V(0, -1, 0);
+        B.quad(m(a.bo), m(a.to), m(b.to), m(b.bo), color, mn(a.n), mn(a.n), mn(b.n), mn(b.n));
+        B.quad(m(a.ti), m(a.to), m(b.to), m(b.ti), color, up, up, up, up);
+        B.quad(m(a.bi), m(a.bo), m(b.bo), m(b.bi), color, dn, dn, dn, dn);
+      }
+      a = b;
+    }
+  }
+  // The stem: the keel line up round the forefoot to the stem head, as a post or a band.
+  const sHead = K.sheerAt(bow) - 0.3 * dk;   // (the stem head stops under the bowsprit's heel)
+  if (H.bow === 'plumb' || H.bow === 'spoon') {
+    B.tag('hullsstem');
+    const plumb = H.bow === 'plumb', r = (plumb ? 0.045 : 0.03) * dk, color = H.stemIron ? '#3b3a38' : C.trim, pts = [];
+    for (let i = 0; i <= 10; i++) { const z = lerp(bow - 1.7 * k, bow, i / 10); pts.push(V(0, K.keelAt(z) - 0.01, z + (i === 10 ? 0.01 : 0))); }
+    for (let i = 1; i <= 4; i++) pts.push(V(0, lerp(K.keelAt(bow), sHead, i / 4), bow + 0.012));
+    for (let i = 0; i + 1 < pts.length; i++) B.rod(pts[i], pts[i + 1], r, r, color, 6, i + 2 === pts.length);
+  }
+  if (H.bow === 'clipper') {
+    // The knee of the head: a hollow cutwater from the waterline reaching forward under the bowsprit, its upper part the
+    // trailboard (in the stripe's colour: the carver's gilt goes there), a stem band up its leading edge.
+    const yw = Math.max(0.1, K.keelAt(bow) - 0.05), yt = K.sheerAt(bow) - 0.16 * dk, reach = H.knee * dk, ys = lerp(yw, yt, 0.62);
+    const zF = (y) => bow + reach * Math.pow(clamp((y - yw) / (yt - yw), 0, 1), 1.7), T = 0.045 * dk;
+    const part = (y0, y1, color, tag) => {
+      B.tag(tag);
+      const NI = 6, NJ = 5;
+      loft(B, NI, NJ, (i, j) => {
+        const v = clamp((i - 1) / (NI - 3), 0, 1), y = lerp(y1, y0, v), u = j / (NJ - 1), z = lerp(zF(y), bow - 0.18 * dk, u);
+        return [i === 0 || i === NI - 1 ? 0 : T * (j === 0 ? 0.35 : lerp(0.8, 1, u)), y, z];
+      }, color);
+    };
+    part(yw, ys, C.hull, 'hullsknee'); part(ys, yt, pick('gilt'), 'hullsknee');
+    const pts = []; for (let i = 0; i <= 8; i++) { const y = lerp(yw - 0.02, yt + 0.02, i / 8); pts.push(V(0, y, zF(y) + 0.008)); }
+    for (let i = 0; i + 1 < pts.length; i++) B.rod(pts[i], pts[i + 1], 0.022 * dk, 0.022 * dk, C.trim, 5);
+  }
+  // The transom's crown: a shaped board across the head of the transom, higher in the middle (a counter's or a lute's).
+  if (H.stern !== 'transom') {
+    B.tag('hullscrown');
+    const s = K.sheerAt(stern), x0 = Math.min(0.5, Math.max(0.2, K.beamAt(stern) - 0.06 * dk)),   // (inboard of the wind vane's tower)
+      lift = (H.stern === 'lute' ? 0.03 : 0.045) * dk, th = 0.05 * dk, n = 8;
+    const back = V(0, 0, -1), fwd = V(0, 0, 1), up = V(0, 1, 0);
+    for (let i = 0; i < n; i++) {
+      const xa = lerp(-x0, x0, i / n), xb = lerp(-x0, x0, (i + 1) / n), ya = s + lift * (1 - Math.pow(xa / x0, 2)), yb = s + lift * (1 - Math.pow(xb / x0, 2)), z1 = stern - 0.004, z0 = z1 - th;   // on the transom's face, aft of the rudder head
+      B.quad(V(xa, s - 0.06 * dk, z0), V(xa, ya, z0), V(xb, yb, z0), V(xb, s - 0.06 * dk, z0), C.trim, back, back, back, back);
+      B.quad(V(xa, s - 0.06 * dk, z1), V(xa, ya, z1), V(xb, yb, z1), V(xb, s - 0.06 * dk, z1), C.trim, fwd, fwd, fwd, fwd);
+      B.quad(V(xa, ya, z0), V(xa, ya, z1), V(xb, yb, z1), V(xb, yb, z0), C.trim, up, up, up, up);
+      B.quad(V(xa, ya - 0.035 * dk, z0 - 0.006), V(xa, ya - 0.012 * dk, z0 - 0.006), V(xb, yb - 0.012 * dk, z0 - 0.006), V(xb, yb - 0.035 * dk, z0 - 0.006), pick(H.gilt ? 'gilt' : 'stripe'), back, back, back, back);   // a gilt or painted line under its edge
+    }
+  }
+}
