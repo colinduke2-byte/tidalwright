@@ -34,7 +34,7 @@ export const CANALS = [
     pts: [[10, 60], [36, 70], [62, 60], [88, 76], [114, 64], [140, 82], [166, 72], [194, 84]] },
   // short spurs to the hidden pools
   { id: 'still', name: 'Still Pool spur', parent: 'Heron Run', mouth: 13, half: 4.9, depth: 1.95, tun: [[0, 1]], pts: [[-132, -100], [-126, -88], [-121, -78]] },
-  { id: 'grand', name: 'Grandmother spur', parent: 'Firefly Reach', mouth: 10, half: 4.9, depth: 1.95, tun: [[0, 1]], pts: [[62, 60], [70, 49], [76, 41]] },
+  { id: 'grand', name: 'Grandmother spur', parent: 'Firefly Reach', mouth: 10, half: 4.86, depth: 1.95, tun: [[0, 1]], pts: [[62, 60], [70, 49], [76, 41]] },
 ];
 // Hidden pools: round still water in the forest, reached only through a spur canal.
 export const POOLS = [

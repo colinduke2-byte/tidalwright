@@ -1,7 +1,7 @@
 // How wide is each Tangle Isles canal where it is tightest, and which boats does that let in (agent U, Phase 5): node tests/row/fit.mjs
 // Builds the forest in node. Each canal has a pinch (mangroves.js canalPinch: the clear water between the root zones, added up across the canal at
 // its tightest place). A boat is let in when the pinch is at least BOATS[i].room. This checks the numbers are what the design says: Heron Run lets
-// every boat in, the others each keep some out, at least three different sets of boats get in somewhere, the sloop gets into every canal, and no
+// every boat in but the catamaran (wider than any canal), the others each keep some out, at least three different sets of boats get in somewhere, the sloop gets into every canal, and no
 // boat is let into a canal with less than 0.5 m to spare over what she needs. The pinch is measured again here, independently of the game's code, from the stands.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -52,7 +52,10 @@ for (const C of F.canals) {
     else check(true, `${C.name} keeps out the ${b.name}: ${(-spare).toFixed(2)} m short of the ${b.room} m she needs`);   // lint-allow always-true: a boat wider than the pinch is kept out by definition: this row records the fact, the admitted boats are the checked ones
   });
 }
-check(B.every((b) => pinchOf(F.canals.find((c) => c.id === 'heron'), F.stands).pinch >= b.room), 'Heron Run lets every boat in');
+// The catamaran (beam 6 m, needs 12.5 m) is wider than any canal by design (mangroves.js BOATS): she is stopped at every mouth.
+const heronPinch = pinchOf(F.canals.find((c) => c.id === 'heron'), F.stands).pinch, cat = B.find((b) => b.name === 'catamaran');
+check(B.every((b) => b === cat || heronPinch >= b.room), 'Heron Run lets every boat in but the catamaran');
+check(!cat || F.canals.every((c) => pinchOf(c, F.stands).pinch < cat.room), 'no canal lets the catamaran in (she is wider than any canal)');
 check(F.canals.every((c) => c.pinch >= B[0].room), 'every canal lets the sloop in');
 check(F.canals.some((c) => c.pinch < B[3].room) && F.canals.some((c) => c.pinch < B[1].room), 'some canals keep the biggest boat out, and one keeps the cutter out too');
 check(new Set(sets).size >= 3, `the canals differ: boats let in per canal ${sets.join(', ')}`);

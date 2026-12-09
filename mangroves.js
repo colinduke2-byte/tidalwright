@@ -40,7 +40,7 @@ export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter'
   { name: 'dinghy', beam: 1.5, room: 4.4 }, { name: 'flats skiff', beam: 1.98, room: 5.2 }, { name: 'fishing smack', beam: 3.67, room: 9.6 },
   { name: 'pearl lugger', beam: 3.42, room: 9.4 },   // (she rowed Heron Run cleanly and stuck in a bend of Firefly Reach, 9.3 m)
   { name: 'catamaran', beam: 6.06, room: 12.5 }, KETCH.canal,   // (the catamaran is wider than any canal: she is stopped at every mouth)
-  { name: 'racing yacht', beam: 2.88, room: 8.0 }];   // (her deep keel touched bottom 30 times in Eel Cut, 7.8 m; she rowed the 8.0 m Grandmother spur cleanly)
+  { name: 'racing yacht', beam: 2.88, room: 8.0 }];   // (her deep keel touched bottom 30 times in Eel Cut, 7.8 m; she rowed the Grandmother spur cleanly at 8.0 m, now narrowed to 7.9 m so no boat is let in with under 0.5 m to spare, tests/row/fit.mjs)
 onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: her room with her sweeps out is in junk.js
 
 // ───────────────────────── materials ─────────────────────────
