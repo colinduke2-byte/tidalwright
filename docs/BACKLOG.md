@@ -175,3 +175,25 @@ Unfinished work saved on GitHub, to review and merge:
 - Hitch pass: the 1% low points at short stalls, not low throughput. Likely causes: first-use shader compiles (warm
   them up behind the title screen), garbage from per-frame allocations, and island content building in. Measure with a
   frame-time trace, fix, and re-check on the MacBook. Re-check after the island, character and big-ship waves land.
+- Graphics panel (added at the user's request): resolution stops at 720p, 1080p, 1440p and 4K (plus Native), and a frame
+  limiter (off by default, 30 to 240 fps). Presets and defaults unchanged. tests/ui/graphics-stops.mjs.
+- Hitch pass merged (wip/p9-hitch): the loading card links 86 programs instead of 282, the Milky Way bake makes no
+  garbage. Still open, in order: about 13 shaders compile in play (most at Set sail: the player, the boat and their
+  shadow variants; then Palm Ring and Gullhaven), to be warmed behind the loading card with stand-ins once the boat,
+  character and island waves are in (tests/perf/hitch-path.mjs --check is the gate); the builders' per-frame budgets add
+  up on arrival (a shared per-frame build budget); garbage from avoid.js threats(); the sea-life burst at New game; the
+  60 s autosave's JSON.stringify.
+
+## Phase 9 merges (9 December 2026)
+- Merged: Driftwood Key layout (keyplan.js), Gullhaven port town (town-plan.js), outer islands and docks, real hull
+  shapes (hulls.js SHAPES), crew characters, the character maker, the approved prices.
+- Hull shapes: the bottom-paint and boot-top line is sawtoothed under the new counters in low quarter views (colour is
+  per quad). Fittings forward of z -0.45 must read the drawn deck (`deckHeight` with `HL = G.lines`) or `G.deck.Y`.
+- Driftwood Key: terrace banks show as brown cut faces from the west; The Ladder's stage still shows a few posts in the
+  water from the east; p7 and p8 sit low on the lee sand; settler favourite spots tuned by hand need a look in play.
+- Gullhaven: the town is 750 triangles under its 90,000 cap; anything added needs a trim elsewhere.
+- Tests failing on main before these merges (each checked against an untouched archive of main), to fix:
+  crew/stations "guest sees the schooner's stations" (TypeError reading '0'); crew/coop times out; charlook/look-browser
+  "back in the pause menu"; charlook/look-coop 6 lobby-colour and look-code checks read null; flags/flags-node 2
+  (classic bow scrolls, catamaran transom carving); row/canals-node "BOATS agree with shipyard TIERS beams";
+  layout/checks-node and collect-node "guide grotto/lagoon: Cannot read properties of undefined".

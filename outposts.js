@@ -33,6 +33,8 @@ import { ISLANDS, CLIMATE } from './atlas.js';
 import { coopHub } from './coophome.js';
 import { encodeOutposts, decodeOutposts } from './coophome-rules.js';
 import { tipsOf } from './tips.js';   // discover: which sites you have been near (state.g.tips.outposts)
+import { keeperJetty } from './islands/cays.js';                      // Phase 9: the Cay landing is the keeper's jetty
+import { POOLS as MANGROVE_POOLS } from './islands/mangrove.js';      // Phase 9: Root landing keeps away from the hidden pools
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -55,6 +57,9 @@ export const OUTPOST_STEPS = [
     does: 'An oil lamp on a tall post, lit from dusk to dawn. Fast travel to here costs a quarter less.', work: 'You raise the post and hang the lamp' },
 ];
 export const STEP = Object.fromEntries(OUTPOST_STEPS.map((s) => [s.id, s]));
+/** The steps as a site shows them: a site may word a step its own way (the Cays repair the keeper's jetty), the costs stay the same. */
+export function stepsFor(id) { const site = SITES.find((s) => s.id === id); return OUTPOST_STEPS.map((st) => (site && site.steps && site.steps[st.id] ? { ...st, ...site.steps[st.id] } : st)); }
+const stepOf = (id, step) => stepsFor(id).find((s) => s.id === step);
 // The outposts' three materials are home.js's (MAT_HOME): names and prices are home.js MATERIALS (one store, one price list).
 export const MATERIALS = {
   wood: { name: 'Sawn timber', price: 6 }, stone: { name: 'Building stone', price: 3 }, rope: { name: 'Rope', price: 5 },
@@ -71,19 +76,25 @@ export const OUTPOST = {
 // The sites. sector: [a0, a1] bearings from the island's centre the draft's words allow (null: anywhere on the shore);
 // a bearing a points along (sin a, cos a) in world x, z, so east (+x) is PI/2, west is -PI/2, north (-z) is PI.
 // depth: water wanted at the jetty end, m. land: the lowest ground that counts as the shore, m.
+const ROOT_WHERE = 'A timber platform where the north channel forks, on the way into the mangroves.';
 export const SITES = [
-  { id: 'cay-landing', name: 'Cay landing', island: 'cays', sector: null, depth: 1.8, land: 0.35,
-    where: 'A short jetty in the lee of the cays, with a hut above the sand.' },
+  // Phase 9 (isles): the Cays have one landing, the old keeper's jetty (islands/cays.js keeperJetty), which runs across the bar to
+  // deep water. The outpost does not build a second jetty beside it: its first step repairs hers, and the hut goes on the sand west
+  // of it, clear of her path, cottage and tower.
+  { id: 'cay-landing', name: 'Cay landing', island: 'cays', sector: null, depth: 1.8, land: 0.35, keeper: true,
+    where: 'The old keeper\'s jetty below the lighthouse, out across the bar to deep water. Repair it and it is your landing, with a hut on the sand beside it.',
+    steps: { jetty: { name: 'Repair the keeper\'s jetty', does: 'New planks, piles and bollards on the old keeper\'s jetty, which reaches deep water across the bar. Fast travel needs a jetty at both ends.', work: 'You lift the rotten planks and drive new piles', done: 'The keeper\'s jetty is repaired' } } },
   { id: 'lee-berth', name: 'Lee berth', island: 'whalebone', sector: [-2.4, -0.7], depth: 2.4, land: 0.4,
     where: 'A landing tucked behind Whalebone\'s west point.' },
   // (the draft's Ash landing is on Emberpeak's east shore, which faces the prevailing wind: its Cinder shelter has no side named, so it goes in the lee)
   { id: 'cinder-shelter', name: 'Cinder shelter', island: 'volcano', sector: null, depth: 2.4, land: 0.4,
     where: 'A low hut on the path above Emberpeak\'s black ledge, with a jetty below it in the lee.' },
-  { id: 'root-landing', name: 'Root landing', island: 'mangrove', sector: null, depth: 1.5, land: 0.2,
-    where: 'A timber platform beside the first fork in the mangrove canals.' },
+  // (Phase 9: kept at least 80 m from the hidden pools, so its jetty and beacon do not give the Still Pool away)
+  { id: 'root-landing', name: 'Root landing', island: 'mangrove', sector: null, depth: 1.5, land: 0.2, avoid: 'mangrove-pools',
+    where: ROOT_WHERE },
   { id: 'kelp-steps', name: 'Kelp steps', island: 'kelprock', sector: null, depth: 2.4, land: 0.4,
     where: 'A landing cut into rock above a sheltered kelp bed.' },
-  { id: 'reef-edge-hut', name: 'Reef edge hut', island: 'atoll', sector: null, depth: 1.8, land: 0.35,
+  { id: 'reef-edge-hut', name: 'Reef edge hut', island: 'atoll', sector: null, depth: 2.3, land: 0.35,   // (Phase 9: 2.3, was 1.8: a dinghy floats at its jetty at low springs)
     where: 'A hut on a sandy islet overlooking a gap in the reef.' },
 ];
 
@@ -103,13 +114,16 @@ export function cleanOutposts(o) {
 // ───────────────────────── Rules (pure, tested in node) ─────────────────────────
 /** What building `step` at site `id` needs, and whether you can: ctx = { money, near (bool), solo (bool) }. */
 export function quoteStep(O, id, step, ctx = {}) {
-  const S = STEP[step], site = SITES.find((s) => s.id === id);
+  const S = STEP[step] && stepOf(id, step), site = SITES.find((s) => s.id === id);
   if (!S || !site) return { ok: false, reason: 'There is no such outpost or building.' };
   const built = (O.sites[id] && O.sites[id].built) || [];
   const res = { ok: false, coins: S.coins, mats: { ...S.mats }, hours: S.hours, step: S };
-  if (built.includes(step)) return { ...res, reason: `The ${S.name.toLowerCase()} at ${site.name} is already built.` };
+  if (built.includes(step)) return { ...res, reason: site.steps && site.steps[step] ? `${S.name}: done already.` : `The ${S.name.toLowerCase()} at ${site.name} is already built.` };
   const miss = S.needs.filter((n) => !built.includes(n));
-  if (miss.length) return { ...res, reason: `Build the ${miss.map((n) => STEP[n].name.toLowerCase()).join(' and the ')} first.` };
+  if (miss.length) {
+    const own = miss.find((n) => site.steps && site.steps[n]);   // a site's own wording ("Repair the keeper's jetty first.")
+    return { ...res, reason: own ? `${stepOf(id, own).name} first.` : `Build the ${miss.map((n) => STEP[n].name.toLowerCase()).join(' and the ')} first.` };
+  }
   if (ctx.solo === false) return { ...res, reason: 'Outposts are built in solo games for now.' };
   if (ctx.near === false) return { ...res, reason: `Come within ${OUTPOST.reach} m of ${site.name} to build there.` };
   const lack = Object.entries(S.mats).filter(([k, n]) => (O.mats[k] | 0) < n).map(([k, n]) => `${n - (O.mats[k] | 0)} ${MATERIALS[k].name.toLowerCase()}`);
@@ -133,7 +147,10 @@ export function applyStep(O, id, step) {
  *   stall, store, smoke, beacon {x,z,y}, slope, exposure, depth }.
  */
 export function findSite(g, I, spec, windFrom = CLIMATE.prevailingDir) {
+  if (spec.keeper) return keeperSite(g, I, spec, windFrom);
   const ux = Math.sin(windFrom), uz = Math.cos(windFrom);   // towards where the wind comes from
+  const avoid = (spec.avoid && AVOID[spec.avoid] ? AVOID[spec.avoid](I) : []);   // [{ x, z, r }]: no part of the site within r m
+  const clear = (x, z) => avoid.every((q) => Math.hypot(x - q.x, z - q.z) >= q.r);
   let best = null, bestScore = Infinity;
   const a0 = spec.sector ? spec.sector[0] : -Math.PI, a1 = spec.sector ? spec.sector[1] : Math.PI;
   const mid = (a0 + a1) / 2, stepA = Math.PI / 90;
@@ -168,6 +185,7 @@ export function findSite(g, I, spec, windFrom = CLIMATE.prevailingDir) {
       if (slope < 0.42 && sc < hs) { hs = sc; hut = { x: hx, z: hz, y: h, slope }; }
     }
     if (!hut) continue;
+    if (avoid.length && !(clear(sx, sz) && clear(hut.x, hut.z) && clear(sx + dx * len, sz + dz * len))) continue;
     const exposure = dx * ux + dz * uz;   // 1 facing straight into the prevailing wind, -1 in its lee
     const score = Math.max(0, exposure + 0.25) * 4 + hut.slope * 5 + len / 12 + (spec.sector ? Math.abs(wrapPi(a - mid)) * 0.4 : 0);
     if (score < bestScore) {
@@ -178,13 +196,17 @@ export function findSite(g, I, spec, windFrom = CLIMATE.prevailingDir) {
     }
   }
   if (!best) return null;
-  // the other buildings round the hut, along the shore and further in; each on its own patch of dry ground
-  const { a } = best, dx = Math.sin(a), dz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a), H = best.hut;
+  return placeRest(g, best, best.a);
+}
+// the other buildings round the hut, along the shore and further in; each on its own patch of dry ground. fa: the bearing the hut's
+// frame faces (out to sea); the beacon stands by the jetty root unless the site already set one
+function placeRest(g, best, fa, keepOff = () => true) {
+  const a = fa, dx = Math.sin(a), dz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a), H = best.hut;
   const place = (along, inland) => {
     let pick = null, ps = Infinity;
     for (const k of [0, 1.5, -1.5, 3, -3]) for (const m of [0, 2, 4]) {
       const x = H.x + tx * (along + k) - dx * (inland + m), z = H.z + tz * (along + k) - dz * (inland + m), y = g(x, z);
-      if (y < 0.45) continue;
+      if (y < 0.45 || !keepOff(x, z)) continue;
       const sl = Math.abs(g(x + 1.5, z) - g(x - 1.5, z)) + Math.abs(g(x, z + 1.5) - g(x, z - 1.5));
       const s = sl + Math.abs(k) * 0.1 + m * 0.1;
       if (s < ps) { ps = s; pick = { x, z, y }; }
@@ -192,8 +214,40 @@ export function findSite(g, I, spec, windFrom = CLIMATE.prevailingDir) {
     return pick || { x: H.x + tx * along - dx * inland, z: H.z + tz * along - dz * inland, y: Math.max(0.5, g(H.x + tx * along - dx * inland, H.z + tz * along - dz * inland)) };
   };
   best.stall = place(6, 0); best.store = place(-6, 0); best.smoke = place(-6, 6);
-  best.beacon = { x: best.x + tx * 3 - dx * 2, z: best.z + tz * 3 - dz * 2, y: Math.max(0.3, g(best.x + tx * 3 - dx * 2, best.z + tz * 3 - dz * 2)) };
+  if (!best.beacon) best.beacon = { x: best.x + tx * 3 - dx * 2, z: best.z + tz * 3 - dz * 2, y: Math.max(0.3, g(best.x + tx * 3 - dx * 2, best.z + tz * 3 - dz * 2)) };
   return best;
+}
+
+// Places a site keeps clear of (findSite spec.avoid): the mangrove pools are hidden, found only up their spur canals
+const AVOID = {
+  'mangrove-pools': (I) => MANGROVE_POOLS.map((p) => ({ x: I.x + p.x, z: I.z + p.z, r: p.r + 80 })),
+};
+/**
+ * The Cay landing (Phase 9): the old keeper's jetty is the landing (islands/cays.js keeperJetty), so the site is laid on it, and the
+ * hut, stall, store and smokehouse go on the sand west of it, clear of her path, cottage, shed and tower. The beacon stands on the
+ * jetty head. Same result shape as findSite.
+ */
+function keeperSite(g, I, spec, windFrom) {
+  const J = keeperJetty(I), a = 0, x = J.x, z = J.rz, len = J.len, T = J.tower;
+  const path = [[x, z - 2.5], [x + 2, z - 9], [T.x - 9, T.z + 9], [T.x - 1, T.z + 7]];   // as islands/cays.js lays her path of white stones
+  const segD = (px, pz, p, q) => { const ux = q[0] - p[0], uz = q[1] - p[1], f = Math.max(0, Math.min(1, ((px - p[0]) * ux + (pz - p[1]) * uz) / (ux * ux + uz * uz))); return Math.hypot(px - p[0] - ux * f, pz - p[1] - uz * f); };
+  const keepOff = (px, pz) => path.every((p, i) => i + 1 >= path.length || segD(px, pz, p, path[i + 1]) > 3.4)
+    && Math.hypot(px - T.x, pz - T.z) > 12 && Math.hypot(px - T.x - 8.5, pz - T.z - 2) > 9 && !(Math.abs(px - x) < 3.5 && pz > z - 5);
+  let hut = null, hs = Infinity;
+  for (let k = 5; k <= 26; k += 1.5) for (let m = -16; m <= 4; m += 1.5) {   // west of the jetty root (k), a little up or down the shore (m)
+    const hx = x - k, hz = z + m, h = g(hx, hz); if (h < 0.6 || h > 6 || !keepOff(hx, hz)) continue;
+    let lo = h, hi = h;
+    for (const [px, pz] of [[2, 2], [-2, 2], [2, -2], [-2, -2], [3.2, 0], [-3.2, 0], [0, 3.2], [0, -3.2]]) { const y = g(hx + px, hz + pz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    if (lo < 0.45) continue;
+    const slope = (hi - lo) / 4.5, sc = slope * 6 + Math.hypot(k, m) * 0.04;
+    if (slope < 0.42 && sc < hs) { hs = sc; hut = { x: hx, z: hz, y: h, slope }; }
+  }
+  if (!hut) return null;
+  const ux = Math.sin(windFrom), uz = Math.cos(windFrom), end = { x, z: z + len };
+  const best = { x, z, a, len, exposure: Math.sin(a) * ux + Math.cos(a) * uz, slope: hut.slope, depth: -g(end.x, end.z), hut, end, keeper: true,
+    berth: { x: x + 6.2, z: z + len - 1.5, heading: a },
+    beacon: { x: x - 1.9, z: z + len - 0.6, y: 1.12 } };   // the lamp post on the jetty head, the deck's own height
+  return placeRest(g, best, Math.PI / 2, keepOff);   // the frame faces east to the jetty, so the other buildings go along the shore and west, away from her path
 }
 
 // ───────────────────────── Meshes: one merged mesh per outpost ─────────────────────────
@@ -220,10 +274,17 @@ class Builder {
 }
 function buildOutpostGeometry(P, built, g) {
   const B = new Builder(), a = P.a, dx = Math.sin(a), dz = Math.cos(a), ry = a, has = (s) => built.includes(s);
-  if (!has('jetty')) {   // an unbuilt site: a surveyor's stake with a strip of cloth on the shore
-    const y = g(P.x, P.z); B.box(P.x, y + 0.7, P.z, 0.12, 1.8, 0.12, ry, COL.wood); B.box(P.x + 0.25 * Math.cos(a), y + 1.4, P.z - 0.25 * Math.sin(a), 0.45, 0.28, 0.03, ry, COL.stripe);
+  if (!has('jetty')) {   // an unbuilt site: a surveyor's stake with a strip of cloth on the shore (beside the keeper's jetty at the Cays)
+    const ox = P.keeper ? -2.2 : 0, y = g(P.x + ox, P.z); B.box(P.x + ox, y + 0.7, P.z, 0.12, 1.8, 0.12, ry, COL.wood); B.box(P.x + ox + 0.25 * Math.cos(a), y + 1.4, P.z - 0.25 * Math.sin(a), 0.45, 0.28, 0.03, ry, COL.stripe);
     return B.geometry();
   }
+  if (P.keeper) {   // the keeper's jetty repaired (islands/cays.js draws the jetty): new pale planks laid over hers, fresh piles, bollards, a rope coil
+    const Y = 1.1 + 0.02, fresh = new THREE.Color('#d9c29a');
+    for (let s = 1.5; s < P.len - 1; s += 2.6 + (Math.floor(s) % 3) * 0.7) B.box(P.x, Y, P.z + s, 2.05, 0.05, 0.22 + 0.2 * ((Math.floor(s * 3.1) % 3) / 2), 0, fresh);
+    for (let s = 4; s < P.len - 2; s += 9.6) for (const side of [-1.2, 1.2]) { const gy = Math.min(g(P.x + side, P.z + s), 0.4) - 0.3; B.box(P.x + side, (gy + Y + 0.3) / 2, P.z + s, 0.24, Y + 0.3 - gy, 0.24, 0, COL.wood); }
+    for (const [u, v] of [[2.1, P.len - 0.6], [2.1, P.len - 3.6], [-2.1, P.len - 2.2]]) { B.box(P.x + u, Y + 0.25, P.z + v, 0.3, 0.5, 0.3, 0, COL.dark); B.box(P.x + u, Y + 0.53, P.z + v, 0.38, 0.08, 0.38, 0, COL.wood); }
+    B.box(P.x + 0.9, Y + 0.08, P.z + P.len - 2.4, 0.7, 0.14, 0.7, 0.4, COL.rope);
+  } else {
   // jetty: deck from a little inland to the end, posts every 3 m, a bollard at the end
   const Y = OUTPOST.deckY, L = P.len + 2, cx = P.x + dx * (L / 2 - 2), cz = P.z + dz * (L / 2 - 2);
   B.box(cx, Y, cz, 1.9, 0.16, L, ry, COL.deck);
@@ -232,7 +293,8 @@ function buildOutpostGeometry(P, built, g) {
     B.box(px, (gy + Y) / 2, pz, 0.2, Y - gy, 0.2, ry, COL.dark);
   }
   B.box(P.end.x, Y + 0.35, P.end.z, 0.26, 0.6, 0.26, ry, COL.dark);
-  const H = P.hut, hry = a + Math.PI;   // the hut's door faces the sea
+  }
+  const H = P.hut, hry = P.keeper ? -Math.PI / 2 : a + Math.PI;   // the hut's door faces the sea (at the Cays, east to the jetty)
   const pad = (Q, w, d) => { B.box(Q.x, Q.y - 0.4, Q.z, w + 0.4, 0.9, d + 0.4, hry, COL.stone); return Q.y + 0.05; };
   if (has('hut')) {
     const fy = pad(H, 3.8, 3.2);
