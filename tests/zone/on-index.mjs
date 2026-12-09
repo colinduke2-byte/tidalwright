@@ -27,3 +27,7 @@ chromium.launch = async (o) => {
   b.newPage = async (o2) => { const ctx = await b.newContext(o2); return ctx.newPage(); };
   return b;
 };
+// (3) The bare 'three' import resolves to the vendored copy in node too, as the page's import map does in the browser, so a
+// node-only test (world.js, reef.js, avoid.js ...) runs under this same command without its own --import loader.
+import { register } from 'node:module';
+register('../ship/hooks.mjs', import.meta.url);

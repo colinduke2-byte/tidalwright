@@ -7,6 +7,8 @@ const { buildReefFor } = await import('../../reef.js');
 const kinds = {}; for (const k of ['home', 'atoll', 'cays']) kinds[k] = await import(`../../islands/${k}.js`);
 const shore = await import('../../shore.js');
 const w = createWorld(new THREE.Scene(), { kinds, shore });
+const CPU_TICK = 4;
+const cpuMs = () => { const u = (process.threadCpuUsage ?? process.cpuUsage)(); return (u.user + u.system) / 1000; };
 let bad = 0; const fail = (m) => { bad++; process.exitCode = 1; console.log('FAIL', m); };
 const cam = new THREE.PerspectiveCamera(38, 1.78, 0.5, 2000);
 for (const Z of ZONES.filter((z) => z.kind === 'reef' && z.id !== 'reef-home')) {
@@ -15,16 +17,22 @@ for (const Z of ZONES.filter((z) => z.kind === 'reef' && z.id !== 'reef-home')) 
   for (const s of R.sites) {
     let frames = 0, maxStep = 0;
     R.stats.stepMs = 0;
-    const steps = [];
-    while (s.state !== 'in' && frames < 400) { const t0 = performance.now(); R.update(1 / 60, { x: s.x, z: s.z }, null, null); steps.push(performance.now() - t0); frames++; }
-    steps.sort((a, b) => b - a); maxStep = steps[1] ?? steps[0];   // second worst (the machine is shared; one GC pause is not ours)
+    // Each step's cost is min(wall time, main-thread CPU time + 4 ms): on the shared machine other agents' work pre-empts this
+    // process for tens of ms at a time, which the wall clock counts as ours; the thread CPU clock (process.threadCpuUsage)
+    // does not, but it ticks in about 4 ms steps, so 4 ms is added to keep the figure an upper bound on the real cost.
+    const steps = [], walls = [];
+    while (s.state !== 'in' && frames < 400) {
+      const c0 = cpuMs(), t0 = performance.now(); R.update(1 / 60, { x: s.x, z: s.z }, null, null);
+      const wall = performance.now() - t0; walls.push(wall); steps.push(Math.min(wall, cpuMs() - c0 + CPU_TICK)); frames++;
+    }
+    steps.sort((a, b) => b - a); walls.sort((a, b) => b - a); maxStep = steps[1] ?? steps[0];   // second worst (one GC pause is not ours)
     cam.position.set(s.x - s.nx * 12, s.y + 9, s.z - s.nz * 12); cam.lookAt(s.x, s.y, s.z); cam.updateMatrixWorld();
     s.reef.update(0.016, cam, null);
     const st = s.reef.stats, A = s.anchors;
-    console.log(Z.id, s.theme.padEnd(8), 'at', s.x.toFixed(0), s.z.toFixed(0), 'y', s.y.toFixed(1), 'frames', frames, 'build', st.buildMs + 'ms', 'maxStep', maxStep.toFixed(1) + 'ms after line ' + R.stats.stepAt,
+    console.log(Z.id, s.theme.padEnd(8), 'at', s.x.toFixed(0), s.z.toFixed(0), 'y', s.y.toFixed(1), 'frames', frames, 'build', st.buildMs + 'ms', 'maxStep', maxStep.toFixed(1) + 'ms (' + (walls[1] ?? walls[0]).toFixed(1) + 'ms wall) after line ' + R.stats.stepAt,
       'domes', st.domes, 'items', st.items, 'full', st.fullTris, 'lod', st.lod.tris, 'rock', st.rockTris,
       'anchors', Object.entries(A).map(([k, v]) => k + ':' + v.length).join(' '), 'features', Object.keys(s.features).join(','));
-    if (maxStep > 12) fail('build step too long ' + maxStep.toFixed(1) + ' (top steps ' + steps.slice(0, 4).map((v) => v.toFixed(1)).join(', ') + ')');
+    if (maxStep > 12) fail('build step too long ' + maxStep.toFixed(1) + ' ms (top steps ' + steps.slice(0, 4).map((v) => v.toFixed(1)).join(', ') + ')');
     // collide: a diver swimming in towards each head top-down never ends up inside rock
     const p = new THREE.Vector3(); let inside = 0;
     for (const h of A.heads.slice(0, 10)) for (let a = 0; a < 6.28; a += 0.5) {
