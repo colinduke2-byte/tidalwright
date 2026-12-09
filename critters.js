@@ -40,6 +40,7 @@ import { zoneAt } from './atlas.js';
 import { resolveSpecies } from './fishrig.js';
 import { turnRef } from './swimbend.js';   // bodies curve into turns
 import CRITTER_DATA from './critters-species.js';
+import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and species colours
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -124,7 +125,7 @@ function critMat(key, o = {}) {
  * aA: one free per-instance vec4 for the vertex shader (gait, gape, hide ...).
  */
 class Body {
-  constructor(parent, geo, mat, cap, name, { colors = false, anim = true } = {}) {
+  constructor(parent, geo, mat, cap, name, { colors = false, anim = true, fixed = false } = {}) {
     this.cap = cap;
     if (anim) { this.anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.anim.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aA', this.anim); }
     else if (!geo.getAttribute('aA')) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); geo.setAttribute('aA', a); }
@@ -133,6 +134,9 @@ class Body {
     if (colors) { for (let i = 0; i < cap; i++) this.mesh.setColorAt(i, _gc.setRGB(1, 1, 1)); this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
     this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.receiveShadow = true;
     this.mesh.name = 'critter-' + name; this.mesh.count = 0;
+    // fixed: rocks, dens, grass, sand covers, puffs and animals held to one spot (a moray in its hole, a seahorse on its blade):
+    // avoid.js must not steer these (it lifted den rocks metres off the floor and pulled morays out of their holes)
+    if (fixed) this.mesh.userData.noAvoid = true;
     this.n = 0; parent.add(this.mesh);
   }
   begin() { this.n = 0; }
@@ -304,25 +308,74 @@ function grassGeo() {
   }
   return b.build(0.8);
 }
-/** Moray: snout tip at the origin facing +z; the body runs back and bends down into the rock. aP.x = jaw flag. */
-function morayGeo() {
-  const b = new GeoBuilder(), body = C('#ffffff');
-  const tube = new THREE.CylinderGeometry(1, 1, 1, 7, 12, true), P = tube.attributes.position;
+// ---- moray dens: a crevice between reef rocks, or a hole low in a broken piece of hull -------------------------------
+// Den space: the origin is the crevice mouth ON the sea floor, +z points out of it. The parts reach down to DEN_SINK
+// below the floor so the den sits in the sand (partly buried) wherever it stands. DEN_LUMPS lists each rock as
+// [x, y, z, sx, sy, sz, onFloor] (an ellipsoid; the test measures every rock standing on the floor against it; the cap
+// stone, onFloor 0, rests on the two rocks either side of the crevice).
+export const DEN_MOUTH_Y = 0.13, DEN_SINK = 0.3;
+export const DEN_LUMPS = [[-0.76, 0.17, -0.5, 0.56, 0.5, 0.68, 1], [0.78, 0.13, -0.45, 0.58, 0.46, 0.66, 1], [0.02, 0.6, -0.52, 0.72, 0.27, 0.6, 0], [0.0, 0.14, -1.12, 0.95, 0.46, 0.5, 1]];
+const _rc = new THREE.Color(), RC = { base: C('#7d7668'), dark: C('#5f594f'), algae: C('#6c7650'), pink: C('#a9808a'), sponge: C('#c27a3a') };
+/** Reef rock colour at a point: grey-brown, mottled, algae on the tops, coralline pink and a few sponge spots. */
+function reefRockCol(v, c, up) {
+  const n1 = Math.sin(v.x * 7.3 + v.z * 3.1) * Math.sin(v.y * 6.1 + v.x * 2.7), n2 = Math.sin(v.x * 17.1 - v.y * 11.3) * Math.sin(v.z * 15.7 + v.y * 9.1);
+  c.copy(RC.base).lerp(RC.dark, clamp(0.35 - n1 * 0.5, 0, 0.7));
+  c.lerp(RC.algae, clamp(up * 1.4 - 0.3 + n2 * 0.25, 0, 0.75));
+  if (n1 > 0.45) c.lerp(RC.pink, clamp((n1 - 0.45) * 2.5, 0, 0.6));
+  if (n2 > 0.94) c.lerp(RC.sponge, 0.55);   // a few small sponge spots
+  return c;
+}
+function lumpInto(b, rng, [x, y, z, sx, sy, sz], detail, yaw) {
+  const g = new THREE.IcosahedronGeometry(1, detail), P = g.attributes.position;
+  const bumps = Array.from({ length: 7 }, () => [rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1, 0.05 + rng() * 0.08]);
   for (let i = 0; i < P.count; i++) {
-    const t = P.getY(i) + 0.5, u = (1 - t) * 1.3;   // u = 0 at the neck .. 1.3 m back
-    const r = 0.085 * (0.55 + 0.45 * Math.sqrt(clamp(1 - u / 1.3, 0, 1)));
-    const z = -0.12 - Math.min(u, 0.35) - Math.max(0, u - 0.35) * 0.35, y = -Math.max(0, u - 0.35) * 0.9;
-    P.setXYZ(i, P.getX(i) * r * 0.85, y + P.getZ(i) * r, z);
+    _gv.set(P.getX(i), P.getY(i), P.getZ(i)); let k = 1;
+    for (const [bx, by, bz, a] of bumps) k += a * Math.max(0, _gv.x * bx + _gv.y * by + _gv.z * bz) ** 3;
+    if (_gv.y > 0.6) k *= 0.96;   // flatter tops, as worn rock
+    P.setXYZ(i, _gv.x * k, _gv.y * k, _gv.z * k);
   }
-  b.add(tube, null, body, ZERO4);
-  b.add(new THREE.SphereGeometry(1, 8, 6, 0, TAU, 0, Math.PI / 2), M(0, 0, -0.12, 0, 0, 0, 0.08, 0.095, 0.16), body, ZERO4);
-  b.add(new THREE.SphereGeometry(1, 8, 6, 0, TAU, Math.PI / 2, Math.PI / 2), M(0, 0, -0.12, 0, 0, 0, 0.075, 0.055, 0.155), C('#e8e8d8'), [1, 0, 0, 0]);
-  b.add(new THREE.CircleGeometry(1, 8), M(0, 0, -0.12, -Math.PI / 2, 0, 0, 0.07, 0.15, 1), C('#5a2222'), [1, 0, 0, 0]);
-  for (const s of [1, -1]) {
-    b.add(new THREE.SphereGeometry(0.021, 5, 4), M(s * 0.056, 0.048, -0.075), C('#f2e27a'), ZERO4);
-    b.add(new THREE.SphereGeometry(0.012, 4, 3), M(s * 0.072, 0.054, -0.07), C('#0a0a0a'), ZERO4);
+  const m = M(x, y, z, 0, yaw, 0, sx, sy, sz);
+  b.add(g, m, (v, c) => reefRockCol(v, c, (v.y - y) / sy), ZERO4);
+}
+/** A crevice between two reef rocks under a cap stone, with a back rock closing it: the moray's den. */
+function denRockGeo() {
+  const b = new GeoBuilder(), rng = mulberry(913);
+  DEN_LUMPS.forEach((L, i) => lumpInto(b, rng, L, i === 3 ? 1 : 2, (rng() - 0.5) * 0.6));
+  // the dark inside of the crevice: a backing sheet and the shadowed floor under the cap
+  b.add(new THREE.PlaneGeometry(0.42, 0.56), M(0, 0.12, -0.42), C('#0b0907'), ZERO4);
+  b.add(new THREE.PlaneGeometry(0.4, 0.5), M(0, 0.012, -0.2, -Math.PI / 2, 0, 0), C('#2a241c'), ZERO4);
+  for (const s of [1, -1]) b.add(new THREE.PlaneGeometry(0.5, 0.5), M(s * 0.2, 0.12, -0.18, 0, s * -Math.PI / 2, 0), C('#100d0a'), ZERO4);   // the crevice's side walls in shadow
+  return b.build(1.8);
+}
+/** A broken piece of hull side lying in the sand, leaning back, with a hole low in it where two planks are stove in. */
+const DEN_TIMBERS = { lean: 0.62, plank: 0.17, n: 6, half: 1.05 };
+function denWreckGeo() {
+  const b = new GeoBuilder(), rng = mulberry(457), T = DEN_TIMBERS;
+  const wood = (v, c) => c.set('#5a4a38').multiplyScalar(0.8 + 0.25 * Math.sin(v.x * 23 + v.y * 3) * Math.sin(v.x * 5.3)).lerp(RC.algae, clamp((v.y - 0.3) * 0.8, 0, 0.45));
+  const ca = Math.cos(T.lean), sa = Math.sin(T.lean);
+  for (let k = 0; k < T.n; k++) {
+    const s = -0.32 + k * T.plank, y = s * ca, z = -0.12 - s * sa;   // along the leaning wall
+    const ragged = (rng() - 0.5) * 0.5 * (k / T.n);
+    const pieces = k === 2 || k === 3 ? [[-T.half, -0.19 - rng() * 0.05], [0.19 + rng() * 0.05, T.half + ragged]] : [[-T.half + (k > 3 ? rng() * 0.3 : 0), T.half + ragged]];
+    for (const [x0, x1] of pieces) b.add(new THREE.BoxGeometry(x1 - x0, T.plank * 0.92, 0.055), M((x0 + x1) / 2, y, z, -T.lean, 0, 0), wood, ZERO4);
   }
+  for (const x of [-0.62, 0.66]) {   // frames (ribs) behind the planks, one broken off short
+    const len = x < 0 ? 1.15 : 0.8;
+    b.add(new THREE.BoxGeometry(0.12, len, 0.13), M(x, -0.3 + len / 2 * ca, -0.2 - len / 2 * sa, -T.lean, 0, 0), (v, c) => c.set('#4a3c2c').lerp(RC.algae, clamp(v.y * 0.5, 0, 0.4)), ZERO4);
+  }
+  // dark inside behind the hole, and the sand piled against the foot of the wall
+  b.add(new THREE.PlaneGeometry(0.5, 0.5), M(0, 0.12, -0.5), C('#0a0806'), ZERO4);
+  b.add(new THREE.PlaneGeometry(0.42, 0.42), M(0, 0.01, -0.25, -Math.PI / 2, 0, 0), C('#2a241c'), ZERO4);
+  const sand = new THREE.SphereGeometry(1, 10, 4, 0, TAU, 0, Math.PI / 2);
+  b.add(sand, M(0, -0.22, 0.05, 0, 0, 0, 1.25, 0.32, 0.4), (v, c) => c.set('#cdb68a').multiplyScalar(0.85 + 0.1 * Math.sin(v.x * 9)), ZERO4);
+  for (let k = 0; k < 9; k++) b.add(new THREE.SphereGeometry(0.02, 4, 3), M((rng() - 0.5) * 1.6, 0.1 + rng() * 0.6, -0.12 - (0.1 + rng() * 0.6) * sa + 0.035, 0, 0, 0, 1, 0.7, 0.5), C('#d8d2c0'), ZERO4);   // barnacles
   return b.build(1.6);
+}
+/** The lowest floor under a circle (centre and six points round it): a rock seated there is buried all round. */
+function seatY(world, x, z, r) {
+  let g = world.groundAt(x, z);
+  for (let k = 0; k < 6; k++) { const a = k * TAU / 6; g = Math.min(g, world.groundAt(x + Math.sin(a) * r, z + Math.cos(a) * r)); }
+  return g;
 }
 /** Rock with a dark hole on its +z face (morays and octopus dens). The hole's mouth is at ROCK_HOLE. */
 const ROCK_HOLE = { y: 0.34, z: 0.74 };
@@ -450,7 +503,7 @@ export function hookInteract(player, { interact, near }) {
 // ---- puffs: sand clouds, ink and bubbles -----------------------------------------------------
 function createPuffs(root, cap = 220) {
   const mat = critMat('puff', { transparent: true, vdecl: 'varying float vPA;', color: 'vPA = aA.x;', fdecl: 'varying float vPA;', frag: 'diffuseColor.a *= vPA;' });
-  const body = new Body(root, puffGeo(), mat, cap, 'puffs', { colors: true });
+  const body = new Body(root, puffGeo(), mat, cap, 'puffs', { colors: true, fixed: true });
   body.mesh.renderOrder = 2;
   const P = new Float32Array(cap * 3), V = new Float32Array(cap * 3), life = new Float32Array(cap), max = new Float32Array(cap), s0 = new Float32Array(cap), s1 = new Float32Array(cap), kind = new Uint8Array(cap);
   const cols = [C('#d8c49a'), C('#1a1414'), C('#e8f6ff')];
@@ -505,8 +558,8 @@ function createHermits(root, world, fx, stats, cap = 3) {
       if (aP.w > 0.5 && aP.w < 1.5) { transformed.y += (sin(uTime * 2.3 + aP.z) * 0.006 + 0.004) * aA.z; transformed.z += sin(uTime * 4.1) * 0.004 * aA.z; }
       if (aP.w > 2.5) transformed.x += sin(uTime * 9.0 + aP.z * 2.0) * 0.012 * max(0.0, transformed.y - 0.045);`,
   });
-  const crabs = new Body(root, hermitGeo(), crabMat, cap * CRABS, 'hermit', { colors: true });
-  const shells = new Body(root, shellGeo(), critMat('shell'), cap * SHELLS, 'shell', { colors: true, anim: false });
+  const crabs = new Body(root, hermitGeo(), crabMat, cap * CRABS, 'hermit', { colors: true, fixed: true });
+  const shells = new Body(root, shellGeo(), critMat('shell'), cap * SHELLS, 'shell', { colors: true, anim: false, fixed: true });
   const slots = [];
   for (let g = 0; g < cap; g++) {
     slots.push({ on: false, site: null, x: 0, z: 0, y: 0, phase: 'idle', timer: 0, sub: 0, step: 0, axis: 0, nc: 0, newShell: -1, target: -1, active: -1, spare: -1, spareT: 0, watched: 0,
@@ -729,7 +782,7 @@ function createOctopus(root, world, fx, stats, rocks, memory, cap = 3) {
   for (const a of [A1, A2, A3]) a.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aO1', A1); geo.setAttribute('aO2', A2); geo.setAttribute('aO3', A3);
   const body = new Body(root, geo, mat, cap, 'octopus', { anim: true });
-  const trinkets = new Body(root, trinketGeo(), critMat('trinket', { vert: 'if (aP.x > 0.5) transformed *= 0.6 + 0.6 * max(0.0, sin(uTime * 3.0 + aA.x * 7.0));' }), cap, 'trinket');
+  const trinkets = new Body(root, trinketGeo(), critMat('trinket', { vert: 'if (aP.x > 0.5) transformed *= 0.6 + 0.6 * max(0.0, sin(uTime * 3.0 + aA.x * 7.0));' }), cap, 'trinket', { fixed: true });
   const cBase = C('#9a4f38'), cPale = C('#efe2d0');
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, friend: null, rx: 0, rz: 0, ry: 0, ryaw: 0, rs: 1, dx: 0, dz: 0, x: 0, y: 0, z: 0, yaw: 0, mode: 'den', timer: 0,
@@ -756,7 +809,7 @@ function createOctopus(root, world, fx, stats, rocks, memory, cap = 3) {
     activate(o, site) {
       const rng = mulberry(site.seed);
       o.on = true; o.site = site; o.friend = site.friend ?? null;
-      o.ryaw = site.yaw ?? rng() * TAU; o.rs = 0.8 + rng() * 0.3; o.rx = site.x; o.rz = site.z; o.ry = ground(site.x, site.z);
+      o.ryaw = site.yaw ?? rng() * TAU; o.rs = 0.8 + rng() * 0.3; o.rx = site.x; o.rz = site.z; o.ry = seatY(world, site.x, site.z, 0.8 * o.rs);   // the lowest floor under the rock: buried all round, never standing proud on a slope
       o.dx = o.rx + Math.sin(o.ryaw) * (ROCK_HOLE.z + 0.18) * o.rs; o.dz = o.rz + Math.cos(o.ryaw) * (ROCK_HOLE.z + 0.18) * o.rs;
       o.x = o.dx; o.z = o.dz; o.y = ground(o.x, o.z); o.yaw = o.ryaw; o.mode = 'den'; o.timer = 10 + rng() * 10; o.camo = 1; o.hide = 0; o.size = 1.1 + rng() * 0.35;
       o.hab = HAB_COL[site.hab] ?? HAB_COL.rock; o.col.copy(o.hab);
@@ -897,9 +950,9 @@ const GRASS_SWAY = (t, x, z, y) => Math.sin(t * 1.6 + x * 0.7 + z * 1.3) * 0.09 
 function createSeahorses(root, world, stats, onSpot, cap = 12) {
   const grassMat = critMat('grass', { side: THREE.DoubleSide,
     vert: 'float gSw = sin(uTime * 1.6 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3) * 0.09 * aP.x * aP.x; transformed.x += gSw; transformed.z += gSw * 0.5;' });
-  const grass = new Body(root, grassGeo(), grassMat, cap, 'seagrass', { anim: false });
+  const grass = new Body(root, grassGeo(), grassMat, cap, 'seagrass', { anim: false, fixed: true });
   const hmat = critMat('seahorse', { side: THREE.DoubleSide, vert: 'if (aP.x > 0.5) transformed.x += sin(uTime * 22.0 + aA.x * 5.0 + aP.y * 3.0) * 0.004 * aP.y;' });
-  const horses = new Body(root, seahorseGeo(), hmat, cap, 'seahorse', { colors: true });
+  const horses = new Body(root, seahorseGeo(), hmat, cap, 'seahorse', { colors: true, fixed: true });
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, x: 0, z: 0, y: 0, bh: 0.3, h: 0.3, ang: 0, yaw: 0, look: 0, col: new THREE.Color(), size: 1, mate: -1, shy: 0, watchT: 0, spotted: false, ph: 0 });
   const ground = (x, z) => world.groundAt(x, z);
@@ -951,57 +1004,166 @@ function createSeahorses(root, world, stats, onSpot, cap = 12) {
   return api;
 }
 
-// ---- morays in rock holes ---------------------------------------------------------------------
-const MORAY_COLS = ['#6a8a3a', '#5a7a34', '#8a7a4a', '#7a6a3a'].map(C);
-function createMorays(root, world, stats, rocks, cap = 6) {
+// ---- morays in reef crevices and wreck holes ----------------------------------------------------
+// By day the head and the front third lie out of the den, raised, the mouth opening and closing slowly as it pumps water
+// over its gills (breathing, not threatening). A diver who comes close makes it slide back in; one who stays right in
+// front of the den, crowding it, may get a lunge (rare: once, then it hides). At night most leave the den and hunt
+// slowly along the bottom nearby, nosing into the rock, and go home before dawn. Looks: moray-look.js.
+export const MORAY = {
+  cap: 6,
+  out: [0.26, 0.36],        // how much of the body lies out of the den by day (fraction of its length)
+  peekRate: 0.05,           // fraction of the body per second while easing back out after hiding
+  raise: 0.3,               // the head's lift (radians) when resting out of the den
+  breath: 3.4,              // seconds per breath (one slow open and close of the mouth)
+  gape: [0.08, 0.42],       // mouth open (radians) closed .. open while breathing; a lunge opens it to 0.75
+  shyD: 1.7, shyClose: 0.35, nearD: 1.2,   // slides back in: closer than nearD, or closer than shyD and coming on faster than shyClose m/s
+  hide: [6, 10],            // seconds inside before it peeks out again
+  crowdD: 1.05, crowdT: 1.8, lungeCool: 45,  // a lunge: the diver stays within crowdD of the mouth, in front, for crowdT s
+  huntChance: 0.75,         // of the morays here, how many go out at night
+  huntR: [2.2, 6.5], huntV: 0.32, fleeV: 0.9, fleeD: 2.2,
+  wreckSpotted: 0.7, reefSpotted: 0.35,   // chance a den holds a spotted moray (else a green one)
+};
+function createMorays(root, world, stats, cap = MORAY.cap) {
+  const geo = addMorayColours(morayGeometry(1), cap);
   const mat = critMat('moray', {
-    vert: `if (aP.x > 0.5) { float jg = aA.x; vec3 hp = vec3(0.0, 0.0, -0.22); vec3 q = transformed - hp; float ca = cos(jg), sa = sin(jg); transformed = hp + vec3(q.x, q.y * ca - q.z * sa, q.y * sa + q.z * ca); }
-      float mw = sin(uTime * 1.3 + aA.y) * 0.025 * max(0.0, -transformed.z - 0.1) * aA.z; transformed.x += mw;`,
+    side: THREE.DoubleSide,
+    vdecl: MORAY_GLSL.vdecl,
+    // aA = (gape radians, wave phase, swim, out): the jaw turns about its hinge; the body waves side to side (swim 0..1);
+    // behind `out` (fraction of the length out of the den) the body bends down into the den floor and is hidden
+    vert: `{ vec3 p = transformed; float t = aP.y;
+      if (aP.x > 0.0) { float a = aA.x * aP.x; vec2 d = p.yz - vec2(0.0, -${MORAY_JAW_Z.toFixed(3)}); p.yz = vec2(0.0, -${MORAY_JAW_Z.toFixed(3)}) + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); }
+      p.x += sin(t * 10.0 - uTime * 3.2 + aA.y) * 0.055 * aA.z * smoothstep(0.04, 0.45, t);
+      p.x += sin(uTime * 0.9 + aA.y) * 0.012 * (1.0 - aA.z) * smoothstep(0.0, 0.3, t) * step(t, aA.w);
+      float inn = max(0.0, t - aA.w); p.z += inn * 0.6; p.y -= inn * 0.85;
+      transformed = p; }`,
+    color: MORAY_GLSL.vert,
+    fdecl: MORAY_GLSL.fdecl, frag: MORAY_GLSL.frag,
   });
-  const body = new Body(root, morayGeo(), mat, cap, 'moray', { colors: true });
+  const body = new Body(root, geo, mat, cap, 'moray', { fixed: true });
+  const dens = { rock: new Body(root, denRockGeo(), critMat('denrock'), cap, 'den-rock', { anim: false, fixed: true }),
+    wreck: new Body(root, denWreckGeo(), critMat('denwreck'), cap, 'den-wreck', { anim: false, fixed: true }) };
   const slots = [];
-  for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, rx: 0, ry: 0, rz: 0, ryaw: 0, rs: 1, ext: 0, extT: 0, mode: 'out', timer: 0, gape: 0, look: 0, size: 1, col: new THREE.Color(), cool: 0, ph: 0 });
+  for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, kind: MORAY_KINDS[0], den: 'rock', rx: 0, ry: 0, rz: 0, ryaw: 0, rs: 1, mx: 0, my: 0, mz: 0, L: 1.4, shade: 1,
+    ext: 0, extT: 0.3, mode: 'rest', timer: 0, gape: 0, look: 0, crowd: 0, cool: 0, ph: 0, hunter: false,
+    x: 0, y: 0, z: 0, yaw: 0, pitch: 0, v: 0, sw: 0, tx: 0, tz: 0, pause: 0, hx: 0, hy: 0, hz: 0 });
   const ground = (x, z) => world.groundAt(x, z);
+  /** Den facing: down the slope (the rock face is uphill, the mouth opens over the lower ground), else the site's own. */
+  function denYaw(x, z, fallback) {
+    const gx = ground(x + 1.2, z) - ground(x - 1.2, z), gz = ground(x, z + 1.2) - ground(x, z - 1.2);
+    return Math.hypot(gx, gz) > 0.25 ? Math.atan2(-gx, -gz) : fallback;
+  }
   const api = {
-    slots, cap,
+    slots, cap, body, dens,
     activate(o, site) {
       const rng = mulberry(site.seed);
-      o.on = true; o.site = site; o.rx = site.x; o.rz = site.z; o.ry = ground(site.x, site.z); o.ryaw = site.yaw ?? rng() * TAU; o.rs = 0.85 + rng() * 0.35;
-      o.ext = -0.4; o.mode = 'peek'; o.timer = 0; o.size = 0.75 + rng() * 0.3; o.col.copy(MORAY_COLS[(rng() * MORAY_COLS.length) | 0]); o.ph = rng() * 10; o.cool = 0; o.look = 0;
+      o.on = true; o.site = site; o.den = site.zone === 'wreck' ? 'wreck' : 'rock';
+      o.kind = MORAY_KINDS[rng() < (o.den === 'wreck' ? MORAY.wreckSpotted : MORAY.reefSpotted) ? 1 : 0];
+      const sp = o.kind.id === 'greenmoray' ? CRITTER_DATA.find((e) => e.id === 'greenmoray') : ALL_SPECIES.find((e) => e.id === o.kind.id);
+      const size = (sp && sp.size) || [1.2, 1.8];
+      o.L = size[0] + (size[1] - size[0]) * rng(); o.shade = 0.88 + rng() * 0.24;
+      o.rs = 0.75 + o.L * 0.22 + rng() * 0.12;
+      o.ryaw = denYaw(site.x, site.z, site.yaw ?? rng() * TAU);
+      o.rx = site.x; o.rz = site.z; o.ry = ground(o.rx, o.rz);   // the den's mouth sits on the floor; its rocks reach DEN_SINK below
+      // where the floor falls away under a rock, settle the whole den a little (at most 0.12 m) so that rock is in the sand too
+      let sink = 0;
+      for (const [lx, ly, lz, , lsy, , onFloor] of DEN_LUMPS) {
+        if (!onFloor) continue;
+        const x = o.rx + (Math.cos(o.ryaw) * lx + Math.sin(o.ryaw) * lz) * o.rs, z = o.rz + (-Math.sin(o.ryaw) * lx + Math.cos(o.ryaw) * lz) * o.rs;
+        sink = Math.max(sink, o.ry + (ly - lsy) * o.rs + 0.08 - ground(x, z));
+      }
+      o.ry -= Math.min(0.12, sink);
+      o.mx = o.rx; o.mz = o.rz; o.my = o.ry + DEN_MOUTH_Y * o.rs;
+      o.ext = MORAY.out[0]; o.extT = MORAY.out[0] + rng() * (MORAY.out[1] - MORAY.out[0]); o.mode = 'rest'; o.timer = 4 + rng() * 6;
+      o.ph = rng() * 10; o.cool = 0; o.look = 0; o.crowd = 0; o.gape = 0; o.hunter = rng() < MORAY.huntChance; o.sw = 0; o.v = 0;
     },
     deactivate(o) { o.on = false; },
     update(F, rnd) {
-      body.begin();
+      body.begin(); dens.rock.begin(); dens.wreck.begin();
       const dt = F.dt, night = sstep(0.4, 0.8, F.night);
       for (const o of slots) {
         if (!o.on) continue;
-        rocks.put(o.rx, o.ry - 0.15, o.rz, o.ryaw, 0, 0, o.rs, o.rs, o.rs);
+        if (inView(F, o.rx, o.ry, o.rz, 1.8 * o.rs)) dens[o.den].put(o.rx, o.ry, o.rz, o.ryaw, 0, 0, o.rs, o.rs, o.rs);
         const fx = Math.sin(o.ryaw), fz = Math.cos(o.ryaw);
-        const mx = o.rx + fx * ROCK_HOLE.z * o.rs, my = o.ry - 0.15 + ROCK_HOLE.y * o.rs, mz = o.rz + fz * ROCK_HOLE.z * o.rs;   // the hole's mouth
-        const dd = diverDist(F, mx, my, mz);
-        const front = F.din && dd > 0.01 ? ((F.dx - mx) * fx + (F.dz - mz) * fz) / dd : -1;
         o.cool = Math.max(0, o.cool - dt); o.timer -= dt;
-        const base = 0.04 + 0.28 * night;
-        if (o.mode === 'out' || o.mode === 'peek') {
-          if (F.din && o.cool <= 0 && dd < 1.9 * o.size + 0.3 && front > 0.3) { o.mode = 'lunge'; o.timer = 0.45; stats.lunges++; }
-          else if (F.din && dd < 0.9) { o.mode = 'back'; o.timer = 5 + rnd() * 4; }
-          o.extT = o.mode === 'peek' ? Math.min(base, o.ext + dt * 0.12) : base;
-          if (o.mode === 'peek' && o.ext >= base - 0.01) o.mode = 'out';
+        const inDen = o.mode === 'rest' || o.mode === 'back' || o.mode === 'peek' || o.mode === 'lunge';
+        if (inDen) {
+          const dd = diverDist(F, o.mx, o.my, o.mz), cl = closing(F, o.mx, o.my, o.mz, dd);
+          const front = F.din && dd > 0.01 ? ((F.dx - o.mx) * fx + (F.dz - o.mz) * fz) / dd : -1;
+          // crowding: a diver hanging right in front of the den
+          if (F.din && dd < MORAY.crowdD && front > 0.25) o.crowd += dt; else o.crowd = Math.max(0, o.crowd - dt * 2);
+          if (o.mode !== 'lunge' && o.crowd > MORAY.crowdT && o.cool <= 0) { o.mode = 'lunge'; o.timer = 0.5; o.extT = Math.min(0.62, MORAY.out[1] + 0.9 / o.L); stats.lunges++; o.crowd = 0; }
+          else if ((o.mode === 'rest' || o.mode === 'peek') && F.din && (dd < MORAY.nearD || (dd < MORAY.shyD && cl > MORAY.shyClose))) { o.mode = 'back'; o.timer = MORAY.hide[0] + rnd() * (MORAY.hide[1] - MORAY.hide[0]); o.extT = -0.02; }
+          if (o.mode === 'lunge' && o.timer <= 0) { o.mode = 'back'; o.timer = MORAY.hide[1] + rnd() * 4; o.extT = -0.02; o.cool = MORAY.lungeCool; }
+          else if (o.mode === 'back' && o.timer <= 0 && !(F.din && dd < MORAY.nearD)) { o.mode = 'peek'; }
+          else if (o.mode === 'peek') { o.extT = Math.min(o.extT + dt * MORAY.peekRate, MORAY.out[1]); if (o.ext >= MORAY.out[0]) { o.mode = 'rest'; o.timer = 5 + rnd() * 8; } }
+          else if (o.mode === 'rest' && o.timer <= 0) {   // shuffles a little in and out; at night a hunter leaves
+            if (night > 0.6 && o.hunter && !(F.din && dd < 4)) { o.mode = 'leave'; o.yaw = o.ryaw; }
+            else { o.extT = MORAY.out[0] + rnd() * (MORAY.out[1] - MORAY.out[0]); o.timer = 6 + rnd() * 9; }
+          }
+          if (o.mode === 'peek' && o.extT < 0.02) o.extT = 0.02;
+          o.ext += (o.extT - o.ext) * lerpK(o.mode === 'lunge' ? 16 : o.mode === 'back' ? 4 : 1.1, dt);
+          // breathing gape (slow), wide on the lunge; the head turns to watch a diver
+          const br = 0.5 + 0.5 * Math.sin(F.t * TAU / MORAY.breath + o.ph);
+          const gT = o.mode === 'lunge' ? 0.75 : MORAY.gape[0] + (MORAY.gape[1] - MORAY.gape[0]) * br * br;
+          o.gape += (gT - o.gape) * lerpK(o.mode === 'lunge' ? 12 : 4, dt);
+          const lookT = F.din && dd < 6 && o.mode !== 'lunge' ? clamp(wrapA(Math.atan2(F.dx - o.mx, F.dz - o.mz) - o.ryaw), -0.6, 0.6) : Math.sin(F.t * 0.25 + o.ph) * 0.3;
+          o.look += (lookT - o.look) * lerpK(1.5, dt);
+          o.sw += (0 - o.sw) * lerpK(2, dt);
+          if (o.ext < 0.005) continue;   // all the way in
+          const yaw = o.ryaw + o.look * clamp(o.ext * 3, 0, 1), pitch = o.mode === 'lunge' ? 0.08 : MORAY.raise * clamp(o.ext * 3, 0, 1);
+          const e = o.ext * o.L, ce = Math.cos(pitch);
+          o.hx = o.mx + Math.sin(yaw) * ce * e; o.hy = o.my + Math.sin(pitch) * e; o.hz = o.mz + Math.cos(yaw) * ce * e;
+          if (!inView(F, o.hx, o.hy, o.hz, 0.6 + e)) continue;
+          const i = body.put(o.hx, o.hy, o.hz, yaw, -pitch, 0, o.L);
+          body.a(i, o.gape, o.ph, o.sw, o.ext); if (i >= 0) setMorayColours(geo, i, o.kind, o.shade);
+          continue;
         }
-        if (o.mode === 'lunge') { o.extT = 0.5; if (o.timer <= 0) { o.mode = 'back'; o.timer = 5 + rnd() * 4; o.cool = 4; } }
-        else if (o.mode === 'back') { o.extT = -1.0; if (o.timer <= 0) { o.mode = 'peek'; } }
-        o.ext += (o.extT - o.ext) * lerpK(o.mode === 'lunge' ? 18 : o.mode === 'back' ? 5 : 1.2, dt);
-        // breathing gape, wide on the lunge; the head follows the diver a little
-        const gT = o.mode === 'lunge' ? 0.75 : 0.12 + 0.16 * (0.5 + 0.5 * Math.sin(F.t * 2.1 + o.ph));
-        o.gape += (gT - o.gape) * lerpK(10, dt);
-        const lookT = F.din && dd < 6 ? clamp(wrapA(Math.atan2(F.dx - mx, F.dz - mz) - o.ryaw), -0.5, 0.5) : Math.sin(F.t * 0.4 + o.ph) * 0.2;
-        o.look += (lookT - o.look) * lerpK(2, dt);
-        if (o.ext < -0.85 || !inView(F, mx, my, mz, 1.5)) continue;
-        const e = o.ext * o.size, yaw = o.ryaw + o.look * clamp(o.ext + 0.6, 0, 1);
-        const i = body.put(mx + Math.sin(yaw) * e, my + 0.02, mz + Math.cos(yaw) * e, yaw, -0.1, 0, o.size);
-        body.a(i, o.gape, o.ph, 1, 0); body.col(i, o.col);
+        // ---- out of the den: leave, hunt along the bottom, come home, back in
+        const dd = diverDist(F, o.x, o.y, o.z);
+        if (o.mode === 'leave') {
+          o.ext = Math.min(1.08, o.ext + dt * 0.18);
+          const e = o.ext * o.L; o.yaw = o.ryaw; o.pitch = MORAY.raise * 0.3;
+          o.x = o.mx + fx * e; o.z = o.mz + fz * e; o.y = Math.max(o.my, ground(o.x, o.z) + 0.07 * o.L);
+          o.sw += (0.5 - o.sw) * lerpK(2, dt);
+          if (o.ext >= 1.08) { o.mode = 'hunt'; o.timer = 0; o.v = MORAY.huntV * 0.5; o.ext = 2; }
+        } else if (o.mode === 'hunt' || o.mode === 'flee') {
+          if (F.din && dd < MORAY.fleeD && o.mode !== 'flee') { o.mode = 'flee'; o.timer = 3; const l = Math.max(dd, 0.1); o.tx = o.x + (o.x - F.dx) / l * 5; o.tz = o.z + (o.z - F.dz) / l * 5; }
+          if (o.mode === 'flee' && o.timer <= 0) { o.mode = 'hunt'; o.timer = 0; }
+          if (o.mode === 'hunt' && o.timer <= 0) {   // the next crevice to look into, round its den
+            const a = rnd() * TAU, r = MORAY.huntR[0] + rnd() * (MORAY.huntR[1] - MORAY.huntR[0]);
+            o.tx = o.rx + Math.sin(a) * r; o.tz = o.rz + Math.cos(a) * r; o.timer = 9 + rnd() * 8; o.pause = 0;
+          }
+          if (night < 0.3 && o.mode === 'hunt') { o.mode = 'home'; }
+          const ex = o.tx - o.x, ez = o.tz - o.z, l = Math.hypot(ex, ez);
+          if (l < 0.4 && o.mode === 'hunt' && o.pause <= 0) o.pause = 2 + rnd() * 3;   // noses about where it got to
+          o.pause = Math.max(0, o.pause - dt);
+          const vT = o.mode === 'flee' ? MORAY.fleeV : o.pause > 0 ? 0 : MORAY.huntV;
+          o.v += (vT - o.v) * lerpK(1.5, dt);
+          if (l > 0.05) o.yaw = turnTo(o.yaw, Math.atan2(ex, ez), dt * (o.mode === 'flee' ? 1.6 : 0.7));
+        } else if (o.mode === 'home') {   // to a point in front of the den, then turn to face out and back in
+          const px = o.mx + fx * (o.L + 0.2), pz = o.mz + fz * (o.L + 0.2), ex = px - o.x, ez = pz - o.z, l = Math.hypot(ex, ez);
+          if (l > 0.25) { o.yaw = turnTo(o.yaw, Math.atan2(ex, ez), dt * 0.9); o.v += (Math.min(MORAY.huntV, l * 0.5 + 0.05) - o.v) * lerpK(1.5, dt); }
+          else { o.v = 0; o.yaw = turnTo(o.yaw, o.ryaw, dt * 0.6); if (Math.abs(wrapA(o.yaw - o.ryaw)) < 0.05) { o.mode = 'enter'; o.ext = (o.L + 0.2) / o.L; } }
+        } else if (o.mode === 'enter') {   // backs in, tail first
+          o.ext -= dt * 0.16; o.yaw = o.ryaw;
+          const e = o.ext * o.L; o.x = o.mx + fx * e; o.z = o.mz + fz * e; o.y = Math.max(o.my, ground(o.x, o.z) + 0.07 * o.L);
+          if (o.ext <= MORAY.out[1]) { o.mode = 'rest'; o.timer = 10 + rnd() * 10; o.extT = MORAY.out[0] + rnd() * 0.08; }
+        }
+        if (o.mode === 'hunt' || o.mode === 'flee' || o.mode === 'home') {
+          o.x += Math.sin(o.yaw) * o.v * dt; o.z += Math.cos(o.yaw) * o.v * dt;
+          const g = ground(o.x, o.z), gb = ground(o.x - Math.sin(o.yaw) * o.L * 0.6, o.z - Math.cos(o.yaw) * o.L * 0.6);
+          o.y += (Math.max(g, gb) + 0.07 * o.L - o.y) * lerpK(3, dt); o.y = Math.min(o.y, -0.4);
+          o.pitch += (Math.atan2(g - gb, o.L * 0.6) - o.pitch) * lerpK(2, dt);
+          o.sw += ((o.v > 0.05 ? 1 : 0.25) - o.sw) * lerpK(2, dt);
+        }
+        const br = 0.5 + 0.5 * Math.sin(F.t * TAU / MORAY.breath + o.ph);
+        o.gape += (MORAY.gape[0] + (MORAY.gape[1] - MORAY.gape[0]) * 0.6 * br * br - o.gape) * lerpK(4, dt);
+        o.hx = o.x; o.hy = o.y; o.hz = o.z;
+        if (!inView(F, o.x, o.y, o.z, o.L + 0.5)) continue;
+        const i = body.put(o.x, o.y, o.z, o.yaw, -o.pitch, 0, o.L);
+        body.a(i, o.gape, o.ph, o.sw, o.mode === 'leave' || o.mode === 'enter' ? o.ext : 2); if (i >= 0) setMorayColours(geo, i, o.kind, o.shade);
       }
-      body.end();
+      body.end(); dens.rock.end(); dens.wreck.end();
     },
   };
   return api;
@@ -1011,7 +1173,7 @@ function createMorays(root, world, stats, rocks, cap = 6) {
 function createRays(root, world, fx, stats, cap = 5) {
   const sp = specById('stingray') ?? specById('reef-stingray');
   const fish = new FishBody(root, sp, cap, 'ray');
-  const cover = new Body(root, sandCoverGeo(), critMat('raycover', { vert: 'if (aP.x > 0.5) transformed.y += 0.01 * sin(uTime * 0.9 + aA.x);' }), cap, 'raycover');
+  const cover = new Body(root, sandCoverGeo(), critMat('raycover', { vert: 'if (aP.x > 0.5) transformed.y += 0.01 * sin(uTime * 0.9 + aA.x);' }), cap, 'raycover', { fixed: true });
   const L = fish.len || 1.6;
   const slots = [];
   for (let k = 0; k < cap; k++) slots.push({ on: false, site: null, x: 0, y: 0, z: 0, yaw: 0, mode: 'buried', timer: 0, v: 0, vy: 0, bury: 1, flap: 0, ph: 0, size: 1, tx: 0, tz: 0, puffT: 0 });
@@ -1079,7 +1241,7 @@ function createRays(root, world, fx, stats, cap = 5) {
 const DIVER_Q = 9;   // the diver's id in a station queue
 function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
   const shrimpMat = critMat('shrimp', { vert: 'if (aP.x > 0.0) transformed.x += sin(uTime * 7.0 + aP.y * 1.7 + aA.x) * 0.03 * aP.x;' });
-  const shrimp = new Body(root, shrimpGeo(), shrimpMat, cap * 5, 'cleanershrimp');
+  const shrimp = new Body(root, shrimpGeo(), shrimpMat, cap * 5, 'cleanershrimp', { fixed: true });
   const wmat = critMat('wrasse', { vert: 'transformed.x += sin(uTime * 18.0 + aA.x - position.z * 6.0) * 0.06 * aP.x;' });
   const wrasse = new Body(root, tinyFishGeo(), wmat, cap * 4, 'cleanerwrasse', { colors: true });
   const sp = specById('snapper') ?? SPECIES[0];
@@ -1108,7 +1270,7 @@ function createCleaners(root, world, stats, rocks, onEvent, cap = 2) {
     slots, cap,
     activate(S, site) {
       const rng = mulberry(site.seed);
-      S.on = true; S.site = site; S.rx = site.x; S.rz = site.z; S.ry = ground(site.x, site.z); S.rs = 1.1 + rng() * 0.3; S.yaw = rng() * TAU;
+      S.on = true; S.site = site; S.rx = site.x; S.rz = site.z; S.rs = 1.1 + rng() * 0.3; S.ry = seatY(world, site.x, site.z, 0.85 * S.rs);   // seated on the lowest floor under it S.yaw = rng() * TAU;
       S.cx = S.rx + Math.sin(S.yaw) * S.rs * 1.25; S.cz = S.rz + Math.cos(S.yaw) * S.rs * 1.25; S.cy = S.ry + 0.55 * S.rs;
       S.queue.length = 0; S.cleaning = -1; S.spawnT = 1; S.hold = 0; S.diverQ = false; S.diverIn = false; S.diverCool = 0;
       S.clients.forEach((c, i) => { c.mode = i < 2 ? 'wait' : 'away'; c.timer = 3 + rng() * 8; c.size = 1.3 + rng() * 0.5; c.ph = rng() * 10; c.v = 0; });
@@ -1507,11 +1669,11 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   }
 
   const puffs = createPuffs(root);
-  const rocks = new Body(root, rockGeo(), critMat('rock'), 12, 'rocks', { anim: false });
+  const rocks = new Body(root, rockGeo(), critMat('rock'), 8, 'rocks', { anim: false, fixed: true });
   const hermits = createHermits(root, world, puffs, stats);
   const octopus = createOctopus(root, world, puffs, stats, rocks, memory);
   const seahorses = createSeahorses(root, world, stats, (id) => { sighting(id); sayOnce('seahorse', 'A seahorse, its tail wrapped round a blade of seagrass.', 120); });
-  const morays = createMorays(root, world, stats, rocks);
+  const morays = createMorays(root, world, stats);
   const rays = createRays(root, world, puffs, stats);
   const cleaners = createCleaners(root, world, stats, rocks, onEvent);
   const followers = createFollowers(root, world, stats, memory, onEvent);
@@ -1619,6 +1781,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   let lastX = 0, lastY = 0, lastZ = 0, started = false, wasActive = false, cpuAvg = 0;
   const api = {
     root, stats, systems: { hermits, octopus, seahorses, morays, rays, cleaners, followers, puffs, generic }, frame: F, genSites, GEN_SPECIES,
+    denLumps: DEN_LUMPS, denMouthY: DEN_MOUTH_Y,   // the moray den's rocks (den space) for tests/critter/dens.mjs
     spawner: {
       /** Extra fixed sites (any of KINDS) from another module, e.g. the kelp forest: sites [{ x, z, yaw?, hab?, friend? }]. */
       add(kind, sites, tag = 'extra') {
@@ -1713,7 +1876,7 @@ export function createCritters({ scene, world, camera, state = null, player = nu
       // the journal: a sighting when you get a good look at one
       if (F.din) {
         for (const o of octopus.slots) if (o.on && diverDist(F, o.x, o.y, o.z) < 5) sighting('dayoctopus');
-        for (const o of morays.slots) if (o.on && o.ext > -0.5 && diverDist(F, o.rx, o.ry, o.rz) < 5) sighting('greenmoray');
+        for (const o of morays.slots) if (o.on && o.ext > 0.05 && diverDist(F, o.hx, o.hy, o.hz) < 5) sighting(o.kind.id);   // green or spotted moray
         for (const G of hermits.slots) if (G.on && diverDist(F, G.x, G.y, G.z) < 3) sighting('hermitcrab');
         for (const o of rays.slots) if (o.on && o.mode !== 'buried' && diverDist(F, o.x, o.y, o.z) < 8) sighting('stingray');
         for (const o of followers.slots) if (o.on && diverDist(F, o.x, o.y, o.z) < 6) sighting(o.kind === 'grouper' ? 'nassaugrouper' : 'batfish');

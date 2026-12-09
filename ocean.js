@@ -898,17 +898,23 @@ const WATER_FRAG = /* glsl */`
       float ok = smoothstep(0.0, 0.05, thick1);                                            // behind the water there: usable
       vec3 seen = twToLin(mix(texture2D(uGrabTex, suv).rgb, texture2D(uGrabTex, ruv).rgb, ok));
       float th = mix(thick0, max(thick1, 0.0), ok);
-      vec3 sigma = vec3(0.12, 0.078, 0.066) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;   // red goes first, blue last; about the toon tint's 1/11 per metre
+      // (red goes first and fast, blue last: clear tropical water, so white sand a few metres down reads saturated turquoise)
+      vec3 sigma = vec3(0.26, 0.052, 0.03) * (1.0 + 4.0 * uMurk + 2.0 * uWarm) / uTwClarity;
       // Where the real seabed falls away in a step the baked depth map does not show (a shelf edge, a reef wall), the true
       // thickness jumps and the water colour with it, drawing a hard teal-to-blue line. Where the two disagree a lot the
       // thickness follows the blurred depth instead, over the same wide band the surface colour uses.
       th = mix(th, max(dC, 0.0) / cosT, 0.9 * smoothstep(4.0, 14.0, abs(th * cosT - dC)) * smoothstep(1.0, 3.0, dC) * (1.0 - uDive));
-      vec3 T = exp(-sigma * th);
+      // The light crosses the water twice: down from the surface to the seabed along the sunbeam (about the depth there),
+      // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
+      // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
+      vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), 0.65 * (1.0 - exp(-th * 0.45)));
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
-      //  toon tint used before), teal over the shallows to deep blue, carrying the sea zone's tint; dimmer in murky or dark water
+      //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
+      //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)
       vec3 zs = cShallow / max(uShallow, vec3(1e-3)), zd = cDeep / max(uDeep, vec3(1e-3));
       vec3 body = mix(uUwShallow * zs, uUwDeep * zd, smoothstep(0.0, 1.0, th / (28.0 * uTwClarity)));
-      body *= 1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6);
+      body *= (1.0 - clamp((1.0 - uTwClarity) * 0.8, 0.0, 0.6)) * mix(0.55, 1.0, smoothstep(1.0, 8.0, th));
       under = seen * T + body * (1.0 - T) * (1.0 - 0.42 * shade);
       underK = 1.0;
     }

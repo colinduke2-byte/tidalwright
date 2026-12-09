@@ -88,7 +88,7 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
     // loses a top-level object, which is how sealife.js and encounters.js add a species' mesh as it streams in)
     if (now >= listT && now - listT < 1 && (scene.children.length === kids || now - listT < 0.1)) return; listT = now; kids = scene.children.length; list = [];
     scene.traverse((o) => {
-      if (!o.isInstancedMesh || !o.name || !NAME_OK.test(o.name) || NAME_NO.test(o.name) || !o.geometry) return;
+      if (!o.isInstancedMesh || !o.name || !NAME_OK.test(o.name) || NAME_NO.test(o.name) || !o.geometry || o.userData.noAvoid) return;   // noAvoid: rocks, dens and animals held to one spot (critters.js, reef-life.js morays)
       list.push(o);
     });
     for (const m of [...recs.keys()]) if (!list.includes(m)) recs.delete(m);
