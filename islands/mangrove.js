@@ -1,18 +1,35 @@
 // Tangle Isles: low muddy islets (never more than about a metre and a half above the sea) laced with mangrove channels
 // two to three metres deep that a boat can thread, ringed by mangroves standing on their prop roots, reeds and ferns on
 // the mud, seagrass flats outside (the zone's seagrass and murky water come from zones.js).
-import { TAU, N, fbm, sm, mix, polyDist, edgeBlend } from './common.js';
+import { TAU, N, fbm, sm, mix, polyDist, segDist, edgeBlend } from './common.js';
 import * as S from '../shore.js';
+import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { dressForest } from '../mangroves.js';
 import { palmSize } from '../veg-kit.js';
 
-// channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep
+// channels in local metres (x east, z south of the centre): two crossings and a loop, all at least 2.2 m deep. Phase 9 (isles): they
+// were straight lines between a few points, so the islets read as city blocks from the air; now each winds through more points
+// (smoothed, smoothLine below), wide at its mouth on the flats and narrowing as it goes in (CHAN_W), and dead-end creeks (CREEKS)
+// branch off them into the islets. The crossing at (10, 15), the canal mouths and the Root Bridge dive (170, 43) are where they were.
 const CHANNELS = [
-  [[-330, -40], [-220, -10], [-140, -40], [-60, -20], [10, 15], [90, 0], [170, 35], [250, 20], [340, 50]],
-  [[-30, -330], [-10, -230], [-45, -140], [-20, -60], [10, 15], [-5, 100], [30, 180], [10, 260], [40, 340]],
-  [[-140, -40], [-150, 60], [-90, 130], [-5, 100]],
-  [[90, 0], [120, -90], [60, -170], [-45, -140]],
+  [[-340, -60], [-286, -36], [-224, -22], [-176, -34], [-140, -40], [-100, -14], [-60, -20], [-26, 6], [10, 15], [48, -6], [90, 0], [128, 28], [170, 35], [212, 14], [250, 20], [296, 54], [350, 40]],
+  [[-48, -340], [-8, -284], [-26, -232], [-4, -186], [-45, -140], [-20, -60], [-12, -20], [10, 15], [3, 58], [-5, 100], [-22, 140], [30, 180], [38, 222], [10, 260], [16, 300], [52, 346]],
+  [[-140, -40], [-170, 0], [-150, 60], [-128, 104], [-90, 130], [-46, 118], [-5, 100]],
+  [[90, 0], [96, -50], [120, -90], [108, -134], [60, -170], [8, -148], [-45, -140]],
+];
+// the channel's half width relative to the old fixed one: 1.35 where it opens onto the flats, 0.8 deep among the islets
+const CHAN_W = (d) => mix(0.8, 1.35, sm(120, 300, d));
+// dead-end creeks: narrow, shallow (they dry at low springs), winding in from a channel or the flats and ending in the trees.
+// [points (local m) from the mouth inward, half width at the mouth (m)]
+const CREEKS = [
+  [[[-224, -22], [-214, 30], [-232, 58], [-212, 86], [-226, 112]], 5],
+  [[[128, 28], [140, 62], [122, 92], [140, 122], [128, 148]], 4.5],
+  [[[96, -50], [140, -60], [166, -40], [196, -58], [214, -44]], 4.5],
+  [[[-26, -232], [-72, -226], [-96, -246], [-128, -232], [-150, -246]], 4.5],
+  [[[-22, 140], [-64, 158], [-80, 186], [-118, 194]], 4],
+  [[[296, 54], [270, 92], [284, 128], [258, 160]], 5],
+  [[[-176, -30], [-198, -50], [-184, -66], [-210, -78]], 4],   // stays north of Heron Run (its roots would pinch the canal)
 ];
 // Mangrove canals (agent U): narrow winding water lanes through the big islets, lined with prop roots, roofed by canopy in
 // the tunnels (tun: [from, to] as fractions of the canal's length). Too tight to sail (the branches snag the sails); you row
@@ -57,11 +74,33 @@ function smoothLine(pts, ds) { // Catmull-Rom through the control points, resamp
 }
 
 export function shape(I) {
-  const R = I.r * 1.6, chans = CHANNELS.map((c) => c.map(([x, z]) => [I.x + x, I.z + z]));
-  const boxes = chans.map((c) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of c) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { x0: x0 - 30, x1: x1 + 30, z0: z0 - 30, z1: z1 + 30 }; });
-  function chanDist(x, z) {
+  const R = I.r * 1.6, chans = CHANNELS.map((c) => smoothLine(c.map(([x, z]) => [I.x + x, I.z + z]), 6));
+  const creeks = CREEKS.map(([c, w]) => { const pts = smoothLine(c.map(([x, z]) => [I.x + x, I.z + z]), 4); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { pts, w, x0: x0 - 14, x1: x1 + 14, z0: z0 - 14, z1: z1 + 14 }; });
+  const _cs = [0, 0];
+  /** Height a creek cuts the ground to at (x, z), or Infinity off every creek: shallower and narrower toward its head. */
+  function creekCut(x, z) {
+    let best = Infinity;
+    for (const C of creeks) {
+      if (x < C.x0 || x > C.x1 || z < C.z0 || z > C.z1) continue;
+      const P = C.pts; let d = Infinity, at = 0;
+      for (let i = 0; i < P.length - 1; i++) { const q = segDist(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], _cs); if (q < d) { d = q; at = (i + _cs[1]) / (P.length - 1); } }
+      const w = C.w * mix(1, 0.4, at) * (1 + 0.15 * N(x * 0.05, z * 0.05)); if (d > w * 2.4) continue;
+      const bed = mix(-1.9, -1.05, at), c = bed + 1.6 * sm(w * 0.7, w * 2.4, d);
+      if (c < best) best = c;
+    }
+    return best;
+  }
+  const boxes = chans.map((c) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of c) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { x0: x0 - 40, x1: x1 + 40, z0: z0 - 40, z1: z1 + 40 }; });
+  // the smoothed lines have many short segments: each segment's box (grown by FAR m) is checked before the distance
+  const FAR = 40, segBox = chans.map((c) => { const b = new Float32Array((c.length - 1) * 4); for (let i = 0; i < c.length - 1; i++) { b[i * 4] = Math.min(c[i][0], c[i + 1][0]) - FAR; b[i * 4 + 1] = Math.max(c[i][0], c[i + 1][0]) + FAR; b[i * 4 + 2] = Math.min(c[i][1], c[i + 1][1]) - FAR; b[i * 4 + 3] = Math.max(c[i][1], c[i + 1][1]) + FAR; } return b; });
+  const _cd = [0, 0];
+  function chanDist(x, z) {   // (1e9 or a distance over FAR m when no channel is that close)
     let d = 1e9;
-    for (let i = 0; i < chans.length; i++) { const b = boxes[i]; if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue; const q = polyDist(x, z, chans[i]); if (q < d) d = q; }
+    for (let i = 0; i < chans.length; i++) {
+      const b = boxes[i]; if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+      const P = chans[i], B = segBox[i];
+      for (let k = 0; k < P.length - 1; k++) { const o = k * 4; if (x < B[o] || x > B[o + 1] || z < B[o + 2] || z > B[o + 3]) continue; const q = segDist(x, z, P[k][0], P[k][1], P[k + 1][0], P[k + 1][1], _cd); if (q < d) d = q; }
+    }
     return d;
   }
   // canals: smoothed world polylines with their bounding boxes and running lengths
@@ -105,7 +144,8 @@ export function shape(I) {
     let h = L > 0 ? -0.7 + 2.1 * sm(0, 0.3, L) + 0.15 * N(x * 0.15, z * 0.15) : mix(-1.1, -2.6, sm(0, 0.2, -L)) + 0.3 * N(x * 0.03, z * 0.03);
     h = mix(h, -3.2, sm(250, 420, d));                                   // flats deepen away from the islets
     const cd = chanDist(x, z);
-    if (cd < 24) { const w = 1 - sm(7 + 3 * N(x * 0.02, z * 0.02), 15, cd); h = mix(h, Math.min(h, -2.4 + 0.3 * N(x * 0.1, z * 0.1)), w); }
+    if (cd < 34) { const k = CHAN_W(d), w = 1 - sm((7 + 3 * N(x * 0.02, z * 0.02)) * k, 15 * k, cd); h = mix(h, Math.min(h, -2.4 + 0.3 * N(x * 0.1, z * 0.1)), w); }
+    if (h > -1.9) { const c = creekCut(x, z); if (c < h) h = c; }
     const kd = canalDist(x, z);
     if (kd < 14) {   // the water between the banks: wider and deeper on the broad canals (their half and depth)
       const Cn = canals[near.c], f = Cn.half / 6.4;
@@ -157,6 +197,7 @@ export function* build(I, ctx) {
   K.updaters.push(up);
   K.anchors.channels = shp.chans.map((c) => c.map(([x, z]) => ({ x, z })));
   K.landmarks.push({ name: 'Tangle Isles channels', x: I.x + 10, y: 0, z: I.z + 15 });
+  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

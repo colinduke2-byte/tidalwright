@@ -13,6 +13,7 @@ import { cliffFaces } from '../cliff-kit.js';
 import { rockTint } from '../rock-kit.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { gullShape, gullBuild, gullFar } from '../islands-extra/gullhaven.js';   // Phase 4 (agent T): sea arches, tide-gate cave
+import { keepClear } from '../town-plan.js';   // the layout wave (W1): the town's ground, kept clear of scatter
 
 const cliffSea = profile([[0, -0.6], [7, -2.6], [30, -10], [110, -24], [300, -46]]);
 const baySea = profile([[0, -0.3], [18, -2.6], [60, -6.5], [160, -9.5], [320, -16]]);
@@ -185,9 +186,10 @@ export function* build(I, ctx) {
   // uplands: tussock grass, gorse, heath, flowers; a few wind-bent trees and pines in the valley; boulders
   const box = { x0: I.x - 520, x1: I.x + 520, z0: I.z - 520, z1: I.z + 520 };
   const nearHead = (x, z) => Math.hypot(x - hx, z - hz) < 12;
-  const meadow = (x, z) => Math.hypot(x - (hx - dv[0] * 55), z - (hz - dv[1] * 55)) < 40;   // the future town site stays open
+  const meadow = (x, z) => Math.hypot(x - (hx - dv[0] * 55), z - (hz - dv[1] * 55)) < 40 || inTown(x, z);   // the town site stays open
+  const inTown = (x, z) => keepClear((x - hx) * P.bs + (z - hz) * P.bc, (x - hx) * P.bc - (z - hz) * P.bs);   // town-plan.js: the streets, the square and the houses
   yield* S.scatterLand(sc, rng, box, 1900, 20000, H, (x, z, h) => {
-    if (h < 2 || nearHead(x, z)) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
+    if (h < 2 || nearHead(x, z) || inTown(x, z)) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
     const r = rng();
     return { key: r < 0.55 ? 'tussock' : r < 0.75 ? 'grass' : r < 0.9 ? 'flowers' : 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.7 };
   });

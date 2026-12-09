@@ -1,5 +1,5 @@
 // Tidewright graphics settings: a small collapsible panel (gear button, bottom-right) with an FPS counter,
-// resolution scale, shadow switch and quality, antialiasing choice and presets, and a Sound section (volume and mute, kept by
+// resolution scale (with 720p, 1080p, 1440p and 4K stops), a frame limiter, shadow switch and quality, antialiasing choice and presets, and a Sound section (volume and mute, kept by
 // audio.js). Choices persist in localStorage.
 // Usage: const settings = createSettings({ renderer, scene, sun, camera }); call settings.update(dt) once per frame.
 // Optional: import { savedAntialias } from './settings.js' and pass it to `new THREE.WebGLRenderer({ antialias })`.
@@ -14,7 +14,11 @@ const PRESETS = {
   ultra: { scale: 1, shadows: true, shadowSize: 4096, reflections: true, farShadows: true },
 };
 // reflections: islands, hulls and sails mirrored in the water (reflect.js); farShadows: the islands' long shadows (farshadow.js)
-const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true, antialias: true, fps: true, open: false };
+const DEFAULTS = { preset: 'high', scale: 1, shadows: true, shadowSize: 2048, reflections: true, farShadows: true, antialias: true, fps: true, open: false, res: null, limit: false, cap: 60 };
+// res: a chosen render height (720, 1080, 1440 or 2160) that the scale follows when the window changes size; null is a plain percentage.
+// limit and cap: the frame limiter (off by default) and its frames-per-second ceiling.
+const STOPS = [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '4K']];
+const MIN_SCALE = 0.25;
 
 function load() {
   try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') return { ...DEFAULTS, ...o }; } catch (e) { /* storage blocked */ }
@@ -43,6 +47,12 @@ const CSS = `
 .twg-row label { color: #eaf7ff; }
 .twg-row .twg-full { grid-column: 1 / -1; }
 .twg-val { color: #ffd27a; font-variant-numeric: tabular-nums; }
+.twg-stops { display: flex; gap: 4px; flex-wrap: wrap; }
+.twg-stops button { flex: 1 1 0; min-width: 0; padding: 3px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); color: #eaf7ff; font: inherit; font-size: 11.5px; cursor: pointer; }
+.twg-stops button:hover:not(:disabled) { border-color: #ffd27a; }
+.twg-stops button[aria-pressed="true"] { background: #ffd27a; color: #07202f; border-color: #ffd27a; }
+.twg-stops button:disabled { opacity: 0.38; cursor: default; }
+.twg-panel input[type=range]:disabled { opacity: 0.45; }
 .twg-note { color: #a9cbe0; font-size: 11.5px; margin: 3px 0 0; }
 .twg-panel select { background: rgba(255,255,255,0.1); color: #eaf7ff; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; padding: 3px 6px; font: inherit; }
 .twg-panel select option { color: #07202f; }
@@ -67,7 +77,10 @@ export function createSettings({ renderer, scene, sun, camera }) {
   const native = () => window.devicePixelRatio || 1;
 
   // ---------- applying settings ----------
+  const fullH = () => Math.max(1, window.innerHeight * native());   // the window's height in device pixels (100%)
+  const stopScale = (h) => Math.min(1, Math.max(MIN_SCALE, h / fullH()));
   function applyScale() {
+    if (st.res) st.scale = stopScale(st.res);   // a chosen stop keeps its height when the window changes size
     renderer.setPixelRatio(native() * st.scale);
     renderer.setSize(window.innerWidth, window.innerHeight);
     if (camera && camera.isPerspectiveCamera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); }
@@ -104,8 +117,13 @@ export function createSettings({ renderer, scene, sun, camera }) {
       <div class="twg-row"><label for="twgPreset">Preset</label>
         <select id="twgPreset"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option><option value="custom">Custom</option></select></div>
       <div class="twg-row"><label for="twgScale">Resolution scale</label><span class="twg-val" id="twgScaleVal"></span>
-        <input class="twg-full" id="twgScale" type="range" min="50" max="100" step="5">
+        <input class="twg-full" id="twgScale" type="range" min="25" max="100" step="1">
+        <div class="twg-stops twg-full" id="twgStops">${STOPS.map(([h, n]) => `<button type="button" data-h="${h}">${n}</button>`).join('')}<button type="button" data-h="0">Native</button></div>
         <div class="twg-note twg-full" id="twgSize"></div></div>
+      <div class="twg-row"><label for="twgLimit">Frame limiter</label><input id="twgLimit" type="checkbox"></div>
+      <div class="twg-row"><label for="twgCap">Frame limit</label><span class="twg-val" id="twgCapVal"></span>
+        <input class="twg-full" id="twgCap" type="range" min="30" max="240" step="5">
+        <div class="twg-note twg-full">Caps the frame rate to save battery and keep the fan quiet. A limit above your screen's refresh rate has no effect.</div></div>
       <div class="twg-row"><label for="twgShadows">Shadows</label><input id="twgShadows" type="checkbox"></div>
       <div class="twg-row"><label for="twgShadowQ">Shadow quality</label>
         <select id="twgShadowQ"><option value="1024">1024</option><option value="2048">2048</option><option value="4096">4096</option></select></div>
@@ -131,7 +149,7 @@ export function createSettings({ renderer, scene, sun, camera }) {
   document.body.appendChild(root);
   const $ = (id) => root.querySelector('#' + id);
   const el = { fps: $('twgFps'), gear: $('twgGear'), panel: $('twgPanel'), now: $('twgFpsNow'), low: $('twgFpsLow'), ms: $('twgFrameMs'), preset: $('twgPreset'),
-    scale: $('twgScale'), scaleVal: $('twgScaleVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), farSh: $('twgFarSh'), refl: $('twgRefl'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps'), vol: $('twgVol'), volVal: $('twgVolVal'), musicOn: $('twgMusicOn'), musicVol: $('twgMusicVol'), musicVolVal: $('twgMusicVolVal'), mute: $('twgMute'), soundNote: $('twgSoundNote') };
+    scale: $('twgScale'), scaleVal: $('twgScaleVal'), stops: $('twgStops'), limit: $('twgLimit'), cap: $('twgCap'), capVal: $('twgCapVal'), size: $('twgSize'), shadows: $('twgShadows'), shadowQ: $('twgShadowQ'), farSh: $('twgFarSh'), refl: $('twgRefl'), aa: $('twgAA'), aaNote: $('twgAANote'), showFps: $('twgShowFps'), vol: $('twgVol'), volVal: $('twgVolVal'), musicOn: $('twgMusicOn'), musicVol: $('twgMusicVol'), musicVolVal: $('twgMusicVolVal'), mute: $('twgMute'), soundNote: $('twgSoundNote') };
 
   // Keep game input and panel input apart. Only the panel's own events are stopped; key-up and pointer-up are left alone so
   // the game never misses a release (a stuck key or a stuck right-drag would be worse than a stray event).
@@ -139,12 +157,21 @@ export function createSettings({ renderer, scene, sun, camera }) {
     for (const t of ['keydown', 'pointerdown', 'mousedown', 'wheel', 'contextmenu', 'click', 'dblclick']) node.addEventListener(t, (e) => e.stopPropagation());
   }
   const release = (e) => { if (e.target && e.target.blur && e.target.tagName !== 'BUTTON') e.target.blur(); }; // hand the keyboard back to the game
-  for (const c of [el.preset, el.shadows, el.shadowQ, el.farSh, el.refl, el.aa, el.showFps, el.mute, el.musicOn]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
+  for (const c of [el.preset, el.limit, el.shadows, el.shadowQ, el.farSh, el.refl, el.aa, el.showFps, el.mute, el.musicOn]) c.addEventListener('change', release); // the slider keeps focus so arrow keys can fine-tune it
 el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
-  el.scale.addEventListener('pointerup', release); el.vol.addEventListener('pointerup', release);
+  el.scale.addEventListener('pointerup', release); el.cap.addEventListener('pointerup', release); el.vol.addEventListener('pointerup', release);
 
   function sync() {
-    el.preset.value = st.preset; el.scale.value = Math.round(st.scale * 100); el.scaleVal.textContent = Math.round(st.scale * 100) + '%';
+    el.preset.value = st.preset; el.scale.value = Math.round(st.scale * 100);
+    const stop = STOPS.find(([h]) => h === st.res);
+    el.scaleVal.textContent = stop ? stop[1] + ' (' + Math.round(st.scale * 100) + '%)' : st.scale >= 0.999 ? 'Native' : Math.round(st.scale * 100) + '%';
+    for (const b of el.stops.children) {
+      const h = Number(b.dataset.h);
+      b.disabled = h > 0 && h > fullH() + 0.5;   // a stop taller than the screen would need more pixels than it has
+      b.title = b.disabled ? `Your screen is ${Math.round(fullH())} pixels tall, so this needs a larger display` : '';
+      b.setAttribute('aria-pressed', String(h ? h === st.res : (!st.res && st.scale >= 0.999)));
+    }
+    el.limit.checked = st.limit; el.cap.value = st.cap; el.cap.disabled = !st.limit; el.capVal.textContent = st.limit ? st.cap + ' fps' : 'Off';
     el.shadows.checked = st.shadows; el.shadowQ.value = String(st.shadowSize); el.shadowQ.disabled = !st.shadows;
     el.farSh.checked = st.farShadows && st.shadows; el.farSh.disabled = !st.shadows; el.refl.checked = st.reflections;
     el.aa.value = st.antialias ? '1' : '0'; el.showFps.checked = st.fps;
@@ -176,9 +203,22 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   el.gear.addEventListener('click', () => { st.open = !st.open; save(st); sync(); });
   el.preset.addEventListener('change', () => {
     const p = PRESETS[el.preset.value]; if (!p) { sync(); return; }
-    Object.assign(st, p); applyScale(); applyShadows(); applyFx(); commit();
+    Object.assign(st, p, { res: null }); applyScale(); applyShadows(); applyFx(); commit();
   });
-  el.scale.addEventListener('input', () => { st.scale = Number(el.scale.value) / 100; applyScale(); commit(); });
+  el.scale.addEventListener('input', () => {
+    const v = Number(el.scale.value) / 100;
+    // the slider snaps to a stop within two points of it, so 720p, 1080p, 1440p and 4K are easy to land on
+    const near = STOPS.find(([h]) => h <= fullH() + 0.5 && Math.abs(stopScale(h) - v) <= 0.0201);
+    st.res = near ? near[0] : null; st.scale = near ? stopScale(near[0]) : v;
+    applyScale(); commit();
+  });
+  el.stops.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const h = Number(b.dataset.h); st.res = h || null; if (!h) st.scale = 1;
+    applyScale(); commit();
+  });
+  el.limit.addEventListener('change', () => { st.limit = el.limit.checked; commit(); });
+  el.cap.addEventListener('input', () => { st.cap = Number(el.cap.value); commit(); });
   el.shadows.addEventListener('change', () => { st.shadows = el.shadows.checked; applyShadows(); applyFx(); commit(); });
   el.farSh.addEventListener('change', () => { st.farShadows = el.farSh.checked; applyFx(); commit(); });
   el.refl.addEventListener('change', () => { st.reflections = el.refl.checked; applyFx(); commit(); });
@@ -226,7 +266,16 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     if (st.fps) el.fps.innerHTML = `<b>${fps}</b> fps · 1% low <b>${low}</b>`;
     if (st.open) { el.now.textContent = fps; el.low.textContent = low; el.ms.textContent = (ema * 1000).toFixed(1); showSize(); }
   }
-  return { toggleFullscreen, update, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
+  // ---------- frame limiter: index.html asks skipFrame(now) at the top of each animation frame ----------
+  let due = 0;
+  function skipFrame(now) {
+    if (!st.limit || window.__tw?.freeze) { due = now; return false; }
+    const gap = 1000 / st.cap;
+    if (now < due - 1) return true;          // 1 ms of slack: frame times jitter around the display's refresh
+    due = now - due > gap ? now + gap : due + gap;   // keep an even beat; after a long stall start again from now
+    return false;
+  }
+  return { toggleFullscreen, update, skipFrame, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
     /** index.html: the water's mirrored pass and the far shadow layer, so the two switches can reach them. */
     attachFx(o) { fx = o; applyFx(); },
     /** Set the two switches from code (tests): setFx({ reflections, farShadows }). Not saved. */

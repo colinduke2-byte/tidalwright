@@ -59,6 +59,8 @@ const SNAP_DIST = 8;            // m
 const CAP = 32, STR = 30;       // ring buffer: samples per peer, floats per sample
 const FADE_IN = 2.5, FADE_OUT = 1.8, FADE_SEAT = 7;
 const NAME_MAX = 16, FISH_NAME_MAX = 24;
+/** How far (m) a drawn spear is held out from the head, to the friend's right and a little down, and how far (rad) a rod winding up is splayed out to the right so it does not go up through the hat brim: tests/coop/hold-node.mjs measured both. */
+export const HOLD_SIDE = 0.07, HOLD_DOWN = 0.03, HOLD_SPLAY = 0.4;
 const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
 
 // sample channels
@@ -564,7 +566,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
         if (e.throwT > 0) dy = water ? 0 : -0.05; else if (c > 0.02) dy = water ? (m === 2 ? -Math.sin(e.anim.cur.pitch - Math.PI / 2) : 0) : -0.12; else dy = water ? (m === 2 ? -Math.sin(e.anim.cur.pitch - Math.PI / 2) : 0) : 0.9;
         _v.set(dx, dy, dz).normalize(); e.tdir.copy(_v); e.hasDir = true;
         e.spearMesh.position.copy(_hand);
-        if (c > 0.02) e.spearMesh.position.addScaledVector(_v, -0.4 * c + (c >= 1 ? Math.sin(t * 40) * 0.012 : 0));
+        if (c > 0.02) { e.spearMesh.position.addScaledVector(_v, -0.4 * c + (c >= 1 ? Math.sin(t * 40) * 0.012 : 0)); e.spearMesh.position.x -= Math.cos(cur[F]) * HOLD_SIDE * c; e.spearMesh.position.z += Math.sin(cur[F]) * HOLD_SIDE * c; e.spearMesh.position.y -= HOLD_DOWN * c; }   // (held out to the right of the head, not through it)
         e.spearMesh.quaternion.setFromUnitVectors(ZAX, _v);
         e.spearMesh.visible = true;
         const gi = cur[GEAR] | 0;
@@ -629,6 +631,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       e.rBend += (bendT - e.rBend) * Math.min(1, dt * 12);
       if (Math.abs(e.rBend - e.rFilled) > 0.003) { fillRod(e.rodMesh.geometry, e.rBend); e.rFilled = e.rBend; }
       _q.setFromAxisAngle(AY, e.rYaw); _q2.setFromAxisAngle(AX, -e.rPitch); _q.multiply(_q2);
+      if (rs === 1) { _v.set(Math.sin(e.rYaw), 0, Math.cos(e.rYaw)); _q2.setFromAxisAngle(_v, HOLD_SPLAY * Math.sin(Math.PI * 0.85 * clamp(c, 0, 1))); _q.premultiply(_q2); }   // winding up: the rod leans out to the right, clear of the hat brim
       e.rodMesh.position.copy(_hand); e.rodMesh.quaternion.copy(_q); e.rodMesh.visible = true;
       _tip.set(0, bendAt(1, e.rBend * 0.62), ROD_L * (1 - 0.05 * Math.abs(e.rBend))).applyQuaternion(_q).add(_hand);
       e.reel += (rs === 6 && rf !== 2 ? 7 + 3 * rt : rs === 8 ? 12 : 0) * dt;

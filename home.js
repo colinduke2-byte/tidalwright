@@ -132,24 +132,26 @@ export const BUILDINGS = {
 export const IDS = Object.keys(BUILDINGS);
 /**
  * Where each building stands (world metres; north is -z). ry turns the building: its front faces (sin ry, cos ry).
- * Chosen on the real terrain (tests/home/browser.mjs checks them): flat enough ground above the water for the land buildings, clear of the
- * palms, boulders, hut, dock and market; the jetty, boat shed and aquarium at the shore on the sheltered south-east side (in the lee of
- * the island from the north-west wind, where the shelf runs out to boat depth); the smokehouse downwind of the house; the lookout on the summit.
+ * Laid out with the Key's plan (keyplan.js, layout wave W2; tests/home/browser.mjs and tests/layout/key-node.mjs check them): each land
+ * building on its own terrace (keyplan.js PADS), facing the sea or a path. The house and the trophy room stand by the landing above the
+ * jetty; the smokehouse, workshop, net loft and ice house down the lee slope to the boat yard, with the jetty, boat shed and aquarium at
+ * the shore on the sheltered south-east side (in the lee of the island from the north-west wind, where the shelf runs out to boat
+ * depth); the smokehouse downwind of the house; the lookout on the summit; the garden and the care pen on the south slope.
  * w, d: the body's footprint (the floor height is the highest ground under it). shore: a building that meets the sea (fixed floor y).
  */
 export const PLOTS = {
-  house:      { x: -15, z: 1, ry: 0, w: 7.6, d: 5.4 },
-  trophy:     { x: -10, z: -10, ry: 4.712, w: 7.2, d: 3.8 },
+  house:      { x: 11, z: -12, ry: 3.3, w: 7.6, d: 5.4 },
+  trophy:     { x: -8, z: -14, ry: 2.9, w: 7.2, d: 3.8 },
   lookout:    { x: -1, z: -4, ry: 0, w: 3.4, d: 3.4 },
   garden:     { x: -11, z: 15, ry: 2.356, w: 9.4, d: 7.0 },
-  smokehouse: { x: 3, z: 19, ry: 3.927, w: 4.2, d: 3.6 },
-  workshop:   { x: 27, z: 3, ry: 0.785, w: 7.2, d: 4.4 },
-  icehouse:   { x: 18, z: 26, ry: 4.712, w: 4.2, d: 3.8 },
-  netloft:    { x: 35, z: 22, ry: 0.785, w: 5.6, d: 4.2 },
+  smokehouse: { x: 25, z: 4, ry: 0.4, w: 4.2, d: 3.6 },
+  workshop:   { x: 37, z: 8, ry: 1.2, w: 7.2, d: 4.4 },
+  icehouse:   { x: 25, z: 27, ry: 0.57, w: 4.2, d: 3.8 },
+  netloft:    { x: 33, z: 19.5, ry: 0.57, w: 5.6, d: 4.2 },
   docks:      { x: 39, z: 28, ry: 0.57, w: 2.4, d: 3, shore: true, y: 1.21 },
   boatshed:   { x: 53, z: 23, ry: 0.57, w: 6.4, d: 11, shore: true, y: 1.1 },
   aquarium:   { x: 19, z: 41, ry: 0.57, w: 9.2, d: 7, shore: true, y: 1.0 },
-  carepen:    { x: -14, z: 41, ry: 0, w: 6.6, d: 5.2 },
+  carepen:    { x: -14, z: 39, ry: 0.15, w: 6.6, d: 5.2 },
 };
 /** What each step gives other systems (read with home.capacity(id)). */
 export const CAPACITY = {

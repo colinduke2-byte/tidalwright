@@ -74,8 +74,8 @@ const best = (t) => Math.max(...P[t]), bestAt = (t) => ANG[P[t].indexOf(best(t))
 
 // ── the tables ──
 check(LUG === 7 && CAT === 8, `the pearl lugger is tier ${LUG} and the catamaran tier ${CAT}`);
-check(TIERS[LUG].price === 7000 && TIERS[LUG].crew === 2 && TIERS[LUG].lengthM === 10 && String(SLOTS[LUG]) === '2,2,3,2,3', `pearl lugger: 10 m, ${TIERS[LUG].price} coins, crew ${TIERS[LUG].crew}, slots ${SLOTS[LUG].join('/')}`);
-check(TIERS[CAT].price === 14000 && TIERS[CAT].crew === 4 && TIERS[CAT].lengthM === 12 && String(SLOTS[CAT]) === '3,2,5,3,2', `catamaran: 12 m, ${TIERS[CAT].price} coins, crew ${TIERS[CAT].crew}, slots ${SLOTS[CAT].join('/')}`);
+check(TIERS[LUG].price === 6000 && TIERS[LUG].crew === 2 && TIERS[LUG].lengthM === 10 && String(SLOTS[LUG]) === '2,2,3,2,3', `pearl lugger: 10 m, ${TIERS[LUG].price} coins, crew ${TIERS[LUG].crew}, slots ${SLOTS[LUG].join('/')}`);
+check(TIERS[CAT].price === 20000 && TIERS[CAT].crew === 4 && TIERS[CAT].lengthM === 12 && String(SLOTS[CAT]) === '3,2,5,3,2', `catamaran: 12 m, ${TIERS[CAT].price} coins, crew ${TIERS[CAT].crew}, slots ${SLOTS[CAT].join('/')}`);
 check(Math.abs(RIG[LUG].L - 10) < 1e-9 && Math.abs(RIG[CAT].L - 12) < 1e-9, `their hulls are ${RIG[LUG].L} m and ${RIG[CAT].L} m on deck`);
 for (const t of [LUG, CAT]) { const fits = UP_KEYS.filter((u) => partFits(t, u)); check(fits.length >= 10 && !fits.includes('engine'), `${TIERS[t].name}: ${fits.length} kinds of part fit her, and no engine`); }
 { const { ROW_TIERS } = await import('../../rowing.js'), { BOATS } = await import('../../mangroves.js');

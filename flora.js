@@ -33,8 +33,9 @@ const OCT = new THREE.OctahedronGeometry(1, 0);   // 8 faces: fruit, flowers and
  * toward the sea-facing rim (veg-kit seaBias), clump (scatterLand clumping), grove: metres between groves.
  */
 export const LAYERS = {
-  home: [   // Driftwood Key: sea grape behind the beach, morning glory runners on the open sand
-    { key: 'seagrape', n: 26, band: [1.1, 3.0], slope: 0.5, size: [0.6, 1.1], sea: 0.8, where: 'beachBack' },
+  home: [   // Driftwood Key: the beach strand (keyplan.js): sea grape behind the beach, naupaka seaward of it, morning glory runners on the sand
+    { key: 'seagrape', n: 60, band: [1.1, 3.2], slope: 0.5, size: [0.6, 1.2], sea: 0.8, where: 'beachBack' },
+    { key: 'naupaka', n: 70, band: [1.0, 2.4], slope: 0.4, size: [0.6, 1.1], sea: 0.9, where: 'seaward' },
     { key: 'glory', n: 30, band: [0.85, 1.9], slope: 0.3, size: [0.7, 1.2], where: 'sand' },
   ],
   atoll: [  // Palm Ring: the manchineel grove on the upper beach (by the warning posts), morning glory, naupaka seaward of the palms

@@ -30,7 +30,7 @@ const A = await h.ev(async () => {
   const floors = Object.values(L.B).filter(Boolean).concat(L.cottages).map((f) => ({ gap: f.y - f.front.y, lo: f.lo, ground: H(f.x, f.z), y: f.y }));
   return { houses, boxes: parts.boxes.length, bad, legVerts, minY, maxSeat, benchHi, benchLo, benches: parts.benches.length, sigs: specSig.size, meshes, tris, solidTris: parts.solidTris, bldShadow: bld.castShadow, proxy: !!sh && sh.castShadow, proxyTris: sh && sh.geometry.attributes.position.count / 3, boats: parts.boats.length, boatErr, maxGap: Math.max(...floors.map((f) => f.gap)), minGap: Math.min(...floors.map((f) => f.gap)), signs: !!T.scene.getObjectByName('town-signs'), keys };
 });
-ok(A.houses === 12, 'twelve houses (office, tavern, chandlery, slip shed, two lofts, six cottages)', A.houses);
+ok(A.houses === 23, 'twenty-three doors (office, tavern, chandlery, slip shed, two lofts, cannery, ice house, school, museum, aquarium, twelve cottages; the fish market is an open hall)', A.houses);
 ok(A.sigs >= 5, 'at least five distinct silhouettes', A.sigs);
 ok(A.bad === 0, 'no prop inside a building or a plot', A.bad);
 ok(A.legVerts > 8 && A.minY > -0.001 && A.minY < 0.01 && A.maxSeat > 0.4 && A.maxSeat < 0.6, 'a bench has legs to the ground and a seat at sitting height', { legVerts: A.legVerts, minY: A.minY, seat: A.maxSeat });

@@ -26,7 +26,7 @@ ok(A.built, 'town built near Gullhaven', `${A.secs}s, ${A.stats.tris} triangles`
 ok(A.stats.folk >= 5, 'townsfolk out by day', A.stats.folk);
 ok(Math.abs(A.walkQuay - 1.36) < 0.05 && A.groundQuay < 0, 'quay is walkable over water', { walk: A.walkQuay, ground: A.groundQuay.toFixed(1) });
 ok(A.bgOn === 2 && A.bgOff == null, 'quay is solid for the boat, open water is not', [A.bgOn, A.bgOff]);
-ok(A.nB === 6 && A.cott >= 4 && A.look && A.lamps >= 6, 'office, tavern, chandlery, two lofts, slip shed, cottages, lookout, lamps', A);
+ok(A.nB === 12 && A.cott >= 10 && A.look && A.lamps >= 16, 'office, tavern, chandlery, two lofts, slip shed, fish market, cannery, ice house, school, museum, aquarium, cottages, lookout, lamps', A);
 ok(A.minLo >= 0.7, 'no building stands in the water', A.minLo);
 ok(A.boxes >= 1 && A.obs >= 3, 'buildings and props block walkers', { boxes: A.boxes, obstacles: A.obs });
 await h.ev(() => { const T = window.__tw, L = T.town.layout; T.freeze = false; __twTeleport(L.spots.quayRoot.x - 4, L.spots.quayRoot.z - 10, 'walk', null, Math.atan2(L.ax, L.az) + 2.4); });

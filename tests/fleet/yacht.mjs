@@ -54,7 +54,7 @@ function turn180(tier) {
 
 // ── her tables ──
 check(YT > 0 && TIERS[YT].id === 'yacht', `the racing yacht is in the fleet (${TIERS[YT].name})`);
-check(TIERS[YT].price === 16000 && TIERS[YT].crew === 3 && TIERS[YT].lengthM === 12 && String(SLOTS[YT]) === '3,3,2,1,1',
+check(TIERS[YT].price === 12000 && TIERS[YT].crew === 3 && TIERS[YT].lengthM === 12 && String(SLOTS[YT]) === '3,3,2,1,1',
   `racing yacht: ${TIERS[YT].lengthM} m, ${TIERS[YT].price} coins, crew ${TIERS[YT].crew}, slots ${SLOTS[YT].join('/')}`);
 check(Math.abs(RIG[YT].L - 12) < 1e-9 && RIG[YT].yacht && RIG[YT].masts.length === 1 && RIG[YT].heads.length === 1, `her hull is ${RIG[YT].L} m on deck, one tall mast and one headsail`);
 { const fits = UP_KEYS.filter((u) => partFits(YT, u)); check(fits.length >= 10 && !fits.includes('engine') && !fits.includes('platform'), `${fits.length} kinds of part fit her, no engine and no dive platform`); }

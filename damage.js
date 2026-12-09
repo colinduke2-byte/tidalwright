@@ -330,6 +330,26 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(w * 3.2, w, td);
     }
     diffuseColor.rgb *= 0.55;`;
+  // Weathering (z: the sail wear, 0..1), the cloth's own age as the hull has its patina: the cloth yellows and greys a little
+  // in blotches, the seams take the dirt and show from further off, and at high wear patches of newer cloth are sewn on.
+  const WEATHER_FRAG = `
+    if (uTwDmg.z > 0.0) {
+      float wz = uTwDmg.z, wn = twDmgN(vSail * vec2(5.0, 3.0)) * 0.65 + twDmgN(vSail * vec2(17.0, 13.0)) * 0.35;
+      vec3 wOld = diffuseColor.rgb * vec3(0.93, 0.89, 0.78);
+      diffuseColor.rgb = mix(diffuseColor.rgb, wOld, clamp(wz * (0.45 + 0.7 * wn), 0.0, 0.8));
+      float wsw = 0.012 + 0.03 * wz, wsd = abs(fract(vSail.x * uSeamN + 0.5) - 0.5) / uSeamN;   // the seams, wider and dirtier with wear
+      diffuseColor.rgb *= 1.0 - 0.16 * wz * (1.0 - smoothstep(wsw * 0.25, wsw * 0.25 + twAa, wsd)) * (0.6 + 0.4 * wn);
+      if (wz > 0.4) {   // patches: one cell in a few of the panels, a cleaner cloth inside a stitched border
+        vec2 wc = vec2(floor(vSail.x * uSeamN), floor(vSail.y * 4.0)), wf = vec2(fract(vSail.x * uSeamN), fract(vSail.y * 4.0));
+        float wh = twDmgH(wc + 17.0), wq = step(wh, (wz - 0.4) * 0.8) * step(0.5, wc.x) * step(wc.x, uSeamN - 1.5);
+        vec2 wl = vec2(0.18 + 0.2 * twDmgH(wc + 3.0), 0.15 + 0.2 * twDmgH(wc + 5.0)), wu = wl + vec2(0.45, 0.4);
+        vec2 wa = vec2(fwidth(wf.x), fwidth(wf.y));
+        float win = smoothstep(wl.x - wa.x, wl.x, wf.x) * smoothstep(wu.x + wa.x, wu.x, wf.x) * smoothstep(wl.y - wa.y, wl.y, wf.y) * smoothstep(wu.y + wa.y, wu.y, wf.y);
+        float wedge = win * (1.0 - smoothstep(0.035, 0.035 + 2.0 * max(wa.x, wa.y), min(min(wf.x - wl.x, wu.x - wf.x), min(wf.y - wl.y, wu.y - wf.y))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, twCloth * vec3(1.06, 1.06, 1.03) * 0.55, wq * win);
+        diffuseColor.rgb *= 1.0 - 0.4 * wq * wedge;
+      }
+    }`;
   const sailMats = new Set();
   function patchSail(mesh) {
     const m = mesh.material; if (!m || m.userData.twDmgPatched) return;
@@ -340,7 +360,9 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       old.call(this, sh, r);
       if (!sh.fragmentShader.includes('diffuseColor.rgb *= 0.55;')) return;   // not the cloth shader this file knows: leave it alone
       sh.uniforms.uTwDmg = U;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${DMG_GLSL}`).replace('diffuseColor.rgb *= 0.55;', DMG_FRAG);
+      const glow = sh.fragmentShader.includes('uSailGlow') ? '\n    totalEmissiveRadiance = diffuseColor.rgb * uSailGlow / 0.55;' : '';   // (the self-light follows the worn cloth)
+      const weather = sh.fragmentShader.includes('uSeamN') && sh.fragmentShader.includes('twCloth') ? WEATHER_FRAG : '';
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${DMG_GLSL}`).replace('diffuseColor.rgb *= 0.55;', DMG_FRAG + weather + glow);
     };
     m.needsUpdate = true;
   }
@@ -352,10 +374,10 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   }
   function setSailLook(v) {
     // chafe from 5 wear, a tear from 30, opening to 70; the sails of a boat with no sail damage have both at 0 and draw as built
-    const chafe = clamp((v.sail - 4) / 60, 0, 1), tear = v.sail >= 30 ? clamp((v.sail - 24) / 46, 0.15, 1) : 0, key = `${chafe.toFixed(2)}|${tear.toFixed(2)}`;
+    const chafe = clamp((v.sail - 4) / 60, 0, 1), tear = v.sail >= 30 ? clamp((v.sail - 24) / 46, 0.15, 1) : 0, age = clamp(v.sail / 100, 0, 1), key = `${chafe.toFixed(2)}|${tear.toFixed(2)}|${age.toFixed(2)}`;
     if (key === sailKey && !sailMats.size) return;
     sailKey = key;
-    for (const m of sailMats) m.userData.twDmgU.value.set(chafe, tear, 0, 0);
+    for (const m of sailMats) m.userData.twDmgU.value.set(chafe, tear, age, 0);
   }
 
   // ───────── per frame ─────────

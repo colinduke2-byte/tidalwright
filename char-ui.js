@@ -17,12 +17,33 @@
 // Saved in state.g.char (looks-char.js emptyChar). Old saves have none: they keep the lobby look until the chest is opened.
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
-import { buildCharacter } from './character.js';
+import { buildCharacter, createAnimator } from './character.js';
 import { LOOK_TABLE, WARDROBE, ITEM, SLOTS, SLOT_NAME, SELLERS, RESCUE_GIFTS, FOUND, defaultLook, emptyChar, cleanChar, cleanLook, lookOpts, encodeLook,
   grant, buy, owns, shopList } from './looks-char.js';
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
 
-const PV = { w: 280, h: 400, k: 2 };   // the picture, CSS px, drawn at k times that
+const PV = { w: 360, h: 470, k: (typeof window !== 'undefined' && window.devicePixelRatio >= 2) ? 2 : 1.5 };   // the picture, CSS px, drawn at k times that
+const IDLE_MS = 250;   // the idle in the picture ticks at 4 frames a second, only while the panel is open and visible
+const TH = { px: 52, k: 2 };   // the small hair pictures on the swatches (CSS px)
+
+// THE OPTION GROUPS: what the Body and Face tabs show, in order. To add a look option (charbody adds height and more builds),
+// add its choices to LOOK_TABLE in looks-char.js and, if it is not listed here yet, one line below. A group whose `table` is
+// missing from LOOK_TABLE is skipped, so these hooks cost nothing until the table has them.
+//   kind 'text'   buttons with the names;  'swatch'  round colour chips (colour(entry) -> css colour; the click act is the field name);
+//   'thumb'  a small picture of the head with that choice (hair styles).   title: null joins the group above it.
+const GROUPS = [
+  { tab: 'body', title: 'Build', field: 'build', table: 'builds', kind: 'text' },
+  { tab: 'body', title: 'Height', field: 'height', table: 'heights', kind: 'text' },                 // LOOK_TABLE.heights (looks-char.js)
+  { tab: 'body', title: 'Skin tone', field: 'skin', table: 'skins', kind: 'swatch', colour: (e) => e[0], label: (e, i) => 'Skin tone ' + (i + 1) },
+  { tab: 'face', title: 'Hair', field: 'hair', table: 'hairStyles', kind: 'thumb' },
+  { tab: 'face', title: 'Hair colour', field: 'hairCol', table: 'hairColours', kind: 'swatch', colour: (e) => e[0], label: (e) => e[1] },
+  { tab: 'face', title: 'Eyes', field: 'eyes', table: 'eyes', kind: 'text' },
+  { tab: 'face', title: null, field: 'iris', table: 'irises', kind: 'swatch', colour: (e) => e[0], label: (e) => e[1] + ' eyes' },
+  { tab: 'face', title: 'Brows', field: 'brows', table: 'brows', kind: 'text' },
+  { tab: 'face', title: 'Nose', field: 'nose', table: 'noses', kind: 'text' },
+  { tab: 'face', title: 'Beard', field: 'beard', table: 'beards', kind: 'text' },
+];
+const FLAGS = [['freckles', 'Freckles'], ['lashes', 'Long lashes']];   // on/off details under the face tab
 
 export function createCharLooks({ scene, state, player, renderer, menu = null, net = null, world, town = null, activities = null, wrecks = null, palette = 'islander' } = {}) {
   const C = () => { if (!state.g.char || !Array.isArray(state.g.char.owned)) state.g.char = emptyChar(); return state.g.char; };
@@ -133,43 +154,94 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   }
 
   // ---------------------------------------------------------------- the picture
-  let pv = null;
-  function previewInit() {
-    const s = new THREE.Scene();
+  // One off-screen buffer drawn with the game's own renderer: on every change, and at 4 frames a second for the idle while the
+  // panel is open (never when it is closed or the page is hidden). Two cameras: the whole figure, and a face close-up that the
+  // Face and hair tab switches to.
+  let pv = null, th = null, idleTimer = 0, draws = 0;
+  function lights(s) {
     s.add(new THREE.HemisphereLight('#cfe6f5', '#4a5a60', 1.05));   // close to the main scene's light (index.html: hemisphere 1.1, sun 2.2)
     const sun = new THREE.DirectionalLight('#fff2dc', 1.8); sun.position.set(3, 4, 3); s.add(sun);
-    const cam = new THREE.PerspectiveCamera(22, PV.w / PV.h, 0.1, 30); cam.position.set(0, 1.02, 5.4); cam.lookAt(0, 0.93, 0);
-    const W = PV.w * PV.k, H = PV.h * PV.k;
-    const rt = new THREE.WebGLRenderTarget(W, H); rt.texture.colorSpace = THREE.SRGBColorSpace;   // an sRGB 8-bit buffer: the GPU encodes on write, so the pixels read back are as on the canvas
-    pv = { s, cam, rt, W, H, buf: new Uint8Array(W * H * 4), img: null, rig: null, code: '', yaw: 0.45, water: false };
+    const rim = new THREE.DirectionalLight('#bfdcf0', 0.7); rim.position.set(-3, 2.5, -3); s.add(rim);   // a cool edge from behind, so the hair and shoulders separate from the backdrop
   }
-  function poseRig(r) {
+  function previewInit() {
+    const s = new THREE.Scene(); lights(s);
+    const cam = new THREE.PerspectiveCamera(22, PV.w / PV.h, 0.1, 30);
+    const W = Math.round(PV.w * PV.k), H = Math.round(PV.h * PV.k);
+    const rt = new THREE.WebGLRenderTarget(W, H); rt.texture.colorSpace = THREE.SRGBColorSpace;   // an sRGB 8-bit buffer: the GPU encodes on write, so the pixels read back are as on the canvas
+    pv = { s, cam, rt, W, H, buf: new Uint8Array(W * H * 4), img: null, rig: null, anim: null, t: 0, code: '', yaw: 0.45, water: false, face: false };
+  }
+  function poseRig(r) {   // the still pose, used for the first frame and by the hair pictures
     r.L.sh.rotation.set(0.05, 0, 0.14); r.R.sh.rotation.set(-0.05, 0, -0.14); r.L.el.rotation.x = -0.2; r.R.el.rotation.x = -0.25;
     r.LL.hip.rotation.set(0, 0, 0.03); r.RL.hip.rotation.set(0, 0, -0.03); r.setGrip('L', 0.25); r.setGrip('R', 0.25);
   }
-  const _cc = new THREE.Color();
+  const _cc = new THREE.Color(), _hp = new THREE.Vector3();
   const pvOpts = (L) => { const o = lookOpts(L); if (o.suit) o.suit.bare = true; return o; };   // the picture of the bathing costume shows the costume alone: no knife, no creel strap
-  function drawPreview(canvas) {
-    if (!canvas || !renderer) return;
-    if (!pv) previewInit();
-    const L = draft, code = encodeLook(L);
-    if (!pv.rig) { pv.rig = buildCharacter(pvOpts(L)); pv.rig.autoLOD = false; pv.rig.autoWet = false; pv.s.add(pv.rig.root); poseRig(pv.rig); pv.code = code; }
-    else if (code !== pv.code) { pv.rig.restyle(pvOpts(L)); pv.code = code; }
-    const r = pv.rig, w = pv.water;
-    r.setSuit(w); r.mask.visible = w; r.LL.fin.visible = r.RL.fin.visible = w; r.hat.visible = r.hasHat && !w;
-    r.setWet(w ? 1 : 0);
-    r.root.rotation.y = pv.yaw; r.root.updateMatrixWorld(true);
-    r.updateSecondary(0, { t: 0, mode: 'walk', speed: 0 });
+  function renderTo(sc, cam, rt, buf) {
     const R = renderer, prevRT = R.getRenderTarget(), auto = R.autoClear, alpha = R.getClearAlpha(); R.getClearColor(_cc);
     try {
-      R.setRenderTarget(pv.rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.clear(); R.render(pv.s, pv.cam);
-      R.readRenderTargetPixels(pv.rt, 0, 0, pv.W, pv.H, pv.buf);
+      R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.autoClear = true; R.clear(); R.render(sc, cam);
+      R.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, buf);
     } finally { R.setRenderTarget(prevRT); R.setClearColor(_cc, alpha); R.autoClear = auto; }
+  }
+  function blit(canvas, buf, W, H, keep) {   // the buffer is bottom-up: flip it onto the 2d canvas
     const ctx = canvas.getContext('2d'); if (!ctx) return;
-    if (!pv.img) pv.img = ctx.createImageData(pv.W, pv.H);
-    const d = pv.img.data, row = pv.W * 4;
-    for (let y = 0; y < pv.H; y++) d.set(pv.buf.subarray((pv.H - 1 - y) * row, (pv.H - y) * row), y * row);
-    ctx.putImageData(pv.img, 0, 0);
+    const img = keep && keep.img && keep.img.width === W ? keep.img : ctx.createImageData(W, H); if (keep) keep.img = img;
+    const d = img.data, row = W * 4;
+    for (let y = 0; y < H; y++) d.set(buf.subarray((H - 1 - y) * row, (H - y) * row), y * row);
+    ctx.putImageData(img, 0, 0);
+  }
+  // Pose the preview sailor from the draft: restyle if the look changed, then the idle (the game's own animator, standing).
+  function updatePv(dt) {
+    const L = draft, code = encodeLook(L);
+    if (!pv.rig) { pv.rig = buildCharacter(pvOpts(L)); pv.rig.autoLOD = false; pv.rig.autoWet = false; pv.s.add(pv.rig.root); poseRig(pv.rig); pv.anim = createAnimator(pv.rig); pv.code = code; pv.settle = true; }
+    else if (code !== pv.code) { pv.rig.restyle(pvOpts(L)); pv.code = code; }
+    const r = pv.rig, w = pv.water;
+    r.root.rotation.y = pv.yaw; r.root.updateMatrixWorld(true);
+    const S = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 };
+    if (pv.settle) { pv.settle = false; for (let f = 0; f < 30; f++) pv.anim.update(1 / 30, (pv.t += 1 / 30), S); }   // let the pose settle before the first frame
+    else pv.anim.update(dt, (pv.t += dt), S);
+    r.setSuit(w); r.mask.visible = w; r.LL.fin.visible = r.RL.fin.visible = w; r.hat.visible = r.hasHat && !w && !pv.face;   // the face close-up leaves the hat off so the face and hair can be judged
+    r.setWet(w ? 1 : 0);
+    r.root.updateMatrixWorld(true);
+    // the camera: the whole figure, or close on the head
+    const cam = pv.cam;
+    if (pv.face) { r.head.getWorldPosition(_hp); cam.fov = 21; cam.position.set(0, _hp.y + 0.12, 1.6); cam.lookAt(0, _hp.y + 0.12, 0); }   // the head bone is at the base of the skull: look 12 cm above it
+    else { cam.fov = 22; cam.position.set(0, 1.02, 5.4); cam.lookAt(0, 0.93, 0); }
+    cam.updateProjectionMatrix();
+  }
+  function drawPreview(canvas, dt = 0) {
+    if (!canvas || !renderer) return;
+    if (!pv) previewInit();
+    updatePv(dt);
+    renderTo(pv.s, pv.cam, pv.rt, pv.buf); draws++;
+    blit(canvas, pv.buf, pv.W, pv.H, pv);
+  }
+  // The small pictures of the hair styles: the head alone, each style on the current skin and hair colour, drawn once and kept.
+  const thumbCache = new Map();
+  function thumbOf(style) {
+    const key = style + '|' + draft.hairCol + '|' + draft.skin + '|' + draft.build;
+    let u = thumbCache.get(key); if (u) return u;
+    if (!renderer) return '';
+    if (!th) {
+      const s = new THREE.Scene(); lights(s);
+      const W = TH.px * TH.k, rt = new THREE.WebGLRenderTarget(W, W); rt.texture.colorSpace = THREE.SRGBColorSpace;
+      th = { s, rt, W, buf: new Uint8Array(W * W * 4), cam: new THREE.PerspectiveCamera(20, 1, 0.1, 30), rig: null, cv: document.createElement('canvas') };
+      th.cv.width = th.cv.height = W;
+    }
+    const o = pvOpts({ ...draft, hair: style }); o.hat = false;
+    if (!th.rig) { th.rig = buildCharacter(o); th.rig.autoLOD = false; th.rig.autoWet = false; th.s.add(th.rig.root); } else th.rig.restyle(o);
+    const r = th.rig; r.hat.visible = false; r.root.rotation.y = 0.75; r.root.updateMatrixWorld(true);
+    r.head.getWorldPosition(_hp); th.cam.position.set(0, _hp.y + 0.13, 1.25); th.cam.lookAt(0, _hp.y + 0.13, 0); th.cam.updateProjectionMatrix();
+    renderTo(th.s, th.cam, th.rt, th.buf);
+    blit(th.cv, th.buf, th.W, th.W, null); u = th.cv.toDataURL('image/png'); thumbCache.set(key, u);
+    return u;
+  }
+  // The idle: 4 frames a second while the panel is open and the page is visible; cleared the moment it closes.
+  function idleStart() { idleStop(); idleTimer = setInterval(idleTick, IDLE_MS); }
+  function idleStop() { if (idleTimer) { clearInterval(idleTimer); idleTimer = 0; } }
+  function idleTick() {
+    if (!isOpen || !root || (typeof document !== 'undefined' && document.hidden)) return;
+    const c = root.querySelector('canvas'); if (c) drawPreview(c, IDLE_MS / 1000);
   }
 
   // ---------------------------------------------------------------- the panel
@@ -184,19 +256,20 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     mode = TABS[m] ? m : 'chest'; tab = TABS[mode][0][0]; note = ''; noteBad = false;
     saved = C().look ? cleanLook(C().look, C()) : defaultLook();
     draft = { ...saved };
-    if (pv) { pv.water = false; pv.yaw = 0.45; }   // each opening starts on deck, three-quarter view
+    if (pv) { pv.water = false; pv.yaw = 0.45; pv.face = TABS[mode][0][0] === 'face'; }   // each opening starts on deck, three-quarter view
     root = document.createElement('div'); root.className = 'twk';
     for (const ev of ['pointerdown', 'mousedown', 'dblclick', 'wheel', 'contextmenu', 'keydown']) root.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); }, { passive: ev === 'wheel' ? true : undefined });
     root.addEventListener('click', onClick);
+    root.addEventListener('pointerdown', onDrag);
     isOpen = true; wasPaused = state.paused; state.paused = true;
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    document.body.appendChild(root); render(true);
+    document.body.appendChild(root); render(true); idleStart();
     return true;
   }
   function close(keep = false) {
     if (!isOpen) return;
     if (keep) wear();
-    isOpen = false; if (root) root.remove(); root = null; state.paused = wasPaused;
+    isOpen = false; idleStop(); if (root) root.remove(); root = null; state.paused = wasPaused;
   }
   // Put the chosen look on: what you own of it (a try-on you did not buy goes back to what you wore).
   function wear() {
@@ -207,14 +280,35 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   }
   const btn = (act, label, on = false, extra = '') => `<button class="ui-btn${on ? ' on' : ''}" data-act="${act}" ${extra}>${label}</button>`;
   const sw = (act, hex, on, i, label) => `<button class="twk-sw${on ? ' on' : ''}" data-act="${act}" data-i="${i}" title="${esc(label)}" aria-label="${esc(label)}" style="background:${hex}"></button>`;
+  const tableOf = (g) => LOOK_TABLE[g.table];
+  const groups = (t) => GROUPS.filter((g) => g.tab === t && Array.isArray(tableOf(g)));
   function opts(field, list) { return `<div class="twk-opts">${list.map(([v, n]) => btn('set', esc(n), draft[field] === v, `data-f="${field}" data-v="${v}"`)).join('')}</div>`; }
+  const swatchGroup = (f) => GROUPS.find((g) => g.kind === 'swatch' && g.field === f && Array.isArray(tableOf(g)));
+  // Randomise: every body and face choice, and a piece you own for each slot of clothes (never the bathing costume, and the shop's
+  // try-on is left alone). Nothing is kept until Set sail or Wear this.
+  function randomise() {
+    const pick = (n) => Math.floor(Math.random() * n);
+    for (const g of GROUPS) { const t = tableOf(g); if (!Array.isArray(t) || !t.length) continue; draft[g.field] = g.kind === 'swatch' ? pick(t.length) : t[pick(t.length)][0]; }
+    for (const [f] of FLAGS) draft[f] = Math.random() < 0.25;
+    const c = C();
+    for (const s of SLOTS) {
+      if (s === 'dive') continue;
+      const mine = WARDROBE.filter((w) => w.slot === s && owns(c, w.id)).map((w) => w.id);
+      if (s === 'hat' || s === 'neck') mine.push('none');
+      if (mine.length) draft[s] = mine[pick(mine.length)];
+    }
+    note = 'A new sailor. Keep choosing, or press Randomise again.'; noteBad = false;
+  }
+  function groupHtml(g) {
+    const list = tableOf(g), head = g.title ? `<h3>${esc(g.title)}</h3>` : '';
+    if (g.kind === 'swatch') return `${head}<div class="twk-opts">${list.map((e, i) => sw(g.field, g.colour(e), draft[g.field] === i, i, g.label(e, i))).join('')}</div>`;
+    if (g.kind === 'thumb') return `${head}<div class="twk-opts">${list.map(([v, n]) => `<button class="twk-th${draft[g.field] === v ? ' on' : ''}" data-act="set" data-f="${g.field}" data-v="${v}" title="${esc(n)}" aria-label="${esc(n)}"><img alt="" width="${TH.px}" height="${TH.px}" src="${thumbOf(v)}"><span>${esc(n)}</span></button>`).join('')}</div>`;
+    return head + opts(g.field, list);
+  }
   function body() {
-    const T = LOOK_TABLE, c = C();
-    if (tab === 'body') return `<h3>Build</h3>${opts('build', T.builds)}<h3>Skin tone</h3><div class="twk-opts">${T.skins.map((s, i) => sw('skin', s[0], draft.skin === i, i, 'Skin tone ' + (i + 1))).join('')}</div>`;
-    if (tab === 'face') return `<h3>Hair</h3>${opts('hair', T.hairStyles)}<h3>Hair colour</h3><div class="twk-opts">${T.hairColours.map((h, i) => sw('hairCol', h[0], draft.hairCol === i, i, h[1])).join('')}</div>
-      <h3>Eyes</h3>${opts('eyes', T.eyes)}<div class="twk-opts">${T.irises.map((h, i) => sw('iris', h[0], draft.iris === i, i, h[1] + ' eyes')).join('')}</div>
-      <h3>Brows</h3>${opts('brows', T.brows)}<h3>Nose</h3>${opts('nose', T.noses)}<h3>Beard</h3>${opts('beard', T.beards)}
-      <h3>Details</h3><div class="twk-opts">${btn('flag', 'Freckles', draft.freckles, 'data-f="freckles"')}${btn('flag', 'Long lashes', draft.lashes, 'data-f="lashes"')}</div>`;
+    const c = C();
+    if (tab === 'body') return groups('body').map(groupHtml).join('');
+    if (tab === 'face') return groups('face').map(groupHtml).join('') + `<h3>Details</h3><div class="twk-opts">${FLAGS.map(([f, n]) => btn('flag', n, draft[f], `data-f="${f}"`)).join('')}</div>`;
     if (tab === 'clothes') {
       let h = '';
       for (const s of SLOTS) {
@@ -246,20 +340,31 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
     const foot = mode === 'make' ? btn('done', 'Set sail', true) : mode === 'shop' ? btn('done', 'Done', true) : `${btn('cancel', 'Close')}${btn('done', 'Wear this', true)}`;
     const money = mode === 'shop' ? `<span class="twk-money">${Math.floor(state.g.money).toLocaleString('en-US')} coins</span>` : '';
     root.innerHTML = `<div class="twk-panel" role="dialog" aria-label="${esc(TITLE[mode])}"><header><h2>${esc(TITLE[mode])}</h2>${money}</header>
-      <div class="twk-main"><div class="twk-view"><canvas width="${PV.w * PV.k}" height="${PV.h * PV.k}"></canvas>
-        <div class="twk-turn">${btn('turn', 'Turn left', false, 'data-d="-1"')}${btn('water', pv && pv.water ? 'On deck' : 'In the water')}${btn('turn', 'Turn right', false, 'data-d="1"')}</div></div>
+      <div class="twk-main"><div class="twk-view"><canvas width="${Math.round(PV.w * PV.k)}" height="${Math.round(PV.h * PV.k)}" aria-label="Your sailor" role="img"></canvas>
+        <div class="twk-turn">${btn('turn', 'Turn left', false, 'data-d="-1"')}${btn('turn', 'Turn right', false, 'data-d="1"')}</div>
+        <div class="twk-turn">${btn('cam', pv && pv.face ? 'Whole figure' : 'Face close-up')}${btn('water', pv && pv.water ? 'On deck' : 'In the water')}${mode === 'shop' ? '' : btn('random', 'Randomise')}</div></div>
       <div class="twk-side"><div class="twk-tabs" role="tablist">${tabs}</div><div class="twk-list">${body()}</div></div></div>
       <footer><span class="twk-note${noteBad ? ' bad' : ''}">${esc(note)}</span>${foot}</footer></div>`;
     drawPreview(root.querySelector('canvas'));
     if (first) { const b = root.querySelector('footer .ui-btn.on'); if (b) b.focus(); }
   }
+  // Drag the picture to turn the sailor (drawn straight away, at most about 30 times a second).
+  function onDrag(e) {
+    const cv = e.target.closest && e.target.closest('.twk-view canvas'); if (!cv || !pv) return;
+    let x = e.clientX, last = 0;
+    const move = (m) => { pv.yaw += (m.clientX - x) * 0.012; x = m.clientX; const n = performance.now(); if (n - last > 33 && isOpen) { last = n; drawPreview(cv, 0); } };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (isOpen) { const c = root && root.querySelector('canvas'); if (c) drawPreview(c, 0); } };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  }
   function onClick(e) {
     const b = e.target.closest('[data-act]'); if (!b) return;
-    const a = b.dataset.act, T = LOOK_TABLE;
-    if (a === 'tab') { tab = b.dataset.t; note = ''; }
-    else if (a === 'set') draft[b.dataset.f] = b.dataset.v;
-    else if (a === 'flag') draft[b.dataset.f] = !draft[b.dataset.f];
-    else if (a === 'skin' || a === 'hairCol' || a === 'iris') draft[a] = Math.max(0, Math.min((a === 'skin' ? T.skins : a === 'hairCol' ? T.hairColours : T.irises).length - 1, +b.dataset.i | 0));
+    const a = b.dataset.act;
+    if (a === 'tab') { tab = b.dataset.t; note = ''; if (pv || tab === 'face') { if (!pv) previewInit(); pv.face = tab === 'face'; } }   // the Face and hair tab brings the face camera in; the others go back to the whole figure
+    else if (a === 'set') { const g = GROUPS.find((x) => x.field === b.dataset.f), e = g && tableOf(g) && tableOf(g).find((x) => String(x[0]) === b.dataset.v); if (e) draft[g.field] = e[0]; }   // the table's own value, so numbers stay numbers
+    else if (a === 'flag') { if (FLAGS.some((f) => f[0] === b.dataset.f)) draft[b.dataset.f] = !draft[b.dataset.f]; }
+    else if (swatchGroup(a)) { const g = swatchGroup(a); draft[a] = Math.max(0, Math.min(tableOf(g).length - 1, +b.dataset.i | 0)); }
+    else if (a === 'random') randomise();
+    else if (a === 'cam') { if (!pv) previewInit(); pv.face = !pv.face; }
     else if (a === 'wear' || a === 'try') { const s = b.dataset.s, id = b.dataset.id; if (SLOTS.includes(s) && (id === 'none' || (ITEM[id] && ITEM[id].slot === s))) draft[s] = a === 'try' && draft[s] === id ? saved[s] : id; if (s === 'dive' && pv) pv.water = id !== 'none'; }
     else if (a === 'buy') {
       const id = b.dataset.id, r = buy(C(), id, state.g.money);
@@ -285,7 +390,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   function update() { if (!stall) placeStall(); }
   apply();
   return { update, open, close: () => close(false), apply, get isOpen() { return isOpen; }, get code() { return applied; }, data: C, get stall() { return stall; }, get chest() { return chest; },
-    debug: { get draft() { return draft; }, preview: () => pv, give } };
+    debug: { get draft() { return draft; }, preview: () => pv, give, randomise: () => { randomise(); if (root) render(); }, get draws() { return draws; }, get idling() { return !!idleTimer; }, idleTick, GROUPS } };
 }
 
 function css() {
@@ -294,16 +399,19 @@ function css() {
   s.textContent = UI_SCALE_CSS + scalePx(`
 .twk { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(4,16,26,0.5); ${UI_VARS}
   font: 400 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ui-ink); }
-.twk-panel { width: min(900px, calc(100vw - 32px)); height: min(620px, calc(100vh - 32px)); display: flex; flex-direction: column; background: var(--ui-panel-menu);
+.twk-panel { width: min(1000px, calc(100vw - 32px)); height: min(690px, calc(100vh - 32px)); display: flex; flex-direction: column; background: var(--ui-panel-menu);
   border-radius: var(--ui-radius); padding: 14px 16px; box-shadow: 0 10px 40px rgba(0,0,0,0.4); gap: 10px; }
 .twk-panel header { display: flex; align-items: baseline; justify-content: space-between; }
 .twk-panel h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .twk-money { color: var(--ui-accent); }
 .twk-main { flex: 1; min-height: 0; display: flex; gap: 14px; }
 .twk-view { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }
-.twk-view canvas { width: 280px; height: 400px; max-height: calc(100vh - 210px); object-fit: contain; border-radius: var(--ui-radius-s);
+.twk-view canvas { width: 360px; height: 470px; max-width: 100%; max-height: calc(100vh - 260px); cursor: grab; touch-action: none; object-fit: contain; border-radius: var(--ui-radius-s);
   background: radial-gradient(ellipse at 50% 35%, rgba(140,190,215,0.35), rgba(20,50,70,0.4)); }
-.twk-turn { display: flex; gap: 6px; }
+.twk-turn { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.twk-th { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 74px; padding: 4px 2px 5px; border: 0; border-radius: var(--ui-radius-s); background: var(--ui-fill); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.2; text-align: center; cursor: pointer; }
+.twk-th img { display: block; border-radius: 6px; background: radial-gradient(ellipse at 50% 40%, rgba(140,190,215,0.35), rgba(20,50,70,0.4)); }
+.twk-th.on { background: var(--ui-on); box-shadow: inset 0 0 0 1px var(--ui-on-line); }
 .twk-side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .twk-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
 .twk-list { flex: 1; min-height: 0; overflow: auto; padding-right: 4px; }
