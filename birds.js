@@ -1577,6 +1577,8 @@ const regionAt = (x, z) => (z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' :
 const DIP = new Set(['noddy', 'sooty', 'gull', 'kittiwake', 'skua', 'laughing', 'bridled']);
 const HOME_FLIGHT = { home: ['laughing'], atoll: ['frigate', 'pelican', 'royaltern'], volcano: ['wcpigeon'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['tropicbird', 'laughing'], cays: ['noddy', 'laughing', 'royaltern'], kelprock: ['booby', 'noddy'], whalebone: ['audubon', 'masked'] };
 
+/** More birds for an island once its own are placed: fn(Bc, I) with Bc.colony(id, sites, opts) and friends (nestclimb.js adds its nest sites). */
+export const ISLAND_HOOKS = [];
 export function createBirds({ scene, world, ocean = null, camera, state = null, weather = null, boat = null, player = null, islandLife = null, getFishing = null, schools = null, pelagic = null } = {}) {
   const root = new THREE.Group(); root.name = 'birds'; scene.add(root);
   const kits = {};
@@ -1604,6 +1606,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
       const Bc = new BirdColony(I, world, mulberry(I.seed * 7919 + 13), ctx.C);
       const recipe = RECIPES[I.kind];
       if (recipe) yield* recipe(Bc, S, ctx);
+      for (const f of ISLAND_HOOKS) { try { f(Bc, I); } catch (e) { console.error(e); } }   // nestclimb.js: the marked nest sites
       islandCols.add(Bc);
       return Bc;
     },

@@ -390,6 +390,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     fishing: null,                                      // index.html may set this to the fishing module so the arms follow the rod (else window.__tw.fishing)
     knockOverboard,                                     // (dx, dz) => true if a wave threw us off the boat (only from 'helm' or 'crew')
     indoors: false,                                     // cabins.js: below deck in a cabin (mode 'crew'): no spear, no jumping over the side, no waves
+    puppet: null,                                       // cliffdive.js: { move(dt, t, st) -> true while it flies the body itself, pose(root) after the pose }
     setMode, update,
   };
 
@@ -1389,6 +1390,10 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     st.nearT -= dt;
     if (st.nearT <= 0 || pressed.has('KeyE')) { st.nearT = 0.15; refreshNear(); }
 
+    if (player.puppet && player.puppet.move(dt, t, st)) {   // cliffdive.js: in the air off a dive mark
+      velocity.set(0, 0, 0); player.prompt = ''; animate(dt, t); if (player.puppet && player.puppet.pose) player.puppet.pose(ch.root);
+      ch.root.updateMatrixWorld(true); updateEffects(dt, t); player.facing = st.yaw; return;
+    }
     if (st.transit) {
       const T = st.transit; T.t += dt;
       const u = clamp(T.t / T.dur, 0, 1);

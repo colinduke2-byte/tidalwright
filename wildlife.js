@@ -98,6 +98,8 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 // =============================================================================================
 // 1. The photo score (pure: node tests call it)
 // =============================================================================================
+/** birding.js sets adjust(best, camera): it may change best.score (stars, total, words) before the picture is kept and paid for. */
+export const PHOTO_HOOKS = { adjust: null };
 /**
  * Score one picture of one animal.
  *   s = { cx, cy: where its centre is in the frame (-1..1 each way, 0 the middle), size: its height as a share of the frame
@@ -760,6 +762,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!C.active || C.cool > 0) return null;
     C.cool = WILD.camera.cooldown; C.flash = 0.18;
     const best = look();
+    if (best && PHOTO_HOOKS.adjust) { try { PHOTO_HOOKS.adjust(best, camera); } catch (e) { console.error(e); } }   // birding.js: a picture at a marked nest
     if (!best || best.score.total < 12) {
       C.last = { none: true };
       showCard('<b>Nothing in the picture</b><span>Get closer to an animal and keep it in the frame.</span>', 4);
