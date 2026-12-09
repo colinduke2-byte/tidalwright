@@ -49,6 +49,7 @@ function partTris(name, f) {
 }
 
 // The deck's height at z on rig G (G.deck, what the crew walks on: the same deck the houses stand on).
+const breadthOf = (G, z) => { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.W[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return d.W[i - 1] + (d.W[i] - d.W[i - 1]) * (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1]); return d.W[n - 1]; };   // the deck's half breadth inside the rail
 const deckAt = (G, z) => { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.Y[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return d.Y[i - 1] + (d.Y[i] - d.Y[i - 1]) * (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1]); return d.Y[n - 1]; };
 let fails = 0;
 const fail = (id, msg) => { fails++; console.log('FAIL', id.padEnd(10), msg); };
@@ -64,8 +65,20 @@ for (const t of Y.TIERS) {
     const pl = cockpitPlan(G, { deckHeight: (z) => deckAt(G, z), deckEdge: () => 9 });
     if (pl) {
       const b = partBox('cockpit');
-      if (Math.max(-b.min.x, b.max.x) > 0.805) fail(id, `cockpit reaches x ${Math.max(-b.min.x, b.max.x).toFixed(3)} (the side decks are the parts' from 0.8; the winch handles reach 0.8)`);
-      if (b.max.y > 1.0) fail(id, `cockpit reaches y ${b.max.y.toFixed(3)} (over the winches)`);
+      if (!pl.P.bench) {
+        if (Math.max(-b.min.x, b.max.x) > 0.805) fail(id, `cockpit reaches x ${Math.max(-b.min.x, b.max.x).toFixed(3)} (the side decks are the parts' from 0.8; the winch handles reach 0.8)`);
+        if (b.max.y > 1.0) fail(id, `cockpit reaches y ${b.max.y.toFixed(3)} (over the winches)`);
+      } else {   // the bigger boats' cockpit seats (cockpits.js bench): inboard of 0.8 the same limits; outboard the seats' backrests
+        // stay under their cap height, inside the side deck the hull leaves (0.3 m clear of the deck edge) and the bench's limit
+        let over = 0, wide = 0, side = 9;
+        partTris('cockpit', (p) => { const ax = Math.abs(p.x);
+          if (ax <= 0.805 && p.y > over) over = p.y; if (ax > 0.805 && p.y > 1.12) wide = Math.max(wide, p.y);
+          if (ax > 0.805) side = Math.min(side, breadthOf(G, p.z) - ax); });
+        if (over > 1.0) fail(id, `cockpit reaches y ${over.toFixed(3)} inboard of 0.8 (over the winches)`);
+        if (wide > 0) fail(id, `cockpit seat backrests reach y ${wide.toFixed(3)} (cap 1.12)`);
+        if (side < 0.28) fail(id, `cockpit seats come within ${side.toFixed(3)} m of the deck edge (0.3 kept clear, less the cap's lip)`);
+        if (Math.max(-b.min.x, b.max.x) > pl.P.bench + 0.013) fail(id, `cockpit reaches x ${Math.max(-b.min.x, b.max.x).toFixed(3)} past its seats (${pl.P.bench})`);
+      }
       let worst = -9; partTris('cockpit', (p) => { if (Math.abs(p.x) < 0.2 && p.z < -2.55) worst = Math.max(worst, p.y); });
       if (worst > TILLER.y - TILLER.gap) fail(id, `cockpit at ${worst.toFixed(3)} under the tiller (its underside ${TILLER.y.toFixed(3)})`);
     }

@@ -33,7 +33,7 @@ const TH = { px: 52, k: 2 };   // the small hair pictures on the swatches (CSS p
 //   'thumb'  a small picture of the head with that choice (hair styles).   title: null joins the group above it.
 const GROUPS = [
   { tab: 'body', title: 'Build', field: 'build', table: 'builds', kind: 'text' },
-  { tab: 'body', title: 'Height', field: 'height', table: 'heights', kind: 'text' },                 // charbody: not in the table yet
+  { tab: 'body', title: 'Height', field: 'height', table: 'heights', kind: 'text' },                 // LOOK_TABLE.heights (looks-char.js)
   { tab: 'body', title: 'Skin tone', field: 'skin', table: 'skins', kind: 'swatch', colour: (e) => e[0], label: (e, i) => 'Skin tone ' + (i + 1) },
   { tab: 'face', title: 'Hair', field: 'hair', table: 'hairStyles', kind: 'thumb' },
   { tab: 'face', title: 'Hair colour', field: 'hairCol', table: 'hairColours', kind: 'swatch', colour: (e) => e[0], label: (e) => e[1] },

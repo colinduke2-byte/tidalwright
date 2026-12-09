@@ -11,7 +11,7 @@ import * as FLEET from './fleet.js';               // the pearl lugger's and the
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
-import { buildCockpit, buildCockpitDetail } from './cockpits.js';
+import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import * as RIGS from './rigging.js';            // running rigging: halyards, lifts, hoops, coils, blocks, the ensign's halyard (Phase 8)
 import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
@@ -1104,11 +1104,13 @@ export function footBundle(Bn, sail, root, gather, lowered, seed) {
 export function stayFurl(Bn, sail, A, H, out, rFoot, nTie, seed) {
   if (!Bn || out > 0.985) return true;
   const k = Math.sqrt(1 - Math.max(0, out));
-  _cloth.copy(sail.material.color); _band.copy(sail.userData.band || sail.material.color);
-  if (out < 0.04 && Bn.cover) { _cloth.copy(Bn.cover); _band.copy(Bn.cover); }
+  // A plain roll of cloth (the sail's decorative bands are rolled inside it): the leech's sun strip, a shade darker, winds
+  // round it a few long turns; a sail cover (boatlooks.js) dresses it all in the cover's colour.
+  _cloth.copy(sail.material.color); _band.copy(_cloth).multiplyScalar(0.78);
+  if (out < 0.04 && Bn.cover) { _cloth.copy(Bn.cover); _band.copy(Bn.cover).multiplyScalar(0.9); }
   _fB.subVectors(H, A); const len = _fB.length();
   _fB.copy(A).lerp(H, Math.max(0, 1 - 0.12 / len));   // up to the swivel, under the head of the stay
-  Bn.roll(A, _fB, _fU.set(0, 0, 1), rFoot * k, rFoot * k * 0.28, out < 0.04 ? nTie : 0, 0, _cloth, _band, len / 1.1, seed);
+  Bn.roll(A, _fB, _fU.set(0, 0, 1), rFoot * k, rFoot * k * 0.4, out < 0.04 ? nTie : 0, 0, _cloth, _band, Math.max(1, len / 3.5), seed);
   _fU.set(0, 1, 0);
   return out > 0.04;
 }
@@ -1894,7 +1896,7 @@ function buildBigFittings(B, G, glass, D) {
   // Long keel under the larger hulls.
   const kz0 = -2.4, kz1 = bow * 0.62, kd = 0.3 * G.keelK;
   B.tag('keel');
-  if (HULLS.hullOf(G.tier)?.keel) HULLS.buildLongKeel(B, G, KIT, C.bottom, hullFlag('bottom'));   // faired into the garboards (hulls.js)
+  if (HULLS.keelOf(G)) HULLS.buildLongKeel(B, G, KIT, C.bottom, hullFlag('bottom'));   // faired into the garboards (hulls.js)
   else if (!G.yacht) B.box(0.16, kd, kz1 - kz0, C.bottom, 0, keelAt((kz0 + kz1) / 2) - kd / 2 + 0.06, (kz0 + kz1) / 2);   // (the yacht's lead keel is yacht.js's)
   // Channels: planks outboard of the hull that carry the shrouds where the hull is narrower than the rig (unitChains).
   B.tag('channels');
@@ -2100,6 +2102,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
   }
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit
     const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.46];   // (the sloop: clear of the helm's feet)
+    const bn = ze.map((q) => cockpitBench(G, KIT, q)); if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat, against its backrest)
     const e = Math.min(...ze.map(deckEdge)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (up.livewell) { B.tag('livewell'); D.tag('livewell');
       const [xo, y, zc, ww = 0.36] = fit(0.44), dz = t ? 0.62 : 0.5;
@@ -2932,6 +2935,7 @@ function buildPartTiers(B, D, G, up, glass) {
 
   { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones
     const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.42 + (dz - 0.5) / 2, 0.36];   // (the aft face stays where the basic tank's is: the helm's feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
+      const bn = [cockpitBench(G, KIT, z - dz / 2), cockpitBench(G, KIT, z + dz / 2)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat)
       const e = Math.min(deckEdge(z - dz / 2), deckEdge(z + dz / 2)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
       const best = lv('livewell') > 2, dz = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww] = fit(0.48, dz);
@@ -3030,16 +3034,19 @@ function buildPartTiers(B, D, G, up, glass) {
 }
 // The better rudders (in the tiller's own frame, added to the broad blade and end plate that refitBoatModel builds): the racing
 // rudder is bronze-strapped with a brass-bound tiller; the spade rudder has a fuller foil, a wide bronze end plate and a tiller extension.
+// The rudder blade's centre (tiller frame) for a blade rw times the plain one's chord: z where it hangs free; a rudder hung on a
+// long keel's heel (G.rudderK) keeps its leading edge on the sternpost and grows aft.
+function rudderZc(G, kk, rw, z) { return G.rudderK ? z + (rw - 1) * (0.08 - 0.2 * (0.7 + 0.3 * kk)) : z; }
 function buildRudderTier(TB, G, lv) {
   if (lv < 2) return;
-  const kk = G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk, zc = 0.3 - 0.08 * 0.45, yb = yc - H / 2, best = lv > 2;
+  const kk = G.rudderK || G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk, zc = rudderZc(G, kk, 1.45, 0.3 - 0.08 * 0.45), yb = yc - H / 2, best = lv > 2;
   for (const u of [0.3, 0, -0.3]) TB.box(0.092, 0.04, W + 0.03, BRONZE, 0, yc + H * u, zc);
   TB.box(0.1, 0.036, 0.13, C.brass, 0, 0.088, -0.02);                                                   // a cap on the rudder head
   for (const u of best ? [0.1, 0.36, 0.62] : [0.1, 0.5]) TB.geo(new THREE.CylinderGeometry(0.045 - 0.012 * u, 0.046 - 0.012 * u, 0.045, 8), best ? BRONZE : C.brass, TB.at(0, 0.02 + 0.08 * u, 1.22 * u, Math.PI / 2 - 0.065, 0, 0));
   if (best) {
-    plate(TB, [[zc + W / 2 - 0.01, yb + 0.03], [zc + W / 2 + 0.17, yb + 0.03], [zc + W / 2 - 0.01, yb + 0.55 * kk]], 0.06, C.bottom);   // the balance ahead of the post
+    if (!G.rudderK) plate(TB, [[zc + W / 2 - 0.01, yb + 0.03], [zc + W / 2 + 0.17, yb + 0.03], [zc + W / 2 - 0.01, yb + 0.55 * kk]], 0.06, C.bottom);   // the balance ahead of the post (none on a rudder hung on a keel)
     plate(TB, [[zc - W / 2 + 0.01, yb + H - 0.06], [zc - W / 2 + 0.01, yb + 0.05], [zc - W / 2 - 0.15, yc - 0.1 * kk]], 0.05, C.bottom);   // a fuller trailing edge
-    TB.box(0.16, 0.04, W + 0.36, BRONZE, 0, yb - 0.005, zc + 0.01);
+    TB.box(0.16, 0.04, W + (G.rudderK ? 0.03 : 0.36), BRONZE, 0, yb - 0.005, zc + (G.rudderK ? 0 : 0.01));   // (the shoe under the foot; under the balance where there is one)
     TB.rod(V(0, 0.112, 0.5), V(0, 0.136, 1.16), 0.013, 0.011, C.trim, 5, true); TB.geo(new THREE.SphereGeometry(0.022, 6, 4), C.brass, TB.at(0, 0.112, 0.5));   // the tiller extension, stowed along the tiller
   }
 }
@@ -3228,7 +3235,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       far += STREAM_SEG * 4; near += STREAM_SEG * 4; }
 
     // Tiller and rudder: a longer blade under a deeper hull, a broader one with the rudder upgrade.
-    const kk = G.keelK || 1, rw = up.rudder ? 1.45 : 1;
+    const kk = G.rudderK || G.keelK || 1, rw = up.rudder ? 1.45 : 1;   // (rudderK: a blade that stops at the foot of her long keel)
     model.tiller.position.set(0, 0.9, STERN_Z + 0.1);
     const TB = makeBatch();
     if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : 0.52, STERN_Z); smallTiller(TB, G, up); }
@@ -3238,8 +3245,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.cat) { model.tiller.position.z += 0.3; X.rudders = FLEET.buildCatRudders(G, KIT, M.tiller, add, up.rudder | 0); far += X.rudders.triangles; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)
     if (G.junk) JUNKS.buildJunkRudder(TB, G, KIT, up.rudder | 0); else {   // (her big rudder hangs abaft her transom)
-    HULLS.buildRudderBlade(TB, C.bottom, 0.3 - 0.08 * (rw - 1), -1.205 - 0.475 * kk, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
-    if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, 0.3 - 0.03);   // an end plate on the bigger blade
+    HULLS.buildRudderBlade(TB, C.bottom, rudderZc(G, kk, rw, 0.3 - 0.08 * (rw - 1)), -1.205 - 0.475 * kk, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
+    if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, rudderZc(G, kk, rw, 0.3 - 0.03));   // an end plate on the bigger blade
     if (G.post) TB.box(0.06, G.post, 0.09, C.trim, 0, -1.215 + G.post / 2, 0.3 + 0.14);   // (a shallow counter: the post shows between the blade and the hull)
     buildRudderTier(TB, G, up.rudder | 0);
     } } }
