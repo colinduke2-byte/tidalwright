@@ -154,6 +154,7 @@ import { createHome } from './home.js';                                 // home:
 import { createMissions } from './missions.js';                         // V: job boards
 import { createStarVoyage } from './starvoyage.js';                    // night voyage job: sail by the stars, no compass
 import { createEvents } from './events.js';                             // W: fishing spots, fishing and sky events
+import { createSeasons } from './seasons.js';                           // Phase 8: the year, migrations, festivals and the storm season
 import { createLighthouse } from './lighthouse.js';                     // X (importing it hands the Lantern Cays tower to it)
 import { createTavaren } from './tavaren.js';                           // story (Phase 7): the found story in the world, to the Long Gate
 import { createQuests } from './quests.js';                             // story (Phase 7): side quests in the journal
@@ -372,6 +373,7 @@ town.install();
 const barks = createBarks({ state, weather, town, player, camera, uiOpen: () => panelOpen() });   // Phase 7 town: speech lines over the townsfolk
 home = createHome({ scene, world, state, player, camera, net, sharedW, market, clock: { get t() { return clock.t; } } });   // home: claim Driftwood Key and build on it
 const docking = createDocking({ scene, world, boat, player, ocean, state, net, sharedW, town: () => town, yard, crew, camera });   // after crew.js (it wraps its E): E at the helm throws the lines or casts off
+const seasons = createSeasons({ scene, state, world, ocean, weather, encounters, journal, town, player, boat, yard, net, day: () => coopDay ?? state.g.day });   // Phase 8 (after the town: its rumours and talk)
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
 // Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
@@ -603,9 +605,9 @@ function hintFor() {
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
 function stepWeather(dt, t) {
-  if (net.mode === 'host') { sharedW.wx = weather.snapshot(); sharedW.ev = events.snapshot(); coopDay = null; }
-  else if (net.mode === 'guest') { const hw = net.hostPresence()?.w; weather.apply(hw?.wx); events.apply(hw?.ev); const d = hw?.clock?.day; coopDay = Number.isInteger(d) && d > 0 ? d : null; }
-  else { events.leaveCoop(); coopDay = null; }
+  if (net.mode === 'host') { sharedW.wx = weather.snapshot(); sharedW.ev = events.snapshot(); sharedW.sea = seasons.snapshot(); coopDay = null; }
+  else if (net.mode === 'guest') { const hw = net.hostPresence()?.w; weather.apply(hw?.wx); events.apply(hw?.ev); seasons.apply(hw?.sea); const d = hw?.clock?.day; coopDay = Number.isInteger(d) && d > 0 ? d : null; }
+  else { events.leaveCoop(); seasons.leaveCoop(); coopDay = null; }
   weather.update(dt, t, focus);
 }
 function step(dt) {
@@ -749,6 +751,7 @@ function view(dt) {
   sky.update(dt, focus);
   stars.update(dt, clock.t, { hour: state.hour(), day: state.g.day, night: SHARED.night.value, cloud: sky.weather.cloud, fog: sky.weather.fog, viewW: renderer.domElement.width, viewH: renderer.domElement.height });
   events.update(dt, focus);   // after sky.update: it adjusts the night light and the water colour
+  seasons.update(dt, focus);   // Phase 8: the season's hooks, festivals, runs and storm messages
   isle.afterSky(scene, ocean.look, focus);   // the eruption's sky and haze (after events, so the eruption wins)
   ocean.setWarmCloudy(isle.warmCloudyAt(focus.x, focus.z));   // Q: the warm cloudy sea after an eruption night
   world.extendView(scene, camera, ocean.look);   // islands visible a few km off above water
@@ -829,7 +832,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

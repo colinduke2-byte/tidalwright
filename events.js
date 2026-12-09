@@ -260,20 +260,21 @@ export function weekEvents(w) {
   const r = rng(Math.floor(hash(w, 77, 5) * 4294967296)), out = [], d0 = w * 7 + 1;
   const busy = new Set();   // days with a daytime or night fishing event already
   for (let d = d0; d < d0 + 7; d++) if (isFullMoonEve(d)) {
-    const n = Math.floor((d + 4) / MOON_DAYS), list = spotsFor('spawning');
-    const S = list[Math.floor(hash(n, 21) * list.length)];
-    const e = makeEvent('spawning', d, r, S, { h0: 19 }); e.species = n % 2 ? 'snapper' : 'grouper'; out.push(e);
+    const n = Math.floor((d + 4) / MOON_DAYS), list = spotsFor('spawning'), pick = SEASON_HOOKS.spawning ? SEASON_HOOKS.spawning(d) : null;   // seasons.js: the dry months' Nassau groupers
+    const S = (pick && SPOT_BY[pick.spot]) || list[Math.floor(hash(n, 21) * list.length)];
+    const e = makeEvent('spawning', d, r, S, { h0: 19 }); e.species = pick ? pick.species : n % 2 ? 'snapper' : 'grouper'; out.push(e);
   }
   if (w % 2 === 0) { out.push(makeEvent('contest', d0 + 5, r, SPOT_BY['gull-shelf'])); busy.add(d0 + 5); }
   const want = 2 + (r() < 0.45 ? 1 : 0), used = new Set();
+  const pw = (k) => (SEASON_HOOKS.pool ? SEASON_HOOKS.pool(k, d0) : 1);   // seasons.js: the season weights the pool
   if (w === 0) {   // the first week starts with a tuna run close to home, so a new player meets one early
     out.push(makeEvent('tunarun', 2, r, SPOT_BY['the-seam'], { h0: 7 })); busy.add(2); used.add('tunarun');
   }
   let tries = 0;
   while (used.size < want + (w === 0 ? 1 : 0) && tries++ < 40) {
-    let tot = 0; for (const [k, p] of POOL) if (!used.has(k)) tot += p;
+    let tot = 0; for (const [k, p] of POOL) if (!used.has(k)) tot += p * pw(k);
     let x = r() * tot, kind = POOL[0][0];
-    for (const [k, p] of POOL) { if (used.has(k)) continue; x -= p; if (x <= 0) { kind = k; break; } }
+    for (const [k, p] of POOL) { if (used.has(k)) continue; x -= p * pw(k); if (x <= 0) { kind = k; break; } }
     const K = KINDS[kind], days = Math.ceil((START_H[kind][1] + K.dur) / 24);
     let day = -1;
     for (let k = 0; k < 7; k++) {
@@ -294,6 +295,11 @@ export function weekEvents(w) {
   if (_weeks.size > 40) _weeks.delete(_weeks.keys().next().value);
   return out;
 }
+// seasons.js (Phase 8): pool(kind, day) weights the event pool, spawning(day) -> { species, spot } | null picks a full moon's
+// aggregation, bite(sp, x, z) and spawn(sp, ctx) are the season's and the water temperature's factors. Null: no change.
+export const SEASON_HOOKS = { pool: null, spawning: null, bite: null, spawn: null };
+/** Forget the cached weeks (seasons.js calls it when the season calendar changes: a save loaded, the host's year). */
+export function clearSchedule() { _weeks.clear(); }
 /** Fishing events overlapping game hours [G0, G1] (including their lead-up when withLead). */
 export function fishEventsBetween(G0, G1, withLead = true, out = []) {
   out.length = 0;
@@ -707,7 +713,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
         if (e.kind === 'spawning') b = inGroup(e.species, id) ? K.boost[e.species] : 1;
         m *= 1 + (b - 1) * k;
       }
-      return m;
+      return SEASON_HOOKS.bite ? m * SEASON_HOOKS.bite(sp, x, z) : m;
     },
     /** Multiplier on the mean wait for a bite at (x, z): below 1 bites faster (a good spot, a run), above 1 slower. */
     biteSpeed(x, z) {
@@ -722,7 +728,8 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
     spawnMul(sp, ctx) {
       if (!ctx || !Number.isFinite(ctx.x)) return 1;
       effectsNear(ctx.x, ctx.z, _near);
-      if (!_near.length) return 1;
+      const sea = SEASON_HOOKS.spawn ? SEASON_HOOKS.spawn(sp, ctx) : 1;
+      if (!_near.length) return sea;
       const id = sp?.id ?? ''; let m = 1;
       for (let i = 0; i < _near.length; i += 2) {
         const e = _near[i], k = _near[i + 1], K = KINDS[e.kind];
@@ -731,7 +738,7 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
         if (e.kind === 'spawning') b = inGroup(e.species, id) ? K.spawn[e.species] : 0;
         m *= 1 + ((b || K.others) - 1) * k;
       }
-      return m;
+      return m * sea;
     },
     /** Multiplier on the chance of a bait ball in a schools.js cell at (x, z) and game second gs. Deterministic. */
     ballMul(x, z, gs) {
