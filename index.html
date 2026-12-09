@@ -123,6 +123,8 @@ import { createEncounters } from './encounters.js';
 import { createIslandLife } from './island-life.js';
 import { createJournal } from './journal.js';
 import * as shoreKit from './shore.js';
+import './flora.js';                                                    // Phase 8 plants: the Caribbean plant layers on every island (registers with shore.js)
+import { createTrails } from './trails.js';                              // Phase 8 plants: the island trails, the manchineel, the wind in the leaves
 // ---- Phase 4 modules
 import * as terrainNS from './terrain.js';
 import { installRuinsGround, createRuins } from './ruins.js';            // M: sunken ruins and their story
@@ -365,6 +367,7 @@ const avoid = createAvoid({ scene, camera, world, ocean, boat, player, yard });
 life.setDrawnOffset(avoid.offsetOf); sharks.setDrawnOffset(avoid.offsetOf); critters.setDrawnOffset(avoid.offsetOf);   // spear, hook and sonar hits are where the animal is drawn, not where its script put it
 isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, danger,
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
+const trails = createTrails({ world, state, player, ocean, weather, ui: isle.ui, tides: isle.tides });   // Phase 8 plants
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
 caves = createSeaCaves({ scene, world, state, player, boat, yard, weather, ui: isle.ui, journal });   // caves (Phase 8)
@@ -423,6 +426,7 @@ const tavaren = createTavaren({ scene, world, state, player, camera, journal, st
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
+discoveries.places.push(...trails.places);   // Phase 8 plants: the island trails (journal)
 discoveries.places.push(...isle.places);   // T: the Emberpeak trail, crater lake and springs, the Gullhaven arches and cave (journal)
 discoveries.places.push(...caves.places, ...lagoons.places);   // caves (Phase 8)
 // The sea floor places and island places you have found go on the map too (world.mapPlaces is the list map.js draws).
@@ -710,6 +714,7 @@ function step(dt) {
   ruins.update(dt, t, focus);
   landmarks.update(dt, t, focus);
   isle.update(dt, t, focus, camera); updateTidePools(isle.tides);
+  trails.update(dt, t);   // Phase 8 plants: trails, the manchineel, the wind in the leaves
   mangroves.update(dt, t, focus);
   caves.update(dt, t, focus); lagoons.update(dt, t, focus);   // caves (Phase 8)
   seafloor.update(dt, t, focus);
@@ -843,7 +848,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
