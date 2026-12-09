@@ -33,7 +33,7 @@ export const COCKPIT = {
   schooner: { aft: -3.0, laz: -2.6, bench: 1.12, benchTo: -1.03 },
   classic: { aft: -3.0, laz: -2.6, bench: 1.16, benchTo: -1.03 },
   ketch: { aft: -3.0, laz: -2.6, bench: 1.16, benchTo: -1.03 },
-  yacht: { aft: -2.9, laz: -2.62, dark: true },   // (her stern rail comes down just aft of the well)
+  yacht: { aft: -2.9, laz: -2.62, dark: true, race: true },   // (her stern rail comes down just aft of the well; race: self-tailing winches)
   smack: { aft: -3.0, laz: -2.6, work: true, bench: 1.1, benchTo: -1.03 },
   lugger: { aft: -3.0, laz: -2.6, fwd: -0.45, work: true, front: true },
 };
@@ -100,6 +100,11 @@ export function buildCockpit(B, G, K) {
   }
   if (P.bench) buildBenches(B, G, K, pl, wall, cap);
   if (!P.work) for (const sx of [1, -1]) {   // sheet winches on the coaming tops (the upgrade's bigger drum stands in the same place)
+    if (P.race) {   // a racing yacht's self-tailing winch: a base flange, the drum, the tailer's jaws and the top cap (under 1 m, decks-node)
+      const x = sx * WELL.x, z = WELL.winch, cy = (r0, r1, h, y, col) => B.geo(new THREE.CylinderGeometry(r1, r0, h, 12), col, B.at(x, top + y, z));
+      cy(0.08, 0.076, 0.02, 0.01, C.dark); cy(0.07, 0.058, 0.08, 0.06, C.metal); cy(0.076, 0.076, 0.022, 0.111, C.dark); cy(0.064, 0.048, 0.024, 0.134, C.metal);
+      continue;
+    }
     B.geo(new THREE.CylinderGeometry(0.055, 0.07, 0.12, 8), C.metal, B.at(sx * WELL.x, top + 0.06, WELL.winch));
     B.box(0.16, 0.035, 0.05, C.dark, sx * WELL.x, top + 0.135, WELL.winch);
   }
