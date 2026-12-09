@@ -490,6 +490,7 @@ float twWetAt(float h) {
 // close by (within FAR_SHORE.near m) nothing is added: the real beach, swash and wet sand are there to see.
 // Every number in one table:
 export const FAR_SHORE = {
+  on: true,                // false: tiles built from then on carry no shore (tests time the cost with it)
   near: [140, 420],        // m from the camera: the far shore fades in between these
   surfPx: 1.8, surfMin: 0.35,   // the surf line: at least this many pixels, or this high above the water (m)
   beachPx: 3.6, beachMin: 1.6,  // the beach band above it
@@ -532,13 +533,15 @@ const FAR_SHORE_FRAG = `
 /**
  * What the shore beside (x, z) looks like, for a tile vertex at height h whose ground rises along (gx, gz) (the tile's own
  * gradient, |g| = gl) on a grid of `cell` m. Walks down (or up) the slope to the waterline of the true height field,
- * then looks 6 and 14 m inland and 25 m out. Writes four bytes to out[o..o + 3] (see aShore above); zeros away from a shore.
+ * then looks 6 and 14 m inland and 25 m out, and which way the shore faces. Writes four bytes to out[o..o + 3] (see aShore above); zeros away from a shore.
  */
 const _fs = new THREE.Color();
 export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
   out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0;
+  // only vertices of cells the far shore can fall in: within a cell's rise of the water, and up to the highest it is ever drawn
+  // on a tile of this size (the beach band's pixels at the furthest such a tile is seen from, about 1.2 cells)
   const reach = gl * cell * 1.3;
-  if (h < -(reach + 1.5) || h > reach + 5) return;
+  if (h < -(reach + 0.5) || h > reach + Math.max(2, 1.2 * cell)) return;
   const H = field.meshHeight, G = FAR_SHORE;
   let ux = 1, uz = 0, px = x, pz = z, ph = h;
   if (gl > 1e-3) {
@@ -561,9 +564,11 @@ export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
   if (r1 < 0.05 && r2 < 0.05) return;                             // no land behind it
   const beach = (1 - sm(G.gentle[0], G.gentle[1], r1)) * (1 - sm(G.gentle[2], G.gentle[3], r2));
   const S = field.islandAt(px, pz), kind = S ? S.kind : 'home';
-  const surf = (G.surf[kind] ?? G.surf.default) * Math.max(G.sheltered, sm(G.open[0], G.open[1], d1));
+  // surf where the swell gets in: deep enough water off the shore, and a shore that faces out from its island (not a lagoon's)
+  const cx = px - (S ? S.x : 0), cz = pz - (S ? S.z : 0), cl = Math.hypot(cx, cz) || 1, out_ = -(ux * cx + uz * cz) / cl;
+  const surf = (G.surf[kind] ?? G.surf.default) * Math.max(G.sheltered, sm(G.open[0], G.open[1], d1) * sm(-0.35, 0.25, out_));
   // the beach's colour: the ground 4 m in from the water, as it is painted there
-  const bh = Math.max(0.5, H(px + ux * 4, pz + uz * 4)), sl = Math.max(0, r1) / 6;
+  const bh = Math.max(0.5, ph + r1 * 0.67), sl = Math.max(0, r1) / 6;
   field.paint(px + ux * 4, pz + uz * 4, bh, 1 / Math.sqrt(1 + sl * sl), _fs);
   out[o] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.r))) * 255); out[o + 1] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.g))) * 255); out[o + 2] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.b))) * 255);
   out[o + 3] = Math.round(beach * 63) * 4 + Math.round(Math.min(1, surf) * 3);
@@ -632,7 +637,7 @@ export function createTerrainTiles({ field, material, parent }) {
       yield;
     }
     const nv = TV * TV + SKIRT_N, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
-    const shr = new Uint8Array(nv * 4), wantShore = cell >= 2;   // the shore from afar (finer tiles are only ever seen close by, where it is not drawn)
+    const shr = new Uint8Array(nv * 4), wantShore = cell >= 2 && FAR_SHORE.on;   // the shore from afar (finer tiles are only ever seen close by, where it is not drawn)
     let lo = Infinity, hi = -Infinity;
     for (let j = 0; j < TV; j++) {
       for (let i = 0; i < TV; i++) {

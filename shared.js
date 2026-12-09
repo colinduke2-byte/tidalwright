@@ -162,6 +162,7 @@ export function applyWaterTint(mat, onShader, key = '') {
     shader.uniforms.uHzCol = HAZE.hz; shader.uniforms.uZenCol = HAZE.zen; shader.uniforms.uGlowCol = HAZE.glow; shader.uniforms.uGlowK = HAZE.glowK;
     shader.uniforms.uBandK = HAZE.bandK; shader.uniforms.uSkySun = SHARED.sunDir; shader.uniforms.uHazeP = HAZE.p;
     shader.uniforms.uTwHzNear = HAZE.near; shader.uniforms.uTwHzFar = HAZE.far;
+    shader.uniforms.uIsleAir = HAZE.isle; shader.uniforms.uIsleTint = HAZE.isleTint;   // each island's own air from afar (horizon.js ISLE_AIR)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTwWorld;\nvarying vec3 vTwNormal;\nuniform float uTwT;\nuniform vec4 uTwUw;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -272,7 +273,8 @@ export function applyWaterTint(mat, onShader, key = '') {
         float twHk = smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vTwWorld.y));
         float twFh = twFarHaze(twHd, -twHr.y / max(twHd, 0.001));   // the sea's horizon melt, for land and sails at those angles
         twHk = max(twHk * uHazeP.z, twFh);
-        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk);
+        vec4 twIa = twIsleAir(vTwWorld, twHd); twHk = 1.0 - (1.0 - twHk) * (1.0 - twIa.a);   // the island's own tint and low mist, from afar
+        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)) * twIa.rgb, 1.0)).rgb, twHk);
         #endif
         }`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>

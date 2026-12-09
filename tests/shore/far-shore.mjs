@@ -5,6 +5,7 @@
 //      every far island off along a straight line), and the sea 2 km off keeps some water colour for a shore to stand in;
 //   2. what every tile vertex near the water carries (terrain.js shoreAt): a beach where the real shore is gentle and none under
 //      a cliff, the beach's own colour (black on Emberpeak, pale on the cays), surf on open shores and none in the mangroves;
+//   1b. each island's own tint and low mist from afar (horizon.js ISLE_AIR), and none of it close by;
 //   3. that the streamed tiles carry it (the aShore attribute) at every size the far shore is drawn on.
 import { loadField } from '../geo/field.mjs';
 import { ISLANDS } from '../../atlas.js';
@@ -26,6 +27,22 @@ for (const cam of [3, 12, 30]) for (const d of [600, 2000, 5000]) {
 ok(seaBand(2000, 12 / 2000) < 0.4, `the sea 2 km off keeps its colour for a far shore to stand in (band ${seaBand(2000, 0.006).toFixed(2)}; it was 0.78)`);
 ok(seaBand(4500, 12 / 4500) > 0.97 && seaBand(8000, 12 / 8000) > 0.99, 'from 4.5 km the sea melts into the horizon as before');
 ok(seaBand(100, 0.001) === 0, 'no melt close by');
+
+// ---- 1b. each island's own air from afar (horizon.js ISLE_AIR) ----
+{
+  const { isleAir, ISLE_AIR, HAZE, HAZE_GLSL } = await import('../../horizon.js');
+  ok(ISLANDS.every((I) => ISLE_AIR[I.id]), 'every island has its own air in the table');
+  ok(HAZE.isle.value.length === 8 && HAZE.isleTint.value.length === 8 && /uniform vec4 uIsleAir\[8\]/.test(HAZE_GLSL), 'the shader gets eight islands');
+  const seen = new Set();
+  for (const I of ISLANDS) {
+    const near = isleAir(I.x, 3, I.z, 250), far = isleAir(I.x, 0, I.z, 3000), high = isleAir(I.x, 150, I.z, 3000), off = isleAir(I.x + I.r * 1.6, 3, I.z, 3000);
+    ok(near.a === 0 && near.r === 1 && near.g === 1 && near.b === 1, `${I.id}: nothing changes within 300 m`);
+    ok(off.a === 0 && off.r === 1, `${I.id}: nothing beyond its reach`);
+    ok(Math.abs(far.a - ISLE_AIR[I.id].mist) < 1e-6 && high.a <= far.a && far.a <= 0.5, `${I.id}: mist ${far.a.toFixed(2)} at the water, ${high.a.toFixed(2)} at 150 m`);
+    seen.add([far.r, far.g, far.b].map((v) => v.toFixed(2)).join());
+  }
+  ok(seen.size >= 6, `the far silhouettes differ in hue (${seen.size} tints)`);
+}
 
 // ---- 2. what the shore looks like, per island ----
 const out = new Uint8Array(4), lum = (o) => { const r = (o[0] / 255) ** 2, g = (o[1] / 255) ** 2, b = (o[2] / 255) ** 2; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };

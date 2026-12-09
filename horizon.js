@@ -7,6 +7,7 @@
 //   clouds: { mesh, uniforms } painted cumulus on a second pass of the same sphere (see createClouds below)
 // The dome is one small sphere that follows the camera's rotation only, drawn first, no depth: nothing allocates per frame.
 import * as THREE from 'three';
+import { ISLANDS } from './atlas.js';
 
 // The air between the camera and everything far off (one set of uniform objects, read by the sky dome, the water and every toon
 // material, so they all haze to the very same colour):
@@ -17,6 +18,38 @@ export const HAZE = {
   hz: { value: new THREE.Color('#8cc8dc') }, zen: { value: new THREE.Color('#4a9cc8') }, glow: { value: new THREE.Color('#fff1d6') },
   glowK: { value: 0.2 }, bandK: { value: 0.2 }, near: { value: 1e5 }, far: { value: 2e5 }, p: { value: new THREE.Vector4(1, 150, 0.9, 0) },
 };
+
+// Each island's own air, as it shows from afar (Phase 8, shores): one table.
+//   tint    the haze over that island is multiplied by this colour, so each far silhouette has a hue of its own
+//   mist    0..1: mist lying low over the island (most at the water, thinning with `height`, its scale height in m)
+// Nothing of it shows within ISLE_AIR_RANGE[0] m; it is full from ISLE_AIR_RANGE[1] m. reach: how far out from the island's
+// centre it holds, in island radii (atlas r), fading over the outer part.
+export const ISLE_AIR = {
+  home:      { tint: '#ffffff', mist: 0.00, height: 10 },
+  atoll:     { tint: '#fffaec', mist: 0.16, height: 6 },    // Palm Ring: bright salt haze off the reef
+  volcano:   { tint: '#e2dae4', mist: 0.20, height: 55 },   // Emberpeak: a thin volcanic haze on the slopes; a darker, faintly violet cone
+  mangrove:  { tint: '#edf6e2', mist: 0.36, height: 7 },    // Tangle Isles: damp air lying in the channels
+  cliffs:    { tint: '#fffaf0', mist: 0.18, height: 18 },   // Gullhaven: spray at the foot of the chalk
+  cays:      { tint: '#fffbe8', mist: 0.14, height: 5 },    // Lantern Cays: bright and clear
+  kelprock:  { tint: '#e2ebf2', mist: 0.38, height: 14 },   // Stillwater Rock: a cold fog bank
+  whalebone: { tint: '#dde4ea', mist: 0.42, height: 22 },   // Whalebone: grey sea fog
+};
+export const ISLE_AIR_RANGE = [300, 1600], ISLE_AIR_REACH = 1.5;
+HAZE.isle = { value: ISLANDS.slice(0, 8).map((I) => new THREE.Vector4(I.x, I.z, I.r * ISLE_AIR_REACH, (ISLE_AIR[I.id] || ISLE_AIR.home).mist)) };
+HAZE.isleTint = { value: ISLANDS.slice(0, 8).map((I) => { const A = ISLE_AIR[I.id] || ISLE_AIR.home, c = new THREE.Color(A.tint); return new THREE.Vector4(c.r, c.g, c.b, A.height); }) };
+while (HAZE.isle.value.length < 8) { HAZE.isle.value.push(new THREE.Vector4(0, 0, 0, 0)); HAZE.isleTint.value.push(new THREE.Vector4(1, 1, 1, 10)); }
+/** The same in JS (tests): { r, g, b, a } for a thing at (x, y, z), dist m from the eye. */
+export function isleAir(x, y, z, dist) {
+  const o = { r: 1, g: 1, b: 1, a: 0 }, far = ssAir(ISLE_AIR_RANGE[0], ISLE_AIR_RANGE[1], dist);
+  if (far <= 0) return o;
+  for (let i = 0; i < 8; i++) {
+    const A = HAZE.isle.value[i], T = HAZE.isleTint.value[i], q = Math.hypot(x - A.x, z - A.y); if (q >= A.z) continue;
+    const w = (1 - ssAir(0.55, 1, q / A.z)) * far;
+    o.r += (T.x - o.r) * w; o.g += (T.y - o.g) * w; o.b += (T.z - o.b) * w; o.a = Math.max(o.a, A.w * w * Math.exp(-Math.max(y, 0) / T.w));
+  }
+  return o;
+}
+function ssAir(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 export const SKY_GLSL = /* glsl */`
   uniform vec3 uHzCol, uZenCol, uGlowCol, uSkySun;
@@ -71,6 +104,22 @@ export const HAZE_GLSL = /* glsl */`
     float y = cameraPosition.y - s * dist;                              // height above the sea
     float sea = twSeaBand(dist, max(cameraPosition.y, 0.3) / max(dist, 1.0));
     return sea * exp(-max(y, 0.0) / (1.5 + dist * 0.006)) * 0.97;
+  }
+  // The air of the island a far thing stands on (ISLE_AIR above): rgb multiplies the haze colour there, a is its low mist.
+  uniform vec4 uIsleAir[8];    // x, z, reach (m), mist
+  uniform vec4 uIsleTint[8];   // tint, the mist's scale height (m)
+  vec4 twIsleAir(vec3 p, float dist) {
+    vec4 o = vec4(1.0, 1.0, 1.0, 0.0);
+    float far = smoothstep(${ISLE_AIR_RANGE[0].toFixed(1)}, ${ISLE_AIR_RANGE[1].toFixed(1)}, dist);
+    if (far <= 0.0) return o;
+    for (int i = 0; i < 8; i++) {
+      vec4 A = uIsleAir[i]; vec2 d = p.xz - A.xy; float q = dot(d, d);
+      if (q >= A.z * A.z) continue;
+      float w = (1.0 - smoothstep(0.55, 1.0, sqrt(q) / A.z)) * far;
+      o.rgb = mix(o.rgb, uIsleTint[i].rgb, w);
+      o.a = max(o.a, A.w * w * exp(-max(p.y, 0.0) / uIsleTint[i].a));
+    }
+    return o;
   }
   vec3 twHazeCol(vec3 d) { return twSky(normalize(vec3(d.x, clamp(d.y, 0.0, 0.1), d.z) + vec3(1e-5, 0.0, 0.0))); }
 `;
