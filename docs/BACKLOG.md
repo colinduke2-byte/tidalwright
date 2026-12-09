@@ -169,7 +169,8 @@ Unfinished work saved on GitHub, to review and merge:
 
 ## Performance on real hardware (9 December 2026)
 - The user's 24 GB MacBook Air (M5), in the Claude app's browser (the artifact page, inside claude.ai's frame): medium
-  60 fps (the screen's cap), 1% low 45 fps; high about 55 fps, so high is just past what the Air's GPU holds at 60. The user's desktop:
+  60 fps (the screen's cap), 1% low 45 fps; high about 55 fps, so high is just past what the Air's GPU holds at 60.
+  The user is happy with this: do not change the graphics settings or their presets for now. The user's desktop:
   120 to 160 fps. Baseline for the Phase 9 technology review.
 - Hitch pass: the 1% low points at short stalls, not low throughput. Likely causes: first-use shader compiles (warm
   them up behind the title screen), garbage from per-frame allocations, and island content building in. Measure with a
