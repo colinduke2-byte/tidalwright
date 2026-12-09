@@ -20,7 +20,7 @@ const { cockpitPlan } = await import('../../cockpits.js');
 
 // Before this work (tests/review/boat-cost-node.mjs on 159aca6): draw calls and shadow casters, as built and with every part.
 const DRAWS = { sloop: [17, 10], cutter: [16, 11], schooner: [18, 13], classic: [26, 13], dinghy: [15, 10], skiff: [14, 9], smack: [18, 11],
-  lugger: [22, 10], catamaran: [17, 10], ketch: [21, 11], yacht: [16, 10], junk: [24, 10] };
+  lugger: [22, 10], catamaran: [16, 10], ketch: [21, 11], yacht: [16, 10], junk: [24, 10] };
 const CAPS = { dinghy: [14000, 9000], skiff: [14000, 9000], sloop: [28000, 16000], cutter: [36000, 20000], yacht: [36000, 20000], lugger: [40000, 24000],
   smack: [44000, 26000], schooner: [44000, 26000], catamaran: [48000, 26000], junk: [52000, 30000], ketch: [56000, 32000], classic: [60000, 34000] };
 const TILLER = { y: 0.9 + 0.02 - 0.04, gap: 0.03 };   // the tiller's underside at its heel (ship.js: pivot 0.9, rod from 0.02 up, radius 0.04)
