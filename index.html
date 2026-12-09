@@ -187,6 +187,7 @@ import { createPhotoCam } from './photocam.js';                       // your ca
 import { createNightFish } from './nightfish.js';                     // nights: a lamp over the side after dark draws bait, then predators
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
 import { createNestClimb } from './nestclimb.js';                     // nights: climbs to watch nests (photos and moulted feathers, never eggs)
+import { createShipsBoat } from './shipsboat.js';                     // the ship's boat: a ship anchors off and you row ashore in her boat
 import { createGlowBays } from './glowbays.js';                       // glow (Phase 8): the bioluminescent bays
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
 import { craftPriceSource } from './econ-wire.js';                  // Phase 7 fix: the workshop reads economy.js prices
@@ -405,6 +406,7 @@ const nightfish = createNightFish({ scene, state, player, boat, ocean, world, we
 const cliffdive = createCliffDive({ scene, state, player, ocean, world, weather, boat });   // nights: E at a mark's steps and on its deck
 const nests = createNestClimb({ scene, state, player, world, birding, wildlife, camera });   // nights: E at a nest's path; birding.js judges its pictures
 const glow = createGlowBays({ scene, state, player, boat, ocean, world, weather, rowing, remote, journal, camera, renderer, getFishing: () => fishing });   // glow: Oar bay and Sand bowl (anchoring only at their mooring rings)
+const shipsBoat = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
@@ -686,6 +688,7 @@ function step(dt) {
   if (pressed.has('KeyO') && player.mode === 'helm') rowing.toggle(t);   // before crew.update: the boat rows this very step
   crew.update(dt, t, { keys, pressed });
   yard.update(dt, t);
+  shipsBoat.update(dt, t);   // after the yard (the refit) and the boat's move: the anchored ship, the boat kept off her side
   damage.update(dt, t);
   docking.update(dt, t);   // after the boat has moved: the mooring lines and fenders
   if (player.mode === 'crew') cam.addYaw(crew.yawDelta);   // on deck the view turns with the boat
@@ -868,7 +871,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

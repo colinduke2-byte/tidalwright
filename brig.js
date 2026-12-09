@@ -12,8 +12,10 @@
 // freeboard than the 0.67 m deck the smaller boats keep for the sloop's cockpit. The helm, its seat and the cockpit well go up
 // with it (ship.js, helmseats.js, cockpits.js read G.lift); every other boat has none, so nothing of theirs moves.
 //
-// Left out of this first milestone (said in her shipyard text where it matters): the working ship's boat (anchoring off and
-// rowing ashore), cabins below, and the harbour tow. She has no sweeps: she is too big to row.
+// Milestone 2: her ship's boat (rig.shipsBoat: the dinghy on chocks; shipsboat.js lowers and hoists it at anchor) and her
+// cabins below (cabin: the great cabin, the galley, the hold and the crew's fo'c'sle; cabins.js and cabinfit.js). Still to
+// come: the harbour tow. She steers with a tiller: a wheel needs a standing helm pose (character.js has only the seated one).
+// She has no sweeps: she is too big to row.
 import * as THREE from 'three';
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -52,6 +54,12 @@ export const BRIG = {
   canal: { name: 'brigantine', beam: 5.99, room: 14.0 },
   caskLitres: 300,   // modes.js SURVIVAL: the biggest water stores
   live: 8,           // galley.js LIVE_SLOTS: live fish her tanks hold
+  // ── below (cabins.js SPECS, the fields documented there): the great cabin under the doghouse and on forward under her deck to
+  // the bulkhead at 2.3, the galley along its starboard side; the hold forward of it under the main hatch (2.4 to 3.8), the
+  // mainmast through it; a bulkhead at 8.7 with an open doorway to port of the centre line, and the crew's fo'c'sle beyond it
+  // under the deckhouse, to 12.6 (aft of the foremast at 13.7)
+  cabin: { sole: -0.5, za: -0.41, zf: 2.3, xs: 0.6, seat: -0.09, shelf: 0.36, berth: -0.05, ladder: 0.12, hatch: 0.58, walkZ1: 1.0,
+    fwd: { z1: 12.6, step: 0.1, name: 'hold', door: 'door', hatch: [2.4, 3.8], part: { z: 8.7, name: "crew's fo'c'sle", dx: 0.5 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
     L: 24.0, beamK: 2.62, bul: 0.82, rise: 0.95, keelK: 2.85, lift: LIFT, sprit: 7.6, spritUp: 0.14, rollerX: 0.34, ensignOff: 0.5, gaff: true, brig: true, like: 3, headFoot: [0, 0.42, 1], bowLamp: 0.2, noBurgee: true, taff: 0.3,
@@ -62,7 +70,7 @@ export const BRIG = {
       { z: 13.7, y: 3.15, hounds: 8.7, h: 17.6, rake: 0.035, r: 0.21, name: 'Square sails', square: SQUARE }],
     heads: ['Fore topmast staysail', 'Jib', 'Flying jib'], headR: [3.5, 4.0, 4.4],   // (headR: short feet, so the headsails stay forward of the braced course)
     // the doghouse over the companion by the helm, the main hatch, the deckhouse (galley and fo'c'sle), the fore hatch
-    houses: [{ z0: -0.45, z1: 1.25, w: 1.0, h: 0.95, dog: true },
+    houses: [{ z0: -0.45, z1: 1.25, w: 1.0, h: 0.95, dog: true, door: true },   // (door: the companion down to the great cabin)
       { z0: 2.4, z1: 3.8, w: 0.85, h: 0.22, low: true },
       { z0: 9.0, z1: 11.4, w: 1.05, h: 0.8, ports: [9.5, 10.2, 10.9], roofDark: true, door: true, flueZ: 11.0 },
       { z0: 15.3, z1: 16.1, w: 0.55, h: 0.14, low: true }],
@@ -70,6 +78,8 @@ export const BRIG = {
     fenders: [0.5, 7.8, 15.0],
     lantern: [-0.62, 1.82 + LIFT, -2.85],
     post: 0.9, plateY: null,
+    // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks over the main hatch, lowered to port at anchor
+    shipsBoat: { small: 'dinghy', z: 3.45, clear: 0.42, side: 1, chocks: [-1.32, 0.9] },   // (the chocks either side of the hatch, 2.4 to 3.8)
   },
   // her hull's character (hulls.js HULLS and SHAPES, registered by ship.js under her tier)
   hull: { name: 'brigantine', bow: 'clipper', knee: 0.55, stern: 'counter', keel: { fwd: 0.55, toe: 0.2, root: 0.13, foot: 0.095 },
