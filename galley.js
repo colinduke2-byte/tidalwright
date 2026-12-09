@@ -283,6 +283,23 @@ export function galleyUnit(c, z0, z1) {
   c.Bg.geo(new THREE.CylinderGeometry(0.028, 0.035, 0.1, 10, 1, true), '#ffffff', c.Bg.at(lx, ly + 0.01, lz));
   B.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 5), COL.glowLamp, B.at(lx, ly, lz), code.GLOW);
   c.lamps.push({ local: V(lx, ly, lz), col: new THREE.Color('#ffb25e'), power: 0.11, flicker: 1.3 });
+  // fiddles at the counter's two ends (the front one is above), so nothing slides off in a seaway
+  B.tag('cabin-galley-fiddles');
+  for (const [z, d] of [[z0 + 0.012, 1], [z1 - 0.012, -1]]) { const xa = xs - 0.01, xb = xh(z, yt) - 0.02; if (xb > xa + 0.05) B.box(xb - xa, 0.045, 0.018, COL.wood, -(xa + xb) / 2, yt + 0.022, z + d * 0.0, 0, 0, 0, code.PANEL); }
+  // the stove hangs in gimbals: an iron cradle at each end with its pivot pin, so it stays level as she heels
+  for (const z of [zs0 - 0.018, zs1 + 0.018]) {
+    B.box(sx1 - sx0 - 0.06, 0.016, 0.012, COL.iron, scx, yt + 0.01, z, 0, 0, 0, code.METAL);
+    B.box(0.016, 0.12, 0.012, COL.iron, scx, yt + 0.06, z, 0, 0, 0, code.METAL);
+    B.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 8), COL.brass, B.at(scx, yt + 0.11, z, Math.PI / 2, 0, 0), code.METAL);
+  }
+  // a fiddled plate rack between the sink and the stove, where there is room: plates on edge behind a bar
+  const r0 = sb + 0.16, r1 = zs0 - 0.04, ry = yt + 0.04;   // (clear of the mug by the sink)
+  if (r1 - r0 > 0.16) {
+    const rx = -(xs + 0.33), rc = (r0 + r1) / 2, n = Math.min(6, Math.floor((r1 - r0 - 0.04) / 0.035));
+    B.box(0.2, 0.012, r1 - r0, COL.wood, rx, ry - 0.034, rc, 0, 0, 0, code.PANEL);
+    for (const dx of [-0.08, 0.08]) B.box(0.012, 0.09, r1 - r0, COL.wood, rx + dx, ry, rc, 0, 0, 0, code.PANEL);
+    for (let i = 0; i < n; i++) B.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.012, 14), i % 2 ? '#e9e3d4' : '#d8e2e6', B.at(rx, ry + 0.06, r0 + 0.04 + i * 0.035, Math.PI / 2, 0, 0), code.PAINT);
+  }
   return { sink: { z: sc }, stove: { z: zc, z0: zs0, z1: zs1 } };
 }
 const K_STEEL = '#aeb7bc';
