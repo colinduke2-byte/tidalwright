@@ -1,0 +1,59 @@
+{
+ "money": 310,
+ "time": 300,
+ "day": 4,
+ "upgrades": {
+  "rod": 1
+ },
+ "bag": [
+  {
+   "id": 1,
+   "speciesId": "napoleonwrasse",
+   "name": "Humphead wrasse",
+   "length": 90,
+   "weight": 9,
+   "method": "rod",
+   "caughtDay": 3,
+   "caughtTime": 400
+  },
+  {
+   "id": 2,
+   "speciesId": "bluestripesnapper",
+   "name": "Bluestripe snapper",
+   "length": 28,
+   "weight": 0.7,
+   "method": "rod",
+   "caughtDay": 4,
+   "caughtTime": 400
+  }
+ ],
+ "hold": [],
+ "stats": {
+  "caught": 6,
+  "sold": 4,
+  "earned": 150,
+  "best": {
+   "napoleonwrasse": 9,
+   "emperorangel": 0.4
+  }
+ },
+ "found": {},
+ "journal": {
+  "s": [
+   "regalangel"
+  ],
+  "e": {},
+  "r": [],
+  "p": {
+   "napoleonwrasse": [
+    1,
+    1,
+    3,
+    9000,
+    90,
+    3
+   ]
+  },
+  "h": null
+ }
+}
