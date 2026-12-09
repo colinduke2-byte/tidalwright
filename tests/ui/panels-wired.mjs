@@ -10,7 +10,7 @@ const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass 
 const PANELS = {
   'char-ui.js': 'charLooks', 'contests.js': 'contests', 'cooking.js': 'cooking', 'cooptrade.js': 'coopTrade', 'crafting.js': 'crafting', 'creative.js': 'creative',
   'home.js': 'home', 'inventory-ui.js': 'inv', 'journal.js': 'journal', 'lobby-ui.js': 'lobby', 'map.js': 'map', 'market.js': 'market',
-  'missions.js': 'missions', 'settlers.js': 'settlers', 'shipyard.js': 'yard', 'skills.js': 'skills', 'town.js': 'town',
+  'missions.js': 'missions', 'regatta.js': 'regatta', 'settlers.js': 'settlers', 'shipyard.js': 'yard', 'skills.js': 'skills', 'town.js': 'town',
   'trade-ui.js': 'trade', 'traders.js': 'traders', 'travel.js': 'travel',
 };
 // modules with an isOpen that is not a panel of its own: the pause menu itself, its settings gear, the story card (it sits on the
