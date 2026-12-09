@@ -55,7 +55,7 @@ export function createActivityView({ scene, world, ocean = null, camera = null, 
 
   // ---- 2. finds on the beach: the wrack line's driftwood, shells and a few lumps, one instanced mesh each, only those near you
   const FINDS_MAX = 64;
-  const lump = () => { const g = new THREE.IcosahedronGeometry(0.5, 0).toNonIndexed(); const n = g.attributes.position.count, col = new Float32Array(n * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
+  const lump = () => { const g = new THREE.IcosahedronGeometry(0.5, 0); const n = g.attributes.position.count, col = new Float32Array(n * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
   const LOOK = { wood: ['driftwood', '#b8a68e'], shell: ['shell', '#f4e4d0'], glass: ['lump', '#7fbf9a'], cork: ['lump', '#c9a46a'], metal: ['lump', '#8a7a52'], bone: ['lump', '#e8e2cc'], plant: ['lump', '#8a6a3a'], stone: ['lump', '#aeb0a8'], clay: ['lump', '#b4705a'] };
   const SCALE = { driftwood: 0.7, shell: 1.0, lump: 0.16 };
   const findMeshes = {};
