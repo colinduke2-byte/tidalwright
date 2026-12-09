@@ -317,7 +317,7 @@ const SHAFT_F = `
   void main() {
     float a = (1.0 - vS * vS) * (1.0 - vS * vS) * smoothstep(0.0, 0.12, vT) * (1.0 - 0.65 * vT) * vW * uSunB.w;
     a *= 0.85 + 0.15 * sin(vT * 23.0 + uTime * 0.7 + vS * 3.0) * sin(vT * 9.0 - uTime * 0.4);   // dust turning in it
-    gl_FragColor = vec4(uSunCol * a * 0.16 * 10.0 + vec3(0.3, 0.0, 0.0), 1.0);
+    gl_FragColor = vec4(uSunCol * a * 0.34, 1.0);
   }`;
 let SHAFT_M = null;
 function shaftMaterial() {
