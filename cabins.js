@@ -151,7 +151,8 @@ const SPECS = {
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
 SPECS[tierOf('yacht')] = { sole: -0.18, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.12, shelf: 0.42, berth: 0.12, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
-  counter: 0.45, seatZ: 1.2, room: 'cabin', pal: 'racer', fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
+  counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer',   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
+  fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
 // bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
