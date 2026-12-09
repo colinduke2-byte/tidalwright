@@ -13,15 +13,21 @@ try {
       drawn: tw.weather.spouts.drawn.map((d) => d.group.visible), spume: tw.scene.getObjectByName('tw-rogue-spume').visible }; });
   assert.deepEqual(calm, { spouts: 0, rogue: false, amp: 0, spout: 0, ring: 0, risk: 0, note: '', drawn: [false, false], spume: false }); ok('fair weather: no wave, no spout, nothing drawn, nothing set on the sea');
 
-  // 2. a wall of water: bow-on, then beam-on (the same wave, the same boat)
+  // 2. a wall of water: bow-on, then beam-on (the same wave, the same boat), on open water
+  const spot = await T.ev(async () => { const tw = __tw, { islandNear } = await import('./atlas.js'); let spot = null;
+    for (let a = 0; a < 6.28 && !spot; a += 0.3) for (const r of [1500, 2500, 3500]) { const x = Math.sin(a) * r, z = Math.cos(a) * r; if (islandNear(x, z).dist > 1000 && tw.world.groundAt(x, z) < -30) { spot = [x, z]; break; } }
+    window.__spot = spot; return spot; });
+  assert.ok(spot, 'open water found'); console.log('    open water at', spot.map(Math.round).join(', '));
   const wall = (lie) => T.ev((lie) => { const tw = __tw, b = tw.boat, wx = tw.weather;
     if (tw.player.mode !== 'helm') tw.player.setMode('helm');
-    b.position.set(600, 0, -900); b.speed = 0; wx.autoRogues = false; wx.force('storm', { instant: true }); tw.advance(10);
-    const hold = wx.state.wind.dir + Math.PI + lie; b.heading = hold;
+    b.position.set(window.__spot[0], 0, window.__spot[1]); b.speed = 0; wx.autoRogues = false; wx.force('storm', { instant: true }); tw.advance(6);
+    // hold her course (and, head to wind, her way: nobody sails straight into a gale, a helmsman luffs up for the crest)
+    const hold = wx.state.wind.dir + Math.PI + lie, keep = () => { b.heading = hold; if (!lie) b.speed = 3; };
+    for (let i = 0; i < 60; i++) { keep(); tw.advance(0.1); }
     const w0 = { ...tw.yard.wear(tw.yard.tier ?? 0) }, said = []; let last = '', peak = { roll: 0, pitch: 0, heave: -9, wave: 0 };
     wx.rogue({ kind: 'wall', offset: 0, angle: 0, amp: 7 });
     const t0 = tw.ocean.rogue.t0, shape = { ...tw.ocean.rogue };
-    for (let i = 0; i < 420; i++) { b.heading = hold; tw.advance(0.1);
+    for (let i = 0; i < 520; i++) { keep(); tw.advance(0.1);
       if (tw.player.message && tw.player.message !== last) { last = tw.player.message; said.push([+(tw.clock.t - t0).toFixed(1), last]); }
       peak.roll = Math.max(peak.roll, Math.abs(b.group.rotation.z)); peak.pitch = Math.max(peak.pitch, Math.abs(b.group.rotation.x)); peak.heave = Math.max(peak.heave, b.position.y);
       peak.wave = Math.max(peak.wave, tw.ocean.rogueAt(b.position.x, b.position.z, tw.clock.t)); }
@@ -48,7 +54,7 @@ try {
 
   // 3. a waterspout runs over the boat
   const sp = await T.ev(() => { const tw = __tw, b = tw.boat, wx = tw.weather, S = wx.spouts;
-    tw.player.setMode('helm'); b.position.set(600, 0, -900); b.speed = 0; b.heading = 0; wx.force('squall', { instant: true }); tw.advance(10);
+    tw.player.setMode('helm'); b.position.set(window.__spot[0], 0, window.__spot[1]); b.speed = 0; b.heading = 0; wx.force('squall', { instant: true }); tw.advance(10);
     const w0 = { ...tw.yard.wear(tw.yard.tier ?? 0) }, said = []; let last = tw.player.message, marks = 0, near = 1e9, drawn = 0, moved = 0;
     S.spawn({ x: b.position.x, z: b.position.z - 480, dir: 0, speed: 6 });
     const p0 = b.position.clone(), h0 = b.heading, stages = [];
@@ -69,7 +75,7 @@ try {
   ok('a waterspout over the boat: called out, she is thrown and her crew go over the side; she survives');
 
   // 4. the barometer
-  const glass = await T.ev(() => { const tw = __tw, b = tw.boat, wx = tw.weather; tw.player.setMode('helm'); b.position.set(600, 0, -900);
+  const glass = await T.ev(() => { const tw = __tw, b = tw.boat, wx = tw.weather; tw.player.setMode('helm'); b.position.set(window.__spot[0], 0, window.__spot[1]);
     tw.yard.record.up.chart = 1; wx.force('storm', { instant: true }); tw.advance(6);
     const a = document.querySelector('.twy-glass')?.textContent;
     wx.spouts.spawn({ x: b.position.x + 900, z: b.position.z, speed: 0 }); tw.advance(4);
