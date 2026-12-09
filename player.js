@@ -16,6 +16,7 @@ import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createBedSettle } from './seabed.js';
+import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
 const TAU = Math.PI * 2;
@@ -1365,8 +1366,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     if (tillerObj) {
       HS.tillerSide = captain.position.x < -0.06 ? 1 : captain.position.x > 0.06 ? -1 : HS.tillerSide;    // sitting to starboard: the left hand steers
       tillerObj.updateWorldMatrix(true, false);
-      HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, 0.95));     // on top of the tiller, just behind the hip
+      HS.tiller = tillerObj.localToWorld(_till.set(0, 0.12, boat.debug?.model?.helmGrip ?? 0.95));     // on top of the tiller, beside the hip, ahead of the seat (helmseats.js)
     }
+    HS.heel = helmLean(boat); HS.tillerLean = HELMSEAT.tillerLean;   // he sits on the seat as she heels, leans his back against it and over to the tiller
     helmAnim.update(dt, t, HS);
   }
 

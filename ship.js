@@ -10,7 +10,8 @@ import * as JUNKS from './junk.js';              // the junk-rigged trader's own
 import * as FLEET from './fleet.js';               // the pearl lugger's and the catamaran's own builders (docs/BOATS.md, Phase 6)
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
-import * as KETCH from './ketch.js';               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
+import * as KETCH from './ketch.js';
+import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
 
 const { clamp, lerp } = THREE.MathUtils;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -1319,7 +1320,7 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   const root = new THREE.Group();
   const toon = (color, extra = {}) => makeToonMaterial({ color, key: 'boat', ...extra });
 
-  const HB_ = makeBatch(); buildHull(HB_); buildFittings(HB_);
+  const HB_ = makeBatch(); buildHull(HB_); buildFittings(HB_); buildHelmSeat(HB_, RIG[0], KIT);
   const mHull = hullMaterial(wet);
   const hull = HB_.mesh(mHull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); root.add(hull);   // the water mirrors the hull and the rig (reflect.js), not the small deck detail
   const DB = makeBatch(); buildDetails(DB);
@@ -1407,8 +1408,8 @@ export function buildBoatModel(LOOK, { wet = HULL_WET } = {}) {
   const far = HB_.triangles + RB.triangles + BB.triangles + TB.triangles + LB.triangles + NB.triangles
     + 2 * SAIL_ROWS * SAIL_COLS * 2 + STREAM_SEG * 4 + (tex ? 2 : 0);
   const triangles = { far, near: far + DB.triangles + STREAM_SEG * 4 + 9 * 4 + 28 * 6 };   // near adds the detail mesh, burgee, telltales, sheets
-  return { root, hull, detail, burgee, rig, boomPivot, main, jib, pennant, ensign, tiller, captain, lantern, lanternMat, navMat, ropes,
-    tellMain, tellJibP, tellJibS, fadeMats, triangles, bundles };
+  return fitHelm({ root, hull, detail, burgee, rig, boomPivot, main, jib, pennant, ensign, tiller, captain, lantern, lanternMat, navMat, ropes,
+    tellMain, tellJibP, tellJibS, fadeMats, triangles, bundles }, RIG[0]);
 }
 
 // ───────────────────────────── Larger hulls, refits and upgrade parts (shipyard.js) ─────────────────────────────
@@ -3045,6 +3046,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       }
     }
     if (!G.small) { buildUpgradeParts(HB_, DB, G, tierBase(up), glass); buildPartTiers(HB_, DB, G, up, glass); buildParts2(HB_, DB, G, up, glass, KIT); if (G.cat) FLEET.catFigureheads(HB_, G, (g) => buildFigurehead(HB_, g, look.figure | 0)); else buildFigurehead(HB_, G, look.figure | 0); }
+    buildHelmSeat(HB_, G, KIT); fitHelm(model, G);
     const hull = HB_.mesh(M.hull); hull.name = 'ship-hull'; hull.layers.enable(LAYER.reflect); add(hull);
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);

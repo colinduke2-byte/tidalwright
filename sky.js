@@ -28,7 +28,7 @@ const DAY = {
   gLift: '#020408', gGain: '#fffcf6', gSat: 1.08, gCon: 1.05, gExp: 1, gBloom: 0.3, gVig: 0.1,
   cLit: '#ffffff', cShade: '#bccfe4', cCov: 0.42,
   bg: '#8cc8dc', hemiSky: '#bfe6ff', hemiGround: '#2a6f86', key: '#fff1d6', shallow: '#38c9c0', mid: '#1b8fb2', deep: '#0d3550',
-  foam: '#f4fbff', glint: '#f4fbff', sky: '#bfe6ff', uwShallow: '#38c9c0', uwDeep: '#0d3550', caustic: '#d8fff6',
+  foam: '#f4fbff', glint: '#f4fbff', sky: '#bfe6ff', uwShallow: '#34bce0', uwDeep: '#062c66', caustic: '#d8fff6',
   hemiI: 1.1, keyI: 2.2, skyK: 0, causticK: 1, clarity: 1, sail: 0.62, lamp: 0, bio: 0, stars: 0, fogNear: 90, fogRange: 700,
   zenith: '#3f8ccc', glow: '#fff1d6', glowK: 0.22, discK: 1, bandK: 0.12, hazeK: 1.0,
 };
@@ -44,7 +44,7 @@ const PREDAWN = {
   gLift: '#04030e', gGain: '#f6f2ff', gSat: 1.04, gCon: 1.04, gExp: 1, gBloom: 0.7, gVig: 0.16,
   cLit: '#9c88c4', cShade: '#34346a', cCov: 0.36,
   bg: '#3c3c72', hemiSky: '#7c7cbc', hemiGround: '#2a3860', key: '#b4bcff', shallow: '#2a6c8c', mid: '#1c4874', deep: '#0c1d42',
-  foam: '#8e90c0', glint: '#d6d0ff', sky: '#8c7cc4', uwShallow: '#1c4c68', uwDeep: '#071434', caustic: '#7c8cbc',
+  foam: '#8e90c0', glint: '#d6d0ff', sky: '#8c7cc4', uwShallow: '#1a4a74', uwDeep: '#061438', caustic: '#7c8cbc',
   hemiI: 0.95, keyI: 0.55, skyK: 0.2, causticK: 0.3, clarity: 0.65, sail: 0.24, lamp: 0.9, bio: 0.7, stars: 0.5, fogNear: 30, fogRange: 420,
   zenith: '#121536', glow: '#a07cc8', glowK: 0.4, discK: 0, bandK: 0.4, hazeK: 1.25,
 };
@@ -52,7 +52,7 @@ const DAWN = {
   gLift: '#080410', gGain: '#fff4ec', gSat: 1.1, gCon: 1.04, gExp: 1, gBloom: 0.6, gVig: 0.14,
   cLit: '#ffc8a8', cShade: '#8a7aa8', cCov: 0.42,
   bg: '#f0b2a4', hemiSky: '#ffc6b6', hemiGround: '#485a80', key: '#ffb27e', shallow: '#4cb4b8', mid: '#2c78a2', deep: '#1a305e',
-  foam: '#ffeee6', glint: '#ffcc94', sky: '#ffb2a0', uwShallow: '#38a2aa', uwDeep: '#0d2448', caustic: '#ffd8b8',
+  foam: '#ffeee6', glint: '#ffcc94', sky: '#ffb2a0', uwShallow: '#32a0c6', uwDeep: '#08264e', caustic: '#ffd8b8',
   hemiI: 1.05, keyI: 1.25, skyK: 0.1, causticK: 0.55, clarity: 0.85, sail: 0.46, lamp: 0.35, bio: 0.12, stars: 0.04, fogNear: 50, fogRange: 520,
   zenith: '#4c62a4', glow: '#ff9a6c', glowK: 0.85, discK: 1, bandK: 0.3, hazeK: 1.3,
 };
@@ -60,7 +60,7 @@ const GOLDEN = { ...DAY,
   gLift: '#06040c', gGain: '#fff4e4', gSat: 1.1, gCon: 1.05, gBloom: 0.55, gVig: 0.12,
   cLit: '#ffe6bc', cShade: '#a2a2be',
   bg: '#f4c484', hemiSky: '#ffdcae', hemiGround: '#2e6a7a', key: '#ffc88e', shallow: '#3ccab4', mid: '#1b80ac', deep: '#163c56',
-  foam: '#fff4dc', glint: '#ffd486', sky: '#ffcc80', uwShallow: '#34bcb0', uwDeep: '#10334e', caustic: '#ffe8cc',
+  foam: '#fff4dc', glint: '#ffd486', sky: '#ffcc80', uwShallow: '#30b6d8', uwDeep: '#082e62', caustic: '#ffe8cc',
   hemiI: 1.0, keyI: 2.0, skyK: 0.06, sail: 0.6, fogNear: 70, fogRange: 600,
   zenith: '#4a88c0', glow: '#ffc068', glowK: 0.6, discK: 1, bandK: 0.2, hazeK: 1.1,
 };
@@ -68,7 +68,7 @@ const SUNSET_P = {
   gLift: '#0a0414', gGain: '#fff4ec', gSat: 1.08, gCon: 1.05, gExp: 1, gBloom: 0.75, gVig: 0.15,
   cLit: '#ffb07c', cShade: '#6e5088', cCov: 0.45,
   bg: '#ea8a6c', hemiSky: '#f6a88e', hemiGround: '#3a4668', key: '#ff8648', shallow: '#3a9aa8', mid: '#2a6890', deep: '#1a2c56',
-  foam: '#ffe2d4', glint: '#ffa070', sky: '#ff9a78', uwShallow: '#2c8a98', uwDeep: '#0e2648', caustic: '#ffc8a0',
+  foam: '#ffe2d4', glint: '#ffa070', sky: '#ff9a78', uwShallow: '#2a88b0', uwDeep: '#0a2652', caustic: '#ffc8a0',
   hemiI: 0.9, keyI: 1.3, skyK: 0.12, causticK: 0.7, clarity: 0.9, sail: 0.46, lamp: 0.3, bio: 0.05, stars: 0, fogNear: 50, fogRange: 520,
   zenith: '#2a3774', glow: '#ff7a3a', glowK: 1, discK: 1, bandK: 0.3, hazeK: 1.15,
 };
@@ -76,7 +76,7 @@ const DUSK = {
   gLift: '#050414', gGain: '#f6f2ff', gSat: 1.06, gCon: 1.05, gExp: 1, gBloom: 0.85, gVig: 0.18,
   cLit: '#d690bc', cShade: '#3a3066', cCov: 0.4,
   bg: '#4e3e7e', hemiSky: '#8e6ebe', hemiGround: '#2a2a52', key: '#c494c4', shallow: '#2c7898', mid: '#22487a', deep: '#0e1840',
-  foam: '#a496c8', glint: '#ecb4e2', sky: '#8c66c2', uwShallow: '#1e5272', uwDeep: '#0a1638', caustic: '#9a88c8',
+  foam: '#a496c8', glint: '#ecb4e2', sky: '#8c66c2', uwShallow: '#1c4e7a', uwDeep: '#08163e', caustic: '#9a88c8',
   hemiI: 0.95, keyI: 0.45, skyK: 0.2, causticK: 0.35, clarity: 0.7, sail: 0.26, lamp: 0.9, bio: 0.6, stars: 0.3, fogNear: 30, fogRange: 420,
   zenith: '#141844', glow: '#d27ab4', glowK: 0.6, discK: 0, bandK: 0.35, hazeK: 1.15,
 };
@@ -84,7 +84,7 @@ const NIGHT = {
   gLift: '#02040c', gGain: '#f0f4ff', gSat: 1.0, gCon: 1.06, gExp: 1, gBloom: 0.95, gVig: 0.2,
   cLit: '#5a6c98', cShade: '#1c2644', cCov: 0.2,
   bg: '#0e1d3c', hemiSky: '#5670b4', hemiGround: '#0e2236', key: '#a8c2ff', shallow: '#22607e', mid: '#143f66', deep: '#081c3a',
-  foam: '#7088b4', glint: '#b8cdf2', sky: '#2e4880', uwShallow: '#103650', uwDeep: '#030a1c', caustic: '#7090c0',
+  foam: '#7088b4', glint: '#b8cdf2', sky: '#2e4880', uwShallow: '#0e3458', uwDeep: '#030a22', caustic: '#7090c0',
   hemiI: 0.62, keyI: 0.72, skyK: 0.16, causticK: 0.25, clarity: 0.4, sail: 0.2, lamp: 1, bio: 1, stars: 1, fogNear: 25, fogRange: 380,
   zenith: '#040a1e', glow: '#6c8cd6', glowK: 0.35, discK: 0, bandK: 0.55, hazeK: 1.1,
 };

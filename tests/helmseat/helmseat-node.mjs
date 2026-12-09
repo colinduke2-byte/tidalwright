@@ -1,0 +1,189 @@
+// The helmsman sits on something on every boat (helmseats.js). Headless, no browser:
+//   node --import ./tests/zone/on-index.mjs tests/helmseat/helmseat-node.mjs [boat ids, default all]
+// For each boat (shipyard.js tierOf), the sloop also as built (no refit), she is sailed with the real ocean.js in a strong
+// breeze on six headings (both tacks close-hauled, beam reach, broad reach, a tack between them) so she heels and the
+// helmsman slides to windward as in play; every 0.5 s the seated character (skinned mesh, every vertex) is measured
+// against the boat's own meshes along the boat's vertical:
+//   hips  the lowest point of the seat of the shorts and the thighs over the surface under it: fails above 3 cm
+//   feet  each foot's lowest point over the surface under it: fails above 3 cm
+//   clip  any vertex of hips, thighs or feet inside the boat (under a top face, more than 3 mm): fails (an open boat's helmsman is
+//         measured once he has slid across after a tack: on the dinghy and the skiff he crosses over the tiller)
+//   hand  the steering hand to its point on the tiller, once he has slid up to windward after a tack: fails above 8 cm
+//   tiller the tiller swung hard over both ways stays 2 cm under the seat board (room for a dressed tiller's grip)
+// Both the local helmsman (player.js: the animator with the tiller hand) and a friend at the helm (crew.js: poseSeated and
+// poseRemoteHelm) are measured. Exit code 1 on any failure.
+import * as THREE from 'three';
+const { SHARED } = await import('../../shared.js');
+const { createOcean, createBoat } = await import('../../ocean.js');
+const Y = await import('../../shipyard.js');
+const { refitBoatModel, RIG } = await import('../../ship.js');
+const { buildCharacter, poseSeated, createAnimator } = await import('../../character.js');
+const { helmLean, poseRemoteHelm, seatBox, HELM } = await import('../../helmseats.js');
+
+const LIM = { gap: 0.03, clip: 0.003, hand: 0.08 };
+const CLEAR = 0.02;   // m the bare tiller keeps under the seat board, for the grips and knots ownership.js dresses it with
+const want = process.argv[2] ? process.argv[2].split(',') : null;
+const scene = new THREE.Scene(), ocean = createOcean(scene);
+const boat = createBoat(scene, ocean, { groundAt: () => -40, spawn: { x: 0, z: 0, heading: 0 } });
+const model = boat.debug.model, st = boat.debug.st, cap = model.captain;
+const h = 1 / 30;
+let t = 0;
+function step(rudder = 0) { t += h; SHARED.time.value = t; ocean.update(t, boat.position); boat.crewed = true; boat.update(h, t, { rudder, trim: 0, crewed: true }); }
+
+// the two sailors: the boat's own (player.js animates it) and a friend's (crew.js), both children of the captain group
+const local = cap.children[0].userData.rig, anim = createAnimator(local);
+const friend = poseSeated(buildCharacter()); friend.root.position.set(0, -0.42, 0);
+const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1 }, _till = new THREE.Vector3();
+function poseLocal(dt) {   // player.js animateHelm, without the keys
+  HS.tillerSide = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : HS.tillerSide;
+  model.tiller.updateWorldMatrix(true, false);
+  HS.tiller = model.tiller.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
+  HS.heel = helmLean(boat); HS.tillerLean = HELM.tillerLean;
+  anim.update(dt, t, HS);
+}
+
+// the boat's own meshes (not the sailors), as triangles in boat space near the helm
+function boatTris() {
+  const out = [], inv = new THREE.Matrix4().copy(model.root.matrixWorld).invert(), m = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  model.root.updateMatrixWorld(true);
+  model.root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || !o.geometry.attributes.position) return;
+    for (let p = o; p; p = p.parent) { if (p === cap || !p.visible) return; if (p === model.root) break; }
+    const P = o.geometry.attributes.position, I = o.geometry.index, nt = (I ? I.count : P.count) / 3;
+    m.multiplyMatrices(inv, o.matrixWorld);
+    const det = m.determinant() < 0;
+    for (let i = 0; i < nt; i++) {
+      const i0 = I ? I.getX(3 * i) : 3 * i, i1 = I ? I.getX(3 * i + 1) : 3 * i + 1, i2 = I ? I.getX(3 * i + 2) : 3 * i + 2;
+      a.fromBufferAttribute(P, i0).applyMatrix4(m); b.fromBufferAttribute(P, i1).applyMatrix4(m); c.fromBufferAttribute(P, i2).applyMatrix4(m);
+      if (Math.max(a.x, b.x, c.x) < -1.6 || Math.min(a.x, b.x, c.x) > 1.6 || Math.max(a.z, b.z, c.z) < -3.0 || Math.min(a.z, b.z, c.z) > -1.2 || Math.min(a.y, b.y, c.y) > 1.9 || Math.max(a.y, b.y, c.y) < -0.4) continue;
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); if (det) n.negate();
+      const l = n.length(); if (l < 1e-12) continue; n.divideScalar(l);
+      if (Math.abs(n.y) < 0.05) continue;     // a vertical face: never under or over anything
+      out.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, cx: c.x, cz: c.z, a: a.clone(), n: n.clone(), up: n.y > 0, x0: Math.min(a.x, b.x, c.x), x1: Math.max(a.x, b.x, c.x), z0: Math.min(a.z, b.z, c.z), z1: Math.max(a.z, b.z, c.z), name: o.name });
+    }
+  });
+  return out;
+}
+// the height of triangle T over (x, z), or NaN outside it
+function yAt(T, x, z) {
+  if (x < T.x0 || x > T.x1 || z < T.z0 || z > T.z1) return NaN;
+  const d = (T.bz - T.cz) * (T.ax - T.cx) + (T.cx - T.bx) * (T.az - T.cz);
+  if (Math.abs(d) < 1e-14) return NaN;
+  const l1 = ((T.bz - T.cz) * (x - T.cx) + (T.cx - T.bx) * (z - T.cz)) / d, l2 = ((T.cz - T.az) * (x - T.cx) + (T.ax - T.cx) * (z - T.cz)) / d, l3 = 1 - l1 - l2;
+  if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) return NaN;
+  return T.a.y - (T.n.x * (x - T.a.x) + T.n.z * (z - T.a.z)) / T.n.y;
+}
+// gap to the top face under the point, and how far it is inside (the first face above it faces up: we are under a top, in a solid)
+function probe(tris, v) {
+  let below = -Infinity, above = Infinity, aboveUp = false, what = '';
+  for (const T of tris) {
+    const y = yAt(T, v.x, v.z); if (Number.isNaN(y)) continue;
+    if (y <= v.y) { if (T.up && y > below) below = y; }
+    else if (y < above) { above = y; aboveUp = T.up; what = T.name; }
+  }
+  return { gap: v.y - below, inside: aboveUp && above - v.y < 0.4 ? above - v.y : 0, what };
+}
+
+// the measured vertices of a rig: { hips: [i], footL: [i], footR: [i] } by each vertex's strongest bone
+function regions(rig) {
+  const g = rig.mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, R = { hips: [], footL: [], footR: [] };
+  for (let i = 0; i < si.count; i++) {
+    let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
+    const bone = rig.bones[bi];
+    if (bone === rig.pelvis || bone === rig.LL.hip || bone === rig.RL.hip) R.hips.push(i);
+    else if (bone === rig.LL.foot) R.footL.push(i); else if (bone === rig.RL.foot) R.footR.push(i);
+  }
+  return R;
+}
+const toBoat = new THREE.Matrix4(), v = new THREE.Vector3();
+function measure(rig, R, tris) {
+  model.root.updateMatrixWorld(true); rig.root.updateMatrixWorld(true);
+  const m = rig.mesh; m.skeleton.update();
+  toBoat.copy(model.root.matrixWorld).invert().multiply(m.matrixWorld);
+  const out = {};
+  for (const key of ['hips', 'footL', 'footR']) {
+    let gap = Infinity, clip = 0, at = null;
+    for (const i of R[key]) {
+      m.getVertexPosition(i, v); v.applyMatrix4(toBoat);
+      const p = probe(tris, v);
+      if (p.inside > clip) { clip = p.inside; at = [v.x, v.y, v.z].map((q) => +q.toFixed(3)).concat(p.what); }
+      if (!p.inside && p.gap < gap) gap = p.gap;
+    }
+    out[key] = { gap, clip, at };
+  }
+  return out;
+}
+
+const tiers = Y.TIERS.map((T, i) => ({ id: T.id, tier: i })).filter((b) => !want || want.includes(b.id));
+const rows = []; let bad = 0;
+const runs = [];
+if (!want || want.includes('sloop')) runs.push({ id: 'sloop (as built)', tier: 0, built: true });
+for (const b of tiers) runs.push(b);
+const rL = regions(local), rF = regions(friend);
+for (const run of runs) {
+  if (!run.built) { refitBoatModel(model, ocean.look, { tier: run.tier, up: {}, look: {} }); Y.applyTune(boat, run.tier, {}); }
+  const plan = Y.createSailPlan(boat, run.tier); if (plan) plan.followReef(0);
+  const capY = cap.position.y;
+  // a strong breeze (heel), on six headings
+  ocean.wind.speed = 9; const wd = ocean.wind.dir ?? 0;
+  const worst = { hips: 0, foot: 0, clip: 0, hand: 0, heel: 0, clipAt: null, who: '' };
+  const fails = [];
+  const headings = [0.8, -0.8, 1.6, -1.6, 2.4, -2.4];   // true wind angle, both tacks
+  boat.position.set(0, 0, 0); boat.speed = 3; st.capX = 0;
+  for (const twa of headings) {
+    boat.heading = wd + Math.PI + twa;
+    for (let k = 0; k < 9 * 30; k++) {
+      step(0);
+      if (k % 15) continue;
+      boat.position.set(0, boat.position.y, 0);   // keep her in open water
+      poseLocal(0.5);
+      cap.add(friend.root); local.root.visible = true;
+      const tris = boatTris();
+      const surfaceSet = [['local', local, rL], ['friend', friend, rF]];
+      // an open boat's helmsman crosses over the tiller when he changes sides after a tack: only measured once he is across
+      const small = !!RIG[run.tier].small, across = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);
+      if (small && !across) { cap.remove(friend.root); continue; }
+      for (const [who, rig, R] of surfaceSet) {
+        if (who === 'friend') poseRemoteHelm(friend, boat);
+        const M = measure(rig, R, tris), heel = Math.abs(st.roll) * 57.3;
+        worst.heel = Math.max(worst.heel, heel);
+        const f = Math.max(M.footL.gap, M.footR.gap), c = Math.max(M.hips.clip, M.footL.clip, M.footR.clip);
+        if (M.hips.gap > worst.hips) worst.hips = M.hips.gap;
+        if (f > worst.foot) worst.foot = f;
+        if (c > worst.clip) { worst.clip = c; worst.clipAt = M.hips.clip >= c ? ['hips', M.hips.at] : M.footL.clip >= c ? ['footL', M.footL.at] : ['footR', M.footR.at]; worst.who = who; }
+        if (M.hips.gap > LIM.gap || f > LIM.gap || c > LIM.clip) fails.push(`${who} twa ${twa} heel ${heel.toFixed(1)} capX ${cap.position.x.toFixed(2)}: hips ${(M.hips.gap * 100).toFixed(1)} cm, feet ${(M.footL.gap * 100).toFixed(1)}/${(M.footR.gap * 100).toFixed(1)} cm, clip ${(c * 100).toFixed(1)} cm`);
+      }
+      cap.remove(friend.root);
+      // the steering hand
+      local.root.updateMatrixWorld(true);
+      const ar = HS.tillerSide > 0 ? local.L : local.R, D = local.dims;   // the grip in the palm, as character.js reach() aims it
+      const el = ar.el.getWorldPosition(new THREE.Vector3()), wr = ar.hand.getWorldPosition(new THREE.Vector3());
+      const d = el.lerp(wr, (D.fore + 0.07) / D.fore).distanceTo(HS.tiller);
+      const settled = Math.abs(cap.position.x) > 0.8 * (model.capMin ?? 0.25) * (model.capMax ?? 0.38);   // (not while he slides across after a tack: the hands change over then)
+      if (settled && d > worst.hand) worst.hand = d;
+      if (settled && d > LIM.hand) fails.push(`hand ${(d * 100).toFixed(1)} cm off the tiller at twa ${twa}`);
+    }
+  }
+  // the tiller hard over both ways stays under the seat
+  let tillerHit = 0;
+  if (!RIG[run.tier].small) {
+    const sb = seatBox(capY), P = new THREE.Vector3();
+    for (const r of [-0.45, 0, 0.45]) {
+      model.tiller.rotation.y = r; model.root.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(model.root.matrixWorld).invert();
+      model.tiller.traverse((o) => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+        for (let i = 0; i < pa.count; i++) { P.fromBufferAttribute(pa, i).applyMatrix4(m); if (P.x > sb.x0 && P.x < sb.x1 && P.z > sb.z0 && P.z < sb.z1 && P.y > sb.under - CLEAR) tillerHit = Math.max(tillerHit, P.y - (sb.under - CLEAR)); } });
+    }
+    model.tiller.rotation.y = 0;
+    if (tillerHit > 0.002) fails.push(`the tiller comes ${(tillerHit * 100).toFixed(1)} cm too close under the seat`);
+  }
+  if (fails.length) bad++;
+  const r = (x) => +(x * 100).toFixed(1);
+  console.log(`${fails.length ? 'FAIL' : 'ok  '} ${run.id.padEnd(17)} heel to ${worst.heel.toFixed(1)} deg: hips ${r(worst.hips)} cm, feet ${r(worst.foot)} cm, clip ${r(worst.clip)} cm${worst.clipAt ? ` (${worst.who} ${worst.clipAt[0]} at ${worst.clipAt[1]})` : ''}, hand ${r(worst.hand)} cm, tiller too close under the seat ${r(tillerHit)} cm`);
+  for (const f of fails.slice(0, 4)) console.log('       ' + f);
+  if (fails.length > 4) console.log(`       ... ${fails.length - 4} more`);
+  rows.push({ id: run.id, fails: fails.length });
+}
+console.log(bad ? `${bad} boats fail` : `all ${rows.length} boats: the helmsman sits on his seat with his feet down (limits: ${LIM.gap * 100} cm gap, ${LIM.clip * 100} cm clip, ${LIM.hand * 100} cm hand)`);
+process.exit(bad ? 1 : 0);
+void HELM;
