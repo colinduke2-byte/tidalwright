@@ -66,7 +66,7 @@ ok('the Key fund paid it, the host\'s purse did not', a.fund === 250 && b.fund =
 ok('host: is told who started it', /Ben starts work on the kitchen beds/.test(told), told.slice(-160));
 
 // ── 3. the guest cooks in the host's kitchen: the dish is the guest's
-await B.evaluate(() => { const T = __tw; T.state.addCatch({ speciesId: 'bluestripesnapper', name: 'Bluestripe snapper', length: 0.3, weight: 0.45, method: 'rod' }, { nearBoat: true }); T.cooking.addIngredient('lime', 1); });
+await B.evaluate(() => { const T = __tw; T.state.addCatch({ speciesId: 'bluestripedgrunt', name: 'Bluestriped grunt', length: 0.3, weight: 0.45, method: 'rod' }, { nearBoat: true }); T.cooking.addIngredient('lime', 1); });
 const kit = await B.evaluate(() => __tw.cooking.homeHas('kitchen'));
 const hostDishes = await A.evaluate(() => (__tw.state.g.cook ? __tw.state.g.cook.dishes.length : 0));
 await B.evaluate(() => __tw.cooking.open('station', 'home'));

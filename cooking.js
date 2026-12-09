@@ -135,10 +135,10 @@ atlanticcod:f:isd:oil:curer atlbigeye:f:i:-:cook atlbonito:f:is:bait:cook atlmac
 barracuda:n:-:-:sci barramundi:f:is:leather:cook batfish:r:-:-:- bayscallop:f:i:shell:shell bigeye:f:is:bait:fish blackdrum:f:i:-:fish
 blackfin:f:i:bait:cook blackperch:f:i:-:fish blacksmith:r:-:-:- blacktip:r:-:-:- bluecrab:f:i:compost:shell bluefintrevally:n:-:-:sci
 bluefish:f:ik:bait:smoke blueheadwrasse:r:-:-:- bluemussel:f:i:shell:shell bluerockfish:f:i:-:fish bluerunner:f:i:bait:fish
-bluestripesnapper:f:i:-:fish bluetang:r:-:-:- bonefish:f:i:-:fish cabezon:f:i:-:fish calicobass:f:i:-:fish californiahalibut:f:is:-:cook
+bluestripedgrunt:f:i:-:fish bluetang:r:-:-:- bonefish:f:i:-:fish cabezon:f:i:-:fish calicobass:f:i:-:fish californiahalibut:f:is:-:cook
 caribreef:r:-:-:- cleanerwrasse:r:-:-:- clownfish:r:-:-:- cobia:f:i:-:cook commonsole:f:i:-:cook conger:f:is:bait:cook copperrockfish:f:i:-:fish
 coraltrout:f:i:-:fish cornetfish:f:i:-:cook cownose:r:-:-:- cutlassfish:f:isd:bait:curer cuttlefish:f:is:bait+bone:cook deepredfish:f:is:-:fish
-dungeness:f:i:compost:shell eagleray:r:-:-:- electricray:r:-:-:- emperorangel:r:-:-:- escolar:n:-:-:sci europeanbass:f:i:-:cook
+dungeness:f:i:compost:shell eagleray:r:-:-:- electricray:r:-:-:- escolar:n:-:-:sci europeanbass:f:i:-:cook
 flashlightfish:r:-:-:- flyingfish:r:-:-:- flyinggurnard:f:i:-:cook foureyebutterfly:r:-:-:- foxface:f:i:-:fish frenchgrunt:f:i:-:fish
 frogfish:r:-:-:- gardeneel:r:-:-:- garibaldi:r:-:-:- ghostpipefish:r:-:-:- giantkelpfish:r:-:-:- giantmoray:r:-:-:- giantseabass:r:-:-:-
 gianttrevally:n:-:-:sci glassfish:r:-:-:- glassysweeper:r:-:-:- goliath:r:-:-:- greatwhite:r:-:-:- greenchromis:r:-:-:- greenmoray:r:-:-:-
@@ -146,13 +146,13 @@ grenadier:f:i:-:fish guineafowlpuffer:r:-:-:- guitarfish:r:-:-:- gulfpipefish:r:
 humboldt:f:is:bait:fish jackmackerel:f:is:bait:fish kelpgreenling:f:i:-:fish kingmackerel:n:-:-:sci lancetfish:n:-:-:sci lemonshark:r:-:-:-
 leopardshark:r:-:-:- lingcod:f:i:-:fish lionfish:f:i:-:fish littletunny:f:is:bait+oil:cook lizardfish:f:i:bait:fish longhorncowfish:r:-:-:-
 longnosehawk:r:-:-:- mahi:f:is:bait:fish mandarinfish:r:-:-:- marlin:n:-:-:sci midshipman:r:-:-:- milkfish:f:ik:bait:curer mojarra:f:i:bait:fish
-mola:r:-:-:- moorishidol:r:-:-:- moray:r:-:-:- muttonsnapper:f:i:-:fish napoleonwrasse:r:-:-:- narrowbarred:f:i:bait:fish nassaugrouper:r:-:-:-
+mola:r:-:-:- moorishidol:r:-:-:- moray:r:-:-:- muttonsnapper:f:i:-:fish narrowbarred:f:i:bait:fish nassaugrouper:r:-:-:-
 needlefish:f:i:bait:fish neongoby:r:-:-:- octopus:f:is:bait:cook opah:f:i:-:fish opaleye:f:i:-:fish pacificoyster:f:i:-:shell
-paintedcrayfish:f:i:compost:shell peacockflounder:f:i:-:fish peacockgrouper:n:-:-:sci permit:f:i:-:fish pilotfish:r:-:-:- pineapplecucumber:n:-:-:sci
+paintedcrayfish:f:i:compost:shell peacockflounder:f:i:-:fish permit:f:i:-:fish pilotfish:r:-:-:- pineapplecucumber:n:-:-:sci
 pinfish:f:i:bait:fish pollack:f:is:bait:cook porcupinefish:r:-:-:- powderbluetang:r:-:-:- purpleurchin:f:i:shell:shell queenangel:r:-:-:-
 queentrigger:f:is:-:fish raccoonbutterfly:r:-:-:- rainbowrunner:f:is:bait:fish ratfish:n:-:-:sci redfish:f:i:-:fish redlipblenny:r:-:-:-
 redurchin:f:i:shell:shell reef-boxfish:r:-:-:- reef-nurse:r:-:-:- reef-parrotfish:f:i:-:fish reef-puffer:r:-:-:- reef-stingray:r:-:-:-
-reefsquid:f:i:bait:fish regalangel:r:-:-:- remora:r:-:-:- ribboneel:r:-:-:- ribbontail:r:-:-:- royalgramma:r:-:-:- sailfish:n:-:-:sci
+reefsquid:f:i:bait:fish remora:r:-:-:- ribboneel:r:-:-:- ribbontail:r:-:-:- royalgramma:r:-:-:- sailfish:n:-:-:sci
 sandtiger:r:-:-:- sardine:f:isp:bait:curer scorpionfish:r:-:-:- seacucumber:f:id:-:fish seahorse:r:-:-:- seamoth:r:-:-:- searobin:f:i:bait:cook
 seatrout:f:i:-:fish senorita:r:-:-:- sergeantmajor:r:-:-:- sheephead:f:i:-:fish sheepshead:f:i:-:fish shrimpfish:r:-:-:- skipjack:f:id:bait:curer
 slipperlobster:f:i:compost:shell snapper:f:i:-:fish snook:f:i:-:fish snowflakemoray:r:-:-:- soldierfish:f:i:-:fish southernflounder:f:i:-:fish
@@ -231,7 +231,7 @@ export function usesFor(id) {
 // grouper, but the uses drafts make the hind not eaten (ciguatera) and the Nassau grouper release-only. Recipe 6 is now
 // "Chilli snapper" with red snapper (the raw draft's own fish) and recipe 14 uses coral trout.
 export const RECIPES = [
-  { id: 'bluestripelime', name: 'Grilled bluestripe snapper with lime', fish: ['bluestripesnapper'], group: 'reef', extras: { lime: 1 }, where: 'grill', buff: 'breath', str: 'small', min: 6, teach: ['a fish stall keeper', 0], start: true, desc: 'Squeeze the lime over the fish while the skin is still hot.' },
+  { id: 'bluestripelime', name: 'Grilled bluestriped grunt with lime', fish: ['bluestripedgrunt'], group: 'reef', extras: { lime: 1 }, where: 'grill', buff: 'breath', str: 'small', min: 6, teach: ['a fish stall keeper', 0], start: true, desc: 'Squeeze the lime over the fish while the skin is still hot.' },
   { id: 'snapperbroth', name: 'Snapper and seaweed broth', fish: ['snapper'], group: 'reef', extras: { seaweed: 1, onion: 1 }, where: 'stove', buff: 'breath', str: 'small', min: 9, teach: ['the harbour cook', 0], desc: 'The seaweed goes in last. It only needs a minute in the pot.' },
   { id: 'squidbreadfruit', name: 'Squid with breadfruit', fish: ['reefsquid'], extras: { breadfruit: 1, herbs: 1 }, where: 'grill', buff: 'breath', str: 'medium', min: 14, teach: ['a night fisher', 1], desc: 'Cut the squid into wide strips. Turn them as soon as the edges curl.' },
   { id: 'saltmackerel', name: 'Salt mackerel with onion', fish: ['atlmackerel'], pres: 'salt', extras: { onion: 1, lime: 1 }, where: 'stove', buff: 'breath', str: 'medium', min: 18, teach: ['a fish curer', 1], desc: 'Soak the mackerel in fresh water until the thickest piece bends easily.' },

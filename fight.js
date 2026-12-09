@@ -269,6 +269,19 @@ export const BEHAVIOUR = {
   yellowfin: R('keep', 'r', 'run', [1.8, 1.2, 0, 0.25, 0.6, 0], 'cw', 'net', 'tail', 'firm', 'The yellow finlets come round beneath the hull.'),
   yellowtail: R('keep', 'r', 'take', [0.85, 0.75, 0, 0.6, 0, 0.35], '', 'net', 'spines', 'firm', 'The yellow tail beats down across the current.'),
   zebrashark: R('release', 'r+i', 'take', [1.3, 0.8, 0.12, 0.25, 0, 0.35], 'b', 'leader', 'tail', 'firm', 'The long tail sweeps slowly above the sand.'),
+  // ---- Phase 8: the Caribbean batch (docs/drafts/phase8-caribbean-species.md, "Rod fight" column) ----
+  frenchangel: R('aquarium', 'h', 'take', [0.7, 0.8, 0, 0.25, 0, 0], '', 'net', 'spines', 'firm', 'The yellow edges turn together along the reef face.'),
+  rockbeauty: R('aquarium', 'h', 'take', [0.7, 0.75, 0, 0.25, 0, 0], '', 'net', 'spines', 'firm', 'The yellow face slips behind the rock first.'),
+  graysby: R('keep', 'r', 'hit', [0.85, 0.8, 0, 0.25, 0, 1], '', 'net', 'spines', 'firm', 'A short, sharp pull towards the crevice, then a shake.'),
+  bluestripedgrunt: R('keep', 'r', 'take', [0.5, 0.75, 0, 0.25, 0, 0.5], '', 'net', 'spines', 'firm', 'A quick sideways run, then short bursts towards the reef.'),
+  whitegrunt: R('keep', 'r', 'peck', [0.5, 0.75, 0, 0.6, 0, 0.7], '', 'net', 'spines', 'firm', 'It shakes quickly and makes a short pull for the nearest cover.'),
+  lanesnapper: R('keep', 'r', 'take', [0.5, 0.75, 0, 0.25, 0, 0.35], '', 'net', 'spines', 'firm', 'It darts sideways first, then pulls down near the boat.'),
+  greysnapper: R('keep', 'r', 'hit', [0.85, 1, 0, 0.6, 0, 1], '', 'net', 'teeth', 'teeth', 'A hard first run towards the roots, then shakes as it comes clear.'),
+  schoolmaster: R('keep', 'r', 'take', [0.85, 0.8, 0, 0.25, 0, 1], '', 'net', 'spines', 'firm', 'It turns down for the ledge, then pulls in shorter bursts.'),
+  hogfish: R('keep', 's', 'take', [0.85, 0.8, 0, 0.25, 0, 0.35], '', 'net', 'spines', 'firm', 'It lifts its snout from the sand and turns away.'),
+  redhind: R('keep', 'r', 'take', [0.85, 0.9, 0, 0.25, 0, 1], '', 'net', 'spines', 'firm', 'A brief hard dive towards rock, then shorter pulls off the bottom.'),
+  coney: R('keep', 'r', 'take', [0.5, 0.75, 0, 0.6, 0, 1], '', 'net', 'spines', 'firm', 'A quick shake, then it backs towards its hole.'),
+  spanishmackerel: R('keep', 'r', 'slash', [0.85, 1.2, 0.4, 0.25, 0, 0], 's', 'net', 'teeth', 'teeth', 'It cuts across the surface after the bait.'),
 };
 
 const FAMILY = {   // species the drafts do not cover (legends, later batches) take the fight of their kind
