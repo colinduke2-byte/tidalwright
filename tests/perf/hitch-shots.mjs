@@ -43,7 +43,9 @@ for (const [name, fn] of shots) {
   await page.evaluate(fn);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const f = join(ROOT, `tests/perf/out/shot-${label}-${++n}-${name}.png`);
-  await page.screenshot({ path: f });
+  for (let k = 0; ; k++) {   // on this busy machine the compositor sometimes has no frame ready: wait and try again
+    try { await page.screenshot({ path: f, timeout: 120000 }); break; } catch (e) { if (k >= 5) throw e; console.log('  screenshot retry: ' + e.message.split('\n')[0]); await page.waitForTimeout(5000); }
+  }
   const info = await page.evaluate(() => { const i = window.__tw.renderer.info; return { calls: i.render.calls, tris: i.render.triangles, programs: i.programs.length }; });
   console.log(f, JSON.stringify(info));
 }
