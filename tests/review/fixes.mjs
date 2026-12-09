@@ -86,27 +86,7 @@ try {
   check(s1.fx === s0.fx, '8: U takes no fix while the map is open', { before: s0.fx, after: s1.fx });
   check(s1.on === s0.on, '8: K does not switch the star overlay while the map is open', { before: s0.on, after: s1.on });
   check(s1.job, '8: N pressed twice does not give up the voyage while the map is open');
-  // Y: an undersize catch is waiting for the release key
-  const y = await page.evaluate(async () => {
-    const C = await import('./catch.js'), S = __tw.state, log = __tw.log, o = {};
-    S.g.bag.length = 0;
-    // find a species with a fair size and log one well under it
-    const sp = ['snapper', 'grouper', 'tuna', 'mackerel', 'bass', 'cod', 'bream', 'trevally', 'barracuda', 'mahi', 'wahoo', 'marlin'].find((id) => C.legalCm(id) > 0);
-    o.sp = sp || null; if (!sp) return o;
-    const cm = C.legalCm(sp); o.r = !!log.add({ speciesId: sp, name: 'Test fish', length: cm * 0.5 / 100, weight: 0.3, method: 'rod' });
-    o.n0 = S.g.bag.length + S.g.hold.length;
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: C.RELEASE_KEY, bubbles: true }));
-    o.nPanel = S.g.bag.length + S.g.hold.length;
-    __tw.map.close();
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: C.RELEASE_KEY, bubbles: true }));
-    o.nClosed = S.g.bag.length + S.g.hold.length; o.mapOpen = !!__tw.map.isOpen;
-    return o;
-  }).catch((e) => ({ err: String(e && e.message || e) }));
-  if (y.err || !y.sp || !y.n0) { console.log('NOTE  8: Y could not be set up in this page (' + JSON.stringify(y) + '); the map is closed by hand'); await page.evaluate(() => { if (__tw.map.isOpen) __tw.map.close(); }); }
-  else {
-    check(y.nPanel === y.n0, '8: Y does not release the fish while the map is open', y);
-    check(y.nClosed === y.n0 - 1, '8: with the map closed Y releases it', y);
-  }
+  await page.evaluate(() => { if (__tw.map.isOpen) __tw.map.close(); });
   // with the panel closed the keys work again
   await setSky({ hour: 22, day: okDay });
   await key('KeyK'); const s2 = await st(); await key('KeyK');

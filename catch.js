@@ -2,7 +2,7 @@
 // createCatchLog(state, { nearBoat }) -> { add(entry) -> 'bag' | 'hold' | null, entries, onChange(fn), busy }
 //   entry: { speciesId, name, length (m), weight (kg), method: 'spear' | 'rod' }
 // add() hands the fish to state.addCatch, shows a toast saying where it went, and returns where.
-// `entries` keeps every catch landed this session (including ones later released or sold).
+// `entries` keeps every catch landed this session (including ones later sold).
 // The inventory panel lives in inventory-ui.js.
 import SPECIES_DATA from './species/index.js';
 import { FIND_PRICES } from './activities.js';   // world: beach finds, coconuts (prices live in the table at the top of activities.js)
@@ -17,45 +17,15 @@ const CSS = `
 .tw-toast b { color: #ffd27a; }
 .tw-toast span { display: block; color: #a9cbe0; font-size: 12px; }
 .tw-toast.warn b { color: #ffb4a0; }
-.tw-release { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 6px 14px; border-radius: 9px;
-  background: rgba(8, 30, 46, 0.82); color: #eaf7ff; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .25s; white-space: nowrap; z-index: 21;
-  max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
-.tw-release.show { opacity: 1; } .tw-release i { font-style: normal; color: #a9cbe0; font-size: 12px; margin-left: 6px; }
-.tw-release kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; margin-right: 6px; border-radius: 4px; background: #ffd27a; color: #1a2630; font: 600 12px/1.5 inherit; text-align: center; }
 `;
 
 const WHERE = { bag: 'in your bag', hold: 'in the boat\'s hold' };
 
-// ---- fair size (agent spear5) --------------------------------------------------------------------------------------
-// A fish shorter than the fair minimum for its species can be let go (Y, for a few seconds after it is landed). Keeping it
-// is allowed, but the market pays UNDERSIZE_PRICE of the usual price. The minimum is the bottom quarter of the species'
-// natural size range (species data `size: [min, max]`), so about one fish in five is undersize.
-export const UNDERSIZE_PRICE = 0.65;
-export const RELEASE_KEY = 'KeyY';
-const SIZE_BY_ID = new Map(SPECIES_DATA.map((e) => [e.id, e.size]));
-/** The fair minimum length of a species in whole centimetres, or 0 when it has no size data (loot, unknown species). */
-export function legalCm(speciesId) {
-  const sz = SIZE_BY_ID.get(speciesId);
-  if (!Array.isArray(sz) || !(sz[1] > 0)) return 0;
-  return Math.ceil((sz[0] + 0.25 * (sz[1] - sz[0])) * 100 - 1e-9);
-}
-/** True for a fish (any { speciesId, length (m) }) shorter than the fair minimum. Loot and unknown species never are. */
-export function isUndersize(item) {
-  if (!item || typeof item.speciesId !== 'string' || item.loot || item.method === 'found') return false;
-  const m = legalCm(item.speciesId);
-  return m > 0 && Math.round(item.length * 100) < m;
-}
-
 export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => false } = {}) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const toast = document.createElement('div'); toast.className = 'tw-toast'; toast.setAttribute('role', 'status'); document.body.appendChild(toast);
-  const entries = [], listeners = [], relListeners = [];
+  const entries = [], listeners = [];
   let toastTimer = 0;
-  // The release prompt: the fish just landed, if it is undersize and still in the bag or hold.
-  const prompt = document.createElement('div'); prompt.className = 'tw-release'; prompt.setAttribute('role', 'status'); document.body.appendChild(prompt);
-  let pend = null, pendTimer = 0;
-  function clearPrompt() { pend = null; clearTimeout(pendTimer); prompt.classList.remove('show'); }
-
   function show(html, warn) {
     toast.innerHTML = html;
     toast.classList.toggle('warn', !!warn);
@@ -63,34 +33,11 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
   }
 
-  window.addEventListener('keydown', (e) => {
-    if (e.code !== RELEASE_KEY || e.repeat || !pend || e.ctrlKey || e.metaKey || e.altKey) return;
-    const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
-    if (state.paused || uiOpen()) return;   // not while a panel is open
-    log.release();
-  });
   const photoListeners = [];
   const log = {
     entries,
     busy: false,       // true while add() runs, so other toasts can skip the state's own 'message'
     onChange(fn) { listeners.push(fn); },
-    /** fn(item, where) after an undersize fish is let go (the item is already out of the bag). */
-    onRelease(fn) { relListeners.push(fn); },
-    /** The undersize fish that can be released right now: { item, where } or null. */
-    get pending() { return pend; },
-    /** Let the pending undersize fish go. Returns true when one was released. */
-    release() {
-      if (!pend) return false;
-      const { item, where } = pend; clearPrompt();
-      if (!state.removeFish([item.id])) return false;   // already sold or moved on
-      const st = state.g.stats; st.released = (st.released | 0) + 1;
-      const n = st.released, cm = (item.length * 100).toFixed(0);
-      const praise = n === 5 ? 'The dock has noticed you throw the small ones back.' : n === 20 ? 'Fishers here say you leave the reef a future.' : 'It will grow into a keeper.';
-      show(`Released a <b>${item.name}</b><span>${cm} cm, under the fair size of ${legalCm(item.speciesId)} cm. ${praise}</span>`);
-      state.emit('release', item, where);
-      for (const fn of relListeners) fn(item, where);
-      return true;
-    },
     /** Fish measured, photographed and let go without entering the bag (release-only and aquarium species; fishing.js and nets.js). */
     released: [],
     /** fn(entry) when such a fish is let go. A listener that takes the fish alive (an aquarium tank) returns 'aquarium'. */
@@ -121,15 +68,7 @@ export function createCatchLog(state, { nearBoat = () => false, uiOpen = () => f
         const how = entry.method === 'spear' ? 'Speared' : 'Caught';
         const bag = state.g[where], item = bag[bag.length - 1];
         const spot = where === 'hold' && item && state.isLive && state.isLive(item) ? 'alive in the livewell' : WHERE[where];
-        if (isUndersize(entry) && item && item.speciesId === entry.speciesId) {
-          const m = legalCm(entry.speciesId);
-          show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span><span>Under the fair size of ${m} cm, so the market pays less for it.</span>`);
-          pend = { item, where }; clearTimeout(pendTimer); pendTimer = setTimeout(clearPrompt, 11000);
-          prompt.innerHTML = `<kbd>Y</kbd> Release the ${entry.name.toLowerCase()} <i>${cm} cm, keepers start at ${m} cm</i>`; prompt.classList.add('show');
-        } else {
-          clearPrompt();
-          show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span>`);
-        }
+        show(`${how} a <b>${entry.name}</b><span>${cm} cm · ${fmtKg(entry.weight)} · ${spot}</span>`);
         for (const fn of listeners) fn(entry, entries);
       } else {
         if (entry.prefer === 'hold' && nearBoat()) show(`Released: no room in the hold<span>${entry.name}, ${cm} cm · ${fmtKg(entry.weight)}. Sell fish or buy a bigger hold.</span>`, true);

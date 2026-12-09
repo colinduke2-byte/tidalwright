@@ -412,7 +412,7 @@ const carvings = createCarvings({ scene, world, state, player, journal, modes })
 const creative = createCreative({ state, modes, menu, weather, net });   // after the other advanceTime wraps: a stopped clock stands still
 const coopTrade = createCoopTrade({ state, net, coop: coophome, market, boat, player, menu, modes, economy: () => window.__tw?.economy ?? null });   // economy.js: wire it here when it lands
 const contests = createContests({ state, net, coop: coophome, boat, player, menu, modes });   // contests: catch board, biggest fish, most kinds, races
-const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
+const hudCol = createHud({ state, player, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)

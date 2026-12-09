@@ -19,8 +19,7 @@ const r = await h.ev(() => {
     let tt = 0, mx = 0, mn = 9; while (d.state === 'fight' && tt < 240) { const want = d.tension < 0.62 && !d.fishRun; b[want ? 'down' : 'up'](); b.steps(1); tt += 1 / 30; mx = Math.max(mx, d.tension); mn = Math.min(mn, d.tension); }
     b.up(); out.push(`fight ${tt.toFixed(1)}s end ${d.lastEnd} T ${mn.toFixed(2)}..${mx.toFixed(2)}`);
     b.steps(15); out.push('card ' + JSON.stringify(card())); b.steps(60);
-    out.push('bag ' + JSON.stringify(T.state.g.bag.map((f) => `${f.name} ${Math.round(f.length * 100)}cm ${f.weight.toFixed(2)}kg`)) + ' pending ' + !!T.log.pending);
-    if (T.log.pending) { out.push('release prompt: ' + JSON.stringify(card())); }
+    out.push('bag ' + JSON.stringify(T.state.g.bag.map((f) => `${f.name} ${Math.round(f.length * 100)}cm ${f.weight.toFixed(2)}kg`)));
   }
   return out;
 });
