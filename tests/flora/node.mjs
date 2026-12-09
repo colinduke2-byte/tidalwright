@@ -1,0 +1,121 @@
+// Plants and trails without a browser (Phase 8, plants): node --import ./tests/zone/on-index.mjs tests/flora/node.mjs [island,...]
+// Checks:
+//  1. every Caribbean plant (flora.js PLANTS) builds, carries the leaf attributes, stays inside its triangle allowance, and its far
+//     look-alike is lighter; the leaf atlas holds the new cells inside its bounds; the wind uniform's default is the old look;
+//  2. Driftwood Key's keep-clear list (veg-kit.js HOME_CLEAR) covers every building plot of home.js PLOTS and the claim post;
+//  3. minutesOnFoot follows Naismith; findPath keeps to its grade limit (it zigzags up a steep hill) and never crosses a wall;
+//  4. every island builds with the plant layers and trails: the expected trails exist, run over land the trail may use, climb no
+//     steeper than the steepest grade allowed between samples, and their corridor is clear of ground cover and shrubs; the new plants
+//     stay inside their height bands and off docks and walks; no gorse, heath or pine is left (SWAP); manchineel has its warning posts.
+import * as THREE from 'three';
+import * as S from '../../shore.js';
+import * as F from '../../flora.js';
+import * as T from '../../trails.js';
+import { CELLS, FOLIAGE_WIND } from '../../foliage.js';
+import { HOME_CLEAR } from '../../veg-kit.js';
+import { PLOTS, CLAIM } from '../../home.js';
+import { ISLANDS } from '../../atlas.js';
+import { makeToonMaterial } from '../../shared.js';
+import { mulberry } from '../../islands/common.js';
+
+let bad = 0; const fail = (m) => { console.log('  FAIL ' + m); bad++; };
+const only = (process.argv[2] || '').split(',').filter(Boolean);
+
+// 1. the plants
+console.log('plants');
+const MAXT = { seagrape: 520, manchineel: 760, blackmangrove: 420, pneumato: 220, glory: 260, purslane: 140, naupaka: 420, gumbo: 380, treefern: 420, heliconia: 300, bayrum: 460, canopy: 560, dryscrub: 320 };
+for (const key of Object.keys(F.PLANTS)) {
+  const e = S.libGeo(key), g = e.geo, tris = g.attributes.position.count / 3;
+  const lod = F.PLANTS[key][3] ? F.PLANTS[key][3]() : null, lt = lod ? lod.attributes.position.count / 3 : 0;
+  const leafy = F.PLANTS[key][1] === 'leaf';
+  if (leafy && (!g.attributes.aLf || !g.attributes.aSway)) fail(`${key}: leaf attributes missing`);
+  if (tris > (MAXT[key] ?? 400)) fail(`${key}: ${tris} triangles (allowance ${MAXT[key]})`);
+  if (lod && lt >= tris * 0.75) fail(`${key}: far look-alike ${lt} triangles is not lighter than ${tris}`);
+  const f = S.footOf(key); if (!(f.r > 0) || !(f.top > f.y0)) fail(`${key}: footprint ${JSON.stringify(f)}`);
+  console.log(`  ${key.padEnd(14)} ${String(tris).padStart(4)} tris${lod ? `, far ${lt}` : ''}, ${f.kind}, ${(f.top - f.y0).toFixed(1)} m tall`);
+}
+for (const [k, [x, y, w, h]] of Object.entries(CELLS)) if (x < 0 || y < 0 || x + w > 512 || y + h > 1024) fail(`atlas cell ${k} out of bounds`);
+if (FOLIAGE_WIND.value.x !== 0 || FOLIAGE_WIND.value.y !== 0 || FOLIAGE_WIND.value.z !== 1) fail('the wind uniform does not default to the old look (0, 0, 1)');
+
+// 2. Driftwood Key's plots
+console.log('home plots');
+for (const [id, p] of Object.entries(PLOTS)) {
+  const need = Math.hypot(p.w, p.d) / 2;
+  if (!HOME_CLEAR.some(([x, z, r]) => Math.hypot(x - p.x, z - p.z) + need <= r + 1.0)) fail(`plot ${id} (${p.x}, ${p.z}) not covered by HOME_CLEAR`);
+}
+if (!HOME_CLEAR.some(([x, z, r]) => Math.hypot(x - CLAIM.x, z - CLAIM.z) < r)) fail('the claim post is not covered by HOME_CLEAR');
+
+// 3. trail maths
+console.log('trail maths');
+if (T.minutesOnFoot(1000, 0) !== 12) fail(`1 km on the flat should be 12 min, got ${T.minutesOnFoot(1000, 0)}`);
+if (T.minutesOnFoot(2000, 300) !== 55) fail(`2 km with 300 m of climb should be 55 min, got ${T.minutesOnFoot(2000, 300)}`);
+if (T.minutesOnFoot(30, 2) !== 1) fail('a short path should be a minute');
+{ // a steep cone (grade 0.6) with a wall across one side: the path to the top keeps under the grade limit and off the wall
+  const Hc = (x, z) => Math.max(0, 60 - 0.6 * Math.hypot(x, z)), wall = (x, z) => Math.abs(x - 20) < 2 && z > -30 && z < 60;
+  const it = T.findPath(Hc, { x: 90, z: 0 }, { x: 0, z: 0 }, (x, z, h) => wall(x, z), null, { grades: [0.3], margin: 40 });
+  let r = it.next(); while (!r.done) r = it.next();
+  const P = r.value;
+  if (!P) fail('findPath found no way up the cone');
+  else {
+    let worst = 0, len = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); len += d; if (i > 1 && i < P.length - 1) worst = Math.max(worst, Math.abs(Hc(...P[i]) - Hc(...P[i - 1])) / d); }
+    if (worst > 0.31) fail(`findPath climbs at ${worst.toFixed(2)} (limit 0.3)`);
+    if (P.some(([x, z]) => wall(x, z))) fail('findPath crosses the wall');
+    if (len < 140) fail(`findPath went straight up (${len.toFixed(0)} m): no switchbacks`);
+    console.log(`  cone: ${P.length} cells, ${len.toFixed(0)} m to climb 60 m, steepest ${worst.toFixed(2)}`);
+  }
+}
+
+// 4. the islands
+const EXPECT = { atoll: ['lagoon-rim'], mangrove: ['root-walk'], volcano: ['ravine-steps'], whalebone: ['windward-rise'], cliffs: ['quay-cliff'], cays: [], kelprock: [] };
+const NEW = new Set(Object.keys(F.PLANTS));
+for (const id of Object.keys(EXPECT)) {
+  if (only.length && !only.includes(id)) continue;
+  const I = ISLANDS.find((i) => i.id === id), mod = await import(`../../islands/${I.kind}.js`);
+  let K = null, SNAP = null; const grab = function* (k) { K = k; SNAP = new Map([...k.sc.items].map(([a, l]) => [a, l.slice()])); }; S.onFinishIsland(grab);   // runs after flora's hook: sees the finished scatter
+  const ctx = { makeToonMaterial, THREE, groundAt: null, rng: mulberry(I.seed * 7919 + 13), shore: S, budget: { ms: 6 } };
+  const t0 = performance.now(), res = S.runToEnd(mod.build(I, ctx)), ms = performance.now() - t0;
+  const H = K.H, trails = T.LIVE.get(id) || [], counts = {};
+  res.group.traverse((o) => { if (o.isInstancedMesh && NEW.has(o.name.slice(5).replace('-far', ''))) counts[o.name.slice(5).replace('-far', '')] = (counts[o.name.slice(5).replace('-far', '')] || 0) + o.count; });
+  console.log(`${id}: ${ms.toFixed(0)} ms, ${JSON.stringify(counts)}`);
+  // the trodden bands face up (a band wound the other way is culled and never shows); a few slivers folded inside the
+  // tightest hairpins, under 1 % of the band, are allowed
+  res.group.traverse((o) => {
+    if (o.name !== 'isle-trail' || !o.geometry) return;
+    const p = o.geometry.attributes.position.array; let down = 0;
+    for (let i = 0; i < p.length; i += 9) { const ax = p[i + 3] - p[i], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], bz = p[i + 8] - p[i + 2]; if (az * bx - ax * bz < -1e-9) down++; }
+    if (down > p.length / 9 * 0.01) fail(`${id}: ${down} of ${p.length / 9} trail band triangles face down`);
+  });
+  for (const want of EXPECT[id]) if (!trails.find((t) => t.id === want)) fail(`${id}: trail ${want} not built (${T.FAILS.get(want)})`);
+  for (const tr of trails) {
+    const boards = tr.def.surface === 'boards'; let steep = 0, low = 0;
+    let at = 0; for (let i = 1; i < tr.pts.length; i++) { const d = Math.hypot(tr.pts[i][0] - tr.pts[i - 1][0], tr.pts[i][1] - tr.pts[i - 1][1]) || 1, g = Math.abs(tr.ys[i] - tr.ys[i - 1]) / d; if (g > steep) { steep = g; at = i; } }
+    for (const [x, z] of tr.pts) if ((H(x, z) ?? -9) < (boards ? -0.6 : 0.3)) low++;
+    // a steep stretch (a bump of rock between the 2 m cells the line was found on) must have cut steps on it; none may be a cliff
+    let bare = 0; for (let i = 1; i < tr.pts.length; i++) { const d = Math.hypot(tr.pts[i][0] - tr.pts[i - 1][0], tr.pts[i][1] - tr.pts[i - 1][1]) || 1; if (Math.abs(tr.ys[i] - tr.ys[i - 1]) / d > 0.45 && !tr.steps.some((k) => Math.abs(k - i) <= 1) && !boards) bare++; }
+    if (tr.def.ends !== 'gull' && (steep > 1.2 || bare)) fail(`${tr.id}: steepest ${steep.toFixed(2)} (point ${at} of ${tr.pts.length}), ${bare} steep stretches without steps`);
+    if (low > tr.pts.length * 0.03) fail(`${tr.id}: ${low} of ${tr.pts.length} points in the water`);
+    if (!(tr.minutes >= 1)) fail(`${tr.id}: no time on foot`);
+    // the corridor is clear of ground cover and shrubs
+    let inWay = 0;
+    if (tr.def.ends !== 'gull') for (const [key, l] of SNAP) { const f = S.footOf(key); if (f.kind !== 'cover' && f.kind !== 'bush') continue; for (let i = 0; i < l.length; i += 13) if (T.distToTrail(tr, l[i], l[i + 2]) < T.TRAIL.hw) inWay++; }
+    if (inWay) fail(`${tr.id}: ${inWay} plants on the path`);
+    console.log(`  trail ${tr.id}: ${tr.pts.length} points, ${tr.len.toFixed(0)} m, climb ${tr.climb.toFixed(0)} m, ${tr.minutes} min, steepest ${steep.toFixed(2)}`);
+  }
+  // the new plants: in their bands, off the docks, no cool-climate shrubs left
+  for (const L of F.LAYERS[id] || []) {
+    const im = res.group.children.filter((o) => o.isInstancedMesh && (o.name === 'isle-' + L.key || o.name === 'isle-' + L.key + '-far'));
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(); let out = 0, n = 0;
+    for (const o of im) for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m); p.setFromMatrixPosition(m); n++;
+      const h = H(p.x, p.z); if (L.where !== 'nearBlack' && (h < L.band[0] - 0.6 || h > L.band[1] + 0.6)) out++;
+      if (K.docks.some((d) => Math.hypot(d.x - p.x, d.z - p.z) < 10)) out++;
+    }
+    if (out > Math.max(2, n * 0.03)) fail(`${id} ${L.key}: ${out} of ${n} out of place`);
+  }
+  for (const k of ['gorse', 'heath', 'pine']) if (res.group.getObjectByName('isle-' + k)) fail(`${id}: ${k} still placed (no swap)`);
+  if (id === 'atoll') { const M = T.MANCHINEEL_TREES.get('atoll') || []; if (M.length < 3) fail(`atoll: ${M.length} manchineel trees`); if (M.some((t) => Math.hypot(t.post.x - t.x, t.post.z - t.z) > 6)) fail('atoll: a warning post far from its tree'); }
+  res.dispose();
+  if (T.LIVE.has(id)) fail(`${id}: trails stay on record after the island is disposed`);
+}
+console.log(bad ? `FAIL (${bad})` : 'PASS');
+process.exit(bad ? 1 : 0);

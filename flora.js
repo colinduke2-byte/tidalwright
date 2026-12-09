@@ -64,9 +64,9 @@ export const LAYERS = {
   ],
   cliffs: [], kelprock: [],
 };
-/** Swaps of the island files' own plant keys for Caribbean ones (per island, or '*'): cool-climate shrubs and pines do not grow at 20 N. */
+/** Swaps of the island files' own plant keys for Caribbean ones (per island, or '*'; a function of the ground height picks by place): cool-climate shrubs and pines do not grow at 20 N. */
 export const SWAP = {
-  '*': { gorse: 'seagrape', heath: 'dryscrub' },
+  '*': { gorse: (h) => (h < 4.5 ? 'seagrape' : 'dryscrub'), heath: 'dryscrub' },   // sea grape on the low ground by the shore, dry scrub above
   cliffs: { pine: 'gumbo' },
 };
 /** All layer counts are multiplied by this (a quality knob, and the economy of the perf budget). */
@@ -356,7 +356,11 @@ function swapKeys(K) {
   for (const [from, to] of Object.entries(sw)) {
     const l = items.get(from); if (!l) continue;
     items.delete(from);
-    const dst = items.get(to); if (dst) dst.push(...l); else items.set(to, l);
+    for (let i = 0; i < l.length; i += 13) {
+      const key = typeof to === 'function' ? to(K.H(l[i], l[i + 2]) ?? 0) : to;
+      let dst = items.get(key); if (!dst) items.set(key, dst = []);
+      for (let k = 0; k < 13; k++) dst.push(l[i + k]);
+    }
   }
 }
 

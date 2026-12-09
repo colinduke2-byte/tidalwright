@@ -34,7 +34,7 @@ const V3 = THREE.Vector3, C = S.C;
 
 // ───────────────────────── numbers and words (one table) ─────────────────────────
 /** Trail geometry: half width (m) of the trodden band, how far round it plants are cleared, the steepest grade it climbs before stepping. */
-export const TRAIL = { debug: false, hw: 0.75, clear: 1.6, step: 0.17, stepRise: 0.2, cell: 2, margin: 60, sample: 1.5, maxGrades: [0.2, 0.26, 0.34, 0.5] };
+export const TRAIL = { hw: 0.75, clear: 1.6, step: 0.17, stepRise: 0.2, cell: 2, margin: 60, sample: 1.5, maxGrades: [0.2, 0.26, 0.34, 0.5] };
 /** Walking pace for the times on foot (Naismith's rule). */
 export const PACE = { kmh: 5, minPer10mClimb: 1 };
 /** How near (m) counts as at the start, at the photo spot and at the find. */
@@ -85,16 +85,18 @@ export const TRAIL_LINES = {
   'windward-rise': ['Old Tam', 'I used to come up Whalebone to look for blows, and you\'ll get much the same view from behind the rail.'],
   'garden-ridge': ['Kitto', 'At the garden ridge, stop where the last roof falls away and you can see the whole landing in the evening light.'],
 };
-/** Minutes on foot for a path of len metres with climb metres of ascent (rounded to 5 above 10). */
+/** Minutes on foot for a path of len metres with climb metres of ascent (rounded to 5 from 15 up). */
 export function minutesOnFoot(len, climb) {
   const m = len / (PACE.kmh * 1000 / 60) + climb / 10 * PACE.minPer10mClimb;
-  return m < 10 ? Math.max(1, Math.round(m)) : Math.round(m / 5) * 5;
+  return m < 15 ? Math.max(1, Math.round(m)) : Math.round(m / 5) * 5;
 }
 export function timeText(len, climb) { const m = minutesOnFoot(len, climb); return m <= 1 ? 'about a minute on foot' : `about ${m} minutes on foot`; }
 
 // ───────────────────────── planning ─────────────────────────
 /** Built trails per island id (the runtime reads it; cleared when the island is disposed). */
 export const LIVE = new Map();
+/** Why a trail was not built (trail id -> reason), for tests and the console. */
+export const FAILS = new Map();
 
 /** A* over a grid with grade-limited steps; blocked(x, z, h) true where the path may not go. A generator (yields on pace). Returns [[x, z]] or null. */
 export function* findPath(H, a, b, blocked, pace, o = {}) {
@@ -106,7 +108,7 @@ export function* findPath(H, a, b, blocked, pace, o = {}) {
     if (pace && pace.due()) { yield; pace.resume(); }
   }
   const cellOf = (p) => [clamp(Math.round((p.x - x0) / Cc), 0, nx - 1), clamp(Math.round((p.z - z0) / Cc), 0, nz - 1)];
-  const [si, sj] = cellOf(a), [ti, tj] = cellOf(b), N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const [si, sj] = cellOf(a), [ti, tj] = cellOf(b), N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];   // 16 headings: fine enough to traverse a slope at a gentle grade
   bad[sj * nx + si] = 0; bad[tj * nx + ti] = 0;
   for (const GR of o.grades ?? TRAIL.maxGrades) {
     const dist = new Float64Array(nx * nz).fill(1e9), prev = new Int32Array(nx * nz).fill(-1), hp = [];
@@ -120,7 +122,8 @@ export function* findPath(H, a, b, blocked, pace, o = {}) {
       for (const [di, dj] of N8) {
         const p = i + di, q = j + dj; if (p < 0 || q < 0 || p >= nx || q >= nz) continue;
         const k2 = q * nx + p; if (bad[k2]) continue;
-        const len = Math.hypot(di, dj) * Cc, gr = Math.abs(g[k2] - g[k]) / len; if (gr > GR) continue;
+        if ((di === 2 || di === -2 || dj === 2 || dj === -2) && (bad[(j + (dj > 0 ? Math.ceil(dj / 2) : Math.floor(dj / 2))) * nx + i + (di > 0 ? Math.ceil(di / 2) : Math.floor(di / 2))] || bad[(j + Math.trunc(dj / 2)) * nx + i + Math.trunc(di / 2)])) continue;   // a long step may not jump a blocked cell
+        const len = Math.hypot(di, dj) * Cc, gr = Math.abs(g[k2] - g[k]) / len; if (gr > GR && !(p === ti && q === tj) && k !== sj * nx + si) continue;   // the ends may sit on a slope
         const nd = d + len * (1 + gr * 6 + (o.cost ? o.cost(x0 + p * Cc, z0 + q * Cc, g[k2]) : 0));
         if (nd < dist[k2]) { dist[k2] = nd; prev[k2] = k; push(nd, k2); }
       }
@@ -144,10 +147,18 @@ export function resample(P, step) {
   if (Math.hypot(out[out.length - 1][0] - P[P.length - 1][0], out[out.length - 1][1] - P[P.length - 1][1]) > step * 0.3) out.push(P[P.length - 1].slice());
   return out;
 }
-/** Smooth the corners (the ends stay put), then resample. */
-export function smoothPath(P, step, it = 10) {
+/**
+ * Smooth the corners (the ends stay put), then resample. With H, a point only moves along its own contour (it may not rise or fall
+ * more than 0.2 m), so a switchback keeps its hairpin instead of being cut straight down the slope.
+ */
+export function smoothPath(P, step, it = 10, H = null) {
   let Q = resample(P, step);
-  for (let k = 0; k < it; k++) Q = Q.map((p, i) => (i === 0 || i === Q.length - 1) ? p : [p[0] * 0.5 + (Q[i - 1][0] + Q[i + 1][0]) * 0.25, p[1] * 0.5 + (Q[i - 1][1] + Q[i + 1][1]) * 0.25]);
+  const h0 = H ? Q.map(([x, z]) => H(x, z) ?? 0) : null;
+  for (let k = 0; k < it; k++) Q = Q.map((p, i) => {
+    if (i === 0 || i === Q.length - 1) return p;
+    const n = [p[0] * 0.5 + (Q[i - 1][0] + Q[i + 1][0]) * 0.25, p[1] * 0.5 + (Q[i - 1][1] + Q[i + 1][1]) * 0.25];
+    return !H || Math.abs((H(n[0], n[1]) ?? 0) - h0[i]) < 0.2 ? n : p;
+  });
   return resample(Q, step);
 }
 /** Distance from (x, z) to a trail's centre line (Infinity outside its box). */
@@ -187,7 +198,6 @@ function reach(H, p, ok, R, cell = 3) {
   return out;
 }
 const gullyAt = (H, x, z, e = 6) => ((H(x + e, z) + H(x - e, z) + H(x, z + e) + H(x, z - e)) / 4 - H(x, z)) / e;
-export const __ENDS = {};
 const ENDS = {
   /** Gullhaven: the lookout trail gullhaven.js already carved; nothing to plan. */
   gull: () => null,
@@ -221,7 +231,6 @@ const ENDS = {
         if (!wet) continue;
         const sc = Math.hypot(x - I.x, z - I.z) * 0.5 + d * 0.2 - r * 0.5; if (!start || sc > start.sc) { start = { sc, x, z }; goal = { x: gx, z: gz }; }
       }
-      if (TRAIL.debug) console.log('mangrove goal', gx, gz, start && start.sc);
     }
     return start && { a: { x: start.x, z: start.z }, b: goal, fork, minH: -0.15, avoid: (x, z) => canal(x, z) < 7 };
   },
@@ -259,7 +268,6 @@ const ENDS = {
   },
 };
 
-Object.assign(__ENDS, ENDS);
 // ───────────────────────── building ─────────────────────────
 let TRAIL_MAT = null;
 function trailMat() {
@@ -276,7 +284,8 @@ export function* planIslandTrails(K) {
   const defs = TRAILS.filter((d) => d.island === K.I.id), out = [];
   for (const D of defs) {
     let T = null;
-    try { T = yield* buildTrail(K, D); } catch (e) { console.info(`Trail ${D.name}: not built (${e.message})`); T = null; }
+    try { T = yield* buildTrail(K, D); if (!T) FAILS.set(D.id, 'its ends were not found on the island'); } catch (e) { console.info(`Trail ${D.name}: not built (${e.message})`); FAILS.set(D.id, e.message); T = null; }
+    if (T) FAILS.delete(D.id);
     if (T) out.push(T);
   }
   if (out.length) {
@@ -295,11 +304,11 @@ function* buildTrail(K, D) {
     pts = G.pts.map((p) => p.slice());
   } else {
     if (!e) return null;
-    const minH = e.minH ?? 0.6, extra = K.ctx?.obstacles || [];
+    const minH = e.minH ?? 0.6, extra = K.ctx?.obstacles || [], pad = K.I.kind === 'home' ? 0.55 : 0.9;
     const blocked = (x, z, h) => {
       if (h < minH || (e.avoid && e.avoid(x, z))) return true;
-      for (const o of K.obstacles) if ((o.x - x) ** 2 + (o.z - z) ** 2 < ((o.r || 0) + 0.9) ** 2) return true;
-      for (const o of extra) if ((o.x - x) ** 2 + (o.z - z) ** 2 < ((o.r || 0) + 0.9) ** 2) return true;
+      for (const o of K.obstacles) if ((o.x - x) ** 2 + (o.z - z) ** 2 < ((o.r || 0) + pad) ** 2) return true;
+      for (const o of extra) if (!o.bush && (o.x - x) ** 2 + (o.z - z) ** 2 < ((o.r || 0) + pad) ** 2) return true;   // a soft bush may overhang the path
       for (const b of K.boxes) { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0); if (Math.abs(dx * c - dz * s) < b.hw + 1 && Math.abs(dx * s + dz * c) < b.hd + 1) return true; }
       for (const w of K.walk) if (x > w.x0 - 1 && x < w.x1 + 1 && z > w.z0 - 1 && z < w.z1 + 1) return true;
       if (e.plots) for (const [px, pz, pr] of HOME_PLOTS) if (Math.hypot(px - x, pz - z) < pr - 0.5) return true;
@@ -307,7 +316,7 @@ function* buildTrail(K, D) {
     };
     const raw = yield* findPath(H, e.a, e.b, blocked, K.pace, { cell: K.I.kind === 'home' ? 1 : TRAIL.cell, margin: K.I.kind === 'home' ? 14 : TRAIL.margin });
     if (!raw) throw new Error('no walkable line between its ends');
-    pts = smoothPath(raw, TRAIL.sample);
+    pts = smoothPath(raw, TRAIL.sample, 10, H);
   }
   const ys = pts.map(([x, z]) => H(x, z));
   let len = 0, climb = 0;
@@ -352,11 +361,16 @@ function trodden(K, T, surface, rng) {
       else if (Math.abs(k) > 0.5 && paint) { paint(x, z, y, 1, _gc); c.lerp(_gc, 0.3); }
       row.push([x, y, z, c.r, c.g, c.b]);
     }
+    // inside a tight bend an offset point can land behind the last one and fold the band over: it stays where the last one was
+    if (rows.length) {
+      const last = rows[rows.length - 1], ex = p[0] - o[0], ez = p[1] - o[1];
+      for (let k = 0; k < 5; k++) if ((row[k][0] - last[k][0]) * ex + (row[k][2] - last[k][2]) * ez < 0) { row[k][0] = last[k][0]; row[k][2] = last[k][2]; row[k][1] = last[k][1]; }
+    }
     rows.push(row);
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) {
     const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], d = rows[i + 1][k + 1];
-    for (const v of [a, c, b, b, c, d]) { pos.push(v[0], v[1], v[2]); col.push(v[3], v[4], v[5]); }
+    for (const v of [a, b, c, b, d, c]) { pos.push(v[0], v[1], v[2]); col.push(v[3], v[4], v[5]); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
@@ -510,7 +524,7 @@ export function createTrails({ world = null, state, player = null, ocean = null,
   state.addInteractable && state.addInteractable(warn);
   let stingT = 0, stingSaid = -1e9, hazSaid = {}, photoNear = {}, startNear = {};
   const api = {
-    places, TRAILS, LIVE,
+    places, TRAILS, LIVE, FAILS,
     onFind(fn) { findFns.push(fn); return () => { const i = findFns.indexOf(fn); if (i >= 0) findFns.splice(i, 1); }; },
     live: all,
     /** Strength of the hazard of trail T at the moment (0 none), and whether the player is where it applies. */
