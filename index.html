@@ -287,7 +287,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.creative?.isOpen && !window.__tw?.regatta?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -495,6 +495,10 @@ Promise.all([import('./whalefall.js'), import('./settlers.js')]).then(([W, S]) =
 let traders = null;
 import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = T; })
   .catch((e) => console.error('traders.js: ' + e.message));
+// Phase 8 regatta (regatta.js): buoy courses at Gullhaven, ghost boats, best times, prizes, co-op races (E at the race board by the harbour office).
+let regatta = null;
+import('./regatta.js').then((m) => { regatta = m.createRegatta({ scene, state, boat, player, ocean, world, net, crew, town, yard, compass, sharedW }); window.__tw.regatta = regatta; })
+  .catch((e) => console.error('regatta.js: ' + e.message));
 let fishing = null;
 import('./fishing.js').then((m) => {
   // C: rarity weights the bite, a bait ball nearby speeds it; T: so does the turn of the tide near land. (W's events chain themselves on top.)
@@ -709,6 +713,7 @@ function step(dt) {
   if (people) people.update(dt, t);   // villagers.js and rescues.js (Phase 6 people)
   if (living) { living.fall.update(dt, t, focus); living.settlers.update(dt, t); }   // Phase 7 living: the whale fall, the settlers
   if (traders) traders.update(dt, t);   // Phase 7 traders
+  if (regatta) regatta.update(dt, t);   // Phase 8 regatta (after crew.update: the boat has moved this step)
   sharks.update(dt, t);   // after the camera (it asks whether the player is looking at a shark)
   danger.update(dt, t);
   zones.update(dt, t, focus, player.mode);

@@ -391,10 +391,13 @@ export function skipperHelm(sk, me, b, tgt, leg, wind, t, dt) {
   }
   return { rudder: clamp(3 * e - 1.5 * b.yawRate, -1, 1), reef };
 }
-/** The point a ghost skipper steers for at mark M (a gate from courseGeo): out along the gate, wider for Celia. */
-export function markAim(sk, M) {
-  const off = M.kind === 'land' ? 0 : 24 + ((sk.h && sk.h.wide) || 0);
-  return [M.x + M.ray[0] * off, M.z + M.ray[1] * off];
+/** The point a ghost skipper steers for at mark M (a gate from courseGeo), from where she is (x, z): first a point out on the
+ *  outside of the mark short of its gate (wider for Celia), then a point past the gate the way round, so she crosses it. */
+export function markAim(sk, M, x, z) {
+  if (M.kind === 'land') return [M.x, M.z];
+  const off = 26 + ((sk.h && sk.h.wide) || 0), rc = (x - M.x) * M.ray[0] + (z - M.z) * M.ray[1];
+  const k = rc < off * 0.6 ? -30 : 35;
+  return [M.x + M.ray[0] * off + M.dir[0] * k, M.z + M.ray[1] * off + M.dir[1] * k];
 }
 
 /** Clean co-op race state from a host (untrusted). */
@@ -540,10 +543,16 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     buoys.count = i; buoys.instanceMatrix.needsUpdate = true; if (buoys.instanceColor) buoys.instanceColor.needsUpdate = true;
     committee.place(G.start.a[0], G.start.a[1], bearingTo(G.start.a[0], G.start.a[1], G.start.b[0], G.start.b[1]), C.cls);
     const land = G.marks.find((M) => M.kind === 'land');
-    if (land && !steward) import('./character.js').then((m) => { if (steward || !R || R.C !== C) return; steward = m.buildCharacter({ pal: 'islander' }); steward.name = 'regatta-steward'; steward.position.set(land.x, 0, land.z); group.add(steward); }).catch(() => {});
-    if (steward) steward.visible = !!land;
+    if (land && !steward) import('./character.js').then((m) => {
+      if (steward || !R || R.C !== C) return;
+      const rig = m.buildCharacter({ palette: 'islander', hat: 'hat' }); rig.root.name = 'regatta-steward'; rig.root.position.set(land.x, 0, land.z);
+      rig.root.rotation.y = bearingTo(land.x, land.z, C._geo.marks[0].x, C._geo.marks[0].z);   // facing the boats coming in
+      rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+      steward = { rig, root: rig.root, anim: m.createAnimator(rig), S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 } }; group.add(rig.root);
+    }).catch(() => {});
+    if (steward) steward.root.visible = !!land;
   }
-  function teardown() { group.visible = false; buoys.count = 0; ghostHull.count = 0; ghostSail.count = 0; beacon.visible = false; if (steward) { group.remove(steward); steward.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); steward = null; } }
+  function teardown() { group.visible = false; buoys.count = 0; ghostHull.count = 0; ghostSail.count = 0; beacon.visible = false; if (steward) { group.remove(steward.root); steward.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); steward = null; } }
   function bob(t) {
     if (!R || !ocean || !ocean.heightAt) return;
     const G = R.C._geo; let i = 0;
@@ -551,7 +560,10 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     for (; i < buoys.count; i++) { buoys.getMatrixAt(i, _m); _p.setFromMatrixPosition(_m); _p.y = ocean.heightAt(_p.x, _p.z, t) - 0.35; _s.setFromMatrixScale(_m); _m.compose(_p, _q.identity(), _s); buoys.setMatrixAt(i, _m); }
     buoys.instanceMatrix.needsUpdate = true;
     committee.bob(ocean.heightAt(committee.group.position.x, committee.group.position.z, t));
-    if (steward && world) steward.position.y = world.walkHeight ? world.walkHeight(steward.position.x, steward.position.z) : world.groundAt(steward.position.x, steward.position.z);
+    if (steward) {
+      const p = steward.root.position; if (world) p.y = world.walkHeight ? world.walkHeight(p.x, p.z) : world.groundAt(p.x, p.z);
+      if (player && Math.hypot(player.position.x - p.x, player.position.z - p.z) < 120) steward.anim.update(1 / 30, t, steward.S);   // idle, only when someone is near
+    }
   }
   function drawGhosts(rt, t) {
     if (!R) { ghostHull.count = 0; ghostSail.count = 0; return; }
