@@ -72,13 +72,13 @@ const nearZone = (kind, x, z, pad) => { for (const g of ZG) if (g.Z.kind === kin
 // 2. Water tint by zone. Targets are daytime colours; they are applied as multipliers on whatever sky.js (and the
 // weather) set this frame, so night, dusk and storms keep working.
 // =====================================================================================================
-const DAY = { shallow: C('#38c9c0'), mid: C('#1b8fb2'), deep: C('#0d3550'), uwShallow: C('#38c9c0'), uwDeep: C('#0d3550') };
+const DAY = { shallow: C('#38c9c0'), mid: C('#1b8fb2'), deep: C('#0d3550'), uwShallow: C('#34bce0'), uwDeep: C('#062c66') };   // (= sky.js DAY)
 const TINT_DEF = {
-  open:  { mid: '#1670b4', deep: '#0b2e5c', uwShallow: '#2fb0cc', uwDeep: '#0b2f5c', clarity: 1.15, caustic: 1 },
+  open:  { mid: '#1670b4', deep: '#0b2e5c', uwShallow: '#2eb2e2', uwDeep: '#052a68', clarity: 1.15, caustic: 1 },
   reef:  { clarity: 1, caustic: 1 },
   kelp:  { shallow: '#3cb8a0', mid: '#1d7f86', deep: '#0d3a40', uwShallow: '#48b49a', uwDeep: '#0e4440', clarity: 0.95, caustic: 0.85 },
   deep:  { shallow: '#2a90b4', mid: '#0e4c8c', deep: '#061a42', uwShallow: '#1f72a6', uwDeep: '#041232', clarity: 1.1, caustic: 0.75 },
-  wreck: { mid: '#1a8299', deep: '#0e3a52', uwShallow: '#3aaab0', uwDeep: '#0e3646', clarity: 0.92, caustic: 0.9 },
+  wreck: { mid: '#1a8299', deep: '#0e3a52', uwShallow: '#36aac4', uwDeep: '#0c3452', clarity: 0.92, caustic: 0.9 },
   flats: { shallow: '#62c6a0', mid: '#3a9a8c', deep: '#1e5a58', uwShallow: '#78b890', uwDeep: '#24584a', clarity: 0.55, caustic: 0.85 },
 };
 const TINT = {};
