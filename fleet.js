@@ -394,6 +394,7 @@ export function buildCatDeck(B, D, G, K, glass) {
     B.box(0.16, 0.035, 0.05, C.dark, sx * 0.72, 0.975, -0.95);
   }
   B.box(1.37, 0.12, 0.3, C.trim, 0, 0.72, -2.55);   // a locker under the helm seat's back (helmseats.js builds the seat on the coamings)
+  for (const sx of [1, -1]) B.box(0.07, 0.22, 0.06, C.trim, sx * 0.7, 0.95, -2.36);   // a chock on each coaming under the helm seat's back posts (helmseats.js HELM.back)
   // The deck house, the mainsheet's horse on its roof, the mast's collar on the deck and its cleats.
   G.houses.forEach((h, i) => K.buildHouse(B, h, glass, i));
   B.tag('cathouse');   // windows in the pod's fore face, looking forward over the trampoline, and handrails along its roof
