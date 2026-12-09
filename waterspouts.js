@@ -54,7 +54,7 @@ export const SPOUT = {
   turn: 0.5,             // how readily it turns her (share of the whirl's own turning rate)
   held: 0.35,            // share of all that a boat at anchor feels
   buffet: { from: 3, every: 1.3, k: 0.12, perMs: 0.03 },   // from this wind (m/s) up: a gust lays her over every so many seconds (boat.knock strength)
-  throw: { power: 0.5, within: 1.4, k: 1.25, speed: 8, spin: 1.3, time: 1.6, cool: 9, overboard: 0.8 },   // caught in the foot (within this many foot radii): knock strength, how fast and how long she is flung, the wait before it can happen again, and from what power the crew go over the side
+  throw: { power: 0.5, within: 1.4, k: 1.25, speed: 8, spin: 1.3, time: 1.6, cool: 25, overboard: 0.8, say: 3.5 },   // caught in the foot (within this many foot radii): knock strength, how fast and how long she is flung, the wait before it can happen again, from what power the crew go over the side, and how long the message stays up (s)
   swim: 3,               // the fastest it carries a swimmer (m/s)
   sight: { ring: 1600, funnel: 2600 },   // how far off the ring of spray and the funnel are called out (m)
   glass: { ahead: 240, step: 60, range: 2600 },   // the barometer notes one this many seconds ahead, within this range (m)
@@ -377,8 +377,8 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
 
   // ---- what is felt and said
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
-  const hold = { text: '', until: 0 };   // a warning stays up for a few seconds, whatever else is said meanwhile
-  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; };
+  const hold = { text: '', until: 0, then: '' };   // a warning stays up for a few seconds, whatever else is said meanwhile
+  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; hold.then = ''; };
   function feel(dt, t) {
     thr.cool = Math.max(0, thr.cool - dt); buffet = Math.max(0, buffet - dt);
     const sp = nearest, S = SPOUT;
@@ -398,9 +398,11 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
           const ox = -ux * 0.6 + tx * 0.8, oz = -uz * 0.6 + tz * 0.8;
           thr.x = ox * S.throw.speed; thr.z = oz * S.throw.speed; thr.yaw = sp.spin * S.throw.spin;
           lastThrow = { id: sp.id, at: t, d: p.d, power: sp.power, overboard: false };
-          if (aboard()) say(SPOUT_TEXT.thrown, t);   // (damage.js names the damage after it)
+          const was = aboard();
           if (mine) boat.knock?.(tx, tz, S.throw.k * Math.min(1, sp.power + 0.2));
           if (aboard() && sp.power >= S.throw.overboard) lastThrow.overboard = !!player.knockOverboard?.(tx, tz);
+          // The damage and the swim are reported by their own modules as a wave's; the spout is named first, then the way back aboard.
+          if (was) { const then = lastThrow.overboard ? player.message : ''; say(SPOUT_TEXT.thrown, t, S.throw.say); hold.then = then || ''; }
         }
         if (mine) {
           const q = thr.t / S.throw.time, grip = 1 - thr.cool / S.throw.cool;   // once thrown she is clear of it: its hold comes back slowly
@@ -438,7 +440,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
         ocean.setSpout?.({ x: nearest.x, z: nearest.z, r: SPOUT.spotR, dark: nearest.dark, streaks: nearest.streaks, ring: nearest.ring, spin: nearest.spin * t * 1.6 });
       } else if (marked) { marked = false; ocean.setSpout?.(null); }
       if (running) feel(dt, t);
-      if (hold.text && t < hold.until) { if (player.message !== hold.text) player.say(hold.text, t); } else hold.text = '';
+      if (hold.text && t < hold.until) { if (player.message !== hold.text) player.say(hold.text, t); } else { if (hold.text && hold.then) player.say(hold.then, t); hold.text = ''; hold.then = ''; }
       call(t);
       show(t);
     },
