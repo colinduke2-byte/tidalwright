@@ -40,6 +40,7 @@ import * as THREE from 'three';
 import { CREW, JOBS, PERSONALITIES, TOWNSFOLK } from './people-data.js';
 import { getRoster, ROSTER_STATIONS } from './roster.js';
 import { createRescues, LOOKS, buildPerson } from './rescues.js';
+import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work at the job, rain gear, lanterns, who they are
 import { deckY } from './crew.js';
 import { JOBS as HOME_JOBS, BUILDINGS as HOME_BUILDINGS } from './home.js';
 import { coopHub } from './coophome.js';
@@ -476,7 +477,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     for (let i = 0; i < list.length; i++) {
       const m = list[i]; if (m.station) nAt++;
       let pr = aboardRigs.get(m.id);
-      if (!pr) { pr = buildPerson(LOOKS[m.id]); aboardRigs.set(m.id, pr); (boat.group || scene).add(pr.rig.root); }
+      if (!pr) { const look = personaOf(m.id, LOOKS[m.id]); pr = buildPerson(look); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'aboard', id: m.id, seed: i }); aboardRigs.set(m.id, pr); (boat.group || scene).add(pr.rig.root); }
       pr.rig.root.visible = !far && !player.indoors;
       if (far) continue;
       stationSpot(m.station, m.station ? 0 : deckI++, _sp);
@@ -484,6 +485,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       pr.rig.root.position.set(_sp.x, y, _sp.z);
       pr.rig.root.rotation.y = m.station === 'look' ? 0 : m.station === 'helm' ? 0 : _sp.x > 0 ? -Math.PI / 2 : Math.PI / 2;
       pr.anim.update(dt, t, pr.S);
+      folkActs(scene).aboard(pr.fa, dt, t, { visible: pr.rig.root.visible });   // folk-acts.js: oilskins in a storm, an old sailor's stoop
       if (m.station === 'look') { pr.rig.R.sh.rotation.set(-1.9, 0, -0.5); pr.rig.R.el.rotation.x = -1.6; }   // a hand up to shade the eyes
     }
     // now and then, one of them speaks at their station
@@ -495,7 +497,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       }
     }
   }
-  function dispose(pr) { pr.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+  function dispose(pr) { if (pr.fa) folkActs(scene).remove(pr.fa); pr.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
 
   // ───────── villagers on Driftwood Key ─────────
   const vill = new Map();   // id -> { pr, x, z, yaw, tx, tz, plan, it, talkT, seed }
@@ -559,7 +561,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       if (!V1 || V1.plan !== plan || V1.job !== m.job || V1.home !== m.home || V1.i !== i) {   // where to go: worked out when the plan changes, not every frame
         const tgt = targetOf(m, i, plan === 'inside' ? 'door' : plan);
         if (!V1) {
-          const pr = buildPerson(LOOKS[m.id]); scene.add(pr.rig.root);
+          const look = personaOf(m.id, LOOKS[m.id]), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'village', id: m.id, seed: i, kit: false });
           V1 = { pr, x: tgt.x, z: tgt.z, yaw: 0, tx: 0, tz: 0, plan, job: null, i, it: null, rm: null, talkT: 0, best: 1e9, stuck: 0, planT: 0 };
           const it = { id: 'villager-' + m.id, x: V1.x, z: V1.z, r: 2.2, label: `E talk to ${m.name}`, enabled: () => V1.pr.rig.root.visible, use: () => talkVillager(m.id) };
           V1.it = it; V1.rm = state.addInteractable(it);
@@ -585,7 +587,9 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       V1.pr.rig.root.position.set(V1.x, ground(V1.x, V1.z), V1.z); V1.pr.rig.root.rotation.y = V1.yaw;
       V1.pr.S.speed += (sp - V1.pr.S.speed) * Math.min(1, dt * 6);
       V1.it.x = V1.x; V1.it.z = V1.z;
-      if (!camera || Math.hypot(camera.position.x - V1.x, camera.position.z - V1.z) < 90) V1.pr.anim.update(dt, t, V1.pr.S);
+      const cd = camera ? Math.hypot(camera.position.x - V1.x, camera.position.z - V1.z) : 0;
+      if (cd < 90) V1.pr.anim.update(dt, t, V1.pr.S);
+      V1.fa = V1.pr.fa; folkActs(scene).villager(V1, m.job, dt, t, { plan, moving: sp > 0, talk: V1.talkT > 0, gy: V1.pr.rig.root.position.y, dist: cd, visible: true });   // folk-acts.js
     }
   }
   const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));

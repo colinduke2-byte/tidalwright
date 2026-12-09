@@ -24,6 +24,7 @@ import { makeToonMaterial } from './shared.js';
 import * as P from './poi-props.js';
 import { buildPerson } from './rescues.js';
 import { dayPlan, freeSpot } from './villagers.js';
+import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work at the trade, rain gear, lanterns, who they are
 import { PLOTS as HOME_PLOTS, WIND_TOWARD, MATERIALS } from './home.js';
 import { practise } from './skills.js';
 import { coopHub } from './coophome.js';
@@ -455,7 +456,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       if (!W || W.plan !== plan || W.st !== rec.st || W.plot !== rec.plot) {
         const tg = target(S, rec, plan === 'inside' ? 'home' : plan, idx);
         if (!W) {
-          const pr = buildPerson(S.look); scene.add(pr.rig.root);
+          const look = personaOf(S.id, S.look), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'settler', id: S.id, seed: idx, kit: false });
           W = { pr, x: tg.x, z: tg.z, yaw: 0, tx: 0, tz: 0, plan: '', st: '', plot: null, talkT: 0, stuck: 0, best: 1e9 };
           const it = { id: 'settler-' + S.id, x: W.x, z: W.z, r: 2.2, label: `E talk to ${S.name}`, enabled: () => W.pr.rig.root.visible, use: () => talk(S.id) };
           W.it = it; W.rm = state.addInteractable(it); walkers.set(S.id, W);
@@ -478,10 +479,12 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       W.pr.rig.root.position.set(W.x, ground(W.x, W.z), W.z); W.pr.rig.root.rotation.y = W.yaw;
       W.pr.S.speed += (sp - W.pr.S.speed) * Math.min(1, dt * 6);
       W.it.x = W.x; W.it.z = W.z;
-      if (Math.hypot(cp.x - W.x, cp.z - W.z) < 90) W.pr.anim.update(dt, t, W.pr.S);
+      const cd = Math.hypot(cp.x - W.x, cp.z - W.z);
+      if (cd < 90) W.pr.anim.update(dt, t, W.pr.S);
+      W.fa = W.pr.fa; folkActs(scene).settler(W, S.id, dt, t, { plan, moving: sp > 0, talk: W.talkT > 0, gy: W.pr.rig.root.position.y, dist: cd, visible: true });   // folk-acts.js
     }
   }
-  function dropWalker(id, W) { if (W.pr.rig.root.parent) W.pr.rig.root.parent.remove(W.pr.rig.root); W.pr.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); if (W.rm) W.rm(); walkers.delete(id); }
+  function dropWalker(id, W) { if (W.pr.fa) folkActs(scene).remove(W.pr.fa); if (W.pr.rig.root.parent) W.pr.rig.root.parent.remove(W.pr.rig.root); W.pr.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); if (W.rm) W.rm(); walkers.delete(id); }
 
   // ───────── talking ─────────
   function talk(id) {
