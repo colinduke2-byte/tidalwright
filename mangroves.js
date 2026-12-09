@@ -394,6 +394,9 @@ export function* dressForest(K, shp) {
   }
   for (const Pl of shp.pools) for (let k = 0; k < 5; k++) { const a = rng() * TAU, d = rng() * Pl.r * 0.7; shoals.push({ x: Pl.x + Math.sin(a) * d, z: Pl.z + Math.cos(a) * d, y: -0.9, r: 1.8, n: 14, kind: k % 3, fx: 0, fz: 0 }); }
   yield 'life';
+  // clearings other modules keep open in the forest (CLEARINGS: cliffdive.js's Root Bridge); taken out after the placing, so the rest stands as before
+  const cleared = (q) => CLEARINGS.some((c) => { const ax = c.bx - c.ax, az = c.bz - c.az, t = Math.max(0, Math.min(1, ((q.x - c.ax) * ax + (q.z - c.az) * az) / (ax * ax + az * az || 1))); return (q.x - c.ax - ax * t) ** 2 + (q.z - c.az - az * t) ** 2 < c.r * c.r; });
+  if (CLEARINGS.length) for (const L of [stands, leans, puffs, pneus, crabs, shoals]) for (let i = L.length - 1; i >= 0; i--) if (cleared(L[i])) L.splice(i, 1);
 
   // ── meshes ──
   // Canopy variety (stands, roots and collisions are not touched: only what is drawn on top). Inland, the crowns stand taller in patches (a noise
@@ -561,6 +564,8 @@ export function* dressForest(K, shp) {
 // The player asked for mangroves only in the mangrove forests (the Tangle Isles), so there are none elsewhere for now.
 // The code stays so a stand can be added back later where it belongs (a real mangrove shore, not a palm beach).
 export const EXTRA = [];
+/** Ground kept clear of trees, { ax, az, bx, bz, r }: within r m of the segment a-b no stand grows (cliffdive.js pushes Root Bridge's at import). */
+export const CLEARINGS = [];
 const NO_CANALS = { canalDist: () => 1e9, canalGap: () => 1e9, canalNear: { d: 1e9, c: -1, s: 0 }, poolDist: () => 1e9 };
 function buildStand(A, groundAt, avoid = null) {
   const G = (() => { const g = geosG(); let r; do { r = g.next(); } while (!r.done); return r.value; })(), MT = mats();

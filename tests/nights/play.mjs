@@ -110,12 +110,12 @@ await ev(() => { const tw = window.__tw, CD = tw.cliffdive, P = tw.player, M = C
   P.setMode('walk', { x: k.fx - k.dx * 0.5, y: M.s.h, z: k.fz - k.dz * 0.5, facing: M.s.a }); tw.advance(0.3); CD.debug.openPicker('ladder'); });
 await shot('dive-card', (tw) => { const P = tw.player.position, c = tw.camera, M = tw.cliffdive.marks.find((q) => q.s.id === 'ladder'), k = M.dk; c.position.set(P.x - k.dx * 6 + k.dz * 4, P.y + 3, P.z - k.dz * 6 - k.dx * 4); c.lookAt(P.x + k.dx * 4, P.y - 2, P.z + k.dz * 4); c.updateMatrixWorld(); });
 await ev(() => { window.__tw.cliffdive.debug.closePicker(); });
-for (const id of ['chalk', 'bowl', 'black', 'notch', 'lee', 'long']) {
+for (const id of ['chalk', 'bowl', 'black', 'root', 'notch', 'lee', 'long']) {
   const r = await dive(id, 'pencil', 99);
   ok(`${id}: a pencil from the deck lands in the water, clean`, r.onDeck && r.mode === 'swim' && r.last?.entry === 'clean', JSON.stringify({ up: r.up, onDeck: r.onDeck, atUp: r.atUp, mode: r.mode, last: r.last, t: r.t }));
 }
 const all = await ev(() => window.__tw.cliffdive.data());
-ok('all seven built marks done: Demelza pays the all-marks purse', all.done.length === 7 && all.all === true, JSON.stringify(all));
+ok('all eight marks done: Demelza pays the all-marks purse', all.done.length === 8 && all.all === true, JSON.stringify(all));
 // a tuck from Chalk Lip opened in time, and one held to the water
 let T1 = null;
 for (let hold = 0.40; hold <= 0.80; hold += 0.02) { T1 = await dive('chalk', 'tuck', hold); T1.hold = +hold.toFixed(2); if (T1.last?.entry === 'clean') break; }

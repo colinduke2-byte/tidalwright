@@ -1,11 +1,12 @@
-// Tidewright cliff diving (Phase 7, agent nights): the draft's marked jumps from cliffs and platforms (seven built), with style points.
+// Tidewright cliff diving (Phase 7, agent nights): the draft's marked jumps from cliffs and platforms (all eight built), with style points.
 // Text (the spots, the styles, Demelza's advice, the messages) is from docs/drafts/phase7-dives-nests-whalefall.md.
 //
 //   const cd = createCliffDive({ scene, state, player, ocean, world, weather, boat })
 //   cd.update(dt, t)        once per frame after player.update
-//   cd.spots                the marks that are built (seven of the draft's eight) with where they are (DIVE.spots) and the water below now
+//   cd.spots                the eight marks with where they are (DIVE.spots) and the water below now
 //   cd.data()               the saved record (state.g.cliffdive)
 //   cd.hint(K)              the hint bar's line while choosing a dive or in the air
+//   (at import)             the landing pool below each mark goes into the ground (terrain.js addGroundMod)
 // How it plays:
 //   1. Each mark is a railed timber deck on a real cliff top or a platform at the water's edge, with a board that says its
 //      name and height. At the foot of its way up, E climbs the steps; on the deck, E at the front edge picks a dive.
@@ -21,6 +22,8 @@ import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { tideHeight } from './tides.js';
 import { hookInteract } from './nightfish.js';
+import { addGroundMod } from './terrain.js';
+import { CLEARINGS } from './mangroves.js';
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -28,33 +31,35 @@ import { hookInteract } from './nightfish.js';
 export const DIVE = {
   // The marks. x, z: the cliff top or shore point the deck stands on; a: the way you dive (radians, 0 = +z); o: how far the deck
   // reaches out beyond that point (m); h: the deck's height above mean sea level (the draft's height); foot: where the way up starts.
-  // Found on the islands' real ground (tests/nights/play.mjs checks the ground, the clear fall, the water below and the foot of each). placed: false leaves a
-  // mark out where the island has no safe water; drafted: the draft's height where the island cannot give it.
+  // Found on the islands' real ground with tests/nights/marks-probe.mjs (tests/nights/play.mjs checks the ground under each deck, the clear
+  // fall, the water below and the foot). A cliff deck sits on the rock, never more than 2.5 m over it; a platform stands on posts from the
+  // shore. cut: the landing pool the sea has worn below a mark (cutGround, through terrain.js addGroundMod: the draft's depth, r m wide either side, len m
+  // out to the open water). placed: false leaves a mark out; drafted: the draft's height where the island cannot give it.
   spots: [
     { id: 'ladder', name: 'The Ladder', isle: 'home', h: 5, draft: 6, kind: 'platform',
       way: 'Take the shore steps to the platform above the outer dock.', tricky: 'A side current catches you as soon as you surface.', tide: 'Near high water, when the current eases.',
       x: 36, z: -39, a: 2.88, o: 9, foot: { x: 32.4, z: -33.8 } },
     { id: 'chalk', name: 'Chalk Lip', isle: 'cliffs', h: 12, draft: 10, kind: 'cliff',
       way: 'Follow the fenced cliff path down to a shelf beneath the white stacks.', tricky: 'A submerged shelf runs along the cliff outside the marked landing.', tide: 'High water in calm conditions.',
-      x: -2066.3, z: -3129.9, a: 4.123, o: 2.4, foot: { x: -2063.2, z: -3126.3 } },
+      x: -1564.4, z: -3710.5, a: 3.055, o: 1.5, foot: { x: -1564.7, z: -3707.5 }, cut: { depth: 10, r: 5, len: 12 } },
     { id: 'bowl', name: 'Blue Bowl', isle: 'atoll', h: 8, draft: 8, kind: 'platform',
       way: 'Climb the old stone steps on the lagoon side of the wall.', tricky: 'Clear water makes the steep edge of the pool hard to judge.', tide: 'Near high water, when the flow through the pass slackens.',
       x: 1756, z: -1093, a: 4.189, o: 5, foot: { x: 1757.2, z: -1090.3 } },
-    { id: 'black', name: 'Black Step', isle: 'volcano', h: 18, drafted: 22, draft: 16, kind: 'cliff',   // Emberpeak has no rock face over deep water: an 18 m deck on 9 m of posts is the highest that fits (the draft's 22 m does not)
+    { id: 'black', name: 'Black Step', isle: 'volcano', h: 10, drafted: 22, draft: 16, kind: 'cliff',   // Emberpeak's lava coast stands at most 9 m over the sea: the deck sits on the rock there (the draft's 22 m would need a 13 m tower)
       way: 'Follow the ravine path to the railed platform on the black rock.', tricky: 'Gusts come down the ravine and strike the platform from the side.', tide: 'High water, with no swell or gusts.',
-      x: -2719, z: 1814, a: 0, o: 9, foot: { x: -2717, z: 1812.3 } },
-    { id: 'root', name: 'Root Bridge', isle: 'mangrove', h: 6, draft: 7, kind: 'platform', placed: false,   // not built: the Tangle Isles flats are under 3.5 m deep for 200 m from any shore
+      x: -2741.5, z: 1809.7, a: 6.15, o: 1.5, foot: { x: -2741.1, z: 1806.7 }, cut: { depth: 16, r: 5.5, len: 14 } },
+    { id: 'root', name: 'Root Bridge', isle: 'mangrove', h: 6, draft: 7, kind: 'platform',   // on the outer bank of the eastern channel's bend, over the hole the ebb has scoured there
       way: 'Take the stair up to the timber platform above the channel bend.', tricky: 'After rain, branches drift through the landing area just below the surface.', tide: 'Near high water at local slack, once the channel is clear.',
-      x: 0, z: 0, a: 0, o: 0, foot: { x: 0, z: 0 } },
+      x: 2470, z: 2549, a: 3.1416, o: 2.5, foot: { x: 2471.5, z: 2552.5 }, cut: { depth: 7, r: 6, len: 9 } },
     { id: 'notch', name: 'Sand Notch', isle: 'cays', h: 5, draft: 7, kind: 'platform',
       way: 'Climb the platform steps from the inner landing.', tricky: 'The shifting sandbar sometimes leaves less room than the marker showed the day before.', tide: 'High water, after the bottom has been checked.',
       x: 4039, z: -387, a: 5.76, o: 28, foot: { x: 4041.7, z: -388.2 } },
     { id: 'lee', name: 'Lee Shelf', isle: 'kelprock', h: 10, draft: 11, kind: 'cliff',
       way: 'Climb the cut steps on the side away from the seabird ledges.', tricky: 'A passing swell can wash over the exit shelf after the landing water looks calm.', tide: 'Near high water in calm seas.',
-      x: -4299, z: -1836, a: 0.524, o: 13, foot: { x: -4298.2, z: -1838.5 } },
+      x: -4339.3, z: -1945.4, a: 3.855, o: 1.5, foot: { x: -4337.3, z: -1943.1 }, cut: { depth: 11, r: 5, len: 17 } },
     { id: 'long', name: 'Long Face', isle: 'whalebone', h: 18, draft: 14, kind: 'cliff',
       way: 'Follow the inland track to the fenced shelf at the end of the headland.', tricky: 'Reflected swell crosses the incoming swell below the cliff.', tide: 'Near high water, when there is no reflected swell.',
-      x: 927, z: 5953.5, a: 0, o: 4.5, foot: { x: 927, z: 5943.6 } },
+      x: 997.6, z: 5810.6, a: 1.215, o: 1.5, foot: { x: 994.8, z: 5809.6 }, cut: { depth: 14, r: 5.5, len: 18 } },
   ],
   styles: [   // dd: difficulty; spin: turns a second while Space is held; goal: turns at entry (0 feet first, 0.5 hands first); per: dd for each turn beyond the first
     { id: 'pencil', name: 'Pencil', key: 'Digit1', dd: 1.0, spin: 0, goal: 0, axis: 'line', text: 'The diver holds a straight line with legs together and enters feet first with little splash.' },
@@ -96,7 +101,7 @@ export const MESSAGES = {
   clean: ['Clean entry', 'You went in straight and left a small splash.'],
   slap: ['Slap on entry', 'You struck the surface flat.'],
   height: ['New height', 'You\'ve cleared a higher mark.'],
-  all: ['All spots', 'You\'ve dived all the marked spots.'],   // the draft says "all eight": Root Bridge is not built
+  all: ['All spots', 'You\'ve dived all eight marked spots.'],
   shallow: ['Shallow water', 'The water below the mark is too shallow at this tide.'],
 };
 
@@ -167,6 +172,25 @@ export function deckOf(s) {
 }
 /** Where you go in from a mark: out along the dive from the deck's front edge. */
 export function landingOf(s) { const D = deckOf(s), r = reachOut(s.h); return { x: D.fx + D.dx * r, z: D.fz + D.dz * r }; }
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** The ground at (x, z) once a mark's landing is cut (s.cut: { depth, r, len }): the sea has worn a pool `depth` metres deep below
+ *  the deck's front edge, `r` metres either side of the line of the dive and running `len` metres out to the open water. Its back wall
+ *  stands at the deck's front edge (the face you dive from); behind that the ground is the island's own. h: the island's ground there. */
+export function cutGround(s, x, z, h) {
+  const C = s.cut; if (!C || h == null) return h;
+  const k = deckOf(s), u = (x - k.fx) * k.dx + (z - k.fz) * k.dz; if (u < -1.2 || u > C.len + C.r) return h;
+  const uc = clamp(u, 0, C.len), d = Math.hypot(x - (k.fx + k.dx * uc), z - (k.fz + k.dz * uc)); if (d >= C.r) return h;
+  const w = (1 - sstep(C.r * 0.55, C.r, d)) * sstep(-0.8, 0.4, u);
+  return w > 0 ? h + (Math.min(h, -C.depth) - h) * w : h;
+}
+/** Each mark's landing pool goes into the ground through terrain.js's seam (addGroundMod), at import, before the world is built: the
+ *  terrain tiles, the far islands, the boat's keel and the swimmer all see the same water. */
+for (const s of DIVE.spots) {
+  if (s.placed === false || !s.cut) continue;
+  const k = deckOf(s), ex = k.fx + k.dx * s.cut.len, ez = k.fz + k.dz * s.cut.len, R = s.cut.r + 1.5;
+  addGroundMod((x, z, h) => cutGround(s, x, z, h), { box: [Math.min(k.fx, ex) - R, Math.min(k.fz, ez) - R, Math.max(k.fx, ex) + R, Math.max(k.fz, ez) + R] });
+  if (s.isle === 'mangrove') { const L = landingOf(s); CLEARINGS.push({ ax: s.foot.x, az: s.foot.z, bx: L.x, bz: L.z, r: 7 }); }   // (the forest keeps clear of the deck and the fall)
+}
 
 // =============================================================================================
 // The game side
@@ -421,7 +445,7 @@ function buildDeck(s, k, G) {
   // posts down to the ground or the sea floor under the deck
   for (let u = 0.2; u <= k.len; u += 2.2) for (const side of [-1, 1]) {
     const px = k.bx + k.dx * u + k.dz * 0.7 * side, pz = k.bz + k.dz * u - k.dx * 0.7 * side, gy = Math.max(-12, G(px, pz));
-    if (y - 0.16 - gy > 0.15) box(px, (y - 0.16 + gy) / 2, pz, 0.18, y - 0.16 - gy, 0.18, yaw, '#5a4128');
+    if (y - 0.16 - gy > 0.15 && (s.kind !== 'cliff' || y - gy < 3)) box(px, (y - 0.16 + gy) / 2, pz, 0.18, y - 0.16 - gy, 0.18, yaw, '#5a4128');   // (a cliff deck is bolted to the rock: its front reaches out over the face)
   }
   // the board at the very front, a lighter plank, and a painted lip
   box(k.fx - k.dx * 0.25, y + 0.005, k.fz - k.dz * 0.25, 1.0, 0.04, 0.5, yaw, '#c9b48a');
