@@ -2,17 +2,25 @@
 // a nose, a closed mouth), five hair styles, three tops, shorts or rolled trousers, sandals, boots or bare feet, a belt
 // with a knife and a coil of line, a creel on a strap, hands with fingers and a thumb, and a swim mask and fins.
 // One skinned mesh per character (one draw call, plus one in the shadow pass), smooth elbows, knees and waist.
-// Budget: at most 8,500 triangles near and 3,800 for the far model (beyond about 24 m); 38 bones.
+// Budget: at most 8,500 triangles near, 3,800 for the far model (beyond about 24 m) and 1,200 for the crowd model (beyond
+// about 60 m); 47 bones (the first 38 as they always were, then the index fingers, a third hair link and the cloth).
 //
 // buildCharacter(opts?) -> rig
 //   opts.palette: a name from PALETTES ('islander' | 'coral' | 'moss' | 'dusk' | 'amber' | 'storm') or an object of
 //                 overrides. A palette is the colours and the look: hair, hat, outfit and face (see the islander entry).
-//   opts.hair:    'tousle' | 'pony' | 'bob' | 'curls' | 'crop'   (default: the palette's own style)
+//   opts.hair:    'tousle' | 'pony' | 'bob' | 'curls' | 'crop' | 'plait' | 'bun' | 'long' | 'queue' | 'headscarf' | 'shaved'
+//                 (default: the palette's own style)
 //   opts.hat:     true (straw hat) | 'bandana' | 'cap' | false   (default: the palette's own choice)
 //   opts.top, sleeve, tuck, legs, feet, scarf, face: override the palette's outfit and face the same way.
+//     top 'camp' | 'jersey' | 'vest' | 'jacket' | 'coat' | 'oilskin' | 'smock' | 'waistcoat'; legs 'shorts' | 'trousers' | 'slops';
+//     feet 'sandal' | 'boot' | 'bare' | 'shoe' | 'moc'
+//   opts.build:   'slight' | 'average' | 'sturdy' | 'broad' | 'stout';  opts.height: 0.92 to 1.06 (the root's scale)
+//   opts.sash, apron (true or a colour), pipe, specs: signature pieces; opts.fade [colour, amount], patch 'elbows' | 'cuff',
+//     knees, salt 0..1: painted wear (the wardrobe sets these from each item's text)
 // rig = { root, mesh, pelvis, chest, neck, head, hat, mask, L:{sh,el,hand,f1,f2,th}, R:{...}, LL:{hip,knee,foot,fin},
 //         RL:{...}, hand (grip point, right hand), handL (grip point, left hand), dims, palette, stats,
-//         updateSecondary(dt, ctx), setGrip(side, amount), face, bones }
+//         updateSecondary(dt, ctx), setGrip(side, amount), setHandPose(side, 'rest' | 'grip' | 'open' | 'point'),
+//         setLOD(0 | 1 | 2), lod, height, face, bones }
 //
 // RIG CONTRACT (player.js, remote-players.js, crew.js and ocean.js drive these; all are THREE.Bone)
 //   Origin at the feet, facing +z, the right side is -x, 1.79 m to the top of the head.
@@ -713,8 +721,8 @@ export function buildCharacter(opts = {}) {
     } else g.loft(FA, 10, C.skin, { capT: false });
     g.det(() => {
       g.part(rigid(ar.el), 40);
-      if (s > 0) g.loft([[0.848, 0.036, 0.04, 0, ax], [0.866, 0.037, 0.041, 0, ax]], 8, C.accent, { capB: false, capT: false });   // cord bracelet
-      else g.loft([[0.848, 0.037, 0.041, 0, ax], [0.874, 0.038, 0.042, 0, ax]], 8, C.strap, { capB: false, capT: false });   // a leather wrist strap (it was a modern dive watch)
+      if (s > 0) g.loft([[0.848, 0.041, 0.045, 0, ax], [0.866, 0.043, 0.047, 0, ax]], 8, C.accent, { capB: false, capT: false });   // cord bracelet
+      else g.loft([[0.846, 0.042, 0.046, 0, ax], [0.874, 0.044, 0.048, 0, ax]], 8, C.strap, { capB: false, capT: false });   // a leather wrist strap (it was a modern dive watch)
     });
     // hand (B6), built for the right hand and mirrored for the left: palm faces the body (+x here), fingers down, thumb
     // forward. A chunky, rounded toon hand in three groups: the index finger (its own two bones, so it can point), the
