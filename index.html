@@ -146,6 +146,8 @@ import { updateTidePools } from './tide-pools.js';                  // wet sand 
 import { createRowing } from './rowing.js';                             // U
 import { createDocking } from './docking.js';                           // dock: moor alongside docks, jetties and the quay
 import { createMangroves } from './mangroves.js';                       // U
+import { createSeaCaves } from './seacaves.js';                         // caves (Phase 8): sea caves by tide and swell
+import { createLagoons } from './lagoons.js';                            // caves (Phase 8): the hidden lagoons
 import { createDamage } from './damage.js';                            // light damage and repair kits (damage-rules.js has the rules)
 import { createTown } from './town.js';
 import { createBarks } from './barks.js';                               // Phase 7: townsfolk barks (a short line as you walk past)
@@ -232,7 +234,7 @@ installRuinsGround(terrainNS);   // M: the Star Ring's drowned hill
 withLandmarks();                 // J: the banks under the sea landmarks
 withSeafloor();                  // L: walls, the canyon, the dune field, the lava bench
 const world = createWorld(scene, { kinds: withDiscoveries(isleKinds), shore: shoreKit });
-let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null, integ = null;
+let discoveries = null, ruins = null, landmarks = null, pelagic = null, isle = null, mangroves = null, town = null, missions = null, home = null, integ = null, caves = null, lagoons = null;
 const ocean = createOcean(scene);
 // The boat collides through groundAt; treat the dock (posts and deck) as solid ground for the boat only.
 const dock = world.dock;
@@ -244,6 +246,7 @@ const boatWorld = Object.assign(Object.create(world), {
     const lg = landmarks && landmarks.boatGround(x, z); if (lg != null) return lg;
     const ig = isle && isle.boatGround(x, z); if (ig != null) return ig;
     const mg = mangroves && mangroves.boatGround(x, z); if (mg != null) return mg;
+    const cg = caves && (caves.boatGround(x, z) ?? lagoons.boatGround(x, z)); if (cg != null) return cg;   // caves: rock, mouths by tide and swell, lagoon cuts
     const tg = town && town.boatGround(x, z); if (tg != null) return tg;
     const hb = home && home.boatGround(x, z); if (hb != null) return hb;   // home: the Key's jetty and boat shed
     const jg = integ && integ.boatGround(x, z); if (jg != null) return jg;   // integrate.js: island and outpost jetties
@@ -364,6 +367,8 @@ isle = createIslandPlaces({ scene, world, state, player, log, ocean, hemi, dange
   hidden: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!window.__tw?.lobby?.isOpen });   // T
 const rowing = createRowing({ scene, boat, player, ocean, net, state });   // U: O at the helm, oars out or in
 mangroves = createMangroves({ scene, world, boat, player, camera, state, rowing });   // U
+caves = createSeaCaves({ scene, world, state, player, boat, yard, weather, ui: isle.ui, journal });   // caves (Phase 8)
+lagoons = createLagoons({ scene, world, state, player, boat, yard, ui: isle.ui, caves });
 missions = createMissions({ state, world, boat, player, net, journal, sharedW });   // V: before the lighthouse
 createStarVoyage({ state, stars, weather, boat, player, compass, map, journal, missions, starnav: getStarNav(), uiOpen: panelOpen });   // night voyage offered on the boards
 town = createTown({ scene, world, state, player, boat, camera, cam, net, sharedW, missions, compass, journal });
@@ -419,28 +424,30 @@ const quests = createQuests({ state, player, journal, get: () => window.__tw });
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...isle.places);   // T: the Emberpeak trail, crater lake and springs, the Gullhaven arches and cave (journal)
+discoveries.places.push(...caves.places, ...lagoons.places);   // caves (Phase 8)
 // The sea floor places and island places you have found go on the map too (world.mapPlaces is the list map.js draws).
 function foundMapPlaces() {
   if (!Array.isArray(world.mapPlaces)) world.mapPlaces = [];
   const L = world.mapPlaces; for (let i = L.length - 1; i >= 0; i--) if (L[i].zfound) L.splice(i, 1);
   for (const p of seafloor.places) if (p.found) L.push({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, zfound: true });
   for (const p of isle.places) if (p.found) L.push({ id: 'isx-' + p.id, kind: 'landmark', name: p.name, x: p.x, z: p.z, zfound: true });
+  for (const p of [...caves.places, ...lagoons.places]) if (p.found) L.push({ id: p.id, kind: 'landmark', name: p.name, x: p.x, z: p.z, zfound: true });   // caves
 }
-foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); state.on('load', foundMapPlaces);
+foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); caves.onFind(foundMapPlaces); lagoons.onFind(foundMapPlaces); state.on('load', foundMapPlaces);
 // One chain each for swimmer collision, walker collision, air pockets and camera solids.
 { const rc = world.reefCollide;
   world.reefCollide = (p, r) => { let hit = rc ? rc(p, r) : false;
     // world.reefCollide moves the diver AND the dive camera, so every underwater solid is in it
     if (wrecks.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; if (guides.collide(p, r)) hit = true; if (kelp.collide(p, r)) hit = true;
-    if (seafloor.collide(p, r)) hit = true; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true;
+    if (seafloor.collide(p, r)) hit = true; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (caves.collide(p, r)) hit = true;
     return hit; };
   const pc = player.collide;
   // player.collide also runs while swimming at the surface: the things that reach up to it (the ruins' walls too, which dive-only collision let a swimmer pass through)
-  player.collide = (p, r) => { let hit = pc ? pc(p, r) : false; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; return hit; };
+  player.collide = (p, r) => { let hit = pc ? pc(p, r) : false; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; if (caves.collide(p, r)) hit = true; return hit; };
   // wrecks.js made player.airAt a property that adds its own air pockets to whatever is assigned: assign the rest of the chain
   // (never the old value, which would call itself).
   player.airAt = (p) => discoveries.airAt(p) || isle.airAt(p) || seafloor.airAt(p);
-  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
+  const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
   cam.solidAt = (x, y, z) => { for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
@@ -700,6 +707,7 @@ function step(dt) {
   landmarks.update(dt, t, focus);
   isle.update(dt, t, focus, camera); updateTidePools(isle.tides);
   mangroves.update(dt, t, focus);
+  caves.update(dt, t, focus); lagoons.update(dt, t, focus);   // caves (Phase 8)
   seafloor.update(dt, t, focus);
   refreshBommies(dt);
   life.setBow(boat.hullBow ?? 3.5); life.setHull(boat, (BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).draught); life.update(dt, t, player.position);
@@ -831,7 +839,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   cam.reset(yaw, pitch); cam.settle();
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
-  danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
+  danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
