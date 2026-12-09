@@ -72,6 +72,7 @@ const second = await q(() => JSON.stringify(window.__tw.state.g));
 const a = JSON.parse(first), b = JSON.parse(second); const birdsNow = b.birds || {}, lifeNow = b.birding?.life || {};
 for (const o of [a, b]) { delete o.birds; if (o.birding) delete o.birding.life; }   // checked just below
 for (const o of [a, b]) if (o.town?.m) delete o.town.m.seed;   // each new game draws its own job seed
+for (const o of [a, b]) if (o.glow) delete o.glow.settle;   // glowbays.js: how settled the bays are drifts with game time since the new game (like time)
 const diff = Object.keys({ ...a, ...b }).filter((k) => !['time', 'world', 'explored'].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 console.log('state keys that differ from a first new game:', diff.join(', ') || 'none'); for (const k of diff) console.log(k, 'first:', String(JSON.stringify(a[k])).slice(0, 600), 'second:', String(JSON.stringify(b[k])).slice(0, 600));
 ok(diff.length === 0, 'new game after playing matches a first new game');
