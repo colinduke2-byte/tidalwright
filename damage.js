@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { zoneAt } from './atlas.js';
 import { sfx } from './sfx.js';
 import { TIERS, repairHooks } from './shipyard.js';
+import { setHullWear } from './patina.js';
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
   groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
 
@@ -363,6 +364,7 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     clock = t ?? clock + dt;
     save();
     const m = mode(), v = view();
+    setHullWear(group, v.hull / 100);   // the hull's paint wears with her (patina.js)
     if (state.paused || uiOpen()) pumping = false;
     if (m !== 'guest' && !boat.puppet) {
       const r = recOf(v.tier), was = r.water;
