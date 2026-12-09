@@ -77,15 +77,19 @@ const r = await h.ev(async () => {
   o.roundtrip = canon(rec().fleet) === canon(raw.fleet) && canon(rec().store) === canon(raw.store) && rec().tier === raw.tier && canon(raw.up) === canon(raw.fleet[raw.tier].up);
   // ---- co-op wire string: unchanged format, decodes to the boat
   const d = M.decodeYard(yard.wire()); o.wire = yard.wire(); o.decoded = d && { tier: d.tier, up: d.up, name: d.name };
-  o.wireFmt = /^1\d[0-9a-z]{15}\.[0-9a-z]{11}\.[0-9a-z]\./.test(o.wire);
+  // one character per part in UP_KEYS order (parts added later go at the end, so an older, shorter string still reads), the eleven looks, the cloth
+  o.wireFmt = new RegExp(`^1[0-9a-z][0-9a-z]{${M.UP_KEYS.length}}\\.[0-9a-z]{11}\\.[0-9a-z]\\.`).test(o.wire) && M.UP_KEYS.length === 21;
+  { const old = M.decodeYard('12' + '3'.repeat(15) + '.0000000.0.Old'); o.oldWire = !!old && old.tier === 2 && M.UP_KEYS.slice(0, 15).every((k) => (old.up[k] | 0) <= 3) && M.UP_KEYS.slice(15).every((k) => !(old.up[k] | 0)); }
   // ---- an old save: one shared set of parts and looks, no fleet
   const key = Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.upgrades);
-  const all = {}; for (const k of M.UP_KEYS) all[k] = M.UPGRADES[k].levels.length;
+  // (the parts of that time: parts2.js's six came after the fleet, so no old save has them)
+  const { PARTS2 } = await import('./parts2.js'), oldKeys = M.UP_KEYS.filter((k) => !(k in PARTS2));
+  const all = {}; for (const k of oldKeys) all[k] = M.UPGRADES[k].levels.length;
   const g = JSON.parse(localStorage[key]);
   g.yard = { tier: 2, owned: [0, 1, 2], up: all, look: { hull: 2, flag: 1 }, paid: { hull: [2], flag: [1] }, name: 'Old Salt' };
   localStorage[key] = JSON.stringify(g); state.load(); tw.advance(0.1);
   const R = rec(), parts = Object.keys(R.fleet[2].up).length + R.store.length;
-  o.old = { tier: R.tier, owned: [...R.owned], name: R.name, look: { ...R.look }, paid: JSON.stringify(R.paid), onBoat: Object.keys(R.fleet[2].up).length, stored: R.store.length, parts,
+  o.old = { oldKeys: oldKeys.length, tier: R.tier, owned: [...R.owned], name: R.name, look: { ...R.look }, paid: JSON.stringify(R.paid), onBoat: Object.keys(R.fleet[2].up).length, stored: R.store.length, parts,
     slotsOk: M.SLOT_KINDS.every((kd) => yard.slots(2)[kd].used <= yard.slots(2)[kd].cap), others: Object.keys(R.fleet[0].up).length + Object.keys(R.fleet[1].up).length,
     levelsKept: Object.entries(R.fleet[2].up).every(([k, v]) => v === M.UPGRADES[k].levels.length) && R.store.every((q) => q.lv === M.UPGRADES[q.k].levels.length), shown: yard.shown.tier };
   // the oldest save: no yard at all
@@ -93,10 +97,10 @@ const r = await h.ev(async () => {
   o.none = { tier: rec().tier, owned: [...rec().owned], parts: Object.keys(rec().up).length + rec().store.length };
   return o;
 });
-ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2 | 5/3/4/4/5', r.table);   // (the last: the expedition ketch)
+ok('slot table is the one in docs/BOATS.md', r.table.join(' | ') === '2/2/2/1/1 | 3/2/3/2/2 | 4/3/4/3/3 | 5/4/5/5/4 | 1/1/1/0/0 | 2/1/2/0/2 | 3/3/3/2/4 | 2/2/3/2/3 | 3/2/5/3/2 | 5/3/4/4/5 | 3/3/2/1/1 | 4/3/4/4/5', r.table);   // (the last three: the expedition ketch, the racing yacht, the junk-rigged trader)
 ok('the small boats are offered only the parts made for them', r.small.crane && /too small/.test(r.small.crane) && r.small.bunk && /too small|no cabin/.test(r.small.bunk) && r.small.rods === '' && r.small.skiffSonar === '', r.small);
 ok('a save with a part the small boat cannot carry puts it in storage', r.small.moved, r.small);
-ok('all 15 upgrades map to a slot kind', r.mapped && r.nKeys === 15, r.perKind);
+ok('all 21 upgrades map to a slot kind (15, and parts2.js\'s six)', r.mapped && r.nKeys === 21, r.perKind);
 ok('buy the three-master first, out of order', r.b3.ok && r.tier1 === 3 && r.owned1.join() === '0,3', r.b3.text || r.b3.reason);
 ok('an unknown boat is refused', !r.bad.ok, r.bad.reason);
 ok('the boat I switch to starts bare, with her own paint and name', r.b0.ok && r.sloopBare);
@@ -117,10 +121,10 @@ ok('the boat I am sailing cannot be sold; the sloop is not for sale', !r.sellAct
 ok('selling returns half the price and the parts go to storage', r.sold.ok && r.gained === r.expect && !r.ownedAfter.includes(1) && !r.fleetKeys.split(',').includes('1') && r.storeGrew === 2 && r.sellNotOwned.ok === false, r.sold.text || r.sold.reason);
 ok('nothing can be done away from the dock', !r.awayMove.ok && !r.awaySell.ok && /Bring the boat/.test(r.awayMove.reason), r.awayMove.reason);
 ok('the saved record round-trips (fleet and storage)', r.roundtrip, r.rawKeys);
-ok('the co-op string keeps its format (eleven looks since the part tiers; an older string with seven still reads, custom-node.mjs)', r.wireFmt && r.decoded && r.decoded.tier === rec0(r), r.wire);
+ok('the co-op string keeps its format (a character per part, 21 since parts2.js, and an older string with fifteen still reads; eleven looks since the part tiers, an older string with seven still reads, custom-node.mjs)', r.wireFmt && r.oldWire && r.decoded && r.decoded.tier === rec0(r), r.wire);
 function rec0(x) { return x.decoded ? x.decoded.tier : -1; }
 ok('old save: the shared set lands on the boat being sailed', r.old.tier === 2 && r.old.name === 'Old Salt' && r.old.look.hull === 2 && r.old.look.flag === 1 && r.old.others === 0 && r.old.shown === 2, r.old);
-ok('old save: parts beyond the slots wait in storage, none lost', r.old.slotsOk && r.old.parts === 15 && r.old.stored > 0 && r.old.levelsKept, r.old);
+ok('old save: parts beyond the slots wait in storage, none lost', r.old.slotsOk && r.old.parts === 15 && r.old.oldKeys === 15 && r.old.stored > 0 && r.old.levelsKept, r.old);
 ok('oldest save (no yard record): a sloop, nothing lost', r.none.tier === 0 && r.none.owned.join() === '0' && r.none.parts === 0, r.none);
 
 // ---- paint is paid once for the whole fleet, and the three-master costs 32,000
