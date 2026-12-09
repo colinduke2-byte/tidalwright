@@ -99,9 +99,19 @@ ok('B fires a flare', r.flares === 1);
 ok('deck lanterns light the deck at night only', r.lampNight > 0 && r.lampDay === 0, `lamp radius night ${r.lampNight}, day ${r.lampDay}`);
 ok('bunk: not at noon, not under way', !r.sleepNoon && !r.sleepMoving);
 ok('keel, rudder, copper change the handling', r.tuneAfter.heel < r.keelTune[0] && r.tuneAfter.point > 0 && r.tuneAfter.board > 3.5, r.tuneAfter);
-// sleep for real (timers run in the page)
-const s = await h.ev(async () => { const { yard, state, boat } = __tw; __tw.freeze = false; boat.speed = 0; state.g.time = 21 / 24 * 1200; const d = state.g.day; yard.sleepAboard(); await new Promise((r) => setTimeout(r, 5000)); return { d, day: state.g.day, clock: state.clockText(), paused: state.paused }; });
-ok('sleep aboard: morning of the next day, saved', s.day === s.d + 1 && !s.paused, s);
+// sleep for real (timers run in the page). Since travel.js (sleep aboard rules) a drifting boat is no place to sleep: she is
+// anchored first with the game's own anchor (X), as a player must. The voyage card takes about 4.5 s, so the wait is 8 s.
+const s = await h.ev(async () => {
+  const { yard, state, boat, world } = __tw; __tw.freeze = false; boat.speed = 0;
+  // she is in 60 m of water here: move her to the nearest 6 to 20 m of water (rings around where she lies) to anchor
+  const P = boat.position, x0 = P.x, z0 = P.z; let spot = null;
+  for (let r = 40; r < 3000 && !spot; r += 40) for (let a = 0; a < 6.283 && !spot; a += 0.2) { const x = x0 + Math.sin(a) * r, z = z0 + Math.cos(a) * r, g = world.groundAt(x, z); if (g < -6 && g > -20 && world.groundAt(x + Math.sin(boat.heading) * 8, z + Math.cos(boat.heading) * 8) < -6) spot = [x, z]; }
+  if (spot) { P.x = spot[0]; P.z = spot[1]; __tw.advance(0.5); boat.speed = 0; }
+  const anc = boat.setAnchor(true); for (let k = 0; k < 60 && boat.anchorState !== 'set'; k++) __tw.advance(0.5);
+  state.g.time = 21 / 24 * 1200; const d = state.g.day; yard.sleepAboard(); await new Promise((r) => setTimeout(r, 8000));
+  return { moved: spot ? Math.round(Math.hypot(spot[0] - x0, spot[1] - z0)) : null, anchor: anc.text, anchorState: boat.anchorState, d, day: state.g.day, clock: state.clockText(), hour: state.hour(), paused: state.paused };
+});
+ok('sleep aboard (at anchor): morning of the next day, saved', s.anchorState === 'set' && s.day === s.d + 1 && s.hour < 12 && !s.paused, s);
 for (const l of rows) console.log(l.slice(0, 420));
 console.log('spent on everything:', r.spent, ' messages said:', r.said);
 console.log('console errors:', h.errors.length); for (const e of h.errors.slice(0, 10)) console.log('  ', e.slice(0, 300));
