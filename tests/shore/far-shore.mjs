@@ -17,7 +17,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 // ---- 1. the foot of a far island ----
 for (const cam of [3, 12, 30]) for (const d of [600, 2000, 5000]) {
   const sea = seaBand(d, cam / d) * 0.97, foot = farHaze(d, 0, cam);
-  ok(Math.abs(sea - foot) < 1e-9, `eye ${cam} m, ${d} m off: land at the waterline is hazed like the sea beside it (${foot.toFixed(3)})`);
+  ok(foot >= sea - 1e-9 && foot - sea <= 0.0301, `eye ${cam} m, ${d} m off: land at the waterline is hazed like the sea beside it (${foot.toFixed(3)})`);
   let mono = true, step = 0; for (let y = 0.5; y <= 120; y += 0.5) { const a = farHaze(d, y - 0.5, cam), b = farHaze(d, y, cam); if (b > a + 1e-12) mono = false; step = Math.max(step, a - b); }
   const rowM = d * 0.0012;   // about one screen row at this range (720 rows, 50 degree lens)
   let rowStep = 0; for (let y = 0; y <= 120; y += rowM) rowStep = Math.max(rowStep, farHaze(d, y, cam) - farHaze(d, y + rowM, cam));
@@ -27,6 +27,14 @@ for (const cam of [3, 12, 30]) for (const d of [600, 2000, 5000]) {
 ok(seaBand(2000, 12 / 2000) < 0.4, `the sea 2 km off keeps its colour for a far shore to stand in (band ${seaBand(2000, 0.006).toFixed(2)}; it was 0.78)`);
 ok(seaBand(4500, 12 / 4500) > 0.97 && seaBand(8000, 12 / 8000) > 0.99, 'from 4.5 km the sea melts into the horizon as before');
 ok(seaBand(100, 0.001) === 0, 'no melt close by');
+{ // far off, where the sea at the foot is gone (its distance haze is full), the land comes out of the mist slowly: from a tenth
+  // to half of what the distance haze leaves of it (12%) takes at least five screen rows, so a faint silhouette has no bottom edge
+  const d = 4500, cam = 27, rowM = d * 0.0012; let y10 = -1, y50 = -1;
+  for (let y = 0; y < 300; y += 0.25) { const c = 1 - farHaze(d, y, cam, 1); if (y10 < 0 && c >= 0.012) y10 = y; if (y50 < 0 && c >= 0.06) y50 = y; }
+  ok(farHaze(d, 0, cam, 1) > 0.995 && (y50 - y10) / rowM >= 5, `4.5 km off, the sea there gone: the foot comes out of the mist over ${((y50 - y10) / rowM).toFixed(1)} screen rows`);
+  ok(farHaze(2000, 20, 12, 0.66) < 0.1, `2 km off by day (the sea there two thirds hazed) the mist at the foot stays low (${farHaze(2000, 20, 12, 0.66).toFixed(2)} at 20 m)`);
+  ok(Math.abs(farHaze(600, 0, 3, 1) - farHaze(600, 0, 3, 0)) < 1e-9, 'close by, thick weather adds no foot mist of its own');
+}
 
 // ---- 1b. each island's own air from afar (horizon.js ISLE_AIR) ----
 {
