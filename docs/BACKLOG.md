@@ -128,3 +128,4 @@ Unfinished work saved on GitHub, to review and merge:
 - The racing yacht is kept out of the Grandmother spur by 0.07 m (spur narrowed from 4.9 to 4.86 m half width).
 - tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round.
 - Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test.
+- Flaky under load (passed on rerun): nights/play "nest osprey ... stays at the viewing place", birding/play "survey: finding the kiskadee". Make both timing-proof.
