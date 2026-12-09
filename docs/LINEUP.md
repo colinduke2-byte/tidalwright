@@ -447,4 +447,6 @@ with the skiff alone), so those boats are not in the default queue and that wind
   tow service brings her in and out of harbour.
 - Unlock: buy any time once you can afford her, like every other boat.
 - Prices: the eight price changes and the three-master's `polar.free` 1.4 are approved (wip/p9-prices).
-- Still open: crew numbers on the ships, repair cost on a ship, a separate ship camera.
+- Ship camera (decided later the same day): yes, for the two ships only. At the brigantine's and the barque's helm the
+  camera sits higher and further back so the sails stay in view; every other boat keeps the current camera exactly.
+- Still open: crew numbers on the ships, repair cost on a ship.
