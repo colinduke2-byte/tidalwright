@@ -138,3 +138,22 @@ Unfinished work saved on GitHub, to review and merge:
 - The broach rule and the "Overpowered: reef the sails (R)" hint still read the pressure, so they come in the same wind as before; drawn, a boat now rounds up from about 27 degrees of lean instead of 42. A knockdown's kick (a breaking wave, a rogue wave) is drawn in full as before.
 - Open: the lean while broaching could be drawn harder than the steady lean if a broach should look more violent; the trading ships and rescue wrecks have their own small heel (traders.js, rescues.js) and were left alone.
 - Measure with `node --import ./tests/zone/on-index.mjs tests/ship/heel.mjs [--check]` (lean, pitch, rail and bow freeboard per boat and wind) and picture with `tests/ship/heel-shots.mjs`.
+
+## Boat rebuild and Demo 9 merges (9 December 2026)
+- Hull shape: freeboard, sheer and real counter or lute overhangs were not built. ocean.js `seaway.shape()` reads the
+  same hull profile (`hullMaskProfile`) the boats are drawn from, so changing the drawn lines changes the ride. Split the
+  profile the sailing reads from the one that is drawn, then rebuild the lines (Opus; the trace must stay IDENTICAL).
+- The ketch now shares the shaped rudder blade with the other keelboats; check it looks right on her.
+- Dark hull paints read olive in shade under the toon lighting; rust and scuffs are faint at normal wear.
+- Sail cloth wear (makeSail) is not done.
+- Camera (photocam.js): the arms don't lift it to the eye; mouse sensitivity and invert-Y don't apply in the viewfinder;
+  a place hidden behind a hill can still be named in a landscape shot.
+- The classic carries three topsail meshes (+3 draws). The junk's drawn sails are bigger than the cloth she sails on
+  (on purpose).
+- One clip run showed a 1-triangle clash between the tier 6 staysail and the smack davit; two reruns were clean (flaky
+  under load?).
+- tests/caves/dens.mjs: the moray lunge check failed once on a rerun under heavy load (lunges 0); it passed for the agent.
+- Stillwater Rock: some rocks float about 16 m up.
+- 35 achievements are still locked with nothing that awards them.
+- Wider cockpits on the bigger boats (follow-up to the decks wave).
+- tests/review/hulls-view.mjs needs tests/review/boat-view.html, which is only on wip/p8-boatreview.
