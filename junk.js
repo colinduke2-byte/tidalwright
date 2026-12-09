@@ -53,8 +53,11 @@ export const JUNK = {
 // ship.js and fleet.js that draws a lug rig (the yard and its traveller, the halyard, the lamp irons, the swing stop)
 // finds the numbers it reads: luff (the throat's height above the gooseneck), gaff (the yard), gam (the yard's angle from
 // the mast), lug (the share of the yard ahead of the mast), hounds and h (the masthead).
-function junkMast(o) {
-  const J = JUNK, n = J.panels, bt = o.rake + J.steeve, zf = J.balance * o.boom, y0 = 0.14;
+// sail: the sailmaker's numbers the sail plan was tuned on ({ boom, panel }): her sail area (sailM2, which shipyard.js reads) is
+// worked out from them and SAIL0, so the drawn sail (o.boom, o.panel and JUNK) can be cut fuller without changing how she sails.
+const SAIL0 = { panels: 6, par: 3, fan: 0.4, peak: 0.55, balance: 0.16, yard: 0.93, steeve: 0.03 };
+function junkMast(o, J = JUNK) {
+  const n = J.panels, bt = o.rake + J.steeve, zf = J.balance * o.boom, y0 = 0.14;
   const dy = [0], da = [0], len = [o.boom], ys = [y0], as = [bt];
   for (let k = 1; k <= n; k++) {
     const f = k > J.par;
@@ -70,7 +73,7 @@ function junkMast(o) {
     area += 0.5 * Math.abs((bx - 0) * (ay - ys[k]) - (ax - 0) * (by - ys[k - 1]));   // the shoelace of (luff k-1, leech k-1, leech k, luff k)
   }
   return { z: o.z, y: o.y, boom: o.boom, luff: +ys[n].toFixed(3), gaff: +gaff.toFixed(3), gam: +gam.toFixed(4), lug: +lug.toFixed(4), pole: true, pen: o.pen,
-    hounds: +(sling + 0.4).toFixed(3), h: +(sling + 1.15).toFixed(3), rake: o.rake, r: o.r, name: o.name, horseZ: o.horseZ, reefRate: J.reefRate, sailM2: +area.toFixed(2),
+    hounds: +(sling + 0.4).toFixed(3), h: +(sling + 1.15).toFixed(3), rake: o.rake, r: o.r, name: o.name, horseZ: o.horseZ, reefRate: JUNK.reefRate, sailM2: o.sail ? junkMast({ ...o, ...o.sail, sail: null }, { ...JUNK, ...SAIL0 }).sailM2 : +area.toFixed(2),
     junk: { n, zf, y0, bt, dy, da, len, ys, as, top: ys[n] - y0 } };
 }
 
@@ -83,9 +86,9 @@ export const JUNK_RIG = {
   L: 16.0, beamK: 1.85, bul: 0.42, rise: 0.34, keelK: 1.3, sprit: 0, gaff: true, junk: true, like: 3, noBurgee: true, heads: [], hullPorts: [], lampZ: 12.86,
   shape: { B: [1.14, 1.07, 1.02, 1, 1.06, 1.34, 2.1, 22], K: [0.06, 0.02, 0, 0, 0, -0.04, -0.2, -0.42], P: [0.42, 0.36, 0.33, 0.33, 0.36, 0.42, 0.5, 0.56] },
   masts: [
-    junkMast({ z: 2.25, y: 2.78, boom: 3.0, panel: 0.72, rake: 0.03, r: 0.105, name: 'Mizzen', pen: 'ensign', horseZ: -1.25 }),
-    junkMast({ z: 7.24, y: 2.62, boom: 4.8, panel: 1.25, rake: 0.0, r: 0.15, name: 'Mainsail', pen: 'pennant', horseZ: 3.1 }),
-    junkMast({ z: 10.65, y: 2.95, boom: 2.8, panel: 0.76, rake: -0.12, r: 0.11, name: 'Foresail', horseZ: 8.35 }),
+    junkMast({ z: 2.25, y: 2.78, boom: 3.0, panel: 0.72, rake: 0.03, r: 0.105, name: 'Mizzen', pen: 'ensign', horseZ: -1.25, sail: { boom: 3.0, panel: 0.72 } }),
+    junkMast({ z: 7.24, y: 2.62, boom: 4.8, panel: 1.25, rake: 0.0, r: 0.15, name: 'Mainsail', pen: 'pennant', horseZ: 3.1, sail: { boom: 4.8, panel: 1.25 } }),
+    junkMast({ z: 10.65, y: 2.95, boom: 2.8, panel: 0.76, rake: -0.12, r: 0.11, name: 'Foresail', horseZ: 8.35, sail: { boom: 2.8, panel: 0.76 } }),
   ],
   cabin: 0, houses: [{ z0: -0.45, z1: 1.9, w: 1.25, h: 0.95, door: true, ports: [0.2, 0.95, 1.6], flueZ: 1.5 }, { z0: 3.7, z1: 5.7, w: 1.0, h: 0.32, low: true }],
   boxes: [{ x: JUNK.cargo.x, z0: JUNK.cargo.z0 - 0.05, z1: JUNK.cargo.z1 + 0.05 }],
