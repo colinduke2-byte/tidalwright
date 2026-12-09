@@ -9,6 +9,7 @@ import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { createChunkedInstances, sunShadowHalf, shadowNear, FRAME_WORK } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
+import * as KEY from './keyplan.js';   // Driftwood Key's shape, terraces, paths and plant zones (layout wave W2)
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -67,13 +68,15 @@ const seagrassMask = (x, z) => sm(0.08, 0.28, fbm(x * 0.03 + 10, z * 0.03 - 4, 2
 function channelCx(z) { return 2 + 0.2 * (z + 26) + 7 * Math.sin(0.05 * z); }
 
 const knoll = (x, z) => 3 * Math.exp(-((x + 14) * (x + 14) + (z - 12) * (z - 12)) / 700);   // broad rise west of the centre; it still lifts the land at the coast
+const keyRaw = (x, z) => KEY.landRaw(x, z, Math.max(0, -KEY.coast(x, z, coastS(x, z))));
 function baseHeight(x, z) { // terrain without sand ripples and without the wreck pad
-  const s = coastS(x, z);
-  if (s < 0) { // land
-    const t = -s;
-    const body = 10 * sm(6, 46, t) * (0.82 + 0.34 * fbm(x * 0.03 + 2, z * 0.03, 3)) + knoll(x, z);
-    return 0.1 * Math.min(t, 12) + body + 0.9 * fbm(x * 0.09, z * 0.09, 3) * sm(2, 15, t);
-  }
+  const s0 = coastS(x, z), sk = KEY.coast(x, z, s0);
+  if (sk < 0) return KEY.land(x, z, -sk, keyRaw);   // land: the Key's own shape (keyplan.js)
+  if (sk > s0) return s0 <= 0 ? seaProfile(sk) : mix(seaProfile(sk), oldSea(x, z, s0), sm(0, 8, s0));   // where the coast was cut back (the weather bight)
+  const old = oldSea(x, z, s0);                      // further out the sea floor is as it was (reef, channel, wreck, the jetty's water)
+  return sk >= 6 ? old : mix(seaProfile(sk), old, sm(0, 6, sk));
+}
+function oldSea(x, z, s) {
   const se = (x * 0.82 - z * 0.57) / (Math.hypot(x, z) + 1e-3); // pull the drop-off in towards the south-east
   const sw = s + sm(40, 100, s) * sm(0.2, 0.9, se) * 55 + sm(0, 40, s) * (14 * N(x * 0.012 + 5, z * 0.012) + 5 * N(x * 0.05 + 2, z * 0.05 + 8));
   let h = seaProfile(Math.max(sw, 0)) + 0.5 * fbm(x * 0.04, z * 0.04, 3) * sm(5, 40, s) + 1.2 * N(x * 0.01 + 20, z * 0.01) * sm(60, 160, s);
@@ -112,9 +115,12 @@ function paint(x, z, h, ny, out) {
   if (h >= -0.05) {
     out.copy(K.wet).lerp(K.sand, sm(0.05, 0.8, h));
     out.multiplyScalar(1 + 0.05 * n2);
-    const gT = 1.9 + 1.1 * n1 + 0.5 * n2, g = sm(gT, gT + 1.3, h);
-    if (g > 0) { _c.copy(K.grassDark).lerp(K.grass, sm(-0.4, 0.4, n2 + 0.5 * n1)).lerp(K.grassLight, sm(0.3, 0.9, n1 + h * 0.05)); out.lerp(_c, g); }
-    out.lerp(_o.copy(K.rockWarm).lerp(K.rock, sm(-0.3, 0.5, n2)), sm(0.74, 0.5, ny) * sm(0.6, 2.2, h));
+    const gT = 1.9 + 1.1 * n1 + 0.5 * n2, onKey = x * x + z * z < 8100;
+    const g = onKey ? Math.max(sm(gT, gT + 1.3, h), KEY.grassAt(x, z, -KEY.coast(x, z, coastS(x, z)), n1)) * sm(0.6, 1.1, h) : sm(gT, gT + 1.3, h);   // the Key: the sand stops a beach's width from the sea
+    const zone = onKey ? KEY.groundZone(x, z, h) : 0;   // Driftwood Key (keyplan.js): darker under scrub, lighter on the open grass
+    if (g > 0) { _c.copy(K.grassDark).lerp(K.grass, sm(-0.4, 0.4, n2 + 0.5 * n1 + zone * 0.6)).lerp(K.grassLight, sm(0.3, 0.9, n1 + h * 0.05 + zone * 0.5)); out.lerp(_c, g); }
+    const rk = onKey ? Math.max(sm(0.62, 0.42, ny) * sm(0.6, 2.2, h), KEY.rockAt(x, z, h)) : sm(0.74, 0.5, ny) * sm(0.6, 2.2, h);   // the Key: rock where the plan has it (outcrops, headland, weather shore), not on every terrace bank
+    out.lerp(_o.copy(K.rockWarm).lerp(K.rock, sm(-0.3, 0.5, n2)), rk);
     return;
   }
   const d = -h, rm = reefMask(x, z), rp = ripple(x, z, h);
@@ -335,30 +341,49 @@ function buildProps(spots) {
   // drying rack
   { const rx = spots.fire.x + 4.4, rz = spots.fire.z + 1.4, gy = groundAt(rx, rz); for (const s of [-1.3, 1.3]) { cyl(b, rx + s, gy - 0.1, rz, 0.07, 1.9, WOOD_D); obs.push({ x: rx + s, z: rz, r: 0.14 }); } box(b, rx, gy + 1.8, rz, 2.8, 0.07, 0.07, WOOD);
     rackFish(b, rx, gy, rz, mulberry(91)); }   // islands-extra/camp.js (its own rng, so the palms and bushes stay where they were)
+  // Driftwood Key's own palms, bushes and boulders, by the zones of its plan (keyplan.js): coconut palms in loose groups along the
+  // beach strand leaning out over the sand and close together in the groves; bushes thick in the scrub on the ridge and the weather
+  // slopes, none in the clearings round the buildings or on the paths; boulders in clusters on the outcrops and the rocky points.
+  const free = (x, z, pad = 2.2) => ok(x, z) && KEY.pathDist(x, z) > pad && KEY.zoneAt(x, z, groundAt(x, z)) !== 'clearing';
   const trees = []; let tries = 0;
-  while (trees.length < 26 && tries++ < 4000) {
-    const a = rng() * TAU, r = 8 + rng() * 52, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
-    if (h < 0.8 || h > 4.2 || !ok(x, z) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 6.5)) continue;
+  const palmAt = (x, z, h, lean) => {
     const gx = groundAt(x + 1.5, z) - groundAt(x - 1.5, z), gz = groundAt(x, z + 1.5) - groundAt(x, z - 1.5);
-    if (Math.hypot(gx, gz) > 1.1) continue;
-    trees.push([x, z]); obs.push({ x, z, r: 0.5 }); addPalm(b, rng, x, h, z, Math.atan2(-gx, -gz) + (rng() - 0.5) * 1.2, 0.35 + rng() * 0.35);
+    trees.push([x, z]); obs.push({ x, z, r: 0.5 }); addPalm(b, rng, x, h, z, Math.atan2(-gx, -gz) + (rng() - 0.5) * 0.6, lean);
+  };
+  while (trees.length < 17 && tries++ < 6000) {   // the strand: groups of two to four
+    const a = rng() * TAU, r = 30 + rng() * 34, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
+    if (h < 1.0 || h > 2.6 || !free(x, z, 2.6) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 6.5)) continue;
+    if (KEY.weather(x, z) > 0.6 || slopeAt(x, z) > 0.45) continue;   // not on the rocky weather shore
+    palmAt(x, z, h, 0.55 + rng() * 0.4);
+    for (let k = 0, m = (rng() * 3) | 0; k < m && trees.length < 17; k++) {   // its neighbours, a few metres along the beach
+      const q = rng() * TAU, d = 6.6 + rng() * 2.5, x2 = x + Math.sin(q) * d, z2 = z + Math.cos(q) * d, h2 = groundAt(x2, z2);
+      if (h2 < 1.0 || h2 > 2.8 || !free(x2, z2, 2.6) || trees.some((t) => Math.hypot(t[0] - x2, t[1] - z2) < 6.5)) continue;
+      palmAt(x2, z2, h2, 0.45 + rng() * 0.4);
+    }
+  }
+  for (const G of KEY.GROVES) for (let i = 0, n = 0; i < 400 && n < Math.round(G.r * 0.75); i++) {   // the groves: palms close together
+    const a = rng() * TAU, r = Math.sqrt(rng()) * G.r, x = G.x + Math.sin(a) * r, z = G.z + Math.cos(a) * r, h = groundAt(x, z);
+    if (h < 0.9 || h > 9 || !free(x, z, 2.4) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < (Math.hypot(t[0] - spots.hut.x, t[1] - spots.hut.z) < 20 ? 6.5 : 4.2))) continue;
+    n++; palmAt(x, z, h, 0.15 + rng() * 0.3);
   }
   spots.palms = trees;
   { const D = spots.dock, deck = spots.deck;   // the hammock and the dock lanterns (islands-extra/camp.js)
     spots.camp = campExtras(b, groundAt, trees, spots.hut, { y: deck.y, x0: deck.x0, x1: deck.x1, zroot: D.zroot, zend: D.zroot - D.len }, mulberry(92), spots);
     boxes.push(...spots.camp.boxes); obs.push({ x: deck.x0 - 0.15, z: D.zroot - 0.6, r: 0.16 }); }
-  for (let i = 0, n = 0; i < 4000 && n < 40; i++) {
-    const a = rng() * TAU, r = rng() * 56, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
-    if (h < 1.6 || !ok(x, z) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.2)) continue; n++; const bs = 0.8 + rng() * 0.7; addBush(b, rng, x, h, z, bs); obs.push({ x, z, r: 0.75 * bs, bush: true });
+  for (let i = 0, n = 0; i < 9000 && n < 56; i++) {   // bushes: the scrub, and a few at the edge of the meadow
+    const a = rng() * TAU, r = rng() * 58, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
+    if (h < 1.6 || !free(x, z, 2.4) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.2)) continue;
+    const zn = KEY.zoneAt(x, z, h); if (zn === 'grove' || (zn !== 'scrub' && rng() > 0.18)) continue;
+    n++; const bs = 0.8 + rng() * 0.7; addBush(b, rng, x, h, z, bs); obs.push({ x, z, r: 0.75 * bs, bush: true });
   }
-  for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3, r = 2 + (i % 3) * 3, x = Math.sin(a) * r, z = 6 + Math.cos(a) * r; addBoulder(b, rng, x, groundAt(x, z) - 0.3, z, 1.3 + (i % 4) * 0.7, obs); }
-  for (let i = 0, n = 0; i < 4000 && n < 16; i++) {
-    const a = rng() * TAU, r = rng() * 62, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
-    if (h < -0.4 || !ok(x, z)) continue; n++; addBoulder(b, rng, x, h, z, 0.5 + rng() * rng() * 2.4, obs);
+  for (const o of KEY.OUTCROPS) for (let i = 0, n = 0; i < 60 && n < o.n; i++) {   // boulders in clusters on the outcrops and points
+    const a = rng() * TAU, r = Math.sqrt(rng()) * o.r, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, h = groundAt(x, z);
+    if (h < -0.6 || !ok(x, z) || KEY.pathDist(x, z) < 1.8) continue;
+    n++; addBoulder(b, rng, x, h - 0.2, z, o.big * (0.6 + rng() * (n < 3 ? 2.2 : 1.2)), obs);
   }
   for (let i = 0, n = 0; i < 6000 && n < 130; i++) { // grass tufts and flowers
     const a = rng() * TAU, r = rng() * 56, x = Math.sin(a) * r * 1.1, z = Math.cos(a) * r, h = groundAt(x, z);
-    if (h < 1.5 || !ok(x, z)) continue; n++;
+    if (h < 1.5 || !ok(x, z) || KEY.pathDist(x, z) < 1.2) continue; n++;
     const flower = rng() < 0.28;
     if (flower) b.add(unitIco, mat(x, h + 0.35, z, 0, 0, 0, 0.1), [C('#fff4e0'), C('#ffd166'), C('#ff8fa3')][(rng() * 3) | 0]), cyl(b, x, h - 0.05, z, 0.025, 0.42, C('#4d9a58'));
     else for (let k = 0; k < 4; k++) b.add(unitCyl4, mat(x + (rng() - 0.5) * 0.3, h - 0.05, z + (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.7, 0, (rng() - 0.5) * 0.7, 0.045, 0.45 + rng() * 0.3, 0.045), rng() < 0.5 ? C('#8fd26a') : C('#5aae58'));
@@ -524,12 +549,12 @@ export function createWorld(scene, opts = {}) {
   // island layout
   const dockX = 0.5; let zroot = -8; while (groundAt(dockX, zroot) > 0.7) zroot -= 0.5;
   const dock = { x: dockX, zroot: zroot + 1.2, len: 27 }; dock.zend = dock.zroot - dock.len;
-  const hutC = { x: -17, z: -14 };
-  const hut = bestSpot(hutC.x, hutC.z, 14, (x, z) => { const h = groundAt(x, z); return h < 1.7 || h > 3.4 ? 1e9 : slopeAt(x, z, 2) * 12 + Math.abs(h - 2.3) * 2 + Math.hypot(x - hutC.x, z - hutC.z) * 0.1; });
+  const hutC = KEY.CAMP.hut;   // the camp of the Key's plan (keyplan.js): the hut on its terrace under the headland
+  const hut = bestSpot(hutC.x, hutC.z, 3, (x, z) => { const h = groundAt(x, z); return h < 1.7 || h > 3.4 ? 1e9 : slopeAt(x, z, 2) * 12 + Math.abs(h - 2.3) * 2 + Math.hypot(x - hutC.x, z - hutC.z) * 0.1; });
   hut.ry = Math.atan2(dock.x - hut.x, dock.zroot - hut.z);
-  const fireT = { x: hut.x + Math.sin(hut.ry) * 8, z: hut.z + Math.cos(hut.ry) * 8 };
+  const fireT = KEY.CAMP.fire;
   const fire = bestSpot(fireT.x, fireT.z, 6, (x, z) => { const h = groundAt(x, z); return h < 0.8 || h > 1.8 ? 1e9 : slopeAt(x, z) * 10 + Math.hypot(x - fireT.x, z - fireT.z) * 0.2; });
-  const boat = bestSpot(12, -21, 8, (x, z) => { const h = groundAt(x, z); return h < 0.4 || h > 0.9 ? 1e9 : slopeAt(x, z) * 8 + Math.hypot(x - 12, z - -21) * 0.2; });
+  const bT = KEY.CAMP.boat, boat = bestSpot(bT.x, bT.z, 8, (x, z) => { const h = groundAt(x, z); return h < 0.4 || h > 0.9 ? 1e9 : slopeAt(x, z) * 8 + Math.hypot(x - bT.x, z - bT.z) * 0.2; });
   boat.ry = Math.PI + 0.45;
   const spots = [{ x: dock.x, z: dock.zroot - 12, r: 8 }, { x: hut.x, z: hut.z, r: 6 }, { x: fire.x, z: fire.z, r: 6.5 }, { x: boat.x, z: boat.z, r: 4 }, { x: hut.x + Math.sin(hut.ry) * 4, z: hut.z + Math.cos(hut.ry) * 4, r: 5 }];
   spots.dock = dock; spots.hut = hut; spots.fire = fire; spots.boat = boat;

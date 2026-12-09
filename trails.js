@@ -29,6 +29,7 @@ import { FOLIAGE_WIND } from './foliage.js';
 import { TAU, mulberry, sm, clamp, fbm } from './islands/common.js';
 import { HOME_CLEAR as HOME_PLOTS } from './veg-kit.js';
 import { ISLANDS } from './atlas.js';   // Driftwood Key's building plots (home.js PLOTS): the garden ridge keeps off them
+import { PATHS as KEY_PATHS } from './keyplan.js';   // Driftwood Key's footpaths (layout wave W2): built below as plain trodden paths
 
 const V3 = THREE.Vector3, C = S.C;
 
@@ -292,6 +293,33 @@ export function* planIslandTrails(K) {
     LIVE.set(K.I.id, out);
     K.disposers.push(() => { if (LIVE.get(K.I.id) === out) LIVE.delete(K.I.id); });
   }
+  const foot = yield* buildFootpaths(K);
+  return foot.length ? out.concat(foot) : out;   // the plants keep off the footpaths too; only the named trails are LIVE (found, timed)
+}
+
+/** Footpaths per island id: [{ id, name, pts, ys }] (Driftwood Key: keyplan.js PATHS). Not trails to find: just the trodden ways. */
+export const FOOTPATHS = new Map();
+/** Driftwood Key's footpaths: each follows its plan points (smoothed), a trodden sand band with cut steps where it climbs. */
+function* buildFootpaths(K) {
+  if (K.I.kind !== 'home') return [];
+  const H = K.H, rng = mulberry(4411), out = [];
+  for (const P of KEY_PATHS) {
+    const pts = smoothPath(P.pts, TRAIL.sample, 4), ys = pts.map(([x, z]) => H(x, z));
+    const T = { id: 'path-' + P.id, name: P.name, footpath: true, island: K.I.id, pts, ys, steps: [] };
+    boxOf(T, TRAIL.clear + 2);
+    clearCorridor(K, T); trodden(K, T, 'sand', rng); cutSteps(K, T, rng);
+    out.push(T);
+    if (K.pace.due()) { yield; K.pace.resume(); }
+  }
+  { // one mesh for all of them (one draw call)
+    const pos = [], col = [];
+    for (const T of out) { const g = T.mesh.geometry; pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array); K.group.remove(T.mesh); g.dispose(); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, trailMat()); m.name = 'isle-footpaths'; m.receiveShadow = true; K.group.add(m);
+    for (const T of out) T.mesh = m;
+  }
+  FOOTPATHS.set(K.I.id, out);
+  K.disposers.push(() => { if (FOOTPATHS.get(K.I.id) === out) FOOTPATHS.delete(K.I.id); });
   return out;
 }
 
