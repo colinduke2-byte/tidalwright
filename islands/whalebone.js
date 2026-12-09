@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
-import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata } from './landform.js';   // Phase 8 land rework (landforms)
+import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks } from './landform.js';   // Phase 8 land rework (landforms)
 import { streamShape, streamsBuild, rockPools } from '../streams.js';                   // Spring cut and the rock pools
 
 // Phase 8 land rework: every landform number in one table. Bearings in radians (0 = +z, pi/2 = +x); the beach side (round
@@ -251,6 +251,7 @@ export function* build(I, ctx) {
   K.updaters.push(S.birds(K.group, 9, { x: skel.centre.x, z: skel.centre.z, y: 22, r: 45, spread: 8 }, rng));
   K.anchors.skeleton = { x: skel.centre.x, y: skel.centre.y, z: skel.centre.z, heading: site.heading, skull: skel.skull };
   K.anchors.jetty = dk.end;
+  settleRocks(K);                                                               // islands/landform.js: no rock left buried in the reworked ground
   K.landmarks.push({ name: 'Whale skeleton', x: skel.centre.x, y: skel.centre.y + 5, z: skel.centre.z }, { name: 'Old jetty', x: dk.end.x, y: 1.2, z: dk.end.z });
   return yield* S.finishIsland(K, null);
 }

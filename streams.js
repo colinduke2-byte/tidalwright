@@ -53,6 +53,8 @@ export const STREAM_TUNING = {
   heavyRainHours: 6,      // Shingle run's pool closes for this long after heavy rain
   flowSpeed: 1.4,         // m/s the streaks run down a stream (times 6 over a fall)
   overlookOffset: 16,
+  fernSlope: 0.6,         // ferns on the banks: the steepest ground they take, and the most the ground may vary under one (m)
+  fernRange: 0.4,
   overlookSearch: 30,     // samples (2 m each) below the fall searched for a clear view of it     // m: the overlook stands a quarter of this back from the ravine's rim, across from the fall
 };
 
@@ -263,8 +265,10 @@ export function* streamsBuild(K) {
     }
     for (let k = 0, tries = 0; k < L.ferns && tries < L.ferns * 6; tries++) {
       const i = (rng() * C.n) | 0, side = rng() < 0.5 ? -1 : 1, a = Math.max(0, i - 1), bb = Math.min(C.n - 1, i + 1), dx = C.P[bb][0] - C.P[a][0], dz = C.P[bb][1] - C.P[a][1], l = Math.hypot(dx, dz) || 1;
-      const off = side * (C.W[i] + 1 + rng() * 6), x = C.P[i][0] - dz / l * off, z = C.P[i][1] + dx / l * off, y = H(x, z);
-      if (y < 1 || wet(x, z, 0.6) || S.slopeAt(H, x, z) > 0.9) continue;
+      const off = side * (C.W[i] + 1.5 + rng() * 6), x = C.P[i][0] - dz / l * off, z = C.P[i][1] + dx / l * off, y = H(x, z);
+      if (y < 1 || wet(x, z, 0.6) || S.slopeAt(H, x, z) > STREAM_TUNING.fernSlope) continue;
+      let lo = y, hi = y; for (let a = 0; a < 6; a++) { const h = H(x + Math.sin(a * 1.047) * 0.8, z + Math.cos(a * 1.047) * 0.8); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      if (hi - lo > STREAM_TUNING.fernRange) continue;                                  // not on the steep bank of the cut
       if (K.sc.addOn(H, rng() < 0.75 ? 'fern' : 'shrubB', x, z, { s: 0.7 + rng() * 0.7, ry: rng() * TAU }) != null) k++;
     }
   }

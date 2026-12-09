@@ -7,7 +7,7 @@ import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Phase 8 (landforms): Fern fall and Shingle run
-import { KEEP, LANDFORMS, keepWeight, bench, strata } from './landform.js';
+import { KEEP, LANDFORMS, keepWeight, bench, strata, settleRocks } from './landform.js';
 
 // Phase 8 land rework: every landform number in one table. The cone, the trail, the crater lake and the hot springs are
 // worked out from the island's ground before these are added (emberpeak.js), so they stand where they did.
@@ -192,6 +192,7 @@ export function* build(I, ctx) {
   yield* emberBuild(K);   // islands-extra/emberpeak.js
   yield* streamsBuild(K);  // streams.js
   yield* rockPools(K, LAND.pools);
+  settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
   return yield* S.finishIsland(K, null);
 }
 

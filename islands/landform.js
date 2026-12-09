@@ -272,3 +272,34 @@ export function strata(opts) {
     return out;
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// After the build: rocks that the reworked ground has buried (ground round the rock higher than its top) are taken away.
+// The shore dressing (shore.js) places its rocks along the new coast, and a few land where a cove's side or a platform's edge
+// is steeper than the old shore was; this runs on the near island's own scatter, after everything is placed.
+// ---------------------------------------------------------------------------------------------------------------------
+// tall: each rock's squash in shore.js (its height is about 1.3 times that per unit of scale, its base 0.3 under its origin); a rock
+// goes when the ground at its footprint (ring: fractions of its radius) stands more than over times its height above its base
+// (at least least m)
+export const SETTLE = { keys: ['rockA', 'rockB', 'rockC', 'slab'], tall: { rockA: 1, rockB: 0.8, rockC: 1.25, slab: 0.42 }, ring: [0, 0.5, 1.0], over: 2, least: 0.4 };
+export function settleRocks(K, keys = SETTLE.keys) {
+  const sc = K.sc, H = K.H, gone = [];
+  for (const key of keys) {
+    const l = sc.items.get(key); if (!l) continue;
+    let w = 0;
+    for (let o = 0; o < l.length; o += 13) {
+      const x = l[o], y = l[o + 1], z = l[o + 2], s = l[o + 4], r = s * Math.max(l[o + 5], l[o + 7]), hgt = s * l[o + 6] * (SETTLE.tall[key] ?? 1) * 1.3, top = y - 0.3 * hgt / 1.3 + Math.max(SETTLE.least, SETTLE.over * hgt);
+      let buried = false;
+      for (const k of SETTLE.ring) for (let a = 0; a < 8 && !buried; a++) if (H(x + Math.sin(a * 0.785) * r * k, z + Math.cos(a * 0.785) * r * k) > top) buried = true;
+      if (buried) { gone.push(x, z); continue; }
+      if (w !== o) for (let k = 0; k < 13; k++) l[w + k] = l[o + k];
+      w += 13;
+    }
+    l.length = w; if (!w) sc.items.delete(key);
+  }
+  // and the rocks' footprints in the walk obstacles go with them
+  if (gone.length && K.obstacles) for (let i = K.obstacles.length - 1; i >= 0; i--) {
+    const ob = K.obstacles[i]; for (let j = 0; j < gone.length; j += 2) if (ob.x === gone[j] && ob.z === gone[j + 1]) { K.obstacles.splice(i, 1); break; }
+  }
+  return gone.length / 2;
+}
