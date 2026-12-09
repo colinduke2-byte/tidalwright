@@ -144,4 +144,64 @@ export function buildDeckhouse(B, h, glass, i, K, busy = []) {
   return B;
 }
 
+// ───────────────────────────── Deck furniture ─────────────────────────────
+export const FURN = {
+  windlass: { minL: 9.5, r: 0.085, len: 0.5, cheek: [0.1, 0.4, 0.24], gap: 0.31 },   // the barrel windlass on the bigger boats (L m and up)
+  bitts: { minL: 9, post: 0.09, h: 0.28, apart: 0.22, in: 0.3, back: 3.0 },        // a pair of mooring bitts each side, back m from the bow
+  king: 0.17,                                                                         // m: the king plank's width (times her plank scale)
+  scupper: { every: 1.3, w: 0.13, h: 0.035 },                                         // slots in the foot of the bulwark
+};
+const furnKey = (G) => !G || G.small || G.cat || G.junk || G.yacht ? null : true;
+
+/**
+ * The foredeck's windlass for a boat of FURN.windlass.minL and up: a barrel with whelps between two heavy cheeks (the
+ * bitts), a gypsy at each end, a pawl post and the brake levers. Built into B at (0, y, z), tag 'windlass'. Returns false
+ * if this boat keeps the plain one (ship.js draws that).
+ */
+export function buildWindlass(B, G, K, z, y) {
+  if (!furnKey(G) || G.L < FURN.windlass.minL) return false;
+  const { C, V } = K, W = FURN.windlass, s = Math.min(1.25, G.L / 12), r = W.r * s, half = W.gap * s;
+  B.tag('windlass');
+  B.geo(new THREE.CylinderGeometry(r, r, 2 * half - 0.02, 8), C.dark, B.at(0, y + 0.17 * s, z, 0, 0, Math.PI / 2));             // the barrel
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; B.box(2 * half - 0.12, 0.025, 0.035, C.trim, 0, y + 0.17 * s + Math.cos(a) * (r + 0.006), z + Math.sin(a) * (r + 0.006), a, 0, 0); }   // its whelps
+  for (const sx of [1, -1]) {
+    B.geo(new THREE.CylinderGeometry(r * 1.1, r * 1.45, 0.1, 8), C.metal, B.at(sx * (half + 0.1 * s), y + 0.17 * s, z, 0, 0, sx * Math.PI / 2));   // the gypsy outboard of each cheek
+    const [cw, ch, cd] = W.cheek;
+    B.box(cw * s, ch * s, cd * s, C.trim, sx * half, y + ch * s / 2, z);                                     // the cheek
+    B.box(cw * s + 0.03, 0.035, cd * s + 0.03, C.trim, sx * half, y + ch * s + 0.017, z);                    // its cap
+    B.rod(V(sx * (half + 0.07 * s), y + 0.17 * s, z), V(sx * (half + 0.07 * s), y + 0.3 * s, z - 0.42 * s), 0.016, 0.012, C.dark, 5, true);   // the brake lever, stowed aft
+  }
+  B.box(0.08 * s, 0.34 * s, 0.08 * s, C.trim, 0, y + 0.17 * s, z + 0.2 * s);                                // the pawl post forward of the barrel
+  B.box(0.06, 0.03, 0.12 * s, C.metal, 0, y + 0.3 * s, z + 0.13 * s);                                        // the pawl on the barrel
+  B.box(2 * half, 0.05, 0.05, C.trim, 0, y + 0.03, z - 0.12 * s); B.box(2 * half, 0.05, 0.05, C.trim, 0, y + 0.03, z + 0.12 * s);   // the bed under it
+  return true;
+}
+
+/** Deck furniture of the larger hulls into the hull batch B and the near-only batch D: the king plank, mooring bitts, scuppers. */
+export function buildDeckFurniture(B, D, G, K) {
+  if (!furnKey(G)) return;
+  const { C, V } = K, dy = K.deckHeight, dk = K.dk, bow = G.bow;
+  // The king plank down the middle of the foredeck, from the forward house to the stem.
+  const za = Math.max(-0.4, ...G.houses.map((h) => h.z1)) + 0.05, zb = bow - 0.55, up = V(0, 1, 0), kw = FURN.king * dk / 2;
+  B.tag('deck');
+  for (let k = 0, n = Math.max(2, Math.round((zb - za) / 1.2)); k < n; k++) {
+    const a = lerp(za, zb, k / n), b = lerp(za, zb, (k + 1) / n);
+    B.quad(V(kw, dy(a) + 0.006, a), V(kw, dy(b) + 0.006, b), V(-kw, dy(b) + 0.006, b), V(-kw, dy(a) + 0.006, a), C.margin, up, up, up, up, dk);
+  }
+  // Mooring bitts: a pair of posts each side forward, with a bar between them (the sloop has her cleats).
+  if (G.L >= FURN.bitts.minL) {
+    const F = FURN.bitts, z = bow - F.back;
+    B.tag('cleats');
+    for (const sx of [1, -1]) {
+      const x = sx * (K.deckEdge(z) - F.in), y = dy(z);
+      for (const dz of [-F.apart / 2, F.apart / 2]) { B.box(F.post, F.h, F.post, C.trim, x, y + F.h / 2, z + dz); B.box(F.post + 0.025, 0.03, F.post + 0.025, C.trim, x, y + F.h + 0.015, z + dz); }
+      B.box(0.04, 0.04, F.apart + 0.08, C.dark, x, y + F.h * 0.6, z);
+    }
+  }
+  // Scuppers: dark slots in the foot of the bulwark each side, where the deck drains.
+  const S = FURN.scupper;
+  D.tag('deck');
+  for (let z = -2.2; z < bow - 1.6; z += S.every) for (const sx of [1, -1]) D.box(0.025, S.h, S.w, C.dark, sx * (K.deckEdge(z) + 0.004), dy(z) + S.h / 2 + 0.004, z);
+}
+
 function lerp(a, b, t) { return a + (b - a) * t; }

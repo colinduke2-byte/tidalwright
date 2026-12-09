@@ -12,7 +12,7 @@ import * as YACHT from './yacht.js';               // the racing yacht's hull, k
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
 import { buildCockpit, buildCockpitDetail } from './cockpits.js';
-import { buildDeckhouse } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
+import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -353,13 +353,13 @@ function buildFittings(B, glass = null) {
     B.rod(V(sx * 0.4, top + 0.17, z0 + 0.75), V(sx * 0.4, top + 0.17, z1 - 0.3), 0.02, 0.02, C.trim, 5, true);
     for (const z of [z0 + 0.8, (z0 + z1) / 2 + 0.2, z1 - 0.35]) B.box(0.03, 0.1, 0.05, C.trim, sx * 0.4, top + 0.12, z);
   }
-  // Cockpit: the well, its seats and coamings, winches (cockpits.js), and a mainsheet horse on the cabin top.
+  // Cockpit: the well and its coamings, winches (cockpits.js), and a mainsheet horse on the cabin top.
   buildCockpit(B, RIG[0], KIT);
   B.tag('horse'); B.box(0.5, 0.04, 0.06, C.metal, 0, SHEET_BLOCK.y - 0.06, SHEET_BLOCK.z);   // mainsheet horse
   // Foredeck: samson post, cleats, a coil of rope, the bowsprit and its bobstay, the anchor roller.
   B.tag('samson'); B.box(0.09, 0.3, 0.09, C.trim, 0, dy(3.0) + 0.15, 3.0); B.box(0.2, 0.04, 0.04, C.trim, 0, dy(3.0) + 0.22, 3.0);
   B.tag('cleats');
-  for (const [x, z] of [[0.42, 2.55], [-0.42, 2.55]]) {   // (the sheet cleats aft are on the cockpit coamings: cockpits.js)
+  for (const [x, z] of [[0.42, 2.55], [-0.42, 2.55], [0.86, -2.4], [-0.86, -2.4]]) {
     B.box(0.05, 0.05, 0.05, C.dark, x, dy(z) + 0.03, z); B.box(0.04, 0.03, 0.2, C.dark, x, dy(z) + 0.065, z);
   }
   B.tag('coils'); B.geo(new THREE.TorusGeometry(0.15, 0.035, 5, 12), C.rope, B.at(-0.5, dy(2.1) + 0.035, 2.1, Math.PI / 2, 0, 0));
@@ -408,13 +408,14 @@ function buildDetails(B) {
     B.box(0.03, 0.15, 0.03, C.metal, sx * 0.84, dy(0.35) + 0.085, 0.35);
     B.box(0.05, 0.07, 0.07, C.dark, sx * 0.84, 0.82, 0.35); B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), C.brass, B.at(sx * 0.84, 0.82, 0.35, 0, 0, Math.PI / 2));
     B.box(0.05, 0.05, 0.06, C.dark, sx * 0.14, dy(MAST_Z) + 0.04, MAST_Z + 0.14);
+    B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 6), C.metal, B.at(sx * 0.72, 1.02, -0.95));           // winch handles' sockets
     B.tag('vents'); B.box(0.035, 0.11, 0.035, C.trim, sx * 0.4, 1.31, -0.28); B.geo(new THREE.SphereGeometry(0.055, 6, 4), C.stripe, B.at(sx * 0.4, 1.39, -0.28)); B.tag('blocks');   // cowl vents
   }
   B.tag('mastcleats'); B.box(0.03, 0.035, 0.14, C.dark, 0.09, 1.35, MAST_Z); B.box(0.03, 0.035, 0.14, C.dark, -0.09, 1.2, MAST_Z);   // halyard cleats on the mast
   B.geo(new THREE.TorusGeometry(0.07, 0.022, 4, 8), C.rope, B.at(0.115, 1.27, MAST_Z, 0, Math.PI / 2, 0));       // halyard coil hung on its cleat
   // Coiled ropes: on the cabin top, and hung on the port coaming.
   B.tag('coils'); B.geo(new THREE.TorusGeometry(0.12, 0.03, 5, 11), C.rope, B.at(0.3, 1.3, 1.05, Math.PI / 2, 0, 0)); B.geo(new THREE.TorusGeometry(0.075, 0.026, 5, 9), C.rope, B.at(0.3, 1.345, 1.05, Math.PI / 2, 0, 0));
-  B.geo(new THREE.TorusGeometry(0.1, 0.025, 5, 10), C.rope, B.at(0.655, 0.9, -1.15, 0, Math.PI / 2, 0));   // (hung inside the well's port side)
+  B.geo(new THREE.TorusGeometry(0.1, 0.025, 5, 10), C.rope, B.at(0.663, 0.74, -1.75, 0, Math.PI / 2, 0));   // (hung inside the well's port side)
   buildCockpitDetail(B, RIG[0], KIT);
   // Stove pipe, boat hook along the cabin top.
   B.tag('stove'); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 6), C.dark, B.at(-0.3, 1.39, 1.12)); B.geo(new THREE.CylinderGeometry(0.02, 0.07, 0.05, 6), C.dark, B.at(-0.3, 1.535, 1.12));
@@ -437,7 +438,7 @@ function buildDetails(B) {
   B.tag('baitbox'); B.box(0.26, 0.14, 0.17, '#3f7f6a', 0.32, dy(-3.11) + 0.07, -3.11); B.box(0.28, 0.035, 0.19, '#56a188', 0.32, dy(-3.11) + 0.155, -3.11); B.box(0.1, 0.02, 0.02, C.dark, 0.32, dy(-3.11) + 0.185, -3.11);
   B.tag('cooler'); B.box(0.4, 0.26, 0.28, WHITE, -0.45, dy(-0.72) + 0.13, -0.72); B.box(0.42, 0.06, 0.3, BLUE, -0.45, dy(-0.72) + 0.29, -0.72); B.box(0.16, 0.02, 0.03, WHITE, -0.45, dy(-0.72) + 0.33, -0.72);
   // A bucket on the starboard side deck.
-  B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(0.45, dy(-1.25) + 0.1, -1.25)); B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', B.at(0.45, dy(-1.25) + 0.03, -1.25));   // (in the well, on its sole)
+  B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(-0.9, dy(-1.9) + 0.09, -1.9)); B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', B.at(-0.9, dy(-1.9) + 0.02, -1.9));
   B.geo(new THREE.TorusGeometry(0.095, 0.008, 3, 8, Math.PI), C.metal, B.at(-0.9, dy(-1.9) + 0.18, -1.9));
   // Door furniture and hinges, a brass bell by the door, trim strips along the cabin foot.
   B.tag('door'); B.box(0.03, 0.03, 0.02, C.brass, 0.03, 0.93, -0.495); B.box(0.03, 0.03, 0.02, C.brass, -0.03, 0.93, -0.495);
@@ -1721,7 +1722,7 @@ function buildBigFittings(B, G, glass, D) {
   const dy = deckHeight, bow = G.bow, dk = HL.dk;
   const busy = G.masts.flatMap((m) => [m.z, horseZ(m)]);
   G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy));
-  const ckp = buildCockpit(B, G, KIT);   // the well, its seats and coamings, winches (cockpits.js); the junk keeps the old tray
+  const ckp = buildCockpit(B, G, KIT);   // the well and its coamings, winches (cockpits.js); the junk keeps the old tray
   if (!ckp) {
   B.tag('cockpit');
   for (const sx of [1, -1]) {
@@ -1737,8 +1738,8 @@ function buildBigFittings(B, G, glass, D) {
   B.tag('horse');
   for (const m of G.masts) {
     const z = horseZ(m);   // (clear of the winches)
-    const ck = z < -0.45, onHouse = !ck && houseTop(G, z) > dy(z) + 0.05, w = ck ? (ckp ? ckp.xi + 0.1 : 0.72) : 0.3;
-    const y = ck ? (ckp ? ckp.top + 0.022 : 0.86) : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;   // (across the cockpit: on its seats)
+    const ck = z < -0.45, onHouse = !ck && houseTop(G, z) > dy(z) + 0.05, w = ck ? 0.72 : 0.3;
+    const y = ck ? 0.86 : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;
     B.box(w * 2 + (ck ? 0.07 : 0.04), 0.04, 0.06, C.metal, 0, y, z);
     if (!ck && !onHouse) for (const sx of [1, -1]) B.box(0.04, 0.16, 0.05, C.metal, sx * w, y - 0.08, z);
     m.sheet = { y: y + 0.065, z };
@@ -1750,15 +1751,18 @@ function buildBigFittings(B, G, glass, D) {
   for (const m of G.masts) {
     const z = fifeZ(m), y0 = dy(z), h = 0.42, w = 0.34 * m.s;
     if (houseTop(G, z) > y0 + 0.05 || houseTop(G, m.z) > dy(m.z) + 0.05) continue;
-    for (const sx of [1, -1]) B.box(0.07, h, 0.07, C.trim, sx * w, y0 + h / 2, z);
+    for (const sx of [1, -1]) { B.box(0.07, h, 0.07, C.trim, sx * w, y0 + h / 2, z); B.geo(new THREE.SphereGeometry(0.045, 6, 4), C.trim, B.at(sx * w, y0 + h + 0.05, z)); }   // turned posts
+    B.box(0.06, h * 0.55, 0.06, C.trim, 0, y0 + h * 0.275, z); B.box(2 * w - 0.02, 0.04, 0.06, C.trim, 0, y0 + h * 0.55, z);   // a middle leg and a lower rail
     B.box(2 * w + 0.14, 0.05, 0.1, C.trim, 0, y0 + h, z);
-    for (let k = -2; k <= 2; k++) B.rod(V(k * w * 0.42, y0 + h - 0.04, z), V(k * w * 0.42, y0 + h + 0.12, z), 0.012, 0.018, C.margin, 4, true);
+    for (let k = -3; k <= 3; k++) B.rod(V(k * w * 0.28, y0 + h - 0.04, z), V(k * w * 0.28, y0 + h + 0.12, z), 0.012, 0.018, C.margin, 4, true);
   }
   // Foredeck: samson post, the windlass aft of it, bowsprit with its gammon iron, bobstay and whisker stays, anchor roller.
   const pz = bow - 1.25, sy = dy(pz), wz = pz - 0.45, wy = dy(wz);
   B.tag('samson'); B.box(0.12, 0.42, 0.12, C.trim, 0, sy + 0.2, pz); B.box(0.2, 0.05, 0.05, C.trim, 0, sy + 0.3, pz);
+  if (!buildWindlass(B, G, KIT, wz, wy)) {   // (the bigger boats' barrel windlass: deckhouse.js)
   B.tag('windlass'); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.44, 8), C.metal, B.at(0, wy + 0.16, wz, 0, 0, Math.PI / 2));
   for (const sx of [1, -1]) B.box(0.06, 0.24, 0.18, C.trim, sx * 0.25, wy + 0.12, wz);
+  }
   const tipY = sheerAt(bow - 0.12) + 0.4 + 0.07 * G.sprit;
   if (G.gaff && !G.sprit) { /* no bowsprit (the junk) */ } else if (G.gaff) buildClassicSprit(B, D, G);
   else if (G.yacht) YACHT.buildDeck(B, D, G, KIT, glass);   // (no bowsprit: the forestay comes to her stem head)
@@ -1816,6 +1820,7 @@ function buildBigFittings(B, G, glass, D) {
     B.tag('rails');
     buildHullPorts(B, G, glass);
   }
+  buildDeckFurniture(B, D, G, KIT);   // king plank, mooring bitts, scuppers (deckhouse.js)
   // Long keel under the larger hulls.
   const kz0 = -2.4, kz1 = bow * 0.62, kd = 0.3 * G.keelK;
   B.tag('keel');
