@@ -47,7 +47,7 @@ export const DECK_KEYS = Object.keys(DECK_LOOKS);
 // More cards for the Paint tab's one "Deck and lights" group from other modules: (ctx, tier) -> html of cards (ownership.js's lights).
 export const DECK_PANEL_MORE = [];
 // Looks are paid per boat: price times her factor (docs/PROGRESSION.md, item 4). A boat not named goes by her length.
-export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, junk: 3, ketch: 3 };
+export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, junk: 3, ketch: 3, brig: 4 };
 export function boatFactor(tier) {
   const T = TIERS[tier]; if (!T) return 1;
   if (BOAT_FACTOR[T.id] != null) return BOAT_FACTOR[T.id];
@@ -176,7 +176,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       g.attributes.color.needsUpdate = true;
     }
   }
-  const lifelines = (G) => { const r = G.deck && G.deck.rail; if (!r || !r.length) return false; const mid = r[r.length >> 1]; return mid[2] - deckY(G, mid[0]) > 0.5; };
+  const lifelines = (G) => { const r = G.deck && G.deck.rail; if (!r || !r.length) return false; return railIsWire(G); };
 
   // The stern lantern as built: hidden (its glass and its cap and base pressed to a point) when another style is chosen.
   function lanternShown(show) {
@@ -389,6 +389,8 @@ function interp(Z, Y, z) {
   for (let i = 1; i < Z.length; i++) if (z <= Z[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]);
   return Y[Y.length - 1];
 }
+/** A lifeline boat: her rail (deck.rail) stands well above her deck. (The brigantine's high bulwark is still a bulwark.) */
+function railIsWire(G) { const r = G.deck.rail, mid = r[r.length >> 1]; return !G.brig && mid[2] - deckY(G, mid[0]) > 0.5; }
 export function deckY(G, z) { return G.deck ? interp(G.deck.Z, G.deck.Y, z) : 0.6; }
 export function railAt(G, z, out = { x: 0, y: 0 }) {
   const r = G.deck.rail, Z = r.map((q) => q[0]);
@@ -412,7 +414,7 @@ function railSpots(G, step, obs = null, side = 1, clear = 0.22) {
 // The rail: a rounded oak capping on a bulwark, or a rope handrail on short posts over it (on lifelines: the lifelines are rope).
 function buildRail(S, G, kind, metalHex, obs) {
   if (!G.deck || !G.deck.rail || G.deck.rail.length < 3) return;
-  const lifel = (() => { const r = G.deck.rail, mid = r[r.length >> 1]; return mid[2] - deckY(G, mid[0]) > 0.5; })();
+  const lifel = railIsWire(G);
   if (lifel) return;   // a lifeline boat: colours only
   const r = G.deck.rail, q = { x: 0, y: 0 }, q2 = { x: 0, y: 0 };
   if (kind === 'oak') {   // a half round moulding along the top of the cap, the length of the rail
@@ -472,7 +474,7 @@ function buildLantern(S, Gl, G, style, metalHex, lp) {
 // With the rope handrail the lamps hang from its posts and rope (onRope), with no posts of their own.
 function buildString(S, Gl, G, metalHex, glowPts, obs, onRope = false) {
   if (!G.deck || !G.deck.rail) return;
-  const r = G.deck.rail, mid = r[r.length >> 1], lifel = mid[2] - deckY(G, mid[0]) > 0.5, q = { x: 0, y: 0 }, dark = '#3b3631';
+  const r = G.deck.rail, lifel = railIsWire(G), q = { x: 0, y: 0 }, dark = '#3b3631';
   S.tag('raillamps');
   const lamp = (x, y, z) => {   // a hook, a small cap and a glass jar
     S.rod(V(x, y, z), V(x, y - 0.06, z), 0.006, 0.006, dark, 3);
@@ -585,7 +587,7 @@ function buildAwning(A, G, model, cols, obs) {
   }
   // a ridge rope, and guy lines from the eave's corners down to the rail
   A.rod(V(0, eave[0][1] + 0.01, eave[0][0]), V(0, eave[N][1] + 0.01, eave[N][0]), 0.012, 0.012, '#c9b083', 4);
-  const lifel = (() => { const r = G.deck.rail, mid = r[r.length >> 1]; return mid[2] - deckY(G, mid[0]) > 0.5; })();
+  const lifel = railIsWire(G);
   for (const e of [eave[0], eave[N >> 1], eave[N]]) for (const sx of [1, -1]) {
     // to the rail (a lifeline boat: to the wire), at a place clear of what stands there
     const top = V(sx * e[2], e[3] - VL, e[0]);

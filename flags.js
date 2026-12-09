@@ -43,7 +43,7 @@ export const FLAG_KEYS = Object.keys(FLAGS);
 export const flagPrice = (k, tier) => Math.round(FLAGS[k].price * boatFactor(tier) / 5) * 5;
 
 // Her number in the Gullhaven register, by boat (shown on the mainsail with the "Sail number" option).
-export const SAIL_NO = { dinghy: '3', sloop: '27', skiff: '14', cutter: '41', lugger: '58', smack: '62', schooner: '75', catamaran: '86', yacht: '9', classic: '103', junk: '118', ketch: '121' };
+export const SAIL_NO = { dinghy: '3', sloop: '27', skiff: '14', cutter: '41', lugger: '58', smack: '62', schooner: '75', catamaran: '86', yacht: '9', classic: '103', junk: '118', ketch: '121', brig: '130' };
 
 export const N = {
   // carving (m on a 7 m boat; bigger boats scale by length / 7, up to 1.7)

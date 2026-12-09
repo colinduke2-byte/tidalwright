@@ -65,9 +65,10 @@ for (const t of Y.TIERS) {
     if (pl) {
       const b = partBox('cockpit');
       if (Math.max(-b.min.x, b.max.x) > 0.805) fail(id, `cockpit reaches x ${Math.max(-b.min.x, b.max.x).toFixed(3)} (the side decks are the parts' from 0.8; the winch handles reach 0.8)`);
-      if (b.max.y > 1.0) fail(id, `cockpit reaches y ${b.max.y.toFixed(3)} (over the winches)`);
+      const L = G.lift || 0;   // (the brigantine's deck, cockpit and tiller stand G.lift higher: brig.js)
+      if (b.max.y > 1.0 + L) fail(id, `cockpit reaches y ${b.max.y.toFixed(3)} (over the winches)`);
       let worst = -9; partTris('cockpit', (p) => { if (Math.abs(p.x) < 0.2 && p.z < -2.55) worst = Math.max(worst, p.y); });
-      if (worst > TILLER.y - TILLER.gap) fail(id, `cockpit at ${worst.toFixed(3)} under the tiller (its underside ${TILLER.y.toFixed(3)})`);
+      if (worst > TILLER.y + L - TILLER.gap) fail(id, `cockpit at ${worst.toFixed(3)} under the tiller (its underside ${(TILLER.y + L).toFixed(3)})`);
     }
     if (!G.cat && !G.junk) G.houses.forEach((h, i) => {
       const b = partBox('house' + i), top = deckAt(G, (h.z0 + h.z1) / 2) + h.h, roof = top + 0.02 + (h.low ? 0.03 : 0.065);

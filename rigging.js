@@ -98,7 +98,7 @@ export function gaffLiftRope(R, K, m, GS, M) {
 // (T), both in the sail's pivot frame (whose y axis is the mast), M the pivot's frame in the boat's. Spread up the luff at
 // full hoist, they gather at the boom as the sail comes down.
 const hA = V(0, 0, 0), hB = V(0, 0, 0);
-export function hoopCount(m) { return m.lug || m.junk ? 0 : Math.max(3, Math.round(m.luff / RIGGING.hoopGap)); }
+export function hoopCount(m) { return m.lug || m.junk || m.square ? 0 : Math.max(3, Math.round(m.luff / RIGGING.hoopGap)); }
 export function hoops(R, K, m, A, T, M) {
   const n = hoopCount(m), S = RIGGING.hoopSides; if (!n) return;
   for (let k = 0; k < n; k++) {
@@ -111,7 +111,7 @@ export function hoops(R, K, m, A, T, M) {
     }
   }
 }
-export const hoopSegs = (G) => G.masts.reduce((s, m) => s + hoopCount(m) * RIGGING.hoopSides + (m.lug || m.junk ? 0 : 1), 0);   // (and the gaff lifts)
+export const hoopSegs = (G) => G.masts.reduce((s, m) => s + hoopCount(m) * RIGGING.hoopSides + (m.lug || m.junk || m.square ? 0 : 1), 0);   // (and the gaff lifts)
 
 // ───────────────────────────── The ensign's halyard ─────────────────────────────
 // The ensign flies from a flag halyard on the backstay (Bermudan keelboats): the halyard runs from a block on the backstay
