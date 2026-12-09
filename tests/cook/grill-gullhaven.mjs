@@ -25,7 +25,7 @@ const A = await h.ev(async () => {
   let spot = null;
   for (const dx of [0.4, -0.4, 0.5, -0.5]) for (const dz of [0, 0.2, -0.2]) { if (spot) break; tw.crew.standAt(g.x + dx, g.z + dz); tw.advance(0.3); if (tw.player.prompt === 'E cook at the grill') spot = [dx, dz]; }
   // a bluestripe snapper and a lime
-  tw.state.addCatch({ speciesId: 'bluestripesnapper', name: 'Bluestripe snapper', length: 0.3, weight: 0.45, method: 'rod' }, { nearBoat: true });
+  tw.state.addCatch({ speciesId: 'bluestripedgrunt', name: 'Bluestriped grunt', length: 0.3, weight: 0.45, method: 'rod' }, { nearBoat: true });
   tw.cooking.addIngredient('lime', 1);
   return { prompt: tw.player.prompt, grill: g, spot, breath0: tw.state.stat('breathSeconds') };
 });

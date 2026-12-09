@@ -17,7 +17,7 @@ const m = (pg, id, phases, o) => pg.page.evaluate(([id, phases, o]) => window.__
 const PH = [0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6];
 
 // 1. every swimmer's body shape changes over a stroke (silhouette centreline moves; pixels differ)
-for (const [id, pg, label] of [['muttonsnapper', top, 'reef fish'], ['emperorangel', top, 'disc fish'], ['barracuda', top, 'elongate fish'], ['tuna', top, 'tuna'],
+for (const [id, pg, label] of [['muttonsnapper', top, 'reef fish'], ['queenangel', top, 'disc fish'], ['barracuda', top, 'elongate fish'], ['tuna', top, 'tuna'],
   ['sardine', top, 'sardine'], ['blacktip', top, 'shark'], ['tigershark', top, 'tiger shark'], ['moray', top, 'eel'],
   ['dolphin', side, 'dolphin (side view)'], ['humpback', side, 'whale (side view)'], ['manta', sideV, 'manta (side view)'], ['turtle', sideV, 'turtle (side view)']]) {
   let r; try { r = await m(pg, id, PH, { amp: 1 }); } catch (e) { ok(`${label}: ${id} renders`, false, e.message); continue; }

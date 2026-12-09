@@ -1,6 +1,8 @@
 // Game state hub for Phase 1. Owned by the lead. Every module reads and changes game data through this.
 // createGameState() -> state (see PHASE1.md for the contract).
 
+import { migrateSpeciesIds } from './species/legacy.js';   // Phase 8: species that left the home sea are mapped to their stand-ins
+
 export const SAVE_KEY = 'tidewright.save.v1';
 export const SAVE_VERSION = 1;
 export const DAY_SECONDS = 20 * 60;          // one in-game day = 20 real minutes
@@ -196,6 +198,6 @@ function migrate(g) {
   if (!g || typeof g !== 'object') return null;
   const base = emptyGame();
   if ((g.version ?? 0) > SAVE_VERSION) return null;    // from a newer build: refuse rather than corrupt
-  return { ...base, ...g, upgrades: { ...base.upgrades, ...(g.upgrades ?? {}) }, stats: { ...base.stats, ...(g.stats ?? {}) },
-    bag: Array.isArray(g.bag) ? g.bag : [], hold: Array.isArray(g.hold) ? g.hold : [], version: SAVE_VERSION };
+  return migrateSpeciesIds({ ...base, ...g, upgrades: { ...base.upgrades, ...(g.upgrades ?? {}) }, stats: { ...base.stats, ...(g.stats ?? {}) },
+    bag: Array.isArray(g.bag) ? g.bag : [], hold: Array.isArray(g.hold) ? g.hold : [], version: SAVE_VERSION });
 }

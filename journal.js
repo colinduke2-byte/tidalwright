@@ -167,6 +167,8 @@ export function speciesInfo(sp) {
   infoCache.set(sp.id, I);
   return I;
 }
+/** Phase 8 field journal entry (species/journal-notes.js): how to recognise it, what it does, Dr Quayle's note. */
+const fieldNote = (sp) => { const f = sp.journal; return f ? `<p class="twj-field"><b>Recognise it:</b> ${esc(f.recognise)} ${esc(f.does)}<br><i>Dr Quayle: \u201c${esc(f.note)}\u201d</i></p>` : ''; };
 const cmText = (m) => (m >= 1 ? `${(Math.round(m * 10) / 10).toString().replace(/\.0$/, '')} m` : `${Math.round(m * 100)} cm`);
 const sizeText = (r) => (Math.abs(r[1] - r[0]) < 0.005 ? cmText(r[0]) : `${cmText(r[0])} to ${cmText(r[1])}`);
 const depthText = (d) => (d[1] < 1 ? 'Right at the surface' : d[0] < 1 ? `Surface to ${Math.round(d[1])} m` : `${Math.round(d[0])} to ${Math.round(d[1])} m`);
@@ -369,6 +371,7 @@ const CSS = `
 .twj-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .twj-det ul { margin: .8em 0 0; padding-left: 1.2em; } .twj-det li { margin: .25em 0; }
 .twj-note { margin: .8em 0 0; padding: .5em .8em; border-radius: var(--ui-radius-s); background: rgba(240,184,168,0.12); color: #f6d3c8; font-size: .92em; }
+.twj-field { margin: .8em 0 0; color: #cfe0e6; font-size: .92em; line-height: 1.45; }
 .twj-hint { margin: .8em 0 0; color: var(--ui-quiet); }
 .twj-det .wide { grid-column: 1 / -1; }
 @media (max-width: 760px) { .twj-det { grid-template-columns: minmax(0, 1fr); } .twj-tools { grid-template-columns: 1fr 1fr; } .twj-tools input { grid-column: 1 / -1; }
@@ -775,7 +778,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       h += `<p class="twj-hint" style="margin-top:.2em">${esc(parts.join(' '))}</p><p class="twj-hint">${I.catchable ? 'Find it or catch it' : 'Find it'} to fill in this page.</p>`;
     }
     h += '</div>';
-    if (kn && I.facts.length) h += `<div class="wide"><ul>${I.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>${I.prot ? `<p class="twj-note">${esc(I.prot)}</p>` : ''}</div>`;
+    if (kn && I.facts.length) h += `<div class="wide"><ul>${I.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>${I.prot ? `<p class="twj-note">${esc(I.prot)}</p>` : ''}${fieldNote(sp)}</div>`;
     else if (kn && I.prot) h += `<div class="wide"><p class="twj-note">${esc(I.prot)}</p></div>`;
     h += '</div>';
     detEl.innerHTML = h;
