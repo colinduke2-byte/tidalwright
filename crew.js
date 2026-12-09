@@ -55,7 +55,8 @@ import * as THREE from 'three';
 import { buildCharacter, poseSeated, PALETTES } from './character.js';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
-import { isLookCode, rigOptsFor } from './looks-char.js';   // char: a crewmate's own look (a code in their presence)
+import { isLookCode, rigOptsFor } from './looks-char.js';
+import { poseRemoteHelm } from './helmseats.js';   // a friend at the helm sits and leans as the local helmsman does   // char: a crewmate's own look (a code in their presence)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -495,6 +496,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
         parent.add(root); root.position.set(0, -0.42, 0); root.rotation.set(0, 0, 0);
         if (seat === 'helm') poseSeated(e.rig); else poseTrimmer(e.rig, 0);
       }
+      if (seat === 'helm') poseRemoteHelm(e.rig, boat);
       if (seat === 'sails') {   // lean back on the sheet while hauling
         const pull = Math.abs(num(c && c.trim, -1, 1, 0));
         if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseTrimmer(e.rig, e.pull); }
