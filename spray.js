@@ -1,6 +1,6 @@
 // Phase 7 spray: wake spray thrown off the bow and the wake, and rain rings on the water. Look only (nothing here is read by the
 // sailing). ocean.js builds one of these (ocean.sprayFx) and calls it in four places: ocean.update (steps it), createBoat's update
-// (the player's boat), ocean.hulls.sync (every other boat in the water), and ocean.setWeather's rain (read from the uniform).
+// (the player's boat: her wake only, as her bow and a catamaran's two bows throw from ocean.js createSpray), ocean.hulls.sync (every other boat in the water), and ocean.setWeather's rain (read from the uniform).
 //
 // Two pooled, instanced meshes (two draw calls however much there is, nothing allocated per frame):
 //   tw-spray-fx      drops: thrown off the bow shoulders and the stern quarters, scaled by speed, sea state and boat size; a share
@@ -137,14 +137,15 @@ export function createSprayFx(scene, sea, look) {
     if (!(dt > 0)) return;
     const rough = roughOf(wave);
     s.bow = Math.min(s.bow + bowRate(speed, slam, rough, L) * dt, 40); s.wake = Math.min(s.wake + wakeRate(speed, rough, L) * dt, 40); s.cd -= dt;
+    if (s.noBow) s.bow = 0;   // (a boat whose bow spray is thrown elsewhere: the player's, ocean.js createSpray. One source at the bow, never two)
     const nb = room(Math.floor(s.bow)); s.bow -= nb; if (nb > 0) bowDrops(nb, t, bx, bz, fx, fz, lx, lz, speed, L, half, rough);
     const nw = room(Math.floor(s.wake)); s.wake -= nw; if (nw > 0) wakeDrops(nw, t, sx, sz, fx, fz, lx, lz, speed, L, rough);
-    if (s.cd <= 0) { const n = sheetCount(slam, rough, L); if (n > 0) { bowDrops(n, t, bx, bz, fx, fz, lx, lz, Math.max(Math.abs(speed), 3) * 1.4, L, half * 1.4, rough + 0.5); s.cd = SPRAY.sheet.cooldown; } }
+    if (s.cd <= 0 && !s.noBow) { const n = sheetCount(slam, rough, L); if (n > 0) { bowDrops(n, t, bx, bz, fx, fz, lx, lz, Math.max(Math.abs(speed), 3) * 1.4, L, half * 1.4, rough + 0.5); s.cd = SPRAY.sheet.cooldown; } }
   }
 
   // Another boat in the water (ocean.hulls.sync calls this for each hull it draws): h.speed, h.slam, her matrix e (elements) and stations P.
   function hull(h, P, e, t) {
-    const s = h._spray || (h._spray = { bow: 0, wake: 0, cd: 0, t: null });
+    const s = h._spray || (h._spray = { bow: 0, wake: 0, cd: 0, t: null, noBow: !!h.noBow });
     const dt = s.t === null ? 0 : Math.min(0.1, Math.max(0, t - s.t)); s.t = t;
     if (!(dt > 0)) return;
     const fl = Math.hypot(e[8], e[10]) || 1, pl = Math.hypot(e[0], e[2]) || 1, fx = e[8] / fl, fz = e[10] / fl, lx = e[0] / pl, lz = e[2] / pl;
@@ -207,7 +208,7 @@ export function createSprayFx(scene, sea, look) {
   return {
     drops, rings, update, boat, hull, bowDrops, wakeDrops, room,
     /** A fresh emitter state for one boat (the player's, or a hull from ocean.hulls). */
-    source: () => ({ bow: 0, wake: 0, cd: 0, t: null }),
+    source: ({ bow = true } = {}) => ({ bow: 0, wake: 0, cd: 0, t: null, noBow: !bow }),   // bow: false for a boat whose bow drops come from elsewhere (only her wake from here)
     /** Counts for the tests. */
     stats: () => ({ drops: dropsLive, rings: ringsLive, dropCap: ND, ringCap: NR }),
     dispose() { for (const o of [drops, rings]) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); } },
