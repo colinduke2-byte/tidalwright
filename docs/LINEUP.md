@@ -1,6 +1,6 @@
 # The boat lineup: a proposal
 
-Status: proposal for the player to approve. Nothing in the game has changed. Every number marked "measured" comes from
+Status: the part for the twelve existing boats was approved and applied (see "Applied" at the end). The two ships are still a proposal. Every number marked "measured" comes from
 the code on `main` at 3baaefe (`tests/yard/polars.mjs`, `tests/econ/sim.mjs`, `shipyard.js` TIERS and SLOTS); every
 number marked "target" is a proposal to be tuned and measured by whoever builds it.
 
@@ -393,3 +393,50 @@ the fastest thing at sea. The twelve boats stay sailable alone at full speed, as
 7. **Repairs on a ship:** a real sink (6,000 for a full hull repair at 150,000) or capped at the three-master's cost?
 8. **Camera:** may a ship have its own helm camera, higher and further back than the locked Phase 8 one?
 9. **Names:** "Trading junk" for the junk-rigged trader; the three-master no longer called the flagship once the ship exists?
+
+---
+
+## Applied (the twelve boats)
+
+Approved and applied on `wip/p9-prices`. Nothing about crew numbers changed (`TIERS[i].crew` and its display are as before; that is
+still an open question). The two ships and the `repairRate` cap (open question 7) are not applied.
+
+- Prices: skiff 2,000, lugger 6,000, smack 11,000, racing yacht 12,000, catamaran 20,000, trading junk 26,000, expedition ketch
+  32,000, classic three-master 38,000. Dinghy, sloop, cutter and schooner unchanged. The yard panel already sorts by price, so
+  the order follows with no other change.
+- Names and text: "Junk-rigged trader" is now "Trading junk" (id `junk`). The smack's text says "the biggest fish hold of any boat
+  but the trading junk". The three-master's text says "the fastest monohull with the wind free".
+- Three-master: `polar.free` 1.3 to 1.4. Measured with `tests/yard/polars.mjs --tier=3`, 14 knots of wind, knots at 45 / 60 / 90 /
+  120 / 150 / 175 degrees: 8.3 / 10.5 / 11.8 / 11.5 / 10.1 / 8.9 (was 8.3 / 10.5 / 11.7 / 11.4 / 9.9 / 8.8). In 8 knots: 3.8 / 6.1 /
+  8.4 / 8.1 / 5.2 / 4.8; in 21 knots: 10.9 / 12.4 / 14.0 / 13.6 / 12.5 / 12.2. Half turn 8.8 s, 90 % of full speed after 9.7 s
+  (was 10.3 s), 10.5 degrees of heel close-hauled. `stats` is now speed 11.8, accel 9.7. The catamaran is still faster on a reach.
+- `boatlooks.js` `boatFactor`: paint is priced at 4 for 20 m and over, 6 for 40 m and over (no current boat reaches 20 m).
+- Tests moved to the new prices: `tests/yard/fleet.mjs`, `tests/fleet/ketch.mjs`, `tests/fleet/yacht.mjs`, `tests/fleet/junk.mjs`,
+  `tests/fleet/check.mjs` (catamaran). `tests/econ/sim.mjs` has a new `--ladder` option that also buys the side boats.
+
+### Economy simulation after the change (`node tests/econ/sim.mjs --timeline`)
+
+Default queue (cutter, schooner, smack, three-master), the one `tests/econ/econ-test.mjs` checks; hour of purchase, before then after:
+
+| Boat | Before | After |
+|---|---|---|
+| Cutter | 9.3 | 9.3 |
+| Schooner | 22.3 | 22.3 |
+| Fishing smack | 30.6 | 31.1 |
+| Classic three-master | 38.5 | 40.2 |
+
+With `--ladder` (skiff, lugger and trading junk are bought too, as side boats that do not change the income):
+
+| Boat | Price | Hour |
+|---|---|---|
+| Flats skiff | 2,000 | 5.6 |
+| Cutter | 4,500 | 10.6 |
+| Pearl lugger | 6,000 | 12.9 |
+| Schooner | 15,000 | 25.5 |
+| Fishing smack | 11,000 | 34.1 |
+| Trading junk | 26,000 | 39.4 |
+| Classic three-master | 38,000 | 48.2 |
+
+Earned by hour 20 / 50: 48,622 / 183,446 on the default queue; 44,625 / 180,049 with `--ladder`. The ladder run shows that a player who
+also buys the skiff and the lugger reaches the schooner at hour 25.5, just past the 15 to 26 hour window `econ-test.mjs` checks (26.3
+with the skiff alone), so those boats are not in the default queue and that window is unchanged.

@@ -3,6 +3,7 @@
 //   node tests/econ/sim.mjs --proposed           the same with the proposed price table (tests/econ/proposed.mjs)
 //   node tests/econ/sim.mjs --zones              coins per hour by zone and gear
 //   node tests/econ/sim.mjs --timeline           the purchase log
+//   node tests/econ/sim.mjs --ladder             also buys the side boats a typical player owns (skiff, lugger, trading junk): the whole ladder of docs/LINEUP.md
 //   node tests/econ/sim.mjs --no-pots            without the activities.js crab and lobster pots (MODULES.potsOn)
 // The test coins button (index.html "Add 100,000 test coins") is never used here: every number is from the starting 25 coins.
 // Every assumption is in the ASSUME table below. Fish value, bite tables, fight times, prices and boat data come from the real modules.
@@ -142,20 +143,22 @@ function buildQueue(P) {
   const U = ST.UPGRADES, up = (k, lv) => ({ name: U[k].levels[lv] + ' (' + k + ')', price: P.base?.[k]?.[lv] ?? U[k].price[lv], fx: { [k]: lv } });
   const Ub = Y.UPGRADES, bu = (k, lv) => ({ name: Ub[k].levels[lv - 1].name, price: P.parts?.[k]?.[lv - 1] ?? Ub[k].levels[lv - 1].price, fx: { part: [k, lv] } });
   const boat = (id) => { const i = Y.TIERS.findIndex((t) => t.id === id); return { name: Y.TIERS[i].name, price: P.boats?.[id] ?? Y.TIERS[i].price, fx: { boat: id } }; };
+  // a side boat is bought for its own job (fishing the flats, diving, co-op, cargo, voyages): she is owned but the player's income keeps coming from the main boat (docs/LINEUP.md 3.2)
+  const side = (id) => (process.argv.includes('--ladder') ? [(({ ...b }) => ({ ...b, fx: { owned: id } }))(boat(id))] : []);
   const home = (id, lv, fx = {}) => { const L = HM.BUILDINGS[id].levels[lv - 1]; return { name: 'Home: ' + L.name, price: P.home?.[id]?.[lv - 1] ?? L.coins + matCoins(L.mats), fx }; };
   const gear = (name, price, fx) => ({ name, price: P.gear?.[name] ?? price, fx });
   const pot = (n) => (MODULES.potsOn ? Array.from({ length: n }, () => gear('Crab pot', AC.TUNE.potPrice, { pots: 1 })) : []);   // activities.js pots
   return [
     up('bag', 1), up('rod', 1), up('hold', 1), gear('Lures and bait for the open sea', 200, { lures: 1 }),
     up('spear', 1), up('fins', 1), up('sails', 1), gear('Dive light', 250, { dive: 1 }), up('bag', 2),
-    gear('Breath training 1', 150, { dive: 1 }), ...pot(1), up('rod', 2), gear('Charts, first three', 370, {}),
+    gear('Breath training 1', 150, { dive: 1 }), ...pot(1), up('rod', 2), gear('Charts, first three', 370, {}), ...side('skiff'),
     home('house', 1), bu('rods', 1), home('smokehouse', 1, { smoke: 1 }), up('fins', 2), up('spear', 2), up('sails', 2), gear('Breath training 2', 450, { dive: 1 }),
-    bu('keel', 1), bu('rudder', 1), ...pot(2), up('hold', 2), gear('Box camera', 300, { camera: 1 }), boat('cutter'),
+    bu('keel', 1), bu('rudder', 1), ...pot(2), up('hold', 2), gear('Box camera', 300, { camera: 1 }), boat('cutter'), ...side('lugger'),
     gear('Fly rod, line and two packs of flies', FLYR.FLY.kit.rod + FLYR.FLY.kit.line + 2 * FLYR.FLY.kit.flyPrice, { fly: 1 }), home('docks', 1), home('garden', 1), home('workshop', 1), bu('rods', 2), up('bag', 3), gear('Remaining charts', 720, {}),
     bu('livewell', 1), bu('sonar', 1), bu('copper', 1), up('rod', 3), up('spear', 3), up('fins', 3), up('sails', 3), up('hold', 3),
     gear('Air tank', 2400, { dive: 1 }), home('trophy', 1), home('lookout', 1), home('house', 2), bu('winch', 1), bu('lights', 1), bu('platform', 1), bu('keel', 2), bu('icebox', 1), bu('sonar', 2),
     boat('schooner'), home('smokehouse', 2), home('boatshed', 1), home('aquarium', 1), bu('rods', 3), bu('copper', 2), bu('winch', 2), bu('rudder', 2), bu('crane', 1), bu('vane', 1), bu('nest', 1),
-    boat('smack'), home('docks', 2), home('workshop', 2), boat('classic'), bu('livewell', 2), bu('icebox', 2), bu('lights', 2), bu('keel', 3), bu('rudder', 3), bu('platform', 2), bu('nest', 2), bu('sonar', 3),
+    boat('smack'), ...side('junk'), home('docks', 2), home('workshop', 2), boat('classic'), bu('livewell', 2), bu('icebox', 2), bu('lights', 2), bu('keel', 3), bu('rudder', 3), bu('platform', 2), bu('nest', 2), bu('sonar', 3),
     home('house', 3), home('boatshed', 2), bu('copper', 3), bu('winch', 3), bu('livewell', 3), bu('icebox', 3), bu('lights', 3), bu('nest', 3), bu('platform', 3), bu('vane', 2),
   ];
 }
@@ -244,6 +247,7 @@ export function simulate({ prices = TODAY, P = {}, hours = 50, step = 0.1, log =
       for (const k of Object.keys(ST.UPGRADES)) if (fx[k] != null) p.base[k] = Math.max(p.base[k], fx[k]);
       if (fx.part) p.parts[fx.part[0]] = Math.max(p.parts[fx.part[0]] || 0, fx.part[1]);
       if (fx.boat) { p.boat = fx.boat; p.owned.push(fx.boat); }
+      if (fx.owned) p.owned.push(fx.owned);
       if (fx.smoke) p.smoke = 1; if (fx.camera) p.camera = 1;
       if (fx.lures) p.lures = 1; if (fx.dive) p.dive += fx.dive; if (fx.fly) p.fly = 1;
       if (fx.pots) p.pots = Math.min(AC.TUNE.potMax, (p.pots || AC.TUNE.potStart) + fx.pots);
