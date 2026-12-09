@@ -16,7 +16,12 @@ ok('an economy with priceOf wins over the market', C.fairPrice(lot, { market, ec
 ok('an economy that throws does not break the stall: the market\'s price', C.fairPrice(lot, { market, economy: { priceOf() { throw new Error('boom'); } } }) === 11);
 const state = createGameState(); state.g.day = 4;
 const eco = X.createEconomy({ state, coop: () => null });
-ok('the real economy.js has no fish price (its API is quote(market, good, qty, side)): the fish stay on the market price', typeof eco.priceOf !== 'function' && typeof eco.price !== 'function' && C.fairPrice(lot, { market, economy: eco }) === 11);
+// Phase 8 (contests): economy.js now has priceOf(item) for fish and parts. Without a source wired it returns 0 and the market's own price is used (this line used to say economy.js has no priceOf).
+ok('an economy with no fish source wired prices nothing, so the fish stay on the market price', typeof eco.priceOf === 'function' && eco.priceOf(fish) === 0 && C.fairPrice(lot, { market, economy: eco }) === 11);
+const eco2 = X.createEconomy({ state, coop: () => null, fishPrice: (it) => it.weight * 100, partPrice: (k, lv) => PARTS[k].levels[lv - 1].price });
+ok('economy.priceOf: a fish is the wired stall price, a part is half its shipyard price, rubbish is 0', eco2.priceOf(fish) === 46 && eco2.priceOf({ part: { k: 'keel', lv: 2 } }) === Math.round(PARTS.keel.levels[1].price * X.ECON.partResale) && eco2.priceOf(null) === 0 && eco2.priceOf({ part: { k: 'nope', lv: 9 } }) === 0 && X.createEconomy({ state, coop: () => null, fishPrice: () => NaN }).priceOf(fish) === 0);
+ok('co-op fair price asks economy.priceOf for a fish and for a part', C.fairPrice(lot, { market, economy: eco2, day: 4, time: 300 }) === Math.round(lot[2] * 100) && C.fairPrice(['p', 'keel', 2], { economy: eco2 }) === eco2.priceOf({ part: { k: 'keel', lv: 2 } }));
+ok('the co-op part price equals the old one (half the shipyard price) so nothing moves for players', X.ECON.partResale === C.COOP_TRADE.partResale);
 ok('a boat part is half its shipyard price, with or without the economy', C.fairPrice(['p', 'keel', 2], { economy: eco }) === Math.round(PARTS.keel.levels[1].price * C.COOP_TRADE.partResale));
 { // the hook index.html passes: a function that returns the live economy
   const ct = C.createCoopTrade({ state, market, economy: () => eco });

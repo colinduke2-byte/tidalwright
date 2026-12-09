@@ -139,7 +139,7 @@ ok(G.en && G.n > 0 && pantryGain === G.n && G.gate[0] < 1e8, 'E at the garden ga
 // ── 10. cook a dish at the deck grill ──
 await h.ev(() => {
   const T = window.__tw; T.state.g.time = 11 / 24 * 1200;
-  T.state.addCatch({ speciesId: 'bluestripesnapper', name: 'Bluestripe snapper', length: 0.3, weight: 0.45, method: 'rod' }, { nearBoat: true });
+  T.state.addCatch({ speciesId: 'bluestripedgrunt', name: 'Bluestriped grunt', length: 0.3, weight: 0.45, method: 'rod' }, { nearBoat: true });
   T.cooking.addIngredient('lime', 1); T.cooking.open('station', 'grill');
 });
 const took = await h.ev(() => new Promise((res) => {

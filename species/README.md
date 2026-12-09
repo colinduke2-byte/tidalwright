@@ -8,6 +8,10 @@ code. `fishrig.js` turns the data into a toon 3D animal (body, fins, legs, patte
 species/
   reef.js kelp.js open.js deep.js wreck.js flats.js sharks-rays.js misc.js   species grouped by where they live
   batch1.js ... batch6.js     empty files, one per batch agent (already wired into index.js)
+  caribbean.js                Phase 8: the Caribbean batch (the home sea's reef fish, snappers, groupers, grunts)
+  farcoral.js                 Phase 8: Indo-Pacific species kept in the data but out of the home sea (see below)
+  journal-notes.js            Phase 8: field journal entries (recognise it, what it does, Dr Quayle's note) by species id
+  legacy.js                   Phase 8: old species ids -> stand-ins, applied to old saves when they load
   index.js                    collects every file; do not edit it to add species
   validate.mjs                the check: node species/validate.mjs
 ```
@@ -237,3 +241,15 @@ full); it works, but prefer plans, sets and patterns.
    `node tests/species/lineup.mjs new "ids=a,b,c&w=320&h=240"`; fix any that look wrong or alike.
 8. Report: the ids you added, the validator's last line, the lineup screenshot path, and anything you wanted but the
    format could not do.
+
+## The far coral chain and the field journal (Phase 8)
+
+- `farcoral.js` holds Indo-Pacific species (blacktip reef shark, humphead wrasse, emperor and regal angelfish, peacock hind,
+  bluestripe snapper). `index.js` leaves them out of its default list, so nothing spawns, fishes, sells or lists them in
+  the home sea, and exports them as `FAR_CORAL` for Phase 11. The validator and `tests/species/caribbean.mjs` still check them.
+- When a species leaves the home sea, add `oldId: { to, name }` to `RENAMED_SPECIES` in `legacy.js`. `state.js` migrate then
+  moves bag and hold items, best catches, journal pages, photos, aquarium fish and the scientist's requests to the new id.
+- `journal-notes.js` rows are `id: [recognise, what it does, Dr Quayle's note]`. `index.js` puts them on the species as
+  `journal`, and the journal page shows them under the facts.
+- Catch rule: almost every fish and shark can be taken. Sharks are rod catch-and-release (`fight.js` rule `release`, data
+  `rod: true`). Dolphins, whales, manatees, seals and turtles are protected and never caught.

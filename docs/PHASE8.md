@@ -6,6 +6,12 @@ bays, rare storm dangers, seasons, regattas and friendly contests in co-op. The 
 this file says who builds what in the first wave. Always find a boat with `tierOf(id)` from shipyard.js, never by number.
 Demo 8 is published; docs/BACKLOG.md lists what Phase 7 left.
 
+## The four highlights (the user's priority, 9 December 2026)
+The boats, the water, the reefs and the wildlife are the highlights of the game. Every agent: when a choice trades
+something else against these four, these four win. Nothing you build may make a boat, the sea, a reef or an animal look
+or behave worse, and anything you touch near them should leave them better. Reviews and build waves for each are in
+docs/BOATS-REVIEW.md and docs/SHOWCASE-REVIEW.md.
+
 ## Rules (every agent)
 - Stack: three.js r160 ES modules, import map, no build. Read docs/PHASE1.md to PHASE4.md: all their rules still apply
   (zero console errors, no per-frame allocations in hot loops, plain sentence-case text, `makeToonMaterial`, solo play

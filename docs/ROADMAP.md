@@ -66,8 +66,7 @@ Agents and their briefs: `docs/PHASE4.md`.
 
 ## Phase 4 leftovers (carried forward)
 Co-op sight of a friend's speargun (they show a pole spear today; needs the gear in the presence data). Wake and bow spray, rain rings on the water, the underside of the surface when diving (water); gaff rigs, a dinghy, crew
-stations per mast, per-sail sync in co-op (boats); co-op sight of spear guns, floats and stringers; releasing undersize
-fish, hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand and tide pools that show at low tide;
+stations per mast, per-sail sync in co-op (boats); co-op sight of spear guns, floats and stringers; hiding behind rocks, octopus ink on a near miss (spearfishing); wet sand and tide pools that show at low tide;
 townsfolk going indoors at night and a path to the Gullhaven lookout; rowing bigger boats through the mangroves.
 From the overnight work (sky, stars, guns, boats): the clip test (tests/ship/clip.mjs) still finds 3 clashes, the
 sloop's jib lying over the bow lifelines, the cutter's luffing boom dipping onto the helmsman at one sheet setting, and
@@ -82,7 +81,7 @@ ocean.js near the luff); the shallow and deep seabed seam (seabed shading); wake
   - bow spray, the filmic grade with gentle bloom, deeper clouds, and underwater light shafts;
   - wet sand and tide pools, island animals, townsfolk at night, and the Gullhaven lookout trail;
   - rowing in the mangroves, buying any boat and owning several, and fleet-wide paint;
-  - spearfishing: release undersize fish, fish hiding behind coral heads, octopus ink;
+  - spearfishing: fish hiding behind coral heads, octopus ink;
   - the interface pass (display, bag and journal in one style);
   - the sound review, original music with found discs, and boat sounds.
 - Built on branches, held for checks:

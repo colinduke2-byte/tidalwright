@@ -747,7 +747,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const pathLen = (F) => { let l = 0, x = F.x, z = F.z; for (const p of F.path) { l += Math.hypot(p.x - x, p.z - z); x = p.x; z = p.z; } return l; };
   function talk(F) {
     const h = state.hour(), night = h >= 21 || h < 6, lines = F.d.lines;
-    const said = get('people')?.townLine?.(F.d.id, { night });   // villagers.js (Phase 6): greetings, gossip, milestones, favours; null keeps these lines
+    const said = get('seasons')?.townLine?.(F.d.id, { night }) || get('people')?.townLine?.(F.d.id, { night });   // seasons.js (Phase 8): a festival's line; villagers.js (Phase 6): greetings, gossip, milestones, favours; null keeps these lines
     const line = said || (night && F.d.id !== 'lamp' ? 'It is late. Come to the Gull and Anchor if you want company.' : lines[(state.g.day + Math.floor(h / 3)) % lines.length]);
     say(`<b>${esc(F.d.name)}</b>, ${esc(F.d.job)}<span>${esc(line)}</span>`);
     F.talkT = 4; F.path.length = 0;

@@ -25,6 +25,7 @@
 // Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units } } } }.
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
+import { GOOD as ECON_GOOD } from './economy.js';
 
 // ═════════════════════════════ numbers (tune here) ═════════════════════════════
 export const SAIL = {
@@ -69,7 +70,11 @@ export const TRADE = {
   sellK: 1.1,                 // a trader sells at her home island's price times this
   buyK: 0.9,                  // and buys at the best price on her round times this
   lot: 5,                     // units per click
-  stock: 20,                  // units of each good she sells, and takes, in one game day
+  stock: 20,                  // units of each good she sells, and takes, in one game day (goods with no economy.js price)
+  stockValue: 160,            // coins: with economy.js a unit is a whole parcel (30 to 40 coins, not 3 to 14), so a good's daily stock is
+                              // this much value in parcels, 4 to `stock` units. Keeps one ship's trade margin near 500 coins an hour
+                              // of play, under the trade income PROGRESSION.md plans for hour 20 (570 an hour from all sources).
+  stockMin: 4,
 };
 export const JOB = {
   base: 80, perKm: 45,        // coins: base + perKm x kilometres carried (missions.js couriers pay 50 + 42 a kilometre and up)
@@ -218,6 +223,13 @@ export const TRADER_GOODS = {
 };
 // (Goods that are a building material of the Key, GOODS[id].mat, stay out of this table on purpose: they go into the Key's store
 // through home.addMaterial, which is how the Key is built; the economy's hold would take them off that road.)
+/** Units of a good one ship sells and takes in a day. A good that economy.js prices is held in whole parcels, so its stock is a value
+ *  (TRADE.stockValue) in parcels at the table price; any other good keeps TRADE.stock units. */
+export function dailyStock(good, viaEconomy = true) {
+  const g = viaEconomy ? ECON_GOOD[TRADER_GOODS[good]] : null;
+  if (!g || !(g.price > 0)) return TRADE.stock;
+  return Math.max(TRADE.stockMin, Math.min(TRADE.stock, Math.round(TRADE.stockValue / g.price)));
+}
 /** The traders' view of economy.js (null when there is no real economy). One unit here is one economy parcel. */
 export function economyForTraders(e) {
   if (!e || typeof e !== 'object') return null;
@@ -537,7 +549,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   }
   function stockLeft(D, good) {
     const T = save(); let s = T.stock[D.id]; if (!s || s.day !== state.g.day) s = T.stock[D.id] = { day: state.g.day, n: {} };
-    return Math.max(0, TRADE.stock - (s.n[good] | 0));
+    return Math.max(0, dailyStock(good, viaEcon(good)) - (s.n[good] | 0));
   }
   function trade(i, good, dir) {   // dir 'buy': the player buys a lot from her; 'sell': the player sells her a lot
     const D = V[i].D, q = quote(D, good); if (!q || !canHold(good)) return { ok: false, text: 'She does not deal in that.' };

@@ -118,14 +118,16 @@ Unfinished work saved on GitHub, to review and merge:
 - Ketch: the bait tank and casks sit close under the mizzen shrouds (no contact, but crowded).
 
 ## From the Phase 7 fix round (9 December 2026)
-- Trader prices now follow economy.js: sailcloth from a trading ship is 37 to 57 instead of about 14. Tune the trader goods against PROGRESSION.md.
-- Co-op trade still prices fish from market.js and parts from the shipyard: economy.js needs a `priceOf(item)` for fish and parts.
+- Trader prices now follow economy.js: sailcloth from a trading ship is 37 to 57 instead of about 14. Tune the trader goods against PROGRESSION.md. DONE in Phase 8 (contests): a unit is a whole parcel, so a good's daily stock is `TRADE.stockValue` (160 coins) of parcels, 4 to 20 units (`dailyStock` in traders.js); sailcloth is 4 a day, coarse salt 16. Job pay and the fallback prices are unchanged.
+- Co-op trade still prices fish from market.js and parts from the shipyard: economy.js needs a `priceOf(item)` for fish and parts. DONE in Phase 8 (contests): `economy.priceOf(item)` (fish through market.js, parts through the shipyard at `ECON.partResale`), asked first by `cooptrade.js` `fairPrice`.
 - Trader sales do not move economy supply (economy.js has no public `traded()` hook).
 - Paint tab has both "Deck and lights" (boatlooks.js) and "Deck lights" (ownership.js): merge into one group.
 - Black Step cliff dive is 10 m, the draft says 22 m; Emberpeak's lava coast only reaches about 9 m. Decide on a taller sea stack or keep 10 m.
 - Root Bridge dive deck: the bank under its front is dry at low tide.
-- Star-path stones have no collision (you can walk through them); no Wayfinder milestones or old-fisher lines for them yet; Gullhaven "stack in the notch" line-up unchecked.
+- Star-path stones have no collision (you can walk through them) (DONE in Phase 8, contests: each stone is a box in `world.boxes`); no Wayfinder milestones or old-fisher lines for them yet; Gullhaven "stack in the notch" line-up unchecked.
 - The racing yacht is kept out of the Grandmother spur by 0.07 m (spur narrowed from 4.9 to 4.86 m half width).
-- tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round.
-- Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test.
-- Flaky under load (passed on rerun): nights/play "nest osprey ... stays at the viewing place", birding/play "survey: finding the kiskadee". Make both timing-proof.
+- tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round. DONE in Phase 8 (contests): the rain rings now favour the way the camera looks (`rainAngle` in spray-rules.js), so a light rain still shows rings in the frame; it passed again on a rerun before the change, so the 0 px was luck of the ring placement.
+- Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test. (Still open: contests pay no coins in Creative, tested only as a pure rule.)
+- Flaky under load (passed on rerun): nights/play "nest osprey ... stays at the viewing place", birding/play "survey: finding the kiskadee". Make both timing-proof. DONE in Phase 8 (contests): both tests now seed the page's Math.random (the birds choose to fly with it), and the survey gets 60 steps instead of 30. The flake was not reproduced, so this is a hardening, not a proven cause.
+- Land animals (landlife.js): only Driftwood Key tested in the browser; island-life.js still has its own iguanas, geckos and hermit crabs, so some animals appear twice; no animal sounds; behaviour not synced in co-op.
+- Catamaran pitch: the user notes the bows dig in a lot at speed (about 18 kn on a beam reach in 22 kn). Real cruising cats ride flatter and lift their bows; a pressed racing cat can bury the lee bow in gusts. Review the cat's pitch only with the user's go-ahead, since it changes the sailing trace.

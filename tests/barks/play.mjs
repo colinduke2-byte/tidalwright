@@ -50,7 +50,7 @@ for (const id of out) {
 ok(out.every((i) => spoken[i]), 'walking up to a person gives a line: all ten with a role spoke', out.filter((i) => !spoken[i]).join() || 'none missing');
 const fits = Object.values(spoken).every((b) => ['midday', 'calm', 'any'].includes(b.sit) && BARKS[b.role][b.sit].includes(b.text));
 ok(fits, 'by day in a calm every line is a midday, calm or any-time line from the draft', Object.values(spoken).map((b) => b.sit).join());
-ok((await h.ev(() => { const el = [...document.querySelectorAll('.twb')]; return el.length > 0 && el.every((e) => e.querySelector('span').textContent.length > 0); })), 'each speech line is a small element with the person\'s name and the text');
+ok((await h.ev(() => { const el = [...document.querySelectorAll('.twbk')]; return el.length > 0 && el.every((e) => e.querySelector('span').textContent.length > 0); })), 'each speech line is a small element with the person\'s name and the text');
 
 // the 90 second cooldown, on one person
 const pid = 'morwenna';   // (stands at the office: the others wander off while the 90 s run)

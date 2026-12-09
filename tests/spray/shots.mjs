@@ -46,16 +46,24 @@ for (const [name, a] of SCENES) {
     const wx = () => { const o = {}; if (a.kn) { o.windSpeed = a.kn * 0.5144; o.windDir = hd + 0.75; } if (a.rain !== null && a.rain !== undefined) o.rain = a.rain; if (Object.keys(o).length) tw.ocean.setWeather(o); };
     let peak = 0, peakR = 0;
     const bowDrops = () => { const g = B.debug.spray.mesh.geometry, K = g.attributes.aC ? g.attributes.aC.array : null; let n = 0; for (let i = 0; i < g.instanceCount; i++) if (!K || K[i * 2 + 1] <= 0.5) n++; return n; };   // (her bow's drops, ocean.js; mist is not drops)
-    for (let k = 0; k < 40; k++) { wx(); B.speed = a.speed; B.heading = hd; tw.advance(0.25); const s = tw.ocean.sprayFx.stats(); peak = Math.max(peak, s.drops + bowDrops()); peakR = Math.max(peakR, s.rings); }
-    wx();
     // the camera: side, up, back (m, her frame; +x is her port side), looking at a point `ahead` of her origin
     const C = tw.camera, bp = B.position, sx = Math.cos(hd), sz = -Math.sin(hd), fx = Math.sin(hd), fz = Math.cos(hd), [side, up, back, ahead] = a.cam;
-    C.position.set(bp.x + sx * side + fx * back, up, bp.z + sz * side + fz * back);
-    C.lookAt(bp.x + fx * ahead, 0.4, bp.z + fz * ahead); C.updateMatrixWorld();
+    const placeCam = () => { C.position.set(bp.x + sx * side + fx * back, up, bp.z + sz * side + fz * back); C.lookAt(bp.x + fx * ahead, 0.4, bp.z + fz * ahead); C.updateMatrixWorld(); };
+    window.__spr = { wx, placeCam };
+    for (let k = 0; k < 40; k++) { wx(); B.speed = a.speed; B.heading = hd; tw.advance(0.25); const s = tw.ocean.sprayFx.stats(); peak = Math.max(peak, s.drops + bowDrops()); peakR = Math.max(peakR, s.rings); }
+    wx();
+    placeCam();
     const S = tw.ocean.sprayFx, st = S.stats(), u = tw.ocean.uniforms;
     return { rain: +u.uRain.value.toFixed(2), wave: +tw.ocean.weather.wave.toFixed(2), speed: +B.speed.toFixed(1), drops: st.drops, rings: st.rings, peakDrops: peak, peakRings: peakR, dropsVisible: S.drops.visible, ringsVisible: S.rings.visible, calls: tw.renderer.info.render.calls };
   }, a);
   const frame = () => h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+  // Phase 8 (contests): the rain rings favour the way the camera looks (spray.js rainAngle), and learn it from a frame that draws them. The
+  // camera was placed only after the rain had run, so a light rain's few rings could all lie outside the frame (rain-rings-light: 0 px).
+  // So: draw one frame from the camera, then let the rain run a moment longer with the camera there, then take the pictures.
+  if (a.want === 'rings') {
+    await frame();
+    await h.ev(() => { const tw = window.__tw, X = window.__spr; for (let k = 0; k < 5; k++) { X.wx(); tw.advance(0.15); X.placeCam(); } X.wx(); X.placeCam(); });
+  }
   await frame(); const on = await h.page.screenshot({ path: `${DIR}/${name}-${label}.png`, timeout: 180000 });
   await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = window.__tw.boat.debug.spray.mesh.material.visible = false; });
   await frame(); const off = await h.page.screenshot({ path: `${DIR}/${name}-${label}-off.png`, timeout: 180000 });

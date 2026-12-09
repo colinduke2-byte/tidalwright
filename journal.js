@@ -21,7 +21,6 @@
 import * as SL from './sealife.js';
 import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
-import { legalCm } from './catch.js';
 import { SHARED } from './shared.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
@@ -167,6 +166,8 @@ export function speciesInfo(sp) {
   infoCache.set(sp.id, I);
   return I;
 }
+/** Phase 8 field journal entry (species/journal-notes.js): how to recognise it, what it does, Dr Quayle's note. */
+const fieldNote = (sp) => { const f = sp.journal; return f ? `<p class="twj-field"><b>Recognise it:</b> ${esc(f.recognise)} ${esc(f.does)}<br><i>Dr Quayle: \u201c${esc(f.note)}\u201d</i></p>` : ''; };
 const cmText = (m) => (m >= 1 ? `${(Math.round(m * 10) / 10).toString().replace(/\.0$/, '')} m` : `${Math.round(m * 100)} cm`);
 const sizeText = (r) => (Math.abs(r[1] - r[0]) < 0.005 ? cmText(r[0]) : `${cmText(r[0])} to ${cmText(r[1])}`);
 const depthText = (d) => (d[1] < 1 ? 'Right at the surface' : d[0] < 1 ? `Surface to ${Math.round(d[1])} m` : `${Math.round(d[0])} to ${Math.round(d[1])} m`);
@@ -369,6 +370,7 @@ const CSS = `
 .twj-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .twj-det ul { margin: .8em 0 0; padding-left: 1.2em; } .twj-det li { margin: .25em 0; }
 .twj-note { margin: .8em 0 0; padding: .5em .8em; border-radius: var(--ui-radius-s); background: rgba(240,184,168,0.12); color: #f6d3c8; font-size: .92em; }
+.twj-field { margin: .8em 0 0; color: #cfe0e6; font-size: .92em; line-height: 1.45; }
 .twj-hint { margin: .8em 0 0; color: var(--ui-quiet); }
 .twj-det .wide { grid-column: 1 / -1; }
 @media (max-width: 760px) { .twj-det { grid-template-columns: minmax(0, 1fr); } .twj-tools { grid-template-columns: 1fr 1fr; } .twj-tools input { grid-column: 1 / -1; }
@@ -487,7 +489,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     return true;
   }
   // Records per species: [caught, seen, first seen day, biggest g, its length cm, its day]
-  function rec(id) { const P = J().p; let a = P[id]; if (!Array.isArray(a)) a = P[id] = [0, 0, 0, 0, 0, 0]; return a; }
+  function rec(id) { const P = J().p; let a = P[id]; if (!Array.isArray(a)) a = P[id] = [0, 0, 0, 0, 0, 0]; else if (a.length > 6) a.length = 6; return a; }   // (an old save's seventh slot, a count of let-go undersize fish, is dropped)
   const recOf = (id) => { const a = J().p[id]; return Array.isArray(a) ? a : null; };
   let clockT = 0; const seenAt = new Map();
   function bumpSeen(id, cooldown = 90) {
@@ -506,15 +508,13 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (g > a[3]) { a[3] = g; a[4] = Math.round((item.length || 0) * 100); a[5] = day | 0; }
     dirty = true;
   });
-  // a caught fish let go because it was under the fair size (catch.js): one more on that species' page
-  state.on('release', (item) => { if (item && spById.has(item.speciesId)) { const a = rec(item.speciesId); if ((a[6] | 0) < 9999) a[6] = (a[6] | 0) + 1; dirty = true; } });
   state.on('sighting', (id) => { if (!noteSpecies(id, 'seen')) bumpSeen(id); });
   state.on('encounter', (id) => {
     const e = J().e, first = !e[id]; e[id] = Math.min(999, (e[id] || 0) + 1);
     if (first) { const E = ENCOUNTERS.find((x) => x.id === id); fresh.add('e:' + id); if (E) toast(`New encounter in your journal: <b>${esc(E.name)}</b>.`, 5); }
     dirty = true; rewardCheckT = 0.3;
   });
-  state.on('load', () => { rebuildKnown(); fresh.clear(); applyHat(); dirty = true; });
+  state.on('load', () => { for (const a of Object.values(J().p)) if (Array.isArray(a) && a.length > 6) a.length = 6; rebuildKnown(); fresh.clear(); applyHat(); dirty = true; });
   rebuildKnown();
 
   // Seeing animals: a diver close to an animal that is in front of the camera; from the surface, big animals near the boat.
@@ -765,7 +765,6 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       if (I.depth) rows.push(['Depth', depthText(I.depth)]);
       rows.push(['Size', sizeText(I.size)]);
       rows.push(['Your biggest', bw > 0 ? `${fmtKg(bw)}${a && a[4] ? `, ${a[4]} cm` : ''}${a && a[5] ? `, day ${a[5]}` : ''}` : 'Not caught yet']);
-      if (a && a[6] > 0) rows.push(['Let go', `${a[6]} undersize, under the fair size of ${legalCm(id)} cm. Good practice.`]);
       rows.push(['Times caught', String(nCaught)], ['Times seen', String(nSeen)], ['First seen', a && a[2] ? dayText(a[2]) : 'Before the journal kept dates']);
       rows.push(['Price', I.typicalPrice ? `About ${I.typicalPrice} coins for a typical fish of ${fmtKg(I.typicalKg)}` : I.prot ? 'Not for sale' : I.catchable ? 'Market price varies' : 'Cannot be caught']);
       h += `<dl class="twj-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
@@ -775,7 +774,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       h += `<p class="twj-hint" style="margin-top:.2em">${esc(parts.join(' '))}</p><p class="twj-hint">${I.catchable ? 'Find it or catch it' : 'Find it'} to fill in this page.</p>`;
     }
     h += '</div>';
-    if (kn && I.facts.length) h += `<div class="wide"><ul>${I.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>${I.prot ? `<p class="twj-note">${esc(I.prot)}</p>` : ''}</div>`;
+    if (kn && I.facts.length) h += `<div class="wide"><ul>${I.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>${I.prot ? `<p class="twj-note">${esc(I.prot)}</p>` : ''}${fieldNote(sp)}</div>`;
     else if (kn && I.prot) h += `<div class="wide"><p class="twj-note">${esc(I.prot)}</p></div>`;
     h += '</div>';
     detEl.innerHTML = h;

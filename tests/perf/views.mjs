@@ -74,6 +74,12 @@ const VIEWS = [
   ['ketch-helm-full', 'helm', { spawn: true, q: 'yard=ketchfull&deck=full' }],
   ['ketch-harbour-helm-full', 'helm', { town: 'quayEnd', off: 70, q: 'yard=ketchfull&deck=full' }],
   ['yacht-helm-full', 'helm', { spawn: true, q: `yard=${YACHT}full&deck=full` }],   // the racing yacht (yacht.js), her tier from shipyard.js tierOf
+  // Phase 8 (caves): the dinghy in White arch and Shell passage, the swim into Black seam, Pale basin and Stick lagoon (seacaves.js, lagoons.js)
+  ['white-arch-helm', 'helm', { x: -2045.4, z: -3316.5, lookX: -2044.7, lookZ: -3333.3, q: 'yard=dinghy' }],
+  ['shell-passage-helm', 'helm', { x: 2119.2, z: -1131.9, lookX: 2108.6, lookZ: -1143.9, q: 'yard=dinghy' }],
+  ['pale-basin-helm', 'helm', { x: 2101, z: -1152, lookX: 2085, lookZ: -1170, q: 'yard=dinghy' }],
+  ['black-seam-dive', 'dive', { x: -2916.8, z: 1406.2, y: -0.8, yaw: 3.1 }],
+  ['stick-lagoon-helm', 'helm', { x: 4513, z: -195, lookX: 4505, lookZ: -215 }],
 ].filter((v) => !only || only.split(',').includes(v[0]));
 const rows = [];
 for (const [name, kind, a0] of VIEWS) {

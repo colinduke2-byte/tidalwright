@@ -37,7 +37,7 @@ const CELL = 650;            // m: bait ball grid cell (one ball at most per cel
 const SLOT = 300;            // s of game clock: a ball lives inside one slot
 const BALL_P = { open: 0.42, deep: 0.32, reef: 0.1, kelp: 0.06, wreck: 0.08, flats: 0 };
 // events.js (agent W): sardine and tuna runs make bait balls likelier near them. p(x, z, gameSec) -> factor (deterministic).
-export const BALL_HOOKS = { p: null };
+export const BALL_HOOKS = { p: null, season: null };   // season(gameSec) -> factor: seasons.js (Phase 8), bait follows the season
 const SIM_R = 130;           // m from the camera: schools nearer than this are simulated and drawn
 const NEAR_D = 18;           // m: fish nearer than this use the full geometry
 const DRAW_ABOVE = 70;       // m: from above the water, only balls this close are drawn
@@ -225,7 +225,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
     const x = (cx + 0.15 + 0.7 * hash(cx, cz, s * 3 + 1)) * CELL, z = (cz + 0.15 + 0.7 * hash(cx, cz, s * 3 + 2)) * CELL;
     const kind = zoneAt(x, z).kind, h0 = hourAt(s * SLOT);
     const storm = weather?.state?.storm ?? 0;
-    const p = (BALL_P[kind] ?? 0) * timeK(h0) * (storm > 0.55 ? 0.25 : storm > 0.27 ? 0.6 : 1) * (BALL_HOOKS.p ? BALL_HOOKS.p(x, z, s * SLOT) : 1);
+    const p = (BALL_P[kind] ?? 0) * timeK(h0) * (storm > 0.55 ? 0.25 : storm > 0.27 ? 0.6 : 1) * (BALL_HOOKS.p ? BALL_HOOKS.p(x, z, s * SLOT) : 1) * (BALL_HOOKS.season ? BALL_HOOKS.season(s * SLOT) : 1);
     const gy = ground(x, z);
     const ok = hash(cx, cz, s * 3 + 3) < p && gy < -18;
     const r = mulberry(key ^ 0x5bd1e995);

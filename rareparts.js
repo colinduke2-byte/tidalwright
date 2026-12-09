@@ -220,7 +220,7 @@ export function createRareParts({ state, boat, yard, player = null, scene = null
     const p = player ? player.position : boat.position; if (!contestAt(p.x, p.z)) return;
     const G = D(), day = String(state.g.day | 0); G.rel[day] = Math.max(G.rel[day] || 0, Math.round(kg * 10) / 10);
   };
-  if (state.on) { state.on('release', onRelease); state.on('released', onRelease); }
+  if (state.on) { state.on('released', onRelease); }
   if (events && events.on) events.on((type, e) => {
     if (type !== 'contest' || !e || !e.event) return;
     const kg = D().rel[String(e.event.day | 0)] || D().rel[String(state.g.day | 0)] || 0;

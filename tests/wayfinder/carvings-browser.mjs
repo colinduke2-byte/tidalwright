@@ -26,11 +26,26 @@ const sites = await q(async () => {
     window.__twTeleport(c.site.x, c.site.z + 4, 'walk'); for (let i = 0; i < 24; i++) T.advance(0.5);
     T.carvings.update(1);   // the frame loop's call (the test drives the sim through advance only)
     const g = T.world.groundAt(c.site.x, c.site.z), s = T.carvings.sites().find((p) => p.id === c.id);
-    out.push({ id: c.id, g, y: s.y, visible: s.visible, obs: T.world.obstaclesNear(c.site.x, c.site.z, 2.2).length + T.world.boxesNear(c.site.x, c.site.z, 2.2).length, walk: T.world.walkHeight ? T.world.walkHeight(c.site.x, c.site.z) : null });
+    out.push({ id: c.id, g, y: s.y, visible: s.visible, obs: T.world.obstaclesNear(c.site.x, c.site.z, 2.2).length + T.world.boxesNear(c.site.x, c.site.z, 2.2).filter((b) => !b.carving).length,   // (the stone's own collision box is not an obstacle to it)
+      solid: T.world.boxesNear(c.site.x, c.site.z, 0.5).some((b) => b.carving === c.id), walk: T.world.walkHeight ? T.world.walkHeight(c.site.x, c.site.z) : null });
   }
   return out;
 });
 for (const s of sites) ok(s.g >= 1.0 && s.y >= s.g - 0.2 && s.y <= s.g + 1.4 && s.visible && s.obs === 0, `${s.id}: stands on real ground (${s.g.toFixed(2)} m), clear of obstacles, shown when you are there`, s);
+
+for (const s of sites) ok(s.solid, `${s.id}: the stone has a collision box (walk-through fixed in Phase 8)`, s.solid);
+// a walker put inside a stone is pushed out of it, on every stone (in the stone's own frame, outside its slab and cairn)
+const pushed = await q(async () => {
+  const T = window.__tw, { CARVINGS, CARVINGS_TUNING: TU } = await import('./carvings.js'), out = [];
+  for (const c of CARVINGS) {
+    window.__twTeleport(c.site.x, c.site.z + 4, 'walk'); for (let i = 0; i < 4; i++) T.advance(0.5);
+    T.player.setMode('walk', { x: c.site.x + 0.05, z: c.site.z + 0.02 }); T.advance(0.2);
+    const p = T.player.position, rot = -c.course * Math.PI / 180, dx = p.x - c.site.x, dz = p.z - c.site.z, lx = dx * Math.cos(rot) - dz * Math.sin(rot), lz = dx * Math.sin(rot) + dz * Math.cos(rot);
+    out.push({ id: c.id, lx, lz, out: Math.abs(lx) >= (TU.slab.w + 0.3) / 2 + 0.3 - 0.02 || Math.abs(lz) >= (TU.slab.d + 0.3) / 2 + 0.3 - 0.02 });
+  }
+  return out;
+});
+for (const s of pushed) ok(s.out, `${s.id}: you cannot stand inside the stone`, s);
 
 // read one: Wayfinder
 const p1 = await q(async () => { const T = window.__tw, { CARVINGS } = await import('./carvings.js'), c = CARVINGS[0]; window.__twTeleport(c.site.x, c.site.z + 2, 'walk'); for (let i = 0; i < 6; i++) T.advance(0.5);

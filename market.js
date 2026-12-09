@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
-import { ZONE_PRICES, LOOT_PRICES, isUndersize, UNDERSIZE_PRICE } from './catch.js';
+import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { LIVE_BONUS } from './galley.js';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
@@ -53,9 +53,8 @@ export function createMarket({ scene, world, state, camera, boat }) {
   function bestSpeciesToday() { let best = null, bm = -1; for (const sp of BONY) { const m = todayMult(sp.id); if (m > bm) { bm = m; best = sp.id; } } return best; }
   const priceOf = (item) => {
     const p = PRICES[item.speciesId] ?? FALLBACK_PRICE;
-    // an undersize fish (catch.js: under the fair minimum for its species) sells for less
     // a fish alive in the boat's livewell sells for a fifth more (galley.js LIVE_BONUS)
-    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (isUndersize(item) ? UNDERSIZE_PRICE : 1) * (state.isLive && state.isLive(item) ? LIVE_BONUS : 1) * (state.valueMult ? state.valueMult(item, 'home') : 1)));   // cooking.js: supply, reputation, preserving
+    return Math.max(1, Math.round((p.base + p.perKg * item.weight) * state.freshness(item) * todayMult(item.speciesId) * (state.isLive && state.isLive(item) ? LIVE_BONUS : 1) * (state.valueMult ? state.valueMult(item, 'home') : 1)));   // cooking.js: supply, reputation, preserving
   };
 
   // ---- the stall ----------------------------------------------------------------------------

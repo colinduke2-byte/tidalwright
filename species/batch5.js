@@ -5,7 +5,7 @@ export default [
     id: 'caribreef', name: 'Caribbean reef shark', latin: 'Carcharhinus perezi',
     zones: ['reef', 'wreck'], depth: [3, 40], time: 'any', rarity: 'common',
     size: [1.6, 2.6], weightK: 6.5, price: { base: 5, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'patrol',
     facts: [
       'Caribbean reef sharks are the most common big shark on Atlantic reefs and cruise the drop-offs.',
@@ -22,7 +22,7 @@ export default [
     id: 'whitetip', name: 'Whitetip reef shark', latin: 'Triaenodon obesus',
     zones: ['reef'], depth: [4, 30], time: 'night', rarity: 'common',
     size: [1.0, 1.6], weightK: 5.5, price: { base: 5, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'patrol',
     facts: [
       'Whitetip reef sharks sleep in caves and under ledges by day, often stacked together.',
@@ -44,7 +44,7 @@ export default [
     id: 'lemonshark', name: 'Lemon shark', latin: 'Negaprion brevirostris',
     zones: ['flats', 'reef'], depth: [1, 25], time: 'any', rarity: 'common',
     size: [2.0, 3.0], weightK: 6.5, price: { base: 5, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'patrol',
     facts: [
       'Lemon sharks are yellow-brown, which hides them over sand. Pups grow up in shallow mangrove nurseries.',
@@ -69,7 +69,7 @@ export default [
     id: 'tigershark', name: 'Tiger shark', latin: 'Galeocerdo cuvier',
     zones: ['wreck', 'open', 'reef'], depth: [5, 60], time: 'dusk', rarity: 'uncommon',
     size: [3.0, 4.6], weightK: 6.5, price: { base: 10, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'patrol',
     facts: [
       'Tiger sharks eat almost anything, from turtles and rays to sea birds, and are often found near wrecks.',
@@ -159,7 +159,7 @@ export default [
     id: 'leopardshark', name: 'Leopard shark', latin: 'Triakis semifasciata',
     zones: ['kelp', 'flats'], depth: [1, 20], time: 'any', rarity: 'common',
     size: [1.0, 1.5], weightK: 5.5, price: { base: 4, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: { size: [2, 4] }, behaviour: 'school',
     facts: [
       'Leopard sharks cruise kelp forests and sandy bays in loose groups, hunting crabs, clams and fish eggs.',
@@ -212,7 +212,7 @@ export default [
     id: 'wobbegong', name: 'Tasselled wobbegong', latin: 'Eucrossorhinus dasypogon',
     zones: ['reef'], depth: [2, 30], time: 'night', rarity: 'uncommon',
     size: [1.2, 1.8], weightK: 7, price: { base: 6, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'reef',
     facts: [
       'The tasselled wobbegong lies still on the reef, its skin flaps and mottled back looking like weed and coral.',
@@ -244,7 +244,7 @@ export default [
     id: 'thresher', name: 'Common thresher shark', latin: 'Alopias vulpinus',
     zones: ['open', 'deep'], depth: [5, 100], time: 'dusk', rarity: 'rare',
     size: [3.0, 4.8], weightK: 3.2, price: { base: 15, perKg: 1.2 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'cruise',
     facts: [
       'A thresher shark uses its huge tail like a whip, stunning schools of fish before it eats them.',
@@ -271,7 +271,7 @@ export default [
     id: 'hornshark', name: 'Horn shark', latin: 'Heterodontus francisci',
     zones: ['kelp', 'reef'], depth: [2, 40], time: 'night', rarity: 'common',
     size: [0.7, 1.1], weightK: 8, price: { base: 3, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'reef',
     facts: [
       'Horn sharks hide in rocky crevices by day and hunt urchins and crabs at night.',
