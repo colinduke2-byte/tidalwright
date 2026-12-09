@@ -6,6 +6,27 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
+import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks } from './landform.js';   // Phase 8 land rework (landforms)
+import { streamShape, streamsBuild, rockPools } from '../streams.js';                   // Spring cut and the rock pools
+
+// Phase 8 land rework: every landform number in one table. Bearings in radians (0 = +z, pi/2 = +x); the beach side (round
+// plan().thB) is left as it was, so the skeleton, the jetty and the dunes stand where they did.
+export const LAND = {
+  // the coast: two coves where the dry valleys reach the sea, a small headland between the south cove and Long Face
+  // (the west point and the Lee berth behind it, outposts.js, stay as they were)
+  lobes: [{ th: 1.95, w: 0.075, dr: -34 }, { th: -0.2, w: 0.07, dr: -30 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 }],
+  // dry valleys (combes) from the moor down to the coves: [bearing, distance from the centre]
+  valleys: [
+    { pts: [[1.72, 95], [1.82, 150], [1.9, 210], [1.94, 262], [1.95, 300], [1.95, 330]], w: [1.2, 3.5], wall: [0.36, 0.5], inc: [0.8, 5], grade: 0.01, rough: 0.8 },
+    { pts: [[-0.05, 90], [-0.12, 150], [-0.17, 205], [-0.2, 255], [-0.2, 290], [-0.2, 320]], w: [1.2, 3.2], wall: [0.3, 0.5], inc: [0.6, 4.5], grade: 0.01, rough: 0.8 },
+    { pts: [[0.95, 60], [0.82, 110], [0.7, 160], [0.62, 200]], w: [1, 2], wall: [0.25, 0.3], inc: [0.4, 2.5], grade: 0.01, rough: 0.6, maxReach: 30 },
+  ],
+  // wave-cut rock platforms under the bluffs (rock pools stand on them)
+  benches: [{ th: 0.3, w: 0.13 }, { th: -0.42, w: 0.1 }],
+  pools: [{ th: 0.3, n: 6 }, { th: -0.42, n: 5 }],
+  // basalt flows in the bluffs: dark lava, a red-brown baked soil between flows, grey weathered tops
+  strata: { bands: ['#3c3936', '#4a4540', '#6e4a3a', '#3f3b38', '#55504a'], spacing: 2.6, tilt: [0.6, -0.4], face: [0.78, 0.5], minH: 1.5, k: 0.7 },
+};
 
 const seaBeach = profile([[0, 0], [25, -1.6], [80, -5], [200, -13], [420, -32]]);
 const seaRock = profile([[0, 0], [5, -3.5], [30, -13], [120, -28], [300, -42]]);
@@ -16,12 +37,12 @@ function plan(I) {
 }
 
 export function shape(I) {
-  const R = I.r * 1.6, P = plan(I);
+  const R = I.r * 1.6, P = plan(I), LOBE = lobes(LANDFORMS.on ? LAND.lobes : []), keep = KEEP.whalebone;
   // the coast: a headland on the bluff side (high cliffs to its tip) and a rock-sided bay beside it
   const thHd = P.thB + Math.PI + 0.75, thBay = P.thB + Math.PI - 0.95;
   const bump = (c, s, th, w) => { const a = Math.atan2(s * Math.cos(th) - c * Math.sin(th), c * Math.cos(th) + s * Math.sin(th)); return Math.exp(-(a * a) / (2 * w * w)); };
   const coast = (c, s) => 300 + 38 * N(c * 1.3 + 4, s * 1.3 - 7) + 14 * N(c * 3.7 - 2, s * 3.7 + 5) + 30 * sm(0.4, 0.9, s * P.sB + c * P.cB)
-    + 95 * bump(c, s, thHd, 0.11) - 70 * bump(c, s, thBay, 0.16);
+    + 95 * bump(c, s, thHd, 0.11) - 70 * bump(c, s, thBay, 0.16) + LOBE(c, s);
   function geo(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, cosA = (dx * P.sB + dz * P.cB) / d;
     return { d, c: dz / d, s: dx / d, beach: sm(0.3, 0.72, cosA), bluff: sm(0.05, -0.55, cosA) };
@@ -35,7 +56,7 @@ export function shape(I) {
     const spine = 27 * (0.75 + 0.4 * N(along * 0.007 + 3, 7)) * Math.exp(-((across / (95 + 25 * N(along * 0.006, 4))) ** 2)) * sm(330, 80, Math.abs(along + 40)) * (0.38 + 0.62 * hump);
     return 12 + 7 * fbm(x * 0.006 + 3, z * 0.006 - 2, 3) + 4 * ridged(x * 0.011 - 1, z * 0.011 + 4) + 1.2 * N(x * 0.05, z * 0.05) + spine;
   };
-  function height(x, z) {
+  function height0(x, z) {
     const dx = x - I.x, dz = z - I.z, d2 = dx * dx + dz * dz; if (d2 > R * R) return null;
     const G = geo(x, z), e = G.d - coast(G.c, G.s);
     let h;
@@ -52,6 +73,18 @@ export function shape(I) {
     }
     return edgeBlend(h, G.d, I.r);
   }
+  // Phase 8: the dry valleys and the wave-cut platforms, faded out round the places other modules fixed on the ground
+  const H0 = (x, z) => height0(x, z) ?? -40, polar = ([th, d]) => [I.x + Math.sin(th) * d, I.z + Math.cos(th) * d];
+  const valleys = LAND.valleys.map((v) => makeChannel({ ...v, pts: v.pts.map(polar) }, H0)), BENCH = bench(LAND.benches);
+  function height(x, z) {
+    const h = height0(x, z); if (h == null || !LANDFORMS.on) return h;
+    let v = h; for (let i = 0; i < valleys.length; i++) v = valleys[i].carve(x, z, v);
+    if (v > -3.2 && v < 3.6) v = BENCH(x, z, v, Math.atan2(x - I.x, z - I.z));
+    if (v === h) return h;
+    const k = keepWeight(keep, x, z);
+    return k >= 1 ? v : mix(h, v, k);
+  }
+  const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#55603a'), channels: valleys });
   const paint = makeGroundPainter({ sand: '#ddcfab', sandHi: '#e9dfc4', wet: '#998b70', shallow: '#b2a383', reef: '#8a856c', deep: '#5c625c',
     grass: '#8f9a5a', grassDark: '#6d7a46', grassLight: '#b8ad70', rock: '#5f5a54', rockDark: '#47433f', beach: 12, beachMax: 3, rockSlope: 0.78, grassVar: 1.3 });
   const heather = S.C('#8c6878'), bracken = S.C('#a87e4a');
@@ -61,9 +94,9 @@ export function shape(I) {
       out.lerp(heather, sm(0.25, 0.65, N(x * 0.02 + 5, z * 0.02 - 3)) * 0.45);
       out.lerp(bracken, sm(0.35, 0.7, N(x * 0.035 - 6, z * 0.035 + 1)) * 0.35);
     }
-    return out;
+    return LANDFORMS.on ? STRATA(x, z, h, ny, out, geo(x, z).bluff * keepWeight(keep, x, z)) : out;
   }
-  return { height, color, coast, geo, plan: P };
+  return streamShape(I, { height, color, coast, geo, plan: P, valleys });
 }
 
 // ───────────────────────── the skeleton ─────────────────────────
@@ -213,9 +246,12 @@ export function* build(I, ctx) {
     return { key: rng() < 0.5 ? 'rockA' : rng() < 0.5 ? 'rockB' : 'slab', ry: rng() * TAU, s, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#5a5650' : '#6b655d') };
   });
   yield 'trees';
+  yield* rockPools(K, LAND.pools, (x, z) => nearDock(x, z) || nearSkel(x, z));   // streams.js: pools on the wave-cut platforms
+  yield* streamsBuild(K);                                                       // streams.js: Spring cut
   K.updaters.push(S.birds(K.group, 9, { x: skel.centre.x, z: skel.centre.z, y: 22, r: 45, spread: 8 }, rng));
   K.anchors.skeleton = { x: skel.centre.x, y: skel.centre.y, z: skel.centre.z, heading: site.heading, skull: skel.skull };
   K.anchors.jetty = dk.end;
+  settleRocks(K);                                                               // islands/landform.js: no rock left buried in the reworked ground
   K.landmarks.push({ name: 'Whale skeleton', x: skel.centre.x, y: skel.centre.y + 5, z: skel.centre.z }, { name: 'Old jetty', x: dk.end.x, y: 1.2, z: dk.end.z });
   return yield* S.finishIsland(K, null);
 }
