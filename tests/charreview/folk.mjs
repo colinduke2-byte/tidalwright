@@ -15,19 +15,19 @@ if (want('acts')) {
       const sys = FA.folkActs(T.scene);
       for (const q of window.__folkLine ?? []) { sys.remove(q.p); q.rig.root.parent && q.rig.root.parent.remove(q.rig.root); }
       const ids = ['jory', 'cador', 'piran', 'elowen', 'tegan', 'morwenna', 'loveday', 'pasco', 'salome', 'demelza', 'treve', 'tam', 'lamp', 'quayle', 'tam'];
-      const x0 = d.x, z0 = d.zroot - 9, gap = 1.5;
+      const dir = Math.sign(d.zend - d.zroot) || 1, x0 = d.x, z0 = d.zroot + dir * 9, gap = 1.45;
       window.__folkLine = acts.map((a, i) => {
         const look = FA.lookOf(ids[i % ids.length], { palette: ['islander', 'coral', 'moss', 'dusk', 'amber', 'storm'][i % 6], kit: false });
         const rig = C.buildCharacter(look), anim = C.createAnimator(rig); rig.autoLOD = false;
-        const k = i - (acts.length - 1) / 2, x = x0 + k * gap, z = z0;
+        const k = i - (acts.length - 1) / 2, x = x0, z = z0 + dir * k * gap;
         const gy = T.world.walkHeight ? T.world.walkHeight(x, z) : T.world.groundAt(x, z);
-        rig.root.position.set(x, gy, z); rig.root.rotation.y = 0; T.scene.add(rig.root);
+        rig.root.position.set(x, gy, z); rig.root.rotation.y = Math.PI / 2; T.scene.add(rig.root);
         const p = sys.add(rig, anim, { look, id: ids[i % ids.length], seed: i, kit: false }); p.want = a;
         return { rig, anim, p, gy, S: { mode: 'walk', speed: 0, grounded: true } };
       });
       const L = window.__folkLine;
       for (let f = 0; f < 60; f++) for (const q of L) { q.anim.update(1 / 30, f / 30, q.S); sys.step(q.p, 1 / 30, f / 30, { gy: q.gy, dist: 8 }); }
-      window.CR.aim({ x: x0, y: L[0].gy, z: z0 }, 9.5, 0, 1.4, 0.8, 50);
+      window.CR.aim({ x: x0, y: L[0].gy, z: z0 }, 10.5, Math.PI / 2 - 0.25, 1.4, 0.8, 50);
     }, acts);
     await R.shot(name);
   }
@@ -43,17 +43,17 @@ if (want('persons')) {
     window.__folkLine = [];
     __twTeleport(d.x, d.zroot + 8, 'walk'); T.advance(1); T.player.model.visible = false;
     const folk = T.town.folk.map((F) => F);
-    const x0 = d.x, z0 = d.zroot - 9, gap = 1.05;
+    const dir = Math.sign(d.zend - d.zroot) || 1, x0 = d.x, z0 = d.zroot + dir * 9, gap = 0.95;
     folk.forEach((F, i) => {
       const look = F.fa.look, rig = C.buildCharacter(look), anim = C.createAnimator(rig); rig.autoLOD = false;
       if (F.d.scale) rig.root.scale.setScalar(F.d.scale);
-      const k = i - (folk.length - 1) / 2, x = x0 + k * gap, z = z0, gy = T.world.walkHeight ? T.world.walkHeight(x, z) : T.world.groundAt(x, z);
-      rig.root.position.set(x, gy, z); T.scene.add(rig.root);
+      const k = i - (folk.length - 1) / 2, x = x0, z = z0 + dir * k * gap, gy = T.world.walkHeight ? T.world.walkHeight(x, z) : T.world.groundAt(x, z);
+      rig.root.position.set(x, gy, z); rig.root.rotation.y = Math.PI / 2; T.scene.add(rig.root);
       const p = sys.add(rig, anim, { look, id: F.d.id, seed: i, kit: false });
       window.__folkLine.push({ rig, anim, p, gy, S: { mode: 'walk', speed: 0, grounded: true } });
     });
     for (let f = 0; f < 40; f++) for (const q of window.__folkLine) { q.anim.update(1 / 30, f / 30, q.S); sys.step(q.p, 1 / 30, f / 30, { gy: q.gy, dist: 8 }); }
-    window.CR.aim({ x: x0, y: window.__folkLine[0].gy, z: z0 }, 10.5, 0, 0.6, 0.95, 50);
+    window.CR.aim({ x: x0, y: window.__folkLine[0].gy, z: z0 }, 11, Math.PI / 2, 0.6, 0.95, 50);
   });
   await R.shot('folk-persons');
 }

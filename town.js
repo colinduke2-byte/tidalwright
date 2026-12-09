@@ -19,7 +19,7 @@ import { SHARED, LAYER } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
-import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
+import { folkActs, lookOf as personaOf, laneOf } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
 import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
 import * as Kit from './town-kit.js';
@@ -682,9 +682,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const look = personaOf(d.id, { palette: d.pal, kit: false, ...d.look }), rig = buildCharacter(look);
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // perf: the island already sits near the triangle budget
     if (d.scale) rig.root.scale.setScalar(d.scale);   // a child
-    const anim = createAnimator(rig);
-    return { d, rig, anim, S: { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 }, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
-      on: false, inside: false, talkT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: FA.add(rig, anim, { look, kind: 'town', id: d.id, seed: i, kit: false }) };
+    const anim = createAnimator(rig), S = { mode: 'walk', speed: 0, grounded: true, vy: 0, yawRate: 0 };
+    return { d, rig, anim, S, x: 0, z: 0, y: 0, yaw: 0, path: [], wait: 2 + i * 3, si: i % d.stops.length,
+      on: false, inside: false, talkT: 0, it: null, seed: i, st: 'out', hold: false, lead: 0.6, leadT: 0, fa: FA.add(rig, anim, { look, kind: 'town', id: d.id, seed: i, kit: false, S }) };
   });
   // Where a folk's home door is (layout.doors); the cottages are the two residents' homes, the rest of the cottages are lit by a family.
   const homeDoor = (F) => L.doors[F.d.home] ?? L.doors.tavern ?? Object.values(L.doors)[0];
@@ -716,7 +716,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function routeTo(F, s) {
     F.path.length = 0;
     const a = nearestStreet(F.x, F.z), b = nearestStreet(s.x, s.z), st = a <= b ? 1 : -1;
-    for (let i = a; i !== b + st; i += st) F.path.push(L.street[i]);
+    for (let i = a; i !== b + st; i += st) F.path.push(laneOf(L.street, i, F.seed));   // folk-acts.js: each walks their own side of the street, not in single file
     F.path.push(s.tight ? s : clearOfProps(s));
   }
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground

@@ -456,7 +456,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       if (!W || W.plan !== plan || W.st !== rec.st || W.plot !== rec.plot) {
         const tg = target(S, rec, plan === 'inside' ? 'home' : plan, idx);
         if (!W) {
-          const look = personaOf(S.id, S.look), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'settler', id: S.id, seed: idx, kit: false });
+          const look = personaOf(S.id, S.look), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'settler', id: S.id, seed: idx, kit: false, S: pr.S });
           W = { pr, x: tg.x, z: tg.z, yaw: 0, tx: 0, tz: 0, plan: '', st: '', plot: null, talkT: 0, stuck: 0, best: 1e9 };
           const it = { id: 'settler-' + S.id, x: W.x, z: W.z, r: 2.2, label: `E talk to ${S.name}`, enabled: () => W.pr.rig.root.visible, use: () => talk(S.id) };
           W.it = it; W.rm = state.addInteractable(it); walkers.set(S.id, W);

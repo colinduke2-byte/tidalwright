@@ -46,12 +46,12 @@ ok('rain look: oilskin and sou\'wester', rl.top === 'jacket' && rl.hat === 'souw
 // ---- poses and props
 const scene = new THREE.Scene(), sys = FA.folkActs(scene);
 ok('one system per scene', FA.folkActs(scene) === sys);
-const mk = (id, look = {}) => { const L = FA.lookOf(id, { palette: 'islander', kit: false, ...look }), rig = C.buildCharacter(L), anim = C.createAnimator(rig); scene.add(rig.root); return { rig, anim, p: sys.add(rig, anim, { look: L, id, seed: 1, kit: false }) }; };
+const mk = (id, look = {}, S = null) => { const L = FA.lookOf(id, { palette: 'islander', kit: false, ...look }), rig = C.buildCharacter(L), anim = C.createAnimator(rig); scene.add(rig.root); return { rig, anim, S, p: sys.add(rig, anim, { look: L, id, seed: 1, kit: false, S }) }; };
 const a = mk('piran');
 ok('height comes from the persona', Math.abs(a.rig.root.scale.x - FA.PERSONA.piran.height) < 1e-6 || a.rig.height != null);
 ok('no creel on a townsperson', !a.rig.parts?.creel || a.rig.parts.creel.scale.x < 1e-3);
 let t = 0;
-const run = (q, act, n = 50, o = {}) => { q.p.want = act; for (let i = 0; i < n; i++) { t += 1 / 30; q.anim.update(1 / 30, t, { mode: 'walk', speed: o.speed ?? 0 }); sys.step(q.p, 1 / 30, t, { gy: 0, dist: 6, ...o }); sys.shadows.onBeforeRender(); } q.rig.root.updateMatrixWorld(true); };
+const run = (q, act, n = 50, o = {}) => { q.p.want = act; for (let i = 0; i < n; i++) { t += 1 / 30; const S = q.S ?? {}; S.mode = 'walk'; S.speed = o.speed ?? 0; q.anim.update(1 / 30, t, S); sys.step(q.p, 1 / 30, t, { gy: 0, dist: 6, ...o }); sys.shadows.onBeforeRender(); } q.rig.root.updateMatrixWorld(true); };
 const v = new THREE.Vector3(), fin = (rig) => rig.bones.every((b) => Number.isFinite(b.rotation.x) && Number.isFinite(b.rotation.y) && Number.isFinite(b.position.y));
 const bad = [], feet = [];
 for (const act of acts) {
@@ -83,6 +83,20 @@ ok('a person nobody steps loses props and shadow', !b.p.drawn && scaleOf(shIdx(b
 sys.remove(b.p); scene.remove(b.rig.root);
 ok('remove frees the slots', !sys.people.has(b.p));
 ok('the old stoop', (() => { const c = mk('agnes'); run(c, null, 40); const s = c.p.stoop; sys.remove(c.p); scene.remove(c.rig.root); return s > 0.9; })());
+
+// ---- the animator's own clips (S.act, S.seat): asked for where it has them, the overlay otherwise
+{
+  const q = mk('jory', {}, { mode: 'walk', speed: 0, grounded: true });
+  run(q, 'mend', 5);
+  const nat = FA.animatorActs(q.anim);
+  ok('S.act and S.seat for the animator', nat ? q.S.act === 'work:mend' && q.S.seat === FA.TUNE.stoolH : q.S.act === 'work:mend' && q.S.seat === 0, `${nat} ${q.S.act} ${q.S.seat}`);
+  run(q, 'write', 5);
+  ok('an act the animator has no clip for stays an overlay', nat ? q.S.act === null : q.S.act === 'work:write', String(q.S.act));
+  run(q, 'sit', 60);
+  const hip = q.rig.pelvis.getWorldPosition(new THREE.Vector3()).y;
+  ok('sitting on a bench either way', hip > FA.TUNE.seatH && hip < FA.TUNE.seatH + 0.22, hip.toFixed(3));
+  run(q, null, 40); sys.remove(q.p); scene.remove(q.rig.root);
+}
 
 // ---- weather and light (B10)
 globalThis.__tw = { weather: { state: { rain: 0.9, storm: 0.9, kind: 'storm' } } };

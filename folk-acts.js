@@ -320,6 +320,7 @@ const PROPS = {
   // hanging upright from a hand
   lantern: { at: 'hangL', geo: () => solid([[new THREE.TorusGeometry(0.05, 0.006, 3, 8, Math.PI), 'iron', M(0, -0.02, 0, 0, 0, Math.PI)], [cyl(0.06, 0.065, 0.03, 6), 'iron', M(0, -0.08, 0)], [cyl(0.05, 0.05, 0.13, 6), 'glass', M(0, -0.16, 0)], [cyl(0.07, 0.07, 0.025, 6), 'iron', M(0, -0.235, 0)]]) },
   glow: { at: 'hangL', glow: true, geo: () => new THREE.SphereGeometry(0.075, 8, 6).translate(0, -0.16, 0) },
+  basketR: { at: 'hangR', geo: (...a) => PROPS.basket.geo(...a) },
   basket: { at: 'hangL', geo: () => solid([[cyl(0.17, 0.13, 0.18, 8), 'straw', M(0, -0.2, 0.0)], [new THREE.TorusGeometry(0.15, 0.012, 3, 8, Math.PI), 'straw', M(0, -0.12, 0, 0, Math.PI / 2, 0)], [cyl(0.15, 0.15, 0.02, 8), 'fish', M(0, -0.1, 0)]]) },
   bucket: { at: 'hangR', geo: () => solid([[cyl(0.14, 0.11, 0.24, 8), 'wood', M(0, -0.2, 0.0)], [new THREE.TorusGeometry(0.13, 0.008, 3, 8, Math.PI), 'iron', M(0, -0.08, 0)], [cyl(0.13, 0.13, 0.01, 8), '#4a7a8a', M(0, -0.1, 0)]]) },
   cane: { at: 'hangR', geo: () => solid([[cyl(0.014, 0.012, 0.9, 5), 'woodD', M(0.0, -0.42, 0.04, 0.08, 0, 0)], [cyl(0.02, 0.02, 0.09, 5), 'woodD', M(0, 0.02, 0.02, Math.PI / 2, 0, 0)]]) },
@@ -409,7 +410,7 @@ function createSystem(scene) {
       age: look.age ?? persona?.age ?? 'adult', pieces: (look.pieces ?? persona?.pieces ?? []).slice(), child: s0 < 0.8,
       act: null, want: null, w: 0, u: 0, layers: { lantern: 0, basket: 0, bucket: 0, coilL: 0, ladder: 0, cane: 0 }, stoop: 0, hunch: 0,
       slots: {}, sh: shFree.length ? shFree.pop() : -1, drawn: false, lastT: 0, gear: false, gearWant: false, ground: null,
-      P: new Float32Array(KEYS.length), A: new Float32Array(KEYS.length), yawFix: null, seatRef: null,
+      P: new Float32Array(KEYS.length), A: new Float32Array(KEYS.length), S: o.S ?? null, native: animatorActs(anim) && !!o.S,
     };
     if (p.pieces.includes('cane')) p.cane = true;
     // the townsfolk do not wear the player's fishing kit: the creel goes (its bone scales away; the strap and knife are charbody's)
@@ -451,20 +452,20 @@ function createSystem(scene) {
     const A = p.A, P = p.P;
     for (let i = 0; i < KEYS.length; i++) A[i] = cur[KEYS[i]] ?? REST[KEYS[i]];
     const act = p.act && ACTS[p.act];
-    if (act && p.w > 0.001) {
+    if (act && p.w > 0.001 && !(p.native && NATIVE[p.act])) {
       rest(P); act.pose(P, p.u, p);
       const w = sstep(p.w);
       for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; if (act.mask === 'full' || UPPER.has(k)) A[i] += (P[i] - A[i]) * w; }
     }
     for (const name in p.layers) {
-      const lw = p.layers[name]; if (lw < 0.001) continue;
+      const lw = p.layers[name]; if (lw < 0.001 || (p.native && NATIVE_LAYER[name])) continue;
       const L = LAYERS[name], set = L.arm === 'L' ? ARM_L : ARM_R;
       rest(P); L.pose(P, p.u, p);
       const w = sstep(lw) * (act && p.w > 0.5 ? 0 : 1);
       for (let i = 0; i < KEYS.length; i++) if (set.has(KEYS[i])) A[i] += (P[i] - A[i]) * w;
     }
     if (p.stoop > 0.001) { const w = p.stoop * (act && act.mask === 'full' ? 0.4 : 1); A[KI.chX] += 0.2 * w; A[KI.pitch] += 0.08 * w; A[KI.nkX] -= 0.2 * w; A[KI.kL] += 0.08 * w; A[KI.kR] += 0.08 * w; A[KI.pelvisY] -= 0.02 * w; }
-    if (p.hunch > 0.001) { const w = p.hunch; A[KI.chX] += 0.14 * w; A[KI.nkX] += 0.12 * w; A[KI.aLz] -= 0.08 * w; A[KI.aRz] += 0.08 * w; A[KI.eL] -= 0.4 * w; A[KI.eR] -= 0.4 * w; }
+    if (p.hunch > 0.001 && !p.native) { const w = p.hunch; A[KI.chX] += 0.14 * w; A[KI.nkX] += 0.12 * w; A[KI.aLz] -= 0.08 * w; A[KI.aRz] += 0.08 * w; A[KI.eL] -= 0.4 * w; A[KI.eR] -= 0.4 * w; }
     rig.pelvis.position.set(A[KI.pelvisX], A[KI.pelvisY], 0); rig.pelvis.rotation.set(A[KI.pitch], A[KI.twist], A[KI.roll]);
     if (A[KI.spin] !== 0) rig.pelvis.rotateY(A[KI.spin]);
     rig.chest.rotation.set(A[KI.chX], A[KI.chY], A[KI.chZ]);
@@ -491,6 +492,7 @@ function createSystem(scene) {
     rig.root.updateWorldMatrix(true, true);
     const e = rig.root.matrixWorld.elements, yaw = Math.atan2(e[8], e[10]), s = p.s;
     if (!p.on) p.on = {};
+    if (p.S?.act === 'carry:side' && wantKinds.delete('basket')) wantKinds.add('basketR');   // the animator carries at the side in the right hand
     for (const k of wantKinds) {
       const i = slot(p, k); if (i < 0) continue;
       const def = PROPS[k], K = meshes[k];
@@ -531,6 +533,13 @@ function createSystem(scene) {
     toward('ladder', o.carry === 'ladder');
     toward('cane', !!p.cane && !(o.carry === 'bucket' || o.carry === 'ladder'));
     p.stoop += ((p.age === 'old' ? 1 : 0) - p.stoop) * Math.min(1, dt * 2);
+    // what the animator is asked to play (S.act, S.seat): its own clip where it has one, else nothing (the overlay poses)
+    if (p.S) {
+      let a = null, seat = null;
+      if (p.want) { const N = p.native ? NATIVE[p.want] : null; a = N ? N[0] : null; seat = N ? N[1] ?? null : null; if (!p.native) a = actName(p.want); }
+      else if (p.native) { for (const k in NATIVE_LAYER) if (L[k] > 0.5) { a = NATIVE_LAYER[k]; break; } }
+      p.S.act = a; p.S.seat = seat === 'bench' ? TUNE.seatH : seat === 'stool' ? TUNE.stoolH : 0;
+    }
     const rainy = E.rain > TUNE.hunchRain && o.outdoors !== false;
     p.hunch += ((rainy && !p.gear ? 1 : 0) - p.hunch) * Math.min(1, dt * 2);
     // oilskins in a storm: one restyle at a time, people out of sight first
@@ -602,7 +611,6 @@ function createSystem(scene) {
       carry = F.d.night === 'lamps' && night ? 'ladder' : TOWN_CARRY[F.d.id] ?? null;
     }
     p.want = want;
-    if (F.S) F.S.act = actName(want);
     const cd = Math.hypot(ctx.camX - F.x, ctx.camZ - F.z);
     step(p, dt, t, { near: true, dist: cd, gy: onSeat ? S.y : F.y, carry, ground, outdoors: !F.inside, visible: rig.root.visible && !F.inside });
   }
@@ -623,7 +631,6 @@ function createSystem(scene) {
     const p = V.fa; if (!p) return;
     const atWork = ctx.plan === 'work' && !ctx.moving && !ctx.talk;
     p.want = ctx.talk ? 'talk' : atWork ? act ?? null : ctx.plan === 'fire' && !ctx.moving ? 'listen' : null;
-    if (V.pr?.S) V.pr.S.act = actName(p.want);
     step(p, dt, t, { near: true, dist: ctx.dist ?? 0, gy: ctx.gy, carry: ctx.moving && act === 'carry' ? 'basket' : null, ground: p.want && ACTS[p.want]?.props.some((k) => PROPS[k].at === 'ground') ? { x: V.x, y: ctx.gy, z: V.z, yaw: V.yaw } : null, outdoors: true, visible: ctx.visible });
   }
   const villager = (V, job, dt, t, ctx) => key(V, JOB_ACT[job] ?? null, dt, t, ctx);
@@ -634,5 +641,18 @@ function createSystem(scene) {
   return { add, remove, step, town, villager, settler, aboard, seat, release, people, meshes, shadows, seats,
     get stats() { let calls = 1, tris = 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
 }
+/** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */
+export function laneOf(street, i, seed) {
+  const p = street[i], a = street[Math.max(0, i - 1)], b = street[Math.min(street.length - 1, i + 1)];
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, off = (((seed * 7) % 5) - 2) * 0.35;
+  return { ...p, x: p.x - dz / d * off, z: p.z + dx / d * off };
+}
+// The acts the animator plays itself once it has named action clips (charanim's S.act and S.seat): the overlay then
+// leaves the body to it and only draws the props. Acts not listed (write, sketch, watch, listen, knead) stay overlays.
+export const NATIVE = { mend: ['work:mend', 'stool'], coil: ['work:coil'], saw: ['work:saw'], sweep: ['work:sweep'], gut: ['work:gut'], hammer: ['work:hammer'],
+  lamp: ['work:lamp'], hoe: ['work:dig'], haul: ['haul'], talk: ['talk'], pipe: ['pipe'], sit: [null, 'bench'] };
+const NATIVE_LAYER = { lantern: 'lantern', basket: 'carry:side', bucket: 'carry:side', ladder: 'carry:shoulder' };
+/** Does this animator play named action clips (S.act) itself? */
+export const animatorActs = (anim) => !!(anim && anim.st && 'actRaw' in anim.st);
 /** The act as the animator's S.act names it ('sit', 'carry', 'haul', 'talk', 'lantern', 'work:<kind>'). */
 export function actName(a) { return !a ? null : a === 'sit' || a === 'carry' || a === 'haul' || a === 'talk' ? a : 'work:' + a; }

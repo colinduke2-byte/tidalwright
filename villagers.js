@@ -561,7 +561,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       if (!V1 || V1.plan !== plan || V1.job !== m.job || V1.home !== m.home || V1.i !== i) {   // where to go: worked out when the plan changes, not every frame
         const tgt = targetOf(m, i, plan === 'inside' ? 'door' : plan);
         if (!V1) {
-          const look = personaOf(m.id, LOOKS[m.id]), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'village', id: m.id, seed: i, kit: false });
+          const look = personaOf(m.id, LOOKS[m.id]), pr = buildPerson(look); scene.add(pr.rig.root); pr.fa = folkActs(scene).add(pr.rig, pr.anim, { look, kind: 'village', id: m.id, seed: i, kit: false, S: pr.S });
           V1 = { pr, x: tgt.x, z: tgt.z, yaw: 0, tx: 0, tz: 0, plan, job: null, i, it: null, rm: null, talkT: 0, best: 1e9, stuck: 0, planT: 0 };
           const it = { id: 'villager-' + m.id, x: V1.x, z: V1.z, r: 2.2, label: `E talk to ${m.name}`, enabled: () => V1.pr.rig.root.visible, use: () => talkVillager(m.id) };
           V1.it = it; V1.rm = state.addInteractable(it);
