@@ -1578,7 +1578,7 @@ for (const G of RIG) {
       if (m.topsail) m.area += 0.5 * (m.h - 0.35 - (m.hounds + 0.7 + 0.18 + m.topsail.tack)) * Math.abs(pz) / 11.22;   // the topsail is set and drops with the mainsail's reef: its cloth counts with the main's
       // draw: numbers that only change what is drawn (a fuller cut: a longer gaff, a lower peak; a topsail set over a bare
       // topmast). They are put in after the sailing numbers above are worked out, so she sails exactly as she was tuned.
-      if (m.draw) { m.sailCut = { gaff: m.gaff, gam: m.gam, boom: m.boom }; Object.assign(m, m.draw); }
+      if (m.draw) { m.sailCut = { gaff: m.gaff, gam: m.gam, boom: m.boom }; Object.assign(m, m.draw); if (m.draw.h) { m.top = m.y + m.h * Math.cos(m.rake); m.topZ = m.z - m.h * Math.sin(m.rake); } }
     } else { if (!m.top) m.top = m.y + (MAST_TOP - BOOM_Y) * m.sy; m.topZ = m.z; }
   }
   // The deck for crew.js: stations, deck height, half width inside the rail; deck houses to walk round.

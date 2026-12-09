@@ -21,10 +21,11 @@ export const JUNK = {
   // the sail
   panels: 6,                  // panels in every sail (the cloth has SAIL_ROWS / panels rows to a panel)
   par: 3,                     // the lowest three are parallelograms: their battens lie parallel to the boom
-  fan: 0.4,                   // a fanned panel's height on the luff, as a share of a parallel panel's
-  peak: 0.55,                 // rad: the yard stands this far above the boom's line
+  fan: 0.45,                  // a fanned panel's height on the luff, as a share of a parallel panel's
+  peak: 0.78,                 // rad: the yard stands this far above the boom's line (the head fans aft)
   balance: 0.16,              // the share of the boom that lies ahead of the mast (a balanced lug)
-  yard: 0.93,                 // the yard's length as a share of the boom's
+  yard: 0.96,                 // the yard's length as a share of the boom's
+  // (drawn only: the sail plan reads the area of the cloth as she was tuned, junkMast SAIL0 and each mast's `sail`)
   steeve: 0.03,               // rad: the boom stands this much above level (ship.js GAFF_STEEVE)
   side: 0.11,                 // m: the sail hangs this far off the mast's port face (fleet.js FLEET.lug.side)
   stack: 0.045,               // m: a folded panel lies this thick on the boom
@@ -39,7 +40,7 @@ export const JUNK = {
   reefArea: [1, 0.9, 0.78, 0.64],
   reefRate: 4,
   // the hull's own pieces
-  quarter: { z0: -1.72, z1: -3.0, h: 0.46 },   // the raised quarters: from z0 they sweep up to h above the rail at z1 and run on to the transom
+  quarter: { z0: -1.72, z1: -3.0, h: 0.68 },   // the raised quarters: from z0 they sweep up to h above the rail at z1 and run on to the transom
   bowPlate: 0.045,            // m: the bow plate's planking stands this proud of the hull's end
   // the work gear
   hatch: 1,                   // RIG houses index of the cargo hatch
@@ -76,6 +77,13 @@ function junkMast(o, J = JUNK) {
     hounds: +(sling + 0.4).toFixed(3), h: +(sling + 1.15).toFixed(3), rake: o.rake, r: o.r, name: o.name, horseZ: o.horseZ, reefRate: JUNK.reefRate, sailM2: o.sail ? junkMast({ ...o, ...o.sail, sail: null }, { ...JUNK, ...SAIL0 }).sailM2 : +area.toFixed(2),
     junk: { n, zf, y0, bt, dy, da, len, ys, as, top: ys[n] - y0 } };
 }
+// A mast whose sail is drawn fuller than the cut she sails on: the sailing numbers (boom, luff, gaff, gam, h: ship.js works
+// out s, sy and the mast's top from them) come from the sail cut, and the drawn ones go in draw (put in after those).
+function junkMastCut(o) {
+  const d = junkMast(o), c = junkMast({ ...o, ...o.sail, sail: null }, { ...JUNK, ...SAIL0 }), draw = {};
+  for (const k of ['boom', 'luff', 'gaff', 'gam', 'lug', 'hounds', 'h', 'junk']) { draw[k] = d[k]; d[k] = c[k]; }
+  return { ...d, draw };
+}
 
 // Her entry in ship.js RIG (ship.js adds `tier`). gaff: true: every sail is drawn by ship.js drawGaffBooms in its mast's own
 // raked frame. No headsails and no bowsprit. like: the tier whose size tables her fittings follow (the three-master's).
@@ -86,9 +94,9 @@ export const JUNK_RIG = {
   L: 16.0, beamK: 1.85, bul: 0.42, rise: 0.34, keelK: 1.3, sprit: 0, gaff: true, junk: true, like: 3, noBurgee: true, heads: [], hullPorts: [], lampZ: 12.86,
   shape: { B: [1.14, 1.07, 1.02, 1, 1.06, 1.34, 2.1, 22], K: [0.06, 0.02, 0, 0, 0, -0.04, -0.2, -0.42], P: [0.42, 0.36, 0.33, 0.33, 0.36, 0.42, 0.5, 0.56] },
   masts: [
-    junkMast({ z: 2.25, y: 2.78, boom: 3.0, panel: 0.72, rake: 0.03, r: 0.105, name: 'Mizzen', pen: 'ensign', horseZ: -1.25, sail: { boom: 3.0, panel: 0.72 } }),
-    junkMast({ z: 7.24, y: 2.62, boom: 4.8, panel: 1.25, rake: 0.0, r: 0.15, name: 'Mainsail', pen: 'pennant', horseZ: 3.1, sail: { boom: 4.8, panel: 1.25 } }),
-    junkMast({ z: 10.65, y: 2.95, boom: 2.8, panel: 0.76, rake: -0.12, r: 0.11, name: 'Foresail', horseZ: 8.35, sail: { boom: 2.8, panel: 0.76 } }),
+    junkMastCut({ z: 2.25, y: 2.78, boom: 3.2, panel: 0.78, rake: 0.03, r: 0.105, name: 'Mizzen', pen: 'ensign', horseZ: -1.25, sail: { boom: 3.0, panel: 0.72 } }),
+    junkMastCut({ z: 7.24, y: 2.62, boom: 4.85, panel: 1.35, rake: 0.0, r: 0.15, name: 'Mainsail', pen: 'pennant', horseZ: 3.1, sail: { boom: 4.8, panel: 1.25 } }),
+    junkMastCut({ z: 10.65, y: 2.95, boom: 2.95, panel: 0.84, rake: -0.12, r: 0.11, name: 'Foresail', horseZ: 8.35, sail: { boom: 2.8, panel: 0.76 } }),
   ],
   cabin: 0, houses: [{ z0: -0.45, z1: 1.9, w: 1.25, h: 0.95, door: true, ports: [0.2, 0.95, 1.6], flueZ: 1.5 }, { z0: 3.7, z1: 5.7, w: 1.0, h: 0.32, low: true }],
   boxes: [{ x: JUNK.cargo.x, z0: JUNK.cargo.z0 - 0.05, z1: JUNK.cargo.z1 + 0.05 }],
@@ -199,6 +207,7 @@ export function buildJunkBoom(B, m, K) {
 // Sheetlets: one from each batten's leech end and the boom's, to a block (the euphroe) on the sheet above its horse.
 // Lazy jacks: from the masthead to the boom on both sides of the stack, so the folded panels stay on the boom.
 const _p = V(0, 0, 0), _q = V(0, 0, 0), _e = V(0, 0, 0), _s = V(0, 0, 0);
+const PARREL = [[0.5, 0.866], [-0.5, 0.866], [-1, 0], [-0.5, -0.866], [0.5, -0.866]];   // a batten parrel's turn round the mast (x, z over its radius)
 export function drawJunkSail(b, M, BT, R, K, sheetAt) {
   const m = b.m, g = m.junk, n = g.n, ROWS = K.SAIL_ROWS, COLS = K.SAIL_COLS, W = COLS + 1, per = ROWS / n, S = b.sail.geometry.attributes.position.array;
   const at = (i, j, v) => v.set(S[(i * W + j) * 3], S[(i * W + j) * 3 + 1], S[(i * W + j) * 3 + 2]).applyMatrix4(M);
@@ -219,9 +228,18 @@ export function drawJunkSail(b, M, BT, R, K, sheetAt) {
   at(ROWS, 0, _p); at(ROWS, COLS, _q); _p.lerp(_q, m.lug); _p.y += 0.07; const q = b.blocks[1]; R.seg(_p.x, _p.y, _p.z, q.x, q.y, q.z, 0.009);
   // lazy jacks: masthead to the boom at a quarter and at three quarters of its length
   for (const u of [3, 9]) { at(0, u, _p); R.seg(_p.x, _p.y - 0.06, _p.z, q.x, q.y - 0.12, q.z, 0.005); }
+  // batten parrels: from each batten where it passes the mast, a rope round the mast's far side and back (in the pivot's
+  // frame the mast is the y axis, so the loop stays round it as the sail swings)
+  const jm = Math.max(1, Math.round(COLS * g.zf / g.len[0]));
+  for (let k = 1; k < n; k++) {
+    const o = (Math.round(k * per) * W + jm) * 3, y = S[o + 1], rP = (K.gaffMastR(m, y) + 0.02) / 0.866, xo = S[o];
+    _p.set(xo, y, S[o + 2] + 0.03).applyMatrix4(M);
+    for (const [px, pz] of PARREL) { _q.set(px * rP, y, pz * rP).applyMatrix4(M); R.seg(_p.x, _p.y, _p.z, _q.x, _q.y, _q.z, 0.007); _p.copy(_q); }
+    _q.set(xo, y, S[o + 2] - 0.03).applyMatrix4(M); R.seg(_p.x, _p.y, _p.z, _q.x, _q.y, _q.z, 0.007);
+  }
 }
 /** How many rope segments a junk's sails need of ship.js's ropes (near), and of the battens' rods. */
-export const junkRopes = (G) => G.masts.length * (JUNK.panels + 4), junkBattenSegs = (G) => G.masts.length * (JUNK.panels - 1) * 3;
+export const junkRopes = (G) => G.masts.length * (JUNK.panels + 4 + 6 * (JUNK.panels - 1)), junkBattenSegs = (G) => G.masts.length * (JUNK.panels - 1) * 3;
 
 // ───────────────────────────── Her own hull pieces and work gear ─────────────────────────────
 const IRON = '#3b3f45', BALE = '#c9b27c', BALE2 = '#b39a62', JAR = '#8a4f32', CRATE = '#a47a4a', CRATE2 = '#8c6238', EYE_W = '#f4efe2', EYE_D = '#23262b';
@@ -317,6 +335,14 @@ export function buildJunkGear(B, D, G, K) {
     D.rod(V(0.225, wy, wz), V(0.33, wy, wz), 0.014, 0.014, IRON, 4); D.rod(V(0.33, wy, wz), V(0.33, wy + 0.16, wz), 0.012, 0.012, IRON, 4); D.rod(V(0.33, wy + 0.16, wz), V(0.43, wy + 0.16, wz), 0.016, 0.016, C.margin, 4, true);
   }
 
+  // ── The cargo hatch: a tarpaulin over its boards, battened down along the coamings with wedged battens, the derrick's
+  //    crutch standing on it. (Tagged as the hatch: it is the hatch's own cover.) ──
+  { const h = G.houses[JUNK.hatch], yT = K.roofTop(G, (h.z0 + h.z1) / 2), zc = (h.z0 + h.z1) / 2, L = h.z1 - h.z0, TARP = '#7d6a4a';
+    B.tag('house' + JUNK.hatch); D.tag('house' + JUNK.hatch);
+    B.box(2 * h.w * 0.94, 0.03, L * 0.97, TARP, 0, yT - 0.005, zc);
+    for (const sx of [1, -1]) { B.box(0.02, 0.2, L * 0.97, TARP, sx * (h.w + 0.012), yT - 0.1, zc); D.box(0.035, 0.05, L * 0.95, C.trim, sx * (h.w + 0.03), yT - 0.17, zc); }
+    for (const sz of [1, -1]) B.box(2 * h.w * 0.94, 0.2, 0.02, TARP, 0, yT - 0.1, zc + sz * (L * 0.485 + 0.012));
+    for (const u of [0.2, 0.5, 0.8]) D.box(2 * h.w + 0.08, 0.012, 0.035, C.rope, 0, yT + 0.012, h.z0 + u * L); }
   // ── Deck cargo, lashed on the centre line forward of the fore sheet's horse: bales, a crate with a smaller one on it, and two
   //    stoneware jars. (Her hold is below; this is what did not fit.) ──
   tag('cargo');
@@ -344,4 +370,9 @@ export function buildJunkRudder(TB, G, K, lv) {
   for (const y of [top - 0.35, top - 1.05, top - 1.7]) TB.box(0.1, 0.07, w * 0.86, C.trim, 0, y, z0 - w * 0.43 + 0.06);   // cheek pieces across the planks
   for (const y of [-0.64, -1.02]) TB.box(0.13, 0.05, 0.2, C.metal, 0, y, -0.08);                                // straps on the transom
   if (lv) TB.box(0.11, 0.06, w * 0.9, shoe, 0, top - deep + 0.03, z0 - w * 0.43 + 0.08);
+  // her signature: the blade is holed (fenestrated), diamond holes in rows between the cheek pieces, dark through the planks
+  for (const [y, n] of [[top - 0.7, 3], [top - 1.38, 3]]) for (let k = 0; k < n; k++) {
+    const zz = z0 - w * (k + 0.75) / (n + 0.6);
+    for (const sx of [1, -1]) TB.box(0.012, 0.13, 0.13, '#1b2226', sx * 0.039, y, zz, Math.PI / 4, 0, 0);
+  }
 }
