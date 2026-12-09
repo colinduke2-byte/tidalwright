@@ -50,6 +50,7 @@ import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } f
 import { SHARED } from './shared.js';
 import { LIVE_KG, tierOf } from './shipyard.js';
 import { KETCH, buildLabBench } from './ketch.js';   // the expedition ketch's saloon and lab bench (fleet wave 2)
+import { buildFit, planFit, useFit } from './cabinfit.js';   // the per-boat fittings below (berths, lockers, oilskins, the second compartments' things)
 import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -65,11 +66,27 @@ const EYE = 1.46;                           // eye height above the cabin sole w
 const DOWN_T = 1.15, UP_T = 0.95, FADE = 0.24;   // the ladder, down and up (s); the fade on deck (s)
 
 // Material codes (the batch's aDeck attribute): patterns drawn in the cabin shader.
-const PAINT = 0, SOLE = 1, PANEL = 2, CLOTH = 3, BATTEN = 4, QUILT = 6, RUG = 7, METAL = 8, GLOW = 9;
+const PAINT = 0, SOLE = 1, PANEL = 2, CLOTH = 3, BATTEN = 4, PBOARD = 5, QUILT = 6, RUG = 7, METAL = 8, GLOW = 9, SKY = 10;
 const COL = {
   paint: '#f4ecdc', wood: '#9a5a32', woodDark: '#6e3d22', teak: '#a8703f', lining: '#efe4cf', cushion: '#2f5470',
   cushionB: '#355f7d', sheet: '#f7f2e6', quilt: '#ffffff', brass: '#d6a94c', iron: '#2e2b29', rope: '#e9dcb8',
   oilskin: '#f2c230', rug: '#ffffff', glowLamp: '#ffd486', glowStove: '#ff7a2e', books: ['#8c2f2a', '#2c4e6e', '#3f6b45', '#c79a3b', '#6b3f63', '#d9cfb6', '#24394f', '#a3532c'],
+};
+
+// Each cabin's palette (SPECS pal): three materials and the frame. wall: the house walls ([colour, code]); bulk: the bulkheads;
+// lining: the hull's ceiling (painted battens); head: the deckhead and the underside of the deck; beam: the deck beams, knees
+// and clamps; trim: door frames; fwd: the second compartment's paint (fo'c'sles were painted white or whitewashed); sole: the
+// sole's teak (teak and holly; a workboat's is plain deal).
+const PALS = {
+  base: { wall: ['#9a5a32', 2], bulk: ['#9a5a32', 2], lining: '#efe4cf', head: '#f4ecdc', beam: '#9a5a32', trim: '#6e3d22', fwd: '#ece4d2', sole: '#a8703f' },
+  cuddy: { wall: ['#efe7d6', 5], bulk: ['#efe7d6', 5], lining: '#e7ddc6', head: '#f6f1e6', beam: '#a86a3c', trim: '#8e5530', fwd: '#ece4d2', sole: '#a8703f' },
+  yacht: { wall: ['#f1eadb', 5], bulk: ['#8a4f2c', 2], lining: '#ebe2cd', head: '#f7f2e8', beam: '#94562f', trim: '#6e3d22', fwd: '#ebe4d3', sole: '#a8703f' },
+  varnish: { wall: ['#8e532f', 2], bulk: ['#f0e9da', 5], lining: '#e6dcc6', head: '#f5efe2', beam: '#7a4426', trim: '#5e3220', fwd: '#e9e1cd', sole: '#a8703f' },
+  mahogany: { wall: ['#6e3520', 2], bulk: ['#6e3520', 2], lining: '#e2d6bf', head: '#f4eee0', beam: '#5a2c19', trim: '#c79a4a', fwd: '#e6ddc8', sole: '#a8703f' },
+  work: { wall: ['#cdbf95', 5], bulk: ['#64735a', 5], lining: '#d9cfb2', head: '#efe8d6', beam: '#6f5a3e', trim: '#4e5a3c', fwd: '#c4b896', sole: '#8f7a5c' },
+  white: { wall: ['#f3efe6', 5], bulk: ['#f3efe6', 5], lining: '#eee8da', head: '#f8f5ee', beam: '#e6dfcf', trim: '#b07a4a', fwd: '#eee8da', sole: '#a8703f' },
+  expedition: { wall: ['#c5cfc2', 5], bulk: ['#8a5a34', 2], lining: '#e3e1d4', head: '#f3f2ea', beam: '#86552f', trim: '#6e4326', fwd: '#e0ddcf', sole: '#a8703f' },
+  racer: { wall: ['#c79e68', 2], bulk: ['#c79e68', 2], lining: '#e8e2d4', head: '#f4f1ea', beam: '#a9834f', trim: '#8a643a', fwd: '#e6e0d0', sole: '#b38a5c' },
 };
 
 // ───────────────────────────── The hull from inside ─────────────────────────────
@@ -103,27 +120,39 @@ function houseHull(tier) {
 //   deckX, hatchX   where you come out on deck (x), and how far off the centre line E at the hatch reaches (a mast in the way)
 //   house     the cabin is the house itself, its sole in the deck (the catamaran's bridge deck): walls, not a hull, round it
 //   room      what the cabin is called when you get there
+//   pal       the cabin's palette (PALS below): the house walls and bulkheads, the hull's lining, the deckhead, the beams
+//   fwd       a second compartment forward of the saloon's bulkhead, seen through its doorway (the walk stays in the saloon):
+//             { z1: its forward end, step: its sole above the saloon's, name: what it is called, door: 'door' or 'hatch' (a
+//             small opening high in the bulkhead, 'open': no door), hatch: [z0, z1] of the deck hatch over it (ship.js G.houses),
+//             prisms: deck prisms set in the deck at these z (where there is no hatch) }; cabinfit.js furnishes it
 const SPECS = {
-  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true },
-  1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.78 },
-  2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22 },
-  3: { sole: -0.6, za: 2.34, zf: 4.86, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.26 },   // under the deckhouse (z 2.3 to 4.6)
-  // the fishing smack (tier 6): the schooner's saloon under her aft doghouse (z -0.45 to 1.3), shut off from the fish hold by a bulkhead at 1.6
-  6: { sole: -0.55, za: -0.41, zf: 1.6, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 0.95 },
+  0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy' },
+  // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
+  1: { sole: -0.5, za: -0.41, zf: 1.99, xs: 0.42, seat: -0.1, shelf: 0.28, berth: -0.07, ladder: 0.12, hatch: 0.58, walkZ1: 1.45, room: 'saloon', pal: 'yacht',
+    fwd: { z1: 3.95, step: 0.2, name: 'forepeak', hatch: [3.55, 3.93] } },
+  2: { sole: -0.55, za: -0.41, zf: 1.84, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 1.22, room: 'saloon', pal: 'varnish',
+    fwd: { z1: 4.4, step: 0.15, name: "fo'c'sle", hatch: [3.1, 4.3] } },
+  3: { sole: -0.6, za: 2.34, zf: 4.86, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.26, room: 'saloon', pal: 'mahogany',   // under the deckhouse (z 2.3 to 4.6)
+    fwd: { z1: 7.6, step: 0.2, name: "crew's fo'c'sle", hatch: [7.15, 7.58] } },
+  // the fishing smack (tier 6): the schooner's saloon under her aft doghouse (z -0.45 to 1.3), shut off from the fish hold by a bulkhead
+  // at 1.6; the hold is seen through a hatch in that bulkhead, lit from the hold hatch on deck (z 1.8 to 3.5)
+  6: { sole: -0.55, za: -0.41, zf: 1.6, xs: 0.5, seat: -0.14, shelf: 0.3, berth: -0.1, ladder: 0.12, hatch: 0.58, walkZ1: 0.95, room: 'cabin', pal: 'work',
+    fwd: { z1: 3.7, step: 0, name: 'fish hold', door: 'hatch', hatch: [1.8, 3.5] } },
   // the pearl lugger (tier 7): under her deckhouse (z 0.8 to 3.3, its roof 1.15 above the water), shut off forward where the
   // roof's ceiling ends; you come out on deck to port of the mizzen, which stands 0.35 m aft of the house
   7: { sole: -0.33, za: 0.84, zf: 3.14, xs: 0.3, seat: -0.03, shelf: 0.29, berth: -0.03, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.52,
-    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin' },
+    seatZ: 1.65, deckX: 0.5, hatchX: 0.75, room: 'cabin', pal: 'white' },
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
-    seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
+    seatZ: 0.42, treads: 0, house: true, room: 'saloon', pal: 'yacht' },   // (cabinfit.js: a dinette forward to port)
 };
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a
 // small galley forward to starboard
 SPECS[tierOf('yacht')] = { sole: -0.18, za: -0.41, zf: 2.6, xs: 0.22, seat: 0.12, shelf: 0.42, berth: 0.12, ladder: 0.0, hatch: 0.58, sit: true, galley: 0.8,
-  counter: 0.45, seatZ: 1.2, room: 'cabin' };
+  counter: 0.45, seatZ: 0.3, room: 'cabin', pal: 'racer',   // (seatZ 0.3: under the doghouse roof; at 1.2 your eyes were above her flush deck)
+  fwd: { z1: 4.5, step: 0.1, name: 'forepeak', door: 'open', prisms: [3.0, 3.95] } };
 
 // the junk-rigged trader (junk.js): her poop cabin, under the house at her stern (z -0.45 to 1.9), shut off from the hold by a
 // bulkhead just abaft the mizzen mast (z 2.25); standing headroom, the three-master's fittings
@@ -133,9 +162,11 @@ SPECS[RIG.findIndex((G) => G.junk)] = { sole: -0.6, za: -0.41, zf: 2.05, xs: 0.5
 // that furniture changes (the cabin is rebuilt). Kept to this file's shapes: ctx gives the hull and spec functions below.
 // ownership.js also uses plan(plan, ctx) (after the plan is made: the walk and the E spots) and use(spot, t) -> true (E at a spot of its own).
 export const CABIN_HOOKS = { build: [], key: [], plan: [], use: [] };
+buildFit.pre = true;   // (a pre hook builds into the cabin's own batch: c.B, c.Bg)
+CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.use.push(useFit);
 // The expedition ketch (ketch.js): her saloon under the deckhouse and her lab bench across its forward end. A build hook may
 // return { spots: [{ id, x, z, r, label, say() }] }: E there shows say()'s text.
-SPECS[tierOf('ketch')] = KETCH.cabin;
+SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', prisms: [6.3, 6.9] } };
 CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
 export const hasCabinFor = (tier) => !!SPECS[tier];
 export const cabinSpec = (tier) => SPECS[tier] || null;
@@ -154,9 +185,19 @@ const U = {
   uSky: { value: new THREE.Vector4(0, 1, 0, 0) },
   uSole: { value: new THREE.Vector2(-0.6, 1.2) },
   uLampOn: { value: 0 },
+  // daylight: up to OPENS openings (the companionway, the skylight, a forehatch, deck prisms), each a source of soft light for
+  // the room under it and, when the sun is out, a patch of sunlight cast through it onto what it falls on.
+  //   uOpA[i] = (centre x, half width (negative: no sun patch, diffuse only), z0, z1)   uOpB[i] = (y, lit from z, to z, strength)
+  uOpA: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uOpB: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uSunB: { value: new THREE.Vector4(0, 1, 0, 0) },        // the sun (the moon at night) in boat space, kept steep; w: its strength
+  uSunCol: { value: new THREE.Color(1, 0.93, 0.8) },
+  uTime: { value: 0 },
 };
+const OPENS = 4;
 const CABIN_GLSL = `
-  uniform vec3 uDayCol; uniform vec4 uLampP[6]; uniform vec3 uLampC[6]; uniform vec4 uHatch; uniform vec4 uSky; uniform vec2 uSole; uniform float uLampOn;
+  uniform vec3 uDayCol; uniform vec4 uLampP[6]; uniform vec3 uLampC[6]; uniform vec2 uSole; uniform float uLampOn;
+  uniform vec4 uOpA[4]; uniform vec4 uOpB[4]; uniform vec4 uSunB; uniform vec3 uSunCol;
   varying vec3 vCP; varying vec3 vCN; varying float vCode;
   float cH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -187,6 +228,12 @@ const CABIN_GLSL = `
       float u = p.y / 0.078, f = fract(u), aa = clamp(1.0 - fwidth(u) * 3.0, 0.0, 1.0);
       return vec3(mix(1.0, 0.55, (1.0 - smoothstep(0.0, 0.1, f)) * aa) * (0.96 + 0.04 * cN(p.zy * 9.0)));
     }
+    if (c < 5.5) {   // painted tongue and groove: boards 10 cm wide, a soft shadow in each V, no grain through the paint
+      float a = abs(n.z) > 0.6 ? p.x : abs(n.x) > 0.6 ? p.z : p.x + p.z;
+      float u = a / 0.1, f = fract(u), g = min(f, 1.0 - f);
+      float aa = clamp(1.0 - fwidth(u) * 3.0, 0.0, 1.0);
+      return vec3(mix(1.0, mix(0.68, 1.0, smoothstep(0.0, 0.05, g)), aa) * (0.97 + 0.03 * cN(p.zy * 5.0 + p.x * 3.0)));
+    }
     if (c < 6.5) {   // patchwork quilt: squares of faded colour, stitched
       vec2 q = vec2(p.z, p.x + p.y) / 0.17; vec2 id = floor(q), f = fract(q);
       float k = cH(id + 3.0);
@@ -203,16 +250,27 @@ const CABIN_GLSL = `
     return vec3(1.0);
   }
   vec3 cabinLight(vec3 p, vec3 n) {
-    vec3 L = uDayCol * (0.5 + 0.22 * n.y + 0.22 * smoothstep(uSole.x, uSole.y, p.y));
-    vec3 d = uHatch.xyz - p; float d2 = dot(d, d);                         // daylight down the open companionway
-    L += uDayCol * uHatch.w * max(0.25 + 0.75 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (1.0 + d2 * 1.4);
-    d = uSky.xyz - p; d2 = dot(d, d);                                       // and through the skylight
-    L += uDayCol * uSky.w * max(0.25 + 0.75 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (1.0 + d2 * 2.5);
+    // what reaches every corner (low: the corners stay dark), more high up and on faces turned up
+    vec3 L = uDayCol * (0.26 + 0.1 * n.y + 0.16 * smoothstep(uSole.x, uSole.y, p.y));
+    vec3 sun = vec3(0.0); float sn = max(dot(n, uSunB.xyz), 0.0);
+    for (int i = 0; i < 4; i++) {
+      vec4 A = uOpA[i], O = uOpB[i];
+      if (O.w <= 0.0) continue;
+      float room = step(O.y, p.z) * step(p.z, O.z);                         // only the room under it (a bulkhead stops it)
+      vec3 c = vec3(A.x, O.x, 0.5 * (A.z + A.w)), d = c - p; float d2 = dot(d, d);
+      L += uDayCol * O.w * room * max(0.2 + 0.8 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (1.0 + d2 * 1.5);
+      if (A.y > 0.0) {   // the sun through it: follow the ray from here toward the sun up to the opening's plane
+        vec3 q = p + uSunB.xyz * ((O.x - p.y) / uSunB.y);
+        vec2 e = vec2(A.y - abs(q.x - A.x), 0.5 * (A.w - A.z) - abs(q.z - c.z));
+        sun += O.w * room * smoothstep(-0.015, 0.025, min(e.x, e.y)) * step(p.y, O.x);
+      }
+    }
+    L += uSunCol * uSunB.w * sun * sn * 2.4;
     for (int i = 0; i < 6; i++) {
-      d = uLampP[i].xyz - p; d2 = dot(d, d);
+      vec3 d = uLampP[i].xyz - p; float d2 = dot(d, d);
       L += uLampC[i] * max(0.35 + 0.65 * dot(n, d * inversesqrt(d2 + 1e-4)), 0.0) / (0.06 + d2 * 2.4);
     }
-    return L * mix(0.58, 1.0, smoothstep(uSole.x, uSole.x + 0.75, p.y));
+    return L * mix(0.62, 1.0, smoothstep(uSole.x, uSole.x + 0.75, p.y));
   }`;
 function cabinMaterial({ map = null, side = THREE.DoubleSide } = {}) {
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: !map, map, side, fog: false });
@@ -226,7 +284,7 @@ function cabinMaterial({ map = null, side = THREE.DoubleSide } = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
       float code = floor(vCode + 0.5); vec3 cn = normalize(vCN);
       diffuseColor.rgb *= cabinPattern(code, vCP, cn);`)
-      .replace('vec3 outgoingLight = reflectedLight.indirectDiffuse;', 'vec3 outgoingLight = code > 8.5 ? diffuseColor.rgb * mix(0.35, 3.0, uLampOn) : reflectedLight.indirectDiffuse * cabinLight(vCP, cn);');
+      .replace('vec3 outgoingLight = reflectedLight.indirectDiffuse;', 'vec3 outgoingLight = code > 9.5 ? diffuseColor.rgb * (uDayCol * 1.7 + 0.02) : code > 8.5 ? diffuseColor.rgb * mix(0.35, 3.0, uLampOn) : reflectedLight.indirectDiffuse * cabinLight(vCP, cn);');
   };
   m.customProgramCacheKey = () => 'tw-cabin' + (map ? '-map' : '');
   return m;
@@ -236,6 +294,50 @@ function mats() {
   if (MATS) return MATS;
   MATS = { body: cabinMaterial(), glass: new THREE.MeshBasicMaterial({ color: '#cfe6ee', transparent: true, opacity: 0.16, depthWrite: false, fog: false, side: THREE.DoubleSide }), maps: new Map() };
   return MATS;
+}
+// Shafts of daylight: for each opening a sheet down the sun's line from the opening to the sole, turned about its own axis
+// to face the camera, faint and soft-edged, drawn additively (one draw call for them all). Its vertices carry where they are
+// across the sheet (s), down it (t) and which opening they belong to; the shader places them from the uniforms every frame.
+const SHAFT_V = `
+  attribute vec4 aSh; uniform vec4 uOpA[4]; uniform vec4 uOpB[4]; uniform vec4 uSunB; uniform mat4 uBoatInv;
+  varying float vS; varying float vT; varying float vW; varying float vY;
+  void main() {
+    int i = int(aSh.z + 0.5); vec4 A = uOpA[i], O = uOpB[i];
+    vec3 top = vec3(A.x, O.x, 0.5 * (A.z + A.w)), ax = -uSunB.xyz / uSunB.y;   // down the shaft, per metre of drop
+    vec3 c = top + ax * (aSh.y * aSh.w);
+    vec3 cam = (uBoatInv * vec4(cameraPosition, 1.0)).xyz;
+    vec3 side = normalize(cross(normalize(ax), normalize(cam - c) + vec3(1e-4)));
+    float w = mix(abs(A.y), 0.5 * (A.w - A.z), abs(dot(side, vec3(0.0, 0.0, 1.0))));
+    vec3 p = c + side * aSh.x * w * (1.0 + 0.2 * aSh.y);
+    vS = aSh.x; vT = aSh.y; vW = O.w * step(0.0, A.y); vY = p.y;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`;
+const SHAFT_F = `
+  uniform vec4 uSunB; uniform vec3 uSunCol; uniform float uTime; uniform vec2 uSole;
+  varying float vS; varying float vT; varying float vW; varying float vY;
+  void main() {
+    float a = (1.0 - vS * vS) * (1.0 - vS * vS) * smoothstep(0.0, 0.12, vT) * (1.0 - 0.65 * vT) * vW * uSunB.w;
+    a *= 0.85 + 0.15 * sin(vT * 23.0 + uTime * 0.7 + vS * 3.0) * sin(vT * 9.0 - uTime * 0.4);   // dust turning in it
+    gl_FragColor = vec4(uSunCol * a * 0.34, 1.0);
+  }`;
+let SHAFT_M = null;
+function shaftMaterial() {
+  if (!SHAFT_M) SHAFT_M = new THREE.ShaderMaterial({ uniforms: U, vertexShader: SHAFT_V, fragmentShader: SHAFT_F, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  return SHAFT_M;
+}
+// The sheets for a plan's openings (each: n strips down its length): one geometry.
+function shaftGeometry(opens) {
+  const pos = [], sh = [], idx = []; const N = 6;
+  opens.forEach((o, i) => {
+    if (o.hx <= 0) return;
+    const base = pos.length / 3;
+    for (let k = 0; k <= N; k++) for (const s of [-1, 0, 1]) { pos.push(o.cx, o.y, (o.z0 + o.z1) / 2); sh.push(s, k / N, i, o.drop); }
+    for (let k = 0; k < N; k++) for (let j = 0; j < 2; j++) { const a = base + k * 3 + j, b = a + 1, c = a + 3, d = a + 4; idx.push(a, c, b, b, c, d); }
+  });
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aSh', new THREE.Float32BufferAttribute(sh, 4)); g.setIndex(idx);
+  return g;
 }
 // A canvas picture on the cabin's light (the chart, the clock, the barometer); geometry needs aDeck = 0.
 function picture(key, w, h, draw) {
@@ -318,6 +420,10 @@ export function buildInterior(tier, up = {}) {
   const H = S.house ? houseHull(tier) : hullOf(tier), G = H.G, h = G.houses[G.cabin || 0], bunk = !!up.bunk;
   const B = makeBatch(), Bg = makeBatch(), M = mats(), group = new THREE.Group(); group.name = 'tw-cabin'; group.visible = false;
   const { sole, za, zf, xs } = S;
+  const PAL = PALS[S.pal] || PALS.base, cWall = PAL.wall[0], kWall = PAL.wall[1], cBulk = PAL.bulk[0], kBulk = PAL.bulk[1];
+  // the second compartment (S.fwd): its sole a step up (the hull rises forward), out to zx
+  const F = S.fwd || null, zx = F ? F.z1 : zf, sole2 = F ? sole + F.step : sole;
+  const soleAt = (z) => (F && z > zf + 1e-4 ? sole2 : sole);
   // The deckhouse as ship.js builds it (buildHouse / buildFittings): walls lean in from wb at the deck to wt at the top.
   const wb = h.w, wt = tier ? h.w * 0.89 : 0.56, top = tier ? H.deck((h.z0 + h.z1) / 2) + h.h : 1.2, tw = tier ? top + 0.025 : top;
   const rake = 0.12, zr = Math.min(zf, h.z1 - rake - 0.04);        // the roof's ceiling ends where the raked front leans in
@@ -328,30 +434,47 @@ export function buildInterior(tier, up = {}) {
   const xh = (z, y) => H.half(z, y) - 0.04;                          // inside the hull planking
   // stations along the cabin, with one exactly where the roof's ceiling ends
   const ZS = []; { const n1 = Math.max(4, Math.ceil((zr - za) / 0.16)); for (let i = 0; i <= n1; i++) ZS.push(za + (zr - za) * i / n1);
-    if (zf > zr + 1e-3) { const n2 = Math.max(2, Math.ceil((zf - zr) / 0.16)); for (let i = 1; i <= n2; i++) ZS.push(zr + (zf - zr) * i / n2); } }
+    if (zf > zr + 1e-3) { const n2 = Math.max(2, Math.ceil((zf - zr) / 0.16)); for (let i = 1; i <= n2; i++) ZS.push(zr + (zf - zr) * i / n2); }
+    if (zx > zf + 1e-3) { const n3 = Math.max(2, Math.ceil((zx - zf) / 0.16)); for (let i = 1; i <= n3; i++) ZS.push(zf + (zx - zf) * i / n3); } }
   const NZ = ZS.length - 1, zAt = (i) => ZS[i];
   const NY = 7;
   // ── the shell: sole, hull lining, under the side decks, house walls, ceiling, the step down forward of the roof ──
   B.tag('cabin-shell');
   for (let i = 0; i < NZ; i++) {
-    const z0 = zAt(i), z1 = zAt(i + 1);
-    // sole (teak and holly), out to the hull
-    B.quad(V(-xh(z0, sole), sole, z0), V(xh(z0, sole), sole, z0), V(xh(z1, sole), sole, z1), V(-xh(z1, sole), sole, z1), COL.teak, V(0, 1, 0), V(0, 1, 0), V(0, 1, 0), V(0, 1, 0), SOLE);
+    const z0 = zAt(i), z1 = zAt(i + 1), sl = soleAt((z0 + z1) / 2), fwdRoom = z0 > zf - 1e-4 && F, cl = fwdRoom ? PAL.fwd : PAL.lining;
+    // sole (teak and holly; a workboat's plain deal), out to the hull
+    B.quad(V(-xh(z0, sl), sl, z0), V(xh(z0, sl), sl, z0), V(xh(z1, sl), sl, z1), V(-xh(z1, sl), sl, z1), PAL.sole, V(0, 1, 0), V(0, 1, 0), V(0, 1, 0), V(0, 1, 0), SOLE);
     for (const sx of [1, -1]) {
       // hull lining from the sole up to the side deck
       for (let k = 0; k < NY; k++) {
         const lap = k === NY - 1 ? 0.012 : 0;   // the top row laps up behind the side deck's underside (no seam to see through)
-        const ya0 = lerp(sole, yd(z0), k / NY), ya1 = lerp(sole, yd(z0), (k + 1) / NY) + lap, yb0 = lerp(sole, yd(z1), k / NY), yb1 = lerp(sole, yd(z1), (k + 1) / NY) + lap;
+        const ya0 = lerp(sl, yd(z0), k / NY), ya1 = lerp(sl, yd(z0), (k + 1) / NY) + lap, yb0 = lerp(sl, yd(z1), k / NY), yb1 = lerp(sl, yd(z1), (k + 1) / NY) + lap;
         const n = V(-sx, 0.15, 0).normalize();
-        B.quad(V(sx * xh(z0, ya0), ya0, z0), V(sx * xh(z1, yb0), yb0, z1), V(sx * xh(z1, yb1), yb1, z1), V(sx * xh(z0, ya1), ya1, z0), COL.lining, n, n, n, n, BATTEN);
+        B.quad(V(sx * xh(z0, ya0), ya0, z0), V(sx * xh(z1, yb0), yb0, z1), V(sx * xh(z1, yb1), yb1, z1), V(sx * xh(z0, ya1), ya1, z0), cl, n, n, n, n, BATTEN);
       }
       const under = z0 < zr - 1e-4;   // under the house roof: side deck to the house wall, else the deck right across
       const xi0 = under ? xWall(yd(z0), z0) + 0.004 : 0, xi1 = under ? xWall(yd(z1), z1) + 0.004 : 0;   // tucked just behind the wall (its edge, seen past the wall, was a pale line)
-      B.quad(V(sx * (xh(z0, yd(z0)) + 0.025), yd(z0), z0), V(sx * (xh(z1, yd(z1)) + 0.025), yd(z1), z1), V(sx * xi1, yd(z1), z1), V(sx * xi0, yd(z0), z0), COL.paint, V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), PAINT);
+      B.quad(V(sx * (xh(z0, yd(z0)) + 0.025), yd(z0), z0), V(sx * (xh(z1, yd(z1)) + 0.025), yd(z1), z1), V(sx * xi1, yd(z1), z1), V(sx * xi0, yd(z0), z0), PAL.head, V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), PAINT);
     }
   }
-  // deck beams under the side decks and the foredeck
-  for (let z = za + 0.3; z < zf - 0.1; z += 0.42) for (const sx of [1, -1]) { const x0 = z < zr ? xWall(yd(z), z) : 0, x1 = xh(z, yd(z)); B.box(x1 - x0, 0.05, 0.05, COL.wood, sx * (x0 + x1) / 2, yd(z) - 0.025, z, 0, 0, 0); }
+  // the frame: deck beams under the side decks and the foredeck (right across forward of the house), each with a hanging knee
+  // down the hull's side, and the beam shelf (the clamp) along the hull under them
+  B.tag('cabin-frame');
+  for (let z = za + 0.3; z < zx - 0.1; z += 0.38) {
+    if (Math.abs(z - zf) < 0.06) continue;   // (the bulkhead is there)
+    for (const sx of [1, -1]) {
+      const x0 = z < zr ? xWall(yd(z), z) : 0, x1 = xh(z, yd(z)), y = yd(z) - 0.035;
+      B.box(x1 - x0, 0.07, 0.06, PAL.beam, sx * (x0 + x1) / 2, y, z, 0, 0, 0, PANEL);
+      const kx = xh(z, y - 0.12) - 0.12;   // the knee: a diagonal brace from under the beam down the side
+      if (kx > x0 + 0.06) B.box(0.05, 0.22, 0.055, PAL.beam, sx * kx, y - 0.1, z, 0, 0, sx * 0.62, PANEL);
+    }
+  }
+  for (const sx of [1, -1]) for (let i = 0; i < NZ; i++) {
+    const z0 = zAt(i), z1 = zAt(i + 1), ya = yd(z0) - 0.085, yb = yd(z1) - 0.085;
+    B.quad(V(sx * xh(z0, ya), ya, z0), V(sx * xh(z1, yb), yb, z1), V(sx * (xh(z1, yb) - 0.05), yb, z1), V(sx * (xh(z0, ya) - 0.05), ya, z0), PAL.beam, V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), PANEL);
+    const n = V(-sx, 0, 0);
+    B.quad(V(sx * (xh(z0, ya) - 0.05), ya, z0), V(sx * (xh(z1, yb) - 0.05), yb, z1), V(sx * (xh(z1, yb + 0.05) - 0.05), yb + 0.05, z1), V(sx * (xh(z0, ya + 0.05) - 0.05), ya + 0.05, z0), PAL.beam, n, n, n, n, PANEL);
+  }
   // house walls with the portholes cut out (a planar shape in z, y, leaning with the wall)
   const ports = tier ? (h.ports || []) : [0.05, 0.9], py = tier ? top - 0.21 : 0.99, PR = 0.092;
   const portsIn = ports.filter((z) => z > za + 0.12 && z < zr - 0.12);
@@ -361,7 +484,7 @@ export function buildInterior(tier, up = {}) {
     s.lineTo(zr, yc); s.lineTo(za, yc); s.closePath();   // (the bottom edge laps below the side deck: no seam)
     for (const z of portsIn) s.holes.push(circle(new THREE.Path(), z, py, PR, 20));
     const lean = (wb - wt) / (tw - deckAt(clamp(0.5, za, zr)) + 0.02);
-    shapePiece(B, s, (u, v) => [sx * xWall(v, u), v, u], V(-sx, lean, 0).normalize(), COL.wood, PANEL);
+    shapePiece(B, s, (u, v) => [sx * xWall(v, u), v, u], V(-sx, lean, 0).normalize(), cWall, kWall);
   }
   // ceiling (painted, white) with the companionway opening aft and the skylight hole (bunk)
   // (a house with a skylight of its own on deck, h.sky, always has the opening; else the bunk part brings one)
@@ -371,30 +494,31 @@ export function buildInterior(tier, up = {}) {
     const xc0 = xWall(yc, za), xc1 = xWall(yc, zr), s = new THREE.Shape();
     s.moveTo(-xc0, za); s.lineTo(-xo, za); s.lineTo(-xo, hz1); s.lineTo(xo, hz1); s.lineTo(xo, za); s.lineTo(xc0, za); s.lineTo(xc1, zr); s.lineTo(-xc1, zr); s.closePath();
     if (sky) { const p = new THREE.Path(); p.moveTo(-skr, skz - skr); p.lineTo(skr, skz - skr); p.lineTo(skr, skz + skr); p.lineTo(-skr, skz + skr); p.closePath(); s.holes.push(p); }
-    shapePiece(B, s, (u, v) => [u, yc, v], V(0, -1, 0), COL.paint, PAINT);
-    // ceiling beams across, clear of the openings
-    for (let z = za + 0.75; z < zr - 0.1; z += 0.4) { if (sky && Math.abs(z - skz) < skr + 0.04) continue; const x = xWall(yc, z); B.box(2 * x, 0.045, 0.05, COL.wood, 0, yc - 0.022, z, 0, 0, 0, PANEL); }
+    shapePiece(B, s, (u, v) => [u, yc, v], V(0, -1, 0), PAL.head, PAINT);
+    // the roof's beams across, clear of the openings, and the carlins along its sides
+    for (let z = za + 0.75; z < zr - 0.1; z += 0.38) { if (sky && Math.abs(z - skz) < skr + 0.04) continue; const x = xWall(yc, z); B.box(2 * x, 0.055, 0.055, PAL.beam, 0, yc - 0.027, z, 0, 0, 0, PANEL); }
+    for (const sx of [1, -1]) { const x = xWall(yc, (za + zr) / 2) - 0.03; B.box(0.05, 0.06, zr - za, PAL.beam, sx * x, yc - 0.03, (za + zr) / 2, 0, 0, 0, PANEL); }
   }
   // forward of the roof: the deck right across, and the step from the ceiling down to it
   const chartZ = zf > zr + 1e-3 ? zr : zf;
   const chartY = (hh) => chartZ === zf ? sole + 1.42 : clamp(sole + 1.42, yd(zr) + hh / 2 + 0.06, yc - hh / 2 - 0.1);
   if (zf > zr + 1e-3) {   // a trapezoid: the house walls lean in, so it is wider at the deck than at the roof
     const xt = xWall(yc, zr), y0 = yd(zr) - 0.012, xb = xWall(y0, zr);
-    B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), COL.wood, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), PANEL);
+    B.quad(V(-xb, y0, zr), V(xb, y0, zr), V(xt, yc, zr), V(-xt, yc, zr), cBulk, V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), kBulk);
   }
   // ── bulkheads: aft (with the companionway) and forward ──
   const section = (z, ceil) => {   // the inside outline at z (port side first, then starboard), for a bulkhead shape
     const pts = [];
-    for (let k = 0; k <= NY; k++) { const y = lerp(sole, yd(z), k / NY); pts.push([xh(z, y), y]); }
+    for (let k = 0; k <= NY; k++) { const y = lerp(soleAt(z), yd(z), k / NY); pts.push([xh(z, y), y]); }
     if (ceil) { pts.push([xWall(yd(z), z), yd(z)]); pts.push([xWall(yc, z), yc]); }
     return pts;
   };
-  const bulkhead = (z, dir, hole, ceil) => {
+  const bulkhead = (z, dir, hole, ceil, col = cBulk, code = kBulk, at = z) => {
     const pts = section(z, ceil), s = new THREE.Shape();
-    s.moveTo(0, sole); for (const [x, y] of pts) s.lineTo(x, y); s.lineTo(0, ceil ? yc : yd(z));
+    s.moveTo(0, soleAt(z)); for (const [x, y] of pts) s.lineTo(x, y); s.lineTo(0, ceil ? yc : yd(z));
     for (let i = pts.length - 1; i >= 0; i--) s.lineTo(-pts[i][0], pts[i][1]); s.closePath();
     if (hole) s.holes.push(hole);
-    shapePiece(B, s, (u, v) => [u, v, z], V(0, 0, dir), COL.wood, PANEL);
+    shapePiece(B, s, (u, v) => [u, v, at], V(0, 0, dir), col, code);
   };
   B.tag('cabin-bulkheads');
   const sill = deckAt(za) - 0.03;
@@ -404,9 +528,52 @@ export function buildInterior(tier, up = {}) {
     for (let i = pts.length - 1; i >= 0; i--) s.lineTo(pts[i][0], pts[i][1]);
     for (const [x, y] of pts) s.lineTo(-x, y);
     s.lineTo(-xo, yc); s.lineTo(-xo, sill); s.closePath();
-    shapePiece(B, s, (u, v) => [u, v, za], V(0, 0, 1), COL.wood, PANEL);
+    shapePiece(B, s, (u, v) => [u, v, za], V(0, 0, 1), cBulk, kBulk);
   }
-  bulkhead(zf, -1, null, zf <= zr + 1e-3);
+  // the saloon's forward bulkhead; with a second compartment, its doorway (S.fwd.door), the compartment's own end, the step up
+  let door = null;
+  if (F) {
+    const kind = F.door || 'door', yTop = Math.min(yd(zf), yc) - 0.07;
+    const mastNear = (G.masts || []).some((m) => m.z > zf - 0.05 && m.z < zf + 0.45);   // a mast just forward: the door goes to port of it
+    let dx = mastNear ? 0.3 : 0, dw = kind === 'hatch' ? 0.27 : kind === 'open' ? 0.2 : 0.25;
+    const y0 = kind === 'hatch' ? sole + 0.55 : sole2 + 0.03;
+    const xr = Math.min(xh(zf, y0) - 0.05, xh(zf, yTop) - 0.05);
+    if (dx + dw > xr) dx = Math.max(0, xr - dw);
+    dw = Math.min(dw, xr - dx);
+    door = { kind, x0: dx - dw, x1: dx + dw, y0, y1: yTop, dx, dw };
+    const hole = new THREE.Path(); hole.moveTo(door.x0, y0); hole.lineTo(door.x1, y0); hole.lineTo(door.x1, yTop); hole.lineTo(door.x0, yTop); hole.closePath();
+    bulkhead(zf, -1, hole, zf <= zr + 1e-3);
+    const h2 = new THREE.Path(); h2.moveTo(door.x0, y0); h2.lineTo(door.x1, y0); h2.lineTo(door.x1, yTop); h2.lineTo(door.x0, yTop); h2.closePath();
+    bulkhead(zf, 1, h2, false, PAL.fwd, PBOARD, zf + 0.012);   // its forward face, in the compartment's paint
+    bulkhead(zx, -1, null, false, PAL.fwd, PBOARD);
+    B.tag('cabin-door');
+    const t = PAL.trim, fz = zf + 0.006;   // the frame round the opening, with a sill
+    for (const x of [door.x0 - 0.025, door.x1 + 0.025]) B.box(0.05, yTop - y0 + 0.05, 0.05, t, x, (y0 + yTop) / 2, fz, 0, 0, 0, PANEL);
+    B.box(door.x1 - door.x0 + 0.1, 0.05, 0.05, t, dx, yTop + 0.025, fz, 0, 0, 0, PANEL);
+    B.box(door.x1 - door.x0, 0.035, 0.06, t, dx, y0 - 0.012, fz, 0, 0, 0, PANEL);
+    if (kind === 'door') {   // the door, hooked back open against the compartment's side
+      const a = 1.85, hx = door.x1, hgt = yTop - y0 - 0.01, w = 2 * dw - 0.01;
+      B.box(w, hgt, 0.028, cBulk, hx - Math.cos(a) * w / 2, (y0 + yTop) / 2, zf + 0.02 + Math.sin(a) * w / 2, 0, Math.PI + a, 0, kBulk);
+      B.geo(new THREE.SphereGeometry(0.02, 8, 6), COL.brass, B.at(hx - Math.cos(a) * (w - 0.06) - 0.03, (y0 + yTop) / 2 - 0.05, zf + 0.02 + Math.sin(a) * (w - 0.06)), METAL);
+    } else if (kind === 'hatch') {   // a shutter slid aside in its grooves
+      B.box(2 * dw, yTop - y0, 0.022, cBulk, door.x1 + dw + 0.02, (y0 + yTop) / 2, zf - 0.02, 0, 0, 0, kBulk);
+      for (const y of [y0 - 0.02, yTop + 0.02]) B.box(4 * dw + 0.1, 0.025, 0.03, t, dx + dw, y, zf - 0.025, 0, 0, 0, PANEL);
+    }
+  } else bulkhead(zf, -1, null, zf <= zr + 1e-3);
+  // the masts that come down through the cabin to their steps on the keel: varnished, wedged in the partners under the deck,
+  // a brass band, the step on the sole
+  B.tag('cabin-mast');
+  const mastsBelow = [];
+  for (const m of G.masts || []) {
+    if (!(m.z > za + 0.2 && m.z < zx - 0.12) || (F && Math.abs(m.z - zf) < 0.1)) continue;
+    const r = clamp(0.088 * m.s, 0.07, 0.13), y0 = soleAt(m.z), y1 = m.z < zr ? yc : yd(m.z);
+    B.rod(V(0, y0, m.z), V(0, y1 + 0.01, m.z), r, r * 0.97, '#c48a4c', 14, true);
+    B.box(2.9 * r + 0.06, 0.07, 2.9 * r + 0.06, PAL.beam, 0, y1 - 0.035, m.z, 0, 0, 0, PANEL);   // the partners
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; B.box(0.035, 0.07, 0.03, '#8a5a30', Math.sin(a) * (r + 0.012), y1 - 0.1, m.z + Math.cos(a) * (r + 0.012), 0, a, 0, PANEL); }   // the wedges
+    B.geo(new THREE.CylinderGeometry(r + 0.006, r + 0.006, 0.05, 14, 1, true), COL.brass, B.at(0, y0 + 0.95, m.z), METAL);
+    B.box(2.4 * r + 0.08, 0.09, 3.2 * r + 0.1, PAL.beam, 0, y0 + 0.045, m.z, 0, 0, 0, PANEL);   // the step
+    mastsBelow.push({ z: m.z, r, y0, y1 });
+  }
   // the companionway: jambs, a sill and a hatch well up to the roof
   B.tag('cabin-companion');
   for (const sx of [1, -1]) {
@@ -704,13 +871,47 @@ export function buildInterior(tier, up = {}) {
     const lgm = LG.mesh(M.glass); lgm.castShadow = lgm.receiveShadow = false; lgm.renderOrder = 2; lampG.add(lgm);
     lamps.push({ obj: lampG, local: V(0, -drop + 0.02, 0), col: new THREE.Color('#ffc47a'), power: S.sit ? 0.12 : 0.2, flicker: 0.6, hanging: true });
   }
+  // ── the second compartment's daylight: its deck hatch (a frosted light in the deckhead with its coaming) or deck prisms ──
+  const opens = [];   // { cx, hx (negative: no sun patch), z0, z1, y, rz0, rz1, w, drop }
+  opens.push({ cx: 0, hx: xo, z0: h.z0, z1: hz1, y: yc + 0.2, rz0: za - 1, rz1: zf + 0.004, w: 0.75, drop: yc + 0.2 - sole });
+  if (sky) opens.push({ cx: 0, hx: skr, z0: skz - skr, z1: skz + skr, y: yc + 0.14, rz0: za - 1, rz1: zf + 0.004, w: 0.5, drop: yc + 0.14 - sole });
+  if (F) {
+    B.tag('cabin-forehatch');
+    const lights = [];
+    if (F.hatch) { const z0 = Math.max(F.hatch[0], zf + 0.12), z1 = Math.min(F.hatch[1], zx - 0.04); if (z1 > z0 + 0.15) lights.push({ z0, z1, hw: Math.min(F.hw ?? 0.3, xh((z0 + z1) / 2, yd(z1)) - 0.25), sun: true }); }
+    if (F.prisms) for (const z of F.prisms) lights.push({ z0: z - 0.05, z1: z + 0.05, hw: 0.05, prism: true });
+    for (const L of lights) {
+      const zc = (L.z0 + L.z1) / 2, y = Math.min(yd(L.z0), yd(L.z1)) - 0.004;
+      if (L.prism) for (const x of [-0.22, 0.22]) {   // a deck prism: a glass lens let into the deck, its bronze rim
+        B.geo(new THREE.CylinderGeometry(0.05, 0.035, 0.04, 6), '#dfeef0', B.at(x, y - 0.01, zc), SKY);
+        B.geo(new THREE.TorusGeometry(0.055, 0.008, 4, 6), COL.brass, B.at(x, y - 0.004, zc, Math.PI / 2, 0, 0), METAL);
+      } else {
+        B.quad(V(-L.hw, y, L.z0), V(-L.hw, y, L.z1), V(L.hw, y, L.z1), V(L.hw, y, L.z0), '#e3eef0', V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), V(0, -1, 0), SKY);
+        for (const sx of [1, -1]) {   // the coaming round it, under the deck, and the hatch's bars
+          B.box(0.045, 0.12, L.z1 - L.z0 + 0.09, PAL.beam, sx * (L.hw + 0.022), y - 0.055, zc, 0, 0, 0, PANEL);
+          B.box(2 * L.hw + 0.09, 0.12, 0.045, PAL.beam, 0, y - 0.055, zc + sx * ((L.z1 - L.z0) / 2 + 0.022), 0, 0, 0, PANEL);
+        }
+        for (let z = L.z0 + 0.3; z < L.z1 - 0.15; z += 0.3) B.box(2 * L.hw, 0.03, 0.03, PAL.beam, 0, y - 0.02, z, 0, 0, 0, PANEL);
+      }
+    }
+    const hs = lights.filter((L) => L.sun), ps = lights.filter((L) => L.prism);
+    if (hs.length) opens.push({ cx: 0, hx: hs[0].hw, z0: hs[0].z0, z1: hs[0].z1, y: yd(hs[0].z0), rz0: zf + 0.004, rz1: zx + 1, w: 0.7, drop: yd(hs[0].z0) - sole2 });
+    if (ps.length) opens.push({ cx: 0, hx: -0.25, z0: ps[0].z0, z1: ps[ps.length - 1].z1, y: yd(ps[0].z0), rz0: zf + 0.004, rz1: zx + 1, w: 0.3, drop: 1 });
+  }
+  // ── the furniture of cabinfit.js and the like, built into this cabin's own batch (a build hook marked pre: true) ──
+  const ctxOf = () => ({ tier, S, group, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, zx, sole, sole2, soleAt, door, masts: mastsBelow, opens, F, PAL, bunk,
+    walkX: Math.max(0.02, S.xs - BODY - 0.02), makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, PBOARD, QUILT, RUG, METAL, GLOW, SKY }, COL,
+    ports: portsIn, py, PR, chartZ, chartY, up, galley, run, locker, shapePiece, lampZ, lampX });
+  const hookSpots = [];
+  for (const f of CABIN_HOOKS.build) if (f.pre) { const r = f({ ...ctxOf(), B, Bg }); if (r && r.spots) hookSpots.push(...r.spots); }
   const body = B.mesh(M.body); body.name = 'cabin-body'; body.castShadow = body.receiveShadow = false; group.add(body);
   const glass = Bg.mesh(M.glass); glass.name = 'cabin-glass'; glass.castShadow = glass.receiveShadow = false; glass.renderOrder = 2; group.add(glass);
   group.traverse((o) => { o.frustumCulled = false; });
   const aftX = (y) => (y > yd(za) ? xWall(y, za) : xh(za, y));   // the inside half width of the after bulkhead at height y
-  const hookSpots = [];
-  for (const f of CABIN_HOOKS.build) { const r = f({ tier, S, group, body, lamps, LAMPS, xh, yd, xWall, aftX, deckAt, yc, za, zf, zr, sole, bunk, walkX: Math.max(0.02, S.xs - BODY - 0.02),
-    makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, QUILT, RUG, METAL, GLOW }, COL, ports: portsIn, py, PR, chartZ, chartY, up }); if (r && r.spots) hookSpots.push(...r.spots); }
+  for (const f of CABIN_HOOKS.build) if (!f.pre) { const r = f({ ...ctxOf(), body, aftX }); if (r && r.spots) hookSpots.push(...r.spots); }
+  // the shafts of daylight down through the openings (one draw call)
+  const sg = shaftGeometry(opens);
+  if (sg) { const sm = new THREE.Mesh(sg, shaftMaterial()); sm.name = 'cabin-shafts'; sm.renderOrder = 3; sm.frustumCulled = false; sm.castShadow = sm.receiveShadow = false; group.add(sm); }
 
   // ── the plan: where you walk, where the camera may go, what E does, what ship.js cuts open ──
   const zFoot = za + 0.5 + S.ladder + 0.2;   // standing at the foot of the ladder
@@ -730,7 +931,9 @@ export function buildInterior(tier, up = {}) {
     room: S.room || 'cuddy',
     spots: [],
     lamps,
-    light: { hatch: V(0, yc + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + 0.1, skz) : null },
+    light: { hatch: V(0, yc + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
+    rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? [{ name: F.name, z0: zf, z1: zx, seen: true }] : []),
+    door, zx,
     cuts: {
       ports: portsIn.map((z) => [xWall(py, z) - 0.02, py, z, PR + 0.006]),
       boxes: [[xo + 0.02, deckAt(h.z0) + 0.015, top + 0.4, h.z0 - 0.08, hz1 - 0.01], deckCut, [wb - 0.012, sole - 0.05, yc + 0.02, za + 0.01, zr - 0.01, 'inside']].concat(sky ? [[skr - 0.005, top - 0.06, top + 0.4, skz - skr + 0.005, skz + skr - 0.005]] : []),
@@ -1094,6 +1297,19 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
     U.uLampOn.value += (on - U.uLampOn.value) * damp(2, dt);
     U.uHatch.value.set(P.light.hatch.x, P.light.hatch.y, P.light.hatch.z, 0.8);
     if (P.light.sky) U.uSky.value.set(P.light.sky.x, P.light.sky.y, P.light.sky.z, 0.55); else U.uSky.value.w = 0;
+    for (let i = 0; i < OPENS; i++) {   // the openings (buildInterior plan.light.opens)
+      const o = P.light.opens[i];
+      if (!o) { U.uOpB.value[i].set(0, 0, 0, 0); continue; }
+      U.uOpA.value[i].set(o.cx, o.hx, o.z0, o.z1); U.uOpB.value[i].set(o.y, o.rz0, o.rz1, o.w);
+    }
+    // the sun in boat space, kept steep (a low sun through a hatch would light the far wall of the next room), and how strong:
+    // by day the sun, warm low down; after dark a little cold moonlight
+    _v.copy(SHARED.sunDir.value).applyQuaternion(_q.copy(boat.group.quaternion).invert());
+    if (_v.y < 0.55) { const hz = Math.hypot(_v.x, _v.z) || 1, k = Math.sqrt(1 - 0.55 * 0.55) / hz; _v.set(_v.x * k, 0.55, _v.z * k); }
+    const sunUp = smoothT((sunY - 0.02) / 0.2);
+    U.uSunB.value.set(_v.x, _v.y, _v.z, sunUp * day * (1 - 0.6 * (SHARED.overcast ? SHARED.overcast.value : 0)) + night * 0.12);
+    U.uSunCol.value.setRGB(lerp(0.55, lerp(1.0, 1.0, warm), day), lerp(0.62, lerp(0.95, 0.8, warm), day), lerp(0.85, lerp(0.84, 0.55, warm), day));
+    U.uTime.value = clockT;
     // the hanging lamp: a damped pendulum toward plumb (world down), in the boat's frame
     _q.copy(boat.group.quaternion).invert();
     _v.set(0, -1, 0).applyQuaternion(_q);          // plumb, in boat space
