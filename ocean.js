@@ -1864,7 +1864,7 @@ export function createBoat(scene, ocean, world) {
   const mainClear = createMainClearance(rigLines(), MAST_Z, BOOM_Y, { backstay: [new THREE.Vector3(0, MAST_TOP - 0.02, MAST_Z), new THREE.Vector3(0, 2.75, -2.62)] });
   model.main.userData.deferNormals = true;
   const group = new THREE.Group(); group.add(model.root); group.rotation.order = 'YXZ'; scene.add(group);
-  const wake = createWake(scene, ocean), spray = createSpray(scene), sprayFx = ocean.sprayFx || null, spraySrc = sprayFx ? sprayFx.source() : null;
+  const wake = createWake(scene, ocean), spray = createSpray(scene), sprayFx = ocean.sprayFx || null, spraySrc = sprayFx ? sprayFx.source({ bow: false }) : null;   // (her bow throws its drops from createSpray: one source at the bow)
   const seaway = createSeaway(ocean);   // the water moves the boat (nothing of it runs in a fair-weather sea)
   const gear = makeAnchorGear(scene), sound = makeChainSound();
   const groundAt = (x, z) => (world && world.groundAt ? world.groundAt(x, z) : -30);
@@ -1936,7 +1936,7 @@ export function createBoat(scene, ocean, world) {
   // ocean.hulls takes them): the sea is cut round each hull, not round her envelope, and each makes its own waves and wake.
   let twins = null, twinSide = 1;
   function syncTwins() {
-    if (!twins) twins = [1, -1].map((sx) => { const o = new THREE.Object3D(); group.add(o); return { o, sx, h: ocean.hulls.add({ object: o, profile: TU.twinProfile, wake: true }) }; });
+    if (!twins) twins = [1, -1].map((sx) => { const o = new THREE.Object3D(); group.add(o); const h = ocean.hulls.add({ object: o, profile: TU.twinProfile, wake: true }); h.noBow = true; return { o, sx, h }; });   // (noBow: createSpray throws her bows' drops, spray.js only the wakes)
     for (const w of twins) { w.o.position.x = w.sx * TU.twin; w.h.on = TU.twin > 0 && group.visible; if (TU.twin) w.h.profile = TU.twinProfile; w.h.speed = boat.speed; w.h.heel = -st.roll; w.h.slam = slamK; }
     ocean.hulls.sync();
   }

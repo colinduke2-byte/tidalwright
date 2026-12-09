@@ -1,7 +1,8 @@
 // Spray in the browser: screenshots to look at, and counts that must hold.
 //   node --import ./tests/zone/on-index.mjs tests/spray/shots.mjs [label] [--only=a,b] [--dir=path]
 // Each scene opens a page with a boat (?yard=<id>), sets the weather, puts her under way (or at rest in rain), takes the frame
-// with the spray and rain rings, hides the two spray meshes (tw-spray-fx, tw-rainrings-fx) and takes it again: the number of changed
+// with the spray and rain rings, hides the spray meshes (tw-spray-fx, tw-rainrings-fx, and ocean.js tw-spray, which throws the player's bow
+// drops: one bow source, tests/spray/bow-one.mjs) and takes it again: the number of changed
 // pixels says how much of the frame they are. Saves <dir>/<scene>-<label>.png and -off.png (default p7shots/spray). Exit code 1 when a
 // check fails. The boats are found by id (the 12 boats differ a lot in size: tierOf in shipyard.js).
 import { open, ROOT } from '../zone/harness.mjs';
@@ -44,7 +45,8 @@ for (const [name, a] of SCENES) {
     tw.clock.t = 130; tw.state.g.time = 11 / 24 * 1200;
     const wx = () => { const o = {}; if (a.kn) { o.windSpeed = a.kn * 0.5144; o.windDir = hd + 0.75; } if (a.rain !== null && a.rain !== undefined) o.rain = a.rain; if (Object.keys(o).length) tw.ocean.setWeather(o); };
     let peak = 0, peakR = 0;
-    for (let k = 0; k < 40; k++) { wx(); B.speed = a.speed; B.heading = hd; tw.advance(0.25); const s = tw.ocean.sprayFx.stats(); peak = Math.max(peak, s.drops); peakR = Math.max(peakR, s.rings); }
+    const bowDrops = () => { const g = B.debug.spray.mesh.geometry, K = g.attributes.aC ? g.attributes.aC.array : null; let n = 0; for (let i = 0; i < g.instanceCount; i++) if (!K || K[i * 2 + 1] <= 0.5) n++; return n; };   // (her bow's drops, ocean.js; mist is not drops)
+    for (let k = 0; k < 40; k++) { wx(); B.speed = a.speed; B.heading = hd; tw.advance(0.25); const s = tw.ocean.sprayFx.stats(); peak = Math.max(peak, s.drops + bowDrops()); peakR = Math.max(peakR, s.rings); }
     wx();
     // the camera: side, up, back (m, her frame; +x is her port side), looking at a point `ahead` of her origin
     const C = tw.camera, bp = B.position, sx = Math.cos(hd), sz = -Math.sin(hd), fx = Math.sin(hd), fz = Math.cos(hd), [side, up, back, ahead] = a.cam;
@@ -55,9 +57,9 @@ for (const [name, a] of SCENES) {
   }, a);
   const frame = () => h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
   await frame(); const on = await h.page.screenshot({ path: `${DIR}/${name}-${label}.png`, timeout: 180000 });
-  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = false; });
+  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = window.__tw.boat.debug.spray.mesh.material.visible = false; });
   await frame(); const off = await h.page.screenshot({ path: `${DIR}/${name}-${label}-off.png`, timeout: 180000 });
-  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = true; });
+  await h.ev(() => { const S = window.__tw.ocean.sprayFx; S.drops.material.visible = S.rings.material.visible = window.__tw.boat.debug.spray.mesh.material.visible = true; });
   const changed = await h.page.evaluate(async ([a, b]) => {   // pixels that differ between the two frames (decoded in the page)
     const px = async (s) => { const bm = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d'); g.drawImage(bm, 0, 0); return g.getImageData(0, 0, bm.width, bm.height).data; };
     const A = await px(a), B = await px(b); let n = 0;

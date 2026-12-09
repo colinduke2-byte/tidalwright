@@ -75,6 +75,7 @@ export const N = {
   bedR: 0.17, bedLift: 0.05,
   // string lights: hung this far down the mast from its top, every `lampStep` along a line, kept `clear` from other gear
   houndsK: 0.7, lampStep: 0.5, lampEnd: 0.4, sag: 0.035, clear: 0.07, stowWait: 2.5, lineR: 0.006,
+  tubeR: 0.3,                       // a mast's own section is narrower than this (m); a wider ring at a height is its crosstrees or spreaders
   poolK: 0.55,                      // the lamps' share of the deck's pool of light (boatlooks: rail lamps 0.7, cabin glow 0.45)
   // bow boards (one board's size on a 7 m boat; bigger boats scale it by length / 7, up to 1.7)
   bowW: 0.78, bowH: 0.15, bowCols: 10, bowBelowRail: 0.04,
@@ -530,7 +531,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
   function mastAxes(G) {
     const out = [], m = model.rig; if (!m || !m.userData.parts) return out;
     model.root.updateMatrixWorld(true); inv.copy(model.root.matrixWorld).invert(); rel.multiplyMatrices(inv, m.matrixWorld);
-    const ps = m.userData.parts, P = m.geometry.attributes.position, nAll = P.count;
+    const ps = m.userData.parts, P = m.geometry.attributes.position, nAll = P.count, I = m.geometry.index;
     G.masts.forEach((mm, i) => {
       const pi = ps.findIndex((p) => p[0] === 'mast' + i); if (pi < 0) { out.push(null); return; }
       const s = ps[pi][1], e = pi + 1 < ps.length ? ps[pi + 1][1] : nAll; let lo = 1e9, hi = -1e9;
@@ -538,9 +539,20 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
       for (let k = s; k < e; k++) { _v.fromBufferAttribute(P, k).applyMatrix4(rel); V.push(_v.x, _v.y, _v.z); lo = Math.min(lo, _v.y); hi = Math.max(hi, _v.y); }
       const yd = deckY(G, mm.z), y0 = Math.max(lo, yd);
       const ring = (y, w) => { let sx = 0, sz = 0, rr = 0, c = 0; for (let k = 0; k < V.length; k += 3) if (Math.abs(V[k + 1] - y) < w) { sx += V[k]; sz += V[k + 2]; c++; } if (!c) return null; const cx = sx / c, cz = sz / c; for (let k = 0; k < V.length; k += 3) if (Math.abs(V[k + 1] - y) < w) rr = Math.max(rr, Math.hypot(V[k] - cx, V[k + 2] - cz)); return { x: cx, z: cz, r: rr }; };
-      // (a tall tapered mast has few rings: with none within 12 cm, lerp between the rings just below and above, so the line still starts on the raked mast)
-      const centre = (y) => { const r0 = ring(y, 0.12); if (r0) return r0; let yl = -1e9, yh = 1e9; for (let k = 1; k < V.length; k += 3) { if (V[k] <= y && V[k] > yl) yl = V[k]; if (V[k] >= y && V[k] < yh) yh = V[k]; } const a = yl > -1e8 && ring(yl, 0.02), b = yh < 1e8 && ring(yh, 0.02); if (!a || !b) return a || b || null; const u = (y - yl) / (yh - yl || 1); return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, r: a.r + (b.r - a.r) * u }; };
-      out.push({ at(k, sx, sz) { const y = y0 + (hi - y0) * k, c = centre(y) || { x: 0, z: mm.z, r: 0.08 }, d = Math.hypot(sx * 0.6, sz) || 1; return new THREE.Vector3(c.x + (sx * 0.6 / d) * (c.r + 0.004), y, c.z + (sz / d) * (c.r + 0.004)); } });
+      // (a tall tapered mast has few rings: with none within 12 cm, lerp between the rings just below and above, so the line still starts on the raked mast.
+      // Only the mast's own tube counts: a ring wider than N.tubeR is its crosstrees or spreaders, which would start the line in the air.)
+      const tube = (y, w) => { const q = ring(y, w); return q && q.r < N.tubeR ? q : null; };
+      const centre = (y) => { const r0 = tube(y, 0.12); if (r0) return r0; let a = null, b = null, yl = y, yh = y;
+        for (let d = 0.05; d < hi - lo + 0.1 && !(a && b); d += 0.05) { if (!a && y - d >= lo - 0.01) { a = tube(y - d, 0.03); yl = y - d; } if (!b && y + d <= hi + 0.01) { b = tube(y + d, 0.03); yh = y + d; } }
+        if (!a || !b) return a || b || null; const u = (y - yl) / (yh - yl || 1); return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, r: a.r + (b.r - a.r) * u }; };
+      // the mast's own triangles (boat space): the line's end is put on the nearest point of them, so it is tied to the spar itself
+      // (the widest vertex of a ring can be a collar or a band, a few centimetres proud of the spar between)
+      const T = [], ix = (j) => (I ? I.getX(j) : j), nIdx = I ? I.count : nAll;
+      for (let j = 0; j + 2 < nIdx; j += 3) { const a0 = ix(j); if (a0 < s || a0 >= e) continue; const t = []; for (let q = 0; q < 3; q++) t.push(new THREE.Vector3().fromBufferAttribute(P, ix(j + q)).applyMatrix4(rel)); T.push(new THREE.Triangle(t[0], t[1], t[2])); }
+      const onSpar = (p, ux, uz) => { let best = 1e9; const q = new THREE.Vector3(), b = new THREE.Vector3();
+        for (const t of T) { if (Math.min(t.a.y, t.b.y, t.c.y) > p.y + 0.3 || Math.max(t.a.y, t.b.y, t.c.y) < p.y - 0.3) continue; t.closestPointToPoint(p, q); const d = q.distanceToSquared(p); if (d < best) { best = d; b.copy(q); } }
+        return best < 0.0225 ? p.set(b.x + ux * 0.004, b.y, b.z + uz * 0.004) : p; };   // (within 15 cm: never jump to another part of the spar)
+      out.push({ at(k, sx, sz) { const y = y0 + (hi - y0) * k, c = centre(y) || { x: 0, z: mm.z, r: 0.08 }, d = Math.hypot(sx * 0.6, sz) || 1, ux = sx * 0.6 / d, uz = sz / d; return onSpar(new THREE.Vector3(c.x + ux * (c.r + 0.004), y, c.z + uz * (c.r + 0.004)), ux, uz); } });
     });
     return out;
   }
