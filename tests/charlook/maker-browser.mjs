@@ -2,6 +2,7 @@
 // The character maker's picture (char-ui.js): the face camera, the idle (4 frames a second while open, none when closed),
 // swatches and hair pictures, Randomise, dragging to turn, and the open/close signal the guided first hour waits on (charLooks.isOpen).
 import { open } from '../zone/harness.mjs';
+import { LOOK_TABLE } from '../../looks-char.js';
 const fails = [];
 const ok = (c, m, info = '') => { console.log((c ? 'ok   ' : 'FAIL ') + m + (info !== '' ? '  [' + (typeof info === 'string' ? info : JSON.stringify(info)) + ']' : '')); if (!c) fails.push(m); };
 const h = await open('index.html', 'mute=1');
@@ -26,7 +27,7 @@ ok(i0.n > 0.05 && i0.n < 0.7, 'the picture shows a figure', i0.n.toFixed(3));
 ok(await kclick('[data-act="tab"][data-t="face"]'), 'tab: Face and hair');
 const f = await q(() => ({ cam: window.__tw.charLooks.debug.preview().face, th: [...document.querySelectorAll('.twk-th img')].map((i) => i.src.length), sw: document.querySelectorAll('.twk-sw').length, camBtn: document.querySelector('[data-act="cam"]').textContent }));
 ok(f.cam === true && /Whole figure/.test(f.camBtn), 'the Face and hair tab brings the face camera in', f);
-ok(f.th.length === 5 && f.th.every((n) => n > 500), 'each hair style has a small picture', f.th);
+ok(f.th.length === LOOK_TABLE.hairStyles.length && f.th.every((n) => n > 500), `each of the ${LOOK_TABLE.hairStyles.length} hair styles has a small picture`, f.th);
 ok(f.sw >= 13, 'colour swatches for hair and eyes', f.sw);
 const iFace = await ink();
 ok(iFace.n > i0.n * 1.4, 'the face camera fills the picture with the head', [i0.n.toFixed(3), iFace.n.toFixed(3)]);
