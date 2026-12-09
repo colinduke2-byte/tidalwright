@@ -53,11 +53,11 @@ export const N = {
   // bow scrolls: from this far aft of the stem, this long, this far below the rail (the bow boards start 0.45 m aft of it)
   bowFrom: 0.08, bowTo: 0.43, bowDown: 0.07, bowH: 0.11, bowRod: 0.009,
   // the sail badge (emblem over number): height as a share of the luff, kept between these heights up the sail
-  badgeLo: 0.64, badgeHi: 0.95, badgeK: 0.2, badgeMax: 1.6,
+  badgeLo: 0.52, badgeHi: 0.9, badgeK: 0.2, badgeMax: 1.6,
   // signal flags: size (hoist along the line, fly), gap, the line's sag, how far below a masthead the line passes, sway
   flagW: 0.3, flagH: 0.38, flagGap: 0.06, sag: 0.03, clear: 0.06, sway: 0.05, headRoom: 2.0, stowWait: 2.5, castSteps: 8,
   // where the line may pass a mast: this far below the masthead (from, to, step), on the mast or just before it
-  passFrom: 0.9, passTo: 4.5, passStep: 0.15, passFwd: 0.14, passClear: 0.16,
+  passFrom: 0.9, passTo: 4.5, passStep: 0.15, passFwd: 0.14, passClear: 0.16, flagProbe: 4,
   // the burgee on the boats whose foremast carries the pennant: flown over another masthead (BURGEE_AT)
   burgeeUp: 0.14,
 };
@@ -397,7 +397,8 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
         const fly = new THREE.Vector3().crossVectors(dir, V(1, 0, 0)).normalize(); if (fly.y > 0) fly.negate();
         if (fly.y < -0.999) fly.set(0, -1, 0);
         const flen = L.signal === 2 ? fh * 0.9 : fh;
-        const test = [p0, p1, p0.clone().addScaledVector(fly, flen), p1.clone().addScaledVector(fly, flen), p0.clone().lerp(p1, 0.5).addScaledVector(fly, flen * 0.5)];
+        const test = [p0, p1, p0.clone().addScaledVector(fly, flen), p1.clone().addScaledVector(fly, flen)];
+        for (let i = 0; i <= N.flagProbe; i++) for (let j = 0; j <= N.flagProbe; j++) if ((i % N.flagProbe) || (j % N.flagProbe)) test.push(p0.clone().lerp(p1, i / N.flagProbe).addScaledVector(fly, flen * j / N.flagProbe));   // (the whole cloth, not just its corners: a thin spar can pass through a flag)
         if (test.some((t) => t.y < deckY(G, t.z) + N.headRoom)) continue;   // over the heads of the crew
         if (test.some((t) => blocked(t, N.clear + N.sway)) || rayHit(test[0], test[2]) || rayHit(test[1], test[3]) || rayHit(test[2], test[3]) || rayHit(test[0], test[3])) { why.push(`signal flags: one left off by ${cloud.hit || 'gear'}`); continue; }
         if (L.signal === 2) {   // bunting: a pennant, its point at the fly
