@@ -24,8 +24,8 @@ import { tideHeight } from './tides.js';
 export const SITES = {
   seren:   { name: 'Seren, the sunken town', short: 'Seren', where: 'in the lagoon of Palm Ring',
              rumour: 'A drowned town in a lagoon, where a stone column stands out of the water.' },
-  watcher: { name: 'The Watcher', short: 'The Watcher', where: 'on the shelf south of Whalebone',
-             rumour: 'A great stone head on the shelf south of the bone island, looking home.' },
+  watcher: { name: 'The Watcher', short: 'The Watcher', where: 'on the shelf north of Whalebone',
+             rumour: 'A great stone head on the shelf north of the bone island, looking home.' },
   stair:   { name: 'The Tide Stair', short: 'Tide Stair', where: 'on the drop-off west of Tangle Isles',
              rumour: 'A long stair cut down the edge of the green isles, where the shallows fall away.' },
   ring:    { name: 'The Star Ring', short: 'Star Ring', where: 'on a drowned hill between Emberpeak and Whalebone',

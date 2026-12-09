@@ -457,7 +457,7 @@ function seren(G) {
   return def;
 }
 
-// ---- The Watcher: the colossal head of Ama Tavi, half buried on the shelf south of Whalebone, looking toward Seren
+// ---- The Watcher: the colossal head of Ama Tavi, half buried on the shelf north of Whalebone (the side toward home), looking toward Seren
 function watcher(G) {
   const Wb = ISL.whalebone, A = ISL.atoll;
   let d = 470; while (d < 700 && G(Wb.x, Wb.z - d) > -13.5) d += 5;

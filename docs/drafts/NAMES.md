@@ -125,7 +125,7 @@ Line, Trench Lip (900, 6250), Breaker Point, Turning Seam.
   spur, the Still Pool, the Grandmother Tree. The canals are rowed, not sailed.
 - Animal-guide places (`guides.js`): Turtle grotto (home), Dolphin lagoon (Tangle Isles), Hidden beach (Gullhaven), Glow pool
   (Lantern Cays), Pip's hideaway (near the wreck field).
-- Tavari sites (`story.js:16-31`): Seren, the sunken town (Palm Ring lagoon); The Watcher (shelf south of Whalebone);
+- Tavari sites (`story.js:16-31`): Seren, the sunken town (Palm Ring lagoon); The Watcher (shelf north of Whalebone);
   The Tide Stair (west of Tangle Isles); The Star Ring (drowned hill between Emberpeak and Whalebone); The Quiet Halls (east
   of Gullhaven); The Last Landing (eastern tip of the Lantern Cays sandbar, about 5 m, a short stone quay and the farewell
   stone).
