@@ -18,8 +18,7 @@ export default [
     ],
     body: {
       plan: 'deep', deep: 1.0, wide: 0.9, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'emarginate', eye: 'normal',
-      colors: { dorsal: '#245988', flank: '#397fa7', belly: '#6aa3bd', fin: '#326e92' }, tailColour: '#326e92',
-      pattern: [{ type: 'gradient', from: 0, to: 0.16, colour: '#cbd8cd', strength: 0.8 }],
+      palette: 'royal', colors: { dorsal: '#133f86', flank: '#1f6db8', belly: '#3b8bc6', fin: '#1d5fa8' }, tailColour: '#1d5fa8',
     },
   },
   {
@@ -34,9 +33,9 @@ export default [
     ],
     body: {
       plan: 'disc', deep: 0.95, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded',
-      colors: { dorsal: '#252528', flank: '#e9b82c', belly: '#252528', fin: '#252528' }, tailColour: '#f1c83f',
+      colors: { dorsal: '#e9b82c', flank: '#e9b82c', belly: '#d9a82a', fin: '#d9a82a' }, tailColour: '#f1c83f',
       pattern: [
-        { type: 'patch', at: 0.62, around: 0.0, size: [0.5, 0.95], colour: '#252528' },
+        { type: 'patch', at: 0.7, around: 0.25, size: [0.3, 0.6], colour: '#252528' },
       ],
     },
   },
@@ -56,7 +55,6 @@ export default [
       colors: { dorsal: '#8c8070', flank: '#9d9078', belly: '#c0ad95', fin: '#8c8070' },
       pattern: [
         { type: 'spots', size: 0.02, fill: 0.5, from: 0.08, to: 0.95, bottom: -0.5, top: 0.9, colour: '#8a4434' },
-        { type: 'patch', at: 0.62, around: 0.04, size: [0.2, 0.06], colour: '#2b2520' },
       ],
     },
   },
@@ -222,8 +220,8 @@ export default [
       plan: 'disc', deep: 0.95, dorsal: 'long', anal: 'long', pectoral: 'round', tail: 'rounded',
       colors: { dorsal: '#33353a', flank: '#3e4046', belly: '#4a4c52', fin: '#33353a' }, tailColour: '#33353a',
       pattern: [
-        { type: 'spots', size: 0.03, fill: 0.55, from: 0.15, to: 0.95, bottom: -0.9, top: 0.9, colour: '#cdb449' },
-        { type: 'gradient', from: 0, to: 0.16, colour: '#cac4b1', strength: 0.7 },
+        { type: 'spots', size: 0.028, fill: 0.3, from: 0.15, to: 0.95, bottom: -0.9, top: 0.9, colour: '#cdb449' },
+        { type: 'patch', at: 0.05, around: 0.5, size: [0.05, 0.1], colour: '#cac4b1' },
       ],
     },
   },
