@@ -27,7 +27,8 @@ try {
   const h = await A.evaluate(() => __tw.net.host({ name: 'Ana', pal: 'islander' }));
   const j = await B.evaluate((c) => __tw.net.join(c, { name: 'Ben', pal: 'coral' }), h.code);
   ok(h.ok && j.ok, 'host and join');
-  await adv(3);
+  for (let i = 0; i < 30; i++) { await adv(1); if (await B.evaluate(() => { const w = __tw.net.hostPresence()?.w; return !!(w && w.sea); })) break; }
+  ok(await B.evaluate(() => __tw.net.mode === 'guest'), 'the guest is connected', await B.evaluate(() => __tw.net.mode));
   const a = await A.evaluate(() => __tw.seasons.now()), b = await B.evaluate(() => __tw.seasons.now());
   ok(a.month === 8 && b.month === a.month && b.dom === a.dom && b.season === a.season && b.off === a.off && b.day === a.day, 'the guest sees the host\'s year', { host: [a.day, a.month, a.dom, a.off], guest: [b.day, b.month, b.dom, b.off] });
   const bytes = await A.evaluate(() => JSON.stringify(__tw.seasons.snapshot()).length);
