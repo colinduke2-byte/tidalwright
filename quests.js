@@ -317,7 +317,7 @@ export function createQuests({ state, player = null, journal = null, get = () =>
   if (state.on) {
     state.on('catch', (item) => { if (item) tick({ type: 'catch', sp: item.speciesId, method: item.method, x: ctx.pos.x, z: ctx.pos.z, t: clock }); });
     const rel = (item) => { if (item) tick({ type: 'release', sp: item.speciesId, t: clock }); };
-    state.on('release', rel); state.on('released', rel);
+    state.on('released', rel);
     state.on('photo', (p) => { if (p && p.key) tick({ type: 'photo', key: p.key, stars: p.stars, t: clock }); });
   }
   // the journal page and its buttons

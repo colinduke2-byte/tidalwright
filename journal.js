@@ -21,7 +21,6 @@
 import * as SL from './sealife.js';
 import { SPECIES, buildSpeciesMesh, weightOf } from './sealife.js';
 import { PRICES } from './market.js';
-import { legalCm } from './catch.js';
 import { SHARED } from './shared.js';
 import { ISLANDS, ZONES } from './atlas.js';
 import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
@@ -490,7 +489,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     return true;
   }
   // Records per species: [caught, seen, first seen day, biggest g, its length cm, its day]
-  function rec(id) { const P = J().p; let a = P[id]; if (!Array.isArray(a)) a = P[id] = [0, 0, 0, 0, 0, 0]; return a; }
+  function rec(id) { const P = J().p; let a = P[id]; if (!Array.isArray(a)) a = P[id] = [0, 0, 0, 0, 0, 0]; else if (a.length > 6) a.length = 6; return a; }   // (an old save's seventh slot, a count of let-go undersize fish, is dropped)
   const recOf = (id) => { const a = J().p[id]; return Array.isArray(a) ? a : null; };
   let clockT = 0; const seenAt = new Map();
   function bumpSeen(id, cooldown = 90) {
@@ -509,15 +508,13 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if (g > a[3]) { a[3] = g; a[4] = Math.round((item.length || 0) * 100); a[5] = day | 0; }
     dirty = true;
   });
-  // a caught fish let go because it was under the fair size (catch.js): one more on that species' page
-  state.on('release', (item) => { if (item && spById.has(item.speciesId)) { const a = rec(item.speciesId); if ((a[6] | 0) < 9999) a[6] = (a[6] | 0) + 1; dirty = true; } });
   state.on('sighting', (id) => { if (!noteSpecies(id, 'seen')) bumpSeen(id); });
   state.on('encounter', (id) => {
     const e = J().e, first = !e[id]; e[id] = Math.min(999, (e[id] || 0) + 1);
     if (first) { const E = ENCOUNTERS.find((x) => x.id === id); fresh.add('e:' + id); if (E) toast(`New encounter in your journal: <b>${esc(E.name)}</b>.`, 5); }
     dirty = true; rewardCheckT = 0.3;
   });
-  state.on('load', () => { rebuildKnown(); fresh.clear(); applyHat(); dirty = true; });
+  state.on('load', () => { for (const a of Object.values(J().p)) if (Array.isArray(a) && a.length > 6) a.length = 6; rebuildKnown(); fresh.clear(); applyHat(); dirty = true; });
   rebuildKnown();
 
   // Seeing animals: a diver close to an animal that is in front of the camera; from the surface, big animals near the boat.
@@ -768,7 +765,6 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       if (I.depth) rows.push(['Depth', depthText(I.depth)]);
       rows.push(['Size', sizeText(I.size)]);
       rows.push(['Your biggest', bw > 0 ? `${fmtKg(bw)}${a && a[4] ? `, ${a[4]} cm` : ''}${a && a[5] ? `, day ${a[5]}` : ''}` : 'Not caught yet']);
-      if (a && a[6] > 0) rows.push(['Let go', `${a[6]} undersize, under the fair size of ${legalCm(id)} cm. Good practice.`]);
       rows.push(['Times caught', String(nCaught)], ['Times seen', String(nSeen)], ['First seen', a && a[2] ? dayText(a[2]) : 'Before the journal kept dates']);
       rows.push(['Price', I.typicalPrice ? `About ${I.typicalPrice} coins for a typical fish of ${fmtKg(I.typicalKg)}` : I.prot ? 'Not for sale' : I.catchable ? 'Market price varies' : 'Cannot be caught']);
       h += `<dl class="twj-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
