@@ -485,7 +485,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       pr.rig.root.position.set(_sp.x, y, _sp.z);
       pr.rig.root.rotation.y = m.station === 'look' ? 0 : m.station === 'helm' ? 0 : _sp.x > 0 ? -Math.PI / 2 : Math.PI / 2;
       pr.anim.update(dt, t, pr.S);
-      folkActs(scene).aboard(pr.fa, dt, t, { visible: pr.rig.root.visible });   // folk-acts.js: oilskins in a storm, an old sailor's stoop
+      folkActs(scene).aboard(pr.fa, dt, t, pr.rig.root.visible);   // folk-acts.js: oilskins in a storm, an old sailor's stoop
       if (m.station === 'look') { pr.rig.R.sh.rotation.set(-1.9, 0, -0.5); pr.rig.R.el.rotation.x = -1.6; }   // a hand up to shade the eyes
     }
     // now and then, one of them speaks at their station
@@ -589,7 +589,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       V1.it.x = V1.x; V1.it.z = V1.z;
       const cd = camera ? Math.hypot(camera.position.x - V1.x, camera.position.z - V1.z) : 0;
       if (cd < 90) V1.pr.anim.update(dt, t, V1.pr.S);
-      V1.fa = V1.pr.fa; folkActs(scene).villager(V1, m.job, dt, t, { plan, moving: sp > 0, talk: V1.talkT > 0, gy: V1.pr.rig.root.position.y, dist: cd, visible: true });   // folk-acts.js
+      V1.fa = V1.pr.fa; folkActs(scene).villager(V1, m.job, dt, t, plan, sp > 0, V1.talkT > 0, V1.pr.rig.root.position.y, cd);   // folk-acts.js
     }
   }
   const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));

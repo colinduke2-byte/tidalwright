@@ -481,7 +481,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       W.it.x = W.x; W.it.z = W.z;
       const cd = Math.hypot(cp.x - W.x, cp.z - W.z);
       if (cd < 90) W.pr.anim.update(dt, t, W.pr.S);
-      W.fa = W.pr.fa; folkActs(scene).settler(W, S.id, dt, t, { plan, moving: sp > 0, talk: W.talkT > 0, gy: W.pr.rig.root.position.y, dist: cd, visible: true });   // folk-acts.js
+      W.fa = W.pr.fa; folkActs(scene).settler(W, S.id, dt, t, plan, sp > 0, W.talkT > 0, W.pr.rig.root.position.y, cd);   // folk-acts.js
     }
   }
   function dropWalker(id, W) { if (W.pr.fa) folkActs(scene).remove(W.pr.fa); if (W.pr.rig.root.parent) W.pr.rig.root.parent.remove(W.pr.rig.root); W.pr.rig.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); if (W.rm) W.rm(); walkers.delete(id); }

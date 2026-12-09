@@ -16,9 +16,9 @@
 //
 // folkActs(scene) -> sys (one per scene)
 //   sys.add(rig, anim, { look, kind, id, seed }) -> person;  sys.remove(person)
-//   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, near }
-//   sys.villager(V, job, dt, t, ctx) and sys.settler(W, id, dt, t, ctx): ctx = { plan, near, gy, moving, talk }
-//   sys.aboard(person, dt, t): crew on deck (rain gear and a lantern at night only)
+//   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ }
+//   sys.villager(V, job, dt, t, plan, moving, talking, gy, dist) and sys.settler(W, id, ...the same): Driftwood Key
+//   sys.aboard(person, dt, t, visible): crew on deck (oilskins in a storm, an old sailor's stoop)
 //   sys.seat(F, h, benches, lurk, stop) -> a bench seat to walk to ({ x, z, tight, seat }) or null
 //   sys.lookOf(id, base) -> a look with this person's signature fields
 // Every number is in TUNE at the top. No allocations per frame.
@@ -306,15 +306,15 @@ const PROPS = {
   net: { at: 'L', geo: () => solid([[box(0.5, 0.02, 0.36), 'net', M(-0.12, -0.08, 0.08, 0.2, 0, 0.35)], [box(0.36, 0.05, 0.08), 'net', M(-0.3, -0.18, 0.1, 0, 0, 0.9)], [box(0.05, 0.05, 0.05), 'cork', M(0.1, -0.02, 0.2)], [box(0.05, 0.05, 0.05), 'cork', M(-0.3, -0.1, 0.22)]]) },
   coilL: { at: 'L', geo: () => solid([[new THREE.TorusGeometry(0.13, 0.03, 4, 10), 'rope', M(0, -0.04, 0.0, 0, Math.PI / 2, 0)], [new THREE.TorusGeometry(0.11, 0.025, 4, 10), 'rope', M(0.03, -0.04, 0.0, 0, Math.PI / 2, 0.1)]]) },
   coilShoulder: { at: 'chest', geo: () => solid([[new THREE.TorusGeometry(0.19, 0.035, 4, 12), 'rope', M(0.17, 0.2, 0.0, 0, Math.PI / 2, 0.35)]]) },
-  saw: { at: 'R', geo: () => solid([[box(0.05, 0.1, 0.11), 'wood', M(0, 0, 0)], [box(0.008, 0.11, 0.55), 'blade', M(0, -0.02, 0.33)]]) },
-  broom: { at: 'R', geo: () => solid([[cyl(0.017, 0.017, 1.4), 'woodL', M(0, 0, -0.35, Math.PI / 2, 0, 0)], [cyl(0.1, 0.05, 0.28), 'straw', M(0, 0, -1.12, Math.PI / 2, 0, 0)]]) },
-  hoe: { at: 'R', geo: () => solid([[cyl(0.017, 0.017, 1.45), 'woodL', M(0, 0, -0.4, Math.PI / 2, 0, 0)], [box(0.18, 0.12, 0.012), 'iron', M(0, -0.06, -1.1)]]) },
-  knife: { at: 'R', geo: () => solid([[box(0.025, 0.025, 0.1), 'wood', M(0, 0, 0.02)], [box(0.006, 0.03, 0.13), 'blade', M(0, 0, 0.13)]]) },
-  fishL: { at: 'L', geo: () => solid([[new THREE.SphereGeometry(0.06, 6, 4), 'fish', M(0, -0.03, 0.08, 0, 0, 0, 1).multiply(new THREE.Matrix4().makeScale(0.6, 0.8, 2.6))], [box(0.005, 0.07, 0.06), 'fish', M(0, -0.03, -0.1)]]) },
+  saw: { at: 'R', geo: () => solid([[box(0.05, 0.11, 0.1), 'wood', M(0, 0, 0)], [box(0.008, 0.55, 0.12), 'blade', M(0, -0.34, 0.03)]]) },
+  broom: { at: 'R', geo: () => solid([[cyl(0.017, 0.017, 1.5), 'woodL', M(0, -0.55, 0)], [cyl(0.05, 0.11, 0.26, 7), 'straw', M(0, -1.38, 0)]]) },
+  hoe: { at: 'R', geo: () => solid([[cyl(0.017, 0.017, 1.45), 'woodL', M(0, -0.5, -0.12, -0.25, 0, 0)], [box(0.18, 0.012, 0.13), 'iron', M(0, -1.2, -0.36, -0.25, 0, 0)]]) },
+  knife: { at: 'R', geo: () => solid([[box(0.025, 0.1, 0.025), 'wood', M(0, -0.02, 0)], [box(0.006, 0.13, 0.03), 'blade', M(0, -0.13, 0)]]) },
+  fishL: { at: 'L', geo: () => solid([[new THREE.SphereGeometry(0.06, 6, 4), 'fish', M(0, -0.14, 0).multiply(new THREE.Matrix4().makeScale(0.6, 2.6, 0.8))], [box(0.005, 0.06, 0.07), 'fish', M(0, 0.02, 0)]]) },
   mallet: { at: 'R', geo: () => solid([[cyl(0.016, 0.016, 0.32), 'woodL', M(0, 0, 0.08, Math.PI / 2, 0, 0)], [cyl(0.05, 0.05, 0.16, 7), 'wood', M(0, 0, 0.25, 0, 0, Math.PI / 2)]]) },
   book: { at: 'L', geo: () => solid([[box(0.2, 0.035, 0.27), 'leather', M(-0.05, 0.03, 0.04, 0, 0, 0.2)], [box(0.19, 0.04, 0.25), 'paper', M(-0.05, 0.05, 0.04, 0, 0, 0.2)]]) },
-  taper: { at: 'R', geo: () => solid([[cyl(0.015, 0.012, 1.5), 'woodL', M(0, 0, 0.55, Math.PI / 2, 0, 0)], [box(0.03, 0.06, 0.03), 'brass', M(0, 0.02, 1.3)]]) },
-  mug: { at: 'R', geo: () => solid([[cyl(0.04, 0.036, 0.1, 7), 'tin', M(0.0, 0.0, 0.0)], [box(0.015, 0.05, 0.015), 'tin', M(0.05, 0, 0)]]) },
+  taper: { at: 'R', geo: () => solid([[cyl(0.015, 0.012, 1.5), 'woodL', M(0, -0.55, 0)], [box(0.03, 0.06, 0.03), 'brass', M(0, -1.3, 0.02)]]) },
+  mug: { at: 'R', geo: () => solid([[cyl(0.04, 0.036, 0.1, 7), 'tin', M(0.0, 0.0, 0.0, Math.PI / 2, 0, 0)], [box(0.015, 0.015, 0.05), 'tin', M(0.05, 0, 0)]]) },
   pipeHand: { at: 'R', geo: () => solid([[cyl(0.006, 0.006, 0.16, 4), 'woodD', M(0, 0, 0.06, Math.PI / 2, 0, 0)], [cyl(0.018, 0.014, 0.04, 6), 'woodD', M(0, 0.02, 0.14)]]) },
   line: { at: 'R', geo: () => solid([[cyl(0.012, 0.012, 1.4, 4), 'rope', M(0, -0.45, 0.6, 0.85, 0, 0)]]) },
   // hanging upright from a hand
@@ -338,6 +338,12 @@ const PROPS = {
   ladderUp: { at: 'ground', geo: () => solid([[box(0.04, 3.1, 0.05), 'woodL', M(0.2, 1.5, 0.55, -0.2, 0, 0)], [box(0.04, 3.1, 0.05), 'woodL', M(-0.2, 1.5, 0.55, -0.2, 0, 0)], ...[0.3, 0.7, 1.1, 1.5, 1.9, 2.3, 2.7].map((y) => [box(0.4, 0.03, 0.03), 'wood', M(0, y, 0.55 + 0.2 * (y - 1.5))])]) },
 };
 export const PROP_KINDS = Object.keys(PROPS);
+for (const k in ACTS) ACTS[k].ground = ACTS[k].props.some((q) => PROPS[q].at === 'ground');   // it stands at something on the ground
+const LAYER_NAMES = Object.keys(LAYERS);
+// the options of one step, reused (no allocations per frame): see step()
+const OPT = { near: true, dist: 0, gy: 0, carry: null, hasGround: false, gx: 0, gz: 0, gyaw: 0, outdoors: true, visible: true, noLantern: false };
+function opt(dist, gy, visible) { OPT.near = true; OPT.dist = dist; OPT.gy = gy; OPT.carry = null; OPT.hasGround = false; OPT.outdoors = true; OPT.visible = visible; OPT.noLantern = false; return OPT; }
+const towardL = (L, k, on, dt) => { L[k] += ((on ? 1 : 0) - L[k]) * Math.min(1, dt * 4); if (L[k] < 0.002) L[k] = 0; };
 
 // ───────────────────────── the system ─────────────────────────
 const systems = new WeakMap();
@@ -409,7 +415,7 @@ function createSystem(scene) {
       rig, anim, look, kind: o.kind ?? 'town', id: o.id ?? '', seed: (o.seed ?? 0) * 1.7 + 0.3, s: rig.root.scale.x,
       age: look.age ?? persona?.age ?? 'adult', pieces: (look.pieces ?? persona?.pieces ?? []).slice(), child: s0 < 0.8,
       act: null, want: null, w: 0, u: 0, layers: { lantern: 0, basket: 0, bucket: 0, coilL: 0, ladder: 0, cane: 0 }, stoop: 0, hunch: 0,
-      slots: {}, sh: shFree.length ? shFree.pop() : -1, drawn: false, lastT: 0, gear: false, gearWant: false, ground: null,
+      slots: {}, sh: shFree.length ? shFree.pop() : -1, drawn: false, lastT: 0, gear: false, gearWant: false, ground: null, groundBuf: { x: 0, y: 0, z: 0, yaw: 0 }, on: {},
       P: new Float32Array(KEYS.length), A: new Float32Array(KEYS.length), S: o.S ?? null, native: animatorActs(anim) && !!o.S,
     };
     if (p.pieces.includes('cane')) p.cane = true;
@@ -447,7 +453,7 @@ function createSystem(scene) {
   // ---- the overlay: blend the animator's pose toward the act and the layers, then write the bones (character.js mapping)
   function pose(p, dt) {
     const rig = p.rig, cur = p.anim?.cur; if (!cur) return;
-    let busy = p.stoop > 0.001 || p.hunch > 0.001 || (p.act && p.w > 0.001); for (const k in p.layers) if (p.layers[k] > 0.001) busy = true;
+    let busy = p.stoop > 0.001 || p.hunch > 0.001 || (p.act && p.w > 0.001); for (let i = 0; i < LAYER_NAMES.length; i++) if (p.layers[LAYER_NAMES[i]] > 0.001) busy = true;
     if (!busy) return;     // nothing to add: the animator's pose stands (and whatever the caller set after it)
     const A = p.A, P = p.P;
     for (let i = 0; i < KEYS.length; i++) A[i] = cur[KEYS[i]] ?? REST[KEYS[i]];
@@ -457,8 +463,8 @@ function createSystem(scene) {
       const w = sstep(p.w);
       for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; if (act.mask === 'full' || UPPER.has(k)) A[i] += (P[i] - A[i]) * w; }
     }
-    for (const name in p.layers) {
-      const lw = p.layers[name]; if (lw < 0.001 || (p.native && NATIVE_LAYER[name])) continue;
+    for (let li = 0; li < LAYER_NAMES.length; li++) {
+      const name = LAYER_NAMES[li], lw = p.layers[name]; if (lw < 0.001 || (p.native && NATIVE_LAYER[name])) continue;
       const L = LAYERS[name], set = L.arm === 'L' ? ARM_L : ARM_R;
       rest(P); L.pose(P, p.u, p);
       const w = sstep(lw) * (act && p.w > 0.5 ? 0 : 1);
@@ -480,21 +486,23 @@ function createSystem(scene) {
   }
 
   // ---- props, pieces and the contact shadow
-  const wantKinds = new Set();
+  const want = []; let wantN = 0;
+  const has = (k) => { for (let i = 0; i < wantN; i++) if (want[i] === k) return true; return false; };
+  const put = (k) => { if (!has(k)) want[wantN++] = k; };
+  const putAll = (list) => { for (let i = 0; i < list.length; i++) put(list[i]); };
   function draw(p, gy) {
     const rig = p.rig;
-    wantKinds.clear();
+    wantN = 0;
     const act = p.act && ACTS[p.act];
-    if (act && p.w > 0.5) for (const k of act.props) wantKinds.add(k);
-    for (const name in p.layers) if (p.layers[name] > 0.5 && !(act && p.w > 0.5)) for (const k of LAYERS[name].props) wantKinds.add(k);
-    for (const k of p.pieces) if (PROPS[k] && k !== 'cane' && !(k === 'pipe' && wantKinds.has('pipeHand'))) wantKinds.add(k);
-    if (p.layers.lantern > 0.5 && act && p.w > 0.5 && act.mask !== 'full' && !ARMS_BUSY[p.act]) { wantKinds.add('lantern'); wantKinds.add('glow'); }
+    if (act && p.w > 0.5) putAll(act.props);
+    for (let li = 0; li < LAYER_NAMES.length; li++) if (p.layers[LAYER_NAMES[li]] > 0.5 && !(act && p.w > 0.5)) putAll(LAYERS[LAYER_NAMES[li]].props);
+    for (let i = 0; i < p.pieces.length; i++) { const k = p.pieces[i]; if (PROPS[k] && k !== 'cane' && !(k === 'pipe' && has('pipeHand'))) put(k); }
+    if (p.layers.lantern > 0.5 && act && p.w > 0.5 && act.mask !== 'full' && !ARMS_BUSY[p.act]) { put('lantern'); put('glow'); }
     rig.root.updateWorldMatrix(true, true);
     const e = rig.root.matrixWorld.elements, yaw = Math.atan2(e[8], e[10]), s = p.s;
-    if (!p.on) p.on = {};
-    if (p.S?.act === 'carry:side' && wantKinds.delete('basket')) wantKinds.add('basketR');   // the animator carries at the side in the right hand
-    for (const k of wantKinds) {
-      const i = slot(p, k); if (i < 0) continue;
+    if (p.S?.act === 'carry:side') for (let i = 0; i < wantN; i++) if (want[i] === 'basket') want[i] = 'basketR';   // the animator carries at the side in the right hand
+    for (let wi = 0; wi < wantN; wi++) {
+      const k = want[wi], i = slot(p, k); if (i < 0) continue;
       const def = PROPS[k], K = meshes[k];
       if (def.at === 'R' || def.at === 'L') _m.copy((def.at === 'R' ? rig.hand : rig.handL).matrixWorld);
       else if (def.at === 'head' || def.at === 'eyes' || def.at === 'mouth') { _m.copy(rig.head.matrixWorld).multiply(_m2.makeTranslation(def.at === 'eyes' ? p.eyesOff : def.at === 'mouth' ? p.mouthOff : _p.set(0, 0, 0))); }
@@ -505,7 +513,7 @@ function createSystem(scene) {
       K.im.setMatrixAt(i, _m); K.im.instanceMatrix.needsUpdate = true;
       if (!p.on[k]) { p.on[k] = true; K.shown++; K.im.visible = true; }
     }
-    for (const k in p.on) if (p.on[k] && !wantKinds.has(k)) { const K = meshes[k]; K.im.setMatrixAt(p.slots[k], ZERO); K.im.instanceMatrix.needsUpdate = true; p.on[k] = false; if (--K.shown <= 0) { K.shown = 0; K.im.visible = false; } }
+    for (const k in p.on) if (p.on[k] && !has(k)) { const K = meshes[k]; K.im.setMatrixAt(p.slots[k], ZERO); K.im.instanceMatrix.needsUpdate = true; p.on[k] = false; if (--K.shown <= 0) { K.shown = 0; K.im.visible = false; } }
     if (p.sh >= 0 && !p.noShadow) {
       const r = TUNE.shadowR * s * (p.act && ACTS[p.act]?.mask === 'full' ? 1.25 : 1);
       _m.compose(_p.set(e[12], gy + 0.03, e[14]), _q.identity(), _s.set(r, 1, r)); shadows.setMatrixAt(p.sh, _m); shadows.instanceMatrix.needsUpdate = true; shadows.visible = true;
@@ -519,19 +527,18 @@ function createSystem(scene) {
     p.mark = frame; stepped = true;
     const E = envNow();
     // the act: fade the old one out, then the new one in
-    if (p.want !== p.act) { p.w -= dt * TUNE.fadeOut; if (p.w <= 0 || !p.act) { p.w = 0; p.act = p.want; p.u = 0; p.ground = p.act ? o.ground ?? null : null; } }
+    if (p.want !== p.act) { p.w -= dt * TUNE.fadeOut; if (p.w <= 0 || !p.act) { p.w = 0; p.act = p.want; p.u = 0; p.ground = null; if (p.act && o.hasGround) { const G = p.groundBuf; G.x = o.gx; G.y = o.gy; G.z = o.gz; G.yaw = o.gyaw; p.ground = G; } } }
     else if (p.act) p.w = Math.min(1, p.w + dt * TUNE.fadeIn);
     p.u += dt;
     // layers
     const night = E.night > TUNE.lanternNight && !o.noLantern;
     const L = p.layers;
-    const toward = (k, on) => { L[k] += ((on ? 1 : 0) - L[k]) * Math.min(1, dt * 4); if (L[k] < 0.002) L[k] = 0; };
-    toward('lantern', night && !p.child && o.outdoors !== false && !(o.carry === 'ladder'));
-    toward('basket', o.carry === 'basket' && !night);
-    toward('bucket', o.carry === 'bucket');
-    toward('coilL', o.carry === 'coilL' && !night);
-    toward('ladder', o.carry === 'ladder');
-    toward('cane', !!p.cane && !(o.carry === 'bucket' || o.carry === 'ladder'));
+    towardL(L, 'lantern', night && !p.child && o.outdoors !== false && !(o.carry === 'ladder'), dt);
+    towardL(L, 'basket', o.carry === 'basket' && !night, dt);
+    towardL(L, 'bucket', o.carry === 'bucket', dt);
+    towardL(L, 'coilL', o.carry === 'coilL' && !night, dt);
+    towardL(L, 'ladder', o.carry === 'ladder', dt);
+    towardL(L, 'cane', !!p.cane && !(o.carry === 'bucket' || o.carry === 'ladder'), dt);
     p.stoop += ((p.age === 'old' ? 1 : 0) - p.stoop) * Math.min(1, dt * 2);
     // what the animator is asked to play (S.act, S.seat): its own clip where it has one, else nothing (the overlay poses)
     if (p.S) {
@@ -591,7 +598,7 @@ function createSystem(scene) {
     const h = ctx.h, rig = F.rig;
     const moving = F.path.length > 0 && F.S.speed > 0.25, stopName = F.d.stops[F.si];
     const night = h >= 19.5 || h < 6.5;
-    let want = null, carry = null, ground = null;
+    let want = null, carry = null, gyaw = null;
     let S = seatOf(F);
     if (S && (F.st !== 'out' || F.inside)) { release(F); S = null; }     // off home: the seat is free again
     const onSeat = S && !moving && Math.hypot(F.x - S.x, F.z - S.z) < 0.3;
@@ -599,20 +606,23 @@ function createSystem(scene) {
     else if (!moving && F.d.night === 'lamps' && night) {
       want = 'lamp';
       const lp = nearestLamp(ctx.lamps, F.x, F.z);
-      if (lp) { const ry = Math.atan2(lp.x - F.x, lp.z - F.z); F.yaw = ry; rig.root.rotation.y = ry; ground = { x: F.x, y: F.y, z: F.z, yaw: ry }; }
+      if (lp) { const ry = Math.atan2(lp.x - F.x, lp.z - F.z); F.yaw = ry; rig.root.rotation.y = ry; gyaw = ry; }
     } else if (!moving) {
       const w = TOWN_WORK[F.d.id]?.[stopName];
       const partner = !w || w === 'watch' || w === 'pipe' ? pairOf(F, ctx.folk) : null;
       if (partner) {
         want = ((t / 4 + F.seed * 0.5) | 0) % 2 === (F.seed < partner.seed ? 0 : 1) ? 'talk' : 'listen';
         const ry = Math.atan2(partner.x - F.x, partner.z - F.z); F.yaw += wrapPi(ry - F.yaw) * Math.min(1, dt * 3); rig.root.rotation.y = F.yaw;
-      } else if (w && F.wait > 0.5) { want = w; ground = { x: F.x, y: F.y, z: F.z, yaw: F.yaw }; }
+      } else if (w && F.wait > 0.5) { want = w; gyaw = F.yaw; }
     } else {
       carry = F.d.night === 'lamps' && night ? 'ladder' : TOWN_CARRY[F.d.id] ?? null;
     }
     p.want = want;
     const cd = Math.hypot(ctx.camX - F.x, ctx.camZ - F.z);
-    step(p, dt, t, { near: true, dist: cd, gy: onSeat ? S.y : F.y, carry, ground, outdoors: !F.inside, visible: rig.root.visible && !F.inside });
+    const o = opt(cd, onSeat ? S.y : F.y, rig.root.visible && !F.inside);
+    o.carry = carry; o.outdoors = !F.inside;
+    if (gyaw !== null) { o.hasGround = true; o.gx = F.x; o.gz = F.z; o.gyaw = gyaw; }
+    step(p, dt, t, o);
   }
   function nearestLamp(lamps, x, z) { let b = null, bd = 9; if (!lamps) return null; for (const l of lamps) { const d = Math.hypot(l.x - x, l.z - z); if (d < bd) { bd = d; b = l; } } return b; }
   function pairOf(F, folk) {
@@ -627,16 +637,19 @@ function createSystem(scene) {
   }
 
   // ───────── villagers and settlers on Driftwood Key ─────────
-  function key(V, act, dt, t, ctx) {
+  // plan: villagers.js dayPlan ('work' | 'fire' | 'home' | 'inside'); moving, talking: this frame; gy: the ground; dist: from the camera
+  function key(V, act, dt, t, plan, moving, talking, gy, dist) {
     const p = V.fa; if (!p) return;
-    const atWork = ctx.plan === 'work' && !ctx.moving && !ctx.talk;
-    p.want = ctx.talk ? 'talk' : atWork ? act ?? null : ctx.plan === 'fire' && !ctx.moving ? 'listen' : null;
-    step(p, dt, t, { near: true, dist: ctx.dist ?? 0, gy: ctx.gy, carry: ctx.moving && act === 'carry' ? 'basket' : null, ground: p.want && ACTS[p.want]?.props.some((k) => PROPS[k].at === 'ground') ? { x: V.x, y: ctx.gy, z: V.z, yaw: V.yaw } : null, outdoors: true, visible: ctx.visible });
+    p.want = talking ? 'talk' : plan === 'work' && !moving ? act ?? null : plan === 'fire' && !moving ? 'listen' : null;
+    const o = opt(dist, gy, true);
+    o.carry = moving && act === 'carry' ? 'basket' : null;
+    if (p.want && ACTS[p.want].ground) { o.hasGround = true; o.gx = V.x; o.gz = V.z; o.gyaw = V.yaw; }
+    step(p, dt, t, o);
   }
-  const villager = (V, job, dt, t, ctx) => key(V, JOB_ACT[job] ?? null, dt, t, ctx);
-  const settler = (W, id, dt, t, ctx) => key(W, SETTLER_ACT[id] ?? null, dt, t, ctx);
-  // aboard: no props and no shadow on deck; oilskins in a storm, a lantern at night
-  function aboard(p, dt, t, o = {}) { p.want = null; p.noShadow = true; step(p, dt, t, { near: true, dist: o.dist ?? 0, visible: o.visible, outdoors: true, noLantern: !o.lantern, gy: o.gy }); }
+  const villager = (V, job, dt, t, plan, moving, talking, gy, dist) => key(V, JOB_ACT[job] ?? null, dt, t, plan, moving, talking, gy, dist);
+  const settler = (W, id, dt, t, plan, moving, talking, gy, dist) => key(W, SETTLER_ACT[id] ?? null, dt, t, plan, moving, talking, gy, dist);
+  // aboard: no props and no shadow on deck; oilskins in a storm and an old sailor's stoop (no lantern: the crew hold on to the boat)
+  function aboard(p, dt, t, visible = true) { p.want = null; p.noShadow = true; const o = opt(0, 0, visible); o.noLantern = true; step(p, dt, t, o); }
 
   return { add, remove, step, town, villager, settler, aboard, seat, release, people, meshes, shadows, seats,
     get stats() { let calls = 1, tris = 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
