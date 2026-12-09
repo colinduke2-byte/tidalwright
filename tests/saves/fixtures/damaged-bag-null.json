@@ -1,0 +1,415 @@
+{
+ "version": 1,
+ "money": 99,
+ "time": 350.05,
+ "day": 1,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [
+  null,
+  {
+   "id": 4
+  }
+ ],
+ "hold": [],
+ "stats": {
+  "caught": 0,
+  "sold": 0,
+  "earned": 0,
+  "best": {}
+ },
+ "explored": "e2:50:8000:11nh,6,8p,8,8n,a,8l,c,8k,c,8k,c,8k,c,8k,c,8k,c,8k,c,8l,a,8m,a,8n,8,8q,4;i=;z=",
+ "waypoint": null,
+ "found": {},
+ "world": {
+  "boat": {
+   "x": -2.4961559953365557,
+   "z": -95.79768247942468,
+   "heading": 1.15,
+   "anchor": 0,
+   "reef": 0
+  },
+  "player": {
+   "mode": "helm",
+   "x": -4.458598466896676,
+   "z": -96.67593047732562
+  }
+ },
+ "spearKit": {
+  "tips": {
+   "flopper": 1
+  },
+  "tip": "flopper",
+  "pressure": {},
+  "float": 0
+ },
+ "journal": {
+  "s": [],
+  "e": {},
+  "r": [],
+  "p": {},
+  "h": null
+ },
+ "trails": {
+  "found": {},
+  "finds": {},
+  "photos": {},
+  "pos": {}
+ },
+ "birding": {
+  "opt": {
+   "bino": 0,
+   "scope": 0
+  },
+  "life": {},
+  "ph": {},
+  "sv": {
+   "open": [],
+   "done": []
+  },
+  "storm": -99,
+  "paid": 0,
+  "heard": []
+ },
+ "yard": {
+  "tier": 0,
+  "owned": [
+   0
+  ],
+  "fleet": {
+   "0": {
+    "up": {},
+    "look": {},
+    "name": "",
+    "wear": {
+     "hull": 0,
+     "sail": 0
+    },
+    "hold": []
+   }
+  },
+  "store": [],
+  "kits": 0,
+  "paid": {},
+  "up": {},
+  "look": {},
+  "name": ""
+ },
+ "deck": {
+  "v": 1,
+  "boats": {
+   "0": {
+    "look": {},
+    "paid": {}
+   }
+  }
+ },
+ "mode": {
+  "id": "normal"
+ },
+ "wrecks": {
+  "bags": 0,
+  "salvage": {}
+ },
+ "tavaren": {
+  "flask": 0,
+  "fire": 0,
+  "gate": 0,
+  "gateSeen": 0,
+  "basin": 0,
+  "end": 0,
+  "heard": {}
+ },
+ "town": {
+  "m": {
+   "v": 1,
+   "seed": 925577090,
+   "act": [],
+   "rep": 0,
+   "done": 0,
+   "earned": 0,
+   "got": [],
+   "tags": {},
+   "hist": [],
+   "bucket": false,
+   "taken": {}
+  },
+  "r": {
+   "day": 0,
+   "heard": []
+  },
+  "seen": []
+ },
+ "home": {
+  "v": 1,
+  "claimed": false,
+  "claimDay": 0,
+  "lv": {},
+  "mat": {},
+  "taken": {
+   "day": 0,
+   "ids": []
+  },
+  "salvageDay": 0,
+  "trophies": [],
+  "crops": {},
+  "cropDay": 1,
+  "fund": 0,
+  "gifts": {}
+ },
+ "dock": null,
+ "seasons": {
+  "v": 1,
+  "off": 0,
+  "fest": {},
+  "seen": {}
+ },
+ "wild": {
+  "cam": 0,
+  "ph": {},
+  "paid": 0,
+  "rq": {
+   "open": [],
+   "done": []
+  },
+  "res": {
+   "active": null,
+   "carry": [],
+   "carer": 0,
+   "pen": [],
+   "log": [],
+   "n": {},
+   "next": 1.3750416666666665
+  },
+  "aq": {
+   "built": 0,
+   "fish": [],
+   "tk": 0,
+   "day": null
+  }
+ },
+ "own": {
+  "v": 1,
+  "boats": {
+   "0": {
+    "look": {},
+    "paid": {}
+   }
+  },
+  "finds": {}
+ },
+ "flags": {
+  "v": 1,
+  "boats": {
+   "0": {
+    "look": {},
+    "paid": {}
+   }
+  }
+ },
+ "activities": {
+  "v": 1,
+  "pots": [],
+  "potsOwned": 1,
+  "potSeq": 1,
+  "stats": {
+   "potCatch": 0,
+   "hauls": 0,
+   "finds": 0,
+   "coconuts": 0,
+   "frenzies": 0,
+   "debris": 0,
+   "birds": 0,
+   "nights": 0,
+   "stories": 0,
+   "meals": 0
+  },
+  "beach": {
+   "gen": {},
+   "taken": {},
+   "power": {}
+  },
+  "pocket": {},
+  "trees": {},
+  "heard": [],
+  "fire": null,
+  "fireNight": null,
+  "seen": {
+   "debris": {},
+   "bird": 0
+  }
+ },
+ "glow": {
+  "found": {},
+  "settle": 0.5
+ },
+ "outposts": {
+  "v": 1,
+  "sites": {},
+  "mats": {
+   "wood": 0,
+   "stone": 0,
+   "rope": 0
+  }
+ },
+ "tips": {
+  "seen": {},
+  "outposts": {},
+  "card": {},
+  "cardDay": 0
+ },
+ "travel": {
+  "v": 1,
+  "routes": {},
+  "at": "home",
+  "from": null,
+  "leg": null,
+  "hands": [],
+  "payDay": 0,
+  "earnMark": 0
+ },
+ "roster": {
+  "v": 1,
+  "m": []
+ },
+ "economy": {
+  "v": 1,
+  "mk": {},
+  "cargo": {
+   "sloop": []
+  },
+  "booked": [],
+  "done": [],
+  "keeps": [],
+  "seen": {},
+  "stats": {
+   "bought": 0,
+   "sold": 0,
+   "profit": 0,
+   "runs": 0,
+   "best": 0,
+   "delivered": 0
+  }
+ },
+ "integ": {
+  "v": 1,
+  "rw": []
+ },
+ "rare": {
+  "v": 1,
+  "got": {},
+  "rel": {}
+ },
+ "used": {
+  "v": 1,
+  "seed": 0,
+  "bought": {},
+  "fault": {}
+ },
+ "wayfind": {
+  "land": {}
+ },
+ "carvings": {},
+ "ctrade": {
+  "inbox": [],
+  "esc": [],
+  "n": 0
+ },
+ "contests": {
+  "paid": [],
+  "wins": 0,
+  "played": 0
+ },
+ "skills": {
+  "v": 1,
+  "p": {
+   "sailing": 0,
+   "fishing": 0,
+   "diving": 0,
+   "cooking": 0,
+   "spotting": 0
+  }
+ },
+ "char": {
+  "v": 1,
+  "look": {
+   "build": "average",
+   "skin": 2,
+   "hair": "tousle",
+   "hairCol": 1,
+   "iris": 0,
+   "eyes": "almond",
+   "brows": "soft",
+   "nose": "straight",
+   "beard": "none",
+   "freckles": false,
+   "lashes": false,
+   "hat": "palmhat",
+   "top": "blueshirt",
+   "legs": "shorts",
+   "feet": "ropesandals",
+   "neck": "redkerchief",
+   "dive": "none"
+  },
+  "owned": [
+   "palmhat",
+   "blueshirt",
+   "shorts",
+   "bare",
+   "ropesandals",
+   "redkerchief"
+  ],
+  "rescues": 0,
+  "finds": 0,
+  "made": true
+ },
+ "friends": {},
+ "birds": {},
+ "discs": {},
+ "starnav": {
+  "c": {}
+ },
+ "light": {
+  "p": {},
+  "heard": {}
+ },
+ "dmg": {
+  "boats": {
+   "0": {
+    "water": 0,
+    "holes": 0,
+    "fray": 0
+   }
+  },
+  "kits": {
+   "patch": 0,
+   "sail": 0,
+   "rope": 0
+  }
+ },
+ "nightfish": {
+  "owned": [],
+  "nights": 0,
+  "swirls": 0,
+  "caught": 0,
+  "lastNight": -1
+ },
+ "nests": {
+  "photo": {},
+  "feathers": [],
+  "paidFor": [],
+  "disturbed": 0,
+  "paid": 0
+ },
+ "quests": {
+  "a": {},
+  "d": {},
+  "keep": []
+ }
+}
