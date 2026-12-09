@@ -19,6 +19,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 //           it reaches full depth), root, foot (half thickness at the garboard and at the bottom, m, before the scale)
 //   wale    rubbing strakes besides the sheer wale: [height below the sheer in plank widths, proud (m), colour ('trim',
 //           'stripe', 'hull'), height (m)] per strake; a thin one in the stripe's colour is a cove line
+//           heel (optional) the z of the keel's after end, the sternpost (default -2.4)
 //   knee    the clipper's knee: how far it reaches forward of the stem at its head (m, before the scale)
 //   stemIron the stem band is iron (a working boat's)
 //   paint   her default colours where the player has not painted her (hull, stripe, bottom, boot, trim)
@@ -37,6 +38,15 @@ export const HULLS = {
     paint: { hull: '#eef0ea', stripe: '#2f7f86', bottom: '#4b2f24', boot: '#24302e' } },
 };
 export const hullOf = (tier) => HULLS[tier] || null;
+// The long keels of the boats with builders of their own (same fields as HULLS[t].keel). The expedition ketch: deep and long,
+// her forefoot kept down (no cut-away) so she tracks and lies quiet hove-to. The junk: a long shallow keel timber under her
+// flat floors, reaching full depth early and running nearly her whole length (her deep rudder does the work).
+export const OWN_KEELS = {
+  ketch: { fwd: 0.86, toe: 0.62, root: 0.13, foot: 0.1, heel: -2.655 },   // (heel: her sternpost carried aft to the rudder's stock)
+  junk: { fwd: 0.88, toe: 0.82, root: 0.15, foot: 0.12 },
+};
+/** The long keel's shape for a RIG entry (null: she has none of this kind). */
+export const keelOf = (G) => HULLS[G.tier]?.keel || (G.ketch ? OWN_KEELS.ketch : G.junk ? OWN_KEELS.junk : null);
 
 // ───────────────────────────── Freeboard and sheer (drawn only) ─────────────────────────────
 // The shape drawn over the lines the sailing reads (ship.js shapeLines; hullMaskProfile keeps the old lines, so the sea, the
@@ -144,8 +154,8 @@ function loft(B, ni, nj, P, color, flag = 0) {
 // leading edge sweeps down from the forefoot in a curve to the toe, its bottom is the old keel's underside (the keel
 // upgrades bolt on there), and its heel ends square at the sternpost (z0) ahead of the rudder. K: ship.js KIT.
 export function buildLongKeel(B, G, K, color, flag = 0) {
-  const H = HULLS[G.tier], k = H.keel, kq = Math.sqrt(G.keelK), bow = G.bow;
-  const z0 = -2.4, zf = bow * k.fwd, zt = lerp(z0, zf, k.toe + (1 - k.toe) * 0.25), kd = 0.3 * G.keelK;
+  const k = keelOf(G), kq = Math.sqrt(G.keelK), bow = G.bow;
+  const z0 = k.heel ?? -2.4, zf = bow * k.fwd, zt = lerp(z0, zf, k.toe + (1 - k.toe) * 0.25), kd = 0.3 * G.keelK;
   const yk = K.keelAt((-2.4 + bow * 0.62) / 2) - kd + 0.06;   // the underside the old plate keel had: the upgrades fit there
   const NI = 7, NJ = 19, root = (z) => K.keelAt(z) + 0.05;
   // Row i: v from the root (0) to the bottom (1), then a closing row on the centre line.
