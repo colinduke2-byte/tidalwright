@@ -107,11 +107,12 @@ function fly(style, h, hold, dt = 1 / 60) {
   return scoreDive({ style, h, roll, twist, tucked: S.axis !== 'line' && !S.swan && hold >= T });
 }
 const bestHold = (style, h) => { let b = null; for (let hold = 0; hold <= CD.flightTime(h); hold += 0.01) { const r = fly(style, h, hold); if (!b || r.points > b.r.points) b = { hold, r }; } return b; };
+let allClean = true;
 for (const s of DIVE.spots) {
   const ok1 = DIVE.styles.filter((S) => !S.swan || s.h <= DIVE.swanMax).every((S) => bestHold(S.id, s.h).r.entry === 'clean');
-  if (!ok1) ok(`${s.name}: every dive allowed there can be done clean`, false, DIVE.styles.map((S) => `${S.id}:${bestHold(S.id, s.h).r.entry}`).join(' '));
+  if (!ok1) { allClean = false; ok(`${s.name}: every dive allowed there can be done clean`, false, DIVE.styles.map((S) => `${S.id}:${bestHold(S.id, s.h).r.entry}`).join(' ')); }
 }
-ok('every dive allowed at every mark can be timed to a clean entry', true);
+ok('every dive allowed at every mark can be timed to a clean entry', allClean);
 ok('holding a pencil straight the whole way is clean even from 22 m; letting it drift is not', fly('pencil', 22, 99).entry === 'clean' && fly('pencil', 22, 0).entry !== 'clean');
 ok('a tuck held to the water goes in tucked', fly('tuck', 12, 99).entry !== 'clean');
 ok('closed marks: shallow water, wind, swell, timber after rain at Root Bridge, a boat in the landing',

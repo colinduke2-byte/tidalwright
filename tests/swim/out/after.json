@@ -142,14 +142,14 @@
     ]
    ],
    "flips": 1,
-   "hipStep": 0.008,
+   "hipStep": 0.022,
    "yStep": 0.795,
-   "speedStep": 0.066,
+   "speedStep": 0.044,
    "speedBefore": 1.68,
-   "speedAfter05": 2.04,
-   "speedMin": 1.09,
+   "speedAfter05": 1.58,
+   "speedMin": 1.52,
    "gAtSwim": -1.15,
-   "pitchStep": 0.051
+   "pitchStep": 0.108
   },
   "out": {
    "modes": [
@@ -158,21 +158,21 @@
      "swim"
     ],
     [
-     13.17,
+     12.28,
      "walk"
     ]
    ],
    "flips": 1,
-   "hipStep": 0.029,
-   "yStep": 1.487,
-   "speedStep": 0.067,
-   "speedBefore": 1.21,
+   "hipStep": 0.017,
+   "yStep": 1.258,
+   "speedStep": 0.066,
+   "speedBefore": 1.1,
    "speedAfter05": 1.88,
-   "speedMin": 1.03,
-   "dry": 17.83,
-   "endX": 39.4,
-   "endY": 1.84,
-   "pitchStep": 0.05
+   "speedMin": 1.05,
+   "dry": 16.95,
+   "endX": 36.8,
+   "endY": 2.28,
+   "pitchStep": 0.051
   },
   "edgeIdleFlips": 0
  },
@@ -375,16 +375,16 @@
     "deg": 90,
     "prompt": "E board the boat",
     "ok": true,
-    "t": 1.72,
-    "posStep": 0.128,
+    "t": 1.7,
+    "posStep": 0.125,
     "yStep": 0.046
    },
    {
     "deg": 135,
     "prompt": "E board the boat",
     "ok": true,
-    "t": 1.6,
-    "posStep": 0.128,
+    "t": 1.62,
+    "posStep": 0.132,
     "yStep": 0.049
    },
    {
@@ -392,7 +392,7 @@
     "prompt": "E board the boat",
     "ok": true,
     "t": 2.02,
-    "posStep": 0.151,
+    "posStep": 0.152,
     "yStep": 0.039
    },
    {
@@ -415,8 +415,8 @@
     "deg": 315,
     "prompt": "E board the boat",
     "ok": true,
-    "t": 2.57,
-    "posStep": 0.142,
+    "t": 2.53,
+    "posStep": 0.14,
     "yStep": 0.043
    }
   ],
@@ -425,7 +425,7 @@
    "t": null,
    "plunge": -0.58,
    "settle": null,
-   "yStep": 0.003
+   "yStep": 0.001
   }
  },
  "jump": {

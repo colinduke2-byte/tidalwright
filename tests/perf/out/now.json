@@ -1,10 +1,10 @@
 [
  {
   "name": "home-helm",
-  "calls": 333,
-  "tris": 1393475,
-  "mainCalls": 262,
-  "mainTris": 1214674,
+  "calls": 341,
+  "tris": 1252088,
+  "mainCalls": 270,
+  "mainTris": 1073287,
   "shadowCalls": 51,
   "shadowTris": 157889,
   "reflCalls": 18,
@@ -18,10 +18,10 @@
    -88
   ],
   "top": [
-   "main world/scn-seagrass/scn-seagrass: 5c 227k (2421 inst)",
    "main world/terrain/tile: 39c 192k",
    "main tw-water/tw-water-part: 24c 132k",
    "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main world/scn-seagrass/scn-seagrass: 11c 86k (1475 inst)",
    "main sealife-sardine-far: 1c 43k (240 inst)",
    "shadow world: 2c 37k",
    "main world: 2c 37k",
@@ -33,14 +33,14 @@
    "main sealife-blackfin: 1c 24k (24 inst)",
    "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
   ],
-  "stepMs": 26.469999999925495
+  "stepMs": 6.875
  },
  {
   "name": "home-dock-walk",
-  "calls": 290,
-  "tris": 1379557,
-  "mainCalls": 228,
-  "mainTris": 1198406,
+  "calls": 292,
+  "tris": 1244941,
+  "mainCalls": 230,
+  "mainTris": 1063790,
   "shadowCalls": 50,
   "shadowTris": 156949,
   "reflCalls": 10,
@@ -54,11 +54,11 @@
    -32
   ],
   "top": [
-   "main world/scn-seagrass/scn-seagrass: 3c 198k (1620 inst)",
    "main world/terrain/tile: 31c 142k",
    "main tw-water/tw-water-part: 21c 121k",
    "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
    "main reeflife/reeflife-clownfish: 1c 67k (90 inst)",
+   "main world/scn-seagrass/scn-seagrass: 5c 64k (627 inst)",
    "main sealife-sardine-far: 1c 43k (240 inst)",
    "shadow world: 1c 35k",
    "main world: 1c 35k",
@@ -69,14 +69,14 @@
    "main sealife-blackfin: 1c 24k (24 inst)",
    "main world/scn-kelp/scn-kelp: 3c 23k (155 inst)"
   ],
-  "stepMs": 22.025
+  "stepMs": 5.729999999701977
  },
  {
   "name": "home-beach-walk",
-  "calls": 266,
-  "tris": 1324296,
-  "mainCalls": 204,
-  "mainTris": 1157707,
+  "calls": 271,
+  "tris": 959842,
+  "mainCalls": 209,
+  "mainTris": 793253,
   "shadowCalls": 48,
   "shadowTris": 146945,
   "reflCalls": 12,
@@ -90,10 +90,10 @@
    -26
   ],
   "top": [
-   "main world/scn-seagrass/scn-seagrass: 6c 459k (2825 inst)",
    "main world/terrain/tile: 32c 170k",
    "main tw-water/tw-water-part: 23c 128k",
    "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main world/scn-seagrass/scn-seagrass: 11c 93k (1439 inst)",
    "main world/scn-rocks/scn-rocks: 4c 38k (480 inst)",
    "shadow world: 1c 35k",
    "main world: 1c 35k",
@@ -105,14 +105,14 @@
    "shadow world/isle-home/shadow-isle-shrubA: 1c 18k (65 inst)",
    "main world/isle-home/isle-shrubA: 1c 18k (65 inst)"
   ],
-  "stepMs": 7.3199999999254945
+  "stepMs": 3.9949999999254944
  },
  {
   "name": "home-reef-dive",
-  "calls": 314,
-  "tris": 1431184,
-  "mainCalls": 255,
-  "mainTris": 1259169,
+  "calls": 293,
+  "tris": 1276784,
+  "mainCalls": 234,
+  "mainTris": 1104769,
   "shadowCalls": 57,
   "shadowTris": 166551,
   "reflCalls": 0,
@@ -126,10 +126,9 @@
    -84
   ],
   "top": [
-   "main world/scn-seagrass/scn-seagrass: 5c 209k (1911 inst)",
+   "main world/scn-seagrass/scn-seagrass: 9c 184k (1224 inst)",
    "main tw-water/tw-dive-surface: 1c 178k",
    "main world/terrain/tile: 31c 174k",
-   "main tw-water/tw-water-part: 23c 125k",
    "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
    "main reeflife/reeflife-clownfish: 1c 67k (90 inst)",
    "shadow world: 2c 37k",
@@ -139,16 +138,17 @@
    "main world/scn-rocks/scn-rocks: 2c 22k (276 inst)",
    "shadow world/scn-rocks/shadow-scn-rocks: 3c 14k (169 inst)",
    "main reeflife/reeflife-garden-eel: 1c 12k (66 inst)",
-   "shadow sealife-tuna: 1c 12k (12 inst)"
+   "shadow sealife-tuna: 1c 12k (12 inst)",
+   "main sealife-tuna: 1c 12k (12 inst)"
   ],
-  "stepMs": 24.994999999925493
+  "stepMs": 8.205000000074506
  },
  {
   "name": "mid-sea",
-  "calls": 122,
-  "tris": 636910,
-  "mainCalls": 105,
-  "mainTris": 589725,
+  "calls": 124,
+  "tris": 638716,
+  "mainCalls": 107,
+  "mainTris": 591531,
   "shadowCalls": 10,
   "shadowTris": 34933,
   "reflCalls": 6,
@@ -158,7 +158,7 @@
   "mode": "helm",
   "pos": [
    3000,
-   0.8,
+   0.9,
    1203
   ],
   "top": [
@@ -177,14 +177,14 @@
    "main pelagic/pelagic-jelly: 1c 18k (47 inst)",
    "main tw-zones/zones-sargassum: 1c 18k (76 inst)"
   ],
-  "stepMs": 6.544999999925494
+  "stepMs": 2.6600000001490116
  },
  {
   "name": "kelp-dive",
-  "calls": 134,
-  "tris": 866497,
-  "mainCalls": 115,
-  "mainTris": 833120,
+  "calls": 137,
+  "tris": 869549,
+  "mainCalls": 118,
+  "mainTris": 836172,
   "shadowCalls": 18,
   "shadowTris": 27963,
   "reflCalls": 0,
@@ -213,14 +213,14 @@
    "main sealife-atlmackerel-far: 1c 15k (60 inst)",
    "main sealife-calicobass: 1c 14k (18 inst)"
   ],
-  "stepMs": 5.815000000223518
+  "stepMs": 2.0899999998509884
  },
  {
   "name": "wreck-dive",
-  "calls": 128,
-  "tris": 591523,
-  "mainCalls": 112,
-  "mainTris": 565398,
+  "calls": 127,
+  "tris": 580671,
+  "mainCalls": 111,
+  "mainTris": 554546,
   "shadowCalls": 16,
   "shadowTris": 26125,
   "reflCalls": 0,
@@ -242,38 +242,39 @@
    "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
    "main wrecks/wrecks-galleon/wrecks-interior-galleon: 1c 14k",
    "main sealife-snapper: 1c 13k (18 inst)",
-   "main sealife-yellowtail: 1c 13k (18 inst)",
    "main sealife-sheepshead: 1c 11k (15 inst)",
    "shadow tw-zones/zones-wreck-galleon: 1c 11k",
    "main tw-zones/zones-wreck-galleon: 1c 11k",
    "shadow player/character: 1c 8k",
-   "main player/character: 1c 8k"
+   "main player/character: 1c 8k",
+   "main sealife-bluestripesnapper-far: 1c 6k (33 inst)"
   ],
-  "stepMs": 4.880000000074506
+  "stepMs": 2.1300000000745056
  },
  {
   "name": "flats-dive",
-  "calls": 285,
-  "tris": 1167545,
-  "mainCalls": 257,
-  "mainTris": 1112086,
-  "shadowCalls": 23,
-  "shadowTris": 42589,
-  "reflCalls": 4,
-  "reflTris": 8652,
+  "calls": 293,
+  "tris": 1327826,
+  "mainCalls": 268,
+  "mainTris": 1279591,
+  "shadowCalls": 24,
+  "shadowTris": 44017,
+  "reflCalls": 0,
+  "reflTris": 0,
   "farCalls": 1,
   "farTris": 4218,
-  "mode": "swim",
+  "mode": "dive",
   "pos": [
    1916,
-   -0.2,
+   -0.9,
    2200
   ],
   "top": [
-   "main world/terrain/tile: 38c 209k",
-   "main islands/isle-mangrove/mangrove-roots-far: 23c 125k (1175 inst)",
-   "main tw-water/tw-water-part: 21c 117k",
-   "main islands/isle-mangrove/mangrove-crown-far: 23c 114k (1905 inst)",
+   "main world/terrain/tile: 41c 190k",
+   "main tw-water/tw-dive-surface: 1c 178k",
+   "main islands/isle-mangrove/mangrove-roots-far: 24c 135k (1276 inst)",
+   "main islands/isle-mangrove/mangrove-crown-far: 24c 123k (2046 inst)",
+   "main tw-water/tw-water-part: 22c 122k",
    "main pelagic/pelagic-bait: 1c 46k (122 inst)",
    "main islands/isle-mangrove/isle-reeds: 1c 42k (702 inst)",
    "main islands/isle-mangrove/mangrove-lean: 9c 34k (76 inst)",
@@ -282,17 +283,16 @@
    "main sealife-bluefish: 1c 25k (33 inst)",
    "main islands/isle-mangrove/isle-fern: 1c 23k (333 inst)",
    "main tw-zones/zones-grass-near: 1c 22k (522 inst)",
-   "main sealife-milkfish: 1c 20k (27 inst)",
-   "main tw-zones/zones-grass-far: 1c 19k (1582 inst)"
+   "main sealife-milkfish: 1c 20k (27 inst)"
   ],
-  "stepMs": 6.8199999999254945
+  "stepMs": 2.870000000298023
  },
  {
   "name": "atoll-300m",
-  "calls": 161,
-  "tris": 899857,
-  "mainCalls": 143,
-  "mainTris": 847698,
+  "calls": 157,
+  "tris": 827540,
+  "mainCalls": 139,
+  "mainTris": 775381,
   "shadowCalls": 12,
   "shadowTris": 42477,
   "reflCalls": 5,
@@ -302,7 +302,7 @@
   "mode": "helm",
   "pos": [
    1314,
-   0.9,
+   1,
    -899
   ],
   "top": [
@@ -312,23 +312,23 @@
    "main sealife-sardine-far: 1c 43k (240 inst)",
    "main islands/isle-atoll/isle-undergrowthA: 1c 37k (339 inst)",
    "main sealife-atlbonito: 1c 34k (33 inst)",
-   "main sealife-jackmackerel: 1c 27k (36 inst)",
    "shadow sealife-yellowfin: 1c 24k (24 inst)",
-   "main sealife-yellowfin: 1c 24k (24 inst)",
    "main islands/isle-atoll/isle-shell: 1c 23k (958 inst)",
-   "main sealife-milkfish: 1c 20k (27 inst)",
    "main islands/isle-atoll/isle-palm2: 1c 20k (47 inst)",
    "main islands/isle-atoll/isle-palm1: 1c 19k (43 inst)",
-   "main activities/activity-under-pilotfish: 1c 18k (24 inst)"
+   "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
+   "main tw-zones/zones-sargassum: 1c 16k (69 inst)",
+   "main islands/isle-atoll/isle-palm3: 1c 15k (33 inst)",
+   "main islands/isle-atoll/isle-dunegrass-far: 1c 15k (742 inst)"
   ],
-  "stepMs": 2.7650000002235173
+  "stepMs": 3.254999999701977
  },
  {
   "name": "volcano-300m",
-  "calls": 147,
-  "tris": 949627,
-  "mainCalls": 132,
-  "mainTris": 891176,
+  "calls": 146,
+  "tris": 949608,
+  "mainCalls": 131,
+  "mainTris": 891157,
   "shadowCalls": 9,
   "shadowTris": 32525,
   "reflCalls": 5,
@@ -357,14 +357,14 @@
    "main sealife-blackfin: 1c 24k (24 inst)",
    "main sealife-yellowfin: 1c 24k (24 inst)"
   ],
-  "stepMs": 6.364999999850989
+  "stepMs": 2.6
  },
  {
   "name": "mangrove-300m",
-  "calls": 275,
-  "tris": 1192421,
-  "mainCalls": 260,
-  "mainTris": 1147218,
+  "calls": 273,
+  "tris": 1144037,
+  "mainCalls": 258,
+  "mainTris": 1098834,
   "shadowCalls": 9,
   "shadowTris": 32525,
   "reflCalls": 5,
@@ -386,21 +386,21 @@
    "main islands/isle-mangrove/isle-reeds: 1c 42k (702 inst)",
    "main pelagic/pelagic-jelly: 1c 38k (100 inst)",
    "main islands/isle-mangrove/mangrove-lean: 9c 34k (76 inst)",
-   "main sealife-atlbonito: 1c 34k (33 inst)",
    "main sealife-skipjack: 1c 31k (30 inst)",
    "main islands/isle-mangrove/isle-shrubA-far: 1c 28k (175 inst)",
    "main sealife-jackmackerel: 1c 27k (36 inst)",
    "shadow sealife-yellowfin: 1c 24k (24 inst)",
-   "main sealife-blackfin: 1c 24k (24 inst)"
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main islands/isle-mangrove/isle-fern: 1c 23k (333 inst)"
   ],
-  "stepMs": 4.7
+  "stepMs": 2.2349999997764827
  },
  {
   "name": "cliffs-300m",
-  "calls": 161,
-  "tris": 995851,
-  "mainCalls": 146,
-  "mainTris": 938884,
+  "calls": 158,
+  "tris": 1082149,
+  "mainCalls": 143,
+  "mainTris": 1025182,
   "shadowCalls": 9,
   "shadowTris": 32525,
   "reflCalls": 5,
@@ -410,15 +410,13 @@
   "mode": "helm",
   "pos": [
    -1185,
-   0.5,
+   0.2,
    -2442
   ],
   "top": [
-   "main world/terrain/tile: 36c 141k",
+   "main world/terrain/tile: 36c 313k",
    "main tw-water/tw-water-part: 24c 130k",
    "main islands/isle-cliffs/isle-gorse-far: 1c 56k (351 inst)",
-   "main sealife-sardine-far: 1c 43k (240 inst)",
-   "main islands/isle-cliffs/isle-limeA: 1c 36k (288 inst)",
    "main sealife-atlbonito: 1c 34k (33 inst)",
    "main islands/isle-cliffs/isle-heath-far: 1c 32k (198 inst)",
    "main sealife-skipjack: 1c 31k (30 inst)",
@@ -427,16 +425,18 @@
    "shadow sealife-yellowfin: 1c 24k (24 inst)",
    "main sealife-blackfin: 1c 24k (24 inst)",
    "main sealife-yellowfin: 1c 24k (24 inst)",
-   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)"
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)",
+   "main town/player/character: 7c 21k"
   ],
-  "stepMs": 10.035000000149012
+  "stepMs": 2.575
  },
  {
   "name": "cays-300m",
   "calls": 157,
-  "tris": 608280,
+  "tris": 575375,
   "mainCalls": 138,
-  "mainTris": 558091,
+  "mainTris": 525186,
   "shadowCalls": 11,
   "shadowTris": 40831,
   "reflCalls": 6,
@@ -446,13 +446,12 @@
   "mode": "helm",
   "pos": [
    3659,
-   0.4,
+   0.6,
    -255
   ],
   "top": [
    "main world/terrain/tile: 42c 148k",
    "main tw-water/tw-water-part: 24c 130k",
-   "main sealife-atlbonito: 1c 34k (33 inst)",
    "main islands/isle-cays/isle-seaweed: 1c 28k (205 inst)",
    "shadow sealife-yellowfin: 1c 24k (24 inst)",
    "main sealife-blackfin: 1c 24k (24 inst)",
@@ -463,18 +462,19 @@
    "main islands/isle-cays/isle-shell: 1c 11k (472 inst)",
    "main islands/isle-cays/isle-props: 1c 8k",
    "main sealife-muttonsnapper: 1c 7k (9 inst)",
-   "main islands/isle-cays/isle-dunegrass-far: 1c 7k (342 inst)"
+   "main islands/isle-cays/isle-dunegrass-far: 1c 7k (342 inst)",
+   "main sealife-stoplightparrot: 1c 7k (9 inst)"
   ],
-  "stepMs": 5.665000000223517
+  "stepMs": 5.030000000074506
  },
  {
   "name": "kelprock-300m",
-  "calls": 147,
-  "tris": 844668,
-  "mainCalls": 129,
-  "mainTris": 807759,
-  "shadowCalls": 12,
-  "shadowTris": 21839,
+  "calls": 150,
+  "tris": 872159,
+  "mainCalls": 133,
+  "mainTris": 837296,
+  "shadowCalls": 11,
+  "shadowTris": 19793,
   "reflCalls": 5,
   "reflTris": 9656,
   "farCalls": 1,
@@ -482,47 +482,47 @@
   "mode": "helm",
   "pos": [
    -3840,
-   0.6,
+   0.7,
    -1697
   ],
   "top": [
-   "main tw-kelp/kelp-far: 1c 185k (7386 inst)",
+   "main tw-kelp/kelp-far: 1c 185k (7387 inst)",
    "main tw-water/tw-water-part: 24c 130k",
-   "main world/terrain/tile: 38c 100k",
+   "main world/terrain/tile: 39c 103k",
    "main tw-kelp/kelp-near: 1c 73k (110 inst)",
-   "main tw-kelp/kelp-mid: 1c 67k (672 inst)",
+   "main tw-kelp/kelp-mid: 1c 67k (671 inst)",
    "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "main sealife-bluerockfish: 1c 25k (33 inst)",
    "main sealife-halfmoon: 1c 20k (27 inst)",
    "main tw-kelp/kelp-rocks: 1c 19k (234 inst)",
    "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
    "main sealife-atlmackerel-far: 1c 15k (60 inst)",
    "main sealife-calicobass: 1c 14k (18 inst)",
    "main sealife-pollack: 1c 14k (18 inst)",
-   "main sealife-opaleye: 1c 13k (18 inst)",
-   "main islands/isle-kelprock/isle-rockC: 1c 11k (143 inst)"
+   "main sealife-opaleye: 1c 13k (18 inst)"
   ],
-  "stepMs": 5.740000000223517
+  "stepMs": 2.044999999925494
  },
  {
   "name": "whalebone-300m",
   "calls": 162,
-  "tris": 959045,
-  "mainCalls": 144,
-  "mainTris": 887330,
-  "shadowCalls": 12,
-  "shadowTris": 40593,
+  "tris": 957009,
+  "mainCalls": 143,
+  "mainTris": 884542,
+  "shadowCalls": 13,
+  "shadowTris": 41345,
   "reflCalls": 5,
   "reflTris": 17682,
   "farCalls": 1,
   "farTris": 13440,
   "mode": "helm",
   "pos": [
-   609,
-   0.6,
-   4960
+   610,
+   0.2,
+   4964
   ],
   "top": [
-   "main world/terrain/tile: 43c 169k",
+   "main world/terrain/tile: 42c 167k",
    "main tw-water/tw-water-part: 24c 130k",
    "main sealife-herring: 1c 45k (60 inst)",
    "main islands/isle-whalebone/isle-heath-far: 1c 41k (258 inst)",
@@ -537,16 +537,16 @@
    "main sealife-milkfish: 1c 20k (27 inst)",
    "main islands/isle-whalebone/isle-tussock-far: 1c 19k (798 inst)"
   ],
-  "stepMs": 7.55
+  "stepMs": 3.655000000074506
  },
  {
   "name": "gullhaven-quay-walk",
-  "calls": 180,
-  "tris": 988180,
-  "mainCalls": 132,
-  "mainTris": 815926,
-  "shadowCalls": 45,
-  "shadowTris": 150998,
+  "calls": 186,
+  "tris": 927310,
+  "mainCalls": 136,
+  "mainTris": 751248,
+  "shadowCalls": 47,
+  "shadowTris": 154806,
   "reflCalls": 2,
   "reflTris": 11156,
   "farCalls": 1,
@@ -562,27 +562,27 @@
    "main tw-water/tw-water-part: 22c 122k",
    "main town/town-near/town-buildings: 1c 63k",
    "main islands/isle-cliffs/isle-gorse-far: 1c 50k (315 inst)",
-   "shadow world/terrain/tile-shadow: 18c 41k (18 inst)",
-   "main islands/isle-cliffs/isle-limeA: 1c 36k (288 inst)",
-   "main sealife-atlbonito: 1c 34k (33 inst)",
+   "shadow world/terrain/tile-shadow: 19c 44k (19 inst)",
    "main islands/isle-cliffs/isle-heath-far: 1c 30k (185 inst)",
    "shadow sealife-yellowfin: 1c 24k (24 inst)",
    "main islands/isle-cliffs/isle-tussock-far: 1c 24k (998 inst)",
    "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)",
-   "main islands/isle-cliffs/isle-limeB: 1c 20k (109 inst)",
    "main town/player/character: 5c 20k",
-   "main activities/activity-under-pilotfish: 1c 18k (24 inst)"
+   "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
+   "main islands/isle-cliffs/isle-windtree: 1c 17k (56 inst)",
+   "shadow islands/isle-cliffs/isle-cliffs: 1c 16k",
+   "main islands/isle-cliffs/isle-cliffs: 1c 16k"
   ],
-  "stepMs": 13.775
+  "stepMs": 2.7599999997764826
  },
  {
   "name": "gullhaven-harbour-helm",
-  "calls": 246,
-  "tris": 1357049,
-  "mainCalls": 197,
-  "mainTris": 1220421,
-  "shadowCalls": 37,
-  "shadowTris": 105312,
+  "calls": 242,
+  "tris": 1255988,
+  "mainCalls": 191,
+  "mainTris": 1114840,
+  "shadowCalls": 39,
+  "shadowTris": 109832,
   "reflCalls": 11,
   "reflTris": 21216,
   "farCalls": 1,
@@ -590,7 +590,7 @@
   "mode": "helm",
   "pos": [
    -1443,
-   1.2,
+   0.7,
    -3056
   ],
   "top": [
@@ -599,26 +599,26 @@
    "main town/town-near/town-buildings: 1c 63k",
    "main islands/isle-cliffs/isle-gorse-far: 1c 53k (329 inst)",
    "main sealife-herring: 1c 45k (60 inst)",
-   "main islands/isle-cliffs/isle-limeA: 1c 36k (288 inst)",
+   "shadow world/terrain/tile-shadow: 15c 35k (15 inst)",
    "main sealife-atlbonito: 1c 34k (33 inst)",
-   "shadow world/terrain/tile-shadow: 14c 32k (14 inst)",
-   "main sealife-skipjack: 1c 31k (30 inst)",
    "main islands/isle-cliffs/isle-heath-far: 1c 30k (189 inst)",
    "main sealife-jackmackerel: 1c 27k (36 inst)",
    "main islands/isle-cliffs/isle-tussock-far: 1c 25k (1050 inst)",
-   "main sealife-bluefish: 1c 25k (33 inst)",
-   "shadow sealife-yellowfin: 1c 24k (24 inst)"
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)"
   ],
-  "stepMs": 10.609999999776482
+  "stepMs": 2.5650000002235176
  },
  {
   "name": "emberpeak-summit-walk",
-  "calls": 224,
-  "tris": 923600,
-  "mainCalls": 168,
-  "mainTris": 763383,
+  "calls": 223,
+  "tris": 911721,
+  "mainCalls": 167,
+  "mainTris": 763305,
   "shadowCalls": 39,
-  "shadowTris": 117921,
+  "shadowTris": 106120,
   "reflCalls": 16,
   "reflTris": 31454,
   "farCalls": 1,
@@ -637,22 +637,22 @@
    "shadow world/terrain/tile-shadow: 22c 51k (22 inst)",
    "main islands/isle-volcano/isle-fern: 1c 44k (635 inst)",
    "main islands/isle-volcano/isle-shrubB: 1c 27k (59 inst)",
-   "shadow islands/isle-volcano/shadow-isle-shrubB: 1c 26k (56 inst)",
    "main islands/isle-volcano/isle-undergrowthA: 1c 22k (197 inst)",
    "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
+   "shadow islands/isle-volcano/shadow-isle-shrubB: 1c 16k (35 inst)",
    "main islands/isle-far-cliffs/far-fur: 1c 15k",
    "main discoveries: 2c 12k",
    "far tw-land-proxies/land-proxy-volcano: 1c 11k",
    "reflect tw-land-proxies/land-proxy-volcano: 1c 11k"
   ],
-  "stepMs": 5.189999999850988
+  "stepMs": 3.3
  },
  {
   "name": "kestrel-light-helm",
-  "calls": 137,
-  "tris": 697418,
-  "mainCalls": 120,
-  "mainTris": 638239,
+  "calls": 135,
+  "tris": 689521,
+  "mainCalls": 118,
+  "mainTris": 630342,
   "shadowCalls": 12,
   "shadowTris": 41497,
   "reflCalls": 5,
@@ -662,12 +662,12 @@
   "mode": "helm",
   "pos": [
    -150,
-   1,
-   3155
+   0.3,
+   3157
   ],
   "top": [
    "main tw-water/tw-water-part: 25c 134k",
-   "main world/terrain/tile: 33c 89k",
+   "main world/terrain/tile: 32c 87k",
    "main pelagic/pelagic-bait: 1c 53k (141 inst)",
    "main sealife-herring: 1c 45k (60 inst)",
    "main sealife-atlbonito: 1c 34k (33 inst)",
@@ -681,16 +681,16 @@
    "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
    "main landmarks: 5c 16k"
   ],
-  "stepMs": 7.325
+  "stepMs": 2.9299999997019768
  },
  {
   "name": "sub-dive",
   "calls": 109,
-  "tris": 646014,
-  "mainCalls": 89,
-  "mainTris": 570183,
-  "shadowCalls": 19,
-  "shadowTris": 62391,
+  "tris": 641200,
+  "mainCalls": 90,
+  "mainTris": 570185,
+  "shadowCalls": 18,
+  "shadowTris": 57575,
   "reflCalls": 0,
   "reflTris": 0,
   "farCalls": 1,
@@ -717,16 +717,16 @@
    "main seafloor/geo-wall-whalewall-11: 1c 11k",
    "main seafloor/geo-wall-whalewall-8: 1c 11k"
   ],
-  "stepMs": 6.125
+  "stepMs": 2.2850000001490116
  },
  {
   "name": "cays-bommie-dive",
-  "calls": 234,
-  "tris": 825190,
-  "mainCalls": 188,
-  "mainTris": 726807,
-  "shadowCalls": 45,
-  "shadowTris": 97311,
+  "calls": 235,
+  "tris": 782927,
+  "mainCalls": 190,
+  "mainTris": 688750,
+  "shadowCalls": 44,
+  "shadowTris": 93105,
   "reflCalls": 0,
   "reflTris": 0,
   "farCalls": 1,
@@ -742,76 +742,76 @@
    "main world/terrain/tile: 31c 161k",
    "main islands/isle-cays/isle-seaweed: 1c 28k (205 inst)",
    "main coral-cays-patch/reeflife-eels/reeflife-swarm: 1c 25k (424 inst)",
-   "main sealife-blackfin: 1c 24k (24 inst)",
    "main activities/activity-under-pilotfish: 1c 18k (24 inst)",
    "main sealife-rainbowrunner: 1c 18k (18 inst)",
-   "shadow world/terrain/tile-shadow: 7c 16k (7 inst)",
+   "shadow world/terrain/tile-shadow: 6c 14k (6 inst)",
    "main coral-cays-patch/reeflife-eels/reeflife-garden-eel: 1c 14k (72 inst)",
    "main sealife-yellowtail: 1c 13k (18 inst)",
    "main coral-cays-patch/reeflife-eels/reeflife-clownfish: 1c 12k (16 inst)",
    "main coral-cays-patch/reeflife-eels/reeflife-crab: 1c 12k (22 inst)",
    "main islands/isle-cays/isle-shell: 1c 11k (472 inst)",
-   "main sealife-clownfish: 1c 11k (15 inst)"
+   "main coral-cays-patch/reeflife-eels/reeflife-urchin: 1c 10k (26 inst)",
+   "shadow sealife-kingmackerel: 1c 9k (9 inst)"
   ],
-  "stepMs": 7.5699999999254945
+  "stepMs": 3.525
  },
  {
   "name": "gullhaven-harbour-helm-full",
-  "calls": 263,
-  "tris": 1337549,
-  "mainCalls": 203,
-  "mainTris": 1161163,
-  "shadowCalls": 44,
-  "shadowTris": 131522,
+  "calls": 267,
+  "tris": 1310978,
+  "mainCalls": 206,
+  "mainTris": 1139674,
+  "shadowCalls": 45,
+  "shadowTris": 129514,
   "reflCalls": 15,
-  "reflTris": 34764,
+  "reflTris": 31690,
   "farCalls": 1,
   "farTris": 10100,
   "mode": "helm",
   "pos": [
-   -1454,
-   0.5,
-   -3055
+   -1443,
+   1.1,
+   -3056
   ],
   "top": [
-   "main world/terrain/tile: 52c 318k",
+   "main world/terrain/tile: 54c 336k",
    "main tw-water/tw-water-part: 27c 140k",
    "main town/town-near/town-buildings: 1c 63k",
-   "main islands/isle-cliffs/isle-gorse-far: 1c 52k (328 inst)",
-   "shadow world/terrain/tile-shadow: 16c 37k (16 inst)",
-   "main islands/isle-cliffs/isle-limeA: 1c 36k (288 inst)",
+   "main islands/isle-cliffs/isle-gorse-far: 1c 53k (329 inst)",
+   "shadow world/terrain/tile-shadow: 17c 39k (17 inst)",
    "main sealife-bluerunner: 1c 32k (42 inst)",
    "main sealife-skipjack: 1c 31k (30 inst)",
-   "main islands/isle-cliffs/isle-heath-far: 1c 30k (188 inst)",
+   "main islands/isle-cliffs/isle-heath-far: 1c 30k (189 inst)",
    "main sealife-jackmackerel: 1c 27k (36 inst)",
    "main islands/isle-cliffs/isle-tussock-far: 1c 25k (1050 inst)",
    "shadow sealife-yellowfin: 1c 24k (24 inst)",
    "main sealife-blackfin: 1c 24k (24 inst)",
-   "main sealife-yellowfin: 1c 24k (24 inst)"
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)"
   ],
-  "stepMs": 7.965000000223517
+  "stepMs": 2.4949999999254944
  },
  {
   "name": "lugger-helm-full",
-  "calls": 350,
-  "tris": 1437088,
-  "mainCalls": 276,
-  "mainTris": 1242539,
-  "shadowCalls": 53,
-  "shadowTris": 166119,
+  "calls": 355,
+  "tris": 1332898,
+  "mainCalls": 283,
+  "mainTris": 1145267,
+  "shadowCalls": 51,
+  "shadowTris": 162011,
   "reflCalls": 19,
-  "reflTris": 22966,
+  "reflTris": 20156,
   "farCalls": 2,
   "farTris": 5464,
   "mode": "helm",
   "pos": [
-   18,
-   0.5,
+   17,
+   0.4,
    -87
   ],
   "top": [
-   "main world/scn-seagrass/scn-seagrass: 6c 238k (2722 inst)",
    "main world/terrain/tile: 40c 201k",
+   "main world/scn-seagrass/scn-seagrass: 13c 145k (1971 inst)",
    "main tw-water/tw-water-part: 24c 132k",
    "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
    "main sealife-sardine-far: 1c 43k (240 inst)",
@@ -825,32 +825,32 @@
    "main sealife-blackfin: 1c 24k (24 inst)",
    "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
   ],
-  "stepMs": 28.015000000223516
+  "stepMs": 6.725
  },
  {
   "name": "catamaran-helm-full",
-  "calls": 350,
-  "tris": 1458477,
-  "mainCalls": 279,
-  "mainTris": 1257528,
+  "calls": 358,
+  "tris": 1347064,
+  "mainCalls": 287,
+  "mainTris": 1151401,
   "shadowCalls": 51,
-  "shadowTris": 169561,
+  "shadowTris": 167215,
   "reflCalls": 18,
-  "reflTris": 25924,
+  "reflTris": 22984,
   "farCalls": 2,
   "farTris": 5464,
   "mode": "helm",
   "pos": [
-   12,
+   11,
    0.5,
    -89
   ],
   "top": [
-   "main world/scn-seagrass/scn-seagrass: 6c 237k (2707 inst)",
    "main world/terrain/tile: 40c 201k",
    "main tw-water/tw-water-part: 25c 135k",
    "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
-   "main sealife-sardine-far: 1c 43k (238 inst)",
+   "main world/scn-seagrass/scn-seagrass: 14c 106k (2032 inst)",
+   "main sealife-sardine: 1c 57k (152 inst)",
    "main world/scn-rocks/scn-rocks: 4c 38k (480 inst)",
    "shadow world: 2c 37k",
    "main world: 2c 37k",
@@ -861,6 +861,150 @@
    "main sealife-blackfin: 1c 24k (24 inst)",
    "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
   ],
-  "stepMs": 22.044999999925494
+  "stepMs": 6.565000000223518
+ },
+ {
+  "name": "gullhaven-harbour-helm-junk-full",
+  "calls": 256,
+  "tris": 1295202,
+  "mainCalls": 202,
+  "mainTris": 1129370,
+  "shadowCalls": 41,
+  "shadowTris": 127422,
+  "reflCalls": 12,
+  "reflTris": 28310,
+  "farCalls": 1,
+  "farTris": 10100,
+  "mode": "helm",
+  "pos": [
+   -1443,
+   1.1,
+   -3056
+  ],
+  "top": [
+   "main world/terrain/tile: 53c 327k",
+   "main tw-water/tw-water-part: 27c 140k",
+   "main town/town-near/town-buildings: 1c 63k",
+   "main islands/isle-cliffs/isle-gorse-far: 1c 53k (329 inst)",
+   "shadow world/terrain/tile-shadow: 17c 39k (17 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main sealife-skipjack: 1c 31k (30 inst)",
+   "main islands/isle-cliffs/isle-heath-far: 1c 30k (189 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "main islands/isle-cliffs/isle-tussock-far: 1c 25k (1050 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)"
+  ],
+  "stepMs": 3.1150000002235174
+ },
+ {
+  "name": "ketch-helm-full",
+  "calls": 359,
+  "tris": 1330215,
+  "mainCalls": 286,
+  "mainTris": 1132960,
+  "shadowCalls": 51,
+  "shadowTris": 166859,
+  "reflCalls": 20,
+  "reflTris": 24932,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "helm",
+  "pos": [
+   14,
+   0.3,
+   -88
+  ],
+  "top": [
+   "main world/terrain/tile: 43c 214k",
+   "main tw-water/tw-water-part: 26c 137k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main world/scn-seagrass/scn-seagrass: 14c 106k (2035 inst)",
+   "main sealife-sardine-far: 1c 43k (240 inst)",
+   "main world/scn-rocks/scn-rocks: 4c 38k (480 inst)",
+   "shadow world: 2c 37k",
+   "main world: 2c 37k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-kelp/scn-kelp: 7c 26k (273 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
+  ],
+  "stepMs": 5.735000000149012
+ },
+ {
+  "name": "ketch-harbour-helm-full",
+  "calls": 254,
+  "tris": 1256741,
+  "mainCalls": 200,
+  "mainTris": 1094072,
+  "shadowCalls": 40,
+  "shadowTris": 121869,
+  "reflCalls": 13,
+  "reflTris": 30700,
+  "farCalls": 1,
+  "farTris": 10100,
+  "mode": "helm",
+  "pos": [
+   -1443,
+   0.5,
+   -3056
+  ],
+  "top": [
+   "main world/terrain/tile: 54c 336k",
+   "main tw-water/tw-water-part: 27c 140k",
+   "main town/town-near/town-buildings: 1c 63k",
+   "main islands/isle-cliffs/isle-gorse-far: 1c 53k (329 inst)",
+   "shadow world/terrain/tile-shadow: 16c 37k (16 inst)",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main islands/isle-cliffs/isle-heath-far: 1c 30k (189 inst)",
+   "main sealife-jackmackerel: 1c 27k (36 inst)",
+   "main islands/isle-cliffs/isle-tussock-far: 1c 25k (1050 inst)",
+   "shadow sealife-yellowfin: 1c 24k (24 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main sealife-yellowfin: 1c 24k (24 inst)",
+   "main islands/isle-cliffs/isle-undergrowthB: 1c 23k (240 inst)",
+   "main sealife-albacore: 1c 22k (21 inst)"
+  ],
+  "stepMs": 2.7699999999254943
+ },
+ {
+  "name": "yacht-helm-full",
+  "calls": 355,
+  "tris": 1304650,
+  "mainCalls": 284,
+  "mainTris": 1120201,
+  "shadowCalls": 51,
+  "shadowTris": 161133,
+  "reflCalls": 18,
+  "reflTris": 17852,
+  "farCalls": 2,
+  "farTris": 5464,
+  "mode": "helm",
+  "pos": [
+   12,
+   0.5,
+   -89
+  ],
+  "top": [
+   "main world/terrain/tile: 40c 201k",
+   "main tw-water/tw-water-part: 25c 135k",
+   "main reeflife/reeflife-swarm: 1c 109k (1820 inst)",
+   "main world/scn-seagrass/scn-seagrass: 14c 106k (2031 inst)",
+   "main sealife-sardine-far: 1c 40k (221 inst)",
+   "main world/scn-rocks/scn-rocks: 4c 38k (480 inst)",
+   "shadow world: 2c 37k",
+   "main world: 2c 37k",
+   "shadow world/reef/reef-rock: 1c 34k",
+   "main world/reef/reef-rock: 1c 34k",
+   "main sealife-bluerunner: 1c 32k (42 inst)",
+   "main world/scn-kelp/scn-kelp: 7c 26k (272 inst)",
+   "main sealife-blackfin: 1c 24k (24 inst)",
+   "main world/isle-home/isle-dunegrass: 1c 22k (374 inst)"
+  ],
+  "stepMs": 6.585000000149011
  }
 ]

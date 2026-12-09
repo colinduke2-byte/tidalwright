@@ -508,40 +508,40 @@
    "clip": "dive"
   },
   "wade in": {
-   "pop": 0.19,
-   "popJoint": "handR",
-   "popAt": 3.23,
-   "pitchStep": 0.053,
-   "hipStep": 0.01,
-   "ground": 0.057,
+   "pop": 0.232,
+   "popJoint": "footR",
+   "popAt": 3.53,
+   "pitchStep": 0.108,
+   "hipStep": 0.258,
+   "ground": 0.391,
    "groundJoint": "footR",
-   "mouthMin": -0.04,
-   "pelvisMax": -0.05,
+   "mouthMin": -0.06,
+   "pelvisMax": 0.3,
    "modes": "walk>swim",
    "clip": "crawl"
   },
   "wade out": {
-   "pop": 0.227,
+   "pop": 0.225,
    "popJoint": "handR",
-   "popAt": 9.32,
+   "popAt": 8.03,
    "pitchStep": 0.056,
-   "hipStep": 0.024,
-   "ground": 0.207,
+   "hipStep": 0.026,
+   "ground": 0.251,
    "groundJoint": "handL",
    "mouthMin": -0.16,
-   "pelvisMax": -0.05,
+   "pelvisMax": 0.24,
    "modes": "swim>walk",
    "clip": "walk"
   },
   "climb the dock": {
-   "pop": 0.112,
+   "pop": 0.109,
    "popJoint": "handR",
    "popAt": 0.1,
    "pitchStep": 0.038,
-   "hipStep": 0.09,
-   "ground": 1.091,
+   "hipStep": 0.087,
+   "ground": 1.166,
    "groundJoint": "footL",
-   "mouthMin": -0.04,
+   "mouthMin": 0.03,
    "pelvisMax": -9,
    "modes": "swim:climb>walk",
    "clip": "idle"
@@ -573,7 +573,7 @@
    "clip": "crawl"
   },
   "board the boat": {
-   "pop": 0.276,
+   "pop": 0.274,
    "popJoint": "handR",
    "popAt": 0.02,
    "pitchStep": 0.046,
@@ -590,11 +590,11 @@
    "popJoint": "handR",
    "popAt": 0.27,
    "pitchStep": 0.108,
-   "hipStep": 0.238,
+   "hipStep": 0.237,
    "ground": null,
    "groundJoint": "",
-   "mouthMin": -0.98,
-   "pelvisMax": 0.33,
+   "mouthMin": -0.97,
+   "pelvisMax": 0.34,
    "modes": "walk:dive>swim",
    "clip": "tread",
    "cam": {
@@ -606,9 +606,481 @@
  },
  "seabed": {
   "beach": {
-   "lowestClearance": 0.805,
-   "joint": "footL",
+   "lowestClearance": 0.497,
+   "joint": "handL",
    "mode": "swim"
+  }
+ },
+ "bed": {
+  "flat a rest": {
+   "lowest": 0.03,
+   "joint": "chest",
+   "torsoLo": 0.03,
+   "torsoHi": 0.03,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.156,
+   "knees": [
+    0.103,
+    0.106
+   ]
+  },
+  "flat a hover": {
+   "lowest": 0.156,
+   "joint": "handL",
+   "torsoLo": 0.564,
+   "torsoHi": 0.604,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.138,
+   "knees": [
+    0.644,
+    0.667
+   ]
+  },
+  "flat a along": {
+   "lowest": 0.028,
+   "joint": "finTipOR",
+   "torsoLo": 0.409,
+   "torsoHi": 0.832,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.531,
+   "knees": [
+    0.833,
+    0.597
+   ]
+  },
+  "flat b rest": {
+   "lowest": 0.03,
+   "joint": "handR",
+   "torsoLo": 0.036,
+   "torsoHi": 0.041,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.178,
+   "knees": [
+    0.114,
+    0.105
+   ]
+  },
+  "flat b hover": {
+   "lowest": 0.154,
+   "joint": "handL",
+   "torsoLo": 0.553,
+   "torsoHi": 1.04,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.51,
+   "knees": [
+    0.867,
+    1.017
+   ]
+  },
+  "flat b along": {
+   "lowest": 0.027,
+   "joint": "finTipOR",
+   "torsoLo": 0.429,
+   "torsoHi": 0.851,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.545,
+   "knees": [
+    0.833,
+    0.617
+   ]
+  },
+  "slope up rest": {
+   "lowest": 0.03,
+   "joint": "handR",
+   "torsoLo": 0.075,
+   "torsoHi": 0.093,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.04,
+   "knees": [
+    0.179,
+    0.193
+   ]
+  },
+  "slope up hover": {
+   "lowest": 0.126,
+   "joint": "handL",
+   "torsoLo": 0.238,
+   "torsoHi": 0.374,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.088,
+   "knees": [
+    0.399,
+    0.418
+   ]
+  },
+  "slope up along": {
+   "lowest": 0.027,
+   "joint": "finTipIR",
+   "torsoLo": 0.674,
+   "torsoHi": 1.006,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.663,
+   "knees": [
+    0.812,
+    0.694
+   ]
+  },
+  "slope down rest": {
+   "lowest": 0.029,
+   "joint": "handR",
+   "torsoLo": 0.07,
+   "torsoHi": 0.084,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.122,
+   "knees": [
+    0.157,
+    0.148
+   ]
+  },
+  "slope down hover": {
+   "lowest": 0.155,
+   "joint": "handL",
+   "torsoLo": 0.195,
+   "torsoHi": 0.27,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.022,
+   "knees": [
+    0.242,
+    0.267
+   ]
+  },
+  "slope down along": {
+   "lowest": 0.028,
+   "joint": "finTipIL",
+   "torsoLo": 0.761,
+   "torsoHi": 1.088,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.719,
+   "knees": [
+    1.043,
+    0.817
+   ]
+  },
+  "slope across rest": {
+   "lowest": 0.031,
+   "joint": "handR",
+   "torsoLo": 0.11,
+   "torsoHi": 0.122,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.027,
+   "knees": [
+    0.249,
+    0.134
+   ]
+  },
+  "slope across hover": {
+   "lowest": 0.131,
+   "joint": "handR",
+   "torsoLo": 0.216,
+   "torsoHi": 0.288,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.042,
+   "knees": [
+    0.352,
+    0.222
+   ]
+  },
+  "slope across along": {
+   "lowest": 0.027,
+   "joint": "finTipOL",
+   "torsoLo": 0.538,
+   "torsoHi": 2.075,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -1.677,
+   "knees": [
+    0.988,
+    1.008
+   ]
+  },
+  "head a rest": {
+   "lowest": 0.03,
+   "joint": "pelvis",
+   "torsoLo": 0.03,
+   "torsoHi": 0.039,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.104,
+   "knees": [
+    0.185,
+    0.225
+   ]
+  },
+  "head a hover": {
+   "lowest": 0.343,
+   "joint": "handL",
+   "torsoLo": 0.6,
+   "torsoHi": 1.134,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.513,
+   "knees": [
+    1.218,
+    1.084
+   ]
+  },
+  "head a along": {
+   "lowest": 0.028,
+   "joint": "finTipIR",
+   "torsoLo": 0.445,
+   "torsoHi": 3.145,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -1.83,
+   "knees": [
+    2.418,
+    2.228
+   ]
+  },
+  "head b rest": {
+   "lowest": 0.03,
+   "joint": "chest",
+   "torsoLo": 0.03,
+   "torsoHi": 0.044,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.351,
+   "knees": [
+    0.187,
+    0.166
+   ]
+  },
+  "head b hover": {
+   "lowest": 0.177,
+   "joint": "handL",
+   "torsoLo": 0.596,
+   "torsoHi": 0.657,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.056,
+   "knees": [
+    0.743,
+    0.67
+   ]
+  },
+  "head b along": {
+   "lowest": 0.03,
+   "joint": "finTipOR",
+   "torsoLo": 0.625,
+   "torsoHi": 2.894,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -1.774,
+   "knees": [
+    1.588,
+    1.595
+   ]
+  },
+  "deck a rest": {
+   "lowest": 0.03,
+   "joint": "handR",
+   "torsoLo": 0.073,
+   "torsoHi": 0.086,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.245,
+   "knees": [
+    0.178,
+    0.178
+   ]
+  },
+  "deck a hover": {
+   "lowest": 2.967,
+   "joint": "finTipOR",
+   "torsoLo": 3.358,
+   "torsoHi": 3.42,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.413,
+   "knees": [
+    3.454,
+    3.464
+   ]
+  },
+  "deck a along": {
+   "lowest": -0.025,
+   "joint": "finTipIR",
+   "torsoLo": 2.045,
+   "torsoHi": 3.142,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -2.926,
+   "knees": [
+    2.18,
+    2.391
+   ]
+  },
+  "deck b rest": {
+   "lowest": 0.03,
+   "joint": "handR",
+   "torsoLo": 0.127,
+   "torsoHi": 0.147,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.211,
+   "knees": [
+    0.223,
+    0.234
+   ]
+  },
+  "deck b hover": {
+   "lowest": 2.955,
+   "joint": "finTipOR",
+   "torsoLo": 3.335,
+   "torsoHi": 3.366,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.404,
+   "knees": [
+    3.429,
+    3.346
+   ]
+  },
+  "deck b along": {
+   "lowest": -0.276,
+   "joint": "finTipIR",
+   "torsoLo": 2.773,
+   "torsoHi": 3.195,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -3.211,
+   "knees": [
+    2.779,
+    2.988
+   ]
+  },
+  "galleon a rest": {
+   "lowest": 0.029,
+   "joint": "handR",
+   "torsoLo": 0.172,
+   "torsoHi": 0.227,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.222,
+   "knees": [
+    2.731,
+    2.716
+   ]
+  },
+  "galleon a hover": {
+   "lowest": 2.923,
+   "joint": "handR",
+   "torsoLo": 2.94,
+   "torsoHi": 2.998,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 0.175,
+   "knees": [
+    3.037,
+    3.025
+   ]
+  },
+  "galleon a along": {
+   "lowest": 0.028,
+   "joint": "finTipIR",
+   "torsoLo": 0.208,
+   "torsoHi": 3.341,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -3.618,
+   "knees": [
+    0.325,
+    3.389
+   ]
+  },
+  "sub a rest": {
+   "lowest": 0.03,
+   "joint": "handR",
+   "torsoLo": 0.03,
+   "torsoHi": 0.037,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": 4.523,
+   "knees": [
+    0.101,
+    0.148
+   ]
+  },
+  "sub a hover": {
+   "lowest": 4.917,
+   "joint": "handL",
+   "torsoLo": 5.33,
+   "torsoHi": 5.396,
+   "modes": "dive",
+   "clip": "dive",
+   "finUp": -0.332,
+   "knees": [
+    5.561,
+    5.458
+   ]
+  }
+ },
+ "gun": {
+  "flat rest": {
+   "mode": "dive",
+   "bands": 3,
+   "secs": 2.12,
+   "gunVisible": true,
+   "handToGun": 0.084,
+   "handToBand": 0.358,
+   "handToBandMax": 0.857,
+   "loadFrames": 92,
+   "limJ": "pelvis",
+   "lowest": 0.03,
+   "torsoHi": 0.041
+  },
+  "flat free": {
+   "mode": "swim",
+   "bands": 3,
+   "secs": 2.12,
+   "gunVisible": true,
+   "handToGun": 0.084,
+   "handToBand": 0.446,
+   "handToBandMax": 1.682,
+   "loadFrames": 92,
+   "limJ": "finTipIR",
+   "lowest": 1.712,
+   "torsoHi": 3.13
+  },
+  "slope rest": {
+   "mode": "dive",
+   "bands": 3,
+   "secs": 2.12,
+   "gunVisible": true,
+   "handToGun": 0.084,
+   "handToBand": 0.36,
+   "handToBandMax": 0.859,
+   "loadFrames": 92,
+   "limJ": "handR",
+   "lowest": 0.031,
+   "torsoHi": 0.097
+  },
+  "slope free": {
+   "mode": "dive",
+   "bands": 3,
+   "secs": 2.12,
+   "gunVisible": true,
+   "handToGun": 0.084,
+   "handToBand": 0.429,
+   "handToBandMax": 1.58,
+   "loadFrames": 92,
+   "limJ": "handL",
+   "lowest": 0.653,
+   "torsoHi": 1.286
   }
  },
  "errors": []
