@@ -69,21 +69,21 @@ export const GLOW = {
   months: { dry: [12, 1, 2, 3, 4], firstRains: [5, 6] },   // game day 1 is 4 December (stars.js calendar)
   settle: { calm: 7, rough: 10, riseHours: 60, fallHours: 10 },   // wind m/s; game hours to settle fully, and to be stirred up again
   emit: {                   // points per second (rates) or per event; life in s; size in metres; bright 0..2
-    hull: { perMs: 70, still: 4, life: 2.2, size: 0.1, bright: 1.1 },        // per side, per m/s of way
-    wake: { perMs: 40, life: 2.8, size: 0.14, bright: 0.7 },
-    oar: { perM: 26, max: 14, life: 1.6, size: 0.09, bright: 1.3, out: 22 },   // per metre of blade travel in the water; a burst as it leaves
-    swim: { perMs: 60, still: 10, life: 1.1, size: 0.07, bright: 1.2, kick: 16 },
-    dive: { perMs: 55, life: 1.2, size: 0.08, bright: 1.0 },
-    fish: { n: 12, perM: 22, life: 1.3, size: 0.08, bright: 1.15, speed: [0.5, 1.3], dart: 3.4, fear: 4.5 },
-    float: { perM: 30, life: 1.0, size: 0.07, bright: 1.1 },
-    lure: { dotEvery: 0.18, life: 1.2, size: 0.09, bright: 1.3, scatter: 3 },
-    fight: { rate: 160, life: 0.9, size: 0.12, bright: 1.5 },
-    rain: { rate: 1100, radius: 26, life: 0.45, size: 0.06, bright: 0.9 },
+    hull: { perMs: 120, still: 6, life: 2.2, size: 0.16, bright: 1.2 },        // per side, per m/s of way
+    wake: { perMs: 45, life: 2.8, size: 0.22, bright: 0.7 },
+    oar: { perM: 34, max: 18, life: 1.6, size: 0.15, bright: 1.3, out: 22 },   // per metre of blade travel in the water; a burst as it leaves
+    swim: { perMs: 70, still: 12, life: 1.1, size: 0.12, bright: 1.2, kick: 16 },
+    dive: { perMs: 60, life: 1.2, size: 0.12, bright: 1.0 },
+    fish: { n: 12, perM: 22, life: 1.3, size: 0.12, bright: 1.15, speed: [0.5, 1.3], dart: 3.4, fear: 4.5 },
+    float: { perM: 30, life: 1.0, size: 0.11, bright: 1.1 },
+    lure: { dotEvery: 0.18, life: 1.2, size: 0.13, bright: 1.3, scatter: 3 },
+    fight: { rate: 180, life: 0.9, size: 0.17, bright: 1.5 },
+    rain: { rate: 1100, radius: 26, life: 0.45, size: 0.1, bright: 0.9 },
   },
   max: 8192,                // points alive at once (one draw call)
-  ringReach: 9,             // m from the bow to a ring to make fast to it
+  ringReach: 5,             // m from the bow to a ring to make fast to it
   near: 140,                // m beyond a bay's edge at which its glow and fish run
-  look: { core: '#c9fff4', edge: '#1fb6ff', gain: 2.2, far: [150, 260] },
+  look: { core: '#c9fff4', edge: '#1fb6ff', gain: 1.8, far: [150, 260] },
 };
 
 // =============================================================================================
@@ -172,7 +172,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float px = aA.z * uScale / max(0.1, -mv.z);
         float a = aA.w * fl * uK * (1.0 - inHull) * smoothstep(uFar.y, uFar.x, -mv.z);
-        if (px < 1.6) { a *= (px / 1.6) * (px / 1.6); px = 1.6; }   // too small to draw: keep its light, spread over a pixel or two
+        if (px < 2.0) { a *= (px / 2.0) * (px / 2.0); px = 2.0; }   // too small to draw: keep its light, spread over a pixel or two
         vA = a; vT = u;
         gl_PointSize = min(px * 2.6, 64.0);   // the soft halo round the point
         gl_Position = projectionMatrix * mv;
@@ -181,7 +181,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
       void main() {
         if (vA <= 0.002) discard;
         vec2 c = gl_PointCoord * 2.0 - 1.0; float r2 = dot(c, c); if (r2 > 1.0) discard;
-        float core = exp(-r2 * 14.0), halo = exp(-r2 * 3.5) * 0.35;
+        float core = exp(-r2 * 12.0), halo = exp(-r2 * 3.0) * 0.45;
         vec3 col = mix(uEdge, uCore, core * (1.0 - 0.6 * vT));
         gl_FragColor = vec4(col * uGain, (core + halo) * vA);
       }`,
@@ -275,7 +275,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
       if (!on) return setAnchor0(on);
       const bw = bowAt(_bow), B = bays.find((b) => distB(b, bw.x, bw.z) < b.r + b.edge * 0.6);
       if (!B) return setAnchor0(on);
-      let best = Infinity; for (const R of B.ringsW) best = Math.min(best, Math.hypot(R.x - bw.x, R.z - bw.z), Math.hypot(R.x - boat.position.x, R.z - boat.position.z));
+      let best = Infinity; for (const R of B.ringsW) best = Math.min(best, Math.hypot(R.x - bw.x, R.z - bw.z));
       if (best > GLOW.ringReach) return { ok: false, text: `No anchoring in ${B.name}: the chain tears up the bottom. Use a mooring ring.` };
       const r = setAnchor0(on);
       return r && r.ok && r.text ? { ok: true, text: `Made fast to a mooring ring in ${B.name}.` } : r;
@@ -375,6 +375,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
       emit(x + fx * u + sx * v, sea - 0.12 - Math.random() * 0.3, z + fz * u + sz * v, -fx * 0.35, -0.03, -fz * 0.35, E.swim.life * 1.2, E.swim.size * 1.2, E.swim.bright * w);
     }
   }
+  const count = { rain: 0 };   // tests: rain sparks made so far
   const SC = { fear: 0, ax: 0, az: 0, x: 0, z: 0 };   // what scares a fish most (reused)
   function scare(sx, sz, r) { const dx = SC.x - sx, dz = SC.z - sz, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { const k = 1 - d / r; if (k > SC.fear) { SC.fear = k; SC.ax = dx / d; SC.az = dz / d; } } }
   function fishEmit(bi, B, dt, fishing) {
@@ -437,7 +438,7 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
     while (rainAcc >= 1 && guard++ < 120) { rainAcc -= 1;
       const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * E.rain.radius, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
       const w = weightAt(B, x, z); if (w <= 0.01) continue;
-      emit(x, seaAt(x, z) - 0.03, z, 0, 0, 0, E.rain.life, E.rain.size, E.rain.bright * w); }
+      emit(x, seaAt(x, z) - 0.03, z, 0, 0, 0, E.rain.life, E.rain.size, E.rain.bright * w); count.rain++; }
     if (rainAcc > 200) rainAcc = 0;
   }
 
@@ -535,6 +536,6 @@ export function createGlowBays({ scene, state, player, boat, ocean, world, weath
     get level() { return cur ? curK : 0; },
     get bay() { return cur; },
     get live() { let n = 0; for (let i = 0; i < N; i++) { const age = tNow - aA[i * 4]; if (age >= 0 && age <= aA[i * 4 + 1]) n++; } return n; },
-    debug: { points, props, fish, parts: P, emit, onSteps: (B, x, z) => onSteps(B, x, z, B.I.x, B.I.z), weightAt },
+    debug: { points, props, fish, parts: P, count, emit, onSteps: (B, x, z) => onSteps(B, x, z, B.I.x, B.I.z), weightAt },
   };
 }
