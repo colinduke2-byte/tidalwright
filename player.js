@@ -191,6 +191,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const GS = { aim: false, dir: new THREE.Vector3(0, 0, 1), load: -1, recoil: 0, left: new THREE.Vector3(), leftOn: false };
   const GD = GS.dir, fireDir = new THREE.Vector3(0, 0, 1), _gw = new THREE.Vector3();   // where the gun points (smoothed), and the shot's line
   const AT = { kind: 'hop', u: 0, fromSeat: false, toSeat: false, edge: null };
+  const _deckN = new THREE.Vector3(0, 1, 0), groundUnder = (x, z) => surfaceAt(x, z, position.y + 0.45);   // for the foot planting
   const HS = { mode: 'helm', rudder: 0, trim: 0, tiller: null, tillerSide: -1 };
   const _edge = new THREE.Vector3(), _tool = new THREE.Vector3(), _till = new THREE.Vector3();
   // for presence (remote-players.js) and tests: what the body is doing beyond `mode`
@@ -365,7 +366,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     lockDist: 0, searchT: 0, inReach: false, full: 8, reach: 4, locked: false };
 
   const player = {
-    mode: 'helm', position, velocity, facing: 0, hand: ch.hand, model: ch.root, tool: 'spear', breath: 1, aim: null,
+    mode: 'helm', position, velocity, facing: 0, hand: ch.hand, handL: ch.handL, model: ch.root, tool: 'spear', breath: 1, aim: null,
     get charge() { return st.charging ? st.charge : 0; },
     get spearOut() { return spearSt.state !== 'hand'; },
     get underwater() { return player.mode === 'dive' && position.y < -0.45; },
@@ -1291,6 +1292,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const water = m === 'swim' || m === 'dive', tool = player.tool, T = st.transit;
     if (st.knockT > 0) st.knockT = Math.max(0, st.knockT - dt / 1.8);
     AS.mode = m; AS.speed = hs; AS.vy = st.vy; AS.yawRate = st.yawRate; AS.wade = st.wade; AS.slope = st.slope; AS.grounded = st.grounded;
+    // feet on what is under them (character.js / footplant.js): the ground, docks and steps on foot; the heeled deck aboard
+    AS.ground = m === 'walk' ? groundUnder : null; AS.groundN = m === 'crew' ? _deckN.setFromMatrixColumn(boat.group.matrixWorld, 1) : null; AS.indoors = !!player.indoors;
     AS.tool = tool; AS.holding = spearSt.state === 'hand'; AS.charge = st.charging ? st.charge : 0; AS.throwT = st.throwT / 0.3;
     AS.reload = tool === 'spear' ? Math.min(1, st.reloadT / RELOAD) : 0; AS.knocked = st.knockT; AS.strokePh = water ? st.ph : null;
     // swimming (agent F): which stroke, gliding, the duck-dive pike, the breath after surfacing, the plunge after a jump in
@@ -1515,7 +1518,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       if (player.breath <= 0 && !st.forceUp) { st.forceUp = true; player.say('Out of breath. Kicking for the surface.', t); }
       if (player.breath < 0.3 && !st.lowAirSaid) { st.lowAirSaid = true; player.say('Low on air. Head up for a breath.', t); }
       // a few bubbles from the mouth now and then; more often when the air runs low
-      st.bubbleT -= dt;
+      st.bubbleT -= dt * (anim.st.asc > 0.3 ? 3.5 : 1);     // on the way up: a stream of them, breathing out as the air expands
       if (st.bubbleT <= 0) { st.bubbleT = player.breath < 0.3 ? 0.7 : 2.6; if (player.breathBubbles !== false) bubbles(player.breath < 0.3 ? 4 : 3, position.x + Math.sin(st.yaw) * 0.7, position.y + 0.15, position.z + Math.cos(st.yaw) * 0.7, 0.12); }
     } else {
       // in the air: a surface sprint burns breath, a steady crawl gets it back slowly, resting gets it back fast

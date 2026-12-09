@@ -36,6 +36,7 @@
 //   and remote-players.js (other players). See the block comment above createAnimator.
 import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
+import { createFootPlant } from './footplant.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -920,15 +921,22 @@ export function buildCharacter(opts = {}) {
 
   // ---- secondary motion (no allocations) ----
   const S = {
-    t: 0, ph: 0, lastSpeed: 0, blinkAt: 2.6, blinkT: -1, seed: (opts.seed ?? 7) * 2654435761 >>> 0, back: 0,
+    t: 0, ph: 0, lastSpeed: 0, blinkAt: 2.6, blinkT: -1, seed: (opts.seed ?? 7) * 2654435761 >>> 0, back: 0, hang: 0, hangHold: 0,
     hatX: { x: 0, v: 0 }, hatZ: { x: 0, v: 0 }, hrX: { x: 0, v: 0 }, hrZ: { x: 0, v: 0 }, ribX: { x: 0, v: 0 }, ribY: { x: 0, v: 0 },
     t1x: { x: 0, v: 0 }, t1z: { x: 0, v: 0 }, t2x: { x: 0, v: 0 }, t2z: { x: 0, v: 0 }, bagX: { x: 0, v: 0 }, bagZ: { x: 0, v: 0 },
-    scX: { x: 0, v: 0 }, scZ: { x: 0, v: 0 },
+    scX: { x: 0, v: 0 }, scZ: { x: 0, v: 0 }, cordX: { x: 0, v: 0 }, cordZ: { x: 0, v: 0 },
+    talkT: 0, talkOpen: 0, talkGoal: 0, sylT: 0, sylDur: 1,
   };
   const rand = () => { S.seed = (Math.imul(S.seed, 1664525) + 1013904223) >>> 0; return S.seed / 4294967296; };
-  // squint 0..1 is for the game to set (glare, rain in the face); the rest of the expression follows the state by itself
-  const face = { blink: 1, brow: 0, gazeX: 0, gazeY: 0, squint: 0 };
-  const X = { sq: 0, press: 0, effort: 0, joy: 0, wet: 0, wetT: 0, wetSet: 0 };   // gaze -1..1: the eyes glance left (+x) / up before the head follows       // the animator may narrow the eyes and move the brows (effort, surprise)
+  // squint 0..1 is for the game to set (glare, rain in the face); the rest of the expression follows the state by itself.
+  // mood: a mouth and brow shape for the game to set ('' = none, else a name in MOODS); autoMood is the animator's own
+  // (a gasp on surfacing, a grin with a catch, a grimace in a hard fight). talk 0..1: the mouth moves by syllables while a
+  // line is on screen (townsfolk, crew, the player's own barks); tip 0..1 tips the hat back off the brow.
+  const face = { blink: 1, brow: 0, gazeX: 0, gazeY: 0, squint: 0, mood: '', autoMood: '', talk: 0, talkAct: 0, breathe: 0, tip: 0 };
+  const X = { sq: 0, press: 0, effort: 0, joy: 0, wet: 0, wetT: 0, wetSet: 0, sx: 1, sy: 1, dy: 0, br: 0, kn: 0 };   // gaze -1..1: the eyes glance left (+x) / up before the head follows
+  // where a hat hangs on its cord at the surface: against the upper back, crown out (chest space)
+  const HANG = { y: 0.13, z: -0.165, rx: -1.32 };
+  const mA = new THREE.Matrix4(), mB2 = new THREE.Matrix4(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), pA = new THREE.Vector3(), pB = new THREE.Vector3(), sA = new THREE.Vector3(), eA = new THREE.Euler();
   function updateSecondary(dt, ctx) {
     dt = clamp(dt || 0, 0, 0.05);
     const speed = ctx?.speed ?? 0, yawRate = clamp(ctx?.yawRate ?? 0, -8, 8);
@@ -948,22 +956,34 @@ export function buildCharacter(opts = {}) {
       lid = u >= 1 ? 1 : Math.max(0.08, Math.abs(1 - 2 * u));
       if (u >= 1) { S.blinkT = -1; S.blinkAt = t + (rand() < 0.2 ? 0.18 : 2.2 + rand() * 3.2); }
     } else if (S.blinkAt - t > 8) S.blinkAt = t + 1;      // the clock jumped (load, test hook)
-    // expression: small and calm. Eyes narrow in glare, spray or a hard pull; the mouth presses shut under water (holding
-    // a breath) and sets with effort (a knitted brow from the animator, a fast swim); a lifted brow brings a slight smile.
+    // expression: eyes narrow in glare, spray or a hard pull; the mouth presses shut under water (holding a breath) and
+    // sets with effort (a knitted brow from the animator, a fast swim); a lifted brow brings a slight smile. On top of that
+    // a mood (face.mood from the game, else face.autoMood from the animator) and the talk loop.
     const mode = ctx?.mode, under = mode === 'dive' || (water && mask.visible && mode !== 'swim');
     const eff = Math.max(clamp(-face.brow, 0, 1), mode === 'swim' ? clamp((speed - 1.6) / 1.4, 0, 0.8) : 0, mode !== 'helm' && !water ? clamp((speed - 4.2) / 3, 0, 0.5) : 0);
     const kx = damp(6, dt);
     // glare: facing a low sun by day (less under a brim, none under water)
     const hm = head.matrixWorld.elements, sd = SHARED.sunDir.value, fl = Math.hypot(hm[8], hm[9], hm[10]) || 1;
-    const glare = under ? 0 : clamp(((hm[8] * sd.x + hm[9] * sd.y + hm[10] * sd.z) / fl - 0.45) / 0.4, 0, 1) * (1 - SHARED.night.value) * clamp(1.25 - sd.y, 0.35, 1) * (hatKind === 'hat' && hat.visible ? 0.4 : 0.75);
+    const glare = under ? 0 : clamp(((hm[8] * sd.x + hm[9] * sd.y + hm[10] * sd.z) / fl - 0.45) / 0.4, 0, 1) * (1 - SHARED.night.value) * clamp(1.25 - sd.y, 0.35, 1) * (hatKind === 'hat' && hat.visible && S.hang < 0.5 ? 0.4 : 0.75);
     X.sq += (clamp(Math.max(face.squint, glare, eff * 0.45, mode === 'swim' ? 0.25 : 0), 0, 1) - X.sq) * kx;
     X.press += ((under ? 1 : 0) - X.press) * kx; X.effort += (eff - X.effort) * kx; X.joy += (clamp(face.brow, 0, 1) - X.joy) * kx;
+    const M = MOODS[face.mood] ?? MOODS[face.autoMood] ?? MOODS[''], km = damp(9, dt);
+    X.sx += (M[0] - X.sx) * km; X.sy += (M[1] - X.sy) * km; X.dy += (M[2] - X.dy) * km; X.br += (M[3] - X.br) * km; X.kn += (M[4] - X.kn) * km;
+    // talking: syllables of 0.09 to 0.22 s, the mouth opening by a random amount on each, a short rest between words
+    const talk = under ? 0 : clamp(Math.max(face.talk, face.talkAct), 0, 1);
+    if (talk > 0.01) {
+      if ((S.sylT -= dt) <= 0) { const rest = rand() < 0.16; S.sylT = S.sylDur = rest ? 0.16 + rand() * 0.2 : 0.1 + rand() * 0.12; S.talkGoal = rest ? 0 : 0.4 + rand() * 0.6; }
+    } else S.talkGoal = 0;
+    S.talkOpen += (S.talkGoal * talk * Math.sin(PI * clamp(1 - S.sylT / S.sylDur, 0, 1)) - S.talkOpen) * damp(30, dt);   // each syllable opens and closes
+    const brth = clamp(face.breathe, 0, 1);       // a breath taken: the mouth opens (the crawl's turn to air, panting)
     const open = Math.max(0.07, lid * face.blink * (1 - 0.5 * X.sq));
     eyes.scale.y = open; lids.position.y = LID_Y - (1 - open) * LID_DROP;
-    brows.position.y = BROW_Y + face.brow * 0.009 - X.sq * 0.004; brows.rotation.x = -face.brow * 0.1;
+    const browUp = face.brow + X.br;
+    brows.position.y = BROW_Y + browUp * 0.009 - X.sq * 0.004 - X.kn * 0.0045; brows.rotation.x = -browUp * 0.1; brows.scale.x = 1 - 0.13 * X.kn;
     iris.position.x = clamp(face.gazeX, -1, 1) * 0.0055; iris.position.y = clamp(face.gazeY, -1, 1) * 0.003;
-    mouth.scale.set(1 - 0.16 * X.press + 0.1 * X.effort + 0.14 * X.joy, 1 + 0.35 * X.press + 0.9 * X.effort, 1);
-    mouth.position.y = MOUTH_Y + 0.0025 * X.joy - 0.0015 * X.effort;
+    const ov = Math.max(S.talkOpen * 2.2, brth * 1.8) * (1 - X.press);
+    mouth.scale.set((1 - 0.16 * X.press + 0.1 * X.effort + 0.14 * X.joy) * X.sx * (1 - 0.12 * Math.min(1, ov)), (1 + 0.35 * X.press + 0.9 * X.effort) * (X.sy * (1 - X.press * 0.6) + X.press * 0.6) + ov, 1);
+    mouth.position.y = MOUTH_Y + 0.0025 * X.joy - 0.0015 * X.effort + X.dy - 0.0012 * ov;
     // wet look: soaked in the water, then drying over about a minute and a half in the air (rig.autoWet = false to drive setWet by hand)
     if (rig.autoWet) {
       const soak = mode === 'swim' || mode === 'dive' || !!ctx?.water;
@@ -976,17 +996,35 @@ export function buildCharacter(opts = {}) {
     spring(S.hrZ, clamp(-yawRate * 0.03, -0.16, 0.16) + (water ? Math.sin(t * 0.9 + 1) * 0.05 : 0), 70, 8, dt);
     hairB.rotation.set(S.hrX.x, 0, S.hrZ.x);
 
-    // hat: leans back when you speed up, into a turn, nods with each step; pushed back on the head while the mask is on
+    // hat: leans back when you speed up, into a turn, nods with each step; pushed back on the head while the mask is on or
+    // face.tip asks; in the water at the surface it hangs on its cord down the back (a bandana stays on), and goes back on a
+    // moment after you climb out
     const flut = Math.sin(t * 9.3) * 0.5 + Math.sin(t * 14.1 + 1) * 0.3;
     if (hasHat) {
-      const wantBack = mask.visible && hatKind === 'hat' ? 1 : 0;
+      const wantBack = Math.max(mask.visible && hatKind === 'hat' ? 1 : 0, clamp(face.tip, 0, 1));
       S.back += (wantBack - S.back) * (1 - Math.exp(-7 * dt));
       if (Math.abs(wantBack - S.back) < 0.002) S.back = wantBack;
+      const wantHang = hatKind !== 'bandana' && (mode === 'swim' || mode === 'dive' || (water && mode !== 'helm')) ? 1 : 0;
+      if (wantHang) S.hangHold = 0.7; else S.hangHold = Math.max(0, S.hangHold - dt);        // out of the water: a moment, then back on
+      S.hang += ((wantHang || S.hangHold > 0 ? 1 : 0) - S.hang) * (1 - Math.exp(-(wantHang ? 9 : 4) * dt));
+      if (S.hang < 0.002) S.hang = 0; else if (S.hang > 0.998) S.hang = 1;
       spring(S.hatX, -accel * 0.012 - run * 0.07 + step * 0.03, 90, 9, dt);
       spring(S.hatZ, -yawRate * 0.035, 70, 8, dt);
       const b = S.back, e = b * b * (3 - 2 * b);
       hatPivot.position.set(0, -0.02 * e, -0.075 * e);
       hatPivot.rotation.set(clamp(S.hatX.x, -0.35, 0.35) - 0.5 * e + (water ? Math.sin(t * 1.7) * 0.04 * e : 0), 0, clamp(S.hatZ.x, -0.3, 0.3));
+      if (S.hang > 0) {
+        // on its cord: the pose against the back, in the hat bone's frame (the hat bone rides the head, so undo the neck)
+        const h = S.hang * S.hang * (3 - 2 * S.hang);
+        spring(S.cordX, (water ? Math.sin(t * 1.3) * 0.12 : 0) + clamp(-accel * 0.01, -0.3, 0.3), 30, 5, dt);
+        spring(S.cordZ, clamp(yawRate * 0.06, -0.3, 0.3) + (water ? Math.sin(t * 0.8 + 2) * 0.1 : 0), 26, 5, dt);
+        hat.updateWorldMatrix(true, false);      // (and every bone above it, the chest among them)
+        eA.set(HANG.rx + S.cordX.x, 0, S.cordZ.x); qA.setFromEuler(eA);
+        mA.compose(pA.set(0, HANG.y, HANG.z), qA, sA.set(1, 1, 1));
+        mB2.copy(hat.matrixWorld).invert().multiply(chest.matrixWorld).multiply(mA);       // hat bone <- world <- chest <- hang
+        mB2.decompose(pB, qB, sA);
+        hatPivot.position.lerp(pB, h); hatPivot.quaternion.slerp(qB, h);
+      }
       spring(S.ribX, clamp(speed * 0.06 + flut * run * 0.12 + accel * 0.008, -0.3, 0.6), 60, 7, dt);
       spring(S.ribY, clamp(yawRate * 0.12 + flut * 0.05 * run + Math.sin(t * 1.1) * 0.04, -0.7, 0.7), 40, 6, dt);
       ribbon.rotation.set(-S.ribX.x, S.ribY.x, 0);
@@ -1005,12 +1043,11 @@ export function buildCharacter(opts = {}) {
     spring(S.scX, clamp(-speed * 0.05 - flut * run * 0.15 - accel * 0.006 - (water ? 0.3 + Math.sin(t * 1.5) * 0.15 : 0), -0.9, 0.3), 70, 8, dt);
     spring(S.scZ, clamp(yawRate * 0.08, -0.5, 0.5) + flut * run * 0.08, 50, 7, dt);
     scarf.rotation.set(S.scX.x, 0, S.scZ.x);
-    // creel: bounces with each step, swings out in a turn, floats a little in the water
-    spring(S.bagX, (water ? 0.18 + Math.sin(t * 1.2) * 0.06 : step * 0.16 * (0.5 + run)) + accel * 0.006, 80, 8, dt);
-    spring(S.bagZ, clamp(yawRate * 0.05, -0.3, 0.3) + (water ? 0 : Math.cos(S.ph) * 0.05 * Math.min(1, speed)), 60, 8, dt);
+    // creel: bounces with each step, swings out in a turn; in the water it lies back along the body and sways with the swell
+    spring(S.bagX, (water ? 0.02 + Math.sin(t * 1.2) * 0.05 : step * 0.16 * (0.5 + run)) + accel * 0.006, water ? 30 : 80, water ? 5 : 8, dt);
+    spring(S.bagZ, clamp(yawRate * 0.05, -0.3, 0.3) + (water ? Math.sin(t * 0.9 + 0.6) * 0.12 : Math.cos(S.ph) * 0.05 * Math.min(1, speed)), water ? 24 : 60, water ? 4 : 8, dt);
     creel.rotation.set(clamp(S.bagX.x, -0.2, 0.6), 0, clamp(S.bagZ.x, -0.4, 0.4));
   }
-
   // restyle(opts): the same rig in another look (the same options as buildCharacter). Only the mesh is remade: the skeleton,
   // the pose, the animator and anything held in the hands stay as they are. About 70 ms (twice that with a suit).
   function restyle(o = {}) {
@@ -1109,6 +1146,21 @@ const DUCK_AUTO = 0.55;     // s: the length of a duck-dive (player.js DUCK_TIME
 export function finRest(ph) { const u = ph / (4 * Math.PI), x = (u - Math.floor(u) - 0.84) / 0.18; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; }
 const T_HOP = [0, 0.14, 0.46, 0.76, 0.9, 1], T_DIVE = [0, 0.16, 0.42, 1], T_CLIMB = [0, 0.16, 0.36, 0.58, 0.8, 1];
 const ROD_PITCH = [0.95, 0.95, 0.5, 0.62, 0.62, 0.6, 0.6, 1.3, 0.9];
+// Mouth and brow shapes (rig.face.mood / autoMood): [mouth width, mouth height, mouth up (m), brows up, brows knit]
+export const MOODS = {
+  '': [1, 1, 0, 0, 0], smile: [1.12, 1, 0.0018, 0.25, 0], grin: [1.3, 1.9, 0.0015, 0.45, 0], laugh: [1.25, 2.6, 0.0005, 0.6, 0],
+  gasp: [0.78, 3.0, -0.002, 0.75, 0], O: [0.7, 2.6, -0.0015, 0.3, 0], shout: [1.15, 2.8, -0.002, -0.3, 0.8],
+  frown: [0.9, 0.8, -0.0022, -0.35, 0.7], grimace: [1.35, 0.7, -0.0005, -0.5, 0.9], worry: [0.92, 1, -0.0012, 0.4, 0.6],
+};
+// The weather the characters feel (rain wets them and hunches them, a storm has them hold their hats). index.html hands the
+// weather over once; a caller can also give S.rain / S.storm / S.wind per character (and S.sheltered under a roof).
+const ENV = { weather: null };
+// the sole's pitch through a walking step (+ = toe down) at s = sin, c = cos of the leg's phase (c > 0: the swing)
+const sole = (s, c) => (c > 0 ? -0.05 - 0.2 * Math.max(0, s) + 0.95 * Math.max(0, -s) ** 3 : -0.25 * sstep((s - 0.6) / 0.4) + 0.9 * Math.max(0, (-s - 0.2) / 0.8) ** 1.5);
+// the idle bank and the one-shot reactions: seconds each
+const FID_DUR = { stretch: 2.8, sky: 2.6, shade: 2.8, look: 2.0, hat: 1.7, knife: 2.0, neck: 2.2, rub: 2.6, wipe: 1.5, cheer: 1.7, shake: 1.3, dust: 1.6 };
+const FID_LIST = [];
+export function setCharacterWeather(w) { ENV.weather = w ?? null; }
 
 export function createAnimator(rig) {
   const P = mk({}), cur = mk({}), CR = mk({}), BR = mk({}), XF = mk({}), D = rig.dims;
@@ -1116,13 +1168,19 @@ export function createAnimator(rig) {
     lookY: 0, lookX: 0, lookTY: 0, lookTX: 0, lookAt: 1.5, world: 0, shiftGoal: 0.7, seed: 0x9e3779b9, clip: '', blendT: 0, snap: true, whipT: 9, lastRod: 0, haul: 0, breath: 0,
     wL: 0, wR: 0, eLik: 0, eRik: 0, aimR: 0, aimL: 0, rodPitch: 0.95, knock: 0, wet: 0,
     stroke: 0, cw: 0, spr: 0, kick: 0, airD: 0, xf: 0, xfDur: 0,     // swimming (agent F)
-    wvP: 0, wvR: 0, duckK: 0, duckU: 0, duckAuto: 0, wasSwim: false, asc: 0, shal: 0 };   // the swimming overhaul (Phase 5)
+    wvP: 0, wvR: 0, duckK: 0, duckU: 0, duckAuto: 0, wasSwim: false, asc: 0, shal: 0,   // the swimming overhaul (Phase 5)
+    turnPh: 0, stopT: 9, stopAmp: 0, peakHs: 0, runT: 0, tired: 0, rain: 0, storm: 0, wind: 0, night: 0, deck: 0, deckRoll: 0, deckTilt: 0,   // Phase 9 (charanim)
+    fid: '', fidU: 0, fidDur: 1, fidW: 0, fidReact: false, fidSide: 1, fidL: new THREE.Vector3(), fidLW: 0, fidNext: 6, stillT: 0, mood: '', brim: 0,
+    sitting: false, sitW: 0, sitSlump: 0, actRaw: null, actName: '', actKind: '', actT: 0, actOff: 0, gestT: 0, gestL: 0, gestR: 0, gL2: 0, gR2: 0, wasClimb: false, breathe: 0 };
+  const AH = { wL: 0, wR: 0 }, fp = createFootPlant(rig);
   const tL = new THREE.Vector3(0.16, 0, 0.28), tR = new THREE.Vector3(-0.16, 0, 0.28), gL = new THREE.Vector3(), gR = new THREE.Vector3();
   const qFK = new THREE.Quaternion(), qIK = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vx = new THREE.Vector3(), dirL = new THREE.Vector3();
   const ZAX = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(0, 0, 0, 'ZXY'), secCtx = { t: 0, speed: 0, mode: 'walk', water: false, yawRate: 0 };
   const rnd = () => { st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0; return st.seed / 4294967296; };
-  const anim = { state: 'idle', cur, target: P, st, rig, update, snap() { st.snap = true; } };
+  st.seed = (st.seed ^ Math.imul((rig.bones?.length ?? 0) + Math.round((rig.root.id ?? 0) * 7919), 2654435761)) >>> 0;   // each person a little different
+  st.sitSlump = rnd(); st.actOff = rnd() * 40; st.fidNext = 5 + rnd() * 6;
+  const anim = { state: 'idle', cur, target: P, st, rig, update, snap() { st.snap = true; }, react, feet: fp };
 
   const setP = (K) => { for (let i = 0; i < KEYS.length; i++) P[KEYS[i]] = K[KEYS[i]]; };
   const mixP = (A, B, s) => { for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; P[k] = A[k] + (B[k] - A[k]) * s; } };
@@ -1141,19 +1199,31 @@ export function createAnimator(rig) {
   function ground(dt, t, S, hs) {
     const A = clamp(hs / 6, 0, 1), run = sstep((hs - 3.7) / 1.6), wd = st.wade;
     st.mb += ((hs > 0.2 ? 1 : 0) - st.mb) * damp(10, dt);
-    const stride = lerp(1.45, 2.7, A) * (1 - 0.3 * wd);     // the stride follows the distance covered, so feet never skate
+    // the stride follows the distance covered, so feet never skate; a long, soft walking stride (a walk that reads as about
+    // 2 m/s at the game's 3.3), a run's stride at a run
+    const stride = lerp(1.6, 2.8, A) * (1 - 0.3 * wd);
     st.ph += hs * dt * TAU / stride;
     const mb = st.mb, idle = 1 - mb, sw = Math.sin(st.ph), cw = Math.cos(st.ph), br = Math.sin(st.breath), br2 = Math.sin(st.breath - 0.9);
+    const tired = st.tired, walk = 1 - run;
     setP(REST);
-    const amp = (0.4 + 0.5 * A) * mb, fwd = (0.22 * wd + 0.08 * run) * mb;
+    const amp = (0.41 + 0.5 * A) * mb, fwd = (0.22 * wd + 0.08 * run) * mb;
     P.lLx = -sw * amp - fwd; P.lRx = sw * amp - fwd;
-    const lift = 0.6 + 0.75 * A + 0.75 * wd, kl = Math.max(0, cw), kr = Math.max(0, -cw);
-    P.kL = 0.07 + mb * (kl * lift + 0.1 * (1 - kl) + run * 0.55 * Math.max(0, -sw));     // lift in the swing, heel kicks up behind in a run
-    P.kR = 0.07 + mb * (kr * lift + 0.1 * (1 - kr) + run * 0.55 * Math.max(0, sw));
-    P.fL = -P.kL * 0.42 + mb * (0.4 * Math.max(0, -sw) - 0.22 * Math.max(0, sw) * (1 - kl));   // push off the toes, land on the heel
-    P.fR = -P.kR * 0.42 + mb * (0.4 * Math.max(0, sw) - 0.22 * Math.max(0, -sw) * (1 - kr));
-    // hips: up over the standing leg in a walk, a bounce in a run; weight moves over the standing foot
-    P.pelvisY = 0.86 - mb * lerp(0.032 * sw * sw, 0.05 * cw * cw * (1 + A), run) - 0.015 * A * mb - 0.006 * idle * (0.5 + 0.5 * br);
+    const lift = 0.5 + 0.55 * A + 0.75 * wd + 0.3 * run, kl0 = Math.max(0, cw), kr0 = Math.max(0, -cw), kl = kl0 * lerp(kl0, 1, run), kr = kr0 * lerp(kr0, 1, run), load = 0.16 * walk;   // (a walk bends the knee late in the swing, not with the thigh still back)
+    // swing: the knee lifts; stance: it gives a little as the weight comes on; a run: the heel kicks up behind
+    P.kL = 0.07 + mb * (kl * lift + (0.1 + load * Math.max(0, sw)) * (1 - kl) + run * 0.55 * Math.max(0, -sw));
+    P.kR = 0.07 + mb * (kr * lift + (0.1 + load * Math.max(0, -sw)) * (1 - kr) + run * 0.55 * Math.max(0, sw));
+    // the sole's pitch through a walking step (+ = toe down): toe up at the heel strike, flat in the stance, rolling off the
+    // toe, and about level coming through (never toes-down while passing); a run keeps its push off the toes
+    const fWL = sole(sw, cw) - P.lLx - P.kL, fWR = sole(-sw, -cw) - P.lRx - P.kR;
+    const fRL = -P.kL * 0.42 + mb * (0.4 * Math.max(0, -sw) - 0.22 * Math.max(0, sw) * (1 - kl));
+    const fRR = -P.kR * 0.42 + mb * (0.4 * Math.max(0, sw) - 0.22 * Math.max(0, -sw) * (1 - kr));
+    P.fL = idle * -P.kL * 0.42 + mb * lerp(fWL, fRL, run); P.fR = idle * -P.kR * 0.42 + mb * lerp(fWR, fRR, run);
+    // for the foot planting: which foot is on the ground by the walk's phase, and how far its heel is up (a run is left alone)
+    const plantW = mb * (1 - run);
+    fp.stance[0] = idle + plantW * clamp(0.5 - cw * 3, 0, 1); fp.stance[1] = idle + plantW * clamp(0.5 + cw * 3, 0, 1);
+    fp.heel[0] = plantW * 0.15 * Math.sin(Math.max(0, sole(sw, cw))); fp.heel[1] = plantW * 0.15 * Math.sin(Math.max(0, sole(-sw, -cw)));
+    // hips: up over the standing leg in a walk (and a touch lower overall), a bounce in a run; weight over the standing foot
+    P.pelvisY = 0.86 - mb * lerp(0.05 * sw * sw + 0.012, 0.05 * cw * cw * (1 + A), run) - 0.015 * A * mb - 0.006 * idle * (0.5 + 0.5 * br) * (1 + 2 * tired);
     P.pelvisX = -cw * 0.024 * mb * (1 - 0.6 * run);
     P.roll = -cw * 0.04 * mb * (1 - 0.4 * run);
     P.chZ = cw * 0.035 * mb;
@@ -1162,18 +1232,36 @@ export function createAnimator(rig) {
     P.aLx = sw * armA - 0.3 * wd * mb; P.aRx = -sw * armA - 0.3 * wd * mb;
     P.eL = -(0.2 + mb * (0.3 * Math.max(0, -sw) + run * 1.25) + 0.65 * wd); P.eR = -(0.2 + mb * (0.3 * Math.max(0, sw) + run * 1.25) + 0.65 * wd);
     P.aLz = 0.15 + 0.5 * wd + 0.012 * br * idle + 0.05 * run * mb; P.aRz = -P.aLz;      // arms out for balance in the water
-    P.pitch = 0.02 + (0.05 + 0.17 * A) * mb + clamp(st.accF * 0.012, -0.16, 0.14) + (S.slope ?? 0) * 0.12 * mb + 0.08 * wd * mb;
-    P.chX = 0.03 + 0.07 * A * mb + 0.02 * br * (idle + 0.6 * run);
-    const lean = clamp(-(S.yawRate ?? 0) * 0.042 * (0.25 + A), -0.26, 0.26);            // bank into turns, the head stays level and looks in
-    P.roll += lean; P.chZ += lean * 0.5; P.nkZ = -lean * 0.9; P.nkY = clamp((S.yawRate ?? 0) * 0.06, -0.4, 0.4) * mb;
+    // a run leans well into it; starting off leans forward, pulling up leans back
+    P.pitch = 0.02 + (0.05 + 0.17 * A + 0.12 * run) * mb + clamp(st.accF * 0.012, -0.16, 0.14) + (S.slope ?? 0) * 0.12 * mb + 0.08 * wd * mb;
+    P.chX = 0.03 + 0.07 * A * mb + (0.02 + 0.05 * tired) * br * (idle + 0.6 * run);
+    const yr = S.yawRate ?? 0, lean = clamp(-yr * 0.042 * (0.25 + A), -0.26, 0.26);            // bank into turns, the head stays level and looks in
+    P.roll += lean; P.chZ += lean * 0.5; P.nkZ = -lean * 0.9; P.nkY = clamp(yr * 0.06, -0.4, 0.4) * mb;
+    P.twist += clamp(yr * 0.05, -0.3, 0.3) * mb * (1 - 0.5 * run);                        // the hips lead into a turn
     P.nkX = -P.pitch * 0.6 - 0.03;
+    // turning on the spot: small steps round instead of spinning on the soles
+    const spot = idle * sstep((Math.abs(yr) - 1.2) / 1.5);
+    st.turnPh += Math.abs(yr) * dt * 2.2 * (spot > 0.01 ? 1 : 0);
+    if (spot > 0.01) {
+      const a = Math.max(0, Math.sin(st.turnPh)), b = Math.max(0, -Math.sin(st.turnPh));
+      P.kL += 0.45 * a * spot; P.lLx -= 0.22 * a * spot; P.fL -= 0.2 * a * spot; P.kR += 0.45 * b * spot; P.lRx -= 0.22 * b * spot; P.fR -= 0.2 * b * spot;
+      fp.stance[0] -= sstep(a * 3) * spot; fp.stance[1] -= sstep(b * 3) * spot;
+      P.nkY += clamp(yr * 0.08, -0.4, 0.4) * spot;                                       // the head looks round first
+    }
     // standing still: weight on one leg, breathing, looking around
-    const s = st.shift;
+    const s = st.shift * (1 - st.deck);
     P.pelvisX += 0.03 * s * idle; P.roll += 0.04 * s * idle; P.chZ += -0.055 * s * idle; P.nkZ += 0.02 * s * idle;
     P.kR += 0.24 * Math.max(0, s) * idle; P.lRx -= 0.1 * Math.max(0, s) * idle; P.fR += 0.12 * Math.max(0, s) * idle;
     P.kL += 0.24 * Math.max(0, -s) * idle; P.lLx -= 0.1 * Math.max(0, -s) * idle; P.fL += 0.12 * Math.max(0, -s) * idle;
     P.nkY += st.lookY * idle; P.nkX += st.lookX * idle; P.chY += st.lookY * 0.22 * idle;
     P.aLx += 0.02 * br2 * idle; P.aRx += 0.02 * br2 * idle;
+    context(dt, t, S, idle, mb);
+    // stopping from a run: the body carries on a little, the knees take it, the arms swing through, then it settles
+    if (st.stopT < 0.75) {
+      const u = st.stopT / 0.75, e = Math.sin(u * PI) * (1 - u * 0.5) * st.stopAmp * idle;
+      P.pitch += 0.2 * e; P.chX += 0.08 * e; P.kL += 0.32 * e; P.kR += 0.22 * e; P.lLx -= 0.3 * e; P.lRx -= 0.05 * e; P.fL -= 0.0 * e; P.fR -= 0.17 * e;
+      P.pelvisY -= 0.05 * e; P.aLx -= 0.55 * e; P.aRx -= 0.45 * e; P.eL -= 0.3 * e; P.eR -= 0.3 * e; P.nkX -= 0.1 * e;
+    }
     // in the air: reach up on the way up, arms out and legs feeling for the ground on the way down
     if (st.air > 0.01) {
       const a = st.air, up = clamp((S.vy ?? 0) / 3, -1, 1) * 0.5 + 0.5, L = (k, v) => towardK(k, v, a);
@@ -1191,6 +1279,87 @@ export function createAnimator(rig) {
       P.pitch += 0.2 * e; P.chX += 0.12 * e; P.aLx -= 0.35 * e; P.aRx -= 0.35 * e; P.aLz += 0.25 * e; P.aRz -= 0.25 * e; P.nkX -= 0.15 * e;
     }
     return st.air > 0.5 ? 'air' : mb < 0.5 ? 'idle' : wd > 0.45 ? 'wade' : run > 0.5 ? 'run' : 'walk';
+  }
+
+  // ---- context: the weather, the deck, being out of breath; and the idle bank (B1) ----
+  // Layers on the standing and walking pose: a hunch in the rain, soft knees and a wide stance on a moving deck, hands on
+  // the knees after a long run. Standing still for a while plays a short idle from a bank chosen by the context (a stretch,
+  // a look at the sky, the hand to the hat, a check of the knife, rubbing the arms on a cold night, wiping the rain off the
+  // face, a look over the shoulder); anim.react(kind) plays a one-shot ('cheer', 'shake', 'dust', 'stretch', ...).
+  function context(dt, t, S, idle, mb) {
+    const rain = st.rain, tired = st.tired, dk = st.deck;
+    if (rain > 0.01) {         // hunched against the rain: shoulders up, head down, arms in
+      const r = rain * (0.5 + 0.5 * idle);
+      P.chX += 0.1 * r; P.nkX += 0.14 * r; P.aLz -= 0.07 * r * idle; P.aRz += 0.07 * r * idle; P.eL -= 0.4 * r * idle; P.eR -= 0.4 * r * idle; P.pitch += 0.03 * r;
+    }
+    if (dk > 0.01) {           // a deck that heels and pitches: knees soft, feet wide, arms ready
+      const k = dk * (0.6 + 0.4 * idle);
+      P.kL += 0.16 * k; P.kR += 0.16 * k; P.lLx -= 0.08 * k; P.lRx -= 0.08 * k; P.fL -= 0.08 * k; P.fR -= 0.08 * k; P.pelvisY -= 0.025 * k;
+      P.lLz += 0.07 * k * idle; P.lRz -= 0.07 * k * idle; P.aLz += 0.12 * k; P.aRz -= 0.12 * k;
+      P.chZ += clamp(-st.deckRoll * 0.35, -0.12, 0.12) * idle;    // the chest leans uphill a little against the roll
+    }
+    if (tired > 0.3 && idle > 0.01) {    // out of breath after a long run: bent over, hands on the knees
+      const k = sstep((tired - 0.3) / 0.4) * idle * (1 - st.fidW);
+      P.pitch += 0.42 * k; P.chX += 0.12 * k + 0.05 * Math.sin(st.breath) * k; P.nkX -= 0.32 * k;
+      P.kL += 0.3 * k; P.kR += 0.3 * k; P.lLx -= 0.32 * k; P.lRx -= 0.32 * k; P.pelvisY -= 0.04 * k;
+      P.aLx += (-0.62 - P.aLx) * k; P.aRx += (-0.62 - P.aRx) * k; P.eL += (-0.25 - P.eL) * k; P.eR += (-0.25 - P.eR) * k; P.aLz += (0.22 - P.aLz) * k; P.aRz += (-0.22 - P.aRz) * k;
+    }
+    if (st.fidW > 0.004) fidgetPose(t, st.fidW * Math.max(idle, st.fidReact ? 0.6 : 0));
+  }
+  // the bank: [name, seconds]; which ones are offered depends on the context (see pickFidget)
+  function pickFidget(S) {
+    const day = st.night < 0.5, list = FID_LIST; list.length = 0;
+    if (st.rain > 0.3) list.push('wipe', 'wipe', rig.hasHat ? 'hat' : 'look', 'sky');
+    else if (st.night > 0.6) list.push('rub', 'sky', 'look', 'neck', 'stretch');
+    else { list.push('stretch', 'sky', 'look', 'neck', 'knife'); if (day) list.push('shade'); if (rig.hasHat) list.push('hat'); }
+    return list[Math.floor(rnd() * list.length) % list.length];
+  }
+  function fidgetPose(t, w) {
+    const u = st.fidU / st.fidDur, e = w * sstep(u / 0.22) * (1 - sstep((u - 0.75) / 0.25)), k = st.fid;
+    const tw = (key, v) => { P[key] += (v - P[key]) * e; };
+    st.fidLW = 0;
+    if (k === 'stretch') {
+      tw('aLx', -2.85); tw('aRx', -2.85); tw('aLz', 0.4); tw('aRz', -0.4); tw('eL', -0.35); tw('eR', -0.35);
+      P.chX -= 0.14 * e; P.nkX -= 0.3 * e; P.pitch -= 0.05 * e; P.pelvisY += 0.01 * e;
+      if (u > 0.25 && u < 0.7) st.mood = 'O';
+    } else if (k === 'sky') { P.nkX -= 0.62 * e; P.chX -= 0.08 * e; P.nkY += 0.25 * Math.sin(u * 3) * e; }
+    else if (k === 'shade' || k === 'look') {      // a hand to the brow, looking out to sea; or a look back over the shoulder
+      const side = st.fidSide;
+      if (k === 'shade') { st.fidLW = e; st.fidL.set(0.04, 0.6, 0.16); P.nkY += 0.45 * side * e; P.nkX -= 0.1 * e; P.chY += 0.15 * side * e; }
+      else { P.nkY += 1.0 * side * e; P.chY += 0.4 * side * e; P.twist += 0.1 * side * e; }
+    } else if (k === 'hat') {                       // the hand to the brim, setting the hat straight
+      st.fidLW = e; st.fidL.set(0.11, 0.62 + 0.015 * Math.sin(u * 14), 0.15); P.nkX += 0.08 * e; rig.face.tip = Math.max(rig.face.tip, 0.35 * Math.sin(u * PI) * e);
+    } else if (k === 'knife') { st.fidLW = e; st.fidL.set(0.12, -0.2, 0.13); P.nkX += 0.5 * e; P.nkY += 0.25 * e; P.chX += 0.08 * e; }
+    else if (k === 'neck') { st.fidLW = e; st.fidL.set(0.02, 0.38, -0.04); P.nkZ += 0.3 * Math.sin(u * TAU * 1.5) * e; P.nkX -= 0.12 * e; }
+    else if (k === 'rub') {                         // cold: arms across, rubbing the upper arms
+      const r = Math.sin(t * 9) * 0.15;
+      tw('aLx', -0.75 + r); tw('aRx', -0.75 - r); tw('aLz', -0.05); tw('aRz', 0.05); tw('eL', -2.05); tw('eR', -2.05); tw('aLy', 0.6); tw('aRy', -0.6);
+      P.chX += 0.1 * e; P.nkX += 0.12 * e;
+    } else if (k === 'wipe') {                      // the forearm across the face
+      const sweep = Math.sin(u * PI * 2) * 0.5;
+      tw('aLx', -1.75); tw('eL', -2.25); tw('aLz', 0.25 + sweep); tw('aLy', -0.4); P.nkX += 0.12 * e; st.mood = 'grimace';
+    } else if (k === 'cheer') {                     // a fist in the air, a laugh
+      tw('aLx', -2.75); tw('aLz', 0.35); tw('eL', -0.45 - 0.35 * Math.max(0, Math.sin(t * 14))); tw('gL', 1); P.chX -= 0.1 * e; P.nkX -= 0.2 * e; st.mood = 'laugh';
+    } else if (k === 'shake') {                     // the water shaken off: head and hands
+      P.nkY += Math.sin(t * 24) * 0.35 * e; P.nkX += 0.12 * e; P.aLz += (0.35 + Math.sin(t * 19) * 0.25) * e; P.aRz -= (0.35 + Math.sin(t * 19 + 1) * 0.25) * e;
+      P.eL -= 0.4 * e; P.eR -= 0.4 * e; P.chX += 0.06 * e; st.mood = 'grimace';
+    } else if (k === 'dust') {                      // after a hard landing: brushing the shorts down, a shake of the head
+      st.fidLW = e; st.fidL.set(0.14, -0.36 + 0.06 * Math.sin(t * 16), 0.1); P.pitch += 0.2 * e; P.chX += 0.1 * e; P.nkX += 0.2 * e; P.nkY += Math.sin(t * 9) * 0.15 * e;
+    }
+  }
+
+  // ---- sitting (S.seat: the seat's height above the feet, m). The hips sit over the root; the feet are on the ground
+  // about 0.4 m ahead (the bench or the step is under the root). Thighs level for a seat of about 0.38 m, sloping down on a
+  // higher one, the knees up on a lower one. Hands on the thighs; an S.act on top takes the arms.
+  function sit(dt, t, S) {
+    const hgt = clamp(S.seat ?? 0.45, 0.2, 0.8), hp = hgt + 0.09, br = Math.sin(st.breath);
+    setP(REST);
+    const a = Math.acos(clamp((hp - 0.46) / 0.4, -1, 1)), k = a;       // the thigh's angle from straight down; the shin straight down from the knee
+    const slump = st.sitSlump;
+    P.pelvisY = hp; P.pitch = -0.08 + 0.1 * slump; P.chX = 0.06 + 0.14 * slump + 0.02 * br; P.nkX = -0.05 - 0.1 * slump + st.lookX; P.nkY = st.lookY * 1.1; P.chY = st.lookY * 0.2;
+    P.lLx = -a + 0.04; P.lRx = -a - 0.03; P.kL = k; P.kR = k + 0.08; P.lLz = 0.12; P.lRz = -0.1; P.fL = -(P.lLx + P.kL) + 0.04; P.fR = -(P.lRx + P.kR) + 0.04;
+    P.aLx = -0.55 - 0.15 * slump; P.aRx = -0.55 - 0.15 * slump; P.eL = -0.75; P.eR = -0.75; P.aLz = 0.16; P.aRz = -0.16;      // hands on the thighs
+    return 'sit';
   }
 
   // ---- swimming (agent F, Phase 4) ----
@@ -1266,7 +1435,8 @@ export function createAnimator(rig) {
           cr.lLx = Math.sin(ph * 3) * ka; cr.lRx = -cr.lLx; cr.kL = 0.14 + 0.22 * Math.max(0, Math.sin(ph * 3 + 1)); cr.kR = 0.14 + 0.22 * Math.max(0, -Math.sin(ph * 3 + 1));
           cr.fL = 0.9; cr.fR = 0.9; cr.lLz = 0.04; cr.lRz = -0.04;
           const breathe = Math.max(0, Math.cos((ph - PI / 2) * 0.5)) ** 4;   // every other stroke, as the left shoulder comes up, the face turns out of the water
-          cr.nkX = -0.5 + 0.2 * breathe; cr.nkY = 0.9 * breathe; cr.chY = Math.sin(ph) * 0.12; cr.chZ = bank * 0.3;
+          cr.nkX = -0.5 + 0.25 * breathe; cr.nkY = 1.2 * breathe; cr.chY = Math.sin(ph) * 0.12; cr.chZ = bank * 0.3; cr.spin += 0.2 * breathe;   // (the body rolls further to let the mouth clear)
+          st.breathe = breathe * cw * sstep(mb);
           for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i]; if (!WRAPS[k] || k === 'pitch') BR[k] += (cr[k] - BR[k]) * cw; }
           if (cw > 0.5) { BR.aLx = cr.aLx; BR.aRx = cr.aRx; }           // full circles do not mix: switch, the output blend eases it
         }
@@ -1288,13 +1458,16 @@ export function createAnimator(rig) {
     const climb = Math.atan2(vy, Math.max(0.6, hs)), kk = st.kick * (1 - glide) * (stroke === 2 ? 1 - 0.85 * finRest(ph) : 1), kick = lerp(0.12, 0.62, kk), sK = Math.sin(ph), spr = st.spr;
     P.pitch = PI / 2 - clamp(climb, -1.2, 1.2) * lerp(0.4, 1, mb);
     P.pelvisY = -0.1; P.chX = -0.06 - sK * 0.08 * kk; P.twist = sK * 0.07 * kk;
+    // the spine flexes with the kick: the hips rise and fall a little behind the legs, the chest and head stay on the line
+    const flex = Math.sin(ph + 0.7) * kk;
+    P.pitch += 0.07 * flex; P.chX -= 0.05 * flex;
     P.lLx = sK * kick; P.lRx = -P.lLx; P.lLz = 0.05; P.lRz = -0.05;
     P.kL = 0.12 + 0.36 * kick * (1 + Math.sin(ph + 1.2)); P.kR = 0.12 + 0.36 * kick * (1 - Math.sin(ph + 1.2));
     P.fL = 0.9 + 0.3 * Math.sin(ph + 2.2) * kk; P.fR = 0.9 - 0.3 * Math.sin(ph + 2.2) * kk;
     P.aLx = lerp(-0.7 + Math.sin(ph) * 0.3, 0.06, mb); P.aRx = lerp(-0.7 - Math.sin(ph) * 0.3, 0.06, mb);
     P.aLz = lerp(0.95 + 0.15 * Math.sin(ph * 2), 0.14 - 0.06 * spr, mb); P.aRz = -lerp(0.95 - 0.15 * Math.sin(ph * 2), 0.14 - 0.06 * spr, mb);
     P.eL = lerp(-0.6, -0.12, mb); P.eR = P.eL; P.aLy = 0.4 * (1 - mb); P.aRy = -0.4 * (1 - mb);
-    P.nkX = -0.7 + st.lookX * (1 - mb); P.nkY = st.lookY * (1 - mb);
+    P.nkX = -0.7 + st.lookX * (1 - mb) + 0.04 * flex; P.nkY = st.lookY * (1 - mb);
     P.spin = Math.sin(t * 0.9) * 0.06 + bank; P.chZ = bank * 0.25;   // a turn is a bank: the inside shoulder drops
     // going up (Space, or out of breath): upright, one arm reaching for the surface, looking up
     st.asc += (sstep((climb - 0.75) / 0.35) * mb - st.asc) * damp(4, dt);
@@ -1375,6 +1548,82 @@ export function createAnimator(rig) {
     return 'hop';
   }
 
+  // ---- named action clips (S.act), for the townsfolk, crew and settlers (charfolk) ----
+  //   'carry' (a box or a barrel in both hands, in front), 'carry:shoulder' (a sack or oars on the right shoulder),
+  //   'carry:side' (a bucket or a basket in the right hand), 'haul' (a rope hand over hand), 'talk' (hands and nods, the
+  //   mouth by syllables), 'lantern' (held out in the left hand), 'lean' (back to a wall, arms folded, one foot up on it),
+  //   'pipe' (leaning, the pipe to the mouth now and then), 'work:<kind>' with kind 'mend' (a net on a frame), 'coil'
+  //   (rope), 'saw', 'sweep', 'roll' (a barrel), 'gut' (a fish at a table), 'hammer', 'lamp' (lighting a lamp with a pole),
+  //   'scrub', 'dig'; any other kind is busy hands at a bench. Carry, talk and lantern walk; the rest stand (or sit, with
+  //   S.seat). Props go in rig.hand (right) and rig.handL (left): the grip points in the palms.
+  function actPose(dt, t, S) {
+    if (S.act !== st.actRaw) {
+      const a = String(S.act), i = a.indexOf(':');
+      st.actRaw = S.act; st.actName = i >= 0 ? a.slice(0, i) : a; st.actKind = i >= 0 ? a.slice(i + 1) : ''; st.actT = 0;
+    }
+    st.actT += dt;
+    const n = st.actName, kd = st.actKind, tt = t + st.actOff, mb = st.mb, standing = !st.sitting;
+    AH.wL = 0; AH.wR = 0;
+    const legs = (lx, kL, rx, kR, pitch, drop) => {      // a working stance (standing only): left foot forward by lx
+      if (!standing) return;
+      P.lLx -= lx; P.kL += kL; P.fL -= lx * 0.5 + kL * 0.4; P.lRx += rx; P.kR += kR; P.fR -= kR * 0.4; P.pitch += pitch; P.pelvisY -= drop;
+    };
+    if (n === 'carry') {
+      const bob = 0.012 * Math.sin(st.ph * 2) * mb;
+      if (kd === 'shoulder') { gR.set(-0.13, 0.37 + bob, 0.1); AH.wR = 1; P.gR = 1; P.chZ -= 0.05; }
+      else if (kd === 'side') { gR.set(-0.27, -0.32 + bob, 0.05); AH.wR = 1; P.gR = 1; P.chZ -= 0.07; P.aLz += 0.12; }
+      else { gL.set(0.165, -0.05 + bob, 0.3); gR.set(-0.165, -0.05 + bob, 0.3); AH.wL = AH.wR = 1; P.gL = P.gR = 0.7; P.chX -= 0.08; P.pitch -= 0.04; }
+      return 'carry';
+    }
+    if (n === 'haul') {
+      for (let j = 0; j < 2; j++) {
+        const q = tt * 2.4 + j * PI, g = j ? gR : gL;
+        g.set(j ? -0.05 : 0.05, 0.04 + 0.07 * Math.cos(q), 0.32 + 0.17 * Math.sin(q));
+      }
+      AH.wL = AH.wR = 1; P.gL = P.gR = 1;
+      legs(0.38, 0.28, 0.16, 0.24, -0.14, 0.05); P.chX -= 0.05 + 0.04 * Math.sin(tt * 4.8); P.nkX += 0.1;
+      return 'haul';
+    }
+    if (n === 'talk') {
+      if ((st.gestT -= dt) <= 0) { st.gestT = 0.7 + rnd() * 1.1; st.gestL = rnd() < 0.55 ? rnd() : 0; st.gestR = rnd() < 0.6 ? rnd() : 0; }
+      st.gL2 += (st.gestL - st.gL2) * damp(6, dt); st.gR2 += (st.gestR - st.gR2) * damp(6, dt);
+      const a = st.gL2, b = st.gR2, w = 1 - 0.5 * mb;
+      P.aLx += (-0.35 - 0.45 * a + 0.08 * Math.sin(tt * 5.1) * a - P.aLx) * w; P.eL += (-0.75 - 0.75 * a - P.eL) * w; P.aLz += (0.18 + 0.18 * a - P.aLz) * w; P.aLy += 0.35 * a * w;
+      P.aRx += (-0.35 - 0.45 * b + 0.08 * Math.sin(tt * 4.3 + 1) * b - P.aRx) * w; P.eR += (-0.75 - 0.75 * b - P.eR) * w; P.aRz += (-0.18 - 0.18 * b - P.aRz) * w; P.aRy -= 0.35 * b * w;
+      P.nkX += 0.05 * Math.sin(tt * 5.7) + 0.03 * Math.sin(tt * 2.3); P.nkZ += 0.06 * Math.sin(tt * 1.3); P.chY += 0.06 * (a - b);
+      rig.face.talkAct = 1;
+      return 'talk';
+    }
+    if (n === 'lantern') { gL.set(0.25, -0.1, 0.23); AH.wL = 1; P.gL = 1; P.chZ += 0.03; return 'lantern'; }
+    if (n === 'lean' || n === 'pipe') {
+      if (standing) { P.pitch -= 0.08; P.pelvisX += 0.03; P.lRx += 0.1 - P.lRx; P.kR = 1.35; P.fR = -0.5; P.lRz -= 0.05; P.kL = 0.04; P.lLx = 0.02; P.roll += 0.03; }
+      P.chX -= 0.04; P.nkX -= 0.04;
+      gL.set(-0.07, 0.07, 0.17); AH.wL = 1; P.gL = 0.4;                // arms folded: the left hand tucked under the right elbow
+      if (n === 'pipe') {
+        const u = ((tt % 7) + 7) % 7 / 7, up = sstep(u / 0.12) * (1 - sstep((u - 0.38) / 0.12));
+        gR.set(-0.07 + 0.04 * up, lerp(0.1, 0.46, up), lerp(0.22, 0.17, up)); AH.wR = 1; P.gR = 0.8; P.nkX -= 0.05 * up;
+        if (up > 0.6) rig.face.autoMood = 'O';
+      } else { gR.set(0.07, 0.13, 0.2); AH.wR = 1; P.gR = 0.4; }
+      return n;
+    }
+    if (n === 'work') {
+      const s = Math.sin, c = Math.cos;
+      if (kd === 'mend') { gL.set(0.13, 0.08 + 0.02 * s(tt * 1.3), 0.36); gR.set(-0.05 + 0.04 * c(tt * 7), 0.1 + 0.04 * s(tt * 7), 0.38); P.gL = 0.6; P.gR = 0.9; P.nkX += 0.3; P.pitch += 0.05 * (standing ? 1 : 0); }
+      else if (kd === 'coil') { const q = tt * 1.9; gL.set(0.15, 0.0, 0.3); gR.set(-0.03 + 0.12 * c(q), 0.02 + 0.15 * s(q), 0.34); P.gL = 1; P.gR = 1; P.nkX += 0.25; }
+      else if (kd === 'saw') { gR.set(-0.12, -0.12, 0.3 + 0.17 * s(tt * 5)); gL.set(0.2, -0.24, 0.42); P.gR = 1; P.gL = 0.5; legs(0.35, 0.3, 0.2, 0.2, 0.28, 0.05); P.chX += 0.1; P.nkX += 0.35; P.chY += 0.06 * s(tt * 5); }
+      else if (kd === 'sweep') { const sx = 0.18 * s(tt * 2.6); gR.set(-0.04 + sx, -0.22, 0.27); gL.set(0.02 + sx * 0.6, 0.12, 0.21); P.gL = P.gR = 1; P.chY += 0.25 * s(tt * 2.6); legs(0.12, 0.15, 0.05, 0.15, 0.18, 0.03); P.nkX += 0.2; }
+      else if (kd === 'roll') { const p = 0.05 * s(tt * 3); gL.set(0.16, -0.24, 0.44 + p); gR.set(-0.16, -0.24, 0.44 + p); P.gL = P.gR = 0.3; legs(0.45, 0.55, 0.05, 0.6, 0.45, 0.1); P.nkX -= 0.2; }
+      else if (kd === 'hammer') { const h = Math.pow(Math.max(0, s(tt * 3.4)), 0.6); gR.set(-0.1, -0.04 + 0.32 * h, 0.36 - 0.06 * h); gL.set(0.12, -0.13, 0.4); P.gR = 1; P.gL = 0.6; legs(0.15, 0.15, 0.05, 0.12, 0.2, 0.02); P.nkX += 0.35; }
+      else if (kd === 'lamp') { const w2 = 0.02 * s(tt * 1.4); gR.set(-0.05, 0.5 + w2, 0.27); gL.set(0.03, 0.22 + w2, 0.3); P.gL = P.gR = 1; P.nkX -= 0.45; P.chX -= 0.08; }
+      else if (kd === 'scrub') { const q = tt * 4; gL.set(0.12 + 0.06 * c(q), -0.42, 0.42 + 0.06 * s(q)); gR.set(-0.12 + 0.06 * c(q + 2), -0.42, 0.42 + 0.06 * s(q + 2)); P.gL = P.gR = 0.8; legs(0.5, 0.95, 0.2, 1.1, 0.55, 0.2); P.nkX += 0.1; }
+      else if (kd === 'dig') { const h = Math.max(0, s(tt * 2.2)); gR.set(-0.05, 0.02 + 0.26 * h, 0.3 - 0.05 * h); gL.set(0.04, 0.24 + 0.18 * h, 0.3); P.gL = P.gR = 1; legs(0.3, 0.3, 0.1, 0.25, 0.25 + 0.1 * (1 - h), 0.05); P.nkX += 0.3; }
+      else { gL.set(0.13, -0.16, 0.36); gR.set(-0.04, -0.12 + 0.03 * s(tt * 6), 0.38 + 0.05 * c(tt * 6)); P.gL = 0.9; P.gR = 1; P.pitch += 0.14 * (standing ? 1 : 0); P.nkX += 0.4; }   // 'gut' and any other bench work
+      AH.wL = AH.wR = 1;
+      return 'work';
+    }
+    return '';
+  }
+
   // ---- actions: the spear and the rod take the arms (and some of the body) over ----
   // Hand targets are in chest space: x to the character's left, y up the spine, z out of the chest.
   function actions(dt, t, S, base) {
@@ -1390,6 +1639,8 @@ export function createAnimator(rig) {
       }
     } else if (seated) {
       if (S.mode === 'helm' && S.tiller) { if ((S.tillerSide ?? -1) > 0) { gL.copy(S.tiller); wantL = 1; world = 1; } else { gR.copy(S.tiller); wantR = 1; world = 2; } }
+    } else if (S.act && !water) {              // a named action clip (folk): the arms, and for some the stance
+      act = actPose(dt, t, S); wantL = AH.wL; wantR = AH.wR;
     } else if (tool === 'spear' && S.gun) {    // a speargun: always in the hand, held like a gun (see player.js GS)
       const G = S.gun, rc = G.recoil ?? 0;
       P.gR = 1; wantR = 1;
@@ -1467,7 +1718,10 @@ export function createAnimator(rig) {
         P.lLz += 0.08; P.lRz -= 0.1;
         P.chX += -0.12 - 0.14 * T + 0.22 * drag; P.pitch += -0.08 * T + 0.08 * drag; P.chY += -0.15; P.nkX += 0.08;
         act = 'reel'; brow = -0.5 - 0.4 * T; lid = 0.85;
-      } else if (rs === 7) { gR.set(-0.17, 0.36, 0.2); two = 0; P.aLx = -2.6; P.aLz = 0.5; P.eL = -0.5; P.chX += -0.08; P.nkX -= 0.15; act = 'landed'; brow = 1; }   // rod up, a fist in the air
+      } else if (rs === 7) {     // the catch held up at arm's length beside the head in the left hand, the rod low in the right; a look at it, a grin
+        gR.set(-0.24, -0.02, 0.24); two = 0; gL.set(0.4, 0.5 + 0.012 * Math.sin(t * 9), 0.3); wantL = 1; P.gL = 1;
+        P.chX -= 0.08; P.chY += 0.12; P.nkY += 0.55; P.nkX -= 0.12; P.nkZ += 0.08; act = 'landed'; brow = 1; rig.face.tip = 1; st.mood = 'grin';
+      }
       else if (rs === 8) { gR.set(-0.15, 0.08, 0.29); reel = 1; two = 1; act = 'reel'; }
       // the direction of the rod in chest space (from the real rod if we are told, else from the state)
       st.rodPitch += ((rs === 1 ? lerp(0.95, 1.95, pw) : ROD_PITCH[rs] ?? 0.95) - st.rodPitch) * damp(10, dt);
@@ -1480,6 +1734,11 @@ export function createAnimator(rig) {
         else gL.copy(gR).addScaledVector(dirL, 0.21);
         wantL = Math.max(two, reel); P.gL = 1;
       }
+    }
+    // the free left hand: an idle from the bank (to the brim, the knife, the brow), or holding the hat on in a blow
+    if (wantL === 0 && !water && !seated && !S.transit) {
+      if (st.fidLW > 0.01) { gL.copy(st.fidL); wantL = st.fidLW; P.gL = 0.3; }
+      else if (st.brim > 0.01) { gL.set(0.11, 0.62, 0.15); wantL = st.brim; P.gL = 0.6; }
     }
     rig.face.brow += (brow - rig.face.brow) * damp(10, dt); rig.face.blink += (lid - rig.face.blink) * damp(10, dt);
     st.wL += (wantL - st.wL) * damp(wantL > st.wL ? 14 : 9, dt); st.wR += (wantR - st.wR) * damp(wantR > st.wR ? 14 : st.airD > 0.01 ? 30 : 9, dt);   // (a header: the reach lets go at once, before the arms are overhead)
@@ -1519,18 +1778,64 @@ export function createAnimator(rig) {
     ar.hand.quaternion.identity().slerp(qIK, w * (ang > 1.3 ? 1.3 / ang : 1));
   }
 
+  function startFid(kind, reactive) {
+    if (!FID_DUR[kind]) return false;
+    st.fid = kind; st.fidU = 0; st.fidDur = FID_DUR[kind]; st.fidReact = reactive; st.fidSide = rnd() < 0.5 ? -1 : 1; st.fidLW = 0;
+    if (st.snap) st.fidW = 0;
+    return true;
+  }
+  // a one-shot reaction: 'cheer' | 'shake' | 'dust' | or any idle from the bank ('stretch', 'sky', 'shade', 'look', 'hat',
+  // 'knife', 'neck', 'rub', 'wipe'). It plays over standing (and at 60 percent over walking). Returns false for an unknown kind.
+  function react(kind) { return startFid(kind, true); }
   function update(dt, t, S = {}) {
     dt = clamp(dt || 0, 0, 0.1);
     const mode = S.mode === 'crew' ? 'walk' : (S.mode ?? 'walk'), hs = S.speed ?? 0, water = mode === 'swim' || mode === 'dive';
     const grounded = S.grounded ?? true;
-    // shared clocks: breathing (faster after a run), idle weight shifts, where the eyes wander
-    st.breath += dt * (1.7 + 2.2 * clamp(hs / 6, 0, 1));
+    // context (B1, B10): the weather felt here, the deck under the feet, how long you have been running
+    const wx = ENV.weather && ENV.weather.state, roof = S.sheltered || S.indoors ? 1 : 0;
+    st.rain += (clamp((S.rain ?? (wx ? wx.rain : 0) ?? 0) * (1 - roof), 0, 1) - st.rain) * damp(1.2, dt);
+    st.storm = clamp((S.storm ?? (wx ? wx.storm : 0) ?? 0) * (1 - roof), 0, 1); st.wind = (S.wind ?? (wx && wx.wind ? wx.wind.speed : 0)) * (1 - roof);
+    st.night = SHARED.night.value;
+    if (S.groundN && !water && !S.transit) {
+      const n = S.groundN, nl = Math.hypot(n.x, n.y, n.z) || 1, tilt = Math.acos(clamp(n.y / nl, -1, 1)), e = rig.root.matrixWorld.elements;
+      const rate = dt > 0 ? Math.abs(tilt - st.deckTilt) / dt : 0; st.deckTilt = tilt;
+      st.deckRoll = (n.x * e[0] + n.y * e[1] + n.z * e[2]) / nl;
+      st.deck += (clamp(tilt * 3 + rate * 2, 0, 1) - st.deck) * damp(2.5, dt);
+    } else { st.deck += (0 - st.deck) * damp(3, dt); st.deckTilt = 0; st.deckRoll = 0; }
+    if (!water && hs > 4.2) st.runT += dt; else st.runT = Math.max(0, st.runT - dt * (hs > 0.5 ? 0.3 : 0.7));
+    st.tired = Math.max(st.tired - dt / 14, clamp((st.runT - 4) / 6, 0, 1));
+    if (water || S.transit) st.tired = 0;
+    // shared clocks: breathing (faster after a run, deeper still when out of breath), idle weight shifts, where the eyes wander
+    st.breath += dt * (1.7 + 2.2 * clamp(hs / 6, 0, 1) + 2.4 * st.tired);
     if (dt > 0) { st.accF += (clamp((hs - st.lastHs) / dt, -30, 30) - st.accF) * damp(10, dt); st.lastHs = hs; }
     st.wade += (clamp(S.wade ?? 0, 0, 1) - st.wade) * damp(6, dt);
     st.air += ((!grounded && !water && !S.transit ? 1 : 0) - st.air) * damp(grounded ? 22 : 14, dt);
     st.knock += (clamp(S.knocked ?? 0, 0, 1) - st.knock) * damp(12, dt);
     if (grounded && !st.wasGround && !water) { st.landT = 0; st.landAmp = clamp(-st.lastVy / 6, 0.12, 1); }
+    if (grounded && !st.wasGround && !water && st.landAmp > 0.75 && st.landT === 0) react('dust');      // a hard landing: brush it off
     st.wasGround = grounded; st.lastVy = S.vy ?? 0; st.landT += dt;
+    // pulling up from a run or a brisk walk: the stop settles (ground)
+    st.peakHs = Math.max(water ? 0 : hs, st.peakHs - dt * 6); st.stopT += dt;
+    if (!water && grounded && hs < 0.8 && st.peakHs > 2.4 && st.stopT > 0.75) { st.stopT = 0; st.stopAmp = clamp((st.peakHs - 1.6) / 4, 0.3, 1); st.peakHs = 0; }
+    // climbing out of the water: shake it off
+    const climbing = !!S.transit && S.transit.kind === 'climb';
+    if (st.wasClimb && !S.transit && !water) react('shake');
+    st.wasClimb = climbing;
+    // the idle bank: standing still for a while, something from the bank (see context and pickFidget)
+    const still = !water && !S.transit && mode !== 'helm' && mode !== 'sails' && hs < 0.25 && grounded && !S.act && !(S.seat > 0) && (S.charge ?? 0) < 0.02 &&
+      ((S.rod ?? 0) === 0 || S.rod === 4) && !(S.gun && S.gun.aim) && (S.throwT ?? 0) <= 0;
+    if (still) st.stillT += dt; else if (st.stillT > 0) { st.stillT = 0; st.fidNext = 5 + rnd() * 7; }
+    if (!st.fid && still && st.stillT > st.fidNext) { startFid(pickFidget(S), false); st.fidNext = st.stillT + FID_DUR[st.fid] + 6 + rnd() * 9; }
+    if (st.fid) {
+      st.fidU += dt;
+      const on = st.fidU < st.fidDur && (still || st.fidReact) && !water && !S.transit;
+      st.fidW += ((on ? 1 : 0) - st.fidW) * damp(on ? 8 : 10, dt);
+      if (!on && st.fidW < 0.01) { st.fid = ''; st.fidW = 0; st.fidLW = 0; }
+    }
+    // a blow: a hand on the hat to keep it on (only a free left hand: see actions)
+    const blow = rig.hasHat && rig.hat.visible && rig.hatKind !== 'bandana' && !water && !S.transit && mode !== 'helm' && mode !== 'sails' && (st.storm > 0.45 || st.wind > 12);
+    st.brim += ((blow ? 1 : 0) - st.brim) * damp(4, dt);
+    st.mood = ''; st.breathe = 0; st.fidLW = 0; rig.face.tip = 0; rig.face.talkAct = 0;
     st.shiftT -= dt; if (st.shiftT <= 0) { st.shiftT = 4 + rnd() * 6; st.shiftGoal = (rnd() < 0.5 ? -1 : 1) * (0.6 + 0.4 * rnd()); }
     st.shift += ((st.shiftGoal ?? 0.7) - st.shift) * damp(1.6, dt);
     st.lookAt -= dt;
@@ -1544,19 +1849,29 @@ export function createAnimator(rig) {
     rig.face.gazeX += ((busy ? 0 : clamp((st.lookTY - st.lookY) * 2.2, -1, 1)) - rig.face.gazeX) * damp(14, dt);
     rig.face.gazeY += ((busy ? 0 : clamp(-(st.lookTX - st.lookX) * 4, -1, 1)) - rig.face.gazeY) * damp(14, dt);
     // wet: soaked at once in the water (to the chest when wading deep), dry again in about 40 s
-    st.wet = water || (S.transit && S.transit.kind === 'climb') ? Math.min(1, st.wet + dt * 3) : Math.max(st.wet - dt / 40, Math.min(st.wet, 0) );
+    // and wet through in the rain over about a minute (to 0.25 in a shower, 0.9 in a downpour), drying slowly while it rains
+    const rainCap = 0.25 + 0.65 * st.rain;
+    if (water || (S.transit && S.transit.kind === 'climb')) st.wet = Math.min(1, st.wet + dt * 3);
+    else if (st.rain > 0.05 && st.wet < rainCap) st.wet = Math.min(rainCap, st.wet + dt * st.rain / 45);
+    else st.wet = Math.max(st.wet - dt / (st.rain > 0.05 ? 90 : 40), Math.min(st.wet, 0));
     rig.setWet(st.wet);
 
     let base;
+    st.sitting = !S.transit && !water && mode !== 'helm' && mode !== 'sails' && S.seat > 0;
     if (S.transit) base = transit(dt, t, S);
     else if (mode === 'helm' || mode === 'sails') base = seat(dt, t, S);
     else if (water) base = swim(dt, t, S, hs);
+    else if (st.sitting) base = sit(dt, t, S);
     else base = ground(dt, t, S, hs);
     const act = actions(dt, t, S, base);
     anim.state = act ? base + '+' + act : base;
 
     // output: chase the target, slower for a moment after the clip changes
     const group = base === 'idle' || base === 'walk' || base === 'run' || base === 'wade' ? 'ground' : base === 'tread' || base === 'crawl' || base === 'breast' || base === 'glide' ? 'swim' : base;
+    // the face: a mood of the animator's own (a fidget's, the catch's), else a gasp after surfacing, a grimace in a hard fight
+    // or a storm; a breath shows in the mouth (the crawl's turn to air, panting after a run)
+    rig.face.autoMood = st.mood || ((S.gasp ?? 0) > 0.3 ? 'gasp' : (S.rod === 6 && (S.rodT ?? 0) > 0.85) ? 'grimace' : !water && st.storm > 0.55 ? 'grimace' : '');
+    rig.face.breathe = Math.max(st.breathe, base === 'idle' && st.tired > 0.3 ? (0.3 + 0.3 * Math.sin(st.breath)) * st.tired : 0);
     if (group !== st.clip) {   // between land, the surface and under water (agent F): a timed cross-fade that starts and ends gently
       const soft = (g) => g === 'ground' || g === 'swim' || g === 'dive';
       if (soft(group) && soft(st.clip) && !st.snap) { st.xf = 0; st.xfDur = Math.max(group === 'dive' || st.clip === 'dive' ? 0.34 : 0.5, Math.abs(wrapPi(P.pitch - cur.pitch)) / 5.5); for (let i = 0; i < KEYS.length; i++) XF[KEYS[i]] = cur[KEYS[i]]; }
@@ -1582,7 +1897,9 @@ export function createAnimator(rig) {
     rig.L.el.rotation.x = C.eL; rig.R.el.rotation.x = C.eR;
     rig.LL.hip.rotation.set(C.lLx, 0, C.lLz); rig.RL.hip.rotation.set(C.lRx, 0, C.lRz);
     rig.LL.knee.rotation.x = C.kL; rig.RL.knee.rotation.x = C.kR;
-    rig.LL.foot.rotation.x = C.fL; rig.RL.foot.rotation.x = C.fR;
+    rig.LL.foot.rotation.set(C.fL, 0, 0); rig.RL.foot.rotation.set(C.fR, 0, 0);     // (all three: the foot planting tilts them)
+    // feet on what is under them (S.ground or S.groundN): hips down to the lower foot, legs by IK, soles to the surface
+    fp.update(dt, S, group === 'ground' && base !== 'air' && st.air < 0.3 && !water && !S.transit);
     rig.setGrip('L', C.gL); rig.setGrip('R', C.gR);
     const gearOn = water || (S.transit && (S.transit.kind === 'climb' && S.transit.u < 0.75));
     if (rig.LL.fin.visible !== !!gearOn) { rig.LL.fin.visible = rig.RL.fin.visible = !!gearOn; rig.mask.visible = !!gearOn; if (rig.setSuit) rig.setSuit(!!gearOn); }   // the bathing costume, if the look has one
