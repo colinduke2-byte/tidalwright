@@ -122,7 +122,10 @@ export function createCreative({ state, modes, menu = null, weather = null, net 
     rec().wx = kind; applyWeather(); state.emit('change'); render();
     return { ok: true, text: kind === 'natural' ? 'The weather comes and goes as it will.' : `The weather is now ${WX_NAMES[kind].toLowerCase()}.` };
   }
-  function sync() { if (on()) unlock(); applyWeather(); render(); }
+  function sync() {
+    if (on() && 'saveKey' in state && state.saveKey !== CREATIVE_SAVE_KEY) state.saveKey = CREATIVE_SAVE_KEY;   // sandbox money is saved only under the sandbox's own key
+    if (on()) unlock(); applyWeather(); render();
+  }
   state.on('mode', sync); state.on('load', sync);
 
   // ---- the panel (pause menu: Sandbox)

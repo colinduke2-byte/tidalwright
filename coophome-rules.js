@@ -128,3 +128,7 @@ export function decodeRescue(a) {
   const n = (i) => (Number.isFinite(a[i]) ? a[i] : 0);
   return { ref: a[0], kind: a[1] === 1 ? 'crew' : 'ship', x: n(2), z: n(3), h: n(4), step: n(5) | 0, taken: n(6) | 0, towing: a[7] === 1, sink: n(8), seen: a[9] === 1, gc: n(10) | 0, pump: a[11] === 1 ? 1 : 0 };
 }
+
+/** Coins pass between two co-op games (the guest's gift to the host's Key fund) only when both are Creative sandboxes or neither is:
+ *  a sandbox's coins are free, so they never reach a normal save (the same rule as cooptrade.js canTrade). */
+export const coinsMayPass = (aCreative, bCreative) => !!aCreative === !!bCreative;

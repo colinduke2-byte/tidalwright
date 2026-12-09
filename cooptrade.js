@@ -98,13 +98,15 @@ export function lotLabel(lot) {
   if (lot[0] === 'p') { const U = PARTS[lot[1]], L = U && U.levels[lot[2] - 1]; return L ? `${L.name} (${U.name.toLowerCase()})` : 'a boat part'; }
   return `${lot[7] || lot[1]}, ${lot[2] < 10 ? lot[2].toFixed(1) : Math.round(lot[2])} kg`;
 }
-/** The fair price of a lot. economy: economy.js when index.html passes it (priceOf(item) or price(item)); market: market.js. */
+/** The fair price of a lot. economy: economy.js when index.html passes it (priceOf(item) or price(item)); market: market.js.
+ *  economy.js (the quote(market, good, qty, side) API) prices trade goods only and has no price for a fish or a boat part
+ *  (fish stay on the fish stalls, market.js), so today a lot of fish is priced by market.js and a part by the shipyard. */
 export function fairPrice(lot, { economy = null, market = null, day = 1, time = 0 } = {}) {
   if (!lot) return 0;
   if (lot[0] === 'p') { const L = PARTS[lot[1]] && PARTS[lot[1]].levels[lot[2] - 1]; return L && Number.isFinite(L.price) ? Math.round(L.price * COOP_TRADE.partResale) : 0; }
   const item = itemOfLot(lot, day, time);
   const fn = economy && (typeof economy.priceOf === 'function' ? economy.priceOf : typeof economy.price === 'function' ? economy.price : null);
-  if (fn) { const p = fn.call(economy, item); if (Number.isFinite(p)) return Math.max(0, Math.round(p)); }
+  if (fn) { try { const p = fn.call(economy, item); if (Number.isFinite(p)) return Math.max(0, Math.round(p)); } catch (e) { /* the market's price below */ } }
   if (market && typeof market.price === 'function') { const p = market.price(item); if (Number.isFinite(p)) return Math.max(0, Math.round(p)); }
   return 0;
 }
