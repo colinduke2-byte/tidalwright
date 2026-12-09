@@ -161,8 +161,9 @@ import { createModes } from './modes.js';
 import { createCarvings } from './carvings.js';                                                // Wayfinder: the six Tavari star-path stones
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
+import { createContests } from './contests.js';   // contests: friendly co-op contests
 import { createCoopTrade } from './cooptrade.js';                                                // modes: co-op trading, gifts and the shared stall                                                      // econ: Normal and Survival
-import { createShipyard, TIERS as BOAT_TIERS } from './shipyard.js';                         // K: boat tiers and upgrades
+import { createShipyard, TIERS as BOAT_TIERS, UPGRADES } from './shipyard.js';                         // K: boat tiers and upgrades
 import { withSeafloor, createSeafloor } from './seafloor.js';             // L: walls, canyon, dunes, lava, caves, brine falls
 import { createActivities, chainBiteSpeed } from './activities.js';                    // world: pots, beachcombing, debris, frenzies, tired birds, palms, campfire nights
 import { createActivityView } from './activities-view.js';
@@ -260,7 +261,7 @@ installFreshness(state);   // cooking.js: the freshness curve, before shipyard.j
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 // any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
-const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen) || !!window.__tw?.charLooks?.isOpen || !!window.__tw?.skills?.isOpen || !!window.__tw?.trade?.isOpen || !!window.__tw?.coopTrade?.isOpen || !!window.__tw?.creative?.isOpen || !!window.__tw?.traders?.isOpen || !!window.__tw?.settlers?.isOpen || !!window.__tw?.cooking?.isOpen || !!window.__tw?.crafting?.isOpen || !!window.__tw?.travel?.isOpen;
+const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen) || !!window.__tw?.charLooks?.isOpen || !!window.__tw?.skills?.isOpen || !!window.__tw?.trade?.isOpen || !!window.__tw?.coopTrade?.isOpen || !!window.__tw?.contests?.isOpen || !!window.__tw?.creative?.isOpen || !!window.__tw?.traders?.isOpen || !!window.__tw?.settlers?.isOpen || !!window.__tw?.cooking?.isOpen || !!window.__tw?.crafting?.isOpen || !!window.__tw?.travel?.isOpen;
 { const nearest = state.nearestInteractable.bind(state); state.nearestInteractable = (x, z) => (panelOpen() ? null : nearest(x, z)); }   // E never opens a second panel while one is up (co-op trade does not pause)
 const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
@@ -287,7 +288,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen });
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.contests?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen });
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -389,7 +390,7 @@ const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, 
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
 const outposts = createOutposts({ scene, world, state, player, boat, market, camera, home });   // one material store: home.js
 const travel = createTravel({ state, boat, player, yard, ocean, world, weather, menu, cam, net, town, outposts, tiers: BOAT_TIERS, schools });
-const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop' });   // market: the trade economy (one API)
+const economy = createEconomy({ state, net, boatId: () => BOAT_TIERS[yard.record.tier]?.id ?? 'sloop', fishPrice: (it) => market.price(it), partPrice: (k, lv) => UPGRADES[k]?.levels[lv - 1]?.price });   // market: the trade economy (one API)
 const trade = createTradeUI({ state, economy, player, boat, world, market, town, outposts });   // market: the trade counters
 integ = createIntegration({ state, world, boat, player, home, docking, outposts, cooking, wildlife, modes, log });   // docks, live fish, garden, story rewards
 const tips = createTips({ state, player, boat, travel, outposts, busy: () => state.paused || panelOpen() });   // discover: toasts that say where the Phase 6 features are, the morning tip card
@@ -406,6 +407,7 @@ const wayfinder = createWayfinder({ state, modes, compass, map, boat, player, we
 const carvings = createCarvings({ scene, world, state, player, journal, modes });   // after discs/wayfinder: E at a stone reads it
 const creative = createCreative({ state, modes, menu, weather, net });   // after the other advanceTime wraps: a stopped clock stands still
 const coopTrade = createCoopTrade({ state, net, coop: coophome, market, boat, player, menu, modes, economy: () => window.__tw?.economy ?? null });   // economy.js: wire it here when it lands
+const contests = createContests({ state, net, coop: coophome, boat, player, menu, modes });   // contests: catch board, biggest fish, most kinds, races
 const hudCol = createHud({ state, player, catchLog: log, starNav: getStarNav, uiOpen: () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // one right-hand column, H hides the display
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
@@ -730,6 +732,7 @@ function step(dt) {
   activities.update(dt, t, focus);   // pots, finds, debris, frenzies, the bird on the rail, palms, the beach fire
   coophome.update(dt, t, focus);
   coopTrade.update(dt);   // modes: the shared stall's sales and the host's deliveries
+  contests.update(dt);   // contests: the clock, scores and board
   avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
   wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
   birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
@@ -823,7 +826,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, tavaren, quests,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

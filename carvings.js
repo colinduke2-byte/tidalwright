@@ -160,6 +160,9 @@ export function createCarvings({ scene, world, state, player = null, journal = n
     const m = carvingMesh(carvingBatch(c)), y = Math.max(G(c.site.x, c.site.z), ...[[1.1, 0], [-1.1, 0], [0, 0.5], [0, -0.5]].map(([dx, dz]) => G(c.site.x + dx, c.site.z + dz))) - 0.1 + (c.raise || 0);
     m.position.set(c.site.x, y, c.site.z); m.rotation.y = -c.course * D2R; m.visible = false; m.name = 'carving-' + c.id; root.add(m);
     if (c.raise) { const g = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.3, c.raise + 0.5, 7), makeToonMaterial({ color: 0x7c776b })); g.position.set(c.site.x, y - (c.raise + 0.5) / 2 + 0.1, c.site.z); g.name = 'carving-base-' + c.id; g.visible = false; root.add(g); m.userData.base = g; }
+    // the stone is solid: an oriented box in the walkers' collision list (the home list is searched from every island, so a stone on
+    // another island is solid too); it covers the slab and its cairn, and is placed by the same rotation as the mesh
+    if (world.boxes && Array.isArray(world.boxes) && !world.boxes.some((b) => b.carving === c.id)) world.boxes.push({ x: c.site.x, z: c.site.z, hw: (T.slab.w + 0.3) / 2, hd: (T.slab.d + 0.3) / 2, rot: -c.course * D2R, carving: c.id });
     return { c, m, y };
   });
   const focus = () => (player && player.position ? player.position : { x: 0, z: 0 });

@@ -99,14 +99,17 @@ export function lotLabel(lot) {
   return `${lot[7] || lot[1]}, ${lot[2] < 10 ? lot[2].toFixed(1) : Math.round(lot[2])} kg`;
 }
 /** The fair price of a lot. economy: economy.js when index.html passes it (priceOf(item) or price(item)); market: market.js.
- *  economy.js (the quote(market, good, qty, side) API) prices trade goods only and has no price for a fish or a boat part
- *  (fish stay on the fish stalls, market.js), so today a lot of fish is priced by market.js and a part by the shipyard. */
+ *  economy.priceOf(item) prices a fish (the market's stall price) and a part ({ part: { k, lv } }); when it has no price (0) the market's or
+ *  the shipyard's own price below is used, so the stall never sells for nothing. */
 export function fairPrice(lot, { economy = null, market = null, day = 1, time = 0 } = {}) {
   if (!lot) return 0;
-  if (lot[0] === 'p') { const L = PARTS[lot[1]] && PARTS[lot[1]].levels[lot[2] - 1]; return L && Number.isFinite(L.price) ? Math.round(L.price * COOP_TRADE.partResale) : 0; }
-  const item = itemOfLot(lot, day, time);
   const fn = economy && (typeof economy.priceOf === 'function' ? economy.priceOf : typeof economy.price === 'function' ? economy.price : null);
-  if (fn) { try { const p = fn.call(economy, item); if (Number.isFinite(p)) return Math.max(0, Math.round(p)); } catch (e) { /* the market's price below */ } }
+  if (lot[0] === 'p') {   // economy.js first (the one price source), else half the shipyard price
+    if (fn && typeof economy.priceOf === 'function') { try { const p = fn.call(economy, { part: { k: lot[1], lv: lot[2] } }); if (Number.isFinite(p) && p > 0) return Math.round(p); } catch (e) { /* the shipyard's price below */ } }
+    const L = PARTS[lot[1]] && PARTS[lot[1]].levels[lot[2] - 1]; return L && Number.isFinite(L.price) ? Math.round(L.price * COOP_TRADE.partResale) : 0;
+  }
+  const item = itemOfLot(lot, day, time);
+  if (fn) { try { const p = fn.call(economy, item); if (Number.isFinite(p) && (p > 0 || fn !== economy.priceOf)) return Math.max(0, Math.round(p)); } catch (e) { /* the market's price below */ } }
   if (market && typeof market.price === 'function') { const p = market.price(item); if (Number.isFinite(p)) return Math.max(0, Math.round(p)); }
   return 0;
 }
