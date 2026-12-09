@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, clamp, ridged, profile, edgeBlend } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
-import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks } from './landform.js';   // Phase 8 land rework (landforms)
+import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';   // Phase 8 land rework (landforms)
 import { streamShape, streamsBuild, rockPools } from '../streams.js';                   // Spring cut and the rock pools
 
 // Phase 8 land rework: every landform number in one table. Bearings in radians (0 = +z, pi/2 = +x); the beach side (round
@@ -14,7 +14,10 @@ import { streamShape, streamsBuild, rockPools } from '../streams.js';           
 export const LAND = {
   // the coast: two coves where the dry valleys reach the sea, a small headland between the south cove and Long Face
   // (the west point and the Lee berth behind it, outposts.js, stay as they were)
-  lobes: [{ th: 1.95, w: 0.075, dr: -34 }, { th: -0.2, w: 0.07, dr: -30 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 }],
+  // Phase 9 (isles): the east cove bitten deeper (-48, was -34) between two basalt points, and a point between the south cove and Long
+  // Face, so each cove reads as a cove between headlands (the west side, where the Lee berth is searched for, and the beach are as they were)
+  lobes: [{ th: 1.95, w: 0.075, dr: -48 }, { th: -0.2, w: 0.07, dr: -30 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 },
+    { th: 1.64, w: 0.05, dr: 30, sharp: 0.6 }, { th: 2.3, w: 0.06, dr: 34, sharp: 0.4 }, { th: 0.08, w: 0.04, dr: 18, sharp: 0.5 }],
   // dry valleys (combes) from the moor down to the coves: [bearing, distance from the centre]
   valleys: [
     { pts: [[1.72, 95], [1.82, 150], [1.9, 210], [1.94, 262], [1.95, 300], [1.95, 330]], w: [1.2, 3.5], wall: [0.36, 0.5], inc: [0.8, 5], grade: 0.01, rough: 0.8 },
@@ -228,12 +231,13 @@ export function* build(I, ctx) {
     if (h < 1.2 || nearDock(x, z) || nearSkel(x, z)) return null; const g = shp.geo(x, z), sl = S.slopeAt(H, x, z); if (sl > 0.7) return null;
     if (h < 7 && g.beach > 0.3) return rng() < 0.85 ? { key: 'dunegrass', ry: rng() * TAU, s: 0.8 + rng() * 0.6 } : null;
     const r = rng(); return { key: r < 0.6 ? 'tussock' : r < 0.85 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 };
-  });
+  }, undefined, { bias: (x, z) => 0.35 + 0.65 * sm(0.25, -0.2, N(x * 0.012 + 4, z * 0.012 - 1)) });   // Phase 9: grass in the open, heath and gorse in their own patches
+  const heathy = (x, z) => sm(-0.15, 0.3, N(x * 0.012 + 4, z * 0.012 - 1));
   yield 'grass';
   yield* S.scatterLand(sc, rng, box, 520, 10000, H, (x, z, h) => {
     if (h < 6 || S.slopeAt(H, x, z) > 0.5) return null; const r = rng();
     return { key: r < 0.5 ? 'heath' : r < 0.85 ? 'gorse' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.6 };
-  });
+  }, undefined, { bias: (x, z) => 0.08 + 0.92 * heathy(x, z), clump: 0.6 });
   yield 'shrubs';
   const trees = [];
   yield* S.scatterLand(sc, rng, box, 70, 8000, H, (x, z, h) => {
@@ -244,7 +248,7 @@ export function* build(I, ctx) {
   yield* S.scatterLand(sc, rng, box, 150, 8000, H, (x, z, h) => {
     if (h < 3 || nearSkel(x, z)) return null; const s = 0.5 + Math.pow(rng(), 2) * 2.4; if (s > 0.8) obstacles.push({ x, z, r: s * 0.8 });
     return { key: rng() < 0.5 ? 'rockA' : rng() < 0.5 ? 'rockB' : 'slab', ry: rng() * TAU, s, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#5a5650' : '#6b655d') };
-  });
+  }, undefined, { clump: 0.85, clumpR: 9, bias: (x, z) => 0.15 + 0.85 * sm(0.45, 0.75, ridged(x * 0.008 + 2, z * 0.008 - 5)) });   // Phase 9: outcrops in clusters on the rises
   yield 'trees';
   yield* rockPools(K, LAND.pools, (x, z) => nearDock(x, z) || nearSkel(x, z));   // streams.js: pools on the wave-cut platforms
   yield* streamsBuild(K);                                                       // streams.js: Spring cut
@@ -253,6 +257,7 @@ export function* build(I, ctx) {
   K.anchors.jetty = dk.end;
   settleRocks(K);                                                               // islands/landform.js: no rock left buried in the reworked ground
   K.landmarks.push({ name: 'Whale skeleton', x: skel.centre.x, y: skel.centre.y + 5, z: skel.centre.z }, { name: 'Old jetty', x: dk.end.x, y: 1.2, z: dk.end.z });
+  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

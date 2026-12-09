@@ -7,7 +7,7 @@ import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
 import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Phase 8 (landforms): Fern fall and Shingle run
-import { KEEP, LANDFORMS, keepWeight, bench, strata, settleRocks } from './landform.js';
+import { KEEP, LANDFORMS, keepWeight, lobes, makeChannel, bench, strata, settleRocks, dropOverCuts } from './landform.js';
 
 // Phase 8 land rework: every landform number in one table. The cone, the trail, the crater lake and the hot springs are
 // worked out from the island's ground before these are added (emberpeak.js), so they stand where they did.
@@ -17,6 +17,17 @@ export const LAND = {
   pools: [{ th: 2.38, n: 6 }, { th: -2.15, n: 5 }, { th: 0.3, n: 4 }],
   // flows in the sea cliffs and gully walls: dark basalt, red-brown oxidised tops of flows, grey ash beds
   strata: { bands: ['#2f2b2b', '#3a3433', '#5a3a30', '#2c2828', '#4a4442', '#3d3737', '#6a5a50'], spacing: 1.9, tilt: [-1.2, 0.8], face: [0.74, 0.48], minH: 1.2, k: 0.65 },
+  // Phase 9 (isles): the coast is no longer a near-circle. Lava deltas (+: low, rough platforms where flows ran into the sea) and
+  // bays bitten into the cone (-), on bearings clear of the coves, arches, caves, the vent and every kept place
+  // (and off the two bearings discoveries.js marches out along to site the lava tube, 1.95, and the temple terrace, 2.75)
+  lobes: [{ th: -2.92, w: 0.12, dr: 48 }, { th: 1.06, w: 0.1, dr: 46 }, { th: 1.3, w: 0.035, dr: -26 }, { th: -2.2, w: 0.04, dr: -26 },
+    { th: 2.38, w: 0.035, dr: -20 }, { th: -2.62, w: 0.03, dr: -16 }],
+  // gullies of different lengths cut down the flanks (dry ravines; [bearing, distance from the centre] from the top down), so the
+  // flanks are not ribbed evenly like spokes
+  gullies: [
+    { pts: [[-3.06, 95], [-2.98, 140], [-3.04, 190], [-2.95, 240], [-2.95, 300]], w: [1.2, 4.5], wall: [0.5, 0.75], inc: [1.5, 9], grade: 0.02, rough: 1.4, maxReach: 40 },
+    { pts: [[1.02, 120], [1.08, 165], [1.0, 215], [0.96, 265], [0.95, 310]], w: [1.2, 4], wall: [0.5, 0.7], inc: [1.2, 7], grade: 0.02, rough: 1.4, maxReach: 36 },
+  ],
 };
 
 const sea = profile([[0, -0.8], [5, -4], [22, -16], [70, -42], [180, -85], [330, -130]]);
@@ -112,15 +123,40 @@ export function shape(I) {
   const shp = streamShape(I, emberShape(I, { height, color, plan: P, geo }));
   if (!LANDFORMS.on) return shp;
   // Phase 8: the wave-cut platforms and the rock layers, faded out round the places other modules fixed on the ground
-  const keep = KEEP.volcano, BENCH = bench(LAND.benches), STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)) });
+  const keep = KEEP.volcano, BENCH = bench(LAND.benches), STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#3b4a34') });
   const h1 = shp.height, c1 = shp.color;
+  // Phase 9: the deltas, bays and gullies keep off the trail, the springs, the fumaroles and the bridge as well (emberpeak.js plans
+  // them on the ground before any of this, and the ground under them must stay exactly as it was)
+  const E = shp.ember, keep2 = [...keep];
+  if (E) { for (const p of E.trail.pts) keep2.push({ x: p[0], z: p[1], r: 10 }); for (const q of [...E.pools, ...(E.fumaroles || []), E.bridge, E.start]) if (q) keep2.push({ x: q.x, z: q.z, r: 14 }); }
+  for (const b of [1.95, 2.75]) for (let d = 60; d <= 560; d += 14) keep2.push({ x: I.x + Math.sin(b) * d, z: I.z + Math.cos(b) * d, r: 30 });   // discoveries.js marches
+  const LB = LAND.lobes.map((L) => [Math.cos(L.th), Math.sin(L.th), Math.cos(Math.min(Math.PI, 3.5 * L.w))]);
+  const LOBE = lobes(LAND.lobes), gullies = LAND.gullies.map((v) => makeChannel({ ...v, pts: v.pts.map(([th, d]) => [I.x + Math.sin(th) * d, I.z + Math.cos(th) * d]) }, (x, z) => h1(x, z) ?? -40));
+  const GB = gullies.map((C) => C.box), inBox = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
+  function shoreForms(x, z, h) {   // the deltas and bays: a new coast line cr + LOBE along this bearing, with the island's own sea floor beyond it
+    const u = x - I.x, v = z - I.z, d = Math.hypot(u, v) + 1e-6; if (d < 200) return h;
+    const c = v / d, sn = u / d; let near = false; for (const L of LB) if (c * L[0] + sn * L[1] > L[2]) { near = true; break; } if (!near) return h;
+    const dr = LOBE(c, sn); if (Math.abs(dr) < 0.05) return h;
+    const cr = P.coast(c, sn, Math.atan2(u, v)), s0 = d - (cr + dr); if (s0 > 160) return h;
+    if (dr > 0) {   // a delta: rough lava a couple of metres over the sea, sloping off under water like the rest of the coast
+      const top = 1.4 + 1.1 * N(x * 0.06 + 2, z * 0.06) + 0.6 * ridged(x * 0.15, z * 0.15) + 0.025 * Math.max(0, -s0);
+      const g = s0 < 0 ? Math.min(top, 0.5 + 1.2 * -s0) : sea(s0) + 0.6 * N(x * 0.05, z * 0.05);
+      return g > h ? mix(h, g, sm(0.05, 4, dr) * sm(160, 90, s0)) : h;
+    }
+    if (s0 > 0 && s0 < -dr + 40) return mix(h, Math.min(h, mix(-0.6, sea(s0 * 0.7), sm(0, 18, s0))), sm(0.05, 3, -dr));   // a bay: the sea comes in, cliffs stand round it
+    return h;
+  }
   return Object.assign(Object.create(shp), shp, {
     height(x, z) {
-      const h = h1(x, z); if (h == null || !Number.isFinite(h) || h < -3.2 || h > 3.6) return h;
-      const k = keepWeight(keep, x, z); if (k <= 0) return h;
-      return mix(h, BENCH(x, z, h, Math.atan2(x - I.x, z - I.z)), k);
+      const h = h1(x, z); if (h == null || !Number.isFinite(h)) return h;
+      let v = shoreForms(x, z, h);
+      for (let i = 0; i < gullies.length; i++) if (inBox(GB[i], x, z)) v = gullies[i].carve(x, z, v);
+      if (v !== h) { const k = keepWeight(keep2, x, z); v = k >= 1 ? v : mix(h, v, k); }   // (the kept places only cost a lookup where something changed)
+      if (v > -3.2 && v < 3.6) { const k = keepWeight(keep, x, z); if (k > 0) v = mix(v, BENCH(x, z, v, Math.atan2(x - I.x, z - I.z)), k); }
+      return v;
     },
     color(x, z, h, ny, out) { c1(x, z, h, ny, out); return h > 1.2 && ny < 0.74 ? STRATA(x, z, h, ny, out, (1 - geo(x, z).beach) * keepWeight(keep, x, z)) : out; },
+    gullies,
   });
 }
 
@@ -158,23 +194,25 @@ export function* build(I, ctx) {
   yield 'shore';
   // jungle on the lower slopes: palms near the coves, dense shrubs and ferns, then thinning scrub and dead trees
   const box = { x0: I.x - 300, x1: I.x + 300, z0: I.z - 300, z1: I.z + 300 }, palms = [], trees = [];
+  // Phase 9: the forest in stands with open scrub between (a patchy field, thickest down the gullies), not an even scatter
+  const jungle = (x, z) => 0.3 + 0.7 * sm(-0.25, 0.35, N(x * 0.016 + 3, z * 0.016 - 8) + 0.3 * N(x * 0.05, z * 0.05));
   yield* S.scatterLand(sc, rng, box, 520, 14000, H, (x, z, h) => {
     if (h < 1.6 || h > 55) return null; const sl = S.slopeAt(H, x, z); if (sl > 0.75) return null;
     const g = shp.geo(x, z), r = rng();
     if (h < 14 && (g.beach > 0.2 || r < 0.3)) { if (palms.some((p) => Math.abs(p.x - x) < 4 && Math.abs(p.z - z) < 4)) return null; palms.push({ x, z, y: h, s: 1 }); obstacles.push({ x, z, r: 0.45 }); return { key: 'palm' + ((rng() * 4) | 0), ry: rng() * TAU, s: 0.85 + rng() * 0.4, dy: -0.1 }; }
     trees.push({ x, z, y: h, s: 1.2 }); obstacles.push({ x, z, r: 0.9 });
     return { key: 'shrubA', ry: rng() * TAU, s: 1.6 + rng() * 1.4 };
-  });
+  }, undefined, { bias: jungle });
   yield 'trees';
   yield* S.scatterLand(sc, rng, box, 1300, 16000, H, (x, z, h) => {
     if (h < 2 || h > 60 || S.slopeAt(H, x, z) > 0.8) return null;
     const r = rng(); return { key: r < 0.45 ? 'fern' : r < 0.75 ? 'shrubB' : r < 0.9 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.8 };
-  });
+  }, undefined, { bias: jungle });
   yield* S.scatterLand(sc, rng, box, 90, 6000, H, (x, z, h) => (h < 55 || h > 110 || S.slopeAt(H, x, z) > 0.9 ? null : { key: rng() < 0.6 ? 'deadtree' : 'tussock', ry: rng() * TAU, s: 0.8 + rng() * 0.5 }));
   yield* S.scatterLand(sc, rng, box, 220, 8000, H, (x, z, h) => {
     if (h < 20) return null; const s = 0.6 + Math.pow(rng(), 2) * 2.6; if (h < 70 && s > 0.9) obstacles.push({ x, z, r: s * 0.9 });
     return { key: ['rockA', 'rockB', 'rockC'][(rng() * 3) | 0], ry: rng() * TAU, s, sy: 0.6 + rng() * 0.5, dy: -s * 0.3, c: S.C(rng() < 0.5 ? '#4a4444' : '#6a5048') };
-  });
+  }, undefined, { clump: 0.85, clumpR: 8 });   // Phase 9: blocks fallen in heaps, not sprinkled
   yield 'scrub';
   // steam: the crater and a vent beside the second cove
   const crater = S.plume(I.x + 8, PEAK - 22, I.z - 6, { count: 46, rise: 60, spread: 26, size: 28, life: 14, opacity: 0.5, windX: 0.5, windZ: 0.25 });
@@ -193,6 +231,7 @@ export function* build(I, ctx) {
   yield* streamsBuild(K);  // streams.js
   yield* rockPools(K, LAND.pools);
   settleRocks(K);          // islands/landform.js: no rock left buried in the reworked ground
+  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 
