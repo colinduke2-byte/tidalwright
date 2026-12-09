@@ -1491,7 +1491,7 @@ const K_CLIMB = {
   squat: crouch(1.5, { pitch: 0.42, chX: 0.15, aLx: -0.7, aRx: -0.7, aLz: 0.3, aRz: -0.3, eL: -0.7, eR: -0.7, nkX: -0.3 }),
   stand: mk({}), seat: K_HOP.seat,
 };
-const TREAD_Y = -0.43;      // treading water: the hips this far below the swimmer's root (which rides 0.1 m under the surface), so the chin clears the water
+const TREAD_Y = -0.41;      // treading water: the hips this far below the swimmer's root (which rides 0.1 m under the surface), so the chin clears the water (2 cm higher for the bigger head)
 const DUCK_AUTO = 0.55;     // s: the length of a duck-dive (player.js DUCK_TIME), for other players
 /** Fin rhythm under water at a cruise: kick, kick, glide. 0 while kicking, up to 1 in the middle of the glide (one glide every two kick cycles). */
 export function finRest(ph) { const u = ph / (4 * Math.PI), x = (u - Math.floor(u) - 0.84) / 0.18; return x > -1 && x < 1 ? (1 - x * x) * (1 - x * x) : 0; }
