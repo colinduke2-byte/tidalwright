@@ -528,8 +528,8 @@ function bermudaFittings(B, sides) {
   }
 }
 // The boom and what swings with it (in the boom pivot's frame: mast at the origin, boom along -z).
-function buildBoom(B, lift = true) {
-  B.tag('boom'); if (lift) RIGS.boomLift(B, KIT);   // the sloop's topping lift (the bigger rigs draw theirs with the ropes: drawExtraRig) B.rod(V(0, 0, 0.02), V(0, 0, -BOOM_LEN), 0.058, 0.045, C.spar, 7, true);
+function buildBoom(B) {
+  B.tag('boom'); B.rod(V(0, 0, 0.02), V(0, 0, -BOOM_LEN), 0.058, 0.045, C.spar, 7, true);
   B.geo(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 7), C.metal, B.at(0, 0, -BOOM_LEN + 0.05, Math.PI / 2, 0, 0));
   B.rod(V(0, -0.04, -1.15), V(0, -0.62, -0.09), 0.012, 0.012, C.rope, 4);                                     // vang
   B.box(0.05, 0.09, 0.07, C.dark, 0, -0.085, -SHEET_BOOM);                                                    // mainsheet block
@@ -2267,7 +2267,7 @@ function buildGaffBoom(B, m) {
   B.geo(new THREE.CylinderGeometry(0.068, 0.068, 0.05, 8), C.metal, B.at(0, (L - 0.33) * sb, -(L - 0.33) * cb, bt + Math.PI / 2, 0, 0));
   for (const sx of [1, -1]) B.box(0.04, 0.1, m.r + 0.3, C.trim, sx * (m.r + 0.026), 0.13 * sb, -0.13 * cb, bt, 0, 0);   // jaws round the mast
   const s = SHEET_BOOM * m.s, p = at(s, -0.1); B.box(0.05, 0.09, 0.07, C.dark, 0, p.y, p.z, bt, 0, 0);     // sheet block
-  if (!m.lug) RIGS.gaffLift(B, KIT, m, at);   // the topping lift
+  if (!m.lug) RIGS.gaffLift(B, KIT, m, GAFF_STEEVE);   // the topping lift's shackle (the lift: drawGaffBooms)
   B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.04, 8), C.metal, B.at(0, s * sb, -s * cb, bt + Math.PI / 2, 0, 0));
 }
 // The gaff: a spar along +y from its jaws at the origin (drawExtraRig lays it along the head of the sail).
@@ -3078,7 +3078,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const fadeMats = model.fadeMats; fadeMats.length = 0; fadeMats.push(M.rig);
     const mkBoom = (m) => {
       const pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); pivot.scale.set(m.s, m.sy, m.s); add(pivot);
-      const BB = makeBatch(); buildBoom(BB, tier === 0); const bm = BB.mesh(M.rig); bm.scale.y = m.s / m.sy; pivot.add(bm); far += BB.triangles;
+      const BB = makeBatch(); buildBoom(BB); const bm = BB.mesh(M.rig); bm.scale.y = m.s / m.sy; pivot.add(bm); far += BB.triangles;
       const sail = makeSail(sailCol, bandCol, LOOK, true, pattern, Math.round(8 * m.sy), Math.round(11 * m.s), cloth); sail.material.transparent = true; fadeMats.push(sail.material); pivot.add(sail);
       sail.userData.deferNormals = true; sail.userData.bundleR = 0.142 * Math.sqrt(m.s * m.sy) * (G.bundleK ?? 1); far += SAIL_ROWS * SAIL_COLS * 2;   // (bundleK: a tall, narrow main rolls thinner on its long boom: the yacht's)
       return { pivot, sail, spars: [bm] };
@@ -3319,6 +3319,7 @@ function drawGaffBooms(model, X, st, plan, dt, t, hoist, gust, kf, wxl, wzl, far
     if (m.junk) { JUNKS.drawJunkSail(b, gM, X.battens, far ? null : R, KIT, gQ.set(0, m.sheet ? m.sheet.y : 1, m.sheet ? m.sheet.z : m.z - m.boom)); continue; }   // her battens, sheetlets, halyard and lazy jacks
     if (far) continue;
     RIGS.hoops(R, KIT, m, gC[0], gC[1], gM);   // the mast hoops on the luff
+    if (!m.lug) RIGS.gaffLiftRope(R, KIT, m, GAFF_STEEVE, gM);   // and the topping lift
     // Sheet from the boom to its horse; the peak halyard from two bands on the gaff to its blocks on the masthead.
     const bt = m.rake + GAFF_STEEVE, sl = SHEET_BOOM * m.s;
     if (m.sheet) { gQ.set(0, sl * Math.sin(bt) - 0.14 * Math.cos(bt), -sl * Math.cos(bt) - 0.14 * Math.sin(bt)).applyMatrix4(gM);

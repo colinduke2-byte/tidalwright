@@ -45,17 +45,9 @@ export function bermudaRunning(D, K, yCleat, w = 1) {
     coil(D, V(Math.sin(a) * (r + 0.036), yCleat - 0.115, MAST_Z + Math.cos(a) * (r + 0.036)), a, C.rope, 0.8);
   }
 }
-// The sloop's topping lift, in her boom's own frame (ship.js buildBoom: the mast at the origin, the boom along -z,
-// in the sloop's units). k: the mast unit's height over its breadth scale (sy / s), so the lift meets the masthead. (The bigger
-// Bermudan rigs draw theirs with the ropes, liftRope: on them a crow's nest and the stays between mastheads are in its way.)
-export function boomLift(B, K, k = 1) {
-  const { C, BOOM_LEN, MAST_TOP, BOOM_Y } = K;
-  B.rod(V(0.02, 0.05, -BOOM_LEN + 0.1), V(0.02, (MAST_TOP - BOOM_Y - 0.3) * k, -0.045), RIGGING.lift, RIGGING.lift, C.rope, 3);
-  B.box(0.03, 0.05, 0.03, C.dark, 0.02, 0.07, -BOOM_LEN + 0.1);   // its shackle on the boom end
-}
-
 // The topping lift of Bermudan mast m with the boat's ropes (R: ship.js makeRopes, each frame): from the boom's end (the boom
-// at angle a, rad from aft) up to the masthead.
+// at angle a, rad from aft) up to the masthead. (Not in the boom's own batch: boatlooks.js lifts the awning over whatever
+// lies above the boom in its pivot. The sloop, which has no extra ropes, goes without one.)
 export function liftRope(R, K, m, a) {
   const L = K.BOOM_LEN * m.s - 0.1;
   R.seg(-L * Math.sin(a), m.y + 0.05, m.z - L * Math.cos(a), 0, m.top - 0.3 * m.sy, m.z - 0.05, RIGGING.lift);
@@ -88,12 +80,19 @@ export function poleCoils(D, K, ups, sx) {
     coil(D, V(a.x + sx * 0.02, a.y - 0.095, a.z), Math.PI / 2, K.C.rope, 0.85);
   }
 }
-// The topping lift of a gaff boom, in its pivot's frame (ship.js buildGaffBoom: the mast is the y axis, the boom along -z):
-// from a shackle at the boom's end up to the masthead, to starboard of the cloth.
-export function gaffLift(B, K, m, at) {
-  const { C } = K, rH = K.gaffMastR(m, m.hounds), e = at(m.boom - 0.12, 0.07);
-  B.rod(V(0.05, e.y, e.z), V(0.07, m.hounds + 0.38, -rH * 0.9), RIGGING.lift, RIGGING.lift, C.rope, 3);
-  B.box(0.03, 0.05, 0.03, C.dark, 0.05, e.y - 0.01, e.z);
+// The topping lift of a gaff boom: its shackle at the boom's end (B: the boom's batch, in its pivot's frame, ship.js
+// buildGaffBoom: the mast is the y axis, the boom along -z), and the lift itself drawn each frame with the ropes (gaffLiftRope,
+// M the pivot's frame in the boat's): from the shackle up to the masthead, to starboard of the cloth. (Kept out of the boom's
+// batch: boatlooks.js raises the awning over whatever lies above the boom in its pivot.)
+const liftEnd = (m, GS) => { const bt = m.rake + GS, l = m.boom - 0.12; return [l * Math.sin(bt) + 0.07 * Math.cos(bt), -l * Math.cos(bt) + 0.07 * Math.sin(bt)]; };
+export function gaffLift(B, K, m, GS) {
+  const [y, z] = liftEnd(m, GS); B.box(0.03, 0.05, 0.03, K.C.dark, 0.05, y - 0.01, z);
+}
+const lA = V(0, 0, 0), lB = V(0, 0, 0);
+export function gaffLiftRope(R, K, m, GS, M) {
+  const [y, z] = liftEnd(m, GS);
+  lA.set(0.05, y, z).applyMatrix4(M); lB.set(0.07, m.hounds + 0.38, -K.gaffMastR(m, m.hounds) * 0.9).applyMatrix4(M);
+  R.seg(lA.x, lA.y, lA.z, lB.x, lB.y, lB.z, RIGGING.lift);
 }
 // Mast hoops on a gaff luff, drawn each frame with the boat's ropes (R: ship.js makeRopes), from the tack (A) to the throat
 // (T), both in the sail's pivot frame (whose y axis is the mast), M the pivot's frame in the boat's. Spread up the luff at
@@ -112,7 +111,7 @@ export function hoops(R, K, m, A, T, M) {
     }
   }
 }
-export const hoopSegs = (G) => G.masts.reduce((s, m) => s + hoopCount(m) * RIGGING.hoopSides, 0);
+export const hoopSegs = (G) => G.masts.reduce((s, m) => s + hoopCount(m) * RIGGING.hoopSides + (m.lug || m.junk ? 0 : 1), 0);   // (and the gaff lifts)
 
 // ───────────────────────────── The ensign's halyard ─────────────────────────────
 // The ensign flies from a flag halyard on the backstay (Bermudan keelboats): the halyard runs from a block on the backstay
