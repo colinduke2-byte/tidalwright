@@ -84,6 +84,14 @@ ok('Emberpeak: the trail is the same', E0 && E1 && E0.trail.pts.length === E1.tr
   ok('Emberpeak: the lava tube and the temple terrace (discoveries.js) are sited where they were, on the same ground', JSON.stringify(s0) === JSON.stringify(s1) && worst < 1e-6, `change ${worst.toExponential(1)} m`);
 }
 
+{ // outposts.js searches the shore for its sites when the game starts: they must come out where they did
+  const O = await import('../../outposts.js');
+  for (const S of O.SITES.filter((q) => LF.KEEP[q.island])) {
+    const I = ISL[S.island], a = O.findSite((x, z) => hOff(S.island, x, z) ?? -50, I, S), b = O.findSite((x, z) => hOn(S.island, x, z) ?? -50, I, S);
+    ok(`outpost ${S.id}: the shore search finds the same place`, !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) < 0.01, a && b ? `${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} m apart` : 'not found');
+  }
+}
+
 // ---- 3. streams -----------------------------------------------------------------------------------------------------
 const chans = [...(ON.volcano.streams || []), ...(ON.whalebone.streams || [])];
 ok('three streams are cut (Fern fall, Shingle run, Spring cut)', chans.map((c) => c.def.id).sort().join() === 'fern-fall,shingle-run,spring-cut');
@@ -122,6 +130,11 @@ for (const C of chans) {
   const sites = ST.streamSites(); const ff = sites.find((s) => s.id === 'fern-fall'), sr = sites.find((s) => s.id === 'shingle-run'), sc = sites.find((s) => s.id === 'spring-cut');
   ok('the stream sites are published for trails and land animals', sites.length === 3 && sites.every((s) => s.built && s.pool && s.fauna.length === 2 && s.drink === false));
   ok('Fern fall has an overlook across the ravine, above the pool', !!ff.overlook && hOn('volcano', ff.overlook.x, ff.overlook.z) > ff.pool.y + 4, ff.overlook ? `${(hOn('volcano', ff.overlook.x, ff.overlook.z) - ff.pool.y).toFixed(1)} m above` : '');
+  { // the overlook sees the fall: the line from eye height to the middle of the fall is clear of the ground
+    const o = ff.overlook, f = ff.fall, ey = hOn('volcano', o.x, o.z) + 1.6, ty = (f.top + f.foot) / 2; let clear = true;
+    for (let t = 0.02; t < 0.9; t += 0.01) { const x = o.x + (f.x - o.x) * t, z = o.z + (f.z - o.z) * t; if (hOn('volcano', x, z) > ey + (ty - ey) * t + 0.2) clear = false; }
+    ok('Fern fall can be seen from its overlook', clear);
+  }
   ok('Shingle run has a footbridge upstream of its pool', !!sr.bridge && Math.hypot(sr.bridge.x - sr.pool.x, sr.bridge.z - sr.pool.z) < 40 && sr.bridge.y > sr.pool.y);
   ok('no stream crosses the Emberpeak trail', chans.filter((C) => C.def.isle === 'volcano').every((C) => E1.trail.pts.every((p) => C.near(p[0], p[1]).d > C.RV[C.near(p[0], p[1]).i] + 2)));
   const nearKeep = chans.every((C) => LF.KEEP[C.def.isle].every((k) => { let m = Infinity; for (const p of C.P) m = Math.min(m, Math.hypot(p[0] - k.x, p[1] - k.z)); return m > k.r + 30; }));

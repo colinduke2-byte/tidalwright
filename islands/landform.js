@@ -21,10 +21,12 @@ export const KEEP = {
     { x: -2872, z: 1667, r: 34, what: 'nestclimb.js egret nest, view, foot and feather' },
     { x: -2910.2, z: 1703.2, r: 12, what: 'nestclimb.js egret foot' },
     { x: -2546, z: 1693, r: 18, what: 'carvings.js Emberpeak star stone' },
+    { x: -2930, z: 1680, r: 24, what: 'outposts.js Cinder shelter' },
   ],
   whalebone: [
     { x: 997.6, z: 5810.6, r: 34, what: 'cliffdive.js Long Face deck and its landing pool' },
     { x: 1012, z: 5767, r: 30, what: 'nestclimb.js red-billed tropicbird nest, overlook, foot and feather' },
+    { x: 443, z: 5786, r: 30, what: 'outposts.js Lee berth (searched on the ground at start: it must find the same place)' },
   ],
   cliffs: [
     { x: -1564.4, z: -3710.5, r: 30, what: 'cliffdive.js Chalk Lip' },
@@ -34,6 +36,7 @@ export const KEEP = {
   kelprock: [
     { x: -4339.3, z: -1945.4, r: 26, what: 'cliffdive.js Lee Shelf' },
     { x: -4358, z: -1893, r: 22, what: 'nestclimb.js brown booby nest, slit, foot and feather' },
+    { x: -4365, z: -1868, r: 16, what: 'outposts.js Kelp steps' },
   ],
 };
 export const KEEP_FADE = 25;
@@ -115,7 +118,14 @@ export function makeChannel(def, H0) {
   const falls = (def.falls || []).map((F) => ({ ...F, s: F.at * L })), pools = (def.pools || []).map((Q) => ({ ...Q, s: Q.at * L }));
   // the bed: the ground less the incision, never rising downstream, stepping down at each fall, level across each pool
   const g = new Float32Array(n), bed = new Float32Array(n), W = new Float32Array(n), A = new Float32Array(n);
-  for (let i = 0; i < n; i++) { g[i] = H0(P[i][0], P[i][1]); W[i] = mix(w0, w1, f(i)); A[i] = mix(a0, a1, f(i)); }
+  for (let i = 0; i < n; i++) { W[i] = mix(w0, w1, f(i)); A[i] = mix(a0, a1, f(i)); }
+  // g: the lowest of the ground on the line and at both edges of the bed, so on a slope that runs across the stream the bed
+  // is cut below the lower bank as well and the water never stands above it
+  for (let i = 0; i < n; i++) {
+    const j0 = Math.max(0, i - 1), j1 = Math.min(n - 1, i + 1), dx = P[j1][0] - P[j0][0], dz = P[j1][1] - P[j0][1], l = Math.hypot(dx, dz) || 1;
+    const px = -dz / l * W[i] * 1.1, pz = dx / l * W[i] * 1.1, x = P[i][0], z = P[i][1];
+    g[i] = Math.min(H0(x, z), H0(x + px, z + pz), H0(x - px, z - pz));
+  }
   let cur = Infinity;
   for (let i = 0; i < n; i++) {
     const inc = mix(i0, i1, sm(0, 0.33, f(i)));
@@ -186,9 +196,9 @@ export function makeChannel(def, H0) {
       if (d < rv) {
         // the bed: nearly flat, a short steep bank, then the valley side (a little rough so it is not a perfect V)
         const side = Math.max(0, d - w), nz = rough * N(x * 0.11 + 3.3, z * 0.11 - 1.7) * sm(0, 4, side);
-        let c = b + 0.55 * sm(w * 0.5, w, d) + a * side + nz;
+        let c = b + 0.55 * sm(w * 0.6, w, d) + a * side + nz;
         // the step at a fall: a steep face, not a slope 2 m long
-        for (const F of falls) { const e = q.s - F.s; if (e > -2.5 && e < 0 && d < w + 6) c = Math.max(c, Math.min(h, F.top - water + 0.55 * sm(w * 0.5, w, d) + a * side + 0.4 * sm(-2.5, -0.8, e))); }
+        for (const F of falls) { const e = q.s - F.s; if (e > -2.5 && e < 0 && d < w + 6) c = Math.max(c, Math.min(h, F.top - water + 0.55 * sm(w * 0.6, w, d) + a * side + 0.4 * sm(-2.5, -0.8, e))); }
         if (c < h) cut = (h - c) * sm(rv, Math.max(w + 1, rv * 0.55), d) * sm(-5, -0.5, at(g, i, q.s));   // no trench out across the sea floor
       }
     }

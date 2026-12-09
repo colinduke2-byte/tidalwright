@@ -12,8 +12,9 @@ import { streamShape, streamsBuild, rockPools } from '../streams.js';           
 // Phase 8 land rework: every landform number in one table. Bearings in radians (0 = +z, pi/2 = +x); the beach side (round
 // plan().thB) is left as it was, so the skeleton, the jetty and the dunes stand where they did.
 export const LAND = {
-  // the coast: two coves where the dry valleys reach the sea, a blunt headland between the bay and Spring cut
-  lobes: [{ th: 1.95, w: 0.075, dr: -34 }, { th: -0.2, w: 0.07, dr: -30 }, { th: -1.24, w: 0.085, dr: 30, sharp: 0.5 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 }],
+  // the coast: two coves where the dry valleys reach the sea, a small headland between the south cove and Long Face
+  // (the west point and the Lee berth behind it, outposts.js, stay as they were)
+  lobes: [{ th: 1.95, w: 0.075, dr: -34 }, { th: -0.2, w: 0.07, dr: -30 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 }],
   // dry valleys (combes) from the moor down to the coves: [bearing, distance from the centre]
   valleys: [
     { pts: [[1.72, 95], [1.82, 150], [1.9, 210], [1.94, 262], [1.95, 300], [1.95, 330]], w: [1.2, 3.5], wall: [0.36, 0.5], inc: [0.8, 5], grade: 0.01, rough: 0.8 },
@@ -21,8 +22,8 @@ export const LAND = {
     { pts: [[0.95, 60], [0.82, 110], [0.7, 160], [0.62, 200]], w: [1, 2], wall: [0.25, 0.3], inc: [0.4, 2.5], grade: 0.01, rough: 0.6, maxReach: 30 },
   ],
   // wave-cut rock platforms under the bluffs (rock pools stand on them)
-  benches: [{ th: 0.3, w: 0.13 }, { th: -0.72, w: 0.1 }, { th: -1.24, w: 0.06 }],
-  pools: [{ th: 0.3, n: 6 }, { th: -0.72, n: 5 }, { th: -1.24, n: 3 }],
+  benches: [{ th: 0.3, w: 0.13 }, { th: -0.72, w: 0.1 }],
+  pools: [{ th: 0.3, n: 6 }, { th: -0.72, n: 5 }],
   // basalt flows in the bluffs: dark lava, a red-brown baked soil between flows, grey weathered tops
   strata: { bands: ['#3c3936', '#4a4540', '#6e4a3a', '#3f3b38', '#55504a'], spacing: 2.6, tilt: [0.6, -0.4], face: [0.78, 0.5], minH: 1.5, k: 0.7 },
 };

@@ -29,21 +29,21 @@ import * as SH from './shore.js';
 export const STREAMS = [
   { id: 'fern-fall', name: 'Fern fall', isle: 'volcano', kind: 'fall',
     pts: [[2.6, 112], [2.63, 138], [2.66, 163], [2.69, 186], [2.71, 204], [2.72, 214], [2.73, 230], [2.74, 252], [2.7, 276], [2.66, 298], [2.63, 318]],
-    w: [0.9, 2.2], wall: [1.1, 0.9], inc: [1.3, 3.4], grade: 0.03, water: 0.16, rough: 0.9,
+    w: [1.8, 3.2], wall: [1.1, 0.9], inc: [1.3, 3.4], grade: 0.03, water: 0.16, rough: 0.9,
     falls: [{ at: 0.42, drop: 12 }], pools: [{ at: 0.48, r: 6.2, depth: 2.2 }],
     look: { water: '#3f8f94', deep: '#163c40', foam: 0.9, mist: true, stones: 26, ferns: 70 },
     fauna: ['Spotted stream goby (Sicydium punctatum)', 'Freshwater fan shrimp (Atya innocous)'],
     swim: 'never', note: 'A white ribbon over black rock into a dark pool, with a steady low roar. No swimming below the fall: the water churns over rock. No drinking.' },
   { id: 'shingle-run', name: 'Shingle run', isle: 'volcano', kind: 'run',
     pts: [[-1.06, 146], [-1.1, 164], [-1.15, 180], [-1.21, 195], [-1.28, 207], [-1.35, 216], [-1.42, 223], [-1.48, 229], [-1.54, 236], [-1.58, 246], [-1.6, 256]],
-    w: [0.8, 1.9], wall: [0.45, 0.3], inc: [1.1, 1.7], grade: 0.02, water: 0.13, rough: 0.5,
+    w: [1.7, 2.8], wall: [0.45, 0.3], inc: [1.1, 1.7], grade: 0.02, water: 0.13, rough: 0.5,
     falls: [], pools: [{ at: 0.46, r: 7, depth: 1.3 }], bridge: { at: 0.37, len: 7.5 },
     look: { water: '#5fb7b0', deep: '#2b6f6c', foam: 0.35, mist: false, stones: 40, ferns: 45 },
     fauna: ['Yellow-nosed shrimp (Xiphocaris elongata)', 'Mountain mullet (Agonostomus monticola)'],
     swim: 'checked', note: 'A clear stream ticks over small stones and widens into a quiet pool below the footbridge. Swim in the marked pool once the landing keeper opens it after a water check; it closes after heavy rain. No drinking.' },
   { id: 'spring-cut', name: 'Spring cut', isle: 'whalebone', kind: 'spring',
     pts: [[-1.6, 178], [-1.61, 200], [-1.62, 222], [-1.64, 244], [-1.66, 262], [-1.68, 280], [-1.7, 300], [-1.7, 318]],
-    w: [0.45, 0.9], wall: [0.9, 0.7], inc: [0.6, 2.6], grade: 0.02, water: 0.08, rough: 0.6,
+    w: [1.1, 1.5], wall: [0.9, 0.7], inc: [0.6, 2.6], grade: 0.02, water: 0.08, rough: 0.6,
     falls: [], pools: [{ at: 0.6, r: 3.4, depth: 0.45 }],
     look: { water: '#6fb9ad', deep: '#3f7f77', foam: 0.2, mist: false, stones: 18, ferns: 40 },
     fauna: ['River prawn (Macrobrachium faustinum)', 'River nerite (Neritina punctulata)'],
@@ -52,7 +52,8 @@ export const STREAMS = [
 export const STREAM_TUNING = {
   heavyRainHours: 6,      // Shingle run's pool closes for this long after heavy rain
   flowSpeed: 1.4,         // m/s the streaks run down a stream (times 6 over a fall)
-  overlookOffset: 16,     // m from the fall, across the ravine, where the overlook stands
+  overlookOffset: 16,
+  overlookSearch: 30,     // samples (2 m each) below the fall searched for a clear view of it     // m: the overlook stands a quarter of this back from the ravine's rim, across from the fall
 };
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
@@ -71,6 +72,7 @@ export function poolOpen(id, { rainHours = Infinity, checked = true } = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Shape hook
 // ---------------------------------------------------------------------------------------------------------------------
+const HEIGHT = new Map();   // island id -> the carved height, for the overlook's line of sight
 const CHANNELS = new Map();   // island id -> the channels, worked out once from the island's ground before the cut
 function channelsFor(I, H0) {
   let list = CHANNELS.get(I.id);
@@ -84,7 +86,7 @@ function channelsFor(I, H0) {
   return list;
 }
 
-const GRAVEL = new THREE.Color('#7d776c'), DAMP = new THREE.Color('#3e4a2c'), WETROCK = new THREE.Color('#1f1d1d');
+const GRAVEL = new THREE.Color('#5f5a52'), DAMP = new THREE.Color('#3e4a2c'), WETROCK = new THREE.Color('#1f1d1d');
 const _q = { d: 0, s: 0, i: 0 };
 /** Wraps an island shape: its height gets the streams cut in, its colour the stony beds and damp banks. */
 export function streamShape(I, base) {
@@ -110,13 +112,14 @@ export function streamShape(I, base) {
       if (q.d < Infinity) {
         const w = C.W[q.i];
         out.lerp(DAMP, sm(w + 10, w + 1.5, q.d) * 0.5 * sm(0.4, 0.75, ny));              // damp soil and moss up the banks
-        out.lerp(GRAVEL, sm(w * 1.3, w * 0.75, q.d) * 0.85);                             // the small stones of the bed
+        out.lerp(GRAVEL, sm(w * 1.05, w * 0.6, q.d) * 0.8);                              // the small stones of the bed
       }
       for (const F of C.falls) { const e = Math.hypot(x - F.x, z - F.z); if (e < 14) out.lerp(WETROCK, sm(14, 4, e) * sm(0.85, 0.5, ny) * 0.8); }   // spray-dark rock round a fall
       for (const Q of C.pools) { const e = Math.hypot(x - Q.x, z - Q.z); if (e < Q.r * 1.5) out.lerp(GRAVEL, sm(Q.r * 1.5, Q.r * 0.95, e) * 0.7); }
     }
     return out;
   };
+  HEIGHT.set(I.id, height);
   return Object.assign(Object.create(base), base, { height, color, streams: chans });
 }
 
@@ -132,10 +135,20 @@ export function streamSites(kinds = null) {
     const pool = Q ? { x: Q.x, y: Q.level, z: Q.z, r: Q.r } : null;
     const fall = F ? { x: F.x, z: F.z, top: F.top, foot: F.foot } : null;
     let overlook = null;
-    if (F) { // across the ravine from the fall, on its rim, looking at it
-      const o = STREAM_TUNING.overlookOffset, px = -F.dz, pz = F.dx, side = px >= 0 ? 1 : -1;   // the east side, towards the landing
-      const x = F.x + px * o * side + F.dx * 5, z = F.z + pz * o * side + F.dz * 5;
-      overlook = { x, z, faces: Math.atan2(F.x - x, F.z - z) };
+    const Hh = HEIGHT.get(I.id);
+    if (F && Hh) { // across the ravine from the fall, just back from its rim, where the line of sight to the fall is clear
+      const ty = (F.top + F.foot) / 2;
+      for (let j = Math.min(C.n - 1, F.i + 3); j < Math.min(C.n, F.i + 3 + STREAM_TUNING.overlookSearch) && !overlook; j++) {
+        const k0 = Math.max(0, j - 1), k1 = Math.min(C.n - 1, j + 1), dx = C.P[k1][0] - C.P[k0][0], dz = C.P[k1][1] - C.P[k0][1], l = Math.hypot(dx, dz) || 1;
+        for (const side of [1, -1]) {
+          const px = -dz / l * side, pz = dx / l * side, o0 = C.W[j] + Math.max(0, C.ground[j] - C.bed[j]) / C.A[j];
+          const o = o0 + STREAM_TUNING.overlookOffset * 0.25, x = C.P[j][0] + px * o, z = C.P[j][1] + pz * o, ey = Hh(x, z) + 1.6;
+          if (ey - 1.6 < (C.pools[0]?.level ?? F.foot) + 4) continue;
+          let clear = true;
+          for (let t = 0.02; t < 0.9 && clear; t += 0.01) if (Hh(x + (F.x - x) * t, z + (F.z - z) * t) > ey + (ty - ey) * t) clear = false;
+          if (clear) { overlook = { x, z, faces: Math.atan2(F.x - x, F.z - z) }; break; }
+        }
+      }
     }
     let bridge = null;
     if (S.bridge) { const i = Math.min(C.n - 2, Math.round(S.bridge.at * (C.n - 1))), dx = C.P[i + 1][0] - C.P[i][0], dz = C.P[i + 1][1] - C.P[i][1], l = Math.hypot(dx, dz) || 1; bridge = { x: C.P[i][0], z: C.P[i][1], y: C.bed[i] + C.water, ax: -dz / l, az: dx / l, len: S.bridge.len }; }
@@ -189,7 +202,7 @@ function waterGeometry(chans) {
       const y = C.bed[i] + C.water;
       if (y < 0.05 || inPool(i)) { prev = -1; continue; }                     // into the sea, or under a pool's still water
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = P[b][0] - P[a][0], dz = P[b][1] - P[a][1], l = Math.hypot(dx, dz) || 1;
-      const px = -dz / l, pz = dx / l, w = C.W[i] * 0.8;
+      const px = -dz / l, pz = dx / l, w = C.W[i] * 0.85;
       const drop = i < n - 1 ? (C.bed[i] - C.bed[i + 1]) / Math.max(0.2, C.s[i + 1] - C.s[i]) : 0, dropB = i > 0 ? (C.bed[i - 1] - C.bed[i]) / Math.max(0.2, C.s[i] - C.s[i - 1]) : 0;
       const sp = 1 + 5 * sm(0.15, 1.2, Math.max(drop, dropB)) + L.foam * sm(0.04, 0.12, drop);
       c.copy(wc).lerp(dc, 0.25);

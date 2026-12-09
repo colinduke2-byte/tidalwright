@@ -4,6 +4,11 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, angDiff, profile, edgeBlend, waterline, mulberry } from './common.js';
 import * as S from '../shore.js';
+import { KEEP, LANDFORMS, keepWeight, strata } from './landform.js';   // Phase 8 land rework (landforms)
+
+// Phase 8 land rework: chalk in beds with dark flint seams wherever the ground is steep (the white cliffs themselves are
+// shore.js cliff meshes; this is the combes, the cliff tops and the slopes the tiles draw). Paint only: the shape is as it was.
+export const LAND = { strata: { bands: ['#ebe8de', '#e3dfd3', '#eeebe2', '#dcd7c8', '#e8e4d8'], spacing: 1.7, tilt: [0.25, 0.4], face: [0.76, 0.5], minH: 2.5, k: 0.8 } };
 import { cliffFaces } from '../cliff-kit.js';
 import { rockTint } from '../rock-kit.js';
 import { makeGroundPainter } from '../ground-paint.js';
@@ -92,6 +97,7 @@ export function shape(I) {
     grass: '#86b85e', grassDark: '#5e9a4a', grassLight: '#b4d47a', rock: '#e6e1d3', rockDark: '#c9c2b0', soil: '#9a8564', dry: '#b3ae70', wrack: '#6e6754',
     beach: 10, beachMax: 2.8, rockSlope: 0.66 });
   const heathC = S.C('#8a8452'), path = S.C('#b8a684'), tc = new THREE.Color();
+  const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)) });
   function color(x, z, h, ny, out) {
     paint(x, z, h, ny, out);
     // the harbour banks (not the head beach): the turf runs down to about half a metre above the sea, leaving a narrow strand,
@@ -99,6 +105,7 @@ export function shape(I) {
     if (h > 0.25 && h < 2.5) { const g = geo(x, z), bank = sm(0.25, 0.6, g.bay) * sm(0.06, 0.16, Math.abs(g.dB));
       if (bank > 0) out.lerp(paint(x, z, h + 2.5, ny, tc), bank * sm(0.3, 0.65, h + 0.15 * N(x * 0.3, z * 0.3)) * sm(0.6, 0.8, ny)); }
     if (h > 12) out.lerp(heathC, sm(0.25, 0.7, N(x * 0.012 + 7, z * 0.012)) * 0.45 * (ny > 0.8 ? 1 : 0));   // heath on the uplands
+    if (LANDFORMS.on && h > 2.5 && ny < 0.76) STRATA(x, z, h, ny, out, keepWeight(KEEP.cliffs, x, z));
     return out;
   }
   return gullShape(I, { height, color, plan: P, geo });
