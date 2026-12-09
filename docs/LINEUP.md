@@ -440,3 +440,11 @@ With `--ladder` (skiff, lugger and trading junk are bought too, as side boats th
 Earned by hour 20 / 50: 48,622 / 183,446 on the default queue; 44,625 / 180,049 with `--ladder`. The ladder run shows that a player who
 also buys the skiff and the lugger reaches the schooner at hour 25.5, just past the 15 to 26 hour window `econ-test.mjs` checks (26.3
 with the skiff alone), so those boats are not in the default queue and that window is unchanged.
+
+## The user's decisions (9 December 2026)
+- Flagship: option C. The 24 m brigantine first (the first square sails), then the 55 m four-masted barque.
+- In port: the barque is a true 55 m ship. She anchors off every town, you go ashore in a working ship's boat, and a
+  tow service brings her in and out of harbour.
+- Unlock: buy any time once you can afford her, like every other boat.
+- Prices: the eight price changes and the three-master's `polar.free` 1.4 are approved (wip/p9-prices).
+- Still open: crew numbers on the ships, repair cost on a ship, a separate ship camera.
