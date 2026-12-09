@@ -145,7 +145,7 @@ const SPECS = {
   // the catamaran (tier 8): her low pod on the platform (z -0.45 to 2.45, 2.4 m wide, its roof 0.9 m above the platform:
   // ship.js RIG[8]), the sole sunk 0.1 m into the platform; low settees so you sit up under the roof, windows above the shelf
   8: { sole: 0.56, za: -0.41, zf: 2.29, xs: 0.5, seat: 0.7, shelf: 1.02, berth: 0.7, ladder: 0.0, hatch: 0.58, sit: true, galley: 1.0, counter: 0.5,
-    seatZ: 0.42, treads: 0, house: true, room: 'saloon' },
+    seatZ: 0.42, treads: 0, house: true, room: 'saloon', pal: 'yacht' },   // (cabinfit.js: a dinette forward to port)
 };
 // the racing yacht (yacht.js): a little sitting cabin under her doghouse (z -0.45 to 0.62) and on forward under the flush deck
 // to aft of the mast; her hull is a narrow, deep V, so the sole is high and narrow, a settee and a berth either side and a

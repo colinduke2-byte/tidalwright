@@ -144,6 +144,11 @@ function mk(c) {
   return { box, berth, oilskin, lantern, chest, sailbag, cask };
 }
 
+// Where on the forward face of the saloon's bulkhead an oilskin hangs clear of the doorway (k: the next hook along).
+function besideDoor(c, k = 0) {
+  const d = c.door; if (!d) return 0.4;
+  return d.dx > 0.05 ? d.x0 - 0.36 - k * 0.48 : d.x1 + 0.2 + k * 0.48;
+}
 // ───────── per boat ─────────
 // The cutter: a V berth forward of the mast (two berths that meet in the bow), sail bags on it, oilskins on the bulkhead.
 function forepeak(c, t) {
@@ -153,7 +158,7 @@ function forepeak(c, t) {
     t.berth(sx, xin, z0, zx - 0.02, y, { lee: false, blanket: sx > 0 ? FIT.blanket : FIT.blanketB, xMax: 0.9 });
   }
   t.sailbag(0.25, y + 0.02, z0 + 0.35, 1.0, FIT.bag); t.sailbag(-0.2, y + 0.02, z0 + 0.6, 0.8, FIT.bagB, 0.3);
-  t.oilskin(Math.min(0.45, xh(zf + 0.02, sole2 + 1.0) - 0.3), sole2 + 1.0 > c.yd(zf) - 0.1 ? c.yd(zf) - 0.12 : sole2 + 1.0, zf + 0.014, 1);
+  t.oilskin(besideDoor(c), Math.min(sole2 + 1.0, c.yd(zf) - 0.12), zf + 0.014, 1);
   t.lantern(-0.2, (zf + mz) / 2 + 0.05);
 }
 // The schooner: a pilot berth each side, high and outboard, lee cloths, lockers under; a sea chest; a lantern.
@@ -166,7 +171,7 @@ function pilotBerths(c, t) {
     for (let i = 0; i < n; i++) { const zc = lerp(z0, z1, (i + 0.5) / n); t.box(0.012, 0.3, (z1 - z0) / n - 0.08, c.PAL.trim, sx * (xl - 0.02), sole2 + 0.3, zc); }
   }
   t.chest(0, zx - 0.45, sole2, FIT.chest, 0);
-  t.oilskin(-0.42, c.yd(zf) - 0.12, zf + 0.014, 1);
+  t.oilskin(besideDoor(c), c.yd(zf) - 0.12, zf + 0.014, 1);
   t.lantern(0, (z0 + z1) / 2);
 }
 // The three-master: crew's bunks, two tiers each side with lee cloths, sea chests on the sole between them.
@@ -177,7 +182,7 @@ function crewBunks(c, t) {
     t.berth(sx, xin, z0, z1, y, { blanket: (k + (sx > 0 ? 1 : 0)) % 2 ? FIT.blanket : FIT.blanketB, under: k === 0, lee: k === 1 || sx < 0 });
   }
   t.chest(0.05, z0 + 0.5, sole2, FIT.chest, 0.1); t.chest(-0.05, z1 - 0.5, sole2, FIT.chestB, -0.15);
-  for (const [x, col] of [[0.25, FIT.oilskin], [-0.45, '#2f3a42']]) t.oilskin(x, c.yd(zf) - 0.12, zf + 0.014, 1, col);
+  for (const [k, col] of [[0, FIT.oilskin], [1, '#2f3a42']]) t.oilskin(besideDoor(c, k), c.yd(zf) - 0.12, zf + 0.014, 1, col);
   t.lantern(0, (z0 + z1) / 2, 0.11);
 }
 // The smack's fish hold: pounds of loose boards in their stanchions, fish boxes stacked, ice, baskets, a shovel.
