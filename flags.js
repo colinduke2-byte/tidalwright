@@ -56,6 +56,8 @@ export const N = {
   badgeLo: 0.64, badgeHi: 0.95, badgeK: 0.2, badgeMax: 1.6,
   // signal flags: size (hoist along the line, fly), gap, the line's sag, how far below a masthead the line passes, sway
   flagW: 0.3, flagH: 0.38, flagGap: 0.06, sag: 0.03, clear: 0.06, sway: 0.05, headRoom: 2.0, stowWait: 2.5, castSteps: 8,
+  // where the line may pass a mast: this far below the masthead (from, to, step), on the mast or just before it
+  passFrom: 0.9, passTo: 4.5, passStep: 0.15, passFwd: 0.14, passClear: 0.16,
   // the burgee on the boats whose foremast carries the pennant: flown over another masthead (BURGEE_AT)
   burgeeUp: 0.14,
 };
@@ -346,7 +348,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     railAt(G, bowZ - 0.1, q); const stem = V(0, q.y + 0.005, bowZ - 0.1);   // (made fast at the stem head)
     const starts = [stem];   // the stem head, else the rail on a bow (a roller-furled jib stands on the stem head)
     for (const dz of [0.5, 0.8, 1.2, 1.6]) for (const sx of [1, -1]) { railAt(G, bowZ - dz * k, q); starts.push(V(sx * (q.x - 0.04), q.y + 0.005, bowZ - dz * k)); }
-    const passes = heads.map((h) => [0.9, 1.2, 1.5, 1.9, 2.4, 3.0].map((d) => V(0, h.y - d * k, h.z)));
+    const passes = heads.map((h) => { const out = []; for (let d = N.passFrom; d <= N.passTo + 1e-6; d += N.passStep) for (const dz of [0, N.passFwd]) out.push(V(0, h.y - d * k, h.z + dz * k)); return out; });   // (high first; just before the mast when the mast is crowded)
     const ends = [];
     for (const dz of [1.2, 1.6, 2.0, 2.6, 3.2, 4.0]) for (const sx of [-1, 1]) { const z = sternZ + dz * k; railAt(G, z, q); ends.push(V(sx * (q.x - 0.04), q.y + 0.005, z)); }   // (made fast on the cap rail)
     // the gear the line and the flags keep clear of (what the line is made fast to is not in it)
@@ -354,7 +356,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     // the flags that fly (the ensign, the pennant, the burgee): each sweeps a disc round its hoist as the wind goes round
     const discs = [model.ensign, model.pennant, model.burgee].filter((m) => m && m.scale.x > 0.01).map((m) => ({ p: m.position.clone(), r: (m.userData.len || 1) * m.scale.x + 0.12, down: 0.4 * (m.userData.len || 1) * m.scale.x + 0.15 }));
     const rolls = bundleCloud();   // (the furled cloth: the tools' cloud leaves out indexed meshes)
-    const blocked = (p, r) => cloud.near(p.x, p.y, p.z, r) || rolls(p, r + 0.03) || discs.some((d) => p.y < d.p.y + 0.25 + r && p.y > d.p.y - d.down - r && Math.hypot(p.x - d.p.x, p.z - d.p.z) < d.r + r);
+    const blocked = (p, r) => cloud.near(p.x, p.y, p.z, r) || (rolls(p, r + 0.03) && (cloud.hit = 'the furled sail')) || (discs.some((d) => p.y < d.p.y + 0.25 + r && p.y > d.p.y - d.down - r && Math.hypot(p.x - d.p.x, p.z - d.p.z) < d.r + r) && (cloud.hit = 'a flag'));
     const sagOf = (a, b) => N.sag * a.distanceTo(b);
     const at = (a, b, t, out = new THREE.Vector3()) => out.copy(a).lerp(b, t).add(V(0, -4 * sagOf(a, b) * t * (1 - t), 0));
     const clearLeg = (a, b, skipA = 0, skipB = 0) => { const len = a.distanceTo(b), n = Math.ceil(len / 0.08), p = new THREE.Vector3();
@@ -366,11 +368,11 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
         if (rayHit(p, q)) return false;
       }
       return true; };
-    const rayHit = (p, q) => { const d = _rd.subVectors(q, p), far = d.length(); if (far < 1e-6) return false; const hit = tools.cast(p, d.normalize(), SIGNAL_SOLID, far); if (hit) cloud.hit = hit.part; return !!hit; };
+    const rayHit = (p, q) => { const d = _rd.subVectors(q, p), far = d.length(); if (far < 1e-6) return false; d.normalize(); const hit = tools.cast(p, d, SIGNAL_SOLID, far) || tools.cast(q, d.negate(), SIGNAL_SOLID, far); if (hit) cloud.hit = hit.part; return !!hit; };   // (both ways: a face seen from behind is not hit)
     const _rd = new THREE.Vector3();
     const pts = [];
     // forward leg to the first masthead, then masthead to masthead, then down to a quarter
-    for (const ps of passes) for (let i = ps.length - 1; i >= 0; i--) if (blocked(ps[i], 0.22)) ps.splice(i, 1);   // (not inside a top or a crow's nest)
+    for (const ps of passes) for (let i = ps.length - 1; i >= 0; i--) if (blocked(ps[i], N.passClear)) ps.splice(i, 1);   // (not inside a top or a crow's nest)
     if (passes.some((ps) => !ps.length)) { why.push(`signal flags: no clear place to pass a masthead (${cloud.hit || 'gear'})`); return; }
     let leg0 = null; for (const s of starts) { for (const p of passes[0]) if (clearLeg(s, p, 0.04, 0)) { leg0 = [s, p]; break; } if (leg0) break; }
     if (leg0) pts.push(leg0[0], leg0[1]); else { why.push(`signal flags: no clear line from her bow to the masthead (${cloud.hit || 'gear'})`); pts.push(passes[0][0]); }
