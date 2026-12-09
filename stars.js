@@ -164,10 +164,12 @@ function hash3(x, y, z) {
 function vnoise(x, y, z) {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   const fx = x - ix, fy = y - iy, fz = z - iz, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
-  const L = (a, b, t) => a + (b - a) * t;
-  const c = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz);
-  return L(L(L(c(0, 0, 0), c(1, 0, 0), ux), L(c(0, 1, 0), c(1, 1, 0), ux), uy), L(L(c(0, 0, 1), c(1, 0, 1), ux), L(c(0, 1, 1), c(1, 1, 1), ux), uy), uz);
+  // the same sums as before, written without two closures per call (this runs 130 000 times a frame while the band bakes)
+  const c000 = hash3(ix, iy, iz), c100 = hash3(ix + 1, iy, iz), c010 = hash3(ix, iy + 1, iz), c110 = hash3(ix + 1, iy + 1, iz);
+  const c001 = hash3(ix, iy, iz + 1), c101 = hash3(ix + 1, iy, iz + 1), c011 = hash3(ix, iy + 1, iz + 1), c111 = hash3(ix + 1, iy + 1, iz + 1);
+  return lerp3(lerp3(lerp3(c000, c100, ux), lerp3(c010, c110, ux), uy), lerp3(lerp3(c001, c101, ux), lerp3(c011, c111, ux), uy), uz);
 }
+function lerp3(a, b, t) { return a + (b - a) * t; }
 function fbm(x, y, z) { return 0.5 * vnoise(x, y, z) + 0.25 * vnoise(x * 2.03, y * 2.03, z * 2.03) + 0.125 * vnoise(x * 4.01, y * 4.01, z * 4.01) + 0.0625 * vnoise(x * 8.07, y * 8.07, z * 8.07); }
 
 /** The texture is baked a few rows per frame (about 1 ms each), so the load never hitches. bake(rows) returns true when done. */

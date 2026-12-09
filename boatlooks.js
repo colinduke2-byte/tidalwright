@@ -51,7 +51,7 @@ export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 
 export function boatFactor(tier) {
   const T = TIERS[tier]; if (!T) return 1;
   if (BOAT_FACTOR[T.id] != null) return BOAT_FACTOR[T.id];
-  const L = T.lengthM || 7; return L < 8 ? 1 : L < 11 ? 1.5 : L < 14 ? 2 : 3;
+  const L = T.lengthM || 7; return L < 8 ? 1 : L < 11 ? 1.5 : L < 14 ? 2 : L < 20 ? 3 : L < 40 ? 4 : 6;
 }
 export const lookPrice = (k, tier) => Math.round(DECK_LOOKS[k].price * boatFactor(tier) / 5) * 5;
 

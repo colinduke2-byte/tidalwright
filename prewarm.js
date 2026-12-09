@@ -60,7 +60,10 @@ export async function prewarmGame({ renderer, scene, camera, post = null, fx = n
     progress(0.4, 'Uploading the world');
     // 2. a dry draw of each top-level group, everything hidden shown, nothing culled, into a tiny target
     await step('draw', async () => {
+      // marked as an sRGB "XR" target like post.js's scene buffer and reflect.js's mirror: three then picks the very shader
+      // variants the game draws with (a plain target would link a second, linear-output variant of every material, never used)
       const rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+      rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;
       const kids = scene.children.filter((c) => !c.isLight);
       const saved = [];
       const lights = []; scene.traverse((o) => { if (o.isLight) lights.push(o); });

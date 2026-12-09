@@ -127,7 +127,7 @@ ok('old save: the shared set lands on the boat being sailed', r.old.tier === 2 &
 ok('old save: parts beyond the slots wait in storage, none lost', r.old.slotsOk && r.old.parts === 15 && r.old.oldKeys === 15 && r.old.stored > 0 && r.old.levelsKept, r.old);
 ok('oldest save (no yard record): a sloop, nothing lost', r.none.tier === 0 && r.none.owned.join() === '0' && r.none.parts === 0, r.none);
 
-// ---- paint is paid once for the whole fleet, and the three-master costs 32,000
+// ---- paint is paid once for the whole fleet, and the three-master costs 38,000
 const pt = await h.ev(async () => {
   const tw = __tw, { yard, state, boat, world } = tw, o = {}, M = await import('./shipyard.js');
   state.newGame(); tw.advance(0.1); state.g.money = 1e6; boat.position.set(world.dock.x + 4, 0, world.dock.zend - 2);
@@ -143,7 +143,7 @@ const pt = await h.ev(async () => {
   o.merged = JSON.stringify(yard.record.paid); const m2 = state.g.money; o.free = yard.setLook('flag', 1); o.freeCost = m2 - state.g.money;
   return o;
 });
-ok('the three-master costs 32,000', pt.price === 32000, pt.price);
+ok('the three-master costs 38,000', pt.price === 38000, pt.price);
 ok('a colour bought once is free on every boat', pt.first.ok && pt.cost1 === 200 && pt.second.ok && pt.cost2 === 0 && pt.cutterHull === 2 && pt.sloopStill === 2, pt);
 ok('paid colours are one fleet-wide set', pt.shared === '{"hull":[2]}' && !pt.perBoat, pt.shared);
 ok('a save with colours paid per boat merges them into one set', pt.merged === '{"hull":[2,3],"flag":[1],"sail":[4]}' && pt.free.ok && pt.freeCost === 0, pt.merged);
