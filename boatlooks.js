@@ -44,6 +44,8 @@ export const DECK_LOOKS = {
   cablamp:  { name: 'Bulkhead lamp', price: 180, below: true, hint: 'A brass oil lamp in gimbals beside the pictures. Lit at night.', opts: [['None', 0], ['Gimballed oil lamp', 1, '#d6a94c']] },
 };
 export const DECK_KEYS = Object.keys(DECK_LOOKS);
+// More cards for the Paint tab's one "Deck and lights" group from other modules: (ctx, tier) -> html of cards (ownership.js's lights).
+export const DECK_PANEL_MORE = [];
 // Looks are paid per boat: price times her factor (docs/PROGRESSION.md, item 4). A boat not named goes by her length.
 export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, junk: 3, ketch: 3 };
 export function boatFactor(tier) {
@@ -273,7 +275,8 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
       let h = '';
       for (const [title, below] of [['Deck and lights', false], ['Below deck', true]]) {
       const keys = DECK_KEYS.filter((k) => fits(tier, k) && !!DECK_LOOKS[k].below === below);
-      if (!keys.length) continue;
+      const more = below ? '' : DECK_PANEL_MORE.map((f) => f(ctx, tier)).join('');   // (ownership.js: its string lights and their colour, in this one group)
+      if (!keys.length && !more) continue;
       h += `<h3 class="twy-group">${title}</h3>${below ? '' : `<p class="twy-lead">Bought for this boat: each boat has her own deck, rail, lamps and cabin things. Prices are for the ${ctx.esc(TIERS[tier].name.toLowerCase())}.</p>`}<div class="twy-cards">`;
       for (const k of keys) {
         const Lk = DECK_LOOKS[k], cur = B.look[k] | 0, price = lookPrice(k, tier);
@@ -284,6 +287,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
         });
         h += '</div></div>';
       }
+      if (!below) h += more;
       h += '</div>';
       }
       return h;
@@ -487,7 +491,7 @@ function buildString(S, Gl, G, metalHex, glowPts, obs, onRope = false) {
       const z = zs[i]; railAt(G, z, q);
       const x = sx * (q.x - (onRope ? 0.04 : 0.05)), top = V(x, q.y + H, z);
       if (!onRope) S.rod(V(x, q.y - 0.01, z), top, 0.018, 0.015, metalHex, 5);
-      const gap = prev && z - prev.z < gapMax;   // no line across a mast's shrouds
+      const gap = prev && z - prev.z < gapMax && !(obs && obs.some((o) => o[1] === sx && o[0] > prev.z && o[0] < z));   // no line across a mast's shrouds, nor past gear at the rail between the posts (the ketch's crane)
       if (gap) {
         if (!onRope) { let a = prev; for (let k = 1; k <= 4; k++) { const u = k / 4, b = V(prev.x + (x - prev.x) * u, prev.y + (top.y - prev.y) * u - sag * Math.sin(Math.PI * u), prev.z + (z - prev.z) * u); S.rod(a, b, 0.007, 0.007, '#5d5348', 3); a = b; } }
         const mz = (prev.z + z) / 2; lamp((prev.x + x) / 2, (prev.y + top.y) / 2 - sag, mz);

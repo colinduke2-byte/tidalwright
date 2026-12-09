@@ -92,7 +92,7 @@ const yard = { get record() { return rec; }, get shown() { return rec; }, update
 DL.createBoatLooks({ state, boat, yard });
 const journal = { sets: () => [{ id: 'a', done: true, paid: true }, { id: 'b', done: true, paid: true }] };
 const own = OW.createOwnership({ state, boat, yard, journal });
-ok('the shipyard panel is registered and the deck lights hook is set', Y.lookPanels.length === 2 && typeof yard.looks.lampExtra === 'function' && yard.own === own);
+ok('the shipyard panels are registered (ownership and its flags.js) and the deck lights hook is set', Y.lookPanels.length === 3 && !!own.flags && typeof yard.looks.lampExtra === 'function' && yard.own === own);
 for (const id of ['loot-bell', 'loot-goblet', 'loot-compass', 'loot-giantpearl']) state.addLoot({ speciesId: id });
 ok('a find is remembered the day it is made', state.g.own.finds['loot-bell'] === 9 && Object.keys(state.g.own.finds).length === 4, state.g.own.finds);
 const finite = (m) => { const a = m.geometry && m.geometry.attributes.position.array; if (!a) return true; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
