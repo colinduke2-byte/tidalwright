@@ -8,11 +8,17 @@ let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `  [${typeof info === 'string' ? info : JSON.stringify(info)}]` : ''}`); };
 
 // ── tiers and prices ──
-const three = Y.UP_KEYS.filter((k) => Y.UPGRADES[k].levels.length === 3), other = Y.UP_KEYS.filter((k) => Y.UPGRADES[k].levels.length !== 3);
-ok('twelve parts have basic, good and best', three.length === 12, `${three.length}: others ${other.map((k) => `${k} ${Y.UPGRADES[k].levels.length}`).join(', ')}`);
+// A level marked rare (parts2.js: the contest chair, the admiral's weather station) is found or won, never sold, so it is not a
+// tier on the yard's price curve; the sold levels are. Phase 7 added six parts (parts2.js), all with basic, good and best.
+const sold = (k) => Y.UPGRADES[k].levels.filter((q) => !q.rare);
+const three = Y.UP_KEYS.filter((k) => sold(k).length === 3), other = Y.UP_KEYS.filter((k) => sold(k).length !== 3);
+ok('every part but the vane (two), the crane and the bunk (one of a kind) has basic, good and best for sale',
+  other.map((k) => `${k} ${sold(k).length}`).join(',') === 'vane 2,crane 1,bunk 1' && three.length === Y.UP_KEYS.length - 3, `${three.length} with three: others ${other.map((k) => `${k} ${sold(k).length}`).join(', ')}`);
+ok('a rare level comes after the levels for sale and is worth more than the best of them', Y.UP_KEYS.every((k) => { const L = Y.UPGRADES[k].levels, i = L.findIndex((q) => q.rare), n = sold(k).length; return i < 0 || (i === n && L.slice(i).every((q) => q.rare && q.price > L[n - 1].price)); }),
+  Y.UP_KEYS.filter((k) => Y.UPGRADES[k].levels.some((q) => q.rare)).map((k) => `${k}: ${Y.UPGRADES[k].levels.map((q) => q.price + (q.rare ? ' rare' : '')).join(', ')}`).join('; '));
 const steps = []; let curve = true;
-for (const k of Y.UP_KEYS) { const L = Y.UPGRADES[k].levels; for (let i = 1; i < L.length; i++) { const r = L[i].price / L[i - 1].price; steps.push(`${k} x${r.toFixed(2)}`); if (r < 2.4 || r > 4.01) curve = false; } }
-ok('each tier costs about three times the one before (2.4 to 4)', curve, steps.join(' '));
+for (const k of Y.UP_KEYS) { const L = sold(k); for (let i = 1; i < L.length; i++) { const r = L[i].price / L[i - 1].price; steps.push(`${k} x${r.toFixed(2)}`); if (r < 2.4 || r > 4.01) curve = false; } }
+ok('each tier for sale costs about three times the one before (2.4 to 4)', curve, steps.join(' '));
 ok('every tier has its own name and a sentence that says what it does', Y.UP_KEYS.every((k) => { const L = Y.UPGRADES[k].levels; return new Set(L.map((q) => q.name)).size === L.length && L.every((q) => q.text.length > 10 && /\.$/.test(q.text)); }));
 const priciest = Math.max(...Y.UP_KEYS.flatMap((k) => Y.UPGRADES[k].levels.map((q) => q.price)));
 ok('the dearest part costs no more than the schooner', priciest <= Y.TIERS[2].price, priciest);
