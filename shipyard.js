@@ -198,7 +198,7 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { i
 export function openShipyard(where) { return current ? current.open(where) : false; }
 // Paint and flags. Index 0 is always the boat as built (free). price: coins, paid once per colour.
 export const LOOKS = {
-  hull:    { name: 'Hull paint', price: 200, opts: [['Cream', null], ['Navy', '#2c4a6e'], ['Forest green', '#2f6b52'], ['Black', '#2b2a2e'], ['Sky blue', '#8cc4dd'], ['Barn red', '#a8443a'], ['Sunflower', '#e8c14e']] },
+  hull:    { name: 'Hull paint', price: 200, opts: [['As built', null], ['Navy', '#2c4a6e'], ['Forest green', '#2f6b52'], ['Black', '#2b2a2e'], ['Sky blue', '#8cc4dd'], ['Barn red', '#a8443a'], ['Sunflower', '#e8c14e']] },
   stripe:  { name: 'Sheer stripe and trim', price: 120, opts: [['Red', null], ['Gold', '#e2b84a'], ['White', '#f6f3ea'], ['Teal', '#2a9d8f'], ['Navy', '#27496b'], ['Black', '#2b2a2e']] },
   bottom:  { name: 'Bottom paint', price: 120, opts: [['Sea blue', null], ['Oxide red', '#9a3d30'], ['Black', '#26282c'], ['Green', '#2f6d4f']] },
   sail:    { name: 'Sail colour', price: 300, opts: [['Natural', null], ['Brick red', '#b5523a'], ['Sky', '#bfe1f2'], ['Saffron', '#f0c75e'], ['Sea green', '#9fd8c0'], ['Charcoal', '#4c4f59'], ['Rose', '#f2b8b0']] },
