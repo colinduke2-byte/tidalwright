@@ -15,7 +15,7 @@ export const PATINA = {
   grimeH: 0.16,      // how high it climbs (m) at full age and wear
   weed: 0.55,        // the weed fringe under the waterline
   rust: 0.72,        // rust weeps under the sheer
-  scuff: 0.42,       // scuffs where fenders and quays rub: pale bare primer on a dark hull, grey-brown dirt on a light one
+  scuff: 0.3,        // scuffs where fenders and quays rub: pale bare primer on a dark hull, grey-brown dirt on a light one
   wearAge: 0.6,      // how much hull wear counts as age
   // Dark paint (navy, black, dark green) keeps its colour in shade: under the toon light the shaded side of a dark hull is lit
   // mostly by the warm sun's lowest band and the sea-coloured sky below, which turns a dark blue or green murky olive. Dark
@@ -73,7 +73,7 @@ export const PATINA_GLSL = `
     // scuffs: pale rubbed patches along the topsides at fender height, from wear first, age second
     vec2 psq = vec2(pz * 2.6, py * 11.0), psi = floor(psq), psf = fract(psq); psf = psf * psf * (3.0 - 2.0 * psf);
     float psn = mix(mix(shipHash(psi + 11.0), shipHash(psi + vec2(12.0, 11.0)), psf.x), mix(shipHash(psi + vec2(11.0, 12.0)), shipHash(psi + vec2(12.0, 12.0)), psf.x), psf.y);
-    float pscuff = ptop * smoothstep(0.7, 0.84, psn) * step(wl + 0.2, py) * clamp(1.2 * pw + 0.08 * pa, 0.0, 1.0);
+    float pscuff = ptop * smoothstep(0.74, 0.86, psn) * step(wl + 0.2, py) * (1.0 - smoothstep(wl + 0.6, wl + 0.85, py)) * clamp(1.2 * pw + 0.08 * pa, 0.0, 1.0);   // (in the band the fenders and quays reach)
     float plum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.6, 0.55), vec3(0.42, 0.39, 0.34), smoothstep(0.25, 0.6, plum)) * (0.9 + 0.2 * psn), ${N(PATINA.scuff)} * pscuff);
     // dark paint keeps its colour in shade (the painted topsides of a larger hull only: not varnish, the bottom or the gear)

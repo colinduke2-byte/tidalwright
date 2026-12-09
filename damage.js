@@ -339,15 +339,15 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
       diffuseColor.rgb = mix(diffuseColor.rgb, wOld, clamp(wz * (0.45 + 0.7 * wn), 0.0, 0.8));
       float wsw = 0.012 + 0.03 * wz, wsd = abs(fract(vSail.x * uSeamN + 0.5) - 0.5) / uSeamN;   // the seams, wider and dirtier with wear
       diffuseColor.rgb *= 1.0 - 0.16 * wz * (1.0 - smoothstep(wsw * 0.25, wsw * 0.25 + twAa, wsd)) * (0.6 + 0.4 * wn);
-      if (wz > 0.45) {   // patches: one cell in a few of the panels, a cleaner cloth inside a stitched border
+      if (wz > 0.4) {   // patches: one cell in a few of the panels, a cleaner cloth inside a stitched border
         vec2 wc = vec2(floor(vSail.x * uSeamN), floor(vSail.y * 4.0)), wf = vec2(fract(vSail.x * uSeamN), fract(vSail.y * 4.0));
-        float wh = twDmgH(wc + 17.0), wq = step(wh, (wz - 0.45) * 0.55) * step(0.5, wc.x) * step(wc.x, uSeamN - 1.5);
+        float wh = twDmgH(wc + 17.0), wq = step(wh, (wz - 0.4) * 0.8) * step(0.5, wc.x) * step(wc.x, uSeamN - 1.5);
         vec2 wl = vec2(0.18 + 0.2 * twDmgH(wc + 3.0), 0.15 + 0.2 * twDmgH(wc + 5.0)), wu = wl + vec2(0.45, 0.4);
         vec2 wa = vec2(fwidth(wf.x), fwidth(wf.y));
         float win = smoothstep(wl.x - wa.x, wl.x, wf.x) * smoothstep(wu.x + wa.x, wu.x, wf.x) * smoothstep(wl.y - wa.y, wl.y, wf.y) * smoothstep(wu.y + wa.y, wu.y, wf.y);
         float wedge = win * (1.0 - smoothstep(0.035, 0.035 + 2.0 * max(wa.x, wa.y), min(min(wf.x - wl.x, wu.x - wf.x), min(wf.y - wl.y, wu.y - wf.y))));
-        diffuseColor.rgb = mix(diffuseColor.rgb, twCloth * vec3(1.03, 1.03, 1.0) * 0.55, wq * win);
-        diffuseColor.rgb *= 1.0 - 0.3 * wq * wedge;
+        diffuseColor.rgb = mix(diffuseColor.rgb, twCloth * vec3(1.06, 1.06, 1.03) * 0.55, wq * win);
+        diffuseColor.rgb *= 1.0 - 0.4 * wq * wedge;
       }
     }`;
   const sailMats = new Set();
