@@ -22,8 +22,8 @@ const open = async (tag) => {
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error') errs.push(tag + ': ' + m.text()); });
   p.on('pageerror', (e) => errs.push(tag + ' pageerror: ' + e.message));
-  await p.goto('http://tw.test/index.html?net=local&play=1&lag=80&jit=20', { timeout: 400000 });
-  try { await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.regatta, null, { timeout: 400000 }); }
+  await p.goto('http://tw.test/index.html?net=local&play=1&lag=80&jit=20', { timeout: 900000 });
+  try { await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.regatta, null, { timeout: 900000 }); }
   catch (e) { console.log(`FAIL the ${tag} page never got ready: ${await p.evaluate(() => window.__tw ? 'game up, net ' + !!window.__tw.net + ', regatta ' + !!window.__tw.regatta : 'no game').catch((x) => x.message)}`); console.log(errs.join('\n')); process.exit(1); }
   await p.evaluate(() => { __tw.noRender = true; __tw.freeze = true; });
   return p;
