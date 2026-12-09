@@ -341,3 +341,29 @@ export function settleRocks(K, keys = SETTLE.keys) {
   }
   return gone.length / 2;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 9 (isles): props left standing in the air where another module cut the ground after the island placed them (a cliff-dive
+// landing pool, a discovery's hole: terrain.js addGroundMod). The island places its props on its own height K.H; the world's
+// ground (K.ctx.groundAt) is that height with the cuts made. Where the cut took more than `cut` m away and a prop's base now
+// stands more than `over` m above the ground, the prop goes (and its walk obstacle with it). Run it just before finishIsland.
+// ---------------------------------------------------------------------------------------------------------------------
+export const OVERCUT = { cut: 0.8, over: 0.6 };
+export function dropOverCuts(K) {
+  const G = K.ctx && K.ctx.groundAt, H = K.H; if (typeof G !== 'function') return 0;
+  const sc = K.sc, gone = [];
+  for (const [key, l] of [...sc.items]) {
+    let w = 0;
+    for (let o = 0; o < l.length; o += 13) {
+      const x = l[o], y = l[o + 1], z = l[o + 2], h = H(x, z), g = G(x, z);
+      if (h != null && h - g > OVERCUT.cut && y - g > OVERCUT.over) { gone.push(x, z); continue; }
+      if (w !== o) for (let k = 0; k < 13; k++) l[w + k] = l[o + k];
+      w += 13;
+    }
+    l.length = w; if (!w) sc.items.delete(key);
+  }
+  if (gone.length && K.obstacles) for (let i = K.obstacles.length - 1; i >= 0; i--) {
+    const ob = K.obstacles[i]; for (let j = 0; j < gone.length; j += 2) if (ob.x === gone[j] && ob.z === gone[j + 1]) { K.obstacles.splice(i, 1); break; }
+  }
+  return gone.length / 2;
+}

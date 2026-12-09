@@ -3,39 +3,65 @@
 // A small dock on the big islet next to the passage, on the lagoon side.
 import { TAU, N, fbm, sm, mix, profile, edgeBlend, mulberry } from './common.js';
 import * as S from '../shore.js';
+import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 
+export const DOCK_LAT = 3.1;   // m of water alongside the dock head at the lowest spring tide (Phase 9: was 1.5)
 const outer = profile([[0, -0.55], [6, -2.6], [20, -9], [55, -19], [120, -30], [230, -44]]);
 const inner = profile([[0, -0.55], [7, -2.2], [26, -5.6], [70, -7.4], [200, -8]]);
 
 // ring radius and reef-flat half-width from the direction (cx, sx) = (cos, sin) of the bearing; no trig per sample
 const ringR = (c, s) => 262 + 22 * N(c * 1.3 + 2, s * 1.3 - 1.4) + 8 * N(c * 3.1 + 5, s * 3.1 - 3.5);
-const flatW = (c, s) => 40 + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);
+// Phase 9 (isles): the atoll is lopsided, as real ones are. The windward rim (toward atlas CLIMATE.prevailingDir, east-south-east)
+// has the broad reef flat and the big, high motus; the lee rim is a narrow flat, broken by shallow gaps the surf does not fill,
+// with only small, low motus. windward(c, s): 1 facing the wind, 0 in the lee.
+const WIND = 1.2, WC = Math.cos(WIND), WS = Math.sin(WIND);
+const windward = (c, s) => 0.5 + 0.5 * (c * WC + s * WS);
+const flatW = (c, s) => mix(27, 58, windward(c, s)) + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);
+const flatW0 = (c, s) => 40 + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);   // the even ring as it was before Phase 9
+// Sand bowl (glowbays.js, local 150, 172, its steps up to 202, 153) keeps the lagoon corner, the islet and the sand steps it was
+// placed on: inside this circle the ring is the old even one, fading into the lopsided one over `fade` m (tests/glow/rules.mjs)
+export const KEEP_SAND = { x: 168, z: 163, r: 62, fade: 45 };
 
-function plan(I) {
+function plan(I, even = false) {
   const thHome = Math.atan2(-I.x, -I.z), thP = thHome + 0.25;
   const frame = (th, off) => { const sx = Math.sin(th), cx = Math.cos(th), R = ringR(cx, sx) + off; return { th, R, cx: I.x + sx * R, cz: I.z + cx * R, nx: sx, nz: cx, tx: cx, tz: -sx }; };
   const islets = [ // angle offset from the passage (rad), half-length along the ring (m), half-width, height, across offset
     { a: 0.42, len: 95, w: 27, hmax: 3.6, off: -16 }, { a: 1.12, len: 70, w: 22, hmax: 2.6, off: 4 }, { a: 1.85, len: 120, w: 26, hmax: 3.4, off: -3 },
     { a: 2.65, len: 55, w: 18, hmax: 2.2, off: 6 }, { a: 3.35, len: 110, w: 25, hmax: 3.2, off: 0 }, { a: 4.2, len: 80, w: 21, hmax: 2.8, off: -4 },
     { a: 5.0, len: 60, w: 19, hmax: 2.4, off: 3 }, { a: 5.62, len: 38, w: 14, hmax: 1.8, off: 2 },
-  ].map((o) => ({ ...o, ...frame(thP + o.a, o.off), reach2: (o.len * 1.35) ** 2 }));
+  ].map((o) => {   // windward motus longer, wider and higher, lee ones small and low (the dock motu by the passage is about as it was)
+    const th = thP + o.a, k = mix(0.66, 1.28, windward(Math.cos(th), Math.sin(th)));
+    const q = even ? o : { ...o, len: o.len * k, w: o.w * mix(0.85, 1.15, (k - 0.66) / 0.62), hmax: o.hmax * mix(0.8, 1.2, (k - 0.66) / 0.62) };
+    return { ...q, ...frame(th, o.off), wind: windward(Math.cos(th), Math.sin(th)), reach2: (q.len * 1.35) ** 2 };
+  });
   return { thP, islets, pass: frame(thP, 0) };
 }
 
 export function shape(I) {
-  const P = plan(I), R = I.r * 1.6, ps = P.pass;
-  function geo(x, z, out) {
+  const P = plan(I), P0 = plan(I, true), R = I.r * 1.6, ps = P.pass;
+  function geo(x, z, out, fw = flatW) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u / 1.06, v) + 1e-6, sx = u / d / 1.06, cx = v / d, Rr = ringR(cx, sx);
-    out.d = d; out.Rr = Rr; out.q = d - Rr; out.hw = flatW(cx, sx); return out;
+    out.d = d; out.Rr = Rr; out.q = d - Rr; out.hw = fw(cx, sx); out.cx = cx; out.sx = sx; return out;
   }
-  const _g = {};
+  const _g = {}, KS = KEEP_SAND;
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
-    const g = geo(x, z, _g), e = Math.abs(g.q) - g.hw;
+    const ks = Math.hypot(dx - KS.x, dz - KS.z), w = 1 - sm(KS.r, KS.r + KS.fade, ks);
+    if (w <= 0) return raw(x, z, P, flatW, true);
+    const h0 = raw(x, z, P0, flatW0, false);
+    return w >= 1 ? h0 : mix(raw(x, z, P, flatW, true), h0, w);
+  }
+  function raw(x, z, P, fw, gaps) {
+    const g = geo(x, z, _g, fw), e = Math.abs(g.q) - g.hw;
     let h = -0.55 + 0.22 * N(x * 0.05, z * 0.05);
     if (e > 0) h = g.q > 0 ? outer(e) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e) : inner(e) + 0.4 * N(x * 0.04 + 3, z * 0.04);
-    else h += 0.15 * sm(-6, 0, e);
+    else {
+      h += 0.15 * sm(-6, 0, e);
+      // the lee flat is broken: shallow gaps across it (a dinghy at half tide, never a keel boat: the passage stays the one way in)
+      const lee = gaps ? 1 - sm(0.25, 0.55, windward(g.cx, g.sx)) : 0;
+      if (lee > 0) { const gap = sm(0.15, 0.5, N(g.cx * 6.5 + 3, g.sx * 6.5 + 1.7) + 0.3 * N(x * 0.05, z * 0.05)) * lee; if (gap > 0) h = mix(h, -1.7 + 0.25 * N(x * 0.1, z * 0.1), gap); }
+    }
     if (g.q < -g.hw - 20) { // coral heads in the lagoon (stay deep enough to sail over)
       const k = sm(0.62, 0.9, N(x * 0.045 + 5, z * 0.045 - 2));
       if (k > 0) h = Math.max(h, mix(h, -2.5 + 0.4 * N(x * 0.2, z * 0.2), k));
@@ -82,10 +108,13 @@ export function* build(I, ctx) {
   const tx = I.x - cx, tz = I.z - cz, dir = Math.abs(tx) > Math.abs(tz) ? (tx > 0 ? 'e' : 'w') : (tz > 0 ? 's' : 'n');
   const dv = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir];
   let rx = cx, rz = cz; for (let i = 0; i < 120 && H(rx, rz) > 0.55; i++) { rx += dv[0]; rz += dv[1]; }
-  let len = 6; while (len < 30 && H(rx + dv[0] * len, rz + dv[1] * len) > -2.4) len += 1;
+  // Phase 9 (isles): long enough that the water alongside the head is 3 m deep at the lowest spring tide (LAT, 1.15 m under the
+  // mean level), so every boat but the racing yacht (2.65 m) lies there at any tide (tests/dock/depths-node.mjs)
+  const deepAt = (L) => { const a = L + 2 - 1.5, px = -dv[1], pz = dv[0]; return Math.max(H(rx + dv[0] * a + px * 4.3, rz + dv[1] * a + pz * 4.3), H(rx + dv[0] * a - px * 4.3, rz + dv[1] * a - pz * 4.3)); };
+  let len = 6; while (len < 70 && (H(rx + dv[0] * len, rz + dv[1] * len) > -2.4 || deepAt(len) > -1.15 - DOCK_LAT)) len += 1;
   const dk = S.addDock(K.builder, rng, H, rx - dv[0] * 2, rz - dv[1] * 2, dir, len + 4);
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
-  const nearDock = (x, z) => Math.hypot(x - rx, z - rz) < 9 || Math.hypot(x - dk.end.x, z - dk.end.z) < len * 0.5 + 6;
+  const nearDock = (x, z) => { const a = Math.max(-4, Math.min(len + 4, (x - rx) * dv[0] + (z - rz) * dv[1])); return Math.hypot(x - rx - dv[0] * a, z - rz - dv[1] * a) < 7; };
   yield 'dock';
 
   const sw = yield* S.swashMesh(K.lines, H, { skip: nearDock, pace: K.pace }); if (sw) K.group.add(sw);
@@ -94,22 +123,38 @@ export function* build(I, ctx) {
     rockCols: ['#d8cbb0', '#c9bca0', '#bfb59f', '#e0d6c0'], seed: 3 });
   yield 'shore';
 
-  // islet vegetation: palms on the crown, a skirt of shrubs and ferns, grass and flowers in the clearings
-  const palms = [];
+  // islet vegetation in zones (Phase 9): palm groves on the crown and the lagoon side with clearings between them, a hedge of salt
+  // scrub on the ocean side facing the surf, grass and flowers in the clearings; the windward motus are thick with palms, the lee
+  // ones thin. grove(x, z): > 0 in a grove, < 0 in a clearing
+  const palms = [], grove = (x, z) => N(x * 0.028 + 7, z * 0.028 - 2) + 0.35 * N(x * 0.09, z * 0.09);
   for (const s of P.islets) {
     const scx = s.cx, scz = s.cz, ext = s.len + 10;
     const box = { x0: scx - ext, x1: scx + ext, z0: scz - ext, z1: scz + ext };
-    const area = s.len * s.w;
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 95), 4000, H, (x, z, h) => {
+    const area = s.len * s.w, sea = (x, z) => ((x - scx) * s.nx + (z - scz) * s.nz) / s.w;   // across the motu: > 0 toward the ocean
+    const palmBias = (x, z) => sm(-0.45, 0.15, grove(x, z)) * sm(0.75, 0.2, sea(x, z)) * mix(0.55, 1, s.wind);
+    const scrubBias = (x, z) => Math.max(sm(0.0, 0.6, sea(x, z)), 0.35 * sm(0.1, -0.4, grove(x, z)));
+    const clearBias = (x, z) => 0.25 + 0.75 * sm(0.1, -0.35, grove(x, z));
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 95 * mix(0.6, 1.15, s.wind)), 5000, H, (x, z, h) => {
       if (h < 0.8 || nearDock(x, z) || palms.some((p) => Math.abs(p.x - x) < 4.2 && Math.abs(p.z - z) < 4.2)) return null;
       const gx = H(x + 1.5, z) - H(x - 1.5, z), gz = H(x, z + 1.5) - H(x, z - 1.5);
       const p = { key: 'palm' + ((rng() * 4) | 0), ry: Math.atan2(-gz, gx) + (rng() - 0.5) * 1.4, s: 0.8 + rng() * 0.45, dy: -0.1 };
       palms.push({ x, z, y: h, s: p.s }); obstacles.push({ x, z, r: 0.45 }); return p;
-    });
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 140), 3000, H, (x, z, h) => (h < 1.4 || nearDock(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }));
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 120), 3000, H, (x, z, h) => (h < 1.6 ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }));
-    yield* S.scatterLand(sc, rng, box, Math.round(area / 45), 4000, H, (x, z, h) => (h < 1.1 || nearDock(x, z) ? null : { key: rng() < 0.85 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }));
+    }, undefined, { bias: palmBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 140), 4000, H, (x, z, h) => (h < 1.4 || nearDock(x, z) ? null : { key: rng() < 0.6 ? 'shrubA' : 'shrubB', ry: rng() * TAU, s: 0.7 + rng() * 0.7 }), undefined, { bias: scrubBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 120), 3000, H, (x, z, h) => (h < 1.6 ? null : { key: 'fern', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: palmBias });
+    yield* S.scatterLand(sc, rng, box, Math.round(area / 45), 5000, H, (x, z, h) => (h < 1.1 || nearDock(x, z) ? null : { key: rng() < 0.75 ? 'grass' : 'flowers', ry: rng() * TAU, s: 0.8 + rng() * 0.6 }), undefined, { bias: clearBias });
     yield 'islet';
+  }
+  // the landmark you steer for from outside the reef: a stand of old, very tall palms on the crown of the windward motu, leaning
+  // away from the trade wind, over the canopy of the rest
+  { const s = P.islets.reduce((a, b) => (b.wind * b.len > a.wind * a.len ? b : a)), lean = Math.atan2(-WS, -WC);
+    for (let k = 0, n = 0; k < 60 && n < 9; k++) {
+      const da = (rng() - 0.5) * s.len * 0.5, ac = (rng() - 0.6) * s.w * 0.5, x = s.cx + s.tx * da + s.nx * ac, z = s.cz + s.tz * da + s.nz * ac, h = H(x, z);
+      if (h < 1.6 || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 3.2)) continue;
+      const sz = 1.45 + rng() * 0.35; sc.add('palm' + ((rng() * 4) | 0), x, h - 0.15, z, { ry: lean + (rng() - 0.5) * 0.5, s: sz, tilt: 0.1, c: S.C('#ffffff') });
+      palms.push({ x, z, y: h, s: sz }); obstacles.push({ x, z, r: 0.5 }); n++;
+    }
+    K.anchors.tallPalms = { x: s.cx, z: s.cz };
   }
   // litter under the palms: fallen coconuts in twos and threes, a few split open, and a dry frond or two (their own random sequence, so nothing else moves)
   const lit = mulberry(6113);
@@ -130,6 +175,7 @@ export function* build(I, ctx) {
     { name: 'Palm Ring dock', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
 
   yield 'veg';
+  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }
 

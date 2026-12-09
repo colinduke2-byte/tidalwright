@@ -4,6 +4,7 @@
 import { TAU, N, fbm, sm, mix, profile, edgeBlend } from './common.js';
 import * as THREE from 'three';
 import * as S from '../shore.js';
+import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { buildKeeper, farKeeper } from '../islands-extra/keeper.js';
 
@@ -21,15 +22,44 @@ const CAYS = [ // along the bar (m), across, half-length, half-width, height
   { u: 238, v: 2, a: 26, b: 15, h: 1.1, dune: 0.8, spit: 1, rock: 0 },
 ];
 
+// Phase 9 (isles): the bar's outline. It used to be a strip with no ends (|v| - width(u)), so the drop-off ran out in straight
+// lines and square corners to the edge of the island's reach: a rectangular bench on the map. Now it is a rounded bar that
+// tapers to blunt ends, steep on the weather side (+v) and shelving gently in the lee, with a sand tail that hooks off its
+// east end (the current sweeps the sand round it) and a few lumps of beachrock on the lee apron.
+export const BAR = { half: 300, wide: 58, tail: [[290, -8], [345, -30], [392, -72], [418, -122]], tailW: [30, 12], tailTop: [-1.25, -3.6] };
 export function shape(I) {
   const R = I.r * 1.6;
   const local = (x, z, o) => { const dx = x - I.x, dz = z - I.z; o.u = dx * CR + dz * SR; o.v = -dx * SR + dz * CR - 22 * Math.sin(o.u / 190); return o; };
   const width = (u) => 58 * Math.sqrt(Math.max(0, 1 - (u / 345) ** 2)) + 6 * N(u * 0.02, 3.7);
+  // signed distance (m) to the edge of the bar in the local frame: a capsule from -half to +half whose radius is width(u)
+  const barE = (u, v) => { const uc = Math.max(-BAR.half, Math.min(BAR.half, u)); return Math.hypot(u - uc, v) - Math.max(18, width(uc)); };
+  const tl = BAR.tail, TL = []; for (let i = 1; i < tl.length; i++) TL.push(Math.hypot(tl[i][0] - tl[i - 1][0], tl[i][1] - tl[i - 1][1]));
+  const tailLen = TL.reduce((a, b) => a + b, 0);
+  function tail(u, v) { // height of the sand tail at (u, v), or -Infinity off it
+    if (u < 180 || u > 600 || v > 130 || v < -300) return -Infinity;
+    let best = Infinity, at = 0, run = 0;
+    for (let i = 1; i < tl.length; i++) {
+      const ax = tl[i - 1][0], av = tl[i - 1][1], bx = tl[i][0], bv = tl[i][1], ex = bx - ax, ev = bv - av, L2 = ex * ex + ev * ev;
+      const t = Math.max(0, Math.min(1, ((u - ax) * ex + (v - av) * ev) / L2)), d = Math.hypot(u - ax - ex * t, v - av - ev * t);
+      if (d < best) { best = d; at = (run + t * TL[i - 1]) / tailLen; }
+      run += TL[i - 1];
+    }
+    const w = mix(BAR.tailW[0], BAR.tailW[1], at), top = mix(BAR.tailTop[0], BAR.tailTop[1], at);
+    return top - 7 * sm(w * 0.4, w * 1.9, best) - 0.25 * Math.max(0, best - w * 1.9);   // and on down the flanks (below the drop well inside the box)
+  }
   const _l = {};
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z, d2 = dx * dx + dz * dz; if (d2 > R * R) return null;
-    const L = local(x, z, _l), w = width(L.u), e = Math.abs(L.v) - w;
+    const L = local(x, z, _l), w = width(L.u), e0 = barE(L.u, L.v);
+    // the slope off the edge: steep on the weather side, long and gentle in the lee, wandering in and out along the bar
+    const side = sm(-25, 25, L.v), slope = mix(0.72, 1.45, side) * (1 + 0.28 * N(L.u * 0.006 + 2, L.v * 0.004 - 3)), e = e0 > 0 ? e0 * slope : e0;
     let h = e < 0 ? -1.15 + 0.18 * N(x * 0.04, z * 0.04) + 0.06 * Math.sin(L.u * 1.1 + L.v * 0.3) : drop(e) + 0.6 * N(x * 0.03 + 4, z * 0.03) * sm(5, 30, e);
+    if (e > 0) {
+      const t = tail(L.u, L.v); if (t > h) h = mix(h, t, sm(0, 6, e));
+      // beachrock lumps on the lee apron: low ledges in 3 to 6 m of water that the paint shows as dark patches
+      if (L.v < -w && e < 70) { const k = sm(0.55, 0.8, N(x * 0.035 + 9, z * 0.035 - 2)) * sm(6, 18, e) * sm(70, 45, e); if (k > 0) h = mix(h, Math.max(h, -3.2 + 0.6 * N(x * 0.2, z * 0.2)), k); }
+    }
+    void w;
     if (Math.abs(L.v) < 60) for (const c of CAYS) {
       const du = (L.u - c.u) / c.a; if (du * du > 6) continue;
       const dv = (L.v - c.v) / c.b, m = 1 - du * du - dv * dv + 0.1 * N(x * 0.05 + c.u, z * 0.05);
@@ -55,10 +85,26 @@ export function shape(I) {
       const du = (L.u - c.u) / c.a, dv = (L.v - c.v) / c.b; if (du * du > 2) continue;
       const r = sm(0.55, 0.85, c.rock * du) * sm(1.6, 0.9, du * du + dv * dv); if (r > 0) out.lerp(ROCK_C, r * sm(-0.35, 0.25, N(x * 0.25 + 4, z * 0.25)) * 0.9);
     } }
-    if (h < -2 && h > -12) { const L = local(x, z, _l); if (Math.abs(L.v) > width(L.u)) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
+    if (h < -2 && h > -12) { const L = local(x, z, _l); if (barE(L.u, L.v) > 0) out.lerp(S.C('#7f8c84'), sm(2, 10, -h) * 0.4); }   // the edge drops to darker water
     return out;
   }
-  return { height, color, toWorld: (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR] };
+  return { height, color, toWorld: (u, v) => [I.x + u * CR - v * SR, I.z + u * SR + v * CR], local: (x, z) => local(x, z, {}), barE };
+}
+
+/**
+ * Phase 9 (isles): the keeper's jetty. It runs south from the lighthouse cay, 30 m west of the tower, right across the bar to the
+ * drop-off, so there is JETTY.lat m of water alongside its head at the lowest spring tide (LAT, 1.15 m under the mean level): room for
+ * the sloop, the cutter, the schooner, the smack and the three-master. It is the Cay landing outpost (outposts.js): repairing it
+ * makes it your landing. { x, rz (root on the shore), len, head {x, z}, dir: 's' }; the deck runs from rz - 2 to rz + len.
+ */
+export const JETTY = { lat: 2.25, max: 70 };
+export function keeperJetty(I, shp = shape(I)) {
+  const H = shp.height, [lx, lz] = shp.toWorld(CAYS[2].u + 12, CAYS[2].v - 6), cx = lx - 30;
+  let rz = lz; while (H(cx, rz) > 0.5 && rz < lz + 80) rz += 0.5;
+  // alongside the head: shore.js addDock's berth is the head's two sides (headW / 2 out), checked 2.2 m further out
+  const deep = (L) => Math.max(H(cx - 4.7, rz + L - 1.5), H(cx + 4.7, rz + L - 1.5));
+  let len = 8; while (len < JETTY.max && (H(cx, rz + len) > -1.4 || deep(len) > -1.15 - JETTY.lat)) len += 1;
+  return { x: cx, rz, len, head: { x: cx, z: rz + len }, dir: 's', tower: { x: lx, z: lz } };
 }
 
 function lighthouse(b, rng, x, y, z) { // octagonal stone tower, top fallen in, rubble around, keeper's cottage walls
@@ -95,11 +141,10 @@ export function* build(I, ctx) {
   // lamp glow at night: a dim ember in the broken lantern room
   const glow = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), S.mats().glow); glow.position.set(lx, ly + 14, lz); glow.visible = false; if (!hooks.tower) K.group.add(glow);
   yield 'lighthouse';
-  // the keeper's jetty on the lighthouse cay, pointing south, 30 m west of the tower; a path of white stones up to the yard
-  const cx = lx - 30, cz = lz;
-  let rz = cz; while (H(cx, rz) > 0.5 && rz < cz + 80) rz += 0.5;
-  let len = 8; while (len < 28 && H(cx, rz + len) > -1.4) len += 1;
-  const dk = S.addDock(K.builder, rng, H, cx, rz - 2, 's', len + 2);
+  // the keeper's jetty on the lighthouse cay, pointing south, 30 m west of the tower, across the bar to the drop-off (keeperJetty);
+  // a path of white stones up to the yard
+  const J = keeperJetty(I, shp), cx = J.x, rz = J.rz, len = J.len;
+  const dk = S.addDock(K.builder, rng, H, cx, rz - 2, 's', len + 2, { head: 4.6, headW: 5 });
   K.walk.push(...dk.walk); K.docks.push(dk.dock); obstacles.push(...dk.obstacles);
   const nearDock = (x, z) => Math.abs(x - cx) < 6 && z > rz - 6 && z < rz + len + 6;
   const site = { x: lx, z: lz, y: ly, cottage: lh.cottage }, yardAt = [lh.cottage.x - 4.4, lh.cottage.z + 1.9];   // just short of the gap between the tower door and the cottage doorway
@@ -133,6 +178,7 @@ export function* build(I, ctx) {
   K.anchors.bar = { x: I.x, z: I.z, rot: ROT, halfLength: 345, halfWidth: 58, note: 'sandbar axis is (cos rot, sin rot); the drop-off where sharks patrol is just outside halfWidth' };
   K.landmarks.push({ name: 'Old lighthouse', x: lx, y: ly + 15, z: lz }, { name: 'Lantern Cays jetty', x: dk.dock.x, y: dk.dock.y, z: dk.dock.z });
   yield 'veg';
+  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);   // the far version comes from buildFar
 }
 

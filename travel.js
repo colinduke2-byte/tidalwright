@@ -36,7 +36,7 @@
 // job }] is moved onto the roster when it loads (migrateHands). A save without state.g.travel starts with no routes and no hands.
 import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel rules
 import { ISLANDS } from './atlas.js';
-import { OUTPOST_STEPS, MATERIALS, OUTPOST } from './outposts.js';
+import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
 import { getRoster, MAST_STATIONS } from './roster.js';
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 
@@ -652,7 +652,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     const built = outposts.built(s.id);
     h += `<h3>${esc(s.name)}, ${esc(s.islandName)}</h3><p class="twv-q">${esc(s.where)}</p>`;
     h += '<h3>Build</h3>';
-    for (const st of OUT_STEPS()) {
+    for (const st of OUT_STEPS(s.id)) {
       const q = outposts.quote(s.id, st.id), done = built.includes(st.id);
       h += `<div class="twv-row"><div><b>${esc(st.name)}</b>${done ? ' <em>built</em>' : ''}<small>${esc(st.does)}${done ? '' : ` ${coins(st.coins)} and ${matsText(st.mats)}; ${st.hours} hours of work.`}</small>${!done && !q.ok ? `<small class="twv-why">${esc(q.reason)}</small>` : ''}</div>${done ? '' : btn('Build', 'build', { step: st.id }, !q.ok)}</div>`;
     }
@@ -721,7 +721,8 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     for (const [k, M] of Object.entries(OUT_MATS())) h += `<div class="twv-row"><div><b>${esc(M.name)}</b><small>${M.price} coins each.</small></div>${btn(`Buy ${lot} for ${M.price * lot}`, 'buy', { mat: k }, !can || state.g.money < M.price * lot)}</div>`;
     return h;
   }
-  const OUT_STEPS = () => OUTPOST_STEPS, OUT_MATS = () => MATERIALS, OUT_STORE_KG = () => OUTPOST.storeKg;
+  const OUT_STEPS = (id) => (id ? stepsFor(id) : OUTPOST_STEPS),   // a site may word a step its own way (the Cays: repair the keeper's jetty)
+   OUT_MATS = () => MATERIALS, OUT_STORE_KG = () => OUTPOST.storeKg;
 
   function act(a, d) {
     let r = null;
@@ -733,7 +734,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
       else {
         const s = outposts.byId[siteId]; outposts.build(siteId, d.step); close();
         card.show(() => { skipClock(q.hours * HOUR_S); settleWeather(); state.emit('change'); state.save();
-          return { title: `${q.step.name}, ${s.name}`, lines: [`${q.step.work}. It takes ${q.hours} hours.`, `${q.step.name} built. Game saved.`] }; });
+          return { title: `${q.step.name}, ${s.name}`, lines: [`${q.step.work}. It takes ${q.hours} hours.`, `${q.step.done || q.step.name + ' built'}. Game saved.`] }; });
         return;
       }
     } else if (a === 'save') { const ok = state.save(); r = { ok, text: ok ? 'Game saved.' : 'Saving is not available here.' }; }
