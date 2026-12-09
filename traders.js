@@ -17,6 +17,9 @@
 //   economy.count(goodId)             -> units the player holds
 //   economy.give(goodId, n) / economy.take(goodId, n)   -> true when done
 //   economy.traded(islandId, goodId, n)                 optional: n > 0 the island's supply grew, n < 0 it shrank
+// economy.js's real API is quote(market, good, qty, side), cargoCount, addCargo, takeCargo (and it names goods by its own
+// ids). economyForTraders(e) below turns it into the interface above, through TRADER_GOODS; a good with no entry there, and
+// any economy that already speaks the interface above, is left as it is (the fallback prices and materials do the rest).
 // Without economy.js: a good's price is GOODS[id].price times MARKETS (cheap / dear by island), and only the goods that
 // map onto a building material (GOODS[id].mat, home.js) can change hands, through home.addMaterial.
 // Save: state.g.traders = { v: 1, job, done: { jobKey: day }, stock: { shipId: { day, n: { good: units } } } }.
@@ -207,6 +210,40 @@ export function jobPay(D, j, islands = ISLANDS) {
   const km = A && B ? Math.hypot(B.x - A.x, B.z - A.z) / 1000 : 0;
   return Math.round((JOB.base + JOB.perKm * km) / 10) * 10;
 }
+// Which economy.js trade good each of the traders' goods is (economy.js GOODS ids). A good left out has no economy price: it
+// keeps the fallback price and can be held only as a building material.
+export const TRADER_GOODS = {
+  sailcloth: 'sailcloth', smokedmullet: 'mullet', driedfish: 'saltfish', coffee: 'coffee', limes: 'limes', ginger: 'ginger',
+  coconuts: 'coconuts', coarsesalt: 'salt', curingsalt: 'salt', canebaskets: 'baskets',
+};
+// (Goods that are a building material of the Key, GOODS[id].mat, stay out of this table on purpose: they go into the Key's store
+// through home.addMaterial, which is how the Key is built; the economy's hold would take them off that road.)
+/** The traders' view of economy.js (null when there is no real economy). One unit here is one economy parcel. */
+export function economyForTraders(e) {
+  if (!e || typeof e !== 'object') return null;
+  if (typeof e.has === 'function' && typeof e.give === 'function') return e;   // already speaks the traders' interface
+  if (typeof e.quote !== 'function' || typeof e.cargoCount !== 'function' || typeof e.addCargo !== 'function' || typeof e.takeCargo !== 'function') return null;
+  const gid = (good) => TRADER_GOODS[good] || null;
+  const one = (m, g, side) => { const q = e.quote(m, g, 1, side); return q && q.ok && q.units && q.units[0] > 0 ? q.units[0] : null; };
+  return {
+    quote(island, good) {   // buy: what a unit costs the player there; sell: what it pays (a market that does not make it sells it dear)
+      const g = gid(good); if (!g) return null;
+      const sell = one(island, g, 'sell'), buy = one(island, g, 'buy');
+      if (sell == null && buy == null) return null;
+      return { buy: buy ?? sell, sell: sell ?? buy };
+    },
+    has: (good) => !!gid(good),
+    count: (good) => (gid(good) ? e.cargoCount(gid(good)) | 0 : 0),
+    give(good, n) {   // all of it or none: a hold with room for only some gives that back
+      const g = gid(good); if (!g || !(n > 0)) return false;
+      const k = e.addCargo(g, n) | 0; if (k >= n) return true;
+      if (k > 0) e.takeCargo(g, k);
+      return false;
+    },
+    take(good, n) { const g = gid(good); if (!g || !(n > 0) || e.cargoCount(g) < n) return false; return e.takeCargo(g, n) >= n; },
+  };
+}
+
 /** Fallback price of a good at an island (coins per unit) while economy.js gives no quote. */
 export function fallbackPrice(island, good) {
   const G = GOODS[good], M = MARKETS[island]; if (!G) return 0;
@@ -474,7 +511,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
   let guestHail = -1;
 
   // the economy (economy.js when it is there; see the top of this file)
-  const E = () => get('economy'), HOME = () => get('home');
+  const E = () => economyForTraders(get('economy')), HOME = () => get('home');
   function priceAt(island, good) {
     let q = null; const e = E();
     try { q = e && typeof e.quote === 'function' ? e.quote(island, good) : null; } catch (err) { q = null; }

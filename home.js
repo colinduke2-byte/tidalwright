@@ -48,7 +48,7 @@ import * as S from './shore.js';
 import { SHARED } from './shared.js';
 import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
 import { coopHub } from './coophome.js';
-import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, COOP_RULES } from './coophome-rules.js';
+import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 /** The prevailing wind blows TOWARD this bearing (ocean.js WIND_DIR, radians, x = sin, z = cos): from the north-west. */
@@ -588,8 +588,13 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
     state.emit('change'); state.save && state.save(); emit('change');
     return { ok: true, reason: '', text: `You give ${Object.entries(g.give).map(([m, n]) => `${n} ${MATERIALS[m].name.toLowerCase()}`).join(', ')} to the Key.` };
   }
+  // A Creative sandbox's coins are free (the purse fills itself): they never go to a normal game's Key fund, nor a normal game's coins to a sandbox's.
+  const selfCreative = () => !!(state.g.mode && state.g.mode.id === 'creative');
+  const peerCreative = (peer) => { for (const i of net && net.peers ? net.peers() : []) if (i.peer === peer) return !!(i.p && i.p.ctc); return false; };
+  const sameKind = (peer) => coinsMayPass(selfCreative(), peer == null ? !!(net.hostPresence && net.hostPresence()?.ctc) : peerCreative(peer));
   function giveCoins(n) {
     const C = CH(); n = Math.floor(n); if (!guest() || !C || !(n > 0)) return { ok: false, reason: 'Only a guest gives to the Key fund.' };
+    if (!sameKind(null)) return { ok: false, reason: 'A Creative sandbox and a normal game cannot share coins. The Key fund stays as it is.' };
     if (state.g.money < n) return { ok: false, reason: `You have ${Math.floor(state.g.money)} coins, not ${n}.` };
     state.addMoney(-n); C.send('hFund', { n }, () => state.addMoney(n)); state.save && state.save();
     return { ok: true, reason: '', text: `You put ${n} coins in the Key fund.` };
@@ -610,6 +615,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       const n = Math.max(0, Math.min(COOP_RULES.maxGift, Math.floor(req.n) || 0)); if (!n) return;
       h.mat[req.m] = (h.mat[req.m] | 0) + n; say(`${who} gives ${n} ${MATERIALS[req.m].name.toLowerCase()} to the Key.`); emit('change'); state.save && state.save();
     } else if (req.k === 'hFund') {
+      if (!sameKind(peer)) return;   // a sandbox's free coins never reach a normal save (the guest's own check normally stops it first)
       const n = Math.max(0, Math.min(COOP_RULES.maxGift, Math.floor(req.n) || 0)); if (!n) return;
       h.fund = (h.fund | 0) + n; h.gifts[who] = (h.gifts[who] | 0) + n;
       const ks = Object.keys(h.gifts); if (ks.length > 8) delete h.gifts[ks[0]];
