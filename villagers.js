@@ -589,7 +589,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       V1.it.x = V1.x; V1.it.z = V1.z;
       const cd = camera ? Math.hypot(camera.position.x - V1.x, camera.position.z - V1.z) : 0;
       if (cd < 90) V1.pr.anim.update(dt, t, V1.pr.S);
-      V1.fa = V1.pr.fa; folkActs(scene).villager(V1, m.job, dt, t, plan, sp > 0, V1.talkT > 0, V1.pr.rig.root.position.y, cd);   // folk-acts.js
+      folkActs(scene).villager(V1, m.job, dt, t, plan, sp > 0, V1.talkT > 0, V1.pr.rig.root.position.y, cd);   // folk-acts.js
     }
   }
   const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));

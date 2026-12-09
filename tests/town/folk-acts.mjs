@@ -98,6 +98,18 @@ ok('the old stoop', (() => { const c = mk('agnes'); run(c, null, 40); const s = 
   run(q, null, 40); sys.remove(q.p); scene.remove(q.rig.root);
 }
 
+// ---- tavern bench seats: paired benches face their table, two seats each, stepped into from the open side
+{
+  const tx = 5, tz = -3, benches = [{ x: tx, z: tz - 0.82, y: 0 }, { x: tx, z: tz + 0.82, y: 0 }, { x: 40, z: 40, y: 0, platform: true }];
+  const folk = [0, 1, 2, 3, 4].map((i) => ({ d: { stops: ['tavern'] }, seed: i, x: 0, z: 0 })), got = folk.map((F) => sys.seat(F, 20, benches, false, 'tavern'));
+  ok('four seats at a table, then none', got.slice(0, 4).every(Boolean) && !got[4] && new Set(got.slice(0, 4).map((g) => g.seat)).size === 4);
+  ok('seats clear of the table and of each other', got.slice(0, 4).every((g, i) => Math.hypot(g.x - tx, g.z - tz) > 0.8 && got.slice(0, 4).every((h, j) => i === j || Math.hypot(g.x - h.x, g.z - h.z) > 0.6)));
+  ok('the way in is from the open side, straight at the table', got.slice(0, 4).every((g) => Math.hypot(g.via.x - tx, g.via.z - tz) > Math.hypot(g.x - tx, g.z - tz) + 0.6 && Math.abs(Math.atan2(g.x - g.via.x, g.z - g.via.z) - g.seat.ry) < 1e-6));
+  for (const F of folk) sys.seat(F, 12, benches, false, 'quay');
+  const back = sys.seat(folk[4], 20, benches, false, 'tavern'); sys.seat(folk[4], 12, benches, false, 'quay');
+  ok('seats are given back by day', !!back);
+}
+
 // ---- weather and light (B10)
 globalThis.__tw = { weather: { state: { rain: 0.9, storm: 0.9, kind: 'storm' } } };
 const c = mk('elowen');

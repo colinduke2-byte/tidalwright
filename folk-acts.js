@@ -19,7 +19,7 @@
 //   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ }
 //   sys.villager(V, job, dt, t, plan, moving, talking, gy, dist) and sys.settler(W, id, ...the same): Driftwood Key
 //   sys.aboard(person, dt, t, visible): crew on deck (oilskins in a storm, an old sailor's stoop)
-//   sys.seat(F, h, benches, lurk, stop) -> a bench seat to walk to ({ x, z, tight, seat }) or null
+//   sys.seat(F, h, benches, lurk, stop) -> a bench seat to walk to ({ x, z, tight, via, seat }) or null
 //   sys.lookOf(id, base) -> a look with this person's signature fields
 // Every number is in TUNE at the top. No allocations per frame.
 import * as THREE from 'three';
@@ -45,6 +45,7 @@ export const TUNE = {
   slowOld: 0.8,                // an old person's walking pace (town.js multiplies by look.pace)
   maxPeople: 64,               // instances of each prop kind (and contact shadows)
   seatH: 0.475,                // the top of a tavern bench (town-kit bench)
+  seatVia: 0.7,                // m behind a bench seat: the walker steps in from there, straight at the table, not across it
   stoolH: 0.4,                 // the work stool
 };
 
@@ -577,7 +578,7 @@ function createSystem(scene) {
       const b = benches[j], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
       for (const B of [a, b]) {
         const ry = Math.atan2(cx - B.x, cz - B.z), ax = Math.cos(ry), az = -Math.sin(ry);   // facing the table; along the bench
-        for (const sd of [-0.32, 0.32]) seats.push({ x: B.x + ax * sd, z: B.z + az * sd, y: B.y, ry, who: null });
+        for (const sd of [-0.32, 0.32]) { const x = B.x + ax * sd, z = B.z + az * sd; seats.push({ x, z, y: B.y, ry, who: null, via: { x: x - Math.sin(ry) * TUNE.seatVia, z: z - Math.cos(ry) * TUNE.seatVia } }); }
       }
     }
   }
@@ -588,7 +589,7 @@ function createSystem(scene) {
     if (!(lurk || (stop === 'tavern' && h >= 17))) { release(F); return null; }
     let S = seats.find((q) => q.who === F);
     if (!S) { const free = seats.filter((q) => !q.who); if (!free.length) return null; S = free[(F.seed * 3) % free.length]; S.who = F; }
-    return { x: S.x, z: S.z, tight: true, seat: S, here: Math.hypot(F.x - S.x, F.z - S.z) < 0.3 };
+    return { x: S.x, z: S.z, tight: true, via: S.via, seat: S, here: Math.hypot(F.x - S.x, F.z - S.z) < 0.3 };   // via: the open side of the bench, walked to round the tables first
   }
   const release = (F) => { for (const q of seats) if (q.who === F) q.who = null; };
   const seatOf = (F) => { for (const q of seats) if (q.who === F) return q; return null; };
@@ -639,7 +640,7 @@ function createSystem(scene) {
   // ───────── villagers and settlers on Driftwood Key ─────────
   // plan: villagers.js dayPlan ('work' | 'fire' | 'home' | 'inside'); moving, talking: this frame; gy: the ground; dist: from the camera
   function key(V, act, dt, t, plan, moving, talking, gy, dist) {
-    const p = V.fa; if (!p) return;
+    const p = V.pr?.fa; if (!p) return;   // the record add() gave (villagers.js and settlers.js keep it on the person, pr.fa)
     p.want = talking ? 'talk' : plan === 'work' && !moving ? act ?? null : plan === 'fire' && !moving ? 'listen' : null;
     const o = opt(dist, gy, true);
     o.carry = moving && act === 'carry' ? 'basket' : null;

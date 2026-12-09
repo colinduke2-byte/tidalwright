@@ -717,6 +717,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     F.path.length = 0;
     const a = nearestStreet(F.x, F.z), b = nearestStreet(s.x, s.z), st = a <= b ? 1 : -1;
     for (let i = a; i !== b + st; i += st) F.path.push(laneOf(L.street, i, F.seed));   // folk-acts.js: each walks their own side of the street, not in single file
+    if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
   }
   // nobody stands inside a table, a barrel, the hull on the slip or a lamp post: move a stop out to the nearest clear ground
