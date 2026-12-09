@@ -887,7 +887,7 @@ function finishSpot(spec, p) {
 // 7. Building one reef (a generator: every step stays small, so streaming never hitches)
 // =====================================================================================================
 const ROCKS = {
-  fringing: { rock: ['#968a72', '#8a826e', '#a0927a'], turf: '#8e9462' },
+  fringing: { rock: ['#b0a07c', '#a8987a', '#b8a682'], turf: '#a8a070' },
   barrier: { rock: ['#8a8f99', '#7f8790', '#9a8f7c'], turf: '#8fa890' },
   patch: { rock: ['#b0a490', '#a89c8a', '#bcb09a'], turf: '#b0b078' },
   pinnacle: { rock: ['#6e7a80', '#767f8c', '#7a7480'], turf: '#7f9a92' },
@@ -1012,14 +1012,12 @@ function* buildSiteGen(site, ctx) {
     const L = 52, SPUR = 10.5, spurAt = (u) => Math.round(u / SPUR) * SPUR + 2.2 * N(Math.round(u / SPUR) * 0.7, 9.1);
     const patchy = (x, z, f, th) => N(x * f + 41.3, z * f - 17.7) + 0.35 * N(x * f * 3.1 - 5, z * f * 3.1 + 8) > th;
     features.flat = { x: at(7, 0).x, z: at(7, 0).z, nx, nz };
-    for (let u = -L; u <= L;) {   // the crest: rock in uneven lengths with surge gaps, never a row of equal domes
-      const gap = N(u * 0.09, 5.5) > 0.32, w = 2.2 + 3.5 * r();
-      if (!gap) {
-        const p = at(15 + 2.8 * N(u * 0.05, 3) + (r() - 0.5) * 1.6, u), g = ground(p.x, p.z);
-        const d = rocks.add(p.x, p.z, 1.6 + r() * 1.4, -1.1 - g + 0.3 - r() * 0.6, { ax: 1.2 + r() * 0.8, az: 0.6 + r() * 0.3, rot: along + (r() - 0.5) * 0.5, pw: 2 + r() * 1.2, ceil: -1.1 - r() * 0.5, rough: 0.3 });
-        if (d) d.crest = true;
-      }
-      u += w + (gap ? 3 : 0);
+    for (let i = 0, n = 0; i < 120 && n < 34; i++) {   // the crest: low broken rock scattered through a band, with surge gaps (never a row)
+      const u = (r() - 0.5) * 2 * L, sC = 12.5 + 7.5 * r() + 2 * N(u * 0.05, 3);
+      if (N(u * 0.09, 5.5) > 0.3) continue;
+      const p = at(sC, u), g = ground(p.x, p.z);
+      const d = rocks.add(p.x, p.z, 0.9 + r() * 1.0, 0.45 + r() * 0.6, { ax: 1 + r() * 0.6, az: 0.7 + r() * 0.3, rot: r() * TAU, pw: 1.8 + r(), ceil: Math.max(g + 0.5, -1.5 - r() * 0.7), rough: 0.35 });
+      if (d) { d.crest = true; n++; }
     }
     const spurs = [];
     for (let k = -Math.floor(L / SPUR); k <= Math.floor(L / SPUR); k++) {   // spurs: low ridges of rock running out to sea
