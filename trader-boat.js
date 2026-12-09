@@ -2,6 +2,10 @@
 // One lofted hull (sheer, tumblehome-free topsides, stripe, antifouling, wet line, planked deck, deckhouse), two cambered
 // sails and a jib, each sail on its own pivot so it can swing to leeward, and a lantern pair that glows at night.
 // Local frame: +z is forward, +y up, the waterline is y = 0, the boat is about 11.6 m long.
+//
+// Phase 7 (traders.js): buildFarTrader below is the cheap far version of a real trading ship. It takes the ship builder's
+// own numbers for her kind (ship.js RIG[tier]: hull lines, houses, masts, headsails), so the far shape has the hull
+// length, mast count and sail plan of the full model that replaces it up close: two or three draw calls, about 700 triangles.
 import * as THREE from 'three';
 import * as S from './shore.js';
 
@@ -124,4 +128,120 @@ export function trimTrader(T, twa, wind, night) {
     p.g.rotation.y = side * a; p.g.scale.x = side;
   }
   T.lampMat.color.setRGB(0.07 + 1.9 * night, 0.05 + 1.35 * night, 0.03 + 0.55 * night);
+}
+
+// ───────────────────────── Phase 7: the far version of a trading ship ─────────────────────────
+// Numbers of the far model, in one place.
+export const FAR = {
+  swing: 0.5,          // rad: how far the baked sails are eased to leeward
+  boomLen: 3.5,        // m: the ship builder's unit boom (ship.js BOOM_LEN), times a mast's scale
+  peak: 0.95,          // rad: a gaff's angle above the horizontal
+  lampR: 0.16,         // m: a far running light (larger than life, so it shows at a few hundred metres)
+  glow: [1.0, 0.82, 0.5],   // warm white of the oil lamps and the cabin windows
+};
+const lerpAt = (Z, Y, z) => { const n = Z.length; if (z <= Z[0]) return Y[0]; for (let i = 1; i < n; i++) if (z <= Z[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (z - Z[i - 1]) / (Z[i] - Z[i - 1]); return Y[n - 1]; };
+let farLampMat = null;
+/** The one material of every far ship's lights (their vertex colours times its colour: traders.js sets it by the night). */
+export function farLampMaterial() { return farLampMat || (farLampMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })); }
+
+// A sail as a grid between four corners (tack, throat, peak, clew as Vector3; a triangle has throat === peak), bellied toward -x.
+function farSail(pos, clr, idx, c, camber, colA, colB, rows = 4, cols = 4, stripes = 0) {
+  const [T, H, P, K] = c, o = pos.length / 3;
+  for (let r = 0; r <= rows; r++) for (let q = 0; q <= cols; q++) {
+    const s = r / rows, t = q / cols;
+    const lx = T.x + (H.x - T.x) * s, ly = T.y + (H.y - T.y) * s, lz = T.z + (H.z - T.z) * s;
+    const ex = K.x + (P.x - K.x) * s, ey = K.y + (P.y - K.y) * s, ez = K.z + (P.z - K.z) * s;
+    const b = camber * Math.sin(Math.PI * t) * Math.sin(Math.PI * Math.min(1, 0.12 + 0.8 * s));
+    pos.push(lx + (ex - lx) * t - b, ly + (ey - ly) * t, lz + (ez - lz) * t);
+    const k = stripes ? (r % 2 ? colA : colB) : (q % 2 ? colA : colB); clr.push(k.r, k.g, k.b);
+  }
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const a = o + r * (cols + 1) + q, b = a + 1, d = a + cols + 1, e = d + 1; idx.push(a, b, d, b, e, d); }
+}
+
+/**
+ * Build the far version of one trading ship. G: her ship.js RIG entry (lines, houses, masts, heads, sprit, bow).
+ * look: { hull, stripe, bottom, canvas } as hex strings. Frame: the ship builder's (+z bow, +x port, the stern at z = -3.3).
+ * Returns { root, hull, sails, lamps, triangles }. The sails are baked eased to starboard (-x): flip sails.scale.x for the other tack.
+ */
+export function buildFarTrader(G, look = {}, seed = 1) {
+  const L = G.lines, n = L.Z.length, bul = L.bul || 0.07;
+  const hullC = C(look.hull || '#6a4a36'), cv = C(look.canvas || '#f1e7d2');
+  const col = { top: hullC, stripe: C(look.stripe || '#e9dcb8'), wet: hullC.clone().multiplyScalar(0.55).lerp(C('#f4f1e8'), 0.35), bottom: C(look.bottom || '#3a2b25'),
+    deck: C('#a98657'), deck2: C('#977547'), rail: C('#5a3d27'), house: C('#d9cfb8'), mast: C('#6b4c32') };
+  const root = new THREE.Group(); root.name = 'trader-far';
+  // the hull, lofted through the ship builder's stations (two sub-stations between each pair, so the sheer runs fair)
+  const st = [];
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < (i === n - 2 ? 3 : 2); k++) {
+    const z = L.Z[i] + (L.Z[i + 1] - L.Z[i]) * k / 2, w = Math.max(0.02, lerpAt(L.Z, L.B, z)), t = lerpAt(L.Z, L.S, z), d = Math.min(-0.02, lerpAt(L.Z, L.K, z));
+    st.push({ z, w, t, r: [[w, t], [w * 1.01, t - 0.16], [w * 1.01, t - 0.3], [w * 0.97, 0.05], [w * 0.9, -0.1], [w * 0.6, d * 0.62], [0, d]] });
+  }
+  const pos = [], clr = [], cols = [col.top, col.stripe, col.top, col.wet, col.bottom, col.bottom];
+  const quad = (a, c, d, e, k) => { for (const v of [a, d, c, c, d, e]) { pos.push(v.x, v.y, v.z); clr.push(k.r, k.g, k.b); } };
+  const P = (s, j, sx) => new V3(sx * s.r[j][0], s.r[j][1], s.z);
+  for (let i = 0; i + 1 < st.length; i++) for (let j = 0; j < 6; j++) for (const sx of [1, -1]) {
+    const A = st[i], B = st[i + 1], a = P(A, j, sx), c = P(A, j + 1, sx), d = P(B, j, sx), e = P(B, j + 1, sx);
+    if (sx > 0) quad(a, c, d, e, cols[j]); else quad(a, d, c, e, cols[j]);
+  }
+  for (let j = 0; j < 6; j++) { const s = st[0]; quad(P(s, j, 1), P(s, j, -1), P(s, j + 1, 1), P(s, j + 1, -1), cols[j]); }   // the transom
+  for (let i = 0; i + 1 < st.length; i++) {   // the deck, a little below the rail
+    const A = st[i], B = st[i + 1], ya = A.t - bul - 0.02, yb = B.t - bul - 0.02, wa = A.w * 0.95, wb = B.w * 0.95;
+    quad(new V3(-wa, ya, A.z), new V3(wa, ya, A.z), new V3(-wb, yb, B.z), new V3(wb, yb, B.z), i % 2 ? col.deck : col.deck2);
+  }
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(clr, 3)); hg.computeVertexNormals();
+  const deckY = (z) => lerpAt(L.Z, L.S, z) - bul;
+  const b = new S.Builder(seed), lamps = [], glow = new THREE.Color(...FAR.glow);
+  const lamp = (x, y, z, c, r = FAR.lampR) => { const g = new THREE.OctahedronGeometry(r, 0).translate(x, y, z), k = []; for (let i = 0; i < g.attributes.position.count; i++) k.push(c.r, c.g, c.b); g.setAttribute('color', new THREE.Float32BufferAttribute(k, 3)); lamps.push(g); };
+  const pane = (x, y, z, w, h) => { const g = new THREE.PlaneGeometry(w, h).rotateY(x > 0 ? Math.PI / 2 : -Math.PI / 2).translate(x, y, z).toNonIndexed(), k = []; for (let i = 0; i < g.attributes.position.count; i++) k.push(glow.r, glow.g, glow.b); g.setAttribute('color', new THREE.Float32BufferAttribute(k, 3)); lamps.push(g); };
+  // deckhouses with a darker roof, and their windows (lit at night)
+  for (const h of G.houses || []) {
+    const zc = (h.z0 + h.z1) / 2, y0 = deckY(zc), len = h.z1 - h.z0;
+    b.add(S.unitBox, S.mat(0, y0 + h.h / 2, zc, 0, 0, 0, 2 * h.w, h.h, len), col.house);
+    b.add(S.unitBox, S.mat(0, y0 + h.h + 0.03, zc, 0, 0, 0, 2 * h.w + 0.1, 0.06, len + 0.1), col.rail);
+    if (h.h >= 0.4) for (const sx of [1, -1]) for (const f of len > 1.6 ? [0.28, 0.72] : [0.5]) pane(sx * (h.w + 0.012), y0 + h.h * 0.62, h.z0 + len * f, Math.min(0.5, len * 0.3), h.h * 0.34);
+  }
+  // masts (raked as built), the bowsprit
+  let fore = G.masts[0], tall = G.masts[0];
+  for (const m of G.masts) {
+    const y0 = deckY(m.z), top = m.top ?? y0 + 8, tz = m.topZ ?? m.z, r = (m.r ?? 0.09 * Math.sqrt(m.s || 1)) * 1.15;
+    b.add(S.unitCyl, S.mat(0, y0, m.z, Math.atan2(tz - m.z, top - y0), 0, 0, r, Math.hypot(top - y0, tz - m.z), r), col.mast);
+    if (m.z > fore.z) fore = m; if ((m.top ?? 0) > (tall.top ?? 0)) tall = m;
+  }
+  const bowY = lerpAt(L.Z, L.S, G.bow - 0.3);
+  if (G.sprit > 0.3) b.add(S.unitCyl, S.mat(0, bowY + 0.02, G.bow - 0.5, 1.45, 0, 0, 0.07, G.sprit + 0.5, 0.07), col.mast);
+  const hull = new THREE.Mesh(mergeGeos([hg, b.geometry(false)]), S.mats().solid2); hull.name = 'trader-far-hull'; hull.castShadow = false; hull.receiveShadow = false; root.add(hull);
+  // sails: one mesh, every sail eased to starboard about its own mast or stay
+  const sp = [], sc = [], si = [], canvas = cv.clone().multiplyScalar(0.97), seam = cv.clone().multiplyScalar(0.9), batten = cv.clone().multiplyScalar(0.72);
+  const sw = Math.sin(FAR.swing), cw = Math.cos(FAR.swing);
+  const swing = (y, z, zm) => new V3((z - zm) * sw, y, zm + (z - zm) * cw);   // a point of a sail in the centre plane, swung about the vertical through z = zm
+  const sb = new S.Builder(seed + 3);
+  for (const m of G.masts) {
+    const zm = m.z, y = m.y ?? 2;
+    let c, boom;
+    if (m.gaff) {   // a gaff, lug or junk sail: four corners
+      const f = m.lug ? m.lug * m.boom * 1.4 : 0, up = m.lug ? 0.7 : Math.sin(FAR.peak), aft = m.lug ? 0.72 : Math.cos(FAR.peak);
+      boom = m.boom; c = [swing(y, zm + f, zm), swing(y + m.luff, zm + f * 1.2, zm), swing(y + m.luff + m.gaff * up, zm + f - m.gaff * aft, zm), swing(y, zm + f - m.boom, zm)];
+    } else {
+      boom = FAR.boomLen * (m.s || 1); const head = swing((m.top ?? y + 7) - 0.4, zm - 0.05, zm);
+      c = [swing(y + 0.12, zm - 0.08, zm), head, head, swing(y + 0.1, zm - boom + 0.1, zm)];
+    }
+    farSail(sp, sc, si, c, 0.1 * boom, canvas, m.junk ? batten : seam, m.junk ? 6 : 4, 4, m.junk ? 1 : 0);
+    const k0 = swing(y, zm + 0.1, zm), k1 = swing(y, zm - boom, zm);
+    sb.add(S.unitBox, S.mat((k0.x + k1.x) / 2, y - 0.02, (k0.z + k1.z) / 2, 0, -FAR.swing, 0, 0.09, 0.09, boom + 0.1), col.mast);
+  }
+  const nh = (G.heads || []).length;
+  for (let k = 0; k < nh; k++) {   // headsails: from the stem or the bowsprit to the foremast, the clew eased to starboard
+    const tz = G.bow - 0.25 + (G.sprit || 0) * (k + 1) / nh, ty = bowY + 0.2 + 0.25 * (k + 1) / nh, hy = (fore.top ?? 9) - 0.9 - 1.1 * (nh - 1 - k), hz = (fore.topZ ?? fore.z) + 0.12;
+    const R = (tz - fore.z) * 0.92, T = new V3(0, ty, tz), H = new V3(0, hy, hz);
+    farSail(sp, sc, si, [T, H, H, new V3(-R * Math.sin(FAR.swing * 1.1), ty + 0.5, tz - R * Math.cos(FAR.swing * 1.1))], 0.09 * R, k % 2 ? seam : canvas, seam, 4, 3);
+  }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3)); sg.setIndex(si); sg.computeVertexNormals();
+  const sails = new THREE.Mesh(mergeGeos([sg, sb.geometry(false)]), S.mats().solid2); sails.name = 'trader-far-sails'; sails.castShadow = false; sails.receiveShadow = false; root.add(sails);
+  // running lights: masthead and stern (white), port (red) and starboard (green) on the first house, or at the rail
+  const h0 = (G.houses || [])[0], lz = h0 ? h0.z1 - 0.2 : 1, lx = h0 ? h0.w + 0.06 : lerpAt(L.Z, L.B, lz), ly = h0 ? deckY(lz) + h0.h + 0.1 : lerpAt(L.Z, L.S, lz) + 0.1;
+  lamp(0, (tall.top ?? 9) + 0.2, tall.topZ ?? tall.z, glow); lamp(0, lerpAt(L.Z, L.S, -3.1) + 0.9, -3.05, glow);
+  lamp(lx, ly, lz, new THREE.Color(1, 0.16, 0.12)); lamp(-lx, ly, lz, new THREE.Color(0.14, 0.95, 0.4));
+  const lg = new THREE.BufferGeometry(); { const pp = [], kk = []; for (const g of lamps) { pp.push(...g.attributes.position.array); kk.push(...g.attributes.color.array); g.dispose(); } lg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(kk, 3)); }
+  const lampMesh = new THREE.Mesh(lg, farLampMaterial()); lampMesh.name = 'trader-far-lamps'; lampMesh.castShadow = false; lampMesh.visible = false; root.add(lampMesh);
+  const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  return { root, hull, sails, lamps: lampMesh, triangles: tri(hull.geometry) + tri(sails.geometry) + tri(lg) };
 }
