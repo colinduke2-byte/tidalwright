@@ -8,7 +8,8 @@
 //   weather.force(kind, opts)      tests and debugging: 'calm' | 'breezy' | 'squall' | 'storm' | 'fog' | null (back to the
 //                                  drifting fronts). opts: { instant: true } skips the build-up; { veer: rad } turns the wind.
 //   weather.shelter                0 close in to an island (big seas lie down) .. 1 open sea
-//   weather.rogue(opts)            throw a rogue wave at the boat now (tests): { amp, lead, offset }
+//   weather.rogue(opts)            throw a rogue wave at the boat now (tests): { amp, lead, offset, kind: 'sea' | 'wall' }
+//   weather.rogues, weather.spouts the storm dangers themselves (rogue.js, waterspouts.js); weather.glassNote(x, z) for the barometer
 //   weather.at(x, z, T)            the weather a place has at weather time T: { sigma, fog, veer, kind }
 //
 // How it works. The pattern is a pure function of the game clock (day and time of day), so a save resumes in the same
@@ -21,6 +22,8 @@ import * as THREE from 'three';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { CLIMATE, WORLD_HALF, islandNear } from './atlas.js';
+import { createRogue } from './rogue.js';
+import { createWaterspouts } from './waterspouts.js';
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -47,6 +50,7 @@ export function storminessAt(x, z) {
 }
 
 const _cell = { x: 0, z: 0, r: 0, e: 0, veer: 0, fog: false, env: 0 };
+export { WET_CELLS, cellAt, sample as weatherSample };   // waterspouts.js grows its spouts under these cells (and tests read them)
 function cellAt(i, T) {
   const speed = 7 + 4 * hash(i, 1, 0), period = TRACK / speed;
   const u = T / period + hash(i, 2, 0), n = Math.floor(u), tau = u - n;
@@ -368,8 +372,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   };
   let forced = null, forcedVeer = 0, T = 0, first = true, simT = 0, shelter = 1, hostForced = false;
   let guest = null;                    // co-op guest: { t: host weather time, at: local sim time it was read }
-  const snap = { t: 0, f: 0, r: 0 };   // reused snapshot object
-  const waveFns = [];
+  const snap = { t: 0, f: 0, r: 0, p: 0 };   // reused snapshot object
   let seed = 20261203;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -411,84 +414,34 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     bolt.show(u < 0.45 ? L.flash : 0);
   }
 
-  // ---- rogue waves
-  const ROGUE_SPEED = 10, ROGUE_LIFE = 21, WARN_AHEAD = 5.5;
-  const R = { on: false, id: 0, x: 0, z: 0, dx: 0, dz: 1, amp: 0, t0: 0, T0: 0, warned: false, hit: false, next: 30, lastS: 0 };
-  function startRogue(o, t) {
-    R.on = true; R.id = o.id; R.x = o.x; R.z = o.z; R.dx = o.dx; R.dz = o.dz; R.amp = o.amp; R.t0 = o.t0; R.T0 = o.T0;
-    R.warned = t - R.t0 > o.lead - WARN_AHEAD + 1.5; R.hit = false; R.lastS = 1e9; R.lead = o.lead;
-    ocean.setRogue?.({ x: R.x, z: R.z, dx: R.dx, dz: R.dz, t0: R.t0, speed: ROGUE_SPEED, amp: R.amp, life: ROGUE_LIFE });
-  }
-  /** Aim a rogue wave at the boat (or the swimmer): it starts `lead` seconds away and builds as it comes. */
-  function spawnRogue(t, opts = {}) {
-    const onBoat = aboard() || (net && net.mode === 'host' && boat && boat.crewed !== false);
-    const target = onBoat && boat ? boat.position : player && player.mode === 'swim' ? player.position : opts.force && boat ? boat.position : null;
-    if (!target) return false;
-    const lead = opts.lead ?? 9.5, a = W.wind.dir + (opts.angle ?? (rnd() - 0.5) * 0.9), dx = Math.sin(a), dz = Math.cos(a);
-    const off = opts.offset ?? (rnd() + rnd() - 1) * 32;   // most are not dead on
-    let tx = target.x, tz = target.z;
-    if (target === boat?.position) { tx += Math.sin(boat.heading) * boat.speed * lead; tz += Math.cos(boat.heading) * boat.speed * lead; }   // where she will be
-    startRogue({ id: (R.id % 9999) + 1, x: tx - dx * ROGUE_SPEED * lead + dz * off, z: tz - dz * ROGUE_SPEED * lead - dx * off, dx, dz,
-      amp: opts.amp ?? 2.4 + 2.2 * sstep(0.5, 1, cur.sigma), t0: t, T0: T, lead }, t);
-    return true;
-  }
-  const _ev = { phase: '', x: 0, z: 0, dx: 0, dz: 0, strength: 0, eta: 0 };
-  function emit(phase, strength, eta) {
-    _ev.phase = phase; _ev.x = R.x + R.dx * ROGUE_SPEED * (simT - R.t0); _ev.z = R.z + R.dz * ROGUE_SPEED * (simT - R.t0);
-    _ev.dx = R.dx; _ev.dz = R.dz; _ev.strength = strength; _ev.eta = eta;
-    for (const fn of waveFns) fn(_ev);
-  }
+  // ---- rogue waves (rogue.js) and waterspouts (waterspouts.js): made here, stepped in update, shared in snapshot
+  const rogue = createRogue({ scene, ocean, boat, player, net, rnd,
+    sea: { sigma: () => cur.sigma, wave: () => cur.wave, shelter: () => shelter, windDir: () => W.wind.dir, time: () => T } });
+  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sample, cellAt, cells: WET_CELLS, drift: PREVAILING_TOWARD });
   function rogues(dt, t) {
-    if (!isGuest()) {
-      if (hostForced) { hostForced = false; forced = null; forcedVeer = 0; }   // the host left: back to the drifting fronts
-      if (!R.on && weather.autoRogues && cur.sigma > 0.5 && cur.wave > 2.2 && shelter > 0.9) {
-        R.next -= dt;
-        if (R.next <= 0) { R.next = lerp(75, 38, sstep(0.5, 1, cur.sigma)) * (0.7 + 0.6 * rnd()); spawnRogue(t); }
-      } else if (cur.sigma <= 0.5) R.next = Math.min(R.next, 25);
-    }
-    if (!R.on) return;
-    const age = t - R.t0;
-    if (age >= ROGUE_LIFE || age < -1) { R.on = false; ocean.setRogue?.(null); return; }
-    // Where is the crest relative to whoever is at risk here: the boat when aboard (or hosting), else a swimmer.
-    const me = aboard() && boat ? boat.position : player && player.mode === 'swim' ? player.position : boat && !isGuest() ? boat.position : null;
-    if (!me) return;
-    const rx = me.x - R.x, rz = me.z - R.z, s = rx * R.dx + rz * R.dz - ROGUE_SPEED * age, l = rx * R.dz - rz * R.dx;
-    // Time until the crest arrives, from how fast the gap is closing (a boat running before it is caught slowly).
-    const closing = R.lastS < 1e8 && dt > 0 ? clamp((R.lastS - s) / dt, 1, 30) : ROGUE_SPEED, eta = s / closing;
-    if (!R.warned && s > 0 && eta < WARN_AHEAD && Math.abs(l) < 60) {
-      R.warned = true;
-      if (player && (aboard() || player.mode === 'swim')) player.say?.('Big wave coming. Hold on!', t);
-      emit('warn', clamp(R.amp / 4.2, 0, 1), eta);
-    }
-    if (!R.hit && R.lastS < 1e8 && R.lastS > 1.5 && s <= 1.5) {
-      R.hit = true;
-      const local = ocean.rogueAt ? ocean.rogueAt(me.x, me.z, t) : R.amp * Math.exp(-(l * l) / 2025);
-      const strength = clamp(local / 4.2, 0, 1);
-      if (strength > 0.12) {
-        if (boat && !isGuest() && me === boat.position) boat.knock?.(R.dx, R.dz, strength);
-        if (aboard() && strength >= 0.7) player.knockOverboard?.(R.dx, R.dz);
-        emit('hit', strength, 0);
-      }
-    }
-    R.lastS = s;
+    if (!isGuest() && hostForced) { hostForced = false; forced = null; forcedVeer = 0; }   // the host left: back to the drifting fronts
+    rogue.update(dt, t);
   }
 
   const weather = {
     state: W, group, audio, kinds: KINDS,
-    autoRogues: true,                  // tests may switch the storm's own rogue waves off
+    rogues: rogue, spouts,             // rogue.js and waterspouts.js: the storm's two dangers
+    get autoRogues() { return rogue.auto; }, set autoRogues(v) { rogue.auto = v; },   // tests may switch the storm's own rogue waves off
+    /** What a barometer adds to its forecast about the storm dangers near (x, z), or '' (parts2.js: the glass). */
+    glassNote(x, z) { return spouts.glassNote(x, z) || rogue.glassNote(); },
     get forced() { return forced; },
     get time() { return T; },
-    get rogueActive() { return R.on; },
+    get rogueActive() { return rogue.active; },
     get shelter() { return shelter; },
     at(x, z, when = T) { const o = sample(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x, z); return o; },
-    onWave(fn) { waveFns.push(fn); return () => { const i = waveFns.indexOf(fn); if (i >= 0) waveFns.splice(i, 1); }; },
+    onWave(fn) { return rogue.onWave(fn); },
     force(kind, opts = {}) {
       forced = kind && FORCE[kind] ? kind : null;
       forcedVeer = forced && Number.isFinite(opts.veer) ? opts.veer : 0; hostForced = false;
       if (opts.instant) first = true;
       return forced;
     },
-    rogue(opts = {}) { return spawnRogue(simT, { force: true, ...opts }); },
+    rogue(opts = {}) { return rogue.spawn(simT, { force: true, ...opts }); },
     strike() { strike(simT); },
     /** The latest strike, here: { id, x, z, at (local sim time), T0 (weather time), seed } (tests). */
     get lastStrike() { return { id: L.id, x: L.x, z: L.z, at: L.at, T0: L.T0, seed: L.seed }; },
@@ -527,6 +480,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
 
       lightning(dt, t);
       rogues(dt, t);
+      spouts.update(dt, t, focus);
       sky?.setWeather?.({ cloud: cur.cloud, rain: cur.rain, fog: cur.fog, flash: L.flash });
 
       const wind = ocean.wind || W.wind;
@@ -544,12 +498,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     snapshot() {
       snap.t = Math.round(T * 10) / 10;
       snap.f = forced ? KINDS.indexOf(forced) + 1 : 0;
-      if (R.on) {
-        if (!Array.isArray(snap.r)) snap.r = [0, 0, 0, 0, 0, 0, 0];
-        const r = snap.r;
-        r[0] = R.id; r[1] = Math.round(R.x); r[2] = Math.round(R.z); r[3] = Math.round(Math.atan2(R.dx, R.dz) * 1000);
-        r[4] = Math.round(R.amp * 10); r[5] = Math.round(R.T0 * 10) / 10; r[6] = Math.round(R.lead * 10);
-      } else snap.r = 0;
+      snap.r = rogue.snapshot();   // [id, x, z, direction, height, weather time, lead, kind] or 0
+      snap.p = spouts.snapshot();  // a waterspout made by hand (tests): the weather's own follow from the clock
       // The latest lightning strike for 2 s after it: [id, x, z, weather time x10, bolt seed].
       if (L.id && T - L.T0 >= 0 && T - L.T0 < 2) {
         if (!Array.isArray(snap.l)) snap.l = [0, 0, 0, 0, 0];
@@ -570,13 +520,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       const k = Number.isInteger(s.f) && s.f > 0 ? KINDS[s.f - 1] : null;
       if (k !== forced) { forced = k && FORCE[k] ? k : null; forcedVeer = 0; }
       hostForced = !!forced;
-      const r = s.r;
-      if (Array.isArray(r) && r.length >= 7 && r.every(Number.isFinite)) {
-        if (r[0] !== R.id || !R.on) {
-          const est = guest.t + (simT - guest.at), age = clamp(est - r[5], 0, ROGUE_LIFE), a = r[3] / 1000;
-          if (age < ROGUE_LIFE - 0.5 && (r[0] !== R.id || age < 2)) startRogue({ id: r[0], x: r[1], z: r[2], dx: Math.sin(a), dz: Math.cos(a), amp: clamp(r[4] / 10, 0, 6), t0: simT - age, T0: r[5], lead: r[6] / 10 }, simT);
-        }
-      }
+      const est = guest.t + (simT - guest.at);
+      rogue.apply(s.r, est, simT); spouts.apply(s.p);
       const l = s.l;
       if (Array.isArray(l) && l.length >= 5 && l.every(Number.isFinite) && l[0] !== L.seen) {
         L.seen = l[0];

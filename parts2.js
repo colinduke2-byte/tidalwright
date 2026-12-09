@@ -339,6 +339,8 @@ export function createParts2({ state, boat, yard, player = null, weather = null,
     const L = lv('chart'), hrs = P2.chart.hours[L] || 0;
     if (!L || !weather || !weather.at || !state.g) return '';
     const T = ((state.g.day || 1) - 1) * 1200 + (state.g.time || 0), p = boat.position;
+    const danger = weather.glassNote ? weather.glassNote(p.x, p.z) : '';   // rogue.js, waterspouts.js: a storm danger close by comes first
+    if (danger) return danger;
     kinds.length = 0; sig.length = 0;
     for (let i = 0; i <= hrs * 2; i++) { const w = weather.at(p.x, p.z, T + i * HOUR / 2); kinds.push(w.kind); sig.push(w.sigma); }
     return forecastText(kinds, sig, hrs, L >= 3);

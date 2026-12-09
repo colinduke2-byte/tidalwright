@@ -83,15 +83,19 @@ function applySea() {
   SEA = u > 0 ? ALL_WAVES : WAVES;
 }
 // One travelling rogue wave (weather.js, through ocean.setRogue): a steep-faced ridge that builds, runs and fades.
-const ROGUE = { amp: 0, x: 0, z: 0, dx: 0, dz: 1, t0: 0, speed: 10, life: 20 };
+// Its shape (rogue.js chooses it): front and back are the half lengths of the face and the back, width the half length of
+// the crest, trough the depth of the hollow that runs ahead of a wall of water, as a share of its height (0 = none).
 const ROGUE_FRONT = 7, ROGUE_BACK = 14, ROGUE_WIDTH = 45, ROGUE_RISE = 6, ROGUE_FALL = 4;
+const ROGUE_TROUGH_AT = 2.3, ROGUE_TROUGH_LEN = 1.5;   // the hollow: how far ahead of the crest and how long, in face lengths
+const ROGUE = { amp: 0, x: 0, z: 0, dx: 0, dz: 1, t0: 0, speed: 10, life: 20, front: ROGUE_FRONT, back: ROGUE_BACK, width: ROGUE_WIDTH, trough: 0 };
 function rogueAt(x, z, t) {
   const R = ROGUE, tau = t - R.t0;
   if (tau <= 0 || tau >= R.life) return 0;
   const rx = x - R.x, rz = z - R.z, s = rx * R.dx + rz * R.dz - R.speed * tau, l = rx * R.dz - rz * R.dx;
-  const w = s > 0 ? ROGUE_FRONT : ROGUE_BACK;
-  return R.amp * sstep(0, ROGUE_RISE, tau) * (1 - sstep(R.life - ROGUE_FALL, R.life, tau))
-    * Math.exp(-(s * s) / (w * w) - (l * l) / (ROGUE_WIDTH * ROGUE_WIDTH));
+  const w = s > 0 ? R.front : R.back;
+  let along = Math.exp(-(s * s) / (w * w));
+  if (R.trough > 0) { const u = (s - ROGUE_TROUGH_AT * R.front) / (ROGUE_TROUGH_LEN * R.front); along -= R.trough * Math.exp(-u * u); }
+  return R.amp * sstep(0, ROGUE_RISE, tau) * (1 - sstep(R.life - ROGUE_FALL, R.life, tau)) * along * Math.exp(-(l * l) / (R.width * R.width));
 }
 
 // Find the undisplaced grid point that ends up above world (x, z). Returns it in _p.
@@ -133,6 +137,7 @@ const WAVE_GLSL = /* glsl */`
   uniform float uT;
   uniform vec4 uRogueA;      // rogue wave: start x, start z, dir.x, dir.z
   uniform vec4 uRogueB;      // start time, speed, amplitude (0 = none), life
+  uniform vec4 uRogueC;      // shape: face length, back length, crest half length, trough share (rogue.js)
   #ifdef TW_ZONE_TINT
   uniform int uWaveN;        // waves in use: the storm swells (last in the list, amplitude 0 in fair weather) are skipped until they build
   #define TW_WAVE_END if (i >= uWaveN) break;
@@ -265,12 +270,19 @@ const WATER_VERT = /* glsl */`
     if (uRogueB.z > 0.0 && rTau > 0.0 && rTau < uRogueB.w) {
       vec2 rr = wp.xz - uRogueA.xy;
       float rs = dot(rr, uRogueA.zw) - uRogueB.y * rTau, rl = rr.x * uRogueA.w - rr.y * uRogueA.z;
-      float rw = rs > 0.0 ? ${ROGUE_FRONT.toFixed(1)} : ${ROGUE_BACK.toFixed(1)};
-      float rg = smoothstep(0.0, ${ROGUE_RISE.toFixed(1)}, rTau) * (1.0 - smoothstep(uRogueB.w - ${ROGUE_FALL.toFixed(1)}, uRogueB.w, rTau))
-        * exp(-rs * rs / (rw * rw) - rl * rl / ${(ROGUE_WIDTH * ROGUE_WIDTH).toFixed(1)});
+      vec4 rc = uRogueC.x > 0.0 ? uRogueC : vec4(${ROGUE_FRONT.toFixed(1)}, ${ROGUE_BACK.toFixed(1)}, ${ROGUE_WIDTH.toFixed(1)}, 0.0);   // (a material without the uniform draws the plain shape)
+      float rw = rs > 0.0 ? rc.x : rc.y, rw2 = rc.z * rc.z;
+      float rt = smoothstep(0.0, ${ROGUE_RISE.toFixed(1)}, rTau) * (1.0 - smoothstep(uRogueB.w - ${ROGUE_FALL.toFixed(1)}, uRogueB.w, rTau)) * exp(-rl * rl / rw2);
+      float rg = rt * exp(-rs * rs / (rw * rw));
       float rh = uRogueB.z * rg;
+      vec2 rSlope = (uRogueA.zw * (-2.0 * rs / (rw * rw)) + vec2(uRogueA.w, -uRogueA.z) * (-2.0 * rl / rw2)) * rh;
+      if (rc.w > 0.0) {   // a wall of water: the hollow that runs ahead of it
+        float tl = ${ROGUE_TROUGH_LEN.toFixed(1)} * rc.x, tu = (rs - ${ROGUE_TROUGH_AT.toFixed(1)} * rc.x) / tl, th = -uRogueB.z * rc.w * rt * exp(-tu * tu);
+        rh += th;
+        rSlope += (uRogueA.zw * (-2.0 * tu / tl) + vec2(uRogueA.w, -uRogueA.z) * (-2.0 * rl / rw2)) * th;
+      }
       wp.y += rh;
-      vRogue = vec3(rg, (uRogueA.zw * (-2.0 * rs / (rw * rw)) + vec2(uRogueA.w, -uRogueA.z) * (-2.0 * rl / ${(ROGUE_WIDTH * ROGUE_WIDTH).toFixed(1)})) * rh);
+      vRogue = vec3(rg, rSlope);
     }
     if (uHullZ.z > 0.5 && uHullZ.w > 0.2) {   // the boat's own waves (look only: the sailing reads heightAt, which has none of this)
       vec3 hb = twHullLocal(wp);
@@ -390,6 +402,7 @@ const WATER_FRAG = /* glsl */`
   varying vec2 vP0;
   varying vec3 vWorld;
   varying vec3 vRogue;
+  uniform vec4 uSpout, uSpoutB;   // waterspout marks: x, z, spot radius, darkness; spin, streaks, spray ring
   #ifdef TW_ZONE_TINT
   varying vec3 vTintS, vTintM, vTintD;
   #endif
@@ -707,6 +720,19 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, cDeep, smoothstep(0.06, 0.4, length(vRogue.yz)) * 0.55);
     foam = max(foam, smoothstep(0.82, 0.88, vRogue.x + (fn - 0.5) * 0.22));
     lace = max(lace, smoothstep(0.5, 0.62, vRogue.x * (0.55 + 0.6 * n2)) * 0.5);
+    // Under a waterspout (waterspouts.js): a dark spot, pale and dark streaks spiralling round it, then a ring of spray.
+    if (uSpout.w > 0.0 || uSpoutB.z > 0.0) {
+      vec2 sd = vWorld.xz - uSpout.xy; float sr = length(sd) / uSpout.z;
+      if (sr < 3.2) {
+        float arms = sin(atan(sd.y, sd.x) * 3.0 + log(sr + 0.06) * 5.5 - uSpoutB.x + (n2 - 0.5) * 1.6);
+        float reach = (1.0 - smoothstep(1.2, 3.2, sr)) * smoothstep(0.12, 0.5, sr) * uSpoutB.y;
+        col = mix(col, cDeep * 0.55, max((1.0 - smoothstep(0.5, 1.05, sr)) * uSpout.w * 0.7, smoothstep(0.25, 0.9, -arms) * reach * 0.45));
+        lace = max(lace, smoothstep(0.35, 0.95, arms) * reach * 0.55);
+        float sring = exp(-(sr - 0.5) * (sr - 0.5) / 0.03) * uSpoutB.z;
+        foam = max(foam, smoothstep(0.4, 0.75, sring + (fn - 0.5) * 0.5));
+        lace = max(lace, smoothstep(0.15, 0.6, sring * (0.6 + 0.6 * n2)) * 0.7);
+      }
+    }
     // rain: the ring crests catch the light and each splash is a white point
     lace = max(lace, clamp(smoothstep(0.15, 0.9, rain.z) * 0.3 + rain.w * 0.7, 0.0, 1.0));   // faint: never bright outlines
 
@@ -1266,6 +1292,8 @@ export function createOcean(scene, world = null) {
     uWaveB: { value: ALL_WAVES.map((w) => new THREE.Vector2(w.w, w.Ah)) },
     uT: { value: 0 }, uFocus: { value: new THREE.Vector3() },
     uRogueA: { value: new THREE.Vector4(0, 0, 0, 1) }, uRogueB: { value: new THREE.Vector4(0, 10, 0, 20) },
+    uRogueC: { value: new THREE.Vector4(ROGUE_FRONT, ROGUE_BACK, ROGUE_WIDTH, 0) },
+    uSpout: { value: new THREE.Vector4(0, 0, 20, 0) }, uSpoutB: { value: new THREE.Vector4(0, 0, 0, 0) },   // waterspouts.js: the marks one leaves on the water
     uChop: { value: 1 }, uRain: { value: 0 }, uCap: { value: 0 }, uMurk: { value: 0 },
     uSun: SHARED.sunDir, uDive: SHARED.diveMix,
     uShallow: { value: new THREE.Color(PALETTE.shallow) }, uMid: { value: new THREE.Color(PALETTE.mid) },
@@ -1350,7 +1378,17 @@ export function createOcean(scene, world = null) {
       const l = Math.hypot(r.dx, r.dz) || 1;
       ROGUE.x = r.x; ROGUE.z = r.z; ROGUE.dx = r.dx / l; ROGUE.dz = r.dz / l; ROGUE.t0 = r.t0;
       ROGUE.speed = r.speed ?? 10; ROGUE.amp = Math.max(0, r.amp); ROGUE.life = r.life ?? 20;
+      ROGUE.front = r.front > 0 ? r.front : ROGUE_FRONT; ROGUE.back = r.back > 0 ? r.back : ROGUE_BACK; ROGUE.width = r.width > 0 ? r.width : ROGUE_WIDTH; ROGUE.trough = clamp(+r.trough || 0, 0, 0.6);
       uniforms.uRogueA.value.set(ROGUE.x, ROGUE.z, ROGUE.dx, ROGUE.dz); uniforms.uRogueB.value.set(ROGUE.t0, ROGUE.speed, ROGUE.amp, ROGUE.life);
+      uniforms.uRogueC.value.set(ROGUE.front, ROGUE.back, ROGUE.width, ROGUE.trough);
+    },
+    // setSpout({ x, z, r, dark, spin, streaks, ring }) (waterspouts.js): the marks a waterspout leaves on the water at (x, z).
+    // r: radius of the dark spot (m); dark, streaks, ring 0..1: the spot, the spiral streaks round it, the ring of spray;
+    // spin: the streaks' turn (rad). setSpout(null) clears them. Look only.
+    setSpout(o) {
+      if (!o) { uniforms.uSpout.value.w = 0; return; }
+      uniforms.uSpout.value.set(o.x, o.z, Math.max(1, o.r || 20), clamp(+o.dark || 0, 0, 1));
+      uniforms.uSpoutB.value.set(+o.spin || 0, clamp(+o.streaks || 0, 0, 1), clamp(+o.ring || 0, 0, 1), 0);
     },
     rogueAt,
     update(t, focus) {
@@ -1878,6 +1916,7 @@ export function createBoat(scene, ocean, world) {
     reef: 0, reefA: 1, reefF: 0, jibK: 1, far: false, fine: true, ropeMin: 0, gale: 0, broach: 0, kick: 0, wet: 0, fade: 1, fadeSet: 1, slam: 0, surf: 0, punch: 0, seaA: 0, gust: 0 };
   const anc = { state: 'up', x: 0, z: 0, y: 0, depth: 0, rode: 0, scope: 0, t: 0, lie: 0, yaw: 0 };
   const kn = { s: 0, dx: 0, dz: 0 };
+  const sh = { on: false, x: 0, z: 0, yaw: 0 };   // boat.shove: an outside force for the next step (waterspouts.js)
   const F = { drive: 0, side: 0, luff: 0 }, G = { drive: 0, side: 0, luff: 0 }, bow = new THREE.Vector3();
   const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3();
   const roller = new THREE.Vector3(), ancAt = new THREE.Vector3(), stowQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.45, 0, 0.3));
@@ -2083,6 +2122,9 @@ export function createBoat(scene, ocean, world) {
       if (!(n > 1e-6) || k <= 0) return;
       kn.dx = dx / n; kn.dz = dz / n; kn.s = Math.max(kn.s, k);
     },
+    // shove(vx, vz, yaw): something outside carries her (vx, vz) m/s over the ground and turns her yaw rad/s, for the next
+    // step only (a waterspout's whirl). She still stops at land; a guest's copy of the host's boat and a moored boat ignore it.
+    shove(vx, vz, yaw = 0) { sh.x = +vx || 0; sh.z = +vz || 0; sh.yaw = +yaw || 0; sh.on = true; },
     get broaching() { return st.broach > 0.5; },
     get kick() { return st.kick; },               // the lean a knockdown has left her with, rad (crew.js sends it to guests)
     get wetness() { return st.wet; },             // 0..1: how much water is coming over the deck (fades in a few seconds)
@@ -2264,7 +2306,8 @@ export function createBoat(scene, ocean, world) {
       if (pup) { boat.heading = pup.h; boat.speed = pup.spd; st.yawRate = pup.yawRate || 0; st.lee = 0; }
 
       // Move, unless that would put the hull on land: then bounce off and nudge toward deeper water.
-      const nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
+      let nx = pos.x + (fx * boat.speed + lx * st.lee) * dt, nz = pos.z + (fz * boat.speed + lz * st.lee) * dt;
+      if (sh.on) { sh.on = false; if (!pup && !moored) { nx += sh.x * dt; nz += sh.z * dt; boat.heading += sh.yaw * dt; } }   // boat.shove
       st.bump = Math.max(0, st.bump - dt);
       let hit = 0;
       // a bowsprit (TU.spar, shipyard.js) overhangs the water: it stops her only at what stands at the surface or above (roots read -0.2)

@@ -84,7 +84,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
   if (ocean?.mesh?.material?.vertexShader && ocean.uniforms?.uWaveA) {
     const ou = ocean.uniforms, NW = ou.uWaveA.value.length;
     underside = new THREE.Mesh(ocean.mesh.geometry, new THREE.ShaderMaterial({
-      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB,
+      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
         uRain: ou.uRain,                                                                // rain rings from below
