@@ -307,7 +307,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   // straight at the bird with the far plane just short of it, birds, sea and sky hidden. Every pixel that something drew is
   // something between you and the bird. A bird half behind a post is still in sight; one wholly behind a hut or a hill is not.
   const SI = { a: null, t: -1e9, last: -1e9, share: 1, rt: null, cam: null, buf: null, hide: null, probes: 0, lastShare: 1 };
-  const HIDE = ['tw-water', 'tw-sky', 'tw-sky-dome', 'tw-clouds', 'tw-stars', 'tw-weather', 'tw-spray', 'tw-bluewater', 'schools-spray', 'schools-foam', 'player', 'spear-aim', 'tw-zones'];
+  const HIDE = ['tw-water', 'tw-sky', 'tw-sky-dome', 'tw-clouds', 'tw-stars', 'tw-weather', 'tw-spray', 'tw-bluewater', 'schools-spray', 'schools-foam', 'player', 'spear-aim', 'tw-zones', 'tw-spray-fx', 'tw-rainrings-fx'];
   const _cc = new THREE.Color();
   function sightShare(a, d) {
     const scene = birds.group && birds.group.parent; if (!renderer || !scene || !renderer.setRenderTarget) return 1;

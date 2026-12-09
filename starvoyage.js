@@ -185,10 +185,12 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
   }
   const job = () => missions.active().find((j) => j.k === 'starvoyage') || null;
   let blind = false, lastT = T(), ending = false;
+  const compassBack = () => !(compass && compass.blind);   // Wayfinder mode keeps the compass hidden whatever a voyage asks
+  const cb = (s) => (compassBack() ? s : '');
   function setBlind(on) {
     if (on === blind) return;
     blind = on; if (compass && compass.setBlind) compass.setBlind(on); if (map && map.setBlind) map.setBlind(on);
-    if (!on && journal && journal.toast && !ending) journal.toast('The compass is back.', 3);
+    if (!on && journal && journal.toast && !ending && compassBack()) journal.toast('The compass is back.', 3);
   }
   function sync() { setBlind(!!job()); }
   function finish(j) {
@@ -196,7 +198,7 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
     const mins = Math.max(1, Math.round((T() - (j.t0 ?? T())) / 60)), I = island(j.to), r = missions.complete(j.id);
     const g = G(); g.log.unshift({ day: state.g.day, hour: Math.round(state.hour() * 10) / 10, from: j.b, to: j.to, minutes: mins, brief: j.brief || '' }); if (g.log.length > 20) g.log.length = 20;
     setBlind(false);
-    if (journal && journal.toast) journal.toast(`<b>Landfall: ${esc(I.name)}</b><br>You made it by the stars in ${mins} minutes. A note is in your journal (J), under Night voyages. The compass is back.`, 8);
+    if (journal && journal.toast) journal.toast(`<b>Landfall: ${esc(I.name)}</b><br>You made it by the stars in ${mins} minutes. A note is in your journal (J), under Night voyages.${cb(' The compass is back.')}`, 8);
     state.emit('change'); state.save && state.save(); ending = false;
     return r;
   }
@@ -205,9 +207,9 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
   function giveUp(force = false) {
     const j = job(); if (!j) return { ok: false, done: false, text: 'You are not on a night voyage.' };
     const now = performance.now();
-    if (!force && now > askUntil) { askUntil = now + 5000; return { ok: true, done: false, text: 'Give up the night voyage? Press N again (or the button) within five seconds. The compass comes back, and nobody minds.' }; }
+    if (!force && now > askUntil) { askUntil = now + 5000; return { ok: true, done: false, text: 'Give up the night voyage? Press N again (or the button) within five seconds.' + cb(' The compass comes back, and nobody minds.') + (compassBack() ? '' : ' Nobody minds.') }; }
     askUntil = 0; ending = true; missions.abandon(j.id); setBlind(false); ending = false;
-    if (journal && journal.toast) journal.toast('You gave up the night voyage. The compass is back. You can take it again on a clear night.', 5);
+    if (journal && journal.toast) journal.toast('You gave up the night voyage.' + cb(' The compass is back.') + ' You can take it again on a clear night.', 5);
     return { ok: true, done: true, text: 'Gave up.' };
   }
   function update() {
@@ -218,7 +220,7 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
     const I = island(j.to);
     if (dt > 0 && dt < 600) { const S = skyState(); if (!S.visible && !S.sunUp) { j.dl += dt; j.due = Math.max(j.due | 0, Math.floor(j.dl / DAY) + 1); } }     // nothing to steer by: the clock waits
     if (I && Math.hypot(boat.position.x - I.x, boat.position.z - I.z) < I.r) { finish(j); renderPanel(null); return; }
-    if (t > j.dl) { ending = true; missions.fail(j.id); setBlind(false); ending = false; if (journal && journal.toast) journal.toast('The time for the voyage is up. The compass is back. No penalty: try again on the next clear night.', 6); renderPanel(null); return; }
+    if (t > j.dl) { ending = true; missions.fail(j.id); setBlind(false); ending = false; if (journal && journal.toast) journal.toast('The time for the voyage is up.' + cb(' The compass is back.') + ' No penalty: try again on the next clear night.', 6); renderPanel(null); return; }
     renderPanel(j);
   }
 
