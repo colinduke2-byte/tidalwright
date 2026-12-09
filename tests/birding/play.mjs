@@ -15,6 +15,11 @@ const render = () => ev(() => { const tw = window.__tw, P = tw.player.mode === '
 const shot = async (name) => { await render(); await h.page.screenshot({ path: SHOTS + name + '.png' }); console.log('shot', SHOTS + name + '.png'); };
 await ev(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true; const D = tw.world.dock; tw.player.setMode('walk', { x: D.x, z: D.zroot + 6, facing: Math.PI }); tw.advance(20); });
 
+// Timing flake (Phase 8, contests): the birds decide to fly with Math.random, so a run could differ from the last by luck. From here the
+// page's Math.random is a seeded generator: the same steps give the same birds, on a busy or an idle machine.
+const seedRandom = (seed) => ev((s0) => { let s = s0 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }, seed);
+await seedRandom(20261209);
+
 // 1. the chandlery sells binoculars
 const b = await ev(() => {
   const tw = window.__tw, B = tw.birding; tw.state.g.money = 5000;
@@ -110,7 +115,7 @@ const sv = await ev(() => {
   const tw = window.__tw, B = tw.birding, d = B.data(), c = tw.camera, col = [...tw.birds._test.islandCols].find((q) => q.I.id === 'home');
   const k = col.agents.find((a) => a.B.id === 'kiskadee'); if (!k) return { err: 'no kiskadee at home' };
   d.sv.open = ['sv-kiskadee']; const m0 = tw.state.g.money; B.open('bino'); B.zoom = 8;
-  for (let i = 0; i < 30; i++) { c.position.set(k.x + 30, k.y + 2, k.z + 30); c.lookAt(k.x, k.y + 0.1, k.z); c.updateMatrixWorld(); window.__bdT += 0.1; B.update(0.1, window.__bdT); }
+  for (let i = 0; i < 60; i++) { c.position.set(k.x + 30, k.y + 2, k.z + 30); c.lookAt(k.x, k.y + 0.1, k.z); c.updateMatrixWorld(); window.__bdT += 0.1; B.update(0.1, window.__bdT); }
   B.close();
   return { done: d.sv.done.includes('sv-kiskadee'), open: d.sv.open, paid: tw.state.g.money - m0, target: B.stats.surveys };
 });

@@ -140,6 +140,10 @@ ok('a mark closed by the wind says so and opens no dive card', !C1.picking && C1
 errors.push(...h.errors); await h.close();
 h = await open('index.html', 'play=1&hour=10', { width: 1280, height: 720 }); ev = h.ev;
 await ev(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true; tw.advance(1); });
+// Timing flake (Phase 8, contests): the birds decide to fly with Math.random, so a run could differ from the last by luck. From here the
+// page's Math.random is a seeded generator: the same steps give the same birds, on a busy or an idle machine.
+const seedRandom = (seed) => ev((s0) => { let s = s0 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }, seed);
+await seedRandom(20261209);
 const N1 = await ev(() => { const tw = window.__tw; tw.player.setMode('helm'); return Object.keys(tw.nests.live); });
 const nestRes = [];
 for (const S of (await ev(async () => (await import('/nestclimb.js')).NESTS.sites.map((s) => ({ id: s.id, isle: s.isle }))))) {

@@ -16,7 +16,8 @@ export const SPRAY = {
   // A hull slamming into a wave (slam 0..1, or a pitch rate for the player) throws one sheet at once.
   sheet: { slamMin: 0.55, perSlam: 26, sizePow: 1.2, max: 70, cooldown: 0.7 },
   // Rain rings: small rings and a tiny splash where rain falls, only within `radius` of the camera.
-  rain: { min: 0.06, perSec: 110, pow: 1.5, radiusLo: 7, radiusHi: 15, jumpOdds: 0.55, ringMax: 0.28, ringMin: 0.07, life: 0.65 },
+  rain: { min: 0.06, perSec: 110, pow: 1.5, radiusLo: 7, radiusHi: 15, jumpOdds: 0.55, ringMax: 0.28, ringMin: 0.07, life: 0.65,
+    viewShare: 0.6, viewArc: 1.6 },   // viewShare: the share of rings that fall in front of the camera, within viewArc rad of where it looks (so a light rain still shows rings in the frame)
   // Falling spray makes a ring where it lands (a share of the drops, and never more than this a second).
   land: { odds: 0.12, perSec: 40 },
   // Pools (fixed at build): drops and rings.
@@ -61,5 +62,11 @@ export function rainRate(rain) {
   return R.perSec * Math.pow(clamp(rain, 0, 1), R.pow);
 }
 export const rainRadius = (rain) => SPRAY.rain.radiusLo + (SPRAY.rain.radiusHi - SPRAY.rain.radiusLo) * clamp(rain, 0, 1);
+/** The bearing (rad) a rain ring falls at round the camera: u1, u2 in 0..1 (random numbers), look: the bearing the camera faces.
+ *  viewShare of the rings fall within viewArc of it, the rest all round; the rain is the same, the frame just sees more of it. */
+export function rainAngle(u1, u2, look) {
+  const R = SPRAY.rain;
+  return u1 < R.viewShare ? look + (u2 - 0.5) * R.viewArc : u2 * Math.PI * 2;
+}
 /** Rain only falls where there is open sky over water: not below the surface, not in a cabin. */
 export const rainOpen = (diveMix, indoors, camY) => !(diveMix > 0.5 || indoors > 0.5 || camY < 0.1);
