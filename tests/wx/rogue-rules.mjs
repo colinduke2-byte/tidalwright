@@ -75,7 +75,7 @@ function rig({ heading, mode = 'solo', sigma = 0.9 } = {}) {
     heightAt: () => 0 };
   const boat = { position: { x: 0, y: 0, z: 0 }, heading, speed: 0.0001, crewed: true,   // (held still, so the wave arrives on time)
     knock: (dx, dz, s) => knocks.push(s) };
-  const player = { mode: 'helm', position: { x: 0, y: 0, z: 0 }, say: (t) => said.push(t), knockOverboard: () => { over.push(1); return true; } };
+  const player = { mode: 'helm', position: { x: 0, y: 0, z: 0 }, say: (t) => { said.push(t); player.message = t; }, knockOverboard: () => { over.push(1); return true; } };
   let seed = 5; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const sea = { sigma: () => sigma, wave: () => 3.4, shelter: () => 1, windDir: () => 0, time: () => clock.t };
   const clock = { t: 0 };
