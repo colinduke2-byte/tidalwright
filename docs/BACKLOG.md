@@ -116,3 +116,15 @@ Unfinished work saved on GitHub, to review and merge:
   tapered mast, so it fell back to the unraked axis; it now interpolates between the rings above and below.)
 - Yacht: no wall shelf or trophies (only 0.17 m of doghouse wall); confirm with the player.
 - Ketch: the bait tank and casks sit close under the mizzen shrouds (no contact, but crowded).
+
+## From the Phase 7 fix round (9 December 2026)
+- Trader prices now follow economy.js: sailcloth from a trading ship is 37 to 57 instead of about 14. Tune the trader goods against PROGRESSION.md.
+- Co-op trade still prices fish from market.js and parts from the shipyard: economy.js needs a `priceOf(item)` for fish and parts.
+- Trader sales do not move economy supply (economy.js has no public `traded()` hook).
+- Paint tab has both "Deck and lights" (boatlooks.js) and "Deck lights" (ownership.js): merge into one group.
+- Black Step cliff dive is 10 m, the draft says 22 m; Emberpeak's lava coast only reaches about 9 m. Decide on a taller sea stack or keep 10 m.
+- Root Bridge dive deck: the bank under its front is dry at low tide.
+- Star-path stones have no collision (you can walk through them); no Wayfinder milestones or old-fisher lines for them yet; Gullhaven "stack in the notch" line-up unchecked.
+- The racing yacht is kept out of the Grandmother spur by 0.07 m (spur narrowed from 4.9 to 4.86 m half width).
+- tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round.
+- Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test.
