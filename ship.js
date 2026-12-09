@@ -2527,6 +2527,8 @@ function buildDinghy(B, D, R, up, glass) {
   // Rowlocks where rowing.js ships the oars, and a bow cleat.
   B.tag('locks'); for (const sx of [1, -1]) rowlock(B, sx * S.locks.x, S.locks.y, S.locks.z);
   D.tag('cleats'); { const z = HL.bow - 0.33, y = sheerAt(z) + 0.004; D.box(0.035, 0.03, 0.035, C.dark, 0, y + 0.015, z); D.box(0.03, 0.02, 0.15, C.dark, 0, y + 0.04, z); }
+  // the sculling notch: a leather-lined score in the transom's top to port of the rudder head, for an oar over the stern
+  { const z = HL.stern + 0.012, y = sheerAt(z); D.box(0.06, 0.03, 0.035, '#4a2f1c', 0.2, y + 0.002, z); }
   // Small gear: a bailer bucket, the painter coiled in the bow, the sheet block on the case.
   D.tag('bucket'); D.geo(new THREE.CylinderGeometry(0.085, 0.065, 0.15, 8, 1, true), C.stripe, D.at(-0.21, fy + 0.076, -1.32)); D.geo(new THREE.CylinderGeometry(0.063, 0.063, 0.01, 8), '#8a3526', D.at(-0.21, fy + 0.008, -1.32));
   D.tag('coils'); D.geo(new THREE.TorusGeometry(0.1, 0.026, 5, 10), C.rope, D.at(0.15, seat + 0.026, -2.98, Math.PI / 2, 0, 0)); D.geo(new THREE.TorusGeometry(0.065, 0.022, 5, 9), C.rope, D.at(0.15, seat + 0.066, -2.98, Math.PI / 2, 0, 0));
