@@ -1,10 +1,12 @@
 // Pictures of the storm dangers: node --import ./tests/zone/on-index.mjs tests/wx/storm-shots.mjs [outDir] [wall|spout|all|<one spout shot's name>]
 // A wall of water coming at the helm (met bow-on), and a waterspout through its stages. Prints what was said.
+// The HUD is hidden so that nothing covers the horizon (HUD=1 keeps it).
 import { open } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 const OUT = (process.argv[2] || new URL('../../p3shots/storms/', import.meta.url).pathname).replace(/\/?$/, '/'), which = process.argv[3] || 'all';
 mkdirSync(OUT, { recursive: true });
 const T = await open('index.html', 'play=1', { width: 960, height: 540 });
+if (!process.env.HUD) await T.page.addStyleTag({ content: 'body > div, body > section, body > aside { visibility: hidden !important; }' });   // HUD=1 keeps the HUD in the pictures
 const shot = async (name) => {
   await T.ev(() => { __tw.noRender = false; });
   await T.ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));

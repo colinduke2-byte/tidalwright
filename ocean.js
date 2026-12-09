@@ -721,12 +721,13 @@ const WATER_FRAG = /* glsl */`
     foam = max(foam, smoothstep(0.82, 0.88, vRogue.x + (fn - 0.5) * 0.22));
     lace = max(lace, smoothstep(0.5, 0.62, vRogue.x * (0.55 + 0.6 * n2)) * 0.5);
     // Under a waterspout (waterspouts.js): a dark spot, pale and dark streaks spiralling round it, then a ring of spray.
+    float spoutDark = 0.0;
     if (uSpout.w > 0.0 || uSpoutB.z > 0.0) {
       vec2 sd = vWorld.xz - uSpout.xy; float sr = length(sd) / uSpout.z;
       if (sr < 3.2) {
         float arms = sin(atan(sd.y, sd.x) * 3.0 + log(sr + 0.06) * 5.5 - uSpoutB.x + (n2 - 0.5) * 1.6);
         float reach = (1.0 - smoothstep(1.2, 3.2, sr)) * smoothstep(0.12, 0.5, sr) * uSpoutB.y;
-        col = mix(col, cDeep * 0.4, max((1.0 - smoothstep(0.5, 1.05, sr)) * uSpout.w * 0.85, smoothstep(0.25, 0.9, -arms) * reach * 0.55));
+        spoutDark = max((1.0 - smoothstep(0.5, 1.05, sr)) * uSpout.w * 0.6, smoothstep(0.25, 0.9, -arms) * reach * 0.4);   // (applied after the sky's reflection, below)
         lace = max(lace, smoothstep(0.3, 0.9, arms) * reach * 0.8);
         float sring = exp(-(sr - 0.36) * (sr - 0.36) / 0.02) * uSpoutB.z;
         foam = max(foam, smoothstep(0.4, 0.75, sring + (fn - 0.5) * 0.5));
@@ -852,6 +853,7 @@ const WATER_FRAG = /* glsl */`
     col = mix(col, uFoam * (1.0 - 0.6 * uNight), white);   // (at night foam is only as bright as the moon and the lanterns make it: the lamps' own light is added below)
     col = mix(col, uGlint, glint * 0.9);
     white = max(white, glint * 0.9);
+    col *= 1.0 - spoutDark * (1.0 - white);   // the dark spot and dark streaks under a waterspout
     alpha = max(alpha, white * mix(0.95, 0.32, uDive));
 
     // Lantern light: a soft pool under each lamp and a wobbly reflection streak toward the camera.
