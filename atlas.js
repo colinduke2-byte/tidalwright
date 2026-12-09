@@ -7,7 +7,7 @@ export const WORLD_HALF = 8000;
 // Islands. r = rough radius of land plus its shallow shelf (m). kind picks the generator in islands/*.js.
 export const ISLANDS = [
   { id: 'home',      name: 'Driftwood Key',  kind: 'home',      x: 0,     z: 0,     r: 170, seed: 1,
-    note: 'Starting island: dock, hut, market. Calm reef to the south-east.' },
+    note: 'Starting island: dock, hut, market. Calm reef to the north-east.' },
   { id: 'atoll',     name: 'Palm Ring',      kind: 'atoll',     x: 1900,  z: -1300, r: 420, seed: 2,
     note: 'Ring of sandy islets around a turquoise lagoon with one boat passage; rich reef outside, calm water inside.' },
   { id: 'volcano',   name: 'Emberpeak',      kind: 'volcano',   x: -2700, z: 1500,  r: 520, seed: 3,
@@ -27,7 +27,7 @@ export const ISLANDS = [
 // Sea zones. shape: circle {x,z,r} or ellipse {x,z,rx,rz,rot}. Later entries win where they overlap.
 // open ocean is the default everywhere not covered; depth (seabed) is set by the world agent from these.
 export const ZONES = [
-  { id: 'deep-north',  kind: 'deep',  x: 600,   z: 6900,  rx: 4200, rz: 1300, rot: 0.08, note: 'The trench: seabed falls past 200 m. Dark blue water, big pelagics.' },
+  { id: 'deep-north',  name: 'The trench', kind: 'deep',  x: 600,   z: 6900,  rx: 4200, rz: 1300, rot: 0.08, note: 'The trench: seabed falls past 200 m. Dark blue water, big pelagics.' },
   { id: 'deep-west',   kind: 'deep',  x: -7000, z: 0,     rx: 1400, rz: 6500, rot: 0, note: 'Western deep.' },
   { id: 'kelp',        kind: 'kelp',  x: -4300, z: -1900, r: 950, note: 'Kelp forest, 8 to 25 m deep, cooler green water.' },
   { id: 'wrecks',      kind: 'wreck', x: 3100,  z: -3200, r: 700, note: 'Wreck field: 3 to 5 sunken ships on a sandy plain 12 to 30 m deep.' },
@@ -44,6 +44,11 @@ export const CLIMATE = {
   storminess: [ { x: 700, z: 5700, r: 3500, k: 0.85 }, { x: -6000, z: 0, r: 3000, k: 0.6 }, { x: 0, z: 0, r: 2500, k: 0.15 } ],
   baseStorminess: 0.35,
 };
+
+// The trench lies south of Whalebone and the dock (north is -z), so `deep-north` is a misleading id. Saves, charts and the shark
+// tables already use it, so it stays as the stored id; the player sees `name`. A newer id is accepted wherever a saved id is read.
+export const ZONE_ALIASES = { 'deep-south': 'deep-north' };
+export const canonicalZoneId = (id) => ZONE_ALIASES[id] ?? id;
 
 /** Zone kind at a point ('open' if none). Cheap: fine to call per fish or per tile, not per vertex. */
 export function zoneAt(x, z) {

@@ -24,7 +24,7 @@ for (const id of ['normal', 'survival']) {
   ok(`${id}: includes its modes.js tips`, MODES[id].tips.every((x) => all.some((q) => q.text === x)));
 }
 ok('menu tips come first and name the pause menu entries', cardTips('normal').slice(0, 3).map((q) => q.id).join() === 'crew,skills,camera'
-  && /Travel and crew/.test(MENU_TIPS[0].text) && /Skills/.test(MENU_TIPS[1].text) && /Camera/.test(MENU_TIPS[2].text));
+  && /Travel and crew/.test(MENU_TIPS[0].text) && /Skills/.test(MENU_TIPS[1].text) && /press 3/.test(MENU_TIPS[2].text));
 
 // text rules: sentence case, no exclamation marks, no emoji
 const texts = [...Object.values(TOASTS).flatMap((x) => [x.title, x.line]), ...MENU_TIPS.map((q) => q.text)];
