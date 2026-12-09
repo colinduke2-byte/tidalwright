@@ -141,11 +141,14 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
   const hasGlass = () => !!(yard && yard.record && yard.shown === yard.record && ((yard.record.up && yard.record.up.chart) | 0) > 0);
 
   // ── storm season: signs, the warning, the eye and the storm moving away ──
-  const storm = { id: null, dt: null, phase: null, E: 0 };
+  const storm = { id: null, dt: null, phase: null, E: 0, year: -1, ch: -1 };
+  const _sn = { E: 0, dt: 0, year: 0, ch: 0 }, STORM_WIN = [R.SIGNS[0].at - 0.01, R.STORM.fall[1]];
   function updateStorm() {
-    const S = R.stormNear(cur.day * 24 - 24 + cur.hour, off(), [R.SIGNS[0].at - 0.01, R.STORM.fall[1]]);
-    if (!S) { storm.id = null; storm.dt = null; storm.phase = null; return; }
-    storm.id = S.id; storm.dt = S.dt; storm.E = S.E; storm.phase = R.stormPhase(S.dt);
+    const S = R.stormNear(cur.day * 24 - 24 + cur.hour, off(), STORM_WIN, _sn);
+    if (!S) { storm.id = null; storm.dt = null; storm.phase = null; storm.year = -1; return; }
+    if (S.year !== storm.year || S.ch !== storm.ch) { storm.year = S.year; storm.ch = S.ch; storm.id = R.stormId(S.year, S.ch); }
+    storm.dt = S.dt; storm.E = S.E; storm.phase = R.stormPhase(S.dt);
+    S.id = storm.id;
     const sn = seen(); const mem = sn[S.id] && typeof sn[S.id] === 'object' ? sn[S.id] : (sn[S.id] = { s: [], m: [] });
     if (!Array.isArray(mem.s)) mem.s = []; if (!Array.isArray(mem.m)) mem.m = [];
     const glass = hasGlass() && aboard();
@@ -296,8 +299,8 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
       dropDressing();
       if (key) { const D = buildDressing(fest.place); fest.mesh = D.mesh; fest.lampMat = D.lampMat; fest.builtFor = key; group.add(fest.mesh); }
     }
-    if (fest.lampMat) { _lampCol.copy(LAMP_OFF).lerp(LAMP_ON, clamp(SHARED.night.value * 1.4, 0, 1)); fest.lampMat.color.copy(_lampCol); }
   }
+  function lampTick() { if (fest.lampMat) { _lampCol.copy(LAMP_OFF).lerp(LAMP_ON, clamp(SHARED.night.value * 1.4, 0, 1)); fest.lampMat.color.copy(_lampCol); } }
 
   // ── coral spawn at Palm Ring: pale bundles rising after moonrise ──
   const coral = (() => {
@@ -525,20 +528,24 @@ export function createSeasons({ scene, state, world = null, ocean = null, weathe
   state.on?.('load', () => { rec(); calendarChanged(); offSeen = null; introT = 20; queue.length = 0; refreshNow(); prune(); });
   const snap = { o: 0 };
 
-  let refreshT = 0;
+  let refreshT = 0, tickAcc = 0;
   const api = {
     update(dt, focus) {
       if (focus) { cur.fx = focus.x; cur.fz = focus.z; }
-      if ((refreshT -= dt) <= 0) { refreshT = 0.5; refreshNow(); }
       const W = weather && weather.state;
       cur.storm = W ? W.storm || 0 : 0;
       cur.wet = Math.max(W ? W.rain || 0 : 0, cur.wet * Math.exp(-dt / 600));
-      if (!state.paused) { updateStorm(); announce(dt); }
-      updateFestival();
+      tickAcc += dt;
+      if ((refreshT -= dt) <= 0) {   // twice a second: the calendar, the storm, the toasts, the festival and the tracks
+        refreshT = 0.5; refreshNow();
+        if (!state.paused) { updateStorm(); announce(tickAcc); }
+        updateFestival(); tracks.update(tickAcc, R.runOn('turtles', cur.day, off(), cur.hour, _opts) && cur.hour < 12);
+        tickAcc = 0;
+      }
+      lampTick();
       const o = off(), opts = _opts; opts.wet = cur.wet; opts.storm = cur.storm;
       coral.update(dt, R.runOn('coralspawn', cur.day, o, cur.hour, opts));
       crabs.update(dt, R.runOn('landcrabs', cur.day, o, cur.hour, opts));
-      tracks.update(dt, R.runOn('turtles', cur.day, o, cur.hour, opts) && cur.hour < 12);
       weed.update(dt, R.runOn('sargassum', cur.day, o, cur.hour, opts));
       stepToast(dt);
     },

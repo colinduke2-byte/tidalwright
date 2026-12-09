@@ -382,18 +382,24 @@ export function stormsOfYear(year) {
 }
 /** Game hour (absolute: (day - 1) * 24 + hour) of a calendar hour, for a save offset. */
 export const gameHourOfCal = (ch, off = 0) => ch - (off + START_C) * 24;
-/** The storm nearest game hour G (absolute), if G is within its window: { E (game hour of the eye), id, dt = G - E } or null. */
-export function stormNear(G, off = 0, window = [-24, 14]) {
+/** The storm nearest game hour G (absolute), if G is within its window: { E (game hour of the eye), dt = G - E, year, ch (its
+ *  calendar hour), id } or null. Pass `out` to reuse an object (no allocation; its id is then left to the caller: stormId). */
+export function stormNear(G, off = 0, window = [-24, 14], out = null) {
   const ch = G + (off + START_C) * 24, y = Math.floor(ch / 24 / YEAR_DAYS);
   for (let yy = y - 1; yy <= y; yy++) {
     if (yy < 0) continue;
-    for (const s of stormsOfYear(yy)) {
-      const E = gameHourOfCal(s, off), dt = G - E;
-      if (dt >= window[0] && dt <= window[1]) return { E, id: `storm-${yy}-${Math.round(s)}`, dt };
+    const L = stormsOfYear(yy);
+    for (let i = 0; i < L.length; i++) {
+      const s = L[i], E = gameHourOfCal(s, off), dt = G - E;
+      if (dt >= window[0] && dt <= window[1]) {
+        if (out) { out.E = E; out.dt = dt; out.year = yy; out.ch = s; return out; }
+        return { E, dt, year: yy, ch: s, id: stormId(yy, s) };
+      }
     }
   }
   return null;
 }
+export const stormId = (year, ch) => `storm-${year}-${Math.round(ch)}`;
 /** The storm's own severity at dt game hours from the eye (0 outside it). */
 export function stormSigma(dt) {
   if (dt < STORM.rise[0] || dt > STORM.fall[1]) return 0;
@@ -425,11 +431,12 @@ export function warnDue(dt, glass = false) {
   const s = signsBy(dt, glass);
   return s.length >= 3 && s.some((S) => S.strong) && dt < STORM.awayAt;
 }
+const ADJ_WIN = [STORM.veerRise[0], STORM.fall[1]], _adjS = { E: 0, dt: 0, year: 0, ch: 0 };
 /** The weather.js hook: change the sample at (x, z, T) for the season and any storm. o: { sigma, fog, veer } (changed in place). */
 export function adjustWeather(T, off, o) {
   const m = weatherMul(T, off);
   if (m !== 1 && o.sigma > 0) o.sigma = Math.min(1, o.sigma * m);
-  const G = T / 50, S = stormNear(G, off, [STORM.veerRise[0], STORM.fall[1]]);
+  const G = T / 50, S = stormNear(G, off, ADJ_WIN, _adjS);
   if (S) {
     const s = stormSigma(S.dt), v = stormVeer(S.dt);
     if (s > o.sigma) o.sigma = Math.min(1, s);
