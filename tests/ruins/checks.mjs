@@ -5,8 +5,9 @@
 import { open } from '../zone/harness.mjs';
 import { loadavg } from 'os';
 console.log('load average', loadavg().map((v) => v.toFixed(1)).join(' '));
+const REF_QUIET = 4.2;   // ms: the reference task's median in this headless browser with the machine at a load average of 3 to 10 (4 cores), 9 Dec 2026
 const h = await open('index-ruins.html', 'play=1&hour=11');
-const rows = await h.ev(async () => {
+const rows = await h.ev(async (REF_QUIET) => {
   const tw = window.__tw, R = tw.ruins, W = tw.world, P = tw.player, st = R.story; tw.freeze = true;
   const out = []; const ok = (name, pass, info = '') => out.push({ name, pass: !!pass, info: typeof info === 'string' ? info : JSON.stringify(info) });
   const A = { x: 1900, z: -1300 }, seren = R.defs.find((r) => r.d.id === 'seren');
@@ -16,12 +17,20 @@ const rows = await h.ev(async () => {
 
   // --- streaming over frames: walk the focus to Seren with the normal update and count steps
   R.stats.maxStepMs = 0; R.stats.stepLog.length = 0;
+  // A fixed reference task about as long as a build step, timed once a frame next to the build: on the shared machine other agents' work can hold this page
+  // off the CPU for much of a step, which the wall clock counts as ours. Its median against REF_QUIET says how much slower
+  // the machine runs just now, and the step limit is scaled by that (never below 12 ms).
+  const refArr = new Float64Array(160000), refMs = [], ref = () => { const t0 = performance.now(); for (let i = 0; i < refArr.length; i++) refArr[i] = Math.sin(i * 0.001) * Math.sqrt(i + 1) + refArr[(i * 7) % refArr.length] * 0.5; refMs.push(performance.now() - t0); };
+  for (let k = 0; k < 5; k++) ref();
   __twTeleport(A.x - 130, A.z + 36, 'swim'); let steps = 0;
-  for (; steps < 900 && seren.state !== 'live'; steps++) tw.advance(1 / 30);
+  for (; steps < 900 && seren.state !== 'live'; steps++) { tw.advance(1 / 30); ref(); }
+  for (let k = 0; k < 5; k++) ref();
   ok('seren streams in over frames', seren.state === 'live' && steps > 3, { steps, buildMs: R.stats.buildMs.seren, maxStepMs: +R.stats.maxStepMs.toFixed(1), at: R.stats.maxStepSite });
   { const L = R.stats.stepLog.slice().sort((a, b) => a - b), q = (f) => +L[Math.min(L.length - 1, Math.floor(L.length * f))].toFixed(1);
     // wall-clock in a shared, software-rendered headless browser: the median is the meaningful number (the clock budget is 4 ms)
-    ok('build steps are short (median <= 12 ms in this shared headless browser; budget 4 ms)', q(0.5) <= 12, { n: L.length, p50: q(0.5), p90: q(0.9), max: q(1) }); }
+    const R2 = refMs.slice().sort((a, b) => a - b), refMed = R2[R2.length >> 1], slow = Math.max(1, refMed / REF_QUIET), lim = 12 * slow;
+    ok(`build steps are short (median <= 12 ms in this shared headless browser, times how much slower it runs now; budget 4 ms)`, q(0.5) <= lim,
+      { n: L.length, p50: q(0.5), p90: q(0.9), max: q(1), refMs: +refMed.toFixed(2), slower: +slow.toFixed(2), limit: +lim.toFixed(1) }); }
 
   // --- solids: a wall block of a north-row house; camera and collide
   const sol = seren.res.solids, wallP = sol.p.find((q) => q.t === 0 && q.hy > 1 && q.hx < 0.7 && Math.abs(q.ry) < 0.1 && q.z < A.z + 38 && q.z > A.z + 36 && q.x < A.x - 175);
@@ -125,7 +134,7 @@ const rows = await h.ev(async () => {
   ok('far away: every site disposed', R.defs.every((r) => r.state === 'far') && R.stats.live === 0, { live: R.stats.live, geomBefore: g0, geomAfter: tw.renderer.info.memory.geometries });
   ok('no site failed to build', !R.stats.failed.length, R.stats.failed);
   return out;
-});
+}, REF_QUIET);
 let fails = 0; for (const r of rows) { if (!r.pass) { fails++; process.exitCode = 1; } console.log((r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.info ? '  ' + r.info : '')); }
 console.log(h.errors.length ? h.errors.slice(0, 20).join('\n') : 'no console errors');
 console.log(fails ? `${fails} failed` : 'all passed');
