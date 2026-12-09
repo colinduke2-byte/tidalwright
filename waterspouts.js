@@ -60,6 +60,7 @@ export const SPOUT = {
   glass: { ahead: 240, step: 60, range: 2600 },   // the barometer notes one this many seconds ahead, within this range (m)
   keep: 5,               // a warning stays on screen this long, whatever else is said meanwhile (s)
   draw: 2,               // how many are drawn at once (the nearest)
+  stout: 500,            // the funnel is drawn this much stouter per this many metres off (up to four times)
   far: 5200,             // beyond this one is not drawn (m)
   hand: { speed: 8, life: 170 },   // a hand-made one (tests): how fast it drifts downwind
   spray: 220,            // points of spray round the foot
@@ -155,13 +156,13 @@ export function bearingOf(heading, bx, bz) {
 
 // ───────────────────────── What is seen: funnel, spray and cloud, all shaped on the GPU ─────────────────────────
 const FUNNEL_GLSL = /* glsl */`
-  uniform vec3 uBase; uniform float uTop, uGrow, uT, uSpin, uPh; uniform vec2 uLean;
+  uniform vec3 uBase; uniform float uTop, uGrow, uT, uSpin, uPh, uFar; uniform vec2 uLean;
   // The funnel's middle line at height share v: it leans with its track and writhes slowly.
   vec2 twAxis(float v) {
     float s = sin(v * 3.14159);
     return uLean * pow(v, 1.4) + vec2(sin(v * 5.2 + uT * 0.5 + uPh), cos(v * 4.1 - uT * 0.37 + uPh * 1.7)) * (8.0 * s * (0.35 + 0.65 * v));
   }
-  float twRadius(float v) { return 3.0 + 5.0 * v + 30.0 * pow(v, 3.0); }
+  float twRadius(float v) { return (3.0 + 5.0 * v) * (1.0 + uFar) + 30.0 * pow(v, 3.0); }   // (drawn stouter far off, so it still reads as a line against the sky)
 `;
 function tube(nu, nv) {
   const pos = new Float32Array((nu + 1) * (nv + 1) * 3), idx = [];
@@ -174,11 +175,11 @@ function tube(nu, nv) {
 function createLook(look, shared) {
   const U = {   // one spout's own values; colours and fog are shared between the two
     uBase: { value: new THREE.Vector3() }, uTop: { value: SPOUT.top }, uGrow: { value: 0 }, uT: shared.uT, uSpin: { value: 1 }, uPh: { value: 0 },
-    uLean: { value: new THREE.Vector2() }, uK: { value: 0 }, uRing: { value: 0 }, uCloud: { value: 0 }, uTouch: { value: 0 },
+    uLean: { value: new THREE.Vector2() }, uFar: { value: 0 }, uK: { value: 0 }, uRing: { value: 0 }, uCloud: { value: 0 }, uTouch: { value: 0 },
     uDark: shared.uDark, uLight: shared.uLight, uFoam: shared.uFoam, uFogCol: shared.uFogCol, uFog: shared.uFog, uScale: shared.uScale,
   };
   const FOG = /* glsl */`uniform vec3 uFogCol; uniform vec2 uFog; varying float vDist;
-    vec3 twFog(vec3 c) { return mix(c, uFogCol, smoothstep(uFog.x, uFog.y, vDist) * 0.55); }`;
+    vec3 twFog(vec3 c) { return mix(c, uFogCol, smoothstep(uFog.x, uFog.y, vDist) * 0.4); }`;
   const END = /* glsl */`
         #include <tonemapping_fragment>
         #include <colorspace_fragment>`;
@@ -341,7 +342,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
       if (!sp) continue;
       const U = L.U, sea = ocean.heightAt(sp.x, sp.z, t) * 0.6;
       U.uBase.value.set(sp.x, sea, sp.z); U.uGrow.value = sp.grow; U.uSpin.value = sp.spin; U.uPh.value = sp.phase;
-      U.uLean.value.set(-sp.vx * 4.5, -sp.vz * 4.5);   // the cloud end trails behind its track
+      U.uLean.value.set(-sp.vx * 4.5, -sp.vz * 4.5); U.uFar.value = clamp(sp.dist / SPOUT.stout, 0, 3);   // the cloud end trails behind its track
       U.uK.value = Math.min(1, sp.k * 1.3); U.uRing.value = sp.ring; U.uCloud.value = sp.cloud; U.uTouch.value = sstep(0.9, 1, sp.grow);
       L.funnel.visible = sp.grow > 0.02; L.sheath.visible = L.spray.visible = sp.ring > 0.02; L.cloud.visible = sp.cloud > 0.02;
     }

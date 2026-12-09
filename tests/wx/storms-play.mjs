@@ -52,27 +52,41 @@ try {
   assert.equal(beam.active, false); assert.equal(await T.ev(() => __tw.ocean.rogue.amp), 0);
   ok('the same wall taken beam-on: knocked down, damaged, washed overboard; the sea is left clean');
 
-  // 3. a waterspout runs over the boat
-  const sp = await T.ev(() => { const tw = __tw, b = tw.boat, wx = tw.weather, S = wx.spouts;
+  // 3. a waterspout: first watched from 480 m as it forms, then one that runs over the boat (she is held still for it)
+  const sp = await T.ev(() => { const tw = __tw, b = tw.boat, wx = tw.weather, S = wx.spouts, HAND = 9000000;
     tw.player.setMode('helm'); b.position.set(window.__spot[0], 0, window.__spot[1]); b.speed = 0; b.heading = 0; wx.force('squall', { instant: true }); tw.advance(10);
-    const w0 = { ...tw.yard.wear(tw.yard.tier ?? 0) }, said = []; let last = tw.player.message, marks = 0, near = 1e9, drawn = 0, moved = 0;
-    S.spawn({ x: b.position.x, z: b.position.z - 480, dir: 0, speed: 6 });
-    const p0 = b.position.clone(), h0 = b.heading, stages = [];
-    for (let i = 0; i < 1500; i++) { tw.advance(0.1);
-      if (tw.player.message && tw.player.message !== last) { last = tw.player.message; said.push(last); }
-      const s = S.nearest; if (s) { near = Math.min(near, s.dist); if (i % 100 === 0) stages.push([+s.age.toFixed(0), +s.dark.toFixed(2), +s.streaks.toFixed(2), +s.ring.toFixed(2), +s.grow.toFixed(2)]); }
-      if (tw.ocean.uniforms.uSpout.value.w > 0) marks++; if (S.drawn[0].group.visible) drawn++;
-      if (S.throws && !moved) moved = +Math.hypot(b.position.x - p0.x, b.position.z - p0.z).toFixed(1);
-      if (!s && i > 200) break; }
-    const w1 = tw.yard.wear(tw.yard.tier ?? 0), u = tw.ocean.uniforms;
-    return { said, throws: S.throws, last: S.lastThrow, mode: tw.player.mode, near: +near.toFixed(1), marks, drawn, moved, stages, hull: +(w1.hull - w0.hull).toFixed(1), sail: +(w1.sail - w0.sail).toFixed(1),
-      left: [S.list.length, u.uSpout.value.w, S.drawn[0].group.visible], roll: +b.group.rotation.z.toFixed(2) }; });
+    const said = []; let last = tw.player.message, marks = 0, drawn = 0, steps = 0;
+    const hand = () => S.list.find((s) => s.id >= HAND) || null;
+    const step = () => { b.speed = 0; tw.advance(0.1); steps++; if (tw.player.message && tw.player.message !== last) { last = tw.player.message; said.push(last); }
+      if (tw.ocean.uniforms.uSpout.value.w > 0) marks++; if (S.drawn[0].group.visible) drawn++; };
+    // forming, dead astern, standing still
+    S.spawn({ x: b.position.x, z: b.position.z - 480, speed: 0 });
+    const stages = []; let far = 1e9;
+    for (let i = 0; i < 800; i++) { step(); const s = hand(); if (s) far = Math.min(far, Math.hypot(s.x - b.position.x, s.z - b.position.z)); if (s && i % 100 === 0) stages.push([+s.age.toFixed(0), +s.dark.toFixed(2), +s.streaks.toFixed(2), +s.ring.toFixed(2), +s.grow.toFixed(2)]); }
+    const felt = { throws: S.throws, far: Math.round(far), roll: +Math.abs(b.group.rotation.z).toFixed(2) };
+    // full grown, 170 m astern and coming up at 6 m/s
+    S.clear(); tw.advance(0.5); tw.player.setMode('helm');
+    const w0 = { ...tw.yard.wear(tw.yard.tier ?? 0) }, p0 = b.position.clone(), h0 = b.heading; let near = 1e9, moved = 0, turned = 0, maxRoll = 0;
+    S.spawn({ x: b.position.x, z: b.position.z - 170, dir: 0, speed: 6, age: 75 });
+    for (let i = 0; i < 600 && (i < 5 || hand()); i++) { step(); const s = hand(); if (s) near = Math.min(near, Math.hypot(s.x - b.position.x, s.z - b.position.z));
+      moved = Math.max(moved, Math.hypot(b.position.x - p0.x, b.position.z - p0.z)); turned = Math.max(turned, Math.abs(b.heading - h0)); maxRoll = Math.max(maxRoll, Math.abs(b.group.rotation.z)); }
+    S.clear(); tw.advance(6);
+    const w1 = tw.yard.wear(tw.yard.tier ?? 0), u = tw.ocean.uniforms, others = S.list.length;
+    return { said, stages, felt, throws: S.throws, last: S.lastThrow, mode: tw.player.mode, near: +near.toFixed(1), moved: +moved.toFixed(1), turned: +turned.toFixed(2), maxRoll: +maxRoll.toFixed(2), marks, drawn, steps,
+      hull: +(w1.hull - w0.hull).toFixed(1), sail: +(w1.sail - w0.sail).toFixed(1), others, left: others ? null : [u.uSpout.value.w, S.drawn[0].group.visible], roll: +b.group.rotation.z.toFixed(2) }; });
   console.log('    spout  :', JSON.stringify(sp));
-  assert.deepEqual(sp.said.filter((s) => /spray|Waterspout|waterspout/.test(s)), ['A ring of spray is forming astern.', 'Waterspout sighted. Keep clear of its track.', 'The waterspout caught her and threw her aside.']);
+  const calls = sp.said.filter((s) => /spray|aterspout/.test(s));
+  assert.deepEqual(calls.slice(0, 2), ['A ring of spray is forming astern.', 'Waterspout sighted. Keep clear of its track.']);
+  assert.ok(sp.felt.throws === 0 && sp.felt.far > 300 && sp.felt.roll < 0.5, 'at 480 m it is seen and not felt');
+  assert.ok(sp.stages.some((g) => g[1] > 0.5 && g[3] === 0) && sp.stages.some((g) => g[3] === 1 && g[4] === 1), 'it went through its stages');
+  ok('a waterspout 480 m off: the ring of spray and the funnel are called out, the sea is marked, the boat is not touched');
+  assert.ok(calls.includes('The waterspout caught her and threw her aside.'));
   assert.ok(sp.throws >= 1 && sp.throws <= 3); assert.equal(sp.last.overboard, true); assert.notEqual(sp.mode, 'helm');
+  assert.ok(sp.moved > 5 && sp.turned > 0.3 && sp.maxRoll > 0.5, 'carried, turned and laid over');
   assert.ok(sp.hull > 0 && sp.hull < 30, 'damaged, not wrecked'); assert.ok(sp.marks > 300 && sp.drawn > 300);
-  assert.deepEqual(sp.left, [0, 0, false], 'gone, and the sea is left clean'); assert.ok(Math.abs(sp.roll) < 0.6, 'she came back up');
-  ok('a waterspout over the boat: called out, she is thrown and her crew go over the side; she survives');
+  if (sp.left) assert.deepEqual(sp.left, [0, false], 'gone, and the sea is left clean');
+  assert.ok(Math.abs(sp.roll) < 0.6, 'she came back up');
+  ok('a waterspout over the boat: she is carried round, thrown and laid over, her crew go over the side; she survives');
 
   // 4. the barometer
   const glass = await T.ev(() => { const tw = __tw, b = tw.boat, wx = tw.weather; tw.player.setMode('helm'); b.position.set(window.__spot[0], 0, window.__spot[1]);
