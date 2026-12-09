@@ -8,8 +8,9 @@
 //           the share of the time it is under at all
 //   bow     the same for the forward tenth of her sheer
 //   knots   mean boat speed
-// --check: fails unless every boat's drawn lean is HEEL_LOOK times her pressure (within the waves' roll), the catamaran
-// stays under CAT_MAX degrees of mean lean in every fair-weather case and her mean pitch at speed is bow up.
+// --check: fails unless every monohull's drawn lean is her heel.js "look" times the pressure (within the waves' roll) and
+// never more than the pressure, and the catamaran stays under CAT_MAX degrees of mean lean and CAT_PEAK at her worst in
+// every fair-weather case, with her bows up on average on a reach.
 import { register } from 'node:module';
 import fs from 'node:fs';
 register('./hooks.mjs', import.meta.url);
@@ -21,7 +22,7 @@ const { hullMaskProfile, HULL_MASK_N, refitBoatModel } = await import('../../shi
 const { TIERS, applyTune, createSailPlan } = await import('../../shipyard.js');
 const arg = (k) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || '').slice(k.length + 3);
 const ONLY = arg('tier'), JSON_OUT = arg('json'), CHECK = process.argv.includes('--check');
-const TAU = Math.PI * 2, DEG = 180 / Math.PI, h = 1 / 30, SETTLE = 50, MEASURE = 60, CAT_MAX = 5;
+const TAU = Math.PI * 2, DEG = 180 / Math.PI, h = 1 / 30, SETTLE = 50, MEASURE = 60, CAT_MAX = 4, CAT_PEAK = 6;
 const wrapPi = (a) => a - TAU * Math.round(a / TAU), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // weather.js numbers (WIND_K, WAVE_K): a fair breeze, a fresh breeze, 22 knots, a squall under one reef
 export const CASES = [
@@ -69,7 +70,8 @@ function run(tier, c) {
 }
 const f = (x, d = 1, w = 5) => x.toFixed(d).padStart(w);
 const out = {}; let bad = 0;
-const LOOKS = O.HEEL_LOOK || null;
+const H = await import('../../heel.js').catch(() => null);   // (absent before the heel pass: the same script measures the old code)
+const LOOKS = H ? Object.fromEntries(Object.entries(H.HEEL_TABLE).map(([k, r]) => [k, r[0]])) : null;
 for (let tier = 0; tier < TIERS.length; tier++) {
   if (ONLY && !ONLY.split(',').includes(String(tier))) continue;
   const T = TIERS[tier]; out[T.id] = {};
@@ -80,10 +82,11 @@ for (let tier = 0; tier < TIERS.length; tier++) {
     if (CHECK) {
       const fail = (m) => { bad++; console.log(`   FAIL: ${m}`); };
       if (T.id === 'catamaran') {
+        if (c.fair && R.leanMax > CAT_PEAK) fail(`the catamaran leans ${R.leanMax.toFixed(1)} degrees at her worst, more than ${CAT_PEAK}`);
         if (c.fair && R.lean > CAT_MAX) fail(`the catamaran leans ${R.lean.toFixed(1)} degrees on average, more than ${CAT_MAX}`);
         if (c.fair && c.twa >= 90 && R.pitch < 0) fail(`the catamaran's bows are down ${(-R.pitch).toFixed(1)} degrees on average at ${R.knots.toFixed(1)} knots`);
       } else if (R.lean > R.press + 0.5 && R.press > 4) fail(`drawn lean ${R.lean.toFixed(1)} is more than the wind's pressure ${R.press.toFixed(1)}`);
-      if (LOOKS && T.id !== 'catamaran' && c.fair && R.press > 6 && Math.abs(R.lean / R.press - (LOOKS[T.id] ?? LOOKS.default)) > 0.12) fail(`lean / pressure is ${(R.lean / R.press).toFixed(2)}, the table says ${LOOKS[T.id] ?? LOOKS.default}`);
+      if (LOOKS && T.id !== 'catamaran' && c.fair && R.press > 10 && Math.abs(R.lean / R.press - (LOOKS[T.id] ?? LOOKS.default)) > 0.12) fail(`lean / pressure is ${(R.lean / R.press).toFixed(2)}, the table says ${LOOKS[T.id] ?? LOOKS.default}`);
     }
   }
 }

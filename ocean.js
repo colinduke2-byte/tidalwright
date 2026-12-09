@@ -6,7 +6,7 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
-import { heelTune, drawnHeel, bowLift } from './heel.js';   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
+import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 
 const TAU = Math.PI * 2;
@@ -1950,7 +1950,7 @@ export function createBoat(scene, ocean, world) {
     const lead = RIDE.lead * k;
     const hT = lerp((hB + hS + hP + hR + 2 * hC) / 6, seaway.heave, k);
     const pT = lerp(Math.atan2(hB - hS, TU.bl) * 1.5, seaway.pitch, k) * TU.wavePitch + squat;
-    const rT = lerp(Math.atan2(hP - hR, TU.bwid) * 1.3, seaway.roll, k) * TU.waveRoll + lean;
+    const rT = lerp(Math.atan2(hP - hR, TU.bwid) * 1.3, seaway.roll, k) * waveRollOf(seaOf(), TU) + lean;
     const wh = lerp(5.0, RIDE.heaveW, k), wp = lerp(4.5, RIDE.pitchW, k), wr = lerp(4.0, RIDE.rollW, k);
     st.heaveV += ((hT - st.heave) * wh * wh - 2 * lerp(0.55, RIDE.heaveZ, k) * wh * (st.heaveV - lead * seaway.heaveV)) * dt;
     st.pitchV += ((pT - st.pitch) * wp * wp - 2 * lerp(0.5, RIDE.pitchZ, k) * wp * (st.pitchV - lead * seaway.pitchV)) * dt;
@@ -2300,7 +2300,7 @@ export function createBoat(scene, ocean, world) {
       else {
         st.heaveV = spring(st.heave, st.heaveV, (hB + hS + hP + hR + 2 * hC) / 6, 5.0, 0.55, dt);
         st.pitchV = spring(st.pitch, st.pitchV, Math.atan2(hB - hS, TU.bl) * 1.5 * TU.wavePitch + squat, 4.5, 0.5, dt);
-        st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, TU.bwid) * 1.3 * TU.waveRoll + lean - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
+        st.rollV = spring(st.roll, st.rollV, Math.atan2(hP - hR, TU.bwid) * 1.3 * waveRollOf(seaOf(), TU) + lean - st.yawRate * v * 0.02 + st.kick, 4.0, 0.5, dt);
       }
       st.heave += st.heaveV * dt; st.pitch += st.pitchV * dt; st.roll += st.rollV * dt;
       if (st.kick !== 0) { st.kick *= Math.exp(-dt / 1.2); if (Math.abs(st.kick) < 1e-3) st.kick = 0; }
