@@ -55,6 +55,27 @@ const R = createRuins({ scene: new (await import('three')).Scene(), world: W, st
 for (const s of R.sites) { const info = STORY.SITES[s.id]; if (info) for (const k of ['where', 'rumour']) checked += check(`Tavari site ${info.name} (${k})`, info[k], s); }
 for (const d of DISCS.DISCS || []) if (d.site && d.site.bearing != null) { const I = ISL[d.site.island], at = { x: I.x + Math.sin(d.site.bearing) * d.site.dist, z: I.z + Math.cos(d.site.bearing) * d.site.dist }; checked += check(`music disc ${d.name}`, `${d.where}. ${d.hint}`, at); }
 const lens = LH.PARTS.find((p) => p.id === 'lens'); checked += check('keeper\'s log, lens prisms', lens.log, { x: 3100, z: -3200 });
+// ── 3. leftover words (ranked problem 12): the trench, the submarine, the Wren, two Blue Holes, the home reef ──
+const { readFileSync } = await import('node:fs');
+const AT = await import('../../atlas.js');
+const src = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+const trench = AT.ZONES.find((z) => z.id === 'deep-north');
+ok(bearing(ISL.home, trench) > 157.5 && bearing(ISL.home, trench) < 202.5, `the trench (zone id deep-north) lies south of the dock (${Math.round(bearing(ISL.home, trench))} degrees), so the id must not be printed`);
+ok(trench.name === 'The trench', `the trench zone carries the player-facing name "${trench.name}"`);
+ok(AT.canonicalZoneId('deep-north') === 'deep-north' && AT.canonicalZoneId('deep-south') === 'deep-north' && AT.canonicalZoneId('kelp') === 'kelp', 'an old save id deep-north still resolves, and deep-south is an alias for it');
+ok(AT.ZONES.every((z) => z.name == null || typeof z.name === 'string') && AT.ZONES.some((z) => z.id === 'deep-north'), 'the stored zone id deep-north is unchanged (save fields intact)');
+const bearingWB = bearing(ISL.whalebone, trench);
+ok(Math.abs(bearingWB - 180) < 45, `the trench lies south of Whalebone (${Math.round(bearingWB)} degrees), where the submarine rests`);
+ok(/the submarine: south of Whalebone/.test(src('wrecks.js')) && !/the submarine: north of Whalebone/.test(src('wrecks.js')), 'wrecks.js comment puts the submarine south of Whalebone');
+const note6 = src('discoveries.js').match(/id: 'note-6'[^\n]*/)[0];
+ok(!/north of Whalebone/.test(note6) && /off Whalebone/.test(note6), 'the last note puts the Wren off Whalebone, not "north of" it');
+const wren = STORY.P7_GROUPS.wren; ok(!/north of Whalebone/.test(wren.where + wren.rumour), 'no Wren text puts her north of Whalebone');
+const names = [...LM.LANDMARKS.map((l) => l.name), ...[...src('discoveries.js').matchAll(/id: '\w+', name: '([^']+)', kind: 'sinkhole'/g)].map((m) => m[1])];
+ok(names.filter((n) => /^(The )?Blue Hole$/i.test(n)).length === 1, `only one place is called The Blue Hole (${names.filter((n) => /blue hole/i.test(n)).join(', ')})`);
+ok(names.includes('Palm Ring blue hole'), 'the Palm Ring lagoon sinkhole is "Palm Ring blue hole"');
+const homeReef = { x: 60, z: -84 }, brg = bearing(ISL.home, homeReef);
+ok(brg > 22.5 && brg < 67.5, `the home reef lies north-east of Driftwood Key (${Math.round(brg)} degrees)`);
+ok(/Calm reef to the north-east/.test(ISL.home.note) && !/south-east/.test(ISL.home.note), 'the atlas note says the home reef is north-east');
 ok(checked >= 12, `${checked} compass phrases checked (at least 12)`);
 console.log(bad ? `${bad} FAILED` : 'ALL PASS');
 process.exit(bad ? 1 : 0);

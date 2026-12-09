@@ -240,7 +240,7 @@ function blueHole(S, env) {
   const pts = [...S.cave, S.chamber];
   const x0 = Math.min(S.x - 39, ...pts.map((p) => p.x - 11)), x1 = Math.max(S.x + 39, ...pts.map((p) => p.x + 11));
   const z0 = Math.min(S.z - 39, ...pts.map((p) => p.z - 11)), z1 = Math.max(S.z + 39, ...pts.map((p) => p.z + 11));
-  const def = { id: 'bluehole', name: 'The Blue Hole', kind: 'sinkhole', x: S.x, z: S.z, y: S.top, R: Math.max(x1 - x0, z1 - z0) / 2 + 2,
+  const def = { id: 'bluehole', name: 'Palm Ring blue hole', kind: 'sinkhole', x: S.x, z: S.z, y: S.top, R: Math.max(x1 - x0, z1 - z0) / 2 + 2,
     yMin: S.floor - 3, yMax: S.top + 4, findR: 24, listed: true, bx0: x0, bx1: x1, bz0: z0, bz1: z1 };
   def.build = function* (ctx) {
     const hg = yield* heightGrid(S.H, x0 - 1, z0 - 1, x1 + 1, z1 + 1, 1, ctx.clock);
