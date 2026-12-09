@@ -1,31 +1,32 @@
 // Sharks and rays species. Format: species/README.md. Check with: node species/validate.mjs
 export default [
   {
-    id: 'blacktip', name: 'Blacktip reef shark', latin: 'Carcharhinus melanopterus',
-    zones: ['reef', 'flats', 'wreck'], depth: [2.5, 14], time: 'any', rarity: 'common',
-    size: [1.184, 2.016], weightK: 6.5, price: { base: 5, perKg: 1 },
-    catch: { spear: true, rod: false, hand: false, trap: false, lures: [] },
+    id: 'blacktip', name: 'Blacktip shark', latin: 'Carcharhinus limbatus',
+    zones: ['reef', 'flats', 'wreck'], depth: [2.5, 30], time: 'day', rarity: 'common',
+    size: [0.9, 2.2], weightK: 6.5, price: { base: 5, perKg: 1 },
+    catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'spoon'], jumps: true },
     school: null, behaviour: 'patrol',
     facts: [
-      'Blacktip reef sharks patrol shallow reefs and lagoons, often in water barely deep enough to cover them.',
-      'They are shy of people and usually keep their distance.',
+      'Blacktip sharks cruise bay mouths, channels and reef drop-offs, and speed up sharply when baitfish scatter.',
+      'The dark fin tips give it its name. The fin under the belly stays pale, which tells it from similar sharks.',
+      'They are shy of divers and veer away if you swim towards them. On a rod they are caught and let go.',
     ],
     body: {
       plan: 'shark',
-      shape: { at: [0, 0.07, 0.25, 0.45, 0.75, 1], depth: [0.03, 0.09, 0.16, 0.17, 0.09, 0.045], width: [0.05, 0.13, 0.17, 0.15, 0.07, 0.035], centre: [0.015, 0.01, 0, 0, 0, 0.005], belly: 0.45 },
-      tail: { kind: 'heterocercal', len: 0.24, span: 0.32, lower: 0.55 },
+      shape: { at: [0, 0.07, 0.25, 0.45, 0.75, 1], depth: [0.03, 0.095, 0.17, 0.18, 0.095, 0.045], width: [0.05, 0.13, 0.17, 0.15, 0.07, 0.035], centre: [0.015, 0.01, 0, 0, 0, 0.005], belly: 0.45 },
+      tail: { kind: 'heterocercal', len: 0.24, span: 0.32, lower: 0.5 },
       fins: [
-        { t: 'dorsal', at: 0.38, root: 0.13, h: 0.12, sweep: 0.7, shape: 'falcate' },
+        { t: 'dorsal', at: 0.36, root: 0.12, h: 0.13, sweep: 0.75, shape: 'falcate' },
         { t: 'dorsal', at: 0.78, root: 0.04, h: 0.03, sweep: 0.8 },
         { t: 'anal', at: 0.8, root: 0.04, h: 0.03, sweep: 0.8 },
-        { t: 'pectoral', at: 0.28, root: 0.07, h: 0.2, sweep: 1.1, elev: -14, shape: 'falcate', flap: 1 },
+        { t: 'pectoral', at: 0.28, root: 0.07, h: 0.22, sweep: 1.1, elev: -14, shape: 'falcate', flap: 1 },
         { t: 'pelvic', at: 0.6, root: 0.05, h: 0.06, sweep: 0.8, elev: -30 },
       ],
       eye: { at: 0.11, r: 0.016, ang: 18, col: '#c8b88a' },
-      color: { dorsal: '#7b7f78', flank: '#9b9c90', belly: '#f4f1ea', line: [-0.35, 0.1, 0.08], fin: '#80837c', tip: ['#121214', 0.7], bars: { s: [0.19, 0.27], n: 4, w: 0.22, h: [-0.35, 0.35], col: '#5c605a' }, stripes: { h: [-0.18], w: 0.07, until: 0.85, col: '#ece6d6' } },
+      color: { dorsal: '#62666a', flank: '#969890', belly: '#e4dfcf', line: [-0.35, 0.1, 0.08], fin: '#7d807d', tip: ['#292b2b', 0.7], stripes: { h: [-0.18], w: 0.07, until: 0.85, col: '#e4dfcf' } },
       swim: { mode: 'lateral', freq: 0.8, amp: 0.09, waves: 0.85, head: 0.03, start: 0.18, pow: 1.4, flap: [0.06, 0, 0, 0.5] },
     },
-    family: 'shark', show: 1, detail: 1, speed: [1.4, 3],
+    family: 'shark', show: 1, detail: 1, speed: [1.4, 3.2],
     beh: { kind: 'patrol', groups: 2, count: 1, pull: 0.6, agility: 1.2, near: [22, 45], minWater: 3 },
   },
   {
@@ -129,8 +130,8 @@ export default [
   {
     id: 'reef-nurse', name: 'Nurse shark', latin: 'Ginglymostoma cirratum',
     zones: ['reef'], depth: [2, 25], time: 'night', rarity: 'uncommon',
-    size: [1.702, 2.898], weightK: 6.5, price: null,
-    catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
+    size: [1.702, 2.898], weightK: 6.5, price: { base: 5, perKg: 1 },
+    catch: { spear: false, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'reef-life',
     facts: [
       'Nurse sharks spend the day piled up under ledges and hunt at night.',

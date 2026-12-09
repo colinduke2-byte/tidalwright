@@ -12,8 +12,14 @@ const ev = h.ev;
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 const render = () => ev(() => { const tw = window.__tw, P = tw.player.mode === 'helm' ? tw.boat.position : tw.player.position; tw.birds.update(0, tw.clock.t, P, tw.player.mode); tw.islandLife.update(0, tw.clock.t, P, tw.player.mode); tw.renderer.render(tw.scene, tw.camera); });
-const shot = async (name) => { await render(); await h.page.screenshot({ path: SHOTS + name + '.png' }); console.log('shot', SHOTS + name + '.png'); };
+// (the screenshot waits long: a busy machine takes more than the default 30 s)
+const shot = async (name) => { await render(); await h.page.screenshot({ path: SHOTS + name + '.png', timeout: 180000 }); console.log('shot', SHOTS + name + '.png'); };
 await ev(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true; const D = tw.world.dock; tw.player.setMode('walk', { x: D.x, z: D.zroot + 6, facing: Math.PI }); tw.advance(20); });
+
+// Timing flake (Phase 8, contests): the birds decide to fly with Math.random, so a run could differ from the last by luck. From here the
+// page's Math.random is a seeded generator: the same steps give the same birds, on a busy or an idle machine.
+const seedRandom = (seed) => ev((s0) => { let s = s0 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }, seed);
+await seedRandom(20261209);
 
 // 1. the chandlery sells binoculars
 const b = await ev(() => {
@@ -105,14 +111,22 @@ const ph = await ev(() => {
 });
 ok('photo: a picture of the gull is scored and kept in its pose on the life list', ph.r && ph.r.key === 'bird:laughing' && ph.last && ph.last.id === 'laughing' && Array.isArray(ph.row) && ph.row.some((s) => s > 0), JSON.stringify(ph));
 
-// 5. a find survey: name the kiskadee on the dock with the glasses
+// 5. a find survey: name the kiskadee with the glasses
+// Timing flake (Phase 8, contests): the kiskadee moves and trees or huts can stand between it and the camera, so one fixed spot 30 m off
+// could have no clear view of it. The camera now tries up to 16 spots round it (8 bearings, 30 m then 15 m) and stays 2.5 s at each
+// (naming a known bird needs the glimpse time, 0.7 s, and a new one 1.8 s) until the survey is done. What is checked is unchanged.
 const sv = await ev(() => {
   const tw = window.__tw, B = tw.birding, d = B.data(), c = tw.camera, col = [...tw.birds._test.islandCols].find((q) => q.I.id === 'home');
   const k = col.agents.find((a) => a.B.id === 'kiskadee'); if (!k) return { err: 'no kiskadee at home' };
   d.sv.open = ['sv-kiskadee']; const m0 = tw.state.g.money; B.open('bino'); B.zoom = 8;
-  for (let i = 0; i < 30; i++) { c.position.set(k.x + 30, k.y + 2, k.z + 30); c.lookAt(k.x, k.y + 0.1, k.z); c.updateMatrixWorld(); window.__bdT += 0.1; B.update(0.1, window.__bdT); }
+  const seen = [];
+  for (let spot = 0; spot < 16 && !d.sv.done.includes('sv-kiskadee'); spot++) {
+    const ang = (spot % 8) * Math.PI / 4, dist = spot < 8 ? 30 : 15;
+    for (let i = 0; i < 25 && !d.sv.done.includes('sv-kiskadee'); i++) { c.position.set(k.x + Math.sin(ang) * dist, k.y + 2, k.z + Math.cos(ang) * dist); c.lookAt(k.x, k.y + 0.1, k.z); c.updateMatrixWorld(); window.__bdT += 0.1; B.update(0.1, window.__bdT); }
+    seen.push([spot, B.target && B.target.id || '', k.st, k.vis]);
+  }
   B.close();
-  return { done: d.sv.done.includes('sv-kiskadee'), open: d.sv.open, paid: tw.state.g.money - m0, target: B.stats.surveys };
+  return { done: d.sv.done.includes('sv-kiskadee'), open: d.sv.open, paid: tw.state.g.money - m0, target: B.stats.surveys, tries: seen.length, last: seen[seen.length - 1] };
 });
 ok('survey: finding the kiskadee with the glasses completes Dr Quayle\'s survey and pays', !sv.err && sv.done && sv.paid > 0 && sv.open.length >= 1, JSON.stringify(sv));
 

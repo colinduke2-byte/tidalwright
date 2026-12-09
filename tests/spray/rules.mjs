@@ -49,6 +49,7 @@ ok(R.sheetCount(9, 9, 99) <= R.SPRAY.sheet.max, 'sheet is capped');
 ok(R.rainRate(0) === 0 && R.rainRate(R.SPRAY.rain.min) === 0 && R.rainRate(0.05) === 0, 'no rings in no rain or a sprinkle below the floor');
 ok(R.rainRate(0.3) > 0 && R.rainRate(1) > R.rainRate(0.6) && R.rainRate(0.6) > R.rainRate(0.3), 'rings rise with the rain');
 ok(R.rainRate(1) <= R.SPRAY.rain.perSec + 1e-9, 'rain rate stays in its table');
+ok(R.rainAngle(0.1, 0.5, 1.0) === 1.0 && Math.abs(R.rainAngle(0.1, 1, 1.0) - 1.0) <= R.SPRAY.rain.viewArc / 2 + 1e-9 && R.rainAngle(0.9, 0.25, 1.0) === 0.25 * Math.PI * 2, 'light rain: most rings fall within the camera\'s view arc, the rest all round (Phase 8: the rain-rings-light frame had no rings in it)');
 ok(R.rainRadius(0) >= 5 && R.rainRadius(1) <= 20 && R.rainRadius(1) > R.rainRadius(0), 'the rain disc is small and grows a little with the rain');
 ok(R.rainOpen(0, 0, 2) && !R.rainOpen(1, 0, 2) && !R.rainOpen(0, 1, 2) && !R.rainOpen(0, 0, -1), 'no rings under water, in a cabin, or from a camera below the surface');
 ok(R.roughOf(1) === 0 && R.roughOf(2) === 1 && R.roughOf(9) === 2.5 && R.roughOf(NaN) === 0, 'sea state to rough');

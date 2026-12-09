@@ -42,7 +42,7 @@ const fish = (speciesId, weight = 1, at = 1, extra = {}) => ({ id: Math.floor(Ma
 // ── recipes and cooking ──
 {
   const r = K.RECIPE_BY.bluestripelime, pantry = { lime: 1 };
-  const snap = fish('bluestripesnapper', 0.6), other = fish('yellowgoatfish', 0.5), mack = fish('atlmackerel', 0.8);
+  const snap = fish('bluestripedgrunt', 0.6), other = fish('yellowgoatfish', 0.5), mack = fish('atlmackerel', 0.8);
   ok(K.canMake(r, pantry, [snap]), 'grilled bluestripe snapper: a bluestripe snapper and a lime are enough');
   ok(!K.canMake(r, {}, [snap]), 'without the lime it cannot be made');
   ok(K.fishFit(r, other) === K.COOK.subQuality, 'a small dish takes another reef fish at lower quality');

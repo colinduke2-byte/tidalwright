@@ -10,7 +10,7 @@
 // the few solid ones near the camera, which stand up and hop. When to spawn and how much is in spray-rules.js (SPRAY table).
 import * as THREE from 'three';
 import { SHARED, PASS } from './shared.js';
-import { SPRAY, sizeK, roughOf, bowRate, wakeRate, sheetCount, throwOut, throwUp, rainRate, rainRadius, rainOpen } from './spray-rules.js';
+import { SPRAY, sizeK, roughOf, bowRate, wakeRate, sheetCount, throwOut, throwUp, rainRate, rainRadius, rainOpen, rainAngle } from './spray-rules.js';
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -95,8 +95,8 @@ export function createSprayFx(scene, sea, look) {
   const rings = new THREE.Mesh(rg, ringMat); rings.frustumCulled = false; rings.renderOrder = 3; rings.name = 'tw-rainrings-fx'; rings.visible = false; scene.add(rings);
 
   // Where the camera is (the main pass only, not the water's mirror): rain rings fall round it.
-  const cam = new THREE.Vector3(), camSeen = { ok: false };
-  rings.onBeforeRender = (r, s, c) => { if (PASS.name === 'main') { cam.copy(c.position); camSeen.ok = true; } };
+  const cam = new THREE.Vector3(), camSeen = { ok: false }; let camLook = 0;   // camLook: the bearing the camera faces (rad, x/z plane)
+  rings.onBeforeRender = (r, s, c) => { if (PASS.name === 'main') { cam.copy(c.position); camSeen.ok = true; const e = c.matrixWorld.elements; if (e[8] * e[8] + e[10] * e[10] > 1e-4) camLook = Math.atan2(-e[10], -e[8]); } };
 
   // ───────── emitters ─────────
   const put = (x, y, z, vx, vy, vz, size, life, kind) => {
@@ -167,7 +167,7 @@ export function createSprayFx(scene, sea, look) {
       const rad = rainRadius(rain);
       while (rainDebt >= 1) {
         rainDebt -= 1;
-        const a = rnd() * 6.2831853, d = rad * Math.pow(rnd(), 0.7), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+        const a = rainAngle(rnd(), rnd(), camLook), d = rad * Math.pow(rnd(), 0.7), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
         ring(x, z, t, (R.ringMin + (R.ringMax - R.ringMin) * rnd()) * (0.6 + 0.4 * rain), R.life * (0.8 + 0.4 * rnd()), 0.5 + 0.5 * rnd());
         if (rnd() < R.jumpOdds * rain + 0.1) for (let k = 0; k < 2; k++) put(x + (rnd() - 0.5) * 0.1, sea.heightAt(x, z, t) + 0.05, z + (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.6, 0.9 + rnd() * 0.9, (rnd() - 0.5) * 0.6, 0.022 + rnd() * 0.012, 0.28 + rnd() * 0.12, 1);
       }

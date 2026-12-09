@@ -99,7 +99,7 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 // 1. The photo score (pure: node tests call it)
 // =============================================================================================
 /** birding.js sets adjust(best, camera): it may change best.score (stars, total, words) before the picture is kept and paid for. */
-export const PHOTO_HOOKS = { adjust: null };
+export const PHOTO_HOOKS = { adjust: null, extra: null, name: null };   // extra(consider) and name(key): landlife.js offers its land animals ('land:<id>') to the camera
 /**
  * Score one picture of one animal.
  *   s = { cx, cy: where its centre is in the frame (-1..1 each way, 0 the middle), size: its height as a share of the frame
@@ -195,7 +195,7 @@ export const RESEARCH = [
   ['coraltrout', 'Photograph the cheek spots and record the depth and reef where the fish was taken.'],
   ['cownose', 'Photograph the notch at the front of the head and record how the group is travelling.'],
   ['seacucumber', 'Photograph the feeding tentacles and record whether it was on sand, rubble or seagrass.'],
-  ['emperorangel', 'Photograph the juvenile and adult patterns at known lengths to show where the change begins.'],
+  ['frenchangel', 'Photograph a young fish and an adult to show where the yellow bands become scale edges.'],
   ['escolar', 'Photograph the finlets and record the depth and time at which the fish came to the line.'],
   ['flashlightfish', 'Film the light under the eye appearing and disappearing as the fish swims.'],
   ['flyingfish', 'Photograph the tail at take-off to see how it pushes the fish clear of the water.'],
@@ -214,7 +214,7 @@ export const RESEARCH = [
   ['ghostpipefish', 'Photograph the animal beside the feather star or coral it resembles.'],
   ['hornshark', 'Photograph the eye ridges and note which ledges it uses by day.'],
   ['humboldt', 'Film the changes between pale and red as several squid move past the camera.'],
-  ['napoleonwrasse', 'Photograph both the forehead and the marks behind the eye, with the length recorded if known.'],
+  ['blueparrot', 'Photograph both the forehead and the beak, with the length recorded if known.'],
   ['lizardfish', 'Photograph the spread of the jaw and record the sediment where the fish was waiting.'],
   ['kingmackerel', 'Photograph the sharp drop in the line along the side and record where the fish was feeding.'],
   ['leopardshark', 'Photograph the saddles and record whether the shark was feeding over sand or mud.'],
@@ -238,7 +238,7 @@ export const RESEARCH = [
   ['frogfish', 'Film how it moves the lure while the rest of the body stays still.'],
   ['reef-parrotfish', 'Photograph the beak and record what it was biting from the reef.'],
   ['peacockflounder', 'Photograph the blue rings against pale sand and darker rubble to compare its colour changes.'],
-  ['peacockgrouper', 'Photograph the blue spots with their dark rims and note the depth of the reef.'],
+  ['graysby', 'Photograph the spots along the base of the back fin and note the depth of the reef.'],
   ['pinfish', 'Photograph the dark shoulder spot and note the kind of seagrass at the catch site.'],
   ['pollack', 'Photograph the bend in the side line and record how high the fish was above the wreck.'],
   ['pineapplecucumber', 'Photograph the pointed projections and record the bottom type without lifting the animal.'],
@@ -248,7 +248,7 @@ export const RESEARCH = [
   ['rainbowrunner', 'Photograph the yellow and blue stripes and record what the school gathered around.'],
   ['shrimpfish', 'Photograph a group of striped razorfish with the seabed in view to record their head-down posture.'],
   ['redlipblenny', 'Photograph its mouth before and after it scrapes an algal patch.'],
-  ['regalangel', 'Photograph the cheek and stripe edges and record what it was picking from the reef.'],
+  ['rockbeauty', 'Photograph the yellow face and the edge of the dark saddle, and record what it was picking from the reef.'],
   ['bluetang', 'Photograph the side marking and record which coral branches the group uses for cover.'],
   ['remora', 'Photograph the ridges in the head disc and note what the fish was attached to.'],
   ['ribboneel', 'Photograph the nostrils and record colour alongside body length where possible.'],
@@ -397,9 +397,9 @@ export function logRescue(D, e) {
 //    garibaldi, which the drafts release after a photograph because there is no hatchery)
 // =============================================================================================
 export const AQUARIUM_SPECIES = ['atlanticbluetang', 'archerfish', 'blacksmith', 'greenchromis', 'blueheadwrasse', 'cleanerwrasse', 'checkeredpuffer',
-  'clownfish', 'emperorangel', 'flashlightfish', 'foureyebutterfly', 'giantkelpfish', 'glassysweeper', 'gulfpipefish', 'seahorse', 'longhorncowfish',
+  'clownfish', 'frenchangel', 'flashlightfish', 'foureyebutterfly', 'giantkelpfish', 'glassysweeper', 'gulfpipefish', 'seahorse', 'longhorncowfish',
   'longnosehawk', 'mandarinfish', 'neongoby', 'batfish', 'frogfish', 'powderbluetang', 'glassfish', 'queenangel', 'raccoonbutterfly', 'shrimpfish',
-  'redlipblenny', 'regalangel', 'bluetang', 'royalgramma', 'senorita', 'sergeantmajor', 'snowflakemoray', 'trunkfish', 'reef-boxfish', 'yellowtang']
+  'redlipblenny', 'rockbeauty', 'bluetang', 'royalgramma', 'senorita', 'sergeantmajor', 'snowflakemoray', 'trunkfish', 'reef-boxfish', 'yellowtang']
   .filter((id) => !!speciesById(id));
 const AQ_SET = new Set(AQUARIUM_SPECIES);
 /** Section C: [who, line, what must be in the tank: species ids (any one), or { school: n } for n of one kind]. */
@@ -553,6 +553,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   const say = (s) => { if (player && player.say) player.say(s, T); else state.emit('message', s); };
   const nameOf = (key) => {
     if (key.startsWith('bird:')) { const B = BIRD_BY_ID[key.slice(5)]; return B ? B.name : 'A bird'; }
+    if (key.startsWith('land:') && PHOTO_HOOKS.name) return PHOTO_HOOKS.name(key) || key;
     const sp = speciesById(key) || EXTRA_SPECIES.find((s) => s.id === key); return sp ? sp.name : key;
   };
   state.on('load', () => { D(); thumbs.clear(); loadThumbs(); rescueModelKey = ''; timerSet = false; work = null; });
@@ -726,6 +727,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         consider('bird:' + b.id, bd && bd.nameFor ? bd.nameFor(b.id) : B.name, null, b.x, b.y, b.z, 0.45 * s, 0.9 * s, behaviourOf({ birdState: b.st }), B.rarity || (B.kit === 'sea' && /albatross|frigate|tropicbird/.test(b.id) ? 'uncommon' : 'common'), true, { bird: b.id });
       }
     }
+    // land animals (landlife.js): photos only
+    if (PHOTO_HOOKS.extra && !under) PHOTO_HOOKS.extra(consider);
     // the animal in trouble
     const A = D().res.active;
     if (A && rescueObj) {
@@ -774,7 +777,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     d.ph[key] = [Math.max(rec ? rec[0] : 0, sc.total), Math.max(before, sc.stars), rec && rec[0] >= sc.total ? rec[2] : day, Math.min(9999, (rec ? rec[3] : 0) + 1)];
     // the encyclopedia: a sighting (journal.js) or a seen bird (birds.js format: { id: [first day, times] })
     if (key.startsWith('bird:')) { const id = key.slice(5), g = state.g; if (!g.birds || typeof g.birds !== 'object') g.birds = {}; if (!Array.isArray(g.birds[id])) g.birds[id] = [day, 1]; }
-    else state.emit('sighting', key);
+    else if (!key.startsWith('land:')) state.emit('sighting', key);   // (land animals have their own journal page)
     // the album
     if (!rec || sc.total >= rec[0]) { const u = grabThumb(); if (u) { thumbs.delete(key); thumbs.set(key, u); saveThumbs(); } }
     // pay: the record fee for a better picture, and an open request of Dr Quayle's

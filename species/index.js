@@ -16,9 +16,12 @@ import batch3 from './batch3.js';
 import batch4 from './batch4.js';
 import batch5 from './batch5.js';
 import batch6 from './batch6.js';
+import caribbean from './caribbean.js';   // Phase 8: the Caribbean batch (the species the home sea was missing)
+import farcoral from './farcoral.js';   // Phase 8: Indo-Pacific species, kept in the data but out of the home sea (see FAR_CORAL below)
+import { attachJournal } from './journal-notes.js';   // Phase 8: field journal entries (recognise, Dr Quayle's note) merged into the species they describe
 import crater from '../islands-extra/crater-species.js';   // the Emberpeak crater lake (agent T): caught on the lake's hand line, never in the sea
 
-export const GROUPS = { reef, kelp, open, deep, wreck, flats, 'sharks-rays': sharksRays, misc, batch1, batch2, batch3, batch4, batch5, batch6, crater };
+export const GROUPS = { reef, kelp, open, deep, wreck, flats, 'sharks-rays': sharksRays, misc, batch1, batch2, batch3, batch4, batch5, batch6, caribbean, crater, farcoral };
 
 // The Phase 3 species keep their old order at the front of the list: sealife.js seeds each population from its index,
 // so this keeps their sizes and starting places as they were. Everything else follows in file order.
@@ -32,4 +35,8 @@ const sorted = all.map((x, i) => ({ ...x, i })).sort((a, b) => rank(a.e.id) - ra
 
 /** Which group file each species id comes from (for validation messages). */
 export const GROUP_OF = Object.fromEntries(sorted.map((x) => [x.e.id, x.group]));
-export default sorted.map((x) => x.e);
+/** The far coral chain species (Indo-Pacific): in the data and checked by the validator, but not in the default list, so nothing
+ *  spawns, fishes or lists them in the home sea. Phase 11 puts them in the far coral chain region. Old ids: species/legacy.js. */
+export const FAR_CORAL = attachJournal(farcoral);
+// Phase 8: attachJournal puts each species' field journal entry (recognise, behaviour, Dr Quayle's note) on it as `journal`.
+export default attachJournal(sorted.filter((x) => x.group !== 'farcoral').map((x) => x.e));

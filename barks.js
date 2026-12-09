@@ -13,9 +13,9 @@ import * as THREE from 'three';
 import { TUNE, createBarker } from './bark-rules.js';
 
 export { TUNE };
-const CSS = `.twb{position:fixed;left:0;top:0;z-index:21;pointer-events:none;max-width:230px;padding:6px 10px;border-radius:10px;background:rgba(8,30,46,.82);color:#eaf7ff;
+const CSS = `.twbk{position:fixed;left:0;top:0;z-index:21;pointer-events:none;max-width:230px;padding:6px 10px;border-radius:10px;background:rgba(8,30,46,.82);color:#eaf7ff;
   font:12.5px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;opacity:0;transition:opacity .35s;will-change:transform;visibility:hidden}
-.twb.on{opacity:1;visibility:visible}.twb b{display:block;color:#ffd27a;font-size:11px;font-weight:600;margin-bottom:1px}`;
+.twbk.on{opacity:1;visibility:visible}.twbk b{display:block;color:#ffd27a;font-size:11px;font-weight:600;margin-bottom:1px}`;
 
 export function createBarks({ state, weather, town, player, camera, uiOpen = () => false, rng = Math.random }) {
   const barker = createBarker({ rng });
@@ -35,12 +35,12 @@ export function createBarks({ state, weather, town, player, camera, uiOpen = () 
 
   // ── the bubbles: one element each, made when a person first speaks and then reused
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-  const root = document.createElement('div'); root.className = 'twb-root'; root.setAttribute('aria-hidden', 'true'); document.body.appendChild(root);
+  const root = document.createElement('div'); root.className = 'twbk-root'; root.setAttribute('aria-hidden', 'true'); document.body.appendChild(root);
   const bubbles = new Map();                     // who -> { el, nameEl, textEl, F, role, sit, text, t }
   function bubbleFor(F) {
     let B = bubbles.get(F.d.id);
     if (!B) {
-      const el = document.createElement('div'); el.className = 'twb'; const nameEl = document.createElement('b'), textEl = document.createElement('span');
+      const el = document.createElement('div'); el.className = 'twbk'; const nameEl = document.createElement('b'), textEl = document.createElement('span');
       el.append(nameEl, textEl); root.appendChild(el);
       B = { el, nameEl, textEl, F, who: F.d.id, role: '', sit: '', text: '', t: -1e9, shown: false }; bubbles.set(F.d.id, B);
     }

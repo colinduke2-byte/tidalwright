@@ -18,7 +18,7 @@ const files = args.filter((a) => !a.startsWith('--')).map((f) => basename(f, '.j
 // Triangle budgets per level of detail (near mesh, far mesh) and per-species view load (instances x triangles).
 const BUDGET = { 0: [650, 280], 1: [1400, 420], 2: [2400, 520] };
 const LOAD_MAX = 50000, ZONE_LOAD_WARN = 300000;
-const KNOWN = new Set([...R.DATA_KEYS, 'rise', 'encounter', 'where', 'lake', 'lakeWeight']);   // lake, lakeWeight: islands-extra/crater-species.js
+const KNOWN = new Set([...R.DATA_KEYS, 'rise', 'encounter', 'where', 'lake', 'lakeWeight', 'journal']);   // journal: species/journal-notes.js   // lake, lakeWeight: islands-extra/crater-species.js
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const errors = [], warns = [];
 const mine = (id) => !files.length || files.includes(GROUP_OF[id]);

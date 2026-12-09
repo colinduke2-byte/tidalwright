@@ -38,4 +38,13 @@ ok('bad counts are refused', A.give('sailcloth', 0) === false && A.give('hooks',
 // the shop in traders.js: priceAt through the adapter reaches the real price (checked via the fallback difference)
 const fb = T.fallbackPrice('cliffs', 'sailcloth');
 ok('the economy price differs from the fallback table (the trader really uses economy.js when it is there)', q.buy !== Math.round(fb));
+// Phase 8 (contests): a unit is a whole economy parcel, so the daily stock of an economy good is a value, not 20 units.
+{
+  const D = T.dailyStock;
+  ok('economy goods: daily stock is TRADE.stockValue of parcels, between the minimum and TRADE.stock', Object.keys(T.TRADER_GOODS).every((g) => { const n = D(g, true); return n >= T.TRADE.stockMin && n <= T.TRADE.stock && n * X.GOOD[T.TRADER_GOODS[g]].price <= T.TRADE.stockValue * 1.5 + X.GOOD[T.TRADER_GOODS[g]].price; }), Object.keys(T.TRADER_GOODS).map((g) => g + ':' + D(g, true)).join(' '));
+  ok('sailcloth: 4 parcels a day (about 150 coins), a cheap good like coarse salt more', D('sailcloth', true) === 4 && D('coarsesalt', true) > D('sailcloth', true));
+  ok('without economy.js the old 20 units stay (the fallback prices are per unit)', D('sailcloth', false) === T.TRADE.stock && D('hooks', true) === T.TRADE.stock);
+  const worst = Math.max(...Object.keys(T.TRADER_GOODS).map((g) => D(g, true) * X.GOOD[T.TRADER_GOODS[g]].price));
+  ok('no good trades more than about 1.5 x TRADE.stockValue of parcels in a day with one ship', worst <= T.TRADE.stockValue * 1.5, worst);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

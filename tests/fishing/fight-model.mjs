@@ -12,7 +12,9 @@ const { BEHAVIOUR, FIGHT, TUNE, newFight, stepFight, profileOf, behaviourOf, rul
 const TABLE = process.argv.includes('--table');
 let fails = 0; const ok = (n, c, i = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? '  ' + i : '')); if (!c) fails++; };
 const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const byId = (id) => ALL_SPECIES.find((s) => s.id === id);
+// Phase 8: the Indo-Pacific species left the home sea (species/farcoral.js) but keep their fight rows, so look in that list too.
+const FAR = (await import(pathToFileURL(ROOT + 'fishrig.js').href)).resolveAll((await import(pathToFileURL(ROOT + 'species/index.js').href)).FAR_CORAL);
+const byId = (id) => ALL_SPECIES.find((s) => s.id === id) ?? FAR.find((s) => s.id === id);
 
 /** One fight. bot: 'expert' | 'plain' (the old test bot: hold under 0.62 unless it runs) | 'hold' | 'never'. */
 function fight(sp, o = {}) {

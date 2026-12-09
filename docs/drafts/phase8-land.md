@@ -39,6 +39,27 @@ Source: ChatGPT, checked by the lead on 8 December 2026. Content only; nothing h
 | Caribbean carpenter bee | Driftwood Key, Emberpeak: flowers, weathered wood | Day | A heavy bee leaves a flower nodding | Females tunnel nests in wood | Leave it; females can sting |
 | Giant stick insect | Emberpeak: leafy forest-edge branches | Night | What looks like a twig takes a slow step | Big green females have short wings and cannot fly | Let it move on its own |
 
+### Built (landlife.js, critters agent)
+All sixteen rows are in `landlife.js` as one data table (`ANIMALS`), with the seen, fact and handling lines word for word. Photos only:
+nothing can be caught, hurt or fed. The camera finds them through `PHOTO_HOOKS.extra` in wildlife.js; the key is `land:<id>`, so the best
+picture of each is kept in the album and paid like any animal (wildlife.js `WILD.pay`, by rarity and stars). A journal page, Land animals,
+shows the notes for each animal you have looked at for a moment or photographed, and a "Not found yet" line (islands and hours) for the rest.
+- Places: seeded and the same every visit. Ground animals come from the island's own ground (scrub, forest, damp ground above the tide
+  line, beach scrub, gardens, posts near the island's landmarks). The gecko waits beside a small lamp post and the whistling frog beside a
+  low stone, so neither sits on thin air.
+- Hours: day animals (iguana, anole, tortoise, agouti, butterflies, bee) are gone by night; the gecko, frogs, stick insect, crab, hermit
+  crab and bat are out at dusk and after dark. The blue land crab and the whistling frog also come out by day for about an hour of game
+  time after rain (Demelza's line: wait by the burrow after rain).
+- Rare: the Antiguan racer and the mountain chicken frog are out on about half the days (seeded by day), one animal each, scored as rare
+  and protected (the protected pay multiplier). The journal gives their research note.
+- Reactions: lizards run, the iguana and tortoise freeze and turn to you, the crab, frogs and hermit crab go down their hole or into the
+  shell and come back after you leave, bats circle the trees, butterflies and the bee work a flower patch and settle now and then.
+- Cost: one instanced mesh per animal (and one for wings), only the animals within 130 m of you are drawn; a typical view is 5 draw calls
+  and about 3,600 triangles on Driftwood Key. Animals are made one species per frame when an island has loaded and you are within 330 m.
+- Not done, on purpose: the draft's "flash off near the frog" (the camera has no flash, so the line is only the handling text); no calls
+  or sounds; goats stay in island-life.js. Existing island-life.js iguanas, geckos and hermit crabs keep their own look and are not photo
+  subjects; the lead may want to hide them where a landlife animal of the same kind stands.
+
 ## 2. Trails
 | Trail | Route and time | Along the way | Photo | Tavari find | Hazard |
 |---|---|---|---|---|---|

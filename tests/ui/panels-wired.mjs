@@ -8,7 +8,7 @@ const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass 
 
 // module file -> the handle index.html uses (window.__tw.<name> or a local const)
 const PANELS = {
-  'char-ui.js': 'charLooks', 'cooking.js': 'cooking', 'cooptrade.js': 'coopTrade', 'crafting.js': 'crafting', 'creative.js': 'creative',
+  'char-ui.js': 'charLooks', 'contests.js': 'contests', 'cooking.js': 'cooking', 'cooptrade.js': 'coopTrade', 'crafting.js': 'crafting', 'creative.js': 'creative',
   'home.js': 'home', 'inventory-ui.js': 'inv', 'journal.js': 'journal', 'lobby-ui.js': 'lobby', 'map.js': 'map', 'market.js': 'market',
   'missions.js': 'missions', 'settlers.js': 'settlers', 'shipyard.js': 'yard', 'skills.js': 'skills', 'town.js': 'town',
   'trade-ui.js': 'trade', 'traders.js': 'traders', 'travel.js': 'travel',

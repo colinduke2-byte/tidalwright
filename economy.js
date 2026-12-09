@@ -80,6 +80,7 @@ export const ECON = {
   coopEvery: 2,                                     // s between the host's publishes and a guest's reads
   coopMax: 24,                                      // supply records the host publishes (the busiest first)
   keepDone: 60,                                     // finished request keys kept in the save
+  partResale: 0.5,                                  // a boat part's fair price between players: this share of its shipyard price
 };
 
 export const MARKET_NAMES = {
@@ -319,7 +320,7 @@ export function decodeSupply(s, now) {
 }
 
 // ═════════════════════════════ the running economy ═════════════════════════════
-export function createEconomy({ state, net = null, boatId = () => 'sloop', coop = () => coopHub.inst } = {}) {
+export function createEconomy({ state, net = null, boatId = () => 'sloop', coop = () => coopHub.inst, fishPrice = null, partPrice = null } = {}) {
   let E = cleanEconomy(state.g.economy); state.g.economy = E;
   const markets = { ...MARKETS };
   const listeners = new Set();
@@ -499,6 +500,18 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
     changed();
   }
 
+  /** The fair price of a thing that is not a trade good: a fish or find (the item of a save: speciesId, weight, caught day) or a boat
+   *  part ({ part: { k, lv } }). Fish are the market's stall price (fishPrice, from market.js: today's mood, freshness, size);
+   *  a part is partResale of its shipyard price (partPrice(k, lv)). Co-op trade asks this (cooptrade.js fairPrice). 0 for what it
+   *  cannot price, never negative, never NaN. */
+  function priceOf(thing) {
+    if (!thing || typeof thing !== 'object') return 0;
+    try {
+      if (thing.part) { const p = partPrice ? partPrice(thing.part.k, thing.part.lv | 0) : NaN; return Number.isFinite(p) && p > 0 ? Math.round(p * ECON.partResale) : 0; }
+      const p = fishPrice ? fishPrice(thing) : NaN; return Number.isFinite(p) && p > 0 ? Math.round(p) : 0;
+    } catch (e) { return 0; }
+  }
+
   function addMarket(id, { name = id, makes = [], wants = [] } = {}) {
     if (typeof id !== 'string' || !id || MARKET_NAMES[id]) return false;
     markets[id] = { id, name, makes: new Set(makes.filter((g) => GOOD[g])), wants: new Set(wants.filter((g) => GOOD[g])) };
@@ -523,7 +536,7 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
 
   return {
     quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoCount, addCargo, takeCargo, addMarket,
-    priceTable, seen, noteSeen, update, freeKg,
+    priceTable, seen, noteSeen, update, freeKg, priceOf,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     marketName: (id) => (markets[id] ? markets[id].name : ''),
     get mode() { return mode(); },
