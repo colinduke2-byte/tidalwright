@@ -27,7 +27,7 @@ const src = fs.readFileSync(new URL('../ship/clip.mjs', import.meta.url), 'utf8'
 const a = src.indexOf('const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {'), b = src.indexOf('}, [tiers, QUICK, LV, LOOK]);');
 let body0 = src.slice(src.indexOf('{', a) + 1, b).replace("const THREE = await import('three'); const Y = await import('./shipyard.js');", '');
 // what each of this module's parts is fixed to
-const OWN_MOUNTS = `MOUNTS.push(['flagscarve', 'hull'], ['flagscarve', 'bulwark'], ['flagscarve', 'cap'], ['flagsrope', 'hull'], ['flagsrope', 'bulwark'], ['flagsrope', 'flagscarve'],
+const OWN_MOUNTS = `MOUNTS.push(['flagscarve', 'catbeam'], ['flagsrope', 'catbeam'], ['flagscarve', 'catpod'], ['flagsrope', 'catpod'], ['flagscarve', 'hull'], ['flagscarve', 'bulwark'], ['flagscarve', 'cap'], ['flagsrope', 'hull'], ['flagsrope', 'bulwark'], ['flagsrope', 'flagscarve'],
   ['flagsbow', 'hull'], ['flagsbow', 'bulwark'], ['flagscove', 'hull'], ['flagsline', 'stays'], ['flagsline', 'sprit'], ['flagsline', 'mast*'], ['flagsline', 'backstay'], ['flagsline', 'staff'],
   ['flagsline', 'bobstay'], ['flagsline', 'cap'], ['flagsline', 'rails'], ['flagsline', 'bulwark'], ['flagsline', 'whiskers'], ['flagsline', 'roller'], ['flagsline', 'lanternpole'],
   ['ownlights', 'flagsline'], ['ownlamps', 'flagsline'], ['ownbell', 'house*'], ['ownbed', 'cockpit'], ['ownbed', 'floor'], ['ownbow', 'hull'], ['ownbow', 'bulwark'],
@@ -84,6 +84,7 @@ for (const [name, look, fl, stow] of passes) {
   const results = await new AsyncFn('THREE', 'Y', 'tiers', 'QUICK', 'LV', 'LOOK', '__CAB', body)(THREE, Y, tiers, QUICK, 9, {}, CABM);
   const mine = results.filter((r) => `${r.a} ${r.b}`.split(/[ +]/).some((n) => OURS.test(n)));
   if (process.env.WHY) console.log('   why:', own.flags.debug.why.join('; '));
+  if (process.env.LINE) console.log('   line:', JSON.stringify(own.flags.debug.lastLine.map((l) => l.map((p) => p.map((q) => +q.toFixed(2))))), (() => { const m = model.rig, ps = m.userData.parts || [], P = m.geometry.attributes.position; const out = {}; for (const mm of [model.hull, model.detail, model.rig]) { const ps = mm.userData.parts || [], P = mm.geometry.attributes.position; ps.forEach(([n, s], i) => { if (n !== 'nest') return; const e = i + 1 < ps.length ? ps[i + 1][1] : P.count; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let v = s; v < e; v++) { const a = [P.getX(v), P.getY(v), P.getZ(v)]; a.forEach((q, j) => { lo[j] = Math.min(lo[j], q); hi[j] = Math.max(hi[j], q); }); } out[mm.name] = [lo, hi, e - s].flat().map((q) => +q.toFixed(2)); }); } return JSON.stringify(out); })());
   console.log(`── ${name}: ${mine.length ? `${mine.length} clashes` : 'no clashes'} (${results.length - mine.length} not ours)`);
   if (process.env.SHOW_ALL) for (const r of results) if (!mine.includes(r)) console.log(`   (not ours) tier ${r.tier} ${r.kind} ${r.a} x ${r.b}: ${r.n} ${r.where || ''}`);
   for (const r of mine) { bad++; console.log(`   tier ${r.tier} ${r.kind} ${r.a} x ${r.b}: ${r.n}${r.cases ? ` in ${r.cases} cases` : ''} ${r.where || r.loc || r.at || ''}`); }

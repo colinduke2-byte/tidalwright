@@ -22,7 +22,7 @@ const panel = await q(() => {
   document.querySelector('.twy-panel [data-act="tab"][data-tab="paint"]').click();
   const p = document.querySelector('.twy-panel');
   // (the string lights and their colour are cards in the one "Deck and lights" group, after the deck's own lamps)
-  const g = [...p.querySelectorAll('.twy-group')].find((e) => e.textContent === 'Deck and lights'), cardsOf = g && g.nextElementSibling;
+  const g = [...p.querySelectorAll('.twy-group')].find((e) => e.textContent === 'Deck and lights'); let cardsOf = g && g.nextElementSibling; while (cardsOf && !cardsOf.classList.contains('twy-cards')) cardsOf = cardsOf.nextElementSibling;
   return { heads: [...p.querySelectorAll('.twy-group')].map((e) => e.textContent), buttons: p.querySelectorAll('[data-act="own"]').length,
     lightsIn: !!(cardsOf && cardsOf.querySelector('[data-act="own"][data-k="string"]') && cardsOf.querySelector('[data-act="own"][data-k="lampcol"]') && cardsOf.querySelector('[data-act="deck"][data-k="string"]')) };
 });

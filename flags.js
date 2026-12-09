@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { RIG, makeBatch } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
-import { makeToonMaterial } from './shared.js';
+import { makeToonMaterial, SHARED } from './shared.js';
 import { boatFactor, railAt, deckY } from './boatlooks.js';
 
 // ───────── every number in one place ─────────
@@ -55,14 +55,17 @@ export const N = {
   // the sail badge (emblem over number): height as a share of the luff, kept between these heights up the sail
   badgeLo: 0.64, badgeHi: 0.95, badgeK: 0.2, badgeMax: 1.6,
   // signal flags: size (hoist along the line, fly), gap, the line's sag, how far below a masthead the line passes, sway
-  flagW: 0.3, flagH: 0.38, flagGap: 0.06, sag: 0.03, clear: 0.06, sway: 0.05, headRoom: 2.0, stowWait: 2.5,
+  flagW: 0.3, flagH: 0.38, flagGap: 0.06, sag: 0.03, clear: 0.06, sway: 0.05, headRoom: 2.0, stowWait: 2.5, castSteps: 8,
   // the burgee on the boats whose foremast carries the pennant: flown over another masthead (BURGEE_AT)
   burgeeUp: 0.14,
 };
 // Where the burgee flies on a boat whose rig puts the pennant where the burgee would go (RIG[tier].noBurgee): over the head
 // of her aft mast (the ketch's mizzen, the lugger's mizzen) or her foremast (the junk). Boats not named keep ship.js's place.
 // The smack is left out: one mast, the pennant at its truck, and her gaff and topsail sweep every other place up the mast.
-export const BURGEE_AT = { ketch: 'aft', lugger: 'aft', junk: 'fore' };
+export // the rigging the signal line may lie along (it is seized to the stays and passes the masts), and everything else it must clear
+const SIGNAL_SKIP = /^(deck|hull|keel|cap|bulwark|stays|backstay|sprit|bobstay|whiskers|mast\d+|mastcleats|rails|plate)$/;
+const SIGNAL_SOLID = /^(?!(?:deck|hull|keel|cap|bulwark|stays|backstay|sprit|bobstay|whiskers|mast\d+|mastcleats|rails|plate)$)/;
+const BURGEE_AT = { ketch: 'aft', lugger: 'aft', junk: 'fore' };
 
 // ───────── which boats take what (from her shape; RIG[tier].flags overrides) ─────────
 // Measured, not guessed: the racing yacht's transom is the narrow end of her counter, 1.1 m across at her name, and her name
@@ -133,9 +136,9 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
   const toonMat = makeToonMaterial({ vertexColors: true, key: 'flags-looks' });
   const swayU = { uSway: { value: N.sway } };
   const flagMat = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key: 'flags-signal', onShader(sh) {   // aDeck: 0 at the line, 1 at the fly
-    sh.uniforms.uSway = swayU.uSway;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nuniform float uSway;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += aDeck * uSway * sin(uTime * 2.3 + position.z * 1.7 + position.y * 0.9);');
+    sh.uniforms.uSway = swayU.uSway; sh.uniforms.uFlagT = SHARED.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDeck;\nuniform float uSway, uFlagT;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += aDeck * uSway * sin(uFlagT * 2.3 + position.z * 1.7 + position.y * 0.9);');
   } });
   let solid = null, signal = null, shownKey = '', shownLook = {}, drawnTier = -1, hostStr = null, hostLook = {}, stowedFor = 0, signalKey = '';
   const why = [];
@@ -175,7 +178,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     const carveCol = L.gilt === 2 ? '#e2b84a' : '#7e4a28', ropeCol = L.gilt === 2 ? '#f0c75e' : '#b48a5a';
     if (L.carving) buildCarving(S, G, L.carving, carveCol, ropeCol);
     if (L.scrolls) buildBowScrolls(S, G, carveCol);
-    if (L.gilt) buildCove(S, G);
+    if (L.gilt) buildCove(S, G, !!L.scrolls);   // (it ends where the bow scrolls begin)
     if (S.triangles) { solid = S.mesh(toonMat); solid.name = 'flags-solid'; solid.castShadow = false; group.add(solid); }
   }
   // A carved C-scroll in a plane: centre c, the plane's right (u) and up (v) vectors, radius r, turning inward; mirrored by sx.
@@ -247,39 +250,51 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
   function buildBowScrolls(S, G, col) {
     if (!G.deck || !G.deck.rail) return;
     const k = scaleOf(G), q = { x: 0, y: 0 }, cloud = tools.gearCloud(/^(deck|hull|keel|cap|bulwark|plate)$/, false);
-    const bowZ = G.deck.rail[G.deck.rail.length - 1][0], mid = G.deck.rail[G.deck.rail.length >> 1], lifel = mid[2] - deckY(G, mid[0]) > 0.5;
+    const bowZ = G.bow ?? G.deck.rail[G.deck.rail.length - 1][0], mid = G.deck.rail[G.deck.rail.length >> 1], lifel = mid[2] - deckY(G, mid[0]) > 0.5;
     S.tag('flagsbow');
     let made = 0;
-    for (const sx of [1, -1]) {
-      const pts = [], n = 16, H = N.bowH * k;
-      const z0 = bowZ - N.bowFrom * k, z1 = bowZ - N.bowTo;
-      const onBow = (z, y) => { const h = tools.cast(V(sx * 8, y, z), V(-sx, 0, 0), /^(hull|bulwark)$/, 10); return h && h.n.x * sx > 0.1 ? h.p.addScaledVector(h.n, N.carveProud * 0.6) : null; };
+    const n = 16, H = N.bowH * k;
+    const onBow = (sx, z, y) => { const h = tools.cast(V(sx * 8, y, z), V(-sx, 0, 0), /^(hull|bulwark)$/, 10); return h && h.n.x * sx > 0.1 ? h.p.addScaledVector(h.n, N.carveProud * 0.6) : null; };
+    // one side laid out from a place: the vine, and curls off it alternately up and down (each a small scroll on the planking)
+    const plan = (sx, from, dy) => {
+      const pts = [], z0 = bowZ - from, z1 = bowZ - N.bowTo;
       for (let i = 0; i <= n; i++) {
         const t = i / n, z = z0 + (z1 - z0) * t; railAt(G, z, q);
         const top = lifel ? Math.min(q.y, deckY(G, z) + 0.08) : q.y;   // (on a boat with lifelines the rail is their top wire: her sheer is at the deck)
-        const yMid = top - N.bowDown * k - H / 2, y = yMid + Math.sin(t * Math.PI * 3) * H * 0.35;
-        pts.push(onBow(z, y));
+        const yMid = top - N.bowDown * k - H / 2 - dy, y = yMid + Math.sin(t * Math.PI * 3) * H * 0.35;
+        pts.push(onBow(sx, z, y));
       }
-      if (pts.filter(Boolean).length < n * 0.75) { why.push(`bow scrolls: the ${sx > 0 ? 'port' : 'starboard'} bow is too fine for them`); continue; }
-      if (pts.some((p) => p && cloud.near(p.x, p.y, p.z, 0.03))) { why.push(`bow scrolls: the ${sx > 0 ? 'port' : 'starboard'} bow is taken by ${cloud.hit || 'gear'}`); continue; }
-      for (let i = 0; i < n; i++) if (pts[i] && pts[i + 1]) S.rod(pts[i], pts[i + 1], N.bowRod * k, N.bowRod * k, col, 4);
-      // curls off the vine, alternately up and down, each a small scroll in the planking's plane
+      if (pts.filter(Boolean).length < n * 0.75) return { why: 'too fine for them' };
+      const curls = [];
       for (let i = 2; i < n - 1; i += 4) {
         const p = pts[i]; if (!p) continue;
-        const h = tools.cast(V(sx * 8, p.y, p.z), V(-sx, 0, 0), /^(hull|bulwark)$/, 10); if (!h) continue;
-        const along = V(0, 0, -1), upv = V(0, 1, 0), r = H * 0.33, dy = ((i / 4) | 0) % 2 ? 1 : -1;
-        const cc = p.clone().addScaledVector(upv, dy * r);
-        scroll(S, cc, along, upv.clone().multiplyScalar(dy), r, 1, col, N.bowRod * k * 0.8,
-          (pp) => { const hh = tools.cast(V(sx * 8, pp.y, pp.z), V(-sx, 0, 0), /^(hull|bulwark)$/, 10); return hh ? hh.p.addScaledVector(hh.n, N.carveProud * 0.6) : null; });
+        const r = H * 0.33, up = ((i / 4) | 0) % 2 ? 1 : -1, cc = p.clone().add(V(0, up * r, 0)), cp = [];
+        for (let j = 0; j <= 22; j++) { const a = Math.PI * 2 * N.scrollTurns * j / 22, rr = r * (1 - 0.72 * j / 22); cp.push(onBow(sx, cc.z - Math.cos(a + Math.PI) * rr, cc.y + up * Math.sin(a + Math.PI) * rr)); }
+        curls.push(cp);
       }
-      made++;
+      const every = pts.concat(...curls).filter(Boolean);
+      if (every.some((p) => cloud.near(p.x, p.y, p.z, 0.035))) return { why: `taken by ${cloud.hit || 'gear'}` };
+      return { pts, curls };
+    };
+    const places = []; for (const f of [N.bowFrom * k, N.bowFrom * k + 0.06, N.bowFrom * k + 0.12]) for (const dy of [0, 0.05 * k]) if (N.bowTo - f > 0.2) places.push([f, dy]);
+    const draw = (P) => {
+      for (let i = 0; i < n; i++) if (P.pts[i] && P.pts[i + 1]) S.rod(P.pts[i], P.pts[i + 1], N.bowRod * k, N.bowRod * k, col, 4);
+      for (const cp of P.curls) for (let j = 0; j + 1 < cp.length; j++) if (cp[j] && cp[j + 1]) S.rod(cp[j], cp[j + 1], N.bowRod * k * 0.8 * (1 - 0.5 * j / 22), N.bowRod * k * 0.8 * (1 - 0.5 * (j + 1) / 22), col, 4);
+    };
+    let both = null, lastWhy = {};
+    for (const [f, dy] of places) { const a = plan(1, f, dy), b = plan(-1, f, dy); if (a.pts && b.pts) { both = [a, b]; break; } lastWhy = { 1: a.why, '-1': b.why }; }
+    if (both) { draw(both[0]); draw(both[1]); made = 2; }
+    else for (const sx of [1, -1]) {   // the two bows differ (the anchor's chain on one): each its own place
+      let P = null; for (const [f, dy] of places) { const a = plan(sx, f, dy); if (a.pts) { P = a; break; } }
+      if (P) { draw(P); made++; } else why.push(`bow scrolls: the ${sx > 0 ? 'port' : 'starboard'} bow is ${lastWhy[sx] || 'taken'}`);
     }
+    bowMade = made;
     if (!made) why.push('bow scrolls: no room for them');
   }
   // The gilt cove line: a thin gilt line just under the top of her own planking, from the quarter to the bow, each side.
-  function buildCove(S, G) {
+  function buildCove(S, G, scrolls) {
     if (!G.deck || !G.deck.rail) return;
-    const r = G.deck.rail, z0 = r[0][0] + 0.25, z1 = r[r.length - 1][0] - 0.3, k = scaleOf(G), q = { x: 0, y: 0 };
+    const r = G.deck.rail, z0 = r[0][0] + 0.25, z1 = Math.min(r[r.length - 1][0] - 0.3, scrolls ? (G.bow ?? r[r.length - 1][0]) - N.bowTo - 0.06 : 1e9), k = scaleOf(G), q = { x: 0, y: 0 };
     S.tag('flagscove');
     const gear = tools.gearCloud(/^(deck|hull|keel|cap|bulwark|plate)$/, false);
     let made = 0;
@@ -295,7 +310,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
       }
       for (let i = 0; i + 1 < line.length; i++) {
         const A = line[i], B = line[i + 1]; if (!A || !B) continue;
-        if ([A[0], A[1], B[0], B[1], A[0].clone().lerp(B[0], 0.5)].some((p) => gear.near(p.x, p.y, p.z, 0.025))) continue;   // (a break where gear stands on her side: rod holders, chainplates)
+        if ([A[0], A[1], B[0], B[1], A[0].clone().lerp(B[0], 0.5)].some((p) => gear.near(p.x, p.y, p.z, 0.05))) continue;   // (a break where gear stands on her side: rod holders, chainplates)
         S.quad(A[0], B[0], B[1], A[1], '#e2b84a', A[2], B[2], B[2], A[2]); made++;
       }
     }
@@ -303,6 +318,20 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
   }
 
   // ───────── signal flags: dressed overall from the forestay's foot over the mastheads to the stern ─────────
+  // The furled cloth as it lies now (model.bundles: indexed, drawn up to its draw range), as a test: any of it within r of p?
+  function bundleCloud() {
+    const Bn = model.bundles; if (!Bn || !Bn.mesh.visible) return () => false;
+    model.root.updateMatrixWorld(true);
+    const g = Bn.mesh.geometry, P = g.attributes.position, I = g.index, n = Math.min(I.count, g.drawRange.count), C = 0.25, grid = new Map(), pts = [];
+    const M = new THREE.Matrix4().copy(model.root.matrixWorld).invert().multiply(Bn.mesh.matrixWorld), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const add = (x, y, z) => { const k = `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`; let q = grid.get(k); if (!q) grid.set(k, q = []); q.push(pts.length); pts.push(x, y, z); };
+    for (let t = 0; t + 2 < n; t += 3) {
+      a.fromBufferAttribute(P, I.getX(t)).applyMatrix4(M); b.fromBufferAttribute(P, I.getX(t + 1)).applyMatrix4(M); c.fromBufferAttribute(P, I.getX(t + 2)).applyMatrix4(M);
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) { const m = Math.max(1, Math.ceil(p.distanceTo(q) / 0.08)); for (let j = 0; j < m; j++) { const u = j / m; add(p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u, p.z + (q.z - p.z) * u); } }
+    }
+    return (p, r) => { for (let ix = Math.floor((p.x - r) / C); ix <= Math.floor((p.x + r) / C); ix++) for (let iy = Math.floor((p.y - r) / C); iy <= Math.floor((p.y + r) / C); iy++) for (let iz = Math.floor((p.z - r) / C); iz <= Math.floor((p.z + r) / C); iz++) {
+      const q = grid.get(`${ix},${iy},${iz}`); if (q) for (const i of q) if (Math.hypot(pts[i] - p.x, pts[i + 1] - p.y, pts[i + 2] - p.z) < r) return true; } return false; };
+  }
   // The line is laid leg by leg, each leg the first of its candidates that is clear of her gear end to end: from the forestay's
   // foot or the stem head, past each masthead (below the pennant, the masthead light and the topmast's gear), down to the rail
   // on a quarter (clear of the ensign on its staff or backstay and of the helmsman). Flags go only where they hang clear of the
@@ -312,33 +341,45 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     lastLine.length = 0;
     const G = RIG[tier], k = scaleOf(G), S = makeBatch(), heads = mastHeads();
     if (!heads.length || !G.deck || !G.deck.rail) return;
-    const P = partPts((n) => /^(stays|sprit)$/.test(n)), r = G.deck.rail, q = { x: 0, y: 0 };
-    const fwd = (P.stays || P.sprit || []).reduce((b, p) => (!b || p[2] > b[2] ? p : b), null);
+    const r = G.deck.rail, q = { x: 0, y: 0 };
     const bowZ = r[r.length - 1][0], sternZ = r[0][0];
-    railAt(G, bowZ - 0.1, q); const stem = V(0, q.y + 0.15, bowZ - 0.1);
-    const starts = [...(fwd ? [V(0, fwd[1] + 0.04, fwd[2] - 0.04)] : []), stem, V(0.2, stem.y, stem.z), V(-0.2, stem.y, stem.z), V(0, stem.y + 0.6, stem.z - 0.4)];
+    railAt(G, bowZ - 0.1, q); const stem = V(0, q.y + 0.005, bowZ - 0.1);   // (made fast at the stem head)
+    const starts = [stem];   // the stem head, else the rail on a bow (a roller-furled jib stands on the stem head)
+    for (const dz of [0.5, 0.8, 1.2, 1.6]) for (const sx of [1, -1]) { railAt(G, bowZ - dz * k, q); starts.push(V(sx * (q.x - 0.04), q.y + 0.005, bowZ - dz * k)); }
     const passes = heads.map((h) => [0.9, 1.2, 1.5, 1.9, 2.4, 3.0].map((d) => V(0, h.y - d * k, h.z)));
     const ends = [];
-    for (const dz of [1.2, 1.6, 2.0, 2.6, 3.2, 4.0]) for (const sx of [-1, 1]) { const z = sternZ + dz * k; railAt(G, z, q); ends.push(V(sx * (q.x - 0.06), q.y + 0.08, z)); }
+    for (const dz of [1.2, 1.6, 2.0, 2.6, 3.2, 4.0]) for (const sx of [-1, 1]) { const z = sternZ + dz * k; railAt(G, z, q); ends.push(V(sx * (q.x - 0.04), q.y + 0.005, z)); }   // (made fast on the cap rail)
     // the gear the line and the flags keep clear of (what the line is made fast to is not in it)
-    const cloud = tools.gearCloud(/^(deck|hull|keel|cap|bulwark|stays|backstay|sprit|bobstay|whiskers|mast\d+|mastcleats|rails|plate)$/, true);
+    const cloud = tools.gearCloud(SIGNAL_SKIP, true);
     // the flags that fly (the ensign, the pennant, the burgee): each sweeps a disc round its hoist as the wind goes round
     const discs = [model.ensign, model.pennant, model.burgee].filter((m) => m && m.scale.x > 0.01).map((m) => ({ p: m.position.clone(), r: (m.userData.len || 1) * m.scale.x + 0.12, down: 0.4 * (m.userData.len || 1) * m.scale.x + 0.15 }));
-    const blocked = (p, r) => cloud.near(p.x, p.y, p.z, r) || discs.some((d) => p.y < d.p.y + 0.25 + r && p.y > d.p.y - d.down - r && Math.hypot(p.x - d.p.x, p.z - d.p.z) < d.r + r);
+    const rolls = bundleCloud();   // (the furled cloth: the tools' cloud leaves out indexed meshes)
+    const blocked = (p, r) => cloud.near(p.x, p.y, p.z, r) || rolls(p, r + 0.03) || discs.some((d) => p.y < d.p.y + 0.25 + r && p.y > d.p.y - d.down - r && Math.hypot(p.x - d.p.x, p.z - d.p.z) < d.r + r);
     const sagOf = (a, b) => N.sag * a.distanceTo(b);
     const at = (a, b, t, out = new THREE.Vector3()) => out.copy(a).lerp(b, t).add(V(0, -4 * sagOf(a, b) * t * (1 - t), 0));
-    const clearLeg = (a, b, skipA = 0.15) => { const len = a.distanceTo(b), n = Math.ceil(len / 0.08), p = new THREE.Vector3();
-      for (let i = 0; i <= n; i++) { at(a, b, i / n, p); if (p.distanceTo(a) < skipA || p.distanceTo(b) < 0.15) continue; if (blocked(p, N.clear)) return false; } return true; };
+    const clearLeg = (a, b, skipA = 0, skipB = 0) => { const len = a.distanceTo(b), n = Math.ceil(len / 0.08), p = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) { at(a, b, i / n, p); if (p.distanceTo(a) < skipA || p.distanceTo(b) < skipB) continue; if (blocked(p, N.clear)) return false; }
+      // (the cloud samples big faces thinly, so the line is also cast against the solid gear, a nest floor or a top)
+      const tA = skipA / len, tB = 1 - skipB / len, q = new THREE.Vector3();
+      for (let i = 0; i < N.castSteps; i++) {
+        at(a, b, tA + (tB - tA) * i / N.castSteps, p); at(a, b, tA + (tB - tA) * (i + 1) / N.castSteps, q);
+        if (rayHit(p, q)) return false;
+      }
+      return true; };
+    const rayHit = (p, q) => { const d = _rd.subVectors(q, p), far = d.length(); if (far < 1e-6) return false; const hit = tools.cast(p, d.normalize(), SIGNAL_SOLID, far); if (hit) cloud.hit = hit.part; return !!hit; };
+    const _rd = new THREE.Vector3();
     const pts = [];
     // forward leg to the first masthead, then masthead to masthead, then down to a quarter
-    let leg0 = null; for (const s of starts) { for (const p of passes[0]) if (clearLeg(s, p, 0.04)) { leg0 = [s, p]; break; } if (leg0) break; }
-    if (leg0) pts.push(leg0[0], leg0[1]); else { why.push(`signal flags: no clear line from her bow to the masthead (${cloud.hit || 'gear'})`); pts.push(passes[0][2]); }
+    for (const ps of passes) for (let i = ps.length - 1; i >= 0; i--) if (blocked(ps[i], 0.22)) ps.splice(i, 1);   // (not inside a top or a crow's nest)
+    if (passes.some((ps) => !ps.length)) { why.push(`signal flags: no clear place to pass a masthead (${cloud.hit || 'gear'})`); return; }
+    let leg0 = null; for (const s of starts) { for (const p of passes[0]) if (clearLeg(s, p, 0.04, 0)) { leg0 = [s, p]; break; } if (leg0) break; }
+    if (leg0) pts.push(leg0[0], leg0[1]); else { why.push(`signal flags: no clear line from her bow to the masthead (${cloud.hit || 'gear'})`); pts.push(passes[0][0]); }
     for (let i = 1; i < passes.length; i++) {
       const prev = pts[pts.length - 1], nx = passes[i].find((p) => clearLeg(prev, p));
       if (!nx) { why.push(`signal flags: no clear line between the mastheads (${cloud.hit || 'gear'})`); break; }
       pts.push(nx);
     }
-    { const prev = pts[pts.length - 1], e = ends.find((p) => clearLeg(prev, p)); if (e) pts.push(e); else why.push(`signal flags: no clear line down to the stern (${cloud.hit || 'gear'})`); }
+    { const prev = pts[pts.length - 1], e = ends.find((p) => clearLeg(prev, p, 0, 0.06)); if (e) pts.push(e); else why.push(`signal flags: no clear line down to the stern (${cloud.hit || 'gear'})`); }
     if (pts.length < 2) { why.push('signal flags: no clear line on her'); return; }
     if (!leg0) pts.shift();
     const fw = N.flagW * k, fh = N.flagH * k, step = fw + N.flagGap * k;
@@ -356,7 +397,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
         const flen = L.signal === 2 ? fh * 0.9 : fh;
         const test = [p0, p1, p0.clone().addScaledVector(fly, flen), p1.clone().addScaledVector(fly, flen), p0.clone().lerp(p1, 0.5).addScaledVector(fly, flen * 0.5)];
         if (test.some((t) => t.y < deckY(G, t.z) + N.headRoom)) continue;   // over the heads of the crew
-        if (test.some((t) => blocked(t, N.clear + N.sway))) { why.push(`signal flags: one left off by ${cloud.hit || 'gear'}`); continue; }
+        if (test.some((t) => blocked(t, N.clear + N.sway)) || rayHit(test[0], test[2]) || rayHit(test[1], test[3]) || rayHit(test[2], test[3]) || rayHit(test[0], test[3])) { why.push(`signal flags: one left off by ${cloud.hit || 'gear'}`); continue; }
         if (L.signal === 2) {   // bunting: a pennant, its point at the fly
           const c = FC[BUNTING[fi % BUNTING.length]], tip = p0.clone().lerp(p1, 0.5).addScaledVector(fly, flen);
           S.quad(p0, p1, tip, tip, c, null, null, null, null, [0, 0, 1, 1]);   // (a quad with its last two corners at the tip: the tip sways, the hoist stays on the line)
@@ -372,7 +413,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     signal = S.mesh(flagMat); signal.name = 'flags-signal'; signal.castShadow = false; signal.receiveShadow = false; group.add(signal);
   }
   const lastLine = [];
-  let carveMade = 0;
+  let carveMade = 0, bowMade = 0;
 
   // ───────── the sail emblem and number: the mainsail's own shader draws them ─────────
   const embU = { uEmbOn: { value: 0 }, uEmbTex: { value: null }, uEmbCol: { value: new THREE.Color('#22324d') }, uEmbDim: { value: new THREE.Vector3(1, 0, 1) }, uEmbBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
@@ -475,7 +516,14 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     burgeeFor = key;
     const heads = mastHeads(); if (!heads.length) return;
     const h = where === 'aft' ? heads[heads.length - 1] : heads[0];
-    model.burgee.position.set(h.x, h.y + N.burgeeUp, h.z); model.burgee.scale.setScalar(1);
+    let top = h.y;   // over the masthead and over any light on it
+    model.root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(model.root.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3();
+    for (const c of model.root.children) if (c.isMesh && (c.material === model.lanternMat || c.material === model.navMat)) {
+      M.multiplyMatrices(inv, c.matrixWorld); const P = c.geometry.attributes.position;
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); if (Math.hypot(v.x - h.x, v.z - h.z) < 0.35 && Math.abs(v.y - h.y) < 0.8) top = Math.max(top, v.y); }
+    }
+    model.burgee.position.set(h.x, top + N.burgeeUp, h.z); model.burgee.scale.setScalar(1);
   }
 
   // ───────── the panel in the shipyard's Paint tab ─────────
@@ -553,7 +601,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     triangles: () => [solid, signal].reduce((n, q) => n + (q ? q.geometry.attributes.position.count / 3 : 0), 0),
     /** Tests and previews: choose and pay for everything at once on the boat being shown (free; no panel needed). */
     giveAll(look) { const tier = shownTier(), B = boatRec(tier); for (const k of FLAG_KEYS) { const i = clampI(look[k], FLAGS[k].opts.length); if (!i) { delete B.look[k]; continue; } (B.paid[k] || (B.paid[k] = [])).includes(i) || B.paid[k].push(i); B.look[k] = i; } },
-    debug: { why, lastLine, get carveMade() { return carveMade; }, get badge() { return lastBadge; }, get emblemOn() { return embU.uEmbOn.value; }, get measured() { return embMeasured; }, badgeBox, signalNow: () => buildSignal(shownLook, drawnTier), get stowedFor() { return stowedFor; }, mainSail: () => mainSail(drawnTier) },
+    debug: { why, lastLine, get carveMade() { return carveMade; }, get bowMade() { return bowMade; }, get badge() { return lastBadge; }, get emblemOn() { return embU.uEmbOn.value; }, get measured() { return embMeasured; }, badgeBox, signalNow: () => buildSignal(shownLook, drawnTier), get stowedFor() { return stowedFor; }, mainSail: () => mainSail(drawnTier) },
   };
   const baseUpdate = yard.update; yard.update = (dt, t) => { baseUpdate(dt, t); update(dt); };   // after the shipyard, the deck looks and ownership
   yard.flags = api;

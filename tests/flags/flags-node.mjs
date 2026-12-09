@@ -63,7 +63,7 @@ for (let tier = 0; tier < Y.TIERS.length; tier++) {
   for (let i = 0; i < 4; i++) { if (plan) plan.dt = h; boat.update(h, i * h, { rudder: 0, trim: 0, crewed: true }); drawExtraRig(model, st, boat.debug.mainClear, plan, h, i * h, 0.62, createMainClearance); yard.update(h, 0); }
   const L = fl.shown, T = tags(fl.solid), why = fl.debug.why.join('; ');
   if (F.fits(tier, 'carving')) ok(`${id}: the transom carving is built (both sides or the crest), with the rope moulding`, T.has('flagscarve') && T.has('flagsrope') && fl.debug.carveMade === 2, why);
-  if (F.fits(tier, 'scrolls')) ok(`${id}: the bow scrolls are built`, T.has('flagsbow') && !/bow scrolls/.test(why), why);
+  if (F.fits(tier, 'scrolls')) ok(`${id}: the bow scrolls are built on both bows`, T.has('flagsbow') && fl.debug.bowMade === 2, why);
   if (F.fits(tier, 'gilt')) ok(`${id}: the gilt cove line is built`, T.has('flagscove'), why);
   if (fl.solid) ok(`${id}: the carving's mesh is sound`, finite(fl.solid) && fl.solid.parent === fl.group);
   // the badge: measured on the full mainsail and inside it
