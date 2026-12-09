@@ -22,8 +22,9 @@ const open = async (tag) => {
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error') errs.push(tag + ': ' + m.text()); });
   p.on('pageerror', (e) => errs.push(tag + ' pageerror: ' + e.message));
-  await p.goto('http://tw.test/index.html?net=local&play=1&lag=80&jit=20');
-  await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.regatta, null, { timeout: 400000 });
+  await p.goto('http://tw.test/index.html?net=local&play=1&lag=80&jit=20', { timeout: 400000 });
+  try { await p.waitForFunction(() => window.__tw && window.__tw.net && window.__tw.regatta, null, { timeout: 400000 }); }
+  catch (e) { console.log(`FAIL the ${tag} page never got ready: ${await p.evaluate(() => window.__tw ? 'game up, net ' + !!window.__tw.net + ', regatta ' + !!window.__tw.regatta : 'no game').catch((x) => x.message)}`); console.log(errs.join('\n')); process.exit(1); }
   await p.evaluate(() => { __tw.noRender = true; __tw.freeze = true; });
   return p;
 };
@@ -46,11 +47,12 @@ try {
   await adv(4);
   // the guest picks the Quay triangle at the board: the request reaches the host
   const gr = await B.evaluate(() => __tw.regatta.enter('triangle', { practice: true }));
-  await adv(3);
-  const hs = await A.evaluate(() => __tw.regatta.status());
+  let hs = null;
+  for (let i = 0; i < 20 && !hs; i++) { await adv(1); hs = await A.evaluate(() => __tw.regatta.status()); }   // up to 20 s for the request to reach the host
+  await adv(2);
   ok(gr.ok && hs && hs.course === 'triangle', `the guest's pick reaches the host: "${gr.text}", host racing ${hs ? hs.course : 'nothing'}`);
   const gs = await B.evaluate(() => __tw.regatta.status());
-  ok(gs && gs.course === 'triangle' && Math.abs(gs.clock - hs.clock) < 3, `the guest sees the host's race (watch ${gs ? gs.clock.toFixed(1) : '?'} against ${hs.clock.toFixed(1)})`);
+  ok(gs && gs.course === 'triangle' && hs && Math.abs(gs.clock - hs.clock) < 3, `the guest sees the host's race (watch ${gs ? gs.clock.toFixed(1) : '?'} against ${hs ? hs.clock.toFixed(1) : '?'})`);
   ok(await B.evaluate(() => __tw.regatta.group.visible && __tw.regatta.group.getObjectByName('regatta-buoys').count >= 3), 'the guest sees the marks and the committee boat');
   // to the gun, then the host sails the lap (the guest is aboard the shared boat)
   await A.evaluate(() => { __tw.regatta.race.tr.clock = -2; });
