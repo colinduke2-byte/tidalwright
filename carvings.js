@@ -33,7 +33,7 @@ export const CARVINGS_TUNING = {
  *  pits: [u, v, size] star pits on the face, u right, v up, in metres from the middle of the face; lines: pit index pairs. */
 export const CARVINGS = [
   { id: 'pointers', name: 'The Pointers stone', from: 'home', to: 'cliffs', star: 'Merak', at: 'set', course: 332,
-    site: { x: -34, z: -16 }, fig: 'pointers',
+    site: { x: -32.5, z: -21.5 }, fig: 'pointers',   // clear of settler plot p3 and every Key plot (tests/layout/fixes-node.mjs)
     pits: [[-0.14, 0.32, 1.6], [-0.13, 0.04, 1], [0.1, 0.06, 1], [0.12, 0.3, 1], [-0.1, 0.5, 1.2]], ring: 0, lines: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4]],
     carved: 'Four pits make a bowl, and a line runs up from its lower corner to one lone pit. The lowest pit has a ring cut round it and a wavy line beneath. Under that stand tall cliffs with a narrow white stack beside a notch.',
     lore: 'The Tavari knew the Pointers as the ladle. The ringed pit is the lower star of its bowl, the last to go down into the sea in the north-west, and the cliffs below are the shore it leads to.',
@@ -45,7 +45,7 @@ export const CARVINGS = [
     lore: 'The Tavari said the Scorpion crawls up out of the sea each night with its red heart first. The three low bars are the Lantern Cays, and the small pit over them is a light.',
     use: 'Wait for the red star, Antares, the heart of the Scorpion, to climb out of the sea. Where it rises is the way to the Lantern Cays. Hold the bow on it while it is low; once it climbs, keep the swell where it met the hull. At dusk the cays\' light will show you the right approach.' },
   { id: 'twins', name: 'The Twins stone', from: 'home', to: 'atoll', star: 'Castor', at: 'rise', course: 56,
-    site: { x: 38, z: -22 }, fig: 'atoll',
+    site: { x: 41.5, z: -20.5 }, fig: 'atoll',   // 3.5 m off the back wall of settler plot p1's house (tests/layout/fixes-node.mjs)
     pits: [[-0.12, 0.45, 1.5], [0.14, 0.4, 1.2], [-0.16, 0.18, 1], [0.12, 0.12, 1], [-0.2, -0.04, 1], [0.1, -0.08, 1]], ring: 0, lines: [[0, 2], [2, 4], [1, 3], [3, 5], [0, 1]],
     carved: 'Two bright pits side by side, each with a body of pits hanging down like a pair of standing figures. The left pit is ringed. Under them lies a ring of small stones set in a circle, with a gap at one side.',
     lore: 'The Tavari saw two brothers in the Twins, one fair and one dark, always rising together. The ring of stones is the ring of palms they found at the end of the crossing.',

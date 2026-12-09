@@ -63,7 +63,7 @@ export const PARTS = [
     rumour: 'Old Ada kept the Lantern Cays light for thirty years. Her cottage still stands under the tower. They say her log is still in there, if the gulls have left it.',
     hint: 'Keeper\'s cottage' },
   { id: 'lens', name: 'Lens prisms', short: 'lens prisms', fit: true,
-    log: 'The new prisms for the lens came out on the schooner from the mainland. She never made the cays. She lies with the other wrecks south of Palm Ring, and the crate went over her side.',
+    log: 'The new prisms for the lens came out on the schooner from the mainland. She never made the cays. She lies with the other wrecks north-east of Palm Ring, and the crate went over her side.',
     rumour: 'The schooner that brought the new lamp glass for the cays went down in the wreck field. Her crate of prisms is still out there on the sand.',
     hint: 'Lamp glass?' },
   { id: 'weights', name: 'Clockwork weights', short: 'clockwork weights', fit: true,
