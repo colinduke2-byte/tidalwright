@@ -3,7 +3,11 @@
 //  - every boat it holds builds with her keel, rudder and dress, no NaN in the geometry, the keel's underside where the
 //    keel upgrades bolt on, the new parts within a triangle allowance, and the hull mask unchanged from the lines;
 //  - paintAsBuilt gives each boat her own paint, and the player's paint wins;
-//  - setHullWear and setHullAge reach the hull material.
+//  - setHullWear and setHullAge reach the hull material;
+//  - the ketch and the junk have long keels of their own (OWN_KEELS), as deep as the plate they replace, the ketch's carried
+//    aft to her rudder; the dark-paint terms are in the shader;
+//  - a furled headsail (stayFurl) rolls in its cloth's colour with a darker sun strip, never its decorative band;
+//  - the cockpit seats (cockpits.js cockpitBench) are on the bigger boats only, inside the side decks.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
@@ -53,6 +57,37 @@ for (const t of Object.keys(H.HULLS).map(Number)) {
   const z = S.hullMaskProfile(t, mask);
   if (!(z.z1 > z.z0) || mask.some((v) => !Number.isFinite(v))) fail(`tier ${t}: mask`);
 }
+// the ketch's and the junk's own long keels (as deep as the old plate: -1.511 and -1.032 at its underside; the keel's
+// closing row on the centre line goes 0.035 * sqrt(keelK) further, as on every long keel)
+{ const Y = await import('../../shipyard.js');
+  for (const [id, plate, heel] of [['ketch', -1.511, -2.62], ['junk', -1.032, -2.4]]) {
+    const t = Y.tierOf(id), G = S.RIG[t];
+    if (!H.keelOf(G)) { fail(`${id}: no long keel`); continue; }
+    S.refitBoatModel(model, ocean.look, { tier: t, up: {}, look: {} });
+    let y = 9, zAft = 9, nan = 0; const p = model.root.getObjectByName('ship-hull').geometry.attributes.position.array;
+    for (let i = 0; i < p.length; i += 3) { if (!Number.isFinite(p[i + 1])) nan++; if (p[i + 1] < y) y = p[i + 1]; if (p[i + 1] < -0.9 && Math.abs(p[i]) < 0.3) zAft = Math.min(zAft, p[i + 2]); }
+    const want = plate - 0.035 * Math.sqrt(G.keelK);
+    if (nan || Math.abs(y - want) > 0.01) fail(`${id}: keel bottom ${y.toFixed(3)}, want ${want.toFixed(3)}`);
+    if (Math.abs(zAft - heel) > 0.02) fail(`${id}: keel heel at ${zAft.toFixed(2)}, want ${heel}`);
+    console.log(`${id}: long keel, bottom ${y.toFixed(3)} m, heel at z ${zAft.toFixed(2)}`);
+  }
+  for (const id of ['sloop', 'yacht', 'lugger', 'catamaran']) if (H.keelOf(S.RIG[Y.tierOf(id)]) && !H.HULLS[Y.tierOf(id)]) fail(`${id}: given a long keel`);
+  // the cockpit seats
+  const CK = await import('../../cockpits.js');
+  for (const t of Y.TIERS) { const G = S.RIG[Y.tierOf(t.id)], K = { deckHeight: () => 0.62, deckEdge: () => 9 };
+    const b = CK.cockpitBench(G, K, -1.25), want = ['cutter', 'schooner', 'classic', 'smack', 'ketch'].includes(t.id);
+    if (!!b !== want) fail(`${t.id}: cockpit seat ${b ? 'drawn' : 'missing'}`);
+    if (b && (b.x1 - b.x0 < 0.18 || b.top !== 0.84)) fail(`${t.id}: cockpit seat ${JSON.stringify(b)}`);
+    if (b && CK.COCKPIT[CK.cockpitKey(G)].benchTo && CK.cockpitBench(G, K, -0.6)) fail(`${t.id}: cockpit seat reaches the smoker's place`); }
+}
+// a furled headsail: its cloth's colour and a darker sun strip, not the sail's band
+{ let got = null; const Bn = { roll: (...a) => { got = a; } }, red = new THREE.Color('#c84030');
+  S.stayFurl(Bn, { material: { color: red }, userData: { band: new THREE.Color('#f0c020') } }, new THREE.Vector3(0, 1, 3), new THREE.Vector3(0, 9, 0.5), 0, 0.066, 2, 1);
+  if (!got) fail('stayFurl drew nothing');
+  else { const [, , , rA, rB, , , cloth, band] = got;
+    if (!cloth.equals(red) || Math.abs(band.r - red.r * 0.78) > 1e-6 || Math.abs(band.g - red.g * 0.78) > 1e-6) fail('furled headsail colours');
+    if (!(rA > rB && rB >= 0.35 * rA)) fail(`furled headsail taper ${rA} -> ${rB}`); } }
+if (!/darkLift|pdk/.test(P.PATINA_GLSL) || !(P.PATINA.darkLift > 0)) fail('dark paint terms');
 // the shader text is there
 if (!/uPatina/.test(P.PATINA_GLSL) || /\bnew\b/.test(P.PATINA_GLSL)) fail('patina glsl');
 console.log(bad ? `${bad} FAILED` : 'hulls: all good');

@@ -11,7 +11,7 @@ import * as FLEET from './fleet.js';               // the pearl lugger's and the
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
-import { buildCockpit, buildCockpitDetail } from './cockpits.js';
+import { buildCockpit, buildCockpitDetail, cockpitBench } from './cockpits.js';
 import { buildDeckhouse, buildWindlass, buildDeckFurniture } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import * as RIGS from './rigging.js';            // running rigging: halyards, lifts, hoops, coils, blocks, the ensign's halyard (Phase 8)
 import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
@@ -1070,11 +1070,13 @@ export function footBundle(Bn, sail, root, gather, lowered, seed) {
 export function stayFurl(Bn, sail, A, H, out, rFoot, nTie, seed) {
   if (!Bn || out > 0.985) return true;
   const k = Math.sqrt(1 - Math.max(0, out));
-  _cloth.copy(sail.material.color); _band.copy(sail.userData.band || sail.material.color);
-  if (out < 0.04 && Bn.cover) { _cloth.copy(Bn.cover); _band.copy(Bn.cover); }
+  // A plain roll of cloth (the sail's decorative bands are rolled inside it): the leech's sun strip, a shade darker, winds
+  // round it a few long turns; a sail cover (boatlooks.js) dresses it all in the cover's colour.
+  _cloth.copy(sail.material.color); _band.copy(_cloth).multiplyScalar(0.78);
+  if (out < 0.04 && Bn.cover) { _cloth.copy(Bn.cover); _band.copy(Bn.cover).multiplyScalar(0.9); }
   _fB.subVectors(H, A); const len = _fB.length();
   _fB.copy(A).lerp(H, Math.max(0, 1 - 0.12 / len));   // up to the swivel, under the head of the stay
-  Bn.roll(A, _fB, _fU.set(0, 0, 1), rFoot * k, rFoot * k * 0.28, out < 0.04 ? nTie : 0, 0, _cloth, _band, len / 1.1, seed);
+  Bn.roll(A, _fB, _fU.set(0, 0, 1), rFoot * k, rFoot * k * 0.4, out < 0.04 ? nTie : 0, 0, _cloth, _band, Math.max(1, len / 3.5), seed);
   _fU.set(0, 1, 0);
   return out > 0.04;
 }
@@ -1842,7 +1844,7 @@ function buildBigFittings(B, G, glass, D) {
   // Long keel under the larger hulls.
   const kz0 = -2.4, kz1 = bow * 0.62, kd = 0.3 * G.keelK;
   B.tag('keel');
-  if (HULLS.hullOf(G.tier)?.keel) HULLS.buildLongKeel(B, G, KIT, C.bottom, hullFlag('bottom'));   // faired into the garboards (hulls.js)
+  if (HULLS.keelOf(G)) HULLS.buildLongKeel(B, G, KIT, C.bottom, hullFlag('bottom'));   // faired into the garboards (hulls.js)
   else if (!G.yacht) B.box(0.16, kd, kz1 - kz0, C.bottom, 0, keelAt((kz0 + kz1) / 2) - kd / 2 + 0.06, (kz0 + kz1) / 2);   // (the yacht's lead keel is yacht.js's)
   // Channels: planks outboard of the hull that carry the shrouds where the hull is narrower than the rig (unitChains).
   B.tag('channels');
@@ -2037,6 +2039,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
   }
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit
     const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.46];   // (the sloop: clear of the helm's feet)
+    const bn = ze.map((q) => cockpitBench(G, KIT, q)); if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat, against its backrest)
     const e = Math.min(...ze.map(deckEdge)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (up.livewell) { B.tag('livewell'); D.tag('livewell');
       const [xo, y, zc, ww = 0.36] = fit(0.44), dz = t ? 0.62 : 0.5;
@@ -2869,6 +2872,7 @@ function buildPartTiers(B, D, G, up, glass) {
 
   { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones
     const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.42 + (dz - 0.5) / 2, 0.36];   // (the aft face stays where the basic tank's is: the helm's feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
+      const bn = [cockpitBench(G, KIT, z - dz / 2), cockpitBench(G, KIT, z + dz / 2)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat)
       const e = Math.min(deckEdge(z - dz / 2), deckEdge(z + dz / 2)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
       const best = lv('livewell') > 2, dz = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww] = fit(0.48, dz);
