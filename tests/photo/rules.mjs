@@ -1,4 +1,4 @@
-// Photo mode rules with no page (agent photo): the key is free everywhere, the eyes per mode, the light, landscape keys and
+// Photo mode rules with no page (agent photo): the tool bar slot and keys, the eyes per mode, the light, landscape keys and
 // names, the landscape score, the places, and old albums. Prints PASS or FAIL per check and exits 1 on a failure.
 //   node --import ./tests/zone/on-index.mjs tests/photo/rules.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -11,15 +11,20 @@ let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
 const { PHOTO } = R;
 
-// 1. the key: nothing else in the game reads it (every game file but the photo files and the tests)
-const files = [];
-(function walk(d) { for (const f of readdirSync(d)) { if (['tests', 'vendor', 'node_modules', '.git', 'docs'].includes(f) || /shots$/.test(f)) continue; const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(js|html)$/.test(f)) files.push(p); } })(ROOT);
-const users = files.filter((f) => readFileSync(f, 'utf8').includes(`'${PHOTO.key}'`) || readFileSync(f, 'utf8').includes(`"${PHOTO.key}"`));
-ok('the camera key is used by the photo rules only', users.length === 1 && users[0].endsWith('photo-rules.js'), users.map((f) => f.slice(ROOT.length)).join(', '));
-const menu = readFileSync(ROOT + 'menu.js', 'utf8'), tips = readFileSync(ROOT + 'tips.js', 'utf8');
-ok('the controls screen has a Photographs section with the key', /\['Photographs', \[\[kbd\('`'\)/.test(menu));
-ok('the controls screen no longer says to open the camera from the pause menu', !/then open it from the pause menu\. The wheel zooms/.test(menu));
-ok('the camera tip names the key', /the ` key raises it to your eye/.test(tips));
+// 1. the tool bar: the camera is the third slot, everywhere
+const read = (f) => readFileSync(ROOT + f, 'utf8');
+const inv = read('inventory-ui.js'), pl = read('player.js'), menu = read('menu.js'), tips = read('tips.js'), idx = read('index.html'), rp = read('remote-players.js');
+ok('the tool bar has a camera slot on 3 after the spear and the rod', /\{ tool: 'spear', key: '1'[\s\S]{0,120}\{ tool: 'rod', key: '2'[\s\S]{0,120}\{ tool: 'camera', key: '3'/.test(inv) && PHOTO.slot === 'Digit3' && PHOTO.tool === 'camera');
+ok('3 takes the camera in hand in every mode (player.js reads it before the helm branch)', /pressed\.has\('Digit3'\)[^\n]*player\.tool = 'camera'/.test(pl) && pl.indexOf("pressed.has('Digit3')") < pl.indexOf("if (player.mode === 'helm') {\n      boatLocal"));
+ok('3 also works with the bag open', /e\.code === 'Digit3'\) select\('camera'\)/.test(inv));
+ok('no own key any more: nothing reads the old camera key', ![inv, pl, menu, idx, read('photocam.js')].some((t) => t.includes("'Backquote'")));
+ok('the hint bar lists the third tool', (idx.match(/\$\{K\('1'\)\} \$\{K\('2'\)\} \$\{K\('3'\)\} tool/g) || []).length >= 3 && /raise the camera/.test(idx));
+ok('the controls screen has a Photographs section on 3', /\['Photographs', \[\[kbd\('3'\)/.test(menu) && /no limit to the pictures/.test(menu));
+ok('the camera tip names the tool slot', /press 3 to take it in hand/.test(tips));
+ok('friends see the camera: the tool is sent in hand or at the eye', /camera: 3, 'camera-up': 4/.test(rp) && /player\.cameraUp \? 'camera-up' : 'camera'/.test(rp));
+const words = [read('photocam.js'), read('camera-model.js'), read('photo-rules.js'), menu, tips, read('wildlife.js')].join('\n');
+const makers = ['ZnVqaQ==', 'eDEwMA==', 'eHYxMDA=', 'bGVpY2E='].map((b) => Buffer.from(b, 'base64').toString());   // (spelled out of sight so this file names no maker either)
+ok('no maker or model name anywhere, and no box camera left in the text', !makers.some((m) => words.toLowerCase().includes(m)) && !/box camera/i.test(words));
 
 // 2. the eyes
 const p = { x: 10, y: 2, z: -4 };
@@ -75,4 +80,15 @@ ok('an album with landscapes in it loads', !!nw.ph['scene:isle-cliffs@dusk'] && 
 ok('a save with no wildlife record gets an empty album', JSON.stringify(wildData({}).ph) === '{}');
 const wsrc = readFileSync(ROOT + 'wildlife.js', 'utf8');
 ok('landscapes are never paid and never counted as sightings', /function keepScene\(v\)[\s\S]{0,1200}paid: 0/.test(wsrc) && !/function keepScene\(v\)[\s\S]{0,1200}(pay\(|emit\('sighting')/.test(wsrc.slice(wsrc.indexOf('function keepScene'), wsrc.indexOf('function buyCamera'))));
+// 8. the viewfinder readout and the counter
+const ex = R.exposureFor;
+ok('the readout follows the light', ex('day').shutter === '1/1000' && ex('dusk').aperture === 'F2.8' && ex('night').shutter === '1/8' && ex('day', true).aperture === 'F4');
+ok('the exposure scale stays within two stops', ['day', 'dawn', 'dusk', 'night'].every((m) => Math.abs(ex(m).ev) <= 2 && Math.abs(ex(m, true).ev) <= 2));
+ok('the focal length follows the zoom', ex('day', false, 1).focal === 35 && ex('day', false, 2).focal === 70 && ex('day', false, 0).focal === 35);
+ok('the counter: an old save starts at 0, a bad value is mended, there is no limit', R.photoData({}).n === 0 && R.photoData({ photo: { n: -3 } }).n === 0 && R.photoData({ photo: { n: 1e6 } }).n === 1e6 && R.photoData({ photo: 'x' }).n === 0);
+// 9. the model: one mesh, camera-sized, the lens forward, the viewfinder window on the left of the front seen from the front
+const { cameraGeometry, buildCameraModel } = await import('../../camera-model.js');
+const g = cameraGeometry(); g.computeBoundingBox(); const bb = g.boundingBox;
+ok('the camera is about 13 by 9 by 7 cm with the lens forward', bb.max.x - bb.min.x > 0.12 && bb.max.x - bb.min.x < 0.15 && bb.max.y - bb.min.y < 0.1 && bb.max.z > 0.04 && bb.min.z > -0.03, JSON.stringify(bb));
+ok('one geometry shared by every camera, with vertex colours', buildCameraModel().geometry === buildCameraModel().geometry && !!g.getAttribute('color'));
 process.exit(fails ? 1 : 0);

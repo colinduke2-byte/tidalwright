@@ -9,9 +9,11 @@
 //   scoreLandscape(s)        { total 0..100, stars 1..5, words } for a picture of a place, the sun or the sea
 //   isSceneKey(key)          true for a landscape key
 //   clampPitch(p)            the first-person look up and down, in radians (positive is up)
+//   exposureFor(mood, under, zoom)   the viewfinder's readout: { shutter: '1/500', aperture: 'F8', focal: 35, ev: -2..2 }
+//   photoData(g)             a valid state.g.photo ({ n: pictures taken }); an old save has none
 
 export const PHOTO = {
-  key: 'Backquote', keyLabel: '`',   // the key left of 1: free in every mode (every letter and 1 to 6 are taken somewhere)
+  tool: 'camera', slot: 'Digit3', slotLabel: '3',   // the third slot of the tool bar, after the spear (1) and the rod (2)
   // eyes above the player's position (m): seated at the helm (the position is the seat), standing (the position is the feet)
   eye: { helm: 0.86, stand: 1.6, swimAbove: 0.2, diveBelow: 0.35, diveAhead: 0.32 },
   pitch: [-1.35, 1.35],              // radians: nearly straight down to nearly straight up
@@ -94,4 +96,19 @@ export function scoreLandscape(s = {}) {
   const total = Math.round(100 * clamp(w.place * place + w.fill * fill + w.light * light, 0, 1));
   let stars = 1; for (const k of S.stars) if (total >= k) stars++;
   return { place, fill, light, total, stars, words };
+}
+
+// ---- the viewfinder's readout: the light picks a sensible shutter speed and aperture (shown, not simulated)
+const EXPO = { day: ['1/1000', 'F8', 0], dawn: ['1/125', 'F2.8', -0.7], dusk: ['1/125', 'F2.8', -0.7], night: ['1/8', 'F2', -2], under: ['1/250', 'F4', -1] };
+export function exposureFor(mood = 'day', under = false, zoom = 1) {
+  const e = under ? EXPO.under : EXPO[mood] || EXPO.day;
+  return { shutter: e[0], aperture: e[1], ev: e[2], focal: Math.round(PHOTO.focal * clamp(Number(zoom) || 1, 1, 8)) };
+}
+PHOTO.focal = 35;   // mm: the lens at 1x (the wheel crops in up to 4x, as wildlife.js WILD.camera.zoomMax)
+
+/** A valid state.g.photo from anything: { n } pictures taken (no limit: the counter only counts). Changes and returns g.photo. */
+export function photoData(g) {
+  let D = g.photo; if (!D || typeof D !== 'object' || Array.isArray(D)) D = g.photo = {};
+  D.n = Number.isFinite(D.n) && D.n >= 0 ? Math.floor(D.n) : 0;
+  return D;
 }

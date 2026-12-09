@@ -43,6 +43,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { buildCharacter, createAnimator, PALETTES } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { isLookCode, rigOptsFor, shirtOf } from './looks-char.js';   // char: a player's own look (lk in their presence)
+import { buildCameraModel } from './camera-model.js';   // photocam.js: a friend's camera
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -67,7 +68,7 @@ const M = 14, TOOL = 15, SEAT = 16, SN = 17, SX = 18, SY = 19, SZ = 20, SV = 21,
 const KINDS = [null, 'hop', 'dive', 'climb', 'tumble'], KIND_IX = { hop: 1, dive: 2, climb: 3, tumble: 4 };
 
 const MODES = { walk: 0, swim: 1, dive: 2, helm: 3, crew: 4 };
-const TOOLS = { spear: 1, rod: 2 };
+const TOOLS = { spear: 1, rod: 2, camera: 3, 'camera-up': 4 };   // camera: photocam.js, in the hand (3) or at the eye (4)
 const GEAR_IX = { sling: 1, gun: 2, pneu: 3 };
 const ROD_STATES = ['idle', 'charge', 'whip', 'flight', 'wait', 'bite', 'fight', 'landed', 'retract'];
 
@@ -92,7 +93,7 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
   for (const k in a) delete a[k];
   const pos = player.position, vel = player.velocity;
   pl.m = player.mode; pl.x = r2(pos.x); pl.y = r2(pos.y); pl.z = r2(pos.z); pl.f = r2(player.facing || 0);
-  pl.vx = r2(vel.x); pl.vz = r2(vel.z); pl.tool = player.tool === 'rod' ? 'rod' : 'spear'; pl.seat = seat ?? null;
+  pl.vx = r2(vel.x); pl.vz = r2(vel.z); pl.tool = player.tool === 'rod' ? 'rod' : player.tool === 'camera' ? (player.cameraUp ? 'camera-up' : 'camera') : 'spear'; pl.seat = seat ?? null;
   let tr = localTrack.get(player);
   if (!tr) { tr = { sn: 0, last: 'hand', dx: 0, dy: 0, dz: 1, v: 0, r: 0 }; localTrack.set(player, tr); }
   const sp = player.debug?.spear;
@@ -277,6 +278,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   const api = { count: 0, entries, debug: null };
 
   // temps
+  const YAX = new THREE.Vector3(0, 1, 0);
   const _hand = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _proj = new THREE.Vector3(), _tip = new THREE.Vector3(), _bob = new THREE.Vector3();
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), ZAX = new THREE.Vector3(0, 0, 1);
@@ -342,6 +344,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (e.mat) { e.mat.dispose(); e.mat = null; }
     if (e.sling && e.sling.isMesh) e.sling.geometry.dispose();   // the sling's rubber loop (its material is shared)
     e.lamp = e.lampGlow = e.lampLens = null; e.sling = false;
+    if (e.camMesh) { scene.remove(e.camMesh); e.camMesh = null; }   // (its geometry and material are shared)
     for (const k of ['spearMesh', 'rodMesh', 'bobMesh', 'lineMesh', 'gunMesh']) {
       const m = e[k]; if (!m) continue;
       scene.remove(m);
@@ -489,7 +492,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   function animate(e, dt, t, m, tool, hs, c, rs, rf, rt) {
     const S = e.S, cur = e.cur, tk = cur[TK] | 0, kind = KINDS[tk & 7] ?? null;
     S.mode = m === 2 ? 'dive' : m === 1 ? 'swim' : 'walk'; S.speed = hs; S.vy = e.vy; S.yawRate = e.yawRate; S.wade = e.wade;
-    S.grounded = !(cur[AIR] > 0); S.tool = tool === 2 ? 'rod' : 'spear'; S.holding = e.sp.state === 0;
+    S.grounded = !(cur[AIR] > 0); S.tool = tool === 2 ? 'rod' : tool >= 3 ? 'camera' : 'spear'; S.holding = e.sp.state === 0;
     S.charge = tool === 1 ? c : 0; S.throwT = e.throwT / 0.3;
     S.rod = tool === 2 ? rs : 0; S.rodPower = c; S.rodT = rt; S.rodRun = rf; S.reel = rs === 6 || rs === 8 ? 9 : 0;
     S.toolDir = tool === 1 && e.hasDir && !kind && e.sp.state === 0 ? e.tdir : null;      // last frame's spear direction (see updateTools)
@@ -540,8 +543,16 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (e.spearMesh) { e.spearMesh.visible = false; e.spearMesh.scale.z = 1; }
     if (e.gunMesh) e.gunMesh.visible = false;
     if (e.rodMesh) { e.rodMesh.visible = false; e.bobMesh.visible = false; e.lineMesh.visible = false; }
+    if (e.camMesh) e.camMesh.visible = false;
     if (!vis) return;
     rig.hand.getWorldPosition(_hand);
+    if (tool >= 3) {   // a friend's camera (photocam.js): in the hand, or held up at the eye
+      if (!e.camMesh) { e.camMesh = buildCameraModel(); e.camMesh.scale.setScalar(1.25); scene.add(e.camMesh); }
+      const f = cur[F], fx = Math.sin(f), fz = Math.cos(f);
+      if (tool === 4 && rig.head) { rig.head.getWorldPosition(_v); e.camMesh.position.set(_v.x + fx * 0.16, _v.y + 0.04, _v.z + fz * 0.16); }
+      else e.camMesh.position.set(_hand.x + fx * 0.06, _hand.y + 0.02, _hand.z + fz * 0.06);
+      e.camMesh.quaternion.setFromAxisAngle(YAX, f); e.camMesh.visible = true;
+    }
     const water = m === 1 || m === 2;
 
     // ---- spear: carried, thrown, stuck, hauled back

@@ -10,9 +10,9 @@
 //                             straight into the tank, if the aquarium is built and has room (home.capacity('aquarium').fish)
 //   wildlife.data()           the saved record (state.g.wild)
 //
-// 1. Photography. The box camera is bought at the market stall (its own tab). Raise it with the ` key or from the pause menu
-//    (Camera): photocam.js makes it first person (the view at your eyes, from the helm, the deck, ashore, swimming or diving),
-//    a viewfinder over it, the wheel zooms the lens, the left mouse takes the picture, the same key or Esc lowers it. A picture
+// 1. Photography. Your camera is bought at the market stall (its own tab). It is the third tool (3); a left click raises it
+//    (or the pause menu's Camera): photocam.js makes it first person (the view at your eyes, from the helm, the deck, ashore, swimming or diving),
+//    a viewfinder over it, the wheel zooms the lens, the left mouse takes the picture, a right click or Esc lowers it. A picture
 //    with no animal in it is a landscape (PHOTO_HOOKS.scene, from photocam.js): kept in the album as 'scene:<place>', unpaid. Each picture is scored on framing (centred or on a third, filling the frame, nothing cut off), distance
 //    (close for the animal's size, inside the clear water), behaviour (leaping, diving, hunting, a school turning, a bird on
 //    the wing ...) and rarity. scorePhoto() below is the whole formula. The best picture of each animal is kept: it fills
@@ -656,10 +656,10 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
 
   function canUseCamera() { return !state.paused && !(player.indoors) && !!player; }
   function openCamera() {
-    if (!D().cam) { say('You have no camera yet. The market stall on Driftwood Key sells a box camera.'); return false; }
+    if (!D().cam) { say('You have no camera yet. The market stall on Driftwood Key sells one.'); return false; }
     if (C.active || !canUseCamera()) return false;
     C.active = true; C.zoom = 1; C.lensBase = camera.fov; C.lastFov = camera.fov; C.cool = 0.25;
-    vf.classList.add('on'); vfHint.innerHTML = '<kbd>Left mouse</kbd> take a picture · <kbd>Wheel</kbd> zoom · <kbd>`</kbd> or <kbd>Esc</kbd> lower the camera';
+    vf.classList.add('on'); vfHint.innerHTML = '<kbd>Left mouse</kbd> take a picture · <kbd>Wheel</kbd> zoom · <kbd>Right mouse</kbd> or <kbd>Esc</kbd> lower the camera';
     return true;
   }
   function closeCamera() {
@@ -767,6 +767,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   function shoot() {
     if (!C.active || C.cool > 0) return null;
     C.cool = WILD.camera.cooldown; C.flash = 0.18;
+    state.emit('shutter');   // photocam.js: the counter, the sound and the viewfinder's blink
     const best = look();
     if (best && PHOTO_HOOKS.adjust) { try { PHOTO_HOOKS.adjust(best, camera); } catch (e) { console.error(e); } }   // birding.js: a picture at a marked nest
     if (!best || best.score.total < WILD.camera.animalMin) {
@@ -1288,11 +1289,11 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   if (market && market.addTab) market.addTab({ id: 'camera', label: 'Camera', render: () => {
     const d = D(), p = WILD.camera.price, can = state.g.money >= p;
-    if (d.cam) return `<div class="twl-tab"><p>You have the box camera. Raise it to your eye with the <kbd>\`</kbd> key (left of 1) anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
-    return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Box camera</b><span>A wooden camera with a good lens, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
+    if (d.cam) return `<div class="twl-tab"><p>You have your camera. Press <kbd>3</kbd> to take it in hand and click to raise it to your eye, anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
+    return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Camera</b><span>A small camera with a fixed lens and a bright optical viewfinder, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
       + `<div class="twm-val${can ? '' : ' dim'}">${p}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="cam-buy" data-key="cam-buy">Buy</button></div></div>`;
-  }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Press the ` key (left of 1) to raise it to your eye.' } : { note: r.reason, bad: true }; } });
-  const menuEntry = { label: 'Camera', get sub() { return D().cam ? 'Photograph animals and places (the ` key)' : 'Sold at the market stall'; }, run: () => { if (menu && menu.onTitle) return; if (menu && menu.close) menu.close(); setTimeout(() => openCamera(), 0); } };
+  }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Press 3 to take it in hand, then click to raise it to your eye.' } : { note: r.reason, bad: true }; } });
+  const menuEntry = { label: 'Camera', get sub() { return D().cam ? 'Photograph animals and places (tool 3)' : 'Sold at the market stall'; }, run: () => { if (menu && menu.onTitle) return; if (menu && menu.close) menu.close(); setTimeout(() => openCamera(), 0); } };
   function syncMenu() {
     if (!menu || !Array.isArray(menu.extras)) return;
     const want = !menu.onTitle, has = menu.extras.includes(menuEntry);
@@ -1310,7 +1311,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         const d = D(), keys = Object.keys(d.ph).sort((a, b) => d.ph[b][0] - d.ph[a][0]);
         const nView = keys.filter((k) => k.startsWith('scene:')).length, nAnim = keys.length - nView;
         const what = `${nAnim} ${nAnim === 1 ? 'animal' : 'animals'}${nView ? ` and ${nView} ${nView === 1 ? 'place' : 'places'}` : ''}`;
-        let h = `<div class="twl-j"><p class="q">${d.cam ? `${what} in your album. Pictures and rescues have earned ${Math.round(d.paid)} coins.` : 'Buy the box camera at the market stall to take pictures of animals and places.'}</p>`;
+        let h = `<div class="twl-j"><p class="q">${d.cam ? `${what} in your album. Pictures and rescues have earned ${Math.round(d.paid)} coins.` : 'Buy a camera at the market stall to take pictures of animals and places.'}</p>`;
         if (d.cam) {
           h += '<h3>Dr Quayle\'s requests</h3>';
           const lab = labNow(); if (lab) h += '<p class="q">You are near the ketch\'s lab bench: each request needs one star fewer, and research pays half as much again.</p>';

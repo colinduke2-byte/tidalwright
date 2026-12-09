@@ -8,6 +8,7 @@
 //   sfx.oar(inWater, back)   an oar blade going in (with the knock of the oarlock) or coming out (a drip)
 //   sfx.cast(p)              a rod cast, p 0..1 the power
 //   sfx.nibble(), sfx.bite(), sfx.hook()   the tug on the line, the strike, the fish taking the hook
+//   sfx.leaf()               your camera's soft leaf shutter (photocam.js)
 //   sfx.pet(kind, k)         the ship's pet: 'meow' | 'mew' | 'purr' | 'chatter' | 'squawk' | 'whistle' | 'chirp'; k 0..1 how near
 import { audio } from './audio.js';
 
@@ -155,6 +156,11 @@ export const sfx = {
     const c = ready(); if (!c || !gate(c, 'gaff', 0.4)) return;
     const t = c.currentTime + 0.005;
     try { burst(c, t, { type: 'bandpass', f0: 900, f1: 2200, q: 1.2, dur: 0.14, att: 0.05, gain: 0.06 }); thump(c, t + 0.3, 150, 60, 0.12, 0.12); } catch (e) { /* sound is a nicety */ }
+  },
+  leaf() {   // your camera (photocam.js): a small leaf shutter, one soft click with a faint second
+    const c = ready(); if (!c || !gate(c, 'leaf', 0.15)) return;
+    const t = c.currentTime + 0.005;
+    try { burst(c, t, { type: 'bandpass', f0: 3400, q: 3, dur: 0.018, att: 0.001, gain: 0.05 }); burst(c, t + 0.035, { type: 'bandpass', f0: 2600, q: 3, dur: 0.02, att: 0.001, gain: 0.025 }); } catch (e) { /* sound is a nicety */ }
   },
   shutter() {   // the photograph: a plate camera's leaf shutter, two dry clicks
     const c = ready(); if (!c || !gate(c, 'shutter', 0.4)) return;
