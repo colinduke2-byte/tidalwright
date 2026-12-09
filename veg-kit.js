@@ -83,10 +83,16 @@ export const UNDER = {
 };
 
 /**
- * Driftwood Key's building plots (home.js PLOTS, plus the claim post): [x, z, radius m] kept clear of new plants and trails
- * (flora.js, trails.js). Kept here, a plain table, so neither has to load home.js; tests/flora/node.mjs checks it against PLOTS.
+ * Driftwood Key's building plots (home.js PLOTS, plus the claim post), the settler plots (settlers.js PLOTS) and the carving stones
+ * (carvings.js): [x, z, radius m] kept clear of new plants and trails (flora.js, trails.js). Kept here, a plain table, so neither has
+ * to load those modules; tests/flora/node.mjs checks it against all three.
  */
 export const HOME_CLEAR = [
   [-15, 1, 6.5], [-10, -10, 6], [-1, -4, 4], [-11, 15, 7.5], [3, 19, 4.2], [27, 3, 6], [18, 26, 4.2], [35, 22, 5], [39, 28, 6],
   [53, 23, 9], [19, 41, 8], [-14, 41, 6], [-5, -21, 4],
+  // the settler plots (settlers.js PLOTS): half the diagonal of the biggest house a plot takes (SIZE_DIM) plus 1.5 m of yard
+  [34, -21, 5.9], [40, -6, 5], [-36, -14, 5], [-39, 2, 4.3], [-36, 15, 5], [-28, 25, 5.9], [-18, 31, 5], [-6, 31, 5], [4, 34, 4.3],
+  [-27, 8, 5.9], [25, 13, 5],
+  // the two carving stones on the Key (carvings.js), at their present sites and where the layout pass moves them
+  [-34, -16, 2.5], [38, -22, 2.5], [-32.5, -21.5, 2.5], [41.5, -20.5, 2.5],
 ];

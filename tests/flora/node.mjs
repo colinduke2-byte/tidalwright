@@ -2,7 +2,8 @@
 // Checks:
 //  1. every Caribbean plant (flora.js PLANTS) builds, carries the leaf attributes, stays inside its triangle allowance, and its far
 //     look-alike is lighter; the leaf atlas holds the new cells inside its bounds; the wind uniform's default is the old look;
-//  2. Driftwood Key's keep-clear list (veg-kit.js HOME_CLEAR) covers every building plot of home.js PLOTS and the claim post;
+//  2. Driftwood Key's keep-clear list (veg-kit.js HOME_CLEAR) covers every building plot of home.js PLOTS, the claim post, every
+//     settler plot (settlers.js, at its biggest house) and the carving stones on the Key (carvings.js);
 //  3. minutesOnFoot follows Naismith; findPath keeps to its grade limit (it zigzags up a steep hill) and never crosses a wall;
 //  4. every island builds with the plant layers and trails: the expected trails exist, run over land the trail may use, climb no
 //     steeper than the steepest grade allowed between samples, and their corridor is clear of ground cover and shrubs; the new plants
@@ -13,6 +14,8 @@ import * as F from '../../flora.js';
 import * as T from '../../trails.js';
 import { CELLS, FOLIAGE_WIND } from '../../foliage.js';
 import { HOME_CLEAR } from '../../veg-kit.js';
+import { PLOTS as SETTLER_PLOTS, SIZE_DIM } from '../../settlers.js';
+import { CARVINGS } from '../../carvings.js';
 import { PLOTS, CLAIM } from '../../home.js';
 import { ISLANDS } from '../../atlas.js';
 import { makeToonMaterial } from '../../shared.js';
@@ -44,6 +47,11 @@ for (const [id, p] of Object.entries(PLOTS)) {
   if (!HOME_CLEAR.some(([x, z, r]) => Math.hypot(x - p.x, z - p.z) + need <= r + 1.0)) fail(`plot ${id} (${p.x}, ${p.z}) not covered by HOME_CLEAR`);
 }
 if (!HOME_CLEAR.some(([x, z, r]) => Math.hypot(x - CLAIM.x, z - CLAIM.z) < r)) fail('the claim post is not covered by HOME_CLEAR');
+for (const p of SETTLER_PLOTS) {
+  const [w, d] = SIZE_DIM[p.max], need = Math.hypot(w, d) / 2;
+  if (!HOME_CLEAR.some(([x, z, r]) => Math.hypot(x - p.x, z - p.z) + need <= r + 0.01)) fail(`settler plot ${p.id} (${p.x}, ${p.z}) not covered by HOME_CLEAR`);
+}
+for (const c of CARVINGS) if (c.from === 'home' && Math.hypot(c.site.x, c.site.z) < 200 && !HOME_CLEAR.some(([x, z, r]) => Math.hypot(x - c.site.x, z - c.site.z) + 1.2 <= r)) fail(`the ${c.name} (${c.site.x}, ${c.site.z}) is not covered by HOME_CLEAR`);
 
 // 3. trail maths
 console.log('trail maths');
