@@ -110,6 +110,15 @@ ok('the old stoop', (() => { const c = mk('agnes'); run(c, null, 40); const s = 
   ok('seats are given back by day', !!back);
 }
 
+// ---- street lanes: walkers spread across the street, but never onto a waypoint inside a prop
+{
+  const st = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 20, z: 0 }], lanes = new Set([0, 1, 2, 3, 4].map((sd) => FA.laneOf(st, 1, sd).z.toFixed(2)));
+  ok('five lanes across the street, within 0.7 m', lanes.size === 5 && [...lanes].every((z) => Math.abs(+z) <= 0.7 + 1e-9), [...lanes].join());
+  const obs = [{ x: 10, z: 1.0, r: 0.5 }], lane = (sd) => FA.lanes(st, sd, obs, []);
+  ok('a lane that would run into a prop keeps to the street', [0, 1, 2, 3, 4].every((sd) => { const q = lane(sd); return q.every((p, i) => p.x === st[i].x && p.z === st[i].z) || q.every((p) => Math.hypot(p.x - 10, p.z - 1) >= 0.5 + FA.TUNE.laneClear - 1e-9 || p.z <= 0); }), JSON.stringify([0, 1, 2, 3, 4].map((sd) => lane(sd)[1].z)));
+  ok('and a lane away from the prop is kept', [0, 1, 2, 3, 4].some((sd) => lane(sd)[1].z < -0.3));
+}
+
 // ---- weather and light (B10)
 globalThis.__tw = { weather: { state: { rain: 0.9, storm: 0.9, kind: 'storm' } } };
 const c = mk('elowen');

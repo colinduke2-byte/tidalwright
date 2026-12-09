@@ -20,7 +20,7 @@ import { SHARED, LAYER } from './shared.js';
 import { DAY_SECONDS } from './state.js';
 import { ISLANDS } from './atlas.js';
 import { buildCharacter, createAnimator } from './character.js';
-import { folkActs, lookOf as personaOf, laneOf } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
+import { folkActs, lookOf as personaOf, lanes } from './folk-acts.js';   // Phase 9 (charfolk): work, talk, seats, lanterns, oilskins, who they are
 import { shape as cliffShape } from './islands/cliffs.js';
 import * as S from './shore.js';
 import * as Kit from './town-kit.js';
@@ -848,8 +848,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   }
   function routeTo(F, s) {
     F.path.length = 0;
-    const P = netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z));
-    for (let i = 0; i < P.length; i++) F.path.push(laneOf(P, i, F.seed));   // folk-acts.js: each walks their own side of the street, not in single file
+    lanes(netPath(nearestNode(F.x, F.z), nearestNode(s.x, s.z)), F.seed, built.obstacles, F.path);   // folk-acts.js: each walks their own side of the street, not in single file
     if (s.via) F.path.push(clearOfProps(s.via));   // folk-acts.js: a bench seat is stepped into from its open side
     F.path.push(s.tight ? s : clearOfProps(s));
   }
@@ -945,7 +944,9 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
         const blocked = near && F.blockT < 3;
         const sp = blocked ? 0 : (1.25 + (F.seed % 3) * 0.12) * (F.fa.look.pace ?? 1);
         if (d < (p.tight ? 0.1 : 0.6)) F.path.shift();
-        else { F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F); }
+        else { const x0 = F.x, z0 = F.z; F.x += dx / d * Math.min(sp * dt, d) ; F.z += dz / d * Math.min(sp * dt, d); F.yaw = turnTo(F.yaw, Math.atan2(dx, dz), dt * (p.tight ? 9 : 5)); if (!p.tight) slideFolk(F);
+          // folk-acts.js lanes: pinned in a pocket between props (the hulls on the slip), they give up this waypoint for the next
+          F.stallT = sp > 0 && Math.hypot(F.x - x0, F.z - z0) < sp * dt * 0.1 ? (F.stallT ?? 0) + dt : 0; if (F.stallT > 1.5 && F.path.length > 1) { F.path.shift(); F.stallT = 0; } }
         F.S.speed += (sp - F.S.speed) * Math.min(1, dt * 6);
         // the door opens as they come up to it (or go out of it)
         if ((F.st === 'toDoor' || F.st === 'leaving') && (F.x - HD.x) ** 2 + (F.z - HD.z) ** 2 < 3.4 * 3.4) HD.want = true;

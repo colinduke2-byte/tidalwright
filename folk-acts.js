@@ -45,6 +45,8 @@ export const TUNE = {
   slowOld: 0.8,                // an old person's walking pace (town.js multiplies by look.pace)
   maxPeople: 64,               // instances of each prop kind (and contact shadows)
   seatH: 0.475,                // the top of a tavern bench (town-kit bench)
+  laneStep: 0.35,              // m between the five street lanes (-0.7..0.7 m)
+  laneClear: 0.45,             // m a lane keeps from an obstacle's edge, or the walker keeps to the street (town.js slides walkers off at 0.3)
   seatVia: 0.7,                // m behind a bench seat: the walker steps in from there, straight at the table, not across it
   stoolH: 0.4,                 // the work stool
 };
@@ -657,10 +659,28 @@ function createSystem(scene) {
     get stats() { let calls = 1, tris = 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };
 }
 /** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */
+/** A street point moved sideways for this walker (a lane of its own, -0.7..0.7 m), so the town does not walk in single file. */
 export function laneOf(street, i, seed) {
   const p = street[i], a = street[Math.max(0, i - 1)], b = street[Math.min(street.length - 1, i + 1)];
-  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, off = (((seed * 7) % 5) - 2) * 0.35;
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, off = (((seed * 7) % 5) - 2) * TUNE.laneStep;
   return { ...p, x: p.x - dz / d * off, z: p.z + dx / d * off };
+}
+// the least clearance (distance less radius) of a leg a-b from any obstacle
+function legClear(ax, az, bx, bz, obstacles) {
+  let m = Infinity; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+  for (const o of obstacles) { const u = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / L2)), c = Math.hypot(ax + dx * u - o.x, az + dz * u - o.z) - o.r; if (c < m) m = c; }
+  return m;
+}
+/** The route along street points P for this walker, pushed onto out: in their own lane, unless that brings a leg closer to a
+ *  prop than the street itself goes and inside the walkers' slide radius (they would stall against it), then on the street. */
+export function lanes(P, seed, obstacles, out) {
+  const n0 = out.length;
+  for (let i = 0; i < P.length; i++) out.push(laneOf(P, i, seed));
+  if (obstacles && obstacles.length) for (let i = 1; i < P.length; i++) {
+    const a = out[n0 + i - 1], b = out[n0 + i], c = legClear(a.x, a.z, b.x, b.z, obstacles);
+    if (c < TUNE.laneClear && c < legClear(P[i - 1].x, P[i - 1].z, P[i].x, P[i].z, obstacles) - 1e-6) { out.length = n0; for (const q of P) out.push(q); break; }
+  }
+  return out;
 }
 // The acts the animator plays itself once it has named action clips (charanim's S.act and S.seat): the overlay then
 // leaves the body to it and only draws the props. Acts not listed (write, sketch, watch, listen, knead) stay overlays.
