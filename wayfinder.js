@@ -204,6 +204,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
         <p>The long swell runs with the wind. Most days the trade wind and its swell come from the ${F.swell}. A swell holds its direction for hours, so keep it at the same place on the hull.</p>
         <p>Seabirds fly out to sea at dawn and home to land at dusk, and fish near land by day. A high island shows from far off; a low cay only when you are close.</p>
         <p>${on() ? 'Press U at sea to read the signs around you.' : 'In Wayfinder mode, press U at sea to read the signs around you.'}</p>
+        <p>Tavari star-path stones read: ${Object.keys((state.g.carvings && typeof state.g.carvings === 'object') ? state.g.carvings : {}).length} of 6. Each stands on the shore you leave from and shows the star to steer by.</p>
         <p>Landfalls made without a compass: ${got.length ? got.map((I) => `${esc(I.name)} (day ${g.land[I.id]})`).join(', ') : 'none yet'}.</p></div>`;
     } };
   if (journal && journal.addPage) journal.addPage(page);
