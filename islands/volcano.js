@@ -6,6 +6,18 @@ import { TAU, N, fbm, sm, mix, angDiff, ridged, ringNoise, profile, edgeBlend, w
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
 import { emberShape, emberBuild } from '../islands-extra/emberpeak.js';   // Phase 4 (agent T): trail, crater lake, hot springs
+import { streamShape, streamsBuild, rockPools } from '../streams.js';     // Phase 8 (landforms): Fern fall and Shingle run
+import { KEEP, LANDFORMS, keepWeight, bench, strata } from './landform.js';
+
+// Phase 8 land rework: every landform number in one table. The cone, the trail, the crater lake and the hot springs are
+// worked out from the island's ground before these are added (emberpeak.js), so they stand where they did.
+export const LAND = {
+  // wave-cut lava platforms on the rock coast, away from the two black-sand coves, the arches and Black Step
+  benches: [{ th: 2.38, w: 0.12 }, { th: -2.15, w: 0.12 }, { th: 0.3, w: 0.1 }],
+  pools: [{ th: 2.38, n: 6 }, { th: -2.15, n: 5 }, { th: 0.3, n: 4 }],
+  // flows in the sea cliffs and gully walls: dark basalt, red-brown oxidised tops of flows, grey ash beds
+  strata: { bands: ['#2f2b2b', '#3a3433', '#5a3a30', '#2c2828', '#4a4442', '#3d3737', '#6a5a50'], spacing: 1.9, tilt: [-1.2, 0.8], face: [0.74, 0.48], minH: 1.2, k: 0.65 },
+};
 
 const sea = profile([[0, -0.8], [5, -4], [22, -16], [70, -42], [180, -85], [330, -130]]);
 const PEAK = 152, CRATER = 46;
@@ -97,7 +109,19 @@ export function shape(I) {
     if (wall > 0) { tc.copy(basalt).multiplyScalar(0.85 + 0.3 * Math.abs(N(x * 0.9 + z * 0.3, h * 0.08))); out.lerp(tc, wall); }
     return out;
   }
-  return emberShape(I, { height, color, plan: P, geo });
+  const shp = streamShape(I, emberShape(I, { height, color, plan: P, geo }));
+  if (!LANDFORMS.on) return shp;
+  // Phase 8: the wave-cut platforms and the rock layers, faded out round the places other modules fixed on the ground
+  const keep = KEEP.volcano, BENCH = bench(LAND.benches), STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)) });
+  const h1 = shp.height, c1 = shp.color;
+  return Object.assign(Object.create(shp), shp, {
+    height(x, z) {
+      const h = h1(x, z); if (h == null || !Number.isFinite(h) || h < -3.2 || h > 3.6) return h;
+      const k = keepWeight(keep, x, z); if (k <= 0) return h;
+      return mix(h, BENCH(x, z, h, Math.atan2(x - I.x, z - I.z)), k);
+    },
+    color(x, z, h, ny, out) { c1(x, z, h, ny, out); return h > 1.2 && ny < 0.74 ? STRATA(x, z, h, ny, out, (1 - geo(x, z).beach) * keepWeight(keep, x, z)) : out; },
+  });
 }
 
 function arch(b, rng, x, z, th, H) { // a lava-rock sea arch standing in the shallows, parallel to the coast
@@ -166,6 +190,8 @@ export function* build(I, ctx) {
     ...P.coves.map((c, i) => { const R = P.coast(Math.cos(c.th), Math.sin(c.th), c.th); return { name: i ? 'Black sand cove' : 'Ember beach', x: I.x + Math.sin(c.th) * R, y: 0.5, z: I.z + Math.cos(c.th) * R }; }));
   K.anchors.vent = { x: vx, y: vy, z: vz };
   yield* emberBuild(K);   // islands-extra/emberpeak.js
+  yield* streamsBuild(K);  // streams.js
+  yield* rockPools(K, LAND.pools);
   return yield* S.finishIsland(K, null);
 }
 

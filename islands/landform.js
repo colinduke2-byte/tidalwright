@@ -1,0 +1,249 @@
+// Tidewright islands, Phase 8 land rework (agent landforms): pure helpers that give an island's shape more character
+// without moving anything other modules have placed on it. No three.js here except the paint layer's colours.
+//
+//   keepWeight(list, x, z)        0 inside a kept circle (a dive mark, a carving, a nest, a town ...), 1 well clear of it
+//   lobes(defs)                   (th) -> metres added to a radial coast: headlands (+) and coves or bays (-)
+//   makeChannel(def, H0)          a stream bed or a dry valley cut into the ground: { carve(x, z, h), near(x, z), ... }
+//   bench(def)                    a wave-cut rock platform at the foot of a rocky coast (rock pools stand on it)
+//   strata(opts)                  paint layer: rock layers in steep faces, damp soil and gravel along channels
+//
+// Every number an island uses lives in the LAND table of that island's own file or in streams.js; the tables here are the
+// places that must not move (KEEP), checked against the modules that own them by tests/land/landforms-node.mjs.
+import { N, fbm, sm, mix, clamp, angDiff } from './common.js';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Places other modules fixed on the ground at set coordinates. The landform changes fade out inside r + 25 m of each, so
+// the ground under them is what it was. (x, z): world metres; r: m; what: whose place it is.
+// ---------------------------------------------------------------------------------------------------------------------
+export const KEEP = {
+  volcano: [
+    { x: -2741.5, z: 1809.7, r: 30, what: 'cliffdive.js Black Step deck and its landing pool' },
+    { x: -2872, z: 1667, r: 30, what: 'nestclimb.js egret nest, view, foot and feather' },
+    { x: -2910.2, z: 1703.2, r: 12, what: 'nestclimb.js egret foot' },
+    { x: -2546, z: 1693, r: 18, what: 'carvings.js Emberpeak star stone' },
+  ],
+  whalebone: [
+    { x: 997.6, z: 5810.6, r: 34, what: 'cliffdive.js Long Face deck and its landing pool' },
+    { x: 1012, z: 5767, r: 30, what: 'nestclimb.js red-billed tropicbird nest, overlook, foot and feather' },
+  ],
+  cliffs: [
+    { x: -1564.4, z: -3710.5, r: 30, what: 'cliffdive.js Chalk Lip' },
+    { x: -1505, z: -3700, r: 50, what: 'nestclimb.js tropicbird nest, ledge, foot and feather' },
+    { x: -1550, z: -3048, r: 18, what: 'carvings.js Gullhaven star stone' },
+  ],
+  kelprock: [
+    { x: -4339.3, z: -1945.4, r: 26, what: 'cliffdive.js Lee Shelf' },
+    { x: -4358, z: -1893, r: 22, what: 'nestclimb.js brown booby nest, slit, foot and feather' },
+  ],
+};
+export const KEEP_FADE = 25;
+/** Switch for the tests (tests/land/landforms-node.mjs): off, the islands are drawn as before Phase 8. Read when shape() runs. */
+export const LANDFORMS = { on: true };
+
+/** 0 inside any kept circle, rising to 1 by r + fade beyond it. */
+export function keepWeight(list, x, z, fade = KEEP_FADE) {
+  let w = 1;
+  for (let i = 0; i < list.length; i++) {
+    const k = list[i], dx = x - k.x, dz = z - k.z, R = k.r + fade;
+    if (dx > R || dx < -R || dz > R || dz < -R) continue;
+    const d = Math.sqrt(dx * dx + dz * dz); if (d < R) w = Math.min(w, sm(k.r, R, d));
+  }
+  return w;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Coast lobes: Gaussian bumps in bearing. defs: [{ th, w (rad), dr (m, + headland, - cove), sharp (0..1: a narrower tip) }]
+// ---------------------------------------------------------------------------------------------------------------------
+export function lobes(defs) {
+  return (th) => {
+    let r = 0;
+    for (let i = 0; i < defs.length; i++) {
+      const L = defs[i], a = angDiff(th, L.th) / L.w;
+      if (a > 3.5 || a < -3.5) continue;
+      const g = Math.exp(-0.5 * a * a);
+      r += L.dr * (L.sharp ? mix(g, g * g * g, L.sharp) : g);
+    }
+    return r;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Channels: a stream bed or a dry valley.
+// def: {
+//   pts: [[x, z], ...]  control points from the source down to the mouth (world m); smoothed and resampled every `ds` m
+//   w: [w0, w1]         bed half-width at the source and the mouth (m)
+//   wall: [a0, a1]      the slope of the valley sides (rise over run) at the source and the mouth; steep is a ravine
+//   inc: [i0, i1]       how far the bed lies below the ground at the source and from a third of the way down (m)
+//   grade               the least fall of the bed per metre (water always runs downhill)
+//   falls: [{ at, drop }]        at: 0..1 along the channel; the bed steps down `drop` metres there (a waterfall)
+//   pools: [{ at, r, depth }]    a basin of radius r, `depth` below its water, the bed held level across it
+//   water: m            water depth over the bed (0: a dry valley)
+//   rough               noise on the valley sides (m)
+// }
+// H0 is the ground before the cut. The channel works out its bed once, from H0 along its line.
+// ---------------------------------------------------------------------------------------------------------------------
+function chaikin(pts, n) {
+  let p = pts;
+  for (let it = 0; it < n; it++) {
+    const q = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1]; q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+    q.push(p[p.length - 1]); p = q;
+  }
+  return p;
+}
+function resampleXZ(pts, ds) {
+  const out = [[pts[0][0], pts[0][1]]]; let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    let ax = pts[i - 1][0], az = pts[i - 1][1]; const bx = pts[i][0], bz = pts[i][1];
+    let seg = Math.hypot(bx - ax, bz - az);
+    while (carry + seg >= ds) { const t = (ds - carry) / seg; ax += (bx - ax) * t; az += (bz - az) * t; seg = Math.hypot(bx - ax, bz - az); carry = 0; out.push([ax, az]); }
+    carry += seg;
+  }
+  const L = pts[pts.length - 1]; if (carry > ds * 0.3) out.push([L[0], L[1]]);
+  return out;
+}
+
+export function makeChannel(def, H0) {
+  const ds = def.ds ?? 2, P = resampleXZ(chaikin(def.pts, 3), ds), n = P.length;
+  const s = new Float32Array(n);
+  for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  const L = s[n - 1], f = (i) => s[i] / L;
+  const w0 = def.w?.[0] ?? 1.5, w1 = def.w?.[1] ?? w0, a0 = def.wall?.[0] ?? 0.6, a1 = def.wall?.[1] ?? a0;
+  const i0 = def.inc?.[0] ?? 0.4, i1 = def.inc?.[1] ?? 2, grade = def.grade ?? 0.012, water = def.water ?? 0, rough = def.rough ?? 0.6;
+  const falls = (def.falls || []).map((F) => ({ ...F, s: F.at * L })), pools = (def.pools || []).map((Q) => ({ ...Q, s: Q.at * L }));
+  // the bed: the ground less the incision, never rising downstream, stepping down at each fall, level across each pool
+  const g = new Float32Array(n), bed = new Float32Array(n), W = new Float32Array(n), A = new Float32Array(n);
+  for (let i = 0; i < n; i++) { g[i] = H0(P[i][0], P[i][1]); W[i] = mix(w0, w1, f(i)); A[i] = mix(a0, a1, f(i)); }
+  let cur = Infinity;
+  for (let i = 0; i < n; i++) {
+    const inc = mix(i0, i1, sm(0, 0.33, f(i)));
+    let want = g[i] - inc;
+    for (const F of falls) if (s[i] >= F.s && (i === 0 || s[i - 1] < F.s)) cur -= F.drop;
+    let inPool = null; for (const Q of pools) if (Math.abs(s[i] - Q.s) <= Q.r) inPool = Q;
+    if (inPool && i > 0 && s[i - 1] >= inPool.s - inPool.r) want = cur;                // level across the pool
+    cur = i === 0 ? want : Math.min(cur - grade * (s[i] - s[i - 1]), want);
+    bed[i] = cur;
+  }
+  for (const Q of pools) { let lo = 0; while (lo < n - 1 && s[lo] < Q.s) lo++; Q.i = lo; Q.x = P[lo][0]; Q.z = P[lo][1]; Q.level = bed[lo] + water; }
+  for (const F of falls) {
+    let k = 0; while (k < n - 1 && s[k + 1] < F.s) k++;
+    F.i = k; F.x = P[k][0]; F.z = P[k][1]; F.top = bed[k] + water; F.foot = bed[Math.min(n - 1, k + 1)] + water;
+    const dx = P[Math.min(n - 1, k + 1)][0] - P[k][0], dz = P[Math.min(n - 1, k + 1)][1] - P[k][1], l = Math.hypot(dx, dz) || 1; F.dx = dx / l; F.dz = dz / l;
+  }
+  // bounding box and a coarse segment list for the lookups (every second sample)
+  // RV: how far out the valley reaches from the line (its cut fades to nothing there, so a stream crossing a slope does not
+  // leave a wall where the lookups stop): the valley sides would meet level ground about here, plus room to fade
+  const RV = new Float32Array(n);
+  for (let i = 0; i < n; i++) RV[i] = Math.min(def.maxReach ?? 46, W[i] + 4 + 1.6 * Math.max(0, g[i] - bed[i] + 2) / Math.max(0.15, A[i]));
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, reach = 0;
+  for (let i = 0; i < n; i++) {
+    const r = RV[i];
+    reach = Math.max(reach, r);
+    x0 = Math.min(x0, P[i][0] - r); x1 = Math.max(x1, P[i][0] + r); z0 = Math.min(z0, P[i][1] - r); z1 = Math.max(z1, P[i][1] + r);
+  }
+  for (const Q of pools) { const R = Q.r * 2.3; x0 = Math.min(x0, Q.x - R); x1 = Math.max(x1, Q.x + R); z0 = Math.min(z0, Q.z - R); z1 = Math.max(z1, Q.z + R); }
+  const segs = []; for (let i = 0; i < n - 1; i += 2) segs.push(i); if (segs[segs.length - 1] !== n - 1) segs.push(n - 1);
+  const SX = new Float32Array(segs.length), SZ = new Float32Array(segs.length), SS = new Float32Array(segs.length);
+  segs.forEach((i, k) => { SX[k] = P[i][0]; SZ[k] = P[i][1]; SS[k] = s[i]; });
+  // segment boxes (for skipping far segments cheaply)
+  const SR = new Float32Array(segs.length);
+  for (let k = 0; k < segs.length - 1; k++) { let r = 0; for (let i = segs[k]; i <= segs[k + 1]; i++) r = Math.max(r, RV[i]); SR[k] = r; }
+  const out = { d: Infinity, s: 0, i: 0 };
+  /** Distance to the channel line and the arc length there: out { d, s, i } (i: the sample just before). */
+  function near(x, z, o = out) {
+    o.d = Infinity; o.s = 0; o.i = 0;
+    if (x < x0 || x > x1 || z < z0 || z > z1) return o;
+    for (let k = 0; k < SX.length - 1; k++) {
+      const ax = SX[k], az = SZ[k], bx = SX[k + 1], bz = SZ[k + 1], r = SR[k];
+      if ((x < ax - r && x < bx - r) || (x > ax + r && x > bx + r) || (z < az - r && z < bz - r) || (z > az + r && z > bz + r)) continue;
+      const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez, t = l2 > 0 ? clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1) : 0;
+      const qx = ax + ex * t - x, qz = az + ez * t - z, d = Math.sqrt(qx * qx + qz * qz);
+      if (d < o.d) { o.d = d; o.s = mix(SS[k], SS[k + 1], t); }
+    }
+    if (o.d < Infinity) { let i = Math.min(n - 2, Math.max(0, Math.floor(o.s / ds))); while (i > 0 && s[i] > o.s) i--; while (i < n - 2 && s[i + 1] < o.s) i++; o.i = i; }
+    return o;
+  }
+  const at = (arr, i, sv) => { const t = clamp((sv - s[i]) / Math.max(1e-6, s[i + 1] - s[i]), 0, 1); return arr[i] + (arr[i + 1] - arr[i]) * t; };
+  const _q = { d: 0, s: 0, i: 0 };
+  /** The ground with the channel cut into it (h: the ground before). Every cut fades to nothing at its edge (no seams). */
+  function carve(x, z, h) {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return h;
+    for (const Q of pools) { // a rock lip round each pool where the ground falls away below its water (the outflow cuts through it)
+      const ex = x - Q.x, ez = z - Q.z, e2 = ex * ex + ez * ez, R = Q.r * 1.7; if (e2 > R * R) continue;
+      const e = Math.sqrt(e2), lip = Q.level + 0.35 + 0.12 * N(x * 0.7, z * 0.7);
+      if (h < lip) h = mix(h, lip, sm(Q.r * 1.7, Q.r * 1.2, e));
+    }
+    let cut = 0;
+    const q = near(x, z, _q);
+    if (q.d < Infinity) {
+      const i = q.i, b = at(bed, i, q.s), w = at(W, i, q.s), a = at(A, i, q.s), rv = at(RV, i, q.s), d = q.d;
+      if (d < rv) {
+        // the bed: nearly flat, a short steep bank, then the valley side (a little rough so it is not a perfect V)
+        const side = Math.max(0, d - w), nz = rough * N(x * 0.11 + 3.3, z * 0.11 - 1.7) * sm(0, 4, side);
+        let c = b + 0.55 * sm(w * 0.5, w, d) + a * side + nz;
+        // the step at a fall: a steep face, not a slope 2 m long
+        for (const F of falls) { const e = q.s - F.s; if (e > -2.5 && e < 0 && d < w + 6) c = Math.max(c, Math.min(h, F.top - water + 0.55 * sm(w * 0.5, w, d) + a * side + 0.4 * sm(-2.5, -0.8, e))); }
+        if (c < h) cut = (h - c) * sm(rv, Math.max(w + 1, rv * 0.55), d) * sm(-5, -0.5, at(g, i, q.s));   // no trench out across the sea floor
+      }
+    }
+    for (const Q of pools) { // the basin: deepest in the middle, a rim at the water's edge
+      const ex = x - Q.x, ez = z - Q.z, e2 = ex * ex + ez * ez, R = Q.r * 2.3; if (e2 > R * R) continue;
+      const e = Math.sqrt(e2), floor = Math.min(Q.level - 0.12, Q.level - Q.depth * (1 - sm(0, Q.r, e) ** 2));
+      const rim = Q.level + 0.3 * sm(Q.r * 0.92, Q.r * 1.1, e) + 0.7 * Math.max(0, e - Q.r * 1.1);
+      const c = e < Q.r ? floor : rim;
+      if (c < h) cut = Math.max(cut, (h - c) * (e < Q.r ? 1 : sm(R, Q.r * 1.3, e)));
+    }
+    return h - cut;
+  }
+  /** Water surface over the bed at arc length sv (m above the sea), or -Infinity where there is none. */
+  const waterAt = (i, sv) => (water > 0 ? at(bed, i, sv) + water : -Infinity);
+  return { P, s, L, n, bed, ground: g, W, A, RV, falls, pools, water, near, carve, waterAt, box: [x0, z0, x1, z1], reach };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A wave-cut platform: the rock between `lo` and `hi` metres flattened to `level` in a sector of a radial island.
+// def: { th, w (rad), level, lo, hi } ; returns (x, z, h, th) -> h
+// ---------------------------------------------------------------------------------------------------------------------
+export function bench(defs) {
+  return (x, z, h, th) => {
+    if (h < -3.2 || h > 3.6) return h;
+    let k = 0;
+    for (const B of defs) { const a = Math.abs(angDiff(th, B.th)); if (a < B.w * 1.6) k = Math.max(k, sm(B.w * 1.6, B.w, a)); }
+    if (k <= 0) return h;
+    const band = sm(-3.2, -1.2, h) * sm(3.6, 2.0, h), lv = 0.42 + 0.18 * N(x * 0.13 + 1, z * 0.13 - 4) + 0.1 * N(x * 0.6, z * 0.6);
+    return mix(h, lv, k * band);
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Paint: rock layers (strata) in steep faces, and the damp ground along channels. opts: {
+//   bands: [colour, ...]    three.js Colors, repeated up the face; spacing (m), tilt (m of rise per 100 m along +x / +z)
+//   face: [ny0, ny1]        the normal's y where layers start to show and where they are full
+//   minH                    no layers below this height (the beach)
+//   soil, gravel, damp: colours for along the channels; channels: [makeChannel results]
+// }
+// ---------------------------------------------------------------------------------------------------------------------
+const _nq = { d: 0, s: 0, i: 0 };
+export function strata(opts) {
+  const bands = opts.bands || [], sp = opts.spacing ?? 3.2, tx = (opts.tilt?.[0] ?? 0) / 100, tz = (opts.tilt?.[1] ?? 0) / 100;
+  const f0 = opts.face?.[0] ?? 0.8, f1 = opts.face?.[1] ?? 0.55, minH = opts.minH ?? 1.2, k = opts.k ?? 0.75;
+  const chans = opts.channels || [];
+  return (x, z, h, ny, out, keep = 1) => {
+    if (bands.length && ny < f0 && h > minH) {
+      const y = h + tx * x + tz * z + 1.4 * fbm(x * 0.02 + 7, z * 0.02 - 3, 2), u = y / sp, i = Math.floor(u), fr = u - i;
+      const c = bands[((i % bands.length) + bands.length) % bands.length];
+      const edge = sm(0.0, 0.12, fr) * sm(1.0, 0.88, fr);                               // a thin dark seam between layers
+      out.lerp(c, sm(f0, f1, ny) * k * keep * sm(minH, minH + 1.5, h));
+      out.multiplyScalar(1 - 0.18 * (1 - edge) * sm(f0, f1, ny) * keep);
+    }
+    for (let j = 0; j < chans.length; j++) {
+      const C = chans[j]; const b = C.box; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+      const q = C.near(x, z, _nq); if (q.d === Infinity) continue;
+      const w = C.W[q.i];
+      if (C.water > 0 && opts.gravel) out.lerp(opts.gravel, sm(w * 1.25, w * 0.7, q.d) * 0.9);                  // the stony bed
+      if (opts.damp) out.lerp(opts.damp, sm(w + 9, w + 1, q.d) * (C.water > 0 ? 0.55 : 0.35) * sm(0.45, 0.8, ny)); // damp soil and moss on the banks
+      for (const Q of C.pools) { const e = Math.hypot(x - Q.x, z - Q.z); if (e < Q.r * 1.6 && opts.gravel) out.lerp(opts.gravel, sm(Q.r * 1.5, Q.r * 0.9, e) * 0.8); }
+    }
+    return out;
+  };
+}
