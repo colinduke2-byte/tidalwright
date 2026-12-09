@@ -1,0 +1,361 @@
+// Tidewright: the first hour, an optional guided start (docs/drafts/phase9-first-hour.md, the lead's build notes first).
+//
+//   const firstHour = createFirstHour({ state, menu, boat, player, docking, journal, yard, get: () => window.__tw, busy, onTitle });
+//     create it after char-ui.js (it wraps menu.onNewGame after char-ui does)
+//   firstHour.update(dt)   once per frame, paused or not (the journal and the market pause the game; their steps must still count)
+//
+// How it plays. After New game a small card at the bottom offers "Show me the ropes" or "I know my way around". The guided
+// route is a list of steps (STEPS). Each step shows one line near the bottom of the screen and waits; nothing here blocks
+// input, pauses the game or moves the camera. Actions are recorded from the start of the game whatever the current step,
+// so a step whose action the player already did completes as soon as it comes up (the anchor already down, for one).
+// A step that waits long gets one extra line from the nearest character, once.
+//
+// Coins (the lead's decision): the tutorial asks for no purchases. Instead of the draft's purse, mullet and research
+// money paying for the rod holder and the sheet block (25 + 20 + 20 - 35 - 30 = 0), the guided route GIVES the
+// first rod holders (fitted) and the cheapest part that fits the boat (in storage), and pays or takes no coins.
+// Skipping, turning the guide off in Settings and finishing all grant the same two gifts exactly once, so every route ends
+// with the same parts and the same coins.
+//
+// Keys come from the live Controls table (menu.js CONTROLS), never from the draft's letters.
+// Save: state.g.firstHour (optional; see firstHourOf). A save without it is a game from before this, which is not offered
+// the guide and gets no gifts. The pure parts (firstHourOf, sampleFlags, record, advance, grantGifts, skipFirstHour, keyOf, promptOf)
+// run in node: tests/firsthour/rules.mjs.
+import { ISLANDS } from './atlas.js';
+import { CONTROLS } from './menu.js';
+import { UPGRADES, partFits, KIND_OF, slotCap } from './shipyard.js';
+
+export const TUNING = {
+  steerKnots: 1,          // the steer step: a reach counts once she moves this fast (a boat at rest reads as a beam reach)
+  reachKnots: 3,          // the trim step: this fast on a reach...
+  reachS: 4,              // ...for this many seconds
+  knots: 1.943844,        // m/s to knots
+  inIrons: 0.62,          // rad off the bow: closer than this is head to wind (ocean.js POINTS_OF_SAIL)
+  upwind: 1.9,            // rad: a side counts for a tack while the wind is forward of this
+  downwind: 2.3,          // rad: past this the boat is running, and the tack watch starts again (a gybe is not a tack)
+  tackKnots: 1,           // she must still be moving after the turn
+  gullR: 950,             // m from Gullhaven's centre: a waypoint this close marks it
+  nudgeS: 150,            // s of play on one step before its one extra line
+  offerS: 1.2,            // s of play after New game before the offer card shows (after the character maker closes)
+  hintBottomPx: 24,       // the hint sits this far above the bottom edge
+  syncS: 0.5,             // s between Settings checkbox refreshes
+};
+
+const GULL = ISLANDS.find((I) => I.id === 'cliffs');
+
+/** The steps of the guided route, in order. flag: the recorded action that completes it. who/say: the character's line when
+ *  the step comes up (the "why"); prompt: the one-line hint (the "what", under 12 words, keys as {action}); nudge: one extra line. */
+export const STEPS = [
+  { id: 'steer', flag: 'reach', who: 'Demelza', say: 'Bring the wind round until it comes across your side.',
+    prompt: 'Steer with {steer} until the wind is on your side.', nudge: 'Turn the bow away from the wind a little more.' },
+  { id: 'trim', flag: 'speed', who: 'Demelza', say: 'Ease the sheet until the sail draws without flapping.',
+    prompt: 'Trim with {trim} until she makes 3 knots.', nudge: 'Let the sail out until it stops shaking, then bring it in a touch.' },
+  { id: 'tack', flag: 'tack', who: 'Demelza', say: 'Carry your way through the wind, then let her settle.',
+    prompt: 'Steer with {steer} through the wind onto the other side.', nudge: 'Get some speed first, then turn steadily through the wind.' },
+  { id: 'anchor', flag: 'anchored', who: 'Demelza', say: 'Drop it over the pale sand and give her time to settle.',
+    prompt: 'Press {anchor} to drop the anchor.', nudge: 'Put the anchor down over the pale sand near the beach.' },
+  { id: 'rod', flag: 'rod', who: 'Demelza', say: 'Take the rod now the boat has stopped.',
+    prompt: 'Press {rod} to take the rod in hand.', nudge: 'The rod is your second tool.' },
+  { id: 'cast', flag: 'cast', who: 'Demelza', say: 'A short cast will reach the fish from here.',
+    prompt: 'Hold {cast}, then let go to cast.', nudge: 'Try the little ripple beside the boat.' },
+  { id: 'catch', flag: 'caught', who: 'Demelza', say: 'French grunts and yellowtail snappers feed over this sand. Wait for the float to go right under.',
+    prompt: 'Click {strike} as the float goes under. Hold to reel.', nudge: 'Let the float go right under before you strike.' },
+  { id: 'weigh', flag: 'weighed', who: 'Demelza', say: 'Anchor up before you fill the sail.',
+    prompt: 'Press {anchor} to raise the anchor.', nudge: 'The anchor has to come up before she will sail.' },
+  { id: 'dock', flag: 'moored', who: 'Demelza', say: 'Bring her in to the jetty slowly. She carries on a little after you ease the sail.',
+    prompt: 'Come alongside the jetty slowly and press {moor} to moor.', nudge: 'Ease the sail early and come in nearly parallel to the jetty.' },
+  { id: 'sell', flag: 'sold', who: 'Demelza', say: 'The fish stall by the dock pays for anything fresh.',
+    prompt: 'Press {use} at the fish stall to sell your catch.', nudge: 'The fish stall stands at the root of the dock.' },
+  { id: 'mark', flag: 'marked', who: 'Demelza', say: 'Mark Gullhaven before you take the boat out.',
+    prompt: 'Press {map}, then click Gullhaven to mark it.', nudge: 'Gullhaven is the big island to the north-west.' },
+  { id: 'gull', flag: 'mooredGull', who: 'Morwenna', say: 'Ease the sail early on the way in. She will carry on a little.',
+    prompt: 'Sail to Gullhaven and moor at the quay with {moor}.', nudge: 'Ease your sail before you reach the quay.' },
+  { id: 'yard', flag: 'yard', who: 'Piran', gift: true, say: '',   // the line names the gifts (giftLine)
+    prompt: 'Press {use} at the shipwright\'s slip to see your gifts.', nudge: 'The slip is beside the quay, where the boats are hauled out.' },
+  { id: 'dive', flag: 'dived', who: 'Dr Quayle', say: 'Go down beside the quay and look at the bottom, then come back up.',
+    prompt: 'Go over the side, then press {dive} to dive.', nudge: 'Step off the quay into the water first.' },
+  { id: 'journal', flag: 'journal', who: 'Dr Quayle', say: 'Everything you have found today is in the journal now.',
+    prompt: 'Press {journal} to open the journal.', nudge: 'The journal keeps every creature and place you find.' },
+];
+export const STEP_IDS = STEPS.map((s) => s.id);
+const STEP_BY = Object.fromEntries(STEPS.map((s) => [s.id, s]));
+export const FINISH_LINE = { who: 'Demelza', say: 'That is your first hour done. The journal has the rest.' };
+
+// ---------- keys, from the live Controls table ----------
+/** Where each prompt's key is found in menu.js CONTROLS: a test on the row's description. */
+export const KEY_ROWS = {
+  steer: /^Steer$/, trim: /^Trim the sails$/, anchor: /^Drop or raise the anchor$/, rod: /^Take the rod in hand$/,
+  cast: /^Hold to cast/, strike: /^Float bait: click when the float goes under/, moor: /throw the lines and moor/,
+  use: /^Use what is nearby/, map: /^Map:/, dive: /^Dive, and keep going down$/, journal: /^Journal:/,
+};
+const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+/** The keys of one action as the Controls card lists them: ['A', 'D'], or null when the table has no such row. */
+export function keyOf(action, controls = CONTROLS) {
+  const re = KEY_ROWS[action]; if (!re) return null;
+  for (const [, rows] of controls) for (const [k, text] of rows) {
+    if (!re.test(text)) continue;
+    const keys = [...String(k).matchAll(/<kbd>(.*?)<\/kbd>/g)].map((m) => unesc(m[1]));
+    return keys.length ? keys : [String(k)];
+  }
+  return null;
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** A step's prompt with its keys filled in: html (keys in <kbd>) or plain text. */
+export function promptOf(step, { html = false, controls = CONTROLS } = {}) {
+  return step.prompt.split(/(\{[a-z]+\})/).map((part) => {
+    const m = /^\{([a-z]+)\}$/.exec(part);
+    if (!m) return html ? esc(part) : part;
+    const keys = keyOf(m[1], controls) || ['?'];
+    return html ? keys.map((k) => `<kbd>${esc(k)}</kbd>`).join(' ') : keys.join(' ');
+  }).join('');
+}
+
+// ---------- the gifts ----------
+/** The two gifts for a boat tier: the first rod holders, and the cheapest part on sale that fits her (not a rare one). */
+export function giftsFor(tier = 0, ups = UPGRADES, fits = partFits) {
+  let cheap = null, best = Infinity;
+  for (const k of Object.keys(ups)) {
+    if (k === 'rods' || !fits(tier, k)) continue;
+    const lv = ups[k].levels[0]; if (!lv || lv.rare) continue;
+    if (lv.price < best) { best = lv.price; cheap = k; }
+  }
+  return { fit: 'rods', store: cheap };
+}
+/** Gives the gifts once: the rod holders fitted to the boat being sailed when she has a free slot of their kind (storage
+ *  otherwise), the cheap part in storage. Returns true when it gave them now. Pays and takes no coins. */
+export function grantGifts(g, cat = {}) {
+  const fh = firstHourOf(g); if (fh.gifts) return false;
+  const ups = cat.UPGRADES || UPGRADES, fits = cat.partFits || partFits, kindOf = cat.KIND_OF || KIND_OF, cap = cat.slotCap || slotCap;
+  const y = g.yard; if (!y || typeof y !== 'object' || !y.fleet) return false;   // shipyard.js makes it on load; wait until it has
+  if (!Array.isArray(y.store)) y.store = [];
+  const tier = y.tier | 0, boat = y.fleet[tier]; if (!boat) return false;
+  if (!boat.up || typeof boat.up !== 'object') boat.up = {};
+  const { fit, store } = giftsFor(tier, ups, fits);
+  const kind = kindOf[fit], used = Object.keys(boat.up).filter((k) => kindOf[k] === kind && (boat.up[k] | 0) > 0).length;
+  if (fits(tier, fit) && !(boat.up[fit] | 0) && used < cap(tier, kind)) boat.up[fit] = 1; else y.store.push({ k: fit, lv: 1 });
+  if (store) y.store.push({ k: store, lv: 1 });
+  fh.gifts = 1;
+  return true;
+}
+/** The shipwright's line for the gifts, in a plain sentence. */
+export function giftLine(tier = 0, ups = UPGRADES, fits = partFits) {
+  const { fit, store } = giftsFor(tier, ups, fits);
+  const a = ups[fit].levels[0].name, b = store ? ups[store].levels[0].name.toLowerCase() : '';
+  return `${a} are fitted${b ? `, and a ${b} waits in storage` : ''}. Both are gifts, to start you off.`;
+}
+
+// ---------- the save record ----------
+export const freshFirstHour = () => ({ v: 1, choice: null, at: STEP_IDS[0], seen: {}, said: {}, nudged: {}, gifts: 0, off: false, done: false });
+/** state.g.firstHour, created or repaired in place. A save without it is from before the guide: done, never offered. */
+export function firstHourOf(g) {
+  if (!g || typeof g !== 'object') return freshFirstHour();
+  let f = g.firstHour;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) f = g.firstHour = { ...freshFirstHour(), choice: 'old', done: true };
+  if (![null, 'guided', 'skipped', 'old', 'none'].includes(f.choice)) f.choice = null;
+  if (!STEP_BY[f.at]) f.at = STEP_IDS[0];
+  for (const k of ['seen', 'said', 'nudged']) if (!f[k] || typeof f[k] !== 'object' || Array.isArray(f[k])) f[k] = {};
+  f.gifts = f.gifts ? 1 : 0; f.off = !!f.off; f.done = !!f.done; f.v = 1;
+  return f;
+}
+/** "I know my way around", or the guide turned off before the end: the gifts, and the guide is over. */
+export function skipFirstHour(g, cat) {
+  const f = firstHourOf(g);
+  if (f.choice === null) f.choice = 'skipped';
+  grantGifts(g, cat); f.done = true;
+  return f;
+}
+/** Moves past every step whose action is recorded. Returns the ids completed now. Gift steps give the gifts on the way. */
+export function advance(g, cat) {
+  const f = firstHourOf(g), out = [];
+  if (f.done || f.choice !== 'guided') return out;
+  let i = STEP_IDS.indexOf(f.at);
+  while (i < STEPS.length) {
+    const s = STEPS[i];
+    if (s.gift) grantGifts(g, cat);
+    if (!f.seen[s.flag]) break;
+    out.push(s.id); i++;
+  }
+  if (i >= STEPS.length) { f.done = true; grantGifts(g, cat); f.at = STEP_IDS[STEPS.length - 1]; } else f.at = STEP_IDS[i];
+  return out;
+}
+
+/** The actions true right now, from the live game (pure: ctx = { boat, player, fishing, docking, journal, yard, g }; run
+ *  carries the timers between frames). Returns flag names; the caller records them into firstHour.seen. */
+export function sampleFlags(ctx, run, dt = 0) {
+  const out = [], { boat, player, fishing, docking, journal, yard, g } = ctx;
+  if (boat) {
+    const reach = boat.pointOfSail === 'Beam reach' || boat.pointOfSail === 'Broad reach', kn = Math.abs(boat.speed || 0) * TUNING.knots;
+    if (reach && kn >= TUNING.steerKnots) out.push('reach');
+    run.reachT = reach && kn >= TUNING.reachKnots ? (run.reachT || 0) + dt : 0;
+    if (run.reachT >= TUNING.reachS) out.push('speed');
+    const a = Math.abs(boat.twa || 0), side = Math.sign(boat.twa || 0);
+    if (a > TUNING.downwind) run.side = 0;
+    else if (a >= TUNING.inIrons && a <= TUNING.upwind && side) {
+      if (run.side && side !== run.side && kn >= TUNING.tackKnots) out.push('tack');
+      run.side = side;
+    }
+    const anc = boat.anchorState || (boat.anchored ? 'set' : 'up');
+    if (anc === 'set') { out.push('anchored'); run.down = true; }
+    if (run.down && anc === 'up') out.push('weighed');
+  }
+  if (player) {
+    if (player.tool === 'rod') out.push('rod');
+    if (player.mode === 'dive') out.push('dived');
+  }
+  if (fishing && ['flight', 'wait', 'bite', 'fight', 'landed', 'gaff'].includes(fishing.state)) out.push('cast');
+  if (docking && docking.moored) {
+    out.push('moored');
+    const id = docking.mooring && docking.mooring.berth && String(docking.mooring.berth.id);
+    if (id && id.split(':')[0] === 'gull') out.push('mooredGull');
+  }
+  if (journal && journal.isOpen) out.push('journal');
+  if (yard && yard.isOpen) out.push('yard');
+  if (g) {
+    if (g.stats && (g.stats.sold | 0) > 0) out.push('sold');
+    if ((g.stats && (g.stats.caught | 0) > 0)) out.push('caught');
+    const w = g.waypoint;
+    if (w && GULL && Number.isFinite(w.x) && Math.hypot(w.x - GULL.x, w.z - GULL.z) <= TUNING.gullR) out.push('marked');
+  }
+  return out;
+}
+
+/** Records sampled flags into the save. "Weighed" means raised since the anchor last went down, so it is cleared while
+ *  the anchor is down (an earlier raise does not finish the weigh step while she lies at anchor for the fish). */
+export function record(f, flags) {
+  if (flags.includes('anchored')) delete f.seen.weighed;
+  for (const flag of flags) f.seen[flag] = 1;
+  return f;
+}
+
+// ---------- the running game ----------
+const CSS = `
+.twfh-hint { position: fixed; left: 50%; bottom: calc(${TUNING.hintBottomPx}px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 31;
+  max-width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 8px 14px; border-radius: 10px; background: rgba(8, 30, 46, 0.8); color: #eaf7ff;
+  font: 13.5px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: none; opacity: 0; transition: opacity .3s; }
+.twfh-hint.on { opacity: 1; }
+.twfh-hint kbd { background: rgba(255,255,255,0.14); border-radius: 4px; border-bottom: 2px solid rgba(255,255,255,0.18); padding: 0 6px; font: inherit; color: #ffd27a; }
+.twfh-hint small { color: #a9cbe0; margin-right: 8px; font-variant-numeric: tabular-nums; }
+.twfh-offer { position: fixed; left: 50%; bottom: calc(${TUNING.hintBottomPx}px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 32;
+  display: none; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 10px; background: rgba(8, 30, 46, 0.86); color: #eaf7ff;
+  font: 13.5px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; box-shadow: 0 3px 14px rgba(0,0,0,0.25); }
+.twfh-offer.on { display: flex; }
+.twfh-offer button { appearance: none; border: 0; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; background: rgba(255,255,255,0.1); color: #eaf7ff; }
+.twfh-offer button:hover { background: rgba(255,255,255,0.2); }
+.twfh-offer button.twfh-yes { background: #ffd27a; color: #10293a; font-weight: 600; }
+.twfh-offer button.twfh-yes:hover { background: #ffdd96; }
+@media (prefers-reduced-motion: reduce) { .twfh-hint { transition: none; } }
+`;
+
+export function createFirstHour({ state, menu = null, boat = null, player = null, docking = null, journal = null, yard = null, get = () => null,
+  busy = () => false, onTitle = () => false }) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  let hintEl = null, offerEl = null, setEl = null, noteEl = null, shown = '', offerOn = false, playT = 0, stepT = 0, syncT = 0;
+  const run = {};
+  const fh = () => firstHourOf(state.g);
+  const say = (who, line) => { if (line) state.emit('message', `${who}: "${line}"`); };
+
+  if (doc) {
+    const st = doc.createElement('style'); st.textContent = CSS; doc.head.appendChild(st);
+    hintEl = doc.createElement('div'); hintEl.className = 'twfh-hint'; hintEl.setAttribute('role', 'status'); hintEl.setAttribute('aria-live', 'polite');
+    offerEl = doc.createElement('div'); offerEl.className = 'twfh-offer'; offerEl.setAttribute('role', 'group'); offerEl.setAttribute('aria-label', 'Guided first hour');
+    offerEl.innerHTML = '<span>Would you like a guided first hour?</span><button type="button" class="twfh-yes" data-fh="guided">Show me the ropes</button><button type="button" data-fh="skip">I know my way around</button>';
+    // the card's own clicks stay with it; everything around it reaches the game
+    for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'wheel', 'contextmenu']) offerEl.addEventListener(t, (e) => e.stopPropagation());
+    offerEl.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-fh]'); if (b) { choose(b.dataset.fh); b.blur(); } });
+    doc.body.append(hintEl, offerEl);
+    // Settings: one switch in the existing panel (settings.js has no hook for rows; its panel stops its own events)
+    const panel = doc.getElementById('twgPanel');
+    if (panel) {
+      const box = doc.createElement('div');
+      box.innerHTML = '<h3>Help</h3><div class="twg-row"><label for="twfhOn">Guided first hour</label><input id="twfhOn" type="checkbox"><div class="twg-note twg-full" id="twfhNote"></div></div>';
+      panel.append(...box.childNodes);
+      setEl = doc.getElementById('twfhOn'); noteEl = doc.getElementById('twfhNote');
+      setEl.addEventListener('change', () => { setGuide(setEl.checked); setEl.blur(); });
+    }
+  }
+
+  function enterStep(id) {
+    const f = fh(), s = STEP_BY[id]; stepT = 0;
+    if (!s || f.said[id]) return;
+    f.said[id] = 1;
+    say(s.who, s.gift ? giftLine(state.g.yard ? state.g.yard.tier | 0 : 0) : s.say);
+  }
+  function choose(how) {
+    const f = fh(); if (f.choice !== null) return;
+    if (how === 'guided') {
+      f.choice = 'guided';
+      const was = f.at; advance(state.g); if (f.done) finish(); else { enterStep(f.at); if (was !== f.at) stepT = 0; }
+    } else { skipFirstHour(state.g); say('Piran', `Fair winds, then. ${giftLine(state.g.yard ? state.g.yard.tier | 0 : 0)}`); }
+    state.emit('change'); sync(true);
+  }
+  function finish() { const f = fh(); grantGifts(state.g); if (!f.said.__end) { f.said.__end = 1; say(FINISH_LINE.who, FINISH_LINE.say); } }
+  /** The Settings switch: off gives the gifts (the same end as skipping or finishing); on picks the guide up where it was. */
+  function setGuide(on) {
+    const f = fh();
+    if (f.done) { sync(true); return; }
+    if (!on) { if (f.choice === null) { skipFirstHour(state.g); } else { f.off = true; grantGifts(state.g); } }
+    else { f.off = false; if (f.choice === null) choose('guided'); else enterStep(f.at); }
+    state.emit('change'); sync(true);
+  }
+  function sync(force = false) {
+    if (!setEl) return;
+    const f = fh(), on = !f.done && !f.off && f.choice !== 'skipped';
+    if (force || setEl.checked !== on) setEl.checked = on;
+    setEl.disabled = f.done;
+    const note = f.done ? (f.choice === 'guided' ? 'You have finished the first hour.' : 'The guide is over for this game.')
+      : f.off ? 'Off. Turn it on to pick up where you left off.' : 'One line at a time near the bottom of the screen.';
+    if (noteEl.textContent !== note) noteEl.textContent = note;
+  }
+
+  // a new game: offered the guide (a Creative sandbox is not); a loaded save keeps its own record (or none: an older game)
+  if (menu) {
+    const prev = menu.onNewGame;
+    menu.onNewGame = (...a) => {
+      if (prev) prev(...a);
+      const creative = state.g.mode && state.g.mode.id === 'creative';
+      state.g.firstHour = creative ? { ...freshFirstHour(), choice: 'none', done: true } : freshFirstHour();
+      playT = 0; stepT = 0; for (const k of Object.keys(run)) delete run[k]; sync(true);
+    };
+  }
+  state.on('load', () => { playT = 0; stepT = 0; for (const k of Object.keys(run)) delete run[k]; firstHourOf(state.g); sync(true); });
+  state.on('catch', () => { const f = fh(); if (!f.done) f.seen.caught = 1; });
+
+  function show(html) {
+    if (!hintEl || html === shown) return;
+    shown = html;
+    if (html) { hintEl.innerHTML = html; hintEl.classList.add('on'); } else hintEl.classList.remove('on');
+  }
+  function showOffer(on) { if (offerEl && on !== offerOn) { offerOn = on; offerEl.classList.toggle('on', on); } }
+
+  function update(dt) {
+    if (onTitle() || !state.g) { show(''); showOffer(false); return; }
+    const f = fh();
+    if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); }
+    if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
+    if (f.done) { show(''); showOffer(false); return; }
+    // record what the player has done, on every step and before the choice (an action done early still counts)
+    const T = get() || {};
+    record(f, sampleFlags({ boat, player, fishing: T.fishing, docking, journal, yard, g: state.g }, run, state.paused ? 0 : dt));
+    const hold = busy();
+    if (!hold) playT += dt;
+    if (f.choice === null) { show(''); showOffer(!hold && !f.off && playT >= TUNING.offerS); return; }
+    showOffer(false);
+    if (f.choice !== 'guided') return;
+    const was = f.at, doneNow = advance(state.g);
+    if (f.done) { finish(); show(''); return; }
+    if (doneNow.length || was !== f.at) enterStep(f.at);
+    if (f.off || hold) { show(''); return; }
+    stepT += dt;
+    const s = STEP_BY[f.at];
+    if (stepT >= TUNING.nudgeS && !f.nudged[s.id]) { f.nudged[s.id] = 1; say(s.who, s.nudge); }
+    show(`<small>${STEP_IDS.indexOf(s.id) + 1} of ${STEPS.length}</small> ${promptOf(s, { html: true })}`);
+  }
+
+  return {
+    update, choose, setGuide,
+    get record() { return fh(); },
+    get step() { const f = fh(); return f.done || f.choice !== 'guided' ? null : f.at; },
+    get offering() { return offerOn; },
+    get hint() { return hintEl && hintEl.classList.contains('on') ? hintEl.textContent : ''; },
+  };
+}

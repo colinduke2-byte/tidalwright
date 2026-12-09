@@ -93,7 +93,7 @@ const WAVE = `<div class="twm-wave" aria-hidden="true"><svg viewBox="0 0 480 28"
   <g><path d="${wavePath(5, 120, 0, 12)}" stroke="#a9cbe0" stroke-width="1.6" opacity=".9"/></g>
   <g><path d="${wavePath(4, 160, 1.7, 18)}" stroke="#ffd27a" stroke-width="1.2" opacity=".65"/></g></svg></div>`;
 
-const CONTROLS = [
+export const CONTROLS = [   // (exported: firsthour.js builds its prompts from it)
   ['Sailing', [[kbd('A', 'D'), 'Steer'], [kbd('W', 'S'), 'Trim the sails'], [kbd('Space'), 'Switch to the underwater view'],
     [kbd('X'), 'Drop or raise the anchor'], [kbd('R'), 'Reef the sails in strong wind'],
     [kbd('O'), 'Oars out or in: row with W and S when the wind is no use'], [kbd('G'), 'Choose the next group of sails to trim (boats with more than one mast)'],

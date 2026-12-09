@@ -123,6 +123,7 @@ import { createEncounters } from './encounters.js';
 import { createIslandLife } from './island-life.js';
 import { createJournal } from './journal.js';
 import { createAchievements } from './achievements.js';
+import { createFirstHour } from './firsthour.js';                         // the first hour: an optional guided start, offered on New game
 import * as shoreKit from './shore.js';
 import './flora.js';                                                    // Phase 8 plants: the Caribbean plant layers on every island (registers with shore.js)
 import { createTrails } from './trails.js';                              // Phase 8 plants: the island trails, the manchineel, the wind in the leaves
@@ -503,6 +504,7 @@ menu.onNewGame = () => resetWorld();
 menu.onContinue = () => applyWorld();
 const skills = createSkills({ state, player, boat, menu, activities });   // char: the skills page in the pause menu
 const charLooks = createCharLooks({ scene, state, player, renderer, menu, net, world, town, activities, wrecks, palette: () => net.myPal || 'islander' });   // char: after onNewGame (it wraps it)
+const firstHour = createFirstHour({ state, menu, boat, player, docking, journal, yard, get: () => window.__tw, busy: () => state.paused || panelOpen(), onTitle: () => menu.onTitle });   // after char-ui.js (it wraps onNewGame after it)
 setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave every minute of play
 
 // Rod fishing is optional: the demo runs without fishing.js.
@@ -634,6 +636,7 @@ function stepWeather(dt, t) {
   weather.update(dt, t, focus);
 }
 function step(dt) {
+  firstHour.update(dt);   // paused or not: the journal and the market pause the game, and their steps still count
   if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
     if (menu.onTitle) cam.orbit += dt * 0.08;
     clock.t += dt; SHARED.time.value = clock.t;
@@ -861,7 +864,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
