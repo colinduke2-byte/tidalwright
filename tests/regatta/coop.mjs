@@ -63,7 +63,7 @@ try {
       for (let k = 1; k <= n; k++) { __tw.boat.position.set(ax + (bx - ax) * k / n, 0, az + (bz - az) * k / n); __tw.boat.heading = hd; __tw.boat.speed = 0; __tw.advance(1 / 30); }
     }
   }, pts);
-  await adv(3);
+  await adv(4);   // the finish reaches the guest through the local transport's lag
   const fin = await Promise.all([A, B].map((p) => p.evaluate(() => ({ s: __tw.regatta.status(), sheet: document.querySelector('.twr-sheet')?.innerText || '', best: __tw.regatta.data().best.triangle || null }))));
   ok(fin[0].s && fin[0].s.phase === 'done' && fin[0].best, `the host finishes and keeps the time (${fin[0].best ? fin[0].best.t : '?'} s)`);
   ok(/results/i.test(fin[1].sheet) && fin[1].best && Math.abs(fin[1].best.t - fin[0].best.t) < 1.5, `the guest gets the sheet and keeps the time as crew (${fin[1].best ? fin[1].best.t : '?'} s)`);
