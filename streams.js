@@ -28,16 +28,16 @@ import * as SH from './shore.js';
 // =====================================================================================================================
 export const STREAMS = [
   { id: 'fern-fall', name: 'Fern fall', isle: 'volcano', kind: 'fall',
-    pts: [[2.6, 112], [2.63, 138], [2.66, 163], [2.69, 186], [2.71, 204], [2.72, 214], [2.73, 230], [2.74, 252], [2.73, 276], [2.71, 298], [2.70, 318]],
-    w: [0.9, 2.2], wall: [1.1, 0.9], inc: [0.5, 3.4], grade: 0.03, water: 0.16, rough: 0.9,
+    pts: [[2.6, 112], [2.63, 138], [2.66, 163], [2.69, 186], [2.71, 204], [2.72, 214], [2.73, 230], [2.74, 252], [2.7, 276], [2.66, 298], [2.63, 318]],
+    w: [0.9, 2.2], wall: [1.1, 0.9], inc: [1.3, 3.4], grade: 0.03, water: 0.16, rough: 0.9,
     falls: [{ at: 0.42, drop: 12 }], pools: [{ at: 0.48, r: 6.2, depth: 2.2 }],
     look: { water: '#3f8f94', deep: '#163c40', foam: 0.9, mist: true, stones: 26, ferns: 70 },
     fauna: ['Spotted stream goby (Sicydium punctatum)', 'Freshwater fan shrimp (Atya innocous)'],
     swim: 'never', note: 'A white ribbon over black rock into a dark pool, with a steady low roar. No swimming below the fall: the water churns over rock. No drinking.' },
   { id: 'shingle-run', name: 'Shingle run', isle: 'volcano', kind: 'run',
     pts: [[-1.06, 146], [-1.1, 164], [-1.15, 180], [-1.21, 195], [-1.28, 207], [-1.35, 216], [-1.42, 223], [-1.48, 229], [-1.54, 236], [-1.58, 246], [-1.6, 256]],
-    w: [0.8, 1.9], wall: [0.45, 0.3], inc: [0.4, 1.6], grade: 0.02, water: 0.13, rough: 0.5,
-    falls: [], pools: [{ at: 0.64, r: 7, depth: 1.3 }], bridge: { at: 0.53, len: 7.5 },
+    w: [0.8, 1.9], wall: [0.45, 0.3], inc: [1.1, 1.7], grade: 0.02, water: 0.13, rough: 0.5,
+    falls: [], pools: [{ at: 0.46, r: 7, depth: 1.3 }], bridge: { at: 0.37, len: 7.5 },
     look: { water: '#5fb7b0', deep: '#2b6f6c', foam: 0.35, mist: false, stones: 40, ferns: 45 },
     fauna: ['Yellow-nosed shrimp (Xiphocaris elongata)', 'Mountain mullet (Agonostomus monticola)'],
     swim: 'checked', note: 'A clear stream ticks over small stones and widens into a quiet pool below the footbridge. Swim in the marked pool once the landing keeper opens it after a water check; it closes after heavy rain. No drinking.' },
@@ -94,14 +94,15 @@ export function streamShape(I, base) {
   if (!chans.length) return base;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const C of chans) { x0 = Math.min(x0, C.box[0]); z0 = Math.min(z0, C.box[1]); x1 = Math.max(x1, C.box[2]); z1 = Math.max(z1, C.box[3]); }
+  const bh = base.height, bc = base.color;
   const height = (x, z) => {
-    const h = base.height(x, z);
+    const h = bh(x, z);
     if (h == null || !Number.isFinite(h) || x < x0 || x > x1 || z < z0 || z > z1) return h;
     let v = h; for (let i = 0; i < chans.length; i++) v = chans[i].carve(x, z, v);
     return v;
   };
   const color = (x, z, h, ny, out) => {
-    base.color(x, z, h, ny, out);
+    bc(x, z, h, ny, out);
     if (x < x0 || x > x1 || z < z0 || z > z1) return out;
     for (let j = 0; j < chans.length; j++) {
       const C = chans[j], b = C.box; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
@@ -133,7 +134,7 @@ export function streamSites(kinds = null) {
     let overlook = null;
     if (F) { // across the ravine from the fall, on its rim, looking at it
       const o = STREAM_TUNING.overlookOffset, px = -F.dz, pz = F.dx, side = px >= 0 ? 1 : -1;   // the east side, towards the landing
-      const x = F.x + px * o * side + F.dx * 10, z = F.z + pz * o * side + F.dz * 10;
+      const x = F.x + px * o * side + F.dx * 5, z = F.z + pz * o * side + F.dz * 5;
       overlook = { x, z, faces: Math.atan2(F.x - x, F.z - z) };
     }
     let bridge = null;

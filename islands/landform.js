@@ -18,7 +18,7 @@ import { N, fbm, sm, mix, clamp, angDiff } from './common.js';
 export const KEEP = {
   volcano: [
     { x: -2741.5, z: 1809.7, r: 30, what: 'cliffdive.js Black Step deck and its landing pool' },
-    { x: -2872, z: 1667, r: 30, what: 'nestclimb.js egret nest, view, foot and feather' },
+    { x: -2872, z: 1667, r: 34, what: 'nestclimb.js egret nest, view, foot and feather' },
     { x: -2910.2, z: 1703.2, r: 12, what: 'nestclimb.js egret foot' },
     { x: -2546, z: 1693, r: 18, what: 'carvings.js Emberpeak star stone' },
   ],
@@ -53,15 +53,17 @@ export function keepWeight(list, x, z, fade = KEEP_FADE) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Coast lobes: Gaussian bumps in bearing. defs: [{ th, w (rad), dr (m, + headland, - cove), sharp (0..1: a narrower tip) }]
+// Returns (c, s) -> metres, where (c, s) = (cos, sin) of the bearing (dz / d, dx / d): no trigonometry per lookup
+// (1 - cos of the angle from the lobe is half its square, near the lobe).
 // ---------------------------------------------------------------------------------------------------------------------
 export function lobes(defs) {
-  return (th) => {
+  const L = defs.map((d) => ({ c: Math.cos(d.th), s: Math.sin(d.th), k: 1 / (d.w * d.w), cut: Math.cos(Math.min(Math.PI, 3.5 * d.w)), dr: d.dr, sharp: d.sharp || 0 }));
+  return (c, s) => {
     let r = 0;
-    for (let i = 0; i < defs.length; i++) {
-      const L = defs[i], a = angDiff(th, L.th) / L.w;
-      if (a > 3.5 || a < -3.5) continue;
-      const g = Math.exp(-0.5 * a * a);
-      r += L.dr * (L.sharp ? mix(g, g * g * g, L.sharp) : g);
+    for (let i = 0; i < L.length; i++) {
+      const D = L[i], dot = c * D.c + s * D.s; if (dot < D.cut) continue;
+      const g = Math.exp(-(1 - dot) * D.k);
+      r += D.dr * (D.sharp ? mix(g, g * g * g, D.sharp) : g);
     }
     return r;
   };
@@ -148,13 +150,22 @@ export function makeChannel(def, H0) {
   // segment boxes (for skipping far segments cheaply)
   const SR = new Float32Array(segs.length);
   for (let k = 0; k < segs.length - 1; k++) { let r = 0; for (let i = segs[k]; i <= segs[k + 1]; i++) r = Math.max(r, RV[i]); SR[k] = r; }
+  // a grid of 16 m cells over the box, each listing the segments whose reach overlaps it (a lookup visits a handful)
+  const GC = 16, gnx = Math.max(1, Math.ceil((x1 - x0) / GC)), gnz = Math.max(1, Math.ceil((z1 - z0) / GC)), cellL = Array.from({ length: gnx * gnz }, () => []);
+  for (let k = 0; k < SX.length - 1; k++) {
+    const r = SR[k], ci0 = Math.max(0, Math.floor((Math.min(SX[k], SX[k + 1]) - r - x0) / GC)), ci1 = Math.min(gnx - 1, Math.floor((Math.max(SX[k], SX[k + 1]) + r - x0) / GC));
+    const cj0 = Math.max(0, Math.floor((Math.min(SZ[k], SZ[k + 1]) - r - z0) / GC)), cj1 = Math.min(gnz - 1, Math.floor((Math.max(SZ[k], SZ[k + 1]) + r - z0) / GC));
+    for (let j = cj0; j <= cj1; j++) for (let i = ci0; i <= ci1; i++) cellL[j * gnx + i].push(k);
+  }
+  const CELL = cellL.map((l) => Int32Array.from(l));
   const out = { d: Infinity, s: 0, i: 0 };
-  /** Distance to the channel line and the arc length there: out { d, s, i } (i: the sample just before). */
+  /** Distance to the channel line and the arc length there: out { d, s, i } (i: the sample just before). Infinity beyond its reach. */
   function near(x, z, o = out) {
     o.d = Infinity; o.s = 0; o.i = 0;
     if (x < x0 || x > x1 || z < z0 || z > z1) return o;
-    for (let k = 0; k < SX.length - 1; k++) {
-      const ax = SX[k], az = SZ[k], bx = SX[k + 1], bz = SZ[k + 1], r = SR[k];
+    const L = CELL[Math.min(gnz - 1, Math.floor((z - z0) / GC)) * gnx + Math.min(gnx - 1, Math.floor((x - x0) / GC))];
+    for (let m = 0; m < L.length; m++) {
+      const k = L[m], ax = SX[k], az = SZ[k], bx = SX[k + 1], bz = SZ[k + 1], r = SR[k];
       if ((x < ax - r && x < bx - r) || (x > ax + r && x > bx + r) || (z < az - r && z < bz - r) || (z > az + r && z > bz + r)) continue;
       const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez, t = l2 > 0 ? clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1) : 0;
       const qx = ax + ex * t - x, qz = az + ez * t - z, d = Math.sqrt(qx * qx + qz * qz);
@@ -168,11 +179,6 @@ export function makeChannel(def, H0) {
   /** The ground with the channel cut into it (h: the ground before). Every cut fades to nothing at its edge (no seams). */
   function carve(x, z, h) {
     if (x < x0 || x > x1 || z < z0 || z > z1) return h;
-    for (const Q of pools) { // a rock lip round each pool where the ground falls away below its water (the outflow cuts through it)
-      const ex = x - Q.x, ez = z - Q.z, e2 = ex * ex + ez * ez, R = Q.r * 1.7; if (e2 > R * R) continue;
-      const e = Math.sqrt(e2), lip = Q.level + 0.35 + 0.12 * N(x * 0.7, z * 0.7);
-      if (h < lip) h = mix(h, lip, sm(Q.r * 1.7, Q.r * 1.2, e));
-    }
     let cut = 0;
     const q = near(x, z, _q);
     if (q.d < Infinity) {
@@ -190,10 +196,19 @@ export function makeChannel(def, H0) {
       const ex = x - Q.x, ez = z - Q.z, e2 = ex * ex + ez * ez, R = Q.r * 2.3; if (e2 > R * R) continue;
       const e = Math.sqrt(e2), floor = Math.min(Q.level - 0.12, Q.level - Q.depth * (1 - sm(0, Q.r, e) ** 2));
       const rim = Q.level + 0.3 * sm(Q.r * 0.92, Q.r * 1.1, e) + 0.7 * Math.max(0, e - Q.r * 1.1);
-      const c = e < Q.r ? floor : rim;
+      let c = e < Q.r ? floor : rim;
+      if (e >= Q.r && q.d < Infinity) c = Math.max(c, at(bed, q.i, q.s) + water + 0.35 * sm(at(W, q.i, q.s) * 0.5, at(W, q.i, q.s), q.d));   // never below the banks of the stream in and out
       if (c < h) cut = Math.max(cut, (h - c) * (e < Q.r ? 1 : sm(R, Q.r * 1.3, e)));
     }
-    return h - cut;
+    let v = h - cut;
+    for (const Q of pools) { // a rock lip round each pool where the ground falls away below its water; the outflow cuts through it
+      const ex = x - Q.x, ez = z - Q.z, e2 = ex * ex + ez * ez, R = Q.r * 1.8; if (e2 > R * R || e2 < Q.r * Q.r) continue;
+      const e = Math.sqrt(e2), lip = Q.level + 0.3 + 0.12 * N(x * 0.7, z * 0.7);
+      if (v >= lip) continue;
+      let gap = 0; if (q.d < Infinity && q.s > Q.s) { const w = at(W, q.i, q.s); gap = sm(w + 1.2, w * 0.6, q.d); }
+      v = mix(v, lip, sm(Q.r * 1.8, Q.r * 1.25, e) * (1 - gap));
+    }
+    return v;
   }
   /** Water surface over the bed at arc length sv (m above the sea), or -Infinity where there is none. */
   const waterAt = (i, sv) => (water > 0 ? at(bed, i, sv) + water : -Infinity);

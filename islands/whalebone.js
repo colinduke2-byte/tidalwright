@@ -16,7 +16,7 @@ export const LAND = {
   lobes: [{ th: 1.95, w: 0.075, dr: -34 }, { th: -0.2, w: 0.07, dr: -30 }, { th: -1.24, w: 0.085, dr: 30, sharp: 0.5 }, { th: 0.42, w: 0.06, dr: 16, sharp: 0.6 }],
   // dry valleys (combes) from the moor down to the coves: [bearing, distance from the centre]
   valleys: [
-    { pts: [[1.72, 95], [1.82, 150], [1.9, 210], [1.94, 262], [1.95, 300], [1.95, 330]], w: [1.2, 3.5], wall: [0.28, 0.45], inc: [0.6, 5], grade: 0.01, rough: 0.8 },
+    { pts: [[1.72, 95], [1.82, 150], [1.9, 210], [1.94, 262], [1.95, 300], [1.95, 330]], w: [1.2, 3.5], wall: [0.36, 0.5], inc: [0.8, 5], grade: 0.01, rough: 0.8 },
     { pts: [[-0.05, 90], [-0.12, 150], [-0.17, 205], [-0.2, 255], [-0.2, 290], [-0.2, 320]], w: [1.2, 3.2], wall: [0.3, 0.5], inc: [0.6, 4.5], grade: 0.01, rough: 0.8 },
     { pts: [[0.95, 60], [0.82, 110], [0.7, 160], [0.62, 200]], w: [1, 2], wall: [0.25, 0.3], inc: [0.4, 2.5], grade: 0.01, rough: 0.6, maxReach: 30 },
   ],
@@ -41,7 +41,7 @@ export function shape(I) {
   const thHd = P.thB + Math.PI + 0.75, thBay = P.thB + Math.PI - 0.95;
   const bump = (c, s, th, w) => { const a = Math.atan2(s * Math.cos(th) - c * Math.sin(th), c * Math.cos(th) + s * Math.sin(th)); return Math.exp(-(a * a) / (2 * w * w)); };
   const coast = (c, s) => 300 + 38 * N(c * 1.3 + 4, s * 1.3 - 7) + 14 * N(c * 3.7 - 2, s * 3.7 + 5) + 30 * sm(0.4, 0.9, s * P.sB + c * P.cB)
-    + 95 * bump(c, s, thHd, 0.11) - 70 * bump(c, s, thBay, 0.16) + LOBE(Math.atan2(s, c));
+    + 95 * bump(c, s, thHd, 0.11) - 70 * bump(c, s, thBay, 0.16) + LOBE(c, s);
   function geo(x, z) {
     const dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz) + 1e-6, cosA = (dx * P.sB + dz * P.cB) / d;
     return { d, c: dz / d, s: dx / d, beach: sm(0.3, 0.72, cosA), bluff: sm(0.05, -0.55, cosA) };
@@ -77,9 +77,10 @@ export function shape(I) {
   const valleys = LAND.valleys.map((v) => makeChannel({ ...v, pts: v.pts.map(polar) }, H0)), BENCH = bench(LAND.benches);
   function height(x, z) {
     const h = height0(x, z); if (h == null || !LANDFORMS.on) return h;
-    const k = keepWeight(keep, x, z); if (k <= 0) return h;
     let v = h; for (let i = 0; i < valleys.length; i++) v = valleys[i].carve(x, z, v);
-    v = BENCH(x, z, v, Math.atan2(x - I.x, z - I.z));
+    if (v > -3.2 && v < 3.6) v = BENCH(x, z, v, Math.atan2(x - I.x, z - I.z));
+    if (v === h) return h;
+    const k = keepWeight(keep, x, z);
     return k >= 1 ? v : mix(h, v, k);
   }
   const STRATA = strata({ ...LAND.strata, bands: LAND.strata.bands.map((c) => S.C(c)), damp: S.C('#55603a'), channels: valleys });
