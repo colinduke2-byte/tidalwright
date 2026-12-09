@@ -479,13 +479,105 @@ float twWetAt(float h) {
   w = max(w, 0.92 * (1.0 - smoothstep(0.2, 0.9, h)));            // damp right at the sea
   return smoothstep(0.12, 0.8, w);
 }`;
+// ---------- the shore from afar (Phase 8, shores) ----------
+// Seen from a few hundred metres and more, a beach a few metres wide and the surf on it are thinner than a pixel, and the
+// tiles out there are too coarse to hold them (8 to 64 m cells): a far island met the sea in a bare cut. So every tile
+// vertex near the waterline carries what the real shore beside it looks like (shoreAt below reads the true height field
+// and its paint: the beach's own colour, how gentle the shore is, how open it lies to the swell), and the terrain shader
+// draws the shore from that on whatever mesh is there: a line of surf at the water's edge, damp sand above it and the
+// beach in its own colour, each at its true height or FAR_SHORE.surfPx / beachPx screen pixels, whichever is more. A far
+// shore so reads as a bright surf line under a band of sand (black on Emberpeak, white on the cays) at any range, and
+// close by (within FAR_SHORE.near m) nothing is added: the real beach, swash and wet sand are there to see.
+// Every number in one table:
+export const FAR_SHORE = {
+  near: [140, 420],        // m from the camera: the far shore fades in between these
+  surfPx: 1.8, surfMin: 0.35,   // the surf line: at least this many pixels, or this high above the water (m)
+  beachPx: 3.6, beachMin: 1.6,  // the beach band above it
+  pxMax: 0.0026,           // the most one pixel may count for, as a share of the distance (guards the pixel sizes at silhouettes)
+  gentle: [1.2, 2.6, 3.5, 7],   // a shore counts as a beach when the land 6 m in is under the first pair (m, fading) and 14 m in under the second
+  open: [0.4, 2.0], sheltered: 0.25,   // surf: the water 25 m out is deeper than this (m, fading); else this share of it
+  surf: { mangrove: 0, default: 1 },   // by island kind: no surf in the mangroves
+  foam: '#eef6fb', glint: 0.6,   // the surf's colour; from afar it is this much brighter, so the line still shows through the haze
+};
+const FAR_SHORE_UNI = { uFsNear: { value: new THREE.Vector2(FAR_SHORE.near[0], FAR_SHORE.near[1]) },
+  uFsPx: { value: new THREE.Vector4(FAR_SHORE.surfPx, FAR_SHORE.surfMin, FAR_SHORE.beachPx, FAR_SHORE.beachMin) },
+  uFsFoam: { value: new THREE.Color(FAR_SHORE.foam) }, uFsPxMax: { value: FAR_SHORE.pxMax }, uFsGlint: { value: FAR_SHORE.glint } };
+const FAR_SHORE_VERT_HEAD = `attribute vec4 aShore; varying vec3 vTwShore; varying vec2 vTwShoreK;`;
+// aShore: rgb = the beach's colour (square root of the linear colour), a = 4 * (beach amount in 64 steps) + surf (0..3), in bytes
+const FAR_SHORE_VERT = `{ float twSa = floor(aShore.a * 255.0 + 0.5); vTwShore = aShore.rgb * aShore.rgb; vTwShoreK = vec2(floor(twSa / 4.0) / 63.0, mod(twSa, 4.0) / 3.0); }`;
+const FAR_SHORE_FRAG_HEAD = `
+uniform vec2 uFsNear; uniform vec4 uFsPx; uniform vec3 uFsFoam; uniform float uFsPxMax, uFsGlint;
+varying vec3 vTwShore; varying vec2 vTwShoreK;
+float twFsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float twFsNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(twFsHash(i), twFsHash(i + vec2(1.0, 0.0)), f.x), mix(twFsHash(i + vec2(0.0, 1.0)), twFsHash(i + vec2(1.0, 1.0)), f.x), f.y); }`;
+const FAR_SHORE_FRAG = `
+        if (vTwWorld.y > -0.4 && uTwUw.x < 0.5 && (vTwShoreK.x + vTwShoreK.y) > 0.003) {
+          float twFd = distance(cameraPosition, vTwWorld), twFk = smoothstep(uFsNear.x, uFsNear.y, twFd);
+          if (twFk > 0.0) {
+            float twFh = vTwWorld.y;
+            float twFg = min(length(vec2(dFdx(twFh), dFdy(twFh))), twFd * uFsPxMax);     // metres of height one pixel covers here
+            // the beach in its own colour, a little darker (damp) low down
+            float twBt = max(uFsPx.w, uFsPx.z * twFg);
+            float twBk = vTwShoreK.x * twFk * (1.0 - smoothstep(twBt * 0.5, twBt, twFh));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vTwShore * mix(0.72, 1.0, smoothstep(0.0, twBt * 0.45, twFh)), twBk);
+            // the surf line: it comes and goes along the shore and breathes with the swell
+            float twFc = max(7.0, 9.0 * twFg);
+            float twFn = twFsNoise(vTwWorld.xz / twFc) * 0.6 + twFsNoise(vTwWorld.xz / (twFc * 3.3) + 7.0) * 0.4;
+            float twSt = max(uFsPx.y, uFsPx.x * twFg) * (0.7 + 0.7 * twFn) * (1.0 + 0.22 * sin(uTime * 0.7 + twFn * 12.0) * (1.0 - smoothstep(600.0, 2500.0, twFd)));
+            float twSk = vTwShoreK.y * twFk * (1.0 - smoothstep(twSt * 0.55, twSt, twFh));
+            diffuseColor.rgb = mix(diffuseColor.rgb, uFsFoam * (1.0 + uFsGlint * smoothstep(500.0, 2500.0, twFd)), twSk * 0.92);
+          }
+        }`;
+/**
+ * What the shore beside (x, z) looks like, for a tile vertex at height h whose ground rises along (gx, gz) (the tile's own
+ * gradient, |g| = gl) on a grid of `cell` m. Walks down (or up) the slope to the waterline of the true height field,
+ * then looks 6 and 14 m inland and 25 m out. Writes four bytes to out[o..o + 3] (see aShore above); zeros away from a shore.
+ */
+const _fs = new THREE.Color();
+export function shoreAt(field, x, z, h, gx, gz, gl, cell, out, o) {
+  out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0;
+  const reach = gl * cell * 1.3;
+  if (h < -(reach + 1.5) || h > reach + 5) return;
+  const H = field.meshHeight, G = FAR_SHORE;
+  let ux = 1, uz = 0, px = x, pz = z, ph = h;
+  if (gl > 1e-3) {
+    ux = gx / gl; uz = gz / gl;
+    // find the waterline along the slope, never further than a cell and a half: bracket it, then three false-position steps
+    const lim = cell * 1.5, dir = h > 0 ? -1 : 1;
+    let t0 = 0, h0 = h, t1 = dir * Math.min(lim, Math.max(1, Math.abs(h) / gl)), h1 = H(x + ux * t1, z + uz * t1);
+    if (h1 * h0 > 0 && Math.abs(t1) < lim) { t0 = t1; h0 = h1; t1 = dir * lim; h1 = H(x + ux * t1, z + uz * t1); }
+    if (h1 * h0 > 0) return;                                      // no waterline near here (an inland hollow, a bank, open water)
+    for (let k = 0; k < 3 && Math.abs(h1) > 0.12 && h1 !== h0; k++) {
+      let t2 = t1 - h1 * (t1 - t0) / (h1 - h0); if (!(Math.abs(t2 - t0) > 0.02 * Math.abs(t1 - t0) && Math.abs(t2 - t1) > 0.02 * Math.abs(t1 - t0))) t2 = (t0 + t1) / 2;
+      const h2 = H(x + ux * t2, z + uz * t2);
+      if (h2 * h0 > 0) { t0 = t2; h0 = h2; } else { t1 = t2; h1 = h2; }
+    }
+    if (Math.abs(h0) < Math.abs(h1)) { t1 = t0; h1 = h0; }
+    if (Math.abs(h1) > 2.5) return;
+    px = x + ux * t1; pz = z + uz * t1; ph = h1;
+  } else if (Math.abs(h) > 1.2) return;
+  const r1 = H(px + ux * 6, pz + uz * 6) - ph, r2 = H(px + ux * 14, pz + uz * 14) - ph, d1 = ph - H(px - ux * 25, pz - uz * 25);
+  if (r1 < 0.05 && r2 < 0.05) return;                             // no land behind it
+  const beach = (1 - sm(G.gentle[0], G.gentle[1], r1)) * (1 - sm(G.gentle[2], G.gentle[3], r2));
+  const S = field.islandAt(px, pz), kind = S ? S.kind : 'home';
+  const surf = (G.surf[kind] ?? G.surf.default) * Math.max(G.sheltered, sm(G.open[0], G.open[1], d1));
+  // the beach's colour: the ground 4 m in from the water, as it is painted there
+  const bh = Math.max(0.5, H(px + ux * 4, pz + uz * 4)), sl = Math.max(0, r1) / 6;
+  field.paint(px + ux * 4, pz + uz * 4, bh, 1 / Math.sqrt(1 + sl * sl), _fs);
+  out[o] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.r))) * 255); out[o + 1] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.g))) * 255); out[o + 2] = Math.round(Math.sqrt(Math.min(1, Math.max(0, _fs.b))) * 255);
+  out[o + 3] = Math.round(beach * 63) * 4 + Math.round(Math.min(1, surf) * 3);
+}
 function patchWetSand(material) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev.call(material, shader, renderer);
-    Object.assign(shader.uniforms, WET_UNI);
+    Object.assign(shader.uniforms, WET_UNI, FAR_SHORE_UNI);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + FAR_SHORE_VERT_HEAD)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FAR_SHORE_VERT);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + WET_GLSL)
+      .replace('#include <common>', '#include <common>\n' + WET_GLSL + FAR_SHORE_FRAG_HEAD)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float twWetK = 0.0;
         if (uWet.z > 0.0) {
@@ -494,7 +586,8 @@ function patchWetSand(material) {
           float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
           vec3 twDamp = mix(vec3(twLum), diffuseColor.rgb, 0.8) * vec3(0.40, 0.42, 0.46);   // darker and cooler than dry sand, not more orange
           diffuseColor.rgb = mix(diffuseColor.rgb, twDamp, twWetK);
-        }`)
+        }
+        ${FAR_SHORE_FRAG}`)
       .replace('#include <opaque_fragment>', `
         if (twWetK > 0.01) {
           vec3 twV = normalize(cameraPosition - vTwWorld), twN = normalize(vTwNormal), twR = reflect(-normalize(uWetSun), twN);
@@ -539,6 +632,7 @@ export function createTerrainTiles({ field, material, parent }) {
       yield;
     }
     const nv = TV * TV + SKIRT_N, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+    const shr = new Uint8Array(nv * 4), wantShore = cell >= 2;   // the shore from afar (finer tiles are only ever seen close by, where it is not drawn)
     let lo = Infinity, hi = -Infinity;
     for (let j = 0; j < TV; j++) {
       for (let i = 0; i < TV; i++) {
@@ -549,6 +643,7 @@ export function createTerrainTiles({ field, material, parent }) {
         nor[p] = -gx * il; nor[p + 1] = ny; nor[p + 2] = -gz * il;
         field.paint(pos[p], pos[p + 2], h, ny, color);
         col[p] = color.r; col[p + 1] = color.g; col[p + 2] = color.b;
+        if (wantShore && h > -40) shoreAt(field, pos[p], pos[p + 2], h, gx, gz, Math.sqrt(gx * gx + gz * gz), cell, shr, v * 4);
         if (h < lo) lo = h; if (h > hi) hi = h;
       }
       yield;
@@ -561,11 +656,13 @@ export function createTerrainTiles({ field, material, parent }) {
       pos[q] = pos[p]; pos[q + 1] = pos[p + 1] - drop; pos[q + 2] = pos[p + 2];
       nor[q] = nor[p]; nor[q + 1] = nor[p + 1]; nor[q + 2] = nor[p + 2];
       col[q] = col[p] * 0.9; col[q + 1] = col[p + 1] * 0.9; col[q + 2] = col[p + 2] * 0.9;
+      shr[(TV * TV + k) * 4] = shr[v * 4]; shr[(TV * TV + k) * 4 + 1] = shr[v * 4 + 1]; shr[(TV * TV + k) * 4 + 2] = shr[v * 4 + 2]; shr[(TV * TV + k) * 4 + 3] = shr[v * 4 + 3];
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aShore', new THREE.BufferAttribute(shr, 4, true));
     g.setIndex(index);
     const cy = (lo + hi) / 2 - drop / 2, hy = (hi - lo) / 2 + drop / 2;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x, cy, n.z), Math.sqrt(s * s / 2 + hy * hy));
@@ -588,7 +685,7 @@ export function createTerrainTiles({ field, material, parent }) {
   function lowGeo(n) {   // the tile's own vertex buffers with the half-resolution index
     if (!n.low) {
       const g = n.full, l = new THREE.BufferGeometry();
-      l.setAttribute('position', g.attributes.position); l.setAttribute('normal', g.attributes.normal); l.setAttribute('color', g.attributes.color);
+      l.setAttribute('position', g.attributes.position); l.setAttribute('normal', g.attributes.normal); l.setAttribute('color', g.attributes.color); l.setAttribute('aShore', g.attributes.aShore);
       l.setIndex(indexLow); l.boundingSphere = g.boundingSphere; l.boundingBox = g.boundingBox; n.low = l;
     }
     return n.low;

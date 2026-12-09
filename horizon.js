@@ -52,15 +52,35 @@ export const HAZE_GLSL = /* glsl */`
     return m * uHazeP.x;
   }
   // The horizon band: the sea within a few degrees below the horizon melts into the sky's horizon colour so the two meet
-  // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon);
-  // land and sails seen through the same angles take the very same melt (twFarHaze), so a far island fades into the band
-  // exactly like the sea under it instead of standing in it as a pale cut-out with a flat bottom.
+  // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon).
   float twHorizonBand(float s) { return 1.0 - smoothstep(0.003, 0.018, s); }
-  // Haze strength (0..0.97) for a thing at distance dist along sight line s (sin of the angle below the horizon, negative above):
-  // the sea's own melt at that angle, carried a little way above the horizon so the tops of far land fade with their feet.
-  float twFarHaze(float dist, float s) { return smoothstep(150.0, 900.0, dist) * twHorizonBand(s * 0.6) * (1.0 - smoothstep(0.003, 0.014, -s)) * 0.97; }
+  // The band as the sea takes it at distance dist (Phase 8, shores). It used to be the same at every range, so with the eye
+  // a few metres up the sea was almost pure haze from 1 km on and an island 2 km off had no water to stand in. Now it
+  // comes in with range: a third of it out to 1.5 km, all of it from 4.5 km (by then the distance haze has taken the
+  // sea anyway), so the water runs up to a far island's beach and still meets the sky without a line.
+  float twSeaBand(float dist, float s) {
+    return smoothstep(150.0, 900.0, dist) * twHorizonBand(s) * (0.35 + 0.65 * smoothstep(1500.0, 4500.0, dist));
+  }
+  // The same melt for a thing standing in that sea (land, a sail): dist along sight line s (sin of the angle below the
+  // horizon, negative above). At sea level it is exactly what the water at its foot gets (twSeaBand along the line to
+  // that foot), so far land never stands on the sea as a cut-out; above the water it thins away with the height above
+  // the SEA (e-folding 1.5 m close by, 31 m at 5 km: about five screen rows at any range), so the foot of a far island
+  // fades softly into the sea mist. (It used to hang on the eye's own level: everything within a degree of the horizon
+  // was wiped out, which cut every far island off along a straight line and hid its beach.)
+  float twFarHaze(float dist, float s) {
+    float y = cameraPosition.y - s * dist;                              // height above the sea
+    float sea = twSeaBand(dist, max(cameraPosition.y, 0.3) / max(dist, 1.0));
+    return sea * exp(-max(y, 0.0) / (1.5 + dist * 0.006)) * 0.97;
+  }
   vec3 twHazeCol(vec3 d) { return twSky(normalize(vec3(d.x, clamp(d.y, 0.0, 0.1), d.z) + vec3(1e-5, 0.0, 0.0))); }
 `;
+
+// The same numbers in JS, for tests (tests/shore/far-shore.mjs): keep them in step with twHorizonBand, twSeaBand and twFarHaze above.
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The sea's horizon melt 0..1 at distance dist (m) along a sight line s (sin of the angle below the horizon). */
+export function seaBand(dist, s) { return ss(150, 900, dist) * (1 - ss(0.003, 0.018, s)) * (0.35 + 0.65 * ss(1500, 4500, dist)); }
+/** The melt a thing y m above the sea takes, dist m off, seen from camY m above the sea (0..0.97). */
+export function farHaze(dist, y, camY) { return seaBand(dist, Math.max(camY, 0.3) / Math.max(dist, 1)) * Math.exp(-Math.max(y, 0) / (1.5 + dist * 0.006)) * 0.97; }
 
 // The cloud deck as GLSL, shared by the cloud pass below and by the water (ocean.js), which mirrors the same clouds along
 // its reflected ray. Needs uSkySun, uHzCol, uGlowCol and uGlowK from the includer (SKY_GLSL has them).

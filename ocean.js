@@ -871,7 +871,7 @@ const WATER_FRAG = /* glsl */`
     // (thicker or thinner with the weather and the washed air, and thinner when the camera is up a hill: twHazeScale)
     float hzDist = camDist * mix(twHazeScale(cameraPosition.y, vWorld.y), 1.0, uDive);
     float fogK = smoothstep(uFogNear, uFogFar, hzDist);
-    float hz = smoothstep(150.0, 900.0, camDist) * twHorizonBand(V.y) * (1.0 - uDive);
+    float hz = twSeaBand(camDist, V.y) * (1.0 - uDive);   // (horizon.js: the band comes in with range, so far shores keep their water)
     fogK = 1.0 - (1.0 - fogK) * (1.0 - 0.97 * hz);
     // (far haze is the sky's own horizon colour, glow included; but the horizon band is the far sea mirroring what stands
     //  beyond it, so where an island or a sail is mirrored the band takes that instead of the sky, under the distance haze)
