@@ -186,6 +186,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       for (const sid in streets) { const S1 = streets[sid], Cs = TP.corners(rec, S1.hw + 0.9); for (let i = 0; i + 1 < S1.pts.length; i++) { const a = S1.pts[i], c = S1.pts[i + 1], n = Math.ceil(Math.hypot(c.x - a.x, c.z - a.z)); for (let k = 0; k <= n; k++) if (inQuad(Cs, a.x + (c.x - a.x) * k / n, a.z + (c.z - a.z) * k / n)) return false; } }
       { const Cs = TP.corners(rec, 0.6); if ([[square.u - square.hu, square.v - square.hv], [square.u + square.hu, square.v - square.hv], [square.u + square.hu, square.v + square.hv], [square.u - square.hu, square.v + square.hv]].map(([u, v]) => { const w = W(u, v); return [w.x, w.z]; }).some(([x, z]) => inQuad(Cs, x, z)) || inQuad(Cs, square.x, square.z)) return false; }
       { const Ct = TP.corners(rec, 3.2); for (const p of trailPts) if (inQuad(Ct, p[0], p[1])) return false; }
+      for (const o of TP.STANDING) if (inQuad(TP.corners(rec, o.r), o.x, o.z)) return false;
       void C0; return true;
     };
     function* place(spec) {

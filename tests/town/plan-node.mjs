@@ -57,6 +57,9 @@ ok(!bad.overlap.length, 'no footprint in another, at least 1.2 m between walls',
 ok(!bad.street.length, 'no building on a street or the square', bad.street);
 ok(!bad.quay.length, 'no building on the quay or the slip', bad.quay);
 ok(!bad.trail.length, 'no building on the lookout trail', bad.trail);
+{ const src = readFileSync(new URL('../../carvings.js', import.meta.url), 'utf8'), sites = [...src.matchAll(/name: '([^']+)'[^\n]*\n\s*site: \{ x: (-?[\d.]+), z: (-?[\d.]+) \}/g)].map((m) => ({ name: m[1], x: +m[2], z: +m[3] }));
+  const hit = sites.flatMap((st) => all.filter(([, b]) => inQuad(TP.corners(rec(b), 1.2), st.x, st.z)).map(([k]) => `${st.name} in ${k}`));
+  ok(sites.length >= 5 && !hit.length, 'no building stands on a carved stone (carvings.js sites), with 1.2 m to spare', { stones: sites.length, hit }); }
 ok(!bad.buried.length, 'nothing buried uphill: ground at most 0.3 m above any floor', bad.buried);
 ok(!bad.plinth.length, 'no tall plinth: floors at most 1.6 m over the low side', bad.plinth);
 

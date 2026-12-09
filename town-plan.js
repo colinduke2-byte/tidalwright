@@ -47,8 +47,8 @@ export const SQUARE = { u: -42, v: 4, hu: 8, hv: 8.5 };
 // w: width along the front, d: depth. door: false for the open market hall. Cottages are numbered on from the old six.
 export const BUILDINGS = [
   // the west bank, facing the water across the quay street
-  { key: 'market', kind: 'market', on: 'quay', bank: 'w', at: 70.5, side: -1, w: 8, d: 5.6, back: 3.2, door: false },
-  { key: 'office', kind: 'office', on: 'quay', bank: 'w', at: 60.6, side: -1, w: 6.5, d: 5.5 },
+  { key: 'office', kind: 'office', on: 'quay', bank: 'w', at: 60.1, side: -1, w: 5.6, d: 5.5 },
+  { key: 'market', kind: 'market', on: 'quay', bank: 'w', at: 68.6, side: -1, w: 6.4, d: 5.6, back: 3.2, door: false },
   { key: 'cannery', kind: 'cannery', on: 'quay', bank: 'w', at: 46.5, side: -1, w: 12.5, d: 7.2 },
   { key: 'chandlery', kind: 'chandlery', on: 'quay', bank: 'w', at: 33.5, side: -1, w: 6, d: 5 },
   { key: 'tavern', kind: 'tavern', on: 'quay', bank: 'w', at: 19.5, side: -1, w: 9, d: 7 },
@@ -81,6 +81,9 @@ export const HARD = {
   boats: [[1.5, -14, 0.3, 'punt', '#c8513d'], [3.5, -9, -0.2, 'punt', '#5f8a6a'], [2.5, 12, 0.25, 'gig', '#2f5f7a'], [0, 18, -0.35, 'punt', '#e0c36a']],
   racks: [[-2, -22, 0.4], [-3.5, 22, -0.5]],
 };
+
+/** Things in the town that are not the town's: the Scorpion carved stone by the quay (carvings.js, site). World x, z; no wall within r m. */
+export const STANDING = [{ x: -1550, z: -3048, r: 1.2, what: 'the Scorpion stone (carvings.js)' }];
 
 /** The built-up ground in the harbour frame ([u0, u1, v0, v1]): islands/cliffs.js keeps its grass tufts, gorse, trees and boulders off it. */
 export const BUILT = [[0, 82, -82, -28], [-12, 10, -40, 40], [-10, 64, 14, 68], [-114, -8, -24, 28]];
