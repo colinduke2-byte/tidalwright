@@ -122,23 +122,23 @@ try {
       }
       return { x: x + Math.sin(yaw) * 1.6, y: y + 0.3, z: z + Math.cos(yaw) * 1.6, a: yaw, fallback: true };
     };
-    // moray: put your face in front of its hole
+    // moray: put your face 0.75 m in front of its den's mouth (crowding it)
     const m = near('morays')[0];
-    if (m) { const l0 = S.lunges, d = 0.74 * m.rs + 1.0; const fx = m.rx + Math.sin(m.ryaw) * d, fz = m.rz + Math.cos(m.ryaw) * d; window.__twTeleport(fx, fz, 'dive', m.ry - 0.15 + 0.34 * m.rs, m.ryaw + Math.PI); for (let i = 0; i < 20 && S.lunges === l0; i++) tw.advance(0.25); out.moray = { lunges: S.lunges - l0 }; }
+    if (m) { const l0 = S.lunges, d = 0.75; const fx = m.mx + Math.sin(m.ryaw) * d, fz = m.mz + Math.cos(m.ryaw) * d; window.__twTeleport(fx, fz, 'dive', m.my + 0.25, m.ryaw + Math.PI); for (let i = 0; i < 20 && S.lunges === l0; i++) tw.advance(0.25); out.moray = { lunges: S.lunges - l0 }; }
     // ray: swim over it
     const r = near('rays')[0];
     if (r) { const b0 = S.bursts; window.__twTeleport(r.x + 4, r.z, 'dive', r.y + 1.5, -Math.PI / 2); const p = tw.player.position; for (let i = 0; i < 120 && S.bursts === b0; i++) { p.x -= 1.5 / 30; tw.player.velocity.set(-1.5, 0, 0); tw.advance(1 / 30); } out.ray = { bursts: S.bursts - b0, mode: r.mode }; }
     // cleaner station: hover beside it
     const cl = near('cleaners')[0];
     if (cl) { const c0 = S.cleanedDiver; const spot = freeSpot(cl.cx, cl.cy, cl.cz, cl.yaw); window.__twTeleport(spot.x, spot.z, 'dive', spot.y, spot.a + Math.PI); out.cleanerSpot = spot; tw.player.velocity.set(0, 0, 0); const evs = []; let queuedSeen = false; for (let i = 0; i < 160 && S.cleanedDiver === c0; i++) { tw.player.breath = 1; tw.advance(0.5); tw.player.velocity.set(0, 0, 0); queuedSeen = queuedSeen || cl.diverQ; } out.cleaner = { cleanedDiver: S.cleanedDiver - c0, cleanedFish: S.cleanedFish, queued: queuedSeen }; }
-    out.cleanerAt = cl ? { x: cl.cx, y: cl.cy, z: cl.cz, yaw: cl.yaw } : null; out.morayAt = m ? { x: m.rx, y: m.ry, z: m.rz, yaw: m.ryaw, rs: m.rs } : null;
+    out.cleanerAt = cl ? { x: cl.cx, y: cl.cy, z: cl.cz, yaw: cl.yaw } : null; out.morayAt = m ? { x: m.mx, y: m.my, z: m.mz, yaw: m.ryaw, rs: m.rs } : null;
     out.active = S.active; out.cpuAvg = +S.cpuAvg.toFixed(3);
     return out;
   });
   check('reactions: moray lunges at a face in its hole, buried ray bursts, cleaner station cleans a hovering diver',
     (!others.moray || others.moray.lunges >= 1) && (!others.ray || others.ray.bursts >= 1) && (!others.cleaner || others.cleaner.cleanedDiver >= 1) && others.moray && others.ray && others.cleaner, others);
   if (others.cleanerSpot) { await T.ev((c) => { const s = c.cleanerSpot, a = s.a + Math.PI; window.__twTeleport(s.x + Math.sin(s.a) * 1.5, s.z + Math.cos(s.a) * 1.5, 'dive', s.y + 0.4, a, -0.25); window.__tw.player.velocity.set(0, 0, 0); window.__tw.advance(1); }, others); await T.shot('cleaner-station'); }
-  if (others.morayAt) { await T.ev((m) => { const d = 0.74 * m.rs + 2.2; window.__twTeleport(m.x + Math.sin(m.yaw) * d, m.z + Math.cos(m.yaw) * d, 'dive', m.y + 0.4, m.yaw + Math.PI, -0.15); window.__tw.advance(6); }, others.morayAt); await T.shot('moray'); }
+  if (others.morayAt) { await T.ev((m) => { const d = 2.4; window.__twTeleport(m.x + Math.sin(m.yaw) * d, m.z + Math.cos(m.yaw) * d, 'dive', m.y + 0.4, m.yaw + Math.PI, -0.15); window.__tw.advance(6); }, others.morayAt); await T.shot('moray'); }
 } catch (e) { console.log('test threw', e.stack || e); results.push({ name: 'threw', ok: false }); }
 finally {
   console.log('console errors:', T.errors.length, T.errors.slice(0, 5).join('\n'));

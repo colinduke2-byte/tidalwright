@@ -127,7 +127,7 @@ export function morayGeometry(length = 1, { rings = 44, sides = 10 } = {}) {
 
 // ---- the species: colours straight from the data (green moray: critters-species.js; spotted moray: species id 'moray')
 function kindFrom(d, fallback) {
-  const b = d && d.body ? d.body : {}, c = b.colors || b.color || {};
+  const b = d && d.body ? d.body : {}, c = b.colors || b.color || (d && (d.color || d.colors)) || {};   // data form or the resolved form (sealife.js moves body.color up)
   const spots = c.spots ? 1 : (b.pattern || []).some((p) => p.type === 'spots') ? 0.35 : 0;
   const cell = c.spots ? c.spots.cell : ((b.pattern || []).find((p) => p.type === 'spots') || {}).size || 0.02;
   return { id: d ? d.id : fallback.id, name: d ? d.name : fallback.name, latin: d ? d.latin : '',

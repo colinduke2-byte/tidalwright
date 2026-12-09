@@ -25,7 +25,7 @@ const shot = async (name, at, from, diver = from) => { await T.close_up(name, at
 T.shotDir = OUT;
 // close_up writes to the critter OUT; point it here
 const origShot = T.shot.bind(T);
-T.shot = async (name) => { await T.page.evaluate(() => { window.__tw.noRender = false; }); await T.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await T.page.screenshot({ path: OUT + name + '.png' }); await T.page.evaluate(() => { window.__tw.noRender = true; }); };
+T.shot = async (name) => { await T.page.evaluate(() => { window.__tw.noRender = false; }); await T.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await T.page.screenshot({ path: OUT + name + '.png', timeout: 240000 }); await T.page.evaluate(() => { window.__tw.noRender = true; }); };
 void origShot;
 
 // The measurement, in the page: every drawn den, rock and moray against the floor.

@@ -322,7 +322,7 @@ function reefRockCol(v, c, up) {
   c.copy(RC.base).lerp(RC.dark, clamp(0.35 - n1 * 0.5, 0, 0.7));
   c.lerp(RC.algae, clamp(up * 1.4 - 0.3 + n2 * 0.25, 0, 0.75));
   if (n1 > 0.45) c.lerp(RC.pink, clamp((n1 - 0.45) * 2.5, 0, 0.6));
-  if (n2 > 0.82) c.lerp(RC.sponge, 0.8);
+  if (n2 > 0.94) c.lerp(RC.sponge, 0.55);   // a few small sponge spots
   return c;
 }
 function lumpInto(b, rng, [x, y, z, sx, sy, sz], detail, yaw) {
