@@ -135,13 +135,17 @@ const CONTROLS = [
     ['Pause menu', '"Travel and crew" has the hired skipper, fast travel between outposts and hired hands. "Skills" shows what you have learned']]],
   ['Menus and map', [[kbd('Tab') + ' ' + kbd('I'), 'Open your bag, the boat hold and the catch log'], [kbd('M'), 'Map: drag to pan, wheel to zoom, click to set a waypoint'], [kbd('J'), 'Journal: every creature, place and story you have found'],
     [kbd('Esc') + ' ' + kbd('P'), 'Pause menu: save, skills, camera, travel and crew, play with friends, controls and settings'],
-    ['Camera', 'Buy the box camera at the market, then open it from the pause menu. The wheel zooms, the left mouse takes the picture, Esc puts it away'],
     [kbd('H'), 'Hide or show the whole display, for a clean view'], [kbd('F3'), 'Show or hide the frame rate'], [kbd('F9'), 'Full screen on or off (also a button in the graphics settings)']]],
   ['Playing with friends', [['Pause menu', '"Play with friends" hosts or joins a game'],
     ['Shared', 'The host\'s Key, boat and village are shared. The host builds; a guest can give coins and materials to the Key'],
     ['Night', 'The night passes only when everyone in the game has turned in'],
     ['Pots and fires', 'Everyone sees every pot buoy and beach fire. Only the one who set a pot can haul it'],
     ['Trade', '"Trade with friends" in the pause menu gives or sells a catch, a find or a boat part. E at the shared stall beside the market puts your catch up for sale']]],
+  ['Photographs', [[kbd('3'), 'Take your camera in hand: the third tool, after the spear and the rod. It works everywhere: at the helm, at the oars, on deck, ashore, swimming and diving. Buy it at the market stall'],
+    [kbd('Left mouse'), 'With the camera in hand: raise it to your eye. At the eye: take the picture. Animals are named and scored; anything else is kept as a picture of the place. There is no limit to the pictures'],
+    [kbd('Mouse wheel'), 'At the eye: zoom'], ['Mouse', 'At the eye: look round (right mouse drag when the mouse is free)'],
+    [kbd('Right mouse') + ' ' + kbd('Esc'), 'Lower the camera. The boat sails on and your breath runs down while it is at your eye'],
+    ['Binoculars', 'For spotting and naming birds, from the pause menu. Lower them and raise the camera to take the picture']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
 

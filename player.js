@@ -1381,6 +1381,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     kit.update(dt, t, input);   // spear.js: fish wariness and the stillness bonus, gun bands, the stringer, sounds
     if (pressed.has('Digit1')) { if (player.tool !== 'spear') player.say(isGun() ? 'Speargun ready. Hold the right mouse button to aim, click to shoot.' : 'Spear ready. Hold the left mouse button to aim, release to throw.', t); player.tool = 'spear'; }
     if (pressed.has('Digit2')) { if (player.tool !== 'rod') player.say('Rod ready.', t); player.tool = 'rod'; st.charging = false; st.wantCharge = false; }
+    if (pressed.has('Digit3')) { if (player.tool !== 'camera') player.say('Camera in hand. Click to raise it to your eye.', t); player.tool = 'camera'; st.charging = false; st.wantCharge = false; }   // photocam.js
 
     // aim (shared with the rod): the point under the cursor on the plane at the diver's depth, or the sea surface
     if (aimFromRay()) {   // camera.js: the crosshair ray while the mouse is captured, else the cursor ray

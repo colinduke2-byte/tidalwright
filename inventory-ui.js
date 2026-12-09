@@ -97,7 +97,9 @@ export function createInventoryUI({ state, player, boat, log }) {
 
   // ---- hotbar
   const bar = el('div', 'inv-bar', document.body); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Tools');
-  const SLOTS = [{ tool: 'spear', key: '1', label: 'Spear', up: 'spear' }, { tool: 'rod', key: '2', label: 'Rod', up: 'rod' }];
+  const SLOTS = [{ tool: 'spear', key: '1', label: 'Spear', up: 'spear' }, { tool: 'rod', key: '2', label: 'Rod', up: 'rod' },
+    { tool: 'camera', key: '3', label: 'Camera', up: null }];   // photocam.js: your camera (state.g.wild.cam: bought at the market stall)
+  const camSub = () => (state.g.wild && state.g.wild.cam ? 'Click to raise' : 'Not bought yet');
   for (const s of SLOTS) {
     s.btn = el('button', 'inv-slot', bar); s.btn.type = 'button'; s.btn.dataset.tool = s.tool;
     s.btn.addEventListener('click', () => { select(s.tool); s.btn.blur(); });
@@ -106,12 +108,12 @@ export function createInventoryUI({ state, player, boat, log }) {
   let barKey = '';
   function paintBar() {
     const fly = globalThis.__tw && globalThis.__tw.fly, flyUp = !!(fly && fly.on);   // fly.js: while the fly rod is up the rod slot shows it, not the bamboo rod
-    const k = SLOTS.map((s) => `${s.tool === player.tool}${state.upgradeLevel(s.up)}${s.tool === 'rod' && flyUp}`).join('|');
+    const k = SLOTS.map((s) => `${s.tool === player.tool}${s.up ? state.upgradeLevel(s.up) : camSub()}${s.tool === 'rod' && flyUp}`).join('|');
     if (k === barKey) return; barKey = k;
     for (const s of SLOTS) {
       const on = s.tool === player.tool, ff = flyUp && s.tool === 'rod';
       s.btn.classList.toggle('on', on); s.btn.setAttribute('aria-pressed', on);
-      s.btn.innerHTML = `<kbd>${s.key}</kbd><b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)])}</small>`;
+      s.btn.innerHTML = `<kbd>${s.key}</kbd><b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : s.up ? esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)]) : camSub()}</small>`;
     }
   }
 
@@ -148,14 +150,14 @@ export function createInventoryUI({ state, player, boat, log }) {
   foot.innerHTML = '<kbd>Tab</kbd> or <kbd>I</kbd> closes · <kbd>↑</kbd><kbd>↓</kbd> pick a fish · <kbd>Enter</kbd> move it · <kbd>Delete</kbd> release it · you can still walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>';
 
   // Clicks and keys inside the panel must not reach the game. keyup and pointerup are let through so nothing sticks.
-  const GAME_KEYS = new Set(['KeyE', 'KeyC', 'Space', 'Digit1', 'Digit2', 'Enter', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyI', 'Escape']);
+  const GAME_KEYS = new Set(['KeyE', 'KeyC', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Enter', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyI', 'Escape']);
   panel.addEventListener('pointerdown', (e) => e.stopPropagation());
   panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   panel.addEventListener('contextmenu', (e) => e.stopPropagation());
   panel.addEventListener('keydown', (e) => {
     if (!GAME_KEYS.has(e.code)) return;        // WASD, Shift: still move the player
     e.stopPropagation();
-    if (e.code === 'Digit1') select('spear'); else if (e.code === 'Digit2') select('rod');
+    if (e.code === 'Digit1') select('spear'); else if (e.code === 'Digit2') select('rod'); else if (e.code === 'Digit3') select('camera');
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); stepFocus(e.code === 'ArrowDown' ? 1 : -1); }
     else if (e.code === 'Enter' && e.target.classList.contains('inv-row')) { e.preventDefault(); const f = findFish(e.target); if (f) moveOne(f); }
     else if ((e.code === 'Delete' || e.code === 'Backspace') && e.target.classList.contains('inv-row')) { e.preventDefault(); const f = findFish(e.target); if (f) askRelease(f); }
