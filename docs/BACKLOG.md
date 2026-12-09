@@ -157,3 +157,12 @@ Unfinished work saved on GitHub, to review and merge:
 - 35 achievements are still locked with nothing that awards them.
 - Wider cockpits on the bigger boats (follow-up to the decks wave).
 - tests/review/hulls-view.mjs needs tests/review/boat-view.html, which is only on wip/p8-boatreview.
+
+## After the GPT tasks (9 December 2026)
+- Key rebinding works through a remap layer (controls-settings.js, first import). About 35 files still check default key
+  codes directly; move them to `isAction`/`held` over time (the list is in the wip/gpt-settings report, kept in
+  controls-settings.js's header if added). Hint text (`K('E')` in index.html, photocam, crew, inventory-ui, prose in
+  CONTROLS) still shows default letters after a rebind.
+- Larger text does not scale the journal or bark bubbles; binoculars ignore sensitivity and invert-Y.
+- First hour: steps after "trim" are only node-tested; the Settings switch is added to #twgPanel from outside.
+- tests/ui/hud-scale.mjs: 3 failures about birding `.twbd-heard` at 2560 and 3840 wide (also on main before these merges).
