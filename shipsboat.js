@@ -1,0 +1,234 @@
+// Tidewright: the ship's boat. A ship anchors off and you go ashore in her boat (docs/LINEUP.md: a working ship's boat).
+//
+// Which boats carry one is data on the boat (ship.js RIG[tier].shipsBoat, today the brigantine's, brig.js): which small
+// boat it is (a SMALL boat of ship.js, the dinghy), where it sits on her deck and the side it goes over. ship.js draws it
+// on its chocks (buildShipsBoat, the mesh 'ship-boat'); a bigger ship (the barque) needs only that field.
+//
+//   const sb = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });
+//     create it with the other E hooks, before cabins.js (which must stay the outermost one).
+//   sb.update(dt, t)   once per frame, after yard.update (the boat has moved and been refitted) and before player.update.
+//   sb.lower(t) / sb.hoist(t) -> { ok, text }   the same as E at the boat on deck / E alongside the ship (tests).
+//   sb.out             true while the boat is in the water.
+//
+// How it works. Lowered (at anchor, on deck by the boat, E): the ship stays where she lies as a model of her own at her
+// anchor (drawn as traders.js draws a ship, with ocean.hulls for the water round her), and the player's boat becomes the
+// ship's boat (shipyard.js useTender): it is the dinghy in the water alongside, oars out (rowing.js), sailed and rowed as
+// the dinghy is. Come back alongside, slow, and E hoists it: the boat is the ship again, at her anchor, and the boat on
+// its chocks. The saved game keeps both: state.g.shipsBoat { out, x, z, h, tier } is where the ship lies, and the
+// player's boat (index.html writeWorld) is where the boat is. Co-op: solo games only for now (it says so).
+import * as THREE from 'three';
+import * as SHIP from './ship.js';
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+export const SHIPS_BOAT = {
+  gap: 0.9,        // m: between her side and the boat's when it is lowered
+  reach: 4.5,      // m: how far off her side the boat may lie to hoist it
+  slow: 1.2,       // m/s: the most way the boat may carry to hoist it
+  near: 2.6,       // m: how close to the boat on deck you stand to lower it (E)
+  fend: 0.5,       // m: the boat is kept this far off her side (it cannot sail into her)
+};
+
+/** The ship's boat of a boat tier, or null: { small, tier (the small boat's tier), z, clear, side }. */
+export function shipsBoatOf(tier) {
+  const G = SHIP.RIG[tier | 0], q = G && G.shipsBoat;
+  if (!q) return null;
+  return { ...q, tier: SHIP.RIG.findIndex((g) => g.small === q.small) };
+}
+
+export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowing = null, net = null }) {
+  const say = (text, t) => { if (player && player.say) player.say(text, t); else if (state) state.emit('message', text); };
+  const solo = () => !net || (net.mode !== 'host' && net.mode !== 'guest');
+  const LOOK = ocean.look;
+  let ship = null;          // the anchored ship while the boat is out: { root, model, hull, st, rec, prof, chain }
+  const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  const rec = () => (state.g && state.g.shipsBoat && state.g.shipsBoat.out ? state.g.shipsBoat : null);
+  const tenderRec = (q) => ({ tier: q.tier, up: {}, look: {}, name: '' });
+
+  // ── the ship at anchor (a model of her own, as traders.js draws a ship near by) ──
+  function buildShip(r) {
+    const roller = { ...SHIP.ROLLER }, wet = SHIP.makeHullWet(), model = SHIP.buildBoatModel(LOOK, { wet });
+    let bow = null;
+    try { SHIP.refitBoatModel(model, LOOK, yard.ownSpec ? yard.ownSpec() : { tier: r.tier, up: {}, look: {} }); bow = { ...SHIP.ROLLER }; }
+    finally { Object.assign(SHIP.ROLLER, roller); }
+    const root = model.root; root.name = 'ships-boat-ship'; root.rotation.order = 'YXZ';
+    root.traverse((o) => { if (o.isMesh) o.castShadow = o === model.hull; });
+    model.captain.visible = false;   // nobody at her helm: you are in the boat
+    model.burgee.visible = false; model.tellMain.visible = model.tellJibP.visible = model.tellJibS.visible = false;
+    if (model.shipsBoat) model.shipsBoat.visible = false;   // the boat is in the water
+    const sq = model.extra && model.extra.square; if (sq && sq.set) sq.set.fill(0);   // her square sails furled on their yards (at anchor)
+    // her anchor cable from the bow roller down into the water ahead of her
+    const a = new THREE.Vector3(bow.x, bow.y, bow.z), b = new THREE.Vector3(bow.x, -4, bow.z + 4.5), len = a.distanceTo(b);
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 5, 1), new THREE.MeshLambertMaterial({ color: '#3a3532' }));
+    chain.position.copy(a).add(b).multiplyScalar(0.5); chain.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    chain.name = 'ships-boat-cable'; root.add(chain);
+    scene.add(root);
+    const hull = ocean.hulls ? ocean.hulls.add({ object: root, tier: r.tier, wake: false, wet }) : null;
+    const P = new Float32Array(SHIP.HULL_MASK_N * 4), pr = SHIP.hullMaskProfile(r.tier, P);
+    const prof = { z0: pr.z0, z1: pr.z1, beam: (z) => { const u = clamp((z - pr.z0) / (pr.z1 - pr.z0), 0, 1) * (SHIP.HULL_MASK_N - 1), i = Math.min(SHIP.HULL_MASK_N - 2, Math.floor(u)), f = u - i; return P[i * 4] * (1 - f) + P[(i + 1) * 4] * f; } };
+    const st = { hoist: 0, awa: 0, aws: 6, far: false, fine: false, ropeMin: 0, sheet: 0.5, luff: 0, quality: 1, reef: 0, reefF: 0, side: 0, boom: 0, fillM: 0, fillJ: 0, jib: 0 };
+    ship = { root, model, hull, st, rec: r, prof, chain, wet, drawn: false };
+    poseShip(0);
+  }
+  function dropShip() {
+    if (!ship) return;
+    if (ship.hull) ship.hull.remove();
+    scene.remove(ship.root);
+    ship.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    ship.chain.material.dispose();
+    ship = null;
+  }
+  function poseShip(t, dt = 0) {
+    const r = ship.rec, P = ship.prof, fx = Math.sin(r.h), fz = Math.cos(r.h), lx = fz, lz = -fx;
+    const cz = (P.z0 + P.z1) / 2, hl = (P.z1 - P.z0) * 0.35, cx = r.x + fx * cz, czw = r.z + fz * cz, bw = P.beam(cz) * 0.7;
+    let y = 0, pitch = 0, roll = 0;
+    if (ocean.heightAt) {
+      const hb = ocean.heightAt(cx + fx * hl, czw + fz * hl, t), hs = ocean.heightAt(cx - fx * hl, czw - fz * hl, t);
+      const hp = ocean.heightAt(cx + lx * bw, czw + lz * bw, t), hq = ocean.heightAt(cx - lx * bw, czw - lz * bw, t);
+      y = (hb + hs + hp + hq) / 4; pitch = -Math.atan2(hb - hs, 2 * hl) * 0.8; roll = Math.atan2(hp - hq, 2 * bw) * 0.6;
+    }
+    _e.set(pitch, r.h, roll, 'YXZ'); ship.root.quaternion.setFromEuler(_e);
+    ship.root.position.set(r.x, y + cz * Math.sin(pitch), r.z);
+    if (ship.hull) { ship.hull.on = true; ship.hull.speed = 0; ship.hull.heel = roll; }
+    // her furled sails and flags (drawExtraRig draws the gaff and the square sails; hoist 0: furled)
+    const M = ship.model;
+    if (!ship.drawn || dt > 0) {
+      M.bundles.begin(false, false);
+      SHIP.drawExtraRig(M, ship.st, null, null, clamp(dt, 0, 0.05), t, LOOK.sailGlow ? LOOK.sailGlow.value : 0.6, null);
+      ship.drawn = true;
+    }
+    const wd = ocean.wind ? ocean.wind.dir : 0, yaw = wd + Math.PI - r.h;
+    M.pennant.rotation.y = yaw; SHIP.shapeStreamer(M.pennant, t, 0.6);
+    M.ensign.rotation.y = yaw; SHIP.shapeStreamer(M.ensign, t + 1.3, 0.6);
+  }
+
+  // ── where things are ──
+  const shipLocal = (x, z, r, out) => {   // world (x, z) in the anchored ship's frame: out.x to port, out.z forward
+    const dx = x - r.x, dz = z - r.z, c = Math.cos(r.h), s = Math.sin(r.h);
+    out.x = dx * c - dz * s; out.z = dx * s + dz * c; return out;
+  };
+  const _l = { x: 0, z: 0 };
+  // the boat's middle (its frame's origin is forward: the dinghy runs z -3.3 to 0.2)
+  const boatMid = () => { const q = rec() && shipsBoatOf(rec().tier), G = SHIP.RIG[(q && q.tier) | 0], zc = G && G.lines ? (G.lines.stern + G.lines.bow) / 2 : -1.55;
+    return { x: boat.position.x + Math.sin(boat.heading) * zc, z: boat.position.z + Math.cos(boat.heading) * zc, zc }; };
+  /** How far the boat lies off the ship's side (m, negative: under her hull), and its place in her frame. */
+  function offSide() {
+    const r = rec(); if (!r || !ship) return null;
+    const m = boatMid(), L = shipLocal(m.x, m.z, r, _l), P = ship.prof;
+    const zc = clamp(L.z, P.z0, P.z1), half = P.beam(zc);
+    const ends = Math.max(0, P.z0 - L.z, L.z - P.z1);
+    return { d: ends > 0 ? Math.hypot(ends, Math.max(0, Math.abs(L.x) - half)) : Math.abs(L.x) - half, x: L.x, z: L.z, half, m };
+  }
+  // On deck by the boat: in the ship's frame, within SHIPS_BOAT.near of its chocks.
+  function byTheBoat() {
+    const q = shipsBoatOf(yard.record.tier); if (!q || player.mode !== 'crew') return false;
+    const r = { x: boat.position.x, z: boat.position.z, h: boat.heading }, L = shipLocal(player.position.x, player.position.z, r, _l);
+    return Math.abs(L.x) < 2.2 && Math.abs(L.z - q.z) < SHIPS_BOAT.near;
+  }
+
+  /** Can the boat go over the side now? { ok, text } (text: what stops it). */
+  function canLower() {
+    const q = shipsBoatOf(yard.record.tier);
+    if (!q) return { ok: false, text: 'She carries no ship\'s boat.' };
+    if (rec() || yard.tender) return { ok: false, text: 'The ship\'s boat is already in the water.' };
+    if (!solo()) return { ok: false, text: 'The ship\'s boat is for solo games for now.' };
+    if (yard.shown !== yard.record) return { ok: false, text: 'She carries no ship\'s boat.' };
+    if (player.mode !== 'helm' && player.mode !== 'crew') return { ok: false, text: 'Go aboard her first.' };
+    if (boat.anchorState !== 'set') return { ok: false, text: 'Anchor first (X): the boat goes over the side at anchor.' };
+    return { ok: true, text: '' };
+  }
+  function canHoist() {
+    const r = rec(); if (!r) return { ok: false, text: 'The ship\'s boat is aboard.' };
+    if (player.mode !== 'helm') return { ok: false, text: 'Get into the boat first.' };
+    const o = offSide(); if (!o) return { ok: false, text: 'The ship is not here.' };
+    if (o.d > SHIPS_BOAT.reach) return { ok: false, text: 'Bring the boat alongside the ship first.' };
+    if (Math.abs(boat.speed) > SHIPS_BOAT.slow) return { ok: false, text: 'Too fast to hook on. Slow down alongside first.' };
+    return { ok: true, text: '' };
+  }
+
+  function lower(t = 0) {
+    const c = canLower(); if (!c.ok) { say(c.text, t); return c; }
+    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier };
+    state.g.shipsBoat = r;
+    buildShip(r);
+    boat.restoreRig({ anchor: 0 });   // (the anchor stays down under the ship: her model carries the cable; the boat has its own)
+    yard.useTender(tenderRec(q));
+    // the boat alongside, on her side (q.side: +1 port), level with where it sat on deck
+    const fx = Math.sin(r.h), fz = Math.cos(r.h), lx = fz, lz = -fx, G = SHIP.RIG[q.tier], zc = (G.lines.stern + G.lines.bow) / 2;
+    const off = (q.side || 1) * (ship.prof.beam(q.z) + SHIPS_BOAT.gap + Math.max(...G.lines.B));
+    boat.position.x = r.x + fx * (q.z - zc) + lx * off; boat.position.z = r.z + fz * (q.z - zc) + lz * off;
+    boat.heading = r.h; boat.speed = 0;
+    if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
+    player.setMode('helm');
+    if (rowing && !rowing.out) rowing.toggle(t);
+    const text = 'The ship\'s boat is in the water alongside, oars out. Row ashore with W and S; bring it back alongside her and press E to hoist it.';
+    say(text, t);
+    state.emit && state.emit('shipsboat', true);
+    return { ok: true, text };
+  }
+  function hoist(t = 0) {
+    const c = canHoist(); if (!c.ok) { say(c.text, t); return c; }
+    const r = rec();
+    if (rowing && rowing.out) rowing.toggle(t);
+    yard.useTender(null);
+    boat.position.x = r.x; boat.position.z = r.z; boat.heading = r.h; boat.speed = 0;
+    if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
+    boat.restoreRig({ anchor: 1 });
+    dropShip();
+    state.g.shipsBoat = { out: 0 };
+    player.setMode('helm');
+    const text = 'The ship\'s boat is hoisted aboard and lashed on its chocks. She is still at anchor.';
+    say(text, t);
+    state.emit && state.emit('shipsboat', false);
+    return { ok: true, text };
+  }
+
+  // ── E and the prompt (chained like traders.js and nightfish.js; cabins.js wraps this) ──
+  const P_LOWER = 'E lower the ship\'s boat', P_HOIST = 'E hoist the ship\'s boat aboard';
+  const plain = (p) => !p || p === 'E jump overboard' || p === 'E leave the helm' || p === 'E step ashore';
+  if (player) {
+    let otherI = player.onInteract || null, otherN = player.onNear || null;
+    const mineI = (t) => {
+      if (player.prompt === P_LOWER) { lower(t); return true; }
+      if (player.prompt === P_HOIST) { hoist(t); return true; }
+      return otherI ? otherI(t) : false;
+    };
+    const mineN = () => {
+      if (otherN) otherN();
+      if (!plain(player.prompt)) return;
+      if (rec()) { if (player.mode === 'helm' && canHoist().ok) player.prompt = P_HOIST; }
+      else if (byTheBoat() && canLower().ok) player.prompt = P_LOWER;
+    };
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+  }
+
+  // ── every frame: follow the saved game (a load, a new game), pose the ship, keep the boat off her side ──
+  function update(dt, t) {
+    const r = rec();
+    if (net && net.mode === 'guest') { if (ship) dropShip(); return; }
+    if (r && !shipsBoatOf(r.tier)) { state.g.shipsBoat = { out: 0 }; return; }
+    if (r && (!ship || ship.rec !== r)) { if (ship) dropShip(); buildShip(r); }
+    if (!r && ship) dropShip();
+    if (r && !yard.tender) yard.useTender(tenderRec(shipsBoatOf(r.tier)));
+    if (!r && yard.tender) yard.useTender(null);
+    if (!ship) return;
+    poseShip(t, dt);
+    // fend off: the boat cannot sail or row into her (her hull is a model, not a boat the sea knows)
+    const o = offSide();
+    if (o && o.d < SHIPS_BOAT.fend && o.z > ship.prof.z0 - 1 && o.z < ship.prof.z1 + 1) {
+      const sx = o.x >= 0 ? 1 : -1, push = SHIPS_BOAT.fend - o.d, c = Math.cos(r.h), s = Math.sin(r.h);
+      boat.position.x += sx * push * c; boat.position.z += -sx * push * s;
+      boat.speed *= 0.6;
+    }
+  }
+
+  return {
+    update, lower, hoist, canLower, canHoist,
+    get out() { return !!rec(); },
+    get ship() { return ship ? ship.root : null; },
+    offSide,
+    debug: { get ship() { return ship; }, byTheBoat },
+  };
+}

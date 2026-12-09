@@ -2613,7 +2613,7 @@ function buildDinghy(B, D, R, up, glass) {
   // Daggerboard: its case under the centre thwart, the board through it (deeper and shod with lead with the keel upgrade).
   const kl = up.keel | 0, cz0 = -0.98, cz1 = -0.6;
   B.tag('case'); B.box(0.075, seat - fy, cz1 - cz0, C.trim, 0, (seat + fy) / 2, (cz0 + cz1) / 2); B.box(0.11, 0.022, cz1 - cz0 + 0.04, C.margin, 0, seat + 0.011, (cz0 + cz1) / 2);
-  B.tag('keel'); { const dep = [0.6, 0.7, 0.8][kl], top = seat + 0.1;
+  if (!up.stowed) B.tag('keel'); if (!up.stowed) { const dep = [0.6, 0.7, 0.8][kl], top = seat + 0.1;   // (stowed: a ship's boat on chocks, her board unshipped)
     // the board: a plank with its leading edge and foot rounded, its trailing edge straight, a handle at its head
     plate(B, [[-0.655, top], [-0.925, top], [-0.925, -dep + 0.06], [-0.9, -dep + 0.015], [-0.86, -dep], [-0.72, -dep + 0.01], [-0.67, -dep + 0.05], [-0.655, -dep + 0.11]], 0.028, kl ? C.bottom : C.trim);
     B.box(0.07, 0.035, 0.2, C.trim, 0, top + 0.015, -0.79);
@@ -2647,7 +2647,7 @@ function buildDinghy(B, D, R, up, glass) {
     B.tag('rods'); const a = V(x + sx * 0.024, y + 0.05, z - 0.024), tip = V(x + sx * (0.55 + 0.2 * i), y + 1.0 - 0.2 * i, z - 0.42);
     B.rod(a, tip, 0.012, 0.005, '#b98a4a', 4); const r = a.clone().lerp(tip, 0.2); D.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.028, 8), C.brass, D.at(r.x, r.y - 0.035, r.z, 0, 0, Math.PI / 2));
   }
-  { const [lx, ly, lz] = lanternAt(RIG[4]);
+  if (!up.stowed) { const [lx, ly, lz] = lanternAt(RIG[4]);   // (stowed: the ship carries the lantern and the ensign)
     B.tag('lanternpole'); B.rod(V(lx, seat - 0.01, lz), V(lx, ly - 0.085, lz), 0.02, 0.017, C.trim, 5); B.geo(new THREE.CylinderGeometry(0.02, 0.085, 0.06, 6), C.dark, B.at(lx, ly + 0.11, lz)); B.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 6), C.dark, B.at(lx, ly - 0.095, lz));
     B.tag('staff'); B.rod(V(-lx, seat - 0.01, lz), V(-lx, 1.08, lz), 0.014, 0.01, C.spar, 5, true); B.geo(new THREE.SphereGeometry(0.02, 6, 4), C.brass, B.at(-lx, 1.09, lz)); }
   if (up.lights) { B.tag('lights'); D.tag('lights');   // a hurricane lamp hung from the mast under the yard, a masthead light
@@ -2655,6 +2655,35 @@ function buildDinghy(B, D, R, up, glass) {
     B.geo(new THREE.CylinderGeometry(0.02, 0.07, 0.05, 6), C.dark, B.at(0, y + 0.09, z)); B.geo(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 6), C.dark, B.at(0, y - 0.085, z));
     glass.push([0, y, z, 10]); glass.push([0, S.mastTop + 0.075, mz, 11]); }
   void skin;
+}
+
+// A ship's boat (G.shipsBoat, shipsboat.js): the open boat a ship carries, right way up on two chocks on her deck. It is the
+// small boat's own model (its lines, its paint as built), without its mast or daggerboard, in a mesh of its own ('ship-boat')
+// so that shipsboat.js can hide it while the boat is in the water.
+//   G.shipsBoat { small: 'dinghy' (which SMALL boat), z: where her middle sits (boat frame), clear: her keel above the deck,
+//                 side: 1 to port (+x) or -1 to starboard, the side she is lowered on, chocks: [dz, dz] the chocks from her middle }
+function buildShipsBoat(G, base, mat) {
+  const q = G.shipsBoat, ti = RIG.findIndex((g) => g.small === q.small), D = RIG[ti], keepHL = HL, keepCol = { ...C }, keepFin = { ...FIN };
+  const B = makeBatch(), Db = makeBatch(), R = makeBatch(), yDeck = deckAt(G, q.z), y0 = yDeck + q.clear;
+  let zc = 0, kz = [];
+  try {
+    HL = D.lines; Object.assign(C, base); HULLS.paintAsBuilt(C, ti, {}); FIN.wood = FIN.metal = 0;
+    zc = (HL.stern + HL.bow) / 2;
+    // her lowest point: the skeg's heel at the transom (buildDinghy: skeg 0.2 m down); under each chock, the keel strip or the skeg
+    const low = -0.2, under = (z) => { const k = keelAt(z) - 0.036; return z < -2.2 ? Math.min(k, lerp(low, keelAt(-2.2) - 0.034, (z + 3.28) / 1.08)) : k; };
+    const m = new THREE.Matrix4().makeTranslation(0, y0 - low, q.z - zc);
+    B.xform(m); Db.xform(m);
+    B.tag('ship-boat'); Db.tag('ship-boat');
+    buildDinghy(B, Db, R, { stowed: 1 }, []);
+    B.xform(null); Db.xform(null);
+    kz = (q.chocks || [-0.8, 0.75]).map((dz) => ({ z: q.z + dz, y: y0 - low + under(zc + dz), w: halfBreadth(zc + dz, under(zc + dz) + 0.1), deck: deckAt(G, q.z + dz) }));
+  } finally { HL = keepHL; Object.assign(C, keepCol); Object.assign(FIN, keepFin); }
+  // the chocks: a timber across the deck under each end (q.chocks: where, from her middle), her keel resting on it (4 mm shown: no clash)
+  B.tag('ship-boat');
+  for (const k of kz) { const h = k.y - k.deck + 0.016; B.box(2 * k.w + 0.1, h, 0.14, C.trim, 0, k.deck + h / 2 - 0.02, k.z); }
+  const mesh = B.mesh(mat); mesh.name = 'ship-boat';
+  const det = Db.mesh(mat); det.name = 'ship-boat-detail'; mesh.add(det);
+  return { mesh, triangles: B.triangles + Db.triangles };
 }
 
 function buildSkiff(B, D, R, up, glass, G) {
@@ -3228,6 +3257,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     const detail = DB.mesh(M.hull); detail.name = 'ship-detail'; detail.castShadow = false; detail.visible = model.detail.visible; add(detail);
     const rig = RB.mesh(M.rig); rig.name = 'ship-rig'; rig.layers.enable(LAYER.reflect); add(rig);
     far += HB_.triangles + RB.triangles; near += DB.triangles;
+    model.shipsBoat = null;
+    if (G.shipsBoat) { const sb = buildShipsBoat(G, keepC, M.hull); add(sb.mesh); far += sb.triangles; model.shipsBoat = sb.mesh; }   // (shipsboat.js hides it while she is in the water)
     if (G.lugger) { X.flaps = FLEET.buildFlaps(G, KIT, M.hull, add); far += X.flaps.triangles; }   // her dive platforms (shipyard.js folds them)
 
     // Booms and boom sails. masts[0] is ocean.js's (model.boomPivot, model.main); the others are drawn by drawExtraRig.

@@ -49,7 +49,8 @@ import * as THREE from 'three';
 import { RIG, hullMaskProfile, HULL_MASK_N, makeBatch as shipBatch, SHIP_CUT } from './ship.js';
 import { SHARED } from './shared.js';
 import { LIVE_KG, tierOf } from './shipyard.js';
-import { KETCH, buildLabBench } from './ketch.js';   // the expedition ketch's saloon and lab bench (fleet wave 2)
+import { KETCH, buildLabBench } from './ketch.js';
+import { BRIG, onBrigTier } from './brig.js';   // the brigantine's great cabin, hold and fo'c'sle (milestone 2)   // the expedition ketch's saloon and lab bench (fleet wave 2)
 import { buildFit, planFit, useFit } from './cabinfit.js';   // the per-boat fittings below (berths, lockers, oilskins, the second compartments' things)
 import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
@@ -124,7 +125,9 @@ function houseHull(tier) {
 //   fwd       a second compartment forward of the saloon's bulkhead, seen through its doorway (the walk stays in the saloon):
 //             { z1: its forward end, step: its sole above the saloon's, name: what it is called, door: 'door' or 'hatch' (a
 //             small opening high in the bulkhead, 'open': no door), hatch: [z0, z1] of the deck hatch over it (ship.js G.houses),
-//             prisms: deck prisms set in the deck at these z (where there is no hatch) }; cabinfit.js furnishes it
+//             prisms: deck prisms set in the deck at these z (where there is no hatch), part: { z, name, dx } a bulkhead across
+//             it at z with an open doorway (dx: the doorway's middle, + to port), the room forward of it named name (a ship's
+//             hold and her crew's fo'c'sle beyond it, the brigantine) }; cabinfit.js furnishes it
 const SPECS = {
   0: { sole: -0.28, za: -0.41, zf: 1.32, xs: 0.27, seat: 0.02, shelf: 0.34, berth: 0.02, ladder: 0.0, hatch: 0.57, sit: true, pal: 'cuddy' },
   // (walkZ1 1.45: from 1.78, where your eyes were 14 cm from the chart on the forward bulkhead)
@@ -166,6 +169,11 @@ buildFit.pre = true;   // (a pre hook builds into the cabin's own batch: c.B, c.
 CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.use.push(useFit);
 // The expedition ketch (ketch.js): her saloon under the deckhouse and her lab bench across its forward end. A build hook may
 // return { spots: [{ id, x, z, r, label, say() }] }: E there shows say()'s text.
+// The brigantine (brig.js): her great cabin aft under the doghouse (z -0.45 to 1.25, its companion by the helm), running on
+// forward under her high deck to the bulkhead at 2.3 with the galley along its starboard side (galley.js lays it out as the
+// three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
+// bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
+onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahogany' }; });
 SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', prisms: [6.3, 6.9] } };
 CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
 export const hasCabinFor = (tier) => !!SPECS[tier];
@@ -461,7 +469,7 @@ export function buildInterior(tier, up = {}) {
   // down the hull's side, and the beam shelf (the clamp) along the hull under them
   B.tag('cabin-frame');
   for (let z = za + 0.3; z < zx - 0.1; z += 0.38) {
-    if (Math.abs(z - zf) < 0.06) continue;   // (the bulkhead is there)
+    if (Math.abs(z - zf) < 0.06 || (F && F.part && Math.abs(z - F.part.z) < 0.06)) continue;   // (a bulkhead is there)
     for (const sx of [1, -1]) {
       const x0 = z < zr ? xWall(yd(z), z) : 0, x1 = xh(z, yd(z)), y = yd(z) - 0.035;
       B.box(x1 - x0, 0.07, 0.06, PAL.beam, sx * (x0 + x1) / 2, y, z, 0, 0, 0, PANEL);
@@ -531,7 +539,7 @@ export function buildInterior(tier, up = {}) {
     shapePiece(B, s, (u, v) => [u, v, za], V(0, 0, 1), cBulk, kBulk);
   }
   // the saloon's forward bulkhead; with a second compartment, its doorway (S.fwd.door), the compartment's own end, the step up
-  let door = null;
+  let door = null, partDoor = null;
   if (F) {
     const kind = F.door || 'door', yTop = Math.min(yd(zf), yc) - 0.07;
     const mastNear = (G.masts || []).some((m) => m.z > zf - 0.05 && m.z < zf + 0.45);   // a mast just forward: the door goes to port of it
@@ -546,6 +554,16 @@ export function buildInterior(tier, up = {}) {
     const h2 = new THREE.Path(); h2.moveTo(door.x0, y0); h2.lineTo(door.x1, y0); h2.lineTo(door.x1, yTop); h2.lineTo(door.x0, yTop); h2.closePath();
     bulkhead(zf, 1, h2, false, PAL.fwd, PBOARD, zf + 0.012);   // its forward face, in the compartment's paint
     bulkhead(zx, -1, null, false, PAL.fwd, PBOARD);
+    if (F.part) {   // a bulkhead across the compartment, a doorway in it (no door: it stands open), the room beyond seen through it
+      const zp = F.part.z, pw = 0.27, py0 = sole2 + 0.03, pyT = yd(zp) - 0.07, px = clamp(F.part.dx ?? 0, -(xh(zp, pyT) - pw - 0.08), xh(zp, pyT) - pw - 0.08);
+      const ph = () => { const p = new THREE.Path(); p.moveTo(px - pw, py0); p.lineTo(px + pw, py0); p.lineTo(px + pw, pyT); p.lineTo(px - pw, pyT); p.closePath(); return p; };
+      bulkhead(zp, -1, ph(), false, PAL.fwd, PBOARD);
+      bulkhead(zp, 1, ph(), false, PAL.fwd, PBOARD, zp + 0.012);
+      B.tag('cabin-door');
+      for (const x of [px - pw - 0.025, px + pw + 0.025]) B.box(0.05, pyT - py0 + 0.05, 0.05, PAL.trim, x, (py0 + pyT) / 2, zp - 0.006, 0, 0, 0, PANEL);
+      B.box(2 * pw + 0.1, 0.05, 0.05, PAL.trim, px, pyT + 0.025, zp - 0.006, 0, 0, 0, PANEL);
+      partDoor = { z: zp, x0: px - pw, x1: px + pw, y0: py0, y1: pyT, dx: px, dw: pw, kind: 'open' };
+    }
     B.tag('cabin-door');
     const t = PAL.trim, fz = zf + 0.006;   // the frame round the opening, with a sill
     for (const x of [door.x0 - 0.025, door.x1 + 0.025]) B.box(0.05, yTop - y0 + 0.05, 0.05, t, x, (y0 + yTop) / 2, fz, 0, 0, 0, PANEL);
@@ -899,7 +917,7 @@ export function buildInterior(tier, up = {}) {
     if (ps.length) opens.push({ cx: 0, hx: -0.25, z0: ps[0].z0, z1: ps[ps.length - 1].z1, y: yd(ps[0].z0), rz0: zf + 0.004, rz1: zx + 1, w: 0.3, drop: 1 });
   }
   // ── the furniture of cabinfit.js and the like, built into this cabin's own batch (a build hook marked pre: true) ──
-  const ctxOf = () => ({ tier, S, group, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, zx, sole, sole2, soleAt, door, masts: mastsBelow, opens, F, PAL, bunk,
+  const ctxOf = () => ({ tier, S, group, lamps, LAMPS, xh, yd, xWall, deckAt, yc, za, zf, zr, zx, sole, sole2, soleAt, door, partDoor, masts: mastsBelow, opens, F, PAL, bunk,
     walkX: Math.max(0.02, S.xs - BODY - 0.02), makeBatch, material: cabinMaterial, mats: M, codes: { PAINT, SOLE, PANEL, CLOTH, BATTEN, PBOARD, QUILT, RUG, METAL, GLOW, SKY }, COL,
     ports: portsIn, py, PR, chartZ, chartY, up, galley, run, locker, shapePiece, lampZ, lampX });
   const hookSpots = [];
@@ -932,7 +950,7 @@ export function buildInterior(tier, up = {}) {
     spots: [],
     lamps,
     light: { hatch: V(0, yc + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
-    rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? [{ name: F.name, z0: zf, z1: zx, seen: true }] : []),
+    rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? (F.part ? [{ name: F.name, z0: zf, z1: F.part.z, seen: true }, { name: F.part.name, z0: F.part.z, z1: zx, seen: true }] : [{ name: F.name, z0: zf, z1: zx, seen: true }]) : []),
     door, zx,
     cuts: {
       ports: portsIn.map((z) => [xWall(py, z) - 0.02, py, z, PR + 0.006]),

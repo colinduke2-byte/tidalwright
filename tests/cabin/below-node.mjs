@@ -14,7 +14,7 @@ const cost = (cab) => { let calls = 0, tris = 0; cab.group.traverse((o) => { if 
 
 for (let t = 0; t < RIG.length; t++) {
   const S = CAB.cabinSpec(t); if (!S) continue;
-  const name = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'junk'].find((k) => tierOf(k) === t) || `tier ${t}`;
+  const name = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'junk', 'brig'].find((k) => tierOf(k) === t) || `tier ${t}`;
   for (const up of [{}, { bunk: 1, livewell: 1, icebox: 1 }]) {
     const cab = CAB.buildInterior(t, up), P = cab.plan, c = cost(cab), tag = `${name}${up.bunk ? ' (every part)' : ''}`;
     ok(c.calls <= 11, `${tag}: the cabin's own draw calls stay within 12 with room for the fleet's furniture (${c.calls}, ${c.tris} triangles)`);
@@ -22,7 +22,7 @@ for (let t = 0; t < RIG.length; t++) {
     ok(P.rooms && P.rooms[0].name && P.rooms[0].z0 === P.za, `${tag}: the room is named (${P.rooms.map((r) => r.name).join(', ')})`);
     ok(P.walk.z1 <= P.zf - 0.45 || P.sit, `${tag}: the walk ends at least 0.45 m short of the forward bulkhead (${(P.zf - P.walk.z1).toFixed(2)} m)`);
     if (S.fwd) {
-      ok(P.rooms.length === 2 && P.zx > P.zf + 1.2 && /forward$/.test(P.where || ''), `${tag}: a second compartment, the ${S.fwd.name}, ${(P.zx - P.zf).toFixed(1)} m long, named in the key strip ("${P.where}")`);
+      ok(P.rooms.length === (S.fwd.part ? 3 : 2) && P.zx > P.zf + 1.2 && /forward( and the .+ beyond it)?$/.test(P.where || ''), `${tag}: a second compartment, the ${S.fwd.name}, ${(P.zx - P.zf).toFixed(1)} m long, named in the key strip ("${P.where}")`);
       ok(P.door && P.door.x1 > P.door.x0 + 0.3 && P.door.y1 > P.door.y0 + 0.25, `${tag}: a ${P.door.kind} into it`, P.door);
       if (!S.sit) ok(P.spots.some((s) => s.id === 'fit-look' && s.say && s.say().length > 40), `${tag}: E at the doorway says what is in it`);
       const parts = partsOf(cab);

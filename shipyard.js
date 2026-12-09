@@ -467,6 +467,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   // ───────── the record: mine (saved), and the one that is drawn (the host's while I am a guest) ─────────
   let Y = cleanYard(state.g.yard, true); state.g.yard = Y;
   let forced = null;
+  let tender = null;   // shipsboat.js: the ship's boat this player is in, drawn and sailed instead of the ship (useTender)
   let setDeck = null;   // crew.js: the walkable deck of the hull that is drawn
   let S = Y, shownKey = '', plan = null, refitted = false, hostStr = null, hostRec = null, wireStr = '';
   state.on('load', () => { Y = cleanYard(state.g.yard, true); state.g.yard = Y; if (isOpen) render(); });
@@ -798,6 +799,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
       if (s !== hostStr) { hostStr = s; hostRec = decodeYard(s); }
       if (hostRec) { rec = hostRec; cl = hostRec.cloth; }
     } else hostStr = null;
+    if (tender && m !== 'guest') { rec = tender; cl = 0; }
     if (forced) { rec = forced; cl = forced.cloth | 0; }
     const key = encodeYard(rec, cl);
     if (key !== shownKey) apply(rec, cl, key);
@@ -842,7 +844,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   const dock = world.dock;
   let place = null;   // where the panel was opened: null = the home dock, else { x, z, r, name }
   const boatAtDock = () => { if (place) return Math.hypot(boat.position.x - place.x, boat.position.z - place.z) <= (place.r ?? 60); if (!dock) return true; const z = Math.min(dock.zroot, Math.max(dock.zend, boat.position.z)); return Math.hypot(boat.position.x - dock.x, boat.position.z - z) <= 60; };
-  const blocked = () => (mode() === 'guest' ? 'You are crewing a friend\'s boat. Leave their game to work on your own.' : !boatAtDock() ? `Bring the boat to ${place ? place.name || 'the harbour' : 'the dock'} first: the shipwright works on her there.` : '');
+  const blocked = () => (tender && mode() !== 'guest' ? 'You are in the ship\'s boat. Row back to her and hoist it aboard first.' : mode() === 'guest' ? 'You are crewing a friend\'s boat. Leave their game to work on your own.' : !boatAtDock() ? `Bring the boat to ${place ? place.name || 'the harbour' : 'the dock'} first: the shipwright works on her there.` : '');
   function pay(price, what) {
     const b = blocked(); if (b) return { ok: false, reason: b };
     if (state.g.money < price) return { ok: false, reason: `Not enough money: ${what} costs ${price} coins and you have ${state.g.money}.` };
@@ -1178,6 +1180,12 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     spec: () => specOf(S, S === Y ? cloth() : (S.cloth | 0)),
     wire: () => encodeYard(Y, cloth()),
     /** Draw another boat for a while (null = back to mine). Tests and previews; update() does the co-op one itself. */
+    /** shipsboat.js: sail the ship's boat (a yard record: { tier, up, look }) instead of my ship, or null to be back aboard her.
+     *  My record (Y) does not change: the ship is still the boat I own, and the shipyard refuses work while the boat is out. */
+    useTender(rec) { tender = rec ? cleanYard(rec) : null; update(0, clockT); },
+    get tender() { return tender; },
+    /** My own ship as she is drawn when she is mine (for a model of her other than the player's boat: shipsboat.js). */
+    ownSpec: () => specOf(Y, cloth()),
     preview(rec) { forced = rec ? Object.assign(cleanYard(rec), { cloth: rec.cloth | 0 }) : null; update(0, clockT); },
     buyTier, buyUp, movePart, sellBoat, wear, addWear, repair, buyKit, useKit, setLook, rename,
     get onPlatform() { return onPlatform(); },
