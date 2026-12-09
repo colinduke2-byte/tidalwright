@@ -11,6 +11,8 @@ import * as FLEET from './fleet.js';               // the pearl lugger's and the
 import * as YACHT from './yacht.js';               // the racing yacht's hull, keel, rudder and deck gear (fleet wave 2)
 import { buildParts2 } from './parts2.js';          // the second set of parts: fighting chair, pot hauler, storm sails, chart table, bait tank, water casks
 import * as KETCH from './ketch.js';
+import { buildCockpit, buildCockpitDetail } from './cockpits.js';
+import { buildDeckhouse } from './deckhouse.js';   // deck houses that look built (Phase 8 boat rebuild)   // the cockpit well, seats and coamings per boat (Phase 8 boat rebuild)
 import { buildHelmSeat, fitHelm } from './helmseats.js';   // the helmsman's seat and foot grating (Phase 8 fix)               // the expedition ketch's numbers and her own gear (Phase 6, fleet wave 2)
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -340,56 +342,24 @@ function buildBigHull(B) {
   }
 }
 
-function buildFittings(B) {
+function buildFittings(B, glass = null) {
   const dy = deckHeight;
-  // Cabin trunk: sides lean in, the front is raked, the roof is crowned and overhangs.
-  const z0 = -0.45, z1 = 1.5, wb = 0.63, wt = 0.56, top = 1.2;
-  const cab = (x, y, z) => V(x, y, z);
-  B.tag('house0');
-  for (const sx of [1, -1]) {
-    B.quad(cab(sx * wb, dy(z0) - 0.02, z0), cab(sx * wb, dy(z1) - 0.02, z1), cab(sx * wt, top, z1 - 0.12), cab(sx * wt, top, z0), C.cabin, V(sx, 0.12, 0), V(sx, 0.12, 0), V(sx, 0.12, 0), V(sx, 0.12, 0));
-  }
-  const fN = V(0, 0.25, 1).normalize(), aN = V(0, 0, -1);
-  B.quad(cab(wb, dy(z1) - 0.02, z1), cab(-wb, dy(z1) - 0.02, z1), cab(-wt, top, z1 - 0.12), cab(wt, top, z1 - 0.12), C.cabin, fN, fN, fN, fN);
-  B.quad(cab(wb, dy(z0) - 0.02, z0), cab(-wb, dy(z0) - 0.02, z0), cab(-wt, top, z0), cab(wt, top, z0), C.cabin, aN, aN, aN, aN);
-  // Roof: three crowned strips with an overhang, red like the sheer stripe, and a wooden edge.
-  const rz0 = z0 - 0.07, rz1 = z1 - 0.04, rw = wt + 0.07;
-  const roofX = [rw, rw * 0.45, -rw * 0.45, -rw], roofY = [top + 0.02, top + 0.085, top + 0.085, top + 0.02];
-  for (let k = 0; k < 3; k++) {
-    const n = V((roofY[k] - roofY[k + 1]) * 1.0, roofX[k] - roofX[k + 1], 0).normalize();
-    B.quad(V(roofX[k], roofY[k], rz0), V(roofX[k], roofY[k], rz1), V(roofX[k + 1], roofY[k + 1], rz1), V(roofX[k + 1], roofY[k + 1], rz0), C.stripe, n, n, n, n);
-  }
-  for (const sx of [1, -1]) B.box(0.035, 0.05, rz1 - rz0, C.trim, sx * rw, top + 0.0, (rz0 + rz1) / 2);
-  B.box(rw * 2, 0.05, 0.035, C.trim, 0, top + 0.0, rz0); B.box(rw * 2, 0.05, 0.035, C.trim, 0, top + 0.0, rz1);
-  B.box(rw * 0.9, 0.07, 0.02, C.stripe, 0, top + 0.045, rz0 + 0.01); B.box(rw * 0.9, 0.07, 0.02, C.stripe, 0, top + 0.045, rz1 - 0.01);
-  // Companionway: door in the aft face, sliding hatch on the roof.
-  B.box(0.5, 0.44, 0.03, C.trim, 0, 0.93, z0 - 0.012);
-  B.box(0.2, 0.34, 0.012, C.margin, -0.12, 0.93, z0 - 0.032); B.box(0.2, 0.34, 0.012, C.margin, 0.12, 0.93, z0 - 0.032);
-  B.box(0.56, 0.045, 0.62, C.trim, 0, top + 0.115, z0 + 0.3);
-  // Portholes: brass rims (the glass is in the lights mesh).
-  for (const sx of [1, -1]) for (const z of [0.05, 0.9]) {
-    const x = sx * (lerp(wb, wt, 0.62) + 0.006);
-    B.geo(new THREE.CylinderGeometry(0.135, 0.135, 0.03, 10), C.brass, B.at(x, 0.99, z, 0, 0, Math.PI / 2 + sx * 0.12));
-  }
+  // Cabin trunk (deckhouse.js): sides lean in, the front is raked, the roof is cambered and overhangs, a companionway with
+  // washboards and a sliding hatch, front windows. Her portholes' glass is the lights mesh's own (refitBoatModel, tier 0).
+  const z0 = -0.45, z1 = 1.5, top = 1.2;
+  buildHouse(B, { ...RIG[0].houses[0], top, door: true, ports: [0.05, 0.9], portY: 0.99, noPortGlass: true }, glass || [], 0, false, [MAST_Z, SHEET_BLOCK.z, 1.05, 1.12, -0.28]);
   // Grab rails along the roof.
   for (const sx of [1, -1]) {
     B.rod(V(sx * 0.4, top + 0.17, z0 + 0.75), V(sx * 0.4, top + 0.17, z1 - 0.3), 0.02, 0.02, C.trim, 5, true);
     for (const z of [z0 + 0.8, (z0 + z1) / 2 + 0.2, z1 - 0.35]) B.box(0.03, 0.1, 0.05, C.trim, sx * 0.4, top + 0.12, z);
   }
-  // Cockpit: coamings, the helm thwart, a mainsheet horse on the cabin top, sheet winches.
-  B.tag('cockpit');
-  for (const sx of [1, -1]) {
-    B.box(0.07, 0.2, 2.2, C.trim, sx * 0.72, 0.74, -1.6);
-    B.geo(new THREE.CylinderGeometry(0.055, 0.07, 0.12, 8), C.metal, B.at(sx * 0.72, 0.9, -0.95));
-    B.box(0.16, 0.035, 0.05, C.dark, sx * 0.72, 0.975, -0.95);
-  }
-  B.box(1.38, 0.2, 0.07, C.trim, 0, 0.74, -2.92);                       // aft coaming
-  B.box(1.37, 0.12, 0.3, C.trim, 0, 0.72, -2.55);                       // stern thwart (the helm seat), coaming to coaming
+  // Cockpit: the well, its seats and coamings, winches (cockpits.js), and a mainsheet horse on the cabin top.
+  buildCockpit(B, RIG[0], KIT);
   B.tag('horse'); B.box(0.5, 0.04, 0.06, C.metal, 0, SHEET_BLOCK.y - 0.06, SHEET_BLOCK.z);   // mainsheet horse
   // Foredeck: samson post, cleats, a coil of rope, the bowsprit and its bobstay, the anchor roller.
   B.tag('samson'); B.box(0.09, 0.3, 0.09, C.trim, 0, dy(3.0) + 0.15, 3.0); B.box(0.2, 0.04, 0.04, C.trim, 0, dy(3.0) + 0.22, 3.0);
   B.tag('cleats');
-  for (const [x, z] of [[0.42, 2.55], [-0.42, 2.55], [0.86, -2.4], [-0.86, -2.4]]) {
+  for (const [x, z] of [[0.42, 2.55], [-0.42, 2.55]]) {   // (the sheet cleats aft are on the cockpit coamings: cockpits.js)
     B.box(0.05, 0.05, 0.05, C.dark, x, dy(z) + 0.03, z); B.box(0.04, 0.03, 0.2, C.dark, x, dy(z) + 0.065, z);
   }
   B.tag('coils'); B.geo(new THREE.TorusGeometry(0.15, 0.035, 5, 12), C.rope, B.at(-0.5, dy(2.1) + 0.035, 2.1, Math.PI / 2, 0, 0));
@@ -438,14 +408,14 @@ function buildDetails(B) {
     B.box(0.03, 0.15, 0.03, C.metal, sx * 0.84, dy(0.35) + 0.085, 0.35);
     B.box(0.05, 0.07, 0.07, C.dark, sx * 0.84, 0.82, 0.35); B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), C.brass, B.at(sx * 0.84, 0.82, 0.35, 0, 0, Math.PI / 2));
     B.box(0.05, 0.05, 0.06, C.dark, sx * 0.14, dy(MAST_Z) + 0.04, MAST_Z + 0.14);
-    B.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 6), C.metal, B.at(sx * 0.72, 1.02, -0.95));           // winch handles' sockets
     B.tag('vents'); B.box(0.035, 0.11, 0.035, C.trim, sx * 0.4, 1.31, -0.28); B.geo(new THREE.SphereGeometry(0.055, 6, 4), C.stripe, B.at(sx * 0.4, 1.39, -0.28)); B.tag('blocks');   // cowl vents
   }
   B.tag('mastcleats'); B.box(0.03, 0.035, 0.14, C.dark, 0.09, 1.35, MAST_Z); B.box(0.03, 0.035, 0.14, C.dark, -0.09, 1.2, MAST_Z);   // halyard cleats on the mast
   B.geo(new THREE.TorusGeometry(0.07, 0.022, 4, 8), C.rope, B.at(0.115, 1.27, MAST_Z, 0, Math.PI / 2, 0));       // halyard coil hung on its cleat
   // Coiled ropes: on the cabin top, and hung on the port coaming.
   B.tag('coils'); B.geo(new THREE.TorusGeometry(0.12, 0.03, 5, 11), C.rope, B.at(0.3, 1.3, 1.05, Math.PI / 2, 0, 0)); B.geo(new THREE.TorusGeometry(0.075, 0.026, 5, 9), C.rope, B.at(0.3, 1.345, 1.05, Math.PI / 2, 0, 0));
-  B.geo(new THREE.TorusGeometry(0.1, 0.025, 5, 10), C.rope, B.at(0.675, 0.74, -1.75, 0, Math.PI / 2, 0));
+  B.geo(new THREE.TorusGeometry(0.1, 0.025, 5, 10), C.rope, B.at(0.655, 0.9, -1.15, 0, Math.PI / 2, 0));   // (hung inside the well's port side)
+  buildCockpitDetail(B, RIG[0], KIT);
   // Stove pipe, boat hook along the cabin top.
   B.tag('stove'); B.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 6), C.dark, B.at(-0.3, 1.39, 1.12)); B.geo(new THREE.CylinderGeometry(0.02, 0.07, 0.05, 6), C.dark, B.at(-0.3, 1.535, 1.12));
   B.tag('boathook'); B.rod(V(-0.53, 1.265, 0.05), V(-0.53, 1.265, 1.3), 0.015, 0.015, C.trim, 5, true); B.box(0.03, 0.03, 0.09, C.brass, -0.53, 1.265, 1.34); B.box(0.07, 0.025, 0.025, C.brass, -0.505, 1.265, 1.375);
@@ -467,7 +437,7 @@ function buildDetails(B) {
   B.tag('baitbox'); B.box(0.26, 0.14, 0.17, '#3f7f6a', 0.32, dy(-3.11) + 0.07, -3.11); B.box(0.28, 0.035, 0.19, '#56a188', 0.32, dy(-3.11) + 0.155, -3.11); B.box(0.1, 0.02, 0.02, C.dark, 0.32, dy(-3.11) + 0.185, -3.11);
   B.tag('cooler'); B.box(0.4, 0.26, 0.28, WHITE, -0.45, dy(-0.72) + 0.13, -0.72); B.box(0.42, 0.06, 0.3, BLUE, -0.45, dy(-0.72) + 0.29, -0.72); B.box(0.16, 0.02, 0.03, WHITE, -0.45, dy(-0.72) + 0.33, -0.72);
   // A bucket on the starboard side deck.
-  B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(-0.9, dy(-1.9) + 0.09, -1.9)); B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', B.at(-0.9, dy(-1.9) + 0.02, -1.9));
+  B.tag('bucket'); B.geo(new THREE.CylinderGeometry(0.1, 0.075, 0.18, 8, 1, true), C.stripe, B.at(0.45, dy(-1.25) + 0.1, -1.25)); B.geo(new THREE.CylinderGeometry(0.073, 0.073, 0.01, 8), '#8a3526', B.at(0.45, dy(-1.25) + 0.03, -1.25));   // (in the well, on its sole)
   B.geo(new THREE.TorusGeometry(0.095, 0.008, 3, 8, Math.PI), C.metal, B.at(-0.9, dy(-1.9) + 0.18, -1.9));
   // Door furniture and hinges, a brass bell by the door, trim strips along the cabin foot.
   B.tag('door'); B.box(0.03, 0.03, 0.02, C.brass, 0.03, 0.93, -0.495); B.box(0.03, 0.03, 0.02, C.brass, -0.03, 0.93, -0.495);
@@ -1698,7 +1668,10 @@ function buildMastUnit(B, staff, i, m) {
 }
 
 // A deck house or hatch: sides that lean in, a crowned roof with a wooden edge; portholes go to the glass list.
-function buildHouse(B, h, glass, i = 0) {
+// Every house but the catamaran's and the junk's (legacy: their own agents' boats) is built by deckhouse.js; busy: z
+// positions on its roof that other gear uses (deckhouse.js keeps its skylight clear of them).
+function buildHouse(B, h, glass, i = 0, legacy = true, busy = []) {
+  if (!legacy) return buildDeckhouse(B, h, glass, i, KIT, h.flueZ != null ? busy.concat(h.flueZ) : busy);
   B.tag('house' + i);
   const dy = deckHeight, { z0, z1, w: wb } = h, wt = h.low ? wb * 0.97 : wb * 0.89, top = dy((z0 + z1) / 2) + h.h, rake = h.low ? 0 : 0.12, tw = top + 0.025;
   const wall = h.low || h.varnish ? C.trim : C.cabin, roof = h.low ? C.cabin : h.roofDark ? C.margin : C.stripe;
@@ -1746,7 +1719,10 @@ function buildHouse(B, h, glass, i = 0) {
 // Deck, cockpit and ground tackle of the larger hulls. The cockpit is the sloop's, in the sloop's place.
 function buildBigFittings(B, G, glass, D) {
   const dy = deckHeight, bow = G.bow, dk = HL.dk;
-  G.houses.forEach((h, i) => buildHouse(B, h, glass, i));
+  const busy = G.masts.flatMap((m) => [m.z, horseZ(m)]);
+  G.houses.forEach((h, i) => buildHouse(B, h, glass, i, !!G.junk, busy));
+  const ckp = buildCockpit(B, G, KIT);   // the well, its seats and coamings, winches (cockpits.js); the junk keeps the old tray
+  if (!ckp) {
   B.tag('cockpit');
   for (const sx of [1, -1]) {
     B.box(0.07, 0.2, 2.2, C.trim, sx * 0.72, 0.74, -1.6);
@@ -1755,13 +1731,14 @@ function buildBigFittings(B, G, glass, D) {
   }
   B.box(1.38, 0.2, 0.07, C.trim, 0, 0.74, -2.92);
   B.box(1.37, 0.12, 0.3, C.trim, 0, 0.72, -2.55);                                  // the helm seat, from coaming to coaming
+  }
   // Sheet horses: a bar for each boom's sheet, across the cockpit coamings (clear of the winches), on a house roof, or on
   // two posts on deck.
   B.tag('horse');
   for (const m of G.masts) {
     const z = horseZ(m);   // (clear of the winches)
-    const ck = z < -0.45, onHouse = !ck && houseTop(G, z) > dy(z) + 0.05, w = ck ? 0.72 : 0.3;
-    const y = ck ? 0.86 : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;
+    const ck = z < -0.45, onHouse = !ck && houseTop(G, z) > dy(z) + 0.05, w = ck ? (ckp ? ckp.xi + 0.1 : 0.72) : 0.3;
+    const y = ck ? (ckp ? ckp.top + 0.022 : 0.86) : onHouse ? roofTop(G, z) + 0.02 : dy(z) + 0.16;   // (across the cockpit: on its seats)
     B.box(w * 2 + (ck ? 0.07 : 0.04), 0.04, 0.06, C.metal, 0, y, z);
     if (!ck && !onHouse) for (const sx of [1, -1]) B.box(0.04, 0.16, 0.05, C.metal, sx * w, y - 0.08, z);
     m.sheet = { y: y + 0.065, z };
@@ -1883,6 +1860,7 @@ function buildSheetLeads(B, G) {
 function buildBigDetails(B, G) {
   const dy = deckHeight, WHITE = '#f4f1ea', BLUE = '#2f5d8a', bow = G.bow;
   buildSheetLeads(B, G);
+  buildCockpitDetail(B, G, KIT);
   B.tag('fenders'); for (const sx of [1, -1]) for (const z of G.fenders || [G.smack ? -0.45 : -1.25, bow * 0.28, bow * 0.6]) {   // fenders (the smack's first is moved forward, out of the helm sweep's reach)
     const y = sheerAt(z) - 0.5, x = sx * (Math.max(halfBreadth(z, y), beamAt(z)) + 0.1);
     B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), WHITE, B.at(x, y, z));
@@ -3026,7 +3004,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     else if (G.yacht) YACHT.buildHull(HB_, G, KIT);   // (her overhangs: her paint bands follow the water, not her keel)
     else buildHull(HB_);
     if (G.small) { /* an open boat: everything is built above */ }
-    else if (tier === 0) { buildFittings(HB_); buildDetails(DB); buildRig(RB); }
+    else if (tier === 0) { buildFittings(HB_, glass); buildDetails(DB); buildRig(RB); }
     else {
       if (G.cat) FLEET.buildCatDeck(HB_, DB, G, KIT, glass); else { buildBigFittings(HB_, G, glass, DB); buildBigDetails(DB, G); } if (G.smack) buildSmackGear(HB_, DB, G); if (G.lugger) FLEET.buildLuggerGear(HB_, DB, G, KIT); if (G.junk) JUNKS.buildJunkGear(HB_, DB, G, KIT); if (G.ketch) KETCH.buildKetchGear(HB_, DB, G, KIT, glass);
       // Standing rig: each mast unit, then the stays between them, the headstays and the backstay.
