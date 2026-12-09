@@ -29,7 +29,7 @@ export const HULLS = {
     paint: { hull: '#2c4866', stripe: '#efe7d2', bottom: '#8a3328', boot: '#f3ead6' } },
   2: { name: 'schooner', bow: 'spoon', stern: 'counter', keel: { fwd: 0.62, toe: 0.3, root: 0.11, foot: 0.08 }, wale: [[3.4, 0.02]],
     paint: { hull: '#f6f1e4', stripe: '#1f4f6e', bottom: '#2c3a2f', boot: '#c9a24a' } },
-  3: { name: 'three-master', bow: 'clipper', knee: 0.62, stern: 'counter', keel: { fwd: 0.55, toe: 0.22, root: 0.12, foot: 0.085 }, wale: [[2.4, 0.03, 'hull', 0.09], [1.1, 0.008, 'gilt', 0.025]], gilt: '#dcb24c',
+  3: { name: 'three-master', bow: 'clipper', knee: 0.4, stern: 'counter', keel: { fwd: 0.55, toe: 0.22, root: 0.12, foot: 0.085 }, wale: [[2.4, 0.03, 'hull', 0.09], [1.1, 0.008, 'gilt', 0.025]], gilt: '#dcb24c',
     paint: { hull: '#26302c', stripe: '#ece3cb', bottom: '#9a4a2c', boot: '#efe6cf' } },
   6: { name: 'smack', bow: 'plumb', stemIron: true, stern: 'lute', keel: { fwd: 0.78, toe: 0.5, root: 0.12, foot: 0.095 }, wale: [[2.0, 0.035], [4.2, 0.03]],
     paint: { hull: '#2b2724', stripe: '#b8462e', bottom: '#5a3a28', boot: '#d8cdb4' } },
@@ -166,14 +166,15 @@ export function buildRudderBlade(TB, color, zc, yc, h, w, thick = 0.07, flag = 0
 
 // ───────────────────────────── Hull dress ─────────────────────────────
 // Drawn on the hull after ship.js buildBigHull, from the lines in use (K: ship.js KIT): the rubbing strakes and the cove
-// line, the stem (a post, a band, or a clipper's knee and trailboard), the transom's crown. Tagged 'wale', 'stem', 'knee'.
+// line, the stem (a post, a band, or a clipper's knee and trailboard), the transom's crown. Tagged 'hullswale', 'hullsstem',
+// 'hullsknee', 'hullscrown' (tests/ship/clip.mjs mounts 'hulls*' on the hull, rail, keel and the gear that is bolted through them).
 export function buildHullDress(B, G, K) {
   const H = HULLS[G.tier]; if (!H) return;
   const { V, C } = K, dk = K.dk, bow = G.bow, stern = -3.3, k = (bow - stern) / 7;
   const hb = (z, y) => K.halfBreadth(z, y);
   const pick = (c) => (c === 'trim' ? C.trim : c === 'stripe' ? C.wale || C.stripe : c === 'hull' ? C.hull : c === 'gilt' ? H.gilt || '#d4ac4e' : c || C.trim);
   // A strip standing proud of the hull along a line that follows the sheer: rubbing strakes and the cove line.
-  B.tag('wale');
+  B.tag('hullswale');
   for (const w of H.wale) {
     const [hPl, proud, col = 'trim', hh0 = 0.07] = w, hh = hh0 * dk, zEnd = bow - 0.04 * dk, n = Math.max(12, Math.round((zEnd - stern) / 0.3));
     const color = pick(col);
@@ -183,9 +184,9 @@ export function buildHullDress(B, G, K) {
       const n0 = new THREE.Vector3(1, -dy, -dz).normalize();
       return { bi: V(xb - 0.004, yb, z), bo: V(xb + p, yb, z), to: V(xt + p, yt, z), ti: V(xt - 0.004, yt, z), n: n0 };
     };
-    let a = row(stern + 0.004);
+    let a = row(stern + 0.06);
     for (let i = 1; i <= n; i++) {
-      const b = row(lerp(stern + 0.004, zEnd, i / n));
+      const b = row(lerp(stern + 0.06, zEnd, i / n));
       for (const sx of [1, -1]) {
         const m = (p) => V(sx * p.x, p.y, p.z), mn = (q) => new THREE.Vector3(sx * q.x, q.y, q.z), up = V(0, 1, 0), dn = V(0, -1, 0);
         B.quad(m(a.bo), m(a.to), m(b.to), m(b.bo), color, mn(a.n), mn(a.n), mn(b.n), mn(b.n));
@@ -196,9 +197,9 @@ export function buildHullDress(B, G, K) {
     }
   }
   // The stem: the keel line up round the forefoot to the stem head, as a post or a band.
-  const sHead = K.sheerAt(bow) + 0.12 * dk;
+  const sHead = K.sheerAt(bow) - 0.3 * dk;   // (the stem head stops under the bowsprit's heel)
   if (H.bow === 'plumb' || H.bow === 'spoon') {
-    B.tag('stem');
+    B.tag('hullsstem');
     const plumb = H.bow === 'plumb', r = (plumb ? 0.045 : 0.03) * dk, color = H.stemIron ? '#3b3a38' : C.trim, pts = [];
     for (let i = 0; i <= 10; i++) { const z = lerp(bow - 1.7 * k, bow, i / 10); pts.push(V(0, K.keelAt(z) - 0.01, z + (i === 10 ? 0.01 : 0))); }
     for (let i = 1; i <= 4; i++) pts.push(V(0, lerp(K.keelAt(bow), sHead, i / 4), bow + 0.012));
@@ -207,7 +208,7 @@ export function buildHullDress(B, G, K) {
   if (H.bow === 'clipper') {
     // The knee of the head: a hollow cutwater from the waterline reaching forward under the bowsprit, its upper part the
     // trailboard (in the stripe's colour: the carver's gilt goes there), a stem band up its leading edge.
-    const yw = Math.max(0.1, K.keelAt(bow) - 0.05), yt = K.sheerAt(bow) - 0.04 * dk, reach = H.knee * dk, ys = lerp(yw, yt, 0.62);
+    const yw = Math.max(0.1, K.keelAt(bow) - 0.05), yt = K.sheerAt(bow) - 0.16 * dk, reach = H.knee * dk, ys = lerp(yw, yt, 0.62);
     const zF = (y) => bow + reach * Math.pow(clamp((y - yw) / (yt - yw), 0, 1), 1.7), T = 0.045 * dk;
     const part = (y0, y1, color, tag) => {
       B.tag(tag);
@@ -217,17 +218,18 @@ export function buildHullDress(B, G, K) {
         return [i === 0 || i === NI - 1 ? 0 : T * (j === 0 ? 0.35 : lerp(0.8, 1, u)), y, z];
       }, color);
     };
-    part(yw, ys, C.hull, 'knee'); part(ys, yt, pick('gilt'), 'knee');
+    part(yw, ys, C.hull, 'hullsknee'); part(ys, yt, pick('gilt'), 'hullsknee');
     const pts = []; for (let i = 0; i <= 8; i++) { const y = lerp(yw - 0.02, yt + 0.02, i / 8); pts.push(V(0, y, zF(y) + 0.008)); }
     for (let i = 0; i + 1 < pts.length; i++) B.rod(pts[i], pts[i + 1], 0.022 * dk, 0.022 * dk, C.trim, 5);
   }
   // The transom's crown: a shaped board across the head of the transom, higher in the middle (a counter's or a lute's).
   if (H.stern !== 'transom') {
-    B.tag('crown');
-    const s = K.sheerAt(stern), x0 = Math.max(0.2, K.beamAt(stern) - 0.06 * dk), lift = (H.stern === 'lute' ? 0.07 : 0.11) * dk, th = 0.05 * dk, n = 8;
+    B.tag('hullscrown');
+    const s = K.sheerAt(stern), x0 = Math.min(0.5, Math.max(0.2, K.beamAt(stern) - 0.06 * dk)),   // (inboard of the wind vane's tower)
+      lift = (H.stern === 'lute' ? 0.03 : 0.045) * dk, th = 0.05 * dk, n = 8;
     const back = V(0, 0, -1), fwd = V(0, 0, 1), up = V(0, 1, 0);
     for (let i = 0; i < n; i++) {
-      const xa = lerp(-x0, x0, i / n), xb = lerp(-x0, x0, (i + 1) / n), ya = s + lift * (1 - Math.pow(xa / x0, 2)), yb = s + lift * (1 - Math.pow(xb / x0, 2)), z0 = stern - 0.012, z1 = z0 + th;
+      const xa = lerp(-x0, x0, i / n), xb = lerp(-x0, x0, (i + 1) / n), ya = s + lift * (1 - Math.pow(xa / x0, 2)), yb = s + lift * (1 - Math.pow(xb / x0, 2)), z1 = stern - 0.004, z0 = z1 - th;   // on the transom's face, aft of the rudder head
       B.quad(V(xa, s - 0.06 * dk, z0), V(xa, ya, z0), V(xb, yb, z0), V(xb, s - 0.06 * dk, z0), C.trim, back, back, back, back);
       B.quad(V(xa, s - 0.06 * dk, z1), V(xa, ya, z1), V(xb, yb, z1), V(xb, s - 0.06 * dk, z1), C.trim, fwd, fwd, fwd, fwd);
       B.quad(V(xa, ya, z0), V(xa, ya, z1), V(xb, yb, z1), V(xb, yb, z0), C.trim, up, up, up, up);

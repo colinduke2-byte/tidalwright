@@ -42,12 +42,12 @@ for (const t of Object.keys(H.HULLS).map(Number)) {
       if (o.name === 'ship-hull') for (let i = 1; i < p.length; i += 3) keelY = Math.min(keelY, p[i]);
     });
     if (nan) fail(`tier ${t}: ${nan} bad numbers`);
-    if (t && !parts.has('wale') && H.HULLS[t].wale.length) fail(`tier ${t}: no wale`);
+    if (t && !parts.has('hullswale') && H.HULLS[t].wale.length) fail(`tier ${t}: no wale`);
     const mat = model.root.getObjectByName('ship-hull').material;
     if (!mat.userData.patina || Math.abs(mat.userData.patina.value.y - (P.PATINA_AGE[t] ?? 0.3)) > 1e-6) fail(`tier ${t}: age`);
     P.setHullWear(model.root, 0.5); if (mat.userData.patina.value.x !== 0.5) fail(`tier ${t}: wear`);
     P.setHullWear(model.root, 0);
-    if (!Object.keys(up).length) console.log(`tier ${t} ${H.HULLS[t].name}: ${tris} triangles, deepest hull point ${keelY.toFixed(2)} m, parts ${[...parts].filter((n) => /wale|stem|knee|crown|keel/.test(n)).join(' ')}`);
+    if (!Object.keys(up).length) console.log(`tier ${t} ${H.HULLS[t].name}: ${tris} triangles, deepest hull point ${keelY.toFixed(2)} m, parts ${[...parts].filter((n) => /hulls|keel/.test(n)).join(' ')}`);
   }
   // the mask the sea and the seaway read is still the lines'
   const z = S.hullMaskProfile(t, mask);
