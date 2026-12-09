@@ -259,3 +259,7 @@ In-game shot spots (`p8shots/layout/<spot>.png`): gull-approach, gull-harbour, g
 gull-aerial, home-approach, home-aerial, home-pointers, cays-jetty, cays-aerial, atoll-dock, atoll-approach,
 whalebone-jetty, whalebone-approach, volcano-approach, volcano-beach, mangrove-approach, mangrove-outpost,
 kelprock-approach.
+
+The in-game shots were not captured in this review. The browser page crashed ("Target crashed") before the first
+spot, with the machine short of memory (about 2 GB free, load near 100). The verdicts above come from the node checks
+and the top-down maps. Run `tests/layout/shots.mjs` on a quieter machine to get the in-game views.
