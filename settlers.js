@@ -60,7 +60,7 @@ export const TUNE = {
     ropeLot: { lot: 5, price: 4 },         // Osei: rope, 5 for 4 coins each (the chandlery asks 5)
   },
   walk: 1.15, keyR: 300, drawR: 420,       // m/s; near the Key (m); settlers drawn within this distance of the camera
-  board: { x: 7, z: -17, r: 2.6 },         // the settlers' board by the landing
+  board: { x: 4.5, z: -15, r: 2.6 },       // the settlers' board on the landing green
 };
 
 // The house styles and sizes (section 2): names and what they are made of.
@@ -82,13 +82,14 @@ export const STYLE_IDS = Object.keys(STYLES);
 // The settler plots on Driftwood Key (world metres; checked on the terrain by tests/living/browser.mjs: dry, not too steep,
 // clear of home.js's plots, the palms, the hut, the fire and the dock). max: the biggest house the plot takes.
 export const PLOTS = [
-  { id: 'p1', x: 34, z: -21, max: 'large' }, { id: 'p2', x: 40, z: -6, max: 'medium' }, { id: 'p3', x: -36, z: -14, max: 'medium' },
-  { id: 'p4', x: -39, z: 2, max: 'small', level: true }, { id: 'p5', x: -36, z: 15, max: 'medium' }, { id: 'p6', x: -28, z: 25, max: 'large' },
-  { id: 'p7', x: -18, z: 31, max: 'medium' }, { id: 'p8', x: -6, z: 31, max: 'medium' }, { id: 'p9', x: 4, z: 34, max: 'small' }, { id: 'p10', x: -27, z: 8, max: 'large' },
-  { id: 'p11', x: 25, z: 13, max: 'medium' },
+  { id: 'p1', x: 32, z: -17, ry: 3.0, max: 'large' }, { id: 'p2', x: 42, z: -5, ry: 1.75, max: 'medium' }, { id: 'p3', x: -24, z: -6, ry: -1.9, max: 'medium' },
+  { id: 'p4', x: -38, z: 3, ry: -1.45, max: 'small', level: true }, { id: 'p5', x: -35, z: 18, ry: -1.2, max: 'medium' }, { id: 'p6', x: -26, z: 31, ry: -0.7, max: 'large' },
+  { id: 'p7', x: -3, z: 33, ry: 0.05, max: 'medium' }, { id: 'p8', x: 7, z: 34, ry: 0.1, max: 'medium' }, { id: 'p9', x: 22, z: -15, ry: 3.1, max: 'small' }, { id: 'p10', x: -27, z: 10, ry: -1.4, max: 'large' },
+  { id: 'p11', x: 21, z: -4, ry: 3.0, max: 'medium' },
 ];
-for (const p of PLOTS) p.ry = Math.atan2(-p.x, -p.z);   // the front faces the middle of the Key
-const DOCK_ROOT = { x: 0.5, z: -24 }, STORE = { x: 19, z: -23 };   // world.js's landing and the Key market stall
+// ry: the front faces (sin ry, cos ry): the sea or the path past the door (keyplan.js lays the rows out: the east row by the landing
+// faces the cove, the west row the weather shore, the south row the lee beach). Each plot stands on its own terrace (keyplan.js PADS).
+const DOCK_ROOT = { x: 0.5, z: -24 }, STORE = { x: 10, z: -20.5 };   // world.js's landing and the Key market stall (its terrace, keyplan.js PADS)
 
 // The features asked for (the "Home" line of each settler). plot: a place the plot must be; addon: built with the house.
 export const FEATURES = {
