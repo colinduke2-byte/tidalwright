@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Boat viewer (review)</title>
+<style>html, body { margin: 0; overflow: hidden; background: #000; } canvas { display: block; }</style>
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script></head><body>
+<script type="module">
+// A light page for looking at the boats alone (tests/review/boat-view.mjs): the sea, one boat from ocean.js / ship.js with her
+// own helm sailor, the game's sun and sky light at their noon values, no world, no sky dome, no post-processing. It loads in
+// seconds where the game takes minutes on a software renderer. The shapes are the game's; the colours are flatter than in the game.
+import * as THREE from 'three';
+import { PALETTE, SHARED } from '/shared.js';
+import { createOcean, createBoat, createMainClearance } from '/ocean.js';
+import { refitBoatModel, drawExtraRig, RIG } from '/ship.js';
+import * as Y from '/shipyard.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#a9d4ec'); scene.fog = new THREE.Fog(scene.background, 200, 900);   // a plain day sky
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.2, 2000);
+const hemi = new THREE.HemisphereLight(PALETTE.sky, '#2a6f86', 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight(PALETTE.sun, 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+{ const sc = sun.shadow.camera; sc.left = sc.bottom = -30; sc.right = sc.top = 30; sc.near = 1; sc.far = 300; sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0008; }
+scene.add(sun, sun.target);
+const ocean = createOcean(scene);
+const boat = createBoat(scene, ocean, { groundAt: () => -60, spawn: { x: 0, z: 0, heading: 2.2 } });
+let plan = null, t = 0, refitted = false;
+const h = 1 / 30;
+function step() {
+  t += h; SHARED.time.value = t; ocean.update(t, boat.position); if (plan) plan.dt = h;
+  boat.update(h, t, { rudder: 0, trim: 0, crewed: true });
+  if (refitted) drawExtraRig(boat.debug.model, boat.debug.st, boat.debug.mainClear || null, plan, h, t, ocean.look.sailGlow.value, createMainClearance);   // the other masts' sails and the headsails, as shipyard.js does
+  sun.position.set(boat.position.x + 60, 90, boat.position.z + 35); sun.target.position.copy(boat.position);
+}
+function fit(tier, full) {
+  const up = {}; if (full) for (const k of Y.UP_KEYS) if (Y.partFits(tier, k)) up[k] = Y.UPGRADES[k].levels.length;
+  Y.applyTune(boat, tier, up); plan = Y.createSailPlan(boat, tier);
+  refitBoatModel(boat.debug.model, ocean.look, Y.specOf(Y.cleanYard({ tier, owned: [tier], up, look: {}, name: full ? 'Sea Otter' : '' }), full ? 3 : 0));
+  refitted = true; boat.autoTrim = true; if (plan) plan.auto = true;
+}
+function sail(wind = 7, secs = 25) { ocean.setWeather({ windSpeed: wind, wave: 0.35, gust: 0 }); if (boat.setAnchor) boat.setAnchor(false); boat.position.set(0, 0, 0); boat.heading = ocean.windAt(0).dir + Math.PI - 1.75; boat.speed = 3; for (let i = 0; i < secs / h; i++) step(); }
+function anchor(secs = 6) { ocean.setWeather({ windSpeed: 1.5, wave: 0.1, gust: 0 }); boat.speed = 0; if (boat.setAnchor) boat.setAnchor(true); for (let i = 0; i < secs / h; i++) step(); }
+function look(dx, dy, dz, tx, ty, tz, fov = 40) {
+  const hd = boat.heading, c = Math.cos(hd), s = Math.sin(hd), p = boat.position, W = (x, y, z) => [p.x + x * c + z * s, p.y + y, p.z - x * s + z * c];
+  camera.position.set(...W(dx, dy, dz)); camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.lookAt(...W(tx, ty, tz)); camera.updateMatrixWorld();
+  if (boat.viewFade) boat.viewFade(camera.position, null, false, 0.016);
+}
+function draw() { renderer.render(scene, camera); return { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; }
+function frame() { requestAnimationFrame(frame); if (!window.__tw.noRender) draw(); }
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+window.__tw = { THREE, scene, camera, renderer, ocean, boat, RIG, Y, fit, sail, anchor, look, draw, player: { mode: 'helm' }, freeze: true, noRender: true, advance: (s) => { for (let i = 0; i < s / h; i++) step(); } };
+look(10, 4, 10, 0, 2, 0); frame();
+</script></body></html>

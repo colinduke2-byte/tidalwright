@@ -96,7 +96,7 @@ function hullOf(tier) {
   const G = RIG[tier], P = new Float32Array(HULL_MASK_N * 4), r = hullMaskProfile(tier, P), n = HULL_MASK_N;
   const at = (z, k) => { const u = clamp((z - r.z0) / (r.z1 - r.z0), 0, 1) * (n - 1), i = Math.min(n - 2, Math.floor(u)), f = u - i; return P[i * 4 + k] * (1 - f) + P[(i + 1) * 4 + k] * f; };
   const half = (z, y) => { const b = at(z, 0), s = at(z, 1), k = at(z, 2), pw = at(z, 3); return b * Math.pow(clamp((y - k) / (s - k), 0, 1), pw); };
-  return { G, half, deck: (z) => at(z, 1) - G.lines.bul, sheer: (z) => at(z, 1), beam: (z) => at(z, 0), bul: G.lines.bul };
+  return { G, half, deck: (z) => at(z, 1) - G.lines.bul, sheer: (z) => at(z, 1), beam: (z) => at(z, 0), bul: G.lines.bul, dz: G.lines.stern + 3.3 };   // (dz: a counter carries the stern rail and the grill aft: galley.js)
 }
 
 // A cabin that is a house on deck (the catamaran's saloon): the 'hull' round it is the house's own walls at the deck (a hand's

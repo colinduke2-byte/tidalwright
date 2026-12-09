@@ -37,6 +37,33 @@ export const HULLS = {
     paint: { hull: '#eef0ea', stripe: '#2f7f86', bottom: '#4b2f24', boot: '#24302e' } },
 };
 export const hullOf = (tier) => HULLS[tier] || null;
+
+// ───────────────────────────── Freeboard and sheer (drawn only) ─────────────────────────────
+// The shape drawn over the lines the sailing reads (ship.js shapeLines; hullMaskProfile keeps the old lines, so the sea, the
+// ride and the sailing do not change). By tier, the stretched keelboats:
+//   dS     how far the sheer is raised at each of the eight hull stations, transom to stem (m): more freeboard, and a sheer
+//          that sweeps up to the bow from its low point a little abaft amidships
+//   deck   the deck follows a share of that rise from `from` (boat z, the forward end of the cockpit and the helm, whose deck
+//          stays where it is) over `ramp` metres; abaft it the bulwark grows instead
+//   counter  a counter or lute stern carried aft of the old transom, above the water: len (m aft of z -3.3 at the sheer),
+//          knuckle (the height of its underside under the new transom), sweep (how quickly that underside lifts clear of the
+//          water), taper (how much narrower the transom is), rake (its transom leans aft at the head, m per m of height).
+//          The stern gear (taffrail, ensign staff, rod holders, grill, name, vane, platform) goes aft with it.
+export const SHAPES = {
+  1: { dS: [0.17, 0.15, 0.17, 0.18, 0.19, 0.23, 0.27, 0.29], deck: { from: -0.45, ramp: 2.5, share: 0.5 } },
+  2: { dS: [0.22, 0.18, 0.19, 0.18, 0.19, 0.23, 0.29, 0.34], deck: { from: -0.45, ramp: 3, share: 0.6 },
+    counter: { len: 0.8, knuckle: 0.48, sweep: 1.6, taper: 0.3, rake: 0.55 } },
+  3: { dS: [0.23, 0.18, 0.18, 0.17, 0.16, 0.19, 0.26, 0.29], deck: { from: -0.45, ramp: 3, share: 0.6 },
+    counter: { len: 0.9, knuckle: 0.5, sweep: 1.6, taper: 0.3, rake: 0.6 } },
+  6: { dS: [0.12, 0.1, 0.12, 0.14, 0.16, 0.2, 0.25, 0.28], deck: { from: -0.45, ramp: 3, share: 0.5 },
+    counter: { len: 0.5, knuckle: 0.55, sweep: 1.4, taper: 0.15, rake: 0.25 } },
+  7: { dS: [0.08, 0.05, 0.05, 0.06, 0.09, 0.14, 0.2, 0.24], deck: { from: -0.45, ramp: 2.5, share: 0.6 },
+    counter: { len: 0.6, knuckle: 0.42, sweep: 1.6, taper: 0.25, rake: 0.5 } },
+  9: { dS: [0.2, 0.15, 0.16, 0.16, 0.17, 0.22, 0.28, 0.32], deck: { from: -0.45, ramp: 3, share: 0.6 },
+    counter: { len: 0.85, knuckle: 0.5, sweep: 1.6, taper: 0.3, rake: 0.6 } },
+  11: { dS: [0.14, 0.09, 0.06, 0.05, 0.08, 0.15, 0.25, 0.32], deck: { from: -0.45, ramp: 3, share: 0.3 } },
+};
+export const shapeOf = (tier) => SHAPES[tier] || null;
 /** Her paint as built, into ship.js's colour table C before the player's own paint (look) goes on: hull, bottom and boot
  *  top; her sheer stripe goes in C.wale (the hull's own stripe only: C.stripe also dyes sail bands, roofs and gear). */
 export function paintAsBuilt(C, tier, look = {}) {
@@ -48,31 +75,32 @@ export function paintAsBuilt(C, tier, look = {}) {
 // ───────────────────────────── The deck table (read by the deck, rig and cabin agents; only this file writes it) ─────────────
 // Per tier: the hull stations Z (boat frame, from the transom to the stem), the deck's height Y at each (what the crew walks
 // on, ship.js G.deck), its half breadth W inside the rail, and the stretch of deck the crew walk (zmin to zmax). Read
-// between stations with deckAt / breadthAt (linear, as ship.js does). This wave draws the hulls' character without moving
-// the deck: these are the numbers the sailing build has, and tests/hulls/hulls-node.mjs checks they still match ship.js.
+// between stations with deckAt / breadthAt (linear, as ship.js does). The deck follows the drawn sheer (SHAPES below):
+// abaft z -0.45 it is where it always was (the helm, the cockpit), forward of that it rises with the sheer. W is the sailing
+// lines' and did not move. tests/hulls/hulls-node.mjs checks these still match ship.js.
 export const DECKS = {
   0: { Z: [-3.3, -2.6, -1.5, 0, 1.4, 2.5, 3.2, 3.7],
     Y: [0.67, 0.64, 0.61, 0.63, 0.7, 0.8, 0.88, 0.95],
     W: [0.774, 0.954, 1.115, 1.175, 0.997, 0.614, 0.283, 0.018],
     zmin: -2.6, zmax: 2.8 },
   1: { Z: [-3.3, -2.36, -0.883, 1.131, 3.011, 4.489, 5.429, 6.1],
-    Y: [0.67, 0.64, 0.612, 0.654, 0.77, 0.928, 1.058, 1.15],
+    Y: [0.67, 0.64, 0.612, 0.717, 0.886, 1.132, 1.327, 1.44],
     W: [0.942, 1.168, 1.371, 1.447, 1.228, 0.747, 0.341, 0.02],
     zmin: -2.6, zmax: 5.2 },
   2: { Z: [-3.3, -2, 0.043, 2.829, 5.429, 7.471, 8.771, 9.7],
-    Y: [0.67, 0.64, 0.614, 0.676, 0.833, 1.043, 1.219, 1.33],
+    Y: [0.67, 0.64, 0.623, 0.784, 0.964, 1.252, 1.508, 1.67],
     W: [1.079, 1.353, 1.599, 1.693, 1.435, 0.856, 0.384, 0.018],
     zmin: -2.6, zmax: 8.8 },
   3: { Z: [-3.3, -1.84, 0.454, 3.583, 6.503, 8.797, 10.257, 11.3],
-    Y: [0.67, 0.64, 0.616, 0.693, 0.882, 1.132, 1.344, 1.47],
+    Y: [0.67, 0.64, 0.639, 0.795, 0.992, 1.305, 1.603, 1.76],
     W: [1.047, 1.433, 1.755, 1.861, 1.554, 0.875, 0.348, 0.016],
     zmin: -2.6, zmax: 10.4 },
   6: { Z: [-3.3, -2.08, -0.163, 2.451, 4.891, 6.809, 8.029, 8.9],
-    Y: [0.67, 0.64, 0.616, 0.691, 0.875, 1.119, 1.326, 1.45],
+    Y: [0.67, 0.64, 0.617, 0.761, 0.973, 1.297, 1.575, 1.73],
     W: [1.018, 1.381, 1.675, 1.777, 1.506, 0.871, 0.391, 0.014],
     zmin: -2.6, zmax: 8 },
   7: { Z: [-3.3, -2.3, -0.729, 1.414, 3.414, 4.986, 5.986, 6.7],
-    Y: [0.67, 0.64, 0.612, 0.647, 0.749, 0.889, 1.005, 1.09],
+    Y: [0.67, 0.64, 0.612, 0.677, 0.811, 1.017, 1.204, 1.33],
     W: [1.007, 1.303, 1.564, 1.652, 1.443, 0.946, 0.465, 0.022],
     zmin: -2.6, zmax: 5.8 },
 };
@@ -170,7 +198,7 @@ export function buildRudderBlade(TB, color, zc, yc, h, w, thick = 0.07, flag = 0
 // 'hullsknee', 'hullscrown' (tests/ship/clip.mjs mounts 'hulls*' on the hull, rail, keel and the gear that is bolted through them).
 export function buildHullDress(B, G, K) {
   const H = HULLS[G.tier]; if (!H) return;
-  const { V, C } = K, dk = K.dk, bow = G.bow, stern = -3.3, k = (bow - stern) / 7;
+  const { V, C } = K, dk = K.dk, bow = G.bow, stern = K.stern ?? -3.3, k = (bow + 3.3) / 7;   // (stern: a counter's transom, aft of -3.3)
   const hb = (z, y) => K.halfBreadth(z, y);
   const pick = (c) => (c === 'trim' ? C.trim : c === 'stripe' ? C.wale || C.stripe : c === 'hull' ? C.hull : c === 'gilt' ? H.gilt || '#d4ac4e' : c || C.trim);
   // A strip standing proud of the hull along a line that follows the sheer: rubbing strakes and the cove line.
@@ -208,7 +236,7 @@ export function buildHullDress(B, G, K) {
   if (H.bow === 'clipper') {
     // The knee of the head: a hollow cutwater from the waterline reaching forward under the bowsprit, its upper part the
     // trailboard (in the stripe's colour: the carver's gilt goes there), a stem band up its leading edge.
-    const yw = Math.max(0.1, K.keelAt(bow) - 0.05), yt = K.sheerAt(bow) - 0.16 * dk, reach = H.knee * dk, ys = lerp(yw, yt, 0.62);
+    const yw = Math.max(0.1, K.keelAt(bow) - 0.05), yt = Math.min(K.sheerAt(bow) - 0.16 * dk, K.spritAt ? K.spritAt(G, bow) - 0.2 : 9), reach = H.knee * dk, ys = lerp(yw, yt, 0.62);
     const zF = (y) => bow + reach * Math.pow(clamp((y - yw) / (yt - yw), 0, 1), 1.7), T = 0.045 * dk;
     const part = (y0, y1, color, tag) => {
       B.tag(tag);
