@@ -187,6 +187,7 @@ import { createPhotoCam } from './photocam.js';                       // your ca
 import { createNightFish } from './nightfish.js';                     // nights: a lamp over the side after dark draws bait, then predators
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
 import { createNestClimb } from './nestclimb.js';                     // nights: climbs to watch nests (photos and moulted feathers, never eggs)
+import { RIG as SHIP_RIG } from './ship.js';                           // K: a ship's own helm camera (RIG[tier].shipCam)
 import { createShipsBoat } from './shipsboat.js';                     // the ship's boat: a ship anchors off and you row ashore in her boat
 import { createGlowBays } from './glowbays.js';                       // glow (Phase 8): the bioluminescent bays
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
@@ -604,6 +605,7 @@ const cache = { sail: null, hint: '', tool: '', depthLabel: '', breath: null, lo
 let last = performance.now(), uiTimer = 0, lastMode = player.mode, lastTool = player.tool;
 
 const K = (k) => `<kbd>${k}</kbd>`;
+const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
   if (birding.active) return birding.hint(K);   // the binoculars or the spotting scope are up
@@ -614,13 +616,13 @@ function hintFor() {
   const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
   if (sh) return `${sh} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   if (m === 'helm') {
-    const e = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';   // E leaves the helm and stands you up on deck
+    const e = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + sbHint();   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
     if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
     return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
-  const use = player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '';
+  const use = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + (m === 'crew' ? sbHint() : '');
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
     if (m === 'walk' && fly && fly.on) return `Fly fishing: ${fly.hint(K) || 'watch the flat'}`;
@@ -832,7 +834,8 @@ function updateUI(dt) {
   if (sh !== cache.sail) { cache.sail = sh; ui.sailHint.textContent = sh; }
   ui.sailHint.classList.toggle('warn', !!boat.sailHint);
   { const T0 = BOAT_TIERS[0], T = BOAT_TIERS[yard.shown?.tier | 0] ?? T0, k = T.loa / T0.loa;   // K: frame the bigger boats from further off
-    cam.boatScale = Math.sqrt(k); boatMarker.scale = k; }
+    cam.boatScale = Math.sqrt(k); boatMarker.scale = k;
+    cam.shipCam = SHIP_RIG[yard.shown?.tier | 0]?.shipCam || null; }   // a ship's own helm view (her sails and yards in the frame); null on every other boat
   const h = hintFor();
   if (h !== cache.hint) { cache.hint = h; ui.hint.innerHTML = h; }
 }

@@ -80,6 +80,9 @@ export const BRIG = {
     post: 0.9, plateY: null,
     // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks over the main hatch, lowered to port at anchor
     shipsBoat: { small: 'dinghy', z: 3.45, clear: 0.42, side: 1, chocks: [-1.32, 0.9] },   // (the chocks either side of the hatch, 2.4 to 3.8)
+    // her helm camera (camera.js shipCam): further back (boom x back), higher (pitch + up, rad) and looking higher (look, m) than
+    // the chase view every other boat keeps, so her square sails and yards stay in the frame; the 55 m barque sets her own
+    shipCam: { back: 1.08, up: 0.03, look: 5 },
   },
   // her hull's character (hulls.js HULLS and SHAPES, registered by ship.js under her tier)
   hull: { name: 'brigantine', bow: 'clipper', knee: 0.55, stern: 'counter', keel: { fwd: 0.55, toe: 0.2, root: 0.13, foot: 0.095 },

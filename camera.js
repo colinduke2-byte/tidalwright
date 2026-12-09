@@ -76,6 +76,12 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
   // ---------------- view state ----------------
   let camYaw = boat.heading, followYaw = boat.heading, orbit = 0, helmOff = 0, pitchFoot = 0.3, pitchDive = 0.2;
+  // A ship's own helm view (ship.js RIG[tier].shipCam, index.html sets cam.shipCam; null on every other boat): her chase
+  // camera sits further back (back: boom scale), higher (up: radians more pitch) and looks higher (look: m) so her sails and
+  // yards stay in the frame. shipMix eases it in and out (0: exactly the view every other boat has). Helm only: the dive
+  // view (Space), the walk camera aboard and the zoom's range are the same as on every boat.
+  const SHIP0 = { back: 1, up: 0, look: 0 };
+  let shipCam = SHIP0, shipOn = false, shipMix = 0;
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
   let zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
   let pitchNow = HELM_SAIL_PITCH, distNow = 117, helmLead = HELM_LEAD[0], pull = 1, idleT = 99, lookAct = 0, wasFoot = false;
@@ -432,7 +438,9 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
 
     // distance and pitch
     boatScale += (boatScaleTo - boatScale) * Math.min(1, dt * 2);   // a bigger boat (shipyard tiers) is framed from further off
-    const helmDist = lerp(HELM_SAIL_DIST * zoom, Math.max(HELM_DIVE_DIST * zoom, HELM_DIVE_MIN), diveMix) * boatScale;
+    { const to = shipOn && !onFoot ? 1 : 0; shipMix += (to - shipMix) * Math.min(1, dt * 1.5); if (Math.abs(to - shipMix) < 1e-3) shipMix = to; }
+    const sk = shipMix * (1 - diveMix);   // (0 on every boat but a ship, so their numbers are untouched)
+    const helmDist = lerp(HELM_SAIL_DIST * zoom, Math.max(HELM_DIVE_DIST * zoom, HELM_DIVE_MIN), diveMix) * boatScale * (sk > 0 ? lerp(1, shipCam.back, sk) : 1);
     helmLead += (lerp(HELM_LEAD[0], HELM_LEAD[1], smooth01(Math.abs(boat.speed) / HELM_LEAD_SPEED)) - helmLead) * Math.min(1, dt * 0.7);   // farther ahead the faster she goes
     const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' || diving ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;   // (the last is the helm's: stepping off the boat eases in from it)
     footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
@@ -443,7 +451,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (castCfg) { const to = fishing && fishing.castBack ? 1 : 0; castBack += (to - castBack) * (1 - Math.exp(-dt / (to ? castCfg.in : castCfg.out))); if (castBack < 0.002) castBack = 0; }
     const footDist = footDistS * (castBack > 0 ? lerp(footZoom, Math.max(footZoom, castCfg.zoom), castBack) : footZoom) * swimBoom;
     const dist = lerp(helmDist, footDist, footMix);
-    const pitch = lerp(clamp(helmPitchBase(diveMix) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
+    const pitch = lerp(clamp(helmPitchBase(diveMix) + (sk > 0 ? sk * shipCam.up : 0) + helmOff, HELM_PITCH[0], HELM_PITCH[1]), footPitch, footMix);
     pitchNow = pitch; distNow = dist;
 
     // pivot: the point the camera looks at
@@ -467,7 +475,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     // swimming: the look point follows the swell under the swimmer, slowly and only part of the way: a long gentle heave
     swimSea += ((mode === 'swim' ? (player.position.y + 0.1) * 0.7 : 0) - swimSea) * Math.min(1, dt * (first ? 1e9 : mode === 'swim' ? 0.8 : 3));
     const footY = mode === 'dive' ? Math.max(player.position.y + 0.2, 0.2) : mode === 'swim' ? 0.9 + swimSea : player.position.y + 1.5;
-    lookY += (lerp(lerp(0, -6, diveMix), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
+    lookY += (lerp(lerp(0, -6, diveMix) + (sk > 0 ? sk * shipCam.look : 0), footY, footMix) - lookY) * Math.min(1, dt * (onFoot ? 5 : 3));
     pivot.set(focus.x + lead.x, lookY, focus.z + lead.z);
     if (onFoot && mode !== 'dive') pivot.y = Math.max(pivot.y, world.groundAt(pivot.x, pivot.z) + 0.4);
     // On foot the pivot follows softly and the view turns rigidly about it, so mouse look is crisp. At the helm the
@@ -552,6 +560,10 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },
     get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, 0.45, 2.4); },
     get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 0.62, 2); },
+    /** A ship's helm view { back, up, look } (ship.js RIG[tier].shipCam), or null for the view every other boat has. */
+    get shipCam() { return shipOn ? shipCam : null; },
+    set shipCam(v) { shipOn = !!v; if (v) shipCam = { back: clamp(Number(v.back) || 1, 1, 2), up: clamp(Number(v.up) || 0, 0, 0.4), look: clamp(Number(v.look) || 0, 0, 20) }; },
+    get shipMix() { return shipMix; },
     get footZoom() { return footZoom; }, set footZoom(v) { footZoom = clamp(Number(v) || 1, 0.6, 2.2); },
     get orbit() { return orbit; }, set orbit(v) { orbit = wrap(v); },          // helm orbit angle away from "behind the boat"
     get diveView() { return diveView; }, set diveView(v) { diveView = !!v; },  // the Space toggle at the helm
@@ -570,7 +582,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     },
     /** Jump the view blends to the current mode without easing (used when a test starts on foot or diving). */
     settle() { helmLead = lerp(HELM_LEAD[0], HELM_LEAD[1], smooth01(Math.abs(boat.speed) / HELM_LEAD_SPEED));
-      const f = player.mode !== 'helm'; footMix = f ? 1 : 0; diveMix = (f ? player.underwater || player.mode === 'dive' : diveView) ? 1 : 0; first = true; wasFoot = f;
+      const f = player.mode !== 'helm'; footMix = f ? 1 : 0; shipMix = shipOn && !f ? 1 : 0; diveMix = (f ? player.underwater || player.mode === 'dive' : diveView) ? 1 : 0; first = true; wasFoot = f;
       uw = player.mode === 'dive' ? 1 : 0; dFirst = true; wasDive = player.mode === 'dive'; dFov = uw; },
     debug: {
       get state() { return { camYaw, followYaw, orbit, helmOff, pitchFoot, pitchDive, zoom, footZoom, pull, idleT, captured, lockFailed, lockSupported, everLocked, pending, hint: hintShown ? hintText : '', cross: crossOn, edge: edge.on }; },

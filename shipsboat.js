@@ -9,6 +9,8 @@
 //   sb.update(dt, t)   once per frame, after yard.update (the boat has moved and been refitted) and before player.update.
 //   sb.lower(t) / sb.hoist(t) -> { ok, text }   the same as E at the boat on deck / E alongside the ship (tests).
 //   sb.out             true while the boat is in the water.
+//   sb.hint(K)         the hint-line's word on it ('' if none): at anchor aboard a ship that carries one, where E lowers it
+//                      (K: index.html's key names, so a rebound key reads as bound).
 //
 // How it works. Lowered (at anchor, on deck by the boat, E): the ship stays where she lies as a model of her own at her
 // anchor (drawn as traders.js draws a ship, with ocean.hulls for the water round her), and the player's boat becomes the
@@ -18,8 +20,11 @@
 // player's boat (index.html writeWorld) is where the boat is. Co-op: solo games only for now (it says so).
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
+import { SHARED } from './shared.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const GLASS_OFF = new THREE.Color(SHIP.C.glassOff), GLASS_ON = new THREE.Color(SHIP.C.glassOn);
 
 export const SHIPS_BOAT = {
   gap: 0.9,        // m: between her side and the boat's when it is lowered
@@ -98,6 +103,11 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
       SHIP.drawExtraRig(M, ship.st, null, null, clamp(dt, 0, 0.05), t, LOOK.sailGlow ? LOOK.sailGlow.value : 0.6, null);
       ship.drawn = true;
     }
+    // her anchor light: lit at dusk as your own boat's lantern is (sky.js lights that glass; her side lights and portholes
+    // follow it, as ocean.js does for your boat), or by the night itself when your boat has no lantern glass to follow
+    const g = boat.lantern && boat.lantern.glass, lampL = g ? clamp((g.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1) : sstep(0.3, 0.6, SHARED.night.value);
+    M.lanternMat.color.copy(GLASS_OFF).lerp(GLASS_ON, lampL); M.navMat.color.setScalar(0.22 + 0.78 * lampL);
+    ship.lamp = lampL;
     const wd = ocean.wind ? ocean.wind.dir : 0, yaw = wd + Math.PI - r.h;
     M.pennant.rotation.y = yaw; SHIP.shapeStreamer(M.pennant, t, 0.6);
     M.ensign.rotation.y = yaw; SHIP.shapeStreamer(M.ensign, t + 1.3, 0.6);
@@ -204,6 +214,14 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
   }
 
+  /** The hint-line's mention: at anchor, aboard, and the boat could go over the side, say where E does it (the prompt
+   *  itself takes over once you stand by the boat). '' otherwise. */
+  function hint(K = (k) => k) {
+    if (rec() || player.prompt === P_LOWER || !canLower().ok) return '';
+    return player.mode === 'helm' ? `the ship's boat: leave the helm, then ${K('E')} by it on deck lowers it`
+      : `${K('E')} by the boat on deck lowers the ship's boat`;
+  }
+
   // ── every frame: follow the saved game (a load, a new game), pose the ship, keep the boat off her side ──
   function update(dt, t) {
     const r = rec();
@@ -225,7 +243,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   }
 
   return {
-    update, lower, hoist, canLower, canHoist,
+    update, lower, hoist, canLower, canHoist, hint,
     get out() { return !!rec(); },
     get ship() { return ship ? ship.root : null; },
     offSide,

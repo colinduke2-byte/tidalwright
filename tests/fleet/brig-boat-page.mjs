@@ -45,10 +45,16 @@ const set = await q(async () => {
   tw.weather.force('calm', { instant: true }); tw.state.g.time = 11 * 50;
   tw.player.setMode('helm'); tw.boat.position.set(160, 0, -260); tw.boat.heading = 2.2; tw.boat.speed = 0; tw.advance(1);
   const a = tw.boat.restoreRig({ anchor: 1 }); tw.advance(1);
-  return { bought: b.ok || b.reason, tier, shown: tw.yard.shown.tier, anchored: a.anchored, state: tw.boat.anchorState, hasBoat: !!tw.boat.debug.model.root.getObjectByName('ship-boat') };
+  const hintHelm = document.getElementById('hint').textContent;
+  tw.player.setMode('crew'); tw.crew.standAt(0.9, -4.0); tw.advance(0.4);
+  const hintDeck = document.getElementById('hint').textContent;
+  tw.player.setMode('helm'); tw.advance(0.2);
+  return { bought: b.ok || b.reason, tier, shown: tw.yard.shown.tier, anchored: a.anchored, state: tw.boat.anchorState, hasBoat: !!tw.boat.debug.model.root.getObjectByName('ship-boat'), hintHelm, hintDeck };
 });
 console.log(JSON.stringify(set));
 check(set.shown === set.tier && set.anchored && set.hasBoat, 'the brigantine, at anchor, her boat on its chocks');
+check(/leave the helm, then E by it on deck lowers it/.test(set.hintHelm), 'at her helm at anchor the hint-line says how to lower the boat', set.hintHelm);
+check(/E by the boat on deck lowers the ship's boat/.test(set.hintDeck), 'on deck away from it too', set.hintDeck);
 await shot('boat-chocks', 'chocks');
 // on deck by the boat: E lowers it
 const low = await q(() => {

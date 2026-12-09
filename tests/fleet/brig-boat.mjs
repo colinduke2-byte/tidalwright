@@ -70,11 +70,19 @@ step(10);
 onDeckAt(0.5, q.z);
 check(!S.canLower().ok && /anchor/i.test(S.canLower().text), `under way it will not go over the side ("${S.canLower().text}")`);
 check(prompt() === 'E jump overboard', 'no lower prompt while she is not anchored');
+const KK = (k) => `[${k}]`;   // the hint-line's key names (index.html K), here marked so the test sees them used
+check(S.hint(KK) === '', 'and the hint-line says nothing of it under way');
 boat.restoreRig({ anchor: 1 });
 check(boat.anchorState === 'set', 'anchored');
 check(prompt() === 'E lower the ship\'s boat', `on deck by the boat at anchor, E says "${prompt()}"`);
 onDeckAt(0.5, q.z + 6);
 check(prompt() === 'E jump overboard', 'away from the boat (6 m forward) it does not');
+check(/^\[E\] by the boat on deck lowers the ship's boat$/.test(S.hint(KK)), `but the hint-line says where E lowers it ("${S.hint(KK)}")`);
+player.mode = 'helm'; player.prompt = 'E leave the helm';
+check(/leave the helm, then \[E\] by it on deck lowers it/.test(S.hint(KK)), `at her helm too ("${S.hint(KK)}")`);
+player.mode = 'crew';
+onDeckAt(0.5, q.z); prompt();
+check(S.hint(KK) === '', 'by the boat the prompt says it, not the hint-line as well');
 onDeckAt(0.5, q.z);
 const ship0 = { x: boat.position.x, z: boat.position.z, h: boat.heading };
 prompt(); player.onInteract(0);
@@ -86,6 +94,14 @@ const ship = S.ship;
 check(!!ship && ship.parent === scene && Math.hypot(ship.position.x - ship0.x, ship.position.z - ship0.z) < 0.01, 'the ship lies where she was, a model of her own');
 check(ship && ship.getObjectByName('ship-boat') && !ship.getObjectByName('ship-boat').visible, 'with her boat gone from its chocks');
 check(ship && !!ship.getObjectByName('ships-boat-cable'), 'and her anchor cable down from the bow');
+check(S.hint(KK) === '', 'with the boat out the hint-line does not offer to lower it');
+// her anchor light: lit as your own boat's lantern is (sky.js lights that glass at dusk), dark by day
+{ const M = S.debug.ship.model, g = boat.lantern.glass, keep = g.color.clone(), on = new THREE.Color(SHIP.C.glassOn), off = new THREE.Color(SHIP.C.glassOff);
+  g.color.copy(on); step(1);
+  check(M.lanternMat.color.getHex() === on.getHex() && M.navMat.color.r > 0.99, `at night her anchor light is lit (glass #${M.lanternMat.color.getHexString()})`);
+  g.color.copy(off); step(1);
+  check(M.lanternMat.color.getHex() === off.getHex() && M.navMat.color.r < 0.25, `by day it is dark (glass #${M.lanternMat.color.getHexString()})`);
+  g.color.copy(keep); }
 const o0 = S.offSide();
 check(o0 && o0.d > SHIPS_BOAT.fend && o0.d < 2.5 && o0.x > 0, `alongside to port, ${o0 && o0.d.toFixed(2)} m off her side`);
 check(S.canHoist().ok, 'alongside and still it could be hoisted at once');

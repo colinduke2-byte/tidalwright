@@ -2664,7 +2664,7 @@ function buildDinghy(B, D, R, up, glass) {
 //                 side: 1 to port (+x) or -1 to starboard, the side she is lowered on, chocks: [dz, dz] the chocks from her middle }
 function buildShipsBoat(G, base, mat) {
   const q = G.shipsBoat, ti = RIG.findIndex((g) => g.small === q.small), D = RIG[ti], keepHL = HL, keepCol = { ...C }, keepFin = { ...FIN };
-  const B = makeBatch(), Db = makeBatch(), R = makeBatch(), yDeck = deckAt(G, q.z), y0 = yDeck + q.clear;
+  let B = makeBatch(), Db = makeBatch(), probe = null; const R = makeBatch(), yDeck = deckAt(G, q.z), y0 = yDeck + q.clear;
   let zc = 0, kz = [];
   try {
     HL = D.lines; Object.assign(C, base); HULLS.paintAsBuilt(C, ti, {}); FIN.wood = FIN.metal = 0;
@@ -2672,15 +2672,40 @@ function buildShipsBoat(G, base, mat) {
     // her lowest point: the skeg's heel at the transom (buildDinghy: skeg 0.2 m down); under each chock, the keel strip or the skeg
     const low = -0.2, under = (z) => { const k = keelAt(z) - 0.036; return z < -2.2 ? Math.min(k, lerp(low, keelAt(-2.2) - 0.034, (z + 3.28) / 1.08)) : k; };
     const m = new THREE.Matrix4().makeTranslation(0, y0 - low, q.z - zc);
-    B.xform(m); Db.xform(m);
-    B.tag('ship-boat'); Db.tag('ship-boat');
-    buildDinghy(B, Db, R, { stowed: 1 }, []);
-    B.xform(null); Db.xform(null);
+    // built twice: once to measure her bottom for the chocks, then for good (the chocks go in her own batch, as one piece with her)
+    const build = (Bx, Dx, Rx) => { Bx.xform(m); Dx.xform(m); Bx.tag('ship-boat'); Dx.tag('ship-boat'); buildDinghy(Bx, Dx, Rx, { stowed: 1 }, []); Bx.xform(null); Dx.xform(null); };
+    build(B, Db, R); probe = B.mesh(mat);
+    B = makeBatch(); Db = makeBatch(); build(B, Db, makeBatch());
     kz = (q.chocks || [-0.8, 0.75]).map((dz) => ({ z: q.z + dz, y: y0 - low + under(zc + dz), w: halfBreadth(zc + dz, under(zc + dz) + 0.1), deck: deckAt(G, q.z + dz) }));
   } finally { HL = keepHL; Object.assign(C, keepCol); Object.assign(FIN, keepFin); }
-  // the chocks: a timber across the deck under each end (q.chocks: where, from her middle), her keel resting on it (4 mm shown: no clash)
+  // the chocks: a timber across the deck under each end (q.chocks: where, from her middle), her bottom resting on it. Each one's
+  // top is found on the boat as built (her keel strip, skeg or plate there, whatever the small boat's lines make them), 4 mm
+  // under her lowest point over the chock's width: no clash.
+  { const P = probe.geometry.attributes.position, I = probe.geometry.index, n = I ? I.count : P.count, ix = (i) => (I ? I.getX(i) : i);
+    for (const k of kz) {
+      // centred on the nearest of her own bottom stations (a vertex of hers then sits right over the chock's top), and the top
+      // put under her skin wherever it spans the chock's footprint (her bottom sampled through its triangles, not only at corners)
+      let best = Infinity, lowV = Infinity;
+      for (let i = 0; i < P.count; i++) { const z = P.getZ(i); if (Math.abs(z - k.z) < 0.25 && Math.abs(P.getX(i)) < k.w && P.getY(i) < lowV + 0.03) { if (P.getY(i) < lowV - 0.03 || Math.abs(z - k.z) < Math.abs(best - k.z)) best = z; lowV = Math.min(lowV, P.getY(i)); } }
+      if (best < Infinity) k.z = best;
+      let lo = k.y;
+      for (let t = 0; t < n; t += 3) {
+        const a = ix(t), b = ix(t + 1), c = ix(t + 2), ax = P.getX(a), az = P.getZ(a), bx = P.getX(b), bz = P.getZ(b), cx = P.getX(c), cz = P.getZ(c);
+        if (Math.min(az, bz, cz) > k.z + 0.08 || Math.max(az, bz, cz) < k.z - 0.08 || Math.min(ax, bx, cx) > k.w + 0.06 || Math.max(ax, bx, cx) < -k.w - 0.06) continue;
+        const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-12) continue;
+        for (let sx = -1; sx <= 1.001; sx += 0.1) for (let sz = -1; sz <= 1.001; sz += 0.25) {
+          const x = sx * (k.w + 0.05), z = k.z + sz * 0.075;
+          const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den, w = 1 - u - v;
+          if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+          lo = Math.min(lo, u * P.getY(a) + v * P.getY(b) + w * P.getY(c));
+        }
+      }
+      for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i) - k.z) < 0.075 && Math.abs(P.getX(i)) < k.w + 0.05) lo = Math.min(lo, P.getY(i));
+      k.top = lo - 0.004;
+    } }
+  probe.geometry.dispose();
   B.tag('ship-boat');
-  for (const k of kz) { const h = k.y - k.deck + 0.016; B.box(2 * k.w + 0.1, h, 0.14, C.trim, 0, k.deck + h / 2 - 0.02, k.z); }
+  for (const k of kz) { const h = k.top - k.deck + 0.02; B.box(2 * k.w + 0.1, h, 0.14, C.trim, 0, k.deck + h / 2 - 0.02, k.z); }
   const mesh = B.mesh(mat); mesh.name = 'ship-boat';
   const det = Db.mesh(mat); det.name = 'ship-boat-detail'; mesh.add(det);
   return { mesh, triangles: B.triangles + Db.triangles };
@@ -3665,4 +3690,6 @@ function deckAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) retur
 function widthAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.W[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.W[i - 1], d.W[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.W[n - 1]; }
 // The brigantine's headsails in the sail plan (shipyard.js createSailPlan): areas from their own geometry, in units of the
 // sloop's mainsail (the other rigs size theirs from the foremast, which on her carries the square sails).
-for (const G of RIG) if (G.brig) G.headArea = headPlan(G).map((h) => 0.5 * h.R * (h.B.y - h.A.y) / 11.22);
+// (headArea is figured once, before any refit, on the lines then current, as the brigantine's sailing was measured with; the
+// gaff plan it caches on the way is dropped, so her shrouds' feet are planned again on her own rail at her first refit)
+for (const G of RIG) if (G.brig) { G.headArea = headPlan(G).map((h) => 0.5 * h.R * (h.B.y - h.A.y) / 11.22); gaffPlans.delete(G); }
