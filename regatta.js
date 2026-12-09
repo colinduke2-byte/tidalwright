@@ -487,7 +487,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
   // ── the race ──
   let R = null;            // { C, tr (tracker), practice, regattaDay, rec, ghosts: [{ sk, name, tier, track, t }], lastX, lastZ, offBoat, helm, wireId }
   let wireId = 0, guestWire = null, guestClockAt = 0;
-  const S = { hudT: 0, hudKey: '', sheetT: 0, signal: -1, flagK: -1, guestDone: false };
+  const S = { hudT: 0, hudKey: '', sheetT: 0, signal: -1, flagK: -1, guestDone: false, lastRaw: undefined };
 
   function ghostsFor(C, practice) {
     const out = [];
@@ -515,7 +515,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     }
     if (C.kind === 'row' && !boat.oars) return { ok: false, text: 'This boat has no oars, so she cannot race the pull.' };
     R = { C, tr: createTracker(C, { practice }), practice, regattaDay: !practice, waiting: true, rec: null, ghosts: ghostsFor(C, practice), lastX: boat.position.x, lastZ: boat.position.z,
-      offBoat: 0, far: 0, helm: null, sailUp: 0, dq: null, id: ++wireId, tier: myTier(), up: { ...myUp() }, landT: -1 };
+      offBoat: 0, far: 0, helm: null, helmT: 0, sailUp: 0, dq: null, id: ++wireId, tier: myTier(), up: { ...myUp() }, landT: -1 };
     R.rat = ratingOf(tierId(R.tier), C.id, R.up);
     S.signal = -1;
     const who = C.before[Math.floor(Math.random() * C.before.length)], L = LINES.before[who];
@@ -728,6 +728,10 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
       <div class="big">${esc(main)}</div>${sub ? `<div class="q">${esc(sub)}</div>` : ''}${pen}${gh}`;
     if (hud.style.display !== 'block') hud.style.display = 'block';
   }
+  const VW = { C: null, clock: 0, next: 0, elapsed: 0, ocs: false, touched: false, phase: 'pre', practice: true, dist: 0, waiting: false, crossed: false };   // reused: view() runs every frame
+  function fillView(C, clock, next, elapsed, ocs, touched, phase, practice, dist, waiting, crossed) {
+    VW.C = C; VW.clock = clock; VW.next = next; VW.elapsed = elapsed; VW.ocs = ocs; VW.touched = touched; VW.phase = phase; VW.practice = practice; VW.dist = dist; VW.waiting = waiting; VW.crossed = crossed; return VW;
+  }
   /** What the HUD shows: the race here (host or solo) or the host's (guest). */
   function view() {
     if (R) {
@@ -736,12 +740,12 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
       if (R.waiting || !T.crossed) dist = Math.hypot(G.start.mid[0] - bx, G.start.mid[1] - bz);
       else if (T.next < G.marks.length) dist = Math.hypot(G.marks[T.next].x - bx, G.marks[T.next].z - bz);
       else dist = Math.hypot(G.finish.mid[0] - bx, G.finish.mid[1] - bz);
-      return { C: R.C, clock: T.clock, next: T.next, elapsed: T.elapsed, ocs: T.ocs, touched: T.touched, phase: T.phase, practice: R.practice, dist, waiting: R.waiting, crossed: !!T.crossed };
+      return fillView(R.C, T.clock, T.next, T.elapsed, T.ocs, T.touched, T.phase, R.practice, dist, R.waiting, !!T.crossed);
     }
     if (guestWire && isGuest()) {
       const C = COURSE_BY[guestWire.c]; courseGeo(C); const G = C._geo, bx = boat.position.x, bz = boat.position.z;
-      const n = guestWire.n, tgt = n < G.marks.length ? [G.marks[n].x, G.marks[n].z] : G.finish.mid;
-      return { C, clock: guestWire.k, next: n, elapsed: guestWire.e, ocs: guestWire.o, touched: guestWire.x, phase: guestWire.p, practice: guestWire.pr, dist: Math.hypot(tgt[0] - bx, tgt[1] - bz), waiting: guestWire.k <= -400, crossed: !!guestWire.f };
+      const n = guestWire.n, M = n < G.marks.length ? G.marks[n] : null, tx = M ? M.x : G.finish.mid[0], tz = M ? M.z : G.finish.mid[1];
+      return fillView(C, guestWire.k, n, guestWire.e, guestWire.o, guestWire.x, guestWire.p, guestWire.pr, Math.hypot(tx - bx, tz - bz), guestWire.k <= -400, !!guestWire.f);
     }
     return null;
   }
@@ -767,7 +771,8 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     if (!boardSpot) placeBoard();
     if (S.sheetT > 0) { S.sheetT -= dt; if (S.sheetT <= 0) sheet.style.display = 'none'; }
     if (isGuest()) {
-      const w = cleanWire(net.hostPresence && net.hostPresence()?.w?.rg);
+      const raw = net.hostPresence && net.hostPresence()?.w?.rg;   // parsed only when a new presence has come in
+      const w = raw === S.lastRaw ? guestWire : cleanWire(raw); S.lastRaw = raw;
       if (w && (!guestWire || w.id !== guestWire.id)) { const C = COURSE_BY[w.c]; build(C); R = null; guestWire = w; guestClockAt = w.k; S.signal = w.k < 0 ? -1 : 99; }
       else if (w) { guestWire = w; }
       else if (guestWire) { guestWire = null; teardown(); }
@@ -811,7 +816,11 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
       else if (ev === 'penaltyDone') toast('Penalty turn done.');
       else if (ev === 'finish') { horn(false); finish(); }
       // who is at the helm (co-op: the time is theirs)
-      if (crew && crew.seatOf && net && net.mode === 'host') { for (const p of [net.selfPeer, ...(net.peers ? net.peers().map((q) => q.peer) : [])]) if (crew.seatOf(p) === 'helm') { R.helm = p; break; } }
+      R.helmT -= dt;
+      if (R.helmT <= 0 && crew && crew.seatOf && net && net.mode === 'host') {   // once a second
+        R.helmT = 1;
+        if (crew.seatOf(net.selfPeer) === 'helm') R.helm = net.selfPeer; else if (net.peers) for (const q of net.peers()) if (crew.seatOf(q.peer) === 'helm') { R.helm = q.peer; break; }
+      }
       // the pull is rowed: sails up for more than a few seconds after the start and the time does not count
       if (R.C.kind === 'row' && T.crossed && !R.dq) { R.sailUp = boat.oars && boat.oars.out ? 0 : R.sailUp + dt; if (R.sailUp > 5) { R.dq = 'You set sail during the pull, so the committee cannot count your time.'; toast(R.dq); } }
       // abandon: off the boat too long (the landing course lets you go ashore) or far from the course
@@ -840,8 +849,10 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     else { px = G.finish.b[0]; pz = G.finish.b[1]; }
     beacon.position.set(px, 0, pz); beacon.visible = true; void w;
   }
+  const WIRE = { c: '', k: 0, n: 0, p: 'pre', o: false, pr: true, e: 0, f: 0, id: 0, x: false };   // reused: the host fills it every frame
   function wireOf() {
-    const T = R.tr; return { c: R.C.id, k: R.waiting ? -400 : Math.round(T.clock * 10) / 10, n: T.next, p: R.done ? 'done' : T.phase, o: T.ocs, pr: R.practice, e: Math.round(T.elapsed * 10) / 10, f: T.crossed ? 1 : 0, id: R.id, x: T.touched };
+    const T = R.tr; WIRE.c = R.C.id; WIRE.k = R.waiting ? -400 : Math.round(T.clock * 10) / 10; WIRE.n = T.next; WIRE.p = R.done ? 'done' : T.phase; WIRE.o = T.ocs; WIRE.pr = R.practice;
+    WIRE.e = Math.round(T.elapsed * 10) / 10; WIRE.f = T.crossed ? 1 : 0; WIRE.id = R.id; WIRE.x = T.touched; return WIRE;
   }
   function guestFinish(w) {
     const C = COURSE_BY[w.c], sv = save(), el = w.e, tier = myTier(), rat = ratingOf(tierId(tier), C.id, myUp()), corr = el * (C.kind === 'row' ? 1 : rat);
