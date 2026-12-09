@@ -58,7 +58,7 @@ const low = await q(() => {
   const ship = { x: B.position.x, z: B.position.z, h: B.heading };
   tw.pressed.add('KeyE'); tw.advance(0.1); tw.pressed.delete('KeyE'); tw.advance(1);
   return { prompt, ship, out: tw.shipsBoat.out, shown: tw.yard.shown.tier, rec: tw.yard.record.tier, oars: tw.rowing.out, mode: tw.player.mode, block: tw.yard.buyUp ? (tw.yard.buyUp('winch') || {}).reason : '',
-    shipDrawn: !!tw.shipsBoat.ship && tw.shipsBoat.ship.parent === tw.scene, off: tw.shipsBoat.offSide().d, said: (document.body.innerText.match(/ship's boat is in the water[^\n]*/) || [''])[0] };
+    travel: (tw.travel.fastQuoteTo('home') || {}).reason || '', shipDrawn: !!tw.shipsBoat.ship && tw.shipsBoat.ship.parent === tw.scene, off: tw.shipsBoat.offSide().d, said: (document.body.innerText.match(/ship's boat is in the water[^\n]*/) || [''])[0] };
 });
 console.log(JSON.stringify(low));
 check(low.prompt === "E lower the ship's boat", `on deck by the boat the prompt is "${low.prompt}"`);
@@ -67,6 +67,7 @@ check(low.oars && low.mode === 'helm', 'in the boat with the oars out');
 check(low.shipDrawn && low.off > 0.4 && low.off < 3, `the ship at anchor beside it (${low.off.toFixed(2)} m off her side)`);
 check(/ship's boat/.test(low.block || ''), `the shipyard waits for the boat ("${low.block}")`);
 check(/in the water/.test(low.said), 'the message says what to do');
+check(/ship's boat/.test(low.travel), `fast travel waits for it too ("${low.travel}")`);
 await shot('boat-alongside', 'alongside');
 // row away with W for 15 s
 const away = await q(() => { const tw = window.__tw; tw.keys.clear(); tw.keys.add('KeyD'); tw.advance(3); tw.keys.clear(); tw.keys.add('KeyW'); tw.advance(15); tw.keys.clear(); tw.advance(1);

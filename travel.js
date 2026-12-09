@@ -317,7 +317,8 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   // co-op (coophome.js): the host decides fast travel and the skipper, and only with everyone aboard; sleep waits for everyone
   const coopBlock = () => { if (solo()) return null; const C = coopHub.inst; return C ? C.travelGate() : 'Fast travel is for solo games for now.'; };
   const goOk = () => !coopBlock();
-  const why = (q) => { const b = coopBlock(); if (b && q && !q.ok) { q.reason = b; } return q; };
+  const why = (q) => { if (q && yard && yard.tender) { q.ok = false; q.reason = 'Hoist the ship\'s boat aboard first: your ship is still at anchor where you left her.'; return q; }   // (shipsboat.js)
+    const b = coopBlock(); if (b && q && !q.ok) { q.reason = b; } return q; };
   const pilot = yard && yard.pilot;
   const tier = () => (yard && yard.record ? yard.record.tier | 0 : 0);
   const draught = () => ((tiers && tiers[(yard && yard.shown ? yard.shown.tier : 0) | 0]) || { draught: 1.2 }).draught || 1.2;
