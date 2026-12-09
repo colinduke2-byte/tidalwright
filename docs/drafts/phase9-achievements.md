@@ -19,7 +19,7 @@ visible and describe what you find without saying what it means.
 | 9 | First fish aboard | Land your first fish on rod and line. | Fishing | Common | No | A French grunt beside a landing net. |
 | 10 | Back to water | Unhook a fish while it remains submerged and watch it swim away. | Fishing | Common | No | A fish swimming away from an open hand. |
 | 11 | Clear of roots | Cast a net over bare sand beside the mangrove channels and retrieve it without a snag. | Fishing | Uncommon | No | A cast net opening over pale sand. |
-| 12 | Every pot home | Retrieve all three pots from a single three-pot set and release every undersized animal caught in them. | Fishing | Uncommon | No | Three wet pots stacked by the rail. |
+| 12 | Every pot home | Retrieve all three pots from a single three-pot set and release every animal caught in them that is not for the table. | Fishing | Uncommon | No | Three wet pots stacked by the rail. |
 | 13 | A clean shot | Land a legal food fish with one spear throw over bare sand without striking the reef. | Fishing | Uncommon | No | A spear line above an open sand patch. |
 | 14 | Breadth of tackle | Record a catch with each method: rod, cast net, pot and spear. | Fishing | Uncommon | No | Four pieces of fishing gear on a bench. |
 | 15 | Measured and released | Submit a measured fish in Gullhaven's release class and let it swim away alive. | Fishing | Uncommon | No | A fish over a submerged measuring board. |

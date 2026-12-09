@@ -72,7 +72,7 @@ export const TIER = { id: 'yacht', name: 'Racing yacht', price: 16000, crew: 3, 
   text: 'A 12 metre racing yacht: a long, low hull with long overhangs, a deep lead keel, a flush deck and a tall mainsail on a long boom and a big jib. She is the fastest boat to windward and in light air, and points higher than any other. She heels a long way, is quick and lively on the helm, and has a small hold and a little cabin.',
   tune: { hull: 1.45, acc: 0.95, turn: 0.98, turnLag: 1.1, flow: 2.3, heel: 1.2, lee: 0.62, knock: 1.35, gale: 0, point: 0.1, ground: 1.0 },
   K: 1.12, polar: { close: 1.25, free: 0.66, run: 0.08 },
-  stats: { speed: 11.4, turn: 5.1, accel: 8.6, heel: 33 } };
+  stats: { speed: 11.4, turn: 5.1, accel: 8.6, heel: 21 } };
 
 /** Her lines for ship.js (as makeLines returns them). */
 export function lines() {

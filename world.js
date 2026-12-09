@@ -596,6 +596,7 @@ export function createWorld(scene, opts = {}) {
   const islands = new Islands({ root, records, kinds, field, shore: opts.shore || null });
   // The home island's new dressing (islands/home.js build, run once, synchronously).
   if (kinds.home && typeof kinds.home.build === 'function') {
+    islands.homeObstacles = spots.obstacles;   // Phase 8 plants: the Key's own palms, boulders and hut, for the plant layers and the trail
     const res = islands.runNow(ISLANDS.find((I) => I.kind === 'home'));
     if (res) {
       if (res.group) root.add(res.group);
@@ -711,7 +712,7 @@ class Islands {
   }
   ctx(I) {
     return { groundAt: this.field.groundAt, makeToonMaterial, THREE, rng: mulberry((I.seed || 1) * 7919 + 13), shore: this.shore,
-      budget: { ms: 6, farTris: 4000, nearTris: 250000 } };
+      budget: { ms: 6, farTris: 4000, nearTris: 250000 }, obstacles: I.kind === 'home' ? this.homeObstacles || null : null };   // obstacles: world.js's own on the Key (flora.js, trails.js keep off them)
   }
   runNow(I) { // build synchronously (home); a generator is drained
     try {

@@ -1176,8 +1176,16 @@ export function* beginIsland(I, shape, ctx, o = {}) {
   return K;
 }
 
+// Phase 8 (plants): other modules add props to the shared library and dress every island just before it is finished (flora.js, trails.js)
+/** Add a prop to the shared library (built on first use like the others); kind: 'tree' | 'bush' | 'cover' | 'flat' | 'rock' | 'log'. */
+export function addProp(key, make, matKey, cast = true, makeLod = null, kind = null) { if (!LIB[key]) libAdd(key, make, matKey, cast, makeLod); if (kind) setKind(key, kind); }
+const FINISH_HOOKS = [];
+/** fn(K): a generator run on every island at the start of finishIsland, before the props are instanced (K as from beginIsland). */
+export function onFinishIsland(fn) { if (!FINISH_HOOKS.includes(fn)) FINISH_HOOKS.push(fn); }
+
 /** Finish: instanced props and merged unique geometry go into the group; returns the contract result. */
 export function* finishIsland(K, far) {
+  for (const f of FINISH_HOOKS) { try { yield* f(K); } catch (e) { console.warn(`Island ${K.I.id}: a finishing hook failed (${e.message})`); } }
   yield* K.sc.finishG(K.group, null, K.pace);
   if (K.pace.due()) { yield; K.pace.resume(); }
   if (K.builder.tris) { const m = new THREE.Mesh(K.builder.geometry(), mats().solid); m.castShadow = m.receiveShadow = true; m.name = 'isle-props'; K.group.add(m); }

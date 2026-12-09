@@ -31,7 +31,7 @@ export const KETCH = {
     text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any other boat and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on deck.',
     tune: { hull: 1.4, acc: 0.46, turn: 0.6, turnLag: 0.54, flow: 3.4, heel: 0.6, lee: 0.84, knock: 0.4, gale: 3.5, point: -0.06 }, K: 0.95,
     polar: { close: 0.78, free: 1.1, run: 0.85 },
-    stats: { speed: 11.0, turn: 8.5, accel: 11.1, heel: 14 },   // measured: polars.mjs, 14 knots of wind
+    stats: { speed: 11.0, turn: 8.5, accel: 11.1, heel: 10 },   // measured: polars.mjs, 14 knots of wind
   },
   slots: [5, 3, 4, 4, 5],
   // her sweeps for the canals (rowing.js ROW_TIERS): three pairs, abreast of the helm, abreast of the deckhouse's after end

@@ -4,6 +4,11 @@ import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
 import { makeGroundPainter } from '../ground-paint.js';
+import { rockPools } from '../streams.js';   // Phase 8 land rework (landforms): rock pools on the lee shelves
+
+// Phase 8 land rework: rock pools on the low lee shelves where the seals haul out (bearings in radians, 0 = +z); the weather
+// side, the booby ledge and Lee Shelf (west and south-west) are left as they were.
+export const LAND = { pools: [{ th: 1.3, n: 4 }, { th: 2.2, n: 3 }, { th: 0.5, n: 3 }] };
 
 const TORS = [[-30, 8, 6, 4.5], [-6, -18, 5, 3.5], [14, 20, 4.5, 3], [-26, -24, 4, 3]];   // x, z offsets, half size, height
 const sea = profile([[0, -0.6], [6, -2.8], [30, -9], [90, -16], [200, -24], [320, -30]]);
@@ -82,6 +87,7 @@ export function* build(I, ctx) {
   yield* S.dressShore(sc, K.lines, { rng, H, obstacles, anchors: K.anchors, rocks: 1.4, rockBias: 0.8, rockSize: 1.4, rockK: 0.6, wrack: 0.4, pools: 1,
     rockCols: ['#a99d95', '#968b84', '#b8ada5', '#8a807a'], shellCols: ['#efe9e0', '#d9cbbd'], seed: 7 });
   yield 'shore';
+  yield* rockPools(K, LAND.pools);
   // granite tors and boulders over the dome
   const box = { x0: I.x - 110, x1: I.x + 110, z0: I.z - 110, z1: I.z + 110 };
   yield* S.scatterLand(sc, rng, box, 120, 4000, H, (x, z, h) => {

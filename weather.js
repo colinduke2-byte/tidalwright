@@ -79,9 +79,14 @@ function sample(x, z, T, out) {
     sigma = Math.max(sigma, own * (0.5 + 0.34 * Math.sin(T * TAU / 900 + 1) + 0.16 * Math.sin(T * TAU / 337)));
     veer += own * 0.45 * Math.sin(T * TAU / 620);
   }
+  if (WEATHER_HOOKS.adjust) { _adj.sigma = sigma; _adj.fog = fog; _adj.veer = veer; WEATHER_HOOKS.adjust(x, z, T, _adj); sigma = _adj.sigma; fog = _adj.fog; veer = _adj.veer; }
   out.sigma = Math.min(1, sigma); out.fog = fog * (1 - 0.8 * sstep(0.2, 0.6, sigma)); out.veer = clamp(veer, -1.1, 1.1);
   return out;
 }
+// seasons.js (Phase 8): the season's fronts and the storm season. adjust(x, z, T, o) changes o = { sigma, fog, veer } in place
+// (a calm sample stays calm unless a season storm is over it). Null: the weather is exactly as before.
+export const WEATHER_HOOKS = { adjust: null };
+const _adj = { sigma: 0, fog: 0, veer: 0 };
 const kindOf = (sigma, fog) => (sigma > 0.55 ? 'storm' : sigma > 0.27 ? 'squall' : fog > 0.45 ? 'fog' : sigma > 0.06 ? 'breezy' : 'calm');
 
 // Piecewise-linear curves over sigma.

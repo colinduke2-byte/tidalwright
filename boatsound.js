@@ -224,7 +224,7 @@ export const boatsound = {
     const c = audio.ctx;
     if (!eng || !c || c.state !== 'running' || audio.muted || !boat) return;
     const g = boat.group, r = g && g.rotation, p = boat.position, cam = env.camera && env.camera.position;
-    S.speed = Math.abs(boat.speed) || 0; S.heel = boat.heel || 0; S.pitch = r ? -r.x : 0; S.roll = r ? r.z : 0; S.heave = p ? p.y : 0;
+    S.speed = Math.abs(boat.speed) || 0; S.heel = boat.press ?? boat.heel ?? 0; S.pitch = r ? -r.x : 0; S.roll = r ? r.z : 0; S.heave = p ? p.y : 0;
     S.luff = boat.luffing || 0; S.hoist = boat.hoist ?? 1; S.sheet = boat.sheet || 0; S.aws = boat.aws || 0; S.wave = env.wave > 0 ? env.wave : 1;
     S.anchored = !!boat.anchored; S.under = audio.underwater;
     S.dist = env.aboard || !cam || !p ? 0 : Math.hypot(cam.x - p.x, cam.y - p.y, cam.z - p.z);

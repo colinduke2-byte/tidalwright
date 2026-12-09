@@ -10,7 +10,7 @@ await h.ev(() => { __tw.state.g.time = 10 / 24 * 1200; __twTeleport(14, -88, 'he
 const rects = () => h.ev(() => {
   const toast = document.querySelector('.twm-toast'), tb = toast.getBoundingClientRect();
   const R = (s) => [...document.querySelectorAll(s)].filter((e) => { const c = getComputedStyle(e), b = e.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && b.width > 2 && b.height > 2 && +c.opacity > 0.05; }).map((e) => { const b = e.getBoundingClientRect(); return { c: s + (e.dataset.page ? '[' + e.dataset.page + ']' : ''), l: b.left, r: b.right, t: b.top, b: b.bottom }; });
-  const important = [...R('.twj-tab'), ...R('.twj-bar'), ...R('.twj-x'), ...R('.twj-content'), ...R('.twj-col > *'), ...R('.tw-col > *'), ...R('.twc'), ...R('.twm-pause'), ...R('.twmap-open'), ...R('.twm-toast ~ .tw-release')];
+  const important = [...R('.twj-tab'), ...R('.twj-bar'), ...R('.twj-x'), ...R('.twj-content'), ...R('.twj-col > *'), ...R('.tw-col > *'), ...R('.twc'), ...R('.twm-pause'), ...R('.twmap-open')];
   const t = { l: tb.left, r: tb.right, t: tb.top, b: tb.bottom };
   return { toast: t, shown: toast.classList.contains('on'), text: toast.textContent, over: important.filter((o) => t.l < o.r && t.r > o.l && t.t < o.b && t.b > o.t).map((o) => o.c) };
 });

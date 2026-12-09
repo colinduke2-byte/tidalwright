@@ -21,7 +21,7 @@
 //   from behind and below), and come close to one who lies still on the bottom. G scratches the rock to draw them.
 //   Cover. A wary fish that is being stalked near a coral head slips behind it, away from you, and peeks out now and then;
 //   a shot through the head cannot reach it (see 'cover' below). The near miss: a spear that passes close to an octopus
-//   makes it jet away in ink (critters.js spearNearMiss). Released fish (catch.js, undersize) swim off from your hand.
+//   makes it jet away in ink (critters.js spearNearMiss).
 //   Feedback. Sounds, a sand puff, a short line under the breath bar, a personal-best toast, the stringer at the hip.
 import * as THREE from 'three';
 import { audio } from './audio.js';
@@ -87,7 +87,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     lx: 0, ly: 0, lz: 0, has: false, loading: false, fastT: 0, shot: null, hudT: 0, hudText: '', saidStill: false, saidWary: 0, lost: false, lostDist: 0, wasCharge: 0,
     fight: { on: false, t: 0, stam: 1, T: 6, taut: 0, tautT: 0, kg: 0, name: '', float: false, pay: 0, zipT: 0, said: 0, fx: 0, fz: 1, wob: 0 },
     hiders: [], hideT: 0, saidHide: false, relSwim: [],
-    counts: { throws: 0, hits: 0, landed: 0, tears: 0, fights: 0, lost: 0, dodges: 0, scratches: 0, hides: 0, peeks: 0, inks: 0, released: 0 },
+    counts: { throws: 0, hits: 0, landed: 0, tears: 0, fights: 0, lost: 0, dodges: 0, scratches: 0, hides: 0, peeks: 0, inks: 0 },
   };
 
   // ---------------- sound: a small synth of its own (dive.js keeps its audio private) ----------------
@@ -537,7 +537,6 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (wet && kit.craft && (K.scanT -= dt) <= 0) { K.scanT = 0.2; herd(t); }
       if (K.hide > 0.6 && !K.saidStill && wet && spearOn) { K.saidStill = true; player.say('Lying still. The fish forget you and come closer.', t); }
       if (K.press > 3.5 && wet && spearOn && t - K.saidWary > 240) { K.saidWary = t; player.say('The fish here have been hunted hard and keep their distance. Give this place a few days.', t); }
-      updateSwimmers(dt, t);
       updateSand(dt); updateStringer(dt, t); updateFloat(t, S); updateHud(dt, t, wet, spearOn, S);
       if (!K.lost && beacon.visible) beacon.visible = false;
     },
@@ -546,7 +545,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (market && market.addTab) market.addTab({ id: 'spear', label: 'Spear gear', render: renderShop, act: actShop });
       return kit;
     },
-    debug: { K, swim: () => swim, covered: (h) => covered(h), coverFor, gun, bandGun, pneuGun, bands, floatBuoy, sandPts, get stringer() { return stringer; }, get hud() { return hud; }, get best() { return best; } },
+    debug: { K, covered: (h) => covered(h), coverFor, gun, bandGun, pneuGun, bands, floatBuoy, sandPts, get stringer() { return stringer; }, get hud() { return hud; }, get best() { return best; } },
   };
   // the gun's orientation: barrel along dir, kept upright (no roll), whichever way it points
   const _gx = new THREE.Vector3(), _gy = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0), _up = new THREE.Vector3(0, 1, 0), _q2 = new THREE.Quaternion();
@@ -702,33 +701,6 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
     K.counts.inks += C.spearNearMiss(_a.x, _a.y, _a.z, x, y, z, 1.7);   // (critters.js says the line about the ink itself)
   }
 
-  // ---------------- a released fish swims off ----------------
-  const swim = { meshes: new Map(), list: [] };
-  if (state) state.on('release', (item) => {
-    const sp = speciesById(item.speciesId), mode = player.mode; if (!sp || !(mode === 'dive' || mode === 'swim') || swim.list.length >= 3) return;
-    let m = swim.meshes.get(sp.id);
-    if (!m) { m = buildSpeciesMesh(sp, 3); m.castShadow = false; m.frustumCulled = false; m.name = 'released-' + sp.id; m.count = 0; scene.add(m); swim.meshes.set(sp.id, m); }
-    const p = player.hand ? player.hand.getWorldPosition(_a) : _a.copy(player.position), yaw = player.facing + (swim.list.length - 1) * 0.5;
-    swim.list.push({ sp, x: p.x, y: p.y, z: p.z, yaw, t: 0, sc: (item.length / sp.length) * (sp.show ?? 1) });
-    K.counts.released++;
-    if (player.underwater) bubbles(4, p.x, p.y, p.z, 0.25);
-  });
-  function updateSwimmers(dt, t) {
-    if (!swim.list.length) { if (swim.on) { swim.on = false; for (const m of swim.meshes.values()) { m.count = 0; m.visible = false; } } return; }
-    swim.on = true; for (const m of swim.meshes.values()) m.count = 0;
-    for (let i = swim.list.length - 1; i >= 0; i--) {
-      const f = swim.list[i]; f.t += dt;
-      const u = f.t / 2.2, sp = 1.2 + f.t * 3.2, pitch = 0.22 * Math.min(1, f.t);   // a flick of the tail, then off and down
-      f.x += Math.sin(f.yaw) * Math.cos(pitch) * sp * dt; f.z += Math.cos(f.yaw) * Math.cos(pitch) * sp * dt; f.y -= Math.sin(pitch) * sp * dt;
-      f.y = Math.max(f.y, world.groundAt(f.x, f.z) + 0.2);
-      if (u >= 1) { swim.list.splice(i, 1); continue; }
-      const m = swim.meshes.get(f.sp.id), k = m.count++, sc = f.sc * (u > 0.7 ? Math.max(0.001, 1 - (u - 0.7) / 0.3) : 1);
-      _e.set(pitch, f.yaw + Math.sin(t * 20) * 0.18, 0, 'YXZ'); _q.setFromEuler(_e); _m.compose(_a.set(f.x, f.y, f.z), _q, _s.setScalar(sc));
-      m.setMatrixAt(k, _m); m.instanceMatrix.needsUpdate = true; m.visible = true;
-      const sw = m.geometry.getAttribute('aSwim'); if (sw) { sw.array[k * 2] = t * 9; sw.array[k * 2 + 1] = 1.6; sw.needsUpdate = true; }
-    }
-    for (const m of swim.meshes.values()) if (!m.count) m.visible = false;
-  }
   /** G under water: scratch the rock or the sand. Curious fish come to look; too much of it drives them off. */
   function scratch(t) {
     if (K.scratchCool > 0) return;

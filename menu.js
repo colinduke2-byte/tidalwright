@@ -107,7 +107,7 @@ const CONTROLS = [
     [kbd('T'), 'Tap for the next bait or lure you own. Hold to open the tackle box'],
     [kbd('Left mouse'), 'Float bait: click when the float goes under. Bottom bait: click when the rod tip pulls down. Lures: hold to reel, tap to twitch'],
     [kbd('Left mouse'), 'In the fight, hold to reel and let go when the fish runs or jumps. Keep the line in the green'], [kbd('Mouse wheel'), 'In the fight, set the reel\'s drag: up is tighter, down is looser'],
-    [kbd('F'), 'Gaff a big fish alongside the boat, or take the leader and measure a fish you must let go'], [kbd('Y'), 'Let a keeper go at the boat'],
+    [kbd('F'), 'Gaff a big fish alongside the boat, or take the leader and measure a fish you must let go'], [kbd('Y'), 'Let a fish go at the boat'],
     [kbd('Esc'), 'Reel in a line that is out, or let the fish go'],
     ['Cast net', 'Buy it in the market\'s Tackle tab, then pick it with T. Hold to wind up, let go to throw it over a school in the shallows'],
     ['Dip net', 'Buy it in the Tackle tab and pick it with T. Use it after dark. Click to light the lamp, then click to dip when something swims into the light'],

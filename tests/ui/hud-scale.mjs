@@ -45,7 +45,7 @@ const measure = () => h.ev(() => {
   const col = document.querySelector('.tw-col');
   for (const e of col ? col.querySelectorAll(':scope > .stats, :scope > .inv-hud, :scope > .twl-list, :scope .twy-chip, :scope .twy-sonar') : []) if (shown(e) && alive(e)) boxes.push(e);
   for (const e of document.body.children) {
-    if (e === col || e.tagName === 'CANVAS' || e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.classList.contains('tw-touch2') || e.classList.contains('tw-rel') || e.classList.contains('tw-mid')) continue;
+    if (e === col || e.tagName === 'CANVAS' || e.tagName === 'SCRIPT' || e.tagName === 'STYLE' || e.classList.contains('tw-touch2') || e.classList.contains('tw-mid')) continue;
     const s = getComputedStyle(e); if (s.position !== 'fixed' || !shown(e)) continue;
     const r = e.getBoundingClientRect(); if (r.width >= W - 2 && r.height >= H - 2) continue;   // full-window veils and tag layers
     if (e.classList.contains('twm-toast')) continue;   // the save notice is placed by menu.js under the column for two seconds, and may cover the fishing panel on a short window
