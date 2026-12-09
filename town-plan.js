@@ -76,10 +76,11 @@ export const BUILDINGS = [
   { key: 'school', kind: 'school', on: 'combe', at: -101, end: true, dir: [-1, 0], w: 9.5, d: 5, back: 3.2 },
 ];
 
-/** Where the boats are drawn up on the hard at the head of the inlet ([u, v, yaw offset]), and the net racks there. */
+/** Where the boats are drawn up on the hard at the head of the inlet ([u, v, yaw offset]), and the net racks on the turf above it.
+ *  Clear of the streets (tests/town/plan-node.mjs): the walkers' route along the quay street passes between them. */
 export const HARD = {
-  boats: [[1.5, -14, 0.3, 'punt', '#c8513d'], [3.5, -9, -0.2, 'punt', '#5f8a6a'], [2.5, 12, 0.25, 'gig', '#2f5f7a'], [0, 18, -0.35, 'punt', '#e0c36a']],
-  racks: [[-2, -22, 0.4], [-3.5, 22, -0.5]],
+  boats: [[3, -14, 0.3, 'punt', '#c8513d'], [3.5, -9, -0.2, 'punt', '#5f8a6a'], [2.5, 12, 0.25, 'gig', '#2f5f7a'], [3.5, 17, -0.35, 'punt', '#e0c36a']],
+  racks: [[-2, -22, 0.4], [1, -30, -0.3]],
 };
 
 /** Things in the town that are not the town's: the Scorpion carved stone by the quay (carvings.js, site). World x, z; no wall within r m. */

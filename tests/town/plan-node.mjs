@@ -99,6 +99,9 @@ for (const k in L.doors) { const D = L.doors[k], d = legD(D.fx, D.fz); if (d > T
 for (const k in L.spots) { const s = L.spots[k], d = legD(s.x, s.z); if (d > 10) far.push(`spot ${k} ${f1(d)}`); }
 ok(!far.length, `every door and spot is a short step from the walkers' street network (doors ${TP.DOOR_REACH + 1.5} m, spots 10 m)`, far);
 const lampBad = L.lamps.filter((l) => all.some(([, b]) => inQuad(TP.corners(rec(b), 0.3), l.x, l.z)) || (G(l.x, l.z) < 0.2 && !(l.x >= Q.x0 - 0.5 && l.x <= Q.x1 + 0.5 && l.z >= Q.z0 - 0.5 && l.z <= Q.z1 + 0.5)));
+{ const edge = (x, z) => { let d = Infinity; for (const k in L.streets) d = Math.min(d, TP.nearestOnLine(L.streets[k].pts, x, z).d - L.streets[k].hw); return d; };
+  const hb = [...L.hard.boats.map((b) => ['boat', b, 2.2, -0.6]), ...L.hard.racks.map((r) => ['rack', r, 1.5, 0.3])].filter(([, [u, v], need, low]) => { const w = L.W(u, v); return edge(w.x, w.z) < need || G(w.x, w.z) < low; });
+  ok(!hb.length, 'the boats on the hard and the net racks stand clear of the streets (2.2 and 1.5 m from the edge), the racks above the tide', hb.map(([k, p]) => `${k} ${p[0]},${p[1]}`)); }
 ok(!lampBad.length && L.lamps.length >= 16, 'lamps along the streets, the square and the quay, none in a house or the sea', { n: L.lamps.length, bad: lampBad.length });
 
 // 5. the quay, the slip, the regatta float, the stale keep-clear rules

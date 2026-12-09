@@ -546,7 +546,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     yield 'civic';
     if ((h = house('icehouse'))) {   // a hand barrow for the ice and fish boxes waiting
       const f = h.f; putAt(f, f.w / 2 + 1.1, f.d / 2 + 0.2, -0.4, 0.9, (p) => Kit.prop.cart(p));
-      putAt(f, -f.w / 2 - 0.8, f.d / 2 + 0.4, 0.2, 0.45, (p) => { for (let i = 0; i < 2; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 9); p.pop(); } });
+      putAt(f, -f.w / 2 - 1.6, f.d / 2 + 0.4, 0.2, 0.45, (p) => { for (let i = 0; i < 2; i++) { p.push(0, i * 0.22, 0); Kit.prop.fishBox(p, i + 9); p.pop(); } });
       own(h);
     }
     if ((h = house('school'))) {   // a bench under the windows
