@@ -166,3 +166,10 @@ Unfinished work saved on GitHub, to review and merge:
 - Larger text does not scale the journal or bark bubbles; binoculars ignore sensitivity and invert-Y.
 - First hour: steps after "trim" are only node-tested; the Settings switch is added to #twgPanel from outside.
 - tests/ui/hud-scale.mjs: 3 failures about birding `.twbd-heard` at 2560 and 3840 wide (also on main before these merges).
+
+## Performance on real hardware (9 December 2026)
+- The user's 24 GB MacBook Air (M5), medium settings: 60 fps (the screen's cap), 1% low 45 fps. The user's desktop:
+  120 to 160 fps. Baseline for the Phase 9 technology review.
+- Hitch pass: the 1% low points at short stalls, not low throughput. Likely causes: first-use shader compiles (warm
+  them up behind the title screen), garbage from per-frame allocations, and island content building in. Measure with a
+  frame-time trace, fix, and re-check on the MacBook. Re-check after the island, character and big-ship waves land.
