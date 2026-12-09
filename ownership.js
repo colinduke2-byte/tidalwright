@@ -22,12 +22,13 @@ import { RIG, makeBatch, SHIP_NAME } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { CABIN_HOOKS, hasCabinFor, cabinSpec } from './cabins.js';
-import { boatFactor, deckY, railAt } from './boatlooks.js';
+import { boatFactor, deckY, railAt, DECK_PANEL_MORE } from './boatlooks.js';
 import { PET_HOOKS } from './pet.js';
 import { ISLANDS } from './atlas.js';
 import { audio } from './audio.js';
 import { LOOT_PRICES } from './catch.js';
 import SPECIES_DATA from './species/index.js';
+import { createFlags, burgeeFlies } from './flags.js';
 
 // ───────── every number in one place ─────────
 // The price list (coins for a boat of factor 1) and the options. Index 0 is always the boat as built (free). New keys go at
@@ -98,7 +99,7 @@ export function traitsOf(tier) {
   const small = !!G.small, houses = (G.houses || []).filter((h) => !h.low), cab = hasCabinFor(tier), S = cabinSpec(tier);
   const t = {
     tiller: true, bell: !small && houses.length > 0, bed: !small, string: !small && !!(G.masts && G.masts.length) && !!(G.deck && G.deck.rail && G.deck.rail.length > 2),
-    lampcol: !small && !!(G.masts && G.masts.length), board: true, letters: true, bows: !small, port: true, burgee: !small && !G.noBurgee,
+    lampcol: !small && !!(G.masts && G.masts.length), board: true, letters: true, bows: !small, port: true, burgee: burgeeFlies(tier),   // (flags.js flies it over another masthead where ship.js left it off)
     table: cab, chart: cab && !(S && S.sit), shelves: cab, trophies: cab, charts: cab, quilt: cab,
   };
   for (const k of NO_ROOM[TIERS[tier] && TIERS[tier].id] || []) t[k] = false;
@@ -664,26 +665,31 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
   let spNames = null; const speciesNames = () => spNames || (spNames = Object.fromEntries(SPECIES_DATA.map((q) => [q.id, q.name])));
 
   // ───────── the panel in the shipyard's Paint tab ─────────
-  const GROUPS = [['helm', 'At the helm'], ['lights', 'Deck lights'], ['name', 'Her name and burgee'], ['cabin', 'Setting out the cabin']];
+  // (the lights are cards in boatlooks.js's "Deck and lights" group: one heading for every lamp on deck)
+  const GROUPS = [['helm', 'At the helm'], ['name', 'Her name and burgee'], ['cabin', 'Setting out the cabin']];
+  function cards(ctx, tier, keys) {
+    const B = boatRec(tier); let h = '';
+    for (const k of keys) {
+      const Lk = OWN[k], cur = B.look[k] | 0, price = ownPrice(k, tier);
+      const note = k === 'trophies' && !(B.look.shelves | 0) ? ' They need the wall shelf.' : k === 'table' && tableNote(tier, B.look) ? ` ${tableNote(tier, B.look)}` : k === 'quilt' && !(yard.record.up && yard.record.up.bunk) ? ' It shows when the bunk is fitted.' : '';
+      h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${ctx.esc(Lk.name)}</b><small>${ctx.esc(Lk.hint)}${ctx.esc(note)} ${price} coins for a new one.</small></div></div><div class="twy-swatches">`;
+      Lk.opts.forEach(([oname, , sw], i) => {
+        const owned = i === 0 || (B.paid[k] || []).includes(i), lock = owned ? null : locked(k, i), fee = feeOf(k, i, tier);
+        h += `<button class="twy-sw${i === cur ? ' on' : ''}${lock ? ' locked' : ''}" data-act="own" data-k="${k}" data-i="${i}" data-key="o${k}${i}" aria-pressed="${i === cur}"${lock ? ` title="${ctx.esc(lock)}"` : ''}>${sw ? `<i style="background:${sw}"></i>` : ''}${ctx.esc(oname)}${owned ? '' : `<small>${lock ? 'Not yet' : fee}</small>`}</button>`;
+      });
+      h += '</div></div>';
+    }
+    return h;
+  }
+  DECK_PANEL_MORE.push((ctx, tier) => cards(ctx, tier, OWN_KEYS.filter((k) => OWN[k].group === 'lights' && fits(tier, k))));
   lookPanels.push({
     render(ctx) {
-      const tier = myTier(), B = boatRec(tier), name = TIERS[tier].name.toLowerCase();
+      const tier = myTier(), name = TIERS[tier].name.toLowerCase();
       let h = '';
       for (const [gid, title] of GROUPS) {
         const keys = OWN_KEYS.filter((k) => OWN[k].group === gid && fits(tier, k));
         if (!keys.length) continue;
-        h += `<h3 class="twy-group">${title}</h3>${gid === 'helm' ? `<p class="twy-lead">Making her yours: bought for this boat, paid once, and kept with her. Prices are for the ${ctx.esc(name)}.</p>` : ''}<div class="twy-cards">`;
-        for (const k of keys) {
-          const Lk = OWN[k], cur = B.look[k] | 0, price = ownPrice(k, tier);
-          const note = k === 'trophies' && !(B.look.shelves | 0) ? ' They need the wall shelf.' : k === 'table' && tableNote(tier, B.look) ? ` ${tableNote(tier, B.look)}` : k === 'quilt' && !(yard.record.up && yard.record.up.bunk) ? ' It shows when the bunk is fitted.' : '';
-          h += `<div class="twy-card"><div class="twy-cardhead"><div><b>${ctx.esc(Lk.name)}</b><small>${ctx.esc(Lk.hint)}${ctx.esc(note)} ${price} coins for a new one.</small></div></div><div class="twy-swatches">`;
-          Lk.opts.forEach(([oname, , sw], i) => {
-            const owned = i === 0 || (B.paid[k] || []).includes(i), lock = owned ? null : locked(k, i), fee = feeOf(k, i, tier);
-            h += `<button class="twy-sw${i === cur ? ' on' : ''}${lock ? ' locked' : ''}" data-act="own" data-k="${k}" data-i="${i}" data-key="o${k}${i}" aria-pressed="${i === cur}"${lock ? ` title="${ctx.esc(lock)}"` : ''}>${sw ? `<i style="background:${sw}"></i>` : ''}${ctx.esc(oname)}${owned ? '' : `<small>${lock ? 'Not yet' : fee}</small>`}</button>`;
-          });
-          h += '</div></div>';
-        }
-        h += '</div>';
+        h += `<h3 class="twy-group">${title}</h3>${gid === 'helm' ? `<p class="twy-lead">Making her yours: bought for this boat, paid once, and kept with her. Prices are for the ${ctx.esc(name)}.</p>` : ''}<div class="twy-cards">${cards(ctx, tier, keys)}</div>`;
       }
       return h;
     },
@@ -817,6 +823,8 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
   };
   const baseUpdate = yard.update; yard.update = (dt, t) => { baseUpdate(dt, t); update(dt); };   // after the shipyard and the deck looks
   yard.own = api;
+  // carving, gold leaf, the sail emblem, signal flags and the burgee where ship.js had no place for it (flags.js), measured with these tools
+  api.flags = createFlags({ state, boat, yard, net, w, tools: { cast, gearCloud, plateMesh } });
   return api;
 }
 const emptyT = () => ({ islands: 1, sets: 0, fish: [], finds: [] });

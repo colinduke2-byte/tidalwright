@@ -49,6 +49,8 @@ const results = await page.evaluate(async ([tiers, QUICK, LV, LOOK]) => {
     ['cap', 'cleats'], ['hull', 'cleats'], ['cap', 'rodholders'], ['hull', 'rodholders'], ['cap', 'lights'], ['hull', 'lights'], ['shrouds*', 'blocks'],
     ['hatch', 'stove'], ['glass', 'lights'], ['glass', 'sonar'], ['glass', 'bunk'], ['nav', 'glass'], ['glass', 'platform'], ['glass', 'livewell'],
     ['captain', 'captain'],
+    // the helm seat (helmseats.js): it stands on the coamings (or the dinghy's thwart) and he sits on it; the foot grating lies on the sole, floorboards and ribs and his feet are on it
+    ['helmseat', 'cockpit'], ['helmseat', 'captain'], ['helmseat', 'thwarts'], ['helmgrating', 'captain'], ['helmgrating', 'hull'], ['helmgrating', 'cockpit'], ['helmgrating', 'floor'], ['helmgrating', 'ribs'],
     ['cap', 'channels'], ['hull', 'channels'], ['shrouds*', 'channels'], ['house*', 'grabrails'], ['hull', 'bulwark'], ['cap', 'bulwark'],
     // the small open boats (dinghy, flats skiff): what is built into the hull, and what stands on what
     ['hull', 'ribs'], ['hull', 'floor'], ['hull', 'thwarts'], ['hull', 'cockpit'], ['hull', 'knees'], ['hull', 'case'], ['hull', 'locks'], ['hull', 'staff'], ['rails', 'staff'], ['hull', 'mast*'], ['hull', 'partners'],

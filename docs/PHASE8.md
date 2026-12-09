@@ -12,6 +12,15 @@ something else against these four, these four win. Nothing you build may make a 
 or behave worse, and anything you touch near them should leave them better. Reviews and build waves for each are in
 docs/BOATS-REVIEW.md and docs/SHOWCASE-REVIEW.md.
 
+## Model and usage policy (the user's decision, 9 December 2026)
+- Fable only for read-only reviews and for short, narrowly scoped, genuinely hard problems with a clear stopping point.
+  No long open-ended building on Fable.
+- Opus for most building; Sonnet for well-specified tasks (wording, data tables, tests, small wiring).
+- At most about 8 agents at once. Keep usage efficient and quality high: short briefs, only the checks that matter,
+  stop and report when blocked instead of retrying.
+- The camera stays as it is (the user likes the current camera system). Make the boats look better at the current
+  distance; do not move or zoom the default camera.
+
 ## Rules (every agent)
 - Stack: three.js r160 ES modules, import map, no build. Read docs/PHASE1.md to PHASE4.md: all their rules still apply
   (zero console errors, no per-frame allocations in hot loops, plain sentence-case text, `makeToonMaterial`, solo play
