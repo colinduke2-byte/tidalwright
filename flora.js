@@ -1,0 +1,426 @@
+// Tidewright flora (Phase 8, plants): the island plants of docs/drafts/phase8-land.md section 4, in layers, on every island.
+//
+// The islands sit at 20 N in a Caribbean sea, so every plant here is one that grows there, where it grows there:
+//   sea grape behind the beaches, manchineel by warning posts on Palm Ring's upper beach, red mangrove in the Tangle Isles channels
+//   (mangroves.js) with black mangrove and its pencil roots behind, beach morning glory and sea purslane on open sand and salty mud,
+//   beach naupaka on the upper Lantern Cays beach, gumbo-limbo in Whalebone's dry hollows, coconut palms (shore.js), and on
+//   Emberpeak's wet slopes a rain forest in layers: tall canopy trees, bay rum trees, tree ferns on the damp upland paths and
+//   heliconia in the openings, over the ferns and grasses the island already has.
+// The old cool-climate shrubs some islands were dressed with (gorse, heath, pine) are swapped for their Caribbean counterparts
+// here (SWAP), so the island files keep their own placement and only the plant changes.
+//
+// How it is wired: flora.js registers its plants in shore.js's prop library (addProp) and dresses every island in shore.js's
+// finishing hook (onFinishIsland), after the island has placed its own props and before they are instanced. trails.js plans the
+// island's trails first (trails clear the plants in their way), then the layers below are added, kept off the trails, docks, walks,
+// buildings and colliders. Every species is one instanced set per island (one draw call, plus its shadow and far look-alike), so the
+// per-island list stays short (LAYERS); tests/perf/views.mjs checks the budget.
+// Shore walking: plants with a trunk add a collider round the trunk only; shrubs and ground cover never block (a shrub is a soft
+// bush you push through), and nothing is placed on the wet beach a walker crosses from the water.
+import * as THREE from 'three';
+import * as S from './shore.js';
+import { cluster, leafBlob, frond } from './foliage.js';
+import { UNDER, HOME_CLEAR } from './veg-kit.js';
+import { TAU, mulberry, sm, clamp, fbm } from './islands/common.js';
+import { planIslandTrails, trailClear, MANCHINEEL_TREES } from './trails.js';
+
+const V3 = THREE.Vector3, C = S.C, lerpC = S.lerpC;
+const OCT = new THREE.OctahedronGeometry(1, 0);   // 8 faces: fruit, flowers and bracts (an icosahedron's 20 is wasted on 5 cm)
+
+// ───────────────────────── numbers (one table, for tuning) ─────────────────────────
+/**
+ * Per island: which layers, how many, and where. Each layer: key, n (target count; scaled by FLORA_K), band [lo, hi] ground height (m),
+ * slope (max), where: a test name in WHERE, size [min, max], tree: true (adds a trunk collider of r m), sea: 0..1 how much it thickens
+ * toward the sea-facing rim (veg-kit seaBias), clump (scatterLand clumping), grove: metres between groves.
+ */
+export const LAYERS = {
+  home: [   // Driftwood Key: sea grape behind the beach, morning glory runners on the open sand
+    { key: 'seagrape', n: 26, band: [1.1, 3.0], slope: 0.5, size: [0.6, 1.1], sea: 0.8, where: 'beachBack' },
+    { key: 'glory', n: 30, band: [0.85, 1.9], slope: 0.3, size: [0.7, 1.2], where: 'sand' },
+  ],
+  atoll: [  // Palm Ring: the manchineel grove on the upper beach (by the warning posts), morning glory, naupaka seaward of the palms
+    { key: 'manchineel', n: 5, band: [1.2, 3.0], slope: 0.35, size: [0.85, 1.15], tree: 0.4, where: 'manchineel', clump: 0.9 },
+    { key: 'glory', n: 160, band: [0.8, 1.8], slope: 0.3, size: [0.7, 1.3], where: 'sand' },
+    { key: 'naupaka', n: 90, band: [1.0, 2.4], slope: 0.4, size: [0.6, 1.1], sea: 0.9, where: 'seaward' },
+  ],
+  cays: [   // Lantern Cays: naupaka on the upper beach, morning glory on the open sand, sea purslane on the salty flats
+    { key: 'naupaka', n: 110, band: [1.0, 2.6], slope: 0.4, size: [0.6, 1.15], sea: 0.7, where: 'any' },
+    { key: 'glory', n: 120, band: [0.8, 1.8], slope: 0.3, size: [0.7, 1.3], where: 'sand' },
+    { key: 'purslane', n: 90, band: [0.35, 1.1], slope: 0.25, size: [0.7, 1.2], where: 'any' },
+  ],
+  mangrove: [   // Tangle Isles: black mangrove behind the red, its pencil roots in the mud round it, sea purslane on the salty mud
+    { key: 'blackmangrove', n: 70, band: [0.3, 1.4], slope: 0.4, size: [0.8, 1.2], tree: 0.3, where: 'behindRed', grove: 40 },
+    { key: 'pneumato', n: 220, band: [0.05, 1.0], slope: 0.4, size: [0.8, 1.3], where: 'nearBlack' },
+    { key: 'purslane', n: 120, band: [0.2, 1.0], slope: 0.25, size: [0.7, 1.2], where: 'any' },
+  ],
+  volcano: [   // Emberpeak: the rain forest in layers on the wet slopes below the treeline
+    { key: 'canopy', n: 170, band: [8, 70], slope: 0.6, size: [0.85, 1.25], tree: 0.55, where: 'forest', grove: 55, sea: 0.4 },
+    { key: 'bayrum', n: 110, band: [6, 60], slope: 0.6, size: [0.8, 1.2], tree: 0.3, where: 'forest', grove: 45, sea: 0.4 },
+    { key: 'treefern', n: 150, band: [22, 95], slope: 0.7, size: [0.75, 1.25], tree: 0.18, where: 'damp' },
+    { key: 'heliconia', n: 190, band: [5, 70], slope: 0.6, size: [0.7, 1.2], where: 'opening' },
+  ],
+  whalebone: [   // Whalebone: gumbo-limbo in the dry hollows, sea grape behind the beaches
+    { key: 'gumbo', n: 45, band: [3, 40], slope: 0.45, size: [0.8, 1.2], tree: 0.35, where: 'hollow', grove: 60 },
+    { key: 'seagrape', n: 110, band: [1.1, 4.0], slope: 0.5, size: [0.6, 1.2], sea: 0.9, where: 'beachBack' },
+  ],
+  cliffs: [], kelprock: [],
+};
+/** Swaps of the island files' own plant keys for Caribbean ones (per island, or '*'): cool-climate shrubs and pines do not grow at 20 N. */
+export const SWAP = {
+  '*': { gorse: 'seagrape', heath: 'dryscrub' },
+  cliffs: { pine: 'gumbo' },
+};
+/** All layer counts are multiplied by this (a quality knob, and the economy of the perf budget). */
+export const FLORA_K = 1;
+/** Kept clear of plants on Driftwood Key: the building plots (veg-kit.js HOME_CLEAR mirrors home.js PLOTS; tests/flora checks it). */
+export { HOME_CLEAR };
+/** Manchineel: the radius (m) under the crown where rain dripping from it stings, and where touching it does (trails.js runtime). */
+export const MANCHINEEL = { crownR: 3.2, touchR: 1.1, postOff: 4.2 };
+
+// ───────────────────────── the plants ─────────────────────────
+const col = (h) => C(h);
+/** A dark core and leaf cards (foliage.js leafBlob) with a mix of a third colour on some cards (old leaves, sun-yellow ones). */
+function crown(b, c, rx, ry, rz, n, g, hi, o = {}) { leafBlob(b, c, rx, ry, rz, n, g, hi, o); }
+const swayUp = (h0, k) => (v) => Math.max(0, v.y - h0) * k;
+
+/** Sea grape (Coccoloba uvifera): a sprawling clump of twisted grey stems, big round leathery leaves, bunches of grapes hanging. */
+function seagrapeGeo(lod) {
+  const b = new S.Builder(801), rng = b.rng, bark = col('#8d8173'), barkL = col('#b2a796'), tc = new THREE.Color();
+  const g = col('#4a7a3a'), hi = col('#a8c86c'), red = col('#a5583c');
+  const stems = lod ? 3 : 5;
+  for (let k = 0; k < stems; k++) {
+    const a = k / stems * TAU + rng() * 0.6, L = 1.3 + rng() * 1.1, up = 1.4 + rng() * 1.3, dx = Math.sin(a), dz = Math.cos(a);
+    const pts = [new V3(dx * 0.1, -0.1, dz * 0.1), new V3(dx * L * 0.35, up * 0.45, dz * L * 0.35 + 0.1), new V3(dx * L * 0.8, up * 0.85, dz * L * 0.8), new V3(dx * L, up, dz * L)];
+    if (!lod) b.add(S.tubeGeo(pts, [0.09, 0.07, 0.05, 0.03], 4, false), null, (v) => lerpC(bark, barkL, v.y / 3, tc), { sway: swayUp(1, 0.02) });
+    const r = 0.75 + rng() * 0.35;
+    crown(b, new V3(dx * L, up + 0.1, dz * L), r * 1.2, r * 0.8, r * 1.2, lod ? 7 : 15, g, hi, { size: lod ? [0.9, 1.3] : [0.6, 0.95], cells: ['round'], belly: 0.6, sway: swayUp(0.8, 0.03), coreK: lod ? 0.6 : 0.45 });
+  }
+  if (!lod) {   // a few old leaves gone red, and grapes in hanging bunches (green, some ripening purple)
+    cluster(b, { c: new V3(0, 1.6, 0), rx: 1.6, ry: 0.9, rz: 1.6, n: 5, size: [0.5, 0.7], cells: ['round'], col: () => red, sway: swayUp(0.8, 0.03), hole: 0.6 });
+    for (let k = 0; k < 4; k++) {
+      const a = rng() * TAU, d = 0.6 + rng() * 0.9, x = Math.sin(a) * d, z = Math.cos(a) * d, y = 1.2 + rng() * 0.8, ripe = rng() < 0.4;
+      b.add(S.tubeGeo([new V3(x, y, z), new V3(x, y - 0.35, z)], [0.03, 0.025], 3, true), null, ripe ? col('#5a2f4a') : col('#8fae4a'), { sway: () => 0.04 });
+    }
+  }
+  return b.geometry(true);
+}
+/** Manchineel (Hippomane mancinella): a short trunk painted with the red warning band, a round crown of glossy leaves, small green apples. */
+function manchineelGeo(lod) {
+  const b = new S.Builder(802), rng = b.rng, bark = col('#7a6656'), paint = col('#c0302a'), tc = new THREE.Color();
+  const trunk = [new V3(0, -0.2, 0), new V3(0.15, 1.3, 0.05), new V3(0.05, 2.4, 0.1), new V3(0.2, 3.3, 0)];
+  b.add(S.tubeGeo(trunk, [0.3, 0.24, 0.19, 0.12], lod ? 5 : 7, false), null, (v) => (v.y > 1.0 && v.y < 1.45 ? paint : lerpC(bark, col('#a08c78'), v.y / 4, tc)));   // the red band: a real warning mark on the islands
+  if (!lod) for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4, L = 1.6 + rng() * 0.8; b.add(S.tubeGeo([new V3(0.1, 2.3, 0.05), new V3(Math.sin(a) * L * 0.6, 3.1, Math.cos(a) * L * 0.6), new V3(Math.sin(a) * L, 3.7, Math.cos(a) * L)], [0.12, 0.08, 0.04], 4, false), null, bark, { sway: swayUp(2.5, 0.02) }); }
+  const g = col('#2f6a34'), hi = col('#8cc65e');
+  for (let i = 0; i < (lod ? 4 : 6); i++) {
+    const a = i / 6 * TAU + rng() * 0.5, d = i ? 1.5 + rng() * 0.8 : 0, r = 1.4 + rng() * 0.5;
+    crown(b, new V3(Math.sin(a) * d, 4.3 + rng() * 0.8 - d * 0.25, Math.cos(a) * d), r * 1.25, r * 0.85, r * 1.25, lod ? 9 : 20, g, hi, { size: lod ? [1.1, 1.6] : [0.8, 1.25], cells: ['glossy'], sway: swayUp(3, 0.025), coreK: lod ? 0.6 : 0.45 });
+  }
+  if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = 0.8 + rng() * 2.2; b.add(OCT, S.mat(Math.sin(a) * d, 3.6 + rng() * 0.6, Math.cos(a) * d, 0, 0, 0, 0.07), col('#b6c45a'), { sway: () => 0.06 }); }
+  return b.geometry(true);
+}
+/** Black mangrove (Avicennia germinans): a dark fissured trunk, an open crown of narrow leaves, grey-green beneath. */
+function blackMangroveGeo(lod) {
+  const b = new S.Builder(803), rng = b.rng, bark = col('#4c4038'), tc = new THREE.Color();
+  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(-0.1, 1.6, 0.1), new V3(0.15, 3.2, 0), new V3(0, 4.6, -0.1)], [0.22, 0.17, 0.12, 0.07], lod ? 4 : 6, false), null, (v) => lerpC(bark, col('#6e6052'), v.y / 5, tc));
+  if (!lod) for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + rng(); b.add(S.tubeGeo([new V3(0, 2.6, 0), new V3(Math.sin(a) * 1.4, 3.8, Math.cos(a) * 1.4), new V3(Math.sin(a) * 2.1, 4.4, Math.cos(a) * 2.1)], [0.09, 0.06, 0.03], 4, false), null, bark); }
+  const g = col('#3e5e40'), hi = col('#93ae86');
+  for (let i = 0; i < (lod ? 3 : 5); i++) {
+    const a = rng() * TAU, d = rng() * 1.6, r = 1.1 + rng() * 0.6;
+    crown(b, new V3(Math.sin(a) * d, 4.4 + rng() * 1.1, Math.cos(a) * d), r * 1.3, r * 0.75, r * 1.3, lod ? 8 : 16, g, hi, { size: lod ? [1.0, 1.5] : [0.75, 1.2], cells: ['glossy', 'twig'], sway: swayUp(3, 0.03), coreK: lod ? 0.6 : 0.4 });
+  }
+  return b.geometry(true);
+}
+/** Black mangrove breathing roots: a patch of pencil-thin root tips standing up out of the mud. */
+function pneumatoGeo() {
+  const b = new S.Builder(804), rng = b.rng, cone = new THREE.ConeGeometry(0.014, 1, 3, 1, true).translate(0, 0.5, 0);   // open: 3 faces a pencil
+  for (let i = 0; i < 34; i++) {
+    const a = rng() * TAU, d = Math.sqrt(rng()) * 2.4, h = 0.1 + rng() * 0.22;
+    b.add(cone, S.mat(Math.sin(a) * d, -0.03, Math.cos(a) * d, (rng() - 0.5) * 0.25, 0, (rng() - 0.5) * 0.25, 1, h, 1), lerpC(col('#5c5448'), col('#9c9280'), rng()));
+  }
+  return b.geometry();
+}
+/** Beach morning glory (Ipomoea pes-caprae): runners across the sand, notched leaves lying flat, pink-purple trumpets. */
+function gloryGeo(lod) {
+  const b = new S.Builder(805), rng = b.rng, tc = new THREE.Color(), g0 = col('#3f7e3e'), g1 = col('#86c060');
+  const n = lod ? 3 : 6;
+  for (let k = 0; k < n; k++) {
+    const a = k / n * TAU + rng() * 0.7, L = 1.4 + rng() * 1.4, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 5; j++) {
+      const s = j / 5, w = Math.sin(s * 5 + k) * 0.25, x = Math.sin(a + w * 0.3) * L * s, z = Math.cos(a + w * 0.3) * L * s;
+      cen.push(new V3(x, 0.05 + 0.04 * Math.sin(s * 7 + k), z)); sd.push(new V3(Math.cos(a), 0.12, -Math.sin(a)).normalize()); hw.push(0.22 * (1 - 0.25 * s));
+    }
+    frond(b, { cen, side: sd, hw, cell: 'notch', swap: true, col: (v, s) => lerpC(g0, g1, 0.3 + s * 0.6, tc), sway: (v) => 0.01 + Math.hypot(v.x, v.z) * 0.006 });
+  }
+  if (!lod) {
+    const trumpet = new THREE.CylinderGeometry(0.055, 0.012, 0.07, 4, 1, true).translate(0, 0.035, 0);
+    for (let i = 0; i < 7; i++) { const a = rng() * TAU, d = 0.3 + rng() * 1.8; b.add(trumpet, S.mat(Math.sin(a) * d, 0.06, Math.cos(a) * d, (rng() - 0.5) * 0.8, 0, (rng() - 0.5) * 0.8), i % 4 ? col('#c84c9c') : col('#e889c2'), { double: true, sway: () => 0.01 }); }
+  }
+  return b.geometry(true);
+}
+/** Sea purslane (Sesuvium portulacastrum): a creeping mat of reddish stems and fat leaves, small pink flowers. */
+function purslaneGeo() {
+  const b = new S.Builder(806), rng = b.rng, tc = new THREE.Color(), g0 = col('#5f8f42'), g1 = col('#9cc464'), red = col('#9a5a40');
+  for (let k = 0; k < 6; k++) {
+    const a = k / 6 * TAU + rng() * 0.6, L = 0.7 + rng() * 0.7, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; cen.push(new V3(Math.sin(a) * L * s, 0.04 + 0.03 * Math.sin(s * 5), Math.cos(a) * L * s)); sd.push(new V3(Math.cos(a), 0.15, -Math.sin(a)).normalize()); hw.push(0.17); }
+    frond(b, { cen, side: sd, hw, cell: 'succ', swap: true, col: (v, s) => lerpC(g0, g1, s, tc).lerp(red, 0.25 * (1 - s)), sway: () => 0.005 });
+  }
+  for (let i = 0; i < 6; i++) { const a = rng() * TAU, d = rng() * 0.9; b.add(OCT, S.mat(Math.sin(a) * d, 0.08, Math.cos(a) * d, 0, 0, 0, 0.035), col('#e48ab4')); }
+  return b.geometry(true);
+}
+/** Beach naupaka (Scaevola plumieri): a low mound of thick, fleshy leaves, white half-flowers, dark fruit. */
+function naupakaGeo(lod) {
+  const b = new S.Builder(807), rng = b.rng, g = col('#4f8a44'), hi = col('#b6d88a');
+  for (let i = 0; i < (lod ? 2 : 3); i++) {
+    const a = rng() * TAU, d = i ? 0.55 : 0, r = 0.62 + rng() * 0.2;
+    crown(b, new V3(Math.sin(a) * d, r * 0.6, Math.cos(a) * d), r * 1.35, r * 0.75, r * 1.35, lod ? 7 : 16, g, hi, { size: lod ? [0.65, 0.9] : [0.45, 0.7], cells: ['spoon'], belly: 0.9, sway: (v) => Math.max(0, v.y) * 0.02, coreK: 0.55 });
+  }
+  if (!lod) {
+    const half = new THREE.CircleGeometry(0.045, 5, 0, Math.PI);   // the half-flower: petals on one side only
+    for (let k = 0; k < 10; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.8; b.add(half, S.mat(Math.sin(a) * d, 0.7 + rng() * 0.35, Math.cos(a) * d, -0.6, rng() * 6, 0), col('#fbf8ee'), { double: true, sway: () => 0.02 }); }
+    for (let k = 0; k < 5; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.8; b.add(OCT, S.mat(Math.sin(a) * d, 0.62 + rng() * 0.3, Math.cos(a) * d, 0, 0, 0, 0.04), col('#26202a')); }
+  }
+  return b.geometry(true);
+}
+/** Gumbo-limbo (Bursera simaruba): a thick red-copper trunk peeling in thin sheets, wide limbs, a light crown of compound leaves. */
+function gumboGeo(lod) {
+  const b = new S.Builder(808), rng = b.rng, red = col('#b5654a'), peel = col('#d49a7c'), green = col('#8a8a58');
+  const barkC = (v) => { const n = fbm(v.x * 2.2 + v.y * 0.7, v.z * 2.2 - v.y * 1.3, 2); return n > 0.25 ? peel : n < -0.35 ? green : red; };
+  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(0.1, 1.4, 0), new V3(-0.05, 2.6, 0.1)], [0.42, 0.34, 0.3], lod ? 5 : 8, false), null, barkC);
+  const limbs = lod ? 3 : 4, tips = [];
+  for (let k = 0; k < limbs; k++) {
+    const a = k / limbs * TAU + rng() * 0.5, L = 2.6 + rng() * 1.2, dx = Math.sin(a), dz = Math.cos(a);
+    const tip = new V3(dx * L, 5.6 + rng() * 1.4, dz * L); tips.push(tip);
+    b.add(S.tubeGeo([new V3(0, 2.4, 0), new V3(dx * L * 0.45, 3.9, dz * L * 0.45), tip], [0.26, 0.16, 0.07], lod ? 4 : 6, false), null, barkC, { sway: swayUp(4, 0.01) });
+  }
+  const g = col('#4a8040'), hi = col('#a6cf72');
+  for (const t of tips) { const r = 1.3 + rng() * 0.5; crown(b, new V3(t.x, t.y + 0.4, t.z), r * 1.3, r * 0.7, r * 1.3, lod ? 7 : 13, g, hi, { size: lod ? [1.1, 1.6] : [0.8, 1.3], cells: ['pinnate'], belly: 0.7, sway: swayUp(4.5, 0.03), coreK: 0.3 }); }
+  return b.geometry(true);
+}
+/** West Indian tree fern (Cyathea arborea): a slender rough trunk with old leaf scars, a spreading crown of finely divided fronds. */
+function treefernGeo(lod) {
+  const b = new S.Builder(809), rng = b.rng, tc = new THREE.Color(), trunkC = col('#4d3d30'), scar = col('#6e5a44');
+  const H = 4.6, pts = []; for (let i = 0; i <= 5; i++) pts.push(new V3(Math.sin(i * 0.9) * 0.08, -0.2 + (H + 0.2) * i / 5, Math.cos(i * 0.7) * 0.05));
+  b.add(S.tubeGeo(pts, [0.2, 0.15, 0.13, 0.13, 0.12, 0.14], lod ? 4 : 6, false), null, (v) => ((Math.floor(v.y * 4) & 1) ? scar : trunkC), { sway: swayUp(1, 0.015) });
+  const top = pts[5], g0 = col('#3f7a3c'), g1 = col('#93c86a'), nf = lod ? 7 : 12;
+  for (let k = 0; k < nf; k++) {
+    const a = k / nf * TAU + rng() * 0.3, L = 2.4 + rng() * 0.7, dx = Math.sin(a), dz = Math.cos(a), cen = [], sd = [], hw = [], arch = 0.55 + rng() * 0.3;
+    for (let j = 0; j <= (lod ? 4 : 6); j++) { const s = j / (lod ? 4 : 6); cen.push(new V3(top.x + dx * L * s, top.y + 0.1 + L * (arch * s - 0.75 * s * s), top.z + dz * L * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.55 * Math.sin(Math.PI * (0.15 + 0.85 * s)) + 0.08); }
+    frond(b, { cen, side: sd, hw, cell: 'fern3', col: (v, s) => lerpC(g0, g1, 0.2 + s * 0.7, tc), sway: (v) => 0.08 + v.distanceTo(top) * 0.09 });
+  }
+  if (!lod) for (let k = 0; k < 3; k++) {   // young fronds still uncurling at the top (croziers)
+    const a = rng() * TAU, cen = [], sd = [], hw = [];
+    for (let j = 0; j <= 3; j++) { const s = j / 3; cen.push(new V3(top.x + Math.sin(a) * 0.4 * s, top.y + 0.2 + 1.0 * s, top.z + Math.cos(a) * 0.4 * s)); sd.push(new V3(Math.cos(a), 0, -Math.sin(a))); hw.push(0.18 * (1 - s * 0.6)); }
+    frond(b, { cen, side: sd, hw, cell: 'fern3', col: () => g1, sway: () => 0.1 });
+  }
+  return b.geometry(true);
+}
+/** Caribbean heliconia (Heliconia caribaea): a clump of upright stalks with long paddle leaves, and upright heads of red bracts edged yellow. */
+function heliconiaGeo(lod) {
+  const b = new S.Builder(810), rng = b.rng, tc = new THREE.Color(), stalk = col('#4f7a3a'), g0 = col('#3d7a3a'), g1 = col('#8cc46a');
+  const n = lod ? 4 : 7;
+  for (let k = 0; k < n; k++) {
+    const a = k / n * TAU + rng() * 0.5, d = 0.15 + rng() * 0.4, x = Math.sin(a) * d, z = Math.cos(a) * d, h = 1.0 + rng() * 0.8;
+    if (!lod) b.add(S.tubeGeo([new V3(x, -0.05, z), new V3(x * 1.3, h, z * 1.3)], [0.05, 0.035], 4, false), null, stalk, { sway: (v) => Math.max(0, v.y) * 0.02 });
+    const la = a + (rng() - 0.5) * 0.8, dx = Math.sin(la), dz = Math.cos(la), L = 1.3 + rng() * 0.5, cen = [], sd = [], hw = [], bx = x * 1.3, bz = z * 1.3;
+    for (let j = 0; j <= 4; j++) { const s = j / 4; cen.push(new V3(bx + dx * L * 0.55 * s, h + L * (0.85 * s - 0.35 * s * s), bz + dz * L * 0.55 * s)); sd.push(new V3(dz, 0, -dx)); hw.push(0.2 * Math.sin(Math.PI * (0.08 + 0.9 * s)) + 0.02); }
+    frond(b, { cen, side: sd, hw, cell: 'paddle', col: (v, s) => lerpC(g0, g1, 0.2 + s * 0.6, tc), sway: (v) => Math.max(0, v.y - 0.8) * 0.06 });
+  }
+  if (!lod) for (let k = 0; k < 2; k++) {   // the flower heads: boat-shaped bracts alternating up an upright, zigzag stalk
+    const a = rng() * TAU, d = 0.2 + rng() * 0.3, x = Math.sin(a) * d, z = Math.cos(a) * d, y0 = 1.1 + rng() * 0.5;
+    b.add(S.tubeGeo([new V3(x, 0, z), new V3(x, y0 + 0.5, z)], [0.03, 0.02], 3, false), null, stalk, { sway: (v) => Math.max(0, v.y) * 0.02 });
+    for (let j = 0; j < 5; j++) {   // a red bract with a yellow lip
+      const y = y0 + j * 0.1, sd = j & 1 ? 1 : -1;
+      b.add(OCT, S.mat(x + sd * 0.06, y, z, 0, a, sd * 0.9, 0.035, 0.11, 0.06), col('#d4302a'), { sway: () => y * 0.02 });
+      if (j & 1) b.add(OCT, S.mat(x + sd * 0.13, y + 0.06, z, 0, a, sd * 0.9, 0.02, 0.035, 0.04), col('#f0c030'), { sway: () => y * 0.02 });
+    }
+  }
+  return b.geometry(true);
+}
+/** Bay rum tree (Pimenta racemosa): a smooth pale trunk, a dense upright crown of dark glossy leaves, small pale flower clusters. */
+function bayrumGeo(lod) {
+  const b = new S.Builder(811), rng = b.rng, bark = col('#a48a6e'), barkL = col('#c8b49a'), tc = new THREE.Color();
+  b.add(S.tubeGeo([new V3(0, -0.3, 0), new V3(0.08, 2.0, 0), new V3(-0.05, 4.0, 0.06), new V3(0, 6.5, 0)], [0.2, 0.16, 0.12, 0.06], lod ? 4 : 6, false), null, (v) => lerpC(bark, barkL, 0.5 + 0.5 * Math.sin(v.y * 3.1), tc));
+  const g = col('#2b5530'), hi = col('#6e9e54');
+  for (let i = 0; i < (lod ? 3 : 5); i++) {
+    const y = 3.6 + i * 0.95, r = 1.5 - Math.abs(i - 1.6) * 0.28;
+    crown(b, new V3((rng() - 0.5) * 0.4, y, (rng() - 0.5) * 0.4), r * 1.15, r * 0.85, r * 1.15, lod ? 8 : 16, g, hi, { size: lod ? [1.0, 1.4] : [0.7, 1.1], cells: ['glossy'], sway: swayUp(3, 0.025), coreK: 0.55 });
+  }
+  if (!lod) for (let k = 0; k < 8; k++) { const a = rng() * TAU, y = 4 + rng() * 3.5, d = 1.0 + rng() * 0.4; b.add(OCT, S.mat(Math.sin(a) * d, y, Math.cos(a) * d, 0, 0, 0, 0.1), col('#f3efd8'), { sway: () => 0.06 }); }
+  return b.geometry(true);
+}
+/** A rain forest canopy tree (Emberpeak's wet slopes): a tall pale trunk on buttress roots and a broad crown of leaf masses. */
+function canopyGeo(lod) {
+  const b = new S.Builder(812), rng = b.rng, bark = col('#8c8578'), barkL = col('#b8b0a0'), tc = new THREE.Color();
+  b.add(S.tubeGeo([new V3(0, -0.4, 0), new V3(0.1, 4, 0.05), new V3(-0.1, 8, 0.1), new V3(0.05, 11.5, 0)], [0.55, 0.42, 0.36, 0.26], lod ? 5 : 7, false), null, (v) => lerpC(bark, barkL, v.y / 14, tc));
+  if (!lod) for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.3, dx = Math.sin(a), dz = Math.cos(a); b.add(S.tubeGeo([new V3(dx * 1.6, -0.3, dz * 1.6), new V3(dx * 0.6, 0.8, dz * 0.6), new V3(dx * 0.2, 2.4, dz * 0.2)], [0.16, 0.2, 0.12], 3, false), null, bark); }   // buttresses
+  const limbs = lod ? 3 : 5, g = col('#2f6236'), hi = col('#7fb45a'), g2 = col('#3c7040');
+  for (let k = 0; k < limbs; k++) {
+    const a = k / limbs * TAU + rng() * 0.6, L = 2.8 + rng() * 1.6, dx = Math.sin(a), dz = Math.cos(a), tip = new V3(dx * L, 12.5 + rng() * 2.5, dz * L);
+    if (!lod) b.add(S.tubeGeo([new V3(0, 10.5, 0), new V3(dx * L * 0.5, 12, dz * L * 0.5), tip], [0.22, 0.14, 0.07], 4, false), null, bark);
+    const r = 2.0 + rng() * 0.7;
+    crown(b, new V3(tip.x, tip.y + 0.6, tip.z), r * 1.3, r * 0.75, r * 1.3, lod ? 8 : 18, k & 1 ? g2 : g, hi, { size: lod ? [1.6, 2.3] : [1.1, 1.7], cells: ['twig', 'glossy'], belly: 0.7, sway: swayUp(10, 0.012), coreK: lod ? 0.65 : 0.5 });
+  }
+  if (!lod) crown(b, new V3(0, 15, 0), 2.6, 1.4, 2.6, 16, g, hi, { size: [1.1, 1.7], cells: ['twig', 'glossy'], sway: swayUp(10, 0.012) });
+  return b.geometry(true);
+}
+/** Dry coastal scrub (the windward limestone and the downs): a dense small-leaved grey-green bush with a few small yellow flowers. */
+function dryscrubGeo(lod) {
+  const b = new S.Builder(813), rng = b.rng, gs = [col('#5f7048'), col('#6f7f56'), col('#556a4a')], hi = col('#b4c08e');
+  for (let i = 0; i < (lod ? 3 : 4); i++) {
+    const r = 0.5 + rng() * 0.35, c = new V3((rng() - 0.5) * 1.0, r * 0.95, (rng() - 0.5) * 1.0);
+    leafBlob(b, c, r * 1.2, r * 0.85, r * 1.2, lod ? 9 : 18, gs[i % 3], hi, { size: lod ? [r * 1.3, r * 1.8] : [r * 0.8, r * 1.3], cells: ['bushy'], sway: (v) => Math.max(0, v.y) * 0.02, coreK: lod ? 0.6 : 0.4 });
+  }
+  if (!lod) for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = 0.3 + rng() * 0.6; b.add(OCT, S.mat(Math.sin(a) * d, 0.8 + rng() * 0.4, Math.cos(a) * d, 0, 0, 0, 0.05), col('#f2d23a'), { sway: () => 0.02 }); }
+  return b.geometry(true);
+}
+/** The warning post at a manchineel: a timber post, a board painted red with a white band. Merged into the island's props (no draw call). */
+export function warningPost(b, x, y, z, ry) {
+  S.box(b, x, y + 0.75, z, 0.1, 1.6, 0.1, col('#7a5a3e'), ry);
+  S.box(b, x, y + 1.42, z, 0.62, 0.36, 0.05, col('#c0302a'), ry);
+  S.box(b, x, y + 1.42, z, 0.64, 0.08, 0.055, col('#f4efe4'), ry);
+}
+
+// key: [make, material, casts a shadow, far look-alike, kind]
+export const PLANTS = {
+  seagrape: [() => seagrapeGeo(false), 'leaf', true, () => seagrapeGeo(true), 'bush'],
+  manchineel: [() => manchineelGeo(false), 'leaf', true, () => manchineelGeo(true), 'tree'],
+  blackmangrove: [() => blackMangroveGeo(false), 'leaf', true, () => blackMangroveGeo(true), 'tree'],
+  pneumato: [pneumatoGeo, 'solid', false, null, 'cover'],
+  glory: [() => gloryGeo(false), 'leaf', false, () => gloryGeo(true), 'cover'],
+  purslane: [purslaneGeo, 'leaf', false, null, 'cover'],
+  naupaka: [() => naupakaGeo(false), 'leaf', true, () => naupakaGeo(true), 'bush'],
+  gumbo: [() => gumboGeo(false), 'leaf', true, () => gumboGeo(true), 'tree'],
+  treefern: [() => treefernGeo(false), 'leaf', true, () => treefernGeo(true), 'tree'],
+  heliconia: [() => heliconiaGeo(false), 'leaf', true, () => heliconiaGeo(true), 'bush'],
+  bayrum: [() => bayrumGeo(false), 'leaf', true, () => bayrumGeo(true), 'tree'],
+  canopy: [() => canopyGeo(false), 'leaf', true, () => canopyGeo(true), 'tree'],
+  dryscrub: [() => dryscrubGeo(false), 'leaf', true, () => dryscrubGeo(true), 'bush'],
+};
+for (const [k, [make, m, cast, lod, kind]] of Object.entries(PLANTS)) S.addProp(k, make, m, cast, lod, kind);
+// ground cover round the trunks of the forest trees (shore.js scatterLand adds it where a tree is placed)
+Object.assign(UNDER, {
+  canopy: { key: 'fern', n: [1, 3], r: [2.0, 5.0], minH: 2 }, bayrum: { key: 'fern', n: [0, 2], r: [1.5, 3.5], minH: 2 },
+  gumbo: { key: 'grass', n: [1, 3], r: [1.5, 4.0], minH: 1 },
+});
+
+// ───────────────────────── where they grow ─────────────────────────
+const slope = (H, x, z) => S.slopeAt(H, x, z);
+/** Tests per layer: (K, x, z, h, ctx) -> true where the plant belongs. ctx: { H, kind } */
+const WHERE = {
+  any: () => true,
+  // behind the beach: the first rise above the sand, a few metres in from the water
+  beachBack: (K, x, z, h, c) => c.nearWater(x, z, 26) && !c.nearWater(x, z, 5),
+  sand: (K, x, z, h, c) => c.nearWater(x, z, 16) && !c.nearWater(x, z, 3) && slope(c.H, x, z) < 0.25,
+  seaward: (K, x, z, h, c) => c.nearWater(x, z, 12) && c.outward(x, z) > 0.2,
+  manchineel: (K, x, z, h, c) => c.nearWater(x, z, 16) && !c.nearWater(x, z, 5),
+  behindRed: (K, x, z, h, c) => !c.nearWater(x, z, 6) && c.nearWater(x, z, 45),
+  nearBlack: (K, x, z, h, c) => c.black.some((p) => Math.abs(p.x - x) < 5 && Math.abs(p.z - z) < 5),
+  // Emberpeak: the forest below the treeline (the ash and scoria above are bare), tree ferns where it is damp (higher, in the gullies),
+  // heliconia in the openings (where the canopy patch field is low)
+  forest: (K, x, z, h, c) => h < c.treeline(x, z) && slope(c.H, x, z) < 0.6,
+  damp: (K, x, z, h, c) => h < c.treeline(x, z) + 6 && (h > 30 || c.gully(x, z) > 0.15),
+  opening: (K, x, z, h, c) => h < c.treeline(x, z) && fbm(x / 60 + 3.1, z / 60 - 7.7, 2) < 0.05,
+  hollow: (K, x, z, h, c) => c.gully(x, z) > 0.05 && !c.nearWater(x, z, 12),
+};
+
+/** Points along the island's waterline (K.lines) in a coarse grid, for 'how near the water' tests. */
+function waterIndex(K) {
+  const C = 8, cells = new Map(), key = (i, j) => i * 65536 + j;
+  for (const L of K.lines) for (let i = 0; i + 1 < L.pts.length; i += 2) {   // pts: x0, z0, x1, z1, ...
+    const x = L.pts[i], z = L.pts[i + 1];
+    const k = key(Math.floor(x / C), Math.floor(z / C)); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(x, z);
+  }
+  return (x, z, r) => {
+    const i0 = Math.floor((x - r) / C), i1 = Math.floor((x + r) / C), j0 = Math.floor((z - r) / C), j1 = Math.floor((z + r) / C), r2 = r * r;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = cells.get(key(i, j)); if (l) for (let q = 0; q < l.length; q += 2) if ((l[q] - x) ** 2 + (l[q + 1] - z) ** 2 < r2) return true; }
+    return false;
+  };
+}
+/** Is (x, z) clear of the island's colliders, walks, docks and (Driftwood Key) the building plots? r: the plant's own radius. */
+export function clearOf(K, x, z, r) {
+  for (const o of K.obstacles) { const rr = (o.r || 0) + r + 0.4; if (Math.abs(o.x - x) < rr && Math.abs(o.z - z) < rr && (o.x - x) ** 2 + (o.z - z) ** 2 < rr * rr) return false; }
+  for (const o of K.ctx?.obstacles || []) { const rr = (o.r || 0) + r + 0.4; if ((o.x - x) ** 2 + (o.z - z) ** 2 < rr * rr) return false; }   // Driftwood Key: world.js's own palms, boulders, hut
+  for (const b of K.boxes) {
+    const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (Math.abs(lx) < b.hw + r + 0.5 && Math.abs(lz) < b.hd + r + 0.5) return false;
+  }
+  for (const w of K.walk) if (x > w.x0 - r - 1 && x < w.x1 + r + 1 && z > w.z0 - r - 1 && z < w.z1 + r + 1) return false;
+  for (const d of K.docks) if (Math.hypot(d.x - x, d.z - z) < 14 + r) return false;
+  if (K.I.kind === 'home') for (const [px, pz, pr] of HOME_CLEAR) if (Math.hypot(px - x, pz - z) < pr + r) return false;
+  return true;
+}
+
+/** Swap the island's own cool-climate plant keys for Caribbean ones (the placement stays the island's). */
+function swapKeys(K) {
+  const sw = { ...SWAP['*'], ...(SWAP[K.I.id] || {}) }, items = K.sc.items;
+  for (const [from, to] of Object.entries(sw)) {
+    const l = items.get(from); if (!l) continue;
+    items.delete(from);
+    const dst = items.get(to); if (dst) dst.push(...l); else items.set(to, l);
+  }
+}
+
+/** The finishing hook: trails first (they clear their corridor), then the plant layers. */
+function* dress(K) {
+  const id = K.I.id, H = K.H, rng = mulberry((K.I.seed || 1) * 4241 + 77);   // its own sequence: the island's own rng is left alone
+  swapKeys(K);
+  const trails = yield* planIslandTrails(K);
+  const layers = LAYERS[id] || [];
+  if (!layers.length) return;
+  const nearWater = waterIndex(K), ext = K.I.r * 1.15, box = { x0: K.I.x - ext, x1: K.I.x + ext, z0: K.I.z - ext, z1: K.I.z + ext };
+  const ctx = {
+    H, nearWater, black: [],
+    outward: (x, z) => { const e = 2, gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e), dx = x - K.I.x, dz = z - K.I.z, d = Math.hypot(dx, dz) || 1; return clamp(-(gx * dx + gz * dz) / d * 3, 0, 1); },
+    treeline: (x, z) => 52 + 22 * fbm(x / 90 + 1.3, z / 90 - 2.1, 2),
+    gully: (x, z) => { const e = 6, h = H(x, z); return ((H(x + e, z) + H(x - e, z) + H(x, z + e) + H(x, z - e)) / 4 - h) / e; },   // > 0 in a hollow
+  };
+  const keepClear = (x, z, r) => clearOf(K, x, z, r) && trailClear(trails, x, z, r + 0.6);
+  for (const L of layers) {
+    const n = Math.round(L.n * FLORA_K), where = WHERE[L.where] || WHERE.any, f = S.footOf(L.key), placed = [];
+    if (L.where === 'nearBlack') { yield* rootPatches(K, ctx.black, rng, keepClear); continue; }
+    yield* S.scatterLand(K.sc, rng, box, n, Math.max(4000, n * 60), H, (x, z, h) => {
+      if (h < L.band[0] || h > L.band[1] || slope(H, x, z) > L.slope) return null;
+      const s = L.size[0] + Math.pow(rng(), 1.5) * (L.size[1] - L.size[0]), r = Math.max(0.3, f.r * s);
+      if (!where(K, x, z, h, ctx) || !keepClear(x, z, L.tree ? r : r * 0.6)) return null;
+      if (L.tree) { K.obstacles.push({ x, z, r: L.tree * s }); }
+      placed.push({ x, z, y: h, s });
+      return { key: L.key, ry: rng() * TAU, s };
+    }, K.pace, { clump: L.clump, clumpR: L.grove ? L.grove * 0.5 : undefined, bias: L.sea ? (x, z) => 0.35 + L.sea * 0.65 * seaward(K, x, z) : undefined, under: !!L.tree });
+    if (L.key === 'blackmangrove') ctx.black = placed;
+    if (L.key === 'manchineel') manchineelPosts(K, placed, keepClear);
+    yield 'flora-' + L.key;
+  }
+}
+/** Black mangrove pencil roots: two to four patches round each tree, on the mud within a few metres of its trunk. */
+function* rootPatches(K, trees, rng, keepClear) {
+  for (const t of trees) {
+    const k = 2 + ((rng() * 3) | 0);
+    for (let i = 0; i < k; i++) {
+      const a = rng() * TAU, d = 1.2 + rng() * 3.2, x = t.x + Math.sin(a) * d, z = t.z + Math.cos(a) * d, h = K.H(x, z);
+      if (h == null || h < -0.3 || h > 1.2 || !keepClear(x, z, 0.3)) continue;
+      K.sc.addOn(K.H, 'pneumato', x, z, { ry: rng() * TAU, s: 0.7 + rng() * 0.5 });
+    }
+    if (K.pace.due()) { yield; K.pace.resume(); }
+  }
+}
+function seaward(K, x, z) { const d = Math.hypot(x - K.I.x, z - K.I.z) / K.I.r; return sm(0.3, 0.95, d); }
+
+/** Manchineel trees go on record in trails.js MANCHINEEL_TREES (the runtime: the do-not-touch prompt, the sting, no shelter in rain). */
+export { MANCHINEEL_TREES };
+function manchineelPosts(K, placed, keepClear) {
+  const list = [];
+  for (const t of placed) {
+    // the post stands on the path side of the tree: toward the island's middle, MANCHINEEL.postOff m out from the trunk
+    const dx = K.I.x - t.x, dz = K.I.z - t.z, d = Math.hypot(dx, dz) || 1;
+    let px = t.x + dx / d * MANCHINEEL.postOff, pz = t.z + dz / d * MANCHINEEL.postOff;
+    if (!keepClear(px, pz, 0.3)) { px = t.x - dz / d * MANCHINEEL.postOff; pz = t.z + dx / d * MANCHINEEL.postOff; }
+    const py = K.H(px, pz);
+    warningPost(K.builder, px, py - 0.05, pz, Math.atan2(t.x - px, t.z - pz));
+    K.obstacles.push({ x: px, z: pz, r: 0.15 });
+    list.push({ x: t.x, z: t.z, y: t.y, s: t.s, post: { x: px, z: pz } });
+  }
+  MANCHINEEL_TREES.set(K.I.id, list);
+  K.disposers.push(() => { if (MANCHINEEL_TREES.get(K.I.id) === list) MANCHINEEL_TREES.delete(K.I.id); });
+}
+
+S.onFinishIsland(dress);

@@ -16,7 +16,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { mulberry } from './islands/common.js';
 
 const V3 = THREE.Vector3;
-const AW = 512, AH = 512;
+const AW = 512, AH = 1024;
 /** Atlas cells in pixels: x, y, w, h. Texture v runs with the row index (row 0 is v = 0). */
 export const CELLS = {
   twig: [0, 0, 256, 256],        // a branchlet with paired oval leaves (mangrove, trees)
@@ -24,6 +24,15 @@ export const CELLS = {
   frond: [0, 256, 128, 256],     // a pinnate palm frond, base at the top row of the cell, tip at the bottom
   frond2: [128, 256, 128, 256],  // a sparser, wider-spaced frond (ferns)
   bushy: [256, 256, 256, 256],   // many small leaves (shrubs, pines)
+  // Phase 8 (plants): the Caribbean species (flora.js)
+  round: [0, 512, 256, 256],     // big round leathery leaves on a stem (sea grape)
+  glossy: [256, 512, 256, 256],  // alternate elliptic leaves, a pale shine down each (manchineel, bay rum, black mangrove)
+  paddle: [0, 768, 128, 256],    // one long paddle leaf with a mid rib and a few tears, base at the top row (heliconia)
+  fern3: [128, 768, 128, 256],   // a finely cut, twice-divided frond, base at the top row (tree fern)
+  notch: [256, 768, 128, 128],   // a runner with notched two-lobed leaves (beach morning glory)
+  succ: [384, 768, 128, 128],    // fat little leaves along creeping stems (sea purslane)
+  spoon: [256, 896, 128, 128],   // thick spoon-shaped leaves in a rosette (beach naupaka)
+  pinnate: [384, 896, 128, 128], // a compound leaf: leaflets in pairs along a stalk (gumbo-limbo)
 };
 let TEX = null;
 function drawLeaf(d, cell, px, py, ang, L, W, tone) {
@@ -52,6 +61,90 @@ function drawLine(d, cell, x0, y0, x1, y1, w, tone) {
       if (X < cell[0] + 3 || X >= cell[0] + cell[2] - 3 || Y < cell[1] + 3 || Y >= cell[1] + cell[3] - 3) continue;
       const o = (Y * AW + X) * 4, v = (tone * 255) | 0; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255;
     }
+  }
+}
+/** A round leaf (sea grape): a near-circle, notched at the stalk, with a pale mid vein and a few side veins. */
+function drawRound(d, cell, px, py, R, tone) {
+  const [cx, cy, cw, ch] = cell, pad = 3;
+  for (let y = Math.max(cy + pad, Math.floor(py - R - 1)); y <= Math.min(cy + ch - pad - 1, Math.ceil(py + R + 1)); y++) for (let x = Math.max(cx + pad, Math.floor(px - R - 1)); x <= Math.min(cx + cw - pad - 1, Math.ceil(px + R + 1)); x++) {
+    const dx = x + 0.5 - px, dy = y + 0.5 - py, e = Math.hypot(dx, dy) / R, a = Math.atan2(dx, dy);
+    if (e > 1 - 0.18 * Math.exp(-a * a * 30)) continue;                  // the notch where the stalk joins (at +y)
+    let g = tone * (1.0 - 0.12 * e);
+    if (Math.abs(dx) < 1.0 && dy > -R * 0.9) g *= 1.18;                 // mid vein
+    else if (Math.abs(Math.abs(dx) * 0.8 - (dy + R * 0.2) * 0.5 - Math.round((Math.abs(dx) * 0.8 - (dy + R * 0.2) * 0.5) / (R * 0.32)) * R * 0.32) < 0.8 && e < 0.85) g *= 1.1;   // side veins
+    if (e > 0.88) g *= 0.72;                                             // dark rim (the toon outline)
+    const o = (y * AW + x) * 4, v = Math.max(0, Math.min(255, g * 255)) | 0; d[o] = v; d[o + 1] = v; d[o + 2] = v; d[o + 3] = 255;
+  }
+}
+function drawPhase8(d, r) {
+  // round: four to five big round leaves on a short stem (sea grape)
+  { const c = CELLS.round, [cx, cy, cw, ch] = c;
+    drawLine(d, c, cx + cw * 0.5, cy + ch * 0.96, cx + cw * 0.5, cy + ch * 0.5, 1, 0.5);
+    const L = [[0.3, 0.32, 0.25], [0.7, 0.3, 0.24], [0.5, 0.58, 0.27], [0.25, 0.7, 0.2], [0.75, 0.72, 0.2]];
+    for (const [u, v, R] of L) drawRound(d, c, cx + cw * u, cy + ch * v, cw * R * 0.92, 0.78 + r() * 0.3);
+  }
+  // glossy: a twig with alternate elliptic leaves, each with a pale shine along it
+  { const c = CELLS.glossy, [cx, cy, cw, ch] = c, bx = cx + cw * 0.5, by = cy + ch * 0.95, tx = cx + cw * 0.48, ty = cy + ch * 0.12;
+    drawLine(d, c, bx, by, tx, ty, 1, 0.45);
+    for (let k = 0; k < 9; k++) {
+      const s = 0.08 + k / 9 * 0.85, px = bx + (tx - bx) * s, py = by + (ty - by) * s, sd = k & 1 ? 1 : -1, L = cw * (0.36 - 0.12 * s) * (0.9 + r() * 0.2);
+      drawLeaf(d, c, px, py, -Math.PI / 2 + sd * (0.75 + r() * 0.35), L, L * 0.27, 0.8 + r() * 0.25);
+    }
+    drawLeaf(d, c, tx, ty + 6, -Math.PI / 2, cw * 0.3, cw * 0.08, 1.0);
+  }
+  // paddle: one long leaf, the base at the top; the blade torn into strips at a few places (wind tears, as on heliconia and banana)
+  { const c = CELLS.paddle, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5;
+    for (let y = cy + 6; y < cy + ch - 4; y++) {
+      const t = (y - cy - 6) / (ch - 10), hw = cw * 0.42 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05 + 0.03)), 0.55);
+      const tear = [0.35, 0.52, 0.7, 0.83].some((q, i) => Math.abs(t - q) < 0.006 && ((i + (y & 1)) & 1));
+      for (let x = Math.floor(mx - hw); x <= Math.ceil(mx + hw); x++) {
+        if (x < cx + 3 || x >= cx + cw - 3) continue;
+        const e = Math.abs(x + 0.5 - mx) / Math.max(1, hw); if (e > 1 || (tear && e > 0.2)) continue;
+        let g = (0.85 + 0.1 * t) * (1 - 0.12 * e);
+        if (Math.abs(x + 0.5 - mx) < 1.5) g *= 1.22; else if (((x - mx) * 0.4 + (y - cy) * 0.6) % 9 < 1) g *= 1.06;   // rib, oblique side veins
+        if (e > 0.9) g *= 0.75;
+        const o = (y * AW + x) * 4, v = Math.max(0, Math.min(255, g * 255)) | 0; d[o] = v; d[o + 1] = v; d[o + 2] = v; d[o + 3] = 255;
+      }
+    }
+  }
+  // fern3: a rachis down the middle, pinnae both sides, each pinna itself cut into little lobes (base at the top)
+  { const c = CELLS.fern3, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5, top = cy + 5, bot = cy + ch - 6;
+    drawLine(d, c, mx, top, mx, bot, 1, 0.5);
+    for (let k = 0; k < 18; k++) {
+      const t = k / 18, py = top + 6 + (bot - top - 14) * t, env = Math.pow(Math.sin(Math.PI * (0.1 + 0.9 * t)), 0.7), L = cw * 0.47 * env;
+      for (const sd of [-1, 1]) {
+        const ang = Math.PI / 2 - sd * (1.2 - 0.35 * t), ca = Math.cos(ang), sa = Math.sin(ang);
+        drawLine(d, c, mx, py, mx + ca * L, py + sa * L, 0, 0.55);
+        for (let j = 1; j < 7; j++) { const q = j / 7, qx = mx + ca * L * q, qy = py + sa * L * q, ll = L * 0.22 * (1 - q * 0.7); for (const s2 of [-1, 1]) drawLeaf(d, c, qx, qy, ang + s2 * 1.1, ll, ll * 0.42, 0.78 + r() * 0.3); }
+      }
+    }
+  }
+  // notch: a runner across the cell with two-lobed leaves on long stalks (beach morning glory)
+  { const c = CELLS.notch, [cx, cy, cw, ch] = c;
+    drawLine(d, c, cx + 6, cy + ch * 0.62, cx + cw - 6, cy + ch * 0.5, 1, 0.5);
+    for (let k = 0; k < 4; k++) {
+      const u = 0.15 + k * 0.23, px = cx + cw * u, py = cy + ch * (0.62 - 0.12 * u), sd = k & 1 ? -1 : 1, lx = px + 4, ly = py - sd * ch * 0.22;
+      drawLine(d, c, px, py, lx, ly, 0, 0.55);
+      for (const s2 of [-1, 1]) drawLeaf(d, c, lx, ly, -Math.PI / 2 * sd + s2 * 0.55, cw * 0.17, cw * 0.09, 0.82 + r() * 0.22);   // the two lobes
+    }
+  }
+  // succ: creeping stems with fat, blunt, paired leaves (sea purslane)
+  { const c = CELLS.succ, [cx, cy, cw, ch] = c;
+    for (let s = 0; s < 3; s++) {
+      const a0 = -0.4 + s * 0.4, x0 = cx + cw * 0.1, y0 = cy + ch * (0.3 + s * 0.22);
+      drawLine(d, c, x0, y0, x0 + Math.cos(a0) * cw * 0.8, y0 + Math.sin(a0) * cw * 0.25, 0, 0.6);
+      for (let k = 0; k < 7; k++) { const q = (k + 0.5) / 7, px = x0 + Math.cos(a0) * cw * 0.8 * q, py = y0 + Math.sin(a0) * cw * 0.25 * q; for (const sd of [-1, 1]) drawLeaf(d, c, px, py, a0 + sd * 1.2, cw * 0.11, cw * 0.05, 0.85 + r() * 0.25); }
+    }
+  }
+  // spoon: thick spoon-shaped leaves out of one point (beach naupaka)
+  { const c = CELLS.spoon, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5, my = cy + ch * 0.5;
+    for (let k = 0; k < 11; k++) { const a = k / 11 * 6.283 + r() * 0.3, L = cw * (0.3 + r() * 0.12); drawLeaf(d, c, mx, my, a, L, L * 0.3, 0.75 + (k % 3) * 0.1 + r() * 0.1); }
+  }
+  // pinnate: a stalk with five pairs of leaflets and one at the tip (gumbo-limbo)
+  { const c = CELLS.pinnate, [cx, cy, cw, ch] = c, mx = cx + cw * 0.5;
+    drawLine(d, c, mx, cy + ch * 0.95, mx, cy + ch * 0.12, 0, 0.5);
+    for (let k = 0; k < 5; k++) { const py = cy + ch * (0.82 - k * 0.15); for (const sd of [-1, 1]) drawLeaf(d, c, mx, py, -Math.PI / 2 + sd * 1.05, cw * 0.28, cw * 0.1, 0.8 + r() * 0.25); }
+    drawLeaf(d, c, mx, cy + ch * 0.2, -Math.PI / 2, cw * 0.2, cw * 0.09, 1.0);
   }
 }
 function buildAtlas() {
@@ -88,6 +181,7 @@ function buildAtlas() {
       drawLeaf(d, c, px, py, r() * 6.28, L, L * 0.4, 0.62 + r() * 0.5);
     }
   }
+  drawPhase8(d, r);
   const t = new THREE.DataTexture(d, AW, AH, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.name = 'tw-leaf-atlas'; t.needsUpdate = true;
@@ -96,23 +190,38 @@ function buildAtlas() {
 export function leafAtlas() { return TEX || (TEX = buildAtlas()); }
 
 // ───────────────────────── materials ─────────────────────────
+/**
+ * The wind in the leaves (Phase 8): x, y the direction the wind blows TOWARD (unit, world x and z), z its strength (1 = the fair 7 m/s
+ * breeze). The default (0, 0, 1) is the old look exactly. trails.js (the plants runtime) writes it every frame from ocean.wind.
+ */
+export const FOLIAGE_WIND = { value: new THREE.Vector3(0, 0, 1) };
 const SWAY_VS = `#include <begin_vertex>
   #ifdef USE_INSTANCING
     float twPh = uTime * 1.3 + instanceMatrix[3].x * 0.35 + instanceMatrix[3].z * 0.3 + transformed.x * 0.2;
+    vec3 twWl = (vec4(uLfWind.x, 0.0, uLfWind.y, 0.0) * instanceMatrix).xyz;   // the wind's direction in the plant's own frame
+    float twGx = instanceMatrix[3].x, twGz = instanceMatrix[3].z;
   #else
     float twPh = uTime * 1.3 + transformed.x * 0.35 + transformed.z * 0.3;
+    vec3 twWl = (vec4(uLfWind.x, 0.0, uLfWind.y, 0.0) * modelMatrix).xyz;
+    float twGx = modelMatrix[3].x + transformed.x, twGz = modelMatrix[3].z + transformed.z;
   #endif
-  transformed.x += sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15;
-  transformed.z += cos(twPh * 0.9) * aSway * 0.5;
+  // more wind, more toss (a calm leaves a slow breathing; a gale shakes the crowns), and a lean down the wind that comes and goes in
+  // gusts rolling across the island (the gust front moves with the wind)
+  float twK = clamp(uLfWind.z, 0.25, 3.0), twAmp = mix(0.55, 1.0, clamp(twK, 0.0, 1.0)) + max(0.0, twK - 1.0) * 0.45;
+  float twGust = 0.6 + 0.4 * sin(uTime * 0.9 - (twGx * uLfWind.x + twGz * uLfWind.y) * 0.045);
+  twWl = twWl / max(1e-4, dot(twWl, twWl)) * length(twWl);
+  transformed += twWl * aSway * max(0.0, twK - 1.0) * 1.1 * twGust;
+  transformed.x += (sin(twPh) * aSway * 0.8 + sin(twPh * 2.3) * aSway * 0.15) * twAmp;
+  transformed.z += cos(twPh * 0.9) * aSway * 0.5 * twAmp;
   // leaf flutter: the cards (not the solid core) shiver a little, each at its own pace
   transformed += vec3(sin(uTime * 3.1 + transformed.z * 5.0 + transformed.y * 2.0), cos(uTime * 2.6 + transformed.x * 4.0), sin(uTime * 2.9 + transformed.y * 3.0 + transformed.x * 2.0)) * (aLf.z * (0.012 + aSway * 0.35));`;
-const VS_DECL = '#include <common>\nattribute float aSway;\nattribute vec3 aLf;\nuniform float uTime;\nvarying vec3 vLf;';
+const VS_DECL = '#include <common>\nattribute float aSway;\nattribute vec3 aLf;\nuniform float uTime;\nuniform vec3 uLfWind;\nvarying vec3 vLf;';
 
 /** The shadow-pass twin of a leaf material: the same cut-out and sway, so crowns throw leafy shadows, not card shaped ones. */
 function depthTwin() {
   const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   dm.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = SHARED.time; sh.uniforms.uLeafTex = { value: leafAtlas() };
+    sh.uniforms.uTime = SHARED.time; sh.uniforms.uLeafTex = { value: leafAtlas() }; sh.uniforms.uLfWind = FOLIAGE_WIND;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', VS_DECL).replace('#include <begin_vertex>', SWAY_VS + '\nvLf = aLf;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTex;\nvarying vec3 vLf;')
       .replace('void main() {', 'void main() {\n  if (vLf.z > 0.5 && vLf.z < 1.5 && texture2D(uLeafTex, vLf.xy).a < 0.45) discard;');
@@ -129,7 +238,7 @@ const MATS = new Map();
 export function foliageMaterial(key, onShader, nearFade = [1.0, 3.0]) {
   let m = MATS.get(key); if (m) return m;
   const mat = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide, key, onShader: (sh) => {
-    sh.uniforms.uLeafTex = { value: leafAtlas() }; sh.uniforms.uNight = SHARED.night;
+    sh.uniforms.uLeafTex = { value: leafAtlas() }; sh.uniforms.uNight = SHARED.night; sh.uniforms.uLfWind = FOLIAGE_WIND;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', VS_DECL).replace('#include <begin_vertex>', SWAY_VS + '\nvLf = aLf;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uLeafTex;\nuniform float uNight;\nvarying vec3 vLf;')
@@ -221,7 +330,8 @@ export function core(b, geo, m, g, o = {}) {
 
 /**
  * A palm frond or fern leaf as a strip of cards along a centre line. cen: array of V3 along the frond, side: array of V3 (across), hw: half
- * widths, cell: 'frond' | 'frond2', col(p, s) -> Color (s: 0 at the base to 1 at the tip), sway(p), up: the frond's lighting normal.
+ * widths, cell: 'frond' | 'frond2' | any CELLS key, col(p, s) -> Color (s: 0 at the base to 1 at the tip), sway(p), up: the frond's lighting normal;
+ * swap: true for a cell drawn along u (notch, succ: runners), so the strip runs along the cell's width.
  */
 export function frond(b, o) {
   pad(b);
@@ -234,7 +344,7 @@ export function frond(b, o) {
     const row = [];
     for (const sd of [-1, 1]) {
       const p = new V3(cen[i].x + sv.x * w * sd, cen[i].y + sv.y * w * sd, cen[i].z + sv.z * w * sd);
-      const [u, v] = cellUV(cell, (1 + sd) * 0.5, s);
+      const [u, v] = o.swap ? cellUV(cell, s, (1 + sd) * 0.5) : cellUV(cell, (1 + sd) * 0.5, s);   // swap: a cell drawn along u (a runner)
       row.push([p, o.col(p, s), o.sway ? o.sway(p) : 0, u, v, nrm]);
     }
     st.push(row);
