@@ -292,6 +292,13 @@ export function buildDeck(B, D, G, K, glass) {
   B.tag('horse');
   { const h = G.houses[0], m = G.masts[0], z = K.horseZ(m), yr = dy((h.z0 + h.z1) / 2) + h.h + 0.085;
     for (const sx of [1, -1]) B.box(0.05, 0.09, 0.07, BR, sx * 0.29, yr - 0.035, z); }
+  // the genoa sheet tracks: a bronze T track along each side deck abreast of the doghouse, its car with the lead block on it
+  tag('tracks');
+  for (const sx of [1, -1]) {
+    const N = 4, z0 = -0.25, z1 = 0.95, at = (z) => V(sx * (K.deckEdge(z) - 0.3), dy(z) + 0.012, z);
+    for (let k = 0; k < N; k++) D.rod(at(lerp(z0, z1, k / N)), at(lerp(z0, z1, (k + 1) / N)), 0.014, 0.014, BR, 4);
+    const c = at(0.5); D.box(0.05, 0.035, 0.12, BR, c.x, c.y + 0.012, c.z); D.box(0.03, 0.07, 0.05, K.C.dark, c.x, c.y + 0.06, c.z);
+  }
   // the boom crutch, stowed upright in its socket at the doghouse's after edge to starboard
   tag('crutch');
   { const h = G.houses[0], x = -h.w * 0.89 + 0.06, z = h.z0 + 0.12, y = dy(z);
