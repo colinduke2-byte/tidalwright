@@ -1480,9 +1480,11 @@ export const RIG = [
   // shape: per hull station, B multiplies the half beam, K is added to the keel line (a finer, longer bow).
   { tier: 3, L: 14.6, beamK: 1.66, bul: 0.34, rise: 0.52, keelK: 1.7, sprit: 3.5, gaff: true,
     shape: { B: [0.9, 0.97, 1, 1, 0.985, 0.94, 0.86, 1], K: [0.1, 0.04, 0, 0, 0, 0.1, 0.3, 0.05] },
-    masts: [{ z: 1.35, y: 2.5, boom: 4.1, luff: 5.2, gaff: 2.7, gam: 0.7, hounds: 6.5, h: 10.4, rake: 0.115, r: 0.1, name: 'Mizzen' },
-      { z: 5.0, y: 2.55, boom: 3.25, luff: 5.6, gaff: 2.35, gam: 0.84, hounds: 7.0, h: 11.6, rake: 0.09, r: 0.115, name: 'Mainsail' },
-      { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail' }],
+    // draw: each sail cut fuller than the numbers she was tuned on (a longer gaff peaked lower, so the leech comes near the next
+    // mast) and a topsail over every topmast; drawn only, the sail plan reads the area of the cut above (see "draw" below)
+    masts: [{ z: 1.35, y: 2.5, boom: 4.1, luff: 5.2, gaff: 2.7, gam: 0.7, hounds: 6.5, h: 10.4, rake: 0.115, r: 0.1, name: 'Mizzen', draw: { gaff: 3.25, gam: 0.92, topsail: { tack: 0.1 } } },
+      { z: 5.0, y: 2.55, boom: 3.25, luff: 5.6, gaff: 2.35, gam: 0.84, hounds: 7.0, h: 11.6, rake: 0.09, r: 0.115, name: 'Mainsail', draw: { gaff: 3.0, gam: 1.02, topsail: { tack: 0.1, drop: 0.6, off: 0.05 } } },
+      { z: 8.5, y: 2.6, boom: 3.0, luff: 5.3, gaff: 2.15, gam: 0.84, hounds: 6.6, h: 10.8, rake: 0.065, r: 0.105, name: 'Foresail', draw: { gaff: 2.8, gam: 1.0, topsail: { tack: 0.1, drop: 0.6, off: 0.05 } } }],
     heads: ['Staysail', 'Jib', 'Flying jib'], hullPorts: [0.2, 2.4, 3.8, 5.9, 7.6],
     // cabin: the house the walk-in cabin is under (cabins.js): the saloon under the deckhouse, down its own companionway
     // (the doghouse aft is the shelter by the helm: no door, a pane in its aft face). flueZ: where the cabin stove's pipe comes up through its roof.
@@ -1500,7 +1502,7 @@ export const RIG = [
   { tier: 6, L: 12.2, beamK: 1.6, bul: 0.38, rise: 0.5, keelK: 1.62, sprit: 3.4, gaff: true, smack: true, like: 3, headFoot: [0, 1], bowLamp: 0.24, noBurgee: true,
     shape: { B: [0.92, 0.98, 1, 1, 1, 0.98, 0.97, 1.0], K: [0.08, 0.02, 0, 0, 0, 0, -0.2, 0.02] },
     masts: [{ z: 4.2, y: 2.5, boom: 5.3, luff: 5.5, gaff: 3.4, gam: 0.8, hounds: 7.0, h: 11.4, rake: 0.05, r: 0.13, name: 'Mainsail',
-      topsail: { tack: 0.1 } }],
+      topsail: { tack: 0.1 }, draw: { gaff: 3.9, gam: 0.96 } }],   // (draw: a fuller cut, drawn only)
     heads: ['Staysail', 'Jib'], hullPorts: [],
     cabin: 0, houses: [{ z0: -0.45, z1: 1.3, w: 0.95, h: 0.62, dog: true, door: true }, { z0: 1.8, z1: 3.5, w: 0.7, h: 0.34, low: true }, { z0: 5.6, z1: 6.7, w: 0.56, h: 0.26, low: true }] },
   // The pearl lugger, 10 m on deck: a dive boat. A low, wide, shallow hull with little sheer, two stout pole masts (pole: no topmast)
@@ -2298,8 +2300,9 @@ function gaffCorners(m, hoist, out) {
 // both on the aft face of the topmast so the luff is laced to it.
 function topsailPts(m, P) {
   const rT = (h) => lerp(m.r * 0.6, m.r * 0.34, clamp((h - (m.hounds - 0.3)) / (m.h - m.hounds + 0.3), 0, 1)) + 0.012;
-  const hA = P.cap + 0.18 + m.topsail.tack, hB = m.h - 0.35;
-  return { A: mastPt(m, hA, P.zT - rT(hA)), B: mastPt(m, hB, P.zT - rT(hB)) };
+  const hA = P.cap + 0.18 + m.topsail.tack, hB = m.h - 0.35 - (m.topsail.drop || 0);   // (drop: a head set lower, clear of the topmast stays that come aft to it)
+  const off = m.topsail.off || 0;   // (off: the luff stands this much further aft of the topmast, for a sail that swings far round it)
+  return { A: mastPt(m, hA, P.zT - rT(hA) - off), B: mastPt(m, hB, P.zT - rT(hB) - off) };
 }
 // Standing rig of a gaff-rigged boat: every mast, the stays from masthead to masthead and from topmast to topmast, and
 // the headstays. Returns nothing; the feet, tops and clearance lines are in gaffPlan(G).
