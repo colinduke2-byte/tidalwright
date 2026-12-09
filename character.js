@@ -458,6 +458,7 @@ export function buildCharacter(opts = {}) {
       c[0] = clamp(c[0], 0, 1); c[1] = clamp(c[1], 0, 1); c[2] = clamp(c[2], 0, 1);
     };
   }
+  if (lo === 2) return crowdGeo(g);
   const N = 12;   // radial segments of the body tubes
   const tucked = !!C.tuck, top = C.top, legs = C.legs, feet = C.feet;
 
@@ -667,7 +668,7 @@ export function buildCharacter(opts = {}) {
     g.blob(0.168 + out, 1.02, 0.05, 0.03, 0.034, 0.036, sc, 0, 0, 0, 7, 5);
     g.part(rigid(sash), 50);
     g.at(TRS(0.172 + out, 0.99, 0.052, 0, 0, 0.08)); g.prism([[-0.006, -0.028], [0.006, -0.028], [0.006, 0.024], [-0.006, 0.024]], -0.27, 0, sd, sc); g.at(null);
-    g.box(0.014, 0.02, 0.06, sd, 0.172 + out, 0.712, 0.052);      // the fringe at its end
+    g.det(() => g.box(0.014, 0.02, 0.06, sd, 0.172 + out, 0.712, 0.052));      // the fringe at its end
   }
   if (C.apron) {
     const ac = typeof C.apron === 'string' ? C.apron : '#d8ccb0', ad = mixHex(ac, '#3a2a1a', 0.22);
@@ -833,13 +834,13 @@ export function buildCharacter(opts = {}) {
 
   // a pipe in the corner of the mouth and spectacles (A5's signature pieces), on the head bone, outside the face's proxy
   g.proxy(null);
-  if (C.pipe) {
+  if (C.pipe && !lo) {     // (too small to see from the far model's distance)
     g.part(rigid(head), 50);
     const my = HEAD.MY, z0 = faceZ(-0.028, my);
     g.at(TRS(-0.03, my - 0.003, z0 - 0.004, PI / 2 + 0.35, 0, 0.25)); g.loft([[0, 0.0045, 0.0045], [0.075, 0.0055, 0.0055]], 6, '#3a2618'); g.at(null);
     g.at(TRS(-0.047, my - 0.05, z0 + 0.066)); g.loft([[0, 0.012, 0.012], [0.034, 0.014, 0.014]], 7, '#5c3a22', { capTCol: '#241812' }); g.at(null);
   }
-  if (C.specs) {
+  if (C.specs && !lo) {
     g.part(rigid(head), 50);
     for (const s of [1, -1]) { const x = s * EX, z = faceZ(x, EY) + 0.014; g.at(TRS(x, EY - 0.002, z, 0, faceYaw(x, EY) * 0.6, 0)).add(new THREE.TorusGeometry(0.024, 0.0022, 3, lo ? 8 : 12), null, '#9a8550').at(null);
       g.box(0.004, 0.004, 0.09, '#9a8550', s * (HEAD.RX - 0.004), EY + 0.004, z - 0.06, 0, s * 0.12, 0); }
@@ -953,7 +954,7 @@ export function buildCharacter(opts = {}) {
     } else if (hairStyle === 'long') {
       scalp(1.07, hairline(0.52, 0.1, 0.1), C.hairMid);
       g.setBase(OLD);
-      const cur = (i, a) => { const front = Math.sin(a); return [front > 0.42 ? 0.78 : 1 + (i === 0 ? 0.05 : 0.02) * Math.sin(7 * a), 0]; };
+      const cur = (i, a) => { const front = Math.sin(a); return [front > (i <= 1 ? 0.05 : 0.42) ? 0.78 : 1 + (i === 0 ? 0.05 : 0.02) * Math.sin(7 * a), 0]; };      // below the ears it stays behind them (no beard of hair)
       g.loft([[OC - 0.17, 0.16, 0.165, -0.035], [OC - 0.1, 0.175, 0.18, -0.026], [OC - 0.02, 0.174, 0.18, -0.022], [OC + 0.06, 0.168, 0.174, -0.02]], 14, [C.hairLight, C.hair, C.hair], { capT: false, capBCol: C.hair, f: cur });   // down past the jaw at the sides
       g.part(rigid(hairB), 66);
       g.blob(-0.02, OC + 0.1, 0.112, 0.13, 0.05, 0.05, C.hair, -0.35, 0, 0.12, 10, 5);
@@ -1090,6 +1091,56 @@ export function buildCharacter(opts = {}) {
   geo.boundingBox = new THREE.Box3(new THREE.Vector3(-2.6, -1.7, -2.6), new THREE.Vector3(2.6, 3.5, 2.6));
   return geo;
   };
+  // The crowd model (a third level of detail, beyond about 60 m): the same skeleton, build, head and colours in a few
+  // simple tubes, about 600 triangles. It keeps the silhouette (hat, hair, coat or shirt, trousers or bare legs).
+  function crowdGeo(g) {
+    g.lo = false;
+    const coatC = !!COATS[C.top], hemY = coatC ? { jacket: 0.93, coat: 0.92, oilskin: 0.865, smock: 0.855 }[C.top] : C.tuck ? 1.0 : 0.965, cw = coatC ? 0.022 : 0;
+    const SC = C.top === 'waistcoat' ? C.stripe : C.shirt, cloth = C.legs !== 'shorts', shod = C.feet === 'boot' || C.feet === 'shoe' || C.feet === 'moc';
+    g.part(rigid(pelvis), 60);
+    g.loft([[0.78, 0.09, 0.08], [0.86, 0.165, 0.12], [1.04, 0.155, 0.112]], 6, C.shorts, { e: 0.85 });
+    g.part(hinge(chest, pelvis, 1.06, 0.075), 60);
+    g.loft([[hemY, 0.185 + cw, 0.14 + cw], [1.15, 0.163 + cw, 0.12 + cw], [1.31, 0.205 + cw, 0.132 + cw], [1.39, 0.17, 0.1], [1.442, 0.084, 0.076]], 6, C.top === 'vest' ? [C.shirt, C.shirt, C.shirt, C.skin] : C.shirt, { e: 0.85, capT: false });
+    if (C.apron) g.box(0.27, 0.4, 0.02, typeof C.apron === 'string' ? C.apron : '#d8ccb0', 0, 0.82, 0.16);
+    g.part(rigid(neck), 60);
+    g.loft([[1.39, 0.07, 0.07], [1.53, 0.064, 0.066]], 5, C.skin, { capB: false, capT: false });
+    g.part(rigid(head), 60);
+    g.ball(0, HEAD.C, 0.004, HEAD.RX, HEAD.RY, HEAD.RZ, 7, 4, C.skin);
+    const close = hairStyle === 'crop' || hairStyle === 'shaved', hk = close ? 1.04 : 1.08;
+    g.ball(0, HEAD.C + 0.016, -0.016, HEAD.RX * hk, HEAD.RY * hk, HEAD.RZ * hk, 7, 3, C.hair, { p0: close ? 0.3 : 0.12, capB: false });
+    if (!close) g.box(0.2, 0.12, 0.08, C.hair, 0, HEAD.C - 0.02, -0.09);      // the back of the hair, down to the nape
+    if (LONG[hairStyle] || hairStyle === 'bob' || hairStyle === 'pony') g.box(hairStyle === 'long' ? 0.24 : 0.09, hairStyle === 'bob' ? 0.14 : 0.26, 0.06, C.hair, 0, hairStyle === 'bob' ? 1.6 : 1.5, -0.13);
+    if (hairStyle === 'curls') g.ball(0, HEAD.C + 0.03, -0.01, HEAD.RX * 1.3, HEAD.RY * 1.2, HEAD.RZ * 1.3, 6, 3, C.hair, { p0: -0.1, capB: false });
+    if (F.beard === 'full') g.ball(0, HEAD.C - 0.06, 0.03, HEAD.RX * 0.95, HEAD.RY * 0.5, HEAD.RZ * 0.95, 6, 2, C.hair, { p1: 0, capT: false });
+    if (hasHat) {
+      g.part(rigid(hatPivot), 60);
+      if (hatKind === 'hat') { g.add(new THREE.CylinderGeometry(0.31, 0.31, 0.016, 8, 1), TRS(0, 1.722, -0.012), C.hatEdge); g.add(new THREE.CylinderGeometry(0.135, 0.16, 0.12, 7, 1), TRS(0, 1.785, -0.012), C.hat); }
+      else if (hatKind === 'souwester') { g.add(new THREE.CylinderGeometry(0.23, 0.25, 0.016, 8, 1), TRS(0, 1.7, -0.04, 0.12), C.hat); g.ball(0, 1.72, -0.012, 0.15, 0.11, 0.155, 7, 2, C.hat, { p0: 0, capB: false }); }
+      else g.ball(0, 1.705, -0.012, 0.155, 0.12, 0.16, 7, 2, hatKind === 'bandana' ? C.accent : C.hat, { p0: 0, capB: false });
+    }
+    for (const ar of [L, R]) {
+      const s = ar.side, ax = s * DIM.shX;
+      g.part(rigid(ar.sh), 60);
+      g.loft([[1.1, 0.062, 0.066, 0, ax], [1.42, 0.058, 0.062, 0, ax]], 5, C.sleeve === 'none' ? C.skin : C.sleeve === 'short' ? [SC] : SC);
+      g.part(hinge(ar.sh, ar.el, 1.08, 0.04), 60);
+      g.loft([[0.84, 0.042 + (C.sleeve === 'long' ? cw + 0.01 : 0), 0.046 + (C.sleeve === 'long' ? cw + 0.01 : 0), 0, ax], [1.1, 0.054, 0.057, 0, ax]], 5, C.sleeve === 'long' ? SC : C.skin, { capT: false, capB: C.sleeve === 'long' });
+      g.part(rigid(ar.hand), 60);
+      g.blob(ax, 0.775, 0.004, 0.026, 0.068, 0.05, C.skin, 0, 0, 0, 5, 3);
+    }
+    for (const lg of [LL, RL]) {
+      const hx = lg.side * DIM.hipX, legC = cloth ? C.shorts : C.skin;
+      g.part(rigid(lg.hip), 60);
+      g.loft([[0.5, 0.1, 0.11, 0, hx], [0.9, 0.1, 0.11, 0, hx]], 5, cloth ? C.shorts : C.shorts, { capT: false });
+      g.part(hinge(lg.hip, lg.knee, 0.46, 0.05), 60);
+      g.loft([[0.08, C.legs === 'slops' ? 0.09 : 0.05, C.legs === 'slops' ? 0.095 : 0.055, 0, hx], [0.52, 0.074, 0.08, 0, hx]], 5, legC, { capT: false });
+      g.part(rigid(lg.foot), 60);
+      g.box(0.105, 0.075, 0.25, shod ? C.boot : C.skin, hx, 0.04, 0.05);
+    }
+    const geo = g.build();
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.6);
+    geo.boundingBox = new THREE.Box3(new THREE.Vector3(-2.6, -1.7, -2.6), new THREE.Vector3(2.6, 3.5, 2.6));
+    return geo;
+  }
   // Two levels of detail on the same skeleton: the full model, and a far one (half the segments, no small parts).
   // opts.suit: the clothes worn in the water (a bathing costume), as outfit and colour overrides of this look. Its two
   // meshes are made now, so going in the water never waits for them; setSuit(on) swaps them in (the animator does it).
@@ -1099,12 +1150,14 @@ export function buildCharacter(opts = {}) {
     ({ C, F, hairStyle, hasHat, hatKind, build } = lookOf({ ...o, ...o.suit, palette: { ...(typeof o.palette === 'object' ? o.palette : PALETTES[o.palette] ?? {}), ...(o.suit.palette ?? {}) } }));
     suitBare = !!o.suit.bare;
     const pair = [makeGeo(false), makeGeo(true)];
+    suitCrowd = makeGeo(2);
     suitBare = false;
     ({ C, F, hairStyle, hasHat, hatKind, build } = keep);
     return pair;
   };
-  let geometry = makeGeo(false), geometryFar = makeGeo(true), suitGeo = suitPair(opts), suitOn = false, far = false;
-  const pickGeo = () => (suitOn && suitGeo ? suitGeo[far ? 1 : 0] : far ? geometryFar : geometry);
+  let suitCrowd = null;
+  let geometry = makeGeo(false), geometryFar = makeGeo(true), geometryCrowd = makeGeo(2), suitGeo = suitPair(opts), suitOn = false, far = 0;   // far: 0 near, 1 far, 2 crowd
+  const pickGeo = () => (suitOn && suitGeo ? (far === 2 ? suitCrowd : suitGeo[far]) : far === 2 ? geometryCrowd : far ? geometryFar : geometry);
   const mesh = new THREE.SkinnedMesh(geometry, material());
   mesh.name = 'character'; mesh.castShadow = true; mesh.receiveShadow = false;   // shadow-map texels are bigger than a face
   mesh.boundingSphere = geometry.boundingSphere.clone(); mesh.boundingBox = geometry.boundingBox.clone();
@@ -1112,12 +1165,15 @@ export function buildCharacter(opts = {}) {
   root.add(mesh);
   mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
   // LOD: the far model beyond about 24 m from the camera that draws the main view (rig.autoLOD = false to drive it by hand)
-  function setLOD(wantFar) { wantFar = !!wantFar; if (wantFar === far) return; far = wantFar; mesh.geometry = pickGeo(); }
+  // setLOD(level): false or 0 = near, true or 1 = far, 2 = the crowd model. rig.lod reads it back (0, 1 or 2).
+  function setLOD(level) { const L2 = level === 2 ? 2 : level ? 1 : 0; if (L2 === far) return; far = L2; mesh.geometry = pickGeo(); }
   function setSuit(on) { on = !!on; if (on === suitOn) return; suitOn = on; mesh.geometry = pickGeo(); }
   mesh.onBeforeRender = (renderer, scene, camera) => {
     if (!rig.autoLOD || !camera.isPerspectiveCamera || renderer.getRenderTarget()) return;
     const e = mesh.matrixWorld.elements, c = camera.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], d2 = dx * dx + dy * dy + dz * dz;
-    if (!far && d2 > 26 * 26) setLOD(true); else if (far && d2 < 22 * 22) setLOD(false);
+    let want = far;      // near to 26 m, far to 62 m, the crowd model beyond; each step back has a margin, so it never flickers
+    if (far === 0) { if (d2 > 26 * 26) want = d2 > 62 * 62 ? 2 : 1; } else if (far === 1) { if (d2 < 22 * 22) want = 0; else if (d2 > 62 * 62) want = 2; } else if (d2 < 58 * 58) want = d2 < 22 * 22 ? 0 : 1;
+    if (want !== far) setLOD(want);
   };
   // Wet look: cloth and hair go darker and a little bluer, skin just a touch. 0 = dry, 1 = just out of the water.
   const wetState = { w: 0, sets: null };
@@ -1127,7 +1183,7 @@ export function buildCharacter(opts = {}) {
     wetState.w = w;
     if (!wetState.sets) {
       const sk = [C.skin, C.skinShade, C.blush, C.cheek, C.lip, C.skinMid, C.lid, C.freckle, C.stubble, C.eyeWhite, C.eyeLight, C.iris, C.eye, C.mouth].map(col);
-      wetState.sets = [geometry, geometryFar, ...(suitGeo ?? [])].map((gm) => {
+      wetState.sets = [geometry, geometryFar, geometryCrowd, ...(suitGeo ?? []), ...(suitCrowd ? [suitCrowd] : [])].map((gm) => {
         const at = gm.attributes.color, base = at.array.slice(), k = new Float32Array(at.count);
         for (let i = 0; i < at.count; i++) { const r = base[i * 3], g2 = base[i * 3 + 1], b = base[i * 3 + 2]; k[i] = sk.some((c) => Math.abs(c.r - r) + Math.abs(c.g - g2) + Math.abs(c.b - b) < 0.004) ? 0.3 : 1; }
         return { at, base, k };
@@ -1161,7 +1217,7 @@ export function buildCharacter(opts = {}) {
     gripAmt[side] = a;
     const p = handPose[side];
     if (p === 'open') { fingers(ar, 0, 0, 0); ar.f1.rotation.z *= 0.15; ar.f2.rotation.z *= 0.15; ar.i1.rotation.z *= 0.1; ar.i2.rotation.z *= 0.1; ar.th.rotation.y -= -ar.side * 0.35; }
-    else if (p === 'point') fingers(ar, 1, 0.02, 0.85);
+    else if (p === 'point') { fingers(ar, 1, 0, 0.85); ar.i1.rotation.z *= 0.05; ar.i2.rotation.z *= 0.05; }
     else fingers(ar, a, a, a);
   }
   function setHandPose(side, pose) {
@@ -1301,8 +1357,9 @@ export function buildCharacter(opts = {}) {
     const h0 = height;
     ({ C, F, hairStyle, hasHat, hatKind, build, height } = lookOf(o));
     if (height !== h0) root.scale.multiplyScalar(height / h0);     // keeps any scale the caller put on top
-    const old = [geometry, geometryFar, ...(suitGeo ?? [])];
-    geometry = makeGeo(false); geometryFar = makeGeo(true); suitGeo = suitPair(o);
+    const old = [geometry, geometryFar, geometryCrowd, ...(suitGeo ?? []), ...(suitCrowd ? [suitCrowd] : [])];
+    suitCrowd = null;
+    geometry = makeGeo(false); geometryFar = makeGeo(true); geometryCrowd = makeGeo(2); suitGeo = suitPair(o);
     mesh.geometry = pickGeo();
     for (const gm of old) gm.dispose();
     const w = wetState.w; wetState.sets = null; wetState.w = -1; setWet(w);
@@ -1311,9 +1368,9 @@ export function buildCharacter(opts = {}) {
     return rig;
   }
   const lookFields = () => ({ outfit: { top: C.top, sleeve: C.sleeve, tuck: C.tuck, legs: C.legs, feet: C.feet, scarf: C.scarf, face: F }, hairStyle, hasHat, hatKind, palette: C, build, height,
-    stats: { triangles: geometry.attributes.position.count / 3, trianglesFar: geometryFar.attributes.position.count / 3, meshes: 1, bones: bones.length }, geometries: [geometry, geometryFar, ...(suitGeo ?? [])] });
+    stats: { triangles: geometry.attributes.position.count / 3, trianglesFar: geometryFar.attributes.position.count / 3, trianglesCrowd: geometryCrowd.attributes.position.count / 3, meshes: 1, bones: bones.length }, geometries: [geometry, geometryFar, ...(suitGeo ?? [])] });
   const rig = { root, mesh, pelvis, chest, neck, head, hat, mask, L, R, LL, RL, hand: handTool, handL, mats: { body: material() }, bones,
-    updateSecondary, setGrip, setHandPose, setLOD, setWet, setSuit, restyle, autoLOD: true, autoWet: true, get lod() { return far ? 1 : 0; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
+    updateSecondary, setGrip, setHandPose, setLOD, setWet, setSuit, restyle, autoLOD: true, autoWet: true, get lod() { return far; }, get wet() { return wetState.w; }, get suit() { return suitOn && !!suitGeo; }, face, dims: DIM,
     parts: { eyes, iris, lids, mouth, brows, hatPivot, ribbon, pony1, pony2, scarf, creel, hair: hairB }, ...lookFields() };
   root.userData.rig = rig;
   return rig;
