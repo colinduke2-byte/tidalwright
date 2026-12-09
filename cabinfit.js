@@ -63,7 +63,7 @@ export function buildFit(c) {
   // E at the forward end of the walk, on the doorway's side: what the second compartment is
   if (F && !S.sit) {
     const text = LOOK[F.name] || '';
-    if (text) out.spots.push({ id: 'fit-look', x: c.walkX * (c.door && c.door.dx < 0 ? -1 : 1), z: zf - 0.3, r: 0.3, label: `E look into the ${F.name}`, say: () => text });
+    if (text) out.spots.push({ id: 'fit-look', x: c.walkX * (c.door && c.door.dx < 0 ? -1 : 1), z: Math.min(zf - 0.3, S.walkZ1 ?? zf - 0.25), r: 0.35, label: `E look into the ${F.name}`, say: () => text });
   }
   void K; void xh; void yd; void sole; void za; void zx; void sole2;
   return out;
