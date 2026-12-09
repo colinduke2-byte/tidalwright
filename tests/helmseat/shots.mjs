@@ -1,6 +1,6 @@
 // The helmsman on his seat, one picture per boat (helmseats.js). Each boat is sailed for a few seconds on a beam reach in a
 // fresh breeze, so she heels as she does in play, then shot from close on her windward quarter and from abeam to leeward.
-//   node --import ./tests/zone/on-index.mjs tests/helmseat/shots.mjs [out dir, default p6shots/helmseat] [boat ids or tiers, default all] [label]
+//   node --import ./tests/zone/on-index.mjs tests/helmseat/shots.mjs [out dir, default p6shots/helmseat] [boat ids or tiers, or all (default)] [label]
 import { open } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 const out = process.argv[2] || 'p6shots/helmseat', label = process.argv[4] || 'now';
@@ -9,7 +9,7 @@ const h = await open('index.html', 'play=1', { width: 1000, height: 700 });
 await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
 console.log('page open');
 const ids = await h.ev(async () => (await import('/shipyard.js')).TIERS.map((t) => t.id));
-const want = process.argv[3] ? process.argv[3].split(',').map((s) => (/^\d+$/.test(s) ? ids[+s] : s)) : ids;
+const want = process.argv[3] && process.argv[3] !== 'all' ? process.argv[3].split(',').map((s) => (/^\d+$/.test(s) ? ids[+s] : s)) : ids;
 const files = [];
 for (const id of want) {
   const info = await h.ev(async (id) => {
@@ -25,10 +25,9 @@ for (const id of want) {
     await h.ev(([info, view]) => {
       const tw = window.__tw, B = tw.boat, c = tw.camera, f = { x: Math.sin(B.heading), z: Math.cos(B.heading) }, px = f.z, pz = -f.x;
       const side = Math.sign(B.debug.model.captain.position.x) || 1;   // the windward side (+x port)
-      if (view === 'quarter') c.position.set(info.x - f.x * 2.6 + px * side * 1.6, info.y + 1.1, info.z - f.z * 2.6 + pz * side * 1.6);
-      else c.position.set(info.x - px * side * 2.4 + f.x * 0.2, info.y + 0.35, info.z - pz * side * 2.4 + f.z * 0.2);
+      if (view === 'quarter') c.position.set(info.x - f.x * 3.0 + px * side * 1.9, info.y + 1.2, info.z - f.z * 3.0 + pz * side * 1.9);
+      else c.position.set(info.x - px * side * 2.8 + f.x * 0.3, info.y + 0.45, info.z - pz * side * 2.8 + f.z * 0.3);
       c.lookAt(info.x, info.y + 0.25, info.z); c.updateMatrixWorld();
-      tw.cam.freezeView = true;
     }, [info, view]);
     await h.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
     const f = `${out}/${id}-${view}-${label}.png`; await h.page.screenshot({ path: f, timeout: 240000 }); files.push(f);

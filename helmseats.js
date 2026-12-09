@@ -20,7 +20,7 @@ export const HELM = {
   seatUp: 0.303,          // m: the seat's top above the captain group (the seat of the shorts rests on it)
   seatAft: 0.15,          // m: the seat runs from this far aft of the group ...
   seatFwd: 0.06,          // ... to this far forward of it (his thighs go on over its front edge; the tiller hand is ahead of it)
-  board: 0.045,           // m: the seat board's thickness (its underside stays clear of the tiller swinging under it)
+  board: 0.03,            // m: the seat board's thickness (its underside stays clear of the tiller, and of a dressed tiller's grip, swinging under it)
   footDown: 0.072,        // m: the soles of his shoes under the group: the top of the foot grating
   footZ: [0.32, 0.67],    // m: the foot grating, fore and aft of the group (the soles are at 0.36 to 0.58)
   footX: 0.62,            // m: the grating's half width (his feet go 0.21 either side of him, and he sits up to 0.38 to windward)
@@ -81,7 +81,7 @@ export function buildHelmSeat(B, G, K) {
   const S = styleOf(G), b = seatBox(0.78), cz = (b.z0 + b.z1) / 2, dz = b.z1 - b.z0, w = b.x1 - b.x0;
   B.tag('helmseat');
   B.box(w, HELM.board, dz, col(K, S.top), 0, b.top - HELM.board / 2, cz);                     // the seat board
-  B.box(w - 0.02, 0.012, 0.03, col(K, 'dark'), 0, b.top - HELM.board - 0.006, b.z1 - 0.03);    // a stiffener under its front edge
+  for (const sx of [1, -1]) B.box(0.16, 0.025, 0.03, col(K, 'dark'), sx * 0.6, b.top - HELM.board - 0.0125, b.z1 - 0.03);   // knees under its front edge, outboard of the tiller's swing
   for (const sx of [1, -1]) {
     const x = sx * HELM.coamX, h = b.under - HELM.coamTop;
     if (S.solidEnds) B.box(HELM.coamW + 0.02, h, dz, col(K, S.end), x, HELM.coamTop + h / 2, cz);        // a solid end on each coaming

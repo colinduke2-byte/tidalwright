@@ -9,7 +9,7 @@
 //   clip  any vertex of hips, thighs or feet inside the boat (under a top face, more than 3 mm): fails (an open boat's helmsman is
 //         measured once he has slid across after a tack: on the dinghy and the skiff he crosses over the tiller)
 //   hand  the steering hand to its point on the tiller, once he has slid up to windward after a tack: fails above 8 cm
-//   tiller the tiller swung hard over both ways never reaches into the seat
+//   tiller the tiller swung hard over both ways stays 2 cm under the seat board (room for a dressed tiller's grip)
 // Both the local helmsman (player.js: the animator with the tiller hand) and a friend at the helm (crew.js: poseSeated and
 // poseRemoteHelm) are measured. Exit code 1 on any failure.
 import * as THREE from 'three';
@@ -21,6 +21,7 @@ const { buildCharacter, poseSeated, createAnimator } = await import('../../chara
 const { helmLean, poseRemoteHelm, seatBox, HELM } = await import('../../helmseats.js');
 
 const LIM = { gap: 0.03, clip: 0.003, hand: 0.08 };
+const CLEAR = 0.02;   // m the bare tiller keeps under the seat board, for the grips and knots ownership.js dresses it with
 const want = process.argv[2] ? process.argv[2].split(',') : null;
 const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -40, spawn: { x: 0, z: 0, heading: 0 } });
@@ -171,14 +172,14 @@ for (const run of runs) {
       model.tiller.rotation.y = r; model.root.updateMatrixWorld(true);
       const inv = new THREE.Matrix4().copy(model.root.matrixWorld).invert();
       model.tiller.traverse((o) => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
-        for (let i = 0; i < pa.count; i++) { P.fromBufferAttribute(pa, i).applyMatrix4(m); if (P.x > sb.x0 && P.x < sb.x1 && P.z > sb.z0 && P.z < sb.z1 && P.y > sb.under) tillerHit = Math.max(tillerHit, P.y - sb.under); } });
+        for (let i = 0; i < pa.count; i++) { P.fromBufferAttribute(pa, i).applyMatrix4(m); if (P.x > sb.x0 && P.x < sb.x1 && P.z > sb.z0 && P.z < sb.z1 && P.y > sb.under - CLEAR) tillerHit = Math.max(tillerHit, P.y - (sb.under - CLEAR)); } });
     }
     model.tiller.rotation.y = 0;
-    if (tillerHit > 0.002) fails.push(`the tiller reaches ${(tillerHit * 100).toFixed(1)} cm into the seat`);
+    if (tillerHit > 0.002) fails.push(`the tiller comes ${(tillerHit * 100).toFixed(1)} cm too close under the seat`);
   }
   if (fails.length) bad++;
   const r = (x) => +(x * 100).toFixed(1);
-  console.log(`${fails.length ? 'FAIL' : 'ok  '} ${run.id.padEnd(17)} heel to ${worst.heel.toFixed(1)} deg: hips ${r(worst.hips)} cm, feet ${r(worst.foot)} cm, clip ${r(worst.clip)} cm${worst.clipAt ? ` (${worst.who} ${worst.clipAt[0]} at ${worst.clipAt[1]})` : ''}, hand ${r(worst.hand)} cm, tiller into seat ${r(tillerHit)} cm`);
+  console.log(`${fails.length ? 'FAIL' : 'ok  '} ${run.id.padEnd(17)} heel to ${worst.heel.toFixed(1)} deg: hips ${r(worst.hips)} cm, feet ${r(worst.foot)} cm, clip ${r(worst.clip)} cm${worst.clipAt ? ` (${worst.who} ${worst.clipAt[0]} at ${worst.clipAt[1]})` : ''}, hand ${r(worst.hand)} cm, tiller too close under the seat ${r(tillerHit)} cm`);
   for (const f of fails.slice(0, 4)) console.log('       ' + f);
   if (fails.length > 4) console.log(`       ... ${fails.length - 4} more`);
   rows.push({ id: run.id, fails: fails.length });
