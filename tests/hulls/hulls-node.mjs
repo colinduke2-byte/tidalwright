@@ -60,7 +60,7 @@ for (const t of Object.keys(H.HULLS).map(Number)) {
 // the ketch's and the junk's own long keels (as deep as the old plate: -1.511 and -1.032 at its underside; the keel's
 // closing row on the centre line goes 0.035 * sqrt(keelK) further, as on every long keel)
 { const Y = await import('../../shipyard.js');
-  for (const [id, plate, heel] of [['ketch', -1.511, -2.62], ['junk', -1.032, -2.4]]) {
+  for (const [id, plate, heel] of [['ketch', -1.511, -2.655], ['junk', -1.032, -2.4]]) {
     const t = Y.tierOf(id), G = S.RIG[t];
     if (!H.keelOf(G)) { fail(`${id}: no long keel`); continue; }
     S.refitBoatModel(model, ocean.look, { tier: t, up: {}, look: {} });
@@ -69,6 +69,14 @@ for (const t of Object.keys(H.HULLS).map(Number)) {
     const want = plate - 0.035 * Math.sqrt(G.keelK);
     if (nan || Math.abs(y - want) > 0.01) fail(`${id}: keel bottom ${y.toFixed(3)}, want ${want.toFixed(3)}`);
     if (Math.abs(zAft - heel) > 0.02) fail(`${id}: keel heel at ${zAft.toFixed(2)}, want ${heel}`);
+    if (id === 'ketch') for (const up of [{}, { rudder: 3 }]) {   // her rudder hangs on the heel and stops at the keel's foot
+      S.refitBoatModel(model, ocean.look, { tier: t, up, look: {} });
+      let ry = 9, rz = -9; model.tiller.updateMatrixWorld(true); const inv = model.root.matrixWorld.clone().invert(), v = new THREE.Vector3();
+      model.tiller.traverse((o) => { if (!o.isMesh) return; const q = o.geometry.attributes.position; for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv); if (v.y < -0.5) { ry = Math.min(ry, v.y); rz = Math.max(rz, v.z); } } });
+      if (Math.abs(ry - want) > 0.08) fail(`ketch rudder foot ${ry.toFixed(3)}, keel ${want.toFixed(3)}`);
+      if (rz > heel + 0.005) fail(`ketch rudder reaches z ${rz.toFixed(3)}, into the keel's heel at ${heel}`);
+      console.log(`ketch rudder (level ${up.rudder | 0}): foot ${ry.toFixed(3)} m, leading edge z ${rz.toFixed(3)}`);
+    }
     console.log(`${id}: long keel, bottom ${y.toFixed(3)} m, heel at z ${zAft.toFixed(2)}`);
   }
   for (const id of ['sloop', 'yacht', 'lugger', 'catamaran']) if (H.keelOf(S.RIG[Y.tierOf(id)]) && !H.HULLS[Y.tierOf(id)]) fail(`${id}: given a long keel`);

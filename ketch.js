@@ -60,6 +60,7 @@ export const KETCH = {
     smoker: { x: 1.22, z: -0.8 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
     fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)   // the tender in her chocks on the foredeck (crew.js keeps the crew off it)
     post: 0.8, plateY: 0.62,   // her rudder stock shows under the counter; her name sits high on her short transom
+    rudderK: 1.3,   // her rudder hangs on the heel of her long keel (hulls.js OWN_KEELS) and stops at its foot (drawn only; ship.js reads keelK for the blade elsewhere)
   },
   // the tender: where she lies upside down on the foredeck, and her size (m)
   tender: { z0: 6.7, len: 2.3, beam: 1.0 },

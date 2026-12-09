@@ -42,7 +42,7 @@ export const hullOf = (tier) => HULLS[tier] || null;
 // her forefoot kept down (no cut-away) so she tracks and lies quiet hove-to. The junk: a long shallow keel timber under her
 // flat floors, reaching full depth early and running nearly her whole length (her deep rudder does the work).
 export const OWN_KEELS = {
-  ketch: { fwd: 0.86, toe: 0.62, root: 0.13, foot: 0.1, heel: -2.62 },   // (heel: her sternpost carried aft to the rudder's stock)
+  ketch: { fwd: 0.86, toe: 0.62, root: 0.13, foot: 0.1, heel: -2.655 },   // (heel: her sternpost carried aft to the rudder's stock)
   junk: { fwd: 0.88, toe: 0.82, root: 0.15, foot: 0.12 },
 };
 /** The long keel's shape for a RIG entry (null: she has none of this kind). */

@@ -2970,16 +2970,19 @@ function buildPartTiers(B, D, G, up, glass) {
 }
 // The better rudders (in the tiller's own frame, added to the broad blade and end plate that refitBoatModel builds): the racing
 // rudder is bronze-strapped with a brass-bound tiller; the spade rudder has a fuller foil, a wide bronze end plate and a tiller extension.
+// The rudder blade's centre (tiller frame) for a blade rw times the plain one's chord: z where it hangs free; a rudder hung on a
+// long keel's heel (G.rudderK) keeps its leading edge on the sternpost and grows aft.
+function rudderZc(G, kk, rw, z) { return G.rudderK ? z + (rw - 1) * (0.08 - 0.2 * (0.7 + 0.3 * kk)) : z; }
 function buildRudderTier(TB, G, lv) {
   if (lv < 2) return;
-  const kk = G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk, zc = 0.3 - 0.08 * 0.45, yb = yc - H / 2, best = lv > 2;
+  const kk = G.rudderK || G.keelK || 1, H = 0.95 * kk, W = 0.4 * 1.45 * (0.7 + 0.3 * kk), yc = -1.205 - 0.475 * kk, zc = rudderZc(G, kk, 1.45, 0.3 - 0.08 * 0.45), yb = yc - H / 2, best = lv > 2;
   for (const u of [0.3, 0, -0.3]) TB.box(0.092, 0.04, W + 0.03, BRONZE, 0, yc + H * u, zc);
   TB.box(0.1, 0.036, 0.13, C.brass, 0, 0.088, -0.02);                                                   // a cap on the rudder head
   for (const u of best ? [0.1, 0.36, 0.62] : [0.1, 0.5]) TB.geo(new THREE.CylinderGeometry(0.045 - 0.012 * u, 0.046 - 0.012 * u, 0.045, 8), best ? BRONZE : C.brass, TB.at(0, 0.02 + 0.08 * u, 1.22 * u, Math.PI / 2 - 0.065, 0, 0));
   if (best) {
-    plate(TB, [[zc + W / 2 - 0.01, yb + 0.03], [zc + W / 2 + 0.17, yb + 0.03], [zc + W / 2 - 0.01, yb + 0.55 * kk]], 0.06, C.bottom);   // the balance ahead of the post
+    if (!G.rudderK) plate(TB, [[zc + W / 2 - 0.01, yb + 0.03], [zc + W / 2 + 0.17, yb + 0.03], [zc + W / 2 - 0.01, yb + 0.55 * kk]], 0.06, C.bottom);   // the balance ahead of the post (none on a rudder hung on a keel)
     plate(TB, [[zc - W / 2 + 0.01, yb + H - 0.06], [zc - W / 2 + 0.01, yb + 0.05], [zc - W / 2 - 0.15, yc - 0.1 * kk]], 0.05, C.bottom);   // a fuller trailing edge
-    TB.box(0.16, 0.04, W + 0.36, BRONZE, 0, yb - 0.005, zc + 0.01);
+    TB.box(0.16, 0.04, W + (G.rudderK ? 0.03 : 0.36), BRONZE, 0, yb - 0.005, zc + (G.rudderK ? 0 : 0.01));   // (the shoe under the foot; under the balance where there is one)
     TB.rod(V(0, 0.112, 0.5), V(0, 0.136, 1.16), 0.013, 0.011, C.trim, 5, true); TB.geo(new THREE.SphereGeometry(0.022, 6, 4), C.brass, TB.at(0, 0.112, 0.5));   // the tiller extension, stowed along the tiller
   }
 }
@@ -3168,7 +3171,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       far += STREAM_SEG * 4; near += STREAM_SEG * 4; }
 
     // Tiller and rudder: a longer blade under a deeper hull, a broader one with the rudder upgrade.
-    const kk = G.keelK || 1, rw = up.rudder ? 1.45 : 1;
+    const kk = G.rudderK || G.keelK || 1, rw = up.rudder ? 1.45 : 1;   // (rudderK: a blade that stops at the foot of her long keel)
     model.tiller.position.set(0, 0.9, STERN_Z + 0.1);
     const TB = makeBatch();
     if (G.small) { model.tiller.position.set(0, G.small === 'dinghy' ? 0.47 : 0.52, STERN_Z); smallTiller(TB, G, up); }
@@ -3178,8 +3181,8 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (G.cat) { model.tiller.position.z += 0.3; X.rudders = FLEET.buildCatRudders(G, KIT, M.tiller, add, up.rudder | 0); far += X.rudders.triangles; }
     else if (G.yacht) { X.rudders = YACHT.buildRudder(G, KIT, M.tiller, add, up.rudder | 0, TB); far += X.rudders.triangles; } else {   // (a rudder on each hull; the helm's tiller is on the after beam)
     if (G.junk) JUNKS.buildJunkRudder(TB, G, KIT, up.rudder | 0); else {   // (her big rudder hangs abaft her transom)
-    HULLS.buildRudderBlade(TB, C.bottom, 0.3 - 0.08 * (rw - 1), -1.205 - 0.475 * kk, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
-    if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, 0.3 - 0.03);   // an end plate on the bigger blade
+    HULLS.buildRudderBlade(TB, C.bottom, rudderZc(G, kk, rw, 0.3 - 0.08 * (rw - 1)), -1.205 - 0.475 * kk, 0.95 * kk, 0.4 * rw * (0.7 + 0.3 * kk));   // a shaped blade (hulls.js)
+    if (up.rudder) TB.box(0.09, 0.08, 0.44 * rw, C.metal, 0, -1.2 - 0.95 * kk, rudderZc(G, kk, rw, 0.3 - 0.03));   // an end plate on the bigger blade
     if (G.post) TB.box(0.06, G.post, 0.09, C.trim, 0, -1.215 + G.post / 2, 0.3 + 0.14);   // (a shallow counter: the post shows between the blade and the hull)
     buildRudderTier(TB, G, up.rudder | 0);
     } } }
