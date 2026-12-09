@@ -45,7 +45,7 @@ export const SPOUT = {
   // Stages by age (s): [starts, complete]. The last `fade` seconds everything lifts away again.
   stage: { spot: [0, 18], streaks: [14, 34], ring: [30, 50], funnel: [44, 72], fade: 26 },
   top: 230,              // height of the cloud base it hangs from (m; the lightning's too)
-  spotR: 24,             // radius of the dark spot on the water (m)
+  spotR: 34,             // radius of the dark spot on the water (m)
   core: 14,              // radius of the foot of the funnel: inside it a boat is thrown (m)
   reach: 120,            // beyond this a boat feels nothing (m)
   wind: 9,               // how fast the air turns at the edge of the foot (m/s)
@@ -161,7 +161,7 @@ const FUNNEL_GLSL = /* glsl */`
     float s = sin(v * 3.14159);
     return uLean * pow(v, 1.4) + vec2(sin(v * 5.2 + uT * 0.5 + uPh), cos(v * 4.1 - uT * 0.37 + uPh * 1.7)) * (8.0 * s * (0.35 + 0.65 * v));
   }
-  float twRadius(float v) { return 1.7 + 2.4 * v + 30.0 * pow(v, 3.2); }
+  float twRadius(float v) { return 3.0 + 5.0 * v + 30.0 * pow(v, 3.0); }
 `;
 function tube(nu, nv) {
   const pos = new Float32Array((nu + 1) * (nv + 1) * 3), idx = [];
@@ -178,12 +178,12 @@ function createLook(look, shared) {
     uDark: shared.uDark, uLight: shared.uLight, uFoam: shared.uFoam, uFogCol: shared.uFogCol, uFog: shared.uFog, uScale: shared.uScale,
   };
   const FOG = /* glsl */`uniform vec3 uFogCol; uniform vec2 uFog; varying float vDist;
-    vec3 twFog(vec3 c) { return mix(c, uFogCol, smoothstep(uFog.x, uFog.y, vDist) * 0.72); }`;
+    vec3 twFog(vec3 c) { return mix(c, uFogCol, smoothstep(uFog.x, uFog.y, vDist) * 0.55); }`;
   const END = /* glsl */`
         #include <tonemapping_fragment>
         #include <colorspace_fragment>`;
   const funnel = new THREE.Mesh(tube(28, 44), new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`${FUNNEL_GLSL}
       uniform float uTouch;
       varying float vV, vU, vRim, vDist, vTip;
@@ -200,19 +200,19 @@ function createLook(look, shared) {
       varying float vV, vU, vRim, vTip;
       void main() {
         float band = 0.5 + 0.5 * sin(vU * 6.28318 * 5.0 + vV * 44.0 * uSpin - uT * 8.0 * uSpin);
-        float a = (0.2 + 0.62 * pow(vRim, 1.5)) * (0.72 + 0.28 * band) * uK * smoothstep(0.0, 0.05, uGrow) * (1.0 - 0.5 * smoothstep(0.82, 1.0, vV));
+        float a = (0.42 + 0.5 * pow(vRim, 1.5)) * (0.72 + 0.28 * band) * uK * smoothstep(0.0, 0.05, uGrow) * (1.0 - 0.5 * smoothstep(0.82, 1.0, vV));
         if (a < 0.004) discard;
         gl_FragColor = vec4(twFog(mix(uDark, uLight, vRim * 0.55 + band * 0.18)), a);
         ${END}
       }`,
   }));
   const sheath = new THREE.Mesh(tube(24, 6), new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`uniform vec3 uBase; uniform float uT, uSpin;
       varying float vV, vU, vRim, vDist;
       void main() {
         float v = position.y, a = position.x * 6.28318 + uT * 0.9 * uSpin;
-        float r = 7.0 + 10.0 * v + 1.2 * sin(a * 3.0 + uT * 2.0);
+        float r = 8.0 + 11.0 * v + 1.2 * sin(a * 3.0 + uT * 2.0);
         vec3 n = vec3(cos(a), 0.0, sin(a)), p = uBase + vec3(0.0, v * 17.0 - 0.4, 0.0) + n * r;
         vRim = 1.0 - abs(dot(n, normalize(p - cameraPosition))); vV = v; vU = position.x; vDist = distance(p, cameraPosition);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -239,7 +239,7 @@ function createLook(look, shared) {
       varying float vA, vDist;
       void main() {
         float life = fract(position.z + uT * (0.22 + 0.3 * aW));
-        float r = mix(5.0, 17.0, position.y) * (0.7 + 0.6 * life);
+        float r = mix(6.0, 19.0, position.y) * (0.7 + 0.6 * life);
         float a = position.x * 6.28318 + uSpin * uT * 9.0 / r;
         vec3 p = uBase + vec3(cos(a) * r, life * mix(3.0, 24.0, aW), sin(a) * r);
         vec4 mv = viewMatrix * vec4(p, 1.0);
@@ -254,7 +254,7 @@ function createLook(look, shared) {
       }`,
   }));
   const cloud = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`${FUNNEL_GLSL}
       varying float vR, vDist;
       void main() { vec2 ax = twAxis(1.0); vec3 p = uBase + vec3(ax.x + position.x * 210.0, uTop + 6.0, ax.y + position.z * 210.0);
@@ -331,7 +331,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     shared.uT.value = t;
     if (look) {
       shared.uFogCol.value.copy(look.fogCol.value); shared.uFoam.value.copy(look.foam.value);
-      shared.uDark.value.copy(look.fogCol.value).multiplyScalar(0.34); shared.uLight.value.copy(look.fogCol.value).multiplyScalar(0.82);
+      shared.uDark.value.copy(look.fogCol.value).multiplyScalar(0.22); shared.uLight.value.copy(look.fogCol.value).multiplyScalar(0.62);
       const n = look.fogNear && look.fogNear.value, f = look.fogFar && look.fogFar.value;
       if (Number.isFinite(n) && Number.isFinite(f) && f > n) shared.uFog.value.set(n, f);
     }

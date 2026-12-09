@@ -42,7 +42,7 @@ export const ROGUE = {
     sternK: 0.62,        // and dead astern (she is pooped, and may broach)
     wallBeamK: 1.25,     // a wall of water on the beam hits harder still
     noWay: 1.2,          // below this speed (m/s) she has no steerage: the bow falls off and she takes more
-    noWayK: 0.6,         // the least share she takes without steerage
+    noWayK: 0.45,        // the least share she takes without steerage
     overboard: 0.7,      // from this blow up, whoever is on deck goes over the side
     least: 0.12,         // a blow under this is not felt
     max: 1.5,            // the hardest blow (boat.knock's limit)

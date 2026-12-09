@@ -726,9 +726,9 @@ const WATER_FRAG = /* glsl */`
       if (sr < 3.2) {
         float arms = sin(atan(sd.y, sd.x) * 3.0 + log(sr + 0.06) * 5.5 - uSpoutB.x + (n2 - 0.5) * 1.6);
         float reach = (1.0 - smoothstep(1.2, 3.2, sr)) * smoothstep(0.12, 0.5, sr) * uSpoutB.y;
-        col = mix(col, cDeep * 0.55, max((1.0 - smoothstep(0.5, 1.05, sr)) * uSpout.w * 0.7, smoothstep(0.25, 0.9, -arms) * reach * 0.45));
-        lace = max(lace, smoothstep(0.35, 0.95, arms) * reach * 0.55);
-        float sring = exp(-(sr - 0.5) * (sr - 0.5) / 0.03) * uSpoutB.z;
+        col = mix(col, cDeep * 0.4, max((1.0 - smoothstep(0.5, 1.05, sr)) * uSpout.w * 0.85, smoothstep(0.25, 0.9, -arms) * reach * 0.55));
+        lace = max(lace, smoothstep(0.3, 0.9, arms) * reach * 0.8);
+        float sring = exp(-(sr - 0.36) * (sr - 0.36) / 0.02) * uSpoutB.z;
         foam = max(foam, smoothstep(0.4, 0.75, sring + (fn - 0.5) * 0.5));
         lace = max(lace, smoothstep(0.15, 0.6, sring * (0.6 + 0.6 * n2)) * 0.7);
       }
