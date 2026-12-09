@@ -45,9 +45,11 @@ export function hudZoom(w = typeof innerWidth === 'number' ? innerWidth : 1280, 
   const unit = Math.min(2, Math.max(1, 0.000667 * Math.min(w, h) + 0.4815));
   return Math.max(1, Math.min(unit, w / 1100));
 }
+let textScale = 1;   // controls-settings.js: the Larger text option (1, 1.25 or 1.5) multiplies the zoom
+export function setHudTextScale(s) { textScale = Number(s) > 0 ? Number(s) : 1; return setHudVars(); }
 export function setHudVars() {
   if (typeof document === 'undefined' || !document.documentElement) return 1;
-  const z = +hudZoom().toFixed(4), st = document.documentElement.style;
+  const z = +(hudZoom() * textScale).toFixed(4), st = document.documentElement.style;
   st.setProperty('--hud-z', String(z)); st.setProperty('--hud-px', z + 'px'); st.setProperty('--hud-w', (innerWidth / z).toFixed(1) + 'px');
   return z;
 }

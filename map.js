@@ -357,6 +357,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     if (ns === goal.s) goal = null;
   }
   const me = () => (player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position);
+  let altIcon = null;  // controls-settings.js: colour-blind-safe markers, (ctx, kind) => true when it drew the marker
   let blind = false;   // star voyage (starvoyage.js): no marker for you, your boat or the waypoint, no trail, no centring on you
   let blindText = '';  // wayfinder.js: its own line under the map while blind (setBlind's second argument)
   function centreOnMe() { if (blind) return; goal = null; view.cx = me().x; view.cz = me().z; clampView(); }
@@ -485,6 +486,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   }
   function icon(kind, x, y) {
     ctx.save(); ctx.translate(x, y); ctx.scale(k, k); x = 0; y = 0;
+    if (altIcon && altIcon(ctx, kind, DARK)) { ctx.restore(); return; }
     if (kind === 'market') { poly([x - 8, y - 2, x - 6, y - 8, x + 6, y - 8, x + 8, y - 2], '#ffb36b', DARK); poly([x - 6, y - 2, x + 6, y - 2, x + 6, y + 6, x - 6, y + 6], '#f6e7c8', DARK); }
     else if (kind === 'hut') { poly([x - 8, y - 1, x, y - 8, x + 8, y - 1], '#c98a58', DARK); poly([x - 6, y - 1, x + 6, y - 1, x + 6, y + 6, x - 6, y + 6], '#e8d4ae', DARK); }
     else if (kind === 'wreck') { ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6); ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6); ctx.lineWidth = 5; ctx.strokeStyle = DARK; ctx.stroke(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#e6eef2'; ctx.stroke(); }
@@ -805,6 +807,8 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     get ready() { return queue.length === 0 && [...recs.values()].every((r) => r.mode === 'ready' || r.mode === 'fallback'); },
     get waypoint() { return waypoint ? { ...waypoint } : null; },
     setWaypoint, clearWaypoint, setView, centreOnMe,
+    /** controls-settings.js: draw markers with fn(ctx, kind, dark) instead (it returns false for kinds it leaves alone); null for the standard look. */
+    setAltIcon(fn) { altIcon = typeof fn === 'function' ? fn : null; },
     /** Star voyage hook (starvoyage.js): true hides you, your boat and the waypoint (and the edge marker), stops the explored trail and ignores new waypoints; false brings them back. The saved waypoint is kept. */
     setBlind(on, text = '') { blind = !!on; blindText = blind && typeof text === 'string' ? text : ''; if (isOpen) { if (blind) fitWorld(); updateStat(); } },
     get blind() { return blind; },
