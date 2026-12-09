@@ -789,7 +789,7 @@ export function buildCharacter(opts = {}) {
   }
   g.proxy(FACE);
   g.part(rigid(head), 62);
-  if (F.freckles) g.det(() => { for (const [fx, fy] of [[0.03, -0.03], [0.045, -0.022], [0.058, -0.034], [0.04, -0.042], [-0.03, -0.03], [-0.045, -0.022], [-0.058, -0.034], [-0.04, -0.042], [0.012, -0.02], [-0.012, -0.02]]) g.at(TRS(fx, EY + fy, faceZ(fx, EY + fy) + 0.0012, 0, faceYaw(fx, EY + fy), 0)).add(new THREE.CircleGeometry(0.0034, 6), null, C.freckle).at(null); });   // soft round freckles, not square pixels
+  if (F.freckles) g.det(() => { for (const [fx, fy] of [[0.03, -0.03], [0.045, -0.022], [0.058, -0.034], [0.04, -0.042], [-0.03, -0.03], [-0.045, -0.022], [-0.058, -0.034], [-0.04, -0.042], [0.012, -0.02], [-0.012, -0.02]]) g.at(TRS(fx, EY + fy, faceZ(fx, EY + fy) + 0.0012, 0, faceYaw(fx, EY + fy), 0)).add(new THREE.CircleGeometry(0.0027, 6), null, C.freckle).at(null); });   // soft round freckles, not square pixels
   if (F.beard !== 'none') {        // a short full beard round the jaw with a moustache, or just a shadow of stubble
     g.part(rigid(head), 70);
     const full = F.beard === 'full', k = full ? 1.085 : 1.016, uTop = full ? -0.2 : -0.36, uLip = full ? -0.7 : -0.74;
