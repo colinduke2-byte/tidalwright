@@ -273,8 +273,8 @@ export function applyWaterTint(mat, onShader, key = '') {
         float twHk = smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vTwWorld.y));
         float twFh = twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0)));   // the melt of the sea at its foot, for land and sails
         twHk = max(twHk * uHazeP.z, twFh);
-        vec4 twIa = twIsleAir(vTwWorld, twHd); twHk = 1.0 - (1.0 - twHk) * (1.0 - twIa.a);   // the island's own tint and low mist, from afar
-        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)) * twIa.rgb, 1.0)).rgb, twHk);
+        vec4 twIa = twIsleAir(vTwWorld, twHd); twHk = 1.0 - (1.0 - twHk) * (1.0 - twIa.a);   // the island's own tint and low mist, from afar (no tint where the foot melts into the sea)
+        if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)) * mix(twIa.rgb, vec3(1.0), twFh), 1.0)).rgb, twHk);
         #endif
         }`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
