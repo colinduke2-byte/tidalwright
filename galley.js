@@ -78,14 +78,14 @@ const K = { enamel: '#24272b', rim: '#33383d', coal: '#2e2825', grate: '#aab2b6'
 export function deckPlan(tier, geo) {
   const own = tier | 0; tier = kin(tier);
   if (!(tier >= 0 && tier <= 3)) return null;
-  const taff = geo.taff ?? TAFF[tier], zr = -3.05, yr = geo.sheer(zr) + taff, bx = geo.beam(zr) * 0.985 - 0.03;
-  const edge = (z) => geo.half(z, geo.sheer(z) - geo.bul);
+  const taff = geo.taff ?? TAFF[tier], dz = geo.dz || 0, zr = -3.05 + dz, yr = geo.sheer(zr) + taff, bx = geo.beam(zr) * 0.985 - 0.03;
+  const deck = (z) => (geo.deck ? geo.deck(z) : geo.sheer(z) - geo.bul), edge = (z) => geo.half(z, deck(z));   // (geo.deck: a raised sheer leaves the deck below it)
   const P = { tier, rail: { z: zr, y: yr, bx }, grill: null, smoker: null, livewell: null, icebox: null };
   // the kettle grill hangs over the stern from the rail, aft of the cockpit, above the name plate
   const r = 0.17, gx = geo.grillX ?? GRILL_X(tier, bx);   // (geo.grillX: the racing yacht's, off the centre line, clear of her tiller)
-  P.grill = { x: gx, z: -3.62, y: Math.max(yr - 0.05, geo.sheer(-3.3) + 0.3), r };
+  P.grill = { x: gx, z: -3.62 + dz, y: Math.max(yr - 0.05, geo.sheer(-3.3 + dz) + 0.3), r };   // (geo.dz: a counter carries the stern aft)
   if (tier >= 2) {
-    const at = SMOKER_AT[own] || geo.smoker || (geo.G && geo.G.smoker), sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = geo.sheer(sz) - geo.bul;
+    const at = SMOKER_AT[own] || geo.smoker || (geo.G && geo.G.smoker), sz = at ? at.z : SMOKER_Z[tier], sx = at ? at.x : edge(sz) - SMOKER_IN[tier], y = deck(sz);
     const room = geo.ceil ? geo.ceil(sx, sz) - 0.06 - (y + 0.1) - 0.45 : 0.78;   // the pipe and its cap add 0.45; a boom sweeps over the side deck
     P.smoker = { x: sx, z: sz, y, w: 0.4, d: 0.36, h: clamp(room, 0.42, 0.78) };
   }

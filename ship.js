@@ -45,15 +45,38 @@ function fair(arr, z) {
     : (arr[k + 1] - arr[k - 1]) / (HZ[k + 1] - HZ[k - 1]));
   return (2 * u3 - 3 * u2 + 1) * arr[i] + (u3 - 2 * u2 + u) * h * m(i) + (-2 * u3 + 3 * u2) * arr[i + 1] + (u3 - u2) * h * m(i + 1);
 }
-const beamAt = (z) => Math.max(0.02, fair(HL.B, z)), sheerAt = (z) => fair(HL.S, z), keelAt = (z) => fair(HL.K, z);
+// A hull's lines may carry a drawn shape on top of the lines the sailing reads (hulls.js SHAPES, see makeLines): HL.dS(z)
+// raises the drawn sheer and HL.dD(z) the deck. The sea and the ride read the lines without them (hullMaskProfile), so the
+// section below the old sheer is the same curve and the topsides are carried up past it.
+// HL.ctr: a counter or lute carried aft of the transom the sailing knows (z < STERN_Z, above the water): its underside sweeps
+// up from the keel line at the old transom to the knuckle under the new one, its half beam narrows by `taper`.
+const ctrU = (z) => (HL.ctr && z < STERN_Z ? Math.min(1, (STERN_Z - z) / HL.ctr.len) : -1);
+const keelAt = (z) => { const u = ctrU(z); if (u < 0) return fair(HL.K, z); const k0 = fair(HL.K, STERN_Z); return k0 + (HL.ctr.knuckle - k0) * (1 - Math.pow(1 - u, HL.ctr.sweep)); };
+const beam0 = (z) => { const u = ctrU(z); return u < 0 ? Math.max(0.02, fair(HL.B, z)) : Math.max(0.02, fair(HL.B, STERN_Z)) * (1 - HL.ctr.taper * Math.pow(u, 1.5)); };
+const sheer0 = (z) => fair(HL.S, z);
+const sheerAt = (z) => (HL.dS ? fair(HL.S, z) + HL.dS(z) : fair(HL.S, z));
 // Section shape: half breadth at height y. Round bilge and gentle flare amidships, a flared V at the bow.
 const sectionPow = (z0) => { if (HL.P) return fair(HL.P, z0); const z = HL.map ? HL.map(z0) : z0; return lerp(0.36, 0.95, sstep(1.0, 3.7, z)) + 0.07 * sstep(-1.4, -3.3, z); };
+const TOPS = 0.1;
+// The cutter's top lifeline: 0.5 m over her sheer, but raised at most 12 cm over where it was (her staysail's foot sweeps over it).
+const wireTop = (z) => Math.min(sheerAt(z) + 0.5, sheer0(z) + 0.62);   // m: above the old sheer the flare fades over about this height into upright topsides
 function halfBreadth(z, y) {
-  const k = keelAt(z), s = sheerAt(z);
-  return beamAt(z) * Math.pow(clamp((y - k) / (s - k), 0, 1), sectionPow(z));
+  const k = keelAt(z), s = sheer0(z), b = beam0(z), p = sectionPow(z);
+  if (!HL.dS || y <= s) return b * Math.pow(clamp((y - k) / (s - k), 0, 1), p);
+  const m = b * p / Math.max(s - k, 1e-3);   // the slope of the side where the old lines stopped: carried on, easing to upright
+  return b + m * TOPS * (1 - Math.exp(-(y - s) / TOPS));
 }
-export const deckHeight = (z) => sheerAt(clamp(z, HL.stern, HL.bow)) - HL.bul;
-const deckEdge = (z) => halfBreadth(z, sheerAt(z) - HL.bul);
+const beamAt = (z) => (HL.dS ? halfBreadth(z, sheerAt(z)) : beam0(z));
+export const deckHeight = (z) => { const c = clamp(z, HL.stern, HL.bow); return HL.dD ? sheer0(c) - HL.bul + HL.dD(c) : sheerAt(c) - HL.bul; };
+const deckEdge = (z) => halfBreadth(z, deckHeight(z));
+// The transom of the lines in use: how far aft of STERN_Z it stands at the sheer (0 without a counter), its face's z at
+// height y (a counter's transom is raked: its foot lies forward of its head), and the matching rake for the hull's points.
+const sternD = () => HL.stern - STERN_Z;
+const transomZ = (y) => (HL.ctr ? HL.stern + HL.ctr.rake * Math.max(0, sheerAt(HL.stern) - y) : HL.stern);
+function rakePoint(p) {   // (makeBatch warp: the counter's stations lean forward below the sheer, the more the further aft)
+  const u = ctrU(p.z); if (u > 0) p.z += HL.ctr.rake * u * (sheerAt(p.z) - p.y);
+  return p;
+}
 
 // Hull mask (ocean.js): the hull's shape at HULL_MASK_N even stations from the transom to the stem, so the sea, foam and
 // glow are never drawn inside her and the waterline foam knows where the hull is. out: Float32Array(HULL_MASK_N * 4) of
@@ -70,7 +93,7 @@ export const HULL_WET = {
 };
 export function hullMaskProfile(tier, out) {
   const G = RIG[clamp(tier | 0, 0, RIG.length - 1)], save = HL;
-  HL = G.lines;
+  HL = G.lines0 || G.lines;   // (the lines the sailing was tuned on, without the drawn shape)
   try {
     const z0 = HL.stern, z1 = HL.bow;
     for (let i = 0; i < HULL_MASK_N; i++) {
@@ -135,14 +158,17 @@ export function makeBatch() {
   const col = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), m3 = new THREE.Matrix3(), mt = new THREE.Matrix4();
   const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
   const d = new THREE.Vector3(), mid = new THREE.Vector3(), g1 = new THREE.Vector3(), g2 = new THREE.Vector3();
-  let xf = null; const xn = new THREE.Matrix3(), xp = new THREE.Vector3(), xv = new THREE.Vector3();
+  let xf = null, wf = null; const xn = new THREE.Matrix3(), xp = new THREE.Vector3(), xv = new THREE.Vector3(), xw = new THREE.Vector3();
   const put = (p, nn, deck) => {
     if (xf) { p = xp.copy(p).applyMatrix4(xf); nn = xv.copy(nn).applyMatrix3(xn).normalize(); }   // a part built in another frame (a scaled mast)
+    if (wf) p = wf(xw.copy(p));   // a warp of the boat frame (the raked counter: ship.js rakePoint)
     P.push(p.x, p.y, p.z); N.push(nn.x, nn.y, nn.z); K.push(col.r, col.g, col.b); D.push(deck);
   };
   const B = {
     // Everything added after xform(m) is placed through the matrix m (null = back to the boat frame).
     xform(m) { xf = m; if (m) xn.getNormalMatrix(m); return B; },
+    // Everything added after warp(f) has its position passed through f(p) -> p (null: none). Normals are kept.
+    warp(f) { wf = f; return B; },
     geo(g, color, matrix, deck = 0) {
       const src = g.index ? g.toNonIndexed() : g, p = src.attributes.position, nn = src.attributes.normal;
       col.set(color); m3.getNormalMatrix(matrix);
@@ -245,7 +271,7 @@ function buildHull(B) {
   // Deck (planked), with a darker covering board along the side, and the cap rail on top of the bulwark.
   const upN = V(0, 1, 0);
   for (let i = 0; i < zs.length - 1; i++) {
-    const col = (z) => { const e = deckEdge(z), m = Math.min(0.1, e * 0.5), y = sheerAt(z) - HL.bul; return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
+    const col = (z) => { const e = deckEdge(z), m = Math.min(0.1, e * 0.5), y = deckHeight(z); return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
     const a = col(zs[i]), b = col(zs[i + 1]);
     B.tag('deck');
     for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, upN, upN, upN, upN, 1);
@@ -268,8 +294,10 @@ function buildHull(B) {
 // (HL.dk), the sheer stripe as a raised wale, planked topsides that follow the sheer, and the inside of the bulwark.
 function buildBigHull(B) {
   const dk = HL.dk, sub = Math.max(3, Math.round(3 * HL.k)), zs = [];
+  if (HL.stern < HL.Z[0]) { const n = Math.max(3, Math.round((HL.Z[0] - HL.stern) / 0.2)); for (let k = 0; k < n; k++) zs.push(lerp(HL.stern, HL.Z[0], k / n)); }   // the counter
   { const HZ = HL.Z; for (let i = 0; i < HZ.length - 1; i++) for (let k = 0; k < sub; k++) zs.push(lerp(HZ[i], HZ[i + 1], k / sub));
     zs.push(HZ[HZ.length - 1]); }
+  if (HL.ctr) B.warp(rakePoint);
   // Rows from the keel up: the bottom (5), the waterline, the boot top, the topsides (3), the sheer stripe, a white band, the
   // varnished top strake up to the sheer.
   const rowY = (z) => {
@@ -294,9 +322,13 @@ function buildBigHull(B) {
   for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < NR - 1; r++) {
     const a = pt[i][r], b = pt[i][r + 1], c = pt[i + 1][r + 1], d = pt[i + 1][r];
     const na = nor[i][r], nb = nor[i][r + 1], nc = nor[i + 1][r + 1], nd = nor[i + 1][r];
-    const q = hullFlag(r < 5 ? 'bottom' : r > 5 && r !== STRIPE && r < NR - 2 ? 'top' : '', r < 6 ? 0 : [strake(i, r), strake(i, r + 1), strake(i + 1, r + 1), strake(i + 1, r)]);
-    B.quad(a, b, c, d, band[r], na, nb, nc, nd, q);
-    B.quad(mir(a), mir(b), mir(c), mir(d), band[r], mir(na), mir(nb), mir(nc), mir(nd), q);
+    let q = hullFlag(r < 5 ? 'bottom' : r > 5 && r !== STRIPE && r < NR - 2 ? 'top' : '', r < 6 ? 0 : [strake(i, r), strake(i, r + 1), strake(i + 1, r + 1), strake(i + 1, r)]), col = band[r];
+    if (r < 6 && zs[i] < STERN_Z) {   // under a counter the bottom paint and the boot top keep to the water's edge: above it, her topsides' colour
+      const y = Math.min(a.y, d.y), wc = 0.06 + 0.1 * ctrU(zs[i]);
+      if (y > wc + 0.07 * dk) { col = C.hull; q = hullFlag(''); } else if (y > wc) { col = C.boot; q = hullFlag(''); }
+    }
+    B.quad(a, b, c, d, col, na, nb, nc, nd, q);
+    B.quad(mir(a), mir(b), mir(c), mir(d), col, mir(na), mir(nb), mir(nc), mir(nd), q);
   }
   // The sheer stripe stands proud as a wale: an outer face 3 cm out, with its top and bottom edges.
   B.tag('hull');
@@ -311,12 +343,13 @@ function buildBigHull(B) {
   }
   // Transom: the same bands, varnished above the boot top, with a moulding round its edge.
   const back = V(0, 0, -1);
-  for (let r = 0; r < NR - 1; r++) B.quad(pt[0][r], pt[0][r + 1], mir(pt[0][r + 1]), mir(pt[0][r]), r < 6 ? band[r] : r === NR - 2 ? C.margin : C.trim, back, back, back, back);
-  for (let r = 6; r < NR - 1; r++) for (const sx of [1, -1]) { const a = pt[0][r], b = pt[0][r + 1]; B.rod(V(sx * a.x, a.y, a.z - 0.01), V(sx * b.x, b.y, b.z - 0.01), 0.025 * dk, 0.025 * dk, C.margin, 4); }
+  if (HL.ctr) back.set(0, -HL.ctr.rake, -1).normalize();   // (a counter's transom looks aft and down)
+  for (let r = 0; r < NR - 1; r++) B.quad(pt[0][r], pt[0][r + 1], mir(pt[0][r + 1]), mir(pt[0][r]), r < 6 && !HL.ctr ? band[r] : r === NR - 2 ? C.margin : C.trim, back, back, back, back);
+  for (let r = HL.ctr ? 0 : 6; r < NR - 1; r++) for (const sx of [1, -1]) { const a = pt[0][r], b = pt[0][r + 1]; B.rod(V(sx * a.x, a.y, a.z - 0.01), V(sx * b.x, b.y, b.z - 0.01), 0.025 * dk, 0.025 * dk, C.margin, 4); }
   // Deck, its covering board, and the cap rail (planks in proportion: the flag is the plank scale).
   const upN = V(0, 1, 0);
   for (let i = 0; i < zs.length - 1; i++) {
-    const col = (z) => { const e = deckEdge(z), m = Math.min(0.13 * dk, e * 0.5), y = sheerAt(z) - HL.bul; return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
+    const col = (z) => { const e = deckEdge(z), m = Math.min(0.13 * dk, e * 0.5), y = deckHeight(z); return [V(e, y, z), V(e - m, y, z), V(0, y, z), V(m - e, y, z), V(-e, y, z)]; };
     const a = col(zs[i]), b = col(zs[i + 1]);
     B.tag('deck');
     for (let k = 0; k < 4; k++) B.quad(a[k], b[k], b[k + 1], a[k + 1], k === 0 || k === 3 ? C.margin : C.deck, upN, upN, upN, upN, dk);
@@ -331,7 +364,7 @@ function buildBigHull(B) {
     // The inside of the bulwark, from the deck up under the cap rail, in the cabin's white.
     B.tag('bulwark');
     for (const sx of [1, -1]) {
-      const iw = (z) => { const bm = beamAt(z), s = sheerAt(z); return [V(sx * deckEdge(z), s - HL.bul, z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.03 * dk, z)]; };
+      const iw = (z) => { const bm = beamAt(z), s = sheerAt(z); return [V(sx * deckEdge(z), deckHeight(z), z), V(sx * Math.max(0, bm - 0.075 * dk), s - 0.03 * dk, z)]; };
       const p = iw(zs[i]), n = iw(zs[i + 1]), inN = V(-sx, 0.15, 0).normalize();
       B.quad(p[0], n[0], n[1], p[1], C.cabin, inN, inN, inN, inN);
     }
@@ -339,10 +372,11 @@ function buildBigHull(B) {
   // Bulwark stanchions inside the rail, about a metre apart.
   const nSt = Math.round((HL.bow - 1.2 - HL.stern) / 1.05);
   for (let k = 0; k <= nSt; k++) {
-    const z = lerp(HL.stern + 0.35, HL.bow - 1.2, k / nSt), y0 = sheerAt(z) - HL.bul, y1 = sheerAt(z) - 0.03 * dk;
+    const z = lerp(HL.stern + 0.35, HL.bow - 1.2, k / nSt), y0 = deckHeight(z), y1 = sheerAt(z) - 0.03 * dk;
     for (const sx of [1, -1]) { const x0 = deckEdge(z) - 0.035 * dk, x1 = Math.max(0, beamAt(z) - 0.075 * dk) - 0.03 * dk; B.quad(V(sx * x0, y0, z - 0.03 * dk), V(sx * x0, y0, z + 0.03 * dk), V(sx * x1, y1, z + 0.03 * dk), V(sx * x1, y1, z - 0.03 * dk), C.margin, V(-sx, 0, 0), V(-sx, 0, 0), V(-sx, 0, 0), V(-sx, 0, 0)); }
   }  // Her own character (hulls.js): rubbing strakes, the stem or the clipper's knee, the transom's crown.
   { const G = RIG.find((g) => g.lines === HL); if (G) { HULLS.buildHullDress(B, G, KIT); B.tag('bulwark'); } }   // (what is added next keeps the tag it had)
+  B.warp(null);
 }
 
 function buildFittings(B, glass = null) {
@@ -1533,6 +1567,18 @@ function makeLines(G) {
   return { Z, B: HB.map((b, i) => b * G.beamK * (sB[i] ?? 1)), S: HS.map((s, i) => s + up(i)), K: HK.map((v, i) => (v < 0 ? v * G.keelK : v + up(i)) + (sK[i] || 0)),
     stern: STERN_Z, bow: Z[n - 1], bul: G.bul, map: (z) => STERN_Z + (z - STERN_Z) / k, k, dk: Math.sqrt(k), P: sh.P };   // dk: scale of paint bands, rails, planks
 }
+// The drawn shape over a keelboat's lines (hulls.js SHAPES: freeboard and sheer; the sailing keeps L0, hullMaskProfile):
+// dS raises the sheer at each station (faired like the lines), the deck rises with a share of it forward of the
+// cockpit (deck.from), all of it in the bows, and not at all abaft the cockpit, so the helm and the cockpit stay where they are.
+function shapeLines(G, L0) {
+  const sh = HULLS.shapeOf(G.tier); if (!sh) return L0;
+  const dS = sh.dS, d = sh.deck, L = { ...L0 };
+  L.dS = (z) => fair(dS, z);   // (fair reads HL.Z: these lines' own stations)
+  const fwd = (z) => sstep(0.55, 0.95, (z - STERN_Z) / (L0.bow - STERN_Z));   // (in the bows the deck rises with the whole of it: the bowsprit, its gear and the knee keep their places to the rail)
+  L.dD = (z) => { const r = sstep(d.from, d.from + d.ramp, z); return r > 0 ? r * lerp(d.share, 1, fwd(z)) * fair(dS, z) : 0; };
+  if (sh.counter) { L.ctr = sh.counter; L.stern = STERN_Z - sh.counter.len; }   // (keelAt, beam0: the counter's lines; the mask keeps STERN_Z)
+  return L;
+}
 // Where a bird can stand on the rail of tier G, port side (mirror x for starboard): rows of [z, x, y] in boat space, from aft to
 // forward, the top of what is drawn there. The sloop and the cutter have lifelines on stanchions (the top wire, the same points
 // buildBoat and the refit put it through); the keelboats with bulwarks and the small boats have the cap rail, whose top is
@@ -1540,8 +1586,8 @@ function makeLines(G) {
 function railTable(G) {
   const wire = !G.small && G.tier < 2, rows = [];
   if (wire && G.tier === 0) for (const z of [-3.05, -2.05, -1.0, 0.15, 1.3, 2.3, 3.05]) rows.push([z, (beamAt(z) - 0.03) * 0.985, sheerAt(z) + (z > 3 ? 0.44 : 0.56)]);
-  else if (wire) for (let i = 1; i <= 8; i++) { const z = lerp(-3.05, G.bow - 0.7, i / 8); rows.push([z, (beamAt(z) - 0.03) * 0.985, sheerAt(z) + 0.5]); }
-  else { const dk = HL.dk, z0 = G.deck.zmin, z1 = G.deck.zmax; for (let i = 0; i <= 12; i++) { const z = lerp(z0, z1, i / 12); rows.push([z, Math.max(0, beamAt(z) - 0.02 * dk), sheerAt(z) + 0.015 * dk]); } }
+  else if (wire) for (let i = 1; i <= 8; i++) { const z = lerp(-3.05, G.bow - 0.7, i / 8); rows.push([z, (beamAt(z) - 0.03) * 0.985, wireTop(z)]); }
+  else { const dk = HL.dk, z0 = G.deck.zmin, z1 = G.deck.zmax; for (let i = 0; i <= 24; i++) { const z = lerp(z0, z1, i / 24); rows.push([z, Math.max(0, beamAt(z) - 0.02 * dk), sheerAt(z) + 0.015 * dk]); } }
   return rows.map((r) => r.map((v) => +v.toFixed(3)));
 }
 for (const G of RIG) {
@@ -1561,8 +1607,11 @@ for (const G of RIG) {
     } else { if (!m.top) m.top = m.y + (MAST_TOP - BOOM_Y) * m.sy; m.topZ = m.z; }
   }
   // The deck for crew.js: stations, deck height, half width inside the rail; deck houses to walk round.
+  // (W, the half breadth the crew walk in, is the sailing lines' and stays as it was: shipyard.js sizes her beam from it)
+  HL = G.lines; const W = G.lines.Z.map((z) => +deckEdge(z).toFixed(3));
+  if (G.tier && !G.small && !G.cat && !G.yacht) { G.lines0 = G.lines; G.lines = shapeLines(G, G.lines0); }
   HL = G.lines;
-  G.deck = { Z: G.lines.Z.slice(), Y: G.lines.Z.map((z) => +deckHeight(z).toFixed(3)), W: G.lines.Z.map((z) => +deckEdge(z).toFixed(3)),
+  G.deck = { Z: G.lines.Z.slice(), Y: G.lines.Z.map((z) => +deckHeight(z).toFixed(3)), W,
     zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })).concat(G.boxes || []) };
   if (G.small) G.deck = smallDeck(G);
   G.deck.rail = railTable(G);
@@ -1571,7 +1620,7 @@ for (const G of RIG) {
 // What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
 const KIT = { MAST_Z, MAST_TOP, BOOM_Y, BOOM_LEN, SAIL_ROWS, SAIL_COLS, makeRopes, sailNormals, V, C, makeBatch, hullFlag, deckHeight, deckEdge, beamAt, sheerAt, keelAt, halfBreadth, mastPt, mastZAt, gaffMastR, SPRUCE, ROLLER, TAFF, horseZ, mastR,
   buildHouse: (B, h, glass, i) => buildHouse(B, h, glass, i), lanternAt: (G) => lanternAt(G), boomCeiling: (G, x, z) => boomCeiling(G, x, z), STERN_Z,
-  get dk() { return HL.dk; }, get bul() { return HL.bul; }, gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
+  get dk() { return HL.dk; }, get bul() { return HL.bul; }, get stern() { return HL.stern; }, transomZ: (y) => transomZ(y), spritAt: (G, z) => spritAt(G, z), gaffPlan: (G) => gaffPlan(G), roofTop: (G, z) => roofTop(G, z), houseTop: (G, z) => houseTop(G, z) };
 const unitMatrix = (m) => new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeScale(m.s, m.sy, m.s)).multiply(new THREE.Matrix4().makeTranslation(0, -BOOM_Y, -MAST_Z));
 // The top of the crown of the roof over z (the deck where there is no house).
 const fifeZ = (m) => mastZAt(m, deckHeight(m.z)) + 0.45 * m.s;   // the fife rail before a mast on the open deck
@@ -1793,9 +1842,12 @@ function buildBigFittings(B, G, glass, D) {
   }
   B.tag('roller'); B.box(0.1, 0.08, 0.36, C.metal, ROLLER.x, ROLLER.y - 0.06, ROLLER.z - 0.12);
   // Cleats inside the bulwark, and a taffrail across the stern on two posts.
-  B.tag('cleats'); for (const z of [-2.4, bow * 0.3, bow - 2.2]) for (const sx of [1, -1]) { const x = sx * (deckEdge(z) - 0.12); B.box(0.05, 0.05, 0.05, C.dark, x, dy(z) + 0.03, z); B.box(0.04, 0.03, 0.22, C.dark, x, dy(z) + 0.065, z); }
+  // (a cleat is moved aft, clear of a shroud's foot on the deck)
+  const shroudFeet = G.masts.filter((m) => !m.gaff0).flatMap((m) => { const f = unitChains(m); return f.chain.concat(f.chainAft).map((P) => [m.z + (P.z - MAST_Z) * m.s, Math.abs(P.x) * m.s]); });
+  const cleatZ = (z) => { for (let i = 0; i < 6 && shroudFeet.some(([fz, fx]) => Math.abs(fz - z) < 0.2 && Math.abs(fx - deckEdge(z) + 0.12) < 0.12); i++) z -= 0.1; return z; };
+  B.tag('cleats'); for (const z of [-2.4, bow * 0.3, bow - 2.2].map(cleatZ)) for (const sx of [1, -1]) { const x = sx * (deckEdge(z) - 0.12); B.box(0.05, 0.05, 0.05, C.dark, x, dy(z) + 0.03, z); B.box(0.04, 0.03, 0.22, C.dark, x, dy(z) + 0.065, z); }
   B.tag('rails');
-  { const z = -3.05, y = sheerAt(z), bx = beamAt(z) * 0.985 - 0.03, th = TAFF[G.tier];
+  { const z = -3.05 + sternD(), y = sheerAt(z), bx = beamAt(z) * 0.985 - 0.03, th = TAFF[G.tier];   // (sternD: on a counter, at its end)
     if (G.yacht) YACHT.sternRail(B, G, KIT, z, bx);   // (a low varnished rail on her counter, under the tiller)
     else if (G.tier < 2) {   // a pipe rail on two posts
       B.rod(V(bx, y + th, z), V(-bx, y + th, z), 0.014, 0.014, C.metal, 4);
@@ -1809,8 +1861,8 @@ function buildBigFittings(B, G, glass, D) {
     for (const sx of [1, -1]) {
       let pt = null, pm = null;
       for (let i = 0; i <= n; i++) {
-        const z = lerp(-3.05, bow - 0.7, i / n), x = sx * (beamAt(z) - 0.03), y = sheerAt(z);
-        const topP = V(x * 0.985, y + 0.5, z), midP = V(x * 0.992, y + 0.26, z);
+        const z = lerp(-3.05, bow - 0.7, i / n), x = sx * (beamAt(z) - 0.03), y = sheerAt(z), ht = wireTop(z) - y;
+        const topP = V(x * 0.985, y + ht, z), midP = V(x * 0.992, y + 0.52 * ht, z);
         if (i > 0) B.rod(V(x, y, z), topP, 0.016, 0.014, C.metal, 5, true);
         if (pt) { B.rod(pt, topP, 0.009, 0.009, C.metal, 3); B.rod(pm, midP, 0.007, 0.007, C.metal, 3); }
         pt = topP; pm = midP;
@@ -1835,7 +1887,7 @@ function buildBigFittings(B, G, glass, D) {
     B.geo(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), C.dark, B.at(lx, ly - 0.17, lz)); }
   B.tag('lifering'); for (let k = 0; k < 4; k++) B.geo(new THREE.TorusGeometry(0.17, 0.05, 6, 5, Math.PI / 2), k % 2 ? '#ffffff' : C.stripe, G.ring ? B.at(G.ring[0], dy(G.ring[2]) + G.ring[1], G.ring[2], 0, 0, k * Math.PI / 2) : B.at(G.gaff ? 0.62 : 0.36, dy(-0.45) + (G.gaff ? 0.55 : 0.36), G.gaff ? -0.495 : -0.51, 0, 0, k * Math.PI / 2));
   if (G.gaff) {   // an ensign staff at the taffrail (the ensign flies there with the sails down, at the mizzen peak under sail), portholes
-    const z = -3.14, y = sheerAt(z) + TAFF[G.tier];
+    const z = -3.14 + sternD(), y = sheerAt(z) + TAFF[G.tier];
     B.tag('staff'); B.rod(V(0, y - 0.03, z), V(0, y + 1.3, z - 0.16), 0.022, 0.014, C.trim, 5, true); B.geo(new THREE.SphereGeometry(0.03, 6, 4), C.brass, B.at(0, y + 1.31, z - 0.161));
     B.tag('rails');
     buildHullPorts(B, G, glass);
@@ -1869,8 +1921,8 @@ function sheetLeads(G) {
   if (!G.heads || !G.heads.length) return [];
   const tier = RIG.indexOf(G);
   return headPlan(G).map((hp, k) => {
-    const L = headSheetLead(tier, k, 0.5), z = L.z, x = L.x, d = deckAt(G, z);
-    return { x, y: d + 0.075, z, d, cz: z - 0.62, cd: deckAt(G, z - 0.62) };
+    const L = headSheetLead(tier, k, 0.5), z = L.z, x = L.x, dAt = G.lines0 ? (q) => drawnDeck(G, q) : (q) => deckAt(G, q), d = dAt(z);   // (a shaped hull: on her drawn deck, which curves between stations)
+    return { x, y: d + 0.075, z, d, cz: z - 0.62, cd: dAt(z - 0.62) };
   });
 }
 function buildSheetLeads(B, G) {
@@ -1990,9 +2042,9 @@ function buildSmackGear(B, D, G) {
 // Nothing stands where a boom sweeps (boomCeiling), and the transom keeps her name in sight: the ladder hangs to port of
 // it, the wind vane to starboard.
 function buildUpgradeParts(B, D, G, up, glass) {
-  const dy = deckHeight, bq = beamAt(-3.05), ry = sheerAt(-3.05) + TAFF[G.tier], M0 = unitMatrix(G.masts[0]), t = G.like ?? G.tier, dk = HL.dk;
+  const dy = deckHeight, bq = beamAt(-3.05 + sternD()), ry = sheerAt(-3.05 + sternD()) + TAFF[G.tier], M0 = unitMatrix(G.masts[0]), t = G.like ?? G.tier, dk = HL.dk;
   const plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;   // the name plate's ends (x)
-  const vx = t >= 2 ? -(halfBreadth(STERN_Z, sheerAt(STERN_Z) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);   // the wind vane's tower: clear of the name from either quarter (and of the schooners' ensign)
+  const vx = t >= 2 ? -(halfBreadth(HL.stern, sheerAt(HL.stern) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);   // the wind vane's tower: clear of the name from either quarter (and of the schooners' ensign)
   if (up.keel) { B.tag('keel'); D.tag('keel');   // ballast: a lead shoe under the keel
     if (t === 0) { B.box(0.3, 0.2, 1.0, LEAD, 0, -1.45, 0.2); B.geo(new THREE.SphereGeometry(0.16, 8, 6), LEAD, B.at(0, -1.45, 0.72, 0, 0, 0, 1, 1, 1.6)); }
     else if (G.yacht) YACHT.keelPart(B, D, G, KIT, up.keel, true);
@@ -2003,22 +2055,33 @@ function buildUpgradeParts(B, D, G, up, glass) {
     B.geo(new THREE.CylinderGeometry(0.085, 0.1, 0.17, 10), '#e6ecef', B.at(sx * 0.72, 0.925, -0.95)); B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10), C.brass, B.at(sx * 0.72, 1.02, -0.95));
     D.box(0.03, 0.03, 0.26, C.stripe, sx * 0.72, 1.05, -0.84); D.geo(new THREE.SphereGeometry(0.035, 6, 4), C.dark, D.at(sx * 0.72, 1.07, -0.72));
   }
+  // The wind vane's tower top (y0) and its brackets' heights: on a transom at the deck (under a raised sheer's bulwark); on a
+  // counter's transom between the deck and its knuckle, below the bulwark (the dive platform's struts stay under them).
+  const vy0 = (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - 0.1, vdk = deckHeight(HL.stern);
+  const vlo = Math.max(keelAt(HL.stern) + 0.08, vdk - 0.32), vyb = HL.ctr ? (vdk - 0.06 - vlo > 0.12 ? [vdk - 0.06, vlo] : [(vdk - 0.06 + vlo) / 2]) : t >= 2 ? [vy0 - 0.32, vy0 - 0.58] : [vy0 + 0.1, vy0 - 0.1];
   if (up.vane) { B.tag('vane'); D.tag('vane');   // wind vane self-steering on the transom: the plywood vane, its tower, the servo oar in the water
-    const x = vx, z = STERN_Z - 0.16, y0 = sheerAt(STERN_Z) - 0.1;
+    const x = vx, y0 = vy0, z = transomZ(y0) - 0.16;
     B.rod(V(x, y0 - 0.3, z), V(x, y0 + 0.75, z), 0.03, 0.025, C.metal, 5, true);
-    if (t >= 2) B.rod(V(x, y0 - 0.65, z), V(x, y0 - 0.3, z), 0.03, 0.03, C.metal, 5, true);   // down below the bulwark to its brackets
-    for (const yb of t >= 2 ? [y0 - 0.32, y0 - 0.58] : [y0 + 0.1, y0 - 0.1]) { const xt = -Math.min(-x, halfBreadth(STERN_Z, yb) - 0.04); B.rod(V(xt, yb, STERN_Z + 0.01), V(x, yb, z), 0.02, 0.02, C.metal, 4); }
+    if (t >= 2) B.rod(V(x, Math.min(y0 - 0.65, vyb[vyb.length - 1] - 0.03), z), V(x, y0 - 0.3, z), 0.03, 0.03, C.metal, 5, true);   // down below the bulwark to its brackets
+    for (const yb of vyb) { const xt = -Math.min(-x, halfBreadth(HL.stern, yb) - 0.04); B.rod(V(xt, yb, transomZ(yb) + 0.01), V(x, yb, z), 0.02, 0.02, C.metal, 4); }
     B.box(0.02, 0.62, 0.3, '#f08a3c', x, y0 + 1.1, z - 0.05, 0.12, 0, 0); B.box(0.09, 0.07, 0.09, C.dark, x, y0 + 0.78, z);
     B.box(0.035, 1.0, 0.16, C.bottom, x, y0 - 0.75, z + 0.02);
   }
   if (up.platform) { B.tag('platform'); D.tag('platform');   // dive platform across the transom on brackets, a swim ladder to port of the name
-    const lx = plateR + 0.22, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = STERN_Z - 0.305;
+    const lx = plateR + 0.22, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > 0.08);
     for (const [a, b] of cuts) { B.box(b - a, 0.05, 0.62, C.deck, (a + b) / 2, y, z); B.box(b - a + (a <= -w / 2 + 1e-6 ? 0.02 : 0) + (b >= w / 2 - 1e-6 ? 0.02 : 0), 0.035, 0.05, C.trim, (a + b) / 2, y + 0.01, z - 0.31); }
     // Brackets under each piece: a bearer fore and aft, and a strut to the transom where it is wide enough to take it.
     for (const [a, b] of cuts) for (const xb of (b - a < 0.6 ? [(a + b) / 2] : [a + 0.18, b - 0.18])) {
-      let yh = y - 0.32; while (halfBreadth(STERN_Z, yh) < Math.abs(xb) + 0.05 && yh < y + 0.4) yh += 0.02;
-      B.box(0.05, 0.035, 0.6, C.trim, xb, y - 0.04, z); B.rod(V(xb, y - 0.05, z - 0.18), V(xb, yh, STERN_Z + 0.015), 0.022, 0.022, C.metal, 4);
+      B.box(0.05, 0.035, 0.6, C.trim, xb, y - 0.04, z);
+      if (HL.ctr) {   // a counter: the strut runs up and forward to her bottom under the counter, just inside the transom
+        const zq = HL.stern + 0.2, xe = Math.sign(xb) * Math.min(Math.abs(xb), beam0(zq) * 0.8);
+        let yq = keelAt(zq); while (halfBreadth(zq, yq) < Math.abs(xe) - 0.01 && yq < sheerAt(zq)) yq += 0.01;
+        B.rod(V(xb, y - 0.05, z - 0.18), rakePoint(V(xe, yq, zq)), 0.022, 0.022, C.metal, 4);
+        continue;
+      }
+      let yh = y - 0.32; while (halfBreadth(HL.stern, yh) < Math.abs(xb) + 0.05 && yh < y + 0.4) yh += 0.02;
+      B.rod(V(xb, y - 0.05, z - 0.18), V(xb, yh, transomZ(yh) + 0.015), 0.022, 0.022, C.metal, 4);
     }
     B.tag('ladder'); D.tag('ladder');
     for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, y + 0.14, z - 0.29), V(lx + sx * 0.15, -0.95, z - 0.33), 0.02, 0.02, C.metal, 5, true);
@@ -2026,10 +2089,10 @@ function buildUpgradeParts(B, D, G, up, glass) {
     for (let k = 0; k < 4; k++) B.box(0.3, 0.03, 0.06, C.trim, lx, -0.85 + k * 0.26, z - 0.32 + 0.0045 * (k - 3));
   }
   for (let k = 0; k < (up.rods | 0) * 2; k++) {   // rod holders clamped to the taffrail, rods fanned out over the quarters, under the booms
-    const sx = k % 2 ? -1 : 1, i = k >> 1, x = sx * (bq - (G.rods ? G.rods[0] : [0.12, 0.56, 0.5, 0.5][t]) - (G.rods ? G.rods[1] : 0.3) * i), z = -3.125;   // clear of the backstay's legs (G.rods: a narrow transom's own spacing)
+    const sx = k % 2 ? -1 : 1, i = k >> 1, x = sx * (bq - ((G.rods ? G.rods[0] : [0.12, 0.56, 0.5, 0.5][t]) + (G.rods ? G.rods[1] : 0.3) * i) * (HL.ctr ? bq / beam0(-3.05) : 1)), z = -3.125 + sternD();   // (a counter's narrower rail: spaced in proportion)   // clear of the backstay's legs (G.rods: a narrow transom's own spacing)
     B.tag('rodholders'); D.tag('rodholders');
     B.rod(V(x, ry - 0.2, z), V(x + sx * 0.04, ry + 0.1, z - 0.06), 0.032, 0.032, C.dark, 6);
-    B.box(0.045, 0.045, 0.085, C.metal, x, ry, -3.085);
+    B.box(0.045, 0.045, 0.085, C.metal, x, ry, -3.085 + sternD());
     B.tag('rods');
     const a = V(x + sx * 0.02, ry - 0.08, z - 0.02), tip = V(x + sx * (0.9 + 0.5 * i), 0, z - (t ? 0.45 : 0.75));
     tip.y = Math.min(ry + 1.5 - 0.35 * i, boomCeiling(G, tip.x, tip.z) - 0.05);
@@ -2100,7 +2163,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
       B.geo(new THREE.CylinderGeometry(0.04, 0.04, ph, 6), C.dark, B.at(px, y - 0.02 + ph / 2, fz)); B.geo(new THREE.CylinderGeometry(0.03, 0.09, 0.07, 6), C.dark, B.at(px, y + ph + 0.01, fz)); }
   }
   if (up.signal) { B.tag('signal'); D.tag('signal');   // a brass signal gun on a swivel on the port quarter, pointing out over the side
-    const z = -2.7, onCap = t >= 2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72;
+    const z = -2.7, onCap = t >= 2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72 + sheerAt(z) - sheer0(z);   // (over the lifelines, which follow her sheer)
     B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03, 0.025, C.metal, 5, true);
     const a = V(x - 0.14, y + hp + 0.02, z + 0.07), b = V(x + 0.36, y + hp + 0.16, z - 0.18);
     B.rod(a, b, 0.06, 0.042, C.brass, 8, true); B.geo(new THREE.SphereGeometry(0.065, 7, 5), C.brass, B.at(a.x - 0.01, a.y, a.z + 0.005));
@@ -2121,7 +2184,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
     for (let k = 1; k < 9 && !gp; k++) { const u = k / 9; D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, y1, u), lerp(zl, z1, u)); }
   }
   // The galley's deck fittings (galley.js): a kettle grill on the stern rail of every keelboat, a smoker on the schooners.
-  buildDeckFittings(B, D, G.tier, { sheer: sheerAt, beam: beamAt, half: halfBreadth, bul: HL.bul, ceil: (x, z) => boomCeiling(G, x, z), smoker: G.smoker, taff: G.yacht ? TAFF[G.tier] : undefined, grillX: G.yacht ? G.grillX : undefined });
+  buildDeckFittings(B, D, G.tier, { sheer: sheerAt, deck: deckHeight, beam: beamAt, half: halfBreadth, bul: HL.bul, ceil: (x, z) => boomCeiling(G, x, z), smoker: G.smoker, taff: G.yacht ? TAFF[G.tier] : undefined, dz: sternD(), grillX: G.yacht ? G.grillX : undefined });
 }
 // Where the stern lantern hangs: on its pole to port of the helm (the lantern group, which sky.js lights, sits there).
 const lanternAt = (G) => (G && G.lantern) || [-0.62, 1.82, STERN_Z + 0.45];
@@ -2794,7 +2857,7 @@ const tallestMast = (G) => { let m = G.masts[0]; for (const q of G.masts) if (q.
 // The transom as buildUpgradeParts lays it out: the ends of the name plate, the wind vane's tower, the swim ladder.
 function transomPlan(G) {
   const t = G.like ?? G.tier, plateK = t ? 1 + 0.22 * t : 1, plateL = t ? -0.44 * plateK : -0.6, plateR = t ? 0.44 * plateK : 0.28;
-  const vx = t >= 2 ? -(halfBreadth(STERN_Z, sheerAt(STERN_Z) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);
+  const vx = t >= 2 ? -(halfBreadth(HL.stern, sheerAt(HL.stern) - 0.1) - 0.1) : plateL - (t ? 0.16 : 0.14);
   return { plateL, plateR, vx, lx: plateR + 0.22 };
 }
 
@@ -2835,7 +2898,7 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('vane') > 1) { B.tag('vane'); D.tag('vane');   // the course keeper: a compass drum on the tower, a counterweight, and a white band on the vane
-    const x = TP.vx, z = STERN_Z - 0.16, y0 = sheerAt(STERN_Z) - 0.1;
+    const x = TP.vx, y0 = (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - 0.1, z = transomZ(y0) - 0.16;   // (as the tower's)
     B.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.1, 10), C.brass, B.at(x, y0 + 0.52, z)); B.geo(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 10), C.dark, B.at(x, y0 + 0.585, z));
     B.rod(V(x, y0 + 0.77, z - 0.02), V(x, y0 + 0.6, z - 0.24), 0.012, 0.012, C.metal, 4); B.geo(new THREE.SphereGeometry(0.05, 7, 5), C.brass, B.at(x, y0 + 0.59, z - 0.25));
     B.box(0.028, 0.17, 0.31, '#fbf3e4', x, y0 + 1.1 + 0.12 * Math.cos(0.12), z - 0.05 + 0.12 * Math.sin(0.12), 0.12, 0, 0);
@@ -2894,11 +2957,11 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   if (lv('platform') > 1) { B.tag('platform'); D.tag('platform');   // teak platform: a grating and a hand rail by the ladder; diver's platform: a longer ladder and a lamp under the boards
-    const bq = beamAt(-3.05), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = STERN_Z - 0.305;
+    const bq = beamAt(-3.05 + sternD()), lx = TP.lx, vx = TP.vx, w = Math.max(Math.min(bq * 1.7, 2.2), 2 * (lx + 0.22)), y = 0.16, z = transomZ(Math.max(y, keelAt(HL.stern))) - 0.305;
     const cuts = (up.vane && vx - 0.12 < -w / 2 ? [[Math.max(-w / 2, vx + 0.12), w / 2]] : up.vane ? [[-w / 2, vx - 0.12], [vx + 0.12, w / 2]] : [[-w / 2, w / 2]]).filter(([a, b]) => b - a > 0.08);
     for (const [a, b] of cuts) for (let k = 0; k < 5; k++) D.box(b - a - 0.05, 0.014, 0.062, C.margin, (a + b) / 2, y + 0.03, z - 0.24 + k * 0.118);   // the grating
-    const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, sheerAt(STERN_Z) - 0.1), zt = STERN_Z + 0.012;
-    if (halfBreadth(STERN_Z, yh) > rx + 0.03) {   // a hand rail outboard of the ladder: up from the boards and in to the transom
+    const rx = Math.min(lx + 0.2, w / 2 - 0.03), yh = Math.min(y + 0.62, (HL.ctr ? sheerAt(HL.stern) : deckHeight(HL.stern) + HL.bul) - 0.1), zt = transomZ(yh) + 0.012;
+    if (halfBreadth(HL.stern, yh) > rx + 0.03) {   // a hand rail outboard of the ladder: up from the boards and in to the transom
       B.rod(V(rx, y + 0.02, z - 0.2), V(rx, yh, z - 0.2), 0.02, 0.02, C.metal, 5, true); B.rod(V(rx, yh, z - 0.2), V(rx, yh, zt), 0.02, 0.02, C.metal, 5, true);
       B.geo(new THREE.SphereGeometry(0.026, 6, 4), C.metal, B.at(rx, yh, z - 0.2));
     }
@@ -2907,7 +2970,7 @@ function buildPartTiers(B, D, G, up, glass) {
       for (const sx of [1, -1]) B.rod(V(lx + sx * 0.15, -0.93, z - 0.33), V(lx + sx * 0.15, -1.5, z - 0.34), 0.02, 0.02, C.metal, 5, true);
       for (let k = 0; k < 2; k++) B.box(0.3, 0.03, 0.06, C.trim, lx, -1.11 - k * 0.26, z - 0.3335 - 0.0045 * k);
       B.tag('platform'); D.tag('platform');
-      const gx = lx - 0.34, gz = STERN_Z - 0.17;   // the dive lamp: lit with the lanterns, it shows the way back up at night
+      const gx = lx - 0.34, gz = z + 0.135;   // the dive lamp: lit with the lanterns, it shows the way back up at night
       B.geo(new THREE.CylinderGeometry(0.05, 0.065, 0.05, 8), C.dark, B.at(gx, y - 0.05, gz)); glass.push([gx, y - 0.155, gz, 3]);
     }
   }
@@ -2938,7 +3001,7 @@ function buildPartTiers(B, D, G, up, glass) {
 
   if (lv('signal') > 1) { B.tag('signal'); D.tag('signal');   // a longer brass gun for the long-range flares; the best is a heavy bronze gun with reinforcing rings
     const best = lv('signal') > 2, col = best ? BRONZE : C.brass, k = best ? 1.28 : 1.08, len = best ? 1.3 : 1.35;
-    const z = -2.7, onCap = (G.bul || 0) > 0.2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72;
+    const z = -2.7, onCap = (G.bul || 0) > 0.2, x = onCap ? beamAt(z) - 0.05 * dk : beamAt(z) - 0.17, y = onCap ? sheerAt(z) : dy(z), hp = onCap ? 0.42 : 0.72 + sheerAt(z) - sheer0(z);   // (over the lifelines, which follow her sheer)
     B.rod(V(x, y - 0.02, z), V(x, y + hp, z), 0.03 * k, 0.026 * k, C.metal, 6, true); B.geo(new THREE.CylinderGeometry(0.05 * k, 0.05 * k, 0.03, 8), C.metal, B.at(x, y + hp - 0.012, z));
     const a = V(x - 0.14, y + hp + 0.02 * k, z + 0.07), b = a.clone().lerp(V(x + 0.36, y + hp + 0.16, z - 0.18), len), ry = Math.atan2(b.x - a.x, b.z - a.z);
     B.rod(a, b, 0.06 * k, 0.042 * k, col, 9, true); B.geo(new THREE.SphereGeometry(0.066 * k, 7, 5), col, B.at(a.x - 0.012, a.y, a.z + 0.006));
@@ -2965,7 +3028,8 @@ function buildPartTiers(B, D, G, up, glass) {
       D.rod(e, q, 0.026, 0.034, C.brass, 6, true); D.geo(new THREE.SphereGeometry(0.024, 6, 4), C.dark, D.at(p.x, p.y + 0.012, p.z)); }   // the spyglass on its swivel
     const y0 = houseTop(G, m.z) + 0.3, zl = m.z + mastR(m, y0) + 0.03;
     for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, yf, m.z + mastR(m, y) + 0.03), 0.012, 0.012, C.rope, 3);
-    for (let k = 1; k < 9; k++) { const u = k / 9; D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, m.z + mastR(m, y) + 0.03, u)); }
+    for (let k = 1; k < 9; k++) { const u = k / 9; if (Math.abs(lerp(y0, yf, u) - m.y) < 0.12) continue;   // (no rung where the boom's jaws swing: the deck rises, the boom does not)
+      D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, m.z + mastR(m, y) + 0.03, u)); }
   }
 }
 // The better rudders (in the tiller's own frame, added to the broad blade and end plate that refitBoatModel builds): the racing
@@ -3110,7 +3174,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
       core = { pivot: new THREE.Group(), sail }; core.pivot.position.set(0, BOOM_Y, MAST_Z);
       tellMain = makeTelltales([], M.tellR); model.hidden.add(core.pivot, sail, tellMain);
       G.masts.forEach((m, i) => X.booms.push(mkGaffBoom(m, i)));
-      X.gaff = true; X.ensignBoom = X.booms[0]; X.ensignStaff = V(0, sheerAt(-3.14) + TAFF[tier] + 1.3 - 0.2 * 1.4, -3.3);
+      X.gaff = true; X.ensignBoom = X.booms[0]; X.ensignStaff = V(0, sheerAt(-3.14 + sternD()) + TAFF[tier] + 1.3 - 0.2 * 1.4, -3.3 + sternD());
     } else {
       if (G.small === 'dinghy') {   // the lug: boom, yard and sail swing round the mast together
         const m = G.masts[0], pivot = new THREE.Group(); pivot.position.set(0, m.y, m.z); add(pivot);
@@ -3222,10 +3286,14 @@ export function refitBoatModel(model, LOOK, spec = {}) {
     if (tex) {
       if (!M.plate) { M.plate = makeToonMaterial({ color: 0xffffff, key: 'ship-name' }); M.plate.alphaTest = 0.45; M.plate.emissive.set('#555555'); }
       M.plate.map = tex; M.plate.emissiveMap = tex; M.plate.needsUpdate = true; model.plateTex = tex;
-      const k = G.small ? (X.lug ? 0.32 : 0.56) : tier ? 1 + 0.22 * (G.like ?? tier) : 1, plate = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * k, 0.22 * k), M.plate);
+      let k = G.small ? (X.lug ? 0.32 : 0.56) : tier ? 1 + 0.22 * (G.like ?? tier) : 1, py = tier ? (G.plateY ?? sheerAt(HL.stern) - 0.36 - 0.05 * (G.like ?? tier)) : 0.47;
+      if (HL.ctr) {   // a counter's transom is small and round-bottomed: her name goes high on it, no wider than it is there
+        const top = sheerAt(HL.stern) - 0.13 * HL.dk; k = Math.min(k, 0.85 * 2 * halfBreadth(HL.stern, top - 0.22 * k) / 0.88); py = top - 0.11 * k;
+      }
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * k, 0.22 * k), M.plate);
       if (G.small) plate.position.set(X.lug ? -0.27 : -0.4, X.lug ? 0.31 : 0.25, STERN_Z - 0.006);   // to starboard of the rudder
-      else plate.position.set(tier ? 0 : -0.16, tier ? (G.plateY ?? sheerAt(STERN_Z) - 0.36 - 0.05 * (G.like ?? tier)) : 0.47, STERN_Z - 0.006);
-      plate.rotation.y = Math.PI; add(plate); far += 2;
+      else plate.position.set(tier ? 0 : -0.16, py, transomZ(py) - 0.006);
+      plate.rotation.set(HL.ctr ? -Math.atan(HL.ctr.rake) : 0, Math.PI, 0); add(plate); far += 2;   // (on a counter's raked transom it leans with it)
     }
     Object.assign(model, { hull, detail, rig, boomPivot: core.pivot, main: core.sail, jib, ropes, tellMain, tellJibP, tellJibS, extra: X, geom: G });
     model.triangles = { far, near: far + near };
@@ -3461,5 +3529,6 @@ function headClear(I, O) {
   }
   if (moved) { pos.needsUpdate = true; sailNormals(O.mesh); }
 }
+function drawnDeck(G, z) { const s = HL; HL = G.lines; const y = deckHeight(z); HL = s; return y; }
 function deckAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.Y[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.Y[i - 1], d.Y[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.Y[n - 1]; }
 function widthAt(G, z) { const d = G.deck, n = d.Z.length; if (z <= d.Z[0]) return d.W[0]; for (let i = 1; i < n; i++) if (z <= d.Z[i]) return lerp(d.W[i - 1], d.W[i], (z - d.Z[i - 1]) / (d.Z[i] - d.Z[i - 1])); return d.W[n - 1]; }
