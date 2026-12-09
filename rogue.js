@@ -29,6 +29,7 @@ export const ROGUE = {
   // sight: seconds ahead the first warning comes; brace: seconds ahead the second; lane: how far off its track still warns (m).
   sea: { front: 7, back: 14, width: 45, trough: 0, speed: 10, life: 21, lead: 9.5, amp: 2.4, ampAdd: 2.2, gap: [75, 38], sight: 5.5, brace: 0, lane: 60, aim: 32, spread: 0.9 },
   wall: { front: 11, back: 26, width: 170, trough: 0.32, speed: 11.5, life: 48, lead: 30, amp: 6.2, ampAdd: 2.2, gap: [900, 420], sight: 22, brace: 7, lane: 210, aim: 40, spread: 0.5 },
+  keep: 5,               // a wall's warnings stay on screen this long, whatever else is said meanwhile (s)
   ref: 4.2,              // a wave this high at the boat is knock strength 1 (lays her on her beam ends under full sail), m
   // When they come: storm severity (weather sigma), sea height (weather wave) and open water (weather shelter) above these.
   when: { sigma: 0.5, wave: 2.2, shelter: 0.9, wallSigma: 0.55, wallWave: 2.4 },
@@ -176,12 +177,14 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
   const next = { sea: 30, wall: rogueGap('wall', 0.75) * (0.3 + 1.4 * rnd()) };
   const fns = [], snap = [0, 0, 0, 0, 0, 0, 0, 0], _lie = {};
   const spume = scene && typeof document !== 'undefined' ? createSpume(scene, ocean) : null;
+  const way = { x: 0, z: 0, px: 0, pz: 0, ok: false };   // the boat's velocity over the ground, measured (leeway and drift included)
+  const hold = { text: '', until: 0 };                    // a warning stays up for a few seconds, whatever else is said meanwhile
   let auto = true, simT = 0, risk = 0, roughSaid = false, last = null;
 
   const isGuest = () => !!net && net.mode === 'guest';
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
   const kindOf = () => ROGUE[ROGUE_KINDS[R.kind]] || ROGUE.sea;
-  const say = (text, t) => { if (player && player.say) player.say(text, t); };
+  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; };
 
   function start(o, t) {
     const K = ROGUE[ROGUE_KINDS[o.kind]] || ROGUE.sea;
@@ -199,7 +202,9 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
     const lead = opts.lead ?? K.lead, a = sea.windDir() + (opts.angle ?? (rnd() - 0.5) * K.spread), dx = Math.sin(a), dz = Math.cos(a);
     const off = opts.offset ?? (rnd() + rnd() - 1) * K.aim;   // most are not dead on
     let tx = target.x, tz = target.z;
-    if (boat && target === boat.position) { tx += Math.sin(boat.heading) * boat.speed * lead; tz += Math.cos(boat.heading) * boat.speed * lead; }   // where she will be
+    if (boat && target === boat.position) {   // where she will be
+      if (way.ok) { tx += way.x * lead; tz += way.z * lead; } else { tx += Math.sin(boat.heading) * boat.speed * lead; tz += Math.cos(boat.heading) * boat.speed * lead; }
+    }
     start({ id: (R.id % 9999) + 1, kind, x: tx - dx * K.speed * lead + dz * off, z: tz - dz * K.speed * lead - dx * off, dx, dz,
       amp: opts.amp ?? rogueHeight(ROGUE_KINDS[kind], sea.sigma()), t0: t, T0: sea.time(), lead }, t);
     return true;
@@ -214,6 +219,12 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
 
   function update(dt, t) {
     simT = t;
+    if (boat && dt > 0) {
+      const vx = (boat.position.x - way.px) / dt, vz = (boat.position.z - way.pz) / dt, k = Math.min(1, dt * 1.5);
+      if (way.ok && Math.hypot(vx, vz) < 30) { way.x += (vx - way.x) * k; way.z += (vz - way.z) * k; } else { way.x = 0; way.z = 0; way.ok = true; }   // (a jump is not sailing)
+      way.px = boat.position.x; way.pz = boat.position.z;
+    }
+    if (hold.text && t < hold.until) { if (player.message !== hold.text) player.say(hold.text, t); } else hold.text = '';
     const W = ROGUE.when, s = sea.sigma(), w = sea.wave(), sh = sea.shelter();
     risk = rogueRisk(s, w, sh);
     // The first signs: rough, confused water. Said once each time the sea gets that way.
@@ -242,12 +253,12 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
     const onBoat = !!boat && me === boat.position, felt = !!player && (aboard() || player.mode === 'swim');
     if (!R.warned && sAhead > 0 && eta < K.sight && Math.abs(l) < K.lane) {
       R.warned = true;
-      if (felt) say(R.kind === 1 ? ROGUE_TEXT.crest(onBoat ? crestBearing(boat.heading, R.dx, R.dz) : 'nearby') : ROGUE_TEXT.sea, t);
+      if (felt) say(R.kind === 1 ? ROGUE_TEXT.crest(onBoat ? crestBearing(boat.heading, R.dx, R.dz) : 'nearby') : ROGUE_TEXT.sea, t, R.kind === 1 ? ROGUE.keep : 0);
       emit('warn', clamp(R.amp / ROGUE.ref, 0, 1), eta);
     }
     if (R.kind === 1 && R.warned && !R.braced && sAhead > 0 && eta < K.brace && Math.abs(l) < K.lane) {
       R.braced = true;
-      if (felt) say(ROGUE_TEXT.brace, t);
+      if (felt) say(ROGUE_TEXT.brace, t, ROGUE.keep);
       emit('brace', clamp(R.amp / ROGUE.ref, 0, 1), eta);
     }
     if (!R.hit && R.lastS < 1e8 && R.lastS > 1.5 && sAhead <= 1.5) {

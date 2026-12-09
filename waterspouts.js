@@ -19,6 +19,7 @@
 // spout is near (the sailing trace stays identical).
 import * as THREE from 'three';
 import { CLIMATE, islandNear } from './atlas.js';
+import { audio as sharedAudio } from './audio.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -34,11 +35,13 @@ export const SPOUT = {
   warmth: 0.6,           // how warm the year counts as while no calendar is wired (setSpoutSeason), 0 cool .. 1 warm
   minSigma: 0.3,         // the weather under it must be at least a squall (weather sigma); full strength from fullSigma
   fullSigma: 0.45,
-  place: [0.12, 0.5],    // where under its cell it forms, as a share of the cell's radius from the middle
-  wander: 70,            // how far it wanders about that place (m)
-  wanderRate: [0.045, 0.11],   // how fast (rad/s, two swings)
+  place: [0.05, 0.45],   // where under its cell it forms: this share of the cell's radius ahead of the middle (downwind)
+  across: 0.4,           // and up to this share to either side
+  follow: 0.55,          // it travels at this share of its cell's speed (cells cross at 7 to 11 m/s: a spout at 8 to 12 knots)
+  wander: 40,            // how far it wanders about that track (m)
+  wanderRate: [0.03, 0.07],   // how fast (rad/s, two swings)
   land: [60, 220],       // it dies within the first distance of an island and is whole beyond the second (m)
-  site: { k: 0.4, r: 0.45 },   // places that brew their own storms (atlas CLIMATE, storminess from k up) grow them too, within this share of their radius
+  site: { k: 0.4, r: 0.45, speed: 3 },   // places that brew their own storms (atlas CLIMATE, storminess from k up) grow them too, within this share of their radius, drifting downwind at this speed (m/s)
   // Stages by age (s): [starts, complete]. The last `fade` seconds everything lifts away again.
   stage: { spot: [0, 18], streaks: [14, 34], ring: [30, 50], funnel: [44, 72], fade: 26 },
   top: 230,              // height of the cloud base it hangs from (m; the lightning's too)
@@ -47,17 +50,20 @@ export const SPOUT = {
   reach: 120,            // beyond this a boat feels nothing (m)
   wind: 9,               // how fast the air turns at the edge of the foot (m/s)
   carry: 0.55, suck: 0.3,   // share of that wind that carries a boat round it, and that draws her in
+  draw: 0.6,             // more of it draws her in close to the foot (from three foot radii in)
   turn: 0.5,             // how readily it turns her (share of the whirl's own turning rate)
   held: 0.35,            // share of all that a boat at anchor feels
   buffet: { from: 3, every: 1.3, k: 0.12, perMs: 0.03 },   // from this wind (m/s) up: a gust lays her over every so many seconds (boat.knock strength)
-  throw: { power: 0.5, k: 1.25, speed: 8, spin: 1.3, time: 1.6, cool: 9, overboard: 0.8 },   // caught in the foot: knock strength, how fast and how long she is flung, the wait before it can happen again, and from what power the crew go over the side
+  throw: { power: 0.5, within: 1.4, k: 1.25, speed: 8, spin: 1.3, time: 1.6, cool: 9, overboard: 0.8 },   // caught in the foot (within this many foot radii): knock strength, how fast and how long she is flung, the wait before it can happen again, and from what power the crew go over the side
   swim: 3,               // the fastest it carries a swimmer (m/s)
   sight: { ring: 1600, funnel: 2600 },   // how far off the ring of spray and the funnel are called out (m)
   glass: { ahead: 240, step: 60, range: 2600 },   // the barometer notes one this many seconds ahead, within this range (m)
+  keep: 5,               // a warning stays on screen this long, whatever else is said meanwhile (s)
   draw: 2,               // how many are drawn at once (the nearest)
   far: 5200,             // beyond this one is not drawn (m)
   hand: { speed: 8, life: 170 },   // a hand-made one (tests): how fast it drifts downwind
   spray: 220,            // points of spray round the foot
+  roar: { gain: 0.5, near: 40, far: 800 },   // its roar: loudest inside the first distance, silent beyond the second (m)
 };
 export const SPOUT_TEXT = {
   ring: (where) => `A ring of spray is forming ${where}.`,
@@ -90,19 +96,28 @@ export function spoutStage(age, k, out = {}, life = SPOUT.life) {
   return out;
 }
 const _w = { sigma: 0, fog: 0, veer: 0 };
+// A spout forms in the leading half of its cell and travels at a share of the cell's own speed, so the cloud slowly
+// overtakes it; a stormy place's spout drifts slowly downwind. On top of that it wanders.
 function placeOf(P, i, m, T, t0, out) {
-  let px, pz, pr;
-  if (i < P.cells) { const c = P.cellAt(i, T); px = c.x; pz = c.z; pr = c.r; }
-  else { const s = SITES[i - P.cells]; px = s.x; pz = s.z; pr = s.r * SPOUT.site.r; }
-  const age = T - t0, a0 = hash(i, m, 14) * TAU, r0 = lerp(SPOUT.place[0], SPOUT.place[1], hash(i, m, 15)) * pr;
+  let px, pz, pr, vx, vz;
+  if (i < P.cells) {
+    let c = P.cellAt(i, t0); px = c.x; pz = c.z; pr = c.r;
+    c = P.cellAt(i, t0 + 1); vx = c.x - px; vz = c.z - pz;
+    if (Math.hypot(vx, vz) > 20) { vx = 0; vz = 0; }   // (the cell's run ended in that second)
+  } else {
+    const s = SITES[i - P.cells], d = P.drift || 0; px = s.x; pz = s.z; pr = s.r * SPOUT.site.r;
+    vx = Math.sin(d) * SPOUT.site.speed / SPOUT.follow; vz = Math.cos(d) * SPOUT.site.speed / SPOUT.follow;
+  }
+  const sp = Math.hypot(vx, vz), hx = sp > 1e-6 ? vx / sp : 0, hz = sp > 1e-6 ? vz / sp : 1;
+  const age = T - t0, along = lerp(SPOUT.place[0], SPOUT.place[1], hash(i, m, 14)) * pr, across = (hash(i, m, 15) * 2 - 1) * SPOUT.across * pr;
   const p1 = hash(i, m, 16) * TAU, p2 = hash(i, m, 17) * TAU, W = SPOUT.wander, w1 = SPOUT.wanderRate[0], w2 = SPOUT.wanderRate[1];
-  out.x = px + Math.cos(a0) * r0 + W * (Math.sin(age * w1 + p1) + 0.5 * Math.sin(age * w2 + p2));
-  out.z = pz + Math.sin(a0) * r0 + W * (Math.cos(age * w1 * 0.83 + p2) + 0.5 * Math.sin(age * w2 * 1.3 + p1));
+  out.x = px + hx * along + hz * across + vx * SPOUT.follow * age + W * (Math.sin(age * w1 + p1) + 0.5 * Math.sin(age * w2 + p2));
+  out.z = pz + hz * along - hx * across + vz * SPOUT.follow * age + W * (Math.cos(age * w1 * 0.83 + p2) + 0.5 * Math.sin(age * w2 * 1.3 + p1));
   return out;
 }
 const _q = { x: 0, z: 0 };
 /** The spout that parent i (a wet cell, or a stormy place) has at weather time T, written into out, or null.
- *  P: { cells, cellAt(i, T) -> { x, z, r }, weatherAt(x, z, T, out) -> { sigma } } (weather.js). */
+ *  P: { cells, cellAt(i, T) -> { x, z, r }, weatherAt(x, z, T, out) -> { sigma }, drift (rad, the way the weather drifts) } (weather.js). */
 export function spoutOf(P, i, T, out) {
   const S = SPOUT, h = hash(i, 11, 0), m = Math.floor(T / S.slot + h), t0 = (m - h) * S.slot + hash(i, m, 13) * (S.slot - S.life), age = T - t0;
   if (age < 0 || age >= S.life) return null;
@@ -127,7 +142,8 @@ export function spoutPush(bx, bz, power, spin, held, out = {}) {
   const ux = bx / d, uz = bz / d, tx = -uz * spin, tz = ux * spin;
   const v = S.wind * power * (d < S.core ? d / S.core : Math.pow(S.core / d, 0.8)) * (1 - sstep(S.reach * 0.6, S.reach, d)), h = held ? S.held : 1;
   out.wind = v;
-  out.vx = (tx * S.carry + ux * S.suck) * v * h; out.vz = (tz * S.carry + uz * S.suck) * v * h;
+  const inK = S.suck + S.draw * sstep(3 * S.core, S.core, d);
+  out.vx = (tx * S.carry + ux * inK) * v * h; out.vz = (tz * S.carry + uz * inK) * v * h;
   out.yaw = spin * S.turn * v / Math.max(d, S.core) * h;
   return out;
 }
@@ -256,14 +272,46 @@ function createLook(look, shared) {
   return { group, U, funnel, sheath, spray, cloud };
 }
 
+// ───────────────────────── What is heard: a roar that grows as it nears (the shared audio bus) ─────────────────────────
+function createRoar() {
+  let ctx = null, gain = null, filter = null, failed = false;
+  function start() {
+    if (ctx || failed) return;
+    try {
+      ctx = sharedAudio.ctx; if (!ctx) { failed = true; return; }
+      const len = ctx.sampleRate * 3, data = new Float32Array(len);
+      let b = 0, s = 55667;
+      for (let i = 0; i < len; i++) { s = (s * 1664525 + 1013904223) >>> 0; b = (b + 0.06 * (s / 2147483648 - 1)) / 1.06; data[i] = b * 2.6; }
+      for (let i = 0; i < 2000; i++) { const u = i / 2000; data[i] = data[i] * u + data[len - 2000 + i] * (1 - u); }   // click-free loop
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate); buf.copyToChannel(data, 0);
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = 240; filter.Q.value = 0.6;
+      gain = ctx.createGain(); gain.gain.value = 0;
+      src.connect(filter); filter.connect(gain); gain.connect(sharedAudio.out); src.start(0);
+    } catch (e) { failed = true; ctx = null; gain = null; }
+  }
+  if (typeof document !== 'undefined') sharedAudio.onReady(start);
+  let was = 0;
+  return {
+    /** level 0..1 (how strong and how near), t for a slow throb. */
+    update(level, t) {
+      if (!gain || (level <= 0 && was <= 0)) return;
+      was = level;
+      const now = ctx.currentTime;
+      gain.gain.setTargetAtTime(SPOUT.roar.gain * level * (0.85 + 0.15 * Math.sin(t * 2.3)), now, 0.4);
+      filter.frequency.setTargetAtTime(200 + 260 * level, now, 0.6);
+    },
+  };
+}
+
 // ───────────────────────── The spouts ─────────────────────────
 export function createWaterspouts({ scene = null, camera = null, ocean, boat = null, player = null, net = null, time, weatherAt, cellAt, cells = 0, drift = 0 }) {
-  const P = { cells, cellAt, weatherAt }, NP = spoutParents(cells), MAX = 6;
+  const P = { cells, cellAt, weatherAt, drift }, NP = spoutParents(cells), MAX = 6;
   const blank = () => ({ id: 0, x: 0, z: 0, vx: 0, vz: 0, age: 0, k: 0, life: SPOUT.life, spin: 1, phase: 0, dark: 0, streaks: 0, ring: 0, grow: 0, power: 0, cloud: 0, dist: 1e9 });
   const pool = Array.from({ length: MAX }, blank), list = [], tmp = blank();
   const hand = { on: false, id: 0, x: 0, z: 0, T0: 0, dir: drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];
   const said = { ring: 0, sighted: 0 }, thr = { t: 0, x: 0, z: 0, yaw: 0, cool: 0, n: 0 }, _push = {};
-  let nearest = null, marked = false, buffet = 0, simT = 0, lastThrow = null;
+  let nearest = null, marked = false, buffet = 0, simT = 0, lastThrow = null, lastT = NaN;
 
   // ---- what is seen
   const draw = [];
@@ -275,8 +323,10 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     const size = new THREE.Vector2();
     draw[0].funnel.onBeforeRender = (renderer, sc, cam) => { renderer.getDrawingBufferSize(size); shared.uScale.value = size.y * 0.5 * cam.projectionMatrix.elements[5]; };
   }
+  const roar = shared ? createRoar() : null;
   function show(t) {
     if (!shared) return;
+    roar.update(nearest ? Math.max(nearest.ring * 0.4, nearest.power) * (1 - sstep(SPOUT.roar.near, SPOUT.roar.far, nearest.dist)) ** 2 : 0, t);
     const look = ocean.look;
     shared.uT.value = t;
     if (look) {
@@ -326,7 +376,8 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
 
   // ---- what is felt and said
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
-  const say = (text, t) => { if (player && player.say) player.say(text, t); };
+  const hold = { text: '', until: 0 };   // a warning stays up for a few seconds, whatever else is said meanwhile
+  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; };
   function feel(dt, t) {
     thr.cool = Math.max(0, thr.cool - dt); buffet = Math.max(0, buffet - dt);
     const sp = nearest, S = SPOUT;
@@ -341,7 +392,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
       if (p.d < S.reach) {
         const ux = bx / p.d, uz = bz / p.d, tx = -uz * sp.spin, tz = ux * sp.spin;
         // Caught in the foot of it: thrown aside, and whoever is on deck goes over the side.
-        if (p.d < S.core * 1.15 && sp.power >= S.throw.power && thr.cool <= 0 && !(boat.moor && boat.moor.on)) {
+        if (p.d < S.core * S.throw.within && sp.power >= S.throw.power && thr.cool <= 0 && !(boat.moor && boat.moor.on)) {
           thr.cool = S.throw.cool; thr.t = S.throw.time; thr.n++;
           const ox = -ux * 0.6 + tx * 0.8, oz = -uz * 0.6 + tz * 0.8;
           thr.x = ox * S.throw.speed; thr.z = oz * S.throw.speed; thr.yaw = sp.spin * S.throw.spin;
@@ -351,8 +402,8 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
           if (aboard() && sp.power >= S.throw.overboard) lastThrow.overboard = !!player.knockOverboard?.(tx, tz);
         }
         if (mine) {
-          const q = thr.t / S.throw.time;
-          boat.shove(p.vx + thr.x * q, p.vz + thr.z * q, p.yaw + thr.yaw * q);
+          const q = thr.t / S.throw.time, grip = 1 - thr.cool / S.throw.cool;   // once thrown she is clear of it: its hold comes back slowly
+          boat.shove(p.vx * grip + thr.x * q, p.vz * grip + thr.z * q, p.yaw * grip + thr.yaw * q);
           if (p.wind >= S.buffet.from && buffet <= 0 && thr.t <= 0) { buffet = S.buffet.every; boat.knock?.(tx, tz, Math.min(0.45, S.buffet.k + S.buffet.perMs * p.wind)); }
         }
       }
@@ -366,8 +417,8 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     const sp = nearest;
     if (!sp || !player || player.indoors || (camera && camera.position.y < 0.1)) return;
     const b = aboard() && boat ? boat : null, where = b ? bearingOf(b.heading, sp.x - b.position.x, sp.z - b.position.z) : 'on the water';
-    if (sp.grow >= 0.5 && sp.dist < SPOUT.sight.funnel) { if (said.sighted !== sp.id) { said.sighted = sp.id; said.ring = sp.id; say(SPOUT_TEXT.sighted, t); } }
-    else if (sp.ring >= 0.3 && sp.dist < SPOUT.sight.ring && said.ring !== sp.id) { said.ring = sp.id; say(SPOUT_TEXT.ring(where), t); }
+    if (sp.grow >= 0.5 && sp.dist < SPOUT.sight.funnel) { if (said.sighted !== sp.id) { said.sighted = sp.id; said.ring = sp.id; say(SPOUT_TEXT.sighted, t, SPOUT.keep); } }
+    else if (sp.ring >= 0.3 && sp.dist < SPOUT.sight.ring && said.ring !== sp.id) { said.ring = sp.id; say(SPOUT_TEXT.ring(where), t, SPOUT.keep); }
   }
 
   return {
@@ -379,12 +430,14 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     update(dt, t, focus) {
       simT = t;
       const fx = focus ? focus.x : 0, fz = focus ? focus.z : 0;
-      scan(time(), fx, fz);
+      const T = time(), running = T !== lastT;   // (in a menu the game clock stands still: the spout waits, and moves nobody)
+      lastT = T; scan(T, fx, fz);
       if (nearest && nearest.dist < 1500 && (nearest.dark > 0 || nearest.ring > 0)) {
         marked = true;
         ocean.setSpout?.({ x: nearest.x, z: nearest.z, r: SPOUT.spotR, dark: nearest.dark, streaks: nearest.streaks, ring: nearest.ring, spin: nearest.spin * t * 1.6 });
       } else if (marked) { marked = false; ocean.setSpout?.(null); }
-      feel(dt, t);
+      if (running) feel(dt, t);
+      if (hold.text && t < hold.until) { if (player.message !== hold.text) player.say(hold.text, t); } else hold.text = '';
       call(t);
       show(t);
     },
