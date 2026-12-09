@@ -907,7 +907,7 @@ const WATER_FRAG = /* glsl */`
       // then back up to the eye (th). The seabed's own colour is washed toward its plain brightness by the water between
       // (scattering), and that brightness the water then colours: pale sand turns turquoise, dark reef and grass stay dark.
       vec3 T = exp(-sigma * (th + 1.1 * th * cosT));
-      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), 0.75 * (1.0 - exp(-th * 0.45)));
+      seen = mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), 0.65 * (1.0 - exp(-th * 0.45)));
       // the light the water itself sends back: the colour of the water seen from inside it (sky.js uwShallow, uwDeep, as the
       //  toon tint used before), cyan over the shallows to cobalt, carrying the sea zone's tint; dimmer in murky or dark water.
       //  (most of it only where the water is deep enough to send much back: over a shallow reef the reef's dark shows)

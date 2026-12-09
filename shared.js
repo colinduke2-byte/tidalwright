@@ -51,7 +51,7 @@ export const SHARED = {
   // sway a little as if seen through water, and take the dive light's cone.
   uw: { value: new THREE.Vector4(0, 0.03, 0, 1) },          // x: camera under water (0 or 1), y: fog density per metre, z: sway amount, w: caustic gain
   uwFog: { value: [new THREE.Color(PALETTE.shallow), new THREE.Color(PALETTE.mid), new THREE.Color(PALETTE.deep)] },   // water colour looking up, level, down
-  uwAbs: { value: new THREE.Vector3(0.11, 0.04, 0.017) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green
+  uwAbs: { value: new THREE.Vector3(0.14, 0.05, 0.016) },   // sunlight lost per metre of depth (r, g, b): red goes first, so the reef turns blue, not green
   spotPos: { value: new THREE.Vector4(0, -999, 0, 0) },     // dive light: position, reach in m (0 = off)
   spotDir: { value: new THREE.Vector4(0, 0, 1, 0.9) },      // dive light: direction, cosine of the cone's outer edge
   spotCol: { value: new THREE.Vector3() },                  // dive light: linear colour times strength

@@ -118,7 +118,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           // cosine 0.661). The edge follows the swell and only a little of the ripple, so it reads as one clear wobbling
           // circle with the dark mirror of the deep all round it, not as ribbons; it stays a pixel or two soft.
           vec3 Nw = normalize(vec3(-(sx + rip.x * 0.3), 1.0, -(sz + rip.y * 0.3)));
-          float cw = dot(I, Nw), ew = 0.006 + fwidth(cw) * 1.2;
+          float cw = dot(I, Nw), ew = 0.003 + fwidth(cw) * 0.9;
           float win = smoothstep(0.661 - ew, 0.661 + ew, cw);
           vec3 T = refract(I, -N, 1.333); if (dot(T, T) < 0.01) T = reflect(I, -N);
           // through the window: the sky, deep blue overhead and paler toward the rim (where the horizon is squeezed in), and the sun

@@ -77,7 +77,7 @@ const TINT_DEF = {
   open:  { mid: '#1670b4', deep: '#0b2e5c', uwShallow: '#2eb2e2', uwDeep: '#052a68', clarity: 1.15, caustic: 1 },
   reef:  { clarity: 1, caustic: 1 },
   kelp:  { shallow: '#3cb8a0', mid: '#1d7f86', deep: '#0d3a40', uwShallow: '#48b49a', uwDeep: '#0e4440', clarity: 0.95, caustic: 0.85 },
-  deep:  { shallow: '#2a90b4', mid: '#0e4c8c', deep: '#061a42', uwShallow: '#1f72a6', uwDeep: '#041232', clarity: 1.1, caustic: 0.75 },
+  deep:  { shallow: '#2a90b4', mid: '#0e4c8c', deep: '#061a42', uwShallow: '#2282c4', uwDeep: '#051a44', clarity: 1.1, caustic: 0.75 },
   wreck: { mid: '#1a8299', deep: '#0e3a52', uwShallow: '#36aac4', uwDeep: '#0c3452', clarity: 0.92, caustic: 0.9 },
   flats: { shallow: '#62c6a0', mid: '#3a9a8c', deep: '#1e5a58', uwShallow: '#78b890', uwDeep: '#24584a', clarity: 0.55, caustic: 0.85 },
 };
