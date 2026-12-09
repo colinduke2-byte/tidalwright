@@ -99,7 +99,7 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 // 1. The photo score (pure: node tests call it)
 // =============================================================================================
 /** birding.js sets adjust(best, camera): it may change best.score (stars, total, words) before the picture is kept and paid for. */
-export const PHOTO_HOOKS = { adjust: null };
+export const PHOTO_HOOKS = { adjust: null, extra: null, name: null };   // extra(consider) and name(key): landlife.js offers its land animals ('land:<id>') to the camera
 /**
  * Score one picture of one animal.
  *   s = { cx, cy: where its centre is in the frame (-1..1 each way, 0 the middle), size: its height as a share of the frame
@@ -553,6 +553,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   const say = (s) => { if (player && player.say) player.say(s, T); else state.emit('message', s); };
   const nameOf = (key) => {
     if (key.startsWith('bird:')) { const B = BIRD_BY_ID[key.slice(5)]; return B ? B.name : 'A bird'; }
+    if (key.startsWith('land:') && PHOTO_HOOKS.name) return PHOTO_HOOKS.name(key) || key;
     const sp = speciesById(key) || EXTRA_SPECIES.find((s) => s.id === key); return sp ? sp.name : key;
   };
   state.on('load', () => { D(); thumbs.clear(); loadThumbs(); rescueModelKey = ''; timerSet = false; work = null; });
@@ -726,6 +727,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         consider('bird:' + b.id, bd && bd.nameFor ? bd.nameFor(b.id) : B.name, null, b.x, b.y, b.z, 0.45 * s, 0.9 * s, behaviourOf({ birdState: b.st }), B.rarity || (B.kit === 'sea' && /albatross|frigate|tropicbird/.test(b.id) ? 'uncommon' : 'common'), true, { bird: b.id });
       }
     }
+    // land animals (landlife.js): photos only
+    if (PHOTO_HOOKS.extra && !under) PHOTO_HOOKS.extra(consider);
     // the animal in trouble
     const A = D().res.active;
     if (A && rescueObj) {
@@ -774,7 +777,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     d.ph[key] = [Math.max(rec ? rec[0] : 0, sc.total), Math.max(before, sc.stars), rec && rec[0] >= sc.total ? rec[2] : day, Math.min(9999, (rec ? rec[3] : 0) + 1)];
     // the encyclopedia: a sighting (journal.js) or a seen bird (birds.js format: { id: [first day, times] })
     if (key.startsWith('bird:')) { const id = key.slice(5), g = state.g; if (!g.birds || typeof g.birds !== 'object') g.birds = {}; if (!Array.isArray(g.birds[id])) g.birds[id] = [day, 1]; }
-    else state.emit('sighting', key);
+    else if (!key.startsWith('land:')) state.emit('sighting', key);   // (land animals have their own journal page)
     // the album
     if (!rec || sc.total >= rec[0]) { const u = grabThumb(); if (u) { thumbs.delete(key); thumbs.set(key, u); saveThumbs(); } }
     // pay: the record fee for a better picture, and an open request of Dr Quayle's

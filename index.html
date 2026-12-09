@@ -171,6 +171,7 @@ import { createBoatLooks } from './boatlooks.js';                       // deck 
 import { createPet } from './pet.js';                                 // the ship's cat or parrot (bought at the market, rides the boat)
 import { createOwnership } from './ownership.js';                     // making the boat yours: helm, bell, string lights, names, burgees, the cabin set out
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
+import { createLandlife } from './landlife.js';                      // critters: land animals for photos only
 import { createBirding } from './birding.js';                         // birding: binoculars, the life list, bird surveys, storm-blown visitors
 import { createNightFish } from './nightfish.js';                     // nights: a lamp over the side after dark draws bait, then predators
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
@@ -373,6 +374,7 @@ const docking = createDocking({ scene, world, boat, player, ocean, state, net, s
 const lighthouse = createLighthouse({ scene, world, state, player, camera, ocean, weather, compass, map, journal, market, net, w: sharedW, town, missions });   // X
 // Wildlife (wildlife.js): the camera, Dr Quayle's requests, animals in trouble, the care pen and the aquarium. Its E hook goes before the pet's.
 const wildlife = createWildlife({ scene, renderer, post, camera, cam, state, player, boat, ocean, world, life, birds, journal, market, menu, encounters, net });
+const landlife = createLandlife({ scene, world, camera, state, player, weather, journal, wildlife });   // photos only: crabs, lizards, bats, frogs, butterflies; hooks the camera
 const birding = createBirding({ state, birds, wildlife, journal, menu, camera, player, boat, world, weather, net, renderer, islandLife });   // binoculars from the Gullhaven chandlery, the life list (Birds page)
 // The ship's pet (pet.js): before the cabins, which must stay the outermost E hook. Its Pet tab is in the market.
 const pet = createPet({ scene, boat, player, crew, yard, state, camera, weather, birds, encounters, net, sharedW, market });
@@ -732,6 +734,7 @@ function step(dt) {
   coopTrade.update(dt);   // modes: the shared stall's sales and the host's deliveries
   avoid.update(dt, t);   // last of the animal systems: steers them round each other, boats and the sea floor (avoid.js)
   wildlife.update(dt, t);   // after the animals and the camera: the viewfinder's lens and subject, the animal in trouble
+  landlife.update(dt, t);   // land animals (photos only)
   birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
   remote.update(dt);   // after the camera so name tags line up
 }
@@ -823,7 +826,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, tavaren, quests,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, landlife, nightfish, cliffdive, nests, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, tavaren, quests,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
