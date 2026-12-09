@@ -1,7 +1,7 @@
 // Photo mode in the browser (agent photo): 3 takes your camera in hand (tool bar), a left click raises it to the eyes at the helm, on deck, walking ashore,
 // swimming at the surface and diving; a click takes the picture; it lands in the album with the right subject (an animal
 // through wildlife.js, else a landscape); a right click or Esc lowers it and the body comes back.
-//   node --import ./tests/zone/on-index.mjs tests/photo/play.mjs [shots dir]
+//   node --import ./tests/zone/on-index.mjs tests/photo/play.mjs [shots dir]   (NOSHOTS=1 skips the pictures on a busy machine)
 import { open } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 const SHOTS = (process.argv[2] || new URL('../../p8shots/photo/', import.meta.url).pathname).replace(/\/?$/, '/');
@@ -10,7 +10,10 @@ const h = await open('index-photo.html', 'play=1', { width: 1280, height: 720 })
 const ev = h.ev, page = h.page;
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
-const shot = async (name) => { await ev(() => { const tw = window.__tw; tw.post.render(tw.scene, tw.camera); }); try { await page.screenshot({ path: SHOTS + name + '.png', timeout: 180000 }); console.log('shot', SHOTS + name + '.png'); } catch (e) { console.log('no shot (the machine is busy):', name, e.message.split('\n')[0]); } };   // pictures for people, not checks
+const shot = async (name) => { if (process.env.NOSHOTS) return; await ev(() => { const tw = window.__tw; tw.post.render(tw.scene, tw.camera); }); try { await page.screenshot({ path: SHOTS + name + '.png', timeout: 180000 }); console.log('shot', SHOTS + name + '.png'); } catch (e) { console.log('no shot (the machine is busy):', name, e.message.split('\n')[0]); } };   // pictures for people, not checks
+// Headless Chrome grants the mouse capture (pointer lock) to a scripted click and then its renderer grows by gigabytes until it
+// crashes (the base game does the same), so the page here is told no; losing the capture is checked with its event instead.
+await ev(() => { Element.prototype.requestPointerLock = function () { return Promise.reject(new Error('no mouse capture in this test')); }; });
 await ev(() => { const tw = window.__tw; tw.freeze = true; tw.noRender = true; tw.state.g.time = 12 / 24 * 1200; tw.state.g.money = 5000; tw.wildlife.camera.buy(); tw.advance(1); });
 
 // aim the raised camera at a world point (the mouse does this in play), give the view a step, and say what the lens sees
@@ -110,6 +113,9 @@ const results = {};
     await page.keyboard.press('Escape');
     const d = await ev(() => { const tw = window.__tw; tw.advance(0.2); return { up: tw.photo.active, body: tw.player.model.visible, menu: tw.menu.isOpen }; });
     ok('walk: Esc lowers the camera (and does not open the pause menu), the walker is back', !d.up && d.body && !d.menu, JSON.stringify(d));
+    await press(0);
+    const lk = await ev(() => { const tw = window.__tw; tw.advance(0.2); const up0 = tw.photo.active; document.dispatchEvent(new Event('pointerlockchange')); tw.advance(0.2); return { up0, up: tw.photo.active, menu: tw.menu.isOpen }; });
+    ok('walk: losing the mouse capture (the browser\'s own Esc) lowers it too', lk.up0 && !lk.up && !lk.menu, JSON.stringify(lk));
     const hand = await ev(async () => { const RP = await import('./remote-players.js'), tw = window.__tw, m = tw.photo.model, c = tw.camera; tw.advance(0.1);
       const out = { inHand: m.visible, net: RP.localAvatarState(tw.player, null).tool, d: m.position.distanceTo(tw.player.position) };
       const fwd = { x: Math.sin(tw.player.facing), z: Math.cos(tw.player.facing) };
@@ -123,13 +129,18 @@ const results = {};
 
 // ---------- 4. swimming at the surface: Driftwood Key from the water ----------
 {
-  const spot = await ev(() => { const tw = window.__tw, W = tw.world; for (let a = 0; a < 6.28; a += 0.2) for (let r = 220; r < 400; r += 20) { const x = Math.sin(a) * r, z = Math.cos(a) * r; if (W.groundAt(x, z) < -4) return { x, z }; } return null; });
-  ok('swim: open water off Driftwood Key', !!spot, JSON.stringify(spot));
-  await ev((p) => { const tw = window.__tw; window.__twTeleport(p.x, p.z, 'swim'); tw.advance(1); }, spot);
-  const s = await raise();
+  // open water off Driftwood Key with no animal in the middle of the frame (a passing turtle or gull would be the picture)
+  const spots = await ev(() => { const tw = window.__tw, W = tw.world, out = []; for (let a = 0; a < 6.28; a += 0.5) for (let r = 220; r < 400; r += 20) { const x = Math.sin(a) * r, z = Math.cos(a) * r; if (W.groundAt(x, z) < -4) { out.push({ x, z }); break; } } return out; });
+  ok('swim: open water off Driftwood Key', spots.length > 0, JSON.stringify(spots[0]));
+  let s = null, spot = null;
+  for (const p of spots) {
+    await ev((p) => { const tw = window.__tw; window.__twTeleport(p.x, p.z, 'swim'); tw.advance(1); }, p);
+    if (!s) s = await raise();
+    const a = await aimAt({ x: 0, y: 12, z: 0 });
+    if (!a.look) { spot = p; break; }
+  }
   const e = await ev(() => { const tw = window.__tw, e = tw.photo.eye; return { y: e.y, sea: tw.ocean.heightAt(e.x, e.z, tw.clock.t) }; });
-  ok('swim: the camera comes up with the head just above the water', s.up && s.mode === 'swim' && s.eyeOff < 1e-6 && !s.body && e.y > e.sea, JSON.stringify({ s, e }));
-  await aimAt({ x: 0, y: 12, z: 0 });
+  ok('swim: the camera comes up with the head just above the water', s.up && s.mode === 'swim' && s.eyeOff < 1e-6 && !s.body && e.y > e.sea && !!spot, JSON.stringify({ s, e, spot }));
   await shot('swim-driftwood-key');
   const c = await click(); results.swim = c;
   ok('swim: Driftwood Key goes in the album as a landscape', c.r && c.r.key === 'scene:isle-home' && c.r.name === 'Driftwood Key' && c.inAlbum && c.thumb, JSON.stringify(c));
@@ -142,9 +153,9 @@ const results = {};
 {
   const fish = await ev(() => {
     const tw = window.__tw, W = tw.world, L = tw.life;
-    for (const A of (W.reefAnchors || []).slice(0, 12)) {
-      const g = W.groundAt(A.x, A.z); if (g > -3 || g < -14) continue;
-      window.__twTeleport(A.x, A.z, 'dive', g + 2.5); tw.advance(3);
+    for (const A of ((W.reefAnchors && W.reefAnchors.heads) || [])) {
+      const g = W.groundAt(A.x, A.z); if (g > -4.5 || g < -16) continue;   // deep enough to stay under (a diver in 3 m floats up)
+      window.__twTeleport(A.x, A.z, 'dive', g + 1.5); tw.advance(1); if (tw.player.mode !== 'dive') continue;
       const p = tw.player.position, hits = L.fishNear(p.x, p.y, p.z, 9).filter((f) => f.y < -1 && Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) > 2.5).sort((a, b) => b.length - a.length);
       if (hits.length) { const f = hits[0]; return { id: f.species.id, at: [A.x, A.z, g] }; }
     }

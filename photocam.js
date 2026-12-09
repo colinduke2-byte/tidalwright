@@ -156,6 +156,7 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
     P.pitch = player.mode === 'dive' ? clampPitch(Math.asin(Math.max(-1, Math.min(1, _f.y)))) : clampPitch(Math.asin(Math.max(-1, Math.min(1, _f.y))) * 0.4);   // the follow camera looks down at you: level it
     P.heading = boat.heading;
     document.body.classList.add('tw-photo'); ovf.classList.add('on'); rdKey = '';
+    if (player.message && player.message.startsWith('Camera in hand')) player.messageAt = -99;   // the in-hand line is done: keep the viewfinder clear
     hideBody();
   }
   function leave() {
@@ -181,7 +182,7 @@ export function createPhotoCam({ camera, cam, player, boat, ocean, world, state,
     // the tool bar: a different tool lowers the camera; raising it from elsewhere (the pause menu) takes it in hand
     if (player.tool !== P.tool) { if (P.tool === PHOTO.tool && W.active) lower(); P.tool = player.tool; }
     if (W.active && !held()) { player.tool = PHOTO.tool; P.tool = PHOTO.tool; }
-    if (W.active && !state.paused && uiOpen()) lower();   // a panel opened over it (the journal, the map, the bag)
+    if (W.active && (state.paused || uiOpen())) lower();   // a menu or a panel opened over it (the pause menu, the journal, the map, the bag)
     const on = W.active && !state.paused;
     if (on !== P.on) { if (on) enter(); else leave(); }
     player.cameraUp = on;   // remote-players.js: friends see the camera at your eye
