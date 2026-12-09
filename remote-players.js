@@ -193,7 +193,7 @@ function fillRod(geo, bend) {
     const u = i / NS, y = bendAt(u, d), z = u * ROD_L * (1 - 0.05 * Math.abs(bend));
     const dy = (-2 * d * u) / ROD_L, inv = 1 / Math.hypot(dy, 1);
     const ty = dy * inv, tz = inv;                  // tangent in the y-z plane; the ring normal is x or (0, tz, -ty)
-    const rad = lerp(0.085, 0.034, Math.pow(u, 0.7)) * (u < 0.17 ? 1.15 : 1);
+    const rad = lerp(0.03, 0.011, Math.pow(u, 0.7)) * (u < 0.17 ? 1.15 : 1);   // a little stouter than the local rod (fishing.js grip 0.03, blank under 0.015) so it reads at a distance; it was 0.085 at the butt, a beam
     for (let r = 0; r < RAD; r++) {
       const a = (r / RAD) * TAU, cs = Math.cos(a), sn = Math.sin(a), k = (i * RAD + r) * 3;
       const ny = tz * sn, nz = -ty * sn;
