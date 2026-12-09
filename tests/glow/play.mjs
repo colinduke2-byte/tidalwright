@@ -2,7 +2,7 @@
 // Drives index.html: Oar bay by day (no glow) and at night (moonless and full moon), rowing and swimming light the water,
 // anchoring is refused in the bay away from a ring and works at one (and as before outside the bays), the fringe of Sand bowl
 // stops a swimmer finding their feet and walking ashore, the marked sand steps let them, the find goes in the save and the journal,
-// an old save without the record loads. `shots` also writes night screenshots to p4shots/glow/ (moonless, full moon, both bays).
+// an old save without the record loads. `shots` also writes night screenshots of Oar bay to p4shots/glow/ (moonless, full moon); tests/glow/shots.mjs draws either bay on a fresh page.
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync } from 'fs';
 const SHOTS = process.argv.includes('shots'), OUT = ROOT + 'p4shots/glow/';
@@ -83,13 +83,6 @@ if (SHOTS) {
 await ev(() => { window.__tw.keys.clear(); });
 // 6. Sand bowl: the fringe and the steps
 await goBay('sand', NEW, 22, 0, -20, 0.5);
-if (SHOTS) {
-  await ev(() => { const tw = window.__tw, B = tw.glow.bays.find((b) => b.id === 'sand'); tw.state.g.day = 21; tw.state.g.time = 22 * 50;
-    tw.player.setMode('helm'); tw.boat.position.set(B.wx - 4, 0, B.wz - 6); tw.boat.heading = 0.6; tw.boat.speed = 0; tw.advance(3); tw.boat.speed = 0;
-    if (!tw.rowing.out) tw.rowing.toggle(0); tw.advance(1.2); tw.keys.add('KeyW'); tw.advance(7); return tw.rowing.out; });
-  await shot('sand-moonless-rowing');
-  await ev(() => { window.__tw.keys.clear(); });
-}
 const walk = (sx, sz, tx, tz, secs) => ev(([sx, sz, tx, tz, secs]) => { const tw = window.__tw, B = tw.glow.bays.find((b) => b.id === 'sand'), I = B.I;
   const yaw = Math.atan2(tx - sx, tz - sz); tw.keys.clear();
   tw.player.setMode('swim', { x: I.x + sx, z: I.z + sz, facing: yaw }); tw.cam.reset(yaw); tw.advance(1);
