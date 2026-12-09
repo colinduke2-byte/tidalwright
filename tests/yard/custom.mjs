@@ -96,25 +96,31 @@ const panel = async (tag) => h.ev(async (tag) => {
   yard.open(); click('[data-key="tab-upgrades"]');
   const fits = () => { const p = document.querySelector('.twy-panel'), pr = p.getBoundingClientRect(); const bad = q('.twy-panel button, .twy-panel .twy-card, .twy-panel .twy-tiers span').filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < pr.left - 1 || b.right > pr.right + 1); });
     const body = document.querySelector('.twy-body'); return { wide: bad.length, scrollX: body.scrollWidth - body.clientWidth, w: Math.round(pr.width), vw: innerWidth }; };
+  { const { UP_KEYS, UPGRADES, partFits } = await import('./shipyard.js'), t = __tw.state.g.yard.tier;   // every part of hers with more than one level (Phase 7 added six)
+    o.expectTiers = UP_KEYS.filter((k) => partFits(t, k) && UPGRADES[k].levels.length > 1).length; }
   o.tiers = q('.twy-tiers').length; o.chips = q('.twy-tiers span').map((e) => e.textContent).slice(0, 5); o.on = q('.twy-tiers span.on').length; o.best = q('.twy-tag').filter((e) => /Best fitted/.test(e.textContent)).length; o.upFits = fits();
   o.small = Math.min(...q('.twy-tiers span').map((e) => parseFloat(getComputedStyle(e).fontSize)));
   return o;
 }, tag);
 const pd = await panel('desktop'); await shot('ui-upgrades-desktop');
 const paintTab = async () => h.ev(async () => {
-  const { LOOKS } = await import('./shipyard.js');
+  const { LOOKS, LOOK_GROUPS } = await import('./shipyard.js');
   const q = (s) => [...document.querySelectorAll(s)], o = {};
   document.querySelector('[data-key="tab-paint"]').click();
-  o.groups = q('.twy-group').map((e) => e.textContent); o.cards = q('.twy-body .twy-card b').map((e) => e.textContent); o.swatches = q('.twy-sw').length; o.expect = Object.values(LOOKS).reduce((a, L) => a + L.opts.length, 0); o.hidden = q('.twy-hidden').map((e) => e.textContent);
+  // The shipyard's own looks (LOOK_GROUPS) come first; the panels other modules add to the tab (shipyard.js lookPanels: boatlooks.js
+  // deck and cabin looks, ownership.js helm, names and burgee) follow with their own groups and buttons (data-act deck / own).
+  o.groups = q('.twy-group').map((e) => e.textContent); o.cards = q('.twy-body .twy-card b').map((e) => e.textContent); o.expect = Object.values(LOOKS).reduce((a, L) => a + L.opts.length, 0); o.hidden = q('.twy-hidden').map((e) => e.textContent);
+  o.own = LOOK_GROUPS.map(([t]) => t); o.ownCards = q('.twy-group').slice(0, LOOK_GROUPS.length).flatMap((g) => [...(g.nextElementSibling?.querySelectorAll('.twy-card b') ?? [])].map((e) => e.textContent));
+  o.swatches = q('.twy-sw[data-act="look"]').length; o.others = q('.twy-sw').length - o.swatches;
   const p = document.querySelector('.twy-panel').getBoundingClientRect(); o.wide = q('.twy-panel button, .twy-panel .twy-card').filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < p.left - 1 || b.right > p.right + 1); }).length;
   const body = document.querySelector('.twy-body'); o.scrollX = body.scrollWidth - body.clientWidth;
     return o;
 });
 const pp = await paintTab(); await shot('ui-paint-desktop');
 await h.ev(() => { document.querySelector('.twy-body').scrollTop = 1e5; }); await shot('ui-paint-desktop-2');
-ok('upgrades tab: a basic, good, best strip on every tiered part', pd.tiers === 13 && pd.chips.join() === 'Basic,Good,Best,Basic,Good' && pd.best >= 10, pd);
+ok('upgrades tab: a basic, good, best strip on every tiered part', pd.tiers === pd.expectTiers && pd.tiers >= 13 && pd.chips.join() === 'Basic,Good,Best,Basic,Good' && pd.best >= 10, pd);
 ok('upgrades tab fits the panel at desktop width', pd.upFits.wide === 0 && pd.upFits.scrollX <= 0, pd.upFits);
-ok('paint tab: hull, sails and rope, flags and carving, eleven looks', pp.groups.join('|') === 'Hull|Sails and rope|Flags and carving' && pp.cards.filter((c) => c !== 'Her name').length === 11 && pp.swatches === pp.expect, pp);
+ok('paint tab: hull, sails and rope, flags and carving, eleven looks, then the other modules\' groups', pp.groups.slice(0, 3).join('|') === 'Hull|Sails and rope|Flags and carving' && pp.own.join('|') === 'Hull|Sails and rope|Flags and carving' && pp.ownCards.length === 11 && pp.swatches === pp.expect && pp.groups.length > 3 && pp.others > 0, pp);
 ok('paint tab says why the topsides paint and the bottom paint do not show', pp.hidden.length === 2 && /varnished/.test(pp.hidden[0]) && /bronze bottom/.test(pp.hidden[1]), pp.hidden);
 ok('paint tab fits the panel at desktop width', pp.wide === 0 && pp.scrollX <= 0, { wide: pp.wide, scrollX: pp.scrollX });
 await h.ev(() => __tw.yard.close());
