@@ -39,7 +39,7 @@ export function createFootPlant(rig) {
   const legs = [rig.LL, rig.RL];
   const state = { w: 0, drop: 0, dL: 0, dR: 0, nL: new THREE.Vector3(0, 1, 0), nR: new THREE.Vector3(0, 1, 0) };
   const A = [new THREE.Vector3(), new THREE.Vector3()], lift = [0, 0], off = [0, 0], tl = [0, 0], N = [state.nL, state.nR];
-  const stance = [0, 0], heel = [0, 0];     // the animator's hint per foot: 0 swing .. 1 stance, and the heel's lift (m) in the stance
+  const stance = [0, 0], heel = [0, 0], keep = [0, 0];     // the animator's hints per foot: 0 swing .. 1 stance, the heel's lift (m) in the stance, and how much of the clip's sole pitch a planted foot keeps (the walk's share)
   const qFoot = [new THREE.Quaternion(), new THREE.Quaternion()];
   const rp = new THREE.Vector3(), H = new THREE.Vector3(), tgt = new THREE.Vector3(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
   const qH = new THREE.Quaternion(), qPar = new THREE.Quaternion(), qD = new THREE.Quaternion(), qT = new THREE.Quaternion(), qI = new THREE.Quaternion();
@@ -114,16 +114,18 @@ export function createFootPlant(rig) {
       leg.foot.getWorldPosition(tgt);
       tgt.y += (rp.y + off[i] + T.ankle + tl[i] - tgt.y) * w;
       solve(leg, tgt);
-      // the planted foot lies on the surface: its forward-kinematic orientation, tilted from straight up to the normal
-      const plant = w * (1 - sstep((tl[i] - T.liftFree) / 0.08));
-      qT.setFromUnitVectors(UP, N[i]);
+      // the planted foot lies on the surface. In a walk (fp.keep) the clip's own sole pitch is kept and only
+      // tilted from straight up to the normal; a foot standing still (a bent resting knee, the idles) is laid flat on it.
+      const plant = w * (1 - sstep((tl[i] - T.liftFree) / 0.08)), sk = clamp(keep[i], 0, 1);
+      v0.set(0, 1, 0).applyQuaternion(qFoot[i]).lerp(UP, sk).normalize();
+      qT.setFromUnitVectors(v0, N[i]);
       qI.identity().slerp(qT, plant);
       qT.copy(qFoot[i]).premultiply(qI);
       leg.foot.parent.getWorldQuaternion(qPar).invert();
       leg.foot.quaternion.copy(qPar.multiply(qT));
       leg.foot.updateWorldMatrix(false, true);
     }
-    stance[0] = stance[1] = 0; heel[0] = heel[1] = 0;      // the animator sets them again each frame
+    stance[0] = stance[1] = 0; heel[0] = heel[1] = 0; keep[0] = keep[1] = 0;      // the animator sets them again each frame
   }
-  return { update, state, stance, heel };
+  return { update, state, stance, heel, keep };
 }
