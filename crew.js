@@ -52,11 +52,12 @@
 //
 // Solo (no net, or net.mode 'solo'): update() does exactly what index.html did in Demo 1 and nothing else.
 import * as THREE from 'three';
-import { buildCharacter, poseSeated, PALETTES } from './character.js';
+import { buildCharacter, PALETTES } from './character.js';
+import { createStationDriver, boatRail } from './crew-stations.js';   // people aboard run the animator at their station (Phase 9, A3)
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
 import { isLookCode, rigOptsFor } from './looks-char.js';
-import { poseRemoteHelm } from './helmseats.js';   // a friend at the helm sits and leans as the local helmsman does   // char: a crewmate's own look (a code in their presence)
+import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -109,57 +110,6 @@ export function constrain(p) {
   return p;
 }
 
-function poseStanding(rig) {
-  rig.pelvis.position.y = 0.86; rig.pelvis.rotation.set(0.03, 0, 0);
-  rig.neck.rotation.x = 0;
-  rig.LL.hip.rotation.set(0, 0, 0.02); rig.RL.hip.rotation.set(0, 0, -0.02);
-  rig.LL.knee.rotation.x = 0.08; rig.RL.knee.rotation.x = 0.08;
-  rig.LL.foot.rotation.x = 0; rig.RL.foot.rotation.x = 0;
-  rig.L.sh.rotation.set(0, 0, 0.12); rig.L.el.rotation.x = -0.25;
-  rig.R.sh.rotation.set(0, 0, -0.12); rig.R.el.rotation.x = -0.25;
-  rig.mask.visible = false; rig.LL.fin.visible = rig.RL.fin.visible = false; rig.hat.visible = true;
-  return rig;
-}
-// At the sails: seated like the helm, both hands forward on the sheet.
-function poseTrimmer(rig, pull = 0) {
-  poseSeated(rig);
-  rig.pelvis.rotation.set(-0.08 - 0.12 * pull, 0, 0);
-  rig.L.sh.rotation.set(-0.95 + 0.35 * pull, 0, 0.1); rig.L.el.rotation.x = -0.75 - 0.5 * pull;
-  rig.R.sh.rotation.set(-0.95 + 0.35 * pull, 0, -0.1); rig.R.el.rotation.x = -0.75 - 0.5 * pull;
-  return rig;
-}
-
-// Standing at a sheet: hands forward on the rope, leaning back as it comes in (pull 0..1).
-function poseHauler(rig, pull = 0, head = false) {
-  poseStanding(rig);
-  if (head) {   // a headsail sheet: it rises from its lead block on the deck ahead of the hands, which take it at the hip and lean back on it
-    rig.pelvis.rotation.set(-0.08 - 0.2 * pull, 0, 0);
-    rig.LL.hip.rotation.set(-0.3, 0, 0.06); rig.LL.knee.rotation.x = 0.4;
-    rig.L.sh.rotation.set(-0.95 + 0.4 * pull, 0, 0.1); rig.L.el.rotation.x = -0.5 - 0.5 * pull;
-    rig.R.sh.rotation.set(-0.85 + 0.4 * pull, 0, -0.1); rig.R.el.rotation.x = -0.6 - 0.5 * pull;
-    return rig;
-  }
-  rig.pelvis.rotation.set(-0.05 - 0.16 * pull, 0, 0);
-  rig.LL.hip.rotation.set(-0.25, 0, 0.06); rig.LL.knee.rotation.x = 0.35;   // one foot forward, braced
-  rig.L.sh.rotation.set(-1.25 + 0.45 * pull, 0, 0.12); rig.L.el.rotation.x = -0.35 - 0.6 * pull;
-  rig.R.sh.rotation.set(-1.05 + 0.45 * pull, 0, -0.12); rig.R.el.rotation.x = -0.45 - 0.6 * pull;
-  return rig;
-}
-// At the lookout: a hand up to shade the eyes, the other on a stay.
-function poseLookout(rig) {
-  poseStanding(rig);
-  rig.neck.rotation.x = -0.12;
-  rig.R.sh.rotation.set(-2.35, 0, -0.35); rig.R.el.rotation.x = -1.75;
-  rig.L.sh.rotation.set(-0.5, 0, 0.35); rig.L.el.rotation.x = -0.7;
-  return rig;
-}
-// At the stern rod: the rod held up in the right hand, the left on the reel.
-function poseRod(rig) {
-  poseStanding(rig);
-  rig.R.sh.rotation.set(-0.95, 0, -0.1); rig.R.el.rotation.x = -0.55;
-  rig.L.sh.rotation.set(-0.85, 0, 0.35); rig.L.el.rotation.x = -0.95;
-  return rig;
-}
 // Where a station is, in boat space, on the rig of tier `tier`: { x, z, f } (f = facing in boat space, 0 = to the bow).
 // Sheets of a mast: on its port side just aft of it; headsails: forward of the foremast; lookout: the bow; rod: the
 // starboard quarter, facing aft. Kept on the walkable deck (constrain), so it is right for every hull.
@@ -433,7 +383,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     if (e) dropRig(peer);
     const rig = buildCharacter(rigOptsFor(pal));
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    e = { rig, pal, seat: null, x: 0, z: 0, f: 0, ph: 0, sp: 0, pull: 0, seen: 0 };
+    e = { rig, pal, seat: null, x: 0, z: 0, f: 0, ph: 0, sp: 0, pull: 0, seen: 0, yr: 0, rud: 0, side: -1, drv: createStationDriver(rig), o: { kind: 'stand' } };
     rigs.set(peer, e);
     return e;
   }
@@ -454,7 +404,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       rodMat = makeToonMaterial({ color: '#c79a5a', key: 'boat' });
       lineMat = new THREE.LineBasicMaterial({ color: '#e9eef2', transparent: true, opacity: 0.7 });
     }
-    e.rod = new THREE.Mesh(rodGeo, rodMat); e.rod.castShadow = true; e.rod.rotation.x = -0.6;   // tip up and out
+    e.rod = new THREE.Mesh(rodGeo, rodMat); e.rod.castShadow = true;   // (the animator lines the wrist up with the rod: tip up and out over the stern)
     (e.rig.hand || e.rig.R.hand).add(e.rod);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     e.line = new THREE.Line(g, lineMat); e.line.frustumCulled = false; e.line.visible = false;
@@ -473,53 +423,55 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
   let syncN = 0;
   // seat: 'helm' | 'sails' (seated) | 'deck' (walking) | 'haul' (a mast's sheets) | 'look' | 'rod' (standing at a station)
-  function showAt(e, seat, c, dt) {
-    const root = e.rig.root, fresh = e.seat !== seat;
+  // Every one of them runs the animator (crew-stations.js): the seat or the station is its mode, the boat's heel is in the body,
+  // and the hands take real points (the sheet, the stay, the rail, the tiller). pl: their presence's pl (the rod state).
+  const _rail = { x: 0, y: 0, z: 0 }, _till = new THREE.Vector3();
+  function showAt(e, seat, c, dt, pl) {
+    const root = e.rig.root, fresh = e.seat !== seat, o = e.o;
     if (e.rod) e.rod.visible = seat === 'rod';
     if (e.line && seat !== 'rod') e.line.visible = false;
+    o.speed = 0; o.yawRate = 0; o.pull = 0; o.rail = null; o.level = 0.5;
     if (seat === 'haul' || seat === 'look' || seat === 'rod') {
       const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);
       if (fresh || root.parent !== deckGroup) {
-        deckGroup.add(root); e.pull = 0;
-        if (seat === 'haul') poseHauler(e.rig, 0, e.hd = !!(c && c.st === 'head')); else if (seat === 'look') poseLookout(e.rig); else { poseRod(e.rig); rodFor(e).visible = true; }
+        deckGroup.add(root); e.pull = 0; e.drv.release();
+        if (seat === 'haul') e.hd = !!(c && c.st === 'head'); else if (seat === 'rod') rodFor(e).visible = true;
       }
       if (fresh) { e.x = tx; e.z = tz; } else { const kk = Math.min(1, dt * 10); e.x += (tx - e.x) * kk; e.z += (tz - e.z) * kk; }   // (a headsail hand walks across on a tack)
       e.f = tf;
       root.position.set(e.x, deckY(e.z), e.z); root.rotation.set(0, tf, 0);
-      if (seat === 'haul') {   // lean back on the sheet while hauling
-        const pull = Math.abs(num(c && c.trim, -1, 1, 0));
-        if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseHauler(e.rig, e.pull, e.hd); }
+      if (seat === 'haul') { e.pull += (Math.abs(num(c && c.trim, -1, 1, 0)) - e.pull) * Math.min(1, dt * 8); o.kind = e.hd ? 'head' : 'haul'; o.pull = e.pull; }   // lean back on the sheet while hauling
+      else if (seat === 'look') o.kind = 'look';
+      else {
+        const a = pl && pl.a;   // the stern rod: what their rod is doing (co-op presence a.rs state, a.rt tension, a.rf fish phase, a.c cast power)
+        o.kind = 'rod'; o.rs = a ? a.rs | 0 : 0; o.rodT = a ? num(a.rt, 0, 1.2, 0) : 0; o.rodRun = a ? a.rf | 0 : 0; o.rodPower = a ? num(a.c, 0, 1, 0) : 0;
       }
     } else if (seat === 'helm' || seat === 'sails') {
       const parent = seat === 'helm' ? cap : sailsSeat;
-      if (fresh || root.parent !== parent) {
-        parent.add(root); root.position.set(0, -0.42, 0); root.rotation.set(0, 0, 0);
-        if (seat === 'helm') poseSeated(e.rig); else poseTrimmer(e.rig, 0);
-      }
-      if (seat === 'helm') poseRemoteHelm(e.rig, boat);
-      if (seat === 'sails') {   // lean back on the sheet while hauling
-        const pull = Math.abs(num(c && c.trim, -1, 1, 0));
-        if (Math.abs(pull - e.pull) > 1e-3) { e.pull += (pull - e.pull) * Math.min(1, dt * 8); poseTrimmer(e.rig, e.pull); }
+      if (fresh || root.parent !== parent) { parent.add(root); root.position.set(0, -0.42, 0); root.rotation.set(0, 0, 0); e.drv.release(); }
+      o.kind = seat; o.trim = num(c && c.trim, -1, 1, 0); o.seatHeel = helmLean(boat);
+      if (seat === 'helm') {   // the steering hand on the tiller (as player.js does for the helmsman), the rudder as the boat's own
+        const model = boat.debug && boat.debug.model, tobj = model && model.tiller ? model.tiller : null;
+        e.rud += ((mode === 'guest' ? cur.rud : applied.rudder) - e.rud) * Math.min(1, dt * 6); o.rudder = e.rud;
+        if (tobj) {
+          e.side = cap.position.x < -0.06 ? 1 : cap.position.x > 0.06 ? -1 : e.side;
+          tobj.updateWorldMatrix(true, false); o.tiller = tobj.localToWorld(_till.set(0, 0.12, model.helmGrip ?? 0.95));
+        } else o.tiller = null;
+        o.tillerSide = e.side; o.tillerLean = HELMSEAT.tillerLean;
       }
     } else {
       const tx = num(c && c.x, -2, 2, 0), tz = num(c && c.z, -3.4, 14, 0), tf = num(c && c.f, -7, 7, 0);   // (the bigger decks reach 12 m forward)
-      if (fresh || root.parent !== deckGroup) { deckGroup.add(root); poseStanding(e.rig); e.x = tx; e.z = tz; e.f = tf; e.sp = 0; }
-      const k = Math.min(1, dt * 12), ox = e.x, oz = e.z;
+      if (fresh || root.parent !== deckGroup) { deckGroup.add(root); e.x = tx; e.z = tz; e.f = tf; e.sp = 0; e.yr = 0; e.drv.release(); }
+      const k = Math.min(1, dt * 12), ox = e.x, oz = e.z, of = e.f;
       e.x += (tx - e.x) * k; e.z += (tz - e.z) * k; e.f += wrapPi(tf - e.f) * k;
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       e.sp += (sp - e.sp) * Math.min(1, dt * 10);
+      e.yr += ((dt > 0 ? wrapPi(e.f - of) / dt : 0) - e.yr) * Math.min(1, dt * 8);
       root.position.set(e.x, deckY(e.z), e.z); root.rotation.set(0, e.f, 0);
-      // a small walk cycle while they move, standing still otherwise
-      const mb = clamp(e.sp / 0.6, 0, 1);
-      if (mb > 0.02 || e.walking) {
-        e.ph += e.sp * dt * TAU / 1.4;
-        const sw = Math.sin(e.ph) * 0.5 * mb, rg = e.rig;
-        rg.LL.hip.rotation.x = -sw; rg.RL.hip.rotation.x = sw;
-        rg.LL.knee.rotation.x = 0.08 + Math.max(0, Math.cos(e.ph)) * 0.6 * mb; rg.RL.knee.rotation.x = 0.08 + Math.max(0, -Math.cos(e.ph)) * 0.6 * mb;
-        rg.L.sh.rotation.x = sw; rg.R.sh.rotation.x = -sw;
-        e.walking = mb > 0.02;
-      }
+      o.kind = 'stand'; o.speed = e.sp < 0.05 ? 0 : e.sp; o.yawRate = e.yr;
     }
+    if (o.kind === 'stand' || o.kind === 'haul' || o.kind === 'head') o.rail = boatRail(boat, e.z, e.x >= 0 ? 1 : -1, _rail);
+    e.drv.update(dt, clock, o);
     e.seat = seat; root.visible = true;
   }
   function syncVisuals(dt) {
@@ -538,7 +490,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       if (seat === 'sails' || seat === 'haul') {
         const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f; _trim.st = s;
         showAt(e, seat, _trim, dt);
-      } else showAt(e, seat, c, dt);
+      } else showAt(e, seat, c, dt, info.p.pl);
       if (seat === 'rod') rodLine(e, info.p.pl);
       e.seen = syncN;
       if (seat === 'helm') remoteHelm = true;

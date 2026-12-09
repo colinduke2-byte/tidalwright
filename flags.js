@@ -348,7 +348,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     railAt(G, bowZ - 0.1, q); const stem = V(0, q.y + 0.005, bowZ - 0.1);   // (made fast at the stem head)
     const starts = [stem];   // the stem head, else the rail on a bow (a roller-furled jib stands on the stem head)
     for (const dz of [0.5, 0.8, 1.2, 1.6]) for (const sx of [1, -1]) { railAt(G, bowZ - dz * k, q); starts.push(V(sx * (q.x - 0.04), q.y + 0.005, bowZ - dz * k)); }
-    const passes = heads.map((h) => { const out = []; for (let d = N.passFrom; d <= N.passTo + 1e-6; d += N.passStep) for (const dz of [0, N.passFwd]) out.push(V(0, h.y - d * k, h.z + dz * k)); return out; });   // (high first; just before the mast when the mast is crowded)
+    const passes = heads.map((h) => { const out = []; for (let d = N.passFrom; d <= N.passTo + 1e-6; d += N.passStep) for (const dz of [0, N.passFwd]) out.push(Object.assign(V(0, h.y - d * k, h.z + dz * k), { onMast: !dz })); return out; });   // (high first; just before the mast when the mast is crowded)
     const ends = [];
     for (const dz of [1.2, 1.6, 2.0, 2.6, 3.2, 4.0]) for (const sx of [-1, 1]) { const z = sternZ + dz * k; railAt(G, z, q); ends.push(V(sx * (q.x - 0.04), q.y + 0.005, z)); }   // (made fast on the cap rail)
     // the gear the line and the flags keep clear of (what the line is made fast to is not in it)
@@ -381,7 +381,13 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
       if (!nx) { why.push(`signal flags: no clear line between the mastheads (${cloud.hit || 'gear'})`); break; }
       pts.push(nx);
     }
-    { const prev = pts[pts.length - 1], e = ends.find((p) => clearLeg(prev, p, 0, 0.06)); if (e) pts.push(e); else why.push(`signal flags: no clear line down to the stern (${cloud.hit || 'gear'})`); }
+    { const prev = pts[pts.length - 1]; let e = ends.find((p) => clearLeg(prev, p, 0, 0.06));
+      // (a line passed only before her masts would hang free: then the last masthead is passed on its mast, where both legs clear)
+      if (pts.length > 1 && (leg0 || passes.length > 1) && !pts.some((p) => p.onMast)) {
+        const before = pts[pts.length - 2], skip = pts.length === 2 && leg0 ? 0.04 : 0;
+        for (const p of passes[passes.length - 1]) { if (!p.onMast || !clearLeg(before, p, skip, 0)) continue; const e2 = ends.find((q) => clearLeg(p, q, 0, 0.06)); if (e2) { pts[pts.length - 1] = p; e = e2; break; } }
+      }
+      if (e) pts.push(e); else why.push(`signal flags: no clear line down to the stern (${cloud.hit || 'gear'})`); }
     if (pts.length < 2) { why.push('signal flags: no clear line on her'); return; }
     if (!leg0) pts.shift();
     const fw = N.flagW * k, fh = N.flagH * k, step = fw + N.flagGap * k;

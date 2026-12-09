@@ -42,6 +42,7 @@ import { getRoster, ROSTER_STATIONS } from './roster.js';
 import { createRescues, LOOKS, buildPerson } from './rescues.js';
 import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (charfolk): work at the job, rain gear, lanterns, who they are
 import { deckY } from './crew.js';
+import { driveCrewman, boatRail } from './crew-stations.js';
 import { JOBS as HOME_JOBS, BUILDINGS as HOME_BUILDINGS } from './home.js';
 import { coopHub } from './coophome.js';
 import { encodeVillage, decodeVillage } from './coophome-rules.js';
@@ -467,7 +468,7 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
     else { const s = DECK_SPOTS[i % DECK_SPOTS.length]; out.x = s[0]; out.z = s[1] * k; }
     return out;
   }
-  const _sp = { x: 0, z: 0 };
+  const _sp = { x: 0, z: 0 }, _rail = { x: 0, y: 0, z: 0 };
   let lineT = 60;
   function updateAboard(dt, t) {
     if (listDirty) relist();
@@ -484,9 +485,8 @@ export function createPeople({ scene, world, state, player, boat, ocean = null, 
       let y = 0.7; try { y = deckY(_sp.z); } catch (e) { /* the sloop's deck */ }
       pr.rig.root.position.set(_sp.x, y, _sp.z);
       pr.rig.root.rotation.y = m.station === 'look' ? 0 : m.station === 'helm' ? 0 : _sp.x > 0 ? -Math.PI / 2 : Math.PI / 2;
-      pr.anim.update(dt, t, pr.S);
-      folkActs(scene).aboard(pr.fa, dt, t, pr.rig.root.visible);   // folk-acts.js: oilskins in a storm, an old sailor's stoop
-      if (m.station === 'look') { pr.rig.R.sh.rotation.set(-1.9, 0, -0.5); pr.rig.R.el.rotation.x = -1.6; }   // a hand up to shade the eyes
+      driveCrewman(pr, dt, t, m.station, { rail: boatRail(boat, _sp.z, _sp.x >= 0 ? 1 : -1, _rail) });   // the animator at their station: the stance, the heel in the body, a hand on the stay, the sheet or the rail (crew-stations.js)
+      folkActs(scene).aboard(pr.fa, dt, t, pr.rig.root.visible);   // folk-acts.js: oilskins in a storm
     }
     // now and then, one of them speaks at their station
     if ((lineT -= dt) <= 0) {

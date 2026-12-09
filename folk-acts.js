@@ -18,7 +18,7 @@
 //   sys.add(rig, anim, { look, kind, id, seed }) -> person;  sys.remove(person)
 //   sys.town(F, dt, t, ctx)       townsfolk (town.js updateFolk, after anim.update). ctx = { h, folk, benches, lamps, camX, camZ }
 //   sys.villager(V, job, dt, t, plan, moving, talking, gy, dist) and sys.settler(W, id, ...the same): Driftwood Key
-//   sys.aboard(person, dt, t, visible): crew on deck (oilskins in a storm, an old sailor's stoop)
+//   sys.aboard(person, dt, t, visible): crew on deck (oilskins in a storm; the pose is crew-stations.js's)
 //   sys.seat(F, h, benches, lurk, stop) -> a bench seat to walk to ({ x, z, tight, via, seat }) or null
 //   sys.lookOf(id, base) -> a look with this person's signature fields
 // Every number is in TUNE at the top. No allocations per frame.
@@ -59,13 +59,13 @@ export const TOWN_WORK = {
   piran: { slip: 'saw', slipShed: 'hammer' },
   demelza: { quayEnd: 'gut', quayRoot: 'haul' },
   lamp: { quayRoot: 'sweep', office: 'write' },
-  tegan: { quayRoot: 'gut', quayEnd: 'gut', chandlery: 'carry' },
-  loveday: { quayRoot: 'knead', loft2: 'carry' },
-  pasco: { chandlery: 'carry', loft2: 'hammer', quayRoot: 'haul' },
+  tegan: { market: 'gut', quayEnd: 'gut', chandlery: 'carry' },
+  loveday: { market: 'knead', square: 'carry' },
+  pasco: { icehouse: 'haul', slip: 'hammer', market: 'carry' },
   cador: { quayEnd: 'haul', quayRoot: 'coil' },
   treve: { slip: 'watch', quayEnd: 'pipe' },
-  nance: { quayEnd: 'watch' },
-  quayle: { head: 'sketch', slip: 'sketch', quayEnd: 'watch' },
+  nance: { quayEnd: 'watch', school: 'write', square: 'listen' },
+  quayle: { aquarium: 'sketch', museum: 'write', quayEnd: 'watch', head: 'sketch' },
 };
 // What a townsperson carries as they walk between stops by day (a layer over the walk).
 export const TOWN_CARRY = { loveday: 'basket', tegan: 'basket', pasco: 'bucket', elowen: 'coilL' };
@@ -453,7 +453,7 @@ function createSystem(scene) {
 
   // ---- the overlay: blend the animator's pose toward the act and the layers, then write the bones (character.js mapping)
   function pose(p, dt) {
-    const rig = p.rig, cur = p.anim?.cur; if (!cur) return;
+    const rig = p.rig, cur = p.anim?.cur; if (!cur || p.noPose) return;   // noPose: the body belongs to someone else (crew-stations.js aboard)
     let busy = p.stoop > 0.001 || p.hunch > 0.001 || (p.act && p.w > 0.001); for (let i = 0; i < LAYER_NAMES.length; i++) if (p.layers[LAYER_NAMES[i]] > 0.001) busy = true;
     if (!busy) return;     // nothing to add: the animator's pose stands (and whatever the caller set after it)
     const A = p.A, P = p.P;
@@ -649,8 +649,9 @@ function createSystem(scene) {
   }
   const villager = (V, job, dt, t, plan, moving, talking, gy, dist) => key(V, JOB_ACT[job] ?? null, dt, t, plan, moving, talking, gy, dist);
   const settler = (W, id, dt, t, plan, moving, talking, gy, dist) => key(W, SETTLER_ACT[id] ?? null, dt, t, plan, moving, talking, gy, dist);
-  // aboard: no props and no shadow on deck; oilskins in a storm and an old sailor's stoop (no lantern: the crew hold on to the boat)
-  function aboard(p, dt, t, visible = true) { p.want = null; p.noShadow = true; const o = opt(0, 0, visible); o.noLantern = true; step(p, dt, t, o); }
+  // aboard: oilskins in a storm, nothing else. No props, no shadow on deck, no lantern (the crew hold on to the boat), and no
+  // pose: crew-stations.js driveCrewman sets the body at the station after the animator, and an overlay here would undo it.
+  function aboard(p, dt, t, visible = true) { p.want = null; p.noShadow = true; p.noPose = true; const o = opt(0, 0, visible); o.noLantern = true; step(p, dt, t, o); }
 
   return { add, remove, step, town, villager, settler, aboard, seat, release, people, meshes, shadows, seats,
     get stats() { let calls = 1, tris = 0; for (const k in meshes) { const K = meshes[k]; if (K.im.visible) { calls++; tris += K.tris * K.shown; } } return { calls, tris, people: people.size, kinds: Object.keys(meshes).length }; } };

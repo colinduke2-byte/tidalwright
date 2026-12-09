@@ -27,7 +27,7 @@ export const KETCH = {
   stores: { skipperFee: 0.75, stormDelayK: 0.5, sleepStorm: 0.75 },
   // ── her shipyard entry (shipyard.js appends it to TIERS; stats measured by tests/yard/polars.mjs --tier=<tierOf('ketch')>) ──
   yard: {
-    id: 'ketch', name: 'Expedition ketch', price: 36000, crew: 4, holdK: 3.4, lengthM: 15,
+    id: 'ketch', name: 'Expedition ketch', price: 32000, crew: 4, holdK: 3.4, lengthM: 15,
     text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any other boat and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on deck.',
     tune: { hull: 1.4, acc: 0.46, turn: 0.6, turnLag: 0.54, flow: 3.4, heel: 0.6, lee: 0.84, knock: 0.4, gale: 3.5, point: -0.06 }, K: 0.95,
     polar: { close: 0.78, free: 1.1, run: 0.85 },
@@ -102,7 +102,7 @@ export function buildKetchGear(B, D, G, K, glass) {
   { const h = houses[0]; for (const sx of [1, -1]) cowl(sx * 0.3, h.z0 + 0.42, true, -1); }
   // The tender: a small clinker rowing boat upside down in two oak chocks on the foredeck, lashed down.
   tag('tender');
-  const tz0 = T.z0, tz1 = T.z0 + T.len, tc = (tz0 + tz1) / 2, ty = Math.max(dy(tz0), dy(tz1)) + 0.28;
+  const tz0 = T.z0, tz1 = T.z0 + T.len, tc = (tz0 + tz1) / 2, ty = dy(tc) + 0.42;   // (at her middle: the deck sweeps up under her bow, and the forehatch stays under her)
   for (const z of [tz0 + 0.45, tz1 - 0.5]) B.box(T.beam * 0.9, 0.24, 0.1, OAK, 0, dy(z) + 0.12, z);
   { // her hull upside down: half a stretched sphere, keel up, flattened at the transom end
     const g = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);

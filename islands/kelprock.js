@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TAU, N, fbm, sm, mix, ridged, profile, edgeBlend, waterline } from './common.js';
 import * as S from '../shore.js';
+import { dropOverCuts } from './landform.js';   // Phase 9 (isles): no prop left in the air over a cut
 import { makeGroundPainter } from '../ground-paint.js';
 import { rockPools } from '../streams.js';   // Phase 8 land rework (landforms): rock pools on the lee shelves
 
@@ -93,8 +94,9 @@ export function* build(I, ctx) {
   yield* S.scatterLand(sc, rng, box, 120, 4000, H, (x, z, h) => {
     if (h < 1.5) return null; const s = 0.6 + Math.pow(rng(), 2.2) * 3.4; if (s > 0.7) obstacles.push({ x, z, r: s * 0.9 });
     return { key: rng() < 0.6 ? 'rockC' : 'rockA', ry: rng() * TAU, s, sx: 1.1, sy: 0.7 + rng() * 0.3, dy: -s * 0.25, c: S.C(rng() < 0.5 ? '#b8aca4' : '#a39890') };
-  });
-  yield* S.scatterLand(sc, rng, box, 260, 5000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.6 ? null : { key: rng() < 0.75 ? 'tussock' : 'heath', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }));
+  }, undefined, { clump: 0.85, clumpR: 7, bias: (x, z) => 0.2 + 0.8 * Math.max(...TORS.map((T) => sm(26, 8, Math.hypot(x - I.x - T[0], z - I.z - T[1])))) });   // Phase 9: boulder fields round the tors
+  yield* S.scatterLand(sc, rng, box, 260, 5000, H, (x, z, h) => (h < 3 || S.slopeAt(H, x, z) > 0.6 ? null : { key: rng() < 0.75 ? 'tussock' : 'heath', ry: rng() * TAU, s: 0.6 + rng() * 0.5 }),
+    undefined, { bias: (x, z) => 0.2 + 0.8 * sm(0.4, 0.15, S.slopeAt(H, x, z)) });   // Phase 9: turf in the hollows and on the flat tops
   yield 'tors';
   // cairn on the summit
   let top = { x: I.x, z: I.z, y: H(I.x, I.z) };
@@ -129,6 +131,7 @@ export function* build(I, ctx) {
   K.updaters.push(updHeads, g1);
   K.anchors.seals = spots.map((sp) => ({ x: sp.x, y: sp.y, z: sp.z }));
   K.landmarks.push({ name: 'Stillwater cairn', x: top.x, y: top.y + 2.5, z: top.z }, { name: 'Seal ledges', x: spots[0]?.x ?? I.x, y: 1, z: spots[0]?.z ?? I.z });
+  dropOverCuts(K);          // islands/landform.js: nothing left standing in the air over a cliff-dive pool or a carve
   return yield* S.finishIsland(K, null);
 }
 

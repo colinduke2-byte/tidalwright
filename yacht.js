@@ -68,7 +68,7 @@ export const RIG_ENTRY = {
 // third reef stops it. She is knocked about by a breaking sea (knock), answers the helm at
 // once and turns quickly for her length (turn, turnLag, flow), and her deep keel holds her up to windward (lee).
 // polar: her drive by apparent wind angle (shipyard.js createSailPlan): the best of all close-hauled, less with the wind free.
-export const TIER = { id: 'yacht', name: 'Racing yacht', price: 16000, crew: 3, holdK: 1.2, lengthM: 12,
+export const TIER = { id: 'yacht', name: 'Racing yacht', price: 12000, crew: 3, holdK: 1.2, lengthM: 12,
   text: 'A 12 metre racing yacht: a long, low hull with long overhangs, a deep lead keel, a flush deck and a tall mainsail on a long boom and a big jib. She is the fastest boat to windward and in light air, and points higher than any other. She heels a long way, is quick and lively on the helm, and has a small hold and a little cabin.',
   tune: { hull: 1.45, acc: 0.95, turn: 0.98, turnLag: 1.1, flow: 2.3, heel: 1.2, lee: 0.62, knock: 1.35, gale: 0, point: 0.1, ground: 1.0 },
   K: 1.12, polar: { close: 1.25, free: 0.66, run: 0.08 },

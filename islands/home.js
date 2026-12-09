@@ -1,4 +1,4 @@
-// Driftwood Key (home): the land shape stays world.js's own. This only dresses the shore: swash and lace along the
+// Driftwood Key (home): the land shape is world.js's own (keyplan.js plans it). This only dresses the shore: swash and lace along the
 // waterline, wet sand rocks with weed, tide pools, a wrack line of seaweed, shells and driftwood, dune grass behind the
 // beach and a few more plants, all kept clear of the dock, the market, the hut, the camp fire and the rowboat.
 // No shape(): world.js draws the home terrain. The result has no animated parts, because world.js does not call the
@@ -6,20 +6,21 @@
 import { TAU, sm } from './common.js';
 import * as S from '../shore.js';
 import { seaBias } from '../veg-kit.js';
+import * as KEY from '../keyplan.js';
 
 export function* build(I, ctx) {
   const H = ctx.groundAt;
   // the same dock root world.js finds, so the keep-clear areas line up with the dock, market, hut and fire
   const dockX = 0.5; let zroot = -8; while (H(dockX, zroot) > 0.7 && zroot > -80) zroot -= 0.5; zroot += 1.2;
-  const clear = [
-    { x: dockX, z: zroot + 9, r: 19 },          // market stall and the path from the dock
-    { x: -17, z: -14, r: 10 }, { x: -11, z: -20, r: 9 }, // hut and camp fire
-    { x: 12, z: -21, r: 6.5 },                   // rowboat
-    { x: dockX + 21, z: zroot + 1, r: 8 },       // the market stall's beach spot east of the dock root (market.js placeStall)
-    { x: -29.5, z: -28, r: 9 }, { x: -26, z: -33, r: 6 }, // where the hut and fire actually end up
+  const C = KEY.CAMP, clear = [
+    { x: dockX, z: zroot + 4, r: 8 },            // the head of the landing
+    { x: C.hut.x, z: C.hut.z, r: 8 }, { x: C.fire.x, z: C.fire.z, r: 6 }, { x: C.boat.x, z: C.boat.z, r: 6.5 },   // the camp and the rowboat
   ];
   const nearDock = (x, z) => Math.abs(x - dockX) < 7 && z < zroot + 4 && z > zroot - 40;
-  const keep = (x, z) => nearDock(x, z) || clear.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+  // nothing on the footpaths, the terraces (keyplan.js PADS: every building, the hut, the market stall) or the camp
+  const keep = (x, z) => nearDock(x, z) || clear.some((c) => Math.hypot(x - c.x, z - c.z) < c.r) || KEY.pathDist(x, z) < 2.6 || KEY.zoneAt(x, z, 3) === 'clearing';
+  // the wrack and driftwood come ashore on the lee and in the cove; the weather shore is rock (rocks: more of them there)
+  const lee = (x, z) => KEY.weather(x, z) < 0.35;
   const shp = { height: H };
   const K = yield* S.beginIsland(I, shp, ctx, { extent: 80, cell: 1.25 });
   const { sc, rng, obstacles } = K;
@@ -31,7 +32,7 @@ export function* build(I, ctx) {
   // the upper beach and the grass: driftwood, more dune grass, ferns and flowers in the shade of the palms
   const box = { x0: -75, x1: 75, z0: -75, z1: 75 };
   yield* S.scatterLand(sc, rng, box, 14, 3000, H, (x, z, h) => {
-    if (h < 0.7 || h > 1.6 || keep(x, z) || S.slopeAt(H, x, z) > 0.3) return null; const s = 0.8 + rng() * 0.8; obstacles.push({ x, z, r: 0.35 * s });
+    if (h < 0.7 || h > 1.6 || keep(x, z) || !lee(x, z) || S.slopeAt(H, x, z) > 0.3) return null; const s = 0.8 + rng() * 0.8; obstacles.push({ x, z, r: 0.35 * s });
     return { key: 'driftwood', ry: rng() * TAU, s, dy: -0.05 };
   });
   yield* S.scatterLand(sc, rng, box, 160, 6000, H, (x, z, h) => (h < 1.0 || h > 2.6 || keep(x, z) ? null : { key: 'dunegrass', ry: rng() * TAU, s: 0.7 + rng() * 0.6 }));

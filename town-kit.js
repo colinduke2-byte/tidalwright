@@ -225,7 +225,7 @@ export function roof(P, W, D, wallH, o = {}) {
   const hz = a + oe, ex = hip ? L + oe : Le;                                      // end eave distance
   const side = (sd) => {
     const p0 = [-(hip ? L + oe : Le), ye, sd * ze], p1 = [hip ? L + oe : Le, ye, sd * ze], r1 = [Lr, y1, 0], r0 = [-Lr, y1, 0];
-    const n = o.coarse ? 1 : Math.ceil((a + oe) / Math.cos(Math.atan(sl)) / 0.46), cols = o.coarse ? 1 : Math.max(3, Math.ceil((2 * Le) / 0.95));
+    const n = o.coarse ? 1 : Math.ceil((a + oe) / Math.cos(Math.atan(sl)) / 0.58), cols = o.coarse ? 1 : Math.max(3, Math.ceil((2 * Le) / 1.25));
     if (sd > 0) slab(P, p0, p1, r1, r0, cols, n, col); else slab(P, p1, p0, r0, r1, cols, n, col);
     // fascia along the eave and soffit under the overhang
     const f = (sd > 0 ? [[p0, p1]] : [[p1, p0]])[0];
@@ -238,7 +238,7 @@ export function roof(P, W, D, wallH, o = {}) {
   if (hip) {
     for (const sx of [-1, 1]) {   // hip ends: triangle from the end eave to the ridge end
       const p0 = [sx * ex, ye, sx > 0 ? -ze : ze], p1 = [sx * ex, ye, sx > 0 ? ze : -ze], r = [sx * Lr, y1, 0];
-      slab(P, p0, p1, r, r, o.coarse ? 1 : Math.ceil(2 * ze / 0.95), o.coarse ? 1 : Math.ceil(ze / 0.46 / 0.8), col);
+      slab(P, p0, p1, r, r, o.coarse ? 1 : Math.ceil(2 * ze / 1.25), o.coarse ? 1 : Math.ceil(ze / 0.58 / 0.8), col);
       P.quad([p0[0], p0[1] - t, p0[2]], [p1[0], p1[1] - t, p1[2]], [p1[0], p1[1], p1[2]], [p0[0], p0[1], p0[2]], trim);
     }
   } else {
@@ -355,7 +355,7 @@ export function plot(K, f, s) {
   const { P } = K, w = f.w, d = f.d, seed = s.seed, x0 = -w / 2 - 1.0, x1 = w / 2 + 1.0, z0 = -d / 2 - 0.9, z1 = d / 2 + (s.stoop ?? 0.5), top = -0.03;
   const doorX = s.doorX ?? 0, stairHalf = 0.95;
   // top surface: gravel by the door, grass and beds at the sides and back (skipping the footprint)
-  const nx = Math.ceil((x1 - x0) / 0.9), nz = Math.ceil((z1 - z0) / 0.9);
+  const nx = Math.ceil((x1 - x0) / 1.2), nz = Math.ceil((z1 - z0) / 1.2);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx, c = z0 + (z1 - z0) * j / nz, e = z0 + (z1 - z0) * (j + 1) / nz;
     if (b > -w / 2 + 0.05 && a < w / 2 - 0.05 && e > -d / 2 + 0.05 && c < d / 2 - 0.05) continue;
@@ -364,14 +364,14 @@ export function plot(K, f, s) {
   }
   // garden: low shrubs and flower specks along the back and the sides
   const rng = (k) => hash(k, seed, 9);
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < (s.garden === false ? 0 : 5); k++) {   // (working buildings have a yard, not a garden)
     const side = k % 2 ? 1 : -1, lx = side * (w / 2 + 0.55), lz = -d / 2 + 0.6 + (k * 0.9) % (d - 0.6);
     P.lathe(lx, top, lz, [[0, 0], [0.38, 0.12], [0.46, 0.35], [0.3, 0.6], [0, 0.7]], 6, mixc(_GRASS2, [0.15, 0.3, 0.1], rng(k)));
-    for (let q = 0; q < 4; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.7, top + 0.45 + rng(q + k) * 0.25, lz + (rng(k * 5 + q) - 0.5) * 0.7, 0.1, 0.1, 0.1, FLOWER[(k + q) % FLOWER.length]);
+    for (let q = 0; q < 2; q++) P.box(lx + (rng(k + q * 3) - 0.5) * 0.6, top + 0.5 + rng(q + k) * 0.2, lz + (rng(k * 5 + q) - 0.5) * 0.6, 0.12, 0.12, 0.12, FLOWER[(k + q) % FLOWER.length], { skip: '-y' });
   }
   // retaining wall on each edge, strip by strip; the ground decides the height
   const edge = (a0, a1, fixed, axis, outward) => {   // axis 'x': runs along local x at z = fixed; outward = +1 / -1 along z
-    const len = a1 - a0, n = Math.ceil(len / 0.9);
+    const len = a1 - a0, n = Math.ceil(len / 1.5);
     for (let i = 0; i < n; i++) {
       const u0 = a0 + len * i / n, u1 = a0 + len * (i + 1) / n, um = (u0 + u1) / 2, wd = u1 - u0;
       if (axis === 'x' && fixed > 0 && Math.abs(um - doorX) < stairHalf + 0.1) continue;
@@ -379,6 +379,10 @@ export function plot(K, f, s) {
       const g = Math.min(gy(K, lx, lz), gy(K, lx + ox, lz + oz)) - f.y;
       if (top - g < 0.1) continue;
       const yb = g - 0.35, ang = axis === 'x' ? (outward > 0 ? 0 : Math.PI) : (outward > 0 ? Math.PI / 2 : -Math.PI / 2);
+      if (top - g < 0.3) {   // a low edge: one dressed kerb stone down to the ground, no coursed wall
+        P.box(lx, (top + 0.06 + yb + 0.2) / 2, lz, axis === 'x' ? wd + 0.03 : 0.42, top + 0.06 - yb - 0.2, axis === 'x' ? 0.42 : wd + 0.03, mulc(PAL.granite, 0.86 + 0.2 * hash(i, seed, 2)), { skip: '-y' });
+        continue;
+      }
       P.push(lx, 0, lz, ang);
       blocksFace(P, wd + 0.02, yb, top + 0.0, (u, y) => blockPaint(PAL.stone, { tide: -9, seed, course: 0.38 })(lx + u, y + f.y, lz) , 0.36, 0.8, seed + i);
       P.pop();
@@ -424,12 +428,13 @@ export function buildHouse(K, f, s) {
     if (s.bayAt != null && ri === 0 && Math.abs(u - s.bayAt) < 1.6) continue;
     if (s.big && ri === 0) continue;
     if (s.loft && ri === 1) continue;
+    if (s.blind) continue;
     front.push(opening('f', u, v, 0.85, hh, { stor: ri }));
   }
   if (s.big) front.push({ u0: s.big.u - 1.2, u1: s.big.u + 1.2, v0: 0, v1: 2.6, dp: 0.16, face: 'f', door: true, planks: true });
   if (s.loft) front.push({ u0: -0.55, u1: 0.55, v0: 3.0, v1: 4.6, dp: 0.2, face: 'f', door: true, planks: true, upper: true });
-  const side = (face) => { const L = []; const dd = d; const n = dd > 5.4 ? 2 : 1; for (let i = 0; i < n; i++) { const u = n === 1 ? 0 : (i ? 1 : -1) * dd * 0.22; for (const [ri, [v, hh]] of rowsV.entries()) { if (s.loft && ri === 1 && face === 'r') continue; L.push(opening(face, u, v, 0.8, hh, { stor: ri })); } } return L; };
-  const back = []; { for (const [ri, [v, hh]] of rowsV.entries()) back.push(opening('b', ri ? w * 0.18 : -w * 0.22, v + 0.1, 0.7, hh - 0.2, { stor: ri })); }
+  const side = (face) => { const L = []; const dd = d; if (s.blind) return L; const n = dd > 5.4 ? 2 : 1; for (let i = 0; i < n; i++) { const u = n === 1 ? 0 : (i ? 1 : -1) * dd * 0.22; for (const [ri, [v, hh]] of rowsV.entries()) { if (s.loft && ri === 1 && face === 'r') continue; L.push(opening(face, u, v, 0.8, hh, { stor: ri })); } } return L; };
+  const back = []; if (!s.blind) { for (const [ri, [v, hh]] of rowsV.entries()) back.push(opening('b', ri ? w * 0.18 : -w * 0.22, v + 0.1, 0.7, hh - 0.2, { stor: ri })); }
   const cfg = { f: [0, d / 2, 0, w, front], b: [0, -d / 2, Math.PI, w, back], r: [w / 2, 0, Math.PI / 2, d, side('r')], l: [-w / 2, 0, -Math.PI / 2, d, side('l')] };
   let wi = 0;
   for (const k of ['f', 'b', 'r', 'l']) {
@@ -460,7 +465,7 @@ export function buildHouse(K, f, s) {
         continue;
       }
       const tag = (hash(++wi, seed, 7) < 0.3 && !s.alwaysLit) ? 0.15 : 1;
-      const sh = shut && q.stor === 0 && hash(wi, seed, 5) < 0.85 ? shut : (shut && hash(wi, seed, 6) < 0.6 ? shut : null);
+      const sh = k !== 'f' && k !== s.shutSide ? null : shut && q.stor === 0 && hash(wi, seed, 5) < 0.85 ? shut : (shut && hash(wi, seed, 6) < 0.6 ? shut : null);   // shutters on the street front (and one named side)
       dressOpening(P, G, q, { wall: s.wall, shutters: sh, tag, curtain: tag === 1 && hash(wi, 4, seed) < 0.55 ? curtains[Math.floor(hash(wi, 8, seed) * 4)] : null, frame: s.frame });
     }
     popAll(K);
@@ -681,10 +686,12 @@ export function buildStreet(K, street, opt = {}) {
   let acc = 0;
   for (let i = 0; i + 1 < street.length; i++) {
     const a = street[i], c = street[i + 1], len = Math.hypot(c.x - a.x, c.z - a.z), ux = (c.x - a.x) / len, uz = (c.z - a.z) / len, nx = -uz, nz = ux, yaw = Math.atan2(ux, uz);
-    const n = Math.max(1, Math.ceil(len / 0.8)), step = len / n;
-    // kerb and verge are laid per segment, the cobbles per cell
+    const n = Math.max(1, Math.ceil(len / 1.0)), step = len / n;
+    // kerb and verge are laid per segment, the setts per cell over one dark bed of joints per segment
     for (let k = 0; k < n; k++) {
-      const s0 = k * step, s1 = s0 + step, cols = 4;
+      const s0 = k * step, s1 = s0 + step, cols = 3;
+      { const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v], q0 = p(s0, -hw), q1 = p(s1, -hw), q2 = p(s1, hw), q3 = p(s0, hw), gy = (q) => H(q[0], q[1]) + 0.03;
+        P.quad([q0[0], gy(q0), q0[1]], [q1[0], gy(q1), q1[1]], [q2[0], gy(q2), q2[1]], [q3[0], gy(q3), q3[1]], lin('#4a4439')); }
       for (let q = 0; q < cols; q++) {
         const v0 = -hw + 2 * hw * q / cols, v1 = -hw + 2 * hw * (q + 1) / cols, off = (hash(i, k, q) < 0.5 ? 0 : 0.0);
         const p = (s, v) => [a.x + ux * s + nx * v, a.z + uz * s + nz * v];
@@ -692,7 +699,6 @@ export function buildStreet(K, street, opt = {}) {
         const y = Math.max(H(c00[0], c00[1]), H(c10[0], c10[1]), H(c11[0], c11[1]), H(c01[0], c01[1]), H(cm[0], cm[1])) + 0.05 + 0.015 * hash(i, k, q + 9);
         const mid = 1 - Math.abs((v0 + v1) / (2 * hw)), wear = 0.9 + 0.2 * mid, base = cob[Math.floor(hash(i + 3, k, q) * cob.length)], e = 0.025;
         const dust = mixc(mulc(base, wear * (0.85 + 0.25 * hash(k, q, i))), GR, (1 - mid) * 0.18 * vnoise(cm[0] * 1.2, cm[1] * 1.2, 4));
-        P.quad([c00[0], y - 0.025, c00[1]], [c10[0], y - 0.025, c10[1]], [c11[0], y - 0.025, c11[1]], [c01[0], y - 0.025, c01[1]], lin('#4a4439'));   // the dark joints under the stones
         P.quad([c00[0] + ux * e + nx * e, y, c00[1] + uz * e + nz * e], [c10[0] - ux * e + nx * e, y, c10[1] - uz * e + nz * e], [c11[0] - ux * e - nx * e, y, c11[1] - uz * e - nz * e], [c01[0] + ux * e - nx * e, y, c01[1] + uz * e - nz * e], dust);
         void off;
       }
@@ -707,10 +713,78 @@ export function buildStreet(K, street, opt = {}) {
           if (H(vx, vz) > 0.9) P.quad([p0[0], vy(p0), p0[1]], [p1[0], vy(p1), p1[1]], [p2[0], vy(p2) , p2[1]], [p3[0], vy(p3), p3[1]], mixc(g2, [0.55, 0.5, 0.35], 0.3 * hash(i, k, 8)));
         }
       }
+      // steps where the street climbs: a granite riser across the way every ~0.17 m of rise (the ground carries the walker; these show the way up)
+      if (opt.steps) {
+        const ya = H(a.x + ux * s0, a.z + uz * s0), yb = H(a.x + ux * s1, a.z + uz * s1), rise = Math.abs(yb - ya) / step;
+        if (rise > 0.11) { const nR = Math.floor(acc * rise / 0.17) - Math.floor((acc - step) * rise / 0.17); for (let r = 0; r < nR; r++) { const sm0 = s0 + step * (r + 0.5) / nR, mx = a.x + ux * sm0, mz = a.z + uz * sm0, gy0 = H(mx, mz) + 0.07; P.box(mx, gy0, mz, 2 * hw + 0.1, 0.16, 0.34, mulc(PAL.granite, 0.82 + 0.25 * hash(i, k, r + 3)), { ry: yaw, skip: '-y' }); } }
+      }
       acc += step;
     }
   }
   P.jit = 0.04;
+}
+
+/** The town square: flagstones in courses draped on the ground (a rectangle in the harbour frame: centre x z, half sizes hu along a, hv along p), a granite kerb. */
+export function buildSquare(K, sq) {
+  const { P } = K, H = K.H, n = Math.ceil(2 * sq.hu / 1.15), m = Math.ceil(2 * sq.hv / 1.15);
+  P.at(0, 0, 0, 0);
+  const at = (u, v) => [sq.x + sq.ax * u + sq.px * v, sq.z + sq.az * u + sq.pz * v];
+  const gy = (q) => H(q[0], q[1]) + 0.06;
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    const off = (j % 2) * 0.5, u0 = -sq.hu + 2 * sq.hu * Math.max(0, i - off) / n, u1 = -sq.hu + 2 * sq.hu * Math.min(n, i + 1 - off) / n, v0 = -sq.hv + 2 * sq.hv * j / m, v1 = -sq.hv + 2 * sq.hv * (j + 1) / m;
+    if (u1 - u0 < 0.05) continue;
+    const e = 0.03, c00 = at(u0 + e, v0 + e), c10 = at(u1 - e, v0 + e), c11 = at(u1 - e, v1 - e), c01 = at(u0 + e, v1 - e);
+    const k = 0.82 + 0.26 * hash(i, j, 21), col = mixc(mulc(PAL.stoneL, k), lin('#b8a98a'), 0.3 * hash(j, i, 22));
+    P.quad([c00[0], gy(c00), c00[1]], [c01[0], gy(c01), c01[1]], [c11[0], gy(c11), c11[1]], [c10[0], gy(c10), c10[1]], col);
+  }
+  // the joints between the flags: a dark bed in 4 m panels just under them (one quad over the whole square would stand above the flags
+  // where the combe's floor dips between its corners)
+  const A = at(-sq.hu, -sq.hv), B = at(sq.hu, -sq.hv), C = at(sq.hu, sq.hv), D = at(-sq.hu, sq.hv), g = (q) => H(q[0], q[1]) + 0.035;
+  const nb = Math.ceil(2 * sq.hu / 4), mb = Math.ceil(2 * sq.hv / 4);
+  for (let i = 0; i < nb; i++) for (let j = 0; j < mb; j++) {
+    const u0 = -sq.hu + 2 * sq.hu * i / nb, u1 = -sq.hu + 2 * sq.hu * (i + 1) / nb, v0 = -sq.hv + 2 * sq.hv * j / mb, v1 = -sq.hv + 2 * sq.hv * (j + 1) / mb;
+    const c00 = at(u0, v0), c10 = at(u1, v0), c11 = at(u1, v1), c01 = at(u0, v1);
+    P.quad([c00[0], g(c00), c00[1]], [c01[0], g(c01), c01[1]], [c11[0], g(c11), c11[1]], [c10[0], g(c10), c10[1]], lin('#5a5246'));
+  }
+  // kerb round the edge, stone by stone
+  for (const [p0, p1] of [[A, B], [B, C], [C, D], [D, A]]) {
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nS = Math.ceil(len / 1.2), yaw = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+    for (let q = 0; q < nS; q++) { const t = (q + 0.5) / nS, x = p0[0] + (p1[0] - p0[0]) * t, z = p0[1] + (p1[1] - p0[1]) * t; P.box(x, H(x, z) + 0.06, z, 0.3, 0.18, len / nS - 0.04, mulc(PAL.granite, 0.8 + 0.25 * hash(q, len, 23)), { ry: yaw, skip: '-y' }); }
+  }
+}
+
+/** The fish market: an open hall on granite piers under a hipped slate roof, slate counters with fish boxes, a paved floor. Faces +z in f's frame. */
+export function marketHall(K, f, seed = 0) {
+  const { P } = K, w = f.w, d = f.d, H = K.H, postH = 3.0;
+  P.at(f.x, f.y, f.z, f.ry);
+  // the floor: a stone platform, its edge stepped down to the ground on the low side
+  P.box(0, -0.3, 0, w + 0.6, 0.6, d + 0.6, (x, y, z) => mulc(PAL.stone, 0.75 + 0.2 * vnoise(x * 2, z * 2, seed)), { skip: '-y' });
+  const lowest = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const c = Math.cos(f.ry), s = Math.sin(f.ry), lx = a * (w / 2 + 0.3), lz = b * (d / 2 + 0.3); return H(f.x + lx * c + lz * s, f.z - lx * s + lz * c); }));
+  if (f.y - 0.6 > lowest - 0.1) P.box(0, (lowest - 0.2 - f.y - 0.6) / 2 - 0.0, 0, w + 0.5, f.y - 0.6 - lowest + 0.2, d + 0.5, mulc(PAL.stoneD, 0.95), { skip: '+y' });
+  for (let i = 0; i < Math.ceil(w / 0.9); i++) P.box(-w / 2 + (i + 0.5) * w / Math.ceil(w / 0.9), 0.012, 0, w / Math.ceil(w / 0.9) - 0.05, 0.02, d + 0.4, mulc(PAL.stoneL, 0.85 + 0.2 * hash(i, seed, 31)), { skip: '-y' });
+  // steps up from the street across the open front
+  for (let k = 1; k <= Math.min(5, Math.ceil(Math.max(0, f.y - (f.front ? f.front.y : f.y)) / 0.2)); k++) P.box(0, -k * 0.2 + 0.1, d / 2 + 0.3 + k * 0.32 - 0.16, w * 0.6, 0.2, 0.34, mulc(PAL.stoneL, 0.85 + 0.15 * hash(k, seed, 32)), { skip: '-y' });
+  // granite piers and a timber wall plate
+  const nx = 4, nz = 3;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    if (j > 0 && j < nz - 1 && i > 0 && i < nx - 1) continue;
+    const x = -w / 2 + 0.3 + (w - 0.6) * i / (nx - 1), z = -d / 2 + 0.3 + (d - 0.6) * j / (nz - 1);
+    P.box(x, postH / 2, z, 0.42, postH, 0.42, (xx, y, zz) => mulc(PAL.granite, 0.8 + 0.2 * vnoise(xx * 3, y * 3, seed + i)));
+    P.box(x, 0.12, z, 0.56, 0.24, 0.56, PAL.stoneD);
+  }
+  P.box(0, postH + 0.1, d / 2 - 0.3, w - 0.2, 0.22, 0.24, PAL.woodD); P.box(0, postH + 0.1, -d / 2 + 0.3, w - 0.2, 0.22, 0.24, PAL.woodD);
+  for (const sx of [-1, 1]) P.box(sx * (w / 2 - 0.3), postH + 0.1, 0, 0.24, 0.22, d - 0.2, PAL.woodD);
+  // the back wall, half height, and the slate counters with fish boxes on them
+  P.box(0, 0.6, -d / 2 + 0.3, w - 0.9, 1.2, 0.3, (x, y, z) => mulc(PAL.stone, 0.8 + 0.2 * vnoise(x * 2, y * 3, seed)));
+  for (const lz of [-0.7, 1.0]) {
+    P.box(0, 0.86, lz, w - 2.2, 0.08, 0.95, PAL.slate);
+    for (const sx of [-1, 1]) P.box(sx * (w / 2 - 1.4), 0.42, lz, 0.2, 0.84, 0.8, PAL.stoneD);
+    for (let i = 0; i < 5; i++) { P.push(-w / 2 + 1.6 + i * (w - 3.2) / 4, 0.9, lz + (hash(i, lz, seed) - 0.5) * 0.3, hash(i, seed, 33) * 0.6); prop.fishBox(P, i + seed); P.pop(); }
+  }
+  roof(P, w + 0.2, d + 0.2, postH + 0.2, { col: roofPaint(ROOFC.slateD, seed, { moss: 0.5 }), wallCol: PAL.woodD, hip: true, rh: 1.7, oe: 0.55, ov: 0.45 });
+  // a louvre on the ridge, for the smell
+  P.box(0, postH + 2.05, 0, 1.6, 0.5, 0.8, PAL.woodD); P.box(0, postH + 2.38, 0, 1.9, 0.08, 1.1, ROOFC.slateD);
+  return { x: f.x, z: f.z, hw: w / 2 + 0.3, hd: d / 2 + 0.3, rot: f.ry, top: f.y + postH + 2.5, open: true };
 }
 
 // ───────────────────────── props ─────────────────────────
