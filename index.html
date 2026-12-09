@@ -333,6 +333,7 @@ const yard = createShipyard({ scene, world, state, boat, player, ocean, camera, 
 createBoatLooks({ state, boat, yard, net, w: sharedW });   // it runs after yard.update (it wraps it); tests reach it as yard.looks
 const remote = createRemotePlayers({ scene, net, ocean, world, boat, camera });
 const weather = createWeather({ scene, camera, ocean, sky, state, boat, player, net });
+import('./character.js').then((m) => m.setCharacterWeather(weather));   // the people feel the rain and the wind (charanim)
 const TAU = Math.PI * 2;
 // W: fishing spots, fishing events, sky events. The tide comes from T's tide clock once the island places exist.
 const events = createEvents({ scene, camera, state, sky, ocean, world, weather, boat, player, sun, hemi, compass, net,
@@ -706,7 +707,7 @@ function step(dt) {
     fishing.update(dt, t, {
       enabled: player.tool === 'rod' && (m === 'walk' || atHelm || m === 'crew') && !player.indoors && !(fly && fly.on),
       aboard: atHelm || m === 'crew', boat, pressed,   // trolling from a moving boat; T (bait or lure) and F (gaff) keys
-      hand, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,
+      hand, handL: atHelm ? null : player.handL, origin: _origin, facing: atHelm ? boat.heading + Math.PI : player.facing, aim: player.aim,   // handL: the catch is held up in it
       press: player.mouse.pressed, held: player.mouse.held, release: player.mouse.released, cancel,
       aimRay: atHelm ? null : cam.aimRay,   // on foot the cast lands at the crosshair; at the helm it stays hold-for-distance
     });

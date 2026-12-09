@@ -655,6 +655,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   let power = 0, castYaw = 0, yaw = 0, pitch = 0.95, pitchV = 0, heldTime = 0, reeling = false, reelRate = 0, reelSpin = 0, handleSpin = 0;
   let bendX = 0, bendY = 0, bendVX = 0, bendVY = 0, loadMag = 0, lineOut = 0, vis = 1;
   let msg = '', msgT = 0, msgTone = '', msgSub = '';
+  const _hold = new THREE.Vector3();   // where the landed fish is held (the left hand on foot, else under the rod tip)
   const bob = new THREE.Vector3(), tip = new THREE.Vector3(), handPos = new THREE.Vector3(), handQ = new THREE.Quaternion(), qW = new THREE.Quaternion();
   const butt = new THREE.Vector3(), reelHandle = new THREE.Vector3(), lureDir = new THREE.Vector3(0, 0, 1);
   const rodState = { bend: 0, tip, reel: 0, phase: 'idle', hand: handPos, butt, reelHandle, tension: 0, lineOut: 0 };
@@ -1924,8 +1925,11 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       // held up to the camera: small fish are drawn larger so the catch reads from the top-down view
       const big = fish.len > 0.9 ? clamp(camera.position.distanceTo(tip) / 45, 1, 1.8) : clamp(camera.position.distanceTo(tip) / 16, 1, 2.6) * clamp(0.5 / fish.len, 1, 1.8);
       const hang = fish.len * (fish.sp.show ?? 1) * big * 0.5;
-      let x = lerp(landed.fx, tip.x, s), y = lerp(landed.fy, tip.y - 0.5 - hang, s) + 1.4 * s * (1 - s), z = lerp(landed.fz, tip.z, s);
-      if (landed.released && st > 1.2) { const u = Math.min(1, (st - 1.2) / 0.4); y = lerp(tip.y - 0.5 - hang, surfaceY(x, z, clockT) - 0.5, u * u); }
+      // on foot the catch comes up into the left hand (ctx.handL, the character's grip point), else it hangs under the rod tip
+      const inHand = !!(ctx && ctx.handL) && !landed.byNet;
+      if (inHand) ctx.handL.getWorldPosition(_hold).y -= hang * 0.6; else _hold.set(tip.x, tip.y - 0.5 - hang, tip.z);
+      let x = lerp(landed.fx, _hold.x, s), y = lerp(landed.fy, _hold.y, s) + 1.4 * s * (1 - s), z = lerp(landed.fz, _hold.z, s);
+      if (landed.released && st > 1.2) { const u = Math.min(1, (st - 1.2) / 0.4); y = lerp(_hold.y, surfaceY(x, z, clockT) - 0.5, u * u); }
       if (landed.released && st > 1.6) f.mesh.visible = false;
       else {
         // shown broadside to the camera: lying across the view with its flank turned up, tail flapping
