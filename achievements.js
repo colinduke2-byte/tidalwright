@@ -34,7 +34,7 @@ const tests = {
     return run.crossing && side === -run.tack && boat.speed * TUNING.metresPerSecondToKnots >= TUNING.tackKnots;
   }),
   3: pending('Anchor bottom material and confirmed holding position.'),
-  4: sample(({ docking }) => docking?.moored && docking.mooring?.berth.id === 'gull'),
+  4: sample(({ docking }) => docking?.moored && docking.mooring?.berth.id.split(':')[0] === 'gull'),
   5: on('change', ({ state }) => {
     const yard = state.g.yard;
     return Object.values(yard?.fleet?.[yard.tier]?.up ?? {}).some((level) => level > 0);

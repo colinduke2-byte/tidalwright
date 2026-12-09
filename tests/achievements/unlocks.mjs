@@ -26,7 +26,16 @@ assert.doesNotMatch(page.html(), /Reef before rain/);
 const checks = [
   [1, () => { if (!ach.dayOf('wind-across-the-beam')) { ach.update(9); assert.equal(ach.dayOf('wind-across-the-beam'), null); } ach.update(1); }],
   [2, () => { boat.twa = 0.9; ach.update(0.1); boat.twa = 0.1; ach.update(0.1); boat.twa = -0.9; ach.update(0.1); }],
-  [4, () => { docking.mooring = { berth: { id: 'gull' } }; docking.moored = true; ach.update(0.1); }],
+  [4, () => {
+    if (!ach.dayOf('easy-alongside')) {
+      docking.moored = true;
+      docking.mooring = { berth: { id: 'home:l' } };
+      ach.update(0.1);
+      assert.equal(ach.dayOf('easy-alongside'), null);
+    }
+    docking.mooring = { berth: { id: 'gull:r' } };
+    ach.update(0.1);
+  }],
   [5, () => { state.g.yard = { tier: 0, fleet: [{ up: { cleats: 1 } }] }; state.emit('change'); }],
   [9, () => state.emit('catch', { method: 'rod' })],
   [10, () => { state.emit('released', { how: 'hand' }, 'aquarium'); state.emit('released', { how: 'hand' }); }],
