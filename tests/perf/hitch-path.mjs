@@ -55,7 +55,7 @@ await page.addInitScript(() => {
       const d = performance.now() - a, h1 = performance.memory ? performance.memory.usedJSHeapSize : 0;
       const p1 = i && i.programs ? i.programs.length : 0;
       const top = Object.entries(acc.sys).sort((x, y) => y[1] - x[1]).slice(0, 4).filter((e) => e[1] > 1).map(([k, v]) => k + ':' + v.toFixed(1));
-      window.__ft.push({ n: n++, at: a, d, leg: window.__leg || '', prog: p1, newProg: p1 > p0 ? i.programs.slice(p0).map((p) => p.name || '?') : null,
+      window.__ft.push({ n: n++, at: a, d, leg: window.__leg || '', prog: p1, newProg: p1 > p0 ? i.programs.slice(p0).map((p) => (p.name || '') + ':' + String(p.cacheKey || '').slice(0, 60)) : null,
         tex: i ? i.memory.textures : 0, geo: i ? i.memory.geometries : 0, calls: i ? i.render.calls : 0, glc: acc.glc, glt: acc.glt, glb: acc.glb, kb: acc.bytes >> 10, heap: h1 - h0, top });
     }
   });

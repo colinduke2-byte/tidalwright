@@ -103,7 +103,7 @@ import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
 import { UI_PX } from './ui-style.js';
-import { prewarmGame, prewarmWanted } from './prewarm.js';             // the loading card: shaders, geometry and textures ready before the first frame
+import { prewarmGame, prewarmWanted } from './prewarm.js'; import { createWarmup } from './warmup.js';             // the loading card: shaders, geometry and textures ready before the first frame
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
@@ -851,9 +851,10 @@ function frame(now) {
   menu.update(dt);
   journal.update(dt);
   if (state.paused) missions.update(0);   // the board panel and HUD stay current while paused
-  if (!window.__tw?.noRender) { fx.prepass(); post.render(scene, camera); }   // tests skip drawing so slow software frames don't stall the network
+  if (!window.__tw?.noRender) { warmup.update(); fx.prepass(); post.render(scene, camera); }   // warmup.js: shaders of what was just built start compiling before it is drawn   // tests skip drawing so slow software frames don't stall the network
   requestAnimationFrame(frame);
 }
+const warmup = createWarmup({ renderer, scene, camera });   // from here on, what play builds is warmed as it is attached (prewarm.js has the rest)
 // the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1
 if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, extra: [() => town.warm(renderer, camera)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
