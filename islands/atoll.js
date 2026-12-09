@@ -18,8 +18,12 @@ const ringR = (c, s) => 262 + 22 * N(c * 1.3 + 2, s * 1.3 - 1.4) + 8 * N(c * 3.1
 const WIND = 1.2, WC = Math.cos(WIND), WS = Math.sin(WIND);
 const windward = (c, s) => 0.5 + 0.5 * (c * WC + s * WS);
 const flatW = (c, s) => mix(27, 58, windward(c, s)) + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);
+const flatW0 = (c, s) => 40 + 9 * N(c * 2.2 + 8, s * 2.2 - 5.6);   // the even ring as it was before Phase 9
+// Sand bowl (glowbays.js, local 150, 172, its steps up to 202, 153) keeps the lagoon corner, the islet and the sand steps it was
+// placed on: inside this circle the ring is the old even one, fading into the lopsided one over `fade` m (tests/glow/rules.mjs)
+export const KEEP_SAND = { x: 168, z: 163, r: 62, fade: 45 };
 
-function plan(I) {
+function plan(I, even = false) {
   const thHome = Math.atan2(-I.x, -I.z), thP = thHome + 0.25;
   const frame = (th, off) => { const sx = Math.sin(th), cx = Math.cos(th), R = ringR(cx, sx) + off; return { th, R, cx: I.x + sx * R, cz: I.z + cx * R, nx: sx, nz: cx, tx: cx, tz: -sx }; };
   const islets = [ // angle offset from the passage (rad), half-length along the ring (m), half-width, height, across offset
@@ -28,28 +32,34 @@ function plan(I) {
     { a: 5.0, len: 60, w: 19, hmax: 2.4, off: 3 }, { a: 5.62, len: 38, w: 14, hmax: 1.8, off: 2 },
   ].map((o) => {   // windward motus longer, wider and higher, lee ones small and low (the dock motu by the passage is about as it was)
     const th = thP + o.a, k = mix(0.66, 1.28, windward(Math.cos(th), Math.sin(th)));
-    const q = { ...o, len: o.len * k, w: o.w * mix(0.85, 1.15, (k - 0.66) / 0.62), hmax: o.hmax * mix(0.8, 1.2, (k - 0.66) / 0.62) };
+    const q = even ? o : { ...o, len: o.len * k, w: o.w * mix(0.85, 1.15, (k - 0.66) / 0.62), hmax: o.hmax * mix(0.8, 1.2, (k - 0.66) / 0.62) };
     return { ...q, ...frame(th, o.off), wind: windward(Math.cos(th), Math.sin(th)), reach2: (q.len * 1.35) ** 2 };
   });
   return { thP, islets, pass: frame(thP, 0) };
 }
 
 export function shape(I) {
-  const P = plan(I), R = I.r * 1.6, ps = P.pass;
-  function geo(x, z, out) {
+  const P = plan(I), P0 = plan(I, true), R = I.r * 1.6, ps = P.pass;
+  function geo(x, z, out, fw = flatW) {
     const u = x - I.x, v = z - I.z, d = Math.hypot(u / 1.06, v) + 1e-6, sx = u / d / 1.06, cx = v / d, Rr = ringR(cx, sx);
-    out.d = d; out.Rr = Rr; out.q = d - Rr; out.hw = flatW(cx, sx); out.cx = cx; out.sx = sx; return out;
+    out.d = d; out.Rr = Rr; out.q = d - Rr; out.hw = fw(cx, sx); out.cx = cx; out.sx = sx; return out;
   }
-  const _g = {};
+  const _g = {}, KS = KEEP_SAND;
   function height(x, z) {
     const dx = x - I.x, dz = z - I.z; if (dx * dx + dz * dz > R * R) return null;
-    const g = geo(x, z, _g), e = Math.abs(g.q) - g.hw;
+    const ks = Math.hypot(dx - KS.x, dz - KS.z), w = 1 - sm(KS.r, KS.r + KS.fade, ks);
+    if (w <= 0) return raw(x, z, P, flatW, true);
+    const h0 = raw(x, z, P0, flatW0, false);
+    return w >= 1 ? h0 : mix(raw(x, z, P, flatW, true), h0, w);
+  }
+  function raw(x, z, P, fw, gaps) {
+    const g = geo(x, z, _g, fw), e = Math.abs(g.q) - g.hw;
     let h = -0.55 + 0.22 * N(x * 0.05, z * 0.05);
     if (e > 0) h = g.q > 0 ? outer(e) + 0.8 * N(x * 0.03, z * 0.03) * sm(4, 30, e) : inner(e) + 0.4 * N(x * 0.04 + 3, z * 0.04);
     else {
       h += 0.15 * sm(-6, 0, e);
       // the lee flat is broken: shallow gaps across it (a dinghy at half tide, never a keel boat: the passage stays the one way in)
-      const lee = 1 - sm(0.25, 0.55, windward(g.cx, g.sx));
+      const lee = gaps ? 1 - sm(0.25, 0.55, windward(g.cx, g.sx)) : 0;
       if (lee > 0) { const gap = sm(0.15, 0.5, N(g.cx * 6.5 + 3, g.sx * 6.5 + 1.7) + 0.3 * N(x * 0.05, z * 0.05)) * lee; if (gap > 0) h = mix(h, -1.7 + 0.25 * N(x * 0.1, z * 0.1), gap); }
     }
     if (g.q < -g.hw - 20) { // coral heads in the lagoon (stay deep enough to sail over)
