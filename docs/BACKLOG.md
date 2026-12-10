@@ -197,3 +197,8 @@ Unfinished work saved on GitHub, to review and merge:
   "back in the pause menu"; charlook/look-coop 6 lobby-colour and look-code checks read null; flags/flags-node 2
   (classic bow scrolls, catamaran transom carving); row/canals-node "BOATS agree with shipyard TIERS beams";
   layout/checks-node and collect-node "guide grotto/lagoon: Cannot read properties of undefined".
+
+## Demo 9.3 (10 December 2026)
+- Merged: brig round 3 (93478d9: shroud/boom clashes, boat chocks, lowering hint, anchor light, ship camera) and the four-masted barque (11955f5: tier 13, barque.js, tow.js harbour tug, far sail grid, closer ship camera). Published as artifact version 25.
+- Open: the barque's fully fitted far triangles sit 524 under the 45 k cap, so any new part for her needs a budget check. Her cabin ceiling reads high. The tug ignores land between depth samples every 8 m. The anchored ship's light has no light pool or halo (needs a lamp slot in sky.js). tests/swim/out/body-after.json was committed by accident in 90e8fcc (a regenerated test output, harmless).
+- Next: warm the in-play shaders (the Set sail hitch), and the pre-existing test failures listed above.
