@@ -21,7 +21,7 @@ let fails = 0;
 const check = (ok, text, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${!ok && extra !== undefined ? ' ' + JSON.stringify(extra) : ''}`); if (!ok) fails++; };
 
 // ── the boat on her deck ──
-for (let t = 0; t < RIG.length; t++) if (t !== B) check(!shipsBoatOf(t), `${t}: carries no ship's boat`);
+for (let t = 0; t < RIG.length; t++) if (t !== B && !RIG[t].barque) check(!shipsBoatOf(t), `${t}: carries no ship's boat`);   // (the barque carries hers too: tests/fleet/barque-boat.mjs)
 const q = shipsBoatOf(B);
 check(q && q.tier === DINGHY, `the brigantine carries the dinghy (tier ${q && q.tier})`);
 const scene0 = new THREE.Scene(), ocean0 = createOcean(scene0), boat0 = createBoat(scene0, ocean0), model0 = boat0.debug.model;

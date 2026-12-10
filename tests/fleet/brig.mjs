@@ -53,9 +53,9 @@ function halfTurn(wind = W14) {
 }
 
 // ── her numbers and her rows in the per-boat tables ──
-check(B === TIERS.length - 1 && T.id === 'brig' && G.brig && G.tier === B && RIG.length === TIERS.length, `the brigantine is tier ${B}, the last in shipyard.js TIERS and ship.js RIG (looked up by id)`);
+check((B === TIERS.length - 1 || TIERS.slice(B + 1).every((t) => t.id === 'barque')) && T.id === 'brig' && G.brig && G.tier === B && RIG.length === TIERS.length, `the brigantine is tier ${B}, the last in shipyard.js TIERS and ship.js RIG but for the barque (looked up by id)`);
 check(T.price === 60000 && T.crew === 2 && T.lengthM === 24 && G.L === 24 && String(SLOTS[B]) === '6,5,6,6,6', `24 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[B].join('/')}`);
-check(Math.abs(T.holdK * 1000 - 9000) < 1 && TIERS.every((t, i) => i === B || t.holdK < T.holdK), `the biggest hold: ${T.holdK * 1000} kg with the best hold fitted (the next is ${Math.max(...TIERS.filter((t, i) => i !== B).map((t) => t.holdK)) * 1000} kg)`);
+check(Math.abs(T.holdK * 1000 - 9000) < 1 && TIERS.every((t, i) => i === B || t.id === 'barque' || t.holdK < T.holdK), `the biggest hold but the barque's: ${T.holdK * 1000} kg with the best hold fitted (the next is ${Math.max(...TIERS.filter((t, i) => i !== B && t.id !== 'barque').map((t) => t.holdK)) * 1000} kg)`);
 check(/\.$/.test(T.text) && !/[A-Z]{3}/.test(T.text) && T.text.length > 80, 'her shipyard listing is plain sentences');
 check(SAIL_NO.brig && !Object.entries(SAIL_NO).some(([k, v]) => k !== 'brig' && v === SAIL_NO.brig), `sail number ${SAIL_NO.brig}, no other boat's`);
 check(litresFor('brig') === BRIG.caskLitres && litresFor('brig') > litresFor('ketch'), `a water cask of ${litresFor('brig')} litres, the most of any boat`);
@@ -65,7 +65,7 @@ check(LIVE_SLOTS[B] === BRIG.live, `her tanks hold ${LIVE_SLOTS[B]} live fish`);
 check(T.mastH > 21 && T.mastH < 23 && T.draught > 3 && T.draught < 3.3, `${T.mastH} m from the water to her pennant staff, ${T.draught} m draught with the deep keel`);
 
 // ── her deck: raised above every other boat's, with the helm on it ──
-check(G.lift > 0.5 && RIG.every((g, i) => i === B || !g.lift), `only her deck is raised (G.lift ${G.lift} m)`);
+check(G.lift > 0.5 && RIG.every((g, i) => i === B || g.barque || !g.lift), `only her deck is raised, and the barque's (G.lift ${G.lift} m)`);
 check(G.deck.Y[0] > 1.25 && G.deck.Y[0] < 1.35 && Math.min(...G.deck.Y) > 1.2, `her deck aft stands ${G.deck.Y[0]} m above the water (the lowest point of her deck ${Math.min(...G.deck.Y)} m)`);
 { const S = make(B, 7, true), md = S.boat.debug.model;
   check(Math.abs(md.captain.position.y - (0.78 + G.lift)) < 1e-9 && Math.abs(md.tiller.position.y - (0.9 + G.lift)) < 1e-9, `the helmsman stands at ${md.captain.position.y.toFixed(2)} m and the tiller at ${md.tiller.position.y.toFixed(2)} m, on her deck`);

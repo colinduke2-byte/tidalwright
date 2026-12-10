@@ -28,6 +28,7 @@ export const HEEL_TABLE = {
   ketch:     [0.68,  90,   1,        1,         1,         0,    0,      1],
   junk:      [0.70,  90,   1,        1,         1,         0,    0,      1],
   brig:      [0.72,  90,   1,        1,         1,         0,    0,      1],
+  barque:    [0.75,  90,   0.85,     0.9,       0.8,       0,    0,      1],   // (a 55 m hull: less of the waves' roll and pitch)
   yacht:     [0.62,  90,   1,        1,         1,         0,    0,      1],
 };
 export const STORM_SEA = [2.0, 3.0];   // ocean.weather.wave: where a boat's share of the waves' roll starts to go from waveRoll to stormRoll, and where it is there

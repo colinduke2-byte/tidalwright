@@ -33,7 +33,8 @@ export const COCKPIT = {
   schooner: { aft: -3.0, laz: -2.6, bench: 1.12, benchTo: -1.03 },
   classic: { aft: -3.0, laz: -2.6, bench: 1.16, benchTo: -1.03 },
   ketch: { aft: -3.0, laz: -2.6, bench: 1.16, benchTo: -1.03 },
-  brig: { aft: -3.0, laz: -2.6 },   // (the brigantine's well stands G.lift higher with her deck: every height below adds it)
+  brig: { aft: -3.0, laz: -2.6 },
+  barque: { aft: -3.0, laz: -2.6 },   // (the barque's, G.lift higher still)   // (the brigantine's well stands G.lift higher with her deck: every height below adds it)
   yacht: { aft: -2.9, laz: -2.62, dark: true, race: true },   // (her stern rail comes down just aft of the well; race: self-tailing winches)
   smack: { aft: -3.0, laz: -2.6, work: true, bench: 1.1, benchTo: -1.03 },
   lugger: { aft: -3.0, laz: -2.6, fwd: -0.45, work: true, front: true },
@@ -46,7 +47,7 @@ const SOLE_DECK = 1;   // the sole and the lids carry the deck plank flag (ship.
 /** Which cockpit a boat has (null: her own builder draws it: the catamaran, the junk, the small open boats). */
 export function cockpitKey(G) {
   if (!G || G.small || G.cat || G.junk) return null;
-  if (G.yacht) return 'yacht'; if (G.brig) return 'brig'; if (G.ketch) return 'ketch'; if (G.smack) return 'smack'; if (G.lugger) return 'lugger';
+  if (G.yacht) return 'yacht'; if (G.brig) return 'brig'; if (G.barque) return 'barque'; if (G.ketch) return 'ketch'; if (G.smack) return 'smack'; if (G.lugger) return 'lugger';
   return ['sloop', 'cutter', 'schooner', 'classic'][G.tier] || null;
 }
 

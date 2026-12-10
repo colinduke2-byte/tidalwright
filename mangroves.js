@@ -26,6 +26,7 @@ import { foliageMaterial, cluster, core } from './foliage.js';
 import { ROW_TIERS } from './rowing.js';
 import { JUNK_CANAL, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine: wider than any canal
+import { BARQUE, onBarqueTier } from './barque.js';   // the barque: wider still
 import { KETCH } from './ketch.js';   // the expedition ketch's beam and canal room
 
 const V3 = THREE.Vector3;
@@ -44,6 +45,7 @@ export const BOATS = [{ name: 'sloop', beam: 2.47, room: 6.0 }, { name: 'cutter'
   { name: 'racing yacht', beam: 2.88, room: 8.0 }];   // (her deep keel touched bottom 30 times in Eel Cut, 7.8 m; she rowed the Grandmother spur cleanly at 8.0 m, now narrowed to 7.9 m so no boat is let in with under 0.5 m to spare, tests/row/fit.mjs)
 onJunkTier((t) => { BOATS[t] = JUNK_CANAL; });   // the junk-rigged trader: her room with her sweeps out is in junk.js
 onBrigTier((t) => { BOATS[t] = BRIG.canal; });   // the brigantine (brig.js): stopped at every canal mouth
+onBarqueTier((t) => { BOATS[t] = BARQUE.canal; });   // the four-masted barque (barque.js): stopped at every canal mouth
 
 // ───────────────────────── materials ─────────────────────────
 // Canopy: sways in the wind like shore.js's 'sway' material, and opens a dithered hole along the line from the boat (or

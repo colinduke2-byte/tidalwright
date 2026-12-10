@@ -46,7 +46,7 @@ function heelAt(tier, wind = 11) { const S = make(tier, wind); S.boat.heading = 
 // ── her numbers ──
 check(T.id === 'junk' && J === TIERS.length - 1 - TIERS.slice(J + 1).length && G.junk && G.tier === J, `the junk-rigged trader is tier ${J} in shipyard.js TIERS and ship.js RIG (looked up by id)`);
 check(T.price === 26000 && T.crew === 4 && T.lengthM === 16 && G.L === 16 && String(SLOTS[J]) === '4,3,4,4,5', `16 m, ${T.price} coins, crew ${T.crew}, slots ${SLOTS[J].join('/')}`);
-{ const BR = tierOf('brig'), others = (i) => i !== J && i !== BR;   // (the brigantine, a ship, carries more: tests/fleet/brig.mjs)
+{ const BR = tierOf('brig'), BQ = tierOf('barque'), others = (i) => i !== J && i !== BR && i !== BQ;   // (the brigantine and the barque, ships, carry more: tests/fleet/brig.mjs, barque.mjs)
   check(TIERS.every((t, i) => !others(i) || !(t.holdK >= T.holdK)), `the biggest hold of any boat short of a ship: ${T.holdK} times the sloop's (the next is ${Math.max(...TIERS.filter((t, i) => others(i)).map((t) => t.holdK || 1))})`); }
 check(/\.$/.test(T.text) && !/[A-Z]{3}/.test(T.text) && T.text.length > 80, 'her shipyard listing is plain sentences');
 check(ROW_TIERS[J] && ROW_TIERS[J].name === 'sweeps' && ROW_TIERS[J].pairs === 3, `she rows with ${ROW_TIERS[J] && ROW_TIERS[J].pairs} pairs of sweeps`);

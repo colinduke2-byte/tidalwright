@@ -48,7 +48,7 @@ export const LOOK = {
 export function buildFit(c) {
   const { B, S, F, codes: K, xh, yd, sole, za, zf, zx, sole2, tier } = c;
   const out = { spots: [] };
-  const id = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'brig'].find((k) => tierOf(k) === tier);
+  const id = ['sloop', 'cutter', 'schooner', 'classic', 'smack', 'lugger', 'ketch', 'yacht', 'catamaran', 'brig', 'barque'].find((k) => tierOf(k) === tier);
   if (!id) return out;
   B.tag('cabin-fit');
   const t = mk(c);
@@ -62,7 +62,7 @@ export function buildFit(c) {
     else if (id === 'smack') fishHold(c, t);
     else if (id === 'ketch') storeRoom(c, t);
     else if (id === 'yacht') yachtPeak(c, t);
-    else if (id === 'brig') { shipHold(c, t); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t); }
+    else if (id === 'brig' || id === 'barque') { shipHold(c, t); if (c.partDoor) crewBunks({ ...c, zf: c.partDoor.z, door: c.partDoor, masts: [] }, t); }
   }
   // E at the forward end of the walk, on the doorway's side: what the second compartment is
   if (F && !S.sit) {

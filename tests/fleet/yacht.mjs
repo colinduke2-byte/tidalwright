@@ -82,7 +82,7 @@ for (const t of ALL) console.log(`  ${TIERS[t].name.padEnd(22)} ${P[t].map((v) =
   check(hi[YT] > hi[top], `she points highest: at TWA 38 she makes ${hi[YT].toFixed(1)} kn (next the ${nm(top)}, ${hi[top].toFixed(1)} kn)`);
   const share = (t) => P[t][0] / best(t), shTop = others.reduce((a, t) => (share(t) > share(a) ? t : a), others[0]);
   check(share(YT) > share(shTop), `at TWA 45 she keeps ${(100 * share(YT)).toFixed(0)} % of her best speed, the most of any boat (next the ${nm(shTop)}, ${(100 * share(shTop)).toFixed(0)} %)`); }
-for (const i of [2, 3]) check(ALL.every((t) => t === CAT || P[CAT][i] > P[t][i]), `TWA ${ANG[i]}: the catamaran stays fastest on a reach (${P[CAT][i].toFixed(1)} kn; the yacht ${P[YT][i].toFixed(1)} kn)`);
+for (const i of [2, 3]) check(ALL.every((t) => t === CAT || TIERS[t].id === 'barque' || P[CAT][i] > P[t][i]), `TWA ${ANG[i]}: the catamaran stays fastest on a reach (${P[CAT][i].toFixed(1)} kn; the yacht ${P[YT][i].toFixed(1)} kn)`);   // (but for the 55 m barque, about 14 knots on a broad reach by docs/LINEUP.md: tests/fleet/barque.mjs)
 for (const i of [4, 5]) check(P[CLASSIC][i] > P[YT][i], `TWA ${ANG[i]}: the three-master stays faster off the wind (${P[CLASSIC][i].toFixed(1)} kn; the yacht ${P[YT][i].toFixed(1)} kn)`);
 { const hy = heelAt(YT), hs = heelAt(SLOOP); check(hy > hs, `tender: she heels ${hy.toFixed(1)} deg close-hauled (the sloop ${hs.toFixed(1)} deg)`); }
 { const T = {}; for (const t of [YT, CUTTER, SCHOONER, CLASSIC, SMACK, CAT]) T[t] = turn180(t);

@@ -32,6 +32,7 @@ import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second s
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
 import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
 import { BRIG, squareDrive, squareSails } from './brig.js';   // the brigantine's shipyard entry, slots and square sails (boat 13)
+import { BARQUE } from './barque.js';   // the four-masted barque's shipyard entry and slots (boat 14)
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
 import { heelTune } from './heel.js';   // the heel pass: each boat's drawn lean and pitch
 import { UI_SCALE_CSS } from './ui-style.js';   // the panels' shared size rule (--ui-px)   // the livewell's rules: how many live fish a tank holds (galley.js)
@@ -95,6 +96,7 @@ export const TIERS = [
 ];
 TIERS.push(JUNK_TIER);
 TIERS.push({ ...BRIG.yard });   // the brigantine (brig.js): the first ship, square sails on her foremast
+TIERS.push({ ...BARQUE.yard });   // the four-masted barque (barque.js): the flagship, square sails on three masts
 /** A boat's tier number from her id ('yacht', 'junk', 'ketch'...). New boats' code and tests use this, never a bare number,
  *  so boats built side by side merge in any order. */
 export const tierOf = (id) => TIERS.findIndex((t) => t.id === id);
@@ -157,6 +159,7 @@ export const SLOTS = [[2, 2, 2, 1, 1], [3, 2, 3, 2, 2], [4, 3, 4, 3, 3], [5, 4, 
 SLOTS[tierOf('ketch')] = KETCH.slots;   // the expedition ketch
 SLOTS[tierOf('junk')] = JUNK_SLOTS;
 SLOTS[tierOf('brig')] = BRIG.slots;   // the brigantine
+SLOTS[tierOf('barque')] = BARQUE.slots;   // the four-masted barque
 SLOTS[tierOf('yacht')] = [3, 3, 2, 1, 1];   // the racing yacht
 /** Whether part k is made for boat `tier` at all (a small boat has no place for some: RIG[tier].parts lists what fits). */
 export const partFits = (tier, k) => (P2_KIND[k] ? p2Fits(TIERS[tier] && TIERS[tier].id, k) : !RIG[tier].parts || RIG[tier].parts.includes(k));   // (parts2.js names the boats each of its parts is fitted to)
@@ -391,7 +394,7 @@ export function createSailPlan(boat, tier) {
   let total = area0;
   for (let i = 1; i < G.masts.length; i++) {
     const m = G.masts[i], g = { id: 'm' + i, name: m.name, off: 0, reef: 0, sheet: 0.5, ideal: 0.5, quality: 1, luff: 0, lift: 0.08 * i, sails: [] };
-    if (m.square) {   // a square-rigged mast (the brigantine's fore): one sail per yard, braced round as one (brig.js), each clewed up at its own reef
+    if (m.square) {   // a square-rigged mast (the brigantine's fore, the barque's three): one sail per yard, braced round as one (brig.js), each clewed up at its own reef
       g.square = T.square; g.sheet = g.ideal = T.square.min;
       for (const q of squareSails(m)) { const s = { area: q.area / 11.22, g, k: 1, kT: 1, sheet: g.sheet, luff: 0, reef: 0, head: false, reefK: q.reef }; g.sails.push(s); sails.push(s); total += s.area; }
       groups.push(g); continue;

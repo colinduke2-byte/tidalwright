@@ -47,7 +47,7 @@ export const DECK_KEYS = Object.keys(DECK_LOOKS);
 // More cards for the Paint tab's one "Deck and lights" group from other modules: (ctx, tier) -> html of cards (ownership.js's lights).
 export const DECK_PANEL_MORE = [];
 // Looks are paid per boat: price times her factor (docs/PROGRESSION.md, item 4). A boat not named goes by her length.
-export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, junk: 3, ketch: 3, brig: 4 };
+export const BOAT_FACTOR = { sloop: 1, dinghy: 1, skiff: 1, cutter: 1.5, smack: 1.5, schooner: 2, catamaran: 2, yacht: 2, classic: 3, trader: 3, junk: 3, ketch: 3, brig: 4, barque: 6 };
 export function boatFactor(tier) {
   const T = TIERS[tier]; if (!T) return 1;
   if (BOAT_FACTOR[T.id] != null) return BOAT_FACTOR[T.id];
@@ -390,7 +390,7 @@ function interp(Z, Y, z) {
   return Y[Y.length - 1];
 }
 /** A lifeline boat: her rail (deck.rail) stands well above her deck. (The brigantine's high bulwark is still a bulwark.) */
-function railIsWire(G) { const r = G.deck.rail, mid = r[r.length >> 1]; return !G.brig && mid[2] - deckY(G, mid[0]) > 0.5; }
+function railIsWire(G) { const r = G.deck.rail, mid = r[r.length >> 1]; return !G.brig && !G.barque && mid[2] - deckY(G, mid[0]) > 0.5; }
 export function deckY(G, z) { return G.deck ? interp(G.deck.Z, G.deck.Y, z) : 0.6; }
 export function railAt(G, z, out = { x: 0, y: 0 }) {
   const r = G.deck.rail, Z = r.map((q) => q[0]);

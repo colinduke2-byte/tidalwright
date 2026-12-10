@@ -150,7 +150,8 @@ export function buildSprit(B, D, G, K) {
   B.rod(sp(bow + 0.25 * G.sprit, -rS(bow) + 0.02), V(0, 1.1, stemAt(1.1) + 0.02), 0.02 * dk, 0.02 * dk, C.wire, 5);   // the inner bobstay
   B.rod(sp(capZ - 0.1, -rS(capZ) + 0.02), striker, 0.04, 0.03, C.metal, 6, true);                               // the dolphin striker
   B.rod(sp(tipZ - 0.1, -rJ(tipZ) + rS(capZ) * 0 + 0.02), striker, 0.012 * dk, 0.012 * dk, C.wire, 4);           // the martingale stay
-  B.rod(striker, V(0, K.sheerAt(bow - 0.5) - 0.35, bow - 0.5), 0.012 * dk, 0.012 * dk, C.wire, 4);           // its back rope
+  if (G.backRope === 'stem') { const ys = K.sheerAt(bow - 0.1) - G.bul - 0.4; B.rod(striker, V(0, ys, stemAt(ys) + 0.02), 0.012 * dk, 0.012 * dk, C.wire, 4); }   // its back rope (the barque's: to her stem under the rail, where her fine bow's bulwarks meet)
+  else B.rod(striker, V(0, K.sheerAt(bow - 0.5) - 0.35, bow - 0.5), 0.012 * dk, 0.012 * dk, C.wire, 4);           // its back rope
   B.tag('whiskers');
   const wz = bow - 2.2;
   for (const sx of [1, -1]) {
@@ -160,7 +161,7 @@ export function buildSprit(B, D, G, K) {
   }
   D.tag('whiskers');
   for (const sx of [1, -1]) {   // footropes under the bowsprit and the jib-boom, hung from stirrups
-    const segs = [[bow + 0.1, capZ - 0.25, -rS(capZ) - 0.5], [capZ + 0.3, tipZ - 0.3, -0.75]];
+    const segs = [[bow + (G.footIn ?? 0.1), capZ - 0.25, -rS(capZ) - 0.5], [capZ + 0.3, tipZ - 0.3, -0.75]];   // (footIn: the barque's start clear of the knee of her head)
     for (const [za, zb, drop] of segs) {
       const pts = [], N = 6;
       for (let k = 0; k <= N; k++) { const u = k / N, z = lerp(za, zb, u), p = sp(z, drop * (0.6 + 0.4 * Math.sin(Math.PI * u))); p.x = sx * 0.12; pts.push(p); }
@@ -177,40 +178,54 @@ export function buildSprit(B, D, G, K) {
  * B, D: the hull batch and the details batch (boat frame); RB: the rig batch; G: her RIG entry; K: ship.js's kit.
  */
 export function buildBrigGear(B, D, RB, G, K) {
-  const { V, C } = K, dy = K.deckHeight, f = G.masts[1], P = K.gaffPlan(G)[1], Q = f.square;
+  const f = G.masts[1], Q = f.square;
   const tag = (n) => { B.tag('brig' + n); D.tag('brig' + n); };
-  // The fore top: a platform of planks on the trestle trees at the lower masthead, its fore edge rounded, open in the middle.
-  RB.xform(P.F); RB.tag('mast1');
-  { const y = f.hounds + 0.08, w = 1.15, z0 = -P.rH - 0.75, z1 = P.zT + 0.55;
+  buildTop(RB, G, K, 1, 1.15);
+  buildDoubling(RB, G, K, 1, Q.yards[1].h + 1.25, f.h - 0.1);
+  tag('catheads'); buildCatheads(B, G, K, G.bow - 2.4, 1);
+  tag('pinrails'); buildPinRails(B, D, G, K);
+}
+// The top of mast i: a platform of planks on the trestle trees at the lower masthead (w: its half width), its fore edge
+// rounded, open in the middle (the lubber's hole), with a rail along its after edge. RB: the rig batch (boat frame).
+export function buildTop(RB, G, K, i, w) {
+  const { C } = K, f = G.masts[i], P = K.gaffPlan(G)[i];
+  RB.xform(P.F); RB.tag('mast' + i);
+  { const y = f.hounds + 0.08, z0 = -P.rH - 0.75 * (w / 1.15), z1 = P.zT + 0.55 * (w / 1.15);
     for (const sx of [1, -1]) RB.box(w - 0.3, 0.06, z1 - z0, K.SPRUCE, sx * (0.3 + (w - 0.3) / 2), y, (z0 + z1) / 2);   // the two halves either side of the lubber's hole
     RB.box(0.6, 0.06, 0.4, K.SPRUCE, 0, y, z0 + 0.2); RB.box(0.6, 0.06, 0.25, K.SPRUCE, 0, y, z1 - 0.125);
     RB.box(2 * w + 0.06, 0.1, 0.08, C.trim, 0, y + 0.02, z0 - 0.02);                                                  // its after rail
     for (const sx of [1, -1]) RB.box(0.06, 0.5, 0.06, C.trim, sx * w, y + 0.28, z0 + 0.02);
     RB.box(2 * w + 0.06, 0.05, 0.05, C.trim, 0, y + 0.52, z0 + 0.02);
   }
-  // The topgallant doublings: a second cap and crosstrees at the head of the topmast, where the topgallant mast is fidded.
-  { const h = Q.yards[1].h + 1.25, rT = f.r * 0.6 * 0.72;
-    RB.geo(new THREE.TorusGeometry(rT + 0.03, 0.02, 5, 10), C.dark, RB.at(0, h, P.zT, Math.PI / 2, 0, 0));
-    for (const sx of [1, -1]) RB.rod(V(0, h - 0.08, P.zT + 0.05), V(sx * 0.75, h - 0.08, P.zT + 0.05), 0.022, 0.014, C.trim, 5, true);
-    RB.rod(V(0, h - 0.3, P.zT - 0.02), V(0, f.h - 0.1, P.zT - 0.02), rT * 0.75, rT * 0.5, K.SPRUCE, 6, true);   // the topgallant mast, abaft the topmast's head
-  }
   RB.xform(null);
-  // Catheads: a heavy timber out over the bow each side, with the anchor hung from it, its stock across.
-  tag('catheads');
-  { const z = G.bow - 2.4, y = K.sheerAt(z) + 0.05;
-    for (const sx of [1, -1]) {
-      const x0 = sx * (K.beamAt(z) - 0.25), x1 = sx * (K.beamAt(z) + 0.55);
-      B.rod(V(x0, y, z - 0.25), V(x1, y + 0.15, z + 0.2), 0.1, 0.09, OAK, 6, true);
-      B.box(0.2, 0.06, 0.24, IRON, x1, y + 0.2, z + 0.2);
-      // the anchor: shank hanging down the bow from the cathead, arms and flukes at the foot, the stock across the head
-      const top = V(x1 - sx * 0.02, y + 0.12, z + 0.18), ft = V(x1 - sx * 0.18, y - 1.65, z + 0.05);
-      B.rod(top, ft, 0.05, 0.05, IRON, 6);
-      for (const s of [1, -1]) { const a = V(ft.x - sx * 0.02, ft.y + 0.05, ft.z + s * 0.45); B.rod(ft, V(a.x, a.y + 0.35, a.z), 0.045, 0.035, IRON, 5); B.box(0.06, 0.22, 0.18, IRON, a.x, a.y + 0.38, a.z); }
-      B.rod(V(top.x, top.y - 0.15, top.z - 0.75), V(top.x, top.y - 0.15, top.z + 0.75), 0.04, 0.03, OAK, 5, true);
-    }
+}
+// A doubling at height h up mast i: a second cap and crosstrees at the head of the topmast, where a topgallant mast is
+// fidded, and that mast abaft the topmast's head up to `top`. k: the size against the brigantine's.
+export function buildDoubling(RB, G, K, i, h, top, k = 1) {
+  const { V, C } = K, f = G.masts[i], P = K.gaffPlan(G)[i], rT = f.r * 0.6 * 0.72;
+  RB.xform(P.F); RB.tag('mast' + i);
+  RB.geo(new THREE.TorusGeometry(rT + 0.03, 0.02 * k, 5, 10), C.dark, RB.at(0, h, P.zT, Math.PI / 2, 0, 0));
+  for (const sx of [1, -1]) RB.rod(V(0, h - 0.08, P.zT + 0.05), V(sx * 0.75 * k, h - 0.08, P.zT + 0.05), 0.022 * k, 0.014 * k, C.trim, 5, true);
+  RB.rod(V(0, h - 0.3, P.zT - 0.02), V(0, top, P.zT - 0.02), rT * 0.75, rT * 0.5, K.SPRUCE, 6, true);   // the topgallant mast, abaft the topmast's head
+  RB.xform(null);
+}
+// Catheads at z: a heavy timber out over the bow each side, with the anchor hung from it, its stock across. k: its size.
+export function buildCatheads(B, G, K, z, k = 1) {
+  const { V } = K, y = K.sheerAt(z) + 0.05 * k;
+  for (const sx of [1, -1]) {
+    const x0 = sx * (K.beamAt(z) - 0.25 * k), x1 = sx * (K.beamAt(z) + 0.55 * k);
+    B.rod(V(x0, y, z - 0.25 * k), V(x1, y + 0.15 * k, z + 0.2 * k), 0.1 * k, 0.09 * k, OAK, 6, true);
+    B.box(0.2 * k, 0.06 * k, 0.24 * k, IRON, x1, y + 0.2 * k, z + 0.2 * k);
+    // the anchor: shank hanging down the bow from the cathead, arms and flukes at the foot, the stock across the head
+    const top = V(x1 - sx * 0.02 * k, y + 0.12 * k, z + 0.18 * k), ft = V(x1 - sx * 0.18 * k, y - 1.65 * k, z + 0.05 * k);
+    B.rod(top, ft, 0.05 * k, 0.05 * k, IRON, 6);
+    for (const s of [1, -1]) { const a = V(ft.x - sx * 0.02 * k, ft.y + 0.05 * k, ft.z + s * 0.45 * k); B.rod(ft, V(a.x, a.y + 0.35 * k, a.z), 0.045 * k, 0.035 * k, IRON, 5); B.box(0.06 * k, 0.22 * k, 0.18 * k, IRON, a.x, a.y + 0.38 * k, a.z); }
+    B.rod(V(top.x, top.y - 0.15 * k, top.z - 0.75 * k), V(top.x, top.y - 0.15 * k, top.z + 0.75 * k), 0.04 * k, 0.03 * k, OAK, 5, true);
   }
-  // Pin rails inside the bulwarks abreast of each mast, with belaying pins (near only) and coils hung on them.
-  tag('pinrails');
+}
+// Pin rails inside the bulwarks abreast of each mast, with belaying pins (near only) and coils hung on them.
+export function buildPinRails(B, D, G, K) {
+  const { V, C } = K, dy = K.deckHeight;
   for (const m of G.masts) for (const sx of [1, -1]) {
     const zc = K.mastZAt(m, dy(m.z)) - 0.9, z0 = zc - 1.1, z1 = zc + 1.1, x = (z) => sx * (K.deckEdge(z) - 0.12), y = (z) => dy(z) + 0.62;
     B.rod(V(x(z0), y(z0), z0), V(x(z1), y(z1), z1), 0.045, 0.045, OAK, 4, true);
@@ -229,15 +244,35 @@ const R = 18, Cc = 12, W = Cc + 1, NV = (R + 1) * W;   // each sail is a grid as
  * yards (one mesh). add: puts an object on the boat's root. Returns the state drawSquare works with.
  */
 export function buildSquareRig(G, K, sail, mat, add) {
-  const m = G.masts[1], Q = m.square, P = K.gaffPlan(G)[1], n = Q.yards.length;
+  const m = G.masts[1], Q = m.square, n = Q.yards.length;
   const rake = new THREE.Group(); rake.position.set(0, m.y, m.z); rake.rotation.x = -m.rake; rake.updateMatrix(); rake.name = 'ship-square'; add(rake);
   const pivot = new THREE.Group(); rake.add(pivot);
-  // where each yard hangs: on the fore side of the lower mast (the course) or of the topmast (the upper yards)
+  const S = squareState(G, K, 1), Y = K.makeBatch();
+  buildYards(Y, S, K);
+  const yards = Y.mesh(mat); yards.name = 'ship-yards'; yards.castShadow = false; pivot.add(yards);
+  sail.geometry.dispose(); sail.geometry = clothGeometry(n); sail.name = 'ship-square-sails'; pivot.add(sail);
+  Object.assign(S, { rake, pivot, yards, sail, triangles: Y.triangles + n * R * Cc * 2 });
+  shapeSquare(S, 1, 0, 0, 0, 0);
+  return S;
+}
+// One square-rigged mast's state (G.masts[i]): where its yards hang (z: on the fore side of the lower mast for the course,
+// of the topmast for the upper yards), how much of each sail is set and filled, the brace, and where the course's braces
+// and sheets come to the rail (port side; x mirrored), worked out now: the hull's functions read the lines in use, which
+// are only hers while the boat is being built. main: the mast abaft it, where the upper yards' braces lead.
+function squareState(G, K, i) {
+  const m = G.masts[i], Q = m.square, P = K.gaffPlan(G)[i];
   const zOf = (k) => (k === 0 ? P.rH + Q.fwd + Q.yards[0].r : P.zT + m.r * 0.6 * 0.8 + Q.fwd + Q.yards[k].r);
-  const Y = K.makeBatch();
+  const bz = m.z - (Q.braceZ ?? 4.6), sz = m.z - (Q.sheetZ ?? 2.6);
+  return { m, i, main: G.masts[i - 1], Q, P, z: Q.yards.map((q, k) => zOf(k)), set: Q.yards.map(() => 1), fill: Q.yards.map(() => 0), brace: 0, luff: 0,
+    braceTo: [K.deckEdge(bz) + 0.02, K.deckHeight(bz) + K.bul + 0.02, bz], sheetTo: [K.deckEdge(sz) - 0.05, K.deckHeight(sz) + K.bul + 0.02, sz] };
+}
+// The yards of mast S into batch Y, in the yards' own frame (x along them, y up the mast, z forward): each yard a spar
+// tapered to its white yardarms, its truss and parrel to the mast, the sling band, footropes on stirrups and the jackstay.
+function buildYards(Y, S, K) {
+  const Q = S.Q, V = K.V, C = K.C;
   Y.tag('yards');
-  for (let k = 0; k < n; k++) {
-    const q = Q.yards[k], z = zOf(k), V = K.V, C = K.C;
+  for (let k = 0; k < Q.yards.length; k++) {
+    const q = Q.yards[k], z = S.z[k];
     Y.rod(V(-q.half, q.h, z), V(-q.half * 0.45, q.h, z), q.r * 0.6, q.r, K.SPRUCE, 8, true);
     Y.rod(V(-q.half * 0.45, q.h, z), V(q.half * 0.45, q.h, z), q.r, q.r, K.SPRUCE, 8, true);
     Y.rod(V(q.half * 0.45, q.h, z), V(q.half, q.h, z), q.r, q.r * 0.6, K.SPRUCE, 8, true);
@@ -248,12 +283,15 @@ export function buildSquareRig(G, K, sail, mat, add) {
     for (const sx of [1, -1]) {
       const a = V(sx * 0.4, q.h - 0.75, z - 0.25), b = V(sx * (q.half - 0.1), q.h - 0.7, z - 0.25), mid = a.clone().lerp(b, 0.5); mid.y -= 0.12;
       Y.rod(a, mid, 0.012, 0.012, C.rope, 3).rod(mid, b, 0.012, 0.012, C.rope, 3);
-      Y.rod(V(sx * q.half * 0.55, q.h, z), V(sx * q.half * 0.55, mid.y + 0.04, z - 0.25), 0.007, 0.007, C.rope, 3);
+      { const xs = q.half * 0.55, u = Math.abs(mid.x) > xs ? (xs - 0.4) / (Math.abs(mid.x) - 0.4) : (xs - Math.abs(mid.x)) / (Math.abs(b.x) - Math.abs(mid.x)), yf = Math.abs(mid.x) > xs ? lerp(a.y, mid.y, u) : lerp(mid.y, b.y, u);   // (down to the footrope where it hangs under the stirrup)
+        Y.rod(V(sx * xs, q.h, z), V(sx * xs, yf + 0.01, z - 0.25), 0.007, 0.007, C.rope, 3); }
       Y.rod(V(sx * 0.3, q.h + q.r * 0.9, z), V(sx * (q.half - 0.3), q.h + q.r * 0.9, z), 0.008, 0.008, C.metal, 3);
     }
   }
-  const yards = Y.mesh(mat); yards.name = 'ship-yards'; yards.castShadow = false; pivot.add(yards);
-  // the cloth: n grids of (R + 1) x W points in one geometry; aSail as ship.js makeSail's (height foot to head, side to side)
+}
+// The cloth of n square sails: n grids of (R + 1) x W points in one geometry; aSail as ship.js makeSail's (height foot to
+// head, side to side).
+function clothGeometry(n) {
   const g = new THREE.BufferGeometry(), N = n * NV, idx = [], uv = new Float32Array(N * 2);
   for (let s = 0; s < n; s++) {
     for (let i = 0; i <= R; i++) for (let j = 0; j <= Cc; j++) { const o = (s * NV + i * W + j) * 2; uv[o] = i / R; uv[o + 1] = j / Cc; }
@@ -263,30 +301,102 @@ export function buildSquareRig(G, K, sail, mat, add) {
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
   g.setAttribute('aSail', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.userData.clothIdx = idx.length; g.userData.reefPts = []; g.userData.gridV = N;
-  sail.geometry.dispose(); sail.geometry = g; sail.name = 'ship-square-sails'; pivot.add(sail);
-  const S = { m, main: G.masts[0], Q, P, rake, pivot, yards, sail, z: Q.yards.map((q, k) => zOf(k)), set: Q.yards.map(() => 1), fill: Q.yards.map(() => 0), brace: 0, luff: 0,
-    triangles: Y.triangles + n * R * Cc * 2,
-    // where the course's braces and sheets come to the rail (port side; x mirrored), worked out now: the hull's functions read the
-    // lines in use, which are only hers while the boat is being built
-    braceTo: (() => { const z = m.z - 4.6; return [K.deckEdge(z) + 0.02, K.deckHeight(z) + K.bul + 0.02, z]; })(),
-    sheetTo: (() => { const z = m.z - 2.6; return [K.deckEdge(z) - 0.05, K.deckHeight(z) + K.bul + 0.02, z]; })() };
-  shapeSquare(S, 1, 0, 0, 0, 0);
-  return S;
+  return g;
 }
+
+// ───────────────────────────── A ship with several square-rigged masts ─────────────────────────────
+// The four-masted barque (barque.js) has three: every square sail of the ship is one grid in ONE mesh of cloth, and every
+// yard is in ONE mesh of spars, both in the boat's own frame (two draw calls for the whole square rig, however many masts).
+// Each mast's sails are shaped in its yards' frame as the brigantine's are, then carried into the boat's frame through the
+// mast's rake and its brace; the yards' vertices are turned the same way when a mast's brace changes.
+const _r = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v = new THREE.Vector3();
+/**
+ * The square rigs of every mast of G that has `square`, built once per refit. `sail`: a sail mesh from ship.js makeSail (its
+ * material is the sails' own; its geometry is replaced); `mat`: the rig's material, for the yards. add: puts an object on the
+ * boat's root. Returns { masts: [state per mast, as buildSquareRig's], sail, yards, triangles } for drawSquares.
+ */
+export function buildSquareRigs(G, K, sail, mat, add) {
+  const masts = [], Y = K.makeBatch(), ranges = [];
+  let grids = 0;
+  G.masts.forEach((m, i) => {
+    if (!m.square) return;
+    const S = squareState(G, K, i), v0 = Y.triangles * 3;
+    buildYards(Y, S, K); ranges.push([v0, Y.triangles * 3]);
+    S.frame = new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeRotationX(-m.rake));   // (ship.js mastFrame)
+    S.g0 = grids; grids += m.square.yards.length; S.local = new Float32Array(m.square.yards.length * NV * 3); S.drawnBrace = NaN;
+    masts.push(S);
+  });
+  const yards = Y.mesh(mat); yards.name = 'ship-yards'; yards.castShadow = false; add(yards);
+  const yp = yards.geometry.attributes.position, yn = yards.geometry.attributes.normal;
+  masts.forEach((S, k) => { S.yv = ranges[k]; S.yBase = yp.array.slice(ranges[k][0] * 3, ranges[k][1] * 3); S.nBase = yn.array.slice(ranges[k][0] * 3, ranges[k][1] * 3); });
+  sail.geometry.dispose(); sail.geometry = clothGeometry(grids); sail.name = 'ship-square-sails'; add(sail);
+  // what the camera may cull them by: a sphere round every yard at any brace, set once (the cloth moves every frame)
+  let lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  for (const S of masts) for (const q of S.Q.yards.concat([S.Q.foot])) for (const sx of [1, -1]) for (const sz of [1, -1]) {
+    _v.set(sx * (q.half + 0.5), q.h + (sz > 0 ? 1 : -0.5), sz * (q.half + 1)).applyMatrix4(S.frame); lo.min(_v); hi.max(_v); }
+  const sph = new THREE.Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
+  sail.geometry.boundingSphere = sph.clone(); yards.geometry.boundingSphere = sph.clone();
+  const X = { masts, sail, yards, triangles: Y.triangles + grids * R * Cc * 2 };
+  for (const S of masts) { shapeCloth(S, S.local, 0, 1, 0, 0); placeMast(X, S); }
+  sail.geometry.attributes.position.needsUpdate = true; gridNormals(sail.geometry, grids);
+  return X;
+}
+// Mast S's cloth (shaped in S.local) and, if its brace moved, its yards, into the boat's frame.
+function placeMast(X, S) {
+  _r.makeRotationY(S.brace).premultiply(S.frame);
+  const A = X.sail.geometry.attributes.position.array, L = S.local, o0 = S.g0 * NV * 3, e = _r.elements;
+  for (let o = 0; o < L.length; o += 3) {
+    const x = L[o], y = L[o + 1], z = L[o + 2];
+    A[o0 + o] = e[0] * x + e[4] * y + e[8] * z + e[12]; A[o0 + o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; A[o0 + o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  }
+  if (S.drawnBrace === S.brace) return;
+  S.drawnBrace = S.brace; _n3.getNormalMatrix(_r);
+  const yp = X.yards.geometry.attributes.position, yn = X.yards.geometry.attributes.normal, P = yp.array, Nn = yn.array, b = S.yBase, nb = S.nBase, v0 = S.yv[0] * 3, n = _n3.elements;
+  for (let o = 0; o < b.length; o += 3) {
+    const x = b[o], y = b[o + 1], z = b[o + 2], nx = nb[o], ny = nb[o + 1], nz = nb[o + 2];
+    P[v0 + o] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[v0 + o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[v0 + o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    Nn[v0 + o] = n[0] * nx + n[3] * ny + n[6] * nz; Nn[v0 + o + 1] = n[1] * nx + n[4] * ny + n[7] * nz; Nn[v0 + o + 2] = n[2] * nx + n[5] * ny + n[8] * nz;
+  }
+  yp.needsUpdate = true; yn.needsUpdate = true;
+}
+/**
+ * Every square-rigged mast of a ship with several (buildSquareRigs' X), every frame: as drawSquare, each mast by its own
+ * group in the sail plan (plan.groups, id 'm' + its index in G.masts), or by ocean.js's sheet with no plan.
+ */
+export function drawSquares(X, plan, st, dt, t, hoist, wxl, wzl, kf, Rp, K) {
+  for (const S of X.masts) {
+    const g = plan ? plan.groups.find((q) => q.id === 'm' + S.i) : null;
+    const camber = stepSquare(S, g, st, dt, hoist, wxl, wzl, kf);
+    shapeCloth(S, S.local, 0, camber, S.luff * (0.5 + 0.5 * hoist), t);
+    placeMast(X, S);
+    if (Rp) { _m.makeRotationY(S.brace).premultiply(S.frame); squareRopes(S, _m, Rp, K); }
+  }
+  X.sail.geometry.attributes.position.needsUpdate = true;
+  gridNormals(X.sail.geometry, X.masts.reduce((a, S) => a + S.Q.yards.length, 0));
+}
+/** Furl every square sail of X (a brigantine's state or a ship's of several masts) on its yard: at anchor (shipsboat.js). */
+export function furlSquare(X) { for (const S of X.masts || [X]) if (S.set) S.set.fill(0); }
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
 // The cloth of every sail at the yards' brace: k's foot is the yard below (or the course's foot), its head its own yard, all
 // in the pivot's frame (x along the yards, y up the mast, z forward). belly: per sail, signed fraction of the width it bellies
 // (+ forward). set: per sail, how much of it is let fall (0 clewed up to its yard, 1 set).
 function shapeSquare(S, camber, luff, t, aws, side) {
-  const { Q } = S, A = S.sail.geometry.attributes.position.array;
+  shapeCloth(S, S.sail.geometry.attributes.position.array, 0, camber, luff, t);
+  S.sail.geometry.attributes.position.needsUpdate = true;
+  gridNormals(S.sail.geometry, S.Q.yards.length);
+}
+// The cloth of mast S's sails into A (its pivot's frame), its first sail's grid at grid number g0 (a ship with several square
+// masts keeps all their sails in one array: buildSquareRigs).
+function shapeCloth(S, A, g0, camber, luff, t) {
+  const { Q } = S;
   for (let k = 0; k < Q.yards.length; k++) {
     const q = Q.yards[k], F = k ? Q.yards[k - 1] : Q.foot, set = S.set[k], z0 = S.z[k], zf = k ? S.z[k - 1] : S.z[0];
     const yH = q.h - q.r * 0.6, yF0 = k ? F.h + F.r * 0.8 : F.h, hwH = q.half - 0.22, hwF0 = F.half - (k ? 0.22 : 0);
     // clewed up: the clews come up under the yard's quarters and the foot rises to the yard; the cloth hangs in a loose bag
     const yF = lerp(yH - 0.32, yF0, set), hwF = lerp(hwH * 0.42, hwF0, set);
     const belly = S.fill[k] * camber * (0.6 + 0.4 * set), sag = 0.35 * (1 - set);
-    for (let i = 0, o = (k * NV) * 3; i <= R; i++) {
+    for (let i = 0, o = ((g0 + k) * NV) * 3; i <= R; i++) {
       const s = i / R, y = lerp(yF, yH, s), hw = lerp(hwF, hwH, s), zb = lerp(zf + (k ? 0.1 : 0.25), z0, s);
       const rowFill = (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, (1 - s) * 0.9 + 0.1))) * (1 - Math.pow(s, 5));
       const chord = 2 * hw;
@@ -301,8 +411,6 @@ function shapeSquare(S, camber, luff, t, aws, side) {
       }
     }
   }
-  S.sail.geometry.attributes.position.needsUpdate = true;
-  gridNormals(S.sail.geometry, Q.yards.length);
 }
 // Normals of each sail grid from its neighbours (as ship.js sailNormals, one grid after another).
 function gridNormals(g, n) {
@@ -329,12 +437,20 @@ function gridNormals(g, n) {
  * boat's frame (the way it blows); R: the ropes (null far off: no braces or sheets drawn); K: ship.js's kit.
  */
 export function drawSquare(S, g, st, dt, t, hoist, wxl, wzl, kf, Rp, K) {
+  const camber = stepSquare(S, g, st, dt, hoist, wxl, wzl, kf);
+  shapeSquare(S, camber, S.luff * (0.5 + 0.5 * hoist), t, st.aws, st.awa >= 0 ? 1 : -1);
+  if (!Rp) return;
+  S.pivot.updateMatrix(); _m.multiplyMatrices(S.rake.matrix, S.pivot.matrix);
+  squareRopes(S, _m, Rp, K);
+}
+// One mast's yards braced, its sails set or clewed up and filled, for this frame; returns the cloth's camber.
+function stepSquare(S, g, st, dt, hoist, wxl, wzl, kf) {
   const Q = S.Q, A = Math.abs(st.awa), windward = st.awa >= 0 ? 1 : -1;
   const sheet = g ? g.sheet : clamp(st.sheet, Math.PI / 2 - Q.brace, Math.PI / 2), reef = g ? g.reef : st.reef | 0, luffT = g ? g.luff : st.luff;
   // the yards: square to the boat with the sails furled; braced round to leeward (the lee yardarms forward) under sail
   const target = windward * clamp(Math.PI / 2 - Math.min(sheet, Math.max(A, Math.PI / 2 - Q.brace)), 0, Q.brace) * hoist;
   S.brace += (target - S.brace) * Math.min(1, kf * 0.6);
-  S.pivot.rotation.y = S.brace;
+  if (S.pivot) S.pivot.rotation.y = S.brace;
   S.luff += (luffT * hoist - S.luff) * kf;
   // the wind on the cloth, in the yards' frame: blowing toward +z fills the sails forward
   const c = Math.cos(S.brace), s = Math.sin(S.brace), wz = wxl * s + wzl * c;
@@ -343,24 +459,24 @@ export function drawSquare(S, g, st, dt, t, hoist, wxl, wzl, kf, Rp, K) {
     S.set[k] += clamp(want - S.set[k], -dt * 0.35, dt * 0.35);
     S.fill[k] += (clamp(wz * 6, -1, 1) * (wz < 0 ? 0.35 : 1) - S.fill[k]) * kf;
   }
-  const camber = 0.11 * clamp(st.aws / 5, 0.6, 1.2) * (1 - 0.7 * S.luff);
-  shapeSquare(S, camber, S.luff * (0.5 + 0.5 * hoist), t, st.aws, windward);
-  if (!Rp) return;
-  // braces from the yardarms aft (the course's to the rail, the upper yards' to the mainmast), the course's sheets to the rail
-  S.pivot.updateMatrix(); _m.multiplyMatrices(S.rake.matrix, S.pivot.matrix);
-  const main = S.main;
+  return 0.11 * clamp(st.aws / 5, 0.6, 1.2) * (1 - 0.7 * S.luff);
+}
+// Braces from the yardarms aft (the course's to the rail, the upper yards' to the mast abaft: S.main, at Q.braceH or the
+// brigantine's two heights), the course's sheets to the rail. M: the yards' frame to the boat's.
+function squareRopes(S, M, Rp, K) {
+  const Q = S.Q, main = S.main;
   for (let k = 0; k < Q.yards.length; k++) {
     const q = Q.yards[k];
     for (const sx of [1, -1]) {
-      _p.set(sx * (q.half - 0.12), q.h, S.z[k] - 0.05).applyMatrix4(_m);
+      _p.set(sx * (q.half - 0.12), q.h, S.z[k] - 0.05).applyMatrix4(M);
       if (k === 0) _q.set(sx * S.braceTo[0], S.braceTo[1], S.braceTo[2]);
-      else _q.copy(K.mastPt(main, k === 1 ? main.hounds - 0.4 : main.hounds + 2.6, -0.1)).setX(sx * 0.12);
+      else _q.copy(K.mastPt(main, Q.braceH ? Q.braceH[k] : k === 1 ? main.hounds - 0.4 : main.hounds + 2.6, -0.1)).setX(sx * 0.12);
       Rp.seg(_p.x, _p.y, _p.z, _q.x, _q.y, _q.z, 0.011);
     }
   }
   if (S.set[0] > 0.3) for (const sx of [1, -1]) {   // the course's sheets, clew to the rail abaft the mast
     const F = Q.foot, y = lerp(Q.yards[0].h - 0.32, F.h, S.set[0]), hw = lerp((Q.yards[0].half - 0.22) * 0.42, F.half, S.set[0]);
-    _p.set(sx * hw, y, S.z[0] + 0.25).applyMatrix4(_m);
+    _p.set(sx * hw, y, S.z[0] + 0.25).applyMatrix4(M);
     Rp.seg(_p.x, _p.y, _p.z, sx * S.sheetTo[0], S.sheetTo[1], S.sheetTo[2], 0.011);
   }
 }

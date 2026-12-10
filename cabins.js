@@ -51,6 +51,7 @@ import { SHARED } from './shared.js';
 import { LIVE_KG, tierOf } from './shipyard.js';
 import { KETCH, buildLabBench } from './ketch.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine's great cabin, hold and fo'c'sle (milestone 2)   // the expedition ketch's saloon and lab bench (fleet wave 2)
+import { BARQUE, onBarqueTier } from './barque.js';   // the four-masted barque's saloon, hold and half deck
 import { buildFit, planFit, useFit } from './cabinfit.js';   // the per-boat fittings below (berths, lockers, oilskins, the second compartments' things)
 import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
@@ -174,6 +175,9 @@ CABIN_HOOKS.build.push(buildFit); CABIN_HOOKS.plan.push(planFit); CABIN_HOOKS.us
 // three-master's); forward of it the hold, under the main hatch, the mainmast coming down through it; forward of the hold's
 // bulkhead the crew's fo'c'sle under the deckhouse, seen through the open doorway (cabinfit.js furnishes both)
 onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahogany' }; });
+// The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
+// jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
+onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'mahogany' }; });
 SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', prisms: [6.3, 6.9] } };
 CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
 export const hasCabinFor = (tier) => !!SPECS[tier];

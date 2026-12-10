@@ -292,6 +292,7 @@ export function createOwnership({ state, boat, yard, net = null, w = null, playe
       cur = 'spars';
       for (const p of [model.boomPivot, ...((model.extra && model.extra.booms) || []).map((b) => b.pivot)]) if (p) p.traverse((o) => { if (o.isMesh && o.visible && !o.geometry.index) scan(o, 0, o.geometry.attributes.position.count); });
       const Bn = model.bundles; if (Bn && Bn.mesh.visible && !Bn.mesh.geometry.index) scan(Bn.mesh, 0, Bn.mesh.geometry.attributes.position.count);
+      { const Q = model.extra && model.extra.square; if (Q && Q.masts && Q.yards.visible && !Q.yards.geometry.index) { cur = 'yards'; scan(Q.yards, 0, Q.yards.geometry.attributes.position.count); cur = 'spars'; } }   // (the barque's yards, all masts in one mesh on the boat: brig.js buildSquareRigs)
       for (const c of model.root.children) if (c.isMesh && (c.material === model.lanternMat || c.material === model.navMat) && !c.geometry.index) scan(c, 0, c.geometry.attributes.position.count);
       model.tiller.traverse((o) => { if (o.isMesh && o !== tillerM && !o.geometry.index) scan(o, 0, o.geometry.attributes.position.count); });
     }

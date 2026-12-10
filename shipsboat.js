@@ -62,7 +62,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     model.captain.visible = false;   // nobody at her helm: you are in the boat
     model.burgee.visible = false; model.tellMain.visible = model.tellJibP.visible = model.tellJibS.visible = false;
     if (model.shipsBoat) model.shipsBoat.visible = false;   // the boat is in the water
-    const sq = model.extra && model.extra.square; if (sq && sq.set) sq.set.fill(0);   // her square sails furled on their yards (at anchor)
+    const sq = model.extra && model.extra.square; if (sq) for (const s of sq.masts || [sq]) if (s.set) s.set.fill(0);   // her square sails furled on their yards (at anchor; a ship of several square masts: each)
     // her anchor cable from the bow roller down into the water ahead of her
     const a = new THREE.Vector3(bow.x, bow.y, bow.z), b = new THREE.Vector3(bow.x, -4, bow.z + 4.5), len = a.distanceTo(b);
     const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 5, 1), new THREE.MeshLambertMaterial({ color: '#3a3532' }));

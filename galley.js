@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { JUNK_LIVE, onJunkTier } from './junk.js';
 import { BRIG, onBrigTier } from './brig.js';
+import { BARQUE, onBarqueTier } from './barque.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -30,6 +31,7 @@ export const LIVE_SLOTS = [3, 4, 6, 8, 2, 3, 7, 5, 6, 6, 3];    // live fish eac
 const KIN = [0, 1, 2, 3, 4, 5, 3, 1, 2, 3, 1], kin = (t) => KIN[t | 0] ?? t;
 onJunkTier((t) => { LIVE_SLOTS[t] = JUNK_LIVE; KIN[t] = 3; });   // the junk-rigged trader: the three-master's deck fittings, the biggest tanks
 onBrigTier((t) => { LIVE_SLOTS[t] = BRIG.live; KIN[t] = 3; });   // the brigantine (brig.js): the three-master's deck fittings, the biggest tanks
+onBarqueTier((t) => { LIVE_SLOTS[t] = BARQUE.live; KIN[t] = 3; });   // the barque (barque.js): the same, and bigger tanks
 const slotsOf = (tier) => LIVE_SLOTS[clamp(tier | 0, 0, LIVE_SLOTS.length - 1)];
 // kg: the size limit of the fitted livewell (shipyard.js LIVE_KG[level]: 3, 6 or 10 kg); the number of places is the boat's
 const smallEnough = (f, kg) => !f.loot && f.method !== 'spear' && f.weight < kg;
