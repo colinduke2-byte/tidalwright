@@ -43,7 +43,7 @@ for (const view of views) {
     else if (view === 'deck') { tw.player.setMode('crew'); tw.crew.standAt(1.2, 14); tw.advance(0.6); look(at(12.5, 2.2, 5.0), at(40, -1, 9)); }
     else if (view === 'night') look(at(-mid * 1.1 - 14, 48, 18), at(mid * 0.6, 0, 12));
     else if (view === 'cabin') { tw.player.setMode('crew'); tw.crew.standAt(0, -0.8); tw.advance(0.4); const r = tw.cabins.goBelow ? tw.cabins.goBelow() : null; tw.advance(2); extra = { below: !!tw.cabins.below, r }; }
-    else if (view === 'boat') { tw.player.setMode('crew'); const q = G.shipsBoat; tw.crew.standAt(1.6, q.z); tw.advance(0.5); const r = tw.shipsBoat.lower(0); tw.advance(3); extra = { lowered: r.ok, text: r.text };
+    else if (view === 'boat') { tw.state.g.money = 1e6; tw.yard.open({ x: 0, z: 0, r: 1e9, name: 'the yard' }); tw.yard.close(); tw.yard.buyTier(tier); tw.yard.preview(null); tw.advance(0.8); tw.player.setMode('helm'); B.position.set(160, 0, -260); B.heading = 2.2; B.speed = 0; B.restoreRig({ anchor: 1 }); tw.advance(2); tw.player.setMode('crew'); const q = G.shipsBoat; tw.crew.standAt(0.5, q.z); tw.advance(0.5); let r = tw.shipsBoat.lower(0); if (!r.ok) { B.restoreRig({ anchor: 1 }); tw.advance(2); tw.crew.standAt(0.5, q.z); tw.advance(0.5); r = tw.shipsBoat.lower(0); } if (!r.ok) throw new Error('lowering: ' + r.text); tw.advance(3); extra = { lowered: r.ok, text: r.text };
       const sb = tw.shipsBoat.debug.ship, sr = sb.rec, sf = { x: Math.sin(sr.h), z: Math.cos(sr.h) }, spx = sf.z, spz = -sf.x;
       const sat = (fw, sd, y) => [sr.x + sf.x * fw + spx * sd, y, sr.z + sf.z * fw + spz * sd];
       look(sat(q.z + 16, 30, 8), sat(q.z - 4, 4, 2)); }
