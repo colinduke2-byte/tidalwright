@@ -98,7 +98,7 @@ export const BARQUE = {
     // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks over the boat's hatch, lowered to port at anchor
     shipsBoat: { small: 'dinghy', z: 23.9, clear: 0.42, side: 1, chocks: [-1.32, 0.9] },
     // her helm camera (camera.js shipCam): further back, higher and looking higher than the brigantine's, her royals in frame
-    shipCam: { back: 1.55, up: 0.07, look: 14 },
+    shipCam: { back: 1.3, up: 0.07, look: 7 },
   },
   // her hull's character (hulls.js HULLS and SHAPES, registered by ship.js under her tier): a steel hull, black with a white
   // band, a clipper bow with a short knee under the bowsprit, an elliptical counter

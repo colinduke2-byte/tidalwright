@@ -1,0 +1,88 @@
+// The harbour tow (tow.js) and the barque's refusal to lie alongside (docking.js), headless in node:
+//   node --import ./tests/zone/on-index.mjs tests/fleet/barque-tow.mjs
+// At her helm within reach of a dock, O calls the tug for its fee: lying off, it tows her in to anchor off the dock head in
+// water deep enough for her; at the anchorage, it tows her out to open water and casts off. It will not go over shallow
+// water, far from any harbour, without the fee, in co-op, or on a boat that rows; O again casts it off; a loaded game has
+// no tow. The world, the dock and the save are stubbed.
+import { register } from 'node:module';
+register('../ship/hooks.mjs', import.meta.url);
+const THREE = await import('three');
+const { SHARED } = await import('../../shared.js');
+const { createOcean, createBoat } = await import('../../ocean.js');
+const { tierOf, applyTune, TIERS } = await import('../../shipyard.js');
+const { refitBoatModel } = await import('../../ship.js');
+const { createTow, TOW, takesTow } = await import('../../tow.js');
+const { NO_MOOR } = await import('../../barque.js');
+const { ROW_TIERS } = await import('../../rowing.js');
+const BQ = tierOf('barque');
+let fails = 0;
+const check = (ok, text, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${!ok && extra !== undefined ? ' ' + JSON.stringify(extra) : ''}`); if (!ok) fails++; };
+
+check(takesTow(BQ) && TIERS.every((T, t) => t === BQ || !takesTow(t)), 'only the barque takes the tow');
+check(TOW.fee === 400 && TOW.speed > 1 && TOW.speed < 3 && TOW.inOff < TOW.out && TOW.near >= 400, `a ${TOW.fee} coin tow at ${TOW.speed} m/s, in to ${TOW.inOff} m off a dock head, out to ${TOW.out} m, within ${TOW.near} m`);
+check(/anchor off/i.test(NO_MOOR) && /tow/.test(NO_MOOR) && /too big/i.test(ROW_TIERS[BQ].noRow), 'she lies alongside no quay and rows no sweeps, and says why');
+
+let shallow = null;   // [x0, x1, z0, z1]: a bank in the way
+const world = { groundAt: (x, z) => (shallow && x > shallow[0] && x < shallow[1] && z > shallow[2] && z < shallow[3] ? -2 : (z < 40 ? -3 : -30)) };   // the dock stands in 3 m of water out to z 40
+// one stone quay running out to sea along +z from (0, 0), 40 m long, both faces
+const berth = (s) => ({ id: `q:${s}`, name: 'test quay', ox: s * 2.25, oz: 0, ax: 0, az: 1, nx: s, nz: 0, a0: 0, a1: 40, y: 1, cleats: [], fenders: [] });
+const docking = { berths: () => [berth(1), berth(-1)] };
+const scene = new THREE.Scene(), ocean = createOcean(scene);
+ocean.setWeather({ windSpeed: 1, wave: 0.1 });
+const boat = createBoat(scene, ocean, { groundAt: (x, z) => world.groundAt(x, z), spawn: { x: 30, z: 420, heading: 2.5 } });
+const said = [], listeners = {};
+const player = { mode: 'helm', say: (s) => said.push(s) };
+const state = { g: { money: 100 }, emit() {}, on(k, f) { listeners[k] = f; }, addMoney(n) { this.g.money += n; } };
+const own = { tier: BQ, up: {}, look: {} };
+const yard = { shown: own, tender: null };
+const use = (tier) => { own.tier = tier; refitBoatModel(boat.debug.model, ocean.look, { tier, up: {}, look: {} }); applyTune(boat, tier, {}); };
+use(BQ);
+const net = { mode: 'solo' };
+const tow = createTow({ scene, state, boat, player, world, yard, docking, net });
+let t = 0;
+const step = (n = 1) => { for (let i = 0; i < n; i++) { t += 1 / 30; SHARED.time.value = t; ocean.update(t, boat.position); boat.update(1 / 30, t, { rudder: 0, trim: 0, crewed: true }); tow.update(1 / 30, t); } };
+const KK = (k) => `[${k}]`;
+step(5);
+
+check(/\[O\] harbour tow \(400 coins\)/.test(tow.hint(KK)), `at her helm near a quay the hint-line offers it ("${tow.hint(KK)}")`);
+let r = tow.call();
+check(!r.ok && /400 coins and you have 100/.test(r.text) && !tow.on, `without the fee it does not come ("${r.text}")`);
+state.g.money = 1000;
+net.mode = 'host'; r = tow.call(); net.mode = 'solo';
+check(!r.ok && /solo/.test(r.text), `in co-op it says so ("${r.text}")`);
+shallow = [-200, 200, 200, 260]; r = tow.call();
+check(!r.ok && /too shallow/.test(r.text) && state.g.money === 1000, `over a bank it will not go ("${r.text}")`);
+shallow = null;
+r = tow.call();
+check(r.ok && tow.on && tow.kind === 'in' && state.g.money === 600, `O calls it: ${r.text}`);
+check(!!boat.puppet && !!scene.getObjectByName('harbour-tug') && !!scene.getObjectByName('towline'), 'the tug and its towline are drawn, and the tug has her');
+const in0 = { x: boat.position.x, z: boat.position.z };
+let n = 0; while (tow.on && n < 30 * 600) { step(30); n += 30; }
+const dIn = Math.hypot(boat.position.x - 0, boat.position.z - (40 + TOW.inOff));
+check(!tow.on && !boat.puppet, `she is brought in, in ${(n / 30).toFixed(0)} s from ${Math.hypot(in0.x, in0.z - 130).toFixed(0)} m off`);
+check(dIn < 4, `to the anchorage ${TOW.inOff} m off the quay's head (${dIn.toFixed(1)} m from it)`);
+check(boat.anchorState === 'dropping' || boat.anchorState === 'set', `and she anchors there (${boat.anchorState})`);
+check(!scene.getObjectByName('harbour-tug'), 'the tug is gone');
+check(said.some((s) => /at anchor off the test quay/.test(s)), `it says so ("${said[said.length - 1]}")`);
+step(30 * 5);
+r = tow.call();
+check(r.ok && tow.kind === 'out' && state.g.money === 200, `at the anchorage O takes her out: ${r.text}`);
+n = 0; while (tow.on && n < 30 * 900) { step(30); n += 30; }
+const dOut = Math.hypot(boat.position.x, boat.position.z - (40 + TOW.out));
+check(!tow.on && dOut < 4 && boat.anchorState === 'up', `out in open water ${TOW.out} m off the head (${dOut.toFixed(1)} m from it), her anchor up (${boat.anchorState})`);
+// cast off half way, and a loaded game
+state.g.money = 1000; boat.position.set(30, boat.position.y, 420); step(2);
+r = tow.call(); step(30 * 10);
+check(tow.on && tow.call().ok && !tow.on && !boat.puppet, 'O again casts the tow off where she is');
+r = tow.call(); listeners.load && listeners.load({});
+check(!tow.on && !boat.puppet, 'a loaded game has no tow');
+boat.position.set(3000, boat.position.y, 3000); step(2);
+check(!tow.call().ok && tow.hint(KK) === '', 'far from any harbour it is not offered');
+// other boats: O is the oars, as before
+use(tierOf('classic')); boat.position.set(30, boat.position.y, 420); step(2);
+check(!tow.toggle(t) && tow.hint(KK) === '', 'on any other boat O is the oars, as before');
+use(BQ); yard.tender = { tier: tierOf('dinghy') };
+check(!tow.toggle(t), 'nor in her ship\'s boat');
+
+console.log(fails ? `${fails} FAILED` : 'all harbour tow checks pass');
+process.exit(fails ? 1 : 0);

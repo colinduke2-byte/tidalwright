@@ -188,6 +188,7 @@ import { createNightFish } from './nightfish.js';                     // nights:
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
 import { createNestClimb } from './nestclimb.js';                     // nights: climbs to watch nests (photos and moulted feathers, never eggs)
 import { RIG as SHIP_RIG } from './ship.js';                           // K: a ship's own helm camera (RIG[tier].shipCam)
+import { createTow } from './tow.js';                                   // the harbour tow: a tug brings a ship too big to row in to anchor, or out to sea
 import { createShipsBoat } from './shipsboat.js';                     // the ship's boat: a ship anchors off and you row ashore in her boat
 import { createGlowBays } from './glowbays.js';                       // glow (Phase 8): the bioluminescent bays
 import { createOutposts } from './outposts.js';                         // Phase 6 travel: outposts on the islands without a town
@@ -408,7 +409,8 @@ const nightfish = createNightFish({ scene, state, player, boat, ocean, world, we
 const cliffdive = createCliffDive({ scene, state, player, ocean, world, weather, boat });   // nights: E at a mark's steps and on its deck
 const nests = createNestClimb({ scene, state, player, world, birding, wildlife, camera });   // nights: E at a nest's path; birding.js judges its pictures
 const glow = createGlowBays({ scene, state, player, boat, ocean, world, weather, rowing, remote, journal, camera, renderer, getFishing: () => fishing });   // glow: Oar bay and Sand bowl (anchoring only at their mooring rings)
-const shipsBoat = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
+const shipsBoat = createShipsBoat({ scene, state, boat, player, ocean, yard, rowing, net });
+const tow = createTow({ scene, state, boat, player, world, yard, docking, net });   // O at a ship's helm calls the harbour tow (tow.js)   // E by the boat on deck at anchor lowers it; E alongside hoists it (inside the cabins' hook)
 // Walk-in cabins: E at the companionway goes below. Last of the E / prompt hooks, so the cabin's own E comes first below deck.
 const cabins = createCabins({ scene, boat, player, crew, cam, yard, state, map, camera, net, journal });
 // Phase 6 travel. After shipyard and cabins: travel wraps boat.update outermost and fills yard.pilot.steer and yard.sleepHook.
@@ -619,7 +621,7 @@ function hintFor() {
     const e = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + sbHint();   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
     if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
   const use = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + (m === 'crew' ? sbHint() : '');
@@ -688,9 +690,10 @@ function step(dt) {
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
-  if (pressed.has('KeyO') && player.mode === 'helm') rowing.toggle(t);   // before crew.update: the boat rows this very step
+  if (pressed.has('KeyO') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
   crew.update(dt, t, { keys, pressed });
   yard.update(dt, t);
+  tow.update(dt, t);         // the tug moves her (boat.puppet), after crew.update
   shipsBoat.update(dt, t);   // after the yard (the refit) and the boat's move: the anchored ship, the boat kept off her side
   damage.update(dt, t);
   docking.update(dt, t);   // after the boat has moved: the mooring lines and fenders
@@ -875,7 +878,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

@@ -33,7 +33,8 @@
 // only rise and fall she has to follow is the swell's.
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
-import { makeRopes, hullMaskProfile, HULL_MASK_N } from './ship.js';
+import { makeRopes, hullMaskProfile, HULL_MASK_N, RIG } from './ship.js';
+import { NO_MOOR } from './barque.js';   // a ship too big for any quay (the barque): what E says
 
 // ───────────────────────────── Data (every number of the feature) ─────────────────────────────
 export const DOCK = {
@@ -504,6 +505,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     return true;
   };
   function candidate() {
+    if (RIG[tierNow()] && RIG[tierNow()].barque) return null;   // (no berth takes her: tryMoor says why, the sail hint too)
     const H = hullFor(tierNow()), p = boat.position; let best = null, bg = Infinity;
     deepH = H; shallowSeen = false;
     for (const B of list) {
@@ -516,6 +518,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
   }
   function tryMoor() {
     if (M) return { ok: true, text: '' };
+    if (RIG[tierNow()] && RIG[tierNow()].barque) return { ok: false, text: NO_MOOR };   // she anchors off (barque.js; the harbour tow, tow.js)
     scan(); const c = candidate();
     if (!c) return { ok: false, text: shallowSeen ? `Too shallow to lie alongside here. She needs ${(boat.tune?.ground ?? 0.8).toFixed(1)} m of water.` : 'No berth within reach. Bring her alongside a dock, slowly and nearly parallel.' };
     if (boat.anchorState && boat.anchorState !== 'up') return { ok: false, text: 'The anchor is down. Weigh it before you throw the lines.' };
@@ -596,6 +599,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
       fitBerth(B, H, p.x, p.z, boat.heading, _hf);
       const alongOff = _hf.a < B.a0 ? B.a0 - _hf.a : _hf.a > B.a1 ? _hf.a - B.a1 : 0;
       if (Math.hypot(Math.max(0, _hf.gap), alongOff) > DOCK.hintR || _hf.gap < -DOCK.inside) continue;
+      if (RIG[tierNow()] && RIG[tierNow()].barque) return 'Too big to lie alongside: anchor off';
       if (v > DOCK.speed || (Math.abs(_hf.sin) > sa && _hf.gap <= DOCK.reach * 3 && v > DOCK.speed * 0.5)) return 'Slow down to moor';
     }
     return '';
@@ -651,6 +655,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
 
   return {
     update, tryMoor, castOff, clearance,
+    berths() { scan(); return list; },   // every berth loaded now (tow.js finds the dock heads in it)
     get moored() { return !!M && M.phase === 'fast'; },
     get mooring() { return M; },
     get candidate() { return cand; },
