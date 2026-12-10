@@ -10,7 +10,8 @@
 // helm-far .png; run it on the old code for the "before").
 // The four-masted barque (barque.js) has a ship camera of her own and is held to the same checks against her own "before"
 // (tests/fleet/shipcam-base.json tier 13, written with --off=13: her ship camera taken away, the chase camera every boat has),
-// and at the helm at each zoom her trucks, her jib-boom end and her taffrail are all in the picture.
+// except that her view comes closer than that chase camera at the default and farthest zoom (at the nearest it stops further
+// back), and at the helm at each zoom her trucks, her jib-boom end and her taffrail are all in the picture.
 //   --off=<tier>: that tier's ship camera taken away (for writing her "before" with --write)
 import { open, ROOT } from '../zone/harness.mjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
@@ -95,7 +96,10 @@ const near = (a, b, e) => !!a && !!b && Object.keys(b).every((k) => Math.abs(a[k
   for (const [ship, name] of [[brig, 'brigantine'], [barque, 'barque']]) {
   const B = now[ship], O = base[ship] || {};
   check(B.shipMix > 0.99, `the ${name}'s helm takes her ship camera (blend ${B.shipMix && B.shipMix.toFixed(3)})`);
-  for (const k of ['helm', 'near', 'far']) check(O[k] && B[k].back > O[k].back + 1 && B[k].y > O[k].y + 1, `the ${name}: her ${k === 'helm' ? 'helm view' : k === 'near' ? 'nearest zoom' : 'farthest zoom'} is further back and higher (${O[k] && O[k].back.toFixed(1)} to ${B[k].back.toFixed(1)} m back, ${O[k] && O[k].y.toFixed(1)} to ${B[k].y.toFixed(1)} m up)`, { now: B[k], base: O[k] });
+  // (the barque's view comes closer than the chase camera at the default and farthest zoom, so she fills more of the picture;
+  // at the nearest zoom it stops further back, so her rig stays in frame)
+  for (const k of ['helm', 'near', 'far']) { const closer = ship === barque && k !== 'near';
+    check(O[k] && (closer ? B[k].back < O[k].back - 1 : B[k].back > O[k].back + 1) && B[k].y > O[k].y + 1, `the ${name}: her ${k === 'helm' ? 'helm view' : k === 'near' ? 'nearest zoom' : 'farthest zoom'} is ${closer ? 'closer' : 'further back'} and higher (${O[k] && O[k].back.toFixed(1)} to ${B[k].back.toFixed(1)} m back, ${O[k] && O[k].y.toFixed(1)} to ${B[k].y.toFixed(1)} m up)`, { now: B[k], base: O[k] }); }
   check(B.near.dist < B.helm.dist && B.helm.dist < B.far.dist, `the zoom still runs from near to far on the ${name}`);
   // (the dive view eases in from her own helm view, so after 4 s a trace of it is left in the look point's easing: within 1 cm)
   check(near(B.dive, O.dive, 0.01), `the ${name}'s dive view (Space) is as before (within 1 cm)`, { now: B.dive, base: O.dive });

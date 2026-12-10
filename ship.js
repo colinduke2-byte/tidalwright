@@ -3372,7 +3372,7 @@ export function refitBoatModel(model, LOOK, spec = {}) {
         X.square = BRIGS.buildSquareRig(G, KIT, sq, M.rig, add); far += X.square.triangles; }
       if (G.barque) {   // the barque's three square masts: every square sail in one mesh of cloth, every yard in one mesh of spars (brig.js)
         const sq = makeSail(sailCol, bandCol, LOOK, false, pattern, 6, 11, cloth); sq.material.transparent = true; fadeMats.push(sq.material);
-        X.square = BRIGS.buildSquareRigs(G, KIT, sq, M.rig, add); far += X.square.triangles; }
+        X.square = BRIGS.buildSquareRigs(G, KIT, sq, M.rig, add); far += X.square.triangles; near += X.square.nearTris; }
     }
     M.rope.color.set(C.rope);   // the sheets and falls in the rope colour (look.rope)
     fadeMats.push(M.tellR, M.tellG, M.rope, model.pennant.material, model.ensign.material, model.burgee.material, model.bundles.mesh.material);

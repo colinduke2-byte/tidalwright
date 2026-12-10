@@ -101,6 +101,15 @@ check(T.beam > 9.5 && T.beam < 11.5, `beam ${T.beam} m (length to beam ${(55 / T
   check(meshes <= 30, `${meshes} meshes on the whole ship (the brigantine is held to 30)`);
   const tri = md.triangles;
   check(tri.near <= 100000 && tri.far <= 45000, `${tri.far} triangles drawn far off, ${tri.near} near (LINEUP's caps: 45,000 far, 100,000 near)`);
+  { // and with every part that fits her at its best and every look (shipyard.js ?yard=barquefull, the frame budget's worst case)
+    const up = {}; for (const k of Y.UP_KEYS) if (Y.partFits(B, k)) up[k] = Y.UPGRADES[k].levels.length;
+    const F = make(B, 7, true), mf = F.boat.debug.model;
+    refitBoatModel(mf, F.ocean.look, { tier: B, up, look: { figure: 1, pattern: 2, finish: 1, cloth: 1, rope: 1, boot: 1 }, cloth: 3 });
+    const tf = mf.triangles; check(tf.near <= 100000 && tf.far <= 45000, `fully fitted: ${tf.far} triangles drawn far off, ${tf.near} near (the same caps)`); }
+  // far off her square sails are drawn through a coarser grid of the same cloth (G.squareLod), one draw range or the other
+  { const g = md.extra.square.sail.geometry, L = g.userData.lod, st = S.boat.debug.st, r0 = [g.drawRange.start, g.drawRange.count];
+    st.far = true; S.step(0); const r1 = [g.drawRange.start, g.drawRange.count]; st.far = false; S.step(0); const r2 = [g.drawRange.start, g.drawRange.count];
+    check(!!L && L.far > 0 && L.far * 4 <= L.near && r0 + '' === [0, L.near] + '' && r1 + '' === [L.near, L.far] + '' && r2 + '' === r0 + '', `her square sails near: ${L && L.near / 3} triangles; far off ${L && L.far / 3}, the same cloth (draw ranges ${r0} far off ${r1}, back ${r2})`); }
   // the watch braces every mast's yards to the wind: nearly square running before it, sharp up (as far as the shrouds allow)
   // on a reach, where her own speed brings the apparent wind forward; the other way on the other tack. (At 155 degrees she is
   // fast enough that the apparent wind is near the beam, so the running check is made at 165.)

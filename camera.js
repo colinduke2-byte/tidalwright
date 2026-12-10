@@ -80,7 +80,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   // camera sits further back (back: boom scale), higher (up: radians more pitch) and looks higher (look: m) so her sails and
   // yards stay in the frame. shipMix eases it in and out (0: exactly the view every other boat has). Helm only: the dive
   // view (Space), the walk camera aboard and the zoom's range are the same as on every boat.
-  const SHIP0 = { back: 1, up: 0, look: 0 };
+  // min (m, optional): the shortest boom her helm view takes, so a ship brought closer (back < 1) keeps her rig in frame at the nearest zoom.
+  const SHIP0 = { back: 1, up: 0, look: 0, min: 0 };
   let shipCam = SHIP0, shipOn = false, shipMix = 0;
   let boatScale = 1, boatScaleTo = 1;   // helm boom scale for the boat's size (index.html sets cam.boatScale from the shipyard tier; 1 = the sloop)
   let zoom = 1.5, footZoom = 1, castBack = 0, castCfg = null, footDistS = 9, diveView = false, diveMix = 0, footMix = 0, lookY = 0, first = true;
@@ -440,7 +441,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     boatScale += (boatScaleTo - boatScale) * Math.min(1, dt * 2);   // a bigger boat (shipyard tiers) is framed from further off
     { const to = shipOn && !onFoot ? 1 : 0; shipMix += (to - shipMix) * Math.min(1, dt * 1.5); if (Math.abs(to - shipMix) < 1e-3) shipMix = to; }
     const sk = shipMix * (1 - diveMix);   // (0 on every boat but a ship, so their numbers are untouched)
-    const helmDist = lerp(HELM_SAIL_DIST * zoom, Math.max(HELM_DIVE_DIST * zoom, HELM_DIVE_MIN), diveMix) * boatScale * (sk > 0 ? lerp(1, shipCam.back, sk) : 1);
+    let helmDist = lerp(HELM_SAIL_DIST * zoom, Math.max(HELM_DIVE_DIST * zoom, HELM_DIVE_MIN), diveMix) * boatScale * (sk > 0 ? lerp(1, shipCam.back, sk) : 1);
+    if (sk > 0 && shipCam.min > 0) helmDist = Math.max(helmDist, lerp(helmDist / lerp(1, shipCam.back, sk), shipCam.min, sk));   // a ship's nearest boom (min, m): her rig stays in frame at the nearest zoom
     helmLead += (lerp(HELM_LEAD[0], HELM_LEAD[1], smooth01(Math.abs(boat.speed) / HELM_LEAD_SPEED)) - helmLead) * Math.min(1, dt * 0.7);   // farther ahead the faster she goes
     const footBase = mode === 'walk' || mode === 'crew' ? 9 : mode === 'swim' || diving ? 10 : 20 + (state.stat('spearRange') - 8) * 1.1;   // (the last is the helm's: stepping off the boat eases in from it)
     footDistS += (footBase - footDistS) * Math.min(1, dt * 2.5);
@@ -562,7 +564,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 0.62, 2); },
     /** A ship's helm view { back, up, look } (ship.js RIG[tier].shipCam), or null for the view every other boat has. */
     get shipCam() { return shipOn ? shipCam : null; },
-    set shipCam(v) { shipOn = !!v; if (v) shipCam = { back: clamp(Number(v.back) || 1, 1, 2), up: clamp(Number(v.up) || 0, 0, 0.4), look: clamp(Number(v.look) || 0, 0, 20) }; },
+    set shipCam(v) { shipOn = !!v; if (v) shipCam = { back: clamp(Number(v.back) || 1, 0.5, 2), up: clamp(Number(v.up) || 0, 0, 0.4), look: clamp(Number(v.look) || 0, 0, 20), min: clamp(Number(v.min) || 0, 0, 1000) }; },
     get shipMix() { return shipMix; },
     get footZoom() { return footZoom; }, set footZoom(v) { footZoom = clamp(Number(v) || 1, 0.6, 2.2); },
     get orbit() { return orbit; }, set orbit(v) { orbit = wrap(v); },          // helm orbit angle away from "behind the boat"

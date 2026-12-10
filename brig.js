@@ -237,7 +237,13 @@ export function buildPinRails(B, D, G, K) {
 }
 
 // ───────────────────────────── Her square sails: yards and cloth ─────────────────────────────
-const R = 18, Cc = 12, W = Cc + 1, NV = (R + 1) * W;   // each sail is a grid as fine as the other sails (ship.js SAIL_ROWS by SAIL_COLS)
+// Each sail is a grid of R rows by Cc columns, as fine as the other sails (ship.js SAIL_ROWS by SAIL_COLS). A ship with
+// many square sails may set G.squareLod { yard: sides of each yard's spar (8), far: [rows, cols] }: far off (ocean.js's far
+// level of detail) her cloth is drawn through every far[0]-th row and far[1]-th column of the same grid (a second set of
+// triangles after the first in the one index, picked by the draw range), so the barque's eighteen sails keep to her far
+// triangle cap. The brigantine has neither.
+const grid = (G) => { const L = (G && G.squareLod) || {}, R = 18, Cc = 12, W = Cc + 1, far = L.far && R % L.far[0] === 0 && Cc % L.far[1] === 0 ? L.far : null;
+  return { R, Cc, W, NV: (R + 1) * W, seg: L.yard || 8, far, farTris: far ? (R / far[0]) * (Cc / far[1]) * 2 : R * Cc * 2 }; };
 /**
  * The square rig of mast m, built once per refit. `sail`: a sail mesh from ship.js makeSail (its material is the sails' own);
  * its geometry is replaced here by one grid per sail, all three in one mesh (one draw call). `mat`: the rig's material, for the
@@ -250,8 +256,8 @@ export function buildSquareRig(G, K, sail, mat, add) {
   const S = squareState(G, K, 1), Y = K.makeBatch();
   buildYards(Y, S, K);
   const yards = Y.mesh(mat); yards.name = 'ship-yards'; yards.castShadow = false; pivot.add(yards);
-  sail.geometry.dispose(); sail.geometry = clothGeometry(n); sail.name = 'ship-square-sails'; pivot.add(sail);
-  Object.assign(S, { rake, pivot, yards, sail, triangles: Y.triangles + n * R * Cc * 2 });
+  sail.geometry.dispose(); sail.geometry = clothGeometry(n, S.D); sail.name = 'ship-square-sails'; pivot.add(sail);
+  Object.assign(S, { rake, pivot, yards, sail, triangles: Y.triangles + n * S.D.R * S.D.Cc * 2 });
   shapeSquare(S, 1, 0, 0, 0, 0);
   return S;
 }
@@ -263,22 +269,22 @@ function squareState(G, K, i) {
   const m = G.masts[i], Q = m.square, P = K.gaffPlan(G)[i];
   const zOf = (k) => (k === 0 ? P.rH + Q.fwd + Q.yards[0].r : P.zT + m.r * 0.6 * 0.8 + Q.fwd + Q.yards[k].r);
   const bz = m.z - (Q.braceZ ?? 4.6), sz = m.z - (Q.sheetZ ?? 2.6);
-  return { m, i, main: G.masts[i - 1], Q, P, z: Q.yards.map((q, k) => zOf(k)), set: Q.yards.map(() => 1), fill: Q.yards.map(() => 0), brace: 0, luff: 0,
+  return { D: grid(G), m, i, main: G.masts[i - 1], Q, P, z: Q.yards.map((q, k) => zOf(k)), set: Q.yards.map(() => 1), fill: Q.yards.map(() => 0), brace: 0, luff: 0,
     braceTo: [K.deckEdge(bz) + 0.02, K.deckHeight(bz) + K.bul + 0.02, bz], sheetTo: [K.deckEdge(sz) - 0.05, K.deckHeight(sz) + K.bul + 0.02, sz] };
 }
 // The yards of mast S into batch Y, in the yards' own frame (x along them, y up the mast, z forward): each yard a spar
 // tapered to its white yardarms, its truss and parrel to the mast, the sling band, footropes on stirrups and the jackstay.
 function buildYards(Y, S, K) {
-  const Q = S.Q, V = K.V, C = K.C;
+  const Q = S.Q, V = K.V, C = K.C, sg = S.D.seg;
   Y.tag('yards');
   for (let k = 0; k < Q.yards.length; k++) {
     const q = Q.yards[k], z = S.z[k];
-    Y.rod(V(-q.half, q.h, z), V(-q.half * 0.45, q.h, z), q.r * 0.6, q.r, K.SPRUCE, 8, true);
-    Y.rod(V(-q.half * 0.45, q.h, z), V(q.half * 0.45, q.h, z), q.r, q.r, K.SPRUCE, 8, true);
-    Y.rod(V(q.half * 0.45, q.h, z), V(q.half, q.h, z), q.r, q.r * 0.6, K.SPRUCE, 8, true);
-    for (const sx of [1, -1]) Y.rod(V(sx * (q.half - 0.25), q.h, z), V(sx * (q.half + 0.06), q.h, z), q.r * 0.62, q.r * 0.55, C.cabin, 8);   // white yardarms
+    Y.rod(V(-q.half, q.h, z), V(-q.half * 0.45, q.h, z), q.r * 0.6, q.r, K.SPRUCE, sg, true);
+    Y.rod(V(-q.half * 0.45, q.h, z), V(q.half * 0.45, q.h, z), q.r, q.r, K.SPRUCE, sg, true);
+    Y.rod(V(q.half * 0.45, q.h, z), V(q.half, q.h, z), q.r, q.r * 0.6, K.SPRUCE, sg, true);
+    for (const sx of [1, -1]) Y.rod(V(sx * (q.half - 0.25), q.h, z), V(sx * (q.half + 0.06), q.h, z), q.r * 0.62, q.r * 0.55, C.cabin, sg);   // white yardarms
     Y.box(0.16, 0.1, z + 0.02, C.dark, 0, q.h + 0.02, z / 2);                                           // the truss and parrel to the mast
-    Y.geo(new THREE.CylinderGeometry(q.r + 0.02, q.r + 0.02, 0.08, 8), C.metal, Y.at(0, q.h, z, 0, 0, Math.PI / 2));   // the sling band
+    Y.geo(new THREE.CylinderGeometry(q.r + 0.02, q.r + 0.02, 0.08, sg), C.metal, Y.at(0, q.h, z, 0, 0, Math.PI / 2));   // the sling band
     // the footropes under the yard, on stirrups, and the jackstay along its top
     for (const sx of [1, -1]) {
       const a = V(sx * 0.4, q.h - 0.75, z - 0.25), b = V(sx * (q.half - 0.1), q.h - 0.7, z - 0.25), mid = a.clone().lerp(b, 0.5); mid.y -= 0.12;
@@ -291,16 +297,21 @@ function buildYards(Y, S, K) {
 }
 // The cloth of n square sails: n grids of (R + 1) x W points in one geometry; aSail as ship.js makeSail's (height foot to
 // head, side to side).
-function clothGeometry(n) {
+function clothGeometry(n, { R, Cc, W, NV, far }) {
   const g = new THREE.BufferGeometry(), N = n * NV, idx = [], uv = new Float32Array(N * 2);
   for (let s = 0; s < n; s++) {
     for (let i = 0; i <= R; i++) for (let j = 0; j <= Cc; j++) { const o = (s * NV + i * W + j) * 2; uv[o] = i / R; uv[o + 1] = j / Cc; }
     for (let i = 0; i < R; i++) for (let j = 0; j < Cc; j++) { const a = s * NV + i * W + j, b = a + 1, c = a + W, d = c + 1; idx.push(a, b, c, b, d, c); }
   }
+  const nNear = idx.length;
+  if (far) for (let s = 0; s < n; s++) for (let i = 0; i < R; i += far[0]) for (let j = 0; j < Cc; j += far[1]) {   // the far grid (G.squareLod)
+    const a = s * NV + i * W + j, b = a + far[1], c = a + far[0] * W, d = c + far[1]; idx.push(a, b, c, b, d, c); }
+  g.userData.lod = far ? { near: nNear, far: idx.length - nNear } : null;
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
   g.setAttribute('aSail', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.userData.clothIdx = idx.length; g.userData.reefPts = []; g.userData.gridV = N;
+  if (far) g.setDrawRange(0, g.userData.lod.near);
   return g;
 }
 
@@ -323,28 +334,30 @@ export function buildSquareRigs(G, K, sail, mat, add) {
     const S = squareState(G, K, i), v0 = Y.triangles * 3;
     buildYards(Y, S, K); ranges.push([v0, Y.triangles * 3]);
     S.frame = new THREE.Matrix4().makeTranslation(0, m.y, m.z).multiply(new THREE.Matrix4().makeRotationX(-m.rake));   // (ship.js mastFrame)
-    S.g0 = grids; grids += m.square.yards.length; S.local = new Float32Array(m.square.yards.length * NV * 3); S.drawnBrace = NaN;
+    S.g0 = grids; grids += m.square.yards.length; S.local = new Float32Array(m.square.yards.length * S.D.NV * 3); S.drawnBrace = NaN;
     masts.push(S);
   });
   const yards = Y.mesh(mat); yards.name = 'ship-yards'; yards.castShadow = false; add(yards);
   const yp = yards.geometry.attributes.position, yn = yards.geometry.attributes.normal;
   masts.forEach((S, k) => { S.yv = ranges[k]; S.yBase = yp.array.slice(ranges[k][0] * 3, ranges[k][1] * 3); S.nBase = yn.array.slice(ranges[k][0] * 3, ranges[k][1] * 3); });
-  sail.geometry.dispose(); sail.geometry = clothGeometry(grids); sail.name = 'ship-square-sails'; add(sail);
+  const D = grid(G);
+  sail.geometry.dispose(); sail.geometry = clothGeometry(grids, D); sail.name = 'ship-square-sails'; add(sail);
   // what the camera may cull them by: a sphere round every yard at any brace, set once (the cloth moves every frame)
   let lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
   for (const S of masts) for (const q of S.Q.yards.concat([S.Q.foot])) for (const sx of [1, -1]) for (const sz of [1, -1]) {
     _v.set(sx * (q.half + 0.5), q.h + (sz > 0 ? 1 : -0.5), sz * (q.half + 1)).applyMatrix4(S.frame); lo.min(_v); hi.max(_v); }
   const sph = new THREE.Sphere(lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2);
   sail.geometry.boundingSphere = sph.clone(); yards.geometry.boundingSphere = sph.clone();
-  const X = { masts, sail, yards, triangles: Y.triangles + grids * R * Cc * 2 };
+  // triangles: drawn far off (the far grid when G.squareLod has one); nearTris: what the fine grid adds near
+  const X = { D, masts, sail, yards, far: false, triangles: Y.triangles + grids * D.farTris, nearTris: grids * (D.R * D.Cc * 2 - D.farTris) };
   for (const S of masts) { shapeCloth(S, S.local, 0, 1, 0, 0); placeMast(X, S); }
-  sail.geometry.attributes.position.needsUpdate = true; gridNormals(sail.geometry, grids);
+  sail.geometry.attributes.position.needsUpdate = true; gridNormals(sail.geometry, grids, D);
   return X;
 }
 // Mast S's cloth (shaped in S.local) and, if its brace moved, its yards, into the boat's frame.
 function placeMast(X, S) {
   _r.makeRotationY(S.brace).premultiply(S.frame);
-  const A = X.sail.geometry.attributes.position.array, L = S.local, o0 = S.g0 * NV * 3, e = _r.elements;
+  const A = X.sail.geometry.attributes.position.array, L = S.local, o0 = S.g0 * S.D.NV * 3, e = _r.elements;
   for (let o = 0; o < L.length; o += 3) {
     const x = L[o], y = L[o + 1], z = L[o + 2];
     A[o0 + o] = e[0] * x + e[4] * y + e[8] * z + e[12]; A[o0 + o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; A[o0 + o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -364,6 +377,8 @@ function placeMast(X, S) {
  * group in the sail plan (plan.groups, id 'm' + its index in G.masts), or by ocean.js's sheet with no plan.
  */
 export function drawSquares(X, plan, st, dt, t, hoist, wxl, wzl, kf, Rp, K) {
+  const L = X.sail.geometry.userData.lod, far = !Rp;   // (no ropes: ocean.js's far level of detail)
+  if (L && far !== X.far) { X.far = far; X.sail.geometry.setDrawRange(far ? L.near : 0, far ? L.far : L.near); }
   for (const S of X.masts) {
     const g = plan ? plan.groups.find((q) => q.id === 'm' + S.i) : null;
     const camber = stepSquare(S, g, st, dt, hoist, wxl, wzl, kf);
@@ -372,7 +387,7 @@ export function drawSquares(X, plan, st, dt, t, hoist, wxl, wzl, kf, Rp, K) {
     if (Rp) { _m.makeRotationY(S.brace).premultiply(S.frame); squareRopes(S, _m, Rp, K); }
   }
   X.sail.geometry.attributes.position.needsUpdate = true;
-  gridNormals(X.sail.geometry, X.masts.reduce((a, S) => a + S.Q.yards.length, 0));
+  gridNormals(X.sail.geometry, X.masts.reduce((a, S) => a + S.Q.yards.length, 0), X.D);
 }
 /** Furl every square sail of X (a brigantine's state or a ship's of several masts) on its yard: at anchor (shipsboat.js). */
 export function furlSquare(X) { for (const S of X.masts || [X]) if (S.set) S.set.fill(0); }
@@ -384,12 +399,12 @@ const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Vector3
 function shapeSquare(S, camber, luff, t, aws, side) {
   shapeCloth(S, S.sail.geometry.attributes.position.array, 0, camber, luff, t);
   S.sail.geometry.attributes.position.needsUpdate = true;
-  gridNormals(S.sail.geometry, S.Q.yards.length);
+  gridNormals(S.sail.geometry, S.Q.yards.length, S.D);
 }
 // The cloth of mast S's sails into A (its pivot's frame), its first sail's grid at grid number g0 (a ship with several square
 // masts keeps all their sails in one array: buildSquareRigs).
 function shapeCloth(S, A, g0, camber, luff, t) {
-  const { Q } = S;
+  const { Q } = S, { R, Cc, NV } = S.D;
   for (let k = 0; k < Q.yards.length; k++) {
     const q = Q.yards[k], F = k ? Q.yards[k - 1] : Q.foot, set = S.set[k], z0 = S.z[k], zf = k ? S.z[k - 1] : S.z[0];
     const yH = q.h - q.r * 0.6, yF0 = k ? F.h + F.r * 0.8 : F.h, hwH = q.half - 0.22, hwF0 = F.half - (k ? 0.22 : 0);
@@ -413,7 +428,7 @@ function shapeCloth(S, A, g0, camber, luff, t) {
   }
 }
 // Normals of each sail grid from its neighbours (as ship.js sailNormals, one grid after another).
-function gridNormals(g, n) {
+function gridNormals(g, n, { R, Cc, W, NV }) {
   const P = g.attributes.position.array, Nn = g.attributes.normal.array;
   for (let s = 0; s < n; s++) {
     const base = s * NV;

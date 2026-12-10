@@ -1,6 +1,6 @@
 # The boat lineup: a proposal
 
-Status: the part for the twelve existing boats was approved and applied (see "Applied" at the end). The two ships are still a proposal. Every number marked "measured" comes from
+Status: the part for the twelve existing boats was approved and applied (see "Applied" at the end). Both ships are now built; the barque is described under "Applied (the four-masted barque)". Every number marked "measured" comes from
 the code on `main` at 3baaefe (`tests/yard/polars.mjs`, `tests/econ/sim.mjs`, `shipyard.js` TIERS and SLOTS); every
 number marked "target" is a proposal to be tuned and measured by whoever builds it.
 
@@ -450,3 +450,28 @@ with the skiff alone), so those boats are not in the default queue and that wind
 - Ship camera (decided later the same day): yes, for the two ships only. At the brigantine's and the barque's helm the
   camera sits higher and further back so the sails stay in view; every other boat keeps the current camera exactly.
 - Still open: crew numbers on the ships, repair cost on a ship.
+
+## Applied (the four-masted barque)
+
+Built on `wip/p9-barque` (`barque.js`, `tierOf('barque')`, the last tier), to section 4 option C and the decisions above.
+Crew numbers and a ship's repair cost are still open and not applied.
+
+- Fleet data: 150,000 coins, crew 4, a hold of 20,000 kg, slots 8/6/8/10/8, storm rating 4. Measured by `tests/fleet/barque.mjs`
+  in 14 kn of wind: 5.8 kn at 60 degrees, 13.7 on a broad reach, 11.5 dead downwind, 18.0 on a broad reach in 21 kn; half a turn
+  in 27.7 s, 90 % of full speed after 48.9 s, 3.3 degrees of heel (7.7 in 21 kn). She is faster on a broad reach than the
+  catamaran (13.2), so `tests/fleet/yacht.mjs` and `tests/fleet/check.mjs` leave her out of "the catamaran is fastest on a reach",
+  as they do the brigantine.
+- Rig: three square-rigged masts of six yards each and a gaff spanker on the jigger, built on the brigantine's square-sail code
+  (`brig.js` `buildSquareRigs`): all 18 yards are one mesh and all 18 square sails one more. 27 meshes and 14 shadow casters on the
+  whole ship, fewer than the three-master.
+- Triangles: 57,028 near and 36,946 far off as bought; 66,708 and 44,476 with every part and look (caps 100,000 and 45,000). Far
+  off her square sails are drawn through every third row and second column of the same cloth (`G.squareLod`), 72 triangles a
+  sail in place of 432.
+- In port: she never lies alongside (`docking.js` refuses her: "Too big to lie alongside: anchor off"). Her ship's boat is the
+  dinghy, lowered at anchor as on the brigantine. The tow is the simplest option: O at her helm within 600 m of a dock head calls
+  a tug for 400 coins; lying off, it tows her in at 2.2 m/s to anchor 90 m off the head (in water at least her draught and
+  1.5 m deep, the line clear of shallows); at the anchorage it tows her 260 m out and casts off. Solo games only; O again casts
+  off with no refund.
+- Ship camera: closer than the chase camera every boat has at the default and farthest zoom (about 94 m behind her at the
+  default, in place of 162), higher and looking higher; at the nearest zoom the boom stops at 86 m so her trucks and taffrail stay
+  in frame (`camera.js` `shipCam.min`). Every other tier's camera is unchanged (`tests/fleet/shipcam.mjs`).

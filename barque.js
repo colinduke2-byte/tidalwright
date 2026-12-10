@@ -1,7 +1,7 @@
 // Tidewright: the four-masted barque (boat 14, the flagship; docs/LINEUP.md section 4, option C, and the user's decisions of
 // 9 December 2026). A 55 m steel four-masted barque: square sails on her fore, main and mizzen masts (a course, double
-// topsails, double topgallants and a royal on each, the mizzen's course being the crossjack), a gaff spanker with a gaff
-// topsail on her jigger, and three headsails on a long bowsprit and jib-boom.
+// topsails, double topgallants and a royal on each, the mizzen's course being the crossjack), a gaff spanker on her jigger,
+// and three headsails on a long bowsprit and jib-boom.
 //
 // She is built from the brigantine's machinery (brig.js): her square sails are the brigantine's square sails, three masts of
 // them (brig.js buildSquareRigs: every square sail of the ship in one mesh of cloth, every yard in one mesh of spars), her
@@ -70,6 +70,9 @@ export const BARQUE = {
   rig: {
     // hullSub: hull stations between each pair of her lines' (ship.js buildBigHull; 24 by the sloop's rule, which her far triangle cap cannot afford)
     L: 55.0, hullSub: 6, beamK: 4.4, bul: 1.05, rise: 1.0, keelK: 5.0, lift: LIFT, sprit: 13.5, spritUp: 0.3, rollerX: 0.6, ensignOff: 0.9, gaff: true, barque: true, canvas: true, like: 3,
+    // squareLod (brig.js): her yards' spars of 6 sides, and far off her square sails drawn through every 3rd row and 2nd column
+    // of their cloth (72 triangles a sail, not 432), for her far triangle cap
+    squareLod: { yard: 6, far: [3, 2] },
     headFoot: [0, 0.42, 1], headR: [4.8, 7.0, 8.4], headAt: [18.6, 21.6, 26.0],   // (headAt: the stays' heads up her foremast, each clear of a yard: under the upper topsail yard, the topmast head above it, the topgallant above its upper yard)
     bowLamp: 0.2, noBurgee: true, taff: 0.3, backRope: 'stem', footIn: 3.1, rods: [0.3, 0.25], rodLift: 0.17, pennant: 0.95,   // (brig.js buildSprit: the martingale's back rope to her stem below the rail, the footropes clear of her knee and the bow lantern; rods, rodLift: ship.js, her rod holders by the quarters, the rods' butts over her taffrail; pennant: its size, flying clear of the main topgallant stay)
     // B: a long parallel middle body, a fine entrance and a clean run; K: the forefoot kept down, the run lifted under the counter
@@ -97,8 +100,10 @@ export const BARQUE = {
     post: 1.2, plateY: null,
     // her ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks over the boat's hatch, lowered to port at anchor
     shipsBoat: { small: 'dinghy', z: 23.9, clear: 0.42, side: 1, chocks: [-1.32, 0.9] },
-    // her helm camera (camera.js shipCam): further back, higher and looking higher than the brigantine's, her royals in frame
-    shipCam: { back: 1.3, up: 0.07, look: 7 },
+    // her helm camera (camera.js shipCam): closer than the chase camera every boat has (back < 1, so she fills more of the
+    // picture), higher (pitch + up, rad) and looking higher (look, m); at the nearest zoom the boom stops at min (m) so her
+    // trucks and her taffrail stay in frame
+    shipCam: { back: 0.6, up: 0.1, look: 11, min: 86 },
   },
   // her hull's character (hulls.js HULLS and SHAPES, registered by ship.js under her tier): a steel hull, black with a white
   // band, a clipper bow with a short knee under the bowsprit, an elliptical counter
