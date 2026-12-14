@@ -82,6 +82,9 @@ export const ANIMALS = [
     seen: 'What looks like a twig takes a slow step.', fact: 'Big green females have short wings and cannot fly.', handling: 'Let it move on its own.', pal: ['#6a8a3a', '#8aa84a', '#5a4a30'] },
 ];
 export const ANIMAL_BY_ID = Object.fromEntries(ANIMALS.map((A) => [A.id, A]));
+/** Whether this module puts animal `id` on island `island` (by id). island-life.js leaves out its own animal of the same kind there
+ *  (its marine iguanas, hut-wall geckos and hermit crabs), so no island has the same animal twice. */
+export const landHas = (id, island) => !!ANIMAL_BY_ID[id] && ANIMAL_BY_ID[id].islands.includes(island);
 export const KEY = (id) => 'land:' + id;
 export const idOfKey = (k) => (typeof k === 'string' && k.startsWith('land:') ? k.slice(5) : '');
 

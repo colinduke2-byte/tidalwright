@@ -23,6 +23,7 @@ import { audio } from './audio.js';
 import { BendTracker, turnRef } from './swimbend.js';
 import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE } from './atlas.js';
+import { landHas } from './landlife.js';   // landlife.js's own iguanas, geckos and land hermit crabs: ours step aside where it has them
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -1345,7 +1346,7 @@ const RECIPES = {
     yield 'L1151';
     // geckos on the hut walls
     const hb = (world.boxes || []).find((b) => b.hut && b.hw > 1.9);
-    if (hb) {
+    if (hb && !landHas('gecko', 'home')) {   // (landlife.js has the Key's geckos, by the lamp posts)
       const ry = hb.rot, cx = Math.cos(ry), sx = Math.sin(ry), L = (lx, lz) => [hb.x + lx * cx + lz * sx, hb.z - lx * sx + lz * cx];
       const fl = Math.max(g(hb.x, hb.z), g(hb.x + 2, hb.z), g(hb.x - 2, hb.z), g(hb.x, hb.z + 2), g(hb.x, hb.z - 2)) + 1.5;
       const walls = [];
@@ -1369,7 +1370,7 @@ const RECIPES = {
     const lag = A.lagoon || { x: I.x, z: I.z, r: I.r * 0.5 };
     const palmPts = S.palms.map((p) => { const a = rng() * TAU; return { x: p.x + Math.sin(a) * 1.1, z: p.z + Math.cos(a) * 1.1, dx: 0, dz: 1 }; }).filter((p) => g(p.x, p.z) > 0.5);
     C.crawlers('crab', ['coconut'], pickSpread(rng, palmPts.length ? palmPts : S.beach, 7, 12, (p) => C.clear(p.x, p.z, 0.6)), { scale: [0.28, 0.4], speed: 0.22, shy: 2.6, hide: 'threat', noct: 0.5, loco: 'fwd', range: 6, bothClaws: true, stride: 0.7, legAmp: 0.4, idle: 10 });
-    C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 14, 4), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
+    if (!landHas('hermitcrab', I.id)) C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 14, 4), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
     yield 'L1178';
     if (!C.noBirds) C.flyers('frigate', wheeler, 5, { orbit: { x: I.x, z: I.z, r: 120, y: 70, spread: 15, dy: 4 } });
     if (!C.noBirds) C.flyers('tern', diver, 8, { orbit: { x: lag.x, z: lag.z, r: (lag.r || 200) * 0.6, y: 11, spread: 3, dy: 2 }, hover: true, every: 9, call: 'tern', shy: 6 });
@@ -1386,12 +1387,13 @@ const RECIPES = {
   },
   *volcano(C, S, ctx) {
     const { I, rng, world } = C, g = world.groundAt, A = ctx.anchors || {};
-    // marine iguanas in heaps on the black rock by the sea
+    // marine iguanas in heaps on the black rock by the sea (unless landlife.js has its iguanas here: the shore spots still set the
+    // birds' cove below)
     const rockTops = S.rocks.filter((r) => g(r.x, r.z) < 3 && hyp(r.x - I.x, r.z - I.z) > 40).map((r) => ({ x: r.x, z: r.z, top: r.top, h: g(r.x, r.z), dx: 0, dz: 0 }));
     const shoreRock = S.rock.filter((p) => p.h > 0.25 && p.h < 3.5).concat(S.wet);
     const centres = pickSpread(rng, shoreRock, 6, 25);
     let n = 0;
-    for (const c of centres) {
+    for (const c of landHas('iguana', I.id) ? [] : centres) {
       const sea = seaward(g, c.x, c.z, c.dx, c.dz, -0.8, 40);
       const local = nearList(rockTops, c.x, c.z, 6, 4).concat(nearList(shoreRock, c.x, c.z, 4, 8));
       for (const p of pickSpread(rng, local, 4, 0.9)) {
@@ -1480,7 +1482,7 @@ const RECIPES = {
     const edge = bar ? { x: bar.x + Math.sin(bar.rot ?? 0) * (bar.halfWidth + 25), z: bar.z + Math.cos(bar.rot ?? 0) * (bar.halfWidth + 25) } : { x: I.x, z: I.z + I.r * 0.6 };
     if (!C.noBirds) C.flyers('pelican', diver, 3, { orbit: { x: edge.x, z: edge.z, r: 70, y: 9, spread: 2, dy: 2 }, every: 12, float: true, shy: 7 });
     yield 'L1286';
-    C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 16, 5), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
+    if (!landHas('hermitcrab', I.id)) C.crawlers('hermit', ['whelk', 'turban', 'pink'], pickSpread(rng, S.wet.concat(S.beach), 16, 5), { scale: [0.05, 0.08], speed: 0.07, shy: 1.8, hide: 'shell', loco: 'fwd', range: 3, legAmp: 0.6, idle: 8 });
     C.crawlers('crab', ['ghost'], pickSpread(rng, S.beach, 8, 8), { scale: [0.085, 0.12], speed: 1.3, shy: 4, hide: 'hole', noct: 0.5, range: 9, stride: 0.9 });
     yield 'L1289';
     // shorebirds running at the waterline
