@@ -7,6 +7,7 @@
 //   clouds: { mesh, uniforms } painted cumulus on a second pass of the same sphere (see createClouds below)
 // The dome is one small sphere that follows the camera's rotation only, drawn first, no depth: nothing allocates per frame.
 import * as THREE from 'three';
+import { ISLANDS } from './atlas.js';
 
 // The air between the camera and everything far off (one set of uniform objects, read by the sky dome, the water and every toon
 // material, so they all haze to the very same colour):
@@ -17,6 +18,38 @@ export const HAZE = {
   hz: { value: new THREE.Color('#8cc8dc') }, zen: { value: new THREE.Color('#4a9cc8') }, glow: { value: new THREE.Color('#fff1d6') },
   glowK: { value: 0.2 }, bandK: { value: 0.2 }, near: { value: 1e5 }, far: { value: 2e5 }, p: { value: new THREE.Vector4(1, 150, 0.9, 0) },
 };
+
+// Each island's own air, as it shows from afar (Phase 8, shores): one table.
+//   tint    the haze over that island is multiplied by this colour, so each far silhouette has a hue of its own
+//   mist    0..1: mist lying low over the island (most at the water, thinning with `height`, its scale height in m)
+// Nothing of it shows within ISLE_AIR_RANGE[0] m; it is full from ISLE_AIR_RANGE[1] m. reach: how far out from the island's
+// centre it holds, in island radii (atlas r), fading over the outer part.
+export const ISLE_AIR = {
+  home:      { tint: '#ffffff', mist: 0.00, height: 10 },
+  atoll:     { tint: '#fffaec', mist: 0.16, height: 6 },    // Palm Ring: bright salt haze off the reef
+  volcano:   { tint: '#e2dae4', mist: 0.20, height: 55 },   // Emberpeak: a thin volcanic haze on the slopes; a darker, faintly violet cone
+  mangrove:  { tint: '#edf6e2', mist: 0.36, height: 7 },    // Tangle Isles: damp air lying in the channels
+  cliffs:    { tint: '#fffaf0', mist: 0.18, height: 18 },   // Gullhaven: spray at the foot of the chalk
+  cays:      { tint: '#fffbe8', mist: 0.14, height: 5 },    // Lantern Cays: bright and clear
+  kelprock:  { tint: '#e2ebf2', mist: 0.38, height: 14 },   // Stillwater Rock: a cold fog bank
+  whalebone: { tint: '#dde4ea', mist: 0.42, height: 22 },   // Whalebone: grey sea fog
+};
+export const ISLE_AIR_RANGE = [300, 1600], ISLE_AIR_REACH = 1.5;
+HAZE.isle = { value: ISLANDS.slice(0, 8).map((I) => new THREE.Vector4(I.x, I.z, I.r * ISLE_AIR_REACH, (ISLE_AIR[I.id] || ISLE_AIR.home).mist)) };
+HAZE.isleTint = { value: ISLANDS.slice(0, 8).map((I) => { const A = ISLE_AIR[I.id] || ISLE_AIR.home, c = new THREE.Color(A.tint); return new THREE.Vector4(c.r, c.g, c.b, A.height); }) };
+while (HAZE.isle.value.length < 8) { HAZE.isle.value.push(new THREE.Vector4(0, 0, 0, 0)); HAZE.isleTint.value.push(new THREE.Vector4(1, 1, 1, 10)); }
+/** The same in JS (tests): { r, g, b, a } for a thing at (x, y, z), dist m from the eye. */
+export function isleAir(x, y, z, dist) {
+  const o = { r: 1, g: 1, b: 1, a: 0 }, far = ssAir(ISLE_AIR_RANGE[0], ISLE_AIR_RANGE[1], dist);
+  if (far <= 0) return o;
+  for (let i = 0; i < 8; i++) {
+    const A = HAZE.isle.value[i], T = HAZE.isleTint.value[i], q = Math.hypot(x - A.x, z - A.y); if (q >= A.z) continue;
+    const w = (1 - ssAir(0.55, 1, q / A.z)) * far;
+    o.r += (T.x - o.r) * w; o.g += (T.y - o.g) * w; o.b += (T.z - o.b) * w; o.a = Math.max(o.a, A.w * w * Math.exp(-Math.max(y, 0) / T.w));
+  }
+  return o;
+}
+function ssAir(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 export const SKY_GLSL = /* glsl */`
   uniform vec3 uHzCol, uZenCol, uGlowCol, uSkySun;
@@ -52,15 +85,60 @@ export const HAZE_GLSL = /* glsl */`
     return m * uHazeP.x;
   }
   // The horizon band: the sea within a few degrees below the horizon melts into the sky's horizon colour so the two meet
-  // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon);
-  // land and sails seen through the same angles take the very same melt (twFarHaze), so a far island fades into the band
-  // exactly like the sea under it instead of standing in it as a pale cut-out with a flat bottom.
+  // without a line. twHorizonBand(s) is how much of that melt applies at a sight line s = sin(angle below the horizon).
   float twHorizonBand(float s) { return 1.0 - smoothstep(0.003, 0.018, s); }
-  // Haze strength (0..0.97) for a thing at distance dist along sight line s (sin of the angle below the horizon, negative above):
-  // the sea's own melt at that angle, carried a little way above the horizon so the tops of far land fade with their feet.
-  float twFarHaze(float dist, float s) { return smoothstep(150.0, 900.0, dist) * twHorizonBand(s * 0.6) * (1.0 - smoothstep(0.003, 0.014, -s)) * 0.97; }
+  // The band as the sea takes it at distance dist (Phase 8, shores). It used to be the same at every range, so with the eye
+  // a few metres up the sea was almost pure haze from 1 km on and an island 2 km off had no water to stand in. Now it
+  // comes in with range: a third of it out to 1.5 km, all of it from 4.5 km (by then the distance haze has taken the
+  // sea anyway), so the water runs up to a far island's beach and still meets the sky without a line.
+  float twSeaBand(float dist, float s) {
+    return smoothstep(150.0, 900.0, dist) * twHorizonBand(s) * (0.35 + 0.65 * smoothstep(1500.0, 4500.0, dist));
+  }
+  // The same melt for a thing standing in that sea (land, a sail): dist along sight line s (sin of the angle below the
+  // horizon, negative above). At sea level it is exactly what the water at its foot gets (twSeaBand along the line to
+  // that foot), so far land never stands on the sea as a cut-out; above the water it thins away with the height above
+  // the SEA (e-folding 1.5 m close by, 13 m at 2 km: about five screen rows), so the foot of a far island
+  // fades softly into the sea mist. (It used to hang on the eye's own level: everything within a degree of the horizon
+  // was wiped out, which cut every far island off along a straight line and hid its beach.)
+  // Where the sea at the island's foot has itself gone into the haze (seaFog: the distance haze of the water there, which
+  // the caller knows; with the band, 85% gone and more) there is no water left for the island to stand in: there the foot
+  // melts right away and the land comes out of the mist slowly, over many rows (e-folding 12% of the range), so a faint
+  // far silhouette has no bottom edge at all.
+  float twFarHaze(float dist, float s, float seaFog) {
+    float y = cameraPosition.y - s * dist;                              // height above the sea
+    float sea = twSeaBand(dist, max(cameraPosition.y, 0.3) / max(dist, 1.0)) * 0.97;
+    float gone = smoothstep(0.85, 0.98, 1.0 - (1.0 - seaFog) * (1.0 - sea)) * smoothstep(900.0, 2200.0, dist);
+    return mix(sea, 1.0, gone) * exp(-max(y, 0.0) / (1.5 + dist * (0.006 + 0.12 * gone)));
+  }
+  float twFarHaze(float dist, float s) { return twFarHaze(dist, s, 0.0); }
+  // The air of the island a far thing stands on (ISLE_AIR above): rgb multiplies the haze colour there, a is its low mist.
+  uniform vec4 uIsleAir[8];    // x, z, reach (m), mist
+  uniform vec4 uIsleTint[8];   // tint, the mist's scale height (m)
+  vec4 twIsleAir(vec3 p, float dist) {
+    vec4 o = vec4(1.0, 1.0, 1.0, 0.0);
+    float far = smoothstep(${ISLE_AIR_RANGE[0].toFixed(1)}, ${ISLE_AIR_RANGE[1].toFixed(1)}, dist);
+    if (far <= 0.0) return o;
+    for (int i = 0; i < 8; i++) {
+      vec4 A = uIsleAir[i]; vec2 d = p.xz - A.xy; float q = dot(d, d);
+      if (q >= A.z * A.z) continue;
+      float w = (1.0 - smoothstep(0.55, 1.0, sqrt(q) / A.z)) * far;
+      o.rgb = mix(o.rgb, uIsleTint[i].rgb, w);
+      o.a = max(o.a, A.w * w * exp(-max(p.y, 0.0) / uIsleTint[i].a));
+    }
+    return o;
+  }
   vec3 twHazeCol(vec3 d) { return twSky(normalize(vec3(d.x, clamp(d.y, 0.0, 0.1), d.z) + vec3(1e-5, 0.0, 0.0))); }
 `;
+
+// The same numbers in JS, for tests (tests/shore/far-shore.mjs): keep them in step with twHorizonBand, twSeaBand and twFarHaze above.
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The sea's horizon melt 0..1 at distance dist (m) along a sight line s (sin of the angle below the horizon). */
+export function seaBand(dist, s) { return ss(150, 900, dist) * (1 - ss(0.003, 0.018, s)) * (0.35 + 0.65 * ss(1500, 4500, dist)); }
+/** The melt a thing y m above the sea takes, dist m off, seen from camY m above the sea; seaFog: the distance haze of the sea at its foot (0..1). */
+export function farHaze(dist, y, camY, seaFog = 0) {
+  const sea = seaBand(dist, Math.max(camY, 0.3) / Math.max(dist, 1)) * 0.97, gone = ss(0.85, 0.98, 1 - (1 - seaFog) * (1 - sea)) * ss(900, 2200, dist);
+  return (sea + (1 - sea) * gone) * Math.exp(-Math.max(y, 0) / (1.5 + dist * (0.006 + 0.12 * gone)));
+}
 
 // The cloud deck as GLSL, shared by the cloud pass below and by the water (ocean.js), which mirrors the same clouds along
 // its reflected ray. Needs uSkySun, uHzCol, uGlowCol and uGlowK from the includer (SKY_GLSL has them).
