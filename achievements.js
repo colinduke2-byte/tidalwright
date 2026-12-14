@@ -36,7 +36,6 @@ const TUNING = {
   seabirds: 10,               // #26
   calmSeconds: 30,            // #27 a species startled this recently does not count
   landSpecies: 5,
-  pod: 2,                     // #28 humpbacks in one picture
   crops: 3,                   // #31
   sizes: ['small', 'medium', 'large'],        // #33
   mullet: 'stripedmullet',    // #37
@@ -193,8 +192,8 @@ const tests = {
     return done;
   }),
   19: on('photo', ({ state, tw }, run, photo) => {
-    const key = photo?.key;
-    if (typeof key !== 'string' || !key.startsWith('scene:wreck-')) return false;
+    const key = typeof photo?.key === 'string' ? photo.key.split('@')[0] : '';   // one wreck at day and at dusk is one wreck
+    if (!key.startsWith('scene:wreck-')) return false;
     if (!((tw.wrecks?.darkness ?? 0) < TUNING.wreckDark)) return false;
     return addTo(state, 'wrecks', key) >= TUNING.wreckShots;
   }),
@@ -240,7 +239,7 @@ const tests = {
     if ((tw.landlife?.animals ?? []).some((a) => a?.A?.id === id && startled(a))) return false;
     return addTo(state, 'land', id) >= TUNING.landSpecies;
   }),
-  28: on('photo', (_, run, photo) => photo?.key === 'humpback' && (photo.same | 0) >= TUNING.pod),
+  28: on('photo', (_, run, photo) => photo?.key === 'humpback'),   // every humpback travels with her calf (encounters.js)
   29: on('bino-id', ({ state }, run, id, group, total) => Number.isSafeInteger(total) && total > 0 && addTo(state, 'birds', id) >= total),
   30: on('home-built', (_, run, id) => id === 'house'),
   31: on('harvest', ({ state }, run, crop, n, pantry, how) => how === 'own' && n > 0 && addTo(state, 'crops', crop) >= TUNING.crops),
@@ -361,10 +360,10 @@ const definitions = [
   [23,"the-quay-pelican","The quay pelican","Take a photograph of a brown pelican that earns a research payment.",3,false],
   [24,"a-careful-visit","A careful visit","Photograph an occupied nest from its viewing place and leave without disturbing the bird.",3,false],
   [25,"four-clear-views","Four clear views","Record the perched, flight, feeding and nest poses for one bird that breeds in the islands.",3,false],
-  [26,"wings-over-water","Wings over water","Identify ten different seabird species through binoculars.",3,false],
+  [26,"wings-over-water","Wings over water","Identify ten different seabird species through binoculars or the spotting scope.",3,false],
   [27,"found-on-foot","Found on foot","Photograph five different land animal species while they are calm.",3,false],
-  [28,"a-distant-blow","A distant blow","Photograph two humpback whales in one picture.",3,true],
-  [29,"the-whole-list","The whole list","Identify all 64 bird species through binoculars.",3,false],
+  [28,"a-distant-blow","A distant blow","Photograph a humpback whale and the calf swimming beside her.",3,true],
+  [29,"the-whole-list","The whole list","Identify all 64 bird species through binoculars or the spotting scope.",3,false],
   [30,"a-roof-ashore","A roof ashore","Finish building your first house on Driftwood Key.",4,false],
   [31,"picked-at-home","Picked at home","Harvest three different crops from your own garden.",4,false],
   [32,"smoke-over-breakfast","Smoke over breakfast","Smoke a fish in your own smokehouse on Driftwood Key.",4,false],

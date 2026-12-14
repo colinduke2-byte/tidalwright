@@ -115,9 +115,9 @@ something the game does not have, the description now says what the game checks:
 | 20 | Spend 20 seconds diving over a living reef without touching the coral. | There are no surveyed routes; 20 s over a coral site in one dive with no contact. |
 | 21 | Raise a salvage piece with a lift bag and take it in tow. | Salvage is towed in, not taken aboard. |
 | 24 | Photograph an occupied nest from its viewing place and leave without disturbing the bird. | The nests count disturbances rather than alarms or flushes. |
-| 26, 29 | Identify ten seabirds / all 64 birds through binoculars. | Wording only. |
+| 26, 29 | Identify ten seabirds / all 64 birds through binoculars or the spotting scope. | Either optic names a bird. |
 | 27 | Photograph five different land animal species while they are calm. | A species that ran, hid or froze in the last 30 s does not count. |
-| 28 | Photograph two humpback whales in one picture. | The game has no calves. |
+| 28 | Photograph a humpback whale and the calf swimming beside her. | The calf has no photo key of its own; every humpback travels with her calf, so a humpback picture counts. |
 | 31, 32 | Harvest three different crops from your own garden. Smoke a fish in your own smokehouse on Driftwood Key. | Wording only. |
 | 37 | Sell a striped mullet at Gullhaven's quay while it is still on ice. | Wording only. |
 | 38 | Make a profit on cargo both ways between the same two islands. | Wording only. |

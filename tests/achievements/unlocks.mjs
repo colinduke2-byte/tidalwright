@@ -133,7 +133,7 @@ const checks = [
     tw.wrecks = { darkness: 0.6 };
     not('a-wrecks-outline', () => { for (const id of ['galleon', 'schooner', 'steamer']) state.emit('photo', { key: `scene:wreck-${id}` }); });
     tw.wrecks.darkness = 0;
-    for (const id of ['galleon', 'schooner', 'galleon', 'trawler']) state.emit('photo', { key: `scene:wreck-${id}` });
+    for (const id of ['galleon', 'schooner', 'galleon@dusk', 'trawler']) state.emit('photo', { key: `scene:wreck-${id}` });
   }],
   [20, () => {
     tw.corals.sites = [{ id: 'c', x: 900, z: 900, r: 60 }];
@@ -179,7 +179,7 @@ const checks = [
     ach.update(10); state.emit('photo', { key: 'land:iguana' });   // calm again, but it took fright only 10 s ago
     ach.update(25); state.emit('photo', { key: 'land:iguana' }); state.emit('photo', { key: 'land:tortoise' });
   }],
-  [28, () => { state.emit('photo', { key: 'humpback', same: 1 }); state.emit('photo', { key: 'humpback', same: 2 }); }],
+  [28, () => state.emit('photo', { key: 'humpback' })],
   [29, () => { for (let i = 0; i < 64; i++) state.emit('bino-id', `b${i}`, 'land', 64); }],
   [30, () => state.emit('home-built', 'house')],
   [31, () => {
