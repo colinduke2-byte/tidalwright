@@ -63,6 +63,13 @@ market tab typed by hand and the pet's own E prompt), the cat and the parrot on 
 host's pet). `tests/pet/shots.mjs [scene,...]` writes screenshots to `p4shots/pet/`; `tests/pet/viewer-shots.mjs [cat|parrot|fly]` draws the models in every pose
 without the game (fast; `tests/pet/viewer.html`). Not in `demo-check.mjs` yet.
 
+## Photo mode (`tests/photo/mode-rules.mjs`)
+
+`node --import ./tests/zone/on-index.mjs tests/photo/mode-rules.mjs` (fast, no browser): photomode-rules.js (moving, the reach and the
+ground, the sliders, the blur, autofocus, the still sea, co-op, the file name, old saves), then photomode.js on a stand-in page: F2
+opens and Esc closes it, the keys it holds back and lets through, flying under water, the panel's settings, the last pass and the
+saved picture, the pause menu button, and the hooks in index.html, post.js and the keys.
+
 ## Wildlife: camera, rescue, care pen, aquarium (`tests/wildlife/`)
 
 `node --import ./tests/zone/on-index.mjs tests/wildlife/node.mjs` (fast, no browser): the photo score, behaviour and pay, the research lines, the rescue
