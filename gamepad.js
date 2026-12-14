@@ -173,8 +173,9 @@ export function createPadMapper() {
 // ---------------------------------------------------------------------------------------------------------------------------
 // The browser part.
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-/** cam: camera.js; player: player.js (tool); photo: photocam.js (look while the camera is at the eye); photoZoom: its zoom. */
-export function createGamepad({ cam = null, player = null, state = null, uiOpen = () => false, canvas = null, photo = null, photoZoom = () => 1, controls = null } = {}) {
+/** cam: camera.js; player: player.js (tool); photo: photocam.js (look while the camera is at the eye); photoZoom: its zoom;
+ *  lensZoom: the binoculars' or wildlife camera's zoom (the stick looks finer through them; the mouse is left as it was). */
+export function createGamepad({ cam = null, player = null, state = null, uiOpen = () => false, canvas = null, photo = null, photoZoom = () => 1, lensZoom = () => 1, controls = null } = {}) {
   let has = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && typeof window !== 'undefined';
   const mapper = createPadMapper();
   let index = -1, name = '', mouseBits = 0, shown = null;
@@ -242,7 +243,7 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
     else if (ev.t === 'look') {
       const s = cam && Number.isFinite(cam.sensitivity) ? cam.sensitivity : 1, inv = cam && cam.invertY ? -1 : 1;
       if (photo && photo.active) { const z = 1 / Math.max(1, photoZoom() || 1); photo.look(photo.yaw - ev.yaw * s * z, photo.pitch - ev.pitch * s * z * inv); }
-      else if (cam) { const k = s * (cam.lookScale || 1); cam.turn(ev.yaw * k, ev.pitch * k * inv); }
+      else if (cam) { const k = s / Math.max(1, lensZoom() || 1); cam.turn(ev.yaw * k, ev.pitch * k * inv); }   // finer through a zoomed lens (a stick has no fine control of its own)
     } else if (ev.t === 'wheel') (canvas || document.body).dispatchEvent(new WheelEvent('wheel', { deltaY: ev.dy, bubbles: true, cancelable: true }));
   }
   function pick() {

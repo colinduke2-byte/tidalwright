@@ -107,7 +107,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   let captured = false, lockFailed = !lockSupported, everLocked = false, pending = 0 /* 0 none, 1 from a click, 2 automatic */, pendingAt = 0;
   let selfExit = false, wantRelock = false, escAt = -1e9, forced = false;
   let dragging = false, lastX = 0, lastY = 0, touchId = -1, touchMode = false, skipMove = false;
-  let padMode = false, lookScale = 1;   // a controller is in use (gamepad.js: the crosshair aims, no mouse capture); look speed at a zoomed lens
+  let padMode = false;   // a controller is in use (gamepad.js: the crosshair aims, no mouse capture)
   const edge = { on: false, x: 0, y: 0 };
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
@@ -135,7 +135,6 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   }
   /** Mouse travel in pixels (movementX, movementY). Applies sensitivity and invert-Y. */
   function look(dx, dy, k = SENS * opts.sens) {
-    k *= lookScale;   // finer through the binoculars and the wildlife camera's long lens (index.html sets it)
     turn(clamp(dx, -150, 150) * k, clamp(dy, -150, 150) * k * (opts.invertY ? -1 : 1));   // the clamp drops the rare wild jump some browsers report
   }
   /** Cursor position in normalised screen coordinates (-1..1, y up) for the edge-pan fallback; on = false when it left the game. */
@@ -565,7 +564,6 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     /** A controller is in use (gamepad.js): the crosshair shows and aims, a trigger does not capture the mouse. */
     get padMode() { return padMode; }, set padMode(v) { padMode = !!v; },
     /** Multiplies mouse and stick look (1 normally; smaller through a zoomed lens, so the view moves as far on screen). */
-    get lookScale() { return lookScale; }, set lookScale(v) { lookScale = clamp(Number(v) || 1, 0.05, 1); },
     get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, 0.45, 2.4); },
     get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 0.62, 2); },
     /** A ship's helm view { back, up, look } (ship.js RIG[tier].shipCam), or null for the view every other boat has. */

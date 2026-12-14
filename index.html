@@ -441,7 +441,7 @@ const tavaren = createTavaren({ scene, world, state, player, camera, journal, st
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 const achievements = createAchievements({ state, journal, boat, docking });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
-const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
+const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, lensZoom: () => birding.active ? birding.zoom : wildlife.camera?.active ? wildlife.camera.zoom : 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
 setLatchGate(() => !panelOpen());   // hold-or-toggle: a toggle key pressed inside a panel does not latch
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
@@ -659,7 +659,6 @@ function stepWeather(dt, t) {
 }
 function step(dt) {
   gamepad.update(dt);   // first: a controller's presses land like key presses, before anything reads keys this step
-  cam.lookScale = birding.active ? 1 / Math.max(1, birding.zoom) : wildlife.camera?.active ? 1 / Math.max(1, wildlife.camera.zoom) : 1;   // look finer through a zoomed lens
   firstHour.update(dt);   // paused or not: the journal and the market pause the game, and their steps still count
   if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
     if (menu.onTitle) cam.orbit += dt * 0.08;
