@@ -66,7 +66,7 @@ export async function collect() {
   P('lighthouse', 'Lantern Cays light', LH.TOWER.X, LH.TOWER.Z); P('lighthouse', 'Keeper cottage', LH.TOWER.cottage.x, LH.TOWER.cottage.z);
   const EV = await import('../../events.js');
   for (const s of EV.SPOTS) if (s.x != null) P('spot', s.name, s.x, s.z);
-  try { const GD = await import('../../guides.js'); for (const p of GD.PLACES) { try { const S = p.site(G); if (S) P('guide', p.name, S.x, S.z); } catch (e) { out.errors.push('guide ' + p.id + ': ' + e.message); } } }
+  try { const GD = await import('../../guides.js'); for (const p of GD.PLACES) { try { const it = p.site(W); let r = it.next(); while (!r.done) r = it.next(); const S = r.value; if (S) P('guide', p.name, S.x, S.z); } catch (e) { out.errors.push('guide ' + p.id + ': ' + e.message); } } }
   catch (e) { out.errors.push('guides: ' + e.message); }
   try { const SF = await import('../../seafloor.js'); const LY = SF.SEAFLOOR_LAYOUT; for (const [k, v] of Object.entries(LY || {})) if (v && v.x != null) P('seafloor', v.name || k, v.x, v.z); }
   catch (e) { out.errors.push('seafloor: ' + e.message); }
