@@ -52,6 +52,15 @@ net.mode = 'host'; r = tow.call(); net.mode = 'solo';
 check(!r.ok && /solo/.test(r.text), `in co-op it says so ("${r.text}")`);
 shallow = [-200, 200, 200, 260]; r = tow.call();
 check(!r.ok && /too shallow/.test(r.text) && state.g.money === 1000, `over a bank it will not go ("${r.text}")`);
+// a spit of land 3 m wide across her way, between soundings 8 m apart: the old check sounded every 8 m and could miss it
+for (const z0 of [300, 302, 304, 306]) {
+  shallow = [-200, 200, z0, z0 + 3]; r = tow.call();
+  check(!r.ok && /too shallow/.test(r.text) && state.g.money === 1000, `over a 3 m spit at z ${z0} it will not go ("${r.text}")`);
+}
+// a rock under her side where she would lie at the anchorage (her keel line is x 0, her side 5.2 m out): the tug takes her
+// further out, to where her whole length lies clear of it
+shallow = [3.5, 4.5, 100, 103]; r = tow.plan();
+check(r.ok && r.tz - TIERS[BQ].bow > 103 && r.tz < 40 + TOW.inOff + 60, `a rock under her side at the anchorage: she is taken to lie clear of it (her origin ${(r.tz - 40).toFixed(0)} m off the head, her stem ${(r.tz - TIERS[BQ].bow - 103).toFixed(1)} m past the rock)`);
 shallow = null;
 r = tow.call();
 check(r.ok && tow.on && tow.kind === 'in' && state.g.money === 600, `O calls it: ${r.text}`);
@@ -70,10 +79,17 @@ check(r.ok && tow.kind === 'out' && state.g.money === 200, `at the anchorage O t
 n = 0; while (tow.on && n < 30 * 900) { step(30); n += 30; }
 const dOut = Math.hypot(boat.position.x, boat.position.z - (40 + TOW.out));
 check(!tow.on && dOut < 4 && boat.anchorState === 'up', `out in open water ${TOW.out} m off the head (${dOut.toFixed(1)} m from it), her anchor up (${boat.anchorState})`);
+// land that rises ahead of her while she is towed (a falling tide): the tug stops short and she anchors where she is
+state.g.money = 1000; boat.position.set(30, boat.position.y, 420); step(2);
+r = tow.call(); step(30 * 5);
+check(r.ok && tow.on && tow.kind === "in", `towed in again (${r.text}; at ${boat.position.x.toFixed(0)}, ${boat.position.z.toFixed(0)})`);
+{ const P = boat.puppet, a = TIERS[BQ].bow + 6, x = P.x + Math.sin(P.h) * a, z = P.z + Math.cos(P.h) * a; shallow = [x - 4, x + 4, z - 4, z + 4]; step(30); }
+check(!tow.on && !boat.puppet && (boat.anchorState === 'dropping' || boat.anchorState === 'set') && /stops short/.test(said[said.length - 1]), `a bank rising ahead stops the tow, her anchor down ("${said[said.length - 1]}")`);
+shallow = null; boat.setAnchor && boat.setAnchor(false); step(30);
 // cast off half way, and a loaded game
 state.g.money = 1000; boat.position.set(30, boat.position.y, 420); step(2);
 r = tow.call(); step(30 * 10);
-check(tow.on && tow.call().ok && !tow.on && !boat.puppet, 'O again casts the tow off where she is');
+check(tow.on && tow.call().ok && !tow.on && !boat.puppet, `O again casts the tow off where she is (${r.text})`);
 r = tow.call(); listeners.load && listeners.load({});
 check(!tow.on && !boat.puppet, 'a loaded game has no tow');
 boat.position.set(3000, boat.position.y, 3000); step(2);

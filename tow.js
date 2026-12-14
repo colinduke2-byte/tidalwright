@@ -23,7 +23,7 @@ import { TIERS } from './shipyard.js';
 import { BARQUE } from './barque.js';
 import { RIG } from './ship.js';
 
-export const TOW = { ...BARQUE.tow, rope: 28, turn: 0.06, keel: 1.5 };   // rope: m of towline; turn: rad/s she is turned at most; keel: m of water under her keel
+export const TOW = { ...BARQUE.tow, rope: 28, turn: 0.06, keel: 1.5, step: 2, side: 1.0, look: 0.5, ahead: 12 };   // rope: m of towline; turn: rad/s she is turned at most; keel: m of water under her keel; step: m between the soundings along her way (a spit of land narrower than that could still be missed; 8 m let one through); side: m outside her beam the soundings go on either side; look: s between the soundings ahead while she is towed; ahead: m ahead of her stem they reach
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 
@@ -64,9 +64,41 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     for (const h of heads) { const d = Math.hypot(boat.position.x - h.x, boat.position.z - h.z); if (d < bd) { bd = d; best = h; } }
     return best && bd <= TOW.near ? { ...best, d: bd } : null;
   }
-  // the first deep spot at least `from` out from the head, along its seaward line
-  function offHead(h, from) { for (let a = from; a <= TOW.out + 200; a += 10) { const x = h.x + h.dx * a, z = h.z + h.dz * a; if (deep(x, z)) return { x, z }; } return null; }
-  function clearLine(x0, z0, x1, z1) { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 8); for (let i = 1; i <= n; i++) if (!deep(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; }
+  // the first spot at least `from` out from the head, along its seaward line, where she lies in deep water along her whole
+  // length (towed in she lies there heading in, her stem toward the head; towed out, heading out)
+  function offHead(h, from, inward) {
+    const hd = inward ? Math.atan2(-h.dx, -h.dz) : Math.atan2(h.dx, h.dz), bow = bowOf(), w = halfBeam() + TOW.side;
+    for (let a = from; a <= TOW.out + 200; a += 10) {
+      const x = h.x + h.dx * a, z = h.z + h.dz * a;
+      let fits = deep(x, z); for (let b = TOW.step; b <= bow && fits; b += TOW.step) fits = across(x, z, hd, b, w);
+      if (fits) return { x, z };
+    }
+    return null;
+  }
+  // Her way to the spot, as update() will tow her (the same turn and speed, not a straight line: she swings toward it at
+  // TOW.turn), sounded every TOW.step m at her stem and across her beam (TOW.side outside it on either side), and at the end
+  // along her whole length where she will lie. Her origin is aft (her stem is RIG.bow ahead of it), so sounding her origin's
+  // track alone would leave her bow out over the land at the end.
+  const bowOf = () => (TIERS[tierNow()] && TIERS[tierNow()].bow) || (RIG[tierNow()] && RIG[tierNow()].bow) || 50;
+  const halfBeam = () => ((TIERS[tierNow()] && TIERS[tierNow()].beam) || 10) / 2;
+  function across(x, z, h, along, w) {   // her section at `along` m ahead of her origin, sounded every TOW.step m from side to side
+    const fx = Math.sin(h), fz = Math.cos(h), cx = x + fx * along, cz = z + fz * along, n = Math.max(1, Math.ceil(w / TOW.step));
+    for (let i = -n; i <= n; i++) { const o = w * i / n; if (!deep(cx + fz * o, cz - fx * o)) return false; }
+    return true;
+  }
+  function clearWay(x0, z0, h0, x1, z1) {
+    const bow = bowOf(), w = halfBeam() + TOW.side, dt = 0.25;
+    let x = x0, z = z0, h = h0, run = 0;
+    for (let k = 0; k < 20000; k++) {   // (the same kinematics as update(), at full tow speed)
+      const dx = x1 - x, dz = z1 - z, d = Math.hypot(dx, dz);
+      if (d < 3) break;
+      h = wrapPi(h + clamp(wrapPi(Math.atan2(dx, dz) - h), -TOW.turn * dt, TOW.turn * dt));
+      const s = Math.min(TOW.speed * dt, d); x += Math.sin(h) * s; z += Math.cos(h) * s; run += s;
+      if (run >= TOW.step || d - s < 3) { run = 0; if (!across(x, z, h, bow, w)) return false; }
+    }
+    for (let a = 0; a <= bow; a += TOW.step) if (!across(x1, z1, h, a, w)) return false;   // where she lies at the end: her whole length
+    return true;
+  }
 
   function plan() {
     if (!aboardShip()) return { ok: false, text: 'Only a ship too big to row takes the harbour tow.' };
@@ -75,14 +107,14 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     if (boat.moor && boat.moor.on) return { ok: false, text: 'She is made fast. Cast off first.' };
     const h = nearestHead();
     if (!h) return { ok: false, text: `No harbour within reach. The tow works within ${TOW.near} m of a quay or a dock.` };
-    const inside = h.d < TOW.inOff + 80, to = offHead(h, inside ? TOW.out : TOW.inOff);
+    const inside = h.d < TOW.inOff + 80, to = offHead(h, inside ? TOW.out : TOW.inOff, !inside);
     if (!to) return { ok: false, text: `No water deep enough for her off the ${h.name}.` };
-    if (!clearLine(boat.position.x, boat.position.z, to.x, to.z)) return { ok: false, text: `The water between her and the ${inside ? 'open sea' : 'anchorage'} is too shallow for her ${draught().toFixed(1)} m draught. Sail clear first.` };
+    if (!clearWay(boat.position.x, boat.position.z, boat.heading, to.x, to.z)) return { ok: false, text: `The water between her and the ${inside ? 'open sea' : 'anchorage'} is too shallow for her ${draught().toFixed(1)} m draught. Sail clear first.` };
     return { ok: true, kind: inside ? 'out' : 'in', tx: to.x, tz: to.z, name: h.name };
   }
 
   function start(p) {
-    job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name };
+    job = { kind: p.kind, tx: p.tx, tz: p.tz, v: 0, name: p.name, sound: 0 };
     if (!tug) { tug = buildTug(); }
     scene.add(tug.g); scene.add(tug.line);
     boat.puppet = { x: boat.position.x, z: boat.position.z, h: boat.heading, spd: 0, sheet: boat.sheet, hoist: 0, yawRate: 0, anchor: 0 };
@@ -114,13 +146,23 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
       say({ text: kind === 'in' ? `The tug lets go. She is at anchor off the ${name}.` : 'The tug casts off. She is in open water: make sail.' });
       return;
     }
+    // sounding ahead as she goes (the plan sounded her way, but the tide falls and a save can move her): land or a bank
+    // ahead of her stem and the tug stops and lets go, her anchor down where she is (the fee is not given back)
+    job.sound -= dt;
+    if (job.sound <= 0) {
+      job.sound = TOW.look;
+      const bow = bowOf(), w = halfBeam() + TOW.side;
+      let shoal = false;
+      for (let a = bow; a <= bow + TOW.ahead && !shoal; a += TOW.step) if (a < bow + d && !across(P.x, P.z, P.h, a, w)) shoal = true;
+      if (shoal) { const { name } = job; stop(true); say({ text: `The tug stops short: the water ahead is too shallow for her. She is at anchor${name ? ` off the ${name}` : ''}.` }); return; }
+    }
     const want = Math.min(TOW.speed, Math.sqrt(2 * 0.08 * Math.max(0, d - 1)));   // ease in to the spot
     job.v += clamp(want - job.v, -0.15 * dt, 0.15 * dt);
     const turn = clamp(wrapPi(Math.atan2(dx, dz) - P.h), -TOW.turn * dt, TOW.turn * dt);
     P.h = wrapPi(P.h + turn); P.yawRate = turn / Math.max(dt, 1e-6); P.spd = job.v;
     P.x += Math.sin(P.h) * job.v * dt; P.z += Math.cos(P.h) * job.v * dt; P.sheet = boat.sheet; P.hoist = 0;
     // the tug ahead of her bow on its towline
-    const bow = ((RIG[tierNow()] && RIG[tierNow()].bow) || 50) + ((RIG[tierNow()] && RIG[tierNow()].sprit) || 0);
+    const bow = bowOf() + ((RIG[tierNow()] && RIG[tierNow()].sprit) || 0);
     _f.set(Math.sin(P.h), 0, Math.cos(P.h));
     tug.g.position.set(P.x + _f.x * (bow + TOW.rope + 6.5), 0, P.z + _f.z * (bow + TOW.rope + 6.5)); tug.g.rotation.y = P.h;
     _a.set(P.x + _f.x * bow, 3, P.z + _f.z * bow); _b.set(P.x + _f.x * (bow + TOW.rope), 1.2, P.z + _f.z * (bow + TOW.rope));

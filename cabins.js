@@ -117,6 +117,9 @@ function houseHull(tier) {
 //   ladder    foot of the ladder (z)   hatch  how far forward the open hatch runs in the roof
 //   sit       true: no standing headroom, you sit on the berth (the sloop)
 //   walkZ1    the last standing place forward (under the house roof)
+//   head      the deckhead under the house this far above the sole, when that is lower than the house roof (a ship whose
+//             deck stands high: the barque's chart house roof is 3 m over her saloon's sole). The companionway and the
+//             skylight then come down through it in wells boarded up to the roof
 //   galley    (sitting cabins) a galley this long at the forward end of the starboard side, its counter `counter` above the sole
 //   seatZ     (sitting cabins) where you sit, else the middle      treads  the ladder's treads (0: no ladder, a step in)
 //   deckX, hatchX   where you come out on deck (x), and how far off the centre line E at the hatch reaches (a mast in the way)
@@ -442,7 +445,8 @@ export function buildInterior(tier, up = {}) {
   const deckAt = (z) => H.deck(z);
   const yd = (z) => deckAt(z) - 0.045;                               // under the side deck
   const xWall = (y, z) => lerp(wb, wt, clamp((y - (deckAt(z) - 0.02)) / (tw - (deckAt(z) - 0.02)), -0.3, 1)) - 0.028;   // inside the house wall (a plane: the wall's big triangles lie on it, so it meets the side deck without a crack)
-  const yc = top - 0.006;                                            // the ceiling under the roof
+  const yc = Math.min(top - 0.006, S.head ? sole + S.head : Infinity);   // the ceiling under the roof (or the deckhead under it, S.head)
+  const well = yc < top - 0.05;                                      // the deckhead is below the roof: the companionway and the skylight come down in wells
   const xh = (z, y) => H.half(z, y) - 0.04;                          // inside the hull planking
   // stations along the cabin, with one exactly where the roof's ceiling ends
   const ZS = []; { const n1 = Math.max(4, Math.ceil((zr - za) / 0.16)); for (let i = 0; i <= n1; i++) ZS.push(za + (zr - za) * i / n1);
@@ -599,10 +603,12 @@ export function buildInterior(tier, up = {}) {
   // the companionway: jambs, a sill and a hatch well up to the roof
   B.tag('cabin-companion');
   for (const sx of [1, -1]) {
-    B.box(0.03, yc - sill + 0.17, (hz1 - h.z0) + 0.06, COL.wood, sx * (xo + 0.015), (sill + yc + 0.17) / 2, (h.z0 + hz1) / 2 - 0.01, 0, 0, 0, PANEL);
+    const wt = well ? top + 0.01 : yc + 0.17;   // (under a deckhead: the well boarded right up to the roof)
+    B.box(0.03, wt - sill, (hz1 - h.z0) + 0.06, COL.wood, sx * (xo + 0.015), (sill + wt) / 2, (h.z0 + hz1) / 2 - 0.01, 0, 0, 0, PANEL);
   }
   B.box(2 * xo + 0.06, 0.03, h.z0 + 0.04 - (za - 0.0) + 0.06, COL.teak, 0, sill - 0.015, za - 0.01);
-  B.box(2 * xo + 0.06, 0.14, 0.03, COL.wood, 0, yc + 0.06, hz1 + 0.015, 0, 0, 0, PANEL);
+  if (well) B.box(2 * xo + 0.06, top + 0.01 - yc, 0.03, COL.wood, 0, (yc + top + 0.01) / 2, hz1 + 0.015, 0, 0, 0, PANEL);
+  else B.box(2 * xo + 0.06, 0.14, 0.03, COL.wood, 0, yc + 0.06, hz1 + 0.015, 0, 0, 0, PANEL);
   // the ladder: two cheeks and treads from the sole to the sill
   B.tag('cabin-ladder');
   {
@@ -622,8 +628,9 @@ export function buildInterior(tier, up = {}) {
   // ── the skylight (bunk): a well, its glass ──
   if (sky) {
     B.tag('cabin-skylight');
-    for (const sx of [1, -1]) { B.box(0.025, 0.16, 2 * skr, COL.wood, sx * (skr + 0.012), yc + 0.07, skz, 0, 0, 0, PANEL); B.box(2 * skr + 0.05, 0.16, 0.025, COL.wood, 0, yc + 0.07, skz + sx * (skr + 0.012), 0, 0, 0, PANEL); }
-    Bg.box(2 * skr, 0.004, 2 * skr, '#ffffff', 0, yc + 0.14, skz);
+    const wh = well ? top - yc : 0.16, wy = yc + wh / 2 - (well ? 0 : 0.01);   // (under a deckhead: the well up to the roof)
+    for (const sx of [1, -1]) { B.box(0.025, wh, 2 * skr, COL.wood, sx * (skr + 0.012), wy, skz, 0, 0, 0, PANEL); B.box(2 * skr + 0.05, wh, 0.025, COL.wood, 0, wy, skz + sx * (skr + 0.012), 0, 0, 0, PANEL); }
+    Bg.box(2 * skr, 0.004, 2 * skr, '#ffffff', 0, well ? top - 0.07 : yc + 0.14, skz);   // (the glass up at the roof, under a deckhead)
   }
 
   // ── furniture ──
@@ -942,7 +949,7 @@ export function buildInterior(tier, up = {}) {
   let dLo = 9, dHi = -9; for (let z = za; z <= zr; z += 0.1) { dLo = Math.min(dLo, deckAt(z)); dHi = Math.max(dHi, deckAt(z)); }
   const deckCut = [wb - 0.035, dLo - 0.15, dHi + 0.012, za - 0.02, zr + 0.01];
   const plan = {
-    tier, sit: !!S.sit, sole, za, zf, zr, yc, top, bunk, sky,
+    tier, sit: !!S.sit, sole, za, zf, zr, yc, top, bunk, sky, yStep: yd(zr),   // (yStep: the deck's underside at the step forward of the roof)
     walk: { x: Math.max(0.02, xs - BODY - 0.02), z0: zFoot, z1: S.sit ? zFoot : (S.walkZ1 ?? zf - 0.25) },
     blocks: [],
     camBox: { x: S.sit ? 0.35 : Math.max(0.3, xWall(yc - 0.1, (za + zr) / 2) - 0.1), y0: sole + (S.sit ? 0.6 : 0.95), y1: yc - 0.07, z0: za + 0.08, z1: (S.sit ? zf : zr) - 0.08 },
