@@ -440,7 +440,7 @@ const mastHands = createMastHands({ boat, yard, player, roster: getRoster(state)
 const deepGear = createDeepGear({ state, player, boat, yard, gear: discoveries.GEAR, scene });
 { const u0 = yard.update; yard.update = (dt, t) => { u0(dt, t); rare.update(dt || 0); deepGear.update(); }; }
 // modes (Phase 7): Wayfinder hides the compass and your place on the map; Creative is the sandbox (its own save); co-op trading and the shared stall.
-const wayfinder = createWayfinder({ state, modes, compass, map, boat, player, weather, journal, menu, uiOpen: panelOpen });
+const wayfinder = createWayfinder({ state, modes, compass, map, boat, player, weather, journal, menu, lighthouse, uiOpen: panelOpen });
 const carvings = createCarvings({ scene, world, state, player, journal, modes });   // after discs/wayfinder: E at a stone reads it
 const leadMarks = createLeadMarks({ scene, world, player });   // Phase 9: the leading line into Gullhaven ("Stack in the notch")
 const creative = createCreative({ state, modes, menu, weather, net });   // after the other advanceTime wraps: a stopped clock stands still

@@ -51,7 +51,7 @@ export const WAYFINDER = {
   swellRun: 1000,        // m sailed on that line while the cloud hides the sky ("Swell under cloud")
   swellLose: 20,         // s off the line before it is lost
   hopJump: 60,           // m moved in one half-second step that is a jump (a load, a fast travel), not sailing
-  lead: { near: 250, far: 1500, wide: 300, inDeg: 0.3, outDeg: 0.8 },   // "Stack in the notch": the approach (m out from the stack), in line, slid out
+  lead: { near: 250, far: 1500, wide: 300, inDeg: 0.3, outDeg: 0.8, inM: 5, outM: 15 },   // "Stack in the notch": the approach (m out from the stack); in line, slid out (degrees apart, or metres off close in)
   light: { x: 4310.4, z: -299.9, range: 9000 },   // the Lantern Cays light once relit (lighthouse.js TOWER), seen this far on a clear night
   agreeDays: 0.5,        // game days the returning birds stay a sign before the cays must confirm them ("Two signs agree")
 };
@@ -157,7 +157,7 @@ export const migrateWayfind = (w) => {
     if (v && typeof v === 'object' && /^[a-z]{2,16}$/.test(v.id) && ISLE[v.from] && ISLE[v.to] && Number.isFinite(v.t0))
       out.voyage = { id: v.id, name: String(v.name || '').slice(0, 60), from: v.from, to: v.to, t0: +v.t0, out: v.out ? 1 : 0, dark: v.dark ? 1 : 0 };
     if (Number.isFinite(w.dark)) out.dark = w.dark | 0;
-    if (w.miles && typeof w.miles === 'object') for (const M of MILESTONES) if (Number.isFinite(w.miles[M.id])) (out.miles || (out.miles = {}))[M.id] = w.miles[M.id] | 0;
+    if (w.miles && typeof w.miles === 'object') for (const M of MILESTONES) if (Number.isFinite(w.miles[M.id]) && w.miles[M.id] >= 0 && w.miles[M.id] < 1e6) (out.miles || (out.miles = {}))[M.id] = Math.floor(w.miles[M.id]);
   }
   return out;
 };
@@ -234,21 +234,25 @@ function earn(g, id, now) {
 }
 const has = (g, id) => !!(g.miles && g.miles[id] != null);
 /** Is the sky hidden by cloud here and now, as readSigns says it (the sun by day, the stars by night)? */
-export const skyHidden = ({ hour, cloud = 0, fog = 0 }) => (nightAt(hour) > 0.5 ? cloud >= WAYFINDER.starCloud || fog >= 0.5 : cloud >= 0.85);
+export const skyHidden = ({ hour, cloud = 0 }) => (nightAt(hour) > 0.5 ? cloud >= WAYFINDER.starCloud : cloud >= 0.85);   // as readSigns: cloud hides the sky; fog only shortens what land shows
 /** One U reading's signs count toward the milestones. at: { now } (game days). */
 export function noteReading(g, run, lines, { now }) {
   const out = []; if (!g || !run || !Array.isArray(lines)) return out;
   const land = (id) => lines.some((l) => (l.kind === 'land' || l.kind === 'light') && l.id === id);
   // Home by the sun: out past sunAway (mileStep), a sun line with a direction, then the Key in sight
   if (!has(g, 'sun') && run.sun.away) {
+    if (run.sun.sun && land('home')) run.sun.home = 1;   // a later reading than the sun's: two readings, as the draft has it
     if (lines.some((l) => l.kind === 'sun' && l.dir)) run.sun.sun = 1;
-    if (run.sun.sun && land('home')) run.sun.home = 1;
   }
   // Swell under cloud: the line is taken under a hidden sky; once held, a reading under an open sky that names land earns it
   if (!has(g, 'swell')) {
     const hidden = lines.some((l) => (l.kind === 'sun' || l.kind === 'stars') && l.hidden), sw = lines.find((l) => l.kind === 'swell' && Number.isFinite(l.rel));
     if (run.swell && run.swell.held && !hidden && lines.some((l) => l.kind === 'land' && l.id)) { run.swell = null; const r = earn(g, 'swell', now); if (r) out.push(r); }
-    else if (hidden && sw && !(run.swell && run.swell.held)) run.swell = { rel: sw.rel, d: 0, off: 0, held: false };
+    else if (hidden && sw && !(run.swell && run.swell.held)) {
+      // reading again to check the swell keeps the way made if it still sits on the same part of the hull
+      if (run.swell && Math.abs(wrap180(sw.rel - run.swell.rel)) <= WAYFINDER.swellTol) run.swell.off = 0;
+      else run.swell = { rel: sw.rel, d: 0, off: 0, held: false };
+    }
   }
   // Two signs agree: birds flying home to the cays while the cays are not in sight, then the cays or their light
   if (!has(g, 'agree')) {
@@ -268,7 +272,7 @@ export function mileStep(g, run, at) {
     const H = ISLE.home, d = Math.hypot(H.x - x, H.z - z) - H.r;
     if (d > W.sunAway) run.sun.away = 1;
     else if (d < W.landfallPad) {
-      if (run.sun.away && run.sun.sun && run.sun.home) { const r = earn(g, 'sun', now); if (r) out.push(r); }
+      if (!jump && run.sun.away && run.sun.sun && run.sun.home) { const r = earn(g, 'sun', now); if (r) out.push(r); }   // fast travel home is no landfall
       run.sun = { away: 0, sun: 0, home: 0 };
     }
   }
@@ -287,10 +291,10 @@ export function mileStep(g, run, at) {
     const n = run.notch, L = W.lead, o = leadOffset(x, z), seen = nightAt(hour) < 0.5 && fog < 0.5;
     if (jump || !seen || Math.abs(o.off) > L.wide || o.s > L.far || o.s < 0) { n.stage = null; n.said = 0; }
     else if (o.s < L.near) {
-      if (n.stage === 'back' && o.deg < L.outDeg) { const r = earn(g, 'notch', now); if (r) out.push(r); }
+      if (n.stage === 'back' && (o.deg < L.outDeg || Math.abs(o.off) < L.outM)) { const r = earn(g, 'notch', now); if (r) out.push(r); }
       n.stage = null; n.said = 0;
-    } else if (o.deg <= L.inDeg) n.stage = n.stage === 'drift' || n.stage === 'back' ? 'back' : 'on';
-    else if (o.deg >= L.outDeg && (n.stage === 'on' || n.stage === 'back')) {
+    } else if (o.deg <= L.inDeg || Math.abs(o.off) <= L.inM) n.stage = n.stage === 'drift' || n.stage === 'back' ? 'back' : 'on';
+    else if (o.deg >= L.outDeg && Math.abs(o.off) >= L.outM && (n.stage === 'on' || n.stage === 'back')) {
       n.stage = 'drift';
       if (!n.said) { n.said = 1; out.push({ kind: 'hint', id: 'notch', text: STACK_HINT }); }
     }
@@ -304,7 +308,7 @@ export function mileStep(g, run, at) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const MAP_LINE = 'Wayfinder: your position is not shown. Read the sun, the stars, the swell and the land.';
 
-export function createWayfinder({ state, modes, compass = null, map = null, boat = null, player = null, weather = null, journal = null, menu = null, uiOpen = () => false } = {}) {
+export function createWayfinder({ state, modes, compass = null, map = null, boat = null, player = null, weather = null, journal = null, menu = null, lighthouse = null, uiOpen = () => false } = {}) {
   const on = () => !!(modes && modes.isWayfinder);
   const W = () => (state.g.wayfind = state.g.wayfind && state.g.wayfind.land ? state.g.wayfind : migrateWayfind(state.g.wayfind));
   // ---- the instruments: wrapped so a night voyage that ends does not bring them back in this mode
@@ -329,7 +333,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
     const p = boat.position, ws = weather && weather.state ? weather.state : {};
     const hour = state.hour();
     keyDirAt(hour, v);
-    const lit = !!(state.g.light && state.g.light.lit);   // lighthouse.js saves the day it was relit
+    const lit = lighthouse ? !!lighthouse.isLit : !!(state.g.light && state.g.light.lit);   // lighthouse.js: relit (a guest sees the host's)
     return readSigns({ x: p.x, z: p.z, heading: boat.heading, hour, windDir: ws.wind ? ws.wind.dir : 0, wave: Number.isFinite(ws.wave) ? ws.wave : 1, cloud: ws.cloud || 0, fog: ws.fog || 0, light: v, known, lit });
   }
   let lastRead = -1e9;

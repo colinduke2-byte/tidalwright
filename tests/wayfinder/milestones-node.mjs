@@ -70,9 +70,17 @@ const offHome = (d) => ({ x: H.x, z: H.z + H.r + d });   // south of the Key, ou
   const r10 = W.readSigns({ ...offHome(2500), heading: 0, hour: 10, light: sun(10), known: (id) => id === 'home' });
   ok('sun: a morning reading off the Key gives a sun direction and shows the Key', r10.some((l) => l.kind === 'sun' && l.dir) && r10.some((l) => l.kind === 'land' && l.id === 'home'), r10.map((l) => l.text));
   W.noteReading(g, run, r10, { now: day });
-  ok('sun: that one reading takes the sun\'s line and the Key', run.sun.sun === 1 && run.sun.home === 1);
-  let r = W.mileStep(g, run, { ...offHome(30), now: day + 0.1 });
-  ok('sun: landfall at the Key earns Home by the sun', r.some((e) => e.kind === 'mile' && e.id === 'sun') && g.miles.sun === 5, r);
+  ok('sun: that reading takes the sun\'s line but not yet the Key (the Key must be read again after)', run.sun.sun === 1 && run.sun.home === 0);
+  W.noteReading(g, run, W.readSigns({ ...offHome(1800), heading: Math.PI, hour: 10.2, light: sun(10.2), known: (id) => id === 'home' }), { now: day + 0.01 });
+  ok('sun: a second reading with the Key in sight takes the Key', run.sun.home === 1);
+  const home = (from, to, step, now) => { let out = []; for (let d = from; d >= to; d -= step) out = out.concat(W.mileStep(g, run, { ...offHome(d), now })); return out; };
+  let r = home(1700, 30, 1670, day + 0.05);
+  ok('sun: a jump home (fast travel) is no landfall: nothing earned and the trip ends', !r.length && !g.miles && run.sun.away === 0 && run.sun.sun === 0);
+  W.mileStep(g, run, { ...offHome(2500), now: day + 0.07 });
+  W.noteReading(g, run, r10, { now: day + 0.07 });
+  W.noteReading(g, run, W.readSigns({ ...offHome(1800), heading: Math.PI, hour: 10.4, light: sun(10.4), known: (id) => id === 'home' }), { now: day + 0.08 });
+  r = home(2500, 0, 40, day + 0.1);
+  ok('sun: sailed home on her own keel to landfall at the Key earns Home by the sun', r.some((e) => e.kind === 'mile' && e.id === 'sun') && g.miles.sun === 5, r);
   r = W.mileStep(g, W.newRun(), { ...offHome(30), now: day + 2 });
   ok('sun: earned once only', !r.length && g.miles.sun === 5);
 }
@@ -105,6 +113,8 @@ const sailTo = (g, run, from, hd, metres, at) => { const out = []; let x = from.
   W.mileStep(g, run, { ...SEA, heading: hd, hour: 11, windDir: wind, wave: 1.4, cloud: 0.95, now: day });
   let s = sailTo(g, run, SEA, hd, 600, { hour: 11, windDir: wind, wave: 1.4, cloud: 0.95, now: day });
   ok('swell: 600 m on the line is not yet enough', run.swell && !run.swell.held && run.swell.d > 550, run.swell);
+  W.noteReading(g, run, W.readSigns({ x: s.x, z: s.z, heading: hd, hour: 11, windDir: wind, wave: 1.4, cloud: 0.95, light: sun(11) }), { now: day });
+  ok('swell: reading the swell again to check it keeps the way made', run.swell && run.swell.d > 550, run.swell);
   const clear = sailTo(g, run, { x: s.x, z: s.z }, hd, 300, { hour: 11, windDir: wind, wave: 1.4, cloud: 0.3, now: day });
   ok('swell: way made under an open sky does not count', run.swell.d < 620, run.swell.d);
   s = sailTo(g, run, { x: clear.x, z: clear.z }, hd + 0.3, 500, { hour: 11, windDir: wind, wave: 1.4, cloud: 0.95, now: day });   // 17 degrees off: still the line
@@ -210,9 +220,35 @@ const WEST = -Math.PI / 2;   // heading back toward them
   ok('the fourth milestone says all four are earned', r.length === 1 && r[0].all === true && g.miles.agree === 7);
 }
 ok('an old save has no milestones and loads as before', JSON.stringify(W.migrateWayfind(null)) === '{"land":{}}' && JSON.stringify(W.migrateWayfind({ land: { atoll: 3 } })) === '{"land":{"atoll":3}}');
-ok('saved milestones load; damaged ones are dropped', JSON.stringify(W.migrateWayfind({ land: {}, miles: { sun: 4, notch: 'x', fly: 2, agree: 9.7 } }).miles) === '{"sun":4,"agree":9}');
+ok('saved milestones load; damaged ones are dropped', JSON.stringify(W.migrateWayfind({ land: {}, miles: { sun: 4, notch: 'x', fly: 2, agree: 9.7, swell: -3 } }).miles) === '{"sun":4,"agree":9}'
+  && W.migrateWayfind({ land: {}, miles: { sun: 1e12 } }).miles === undefined);
 ok('the numbers sit in WAYFINDER', ['sunAway', 'swellTol', 'swellRun', 'swellLose', 'hopJump', 'lead', 'light', 'agreeDays'].every((k) => T[k] != null));
 ok('each milestone has a name, a how-to and an old fisher line ending in a full stop', W.MILESTONES.length === 4 && W.MILESTONES.every((M) => M.name && /\.$/.test(M.how) && /\.$/.test(M.line)));
+// the game side: createWayfinder with stand-ins for the game (no window, so no timer: update() is called here)
+{
+  const toasts = [], ev = {};
+  let hour = 10, page = null;
+  const state = { g: { day: 5 }, paused: false, hour: () => hour, on: (e, f) => (ev[e] || (ev[e] = [])).push(f), emit: (e) => (ev[e] || []).forEach((f) => f()) };
+  const modes = { isWayfinder: true }, boat = { position: { x: 0, y: 0, z: 0 }, heading: 0 };
+  const journal = { toast: (h) => toasts.push(h), addPage: (p) => { page = p; } };
+  const weather = { state: { wind: { dir: 4.3 }, wave: 1, cloud: 0, fog: 0 } }, lighthouse = { isLit: true };
+  const wf = W.createWayfinder({ state, modes, boat, journal, weather, lighthouse });
+  modes.isWayfinder = false;
+  for (const [s, off] of glide(1400, 200, (q) => (q > 1100 ? 0 : q > 900 ? (1100 - q) * 0.6 : q > 600 ? 120 * (q - 600) / 300 : 0))) { const p = P(s, off); boat.position.x = p.x; boat.position.z = p.z; wf.update(); }
+  ok('game: outside Wayfinder mode the same approach earns nothing', !state.g.wayfind || !state.g.wayfind.miles);
+  modes.isWayfinder = true;
+  for (const [s, off] of glide(1400, 200, (q) => (q > 1100 ? 0 : q > 900 ? (1100 - q) * 0.6 : q > 600 ? 120 * (q - 600) / 300 : 0))) { const p = P(s, off); boat.position.x = p.x; boat.position.z = p.z; wf.update(); }
+  ok('game: in Wayfinder mode the approach earns Stack in the notch, saved as the day, with the hint and the fisher\'s toast',
+    state.g.wayfind.miles.notch === 5 && toasts.some((h) => h.includes(W.STACK_HINT)) && toasts.some((h) => h.includes('Wayfinder: Stack in the notch') && h.includes('Old fisher, Gullhaven')), toasts);
+  ok('game: the journal page counts it', page && /Milestones: 1 of 4/.test(page.html()) && page.html().includes('Stack in the notch</b>, day 5.'));
+  hour = 21; boat.position.x = C.x + C.r + 6000; boat.position.z = C.z; boat.heading = WEST;
+  const lines = wf.show();
+  ok('game: U at night off the cays reads the light that lighthouse.js says is lit (the host\'s, for a guest)', Array.isArray(lines) && lines.some((l) => l.kind === 'light'));
+  lighthouse.isLit = false;
+  ok('game: and no light when it is not', !wf.read().some((l) => l.kind === 'light'));
+  state.emit('load');
+  ok('game: a load starts the tries again and keeps what is earned', wf.run.notch.stage === null && state.g.wayfind.miles.notch === 5);
+}
 const wf = readFileSync(new URL('../../wayfinder.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 ok('U readings feed the milestones, the half-second timer steps them, both only in Wayfinder mode', /if \(on\(\)\) said\(noteReading\(W\(\), run, lines/.test(wf) && /said\(mileStep\(g, run, \{ x: boat\.position\.x/.test(wf) && /function update\(\) \{\n\s+if \(!on\(\)/.test(wf));
 ok('the journal page lists the milestones', /Milestones: \$\{MILESTONES\.filter/.test(wf));

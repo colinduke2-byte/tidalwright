@@ -616,9 +616,11 @@ Left, for Colin to decide:
   Wayfinder mode, saved as the game day in state.g.wayfind.miles (old saves load as before), each with its old fisher line, a
   toast and a line on the Wayfinder journal page ("Milestones: n of 4"). Pure rules in wayfinder.js (noteReading after each U
   reading, mileStep every half second); numbers in WAYFINDER.
-  - Home by the sun: get 2 km off Driftwood Key, read a sun with a direction with U, read again with the Key in sight, land.
+  - Home by the sun: get 2 km off Driftwood Key, read a sun with a direction with U, then in a later reading see the Key,
+    and sail her in to land (fast travel home does not count).
   - Swell under cloud: read the swell with U while cloud hides the sun (or the stars at night), keep it within 30 degrees
-    of the same place on the hull for 1 km of way made under that cloud (20 s off it loses the line), then read the signs
+    of the same place on the hull for 1 km of way made under that cloud (20 s off it loses the line; reading again to check
+    keeps the way made), then read the signs
     under an open sky and see land named.
   - Stack in the notch: Gullhaven had nothing to line up (no stack on the approach, and the skyline over the combe is a
     dome), so leadmarks.js adds a whitewashed daymark on the bay-head shingle and a white board with a black V on a 7 m post
@@ -628,6 +630,8 @@ Left, for Colin to decide:
   - Two signs agree: at dusk, read birds flying home to the Lantern Cays while the cays are not in sight; within half a day
     read the cays themselves, or, after dark, their light. readSigns now names the light (two white flashes every ten
     seconds) once it is relit, from up to 9 km, less in fog.
+- By day the sun is hidden only at cloud 0.85 and over (readSigns as it was), which comes with storm weather; at night
+  cloud over the stars is enough. A co-op guest reads the host's lighthouse.
 - Choices made where the design was open: progress inside a try lives in memory only (a load starts the try again); 2 km
   off the Key for "away"; 1 km for the swell; the light counts as the second sign; the leading marks are drawn within 4 km.
 - Checked without a browser: tests/wayfinder/milestones-node.mjs (each milestone and its failures, the marks' sites against
