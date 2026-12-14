@@ -171,12 +171,12 @@ export function createIntegration({ state, world, boat, player, home = null, doc
   if (home && cooking && typeof state.addInteractable === 'function') state.addInteractable(gate);
   // co-op (coophome.js): a guest asks the host, who sends half of what is ripe; the host's own pick takes half too
   let picked = 0;
-  coopHub.onGrant('crop', (n, id) => { if (CROP_PANTRY[id] && cooking && cooking.addIngredient(CROP_PANTRY[id], n)) picked += n; });
+  coopHub.onGrant('crop', (n, id) => { if (CROP_PANTRY[id] && cooking && cooking.addIngredient(CROP_PANTRY[id], n)) { picked += n; state.emit('harvest', id, n, CROP_PANTRY[id], 'shared'); } });
   coopHub.onGrant('cropDone', () => { say(picked ? `You pick ${picked} from the garden for the pantry. The rest is left for your friend.` : 'There is nothing ripe to pick.'); if (picked) state.save && state.save(); picked = 0; });
   function pick() {
     if (home.coopPick && home.coopPick()) return 0;
     const { take } = cropsToPantry(home.crops()); let n = 0;
-    for (const [id, k0] of Object.entries(take)) { const k = home.pickShare ? home.pickShare(k0) : k0, got = home.takeCrop(id, k); if (got && cooking.addIngredient(CROP_PANTRY[id], got)) n += got; }
+    for (const [id, k0] of Object.entries(take)) { const k = home.pickShare ? home.pickShare(k0) : k0, got = home.takeCrop(id, k); if (got && cooking.addIngredient(CROP_PANTRY[id], got)) { n += got; state.emit('harvest', id, got, CROP_PANTRY[id], 'own'); } }
     say(n ? `You pick ${n} from the garden for the pantry.` : 'There is nothing ripe to pick.');
     if (n) state.save && state.save();
     return n;

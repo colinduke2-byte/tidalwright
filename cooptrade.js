@@ -471,6 +471,7 @@ export function createCoopTrade({ state, net = null, coop = null, market = null,
       return { ok: true, text: `${lotLabel(e.lot)} is in your shipyard storage. Fit it at the shipwright's bench.` };
     }
     const item = e.item ? (({ id, ...rest }) => rest)(e.item) : itemOfLot(e.lot, state.g.day, state.g.time);
+    if (!e.item && e.lot[0] === 'f') item.from = String(e.from || 'friend');   // achievements.js: caught by someone else
     const where = state.giveItem(item, 'bag') || (nearBoat() ? state.giveItem(item, 'hold') : null);
     if (!where) return { ok: false, reason: nearBoat() ? 'Your bag and the boat\'s hold are both full.' : 'Your fish bag is full. Go to your boat to use the hold.' };
     t.inbox.splice(i, 1); changed();

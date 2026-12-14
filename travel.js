@@ -570,6 +570,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     // routes: only voyages you sail yourself, in your own boat, solo or as the host
     const sailing = aboard() && mine() && !boat.puppet && !card.busy;
     const ev = stepRoute(T(), boat.position.x, boat.position.z, 1, sailing, mem);
+    if (ev && ev.arrived) state.emit('arrived', { to: ev.arrived, route: ev.route ? ev.route.key : null, tier: state.g.yard ? state.g.yard.tier | 0 : 0 });   // achievements.js
     if (ev && ev.route && ev.route.first) say(`Route sailed: ${placeById(ev.route.key.split('~')[0]).name} and ${placeById(ev.route.key.split('~')[1]).name}. A hired skipper can take you along it now.`);
     // shallow water ahead while the vane, a hand or a lookout has the watch
     const watching = (pilot && pilot.on) || helmHand.on || hands.look;

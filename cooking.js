@@ -763,6 +763,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     giveYield(scraps);
     const dish = { r: r.id, q, v: dishValue(r, q, fishV), at: now() };
     c.dishes.push(dish); state.emit('cooked', dish);   // skills.js: cooking practice
+    state.emit('cooked-from', dish, used, r.extras);   // achievements.js: what went into it
     if (job.learn && !c.known.includes(r.id)) c.known.push(r.id);
     const word = cookedWord(q);
     setNote(`${job.learn ? 'A new dish for your cookbook. ' : ''}${r.name}, cooked ${word}.${scraps.bait ? ` The trimmings make ${scraps.bait} bait strip${scraps.bait > 1 ? 's' : ''}.` : ''}`);
@@ -798,6 +799,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const s = saltFor(f, how); if ((c.pantry.salt || 0) < s) { setNote(`${how === 'dry' ? 'Drying' : 'Salting'} it takes ${s} sea salt and you have ${c.pantry.salt || 0}.`, true); return render(); }
     if (s) c.pantry.salt -= s;
     preserveItem(f, how, now(), hereMarket() === 'gull' ? 'gull' : 'home');
+    if (how === 'smoke') state.emit('smoked', f, ctx.station, !!ctx.smoker);   // achievements.js
     setNote(`${f.name}: it will keep for weeks, and sells for more away from where it was made.`); state.emit('change'); state.save(); render();
   }
   function giveYield(y) {
@@ -824,6 +826,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const its = items().filter((f) => sellable(f) && lineOf(f) === line); if (!its.length) return render();
     const f = its.sort((p, q) => fresh(p) - fresh(q))[0], coins = quayPrice(f);
     state.removeFish([f.id]); state.addMoney(coins);
+    state.emit('quay-sold', f, coins, now());   // achievements.js
     recordSale(C(), 'gull', [[f.speciesId, 1]], coins, now());
     const st = state.g.stats; st.sold = (st.sold ?? 0) + 1; st.earned = (st.earned ?? 0) + coins;
     setNote(`Sold ${lowerName(f.name)} for ${fmt(coins)}.`); state.save(); render();
@@ -846,6 +849,7 @@ export function createCooking({ state, player, world, market, town, danger, home
     const c = C(), f = items().find((x) => x.id === id); if (!f || !COOK.pantry[give]) return render();
     const worth = quayPrice(f) * COOK.barter, k = Math.max(1, Math.floor(worth / COOK.pantry[give]));
     state.removeFish([f.id]); c.pantry[give] = (c.pantry[give] || 0) + k;
+    state.emit('bartered', f, give, k);   // achievements.js
     recordSale(c, 'gull', [[f.speciesId, 1]], Math.round(worth), now());
     setNote(`You trade the ${lowerName(f.name)} for ${k} x ${lowerName(pname(give))}.`); state.save(); render();
   }
