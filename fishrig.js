@@ -662,6 +662,32 @@ export function buildSpeciesMesh(sp, count) {
   return mesh;
 }
 
+// Shader stand-ins for the loading card (prewarm.js). Every species mesh shares one program per swim mode (the pattern
+// and the bend are uniforms), but the sea life is only built once play starts (sealife.js does not update behind the
+// menus), so the first fish of each mode compiled its toon program and its swimming shadow program during play: the
+// Set sail hitch (7 programs in the frame after Set sail on the 9 December trace), and again on the way to Palm Ring,
+// diving and at Gullhaven. This group holds one tiny mesh per mode in each variant play draws: casting a shadow (the
+// depth program), and with per-instance colours (reef-life.js tints its fish). It stays in the scene hidden, so it
+// costs nothing per frame; prewarm.js draws hidden things once behind the card, which links all of them. It is never
+// disposed, so the programs stay alive when sealife.js unbuilds a species and builds it again later.
+//   scene.add(speciesShaderStandIns(ALL_SPECIES))   before prewarmGame()
+export function speciesShaderStandIns(species) {
+  const grp = new THREE.Group(); grp.name = 'warm-species-shaders'; grp.visible = false;
+  const white = new THREE.Color(1, 1, 1);
+  for (const mode of Object.keys(MODES)) {
+    const sp = species.find((s) => s.swim && s.swim.mode === mode); if (!sp) continue;
+    for (const tinted of [false, true]) {
+      const m = buildSpeciesMesh(sp, 1);
+      m.name = `warm-${mode}${tinted ? '-tinted' : ''}`;
+      m.castShadow = !tinted;   // the shadow program; reef-life.js's tinted fish cast none
+      if (tinted) m.setColorAt(0, white);
+      m.setMatrixAt(0, new THREE.Matrix4().makeScale(0.001, 0.001, 0.001));
+      grp.add(m);
+    }
+  }
+  return grp;
+}
+
 // ---------------------------------------------------------------------------------------------
 // 3. Rig resolver: species data (species/*.js) -> the runtime species object.
 // Everything a batch agent writes is data: a body plan, fin set names, a palette or colours and a pattern list. Any

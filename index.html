@@ -87,7 +87,7 @@ import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
 import { createWorld } from './world.js';
 import { withDiscoveries, createDiscoveries } from './discoveries.js';
-import { createSeaLife, SITES as LIFE_SITES } from './sealife.js';
+import { createSeaLife, SITES as LIFE_SITES, ALL_SPECIES as LIFE_SPECIES } from './sealife.js';
 import { createCatchLog } from './catch.js';
 import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
@@ -104,6 +104,7 @@ import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
 import { UI_PX } from './ui-style.js';
 import { prewarmGame, prewarmWanted } from './prewarm.js';             // the loading card: shaders, geometry and textures ready before the first frame
+import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
 import { createMenu } from './menu.js';
@@ -866,6 +867,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // the first frame waits for the prewarm (prewarm.js: loading card, shaders compiled, geometry and textures uploaded); automated browsers skip it unless ?prewarm=1
+if (prewarmWanted()) scene.add(speciesShaderStandIns(LIFE_SPECIES));   // before the prewarm: it draws hidden things once, which links them
 if (prewarmWanted()) prewarmGame({ renderer, scene, camera, post, fx, extra: [() => town.warm(renderer, camera)], log: (s) => { window.__prewarm = s; console.info(`Prewarm ${s.ms} ms, ${s.programs1 - s.programs0} programs, ${s.textures} textures`); } }).catch((e) => console.warn('Prewarm failed: ' + e.message)).finally(() => requestAnimationFrame(frame));
 else requestAnimationFrame(frame);
 // advance(seconds): run the simulation in fixed 1/30 s steps without rendering (for scripted tests).
