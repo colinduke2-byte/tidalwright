@@ -369,7 +369,7 @@ const definitions = [
   [32,"smoke-over-breakfast","Smoke over breakfast","Smoke a fish in your own smokehouse on Driftwood Key.",4,false],
   [33,"room-to-settle","Room to settle","Welcome a settler who has a house in their preferred size, their requested feature and a place to work.",4,false],
   [34,"water-through-glass","Water through glass","Complete the Driftwood Key aquarium and add your first eligible aquarium fish.",4,false],
-  [35,"back-to-the-shore","Back to the shore","Release an animal after it completes recovery at the Driftwood Key care pen.",4,false],
+  [35,"back-to-the-shore","Back to the shore","Release an animal after it completes recovery in a care pen.",4,false],
   [36,"hot-off-the-grill","Hot off the grill","Cook a dish that uses fish and collect the finished meal.",5,false],
   [37,"fresh-at-the-quay","Fresh at the quay","Sell a striped mullet at Gullhaven's quay while it is still on ice.",5,false],
   [38,"paid-both-ways","Paid both ways","Make a profit on cargo both ways between the same two islands.",5,false],

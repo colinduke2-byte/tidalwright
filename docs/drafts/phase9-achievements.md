@@ -42,7 +42,7 @@ visible and describe what you find without saying what it means.
 | 32 | Smoke over breakfast | Collect the first batch of fish cured in your own smokehouse. | Home and village | Uncommon | No | A row of fish hanging above a smoke tray. |
 | 33 | Room to settle | Welcome a settler who has a house in their preferred size, their requested feature and a place to work. | Home and village | Uncommon | No | A settler's chest beside an open front door. |
 | 34 | Water through glass | Complete the Driftwood Key aquarium and add your first eligible aquarium fish. | Home and village | Rare | No | A small fish seen through a viewing pane. |
-| 35 | Back to the shore | Release an animal after it completes recovery at the Driftwood Key care pen. | Home and village | Rare | No | A healed shorebird lifting off beside the pen. |
+| 35 | Back to the shore | Release an animal after it completes recovery in a care pen. | Home and village | Rare | No | A healed shorebird lifting off beside the pen. |
 | 36 | Hot off the grill | Cook a fish you caught and collect the finished meal. | Trade and cooking | Common | No | A whole fish on a grill over coals. |
 | 37 | Fresh at the quay | Sell the iced mullet at Gullhaven's market before its freshness timer runs out. | Trade and cooking | Common | No | A mullet on a bed of ice. |
 | 38 | Paid both ways | Complete profitable cargo sales on both legs of a round trip between two islands. | Trade and cooking | Uncommon | No | A hold with two different stacks of cargo. |
