@@ -667,7 +667,8 @@ export function buildSpeciesMesh(sp, count) {
 // menus), so the first fish of each mode compiled its toon program and its swimming shadow program during play: the
 // Set sail hitch (7 programs in the frame after Set sail on the 9 December trace), and again on the way to Palm Ring,
 // diving and at Gullhaven. This group holds one tiny mesh per mode in each variant play draws: casting a shadow (the
-// depth program), and with per-instance colours (reef-life.js tints its fish). It stays in the scene hidden, so it
+// depth program), and with per-instance colours (reef-life.js tints its fish; encounters.js tints its herds and those
+// of 1.5 m and over cast a shadow, a depth variant of its own). Sharks and the pelagic pools build at load already. It stays in the scene hidden, so it
 // costs nothing per frame; prewarm.js draws hidden things once behind the card, which links all of them. It is never
 // disposed, so the programs stay alive when sealife.js unbuilds a species and builds it again later.
 //   scene.add(speciesShaderStandIns(ALL_SPECIES))   before prewarmGame()
@@ -679,7 +680,7 @@ export function speciesShaderStandIns(species) {
     for (const tinted of [false, true]) {
       const m = buildSpeciesMesh(sp, 1);
       m.name = `warm-${mode}${tinted ? '-tinted' : ''}`;
-      m.castShadow = !tinted;   // the shadow program; reef-life.js's tinted fish cast none
+      m.castShadow = true;   // both depth programs (plain, tinted); a tinted mesh without a shadow links the same toon program
       if (tinted) m.setColorAt(0, white);
       m.setMatrixAt(0, new THREE.Matrix4().makeScale(0.001, 0.001, 0.001));
       grp.add(m);

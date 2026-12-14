@@ -34,6 +34,7 @@ function drawLikePlay({ renderer, scene, camera }) {
     const near = buildSpeciesMesh(sp, 3); near.castShadow = sp.length >= 1; v.push(near);   // sealife.js
     if ((sp.detail ?? 1) === 0) { const far = new THREE.InstancedMesh(buildSpeciesGeometry(sp, true), near.material, 3); far.customDepthMaterial = near.customDepthMaterial; far.castShadow = near.castShadow; v.push(far); }
     const tint = buildSpeciesMesh(sp, 3); tint.castShadow = false; tint.setColorAt(0, new THREE.Color('#ffb066')); v.push(tint);   // reef-life.js
+    const herd = buildSpeciesMesh(sp, 3); herd.castShadow = true; herd.setColorAt(0, new THREE.Color('#ffb066')); v.push(herd);   // encounters.js, 1.5 m and over
     const quiet = buildSpeciesMesh(sp, 3); quiet.castShadow = false; v.push(quiet);   // schools, lagoons, caves, critters
     return v;
   };
