@@ -314,8 +314,13 @@ export function behaviourOf(sp) {
   return b;
 }
 const spOf = (x) => (typeof x === 'string' ? { id: x } : x);
+// Endangered species are catch-and-release whatever the method (docs/drafts/fishing-behaviour-1 and 2, species-uses-2): landed or
+// picked up, measured, photographed and let go, and the scientist's register pays for the record (cooking.js). Never sold.
+// The scalloped hammerhead is in the list for its journal page, but it never takes a bait (sharks.js keeps it a trench school to watch).
+export const ENDANGERED = new Set(['goliath', 'guitarfish', 'nassaugrouper', 'yelloweye', 'giantseabass', 'zebrashark', 'hammerhead', 'pineapplecucumber']);
+export const isEndangered = (sp) => ENDANGERED.has(typeof sp === 'string' ? sp : sp?.id);
 /** 'keep', 'release' (measure, photograph, let go) or 'aquarium' (kept alive for the aquarium when there is one, else let go). */
-export function ruleOf(sp) { sp = spOf(sp); const b = BEHAVIOUR[sp?.id]; return b ? b.rule : sp?.protect ? 'release' : behaviourOf(sp).rule; }
+export function ruleOf(sp) { sp = spOf(sp); if (ENDANGERED.has(sp?.id)) return 'release'; const b = BEHAVIOUR[sp?.id]; return b ? b.rule : sp?.protect ? 'release' : behaviourOf(sp).rule; }
 /** False for release-only and aquarium species: they never go into the bag or the hold. */
 export function canBag(sp) { return ruleOf(sp) === 'keep'; }
 /** Can it be hooked on a rod: the species data says so (bony fish, or rod: true), or the drafts give it a rod fight. Never the crater lake fish. */

@@ -253,6 +253,8 @@ export function economyForTraders(e) {
       return false;
     },
     take(good, n) { const g = gid(good); if (!g || !(n > 0) || e.cargoCount(g) < n) return false; return e.takeCargo(g, n) >= n; },
+    // a deal with a ship moves her home island's supply (economy.js traded): n > 0 the player sold her parcels, n < 0 bought them
+    traded(island, good, n) { const g = gid(good); return !!g && typeof e.traded === 'function' && !!e.traded(island, g, n); },
   };
 }
 

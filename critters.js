@@ -1771,9 +1771,12 @@ export function createCritters({ scene, world, camera, state = null, player = nu
       const sp = g.sp, L = +g.L.toFixed(3), W = +Math.max(0.01, weightOf(sp, g.L)).toFixed(3);
       const entry = { speciesId: sp.id, name: sp.name, length: L, weight: W, method: 'hand' };
       let where = null;
+      const relN = () => (state && state.g && state.g.stats ? state.g.stats.released | 0 : 0), rel0 = relN();
       if (catchLog && catchLog.add) where = catchLog.add(entry);
       else if (state && state.addCatch) where = state.addCatch(entry);
-      if (where) { g.taken = F.day; markTaken(g); stats.gathered++; sighting(sp.id); }
+      // an endangered animal (the prickly redfish) is measured, photographed and put back (catch.js): it counts as found today, not bagged
+      const putBack = !where && relN() > rel0;
+      if (where || putBack) { g.taken = F.day; markTaken(g); stats.gathered++; sighting(sp.id); }
       return true;
     },
   });
