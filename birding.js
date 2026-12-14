@@ -113,19 +113,21 @@ export function whenFor(B) {
 }
 
 /** Where the rare visitors turn up (the field notes' places): the island, how far off its shore (inland: a share of its radius,
- *  over the land), how the bird behaves (birds.js spawnVisitor) and the rumour you hear. kittiwake, petrel and macaw: the notes' own rumours. */
+ *  over the land), how the bird behaves (birds.js spawnVisitor) and the rumour you hear. kittiwake, petrel and macaw: the notes' own rumours.
+ *  The cold-water birds (kittiwake, albatross, skua, gannet, great cormorant, puffin, guillemot) only turn up in the cool green water of
+ *  the kelp forest round Stillwater Rock (Phase 9: the home sea is warm; surfacelife-rules.js SURFACE.cold), never off the warm islands. */
 export const VAGRANTS = {
   gull: { isle: 'cliffs', off: 120, how: 'dip', rumour: 'A big pale gull with pink legs has been standing on the Gullhaven quay since the northerly. The laughing gulls give it room.' },
-  kittiwake: { isle: 'cliffs', off: 200, how: 'dip', rumour: NOTE_RUMOURS.kittiwake },
+  kittiwake: { isle: 'kelprock', off: 300, how: 'dip', rumour: NOTE_RUMOURS.kittiwake },
   whitetern: { isle: 'cays', off: 350, how: 'dip', rumour: 'A small white tern with a black eye has been hovering off the Lantern Cays. Against the sky it looks almost see-through.' },
   shearwater: { isle: 'whalebone', off: 900, how: 'soar', rumour: 'A big shearwater with a wedge-shaped tail has been seen gliding far out beyond Whalebone. It was gone by the next tack.' },
   petrel: { isle: 'whalebone', off: 500, how: 'patter', rumour: NOTE_RUMOURS.petrel },
-  albatross: { isle: 'whalebone', off: 800, how: 'soar', rumour: 'Fishermen talk of a huge white bird gliding off Whalebone without a wingbeat. The storm must have carried it a very long way.' },
-  skua: { isle: 'whalebone', off: 500, how: 'wheel', rumour: 'A heavy brown bird has been chasing the boobies off Whalebone until they drop their fish. Nobody here has seen one before.' },
-  gannet: { isle: 'whalebone', off: 600, how: 'plunge', rumour: 'There is a big white booby with black wingtips and a yellow head diving off Whalebone. The northerly brought it.' },
-  cormorant: { isle: 'cliffs', off: 60, how: 'surf', rumour: 'A large dark cormorant with a white chin has been diving below Gullhaven\'s cliffs. The fishermen say it is not one of ours.' },
-  puffin: { isle: 'cliffs', off: 450, how: 'surf', rumour: 'A small black and white bird with a striped bill is riding the swell beyond Gullhaven\'s cliffs. It dives when a boat comes near.' },
-  guillemot: { isle: 'cliffs', off: 250, how: 'surf', rumour: 'A dark-backed diving bird with a dagger of a bill is sitting on the water below Gullhaven\'s cliffs. It looks lost.' },
+  albatross: { isle: 'kelprock', off: 520, how: 'soar', rumour: 'Fishermen talk of a huge white bird gliding over the cold water by Stillwater Rock without a wingbeat. The storm must have carried it a very long way.' },
+  skua: { isle: 'kelprock', off: 400, how: 'wheel', rumour: 'A heavy brown bird has been chasing the boobies over the kelp at Stillwater Rock until they drop their fish. Nobody here has seen one before.' },
+  gannet: { isle: 'kelprock', off: 450, how: 'plunge', rumour: 'There is a big white booby with black wingtips and a yellow head diving in the cool water off Stillwater Rock. The northerly brought it.' },
+  cormorant: { isle: 'kelprock', off: 60, how: 'surf', rumour: 'A large dark cormorant with a white chin has been diving below Stillwater Rock, where the water runs cold. The fishermen say it is not one of ours.' },
+  puffin: { isle: 'kelprock', off: 350, how: 'surf', rumour: 'A small black and white bird with a striped bill is riding the swell over the kelp beyond Stillwater Rock. It dives when a boat comes near.' },
+  guillemot: { isle: 'kelprock', off: 250, how: 'surf', rumour: 'A dark-backed diving bird with a dagger of a bill is sitting on the cold green water below Stillwater Rock. It looks lost.' },
   macaw: { isle: 'volcano', inland: 0.45, how: 'wheel', rumour: NOTE_RUMOURS.macaw + ' Some say a Gullhaven trader lost a macaw last season.' },
   kingfisher: { isle: 'mangrove', off: 40, how: 'hover', rumour: 'A blue and white kingfisher with a white collar has been diving in the Tangle Isles channels. It is a long way from its own islands.' },
 };

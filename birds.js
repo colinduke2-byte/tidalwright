@@ -23,6 +23,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { ISLANDS, CLIMATE, islandNear } from './atlas.js';
 import { Body, M, segM, quad, sph, cyl, cone, harvestPropsTop, seaward, pickSpread, nearList, writeTRS, PAL_SLOTS } from './island-life.js';
 import { BIRD_NOTES } from './bird-notes.js';
+import { SURFACE } from './surfacelife-rules.js';   // Phase 9 G: water rings round wading birds
 
 // ---------------------------------------------------------------------------------------------
 // 1. Helpers
@@ -56,7 +57,7 @@ export const BIRDS = [
     sh: { s: 1 }, F: FL(9, 2.6, 0.75, 0.5, 0.6, 1.3), stand: -0.12, where: 'On the home dock, in Gullhaven harbour, and following boats near land.',
     facts: ['Gulls eat almost anything and follow fishing boats for scraps.', 'Young gulls are mottled brown and take four years to turn grey and white.'] },
   { id: 'kittiwake', kit: 'sea', name: 'Black-legged kittiwake', latin: 'Rissa tridactyla', call: 'kittiwake', pal: ['#f6f6f3', '#b4bec6', '#111114', '#e8d040', '#f8f8f6', '#1a1a1a'],
-    sh: { s: 0.8, span: 1.05, beak: 0.8, leg: 0.6, fork: 0.25 }, F: FL(9, 3, 0.8, 0.45, 0.5, 1.5), stand: -0.15, vagrant: true, rarity: 'rare', where: 'A cold-water gull. Now and then a winter storm blows one south to Gullhaven harbour or the open sea.',
+    sh: { s: 0.8, span: 1.05, beak: 0.8, leg: 0.6, fork: 0.25 }, F: FL(9, 3, 0.8, 0.45, 0.5, 1.5), stand: -0.15, vagrant: true, rarity: 'rare', where: 'A cold-water gull. Now and then a winter storm blows one south, and it keeps to the cool water round Stillwater Rock.',
     facts: ['Its name is its call: kitti-waake.', 'Kittiwakes build mud and grass nests on ledges barely wider than the nest.'] },
   { id: 'tern', kit: 'sea', name: 'Common tern', latin: 'Sterna hirundo', call: 'tern', pal: ['#f6f6f2', '#cfd8de', '#6b7278', '#e0402a', '#26262a', '#e0402a'],
     sh: { s: 0.72, span: 1.1, beak: 1.05, neck: 0.9, leg: 0.5, tail: 1.4, fork: 0.7 }, F: FL(8, 3.2, 0.85, 0.25, 0.4, 1.8), stand: -0.1, where: 'Hovering and diving over the Palm Ring lagoon and the home reef.',
@@ -80,10 +81,10 @@ export const BIRDS = [
     sh: { s: 0.36, span: 0.95, leg: 1.3, tail: 0.9 }, F: FL(6, 6, 0.7, 0.35, 0.2, 2.4), stand: -0.05, where: 'Pattering on the water in open sea, often in a boat\'s wake.',
     facts: ['Storm petrels hover with their feet pattering on the water, as if walking on it.', 'One of the most numerous birds on Earth, and smaller than a sparrow in weight.'] },
   { id: 'albatross', kit: 'sea', name: 'Wandering albatross', latin: 'Diomedea exulans', call: null, pal: ['#f8f8f6', '#ecece8', '#2e2e34', '#f0b0a0', '#f8f8f6', '#e8b0a8'],
-    sh: { s: 1.85, span: 1.75, chord: 0.7, beak: 1.35 }, F: FL(13, 1.2, 0.35, 1, 0.25, 0.45, 2.6), stand: -0.1, vagrant: true, rarity: 'rare', where: 'A bird of the cold southern ocean. A great gale can carry one north, to glide over the open sea off Whalebone.',
+    sh: { s: 1.85, span: 1.75, chord: 0.7, beak: 1.35 }, F: FL(13, 1.2, 0.35, 1, 0.25, 0.45, 2.6), stand: -0.1, vagrant: true, rarity: 'rare', where: 'A bird of the cold southern ocean. A great gale can carry one north, to glide over the cool water round Stillwater Rock.',
     facts: ['The widest wings of any living bird: over three metres tip to tip.', 'Albatross ride the wind over the waves for hours without a single wingbeat.', 'They need a running start into the wind to take off.'] },
   { id: 'skua', kit: 'sea', name: 'Great skua', latin: 'Stercorarius skua', call: 'skua', pal: ['#6b5440', '#5a4534', '#3a2c22', '#2a2a2a', '#5e4a38', '#2a2a2a'],
-    sh: { s: 1.1, span: 0.95, beak: 0.9, neck: 0.9 }, F: FL(10, 2.8, 0.7, 0.4, 0.4, 1.4), stand: -0.15, vagrant: true, rarity: 'rare', where: 'A northern bird that wanders far. After a storm one may turn up chasing the terns at Lantern Cays.',
+    sh: { s: 1.1, span: 0.95, beak: 0.9, neck: 0.9 }, F: FL(10, 2.8, 0.7, 0.4, 0.4, 1.4), stand: -0.15, vagrant: true, rarity: 'rare', where: 'A northern bird that wanders far. After a storm one may turn up chasing the boobies over the cool water at Stillwater Rock.',
     facts: ['Skuas chase other seabirds until they drop or cough up their fish.', 'They dive at the heads of anyone who walks near their nest.'] },
   { id: 'frigate', kit: 'sea', name: 'Magnificent frigatebird', latin: 'Fregata magnificens', call: null, pal: ['#1d1d24', '#26262e', '#141418', '#8a8e96', '#1d1d24', '#2a2a30'],
     sh: { s: 1.35, span: 1.6, chord: 0.75, beak: 1.5, neck: 0.8, tail: 1.8, fork: 0.9, droop: 0.35, leg: 0.6 }, F: FL(9, 1.4, 0.5, 0.99, 0.9, 0.5), stand: -0.1, where: 'High over the boat at sea, over Palm Ring and Emberpeak, and patrolling round Whalebone.',
@@ -96,16 +97,16 @@ export const BIRDS = [
     sh: { s: 1.3, span: 1.08, beak: 1.15, tail: 1.2 }, F: FL(12, 2.8, 0.7, 0.55, 0.25, 1.0), stand: -0.35, vagrant: true, rarity: 'rare', where: 'A cold-water cousin of the boobies. Storm-blown birds sometimes plunge-dive off Stillwater Rock.',
     facts: ['Gannets hit the water at nearly 90 km/h, wings folded back like an arrow.', 'Air sacs under the skin cushion the impact.'] },
   { id: 'cormorant', kit: 'dive', name: 'Great cormorant', latin: 'Phalacrocorax carbo', call: null, pal: ['#1c1d22', '#2b2a24', '#15161a', '#c8a050', '#1c1d22', '#1c1d22'],
-    sh: { s: 1.15, span: 0.9, neck: 1.45, leg: 0.6, droop: 0.25 }, F: FL(11, 4, 0.7, 0.1, 0.1, 1.2, 1.2), stand: -0.75, where: 'Drying their wings on the rocks of Stillwater Rock, and diving from the water below it.',
+    sh: { s: 1.15, span: 0.9, neck: 1.45, leg: 0.6, droop: 0.25 }, F: FL(11, 4, 0.7, 0.1, 0.1, 1.2, 1.2), stand: -0.75, where: 'A cold-water bird. A storm-blown one dries its wings on the rocks of Stillwater Rock and dives in the cool water below it.',
     facts: ['Cormorant feathers soak through, so they sink easily to hunt; afterwards they hang their wings out to dry.', 'They chase fish underwater with their feet.'] },
   { id: 'pelican', kit: 'dive', name: 'Brown pelican', latin: 'Pelecanus occidentalis', call: null, pal: ['#8d8a82', '#7b7368', '#3a3632', '#d9a55a', '#f1e6c0', '#3a3632'],
     sh: { s: 1.6, span: 1.15, beak: 3.2, neck: 1.25, leg: 0.75, depth: 1.6 }, F: FL(8, 1.6, 0.6, 0.7, 0.3, 0.8, 1.0), stand: -0.3, where: 'On the lighthouse ruin of Lantern Cays, and diving along its sandbar.',
     facts: ['The pouch can hold three times as much as the stomach.', 'Pelicans glide in lines just above the waves, riding the air the swell pushes up.'] },
   { id: 'puffin', kit: 'dive', name: 'Atlantic puffin', latin: 'Fratercula arctica', call: 'puffin', pal: ['#f6f4f0', '#18181c', '#121214', '#e8602a', '#e8e6e2', '#f08a3a'],
-    sh: { s: 0.55, span: 0.62, chord: 0.9, beak: 1.05, depth: 2.6, fat: 1.35, leg: 0.55, neck: 0.7 }, F: FL(14, 7, 0.75, 0.05, 0.05, 1.6, 0.9), stand: -0.95, north: true, where: 'Not in these warm waters: puffins nest on cold northern coasts.',
+    sh: { s: 0.55, span: 0.62, chord: 0.9, beak: 1.05, depth: 2.6, fat: 1.35, leg: 0.55, neck: 0.7 }, F: FL(14, 7, 0.75, 0.05, 0.05, 1.6, 0.9), stand: -0.95, north: true, where: 'Not in the warm home sea: puffins nest on cold northern coasts. A storm-blown one rides the cool water round Stillwater Rock.',
     facts: ['A puffin can carry a dozen small fish crosswise in its bill.', 'They beat their wings up to 400 times a minute.'] },
   { id: 'guillemot', kit: 'dive', name: 'Common guillemot', latin: 'Uria aalge', call: 'guillemot', pal: ['#f4f2ee', '#3a3630', '#2a2622', '#1a1a1a', '#3a3630', '#2a2622'],
-    sh: { s: 0.75, span: 0.68, chord: 0.9, beak: 1.2, fat: 1.25, leg: 0.5, neck: 0.85 }, F: FL(14, 6, 0.7, 0.05, 0.05, 1.4, 0.9), stand: -0.95, north: true, where: 'Not in these warm waters: guillemots nest on cold northern cliffs.',
+    sh: { s: 0.75, span: 0.68, chord: 0.9, beak: 1.2, fat: 1.25, leg: 0.5, neck: 0.85 }, F: FL(14, 6, 0.7, 0.05, 0.05, 1.4, 0.9), stand: -0.95, north: true, where: 'Not in the warm home sea: guillemots nest on cold northern cliffs. A storm-blown one sits on the cool water round Stillwater Rock.',
     facts: ['Guillemots nest on bare rock ledges; their pointed eggs roll in a circle instead of off the edge.', 'The chicks jump off the cliff before they can fly.'] },
   // ---- land birds (kit 'land')
   { id: 'macaw', kit: 'land', name: 'Scarlet macaw', latin: 'Ara macao', call: 'macaw', pal: ['#d82a20', '#2a6ad8', '#1e3a9a', '#f2eee6', '#d82a20', '#5a5a5a'],
@@ -760,6 +761,17 @@ function wheeler(a, dt, E) {
       return;
     }
     case 'pull': a.tm -= dt; fly(a, a.x + Math.sin(a.yaw) * 30, P.orbit.y, a.z + Math.cos(a.yaw) * 30, F.speed, dt, E, 1); if (a.tm <= 0) { a.st = 'fly'; a.oa = Math.atan2(a.x - P.orbit.x, a.z - P.orbit.z); } return;
+    case 'chase': {   // piracy (Phase 9 G): a frigatebird drops on a booby climbing away with a fish and harries it until it lets go
+      const T = a.prey; a.tm -= dt;
+      if (!T || T.vis === false || a.tm <= 0) { a.st = 'pull'; a.tm = 4; a.prey = null; return; }
+      const d = fly(a, T.x - Math.sin(T.yaw) * 1.5, T.y + 1.2, T.z - Math.cos(T.yaw) * 1.5, F.speed * 1.5, dt, E, 1);
+      a.roll = clamp(a.roll * 1.4, -1.1, 1.1); a.fan = 0.7;
+      if (d < 3) {   // the booby jinks and gives up its fish; the frigatebird swoops after it and climbs away
+        T.yaw += (R() < 0.5 ? -1 : 1) * (0.8 + R() * 0.8); T.tm = Math.max(T.tm || 0, 1.2); E.stats.piracy = (E.stats.piracy || 0) + 1;
+        a.st = 'pull'; a.tm = 4; a.prey = null;
+      }
+      return;
+    }
   }
   if (P.mode === 'thermal') {   // circle up inside a thermal, then glide off to the next one
     if (a.thx == null) { a.thx = P.orbit.x; a.thz = P.orbit.z; a.orY = P.orbit.y; }
@@ -780,6 +792,7 @@ function wheeler(a, dt, E) {
   if (P.mode === 'hover' && R() < dt / 25) { a.st = 'hover'; a.tm = 2.5 + R() * 3; }
   if (P.sit && R() < dt / 70 && E.g(a.x, a.z) < -3 && a.dp > 40) { a.st = 'sitdown'; a.tx = a.x + Math.sin(a.yaw) * 45; a.tz = a.z + Math.cos(a.yaw) * 45; }
   if (P.mode === 'stoop' && P.prey && P.prey.st === 'fly' && R() < dt / 40 && a.y > P.prey.y + 20) { a.st = 'stoop'; a.tm = 8; }
+  if (P.pirate && a.G && R() < dt / 12) for (const b of a.G.members) if (b !== a && b.st === 'up' && b.B.id !== 'frigate' && b.vis !== false && hyp(b.x - a.x, b.z - a.z) < 90) { a.st = 'chase'; a.prey = b; a.tm = 7; break; }
   if (P.call && R() < dt / (P.callEvery ?? 30)) E.call(P.call, a.x, a.y, a.z);
 }
 
@@ -814,6 +827,16 @@ function diver(a, dt, E) {
       else if (a.y > 5) { a.st = P.hover ? 'hover' : 'dive'; a.ht = 0.6 + R() * 0.8; a.v = Math.min(a.v, 12); a.aim = P.ball ? Math.atan2(P.orbit.x - a.x + (R() - 0.5) * 6, P.orbit.z - a.z + (R() - 0.5) * 6) : null; }   // hover and dive turn onto the aim
     }
   }
+}
+
+/** Rings round the legs of a wading bird standing in water (Phase 9 G): often while it walks, now and then while it stands. */
+function wadeRings(a, dt, E) {
+  if (a.vis === false || a.st === 'fly' || a.st === 'takeoff' || a.st === 'roost' || a.st === 'runup' || a.y > E.g(a.x, a.z) + 0.3) { a.rpx = a.x; a.rpz = a.z; return; }
+  const w = E.sea(a.x, a.z) - E.g(a.x, a.z);
+  const moved = hyp(a.x - (a.rpx ?? a.x), a.z - (a.rpz ?? a.z)); a.rpx = a.x; a.rpz = a.z;
+  if (w < 0.04 || w > 1.4) return;
+  a.rt = (a.rt ?? R() * 2) - dt;
+  if (a.rt <= 0) { const walk = moved > dt * 0.05, W = SURFACE.ripples.wadeEvery; a.rt = walk ? W[0] * (0.7 + R() * 0.6) : W[1] * (0.6 + R() * 0.8); E.ripple(a.x, a.z, (walk ? 0.8 : 0.55) * a.s, 'wade'); }
 }
 
 // ---- herons, egrets and spoonbills: stalk the shallows, freeze, stab (spoonbills sweep); egrets roost in the mangroves at dusk
@@ -1422,6 +1445,10 @@ function follower(a, dt, E) {
   fly(a, tx, ty, tz, clamp(G.speed + d * 0.7 - 1, a.F.speed * 0.7, a.F.speed * 2.4), dt, E, d > 25 ? 1 : 0);
   if (a.role === 'high') { a.flapping = false; return; }
   if (G.lure && R() < dt / 7) { a.st = 'lineup'; a.tx = G.lure.x + (R() - 0.5) * 3; a.tz = G.lure.z + (R() - 0.5) * 3; a.tm = 10; }
+  else if (a.role === 'bow' && G.fish && G.fish.length && R() < dt / 3) {   // flying fish up off the bow (pelagic.js): dive where one will land
+    const f = G.fish[(R() * G.fish.length) | 0], lead = 1.2;
+    a.st = 'lineup'; a.tx = f.x + Math.sin(f.yaw) * f.v * lead; a.tz = f.z + Math.cos(f.yaw) * f.v * lead; a.tm = 6; E.stats.fishDives = (E.stats.fishDives || 0) + 1;
+  }
   else if (a.role === 'bow' && G.speed > 3 && R() < dt / 14) { a.st = 'lineup'; a.tx = G.x + s * 28 + c * (R() - 0.5) * 12; a.tz = G.z + c * 28 - s * (R() - 0.5) * 12; a.tm = 6; }
 }
 // Shearwaters skimming the swell in a loose line. G = { x, z, hx, hz (unit heading), v }.
@@ -1572,7 +1599,12 @@ const MIX = {
     follow: [['redfoot', 'bow'], ['laughing', 'stern'], ['laughing', 'stern']], raft: ['audubon', 'audubon'] },
   west: { work: ['booby', 'booby', 'noddy', 'noddy', 'laughing', 'royaltern'], high: 'frigate',
     follow: [['booby', 'bow'], ['laughing', 'stern'], ['laughing', 'stern']], raft: ['audubon', 'noddy'] },
+  // Phase 9 G: fry close to the beaches (pelagic.js 'fry' balls): brown pelicans plunging, laughing gulls waiting round them
+  // to snatch what spills from the pouch, a royal tern or two
+  inshore: { work: ['pelican', 'laughing', 'pelican', 'laughing', 'pelican', 'royaltern'], high: 'frigate' },
 };
+/** The mix of birds that works a bait ball: inshore fry draw pelicans, open-sea balls the region's birds. */
+export const workMixFor = (b) => (b && b.inshore ? 'inshore' : regionAt(b.x, b.z));
 const regionAt = (x, z) => (z > 3600 || hyp(x - 700, z - 5700) < 2400 ? 'cold' : x < -1000 && z < -300 ? 'west' : 'warm');
 const DIP = new Set(['noddy', 'sooty', 'gull', 'kittiwake', 'skua', 'laughing', 'bridled']);
 const HOME_FLIGHT = { home: ['laughing'], atoll: ['frigate', 'pelican', 'royaltern'], volcano: ['wcpigeon'], mangrove: ['ibis', 'egret', 'wcpigeon'], cliffs: ['tropicbird', 'laughing'], cays: ['noddy', 'laughing', 'royaltern'], kelprock: ['booby', 'noddy'], whalebone: ['audubon', 'masked'] };
@@ -1595,6 +1627,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     g: (x, z) => world.groundAt(x, z),
     sea: (x, z) => (ocean && ocean.heightAt ? ocean.heightAt(x, z, E.t) : 0),
     splash: (x, y, z, s) => { stats.splashes++; const L = islandLife && islandLife._E; if (L && L.splash) L.splash(x, y, z, s); },
+    ripple: (x, z, s, mode) => { const r = pelagic && pelagic.ripples; if (r) { stats.ripples = (stats.ripples || 0) + 1; r.add(x, z, s, mode); } },   // water rings (pelagic.js, ripples.js)
     call: (kind, x, y, z) => { if (sound && kind) sound.call(kind, x, y, z, camera); if (hooks.call && kind) hooks.call(kind, x, y, z); },
   };
   const hooks = { call: null, page: null };   // birding.js: hears every call (to name its direction) and draws the Birds page as the life list
@@ -1627,7 +1660,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   const count = (kind) => { let n = 0; for (const G of groups) if (G.kind === kind) n++; return n; };
   function spawnFollow(reg, nearLand) {
     const h = boat.heading, list = nearLand ? [['laughing', 'stern'], ['laughing', 'stern'], ['laughing', 'stern']] : MIX[reg].follow;
-    const G = newGroup('follow', { x: boat.position.x, z: boat.position.z, h, speed: 0, lure: null, lureP: { x: 0, z: 0 }, leaveT: 0 });
+    const G = newGroup('follow', { x: boat.position.x, z: boat.position.z, h, speed: 0, lure: null, lureP: { x: 0, z: 0 }, leaveT: 0, fish: null, fishL: [] });
     list.forEach(([id, role], i) => {
       const th = h + Math.PI + (R() - 0.5) * 1.2, d = 70 + R() * 60;
       addSea(G, id, follower, G.x + Math.sin(th) * d, 18 + R() * 8, G.z + Math.cos(th) * d, { role, dir: R() < 0.5 ? -1 : 1, yaw: h,
@@ -1635,18 +1668,18 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     });
   }
   function spawnWork(b) {
-    const M = MIX[regionAt(b.x, b.z)], n = 8 + ((R() * 5) | 0);
+    const mix = workMixFor(b), M = MIX[mix], n = mix === 'inshore' ? 6 + ((R() * 3) | 0) : 8 + ((R() * 5) | 0);
     const G = newGroup('work', { x: b.x, z: b.z, orbit: { x: b.x, z: b.z, r: 14, y: 13, dy: 3 }, high: { x: b.x, z: b.z, r: 35, y: 34, dy: 5 }, lostT: 0, ldx: 0, ldz: 0 });
     for (let k = 0; k < n; k++) {
       const id = M.work[k % M.work.length], B = BY[id], th = R() * TAU, d = 120 + R() * 220, orR = 8 + R() * 12, dir = R() < 0.5 ? -1 : 1;
-      const style = DIP.has(id) ? 'dip' : 'plunge';
-      addSea(G, id, diver, b.x + Math.sin(th) * d, 22 + R() * 10, b.z + Math.cos(th) * d, { P: { orbit: G.orbit, every: 2.5 + R() * 3, shy: 3, ball: true, style, hover: id === 'tern' || id === 'royaltern', call: id === 'tern' || id === 'sooty' || id === 'royaltern' || id === 'laughing' ? B.call : null },
-        orR, orY: (B.kit === 'dive' ? 17 : 11) + R() * 6, ow: dir * B.F.speed / orR * 0.9, oa: R() * TAU, tm: R() * 4, yaw: th + Math.PI });
+      const style = DIP.has(id) ? 'dip' : 'plunge', pel = id === 'pelican';   // pelicans dive from lower, sit a while after each dive
+      addSea(G, id, diver, b.x + Math.sin(th) * d, 22 + R() * 10, b.z + Math.cos(th) * d, { P: { orbit: G.orbit, every: pel ? 6 + R() * 5 : 2.5 + R() * 3, shy: 3, ball: true, style, float: pel, hover: id === 'tern' || id === 'royaltern', call: id === 'tern' || id === 'sooty' || id === 'royaltern' || id === 'laughing' ? B.call : null },
+        orR, orY: pel ? 8 + R() * 4 : (B.kit === 'dive' ? 17 : 11) + R() * 6, ow: dir * B.F.speed / orR * 0.9, oa: R() * TAU, tm: R() * 4, yaw: th + Math.PI });
     }
     const nh = 1 + (R() < 0.5 ? 1 : 0);
     for (let k = 0; k < nh; k++) {
       const B = BY[M.high], th = R() * TAU, orR = 25 + R() * 20, dir = R() < 0.5 ? -1 : 1;
-      addSea(G, M.high, wheeler, b.x + Math.sin(th) * 250, 45, b.z + Math.cos(th) * 250, { P: { orbit: G.high }, orR, orY: 30 + R() * 12, ow: dir * B.F.speed / orR, oa: th });
+      addSea(G, M.high, wheeler, b.x + Math.sin(th) * 250, 45, b.z + Math.cos(th) * 250, { P: { orbit: G.high, pirate: true }, orR, orY: 30 + R() * 12, ow: dir * B.F.speed / orR, oa: th });
     }
     stats.workSpawned = (stats.workSpawned || 0) + 1;
     return G;
@@ -1742,6 +1775,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
         if (hyp(boat.position.x - G.x, boat.position.z - G.z) > 150) return false;   // the boat jumped (respawn, fast travel): a fresh group spawns next to it
         G.x = boat.position.x; G.z = boat.position.z; G.h = boat.heading; G.speed = Math.abs(boat.speed);
         G.lure = null;
+        G.fish = !G.leaving && pelagic && pelagic.flyingFish ? pelagic.flyingFish(G.fishL) : null;
         if (!G.leaving && getFishing) { const f = getFishing(), L = f && f.lookAt; if (L && G.speed > 1.0) { G.lureP.x = L.x; G.lureP.z = L.z; G.lure = G.lureP; } }
         if (G.leaving) { G.leaveT += dt; return G.leaveT < 25; }
         return true;
@@ -1787,7 +1821,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   function stepAgent(a, dt) {
     const dx = a.x - E.px, dz = a.z - E.pz;
     a.dp = Math.sqrt(dx * dx + dz * dz); a.d3 = Math.sqrt(a.dp * a.dp + (a.y - E.py) * (a.y - E.py));
-    if (a.d3 < SIM_R || a.always) a.brain(a, dt, E);
+    if (a.d3 < SIM_R || a.always) { a.brain(a, dt, E); if (a.B.kit === 'wader') wadeRings(a, dt, E); }
     if (a.vis) unsnap(a, dt, drawFrame);   // every frame, drawn or not, so a bird panned into view mid-turn is still smooth
   }
   function drawAgent(a, cp, maxD) {

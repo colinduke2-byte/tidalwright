@@ -13,11 +13,19 @@
 //   pelagic.update(dt, t, focus, mode)   once per frame (also while paused, so the sea stays alive behind menus)
 //   pelagic.stats                        { agents, groups, visible, tris, byKind }
 //   pelagic.groups()                     active groups [{ kind, x, z, n }] (tests)
+//   pelagic.flyingFish(out)              flying fish in the air right now [{ x, y, z, yaw, v }] (birds.js: boobies dive on them)
+//   pelagic.ripples                      the water rings (ripples.js): anything may add one with pelagic.ripples.add(x, z, size, mode)
+// Phase 9 (wave 2 G, surfacelife-rules.js holds the numbers): flying fish fan out from the bow and some taxi for a second
+// glide; turtles breathe with the head out of the water; the shallows near the islands have their own layer of 90 m cells
+// with grazing turtles, southern stingrays on the sand, cruising (and now and then leaping) spotted eagle rays and patches
+// of inshore fry for the pelicans; little tunny leap out of the bait balls; rings spread where anything breaks the surface.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
-import { speciesById, buildSpeciesMesh } from './sealife.js';
+import { speciesById, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
 import { libGeo, mats as shoreMats } from './shore.js';
-import { turnRef } from './swimbend.js';   // bodies curve into turns
+import { turnRef, bendAttr } from './swimbend.js';   // bodies curve into turns
+import { SURFACE, span, glideY, glidePitch, leapY, leapPitch, shallowKind, eagleDepth, breathY } from './surfacelife-rules.js';
+import { createRipples } from './ripples.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -251,7 +259,7 @@ function weedGeometry() {
 }
 
 // ---- behaviours ------------------------------------------------------------------------------------------------------
-const ORBIT = 1, BAIT = 2, BIRD = 3, REST = 4, TURTLE = 5, JELLY = 6, FLY = 7, MAT = 8, FOLLOW = 9;
+const ORBIT = 1, BAIT = 2, BIRD = 3, REST = 4, TURTLE = 5, JELLY = 6, FLY = 7, MAT = 8, FOLLOW = 9, STING = 10, EAGLE = 11, TUNNY = 12;
 const MAX_AGENTS = 900, MAX_GROUPS = 140, GROUP_CAP = 72;
 const CELL = 200, CELL_R = 2;   // background life in 200 m cells, 5 x 5 around the focus
 const LM_NEAR = 340, LM_FAR = 760;   // landmark life: underwater kinds wake within 340 m, surface kinds within 760 m
@@ -267,13 +275,19 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
 
   // pools: one instanced mesh per kind of animal
   const pools = {};
-  function speciesPool(key, id, cap, vis, scale = 1) {
+  function speciesPool(key, id, cap, vis, scale = 1, lo = false) {
     const sp = speciesById(id); if (!sp) { console.info(`Pelagic: species ${id} is missing; skipped.`); return; }
-    const mesh = buildSpeciesMesh(sp, cap); mesh.name = 'pelagic-' + key;
+    let mesh = buildSpeciesMesh(sp, cap);
+    if (lo) {   // the low-detail body (as schools.js draws far fish): small animals seen from the deck need no more
+      const geo = buildSpeciesGeometry(sp, true), sw = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+      sw.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aSwim', sw); geo.setAttribute('aBend', bendAttr(cap)); geo.setAttribute('aArch', bendAttr(cap));
+      const full = mesh; mesh = new THREE.InstancedMesh(geo, full.material, cap); full.geometry.dispose();
+    }
+    mesh.name = 'pelagic-' + key;
     pools[key] = new Pool(root, mesh, (sp.show ?? 1) * scale, vis); pools[key].ref = turnRef(sp.length);
   }
   speciesPool('bait', 'sardine', 300, 320);
-  speciesPool('turtle', 'turtle', 16, 420);
+  speciesPool('turtle', 'turtle', 20, 420);   // 16 in open water and at the gardens, up to 4 more grazing the shallows
   speciesPool('manta', 'manta', 8, 380);
   speciesPool('shark', 'blacktip', 10, 300);
   speciesPool('whaleshark', 'whaleshark', 2, 420);
@@ -281,6 +295,11 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   speciesPool('jack', 'amberjack', 24, 300);
   speciesPool('grouper', 'goliath', 2, 200);
   speciesPool('fly', 'flyingfish', 20, 500);
+  // Phase 9 G: the shallows and the bait balls (three draw calls; the rings are the fourth)
+  speciesPool('stingray', 'stingray', 8, 140, 1, true);
+  speciesPool('eagleray', 'eagleray', 5, 170);
+  speciesPool('tunny', 'littletunny', 8, SURFACE.tunny.near, 1, true);
+  const ripples = createRipples({ scene: root, ocean, camera });
   { const e = libGeo('gull'); pools.gull = new Pool(root, new THREE.InstancedMesh(e.geo, shoreMats().flap, 64), 1, 900); pools.gull.mesh.name = 'pelagic-gulls'; }
   { const mesh = new THREE.InstancedMesh(jellyGeometry(), jellyMaterial(), 140); mesh.name = 'pelagic-jelly'; mesh.renderOrder = 0;   // seen from the boat: before the sea (order 1), which then tints them
     const c = new THREE.Color(), J = ['#cfe8ff', '#f4c6e6', '#d8c8ff', '#bff2e8', '#ffe0b8'];
@@ -291,10 +310,10 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
 
   // agents and groups, preallocated
   const A = []; for (let i = 0; i < MAX_AGENTS; i++) A.push({ on: false, pool: null, i: -1, beh: 0, g: null, r: 0, w: 0, a: 0, ph: 0, s: 1, ox: 0, oy: 0, oz: 0, bob: 0, f: 1,
-    x: 0, y: 0, z: 0, yaw: 0, pitch: 0, st: 0, t: 0, k: 0, sx: 0, sy: 0, sz: 0, vx: 0, vz: 0, vis: false });
+    x: 0, y: 0, z: 0, yaw: 0, pitch: 0, st: 0, t: 0, k: 0, sx: 0, sy: 0, sz: 0, vx: 0, vz: 0, vis: false, pt: 0, lt: 0, w2: 0, taxi: false });
   const freeA = []; for (let i = MAX_AGENTS - 1; i >= 0; i--) freeA.push(A[i]);
   const live = [];   // active agents (array reused, order not kept)
-  const GR = []; for (let i = 0; i < MAX_GROUPS; i++) GR.push({ on: false, kind: '', key: 0, spot: null, x: 0, z: 0, ox: 0, oz: 0, gy: 0, bx: 0, by: -2.5, bz: 0, ph: 0, n: 0, ag: new Array(GROUP_CAP).fill(null), stamp: 0, far: LM_NEAR });
+  const GR = []; for (let i = 0; i < MAX_GROUPS; i++) GR.push({ on: false, kind: '', key: 0, spot: null, x: 0, z: 0, ox: 0, oz: 0, gy: 0, bx: 0, by: -2.5, bz: 0, ph: 0, n: 0, ag: new Array(GROUP_CAP).fill(null), stamp: 0, far: LM_NEAR, cx: 0, cz: 0, hd: 0, strikeT: 0, inshore: false, ringT: 0 });
   const freeG = []; for (let i = MAX_GROUPS - 1; i >= 0; i--) freeG.push(GR[i]);
   const groups = [];
   const cells = new Map();     // cell key -> group (background life)
@@ -304,7 +323,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
   function newGroup(kind, x, z, spot) {
     const g = freeG.pop(); if (!g) return null;
     g.on = true; g.kind = kind; g.spot = spot; g.ox = spot ? x - spot.x : 0; g.oz = spot ? z - spot.z : 0; g.x = x; g.z = z; g.n = 0;
-    g.gy = G(x, z); g.ph = rnd() * TAU; g.bx = x; g.bz = z; g.by = -2.5; groups.push(g); return g;
+    g.gy = G(x, z); g.ph = rnd() * TAU; g.bx = x; g.bz = z; g.by = -2.5; g.cx = x; g.cz = z; g.hd = rnd() * TAU; g.strikeT = span(SURFACE.tunny.strikeEvery, rnd()); g.inshore = false; g.ringT = 0;
+    groups.push(g); return g;
   }
   function freeGroup(g) {
     for (let k = 0; k < g.n; k++) { const a = g.ag[k]; if (a && a.on) freeAgent(a); g.ag[k] = null; }
@@ -316,7 +336,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     const a = freeA.pop(); if (!a) return null;
     const i = pool.alloc(); if (i < 0) { freeA.push(a); return null; }
     a.on = true; a.pool = pool; a.i = i; a.beh = beh; a.g = g; a.st = 0; a.t = 0; a.k = 0; a.vis = false; a.s = pool.scale; a.f = 1; a.bob = 0; a.pitch = 0; a.vx = 0; a.vz = 0;
-    a.ph = rnd() * TAU; a.a = rnd() * TAU; a.ox = 0; a.oz = 0; a.py = NaN; a.bk = 0;
+    a.ph = rnd() * TAU; a.a = rnd() * TAU; a.ox = 0; a.oz = 0; a.py = NaN; a.bk = 0; a.pt = 0; a.lt = 0; a.w2 = 0; a.taxi = false;
     if (pool.sw) { pool.sw[i * 2] = rnd() * TAU; pool.sw[i * 2 + 1] = 1; }
     if (g) g.ag[g.n++] = a;
     live.push(a); return a;
@@ -422,18 +442,67 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     return g;
   }
 
+  // ---- the shallows near the islands (Phase 9 G): 90 m cells over 0.9 to 9 m of water, each fixed by its place
+  const shallow = new Map();
+  let shallowTurtles = 0;
+  function spawnShallow(ix, iz) {
+    const S = SURFACE.shallow;
+    const cx = (ix + 0.2 + 0.6 * hash(ix, iz, 11)) * S.cell, cz = (iz + 0.2 + 0.6 * hash(ix, iz, 12)) * S.cell;
+    const gy = G(cx, cz), kind = shallowKind(gy, hash(ix, iz, 13));
+    if (!kind) return null;
+    if (landmarks) for (const s of landmarks.lifeSpots()) if (Math.abs(cx - s.x) < s.r + 40 && Math.abs(cz - s.z) < s.r + 40) return null;
+    let g = null;
+    if (kind === 'turtle') {
+      if (shallowTurtles >= S.maxTurtles) return null;
+      g = newGroup('shallow-turtle', cx, cz, null); if (!g) return null;
+      fillTurtles(g, 1, Math.max(gy + 0.8, -6));
+      const a = g.ag[0]; if (!a) { freeGroup(g); return null; }
+      a.r = SURFACE.turtle.leash; a.x = cx; a.z = cz; a.t = span(SURFACE.turtle.everyShallow, rnd()); a.taxi = true; shallowTurtles++;
+    } else if (kind === 'stingray') {
+      g = newGroup('stingray', cx, cz, null); if (!g) return null;
+      const n = 1 + (hash(ix, iz, 14) < 0.35 ? 1 : 0);
+      for (let k = 0; k < n; k++) { const a = agent('stingray', STING, g); if (!a) break; const th = rnd() * TAU, r = 2 + rnd() * 8;
+        a.x = cx + Math.sin(th) * r; a.z = cz + Math.cos(th) * r; a.yaw = rnd() * TAU; a.y = G(a.x, a.z) + SURFACE.stingray.lie; a.st = 0; a.t = span(SURFACE.stingray.rest, rnd()); a.k = 0; a.f = 0.5; a.s *= 0.85 + rnd() * 0.3; }
+    } else if (kind === 'eagleray') {
+      g = newGroup('eagleray', cx, cz, null); if (!g) return null;
+      const E = SURFACE.eagleray, n = Math.round(span(E.group, hash(ix, iz, 15)));
+      for (let k = 0; k < n; k++) { const a = agent('eagleray', EAGLE, g); if (!a) break;
+        a.ox = k ? (k % 2 ? 1.8 : -1.8) * ((k + 1) >> 1) : 0; a.oz = -2.4 * ((k + 1) >> 1); a.x = cx + a.ox; a.z = cz + a.oz; a.y = eagleDepth(gy); a.yaw = g.hd;
+        a.st = 0; a.t = span(E.leapEvery, rnd()); a.f = 0.35; a.s *= 0.9 + rnd() * 0.2; }
+    } else if (kind === 'fry') {
+      g = newGroup('fry', cx, cz, null); if (!g) return null;
+      fillBait(g, SURFACE.fry.n, SURFACE.fry.depth);
+      for (let k = 0; k < g.n; k++) { const a = g.ag[k]; a.r = span(SURFACE.fry.r, rnd()); a.oy *= 0.3; a.s *= 0.55; a.w *= 1.3; }
+      g.inshore = true; g.ringT = 1 + rnd() * 3;
+    }
+    if (g && g.n === 0) { freeGroup(g); return null; }   // the pool was full
+    return g;
+  }
+  function freeShallow(g) { if (g.kind === 'shallow-turtle') shallowTurtles--; freeGroup(g); }
+
   // ---- the boat's gulls and the flying fish
   let boatG = null, flyT = 4;
+  // A burst comes up off the bow wave, a little ahead and to one side, and fans out away from the boat's line: each fish
+  // turns further from the bow the later it leaves. Some touch down, beat the tail on the water and glide again.
   function spawnFlying(t) {
-    const hd = boat.heading, fx = Math.sin(hd), fz = Math.cos(hd), k = 3 + ((rnd() * 4) | 0);
-    const side = rnd() < 0.5 ? -1 : 1, off = (rnd() - 0.3) * 0.5;
-    const dir = hd + side * (0.35 + rnd() * 0.6), d = 22 + rnd() * 26;
-    const bx = boat.position.x + fx * d + Math.cos(hd) * side * (4 + rnd() * 10) * 0, bz = boat.position.z + fz * d;
+    const F = SURFACE.flying, hd = boat.heading, fx = Math.sin(hd), fz = Math.cos(hd), k = Math.round(span(F.burst, rnd()));
+    const side = rnd() < 0.5 ? -1 : 1, d = span(F.ahead, rnd()), lat = side * span(F.side, rnd());
+    const bx = boat.position.x + fx * d + fz * lat, bz = boat.position.z + fz * d - fx * lat;
     for (let j = 0; j < k; j++) {
       const a = agent('fly', FLY, null); if (!a) break;
-      a.sx = bx + (rnd() - 0.5) * 6; a.sz = bz + (rnd() - 0.5) * 6; a.yaw = dir + (rnd() - 0.5) * 0.25 + off;
-      a.vx = 11 + rnd() * 6; a.k = -j * 0.18 - rnd() * 0.2; a.t = 1.6 + rnd() * 1.6; a.oy = 0.5 + rnd() * 0.9; a.f = 4;
+      a.sx = bx + (rnd() - 0.5) * 4; a.sz = bz + (rnd() - 0.5) * 4;
+      a.yaw = hd + side * span(F.fan, Math.min(1, j / Math.max(1, k - 1) * 0.8 + rnd() * 0.3)) + (rnd() - 0.5) * 0.15;
+      a.vx = span(F.speed, rnd()); a.k = -j * 0.16 - rnd() * 0.2; a.t = span(F.glide, rnd()); a.oy = span(F.height, rnd()); a.f = 4;
+      a.st = 0; a.lt = 0; a.taxi = rnd() < F.taxi; a.w2 = 0;
     }
+  }
+
+  function spawnStrike(g) {
+    const a = agent('tunny', TUNNY, null); if (!a) return;
+    const T = SURFACE.tunny, th = rnd() * TAU, r = 1.5 + rnd() * 4;
+    a.sx = g.bx + Math.sin(th) * r; a.sz = g.bz + Math.cos(th) * r; a.yaw = th + (rnd() < 0.5 ? 1 : -1) * Math.PI / 2 + (rnd() - 0.5) * 0.8;
+    a.t = span(T.leapT, rnd()); a.oy = span(T.leapH, rnd()); a.vx = span(T.leapV, rnd()); a.k = 0; a.f = 5;
+    ripples.add(a.sx, a.sz, 0.7, 'splash');
   }
 
   // ---- per frame
@@ -483,6 +552,15 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
         const ix = Math.floor(key / 4096) - 512, iz = (key % 4096) - 512;
         if (Math.abs(ix - cx) > CELL_R + 1 || Math.abs(iz - cz) > CELL_R + 1) { if (g) freeGroup(g); cells.delete(key); }
       }
+      // the shallows near the islands, in their own smaller cells
+      const S = SURFACE.shallow, qx = Math.floor(fx / S.cell), qz = Math.floor(fz / S.cell);
+      for (let ix = qx - S.r; ix <= qx + S.r; ix++) for (let iz = qz - S.r; iz <= qz + S.r; iz++) {
+        const key = cellKey(ix, iz); if (!shallow.has(key)) shallow.set(key, spawnShallow(ix, iz) || 0);
+      }
+      for (const [key, g] of shallow) {
+        const ix = Math.floor(key / 4096) - 512, iz = (key % 4096) - 512;
+        if (Math.abs(ix - qx) > S.r + 1 || Math.abs(iz - qz) > S.r + 1) { if (g) freeShallow(g); shallow.delete(key); }
+      }
     }
     // gulls that follow the boat while you sail
     const sailing = boat && (mode === 'helm' || mode === 'crew');
@@ -496,8 +574,21 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
       if (sailing && Math.abs(boat.speed) > 3.2 && G(boat.position.x, boat.position.z) < -8) { flyT -= dt * (Math.abs(boat.speed) / 5); if (flyT <= 0) { flyT = 3 + rnd() * 7; spawnFlying(t); } }
     }
 
+    const T = SURFACE.tunny;
     for (const g of groups) {
       if (g.spot) { g.x = g.spot.x + g.ox; g.z = g.spot.z + g.oz; }
+      if (g.kind === 'eagleray') {   // the rays cruise together, turning back before they wander off or reach the beach
+        const E = SURFACE.eagleray; let turn = Math.sin(t * 0.07 + g.ph) * 0.12;
+        const dx = g.x - g.cx, dz = g.z - g.cz;
+        if (dx * dx + dz * dz > E.leash * E.leash) { let df = Math.atan2(-dx, -dz) - g.hd; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df, -0.4, 0.4); }
+        if (G(g.x + Math.sin(g.hd) * 10, g.z + Math.cos(g.hd) * 10) > -1.2) turn += g.ph > Math.PI ? 0.6 : -0.6;
+        g.hd += turn * dt; g.x += Math.sin(g.hd) * E.speed * dt; g.z += Math.cos(g.hd) * E.speed * dt;
+      } else if ((g.kind === 'bait' || g.kind === 'working') && g.n > 0) {   // little tunny leaping out of the ball
+        g.strikeT -= dt;
+        if (g.strikeT <= 0) { g.strikeT = span(T.strikeEvery, rnd()); const dx = g.bx - camPos.x, dz = g.bz - camPos.z; if (dx * dx + dz * dz < T.near * T.near) spawnStrike(g, t); }
+      } else if (g.kind === 'fry') {   // small fish flicking at the top: dimples on the water
+        g.ringT -= dt; if (g.ringT <= 0) { g.ringT = 0.6 + rnd() * 2.5; const th = rnd() * TAU, r = rnd() * 2; ripples.add(g.bx + Math.sin(th) * r, g.bz + Math.cos(th) * r, 0.5, 'wade'); }
+      }
       g.bx = g.x + Math.sin(t * 0.05 + g.ph) * 6; g.bz = g.z + Math.cos(t * 0.04 + g.ph) * 6;
     }
     for (const k in pools) pools[k].shown = 0;
@@ -553,21 +644,31 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           const dx = a.x - g.x, dz = a.z - g.z, d = Math.hypot(dx, dz);
           let turn = Math.sin(t * 0.17 + a.ph) * 0.15;
           if (d > a.r) { const want = Math.atan2(-dx, -dz); let df = want - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df, -0.5, 0.5); }
+          if (a.taxi && G(a.x + Math.sin(a.yaw) * 4, a.z + Math.cos(a.yaw) * 4) > -1.0) { let df = Math.atan2(-dx, -dz) - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df * 2, -0.8, 0.8); }   // a shallow turtle keeps off the beach
           a.yaw += turn * dt;
           // speed, climb and pitch all ease (a.sp, a.vy, a.pitch), so the turtle noses up to breathe and tips back down
           // smoothly instead of flicking its pitch when it reaches the surface or leaves it
           const spT = a.st === 2 ? 0.25 : 0.7; a.sp = (a.sp ?? spT) + (spT - (a.sp ?? spT)) * (1 - Math.exp(-dt * 0.8)); const sp = a.sp;
           a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt;
           a.t -= dt;
-          const surf = H(a.x, a.z, t) - 0.25;
-          let ty = a.oy;
+          // breathing (Phase 9 G): the shell just awash and the head out of the water, nose up, a ring as it breaks the
+          // surface, a small one at each breath and one as it goes down again
+          const TU = SURFACE.turtle, sea = H(a.x, a.z, t), surf = breathY(sea);
+          const hx = a.x + Math.sin(a.yaw) * 0.5 * a.s, hz = a.z + Math.cos(a.yaw) * 0.5 * a.s;
+          let ty = a.taxi ? clamp(G(a.x, a.z) * 0.5, -6, -1.2) : a.oy;   // a.taxi marks a turtle of the shallows: it grazes in mid water
           if (a.st === 0 && a.t <= 0) { a.st = 1; }
-          if (a.st === 1) { ty = surf; if (a.y > surf - 0.3) { a.st = 2; a.t = 5 + rnd() * 4; } }
-          else if (a.st === 2) { ty = surf; if (a.t <= 0) { a.st = 0; a.t = 35 + rnd() * 50; } }
+          if (a.st === 1) { ty = surf; if (a.y > surf - 0.3) { a.st = 2; a.t = span(TU.breathe, rnd()); a.lt = 1.2; ripples.add(hx, hz, 0.9, 'ring'); } }
+          else if (a.st === 2) {
+            ty = surf; a.lt -= dt; if (a.lt <= 0) { a.lt = 1.4 + rnd() * 1.2; ripples.add(hx, hz, 0.45, 'ring'); }
+            if (a.t <= 0) { a.st = 0; a.t = span(a.taxi ? TU.everyShallow : TU.every, rnd()); ripples.add(a.x, a.z, 1.1, 'ring'); }
+          }
           const vyT = clamp((ty - a.y) * (a.st === 2 ? 3 : 1), -0.5, 0.5);
           a.vy = (a.vy ?? vyT) + (vyT - (a.vy ?? vyT)) * (1 - Math.exp(-dt * 2)); a.y += a.vy * dt;
-          if (a.st === 2 && a.y > surf + 0.05) a.y = surf + 0.05;   // breathing: the head at the surface, never lifted out of it
-          const pT = clamp(-Math.atan(a.vy / 0.7) * 0.8, -0.5, 0.5); a.pitch += (pT - a.pitch) * (1 - Math.exp(-dt * 2));
+          if (a.st === 2 && a.y > surf + 0.05) a.y = surf + 0.05;   // breathing: the shell stays in the water, only the head is out
+          if (a.taxi) { const fl = G(a.x, a.z) + 0.45; if (a.y < fl) { a.y = fl; if (a.vy < 0) a.vy = 0; } }
+          // nose up while it breathes; the pitch goes through two lags so it never jerks as the turtle arrives or leaves
+          const pT = a.st === 2 ? -TU.pitch : clamp(-Math.atan(a.vy / 0.7) * 0.8, -0.5, 0.5);
+          a.pt += (pT - a.pt) * (1 - Math.exp(-dt * 1.5)); a.pitch += (a.pt - a.pitch) * (1 - Math.exp(-dt * 2));
           place(a, a.x, a.y, a.z, a.yaw, a.pitch, Math.sin(t * 0.4 + a.ph) * 0.08, a.s); swim(a, dt, a.st === 2 ? 0.4 : 1); break;
         }
         case JELLY: {
@@ -575,12 +676,74 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           place(a, x, a.oy + Math.sin(t * 0.45 + a.ph) * 0.7, z, a.yaw, Math.sin(t * 0.3 + a.ph) * 0.15, 0, a.s); break;
         }
         case FLY: {
+          const F = SURFACE.flying;
           a.k += dt;
           if (a.k < 0) { if (a.vis) { writeHidden(a.pool.arr, a.i * 16); a.vis = false; } break; }
-          if (a.k > a.t) { freeAgent(a); break; }
+          if (a.st === 1) {   // touched down: the tail beats on the water, leaving a line of rings, then a second glide
+            const s = a.k * a.vx * 0.5, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s;
+            a.w2 -= dt; if (a.w2 <= 0) { a.w2 = F.ringEvery; ripples.add(x, z, 0.3, 'splash'); }
+            if (a.k >= a.sy) { a.st = 2; a.sx = x; a.sz = z; a.k = 0; a.t *= span(F.second, rnd()); a.oy *= 0.75; a.lt = 1; }
+            place(a, x, H(x, z, t) - 0.03, z, a.yaw, -0.06, Math.sin(a.k * 21 + a.ph) * 0.2, a.s * 1.2); swim(a, dt, 3); break;
+          }
+          if (!a.lt) { a.lt = 1; ripples.add(a.sx, a.sz, 0.45, 'splash'); }
           const s = a.k * a.vx, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s, u = a.k / a.t;
-          const h = H(x, z, t), y = h + Math.sin(Math.PI * Math.min(1, u * 1.15)) * a.oy - (u > 0.87 ? (u - 0.87) * 4 : 0) + Math.sin(a.k * 9 + a.ph) * 0.05;
-          place(a, x, y, z, a.yaw, -Math.cos(Math.PI * u) * 0.25, Math.sin(a.k * 3 + a.ph) * 0.12, a.s * 1.2); swim(a, dt, 0.6); break;
+          if (a.k > a.t || G(x, z) > -0.6) {   // back in the water (or the glide reached the shallows)
+            ripples.add(x, z, 0.55, 'splash');
+            if (a.st === 0 && a.taxi && G(x, z) < -1.5) { a.st = 1; a.sx = x; a.sz = z; a.k = 0; a.sy = span(F.taxiT, rnd()); a.w2 = 0; }
+            else freeAgent(a);
+            break;
+          }
+          const y = H(x, z, t) + glideY(u, a.oy) + Math.sin(a.k * 9 + a.ph) * 0.03;
+          place(a, x, y, z, a.yaw, glidePitch(u, a.oy, a.vx * a.t), Math.sin(a.k * 3 + a.ph) * 0.12, a.s * 1.2); swim(a, dt, u < 0.12 ? 2 : 0.3); break;
+        }
+        case STING: {   // a southern stingray: lies on the sand, now and then lifts and glides a few metres to lie down again
+          const S = SURFACE.stingray; a.t -= dt;
+          if (a.st === 0) { a.k = Math.max(0, a.k - dt / 1.5); if (a.t <= 0) { a.st = 1; a.t = span(S.move, rnd()); } }
+          else {
+            a.k = Math.min(1, a.k + dt / 1.2);
+            const dx = a.x - g.x, dz = a.z - g.z; let turn = Math.sin(t * 0.3 + a.ph) * 0.4;
+            if (dx * dx + dz * dz > 144 || G(a.x + Math.sin(a.yaw) * 3, a.z + Math.cos(a.yaw) * 3) > -0.5) { let df = Math.atan2(-dx, -dz) - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); turn += clamp(df * 1.5, -1, 1); }
+            a.yaw += turn * dt; a.x += Math.sin(a.yaw) * S.glide * a.k * dt; a.z += Math.cos(a.yaw) * S.glide * a.k * dt;
+            if (a.t <= 0) { a.st = 0; a.t = span(S.rest, rnd()); }
+          }
+          const e = a.k * a.k * (3 - 2 * a.k);
+          place(a, a.x, G(a.x, a.z) + S.lie + (S.lift - S.lie) * e, a.z, a.yaw, 0, Math.sin(t * 0.5 + a.ph) * 0.04 * e, a.s); swim(a, dt, 0.03 + 0.8 * e); break;
+        }
+        case EAGLE: {   // a spotted eagle ray: cruises with the others in mid water; near the boat by day it may leap clear
+          const E = SURFACE.eagleray, ch = Math.cos(g.hd), sh = Math.sin(g.hd);
+          const tx = g.x + ch * a.ox + sh * a.oz, tz = g.z - sh * a.ox + ch * a.oz, cruise = eagleDepth(G(tx, tz));
+          let pitch = 0, roll = 0;
+          a.t -= dt;
+          if (a.st === 0) {
+            const k = 1 - Math.exp(-dt * 1.5); a.x += (tx - a.x) * k; a.z += (tz - a.z) * k; a.y += (cruise - a.y) * (1 - Math.exp(-dt * 0.8));
+            let df = g.hd - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); a.yaw += df * Math.min(1, dt * 2); roll = -clamp(df, -0.3, 0.3);
+            if (a.t <= 0) {
+              const dx = a.x - camPos.x, dz = a.z - camPos.z;
+              if (night < 0.5 && dx * dx + dz * dz < E.leapNear * E.leapNear && G(a.x, a.z) < -1.5) { a.st = 1; a.k = 0; a.sy = a.y; }
+              else a.t = span(E.leapEvery, rnd()) * 0.5;
+            }
+          } else if (a.st === 1) {   // rise toward the surface, speeding up
+            a.k += dt / E.rise; const e = sstep(0, 1, a.k);
+            a.y = a.sy + (-0.35 - a.sy) * e; a.x += Math.sin(a.yaw) * E.leapV * 0.6 * e * dt; a.z += Math.cos(a.yaw) * E.leapV * 0.6 * e * dt; pitch = -0.35 * Math.sin(Math.PI * Math.min(1, a.k));
+            if (a.k >= 1) { a.st = 2; a.k = 0; a.w2 = span(E.leapT, rnd()); a.oy = span(E.leapH, rnd()); ripples.add(a.x, a.z, 1.0, 'splash'); }
+          } else if (a.st === 2) {   // clear of the water
+            a.k += dt; const u = Math.min(1, a.k / a.w2);
+            a.x += Math.sin(a.yaw) * E.leapV * dt; a.z += Math.cos(a.yaw) * E.leapV * dt; a.y = H(a.x, a.z, t) + leapY(u, a.oy) - 0.1;
+            pitch = leapPitch(u, a.oy, E.leapV, a.w2); roll = Math.sin(a.k * 4 + a.ph) * 0.15;
+            if (u >= 1) { ripples.add(a.x, a.z, 1.4, 'splash'); ripples.add(a.x, a.z, 1.2, 'ring'); a.st = 3; a.k = 0; a.sy = a.y; }
+          } else {   // back down, then into its place with the others
+            a.k += dt / 2.5; const e = sstep(0, 1, a.k), k = (1 - Math.exp(-dt * 1.5)) * e;
+            a.y = a.sy + (cruise - a.sy) * e; a.x += Math.sin(a.yaw) * E.leapV * 0.5 * (1 - e) * dt + (tx - a.x) * k; a.z += Math.cos(a.yaw) * E.leapV * 0.5 * (1 - e) * dt + (tz - a.z) * k;
+            pitch = 0.3 * (1 - e);
+            if (a.k >= 1) { a.st = 0; a.t = span(E.leapEvery, rnd()); }
+          }
+          place(a, a.x, a.y, a.z, a.yaw, pitch, roll, a.s); swim(a, dt, a.st === 2 ? 0.2 : 1); break;
+        }
+        case TUNNY: {   // a little tunny out of the bait ball and back in
+          a.k += dt; const u = a.k / a.t;
+          const x = a.sx + Math.sin(a.yaw) * a.vx * a.k, z = a.sz + Math.cos(a.yaw) * a.vx * a.k;
+          if (u >= 1) { ripples.add(x, z, 0.8, 'splash'); freeAgent(a); break; }
+          place(a, x, H(x, z, t) + leapY(u, a.oy) - 0.25, z, a.yaw, leapPitch(u, a.oy, a.vx, a.t), 0, a.s); swim(a, dt, 2.5); break;
         }
         case MAT: {
           const x = g.x + Math.sin(t * 0.01 + g.ph) * 3, z = g.z + Math.cos(t * 0.012 + g.ph) * 3;
@@ -602,14 +765,17 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
       }
     }
     for (const k in pools) pools[k].finish();
+    ripples.update(dt, t);
 
     stats.agents = live.length; stats.groups = groups.length; stats.visible = 0; stats.tris = 0;
     for (const k in pools) { const p = pools[k]; stats.byKind[k] = p.shown; stats.visible += p.shown; stats.tris += p.shown * p.tri; }
+    stats.ripples = ripples.stats.live; stats.tris += ripples.stats.live * 2;
   }
 
-  if (state && state.on) state.on('load', () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); boatG = null; });
+  const _ff = [];
+  if (state && state.on) state.on('load', () => { for (let i = groups.length - 1; i >= 0; i--) freeGroup(groups[i]); for (const s of lmSrc) s.g = null; cells.clear(); shallow.clear(); shallowTurtles = 0; boatG = null; });
   return {
-    update, stats, pools, root,
+    update, stats, pools, root, ripples,
     get birds() { return birdsOn; },
     /** Seabirds on or off (birds.js takes them over by turning them off). */
     setBirds(on) {
@@ -621,7 +787,13 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
     /** Where bait balls are right now (for birds that dive on them): fills and returns out [{ x, y, z, landmark }]. */
     baitBalls(out = []) {
       out.length = 0;
-      for (const g of groups) if (g.kind === 'bait' || g.kind === 'working') out.push({ x: g.bx, y: g.by, z: g.bz, landmark: g.spot ? g.spot.id : null });
+      for (const g of groups) if (g.kind === 'bait' || g.kind === 'working' || g.kind === 'fry') out.push({ x: g.bx, y: g.by, z: g.bz, landmark: g.spot ? g.spot.id : null, kind: g.kind, inshore: g.inshore });
+      return out;
+    },
+    /** Flying fish in the air right now (birds.js: boobies at the bow dive on them): fills and returns out [{ x, y, z, yaw, v }]. */
+    flyingFish(out = []) {
+      out.length = 0; let n = 0;
+      for (const a of live) if (a.beh === FLY && a.k >= 0 && a.st !== 1 && a.vis) { const r = _ff[n] || (_ff[n] = { x: 0, y: 0, z: 0, yaw: 0, v: 0 }); r.x = a.x; r.y = a.y; r.z = a.z; r.yaw = a.yaw; r.v = a.vx; out.push(r); n++; }
       return out;
     },
     groups: () => groups.map((g) => ({ kind: g.kind, x: Math.round(g.x), z: Math.round(g.z), n: g.n, landmark: g.spot ? g.spot.id : null })),
