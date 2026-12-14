@@ -422,7 +422,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   // ---- rogue waves (rogue.js) and waterspouts (waterspouts.js): made here, stepped in update, shared in snapshot
   const rogue = createRogue({ scene, ocean, boat, player, net, rnd,
     sea: { sigma: () => cur.sigma, wave: () => cur.wave, shelter: () => shelter, windDir: () => W.wind.dir, time: () => T } });
-  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sample, cellAt, cells: WET_CELLS, drift: PREVAILING_TOWARD });
+  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sample, cellAt, cells: WET_CELLS, drift: PREVAILING_TOWARD,
+    quiet: () => forced != null && forced !== 'storm' && forced !== 'squall' });   // forced fair weather (Creative, tests): no spouts of its own
   function rogues(dt, t) {
     if (!isGuest() && hostForced) { hostForced = false; forced = null; forcedVeer = 0; }   // the host left: back to the drifting fronts
     rogue.update(dt, t);

@@ -12,6 +12,7 @@
 //   spouts.spawn(opts)             make one by hand (tests): { x, z, dir, speed, age, life }; spouts.clear() removes it
 //   spouts.snapshot() / apply()    co-op: only a hand-made spout needs sending
 //   spouts.glassNote(x, z)         what a barometer adds: a spout is near, or will form near, within a few minutes
+//   spouts.auto                    false: none of the weather's own (tests); none either while weather.js forces fair weather
 //
 // When and where is a pure function of the weather clock (spoutOf below), like the weather pattern itself: a save resumes
 // with the same spout, and a co-op guest, who follows the host's clock, sees the host's spouts in the host's places with
@@ -50,7 +51,7 @@ export const SPOUT = {
   reach: 120,            // beyond this a boat feels nothing (m)
   wind: 9,               // how fast the air turns at the edge of the foot (m/s)
   carry: 0.55, suck: 0.3,   // share of that wind that carries a boat round it, and that draws her in
-  draw: 0.6,             // more of it draws her in close to the foot (from three foot radii in)
+  draw: 2,               // more of it draws her in close to the foot (from three foot radii in); the tests are tuned to 2
   turn: 0.5,             // how readily it turns her (share of the whirl's own turning rate)
   held: 0.35,            // share of all that a boat at anchor feels
   buffet: { from: 3, every: 1.3, k: 0.12, perMs: 0.03 },   // from this wind (m/s) up: a gust lays her over every so many seconds (boat.knock strength)
@@ -59,7 +60,7 @@ export const SPOUT = {
   sight: { ring: 1600, funnel: 2600 },   // how far off the ring of spray and the funnel are called out (m)
   glass: { ahead: 240, step: 60, range: 2600 },   // the barometer notes one this many seconds ahead, within this range (m)
   keep: 5,               // a warning stays on screen this long, whatever else is said meanwhile (s)
-  draw: 2,               // how many are drawn at once (the nearest)
+  drawn: 2,              // how many are drawn at once (the nearest)
   stout: 500,            // the funnel is drawn this much stouter per this many metres off (up to four times)
   far: 5200,             // beyond this one is not drawn (m)
   hand: { speed: 8, life: 170 },   // a hand-made one (tests): how fast it drifts downwind
@@ -306,8 +307,11 @@ function createRoar() {
 }
 
 // ───────────────────────── The spouts ─────────────────────────
-export function createWaterspouts({ scene = null, camera = null, ocean, boat = null, player = null, net = null, time, weatherAt, cellAt, cells = 0, drift = 0 }) {
+export function createWaterspouts({ scene = null, camera = null, ocean, boat = null, player = null, net = null, time, weatherAt, cellAt, cells = 0, drift = 0, quiet = null }) {
   const P = { cells, cellAt, weatherAt, drift }, NP = spoutParents(cells), MAX = 6;
+  // The weather's own spouts form only while auto is on and the weather is not forced fair (quiet(), weather.js); hand-made ones always.
+  let auto = true;
+  const own = () => auto && !(quiet && quiet());
   const blank = () => ({ id: 0, x: 0, z: 0, vx: 0, vz: 0, age: 0, k: 0, life: SPOUT.life, spin: 1, phase: 0, dark: 0, streaks: 0, ring: 0, grow: 0, power: 0, cloud: 0, dist: 1e9 });
   const pool = Array.from({ length: MAX }, blank), list = [], tmp = blank();
   const hand = { on: false, id: 0, x: 0, z: 0, T0: 0, dir: drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];
@@ -320,7 +324,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   if (scene && typeof document !== 'undefined') {
     shared = { uT: { value: 0 }, uDark: { value: new THREE.Color('#3d4750') }, uLight: { value: new THREE.Color('#9aa7b0') }, uFoam: { value: new THREE.Color('#f4fbff') },
       uFogCol: { value: new THREE.Color('#aab6bd') }, uFog: { value: new THREE.Vector2(900, 4000) }, uScale: { value: 800 } };
-    for (let i = 0; i < SPOUT.draw; i++) { const L = createLook(ocean.look, shared); scene.add(L.group); draw.push(L); }
+    for (let i = 0; i < SPOUT.drawn; i++) { const L = createLook(ocean.look, shared); scene.add(L.group); draw.push(L); }
     const size = new THREE.Vector2();
     draw[0].funnel.onBeforeRender = (renderer, sc, cam) => { renderer.getDrawingBufferSize(size); shared.uScale.value = size.y * 0.5 * cam.projectionMatrix.elements[5]; };
   }
@@ -365,7 +369,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   }
   function scan(T, fx, fz) {
     list.length = 0;
-    for (let i = 0; i <= NP && list.length < MAX; i++) {
+    for (let i = own() ? 0 : NP; i <= NP && list.length < MAX; i++) {
       const o = pool[list.length], sp = i < NP ? spoutOf(P, i, T, o) : handAt(T, o);
       if (!sp) continue;
       o.dist = Math.hypot(o.x - fx, o.z - fz);
@@ -426,6 +430,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
 
   return {
     list, hand,
+    get auto() { return auto; }, set auto(v) { auto = !!v; },   // tests may switch the weather's own spouts off
     get nearest() { return nearest; },
     get lastThrow() { return lastThrow; },
     get throws() { return thr.n; },
@@ -454,8 +459,9 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     clear() { hand.on = false; },
     glassNote(x, z) {
       const G = SPOUT.glass, T = time();
+      const i0 = own() ? 0 : NP;
       for (let k = 0; k <= G.ahead; k += G.step) {
-        for (let i = 0; i <= NP; i++) {
+        for (let i = i0; i <= NP; i++) {
           const sp = i < NP ? spoutOf(P, i, T + k, tmp) : handAt(T + k, tmp);
           if (sp && Math.hypot(sp.x - x, sp.z - z) < G.range) return SPOUT_TEXT.glass;
         }

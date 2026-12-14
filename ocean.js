@@ -1395,7 +1395,7 @@ export function createOcean(scene, world = null) {
     // r: radius of the dark spot (m); dark, streaks, ring 0..1: the spot, the spiral streaks round it, the ring of spray;
     // spin: the streaks' turn (rad). setSpout(null) clears them. Look only.
     setSpout(o) {
-      if (!o) { uniforms.uSpout.value.w = 0; return; }
+      if (!o) { uniforms.uSpout.value.w = 0; uniforms.uSpoutB.value.set(0, 0, 0, 0); return; }
       uniforms.uSpout.value.set(o.x, o.z, Math.max(1, o.r || 20), clamp(+o.dark || 0, 0, 1));
       uniforms.uSpoutB.value.set(+o.spin || 0, clamp(+o.streaks || 0, 0, 1), clamp(+o.ring || 0, 0, 1), 0);
     },

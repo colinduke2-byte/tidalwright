@@ -161,4 +161,19 @@ ok('the glass sees the weather\'s own spouts a few minutes ahead', () => {
   assert.equal(spouts.glassNote(found.x + 9000, found.z), '');
   clock.T = found.T - 2000; assert.equal(spouts.glassNote(found.x, found.z) === SPOUT_TEXT.glass, false, 'not half an hour ahead');
 });
+ok('forced fair weather, or auto off: none of the weather\'s own, and the glass is quiet; a hand-made one still comes', () => {
+  const o = {}; let found = null;
+  for (let T = 0; T < 40 * DAY && !found; T += 10) for (let i = 0; i < NP && !found; i++) { const sp = spoutOf(P, i, T, o); if (sp && sp.age > 60) found = { T, x: sp.x, z: sp.z }; }
+  assert.ok(found);
+  const clock = { T: found.T }, fair = { on: false };
+  const spouts = createWaterspouts({ ocean: { heightAt: () => 0 }, time: () => clock.T, ...P, quiet: () => fair.on });
+  spouts.update(0.1, 0, { x: found.x, z: found.z }); assert.ok(spouts.list.length >= 1, 'it is there while the weather is not forced');
+  assert.equal(spouts.glassNote(found.x, found.z), SPOUT_TEXT.glass);
+  fair.on = true; spouts.update(0.1, 0.1, { x: found.x, z: found.z });
+  assert.equal(spouts.list.length, 0); assert.equal(spouts.glassNote(found.x, found.z), '');
+  spouts.spawn({ x: found.x + 200, z: found.z, speed: 0, age: 60 }); spouts.update(0.1, 0.2, { x: found.x, z: found.z });
+  assert.equal(spouts.list.length, 1); assert.ok(spouts.list[0].id >= 9000000, 'only the hand-made one');
+  spouts.clear(); fair.on = false; spouts.auto = false; spouts.update(0.1, 0.3, { x: found.x, z: found.z });
+  assert.equal(spouts.list.length, 0, 'auto off works the same'); spouts.auto = true;
+});
 console.log(`${n} checks passed`);

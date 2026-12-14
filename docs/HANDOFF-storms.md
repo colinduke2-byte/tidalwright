@@ -1,4 +1,4 @@
-# Handoff: storms (branch wip/p8-storms)
+# Handoff: storms (branch wip/p8-storms, finished on wip/p9-storms)
 
 ## Done
 - `rogue.js`: the old big wave ('sea') and the wall of water ('wall'), the bow-on rule (`meetShare`, `meetWave`), warnings held on screen, spume, co-op snapshot (8 numbers in `w.wx.r`).

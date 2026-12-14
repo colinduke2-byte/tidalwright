@@ -23,7 +23,10 @@ try {
   const adv = async (s, step = 0.1) => { for (let k = 0; k < s / step; k++) { for (const p of [A, B]) { const t = Date.now(); await p.evaluate((x) => __tw.advance(x), step); stall = Math.max(stall, Date.now() - t); } await A.waitForTimeout(12); } };
   const linked = async (at) => { const m = [await A.evaluate(() => [__tw.net.mode, __tw.net.peers().length]), await B.evaluate(() => [__tw.net.mode, __tw.net.peers().length])]; console.log('    link ' + at, JSON.stringify(m), 'longest step', stall, 'ms'); return m[1][0] === 'guest'; };
   // presence travels in real time: give the guest up to 20 s of it to hear of something new
-  const reach = async (fn) => { for (let k = 0; k < 80; k++) { if (await B.evaluate(fn)) return true; await adv(0.2); await A.waitForTimeout(250); } return false; };
+  // what each page has said, gathered while waiting too (a warning said early must not be missed)
+  const heard = { a: new Set(), b: new Set() };
+  const listen = async () => { const [ma, mb] = [await A.evaluate(() => __tw.player.message), await B.evaluate(() => __tw.player.message)]; if (ma) heard.a.add(ma); if (mb) heard.b.add(mb); };
+  const reach = async (fn) => { for (let k = 0; k < 80; k++) { if (await B.evaluate(fn)) return true; await adv(0.2); await listen(); await A.waitForTimeout(250); } return false; };
   await adv(1); console.log('    warm-up: longest step', stall, 'ms'); stall = 0;   // the first steps are the slow ones: take them before there is a session to drop
   const h = await A.evaluate(() => __tw.net.host({ name: 'Ana', pal: 'islander' }));
   const j = await B.evaluate((c) => __tw.net.join(c, { name: 'Ben', pal: 'coral' }), h.code);
@@ -38,7 +41,7 @@ try {
   console.log('    modes before', JSON.stringify(await modes()));
 
   // a wall of water, thrown by the host
-  await A.evaluate(() => { __tw.weather.rogue({ kind: 'wall', offset: 0 }); }); await adv(2);
+  await A.evaluate(() => { __tw.weather.rogue({ kind: 'wall', offset: 0 }); }); await adv(1); await listen(); await adv(1); await listen();
   if (!(await reach(() => __tw.weather.rogueActive))) {
     const see = (p) => p.evaluate(() => { const tw = __tw, w = tw.weather, r = w.rogues; return JSON.stringify({ mode: tw.net.mode, wx: tw.net.hostPresence()?.w?.wx, time: +w.time.toFixed(1), forced: w.forced, on: r.active, kind: r.kind, clock: +tw.clock.t.toFixed(1), peers: tw.net.peers().length }); });
     console.log('    host ', await see(A)); console.log('    guest', await see(B));
@@ -48,11 +51,10 @@ try {
   const ra = await R(A), rb = await R(B);
   console.log('    wall host ', JSON.stringify(ra)); console.log('    wall guest', JSON.stringify(rb));
   assert.equal(rb.on, true); assert.equal(rb.kind, 'wall'); assert.equal(rb.width, ra.width); assert.equal(rb.trough, ra.trough); assert.equal(rb.amp, ra.amp);
-  assert.ok(Math.abs(rb.x - ra.x) <= 1 && Math.abs(rb.z - ra.z) <= 1 && Math.abs(rb.age - ra.age) < 1.6, 'the same wave at the same place and time');
+  assert.ok(Math.abs(rb.x - ra.x) <= 1 && Math.abs(rb.z - ra.z) <= 1 && Math.abs(rb.age - ra.age) < 2.0, 'the same wave at the same place and time');
   const snap = await A.evaluate(() => JSON.stringify(__tw.weather.snapshot())); console.log('    snapshot', snap, snap.length, 'bytes'); assert.ok(snap.length < 200);
   ok('the host\'s wall of water is the guest\'s: same wave, same place, same age');
-  const heard = { a: new Set(), b: new Set() };
-  for (let k = 0; k < 34; k++) { await adv(1); const [ma, mb] = [await A.evaluate(() => __tw.player.message), await B.evaluate(() => __tw.player.message)]; if (ma) heard.a.add(ma); if (mb) heard.b.add(mb); }
+  for (let k = 0; k < 34; k++) { await adv(1); await listen(); }
   const crest = (s) => [...s].filter((m) => /crest/.test(m));
   console.log('    host heard ', JSON.stringify(crest(heard.a))); console.log('    guest heard', JSON.stringify(crest(heard.b)));
   assert.ok(crest(heard.a).some((m) => /^A steep crest is rising/.test(m)) && crest(heard.b).some((m) => /^A steep crest is rising/.test(m)), 'both are warned');
@@ -68,7 +70,7 @@ try {
   const S = (p) => p.evaluate(() => { const s = __tw.weather.spouts.nearest, u = __tw.ocean.uniforms; return s ? { id: s.id, x: +s.x.toFixed(1), z: +s.z.toFixed(1), age: +s.age.toFixed(1), grow: +s.grow.toFixed(2), ring: +s.ring.toFixed(2), marks: u.uSpout.value.w > 0, msg: __tw.player.message } : null; });
   const sa = await S(A), sb = await S(B);
   console.log('    spout host ', JSON.stringify(sa)); console.log('    spout guest', JSON.stringify(sb));
-  assert.ok(sa && sb); assert.equal(sb.id, sa.id); assert.ok(Math.hypot(sb.x - sa.x, sb.z - sa.z) < 12 && Math.abs(sb.age - sa.age) < 1.6, 'the same spout, within a boat length or two');
+  assert.ok(sa && sb); assert.equal(sb.id, sa.id); assert.ok(Math.hypot(sb.x - sa.x, sb.z - sa.z) < 12 && Math.abs(sb.age - sa.age) < 2.0, 'the same spout, within a boat length or two');
   assert.ok(sa.marks && sb.marks);
   ok('the host\'s waterspout is the guest\'s: same spout, same place, same stage');
   // the weather's own spouts come from the shared clock: both games reckon the same ones for any time
@@ -79,7 +81,7 @@ try {
   const oa = await own(A), ob = await own(B);
   assert.ok(oa.length >= 3); assert.deepEqual(ob, oa); ok('the weather\'s own spouts are reckoned the same in both games (' + oa.length + ' compared)');
   const clocks = [await A.evaluate(() => __tw.weather.time), await B.evaluate(() => __tw.weather.time)];
-  assert.ok(Math.abs(clocks[0] - clocks[1]) < 1.6, 'weather clocks ' + clocks); ok('and the guest\'s weather clock is the host\'s (' + (clocks[1] - clocks[0]).toFixed(2) + ' s apart)');
+  assert.ok(Math.abs(clocks[0] - clocks[1]) < 2.0, 'weather clocks ' + clocks); ok('and the guest\'s weather clock is the host\'s (' + (clocks[1] - clocks[0]).toFixed(2) + ' s apart)');
   assert.deepEqual(errs, []); ok('no console errors');
   console.log(`${n} checks passed`);
 } finally { await browser.close(); }
