@@ -280,6 +280,11 @@ Photo mode (player's pick): pause the game, fly the camera freely, set the time 
 filters, hide the HUD, and save a picture. Music and real sounds; a tutorial; accessibility; controller support; graphics quality settings and real 4K GPU
 testing; co-op between real players on the published link; the Phase 4 leftovers above; the Steam page.
 
+Closed beta (wave 5, 14 December 2026): the beta build is marked 0.9.4-beta.1 with an on-screen beta label, an error log
+and a Send feedback form on the title screen and pause menu (docs/BETA.md); the Steam page text and art list are drafts in
+docs/STEAM-PAGE.md and docs/STEAM-ART.md. Where reports go, sending the build to testers and everything on Steam wait for
+Colin.
+
 ## Phase 10: early access on Steam (PC)
 The home sea as the early-access game, on Steam for PC, with a browser link kept alive. Co-op up to 4 players. Business model still to decide.
 

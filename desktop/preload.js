@@ -14,6 +14,7 @@ const CHANNELS = {
   steamStatus: 'steam:status', steamOpen: 'steam:lobby:open', steamLeave: 'steam:lobby:leave', steamInvite: 'steam:lobby:invite',
   steamSend: 'steam:p2p:send', steamTakeInvite: 'steam:invite:take', steamDecline: 'steam:invite:decline',
   steamMessage: 'steam:p2p:message', steamMembers: 'steam:lobby:members', steamInviteIn: 'steam:invite',
+  reportsSave: 'reports:save', reportsLogTail: 'reports:log-tail', reportsShow: 'reports:show',
 };
 const str = (v) => String(v);
 // A listener for one of the main process's events; returns the function that removes it.
@@ -54,6 +55,12 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     onMessage: (fn) => listen(CHANNELS.steamMessage, fn),
     onMembers: (fn) => listen(CHANNELS.steamMembers, fn),
     onInvite: (fn) => listen(CHANNELS.steamInviteIn, fn),
+  },
+  // Feedback reports for the closed beta (beta.js "Send feedback"; desktop/reports.js). Only text goes across.
+  reports: {
+    save: (text) => ipcRenderer.invoke(CHANNELS.reportsSave, str(text)),     // Promise<{ ok, file?, error? }>
+    logTail: () => ipcRenderer.invoke(CHANNELS.reportsLogTail),               // Promise<[line]>
+    show: (file) => ipcRenderer.send(CHANNELS.reportsShow, str(file)),        // opens the reports folder at that file
   },
 });
 

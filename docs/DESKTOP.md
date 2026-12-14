@@ -27,7 +27,8 @@ Building the Windows app on Windows also sets the exe's icon and version details
 |---|---|
 | `main.js` | The main process: registers the `app://` scheme, opens one window on `app://tidewright/index.html`, sets permissions, keeps a log |
 | `protocol.js` | Serves the game's files to the window (module scripts do not load from `file://`), refuses any path outside the game folder |
-| `preload.js` | Hands the page one object, `window.tidewrightDesktop` (`isDesktop`, `info()`, `quit()`, `saves`, `steam`), and warns when WebGL is drawn in software |
+| `preload.js` | Hands the page one object, `window.tidewrightDesktop` (`isDesktop`, `info()`, `quit()`, `saves`, `steam`, `reports`), and warns when WebGL is drawn in software |
+| `reports.js` | Beta feedback reports saved as text files in `%APPDATA%\Tidewright\reports` (newest 20 kept), and the end of the desktop log with the Windows user folder shown as `~` (docs/BETA.md) |
 | `saves.js` | Save games as files in `%APPDATA%\Tidewright\saves`, with backups (section "Saves as files with Steam Cloud") |
 | `ipc.js` | The channel names between the window and the main process, and the ones reserved for the follow-on tasks |
 | `steam.js` | Steam: the app ID placeholder, `initSteam()` (starts steamworks.js only when there is an app ID), and the co-op controller (lobbies, invites, P2P messages) |
@@ -53,6 +54,11 @@ Behaviour in the desktop app:
   Steam not running, the desktop app finds no transport and plays solo, as on any page outside claude.ai.
 - **The log** is `%APPDATA%\Tidewright\logs\tidewright.log`: start-up, the GPU status, and every console warning and error
   from the page. It rolls over at 2 MB.
+- **Version and feedback** (closed beta, docs/BETA.md): the app's version, `0.9.4-beta.1` in package.json, must equal
+  `VERSION` in beta-rules.js (check.mjs fails otherwise). Send feedback (title screen and pause menu) adds the last 60 lines
+  of the log to a report and can save it to `%APPDATA%\Tidewright\reports` and open that folder (channels
+  `reports:save`, `reports:log-tail`, `reports:show`, answered only for the game's own window). When the page crashes,
+  the dialog asks the player to send feedback after the restart.
 
 Launch options (in a terminal after the exe, or as Steam launch options):
 

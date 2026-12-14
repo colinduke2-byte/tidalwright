@@ -18,6 +18,7 @@ const { SCHEME, HOST, START_URL, respond } = require('./protocol.js');
 const { CHANNELS } = require('./ipc.js');
 const steam = require('./steam.js');
 const { createSaveFiles } = require('./saves.js');
+const { createReports } = require('./reports.js');
 
 const DEV = !app.isPackaged || process.argv.includes('--dev');
 // Packaged: electron-builder puts the staged game in resources/game (extraResources). Dev: the repository root.
@@ -102,7 +103,8 @@ function createWindow() {
     log(`[renderer gone] ${details.reason} exit ${details.exitCode}`);
     if (details.reason === 'clean-exit') return;
     const r = await dialog.showMessageBox(win, { type: 'error', title: 'Tidewright', buttons: ['Restart', 'Quit'], defaultId: 0,
-      message: 'Tidewright stopped unexpectedly.', detail: 'Your game was last saved by the autosave or your last manual save.' });
+      message: 'Tidewright stopped unexpectedly.', detail: 'Your game was last saved by the autosave or your last manual save. ' +
+        'If this happens again, please tell us: after the restart, choose Send feedback on the title screen. The report includes the end of the game\'s log, which says what went wrong.' });
     if (r.response === 0) wc.reload(); else app.quit();
   });
   wc.on('before-input-event', (e, input) => {
@@ -148,6 +150,17 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
   ipcMain.handle(CHANNELS.savesDelete, (e, key) => (fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }));
   ipcMain.on(CHANNELS.savesDeleteNow, (e, key) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }; });
   ipcMain.on(CHANNELS.savesStash, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.stash(key, text), 'stash', key) : { ok: false, error: 'refused' }; });
+
+  // Feedback reports for the closed beta (reports.js; beta.js "Send feedback" in the game): %APPDATA%\Tidewright\reports
+  const reports = createReports({ dir: path.join(app.getPath('userData'), 'reports'), logFile: path.join(app.getPath('userData'), 'logs', 'tidewright.log'), home: app.getPath('home') });
+  ipcMain.handle(CHANNELS.reportsSave, (e, text) => {
+    if (!fromGameFrame(e)) return { ok: false, error: 'refused' };
+    const r = reports.save(text);
+    log(r.ok ? `[reports] saved ${r.file}` : `[reports] save failed: ${r.error}`);
+    return r;
+  });
+  ipcMain.handle(CHANNELS.reportsLogTail, (e) => (fromGameFrame(e) ? reports.logTail(60) : []));
+  ipcMain.on(CHANNELS.reportsShow, (e, file) => { const f = fromGameFrame(e) ? reports.pathOf(file) : null; if (f) shell.showItemInFolder(f); });
 
   // ---- co-op through Steam (steam.js): lobbies, invites and P2P messages, answered only for the game's own page ----
   const fromPage = (e) => { try { const u = new URL(e.senderFrame.url); return u.protocol === SCHEME + ':' && u.host === HOST; } catch (err) { return false; } };

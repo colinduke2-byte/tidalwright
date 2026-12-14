@@ -833,3 +833,38 @@ Left, for Colin to decide:
   - after the real app ID is in: `npm run build:win`, run the exe directly (Steam restarts it through Steam) and repeat a
     host and join with the packaged build, which loads steamworks.js from resources/app.asar.unpacked;
   - the web link's co-op in Chrome is unchanged (tests/net/net-e2e.mjs and demo-check's co-op checks).
+
+## Closed beta (wip/p9-beta, wave 5, 14 December 2026)
+- Started on Colin's "Start wave 5". ROADMAP Phase 9's closed beta: a beta build, a short feedback form, a task per reported
+  bug, and the Steam page drafts. docs/BETA.md, docs/STEAM-PAGE.md, docs/STEAM-ART.md.
+- Landed: beta-rules.js (one version, `0.9.4-beta.1`, the channel, the report builder, the error log, scrubbing of paths,
+  links and e-mail addresses, the GitHub issue link); beta.js (the bottom-centre "Tidewright beta 0.9.4" label, hidden with
+  H and in photo mode; the error log from page load; a one-line notice on the first uncaught error of a run; the Send
+  feedback panel on the title screen and pause menu with a preview of exactly what the report holds, Copy, Save as a file
+  and, once a destination is set, Send report); the page title "Tidewright · Closed beta 0.9.4"; desktop/reports.js and
+  the `reports:*` channels (reports saved to %APPDATA%\Tidewright\reports, the last 60 log lines with the user folder
+  hidden); the desktop version 0.9.4-beta.1; the crash dialog asks for feedback after the restart.
+- Placeholders for Colin: where reports go (`FEEDBACK` in beta-rules.js is empty, so testers copy or save the report;
+  BETA.md suggests a private GitHub repository for beta issues); the real Steam app ID; the game icon; the Steam page's
+  minimum system requirements (wait on the weak-machine run), Early Access length and price.
+- Not done (waits on Colin's yes): sending the build or the link to testers, publishing anything, anything on Steam.
+- Found, not fixed: build-publish.py adds the `claude:viewport-fit-sides` meta by replacing `<title>Tidewright Sea Demo</title>`,
+  which no longer matches the page title (it was "Tidewright · Demo 9.3" before this branch), so the publish copy has gone
+  without that meta for a while. Make the replace match any title if the meta is still wanted.
+- Tests: tests/beta/beta-node.mjs (new, node only), also run by tests/desktop/check.mjs, which now checks the report
+  channels and that the desktop version equals the game's. All pass, with steam-coop.mjs and tests/ui/keys-lint.mjs.
+- Checks owed on Colin's PC:
+  - web link (`python3 -m http.server 8000`, Chrome): the tab reads "Tidewright · Closed beta 0.9.4"; "Tidewright beta
+    0.9.4" sits small at the bottom centre over the game, and goes with H and in photo mode;
+  - Send feedback on the title screen and in the pause menu (Esc): typing in the boxes does not steer the boat, open the
+    map or toggle anything; Enter in the first box moves to the second; Escape closes the panel back to the menu;
+  - "See exactly what the report holds" shows the version, browser, graphics card name, settings, frame rate, where you
+    are and the boat; turning "Include game details" off leaves only the version line;
+  - Copy report pastes the whole report into Notepad; Save as a file downloads tidewright-report-<date>-<time>.txt;
+  - desktop app (`cd desktop`, `npm start`): Save as a file writes the report into %APPDATA%\Tidewright\reports and opens
+    that folder; the report's "Desktop log" part shows `~` instead of the Windows user folder;
+  - in the browser console run `setTimeout(() => { throw new Error('beta test') })`: the line "Something went wrong in
+    the game…" shows once, and the next report lists the error under "Errors this run";
+  - the panel with a controller (stick or d-pad and A move through it; B closes it), if the controller code reaches it;
+  - `npm run build:win`: Tidewright.exe, Properties, Details shows version 0.9.4-beta.1;
+  - eloop and demo-check still show no console errors.

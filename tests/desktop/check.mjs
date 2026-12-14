@@ -21,7 +21,7 @@ let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  [${info}]` : ''}`); };
 
 // ---- 1. the shell's own files parse, and what main.js requires is packed -----------------------------------------------
-const SHELL = ['main.js', 'preload.js', 'protocol.js', 'ipc.js', 'steam.js', 'saves.js', 'stage.js', 'game-files.js'];
+const SHELL = ['main.js', 'preload.js', 'protocol.js', 'ipc.js', 'steam.js', 'saves.js', 'reports.js', 'stage.js', 'game-files.js'];
 for (const f of SHELL) {
   const r = spawnSync(process.execPath, ['--check', join(DESK, f)], { encoding: 'utf8' });
   ok(`desktop/${f} parses`, r.status === 0, (r.stderr || '').split('\n')[0]);
@@ -135,6 +135,15 @@ ok('the title screen shows "Quit to desktop" only in the desktop app', /\$\{DESK
   const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'desktop', 'saves.mjs')], { encoding: 'utf8' });
   const lines = (r.stdout || '').split('\n').filter((l) => /^(ok|FAIL) /.test(l));
   ok(`saves as files: tests/desktop/saves.mjs (${lines.length} checks)`, r.status === 0 && lines.length > 30, lines.filter((l) => l.startsWith('FAIL')).join(' | ') || (r.stderr || '').split('\n')[0]);
+}
+
+// ---- 7. the closed beta (tests/beta/beta-node.mjs: one version, the error log, reports, desktop/reports.js) ---------------
+{
+  const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'beta', 'beta-node.mjs')], { encoding: 'utf8' });
+  const lines = (r.stdout || '').split('\n').filter((l) => /^(ok|FAIL) /.test(l));
+  ok(`closed beta: tests/beta/beta-node.mjs (${lines.length} checks)`, r.status === 0 && lines.length > 30, lines.filter((l) => l.startsWith('FAIL')).join(' | ') || (r.stderr || '').split('\n')[0]);
+  ok('the desktop app\'s version is the game\'s', pkg.version === (readFileSync(join(ROOT, 'beta-rules.js'), 'utf8').match(/export const VERSION = '([^']+)'/) || [])[1], pkg.version);
+  ok('main.js answers the report channels only for the game window', /reportsSave, \(e, text\) => \{\s*if \(!fromGameFrame\(e\)\)/.test(mainSrc) && /reportsLogTail, \(e\) => \(fromGameFrame\(e\)/.test(mainSrc) && /reportsShow, \(e, file\) => \{ const f = fromGameFrame\(e\)/.test(mainSrc));
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');

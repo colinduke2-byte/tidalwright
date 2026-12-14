@@ -13,6 +13,7 @@ files:                                # the shell itself, packed into resources/
   - ipc.js
   - steam.js
   - saves.js
+  - reports.js
   - package.json
   # the Steamworks binding (steamworks.js, a production dependency) ships for Windows only
   - "!node_modules/steamworks.js/dist/linux64/**"

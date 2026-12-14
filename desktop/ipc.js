@@ -28,6 +28,10 @@ const CHANNELS = {
   steamMessage: 'steam:p2p:message',      // main -> page { from, text }
   steamMembers: 'steam:lobby:members',    // main -> page { joined, left, connected }
   steamInviteIn: 'steam:invite',          // main -> page { code } or { error }
+  // Feedback reports for the closed beta (reports.js; the game's side is beta.js "Send feedback")
+  reportsSave: 'reports:save',            // invoke (text) -> { ok, file } or { ok: false, error }   <userData>/reports/tidewright-report-<time>.txt
+  reportsLogTail: 'reports:log-tail',     // invoke -> [line]   the end of logs/tidewright.log, the user folder shown as ~
+  reportsShow: 'reports:show',            // send   (file) -> the reports folder in Explorer with that report selected
 };
 
 // Reserved for the Steam achievements follow-on (steam.js): 'steam:achievement' (id). Not answered yet: nothing
