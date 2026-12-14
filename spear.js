@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh, speciesById } from './sealife.js';
+import { held } from './controls-settings.js';   // the player's chosen keys
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -532,7 +533,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       if (K.huntT > 0) K.huntT -= dt / 120;   // two quiet minutes and the reef relaxes again
       if (K.lureT > 0) K.lureT -= dt; if (K.scratchCool > 0) K.scratchCool -= dt; K.noise = Math.max(0, K.noise - dt / 9);
       if ((K.pressT -= dt) <= 0) { K.pressT = 2; K.press = pressureAt(pos.x, pos.z); }
-      if (wet && input && input.pressed && input.pressed.has('KeyG') && spearOn) scratch(t);
+      if (wet && input && input.pressed && held(input.pressed, 'sailGroup') && spearOn) scratch(t);
       if (!wet && K.hiders.length) K.hiders.length = 0;
       if (wet && kit.craft && (K.scanT -= dt) <= 0) { K.scanT = 0.2; herd(t); }
       if (K.hide > 0.6 && !K.saidStill && wet && spearOn) { K.saidStill = true; player.say('Lying still. The fish forget you and come closer.', t); }

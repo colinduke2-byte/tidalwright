@@ -24,6 +24,7 @@ import { tideHeight } from './tides.js';
 import { hookInteract } from './nightfish.js';
 import { addGroundMod } from './terrain.js';
 import { CLEARINGS } from './mangroves.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -62,12 +63,12 @@ export const DIVE = {
       x: 997.6, z: 5810.6, a: 1.215, o: 1.5, foot: { x: 994.8, z: 5809.6 }, cut: { depth: 14, r: 5.5, len: 18 } },
   ],
   styles: [   // dd: difficulty; spin: turns a second while Space is held; goal: turns at entry (0 feet first, 0.5 hands first); per: dd for each turn beyond the first
-    { id: 'pencil', name: 'Pencil', key: 'Digit1', dd: 1.0, spin: 0, goal: 0, axis: 'line', text: 'The diver holds a straight line with legs together and enters feet first with little splash.' },
-    { id: 'tuck', name: 'Tuck', key: 'Digit2', dd: 1.6, spin: 1.5, goal: 1, per: 0.6, axis: 'roll', text: 'The diver draws the knees in, then opens to a straight feet-first entry before touching the water.' },
-    { id: 'pike', name: 'Pike', key: 'Digit3', dd: 1.8, spin: 1.1, goal: 1, per: 0.7, axis: 'roll', text: 'The diver folds at the hips with straight legs, then unfolds to enter feet first without a bend at the waist.' },
-    { id: 'twist', name: 'Twist', key: 'Digit4', dd: 1.7, spin: 2, goal: 1, per: 0.5, axis: 'twist', text: 'The diver turns around the long axis of the body and finishes the turn before a straight feet-first entry.' },
-    { id: 'back', name: 'Backward entry', key: 'Digit5', dd: 1.3, spin: 0, goal: 0, axis: 'line', back: true, text: 'The diver starts facing the platform, travels away from it and enters upright with feet together.' },
-    { id: 'swan', name: 'Swan', key: 'Digit6', dd: 1.5, spin: 0.6, goal: 0.5, axis: 'roll', swan: true, text: 'The diver spreads the arms in flight, then brings the hands together overhead for a narrow hands-first entry.' },
+    { id: 'pencil', name: 'Pencil', key: 'Digit1', dd: 1.0, spin: 0, goal: 0, axis: 'line', text: 'The diver holds a straight line with legs together and enters feet first with little splash.' },   // key-ok: the picker's own keys
+    { id: 'tuck', name: 'Tuck', key: 'Digit2', dd: 1.6, spin: 1.5, goal: 1, per: 0.6, axis: 'roll', text: 'The diver draws the knees in, then opens to a straight feet-first entry before touching the water.' },   // key-ok: the picker's own keys
+    { id: 'pike', name: 'Pike', key: 'Digit3', dd: 1.8, spin: 1.1, goal: 1, per: 0.7, axis: 'roll', text: 'The diver folds at the hips with straight legs, then unfolds to enter feet first without a bend at the waist.' },   // key-ok: the picker's own keys
+    { id: 'twist', name: 'Twist', key: 'Digit4', dd: 1.7, spin: 2, goal: 1, per: 0.5, axis: 'twist', text: 'The diver turns around the long axis of the body and finishes the turn before a straight feet-first entry.' },   // key-ok: the picker's own keys
+    { id: 'back', name: 'Backward entry', key: 'Digit5', dd: 1.3, spin: 0, goal: 0, axis: 'line', back: true, text: 'The diver starts facing the platform, travels away from it and enters upright with feet together.' },   // key-ok: the picker's own keys
+    { id: 'swan', name: 'Swan', key: 'Digit6', dd: 1.5, spin: 0.6, goal: 0.5, axis: 'roll', swan: true, text: 'The diver spreads the arms in flight, then brings the hands together overhead for a narrow hands-first entry.' },   // key-ok: the picker's own keys
   ],
   swanMax: 6,                 // m: the swan only from marks this high or lower (the draft's safety rule)
   run: { vx: 2.4, vy: 1.2 },  // m/s: the push off the edge, out and up
@@ -320,9 +321,9 @@ export function createCliffDive({ scene, state, player, ocean = null, world = nu
         if (S) { e.stopImmediatePropagation(); e.preventDefault(); if (!S.swan || A.picking.s.h <= DIVE.swanMax) startDive(A.picking, S.id); else say('Not from this height', ADVICE[6]); }
         return;
       }
-      if (e.code === 'Space' && A.phase === 'air') { A.space = true; e.preventDefault(); }
+      if (isAction(e, 'jump') && A.phase === 'air') { A.space = true; e.preventDefault(); }
     }, true);
-    window.addEventListener('keyup', (e) => { if (e.code === 'Space') A.space = false; }, true);
+    window.addEventListener('keyup', (e) => { if (isAction(e, 'jump')) A.space = false; }, true);
   }
 
   // ---- in the air: player.js's puppet hook flies the body

@@ -26,6 +26,7 @@
 import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { GOOD as ECON_GOOD } from './economy.js';
+import { isAction, held } from './controls-settings.js';   // the player's chosen keys
 
 // ═════════════════════════════ numbers (tune here) ═════════════════════════════
 export const SAIL = {
@@ -611,7 +612,7 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) close(); });
     window.addEventListener('keydown', (e) => {
       if (open < 0) return; if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-      if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+      if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
       e.stopImmediatePropagation();
     }, true);
   }

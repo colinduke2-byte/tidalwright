@@ -4,7 +4,7 @@ export default [
   // ---- crabs, lobsters, shrimps
   {
     id: 'dungeness', name: 'Dungeness crab', latin: 'Metacarcinus magister',
-    zones: ['kelp', 'flats'], depth: [2, 60], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [2, 60], time: 'any', rarity: 'common',
     size: [0.14, 0.23], weightK: 60, price: { base: 6, perKg: 24 },
     catch: { spear: false, rod: false, hand: true, trap: true, lures: [] },
     school: null, behaviour: 'crawl',
@@ -66,7 +66,7 @@ export default [
   },
   {
     id: 'americanlobster', name: 'American lobster', latin: 'Homarus americanus',
-    zones: ['kelp', 'deep'], depth: [4, 120], time: 'night', rarity: 'uncommon',
+    zones: ['kelp'], depth: [4, 120], time: 'night', rarity: 'uncommon',
     size: [0.25, 0.5], weightK: 22, price: { base: 20, perKg: 28 },
     catch: { spear: false, rod: false, hand: true, trap: true, lures: [] },
     school: null, behaviour: 'crawl',
@@ -208,7 +208,7 @@ export default [
   },
   {
     id: 'bluemussel', name: 'Blue mussel', latin: 'Mytilus edulis',
-    zones: ['kelp', 'flats'], depth: [0.3, 20], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [0.3, 20], time: 'any', rarity: 'common',
     size: [0.05, 0.09], weightK: 55, price: { base: 1, perKg: 12 },
     catch: { spear: false, rod: false, hand: true, trap: false, lures: [] },
     school: { size: [6, 20] }, behaviour: 'sessile',
@@ -223,7 +223,7 @@ export default [
   },
   {
     id: 'pacificoyster', name: 'Pacific oyster', latin: 'Magallana gigas',
-    zones: ['flats', 'kelp'], depth: [0.3, 15], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [0.3, 15], time: 'any', rarity: 'common',
     size: [0.08, 0.15], weightK: 90, price: { base: 2, perKg: 16 },
     catch: { spear: false, rod: false, hand: true, trap: false, lures: [] },
     school: { size: [4, 12] }, behaviour: 'sessile',
@@ -238,7 +238,7 @@ export default [
   },
   {
     id: 'bayscallop', name: 'Bay scallop', latin: 'Argopecten irradians',
-    zones: ['flats', 'kelp'], depth: [0.5, 20], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [0.5, 20], time: 'any', rarity: 'common',
     size: [0.06, 0.09], weightK: 80, price: { base: 2, perKg: 22 },
     catch: { spear: false, rod: false, hand: true, trap: false, lures: [] },
     school: null, behaviour: 'sessile',
@@ -377,7 +377,7 @@ export default [
   // ---- cephalopods
   {
     id: 'cuttlefish', name: 'Common cuttlefish', latin: 'Sepia officinalis',
-    zones: ['kelp', 'flats'], depth: [3, 100], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [3, 100], time: 'any', rarity: 'common',
     size: [0.2, 0.4], weightK: 12, price: { base: 6, perKg: 14 },
     catch: { spear: true, rod: true, hand: false, trap: true, lures: ['jig'] },
     school: null, behaviour: 'hover',
@@ -421,7 +421,7 @@ export default [
   },
   {
     id: 'giantpacificoctopus', name: 'Giant Pacific octopus', latin: 'Enteroctopus dofleini',
-    zones: ['kelp', 'deep'], depth: [3, 200], time: 'night', rarity: 'uncommon',
+    zones: ['kelp'], depth: [3, 200], time: 'night', rarity: 'uncommon',
     size: [0.6, 1.8], weightK: 7, price: { base: 14, perKg: 9 },
     catch: { spear: true, rod: false, hand: false, trap: true, lures: [] },
     school: null, behaviour: 'den',
@@ -570,7 +570,7 @@ export default [
   // ---- jellies
   {
     id: 'lionsmane', name: 'Lion\'s mane jellyfish', latin: 'Cyanea capillata',
-    zones: ['kelp', 'open'], depth: [0.5, 40], time: 'any', rarity: 'uncommon',
+    zones: ['kelp'], depth: [0.5, 40], time: 'any', rarity: 'uncommon',
     size: [0.3, 0.8], weightK: 1.5, price: null,
     catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
     school: null, behaviour: 'drift', protected: 'Do not touch it. Its long tentacles sting.',

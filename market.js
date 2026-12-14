@@ -5,6 +5,7 @@ import { makeToonMaterial, PALETTE } from './shared.js';
 import { SPECIES, weightOf } from './sealife.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { LIVE_BONUS } from './galley.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 // ---------------------------------------------------------------------------------------------
@@ -167,7 +168,7 @@ export function createMarket({ scene, world, state, camera, boat }) {
     if (!isOpen) return;
     if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Escape' && !e.repeat) { close(); e.preventDefault(); } return; }   // typing in a text field (the pet's name): the field gets its keys, the game never does (root stops them)
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
 

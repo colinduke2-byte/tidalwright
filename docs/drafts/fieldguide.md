@@ -736,7 +736,7 @@ Safety: The sharp teeth can cut, and some catches carry ciguatera toxin. In the 
 Sources: ciesm.org Scomberomorus_commerson.
 
 ### Atlantic mackerel
-In the game: open water, kelp; 1 to 10 m; day; common; 0.28 to 0.42 m long; rod and spear; about 6 coins.
+In the game: kelp; 1 to 10 m; day; common; 0.28 to 0.42 m long; rod and spear; about 6 coins.
 
 Field note: Dark wavy bars cross the blue-green back, and the lower sides are plain silver. Atlantic mackerel live on both sides of the North Atlantic and come into coastal waters in schools. A fisher may see them feeding close to the surface when they find a patch of small fish.
 Photo tip: Look down from the boat and take the picture just before the fish turns away.
@@ -828,7 +828,7 @@ Safety: Keep fingers away from the mouth, as a landed fish can bite.
 Sources: none given in the draft.
 
 ### Atlantic herring
-In the game: open water, kelp; 1 to 8 m; common; 0.2 to 0.34 m long; rod and spear; about 3 coins.
+In the game: kelp; 1 to 8 m; common; 0.2 to 0.34 m long; rod and spear; about 3 coins.
 
 Field note: The sides are bright silver, the back is dark, and the tail forks sharply. Atlantic herring live in both coastal and offshore waters of the North Atlantic. They gather in schools that can flash across the water when many fish turn and catch the light at the same time.
 Photo tip: Keep the camera on the edge of the school and wait for the next turn.
@@ -837,7 +837,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Atlantic horse mackerel
-In the game: open water, kelp; 1 to 15 m; day; common; 0.22 to 0.4 m long; rod and spear; about 4 coins.
+In the game: kelp; 1 to 15 m; day; common; 0.22 to 0.4 m long; rod and spear; about 4 coins.
 
 Field note: A dark mark sits near the upper edge of the gill cover, and hard scales form a raised row towards the tail. Atlantic horse mackerel live over the continental shelf in the eastern Atlantic and Mediterranean. A fisher may see a school turn together as it pursues small prey.
 Photo tip: Wait for a side view in slanting light so the raised scales cast small shadows.
@@ -941,7 +941,7 @@ Check: The tip needs a deep-water camera. The game has none.
 Sources: montereybayaquarium.org barreleye.
 
 ### Dungeness crab
-In the game: kelp, flats; 2 to 60 m; common; 0.14 to 0.23 m long; hand and trap; about 15 coins.
+In the game: kelp; 2 to 60 m; common; 0.14 to 0.23 m long; hand and trap; about 15 coins.
 
 Field note: The broad shell is reddish brown to purplish above, and the stout claws usually have pale tips. Dungeness crabs live along the eastern North Pacific coast on sandy or muddy bottoms, including in bays and estuaries. One can work itself backwards into soft sand until most of the shell is covered.
 Photo tip: Watch from just above the bottom and take the picture before the shell disappears into the sand.
@@ -969,7 +969,7 @@ Check: The tip needs a deep-water or lowered camera. The game has none.
 Sources: montereybayaquarium.org japanese-spider-crab.
 
 ### American lobster
-In the game: kelp, deep water; 4 to 120 m; night; uncommon; 0.25 to 0.5 m long; hand and trap; about 52 coins.
+In the game: kelp; 4 to 120 m; night; uncommon; 0.25 to 0.5 m long; hand and trap; about 52 coins.
 
 Field note: The shell is usually greenish brown, with one broad crushing claw and one narrower claw for cutting. American lobsters live on the north-west Atlantic seabed and shelter among rocks or in burrows. At night one may come out to search the bottom, sweeping its long antennae ahead as it walks.
 Photo tip: Stay outside the shelter and wait for both claws to come into view.
@@ -1050,7 +1050,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Blue mussel
-In the game: kelp, flats; 0.3 to 20 m; common; 0.05 to 0.09 m long; hand; about 1 coin.
+In the game: kelp; 0.3 to 20 m; common; 0.05 to 0.09 m long; hand; about 1 coin.
 
 Field note: The shell is narrow at the hinge and rounded at the far end, with a dark blue or black surface. Blue mussels live on North Atlantic shores and fasten to rock or one another by tough threads. Under water they open the shell a little to filter food.
 Photo tip: At low tide, use a side view to show the threads where a mussel meets the rock.
@@ -1060,7 +1060,7 @@ Check: The tip says low tide. The game puts mussels under water, 0.3 m or deeper
 Sources: none given in the draft.
 
 ### Pacific oyster
-In the game: flats, kelp; 0.3 to 15 m; common; 0.08 to 0.15 m long; hand; about 4 coins.
+In the game: kelp; 0.3 to 15 m; common; 0.08 to 0.15 m long; hand; about 4 coins.
 
 Field note: The lower shell forms a deep cup, and the upper shell fits over it like a lid. Pacific oysters grow on hard surfaces in sheltered coastal water and can build up in clusters. When the tide covers them, their shells may open a little as they filter food from the water.
 Photo tip: Take a side view at low tide to show the cupped shell fixed to the rock.
@@ -1071,7 +1071,7 @@ Check: The photo tip assumes the oysters are exposed at low tide. The game puts 
 Sources: fisheries.noaa.gov pacific-oyster.
 
 ### Bay scallop
-In the game: flats, kelp; 0.5 to 20 m; common; 0.06 to 0.09 m long; hand; about 3 coins.
+In the game: kelp; 0.5 to 20 m; common; 0.06 to 0.09 m long; hand; about 3 coins.
 
 Field note: A fan of raised ribs spreads from the hinge, and tiny blue eyes line the soft edge inside the shell. Bay scallops live in shallow western Atlantic bays, often among eelgrass. One can clap its shells together and swim away in a series of short bursts.
 Photo tip: Get low beside an eelgrass bed and photograph the blue eyes while the shell is open.
@@ -1131,7 +1131,7 @@ Check: The tip needs one stranded on dry sand. The game has no such event.
 Sources: pmc.ncbi.nlm.nih.gov PMC11912302.
 
 ### Common cuttlefish
-In the game: kelp, flats; 3 to 100 m; common; 0.2 to 0.4 m long; rod, spear and trap; about 11 coins.
+In the game: kelp; 3 to 100 m; common; 0.2 to 0.4 m long; rod, spear and trap; about 11 coins.
 
 Field note: A thin fin runs along each side of the broad mantle, and the pupil bends into a shallow W. Common cuttlefish live over sand, mud and seagrass in the eastern Atlantic and Mediterranean. One may settle against the bottom and change the colour and pattern of its skin to match.
 Photo tip: Hold still at sand level and wait for the eye to turn into view.
@@ -1159,7 +1159,7 @@ Check: The tip needs a camera lowered at night. The game has none.
 Sources: nationalgeographic.com jumbo-squid.
 
 ### Giant Pacific octopus
-In the game: kelp, deep water; 3 to 200 m; night; uncommon; 0.6 to 1.8 m long; spear and trap; about 123 coins.
+In the game: kelp; 3 to 200 m; night; uncommon; 0.6 to 1.8 m long; spear and trap; about 123 coins.
 
 Field note: Eight thick arms carry rows of pale suckers beneath a body that can change colour and texture. This octopus lives in the North Pacific and often shelters in a den among rocks. A diver may see an arm reach out and feel along the stone before the body follows.
 Photo tip: Wait away from the den entrance and let the octopus come into view on its own.
@@ -1234,7 +1234,7 @@ Safety: None.
 Sources: png-data.sprep.org sea cucumbers p126.
 
 ### Lion's mane jellyfish
-In the game: kelp, open water; 0.5 to 40 m; uncommon; 0.3 to 0.8 m long; protected, cannot be caught.
+In the game: kelp; 0.5 to 40 m; uncommon; 0.3 to 0.8 m long; protected, cannot be caught.
 
 Field note: Long, fine tentacles trail in bunches beneath a broad bell that can be reddish or amber. Lion's mane jellyfish occur in cool waters and may drift near the surface. The bell contracts in slow pulses while the tentacles stream behind it and catch small animals in the water.
 Photo tip: Use a long lens from the boat and leave room in the frame for the trailing tentacles.
@@ -1361,7 +1361,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### European sea bass
-In the game: kelp, flats; 1 to 40 m; dusk; uncommon; 0.4 to 0.8 m long; rod and spear; about 47 coins.
+In the game: kelp; 1 to 40 m; dusk; uncommon; 0.4 to 0.8 m long; rod and spear; about 47 coins.
 
 Field note: Silver sides meet a darker back, and there are two separate fins along the top. European sea bass live along eastern Atlantic and Mediterranean coasts and often enter estuaries. A fisher may see them work a tide line where the current carries small fish past a point or bank.
 Photo tip: Watch from the bank on a moving tide and frame the clear side of the current seam.
@@ -1435,7 +1435,7 @@ Safety: Do not eat it, as it can contain potent toxins. In the game: It is prote
 Sources: none given in the draft.
 
 ### California halibut
-In the game: flats, kelp; 1 to 60 m; uncommon; 0.5 to 1.1 m long; rod and spear; about 69 coins.
+In the game: kelp; 1 to 60 m; uncommon; 0.5 to 1.1 m long; rod and spear; about 69 coins.
 
 Field note: Both eyes are on the upper side of the flat body, and the wide mouth reaches back beneath them. California halibut live on sandy bottoms along the eastern Pacific coast and enter shallow bays. A fish may lie partly buried until prey passes close enough for a quick strike.
 Photo tip: Keep low over the sand and focus on the eyes without stirring the bottom.
@@ -1444,7 +1444,7 @@ Safety: Keep fingers clear of the teeth on a landed fish.
 Sources: montereybayaquarium.org california-halibut.
 
 ### Common sole
-In the game: flats; 1 to 80 m; night; common; 0.25 to 0.5 m long; rod and spear; about 20 coins.
+In the game: kelp; 1 to 80 m; night; common; 0.25 to 0.5 m long; rod and spear; about 20 coins.
 
 Field note: Both eyes sit on the right side of the flat, oval body, which is usually brown and mottled above. Common sole live over sand and mud in the eastern Atlantic and Mediterranean. By day a sole may bury itself until little more than its eyes shows above the sand.
 Photo tip: Look across the sand at a low angle and focus on the eyes without uncovering the fish.
@@ -1528,7 +1528,7 @@ In the islands: Rare, and seen only in the open water off Whalebone (`sharks.js:
 Sources: montereybayaquarium.org white-shark.
 
 ### Leopard shark
-In the game: kelp, flats; 1 to 20 m; common; 1 to 1.5 m long; rod and spear; release only: measured, photographed and let go.
+In the game: kelp; 1 to 20 m; common; 1 to 1.5 m long; rod and spear; release only: measured, photographed and let go.
 
 Field note: Dark saddles lie across the back, with smaller dark spots between them and along the sides. Leopard sharks live along the eastern North Pacific coast and often come into shallow bays. They swim close over sand or mud, where their mouths are well placed to take bottom prey.
 Photo tip: Wait at the side of a sandy channel and let the shark swim across the frame.
@@ -1546,7 +1546,7 @@ Safety: Stay well clear of the tail, especially if the shark is hooked.
 Sources: fisheries.noaa.gov pacific-common-thresher-shark.
 
 ### Horn shark
-In the game: kelp, reefs; 2 to 40 m; night; common; 0.7 to 1.1 m long; rod and spear; release only: measured, photographed and let go.
+In the game: kelp; 2 to 40 m; night; common; 0.7 to 1.1 m long; rod and spear; release only: measured, photographed and let go.
 
 Field note: A blunt head carries a raised ridge over each eye, and small dark spots cover the back. Horn sharks live on rocky reefs and in kelp beds along the eastern Pacific coast. By day one may lie under a ledge, then come out after dark to hunt along the bottom.
 Photo tip: Frame a resting shark from outside its shelter so you can see the ridges above its eyes.
@@ -1573,7 +1573,7 @@ Safety: Give the tail room, as its venomous spines can cause a serious wound. In
 Sources: flaquarium.org bluespotted-ribbontail-ray.
 
 ### Pacific electric ray
-In the game: kelp, flats; 3 to 40 m; uncommon; 0.5 to 0.9 m long; protected: rod only, then measured, photographed and let go.
+In the game: kelp; 3 to 40 m; uncommon; 0.5 to 0.9 m long; protected: rod only, then measured, photographed and let go.
 
 Field note: The broad disc is nearly round, and the short, heavy tail carries two back fins. Pacific electric rays live along the eastern North Pacific coast, often over sand near reefs or kelp beds. A ray may lie partly buried before rising off the bottom to take a fish.
 Photo tip: Use a longer lens from the side and wait for the ray to lift clear of the sand on its own.
@@ -1609,7 +1609,7 @@ Safety: Keep clear of the jaws and never feed a moray by hand.
 Sources: fishbase.se Gymnothorax javanicus.
 
 ### European conger
-In the game: wrecks, kelp; 5 to 120 m; night; common; 1.2 to 2.4 m long; rod and spear; about 41 coins.
+In the game: kelp; 5 to 120 m; night; common; 1.2 to 2.4 m long; rod and spear; about 41 coins.
 
 Field note: The body is long and grey to brown, with a pale belly and a heavy head. European congers live around rocky ground and wrecks in the eastern Atlantic and Mediterranean. By day one may show only its head from a hole, then come out after dark to hunt.
 Photo tip: Keep back from the hole and use a longer lens when the head is clear of the entrance.
@@ -1684,13 +1684,13 @@ Safety: None.
 Sources: none given in the draft.
 
 ### California sea lion
-In the game: kelp, reefs; 1 to 12 m; common; 1.6 to 2.4 m long; protected, cannot be caught.
+In the game: kelp; 1 to 12 m; common; 1.6 to 2.4 m long; protected, cannot be caught.
 
 Field note: Small ear flaps stand out behind the eyes, and the long front flippers do much of the work in the water. California sea lions live along the eastern North Pacific coast and come ashore on rocks and beaches. They can turn their hind flippers forward and walk on all four limbs.
 Photo tip: Use a long lens from shore to catch a sea lion walking between rocks.
 Remark: "That back flipper is well under it. I will use this one for the shore page."
 Safety: Keep well back, as sea lions can move quickly on land and bite.
-In the islands: Only in the water, at the kelp forest and the reefs, 1 to 12 m. None come ashore, so there is nothing to walk on rocks.
+In the islands: Only in the water of the cold kelp forest round Stillwater Rock, 1 to 12 m. None come ashore, so there is nothing to walk on rocks.
 Check: The tip needs a sea lion walking on land. The game has none.
 Sources: none given in the draft.
 
@@ -1705,7 +1705,7 @@ Check: The field note names the white patch behind each eye. The draft remark na
 Sources: fisheries.noaa.gov killer-whale.
 
 ### Harbour porpoise
-In the game: kelp, flats; 1 to 8 m; common; 1.4 to 1.8 m long; protected, cannot be caught.
+In the game: kelp; 1 to 8 m; common; 1.4 to 1.8 m long; protected, cannot be caught.
 
 Field note: A small triangular fin breaks the surface above a dark grey back, and the head is blunt. Harbour porpoises favour cool coastal waters and also enter bays and tidal channels. They often surface with a short rolling movement that shows the back and fin before they go under again.
 Photo tip: Watch a calm channel from shore and keep the lens on the water ahead of the last rise.
@@ -1723,7 +1723,7 @@ Safety: Keep well clear and never cross its path.
 Sources: fisheries.noaa.gov/species/blue-whale.
 
 ### Gray whale
-In the game: open water, kelp, flats; 3 to 12 m; day; common; 11 to 14 m long; protected, cannot be caught.
+In the game: kelp; 3 to 12 m; day; common; 11 to 14 m long; protected, cannot be caught.
 
 Field note: Pale patches and barnacles mark the mottled grey skin, and a row of low bumps takes the place of a back fin. Gray whales live in the North Pacific. On shallow feeding grounds, one may roll on its side and scoop sediment from the seabed to strain out small animals.
 Photo tip: Use a long lens from shore to catch the low bumps as the whale rolls through the surface.
@@ -1760,7 +1760,7 @@ In the islands: Only in the water on the reefs and flats, 1 to 15 m. None haul o
 Sources: fisheries.noaa.gov hawaiian-monk-seal.
 
 ### Northern elephant seal
-In the game: open water, deep water, kelp; 3 to 40 m; common; 3 to 4.2 m long; protected, cannot be caught.
+In the game: kelp; 3 to 40 m; common; 3 to 4.2 m long; protected, cannot be caught.
 
 Field note: An adult male has a large nose that hangs over the mouth, while a female has a much smaller muzzle. Northern elephant seals spend much of their time offshore in the North Pacific. They return to beaches to breed or moult, where a bull may lift his head and call.
 Photo tip: Use a long lens from well back and wait for the male to lift his head.
@@ -1836,7 +1836,7 @@ Safety: None.
 Sources: fishesofaustralia.net.au 3730.
 
 ### Plainfin midshipman
-In the game: kelp, flats; 1 to 25 m; night; common; 0.2 to 0.35 m long; rod and spear; release only: measured, photographed and let go.
+In the game: kelp; 1 to 25 m; night; common; 0.2 to 0.35 m long; rod and spear; release only: measured, photographed and let go.
 
 Field note: The head is broad and flattened, and small light organs form rows beneath the body. Plainfin midshipman live along the eastern North Pacific coast and come into the shallows to breed. A male may stay beneath an intertidal rock to guard a layer of eggs attached to its underside.
 Photo tip: At low tide, photograph from the edge of a nest shelter without shifting the rock.
@@ -1856,7 +1856,7 @@ Safety: None.
 Sources: fishesofaustralia.net.au/Home/species/1404.
 
 ### Northern sea robin
-In the game: flats, kelp; 2 to 30 m; common; 0.25 to 0.4 m long; rod and spear; about 5 coins.
+In the game: kelp; 2 to 30 m; common; 0.25 to 0.4 m long; rod and spear; about 5 coins.
 
 Field note: Wide side fins spread from a bony head, and three separate rays below each fin reach down like fingers. Northern sea robins live on sand and mud in western North Atlantic coastal waters. One can walk along the bottom on those free rays as it searches for small prey.
 Photo tip: Get low beside a clear patch of sand and wait for the free rays to touch down.
@@ -1874,7 +1874,7 @@ Safety: None.
 Sources: australian.museum purple-flying-gurnard.
 
 ### Northern stargazer
-In the game: flats, kelp; 1 to 25 m; common; 0.3 to 0.5 m long; rod and spear; release only: measured, photographed and let go.
+In the game: kelp; 1 to 25 m; common; 0.3 to 0.5 m long; rod and spear; release only: measured, photographed and let go.
 
 Field note: The eyes and mouth sit high on a broad, flattened head, and the dark back is marked with pale spots. Northern stargazers live on sandy bottoms along the western Atlantic coast of North America. One can bury itself with only its eyes and mouth showing, then snatch a fish passing overhead.
 Photo tip: Use a longer lens from the side and leave the sand around the head undisturbed.
@@ -2429,7 +2429,7 @@ Safety: None.
 Sources: none given in the draft.
 
 ### Starry flounder
-In the game: flats; 0.5 to 40 m; uncommon; 0.3 to 0.7 m long; rod and spear; about 20 coins.
+In the game: kelp; 0.5 to 40 m; uncommon; 0.3 to 0.7 m long; rod and spear; about 20 coins.
 
 Field note: Rough, star-shaped bumps cover the skin of the starry flounder, with bold black bars across its fins. It lives in the North Pacific and often swims far up rivers into fresh water. The eyes can be on either side of the head.
 Photo tip: Look for the dark fin bars on pale sand and frame the whole fish.
@@ -2497,7 +2497,7 @@ In the islands: On the reefs at night, 2 to 30 m. The real shark lives only arou
 Sources: none given.
 
 ### Thornback skate
-In the game: flats, kelp; 5 to 60 m; common; 0.5 to 0.9 m long; rod, though the journal page calls it protected.
+In the game: kelp; 5 to 60 m; common; 0.5 to 0.9 m long; rod, though the journal page calls it protected.
 
 Field note: Rows of sharp thorns run along the back and tail of the thornback skate, a flat cousin of the rays. It lives on sand, mud and gravel in the north-eastern Atlantic. It lays tough egg cases, called mermaid's purses, on the bottom.
 Photo tip: Frame the flat outline over sand and include an egg case if one is near.

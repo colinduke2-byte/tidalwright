@@ -23,6 +23,7 @@ import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdBox, sdCylY, sdEllipsoid, s
 import * as P from './poi-props.js';
 import { makeToonMaterial } from './shared.js';
 import { createStory, SITES as SITE_INFO, FRAGMENTS } from './story.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 const TAU = Math.PI * 2;
@@ -1017,7 +1018,7 @@ function makeUI() {
     },
     prompt(label, x, y) {
       if (!label) { if (last) { prompt.style.display = 'none'; last = ''; } return; }
-      if (label !== last) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; last = label; prompt.style.display = 'block'; }
+      if (label !== last) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; last = label; prompt.style.display = 'block'; }
       prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     },
     get text() { return toast.textContent; },

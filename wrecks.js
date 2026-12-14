@@ -29,6 +29,7 @@ import { hullW, sheerY, wreckMaterial, GALLEON } from './zones.js';
 import { sdCapsule, pushOut, noise3 } from './poi-sdf.js';
 import * as P from './poi-props.js';
 import { ISLANDS, ZONES } from './atlas.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 const TAU = Math.PI * 2, BIG = 1e9;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1494,7 +1495,7 @@ function makeUI() {
     },
     prompt(label, x, y) {
       if (!label) { if (lastPrompt) { prompt.style.display = 'none'; lastPrompt = ''; } return; }
-      if (label !== lastPrompt) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
+      if (label !== lastPrompt) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
       prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     },
     get noteOpen() { return note.style.display === 'block'; },

@@ -135,7 +135,7 @@ export default [
   },
   {
     id: 'atlmackerel', name: 'Atlantic mackerel', latin: 'Scomber scombrus',
-    zones: ['open', 'kelp'], depth: [1, 10], time: 'day', rarity: 'common',
+    zones: ['kelp'], depth: [1, 10], time: 'day', rarity: 'common',
     size: [0.28, 0.42], weightK: 11, price: { base: 2, perKg: 8 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 1, popper: 0.1, jig: 0.8, plug: 0.2 } },
     school: { size: [16, 24] }, behaviour: 'school',
@@ -353,7 +353,7 @@ export default [
   },
   {
     id: 'herring', name: 'Atlantic herring', latin: 'Clupea harengus',
-    zones: ['open', 'kelp'], depth: [1, 8], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [1, 8], time: 'any', rarity: 'common',
     size: [0.2, 0.34], weightK: 9, price: { base: 1, perKg: 10 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 0.6, spoon: 0.5, popper: 0, jig: 0.3, plug: 0 } },
     school: { size: [16, 24] }, behaviour: 'school',
@@ -369,7 +369,7 @@ export default [
   },
   {
     id: 'jackmackerel', name: 'Atlantic horse mackerel', latin: 'Trachurus trachurus',
-    zones: ['open', 'kelp'], depth: [1, 15], time: 'day', rarity: 'common',
+    zones: ['kelp'], depth: [1, 15], time: 'day', rarity: 'common',
     size: [0.22, 0.4], weightK: 11, price: { base: 1, perKg: 8 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 0.6, popper: 0.1, jig: 0.6, plug: 0.1 } },
     school: { size: [10, 14] }, behaviour: 'school',

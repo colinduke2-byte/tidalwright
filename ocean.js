@@ -6,7 +6,8 @@ import { SKY_GLSL, HAZE_GLSL, CLOUD_GLSL, cloudUniforms, HAZE } from './horizon.
 import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle, stayFurl, TOPPED, SAIL_ROWS as SAIL_ROWS_, SAIL_COLS as SAIL_COLS_, shapeStreamer, shapeTelltales, makeAnchorGear, makeChainSound, C as SHIP_C,
   MAST_Z, BOOM_Y, BOOM_LEN, MAST_TOP, BOW_Z, ROLLER, SHEET_BLOCK, SHEET_BOOM, REEF_LUFF, HULL_MASK_N, hullMaskProfile, HULL_WET, HULL_WET_N, makeHullWet } from './ship.js';
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
-import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
+import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
+import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the beach surf drawn in WATER_FRAG's shoreline block   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
 import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } from './seadetail.js';   // the sea surface pass: chop, lace, streaks (look only)
 
@@ -350,6 +351,7 @@ export const RAIN_GLSL = /* glsl */`
 
 const WATER_FRAG = /* glsl */`
   ${WAVE_GLSL}
+  ${surfWaterGlsl()}
   ${NOISE_GLSL}
   ${SEA_DETAIL_GLSL}
   ${HULL_GLSL}
@@ -786,11 +788,44 @@ const WATER_FRAG = /* glsl */`
     // rain: the ring crests catch the light and each splash is a white point
     lace = max(lace, clamp(smoothstep(0.15, 0.9, rain.z) * 0.3 + rain.w * 0.7, 0.0, 1.0));   // faint: never bright outlines
 
-    // Shoreline: lines of foam rolling in over the shelf, a foam lip that washes up and back with the swell, lace
-    // left on the thin water behind it, and that thin sheet lying clear and dark on the wet sand.
-    float sh = 1.0 - smoothstep(0.3, 3.2, depth);
-    float roll = sin(depth * 2.4 + uT * 1.2 + n1 * 5.0) * 0.5 + 0.5;
-    float shore = smoothstep(0.62, 0.7, roll + (fn - 0.5) * 0.5) * sh * wet;
+    // Shoreline (Phase 9 surf, surf.js has the numbers): the swell breaks where the water is about as shallow as the
+    // swell is high, and from there a bore of whitewater runs in to the beach once every swell period: a bright rolling
+    // front with a trail of lace that thins behind it, bigger in a set, a ripple in a calm. The bores follow the depth
+    // contours (the swell turns to meet the shore) and slow as the water shoals. Only where the seabed slopes up to the
+    // beach: a flat (a reef flat, a sandbank) has no contours to run along. Then the foam lip that washes up and back
+    // with the swell, lace left on the thin water behind it, and that thin sheet lying clear and dark on the wet sand.
+    float sfA2 = 0.0;
+    for (int i = 0; i < NW; i++) { TW_WAVE_END sfA2 += uWaveA[i].w * uWaveA[i].w; }
+    float sfHs = 2.8 * sqrt(sfA2);                                    // swell height (m), as surf.js reads it
+    float sfDb = clamp(sfHs * SF_BREAK, SF_DB_MIN, SF_DB_MAX);        // the depth it breaks at
+    float sfBase = wet * mix(SF_SHELTER, 1.0, smoothstep(1.5, 8.0, soft)) * smoothstep(0.05, 0.45, sfHs);
+    float sfK = (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.2, depth)) * sfBase;
+    float sfW = uWaveB[0].x;
+    float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE + (n1 - 0.5) * 0.3;
+    float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
+    float shore = 0.0;
+    if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002) {   // (wide enough for the face band too)
+      float sfSlope = SF_FAR_SLOPE;                                   // the seabed's slope (near map; the far one is too coarse)
+      if (uDepthRect.z > 0.0 && fine > 0.5) {
+        vec2 uvS = (vWorld.xz - uDepthRect.xy) / uDepthRect.z + 0.5, hS = vec2(SF_PROBE / uDepthRect.z, 0.0);
+        float gx = depthDecode(texture2D(uDepthTex, uvS + hS.xy).r) - depthDecode(texture2D(uDepthTex, uvS - hS.xy).r);
+        float gz = depthDecode(texture2D(uDepthTex, uvS + hS.yx).r) - depthDecode(texture2D(uDepthTex, uvS - hS.yx).r);
+        sfSlope = length(vec2(gx, gz)) / (2.0 * SF_PROBE);
+      }
+      float sfSlopeK = smoothstep(SF_SLOPE.x, SF_SLOPE.y, sfSlope);
+      sfK *= sfSlopeK;
+      float sfX = fract(sfPh);
+      float sfSet = mix(SF_SET_LOW, 1.0, smoothstep(-0.35, 0.55, sin(uT * sfW / SF_SET + n2 * 1.2)));
+      float sfLace = smoothstep(0.42, 0.7, twNoise(vWorld.xz * 0.7 + vec2(uT * 0.11, -uT * 0.07)) * 0.65 + fn * 0.35);
+      float sfFront = smoothstep(0.0, 0.012 + sfLw, sfX) * (1.0 - smoothstep(0.05, 0.16 + sfLw, sfX));
+      float sfTrail = (1.0 - smoothstep(0.08, 0.6, sfX)) * sfLace * 0.7;
+      float sfOn = sfK * sfSet;
+      shore = max(sfFront * mix(1.0, 0.55 + 0.45 * sfLace, smoothstep(0.3, 0.9, sfDb - depth)), sfTrail) * sfOn;
+      shore = mix(shore, sfOn * 0.4, smoothstep(0.08, 0.3, sfLw));    // far off: a plain band, not shimmering lines
+      // the face standing up just before it breaks: a darker band seaward of the break line
+      float sfPre = exp(-pow((depth - sfDb * 1.05) / (0.22 * sfDb), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
+      col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
+    }
     shore = max(shore, (1.0 - smoothstep(0.10, 0.20, thick + (fn - 0.5) * 0.25)) * wet);
     lace = max(lace, (1.0 - smoothstep(0.38, 0.62, thick + (fn - 0.5) * 0.45)) * wet * 0.45);
     float film = (1.0 - smoothstep(0.05, 0.55, thick)) * wet;

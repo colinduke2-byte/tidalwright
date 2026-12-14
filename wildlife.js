@@ -49,6 +49,8 @@ import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
 import { coopHub } from './coophome.js';
+import { zoneAt } from './atlas.js';
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 
 // =============================================================================================
@@ -310,7 +312,9 @@ export const RESCUES = [
     problem: 'A loose panel of net trails from a front flipper.', how: 'Cut the net away and gather the loose mesh into the boat.',
     act: 'E cut the net away', doing: 'You cut the net away and gather the loose mesh into the boat.',
     note: 'It took a breath beside the boat and went off over the reef.' },
-  { id: 'seal', species: 'seal', name: 'Young seal', where: 'shore', help: 'carer', pen: true, tangle: 'strap',
+  // cold: a cold-water animal, only found in trouble near the cold kelp water round Stillwater Rock (Phase 9: the home sea is
+  // Caribbean; seals and sea lions live only in the cold kelp zone). spawnRescue('seal') by name still places it anywhere.
+  { id: 'seal', species: 'seal', name: 'Young seal', where: 'shore', cold: true, help: 'carer', pen: true, tangle: 'strap',
     problem: 'A loop of packing strap is caught around its neck.', how: 'Bring the island\'s carer to the beach to remove the strap and check the wound.',
     act: 'E ask the carer to take the strap off', doing: 'The carer gets the strap off and checks the wound. The seal goes to the care pen.',
     note: 'The carer got the strap off. I carried home the bit that had caused all the trouble.' },
@@ -352,6 +356,8 @@ export const RESCUES = [
     note: 'It stood in the carrying box all the way home, leaning against the side.' },
 ].filter((R) => (R.species ? !!speciesById(R.species) : R.bird ? !!BIRD_BY_ID[R.bird] : true));
 export const RESCUE_BY_ID = Object.fromEntries(RESCUES.map((R) => [R.id, R]));
+/** The rescues that can turn up at (x, z) on their own: cold-water animals only in the cold kelp water. */
+export function rescuesFor(x, z) { const cold = zoneAt(x, z).kind === 'kelp'; return RESCUES.filter((K) => !K.cold || cold); }
 // A turtle in a net is sometimes hurt as well: then it goes to the pen like the others (it has care pen lines too).
 const TURTLE_HURT = { act: 'E cut the net away and lift it aboard', doing: 'You cut the net away. The flipper is raw where it rubbed, so you lift the turtle aboard for the care pen.',
   note: 'The net had rubbed the flipper raw. I brought it home to the carer.' };
@@ -659,7 +665,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!D().cam) { say('You have no camera yet. The market stall on Driftwood Key sells one.'); return false; }
     if (C.active || !canUseCamera()) return false;
     C.active = true; C.zoom = 1; C.lensBase = camera.fov; C.lastFov = camera.fov; C.cool = 0.25;
-    vf.classList.add('on'); vfHint.innerHTML = '<kbd>Left mouse</kbd> take a picture · <kbd>Wheel</kbd> zoom · <kbd>Right mouse</kbd> or <kbd>Esc</kbd> lower the camera';
+    vf.classList.add('on'); vfHint.innerHTML = '' + kbd('Left mouse') + ' take a picture · <kbd>Wheel</kbd> zoom · ' + kbd('Right mouse') + ' or ' + kbd('Esc') + ' lower the camera';
     return true;
   }
   function closeCamera() {
@@ -878,9 +884,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
   function spawnRescue(kind = null, x = null, z = null, opts = {}) {
     const R = D().res; if (R.active) return null;
-    const list = kind ? [RESCUE_BY_ID[kind]].filter(Boolean) : RESCUES.slice();
-    if (!list.length) return null;
     const p0 = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
+    const list = kind ? [RESCUE_BY_ID[kind]].filter(Boolean) : rescuesFor(p0.x, p0.z);
+    if (!list.length) return null;
     for (let k = 0; k < (kind ? 1 : 6); k++) {
       const K = list[Math.floor(rng() * list.length)];
       const at = x != null ? { x, z } : findSpot(K, p0.x, p0.z); if (!at) continue;
@@ -1230,7 +1236,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       + `${panelNote ? `<p class="note">${esc(panelNote)}</p>` : ''}<div class="row"><button data-a="close">Close</button></div></section>`;
     const f = panel.querySelector('button'); if (f) f.focus({ preventScroll: true });
   }
-  window.addEventListener('keydown', (e) => { if (!panel) return; if ((e.code === 'Escape' || e.code === 'KeyE') && !e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); closePanel(); } else if (!['Tab', 'Enter', 'Space'].includes(e.code)) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { if (!panel) return; if ((e.code === 'Escape' || isAction(e, 'interact')) && !e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); closePanel(); } else if (!['Tab', 'Enter', 'Space'].includes(e.code)) e.stopImmediatePropagation(); }, true);   // key-ok: the panel's own keys
   function openPen() { showPanel('pen'); }
   function openAquarium() { showPanel('aq'); }
   function penHTML() {
@@ -1289,7 +1295,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   if (market && market.addTab) market.addTab({ id: 'camera', label: 'Camera', render: () => {
     const d = D(), p = WILD.camera.price, can = state.g.money >= p;
-    if (d.cam) return `<div class="twl-tab"><p>You have your camera. Press <kbd>3</kbd> to take it in hand and click to raise it to your eye, anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
+    if (d.cam) return `<div class="twl-tab"><p>You have your camera. Press ${kbd('3')} to take it in hand and click to raise it to your eye, anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
     return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Camera</b><span>A small camera with a fixed lens and a bright optical viewfinder, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
       + `<div class="twm-val${can ? '' : ' dim'}">${p}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="cam-buy" data-key="cam-buy">Buy</button></div></div>`;
   }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Press 3 to take it in hand, then click to raise it to your eye.' } : { note: r.reason, bad: true }; } });

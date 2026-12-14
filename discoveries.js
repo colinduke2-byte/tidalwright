@@ -23,6 +23,7 @@ import { fallbackShape } from './terrain.js';
 import { ISLANDS } from './atlas.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 const TAU = Math.PI * 2;
@@ -1073,7 +1074,7 @@ function makeUI() {
     },
     prompt(label, x, y) {
       if (!label) { if (lastPrompt) { prompt.style.display = 'none'; lastPrompt = ''; } return; }
-      if (label !== lastPrompt) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
+      if (label !== lastPrompt) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
       prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     },
     get noteOpen() { return note.style.display === 'block'; },

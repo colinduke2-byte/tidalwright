@@ -22,6 +22,7 @@ import { ISLANDS, CLIMATE } from './atlas.js';
 import { keyDirAt, nightAt, SUNRISE, SUNSET } from './sky.js';
 import { LATITUDE_DEG } from './stars.js';
 import { getStarVoyage } from './starvoyage.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 // ───────────────────────────── the numbers (one table, for tuning) ─────────────────────────────
 export const WAYFINDER = {
@@ -222,7 +223,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
     return lines;
   }
   const onKey = (e) => {
-    if (e.code !== 'KeyU' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !on() || state.paused || uiOpen()) return;
+    if (!isAction(e, 'starFix') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !on() || state.paused || uiOpen()) return;
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     const sv = getStarVoyage();
     if (sv && sv.job && sv.job()) return;   // the night voyage's U (a star fix) wins

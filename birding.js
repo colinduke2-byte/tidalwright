@@ -389,7 +389,7 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
       else if (tgt.known) { idText = B.name; subText = `${Math.round(S.bestD)} m · ${B.latin}`; }
       else if (G.hold < BIRDING.look.identify) { idText = `${withArticle('unknown ' + tgt.family).replace(/^a/, 'A')}`; subText = `${Math.round(S.bestD)} m · keep watching it`; }
       else { birds.see(B.id); noteLife(B.id, a.x, a.z); idText = B.name; subText = 'New on your life list'; tgt.known = true; tgt.identified = true; }
-      if (tgt.identified) watched(B.id);
+      if (tgt.identified) { watched(B.id); if (G.lastId !== B.id) { G.lastId = B.id; state.emit('bino-id', B.id, groupOf(B), BIRD_LIST.length); } }   // achievements.js
       tgt.name = idText;
     } else tgt.id = '';
     idCache = setText(vId, idText, idCache); subCache = setText(vSub, subText, subCache);

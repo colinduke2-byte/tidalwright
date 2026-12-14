@@ -5,6 +5,7 @@
 // Needs the menu.js hook: menu.extras, menu.act(name), menu.suspend, menu.refresh().
 import { PALETTES } from './character.js';
 import { CODE_ALPHABET, cleanName, normalizeCode } from './net.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const CSS = `
 .twl, .twl * { box-sizing: border-box; }
@@ -270,7 +271,7 @@ export function createLobbyUI({ net, state, menu }) {
   for (const t of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'touchstart', 'wheel']) root.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 
   function onKey(e) {
-    if (e.code === 'F3') return;   // the graphics panel's key
+    if (isAction(e, 'fps')) return;   // the graphics panel's key
     e.stopImmediatePropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') {

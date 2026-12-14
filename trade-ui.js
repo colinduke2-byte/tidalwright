@@ -14,6 +14,7 @@
 // Cargo is loaded and unloaded only while the boat lies at that landing (within the counter's reach of it), like selling
 // fish from the hold at the stall.
 import { ECON, GOOD, GOODS, MARKET_NAMES, ROUTES, stepsText, roleOf } from './economy.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const TRADE_UI = {
   counterR: 2.4,        // m: E reach at a counter
@@ -183,7 +184,7 @@ export function createTradeUI({ state, economy, player, boat, world = null, mark
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
   function open(m) {

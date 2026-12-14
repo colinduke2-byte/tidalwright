@@ -154,17 +154,14 @@ Unfinished work saved on GitHub, to review and merge:
 - One clip run showed a 1-triangle clash between the tier 6 staysail and the smack davit; two reruns were clean (flaky
   under load?).
 - tests/caves/dens.mjs: the moray lunge check failed once on a rerun under heavy load (lunges 0); it passed for the agent.
-- 35 achievements are still locked with nothing that awards them.
 - Wider cockpits on the bigger boats (follow-up to the decks wave).
 - tests/review/hulls-view.mjs needs tests/review/boat-view.html, which is only on wip/p8-boatreview.
 
 ## After the GPT tasks (9 December 2026)
-- Key rebinding works through a remap layer (controls-settings.js, first import). About 35 files still check default key
-  codes directly; move them to `isAction`/`held` over time (the list is in the wip/gpt-settings report, kept in
-  controls-settings.js's header if added). Hint text (`K('E')` in index.html, photocam, crew, inventory-ui, prose in
-  CONTROLS) still shows default letters after a rebind.
-- Larger text does not scale the journal or bark bubbles; binoculars ignore sensitivity and invert-Y.
-- First hour: steps after "trim" are only node-tested; the Settings switch is added to #twgPanel from outside.
+- Done in wip/p9-controls (14 December 2026): every module reads the player's keys through `isAction`/`held`, the remap
+  layer is gone, and hints show the chosen key; the journal and bark bubbles follow Larger text; the town telescope
+  follows sensitivity and invert-Y (binoculars already did, through camera.js).
+- First hour: the Settings switch is added to #twgPanel from outside.
 - tests/ui/hud-scale.mjs: 3 failures about birding `.twbd-heard` at 2560 and 3840 wide (also on main before these merges).
 
 ## Performance on real hardware (9 December 2026)
@@ -285,6 +282,28 @@ Unfinished work saved on GitHub, to review and merge:
 - Found: sky.js's lantern halos (hut, dock, fire, your boat) were never in the scene: `group.add` had slipped into a comment in the first commit. They stay off (HALOS = false in sky.js) until someone looks at them by night; the player's boat halo sits right by the helm camera.
 - Browser checks owed (Colin's PC): the barque's saloon walk and below-deck shots (the deckhead, the wells, the 0.5 m companionway opening in the aft bulkhead, daylight in at the roof); the anchored ship's halo and light pool at night, alone and beside the tender's deck lights; views.mjs far budget and draw calls with the barque out (the halo adds one sprite); a tow in and out at the home dock and a town quay, including the press of O (plan() sounds up to about 77 k points, about 0.1 s); demo-check and console errors.
 - Left: the tug model slides sideways while it swings her round in place and can sit over the shallows for those seconds (visual only); the stern behind her origin (3.3 m) is not sounded; "Sail clear first" also shows when it is the anchorage that does not fit.
+
+## Achievements and the first hour (wip/p9-achieve, 14 December 2026)
+- All 50 achievements can now be earned (#15 "Measured and released" was missing). The rules are in achievements.js;
+  the hooks are one line each in travel, regatta, fishing, integrate, cooking, settlers, economy, rescues, cooptrade,
+  activities and birding. Progress that has to last is kept in state.g.achProg.
+- 32 descriptions were reworded to match what the game has (the old and new wording are in
+  docs/drafts/phase9-achievements.md, "What shipped"). Calls for Colin: the four fleet types for #6 (the 20,000-coin
+  catamaran is the only multihull), and #45 and #46 count on the host's game only (a guest gets them when they host).
+- Browser checks owed on Colin's PC (none were run in the cloud, which has no browser):
+  - `node --import ./tests/zone/on-index.mjs tests/achievements/hooks.mjs`: the rules read the real game (anchor, catch, quest).
+  - `node --import ./tests/zone/on-index.mjs tests/achievements/toast.mjs`: the toast still leaves the canvas clickable.
+  - `node --import ./tests/zone/on-index.mjs tests/firsthour/steps.mjs`: the whole guided first hour, all 15 steps, with
+    the game's keys and clicks (new; the catch step waits up to 4 minutes for a bite; the first run may need its
+    placements tuned).
+  - `node --import ./tests/zone/on-index.mjs tests/firsthour/guided.mjs` and `tests/firsthour/skip.mjs`.
+  - The standing rules: `node tests/demo-check.mjs --quick` (trace IDENTICAL, eloop, clip, perf within 1.7 M triangles
+    and 400 draw calls, co-op host and guest, gear, HUD), and zero console errors.
+  - In play: earn a few of the new ones by hand (a squall reefed early for #7, a cast net in the Tangle Isles for #11,
+    a co-op crossing for #45) and check that each toast shows once.
+- Node checks that run in the cloud: `node tests/achievements/unlocks.mjs` (all 50, near misses stay locked) and
+  `node --import ./tests/avoid/register.mjs tests/firsthour/steps-node.mjs` (every first-hour step through the real
+  createFirstHour).
 
 ## Caribbean coral kit (wip/p9-corals, wave 2 workstream E, 14 December 2026)
 - Landed: every coral now grows to its real Caribbean size (corals.js `KIT_SIZE`, tallest and widest in metres, with
@@ -425,3 +444,119 @@ cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
   storm streaks and lace in a gale; Low quality looks as before; demo-check and `tests/zone/eloop.mjs` (zero console errors).
 - Left: the air view still shows the wave set's lattice a little (the chop breaks it up near the boat only); the long wake is
   the player's only, not other boats'; the slope texture has a faint diagonal grain from its few long waves.
+
+## Reef fish (wip/p9-reeffish, wave 2 workstream F, 14 December 2026)
+Done: the generic tiny-fish clouds over the coral heads are now seven named Caribbean fish from the field guide, all in
+one mesh (one draw call), each with its own pattern: bluehead wrasse (a cloud close over each head, under the sand at
+night, a few big blue-headed males), sergeant majors (higher up, one dashes at a diver who hangs close), French and
+bluestriped grunts (a still school under a ledge or on the lee side by day, out over the sand at night), yellowtail
+snapper (mid-water, come to look at a slow diver), blue tang (herds that graze from head to head, yellow young) and
+squirrelfish (only out at night). A diver who looks at a school logs the species as seen in the journal (once per 90 s
+per species). No clownfish on any reef (they are Indo-Pacific); the young seal rescue only turns up near the cold kelp
+water at Stillwater Rock; sea lions live only in the kelp zone (they were also listed for reefs); the chart and the
+finding line call the kelp forest "cold water". Numbers: REEF_FISH (reef-life.js). Node tests: tests/reeffish/schools-node.mjs,
+tests/reeffish/cold-node.mjs (run with --import ./tests/reef/register.mjs). The shader compiles and links on Mesa.
+Triangles on the home reef: 1,899 school fish at 62 triangles (118k) in place of 1,820 swarm fish (109k) plus the
+clownfish (about 90 at 746 each, about 67k), so about 58k fewer.
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls.
+- tests/anim/reeffish.mjs (clownfish taken out of its list), tests/life/reactions.mjs, tests/life/closeups.mjs.
+- Zero console errors on a normal start and a co-op host plus join near the home reef.
+- Look on a dive by day and at night: each species' pattern reads (bars, stripes, the yellowtail's stripe and forked
+  tail, the blue tang's colour), no fish inside the coral or the sand, the grunts move out over the sand at dusk, the
+  squirrelfish come out at night, nothing pops from the boat; re-shoot showcase r05, r07 and r11.
+Left, for Colin or a later species pass:
+- (Done in wip/p9-coldspecies, see "Cold-water species" below.) Cold-water species were still listed outside the kelp
+  zone: Atlantic mackerel, herring, jack mackerel and lion's mane jelly (open sea); Dungeness crab, blue mussel,
+  Pacific oyster, bay scallop, cuttlefish and European bass (flats); American lobster and giant Pacific octopus (deep).
+- Indo-Pacific species still on the home reefs in the field guide: clownfish, regal, yellow and powder blue tang,
+  Banggai cardinalfish, blue-ringed octopus, ornate rock lobster, green chromis, Hawaiian monk seal; Mediterranean
+  slipper lobster. Moving them changes catch tables, requests and save mapping (species/legacy.js), so it needs its own pass.
+- Showcase L2 (resident mid-sized fish: hamlets, hogfish, a resident grouper, trumpetfish) is not done.
+- The young seal rescue still needs the carer fetched from Driftwood Key, a long sail from Stillwater Rock.
+- At dusk and dawn the wrasse and squirrelfish shrink and grow where they are rather than swimming down into the sand or
+  out of their holes; worth a look on the night check.
+
+## Cold-water species (wip/p9-coldspecies, 14 December 2026)
+Done, from Colin's ask that cold-water animals live only in the cold region and that lobster has a warm and a cold kind:
+26 cold or cool-temperate coastal species now live only in the kelp zone at Stillwater Rock (the one cold-water zone):
+Atlantic mackerel, herring, Atlantic horse mackerel, lion's mane jelly, Dungeness crab, blue mussel, Pacific oyster, bay
+scallop, common cuttlefish, European sea bass, American lobster, giant Pacific octopus, leopard shark, thornback skate,
+Pacific electric ray, conger eel (its lost-wreck anchor taken off, as no wreck is in the kelp), gray whale, harbour
+porpoise, northern elephant seal, plainfin midshipman, northern sea robin, northern stargazer, California halibut, common sole, starry
+flounder and horn shark. The Caribbean spiny lobster stays the warm-sea lobster (reefs and wrecks, trap and hand); the
+American lobster is the cold one. Pots, rod bites, spawning and fishing requests follow the zones, so nothing else needed
+moving. Data only in species/batch2-6.js; the field guide's "In the game" lines updated to match.
+Switches, so warm-sea asks still have a fish to give: Demelza's bait favour takes any small mackerel (Spanish in the warm
+sea, Atlantic in the kelp); Tamsin's poster wants 2 queen conch (was 4 blue mussels); Dunstan's poster wants a lane
+snapper (was an Atlantic mackerel); the salt mackerel recipe takes Spanish or Atlantic mackerel. The lost pots in the kelp
+forest now hold an American lobster, re-modelled as one (green-brown, one big crusher claw); old saves keep the item as
+it was named. Saves keep only species ids and poster ids, so old saves load as before.
+Shared files touched (small edits): villagers.js (Demelza's favour and its hint), cooking.js (two posters, one recipe),
+kelpforest.js (lost-pot lobster model, name and toast). Node test: tests/coldspecies/cold-node.mjs (run with
+--import ./tests/zone/on-index.mjs). Zone load: reef 562k (564k), open 597k (694k), flats 412k (439k), kelp unchanged.
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls.
+- Zero console errors on a normal start and a co-op host plus join.
+- Dive the kelp at Stillwater Rock: the moved animals show there and nothing swims inside the kelp or rock; open a lost
+  pot and look at the American lobster.
+- Dive a warm reef, the flats and a wreck: no cold animals.
+Left, for Colin to decide:
+- Sardine (European pilchard) is temperate but still on warm reefs, open sea and flats.
+- Deep-sea animals from cold seas stay in the deep, since deep water is cold everywhere: golden redfish, roundnose
+  grenadier, spotted ratfish (deep and kelp), Japanese spider crab. The great white stays in open sea and kelp.
+- The Mediterranean slipper lobster and the Indo-Pacific reef species (see Reef fish above) are still on the home reefs.
+- The whale fall in the deep still shows a conger eel as decoration and says so in its text.
+- Squid and mussel stew and coral trout and scallop broth still need mussels or scallops, now only from Stillwater Rock.
+- Demelza's 0.6 kg limit was set for Atlantic mackerel; few Spanish mackerel are that small (bait and float works best),
+  so the favour is slower in the warm sea. Raise the limit for Spanish if it feels like a grind. Horse mackerel counts too.
+- Posters taken before this update now want queen conch or a lane snapper (saves keep only the poster id).
+- Job boards are not zone-filtered, so a board can still ask for a moved fish and send you to Stillwater Rock (already
+  true for other kelp fish). Anim tests tests/anim/depth.mjs, motion.mjs and tests/critter/generic.mjs name moved species;
+  check their scenes still find them.
+
+## Surf on the reef crests and beaches (wip/p9-surf, wave 2 workstream C, 14 December 2026)
+- Landed: new surf.js draws breakers on every reef crest it can find: the home reef's crest from the reef layout's
+  `world.reefApi.crestLine()` (once wip/p9-reefzones is in main) and the crests of the fringing and barrier coral sites
+  (corals.js). Each break is timed by the longest swell running, rolls along the reef in sets, grows with the sea (a soft
+  line in the quietest weather, a wide white band in a storm) and skips the surge channels. One mesh per island group
+  (2 to 3 draw calls, about 1,600 triangles on main and 2,100 with the reef layout). In the water shader (ocean.js
+  WATER_FRAG shoreline block) the old sine-wave shore lines are now bores timed by the swell: they start where the depth
+  is about 1.25 times the swell height, run in and thin to lace, come in sets, stay off wide flat lagoons, and the face
+  darkens just before it breaks. Its numbers live in surf.js `SURF.water`. New node test tests/surf/surf-node.mjs.
+- Browser checks owed on Colin's PC: `node tests/perf/views.mjs surf` against main (every view at most 1.7 M triangles
+  and 400 calls, surf adds at most 3 calls); showcase shots r02, r04, w07, w08 and w09 from docs/SHOWCASE-REVIEW.md, and a
+  look at the home reef and Palm Ring from the boat in calm, fair and storm weather, at night and from under water (the
+  surf should be faint from below); zero console errors on index.html (eloop); `tests/perf/hitch-path.mjs --check` (the
+  surf's one shader program should compile behind the loading card); demo-check. The shaders were only compiled on Mesa
+  here (they compile and link), not drawn.
+- Not covered yet: the cays' spur-and-groove reefs and the reef sites that are neither fringing nor barrier get no
+  breakers; a mangrove or very gentle shore may still show beach bores where the seabed rises steeply enough; the swash
+  ribbons in shore.js keep their own timing (not tied to the bores).
+
+## Controller support and key rebinding (wip/p9-controls, wave 3 workstream, 14 December 2026)
+- Every module reads keys through controls-settings.js (`isAction(e, id)`, `held(set, id)`, `tokensFor`); index.html's
+  held-key sets hold action tokens. A key a panel keeps for itself is marked `// key-ok` at the end of its line.
+  tests/ui/keys-lint.mjs fails on any new raw read of a default key, and on any module that no longer parses.
+- Hold or toggle (Settings, Keys) for sprint, dive, the bilge pump and aim. A toggle key pressed inside a panel does not
+  latch. Known: Shift and right Shift latch separately, and Shift+Q (mend) also toggles sprint when sprint is on toggle.
+- Controllers (gamepad.js, standard-layout pads only): layout in its LAYOUT table and in Settings, Controller; LB is a
+  second layer; LB with the right stick zooms; menus by D-pad or left stick, A, B, LB/RB. The stick looks finer through
+  binoculars and the wildlife camera; the mouse there is unchanged. Known limits: the town telescope and the whale-fall
+  camera turn with the left stick only; text fields can't be typed with a pad; no rebinding of pad buttons yet; pads the
+  browser does not map to the standard layout (some Firefox on Linux, some Bluetooth pads) are not used.
+- Hints written with `kbd()` show the chosen key, or the pad button once a pad is in use, and update on screen.
+- Browser checks owed on Colin's PC:
+  - `node --import ./tests/zone/on-index.mjs tests/ui/keybinds-play.mjs` (rebinding and accessibility in the page).
+  - With default keys: walk, sprint, swim and dive, sail (steer, trim, reef, anchor, oars, vane), fish, spear, camera,
+    open and close every panel by its key and Esc. Nothing should feel different from main.
+  - Rebind a few keys (interact, anchor, forward) and check the hints in prompts, the tool bar, the journal footer,
+    the map title and the inventory change at once.
+  - Hold or toggle: sprint, dive, pump and aim on toggle; open the bag while sprint is latched; Alt-Tab away and back.
+  - A real controller (Xbox or PlayStation): move, look, jump, dive, use and aim with the triggers, tool cycling, LB
+    layer, LB+right stick zoom, D-pad actions, the pause menu, Settings, the shipyard and market panels by D-pad and A/B,
+    binoculars and the camera viewfinder, then put the pad down and use the mouse (the crosshair and click-to-capture
+    should come back).
+  - Larger text at 125 and 150 percent: journal pages and speech bubbles grow and still fit.
+  - Town telescope with sensitivity at 50 and 200 percent and invert-Y on.
+  - demo-check (no console errors, the loop and views) and the draw-call and triangle budget on the busiest views.

@@ -27,6 +27,7 @@ import { FLY_BY, normalizeFly } from './fly-rules.js';
 import { TUNE as ACT_TUNE, ensure as ensureActivities, FIND } from './activities.js';
 import { LAMPS, LAMP_BY, normalizeLamps } from './divelights.js';
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const plural = (s) => (/fly$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's');
 
@@ -317,7 +318,7 @@ export function createCrafting({ state, player = null, home = null, market = nul
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, b.dataset); return; } if (e.target === root) close(); });
     window.addEventListener('keydown', (e) => {
       if (!isOpen || e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-      if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+      if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
       e.stopImmediatePropagation();
     }, true);
   }
