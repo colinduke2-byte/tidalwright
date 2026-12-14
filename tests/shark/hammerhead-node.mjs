@@ -84,6 +84,20 @@ ok('no blood: one hammerhead at a time leaves the column (the rest keep wheeling
 ok('no blood: an ignored diver is still bitten in the end', calm.bites >= 1, calm);
 ok('blood in the water: more than one comes in, as before', bloody.mostBefore > 1, bloody);
 
+// 4b. a diver who watches the one that comes out: it is stared down, and the school takes the hint before the next one comes
+{
+  const W = world0(), S = W.sharks;
+  const first = S.debug.spawn('hammerhead', 26, 0); W.school(first);
+  for (let k = 1; k < 7; k++) S.debug.spawn('hammerhead', 22 + k, k * 0.5);
+  for (const s of S.list) s.interest = 0.9;
+  const peels = [], downs = []; let c = 0, f = 0, tt = 0;
+  W.run(300, (t) => { tt = t; const out = S.list.find((s) => s.state !== 'patrol'); if (out) W.look(out.x, out.y, out.z); else W.lookDown();
+    if (S.counts.curious > c) { c = S.counts.curious; peels.push(+t.toFixed(1)); } if (S.counts.facedDown > f) { f = S.counts.facedDown; downs.push(+t.toFixed(1)); } });
+  const gaps = downs.map((d) => (peels.find((p) => p > d) ?? 1e9) - d);
+  ok('watched: no charge or bite in 5 minutes', S.counts.charges === 0 && S.counts.bites === 0, { charges: S.counts.charges, bites: S.counts.bites });
+  ok('watched: after one is stared down the next waits at least 25 s (its wary time, not a steady stream)', downs.length >= 1 && gaps.every((g) => g >= 25) && peels.length <= 9, { peels, downs });
+}
+
 // 5. the timid home visitor (a grey reef shark) stays harmless, even with blood in the water
 {
   const W = world0(), S = W.sharks, G = S.debug.G;

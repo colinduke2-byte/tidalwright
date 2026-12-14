@@ -228,6 +228,25 @@ Unfinished work saved on GitHub, to review and merge:
   gameplay leftovers task (tiger shark release, endangered-fish rules) will need a data-line refresh if it changes catch rules.
 - No browser checks apply to this change (documentation and a node check only).
 
+## The hammerhead bites (wip/p9-hammerhead, 14 December 2026)
+- Colin's call (14 December 2026): the scalloped hammerhead bites, the same way as the other biting sharks. Before, sharks.js marked it
+  harmless, gave it no bite (biteDmg 0, nine bumps, a 9 s display) and let a school shark leave the column only for blood.
+- Landed: sharks.js NERVOUS, one table of the grey reef shark's warning and bite numbers (unchanged), now used by both the reef shark and the
+  hammerhead, so it displays for 3.4 s, bumps twice, then bites for 28 per cent of health; a look breaks it off and a jab sends it away.
+  Without blood in the water one shark of the school at a time (SCHOOL_PEEL) leaves the column to circle a diver; the next waits until that
+  one is back and its wary time is over (about 40 s apart when a diver keeps staring them down). With blood all seven may come in, as before.
+  Its own patience is kept (interestT 40, escTime 60), so with no blood the first bite comes after a few minutes of being ignored.
+- Open design calls: with blood, all seven circle until a bite, a truce or the diver leaves the water (the reef sharks do the same, but seven
+  2.8 m sharks are a bigger scene); staring a hammerhead down during its display sets the shared 45 s cool-down for every species nearby.
+  The older line under "Gameplay leftovers" saying the hammerhead stays look-only is out of date.
+- Checked without a browser: new tests/shark/hammerhead-node.mjs (18 checks; 10 of them fail on main), sailing trace IDENTICAL,
+  tests-lint, species (caribbean, catch-data, fieldguide-node), cold-node, release-rules, fight-model and assist-node match main
+  (species/inzone fails the same way on main). Fable review: nothing blocking.
+- Browser checks owed on Colin's PC: tests/shark/checks.mjs (now runs the look and jab checks on the hammerhead too, and no longer checks
+  it as harmless; the cays site is only about 8 m deep, the hammerhead's limit, so if the hammerhead cases veer off as too shallow, move
+  them to the trench), one dive in the trench to watch a hammerhead leave the school, warn and bite, perf/views with the school in view,
+  and zone/eloop for console errors.
+
 ## Gameplay leftovers (wip/p9-gameplay, 14 December 2026)
 - Landed: endangered fish are catch and release only (fight.js ENDANGERED; the prickly redfish was a keeper before), with "Endangered" and "Not for sale" lines in the journal; the tiger shark bites best on a fish head with chum out at dusk (tackle.js TARGETED); a trader's sale or purchase moves that island's market supply (economy.js traded); the plain economy sim now models the game's line waits and the applied tables (hour 20: 3,029, inside the 5% band; hour 50: 3,860); Wayfinder star paths (read a stone, sail its leg within 2 days, landfall at the island cut on it; the first by night is "A line through dark"); co-op: a garden pick that never reached the guest goes back in the garden, anyone may haul a friend's ready pot (the owner's game hauls it and keeps the catch), the bunk's prompt says you wait for the others.
 - Choices made where the design was open: hammerhead stays look-only (it never bites); star paths count only in Wayfinder mode, like landfalls; a friend's hauled catch goes to the owner's bag, then hold; the other draft Wayfinder milestones (Home by the sun, Swell under cloud, Stack in the notch, Two signs agree) are not stone paths and are still open.

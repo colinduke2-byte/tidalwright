@@ -519,8 +519,9 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   }
   function release(s, cool) { if (G.aggr === s) { G.aggr = null; G.aggrCool = Math.max(G.aggrCool, cool); } }
   function setState(s, name) { s.state = name; s.st = 0; }
-  // how many of a school are away from the column (circling, warning, charging, fleeing ...)
-  function outOfSchool(K) { let n = 0; for (let i = 0; i < list.length; i++) if (list[i].K === K && list[i].state !== 'patrol') n++; return n; }
+  // how many of a school are away from the column (circling, warning, charging, fleeing ...) or back in it but still wary (sent
+  // off, stared down or done biting): the next one waits until that one's wary time is over
+  function outOfSchool(K) { let n = 0; for (let i = 0; i < list.length; i++) { const o = list[i]; if (o.K === K && (o.state !== 'patrol' || o.wary > 0)) n++; } return n; }
   function sendOff(s, wary) {
     s.wary = Math.max(s.wary, wary); s.esc = 0; s.interest = 0; s.bumps = Math.max(0, s.bumps - 1); s.nerveT = 0; s.dispT = 0;
     release(s, 5); setState(s, 'flee');
@@ -605,7 +606,9 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       if (P.wet && !truce && s.wary <= 0 && dist < 70) {
         s.interest += dt / K.interestT * P.mult * (dist < 35 ? 1 : 0.6);
         if (G.blood > 0.05 && Math.hypot(s.x - G.bx, s.z - G.bz) < 90) s.interest += dt * G.blood / 5;
-        if (s.interest >= 1 && (!K.school || G.blood > 0.2 || outOfSchool(K) < SCHOOL_PEEL)) { setState(s, 'orbit'); s.rad = Math.max(12, hd); s.esc = 0; s.leaveT = 0; counts.curious++; if (!K.school) snd.notice(); }
+        // a school shark waits its turn: one at a time leaves the column, and not while the others are taking the hint (aggrCool)
+        if (K.school && s.interest > 1) s.interest = 1;
+        if (s.interest >= 1 && (!K.school || G.blood > 0.2 || (outOfSchool(K) < SCHOOL_PEEL && G.aggrCool <= 0))) { setState(s, 'orbit'); s.rad = Math.max(12, hd); s.esc = 0; s.leaveT = 0; counts.curious++; if (!K.school) snd.notice(); }
       } else s.interest = Math.max(0, s.interest - dt / 18);
     } else if (s.state === 'orbit') {
       const isA = G.aggr === s;
