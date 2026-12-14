@@ -383,14 +383,17 @@ function potGeo(seed) {   // a lobster pot: slatted wooden cage with a broken fl
   b.add(tube(pts, [0.015, 0.015, 0.015, 0.012], 3), null, ROPE);
   return b.geometry(false);
 }
-function lobsterGeo() {   // a spiny lobster inside the pot
-  const b = new KB(61), red = C('#c0582a').multiplyScalar(1.35), dark = C('#6a2a18').multiplyScalar(1.3);
-  b.add(tube([P3(0, 0.1, -0.22), P3(0, 0.11, -0.05), P3(0, 0.12, 0.12)], [0.04, 0.07, 0.06], 6), null, red);
+function lobsterGeo() {   // an American lobster inside the pot (the cold-water lobster; the spiny lobster is the warm one): dark green-brown, a big crusher claw and a smaller cutter
+  const b = new KB(61), shell = C('#4a5638').multiplyScalar(1.35), dark = C('#2e3624').multiplyScalar(1.3), claw = C('#56603e').multiplyScalar(1.35), tip = C('#a8563a').multiplyScalar(1.2);
+  b.add(tube([P3(0, 0.1, -0.22), P3(0, 0.11, -0.05), P3(0, 0.12, 0.12)], [0.04, 0.065, 0.06], 6), null, shell);
   for (const s of [-1, 1]) {
-    b.add(tube([P3(s * 0.03, 0.14, 0.12), P3(s * 0.12, 0.2, 0.3), P3(s * 0.25, 0.18, 0.45)], [0.012, 0.01, 0.006], 3), null, dark);   // antennae
-    for (let i = 0; i < 4; i++) b.tri([s * 0.04, 0.09, 0.08 - i * 0.05], [s * 0.15, 0.03, 0.1 - i * 0.06], [s * 0.04, 0.08, 0.05 - i * 0.05], dark);
+    b.add(tube([P3(s * 0.02, 0.14, 0.13), P3(s * 0.08, 0.17, 0.26), P3(s * 0.16, 0.15, 0.34)], [0.007, 0.006, 0.004], 3), null, tip);   // antennae (shorter than a spiny lobster's)
+    b.add(tube([P3(s * 0.04, 0.11, 0.1), P3(s * 0.1, 0.12, 0.17), P3(s * 0.12, 0.12, 0.24)], [0.014, 0.016, 0.016], 4), null, dark);   // arm
+    const big = s > 0 ? 1.25 : 1;   // one crusher claw, one slimmer cutter
+    b.add(tube([P3(s * 0.12, 0.12, 0.24), P3(s * 0.14, 0.12, 0.31), P3(s * 0.15, 0.12, 0.38)], [0.028 * big, 0.034 * big, 0.012], 5), null, claw);
+    for (let i = 0; i < 4; i++) b.tri([s * 0.04, 0.09, 0.05 - i * 0.05], [s * 0.14, 0.03, 0.07 - i * 0.06], [s * 0.04, 0.08, 0.02 - i * 0.05], dark);
   }
-  b.tri([0, 0.1, -0.22], [-0.08, 0.08, -0.3], [0.08, 0.08, -0.3], red);
+  b.tri([0, 0.1, -0.22], [-0.08, 0.08, -0.3], [0.08, 0.08, -0.3], shell);
   return b.geometry(false);
 }
 function knifeGeo() {
@@ -515,7 +518,7 @@ function fillRing(im, cells, key, fx, fz, r0, r1) {
 // 4. Loot found in the kelp (prices: catch.js LOOT_PRICES)
 // =====================================================================================================
 export const KELP_LOOT = {
-  lobster:   { name: 'Spiny lobster', weight: 1.3, length: 0.4 },
+  lobster:   { name: 'American lobster', weight: 1.3, length: 0.4 },   // the cold-water lobster (saves from before Phase 9 keep 'Spiny lobster' as the item's name)
   diveknife: { name: 'Old dive knife', weight: 0.4, length: 0.3 },
   abalone:   { name: 'Abalone shells', weight: 0.6, length: 0.15 },
   spyglass:  { name: 'Brass spyglass', weight: 0.7, length: 0.35 },
@@ -1075,7 +1078,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
     }
     if (it.money && state) state.addMoney(it.money);
     const msg = it.kind === 'tin' ? [`The tin box held ${it.money} old coins and a brass spyglass`, 'The coins are in your purse; the spyglass is in your bag.']
-      : it.loot === 'lobster' ? ['A spiny lobster in a lost pot', 'It is in your bag. The market buys lobster.']
+      : it.loot === 'lobster' ? ['An American lobster in a lost pot', 'It is in your bag. The market buys lobster.']
       : it.loot === 'abalone' ? ['The otters\' stash of abalone shells', 'They are in your bag. Pearly shells sell at the market.']
       : [`Found: ${L.name}`, 'It is in your bag. The market buys it.'];
     ui.toast(msg[0], msg[1]);
