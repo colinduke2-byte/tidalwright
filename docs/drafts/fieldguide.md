@@ -1225,7 +1225,7 @@ Safety: None.
 Sources: australian.museum orange-feather-star.
 
 ### Prickly redfish
-In the game: reefs; 3 to 30 m; uncommon; 0.35 to 0.7 m long; hand; about 30 coins.
+In the game: reefs; 3 to 30 m; uncommon; 0.35 to 0.7 m long; hand; release only: measured, photographed and let go.
 
 Field note: Thick, pointed projections cover the upper surface of this large sea cucumber, which is often reddish brown or orange. Prickly redfish live on tropical Indo-Pacific reefs and adjoining sandy ground. One may crawl along slowly, gathering loose sediment with the ring of feeding tentacles around its mouth.
 Photo tip: Use a low angle from the side when the mouth tentacles are spread over the sand.

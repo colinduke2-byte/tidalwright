@@ -232,3 +232,9 @@ Unfinished work saved on GitHub, to review and merge:
 - New check: `node tests/species/fieldguide-node.mjs` (node only). Rerun it after species or catch-rule changes; the
   gameplay leftovers task (tiger shark release, endangered-fish rules) will need a data-line refresh if it changes catch rules.
 - No browser checks apply to this change (documentation and a node check only).
+
+## Gameplay leftovers (wip/p9-gameplay, 14 December 2026)
+- Landed: endangered fish are catch and release only (fight.js ENDANGERED; the prickly redfish was a keeper before), with "Endangered" and "Not for sale" lines in the journal; the tiger shark bites best on a fish head with chum out at dusk (tackle.js TARGETED); a trader's sale or purchase moves that island's market supply (economy.js traded); the plain economy sim now models the game's line waits and the applied tables (hour 20: 3,029, inside the 5% band; hour 50: 3,860); Wayfinder star paths (read a stone, sail its leg within 2 days, landfall at the island cut on it; the first by night is "A line through dark"); co-op: a garden pick that never reached the guest goes back in the garden, anyone may haul a friend's ready pot (the owner's game hauls it and keeps the catch), the bunk's prompt says you wait for the others.
+- Choices made where the design was open: hammerhead stays look-only (it never bites); star paths count only in Wayfinder mode, like landfalls; a friend's hauled catch goes to the owner's bag, then hold; the other draft Wayfinder milestones (Home by the sun, Swell under cloud, Stack in the notch, Two signs agree) are not stone paths and are still open.
+- Browser checks owed on Colin's PC: tests/coophome/coop.mjs (two players: garden pick, a friend's pot, the bunk card below deck), tests/wayfinder/carvings-browser.mjs plus one star path sailed by night, tests/traders/ (browser), tests/pet/pet.mjs (5 checks failing on main before this branch), the journal page view, demo-check, perf and eloop.
+

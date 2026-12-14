@@ -132,3 +132,27 @@ export function decodeRescue(a) {
 /** Coins pass between two co-op games (the guest's gift to the host's Key fund) only when both are Creative sandboxes or neither is:
  *  a sandbox's coins are free, so they never reach a normal save (the same rule as cooptrade.js canTrade). */
 export const coinsMayPass = (aCreative, bCreative) => !!aCreative === !!bCreative;
+
+// ───────── Phase 9 (gameplay leftovers): the bunk's prompt, hauling a friend's pot ─────────
+/** What E on a bunk says: alone as before; in a co-op game you turn in and wait for the others (coophome.js sleepGate). */
+export function bunkPrompt(base, mode, waiting) {
+  if (mode !== 'host' && mode !== 'guest') return base;
+  return waiting ? 'You have turned in. Esc to get up' : 'E turn in (the night passes when everyone has)';
+}
+/** The nearest of the other players' pots within r of (x, z): pots [{ peer, name, id, x, z, ready }]. */
+export function nearestPeerPot(pots, x, z, r) {
+  let best = null, bd = r;
+  for (const p of pots || []) { if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue; const d = Math.hypot(p.x - x, p.z - z); if (d <= bd) { bd = d; best = p; } }
+  return best;
+}
+/** The owner hauled their pot because a friend asked (activities haulPot's result r): the line for the friend who hauled it
+ *  (kept under 64 characters, the grant note's limit) and the line for the owner. */
+export function haulNotes(owner, helper, r) {
+  owner = String(owner || 'Your friend').slice(0, 16); helper = String(helper || 'Your friend').slice(0, 16);
+  if (!r || !r.ok) return { helper: `${owner}'s pot needs more time on the bottom.`.slice(0, 64), owner: '' };
+  const n = Array.isArray(r.got) ? r.got.length : 0, left = r.left | 0;
+  const h = n ? `You haul ${owner}'s pot: ${n} go to ${owner}${left ? `, ${left} stay in it` : ''}.` : `${owner}'s pot comes up empty. It goes back to ${owner}.`;
+  const o = n ? `${helper} hauled your pot: ${n} ${n === 1 ? 'animal is' : 'animals are'} yours${left ? `, and ${left} stay in it because your bag and hold are full` : ''}.`
+    : left ? `${helper} hauled your pot, but your bag and hold are full: ${left} stay in it.` : `${helper} hauled your pot. It came up empty and is back with you.`;
+  return { helper: h.slice(0, 64), owner: o };
+}

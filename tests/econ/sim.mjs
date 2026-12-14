@@ -44,14 +44,15 @@ export const ASSUME = {
   zoneKm: { reef: 0.3, flats: 1.2, kelp: 1.5, wreck: 2.5, open: 4, deep: 6.2 },    // from the dock, atlas.js
   zoneWater: { reef: 8, flats: 2, kelp: 10, wreck: 25, open: 60, deep: 200 },
   spearFishPerH: 45, spearCoinsPerFish: 14,   // spear on the reef: a guess (E3)
-  lineBiteS: 220,                          // rod holders: seconds between bites per line: today's floor, shipyard.js:593 (the proposal says 420)
+  lineBiteS: 600,                          // rod holders: seconds between bites per line. The game clamps a line's wait to 600 to 900 s (shipyard.js, the * 24, 600, 900 clamp)
+                                           // and the trolling bite table's mean times 24 is under 600 in every zone, so a line bites every 600 s on average
   jobShare: [0.25, 0.3, 0.4, 0.45],        // share of play hours spent on board jobs, by reputation rank
   jobMult: [1.5, 1.5, 1.9, 2.45],          // pay over the market value of the catch, by rank (missions.js MULT)
   repPerJobHour: 12,                       // reputation points an hour of job play earns (5 jobs, 2 to 7 each)
   // one-time treasure from diving, spread over the hours as the diver gets deeper (docs/PROGRESSION.md E6; a lower bound)
-  treasure: [{ from: 0, to: 5, total: 300 }, { from: 5, to: 20, total: 6800 }, { from: 20, to: 50, total: 8500 }],
-  // set rewards (journal.js sets), paid once at about these hours
-  sets: [[4, 'reef', 150], [7, 'flats', 150], [10, 'kelp', 200], [14, 'wreck', 200], [20, 'open', 250], [30, 'deep', 300], [24, 'every sea', 200], [35, 'every island', 400], [45, 'moments', 500]],
+  treasure: [{ from: 0, to: 5, total: 300 }, { from: 5, to: 20, total: 6300 }, { from: 20, to: 50, total: 8500 }],   // the ember idol is 1,000 (catch.js)
+  // set rewards (journal.js sets), paid once at about these hours: the game's numbers (journal.js), as proposed.mjs P applied them
+  sets: [[4, 'reef', 500], [7, 'flats', 500], [10, 'kelp', 700], [14, 'wreck', 700], [20, 'open', 900], [30, 'deep', 1200], [24, 'every sea', 800], [35, 'every island', 1000], [45, 'moments', 1500], [40, 'legends', 3000]],
   tradeFromHour: 20, tradePerH: 0,         // trade runs are not in the game yet: 0 today, the proposal sets this
 };
 

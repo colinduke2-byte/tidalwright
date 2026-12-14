@@ -79,6 +79,7 @@ export const ECON = {
   reach: 120,                                       // m: the boat must lie this close to a landing to load or unload
   coopEvery: 2,                                     // s between the host's publishes and a guest's reads
   coopMax: 24,                                      // supply records the host publishes (the busiest first)
+  tradedMax: 20,                                    // parcels one trading-ship deal can move an island's supply by (traders.js deals in lots of a few)
   keepDone: 60,                                     // finished request keys kept in the save
   partResale: 0.5,                                  // a boat part's fair price between players: this share of its shipyard price
 };
@@ -534,8 +535,18 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
     else if (hostMk) { hostMk = null; hostSig = ''; pubSig = ''; changed(); }
   }
 
+  /** A trading ship's deal moves the island's supply as the player's own would (traders.js tell): n > 0 parcels were sold to the
+   *  island's trader (her home market has more of it), n < 0 bought from her. An island with no market, or a good economy.js does not
+   *  price, is left alone. In co-op a guest's deal goes to the host, who owns the prices (record). */
+  function traded(market, good, n) {
+    const k = Number(n);
+    if (!markets[market] || !GOOD[good] || !Number.isFinite(k) || k === 0) return false;
+    record(market, good, clamp(k, -ECON.tradedMax, ECON.tradedMax)); changed();
+    return true;
+  }
+
   return {
-    quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoCount, addCargo, takeCargo, addMarket,
+    quote, quoteCargo, sell, buy, requests, booked, book, deliver, cargo, cargoKg, cargoCount, addCargo, takeCargo, addMarket, traded,
     priceTable, seen, noteSeen, update, freeKg, priceOf,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     marketName: (id) => (markets[id] ? markets[id].name : ''),
