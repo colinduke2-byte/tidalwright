@@ -376,3 +376,23 @@ Browser checks owed on Colin's PC:
 Left as it was, on purpose: the home crest stays about 1.3 m down (not "just awash"), because the reef box keeps boats
 off ground shallower than 1.15 m; the wall foot stays at 15 m because the cave is built on it. Zoning the atoll and the
 cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
+
+## Sea surface (wip/p9-seasurface, 14 December 2026)
+- Landed: seadetail.js makes a 256 px chop, lace and patch texture in code (seeded, tiles; numbers in `SEA_DETAIL`). The water
+  reads it in two drifting layers: chop scaled by the wind (`chopRms`) that fades out from 90 to 420 m; glint now comes from the
+  chop's facets (no more confetti dots), so the sun lays a glitter road at sunset and the moon a broader road at night; old foam
+  leaves lace on the back of a wave; in strong wind foam streaks run downwind; foam is lit by the sun and takes a little sky.
+  The player's boat has a long wake (ocean.js `createLongWake`, `LONG_WAKE`): a Kelvin wedge (19.47 degrees) with diverging
+  crests spaced by her speed (2 pi v^2 / g cos^2 35 degrees) and a slick down the middle with threads of lace, one more draw call.
+  Reflections off (Low quality) turns the detail off (`ocean.seaDetail.enabled`) and the water is as before. Waves, physics and
+  the sailing trace are unchanged (IDENTICAL).
+- Checked without a browser: tests/water/seasurface-node.mjs (texture tiles, unit rms, few clipped texels, Low quality switch,
+  Kelvin numbers, wake pooled and bounded, only the player's boat has one); both shaders compile and link on Mesa GLES 3;
+  pictures from an approximate software render (no browser).
+- Browser checks owed on Colin's PC: `tests/perf/views.mjs` before and after (the long wake adds one draw call and up to 516
+  triangles; frame time of the water pass, target under 0.3 ms more); the showcase shots w01 to w16; glitter road by day and at
+  sunset, moon road at night (no sparkle confetti, no flicker as the camera moves); the wake astern from the helm and the chase
+  camera at 3 and 6 m/s (the V of crests should show but stay quiet; tune `LONG_WAKE` and the alphas in createLongWake if not);
+  storm streaks and lace in a gale; Low quality looks as before; demo-check and `tests/zone/eloop.mjs` (zero console errors).
+- Left: the air view still shows the wave set's lattice a little (the chop breaks it up near the boat only); the long wake is
+  the player's only, not other boats'; the slope texture has a faint diagonal grain from its few long waves.

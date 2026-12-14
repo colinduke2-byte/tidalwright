@@ -298,7 +298,7 @@ post.use(sky);   // the grade follows the sky's time of day and weather (sky.pos
 const land = createLandProxies({ world, sun, hemi, look: ocean.look });
 const farShadow = createFarShadow({ renderer, sun, land, ocean });
 const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hemi });
-const fx = { land, farShadow, mirror, prepass(force = false) { farShadow.update(focus, force); mirror.render(); } };
+const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { farShadow.update(focus, force); mirror.render(); } };
 settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
