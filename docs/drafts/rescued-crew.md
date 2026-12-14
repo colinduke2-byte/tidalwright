@@ -121,7 +121,7 @@ townsperson line in `town.js:46-58` is written without them.
 - On rescue: "Let me put the knife down first."
 - At work: "Leave the little fish with me. They will do for supper."
 - On the island: "The fish on the top rack can come down now."
-- Request: Catch her two Atlantic mackerel of much the same size for her first batch.
+- Request: Catch her two mackerel of much the same size for her first batch.
 
 ### 11. Peter, 62
 - Rescue: A wave stove in the stern boards of the Darter, and she sank off Whalebone.
@@ -181,7 +181,7 @@ also bird names in the game (`birds.js:54,72`, `island-life.js:311`): fine for a
 ### Species and items
 
 - Sheepshead is in the game (flats and wreck, common, `species/batch4.js:398`). Bream is not. Striped mullet is flats only and
-  spear only (`species/batch4.js:332-335`: rod false), so the request says "spear". Atlantic mackerel is open water and kelp, common
+  spear only (`species/batch4.js:332-335`: rod false), so the request says "spear". Atlantic mackerel is kelp only since Phase 9 (was open water and kelp), common
   (`species/batch2.js:137`). Shrimp: Giant tiger prawn (`species/batch3.js:179`) and the bait pack "Live shrimp" (`tackle.js:57`) both exist.
 - Existing links: Ada Marrow (`lighthouse.js:61`) kept the Lantern Cays light for thirty years, so Iwan helping her as a boy is
   new lore, not a contradiction; the keeper of Kestrel Light has no name and no children in the code (`landmarks.js:51`), so
@@ -215,7 +215,7 @@ to it. This follows `missions.js:97` (reward 1.5 times the market value of the s
 | Hester | Hardwood block (Driftwood knot, find 3) | Planned in this batch's neighbour draft | beach | 3 | 30 |
 | Iwan | Lamp wick | No | chandlery shelf | 6 | 30 |
 | Nell | Slate | No (slate exists as scenery on the keeper's cottage floor, `islands-extra/keeper.js:7`) | Lantern Cays, 4.3 km | 2 | 60 |
-| Tilda | Atlantic mackerel, two of one size | Yes | open water, kelp | 6 each | 30 |
+| Tilda | Atlantic mackerel, two of one size | Yes | kelp only (Phase 9) | 6 each | 30 |
 | Peter | Cork net float, three (find 25) | Planned in the beachcombing draft | beach | 4 each | 30 |
 | Rosa | Copper strip | No (Copper sheathing, 1,500, is a whole-hull upgrade, `shipyard.js:75`) | Piran's offcuts | 25 | 50 |
 
