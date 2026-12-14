@@ -26,13 +26,17 @@ export const PALETTE = {
 // its own colour gives way to its plain brightness, which the water then tints: pale sand turns aqua and blue, not the
 // mint a yellow sand makes when only its red is taken away; dark reef and grass stay dark.
 export const SEA_LOOK = {
-  washUw: 0.65,      // seen by a diver: at most this share of a surface's colour is washed to its brightness,
+  washUw: 0.75,      // seen by a diver: at most this share of a surface's colour is washed to its brightness,
   washUwK: 0.16,     //   per metre of light path: the depth of the surface plus washUwDist of the distance from the lens
   washUwDist: 0.5,
+  washUwSatKeep: 0.7, //   saturated colours (coral, fish) keep more of their own: the share is scaled by (1 - this * saturation)
   washTop: 0.85,     // seen from above through the water (refraction): at most this share,
   washTopK: 0.7,     //   per metre of water the light crosses
+  deepLiftG: 0.12,   // dive.js: green and blue added to the deep-water fog by day, so deep water stays a full blue,
+  deepLiftB: 0.15,   //   not indigo, as the water takes the red and green away
+  fogFallMid: 0.22,  // dive.js: how fast the level (straight ahead) fog darkens with depth
 };
-const glf = (x) => x.toFixed(3);
+export const glf = (x) => x.toFixed(3);   // a number written as a GLSL float
 
 // Live uniforms shared by every material. The lead updates them each frame.
 export const SHARED = {
@@ -302,8 +306,11 @@ export function applyWaterTint(mat, onShader, key = '') {
           float up = clamp(vTwNormal.y * 0.7 + 0.3, 0.0, 1.0);
           float caus = twCausticUw(vTwWorld.xz, uTime, depth) * up * exp(-depth / 11.0) * step(0.001, depth) * uTwUw.w;
           // (the water between washes the surface's own colour toward its brightness before the water tints it: SEA_LOOK)
+          float twBMx = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+          float twBSat = (twBMx - min(gl_FragColor.r, min(gl_FragColor.g, gl_FragColor.b))) / max(twBMx, 0.001);
           vec3 twBase = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))),
-            ${glf(SEA_LOOK.washUw)} * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));
+            ${glf(SEA_LOOK.washUw)} * (1.0 - ${glf(SEA_LOOK.washUwSatKeep)} * twBSat)
+            * (1.0 - exp(-(depth + length(vTwWorld - cameraPosition) * ${glf(SEA_LOOK.washUwDist)}) * ${glf(SEA_LOOK.washUwK)})));
           vec3 lit = twBase * att + uCaustic * caus * 0.6 * att.g;
           lit += diffuseColor.rgb * (twLamp + twSpot(vTwWorld, twNn));
           if (uTwSpotFl > 0.0) {   // the blue-glass lamp (divelights.js): saturated colours glow their own hue in its cone, sand and rock stay dark

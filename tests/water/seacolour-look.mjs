@@ -6,7 +6,9 @@
 //  - a diver looking at pale sand sees it turn from pale near the surface to blue with depth: aqua-blue by 4 m, blue by 10 m,
 //    never mint or sage (the first pass left it a grey-green from 2 to 6 m);
 //  - seagrass stays darker than the sand at the same depth (dark reef and grass stay dark, the review's W4);
-//  - the open water straight ahead stays a blue at every depth to 35 m, and at 25 m it is still a royal blue, not navy;
+//  - the open water straight ahead stays a blue at every depth to 35 m, and at 25 m it is still a full blue with some green in it
+//    (the first pass had it a dark indigo-navy #001261 there);
+//  - bright coral and fish keep more of their own colour than the sand does (the wash spares saturated colours);
 //  - from a boat, sand under 2 to 8 m of water reads turquoise to aqua (hue 165 to 200), not sage, and goes blue in deep water;
 //  - seen from above, grass under shallow water stays darker than sand under the same water.
 // Base colours are the game's own: shallow sand #f8e9bd (world.js / terrain.js), beach sand #f1d9a2 (shared.js), grass #4d9a58.
@@ -25,15 +27,17 @@ const look = {};
 const lookSrc = shared.match(/export const SEA_LOOK = \{([^}]*)\}/);
 ok('found shared.js SEA_LOOK', !!lookSrc);
 if (lookSrc) for (const [, k, v] of lookSrc[1].matchAll(/(\w+): ([\d.]+)/g)) look[k] = +v;
-for (const k of ['washUw', 'washUwK', 'washUwDist', 'washTop', 'washTopK']) ok(`SEA_LOOK.${k} is a number`, Number.isFinite(look[k]), String(look[k]));
+for (const k of ['washUw', 'washUwK', 'washUwDist', 'washUwSatKeep', 'washTop', 'washTopK', 'deepLiftG', 'deepLiftB', 'fogFallMid']) ok(`SEA_LOOK.${k} is a number`, Number.isFinite(look[k]), String(look[k]));
 const abs = num(shared, /uwAbs: \{ value: new THREE\.Vector3\(([\d.]+), ([\d.]+), ([\d.]+)\)/, 'shared.js uwAbs');
 const sigma = num(ocean, /vec3 sigma = vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)/, 'ocean.js sigma');
-const deep = num(dive, /_c\.copy\(dp\)\.multiplyScalar\(([\d.]+)\); _c\.g \+= ([\d.]+) \* day; _c\.b \+= ([\d.]+) \* day/, 'dive.js deep-water lift');
+const deepMul = num(dive, /_c\.copy\(dp\)\.multiplyScalar\(([\d.]+)\); _c\.g \+= SEA_LOOK\.deepLiftG \* day; _c\.b \+= SEA_LOOK\.deepLiftB \* day/, 'dive.js deep-water lift from SEA_LOOK');
 const up = num(dive, /fogUp\.r \+= ([\d.]+) \* day; fogUp\.g \+= ([\d.]+) \* day; fogUp\.b \+= ([\d.]+) \* day/, 'dive.js up lift');
-const fk = num(dive, /const f1 = ([\d.]+), f0 = ([\d.]+), f2 = ([\d.]+)/, 'dive.js fog falloff');
+const fk0 = num(dive, /const f1 = SEA_LOOK\.fogFallMid, f0 = ([\d.]+), f2 = ([\d.]+)/, 'dive.js fog falloff from SEA_LOOK');
 // the generated shader must use the SEA_LOOK numbers (not a copy of them)
-ok('shared.js underwater wash reads SEA_LOOK', /glf\(SEA_LOOK\.washUw\)/.test(shared) && /glf\(SEA_LOOK\.washUwK\)/.test(shared) && /glf\(SEA_LOOK\.washUwDist\)/.test(shared));
-ok('ocean.js refraction wash reads SEA_LOOK', /SEA_LOOK\.washTop\.toFixed/.test(ocean) && /SEA_LOOK\.washTopK\.toFixed/.test(ocean));
+ok('shared.js underwater wash reads SEA_LOOK', ['washUw', 'washUwK', 'washUwDist', 'washUwSatKeep'].every((k) => shared.includes(`glf(SEA_LOOK.${k})`)));
+ok('ocean.js refraction wash reads SEA_LOOK', ['washTop', 'washTopK'].every((k) => ocean.includes(`glf(SEA_LOOK.${k})`)));
+const deep = deepMul && [deepMul[0], look.deepLiftG, look.deepLiftB];
+const fk = fk0 && [look.fogFallMid, fk0[0], fk0[1]];
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 
 // ---- colour helpers ----
@@ -62,7 +66,8 @@ function fog(d) {   // dive.js update: the fog colours are linear numbers mixed 
 }
 function diver(base, depth, camDepth, dist, upDir) {   // a surface at `depth`, seen from `camDepth`, `dist` metres away
   const F = fog(camDepth);
-  const w = look.washUw * (1 - Math.exp(-(depth + dist * look.washUwDist) * look.washUwK));
+  const mx = Math.max(...base), bsat = (mx - Math.min(...base)) / Math.max(mx, 0.001);
+  const w = look.washUw * (1 - look.washUwSatKeep * bsat) * (1 - Math.exp(-(depth + dist * look.washUwDist) * look.washUwK));
   const L = lum(base);
   const lit = mix(base, [L, L, L], w).map((v, i) => v * Math.exp(-depth * abs[i]));
   const f = upDir > 0 ? mix(F.mid, F.up, sstep(0, 1, upDir)) : mix(F.mid, F.dn, sstep(0, 1, -upDir));
@@ -92,7 +97,14 @@ for (const d of [1, 3, 6, 10, 15, 25, 35]) {
   ok(`diver: open water ahead at ${d} m is blue (hue 190 to 230, short of indigo)`, hue(m) >= 190 && hue(m) <= 230, show(m));
 }
 const m25 = fog(25).mid;
-ok('diver: open water ahead at 25 m is not dark navy (brightest channel at least 0.36)', val(m25) >= 0.36, show(m25));
+ok('diver: open water ahead at 25 m is a full blue (blue at least 0.42, green at least 0.135, hue at most 222)', m25[2] >= 0.42 && m25[1] >= 0.135 && hue(m25) <= 222, show(m25));
+// bright reef colours an arm's length away keep more colour than pale sand does at the same depth
+const satOf = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+for (const [name, h] of [['red coral', '#d0604a'], ['yellow fish', '#ffd84a'], ['purple coral', '#9a5ac8']]) {
+  const base = hex8(h), d = 4, c = diver(base, d, d - 1, 1, -0.3);
+  const keep = look.washUw * (1 - look.washUwSatKeep * satOf(base)), keepSand = look.washUw * (1 - look.washUwSatKeep * satOf(sand));
+  ok(`diver: ${name} is washed less than sand (share ${keep.toFixed(2)} vs ${keepSand.toFixed(2)})`, keep < keepSand * 0.75, show(c));
+}
 // ---- from above ----
 for (const [d, lo, hi] of [[2, 165, 190], [4, 175, 195], [8, 180, 200], [15, 185, 205], [30, 195, 225]]) {
   const c = fromAbove(beach, d);
