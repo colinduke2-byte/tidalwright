@@ -28,7 +28,7 @@ const DAY = {
   gLift: '#020408', gGain: '#fffcf6', gSat: 1.08, gCon: 1.05, gExp: 1, gBloom: 0.3, gVig: 0.1,
   cLit: '#ffffff', cShade: '#bccfe4', cCov: 0.42,
   bg: '#8cc8dc', hemiSky: '#bfe6ff', hemiGround: '#2a6f86', key: '#fff1d6', shallow: '#38c9c0', mid: '#1b8fb2', deep: '#0d3550',
-  foam: '#f4fbff', glint: '#f4fbff', sky: '#bfe6ff', uwShallow: '#34bce0', uwDeep: '#062c66', caustic: '#d8fff6',
+  foam: '#f4fbff', glint: '#f4fbff', sky: '#bfe6ff', uwShallow: '#34bce0', uwDeep: '#062c66', caustic: '#e2fcff',
   hemiI: 1.1, keyI: 2.2, skyK: 0, causticK: 1, clarity: 1, sail: 0.62, lamp: 0, bio: 0, stars: 0, fogNear: 90, fogRange: 700,
   zenith: '#3f8ccc', glow: '#fff1d6', glowK: 0.22, discK: 1, bandK: 0.12, hazeK: 1.0,
 };

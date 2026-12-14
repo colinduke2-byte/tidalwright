@@ -644,12 +644,13 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
-      _c.copy(dp).multiplyScalar(2.3); _c.g += 0.03 * day; _c.b += 0.11 * day;
+      //  (a little more green in it by day so the deep blue does not slide toward indigo as the red and green are lost)
+      _c.copy(dp).multiplyScalar(2.3); _c.g += 0.08 * day; _c.b += 0.12 * day;
       fogMid.copy(sh).lerp(_c, sstep(0, 1, d / (34 * clarity) + 0.15));
       fogUp.copy(fogMid).lerp(sh, 0.6); fogUp.r += 0.03 * day; fogUp.g += 0.09 * day; fogUp.b += 0.13 * day;
       fogDn.copy(fogMid).lerp(_c, 0.6).multiplyScalar(0.45);
       // the open water loses light with depth as well (less than surfaces do: it is lit from all the way up)
-      const f1 = 0.3, f0 = 0.18, f2 = 0.5;
+      const f1 = 0.22, f0 = 0.18, f2 = 0.5;   // (level view: a royal blue at 25 m, not navy)
       fogMid.r *= Math.exp(-d * ab.x * f1); fogMid.g *= Math.exp(-d * ab.y * f1); fogMid.b *= Math.exp(-d * ab.z * f1);
       fogUp.r *= Math.exp(-d * ab.x * f0); fogUp.g *= Math.exp(-d * ab.y * f0); fogUp.b *= Math.exp(-d * ab.z * f0);
       fogDn.r *= Math.exp(-d * ab.x * f2); fogDn.g *= Math.exp(-d * ab.y * f2); fogDn.b *= Math.exp(-d * ab.z * f2);
