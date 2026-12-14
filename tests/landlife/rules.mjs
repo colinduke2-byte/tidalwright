@@ -53,4 +53,10 @@ ok('the mountain chicken frog likewise, and only one of it', outF > 70 && outF <
 ok('no island gets more than the island cap', ISLANDS.every((I) => L.ANIMALS.filter((a) => a.islands.includes(I.id)).reduce((s, a) => s + a.n[1], 0) <= L.LAND.perIsland));
 ok('keys and names round-trip for the camera', L.idOfKey(L.KEY('gecko')) === 'gecko' && L.nameOfKey('land:gecko') === 'Turnip-tailed gecko' && L.nameOfKey('bird:tern') === '' && L.idOfKey('bird:tern') === '');
 ok('behaviour words for the score are ones wildlife.js knows', ['flying', 'perched', 'hunting', 'swimming'].every((w) => ['leaping', 'diving', 'hunting', 'hovering', 'school', 'landing', 'fast', 'flying', 'tangled', 'resting', 'perched', 'swimming'].includes(w)) && L.behaviourFor(true, false, 'orbit') === 'flying' && L.behaviourFor(false, false, 'wander') === 'perched' && L.behaviourFor(true, true, 'wander') === 'hunting');
+// no animal twice: island-life.js leaves out its own iguanas, geckos and hermit crabs where this module has that animal
+{ const isl = readFileSync(new URL('../../island-life.js', import.meta.url), 'utf8');
+  ok('landHas: the iguana on Emberpeak, the gecko on Driftwood Key, the hermit crab on Palm Ring and the Lantern Cays', L.landHas('iguana', 'volcano') && L.landHas('gecko', 'home') && L.landHas('hermitcrab', 'atoll') && L.landHas('hermitcrab', 'cays') && !L.landHas('hermitcrab', 'home') && !L.landHas('nothing', 'home'));
+  const guards = { iguana: /landHas\('iguana', I\.id\) \? \[\] : centres/, gecko: /hb && !landHas\('gecko', 'home'\)/, hermitAtoll: /\*atoll[\s\S]*?if \(!landHas\('hermitcrab', I\.id\)\) C\.crawlers\('hermit'[\s\S]*?\*volcano/, hermitCays: /\*cays[\s\S]*?if \(!landHas\('hermitcrab', I\.id\)\) C\.crawlers\('hermit'[\s\S]*?\*kelprock/ };
+  const missing = Object.entries(guards).filter(([, re]) => !re.test(isl)).map(([k]) => k);
+  ok('island-life.js steps aside for landlife.js\'s iguanas, geckos and hermit crabs', !missing.length, missing.join(', ')); }
 process.exit(fails ? 1 : 0);

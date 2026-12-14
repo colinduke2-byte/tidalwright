@@ -9,6 +9,7 @@ import { ISLANDS } from './atlas.js';
 import { createField, createTerrainTiles } from './terrain.js';
 import { createChunkedInstances, sunShadowHalf, shadowNear, FRAME_WORK } from './lod.js';
 import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
+import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
 import * as KEY from './keyplan.js';   // Driftwood Key's shape, terraces, paths and plant zones (layout wave W2)
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
@@ -330,7 +331,8 @@ function addCampfire(b, x, y, z) {
   for (const [sx, sz, r] of [[1.7, 0.4, 0.4], [-1.4, 1.1, 2.0]]) b.add(unitCyl, mat(x + sx, y + 0.3, z + sz, 0, r, Math.PI / 2, 0.22, 1.3, 0.22), WOOD);
 }
 function buildProps(spots) {
-  const rng = mulberry(77), b = new Builder(5), ok = (x, z) => spots.every((s) => Math.hypot(x - s.x, z - s.z) > s.r);
+  const stones = CARVINGS.filter((c) => c.from === 'home').map((c) => c.site);   // (3.4 m: a big bush's 1.1 m plus the stone's 2.2 m of clear ground, tests/layout/fixes-node.mjs)
+  const rng = mulberry(77), b = new Builder(5), ok = (x, z) => spots.every((s) => Math.hypot(x - s.x, z - s.z) > s.r) && stones.every((s) => Math.hypot(x - s.x, z - s.z) > 3.4);
   const obs = spots.obstacles = [], boxes = spots.boxes = [];
   spots.deck = addDock(b, rng, spots.dock.x, spots.dock.zroot, spots.dock.len, obs, boxes);
   const hut = addHut(b, rng, spots.hut.x, spots.hut.z, spots.hut.ry, boxes); spots.hutFront = hut.front;
@@ -361,6 +363,7 @@ function buildProps(spots) {
       palmAt(x2, z2, h2, 0.45 + rng() * 0.4);
     }
   }
+  { const P = KEY.CAMP.palm; palmAt(P.x, P.z, groundAt(P.x, P.z), 0.3); }   // the hammock's palm (keyplan.js CAMP), before the groves fill in round it
   for (const G of KEY.GROVES) for (let i = 0, n = 0; i < 400 && n < Math.round(G.r * 0.75); i++) {   // the groves: palms close together
     const a = rng() * TAU, r = Math.sqrt(rng()) * G.r, x = G.x + Math.sin(a) * r, z = G.z + Math.cos(a) * r, h = groundAt(x, z);
     if (h < 0.9 || h > 9 || !free(x, z, 2.4) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < (Math.hypot(t[0] - spots.hut.x, t[1] - spots.hut.z) < 20 ? 6.5 : 4.2))) continue;

@@ -130,7 +130,7 @@ Unfinished work saved on GitHub, to review and merge:
 - tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round. DONE in Phase 8 (contests): the rain rings now favour the way the camera looks (`rainAngle` in spray-rules.js), so a light rain still shows rings in the frame; it passed again on a rerun before the change, so the 0 px was luck of the ring placement.
 - Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test. (Still open: contests pay no coins in Creative, tested only as a pure rule.)
 - Flaky under load (passed on rerun): nights/play "nest osprey ... stays at the viewing place", birding/play "survey: finding the kiskadee". Make both timing-proof. DONE in Phase 8 (contests): both tests now seed the page's Math.random (the birds choose to fly with it), and the survey gets 60 steps instead of 30. The flake was not reproduced, so this is a hardening, not a proven cause.
-- Land animals (landlife.js): only Driftwood Key tested in the browser; island-life.js still has its own iguanas, geckos and hermit crabs, so some animals appear twice; no animal sounds; behaviour not synced in co-op.
+- Land animals (landlife.js): only Driftwood Key tested in the browser; no animal sounds; behaviour not synced in co-op.
 - Catamaran pitch: the user notes the bows dig in a lot at speed (about 18 kn on a beam reach in 22 kn). Real cruising cats ride flatter and lift their bows; a pressed racing cat can bury the lee bow in gusts. Review the cat's pitch only with the user's go-ahead, since it changes the sailing trace. DONE in the heel pass (9 December 2026, with the user's go-ahead): see below.
 
 ## Heel pass (9 December 2026)
@@ -154,7 +154,6 @@ Unfinished work saved on GitHub, to review and merge:
 - One clip run showed a 1-triangle clash between the tier 6 staysail and the smack davit; two reruns were clean (flaky
   under load?).
 - tests/caves/dens.mjs: the moray lunge check failed once on a rerun under heavy load (lunges 0); it passed for the agent.
-- Stillwater Rock: some rocks float about 16 m up.
 - 35 achievements are still locked with nothing that awards them.
 - Wider cockpits on the bigger boats (follow-up to the decks wave).
 - tests/review/hulls-view.mjs needs tests/review/boat-view.html, which is only on wip/p8-boatreview.
@@ -188,9 +187,8 @@ Unfinished work saved on GitHub, to review and merge:
 ## Phase 9 merges (9 December 2026)
 - Merged: Driftwood Key layout (keyplan.js), Gullhaven port town (town-plan.js), outer islands and docks, real hull
   shapes (hulls.js SHAPES), crew characters, the character maker, the approved prices.
-- Hull shapes: the bottom-paint and boot-top line is sawtoothed under the new counters in low quarter views (colour is
-  per quad). Fittings forward of z -0.45 must read the drawn deck (`deckHeight` with `HL = G.lines`) or `G.deck.Y`.
-- Driftwood Key: terrace banks show as brown cut faces from the west; The Ladder's stage still shows a few posts in the
+- Hull shapes: fittings forward of z -0.45 must read the drawn deck (`deckHeight` with `HL = G.lines`) or `G.deck.Y`.
+- Driftwood Key: The Ladder's stage still shows a few posts in the
   water from the east; p7 and p8 sit low on the lee sand; settler favourite spots tuned by hand need a look in play.
 - Gullhaven: the town is 750 triangles under its 90,000 cap; anything added needs a trim elsewhere.
 - Tests failing on main before these merges (each checked against an untouched archive of main), to fix:
@@ -244,3 +242,20 @@ Unfinished work saved on GitHub, to review and merge:
 - Checked without a browser: wx/rogue-rules (14) and wx/spout-rules (14, one new check for forced weather) pass; sailing trace IDENTICAL; tests-lint clean; 88 node checks match main (same failures only: coop/hold-node, dock/physics brig, own-node barque journal, spray/rules heap growth, heads and jib time out on this machine). Two Fable reviews: the second found no blocking bugs.
 - Still owed on Colin's PC (browser): `tests/wx/coop-storms.mjs` (has never passed; it now gathers warnings while waiting, allows 2 s of clock difference and switches the weather's own spouts off on both pages; on a loaded machine a page busy over 5 s drops the guest), `tests/wx/storms-play.mjs` (rerun after the review fixes), `tests/wx/storm-shots.mjs <outDir> spout` (spout pictures never re-shot after the last look changes), `tests/perf/views.mjs` (budget with a wall and a spout in view), `tests/zone/eloop.mjs` (console errors; the shader edits have only been read, never compiled here).
 - Left for later: season weighting for spouts (one line, item 4 in HANDOFF-storms.md); traders are not moved by a spout; after a spout throw the damage line still names a breaking wave; a guest who drops to solo keeps the host's hand-made spout until its life ends; two held warnings at once can flicker; forcing calm removes a live spout in one frame.
+
+## World fixes (wip/p9-world, 14 December 2026)
+- Landed: Driftwood Key's shore terraces no longer leave 1 to 2 m sand faces at the waterline (keyplan.js: a terrace's pull fades
+  out over the last 5 m to the coast; the hut and the market keep their bank, so the jetty, its water and the camp are as before).
+  The strand palms fall in new places because of it; the hammock's palm is now planted where it stood, and the Key's props keep
+  3.4 m off the star-path stones. Under the counters the bottom paint and boot top now run in a straight line (ship.js
+  paintBands). island-life.js leaves out its marine iguanas (Emberpeak), hut-wall geckos (Driftwood Key) and hermit crabs (Palm
+  Ring, the Lantern Cays) where landlife.js has that animal; by day those islands now have none of them, since landlife.js's
+  geckos and hermit crabs come out at dusk. Stillwater Rock's floating rocks were already fixed (dropOverCuts, 9 December); the
+  new node test tests/layout/float-node.mjs keeps it so, and key-node checks the waterline.
+- Browser checks owed on Colin's PC: Driftwood Key from the west and the north at low sun (no cut faces at the waterline, the
+  palms and the hammock look right); a counter stern (schooner, three-master and the tier 6, 7 and 9 boats) from a low quarter
+  view, with the copper bottom too; Emberpeak, Palm Ring and the Lantern Cays by day and at dusk (one kind of iguana, gecko and
+  hermit crab each); demo-check.
+- Found on the way, not fixed: on Gullhaven a few pebbles and limestone rocks by the arches and the Chalk Lip stand 2 to 8 m up
+  (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
+  until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).

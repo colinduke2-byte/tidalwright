@@ -294,6 +294,34 @@ function buildHull(B) {
 // The hull of the larger tiers: the sloop's lines stretched (makeLines), drawn as finely as the sloop's (the same station
 // spacing, more rows round the bilge), with the paint bands, the cap rail and the deck planks in proportion to her size
 // (HL.dk), the sheer stripe as a raised wale, planked topsides that follow the sheer, and the inside of the bulwark.
+// A hull quad painted in bands by a level at each corner (its height over a paint line): the pieces between the cuts (levels in
+// cuts, rising) get paints[k] ([colour, flag]); each piece goes in as triangles with the normals blended along the cut edges, on both
+// sides (mir: the mirror of a point or a normal).
+function paintBands(B, P, Nm, lv, cuts, paints, mir) {
+  let poly = P.map((p, k) => ({ p, n: Nm[k], l: lv[k] }));
+  const cut = (pts, t, keepBelow) => {   // the part of a polygon below (or above) level t
+    const out = [];
+    for (let k = 0; k < pts.length; k++) {
+      const A = pts[k], Bq = pts[(k + 1) % pts.length], ina = keepBelow ? A.l <= t : A.l >= t, inb = keepBelow ? Bq.l <= t : Bq.l >= t;
+      if (ina) out.push(A);
+      if (ina !== inb) { const f = (t - A.l) / (Bq.l - A.l); out.push({ p: A.p.clone().lerp(Bq.p, f), n: A.n.clone().lerp(Bq.n, f).normalize(), l: t }); }
+    }
+    return out;
+  };
+  for (let k = 0; k <= cuts.length; k++) {
+    let piece = poly;
+    if (k < cuts.length) piece = cut(piece, cuts[k], true);
+    if (k > 0) piece = cut(piece, cuts[k - 1], false);
+    if (piece.length < 3) continue;
+    const [col, q] = paints[k];
+    for (let j = 1; j < piece.length - 1; j++) {
+      const A = piece[0], Bq = piece[j], Cq = piece[j + 1];
+      if (Bq.p.distanceToSquared(A.p) < 1e-12 || Cq.p.distanceToSquared(A.p) < 1e-12 || Cq.p.distanceToSquared(Bq.p) < 1e-12) continue;
+      B.tri(A.p, Bq.p, Cq.p, col, A.n, Bq.n, Cq.n, q);
+      B.tri(mir(A.p), mir(Bq.p), mir(Cq.p), col, mir(A.n), mir(Bq.n), mir(Cq.n), q);
+    }
+  }
+}
 function buildBigHull(B) {
   const dk = HL.dk, sub = HL.sub || Math.max(3, Math.round(3 * HL.k)), zs = [];   // (HL.sub: a ship's own count between stations, G.hullSub: the barque's 55 m would otherwise have one every 0.3 m)
   if (HL.stern < HL.Z[0]) { const n = Math.max(3, Math.round((HL.Z[0] - HL.stern) / 0.2)); for (let k = 0; k < n; k++) zs.push(lerp(HL.stern, HL.Z[0], k / n)); }   // the counter
@@ -324,10 +352,13 @@ function buildBigHull(B) {
   for (let i = 0; i < zs.length - 1; i++) for (let r = 0; r < NR - 1; r++) {
     const a = pt[i][r], b = pt[i][r + 1], c = pt[i + 1][r + 1], d = pt[i + 1][r];
     const na = nor[i][r], nb = nor[i][r + 1], nc = nor[i + 1][r + 1], nd = nor[i + 1][r];
-    let q = hullFlag(r < 5 ? 'bottom' : r > 5 && r !== STRIPE && r < NR - 2 ? 'top' : '', r < 6 ? 0 : [strake(i, r), strake(i, r + 1), strake(i + 1, r + 1), strake(i + 1, r)]), col = band[r];
+    const q = hullFlag(r < 5 ? 'bottom' : r > 5 && r !== STRIPE && r < NR - 2 ? 'top' : '', r < 6 ? 0 : [strake(i, r), strake(i, r + 1), strake(i + 1, r + 1), strake(i + 1, r)]), col = band[r];
     if (r < 6 && zs[i] < STERN_Z) {   // under a counter the bottom paint and the boot top keep to the water's edge: above it, her topsides' colour
-      const y = Math.min(a.y, d.y), wc = 0.06 + 0.1 * ctrU(zs[i]);
-      if (y > wc + 0.07 * dk) { col = C.hull; q = hullFlag(''); } else if (y > wc) { col = C.boot; q = hullFlag(''); }
+      // The quad is cut along those two lines (by the height of each corner over the water's edge at its station), so the line runs
+      // straight along the counter instead of stepping from quad to quad.
+      const wc = (j) => 0.06 + 0.1 * Math.max(0, ctrU(zs[j])), lv = [a.y - wc(i), b.y - wc(i), c.y - wc(i + 1), d.y - wc(i + 1)];
+      paintBands(B, [a, b, c, d], [na, nb, nc, nd], lv, [0, 0.07 * dk], [[col, q], [C.boot, hullFlag('')], [C.hull, hullFlag('')]], mir);
+      continue;
     }
     B.quad(a, b, c, d, col, na, nb, nc, nd, q);
     B.quad(mir(a), mir(b), mir(c), mir(d), col, mir(na), mir(nb), mir(nc), mir(nd), q);
