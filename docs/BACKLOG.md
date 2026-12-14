@@ -154,7 +154,6 @@ Unfinished work saved on GitHub, to review and merge:
 - One clip run showed a 1-triangle clash between the tier 6 staysail and the smack davit; two reruns were clean (flaky
   under load?).
 - tests/caves/dens.mjs: the moray lunge check failed once on a rerun under heavy load (lunges 0); it passed for the agent.
-- 35 achievements are still locked with nothing that awards them.
 - Wider cockpits on the bigger boats (follow-up to the decks wave).
 - tests/review/hulls-view.mjs needs tests/review/boat-view.html, which is only on wip/p8-boatreview.
 
@@ -164,7 +163,7 @@ Unfinished work saved on GitHub, to review and merge:
   controls-settings.js's header if added). Hint text (`K('E')` in index.html, photocam, crew, inventory-ui, prose in
   CONTROLS) still shows default letters after a rebind.
 - Larger text does not scale the journal or bark bubbles; binoculars ignore sensitivity and invert-Y.
-- First hour: steps after "trim" are only node-tested; the Settings switch is added to #twgPanel from outside.
+- First hour: the Settings switch is added to #twgPanel from outside.
 - tests/ui/hud-scale.mjs: 3 failures about birding `.twbd-heard` at 2560 and 3840 wide (also on main before these merges).
 
 ## Performance on real hardware (9 December 2026)
@@ -285,6 +284,28 @@ Unfinished work saved on GitHub, to review and merge:
 - Found: sky.js's lantern halos (hut, dock, fire, your boat) were never in the scene: `group.add` had slipped into a comment in the first commit. They stay off (HALOS = false in sky.js) until someone looks at them by night; the player's boat halo sits right by the helm camera.
 - Browser checks owed (Colin's PC): the barque's saloon walk and below-deck shots (the deckhead, the wells, the 0.5 m companionway opening in the aft bulkhead, daylight in at the roof); the anchored ship's halo and light pool at night, alone and beside the tender's deck lights; views.mjs far budget and draw calls with the barque out (the halo adds one sprite); a tow in and out at the home dock and a town quay, including the press of O (plan() sounds up to about 77 k points, about 0.1 s); demo-check and console errors.
 - Left: the tug model slides sideways while it swings her round in place and can sit over the shallows for those seconds (visual only); the stern behind her origin (3.3 m) is not sounded; "Sail clear first" also shows when it is the anchorage that does not fit.
+
+## Achievements and the first hour (wip/p9-achieve, 14 December 2026)
+- All 50 achievements can now be earned (#15 "Measured and released" was missing). The rules are in achievements.js;
+  the hooks are one line each in travel, regatta, fishing, integrate, cooking, settlers, economy, rescues, cooptrade,
+  activities and birding. Progress that has to last is kept in state.g.achProg.
+- 32 descriptions were reworded to match what the game has (the old and new wording are in
+  docs/drafts/phase9-achievements.md, "What shipped"). Calls for Colin: the four fleet types for #6 (the 20,000-coin
+  catamaran is the only multihull), and #45 and #46 count on the host's game only (a guest gets them when they host).
+- Browser checks owed on Colin's PC (none were run in the cloud, which has no browser):
+  - `node --import ./tests/zone/on-index.mjs tests/achievements/hooks.mjs`: the rules read the real game (anchor, catch, quest).
+  - `node --import ./tests/zone/on-index.mjs tests/achievements/toast.mjs`: the toast still leaves the canvas clickable.
+  - `node --import ./tests/zone/on-index.mjs tests/firsthour/steps.mjs`: the whole guided first hour, all 15 steps, with
+    the game's keys and clicks (new; the catch step waits up to 4 minutes for a bite; the first run may need its
+    placements tuned).
+  - `node --import ./tests/zone/on-index.mjs tests/firsthour/guided.mjs` and `tests/firsthour/skip.mjs`.
+  - The standing rules: `node tests/demo-check.mjs --quick` (trace IDENTICAL, eloop, clip, perf within 1.7 M triangles
+    and 400 draw calls, co-op host and guest, gear, HUD), and zero console errors.
+  - In play: earn a few of the new ones by hand (a squall reefed early for #7, a cast net in the Tangle Isles for #11,
+    a co-op crossing for #45) and check that each toast shows once.
+- Node checks that run in the cloud: `node tests/achievements/unlocks.mjs` (all 50, near misses stay locked) and
+  `node --import ./tests/avoid/register.mjs tests/firsthour/steps-node.mjs` (every first-hour step through the real
+  createFirstHour).
 
 ## Caribbean coral kit (wip/p9-corals, wave 2 workstream E, 14 December 2026)
 - Landed: every coral now grows to its real Caribbean size (corals.js `KIT_SIZE`, tallest and widest in metres, with
