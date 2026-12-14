@@ -760,7 +760,7 @@ Left, for Colin to decide:
   tests/desktop/check.mjs (two new checks); `npm run check` in desktop/ runs both. All pass.
 - Checks owed on Colin's PC (two Windows PCs, two Steam accounts that are friends, Steam running on both; from the repo
   `cd desktop`, `npm install`, then `npm start -- --steam-test-app` on both until the real app ID is in):
-  - the log (%APPDATA%\Tidewright\logs\tidewright.log) has a `steam:` line saying Steam is on, with the Steam name;
+  - the log (%APPDATA%\Tidewright\logs\tidewright.log) has a `steam: running as app 480 (Valve test app)` line;
   - Shift+Tab opens the Steam overlay over the game; frame rate against a run without `--steam-test-app` at the home
     harbour helm (the overlay switches Chromium to an in-process GPU, so watch for a drop or stutter);
   - PC 1: Co-op, Host: the screen shows "Hosting on Steam" and "Invite Steam friends"; the button opens Steam's invite
