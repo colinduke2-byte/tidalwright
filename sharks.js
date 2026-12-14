@@ -608,7 +608,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
         if (G.blood > 0.05 && Math.hypot(s.x - G.bx, s.z - G.bz) < 90) s.interest += dt * G.blood / 5;
         // a school shark waits its turn: one at a time leaves the column, and not while the others are taking the hint (aggrCool)
         if (K.school && s.interest > 1) s.interest = 1;
-        if (s.interest >= 1 && (!K.school || G.blood > 0.2 || (outOfSchool(K) < SCHOOL_PEEL && G.aggrCool <= 0))) { setState(s, 'orbit'); s.rad = Math.max(12, hd); s.esc = 0; s.leaveT = 0; counts.curious++; if (!K.school) snd.notice(); }
+        if (s.interest >= 1 && (!K.school || G.blood > 0.2 || (G.aggrCool <= 0 && outOfSchool(K) < SCHOOL_PEEL))) { setState(s, 'orbit'); s.rad = Math.max(12, hd); s.esc = 0; s.leaveT = 0; if (K.school) s.watchedT = 0; counts.curious++; if (!K.school) snd.notice(); }
       } else s.interest = Math.max(0, s.interest - dt / 18);
     } else if (s.state === 'orbit') {
       const isA = G.aggr === s;
