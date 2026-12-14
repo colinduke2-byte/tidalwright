@@ -808,7 +808,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (key !== shownKey) apply(rec, cl, key);
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
-    if (m === 'solo') boat.autoTrim = up('winch') >= 2;
+    if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
     stepLines(dt);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame

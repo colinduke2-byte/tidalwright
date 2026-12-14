@@ -259,3 +259,22 @@ Unfinished work saved on GitHub, to review and merge:
 - Found on the way, not fixed: on Gullhaven a few pebbles and limestone rocks by the arches and the Chalk Lip stand 2 to 8 m up
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
+
+## Difficulty helpers (wip/p9-assist, 14 December 2026)
+- Landed: four helpers, all off by default, in a Helpers section of their own in Settings (assist.js, below the graphics and
+  sound rows) and behind a "Helpers for a new game" button on the title screen that opens that section. They are the
+  player's choice on this computer (localStorage tidewright.assist.v1), so they hold for every game and each co-op player
+  keeps their own. Aim assist: the spear locks on within 15 degrees or 1.6 m of the aim (7.5 degrees and 0.9 m without it)
+  and a locked fish is hit 15 cm wider (player.js reads player.aimAssist). Easier fish fights: fight.js EASE, the line acts
+  1.2 times as strong, a fish tires in 75% of the time, the hook works loose at 60% of the rate and a line over the limit
+  holds 1.3 times as long; in the node sim an angler who just holds the reel lands every 25 kg fish instead of 1 in 25, and
+  a 60 kg fish still gets away about half the time. Longer breath: player.breathSeconds times 1.5, so the free-dive depth
+  gauge agrees. Auto-trim: sailing alone the sheets trim themselves as with the best winch (shipyard.js reads
+  boat.assistTrim); hand trimming still works, and in co-op crew.js's rules apply as before. With every helper off nothing
+  changes (the fight model plays bit for bit as before; tests/assist/assist-node.mjs).
+- Browser checks owed on Colin's PC: the Helpers section in Settings (fits the panel, the switches save and apply at once,
+  "Turn all helpers off", keyboard focus goes back to the game); the title button opens Settings at Helpers and its line
+  says what is on; the spear lock ring reaching farther with aim assist, from the deck and diving; the breath bar and the
+  depth gauge with longer breath; a solo sail with auto-trim and no winch, and trimming by hand over it; hosting co-op with
+  auto-trim on; demo-check (zero console errors, perf budget unchanged).
+- Not covered: big fish fought on the spear line (spear.js kit.fight) are not eased; the helpers do not change achievements.
