@@ -170,6 +170,7 @@ export function createCarvings({ scene, world, state, player = null, journal = n
   function read(id) {
     const c = CARVING_BY_ID[id]; if (!c) return null;
     const first = !map()[id]; if (first) { map()[id] = state.g.day | 0; state.emit && state.emit('change'); }
+    if (state.emit) state.emit('carving', { id: c.id, name: c.name, from: c.from, to: c.to, star: c.star });   // Phase 9: wayfinder.js starts the star path
     const html = cardHtml(c, wf()), t = readText(c, wf());
     if (journal && journal.toast) journal.toast(html, 18);
     return { title: t.title, html, text: t.paras.join(' '), first };

@@ -44,6 +44,7 @@ Unfinished work saved on GitHub, to review and merge:
 - `wip/far` far islands and clouds, `wip/water3` water fixes, `wip/smack2` smack slot-check test fix: each ends in an
   unchecked snapshot of uncommitted files.
 - `wip/drafts` the ChatGPT field guide for all 260 species: batches 1 to 9 drafted, not all checked against the game.
+  (Done 14 December 2026: batches 1 to 8 are on main; batch 9's draft was never committed. See "Field guide batches 8 and 9" below. The branch can be deleted.)
 
 - Daytime rough sea (screenshot at 19 kn wind, broad reach, light rain): the reflection of the hull and sails is
   almost a mirror in a whitecapped chop. It should break up and fade within a hull length as wind rises. Whitecaps
@@ -61,7 +62,7 @@ Unfinished work saved on GitHub, to review and merge:
 - Old branches triaged (wip/merge). Left out on purpose: isles M2 (softer far mangrove crowns, put mangrove-300m
   over 1.5 M triangles), the far cloud edge feathering and lit rim (untested), water3's shelf-edge thickness blend
   (the snapshot left a debug colour in the water shader), drafts batch 8 (the remark rewrite corrupted 51 remarks;
-  redo it from fieldguide.md batches 1-7), water2's foam.mjs (water4's foamwind covers it).
+  redone 14 December 2026, see below), water2's foam.mjs (water4's foamwind covers it).
 - Horizon: the far-land haze fix leaves the noon step at 5.42 against a 5.5 limit. Little margin left for sky work.
 - Clipping (clip-node and small-clip-node now pass on every tier). Still open: full clip run; clip --lv=2 tier 0
   captain x livewell. Fixed on wip/clip2: the three-master's ensign rides above the gaff peak when the wind would stream
@@ -207,3 +208,33 @@ Unfinished work saved on GitHub, to review and merge:
 - Node checks fixed: flags-node (catamaran carving, brig and barque badge, burgee, no bow scrolls), canals-node and row/fit's beam check (the catamaran's beam 5.99), modes-node and parts2/rules (fourteen boats), fleet/ketch (her claims leave out the square-riggers; her shop text now says so), regatta/rules (the barque's polars measured), dock/physics (the barque moors nowhere), ground-node (the barque starts clear of the test shores), geo/field-test (an island's own shore steps), seaway-check gust (the three-master sails the port reach when her starboard track meets no paw). layout/checks-node and collect-node pass on main now.
 - Still failing, to decide: dock/physics, the brig at a short jetty head in a 1.2 and 2.5 m swell (drifts off her berth, lines stretch 13%); own-node, the barque's journal spot (z 2.87) lies past her cabin walk (walkZ1 1.0, as the brig's), so E read the journal cannot be reached; coop/hold-node, a full spear draw and rod wind-up touch the straw hats by 0.1 to 0.3 cm; row/fit, Heron Run pinches to 12.78 m, so the catamaran (12.5) and the junk get in, and the lugger, yacht and sloop have under 0.5 m to spare somewhere.
 - Not run here (no browser on that machine): every browser test, demo-check, the perf budgets, eloop, the co-op tests, crew/stations, crew/coop, charlook, pet, ui/hud-scale, mangrove/canal.
+
+## Far island shores (wip/p8-shores, merged 14 December 2026)
+- Landed: no haze cut at a far island's foot, surf line and beach band drawn on far tiles at any range (terrain.js `FAR_SHORE`, `shoreAt`), each island's own tint and low mist from afar (horizon.js `ISLE_AIR`). Notes in docs/HANDOFF-shores.md.
+- Checked without a browser on the merged head: far-shore.mjs all pass; sailing trace IDENTICAL; the ground the player walks on (`meshHeight` around every island's shore, 52,800 samples) and every streamed tile's positions, normals, colours and index are byte for byte the same as main, so shore walking should be unchanged; tile build time the same within noise. The other node checks (lint, geo, layout, seacolour, wetwork, lod, coral and reef sites, grounding, mangroves, flags, refit, part tiers, hulls, decks, small boats, canals) match main. Fable review: no blocking bugs.
+- Still owed on Colin's PC (browser): `tests/shore/walk.mjs` and `survey.mjs` (shore walking), `tests/water/horizon.mjs` (noon step must stay under 5.5; was 5.08 before the last two haze commits), a full `tests/water/farland.mjs` run, the `tests/perf/views.mjs` table, `tests/perf/hitch.mjs` and hitch-path, eloop console errors (the new shader code has only been read, never compiled), and the before and after shots (`tests/shore/far-shots.mjs`).
+- To look at: the mirrored pass hazes reflected far land with a 0.3 m eye (`twFarHaze` uses `max(cameraPosition.y, 0.3)`; `abs()` would match the direct view); the isle mist also falls on the island you stand on when you look across it from over 300 m (about 0.18 extra haze at Whalebone from 900 m); every toon material gains 16 vec4 uniforms (check low-end limits); low islands 2.5 to 5 km off still melt away; the mirrored pass (landproxy.js) shows no shore band.
+
+## Field guide batches 8 and 9 (wip/p9-fieldguide, 14 December 2026)
+- docs/drafts/fieldguide.md now has a section for all 278 species (272 in the home sea, 6 kept for the far coral chain).
+- Batch 8: the 31 sections the draft on `wip/drafts` added (Sardine to Razorfish) now use the draft's own text and its
+  source links, which the 8 December rewrite had dropped. The draft's rewrite of 51 remarks in batches 1 to 7 was left out;
+  its doubled remarks were repaired. Batch 9's draft was never committed, so those 32 sections stay as written on 8 December.
+- Added the 14 Caribbean species from 9 December (blacktip shark to Spanish mackerel), written from the species facts and
+  field journal entries; each carries a Check line because the draft gave no sources.
+- Every "In the game" line now comes from the game's modules (journal.js speciesInfo, fight.js rodCatchable, netCatchable,
+  ruleOf): sharks on the rod, release-only and aquarium catches, and the nets. The far coral six say they are out of the home sea.
+  The danger table now lists the landing hazards (fight.js HAZARD in fishing.js: a lively rod catch, and 35% in the aquarium hand net).
+- Game questions the guide found, not fixed: Thornback skate is protected in journal.js (rays) but fight.js ruleOf keeps
+  it, so a rod catch is bagged and sold. The spear checks catch.spear only for critters.js bottom animals; sealife.js
+  fishNear does not, so hand-net-only aquarium fish (yellow boxfish, neon goby, mandarinfish ...) look spearable (not tried in play).
+- The checker covers the data lines and the section layout, not the danger table or the Check lines.
+- New check: `node tests/species/fieldguide-node.mjs` (node only). Rerun it after species or catch-rule changes; the
+  gameplay leftovers task (tiger shark release, endangered-fish rules) will need a data-line refresh if it changes catch rules.
+- No browser checks apply to this change (documentation and a node check only).
+
+## Gameplay leftovers (wip/p9-gameplay, 14 December 2026)
+- Landed: endangered fish are catch and release only (fight.js ENDANGERED; the prickly redfish was a keeper before), with "Endangered" and "Not for sale" lines in the journal; the tiger shark bites best on a fish head with chum out at dusk (tackle.js TARGETED); a trader's sale or purchase moves that island's market supply (economy.js traded); the plain economy sim now models the game's line waits and the applied tables (hour 20: 3,029, inside the 5% band; hour 50: 3,860); Wayfinder star paths (read a stone, sail its leg within 2 days, landfall at the island cut on it; the first by night is "A line through dark"); co-op: a garden pick that never reached the guest goes back in the garden, anyone may haul a friend's ready pot (the owner's game hauls it and keeps the catch), the bunk's prompt says you wait for the others.
+- Choices made where the design was open: hammerhead stays look-only (it never bites); star paths count only in Wayfinder mode, like landfalls; a friend's hauled catch goes to the owner's bag, then hold; the other draft Wayfinder milestones (Home by the sun, Swell under cloud, Stack in the notch, Two signs agree) are not stone paths and are still open.
+- Browser checks owed on Colin's PC: tests/coophome/coop.mjs (two players: garden pick, a friend's pot, the bunk card below deck), tests/wayfinder/carvings-browser.mjs plus one star path sailed by night, tests/traders/ (browser), tests/pet/pet.mjs (5 checks failing on main before this branch), the journal page view, demo-check, perf and eloop.
+

@@ -26,6 +26,7 @@ import { ISLANDS, ZONES } from './atlas.js';
 import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
 import * as THREE from 'three';
 import { UI, UI_VARS } from './ui-style.js';
+import { ruleOf, rodCatchable, netCatchable, isEndangered } from './fight.js';
 
 const ZONE_KINDS = [
   ['reef', 'Reef'], ['kelp', 'Kelp forest'], ['wreck', 'Wreck field'], ['flats', 'Seagrass flats'], ['open', 'Open ocean'], ['deep', 'Deep water'],
@@ -156,11 +157,15 @@ export function speciesInfo(sp) {
   const size = Array.isArray(sp.size) && sp.size.length >= 2 ? [sp.size[0], sp.size[1]] : [len * (1 - 2 * sd), len * (1 + 2 * sd)];
   const prot = typeof sp.protect === 'string' ? sp.protect : sp.protected ? (typeof sp.protected === 'string' ? sp.protected : 'Protected. Look, but do not hunt it.')
     : sp.id === 'whaleshark' ? 'Whale sharks are protected. Admire it, do not spear it.' : PROTECT_FAMILY[sp.family] ?? null;
-  const catchable = sp.catch ? !!(sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap) && !prot : sp.family ? (sp.family === 'bony' && !prot && !sp.encounter) : !prot && !sp.encounter;
+  // A release-only or aquarium species that a method takes (the rod, a net, the hand, the spear) is catchable: it is landed, measured
+  // and let go (or kept alive for the aquarium), so its page says so instead of "Cannot be caught" (garibaldi in the hand net).
+  const rule = ruleOf(sp), takes = !!(sp.catch && (sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap)) || rodCatchable(sp) || netCatchable(sp, 'h') || netCatchable(sp, 'c') || netCatchable(sp, 'd');
+  const letGo = rule !== 'keep' && takes && !sp.encounter;
+  const catchable = letGo || (sp.catch ? !!(sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap) && !prot : sp.family ? (sp.family === 'bony' && !prot && !sp.encounter) : !prot && !sp.encounter);
   let typicalKg = null; try { typicalKg = weightOf(sp, len); } catch (e) { typicalKg = null; }
   const pr = PRICES[sp.id] ?? (sp.price && typeof sp.price === 'object' ? sp.price : null);
-  const typicalPrice = catchable && pr && typicalKg != null ? Math.max(1, Math.round(pr.base + pr.perKg * typicalKg)) : 0;
-  I = { src: sp, rarity, rank: RARITY_RANK[rarity], time: TIME_TEXT[sp.time] ? sp.time : 'any', depth, size, latin: sp.latin || '', prot, catchable,
+  const typicalPrice = catchable && rule === 'keep' && pr && typicalKg != null ? Math.max(1, Math.round(pr.base + pr.perKg * typicalKg)) : 0;
+  I = { src: sp, rarity, rank: RARITY_RANK[rarity], time: TIME_TEXT[sp.time] ? sp.time : 'any', depth, size, latin: sp.latin || '', prot, catchable, rule: catchable ? rule : null, endangered: isEndangered(sp.id),
     facts: Array.isArray(sp.facts) ? sp.facts.filter((f) => typeof f === 'string' && f).slice(0, 3) : [], typicalKg, typicalPrice,
     typical: len };
   infoCache.set(sp.id, I);
@@ -756,7 +761,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       + `<button type="button" data-act="prev" ${shown.length < 2 || idx < 0 ? 'disabled' : ''}>Previous</button><button type="button" data-act="next" ${shown.length < 2 || idx < 0 ? 'disabled' : ''}>Next</button>`
       + `<span>${idx >= 0 ? `${idx + 1} of ${shown.length}` : ''}</span></div>`;
     const tags = `<span class="twj-rar ${I.rarity}">${RARITIES[I.rank][1]}</span>`
-      + (kn && I.prot ? '<span class="twj-rar prot">Protected</span>' : '')
+      + (kn && I.endangered ? '<span class="twj-rar prot">Endangered</span>' : kn && I.prot ? '<span class="twj-rar prot">Protected</span>' : '')
       + `<span class="twj-rar ${st === 'caught' ? 'got' : st === 'seen' ? 'saw' : 'nope'}">${st === 'caught' ? 'Caught' : st === 'seen' ? 'Seen' : 'Not found yet'}</span>`;
     h += `<div class="twj-det ${kn ? '' : 'unk'}"><div><span class="pic" data-pt="${kn ? id : ''}">${portraitHTML(sp, kn)}</span></div><div>`
       + `<h2>${kn ? esc(sp.name) : 'Unknown creature'}</h2>${kn && I.latin ? `<p class="lat">${esc(I.latin)}</p>` : ''}<div class="tags">${tags}</div>`;
@@ -766,7 +771,10 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       rows.push(['Size', sizeText(I.size)]);
       rows.push(['Your biggest', bw > 0 ? `${fmtKg(bw)}${a && a[4] ? `, ${a[4]} cm` : ''}${a && a[5] ? `, day ${a[5]}` : ''}` : 'Not caught yet']);
       rows.push(['Times caught', String(nCaught)], ['Times seen', String(nSeen)], ['First seen', a && a[2] ? dayText(a[2]) : 'Before the journal kept dates']);
-      rows.push(['Price', I.typicalPrice ? `About ${I.typicalPrice} coins for a typical fish of ${fmtKg(I.typicalKg)}` : I.prot ? 'Not for sale' : I.catchable ? 'Market price varies' : 'Cannot be caught']);
+      rows.push(['Price', I.typicalPrice ? `About ${I.typicalPrice} coins for a typical fish of ${fmtKg(I.typicalKg)}`
+        : I.rule === 'release' ? (I.endangered ? 'Not for sale: endangered, so catch and release only. The scientist\'s register in Gullhaven pays for the record.' : 'Not for sale: catch and release. Measured, photographed and let go.')
+        : I.rule === 'aquarium' ? 'Not for sale: caught alive for an aquarium tank, or let go.'
+        : I.prot ? 'Not for sale' : I.catchable ? 'Market price varies' : 'Cannot be caught']);
       h += `<dl class="twj-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
     } else {
       const parts = [hintFor(sp)];

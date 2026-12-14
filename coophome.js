@@ -10,8 +10,11 @@
 //   coop.mode                          'solo' | 'host' | 'guest'
 //   coop.hostW(key)                    a guest: the host's published block sharedW[key] (null when none / not a guest)
 //   coop.publish(key, value)           the host: sharedW[key] = value (null deletes); a no-op elsewhere
-//   coop.grant(peer, kind, a, b)       the host gives peer something: on that guest coop.onGrant(kind) handlers run once
+//   coop.grant(peer, kind, a, b, lost) the host gives peer something: on that guest coop.onGrant(kind) handlers run once
 //                                      (a: a number, b: a short string). For the host's own peer it runs at once here.
+//                                      lost() (optional, Phase 9) runs on the host if the guest never got it (left, or the game ended):
+//                                      the guest says what it has read (presence 'ga': [nonce, last seq]).
+//   coop.sleepPrompt(base)             the bunk's E prompt (cabins.js): co-op says you turn in and wait for the others
 //   coop.onGrant(kind, fn(a, b))       a guest: what a grant of this kind does
 //   coop.send(kind, args, refund)      a guest: net.request; refund() runs if the session ends before the host took it
 //   coop.peerName(peer) / guests()     names; the guests in the session (host only): [{ peer, name, p }]
@@ -35,14 +38,15 @@
 //    photographer, a sale pays the seller. A rescued ship's skipper pays every player who joined the rescue the full reward.
 //    The aquarium's takings are the host's (his building, his tank); a guest's fish in it become the host's. Whoever releases
 //    an animal from the care pen gets the thanks.
-//  - Pots belong to whoever set them: everyone sees every buoy, only the owner can haul. Beach fires are seen by everyone and
+//  - Pots belong to whoever set them: everyone sees every buoy. Anyone may haul a friend's ready pot (Phase 9): the owner's
+//    game hauls it, the catch goes to the owner (bag, then hold) and the owner is told who hauled it. Beach fires are seen by everyone and
 //    anyone may sit at any of them. The tired bird lands on the shared boat: the host's, seen by everyone.
 //  - Sleep: the night passes only when everyone in the game has turned in (any bed, the bunk, an outpost hut or a beach fire).
 //    The first to turn in waits; Esc or walking away gets them up again.
 //  - Fast travel and the hired skipper: the host decides and pays, and only when everyone is aboard the boat.
 import { COOP_PICK_SHARE } from './coophome-rules.js';
 export * from './coophome-rules.js';
-import { sleepAllReady, travelBlock, decodeGrants } from './coophome-rules.js';
+import { sleepAllReady, travelBlock, decodeGrants, bunkPrompt, nearestPeerPot, haulNotes } from './coophome-rules.js';
 
 export const COOP_HOME = {
   grantKeep: 30,       // s a grant stays in the host's presence (a guest reads it many times; seq keeps it once)
@@ -52,6 +56,7 @@ export const COOP_HOME = {
   potIdBase: 100000,   // the second view's pot ids start here (never the owner's own ids)
   birdScare: 1.7,      // m: a guest walking this close to the host's bird startles it (activities TUNE.birdScare)
   tick: 0.2,           // s between the grant, ack and sleep checks (not every frame)
+  lostGrace: 2,        // s a guest may be missing before a gift they never read goes back to the host (Phase 9)
 };
 void COOP_PICK_SHARE;
 
@@ -77,25 +82,45 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
   // ───────── grants: the host gives one guest something, exactly once ─────────
   const out = [];                    // host: [peer, seq, kind, a, b, born]
   let gseq = 0, hostRun = 0, lastNonce = null, seen = new Set(), clock = 0, outDirty = false, tickT = 0;
-  function grant(peer, kind, a = 0, b = '') {
+  function grant(peer, kind, a = 0, b = '', lost = null) {
     if (mode() !== 'host' || !peer || peer === net.selfPeer || peer === 'self') { runGrant(kind, a, b); return; }
-    out.push([peer, ++gseq, String(kind).slice(0, 12), Number.isFinite(a) ? a : 0, String(b).slice(0, 64), clock]);
-    while (out.length > COOP_HOME.grantMax) out.shift();
+    out.push([peer, ++gseq, String(kind).slice(0, 12), Number.isFinite(a) ? a : 0, String(b).slice(0, 64), clock, typeof lost === 'function' ? lost : null]);
+    while (out.length > COOP_HOME.grantMax) dropGrant(out.shift());
     outDirty = true;
   }
+  // a grant with lost(): it goes back to the host if the guest never read it (Phase 9: a garden pick is not lost if someone leaves)
+  function dropGrant(e) { const f = e && e[6]; if (!f) return; e[6] = null; try { f(); } catch (err) { console.error(err); } }
+  function ackGrants() {
+    const live = new Map(); for (const i of net.peers()) live.set(i.peer, i.p && i.p.ga);
+    const n = `${net.selfPeer}:${hostRun}`;
+    for (let k = out.length - 1; k >= 0; k--) {
+      const e = out[k]; if (!e[6]) continue;
+      if (!live.has(e[0])) {   // the guest left before reading it (after a short grace: their 'read' may still be on its way)
+        if (e[7] == null) e[7] = clock; else if (clock - e[7] > COOP_HOME.lostGrace) { dropGrant(e); out.splice(k, 1); outDirty = true; }
+        continue;
+      }
+      e[7] = null;
+      const ga = live.get(e[0]);
+      if (Array.isArray(ga) && ga[0] === n && Number.isFinite(ga[1]) && ga[1] >= e[1]) e[6] = null;   // read: it is theirs now
+    }
+  }
+  let gaSent = '';
   function runGrant(kind, a, b) { const fns = handlers.get(kind); if (fns) for (const fn of fns) { try { fn(a, b); } catch (e) { console.error(e); } } }
   const onGrant = coopHub.onGrant;
   onGrant('note', (a, b) => { if (b) say(b); });
   onGrant('coins', (a, b) => { const n = Math.max(0, Math.min(1e6, Math.round(a) || 0)); if (n && state.addMoney) state.addMoney(n); if (b) say(b); if (n && state.save) state.save(); });
   function pumpGrants() {
     if (mode() === 'host') {
-      while (out.length && clock - out[0][5] > COOP_HOME.grantKeep) { out.shift(); outDirty = true; }
+      ackGrants();
+      while (out.length && clock - out[0][5] > COOP_HOME.grantKeep) { dropGrant(out.shift()); outDirty = true; }
       if (!outDirty) return; outDirty = false;
       publish('cg', out.length ? { n: `${net.selfPeer}:${hostRun}`, g: out.map((e) => [e[0], e[1], e[2], e[3], e[4]]) } : null);
     } else if (mode() === 'guest') {
       const cg = hostW('cg'); if (!cg) return;
       if (cg.n !== lastNonce) { lastNonce = cg.n; seen = new Set(); }
       for (const e of decodeGrants(cg, net.selfPeer, seen)) runGrant(e.kind, e.a, e.b);
+      let last = 0; for (const q of seen) if (q > last) last = q;
+      const ga = `${cg.n}|${last}`; if (last && ga !== gaSent) { gaSent = ga; net.setPresence({ ga: [cg.n, last] }); }   // tell the host what has arrived
     }
   }
 
@@ -196,14 +221,17 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     activities.noBird = m === 'guest';   // the bird lands on the host's boat (the host's), seen by everyone
     if ((potT -= dt) <= 0) {
       potT = COOP_HOME.potsEvery;
-      if (m === 'solo') { if (view && potIds.size) { for (const id of potIds.values()) view.potRemoved(id); potIds.clear(); } if (view && viewFire) { view.setFire(null); viewFire = null; } if (activities.peerFires) activities.peerFires.length = 0; }
+      if (m === 'solo') { peerPots.length = 0; if (view && potIds.size) { for (const id of potIds.values()) view.potRemoved(id); potIds.clear(); } if (view && viewFire) { view.setFire(null); viewFire = null; } if (activities.peerFires) activities.peerFires.length = 0; }
       else {
         const st = activities.status ? activities.status() : null, a = state.g.activities;
-        net.setPresence({ ac: { p: st ? st.pots.slice(0, 8).map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]) : [], f: a && a.fire ? [a.fire.x, a.fire.z] : null } });
-        const want = new Map(), fires = [];
+        net.setPresence({ ac: { p: st ? st.pots.slice(0, 8).map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10, p.ready ? 1 : 0, p.id | 0]) : [], f: a && a.fire ? [a.fire.x, a.fire.z] : null } });
+        const want = new Map(), fires = []; peerPots.length = 0;
         for (const i of net.peers()) {
           const ac = i.p && i.p.ac; if (!ac || typeof ac !== 'object') continue;
-          if (Array.isArray(ac.p)) for (const q of ac.p.slice(0, 8)) if (Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) want.set(`${i.peer}:${q[0]},${q[1]}`, q);
+          if (Array.isArray(ac.p)) for (const q of ac.p.slice(0, 8)) if (Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) {
+            want.set(`${i.peer}:${q[0]},${q[1]}`, q);
+            if (Number.isInteger(q[3]) && q[3] >= 0) peerPots.push({ peer: i.peer, name: i.name, id: q[3], x: q[0], z: q[1], ready: q[2] === 1 });
+          }
           if (Array.isArray(ac.f) && Number.isFinite(ac.f[0]) && Number.isFinite(ac.f[1])) fires.push({ x: ac.f[0], z: ac.f[1], home: false, who: i.name });
         }
         if (want.size || potIds.size || fires.length || viewFire) ensureView();
@@ -236,19 +264,56 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     } else if (birdView.was && view) { birdView.on = false; birdView.was = false; view.setBird(birdView); }
     if (view && focus) view.update(dt, t, focus, { ready: () => false });
   }
+  // ───────── hauling a friend's pot (Phase 9): ask the owner's game, which hauls it and keeps the catch ─────────
+  const peerPots = [];   // the others' pots: { peer, name, id, x, z, ready } (from their presence 'ac')
+  const askedAt = new Map();
+  function wirePots() {
+    if (!activities || activities.peerPot) return;
+    activities.peerPot = (x, z, r) => {   // activities.js asks on deck when none of your own pots is in reach
+      const p = mode() === 'solo' ? null : nearestPeerPot(peerPots, x, z, r); if (!p) return null;
+      return { prompt: p.ready ? `E haul ${p.name}'s pot for them` : `E look at ${p.name}'s pot`, use: () => haulFor(p) };
+    };
+  }
+  function haulFor(p) {
+    if (!p.ready) { say(`${p.name}'s pot needs more time on the bottom. Leave it for them.`); return; }
+    const k = `${p.peer}:${p.id}`; if (clock - (askedAt.get(k) ?? -99) < 4) return; askedAt.set(k, clock);
+    if (mode() === 'guest') send('potHaul', { o: p.peer, i: p.id });
+    else if (mode() === 'host') grant(p.peer, 'potHaul', p.id, net.selfPeer || 'self');
+  }
+  /** My own pot, hauled because helperPeer asked: the catch is mine. Returns the line for the helper. */
+  function haulMine(id, helperPeer) {
+    const r = activities && activities.haulPot ? activities.haulPot(id | 0) : { ok: false };
+    const t = haulNotes(net && net.myName ? net.myName : 'Your friend', peerName(helperPeer), r);
+    if (t.owner) { say(t.owner); if (state.save) state.save(); }
+    return t.helper;
+  }
+  onGrant('potHaul', (id, helperPeer) => { const t = haulMine(id, helperPeer); send('potDone', { to: helperPeer, t }); });
   if (net && net.onRequest) net.onRequest((peer, req) => {
     if (mode() !== 'host' || !req) return;
+    const self = net.selfPeer || 'self';
+    if (req.k === 'potHaul' && typeof req.o === 'string' && Number.isInteger(req.i)) {
+      if (req.o === self) grant(peer, 'note', 0, haulMine(req.i, peer));                     // the host's own pot
+      else if (net.peers().some((i) => i.peer === req.o && i.role === 'guest')) grant(req.o, 'potHaul', req.i, peer);   // another guest's: pass it on
+      else grant(peer, 'note', 0, 'That pot\'s owner has left the game.');
+      return;
+    }
+    if (req.k === 'potDone' && typeof req.to === 'string' && typeof req.t === 'string') {
+      const t = req.t.slice(0, 64);
+      if (req.to === self) say(t); else grant(req.to, 'note', 0, t);
+      return;
+    }
     if (req.k === 'birdScare' && activities && activities.birdLeaves) activities.birdLeaves(`The seabird startles and flies off: ${peerName(peer)} came too close.`);
   });
 
   if (net && net.on) net.on('mode', (m) => {
-    outDirty = true; if (m === 'host') { hostRun++; out.length = 0; }   // a new session: its grants are told apart from the last one's
-    if (m === 'solo') { refundAll(); getUp(''); goSeen = null; readyWas.clear(); }
+    outDirty = true; if (m === 'host') { for (const e of out) dropGrant(e); hostRun++; out.length = 0; }   // a new session: its grants are told apart from the last one's
+    if (m === 'solo') { for (const e of out) dropGrant(e); out.length = 0; refundAll(); getUp(''); goSeen = null; readyWas.clear(); gaSent = ''; }
     else if (m === 'guest') { goSeen = null; }
   });
 
   const api = {
-    attach(o = {}) { if (o.activities) activities = o.activities; if (o.makeView) makeView = o.makeView; },
+    attach(o = {}) { if (o.activities) activities = o.activities; if (o.makeView) makeView = o.makeView; wirePots(); },
+    sleepPrompt: (base) => bunkPrompt(base, net && net.peers().length ? mode() : 'solo', !!waiting),   // no one else in the game yet: the bunk as alone
     get mode() { return mode(); }, hostW, publish, grant, onGrant, send, peerName, hostName, guests, sleepGate, travelGate,
     get isWaiting() { return !!waiting; }, getUp,
     update(dt, t, focus) {
@@ -257,8 +322,9 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
       if ((tickT -= dt) <= 0) { tickT = COOP_HOME.tick; pumpGrants(); pumpAcks(); pumpSleep(); }
       pumpActivities(dt, t, focus);
     },
-    debug: { out, pend, get view() { return view; }, potIds, birdView, get seen() { return seen; } },
+    debug: { out, pend, get view() { return view; }, potIds, birdView, get seen() { return seen; }, peerPots, haulFor },
   };
+  wirePots();
   INST = api;
   return api;
 }

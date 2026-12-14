@@ -26,6 +26,15 @@ export const FAMILIES = ['bait', 'spoon', 'popper', 'jig', 'plug'];
 //   teaser   not on the line: a flasher dragged from the stern while trolling (toggle in the tackle box)
 //   chum     not on the line: thrown in, draws fish (and sharks) to the spot for a while
 export const MODES = ['float', 'bottom', 'cast', 'surface', 'jig', 'troll', 'sabiki', 'teaser', 'chum'];
+
+// Targeted fish (Phase 9): a fish you set out to catch with the right bait, a chum slick and the right hour, rather than meet by
+// chance. Each number multiplies the species' bite weight (biteWeight): baits by item id, chum by the slick's strength (0..1),
+// time by part of the day (dayPart). The tiger shark is catch-and-release (fight.js): it is landed alongside on the leader,
+// measured, photographed and let go, and the scientist's register pays for the record.
+//   tiger shark, fish head on the bottom by a wreck at dusk with chum out: about a quarter of the bites (5% at midday, no chum)
+export const TARGETED = {
+  tigershark: { baits: { 'fish-head': 1.6, 'chum-strip': 1.4, 'live-squid': 1.2 }, chum: 1.2, time: { dawn: 1.2, day: 0.7, dusk: 1.8, night: 1.5 } },
+};
 export const GROUPS = [
   ['basic', 'Basic'], ['live', 'Live bait'], ['cut', 'Cut bait'], ['gathered', 'Bait you gather'], ['soft', 'Soft plastics and jigs'],
   ['hard', 'Hard lures'], ['metal', 'Metals'], ['troll', 'Trolling'], ['special', 'Specials'],
@@ -80,7 +89,7 @@ export const TACKLE = [
   { id: 'fish-head', name: 'Fish head', short: 'Fish head', group: 'cut', mode: 'bottom', fam: { bait: 1 }, run: 'bottom', band: null,
     retrieve: R(1, 0, 0), best: 'still', time: { dawn: 1, day: 0.9, dusk: 1.1, night: 1.3 }, size: [0.95, 1.3], uses: true, scent: 0.85, price: 9, pack: 3, sold: ['home'], minL: 0.9,
     targets: ['goliath', 'moray', 'snapper', 'amberjack'], prefers: ['big', 'bottom'], avoid: ['small', 'mid'],
-    desc: 'A big bait for big fish on the bottom. Small fish pick at it; only the giants swallow it.',
+    desc: 'A big bait for big fish on the bottom. Small fish pick at it; only the giants swallow it. By a wreck at dusk with chum out, it is the tiger shark bait.',
     how: 'It sits on the bottom. Click when the rod tip knocks.' },
 
   // ---- natural bait you gather yourself
@@ -383,7 +392,15 @@ export function biteWeight(sp, id, ctx) {
   let w = tackleAffinity(sp, id) * depthFit(sp, ctx.trolling && it.mode !== 'troll' && !it.troll ? TACKLE_BY.plug : it, ctx.water);
   w *= zoneFactor(it, ctx.kind) * timeFactor(it, ctx.hour) * weatherFactor(it, ctx.storm);
   if (ctx.chum) w *= 1 + 0.6 * ctx.chum * (tagsOf(sp).has('predator') ? 1 : 0.5);
-  return w;
+  return w * targetFactor(sp, id, ctx);
+}
+/** The extra pull of the right bait, slick and hour on a targeted fish (TARGETED); 1 for every other species. */
+export function targetFactor(sp, id, ctx = {}) {
+  const T = TARGETED[sp?.id]; if (!T) return 1;
+  let k = T.baits[id] ?? 1;
+  if (ctx.chum > 0) k *= 1 + T.chum * Math.min(1, ctx.chum);
+  if (ctx.hour != null) k *= T.time[dayPart(ctx.hour)] ?? 1;
+  return k;
 }
 
 /** Bite speed multiplier on the mean wait from the item and helpers (scented baits, chum, the teaser). Below 1 is faster. */

@@ -52,7 +52,8 @@ import { LIVE_KG, tierOf } from './shipyard.js';
 import { KETCH, buildLabBench } from './ketch.js';
 import { BRIG, onBrigTier } from './brig.js';   // the brigantine's great cabin, hold and fo'c'sle (milestone 2)   // the expedition ketch's saloon and lab bench (fleet wave 2)
 import { BARQUE, onBarqueTier } from './barque.js';   // the four-masted barque's saloon, hold and half deck
-import { buildFit, planFit, useFit } from './cabinfit.js';   // the per-boat fittings below (berths, lockers, oilskins, the second compartments' things)
+import { buildFit, planFit, useFit } from './cabinfit.js';
+import { coopHub } from './coophome.js';   // Phase 9: the bunk's co-op prompt   // the per-boat fittings below (berths, lockers, oilskins, the second compartments' things)
 import { cabinLayout, galleyUnit, tankUnit, iceUnit, makeTankFish, plaque, deckSpots, liveItems, LIVE_SLOTS, SAY, LABEL, GALLEY_USE } from './galley.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1135,7 +1136,7 @@ export function createCabins({ scene, boat, player, crew, cam, yard, state, map 
   const mineN = () => {
     if (otherN) otherN();
     if (my.seq) { player.prompt = ''; return; }
-    if (my.below) { const sp = spotNear(); player.prompt = sp ? sp.label : ''; }
+    if (my.below) { const sp = spotNear(), C = coopHub.inst; player.prompt = sp ? (sp.id === 'bunk' && C && C.sleepPrompt ? C.sleepPrompt(sp.label) : sp.label) : ''; }   // co-op: the bunk says you wait for the others (coophome.js)
     else if (atHatch()) player.prompt = 'E go below';
     else { const ds = deckSpotNear(); if (ds && player.prompt === 'E jump overboard') player.prompt = LABEL[ds.id]; }
     if (crew) crew.prompt = player.prompt;

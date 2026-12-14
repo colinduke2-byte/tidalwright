@@ -47,4 +47,27 @@ ok('the economy price differs from the fallback table (the trader really uses ec
   const worst = Math.max(...Object.keys(T.TRADER_GOODS).map((g) => D(g, true) * X.GOOD[T.TRADER_GOODS[g]].price));
   ok('no good trades more than about 1.5 x TRADE.stockValue of parcels in a day with one ship', worst <= T.TRADE.stockValue * 1.5, worst);
 }
+// Phase 9: a deal with a trading ship moves her home island's supply (economy.js traded), as the player's own sale would
+{
+  const st = createGameState(); st.g.day = 6; st.holdKgUsed = () => 0; st.stat = (k) => (k === 'holdKg' ? 1000 : 0);
+  const e2 = X.createEconomy({ state: st, coop: () => null }), B = T.economyForTraders(e2);
+  const pay = () => e2.quote('cliffs', 'sailcloth', 1, 'sell').units[0], ask = () => e2.quote('cliffs', 'sailcloth', 1, 'buy').units[0];
+  const p0 = pay(), a0 = ask();
+  ok('the adapter passes a deal on to economy.js', typeof e2.traded === 'function' && typeof B.traded === 'function');
+  const sold = B.traded('cliffs', 'sailcloth', 12);
+  ok('selling parcels to a ship homed at an island lowers what that island pays for them', sold === true && pay() < p0, [p0, pay()]);
+  const st3 = createGameState(); st3.g.day = 6; const e3 = X.createEconomy({ state: st3, coop: () => null }), B3 = T.economyForTraders(e3);
+  const a3 = e3.quote('cliffs', 'sailcloth', 30, 'buy').total;
+  B3.traded('cliffs', 'sailcloth', -40);
+  ok('buying parcels from her raises what her home island asks for more of them', e3.quote('cliffs', 'sailcloth', 30, 'buy').total > a3, [a3, e3.quote('cliffs', 'sailcloth', 30, 'buy').total]);
+  ok('an island with no market, a good economy.js does not price, or a zero count changes nothing', B.traded('kelprock', 'sailcloth', 5) === false && B.traded('cliffs', 'hooks', 5) === false && e2.traded('cliffs', 'sailcloth', 0) === false && e2.traded('cliffs', 'nosuch', 3) === false);
+  const before = JSON.stringify(e2.record.mk); e2.traded('cliffs', 'sailcloth', 1e9);
+  const k = e2.record.mk['cliffs.sailcloth'];
+  ok('one deal moves supply by at most ECON.tradedMax parcels', k && k[0] - JSON.parse(before)['cliffs.sailcloth'][0] <= X.ECON.tradedMax + 1e-9, [JSON.parse(before)['cliffs.sailcloth'], k]);
+  // a guest's deal goes to the host, who owns the prices
+  const sent = []; const sg = createGameState(); sg.g.day = 6;
+  const eg = X.createEconomy({ state: sg, coop: () => ({ mode: 'guest', send: (kind, a) => sent.push([kind, a]) }) });
+  eg.traded('cliffs', 'sailcloth', 4);
+  ok('a guest\'s deal is sent to the host as an econ message, not written to the guest\'s own record', sent.length === 1 && sent[0][0] === 'econ' && sent[0][1].m === 'cliffs' && sent[0][1].g === 'sailcloth' && sent[0][1].n === 4 && !eg.record.mk['cliffs.sailcloth'], sent);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
