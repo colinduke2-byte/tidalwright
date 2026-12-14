@@ -147,6 +147,7 @@ import { createGuides } from './guides.js';                             // N: an
 import { createKelpForest } from './kelpforest.js';                     // O
 import { createBlueWater } from './bluewater.js';                       // O
 import { createCoralReefs } from './corals.js';                         // P
+import { createSurf } from './surf.js';                               // Phase 9 surf: breakers on the reef crests
 import { createBaitGathering } from './tackle-look.js';                 // R: digging bait
 import { createBirds } from './birds.js';                               // S
 import { createIslandPlaces } from './islands-extra/places.js';         // T: Emberpeak, Gullhaven, tides
@@ -271,6 +272,7 @@ ocean.attachWorld(world);   // the shoreline foam reads the real seabed, not the
 const life = createSeaLife(scene, world);
 const reefLife = createReefLife({ scene, world, ocean, anchors: world.reefAnchors, camera });   // ambient reef creatures (not catchable)
 const corals = createCoralReefs({ scene, world, camera });   // coral kit and reef types (corals.js)
+const surf = createSurf({ scene, ocean, world, corals });   // surf.js: breakers on the reef crests (look only)
 const reefSites = createReefSites({ scene, world, ocean, camera, corals });   // the atoll and cays reefs (streamed by zones.js)
 const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
 { const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
@@ -886,7 +888,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { surf, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
