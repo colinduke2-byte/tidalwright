@@ -15,7 +15,9 @@
 //     so there is no server to run). Only messages from members of the lobby the page is in reach the page.
 //   - Steam lobbies cannot be found by typing a code (a friends-only lobby is not listed), so on Steam the code is
 //     internal and the lobby screens offer invites instead.
-// Achievements and Steam Cloud saves are other tasks; they share initSteam() below.
+// Achievements, stats and the friends-list status (Phase 10, docs/STEAM-ACHIEVEMENTS.md) ride on the same client: the page's
+// calls come in through preload.js and the three steam:achievement, steam:stat and steam:presence channels. Steam Cloud saves
+// need no Steam calls (Steam Auto-Cloud syncs the files, docs/DESKTOP.md).
 
 'use strict';
 
@@ -36,6 +38,10 @@ const PENDING_MS = 120000;           // an accepted invite the page never takes 
 const LOBBY_FRIENDS_ONLY = 1;        // matchmaking.LobbyType.FriendsOnly
 const SEND_RELIABLE = 2;             // networking.SendType.Reliable (in order, up to 1 MB)
 // steamworks.js callback numbers (client.d.ts, SteamCallback); the binding's own enum is used when it is there.
+const STEAM_NAME_RE = /^TW_[A-Z0-9_]{1,100}$/;   // achievement and stat API names (achievements-steam.js); anything else from the page is refused
+const MAX_STAT = 2147483647;
+const PRESENCE_MAX = 120;                       // characters; Steam allows 256 bytes
+const STORE_STATS_EVERY_MS = 15000;             // stats are sent to Steam's servers at most this often (and when the game closes)
 const CB = { SteamServersConnected: 1, SteamServersDisconnected: 2, LobbyChatUpdate: 5, P2PSessionRequest: 6, P2PSessionConnectFail: 7, GameLobbyJoinRequested: 8 };
 
 function appIdFor({ packaged = true, argv = [] } = {}) {
@@ -47,16 +53,16 @@ function appIdFor({ packaged = true, argv = [] } = {}) {
 // Starts Steam if this build has an app ID. Never throws: { available: false, reason } lets the game play on without it.
 function initSteam({ packaged = true, argv = [], load = () => require('steamworks.js') } = {}) {
   const appId = appIdFor({ packaged, argv });
-  if (appId == null) return { available: false, reason: 'Steam is not set up yet (no app ID)' };
+  if (appId == null) return { available: false, code: 'no-app-id', reason: 'Steam is not set up yet (no app ID)' };
   let binding;
-  try { binding = load(); } catch (e) { return { available: false, reason: `the Steam binding did not load (${e && e.message})` }; }
+  try { binding = load(); } catch (e) { return { available: false, code: 'binding', reason: `the Steam binding did not load (${e && e.message})` }; }
   // A packaged build started outside Steam: let Steam start it again, so the overlay and invites work.
-  try { if (packaged && appId !== TEST_APP_ID && binding.restartAppIfNecessary(appId)) return { available: false, restarting: true, reason: 'restarting through Steam' }; } catch (e) { /* carry on */ }
+  try { if (packaged && appId !== TEST_APP_ID && binding.restartAppIfNecessary(appId)) return { available: false, restarting: true, code: 'restarting', reason: 'restarting through Steam' }; } catch (e) { /* carry on */ }
   try {
     const client = binding.init(appId);
     return { available: true, appId, binding, client, test: appId === TEST_APP_ID };
   } catch (e) {
-    return { available: false, reason: `Steam is not running, or would not start the game (${e && e.message})` };
+    return { available: false, code: 'not-running', reason: `Steam is not running, or would not start the game (${e && e.message})` };
   }
 }
 
@@ -92,6 +98,10 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   let connected = true;          // Steam's own servers (lobby traffic stops while they are gone)
   let openSeq = 0, inviteSeq = 0, refreshAt = 0, disposed = false;
   const handles = [];
+  const statNow = new Map();     // stat API name -> the value last set
+  let statsDirty = false, storeAt = 0, presenceNow = null;
+  const warned = new Set();
+  const warnOnce = (k, msg) => { if (!warned.has(k)) { warned.add(k); log(`steam: ${msg}`); } };
 
   const lobbyId = (l) => (l ? BigInt(l.id) : null);
   const memberKeys = (l) => { try { return new Set(l.getMembers().map((m) => String(m.steamId64))); } catch (e) { return new Set(); } };
@@ -227,7 +237,51 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
     }
     const t = now();
     if (lobby && t >= refreshAt) { refreshAt = t + 1000; refreshMembers(); }
+    if (statsDirty && t >= storeAt) { storeAt = t + STORE_STATS_EVERY_MS; storeStats(); }
     if (pending && !pending.confirm && t - pending.at > PENDING_MS) { log('steam: an accepted invite was not taken; leaving its lobby'); dropPending(); }
+  }
+
+  // ---- achievements, stats and rich presence (the page's calls, validated here) ----
+  // The binding's calls are used as steamworks.js 0.4.0 names them (client.achievement.activate, client.stats.setInt and store,
+  // the rich-presence setter); if one is missing the call is logged once and ignored, never thrown.
+  function unlockAchievement(name) {
+    if (disposed || typeof name !== 'string' || !STEAM_NAME_RE.test(name)) return false;
+    const a = client.achievement;
+    if (!a || typeof a.activate !== 'function') { warnOnce('ach', 'this binding has no achievement API'); return false; }
+    try {
+      if (typeof a.isActivated === 'function' && a.isActivated(name)) return true;
+      const ok = !!a.activate(name);
+      log(`steam: achievement ${name} ${ok ? 'unlocked' : 'was refused by Steam (is it entered on the Steamworks site?)'}`);
+      return ok;
+    } catch (e) { log(`steam: achievement ${name} not unlocked: ${errMsg(e)}`); return false; }
+  }
+  function setStat(name, value) {
+    if (disposed || typeof name !== 'string' || !STEAM_NAME_RE.test(name) || !Number.isSafeInteger(value) || value < 0 || value > MAX_STAT) return false;
+    const st = client.stats;
+    if (!st || typeof st.setInt !== 'function') { warnOnce('stats', 'this binding has no stats API'); return false; }
+    if (statNow.get(name) === value) return true;
+    try { if (!st.setInt(name, value)) return false; statNow.set(name, value); statsDirty = true; return true; } catch (e) { log(`steam: stat ${name} not set: ${errMsg(e)}`); return false; }
+  }
+  function storeStats() {
+    if (!statsDirty) return;
+    statsDirty = false;
+    try { if (client.stats && typeof client.stats.store === 'function') client.stats.store(); } catch (e) { log(`steam: stats not stored: ${errMsg(e)}`); }
+  }
+  function richPresence(key, value) {
+    const rp = client.richPresence;
+    if (rp && typeof rp.set === 'function') return rp.set(key, value);
+    const lp = client.localplayer;
+    if (lp && typeof lp.setRichPresence === 'function') return lp.setRichPresence(key, value);
+    throw new Error('this binding has no rich presence API');
+  }
+  // The friends list line. 'steam_display' names the localisation token that shows %status% (set up once on the Steamworks site,
+  // docs/STEAM-ACHIEVEMENTS.md); 'status' carries the text.
+  function setPresence(text) {
+    if (disposed || typeof text !== 'string') return false;
+    const t = text.replace(/[ -]/g, ' ').trim();
+    if (!t || t.length > PRESENCE_MAX) return false;
+    if (t === presenceNow) return true;
+    try { richPresence('status', t); richPresence('steam_display', '#Status'); presenceNow = t; return true; } catch (e) { warnOnce('rp', `rich presence not set: ${errMsg(e)}`); return false; }
   }
 
   function on(name, fn) {
@@ -249,7 +303,7 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
 
   function dispose() {
     if (disposed) return;
-    leaveLobby(); dropPending(); disposed = true;
+    leaveLobby(); dropPending(); storeStats(); disposed = true;
     timers.clearInterval(timer);
     for (const h of handles) { try { h.disconnect(); } catch (e) { /* gone */ } }
   }
@@ -257,8 +311,9 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   return {
     status: () => ({ available: !disposed, self: peerOf(selfKey), name: selfName, connected }),
     openLobby, leaveLobby, inviteFriends, send, takeInvite, declineInvite, acceptInvite, pump, dispose,
+    unlockAchievement, setStat, setPresence,
     get inLobby() { return !!lobby; },
   };
 }
 
-module.exports = { STEAM_APP_ID, TEST_APP_ID, LOBBY_PROTO, appIdFor, initSteam, enableOverlay, lobbyFromArgv, createSteamController };
+module.exports = { STEAM_NAME_RE, STEAM_APP_ID, TEST_APP_ID, LOBBY_PROTO, appIdFor, initSteam, enableOverlay, lobbyFromArgv, createSteamController };

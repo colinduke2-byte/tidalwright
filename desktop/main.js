@@ -133,7 +133,7 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
   ipcMain.handle(CHANNELS.info, () => ({
     version: app.getVersion(), platform: process.platform, arch: process.arch,
     electron: process.versions.electron, chrome: process.versions.chrome, dev: DEV,
-    gpu: gpuInfo(), steam: { available: !!steamState.available, reason: steamState.reason || null },
+    gpu: gpuInfo(), steam: { available: !!steamState.available, code: steamState.code || null, reason: steamState.reason || null },
   }));
   ipcMain.on(CHANNELS.quit, () => app.quit());
 
@@ -149,7 +149,7 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
   ipcMain.on(CHANNELS.savesWriteNow, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.write(key, text), 'write', key) : { ok: false, error: 'refused' }; });
   ipcMain.handle(CHANNELS.savesDelete, (e, key) => (fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }));
   ipcMain.on(CHANNELS.savesDeleteNow, (e, key) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }; });
-  ipcMain.on(CHANNELS.savesStash, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.stash(key, text), 'stash', key) : { ok: false, error: 'refused' }; });
+  ipcMain.on(CHANNELS.savesStash, (e, key, text, label) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.stash(key, text, label === undefined ? undefined : label), 'stash', key) : { ok: false, error: 'refused' }; });
 
   // Feedback reports for the closed beta (reports.js; beta.js "Send feedback" in the game): %APPDATA%\Tidewright\reports
   const reports = createReports({ dir: path.join(app.getPath('userData'), 'reports'), logFile: path.join(app.getPath('userData'), 'logs', 'tidewright.log'), home: app.getPath('home') });
@@ -164,7 +164,7 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
 
   // ---- co-op through Steam (steam.js): lobbies, invites and P2P messages, answered only for the game's own page ----
   const fromPage = (e) => { try { const u = new URL(e.senderFrame.url); return u.protocol === SCHEME + ':' && u.host === HOST; } catch (err) { return false; } };
-  const NO_STEAM = { available: false, reason: steamState.reason || 'Steam is not running' };
+  const NO_STEAM = { available: false, code: steamState.code || 'not-running', reason: steamState.reason || 'Steam is not running' };
   if (steamState.available) {
     const toPage = { message: CHANNELS.steamMessage, members: CHANNELS.steamMembers, invite: CHANNELS.steamInviteIn };
     steamCtl = steam.createSteamController({
@@ -179,6 +179,9 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
   ipcMain.handle(CHANNELS.steamStatus, (e) => (fromPage(e) && steamCtl ? steamCtl.status() : NO_STEAM));
   ipcMain.handle(CHANNELS.steamOpen, (e, room, role) => (fromPage(e) && steamCtl ? steamCtl.openLobby(room, role) : { ok: false, code: 'unavailable', message: 'Steam is not running.' }));
   ipcMain.handle(CHANNELS.steamTakeInvite, (e) => (fromPage(e) && steamCtl ? steamCtl.takeInvite() : null));
+  ipcMain.handle(CHANNELS.steamAchievement, (e, name) => (fromPage(e) && steamCtl ? steamCtl.unlockAchievement(name) : false));
+  ipcMain.handle(CHANNELS.steamStat, (e, name, value) => (fromPage(e) && steamCtl ? steamCtl.setStat(name, value) : false));
+  ipcMain.handle(CHANNELS.steamPresence, (e, text) => (fromPage(e) && steamCtl ? steamCtl.setPresence(text) : false));
   ipcMain.on(CHANNELS.steamLeave, (e) => { if (fromPage(e) && steamCtl) steamCtl.leaveLobby(); });
   ipcMain.on(CHANNELS.steamInvite, (e) => { if (fromPage(e) && steamCtl) steamCtl.inviteFriends(); });
   ipcMain.on(CHANNELS.steamSend, (e, text, to) => { if (fromPage(e) && steamCtl) steamCtl.send(text, to); });

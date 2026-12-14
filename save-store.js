@@ -16,6 +16,18 @@ export const FILE_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1', '
 export const MOVED_FLAG = 'tidewright.saves.moved-to-files';   // localStorage: the first-run move into files is done
 export const WRITE_DELAY_MS = 1500;
 
+// Rolling backups of the two game saves in browser storage (the web link): the last BACKUP_KEEP texts, one new one at the first
+// save of each page load and then at most one every BACKUP_EVERY_MS (as the desktop app does in saves/backups, desktop/saves.js).
+// They are kept only as space allows: a backup that does not fit is dropped, and if the save itself does not fit the backups
+// are given up first. Photo albums are not backed up (they are large and can be taken again).
+//   tidewright.backup.<save key>.1 (newest) .. .3        tidewright.backup.before-update.<save key> (the text as it was before an update's migration)
+export const BACKUP_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1'];
+export const BACKUP_KEEP = 3;
+export const BACKUP_EVERY_MS = 10 * 60 * 1000;
+export const backupKey = (key, i) => `tidewright.backup.${key}.${i}`;
+export const BEFORE_UPDATE_KEY = (key) => `tidewright.backup.before-update.${key}`;
+const isQuota = (e) => !!e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014 || /quota/i.test(String(e.message)));
+
 const browserStorage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { return null; } };
 const desktopBridge = () => { try { const d = typeof window !== 'undefined' && window.tidewrightDesktop; return d && d.saves && typeof d.saves.all === 'function' ? d.saves : null; } catch (e) { return null; } };
 
@@ -29,7 +41,7 @@ export function localProblem(local, probeText = '{}') {
   }
 }
 
-export function createSaveStore({ desktop = desktopBridge(), local: localOpt, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (t) => clearTimeout(t) } = {}) {
+export function createSaveStore({ desktop = desktopBridge(), local: localOpt, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (t) => clearTimeout(t), now = () => Date.now(), backupEveryMs = BACKUP_EVERY_MS } = {}) {
   const errorFns = [];
   const fail = (why) => { for (const fn of errorFns) { try { fn(why); } catch (e) { console.error(e); } } };
 
@@ -38,11 +50,38 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
 
   // ---- the web link: localStorage, unchanged ------------------------------------------------------------------------------
   if (!desktop) {
+    const lastBackup = new Map();   // save key -> when this page last backed it up (the first save of each page load always does)
+    const dropBackups = (local, key) => { for (let i = BACKUP_KEEP; i >= 1; i--) { try { local.removeItem(backupKey(key, i)); } catch (e) { /* blocked */ } } };
+    // Shift .2 -> .3, .1 -> .2 and keep the text now stored under `key` as .1. Never throws: a failed backup never stops a save.
+    function rollBackup(local, key, force) {
+      if (!BACKUP_KEYS.includes(key)) return;
+      const t = now(), last = lastBackup.get(key);
+      if (!force && last !== undefined && t - last < backupEveryMs) return;
+      try {
+        const cur = local.getItem(key);
+        if (!cur) return;   // (nothing stored yet: the ten-minute clock starts with the first save there is to keep)
+        lastBackup.set(key, t);
+        for (let i = BACKUP_KEEP; i >= 2; i--) { const older = local.getItem(backupKey(key, i - 1)); if (older != null) local.setItem(backupKey(key, i), older); }
+        local.setItem(backupKey(key, 1), cur);
+      } catch (e) { dropBackups(local, key); }   // no room (or storage blocked): the save matters more than its backups
+    }
     return {
       kind: 'local',
       getItem: (key) => { const local = L(); if (!local) return null; try { return local.getItem(key); } catch (e) { return null; } },
-      setItem: (key, text) => { const local = L(); if (!local) throw Object.assign(new Error('no storage'), { name: 'SecurityError' }); local.setItem(key, text); },
-      removeItem: (key) => { const local = L(); try { if (local) local.removeItem(key); } catch (e) { /* storage blocked */ } },
+      setItem: (key, text) => {
+        const local = L(); if (!local) throw Object.assign(new Error('no storage'), { name: 'SecurityError' });
+        rollBackup(local, key, false);
+        try { local.setItem(key, text); } catch (e) {
+          if (!isQuota(e) || !BACKUP_KEYS.includes(key)) throw e;
+          dropBackups(local, key); try { local.removeItem(BEFORE_UPDATE_KEY(key)); } catch (e2) { /* blocked */ }   // make room, then once more
+          local.setItem(key, text);
+        }
+      },
+      removeItem: (key) => { const local = L(); try { if (local) { rollBackup(local, key, true); local.removeItem(key); } } catch (e) { /* storage blocked */ } },
+      /** The text of an older-format save as it was, before the first save over it in the new format. One copy per save key. */
+      keepOriginal: (key, text) => { const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false; try { local.setItem(BEFORE_UPDATE_KEY(key), text); return true; } catch (e) { return false; } },
+      /** The kept backups of a save, newest first (null where there is none). */
+      backups: (key) => { const local = L(); const out = []; for (let i = 1; i <= BACKUP_KEEP; i++) { let v = null; try { v = local ? local.getItem(backupKey(key, i)) : null; } catch (e) { v = null; } out.push(v); } return out; },
       flush: () => true,
       problem: (probeText) => localProblem(L(), probeText),
       onError: (fn) => { errorFns.push(fn); },
@@ -137,6 +176,8 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       }
       return allOk;
     },
+    /** The text of an older-format save as it was, kept in saves/backups beside the rolling copies (saves/backups/<key>.before-update.json). */
+    keepOriginal: (key, text) => { if (!isFileKey(key)) return false; try { const r = desktop.stash(key, String(text), 'before-update'); return !!(r && r.ok); } catch (e) { return false; } },
     problem: () => lastError,
     onError: (fn) => { errorFns.push(fn); },
     _pending: () => pending.size,

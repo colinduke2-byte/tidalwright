@@ -9,7 +9,7 @@
     "start": "electron . --dev",
     "stage": "node stage.js",
     "build:win": "node stage.js && electron-builder --win dir --x64",
-    "check": "node ../tests/desktop/check.mjs && node ../tests/desktop/steam-coop.mjs"
+    "check": "node ../tests/desktop/check.mjs && node ../tests/desktop/steam-coop.mjs && node ../tests/desktop/steam-achievements.mjs"
   },
   "dependencies": {
     "steamworks.js": "0.4.0"

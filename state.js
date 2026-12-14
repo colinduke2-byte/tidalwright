@@ -1,11 +1,11 @@
 // Game state hub for Phase 1. Owned by the lead. Every module reads and changes game data through this.
 // createGameState() -> state (see PHASE1.md for the contract).
 
-import { migrateSpeciesIds } from './species/legacy.js';   // Phase 8: species that left the home sea are mapped to their stand-ins
+import { migrateSave, versionOf, SAVE_VERSION } from './save-migrate.js';   // the save format version and the steps between versions (Phase 10)
 import { saveStore, FILE_KEYS } from './save-store.js';               // Phase 9: localStorage on the web link, files (Steam Cloud) in the desktop app
 
 export const SAVE_KEY = 'tidewright.save.v1';
-export const SAVE_VERSION = 1;
+export { SAVE_VERSION };
 export const DAY_SECONDS = 20 * 60;          // one in-game day = 20 real minutes
 
 // Upgrade levels 0..3. Each stat is read with state.stat(name).
@@ -190,7 +190,8 @@ export function createGameState() {
     load() {
       try {
         const raw = S.store.getItem(S.saveKey); if (!raw) return false;
-        const g = migrate(JSON.parse(raw)); if (!g) return false;
+        const parsed = JSON.parse(raw), g = migrate(parsed); if (!g) return false;
+        if (versionOf(parsed) < SAVE_VERSION && S.store.keepOriginal) { try { S.store.keepOriginal(S.saveKey, raw); } catch (e) { /* a failed spare copy never stops the load */ } }   // an older save: keep its text as it was, once, before the first save over it
         const id = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));   // before S.g changes: a bad save fails without leaving half of itself loaded
         S.g = g; nextId = id;
         for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // (creative.js may move a loaded game to its own slot)
@@ -213,10 +214,4 @@ function otherHolds(g) {
   return Object.values(fl).flatMap((b) => (b && Array.isArray(b.hold) ? b.hold.filter((f) => f && Number.isFinite(f.id)) : [])).concat(stored);
 }
 
-function migrate(g) {
-  if (!g || typeof g !== 'object') return null;
-  const base = emptyGame();
-  if ((g.version ?? 0) > SAVE_VERSION) return null;    // from a newer build: refuse rather than corrupt
-  return migrateSpeciesIds({ ...base, ...g, upgrades: { ...base.upgrades, ...(g.upgrades ?? {}) }, stats: { ...base.stats, ...(g.stats ?? {}) },
-    bag: Array.isArray(g.bag) ? g.bag : [], hold: Array.isArray(g.hold) ? g.hold : [], version: SAVE_VERSION });
-}
+function migrate(g) { return migrateSave(g, emptyGame()); }
