@@ -86,6 +86,7 @@ export const ACTIONS = [
   { id: 'journal', group: 'Menus', name: 'Journal', def: 'KeyJ' },
   { id: 'pause', group: 'Menus', name: 'Pause menu', def: 'KeyP', fixed: ['Escape'] },
   { id: 'hud', group: 'Menus', name: 'Hide or show the display', def: 'KeyH' },
+  { id: 'photoMode', group: 'Menus', name: 'Photo mode: stop the game and fly the camera', def: 'F2' },
   { id: 'fps', group: 'Menus', name: 'Frame rate readout', def: 'F3' },
   { id: 'fullscreen', group: 'Menus', name: 'Full screen', def: 'F9' },
 ];

@@ -23,7 +23,7 @@
 // The look by depth (shared.js toon shader, `SHARED.uw`): sunlight is absorbed with depth, reds first, so the reef is
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 import * as THREE from 'three';
-import { SHARED, makeToonMaterial } from './shared.js';
+import { SHARED, SEA_LOOK, makeToonMaterial } from './shared.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
@@ -645,12 +645,13 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       const sh = SHARED.waterShallow.value, dp = SHARED.waterDeep.value;
       // (the sky's deep-water colour is tuned for looking down from a boat: seen from inside it is a fuller blue. Clear
       //  Caribbean water is blue from a couple of metres down, cyan only right under the surface: no green in the daylight)
-      _c.copy(dp).multiplyScalar(2.3); _c.g += 0.03 * day; _c.b += 0.11 * day;
+      //  (a little more green in it by day so the deep blue does not slide toward indigo as the red and green are lost)
+      _c.copy(dp).multiplyScalar(2.3); _c.g += SEA_LOOK.deepLiftG * day; _c.b += SEA_LOOK.deepLiftB * day;
       fogMid.copy(sh).lerp(_c, sstep(0, 1, d / (34 * clarity) + 0.15));
       fogUp.copy(fogMid).lerp(sh, 0.6); fogUp.r += 0.03 * day; fogUp.g += 0.09 * day; fogUp.b += 0.13 * day;
       fogDn.copy(fogMid).lerp(_c, 0.6).multiplyScalar(0.45);
       // the open water loses light with depth as well (less than surfaces do: it is lit from all the way up)
-      const f1 = 0.3, f0 = 0.18, f2 = 0.5;
+      const f1 = SEA_LOOK.fogFallMid, f0 = 0.18, f2 = 0.5;   // (fogFallMid: still a full blue straight ahead at 25 m)
       fogMid.r *= Math.exp(-d * ab.x * f1); fogMid.g *= Math.exp(-d * ab.y * f1); fogMid.b *= Math.exp(-d * ab.z * f1);
       fogUp.r *= Math.exp(-d * ab.x * f0); fogUp.g *= Math.exp(-d * ab.y * f0); fogUp.b *= Math.exp(-d * ab.z * f0);
       fogDn.r *= Math.exp(-d * ab.x * f2); fogDn.g *= Math.exp(-d * ab.y * f2); fogDn.b *= Math.exp(-d * ab.z * f2);

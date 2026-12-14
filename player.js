@@ -651,6 +651,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     _u.copy(A.raw).sub(_hand); const rawLen = _u.length(); if (rawLen > 1e-3) _u.divideScalar(rawLen); else _u.set(Math.sin(st.yaw), 0, Math.cos(st.yaw));
 
     // aim assist: look for a fish a few times a second, and keep following the one we have
+    const AA = player.aimAssist, aRay = AA ? AA.ray : ASSIST_RAY, aCone = AA ? AA.cone : ASSIST_CONE;   // assist.js: the aim assist helper widens the lock
     A.searchT -= dt;
     if (A.searchT <= 0) {
       A.searchT = 0.08;
@@ -664,7 +665,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const dist = _v.length(); if (dist < 0.6) continue;
         const ang = Math.acos(clamp(_v.dot(_u) / dist, -1, 1));
         const dRay = haveRay ? Math.sqrt(ray.ray.distanceSqToPoint(_w.set(h.x, h.y, h.z))) : 1e9;
-        if (!(dRay < ASSIST_RAY + h.radius || ang < ASSIST_CONE)) continue;
+        if (!(dRay < aRay + h.radius || ang < aCone)) continue;
         if (!dive && _v.y / dist > -0.08) continue;                      // from above the water you can only throw downward
         let score = Math.min(dRay, ang * dist) + dist * 0.02;
         if (A.lock && h.pop === A.lock.pop && h.index === A.lock.index) score *= 0.7;   // sticky: no flicker between neighbours
@@ -872,7 +873,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
         const hits = targetsNear(mx, my, mz, seg * 0.5 + 2.5);
         for (let i = 0; i < hits.length; i++) {
           const h = hits[i], aimed = h.pop === S.lock && h.index === S.lockIndex;
-          if (segDist(h.x, h.y, h.z, _v, _w) > h.radius + kit.pad(h, aimed)) continue;
+          if (segDist(h.x, h.y, h.z, _v, _w) > h.radius + kit.pad(h, aimed) + (aimed && player.aimAssist ? player.aimAssist.pad : 0)) continue;   // (assist.js)
           const msg = isProtected(h.species);
           if (msg) { life.scare(h.x, h.y, h.z, 8, 4); player.say(msg, t); S.state = 'stop'; S.t = 0; break; }
           S.shot = kit.onHit(S, h, t);   // where the point went in, and whether it holds (spear.js)
