@@ -295,15 +295,17 @@ These need a real browser and GPU and are not run here:
 3. **For Phase 11:** run the WebGPU spike (section 13, item 8). Port to TSL only if it shows a clear gain on the MacBook; add
    the region loader and moving origin either way.
 
-## 15. Decisions for Colin
+## 15. Decisions (Colin, 14 December 2026)
 
-1. **Engine for early access:** stay on the three.js web code (recommended), or start a port now.
-2. **Desktop shell:** Electron (recommended) or Tauri.
-3. **Platforms at launch:** Windows only, Windows and Steam Deck (not measured yet: a Deck run comes first), or Mac too
-   (needs an Apple developer account with a yearly fee, plus signing and notarisation). Also the minimum spec, once a weak
-   machine has been measured.
-4. **Co-op on Steam:** Steam lobbies and friend invites (recommended), and whether the web link outside claude.ai should
-   get its own co-op server (costs hosting).
-5. **Automatic tests on GitHub Actions:** yes or no, knowing that minutes past the free monthly allowance on a private
-   repository are billed.
-6. **WebGPU spike:** after early access (recommended) or now.
+1. **Engine for early access:** stay on the three.js web code, in a desktop app. No port now.
+2. **Desktop shell:** Electron (Colin left the choice to the recommendation).
+3. **Platforms at launch:** Windows only for now. Steam Deck and Mac are left for later; the minimum spec still waits on a
+   weak-machine run (section 13, item 6).
+4. **Co-op on Steam:** Steam lobbies and friend invites only. No paid co-op server for the web link; the browser demo
+   keeps the claude.ai room.
+5. **Automatic tests on GitHub Actions:** no, for now. Browser checks stay on Colin's PC, and package.json with pinned
+   tools is still worth doing without CI.
+6. **WebGPU spike:** after early access.
+
+What this changes in section 14: the work before Phase 10 drops CI and any web co-op server, and the shell targets Windows
+first.
