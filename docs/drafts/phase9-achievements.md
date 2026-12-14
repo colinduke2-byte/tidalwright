@@ -92,3 +92,39 @@ visible and describe what you find without saying what it means.
 - **#6 needs four fleet types defined** (for example dinghy, sloop, multihull, big boat) so the twelve boats sort
   cleanly.
 - **#45 and #46 need co-op roles** (one steering, one trimming or lifting) that the game does not track yet.
+
+## What shipped (14 December 2026, wip/p9-achieve)
+
+All 50 can be earned. The rules are in achievements.js (every number in its TUNING table). Where the draft named
+something the game does not have, the description now says what the game checks:
+
+| # | Shipped description | Why it changed |
+|---|---------------------|----------------|
+| 3 | Drop anchor clear of the reef and kelp and hold there for 20 seconds. | The seabed has no "sand" material; the rule checks the zone and the coral sites. |
+| 6 | Sail yourself between two islands in four kinds of boat: an open boat, a keelboat, a multihull and a big rig. | Fleet types: open boats (dinghy, skiff), keelboats (sloop, cutter, smack, lugger, yacht), multihull (catamaran), big rigs (schooner, classic, ketch, junk, brig, barque). A crossing counts when you sailed the leg yourself. |
+| 8 | Win a sailing race on corrected time after another boat crosses the finish first. | The races are not all at Gullhaven; the rowing pull has no corrected time. |
+| 11 | Throw a cast net in the Tangle Isles and haul it in clear of the mangrove roots. | Nets have no snag result; the rule checks the roots under the net. |
+| 12 | Haul in all three pots you set on one day. | Pots have no sets or size limit. |
+| 13 | Spear a food fish over open sand, away from the reef. | The spear does not record throws or reef strikes. |
+| 14 | Record a catch with each method: rod, net, pot and spear. | Any net counts. |
+| 15 | Log a fish's length for Demelza at Gullhaven and let it go. | Added (it was missing). Demelza's quest "The fish on the slate", choice "Log its length and let it go", which gives the release-class burgee. |
+| 16 | Land a fish on rod and line after it makes one last run at the boat, without breaking the line. | "Netting range" is the fight's last surge when the fish sees the boat or the net. |
+| 17 | Dive under Gullhaven's quay and come up beside it again. | There are no steps or marker float; within 40 m of a Gullhaven berth. |
+| 18 | Photograph a sea animal under water and surface with at least half your breath left. | Any sea animal photographed on the dive. |
+| 19 | Photograph three different wrecks from outside their hulls. | Wreck photos are of the whole wreck, not its parts. |
+| 20 | Spend 20 seconds diving over a living reef without touching the coral. | There are no surveyed routes; 20 s over a coral site in one dive with no contact. |
+| 21 | Raise a salvage piece with a lift bag and take it in tow. | Salvage is towed in, not taken aboard. |
+| 24 | Photograph an occupied nest from its viewing place and leave without disturbing the bird. | The nests count disturbances rather than alarms or flushes. |
+| 26, 29 | Identify ten seabirds / all 64 birds through binoculars. | Wording only. |
+| 27 | Photograph five different land animal species while they are calm. | A species that ran, hid or froze in the last 30 s does not count. |
+| 28 | Photograph two humpback whales in one picture. | The game has no calves. |
+| 31, 32 | Harvest three different crops from your own garden. Smoke a fish in your own smokehouse on Driftwood Key. | Wording only. |
+| 37 | Sell a striped mullet at Gullhaven's quay while it is still on ice. | Wording only. |
+| 38 | Make a profit on cargo both ways between the same two islands. | Wording only. |
+| 39 | Trade a fish for pantry goods at Gullhaven's quay. | The trading ships take no barter; the quay does. |
+| 40 | Cook a meal with a fish you caught and an ingredient you grew. | Cooking is the meal; there is no serving step. |
+| 41, 42 | Take every person off a boat in distress and bring them into port. Finish a rescue that began in a squall or storm and bring everyone into port. | There are no storm warnings; the weather where she was found counts. |
+| 43 | Tow a disabled boat to port without hitting anything on the way. | There are no assigned berths. |
+| 45, 46, 47 | Co-op: steering and trimming on one crossing; holding her alongside while another takes the person aboard; a meal from one player's fish and another's produce. | Counted on the host's game (who sits where is the host's record). |
+| 49 | Read the three stones of the Tide Stair and find its stone face cut with tide marks. | The tide marks are one carving, not three photos. |
+| 50 | Read every stone at two Tavari sites on different islands. | The journal has no comparison page. |
