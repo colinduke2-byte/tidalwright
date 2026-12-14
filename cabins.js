@@ -182,6 +182,27 @@ onBrigTier((t) => { SPECS[t] = { ...BRIG.cabin, room: 'great cabin', pal: 'mahog
 // The four-masted barque (barque.js): her saloon aft under the chart house, the hold forward of it under the after hatch with the
 // jigger mast through it, and the half deck (the apprentices' berths) beyond its bulkhead, laid out as the brigantine's
 onBarqueTier((t) => { SPECS[t] = { ...BARQUE.cabin, room: 'saloon', pal: 'mahogany' }; });
+// The journal within reach (Phase 9, Colin's call of 14 December 2026): the barque's bookshelves are forward of where you can
+// walk below (walkZ1 1.0, as the brigantine's), and so is the brigantine's when she has no bunk; then the ship's journal lies
+// to port by the ladder instead, where you stand: on the quilt (the book bunkAt leaves there) when she has a bunk, on the
+// settee's cushion when she has none. JOURNAL_NEAR: its place.
+export const JOURNAL_NEAR = { dz: 0.65, dx: 0.22 };   // m forward of the settee's or bunk's aft end (za + 0.5); m in from its front (xs)
+const journalNear = new Set();
+onBarqueTier((t) => { journalNear.add(t); }); onBrigTier((t) => { journalNear.add(t); });
+const journalBook = (c) => {
+  if (!journalNear.has(c.tier) || c.bunk) return null;   // (with a bunk the quilt's own book is there; without, both ships' shelves are out of reach)
+  c.B.tag('cabin-journal');
+  c.B.box(0.15, 0.025, 0.21, COL.books[0], c.S.xs + JOURNAL_NEAR.dx, c.S.seat + 0.014, c.za + 0.5 + JOURNAL_NEAR.dz, 0, 0.4, 0);
+  return null;
+};
+journalBook.pre = true;
+CABIN_HOOKS.build.push(journalBook);
+const journalSpot = (plan, { tier }) => {
+  if (!journalNear.has(tier) || plan.sit) return;
+  const j = plan.spots.find((sp) => sp.id === 'journal');
+  if (j && (j.z > plan.walk.z1 + j.r || !plan.bunk)) { j.x = plan.walk.x; j.z = plan.za + 0.5 + JOURNAL_NEAR.dz; }   // (without a bunk, always by her book)
+};
+CABIN_HOOKS.plan.push(journalSpot);
 SPECS[tierOf('ketch')] = { ...KETCH.cabin, room: 'saloon', pal: 'expedition', fwd: { z1: 7.4, step: 0.15, name: 'store room', prisms: [6.3, 6.9] } };
 CABIN_HOOKS.build.push((c) => (c.tier === tierOf('ketch') ? buildLabBench(c) : null));
 export const hasCabinFor = (tier) => !!SPECS[tier];
