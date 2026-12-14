@@ -159,7 +159,7 @@ export function speciesInfo(sp) {
     : sp.id === 'whaleshark' ? 'Whale sharks are protected. Admire it, do not spear it.' : PROTECT_FAMILY[sp.family] ?? null;
   // A release-only or aquarium species that a method takes (the rod, a net, the hand, the spear) is catchable: it is landed, measured
   // and let go (or kept alive for the aquarium), so its page says so instead of "Cannot be caught" (garibaldi in the hand net).
-  const rule = ruleOf(sp.id), takes = !!(sp.catch && (sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap)) || rodCatchable(sp) || netCatchable(sp, 'h') || netCatchable(sp, 'c') || netCatchable(sp, 'd');
+  const rule = ruleOf(sp), takes = !!(sp.catch && (sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap)) || rodCatchable(sp) || netCatchable(sp, 'h') || netCatchable(sp, 'c') || netCatchable(sp, 'd');
   const letGo = rule !== 'keep' && takes && !sp.encounter;
   const catchable = letGo || (sp.catch ? !!(sp.catch.spear || sp.catch.rod || sp.catch.hand || sp.catch.trap) && !prot : sp.family ? (sp.family === 'bony' && !prot && !sp.encounter) : !prot && !sp.encounter);
   let typicalKg = null; try { typicalKg = weightOf(sp, len); } catch (e) { typicalKg = null; }

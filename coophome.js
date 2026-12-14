@@ -56,6 +56,7 @@ export const COOP_HOME = {
   potIdBase: 100000,   // the second view's pot ids start here (never the owner's own ids)
   birdScare: 1.7,      // m: a guest walking this close to the host's bird startles it (activities TUNE.birdScare)
   tick: 0.2,           // s between the grant, ack and sleep checks (not every frame)
+  lostGrace: 2,        // s a guest may be missing before a gift they never read goes back to the host (Phase 9)
 };
 void COOP_PICK_SHARE;
 
@@ -94,7 +95,11 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
     const n = `${net.selfPeer}:${hostRun}`;
     for (let k = out.length - 1; k >= 0; k--) {
       const e = out[k]; if (!e[6]) continue;
-      if (!live.has(e[0])) { dropGrant(e); out.splice(k, 1); outDirty = true; continue; }   // the guest left before reading it
+      if (!live.has(e[0])) {   // the guest left before reading it (after a short grace: their 'read' may still be on its way)
+        if (e[7] == null) e[7] = clock; else if (clock - e[7] > COOP_HOME.lostGrace) { dropGrant(e); out.splice(k, 1); outDirty = true; }
+        continue;
+      }
+      e[7] = null;
       const ga = live.get(e[0]);
       if (Array.isArray(ga) && ga[0] === n && Number.isFinite(ga[1]) && ga[1] >= e[1]) e[6] = null;   // read: it is theirs now
     }
@@ -308,7 +313,7 @@ export function createCoopHome({ state, net = null, sharedW = null, player = nul
 
   const api = {
     attach(o = {}) { if (o.activities) activities = o.activities; if (o.makeView) makeView = o.makeView; wirePots(); },
-    sleepPrompt: (base) => bunkPrompt(base, mode(), !!waiting),
+    sleepPrompt: (base) => bunkPrompt(base, net && net.peers().length ? mode() : 'solo', !!waiting),   // no one else in the game yet: the bunk as alone
     get mode() { return mode(); }, hostW, publish, grant, onGrant, send, peerName, hostName, guests, sleepGate, travelGate,
     get isWaiting() { return !!waiting; }, getUp,
     update(dt, t, focus) {

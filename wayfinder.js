@@ -246,6 +246,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
     const p = player && player.mode !== 'helm' && player.mode !== 'crew' ? player.position : boat.position, g = W();
     const r = pathStep(g, { x: p.x, z: p.z, hour: state.hour(), now: nowDays() });
     if (r && r.kind === 'sailed') { sailed(r); state.emit('change'); }
+    else if (r && r.kind === 'lapsed') { if (journal && journal.toast) journal.toast(`<b>Star path run out</b><br>${esc(PATH_NAMES[r.id] || 'The star path')} is no longer on: read the stone again to sail it.`, 6); state.emit('change'); }
     for (const I of ISLANDS) {
       if (I.id === 'home' || g.land[I.id]) continue;
       if (Math.hypot(I.x - p.x, I.z - p.z) < I.r + WAYFINDER.landfallPad) {

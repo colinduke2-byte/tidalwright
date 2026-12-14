@@ -66,6 +66,8 @@ ok('an empty pot', /comes up empty/.test(R.haulNotes('Bo', 'Ann', { ok: true, go
   H.coop.grant('g1', 'crop', 2, 'mango', () => back++); step(S, 1);   // published, but Bo's game has not read it yet
   G.left = true; for (const f of G.modeFns) f('solo');
   H.coop.update(0.25, 0, null);
+  ok('a guest missing for a moment: nothing goes back yet (their read may be on its way)', back === 0, back);
+  for (let t = 0; t < 3; t += 0.25) H.coop.update(0.25, 0, null);
   ok('the guest leaves before reading the pick: it goes back to the host, once', back === 1, back);
   H.coop.update(0.25, 0, null); ok('and only once', back === 1);
 }
@@ -129,6 +131,12 @@ ok('an empty pot', /comes up empty/.test(R.haulNotes('Bo', 'Ann', { ok: true, go
   G.pots.push({ id: 2, x: 0, z: 0, ready: true }); step(S, 4); leave(G); leave(H); step(S, 2);
   ok('alone again: no friend\'s pots', H.acts.peerPot(0, 0, 5) === null);
   ok('the bunk prompt alone is the bunk\'s own', H.coop.sleepPrompt('E sleep until morning') === 'E sleep until morning');
+}
+{
+  const S = session(['Ann']); await boot(S);
+  ok('a host with no one joined yet: the bunk as alone', S.P[0].coop.sleepPrompt('E sleep until morning') === 'E sleep until morning');
+  const T = session(['Ann', 'Bo']); await boot(T);
+  ok('with a guest in the game: you turn in and wait', /turn in/.test(T.P[0].coop.sleepPrompt('E sleep until morning')));
 }
 
 // ── 4. wiring in the game's own modules ──
