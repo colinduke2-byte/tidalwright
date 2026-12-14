@@ -587,6 +587,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       if (cmd === 'offer') {
         const h = v.h[p.id]; if (!h || h.who) return { ok: false, reason: 'That house is not empty.' };
         h.who = S.id; rec.st = 'home'; rec.plot = p.id; rec.sad = 0; dirty = true; state.emit && state.emit('change');
+        state.emit && state.emit('settler-home', { id: S.id, size: h.size, want: S.size, feature: featureMet(S, { plot: p.id, size: h.size, addon: !!h.addon }), work: !S.need || has(S.need) });   // achievements.js
         return { ok: true, text: `${first(S)} moves into the empty ${STYLES[h.style][h.size][0].toLowerCase()}.` };
       }
       if (v.h[p.id]) return { ok: false, reason: 'A house already stands on that plot.' };
@@ -599,6 +600,7 @@ export function createSettlers({ scene, world, state, player, camera = null, net
       state.addMoney(-cost.coins); for (const [m, n] of Object.entries(cost.mats)) H.addMaterial(m, -n);
       v.h[p.id] = { style, size, addon, who: S.id }; rec.st = 'home'; rec.plot = p.id; rec.sad = 0; dirty = true;
       rebuildHouses();   // now: the game is paused behind the board
+      state.emit && state.emit('settler-home', { id: S.id, size, want: S.size, feature: featureMet(S, { plot: p.id, size, addon }), work: !S.need || has(S.need) });   // achievements.js
       state.emit && state.emit('change'); state.save && state.save();
       return { ok: true, text: `The ${STYLES[style][size][0].toLowerCase()} is built and ${first(S)} moves in. “${S.arriving}”` };
     }

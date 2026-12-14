@@ -428,6 +428,7 @@ export function createEconomy({ state, net = null, boatId = () => 'sloop', coop 
     state.addMoney(q.total);
     const S = E.stats; S.sold += n; S.profit += profit;
     if (taken.some((l) => l.at && l.at !== market)) { S.runs++; S.best = Math.max(S.best, profit); }
+    state.emit('cargo-sold', { market, good, n, coins: q.total, cost, profit, from: taken.map((l) => l.at || '') });   // achievements.js
     noteSeen(market); changed(); if (state.save) state.save();
     const name = GOOD[good].name.toLowerCase();
     return { ok: true, coins: q.total, sold: n, profit, text: `Sold ${n} ${n === 1 ? GOOD[good].parcel : GOOD[good].parcel + 's'} of ${name} for ${q.total} coins (${stepsText(q.steps)}).` };

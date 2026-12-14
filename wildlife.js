@@ -807,6 +807,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!request) { const want = REQUESTS.find((r) => r.s === key && d.rq.open.includes(r.id)); if (want) html += `<span>Dr Quayle wants a picture with ${need} stars or more of this one.</span>`; }
     showCard(html, 6);
     C.last = { key, name: best.name, score: sc.total, stars: sc.stars, words: sc.words, paid, request: request ? request.id : null, first, behaviour: best.beh, dist: best.dist };
+    C.last.same = cands.filter((c) => c && c.key === key).length;   // achievements.js: two humpbacks in one frame
     state.emit('photo', C.last); state.emit('change');
     return C.last;
   }

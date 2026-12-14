@@ -705,7 +705,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     if (s !== was) { try { if (s === 'flight') sfx.cast(power); else if (s === 'bite') sfx.bite(); else if (s === 'fight' && was !== 'gaff') sfx.hook(hook.q); } catch (e) { /* sound is a nicety */ } }
   }
   function surfaceY(x, z, t) { return ocean.heightAt(x, z, t); }
-  function note(ev) { dbg.events.push(ev); if (dbg.events.length > 40) dbg.events.shift(); }
+  function note(ev) { dbg.events.push(ev); if (dbg.events.length > 40) dbg.events.shift(); game?.emit?.('fishing-note', ev); }   // achievements.js
   const boatRef = () => boat ?? lastCtx?.boat ?? null;
 
   function hideLures() { bobber.visible = false; looks.hideAll(); lureOut = false; }
@@ -738,6 +738,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   } });
   /** What a net brought up: bait fish go to the bait well, keepers to the bag (catch.js), everything else is measured and let go. */
   function presentNet(catches, how) {
+    { const nd = nets.debug; game?.emit?.('net-haul', { how, x: nd.target ? nd.target.x : NaN, z: nd.target ? nd.target.z : NaN, r: nd.radius || 0, n: catches.length }); }   // achievements.js
     if (!catches.length) { say('The net came up empty', 2.6, '', how === 'castnet' ? 'Throw it over fish you can see, in water a few metres deep at most.' : ''); note('net-empty'); dbg.lastEnd = 'net:' + how + ':empty'; return; }
     let kept = 0, well = 0, freed = 0, full = 0, big = catches[0], tank = false;
     for (const c of catches) {

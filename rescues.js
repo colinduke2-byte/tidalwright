@@ -224,7 +224,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
   function start(kind, ref, site) {
     const r = save(), s = SITES[ref];
     r.inc = { id: ref + '-' + state.g.day, kind, ref, x: site.x, z: site.z, h: site.h, type: s.type, step: 0, born: hourAbs(), seen: false, near: false,
-      sink: TUNE.sinkSeconds, towing: false, pump: 0, taken: 0 };
+      sink: TUNE.sinkSeconds, towing: false, pump: 0, taken: 0, wx: wxAt(site.x, site.z) };   // wx: the weather where she was found (achievements.js)
     r.n++;
     drop();
   }
@@ -382,7 +382,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (isGuest()) { guestAct(a); return; }
     const r = save(), inc = r.inc, info = incidentInfo(inc.kind, inc.ref);
     if (a === 'waitTide') { say(`<b>${esc(cap(info.boat))}</b><span>She is hard aground. Wait for the flood to lift her.</span>`); return; }
-    if (a === 'crew') { takeAboard(info.people - (inc.taken || 0)); return; }
+    if (a === 'crew') { if (t !== 0) state.emit('rescue-aboard', { by: (net && net.selfPeer) || 'self', ref: inc.ref }); takeAboard(info.people - (inc.taken || 0)); return; }   // t 0: a guest's request (below)
     if (a === 'swim') {   // the first person on board goes into the water with you
       const pr = built.people.shift(); if (!pr) return;
       pr.rig.root.parent.remove(pr.rig.root); scene.add(pr.rig.root); built.sw = pr;
@@ -412,7 +412,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (pay) state.addMoney(pay);
       for (const peer of joiners(inc)) coopHub.inst.grant(peer, 'coins', pay, `${cap(info.boat)}: the skipper pays you ${pay} coins.`.slice(0, 64));
       say(`<b>${esc(info.name)}</b><span>${esc(info.thanks)}${pay ? ` The skipper pays you ${pay} coins.` : ''}</span>`, 8);
-      state.emit('rescue', { kind: 'ship', ref: inc.ref });
+      state.emit('rescue', { kind: 'ship', ref: inc.ref, people: info.people, taken: inc.taken | 0, wx: inc.wx || null, tow: info.help.includes('tow') });
       endIncident(true);
     }
   }
@@ -423,7 +423,7 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (m && m.status !== 'crew') roster.setStatus(id, 'crew');
     say(`<b>${esc(c.name)} is aboard</b><span>Rescued from the ${esc(SITES[id].boat)}. Open the People page in your journal (J) to give ${esc(c.name)} a station.</span>`, 8);
     if (r.inc) for (const peer of joiners(r.inc)) coopHub.inst.grant(peer, 'note', 0, `${c.name} is aboard, rescued from the ${SITES[id].boat}.`.slice(0, 64));
-    state.emit('rescue', { kind: 'crew', ref: id });
+    state.emit('rescue', { kind: 'crew', ref: id, people: 1, taken: 1, wx: r.inc ? r.inc.wx || null : null, tow: false });
     endIncident(true);
     for (const fn of savedFns) { try { fn(roster.get(id)); } catch (e) { console.error(e); } }
     state.save();
@@ -471,10 +471,11 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
     if (!built) build(inc);
     const info = incidentInfo(inc.kind, inc.ref), step = info.help[inc.step], C = coopHub.inst, who = C ? C.peerName(peer) : 'Your friend';
     if (req.a === 'swim') { if (step !== 'crew') return; gc++; const pr = built.people.shift(); if (pr && pr.rig.root.parent) pr.rig.root.parent.remove(pr.rig.root); say(`<b>${esc(info.name)}</b><span>${esc(who)} swims one of them back to the boat.</span>`); return; }
-    if (req.a === 'in') { if (gc > 0) gc--; if (step === 'crew') takeAboard(1, true); return; }
+    if (req.a === 'in') { if (gc > 0) gc--; if (step === 'crew') { state.emit('rescue-aboard', { by: peer, ref: inc.ref }); takeAboard(1, true); } return; }
     if (req.a === step && ['crew', 'tow', 'pump', 'cut', 'dive'].includes(step)) {
       if (step === 'tow' && inc.towing) return; if (step === 'pump' && inc.pump > 0) return;
       say(`<b>${esc(who)}</b><span>${esc({ crew: 'takes the crew aboard.', tow: 'passes a towline across.', pump: 'passes a pump across.', cut: 'cuts the trailing rigging free.', dive: 'frees the anchor.' }[step])}</span>`, 4);
+      if (step === 'crew') state.emit('rescue-aboard', { by: peer, ref: inc.ref });
       act(step, 0);
     }
   });
