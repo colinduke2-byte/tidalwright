@@ -1,0 +1,144 @@
+{"err":"page.evaluate: TypeError: Cannot read properties of undefined (reading 'x')\n    at Object.update (http://tw.test/corals.js:1412:42)\n    at window.__scene (eval at evaluate (:311:30), <anonymous>:45:54)\n    at async <anonymous>:337:30","calls":1,"tris":1,"name":"w01-sea-fair-helm","secs":206,"errors":0}
+{"err":"page.evaluate: TypeError: Cannot read properties of undefined (reading 'x')\n    at Object.update (http://tw.test/corals.js:1412:42)\n    at window.__scene (eval at evaluate (:311:30), <anonymous>:45:54)\n    at async <anonymous>:337:30","calls":1,"tris":1,"shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w02-sea-fair-low","secs":166,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w03-sea-glass-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w04-sea-glass-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w05-sea-storm-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w06-sea-storm-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r01-home-air-high","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r02-home-air-oblique","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r03-home-helm-shallows","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w07-lagoon-sand-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w08-lagoon-reef-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r04-home-beach-eye","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w09-shore-surf-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r05-home-flat-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r06-home-snorkel-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w10-under-up-shallow","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w11-under-across-sand","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r07-home-forereef-6m","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r08-home-dropoff","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r09-home-cave-spot","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r10-home-wreck","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l01-home-reef-shark","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r11-home-night-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w12-dawn-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w13-sunset-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w14-sunset-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w15-night-moon-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w16-night-moon-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w17-night-nomoon-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w18-night-nomoon-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w19-squall-rain-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w20-wake-astern","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w21-under-storm-up","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l02-dolphins-bow","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l03-whale-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l04-baitball-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l05-birds-baitball-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l06-mantas-dusk","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l07-home-dock-birds","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w22-blue-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w23-blue-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w24-blue-under-across","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w25-blue-under-up","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l08-whaleshark-blue","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r12-atoll-air-high","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r13-atoll-helm-crest","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r14-atoll-barrier-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r15-atoll-lagoon-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r16-atoll-twilight-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w26-far-island-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r17-cays-air-high","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r18-cays-spurs-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r19-cays-bommie-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"l09-cays-sharks","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"w27-flats-air","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r20-flats-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r21-kelp-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target page, context or browser has been closed","shotErr":"page.evaluate: Target page, context or browser has been closed","name":"r22-wreckfield-dive","secs":0,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[855.6,21.5,871.7],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w01-sea-fair-helm","secs":318,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w02-sea-fair-low","secs":7,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w03-sea-glass-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w04-sea-glass-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w05-sea-storm-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w06-sea-storm-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r01-home-air-high","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r02-home-air-oblique","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r03-home-helm-shallows","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w07-lagoon-sand-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w08-lagoon-reef-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r04-home-beach-eye","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w09-shore-surf-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r05-home-flat-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r06-home-snorkel-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w10-under-up-shallow","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w11-under-across-sand","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r07-home-forereef-6m","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r08-home-dropoff","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r09-home-cave-spot","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r10-home-wreck","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l01-home-reef-shark","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r11-home-night-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w12-dawn-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w13-sunset-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w14-sunset-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w15-night-moon-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w16-night-moon-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w17-night-nomoon-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w18-night-nomoon-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w19-squall-rain-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w20-wake-astern","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w21-under-storm-up","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l02-dolphins-bow","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l03-whale-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l04-baitball-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l05-birds-baitball-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l06-mantas-dusk","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l07-home-dock-birds","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w22-blue-low","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w23-blue-down","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w24-blue-under-across","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w25-blue-under-up","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l08-whaleshark-blue","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r12-atoll-air-high","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r13-atoll-helm-crest","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r14-atoll-barrier-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r15-atoll-lagoon-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r16-atoll-twilight-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w26-far-island-helm","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r17-cays-air-high","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r18-cays-spurs-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r19-cays-bommie-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"l09-cays-sharks","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"w27-flats-air","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r20-flats-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r21-kelp-dive","secs":0,"errors":0}
+{"err":"page.evaluate: Target crashed ","shotErr":"page.evaluate: Target crashed ","name":"r22-wreckfield-dive","secs":0,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[906.4,1.2,912.2],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w02-sea-fair-low","secs":128,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":1.5,"windKn":3,"wave":0.4,"cam":[837.5,21.5,860.4],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w03-sea-glass-helm","secs":110,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":1.5,"windKn":3,"wave":0.4,"cam":[892.5,1.2,903.6],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w04-sea-glass-low","secs":70,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":14.1,"windKn":27,"wave":3.2499999999999996,"cam":[864.2,21.5,878.9],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w05-sea-storm-helm","secs":168,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":14.1,"windKn":27,"wave":3.2499999999999996,"cam":[914.3,1.6,919],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w06-sea-storm-low","secs":91,"errors":0}
+{"at":[0,0],"depth":-11.5,"windMs":7,"windKn":14,"wave":1,"cam":[-7,330,-300.9],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"r01-home-air-high","secs":189,"errors":0}
+{"at":[-114,0],"depth":3.1,"windMs":7,"windKn":14,"wave":1,"cam":[-172.4,28,0.2],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"r02-home-air-oblique","secs":154,"errors":0}
+{"at":[-114,0],"depth":3.1,"windMs":7,"windKn":14,"wave":1,"cam":[-188.7,21.5,0.1],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"r03-home-helm-shallows","secs":166,"errors":0}
+{"at":[69,69],"depth":3.1,"windMs":7,"windKn":14,"wave":1,"cam":[66.5,7,66.7],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w07-lagoon-sand-down","secs":85,"errors":0}
+{"at":[-114,0],"depth":3.1,"windMs":7,"windKn":14,"wave":1,"cam":[-107.9,7,0.1],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w08-lagoon-reef-down","secs":90,"errors":0}
+{"at":[-48,0],"depth":-1.1,"windMs":7,"windKn":14,"wave":1,"cam":[-48,2.8,0],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"r04-home-beach-eye","secs":81,"errors":0}
+{"at":[-58,-21],"depth":0.6,"windMs":7,"windKn":14,"wave":1,"cam":[-63.1,1.3,-22.1],"under":false,"moon":0.5654967933635332,"calls":1,"tris":1,"name":"w09-shore-surf-low","secs":110,"errors":0}
+{"diver":[-92,-1.5,0],"floor":-2.6,"at":[-92,0],"depth":2.6,"windMs":7,"windKn":14,"wave":1,"cam":[-88.8,-1.2,1.3],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"r05-home-flat-dive","secs":102,"errors":0}
+{"diver":[-120,-0.5,0],"floor":-3.3,"at":[-120,0],"depth":3.3,"windMs":7,"windKn":14,"wave":1,"cam":[-116.8,-0.5,1.3],"under":false,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"r06-home-snorkel-down","secs":58,"errors":0}
+{"diver":[89.1,-3.2,89.1],"floor":-4,"at":[89,89],"depth":4,"windMs":7,"windKn":14,"wave":1,"cam":[87.8,-2.9,85.9],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"w10-under-up-shallow","secs":39,"errors":0}
+{"diver":[89.1,-2.8,89.1],"floor":-4,"at":[89,89],"depth":4,"windMs":7,"windKn":14,"wave":1,"cam":[87.8,-2.5,85.9],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"w11-under-across-sand","secs":55,"errors":0}
+{"diver":[0,-5.6,-108],"floor":-7.1,"at":[0,-108],"depth":7.1,"windMs":7,"windKn":14,"wave":1,"cam":[-3.2,-5.3,-109.3],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"r07-home-forereef-6m","secs":91,"errors":0}
+{"diver":[0,-12.5,-124],"floor":-15.5,"at":[0,-124],"depth":15.5,"windMs":7,"windKn":14,"wave":1,"cam":[1.3,-12.2,-127.2],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"r08-home-dropoff","secs":58,"errors":0}
+{"diver":[147.3,-7.2,148.9],"floor":-10.6,"at":[148,148],"depth":10.6,"windMs":7,"windKn":14,"wave":1,"cam":[148.6,-6.9,152.1],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"r09-home-cave-spot","secs":92,"errors":0}
+{"diver":[124,-10.3,-113.2],"floor":-13.3,"at":[124,-113],"depth":13.3,"windMs":7,"windKn":14,"wave":1,"cam":[125.4,-10,-110.1],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"r10-home-wreck","secs":68,"errors":0}
+{"stage":"two reef sharks","diver":[-47.2,-6.4,-129.7],"floor":-8.4,"at":[-47,-130],"depth":8.4,"windMs":7,"windKn":14,"wave":1,"cam":[-47.3,-6,-126.2],"under":true,"moon":0.5654938637049677,"calls":1,"tris":1,"name":"l01-home-reef-shark","secs":60,"errors":0}
+{"diver":[-120,-2,0],"floor":-3.3,"at":[-120,0],"depth":3.3,"windMs":7,"windKn":14,"wave":1,"cam":[-116.8,-1.7,1.3],"under":true,"moon":0.9945730758325956,"calls":1,"tris":1,"name":"r11-home-night-dive","secs":69,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[856.2,21.5,955.3],"under":false,"moon":0.9999999168412841,"calls":1,"tris":1,"name":"w12-dawn-helm","secs":105,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[944.8,21.5,840.5],"under":false,"moon":0.9967161280355735,"calls":1,"tris":1,"name":"w13-sunset-helm","secs":116,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[919.3,1.2,899.3],"under":false,"moon":0.9967161280355735,"calls":1,"tris":1,"name":"w14-sunset-low","secs":76,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[845.5,21.5,930.6],"under":false,"moon":0.9945726416132803,"calls":1,"tris":1,"name":"w15-night-moon-helm","secs":107,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[910.5,1.2,923.1],"under":false,"moon":0.9945726416132803,"calls":1,"tris":1,"name":"w16-night-moon-low","secs":72,"errors":0}
+{"at":[900,900],"depth":57.4,"windMs":7,"windKn":14,"wave":1,"cam":[845.5,21.5,930.6],"under":false,"moon":0.00005894900512226631,"shotErr":"page.screenshot: Target page, context or browser has been closed\nCall log:\n\u001b[2m  - taking page screenshot\u001b[22m\n\u001b[2m  - waiting for fonts to load...\u001b[22m\n\u001b[2m  - fonts loaded\u001b[22m\n","name":"w17-night-nomoon-helm","secs":44,"errors":0}
