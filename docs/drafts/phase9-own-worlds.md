@@ -65,9 +65,13 @@ groups:
 3. Order matters. net.js switches to guest mode inside `net.join` (the `'mode'` event), and only then does lobby-ui.js
    start the game: from the title screen it calls Continue or New game after the join, so at the moment of the
    `'mode'` event the friend's save is not even loaded yet. So the record is not written on that event. It is written
-   on the first frame of play in guest mode with no record yet, which comes after Continue or New game has loaded the
-   save and `applyWorld()` has placed the boat (and from the pause menu, straight away). Until it exists, `state.save()`
-   does nothing while net reads 'guest' (a one-line guard), so no save can catch the owner's world first.
+   at the top of the first game frame in guest mode with no record yet, before index.html's `if (state.paused)` branch
+   and before `crew.update`: that branch still runs crew.update for a guest (the character creator pauses a New game),
+   so a later hook would see the owner's boat. That first frame comes after Continue or New game has loaded the save
+   and `applyWorld()` has placed the boat (lobby-ui.js does both in the same call as the join). Until the record
+   exists, `state.save()` does nothing while the announced mode is 'guest' (a one-line guard). Both the guard and the
+   record use the mode net.js announced with its `'mode'` event, as crew.js does, never raw `net.mode`: a failed join
+   resets `net.mode` without an event.
 4. If the loaded save still holds a record from an earlier visit, it was resolved on load (section 5) before this.
 5. The visitor arrives aboard the owner's boat, as today. Toast: "You're visiting Colin's world." (the owner's name).
 
@@ -150,7 +154,10 @@ Recommendation (question 2): one live clock all through the visit, and the visit
 they spent there, as if they had been out at sea.
 
 - During the visit the visitor's time of day is the owner's (as today), and their day moves only with the owner's:
-  each frame sets `g.day = day0 + (host day − hostDay0)` from `w.clock`. The guest's own midnight wrap, `state.sleep`
+  each frame sets `g.day = day0 + (host day − hostDay0)` from `w.clock`, placed beside index.html's co-op clock block.
+  `hostDay0` is taken from the first `w.clock` that arrives (a host still in the title lobby publishes none yet), and if
+  the owner's day ever goes backwards (they loaded another save) the base is taken again rather than the day going
+  down. index.html's `coopDay` stays as it is: schools and seasons keep reading the owner's own day number. The guest's own midnight wrap, `state.sleep`
   and `skipClock` may still move it for a moment, but the next frame puts it back, so nothing double counts and no
   early-outs are needed in state.js or travel.js (the bed, fire, bunk and hut all keep working, the night vote decides).
 - Because there is one clock, freshness, gift ages (cooptrade.js), outpost storage, cooking and the journal all read
@@ -204,6 +211,11 @@ changes either, except the screen wording.
 - **Ending a visit mid-action** (diving, a fish on the line, on foot on the owner's Key): going home puts them at the
   helm of their own boat, as a load does. A fish on the line is lost.
 - **Presence budget:** only `w.wo` (about 40 bytes) is added.
+- **Order of `'mode'` handlers:** visits.js registers after coophome.js so the refunds run before going home.
+- **Quit to the title and Continue while still a visitor:** the load hook resolves the record and the next frame
+  writes a fresh one, which is right, but the "You're home" message must be held back while the mode is still guest.
+- **Right after a visitor sleeps,** the day and time can flick back until the owner's next clock arrives (the time
+  flick exists today). Harmless, but the test for the bunk checks it settles.
 
 ## 12. The work, in steps
 
@@ -222,8 +234,9 @@ Steps 1 to 6 fit one building task. Step 1 lands first; the rest follow in any o
 ## 13. Tests
 
 Node (`node --import ./tests/zone/on-index.mjs tests/visits/rules-node.mjs`):
-- The record: written once, on the first guest frame after the save is loaded, never on the owner's side, never on
-  the `'mode'` event; cleaned on load (bad types, huge numbers, a newer `v`).
+- The record: written once, on the first guest frame after the save is loaded (also when that frame is paused, as in
+  the character creator), never on the owner's side, never on the `'mode'` event; cleaned on load (bad types, huge
+  numbers, a newer `v`). A failed join leaves no record and no save guard.
 - No save is written while net reads 'guest' and no record exists.
 - Going home from each ending restores boat, place, anchor, reef, mooring, travel position, `g.light`, `g.whalefall`.
 - Load with a stale record restores and clears it before `'load'` is emitted; load without one is unchanged.
@@ -233,7 +246,8 @@ Node (`node --import ./tests/zone/on-index.mjs tests/visits/rules-node.mjs`):
 - The save diff: after a scripted visit only "travels with the player" fields differ.
 
 Browser (two pages, `?net=local`, the pattern in tests/coophome/coop.mjs; runs on Colin's PC):
-- Visit from the title screen with a saved game: the save is not overwritten, the record holds the real home.
+- Visit from the title screen with a saved game, and with no save (New game and the character creator): the save is
+  not overwritten, the record holds the real home.
 - Visit, crew the owner's boat across the bay, sell a fish, go home: own boat back where it was, money kept.
 - The owner closes the world mid-sail: visitor home with the right message, no console errors.
 - Reload the visitor's page mid-visit: home on load with the right message.
