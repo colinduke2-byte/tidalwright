@@ -9,6 +9,8 @@ From this folder:
 
 Then open http://127.0.0.1:8000/index.html. `?play=1` skips the title screen; `?mode=walk|swim|dive` starts on foot or in the water; `?hour=21` sets the time of day.
 
+The Windows desktop app for Steam (Electron) lives in `desktop/`: `cd desktop && npm install && npm start`, or `npm run build:win` for the Steam folder. See docs/DESKTOP.md.
+
 ## Layout
 - `index.html`: main page, camera, HUD and game loop
 - `state.js`: money, time, upgrades, catch, save and load

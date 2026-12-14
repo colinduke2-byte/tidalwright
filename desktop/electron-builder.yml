@@ -1,0 +1,25 @@
+# electron-builder settings for the Tidewright desktop app (docs/DESKTOP.md). Windows only for now (TECH.md section 15).
+# `npm run build:win` stages the game (stage.js) and writes dist/win-unpacked: that folder is what goes to Steam.
+appId: com.tidewright.game            # Windows uses it to group the taskbar icon; not the Steam app ID (see steam.js)
+productName: Tidewright
+# copyright: set the line shown in the exe's properties here (for example "Copyright (c) 2026 <your name>")
+directories:
+  output: dist
+  buildResources: build-resources     # put icon.ico (256 x 256) here; until then the build uses Electron's own icon
+files:                                # the shell itself, packed into resources/app.asar
+  - main.js
+  - preload.js
+  - protocol.js
+  - ipc.js
+  - steam.js
+  - package.json
+extraResources:                       # the game, as plain files in resources/game (protocol.js serves them)
+  - from: build/game
+    to: game
+asar: true
+npmRebuild: false                     # no native modules yet; the Steamworks binding will need asarUnpack (steam.js)
+electronLanguages: [en-US]
+win:
+  target:
+    - target: dir                     # an unpacked folder: Steam installs and updates it, so no installer is needed
+      arch: [x64]

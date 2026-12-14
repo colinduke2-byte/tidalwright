@@ -8,6 +8,8 @@ import { SAVE_KEY } from './state.js';
 import { MODES, MODE_ORDER, newGameMode, saveKeyFor } from './modes.js';   // Normal, Survival, Wayfinder and Creative, chosen on the title screen (modes.js)
 import { ACTIONS, codeLabel, keyLabel, onBindingsChange, isAction } from './controls-settings.js';   // the player's keys (Settings, Keys)
 export { keyFor, keyLabel, isAction, held } from './controls-settings.js';
+// The desktop app (desktop/preload.js) hands the page window.tidewrightDesktop; on the web link it is missing.
+const DESKTOP = (typeof window !== 'undefined' && window.tidewrightDesktop && typeof window.tidewrightDesktop.quit === 'function') ? window.tidewrightDesktop : null;
 
 const CSS = `
 .twm, .twm * { box-sizing: border-box; }
@@ -253,6 +255,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
           ${extraBtns()}
           ${btn('settings', 'Settings')}
           ${btn('controls', 'Controls')}
+          ${DESKTOP ? btn('exit', 'Quit to desktop') : ''}
           <p class="twm-msg" role="alert">${esc(status)}</p>
           ${prob ? `<p class="twm-menu-note">Saving is unavailable because ${esc(prob)}. You can still play.</p>` : ''}
         </div>
@@ -367,6 +370,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
       case 'quit': go('confirm-quit', 'quit-save'); return;
       case 'quit-save': if (manualSave()) { toTitle(); if (api.onQuit) api.onQuit(); } else { status = saveFailText(storageProblem()); render('quit-now'); } return;
       case 'quit-now': toTitle(); if (api.onQuit) api.onQuit(); return;
+      case 'exit': if (DESKTOP) DESKTOP.quit(); return;   // desktop app only (desktop/preload.js); the title screen has no game to save
       default: if (/^x\d+$/.test(a) && api.extras[+a.slice(1)]) api.extras[+a.slice(1)].run(view); return;
       case 'back': go(base, view === 'confirm-new' ? 'new' : view === 'confirm-quit' ? 'quit' : view); return;
     }

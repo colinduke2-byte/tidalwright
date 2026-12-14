@@ -10,3 +10,5 @@ p3shots/
 p4shots/
 tests/ship/seaway-new.json
 p6shots/
+desktop/build/
+desktop/dist/
