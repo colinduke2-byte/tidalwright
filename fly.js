@@ -17,6 +17,7 @@ import { makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh, weightOf } from './sealife.js';
 import { zoneAt } from './atlas.js';
 import { newFight, stepFight, startJump, profileOf, FIGHT, TUNE, castSolve, ruleOf, hazardOf, HAZARD } from './fight.js';
+import { held, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FLY, FLIES, FLY_BY, FLY_SPECIES, normalizeFly, kitReady, nextFly, flyMatch, strokePhase, rodElevation, loopProgress,
   carriedAfter, castReach, presentCast, judgeCast, falseCastSpook, wadeSpook, interestOnStrip, interestSitting, strikeHold, flyRule,
   pickShow, standCheck } from './fly-rules.js';
@@ -572,7 +573,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     if (rule === 'release') {
       decide(false, true);
       card.innerHTML = `<b>${esc(sp.name)}</b><span>${cm} cm · ${fmtKg(hook.wt)}${hz ? ' · ' + hz.card : ''}</span>${ruleBar}<span>${ruleOf(sp) === 'keep' ? 'Not one to eat. Measured, photographed and let go for the catch register.' : 'Not one to keep. Measured, photographed and let go.'}</span>`;
-    } else card.innerHTML = `<b>${esc(sp.name)}</b><span>${cm} cm · ${fmtKg(hook.wt)}${hz ? ' · ' + hz.card : ''}</span>${ruleBar}<span><kbd>Left mouse</kbd> keep it · <kbd>E</kbd> let it go</span>`;
+    } else card.innerHTML = `<b>${esc(sp.name)}</b><span>${cm} cm · ${fmtKg(hook.wt)}${hz ? ' · ' + hz.card : ''}</span>${ruleBar}<span>${kbd('Left mouse')} keep it · ${kbd('E')} let it go</span>`;
     card.style.display = 'block';
     try { sfx.shutter(); } catch (e) { /* sound is a nicety */ }
     dbg.lastEnd = 'landed:' + sp.id; note(dbg.lastEnd);
@@ -623,7 +624,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     if (!api.on) { if (panelHold > 0) updateUI(dt, ctx); else { setShow(panel, 'panel', false); } return; }
     // put away: another tool chosen, out of the water, off your feet
     const pk = ctx.pressed;
-    if ((pk && (pk.has('Digit1') || pk.has('Digit2'))) || !player || player.mode !== 'walk' || player.indoors || player.tool !== 'rod') { leave('tool'); return; }
+    if ((pk && (held(pk, 'spear') || held(pk, 'rod'))) || !player || player.mode !== 'walk' || player.indoors || player.tool !== 'rod') { leave('tool'); return; }
     hand.copy(ctx.origin);
     const s = standing(player.position.x, player.position.z);
     if (raw === 'idle' && s.depth <= 0 && s.toWater > FLY.wade.beach + 4) { leave('ashore'); say('You put the fly rod away', 2); panelHold = 2; return; }
@@ -841,7 +842,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     const g = G(), cur = api.on ? FLY_BY[g.cur] : null, cn = cur ? g.n[cur.id] | 0 : 0, nx = !!cur && raw === 'idle' && !!nextFly(g);
     if (cur !== cache.cCur || cn !== cache.cN || nx !== cache.cNx) {   // rebuilt only when it changes
       cache.cCur = cur; cache.cN = cn; cache.cNx = nx;
-      chip.innerHTML = cur ? `${cur.name} <b>${cn}</b>${nx ? ' · <kbd>E</kbd>next fly' : ''}` : '';
+      chip.innerHTML = cur ? `${cur.name} <b>${cn}</b>${nx ? ' · ' + kbd('E') + 'next fly' : ''}` : '';
     }
     setShow(chip, 'chipOn', !!cur);
   }

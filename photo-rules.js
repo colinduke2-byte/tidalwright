@@ -13,7 +13,7 @@
 //   photoData(g)             a valid state.g.photo ({ n: pictures taken }); an old save has none
 
 export const PHOTO = {
-  tool: 'camera', slot: 'Digit3', slotLabel: '3',   // the third slot of the tool bar, after the spear (1) and the rod (2)
+  tool: 'camera', slot: 'Digit3', slotLabel: '3',   // key-ok: the default (the player can move it: controls-settings.js 'camera'). The third slot of the tool bar, after the spear (1) and the rod (2)
   // eyes above the player's position (m): seated at the helm (the position is the seat), standing (the position is the feet)
   eye: { helm: 0.86, stand: 1.6, swimAbove: 0.2, diveBelow: 0.35, diveAhead: 0.32 },
   pitch: [-1.35, 1.35],              // radians: nearly straight down to nearly straight up

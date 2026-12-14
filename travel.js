@@ -38,6 +38,7 @@ import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel r
 import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
 import { getRoster, MAST_STATIONS } from './roster.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 
 const TAU = Math.PI * 2;
@@ -601,7 +602,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
   function open(t0, site) {

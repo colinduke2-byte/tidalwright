@@ -107,6 +107,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
   let captured = false, lockFailed = !lockSupported, everLocked = false, pending = 0 /* 0 none, 1 from a click, 2 automatic */, pendingAt = 0;
   let selfExit = false, wantRelock = false, escAt = -1e9, forced = false;
   let dragging = false, lastX = 0, lastY = 0, touchId = -1, touchMode = false, skipMove = false;
+  let padMode = false;   // a controller is in use (gamepad.js: the crosshair aims, no mouse capture)
   const edge = { on: false, x: 0, y: 0 };
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
@@ -184,7 +185,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
       return;
     }
     if (e.button === 2) { if (!captured) { dragging = true; lastX = e.clientX; lastY = e.clientY; } return; }
-    if (e.button !== 0 || captured || coarse || state.paused || uiOpen()) return;
+    if (e.button !== 0 || captured || coarse || padMode || state.paused || uiOpen()) return;   // (a controller's trigger is no click to capture the mouse)
     if (requestLock(1)) e.stopPropagation();
   }, true);
   window.addEventListener('pointerup', (e) => { if (e.button === 2) dragging = false; if (e.pointerId === touchId) touchId = -1; });
@@ -389,7 +390,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     if (!ui && !saidClick && !captured && !lockFailed && !coarse) { saidClick = true; say('Click to look around. Esc frees the mouse.', 7); }
     if (hintT > 0 && !ui) { hintT -= dt; if (hintT <= 0) hush(); }
     if (ui !== hintHidden) { hintHidden = ui; hintEl.style.visibility = ui ? 'hidden' : ''; }   // a menu or panel is up: the hint would show through it and overlap its title
-    const showCross = (captured || touchMode) && !ui;
+    const showCross = (captured || touchMode || padMode) && !ui;
     if (showCross !== crossOn) { crossOn = showCross; cross.classList.toggle('on', showCross); }
 
     // edge-pan fallback
@@ -549,7 +550,7 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get mode() { return captured ? 'locked' : touchMode ? 'touch' : lockFailed ? 'edge' : 'free'; },
     get captured() { return captured; },
     /** { origin, direction } of the screen-centre ray while the crosshair aims (captured or touch), else null (the cursor aims). */
-    get aimRay() { return captured || touchMode ? aim : null; },
+    get aimRay() { return captured || touchMode || padMode ? aim : null; },
     centreRay: aim,                                     // the same ray, always (for tests and tools)
     /** True while an Esc press would only free the mouse (captured, or released within the last 0.3 s). Esc is already
      *  swallowed by this module when it is created before menu.js; this is for code that cannot rely on that order. */
@@ -560,6 +561,8 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     addYaw(d) { if (player.mode !== 'helm') camYaw = followYaw = wrap(camYaw + d); },
     get sensitivity() { return opts.sens; }, set sensitivity(v) { opts.sens = clamp(Number(v) || 1, 0.2, 3); saveOpts(); syncRows(); },
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },
+    /** A controller is in use (gamepad.js): the crosshair shows and aims, a trigger does not capture the mouse. */
+    get padMode() { return padMode; }, set padMode(v) { padMode = !!v; },
     get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, 0.45, 2.4); },
     get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 0.62, 2); },
     /** A ship's helm view { back, up, look } (ship.js RIG[tier].shipCam), or null for the view every other boat has. */

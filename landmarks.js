@@ -27,6 +27,7 @@ import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdBox, smin, ssub,
 import * as P from './poi-props.js';
 import { traceLines, swashMesh, runToEnd } from './shore.js';
 import { resample } from './islands/common.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1159,7 +1160,7 @@ function makeUI() {
     },
     prompt(label, x, y) {
       if (!label) { if (lastPrompt) { prompt.style.display = 'none'; lastPrompt = ''; } return; }
-      if (label !== lastPrompt) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
+      if (label !== lastPrompt) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
       prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     },
   };

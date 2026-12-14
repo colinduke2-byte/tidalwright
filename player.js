@@ -16,6 +16,7 @@ import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createBedSettle } from './seabed.js';
+import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
@@ -202,19 +203,22 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const rel = { mesh: null, t: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), scale: 1 };   // a released fish swimming off
 
   // pointer
-  // aim: the right button is held (a speargun is raised to the eye while it is)
+  // aim: the right button is held (a speargun is raised to the eye while it is). With aiming set to toggle (Settings, Keys,
+  // Hold or toggle), one press raises it and the next lowers it. A controller presses the same buttons (gamepad.js: RT is the
+  // left button, LT the right; its events carry twPad, so a real mouse moving with no button down does not let them go).
   const mouse = { held: false, pressed: false, released: false, aim: false, ndc: new THREE.Vector2(), has: false };
-  let pPressed = false, pReleased = false;
-  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; } if (e.button === 2) mouse.aim = true; });
-  window.addEventListener('pointerup', (e) => { if (e.button === 0 && mouse.held) { mouse.held = false; pReleased = true; } if (e.button === 2) mouse.aim = false; });
-  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; });
+  let pPressed = false, pReleased = false, rDown = false, padL = false, padR = false;
+  function aimEdge(down) { if (down === rDown) return; rDown = down; if (toggleOn('aim')) { if (down) mouse.aim = !mouse.aim; } else mouse.aim = down; }
+  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; padL = !!e.twPad; } if (e.button === 2) { padR = !!e.twPad; aimEdge(true); } });
+  window.addEventListener('pointerup', (e) => { if (e.button === 0) { padL = false; if (mouse.held) { mouse.held = false; pReleased = true; } } if (e.button === 2) { padR = false; aimEdge(false); } });
+  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; rDown = false; padL = padR = false; });
   window.addEventListener('pointermove', (e) => {
     // a second button pressed or let go while another is down comes as a move (pointer events are chorded)
     if (e.pointerType === 'mouse') {
       const l = (e.buttons & 1) !== 0, r = (e.buttons & 2) !== 0;
-      if (mouse.aim !== r && (r ? e.target === domElement : true)) mouse.aim = r;
+      if (!e.twPad && !padR && rDown !== r && (r ? e.target === domElement : true)) aimEdge(r);
       if (l && !mouse.held && r && e.target === domElement) { mouse.held = true; pPressed = true; }
-      else if (!l && mouse.held) { mouse.held = false; pReleased = true; }
+      else if (!l && mouse.held && !padL) { mouse.held = false; pReleased = true; }
     }
     const r = domElement.getBoundingClientRect();
     mouse.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); mouse.has = true;
@@ -950,8 +954,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // ---------------- movement ----------------
   function moveInput(input, out) {
     const k = input.keys ?? NO_KEYS;
-    const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    const r = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    const f = (held(k, 'forward') ? 1 : 0) - (held(k, 'back') ? 1 : 0);
+    const r = (held(k, 'right') ? 1 : 0) - (held(k, 'left') ? 1 : 0);
     const a = input.camYaw ?? 0, fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
     out.set(fx * f + rx * r, 0, fz * f + rz * r);
     const l = out.length(); if (l > 1) out.divideScalar(l);
@@ -1027,7 +1031,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     GC.steep = false;
     if (GC.blockT > 0.6 && t - GC.saidAt > 8) { GC.saidAt = t; player.say(TOO_STEEP, t); }
   }
-  const isFast = (input) => { const k = input.keys ?? NO_KEYS; return k.has('ShiftLeft') || k.has('ShiftRight'); };
+  const isFast = (input) => { const k = input.keys ?? NO_KEYS; return held(k, 'sprint'); };
 
   function updateWalk(dt, t, input, want) {
     const run = isFast(input);
@@ -1063,7 +1067,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const s = surfaceAt(position.x, position.z, position.y);
     const sea = ocean.heightAt(position.x, position.z, t);
     // Space: a small jump (not while aiming, typing, or more than knee deep)
-    if (st.grounded && input.pressed && input.pressed.has('Space') && !input.locked && !st.charging && st.wade < 0.45 && position.y - s < 0.06) {
+    if (st.grounded && input.pressed && held(input.pressed, 'jump') && !input.locked && !st.charging && st.wade < 0.45 && position.y - s < 0.06) {
       st.vy = JUMP_V; st.grounded = false; position.y = Math.max(position.y, s) + 0.05;
     }
     if (st.vy > 0 || (position.y > s + 0.04 && !(st.grounded && position.y - s < 0.4))) {   // jumping; or falling (small drops are steps down, not falls)
@@ -1173,9 +1177,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     SW.stroke = stroke; SW.effort = stroke === 3 ? 2 : stroke ? 1 : 0;
     const hs0 = Math.hypot(velocity.x, velocity.z);
     st.ph += dt * TAU * strokeHz(stroke, dive, hs0);
-    const down = k.has('KeyC'), up = k.has('Space');
+    const down = held(k, 'dive'), up = held(k, 'jump');
     // dive camera (agent I): looking more than about 12 degrees up or down and swimming forward (or back) takes you that way
-    const fwdKey = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), ly = input.lookY ?? 0;
+    const fwdKey = (held(k, 'forward') ? 1 : 0) - (held(k, 'back') ? 1 : 0), ly = input.lookY ?? 0;
     const look = dive && fwdKey !== 0 && Math.abs(ly) > 0.2 && !st.charging ? fwdKey * Math.sign(ly) * (Math.abs(ly) - 0.2) / 0.8 : 0;
     const d1 = dive ? UDRAG1 : DRAG1, d2 = dive ? UDRAG2 : DRAG2;
     const top = (dive ? (stroke === 3 ? DIVE_FAST : DIVE) : stroke === 3 ? SWIM_FAST : stroke === 1 ? (SW.shallow && !SW.winded && !st.charging ? SWIM_SHALLOW : SWIM_SLOW) : SWIM) * mult;
@@ -1364,8 +1368,8 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   function animateHelm(dt, t, input) {
     if (!helmAnim || !captain || !captain.visible || !helmRig.root.visible) return;
     const k = input.locked ? NO_KEYS : (input.keys ?? NO_KEYS);
-    const kr = (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) - (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0);
-    const kt = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const kr = (held(k, 'left') ? 1 : 0) - (held(k, 'right') ? 1 : 0);
+    const kt = (held(k, 'forward') ? 1 : 0) - (held(k, 'back') ? 1 : 0);
     HS.rudder += (kr - HS.rudder) * damp(6, dt); HS.trim += (kt - HS.trim) * damp(8, dt);
     if (tillerObj) {
       HS.tillerSide = captain.position.x < -0.06 ? 1 : captain.position.x > 0.06 ? -1 : HS.tillerSide;    // sitting to starboard: the left hand steers
@@ -1383,9 +1387,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
     const pressed = input.pressed ?? NO_KEYS;
     player.spearApi.jabbed = false;
     kit.update(dt, t, input);   // spear.js: fish wariness and the stillness bonus, gun bands, the stringer, sounds
-    if (pressed.has('Digit1')) { if (player.tool !== 'spear') player.say(isGun() ? 'Speargun ready. Hold the right mouse button to aim, click to shoot.' : 'Spear ready. Hold the left mouse button to aim, release to throw.', t); player.tool = 'spear'; }
-    if (pressed.has('Digit2')) { if (player.tool !== 'rod') player.say('Rod ready.', t); player.tool = 'rod'; st.charging = false; st.wantCharge = false; }
-    if (pressed.has('Digit3')) { if (player.tool !== 'camera') player.say('Camera in hand. Click to raise it to your eye.', t); player.tool = 'camera'; st.charging = false; st.wantCharge = false; }   // photocam.js
+    if (held(pressed, 'spear')) { if (player.tool !== 'spear') player.say(isGun() ? 'Speargun ready. Hold the right mouse button to aim, click to shoot.' : 'Spear ready. Hold the left mouse button to aim, release to throw.', t); player.tool = 'spear'; }
+    if (held(pressed, 'rod')) { if (player.tool !== 'rod') player.say('Rod ready.', t); player.tool = 'rod'; st.charging = false; st.wantCharge = false; }
+    if (held(pressed, 'camera')) { if (player.tool !== 'camera') player.say('Camera in hand. Click to raise it to your eye.', t); player.tool = 'camera'; st.charging = false; st.wantCharge = false; }   // photocam.js
 
     // aim (shared with the rod): the point under the cursor on the plane at the diver's depth, or the sea surface
     if (aimFromRay()) {   // camera.js: the crosshair ray while the mouse is captured, else the cursor ray
@@ -1395,7 +1399,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
 
     // what is near (for E, the prompt and the hints), a few times a second
     st.nearT -= dt;
-    if (st.nearT <= 0 || pressed.has('KeyE')) { st.nearT = 0.15; refreshNear(); }
+    if (st.nearT <= 0 || held(pressed, 'interact')) { st.nearT = 0.15; refreshNear(); }
 
     if (player.puppet && player.puppet.move(dt, t, st)) {   // cliffdive.js: in the air off a dive mark
       velocity.set(0, 0, 0); player.prompt = ''; animate(dt, t); if (player.puppet && player.puppet.pose) player.puppet.pose(ch.root);
@@ -1443,9 +1447,9 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
       return;
     }
 
-    if (pressed.has('KeyE')) { interact(t); if (st.transit) { animate(0, t); return; } }
+    if (held(pressed, 'interact')) { interact(t); if (st.transit) { animate(0, t); return; } }
     // on deck, Space jumps over the rail into the water (agent HC)
-    if (player.mode === 'crew' && !player.indoors && pressed.has('Space') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
+    if (player.mode === 'crew' && !player.indoors && held(pressed, 'jump') && !input.locked && !st.charging) { overTheSide(t, 'crew'); animate(0, t); return; }
 
     if (player.mode === 'helm') {
       boatLocal(player.seat.x, player.seat.z, _b); position.set(_b.x, boat.position.y + (boat.helmY ?? 0.8), _b.z);

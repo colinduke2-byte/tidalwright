@@ -29,6 +29,8 @@ import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { SITES as BAIT_SITES } from './sealife.js';
+import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
+const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const TAU = Math.PI * 2;
@@ -1187,7 +1189,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) closePanel(); });
   window.addEventListener('keydown', (e) => {
     if (!open) return; if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) closePanel(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) closePanel(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
   function openPanel(which) {
@@ -1324,7 +1326,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 
   // ───────────────────────── the telescope ─────────────────────────
   const scopeUI = document.createElement('div'); scopeUI.className = 'twt-scope';
-  scopeUI.innerHTML = '<div class="ring"></div><div class="labels"></div><div class="info"></div><div class="help">Mouse or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> look · <kbd>Wheel</kbd> zoom · <kbd>E</kbd> or <kbd>Esc</kbd> step back</div>';
+  scopeUI.innerHTML = '<div class="ring"></div><div class="labels"></div><div class="info"></div><div class="help">Mouse or ' + kbd('W') + '' + kbd('A') + '' + kbd('S') + '' + kbd('D') + ' look · <kbd>Wheel</kbd> zoom · ' + kbd('E') + ' or ' + kbd('Esc') + ' step back</div>';
   const scopeLabels = scopeUI.querySelector('.labels'), scopeInfo = scopeUI.querySelector('.info');
   const scope = {
     on: false, yaw: 0, pitch: -0.02, fov: 9, spotted: new Map(), look: new Map(), keys: new Set(), saveFov: 38, saveFar: 2000, saveStretch: 4.2, wasPaused: false,
@@ -1344,11 +1346,11 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   };
   window.addEventListener('keydown', (e) => {
     if (!scope.on) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) scope.exit(); e.preventDefault(); e.stopImmediatePropagation(); return; }
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { scope.keys.add(e.code); e.preventDefault(); e.stopImmediatePropagation(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) scope.exit(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const mv = tokensFor(e.code, SCOPE_MOVE); if (mv.length) { for (const k of mv) scope.keys.add(k); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  window.addEventListener('keyup', (e) => scope.keys.delete(e.code));
-  scopeUI.addEventListener('mousemove', (e) => { if (!scope.on) return; const k = scope.fov / 38 * 0.004; scope.yaw -= e.movementX * k; scope.pitch = clamp(scope.pitch - e.movementY * k, -0.35, 0.25); });
+  window.addEventListener('keyup', (e) => { for (const k of tokensFor(e.code, SCOPE_MOVE)) scope.keys.delete(k); });
+  scopeUI.addEventListener('mousemove', (e) => { if (!scope.on) return; const k = scope.fov / 38 * 0.004 * (cam && Number.isFinite(cam.sensitivity) ? cam.sensitivity : 1); scope.yaw -= e.movementX * k; scope.pitch = clamp(scope.pitch - e.movementY * k * (cam && cam.invertY ? -1 : 1), -0.35, 0.25); });   // the player's look sensitivity and invert Y (camera.js)
   scopeUI.addEventListener('wheel', (e) => { if (!scope.on) return; scope.fov = clamp(scope.fov * (e.deltaY > 0 ? 1.15 : 1 / 1.15), 2.5, 24); e.preventDefault(); }, { passive: false });
   for (const ev of ['pointerdown', 'mousedown', 'click', 'contextmenu']) scopeUI.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
   if (cam && typeof cam.update === 'function') {   // the telescope takes the camera after the normal camera has run
@@ -1357,8 +1359,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   const _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _ndc = new THREE.Vector3();
   function applyScope(dt) {
     const k = dt * scope.fov / 38 * 1.6;
-    if (scope.keys.has('KeyA') || scope.keys.has('ArrowLeft')) scope.yaw += k; if (scope.keys.has('KeyD') || scope.keys.has('ArrowRight')) scope.yaw -= k;
-    if (scope.keys.has('KeyW') || scope.keys.has('ArrowUp')) scope.pitch = clamp(scope.pitch + k, -0.35, 0.25); if (scope.keys.has('KeyS') || scope.keys.has('ArrowDown')) scope.pitch = clamp(scope.pitch - k, -0.35, 0.25);
+    if (held(scope.keys, 'left')) scope.yaw += k; if (held(scope.keys, 'right')) scope.yaw -= k;
+    if (held(scope.keys, 'forward')) scope.pitch = clamp(scope.pitch + k, -0.35, 0.25); if (held(scope.keys, 'back')) scope.pitch = clamp(scope.pitch - k, -0.35, 0.25);
     const T = L.look.tel;
     camera.position.set(T.x, T.y + 1.45, T.z);
     _fwd.set(Math.sin(scope.yaw) * Math.cos(scope.pitch), Math.sin(scope.pitch), Math.cos(scope.yaw) * Math.cos(scope.pitch));

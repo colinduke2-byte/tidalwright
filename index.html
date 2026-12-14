@@ -74,14 +74,14 @@
 <div class="msg" id="msg"></div>
 <div class="aimdot" id="aimdot"></div>
 <div class="touch">
-  <button data-k="KeyW">▲</button><button data-k="Space">◎</button><button data-k="KeyS">▼</button>
-  <button data-k="KeyA">◀</button><span></span><button data-k="KeyD">▶</button>
+  <!-- key-ok: touch buttons send action tokens --><button data-k="KeyW">▲</button><button data-k="Space">◎</button><button data-k="KeyS">▼</button>
+  <button data-k="KeyA">◀</button><span></span><button data-k="KeyD">▶</button><!-- key-ok -->
 </div>
 <div id="err"></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
-import { createControlsSettings } from './controls-settings.js';   // first: its key remap layer must run before every other key listener
+import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, getDevice, padLabel, setLatchGate } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
 import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
 import { createAssist } from './assist.js';   // difficulty helpers (Phase 9)
 import * as THREE from 'three';
@@ -186,6 +186,7 @@ import { createOwnership } from './ownership.js';                     // making 
 import { createWildlife } from './wildlife.js';                       // photography, research, animal rescue and care, the aquarium
 import { createLandlife } from './landlife.js';                      // critters: land animals for photos only
 import { createBirding } from './birding.js';                         // birding: binoculars, the life list, bird surveys, storm-blown visitors
+import { createGamepad } from './gamepad.js';                          // controller support: buttons send the player's keys, triggers the mouse buttons
 import { createPhotoCam } from './photocam.js';                       // your camera: tool 3, raised to your eye from anywhere
 import { createNightFish } from './nightfish.js';                     // nights: a lamp over the side after dark draws bait, then predators
 import { createCliffDive } from './cliffdive.js';                     // nights: the draft's marked dive spots, with style points
@@ -445,6 +446,8 @@ const tavaren = createTavaren({ scene, world, state, player, camera, journal, st
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 const achievements = createAchievements({ state, journal, boat, docking });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
+const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, lensZoom: () => birding.active ? birding.zoom : wildlife.camera?.active ? wildlife.camera.zoom : 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
+setLatchGate(() => !panelOpen() && !photoMode.on);   // hold-or-toggle: a toggle key pressed inside a panel or photo mode does not latch
 const assist = createAssist({ player, boat, menu, state });   // difficulty helpers: own section in Settings, a title button for a new game (after discoveries: wraps player.breathSeconds)
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
@@ -559,16 +562,19 @@ const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45
 const _origin = new THREE.Vector3();
 
 // Input
+// keys and pressed hold action tokens (the action's default code, controls-settings.js actionCodes), so a moved key reads as its
+// action everywhere: held(keys, 'forward'), pressed.has(...) through held(pressed, id). Keys that are no action (Esc, arrows) go in as they are.
 const keys = new Set(), pressed = new Set();
 const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, state, post, net, menu, renderer, keys, pressed, photo, birding,   // F2 or the pause menu: the paused free camera (photomode.js)
   subjects: () => [{ x: boat.position.x, y: boat.position.y + 1.5, z: boat.position.z, r: ((BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).loa || 8) * 0.5 }, { x: player.position.x, y: player.position.y + 0.9, z: player.position.z, r: 0.9 }],
   canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });
 menu.extras.push({ label: 'Photo mode', sub: 'Stop the game and fly the camera to make a picture.', show: (v) => v === 'pause', run: () => { menu.close(); photoMode.enter('menu'); } });
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];
-const down = (k) => { if (k === 'Space' && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
-window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); if (!e.repeat) down(e.code); });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];   // key-ok: tokens whose browser default (scrolling) is kept off
+const down = (k) => { if (k === 'Space' /* key-ok: the jump token */ && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
+window.addEventListener('keydown', (e) => { const ts = actionCodes(e.code); if (ts.some((k) => GAME_KEYS.includes(k))) e.preventDefault(); if (!e.repeat) for (const k of ts) down(k); });
+window.addEventListener('keyup', (e) => { for (const k of actionCodes(e.code)) keys.delete(k); });
 window.addEventListener('blur', () => keys.clear());
+onBindingsChange(() => keys.clear());   // a key moved while held: let everything go rather than leave a token stuck
 document.querySelectorAll('.touch button').forEach((b) => {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(b.dataset.k); });
   b.addEventListener('pointerup', () => keys.delete(b.dataset.k));
@@ -616,7 +622,13 @@ const ui = { wind: document.getElementById('windSpd'), boat: document.getElement
 const cache = { sail: null, hint: '', tool: '', depthLabel: '', breath: null, low: null, msg: '', msgOn: false, aim: false };
 let last = performance.now(), uiTimer = 0, lastMode = player.mode, lastTool = player.tool;
 
-const K = (k) => `<kbd>${k}</kbd>`;
+// K('E') prints the key the player has chosen for what E does by default, or the controller button while a controller is in use.
+const K = (k) => `<kbd>${hintKey(k)}</kbd>`;
+const pad = () => getDevice() === 'pad';
+const TOOLS = () => pad() ? `<kbd>${padLabel('tool')}</kbd>` : `${K('1')} ${K('2')} ${K('3')}`;   // the tool keys (one button cycles them on a controller)
+const MOVE = () => pad() ? K('W') : `${K('W')}${K('A')}${K('S')}${K('D')}`;          // the move keys (the left stick)
+const LOOK = () => pad() ? `right stick look around · ${K('Esc')} pause` : cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu';
+const STEER = () => pad() ? `${K('A')} steer and trim` : `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim`;
 const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
@@ -626,26 +638,26 @@ function hintFor() {
   const camTool = player.tool === 'camera';   // photocam.js: tool 3
   const act = camTool ? `${K('Left mouse')} raise the camera` : rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : player.spearKit?.gear.mode === 'gun' ? `${K('Right mouse')} hold to aim · ${K('Left mouse')} shoot` : `${K('Left mouse')} hold to aim, release to throw`;
   const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
-  if (sh) return `${sh} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+  if (sh) return `${sh} · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
   if (m === 'helm') {
     const e = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + sbHint();   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
-    if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
+    return `${STEER()} · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
   }
   const board = '';
   const use = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + (m === 'crew' ? sbHint() : '');
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
     if (m === 'walk' && fly && fly.on) return `Fly fishing: ${fly.hint(K) || 'watch the flat'}`;
-    if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the ' + (cabins.plan.where || cabins.plan.room || 'cuddy') : `${K('W')}${K('A')}${K('S')}${K('D')} move about the ${cabins.plan?.where || cabins.plan?.room || 'cabin'}`}${use} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    if (m === 'crew') return `${K('W')}${K('A')}${K('S')}${K('D')} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the ' + (cabins.plan.where || cabins.plan.room || 'cuddy') : `${MOVE()} move about the ${cabins.plan?.where || cabins.plan?.room || 'cabin'}`}${use} · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
+    if (m === 'crew') return `${MOVE()} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
+    return `${MOVE()} move · ${K('Shift')} run · ${act}${board}${use} · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
   }
   const spear = rod ? `${K('1')} spear` : camTool ? `${act} · ${K('1')} spear` : act;
-  if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}`;
+  if (m === 'swim') return `${MOVE()} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}`;
   const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
-  return `${K('W')}${K('A')}${K('S')}${K('D')} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
+  return `${MOVE()} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
 }
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
@@ -656,6 +668,7 @@ function stepWeather(dt, t) {
   weather.update(dt, t, focus);
 }
 function step(dt) {
+  gamepad.update(dt);   // first: a controller's presses land like key presses, before anything reads keys this step
   if (photoMode.on) dt = photoMode.step(dt);   // photomode.js: the free camera moves on the real time; the world gets a sliver while the sea is still
   firstHour.update(dt);   // paused or not: the journal and the market pause the game, and their steps still count
   if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
@@ -701,7 +714,7 @@ function step(dt) {
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
-  if (pressed.has('KeyO') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
+  if (held(pressed, 'oars') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
   crew.update(dt, t, { keys, pressed });
   yard.update(dt, t);
   tow.update(dt, t);         // the tug moves her (boat.puppet), after crew.update
@@ -888,7 +901,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
   player.setMode(mode, { x, z, y: y ?? undefined, facing: yaw }); player.velocity.set(0, 0, 0);
   cam.reset(yaw, pitch); cam.settle();
 };
-window.__tw = { surf, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
+window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };

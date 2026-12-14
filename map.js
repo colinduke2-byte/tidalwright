@@ -23,6 +23,7 @@ import { ISLANDS, ZONES, WORLD_HALF, zoneAt, inShape } from './atlas.js';
 import { CHARTS, chartById } from './charts.js';
 import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the hint on the flats)
 import * as THREE from 'three';
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
@@ -191,7 +192,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   const root = document.createElement('div'); root.className = 'twmap'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Map');
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   root.innerHTML = `<canvas></canvas>
-  <div class="twmap-p twmap-title"><h2>Map</h2><p>${coarse ? 'Drag to move, pinch to zoom, tap to place a waypoint.' : '<kbd>Drag</kbd> or arrow keys move · <kbd>Wheel</kbd> or <kbd>+</kbd> <kbd>&minus;</kbd> zoom · <kbd>0</kbd> whole world · <kbd>Click</kbd> place a waypoint, click it again to remove · <kbd>M</kbd> or <kbd>Esc</kbd> close'}</p><p class="twmap-stat"></p></div>
+  <div class="twmap-p twmap-title"><h2>Map</h2><p>${coarse ? 'Drag to move, pinch to zoom, tap to place a waypoint.' : '<kbd>Drag</kbd> or arrow keys move · <kbd>Wheel</kbd> or <kbd>+</kbd> <kbd>&minus;</kbd> zoom · <kbd>0</kbd> whole world · <kbd>Click</kbd> place a waypoint, click it again to remove · ' + kbd('M') + ' or ' + kbd('Esc') + ' close'}</p><p class="twmap-stat"></p></div>
   <div class="twmap-btns">
     <button data-a="close" title="Close the map" aria-label="Close the map"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <button data-a="in" title="Zoom in" aria-label="Zoom in">+</button>
@@ -736,7 +737,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   // Keys: M toggles; while open every game key is swallowed (keyup still passes so held keys release).
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyM') {
+    if (isAction(e, 'map')) {
       if (typing(e.target)) return;
       if (isOpen) { if (!e.repeat) api.close(); e.preventDefault(); e.stopImmediatePropagation(); }
       else if (!e.repeat && canOpen() && !state.paused) { e.preventDefault(); e.stopImmediatePropagation(); api.open(); }

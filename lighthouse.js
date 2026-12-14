@@ -28,6 +28,7 @@ import { ISLANDS, ZONES } from './atlas.js';
 import { SHARED, makeToonMaterial, LAYER } from './shared.js';
 import * as CAYS from './islands/cays.js';
 import { WRECKS } from './zones.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 CAYS.hooks.tower = true;   // this module draws the tower (see the header)
 
@@ -890,7 +891,7 @@ function makeUI() {
     },
     prompt(label, x, y) {
       if (!label) { if (lastPrompt) { prompt.style.display = 'none'; lastPrompt = ''; } return; }
-      if (label !== lastPrompt) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
+      if (label !== lastPrompt) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; lastPrompt = label; prompt.style.display = 'block'; }
       prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     },
     get cardOpen() { return card.style.display === 'block'; },

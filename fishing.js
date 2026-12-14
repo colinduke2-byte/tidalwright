@@ -34,6 +34,7 @@ import { FIGHT, TUNE, HAZARD, fightK, newFight, stepFight, startJump, profileOf,
   castSolve, lureLight } from './fight.js';
 import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
+import { isAction, held, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
@@ -229,12 +230,12 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   // T is also watched for being held (the tackle box opens while it is held) and let go.
   const keyQ = { t: false, f: false, y: false, tDown: false, tUp: false };
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey) keyQ.tDown = true;
+    if (isAction(e, 'bait') && !e.ctrlKey && !e.metaKey && !e.altKey) keyQ.tDown = true;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
-    if (e.code === 'KeyT') keyQ.t = true; else if (e.code === 'KeyF') keyQ.f = true; else if (e.code === 'KeyY') keyQ.y = true;
+    if (isAction(e, 'bait')) keyQ.t = true; else if (isAction(e, 'gaff')) keyQ.f = true; else if (isAction(e, 'release')) keyQ.y = true;
   });
-  window.addEventListener('keyup', (e) => { if (e.code === 'KeyT') { keyQ.tDown = false; keyQ.tUp = true; } });
+  window.addEventListener('keyup', (e) => { if (isAction(e, 'bait')) { keyQ.tDown = false; keyQ.tUp = true; } });
   window.addEventListener('blur', () => { if (keyQ.tDown) { keyQ.tDown = false; keyQ.tUp = true; } });
 
   // ------------------------------------------------------------------ the rod: cork grips, reel seat, carbon blank, guides
@@ -1410,8 +1411,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   api.update = function update(dt, t, ctx) {
     dt = clamp(dt, 0, 0.05); clockT = t; lastCtx = ctx; st += dt;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
-    const tKey = ctx.pressed ? ctx.pressed.has('KeyT') : keyQ.t, fKey = keyQ.f || !!ctx.pressed?.has('KeyF');
-    const yKey = keyQ.y || !!ctx.pressed?.has('KeyY');
+    const tKey = ctx.pressed ? held(ctx.pressed, 'bait') : keyQ.t, fKey = keyQ.f || !!held(ctx.pressed, 'gaff');
+    const yKey = keyQ.y || !!held(ctx.pressed, 'release');
     keyQ.t = keyQ.f = keyQ.y = false;
     if (numb.t > 0) numb.t = Math.max(0, numb.t - dt);
     chum.update(dt, t); teaser.update(dt, t, !!ctx.enabled && tk().teaser && troll.on && state === 'wait', ctx.boat ?? boat);
@@ -2054,7 +2055,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     setShow(lureChip, 'chip', !box.isOpen, 'block');
     if (chipId !== cache.chipText || chipN !== cache.chipN || chipF !== cache.chipF) {
       cache.chipText = chipId; cache.chipN = chipN; cache.chipF = chipF;
-      lureChip.innerHTML = `<kbd>T</kbd>${chipX.name}${isConsumable(chipX) ? ` <b>${tackle.count(chipId)}</b>` : ''}${tackle.teaserOn ? ' · teaser' : ''}${chum.active ? ' · chum' : ''}`;
+      lureChip.innerHTML = `${kbd('T')}${chipX.name}${isConsumable(chipX) ? ` <b>${tackle.count(chipId)}</b>` : ''}${tackle.teaserOn ? ' · teaser' : ''}${chum.active ? ' · chum' : ''}`;
     }
     if (box.isOpen) box.refresh();
     const showBang = state === 'bite' || (state === 'gaff' && gf.phase === 'wait');

@@ -158,11 +158,9 @@ Unfinished work saved on GitHub, to review and merge:
 - tests/review/hulls-view.mjs needs tests/review/boat-view.html, which is only on wip/p8-boatreview.
 
 ## After the GPT tasks (9 December 2026)
-- Key rebinding works through a remap layer (controls-settings.js, first import). About 35 files still check default key
-  codes directly; move them to `isAction`/`held` over time (the list is in the wip/gpt-settings report, kept in
-  controls-settings.js's header if added). Hint text (`K('E')` in index.html, photocam, crew, inventory-ui, prose in
-  CONTROLS) still shows default letters after a rebind.
-- Larger text does not scale the journal or bark bubbles; binoculars ignore sensitivity and invert-Y.
+- Done in wip/p9-controls (14 December 2026): every module reads the player's keys through `isAction`/`held`, the remap
+  layer is gone, and hints show the chosen key; the journal and bark bubbles follow Larger text; the town telescope
+  follows sensitivity and invert-Y (binoculars already did, through camera.js).
 - First hour: the Settings switch is added to #twgPanel from outside.
 - tests/ui/hud-scale.mjs: 3 failures about birding `.twbd-heard` at 2560 and 3840 wide (also on main before these merges).
 
@@ -506,3 +504,30 @@ Left, for Colin to decide:
 - Not covered yet: the cays' spur-and-groove reefs and the reef sites that are neither fringing nor barrier get no
   breakers; a mangrove or very gentle shore may still show beach bores where the seabed rises steeply enough; the swash
   ribbons in shore.js keep their own timing (not tied to the bores).
+
+## Controller support and key rebinding (wip/p9-controls, wave 3 workstream, 14 December 2026)
+- Every module reads keys through controls-settings.js (`isAction(e, id)`, `held(set, id)`, `tokensFor`); index.html's
+  held-key sets hold action tokens. A key a panel keeps for itself is marked `// key-ok` at the end of its line.
+  tests/ui/keys-lint.mjs fails on any new raw read of a default key, and on any module that no longer parses.
+- Hold or toggle (Settings, Keys) for sprint, dive, the bilge pump and aim. A toggle key pressed inside a panel does not
+  latch. Known: Shift and right Shift latch separately, and Shift+Q (mend) also toggles sprint when sprint is on toggle.
+- Controllers (gamepad.js, standard-layout pads only): layout in its LAYOUT table and in Settings, Controller; LB is a
+  second layer; LB with the right stick zooms; menus by D-pad or left stick, A, B, LB/RB. The stick looks finer through
+  binoculars and the wildlife camera; the mouse there is unchanged. Known limits: the town telescope and the whale-fall
+  camera turn with the left stick only; text fields can't be typed with a pad; no rebinding of pad buttons yet; pads the
+  browser does not map to the standard layout (some Firefox on Linux, some Bluetooth pads) are not used.
+- Hints written with `kbd()` show the chosen key, or the pad button once a pad is in use, and update on screen.
+- Browser checks owed on Colin's PC:
+  - `node --import ./tests/zone/on-index.mjs tests/ui/keybinds-play.mjs` (rebinding and accessibility in the page).
+  - With default keys: walk, sprint, swim and dive, sail (steer, trim, reef, anchor, oars, vane), fish, spear, camera,
+    open and close every panel by its key and Esc. Nothing should feel different from main.
+  - Rebind a few keys (interact, anchor, forward) and check the hints in prompts, the tool bar, the journal footer,
+    the map title and the inventory change at once.
+  - Hold or toggle: sprint, dive, pump and aim on toggle; open the bag while sprint is latched; Alt-Tab away and back.
+  - A real controller (Xbox or PlayStation): move, look, jump, dive, use and aim with the triggers, tool cycling, LB
+    layer, LB+right stick zoom, D-pad actions, the pause menu, Settings, the shipyard and market panels by D-pad and A/B,
+    binoculars and the camera viewfinder, then put the pad down and use the mouse (the crosshair and click-to-capture
+    should come back).
+  - Larger text at 125 and 150 percent: journal pages and speech bubbles grow and still fit.
+  - Town telescope with sensitivity at 50 and 200 percent and invert-Y on.
+  - demo-check (no console errors, the loop and views) and the draw-call and triangle budget on the busiest views.
