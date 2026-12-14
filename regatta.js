@@ -43,6 +43,7 @@ import { audio } from './audio.js';
 import { cleanCook } from './cooking.js';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { GHOSTS } from './regatta-ghosts.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -631,7 +632,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
   }
   function refresh() { if (boardEl) boardEl.innerHTML = boardHtml(); }
   function close() { if (!boardEl) return; boardEl.remove(); boardEl = null; state.paused = wasPaused; }
-  window.addEventListener('keydown', (e) => { if (boardEl && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
+  window.addEventListener('keydown', (e) => { if (boardEl && (e.code === 'Escape' || isAction(e, 'interact'))) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
 
   function friendsBest(cid) {
     const out = [];
@@ -701,6 +702,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     }
     const L = LINES.after[Math.floor(Math.random() * LINES.after.length)];
     lines.push(`${LINES.after[0][0]}: "${LINES.after[0][1]}"`); if (L !== LINES.after[0]) lines.push(`${L[0]}: "${L[1]}"`);
+    state.emit && state.emit('regatta-finish', { course: C.id, kind: C.kind, el, won: !!won, dq: !!R.dq, regattaDay: !!R.regattaDay, rows });   // achievements.js
     showSheet(C, rows, lines);
     toast(`Finished the ${C.name} in ${fmtTime(el)}.`, won ? 'First on corrected time.' : '');
     if (state.save) state.save();
@@ -880,6 +882,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
     for (const g of ghostsNow) if (g.id !== 'me') rows.push({ name: g.name, boat: (TIERS[g.tier] || TIERS[0]).name, el: g.t, rat: g.rat, corr: C.kind === 'row' ? g.t : g.t * g.rat });
     rows.sort((a, b) => a.corr - b.corr);
     if (!w.pr && rows[0].me) { const P = REGATTA.prize[C.id], d = dayNow(); if (!(sv.days[d] || []).includes(C.id)) { (sv.days[d] = sv.days[d] || []).push(C.id); state.addMoney && state.addMoney(P.coins); if (P.item) sv.prizes.push({ id: P.item, course: C.id, day: d }); lines.unshift(`Your crew won: ${P.coins} coins and ${P.name}.`); } }
+    state.emit && state.emit('regatta-finish', { course: C.id, kind: C.kind, el, won: !!(rows[0] && rows[0].me), dq: false, regattaDay: !w.pr, rows });   // achievements.js
     showSheet(C, rows, lines); if (net && net.setPresence) publishBests();
   }
   function distToCourse(G, x, z) {

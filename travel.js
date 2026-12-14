@@ -38,6 +38,7 @@ import { coopHub } from './coophome.js';   // coophome: co-op sleep and travel r
 import { ISLANDS } from './atlas.js';
 import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
 import { getRoster, MAST_STATIONS } from './roster.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
 
 const TAU = Math.PI * 2;
@@ -570,6 +571,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
     // routes: only voyages you sail yourself, in your own boat, solo or as the host
     const sailing = aboard() && mine() && !boat.puppet && !card.busy;
     const ev = stepRoute(T(), boat.position.x, boat.position.z, 1, sailing, mem);
+    if (ev && ev.arrived) state.emit('arrived', { to: ev.arrived, route: ev.route ? ev.route.key : null, tier: state.g.yard ? state.g.yard.tier | 0 : 0 });   // achievements.js
     if (ev && ev.route && ev.route.first) say(`Route sailed: ${placeById(ev.route.key.split('~')[0]).name} and ${placeById(ev.route.key.split('~')[1]).name}. A hired skipper can take you along it now.`);
     // shallow water ahead while the vane, a hand or a lookout has the watch
     const watching = (pilot && pilot.on) || helmHand.on || hands.look;
@@ -600,7 +602,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
   function open(t0, site) {

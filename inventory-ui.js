@@ -3,6 +3,7 @@
 // The game keeps running while the panel is open. WASD and Shift still reach the game, so you can walk with it open.
 // Keys the panel uses (arrows, Enter, Space, Delete, 1, 2, E) are kept from the game while focus is inside it.
 import { UI, UI_VARS, UI_SCALE_CSS, scalePx } from './ui-style.js';
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 
 const CSS = `
@@ -113,7 +114,7 @@ export function createInventoryUI({ state, player, boat, log }) {
     for (const s of SLOTS) {
       const on = s.tool === player.tool, ff = flyUp && s.tool === 'rod';
       s.btn.classList.toggle('on', on); s.btn.setAttribute('aria-pressed', on);
-      s.btn.innerHTML = `<kbd>${s.key}</kbd><b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : s.up ? esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)]) : camSub()}</small>`;
+      s.btn.innerHTML = `${kbd(s.key)}<b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : s.up ? esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)]) : camSub()}</small>`;
     }
   }
 
@@ -147,21 +148,23 @@ export function createInventoryUI({ state, player, boat, log }) {
   const sum = el('div', 'inv-sum', panel);
   const list = el('div', 'inv-list', panel);
   const foot = el('div', 'inv-foot', panel);
-  foot.innerHTML = '<kbd>Tab</kbd> or <kbd>I</kbd> closes · <kbd>↑</kbd><kbd>↓</kbd> pick a fish · <kbd>Enter</kbd> move it · <kbd>Delete</kbd> release it · you can still walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>';
+  foot.innerHTML = '' + kbd('Tab') + ' or ' + kbd('I') + ' closes · <kbd>↑</kbd><kbd>↓</kbd> pick a fish · <kbd>Enter</kbd> move it · <kbd>Delete</kbd> release it · you can still walk with ' + kbd('W') + '' + kbd('A') + '' + kbd('S') + '' + kbd('D') + '';
 
   // Clicks and keys inside the panel must not reach the game. keyup and pointerup are let through so nothing sticks.
-  const GAME_KEYS = new Set(['KeyE', 'KeyC', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Enter', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyI', 'Escape']);
+  // the panel's own keys, and the actions it keeps from the game (on whatever key the player gave them)
+  const PANEL_KEYS = new Set(['Space', 'Enter', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Escape']);   // key-ok: the bag's own keys
+  const KEPT = ['interact', 'dive', 'jump', 'spear', 'rod', 'camera', 'bag'];
   panel.addEventListener('pointerdown', (e) => e.stopPropagation());
   panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   panel.addEventListener('contextmenu', (e) => e.stopPropagation());
   panel.addEventListener('keydown', (e) => {
-    if (!GAME_KEYS.has(e.code)) return;        // WASD, Shift: still move the player
+    if (!PANEL_KEYS.has(e.code) && !KEPT.some((id) => isAction(e, id))) return;        // WASD, Shift: still move the player
     e.stopPropagation();
-    if (e.code === 'Digit1') select('spear'); else if (e.code === 'Digit2') select('rod'); else if (e.code === 'Digit3') select('camera');
+    if (isAction(e, 'spear')) select('spear'); else if (isAction(e, 'rod')) select('rod'); else if (isAction(e, 'camera')) select('camera');
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); stepFocus(e.code === 'ArrowDown' ? 1 : -1); }
     else if (e.code === 'Enter' && e.target.classList.contains('inv-row')) { e.preventDefault(); const f = findFish(e.target); if (f) moveOne(f); }
     else if ((e.code === 'Delete' || e.code === 'Backspace') && e.target.classList.contains('inv-row')) { e.preventDefault(); const f = findFish(e.target); if (f) askRelease(f); }
-    else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') e.preventDefault();
+    else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') e.preventDefault();   // key-ok: no page scroll in the bag
   });
 
   let isOpen = false, tab = 'bag', confirmId = null, dirty = true;
@@ -224,7 +227,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   function renderTackle() {
     const t = state.g.tackle, n = (t && t.n) || {}, own = (t && Array.isArray(t.own) ? t.own : ['bait']).filter((id) => TACKLE_BY[id]);
     const count = (id) => (id === 'bait' ? 'never runs out' : `${n[id] | 0}`);
-    sum.innerHTML = `<span><b>${own.length}</b> kind${own.length === 1 ? '' : 's'} of bait and lure · hold <kbd>T</kbd> with the rod out to choose one</span>`;
+    sum.innerHTML = `<span><b>${own.length}</b> kind${own.length === 1 ? '' : 's'} of bait and lure · hold ${kbd('T')} with the rod out to choose one</span>`;
     list.innerHTML = own.length
       ? '<div class="inv-lrow h"><span>Bait or lure</span><span style="text-align:right">On the line</span><span style="text-align:right">You have</span></div>'
         + own.map((id) => `<div class="inv-lrow"><span class="n">${esc(TACKLE_BY[id].name)}</span><span class="v">${(t ? t.cur === id : id === 'bait') ? 'yes' : '–'}</span><span class="v">${count(id)}</span></div>`).join('')
@@ -294,7 +297,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   // Tab and I toggle the panel from anywhere; Escape closes it (before the pause menu sees it).
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Tab' || e.code === 'KeyI') {
+    if (e.code === 'Tab' || isAction(e, 'bag')) {
       if (!isOpen && state.paused) return;   // a paused menu or shop (pause menu, settings, tavern, chandlery, job board) keeps Tab for its own buttons
       e.preventDefault(); e.stopPropagation(); api.toggle();
     }

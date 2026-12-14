@@ -23,6 +23,7 @@ import { ISLANDS, ZONES, WORLD_HALF, zoneAt, inShape } from './atlas.js';
 import { CHARTS, chartById } from './charts.js';
 import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the hint on the flats)
 import * as THREE from 'three';
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
@@ -38,6 +39,10 @@ const ZONE_NAMES = { 'deep-north': 'The trench', 'deep-west': 'The western deep'
   'reef-atoll': 'Palm Ring reef', 'reef-cays': 'Lantern Cays reef', 'flats-mangrove': 'Seagrass flats' };
 const KIND_NAMES = { reef: 'Reef', kelp: 'Kelp forest', wreck: 'Wreck field', deep: 'Deep water', flats: 'Seagrass flats' };
 const zoneName = (Z) => ZONE_NAMES[Z.id] ?? KIND_NAMES[Z.kind] ?? 'Open sea';
+// The kelp forest is the one cold-water zone (the home sea is Caribbean; seals, sea lions and kelp live only there): its chart
+// label and the line on finding it say so.
+const COLD_KINDS = new Set(['kelp']);
+const zoneTitle = (Z) => (COLD_KINDS.has(Z.kind) ? `${zoneName(Z)}, cold water` : zoneName(Z));
 const ZSTYLE = {
   reef:  { fill: 'rgba(255,196,140,0.13)', line: 'rgba(255,214,160,0.62)', text: '#ffe2bd' },
   kelp:  { fill: 'rgba(80,190,100,0.20)',  line: 'rgba(150,230,150,0.62)', text: '#c8f2c0' },
@@ -187,7 +192,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   const root = document.createElement('div'); root.className = 'twmap'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Map');
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   root.innerHTML = `<canvas></canvas>
-  <div class="twmap-p twmap-title"><h2>Map</h2><p>${coarse ? 'Drag to move, pinch to zoom, tap to place a waypoint.' : '<kbd>Drag</kbd> or arrow keys move · <kbd>Wheel</kbd> or <kbd>+</kbd> <kbd>&minus;</kbd> zoom · <kbd>0</kbd> whole world · <kbd>Click</kbd> place a waypoint, click it again to remove · <kbd>M</kbd> or <kbd>Esc</kbd> close'}</p><p class="twmap-stat"></p></div>
+  <div class="twmap-p twmap-title"><h2>Map</h2><p>${coarse ? 'Drag to move, pinch to zoom, tap to place a waypoint.' : '<kbd>Drag</kbd> or arrow keys move · <kbd>Wheel</kbd> or <kbd>+</kbd> <kbd>&minus;</kbd> zoom · <kbd>0</kbd> whole world · <kbd>Click</kbd> place a waypoint, click it again to remove · ' + kbd('M') + ' or ' + kbd('Esc') + ' close'}</p><p class="twmap-stat"></p></div>
   <div class="twmap-btns">
     <button data-a="close" title="Close the map" aria-label="Close the map"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <button data-a="in" title="Zoom in" aria-label="Zoom in">+</button>
@@ -382,7 +387,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   function discoverZone(Z, silent) {
     if (seen.has(Z.id)) return;
     seen.add(Z.id); dirtySave = true;
-    if (!silent) say(zoneName(Z));
+    if (!silent) say(zoneTitle(Z));
     emitFound('zone', Z.id, silent);
   }
   /** Reveal a chart's area, and name its islands and zones (no toasts). */
@@ -622,7 +627,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       const rr = (Z.r ?? Math.min(Z.rx, Z.rz)) * view.s; if (rr < 26) continue;
       const zr = Z.r ?? Z.rz; let ly = toY(Z.z - zr * 0.78);
       if (inShape(Z, fromX(W / 2), fromZ(H / 2))) ly = clamp(ly, 96 * k, H - 70 * k);       // a big zone you are looking into keeps its name on screen
-      label(Z.kind === 'flats' && wade.get(Z.id)?.n > 0 ? `${zoneName(Z)}, pale shallows to wade` : zoneName(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
+      label(Z.kind === 'flats' && wade.get(Z.id)?.n > 0 ? `${zoneName(Z)}, pale shallows to wade` : zoneTitle(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
     }
     for (const I of ISLANDS) {
       if (!found.has(I.id)) continue;
@@ -732,7 +737,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   // Keys: M toggles; while open every game key is swallowed (keyup still passes so held keys release).
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyM') {
+    if (isAction(e, 'map')) {
       if (typing(e.target)) return;
       if (isOpen) { if (!e.repeat) api.close(); e.preventDefault(); e.stopImmediatePropagation(); }
       else if (!e.repeat && canOpen() && !state.paused) { e.preventDefault(); e.stopImmediatePropagation(); api.open(); }

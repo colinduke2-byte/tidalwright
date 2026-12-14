@@ -49,6 +49,7 @@ import { SHARED } from './shared.js';
 import { drawBuilding, farShell, floorOf, toWorld, BUILDING_IDS } from './home-look.js';
 import { coopHub } from './coophome.js';
 import { encodeCounts, decodeCounts, payBuild, guestPays, giftOf, missingMats, pickShare, coinsMayPass, COOP_RULES } from './coophome-rules.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 /** The prevailing wind blows TOWARD this bearing (ocean.js WIND_DIR, radians, x = sin, z = cos): from the north-west. */
@@ -654,7 +655,7 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset); else if (e.target === root) close(); });
   window.addEventListener('keydown', (e) => {
     if (openId === undefined) return; if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
   function open(id = null) {

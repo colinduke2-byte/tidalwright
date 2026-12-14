@@ -31,6 +31,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { addGroundMod, groundModsChanged, N, fbm, sm, mix, mulberry } from './terrain.js';
 import { meshSDF, pushOut, noise3, fbm3, sdSphere, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from './poi-sdf.js';
 import * as P from './poi-props.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -672,7 +673,7 @@ function makeUI() {
     },
     prompt(label, x, y) {
       if (!label) { if (last) { prompt.style.display = 'none'; last = ''; } return; }
-      if (label !== last) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; last = label; prompt.style.display = 'block'; }
+      if (label !== last) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; last = label; prompt.style.display = 'block'; }
       prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     },
   };

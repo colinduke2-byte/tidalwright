@@ -454,7 +454,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
     }
     G().stats.potCatch += got.length;
     if (pot.catch.length) { say(`${got.length ? `Landed ${got.length}. ` : ''}Your bag and hold are full. The other ${pot.catch.length} stay in the pot: make room and haul it again.`); return { ok: true, got, left: pot.catch.length }; }
-    a.pots.splice(i, 1); G().stats.hauls++; view && view.potRemoved && view.potRemoved(pot.id); state.emit('change');
+    a.pots.splice(i, 1); G().stats.hauls++; view && view.potRemoved && view.potRemoved(pot.id); state.emit('pot-hauled', pot, got); state.emit('change');
     return { ok: true, got, left: 0, empty: !got.length };
   };
   const potText = (r) => {

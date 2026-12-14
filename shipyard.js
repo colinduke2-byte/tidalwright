@@ -27,6 +27,8 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
+import { isAction, kbd, hintKey } from './controls-settings.js';   // the player's chosen keys
+const trimKeys = () => { const w = hintKey('W'), s = hintKey('S'); return w === s ? w : `${w} and ${s}`; };   // one stick on a controller
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
@@ -615,10 +617,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isOpen || state.paused || uiOpen()) return;
     const tag = e.target && e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (!aboard()) return;
-    if (e.code === 'KeyG' && player.mode === 'helm' && (!boat.crewStation || boat.crewStation === 'helm')) selectSail();   // (at a sheet station, W and S are that sheet's)
-    else if (e.code === 'KeyV') toggleVane();
-    else if (e.code === 'KeyB') fireSignal();
-    else if (e.code === 'KeyZ') sleepAboard();
+    if (isAction(e, 'sailGroup') && player.mode === 'helm' && (!boat.crewStation || boat.crewStation === 'helm')) selectSail();   // (at a sheet station, W and S are that sheet's)
+    else if (isAction(e, 'vane')) toggleVane();
+    else if (isAction(e, 'flare')) fireSignal();
+    else if (isAction(e, 'sleep')) sleepAboard();
   });
 
   // ───────── signal flares (B): mine, and those of friends ─────────
@@ -765,17 +767,17 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const stn = boat.crewStation || null;   // crew.js: the co-op station this player works (null: solo, or the helm as always)
     if (plan && player.mode === 'helm' && !boat.anchored && stn && stn !== 'helm') {   // (at anchor the sails are furled: no trim to show)
       const pct = (q) => `${Math.round(q * 100)}%`, g = plan.groups.find((q) => q.id === stn);
-      if (stn === 'sails') text = `<b>${esc(plan.names[0])}</b> on W and S, R reefs it${boat.reef ? ` (reef ${boat.reef})` : ''}. Trim ${pct(boat.trimQuality)}.`;
-      else if (g) text = `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.`;
+      if (stn === 'sails') text = `<b>${esc(plan.names[0])}</b> on ${trimKeys()}, ${hintKey('R')} reefs it${boat.reef ? ` (reef ${boat.reef})` : ''}. Trim ${pct(boat.trimQuality)}.`;
+      else if (g) text = `<b>${esc(g.name)}</b> on ${trimKeys()}, ${hintKey('R')} reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.`;
     } else if (plan && player.mode === 'helm' && !boat.anchored) {
       const g = plan.groups[plan.select], pct = (q) => `${Math.round(q * 100)}%`;
-      text = (g ? `<b>${esc(g.name)}</b> on W and S, R reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on W and S. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' <kbd>G</kbd> next sail';
+      text = (g ? `<b>${esc(g.name)}</b> on ${trimKeys()}, ${hintKey('R')} reefs it${g.reef ? ` (reef ${g.reef})` : ''}. Trim ${pct(g.quality)}.` : `<b>All sails</b> on ${trimKeys()}. Trim ${pct(plan.quality)}${plan.auto ? ', winches trimming' : ''}.`) + ' ' + kbd('G') + ' next sail';
     }
-    if (pilot.on && pilot.compass) text += `${text ? '<br>' : ''}<b>Course keeper</b> holding ${compassDeg(pilot.hdg)}° by the compass. <kbd>V</kbd> off`;
-    else if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. <kbd>V</kbd> ${up('vane') >= 2 ? 'compass course' : 'off'}`;
-    else if (up('vane') && player.mode === 'helm' && mode() !== 'guest') text += `${text ? '<br>' : ''}<kbd>V</kbd> wind vane`;
-    if (up('signal')) text += `${text ? ' · ' : ''}<kbd>B</kbd> flare`;
-    if (S.up.bunk && (S === Y || mode() === 'guest') && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}<kbd>Z</kbd> sleep aboard`;
+    if (pilot.on && pilot.compass) text += `${text ? '<br>' : ''}<b>Course keeper</b> holding ${compassDeg(pilot.hdg)}° by the compass. ${kbd('V')} off`;
+    else if (pilot.on) text += `${text ? '<br>' : ''}<b>Wind vane</b> holding ${Math.round(Math.abs(pilot.twa) * 180 / Math.PI)}° off the wind. ${kbd('V')} ${up('vane') >= 2 ? 'compass course' : 'off'}`;
+    else if (up('vane') && player.mode === 'helm' && mode() !== 'guest') text += `${text ? '<br>' : ''}${kbd('V')} wind vane`;
+    if (up('signal')) text += `${text ? ' · ' : ''}${kbd('B')} flare`;
+    if (S.up.bunk && (S === Y || mode() === 'guest') && (state.hour() >= 18 || state.hour() < 5)) text += `${text ? ' · ' : ''}${kbd('Z')} sleep aboard`;
     if (text !== sailsText) { sailsText = text; hud.sails.innerHTML = text; hud.sails.style.display = text ? 'block' : 'none'; }
     // sounder
     const son = up('sonar') > 0;
@@ -808,7 +810,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (key !== shownKey) apply(rec, cl, key);
     else { S = rec; if (wearNow() !== wearApplied) { applyTune(boat, S.tier, S.up); applyWear(); } }   // (S follows the record: a load replaces Y with an equal one)
     if (m === 'host' && w) { if (wireStr !== key) wireStr = key; w.yard = wireStr; }
-    if (m === 'solo') boat.autoTrim = up('winch') >= 2;
+    if (m === 'solo') boat.autoTrim = up('winch') >= 2 || !!boat.assistTrim;   // assistTrim: the auto-trim helper (assist.js)
     stepLines(dt);
     // lanterns: a pool of light in the free lamp slot, lit with the stern lantern's glass. The slot is held (SHARED.lampHold) while
     // they burn, so the deck lamps (boatlooks.js) leave it to them rather than taking it whenever the glass goes dark for a frame
@@ -1006,10 +1008,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
     const typing = e.target && e.target.tagName === 'INPUT';
-    if (e.code === 'Escape' || (e.code === 'KeyE' && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || (isAction(e, 'interact') && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
     else if (typing) { if (e.code === 'Enter') act('rename', {}); }
     else if (e.target && e.target.tagName === 'SELECT' && /^Arrow(Up|Down)$/.test(e.code)) { /* the list changes its own choice */ }
-    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }   // key-ok: the panel's own tab keys
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
       const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
       if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();

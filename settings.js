@@ -5,6 +5,7 @@
 // Optional: import { savedAntialias } from './settings.js' and pass it to `new THREE.WebGLRenderer({ antialias })`.
 import { audio } from './audio.js';
 import { music } from './music.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 const KEY = 'tidewright.graphics.v1';
 const PRESETS = {
@@ -92,8 +93,8 @@ export function createSettings({ renderer, scene, sun, camera }) {
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } // three re-creates it at the new size next frame
     }
   }
-  let fx = null;   // { mirror, farShadow } (index.html hands them over with attachFx once they exist)
-  function applyFx() { if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; }
+  let fx = null;   // { mirror, farShadow, seaDetail } (index.html hands them over with attachFx once they exist)
+  function applyFx() { if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; if (fx.seaDetail) fx.seaDetail.enabled = !!st.reflections; }
   applyScale(); applyShadows();
 
   // ---------- DOM ----------
@@ -241,10 +242,10 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
   fsBtn.addEventListener('click', () => { toggleFullscreen(); });
   document.addEventListener('fullscreenchange', fsSync); fsSync();
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F9' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFullscreen(); }
+    if (isAction(e, 'fullscreen') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFullscreen(); }
   }, true);
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F3' && !e.repeat) { e.preventDefault(); st.fps = !st.fps; commit(); }
+    if (isAction(e, 'fps') && !e.repeat) { e.preventDefault(); st.fps = !st.fps; commit(); }
   }, true); // capture phase so F3 works even while a panel control has focus
   window.addEventListener('resize', () => { applyScale(); showSize(); }); // setSize in the game's own handler keeps our pixel ratio
 

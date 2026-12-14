@@ -28,6 +28,7 @@ import { LOOT_PRICES } from './catch.js';
 import { ISLANDS } from './atlas.js';
 import { ENCOUNTERS } from './encounters.js';
 import { TACKLE_BY } from './tackle.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const DAY_SECONDS = 20 * 60;
@@ -623,7 +624,7 @@ export function createMissions({ state, world = null, boat = null, player = null
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) closeBoard(); e.preventDefault(); }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) closeBoard(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
   let unsub = null, wasPaused = false;

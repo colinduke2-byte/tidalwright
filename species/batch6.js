@@ -6,7 +6,8 @@ export default [
   // ---- marine mammals ----
   {
     id: 'sealion', name: 'California sea lion', latin: 'Zalophus californianus',
-    zones: ['kelp', 'reef'], depth: [1, 12], time: 'any', rarity: 'common',
+    // cold water only (Phase 9: Colin, the home sea is Caribbean); was kelp and reef
+    zones: ['kelp'], depth: [1, 12], time: 'any', rarity: 'common',
     size: [1.6, 2.4], weightK: 20, price: null, catch: NO,
     school: { size: [2, 3] }, behaviour: 'pod', protected: 'Sea lions are protected. Let them play and keep your spear down.',
     facts: [
@@ -54,7 +55,7 @@ export default [
   },
   {
     id: 'porpoise', name: 'Harbour porpoise', latin: 'Phocoena phocoena',
-    zones: ['kelp', 'flats'], depth: [1, 8], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [1, 8], time: 'any', rarity: 'common',
     size: [1.4, 1.8], weightK: 15, price: null, catch: NO,
     school: { size: [2, 3] }, behaviour: 'pod', protected: 'Porpoises are protected and shy. Let them go about their day.',
     facts: [
@@ -99,7 +100,7 @@ export default [
   },
   {
     id: 'graywhale', name: 'Gray whale', latin: 'Eschrichtius robustus',
-    zones: ['open', 'kelp', 'flats'], depth: [3, 12], time: 'day', rarity: 'common',
+    zones: ['kelp'], depth: [3, 12], time: 'day', rarity: 'common',
     size: [11, 14], weightK: 13, price: null, catch: NO,
     school: { size: [2, 2] }, behaviour: 'pod', protected: 'Gray whales are protected. Keep your distance.',
     facts: [
@@ -176,7 +177,7 @@ export default [
   },
   {
     id: 'elephantseal', name: 'Northern elephant seal', latin: 'Mirounga angustirostris',
-    zones: ['open', 'deep', 'kelp'], depth: [3, 40], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [3, 40], time: 'any', rarity: 'common',
     size: [3.0, 4.2], weightK: 22, price: null, catch: NO,
     school: null, behaviour: 'cruise', protected: 'Elephant seals are protected. They are huge and best left alone.',
     facts: [
@@ -318,7 +319,7 @@ export default [
   },
   {
     id: 'midshipman', name: 'Plainfin midshipman', latin: 'Porichthys notatus',
-    zones: ['kelp', 'flats'], depth: [1, 25], time: 'night', rarity: 'common',
+    zones: ['kelp'], depth: [1, 25], time: 'night', rarity: 'common',
     size: [0.2, 0.35], weightK: 12, price: { base: 1, perKg: 5 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'reef',
@@ -350,7 +351,7 @@ export default [
   },
   {
     id: 'searobin', name: 'Northern sea robin', latin: 'Prionotus carolinus',
-    zones: ['flats', 'kelp'], depth: [2, 30], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [2, 30], time: 'any', rarity: 'common',
     size: [0.25, 0.4], weightK: 13, price: { base: 2, perKg: 6 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'jig'] },
     school: null, behaviour: 'reef',
@@ -384,7 +385,7 @@ export default [
   },
   {
     id: 'stargazer', name: 'Northern stargazer', latin: 'Astroscopus guttatus',
-    zones: ['flats', 'kelp'], depth: [1, 25], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [1, 25], time: 'any', rarity: 'common',
     size: [0.3, 0.5], weightK: 16, price: { base: 1, perKg: 5 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'burrow',

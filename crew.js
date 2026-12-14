@@ -57,6 +57,7 @@ import { createStationDriver, boatRail } from './crew-stations.js';   // people 
 import { makeToonMaterial, PALETTE } from './shared.js';
 import { RIG, headSheetLead } from './ship.js';
 import { isLookCode, rigOptsFor } from './looks-char.js';
+import { held } from './controls-settings.js';   // the player's chosen keys
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // a friend at the helm sits on the same seat and leans as the local helmsman does
 
 const TAU = Math.PI * 2;
@@ -680,7 +681,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   }
   function shipKeys(pressed, anchorHere, reefFrom) {
     if (!pressed || !pressed.has) return;
-    const a = anchorHere && pressed.has('KeyX'), r = !!reefFrom && pressed.has('KeyR');
+    const a = anchorHere && held(pressed, 'anchor'), r = !!reefFrom && held(pressed, 'reef');
     if (!a && !r) return;
     const pl = planOf(), sel = reefFrom === 'helm' && pl ? pl.select : -1;
     if (mode === 'guest') {
@@ -754,8 +755,8 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
 
   function update(dt, t, input) {
     const keys = input && input.keys;
-    const kr = keys ? (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) : 0;
-    const kt = keys ? (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) : 0;
+    const kr = keys ? (held(keys, 'left') ? 1 : 0) - (held(keys, 'right') ? 1 : 0) : 0;
+    const kt = keys ? (held(keys, 'forward') ? 1 : 0) - (held(keys, 'back') ? 1 : 0) : 0;
     const nm = netMode();
     if (nm !== mode) switchMode(nm);
     const h0 = boat.heading;
@@ -781,7 +782,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
     const pressed = input && input.pressed;
 
     shipKeys(pressed, atHelm || (player.mode === 'crew' && !pinned() && my.lz > 2.0), mine);
-    if (pinned() && my.seat === 'look' && pressed && pressed.has && pressed.has('KeyQ')) callOut();
+    if (pinned() && my.seat === 'look' && pressed && pressed.has && held(pressed, 'pump')) callOut();
     // left the boat (over the side or ashore): give the place back
     const m = player.mode, tr = transitTo();
     if (my.want && !my.boarding && m !== 'helm' && m !== 'crew' && tr !== 'helm' && tr !== 'crew') { my.seat = null; ask(null); }

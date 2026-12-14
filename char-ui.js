@@ -21,6 +21,7 @@ import { buildCharacter, createAnimator } from './character.js';
 import { LOOK_TABLE, WARDROBE, ITEM, SLOTS, SLOT_NAME, SELLERS, RESCUE_GIFTS, FOUND, defaultLook, emptyChar, cleanChar, cleanLook, lookOpts, encodeLook,
   grant, buy, owns, shopList } from './looks-char.js';
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const PV = { w: 360, h: 470, k: (typeof window !== 'undefined' && window.devicePixelRatio >= 2) ? 2 : 1.5 };   // the picture, CSS px, drawn at k times that
 const IDLE_MS = 250;   // the idle in the picture ticks at 4 frames a second, only while the panel is open and visible
@@ -380,7 +381,7 @@ export function createCharLooks({ scene, state, player, renderer, menu = null, n
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Escape' || (e.code === 'KeyE' && mode !== 'make')) { if (!e.repeat) close(mode !== 'chest'); e.preventDefault(); }
+    if (e.code === 'Escape' || (isAction(e, 'interact') && mode !== 'make')) { if (!e.repeat) close(mode !== 'chest'); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
 

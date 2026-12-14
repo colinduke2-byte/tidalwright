@@ -1,7 +1,9 @@
 // Key bindings (controls-settings.js), node only: rebinding, clash detection, reset, the remap targets, and a bad or missing
-// saved entry falling back to the default key. Also the accessibility options' loader and the safe map markers.
+// saved entry falling back to the default key. How the game reads a moved key (isAction, actionCodes, held), hold or toggle,
+// and the labels hints show (the chosen key, or the controller button). Also the accessibility options' loader and the safe map markers.
 // node --import ./tests/zone/on-index.mjs tests/ui/keybinds.mjs
-import { createBindings, ACTIONS, KEYS_STORAGE, ACCESS_STORAGE, readAccess, codeLabel, refuseReason, isAction, held, SAFE_MARKERS, drawSafeMarker } from '../../controls-settings.js';
+import { createBindings, ACTIONS, KEYS_STORAGE, ACCESS_STORAGE, HOLD_STORAGE, HOLD_TOGGLE, readAccess, codeLabel, refuseReason, isAction, held, actionCodes, tokensFor, bindings, createHoldToggle, createLatch,
+  hintKey, hintFor, kbd, refreshKbd, setDevice, getDevice, setPadLabels, padLabel, SAFE_MARKERS, drawSafeMarker } from '../../controls-settings.js';
 
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
@@ -67,9 +69,49 @@ const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw 
 B = createBindings({ storage: throwing });
 ok('blocked storage: defaults, and a rebind still works for the session', B.get('anchor') === 'KeyX' && B.set('anchor', 'KeyN').ok && B.get('anchor') === 'KeyN');
 
-// isAction / held read the default code (what the remap layer hands on), plus the fixed extra keys
-ok('isAction matches the default code and the fixed extras', isAction({ code: 'KeyX' }, 'anchor') && isAction({ code: 'Tab' }, 'bag') && isAction({ code: 'KeyI' }, 'bag') && !isAction({ code: 'KeyN' }, 'anchor'));
-ok('held reads a set of codes', held(new Set(['ArrowUp']), 'forward') && held(new Set(['KeyW']), 'forward') && !held(new Set(['KeyS']), 'forward'));
+// how the game reads keys: isAction answers to the player's key; index.html's held-key set holds action tokens (actionCodes)
+ok('isAction: the default key and the fixed extras', isAction({ code: 'KeyX' }, 'anchor') && isAction({ code: 'Tab' }, 'bag') && isAction({ code: 'KeyI' }, 'bag') && !isAction({ code: 'KeyN' }, 'anchor'));
+ok('held reads a set of tokens, with the fixed extras', held(new Set(['ArrowUp']), 'forward') && held(new Set(['KeyW']), 'forward') && !held(new Set(['KeyS']), 'forward') && !held(null, 'forward'));
+ok('actionCodes: a default key stands for its own action; a key that is no action passes as it is', JSON.stringify(actionCodes('KeyX')) === '["KeyX"]' && JSON.stringify(actionCodes('Escape')) === '["Escape"]' && JSON.stringify(actionCodes('ArrowUp')) === '["ArrowUp"]');
+bindings.set('anchor', 'Semicolon');
+ok('moved: isAction answers to the new key only', isAction({ code: 'Semicolon' }, 'anchor') && !isAction({ code: 'KeyX' }, 'anchor'));
+ok('moved: the new key gives the action token, the old key gives nothing', JSON.stringify(actionCodes('Semicolon')) === '["KeyX"]' && JSON.stringify(actionCodes('KeyX')) === '[]');
+ok('moved: a held-key set filled from the new key reads as the action', held(new Set(actionCodes('Semicolon')), 'anchor') && !held(new Set(actionCodes('KeyX')), 'anchor'));
+bindings.set('map', 'Digit8');
+ok('moved: panel keys stay theirs (Digit1 is still the spear and nothing else; Enter passes through)', JSON.stringify(actionCodes('Digit1')) === '["Digit1"]' && JSON.stringify(actionCodes('Enter')) === '["Enter"]');
+bindings.set('reef', 'KeyE');
+ok('a shared key stands for both actions', JSON.stringify(actionCodes('KeyE').sort()) === '["KeyE","KeyR"]' && isAction({ code: 'KeyE' }, 'reef') && isAction({ code: 'KeyE' }, 'interact'));
+bindings.set('forward', 'KeyI'); bindings.set('bag', 'KeyB');
+ok('tokensFor keeps a module to its own actions (a telescope turning on the move keys)', JSON.stringify(tokensFor('KeyI', ['forward', 'back'])) === '["KeyW"]' && tokensFor('KeyW', ['forward']).length === 0 && JSON.stringify(tokensFor('ArrowUp', ['forward'])) === '["ArrowUp"]');
+ok('hints show the chosen key', hintKey('X') === ';' && hintKey('M') === '8' && hintKey('W') === 'I' && hintKey('Esc') === 'Esc' && hintKey('Left mouse') === 'Left mouse' && hintFor('anchor') === ';');
+setPadLabels({ interact: 'X', anchor: 'D-pad up', forward: 'Left stick', use: 'RT', aim: 'LT', bag: 'Y', pause: 'Menu', tool: 'RB' });
+ok('on the keyboard, hints keep showing keys', getDevice() === 'keys' && hintKey('E') === 'E' && hintKey('Left mouse') === 'Left mouse');
+setDevice('pad');
+ok('on a controller, hints show its buttons (mouse buttons and Tab and Esc too)', hintKey('E') === 'X' && hintKey('X') === 'D-pad up' && hintKey('W') === 'Left stick' && hintKey('Left mouse') === 'RT' && hintKey('Right mouse') === 'LT' && hintKey('Tab') === 'Y' && hintKey('Esc') === 'Menu' && padLabel('tool') === 'RB');
+ok('on a controller, an action with no button keeps its key', hintKey('H') === 'H' && hintKey('Q') === 'Q');
+const shown = [{ dataset: { k: 'E' }, textContent: 'E' }, { dataset: { k: 'H' }, textContent: 'H' }];
+ok('kbd writes the live label and remembers which hint it is', kbd('E') === '<kbd data-k="E">X</kbd>' && kbd('"<') === '<kbd data-k="&quot;&lt;">"<</kbd>');
+ok('refreshKbd brings hints already on screen up to date', refreshKbd({ querySelectorAll: () => shown }) === 1 && shown[0].textContent === 'X' && shown[1].textContent === 'H' && refreshKbd(null) === 0);
+setDevice('keys'); setPadLabels({}); bindings.resetAll();
+ok('reset: back to the default keys', isAction({ code: 'KeyX' }, 'anchor') && JSON.stringify(actionCodes('KeyM')) === '["KeyM"]');
+
+// hold or toggle
+let hs = mem(); let HT = createHoldToggle({ storage: hs });
+ok('hold or toggle: hold everywhere at first', HOLD_TOGGLE.every((h) => !HT.isToggle(h.id)) && HOLD_TOGGLE.map((h) => h.id).join() === 'sprint,dive,pump,aim');
+HT.set('sprint', true); HT.set('aim', true);
+ok('hold or toggle: a choice is kept under its own storage key and loads again', JSON.parse(hs.getItem(HOLD_STORAGE)).sprint === 'toggle' && createHoldToggle({ storage: hs }).isToggle('aim') && !createHoldToggle({ storage: hs }).isToggle('dive'));
+ok('hold or toggle: an unknown action is refused', HT.set('map', true) === false && !HT.isToggle('map'));
+ok('hold or toggle: a damaged entry means hold', !createHoldToggle({ storage: mem({ [HOLD_STORAGE]: '{x' }) }).isToggle('sprint'));
+// the latch: a toggled key is held from the first press to the second
+const L = createLatch((c) => c === 'ShiftLeft');
+const seq = (evs) => evs.map(([t, c, r]) => L.step(t, c, !!r)).join(' ');
+ok('latch: first press passes, its key-up is kept back (the key stays held)', seq([['keydown', 'ShiftLeft'], ['keydown', 'ShiftLeft', 1], ['keyup', 'ShiftLeft']]) === 'pass swallow swallow');
+ok('latch: second press lets it go (one key-up sent), its repeats and key-up are kept back', seq([['keydown', 'ShiftLeft'], ['keydown', 'ShiftLeft', 1], ['keyup', 'ShiftLeft']]) === 'release swallow swallow');
+ok('latch: after that the next press holds again', seq([['keydown', 'ShiftLeft']]) === 'pass' && L.latched.join() === 'ShiftLeft');
+ok('latch: focus lost lets every held key go', JSON.stringify(L.clear()) === '["ShiftLeft"]' && L.latched.length === 0);
+ok('latch: other keys pass untouched', seq([['keydown', 'KeyW'], ['keyup', 'KeyW'], ['keydown', 'KeyE', 1]]) === 'pass pass pass');
+ok('latch: a toggle key pressed while a panel is open passes but does not latch', L.step('keydown', 'ShiftLeft', false, false) === 'pass' && L.latched.length === 0 && L.step('keyup', 'ShiftLeft') === 'pass');
+ok('latch: once latched, a press in a panel still lets it go', L.step('keydown', 'ShiftLeft') === 'pass' && L.step('keyup', 'ShiftLeft') === 'swallow' && L.step('keydown', 'ShiftLeft', false, false) === 'release' && L.step('keyup', 'ShiftLeft') === 'swallow' && L.latched.length === 0);
 
 // accessibility options
 ok('accessibility: missing entry gives the defaults', JSON.stringify(readAccess(mem())) === JSON.stringify({ text: 1, captions: false, markers: 'standard' }));
