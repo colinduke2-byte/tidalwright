@@ -343,3 +343,16 @@ Unfinished work saved on GitHub, to review and merge:
   any) are not hidden, only the page's display is; the free camera does not stop at walls or hulls, only at the ground and
   the sea floor; no lens with a long reach (zoom stops at 15 degrees).
 
+## Reef zones (wip/p9-reefzones, 14 December 2026)
+Done: sand halos round the home lagoon heads and patch reefs (no turtle grass on them); no more straight step in the
+20 m floor south-west of the home reef (the fore-reef shaping box was too small); `reefApi.crestLine()` for the surf
+work; the west fringe ends raggedly instead of in a rectangle. Home kelp was already gone (Dec 9). Node tests:
+tests/reef/zones-node.mjs, tests/coral/fringe-node.mjs. Numbers: REEFZONE (reef.js), FRINGE (corals.js).
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls (home reef triangles went down, 1.31 M to 1.24 M).
+- Zero console errors on a normal start, and a co-op host plus join near the home reef.
+- Look from the boat and on a dive: halos read as soft pale rings, not stencilled circles; the west fringe outline from
+  the surface (its flat colour patches still show from the boat); re-shoot the home reef showcase shots.
+Left as it was, on purpose: the home crest stays about 1.3 m down (not "just awash"), because the reef box keeps boats
+off ground shallower than 1.15 m; the wall foot stays at 15 m because the cave is built on it. Zoning the atoll and the
+cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
