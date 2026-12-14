@@ -261,8 +261,8 @@ Unfinished work saved on GitHub, to review and merge:
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
 
 ## Difficulty helpers (wip/p9-assist, 14 December 2026)
-- Landed: four helpers, all off by default, in a Helpers section of their own in Settings (assist.js, below the graphics and
-  sound rows) and behind a "Helpers for a new game" button on the title screen that opens that section. They are the
+- Landed: four helpers, all off by default, in a Helpers section of their own in Settings (assist.js, after the graphics and
+  sound rows, ahead of Accessibility and Keys) and behind a "Helpers for a new game" button on the title screen that opens that section. They are the
   player's choice on this computer (localStorage tidewright.assist.v1), so they hold for every game and each co-op player
   keeps their own. Aim assist: the spear locks on within 15 degrees or 1.6 m of the aim (7.5 degrees and 0.9 m without it)
   and a locked fish is hit 15 cm wider (player.js reads player.aimAssist). Easier fish fights: fight.js EASE, the line acts
@@ -277,4 +277,5 @@ Unfinished work saved on GitHub, to review and merge:
   says what is on; the spear lock ring reaching farther with aim assist, from the deck and diving; the breath bar and the
   depth gauge with longer breath; a solo sail with auto-trim and no winch, and trimming by hand over it; hosting co-op with
   auto-trim on; demo-check (zero console errors, perf budget unchanged).
-- Not covered: big fish fought on the spear line (spear.js kit.fight) are not eased; the helpers do not change achievements.
+- Not covered: big fish fought on the spear line (spear.js kit.fight) are not eased (fly fishing shares the rod fight, so it
+  is); the Dive gear page's "Breath now" still shows the breath without the helper; the helpers do not change achievements.

@@ -86,7 +86,11 @@ export function createAssist({ player = null, boat = null, menu = null, state = 
   let breathK = 1;
   const save = () => { try { store && store.setItem(ASSIST_STORAGE, JSON.stringify(opts)); } catch (e) { /* storage blocked */ } };
   const listeners = new Set();
-  function apply() { breathK = applyAssist(opts, { player, boat }); sync(); if (menu && menu.onTitle && menu.refresh) menu.refresh(); for (const f of listeners) f({ ...opts }); }
+  function apply() {
+    breathK = applyAssist(opts, { player, boat }); sync();
+    if (menu && menu.view === 'title' && menu.refresh) menu.refresh();   // (not in the settings view: a redraw there takes the focus off the panel)
+    for (const f of listeners) f({ ...opts });
+  }
 
   // longer breath: wrap the breath the game already works out (gear, training, food, Survival meters)
   if (player) {
@@ -102,12 +106,13 @@ export function createAssist({ player = null, boat = null, menu = null, state = 
     const panel = document.getElementById(panelId); if (!panel || sec) return !!sec;
     const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
     sec = document.createElement('div'); sec.className = 'twas-sec'; sec.id = 'twasSec';
-    sec.innerHTML = `<h3 id="twasH">Helpers</h3>
+    sec.innerHTML = `<h3 id="twasH" tabindex="-1">Helpers</h3>
       <p class="twg-note">Make spearfishing, fish fights, diving and sailing easier. They work in every game on this computer and can be changed at any time.</p>
       ${HELPERS.map((h) => `<div class="twg-row"><label for="twas-${h.id}">${h.name}</label><input id="twas-${h.id}" type="checkbox" data-id="${h.id}">
         <div class="twg-note twg-full">${h.note}</div></div>`).join('')}
       <button type="button" class="twas-btn" id="twasOff">Turn all helpers off</button>`;
-    panel.appendChild(sec);
+    const before = panel.querySelector('.twset-sec');   // ahead of Accessibility and the long Keys list (controls-settings.js), after Sound
+    if (before) panel.insertBefore(sec, before); else panel.appendChild(sec);
     sec.addEventListener('change', (e) => {
       const id = e.target && e.target.dataset ? e.target.dataset.id : null;
       if (!id || !(id in ASSIST_DEFAULTS)) return;
@@ -135,7 +140,7 @@ export function createAssist({ player = null, boat = null, menu = null, state = 
       if (!build() || !sec) return;
       sec.scrollIntoView({ block: 'start' });
       sec.classList.add('twas-flash'); setTimeout(() => sec && sec.classList.remove('twas-flash'), 1600);
-      const first = sec.querySelector('input'); if (first) first.focus({ preventScroll: true });
+      const h = sec.querySelector('#twasH'); if (h) h.focus({ preventScroll: true });   // the heading, not a switch: a Space still held could tick it
     },
   };
   if (menu && Array.isArray(menu.extras)) { menu.extras.push(extra); if (menu.refresh) menu.refresh(); }

@@ -41,7 +41,7 @@ const ROOT = new URL('../../', import.meta.url).pathname;
 {
   const store = memStore(), refreshed = [];
   const player = { breathSeconds: () => 52.5 }, boat = { autoTrim: false };
-  const menu = { extras: [], onTitle: true, refresh: () => refreshed.push(1), act: () => {} };
+  const menu = { extras: [], onTitle: true, view: 'title', refresh: () => refreshed.push(1), act: () => {} };
   const a = createAssist({ player, boat, menu, storage: store });
   ok('with every helper off the breath is exactly what the game works out', player.breathSeconds() === 52.5);
   ok('the title screen gets one extra button, shown on the title only', menu.extras.length === 1 && menu.extras[0].show('title') === true && menu.extras[0].show('pause') === false && menu.extras[0].sub === 'All off');
@@ -49,6 +49,9 @@ const ROOT = new URL('../../', import.meta.url).pathname;
   ok('longer breath: the same breath times ' + ASSIST.breath, Math.abs(player.breathSeconds() - 52.5 * ASSIST.breath) < 1e-9, player.breathSeconds().toFixed(2) + ' s');
   ok('the choice is saved and read back', readAssist(store).breath === true && createAssist({ player: {}, storage: store }).options.breath === true);
   ok('the title button follows the choice', menu.extras[0].sub === 'On: longer breath' && refreshed.length > 0);
+  menu.view = 'settings'; const n0 = refreshed.length; a.set({ fight: true }); a.set({ fight: false });
+  ok('no menu redraw while Settings is open (it would take the focus off the panel)', refreshed.length === n0);
+  menu.view = 'title';
   a.set({ trim: true, aim: true });
   ok('auto-trim and aim assist reach the boat and the player', boat.assistTrim === true && player.aimAssist === ASSIST.aim);
   a.reset();
