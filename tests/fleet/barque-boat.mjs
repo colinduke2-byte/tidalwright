@@ -1,7 +1,7 @@
 // The four-masted barque's ship's boat (shipsboat.js, ship.js buildShipsBoat; barque.js rig.shipsBoat), headless in node:
 //   node --import ./tests/zone/on-index.mjs tests/fleet/barque-boat.mjs
 // The barque carries the dinghy on chocks over her boat's hatch amidships (on her raised deck, inside her rails, clear of the
-// hatch, between the mizzen and the mainmast); the brigantine carries one too (tests/fleet/brig-boat.mjs), and no other boat.
+// hatch, between the mizzen and the mainmast); the brigantine carries one too (tests/fleet/brig-boat.mjs), and the expedition ketch her tender (tests/fleet/ketch-tender.mjs).
 // The same flow as the brigantine's: at anchor it is lowered alongside (the player's boat becomes the
 // dinghy through the shipyard's tender, oars out), the ship stays at her anchor as a model of her own with the boat on deck
 // hidden; the boat cannot be rowed into her side; it is hoisted only alongside and slow, and then the boat is the ship again
@@ -17,12 +17,12 @@ const { RIG, refitBoatModel } = SHIP;
 const { tierOf, applyTune } = await import('../../shipyard.js');
 const { createShipsBoat, shipsBoatOf, SHIPS_BOAT } = await import('../../shipsboat.js');
 const { createRowing } = await import('../../rowing.js');
-const B = tierOf('barque'), BR = tierOf('brig'), DINGHY = tierOf('dinghy'), G = RIG[B];
+const B = tierOf('barque'), BR = tierOf('brig'), KE = tierOf('ketch'), DINGHY = tierOf('dinghy'), G = RIG[B];
 let fails = 0;
 const check = (ok, text, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${!ok && extra !== undefined ? ' ' + JSON.stringify(extra) : ''}`); if (!ok) fails++; };
 
 // ── the boat on her deck ──
-for (let t = 0; t < RIG.length; t++) if (t !== B && t !== BR) check(!shipsBoatOf(t), `${t}: carries no ship's boat`);
+for (let t = 0; t < RIG.length; t++) if (t !== B && t !== BR && t !== KE) check(!shipsBoatOf(t), `${t}: carries no ship's boat`);
 const q = shipsBoatOf(B);
 check(q && q.tier === DINGHY, `the barque carries the dinghy (tier ${q && q.tier})`);
 const scene0 = new THREE.Scene(), ocean0 = createOcean(scene0), boat0 = createBoat(scene0, ocean0), model0 = boat0.debug.model;

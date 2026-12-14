@@ -3,6 +3,7 @@
 // Everything about her that is not shared with the other boats lives here: her numbers (one table, KETCH, for the economy
 // agent to tune), her lines and rig for ship.js (KETCH.rig, appended to RIG), her shipyard entry (KETCH.yard, appended to
 // TIERS), her cabin (KETCH.cabin, cabins.js), and her own gear on deck (buildKetchGear, called from ship.js refitBoatModel).
+// Her tender is the ship's boat of ship.js and shipsboat.js (rig.shipsBoat), not gear of her own.
 // This module imports nothing of the game (ship.js imports it), so her tier number is looked up where it is used:
 // tierOf('ketch') in shipyard.js.
 //
@@ -17,7 +18,9 @@
 //   stores     big water and food stores: the survival water cask holds 200 litres (modes.js caskLitres); a hired skipper charges skipperFee
 //              of his usual fee and loses only stormDelayK of the usual time to bad weather; sleeping aboard her, you
 //              are woken only by weather above sleepStorm (the other boats wake you at 0.55).
-//   tender     a small rowing tender upside down in chocks on her foredeck (looks only).
+//   tender     her ship's boat (rig.shipsBoat): the dinghy right way up on two chocks on her foredeck, between the mainmast and
+//              the windlass. At anchor, E by it on deck lowers it over her port side and you row ashore; come back alongside,
+//              slow, and E hoists it aboard (shipsboat.js, as on the brigantine and the barque).
 import * as THREE from 'three';
 
 export const KETCH = {
@@ -28,7 +31,7 @@ export const KETCH = {
   // ── her shipyard entry (shipyard.js appends it to TIERS; stats measured by tests/yard/polars.mjs --tier=<tierOf('ketch')>) ──
   yard: {
     id: 'ketch', name: 'Expedition ketch', price: 32000, crew: 4, holdK: 3.4, lengthM: 15,
-    text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any boat but the square-rigged ships and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on deck.',
+    text: 'A 15 metre gaff ketch built for long voyages and research: a deep long keel, a mizzen mast aft of the main, a staysail and a jib on a bowsprit, a wheelhouse and a deckhouse with a lab below. She handles a gale better than any boat but the square-rigged ships and is good all round, though not the fastest at anything. Her lab bench makes the scientist\'s photo requests one star easier and pays 50% more for research while you are within 300 metres of her. Her big stores hold a 200 litre water cask, make a hired skipper 25% cheaper and half as slowed by bad weather, and let you sleep aboard through rougher weather. She carries a tender on her foredeck: at anchor, lower it and row ashore.',
     tune: { hull: 1.4, acc: 0.46, turn: 0.6, turnLag: 0.54, flow: 3.4, heel: 0.6, lee: 0.84, knock: 0.4, gale: 3.5, point: -0.06 }, K: 0.95,
     polar: { close: 0.78, free: 1.1, run: 0.85 },
     stats: { speed: 11.0, turn: 8.5, accel: 11.1, heel: 10 },   // measured: polars.mjs, 14 knots of wind
@@ -56,14 +59,15 @@ export const KETCH = {
     cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 0.95, h: 0.95, dog: true },
       { z0: 2.3, z1: 4.9, w: 0.95, h: 0.62, ports: [2.8, 3.5, 4.2], roofDark: true, sky: 3.9, door: true, flueZ: 4.3 },
       { z0: 7.5, z1: 8.15, w: 0.5, h: 0.12, low: true }],
-    boxes: [{ x: 0.72, z0: 6.6, z1: 9.1 }],
+    boxes: [{ x: 0.82, z0: 6.3, z1: 9.95 }],   // her tender on its chocks on the foredeck (crew.js keeps the crew off it)
     smoker: { x: 1.22, z: -0.8 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
-    fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)   // the tender in her chocks on the foredeck (crew.js keeps the crew off it)
+    fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)
     post: 0.8, plateY: 0.62,   // her rudder stock shows under the counter; her name sits high on her short transom
-    rudderK: 1.3,   // her rudder hangs on the heel of her long keel (hulls.js OWN_KEELS) and stops at its foot (drawn only; ship.js reads keelK for the blade elsewhere)
+    rudderK: 1.3,
+    // her tender, the ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks on her foredeck, its stern just
+    // forward of the mainmast's fife rail and its bow over the windlass (tests/fleet/ketch-tender.mjs measures the gaps), lowered to port
+    shipsBoat: { small: 'dinghy', z: 8.1, clear: 0.42, side: 1, chocks: [-0.95, 0.8] },   // her rudder hangs on the heel of her long keel (hulls.js OWN_KEELS) and stops at its foot (drawn only; ship.js reads keelK for the blade elsewhere)
   },
-  // the tender: where she lies upside down on the foredeck, and her size (m)
-  tender: { z0: 6.7, len: 2.3, beam: 1.0 },
   // her cabin below the deckhouse (cabins.js SPECS): standing headroom, the saloon aft, the lab bench on the forward bulkhead
   cabin: { sole: -0.6, za: 2.36, zf: 5.1, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.5 },
 };
@@ -77,16 +81,19 @@ export const labNow = () => (KETCH_NOW.near(KETCH.lab.near) ? KETCH.lab : null);
 export const labStars = (need, lab) => (lab ? Math.max(1, need - lab.starsLess) : need);
 /** A research fee with the lab (or null). */
 export const labFee = (coins, lab) => (lab ? Math.round(coins * lab.pay) : coins);
+/** Out in her tender near her: the ship's boat is out (sb: state.g.shipsBoat, shipsboat.js, where she lies at anchor), it came
+ *  off the ketch (tierId: the shipyard id of sb.tier), and (x, z) is within m metres of her. shipyard.js KETCH_NOW.near uses it. */
+export const tenderNear = (sb, tierId, x, z, m) => !!(sb && sb.out && tierId === KETCH.id && Math.hypot(x - sb.x, z - sb.z) < m);
 /** Her stores' numbers when the shipyard entry t (TIERS[i]) is the ketch, else null (travel.js). */
 export const storesOf = (t) => (t && t.id === KETCH.id ? KETCH.stores : null);
 
 Object.assign(KETCH.row, { hull: KETCH.yard.tune.hull, acc: KETCH.yard.tune.acc, turn: KETCH.yard.tune.turn });
 
-const BRONZE = '#a8743c', OAK = '#8a5a2e', TENDER = '#2f5d4e', CASK = '#7a5230', HOOP = '#3c3a36';
+const BRONZE = '#a8743c', OAK = '#8a5a2e', CASK = '#7a5230', HOOP = '#3c3a36';
 
 /** Her own gear on deck. B, D: the hull batch and the details batch; G: her RIG entry; K: ship.js's kit; glass: lit panes. */
 export function buildKetchGear(B, D, G, K, glass) {
-  const { V, C } = K, dy = K.deckHeight, T = KETCH.tender, houses = G.houses;
+  const { V, C } = K, dy = K.deckHeight, houses = G.houses;
   const tag = (n) => { B.tag('ketch' + n); D.tag('ketch' + n); };
   // Dorades: cowl vents on boxes on the deckhouse roof (two) and the wheelhouse roof (two), turned aft into the wind's lee.
   tag('dorades');
@@ -101,22 +108,7 @@ export function buildKetchGear(B, D, G, K, glass) {
   };
   { const h = houses[1]; for (const sx of [1, -1]) cowl(sx * 0.3, h.z1 - 0.28, true, 1); }
   { const h = houses[0]; for (const sx of [1, -1]) cowl(sx * 0.3, h.z0 + 0.42, true, -1); }
-  // The tender: a small clinker rowing boat upside down in two oak chocks on the foredeck, lashed down.
-  tag('tender');
-  const tz0 = T.z0, tz1 = T.z0 + T.len, tc = (tz0 + tz1) / 2, ty = dy(tc) + 0.42;   // (at her middle: the deck sweeps up under her bow, and the forehatch stays under her)
-  for (const z of [tz0 + 0.45, tz1 - 0.5]) B.box(T.beam * 0.9, 0.24, 0.1, OAK, 0, dy(z) + 0.12, z);
-  { // her hull upside down: half a stretched sphere, keel up, flattened at the transom end
-    const g = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < 0) p.setZ(i, z * 0.72); }   // the transom end (aft) blunter
-    g.computeVertexNormals();
-    B.geo(g, TENDER, B.at(0, ty, tc, Math.PI, 0, 0, T.beam / 2, 0.36, T.len / 2));
-    B.geo(new THREE.TorusGeometry(1, 0.03, 4, 18), C.trim, B.at(0, ty - 0.01, tc, Math.PI / 2, 0, 0, T.beam / 2, T.len / 2, 1));   // her gunwale
-    B.box(0.05, 0.04, T.len * 0.94, C.trim, 0, ty + 0.36, tc + 0.05);   // her keel
-    for (const z of [tz0 + 0.45, tz1 - 0.5]) D.rod(V(-T.beam / 2 - 0.02, dy(z) + 0.02, z), V(0, ty + 0.38, z), 0.012, 0.012, C.rope, 3).rod(V(0, ty + 0.38, z), V(T.beam / 2 + 0.02, dy(z) + 0.02, z), 0.012, 0.012, C.rope, 3);
-    // her oars lashed alongside on the deck
-    for (const sx of [1, -1]) D.rod(V(sx * (T.beam / 2 + 0.12), dy(tc) + 0.05, tz0 - 0.1), V(sx * (T.beam / 2 + 0.12), dy(tc) + 0.05, tz1 + 0.1), 0.02, 0.02, K.SPRUCE, 5, true);
-  }
+  // (Her tender is the ship's boat, rig.shipsBoat: ship.js buildShipsBoat draws it on its chocks.)
   // Water casks in chocks on each side deck, abreast of the deckhouse's forward half: part of her big stores.
   tag('casks');
   for (const sx of [1, -1]) for (const z of [houses[1].z1 - 1.15, houses[1].z1 - 0.5]) {   // (forward on the house's sides, clear of the sweeps worked abreast of its after end)
