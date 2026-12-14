@@ -376,7 +376,7 @@ function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls in
   return b;
 }
 function turtleGrass(seed) {
-  const b = new GB(seed), r = b.rng, dark = C('#3f8a4a'), light = C('#b9e07a'), tc = new THREE.Color();
+  const b = new GB(seed), r = b.rng, dark = C('#3e6b3a'), light = C('#8fa860'), tc = new THREE.Color();
   for (let i = 0, nb = lq(9, 5); i < nb; i++) {
     const a = r() * TAU, d = r() * 0.35, yaw = r() * TAU, h = 0.4 + r() * 0.55, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
     for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.05 * (1 - s * 0.6)); }

@@ -33,7 +33,7 @@ export const KIT_SIZE = {   // kind: [tallest, widest]
   encrust: [0.15, 2.0], coralline: [0.15, 2.0], grass: [0.8, 0.8], pen: [0.5, 0.3], black: [2.0, 1.5], cup: [0.25, 1.0],
   bleached: [1.5, 3.0], dead: [1.0, 2.0], rubble: [0.2, 2.4],
 };
-export const KIT_BIG = { brain: [1.8, 3.6], star: [3.0, 6.0], elkhorn: [2.0, 4.5], barrel: [2.4, 2.4] };
+export const KIT_BIG = { brain: [1.8, 3.6], star: [3.0, 6.0] };
 // Which kinds lead each reef type (a site's three dominants come from its own list) and which signature feature
 // each type can carry. Missing kinds are only ever ones outside the type's list.
 export const HABITAT_DOMINANT = {
@@ -962,7 +962,7 @@ function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
       else if (DEAD_SWAP[key] && r() < 0.7) { key = 'dead'; v = 0; }
     }
     const k = CORAL_KINDS[key], y = o.y ?? top(x, z), s0 = o.s ?? mix(k.s[0], k.s[1], r());
-    const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h, o.big ? k.bigCap : k.sCap); if (s < 0.15 || !Number.isFinite(y)) return null;
+    const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h, o.big ? k.bigCap : k.sCap); if (s < Math.min(0.15, k.s[0] * 0.5) || !Number.isFinite(y)) return null;
     const foot = (k.foot ?? 0.5) * s;
     if (o.occ !== false && k.occ !== false) { if (!occFree(x, z, foot)) return null; occAdd(x, z, foot); }
     if (o.up) _u.copy(o.up); else { normalAt(x, z, y); _u.copy(UPV).lerp(_n, o.align ?? k.align ?? 0.4).normalize(); }

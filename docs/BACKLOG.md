@@ -282,3 +282,12 @@ Unfinished work saved on GitHub, to review and merge:
   3.3 while `place()` caps it at about 1.77 (as on main). `colorFor()` still gives shallow fire-flagged kinds the mustard
   fire palette 60 percent of the time. Once D switches the home reef to the shared kit, the rest of reef.js's coral
   builders can go.
+- Also for D, from the review: the signature stands (elkhornStand, pillarField, barrelGrove, staghornMaze, fanGate, the
+  great plates) ask for scales above each kind's cap, so every colony in a stand now lands on the same scale; give them
+  scales inside the range, or `big: true` with a KIT_BIG entry. Under-ledge cup corals use `free: true` at scale 0.8 to
+  1.4 (about 0.30 m tall and 1.1 m wide, a little over the real 0.25 and 1.0). reef.js `put()` in buildSiteGen still drops
+  corals below scale 0.15 (some brains and anemones now); corals.js's placer now allows down to half a kind's smallest
+  scale. The grand brain signature (now 3.6 m across) can land on the home fringe near the bigger old brain (4.9 m).
+- Coral sites now hold about 8 percent fewer colonies than on main (the new recipes grow fewer sea rods and rope
+  sponges) and fewer host anemones on the ring crest (7, was 21). Corals smaller than about 0.75 m get no collider, as
+  before, so divers now pass through more of them. The clam material and palette entry in reef.js are unused leftovers.

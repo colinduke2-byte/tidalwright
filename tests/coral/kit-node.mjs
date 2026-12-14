@@ -28,7 +28,7 @@ for (const key of Object.keys(K)) {
   if (d.w + 1e-6 < gw * 1.1 - 0.01) fail(`${key} w ${d.w} is below its shape (${(gw * 1.1).toFixed(2)} m)`);
   if (d.h > gh * syMax * 1.15 + 0.02) fail(`${key} h ${d.h} is far above its shape (${(gh * syMax).toFixed(2)} m): the caps would be too tight`);
   const sTop = Math.min(d.s[1], d.sCap), tall = sTop * gh * syMax, wide = sTop * gw * 1.1;
-  if (d.s[1] > d.sCap + 1e-6) fail(`${key} scale range ${d.s[1]} goes past its cap ${d.sCap.toFixed(2)} (hand-placed corals use the range uncapped)`);
+  if (d.s[1] > d.sCap + 1e-6) fail(`${key} scale range ${d.s[1]} goes past its cap ${d.sCap.toFixed(2)} (hand-placed corals use the range uncapped; the placer's free: true uses the scale it is given)`);
   if (tall > size[0] + 0.01) fail(`${key} grows ${tall.toFixed(2)} m tall, real tallest ${size[0]} m`);
   if (wide > size[1] + 0.01) fail(`${key} grows ${wide.toFixed(2)} m wide, real widest ${size[1]} m`);
   const big = C.KIT_BIG[key];
@@ -40,6 +40,7 @@ const tallKinds = Object.keys(K).filter((k) => C.KIT_SIZE[k]?.[0] > 1.6);
 for (const k of tallKinds) if (!['pillar', 'whip', 'black', 'barrel'].includes(k)) fail(k + ' is allowed taller than 1.6 m');
 
 // 2. triangle budgets unchanged
+for (const key of Object.keys(K)) if (!TRIS[key] || TRIS[key].length !== B[key].length) fail(key + ' has no triangle budget for each of its shapes');
 for (const [key, list] of Object.entries(TRIS)) list.forEach(([hi, lo], v) => {
   const b = B[key][v]; if (!b) return fail(key + ' variant ' + v + ' missing');
   if (b.tris > hi) fail(`${key}[${v}] full detail ${b.tris} triangles, budget ${hi}`);
@@ -58,8 +59,8 @@ for (const t of types) for (let seed = 1; seed <= 60; seed++) {
   if (JSON.stringify(R) !== JSON.stringify(C.reefRecipe(t, seed))) fail(t + ' recipe not deterministic');
 }
 const seen = new Set();
-for (const s of C.REEF_SPOTS) seen.add(JSON.stringify([s.type, C.reefRecipe(s.type, s.seed).dominant, C.reefRecipe(s.type, s.seed).signature]));
-if (seen.size < C.REEF_SPOTS.length) fail('two reef spots share a recipe');
+for (const s of C.REEF_SPOTS) seen.add(JSON.stringify([C.reefRecipe(s.type, s.seed).dominant, C.reefRecipe(s.type, s.seed).signature]));
+if (seen.size < C.REEF_SPOTS.length) fail('two reef spots share dominant kinds and a signature');
 
 // 4. palette: hard corals stay in earth tones (low to mid saturation, warm or olive hue); accents live on sponges, fans, cups
 const src = (await import('node:fs')).readFileSync(new URL('../../corals.js', import.meta.url), 'utf8');
@@ -75,6 +76,9 @@ if (earth < all * 0.8) fail('fewer than 80% of hard coral colours are earth tone
 // sea grass reads olive, not lime
 const g = src.match(/seaGrass\(seed\) \{[^\n]*\n[^\n]*dark = C\('(#[0-9a-f]{6})'\), light = C\('(#[0-9a-f]{6})'\)/i);
 if (!g) fail('sea grass colours not found'); else { new THREE.Color(g[2]).getHSL(hsl, THREE.SRGBColorSpace); if (hsl.s > 0.45) fail('sea grass too bright ' + g[2]); }
+const rsrc = (await import('node:fs')).readFileSync(new URL('../../reef.js', import.meta.url), 'utf8');
+const rg = rsrc.match(/turtleGrass\(seed\) \{[^\n]*\n[^\n]*dark = C\('(#[0-9a-f]{6})'\), light = C\('(#[0-9a-f]{6})'\)/i);
+if (!rg) fail('reef.js sea grass colours not found'); else { new THREE.Color(rg[2]).getHSL(hsl, THREE.SRGBColorSpace); if (hsl.s > 0.45) fail('reef.js sea grass too bright ' + rg[2]); }
 
 // 5. the home reef's own kit (reef.js) keeps the same real sizes, and grows no Indo-Pacific shapes
 const RB = (await import('../../reef.js')).reefKitBounds();
