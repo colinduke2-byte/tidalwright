@@ -29,6 +29,7 @@ const C = (h) => new THREE.Color(h);
 export const REEFZONE = {
   haloW: [2.2, 0.55],   // sand halo round a lagoon head or patch reef: width in m = base + this times the head's radius
   haloPaint: 0.85,      // how far the halo paints the floor toward clean sand (0..1)
+  haloGrass: 0.3,       // no turtle grass where the halo is at least this strong (reef.js and world.js scenery)
   crestS: -19,          // the crest top sits this many m landward of the fore-reef edge (see foreReef: hC peaks at s = -19)
   crestPhi: [2.7, 4.3],     // the crest runs along this arc of the reef frame (radians; PI faces the open sea)
   crestW: 0.6,          // crestLine() keeps only points where the fore-reef shaping is at least this strong
@@ -53,7 +54,7 @@ function N(x, y) {
 // =====================================================================================================
 // Frame: elliptical polar coordinates around the reef centre. phi = 0 points +z (north), PI points south (open sea).
 // s = metres seaward of the reef edge, u = metres along it. The fore reef (crest, spurs, wall) faces south,
-// in the sector phi 2.6..4.3; the wreck lies outside it, to the south-east.
+// in the sector phi 2.6..4.3 (the crest line for the surf: REEFZONE.crestPhi); the wreck lies outside it, to the south-east.
 export function planReef({ REEF, wreck, baseHeight, reefMask }) {
   const cx = REEF.x, cz = REEF.z, RX = REEF.rx, RZ = REEF.rz;
   const BB = { x0: cx - RX * 2.4, x1: cx + RX * 1.9, z0: cz - RZ * 3.0, z1: cz + RZ * 1.2 };   // covers all of weightAt > 0, so no terrain step at the box edge
@@ -152,7 +153,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     // the crest line, for the surf (workstream C): points along the top of the crest, landward edge of the spurs,
     // { x, z, y: crest top height, gap: 0..1 (1 = a surge channel, no breaking), nx, nz: unit normal toward open sea }
     crestLine(step = REEFZONE.crestStep) {
-      const pts = [], p = {};
+      const pts = [], p = {}; step = Math.max(0.25, Number(step) || REEFZONE.crestStep);
       for (let phi = REEFZONE.crestPhi[0]; phi <= REEFZONE.crestPhi[1] + 1e-9; phi += step / RmAt(phi)) {
         pointAt(phi, REEFZONE.crestS, p); frame(p.x, p.z); if (weightAt(p.x, p.z) < REEFZONE.crestW) continue;
         const u = phi * 50, gap = sm(0.28, 0.5, N(u * 0.045 + 11, 3.3));
@@ -1219,7 +1220,7 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   { const keep = []; for (const s of anchors.sand) if (keep.every((k) => Math.hypot(k.x - s.x, k.z - s.z) > 5)) keep.push(s); anchors.sand = keep; }
 
   // no turtle grass on the halos (filtered after placement so the rng stream, and so the layout, is unchanged)
-  KINDS.grass.items = KINDS.grass.items.map((l) => l.filter((it) => haloAt(it.x, it.z) < 0.3));
+  KINDS.grass.items = KINDS.grass.items.map((l) => l.filter((it) => haloAt(it.x, it.z) < REEFZONE.haloGrass));
   mark('placement');
   // ---------------- instanced meshes (LOD: near full, far cheap, beyond culled; see LodInstances) ----------------
   const lod = new LodInstances(group, 'reef'), react = [];

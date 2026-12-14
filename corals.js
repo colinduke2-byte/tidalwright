@@ -32,6 +32,7 @@ export const FRINGE = {
   outS: 62,             // the fore reef reaches this far seaward in the middle...
   outTaper: 22,         // ...this much less toward the ends...
   outWob: 6,            // ...give or take this much, along the shore
+  grassK: 0.85,         // lagoon turtle grass stops a little short of the reef's ends (its u is scaled by this)
 };
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -1057,7 +1058,7 @@ function* buildSiteGen(site, ctx) {
     const halo = (x, z) => patchHeads.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * h.ax + 3.5);
     for (let i = 0, m = 0; i < 260 && m < 46; i++) {
       const sG = -16 + r() * 18, uG = (r() - 0.5) * 2 * L, p = at(sG, uG), y = top(p.x, p.z);
-      if (y > -1.5 || !patchy(p.x, p.z, 0.05, 0.05) || halo(p.x, p.z) || !reach(uG * 0.85, sG)) continue;
+      if (y > -1.5 || !patchy(p.x, p.z, 0.05, 0.05) || halo(p.x, p.z) || !reach(uG * FRINGE.grassK, sG)) continue;
       m++; cluster('grass', p.x, p.z, { n: ri(4, 9), spread: 2.2 });
     }
     for (const d of patchHeads) {   // one massive colony, a few sea rods and a ring of rubble
