@@ -5,6 +5,7 @@
 //   menu.onTitle  true while the title screen (or a card opened from it) is showing: orbit the camera, hide the HUD, etc.
 // The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
 import { SAVE_KEY } from './state.js';
+import { saveStore } from './save-store.js';
 import { MODES, MODE_ORDER, newGameMode, saveKeyFor } from './modes.js';   // Normal, Survival, Wayfinder and Creative, chosen on the title screen (modes.js)
 import { ACTIONS, codeLabel, keyLabel, onBindingsChange, isAction } from './controls-settings.js';   // the player's keys (Settings, Keys)
 export { keyFor, keyLabel, isAction, held } from './controls-settings.js';
@@ -190,27 +191,28 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   state.paused = true;
 
   // ---------- storage helpers ----------
+  const store = () => state.store || saveStore;
   function peekSave() {                      // read the saved Day and money once, without touching state.g
     try {
-      const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
+      const raw = store().getItem(SAVE_KEY); if (!raw) return null;
       const g = JSON.parse(raw);
       if (!g || typeof g !== 'object') return { bad: true };
       return { day: Number.isFinite(g.day) ? g.day : null, money: Number.isFinite(g.money) ? g.money : null, survival: !!(g.mode && g.mode.id === 'survival'),
         mode: g.mode && Object.prototype.hasOwnProperty.call(MODES, g.mode.id) && g.mode.id !== 'normal' ? MODES[g.mode.id].name : '' };
     } catch (e) { return { bad: true }; }
   }
-  /** Why saving would fail, in plain words, or '' when storage works. */
+  /** Why saving would fail, in plain words, or '' when it works (save-store.js: browser storage on the web link, the save
+   *  folder in the desktop app). */
   function storageProblem() {
-    try {
-      const k = 'tidewright.probe'; localStorage.setItem(k, JSON.stringify(state.g)); localStorage.removeItem(k); return '';
-    } catch (e) {
-      if (e && (e.name === 'QuotaExceededError' || e.code === 22)) return 'the browser storage for this page is full';
-      if (e && e.name === 'SecurityError') return 'the browser is blocking storage for this page (private browsing or blocked site data)';
-      return `the browser refused to store data (${e && e.name ? e.name : 'unknown error'})`;
-    }
+    try { const st = store(); return st.kind === 'files' ? st.problem() : st.problem(JSON.stringify(state.g)); }
+    catch (e) { return `the game could not check its storage (${e && e.name ? e.name : 'unknown error'})`; }
   }
-  const saveFailText = (why) => why ? `The game could not be saved because ${why}. You can keep playing, but progress will be lost when you close the page.`
-    : 'The game could not be saved for an unknown reason. You can keep playing, but progress may be lost when you close the page.';
+  const where = DESKTOP ? 'close the game' : 'close the page';
+  const saveFailText = (why) => why ? `The game could not be saved because ${why}. You can keep playing, but progress will be lost when you ${where}.`
+    : `The game could not be saved for an unknown reason. You can keep playing, but progress may be lost when you ${where}.`;
+  // The desktop app writes saves to the disk in the background: a write that fails later is reported here.
+  let lastFailToast = -1e9;
+  store().onError((why) => { const t = performance.now(); if (t - lastFailToast > 30000) { lastFailToast = t; toast(saveFailText(why), 'bad', 6); } });
   const coins = (n) => `${Math.round(n).toLocaleString('en-US')} coin${Math.round(n) === 1 ? '' : 's'}`;
 
   // ---------- toasts ----------
@@ -348,7 +350,7 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   }
   function manualSave() {
     suppressSaved = true; let ok = false;
-    try { ok = state.save(); } finally { suppressSaved = false; }
+    try { ok = state.save({ now: true }); } finally { suppressSaved = false; }
     if (ok) { status = ''; toast('Game saved', 'save done', 2.2); const m = col.querySelector('.twm-msg'); if (m) m.textContent = ''; return true; }
     const t = saveFailText(storageProblem()); status = t; toast(t, 'bad', 6);
     const m = col.querySelector('.twm-msg'); if (m) m.textContent = t;

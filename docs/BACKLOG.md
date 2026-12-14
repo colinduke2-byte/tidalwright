@@ -722,7 +722,7 @@ Left, for Colin to decide:
 - Not built (follow-on tasks): saves as files with Steam Cloud, co-op through Steam invites, Steam achievements. No
   bundling or minifying: the modules load one by one from disk (TECH.md section 6 listed bundling as optional).
 - Found, not fixed: closing the window mid-game loses play since the last autosave (also true on the web link: no save on
-  close); belongs to the saves task.
+  close); belongs to the saves task. (Fixed by wip/p9-saves: the game saves on close, below.)
 - Review notes for later (Fable, non-blocking): protocol.js reads whole files and has no Range support, fine while sounds/
   is empty but needed before long recordings or video; no CSP and no check of which frame sends an IPC message (one local
   window, no iframes today).
@@ -744,6 +744,56 @@ Left, for Colin to decide:
   - `Tidewright.exe "--query=play=1"` skips the title; `Tidewright.exe --devtools` opens the developer tools;
   - the co-op code copy button (lobby) does not error (co-op itself plays solo until the Steam transport);
   - on a laptop with two GPUs, if available: the log's GPU line and the frame rate show the fast GPU in use.
+
+## Saves as files with Steam Cloud (wip/p9-saves, 14 December 2026)
+- Started on Colin's "Start the desktop work" (14 December 2026), after the Electron app was in main. docs/DESKTOP.md
+  "Saves as files with Steam Cloud" has how it works and the Steam Auto-Cloud settings.
+- Landed: save-store.js (new): the two save slots (normal, Creative) and the two photo albums (wildlife camera, bird poses) go
+  through it. Web link: localStorage, unchanged. Desktop app: one file per save in %APPDATA%\Tidewright\saves
+  (`tidewright.save.v1.json` and so on), read once at start, written in the background at most every 1.5 s, and before
+  returning for a manual save, Quit and closing the window. desktop/saves.js (new): temp file then rename, the last 3 backups
+  per save in saves\backups (one per 10 minutes of play, plus the first write of each run and every delete), only the game's
+  own save names accepted. main.js answers eight saves:* channels, each only from the game window and only for those four save names; preload.js exposes
+  window.tidewrightDesktop.saves.
+- First run of the desktop app: saves already in the app's window storage move into files once (the old copies stay as a
+  spare); if a save file is already there (Steam Cloud from another PC), the file wins and the window-storage save is kept as
+  saves\backups\<name>.from-browser-storage.json. Settings, keys and volume stay per computer, in window storage.
+- Save on close (web link and desktop): closing the tab or window, or Alt+F4, mid-game saves first (index.html, pagehide and
+  beforeunload). Not on the title screen, so "Quit to title without saving" still discards; and only over the page's own
+  save: if the stored save changed since the page loaded or wrote it (another tab, a test), or the page never loaded or
+  started a game (?play links), it is left alone (state.saveOnClose).
+- A save that fails says why ("the disk is full", "Windows refused access to the save folder ...") on the pause menu and,
+  for a background write, as a toast (at most every 30 s).
+- Fable review: two blocking finds fixed (a background batch could overwrite a newer manual save; save on close wiped
+  saves that browser tests edit before a reload), plus the rename retries on Windows (antivirus, Steam), the main process
+  accepting only the four save names, a failed manual save keeping the queued autosave, a synchronous delete at close and
+  a per-save record of the first-run move. Second Fable review: nothing blocking; a failed background write is now kept for
+  the next save or the close, a damaged move flag no longer stops the start, and Continue records both save slots for save
+  on close (Creative may move a loaded game to its own slot). Left for later: a ?play test link still overwrites the real
+  save at its first autosave (as before this work); backups cover only the last 3 runs or 30 minutes of play (a
+  daily backup would reach further back).
+- Placeholder still: the Steam app ID. Steam Auto-Cloud is set on the Steamworks site, not in code (DESKTOP.md lists the
+  values), once Colin has the app.
+- Tests: tests/desktop/saves.mjs (new, node only) and tests/desktop/check.mjs (runs it), tests/saves/saves-node.mjs as
+  before.
+- Checks owed on Colin's PC (Windows, from the repo; `cd desktop`, `npm install`, `npm run build:win`, run
+  desktop/dist/win-unpacked/Tidewright.exe):
+  - New game, play two minutes, Esc and Save: %APPDATA%\Tidewright\saves\tidewright.save.v1.json appears; Quit to
+    desktop, start again: Continue shows the same day and coins;
+  - play on for a minute after a save, move somewhere new, then close the window with the X (and once with Alt+F4):
+    start again, Continue puts you where you were, not at the last autosave;
+  - the same on the web link in Chrome: play, move, close the tab, open the page again, Continue resumes where you closed;
+  - first-run move: if you ran the desktop app from wip/p9-desktop and saved there, start this build: Continue still shows
+    that game (and the save file appears);
+  - take a wildlife photo: tidewright.photos.v1.json appears and the album still shows it after a restart;
+  - after 10+ minutes of play, saves\backups holds tidewright.save.v1.1.json;
+  - start a Creative sandbox, save: tidewright.save.creative.v1.json, and "Continue the Creative sandbox" on the title;
+  - make the saves folder read-only (Properties, Read-only, or deny write in Security), Save from the pause menu: a plain
+    "could not be saved because ..." line shows; undo it;
+  - %APPDATA%\Tidewright\logs\tidewright.log has a `saves` path on its start line and no `[saves] ... failed` lines;
+  - browser test suites that reload a page (tests/saves/saves-browser.mjs, demo-check): still pass with save on close.
+- Later, once the Steam app exists: set Auto-Cloud as DESKTOP.md says, then play on one PC, quit, start on a second PC (or
+  after deleting the local saves folder): Steam brings the save back.
 
 ## Steam co-op (wip/p9-steamcoop, 14 December 2026)
 - Colin's call of 14 December 2026 (TECH.md section 15): co-op on Steam through lobbies and friend invites only, no paid

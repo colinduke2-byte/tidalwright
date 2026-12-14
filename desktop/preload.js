@@ -9,10 +9,13 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = {
   info: 'desktop:info', quit: 'desktop:quit',
+  savesAll: 'saves:all', savesList: 'saves:list', savesRead: 'saves:read', savesWrite: 'saves:write', savesWriteNow: 'saves:write-now',
+  savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesStash: 'saves:stash',
   steamStatus: 'steam:status', steamOpen: 'steam:lobby:open', steamLeave: 'steam:lobby:leave', steamInvite: 'steam:lobby:invite',
   steamSend: 'steam:p2p:send', steamTakeInvite: 'steam:invite:take', steamDecline: 'steam:invite:decline',
   steamMessage: 'steam:p2p:message', steamMembers: 'steam:lobby:members', steamInviteIn: 'steam:invite',
 };
+const str = (v) => String(v);
 // A listener for one of the main process's events; returns the function that removes it.
 const listen = (channel, fn) => {
   if (typeof fn !== 'function') return () => {};
@@ -26,9 +29,18 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
   platform: process.platform,
   info: () => ipcRenderer.invoke(CHANNELS.info),       // { version, platform, electron, chrome, dev, gpu: { webgl, software }, steam }
   quit: () => ipcRenderer.send(CHANNELS.quit),          // menu.js: "Quit to desktop" on the title screen
-  // Seam for the follow-on task (desktop/ipc.js lists the reserved channels):
-  //   saves: { list, read, write, delete }   saves as files with Steam Cloud, used by a save-store.js under state.js
-  saves: null,
+  // Saves as files (desktop/saves.js in the main process, save-store.js in the game). Only text goes across, and only
+  // under the game's own save names: the main process refuses anything else.
+  saves: {
+    all: () => ipcRenderer.sendSync(CHANNELS.savesAll),                                  // { key: text }, once at start
+    list: () => ipcRenderer.invoke(CHANNELS.savesList),                                  // Promise<[{ key, size, mtime }]>
+    read: (key) => ipcRenderer.invoke(CHANNELS.savesRead, str(key)),                     // Promise<text | null>
+    write: (key, text) => ipcRenderer.invoke(CHANNELS.savesWrite, str(key), str(text)),  // Promise<{ ok, error? }>
+    writeNow: (key, text) => ipcRenderer.sendSync(CHANNELS.savesWriteNow, str(key), str(text)),   // { ok, error? } (blocks: manual save, closing)
+    delete: (key) => ipcRenderer.invoke(CHANNELS.savesDelete, str(key)),                 // Promise<{ ok, error? }>
+    deleteNow: (key) => ipcRenderer.sendSync(CHANNELS.savesDeleteNow, str(key)),        // { ok, error? } (blocks: closing)
+    stash: (key, text) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text)),  // { ok } first-run move only
+  },
   // Co-op through Steam lobbies and invites: the 'steam' backend in net-transport.js. status() says whether Steam is
   // running for this build ({ available: false } without an app ID or without Steam).
   steam: {

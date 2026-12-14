@@ -2,6 +2,7 @@
 // createGameState() -> state (see PHASE1.md for the contract).
 
 import { migrateSpeciesIds } from './species/legacy.js';   // Phase 8: species that left the home sea are mapped to their stand-ins
+import { saveStore, FILE_KEYS } from './save-store.js';               // Phase 9: localStorage on the web link, files (Steam Cloud) in the desktop app
 
 export const SAVE_KEY = 'tidewright.save.v1';
 export const SAVE_VERSION = 1;
@@ -48,9 +49,11 @@ function emptyGame() {
 }
 
 let nextId = 1;
+const SAVE_SLOTS = FILE_KEYS.filter((k) => k.startsWith('tidewright.save.'));   // the normal game and the Creative sandbox
 
 export function createGameState() {
   const listeners = new Map();
+  const seen = new Map();      // save key -> the text this page last loaded or wrote under it (null: none was there at New game)
   const interactables = [];
   const S = {
     g: emptyGame(),
@@ -164,25 +167,40 @@ export function createGameState() {
       return best;
     },
 
-    // ---- save / load (localStorage, wrapped: storage can be blocked)
+    // ---- save / load (save-store.js: localStorage on the web link, files in the desktop app; wrapped: storage can be blocked)
     writeWorld: null,          // the lead sets this: () => ({ boat, player }) captured into g.world on save
     saveKey: SAVE_KEY,         // modes.js: a Creative game saves under its own key (menu.js picks the key before New game or Continue)
-    save() {
-      try { if (S.writeWorld) S.g.world = S.writeWorld(); localStorage.setItem(S.saveKey, JSON.stringify(S.g)); S.emit('saved'); return true; }
+    store: saveStore,
+    /** now: write to the disk before returning (manual save, Quit, closing the window), so a failure shows at once. */
+    save({ now = false } = {}) {
+      try { if (S.writeWorld) S.g.world = S.writeWorld(); const text = JSON.stringify(S.g); S.store.setItem(S.saveKey, text, { now }); seen.set(S.saveKey, text); S.emit('saved'); return true; }
       catch (e) { return false; }
     },
-    hasSave(key = S.saveKey) { try { return !!localStorage.getItem(key); } catch (e) { return false; } },
+    /** Closing the tab or window mid-game (index.html): save, but only over this page's own save. If the stored save is not
+     *  the one this page last loaded or wrote (another tab saved since, a test edited it, or this page never loaded or
+     *  started a game under that key, as with ?play links), it is left alone. Returns true when it saved. */
+    saveOnClose() {
+      const k = S.saveKey;
+      if (!seen.has(k)) return false;
+      let cur = null; try { cur = S.store.getItem(k); } catch (e) { return false; }
+      if (cur !== seen.get(k)) return false;
+      return S.save({ now: true });
+    },
+    hasSave(key = S.saveKey) { try { return !!S.store.getItem(key); } catch (e) { return false; } },
     load() {
       try {
-        const raw = localStorage.getItem(S.saveKey); if (!raw) return false;
+        const raw = S.store.getItem(S.saveKey); if (!raw) return false;
         const g = migrate(JSON.parse(raw)); if (!g) return false;
         const id = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));   // before S.g changes: a bad save fails without leaving half of itself loaded
         S.g = g; nextId = id;
+        for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // (creative.js may move a loaded game to its own slot)
         S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
       } catch (e) { return false; }
     },
-    newGame() { S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
-    deleteSave() { try { localStorage.removeItem(S.saveKey); } catch (e) { /* storage blocked */ } },
+    newGame() {
+      for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // New game was confirmed over these
+      S.g = emptyGame(); nextId = 1; S.emit('load', S.g); S.emit('money', S.g.money); S.emit('change'); },
+    deleteSave() { try { S.store.removeItem(S.saveKey); } catch (e) { /* storage blocked */ } },
   };
   return S;
 }

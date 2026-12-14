@@ -15,6 +15,7 @@ import { RIG, makeBatch, TOPPED, BOOM_LEN } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { CABIN_HOOKS, hasCabinFor } from './cabins.js';
+import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 
 // ───────── the price list (coins for a boat of factor 1) and the options. Index 0 is always the boat as built (free). ─────────
 // New keys go at the end: the co-op string lists them in this order.
@@ -363,7 +364,7 @@ export function createBoatLooks({ state, boat, yard, net = null, w = null }) {
   CABIN_HOOKS.build.push((ctx) => buildFurniture(ctx, belowLook, mode() === 'guest' ? null : photos));
   function photos() {   // the best wildlife photos as data URLs, best first (wildlife.js keeps them in this browser)
     try {
-      const o = JSON.parse(localStorage.getItem('tidewright.photos.v1') || '{}'), ph = (state.g.wild && state.g.wild.ph) || {};
+      const o = JSON.parse(saveStore.getItem('tidewright.photos.v1') || '{}'), ph = (state.g.wild && state.g.wild.ph) || {};
       return Object.keys(o).filter((k) => typeof o[k] === 'string' && o[k].startsWith('data:image/')).sort((a, b) => ((ph[b] && ph[b][0]) || 0) - ((ph[a] && ph[a][0]) || 0)).slice(0, 2).map((k) => o[k]);
     } catch (e) { return []; }
   }

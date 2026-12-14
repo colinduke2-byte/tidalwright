@@ -7,6 +7,16 @@
 const CHANNELS = {
   info: 'desktop:info',        // invoke -> { version, platform, arch, electron, chrome, dev, gpu, steam }
   quit: 'desktop:quit',        // send   -> closes the app (the title screen's "Quit to desktop")
+  // Saves as files (desktop/saves.js; save-store.js is the game's side). Files in <userData>/saves, one per save key,
+  // synced by Steam Auto-Cloud. Only the game's own save names (desktop/saves.js GAME_KEYS) are accepted.
+  savesAll: 'saves:all',       // sendSync -> { key: text }   every save, once, when the game starts (the game reads saves synchronously)
+  savesList: 'saves:list',     // invoke -> [{ key, size, mtime }]
+  savesRead: 'saves:read',     // invoke (key) -> text | null
+  savesWrite: 'saves:write',   // invoke (key, text) -> { ok, error? }   temp file then rename; the last 3 kept in saves/backups
+  savesWriteNow: 'saves:write-now',   // sendSync (key, text) -> { ok, error? }   the same, before returning: manual save, Quit, closing the window
+  savesDelete: 'saves:delete', // invoke (key) -> { ok, error? }   the old file goes to the backups first
+  savesDeleteNow: 'saves:delete-now',   // sendSync (key) -> { ok, error? }   the same, before returning (closing the window)
+  savesStash: 'saves:stash',   // sendSync (key, text) -> { ok }   first run: a browser-storage save kept beside a file that already exists
   // Co-op through Steam (steam.js; the page side is the 'steam' backend in net-transport.js)
   steamStatus: 'steam:status',            // invoke -> { available, self, name, connected } or { available: false, reason }
   steamOpen: 'steam:lobby:open',          // invoke (room, 'host' | 'guest') -> { ok, self, members } or { ok: false, code, message }
@@ -20,13 +30,8 @@ const CHANNELS = {
   steamInviteIn: 'steam:invite',          // main -> page { code } or { error }
 };
 
-// Reserved for the follow-on tasks. Not answered yet: nothing registers them, and preload.js does not expose them.
-//   Saves as files with Steam Cloud (TECH.md section 7: save-store.js under state.js, a file backend through the shell):
-//     'saves:list'   -> [{ key, size, mtime }]          one file per save key in <userData>/saves
-//     'saves:read'   (key) -> string | null
-//     'saves:write'  (key, text) -> { ok, error? }       write to a temp file, then rename; keep the last 3 as backups
-//     'saves:delete' (key) -> { ok }
-//   Steam achievements (steam.js): 'steam:achievement' (id)
-const RESERVED = ['saves:list', 'saves:read', 'saves:write', 'saves:delete', 'steam:achievement'];
+// Reserved for the Steam achievements follow-on (steam.js): 'steam:achievement' (id). Not answered yet: nothing
+// registers it, and preload.js does not expose it.
+const RESERVED = ['steam:achievement'];
 
 module.exports = { CHANNELS, RESERVED };

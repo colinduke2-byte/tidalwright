@@ -21,7 +21,7 @@ let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  [${info}]` : ''}`); };
 
 // ---- 1. the shell's own files parse, and what main.js requires is packed -----------------------------------------------
-const SHELL = ['main.js', 'preload.js', 'protocol.js', 'ipc.js', 'steam.js', 'stage.js', 'game-files.js'];
+const SHELL = ['main.js', 'preload.js', 'protocol.js', 'ipc.js', 'steam.js', 'saves.js', 'stage.js', 'game-files.js'];
 for (const f of SHELL) {
   const r = spawnSync(process.execPath, ['--check', join(DESK, f)], { encoding: 'utf8' });
   ok(`desktop/${f} parses`, r.status === 0, (r.stderr || '').split('\n')[0]);
@@ -74,6 +74,10 @@ const pre = readFileSync(join(DESK, 'preload.js'), 'utf8');
 const preCh = Object.fromEntries([...((pre.match(/const CHANNELS = \{([^}]*)\}/) || [, ''])[1]).matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => [m[1], m[2]]));
 ok('preload.js repeats exactly the channels of ipc.js', JSON.stringify(preCh) === JSON.stringify(CHANNELS), `${JSON.stringify(preCh)} vs ${JSON.stringify(CHANNELS)}`);
 ok('main.js answers every channel', Object.keys(CHANNELS).every((k) => mainSrc.includes(`CHANNELS.${k}`)));
+ok('every saves channel the main process answers checks that the call comes from the game window',
+  [...mainSrc.matchAll(/ipcMain\.(?:on|handle)\(CHANNELS\.(saves\w+)[^\n]*/g)].length === Object.keys(CHANNELS).filter((k) => k.startsWith('saves')).length
+  && [...mainSrc.matchAll(/ipcMain\.(?:on|handle)\(CHANNELS\.(saves\w+)[^\n]*/g)].every((m) => m[0].includes('fromGameFrame(e)')));
+ok('preload exposes the saves, and passes only text across', /saves: \{/.test(pre) && !/saves: null/.test(pre));
 ok('preload exposes one object, window.tidewrightDesktop', (pre.match(/exposeInMainWorld\(/g) || []).length === 1 && pre.includes("exposeInMainWorld('tidewrightDesktop'"));
 
 // ---- 4. the staged game holds everything the game loads ---------------------------------------------------------------
@@ -124,6 +128,13 @@ ok('the title screen shows "Quit to desktop" only in the desktop app', /\$\{DESK
   // menu.js still loads in plain Node with no window (the web build is unchanged when tidewrightDesktop is missing)
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(join(ROOT, 'menu.js'))}).then(() => console.log('loaded'))`], { encoding: 'utf8' });
   ok('menu.js loads without a desktop bridge', r.status === 0 && r.stdout.includes('loaded'), (r.stderr || '').split('\n')[0]);
+}
+
+// ---- 6. saves as files (tests/desktop/saves.mjs: the file side, the game's store, state.js over both) ---------------------
+{
+  const r = spawnSync(process.execPath, [join(ROOT, 'tests', 'desktop', 'saves.mjs')], { encoding: 'utf8' });
+  const lines = (r.stdout || '').split('\n').filter((l) => /^(ok|FAIL) /.test(l));
+  ok(`saves as files: tests/desktop/saves.mjs (${lines.length} checks)`, r.status === 0 && lines.length > 30, lines.filter((l) => l.startsWith('FAIL')).join(' | ') || (r.stderr || '').split('\n')[0]);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
