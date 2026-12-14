@@ -27,7 +27,7 @@ import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
 import * as THREE from 'three';
 import { UI, UI_VARS } from './ui-style.js';
 import { ruleOf, rodCatchable, netCatchable, isEndangered } from './fight.js';
-import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 
 const ZONE_KINDS = [
   ['reef', 'Reef'], ['kelp', 'Kelp forest'], ['wreck', 'Wreck field'], ['flats', 'Seagrass flats'], ['open', 'Open ocean'], ['deep', 'Deep water'],
@@ -576,7 +576,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   const tabBtns = PAGES.map(mkTab);
   const extraPages = new Map();   // pages other modules add with api.addPage (ruins.js: Lost people)
   const pageEl = el('div', 'twj-page', col); pageEl.setAttribute('role', 'tabpanel');
-  const foot = el('p', 'twj-foot', col); foot.innerHTML = '<kbd>J</kbd> or <kbd>Esc</kbd> close · <kbd>←</kbd> <kbd>→</kbd> turn the page · <kbd>/</kbd> search creatures';
+  const foot = el('p', 'twj-foot', col); foot.innerHTML = '' + kbd('J') + ' or ' + kbd('Esc') + ' close · <kbd>←</kbd> <kbd>→</kbd> turn the page · <kbd>/</kbd> search creatures';
   for (const t of ['pointerdown', 'mousedown', 'wheel', 'contextmenu', 'touchstart']) root.addEventListener(t, (e) => e.stopPropagation(), { passive: t === 'wheel' || t === 'touchstart' });
   pageEl.addEventListener('click', (e) => {
     const b = e.target.closest('.twj-hat'); if (!b || b.disabled) return;

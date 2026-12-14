@@ -3,7 +3,7 @@
 // The game keeps running while the panel is open. WASD and Shift still reach the game, so you can walk with it open.
 // Keys the panel uses (arrows, Enter, Space, Delete, 1, 2, E) are kept from the game while focus is inside it.
 import { UI, UI_VARS, UI_SCALE_CSS, scalePx } from './ui-style.js';
-import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { TACKLE_BY } from './tackle.js';   // the Tackle tab lists baits and lures (state.g.tackle)
 
 const CSS = `
@@ -114,7 +114,7 @@ export function createInventoryUI({ state, player, boat, log }) {
     for (const s of SLOTS) {
       const on = s.tool === player.tool, ff = flyUp && s.tool === 'rod';
       s.btn.classList.toggle('on', on); s.btn.setAttribute('aria-pressed', on);
-      s.btn.innerHTML = `<kbd>${s.key}</kbd><b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : s.up ? esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)]) : camSub()}</small>`;
+      s.btn.innerHTML = `${kbd(s.key)}<b>${ff ? esc(fly.tool.label) : s.label}</b><small>${ff ? esc(fly.tool.sub) : s.up ? esc(state.UPGRADES[s.up].levels[state.upgradeLevel(s.up)]) : camSub()}</small>`;
     }
   }
 
@@ -148,7 +148,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   const sum = el('div', 'inv-sum', panel);
   const list = el('div', 'inv-list', panel);
   const foot = el('div', 'inv-foot', panel);
-  foot.innerHTML = '<kbd>Tab</kbd> or <kbd>I</kbd> closes · <kbd>↑</kbd><kbd>↓</kbd> pick a fish · <kbd>Enter</kbd> move it · <kbd>Delete</kbd> release it · you can still walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>';
+  foot.innerHTML = '' + kbd('Tab') + ' or ' + kbd('I') + ' closes · <kbd>↑</kbd><kbd>↓</kbd> pick a fish · <kbd>Enter</kbd> move it · <kbd>Delete</kbd> release it · you can still walk with ' + kbd('W') + '' + kbd('A') + '' + kbd('S') + '' + kbd('D') + '';
 
   // Clicks and keys inside the panel must not reach the game. keyup and pointerup are let through so nothing sticks.
   // the panel's own keys, and the actions it keeps from the game (on whatever key the player gave them)
@@ -227,7 +227,7 @@ export function createInventoryUI({ state, player, boat, log }) {
   function renderTackle() {
     const t = state.g.tackle, n = (t && t.n) || {}, own = (t && Array.isArray(t.own) ? t.own : ['bait']).filter((id) => TACKLE_BY[id]);
     const count = (id) => (id === 'bait' ? 'never runs out' : `${n[id] | 0}`);
-    sum.innerHTML = `<span><b>${own.length}</b> kind${own.length === 1 ? '' : 's'} of bait and lure · hold <kbd>T</kbd> with the rod out to choose one</span>`;
+    sum.innerHTML = `<span><b>${own.length}</b> kind${own.length === 1 ? '' : 's'} of bait and lure · hold ${kbd('T')} with the rod out to choose one</span>`;
     list.innerHTML = own.length
       ? '<div class="inv-lrow h"><span>Bait or lure</span><span style="text-align:right">On the line</span><span style="text-align:right">You have</span></div>'
         + own.map((id) => `<div class="inv-lrow"><span class="n">${esc(TACKLE_BY[id].name)}</span><span class="v">${(t ? t.cur === id : id === 'bait') ? 'yes' : '–'}</span><span class="v">${count(id)}</span></div>`).join('')

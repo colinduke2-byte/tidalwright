@@ -36,6 +36,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import { ZONES, ISLANDS } from './atlas.js';
 import { N, mulberry } from './terrain.js';
 import { SITES } from './sealife.js';
+import { kbd } from './controls-settings.js';   // hints show the player's chosen key
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -1045,7 +1046,7 @@ void crabAnim(inout vec3 p, inout vec3 n) {
       },
       prompt(label, x, y) {
         if (!label) { if (last) { prompt.style.display = 'none'; last = ''; } return; }
-        if (label !== last) { prompt.innerHTML = `<kbd>E</kbd>${esc(label)}`; last = label; prompt.style.display = 'block'; }
+        if (label !== last) { prompt.innerHTML = `${kbd('E')}${esc(label)}`; last = label; prompt.style.display = 'block'; }
         prompt.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
       },
       el: { toast, prompt },

@@ -49,7 +49,7 @@ import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
 import { coopHub } from './coophome.js';
-import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 
 // =============================================================================================
@@ -660,7 +660,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!D().cam) { say('You have no camera yet. The market stall on Driftwood Key sells one.'); return false; }
     if (C.active || !canUseCamera()) return false;
     C.active = true; C.zoom = 1; C.lensBase = camera.fov; C.lastFov = camera.fov; C.cool = 0.25;
-    vf.classList.add('on'); vfHint.innerHTML = '<kbd>Left mouse</kbd> take a picture · <kbd>Wheel</kbd> zoom · <kbd>Right mouse</kbd> or <kbd>Esc</kbd> lower the camera';
+    vf.classList.add('on'); vfHint.innerHTML = '' + kbd('Left mouse') + ' take a picture · <kbd>Wheel</kbd> zoom · ' + kbd('Right mouse') + ' or ' + kbd('Esc') + ' lower the camera';
     return true;
   }
   function closeCamera() {
@@ -1290,7 +1290,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   if (market && market.addTab) market.addTab({ id: 'camera', label: 'Camera', render: () => {
     const d = D(), p = WILD.camera.price, can = state.g.money >= p;
-    if (d.cam) return `<div class="twl-tab"><p>You have your camera. Press <kbd>3</kbd> to take it in hand and click to raise it to your eye, anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
+    if (d.cam) return `<div class="twl-tab"><p>You have your camera. Press ${kbd('3')} to take it in hand and click to raise it to your eye, anywhere: at the helm, on deck, ashore, swimming or diving. Dr Quayle, the naturalist, pays for good pictures of animals; places go in the album too. The journal (J) has the album and the requests.</p></div>`;
     return `<div class="twl-tab"><div class="twm-row"><div class="twm-name"><b>Camera</b><span>A small camera with a fixed lens and a bright optical viewfinder, sealed for spray and for use under water. Take pictures of animals and places for the journal and for Dr Quayle.</span></div>`
       + `<div class="twm-val${can ? '' : ' dim'}">${p}<small> coins</small></div><button class="${can ? 'go' : ''}" data-act="cam-buy" data-key="cam-buy">Buy</button></div></div>`;
   }, act: (a) => { if (a !== 'cam-buy') return undefined; const r = buyCamera(); return r.ok ? { note: 'The camera is yours. Press 3 to take it in hand, then click to raise it to your eye.' } : { note: r.reason, bad: true }; } });

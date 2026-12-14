@@ -22,7 +22,7 @@ import { SHARED, makeToonMaterial } from './shared.js';
 import * as P from './poi-props.js';
 import { coopHub } from './coophome.js';
 import { hookInteract } from './critters.js';
-import { isAction, held, tokensFor } from './controls-settings.js';   // the player's chosen keys
+import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
 
 // ═════════════════════════════ THE TABLE (every number in one place) ═════════════════════════════
 export const FALL = {
@@ -381,7 +381,7 @@ export function createWhaleFall({ scene, world, state, player, boat, ocean = nul
   const camUI = typeof document !== 'undefined' ? document.createElement('div') : null;
   if (camUI) {
     camUI.className = 'twwf';
-    camUI.innerHTML = '<div class="box"><b class="t"></b><p class="s"></p><p class="a"></p><p class="f"></p><p class="j"></p><p class="n"></p></div><div class="help"><kbd>A</kbd><kbd>D</kbd> round · <kbd>W</kbd><kbd>S</kbd> up and down · <kbd>Wheel</kbd> nearer · <kbd>F</kbd> photograph · <kbd>E</kbd> or <kbd>Esc</kbd> bring it up</div>';
+    camUI.innerHTML = '<div class="box"><b class="t"></b><p class="s"></p><p class="a"></p><p class="f"></p><p class="j"></p><p class="n"></p></div><div class="help">' + kbd('A') + '' + kbd('D') + ' round · ' + kbd('W') + '' + kbd('S') + ' up and down · <kbd>Wheel</kbd> nearer · ' + kbd('F') + ' photograph · ' + kbd('E') + ' or ' + kbd('Esc') + ' bring it up</div>';
     const css = document.createElement('style');
     css.textContent = `.twwf{position:fixed;inset:0;pointer-events:none;z-index:24;font:12.5px/1.45 system-ui,sans-serif;color:#eaf7ff;box-shadow:inset 0 0 160px 60px rgba(0,0,0,.7)}
 .twwf .box{position:absolute;right:16px;top:170px;max-width:min(26em,calc(100vw - 32px));max-height:calc(100vh - 260px);overflow:auto;background:rgba(8,30,46,.72);border-radius:10px;padding:10px 12px}

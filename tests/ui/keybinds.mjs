@@ -3,7 +3,7 @@
 // and the labels hints show (the chosen key, or the controller button). Also the accessibility options' loader and the safe map markers.
 // node --import ./tests/zone/on-index.mjs tests/ui/keybinds.mjs
 import { createBindings, ACTIONS, KEYS_STORAGE, ACCESS_STORAGE, HOLD_STORAGE, HOLD_TOGGLE, readAccess, codeLabel, refuseReason, isAction, held, actionCodes, tokensFor, bindings, createHoldToggle, createLatch,
-  hintKey, hintFor, setDevice, getDevice, setPadLabels, padLabel, SAFE_MARKERS, drawSafeMarker } from '../../controls-settings.js';
+  hintKey, hintFor, kbd, refreshKbd, setDevice, getDevice, setPadLabels, padLabel, SAFE_MARKERS, drawSafeMarker } from '../../controls-settings.js';
 
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
@@ -89,6 +89,9 @@ ok('on the keyboard, hints keep showing keys', getDevice() === 'keys' && hintKey
 setDevice('pad');
 ok('on a controller, hints show its buttons (mouse buttons and Tab and Esc too)', hintKey('E') === 'X' && hintKey('X') === 'D-pad up' && hintKey('W') === 'Left stick' && hintKey('Left mouse') === 'RT' && hintKey('Right mouse') === 'LT' && hintKey('Tab') === 'Y' && hintKey('Esc') === 'Menu' && padLabel('tool') === 'RB');
 ok('on a controller, an action with no button keeps its key', hintKey('H') === 'H' && hintKey('Q') === 'Q');
+const shown = [{ dataset: { k: 'E' }, textContent: 'E' }, { dataset: { k: 'H' }, textContent: 'H' }];
+ok('kbd writes the live label and remembers which hint it is', kbd('E') === '<kbd data-k="E">X</kbd>' && kbd('"<') === '<kbd data-k="&quot;&lt;">"<</kbd>');
+ok('refreshKbd brings hints already on screen up to date', refreshKbd({ querySelectorAll: () => shown }) === 1 && shown[0].textContent === 'X' && shown[1].textContent === 'H' && refreshKbd(null) === 0);
 setDevice('keys'); setPadLabels({}); bindings.resetAll();
 ok('reset: back to the default keys', isAction({ code: 'KeyX' }, 'anchor') && JSON.stringify(actionCodes('KeyM')) === '["KeyM"]');
 

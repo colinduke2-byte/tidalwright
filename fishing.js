@@ -34,7 +34,7 @@ import { FIGHT, TUNE, HAZARD, fightK, newFight, stepFight, startJump, profileOf,
   castSolve, lureLight } from './fight.js';
 import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
-import { isAction, held } from './controls-settings.js';   // the player's chosen keys
+import { isAction, held, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
@@ -2054,7 +2054,7 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
     setShow(lureChip, 'chip', !box.isOpen, 'block');
     if (chipId !== cache.chipText || chipN !== cache.chipN || chipF !== cache.chipF) {
       cache.chipText = chipId; cache.chipN = chipN; cache.chipF = chipF;
-      lureChip.innerHTML = `<kbd>T</kbd>${chipX.name}${isConsumable(chipX) ? ` <b>${tackle.count(chipId)}</b>` : ''}${tackle.teaserOn ? ' · teaser' : ''}${chum.active ? ' · chum' : ''}`;
+      lureChip.innerHTML = `${kbd('T')}${chipX.name}${isConsumable(chipX) ? ` <b>${tackle.count(chipId)}</b>` : ''}${tackle.teaserOn ? ' · teaser' : ''}${chum.active ? ' · chum' : ''}`;
     }
     if (box.isOpen) box.refresh();
     const showBang = state === 'bite' || (state === 'gaff' && gf.phase === 'wait');

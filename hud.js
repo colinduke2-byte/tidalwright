@@ -1,4 +1,4 @@
-import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 // Tidewright: the on-screen display as one layout. Step 1 of the interface pass:
 //   - the panels on the right (wind / boat / depth, coins / time / bag / hold, the sounder, the sail line, the lookout)
 //     sit in one column with one width, spacing, corner radius and type size, instead of each module placing its own;
@@ -226,7 +226,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
   /** Hide or show the whole display. Returns true when it is now hidden. */
   function toggle(force) {
     hidden = force === undefined ? !hidden : !!force;
-    say(hidden ? (coarse ? 'Display hidden. The eye button shows it again.' : 'Display hidden. Press <kbd>H</kbd> to show it again.') : 'Display shown.');
+    say(hidden ? (coarse ? 'Display hidden. The eye button shows it again.' : 'Display hidden. Press ' + kbd('H') + ' to show it again.') : 'Display shown.');
     eyeBtn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
     apply();
     return hidden;

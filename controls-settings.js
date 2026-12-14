@@ -315,8 +315,16 @@ export function hintKey(label) {
 }
 /** The hint for an action by id: hintKey for its key. */
 export const hintFor = (id) => (device === 'pad' && padLabels[id]) || bindings.label(id);
-/** `<kbd>` with the live label, for modules that write their own hints. */
-export const kbd = (label) => `<kbd>${hintKey(label)}</kbd>`;
+/** `<kbd>` with the live label, for modules that write their own hints. It keeps the label it was written with (data-k), so a
+ *  hint already on screen changes when the player moves the key or picks up a controller (refreshKbd below). */
+export const kbd = (label) => `<kbd data-k="${String(label).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}">${hintKey(label)}</kbd>`;
+/** Bring every hint written with kbd() up to date (a key moved, the device changed). */
+export function refreshKbd(root = typeof document !== 'undefined' ? document : null) {
+  if (!root || !root.querySelectorAll) return 0;
+  let n = 0;
+  for (const k of root.querySelectorAll('kbd[data-k]')) { const t = hintKey(k.dataset.k); if (k.textContent !== t) { k.textContent = t; n++; } }
+  return n;
+}
 
 // ---- the window listeners (capture phase, registered while this module is evaluated: before any other key listener)
 let captureHook = null;          // the settings row waiting for a key: (event) => void
@@ -343,6 +351,7 @@ if (hasWindow) {
   window.addEventListener('keydown', firstLook, true); window.addEventListener('keyup', firstLook, true);
   window.addEventListener('blur', letGo);
   bindings.subscribe(letGo); holdToggle.subscribe(letGo);
+  bindings.subscribe(() => refreshKbd()); onDeviceChange(() => refreshKbd());
   window.addEventListener('pointerdown', (e) => { if (e.isTrusted && (e.pointerType === 'mouse' || e.pointerType === 'pen')) setDevice('keys'); }, true);   // (a controller's trigger sends untrusted ones)
 }
 

@@ -30,7 +30,7 @@ import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { STARS, NAMED } from './stars-data.js';
 import { nightAt, keyDirAt } from './sky.js';
-import { isAction } from './controls-settings.js';   // the player's chosen keys
+import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 
 const DAY = 20 * 60, D2R = Math.PI / 180;
 const MAX_FIXES = 3, FIX_COOLDOWN = 60;      // sextant fixes per voyage, and seconds between them
@@ -257,7 +257,7 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
     const m = Math.floor(left / 60);
     el.innerHTML = `<div><b>Night voyage to ${esc(I.name)}</b></div>${(cl ? (narrow ? cl.short : cl.lines) : []).map((l) => `<p>${esc(l)}</p>`).join('')}<p class="twsv-q">${j && j.fx ? `Fix ${j.fx} at ${hhmm(cl.h)}.` : `Course from the mooring, at ${hhmm(cl ? cl.h : 0)}.`} ${fl ? `${fl} fix${fl === 1 ? '' : 'es'} left${wait ? `, next in ${wait} s` : ''}.` : 'No fixes left.'}</p>
       <div class="twsv-t"><span>${left < 60 ? 'Under a minute left' : `About ${m} minute${m === 1 ? '' : 's'} left`}.${narrow ? '' : ' The compass and your position are hidden.'}</span>
-      <span class="twsv-b"><button type="button" data-fix="1"${fl && !wait ? '' : ' disabled'}>Take a fix <kbd>U</kbd></button><button type="button" data-give="1">${asking ? 'Sure? Give up' : 'Give up'} <kbd>N</kbd></button></span></div>`;
+      <span class="twsv-b"><button type="button" data-fix="1"${fl && !wait ? '' : ' disabled'}>Take a fix ${kbd('U')}</button><button type="button" data-give="1">${asking ? 'Sure? Give up' : 'Give up'} ${kbd('N')}</button></span></div>`;
     el.style.display = 'block';
   }
   const onKey = (e) => {

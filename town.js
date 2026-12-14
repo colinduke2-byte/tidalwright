@@ -29,7 +29,7 @@ import { buildTrader, trimTrader } from './trader-boat.js';
 import { LEGENDS } from './rarity.js';
 import { BARKS } from './barks-data.js';   // Phase 7 (barks.js): talk lines of the townsfolk who have no talk of their own
 import { SITES as BAIT_SITES } from './sealife.js';
-import { isAction, held, tokensFor } from './controls-settings.js';   // the player's chosen keys
+import { isAction, held, tokensFor, kbd } from './controls-settings.js';   // the player's chosen keys
 const SCOPE_MOVE = ['forward', 'back', 'left', 'right'];   // the telescope turns on the move keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
@@ -1326,7 +1326,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 
   // ───────────────────────── the telescope ─────────────────────────
   const scopeUI = document.createElement('div'); scopeUI.className = 'twt-scope';
-  scopeUI.innerHTML = '<div class="ring"></div><div class="labels"></div><div class="info"></div><div class="help">Mouse or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> look · <kbd>Wheel</kbd> zoom · <kbd>E</kbd> or <kbd>Esc</kbd> step back</div>';
+  scopeUI.innerHTML = '<div class="ring"></div><div class="labels"></div><div class="info"></div><div class="help">Mouse or ' + kbd('W') + '' + kbd('A') + '' + kbd('S') + '' + kbd('D') + ' look · <kbd>Wheel</kbd> zoom · ' + kbd('E') + ' or ' + kbd('Esc') + ' step back</div>';
   const scopeLabels = scopeUI.querySelector('.labels'), scopeInfo = scopeUI.querySelector('.info');
   const scope = {
     on: false, yaw: 0, pitch: -0.02, fov: 9, spotted: new Map(), look: new Map(), keys: new Set(), saveFov: 38, saveFar: 2000, saveStretch: 4.2, wasPaused: false,
