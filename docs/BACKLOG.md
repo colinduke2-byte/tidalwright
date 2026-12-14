@@ -473,9 +473,31 @@ Left, for Colin or a later species pass:
   Banggai cardinalfish, blue-ringed octopus, ornate rock lobster, green chromis, Hawaiian monk seal; Mediterranean
   slipper lobster. Moving them changes catch tables, requests and save mapping (species/legacy.js), so it needs its own pass.
 - Showcase L2 (resident mid-sized fish: hamlets, hogfish, a resident grouper, trumpetfish) is not done.
-- The young seal rescue still needs the carer fetched from Driftwood Key, a long sail from Stillwater Rock.
+- Done (wip/p9-sealcarer): the young seal rescue's carer now has a seal pen on Stillwater Rock (see below).
 - At dusk and dawn the wrasse and squirrelfish shrink and grow where they are rather than swimming down into the sand or
   out of their holes; worth a look on the night check.
+
+## Seal carer on Stillwater Rock (wip/p9-sealcarer, 14 December 2026)
+- Landed (Colin's call, 14 December 2026: move the carer nearer Stillwater Rock): a seal pen with its own carer on a flat
+  low shelf on Stillwater Rock, about 50 m along the shore north of the Kelp steps landing, 6 m from the water (wildlife.js:
+  STATIONS, stationOf, sealPenSpot, sealPenGeo; the numbers in WILD.sealPen). A young seal in the kelp water now needs that
+  carer and goes to that pen, is cared for and released there. Every other rescue, and a seal an older save left somewhere
+  warm, still uses the Driftwood Key care pen. Old saves load as they were: a pen entry without a place stays at Driftwood Key,
+  and a save mid-rescue with the Driftwood Key carer already along finishes as before. Co-op: the host publishes each pen
+  entry's place; a guest looks in, hands in and releases at either pen. The pen's place is searched on the ground first (so
+  the texts can name it from far off) and again, clear of the island's seals and boulders, once Stillwater Rock has loaded;
+  host and guest find the same place. Achievement 35 now reads "in a care pen".
+- Checked without a browser: tests/sealpen/sealpen-node.mjs (the place on the game's own ground: on the island, in the kelp
+  water, dry and flat, near the water, clear of the outpost and of the island's props, the same twice; which carer a rescue
+  needs; old saves; the model; the whole rescue on a stand-in game, also mid-rescue and before the island loads; co-op),
+  tests/wildlife/node.mjs, tests/reeffish/cold-node.mjs; sailing trace IDENTICAL.
+- Browser checks owed on Colin's PC: sail to Stillwater Rock and walk from the Kelp steps landing to the seal pen (is the walk
+  easy, does the pen sit well on the shelf, nothing floating or buried, no seal or boulder inside, the opening faces the
+  water); a young seal rescue near Stillwater Rock end to end (fetch the carer from the seal pen, the seal in that pen, release
+  it there days later; the journal and the pen panel read right); `tests/wildlife/play.mjs` (the Driftwood Key rescues
+  unchanged); `tests/zone/eloop.mjs` (zero console errors); `tests/perf/views.mjs` plus a look at the frame time when you
+  first come within about 1.2 km of Stillwater Rock (a one-off search of under 10 ms there, and again when the island loads);
+  co-op with a guest at the seal pen (look in, hand a seal in, release one).
 
 ## Cold-water species (wip/p9-coldspecies, 14 December 2026)
 Done, from Colin's ask that cold-water animals live only in the cold region and that lobster has a warm and a cold kind:

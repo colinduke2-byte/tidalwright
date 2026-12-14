@@ -77,6 +77,9 @@ kinds and log, the care timer, cleaning a saved `state.g.wild`, the aquarium's v
 `node --import ./tests/zone/on-index.mjs tests/wildlife/play.mjs [shots]` (about 2 minutes) drives the game: buying the camera, photographing a fish under
 water, freeing a turtle from a net at the helm, a pelican carried to the care pen and released, a seal that needs the carer, the aquarium, the pet reacting to a
 catch, the journal pages, save, load and a new game. `shots` writes screenshots to `p4shots/wildlife/`. Not in `demo-check.mjs` yet.
+`node --import ./tests/zone/on-index.mjs tests/sealpen/sealpen-node.mjs [--verbose]` (no browser, about a minute: it loads Stillwater Rock): the seal pen
+on Stillwater Rock (Phase 9): its place on the game's own ground, which carer a rescue needs, old saves, the model, a young seal rescued there end to end on a
+stand-in game (also from a save mid-rescue and before the island has loaded) and the co-op view of the host's two pens.
 
 Part tiers and customising (in demo-check full mode as "part tiers (node)", "refit every part (node)", "yard part tiers and looks" and "yard panel, every boat"; desktop width only):
 `node --import ./tests/zone/on-index.mjs tests/yard/custom.mjs` (what each best part does, looks, the panel), `tests/yard/panel-all.mjs`

@@ -30,6 +30,9 @@
 //    The carer tends the animals in the pen for a few days (notes on arrival, a few days later and when it is ready, from
 //    section B), then you release it there. Everything goes in the rescue log (a journal page). Rescues pay a small thanks
 //    through the same register. Marine mammals, turtles and seabirds are only ever photographed and rescued here.
+//    Phase 9: the cold-water rescue (the young seal, only near Stillwater Rock) has its own carer at the seal pen on
+//    Stillwater Rock, a short walk along the shore from the Kelp steps landing (sealPenSpot below): you fetch that carer, the seal stays in that pen and
+//    is released there. A pen entry there carries w: 'kelp'; an entry without it is in the Driftwood Key pen (older saves).
 // 4. The aquarium. Live catches of the aquarium fish (docs/drafts/fishing-behaviour-3.md, "Release: Aquarium", without the
 //    two the drafts release because there is no hatchery) go in the tank at home. Visitors come by day and leave coins in
 //    the box; the visitors' lines are section C of the animals draft, each shown only when its animal is in the tank.
@@ -49,7 +52,8 @@ import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
 import { coopHub } from './coophome.js';
-import { zoneAt } from './atlas.js';
+import { zoneAt, ISLANDS } from './atlas.js';
+import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: the seal pen stands beside the Kelp steps landing
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 
@@ -86,6 +90,10 @@ export const WILD = {
     carryMax: 2,                       // animals in the carrying box at once
   },
   care: { days: { turtle: 4, seal: 4, pelican: 3, cormorant: 3, gull: 2, heron: 3 } },   // game days in the care pen
+  // Phase 9: the seal pen on Stillwater Rock (sealPenSpot): its radius, how far from the Kelp steps jetty root it may stand
+  // (searched every step m), the most m to the water, the ground it needs (height, flatness), how far it keeps from the
+  // outpost's buildings, and the distance its model is drawn within
+  sealPen: { r: 3.4, near: 70, step: 2, toSea: 18, ground: [0.6, 4.5], maxSlope: 0.22, clear: 8, drawR: 320 },
   aquarium: { stubPrice: 1800, perVisitor: 2, baseVisitors: 2, perSpecies: 2, perFish: 0.5, maxVisitors: 16, maxFish: 24,
     liveHours: 6, takingsCap: 400 },
 };
@@ -316,7 +324,7 @@ export const RESCUES = [
   // Caribbean; seals and sea lions live only in the cold kelp zone). spawnRescue('seal') by name still places it anywhere.
   { id: 'seal', species: 'seal', name: 'Young seal', where: 'shore', cold: true, help: 'carer', pen: true, tangle: 'strap',
     problem: 'A loop of packing strap is caught around its neck.', how: 'Bring the island\'s carer to the beach to remove the strap and check the wound.',
-    act: 'E ask the carer to take the strap off', doing: 'The carer gets the strap off and checks the wound. The seal goes to the care pen.',
+    act: 'E ask the carer to take the strap off', doing: 'The carer gets the strap off and checks the wound. The seal goes to the care pen.',   // (the seal pen on Stillwater Rock: STATIONS)
     note: 'The carer got the strap off. I carried home the bit that had caused all the trouble.' },
   { id: 'pelican', bird: 'pelican', name: 'Pelican', where: 'near', help: 'carry', pen: true, tangle: 'hook',
     problem: 'Fishing line hangs from a hook in the edge of its bill.', how: 'Take it to the care pen so the carer can remove the hook.',
@@ -358,6 +366,66 @@ export const RESCUES = [
 export const RESCUE_BY_ID = Object.fromEntries(RESCUES.map((R) => [R.id, R]));
 /** The rescues that can turn up at (x, z) on their own: cold-water animals only in the cold kelp water. */
 export function rescuesFor(x, z) { const cold = zoneAt(x, z).kind === 'kelp'; return RESCUES.filter((K) => !K.cold || cold); }
+/** The two pens and their carers: 'home', the care pen on Driftwood Key; 'kelp' (Phase 9), the seal pen on Stillwater Rock. */
+export const STATIONS = {
+  home: { place: 'carepen', pen: 'care pen', where: 'the care pen on Driftwood Key' },
+  kelp: { place: 'sealpen', pen: 'seal pen', where: 'the seal pen on Stillwater Rock' },
+};
+/**
+ * Whose carer and pen an animal in trouble needs: a cold-water one in the cold kelp water goes to the seal pen on Stillwater
+ * Rock, everything else (and a seal an older save left somewhere warm) to Driftwood Key. A: where it is ({ x, z }), or null.
+ */
+export function stationOf(K, A = null) { return K && K.cold && (!A || zoneAt(A.x, A.z).kind === 'kelp') ? 'kelp' : 'home'; }
+/** Which pen an entry of state.g.wild.res.pen (or the carrying box) belongs to: w 'kelp', else Driftwood Key (older saves have no w). */
+export const penOf = (a) => (a && a.w === 'kelp' ? 'kelp' : 'home');
+
+// ---- the seal pen's place (Phase 9): beside the Kelp steps landing on Stillwater Rock
+export const KELP_ISLE = ISLANDS.find((I) => I.id === 'kelprock') || null;
+const KELP_STEPS = OUTPOST_SITES.find((S) => S.id === 'kelp-steps') || null;
+/**
+ * The seal pen's place with the ground function g(x, z) (world.groundAt). Pure and deterministic. It stands on flat dry ground
+ * a few metres in from the shore, along the shore from the Kelp steps landing (the same outposts.findSite search the outpost
+ * makes, passed as site or found here) and clear of the landing's jetty root, hut, stall, store, smokehouse and beacon (they
+ * may be built later). Without a landing it looks round the whole island. Returns { x, z, y, face, r } (face: the bearing out
+ * to sea, 0 = +z) or null when no place passes.
+ */
+export function sealPenSpot(g, site, avoid = null) {
+  const I = KELP_ISLE, P = WILD.sealPen; if (!I) return null;
+  if (site === undefined) site = KELP_STEPS ? findSite(g, I, KELP_STEPS) : null;
+  const keep = site ? [site, site.hut, site.stall, site.store, site.smoke, site.beacon].filter((q) => q && Number.isFinite(q.x)) : [];
+  const ring = [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6], [1.85, 1.85], [-1.85, 1.85], [1.85, -1.85], [-1.85, -1.85]];
+  let best = null, bs = Infinity;
+  // the bearing to the nearest water within P.toSea m (the pen opens that way, the seal goes down to it), or null
+  const seaward = (x, z) => { for (let r = 2; r <= P.toSea; r += 2) for (let k = 0; k < 16; k++) { const a = k / 16 * TAU; if (g(x + Math.sin(a) * r, z + Math.cos(a) * r) < 0) return a; } return null; };
+  const consider = (x, z, cost) => {
+    const h = g(x, z); if (h < P.ground[0] || h > P.ground[1]) return;
+    if (!keep.every((q) => Math.hypot(x - q.x, z - q.z) >= P.clear)) return;
+    let lo = h, hi = h; for (const [px, pz] of ring) { const y = g(x + px, z + pz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    const slope = (hi - lo) / 5.2; if (lo < P.ground[0] - 0.25 || slope > P.maxSlope) return;
+    const sc = slope * 6 + cost; if (sc >= bs) return;
+    const face = seaward(x, z); if (face === null || (avoid && avoid(x, z, face))) return;
+    bs = sc; best = { x, z, y: h, face, r: P.r };
+  };
+  // Stillwater Rock is steep granite: the flat low shelves are few, so look over the ground round the landing, nearest best
+  if (site) for (let dx = -P.near; dx <= P.near; dx += P.step) for (let dz = -P.near; dz <= P.near; dz += P.step) {
+    const d = Math.hypot(dx, dz); if (d <= P.near) consider(site.x + dx, site.z + dz, d * 0.03);
+  }
+  if (!best) for (let dx = -I.r * 1.4; dx <= I.r * 1.4; dx += P.step * 2) for (let dz = -I.r * 1.4; dz <= I.r * 1.4; dz += P.step * 2) consider(I.x + dx, I.z + dz, 10);   // no landing, or nothing near it
+  return best;
+}
+/** The ground the seal pen (x, z, facing face) covers: [the ring, the carer's shed], each { x, z, r } (sealPenGeo's layout). */
+export function sealPenCircles(x, z, face) {
+  const c = Math.cos(face), sn = Math.sin(face), hx = 3.9, hz = -3.4;
+  return [{ x, z, r: WILD.sealPen.r }, { x: x + hx * c + hz * sn, z: z - hx * sn + hz * c, r: 1.8 }];
+}
+/** avoid(x, z, face) for sealPenSpot from world.obstaclesNear: true when one of the island's props (a seal on its ledge, a
+ *  boulder, a rock pool's rim) stands in the ring or the shed. The props are only there once Stillwater Rock has loaded. */
+export const sealPenAvoid = (obstaclesNear) => (x, z, face) => {
+  for (const q of sealPenCircles(x, z, face)) {
+    const L = obstaclesNear(q.x, q.z, q.r + 5) || []; for (let i = 0; i < L.length; i++) { const o = L[i]; if (Math.hypot(o.x - q.x, o.z - q.z) < q.r + (o.r || 0)) return true; }
+  }
+  return false;
+};
 // A turtle in a net is sometimes hurt as well: then it goes to the pen like the others (it has care pen lines too).
 const TURTLE_HURT = { act: 'E cut the net away and lift it aboard', doing: 'You cut the net away. The flipper is raw where it rubbed, so you lift the turtle aboard for the care pen.',
   note: 'The net had rubbed the flipper raw. I brought it home to the carer.' };
@@ -465,6 +533,8 @@ export function wildData(g) {
   R.carry = Array.isArray(R.carry) ? R.carry.filter((a) => a && RESCUE_BY_ID[a.k]) : [];
   R.carer = R.carer ? 1 : 0;
   R.pen = Array.isArray(R.pen) ? R.pen.filter((a) => a && CARE_LINES[a.k] && Number.isFinite(a.in)) : [];
+  for (const a of R.carry) if ('w' in a && a.w !== 'kelp') delete a.w;   // Phase 9: 'kelp' = the seal pen on Stillwater Rock, else Driftwood Key
+  for (const a of R.pen) if ('w' in a && a.w !== 'kelp') delete a.w;
   R.log = Array.isArray(R.log) ? R.log.filter((e) => e && RESCUE_BY_ID[e.k]) : [];
   if (!R.n || typeof R.n !== 'object') R.n = {};
   R.next = Number.isFinite(R.next) ? R.next : null;
@@ -534,6 +604,40 @@ function tangleModel(kind, len) {
   }
   return g;
 }
+/**
+ * The seal pen's geometry (Phase 9) for spot S (sealPenSpot) on ground g: placed in the world, each part set on the ground under
+ * it and sunk a little so nothing floats on the slope. Local +z faces the sea (S.face). About 40 boxes, one draw call.
+ */
+export function sealPenGeo(S, g) {
+  const parts = [], c = Math.cos(S.face), sn = Math.sin(S.face);
+  const put = (w, h, d, lx, lz, col, ry = 0, lift = 0) => parts.push([w, h, d, lx, lz, ry, col, lift]);
+  const STONE = ['#8f8a84', '#7a766f', '#9c958c'], WOOD = '#8a6a44', DARK = '#5e4630', STRAW = '#c9b48a', WATER = '#3d7d8c', ROOF = '#6d5f50';
+  for (let i = 1; i < 14; i++) { const a = i / 14 * TAU; put(1.42, 0.6 + 0.08 * (i % 3), 0.42, Math.sin(a) * 3.0, Math.cos(a) * 3.0, STONE[i % 3], a); }   // the ring, open to the sea
+  for (const sd of [-1, 1]) put(0.5, 0.85, 0.5, sd * 0.72, 2.95, STONE[0]);                                                     // gate stones
+  put(1.7, 0.05, 1.2, 1.0, 1.0, WATER);                                                                                          // the wash pool
+  put(1.6, 0.14, 1.0, -0.8, -1.6, STRAW);                                                                                        // straw under the shade
+  for (const [x, z, h] of [[-1.7, -2.2, 1.35], [0.1, -2.2, 1.35], [-1.7, -1.0, 1.1], [0.1, -1.0, 1.1]]) put(0.1, h, 0.1, x, z, WOOD);
+  put(2.1, 0.07, 1.5, -0.8, -1.6, DARK, 0, 1.22);                                                                                // the shade board
+  // the carer's shed, behind the ring and to one side, its door towards the pen
+  const hx = 3.9, hz = -3.4;
+  put(2.3, 1.9, 0.14, hx, hz - 1.0, WOOD); put(0.14, 1.9, 2.1, hx - 1.1, hz, WOOD); put(0.14, 1.9, 2.1, hx + 1.1, hz, WOOD);
+  put(0.7, 1.9, 0.14, hx - 0.8, hz + 1.0, WOOD); put(0.7, 1.9, 0.14, hx + 0.8, hz + 1.0, WOOD); put(0.9, 0.35, 0.14, hx, hz + 1.0, WOOD, 0, 1.55);
+  put(2.7, 0.1, 2.5, hx, hz, ROOF, 0, 1.9);
+  put(0.5, 0.45, 0.5, hx - 1.6, hz + 1.4, DARK);                                                                                 // a fish bucket by the door
+  const pos = [], nor = [], col = [], idx = [], cc = new THREE.Color(); let base = 0;
+  for (const [w, h, d, lx, lz, ry, colr, lift] of parts) {
+    const wx = S.x + lx * c + lz * sn, wz = S.z - lx * sn + lz * c, gy = g(wx, wz) - S.y + lift, sink = lift ? 0 : 0.35;
+    const b = new THREE.BoxGeometry(w, h + sink, d); b.applyMatrix4(_m4.makeRotationY(ry)); b.translate(lx, gy + (h - sink) / 2, lz);
+    const P = b.attributes.position, N = b.attributes.normal; cc.set(colr);
+    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(cc.r, cc.g, cc.b); }
+    for (let i = 0; i < b.index.count; i++) idx.push(base + b.index.getX(i));
+    base += P.count; b.dispose();
+  }
+  const G = new THREE.BufferGeometry();
+  G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  G.setIndex(idx); G.applyMatrix4(_m4.makeRotationY(S.face)); G.translate(S.x, S.y, S.z); G.computeBoundingSphere();
+  return G;
+}
 function boxGeo(parts) {   // [w, h, d, x, y, z, rotY] -> one geometry
   const pos = [], nor = [], idx = []; let base = 0;
   for (const [w, h, d, x, y, z, ry = 0] of parts) {
@@ -597,8 +701,39 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     stub = { carepen: { ...best(-1), r: 3.6 }, aquarium: { ...best(1), r: 3.2 } };
     return stub;
   }
-  /** { x, z, r, built, stub } for 'carepen' or 'aquarium' (one reused object per place: copy it to keep it). */
-  const places = { carepen: { x: 0, z: 0, r: 3, built: false, stub: true }, aquarium: { x: 0, z: 0, r: 3, built: false, stub: true } };
+  /** { x, z, r, built, stub } for 'carepen', 'aquarium' or 'sealpen' (one reused object per place: copy it to keep it). */
+  const places = { carepen: { x: 0, z: 0, r: 3, built: false, stub: true }, aquarium: { x: 0, z: 0, r: 3, built: false, stub: true },
+    sealpen: { x: 0, z: 0, r: WILD.sealPen.r, built: false, stub: true } };
+  // Phase 9: the seal pen on Stillwater Rock, searched once on first use (sealPenSpot); null when no place passed, and then the
+  // cold-water rescue goes to Driftwood Key as before. That first search reads the ground only (it says whether there is a
+  // seal pen); once Stillwater Rock has loaded, the pen's own place is searched again clear of the island's props (sealFinal),
+  // and the pen is built and used there. Host and guest load the same island, so both find the same place.
+  let sealSpot, sealFinal, sealRec, sealSite;
+  const groundAt = (x, z) => world.groundAt(x, z);
+  // the Kelp steps landing: outposts.js has placed it already (the same search), else it is searched here once (about 60 ms)
+  const kelpSite = () => {
+    if (sealSite === undefined) { const O = window.__tw && window.__tw.outposts, s = O && O.byId && KELP_STEPS && O.byId[KELP_STEPS.id]; sealSite = s && Number.isFinite(s.x) ? s : undefined; }
+    if (sealSite === undefined) sealSite = KELP_STEPS ? findSite(groundAt, KELP_ISLE, KELP_STEPS) : null;
+    return sealSite;
+  };
+  function sealPlace() {
+    if (sealSpot === undefined) { try { sealSpot = sealPenSpot(groundAt, kelpSite()); } catch (e) { sealSpot = null; console.warn(`wildlife: no seal pen (${e.message})`); } }
+    return sealSpot;
+  }
+  /** The seal pen's place once Stillwater Rock has loaded (or at once where the world has no islands to load), else null. */
+  function sealBuilt() {
+    if (sealFinal !== undefined) return sealFinal;
+    const S = sealPlace(); if (!S) return (sealFinal = null);
+    if (Array.isArray(world.islands)) {   // not yet, until Stillwater Rock has loaded
+      if (sealRec === undefined) sealRec = world.islands.find((r) => r.id === KELP_ISLE.id) || null;
+      if (!(sealRec && sealRec.loaded)) return null;
+    }
+    try { sealFinal = (typeof world.obstaclesNear === 'function' && sealPenSpot(groundAt, kelpSite(), sealPenAvoid(world.obstaclesNear))) || S; }
+    catch (e) { sealFinal = S; console.warn(`wildlife: seal pen kept on the first place (${e.message})`); }
+    return sealFinal;
+  }
+  /** The station ('home' or 'kelp') for rescue K at A (see stationOf), when the seal pen has a place. */
+  const stationFor = (K, A = null) => (stationOf(K, A) === 'kelp' && sealPlace() ? 'kelp' : 'home');
   // home.js's api has a `building` getter (the build in progress) that hides its building(id), so read plot + has instead
   function homePlace(H, id) {
     if (!H) return null;
@@ -608,6 +743,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   }
   function placeOf(id) {
     const H = homeApi(), o = places[id];
+    if (id === 'sealpen') { const S = sealBuilt() || sealPlace(); if (S) { o.x = S.x; o.z = S.z; o.r = S.r; o.built = !!sealFinal; } return o; }
     const b = homePlace(H, id); if (b) { o.x = b.x; o.z = b.z; o.r = b.r ?? 3.5; o.built = !!b.built; o.stub = false; return o; }
     const s = stubSpots()[id];
     o.x = s.x; o.z = s.z; o.r = s.r; o.built = id === 'carepen' ? true : !!D().aq.built; o.stub = true;
@@ -631,7 +767,18 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       glass.position.set(p.x, y + 1.08, p.z - 0.5); glass.name = 'wildlife-tank'; stubGroup.add(glass);
       stubGroup.userData.glass = glass; }
   }
+  // the seal pen on Stillwater Rock: a low dry-stone ring with a gap to the sea, a wash pool, a shade board, straw and the carer's
+  // shed; one mesh (vertex colours), made when the camera first comes near and drawn only within WILD.sealPen.drawR
+  let sealMesh = null;
+  function updateSealPen() {
+    if (!sealSpot) { if (sealSpot === undefined && KELP_ISLE && Math.hypot(camera.position.x - KELP_ISLE.x, camera.position.z - KELP_ISLE.z) < 1400) sealPlace(); return; }
+    const S = sealFinal || (Math.hypot(camera.position.x - sealSpot.x, camera.position.z - sealSpot.z) < 1400 ? sealBuilt() : null); if (!S) return;
+    const near = Math.hypot(camera.position.x - S.x, camera.position.z - S.z) < WILD.sealPen.drawR;
+    if (!sealMesh && near) { sealMesh = new THREE.Mesh(sealPenGeo(S, groundAt), makeToonMaterial({ vertexColors: true })); sealMesh.name = 'wildlife-sealpen'; sealMesh.castShadow = true; sealMesh.receiveShadow = true; scene.add(sealMesh); }
+    if (sealMesh) sealMesh.visible = near;
+  }
   function updateStubs() {
+    updateSealPen();
     if (!stubGroup) return;
     const far = Math.hypot(camera.position.x - (stub ? stub.carepen.x : 0), camera.position.z - (stub ? stub.carepen.z : 0)) > 320;
     stubGroup.visible = !far;
@@ -969,7 +1116,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   function actRescue() {
     const R = D().res, A = R.active; if (!A || work) return '';
     const K = RESCUE_BY_ID[A.k];
-    if (K.help === 'carer' && !R.carer) { say(`${K.problem} ${K.how} The carer is at the care pen on Driftwood Key.`); return 'need-carer'; }
+    if (K.help === 'carer' && !R.carer) { say(`${K.problem} ${K.how} The carer is at ${STATIONS[stationFor(K, A)].where}.`); return 'need-carer'; }
     if (K.help === 'carry' && R.carry.length >= WILD.rescue.carryMax) { say('The carrying box is full. Take the animals in it to the care pen first.'); return 'full'; }
     work = { t: 0, k: A.k };
     say(K.help === 'carer' ? 'The carer gets to work. Keep the boat close.' : K.id === 'turtle' && A.hurt ? TURTLE_HURT.doing.split('. ')[0] + '...' : 'Gently does it...');
@@ -978,20 +1125,20 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   function finishRescue() {
     const R = D().res, A = R.active; if (!A) return;
     const K = RESCUE_BY_ID[A.k], day = state.g.day | 0, hurt = K.id === 'turtle' && A.hurt;
-    const toPen = K.pen || hurt;
+    const toPen = K.pen || hurt, st = stationFor(K, A), ST = STATIONS[st];
     // it counts as seen in the encyclopedia
     if (K.species) state.emit('sighting', K.species);
     else if (K.bird) { const g = state.g; if (!g.birds || typeof g.birds !== 'object') g.birds = {}; if (!Array.isArray(g.birds[K.bird])) g.birds[K.bird] = [day, 1]; }
     if (K.help === 'carry' || hurt) {
-      R.carry.push({ k: K.id, d: day, n: hurt ? TURTLE_HURT.note : K.note });
-      say(hurt ? TURTLE_HURT.doing : `${K.doing} Take it to the care pen on Driftwood Key.`);
+      R.carry.push(st === 'kelp' ? { k: K.id, d: day, n: hurt ? TURTLE_HURT.note : K.note, w: 'kelp' } : { k: K.id, d: day, n: hurt ? TURTLE_HURT.note : K.note });
+      say(hurt ? TURTLE_HURT.doing : `${K.doing} Take it to ${ST.where}.`);
       const P = pet || (window.__tw && window.__tw.pet); if (K.bird && P && P.react) P.react('birds', true);
       hideCarried();
       pay(WILD.pay.rescue.carry, `Rescue: ${lcFirst(K.name)}`, K.species || null, 'rescue');
     } else if (K.help === 'carer' && toPen) {
-      R.pen.push({ k: K.id, in: nowDay(), days: WILD.care.days[K.id] || 3, d: day });
+      R.pen.push(penEntry(K.id, nowDay(), day, st));
       logRescue(D(), { k: K.id, d: day, o: 'pen', n: K.note });
-      say(K.doing); hideCarried(); R.carer = 0;
+      say(K.doing.replace('the care pen', 'the ' + ST.pen)); hideCarried(); R.carer = 0;
       pay(WILD.pay.rescue.carer, `Rescue: ${lcFirst(K.name)}`, K.species || null, 'rescue');
     } else {
       logRescue(D(), { k: K.id, d: day, o: 'freed', n: K.note });
@@ -1024,33 +1171,39 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     }
   }
 
-  // the care pen and the carrying box
-  function penAction() {
-    if (mode() === 'guest') return guestPen();
-    const R = D().res, day = state.g.day | 0;
-    if (R.carry.length) {
-      const n = R.carry.length, names = R.carry.map((a) => lcFirst(RESCUE_BY_ID[a.k].name));
-      for (const a of R.carry) {
-        R.pen.push({ k: a.k, in: nowDay(), days: WILD.care.days[a.k] || 3, d: a.d });
+  // the care pen and the carrying box. st: which pen, 'home' (Driftwood Key) or 'kelp' (the seal pen on Stillwater Rock)
+  const penEntry = (k, inDay, d, st) => (st === 'kelp' ? { k, in: inDay, days: WILD.care.days[k] || 3, d, w: 'kelp' } : { k, in: inDay, days: WILD.care.days[k] || 3, d });
+  const carriedFor = (R, st) => R.carry.filter((a) => penOf(a) === st);
+  /** The rescue waiting for this pen's carer (K), or null. */
+  function carerWanted(R, st) { const A = R.active, K = A && RESCUE_BY_ID[A.k]; return K && K.help === 'carer' && !R.carer && stationFor(K, A) === st ? K : null; }
+  function penAction(st = 'home') {
+    if (mode() === 'guest') return guestPen(st);
+    const R = D().res, here = carriedFor(R, st);
+    if (here.length) {
+      const n = here.length, names = here.map((a) => lcFirst(RESCUE_BY_ID[a.k].name));
+      for (const a of here) {
+        R.pen.push(penEntry(a.k, nowDay(), a.d, st));
         logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n });
+        R.carry.splice(R.carry.indexOf(a), 1);
       }
-      R.carry.length = 0;
       say(`You hand the ${names.join(' and the ')} to the carer. ${CARE_LINES[R.pen[R.pen.length - 1].k][0]}`);
       state.emit('change'); state.save();
       return 'handed:' + n;
     }
-    const A = R.active, K = A && RESCUE_BY_ID[A.k];
-    if (K && K.help === 'carer' && !R.carer) { R.carer = 1; say(`The carer picks up a bag and comes with you to the ${lcFirst(K.name)}.`); state.emit('change'); return 'carer'; }
-    openPen(); void day;
+    const K = carerWanted(R, st);
+    if (K) { R.carer = 1; say(`The carer picks up a bag and comes with you to the ${lcFirst(K.name)}.`); state.emit('change'); return 'carer'; }
+    const A = R.active, K2 = A && RESCUE_BY_ID[A.k];
+    if (K2 && K2.help === 'carer' && !R.carer) panelNote = `The carer for the ${lcFirst(K2.name)} is at ${STATIONS[stationFor(K2, A)].where}.`;
+    openPen(st);
     return 'open';
   }
-  function penLabel() {
-    const R = D().res, A = R.active, K = A && RESCUE_BY_ID[A.k];
-    if (mode() === 'guest' && !R.carry.length) return 'E look in the care pen';
-    if (R.carry.length) return `E hand the ${R.carry.map((a) => lcFirst(RESCUE_BY_ID[a.k].name)).join(' and the ')} to the carer`;
-    if (K && K.help === 'carer' && !R.carer) return 'E ask the carer to come with you';
-    const ready = R.pen.filter((a) => careStage(a, nowDay()) === 2).length;
-    return ready ? `E the care pen: ${ready === 1 ? 'one animal is' : ready + ' animals are'} ready to go` : 'E look in the care pen';
+  function penLabel(st = 'home') {
+    const R = D().res, here = carriedFor(R, st), name = STATIONS[st].pen;
+    if (mode() === 'guest' && !here.length) return `E look in the ${name}`;
+    if (here.length) return `E hand the ${here.map((a) => lcFirst(RESCUE_BY_ID[a.k].name)).join(' and the ')} to the carer`;
+    if (carerWanted(R, st)) return 'E ask the carer to come with you';
+    const ready = R.pen.filter((a) => penOf(a) === st && careStage(a, nowDay()) === 2).length;
+    return ready ? `E the ${name}: ${ready === 1 ? 'one animal is' : ready + ' animals are'} ready to go` : `E look in the ${name}`;
   }
   function releaseFromPen(i) {
     const R = D().res, a = R.pen[i]; if (!a) return { ok: false, reason: 'There is no animal there.' };
@@ -1130,27 +1283,28 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   function coopPublish(dt) {
     const C = coopHub.inst; if (!C || C.mode !== 'host' || (coopT -= dt) > 0) return; coopT = 1;
     const d = D();
-    C.publish('wild', { p: d.res.pen.slice(0, 12).map((a) => [a.k, Math.round(a.in * 100), a.days || 0, a.d | 0]), a: d.aq.fish.slice(0, 30).map((f) => f.s), t: Math.floor(d.aq.tk), c: aqCap() });
+    C.publish('wild', { p: d.res.pen.slice(0, 12).map((a) => [a.k, Math.round(a.in * 100), a.days || 0, a.d | 0, penOf(a) === 'kelp' ? 1 : 0]), a: d.aq.fish.slice(0, 30).map((f) => f.s), t: Math.floor(d.aq.tk), c: aqCap() });
   }
   const hostWild = () => { const C = coopHub.inst, w = C && C.hostW('wild'); return w && typeof w === 'object' ? w : { p: [], a: [], t: 0, c: 0 }; };
-  const hostPen = () => (Array.isArray(hostWild().p) ? hostWild().p : []).filter((e) => Array.isArray(e) && RESCUE_BY_ID[e[0]]).map((e) => ({ k: e[0], in: (+e[1] || 0) / 100, days: +e[2] || 0, d: e[3] | 0 }));
+  // the host's pen entries (index i into its list); e[4] is 1 for the seal pen on Stillwater Rock (Phase 9; older hosts send none)
+  const hostPen = () => (Array.isArray(hostWild().p) ? hostWild().p : []).map((e, i) => (Array.isArray(e) && RESCUE_BY_ID[e[0]] ? { k: e[0], in: (+e[1] || 0) / 100, days: +e[2] || 0, d: e[3] | 0, i, ...(e[4] === 1 ? { w: 'kelp' } : {}) } : null)).filter(Boolean);
   const hostFish = () => (Array.isArray(hostWild().a) ? hostWild().a : []).filter((x) => typeof x === 'string');
-  function guestPen() {
-    const R = D().res, C = coopHub.inst;
-    if (R.carry.length && C) {
+  function guestPen(st = 'home') {
+    const R = D().res, C = coopHub.inst, here = carriedFor(R, st);
+    if (here.length && C) {
       const names = [];
-      for (const a of R.carry) {
+      for (const a of here) {
         const keep = { ...a };
         names.push(lcFirst(RESCUE_BY_ID[a.k].name)); logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n });
-        C.send('wild', { a: 'pen', w: a.k, d: a.d | 0 }, () => { D().res.carry.push(keep); });
+        C.send('wild', st === 'kelp' ? { a: 'pen', w: a.k, d: a.d | 0, p: 'kelp' } : { a: 'pen', w: a.k, d: a.d | 0 }, () => { D().res.carry.push(keep); });
+        R.carry.splice(R.carry.indexOf(a), 1);
       }
-      R.carry.length = 0;
-      say(`You hand the ${names.join(' and the ')} to the carer at your friend's pen.`); state.emit('change'); state.save();
+      say(`You hand the ${names.join(' and the ')} to the carer at your friend's ${STATIONS[st].pen}.`); state.emit('change'); state.save();
       return 'handed';
     }
-    const A = R.active, K = A && RESCUE_BY_ID[A.k];
-    if (K && K.help === 'carer' && !R.carer) { R.carer = 1; say(`The carer picks up a bag and comes with you to the ${lcFirst(K.name)}.`); state.emit('change'); return 'carer'; }
-    openPen(); return 'open';
+    const K = carerWanted(R, st);
+    if (K) { R.carer = 1; say(`The carer picks up a bag and comes with you to the ${lcFirst(K.name)}.`); state.emit('change'); return 'carer'; }
+    openPen(st); return 'open';
   }
   function guestAq() {
     const C = coopHub.inst, room = Math.max(0, (+hostWild().c || aqCap()) - hostFish().length);
@@ -1171,14 +1325,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!req || req.k !== 'wild' || mode() !== 'host') return;   // the animal is req.w: net.request keeps 'k' and 'id' for itself
     const C = coopHub.inst, who = C ? C.peerName(peer) : 'Your friend', d = D();
     if (req.a === 'pen' && RESCUE_BY_ID[req.w]) {
-      d.res.pen.push({ k: req.w, in: nowDay(), days: WILD.care.days[req.w] || 3, d: req.d | 0 });
+      d.res.pen.push(penEntry(req.w, nowDay(), req.d | 0, req.p === 'kelp' && RESCUE_BY_ID[req.w].cold ? 'kelp' : 'home'));
       logRescue(d, { k: req.w, d: req.d, o: 'pen', n: `${who} brought it in.` });
       say(`${who} hands the ${lcFirst(RESCUE_BY_ID[req.w].name)} to the carer.`); state.emit('change'); state.save();
     } else if (req.a === 'aq' && typeof req.s === 'string' && (AQ_SET.has(req.s)) && d.aq.fish.length < aqCap() && placeOf('aquarium').built) {
       d.aq.fish.push({ s: req.s, d: state.g.day | 0, kg: Math.max(0, +req.kg || 0) }); if (d.aq.day == null) d.aq.day = state.g.day | 0;
       say(`${who} puts a ${lcFirst(nameOf(req.s))} in the aquarium.`); state.emit('change');
     } else if (req.a === 'rel') {
-      const i = d.res.pen.findIndex((a) => a.k === req.w && careStage(a, nowDay()) === 2); if (i < 0) return;
+      const i = d.res.pen.findIndex((a) => a.k === req.w && careStage(a, nowDay()) === 2 && (!req.p || penOf(a) === req.p)); if (i < 0) return;
       const a = d.res.pen.splice(i, 1)[0];
       logRescue(d, { k: a.k, d: state.g.day | 0, o: 'released', n: CARE_LINES[a.k][3], r: a.d });
       if (C) C.grant(peer, 'wrel', WILD.pay.release, a.k);
@@ -1189,11 +1343,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ---- interactables on land (the care pen, the aquarium): built lazily so home.js can come later
   const uses = {};
   function syncUses() {
-    for (const id of ['carepen', 'aquarium']) {
+    for (const id of ['carepen', 'aquarium', 'sealpen']) {
+      if (id === 'sealpen' && !sealFinal) continue;   // the seal pen once its place is settled (Stillwater Rock loaded)
       const P = placeOf(id);
       if (!uses[id]) {
-        const it = { id: 'wild-' + id, x: P.x, z: P.z, r: P.r + 1.6, get label() { return id === 'carepen' ? penLabel() : aqLabel(); },
-          enabled: () => (mode() === 'guest' ? placeOf(id).built : (id === 'carepen' || placeOf(id).built || placeOf(id).stub)), use: () => (id === 'carepen' ? penAction() : aqAction()) };
+        const it = { id: 'wild-' + id, x: P.x, z: P.z, r: P.r + 1.6,
+          get label() { return id === 'carepen' ? penLabel('home') : id === 'sealpen' ? penLabel('kelp') : aqLabel(); },
+          enabled: () => (mode() === 'guest' ? placeOf(id).built : (id !== 'aquarium' || placeOf(id).built || placeOf(id).stub)),
+          use: () => (id === 'carepen' ? penAction('home') : id === 'sealpen' ? penAction('kelp') : aqAction()) };
         state.addInteractable(it); uses[id] = it;
       }
       uses[id].x = P.x; uses[id].z = P.z; uses[id].r = P.r + 1.6;
@@ -1221,7 +1378,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // ===========================================================================================
   // Panels: the care pen and the aquarium (pause the game while open; Esc or E closes)
   // ===========================================================================================
-  let panel = null, panelKind = '', panelNote = '';
+  let panel = null, panelKind = '', panelNote = '', panelSt = 'home';   // panelSt: which pen the pen panel shows
   function closePanel() { if (!panel) return; panel.remove(); panel = null; panelKind = ''; panelNote = ''; state.paused = false; }
   function showPanel(kind) {
     panelKind = kind;
@@ -1232,26 +1389,29 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       document.body.appendChild(panel); state.paused = true;
       try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* no pointer lock */ }
     }
-    panel.innerHTML = `<section class="twl-in" role="dialog" aria-modal="true" aria-label="${kind === 'pen' ? 'The care pen' : 'The aquarium'}">${kind === 'pen' ? penHTML() : aqHTML()}`
+    panel.innerHTML = `<section class="twl-in" role="dialog" aria-modal="true" aria-label="${kind === 'pen' ? (panelSt === 'kelp' ? 'The seal pen' : 'The care pen') : 'The aquarium'}">${kind === 'pen' ? penHTML() : aqHTML()}`
       + `${panelNote ? `<p class="note">${esc(panelNote)}</p>` : ''}<div class="row"><button data-a="close">Close</button></div></section>`;
     const f = panel.querySelector('button'); if (f) f.focus({ preventScroll: true });
   }
   window.addEventListener('keydown', (e) => { if (!panel) return; if ((e.code === 'Escape' || isAction(e, 'interact')) && !e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); closePanel(); } else if (!['Tab', 'Enter', 'Space'].includes(e.code)) e.stopImmediatePropagation(); }, true);   // key-ok: the panel's own keys
-  function openPen() { showPanel('pen'); }
+  function openPen(st = 'home') { panelSt = st === 'kelp' ? 'kelp' : 'home'; showPanel('pen'); }
   function openAquarium() { showPanel('aq'); }
   function penHTML() {
+    const kelp = panelSt === 'kelp';
     if (mode() === 'guest') {
-      const pen = hostPen(), now = nowDay();
-      let h = '<h2>Your friend\'s care pen</h2><p class="q">The carer looks after the animals brought in. Hand in the animals in your carrying box here; you can let a ready one go.</p>';
+      const pen = hostPen().filter((a) => penOf(a) === panelSt), now = nowDay();
+      let h = `<h2>Your friend's ${kelp ? 'seal pen' : 'care pen'}</h2><p class="q">The carer looks after the animals brought in. Hand in the animals in your carrying box here; you can let a ready one go.</p>`;
       if (!pen.length) h += '<p>The pen is empty.</p>';
-      pen.forEach((a, i) => { const K = RESCUE_BY_ID[a.k], st = careStage(a, now);
-        h += `<div class="it"><b>${esc(K.name)}</b><span>${esc(careNote(a, now))}</span><span class="q">${st === 2 ? 'Ready to go.' : `About ${Math.max(1, Math.ceil(careLeft(a, now)))} more days.`}</span>${st === 2 ? `<button data-a="release" data-i="${i}" class="go">Release it</button>` : ''}</div>`; });
+      pen.forEach((a) => { const K = RESCUE_BY_ID[a.k], st = careStage(a, now);
+        h += `<div class="it"><b>${esc(K.name)}</b><span>${esc(careNote(a, now))}</span><span class="q">${st === 2 ? 'Ready to go.' : `About ${Math.max(1, Math.ceil(careLeft(a, now)))} more days.`}</span>${st === 2 ? `<button data-a="release" data-i="${a.i}" class="go">Release it</button>` : ''}</div>`; });
       return h;
     }
     const R = D().res, now = nowDay();
-    let h = '<h2>The care pen</h2><p class="q">The island\'s carer looks after the animals you bring in until they are ready to go back.</p>';
-    if (!R.pen.length) h += '<p>The pen is empty.</p>';
+    let h = kelp ? '<h2>The seal pen</h2><p class="q">The carer on Stillwater Rock looks after the young seals brought in from the cold water until they are ready to go back.</p>'
+      : '<h2>The care pen</h2><p class="q">The island\'s carer looks after the animals you bring in until they are ready to go back.</p>';
+    if (!R.pen.some((a) => penOf(a) === panelSt)) h += '<p>The pen is empty.</p>';
     R.pen.forEach((a, i) => {
+      if (penOf(a) !== panelSt) return;
       const K = RESCUE_BY_ID[a.k], st = careStage(a, now), left = careLeft(a, now);
       h += `<div class="it"><b>${esc(K.name)}</b><span>${esc(careNote(a, now))}</span><span class="q">${st === 2 ? 'Ready to go.' : `About ${Math.max(1, Math.ceil(left))} more ${Math.ceil(left) <= 1 ? 'day' : 'days'}.`}</span>`
         + `${st === 2 ? `<button data-a="release" data-i="${i}" class="go">Release it</button>` : ''}</div>`;
@@ -1278,7 +1438,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (a === 'close') { closePanel(); return; }
     if (mode() === 'guest') {
       const C = coopHub.inst;
-      if (a === 'release') { const e = hostPen()[i]; if (e && C) { C.send('wild', { a: 'rel', i, w: e.k }); panelNote = 'You open the gate.'; } }
+      if (a === 'release') { const e = hostPen().find((x) => x.i === i); if (e && C) { C.send('wild', { a: 'rel', i, w: e.k, p: penOf(e) }); panelNote = 'You open the gate.'; } }
       else if (a === 'add') { guestAq(); }
       showPanel(panelKind); return;
     }
@@ -1341,9 +1501,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         let h = '<div class="twl-j">';
         const n = Object.values(R.n).reduce((a, b) => a + b, 0);
         h += `<p class="q">${n ? `${n} ${n === 1 ? 'animal' : 'animals'} helped.` : 'No rescues yet. Animals in trouble turn up now and then: a turtle in a net, a bird with a hook in its bill.'}</p>`;
-        if (R.active) { const K = RESCUE_BY_ID[R.active.k]; h += `<h3>Waiting for help</h3><div class="it"><b>${esc(K.name)}</b><span>${esc(K.problem)}</span><span class="q">${esc(K.how)}</span></div>`; }
-        if (R.carry.length) h += `<h3>In the carrying box</h3>${R.carry.map((a) => `<div class="it"><b>${esc(RESCUE_BY_ID[a.k].name)}</b><span class="q">Take it to the care pen on Driftwood Key.</span></div>`).join('')}`;
-        if (R.pen.length) h += `<h3>In the care pen</h3>${R.pen.map((a) => `<div class="it"><b>${esc(RESCUE_BY_ID[a.k].name)}</b><span>${esc(careNote(a, now))}</span></div>`).join('')}`;
+        if (R.active) { const K = RESCUE_BY_ID[R.active.k], where = K.help === 'carer' && !R.carer ? ` The carer is at ${STATIONS[stationFor(K, R.active)].where}.` : ''; h += `<h3>Waiting for help</h3><div class="it"><b>${esc(K.name)}</b><span>${esc(K.problem)}</span><span class="q">${esc(K.how + where)}</span></div>`; }
+        if (R.carry.length) h += `<h3>In the carrying box</h3>${R.carry.map((a) => `<div class="it"><b>${esc(RESCUE_BY_ID[a.k].name)}</b><span class="q">Take it to ${STATIONS[penOf(a)].where}.</span></div>`).join('')}`;
+        for (const st of ['home', 'kelp']) { const pen = R.pen.filter((a) => penOf(a) === st); if (pen.length) h += `<h3>In ${st === 'kelp' ? 'the seal pen on Stillwater Rock' : 'the care pen'}</h3>${pen.map((a) => `<div class="it"><b>${esc(RESCUE_BY_ID[a.k].name)}</b><span>${esc(careNote(a, now))}</span></div>`).join('')}`; }
         if (R.log.length) {
           h += '<h3>The notebook</h3>';
           for (let i = R.log.length - 1; i >= 0; i--) { const e = R.log[i], K = RESCUE_BY_ID[e.k];
@@ -1375,7 +1535,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       get owned() { return !!D().cam; }, get last() { return C.last; }, thumbs },
     research: { get open() { return D().rq.open.map((id) => REQUESTS.find((q) => q.id === id)).filter(Boolean); }, get done() { return D().rq.done.slice(); }, all: REQUESTS, refill: refillRequests },
     rescue: { spawn: spawnRescue, clear() { const R = D().res; R.active = null; work = null; }, get active() { return D().res.active; }, act: actRescue, get working() { return !!work; }, get carrying() { return D().res.carry; },
-      get pen() { return D().res.pen; }, get log() { return D().res.log; }, get carer() { return !!D().res.carer; }, penAction, release: releaseFromPen,
+      get pen() { return D().res.pen; }, get log() { return D().res.log; }, get carer() { return !!D().res.carer; }, penAction, penLabel, release: releaseFromPen,
+      /** Phase 9: which pen ('home' or 'kelp') the animal in trouble needs, and the seal pen's spot on Stillwater Rock (searched on first ask). */
+      get station() { const A = D().res.active; return A ? stationFor(RESCUE_BY_ID[A.k], A) : null; }, sealPen: () => sealBuilt() || sealPlace(),
       get model() { return rescueObj; }, get prompt() { return myPrompt; }, reachTo: () => (D().res.active ? reachTo(D().res.active) : null) },
     aquarium: { get place() { return placeOf('aquarium'); }, get fish() { return D().aq.fish; }, addFromBag: aqAddFromBag, addLive: aqAddLive, cap: aqCap, letGo: aqLetGo, collect: aqCollect, build: aqBuild,
       get takings() { return D().aq.tk; }, get visitorsPerDay() { return visitorsPerDay(D().aq.fish); }, day: aqDay, action: aqAction },
