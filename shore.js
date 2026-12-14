@@ -1036,10 +1036,10 @@ function farSurfMat() {
         ${HAZE_GLSL}`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( uFoam * 0.95, opacity );')
         .replace('#include <fog_fragment>', `#include <fog_fragment>
         { vec3 twHr = vSw - cameraPosition; float twHd = length(twHr);
-          float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001)));
+          float twHk = max(smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, vSw.y)) * uHazeP.z, twFarHaze(twHd, -twHr.y / max(twHd, 0.001), smoothstep(uTwHzNear, uTwHzFar, twHd * twHazeScale(cameraPosition.y, 0.0))));
           if (twHk > 0.002) gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(twHazeCol(twHr / max(twHd, 0.001)), 1.0)).rgb, twHk); }`);
     };
-    SURF.customProgramCacheKey = () => 'isle-farsurf2';
+    SURF.customProgramCacheKey = () => 'isle-farsurf3';
   }
   return SURF;
 }
