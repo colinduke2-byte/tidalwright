@@ -44,6 +44,7 @@ export const SHARED = {
   lampPos: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   lampCol: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   lampHold: [],                                             // lampHold[i] true: a module other than sky.js owns slot i right now (activities-view.js: a beach fire takes slot 3) and sky.js leaves it alone
+  anchorLamp: null,                                         // the anchored ship's lantern while you row her boat: { pos, k } (shipsboat.js writes it, sky.js lights slot 5 from it)
   lamp: { value: 0 },                                       // how lit the lanterns are, 0 by day to 1 at night (sky.js: the palette's lamp), for modules that drive a slot themselves
 
   // Underwater camera (camera.js sets uw.x; dive.js drives the rest). Only used while the camera itself is below the
