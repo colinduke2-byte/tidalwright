@@ -93,6 +93,9 @@ import { createCatchLog } from './catch.js';
 import { createPlayer } from './player.js';
 import { createSettings, savedAntialias } from './settings.js';
 import { music } from './music.js';                                   // calm generated sea music (music.js)
+import { createSoundWire } from './soundwire.js';                     // Phase 9: music cues, the mix and ambient beds from game state (soundwire.js)
+import { loadRecordings, mountCredits } from './recordings.js';         // Phase 9: licensed recordings and their credits (recordings.js)
+const soundWire = createSoundWire(() => window.__tw); loadRecordings();
 import { createDiscs } from './discs.js';                              // music discs to find in the world and play from the journal
 import { createGameState, DAY_SECONDS } from './state.js';
 import { createSky } from './sky.js';
@@ -291,6 +294,7 @@ const cam = createCamera({ camera, renderer, player, boat, ocean, world, state, 
 const dive = createDive({ scene, camera, renderer, player, ocean, world, state, cam,
   uiOpen: () => menu.isOpen || market.isOpen || !!window.__tw?.yard?.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!window.__tw?.lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) });   // underwater look, dive light (L), sound
 const settings = createSettings({ renderer, scene, sun, camera });
+mountCredits();   // recordings.js: "Sound credits" under the Sound section
 const sky = createSky({ scene, renderer, camera, sun, hemi, ocean, world, state, boat, player });
 post.use(sky);   // the grade follows the sky's time of day and weather (sky.post for tests)
 // Light and water: the land as cheap shapes, the far shadow layer and the water's mirrored pass (both drawn in prepass(), just before the scene).
@@ -858,6 +862,7 @@ function frame(now) {
   settings.update(dt);
   boatsound.update(dt, boat, { aboard: nearBoat(), camera, wave: weather.state.wave });
   { const tl = town && town.layout; music.update(dt, state.hour(), weather.state.storm, weather.state.rain, weather.state.wind.speed, dive.under, !!tl && Math.hypot(focus.x - tl.centre.x, focus.z - tl.centre.z) < 380); }   // music.js: mood from time, weather, underwater, town
+  soundWire.update(dt);   // soundwire.js: the Phase 9 cues, mix and ambient beds (reads only)
   carvings.update(dt);   // star-path stones: shown near you
   discs.update(dt);   // music discs: placement, the glints, the Discs page (also while paused)
   inv.update(dt);
