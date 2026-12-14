@@ -63,7 +63,7 @@ ok('the blur cap follows the picture height', near(R.maxBlurPx(1080), P.maxBlur)
 ok('the file name is dated and a PNG', R.pictureName(new Date(2026, 11, 14, 13, 5, 2)) === 'tidewright-2026-12-14-130502.png' && /^tidewright-.*\.png$/.test(R.pictureName('bad')));
 { const g = {}; R.photoModeData(g); const bad = { photoMode: { filter: 'x', fstop: 3, exposure: 9, vignette: -1, fov: 999, still: 0, saved: -4 } }; R.photoModeData(bad);
   ok('an old save gets the defaults', g.photoMode.filter === 'natural' && g.photoMode.fstop === 0 && g.photoMode.still === true && g.photoMode.saved === 0);
-  ok('bad saved values are put right', bad.photoMode.filter === 'natural' && bad.photoMode.fstop === 0 && bad.photoMode.exposure === P.exposure && bad.photoMode.vignette === 0 && bad.photoMode.fov === P.fov.max && bad.photoMode.still === true && bad.photoMode.saved === 0); }
+  ok('bad saved values are put right', bad.photoMode.filter === 'natural' && bad.photoMode.fstop === 0 && bad.photoMode.exposure === P.exposure && bad.photoMode.vignette === 0 && !('fov' in bad.photoMode) && bad.photoMode.still === true && bad.photoMode.saved === 0); }
 ok('the last pass runs only when it has something to do', !R.needsFinish({ fstop: 0, filter: 'natural', exposure: 0, vignette: 0 }) && R.needsFinish({ fstop: 2 }) && R.needsFinish({ filter: 'mono' }) && R.needsFinish({ exposure: 1 }) && R.needsFinish({ vignette: 0.2 }));
 
 // ── 2. photomode.js on the stand-in page ──
@@ -114,6 +114,8 @@ ok('a filter or a blur makes the grade draw into photo mode\'s own picture, and 
 draws = 0; post.photo.finish(renderer, true);
 ok('the last pass is one draw', draws === 1);
 ok('the choices are saved with the game (not the time)', S.g.photoMode.filter === 'mono' && S.g.photoMode.fstop === 2.8 && !('hour' in S.g.photoMode));
+{ const d = fire('pointerdown', { target: canvas, pointerId: 1, clientX: 10, clientY: 10, button: 2 }), m = fire('pointermove', { target: canvas, pointerId: 1, clientX: 60, clientY: 10 }), u = fire('pointerup', { target: canvas, pointerId: 1, clientX: 60, clientY: 10, button: 2 });
+  ok('a drag on the picture looks round and is held back, but the button coming up reaches the game (camera.js lets go)', d.stopped && m.stopped && !u.stopped); }
 ok('Enter asks for the picture', fire('keydown', { code: 'Enter' }).prevented && blobs === 0);
 post.photo.finish(renderer, true);
 ok('the picture is taken right after the frame is drawn, counted, and announced', blobs === 1 && S.g.photoMode.saved === 1 && S.emits.includes('photomode-saved'));
@@ -125,7 +127,9 @@ net.mode = 'host'; S.paused = true;
 ok('F2 does nothing while the game is paused (the pause menu has a button)', !fire('keydown', { code: 'F2' }).stopped && !pm.on);
 S.paused = false; pm.enter('menu');
 ok('co-op: the sea keeps moving and the time stays the host\'s', pm.on && !pm.settings.still && pm.step(1 / 60) === 1 / 60 && (pm.set('hour', 3), near(state.hour(), 12)));
-pm.leave();
+menu.onTitle = true; pm.leave(); menu.onTitle = false;
+ok('leaving under the title screen keeps the game paused', S.paused === true);
+S.paused = false; pm.enter('menu'); pm.leave();
 ok('opened from the pause menu, leaving goes back to it', menuOpened === 1 && !pm.on);
 
 // ── 3. the hooks ──

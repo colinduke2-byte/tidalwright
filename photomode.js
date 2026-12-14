@@ -38,8 +38,6 @@ import {
   focusFromSlider, sliderFromFocus, cocScale, maxBlurPx, autoFocus, pictureName, photoModeData, needsFinish,
 } from './photomode-rules.js';
 
-const DIVE_NEAR = 0.16;   // the near plane under water (as camera.js)
-
 // ---- the key layer (window, capture phase, registered as this module is evaluated: before the game's other key listeners)
 let live = null;   // the open photo mode's handlers
 const hasWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
@@ -68,7 +66,7 @@ const FINISH_FRAG = /* glsl */`
   precision highp float;
   uniform sampler2D tCol; uniform sampler2D tDepth;
   uniform vec2 uTexel; uniform float uNear, uFar, uFocus, uK, uMax, uDof, uAspect, uTime;
-  uniform float uSat, uCon, uExp, uGrain, uVig; uniform vec3 uTint, uLift;
+  uniform float uSat, uCon, uExp, uGrain, uGrainAmp, uVig; uniform vec3 uTint, uLift;
   varying vec2 vUv;
   float lin(float d) { return d >= 0.99999 ? uFar : uNear * uFar / (uFar - d * (uFar - uNear)); }
   float coc(float z) { return min(uMax, uK * abs(1.0 / uFocus - 1.0 / z)); }
@@ -93,7 +91,7 @@ const FINISH_FRAG = /* glsl */`
     c = mix(vec3(l), c, uSat);
     c = (c - 0.5) * uCon + 0.5;
     c = c * uTint + uLift * (1.0 - clamp(c, 0.0, 1.0));
-    c += (hash(vUv * 731.0) - 0.5) * 0.09 * uGrain;
+    c += (hash(vUv * 731.0) - 0.5) * uGrainAmp * uGrain;
     vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
     c *= 1.0 - uVig * smoothstep(0.35, 1.05, length(q) * 1.3);
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
@@ -114,14 +112,14 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   const held = new Set();
   let on = false, from = '', policy = policyFor('solo'), save = false, tipT = 0;
   const mine = { fov: 0, near: 0 };   // what place() last set, to see when camera.js changes the lens under us
-  const was = { paused: false, time: 0, fov: 60, near: 0.1, postOn: true, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), uw: 0 };
+  const was = { paused: false, time: 0, fov: 60, near: 0.1, postOn: true, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), uw: 0, mix: 0 };
   const _dir = new THREE.Vector3(), _at = new THREE.Vector3(), _out = { x: 0, y: 0, z: 0 }, _v = new THREE.Vector3();
 
   // ---- the last pass (made once; the target follows the drawing buffer's size)
   const U = {
     tCol: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 1000 },
     uFocus: { value: 12 }, uK: { value: 0 }, uMax: { value: 0 }, uDof: { value: 0 }, uAspect: { value: 1 }, uTime: { value: 0 },
-    uSat: { value: 1 }, uCon: { value: 1 }, uExp: { value: 1 }, uGrain: { value: 0 }, uVig: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3() },
+    uSat: { value: 1 }, uCon: { value: 1 }, uExp: { value: 1 }, uGrain: { value: 0 }, uGrainAmp: { value: PHOTOMODE.grain }, uVig: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3() },
   };
   const mFinish = new THREE.ShaderMaterial({ uniforms: U, vertexShader: FINISH_VERT, fragmentShader: FINISH_FRAG, depthTest: false, depthWrite: false });
   const tri = new THREE.BufferGeometry();
@@ -201,7 +199,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   const out = (k) => rowOf(k).querySelector('b');
   const stEl = panel.querySelector('.st');
   let sayT = 0;
-  function say(t) { stEl.textContent = t; sayT = 6; }
+  function say(t) { stEl.textContent = t; sayT = PHOTOMODE.sayFor; }
   function show() {   // the panel from S
     const set = (k, v, text) => { const i = inp(k); if (i.type === 'checkbox') i.checked = !!v; else i.value = String(v); const o = out(k); if (o) o.textContent = text; };
     set('hour', S.hour, hhmm(S.hour));
@@ -252,7 +250,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
   });
   function hidePanel(h) {
     panel.classList.toggle('hide', h);
-    if (h) { tip.textContent = `${keyLabel('hud')} shows the panel again.`; tip.classList.add('on'); tipT = 2.5; } else tip.classList.remove('on');
+    if (h) { tip.textContent = `${keyLabel('hud')} shows the panel again.`; tip.classList.add('on'); tipT = PHOTOMODE.tipFor; } else tip.classList.remove('on');
   }
 
   // ---- focus on the middle of the frame, or on what is under the pointer (ndc: {x, y} in -1..1)
@@ -261,7 +259,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     else camera.getWorldDirection(_dir);
     const t = SHARED.time.value;
     const d = autoFocus(camera.position, _dir, { ground: (x, z) => world.groundAt(x, z), sea: (x, z) => ocean.heightAt(x, z, t), subjects: subjects() || [] });
-    if (!(S.fstop > 0)) { S.fstop = 2.8; D().fstop = 2.8; }   // asking for focus means wanting the blur
+    if (!(S.fstop > 0)) { S.fstop = PHOTOMODE.focusFstop; D().fstop = S.fstop; }   // asking for focus means wanting the blur
     set('focus', d);
     say(`Focused at ${d < 10 ? d.toFixed(1) : Math.round(d)} m.`);
   }
@@ -273,10 +271,10 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     on = true; live = handlers; from = how;
     policy = policyFor(net ? net.mode : 'solo');
     const d = D();
-    Object.assign(S, { still: policy.still && d.still, fov: d.fov, roll: 0, exposure: d.exposure, fstop: d.fstop, filter: d.filter, vignette: d.vignette, hour: state.hour() });
+    Object.assign(S, { still: policy.still && d.still, roll: 0, exposure: d.exposure, fstop: d.fstop, filter: d.filter, vignette: d.vignette, hour: state.hour() });
     if (photo && photo.active && photo.lower) photo.lower();   // the camera in hand and the glasses give the lens back first
     if (birding && birding.active && birding.close) birding.close();
-    was.paused = !!state.paused; was.time = state.g.time; was.fov = camera.fov; was.near = camera.near; was.uw = SHARED.uw.value.x;
+    was.paused = !!state.paused; was.time = state.g.time; was.fov = camera.fov; was.near = camera.near; was.uw = SHARED.uw.value.x; was.mix = SHARED.diveMix.value;
     was.pos.copy(camera.position); was.quat.copy(camera.quaternion); mine.fov = mine.near = 0;
     state.paused = true;
     try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch (e) { /* no pointer lock */ }
@@ -298,12 +296,12 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     if (post) { hook.on = false; if (post.photo === hook) post.photo = null; post.enabled = was.postOn; }
     if (rt) { rt.dispose(); rt = null; hook.target = null; }
     if (policy.time) state.g.time = was.time;   // the time of day was for the picture only
-    state.paused = was.paused;
+    if (!(menu && menu.onTitle)) state.paused = was.paused;   // (the title, if something showed it meanwhile, keeps the game paused)
     camera.fov = was.fov; camera.near = was.near; camera.updateProjectionMatrix();
-    camera.position.copy(was.pos); camera.quaternion.copy(was.quat); SHARED.uw.value.x = was.uw;   // camera.js takes it from here next frame
+    camera.position.copy(was.pos); camera.quaternion.copy(was.quat); SHARED.uw.value.x = was.uw; SHARED.diveMix.value = was.mix;   // camera.js takes it from here next frame
     held.clear(); if (keys) keys.clear(); if (pressed) pressed.clear(); drag.on = false;
     document.body.classList.remove('tw-pm'); panel.classList.remove('on'); tip.classList.remove('on');
-    if (from === 'menu' && menu && menu.open) menu.open();
+    if (from === 'menu' && menu && menu.open && !menu.onTitle) menu.open();
     from = '';
   }
 
@@ -340,6 +338,7 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     window.addEventListener('pointerdown', (e) => {
       if (!onPic(e)) return;
       e.stopImmediatePropagation(); e.preventDefault();
+      const a = document.activeElement; if (a && a !== document.body && panel.contains(a) && a.blur) a.blur();   // the keys come back to the camera
       drag.on = true; drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; drag.moved = 0;
     }, true);
     window.addEventListener('pointermove', (e) => {
@@ -351,16 +350,17 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
       }
       if (e.target === el || drag.on) e.stopImmediatePropagation();
     }, true);
-    window.addEventListener('pointerup', (e) => {
+    window.addEventListener('pointerup', (e) => {   // (not held back: camera.js and others must see the button come up)
       if (!on || !drag.on || e.pointerId !== drag.id) return;
-      drag.on = false; e.stopImmediatePropagation();
-      if (drag.moved < 5 && el) { const r = el.getBoundingClientRect(); focusAlong({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }); }
+      drag.on = false;
+      if (drag.moved < PHOTOMODE.clickPx && el) { const r = el.getBoundingClientRect(); focusAlong({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }); }
     }, true);
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === drag.id) drag.on = false; }, true);
     for (const ev of ['mousedown', 'mouseup', 'click', 'contextmenu', 'dblclick']) window.addEventListener(ev, (e) => { if (onPic(e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     window.addEventListener('wheel', (e) => {
       if (!onPic(e)) return;
       e.stopImmediatePropagation(); e.preventDefault();
-      set('fov', S.fov * (1 + Math.sign(e.deltaY) * 0.06));
+      set('fov', S.fov * (1 + Math.sign(e.deltaY) * PHOTOMODE.wheelStep));
     }, { capture: true, passive: false });
   }
 
@@ -391,8 +391,8 @@ export function createPhotoMode({ camera, cam = null, player, boat, ocean, world
     camera.lookAt(_at.copy(camera.position).add(_dir));
     if (S.roll) camera.rotateZ(S.roll * Math.PI / 180);
     const under = F.pos.y < ocean.heightAt(F.pos.x, F.pos.z, SHARED.time.value);
-    SHARED.uw.value.x = under ? 1 : 0;
-    const near = under ? DIVE_NEAR : baseNear;
+    SHARED.uw.value.x = under ? 1 : 0; SHARED.diveMix.value = under ? 1 : 0;   // the underwater look follows this camera, not the player's
+    const near = under ? PHOTOMODE.diveNear : baseNear;
     if (camera.fov !== mine.fov || camera.near !== mine.near) { was.fov = camera.fov; was.near = camera.near; }   // camera.js's lens: given back on leaving
     if (camera.fov !== S.fov || camera.near !== near) { camera.fov = S.fov; camera.near = near; camera.updateProjectionMatrix(); }
     mine.fov = camera.fov; mine.near = camera.near;

@@ -27,10 +27,13 @@ export const PHOTOMODE = {
   reach: 80,                              // m: how far from where you were the camera may fly (keeps the view inside the world that is built round you)
   up: 60,                                 // m above the sea at most
   clearGround: 0.35,                      // m: kept above the ground or the sea floor
+  wheelStep: 0.06,                        // the wheel changes the field of view by this share a notch
+  clickPx: 5,                             // a press that moves less than this (px) is a click: focus there
   // the lens
   fov: { min: 15, max: 100, def: 40 },    // degrees (the game's own camera is 38; photo mode starts from it)
   roll: 30,                               // degrees either way
   exposure: 2,                            // stops either way
+  diveNear: 0.16,                         // m: the near plane under water (camera.js DIVE_NEAR)
   // depth of field
   focus: { min: 0.4, max: 600, def: 12 }, // m (the slider is logarithmic)
   fstops: [0, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16],   // 0: off (everything sharp); the rest are apertures, wider blurs more
@@ -39,10 +42,14 @@ export const PHOTOMODE = {
   maxBlur: 16,                            // px at 1080 lines (scaled with the picture's height)
   focusReach: 600,                        // m: autofocus looks this far
   focusStep: 0.5,                         // m: its first steps along the ray (they grow with distance)
+  focusFstop: 2.8,                        // asking for focus with the aperture off opens it to this
   // time
   stillScale: 1e-4,                       // the world's time step while the sea is still (not 0: a few systems divide by dt)
   // the picture
   vignette: { max: 1, def: 0 },
+  grain: 0.09,                            // film grain at a filter's grain 1 (display units, either way)
+  // the panel
+  sayFor: 6, tipFor: 2.5,                 // s: a status line, and the hint after hiding the panel
 };
 
 /** The looks. Display-space numbers applied after the game's own colour grade:
@@ -172,7 +179,7 @@ export function pictureName(date = new Date()) {
 }
 
 /** A valid state.g.photoMode from anything (changes and returns it). Only the panel's look is kept, not the time of day
- *  or where the camera was: { filter, fstop, exposure, vignette, fov, still, saved }. */
+ *  or where the camera was: { filter, fstop, exposure, vignette, still, saved }. */
 export function photoModeData(g) {
   let D = g.photoMode; if (!D || typeof D !== 'object' || Array.isArray(D)) D = g.photoMode = {};
   const P = PHOTOMODE;
@@ -180,7 +187,7 @@ export function photoModeData(g) {
   if (!P.fstops.includes(D.fstop)) D.fstop = P.fstopDef;
   D.exposure = clamp(num(D.exposure, 0), -P.exposure, P.exposure);
   D.vignette = clamp(num(D.vignette, P.vignette.def), 0, P.vignette.max);
-  D.fov = clamp(num(D.fov, P.fov.def), P.fov.min, P.fov.max);
+  delete D.fov;   // (photo mode starts from the game's own lens; an early build kept one here)
   D.still = D.still !== false;
   D.saved = Number.isFinite(D.saved) && D.saved >= 0 ? Math.floor(D.saved) : 0;
   return D;
