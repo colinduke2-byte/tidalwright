@@ -266,6 +266,38 @@ Unfinished work saved on GitHub, to review and merge:
 - Browser checks owed (Colin's PC): the barque's saloon walk and below-deck shots (the deckhead, the wells, the 0.5 m companionway opening in the aft bulkhead, daylight in at the roof); the anchored ship's halo and light pool at night, alone and beside the tender's deck lights; views.mjs far budget and draw calls with the barque out (the halo adds one sprite); a tow in and out at the home dock and a town quay, including the press of O (plan() sounds up to about 77 k points, about 0.1 s); demo-check and console errors.
 - Left: the tug model slides sideways while it swings her round in place and can sit over the shallows for those seconds (visual only); the stern behind her origin (3.3 m) is not sounded; "Sail clear first" also shows when it is the anchorage that does not fit.
 
+## Caribbean coral kit (wip/p9-corals, wave 2 workstream E, 14 December 2026)
+- Landed: every coral now grows to its real Caribbean size (corals.js `KIT_SIZE`, tallest and widest in metres, with
+  `KIT_BIG` for the grand brain and giant star signatures). Each kind's `h` and `w` are its measured shape with the most
+  stretch, so the height caps hold; brain, plate, elkhorn, star, vase, sea fan and sun anemone no longer outgrow real
+  colonies, and only pillar coral, sea rods and plumes, black coral and barrel sponges stand taller than a diver. Reef
+  recipes now follow the habitat (`HABITAT_DOMINANT`, `HABITAT_SIGNATURE`): elkhorn, fire and star on the fringe and
+  crest, fans, rods, barrels and black coral on the pinnacles and deep reef, cup corals and sponges in the cave. Sea grass
+  is olive (turtle grass), not lime. reef.js (the home reef) uses the same sizes and no longer builds table, mushroom,
+  bubble, leather or tree soft corals or giant clams (they were always swapped for Caribbean kinds). Footprints grow a
+  little as corals shrink, so reefs hold about as many colonies as before; the home reef views draw fewer triangles
+  than on main in node (about 247k, 247k and 211k against 281k, 253k and 229k). New node test tests/coral/kit-node.mjs.
+- Browser checks owed on Colin's PC: `node tests/perf/views.mjs corals` against main (every view at most 1.7 M triangles
+  and 400 calls, the reef views no higher than before); `node tests/coral/shots.mjs` (lineup, every reef type under
+  water and from the boat, night with the dive light) and the showcase shots r05, r07 and r08 from docs/SHOWCASE-REVIEW.md,
+  looking for corals that now read too small or too sparse, and sea grass colour; zero console errors on index.html and
+  index-coral.html; demo-check.
+- For the reef layout work (workstream D): reef.js `place()` and the corals.js placer still stretch a coral up to 40
+  percent taller than its scale (`sy`); the kit's `h` now includes that stretch, so the caps hold, but width is held only
+  by the scale ranges (D's `place()` has no width cap). The old brain's collider (r 3.1 m) and head anchor assume scale
+  3.3 while `place()` caps it at about 1.77 (as on main). `colorFor()` still gives shallow fire-flagged kinds the mustard
+  fire palette 60 percent of the time. Once D switches the home reef to the shared kit, the rest of reef.js's coral
+  builders can go.
+- Also for D, from the review: the signature stands (elkhornStand, pillarField, barrelGrove, staghornMaze, fanGate, the
+  great plates) ask for scales above each kind's cap, so every colony in a stand now lands on the same scale; give them
+  scales inside the range, or `big: true` with a KIT_BIG entry. Under-ledge cup corals use `free: true` at scale 0.8 to
+  1.4 (about 0.30 m tall and 1.1 m wide, a little over the real 0.25 and 1.0). reef.js `put()` in buildSiteGen still drops
+  corals below scale 0.15 (some brains and anemones now); corals.js's placer now allows down to half a kind's smallest
+  scale. The grand brain signature (now 3.6 m across) can land on the home fringe near the bigger old brain (4.9 m).
+- Coral sites now hold about 8 percent fewer colonies than on main (the new recipes grow fewer sea rods and rope
+  sponges) and fewer host anemones on the ring crest (7, was 21). Corals smaller than about 0.75 m get no collider, as
+  before, so divers now pass through more of them. The clam material and palette entry in reef.js are unused leftovers.
+
 ## Photo mode (wip/p9-photo, 14 December 2026)
 - Landed: photomode.js and photomode-rules.js. F2 (a new key in the controls list, rebindable) or Photo mode in the pause menu
   stops the game, hides the display and gives a free camera kept within 80 m of where you were and out of the ground. The
