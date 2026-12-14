@@ -89,8 +89,10 @@ keeps the claude.ai room. The web game's co-op (net.js) is unchanged; Steam is a
 - **Joining**: a friend accepts the invite in Steam, or chooses Join Game on the host's name in the friends list. Steam
   tells the app (or starts it with `+connect_lobby <id>`), the app joins the lobby, checks it is a Tidewright game of the
   same co-op version, and hands the page the code; the lobby screen then joins at once with the name and colours last used
-  (or the Steam name). A friends-only lobby cannot be found by typing a code, so on Steam the Join screen explains invites
-  instead. An invite while already in a game is refused with a note; an invite nobody takes is dropped after 2 minutes.
+  (or the Steam name). An invite that arrives only as `+connect_lobby` on the command line (which any shortcut or link
+  can pass) asks "Join your friend's game?" first. A friends-only lobby cannot be found by typing a code, so on Steam the
+  Join screen explains invites instead. An invite while already in a game is refused with a note before Steam joins
+  anything; an invite nobody takes is dropped after 2 minutes.
 - **Messages**: the same presence rules as the claude.ai room (each member's whole presence, 4 KiB at most, coalesced about
   30 times a second, a heartbeat each second, hello and bye), sent as Steam P2P messages (reliable, in order, relayed by
   Steam: no server, no open ports). The main process only accepts P2P sessions from lobby-mates and only passes the page

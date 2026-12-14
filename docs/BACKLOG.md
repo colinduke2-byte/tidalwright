@@ -756,6 +756,11 @@ Left, for Colin to decide:
 - Placeholder: the Steam app ID is still `null`, so the packaged game plays solo until Colin supplies Tidewright's real app
   ID. Dev runs can use Valve's test app with `npm start -- --steam-test-app` (never shipped).
 - On Steam a game can only be joined by invite or Join Game: friends-only lobbies cannot be searched by a typed code.
+- Review notes for later (Fable, non-blocking): lobbies are friends-only, so friends of any member can also use Join Game
+  (Private would stop that but lose joining from the friends list); "Invite Steam friends" gives no hint when the overlay is
+  off; a Steam join slower than 6 seconds shows the web's "no game with that code" wording; Steam starts before the
+  single-instance check, so a second launch briefly starts Steam before quitting; desktop:quit and desktop:info (from the
+  desktop task) do not check which page sent them.
 - Tests: tests/desktop/steam-coop.mjs (new, node only: the real controller, Steam backend and net.js against a fake Steam),
   tests/desktop/check.mjs (two new checks); `npm run check` in desktop/ runs both. All pass.
 - Checks owed on Colin's PC (two Windows PCs, two Steam accounts that are friends, Steam running on both; from the repo
@@ -769,7 +774,7 @@ Left, for Colin to decide:
     dive and crew a boat as on the web link; the player list and requests work;
   - PC 2: also try Join Game on the host's name in the Steam friends list;
   - PC 2, game closed: accept an invite (with the test app Steam starts Spacewar instead, so try this once the real app ID is
-    in): Tidewright starts and joins;
+    in): Tidewright starts and asks "Join your friend's game?"; Join joins, No thanks goes back to the co-op menu;
   - PC 2 already hosting or in another game: a new invite is refused with a note, nothing breaks;
   - Leave on PC 2 and Stop hosting on PC 1: the other side sees them go within a few seconds; quit PC 2's game mid-session:
     PC 1 sees them go within about 6 seconds;

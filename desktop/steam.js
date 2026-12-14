@@ -139,12 +139,18 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   }
 
   // An invite accepted in Steam (the overlay, the friends list, or the command line when Steam started the game for it).
-  async function acceptInvite(id) {
+  // confirm: the invite came from the command line (+connect_lobby), which anything can pass, so the page asks before joining.
+  async function acceptInvite(id, opts = {}) {
     if (disposed) return;
+    const confirm = !!(opts && opts.confirm);
     let want;
     try { want = BigInt(id); } catch (e) { return; }
     if (lobby && lobbyId(lobby) === want) return;           // already playing in that game
-    if (pending && lobbyId(pending.lobby) === want) { emit('invite', { code: codeOf(pending.room) }); return; }
+    if (lobby) {                                             // never join a second lobby while in a game
+      emit('invite', { error: 'A Steam friend invited you. Leave this game first, then accept the invite again.' });
+      return;
+    }
+    if (pending && lobbyId(pending.lobby) === want) { emit('invite', inviteOf(pending)); return; }
     dropPending();
     const seq = ++inviteSeq;
     let l;
@@ -166,12 +172,13 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
       emit('invite', { error: 'Your friend is playing a different version of Tidewright. Update the game in Steam on both computers, then try again.' });
       return;
     }
-    pending = { lobby: l, room, at: now() };
-    log(`steam: invite to ${room} (lobby ${want}) waiting for the page`);
-    emit('invite', { code: codeOf(room) });
+    pending = { lobby: l, room, at: now(), confirm };
+    log(`steam: invite to ${room} (lobby ${want}) waiting for the page${confirm ? ' to confirm' : ''}`);
+    emit('invite', inviteOf(pending));
   }
 
-  function takeInvite() { return pending ? { code: codeOf(pending.room) } : null; }
+  function inviteOf(p) { return p.confirm ? { code: codeOf(p.room), confirm: true } : { code: codeOf(p.room) }; }
+  function takeInvite() { return pending ? inviteOf(pending) : null; }
   function declineInvite() { dropPending(); }
   function inviteFriends() {
     if (!lobby) return false;
@@ -202,6 +209,10 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   // Read what arrived. Only members of the page's lobby get through; nothing reaches the page from anyone else.
   function pump() {
     if (disposed) return;
+    try { pumpOnce(); } catch (e) { log(`steam: reading messages failed: ${errMsg(e)}`); }
+  }
+  function pumpOnce() {
+    let refreshed = false;
     for (let i = 0; i < 512; i++) {
       let n = 0;
       try { n = p2p.isP2PPacketAvailable(); } catch (e) { n = 0; }
@@ -210,6 +221,7 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
       try { pkt = p2p.readP2PPacket(n); } catch (e) { break; }
       if (!pkt || !pkt.steamId) continue;
       const key = String(pkt.steamId.steamId64);
+      if (lobby && key !== selfKey && !members.has(key) && !refreshed) { refreshed = true; refreshMembers(); }   // joined since the last look
       if (!lobby || key === selfKey || !members.has(key) || !pkt.data || pkt.data.length > MAX_MESSAGE) continue;
       emit('message', { from: peerOf(key), text: pkt.data.toString('utf8') });
     }
@@ -219,7 +231,8 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
   }
 
   function on(name, fn) {
-    try { const h = client.callback.register(cb(name), fn); if (h) handles.push(h); } catch (e) { log(`steam: no ${name} callback: ${errMsg(e)}`); }
+    const safe = (v) => { try { fn(v); } catch (e) { log(`steam: ${name} not handled: ${errMsg(e)}`); } };
+    try { const h = client.callback.register(cb(name), safe); if (h) handles.push(h); } catch (e) { log(`steam: no ${name} callback: ${errMsg(e)}`); }
   }
   on('GameLobbyJoinRequested', (v) => { acceptInvite(v && v.lobby_steam_id); });
   on('LobbyChatUpdate', (v) => { if (lobby && v && BigInt(v.lobby) === lobbyId(lobby)) refreshMembers(); });

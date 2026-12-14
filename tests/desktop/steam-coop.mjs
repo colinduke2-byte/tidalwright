@@ -151,7 +151,7 @@ netB.on('invite', (v) => invites.push(v));
 steam.invite(B.id, lobbyA.id, A.id);   // Nora accepts Colin's invite in Steam
 await until(() => invites.length > 0, 2000);
 ok('accepting the invite in Steam hands the page the game\'s code', invites.length === 1 && invites[0].code === h.code, JSON.stringify(invites));
-ok('an invite accepted before the page was ready can still be taken', JSON.stringify(await netB.invites.take()) === JSON.stringify({ code: h.code }));
+ok('an invite accepted before the page was ready can still be taken', JSON.stringify(await netB.invites.take()) === JSON.stringify({ code: h.code, confirm: false }));
 
 const joinsA = [];
 netA.on('peerJoin', (i) => joinsA.push(i.name));
@@ -186,15 +186,14 @@ let refused = '';
 try { await netA.room.presence({ junk: 'y'.repeat(1000), more: 'z'.repeat(1000), and: 'w'.repeat(1000), last: 'v'.repeat(1000), x: 'u'.repeat(200) }); } catch (e) { refused = e.code; }
 ok('presence over 4 KiB is refused, as on the claude.ai room', refused === 'invalid_argument');
 
-// a second invite while in a game: lobby-ui declines it; here, the controller keeps the game the page is in
+// a second invite while in a game: the controller never joins a second lobby, and the page is told why
 const L2 = await C.client.matchmaking.createLobby(1, 4); L2.mergeFullData({ tw_game: 'tidewright', tw_room: 'tw-zzzz', tw_proto: S.LOBBY_PROTO });
 const before = invites.length;
 steam.invite(B.id, L2.id, C.id);
 await until(() => invites.length > before, 2000);
-ok('an invite while in a game is offered, not forced: the page is still in the host\'s game', netB.mode === 'guest' && B.ctl.inLobby && invites[invites.length - 1].code === 'ZZZZ');
-netB.invites.decline();
-await wait(50);
-ok('declining it leaves the second lobby', !steam.lobbies.get(String(L2.id)) || !steam.lobbies.get(String(L2.id)).members.has(String(B.id)));
+ok('an invite while in a game is not joined: the page is still in the host\'s game and is told to leave first',
+  netB.mode === 'guest' && B.ctl.inLobby && /Leave this game first/.test(invites[invites.length - 1].error || '') && B.ctl.takeInvite() === null);
+ok('...and Steam never put the friend in the second lobby', !steam.lobbies.get(String(L2.id)).members.has(String(B.id)));
 
 // leaving
 const leftA = [];
@@ -202,6 +201,17 @@ netA.on('peerLeave', (i) => leftA.push(i.name));
 netB.leave();
 await until(() => leftA.includes('Nora'), 3000);
 ok('when the friend leaves, the host sees it and the friend has left the Steam lobby', leftA.includes('Nora') && !lobbyA.members.has(String(B.id)), JSON.stringify(leftA));
+
+// an invite from the command line (+connect_lobby) is offered with a question, never joined straight away
+const nConfirm = invites.length;
+await B.ctl.acceptInvite(L2.id, { confirm: true });
+await until(() => invites.length > nConfirm, 2000);
+ok('a command-line invite asks first', invites[invites.length - 1].confirm === true && invites[invites.length - 1].code === 'ZZZZ' && B.ctl.takeInvite().confirm === true && (await netB.invites.take()).confirm === true);
+B.ctl.declineInvite();
+ok('...and saying no leaves its lobby', !steam.lobbies.get(String(L2.id)).members.has(String(B.id)) && B.ctl.takeInvite() === null);
+const steamInvite = await (async () => { const n = invites.length; steam.invite(B.id, L2.id, C.id); await until(() => invites.length > n, 2000); return invites[invites.length - 1]; })();
+ok('an invite accepted in Steam itself joins without asking', steamInvite.code === 'ZZZZ' && !steamInvite.confirm);
+B.ctl.declineInvite();
 
 // invites that must be refused
 const errs = [];

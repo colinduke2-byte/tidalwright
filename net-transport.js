@@ -10,7 +10,7 @@
 // const r = await t.join(name, { role })  role 'host' | 'guest' (only Steam uses it: a host opens a lobby, a guest takes the
 //                              invite it was handed). Rejects with { code, message } like the room capability; Steam's
 //                              'not_found' message says to join through an invite.
-// Steam only: t.selfName (the Steam name), t.inviteFriends(), t.onInvite(fn({ code } | { error })), t.takeInvite()
+// Steam only: t.selfName (the Steam name), t.inviteFriends(), t.onInvite(fn({ code, confirm } | { error })), t.takeInvite()
 //             -> Promise<{ code } | null>, t.declineInvite()
 // r.name
 // r.presence(patch)            merge top-level fields into own presence (null removes); sent whole, coalesced ~30 Hz.
@@ -282,8 +282,8 @@ export function makeSteamTransport(bridge, st, { HEARTBEAT = 1000, TIMEOUT = 600
     kind: 'steam',
     selfName: typeof st.name === 'string' ? st.name : '',
     inviteFriends: () => bridge.inviteFriends(),
-    onInvite: (fn) => bridge.onInvite((v) => { try { fn(v && typeof v === 'object' ? { code: typeof v.code === 'string' ? v.code : null, error: typeof v.error === 'string' ? v.error : null } : {}); } catch (e) { console.error(e); } }),
-    takeInvite: async () => { try { const v = await bridge.takeInvite(); return v && typeof v.code === 'string' ? { code: v.code } : null; } catch (e) { return null; } },
+    onInvite: (fn) => bridge.onInvite((v) => { try { fn(v && typeof v === 'object' ? { code: typeof v.code === 'string' ? v.code : null, error: typeof v.error === 'string' ? v.error : null, confirm: v.confirm === true } : {}); } catch (e) { console.error(e); } }),
+    takeInvite: async () => { try { const v = await bridge.takeInvite(); return v && typeof v.code === 'string' ? { code: v.code, confirm: v.confirm === true } : null; } catch (e) { return null; } },
     declineInvite: () => bridge.declineInvite(),
     async join(name, { role = 'guest' } = {}) {
       if (!NAME_RE.test(name)) throw err('invalid_argument', 'Room names are lower-case letters, digits, dot, dash or underscore.');

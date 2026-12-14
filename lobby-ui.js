@@ -163,6 +163,9 @@ export function createLobbyUI({ net, state, menu }) {
       <div class="twl-panel"><label>Game code<input type="text" id="twlCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" value="${esc(codeDraft)}" placeholder="K7QF"></label>
       ${identityFields()}<p class="twl-msg" role="alert">${esc(msg)}</p>
       ${btn('join', busy ? `Looking for game ${codeDraft}…` : 'Join', 'primary', busy ? 'disabled' : '')}${btn('to-start', 'Back')}</div>`;
+    if (view === 'invite') return `<h1 id="twlH">Join your friend's game?</h1>
+      <div class="twl-panel"><p class="twl-text">Steam started Tidewright to join a game. Join it only if a friend invited you.</p>
+      ${btn('invite-yes', 'Join', 'primary')}${btn('invite-no', 'No thanks')}</div>`;
     if (view === 'host' && onSteam()) return `<h1 id="twlH">You are hosting</h1>
       <div class="twl-panel">${btn('invite', 'Invite Steam friends', 'primary')}
       <p class="twl-note">Friends accept your invite in Steam, or choose Join Game on your name in their Steam friends list.</p>
@@ -259,6 +262,7 @@ export function createLobbyUI({ net, state, menu }) {
     }
     if (!isOpen) open(menu && menu.onTitle ? 'title' : 'pause');
     codeDraft = c;
+    if (inv.confirm) { go('invite', '[data-act="invite-yes"]'); return; }   // from the command line: ask first
     view = 'join'; msg = ''; render();
     doJoin();
   }
@@ -285,6 +289,8 @@ export function createLobbyUI({ net, state, menu }) {
       case 'join': doJoin(); return;
       case 'copy': copyCode(); return;
       case 'invite': if (net.invites) net.invites.inviteFriends(); return;
+      case 'invite-yes': view = 'join'; msg = ''; render(); doJoin(); return;
+      case 'invite-no': if (net.invites) net.invites.decline(); go('start'); return;
       case 'play': close(true); return;
       case 'stop': case 'leave': net.leave(); toast(a === 'stop' ? 'You stopped hosting. Your friends sail on their own now.' : 'You left the game.'); go('start'); return;
     }
@@ -310,7 +316,7 @@ export function createLobbyUI({ net, state, menu }) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') {
       e.preventDefault(); if (e.repeat || busy) return;
-      if (view === 'host-setup' || view === 'join') act('to-start'); else close(false);   // back to the menu it came from
+      if (view === 'invite') act('invite-no'); else if (view === 'host-setup' || view === 'join') act('to-start'); else close(false);   // back to the menu it came from
       return;
     }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {

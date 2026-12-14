@@ -45,7 +45,7 @@ if (!gotLock) app.quit();
 app.on('second-instance', (e, argv) => {
   const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
   const invited = steam.lobbyFromArgv(argv);        // a Steam invite accepted while the game was already open
-  if (invited != null && steamCtl) steamCtl.acceptInvite(invited);
+  if (invited != null && steamCtl) steamCtl.acceptInvite(invited, { confirm: true });
 });
 
 // ---- a small log in the profile folder, for the PC checks and for player bug reports --------------------------------
@@ -144,7 +144,7 @@ if (gotLock && !steamState.restarting) app.whenReady().then(() => {
       emit: (kind, payload) => { const w = mainWin; if (w && !w.isDestroyed() && toPage[kind]) w.webContents.send(toPage[kind], payload); },
     });
     const invited = steam.lobbyFromArgv(process.argv);   // Steam started the game from an invite
-    if (invited != null) steamCtl.acceptInvite(invited);
+    if (invited != null) steamCtl.acceptInvite(invited, { confirm: true });
     app.on('will-quit', () => steamCtl.dispose());
     log(`steam: running as app ${steamState.appId}${steamState.test ? ' (Valve test app)' : ''}`);
   } else log(`steam: off (${NO_STEAM.reason})`);
