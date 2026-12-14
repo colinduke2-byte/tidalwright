@@ -1,7 +1,7 @@
 # Phase 9: own worlds and visits (design note, for Colin's approval)
 
-Status: draft, 14 December 2026, revised after a read-only review against the code. No game code until Colin approves
-this note. Source of the idea: the "Own worlds and visits" line under Phase 9 in docs/ROADMAP.md ("each player keeps
+Status: on hold (Colin, 14 December 2026: wait for now). Draft of 14 December 2026, revised after a read-only review
+against the code. No game code until Colin approves this note. Source of the idea: the "Own worlds and visits" line under Phase 9 in docs/ROADMAP.md ("each player keeps
 their own world, and co-op means visiting a friend's") and docs/VISION.md "Co-op together".
 
 ## 1. The short version
