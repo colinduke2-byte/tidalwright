@@ -887,3 +887,7 @@ Left, for Colin to decide:
   both a zip of desktop/dist/win-unpacked and the web link, but only once Colin says the game is done. Until then nothing
   goes to testers. Order: Colin makes the tidewright-beta repository and sets `BETA_REPO.ready` (docs/beta-repo/README.md),
   then, on his word, a fresh build, the zip and the link go to the invited testers.
+
+## Small fixes (wip/p9-small2, 14 December 2026)
+- Done: thornback skate is release only in fight.js (as journal.js says); the spear ignores fish only the hand net takes (fight.js handNetOnly, player.js targetsNear); Gullhaven's pebbles and rocks are seated on the terrain (islands-extra/gullhaven.js seatProps, plus dropOverCuts), and float-node now checks Gullhaven (its sea arches are left out, their middle is open air); the trophies' band no longer covers the journal and the shortened walk still reaches it (ownership.js planCabin; own-node checks every standing cabin); a spout throw says "A waterspout knocked her down"; a guest who drops to solo loses the host's spout; two held warnings no longer take turns (rogue.js holdsScreen); the tug keeps its own place ahead of her bow while she swings; the tow says when the anchorage is too tight for her, not "Sail clear first". Node check: tests/wx/small-fixes-node.mjs.
+- Left: traders are not moved by a spout (needs traders.js and the weather's spouts wired together); season weighting (a design call); forcing calm still removes a live spout in one frame. The tug change is read, not run (tests/fleet/barque-tow.mjs is a browser test).

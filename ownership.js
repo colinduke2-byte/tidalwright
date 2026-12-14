@@ -861,9 +861,15 @@ function planCabin(plan, c, L, built) {
       else if (sp.z > plan.walk.z1 + 0.6 * sp.r) sp.z = plan.walk.z1 + 0.3 * sp.r;
     }
   }
+  const jr = S.sit ? null : plan.spots.find((sp) => sp.id === 'journal');
+  if (jr && plan.walk.z1 - 0.05 < jr.z) jr.z = Math.max(zFoot, plan.walk.z1 - 0.05);   // the shortened walk still reaches the journal, not just the end of its reach
   if (built && built.shelf && built.trophies && !S.sit) {
-    const z = Math.min(plan.walk.z1, Math.max(plan.walk.z0, (built.shelf.z0 + built.shelf.z1) / 2));
-    plan.spots.push({ id: 'own-trophies', x: plan.walk.x, z, zr: Math.max(0, Math.min(plan.walk.z1, built.shelf.z1) - z), r: 0.42, label: 'E look at your trophies' });
+    // The trophies' band is the shelf's length of the walk, but E must still be the journal somewhere: where the journal is on the shelf's
+    // side of the cabin, the band starts clear of it (its reach, less a hand's breadth) instead of covering it.
+    let lo = Math.max(plan.walk.z0, built.shelf.z0);
+    if (jr && Math.abs(jr.x - plan.walk.x) < 0.3) lo = Math.max(lo, Math.min(plan.walk.z1, jr.z + 0.6 * jr.r));
+    const hi = Math.max(lo, Math.min(plan.walk.z1, built.shelf.z1)), z = (lo + hi) / 2;
+    plan.spots.push({ id: 'own-trophies', x: plan.walk.x, z, zr: hi - z, r: 0.42, label: 'E look at your trophies' });
   }
 }
 

@@ -259,7 +259,7 @@ export const BEHAVIOUR = {
   swordfish: R('keep', 'r', 'bill', [1.8, 0.75, 0.4, 0.25, 0.6, 0], '', 'leader', 'bill', 'firm', 'The weight rises so fast the line slackens.'),
   tarpon: R('keep', 'r', 'run', [1.8, 0.8, 0.85, 1, 0, 0.35], 's', 'leader', '', 'firm', 'The whole fish clears the water and shakes.'),
   wobbegong: R('release', 'r+i', 'take', [0.85, 0.55, 0, 0.25, 0, 0.7], 'w', 'leader', 'teeth', 'teeth', 'The fringed head pulls back into shadow.'),
-  thornback: R('keep', 'r', 'pull', [1.3, 0.55, 0, 0.25, 0, 0], 'w', 'net', 'spines', 'firm', 'The weight lifts from the sand and glides away.'),
+  thornback: R('release', 'r', 'pull', [1.3, 0.55, 0, 0.25, 0, 0], 'w', 'net', 'spines', 'firm', 'The weight lifts from the sand and glides away.'),
   tigershark: R('release', 'r', 'take', [1.8, 1.2, 0.12, 0.25, 0.6, 0], 'w', 'leader', 'teeth', 'teeth', 'The line draws out in a long pull.'),
   trumpetfish: R('release', 'r', 'gulp', [0.5, 0.75, 0, 0.25, 0, 0.35], '', 'net', '', 'soft', 'The long body straightens away from the fan.'),
   vermilionrockfish: R('keep', 'r', 'take', [0.85, 0.8, 0, 0.25, 0, 0.35], '', 'net', 'venom', 'firm', 'The pull eases as the fish clears the ledge.'),
@@ -328,6 +328,11 @@ export function ruleOf(sp) { sp = spOf(sp); if (ENDANGERED.has(sp?.id)) return '
 /** False for release-only and aquarium species: they never go into the bag or the hold. */
 export function canBag(sp) { return ruleOf(sp) === 'keep'; }
 /** Can it be hooked on a rod: the species data says so (bony fish, or rod: true), or the drafts give it a rod fight. Never the crater lake fish. */
+// True for an aquarium fish that only the hand net takes (no rod, no spear): the spear lets it be.
+export function handNetOnly(sp) {
+  const b = BEHAVIOUR[sp?.id];
+  return !!b && b.via.includes('h') && !b.via.includes('r') && !b.via.includes('s');
+}
 export function rodCatchable(sp) {
   if (!sp || sp.lake) return false;
   const b = BEHAVIOUR[sp.id];

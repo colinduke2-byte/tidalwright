@@ -23,6 +23,7 @@ import { TIERS } from './shipyard.js';
 import { BARQUE } from './barque.js';
 import { RIG } from './ship.js';
 
+const TUG_SPEED = 4;   // m/s the tug itself can move to keep its place ahead of her bow
 export const TOW = { ...BARQUE.tow, rope: 28, turn: 0.06, keel: 1.5, step: 2, side: 1.0, look: 0.5, ahead: 12, swing: 1.4, grace: 10 };   // rope: m of towline; turn: rad/s she is turned at most; keel: m of water under her keel; step: m between the soundings along her way (a spit of land narrower than that could still be missed; 8 m let one through); side: m outside her beam the soundings go on either side; look: s between the soundings ahead while she is towed; ahead: m ahead of her stem they reach at full tow speed; swing: rad off her course beyond which the tug swings her round where she lies before it tows her on; grace: s after the start within which a tow that stops short gives the fee back
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
@@ -115,25 +116,27 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     return true;
   }
   // sound: false only follows her way and sounds where she ends (cheap: which spot to sound the whole way to)
+  let why = 'way';   // why way() last said no: 'way' (shoal or land on the track) or 'fit' (the track is clear but she does not fit where it ends)
   function clearWay(x0, z0, h0, x1, z1, sound = true) {
     extra = DEEPER;
     try { return way(x0, z0, h0, x1, z1, sound); } finally { extra = 0; }
   }
   function way(x0, z0, h0, x1, z1, sound) {
     const bow = bowOf(), w = halfBeam() + TOW.side + MARGIN, dt = 0.25, s = { x: x0, z: z0, h: h0, v: 0, pivot: bow / 2 };
+    why = 'way';
     if (sound && !(length(x0, z0, h0, w) && ahead(x0, z0, h0, 0, Math.hypot(x1 - x0, z1 - z0), w))) return false;
     let lx = x0, lz = z0, lh = h0, straight = 0;   // straight: m run since she last turned (until a length of it, her body sweeps
     for (let k = 0; k < 40000; k++) {             // water her stem has not: sound her whole length; after that, her stem on)
       const d = Math.hypot(x1 - s.x, z1 - s.z);
-      if (d < 3 && s.v < 0.3) return length(s.x, s.z, s.h, w);   // where she lies at the end
+      if (d < 3 && s.v < 0.3) { const fits = length(s.x, s.z, s.h, w); if (!fits) why = 'fit'; return fits; }   // where she lies at the end
       towStep(s, x1, z1, dt);
       const run = Math.hypot(s.x - lx, s.z - lz), sw = Math.abs(wrapPi(s.h - lh));
       if (sound && (run >= TOW.step || sw * bow >= TOW.step)) {
         straight = sw > 1e-3 ? 0 : straight + run; lx = s.x; lz = s.z; lh = s.h;
-        if (!(straight > bow + TOW.step ? across(s.x, s.z, s.h, bow, w) : length(s.x, s.z, s.h, w)) || !ahead(s.x, s.z, s.h, s.v, d, w)) return false;
+        if (!(straight > bow + TOW.step ? across(s.x, s.z, s.h, bow, w) : length(s.x, s.z, s.h, w)) || !ahead(s.x, s.z, s.h, s.v, d, w)) { why = 'way'; return false; }
       }
     }
-    return false;   // (never got there)
+    why = 'way'; return false;   // (never got there)
   }
 
   function plan() {
@@ -147,8 +150,9 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     if (!spots.length) return { ok: false, text: `No water deep enough for her off the ${h.name}.` };
     const { x, z } = boat.position, hd = boat.heading;
     let to = null;
-    let full = 0;   // (sounding her whole way is the dear part: three tries at most)
-    for (const sp of spots) if (clearWay(x, z, hd, sp.x, sp.z, false) && full++ < 3 && clearWay(x, z, hd, sp.x, sp.z)) { to = sp; break; }
+    let full = 0, tight = 0;   // (sounding her whole way is the dear part: three tries at most; tight: the tries that failed only for lack of room at the end)
+    for (const sp of spots) if (clearWay(x, z, hd, sp.x, sp.z, false) && full++ < 3) { if (clearWay(x, z, hd, sp.x, sp.z)) { to = sp; break; } if (why === 'fit') tight++; }
+    if (!to && tight && tight === full) return { ok: false, text: `The ${inside ? 'open water' : 'anchorage'} off the ${h.name} is too tight for her: the way there is clear, but there is no room to lie there. Try another harbour.` };
     if (!to) return { ok: false, text: `The water between her and the ${inside ? 'open sea' : 'anchorage'} is too shallow for her ${draught().toFixed(1)} m draught. Sail clear first.` };
     return { ok: true, kind: inside ? 'out' : 'in', tx: to.x, tz: to.z, name: h.name };
   }
@@ -208,8 +212,17 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
     // the tug ahead of her bow on its towline
     const bow = bowOf() + ((RIG[tierNow()] && RIG[tierNow()].sprit) || 0);
     _f.set(Math.sin(P.h), 0, Math.cos(P.h));
-    tug.g.position.set(P.x + _f.x * (bow + TOW.rope + 6.5), 0, P.z + _f.z * (bow + TOW.rope + 6.5)); tug.g.rotation.y = P.h;
-    _a.set(P.x + _f.x * bow, 3, P.z + _f.z * bow); _b.set(P.x + _f.x * (bow + TOW.rope), 1.2, P.z + _f.z * (bow + TOW.rope));
+    // the tug is not nailed to her heading: while she swings about her middle her bow sweeps round, and a tug fixed ahead of it
+    // would slide sideways through the water on that big arc. It makes for the spot ahead of her bow at its own pace, never
+    // further from her bow than the line allows, and lies along the line (the way she pulls it).
+    const reach = TOW.rope + 6.5, ix = P.x + _f.x * (bow + reach), iz = P.z + _f.z * (bow + reach), bx = P.x + _f.x * bow, bz = P.z + _f.z * bow;
+    if (!job.tug) job.tug = { x: ix, z: iz };
+    const T = job.tug, gx = ix - T.x, gz = iz - T.z, gd = Math.hypot(gx, gz), step = Math.min(gd, TUG_SPEED * dt);
+    if (gd > 1e-6) { T.x += gx / gd * step; T.z += gz / gd * step; }
+    const lx = T.x - bx, lz = T.z - bz, ld = Math.hypot(lx, lz) || 1;
+    if (ld > reach) { T.x = bx + lx / ld * reach; T.z = bz + lz / ld * reach; }   // the line is taut: she drags it along
+    tug.g.position.set(T.x, 0, T.z); tug.g.rotation.y = ld > 0.5 ? Math.atan2(T.x - bx, T.z - bz) : P.h;
+    _a.set(bx, 3, bz); _b.set(bx + (T.x - bx) * (TOW.rope / reach), 1.2, bz + (T.z - bz) * (TOW.rope / reach));
     tug.line.position.copy(_a).lerp(_b, 0.5); tug.line.scale.set(1, _a.distanceTo(_b), 1);
     tug.line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _b.clone().sub(_a).normalize());
   }

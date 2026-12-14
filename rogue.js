@@ -75,6 +75,9 @@ export function lieTo(heading, dx, dz, out = {}) {
   out.angle = Math.acos(clamp(-out.along, -1, 1)) / RAD;
   return out;
 }
+/** Two modules keep a warning up (this one and waterspouts.js): the newest held warning owns the screen and the older one stands down,
+ *  so they never take turns saying their own lines every frame. `owner` is a module's own hold object. */
+export function holdsScreen(player, owner, t) { const h = player && player.heldWarn; return !h || h.owner === owner || t >= h.until; }
 /** The share of a wave's blow she takes at that angle (degrees), and what to call it. speed: her speed through the water
  *  (m/s); held: she lies to her anchor or mooring (no steerage needed); wall: it is a wall of water. */
 export function meetShare(angle, speed = 9, held = false, wall = false) {
@@ -184,7 +187,7 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
   const isGuest = () => !!net && net.mode === 'guest';
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
   const kindOf = () => ROGUE[ROGUE_KINDS[R.kind]] || ROGUE.sea;
-  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; };
+  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; if (keep > 0) player.heldWarn = { owner: hold, until: t + keep }; };   // (the newest held warning owns the screen: see holdsScreen)
 
   function start(o, t) {
     const K = ROGUE[ROGUE_KINDS[o.kind]] || ROGUE.sea;
@@ -224,7 +227,7 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
       if (way.ok && Math.hypot(vx, vz) < 30) { way.x += (vx - way.x) * k; way.z += (vz - way.z) * k; } else { way.x = 0; way.z = 0; way.ok = true; }   // (a jump is not sailing)
       way.px = boat.position.x; way.pz = boat.position.z;
     }
-    if (hold.text && t < hold.until) { if (player.message !== hold.text) player.say(hold.text, t); } else hold.text = '';
+    if (hold.text && t < hold.until && holdsScreen(player, hold, t)) { if (player.message !== hold.text) player.say(hold.text, t); } else hold.text = '';
     const W = ROGUE.when, s = sea.sigma(), w = sea.wave(), sh = sea.shelter();
     risk = rogueRisk(s, w, sh);
     // The first signs: rough, confused water. Said once each time the sea gets that way.

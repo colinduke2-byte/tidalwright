@@ -24,11 +24,11 @@ export function groundHit(speed, kind = 'aground') {
   if (kind === 'bottom') return { cause: kind, hull: Math.round(hull * 0.7 * 10) / 10, sail, fray: 0, holes: Math.min(1, holes), knots: Math.round(v * KNOT) };   // the keel on sand or shingle: kinder than rock
   return { cause: kind, hull, sail, fray: 0, holes, knots: Math.round(v * KNOT) };
 }
-/** A breaking wave of strength 0..1.5 that knocks her down. Under 0.5 it is only spray. */
-export function stormHit(strength) {
+/** A breaking wave of strength 0..1.5 that knocks her down (or, with `from` 'waterspout', a spout that throws her). Under 0.5 it is only spray. */
+export function stormHit(strength, from = 'wave') {
   if (!(strength >= 0.5)) return null;
   const k = Math.min(1.5, strength);
-  return { cause: 'storm', hull: Math.round(k * 4 * 10) / 10, sail: Math.round(k * 7 * 10) / 10, fray: Math.round(k * 22), holes: k >= 1 ? 1 : 0, knots: 0 };
+  return { cause: 'storm', hull: Math.round(k * 4 * 10) / 10, sail: Math.round(k * 7 * 10) / 10, fray: Math.round(k * 22), holes: k >= 1 ? 1 : 0, knots: 0, from: from === 'waterspout' ? 'waterspout' : 'wave' };
 }
 /** Scraping another boat at `rel` m/s (relative speed). */
 export function boatHit(rel) {
@@ -120,7 +120,7 @@ export function hitText(hit, place = 'aground', other = 'another boat') {
   const kt = `${hit.knots} ${hit.knots === 1 ? 'knot' : 'knots'}`;
   let a;
   if (hit.cause === 'storm') {
-    return `A breaking wave knocked her down.${hit.sail >= 4 ? ' The sails are chafed' : ' The hull took a knock'}${hit.fray >= 15 ? ' and a sheet is fraying.' : '.'}${hit.holes ? ' She is taking a little water.' : ''}`;
+    return `${hit.from === 'waterspout' ? 'A waterspout' : 'A breaking wave'} knocked her down.${hit.sail >= 4 ? ' The sails are chafed' : ' The hull took a knock'}${hit.fray >= 15 ? ' and a sheet is fraying.' : '.'}${hit.holes ? ' She is taking a little water.' : ''}`;
   }
   if (hit.cause === 'boat') a = `You scraped alongside ${other} at ${kt}.`;
   else if (place === 'reef') a = `You hit the reef at ${kt}.`;
