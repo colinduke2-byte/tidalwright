@@ -414,3 +414,38 @@ rumble (continuous), the kelp rustle (needs a forest), or what happens when many
 3. Remove the per-module under-water filters now that the master has one (island-life, spear, landmarks), after listening.
 4. Fill the remaining gaps: hull and rigging creaks, wave slaps, market and UI sounds, other players' steps.
 5. (done) Bird calls now vary in pitch (about 3.5 percent) and timing (up to 30 ms).
+
+## Phase 9: music cues, the mix, ambient beds and recorded calls (wip/p9-sound, 14 December 2026)
+
+From docs/drafts/phase9-music-sound.md. Nothing here was heard either: the checks are offline (a fake AudioContext in
+tests/audio/fakectx.mjs), and the listen-through is owed on Colin's PC (docs/BACKLOG.md).
+
+- **cues.js** (pure): the ten cues of the draft (name, tempo, metre, instruments, what each draws on) and the rules that pick
+  one from what the game knows, with hysteresis on every edge and a short dwell so nothing flickers. Every number sits in
+  CUE_RULES at the top. Priority: under water (ruins, big fish, reef, plain under), the storm (from the storm warning), a big
+  fish (when the drag first gives line on a run), the ruins (silent while an inscription is read), the festival, the tavern
+  (from dusk), the quay (by day), home (when the bow line is made fast at the Key or on the garden path; it ends on its own
+  and comes again after you have been away), fair wind or night at sea once the sail has drawn steadily (thinned when she
+  loses way, gone after 30 s becalmed), then the old night, town and day moods.
+- **mix.js** (pure): the six mix rules as one level for the score (storm warning, speech, glasses up, a running reel or
+  strained line, air running low under water, someone else's tune). The lowest wins; the score ducks fast and comes back
+  slowly.
+- **music.js**: plays the ten cues as new moods on the same engine. New: a banjo string, wind and reed voices (fiddle, flute,
+  clarinet, trombone, a sung voice and an answering chorus) and percussion (low and high hand drums, the boula and makè ka
+  drums, sticks, triangle, rasp or scraper, clappers, a rumba box bass). The five old moods compose note for note as before
+  (checked by fingerprint against main for three seeds). music.cue(cue, thin, silent) and music.setDuck(level) are the two
+  hooks; music.update keeps its old arguments and its old rules when no cue is given.
+- **ambience.js**: the five ambient sounds the game did not have: rain on the sail overhead (and a flap when she loses way),
+  the Gullhaven quay (murmur, knocks, rope), surf on the reef (hiss and single crashes, louder with the swell), snapping shrimp
+  and fish grunts near living reef (fewer over sand), and palms rustling and fronds tapping ashore in a breeze. Code-made
+  (looped filtered noise and short hits, at most 14 hits a second over all beds). A bed can take a looped recording later
+  (ambience.useRecording). Palms are a proxy: ashore on ground above 0.4 m, not the nearest tree (tree positions are not
+  exported).
+- **soundwire.js**: reads window.__tw five times a second (clock, dive, breath, zone weights, weather, the season's storm
+  warning and festival, the boat, the town layout, ruins, the fishing fight, home, barks, birding) and feeds cues, mix and
+  ambience. It only reads, and a missing module leaves the last scene in place. index.html makes it and calls
+  soundWire.update(dt) right after music.update.
+- **recordings.js** and **docs/SOUND-CREDITS.md**: the list of shipped recordings with source, author and licence (CC0, public
+  domain, CC BY 3.0 or 4.0 only), a loader that hands each file to its ambient bed or to island-life's call table
+  (islandLife.sound.define, the hook birds.js already uses), and a "Sound credits" fold under Settings > Sound.
+  tests/audio/recordings-node.mjs checks that every file in sounds/ has a credits entry.
