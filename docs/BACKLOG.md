@@ -460,3 +460,9 @@ Left, for Colin to decide:
 - The Mediterranean slipper lobster and the Indo-Pacific reef species (see Reef fish above) are still on the home reefs.
 - The whale fall in the deep still shows a conger eel as decoration and says so in its text.
 - Squid and mussel stew and coral trout and scallop broth still need mussels or scallops, now only from Stillwater Rock.
+- Demelza's 0.6 kg limit was set for Atlantic mackerel; few Spanish mackerel are that small (bait and float works best),
+  so the favour is slower in the warm sea. Raise the limit for Spanish if it feels like a grind. Horse mackerel counts too.
+- Posters taken before this update now want queen conch or a lane snapper (saves keep only the poster id).
+- Job boards are not zone-filtered, so a board can still ask for a moved fish and send you to Stillwater Rock (already
+  true for other kelp fish). Anim tests tests/anim/depth.mjs, motion.mjs and tests/critter/generic.mjs name moved species;
+  check their scenes still find them.

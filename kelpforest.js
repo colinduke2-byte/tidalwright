@@ -382,7 +382,7 @@ function potGeo(seed) {   // a lobster pot: slatted wooden cage with a broken fl
   b.add(tube(pts, [0.015, 0.015, 0.015, 0.012], 3), null, ROPE);
   return b.geometry(false);
 }
-function lobsterGeo() {   // an American lobster inside the pot (the cold-water lobster; the spiny lobster is the warm one): dark green-brown, two big claws
+function lobsterGeo() {   // an American lobster inside the pot (the cold-water lobster; the spiny lobster is the warm one): dark green-brown, a big crusher claw and a smaller cutter
   const b = new KB(61), shell = C('#4a5638').multiplyScalar(1.35), dark = C('#2e3624').multiplyScalar(1.3), claw = C('#56603e').multiplyScalar(1.35), tip = C('#a8563a').multiplyScalar(1.2);
   b.add(tube([P3(0, 0.1, -0.22), P3(0, 0.11, -0.05), P3(0, 0.12, 0.12)], [0.04, 0.065, 0.06], 6), null, shell);
   for (const s of [-1, 1]) {
