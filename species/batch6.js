@@ -6,7 +6,8 @@ export default [
   // ---- marine mammals ----
   {
     id: 'sealion', name: 'California sea lion', latin: 'Zalophus californianus',
-    zones: ['kelp', 'reef'], depth: [1, 12], time: 'any', rarity: 'common',
+    // cold water only (Phase 9: Colin, the home sea is Caribbean); was kelp and reef
+    zones: ['kelp'], depth: [1, 12], time: 'any', rarity: 'common',
     size: [1.6, 2.4], weightK: 20, price: null, catch: NO,
     school: { size: [2, 3] }, behaviour: 'pod', protected: 'Sea lions are protected. Let them play and keep your spear down.',
     facts: [

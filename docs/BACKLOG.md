@@ -396,3 +396,35 @@ cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
   storm streaks and lace in a gale; Low quality looks as before; demo-check and `tests/zone/eloop.mjs` (zero console errors).
 - Left: the air view still shows the wave set's lattice a little (the chop breaks it up near the boat only); the long wake is
   the player's only, not other boats'; the slope texture has a faint diagonal grain from its few long waves.
+
+## Reef fish (wip/p9-reeffish, wave 2 workstream F, 14 December 2026)
+Done: the generic tiny-fish clouds over the coral heads are now seven named Caribbean fish from the field guide, all in
+one mesh (one draw call), each with its own pattern: bluehead wrasse (a cloud close over each head, under the sand at
+night, a few big blue-headed males), sergeant majors (higher up, one dashes at a diver who hangs close), French and
+bluestriped grunts (a still school under a ledge or on the lee side by day, out over the sand at night), yellowtail
+snapper (mid-water, come to look at a slow diver), blue tang (herds that graze from head to head, yellow young) and
+squirrelfish (only out at night). A diver who looks at a school logs the species as seen in the journal (once per 90 s
+per species). No clownfish on any reef (they are Indo-Pacific); the young seal rescue only turns up near the cold kelp
+water at Stillwater Rock; sea lions live only in the kelp zone (they were also listed for reefs); the chart and the
+finding line call the kelp forest "cold water". Numbers: REEF_FISH (reef-life.js). Node tests: tests/reeffish/schools-node.mjs,
+tests/reeffish/cold-node.mjs (run with --import ./tests/reef/register.mjs). The shader compiles and links on Mesa.
+Triangles on the home reef: 1,899 school fish at 62 triangles (118k) in place of 1,820 swarm fish (109k) plus the
+clownfish (about 90 at 746 each, about 67k), so about 58k fewer.
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls.
+- tests/anim/reeffish.mjs (clownfish taken out of its list), tests/life/reactions.mjs, tests/life/closeups.mjs.
+- Zero console errors on a normal start and a co-op host plus join near the home reef.
+- Look on a dive by day and at night: each species' pattern reads (bars, stripes, the yellowtail's stripe and forked
+  tail, the blue tang's colour), no fish inside the coral or the sand, the grunts move out over the sand at dusk, the
+  squirrelfish come out at night, nothing pops from the boat; re-shoot showcase r05, r07 and r11.
+Left, for Colin or a later species pass:
+- Cold-water species still listed outside the kelp zone, used by events, birds, wildlife requests and cooking, so not
+  moved here: Atlantic mackerel, herring, jack mackerel and lion's mane jelly (open sea); Dungeness crab, blue mussel,
+  Pacific oyster, bay scallop, cuttlefish and European bass (flats); American lobster and giant Pacific octopus (deep).
+- Indo-Pacific species still on the home reefs in the field guide: clownfish, regal, yellow and powder blue tang,
+  Banggai cardinalfish, blue-ringed octopus, ornate rock lobster, green chromis, Hawaiian monk seal; Mediterranean
+  slipper lobster. Moving them changes catch tables, requests and save mapping (species/legacy.js), so it needs its own pass.
+- Showcase L2 (resident mid-sized fish: hamlets, hogfish, a resident grouper, trumpetfish) is not done.
+- The young seal rescue still needs the carer fetched from Driftwood Key, a long sail from Stillwater Rock.
+- At dusk and dawn the wrasse and squirrelfish shrink and grow where they are rather than swimming down into the sand or
+  out of their holes; worth a look on the night check.

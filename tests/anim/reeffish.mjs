@@ -1,4 +1,4 @@
-// Small reef fish (reef-life.js clownfish in their anemones, cleaner wrasse at the manta station, parrotfish grazing the
+// Small reef fish (reef-life.js named schools over the coral heads (Phase 9; the clownfish left with the Caribbean reefs), cleaner wrasse at the manta station, parrotfish grazing the
 // coral heads, the anthias swarms milling round them, the puffers and boxfish pottering about) swim like fish: no snap round, no jump to full speed at a new
 // target, no sliding sideways or backwards.
 //   node --import ./tests/zone/on-index.mjs tests/anim/reeffish.mjs [--secs=12]
@@ -14,7 +14,7 @@
 // in one run); new 8 rad/s^2. Mantas: bang-bang turns of 45 rad/s^2; new 4.
 import { open } from '../dive/harness.mjs';
 const args = process.argv.slice(2), SECS = +((args.find((a) => a.startsWith('--secs=')) || '').slice(7)) || 12;
-const NAMES = ['reeflife-clownfish', 'reeflife-cleaner', 'reeflife-parrotfish', 'reeflife-swarm', 'reeflife-reef-puffer', 'reeflife-reef-boxfish', 'reeflife-manta'];
+const NAMES = ['reeflife-cleaner', 'reeflife-parrotfish', 'reeflife-swarm', 'reeflife-reef-puffer', 'reeflife-reef-boxfish', 'reeflife-manta'];
 const h = await open('index.html', 'play=1&hour=10&mute=1', { width: 320, height: 200 });
 await h.ev(() => { __tw.freeze = true; __tw.noRender = true; });
 await h.ev(() => {
@@ -63,7 +63,7 @@ const rows = await h.ev(([names, secs]) => {
 await h.browser.close();
 let fails = 0;
 const ok = (name, cond, info) => { console.log((cond ? 'PASS ' : 'FAIL ') + name + '  ' + info); if (!cond) fails++; };
-for (const [name, snapMax, popMax, nMin] of [['reeflife-clownfish', 300, 120, 500], ['reeflife-cleaner', 300, 120, 500], ['reeflife-parrotfish', 60, 45, 200], ['reeflife-swarm', 60, 120, 5000], ['reeflife-reef-puffer', 25, 30, 200], ['reeflife-reef-boxfish', 25, 30, 200], ['reeflife-manta', 20, 30, 500]]) {
+for (const [name, snapMax, popMax, nMin] of [['reeflife-cleaner', 300, 120, 500], ['reeflife-parrotfish', 60, 45, 200], ['reeflife-swarm', 60, 120, 5000], ['reeflife-reef-puffer', 25, 30, 200], ['reeflife-reef-boxfish', 25, 30, 200], ['reeflife-manta', 20, 30, 500]]) {
   const x = rows.find((q) => q.name === name);
   if (!x || !x.n) { ok(`${name}: seen`, false, 'not drawn in the scene'); continue; }
   const info = `${x.n} samples: snap ${x.snap.toFixed(0)} rad/s^2, pop ${x.pop.toFixed(0)} m/s^2, sideways ${x.crab == null ? '-' : (x.crab * 100).toFixed(1) + '%'}`;
