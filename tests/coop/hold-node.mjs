@@ -7,7 +7,7 @@ import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
 const { buildCharacter, createAnimator } = await import('../../character.js');
-const { HOLD_SIDE, HOLD_DOWN, HOLD_ROD_SIDE, holdSplay } = await import('../../remote-players.js');
+const { HOLD_SIDE, HOLD_DOWN, HOLD_SPLAY, HOLD_ROD_SIDE, holdLean } = await import('../../remote-players.js');
 
 let fail = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond || !info ? '' : '  ' + (typeof info === 'string' ? info : JSON.stringify(info))}`); if (!cond) fail++; };
@@ -50,10 +50,10 @@ function holdOf(tool, o) {
   }
   rig.hand.getWorldPosition(hand);
   if (tool === 'rod') dir.set(Math.sin(yaw) * Math.cos(rPitch), Math.sin(rPitch), Math.cos(yaw) * Math.cos(rPitch));
-  if (tool === 'rod' && rs === 1) dir.applyAxisAngle(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), holdSplay(c));   // as updateTools(): leaning out to the right
+  if (tool === 'rod' && rs === 1) dir.applyAxisAngle(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), HOLD_SPLAY * holdLean(c));   // as updateTools() once eased in: leaning out to the right
   const sh = SHAFT[tool];
   // as updateTools(): the spear drawn back, out to the right and a little down
-  const draw = tool === 'spear' && c > 0.02 ? -0.4 * c : 0, side = tool === 'spear' && c > 0.02 ? HOLD_SIDE * c : tool === 'rod' && rs === 1 ? HOLD_ROD_SIDE * Math.min(1, c) : 0;   // (the rod's grip moves out while winding up)
+  const draw = tool === 'spear' && c > 0.02 ? -0.4 * c : 0, side = tool === 'spear' && c > 0.02 ? HOLD_SIDE * c : tool === 'rod' && rs === 1 ? HOLD_ROD_SIDE * holdLean(c) : 0;   // (the rod's grip moves out while winding up)
   const off = new THREE.Vector3(-Math.cos(yaw) * side, tool === 'spear' && c > 0.02 ? -HOLD_DOWN * c : 0, Math.sin(yaw) * side);
   const butt = hand.clone().addScaledVector(dir, sh.a + draw).add(off), tip = hand.clone().addScaledVector(dir, sh.b + draw).add(off);
   const verts = headVerts(rig);

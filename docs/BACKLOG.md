@@ -629,3 +629,26 @@ Left, for Colin to decide:
   are CC BY-SA (left out), and xeno-canto now needs an account. The laughing gull (CC BY 3.0) is checked and waiting; see
   docs/SOUND-CREDITS.md. Decided 14 December 2026: Colin chose to keep the code-made sounds and use no share-alike
   (CC BY-SA) recordings.
+
+## The barque's journal and the straw hats (wip/p9-smallfixes, 14 December 2026)
+- Colin's calls of 14 December 2026, items 19 and 20: move the barque's journal, fix the straw hats clipping the spear and rod.
+- Landed, the journal (cabins.js, two hooks after the barque's spec, numbers in JOURNAL_NEAR): the barque's bookshelves are far
+  forward of her cabin walk (walkZ1 1.0), so her journal now lies to port by the ladder (z 0.74), on the quilt's book with a
+  bunk, on a book on the settee cushion without. The brig's journal (z 1.36 with a bunk, 1.58 without) was in range on paper
+  but the stove and the chart always took E first: a shelf more than 0.3 x its reach past the walk's end is now read from the
+  end of the walk on its own side (the brig, and the smack without a bunk, which moves 16 cm). Nothing else below changes.
+- Landed, the hats (remote-players.js, the numbers in one line): a friend's drawn spear is held 9 cm out and 4 cm down (was
+  7 and 3); while winding up the rod leans out 0.7 rad at full power (holdLean, was 0.4 x sin(0.85 pi c), only 0.18 rad at full
+  power, where the rod is furthest back over the brim) and its grip moves out 3 cm, easing back in on the cast. Closest
+  clearance now: the spear at full draw, 1.9 cm (storm's cap) and 2.0 cm (islander's straw hat); the rod 4.4 cm.
+- Tests: tests/cabin/journal-node.mjs (new: E is the journal on part of every standing cabin's walk, by day and after dark,
+  cabins.js spotNear()'s rule sampled every 2 cm in tests/cabin/e-share.mjs; the barque's book; every untouched cabin the same
+  as with the hooks out), tests/own/own-node.mjs (the brig and barque with every piece of furniture set out still give E the
+  journal), tests/coop/hold-node.mjs (draw at three quarters, wind-up at 0.25, 0.75 and 0.9 added; all pass).
+- Found, not fixed: with the trophy shelf and the table set out, the classic, the smack and the junk never give E the journal
+  (ownership.js planCabin's trophies spot and its shortened walk take it); the smack with a bunk gives it on only 2% of the walk
+  after dark (the bunk's E). hold-node works out the rod's line itself, as remote-players.js does, rather than running it.
+- Browser checks owed on Colin's PC: below on the barque with and without a bunk, and on the brig, walk to the journal's spot
+  and press E (tests/cabin/walk.mjs, the barque and the brig); look at the barque's book on the settee cushion; in co-op watch a
+  friend in each hat (straw, wide straw, bandana, cap) draw the spear and wind the rod up to full power and cast, from beside and
+  behind: no shaft through the brim, the rod's lean looks like a side wind-up, no jump on the cast; demo-check.
