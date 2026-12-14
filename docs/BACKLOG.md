@@ -259,3 +259,31 @@ Unfinished work saved on GitHub, to review and merge:
 - Found on the way, not fixed: on Gullhaven a few pebbles and limestone rocks by the arches and the Chalk Lip stand 2 to 8 m up
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
+
+## Photo mode (wip/p9-photo, 14 December 2026)
+- Landed: photomode.js and photomode-rules.js. F2 (a new key in the controls list, rebindable) or Photo mode in the pause menu
+  stops the game, hides the display and gives a free camera kept within 80 m of where you were and out of the ground. The
+  panel: time of day (for the picture only, put back on leaving), still the sea (the world gets a sliver of time, so waves,
+  clouds and rain stand still), field of view, tilt, exposure, aperture and focus (depth of field), seven filters, vignette,
+  Save picture (a PNG download named by date and time). post.js has one hook (post.photo): while photo mode is open and
+  something needs it, the grade draws into photo mode's own picture and one last pass adds the blur and the filter; the
+  scene's depth is copied once a frame for the blur. Nothing changes when photo mode is closed. Saved: state.g.photoMode
+  (the panel's last look and the count of pictures saved). Photo mode turns the full graphics (post.js) on while open if the
+  graphics setting had them off, and puts the setting back on leaving.
+- Co-op: photo mode is like the pause menu. Your game pauses, the shared boat sails on, the sea, weather and the host's
+  clock keep going, so "still the sea" and the time of day are greyed out with a line saying why.
+- Checked without a browser: tests/photo/mode-rules.mjs (the rules, the module on a stand-in page, the hooks); photo/rules,
+  ui/keybinds, tests-lint; sailing trace IDENTICAL.
+- Browser checks owed on Colin's PC: open and leave photo mode from F2 and from the pause menu, at the helm, ashore and
+  diving (the game camera comes back where it was, the pause menu comes back when opened from it); fly under the water and
+  back (the underwater look switches with the camera); depth of field on a boat at 10 m with f/1.4 and f/8 (sharp boat, soft
+  sea behind, no halo round the hull), every filter, exposure and vignette; Save picture gives a PNG with no panel or display
+  in it; the time slider at dawn, noon, dusk and night; `tests/zone/eloop.mjs` with photo mode open (zero console errors:
+  the new shader has never been compiled here); `tests/perf/views.mjs` with photo mode open and f/1.4 (budget: one extra draw
+  call and triangle); co-op host and guest with one of them in photo mode (the other plays on, the shared boat keeps
+  sailing, nothing breaks on leaving); a rebound photo mode key.
+- Left for later: controller support in photo mode (for the controls task: the panel works with Tab and the arrows, the
+  camera does not yet move from a pad); 3D markers that are part of the scene (a spear's aim line, name tags drawn in 3D, if
+  any) are not hidden, only the page's display is; the free camera does not stop at walls or hulls, only at the ground and
+  the sea floor; no lens with a long reach (zoom stops at 15 degrees).
+
