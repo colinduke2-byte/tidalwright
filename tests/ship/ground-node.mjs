@@ -32,9 +32,12 @@ const SHORES = {
 function run(tier, shore) {
   const scene = new THREE.Scene(), ocean = createOcean(scene); ocean.setWeather({ windSpeed: 4, wave: 0.1 });
   const ground = SHORES[shore];
-  const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: 0, heading: 0 } });
+  // she starts with her origin at z 0, or further back when her forefoot would already be within 25 m of the shores (the barque's
+  // is 51.5 m ahead of her origin, past them; every boat before her starts at 0, as in the record)
+  const back = Math.max(0, (tier ? RIG[tier].bow - 0.2 : 3.5) - 25);
+  const boat = createBoat(scene, ocean, { groundAt: ground, spawn: { x: 0, z: -back, heading: 0 } });
   applyTune(boat, tier, {});
-  boat.position.set(0, 0, 0); boat.heading = 0;
+  boat.position.set(0, 0, -back); boat.heading = 0;
   let t = 0, hitN = -1, at = null, after = null;
   for (let n = 0; n < 30 * 40; n++) {
     t += DT; SHARED.time.value = t; ocean.update(t, boat.position);

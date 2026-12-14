@@ -52,7 +52,7 @@ export const BRIG = {
     noRow: 'She is too big to row: a ship this size needs wind, or a tow, to move.' },
   // the mangrove canals (mangroves.js BOATS): her beam, and room no canal has (she is stopped at every mouth)
   canal: { name: 'brigantine', beam: 5.99, room: 14.0 },
-  caskLitres: 300,   // modes.js SURVIVAL: the biggest water stores
+  caskLitres: 300,   // modes.js SURVIVAL: big water stores (only the barque's are bigger)
   live: 8,           // galley.js LIVE_SLOTS: live fish her tanks hold
   // ── below (cabins.js SPECS, the fields documented there): the great cabin under the doghouse and on forward under her deck to
   // the bulkhead at 2.3, the galley along its starboard side; the hold forward of it under the main hatch (2.4 to 3.8), the

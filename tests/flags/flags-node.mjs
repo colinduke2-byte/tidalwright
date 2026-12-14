@@ -1,5 +1,5 @@
 // node tests/flags/flags-node.mjs : the fleet's finishing touches (flags.js), the data side and the build, no browser:
-// prices per boat factor, what fits which boat, the saved record and the co-op string; then all twelve boats built with
+// prices per boat factor, what fits which boat, the saved record and the co-op string; then every boat built with
 // everything on: the transom carving on both sides of her name (or the crest), the bow scrolls on both bows, the gilt cove line
 // on both sides, the signal flags dressed at anchor and struck under sail, the burgee flying on every boat that takes one, the
 // sail badge measured and placed inside the mainsail; and a co-op guest drawing the host's.
@@ -27,7 +27,7 @@ ok('the numbers are all in one table (N) and finite', Object.values(F.N).every((
 ok('every boat has her own sail number', Y.TIERS.every((T) => typeof F.SAIL_NO[T.id] === 'string') && new Set(Object.values(F.SAIL_NO)).size === Object.keys(F.SAIL_NO).length);
 const fitsOf = (t) => F.FLAG_KEYS.filter((k) => F.fits(t, k)).join('+');
 ok('the dinghy and the skiff take the emblem and number only', [4, 5].every((t) => F.FLAG_KEYS.every((k) => F.fits(t, k) === ['emblem', 'number', 'embcol'].includes(k))), [fitsOf(4), fitsOf(5)]);
-ok('every keelboat takes every thing, but where there is no room (F.NO_ROOM: the yacht\'s transom, the junk\'s bow)', Y.TIERS.every((T, t) => RIG[t].small || F.FLAG_KEYS.every((k) => F.fits(t, k) === !(F.NO_ROOM[T.id] || []).includes(k))), Y.TIERS.map((T, t) => fitsOf(t)));
+ok('every keelboat takes every thing, but where there is no room (F.NO_ROOM: the yacht\'s transom; the junk\'s, the brig\'s and the barque\'s bows)', Y.TIERS.every((T, t) => RIG[t].small || F.FLAG_KEYS.every((k) => F.fits(t, k) === !(F.NO_ROOM[T.id] || []).includes(k))), Y.TIERS.map((T, t) => fitsOf(t)));
 ok('the burgee flies on every keelboat but the smack (her one mast\'s truck carries the pennant)', Y.TIERS.every((T, t) => F.burgeeFlies(t) === (!RIG[t].small && T.id !== 'smack')) && Y.TIERS.every((T, t) => OW.fits(t, 'burgee') === F.burgeeFlies(t)));
 RIG[0].flags = { signal: false }; ok('a boat can opt out in RIG[tier].flags', !F.fits(0, 'signal') && F.fits(0, 'carving')); delete RIG[0].flags;
 ok('fittedLook drops what does not fit, and the colour without an emblem or number', JSON.stringify(F.fittedLook({ carving: 1, emblem: 2, embcol: 1 }, 4)) === '{"emblem":2,"embcol":1}'

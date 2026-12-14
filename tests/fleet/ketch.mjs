@@ -26,10 +26,12 @@ const DL = await import('../../boatlooks.js');
 let fails = 0;
 const check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) fails++; };
 const K = tierOf('ketch'), T = TIERS[K], G = RIG[K], CLASSIC = tierOf('classic');
+// the square-rigged ships that came after her (brig.js, barque.js) are bigger, dearer, stiffer and carry more water by design: her claims are among the rest
+const SHIP = new Set(['brig', 'barque']), yachtIx = (i) => !SHIP.has(TIERS[i].id);
 
 // ── her numbers, appended to every table ──
 check(K > 0 && T.name === 'Expedition ketch' && T.lengthM === 15 && T.price === 32000 && T.crew === 4, `she is in the fleet: ${T.name}, ${T.lengthM} m, ${T.price} coins, crew ${T.crew}`);
-check(TIERS.every((t, i) => i === K || t.id === 'classic' || t.price < T.price) && TIERS.find((t) => t.id === 'classic').price > T.price, `the second most expensive boat, under only the three-master (the next: ${Math.max(...TIERS.filter((t, i) => i !== K && t.id !== 'classic').map((t) => t.price))})`);
+check(TIERS.every((t, i) => i === K || !yachtIx(i) || t.id === 'classic' || t.price < T.price) && TIERS.find((t) => t.id === 'classic').price > T.price, `the second most expensive boat after the three-master, the square-riggers aside (the next: ${Math.max(...TIERS.filter((t, i) => i !== K && yachtIx(i) && t.id !== 'classic').map((t) => t.price))})`);
 check(SLOTS[K].join('/') === '5/3/4/4/5', `slots ${SLOTS[K].join('/')} as docs/BOATS.md`);
 check(G && G.ketch && G.tier === K && G.L === 15, 'her lines and rig are RIG[tierOf(\'ketch\')]');
 check(ROW_TIERS[K] && ROW_TIERS[K].name === 'sweeps' && ROW_TIERS[K].hull === T.tune.hull && ROW_TIERS[K].acc === T.tune.acc && ROW_TIERS[K].turn === T.tune.turn, `sweeps for the canals: ${ROW_TIERS[K].pairs} pairs at z ${ROW_TIERS[K].z.join(', ')}`);
@@ -60,7 +62,7 @@ function closeHauled(tier, wind) {   // steady heel (deg) and how far into heavy
   return { heel: m / n * 180 / Math.PI, gale: S.boat.gale };
 }
 const gales = TIERS.map((t) => t.tune.gale ?? 0);
-check(gales.every((g, i) => i === K || g < gales[K]), `the best in a gale: heavy weather starts ${gales[K]} m/s later for her than for the sloop (the three-master ${gales[CLASSIC]})`);
+check(gales.every((g, i) => i === K || !yachtIx(i) || g < gales[K]), `the best in a gale, the square-riggers aside: heavy weather starts ${gales[K]} m/s later for her than for the sloop (the three-master ${gales[CLASSIC]})`);
 { const k = closeHauled(K, 17), c = closeHauled(CLASSIC, 17);
   check(k.gale < c.gale && k.heel < c.heel, `close-hauled in 17 m/s she is less far into heavy weather than the three-master (${k.gale.toFixed(2)} against ${c.gale.toFixed(2)}) and heels less (${k.heel.toFixed(1)} against ${c.heel.toFixed(1)} deg)`); }
 const S = TIERS.map((t) => t.stats);
@@ -89,7 +91,7 @@ check(/one star fewer/.test(labText()) && labText().includes(`${KETCH.lab.near} 
 KETCH_NOW.near = () => false;
 
 // ── the stores ──
-check(litresFor('ketch') === 200 && Object.entries(SURVIVAL.caskLitres).every(([id, l]) => id === 'ketch' || l < 200), `the biggest water cask in survival (${litresFor('ketch')} litres; the three-master ${litresFor('classic')})`);
+check(litresFor('ketch') === 200 && Object.entries(SURVIVAL.caskLitres).every(([id, l]) => id === 'ketch' || SHIP.has(id) || l < 200), `the biggest water cask in survival, the square-riggers aside (${litresFor('ketch')} litres; the three-master ${litresFor('classic')})`);
 check(storesOf(T) === KETCH.stores && storesOf(TIERS[CLASSIC]) === null, 'her stores are hers alone');
 { const [a, b] = [PLACES[0], PLACES[1]], routes = { [routeKey(a.id, b.id)]: { km: 6, sec: 1800, n: 2 } }, storm = () => TRAVEL.skipper.storm + 0.1;
   const plain = skipperQuote({ routes, from: a.id, to: b.id, money: 1e6, weatherAt: (x, z, t) => (t > 0 ? storm() : 0), now: 0 });

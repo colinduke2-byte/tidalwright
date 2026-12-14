@@ -17,7 +17,9 @@ for (const [name, b] of Object.entries(boxes)) {
   }
   ok(worst < 1e-3, `${name}: identity on the box edge (worst change ${worst.toExponential(2)} m over ${n} points)`);
 }
-// continuity: step 0.25 m along many lines through each box; biggest jump, excluding the wall steps (found by wall coords)
+// continuity: step 0.25 m along many lines through each box; biggest jump, excluding the wall steps (found by wall coords) and
+// steps that are the unmodified field's own: where it jumps over 0.5 m in one 0.25 m step (an island's shore or dock inside
+// the box) and the mod's own change steps under 0.15 m there
 const wallStep = (x, z) => WALLS.some((W) => { const dx = x - W.cx, dz = z - W.cz, d = Math.hypot(dx, dz); let a = Math.atan2(dx, dz) - W.th0; a -= 2 * Math.PI * Math.round(a / (2 * Math.PI)); return Math.abs(a) < W.half && Math.abs(d - W.R0) < 12; });
 for (const [name, b] of Object.entries(boxes)) {
   let worst = 0, wx = 0, wz = 0, bad = 0, n = 0, worstBase = 0;
@@ -28,7 +30,7 @@ for (const [name, b] of Object.entries(boxes)) {
       for (let v = lo; v <= hi; v += 0.25) {
         const x = dir ? v : c, z = dir ? c : v, h = g(x, z), hb = base(x, z); n++;
         if (!Number.isFinite(h)) bad++;
-        if (prev != null && !wallStep(x, z)) { const d = Math.abs(h - prev), db = Math.abs(hb - pb); if (d > worst) { worst = d; wx = x; wz = z; } if (db > worstBase) worstBase = db; }
+        if (prev != null && !wallStep(x, z)) { const d = Math.abs(h - prev), db = Math.abs(hb - pb), own = db > 0.5 && Math.abs((h - hb) - (prev - pb)) < 0.15; if (d > worst && !own) { worst = d; wx = x; wz = z; } if (db > worstBase) worstBase = db; }
         prev = h; pb = hb;
       }
     }

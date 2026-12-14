@@ -67,14 +67,15 @@ export const N = {
 export // the rigging the signal line may lie along (it is seized to the stays and passes the masts), and everything else it must clear
 const SIGNAL_SKIP = /^(deck|hull|keel|cap|bulwark|stays|backstay|sprit|bobstay|whiskers|mast\d+|mastcleats|rails|plate)$/;
 const SIGNAL_SOLID = /^(?!(?:deck|hull|keel|cap|bulwark|stays|backstay|sprit|bobstay|whiskers|mast\d+|mastcleats|rails|plate)$)/;
-const BURGEE_AT = { ketch: 'aft', lugger: 'aft', junk: 'fore' };
+const BURGEE_AT = { ketch: 'aft', lugger: 'aft', junk: 'fore', brig: 'aft', barque: 'aft' };   // (the brig's and the barque's pennant flies from the tallest truck, her fore and her main: the burgee over the aftmost, the brig's main and the barque's jigger)
 
 // ───────── which boats take what (from her shape; RIG[tier].flags overrides) ─────────
 // Measured, not guessed: the racing yacht's transom is the narrow end of her counter, 1.1 m across at her name, and her name
 // fills it (a ray from aft 0.6 m out from the middle meets her hull a metre forward of the transom); over the name stands her
-// grill. The junk's bow is a flat transom with her eyes on it. tests/flags/flags-node.mjs checks every boat that offers a
+// grill. The junk's bow is a flat transom with her eyes on it. The brig's and the barque's bows carry the knee of the head and
+// its trailboards (brig.js), which take the whole bow where the scrolls would run. tests/flags/flags-node.mjs checks every boat that offers a
 // thing really builds it.
-export const NO_ROOM = { yacht: ['carving'], junk: ['scrolls'] };
+export const NO_ROOM = { yacht: ['carving'], junk: ['scrolls'], brig: ['scrolls'], barque: ['scrolls'] };
 export function traitsOf(tier) {
   const G = RIG[tier]; if (!G) return {};
   const small = !!G.small, id = TIERS[tier] && TIERS[tier].id, rig = !!(G.masts && G.masts.length);
@@ -203,7 +204,9 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     const ex = V(gp.width / 2, 0, 0).applyMatrix4(M).sub(c), ey = V(0, gp.height / 2, 0).applyMatrix4(M).sub(c);
     const hw = ex.length(), hh = ey.length(), u = V(1, 0, 0), up = ey.clone().normalize();
     const k = scaleOf(G), r = Math.min(N.scrollR * k, hh * 1.35), cloud = tools.gearCloud(/^(deck|hull|keel|cap|bulwark|plate|catbeam|catpod)$/, true);
-    const onTransom = (p) => { const h = tools.cast(V(p.x, p.y, p.z - 1.2), V(0, 0, 1), /^(hull|bulwark|cap|catbeam|catpod)$/, 3); return h && Math.abs(h.p.z - p.z) < 0.6 ? h.p.addScaledVector(V(0, 0, -1), N.carveProud) : null; };
+    // (the catamaran's name is on the after face of her bridge deck, which fleet.js builds as part of her 'deck')
+    const face = G.cat ? /^(hull|bulwark|cap|catbeam|catpod|deck)$/ : /^(hull|bulwark|cap|catbeam|catpod)$/;
+    const onTransom = (p) => { const h = tools.cast(V(p.x, p.y, p.z - 1.2), V(0, 0, 1), face, 3); return h && Math.abs(h.p.z - p.z) < 0.6 ? h.p.addScaledVector(V(0, 0, -1), N.carveProud) : null; };
     S.tag('flagscarve');
     let made = 0;
     // a scroll each side of the name; where a side is taken (a vane, a ladder), a smaller one, then a pair of small scrolls back
@@ -429,11 +432,15 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
   let embMesh = null, embKey = '', embTex = null, embMeasured = false;
   function mainSail(tier) {
     const G = RIG[tier]; if (!G || !G.masts || !G.masts.length) return null;
-    let ti = 0; G.masts.forEach((m, i) => { if ((m.top ?? 0) > (G.masts[ti].top ?? 0)) ti = i; });
-    const X = model.extra || {};
-    if (X.gaff) { const b = (X.booms || []).find((q) => q.i === ti || q.m === G.masts[ti]); return b ? b.sail : null; }
-    if (ti === 0) return model.main;
-    const b = (X.booms || []).find((q) => q.i === ti); return b ? b.sail : null;
+    // the tallest mast that sets a fore-and-aft sail on a boom (a square-rigged mast has none: the brig's and the barque's
+    // badge goes on the tallest such sail, the brigantine's main or the barque's spanker)
+    const X = model.extra || {}, order = G.masts.map((m, i) => i).sort((a, b) => (G.masts[b].top ?? 0) - (G.masts[a].top ?? 0) || a - b);
+    for (const ti of order) {
+      if (X.gaff) { const b = (X.booms || []).find((q) => q.i === ti || q.m === G.masts[ti]); if (b && b.sail) return b.sail; continue; }
+      if (ti === 0) return model.main;
+      const b = (X.booms || []).find((q) => q.i === ti); if (b && b.sail) return b.sail;
+    }
+    return null;
   }
   function hookSail(mesh) {
     const mat = mesh.material; if (mat.userData.flagsEmb) return;

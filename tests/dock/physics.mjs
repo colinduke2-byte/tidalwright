@@ -7,6 +7,9 @@ import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const { DOCK, hullFor, dockBerths, fitBerth, makeFast, stepMooring, letGo, quaySpec, shoreDockSpec, homeDockSpec } = await import('../../docking.js');
 const { TIERS } = await import('../../shipyard.js');
+const { RIG } = await import('../../ship.js');
+// the boats that lie alongside: docking.js refuses the barque any berth (she anchors off, barque.js NO_MOOR), so she is not moored here
+const MOORS = TIERS.map((t, i) => i).filter((i) => !RIG[i].barque);
 const verbose = process.argv.includes('--verbose');
 let fails = 0, checks = 0;
 const ok = (name, cond, detail = '') => { checks++; if (!cond) fails++; if (!cond || verbose) console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? '  ' + detail : ''}`); };
@@ -79,7 +82,7 @@ const f3 = (x) => x.toFixed(3);
 
 // 1. Every tier, every swell, every frame rate, at the quay and at the jetty head.
 const rows = [];
-for (let tier = 0; tier < TIERS.length; tier++) for (const [bn, B] of [['quay', quay[1]], ['jetty', jetty[0]], ['home west', home[0]]]) {
+for (const tier of MOORS) for (const [bn, B] of [['quay', quay[1]], ['jetty', jetty[0]], ['home west', home[0]]]) {
   for (const H of SWELLS) {
     const res = RATES.map(([, dtOf]) => run({ tier, B, H, dtOf, tide: H === 1.2, face: tier % 2 ? -1 : 1 }));
     const tag = `${TIERS[tier].name} at the ${bn}, swell ${H} m`;
@@ -103,19 +106,19 @@ for (let tier = 0; tier < TIERS.length; tier++) for (const [bn, B] of [['quay', 
   }
 }
 // 2. Wind: a gale on the dock, a gale off the dock, a gale along it.
-for (let tier = 0; tier < TIERS.length; tier++) for (const [wn, w] of [['on the dock', [-25, 0]], ['off the dock', [25, 0]], ['along the dock', [0, 25]]]) {
+for (const tier of MOORS) for (const [wn, w] of [['on the dock', [-25, 0]], ['off the dock', [25, 0]], ['along the dock', [0, 25]]]) {
   const B = quay[1], r = run({ tier, B, H: 1.2, wind: [w[0] * B.nx + w[1] * B.ax, w[0] * B.nz + w[1] * B.az], dtOf: fixed(30) });
   ok(`${TIERS[tier].name}, a gale ${wn}: holds`, !r.nan && r.lowGap >= DOCK.hull.clear - 1e-9 && r.maxStretch < 0.3 && r.maxOff < 2.5 && r.maxAlong < 2.5 && r.maxSpeed < 2.5, `clearance ${f3(r.lowGap)} m, stretch ${(r.maxStretch * 100).toFixed(0)}%, off ${f3(r.maxOff)} m, along ${f3(r.maxAlong)} m`);
 }
 // 3. A boat that starts with her side inside the face is eased out, never pushed further in, and never fast.
-for (let tier = 0; tier < TIERS.length; tier++) for (const [rn, dtOf] of RATES) {
+for (const tier of MOORS) for (const [rn, dtOf] of RATES) {
   const r = run({ tier, B: quay[0], H: 0.4, dtOf, inside: true, secs: 40 });
   ok(`${TIERS[tier].name} thrown a line from inside the face (${rn}): eased out`, !r.nan && r.M.pen === 0 && !r.penUp && r.lowGap >= DOCK.hull.clear - 1e-9 && r.maxSpeed < 1.6, `pen ${f3(r.M.pen)}, speed ${f3(r.maxSpeed)} m/s`);
 }
 // 4. A long frame (a hitch of a quarter of a second) in a big swell.
-for (let tier = 0; tier < TIERS.length; tier++) { const r = run({ tier, B: jetty[1], H: 2.5, dtOf: fixed(60), hitchAt: 1500, secs: 60 }); ok(`${TIERS[tier].name}: a quarter second hitch in a 2.5 m swell`, !r.nan && r.lowGap >= DOCK.hull.clear - 1e-9 && r.maxSpeed < 2.5, `speed ${f3(r.maxSpeed)}`); }
+for (const tier of MOORS) { const r = run({ tier, B: jetty[1], H: 2.5, dtOf: fixed(60), hitchAt: 1500, secs: 60 }); ok(`${TIERS[tier].name}: a quarter second hitch in a 2.5 m swell`, !r.nan && r.lowGap >= DOCK.hull.clear - 1e-9 && r.maxSpeed < 2.5, `speed ${f3(r.maxSpeed)}`); }
 // 5. Casting off: she drifts clear on the shove.
-for (let tier = 0; tier < TIERS.length; tier++) { const r = run({ tier, B: quay[1], H: 0.4, dtOf: fixed(30), cast: 30, secs: 30 + DOCK.cast.time }); ok(`${TIERS[tier].name}: cast off, she drifts clear`, !r.nan && r.M.phase === 'adrift' && r.castGap > 0.4 && r.castGap < 4, `${f3(r.castGap)} m in ${DOCK.cast.time} s`); }
+for (const tier of MOORS) { const r = run({ tier, B: quay[1], H: 0.4, dtOf: fixed(30), cast: 30, secs: 30 + DOCK.cast.time }); ok(`${TIERS[tier].name}: cast off, she drifts clear`, !r.nan && r.M.phase === 'adrift' && r.castGap > 0.4 && r.castGap < 4, `${f3(r.castGap)} m in ${DOCK.cast.time} s`); }
 // 6. The lines work one way only: slack when she lies in, taut when she is drawn off.
 { const r = run({ tier: 0, B: quay[1], H: 2.5, dtOf: fixed(30) }), c = run({ tier: 0, B: quay[1], H: 0, dtOf: fixed(30) });
   ok('in a calm every line is taut; in a 2.5 m swell they go slack and come taut', c.slack === 0 && r.slack > 50 && r.taut > 50, `calm ${c.slack} slack; swell ${r.slack} slack samples, ${r.taut} taut`); }

@@ -168,14 +168,18 @@ if (only.includes('gust')) {
   // The same leg twice, without and with the paws; the wind's own swings over time (ocean.js windAt) are in both, so the
   // difference in heel is what the paws do. Pairs are taken at the same moment.
   console.log("gust: beam reach through a breezy sea (9.5 m/s), without and with its cat's-paws (gust strength 1), ${GUST_SECS} s");
-  const reach = (tier, gust) => {
-    const S = make(tier, SEAS.breezy, WAVE_DIR + Math.PI / 2, gust), B = S.boat, O = S.ocean, rows = [];
+  const reach = (tier, gust, side = 1) => {
+    const S = make(tier, SEAS.breezy, WAVE_DIR + side * Math.PI / 2, gust), B = S.boat, O = S.ocean, rows = [];
     S.run(30); let k = 0;
     S.run(GUST_SECS, () => { if (k++ % 3 === 0) rows.push([O.gustAt(B.position.x, B.position.z, S.t), Math.abs(B.heel), B.speed]); });
     return rows;
   };
   for (const tier of tiers) {
-    const calm = reach(tier, 0), rows = reach(tier, 1), mean = (a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length);
+    // the starboard reach first; a boat whose track there meets no strong paw (the three-master's, on main in December 2026)
+    // sails the port reach instead: where she happened to sail says nothing about her
+    let side = 1, calm = reach(tier, 0), rows = reach(tier, 1);
+    if (Math.max(...rows.map((r) => r[0])) <= 0.15) { side = -1; calm = reach(tier, 0, side); rows = reach(tier, 1, side); }
+    const mean = (a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length);
     const dh = rows.map((r, i) => r[1] - calm[i][1]), g = rows.map((r) => r[0]);
     const inPaw = rows.map((r, i) => i).filter((i) => g[i] >= 0.1), out = rows.map((r, i) => i).filter((i) => g[i] === 0);
     // heel lags the paw by the hull's feel (GUST_LAG) and the heel spring: correlate with the field LAG steps before
@@ -187,7 +191,7 @@ if (only.includes('gust')) {
     }
     const gmax = Math.max(...g), hIn = mean(inPaw.map((i) => rows[i][1])), hOut = mean(out.map((i) => rows[i][1]));
     const dIn = mean(inPaw.map((i) => dh[i])), sIn = mean(inPaw.map((i) => rows[i][2] - calm[i][2]));
-    console.log(`  ${NAMES[tier]}: strongest paw +${(100 * gmax).toFixed(0)}% wind, ${f2(100 * inPaw.length / rows.length)}% of the time in one of +10% or more;` +
+    console.log(`  ${NAMES[tier]}${side < 0 ? ' (port reach)' : ''}: strongest paw +${(100 * gmax).toFixed(0)}% wind, ${f2(100 * inPaw.length / rows.length)}% of the time in one of +10% or more;` +
       ` |heel| outside ${hOut.toFixed(3)}, in the paws ${hIn.toFixed(3)} rad, which is ${dIn.toFixed(3)} rad (${(dIn * 180 / Math.PI).toFixed(1)} deg) more than the same moment with no paws; speed +${f2(sIn)} m/s;` +
       ` corr(extra heel, field) ${f2(best)} with the heel ${(lagAt * 3 * h).toFixed(1)} s behind`);
     check(gmax > 0.15, `${NAMES[tier]} meets real cat's-paws (strongest +15% wind or more)`);

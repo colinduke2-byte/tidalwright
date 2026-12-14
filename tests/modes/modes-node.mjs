@@ -85,12 +85,12 @@ ok('every island has a sight range', ISLANDS.every((I) => W.WAYFINDER.sight[I.ki
   const g = createGameState().g; g.mode = M.emptyMode('creative'); g.money = 10; g.yard = cleanYard({ tier: 0, owned: [0], fleet: { 0: { up: { keel: 1 } } } });
   C.applyUnlocks(g);
   ok('every personal upgrade at its best', Object.entries(UPGRADES).every(([k, u]) => g.upgrades[k] === u.levels.length - 1));
-  ok('all twelve boats owned', g.yard.owned.length === TIERS.length && TIERS.length === 12);
+  ok(`all ${TIERS.length} boats owned`, g.yard.owned.length === TIERS.length);
   ok('the best of every part in storage (or fitted)', UP_KEYS.every((k) => g.yard.store.some((p) => p.k === k && p.lv === PARTS[k].levels.length)));
   ok('every sea chart and star chart', g.charts.length === 7 && Object.keys(g.starnav.c).length === 4);
   ok('money is no object', g.money === M.CREATIVE.money && g.mode.unlocked === 1);
   const clean = cleanYard(g.yard, true);
-  ok('the shipyard accepts the record (its own cleaner keeps it all)', clean.owned.length === 12 && clean.store.length >= UP_KEYS.length && clean.fleet[0].up.keel === 1, { owned: clean.owned.length, store: clean.store.length });
+  ok('the shipyard accepts the record (its own cleaner keeps it all)', clean.owned.length === TIERS.length && clean.store.length >= UP_KEYS.length && clean.fleet[0].up.keel === 1, { owned: clean.owned.length, store: clean.store.length });
   const n = g.yard.store.length; C.applyUnlocks(g);
   ok('unlocking again adds nothing twice', g.yard.store.length === n && g.charts.length === 7);
   g.money = 700000; C.applyUnlocks(g);
