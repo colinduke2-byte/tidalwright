@@ -30,7 +30,22 @@ ok('every station on a shallow crest, with a unit normal and k in 0..1', stBad =
 ok('every line at least four stations', surf.lines.every((L) => L.pts.length >= 4));
 const mat = surf.material;
 ok('one shared material, transparent, no depth write, fog', mat && surf.meshes.every((m) => m.material === mat) && mat.transparent && !mat.depthWrite && mat.fog);
-ok('material reads the ocean swell uniforms', typeof mat.onBeforeCompile === 'function' && mat.customProgramCacheKey() === 'tw-surf');
+const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
+mat.onBeforeCompile(sh);
+ok('material reads the ocean swell uniforms', sh.uniforms.uWaveA === ocean.uniforms.uWaveA && sh.uniforms.uT === ocean.uniforms.uT && sh.uniforms.uWaveN === ocean.uniforms.uWaveN && mat.customProgramCacheKey() === 'tw-surf');
+ok('material patch lands in both stages', sh.vertexShader.includes('twSurfCycle(p0') && sh.vertexShader.includes('attribute vec4 aSurf') && sh.fragmentShader.includes('vec4 diffuseColor = vec4(fc,') && !sh.fragmentShader.includes('vec4( diffuse, opacity )'));
+// the CPU copy of the timing reads the same along-the-crest distance the ribbon carries, line by line and mesh by mesh
+let alongBad = 0;
+for (const [l, L] of surf.lines.entries()) {
+  const m = surf.meshes.find((mm) => mm.name === 'tw-surf-' + L.island); if (!m) { alongBad++; continue; }
+  const P = m.geometry.getAttribute('position'), A = m.geometry.getAttribute('aSurf'), R = S.SURF.rows.length;
+  for (const i of [0, L.pts.length >> 1, L.pts.length - 1]) {
+    let v = -1; for (let q = 0; q < P.count; q += R) if (Math.abs(P.getX(q) - (L.pts[i].x + L.pts[i].nx * S.SURF.rows[0])) < 1e-3 && Math.abs(P.getZ(q) - (L.pts[i].z + L.pts[i].nz * S.SURF.rows[0])) < 1e-3) { v = q; break; }
+    let a = L.along0; for (let r = 1; r <= i; r++) a += Math.hypot(L.pts[r].x - L.pts[r - 1].x, L.pts[r].z - L.pts[r - 1].z);
+    if (v < 0 || Math.abs(A.getY(v) - a) > 1e-2) alongBad++;
+  }
+}
+ok('CPU timing copy uses each mesh\'s own along-the-crest distance', alongBad === 0 && surf.lines.length > 1, alongBad);
 
 // 2. the hook into the reef layout's crest (world.reefApi.crestLine), with a gap and a deep stretch
 const fakeLine = [];
@@ -54,8 +69,13 @@ ok('a flat sea breaks weaker than a fair swell', calm.m < fair.m * 0.8);
 ok('the quietest weather still shows a line of surf', quiet.m > 0.25 && quiet.m < fair.m);
 ok('a fair swell breaks clearly', fair.m > 0.35);
 ok('a storm breaks at least as hard as a fair swell', storm.m >= fair.m - 1e-6);
+ocean.setWeather({ wave: 2.6 }); const deepSt = surf.lines.flatMap((L, l) => L.pts.map((p, i) => ({ l, i, p }))).filter((o) => o.p.k > 0.99).sort((a, b) => b.p.depth - a.p.depth)[0];
+let stDeep = 0; for (let j = 0; j < 400; j++) stDeep = Math.max(stDeep, surf.strengthAt(deepSt.l, deepSt.i, j * 0.25).k);
+ocean.setWeather({ wave: 1 }); let fairDeep = 0; for (let j = 0; j < 400; j++) fairDeep = Math.max(fairDeep, surf.strengthAt(deepSt.l, deepSt.i, j * 0.25).k);
+ok('on the deepest crest a storm breaks harder than a fair swell', stDeep > fairDeep + 0.02, `${deepSt.p.depth.toFixed(2)} m: ${fairDeep.toFixed(2)} -> ${stDeep.toFixed(2)}`);
 ok('the break runs through the whole cycle', fair.span > 0.9);
 const gapLine = surf.lines.findIndex((L) => L.pts.some((p) => p.k === 0));
+ok('the reefs have surge channels', gapLine >= 0);
 if (gapLine >= 0) { const gi = surf.lines[gapLine].pts.findIndex((p) => p.k === 0); ok('a surge channel never breaks', surf.strengthAt(gapLine, gi, 3).k === 0); }
 let lowSet = 1, highSet = 0;
 for (let j = 0; j < 800; j++) { const k = surf.strengthAt(i0, st, j * 0.5).k; lowSet = Math.min(lowSet, k); highSet = Math.max(highSet, k); }

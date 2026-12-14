@@ -750,10 +750,13 @@ const WATER_FRAG = /* glsl */`
     for (int i = 0; i < NW; i++) { TW_WAVE_END sfA2 += uWaveA[i].w * uWaveA[i].w; }
     float sfHs = 2.8 * sqrt(sfA2);                                    // swell height (m), as surf.js reads it
     float sfDb = clamp(sfHs * SF_BREAK, SF_DB_MIN, SF_DB_MAX);        // the depth it breaks at
-    float sfK = (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.2, depth)) * wet * mix(SF_SHELTER, 1.0, smoothstep(1.5, 8.0, soft))
-      * smoothstep(0.05, 0.45, sfHs);
+    float sfBase = wet * mix(SF_SHELTER, 1.0, smoothstep(1.5, 8.0, soft)) * smoothstep(0.05, 0.45, sfHs);
+    float sfK = (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.2, depth)) * sfBase;
+    float sfW = uWaveB[0].x;
+    float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE + (n1 - 0.5) * 0.3;
+    float sfLw = min(fwidth(sfPh), 0.25);                             // (outside the branch: derivatives need every pixel)
     float shore = 0.0;
-    if (sfK > 0.002) {
+    if (sfBase * (1.0 - smoothstep(sfDb * 0.8, sfDb * 1.6, depth)) > 0.002) {   // (wide enough for the face band too)
       float sfSlope = SF_FAR_SLOPE;                                   // the seabed's slope (near map; the far one is too coarse)
       if (uDepthRect.z > 0.0 && fine > 0.5) {
         vec2 uvS = (vWorld.xz - uDepthRect.xy) / uDepthRect.z + 0.5, hS = vec2(SF_PROBE / uDepthRect.z, 0.0);
@@ -761,10 +764,9 @@ const WATER_FRAG = /* glsl */`
         float gz = depthDecode(texture2D(uDepthTex, uvS + hS.yx).r) - depthDecode(texture2D(uDepthTex, uvS - hS.yx).r);
         sfSlope = length(vec2(gx, gz)) / (2.0 * SF_PROBE);
       }
-      sfK *= smoothstep(SF_SLOPE.x, SF_SLOPE.y, sfSlope);
-      float sfW = uWaveB[0].x;
-      float sfPh = uT * sfW / 6.2831853 + sqrt(max(depth, 0.0)) * SF_SPACE + (n1 - 0.5) * 0.3;
-      float sfX = fract(sfPh), sfLw = min(fwidth(sfPh), 0.25);
+      float sfSlopeK = smoothstep(SF_SLOPE.x, SF_SLOPE.y, sfSlope);
+      sfK *= sfSlopeK;
+      float sfX = fract(sfPh);
       float sfSet = mix(SF_SET_LOW, 1.0, smoothstep(-0.35, 0.55, sin(uT * sfW / SF_SET + n2 * 1.2)));
       float sfLace = smoothstep(0.42, 0.7, twNoise(vWorld.xz * 0.7 + vec2(uT * 0.11, -uT * 0.07)) * 0.65 + fn * 0.35);
       float sfFront = smoothstep(0.0, 0.012 + sfLw, sfX) * (1.0 - smoothstep(0.05, 0.16 + sfLw, sfX));
@@ -774,7 +776,7 @@ const WATER_FRAG = /* glsl */`
       shore = mix(shore, sfOn * 0.4, smoothstep(0.08, 0.3, sfLw));    // far off: a plain band, not shimmering lines
       // the face standing up just before it breaks: a darker band seaward of the break line
       float sfPre = exp(-pow((depth - sfDb * 1.05) / (0.22 * sfDb), 2.0)) * smoothstep(0.72, 0.98, sfX) * sfSet;
-      col = mix(col, cDeep, sfPre * SF_FACE * smoothstep(0.05, 0.45, sfHs) * wet);
+      col = mix(col, cDeep, sfPre * SF_FACE * sfBase * sfSlopeK);   // (fades on its own: the band ends well inside the branch)
     }
     shore = max(shore, (1.0 - smoothstep(0.10, 0.20, thick + (fn - 0.5) * 0.25)) * wet);
     lace = max(lace, (1.0 - smoothstep(0.38, 0.62, thick + (fn - 0.5) * 0.45)) * wet * 0.45);

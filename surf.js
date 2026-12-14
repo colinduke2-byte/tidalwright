@@ -1,6 +1,6 @@
 // Tidewright: surf on the reef crests (Phase 9, workstream C). The swell stands up and breaks where it meets a reef
 // crest just under the surface: the face steepens, a white lip pitches forward, and a bore of whitewater runs in over
-// the reef flat and fades. Each break is timed by the longest swell actually running (ocean.js uWaveA[0]), so a set
+// the reef flat and fades. Each break is timed by the main swell running (ocean.js uWaveA[0]), so a set
 // rolls along the reef the way the water itself moves, and it grows and dies with the sea state: the quietest weather leaves a
 // faint line of foam, a fair-weather swell a clear white line you can see from a mile off, a storm a wide band of white.
 // Gaps in the crest (surge channels) do not break. The beach surf and the swash are drawn by the water itself (ocean.js
@@ -127,6 +127,7 @@ function ribbonGeometry(lines) {
   let along = 0, stations = 0;
   for (const L of lines) {
     const n = L.pts.length, base0 = pos.length / 3;
+    L.along0 = along;   // where this line starts along its mesh (strengthAt reads it)
     for (let i = 0; i < n; i++) {
       const p = L.pts[i], e = Math.min(i, n - 1 - i), taper = sstep(-0.5, SURF.ends, e);
       for (const s of SURF.rows) { pos.push(p.x + p.nx * s, 0, p.z + p.nz * s); att.push(s, along, p.k * taper, p.depth); nrm.push(p.nx, p.nz); }
@@ -184,7 +185,8 @@ function surfMaterial(ocean) {
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uWaveA: U.uWaveA, uWaveB: U.uWaveB, uWaveN: U.uWaveN, uT: U.uT, uFocus: U.uFocus, uSurfA, uSurfB, uSurfC, uSurfD,
-      uFoamS: ocean.look?.foam ?? { value: new THREE.Color('#f4fbff') }, uDiveS: SHARED.diveMix });
+      uFoamS: ocean.look?.foam ?? { value: new THREE.Color('#f4fbff') }, uDiveS: SHARED.diveMix,
+      uNightS: SHARED.night });
     const head = `#define NWS ${NWS}\n${SURF_GLSL}\nuniform vec4 uSurfC, uSurfD;\nvarying vec4 vSurf;\nvarying float vSurfX;\nvarying float vSurfHs;\n`;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aSurf;\nattribute vec2 aSurfN;\n${head}`)
@@ -217,7 +219,7 @@ function surfMaterial(ocean) {
         }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 uSurfB, uSurfC, uSurfD; uniform vec3 uFoamS; uniform float uDiveS;
+        uniform vec4 uSurfB, uSurfC, uSurfD; uniform vec3 uFoamS; uniform float uDiveS, uNightS;
         varying vec4 vSurf; varying float vSurfX; varying float vSurfHs;
         float twSfH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float twSfN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -241,7 +243,7 @@ function surfMaterial(ocean) {
         float a = max(max(lipW, front), max(trail, rest)) * K;
         a *= smoothstep(uSurfD.w, uSurfD.w + 3.0, s) * (1.0 - smoothstep(1.6, 3.2, s));   // soft edges at both ends of the ribbon
         a *= 1.0 - uSurfD.z * uDiveS;
-        vec3 fc = mix(uFoamS * 0.86, uFoamS, max(lipW, front));
+        vec3 fc = mix(uFoamS * 0.86, uFoamS, max(lipW, front)) * (1.0 - 0.6 * uNightS);   // dims at night as the water's foam does
         vec4 diffuseColor = vec4(fc, clamp(a, 0.0, 1.0));`);
   };
   mat.customProgramCacheKey = () => 'tw-surf';
@@ -276,7 +278,7 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
       const A = ocean.uniforms.uWaveA.value, B = ocean.uniforms.uWaveB.value, N = ocean.uniforms.uWaveN.value ?? A.length;
       let a2 = 0; for (let w = 0; w < Math.min(N, A.length); w++) a2 += A[w].w * A[w].w;
       const hs = 2.8 * Math.sqrt(a2);
-      let along = 0; for (let q = 0; q < l; q++) { const P = lines[q].pts; for (let r = 1; r < P.length; r++) along += Math.hypot(P[r].x - P[r - 1].x, P[r].z - P[r - 1].z); along += 37; }
+      let along = lines[l].along0 ?? 0;
       for (let r = 1; r <= i; r++) along += Math.hypot(lines[l].pts[r].x - lines[l].pts[r - 1].x, lines[l].pts[r].z - lines[l].pts[r - 1].z);
       const j = Math.sin(along * 0.031) * 0.6 + Math.sin(along * 0.0127 + 1.7) * 0.4;
       const ph = (A[0].z * (A[0].x * p.x + A[0].y * p.z) - B[0].x * t) / TAU - j * SURF.jitter;
