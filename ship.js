@@ -1516,7 +1516,7 @@ function smallDeck(G) {
 export const RIG = [
   { tier: 0, L: 7.0, beamK: 1, masts: [{ z: MAST_Z, y: BOOM_Y, s: 1, sy: 1, name: 'Mainsail' }], heads: ['Jib'], sprit: 0.5, houses: [{ z0: -0.45, z1: 1.5, w: 0.63, h: 0.57 }] },
   { tier: 1, L: 9.4, beamK: 1.25, bul: 0.14, rise: 0.2, keelK: 1.25, sprit: 1.9,
-    masts: [{ z: 2.6, y: 2.15, s: 1.28, sy: 1.28, name: 'Mainsail' }], heads: ['Staysail', 'Jib'],
+    masts: [{ z: 2.6, y: 2.18, s: 1.28, sy: 1.28, name: 'Mainsail' }], craneDrop: 0.03, heads: ['Staysail', 'Jib'],   // (the boom was at 2.15: 3 cm higher clears the seated helmsman's head at reef 3; the crane stays where it was)
     houses: [{ z0: -0.45, z1: 2.15, w: 0.8, h: 0.6, door: true, ports: [0.1, 0.95, 1.7] }, { z0: 3.55, z1: 4.15, w: 0.34, h: 0.1, low: true }] },
   { tier: 2, L: 13.0, beamK: 1.5, bul: 0.28, rise: 0.38, keelK: 1.5, sprit: 2.6,
     masts: [{ z: 2.0, y: 2.4, s: 1.45, sy: 1.6, name: 'Mainsail' }, { z: 6.3, y: 2.5, s: 1.12, sy: 1.42, name: 'Foresail' }], heads: ['Staysail', 'Jib'],
@@ -2149,7 +2149,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
     D.box(0.012, 0.03, 0.012, C.dark, r.x, r.y - 0.018, r.z);
   }
   { const z = -1.7, ze = [z - 0.31, z + 0.31];   // livewell to port, ice chest to starboard: on the side decks inside the bulwark, or in the sloop's cockpit
-    const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.46];   // (the sloop: clear of the helm's feet)
+    const fit = (wd) => { if (!t) return [0.38, dy(z), z + 0.51];   // (the sloop: clear of the helm's feet and the foot grating, whose front edge is at z -1.48)
     const bn = ze.map((q) => cockpitBench(G, KIT, q)); if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat, against its backrest)
     const e = Math.min(...ze.map(deckEdge)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
     if (up.livewell) { B.tag('livewell'); D.tag('livewell');
@@ -2170,7 +2170,7 @@ function buildUpgradeParts(B, D, G, up, glass) {
   }
   if (up.crane) { B.tag('crane'); D.tag('crane');   // a davit at the starboard rail: post, jib, tackle and hook, below every boom's sweep
     const z = t ? -0.2 : -0.3, inb = t < 2, x = -(beamAt(z) - (inb ? 0.16 : 0.08)), y = inb ? dy(z) : sheerAt(z);
-    const xe = x - 1.15, top = Math.min(y + 1.75, boomCeiling(G, x, z) - 0.05), ye = Math.min(top + 0.3, boomCeiling(G, xe, z) - 0.05);
+    const cd = G.craneDrop || 0, xe = x - 1.15, top = Math.min(y + 1.75, boomCeiling(G, x, z) - 0.05 - cd), ye = Math.min(top + 0.3, boomCeiling(G, xe, z) - 0.05 - cd);   // (craneDrop: a boom set higher than the crane was cut for, so its brace still clears the rails)
     B.rod(V(x, y - 0.05, z), V(x, top, z), 0.05, 0.042, CRANE, 6, true); B.rod(V(x, top - 0.05, z), V(xe, ye, z), 0.042, 0.03, CRANE, 6, true);
     const mid = Math.max(y + 0.35, top - 0.75);
     B.rod(V(x, mid, z), V(x - 0.6, lerp(top - 0.05, ye, 0.6 / 1.15) - 0.03, z), 0.02, 0.02, CRANE, 4); B.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 8), C.dark, B.at(x + 0.12, Math.min(y + 0.55, top - 0.2), z, Math.PI / 2, 0, 0));
@@ -3118,11 +3118,12 @@ function buildPartTiers(B, D, G, up, glass) {
   }
 
   { const z = -1.7;   // livewell to port, ice chest to starboard, where buildUpgradeParts puts the basic ones
-    const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.42 + (dz - 0.5) / 2, 0.36];   // (the aft face stays where the basic tank's is: the helm's feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
-      const bn = [cockpitBench(G, KIT, z - dz / 2), cockpitBench(G, KIT, z + dz / 2)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, z, ww]; }   // (on the cockpit seat)
-      const e = Math.min(deckEdge(z - dz / 2), deckEdge(z + dz / 2)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(z), z, ww]; };
+    const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.51 + (dz - 0.5) / 2, 0.36, dz];   // (the aft face stays 0.26 m forward of z, clear of the helm's foot grating: the feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
+      const za = Math.max(z - dz / 2, -2.03), zf = z + dz / 2, zc = (za + zf) / 2, d = zf - za;   // (a long chest keeps its aft end 0.12 m forward of the seated helmsman's group at z -2.15: his hip and elbow reach out over the bench; its forward end stays put)
+      const bn = [cockpitBench(G, KIT, za), cockpitBench(G, KIT, zf)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, zc, ww, d]; }   // (on the cockpit seat)
+      const e = Math.min(deckEdge(za), deckEdge(zf)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(zc), zc, ww, d]; };
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
-      const best = lv('livewell') > 2, dz = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww] = fit(0.48, dz);
+      const best = lv('livewell') > 2, dz0 = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww, dz] = fit(0.48, dz0);
       B.box(ww, h, dz, best ? C.trim : '#2a7fa6', xo, y + h / 2, zc);
       B.box(ww + 0.035, 0.045, dz + 0.035, best ? C.margin : '#f4f1ea', xo, y + h + 0.02, zc); D.box(ww * 0.6, 0.012, dz * 0.62, '#7fd3e8', xo, y + h + 0.046, zc);
       for (const u of best ? [0.22, 0.78] : []) B.box(ww + 0.016, 0.035, dz + 0.016, BRONZE, xo, y + h * u, zc);                     // bronze bands
@@ -3132,7 +3133,7 @@ function buildPartTiers(B, D, G, up, glass) {
       if (best) { D.box(0.03, 0.03, 0.2, C.brass, px, y + h + 0.312, pz + 0.07); D.geo(new THREE.SphereGeometry(0.03, 6, 4), C.dark, D.at(px, y + h + 0.312, pz + 0.17)); }   // pump handle
     }
     if (lv('icebox') > 1) { B.tag('icebox'); D.tag('icebox');   // insulated fish box: a longer chest with brass latches and rope handles; ice room chest: teak-clad, bronze-strapped, with two hatches
-      const best = lv('icebox') > 2, dz = flush ? (best ? 0.6 : 0.56) : best ? 0.95 : 0.8, h = best ? 0.44 : 0.4, [xo, y, zc, ww] = fit(0.5, dz), x = -xo;
+      const best = lv('icebox') > 2, dz0 = flush ? (best ? 0.52 : 0.5) : best ? 0.95 : 0.8, h = best ? 0.44 : 0.4, [xo, y, zc, ww, dz] = fit(0.5, dz0), x = -xo;
       B.box(ww, h, dz, best ? C.trim : '#f4f1ea', x, y + h / 2, zc); B.box(ww + 0.035, 0.07, dz + 0.035, best ? '#f4f1ea' : '#2f5d8a', x, y + h + 0.035, zc);
       if (best) { for (const sz of [1, -1]) { B.box(ww + 0.016, h + 0.02, 0.05, BRONZE, x, y + h / 2, zc + sz * dz * 0.27); D.box(ww * 0.7, 0.02, dz * 0.36, '#2f5d8a', x, y + h + 0.078, zc + sz * dz * 0.23); } }
       for (const sz of [1, -1]) D.box(0.02, 0.07, 0.05, best ? BRONZE : C.brass, x + ww / 2 + 0.019, y + h - 0.02, zc + sz * dz * 0.27);   // latches, toward the cockpit
