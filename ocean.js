@@ -595,7 +595,7 @@ const WATER_FRAG = /* glsl */`
     vec2 sunH0 = normalize(uSun.xz);
     float tiltL = dot(-vec2(sx, sz) + sS, sunH0);                    // the long waves' slope toward the light
     // The capillary noise slope joins in, so the facets are not the regular lattice of the few wave components.
-    float tilt = dot(-(sS + rip + det * 0.4 + chop * ${SEA_DETAIL.bandShare}), sunH0) + 0.1 * tiltL;   // (and a share of the chop: no lattice)
+    float tilt = dot(-(sS + rip + det * 0.4 + chop * ${SEA_DETAIL.bandShare.toFixed(3)}), sunH0) + 0.1 * tiltL;   // (and a share of the chop: no lattice)
     float tw_ = fwidth(tilt) * 0.7;
     // (the bright band's threshold wanders with a slow noise, so its peaks do not line up in the wave set's lattice)
     float b2t = 0.085 + (n1 - 0.5) * 0.07 + (0.5 - d1.g) * 0.05;
@@ -680,7 +680,7 @@ const WATER_FRAG = /* glsl */`
       // where the chop has faded, the old road's sparkles carry on.
       vec3 Ng = normalize(Nd + vec3(-chop.x, 0.0, -chop.y) * ${(SEA_DETAIL.glintGain - 1).toFixed(2)});
       float hv = dot(Ng, normalize(V + uSun));
-      float cut = mix(${SEA_DETAIL.glintCut}, ${SEA_DETAIL.glintCutNight}, uNight);
+      float cut = mix(${SEA_DETAIL.glintCut.toFixed(5)}, ${SEA_DETAIL.glintCutNight.toFixed(5)}, uNight);
       float aw = max(fwidth(hv) * 1.2, 0.0003);
       float facet = smoothstep(cut - aw, cut + aw, hv) * clear * smoothstep(-0.02, 0.06, uSun.y) * mix(1.0, 0.8, uNight);
       facet *= smoothstep(0.0, 0.5, chopK);   // (no chop, no facets: never a lone ring round the mirror point)
@@ -1586,8 +1586,8 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
 // pooled (nothing allocated as she sails). Look only: nothing reads it.
 //   const lw = createLongWake(scene, ocean); lw.update(t, sternX, sternZ, portX, portZ, speed, widthK, lengthK); lw.clear()
 export const LONG_WAKE = {
-  step: 2,          // m between samples along her track
-  max: 130,         // samples kept (so at most about 260 m of track)
+  step: 3,          // m between samples along her track
+  max: 130,         // samples kept (so about 390 m of track: 40 s at 9.7 m/s before the tail is cut)
   life: 40,         // s a sample lasts
   halfAngle: 19.47, // deg, the Kelvin wedge's half angle
   widthMax: 22,     // m, the wedge stops widening here (its edges have faded by then anyway)
@@ -1614,7 +1614,7 @@ export function createLongWake(scene, ocean) {
   const U = ocean.uniforms;
   const uniforms = {
     uFoam: LOOK.foam, uMid: U.uMid, uDeep: U.uDeep, uDive: SHARED.diveMix, uT: SHARED.time, uNight: SHARED.night, uWindK: LOOK.windK,
-    uSeaDetail: U.uSeaDetail, uDetailK: U.uDetailK, uWaveL: { value: 8 }, ...HULL, ...HULLX,
+    uSeaDetail: U.uSeaDetail, uDetailK: U.uDetailK, uWaveL: { value: 8 }, uWidthK: { value: 1 }, ...HULL, ...HULLX,
   };
   const ca = Math.cos(W.crestAngle * Math.PI / 180), sa = Math.sin(W.crestAngle * Math.PI / 180);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -1626,12 +1626,12 @@ export function createLongWake(scene, ocean) {
       ${NOISE_GLSL}
       ${HULL_GLSL}
       ${SEA_DETAIL_GLSL}
-      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWaveL; varying vec4 vData; varying vec3 vP;
+      uniform vec3 uFoam, uMid, uDeep; uniform float uDive, uT, uNight, uWindK, uWaveL, uWidthK; varying vec4 vData; varying vec3 vP;
       void main() {
         if (uHullZ.z > 0.5) { vec3 b = twHullLocal(vP); vec2 g = twHullGap(b); if (g.x < 0.0 && b.y < g.y + HULL_TOP) discard; }   // never inside her
         if (twInHullX(vP)) discard;
         float u = abs(vData.x), age = vData.y, s = vData.z, d = vData.w;
-        float w = min(d * ${Math.tan(W.halfAngle * Math.PI / 180).toFixed(4)}, ${W.widthMax.toFixed(1)}) * max(u, 0.0);   // m out from her track
+        float w = min(d * ${Math.tan(W.halfAngle * Math.PI / 180).toFixed(4)}, ${W.widthMax.toFixed(1)} * uWidthK) * max(u, 0.0);   // m out from her track
         float n = twNoise(vP.xz * 0.35 + 3.0) * 0.6 + twNoise(vP.xz * 1.1 - uT * 0.05) * 0.4;
         float rough = smoothstep(1.0, 1.8, uWindK);                       // a rough sea hides her waves sooner
         float fadeAge = (1.0 - smoothstep(0.35 - 0.2 * rough, 0.85 - 0.3 * rough, age));
@@ -1655,14 +1655,14 @@ export function createLongWake(scene, ocean) {
         float ac = crest * waveK * 0.55; col = mix(col, pale, ac / max(a + ac, 1e-4)); a = max(a, ac);
         float asl = slick * 0.18; col = mix(col, mix(uDeep, uMid, 0.5), asl / max(a + asl, 1e-4)); a = max(a, asl);
         float al = lace * 0.5; col = mix(col, uFoam * (1.0 - 0.6 * uNight), al / max(a + al, 1e-4)); a = max(a, al);
-        a *= fadeFar * (1.0 - 0.85 * uDive);
+        a *= fadeFar * (1.0 - uDive);
         if (a < 0.006) discard;
         gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   }));
-  mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.name = 'tw-long-wake'; scene.add(mesh);   // (under the white wake, over the water)
+  mesh.frustumCulled = false; mesh.renderOrder = 1.5; mesh.name = 'tw-long-wake'; scene.add(mesh);   // after the water (1), under the white wake (2)
   const trail = [], pool = [];   // newest first: { x, z, lx, lz, t, s }
   let n = 0, d = 0, px = 0, pz = 0, wk = 1, wl = 1, last = -1;
   function put(t, x, z, kx, kz, age, s) {
@@ -1681,7 +1681,9 @@ export function createLongWake(scene, ocean) {
     clear() { while (trail.length) pool.push(trail.pop()); g.setDrawRange(0, 0); },
     // (bx, bz): her bow; (lx, lz): unit vector to port; speed in m/s; widthK, lengthK as createWake's (the small boats).
     update(t, bx, bz, lx, lz, speed, widthK = 1, lengthK = 1) {
-      wk = widthK; wl = lengthK;
+      mesh.visible = U.uDetailK.value > 0;   // Low quality: no long wake (and no work), the water as before
+      if (!mesh.visible) { if (trail.length) this.clear(); return; }
+      wk = widthK; wl = lengthK; uniforms.uWidthK.value = widthK;
       const s = sstep(W.speedMin, W.speedFull, speed);
       const head = trail[0];
       if (head && (t < head.t || Math.hypot(bx - head.x, bz - head.z) > 40)) { while (trail.length) pool.push(trail.pop()); }   // clock or boat jumped

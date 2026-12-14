@@ -69,7 +69,8 @@ const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('diverging waves: wavelength 2 pi v^2 / g cos^2 35 degrees', Math.abs(L5 - want) < 1e-6 && Math.abs(divergingWavelength(10) / L5 - 4) < 1e-9, `${L5.toFixed(2)} m at 5 m/s`);
 
   const scene = new THREE.Scene(), ocean = createOcean(scene), lw = createLongWake(scene, ocean);
-  ok('one mesh, named, drawn after the water', lw.mesh.name === 'tw-long-wake' && lw.mesh.renderOrder === 1 && scene.children.includes(lw.mesh));
+  const waterOrder = Math.max(...scene.children.filter((o) => o.name === 'tw-water').map((o) => o.renderOrder));
+  ok('one mesh, named, drawn after the water and before the white wake', lw.mesh.name === 'tw-long-wake' && lw.mesh.renderOrder > waterOrder && lw.mesh.renderOrder < 2 && scene.children.includes(lw.mesh), `water ${waterOrder}, long wake ${lw.mesh.renderOrder}`);
   const pos0 = lw.mesh.geometry.attributes.position.array, dat0 = lw.mesh.geometry.attributes.aData.array;
   let t = 0, x = 0;
   for (; t < 60; t += 1 / 30) { x += 5 / 30; lw.update(t, x, 0, 0, -1, 5); }
@@ -88,6 +89,12 @@ const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('a jump (teleport, respawn) starts a fresh wake', lw.samples === 1 && before > 1);
   lw.update(t + 1, x + 202.5, 0, 0, -1, 0);
   ok('a boat that stops leaves a faint wake (strength from speed)', lw.mesh.geometry.attributes.aData.array[2] === 0);
+  ocean.seaDetail.enabled = false;
+  lw.update(t + 2, x + 205.5, 0, 0, -1, 5);
+  ok('Low quality: no long wake, and it does no work', !lw.mesh.visible && lw.samples === 0);
+  ocean.seaDetail.enabled = true;
+  lw.update(t + 3, x + 208.5, 0, 0, -1, 5);
+  ok('and it comes back with the detail', lw.mesh.visible && lw.samples === 1);
   lw.clear();
   ok('clear empties it', lw.samples === 0 && lw.mesh.geometry.drawRange.count === 0);
 }
