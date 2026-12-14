@@ -249,7 +249,7 @@ export default [
   },
   {
     id: 'europeanbass', name: 'European sea bass', latin: 'Dicentrarchus labrax',
-    zones: ['kelp', 'flats'], depth: [1, 40], time: 'dusk', rarity: 'uncommon',
+    zones: ['kelp'], depth: [1, 40], time: 'dusk', rarity: 'uncommon',
     size: [0.4, 0.8], weightK: 11, price: { base: 14, perKg: 14 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 0.6, popper: 0.5, jig: 0.5, plug: 1 } },
     school: { size: [2, 5] }, behaviour: 'school',
@@ -446,7 +446,7 @@ export default [
   },
   {
     id: 'californiahalibut', name: 'California halibut', latin: 'Paralichthys californicus',
-    zones: ['flats', 'kelp'], depth: [1, 60], time: 'any', rarity: 'uncommon',
+    zones: ['kelp'], depth: [1, 60], time: 'any', rarity: 'uncommon',
     size: [0.5, 1.1], weightK: 9, price: { base: 14, perKg: 12 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait', 'jig'] },
     school: null, behaviour: 'burrow',
@@ -464,7 +464,7 @@ export default [
   },
   {
     id: 'commonsole', name: 'Common sole', latin: 'Solea solea',
-    zones: ['flats'], depth: [1, 80], time: 'night', rarity: 'common',
+    zones: ['kelp'], depth: [1, 80], time: 'night', rarity: 'common',
     size: [0.25, 0.5], weightK: 7, price: { base: 14, perKg: 16 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'burrow',
@@ -479,7 +479,7 @@ export default [
   },
   {
     id: 'starryflounder', name: 'Starry flounder', latin: 'Platichthys stellatus',
-    zones: ['flats'], depth: [0.5, 40], time: 'any', rarity: 'uncommon',
+    zones: ['kelp'], depth: [0.5, 40], time: 'any', rarity: 'uncommon',
     size: [0.3, 0.7], weightK: 11, price: { base: 8, perKg: 9 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'burrow',

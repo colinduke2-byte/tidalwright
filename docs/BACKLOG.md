@@ -418,8 +418,8 @@ Browser checks owed on Colin's PC:
   tail, the blue tang's colour), no fish inside the coral or the sand, the grunts move out over the sand at dusk, the
   squirrelfish come out at night, nothing pops from the boat; re-shoot showcase r05, r07 and r11.
 Left, for Colin or a later species pass:
-- Cold-water species still listed outside the kelp zone, used by events, birds, wildlife requests and cooking, so not
-  moved here: Atlantic mackerel, herring, jack mackerel and lion's mane jelly (open sea); Dungeness crab, blue mussel,
+- (Done in wip/p9-coldspecies, see "Cold-water species" below.) Cold-water species were still listed outside the kelp
+  zone: Atlantic mackerel, herring, jack mackerel and lion's mane jelly (open sea); Dungeness crab, blue mussel,
   Pacific oyster, bay scallop, cuttlefish and European bass (flats); American lobster and giant Pacific octopus (deep).
 - Indo-Pacific species still on the home reefs in the field guide: clownfish, regal, yellow and powder blue tang,
   Banggai cardinalfish, blue-ringed octopus, ornate rock lobster, green chromis, Hawaiian monk seal; Mediterranean
@@ -428,3 +428,35 @@ Left, for Colin or a later species pass:
 - The young seal rescue still needs the carer fetched from Driftwood Key, a long sail from Stillwater Rock.
 - At dusk and dawn the wrasse and squirrelfish shrink and grow where they are rather than swimming down into the sand or
   out of their holes; worth a look on the night check.
+
+## Cold-water species (wip/p9-coldspecies, 14 December 2026)
+Done, from Colin's ask that cold-water animals live only in the cold region and that lobster has a warm and a cold kind:
+26 cold or cool-temperate coastal species now live only in the kelp zone at Stillwater Rock (the one cold-water zone):
+Atlantic mackerel, herring, Atlantic horse mackerel, lion's mane jelly, Dungeness crab, blue mussel, Pacific oyster, bay
+scallop, common cuttlefish, European sea bass, American lobster, giant Pacific octopus, leopard shark, thornback skate,
+Pacific electric ray, conger eel (its lost-wreck anchor taken off, as no wreck is in the kelp), gray whale, harbour
+porpoise, northern elephant seal, plainfin midshipman, northern sea robin, northern stargazer, California halibut, common sole, starry
+flounder and horn shark. The Caribbean spiny lobster stays the warm-sea lobster (reefs and wrecks, trap and hand); the
+American lobster is the cold one. Pots, rod bites, spawning and fishing requests follow the zones, so nothing else needed
+moving. Data only in species/batch2-6.js; the field guide's "In the game" lines updated to match.
+Switches, so warm-sea asks still have a fish to give: Demelza's bait favour takes any small mackerel (Spanish in the warm
+sea, Atlantic in the kelp); Tamsin's poster wants 2 queen conch (was 4 blue mussels); Dunstan's poster wants a lane
+snapper (was an Atlantic mackerel); the salt mackerel recipe takes Spanish or Atlantic mackerel. The lost pots in the kelp
+forest now hold an American lobster, re-modelled as one (green-brown, one big crusher claw); old saves keep the item as
+it was named. Saves keep only species ids and poster ids, so old saves load as before.
+Shared files touched (small edits): villagers.js (Demelza's favour and its hint), cooking.js (two posters, one recipe),
+kelpforest.js (lost-pot lobster model, name and toast). Node test: tests/coldspecies/cold-node.mjs (run with
+--import ./tests/zone/on-index.mjs). Zone load: reef 562k (564k), open 597k (694k), flats 412k (439k), kelp unchanged.
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls.
+- Zero console errors on a normal start and a co-op host plus join.
+- Dive the kelp at Stillwater Rock: the moved animals show there and nothing swims inside the kelp or rock; open a lost
+  pot and look at the American lobster.
+- Dive a warm reef, the flats and a wreck: no cold animals.
+Left, for Colin to decide:
+- Sardine (European pilchard) is temperate but still on warm reefs, open sea and flats.
+- Deep-sea animals from cold seas stay in the deep, since deep water is cold everywhere: golden redfish, roundnose
+  grenadier, spotted ratfish (deep and kelp), Japanese spider crab. The great white stays in open sea and kelp.
+- The Mediterranean slipper lobster and the Indo-Pacific reef species (see Reef fish above) are still on the home reefs.
+- The whale fall in the deep still shows a conger eel as decoration and says so in its text.
+- Squid and mussel stew and coral trout and scallop broth still need mussels or scallops, now only from Stillwater Rock.
