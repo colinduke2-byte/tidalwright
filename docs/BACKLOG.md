@@ -44,6 +44,7 @@ Unfinished work saved on GitHub, to review and merge:
 - `wip/far` far islands and clouds, `wip/water3` water fixes, `wip/smack2` smack slot-check test fix: each ends in an
   unchecked snapshot of uncommitted files.
 - `wip/drafts` the ChatGPT field guide for all 260 species: batches 1 to 9 drafted, not all checked against the game.
+  (Done 14 December 2026: batches 1 to 8 are on main; batch 9's draft was never committed. See "Field guide batches 8 and 9" below. The branch can be deleted.)
 
 - Daytime rough sea (screenshot at 19 kn wind, broad reach, light rain): the reflection of the hull and sails is
   almost a mirror in a whitecapped chop. It should break up and fade within a hull length as wind rises. Whitecaps
@@ -61,7 +62,7 @@ Unfinished work saved on GitHub, to review and merge:
 - Old branches triaged (wip/merge). Left out on purpose: isles M2 (softer far mangrove crowns, put mangrove-300m
   over 1.5 M triangles), the far cloud edge feathering and lit rim (untested), water3's shelf-edge thickness blend
   (the snapshot left a debug colour in the water shader), drafts batch 8 (the remark rewrite corrupted 51 remarks;
-  redo it from fieldguide.md batches 1-7), water2's foam.mjs (water4's foamwind covers it).
+  redone 14 December 2026, see below), water2's foam.mjs (water4's foamwind covers it).
 - Horizon: the far-land haze fix leaves the noon step at 5.42 against a 5.5 limit. Little margin left for sky work.
 - Clipping (clip-node and small-clip-node now pass on every tier). Still open: full clip run; clip --lv=2 tier 0
   captain x livewell. Fixed on wip/clip2: the three-master's ensign rides above the gaff peak when the wind would stream
@@ -213,6 +214,36 @@ Unfinished work saved on GitHub, to review and merge:
 - Checked without a browser on the merged head: far-shore.mjs all pass; sailing trace IDENTICAL; the ground the player walks on (`meshHeight` around every island's shore, 52,800 samples) and every streamed tile's positions, normals, colours and index are byte for byte the same as main, so shore walking should be unchanged; tile build time the same within noise. The other node checks (lint, geo, layout, seacolour, wetwork, lod, coral and reef sites, grounding, mangroves, flags, refit, part tiers, hulls, decks, small boats, canals) match main. Fable review: no blocking bugs.
 - Still owed on Colin's PC (browser): `tests/shore/walk.mjs` and `survey.mjs` (shore walking), `tests/water/horizon.mjs` (noon step must stay under 5.5; was 5.08 before the last two haze commits), a full `tests/water/farland.mjs` run, the `tests/perf/views.mjs` table, `tests/perf/hitch.mjs` and hitch-path, eloop console errors (the new shader code has only been read, never compiled), and the before and after shots (`tests/shore/far-shots.mjs`).
 - To look at: the mirrored pass hazes reflected far land with a 0.3 m eye (`twFarHaze` uses `max(cameraPosition.y, 0.3)`; `abs()` would match the direct view); the isle mist also falls on the island you stand on when you look across it from over 300 m (about 0.18 extra haze at Whalebone from 900 m); every toon material gains 16 vec4 uniforms (check low-end limits); low islands 2.5 to 5 km off still melt away; the mirrored pass (landproxy.js) shows no shore band.
+
+## Field guide batches 8 and 9 (wip/p9-fieldguide, 14 December 2026)
+- docs/drafts/fieldguide.md now has a section for all 278 species (272 in the home sea, 6 kept for the far coral chain).
+- Batch 8: the 31 sections the draft on `wip/drafts` added (Sardine to Razorfish) now use the draft's own text and its
+  source links, which the 8 December rewrite had dropped. The draft's rewrite of 51 remarks in batches 1 to 7 was left out;
+  its doubled remarks were repaired. Batch 9's draft was never committed, so those 32 sections stay as written on 8 December.
+- Added the 14 Caribbean species from 9 December (blacktip shark to Spanish mackerel), written from the species facts and
+  field journal entries; each carries a Check line because the draft gave no sources.
+- Every "In the game" line now comes from the game's modules (journal.js speciesInfo, fight.js rodCatchable, netCatchable,
+  ruleOf): sharks on the rod, release-only and aquarium catches, and the nets. The far coral six say they are out of the home sea.
+  The danger table now lists the landing hazards (fight.js HAZARD in fishing.js: a lively rod catch, and 35% in the aquarium hand net).
+- Game questions the guide found, not fixed: Thornback skate is protected in journal.js (rays) but fight.js ruleOf keeps
+  it, so a rod catch is bagged and sold. The spear checks catch.spear only for critters.js bottom animals; sealife.js
+  fishNear does not, so hand-net-only aquarium fish (yellow boxfish, neon goby, mandarinfish ...) look spearable (not tried in play).
+- The checker covers the data lines and the section layout, not the danger table or the Check lines.
+- New check: `node tests/species/fieldguide-node.mjs` (node only). Rerun it after species or catch-rule changes; the
+  gameplay leftovers task (tiger shark release, endangered-fish rules) will need a data-line refresh if it changes catch rules.
+- No browser checks apply to this change (documentation and a node check only).
+
+## Gameplay leftovers (wip/p9-gameplay, 14 December 2026)
+- Landed: endangered fish are catch and release only (fight.js ENDANGERED; the prickly redfish was a keeper before), with "Endangered" and "Not for sale" lines in the journal; the tiger shark bites best on a fish head with chum out at dusk (tackle.js TARGETED); a trader's sale or purchase moves that island's market supply (economy.js traded); the plain economy sim now models the game's line waits and the applied tables (hour 20: 3,029, inside the 5% band; hour 50: 3,860); Wayfinder star paths (read a stone, sail its leg within 2 days, landfall at the island cut on it; the first by night is "A line through dark"); co-op: a garden pick that never reached the guest goes back in the garden, anyone may haul a friend's ready pot (the owner's game hauls it and keeps the catch), the bunk's prompt says you wait for the others.
+- Choices made where the design was open: hammerhead stays look-only (it never bites); star paths count only in Wayfinder mode, like landfalls; a friend's hauled catch goes to the owner's bag, then hold; the other draft Wayfinder milestones (Home by the sun, Swell under cloud, Stack in the notch, Two signs agree) are not stone paths and are still open.
+- Browser checks owed on Colin's PC: tests/coophome/coop.mjs (two players: garden pick, a friend's pot, the bunk card below deck), tests/wayfinder/carvings-browser.mjs plus one star path sailed by night, tests/traders/ (browser), tests/pet/pet.mjs (5 checks failing on main before this branch), the journal page view, demo-check, perf and eloop.
+
+## Rogue waves and waterspouts (wip/p9-storms, from wip/p8-storms, merged 14 December 2026, for Demo 9.4)
+- Landed: rogue.js (the old big sea and the wall of water, the bow-on rule, warnings held on screen, co-op as 8 numbers) and waterspouts.js (spouts reckoned from the weather clock, stages, funnel and spray, marks on the water, push and one throw per pass, a hand-made spout shared in co-op), hooked into weather.js, ocean.js, dive.js and parts2.js (the barometer notes both). Notes in docs/HANDOFF-storms.md.
+- Review fixes on top: `setSpout(null)` clears the streaks and ring too (they stayed drawn after a time skip or sailing away); the weather's own spouts stay away while the weather is forced calm, breezy or fog (Creative's buttons, most sailing tests), and `spouts.auto = false` switches them off for tests; `SPOUT.draw` was in the table twice, so the pull is now stated as the 2 the tests were tuned to and the look count is `SPOUT.drawn`.
+- Checked without a browser: wx/rogue-rules (14) and wx/spout-rules (14, one new check for forced weather) pass; sailing trace IDENTICAL; tests-lint clean; 88 node checks match main (same failures only: coop/hold-node, dock/physics brig, own-node barque journal, spray/rules heap growth, heads and jib time out on this machine). Two Fable reviews: the second found no blocking bugs.
+- Still owed on Colin's PC (browser): `tests/wx/coop-storms.mjs` (has never passed; it now gathers warnings while waiting, allows 2 s of clock difference and switches the weather's own spouts off on both pages; on a loaded machine a page busy over 5 s drops the guest), `tests/wx/storms-play.mjs` (rerun after the review fixes), `tests/wx/storm-shots.mjs <outDir> spout` (spout pictures never re-shot after the last look changes), `tests/perf/views.mjs` (budget with a wall and a spout in view), `tests/zone/eloop.mjs` (console errors; the shader edits have only been read, never compiled here).
+- Left for later: season weighting for spouts (one line, item 4 in HANDOFF-storms.md); traders are not moved by a spout; after a spout throw the damage line still names a breaking wave; a guest who drops to solo keeps the host's hand-made spout until its life ends; two held warnings at once can flicker; forcing calm removes a live spout in one frame.
 
 ## Ship fixes (wip/p9-shipfix, 14 December 2026)
 - Landed: the barque's saloon has a deckhead 2.55 m over the sole (cabin spec `head`; it was 3 m up to the chart house roof), the companionway and skylight in wells to the roof, the chart still on the step forward. The tug now plans by the same steps it tows (towStep), sounds her whole length along that track (every 2 m, 0.3 m deeper and 0.5 m wider than it sounds as she goes), picks an anchorage she can lie at on the heading she arrives at, swings her about her middle, and stops short at anchor if the water ahead shoals (fee back in the first 10 s). At the home dock (96 approaches on the real world, node) no tow stops short or crosses shallow ground; 6 tows in and 9 tows out are refused before any fee. The anchored ship's lantern has a halo and a pool of light on the water and deck (sky.js slot 5, only when free; shipsboat.js writes SHARED.anchorLamp).

@@ -59,6 +59,13 @@ for (const h of [1, 5, 20, 50]) {
   ok('rescues.js: rewards 120/200/220/200/160', RS.TUNE.reward.crew === 120 && RS.TUNE.reward.tow === 200 && RS.TUNE.reward.pump === 220 && RS.TUNE.reward.cut === 200 && RS.TUNE.reward.dive === 160);
   ok('with the old tables hour 50 lands over the hour 20 level by less than 20%, and the changes lift it', prop.snaps[50].coinsPerHour > 0 && today.snaps[50].coinsPerHour > 0);
 }
+{
+  // the plain simulation (node tests/econ/sim.mjs, no flags) models the game as it is: the line clamp, the set rewards and the treasure of the applied table
+  const plain = simulate({ prices: TODAY });
+  const floor = +(src('shipyard.js').match(/\* 24, (\d+), \d+\)/) || [])[1];
+  ok('the plain simulation uses the game\'s rod-holder floor (shipyard.js) and the applied sets and treasure', ASSUME.lineBiteS === floor && JSON.stringify(ASSUME.sets) === JSON.stringify(PROPOSED.P.sets) && JSON.stringify(ASSUME.treasure) === JSON.stringify(PROPOSED.P.treasure), [ASSUME.lineBiteS, floor]);
+  ok('the plain simulation prints the same hour 20 as the applied run, inside 2,000 to 3,000 (5%)', plain.snaps[20].coinsPerHour === prop.snaps[20].coinsPerHour && between(plain.snaps[20].coinsPerHour, 2000 * 0.95, 3000 * 1.05), plain.snaps[20].coinsPerHour);
+}
 ok('every change says which file it touches and why', CHANGES.concat(MODULE_CHANGES).every((c) => c.file && c.why && c.to !== undefined));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

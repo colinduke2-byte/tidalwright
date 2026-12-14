@@ -627,8 +627,10 @@ export function createHome({ scene, world, state, player, camera, net = null, sh
       if (r.ok) { say(`${who} starts work on the ${BUILDINGS[id].levels[r.level - 1].name.toLowerCase()}, paid from the Key fund.`); note(`Work starts on the ${BUILDINGS[id].levels[r.level - 1].name.toLowerCase()}.`); }
       else note(r.reason);
     } else if (req.k === 'hPick') {
-      let n = 0;
-      for (const c of CROPS) { const have = h.crops[c.id] | 0, k = pickShare(have, true); if (!k) continue; const got = api.takeCrop(c.id, k); if (got && C) { C.grant(peer, 'crop', got, c.id); n += got; } }
+      let n = 0, back = 0;
+      // Phase 9: if the guest never gets the pick (they leave, or the game ends first), it goes back in the garden
+      const lost = (id, k) => () => { const h2 = G(); h2.crops[id] = (h2.crops[id] | 0) + k; if (!back) say(`The garden pick for ${who} never reached them, so it is back in the garden.`); back += k; placePlants(); emit('change'); state.save && state.save(); };
+      for (const c of CROPS) { const have = h.crops[c.id] | 0, k = pickShare(have, true); if (!k) continue; const got = api.takeCrop(c.id, k); if (got && C) { C.grant(peer, 'crop', got, c.id, lost(c.id, got)); n += got; } }
       if (C) C.grant(peer, 'cropDone', n, ''); if (n) say(`${who} picks ${n} from the garden.`);
     }
   });

@@ -15,6 +15,9 @@
 //   journal: a Wayfinding page that teaches the signs, worked out from the game's own sky and climate, and counts your landfalls.
 //   pause menu: "Show the compass again" turns the game into a Normal one (modes.setMode), for good.
 // Save: state.g.wayfind = { land: { islandId: day } } (landfalls made in Wayfinder mode), default {} for old saves.
+//   Phase 9 star paths: paths { carvingId: day sailed }, voyage { id, name, from, to, t0, out, dark } (the path you are on, from
+//   reading its stone), dark: day of the first path sailed through the night ("A line through dark"). Absent until used.
+//   carvings.js says when a stone is read (state.emit('carving', { id, name, from, to, star })), a one-line hook.
 import { ISLANDS, CLIMATE } from './atlas.js';
 import { keyDirAt, nightAt, SUNRISE, SUNSET } from './sky.js';
 import { LATITUDE_DEG } from './stars.js';
@@ -35,6 +38,9 @@ export const WAYFINDER = {
   maxIslands: 3,         // islands named in one reading
   readEvery: 2,          // s between two readings (U)
   landfallPad: 40,       // m outside an island's radius that counts as landfall
+  // star paths (Phase 9): read a carved stone, sail its leg, make landfall at the island cut under the star
+  pathDays: 2,           // game days a star path stays open after you read its stone
+  pathClear: 300,        // m clear of the departure island's shore before the leg counts as sailed
 };
 
 const D2R = Math.PI / 180;
@@ -123,11 +129,56 @@ export function wayfindingFacts() {
   const swellFrom = bearingOf(-Math.sin(d), -Math.cos(d));
   return { rise: pointOf(rise), set: pointOf(set), noon: pointOf(noon), swell: pointOf(swellFrom), polaris: Math.round(LATITUDE_DEG) };
 }
+const ISLE = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 export const migrateWayfind = (w) => {
   const out = { land: {} };
   if (w && typeof w === 'object' && w.land && typeof w.land === 'object') for (const I of ISLANDS) if (Number.isFinite(w.land[I.id])) out.land[I.id] = w.land[I.id] | 0;
+  if (w && typeof w === 'object') {
+    if (w.paths && typeof w.paths === 'object') for (const [k, d] of Object.entries(w.paths)) if (/^[a-z]{2,16}$/.test(k) && Number.isFinite(d)) (out.paths || (out.paths = {}))[k] = d | 0;
+    const v = w.voyage;
+    if (v && typeof v === 'object' && /^[a-z]{2,16}$/.test(v.id) && ISLE[v.from] && ISLE[v.to] && Number.isFinite(v.t0))
+      out.voyage = { id: v.id, name: String(v.name || '').slice(0, 60), from: v.from, to: v.to, t0: +v.t0, out: v.out ? 1 : 0, dark: v.dark ? 1 : 0 };
+    if (Number.isFinite(w.dark)) out.dark = w.dark | 0;
+  }
   return out;
 };
+
+// ───────────────────────────── star paths (Phase 9: the Wayfinder milestones of the carved stones) ─────────────────────────────
+// The old fisher at Gullhaven (an existing townsperson, docs/drafts/phase7-wayfinder.md section 2) has a word for each path sailed.
+export const PATH_LINES = {
+  pointers: 'Keep the stack in the notch when you come in. If it slides out, you have moved off the line.',
+  scorpion: 'You held her on the rising star and the cays came up where the stone said. That is the whole of it.',
+  twins: 'The twins come up together, and the ring comes up after them. You waited for the right one.',
+  cross: 'The Cross stands up only a little while. You took your line from it and kept it after it went.',
+  sickle: 'You let the lion\'s heart go down ahead of you and found the mountain behind it. Good.',
+  crane: 'The crane rises over the broken cliff. Not many sail that leg without a compass.',
+};
+// The stones' own names (carvings.js CARVINGS), kept here so the journal can name a path without importing the stones' meshes.
+export const PATH_NAMES = { pointers: 'The Pointers stone', scorpion: 'The Scorpion stone', twins: 'The Twins stone', cross: 'The Cross stone', sickle: 'The Sickle stone', crane: 'The Crane stone' };
+export const DARK_LINE = 'You went out after dark and came to the right shore. Now you know the stars will take you.';
+/** One step of the star path you are on (pure; wayfinder.update calls it every half second in Wayfinder mode).
+ *  g: state.g.wayfind. at: { x, z, hour, now } with now in game days. Returns null, { kind: 'lapsed', id } when the path ran out
+ *  of days, or { kind: 'sailed', id, name, to, dark, firstDark, all } when you made landfall at the island cut on the stone. */
+export function pathStep(g, { x, z, hour, now }, islands = ISLE, total = 6) {
+  const v = g && g.voyage; if (!v) return null;
+  if (!(now - v.t0 <= WAYFINDER.pathDays)) { g.voyage = null; return { kind: 'lapsed', id: v.id }; }
+  const F = islands[v.from], T = islands[v.to]; if (!F || !T) { g.voyage = null; return null; }
+  if (Math.hypot(F.x - x, F.z - z) - F.r > WAYFINDER.landfallPad + WAYFINDER.pathClear) { v.out = 1; if (nightAt(hour) > 0.5) v.dark = 1; }
+  if (!v.out || Math.hypot(T.x - x, T.z - z) - T.r > WAYFINDER.landfallPad) return null;
+  const day = Math.floor(now);
+  const paths = g.paths || (g.paths = {}), again = paths[v.id] != null;
+  if (!again) paths[v.id] = day;
+  const firstDark = !!v.dark && !Number.isFinite(g.dark);
+  if (firstDark) g.dark = day;
+  g.voyage = null;
+  return { kind: 'sailed', id: v.id, name: v.name, to: v.to, dark: !!v.dark, firstDark, again, all: !again && Object.keys(paths).length >= total };
+}
+/** Start the path of a stone you have just read (Wayfinder mode only; reading it again starts it again from now). */
+export function beginPath(g, c, now) {
+  if (!g || !c || !ISLE[c.from] || !ISLE[c.to]) return null;
+  g.voyage = { id: c.id, name: String(c.name || ''), from: c.from, to: c.to, t0: now, out: 0, dark: 0 };
+  return g.voyage;
+}
 
 // ───────────────────────────── the game side ─────────────────────────────
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -179,9 +230,23 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
   };
 
   // ---- landfalls made without a compass
+  const nowDays = () => (state.g.day | 0) + ((((state.hour() % 24) + 24) % 24) / 24);
+  state.on('carving', (c) => { if (on() && c && c.id) beginPath(W(), c, nowDays()); });
+  function sailed(r) {
+    if (!journal || !journal.toast) return;
+    const to = ISLE[r.to] ? ISLE[r.to].name : '';
+    if (r.again) { journal.toast(`<b>Star path sailed again</b><br>${esc(r.name)}, to ${esc(to)}.`, 5); return; }
+    let h = `<b>Star path sailed: ${esc(r.name)}</b><br>To ${esc(to)} by the stars. Old fisher, Gullhaven: \u201c${esc(PATH_LINES[r.id] || 'You read the stone and sailed it.')}\u201d`;
+    if (r.firstDark) h += `<br><b>A line through dark.</b> \u201c${esc(DARK_LINE)}\u201d`;
+    if (r.all) h += '<br>All six star paths are sailed.';
+    journal.toast(h, 12);
+  }
   function update() {
     if (!on() || !boat || state.paused) return;
     const p = player && player.mode !== 'helm' && player.mode !== 'crew' ? player.position : boat.position, g = W();
+    const r = pathStep(g, { x: p.x, z: p.z, hour: state.hour(), now: nowDays() });
+    if (r && r.kind === 'sailed') { sailed(r); state.emit('change'); }
+    else if (r && r.kind === 'lapsed') { if (journal && journal.toast) journal.toast(`<b>Star path run out</b><br>${esc(PATH_NAMES[r.id] || 'The star path')} is no longer on: read the stone again to sail it.`, 6); state.emit('change'); }
     for (const I of ISLANDS) {
       if (I.id === 'home' || g.land[I.id]) continue;
       if (Math.hypot(I.x - p.x, I.z - p.z) < I.r + WAYFINDER.landfallPad) {
@@ -205,6 +270,7 @@ export function createWayfinder({ state, modes, compass = null, map = null, boat
         <p>Seabirds fly out to sea at dawn and home to land at dusk, and fish near land by day. A high island shows from far off; a low cay only when you are close.</p>
         <p>${on() ? 'Press U at sea to read the signs around you.' : 'In Wayfinder mode, press U at sea to read the signs around you.'}</p>
         <p>Tavari star-path stones read: ${Object.keys((state.g.carvings && typeof state.g.carvings === 'object') ? state.g.carvings : {}).length} of 6. Each stands on the shore you leave from and shows the star to steer by.</p>
+        <p>Star paths sailed: ${Object.keys(g.paths || {}).length} of 6${g.paths && Object.keys(g.paths).length ? ` (${Object.entries(g.paths).map(([k, d]) => `${esc(PATH_NAMES[k] || k)}, day ${d}`).join('; ')})` : ''}. Read a stone in Wayfinder mode, then sail its leg within ${WAYFINDER.pathDays} days and make landfall at the island cut on it.${Number.isFinite(g.dark) ? ` A line through dark: sailed by night on day ${g.dark}.` : ''}${g.voyage ? ` On the way now: ${esc(g.voyage.name)}.` : ''}</p>
         <p>Landfalls made without a compass: ${got.length ? got.map((I) => `${esc(I.name)} (day ${g.land[I.id]})`).join(', ') : 'none yet'}.</p></div>`;
     } };
   if (journal && journal.addPage) journal.addPage(page);
