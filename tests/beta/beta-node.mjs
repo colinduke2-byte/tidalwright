@@ -115,13 +115,17 @@ ok('errorText takes strings and odd values', B.errorText('plain') === 'plain' &&
 // ---- 6. beta.js without a window ----------------------------------------------------------------------------------------
 {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(join(ROOT, 'beta.js'))}).then((m) => console.log(typeof m.createBeta, m.errors.total))`], { encoding: 'utf8' });
+  ok('beta.js loads in node and its error log is empty', r.status === 0 && r.stdout.trim() === 'function 0', (r.stderr || r.stdout).split('\n')[0]);
+}
+
+// ---- 7. the kit for the beta reports repository (docs/beta-repo) --------------------------------------------------------
+{
   {
     const fs = await import('node:fs');
     const t = (f) => { try { return fs.readFileSync(new URL('../../docs/beta-repo/' + f, import.meta.url), 'utf8'); } catch (e) { return ''; } };
     ok('the beta repository kit has the template the game fills, and bug and idea templates', ['.github/ISSUE_TEMPLATE/' + B.ISSUE_TEMPLATE, '.github/ISSUE_TEMPLATE/bug.md', '.github/ISSUE_TEMPLATE/idea.md', '.github/ISSUE_TEMPLATE/config.yml', 'README.md'].every((f) => t(f).length > 20));
-    ok('each issue template has front matter with a name and the beta label', ['beta-report.md', 'bug.md', 'idea.md'].every((f) => /^---\nname: .+\n[\s\S]*labels: .*beta[\s\S]*?\n---\n/.test(t('.github/ISSUE_TEMPLATE/' + f))));
+    ok('each issue template has front matter with a name and the beta label', ['beta-report.md', 'bug.md', 'idea.md'].every((f) => /^---\nname: .+\nabout: .+\n[\s\S]*labels: .*beta[\s\S]*?\n---\n/.test(t('.github/ISSUE_TEMPLATE/' + f))));
   }
-  ok('beta.js loads in node and its error log is empty', r.status === 0 && r.stdout.trim() === 'function 0', (r.stderr || r.stdout).split('\n')[0]);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
