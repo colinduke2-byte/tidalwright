@@ -7,7 +7,7 @@ import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
 const { buildCharacter, createAnimator } = await import('../../character.js');
-const { HOLD_SIDE, HOLD_DOWN, HOLD_SPLAY } = await import('../../remote-players.js');
+const { HOLD_SIDE, HOLD_DOWN, HOLD_SPLAY, HOLD_ROD_SIDE, holdLean } = await import('../../remote-players.js');
 
 let fail = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond || !info ? '' : '  ' + (typeof info === 'string' ? info : JSON.stringify(info))}`); if (!cond) fail++; };
@@ -50,10 +50,10 @@ function holdOf(tool, o) {
   }
   rig.hand.getWorldPosition(hand);
   if (tool === 'rod') dir.set(Math.sin(yaw) * Math.cos(rPitch), Math.sin(rPitch), Math.cos(yaw) * Math.cos(rPitch));
-  if (tool === 'rod' && rs === 1) dir.applyAxisAngle(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), HOLD_SPLAY * Math.sin(Math.PI * 0.85 * Math.min(1, Math.max(0, c))));   // as updateTools(): leaning out to the right
+  if (tool === 'rod' && rs === 1) dir.applyAxisAngle(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), HOLD_SPLAY * holdLean(c));   // as updateTools() once eased in: leaning out to the right
   const sh = SHAFT[tool];
   // as updateTools(): the spear drawn back, out to the right and a little down
-  const draw = tool === 'spear' && c > 0.02 ? -0.4 * c : 0, side = tool === 'spear' && c > 0.02 ? HOLD_SIDE * c : 0;
+  const draw = tool === 'spear' && c > 0.02 ? -0.4 * c : 0, side = tool === 'spear' && c > 0.02 ? HOLD_SIDE * c : tool === 'rod' && rs === 1 ? HOLD_ROD_SIDE * holdLean(c) : 0;   // (the rod's grip moves out while winding up)
   const off = new THREE.Vector3(-Math.cos(yaw) * side, tool === 'spear' && c > 0.02 ? -HOLD_DOWN * c : 0, Math.sin(yaw) * side);
   const butt = hand.clone().addScaledVector(dir, sh.a + draw).add(off), tip = hand.clone().addScaledVector(dir, sh.b + draw).add(off);
   const verts = headVerts(rig);
@@ -68,9 +68,13 @@ const cases = [
   ['spear', 'carried running', { speed: 6 }],
   ['spear', 'drawn (charge 1)', { c: 1 }],
   ['spear', 'drawn halfway', { c: 0.5 }],
+  ['spear', 'drawn three quarters', { c: 0.75 }],
   ['rod', 'at rest', { rs: 0 }],
   ['rod', 'winding up (power 1)', { rs: 1, c: 1 }],
+  ['rod', 'winding up (power 0.25)', { rs: 1, c: 0.25 }],
   ['rod', 'winding up (power 0.5)', { rs: 1, c: 0.5 }],
+  ['rod', 'winding up (power 0.75)', { rs: 1, c: 0.75 }],
+  ['rod', 'winding up (power 0.9)', { rs: 1, c: 0.9 }],
   ['rod', 'whip', { rs: 2 }],
   ['rod', 'waiting', { rs: 4 }],
   ['rod', 'bite', { rs: 5 }],

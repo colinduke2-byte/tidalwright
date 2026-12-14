@@ -59,8 +59,12 @@ const SNAP_DIST = 8;            // m
 const CAP = 32, STR = 30;       // ring buffer: samples per peer, floats per sample
 const FADE_IN = 2.5, FADE_OUT = 1.8, FADE_SEAT = 7;
 const NAME_MAX = 16, FISH_NAME_MAX = 24;
-/** How far (m) a drawn spear is held out from the head, to the friend's right and a little down, and how far (rad) a rod winding up is splayed out to the right so it does not go up through the hat brim: tests/coop/hold-node.mjs measured both. */
-export const HOLD_SIDE = 0.07, HOLD_DOWN = 0.03, HOLD_SPLAY = 0.4;
+/** How far (m) a drawn spear is held out from the head, to the friend's right and a little down, and how far (rad, at full power) a rod winding up is splayed out to the right
+ *  and how far (m) its grip moves out, so neither goes up through the hat brim: tests/coop/hold-node.mjs measured them (the straw hats were 0.1 to 0.3 cm into the shaft before). */
+export const HOLD_SIDE = 0.09, HOLD_DOWN = 0.04, HOLD_SPLAY = 0.7, HOLD_ROD_SIDE = 0.03;
+/** How far (0 to 1) the rod leans out while winding up at power c (0 to 1): it grows all the way to full power, where the rod is
+ *  furthest back over the hat. The lean is HOLD_SPLAY times it and the grip's move HOLD_ROD_SIDE times it; it eases back on the cast. */
+export const holdLean = (c) => Math.sin(Math.PI / 2 * Math.min(1, Math.max(0, c)));
 const SPEAR_LEN = 1.9, TIP = 1.2, ROD_L = 2.2, NS = 10, RAD = 5, LINE_N = 14;
 
 // sample channels
@@ -301,7 +305,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       wade: 0, yawRate: 0, vy: 0, lastY: 0, lastF: 0,
       blendT: 0, lastM: 0, throwT: 0, lastSn: -1, reel: 0,
       sp: { state: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), d: 0, range: 8, v0: 15, t: 0, stuck: false },
-      rYaw: 0, rPitch: 0.95, rBend: 0, rFilled: 0, bobDip: 0, lastA: -1, lastTransparent: false,
+      rYaw: 0, rPitch: 0.95, rBend: 0, rLean: 0, rFilled: 0, bobDip: 0, lastA: -1, lastTransparent: false,
       seen: [], seenN: 0, firstView: true,
     };
     e.tag = document.createElement('div'); e.tag.className = 'rp-tag';
@@ -631,9 +635,14 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       e.rBend += (bendT - e.rBend) * Math.min(1, dt * 12);
       if (Math.abs(e.rBend - e.rFilled) > 0.003) { fillRod(e.rodMesh.geometry, e.rBend); e.rFilled = e.rBend; }
       _q.setFromAxisAngle(AY, e.rYaw); _q2.setFromAxisAngle(AX, -e.rPitch); _q.multiply(_q2);
-      if (rs === 1) { _v.set(Math.sin(e.rYaw), 0, Math.cos(e.rYaw)); _q2.setFromAxisAngle(_v, HOLD_SPLAY * Math.sin(Math.PI * 0.85 * clamp(c, 0, 1))); _q.premultiply(_q2); }   // winding up: the rod leans out to the right, clear of the hat brim
-      e.rodMesh.position.copy(_hand); e.rodMesh.quaternion.copy(_q); e.rodMesh.visible = true;
-      _tip.set(0, bendAt(1, e.rBend * 0.62), ROD_L * (1 - 0.05 * Math.abs(e.rBend))).applyQuaternion(_q).add(_hand);
+      _w.copy(_hand);
+      e.rLean = (e.rLean || 0) + ((rs === 1 ? holdLean(c) : 0) - (e.rLean || 0)) * Math.min(1, dt * k);   // winding up: the rod leans out to the right and its grip moves out a little, clear of the hat brim
+      if (e.rLean > 1e-4) {
+        _v.set(Math.sin(e.rYaw), 0, Math.cos(e.rYaw)); _q2.setFromAxisAngle(_v, HOLD_SPLAY * e.rLean); _q.premultiply(_q2);
+        const side = HOLD_ROD_SIDE * e.rLean; _w.x -= Math.cos(e.rYaw) * side; _w.z += Math.sin(e.rYaw) * side;
+      }
+      e.rodMesh.position.copy(_w); e.rodMesh.quaternion.copy(_q); e.rodMesh.visible = true;
+      _tip.set(0, bendAt(1, e.rBend * 0.62), ROD_L * (1 - 0.05 * Math.abs(e.rBend))).applyQuaternion(_q).add(_w);
       e.reel += (rs === 6 && rf !== 2 ? 7 + 3 * rt : rs === 8 ? 12 : 0) * dt;
       if (hasBob) {
         const wet = rs === 4 || rs === 5 || rs === 6;
