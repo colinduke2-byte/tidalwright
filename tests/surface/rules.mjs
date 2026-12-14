@@ -5,6 +5,9 @@
 //   node tests/surface/rules.mjs
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
+// one fixed seed for Math.random (the modules below take their behaviour randomness from it), so a check that counts rare
+// events (a frigatebird's chase) gives the same answer every run; SURFACE_SEED=n tries another
+{ let a = Number(process.env.SURFACE_SEED || 1) >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const THREE = await import('three');
 const SL = await import('../../surfacelife-rules.js');
 const { SURFACE } = SL;
@@ -194,11 +197,11 @@ function sea(ground, landmarks = null, boat = null) {
   ok('boobies at the bow dive where real flying fish are', (b.stats.fishDives || 0) - before >= 3, `${(b.stats.fishDives || 0) - before} dives on flying fish in a minute`);
   // a working flock over an open-sea ball, the boat lying still beside it
   boat.speed = 0; boat.position.set(290, 0, 0);
-  run(300, 120);
-  ok('the frigatebird over a working flock robs the boobies now and then', (b.stats.piracy || 0) >= 1, `${b.stats.piracy || 0} chases in five minutes`);
+  run(600, 120);   // ten minutes: about six chases on average, so none at all would mean it is broken, not unlucky
+  ok('the frigatebird over a working flock robs the boobies now and then', (b.stats.piracy || 0) >= 1, `${b.stats.piracy || 0} chases in ten minutes`);
   const work = b._test.groups.filter((G) => G.kind === 'work');
   ok('an open-sea ball is worked by boobies and terns, no pelicans', work.length >= 1 && !work.some((G) => G.members.some((a) => a.B.id === 'pelican')));
-  inshore = true; b._test.groups.length = 0; run(5, 420);
+  inshore = true; b._test.groups.length = 0; run(5, 720);
   const shore = b._test.groups.filter((G) => G.kind === 'work' && G.inshore);
   ok('inshore fry are worked by brown pelicans and laughing gulls', shore.length === 1 && shore[0].members.filter((a) => a.B.id === 'pelican').length >= 2 && shore[0].members.some((a) => a.B.id === 'laughing'));
   // a flamingo standing in 30 cm of water, then walking

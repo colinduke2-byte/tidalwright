@@ -712,7 +712,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
         }
         case EAGLE: {   // a spotted eagle ray: cruises with the others in mid water; near the boat by day it may leap clear
           const E = SURFACE.eagleray, ch = Math.cos(g.hd), sh = Math.sin(g.hd);
-          const tx = g.x + ch * a.ox + sh * a.oz, tz = g.z - sh * a.ox + ch * a.oz, gt = G(tx, tz), cruise = Math.max(eagleDepth(gt), gt + 0.5);
+          const tx = g.x + ch * a.ox + sh * a.oz, tz = g.z - sh * a.ox + ch * a.oz, gt = G(tx, tz), cruise = Math.min(Math.max(eagleDepth(gt), gt + 0.5), -0.6);   // never above the surface, even over a sand spit
           let pitch = 0, roll = 0;
           a.t -= dt;
           if (a.st === 0) {
