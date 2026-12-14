@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { CLIMATE, islandNear } from './atlas.js';
 import { audio as sharedAudio } from './audio.js';
+import { holdsScreen } from './rogue.js';   // the newest held warning owns the screen
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -314,7 +315,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   const own = () => auto && !(quiet && quiet());
   const blank = () => ({ id: 0, x: 0, z: 0, vx: 0, vz: 0, age: 0, k: 0, life: SPOUT.life, spin: 1, phase: 0, dark: 0, streaks: 0, ring: 0, grow: 0, power: 0, cloud: 0, dist: 1e9 });
   const pool = Array.from({ length: MAX }, blank), list = [], tmp = blank();
-  const hand = { on: false, id: 0, x: 0, z: 0, T0: 0, dir: drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];
+  const hand = { on: false, remote: false, id: 0, x: 0, z: 0, T0: 0, dir: drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];
   const said = { ring: 0, sighted: 0 }, thr = { t: 0, x: 0, z: 0, yaw: 0, cool: 0, n: 0 }, _push = {};
   let nearest = null, marked = false, buffet = 0, simT = 0, lastThrow = null, lastT = NaN;
 
@@ -382,7 +383,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   // ---- what is felt and said
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
   const hold = { text: '', until: 0, then: '' };   // a warning stays up for a few seconds, whatever else is said meanwhile
-  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; hold.then = ''; };
+  const say = (text, t, keep = 0) => { if (!player || !player.say) return; player.say(text, t); hold.text = keep > 0 ? text : ''; hold.until = t + keep; hold.then = ''; if (keep > 0) player.heldWarn = { owner: hold, until: t + keep }; };
   function feel(dt, t) {
     thr.cool = Math.max(0, thr.cool - dt); buffet = Math.max(0, buffet - dt);
     const sp = nearest, S = SPOUT;
@@ -403,7 +404,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
           thr.x = ox * S.throw.speed; thr.z = oz * S.throw.speed; thr.yaw = sp.spin * S.throw.spin;
           lastThrow = { id: sp.id, at: t, d: p.d, power: sp.power, overboard: false };
           const was = aboard();
-          if (mine) boat.knock?.(tx, tz, S.throw.k * Math.min(1, sp.power + 0.2));
+          if (mine) boat.knock?.(tx, tz, S.throw.k * Math.min(1, sp.power + 0.2), 'waterspout');
           if (aboard() && sp.power >= S.throw.overboard) lastThrow.overboard = !!player.knockOverboard?.(tx, tz);
           // The damage and the swim are reported by their own modules as a wave's; the spout is named first, then the way back aboard.
           if (was) { const then = lastThrow.overboard ? player.message : ''; say(SPOUT_TEXT.thrown, t, S.throw.say); hold.then = then || ''; }
@@ -411,7 +412,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
         if (mine) {
           const q = thr.t / S.throw.time, grip = 1 - thr.cool / S.throw.cool;   // once thrown she is clear of it: its hold comes back slowly
           boat.shove(p.vx * grip + thr.x * q, p.vz * grip + thr.z * q, p.yaw * grip + thr.yaw * q);
-          if (p.wind >= S.buffet.from && buffet <= 0 && thr.t <= 0) { buffet = S.buffet.every; boat.knock?.(tx, tz, Math.min(0.45, S.buffet.k + S.buffet.perMs * p.wind)); }
+          if (p.wind >= S.buffet.from && buffet <= 0 && thr.t <= 0) { buffet = S.buffet.every; boat.knock?.(tx, tz, Math.min(0.45, S.buffet.k + S.buffet.perMs * p.wind), 'waterspout'); }
         }
       }
     }
@@ -439,24 +440,25 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
       simT = t;
       const fx = focus ? focus.x : 0, fz = focus ? focus.z : 0;
       const T = time(), running = T !== lastT;   // (in a menu the game clock stands still: the spout waits, and moves nobody)
+      if (hand.on && hand.remote && !(net && net.mode === 'guest')) { hand.on = false; hand.remote = false; }   // the host's spout is only the guest's while she is a guest
       lastT = T; scan(T, fx, fz);
       if (nearest && nearest.dist < 1500 && (nearest.dark > 0 || nearest.ring > 0)) {
         marked = true;
         ocean.setSpout?.({ x: nearest.x, z: nearest.z, r: SPOUT.spotR, dark: nearest.dark, streaks: nearest.streaks, ring: nearest.ring, spin: nearest.spin * t * 1.6 });
       } else if (marked) { marked = false; ocean.setSpout?.(null); }
       if (running) feel(dt, t);
-      if (hold.text && t < hold.until) { if (player.message !== hold.text) player.say(hold.text, t); } else { if (hold.text && hold.then) player.say(hold.then, t); hold.text = ''; hold.then = ''; }
+      if (hold.text && t < hold.until && holdsScreen(player, hold, t)) { if (player.message !== hold.text) player.say(hold.text, t); } else { if (hold.text && hold.then) player.say(hold.then, t); hold.text = ''; hold.then = ''; }
       call(t);
       show(t);
     },
     /** Make one by hand at (x, z) (default: 400 m ahead of the boat), drifting along dir (rad, default downwind). */
     spawn(o = {}) {
       const T = time(), ahead = boat ? { x: boat.position.x + Math.sin(boat.heading) * 400, z: boat.position.z + Math.cos(boat.heading) * 400 } : { x: 0, z: 0 };
-      hand.on = true; hand.id = (hand.id % 9999) + 1; hand.x = o.x ?? ahead.x; hand.z = o.z ?? ahead.z; hand.dir = o.dir ?? drift;
+      hand.on = true; hand.remote = false; hand.id = (hand.id % 9999) + 1; hand.x = o.x ?? ahead.x; hand.z = o.z ?? ahead.z; hand.dir = o.dir ?? drift;
       hand.speed = o.speed ?? SPOUT.hand.speed; hand.life = o.life ?? SPOUT.hand.life; hand.T0 = T - (o.age ?? 0);
       return hand.id;
     },
-    clear() { hand.on = false; },
+    clear() { hand.on = false; hand.remote = false; },
     glassNote(x, z) {
       const G = SPOUT.glass, T = time();
       const i0 = own() ? 0 : NP;
@@ -477,9 +479,9 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
     },
     /** Co-op, guest: the host's hand-made spout. Bad data is ignored. */
     apply(p) {
-      if (!Array.isArray(p)) { if (p === 0 && hand.on && net && net.mode === 'guest') hand.on = false; return; }
+      if (!Array.isArray(p)) { if (p === 0 && hand.on && net && net.mode === 'guest') { hand.on = false; hand.remote = false; } return; }
       if (p.length < 7 || !p.every(Number.isFinite) || (hand.on && p[0] === hand.id && p[3] === hand.T0)) return;
-      hand.on = true; hand.id = p[0]; hand.x = p[1]; hand.z = p[2]; hand.T0 = p[3]; hand.dir = p[4] / 1000; hand.speed = clamp(p[5] / 10, 0, 30); hand.life = clamp(p[6], 1, 600);
+      hand.on = true; hand.remote = true; hand.id = p[0]; hand.x = p[1]; hand.z = p[2]; hand.T0 = p[3]; hand.dir = p[4] / 1000; hand.speed = clamp(p[5] / 10, 0, 30); hand.life = clamp(p[6], 1, 600);
     },
   };
 }

@@ -2497,7 +2497,7 @@ In the islands: On the reefs at night, 2 to 30 m. The real shark lives only arou
 Sources: none given.
 
 ### Thornback skate
-In the game: kelp; 5 to 60 m; common; 0.5 to 0.9 m long; rod, though the journal page calls it protected.
+In the game: kelp; 5 to 60 m; common; 0.5 to 0.9 m long; protected: rod only, then measured, photographed and let go.
 
 Field note: Rows of sharp thorns run along the back and tail of the thornback skate, a flat cousin of the rays. It lives on sand, mud and gravel in the north-eastern Atlantic. It lays tough egg cases, called mermaid's purses, on the bottom.
 Photo tip: Frame the flat outline over sand and include an egg case if one is near.
@@ -2712,7 +2712,7 @@ The species files carry no venom, toxin or edibility flag. The danger code cover
 | Sheepshead | fin spines are sharp | its spines can slow your reel hand for 15 seconds if one on a rod reaches your hand before it tires (fishing.js); it can be caught and sold |
 | Whitetip reef shark | bite near speared or fed fish | no effect; release only, never kept or sold |
 | Tasselled wobbegong | bites if stepped on or grabbed | no effect; release only, never kept or sold |
-| Thornback skate | thorns scratch skin | its spines can slow your reel hand for 15 seconds if one on a rod reaches your hand before it tires (fishing.js); the journal page calls it protected, but a catch is kept and sold |
+| Thornback skate | thorns scratch skin | its spines can slow your reel hand for 15 seconds if one on a rod reaches your hand before it tires (fishing.js); it is protected, so a catch is let go |
 | Spotted ratfish | venomous back fin spine | a venomous spine can hurt you and slow your reel hand for a minute if one on a rod reaches your hand before it tires (fishing.js); it can be caught and sold |
 | Snowflake moray | bite when cornered | no effect; release only, never kept or sold |
 | Yellow-bellied sea snake | strong venom | no effect; protected, cannot be caught |

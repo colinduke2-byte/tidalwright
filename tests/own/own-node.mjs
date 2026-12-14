@@ -135,7 +135,7 @@ for (let tier = 0; tier < Y.TIERS.length; tier++) {
     const sp = cab.plan.spots.find((s) => s.id === 'own-trophies');   // (standing cabins: in one you sit in, you look from the seat)
     ok(`tier ${tier}: E by the shelf looks at your trophies, and the walk ends where the furniture begins`, CAB.cabinSpec(tier).sit || (sp && sp.z <= cab.plan.walk.z1 + 1e-6 && sp.z >= cab.plan.walk.z0 - 1e-6
       && (!out.chart || cab.plan.walk.z1 <= out.chart.z0 - OW.N.bodyR + 1e-6)), { walk: cab.plan.walk, chart: out.chart && out.chart.z0 });
-    if (!cab.plan.sit && ['brig', 'barque'].includes(Y.TIERS[tier].id)) { const day = eShare(cab.plan, 'journal', false); ok(`tier ${tier}: with everything set out, E is still the journal somewhere on the walk (${(day * 100).toFixed(0)}% of it by day)`, day > 0); }   // (the boats the journal fix moved; on the classic, smack and junk the trophies shelf takes E: docs/BACKLOG.md)
+    if (!cab.plan.sit) { const day = eShare(cab.plan, 'journal', false); ok(`tier ${tier}: with everything set out, E is still the journal somewhere on the walk (${(day * 100).toFixed(0)}% of it by day)`, day > 0); }   // (every standing cabin: the trophies' band used to cover the journal on the classic, smack and junk)
     ok(`tier ${tier}: every spot below is still within the walk's reach`, cab.plan.sit || cab.plan.spots.every((s) => s.z - (s.zr || 0) <= cab.plan.walk.z1 + s.r + 1e-6), cab.plan.spots.map((s) => [s.id, +s.z.toFixed(2)]));
     for (const g of [plain, cab]) g.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
   }

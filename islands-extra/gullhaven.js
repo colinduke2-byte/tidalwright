@@ -10,6 +10,7 @@
 // the chest, collide / solidAt / airAt / boatGround.
 import * as THREE from 'three';
 import { TAU, N, sm, mix, clamp, mulberry, angDiff } from '../islands/common.js';
+import { dropOverCuts } from '../islands/landform.js';
 import { ISLANDS } from '../atlas.js';
 import { meshSDF, pushOut, noise3, fbm3, sdCapsule, sdEllipsoid, smin, ssub, rockMaterial } from '../poi-sdf.js';
 import * as PP from '../poi-props.js';
@@ -280,6 +281,31 @@ function archMesh(S, b, A, detail = 1) {
   }
 }
 
+/** Seat the island's props on the ground the world really has. The arches' pillars and the grotto raise the island's own height
+ *  (K.H, what the shore dressing used) above the terrain the player walks on (the shape's base height), so pebbles and rocks
+ *  set on a pillar's mound stood 2 to 8 m up. A prop more than 0.4 m over the terrain is lowered to it; one whose terrain is
+ *  at or under the waterline goes (with its walk obstacle). Returns how many were moved or removed. */
+const STEEP = (G, x, z, g) => Math.max(Math.abs(G(x + 1, z) - g), Math.abs(G(x - 1, z) - g), Math.abs(G(x, z + 1) - g), Math.abs(G(x, z - 1) - g)) > 1.2;   // more than 50 degrees within a metre
+export function seatProps(K) {
+  const base = Object.getPrototypeOf(K.shape), G = base && base.height; if (typeof G !== 'function') return 0;
+  let moved = 0; const gone = [];
+  for (const [key, l] of [...K.sc.items]) {
+    let w = 0;
+    for (let o = 0; o < l.length; o += 13) {
+      const x = l[o], z = l[o + 2], g = G(x, z);
+      if ((key === 'pebbles' || key === 'shell') && STEEP(G, x, z, g)) { moved++; gone.push(x, z); continue; }   // on a cliff lip a pebble's far side hangs in the air
+      if (l[o + 1] - g > 0.4) { moved++; if (g < 0.1) { gone.push(x, z); continue; } l[o + 1] = g; }
+      if (w !== o) for (let k = 0; k < 13; k++) l[w + k] = l[o + k];
+      w += 13;
+    }
+    l.length = w; if (!w) K.sc.items.delete(key);
+  }
+  if (gone.length && K.obstacles) for (let i = K.obstacles.length - 1; i >= 0; i--) {
+    const ob = K.obstacles[i]; for (let j = 0; j < gone.length; j += 2) if (ob.x === gone[j] && ob.z === gone[j + 1]) { K.obstacles.splice(i, 1); break; }
+  }
+  return moved;
+}
+
 /** cliffs.js build: `yield* gullBuild(K)` before finishIsland. */
 export function* gullBuild(K) {
   const plan = K.shape.gull; if (!plan) return;
@@ -291,6 +317,8 @@ export function* gullBuild(K) {
     const g = S.birds(K.group, 7, { x: A.x, z: A.z, y: A.spring + A.rise + 10, r: 26, spread: 8 }, rng); K.updaters.push(g);
     yield 'arch';
   }
+  dropOverCuts(K);   // islands/landform.js: what a carve (the cliff-dive pool) left in the air
+  seatProps(K);
   const C = plan.cave; K.landmarks.push({ name: 'Tide-gate cave', x: C.mouthOut.x, y: 1, z: C.mouthOut.z });
   K.anchors.arches = plan.arches.map((A) => ({ id: A.id, x: A.x, z: A.z, W: A.W, spring: A.spring, rise: A.rise, tx: A.tx, tz: A.tz }));
   K.anchors.tideCave = { x: C.mouthOut.x, z: C.mouthOut.z };

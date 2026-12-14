@@ -119,9 +119,9 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
     if (Math.abs(s0) >= BUMP_MIN && s1 * s0 < 0 && Math.abs(s1 / s0 + 0.35) < 0.1) { const h = groundHit(s0, placeOf()); if (h) hit(h, placeOf()); }
     bottomTick(dt, s1 * s0 < 0 ? s0 : s1);
   };
-  boat.knock = function (dx, dz, strength = 1) {
+  boat.knock = function (dx, dz, strength = 1, from = 'wave') {
     const r = baseKnock.call(this, dx, dz, strength);
-    if (!boat.puppet && mode() !== 'guest') { const h = stormHit(strength); if (h) hit(h, 'storm'); }
+    if (!boat.puppet && mode() !== 'guest') { const h = stormHit(strength, from); if (h) hit(h, 'storm'); }
     return r;
   };
 

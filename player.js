@@ -11,6 +11,7 @@
 // the boat or the dock: reach, pull up, knee over the edge), 'tumble' (knocked overboard by a wave).
 import * as THREE from 'three';
 import { sfx } from './sfx.js';
+import { handNetOnly } from './fight.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh } from './sealife.js';
 
@@ -603,7 +604,7 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   // player.spearTargets = critters (lobsters, flounders, octopus ...: whatever the data flags catch.spear, or protects).
   const _crit = [];
   function targetsNear(x, y, z, r) {
-    const hits = life.fishNear(x, y, z, r), C = player.spearTargets;
+    const hits = life.fishNear(x, y, z, r).filter((h) => !handNetOnly(h.species)), C = player.spearTargets;   // hand-net-only aquarium fish are not spear targets
     if (C && C.spearNear) { C.spearNear(x, y, z, r, _crit); for (let i = 0; i < _crit.length; i++) hits.push(_crit[i]); }
     return hits;
   }
