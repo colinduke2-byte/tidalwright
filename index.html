@@ -175,6 +175,7 @@ import { createQuests } from './quests.js';                             // story
 import { createModes } from './modes.js';
 import { createCarvings } from './carvings.js';                                                // Wayfinder: the six Tavari star-path stones
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
+import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
 import { createContests } from './contests.js';   // contests: friendly co-op contests
 import { createCoopTrade } from './cooptrade.js';                                                // modes: co-op trading, gifts and the shared stall                                                      // econ: Normal and Survival
@@ -439,8 +440,9 @@ const mastHands = createMastHands({ boat, yard, player, roster: getRoster(state)
 const deepGear = createDeepGear({ state, player, boat, yard, gear: discoveries.GEAR, scene });
 { const u0 = yard.update; yard.update = (dt, t) => { u0(dt, t); rare.update(dt || 0); deepGear.update(); }; }
 // modes (Phase 7): Wayfinder hides the compass and your place on the map; Creative is the sandbox (its own save); co-op trading and the shared stall.
-const wayfinder = createWayfinder({ state, modes, compass, map, boat, player, weather, journal, menu, uiOpen: panelOpen });
+const wayfinder = createWayfinder({ state, modes, compass, map, boat, player, weather, journal, menu, lighthouse, uiOpen: panelOpen });
 const carvings = createCarvings({ scene, world, state, player, journal, modes });   // after discs/wayfinder: E at a stone reads it
+const leadMarks = createLeadMarks({ scene, world, player });   // Phase 9: the leading line into Gullhaven ("Stack in the notch")
 const creative = createCreative({ state, modes, menu, weather, net });   // after the other advanceTime wraps: a stopped clock stands still
 const coopTrade = createCoopTrade({ state, net, coop: coophome, market, boat, player, menu, modes, economy: () => window.__tw?.economy ?? null });   // economy.js: wire it here when it lands
 const contests = createContests({ state, net, coop: coophome, boat, player, menu, modes });   // contests: catch board, biggest fish, most kinds, races
@@ -882,6 +884,7 @@ function frame(now) {
   { const tl = town && town.layout; music.update(dt, state.hour(), weather.state.storm, weather.state.rain, weather.state.wind.speed, dive.under, !!tl && Math.hypot(focus.x - tl.centre.x, focus.z - tl.centre.z) < 380); }   // music.js: mood from time, weather, underwater, town
   soundWire.update(dt);   // soundwire.js: the Phase 9 cues, mix and ambient beds (reads only)
   carvings.update(dt);   // star-path stones: shown near you
+  leadMarks.update(dt);   // Gullhaven's leading marks: shown within 4 km
   discs.update(dt);   // music discs: placement, the glints, the Discs page (also while paused)
   inv.update(dt);
   boatMarker.update(dt);
@@ -908,7 +911,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

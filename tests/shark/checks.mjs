@@ -60,7 +60,7 @@ const esc = await h.ev((s) => { const T = __tw, S = T.sharks; __reset(s);
 const order = ['patrol', 'orbit', 'display', 'charge'].map((k) => esc.at[k]);
 ok('ignored: patrol, circle, display, charge in that order, bumps before the bite', order.every((v, i) => v != null && (i === 0 || v > order[i - 1])) && esc.c.bumps >= 2 && esc.c.bites === 1, `first times ${JSON.stringify(esc.at)}; bumps ${esc.c.bumps}, bites ${esc.c.bites}, health ${esc.hp.toFixed(2)}`);
 ok('ignored: at least 3 s of display before every charge', esc.c.displays >= esc.c.charges && esc.at.charge - esc.at.display >= 3, `display ${esc.at.display} s, charge ${esc.at.charge} s`);
-for (const kind of ['greyreef', 'tiger', 'greatwhite']) {
+for (const kind of ['greyreef', 'tiger', 'greatwhite', 'hammerhead']) {   // the hammerhead bites too since 14 December 2026
   const r = await h.ev(([s, kind]) => { const T = __tw, S = T.sharks; __reset(s);
     const a = __spawn(kind, 7, Math.PI); S.debug.force(a, 'display', { esc: 1, rad: 5.5, interest: 1 });
     let lookAt = 1.0;   // the player turns a second after the display starts
@@ -86,8 +86,9 @@ const out = await h.ev((s) => { const T = __tw, S = T.sharks; __reset(s);
   return { c: { ...S.counts }, state: a.state, threat: S.threat }; }, cays);
 ok('getting out of the water ends it', out.c.charges === 0 && out.state === 'patrol' && out.threat === 0, `state ${out.state}`);
 
-// 5. the harmless ones stay harmless, even with blood in the water
-for (const [kind, timid] of [['hammerhead', false], ['greyreef', true]]) {
+// 5. the timid home visitor stays harmless, even with blood in the water (the hammerhead was checked here too until it was
+// given a bite on 14 December 2026; its bite is checked in tests/shark/hammerhead-node.mjs and in section 4 above)
+for (const [kind, timid] of [['greyreef', true]]) {
   const r = await h.ev(([s, kind, timid]) => { const T = __tw, S = T.sharks; __reset(s);
     const a = __spawn(kind, 14, Math.PI); a.timid = timid; a.interest = 1; S.debug.G.school.x = a.x; S.debug.G.school.z = a.z; S.debug.G.school.has = true;
     __run(150, () => { T.cam.reset(0, 0.1); S.debug.G.blood = 1; S.debug.G.bx = T.player.position.x; S.debug.G.bz = T.player.position.z; });
