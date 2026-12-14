@@ -449,3 +449,22 @@ Left, for Colin or a later species pass:
 - The young seal rescue still needs the carer fetched from Driftwood Key, a long sail from Stillwater Rock.
 - At dusk and dawn the wrasse and squirrelfish shrink and grow where they are rather than swimming down into the sand or
   out of their holes; worth a look on the night check.
+
+## Surf on the reef crests and beaches (wip/p9-surf, wave 2 workstream C, 14 December 2026)
+- Landed: new surf.js draws breakers on every reef crest it can find: the home reef's crest from the reef layout's
+  `world.reefApi.crestLine()` (once wip/p9-reefzones is in main) and the crests of the fringing and barrier coral sites
+  (corals.js). Each break is timed by the longest swell running, rolls along the reef in sets, grows with the sea (a soft
+  line in the quietest weather, a wide white band in a storm) and skips the surge channels. One mesh per island group
+  (2 to 3 draw calls, about 1,600 triangles on main and 2,100 with the reef layout). In the water shader (ocean.js
+  WATER_FRAG shoreline block) the old sine-wave shore lines are now bores timed by the swell: they start where the depth
+  is about 1.25 times the swell height, run in and thin to lace, come in sets, stay off wide flat lagoons, and the face
+  darkens just before it breaks. Its numbers live in surf.js `SURF.water`. New node test tests/surf/surf-node.mjs.
+- Browser checks owed on Colin's PC: `node tests/perf/views.mjs surf` against main (every view at most 1.7 M triangles
+  and 400 calls, surf adds at most 3 calls); showcase shots r02, r04, w07, w08 and w09 from docs/SHOWCASE-REVIEW.md, and a
+  look at the home reef and Palm Ring from the boat in calm, fair and storm weather, at night and from under water (the
+  surf should be faint from below); zero console errors on index.html (eloop); `tests/perf/hitch-path.mjs --check` (the
+  surf's one shader program should compile behind the loading card); demo-check. The shaders were only compiled on Mesa
+  here (they compile and link), not drawn.
+- Not covered yet: the cays' spur-and-groove reefs and the reef sites that are neither fringing nor barrier get no
+  breakers; a mangrove or very gentle shore may still show beach bores where the seabed rises steeply enough; the swash
+  ribbons in shore.js keep their own timing (not tied to the bores).
