@@ -134,6 +134,7 @@ if (gotLock) app.whenReady().then(() => {
   ipcMain.handle(CHANNELS.savesWrite, (e, key, text) => (fromGameFrame(e) ? logged(saveFiles.write(key, text), 'write', key) : { ok: false, error: 'refused' }));
   ipcMain.on(CHANNELS.savesWriteNow, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.write(key, text), 'write', key) : { ok: false, error: 'refused' }; });
   ipcMain.handle(CHANNELS.savesDelete, (e, key) => (fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }));
+  ipcMain.on(CHANNELS.savesDeleteNow, (e, key) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }; });
   ipcMain.on(CHANNELS.savesStash, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.stash(key, text), 'stash', key) : { ok: false, error: 'refused' }; });
 
   log(`start: game ${GAME_ROOT}, dev ${DEV}, saves ${saveFiles.dir}, gpu ${JSON.stringify(gpuInfo())}`);

@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const require = createRequire(join(ROOT, 'desktop', 'package.json'));
-const { createSaveFiles, validKey } = require('./saves.js');
+const { createSaveFiles, validKey, GAME_KEYS } = require('./saves.js');
 let fails = 0;
 const ok = (name, pass, info = '') => { if (!pass) fails++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  [${info}]` : ''}`); };
 const tmp = mkdtempSync(join(tmpdir(), 'tw-saves-'));
@@ -39,7 +39,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'tw-saves-'));
   const F2 = createSaveFiles(dir, { now: () => clock });
   F2.write('tidewright.save.v1', '{"day":8}');
   ok('the first write of a new run always backs up the save it replaces', readFileSync(join(dir, 'backups', 'tidewright.save.v1.1.json'), 'utf8') === '{"day":7}');
-  const bad = ['../evil', 'tidewright/../../x', 'tidewright..save', 'tidewright.save.v1\\x', 'other.save', 'TIDEWRIGHT.SAVE', '', 'tidewright.', 'tidewright.a b'];
+  const bad = ['tidewright.settings.v1', 'tidewright.save.v2', '../evil', 'tidewright/../../x', 'tidewright..save', 'tidewright.save.v1\\x', 'other.save', 'TIDEWRIGHT.SAVE', '', 'tidewright.', 'tidewright.a b'];
   ok('names that are not the game\'s own are refused', bad.every((k) => !validKey(k) && F.write(k, '{}').ok === false && F.read(k) === null), bad.filter((k) => validKey(k)).join(' '));
   ok('only text is written', F.write('tidewright.save.v1', { day: 1 }).ok === false && F.read('tidewright.save.v1') === '{"day":8}');
   F.write('tidewright.photos.v1', '{"a":"data:image/png;base64,AAAA"}');
@@ -71,14 +71,15 @@ function bridgeOver(F, calls) {   // what preload.js + main.js do, minus the IPC
   return {
     all: () => { calls.push('all'); return F.readAll(); },
     list: async () => F.list(), read: async (k) => F.read(k),
-    write: async (k, t) => { calls.push('write ' + k); return F.write(k, t); },
+    write: (k, t) => { calls.push('write ' + k); const r = F.write(k, t); return new Promise((res) => setTimeout(() => res(r), 5)); },   // answers later, like IPC
     writeNow: (k, t) => { calls.push('writeNow ' + k); return F.write(k, t); },
     delete: async (k) => { calls.push('delete ' + k); return F.remove(k); },
+    deleteNow: (k) => { calls.push('deleteNow ' + k); return F.remove(k); },
     stash: (k, t) => { calls.push('stash ' + k); return F.stash(k, t); },
   };
 }
 const timers = []; const setTimer = (f) => { timers.push(f); return timers.length; }; const clearTimer = (t) => { timers[t - 1] = null; };
-const runTimers = async () => { const fs = timers.splice(0); for (const f of fs) if (f) await f(); await new Promise((r) => setTimeout(r, 0)); };
+const runTimers = async () => { const fs = timers.splice(0); for (const f of fs) if (f) await f(); await new Promise((r) => setTimeout(r, 10)); };
 {
   const dir = join(tmp, 'store'); const F = createSaveFiles(dir); const calls = [];
   F.write('tidewright.save.v1', '{"day":5}');
@@ -107,6 +108,26 @@ const runTimers = async () => { const fs = timers.splice(0); for (const f of fs)
   ok('a "now" save that fails throws, so state.save() returns false', threw);
 }
 {
+  // a background batch in flight, then a "now" save of one of its keys: the newest text must end on the disk
+  const dir = join(tmp, 'race'); const F = createSaveFiles(dir); const calls = [];
+  const S = createSaveStore({ desktop: bridgeOver(F, calls), local: fakeLocal({ [MOVED_FLAG]: '1' }), setTimer, clearTimer });
+  S.setItem('tidewright.photos.v1', '{"p":1}'); S.setItem('tidewright.save.v1', '{"day":1}');
+  const batch = timers.splice(0)[0]; const flying = batch();     // the batch is sent ...
+  S.setItem('tidewright.save.v1', '{"day":2}', { now: true });  // ... and a manual save lands before its answers come back
+  await flying; await new Promise((r) => setTimeout(r, 10));
+  ok('a background batch never overwrites a newer manual save', F.read('tidewright.save.v1') === '{"day":2}' && F.read('tidewright.photos.v1') === '{"p":1}', F.read('tidewright.save.v1'));
+  // a failed "now" save keeps the waiting background write
+  const flaky = { ...bridgeOver(F, calls), writeNow: () => ({ ok: false, error: 'busy' }) };
+  const S2 = createSaveStore({ desktop: flaky, local: fakeLocal({ [MOVED_FLAG]: '1' }), setTimer, clearTimer });
+  S2.setItem('tidewright.save.v1', '{"day":3}');
+  try { S2.setItem('tidewright.save.v1', '{"day":4}', { now: true }); } catch (e) { /* expected */ }
+  await runTimers();
+  ok('a failed "now" save leaves the earlier background write in place', F.read('tidewright.save.v1') === '{"day":3}');
+  S.setItem('tidewright.photos.v1', 'x'); S.removeItem('tidewright.photos.v1'); S.flush();
+  ok('a delete waiting at close goes before the call returns', F.read('tidewright.photos.v1') === null && calls.includes('deleteNow tidewright.photos.v1'));
+  timers.length = 0;
+}
+{
   // first run: saves in the window's own storage move into files once
   const dir = join(tmp, 'move'); const F = createSaveFiles(dir); const calls = [];
   const local = fakeLocal({ 'tidewright.save.v1': '{"day":3}', 'tidewright.save.creative.v1': '{"day":1,"c":1}', 'tidewright.photos.v1': '{"x":1}', 'tidewright.settings.v1': '{}' });
@@ -130,13 +151,16 @@ const runTimers = async () => { const fs = timers.splice(0); for (const f of fs)
   ok('the browser-storage save is kept in the backups folder', readFileSync(join(dir, 'backups', 'tidewright.save.v1.from-browser-storage.json'), 'utf8') === '{"day":2}');
 }
 {
-  // a failed move is tried again next start
+  // a failed move is tried again next start, for that save only
   const calls = []; const F = createSaveFiles(join(tmp, 'retry'));
-  const local = fakeLocal({ 'tidewright.save.v1': '{"day":3}' });
-  createSaveStore({ desktop: { ...bridgeOver(F, calls), writeNow: () => ({ ok: false, error: 'x' }) }, local, setTimer, clearTimer });
-  ok('a move that failed is not marked done', local.getItem(MOVED_FLAG) === null);
+  const local = fakeLocal({ 'tidewright.save.v1': '{"day":3}', 'tidewright.photos.v1': '{"x":1}' });
+  const b = bridgeOver(F, calls);
+  createSaveStore({ desktop: { ...b, writeNow: (k, t) => (k === 'tidewright.save.v1' ? { ok: false, error: 'x' } : b.writeNow(k, t)) }, local, setTimer, clearTimer });
+  ok('a move that failed is not marked done', local.getItem(MOVED_FLAG) !== '1' && F.read('tidewright.photos.v1') === '{"x":1}');
+  F.remove('tidewright.photos.v1');   // the player clears the album before the next start
   const S = createSaveStore({ desktop: bridgeOver(F, calls), local, setTimer, clearTimer });
   ok('and works on the next start', S.getItem('tidewright.save.v1') === '{"day":3}' && local.getItem(MOVED_FLAG) === '1');
+  ok('without bringing back a save that already moved and was deleted since', S.getItem('tidewright.photos.v1') === null);
 }
 {
   // the web link: localStorage as before, looked up on every call
@@ -147,6 +171,7 @@ const runTimers = async () => { const fs = timers.splice(0); for (const f of fs)
   ok('the web link reports no problem when storage works', S.problem('{}') === '');
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; }, removeItem() {} };
   ok('the web link says when browser storage is full', S.problem('{}') === 'the browser storage for this page is full');
+  ok('the main process accepts exactly the game\'s FILE_KEYS', JSON.stringify(GAME_KEYS) === JSON.stringify(FILE_KEYS));
   ok('FILE_KEYS holds the two save slots and the two photo albums', ['tidewright.save.v1', 'tidewright.save.creative.v1', 'tidewright.photos.v1', 'tidewright.birdposes.v1'].every((k) => FILE_KEYS.includes(k)));
   delete globalThis.localStorage;
 }
@@ -168,6 +193,23 @@ const runTimers = async () => { const fs = timers.splice(0); for (const f of fs)
   ok('the next start finds and loads it', T.hasSave() && T.load() && T.g.money === 5000 && T.g.day === 17);
   T.store = createSaveStore({ desktop: { ...bridgeOver(F, calls), writeNow: () => ({ ok: false, error: 'the disk is full' }) }, local: fakeLocal({ [MOVED_FLAG]: '1' }), setTimer, clearTimer });
   ok('state.save({ now: true }) returns false when the disk refuses', T.save({ now: true }) === false);
+}
+{
+  // save on close: only over this page's own save
+  const { createGameState } = await import(join(ROOT, 'state.js'));
+  const mk = (local) => { const S = createGameState(); S.store = createSaveStore({ desktop: null, local }); return S; };
+  const L = fakeLocal({ 'tidewright.save.v1': JSON.stringify({ version: 1, money: 10, day: 3, bag: [], hold: [] }) });
+  const A = mk(L);
+  ok('a page that never loaded or started a game (a ?play link) does not save on close', A.saveOnClose() === false && JSON.parse(L.getItem('tidewright.save.v1')).money === 10);
+  A.load(); A.g.money = 50;
+  ok('after Continue, closing saves', A.saveOnClose() === true && JSON.parse(L.getItem('tidewright.save.v1')).money === 50);
+  const B = mk(L); B.load(); B.g.money = 70; B.save();   // a second tab plays on and saves
+  A.g.money = 60;
+  ok('closing an older tab does not overwrite a newer save from another tab', A.saveOnClose() === false && JSON.parse(L.getItem('tidewright.save.v1')).money === 70);
+  const C = mk(L); C.newGame(); C.g.money = 99;
+  ok('after New game (confirmed over the old save), closing saves', C.saveOnClose() === true && JSON.parse(L.getItem('tidewright.save.v1')).money === 99);
+  const D = mk(L); D.load(); L.setItem('tidewright.save.v1', JSON.stringify({ version: 1, money: 1, day: 1, bag: [], hold: [] }));   // a test edits the save, then reloads
+  ok('a save edited by someone else since this page loaded it is left alone', D.saveOnClose() === false && JSON.parse(L.getItem('tidewright.save.v1')).money === 1);
 }
 
 rmSync(tmp, { recursive: true, force: true });

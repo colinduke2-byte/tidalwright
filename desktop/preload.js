@@ -9,7 +9,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = { info: 'desktop:info', quit: 'desktop:quit',
   savesAll: 'saves:all', savesList: 'saves:list', savesRead: 'saves:read', savesWrite: 'saves:write', savesWriteNow: 'saves:write-now',
-  savesDelete: 'saves:delete', savesStash: 'saves:stash' };
+  savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesStash: 'saves:stash' };
 const str = (v) => String(v);
 
 contextBridge.exposeInMainWorld('tidewrightDesktop', {
@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     write: (key, text) => ipcRenderer.invoke(CHANNELS.savesWrite, str(key), str(text)),  // Promise<{ ok, error? }>
     writeNow: (key, text) => ipcRenderer.sendSync(CHANNELS.savesWriteNow, str(key), str(text)),   // { ok, error? } (blocks: manual save, closing)
     delete: (key) => ipcRenderer.invoke(CHANNELS.savesDelete, str(key)),                 // Promise<{ ok, error? }>
+    deleteNow: (key) => ipcRenderer.sendSync(CHANNELS.savesDeleteNow, str(key)),        // { ok, error? } (blocks: closing)
     stash: (key, text) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text)),  // { ok } first-run move only
   },
   // Seam for the Steam follow-on task (desktop/ipc.js lists the reserved channels):

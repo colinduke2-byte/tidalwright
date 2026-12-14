@@ -78,7 +78,7 @@ Check first that the chosen binding supports Electron 45 (TECH.md suggested stea
 |---|---|
 | `save-store.js` (game) | The one place saves are read and written. Web link: localStorage, as before. Desktop: files through `window.tidewrightDesktop.saves`. Used by state.js (both save slots), menu.js and creative.js (the Continue lines), wildlife.js, birding.js and boatlooks.js (the photo albums). |
 | `desktop/saves.js` | The files: `<userData>\saves\<save name>.json`, written to a temp file then renamed, the last 3 copies of each in `saves\backups` |
-| `desktop/main.js`, `preload.js`, `ipc.js` | Seven `saves:*` channels, answered only for the game window |
+| `desktop/main.js`, `preload.js`, `ipc.js` | Eight `saves:*` channels, answered only for the game window and only for the four save names below |
 
 - **What is a file**: `tidewright.save.v1` (the game), `tidewright.save.creative.v1` (the Creative sandbox),
   `tidewright.photos.v1` and `tidewright.birdposes.v1` (photo albums), each as `<name>.json`. Nothing else.
@@ -92,7 +92,11 @@ Check first that the chosen binding supports Electron 45 (TECH.md suggested stea
 - **First run**: saves already in the app's window storage (from the wip/p9-desktop build) move into files once and stay
   in window storage as a spare. If a file is already there, the file wins and the window-storage save is kept as
   `saves\backups\<name>.from-browser-storage.json`.
-- **Save on close**: index.html saves on `pagehide` and `beforeunload` once a game is under way (web link too).
+- **Save on close**: index.html saves on `pagehide` and `beforeunload` once a game is under way (web link too), and only
+  over the page's own save (state.saveOnClose): not if another tab saved since, nor from a `?play` link that never loaded
+  or started a game.
+- **Windows**: the rename that finishes a write is tried again up to 5 times when an antivirus or the Steam client holds
+  the old file for a moment.
 
 **Steam Auto-Cloud** (Steamworks, App Admin, Cloud, once Tidewright has an app; nothing in code):
 

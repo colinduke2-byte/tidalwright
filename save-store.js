@@ -61,30 +61,38 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
   // First run of the desktop app: saves made before files existed (the app's own window storage) move into files, so nobody
   // loses a game. The browser-storage copies stay where they are as a spare; the flag stops them coming back later.
   if (local) {
-    let moved = false; try { moved = local.getItem(MOVED_FLAG) === '1'; } catch (e) { moved = true; }
-    if (!moved) {
-      let allOk = true;
+    // The flag records each save moved (or found already there), so one that failed is tried again next start without
+    // bringing back the others, whose files may have been deleted since by a New game.
+    let done = {}; try { const f = local.getItem(MOVED_FLAG); done = f === '1' ? Object.fromEntries(FILE_KEYS.map((k) => [k, 1])) : (JSON.parse(f || '{}') || {}); } catch (e) { done = Object.fromEntries(FILE_KEYS.map((k) => [k, 1])); }
+    if (FILE_KEYS.some((k) => !done[k])) {
       for (const key of FILE_KEYS) {
+        if (done[key]) continue;
         let text = null; try { text = local.getItem(key); } catch (e) { text = null; }
-        if (text == null) continue;
+        if (text == null) { done[key] = 1; continue; }
         if (cache[key] == null) {
           let r = null; try { r = desktop.writeNow(key, text); } catch (e) { r = { ok: false, error: e && e.message }; }
-          if (r && r.ok) cache[key] = text; else allOk = false;
-        } else if (cache[key] !== text) {
+          if (r && r.ok) { cache[key] = text; done[key] = 1; }
+        } else {
           // a file is already there (Steam Cloud brought one from another computer): keep it, and keep this one in the backups
-          try { desktop.stash(key, text); } catch (e) { /* the browser-storage copy is still there */ }
+          if (cache[key] !== text) { try { desktop.stash(key, text); } catch (e) { /* the browser-storage copy is still there */ } }
+          done[key] = 1;
         }
       }
-      if (allOk) { try { local.setItem(MOVED_FLAG, '1'); } catch (e) { /* try again next start */ } }
+      try { local.setItem(MOVED_FLAG, FILE_KEYS.every((k) => done[k]) ? '1' : JSON.stringify(done)); } catch (e) { /* try again next start */ }
     }
   }
 
   async function writeOut() {
     timer = null;
     const batch = [...pending.entries()]; pending.clear();
-    for (const [key, text] of batch) {
-      let r;
-      try { r = text === null ? await desktop.delete(key) : await desktop.write(key, text); } catch (e) { r = { ok: false, error: `the desktop app did not answer (${e && e.message})` }; }
+    // Every write of the batch is sent now, in one go: a "now" write that comes later in this tick or after is sent after
+    // them, so the main process (which writes in the order it hears) always ends on the newest text.
+    const sent = batch.map(([key, text]) => {
+      try { return Promise.resolve(text === null ? desktop.delete(key) : desktop.write(key, text)); } catch (e) { return Promise.reject(e); }
+    });
+    const results = await Promise.allSettled(sent);
+    for (const res of results) {
+      const r = res.status === 'fulfilled' ? res.value : { ok: false, error: `the desktop app did not answer (${res.reason && res.reason.message})` };
       if (r && r.ok) { if (lastError) lastError = ''; }
       else { lastError = (r && r.error) || 'the save file could not be written'; fail(lastError); }
     }
@@ -103,9 +111,9 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       if (!isFileKey(key)) { fallback.set(key, text); return; }
       text = String(text);
       if (now) {
-        pending.delete(key);
         let r; try { r = desktop.writeNow(key, text); } catch (e) { r = { ok: false, error: `the desktop app did not answer (${e && e.message})` }; }
         if (!r || !r.ok) { lastError = (r && r.error) || 'the save file could not be written'; throw Object.assign(new Error(lastError), { name: 'SaveFileError' }); }
+        pending.delete(key);   // (only once it is on the disk: a failed "now" save leaves the waiting background write in place)
         lastError = ''; cache[key] = text; return;
       }
       cache[key] = text; pending.set(key, text); schedule();
@@ -120,8 +128,7 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       let allOk = true;
       for (const [key, text] of [...pending.entries()]) {
         pending.delete(key);
-        if (text === null) { desktop.delete(key).catch(() => {}); continue; }
-        let r; try { r = desktop.writeNow(key, text); } catch (e) { r = { ok: false, error: e && e.message }; }
+        let r; try { r = text === null ? desktop.deleteNow(key) : desktop.writeNow(key, text); } catch (e) { r = { ok: false, error: e && e.message }; }
         if (!r || !r.ok) { allOk = false; lastError = (r && r.error) || 'the save file could not be written'; }
       }
       return allOk;

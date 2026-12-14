@@ -753,15 +753,22 @@ Left, for Colin to decide:
   (`tidewright.save.v1.json` and so on), read once at start, written in the background at most every 1.5 s, and before
   returning for a manual save, Quit and closing the window. desktop/saves.js (new): temp file then rename, the last 3 backups
   per save in saves\backups (one per 10 minutes of play, plus the first write of each run and every delete), only the game's
-  own save names accepted. main.js answers seven saves:* channels, each only from the game window; preload.js exposes
+  own save names accepted. main.js answers eight saves:* channels, each only from the game window and only for those four save names; preload.js exposes
   window.tidewrightDesktop.saves.
 - First run of the desktop app: saves already in the app's window storage move into files once (the old copies stay as a
   spare); if a save file is already there (Steam Cloud from another PC), the file wins and the window-storage save is kept as
   saves\backups\<name>.from-browser-storage.json. Settings, keys and volume stay per computer, in window storage.
 - Save on close (web link and desktop): closing the tab or window, or Alt+F4, mid-game saves first (index.html, pagehide and
-  beforeunload). Not on the title screen, so "Quit to title without saving" still discards.
+  beforeunload). Not on the title screen, so "Quit to title without saving" still discards; and only over the page's own
+  save: if the stored save changed since the page loaded or wrote it (another tab, a test), or the page never loaded or
+  started a game (?play links), it is left alone (state.saveOnClose).
 - A save that fails says why ("the disk is full", "Windows refused access to the save folder ...") on the pause menu and,
   for a background write, as a toast (at most every 30 s).
+- Fable review: two blocking finds fixed (a background batch could overwrite a newer manual save; save on close wiped
+  saves that browser tests edit before a reload), plus the rename retries on Windows (antivirus, Steam), the main process
+  accepting only the four save names, a failed manual save keeping the queued autosave, a synchronous delete at close and
+  a per-save record of the first-run move. Left for later: backups cover only the last 3 runs or 30 minutes of play (a
+  daily backup would reach further back).
 - Placeholder still: the Steam app ID. Steam Auto-Cloud is set on the Steamworks site, not in code (DESKTOP.md lists the
   values), once Colin has the app.
 - Tests: tests/desktop/saves.mjs (new, node only) and tests/desktop/check.mjs (runs it), tests/saves/saves-node.mjs as

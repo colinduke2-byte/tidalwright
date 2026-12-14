@@ -16,9 +16,11 @@
 const fs = require('fs');
 const path = require('path');
 
-// Only the game's own keys become file names: no slashes, dots only between parts, nothing that could leave the folder.
+// Only the game's own saves become files. The list repeats save-store.js FILE_KEYS (tests/desktop/check.mjs keeps them the
+// same); a key must also pass KEY_RE, so no name could ever leave the folder.
+const GAME_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1', 'tidewright.photos.v1', 'tidewright.birdposes.v1'];
 const KEY_RE = /^tidewright(?:\.[a-z0-9-]+){1,6}$/;
-const validKey = (k) => typeof k === 'string' && k.length <= 80 && KEY_RE.test(k);
+const validKey = (k) => typeof k === 'string' && k.length <= 80 && KEY_RE.test(k) && GAME_KEYS.includes(k);
 const MAX_BYTES = 64 * 1024 * 1024;      // a save is a few hundred kB; this only stops a runaway write from filling the disk
 const KEEP = 3;                          // backups kept per key
 const BACKUP_EVERY_MS = 10 * 60 * 1000;  // the autosave runs every minute: one backup per key per 10 minutes is plenty
@@ -55,7 +57,14 @@ function createSaveFiles(dir, { keep = KEEP, backupEveryMs = BACKUP_EVERY_MS, no
     const tmp = file + '.tmp';
     const fd = fs.openSync(tmp, 'w');
     try { fs.writeSync(fd, text, null, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    fs.renameSync(tmp, file);            // atomic on the same volume (NTFS included): the old save stays whole until this line
+    // Atomic on the same volume (NTFS included): the old save stays whole until this line. On Windows an antivirus or the
+    // Steam client reading the old file can refuse the rename for a moment (EPERM, EBUSY, EACCES): try again a few times.
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(tmp, file); return; } catch (e) {
+        if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(e && e.code)) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40 * (i + 1));
+      }
+    }
   }
 
   const api = {
@@ -121,4 +130,4 @@ function createSaveFiles(dir, { keep = KEEP, backupEveryMs = BACKUP_EVERY_MS, no
   return api;
 }
 
-module.exports = { createSaveFiles, validKey, reason, MAX_BYTES, KEEP, BACKUP_EVERY_MS };
+module.exports = { createSaveFiles, validKey, reason, GAME_KEYS, MAX_BYTES, KEEP, BACKUP_EVERY_MS };
