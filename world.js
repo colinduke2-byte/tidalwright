@@ -592,7 +592,7 @@ export function createWorld(scene, opts = {}) {
   // turtle grass: meadows in soft-edged patches with bare sand between, none on the clean sand apron by the beach (under
   // 1.8 m) or inside the reef; filtered after the scatter so the shared random stream (and everything after it) is unchanged
   const sgItems = scatter(5200, rng, { x: 0, z: -20, rx: 270, rz: 270 }, (x, z, h) => { const d = -h, m = seagrassMask(x, z); if (d < 1.3 || d > 7 || nearDock(x, z) || m < 0.18 || rng() > m * 1.3) return null; return { ry: rng() * 6, s: 0.8 + rng() * 1.0, sy: 0.7 + rng() * 0.8, sink: 0.05, c: lerpC(C('#d8f0d0'), C('#ffffff'), rng()) }; }, 40)
-    .filter((it) => -it.y > 1.8 && reefMask(it.x, it.z) < 0.35 && N(it.x * 0.045 + 61, it.z * 0.045 - 23) + 0.3 * N(it.x * 0.15 + 7, it.z * 0.15) > -0.05);
+    .filter((it) => -it.y > 1.8 && reefMask(it.x, it.z) < 0.35 && N(it.x * 0.045 + 61, it.z * 0.045 - 23) + 0.3 * N(it.x * 0.15 + 7, it.z * 0.15) > -0.05 && REEF_PLAN.halo(it.x, it.z) < 0.3);   // and none on the sand halos round the reef heads
   scenery.push(chunked(seagrassClump(), swayMaterial('tw-grass', 0.09, 1.7), sgItems,
     { name: 'scn-seagrass', lodGeo: seagrassClump(true), cast: false, cell: 64, fullD: 70, lodD: 26, farD: 220, minK: 0.55, yRange: [0, 2] }));
   // no kelp on the tropical home reef (kelp lives in the cold far zones); the scatter still runs so the random stream is unchanged
