@@ -157,7 +157,7 @@ export default [
   },
   {
     id: 'leopardshark', name: 'Leopard shark', latin: 'Triakis semifasciata',
-    zones: ['kelp', 'flats'], depth: [1, 20], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [1, 20], time: 'any', rarity: 'common',
     size: [1.0, 1.5], weightK: 5.5, price: { base: 4, perKg: 1 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: { size: [2, 4] }, behaviour: 'school',
@@ -269,7 +269,7 @@ export default [
   },
   {
     id: 'hornshark', name: 'Horn shark', latin: 'Heterodontus francisci',
-    zones: ['kelp', 'reef'], depth: [2, 40], time: 'night', rarity: 'common',
+    zones: ['kelp'], depth: [2, 40], time: 'night', rarity: 'common',
     size: [0.7, 1.1], weightK: 8, price: { base: 3, perKg: 1 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'reef',
@@ -336,7 +336,7 @@ export default [
   },
   {
     id: 'thornback', name: 'Thornback skate', latin: 'Raja clavata',
-    zones: ['flats', 'kelp'], depth: [5, 60], time: 'any', rarity: 'common',
+    zones: ['kelp'], depth: [5, 60], time: 'any', rarity: 'common',
     size: [0.5, 0.9], weightK: 10, price: { base: 3, perKg: 5 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: ['bait'] },
     school: null, behaviour: 'cruise',
@@ -361,7 +361,7 @@ export default [
   },
   {
     id: 'electricray', name: 'Pacific electric ray', latin: 'Tetronarce californica',
-    zones: ['kelp', 'flats'], depth: [3, 40], time: 'any', rarity: 'uncommon',
+    zones: ['kelp'], depth: [3, 40], time: 'any', rarity: 'uncommon',
     size: [0.5, 0.9], weightK: 14, price: null,
     catch: { spear: false, rod: false, hand: false, trap: false, lures: [] },
     school: null, behaviour: 'cruise', protected: 'Electric rays are best left alone. They can give a strong shock.',
@@ -488,7 +488,7 @@ export default [
   },
   {
     id: 'conger', name: 'European conger', latin: 'Conger conger',
-    zones: ['wreck', 'kelp'], depth: [5, 120], time: 'night', rarity: 'common',
+    zones: ['kelp'], depth: [5, 120], time: 'night', rarity: 'common',
     size: [1.2, 2.4], weightK: 2.4, price: { base: 6, perKg: 2.5 },
     catch: { spear: true, rod: true, hand: false, trap: false, lures: { bait: 1, spoon: 0, popper: 0, jig: 0.3, plug: 0 } },
     school: null, behaviour: 'reef',
@@ -503,7 +503,7 @@ export default [
       colors: { dorsal: '#3a4248', flank: '#5e686c', belly: '#c4c6bc', fin: '#2e363a' },
       line: [-0.5, 0.1, 0.2],
     },
-    beh: { kind: 'reef', groups: 3, count: 1, radius: 1.5, pull: 0.5, agility: 1.0, near: [12, 30], above: 0.5, minWater: 5, site: 'wreck' },
+    beh: { kind: 'reef', groups: 3, count: 1, radius: 1.5, pull: 0.5, agility: 1.0, near: [12, 30], above: 0.5, minWater: 5 },
   },
   {
     id: 'ribboneel', name: 'Ribbon eel', latin: 'Rhinomuraena quaesita',

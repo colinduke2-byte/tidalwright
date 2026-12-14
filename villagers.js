@@ -126,7 +126,7 @@ const FOLK_NAMES = { morwenna: 'Morwenna', elowen: 'Elowen', piran: 'Piran', jor
 //   { k: 'fetch', at, what, cost }     E at a Gullhaven spot (town.js layout.spots) to buy or collect it
 //   { k: 'visit', at, foot?, helm?, with?, hours?, tide?, anchored?, maxDepth? }   be there (on foot, or at the helm), with a crew
 //                                      member aboard (or living on the Key, for a place on the Key), at those hours, on the flood
-//   { k: 'catch', sp, at?, with?, maxKg? }   land a fish whose id has sp in it ('mullet', 'snapper', 'atlmackerel')
+//   { k: 'catch', sp, at?, with?, maxKg? }   land a fish whose id has sp in it ('mullet', 'snapper', 'mackerel')
 //   { k: 'have', item }                a beach find of that name in your bag or hold (agent world's beachcombing); it is used up
 const F = TUNE.fetch;
 export const QUESTS = {
@@ -157,7 +157,7 @@ export const FAVOURS = {
   elowen: [{ k: 'have', item: 'Glass stopper' }, { k: 'town', who: 'elowen' }],
   piran: [{ k: 'fetch', at: 'quayRoot', what: 'a straight piece of ash', cost: F.pieceOfAsh }, { k: 'town', who: 'piran' }],
   jory: [{ k: 'have', item: 'Cork net float' }, { k: 'town', who: 'jory' }],
-  demelza: [{ k: 'catch', sp: 'atlmackerel', maxKg: TUNE.smallMackerelKg }, { k: 'town', who: 'demelza' }],
+  demelza: [{ k: 'catch', sp: 'mackerel', maxKg: TUNE.smallMackerelKg }, { k: 'town', who: 'demelza' }],   // any small mackerel: Spanish in the warm sea (Atlantic only in the cold kelp)
   lamp: [{ k: 'town', who: 'elowen' }, { k: 'town', who: 'lamp' }],
 };
 
@@ -169,7 +169,7 @@ export function partHint(p) {
     case 'town': return `Talk to ${FOLK_NAMES[p.who]} in Gullhaven.`;
     case 'crew': return `Talk to ${cn(p.who)}${p.key ? ' on Driftwood Key' : ''}.`;
     case 'fetch': return p.cost ? `Buy ${p.what} at ${SPOT_NAMES[p.at]} (${p.cost} coins).` : `Collect ${p.what} at ${SPOT_NAMES[p.at]}.`;
-    case 'catch': return `Catch ${p.sp === 'atlmackerel' ? 'a small Atlantic mackerel' : 'a ' + p.sp}${p.at ? ' at ' + pl(p.at) : ''}${withT ? withT + ' aboard' : ''}.`;
+    case 'catch': return `Catch ${p.sp === 'mackerel' && p.maxKg ? 'a small mackerel' : 'a ' + p.sp}${p.at ? ' at ' + pl(p.at) : ''}${withT ? withT + ' aboard' : ''}.`;
     case 'have': return `Find a ${p.item.toLowerCase()} on a beach and have it with you.`;
     case 'visit': return `${p.helm ? 'Sail to' : p.foot ? 'Go ashore at' : 'Go to'} ${pl(p.at)}${withT}${p.anchored ? ', and anchor where the water is under ' + p.maxDepth + ' m' : ''}${p.tide ? ' on the flood' : ''}${p.hours ? ' at dusk' : ''}.`;
     default: return '';

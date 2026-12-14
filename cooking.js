@@ -234,7 +234,7 @@ export const RECIPES = [
   { id: 'bluestripelime', name: 'Grilled bluestriped grunt with lime', fish: ['bluestripedgrunt'], group: 'reef', extras: { lime: 1 }, where: 'grill', buff: 'breath', str: 'small', min: 6, teach: ['a fish stall keeper', 0], start: true, desc: 'Squeeze the lime over the fish while the skin is still hot.' },
   { id: 'snapperbroth', name: 'Snapper and seaweed broth', fish: ['snapper'], group: 'reef', extras: { seaweed: 1, onion: 1 }, where: 'stove', buff: 'breath', str: 'small', min: 9, teach: ['the harbour cook', 0], desc: 'The seaweed goes in last. It only needs a minute in the pot.' },
   { id: 'squidbreadfruit', name: 'Squid with breadfruit', fish: ['reefsquid'], extras: { breadfruit: 1, herbs: 1 }, where: 'grill', buff: 'breath', str: 'medium', min: 14, teach: ['a night fisher', 1], desc: 'Cut the squid into wide strips. Turn them as soon as the edges curl.' },
-  { id: 'saltmackerel', name: 'Salt mackerel with onion', fish: ['atlmackerel'], pres: 'salt', extras: { onion: 1, lime: 1 }, where: 'stove', buff: 'breath', str: 'medium', min: 18, teach: ['a fish curer', 1], desc: 'Soak the mackerel in fresh water until the thickest piece bends easily.' },
+  { id: 'saltmackerel', name: 'Salt mackerel with onion', fish: ['spanishmackerel', 'atlmackerel'], pres: 'salt', extras: { onion: 1, lime: 1 }, where: 'stove', buff: 'breath', str: 'medium', min: 18, teach: ['a fish curer', 1], desc: 'Soak the mackerel in fresh water until the thickest piece bends easily.' },
   { id: 'octopuscoconut', name: 'Octopus in coconut broth', fish: ['octopus'], extras: { coconut: 1, herbs: 1 }, where: 'stove', buff: 'breath', str: 'large', min: 28, teach: ['a pot fisher', 2], desc: 'Keep the pot at a low simmer until a fork slips through the thickest arm.' },
   { id: 'chillisnapper', name: 'Chilli snapper', fish: ['snapper'], group: 'reef', extras: { chilli: 1, salt: 1 }, where: 'campfire', buff: 'warmth', str: 'small', min: 7, teach: ['Jory, the net mender', 0], desc: 'Rub the chilli into the cuts. Set the fish over the embers.' },
   { id: 'parrotbroth', name: 'Parrotfish and onion broth', fish: ['stoplightparrot'], group: 'reef', extras: { onion: 1, herbs: 1 }, where: 'stove', buff: 'warmth', str: 'small', min: 10, teach: ['a ferry cook', 0], desc: 'Simmer the bones for the broth. Pick them out before adding the fish.' },
@@ -279,8 +279,11 @@ export const canCookAt = (recipe, station) => !!STATIONS[station] && STATIONS[st
 // exist in the game yet (driftwood, a brass swivel, cork and glass floats, slate, a Tavari jar rim) is not offered
 // until some module adds that loot id to catch.js LOOT_PRICES. Contractions in the draft's lines are written out, as
 // the game's text has none (WRITING.md). barter: what the poster gives instead of coins, if the player prefers.
+// Phase 9: the Gullhaven posters ask for warm-water catches (Colin: cold-water animals only in the cold kelp water round
+// Stillwater Rock): Tamsin's broth takes queen conch, not blue mussels, and Dunstan's niece cleans a lane snapper, not an
+// Atlantic mackerel. Saves keep only the poster id, so an order taken before reads the new want.
 export const POSTERS = [
-  { id: 'tamsin', who: 'Tamsin', want: { fish: 'bluemussel', n: 4 }, say: 'I am making broth for the crew coming in on the evening tide.', thanks: 'These will do nicely. I will put the pot on.', barter: ['onion', 'biscuit'] },
+  { id: 'tamsin', who: 'Tamsin', want: { fish: 'queenconch', n: 2 }, say: 'I am making broth for the crew coming in on the evening tide.', thanks: 'These will do nicely. I will put the pot on.', barter: ['onion', 'biscuit'] },
   { id: 'perran', who: 'Perran', want: { loot: 'loot-driftwood' }, say: 'I need a short handle for the scraper in the boat shed.', thanks: 'That is straight enough to save me some time with the plane.', barter: ['onion'] },
   { id: 'ruth', who: 'Ruth', want: { dish: 'muttonlime' }, say: 'The oven is full of bread and I would like something for my own supper.', thanks: 'That smells good. Sit a moment while I fetch a plate.', barter: ['onion', 'biscuit'] },
   { id: 'bryok', who: 'Bryok', want: { loot: 'loot-swivel' }, say: 'The one on my handline has seized with salt.', thanks: 'It still turns. That is more than the old one will do.', barter: ['salt'] },
@@ -294,7 +297,7 @@ export const POSTERS = [
   { id: 'ysella', who: 'Ysella', want: { loot: 'loot-glassfloat' }, say: 'I am replacing the one that broke when the old net came ashore.', thanks: 'The glass is sound. I will make a new net to hold it.', barter: ['herbs'] },
   { id: 'morwenna', who: 'Morwenna', want: { dish: 'squidbreadfruit' }, say: 'My sister\'s ferry gets in late and she will have missed supper.', thanks: 'I will cover it with a plate. She can eat as soon as she is in.', barter: ['chilli', 'lime'] },
   { id: 'clemo', who: 'Clemo', want: { loot: 'loot-ru-jarrim' }, say: 'I have got a broken handle from the same wreck and want to compare the clay.', thanks: 'There is the same grit in both. I will lay them together.', barter: ['biscuit'] },
-  { id: 'dunstan', who: 'Dunstan', want: { fish: 'atlmackerel', n: 1 }, say: 'My niece wants to learn how to clean a fish for supper.', thanks: 'That is a good size for her board. I will sharpen the little knife.', barter: ['onion', 'lime'] },
+  { id: 'dunstan', who: 'Dunstan', want: { fish: 'lanesnapper', n: 1 }, say: 'My niece wants to learn how to clean a fish for supper.', thanks: 'That is a good size for her board. I will sharpen the little knife.', barter: ['onion', 'lime'] },
 ];
 export const POSTER_BY = Object.fromEntries(POSTERS.map((p) => [p.id, p]));
 
