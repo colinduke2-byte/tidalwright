@@ -257,7 +257,8 @@ export function createBeta({ state, menu, renderer, settings, get = () => window
   }
 
   function onKey(e) {
-    if (isAction(e, 'fps')) return;
+    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    if (!typing && isAction(e, 'fps')) return;
     e.stopImmediatePropagation();                       // typing here never reaches the game's keys
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) close(); return; }

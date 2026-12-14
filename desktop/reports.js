@@ -23,7 +23,9 @@ function hideHome(line, home) {
     const variants = new Set([home, home.replace(/\\/g, '/'), home.replace(/\//g, '\\')]);
     for (const v of variants) if (v.length > 2) s = s.split(v).join('~');
   }
-  return s.replace(/\b[A-Za-z]:\\Users\\(?:[^\\\r\n"'<>|:]+(?=\\)|[^\\\s"']+)/gi, '~').replace(/\/(?:Users|home)\/[^/\s"']+/g, '~');
+  return s.replace(/\b[A-Za-z]:\\{1,2}(?:Users|Documents and Settings)\\{1,2}[^\\\r\n"'<>|:]+/gi, '~').replace(/\/(?:Users|home)\/[^/\s"']+/g, '~')
+    // co-op room codes and Steam IDs / lobby ids (steam.js logs them): never in a report
+    .replace(/\btw-[a-z0-9]{4}\b/gi, 'tw-****').replace(/\b\d{15,20}\b/g, '[id]');
 }
 
 function createReports({ dir, logFile, home = '', now = () => new Date() }) {

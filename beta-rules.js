@@ -29,10 +29,15 @@ export function scrub(s) {
   // a URL to one of the game's files: keep the file name (and line) only. app://, http(s)://, blob:, file:
   t = t.replace(/\b(?:https?|app|file|blob:https?|blob:app):\/\/[^\s"'()<>]*?\/([\w.-]+\.(?:m?js|html|json))(?=[:)\s"'?#]|$)(?:\?[^\s"'()<>:]*)?/gi, '$1');
   t = t.replace(/\b(?:https?|app|file|blob):\/\/[^\s"'()<>]+/gi, '[link]');                    // any other link
-  t = t.replace(/\b[A-Za-z]:\\(?:Users|Documents and Settings)\\(?:[^\\\r\n"'<>|:]+(?=\\)|[^\\\s"']+)/gi, '~');   // C:\Users\<name> (a name may have spaces)
+  t = t.replace(/\b[A-Za-z]:\\{1,2}(?:Users|Documents and Settings)\\{1,2}[^\\\r\n"'<>|:]+/gi, '~');   // C:\Users\<name> (a name may have spaces; also JSON-escaped)
   t = t.replace(/(?:\/(?:Users|home)\/)[^/\s"']+/g, '~');                                          // /Users/<name>, /home/<name>
   t = t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]');
+  t = maskIds(t);
   return t;
+}
+/** Co-op room codes (tw-abcd) and long numbers such as Steam IDs and lobby ids: never in a report. */
+export function maskIds(s) {
+  return String(s).replace(/\btw-[a-z0-9]{4}\b/gi, 'tw-****').replace(/\b\d{15,20}\b/g, '[id]');
 }
 const clip = (s, n) => { const t = String(s); return t.length > n ? t.slice(0, Math.max(0, n - 1)) + '…' : t; };
 

@@ -50,6 +50,10 @@ ok('no feedback destination is set yet (Colin picks one: docs/BETA.md)', B.FEEDB
   ok('scrub keeps file names, drops tokens', s.includes('world.js:44:9') && !s.includes('SECRET') && !s.includes('abc123'), s);
   ok('scrub hides the Windows, Linux and Mac user folders', !/Colin|colin/.test(s) && s.includes('~\\AppData'), s);
   ok('scrub hides e-mail addresses and other links', s.includes('[email]') && !s.includes('example.com') && s.includes('[link]'), s);
+  const ids = B.scrub('[steam] hosting lobby 109775241234567890 for tw-ab12; invite to tw-zz9q from 76561198012345678 at C:\\Users\\Jo Smith');
+  ok('scrub masks co-op codes and Steam ids', !/ab12|zz9q|109775241234567890|76561198012345678/.test(ids) && ids.includes('tw-****') && ids.includes('[id]'), ids);
+  ok('scrub hides a user folder with a space at the end of a line', !/Smith|Jo/.test(ids), ids);
+  ok('scrub hides JSON-escaped user folders', !B.scrub('"C:\\\\Users\\\\Pat Lee\\\\x"').includes('Pat'), B.scrub('"C:\\\\Users\\\\Pat Lee\\\\x"'));
 }
 ok('errorText names the error and where it came from', /^TypeError: boom \(.*beta-node\.mjs/.test(B.errorText(new TypeError('boom'))), B.errorText(new TypeError('boom')));
 ok('errorText takes strings and odd values', B.errorText('plain') === 'plain' && B.errorText({ a: 1 }) === '{"a":1}' && B.errorText(null) === '');
@@ -102,6 +106,8 @@ ok('errorText takes strings and odd values', B.errorText('plain') === 'plain' &&
   ok('the log tail hides the user folder', tail.every((l) => !/Pat|pat/.test(l)) && tail[0].includes('~\\AppData'), tail[0]);
   ok('no log: an empty tail', createReports({ dir, logFile: join(dir, 'none.log') }).logTail() .length === 0);
   ok('hideHome also takes forward slashes', hideHome('C:/Users/Pat/x', 'C:\\Users\\Pat') === '~/x');
+  { const h = hideHome('steam: invite to tw-ab12 from 76561198012345678 lobby 109775241234567890', '');
+    ok('hideHome masks co-op codes and Steam ids in the log tail', !/ab12|7656119801|1097752412/.test(h) && h.includes('tw-****'), h); }
   rmSync(dir, { recursive: true, force: true });
 }
 

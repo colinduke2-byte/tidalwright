@@ -851,6 +851,13 @@ Left, for Colin to decide:
 - Found, not fixed: build-publish.py adds the `claude:viewport-fit-sides` meta by replacing `<title>Tidewright Sea Demo</title>`,
   which no longer matches the page title (it was "Tidewright · Demo 9.3" before this branch), so the publish copy has gone
   without that meta for a while. Make the replace match any title if the meta is still wanted.
+- Fable review: one blocking find, fixed before merge: the desktop log tail could carry co-op room codes and Steam IDs
+  (steam.js logs them); reports now show `tw-****` and `[id]`, and a user folder with a space at the end of a line or in
+  JSON-escaped form is hidden too. The fps key no longer toggles while typing in the panel. Notes for later (non-blocking):
+  scrubbing misses UNC paths, /root and install folders outside the user folder (main.js logs GAME_ROOT); only keydown is
+  swallowed while the panel is open (keyups reach the game, harmless today); any uncaught error on the web link, browser
+  extensions included, shows the one-time notice; Tab can leave the panel (no focus trap); check.mjs finds the
+  fromGameFrame guards by matching main.js's text, so a reformat fails it.
 - Tests: tests/beta/beta-node.mjs (new, node only), also run by tests/desktop/check.mjs, which now checks the report
   channels and that the desktop version equals the game's. All pass, with steam-coop.mjs and tests/ui/keys-lint.mjs.
 - Checks owed on Colin's PC:
