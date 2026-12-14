@@ -57,8 +57,9 @@ Launch options (in a terminal after the exe, or as Steam launch options):
 
 | Option | Effect |
 |---|---|
-| `--query=play=1&hour=21` | the page's query string, as on the web link (`?play=1` skips the title screen) |
+| `"--query=play=1&hour=21"` | the page's query string, as on the web link (`?play=1` skips the title screen); keep the quotes in a terminal because of the `&` |
 | `--devtools` | opens the developer tools (Ctrl+Shift+I toggles them); in dev mode Ctrl+Shift+I always works |
+| `--dev` | treats the packaged exe like `npm start` for the developer tools key (it still loads the packaged game) |
 | `--ignore-gpu-blocklist` | Chromium's own switch: draw on a GPU Chromium has blocklisted |
 
 ## Seams for the follow-on tasks
@@ -86,7 +87,7 @@ Check first that the chosen binding supports Electron 45 (TECH.md suggested stea
 
 ## Checks
 
-`node tests/desktop/check.mjs` (node only, about a second): the shell parses, every required file is packed, the
+`node tests/desktop/check.mjs` (node only, about a second; it re-stages desktop/build/game): the shell parses, every required file is packed, the
 protocol serves the right types and nothing outside the game folder, preload and ipc agree, every import, fetch, island
 generator and recording the game loads is in the staged copy, nothing from tests/ or docs/ ships, and Quit to desktop
 shows only in the desktop app.

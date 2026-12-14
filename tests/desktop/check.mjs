@@ -1,4 +1,5 @@
-// Desktop app checks (docs/DESKTOP.md): node tests/desktop/check.mjs   (node only: no browser, no Electron, no display)
+// Desktop app checks (docs/DESKTOP.md): node tests/desktop/check.mjs   (node only: no browser, no Electron, no display;
+// it runs stage.js, so it rewrites the git-ignored desktop/build/game)
 // What it proves without running the app:
 //   - every desktop/ file parses, and the main process only requires files that the build packs (electron-builder.yml)
 //   - the app:// protocol serves the game's files with the right types and never a file outside the game folder

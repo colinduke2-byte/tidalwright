@@ -55,12 +55,13 @@ function log(line) {
 }
 
 // WebGL drawn in software (Chromium's GPU blocklist, a missing driver) is far too slow for the game; the page is told
-// so it can say so. Status strings: 'enabled', 'enabled_readback', 'unavailable_software', 'disabled_software', ...
+// so it can say so. Status strings: 'enabled', 'enabled_readback', 'unavailable_software', 'disabled_software', and
+// 'disabled_off' / 'unavailable_off' (no WebGL at all: the game itself then fails to start and shows its error).
 function gpuInfo() {
   let st = {};
   try { st = app.getGPUFeatureStatus() || {}; } catch (e) { st = {}; }
   const webgl = st.webgl2 || st.webgl || 'unknown';
-  return { webgl, software: /software|unavailable|disabled/.test(webgl) };
+  return { webgl, software: /software/.test(webgl) };
 }
 
 function createWindow() {
@@ -110,7 +111,7 @@ if (gotLock) app.whenReady().then(() => {
   // Permissions: the game needs full screen (Settings and F9), pointer lock (the camera) and clipboard writes (the co-op
   // code). Everything else (camera, microphone, location, notifications, ...) is refused.
   const ALLOWED = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'keyboardLock']);
-  const fromGame = (origin) => typeof origin === 'string' && origin.startsWith(`${SCHEME}://${HOST}`);
+  const fromGame = (origin) => { try { const u = new URL(origin); return u.protocol === SCHEME + ':' && u.host === HOST; } catch (e) { return false; } };
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => cb(ALLOWED.has(permission) && fromGame(details.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => ALLOWED.has(permission) && fromGame(origin));
 

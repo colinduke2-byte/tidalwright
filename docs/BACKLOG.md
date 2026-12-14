@@ -723,6 +723,9 @@ Left, for Colin to decide:
   bundling or minifying: the modules load one by one from disk (TECH.md section 6 listed bundling as optional).
 - Found, not fixed: closing the window mid-game loses play since the last autosave (also true on the web link: no save on
   close); belongs to the saves task.
+- Review notes for later (Fable, non-blocking): protocol.js reads whole files and has no Range support, fine while sounds/
+  is empty but needed before long recordings or video; no CSP and no check of which frame sends an IPC message (one local
+  window, no iframes today).
 - Tests: tests/desktop/check.mjs (new, node only, all pass).
 - Checks owed on Colin's PC (Windows, from the repo): `cd desktop`, `npm install`, `npm run build:win`, then run
   desktop/dist/win-unpacked/Tidewright.exe:
@@ -738,6 +741,6 @@ Left, for Colin to decide:
   - a controller works as in Chrome (gamepad.js);
   - save, Quit to title, "Quit to desktop", start again: Continue shows the same day and coins; launching a second copy
     brings the open window forward instead;
-  - `Tidewright.exe --query=play=1` skips the title; `Tidewright.exe --devtools` opens the developer tools;
+  - `Tidewright.exe "--query=play=1"` skips the title; `Tidewright.exe --devtools` opens the developer tools;
   - the co-op code copy button (lobby) does not error (co-op itself plays solo until the Steam transport);
   - on a laptop with two GPUs, if available: the log's GPU line and the frame rate show the fast GPU in use.
