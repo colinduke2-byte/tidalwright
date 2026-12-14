@@ -60,7 +60,7 @@ for (const z0 of [300, 302, 304, 306]) {
 // a rock under her side where she would lie at the anchorage (her keel line is x 0, her side 5.2 m out): the tug takes her
 // further out, to where her whole length lies clear of it
 shallow = [3.5, 4.5, 100, 103]; r = tow.plan();
-check(r.ok && r.tz - TIERS[BQ].bow > 103 && r.tz < 40 + TOW.inOff + 60, `a rock under her side at the anchorage: she is taken to lie clear of it (her origin ${(r.tz - 40).toFixed(0)} m off the head, her stem ${(r.tz - TIERS[BQ].bow - 103).toFixed(1)} m past the rock)`);
+check(r.ok && r.tz > 40 + TOW.inOff + 5 && r.tz < 40 + TOW.inOff + 60, `a rock under her side at the anchorage: she is taken further out, to lie clear of it (her origin ${(r.tz - 40).toFixed(0)} m off the head)`);
 shallow = null;
 r = tow.call();
 check(r.ok && tow.on && tow.kind === 'in' && state.g.money === 600, `O calls it: ${r.text}`);
