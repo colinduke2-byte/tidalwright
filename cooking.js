@@ -24,6 +24,7 @@
 import SPECIES_DATA from './species/index.js';
 import { ZONE_PRICES, LOOT_PRICES } from './catch.js';
 import { normalizeTackle, tackleOk, addItem as addTackle } from './tackle.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the cooking skill starts the bar's mark further along
 
 // ═════════════════════════════ THE TABLE (every number the economy agent may tune) ═════════════════════════════
@@ -678,8 +679,8 @@ export function createCooking({ state, player, world, market, town, danger, home
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Space' && cookRun) { if (!e.repeat) takeOff(); e.preventDefault(); e.stopImmediatePropagation(); return; }
-    if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Space' && cookRun) {   // key-ok: the cooking panel's own key if (!e.repeat) takeOff(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
 

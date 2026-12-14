@@ -49,6 +49,7 @@ import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
 import { coopHub } from './coophome.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 
 // =============================================================================================
@@ -1230,7 +1231,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       + `${panelNote ? `<p class="note">${esc(panelNote)}</p>` : ''}<div class="row"><button data-a="close">Close</button></div></section>`;
     const f = panel.querySelector('button'); if (f) f.focus({ preventScroll: true });
   }
-  window.addEventListener('keydown', (e) => { if (!panel) return; if ((e.code === 'Escape' || e.code === 'KeyE') && !e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); closePanel(); } else if (!['Tab', 'Enter', 'Space'].includes(e.code)) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { if (!panel) return; if ((e.code === 'Escape' || isAction(e, 'interact')) && !e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); closePanel(); } else if (!['Tab', 'Enter', 'Space'].includes(e.code)) e.stopImmediatePropagation(); }, true);   // key-ok: the panel's own keys
   function openPen() { showPanel('pen'); }
   function openAquarium() { showPanel('aq'); }
   function penHTML() {

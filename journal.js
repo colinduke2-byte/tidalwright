@@ -27,6 +27,7 @@ import { ENCOUNTERS, EXTRA_SPECIES } from './encounters.js';
 import * as THREE from 'three';
 import { UI, UI_VARS } from './ui-style.js';
 import { ruleOf, rodCatchable, netCatchable, isEndangered } from './fight.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const ZONE_KINDS = [
   ['reef', 'Reef'], ['kelp', 'Kelp forest'], ['wreck', 'Wreck field'], ['flats', 'Seagrass flats'], ['open', 'Open ocean'], ['deep', 'Deep water'],
@@ -871,7 +872,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!isOpen) {
-      if (e.code === 'KeyJ' && !e.repeat && !typing(e.target)) { if (api.open()) { e.preventDefault(); e.stopImmediatePropagation(); } }
+      if (isAction(e, 'journal') && !e.repeat && !typing(e.target)) { if (api.open()) { e.preventDefault(); e.stopImmediatePropagation(); } }
       return;
     }
     if (/^F\d+$/.test(e.code)) return;
@@ -883,7 +884,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
       return;
     }
     const creatures = page === 'creatures' && cre, inTabs = !!(tgt && tgt.closest && tgt.closest('.twj-tabs'));
-    if (c === 'KeyJ') { e.preventDefault(); if (!e.repeat) api.close(); return; }
+    if (isAction(e, 'journal')) { e.preventDefault(); if (!e.repeat) api.close(); return; }
     if (c === 'Escape') { e.preventDefault(); if (e.repeat) return; if (creatures && ui.sel) backToList(); else api.close(); return; }
     if (c === 'Backspace' && creatures && ui.sel) { e.preventDefault(); backToList(); return; }
     if (c === 'Slash' && creatures && !ui.sel) { e.preventDefault(); qEl.focus(); return; }
@@ -893,7 +894,7 @@ export function createJournal({ state, player, camera, life = null, menu = null,
     if ((c === 'ArrowLeft' || c === 'ArrowRight') && creatures && ui.sel && !inTabs) { e.preventDefault(); stepSpecies(c === 'ArrowLeft' ? -1 : 1); return; }
     if (c === 'ArrowLeft' || c === 'ArrowRight') { e.preventDefault(); turn(c === 'ArrowLeft' ? -1 : 1); return; }
     if (c === 'ArrowUp' || c === 'ArrowDown') { e.preventDefault(); scroller.scrollBy({ top: c === 'ArrowUp' ? -80 : 80 }); return; }
-    if (c === 'Tab' || c === 'Enter' || c === 'Space' || c === 'NumpadEnter') return;   // buttons work as buttons
+    if (c === 'Tab' || c === 'Enter' || c === 'Space' || c === 'NumpadEnter') return;   // buttons work as buttons (key-ok: the panel's own keys)
     e.preventDefault();
   }
   // Closed: this listener (registered now, like it always was) catches J. Open: the early gate below has already handled the key.

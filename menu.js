@@ -6,7 +6,7 @@
 // The menu sets state.paused. Create it BEFORE the game's own key listeners if those are on window in the capture phase.
 import { SAVE_KEY } from './state.js';
 import { MODES, MODE_ORDER, newGameMode, saveKeyFor } from './modes.js';   // Normal, Survival, Wayfinder and Creative, chosen on the title screen (modes.js)
-import { ACTIONS, codeLabel, keyLabel, onBindingsChange } from './controls-settings.js';   // the player's keys (Settings, Keys)
+import { ACTIONS, codeLabel, keyLabel, onBindingsChange, isAction } from './controls-settings.js';   // the player's keys (Settings, Keys)
 export { keyFor, keyLabel, isAction, held } from './controls-settings.js';
 
 const CSS = `
@@ -396,19 +396,19 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
   window.addEventListener('keydown', (e) => {
     if (api.suspend) return;
     if (!open) {
-      if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && canOpen()) {
+      if ((e.code === 'Escape' || isAction(e, 'pause')) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && canOpen()) {
         e.preventDefault(); e.stopImmediatePropagation(); openPause();
       }
       return;
     }
-    if (e.code === 'F3') return;                                   // the graphics panel owns F3
+    if (isAction(e, 'fps')) return;                                   // the graphics panel owns F3
     if (typing(e.target) && e.code !== 'Escape') return;          // graphics panel controls handle their own keys (and stop them)
     e.stopImmediatePropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;               // browser shortcuts stay with the browser
     const c = e.code;
     root.classList.add('kb');
     if (c === 'Escape') { e.preventDefault(); if (!e.repeat) { if (typing(e.target) && e.target.blur) e.target.blur(); back(); } return; }
-    if (c === 'KeyP') { e.preventDefault(); if (!e.repeat && view === 'pause') closeMenu(); return; }
+    if (isAction(e, 'pause')) { e.preventDefault(); if (!e.repeat && view === 'pause') closeMenu(); return; }
     if (c === 'Tab' && view === 'settings') return;               // let Tab walk through the graphics panel
     if (view === 'controls' && (c === 'ArrowUp' || c === 'ArrowDown' || c === 'PageUp' || c === 'PageDown')) {
       e.preventDefault(); scroller.scrollBy({ top: (c.endsWith('Up') ? -1 : 1) * (c.startsWith('Page') ? scroller.clientHeight * 0.8 : 60) }); return;
@@ -416,13 +416,13 @@ export function createMenu({ state, settings, renderer, canOpen = () => true }) 
     if (c === 'ArrowUp' || c === 'ArrowLeft' || (c === 'Tab' && e.shiftKey)) { e.preventDefault(); move(-1); return; }
     if (c === 'ArrowDown' || c === 'ArrowRight' || c === 'Tab') { e.preventDefault(); move(1); return; }
     if (c === 'Home' || c === 'End') { e.preventDefault(); const f = focusables(); if (f.length) f[c === 'Home' ? 0 : f.length - 1].focus(); return; }
-    if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') {
+    if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') {   // key-ok: the menu's own keys
       e.preventDefault(); if (e.repeat) return;
       const a = document.activeElement;
       if (a && a.dataset && a.dataset.act && root.contains(a)) act(a.dataset.act); else { const f = focusables(); if (f[0]) f[0].focus(); }
       return;
     }
-    if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
+    if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();   // key-ok: the menu's own keys
   }, true);
 
   render();

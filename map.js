@@ -23,6 +23,7 @@ import { ISLANDS, ZONES, WORLD_HALF, zoneAt, inShape } from './atlas.js';
 import { CHARTS, chartById } from './charts.js';
 import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the hint on the flats)
 import * as THREE from 'three';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
 
 const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
@@ -732,7 +733,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   // Keys: M toggles; while open every game key is swallowed (keyup still passes so held keys release).
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyM') {
+    if (isAction(e, 'map')) {
       if (typing(e.target)) return;
       if (isOpen) { if (!e.repeat) api.close(); e.preventDefault(); e.stopImmediatePropagation(); }
       else if (!e.repeat && canOpen() && !state.paused) { e.preventDefault(); e.stopImmediatePropagation(); api.open(); }

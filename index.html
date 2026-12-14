@@ -74,14 +74,14 @@
 <div class="msg" id="msg"></div>
 <div class="aimdot" id="aimdot"></div>
 <div class="touch">
-  <button data-k="KeyW">▲</button><button data-k="Space">◎</button><button data-k="KeyS">▼</button>
-  <button data-k="KeyA">◀</button><span></span><button data-k="KeyD">▶</button>
+  <!-- key-ok: touch buttons send action tokens --><button data-k="KeyW">▲</button><button data-k="Space">◎</button><button data-k="KeyS">▼</button>
+  <button data-k="KeyA">◀</button><span></span><button data-k="KeyD">▶</button><!-- key-ok -->
 </div>
 <div id="err"></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
-import { createControlsSettings } from './controls-settings.js';   // first: its key remap layer must run before every other key listener
+import { createControlsSettings, actionCodes, isAction, held, hintKey, onBindingsChange, onDeviceChange, getDevice, padLabel } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
@@ -553,12 +553,15 @@ const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45
 const _origin = new THREE.Vector3();
 
 // Input
+// keys and pressed hold action tokens (the action's default code, controls-settings.js actionCodes), so a moved key reads as its
+// action everywhere: held(keys, 'forward'), pressed.has(...) through held(pressed, id). Keys that are no action (Esc, arrows) go in as they are.
 const keys = new Set(), pressed = new Set();
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];
-const down = (k) => { if (k === 'Space' && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
-window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); if (!e.repeat) down(e.code); });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];   // key-ok: tokens whose browser default (scrolling) is kept off
+const down = (k) => { if (k === 'Space' /* key-ok: the jump token */ && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
+window.addEventListener('keydown', (e) => { const ts = actionCodes(e.code); if (ts.some((k) => GAME_KEYS.includes(k))) e.preventDefault(); if (!e.repeat) for (const k of ts) down(k); });
+window.addEventListener('keyup', (e) => { for (const k of actionCodes(e.code)) keys.delete(k); });
 window.addEventListener('blur', () => keys.clear());
+onBindingsChange(() => keys.clear());   // a key moved while held: let everything go rather than leave a token stuck
 document.querySelectorAll('.touch button').forEach((b) => {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(b.dataset.k); });
   b.addEventListener('pointerup', () => keys.delete(b.dataset.k));
@@ -606,7 +609,12 @@ const ui = { wind: document.getElementById('windSpd'), boat: document.getElement
 const cache = { sail: null, hint: '', tool: '', depthLabel: '', breath: null, low: null, msg: '', msgOn: false, aim: false };
 let last = performance.now(), uiTimer = 0, lastMode = player.mode, lastTool = player.tool;
 
-const K = (k) => `<kbd>${k}</kbd>`;
+// K('E') prints the key the player has chosen for what E does by default, or the controller button while a controller is in use.
+const K = (k) => `<kbd>${hintKey(k)}</kbd>`;
+const pad = () => getDevice() === 'pad';
+const TOOLS = () => pad() ? `<kbd>${padLabel('tool')}</kbd>` : `${K('1')} ${K('2')} ${K('3')}`;   // the tool keys (one button cycles them on a controller)
+const MOVE = () => pad() ? K('W') : `${K('W')}${K('A')}${K('S')}${K('D')}`;          // the move keys (the left stick)
+const STEER = () => pad() ? `${K('A')} steer and trim` : `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim`;
 const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
 function hintFor() {
   const m = player.mode, N = player.near, rod = player.tool === 'rod', fishOn = fishing && fishing.active;
@@ -616,26 +624,26 @@ function hintFor() {
   const camTool = player.tool === 'camera';   // photocam.js: tool 3
   const act = camTool ? `${K('Left mouse')} raise the camera` : rod ? (fishing ? `${K('Left mouse')} hold to cast` : 'rod not available') : player.spearKit?.gear.mode === 'gun' ? `${K('Right mouse')} hold to aim · ${K('Left mouse')} shoot` : `${K('Left mouse')} hold to aim, release to throw`;
   const sh = (m === 'helm' || m === 'crew') && !fishOn && crew.stationHint ? crew.stationHint(K, act) : '';   // co-op: a crew station's own keys
-  if (sh) return `${sh} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+  if (sh) return `${sh} · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   if (m === 'helm') {
     const e = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + sbHint();   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
     if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    return `${STEER()} · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const board = '';
   const use = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + (m === 'crew' ? sbHint() : '');
   if (m === 'walk' || m === 'crew') {
     if (fishOn) return `Fishing: ${fishing.hint(K)}`;
     if (m === 'walk' && fly && fly.on) return `Fly fishing: ${fly.hint(K) || 'watch the flat'}`;
-    if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the ' + (cabins.plan.where || cabins.plan.room || 'cuddy') : `${K('W')}${K('A')}${K('S')}${K('D')} move about the ${cabins.plan?.where || cabins.plan?.room || 'cabin'}`}${use} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    if (m === 'crew') return `${K('W')}${K('A')}${K('S')}${K('D')} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
-    return `${K('W')}${K('A')}${K('S')}${K('D')} move · ${K('Shift')} run · ${act}${board}${use} · ${K('1')} ${K('2')} ${K('3')} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (m === 'crew' && player.indoors) return cabins.busy ? '' : `${cabins.plan?.sit ? 'Below in the ' + (cabins.plan.where || cabins.plan.room || 'cuddy') : `${MOVE()} move about the ${cabins.plan?.where || cabins.plan?.room || 'cabin'}`}${use} · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    if (m === 'crew') return `${MOVE()} walk the deck · ${act}${use} · ${K('Space')} jump over the side · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
+    return `${MOVE()} move · ${K('Shift')} run · ${act}${board}${use} · ${TOOLS()} tool · ${K('Tab')} bag · ${K('M')} map · ${cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu'}`;
   }
   const spear = rod ? `${K('1')} spear` : camTool ? `${act} · ${K('1')} spear` : act;
-  if (m === 'swim') return `${K('W')}${K('A')}${K('S')}${K('D')} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}`;
+  if (m === 'swim') return `${MOVE()} swim · ${K('Shift')} sprint (uses breath) · ${K('C')} duck-dive · ${spear}${board}`;
   const low = player.breathWarn ? ' · <span class="warn">low on air, surface!</span>' : '';
-  return `${K('W')}${K('A')}${K('S')}${K('D')} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
+  return `${MOVE()} swim where you look · ${K('C')} down · ${K('Space')} up · ${K('Shift')} fast (scares fish) · ${spear}${dive.light.owned ? ` · ${K('L')} light` : ''}${low}`;
 }
 
 // Weather: the host (or a solo player) runs it and shares it as w.wx; guests follow the host's. It must run before the boat.
@@ -690,7 +698,7 @@ function step(dt) {
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
-  if (pressed.has('KeyO') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
+  if (held(pressed, 'oars') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
   crew.update(dt, t, { keys, pressed });
   yard.update(dt, t);
   tow.update(dt, t);         // the tug moves her (boat.puppet), after crew.update

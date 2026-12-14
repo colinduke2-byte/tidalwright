@@ -21,6 +21,7 @@ import { zoneAt } from './atlas.js';
 import { sfx } from './sfx.js';
 import { TIERS, repairHooks } from './shipyard.js';
 import { setHullWear } from './patina.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { KITS, KIT_IDS, KIT_CAP, MEND_SECONDS, BOAT_COOLDOWN, PUMP_RATE, BUMP_MIN,
   groundHit, stormHit, draftOf, squat, SAND_GIVE, shallowWarning, boatHit, waterSpeedK, frayTrimK, cleanSave, cleanBoatDmg, applyHit, bilgeStep, useKit, pickKit, hitText } from './damage-rules.js';
 
@@ -232,10 +233,10 @@ export function createDamage({ world, state, boat, yard, player, net = null, mar
   // ───────── keys ─────────
   const typing = (e) => { const el = e.target; return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable); };
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyQ' || e.ctrlKey || e.metaKey || e.altKey || typing(e) || uiOpen() || state.paused || !aboard()) return;
+    if (!isAction(e, 'pump') || e.ctrlKey || e.metaKey || e.altKey || typing(e) || uiOpen() || state.paused || !aboard()) return;
     if (e.shiftKey) { if (!e.repeat) mend(); } else pumping = true;
   });
-  window.addEventListener('keyup', (e) => { if (e.code === 'KeyQ') pumping = false; });
+  window.addEventListener('keyup', (e) => { if (isAction(e, 'pump')) pumping = false; });
   window.addEventListener('blur', () => { pumping = false; });
 
   // ───────── the readout: only while there is something wrong ─────────

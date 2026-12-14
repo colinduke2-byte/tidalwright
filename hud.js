@@ -1,3 +1,4 @@
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 // Tidewright: the on-screen display as one layout. Step 1 of the interface pass:
 //   - the panels on the right (wind / boat / depth, coins / time / bag / hold, the sounder, the sail line, the lookout)
 //     sit in one column with one width, spacing, corner radius and type size, instead of each module placing its own;
@@ -231,7 +232,7 @@ export function createHud({ state, player, uiOpen = () => false, starNav = () =>
     return hidden;
   }
   const onKey = (e) => {
-    if (e.code !== 'KeyH' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!isAction(e, 'hud') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (state.paused || uiOpen()) return;
     toggle();

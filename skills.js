@@ -17,6 +17,7 @@
 // Game part: createSkills({ state, player, boat, menu, activities }) -> { update(dt), trimNote(), open(), close(), isOpen, data() }.
 // Saved in state.g.skills (old saves have none: everyone starts at 50%).
 import { UI_VARS, UI_BASE_CSS, UI_SCALE_CSS, scalePx } from './ui-style.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 // ═════════════════════════════ THE TABLE (every number the economy agent may tune) ═════════════════════════════
 export const SKILL_TABLE = {
@@ -169,7 +170,7 @@ export function createSkills({ state, player, boat, menu = null, activities = nu
     return true;
   }
   function close() { if (!isOpen) return; isOpen = false; if (root) root.remove(); root = null; state.paused = wasPaused; if (menu && menu.open && wasPaused && !menu.isOpen) menu.open(); }
-  if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (!isOpen) return; if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) close(); e.preventDefault(); } e.stopImmediatePropagation(); }, true);
+  if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (!isOpen) return; if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); } e.stopImmediatePropagation(); }, true);
   const entry = { label: 'Skills', get sub() { const R = S(); return SKILLS.map((s) => `${s.name} ${Math.round(levelOf(R, s.id) * 100)}%`).join(', '); }, show: (v) => v === 'pause',
     run: () => { if (menu.close) menu.close(); open(); } };
   if (menu && Array.isArray(menu.extras)) { menu.extras.push(entry); if (menu.refresh) menu.refresh(); }

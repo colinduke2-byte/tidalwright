@@ -27,6 +27,7 @@ import { RIG, HULL_MASK_N, refitBoatModel, drawExtraRig, sailNormals, C as SHIP_
 import { createMainClearance } from './ocean.js';
 import { isLiveItem, tankHasRoom } from './galley.js';
 import { FLEET, stepFlaps, catProfile } from './fleet.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
@@ -615,10 +616,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isOpen || state.paused || uiOpen()) return;
     const tag = e.target && e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (!aboard()) return;
-    if (e.code === 'KeyG' && player.mode === 'helm' && (!boat.crewStation || boat.crewStation === 'helm')) selectSail();   // (at a sheet station, W and S are that sheet's)
-    else if (e.code === 'KeyV') toggleVane();
-    else if (e.code === 'KeyB') fireSignal();
-    else if (e.code === 'KeyZ') sleepAboard();
+    if (isAction(e, 'sailGroup') && player.mode === 'helm' && (!boat.crewStation || boat.crewStation === 'helm')) selectSail();   // (at a sheet station, W and S are that sheet's)
+    else if (isAction(e, 'vane')) toggleVane();
+    else if (isAction(e, 'flare')) fireSignal();
+    else if (isAction(e, 'sleep')) sleepAboard();
   });
 
   // ───────── signal flares (B): mine, and those of friends ─────────
@@ -1006,10 +1007,10 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
     const typing = e.target && e.target.tagName === 'INPUT';
-    if (e.code === 'Escape' || (e.code === 'KeyE' && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
+    if (e.code === 'Escape' || (isAction(e, 'interact') && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
     else if (typing) { if (e.code === 'Enter') act('rename', {}); }
     else if (e.target && e.target.tagName === 'SELECT' && /^Arrow(Up|Down)$/.test(e.code)) { /* the list changes its own choice */ }
-    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') {   // key-ok: the panel's own tab keys tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
       const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
       if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();

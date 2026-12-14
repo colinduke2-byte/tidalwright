@@ -15,6 +15,7 @@
 // it and its name, height above the horizon and bearing are shown (read five times a second from stars.altAz).
 import { STARS, NAMED, LINES } from './stars-data.js';
 import { LATITUDE_DEG } from './stars.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const D2R = Math.PI / 180;
 const eq = (i) => { const ra = STARS[i * 4] * D2R, de = STARS[i * 4 + 1] * D2R; return [Math.cos(de) * Math.cos(ra), Math.cos(de) * Math.sin(ra), Math.sin(de)]; };
@@ -135,7 +136,7 @@ export function createStarNav({ state, stars, journal = null, camera = null, uiO
   if (journal && journal.addPage) journal.addPage(page);
 
   const onKey = (e) => {
-    if (e.code !== 'KeyK' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state.paused || uiOpen()) return;
+    if (!isAction(e, 'stars') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state.paused || uiOpen()) return;
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     api.press();
   };

@@ -24,6 +24,7 @@
 // warm near the surface and blue and dim deep; things fade into the water with distance; caustics fade with depth.
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { HULL_GLSL, RAIN_GLSL } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
 
@@ -588,7 +589,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
 
   // ───────────── input: L toggles the dive light ─────────────
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyL' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!isAction(e, 'light') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (state?.paused || uiOpen()) return;
     light.toggle();

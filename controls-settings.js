@@ -3,31 +3,50 @@
 // Keys. Every key in the Controls table can be moved to another key in Settings (Keys). The bindings live in localStorage
 // under their own key (KEYS_STORAGE), apart from the game save. A bad or missing entry falls back to the default key.
 //
-// How the game sees a moved key. The game's thirty-odd input sites check the default key codes (KeyX for the anchor and so
-// on). This module is imported first in index.html, so its window capture listeners run before every other key listener:
-// a press on a moved key is stopped and sent on again as the same event carrying the action's default code, and a press on
-// a default key whose action has moved elsewhere is dropped. So after this layer an event for an action always carries that
-// action's default code, wherever it is read. With the default keys nothing is touched at all.
+// How the game reads a key. Every input site asks for an action, never for a letter: isAction(event, id) for a keyboard event
+// (true for the key the player chose, or one of the action's fixed extras), held(keys, id) for index.html's set of held keys.
+// index.html fills that set through actionCodes(code), which turns the physical key into the default codes of the actions
+// it stands for, so the set holds action tokens (KeyW means "forward", wherever forward now is). Keys that are not an action
+// (Esc, Enter, the arrows in a panel, a panel's own 1 to 4) are read as they are, and a rebind never touches them. A test
+// (tests/ui/keys-lint.mjs) fails if a module reads an action's default key directly.
 //
-//   import { keyFor, keyLabel, isAction, held, bindings } from './controls-settings.js';
+//   import { keyFor, keyLabel, isAction, held, actionCodes, bindings } from './controls-settings.js';
 //   keyFor('anchor')          -> 'KeyX' (the physical key the player has chosen; for hints and display)
 //   keyLabel('anchor')        -> 'X'
-//   isAction(event, 'anchor') -> true for a keydown or keyup meant for that action (use this in new code, not e.code)
-//   held(keys, 'forward')     -> true while that action's key is down, for a Set of codes like index.html's `keys`
+//   isAction(event, 'anchor') -> true for a keydown or keyup of the player's anchor key
+//   held(keys, 'forward')     -> true while that action is held, for a Set filled through actionCodes (index.html's `keys`)
+//   actionCodes('Semicolon')  -> ['KeyX'] when the anchor is on ;, [] for a default key whose action moved away
+//   hintKey('E')              -> the label a hint should show for the key printed as E: the chosen key, or the controller
+//                                button while the player is using a controller
 //   bindings                  -> get, set, reset, resetAll, clashes, subscribe (see createBindings)
+//
+// Hold or toggle (Settings, Keys): run, dive down and the bilge pump can be set to toggle: one press holds the key down for the
+// game, the next lets it go (a latch below, ahead of every other key listener). Aiming the speargun (right mouse) toggles in
+// player.js, which asks toggleOn('aim').
 //
 // Accessibility (Settings, Accessibility): mouse sensitivity and invert Y (kept by camera.js, also used by photocam.js),
 // larger text (HUD and panels at 100, 125 or 150 percent), captions for town voice lines (barks.js), and colour-blind-safe
 // map markers (map.js). Kept in localStorage under ACCESS_STORAGE; every option applies at once.
 //
-// This file imports nothing from the game on purpose: it must be evaluated before any module that adds a key listener.
+// This file imports nothing from the game on purpose: it must be evaluated before any module that adds a key listener
+// (the rebind capture and the hold-or-toggle latch must see a key first).
 
 export const TUNING = {
   captionSeconds: 6,          // how long a caption stays up
   captionMax: 3,              // captions shown at once (the oldest goes first)
   textSizes: [1, 1.25, 1.5],  // the Larger text choices
   menuZoomWithText: true,     // the pause menu column grows with the text size too
+  barkPx: 12.5, barkNamePx: 11, barkWidth: 230,   // the speech bubbles at 100 % (barks.js); Larger text scales all three
 };
+// Actions that can be set to toggle instead of hold (Settings, Keys). key: true when it is a keyboard action (latched here);
+// aim is the right mouse button and toggles in player.js.
+export const HOLD_TOGGLE = [
+  { id: 'sprint', name: 'Run and swim fast', key: true },
+  { id: 'dive', name: 'Dive down', key: true },
+  { id: 'pump', name: 'Bilge pump', key: true },
+  { id: 'aim', name: 'Aim the speargun (right mouse button, or LT)', key: false },
+];
+export const HOLD_STORAGE = 'tidewright.hold.v1';
 export const KEYS_STORAGE = 'tidewright.keys.v1';
 export const ACCESS_STORAGE = 'tidewright.access.v1';
 
@@ -104,8 +123,8 @@ export function codeLabel(code) {
   if (code === 'PageDown') return 'Page Down';
   return code;
 }
-// the `key` value a keyboard would give for the code (for the re-sent event)
-function keyValue(code, shift) {
+// the `key` value a keyboard would give for the code (for the key-ups this file and gamepad.js send)
+export function keyValue(code, shift) {
   if (/^Key[A-Z]$/.test(code)) return shift ? code.slice(3) : code.slice(3).toLowerCase();
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
   if (code === 'Space') return ' ';
@@ -201,32 +220,131 @@ if (hasWindow && bindings.problems.length) console.warn('Saved keys: some entrie
 export const keyFor = (id) => bindings.get(id);
 /** The key for an action as the player reads it ('X'). */
 export const keyLabel = (id) => bindings.label(id);
-/** True when a keyboard event (after the remap layer) is for the action. */
-export function isAction(e, id) { const a = BY_ID[id]; return !!(a && e && (e.code === a.def || (a.fixed && a.fixed.includes(e.code)))); }
-/** True while the action's key is down, for a Set of codes filled from keydown/keyup (index.html `keys`). */
+/** True when a keyboard event is for the action: the player's key for it, or one of its fixed extras. */
+export function isAction(e, id) {
+  const a = BY_ID[id]; if (!a || !e) return false;
+  return e.code === bindings.get(id) || !!(a.fixed && a.fixed.includes(e.code));
+}
+/** The action tokens a physical key stands for (index.html stores these in `keys` and `pressed`): the default codes of the
+ *  actions on the key, [] for a default key whose action moved away, or [code] for a key that is no action (Esc, arrows). */
+export function actionCodes(code) {
+  const ids = bindings.usersOf(code);
+  if (ids.length) return [...new Set(ids.map((id) => BY_ID[id].def))];
+  const owner = DEF_OWNER[code];
+  return owner && bindings.get(owner) !== code ? [] : [code];
+}
+/** actionCodes(code) kept to the tokens of the given actions (a module's own held-key set, e.g. a telescope's W A S D). */
+export function tokensFor(code, ids) {
+  const want = new Set(); for (const id of ids) { const a = BY_ID[id]; if (a) { want.add(a.def); for (const c of a.fixed || []) want.add(c); } }
+  return actionCodes(code).filter((t) => want.has(t));
+}
+/** True while the action is held, for a Set filled through actionCodes (index.html `keys`). */
 export function held(keys, id) { const a = BY_ID[id]; if (!a || !keys) return false; if (keys.has(a.def)) return true; if (a.fixed) for (const c of a.fixed) if (keys.has(c)) return true; return false; }
+/** True when a Set filled through actionCodes holds a press of the action this step (index.html `pressed`). */
+export const pressedAction = held;
 export const onBindingsChange = (f) => bindings.subscribe(f);
 
-// ---- the remap layer (window, capture phase, registered while this module is evaluated: before any other key listener)
-const resent = typeof WeakSet === 'function' ? new WeakSet() : null;
+// ---- hold or toggle (pure part)
+/** The hold-or-toggle choices, pure. storage: localStorage or null. */
+export function createHoldToggle({ storage = null, key = HOLD_STORAGE } = {}) {
+  const on = new Set(); const subs = new Set();
+  try {
+    const o = JSON.parse((storage && storage.getItem(key)) || 'null');
+    if (o && typeof o === 'object') for (const h of HOLD_TOGGLE) if (o[h.id] === 'toggle') on.add(h.id);
+  } catch (e) { /* a damaged entry: hold everywhere */ }
+  const save = () => { try { storage && storage.setItem(key, JSON.stringify(Object.fromEntries(HOLD_TOGGLE.map((h) => [h.id, on.has(h.id) ? 'toggle' : 'hold'])))); } catch (e) { /* storage blocked */ } };
+  return {
+    isToggle: (id) => on.has(id),
+    set(id, toggle) { if (!HOLD_TOGGLE.some((h) => h.id === id)) return false; if (toggle) on.add(id); else on.delete(id); save(); for (const f of subs) { try { f(id); } catch (e) { console.error(e); } } return true; },
+    subscribe(f) { subs.add(f); return () => subs.delete(f); },
+    get list() { return HOLD_TOGGLE.map((h) => ({ ...h, toggle: on.has(h.id) })); },
+  };
+}
+export const holdToggle = createHoldToggle({ storage: store });
+/** True when the player has set the action to toggle (player.js asks this for 'aim'). */
+export const toggleOn = (id) => holdToggle.isToggle(id);
+
+/** The keyboard latch for toggled actions, pure: feed it key events in order; it says what the game should see.
+ *  step(type, code, repeat) -> 'pass' | 'swallow' | 'release' (swallow this event and send the game a key-up for code). */
+export function createLatch(toggleFor) {
+  const latched = new Set(), releasing = new Set();
+  return {
+    step(type, code, repeat) {
+      if (type === 'keydown') {
+        if (releasing.has(code)) return 'swallow';
+        if (latched.has(code)) { if (repeat) return 'swallow'; latched.delete(code); releasing.add(code); return 'release'; }
+        if (!repeat && toggleFor(code)) latched.add(code);
+        return 'pass';
+      }
+      if (releasing.delete(code)) return 'swallow';
+      if (latched.has(code)) return 'swallow';
+      return 'pass';
+    },
+    /** Let every latched key go (focus lost, a rebind): the codes to send a key-up for. */
+    clear() { const out = [...latched]; latched.clear(); releasing.clear(); return out; },
+    get latched() { return [...latched]; },
+  };
+}
+const keyToggles = (code) => { for (const h of HOLD_TOGGLE) if (h.key && holdToggle.isToggle(h.id) && (bindings.get(h.id) === code || (BY_ID[h.id].fixed || []).includes(code))) return true; return false; };
+export const latch = createLatch(keyToggles);
+
+// ---- the device in use and the labels hints show
+let device = 'keys';                 // 'keys' or 'pad': the last thing the player touched
+const devSubs = new Set();
+let padLabels = {};                  // action id -> controller button name, from gamepad.js
+/** gamepad.js: the button names for the actions ({ interact: 'X', ... }). */
+export function setPadLabels(map) { padLabels = map && typeof map === 'object' ? { ...map } : {}; }
+export function setDevice(d) { if (d !== 'keys' && d !== 'pad') return; if (d === device) return; device = d; for (const f of devSubs) { try { f(d); } catch (e) { console.error(e); } } }
+export const getDevice = () => device;
+/** The controller button for an action (or 'tool', 'use', 'aim'), or '' when there is none. */
+export const padLabel = (id) => padLabels[id] || '';
+export const onDeviceChange = (f) => { devSubs.add(f); return () => devSubs.delete(f); };
+// the label a hint prints for a key (as written in the game's hint text) -> the action it stands for
+const LABEL_ACTION = Object.fromEntries(ACTIONS.map((a) => [codeLabel(a.def), a.id]));
+// labels in hint text that are no action's default key but have a controller button
+const PAD_ALIAS = { 'Left mouse': 'use', 'Right mouse': 'aim', Tab: 'bag', Esc: 'pause' };
+/** The label a hint should show for a key the game's text writes as `label` ('E', 'Space', 'Left mouse'): the player's
+ *  chosen key, or the controller button while the player is on a controller. Labels that are no action come back as they are. */
+export function hintKey(label) {
+  const id = LABEL_ACTION[label];
+  if (device === 'pad') {
+    const p = padLabels[id || PAD_ALIAS[label]];
+    if (p) return p;
+  }
+  return id ? bindings.label(id) : label;
+}
+/** The hint for an action by id: hintKey for its key. */
+export const hintFor = (id) => (device === 'pad' && padLabels[id]) || bindings.label(id);
+/** `<kbd>` with the live label, for modules that write their own hints. */
+export const kbd = (label) => `<kbd>${hintKey(label)}</kbd>`;
+
+// ---- the window listeners (capture phase, registered while this module is evaluated: before any other key listener)
 let captureHook = null;          // the settings row waiting for a key: (event) => void
 const isTyping = (t) => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color)$/i.test(t.type || '')) || t.tagName === 'SELECT');
-function remap(e) {
-  if (resent && resent.has(e)) return;
-  if (captureHook) { captureHook(e); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-  const targets = bindings.targetsFor(e.code);
-  if (!targets) return;
-  e.stopImmediatePropagation(); e.preventDefault();
-  const to = e.target && e.target.dispatchEvent ? e.target : window;
-  for (const code of targets) {
-    const ev = new KeyboardEvent(e.type, { code, key: keyValue(code, e.shiftKey), repeat: e.repeat, shiftKey: e.shiftKey, ctrlKey: false, altKey: false, metaKey: false,
-      bubbles: true, cancelable: true, composed: true });
-    resent && resent.add(ev);
-    to.dispatchEvent(ev);
-  }
+const ours = typeof WeakSet === 'function' ? new WeakSet() : null;   // key-ups this file sends
+function sendUp(code, to) {
+  if (typeof KeyboardEvent !== 'function') return;
+  const ev = new KeyboardEvent('keyup', { code, key: keyValue(code, false), bubbles: true, cancelable: true, composed: true });
+  ours && ours.add(ev);
+  (to && to.dispatchEvent ? to : window).dispatchEvent(ev);
 }
-if (hasWindow) { window.addEventListener('keydown', remap, true); window.addEventListener('keyup', remap, true); }
+function firstLook(e) {
+  if (ours && ours.has(e)) return;
+  if (captureHook) { captureHook(e); return; }
+  if (e.isTrusted) setDevice('keys');
+  if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+  const r = latch.step(e.type, e.code, e.repeat);
+  if (r === 'pass') return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  if (r === 'release') sendUp(e.code, e.target);
+}
+function letGo() { for (const c of latch.clear()) sendUp(c, document.activeElement || document.body); }
+if (hasWindow) {
+  window.addEventListener('keydown', firstLook, true); window.addEventListener('keyup', firstLook, true);
+  window.addEventListener('blur', letGo);
+  bindings.subscribe(letGo); holdToggle.subscribe(letGo);
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || e.pointerType === 'pen') setDevice('keys'); }, true);
+}
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Accessibility options (pure part).
@@ -302,7 +420,10 @@ const CSS = `
 `;
 const textCss = (uiPx) => TUNING.textSizes.filter((s) => s !== 1).map((s) => {
   const p = String(Math.round(s * 100));
-  return `:root[data-twset-text="${p}"] { --ui-px: calc(${uiPx} * ${s}); }` + (TUNING.menuZoomWithText ? `\n:root[data-twset-text="${p}"] .twm-col { zoom: ${s}; }` : '');
+  return `:root[data-twset-text="${p}"] { --ui-px: calc(${uiPx} * ${s}); }` + (TUNING.menuZoomWithText ? `\n:root[data-twset-text="${p}"] .twm-col { zoom: ${s}; }` : '')
+    + `\n:root[data-twset-text="${p}"] .twj { --u: calc(clamp(14.5px, min(0.98vw, 1.74vh), 30px) * ${s}); }`   // the journal (journal.js sizes everything in --u)
+    + `\n:root[data-twset-text="${p}"] .twbk { font-size: ${+(TUNING.barkPx * s).toFixed(2)}px; max-width: ${Math.round(TUNING.barkWidth * s)}px; }`   // speech bubbles (barks.js)
+    + `\n:root[data-twset-text="${p}"] .twbk b { font-size: ${+(TUNING.barkNamePx * s).toFixed(2)}px; }`;
 }).join('\n');
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -414,11 +535,17 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
         <div class="twg-note twg-full">Colour-blind safe gives each kind of place its own shape and colour.</div></div>
       <h3>Keys</h3>
       <div id="twsetKeys">
-        <p class="twg-note">To change a key, click it, then press the new one. Esc cancels. Mouse buttons cannot be changed.</p>
+        <p class="twg-note">To change a key, click it, then press the new one. Esc cancels. Mouse buttons cannot be changed. Hints on screen show the key you choose.</p>
         ${keyRows()}
         <p class="twset-msg" role="status" aria-live="polite"></p>
         <button type="button" class="twset-btn" id="twsetReset">Reset all keys to the defaults</button>
-      </div>`;
+      </div>
+      <div class="twset-group">Hold or toggle</div>
+      ${HOLD_TOGGLE.map((h) => `<div class="twg-row"><label for="twsetHold-${h.id}">${esc(h.name)}</label>
+        <select id="twsetHold-${h.id}" data-hold="${h.id}"><option value="hold">Hold</option><option value="toggle">Toggle</option></select></div>`).join('')}
+      <div class="twg-note twg-full">Toggle: press once to start, press again to stop.</div>
+      <h3>Controller</h3>
+      <div id="twsetPad"><p class="twg-note">Plug in or switch on a controller and press any button. Its look speed uses Mouse sensitivity and Invert Y above.</p></div>`;
     panel.appendChild(sec);
     msgEl = sec.querySelector('.twset-msg');
     for (const row of sec.querySelectorAll('.twset-key')) rowsById.set(row.dataset.id, row);
@@ -432,7 +559,8 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     text.addEventListener('change', (e) => { const v = Number(text.value); if (TUNING.textSizes.includes(v)) opts.text = v; saveOpts(); applyText(); blur(e); });
     capsEl.addEventListener('change', (e) => { opts.captions = capsEl.checked; saveOpts(); blur(e); });
     marks.addEventListener('change', (e) => { opts.markers = marks.value === 'safe' ? 'safe' : 'standard'; saveOpts(); applyMarkers(); blur(e); });
-    syncAccess(); syncKeys(); adoptLook();
+    for (const sel of sec.querySelectorAll('select[data-hold]')) sel.addEventListener('change', (e) => { holdToggle.set(sel.dataset.hold, sel.value === 'toggle'); blur(e); });
+    syncAccess(); syncKeys(); syncHold(); adoptLook();
     // camera.js adds its sensitivity and invert rows to the panel a moment later: bring them under Accessibility
     new MutationObserver(adoptLook).observe(panel, { childList: true });
     return true;
@@ -442,6 +570,8 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     const box = sec.querySelector('.twset-look');
     for (const id of ['twcSens', 'twcInv']) { const el = document.getElementById(id), row = el && el.closest('.twg-row'); if (row && row.parentNode !== box) box.appendChild(row); }
   }
+  function syncHold() { if (sec) for (const sel of sec.querySelectorAll('select[data-hold]')) sel.value = holdToggle.isToggle(sel.dataset.hold) ? 'toggle' : 'hold'; }
+  holdToggle.subscribe(syncHold);
   function syncAccess() {
     if (!sec) return;
     sec.querySelector('#twsetText').value = String(opts.text); sec.querySelector('#twsetCaps').checked = opts.captions; sec.querySelector('#twsetMarks').value = opts.markers;
@@ -468,6 +598,8 @@ export function createControlsSettings({ cam = null, map = null, setHudTextScale
     /** Start waiting for a key for an action, as a click on its row does (tests). */
     rebind: (id) => { if (BY_ID[id] && build()) startWaiting(id); },
     get waiting() { return waiting; },
-    bindings,
+    bindings, holdToggle,
+    /** The Controller box in Settings (gamepad.js adds its rows), or null before the panel exists. */
+    get padBox() { return sec ? sec.querySelector('#twsetPad') : null; },
   };
 }

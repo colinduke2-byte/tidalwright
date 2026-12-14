@@ -43,6 +43,7 @@ import { audio } from './audio.js';
 import { cleanCook } from './cooking.js';
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';
 import { GHOSTS } from './regatta-ghosts.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -631,7 +632,7 @@ export function createRegatta({ scene, state, boat, player = null, ocean = null,
   }
   function refresh() { if (boardEl) boardEl.innerHTML = boardHtml(); }
   function close() { if (!boardEl) return; boardEl.remove(); boardEl = null; state.paused = wasPaused; }
-  window.addEventListener('keydown', (e) => { if (boardEl && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
+  window.addEventListener('keydown', (e) => { if (boardEl && (e.code === 'Escape' || isAction(e, 'interact'))) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
 
   function friendsBest(cid) {
     const out = [];

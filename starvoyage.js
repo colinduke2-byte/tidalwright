@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { STARS, NAMED } from './stars-data.js';
 import { nightAt, keyDirAt } from './sky.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 const DAY = 20 * 60, D2R = Math.PI / 180;
 const MAX_FIXES = 3, FIX_COOLDOWN = 60;      // sextant fixes per voyage, and seconds between them
@@ -260,11 +261,11 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
     el.style.display = 'block';
   }
   const onKey = (e) => {
-    if (e.code === 'KeyU' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !state.paused && !uiOpen() && job()) {
+    if (isAction(e, 'starFix') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !state.paused && !uiOpen() && job()) {
       const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const r = takeFix(); if (!r.ok && journal && journal.toast) journal.toast(r.text, 5); sig = ''; renderPanel(job()); return;
     }
-    if (e.code !== 'KeyN' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state.paused || uiOpen() || !job()) return;
+    if (!isAction(e, 'giveUp') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || state.paused || uiOpen() || !job()) return;
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     const r = giveUp(); if (!r.done && journal && journal.toast) journal.toast(r.text, 5); sig = ''; renderPanel(job());
   };

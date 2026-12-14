@@ -16,6 +16,7 @@
 // (the head lamp) and Shift and L (change the hand lamp).
 // Save: state.g.lamps = { v, own: { wide: 1, ... }, cur: the hand lamp in use ('std': the market's dive light; null: none yet) }.
 import { SHARED } from './shared.js';
+import { isAction } from './controls-settings.js';   // the player's chosen keys
 
 // ═════════════════════════════ numbers (one place, for the economy agent) ═════════════════════════════
 // price: coins in the market's Dive lamps tab (the draft's prices). Beam shape for the hand lamps: reach (m the light carries on
@@ -136,7 +137,7 @@ export function createDiveLights({ state, dive, player, market = null, world = n
 
   // keys: L above water lights the head lamp; Shift and L changes the hand lamp (dive.js keeps L under water)
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyL' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!isAction(e, 'light') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (state.paused || uiOpen()) return;
     if (e.shiftKey) { e.stopImmediatePropagation(); cycle(); return; }
