@@ -22,8 +22,8 @@ check(takesTow(BQ) && TIERS.every((T, t) => t === BQ || !takesTow(t)), 'only the
 check(TOW.fee === 400 && TOW.speed > 1 && TOW.speed < 3 && TOW.inOff < TOW.out && TOW.near >= 400, `a ${TOW.fee} coin tow at ${TOW.speed} m/s, in to ${TOW.inOff} m off a dock head, out to ${TOW.out} m, within ${TOW.near} m`);
 check(/anchor off/i.test(NO_MOOR) && /tow/.test(NO_MOOR) && /too big/i.test(ROW_TIERS[BQ].noRow), 'she lies alongside no quay and rows no sweeps, and says why');
 
-let shallow = null;   // [x0, x1, z0, z1]: a bank in the way
-const world = { groundAt: (x, z) => (shallow && x > shallow[0] && x < shallow[1] && z > shallow[2] && z < shallow[3] ? -2 : (z < 40 ? -3 : -30)) };   // the dock stands in 3 m of water out to z 40
+let shallow = null, shelf = 0;   // shallow [x0, x1, z0, z1]: a bank in the way; shelf: 5.8 m of water out to z shelf
+const world = { groundAt: (x, z) => (shallow && x > shallow[0] && x < shallow[1] && z > shallow[2] && z < shallow[3] ? -2 : (z < 40 ? -3 : z < shelf && Math.abs(x) < 300 ? -5.8 : -30)) };   // the dock stands in 3 m of water out to z 40
 // one stone quay running out to sea along +z from (0, 0), 40 m long, both faces
 const berth = (s) => ({ id: `q:${s}`, name: 'test quay', ox: s * 2.25, oz: 0, ax: 0, az: 1, nx: s, nz: 0, a0: 0, a1: 40, y: 1, cleats: [], fenders: [] });
 const docking = { berths: () => [berth(1), berth(-1)] };
@@ -52,6 +52,15 @@ net.mode = 'host'; r = tow.call(); net.mode = 'solo';
 check(!r.ok && /solo/.test(r.text), `in co-op it says so ("${r.text}")`);
 shallow = [-200, 200, 200, 260]; r = tow.call();
 check(!r.ok && /too shallow/.test(r.text) && state.g.money === 1000, `over a bank it will not go ("${r.text}")`);
+// a spit of land 3 m wide across her way, between soundings 8 m apart: the old check sounded every 8 m and could miss it
+for (const z0 of [300, 302, 304, 306]) {
+  shallow = [-200, 200, z0, z0 + 3]; r = tow.call();
+  check(!r.ok && /too shallow/.test(r.text) && state.g.money === 1000, `over a 3 m spit at z ${z0} it will not go ("${r.text}")`);
+}
+// a rock under her side where she would lie at the anchorage (her keel line is x 0, her side 5.2 m out): the tug takes her
+// further out, to where her whole length lies clear of it
+shallow = [3.5, 4.5, 100, 103]; r = tow.plan();
+check(r.ok && r.tz > 40 + TOW.inOff + 5 && r.tz < 40 + TOW.inOff + 60, `a rock under her side at the anchorage: she is taken further out, to lie clear of it (her origin ${(r.tz - 40).toFixed(0)} m off the head)`);
 shallow = null;
 r = tow.call();
 check(r.ok && tow.on && tow.kind === 'in' && state.g.money === 600, `O calls it: ${r.text}`);
@@ -70,10 +79,43 @@ check(r.ok && tow.kind === 'out' && state.g.money === 200, `at the anchorage O t
 n = 0; while (tow.on && n < 30 * 900) { step(30); n += 30; }
 const dOut = Math.hypot(boat.position.x, boat.position.z - (40 + TOW.out));
 check(!tow.on && dOut < 4 && boat.anchorState === 'up', `out in open water ${TOW.out} m off the head (${dOut.toFixed(1)} m from it), her anchor up (${boat.anchorState})`);
+// land that rises ahead of her while she is towed (a falling tide): the tug stops short and she anchors where she is
+state.g.money = 1000; boat.position.set(30, boat.position.y, 420); step(2);
+r = tow.call(); step(30 * 5);
+check(r.ok && tow.on && tow.kind === "in", `towed in again (${r.text}; at ${boat.position.x.toFixed(0)}, ${boat.position.z.toFixed(0)})`);
+{ const P = boat.puppet, a = TIERS[BQ].bow + 6, x = P.x + Math.sin(P.h) * a, z = P.z + Math.cos(P.h) * a; shallow = [x - 4, x + 4, z - 4, z + 4]; step(30); }
+check(!tow.on && !boat.puppet && (boat.anchorState === 'dropping' || boat.anchorState === 'set') && /stops short/.test(said[said.length - 1]), `a bank rising ahead stops the tow, her anchor down ("${said[said.length - 1]}")`);
+shallow = null; boat.setAnchor && boat.setAnchor(false); step(30);
+// a shelf too shallow for her out to 85 m off the head (as the home dock's is, out to about 60 m): she lies with her stem
+// just clear of it, and the tug swings her round where she lies to take her out again. No part of her is ever over it.
+{
+  const T = TIERS[BQ], over = (P) => { for (let a = 0; a <= T.bow; a += 1) for (const o of [-T.beam / 2, 0, T.beam / 2]) { const x = P.x + Math.sin(P.h) * a + Math.cos(P.h) * o, z = P.z + Math.cos(P.h) * a - Math.sin(P.h) * o; if (world.groundAt(x, z) > -T.draught) return true; } return false; };
+  let bad = 0; const go = (max) => { let k = 0; while (tow.on && k < 30 * max) { step(1); k++; if (boat.puppet && over(boat.puppet)) bad++; } return k / 30; };
+  shelf = 40 + 85; state.g.money = 1000; boat.position.set(30, boat.position.y, 420); boat.heading = 2.5; step(2);
+  r = tow.call(); const sIn = go(600);
+  check(r.ok && !tow.on && boat.puppet == null && /lets go/.test(said[said.length - 1]), `with a shelf out to 85 m she is towed in (${r.text}; ${sIn.toFixed(0)} s, "${said[said.length - 1]}")`);
+  const stem = boat.position.z - T.bow * Math.abs(Math.cos(boat.heading));
+  check(stem > shelf && stem < shelf + 14, `to lie with her stem just clear of the shelf (${(stem - shelf).toFixed(1)} m)`);
+  step(30 * 5); r = tow.call(); const sOut = go(900);
+  check(r.ok && !tow.on && /open water/.test(said[said.length - 1]), `and the tug takes her out again (${r.text}; ${sOut.toFixed(0)} s, "${said[said.length - 1]}")`);
+  // a rock where her midbody would sweep as she is swung round at the start of a tow (her stem never crosses it)
+  let refused = 0, stopped = 0;
+  shelf = 0;
+  for (const [ox, oz] of [[-20, 2], [-14, 8], [-8, 14], [20, 2], [14, 8], [8, 14]]) {
+    boat.setAnchor && boat.setAnchor(false); boat.position.set(0, boat.position.y, 40 + 90); boat.heading = Math.PI; step(2);
+    const x0 = boat.position.x + ox, z0 = boat.position.z + oz; shallow = [x0 - 1.5, x0 + 1.5, z0 - 1.5, z0 + 1.5];
+    state.g.money = 1000; r = tow.call();
+    if (!r.ok) { refused++; continue; }
+    go(900); if (/stops short/.test(said[said.length - 1])) stopped++;
+  }
+  shallow = null; boat.setAnchor && boat.setAnchor(false);
+  check(bad === 0, `no part of her is ever towed over ground too shallow for her (${bad} frames; rocks in her swing: ${refused} refused, ${stopped} stopped short)`);
+  step(30);
+}
 // cast off half way, and a loaded game
 state.g.money = 1000; boat.position.set(30, boat.position.y, 420); step(2);
 r = tow.call(); step(30 * 10);
-check(tow.on && tow.call().ok && !tow.on && !boat.puppet, 'O again casts the tow off where she is');
+check(tow.on && tow.call().ok && !tow.on && !boat.puppet, `O again casts the tow off where she is (${r.text})`);
 r = tow.call(); listeners.load && listeners.load({});
 check(!tow.on && !boat.puppet, 'a loaded game has no tow');
 boat.position.set(3000, boat.position.y, 3000); step(2);

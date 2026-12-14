@@ -63,8 +63,10 @@ export const BARQUE = {
   live: 8,           // galley.js LIVE_SLOTS: live fish her tanks hold
   // ── below (cabins.js SPECS, as the brigantine's): the saloon aft under the chart house and on forward under her deck to the
   // bulkhead at 5.2, the galley along its starboard side; the hold forward of it under the after hatch, the jigger mast
-  // coming down through it; a bulkhead at 12.6 with an open doorway, and the half deck beyond it (the apprentices' berths)
-  cabin: { sole: 0.55, za: -0.41, zf: 5.2, xs: 0.6, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 1.0,
+  // coming down through it; a bulkhead at 12.6 with an open doorway, and the half deck beyond it (the apprentices' berths).
+  // head: her deck stands so high that the chart house roof is 3 m over the saloon's sole; a deckhead 2.55 m up closes it
+  // (with room for the chart on the step under the deck forward of it), the companion and skylight in wells to the roof
+  cabin: { sole: 0.55, za: -0.41, zf: 5.2, xs: 0.6, seat: 0.96, shelf: 1.41, berth: 1.0, ladder: 0.12, hatch: 0.58, walkZ1: 1.0, head: 2.55,
     fwd: { z1: 16.6, step: 0.1, name: 'hold', door: 'door', hatch: [9.6, 11.4], part: { z: 12.6, name: 'half deck', dx: 0.6 } } },
   // ── her lines and rig (ship.js RIG). Boat frame: +z forward, the stern at z -3.3, her stem at -3.3 + L. ──
   rig: {
