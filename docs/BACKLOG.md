@@ -498,6 +498,10 @@ Left, for Colin or a later species pass:
   unchanged); `tests/zone/eloop.mjs` (zero console errors); `tests/perf/views.mjs` plus a look at the frame time when you
   first come within about 1.2 km of Stillwater Rock (a one-off search of under 10 ms there, and again when the island loads);
   co-op with a guest at the seal pen (look in, hand a seal in, release one).
+- Left for later (from the review): the pens have no walls to bump into (neither has the Driftwood Key stand-in); a carer
+  you fetched stays with you if the animal frees itself or is gone before you get back (as before, but now there are two
+  carers); a dolphin in the kelp water still needs Driftwood Key's carer; the host shares only the first 12 animals across
+  both pens with a guest.
 
 ## Cold-water species (wip/p9-coldspecies, 14 December 2026)
 Done, from Colin's ask that cold-water animals live only in the cold region and that lobster has a warm and a cold kind:

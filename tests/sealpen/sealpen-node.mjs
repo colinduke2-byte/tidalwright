@@ -94,7 +94,7 @@ ok('carer: the seal pen is named in the texts', /Stillwater Rock/.test(WL.STATIO
   const player = { mode: 'walk', position: new THREE.Vector3(), prompt: '', indoors: false, say(s) { msgs.push(s); } };
   const camera = new THREE.PerspectiveCamera(), boat = { position: new THREE.Vector3(), speed: 0 };
   const scene = new THREE.Scene(), world = { groundAt: G, dock: { x: HOME.x, zroot: HOME.z - 10 }, islands: W.islands, obstaclesNear: W.obstaclesNear };
-  let netMode = 'solo'; const net = { get mode() { return netMode; } };
+  let netMode = 'solo', reqH = null; const net = { get mode() { return netMode; }, onRequest(f) { reqH = f; } };
   const wl = WL.createWildlife({ scene, camera, state, player, boat, ocean: { heightAt: () => 0 }, world, net });
   const R = () => wl.data().res, last = () => msgs[msgs.length - 1] || '';
   const step = (n = 3) => { for (let i = 0; i < n; i++) wl.update(0.1, i * 0.1); };
@@ -113,7 +113,7 @@ ok('carer: the seal pen is named in the texts', /Stillwater Rock/.test(WL.STATIO
   const home = use('carepen'); at(home.x, home.z);
   ok('flow: Driftwood Key\'s pen does not offer its carer for this seal', home.label === 'E look in the care pen', home.label);
   home.use(); wl.closePanel();
-  ok('flow: Driftwood Key\'s carer stays home and says where the seal\'s carer is', !wl.rescue.carer);
+  ok('flow: Driftwood Key\'s carer stays home', !wl.rescue.carer);
   at(up.x, up.z);
   const mesh = scene.getObjectByName('wildlife-sealpen');
   ok('flow: the seal pen is built when you come near, where its E spot is', mesh && mesh.visible && Math.hypot(mesh.geometry.boundingSphere.center.x - up.x, mesh.geometry.boundingSphere.center.z - up.z) < 4);
@@ -122,6 +122,7 @@ ok('carer: the seal pen is named in the texts', /Stillwater Rock/.test(WL.STATIO
   at(shoreAt.x + 1, shoreAt.z); ok('flow: back at the seal the carer gets to work', wl.rescue.act() === 'work');
   for (let i = 0; i < 40; i++) wl.update(0.1, i * 0.1);
   const pen = R().pen; ok('flow: the seal goes to the seal pen, the carer goes back', pen.length === 1 && WL.penOf(pen[0]) === 'kelp' && !wl.rescue.carer && !wl.rescue.active, JSON.stringify(pen));
+  ok('flow: the notebook says the seal went to the seal pen', R().log.some((e) => e.o === 'pen' && e.k === 'seal' && e.w === 'kelp'));
   ok('flow: the message names the seal pen', msgs.some((m) => /goes to the seal pen/.test(m)), msgs.slice(-3).join(' / '));
   ok('flow: Driftwood Key\'s pen does not show it', home.label === 'E look in the care pen');
   state.g.day += 5; state.g.time = 600;
@@ -151,7 +152,27 @@ ok('carer: the seal pen is named in the texts', /Stillwater Rock/.test(WL.STATIO
   at(up.x, up.z);
   ok('co-op: a guest at the seal pen is offered a look in it', up.label === 'E look in the seal pen', up.label);
   ok('co-op: a guest at Driftwood Key\'s pen is offered a look in it', home.label === 'E look in the care pen', home.label);
-  wl.openPen('kelp'); wl.closePanel(); cnet.mode = 'solo'; netMode = 'solo';
+  wl.openPen('kelp'); wl.closePanel();
+  // the host's side of a guest's requests: a seal handed in at the seal pen, an animal handed in by an older guest, releases
+  cnet.mode = 'host'; netMode = 'host';
+  const penBefore = R().pen.length;
+  reqH('p2', { k: 'wild', a: 'pen', w: 'seal', d: 6, p: 'kelp' });
+  reqH('p2', { k: 'wild', a: 'pen', w: 'pelican', d: 6, p: 'kelp' });   // not a cold rescue: Driftwood Key whatever the guest says
+  reqH('p2', { k: 'wild', a: 'pen', w: 'seal', d: 6 });                 // an older guest: Driftwood Key
+  const added = R().pen.slice(penBefore);
+  ok('co-op host: a seal handed in at the seal pen goes in it, anything else and an older guest\'s to Driftwood Key',
+    added.length === 3 && WL.penOf(added[0]) === 'kelp' && WL.penOf(added[1]) === 'home' && WL.penOf(added[2]) === 'home', JSON.stringify(added));
+  const lastPenLog = R().log.filter((e) => e.o === 'pen').slice(-3);
+  ok('co-op host: the notebook knows which pen', lastPenLog[0].w === 'kelp' && !lastPenLog[1].w && !lastPenLog[2].w, JSON.stringify(lastPenLog));
+  state.g.day += 6;
+  const kelpN = () => R().pen.filter((a) => WL.penOf(a) === 'kelp').length, homeN = () => R().pen.filter((a) => WL.penOf(a) === 'home').length;
+  let k0 = kelpN(), h0 = homeN(); reqH('p2', { k: 'wild', a: 'rel', w: 'seal', i: 0, p: 'kelp' });
+  ok('co-op host: a guest releasing at the seal pen lets a seal from the seal pen go', kelpN() === k0 - 1 && homeN() === h0);
+  k0 = kelpN(); h0 = homeN(); reqH('p2', { k: 'wild', a: 'rel', w: 'seal', i: 0, p: 'home' });
+  ok('co-op host: a guest releasing at Driftwood Key lets a seal from there go', kelpN() === k0 && homeN() === h0 - 1);
+  k0 = kelpN(); h0 = homeN(); reqH('p2', { k: 'wild', a: 'rel', w: 'seal', i: 0 });
+  ok('co-op host: an older guest\'s release (no pen named) still lets one go', kelpN() + homeN() === k0 + h0 - 1);
+  cnet.mode = 'solo'; netMode = 'solo';
 }
 
 // ---- before Stillwater Rock has loaded: the seal is still the seal pen's, but nothing is built or offered yet ----

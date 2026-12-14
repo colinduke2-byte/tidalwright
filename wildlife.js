@@ -92,8 +92,11 @@ export const WILD = {
   care: { days: { turtle: 4, seal: 4, pelican: 3, cormorant: 3, gull: 2, heron: 3 } },   // game days in the care pen
   // Phase 9: the seal pen on Stillwater Rock (sealPenSpot): its radius, how far from the Kelp steps jetty root it may stand
   // (searched every step m), the most m to the water, the ground it needs (height, flatness), how far it keeps from the
-  // outpost's buildings, and the distance its model is drawn within
-  sealPen: { r: 3.4, near: 70, step: 2, toSea: 18, ground: [0.6, 4.5], maxSlope: 0.22, clear: 8, drawR: 320 },
+  // outpost's buildings, and the distance its model is drawn within; flatR: the ring the flatness is read on; perM, slopeCost:
+  // the search's cost per m from the landing and per unit of slope; shed: the carer's shed (x, z in the pen's frame, radius);
+  // wakeR: within this many m of Stillwater Rock the place is searched (and again once the island has loaded)
+  sealPen: { r: 3.4, near: 70, step: 1.5, toSea: 18, ground: [0.6, 4.5], flatR: 2.6, maxSlope: 0.22, perM: 0.03, slopeCost: 6, clear: 8,
+    shed: [3.9, -3.4, 1.8], wakeR: 1400, drawR: 320 },
   aquarium: { stubPrice: 1800, perVisitor: 2, baseVisitors: 2, perSpecies: 2, perFish: 0.5, maxVisitors: 16, maxFish: 24,
     liveHours: 6, takingsCap: 400 },
 };
@@ -393,7 +396,7 @@ export function sealPenSpot(g, site, avoid = null) {
   const I = KELP_ISLE, P = WILD.sealPen; if (!I) return null;
   if (site === undefined) site = KELP_STEPS ? findSite(g, I, KELP_STEPS) : null;
   const keep = site ? [site, site.hut, site.stall, site.store, site.smoke, site.beacon].filter((q) => q && Number.isFinite(q.x)) : [];
-  const ring = [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6], [1.85, 1.85], [-1.85, 1.85], [1.85, -1.85], [-1.85, -1.85]];
+  const ring = []; for (let k = 0; k < 8; k++) ring.push([Math.sin(k / 8 * TAU) * P.flatR, Math.cos(k / 8 * TAU) * P.flatR]);
   let best = null, bs = Infinity;
   // the bearing to the nearest water within P.toSea m (the pen opens that way, the seal goes down to it), or null
   const seaward = (x, z) => { for (let r = 2; r <= P.toSea; r += 2) for (let k = 0; k < 16; k++) { const a = k / 16 * TAU; if (g(x + Math.sin(a) * r, z + Math.cos(a) * r) < 0) return a; } return null; };
@@ -401,22 +404,22 @@ export function sealPenSpot(g, site, avoid = null) {
     const h = g(x, z); if (h < P.ground[0] || h > P.ground[1]) return;
     if (!keep.every((q) => Math.hypot(x - q.x, z - q.z) >= P.clear)) return;
     let lo = h, hi = h; for (const [px, pz] of ring) { const y = g(x + px, z + pz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
-    const slope = (hi - lo) / 5.2; if (lo < P.ground[0] - 0.25 || slope > P.maxSlope) return;
-    const sc = slope * 6 + cost; if (sc >= bs) return;
+    const slope = (hi - lo) / (2 * P.flatR); if (lo < P.ground[0] - 0.25 || slope > P.maxSlope) return;
+    const sc = slope * P.slopeCost + cost; if (sc >= bs) return;
     const face = seaward(x, z); if (face === null || (avoid && avoid(x, z, face))) return;
     bs = sc; best = { x, z, y: h, face, r: P.r };
   };
   // Stillwater Rock is steep granite: the flat low shelves are few, so look over the ground round the landing, nearest best
   if (site) for (let dx = -P.near; dx <= P.near; dx += P.step) for (let dz = -P.near; dz <= P.near; dz += P.step) {
-    const d = Math.hypot(dx, dz); if (d <= P.near) consider(site.x + dx, site.z + dz, d * 0.03);
+    const d = Math.hypot(dx, dz); if (d <= P.near) consider(site.x + dx, site.z + dz, d * P.perM);
   }
-  if (!best) for (let dx = -I.r * 1.4; dx <= I.r * 1.4; dx += P.step * 2) for (let dz = -I.r * 1.4; dz <= I.r * 1.4; dz += P.step * 2) consider(I.x + dx, I.z + dz, 10);   // no landing, or nothing near it
+  if (!best) for (let dx = -I.r * 1.4; dx <= I.r * 1.4; dx += P.step * 2) for (let dz = -I.r * 1.4; dz <= I.r * 1.4; dz += P.step * 2) consider(I.x + dx, I.z + dz, 10 + (site ? Math.hypot(I.x + dx - site.x, I.z + dz - site.z) * P.perM : 0));   // no landing, or nothing near it: nearest still best
   return best;
 }
 /** The ground the seal pen (x, z, facing face) covers: [the ring, the carer's shed], each { x, z, r } (sealPenGeo's layout). */
 export function sealPenCircles(x, z, face) {
-  const c = Math.cos(face), sn = Math.sin(face), hx = 3.9, hz = -3.4;
-  return [{ x, z, r: WILD.sealPen.r }, { x: x + hx * c + hz * sn, z: z - hx * sn + hz * c, r: 1.8 }];
+  const c = Math.cos(face), sn = Math.sin(face), [hx, hz, hr] = WILD.sealPen.shed;
+  return [{ x, z, r: WILD.sealPen.r }, { x: x + hx * c + hz * sn, z: z - hx * sn + hz * c, r: hr }];
 }
 /** avoid(x, z, face) for sealPenSpot from world.obstaclesNear: true when one of the island's props (a seal on its ledge, a
  *  boulder, a rock pool's rim) stands in the ring or the shed. The props are only there once Stillwater Rock has loaded. */
@@ -463,6 +466,7 @@ export function logRescue(D, e) {
   const R = D.res, entry = { k: e.k, d: e.d | 0, o: e.o, n: e.n || '' };
   if (e.r) entry.r = e.r | 0;
   if (e.rel) entry.rel = e.rel;
+  if (e.w === 'kelp') entry.w = 'kelp';   // Phase 9: into the seal pen on Stillwater Rock
   R.log.push(entry); while (R.log.length > 80) R.log.shift();
   if (e.o !== 'released') R.n[e.k] = (R.n[e.k] | 0) + 1;
   return entry;
@@ -619,7 +623,7 @@ export function sealPenGeo(S, g) {
   for (const [x, z, h] of [[-1.7, -2.2, 1.35], [0.1, -2.2, 1.35], [-1.7, -1.0, 1.1], [0.1, -1.0, 1.1]]) put(0.1, h, 0.1, x, z, WOOD);
   put(2.1, 0.07, 1.5, -0.8, -1.6, DARK, 0, 1.22);                                                                                // the shade board
   // the carer's shed, behind the ring and to one side, its door towards the pen
-  const hx = 3.9, hz = -3.4;
+  const [hx, hz] = WILD.sealPen.shed;
   put(2.3, 1.9, 0.14, hx, hz - 1.0, WOOD); put(0.14, 1.9, 2.1, hx - 1.1, hz, WOOD); put(0.14, 1.9, 2.1, hx + 1.1, hz, WOOD);
   put(0.7, 1.9, 0.14, hx - 0.8, hz + 1.0, WOOD); put(0.7, 1.9, 0.14, hx + 0.8, hz + 1.0, WOOD); put(0.9, 0.35, 0.14, hx, hz + 1.0, WOOD, 0, 1.55);
   put(2.7, 0.1, 2.5, hx, hz, ROOF, 0, 1.9);
@@ -725,7 +729,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (sealFinal !== undefined) return sealFinal;
     const S = sealPlace(); if (!S) return (sealFinal = null);
     if (Array.isArray(world.islands)) {   // not yet, until Stillwater Rock has loaded
-      if (sealRec === undefined) sealRec = world.islands.find((r) => r.id === KELP_ISLE.id) || null;
+      if (!sealRec) sealRec = world.islands.find((r) => r.id === KELP_ISLE.id) || null;
       if (!(sealRec && sealRec.loaded)) return null;
     }
     try { sealFinal = (typeof world.obstaclesNear === 'function' && sealPenSpot(groundAt, kelpSite(), sealPenAvoid(world.obstaclesNear))) || S; }
@@ -733,7 +737,14 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     return sealFinal;
   }
   /** The station ('home' or 'kelp') for rescue K at A (see stationOf), when the seal pen has a place. */
-  const stationFor = (K, A = null) => (stationOf(K, A) === 'kelp' && sealPlace() ? 'kelp' : 'home');
+  // (the answer for the animal waiting is kept while it waits, so a label read every frame at a pen makes no garbage)
+  let stA = null, stK = null, stV = 'home';
+  const stationFor = (K, A = null) => {
+    if (A && A === stA && K === stK) return stV;
+    const v = stationOf(K, A) === 'kelp' && sealPlace() ? 'kelp' : 'home';
+    if (A) { stA = A; stK = K; stV = v; }
+    return v;
+  };
   // home.js's api has a `building` getter (the build in progress) that hides its building(id), so read plot + has instead
   function homePlace(H, id) {
     if (!H) return null;
@@ -771,8 +782,8 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // shed; one mesh (vertex colours), made when the camera first comes near and drawn only within WILD.sealPen.drawR
   let sealMesh = null;
   function updateSealPen() {
-    if (!sealSpot) { if (sealSpot === undefined && KELP_ISLE && Math.hypot(camera.position.x - KELP_ISLE.x, camera.position.z - KELP_ISLE.z) < 1400) sealPlace(); return; }
-    const S = sealFinal || (Math.hypot(camera.position.x - sealSpot.x, camera.position.z - sealSpot.z) < 1400 ? sealBuilt() : null); if (!S) return;
+    if (!sealSpot) { if (sealSpot === undefined && KELP_ISLE && Math.hypot(camera.position.x - KELP_ISLE.x, camera.position.z - KELP_ISLE.z) < WILD.sealPen.wakeR) sealPlace(); return; }
+    const S = sealFinal || (Math.hypot(camera.position.x - sealSpot.x, camera.position.z - sealSpot.z) < WILD.sealPen.wakeR ? sealBuilt() : null); if (!S) return;
     const near = Math.hypot(camera.position.x - S.x, camera.position.z - S.z) < WILD.sealPen.drawR;
     if (!sealMesh && near) { sealMesh = new THREE.Mesh(sealPenGeo(S, groundAt), makeToonMaterial({ vertexColors: true })); sealMesh.name = 'wildlife-sealpen'; sealMesh.castShadow = true; sealMesh.receiveShadow = true; scene.add(sealMesh); }
     if (sealMesh) sealMesh.visible = near;
@@ -1137,7 +1148,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       pay(WILD.pay.rescue.carry, `Rescue: ${lcFirst(K.name)}`, K.species || null, 'rescue');
     } else if (K.help === 'carer' && toPen) {
       R.pen.push(penEntry(K.id, nowDay(), day, st));
-      logRescue(D(), { k: K.id, d: day, o: 'pen', n: K.note });
+      logRescue(D(), { k: K.id, d: day, o: 'pen', n: K.note, w: st });
       say(K.doing.replace('the care pen', 'the ' + ST.pen)); hideCarried(); R.carer = 0;
       pay(WILD.pay.rescue.carer, `Rescue: ${lcFirst(K.name)}`, K.species || null, 'rescue');
     } else {
@@ -1183,7 +1194,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       const n = here.length, names = here.map((a) => lcFirst(RESCUE_BY_ID[a.k].name));
       for (const a of here) {
         R.pen.push(penEntry(a.k, nowDay(), a.d, st));
-        logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n });
+        logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n, w: st });
         R.carry.splice(R.carry.indexOf(a), 1);
       }
       say(`You hand the ${names.join(' and the ')} to the carer. ${CARE_LINES[R.pen[R.pen.length - 1].k][0]}`);
@@ -1295,7 +1306,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
       const names = [];
       for (const a of here) {
         const keep = { ...a };
-        names.push(lcFirst(RESCUE_BY_ID[a.k].name)); logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n });
+        names.push(lcFirst(RESCUE_BY_ID[a.k].name)); logRescue(D(), { k: a.k, d: a.d, o: 'pen', n: a.n, w: st });
         C.send('wild', st === 'kelp' ? { a: 'pen', w: a.k, d: a.d | 0, p: 'kelp' } : { a: 'pen', w: a.k, d: a.d | 0 }, () => { D().res.carry.push(keep); });
         R.carry.splice(R.carry.indexOf(a), 1);
       }
@@ -1325,8 +1336,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (!req || req.k !== 'wild' || mode() !== 'host') return;   // the animal is req.w: net.request keeps 'k' and 'id' for itself
     const C = coopHub.inst, who = C ? C.peerName(peer) : 'Your friend', d = D();
     if (req.a === 'pen' && RESCUE_BY_ID[req.w]) {
-      d.res.pen.push(penEntry(req.w, nowDay(), req.d | 0, req.p === 'kelp' && RESCUE_BY_ID[req.w].cold ? 'kelp' : 'home'));
-      logRescue(d, { k: req.w, d: req.d, o: 'pen', n: `${who} brought it in.` });
+      const st = req.p === 'kelp' && RESCUE_BY_ID[req.w].cold ? 'kelp' : 'home';
+      d.res.pen.push(penEntry(req.w, nowDay(), req.d | 0, st));
+      logRescue(d, { k: req.w, d: req.d, o: 'pen', n: `${who} brought it in.`, w: st });
       say(`${who} hands the ${lcFirst(RESCUE_BY_ID[req.w].name)} to the carer.`); state.emit('change'); state.save();
     } else if (req.a === 'aq' && typeof req.s === 'string' && (AQ_SET.has(req.s)) && d.aq.fish.length < aqCap() && placeOf('aquarium').built) {
       d.aq.fish.push({ s: req.s, d: state.g.day | 0, kg: Math.max(0, +req.kg || 0) }); if (d.aq.day == null) d.aq.day = state.g.day | 0;
@@ -1400,7 +1412,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     const kelp = panelSt === 'kelp';
     if (mode() === 'guest') {
       const pen = hostPen().filter((a) => penOf(a) === panelSt), now = nowDay();
-      let h = `<h2>Your friend's ${kelp ? 'seal pen' : 'care pen'}</h2><p class="q">The carer looks after the animals brought in. Hand in the animals in your carrying box here; you can let a ready one go.</p>`;
+      let h = `<h2>Your friend's ${kelp ? 'seal pen' : 'care pen'}</h2><p class="q">${kelp ? 'The carer here looks after the young seals from the kelp water; you can let a ready one go.' : 'The carer looks after the animals brought in. Hand in the animals in your carrying box here; you can let a ready one go.'}</p>`;
       if (!pen.length) h += '<p>The pen is empty.</p>';
       pen.forEach((a) => { const K = RESCUE_BY_ID[a.k], st = careStage(a, now);
         h += `<div class="it"><b>${esc(K.name)}</b><span>${esc(careNote(a, now))}</span><span class="q">${st === 2 ? 'Ready to go.' : `About ${Math.max(1, Math.ceil(careLeft(a, now)))} more days.`}</span>${st === 2 ? `<button data-a="release" data-i="${a.i}" class="go">Release it</button>` : ''}</div>`; });
@@ -1507,7 +1519,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
         if (R.log.length) {
           h += '<h3>The notebook</h3>';
           for (let i = R.log.length - 1; i >= 0; i--) { const e = R.log[i], K = RESCUE_BY_ID[e.k];
-            const what = e.o === 'released' ? `Released on day ${e.d}${e.r ? `, found on day ${e.r}` : ''}` : e.o === 'pen' ? `Day ${e.d}, to the care pen` : `Day ${e.d}, freed`;
+            const what = e.o === 'released' ? `Released on day ${e.d}${e.r ? `, found on day ${e.r}` : ''}` : e.o === 'pen' ? `Day ${e.d}, to the ${e.w === 'kelp' ? 'seal pen on Stillwater Rock' : 'care pen'}` : `Day ${e.d}, freed`;
             h += `<div class="it"><b>${esc(K.name)}</b><span class="q">${esc(what)}</span><span>"${esc(e.n)}"</span></div>`; }
         }
         return h + '</div>' + J_CSS;
