@@ -507,7 +507,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
 
   // ---- per frame
   let cellT = 0, lmT = 0, built = false, lastFx = 1e9, lastFz = 1e9;
-  const stats = { agents: 0, groups: 0, visible: 0, tris: 0, byKind: {} };
+  const stats = { agents: 0, groups: 0, visible: 0, tris: 0, byKind: {}, flyTaxi: 0, eagleLeaps: 0 };
   const camPos = camera.position;
   function place(a, x, y, z, yaw, pitch, roll, sx, sy, sz) {
     const dx = x - camPos.x, dy = y - camPos.y, dz = z - camPos.z, d2 = dx * dx + dy * dy + dz * dz;
@@ -571,7 +571,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
       } else if (boatG && Math.hypot(boat.position.x - fx, boat.position.z - fz) > 300) { freeGroup(boatG); boatG = null; }
       if (boatG) { boatG.x = boat.position.x; boatG.z = boat.position.z; }
       // flying fish burst from the water ahead of a fast boat
-      if (sailing && Math.abs(boat.speed) > 3.2 && G(boat.position.x, boat.position.z) < -8) { flyT -= dt * (Math.abs(boat.speed) / 5); if (flyT <= 0) { flyT = 3 + rnd() * 7; spawnFlying(t); } }
+      const FL = SURFACE.flying;
+      if (sailing && Math.abs(boat.speed) > FL.minSpeed && G(boat.position.x, boat.position.z) < FL.minDepth) { flyT -= dt * (Math.abs(boat.speed) / 5); if (flyT <= 0) { flyT = span(FL.every, rnd()); spawnFlying(t); } }
     }
 
     const T = SURFACE.tunny;
@@ -689,7 +690,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
           const s = a.k * a.vx, x = a.sx + Math.sin(a.yaw) * s, z = a.sz + Math.cos(a.yaw) * s, u = a.k / a.t;
           if (a.k > a.t || G(x, z) > -0.6) {   // back in the water (or the glide reached the shallows)
             ripples.add(x, z, 0.55, 'splash');
-            if (a.st === 0 && a.taxi && G(x, z) < -1.5) { a.st = 1; a.sx = x; a.sz = z; a.k = 0; a.sy = span(F.taxiT, rnd()); a.w2 = 0; }
+            if (a.st === 0 && a.taxi && G(x, z) < -1.5) { stats.flyTaxi++; a.st = 1; a.sx = x; a.sz = z; a.k = 0; a.sy = span(F.taxiT, rnd()); a.w2 = 0; }
             else freeAgent(a);
             break;
           }
@@ -711,7 +712,7 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
         }
         case EAGLE: {   // a spotted eagle ray: cruises with the others in mid water; near the boat by day it may leap clear
           const E = SURFACE.eagleray, ch = Math.cos(g.hd), sh = Math.sin(g.hd);
-          const tx = g.x + ch * a.ox + sh * a.oz, tz = g.z - sh * a.ox + ch * a.oz, cruise = eagleDepth(G(tx, tz));
+          const tx = g.x + ch * a.ox + sh * a.oz, tz = g.z - sh * a.ox + ch * a.oz, gt = G(tx, tz), cruise = Math.max(eagleDepth(gt), gt + 0.5);
           let pitch = 0, roll = 0;
           a.t -= dt;
           if (a.st === 0) {
@@ -719,7 +720,8 @@ export function createPelagic({ scene, world, ocean = null, camera, player = nul
             let df = g.hd - a.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); a.yaw += df * Math.min(1, dt * 2); roll = -clamp(df, -0.3, 0.3);
             if (a.t <= 0) {
               const dx = a.x - camPos.x, dz = a.z - camPos.z;
-              if (night < 0.5 && dx * dx + dz * dz < E.leapNear * E.leapNear && G(a.x, a.z) < -1.5) { a.st = 1; a.k = 0; a.sy = a.y; }
+              const reach = E.leapV * (E.rise * 0.4 + E.leapT[1] + 1.25);   // how far it travels from here to back under: land there too in deep enough water
+              if (night < 0.5 && dx * dx + dz * dz < E.leapNear * E.leapNear && G(a.x, a.z) < -1.5 && G(a.x + Math.sin(a.yaw) * reach, a.z + Math.cos(a.yaw) * reach) < -1.5) { a.st = 1; a.k = 0; a.sy = a.y; stats.eagleLeaps++; }
               else a.t = span(E.leapEvery, rnd()) * 0.5;
             }
           } else if (a.st === 1) {   // rise toward the surface, speeding up

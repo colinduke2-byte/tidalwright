@@ -92,6 +92,7 @@ export const SURFACE = {
     near: 260,              // m: rings farther than this from the camera are not made at all
   },
 
+  piracy: { every: 8, reach: 90, chase: 7 },   // a working flock's frigatebird: how often (s) it looks for a booby coming up with a fish, how near, how long it chases
   // The cool water: the kelp forest round Stillwater Rock (atlas.js zone 'kelp'). Cold-water birds are only seen here.
   cold: { x: -4300, z: -1900, r: 950 },
   coldBirds: ['kittiwake', 'albatross', 'skua', 'gannet', 'cormorant', 'puffin', 'guillemot'],

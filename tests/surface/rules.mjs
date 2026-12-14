@@ -11,7 +11,7 @@ const { SURFACE } = SL;
 const { createPelagic } = await import('../../pelagic.js');
 const { createRipples } = await import('../../ripples.js');
 const BD = await import('../../birding.js');
-const { BIRD_BY_ID, workMixFor } = await import('../../birds.js');
+const { BIRD_BY_ID, workMixFor, createBirds } = await import('../../birds.js');
 const { BIRD_NOTES } = await import('../../bird-notes.js');
 const { ISLANDS } = await import('../../atlas.js');
 const { SHARED } = await import('../../shared.js');
@@ -63,13 +63,13 @@ function sea(ground, landmarks = null, boat = null) {
 {
   const boat = { position: new THREE.Vector3(0, 0, 0), heading: 0.6, speed: 6 };
   const { p } = sea(() => -40, null, boat);
-  const seen = new Map(); let launchAhead = 0, launches = 0, taxied = 0, maxRun = 0, inAir = 0, fanOk = 0, bursts = 0, lastN = 0;
+  const seen = new Map(); let launchAhead = 0, launches = 0, maxRun = 0, inAir = 0, fanOk = 0;
   const dt = 1 / 30;
   for (let i = 0; i < 30 * 120; i++) {
     const t = i * dt; boat.position.x += Math.sin(boat.heading) * boat.speed * dt; boat.position.z += Math.cos(boat.heading) * boat.speed * dt;
     camera.position.set(boat.position.x, 4, boat.position.z);
     p.update(dt, t, boat.position, 'helm');
-    const ff = p.flyingFish([]); if (ff.length > lastN) bursts++; lastN = ff.length; inAir = Math.max(inAir, ff.length);
+    const ff = p.flyingFish([]); inAir = Math.max(inAir, ff.length);
     for (const f of ff) {
       const key = `${Math.round(f.yaw * 1e4)}:${Math.round(f.v * 1e3)}`;
       let r = seen.get(key);
@@ -81,16 +81,13 @@ function sea(ground, landmarks = null, boat = null) {
       }
       r.x = f.x; r.z = f.z; r.n++; maxRun = Math.max(maxRun, Math.hypot(r.x - r.x0, r.z - r.z0));
     }
-    for (const k in p.pools) void k;
   }
-  // a taxiing fish is on the water (not in the list); count fish whose second glide shows as a new record started away from the bow
-  taxied = [...seen.values()].filter((r) => r.n > 3).length;
   ok('flying fish come up in bursts while the boat is under way over deep water', launches >= 20 && inAir >= 4, `${launches} fish, up to ${inAir} in the air`);
   ok('they come up ahead of the bow', launchAhead / launches > 0.9, `${launchAhead}/${launches}`);
   ok('they fan out away from the boat\'s line', fanOk / launches > 0.8, `${fanOk}/${launches}`);
+  ok('some flying fish touch down, beat the tail on the water and glide again', p.stats.flyTaxi >= 0.15 * launches / 2 && p.stats.flyTaxi < launches, `${p.stats.flyTaxi} of ${launches}`);
   ok('a glide carries a fish 20 m or more, and with a second glide after touching down no more than about 130 m', maxRun > 20 && maxRun < 130, maxRun.toFixed(1) + ' m');
   ok('fish leave rings on the water as they go in and out', p.ripples.stats.added > launches, `${p.ripples.stats.added} rings`);
-  void taxied;
   // a stopped boat scares none up
   const b2 = { position: new THREE.Vector3(0, 0, 0), heading: 0, speed: 0.5 }, s2 = sea(() => -40, null, b2);
   let any = 0; for (let i = 0; i < 600; i++) { s2.p.update(1 / 30, i / 30, b2.position, 'helm'); any += s2.p.flyingFish([]).length; }
@@ -135,7 +132,7 @@ function sea(ground, landmarks = null, boat = null) {
   ok('the shallows fill with stingrays, eagle rays, turtles and fry as you swim along', ['stingray', 'eagleray', 'shallow-turtle', 'fry'].every((k) => kinds[k] > 0), JSON.stringify(kinds));
   ok('stingrays lie on or glide just over the sand', stingN > 50 && stingOff === 0, `${stingOff}/${stingN} off the bottom`);
   ok('eagle rays never touch the bottom', eagleN > 50 && eagleOff === 0, `${eagleOff}/${eagleN}`);
-  ok('an eagle ray near the swimmer leaps clear of the water by day', eagleLeapMax > 0.5, eagleLeapMax.toFixed(2) + ' m');
+  ok('an eagle ray near the swimmer leaps clear of the water by day', eagleLeapMax > 0.5 && p.stats.eagleLeaps > 0, `${p.stats.eagleLeaps} leaps, up to ${eagleLeapMax.toFixed(2)} m`);
   ok('a breathing turtle keeps its shell awash (the head is out, the body is not lifted out)', breathN > 20 && breathOk === breathN, `${breathOk}/${breathN}`);
   ok('turtles in the shallows keep off the bottom', turtleBelow === 0, String(turtleBelow));
   ok('a turtle\'s pitch turns smoothly (under 1 rad/s, under 10 rad/s²)', maxRate < 1 && maxAcc < 10, `${maxRate.toFixed(2)} rad/s, ${maxAcc.toFixed(1)} rad/s²`);
@@ -173,8 +170,47 @@ function sea(ground, landmarks = null, boat = null) {
   for (let i = 0; i < SURFACE.ripples.cap + 20; i++) r.add(i % 10, 0, 1);
   r.update(0.01);
   ok('more rings than places: the oldest make way, never more than the cap', r.stats.live === SURFACE.ripples.cap && r.mesh.count <= SURFACE.ripples.cap, `${r.stats.live} live, ${r.stats.dropped} dropped`);
+  const r2 = createRipples({ scene, ocean: { heightAt: (x, z, t) => Math.sin(t) }, camera: cam });
+  r2.update(0.016, 100); r2.add(0, 0, 1); r2.update(0.016, 100.5);
+  ok('rings ride the same wave phase as the sea (the game clock)', Math.abs(r2.mesh.instanceMatrix.array[13] - (Math.sin(100.5) + 0.04)) < 1e-6 && r2.stats.live >= 1);
   cam.position.y = -2; r.update(0.01);
   ok('under water the rings are not drawn', !r.mesh.visible);
+}
+
+// ---------------------------------------------------------------- the birds' side: piracy, bow boobies on flying fish, pelicans on fry, wading rings
+{
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 3000); cam.position.set(0, 4, 0);
+  const boat = { position: new THREE.Vector3(0, 0, 2000), heading: 0, speed: 6 };   // well out from any island, so the bow boobies come
+  let rings = 0, inshore = false, fishOn = false;
+  const fish = [{ x: 0, y: 0.8, z: 40, yaw: 0.4, v: 14 }];
+  const pel = { setBirds() {}, groups: () => [], ripples: { add() { rings++; } },
+    baitBalls: (o) => { o.length = 0; o.push({ x: 300, z: 0, y: -1, inshore }); return o; },
+    flyingFish: (o) => { o.length = 0; if (fishOn) { fish[0].x = boat.position.x; fish[0].z = boat.position.z + 40; o.push(fish[0]); } return o; } };
+  const b = createBirds({ scene: new THREE.Scene(), world: { groundAt: () => -40 }, ocean: { heightAt: () => 0 }, camera: cam, boat, pelagic: pel });
+  const focus = new THREE.Vector3();
+  const run = (s, t0) => { for (let i = 0; i < 30 * s; i++) { boat.position.z += boat.speed / 30; focus.copy(boat.position); cam.position.set(boat.position.x, 4, boat.position.z); b.update(1 / 30, t0 + i / 30, focus, 'helm'); } };
+  fishOn = false; run(60, 0); const before = b.stats.fishDives || 0;
+  fishOn = true; run(60, 60);
+  ok('boobies at the bow dive where real flying fish are', (b.stats.fishDives || 0) - before >= 3, `${(b.stats.fishDives || 0) - before} dives on flying fish in a minute`);
+  // a working flock over an open-sea ball, the boat lying still beside it
+  boat.speed = 0; boat.position.set(290, 0, 0);
+  run(300, 120);
+  ok('the frigatebird over a working flock robs the boobies now and then', (b.stats.piracy || 0) >= 1, `${b.stats.piracy || 0} chases in five minutes`);
+  const work = b._test.groups.filter((G) => G.kind === 'work');
+  ok('an open-sea ball is worked by boobies and terns, no pelicans', work.length >= 1 && !work.some((G) => G.members.some((a) => a.B.id === 'pelican')));
+  inshore = true; b._test.groups.length = 0; run(5, 420);
+  const shore = b._test.groups.filter((G) => G.kind === 'work' && G.inshore);
+  ok('inshore fry are worked by brown pelicans and laughing gulls', shore.length === 1 && shore[0].members.filter((a) => a.B.id === 'pelican').length >= 2 && shore[0].members.some((a) => a.B.id === 'laughing'));
+  // a flamingo standing in 30 cm of water, then walking
+  const E = b._test.E, fl = { B: BIRD_BY_ID.flamingo, st: 'freeze', vis: true, x: 10, y: -0.3, z: 10, s: 1 };
+  const E2 = Object.assign(Object.create(E), { g: () => -0.3, sea: () => 0 });
+  const r0 = rings; for (let i = 0; i < 30 * 20; i++) b._test.wadeRings(fl, 1 / 30, E2);
+  const still = rings - r0; for (let i = 0; i < 30 * 20; i++) { fl.x += 0.4 / 30; b._test.wadeRings(fl, 1 / 30, E2); }
+  const walking = rings - r0 - still;
+  ok('a wading bird leaves rings round its legs, more often while it walks', still >= 3 && walking > still, `${still} standing, ${walking} walking in 20 s`);
+  const dry = { B: BIRD_BY_ID.flamingo, st: 'freeze', vis: true, x: 0, y: 1, z: 0, s: 1 }, E3 = Object.assign(Object.create(E), { g: () => 1, sea: () => 0 }), r1 = rings;
+  for (let i = 0; i < 300; i++) b._test.wadeRings(dry, 1 / 30, E3);
+  ok('no rings on dry land', rings === r1);
 }
 
 // ---------------------------------------------------------------- the cold-water birds keep to Stillwater Rock

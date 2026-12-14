@@ -5,7 +5,7 @@
 //
 // API: const ripples = createRipples({ scene, ocean, camera })
 //   ripples.add(x, z, size = 1, mode = 'ring')   mode: 'ring' | 'splash' | 'wade' (life and size from SURFACE.ripples)
-//   ripples.update(dt, t)                        once a frame
+//   ripples.update(dt, t)                        once a frame (t: the clock the sea's heightAt uses; without it, its own)
 //   ripples.stats                                { live, added, dropped }
 import * as THREE from 'three';
 import { SURFACE } from './surfacelife-rules.js';
@@ -86,8 +86,9 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
     return true;
   }
 
-  function update(dt) {
-    clock += Math.min(Math.max(dt, 0), 0.1);
+  function update(dt, t) {
+    // the game's own clock when it is given (so each ring rides the same wave phase as the sea), else our own
+    if (t != null && isFinite(t)) { if (t < clock - 1) END.fill(0); clock = t; } else clock += Math.min(Math.max(dt, 0), 0.1);
     mat.uniforms.uTime.value = clock;
     // under the water the rings are not drawn (they belong to the top of the sea)
     const under = camera && camera.position.y < H(camera.position.x, camera.position.z) - 0.05;

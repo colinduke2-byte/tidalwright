@@ -361,7 +361,7 @@ Unfinished work saved on GitHub, to review and merge:
 - Budget: worst case 13 620 triangles and 4 draw calls added (stingray and little tunny use the low-detail bodies, 4 more
   turtles, 5 eagle rays, 128 rings). In node the pelagic update costs about 0.012 ms more a frame.
 - Shared files: none. birds.js, birding.js, bird-notes.js and pelagic.js are this workstream's or the birds' own.
-- Checked without a browser: tests/surface/rules.mjs (39 checks), tests/birding/rules.mjs, sailing trace IDENTICAL.
+- Checked without a browser: tests/surface/rules.mjs (47 checks, including the birds run on a made-up sea), tests/birding/rules.mjs, sailing trace IDENTICAL.
 - Browser checks owed on Colin's PC: `tests/zone/eloop.mjs` (zero console errors: the ring shader has never been compiled
   here); `tests/perf/views.mjs` against main (every view at most 1.7 M triangles and 400 draw calls); `tests/anim/turtlebreath.mjs`
   (the turtle now comes higher, head out, with a second lag on its pitch); `tests/mark/pelagic.mjs` sailing shots by day and

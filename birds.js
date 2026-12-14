@@ -763,7 +763,7 @@ function wheeler(a, dt, E) {
     case 'pull': a.tm -= dt; fly(a, a.x + Math.sin(a.yaw) * 30, P.orbit.y, a.z + Math.cos(a.yaw) * 30, F.speed, dt, E, 1); if (a.tm <= 0) { a.st = 'fly'; a.oa = Math.atan2(a.x - P.orbit.x, a.z - P.orbit.z); } return;
     case 'chase': {   // piracy (Phase 9 G): a frigatebird drops on a booby climbing away with a fish and harries it until it lets go
       const T = a.prey; a.tm -= dt;
-      if (!T || T.vis === false || a.tm <= 0) { a.st = 'pull'; a.tm = 4; a.prey = null; return; }
+      if (!T || T.vis === false || a.tm <= 0 || (T.st !== 'up' && T.st !== 'fly')) { a.st = 'pull'; a.tm = 4; a.prey = null; return; }   // it got away, sat down or dived
       const d = fly(a, T.x - Math.sin(T.yaw) * 1.5, T.y + 1.2, T.z - Math.cos(T.yaw) * 1.5, F.speed * 1.5, dt, E, 1);
       a.roll = clamp(a.roll * 1.4, -1.1, 1.1); a.fan = 0.7;
       if (d < 3) {   // the booby jinks and gives up its fish; the frigatebird swoops after it and climbs away
@@ -792,7 +792,7 @@ function wheeler(a, dt, E) {
   if (P.mode === 'hover' && R() < dt / 25) { a.st = 'hover'; a.tm = 2.5 + R() * 3; }
   if (P.sit && R() < dt / 70 && E.g(a.x, a.z) < -3 && a.dp > 40) { a.st = 'sitdown'; a.tx = a.x + Math.sin(a.yaw) * 45; a.tz = a.z + Math.cos(a.yaw) * 45; }
   if (P.mode === 'stoop' && P.prey && P.prey.st === 'fly' && R() < dt / 40 && a.y > P.prey.y + 20) { a.st = 'stoop'; a.tm = 8; }
-  if (P.pirate && a.G && R() < dt / 12) for (const b of a.G.members) if (b !== a && b.st === 'up' && b.B.id !== 'frigate' && b.vis !== false && hyp(b.x - a.x, b.z - a.z) < 90) { a.st = 'chase'; a.prey = b; a.tm = 7; break; }
+  if (P.pirate && a.G && R() < dt / SURFACE.piracy.every) for (const b of a.G.members) if (b !== a && b.st === 'up' && b.B.id !== 'frigate' && b.vis !== false && hyp(b.x - a.x, b.z - a.z) < SURFACE.piracy.reach) { a.st = 'chase'; a.prey = b; a.tm = SURFACE.piracy.chase; break; }
   if (P.call && R() < dt / (P.callEvery ?? 30)) E.call(P.call, a.x, a.y, a.z);
 }
 
@@ -831,8 +831,9 @@ function diver(a, dt, E) {
 
 /** Rings round the legs of a wading bird standing in water (Phase 9 G): often while it walks, now and then while it stands. */
 function wadeRings(a, dt, E) {
-  if (a.vis === false || a.st === 'fly' || a.st === 'takeoff' || a.st === 'roost' || a.st === 'runup' || a.y > E.g(a.x, a.z) + 0.3) { a.rpx = a.x; a.rpz = a.z; return; }
-  const w = E.sea(a.x, a.z) - E.g(a.x, a.z);
+  const gy = E.g(a.x, a.z);
+  if (a.vis === false || a.st === 'fly' || a.st === 'takeoff' || a.st === 'roost' || a.st === 'runup' || a.y > gy + 0.3) { a.rpx = a.x; a.rpz = a.z; return; }
+  const w = E.sea(a.x, a.z) - gy;
   const moved = hyp(a.x - (a.rpx ?? a.x), a.z - (a.rpz ?? a.z)); a.rpx = a.x; a.rpz = a.z;
   if (w < 0.04 || w > 1.4) return;
   a.rt = (a.rt ?? R() * 2) - dt;
@@ -1658,6 +1659,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     a.s = (B.sh.s ?? 1) * (0.92 + R() * 0.16); G.members.push(a); return a;
   }
   const count = (kind) => { let n = 0; for (const G of groups) if (G.kind === kind) n++; return n; };
+  const countWork = (inshore) => { let n = 0; for (const G of groups) if (G.kind === 'work' && !!G.inshore === inshore) n++; return n; };
   function spawnFollow(reg, nearLand) {
     const h = boat.heading, list = nearLand ? [['laughing', 'stern'], ['laughing', 'stern'], ['laughing', 'stern']] : MIX[reg].follow;
     const G = newGroup('follow', { x: boat.position.x, z: boat.position.z, h, speed: 0, lure: null, lureP: { x: 0, z: 0 }, leaveT: 0, fish: null, fishL: [] });
@@ -1669,7 +1671,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
   }
   function spawnWork(b) {
     const mix = workMixFor(b), M = MIX[mix], n = mix === 'inshore' ? 6 + ((R() * 3) | 0) : 8 + ((R() * 5) | 0);
-    const G = newGroup('work', { x: b.x, z: b.z, orbit: { x: b.x, z: b.z, r: 14, y: 13, dy: 3 }, high: { x: b.x, z: b.z, r: 35, y: 34, dy: 5 }, lostT: 0, ldx: 0, ldz: 0 });
+    const G = newGroup('work', { inshore: mix === 'inshore', x: b.x, z: b.z, orbit: { x: b.x, z: b.z, r: 14, y: 13, dy: 3 }, high: { x: b.x, z: b.z, r: 35, y: 34, dy: 5 }, lostT: 0, ldx: 0, ldz: 0 });
     for (let k = 0; k < n; k++) {
       const id = M.work[k % M.work.length], B = BY[id], th = R() * TAU, d = 120 + R() * 220, orR = 8 + R() * 12, dir = R() < 0.5 ? -1 : 1;
       const style = DIP.has(id) ? 'dip' : 'plunge', pel = id === 'pelican';   // pelicans dive from lower, sit a while after each dive
@@ -1746,7 +1748,7 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
     const balls = readBalls(fx, fz);
     for (const b of balls) {
       let has = false; for (const G of groups) if (G.kind === 'work' && !G.leaving && hyp(G.orbit.x - b.x, G.orbit.z - b.z) < 60) { has = true; break; }
-      if (!has && count('work') < 4) spawnWork(b);
+      if (!has && (b.inshore ? countWork(true) < 2 : countWork(false) < 4)) spawnWork(b);   // inshore fry flocks have their own two places
     }
     // open water: shearwaters skimming, storm petrels pattering, rafts resting
     if (openSea && day) {
@@ -1952,6 +1954,6 @@ export function createBirds({ scene, world, ocean = null, camera, state = null, 
       for (const k in kits) kits[k].dispose(); far.dispose(); nests.dispose(); root.removeFromParent(); groups.length = 0; islandCols.clear();
     },
     // tests
-    _test: { groups, islandCols, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },
+    _test: { wadeRings, groups, islandCols, kits, far, E, BY, addBall: (x, z) => { const b = { x, z, formed: true }; testBalls.push(b); return b; }, clearBalls: () => { testBalls.length = 0; }, spawnCommute: (dusk = true) => spawnCommute(E.px, E.pz, dusk), markSeen },
   };
 }
