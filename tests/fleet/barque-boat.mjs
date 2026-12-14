@@ -100,8 +100,10 @@ check(S.hint(KK) === '', 'with the boat out the hint-line does not offer to lowe
 { const M = S.debug.ship.model, g = boat.lantern.glass, keep = g.color.clone(), on = new THREE.Color(SHIP.C.glassOn), off = new THREE.Color(SHIP.C.glassOff);
   g.color.copy(on); step(1);
   check(M.lanternMat.color.getHex() === on.getHex() && M.navMat.color.r > 0.99, `at night her anchor light is lit (glass #${M.lanternMat.color.getHexString()})`);
+  { const A = SHARED.anchorLamp, w = new THREE.Vector3(); if (M.lantern) M.lantern.getWorldPosition(w);
+    check(A && A.k > 0.99 && M.lantern && A.pos.distanceTo(w) < 0.01, `and it shines on the water and her deck: sky.js has her lantern lit at its place (k ${A && A.k.toFixed(2)})`); }
   g.color.copy(off); step(1);
-  check(M.lanternMat.color.getHex() === off.getHex() && M.navMat.color.r < 0.25, `by day it is dark (glass #${M.lanternMat.color.getHexString()})`);
+  check(M.lanternMat.color.getHex() === off.getHex() && M.navMat.color.r < 0.25 && SHARED.anchorLamp.k < 0.01, `by day it is dark, with no pool of light (glass #${M.lanternMat.color.getHexString()})`);
   g.color.copy(keep); }
 const o0 = S.offSide();
 check(o0 && o0.d > SHIPS_BOAT.fend && o0.d < 2.5 && o0.x > 0, `alongside to port, ${o0 && o0.d.toFixed(2)} m off her side`);
@@ -136,7 +138,7 @@ player.onInteract(1);
 check(!S.out && state.g.shipsBoat.out === 0 && !yard.tender && boat.tune.tier === B, 'E hoists it: the boat is the ship again');
 check(Math.hypot(boat.position.x - ship0.x, boat.position.z - ship0.z) < 0.01 && Math.abs(boat.heading - ship0.h) < 1e-6, 'where she lay');
 check(boat.anchorState === 'set', 'still at anchor');
-check(!S.ship && !ship.parent, 'the anchored model is gone');
+check(!S.ship && !ship.parent && SHARED.anchorLamp.k === 0, 'the anchored model is gone, and her light with it');
 check(!rowing.out && player.mode === 'helm', 'oars in, at her helm');
 check(!!boat.debug.model.root.getObjectByName('ship-boat') && boat.debug.model.root.getObjectByName('ship-boat').visible, 'the boat is back on its chocks');
 // a new game while the boat is out puts it back aboard
