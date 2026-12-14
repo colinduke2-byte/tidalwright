@@ -1091,7 +1091,7 @@ function* buildSiteGen(site, ctx) {
       const d = rocks.add(p.x, p.z, 0.9 + r() * 0.8, 0.6 + r() * 0.6, { ceil: -1.0, pw: 2.4 });
       if (!d) continue; n++; patchHeads.push(d); headAnchor(d); holesOn(d, 1);
     }
-    for (let i = 0; i < 3; i++) { const p = at(30 + r() * 26, (r() - 0.5) * 2 * L); const d = rocks.add(p.x, p.z, 1.4 + r() * 1.2, 1 + r() * 1.2); if (d) { headAnchor(d); holesOn(d, 2); } }
+    for (let i = 0; i < 3; i++) { const sH = 30 + r() * 26, uH = (r() - 0.5) * 2 * L, p = at(sH, uH); if (!reach(uH, sH)) continue; const d = rocks.add(p.x, p.z, 1.4 + r() * 1.2, 1 + r() * 1.2); if (d) { headAnchor(d); holesOn(d, 2); } }
     rocks.bounds(); yield 2;
     // a bleached patch on the flat: the shallowest, warmest water
     if (R.bleach) { const p = at(8, (r() - 0.5) * L); bleach.push({ x: p.x, z: p.z, r: 4 + r() * 2 }); features.bleached = [{ x: p.x, z: p.z, r: 5 }]; }
