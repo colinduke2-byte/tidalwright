@@ -8,6 +8,9 @@
 //   5. no fish ever drawn at a bad position (NaN, above the sea, far below the ground)
 //   6. a diver looking at the schools logs each species as seen (onReefSighting), at most once per 90 s per species
 //   7. a fast diver through a wrasse cloud makes the fish move off (none left within 0.4 m of the mask)
+//   8. the fish's tail fan is straight behind the body (no yaw), the dorsal fin on top
+//   9. seen from the boat (far schools moved every other frame) the mesh never blinks out
+//  10. an outer reef with big heads (r 8 m) stays within the fish budget
 import * as THREE from 'three';
 const { createWorld } = await import('../../world.js');
 const { SHARED } = await import('../../shared.js');
@@ -109,4 +112,18 @@ for (let f = 0; f < 60; f++) {
 console.log('fish-frames within 0.4 m of a fast diver:', close);
 if (close > 6) fail('wrasse do not move off a fast diver');
 pass('reactions');
+// 8.
+{ const pos = S.mesh.geometry.attributes.position, ap = S.mesh.geometry.getAttribute('aP'); let tx = 0, tz = 1, dy = 0;
+  for (let i = 0; i < pos.count; i++) { const w4 = ap.getW(i); if (w4 > 0.5 && w4 < 1.5) { tx = Math.max(tx, Math.abs(pos.getX(i))); tz = Math.min(tz, pos.getZ(i)); } if (w4 > 1.5) dy = Math.max(dy, pos.getY(i)); }
+  console.log(`tail: widest x ${tx.toFixed(3)}, back edge z ${tz.toFixed(3)}; dorsal top y ${dy.toFixed(3)}`);
+  if (tx > 0.04) fail('the tail fan is turned sideways'); if (tz > -0.5 || tz < -0.56) fail('the tail fan is not at the back (z about -0.52)'); if (dy < 0.24) fail('dorsal fin too low for the squirrelfish tips'); }
+// 9.
+{ SHARED.night.value = 1; let blink = 0; const boat = { x: hd.x - 30, y: 1.5, z: hd.z - 30 };
+  for (let f = 0; f < 60; f++) { T += 1 / 60; cam.position.set(boat.x, 4, boat.z); cam.lookAt(hd.x, hd.y, hd.z); cam.updateMatrixWorld(); life.update(1 / 60, T, boat, 'helm'); if (f > 2 && !S.mesh.visible) blink++; }
+  console.log('frames the schools blinked out from the boat:', blink); if (blink) fail('the school mesh blinks out on skipped frames'); }
+// 10.
+{ const big = { heads: Array.from({ length: 30 }, (_, i) => ({ x: 2000 + (i % 6) * 20, y: -12, z: -1300 + ((i / 6) | 0) * 20, r: 8 })) };
+  const site = RL.createReefLife({ scene: new THREE.Scene(), world: w, camera: cam, anchors: big, profile: 'wall', centre: { x: 2050, z: -1260 } });
+  const n = site.systems.swarms.count; console.log('fish on an outer reef of 8 m heads:', n);
+  if (n > 2600) fail(`outer reef school fish ${n} over 2600`); if (site.systems.clown) fail('clownfish on an outer reef'); }
 console.log(bad ? `${bad} FAILED` : 'ALL PASS');

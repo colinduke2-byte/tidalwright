@@ -69,6 +69,14 @@ export const REEF_FISH = {
   heads: 24, headGap: 6, // at most this many coral heads get schools, this far apart (m)
   far: 20,               // m: schools further than this from the camera (and not near the diver) are moved at 30 Hz
   sight: { r: 5, every: 90 },   // a diver within r m of a school (and looking at it) logs it seen, at most once per `every` s per species
+  rCap: 4,               // heads bigger than this (m) get no more fish (outer sites have heads up to 8 m)
+  move: {
+    rove: 0.45,          // m/s: a blue tang herd travelling between heads
+    graze: [6, 15],      // s: how long a herd grazes one head
+    leeGap: 2,           // m beyond the head's edge: a grunt school with no ledge hangs this far out on the lee side
+    curious: { r: 10, slow: 1.0, keep: 3 },   // yellowtails come to look at a diver within r m moving under `slow` m/s, to `keep` m
+    dash: { r: 3.5, slow: 1.5, time: 1.1, wait: [2.5, 5.5], pull: 14 },   // a sergeant major dashes at a slow diver within r m
+  },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -326,7 +334,7 @@ function reefFishGeo() {   // the named schools' fish: unit length, nose +z. aP.
   // body: the pattern is painted from these coordinates in the shader (z -0.28 tail root .. 0.44 snout, y +-0.2)
   b.add(new THREE.SphereGeometry(1, 6, 5), M(0, 0, 0.08, 0, 0, 0, 0.12, 0.2, 0.36), (v, c) => c.setScalar(0.66 + clamp(-v.y * 2.0 + 0.25, 0, 0.4)), tail(0));
   // tail: a flat fan, wide end at the back (z -0.52); the fork is cut in the shader
-  b.add(new THREE.ConeGeometry(0.17, 0.32, 4, 1, true), M(0, 0, -0.36, Math.PI / 2, Math.PI / 4, 0, 0.14, 1, 1), C('#dcdcdc'), tail(1));
+  b.add(new THREE.ConeGeometry(0.17, 0.32, 4, 1, true), M(0, 0, -0.36, Math.PI / 2, 0, 0, 0.14, 1, 1), C('#dcdcdc'), tail(1));
   // dorsal fin: a low thin keel along the back
   b.add(new THREE.ConeGeometry(0.16, 0.12, 3, 1, true), M(0, 0.2, 0.06, 0, 0, 0, 0.12, 1, 1.4), C('#d0d0d0'), tail(2));
   return b.build();
@@ -516,7 +524,7 @@ const RF_FRAG = /* glsl */`{
       if (rk == 1 && var > 1.0 - ${RFK[1].male.toFixed(3)} && abs(p.y) > 0.1) col = cMark;   // bluehead male: dark tail tips
       if (rk == 5 && var > 1.0 - ${RFK[5].juv.toFixed(3)}) col = cA;                          // young blue tang: yellow
     } else {
-      if (rk == 6 && p.y > 0.27) col = cA;                                                    // squirrelfish: yellow dorsal tips
+      if (rk == 6 && p.y > 0.235) col = cA;                                                    // squirrelfish: yellow dorsal tips
       if (rk == 5 && var > 1.0 - ${RFK[5].juv.toFixed(3)}) col = cA;
     }
   } else if (rk == 0) {   // sergeant major: yellow back, five black bars
@@ -552,7 +560,7 @@ function createSchools(scene, A, world, rng) {
   // ---- groups (one school each) and their fish
   const groups = [];
   const addGroup = (kind, mode, h, count) => { count = Math.max(1, Math.round(count)); groups.push({ kind, mode, h, n: count }); };
-  const per = (m, r) => RF.perHead[m][0] + RF.perHead[m][1] * r;
+  const per = (m, r) => RF.perHead[m][0] + RF.perHead[m][1] * Math.min(r, RF.rCap);
   for (let h = 0; h < H; h++) {
     const r = heads[h].r;
     addGroup(RF_KIND.blueheadwrasse, 'cloud', h, per('cloud', r));
@@ -594,7 +602,7 @@ function createSchools(scene, A, world, rng) {
       // by day: under the nearest ledge, else on the lee side of the head, near the bottom
       let best = null, bd = r + 6;
       for (const L of A.ledges) { const d = Math.hypot(L.x - hd.x, L.z - hd.z); if (d < bd) { bd = d; best = L; } }
-      if (best) { g.hx = best.x; g.hz = best.z; } else { g.hx = hd.x - Math.sin(0.6) * (r + 1); g.hz = hd.z - Math.cos(0.6) * (r + 1); }
+      if (best) { g.hx = best.x; g.hz = best.z; } else { g.hx = hd.x - Math.sin(0.6) * (r + RF.move.leeGap); g.hz = hd.z - Math.cos(0.6) * (r + RF.move.leeGap); }
       g.hy = gy(g.hx, g.hz) + 0.8;
       // by night: out over the nearest sand, else 10 m out from the head
       let sn = null, sd = 26;
@@ -605,7 +613,7 @@ function createSchools(scene, A, world, rng) {
     } else if (g.mode === 'hover') { const a = rng() * TAU; g.hx = hd.x + Math.sin(a) * r * 0.5; g.hz = hd.z + Math.cos(a) * r * 0.5; g.hy = Math.min(hd.y + r + 2.2, -1.5); g.ext = r + 6; }
     else if (g.mode === 'rove') { g.to = g.h; g.wait = 2 + rng() * 6; g.ext = 5; }
     else if (g.mode === 'night') g.spin *= 0.3;
-    g.cx = g.hx; g.cy = g.hy; g.cz = g.hz;
+    g.cx = g.hx; g.cy = g.hy; g.cz = g.hz; g.cull = g.ext;
     for (let i = g.i0; i < g.i1; i++) {
       let ux, uy, uz; do { ux = rng() * 2 - 1; uy = rng() * 2 - 1; uz = rng() * 2 - 1; } while (ux * ux + uy * uy + uz * uz > 1);
       const k = i * 3;
@@ -641,7 +649,7 @@ function createSchools(scene, A, world, rng) {
       for (let gi = 0; gi < G; gi++) {
         const g = groups[gi], K = RFK[g.kind], hd = heads[g.h];
         g.dt += F.dt;
-        const vis = nearFocus(F, g.cx, g.cz, R_FAR) && inView(F, g.cx, g.cy + 1, g.cz, g.ext);
+        const vis = nearFocus(F, g.cx, g.cz, R_FAR) && inView(F, g.cx, g.cy + 1, g.cz, g.cull);
         // what the night does to this school (0 by day .. 1 at night)
         const nt = K.night === 'emerge' ? ACT.emerge : K.night === 'out' ? ACT.out : K.night === 'awake' ? 0 : ACT.shelter;
         const gone = (K.night === 'bury' && nt > 0.97) || (K.night === 'emerge' && nt < 0.03);
@@ -649,7 +657,7 @@ function createSchools(scene, A, world, rng) {
         const dd = diverDist(F, g.cx, g.cy, g.cz);
         const usePhys = F.din && dd < g.ext + 11;
         // far schools move at 30 Hz (every other frame, a double step); near ones and those round the diver every frame
-        if (!usePhys && F.camDist > RF.far && ((gi + frame) & 1) && g.shown) continue;
+        if (!usePhys && ((gi + frame) & 1) && g.shown && Math.hypot(F.cx - g.cx, F.cy - g.cy, F.cz - g.cz) > RF.far) { any = true; continue; }
         const dt = Math.min(g.dt, 0.1); g.dt = 0;
         g.shown = 1; any = true; dirty = true;
         // ---- the school as a whole
@@ -667,9 +675,9 @@ function createSchools(scene, A, world, rng) {
           if (g.alarm > 0.2 && F.din) { const ax = g.cx - F.dx, az = g.cz - F.dz, al = Math.hypot(ax, az) || 1; tx += ax / al * 2.5 * g.alarm; tz += az / al * 2.5 * g.alarm; follow = 0.6; }
         } else if (g.mode === 'hover') {
           // curious: a slow diver within 10 m draws the group to about 3 m off; a fast one sends it home
-          const curious = F.din && dd < 10 && F.dsp < 1.0 && g.alarm < 0.3;
+          const CU = RF.move.curious, curious = F.din && dd < CU.r && F.dsp < CU.slow && g.alarm < 0.3;
           g.cur += ((curious ? 1 : 0) - g.cur) * lerpK(curious ? 0.5 : 1.5, dt);
-          if (g.cur > 0.01) { const ax = g.cx - F.dx, ay = g.cy - F.dy, az = g.cz - F.dz, al = Math.hypot(ax, ay, az) || 1, k = g.cur; tx += (F.dx + ax / al * 3 - tx) * k; ty += (Math.min(F.dy, -1.2) + ay / al * 3 - ty) * k; tz += (F.dz + az / al * 3 - tz) * k; }
+          if (g.cur > 0.01) { const ax = g.cx - F.dx, ay = g.cy - F.dy, az = g.cz - F.dz, al = Math.hypot(ax, ay, az) || 1, k = g.cur; tx += (F.dx + ax / al * CU.keep - tx) * k; ty += (Math.min(F.dy, -1.2) + ay / al * CU.keep - ty) * k; tz += (F.dz + az / al * CU.keep - tz) * k; }
           follow = 0.35; tight = 1 + 0.3 * nt; spread = 0.7;
           if (g.cur > 0.5 && F.din) face = Math.atan2(F.dx - g.cx, F.dz - g.cz);
         } else if (g.mode === 'rove') {
@@ -680,15 +688,16 @@ function createSchools(scene, A, world, rng) {
           const d = Math.hypot(tx - g.cx, tz - g.cz);
           if (d < 1.8 && !night) { g.wait -= dt; ty = th.y + th.r * 0.45; if (g.wait <= 0) {   // grazed enough: on to a near head
             let pick = g.to; for (let k = 0; k < 6; k++) { const c = (rnd() * H) | 0, cd = Math.hypot(heads[c].x - th.x, heads[c].z - th.z); if (c !== g.to && cd < 28) { pick = c; break; } }
-            g.to = pick; g.wait = 6 + rnd() * 9; } }
+            g.to = pick; g.wait = RF.move.graze[0] + rnd() * (RF.move.graze[1] - RF.move.graze[0]); } }
           // travel at a steady pace, not a spring
-          const ux = tx - g.cx, uz = tz - g.cz, ul = Math.hypot(ux, uz), sp = 0.45 * (1 + g.alarm);
+          const ux = tx - g.cx, uz = tz - g.cz, ul = Math.hypot(ux, uz), sp = RF.move.rove * (1 + g.alarm);
           if (ul > 1.5) { tx = g.cx + ux / ul * Math.min(ul, sp * 4); tz = g.cz + uz / ul * Math.min(ul, sp * 4); }
           follow = 0.25; tight = (1 - 0.5 * nt) * (1 - 0.3 * g.alarm); spread = 0.6;
           if (ul > 1.5) face = Math.atan2(ux, uz);
         } else {   // night: squirrelfish come out of the holes
           scale = nt * (1 - 0.4 * g.alarm); tight = 1 - 0.3 * g.alarm; spread = 0.9;
         }
+        g.cull = Math.max(g.ext, g.rad * Math.max(tight, 1) + 1);   // a spread night school is culled by its real size
         const ek = lerpK(follow, dt);
         g.cx += (tx - g.cx) * ek; g.cy += (ty - g.cy) * ek; g.cz += (tz - g.cz) * ek;
         // the floor under the school: the highest ground round its centre (sampled again when the school has moved)
@@ -702,13 +711,14 @@ function createSchools(scene, A, world, rng) {
         // sergeant majors guard their patch: now and then one dashes at a diver who hangs close
         if (g.mode === 'top') {
           g.defWait -= dt; if (g.defT > 0) g.defT -= dt; else g.def = -1;
-          if (usePhys && g.def < 0 && g.defWait <= 0 && dd < 3.5 && F.dsp < 1.5 && nt < 0.5) { g.def = g.i0 + ((rnd() * g.n) | 0); g.defT = 1.1; g.defWait = 2.5 + rnd() * 3; }
+          const DA = RF.move.dash;
+          if (usePhys && g.def < 0 && g.defWait <= 0 && dd < DA.r && F.dsp < DA.slow && nt < 0.5) { g.def = g.i0 + ((rnd() * g.n) | 0); g.defT = DA.time; g.defWait = DA.wait[0] + rnd() * (DA.wait[1] - DA.wait[0]); }
         }
         // the diver saw it: log the species (journal.js) for a school in view and close
         if (F.din && dd < RF.sight.r + g.ext * 0.4 && scale > 0.4 && inView(F, g.cx, g.cy, g.cz, 0.5)) sighted(K.id, F.t);
         // ---- each fish
         const ang = (g.mode === 'cloud' || g.mode === 'top' || g.mode === 'night' || g.mode === 'hover') ? F.t * g.spin : 0;
-        const rot = g.mode === 'hang' ? F.curYaw : 0;   // a grunt school lies across the current
+        const rot = g.mode === 'hang' ? -F.curYaw : 0;   // a grunt school lies across the current (local x across, z along it)
         const cs = Math.cos(ang + rot), sn = Math.sin(ang + rot);
         if (usePhys && !g.phys) for (let i = g.i0; i < g.i1; i++) { V[i * 3] = V[i * 3 + 1] = V[i * 3 + 2] = 0; }
         g.phys = usePhys ? 1 : 0;
@@ -728,12 +738,13 @@ function createSchools(scene, A, world, rng) {
             let ax = (hX - P[k]) * 3.2 - V[k] * 2.2, ay = (hY - P[k + 1]) * 3.2 - V[k + 1] * 2.2, az = (hZ - P[k + 2]) * 3.2 - V[k + 2] * 2.2;
             const rx = P[k] - F.dx, ry = P[k + 1] - F.dy, rz = P[k + 2] - F.dz, d2 = rx * rx + ry * ry + rz * rz;
             if (i === g.def) {   // the guard: straight at the diver's mask, then back
-              const d = Math.sqrt(d2) || 1; if (d > 0.55) { ax += -rx / d * 14; ay += -ry / d * 10; az += -rz / d * 14; } else g.defT = Math.min(g.defT, 0.15);
+              const d = Math.sqrt(d2) || 1; if (d > 0.55) { const pl = RF.move.dash.pull; ax += -rx / d * pl; ay += -ry / d * pl * 0.7; az += -rz / d * pl; } else g.defT = Math.min(g.defT, 0.15);
             } else if (d2 < R2 * R2 && d2 > 1e-4) { const d = Math.sqrt(d2), f = kick * (1 - d / R2) / d; ax += rx * f; ay += ry * f * 0.6; az += rz * f; }
             V[k] += ax * dt; V[k + 1] += ay * dt; V[k + 2] += az * dt;
             const sp2 = V[k] * V[k] + V[k + 1] * V[k + 1] + V[k + 2] * V[k + 2];
             if (sp2 > 12) { const f = 3.46 / Math.sqrt(sp2); V[k] *= f; V[k + 1] *= f; V[k + 2] *= f; }
             P[k] += V[k] * dt; P[k + 1] += V[k + 1] * dt; P[k + 2] += V[k + 2] * dt;
+            if (P[k + 1] < g.fl) { P[k + 1] = g.fl; if (V[k + 1] < 0) V[k + 1] = 0; }   // a diver above does not push it into the bottom
             const hs = V[k] * V[k] + V[k + 2] * V[k + 2];
             yawT = hs > 0.09 ? Math.atan2(V[k], V[k + 2]) : face + Math.sin(ph * 7.3) * spread;
             pitch = clamp(V[k + 1] * 0.5, -0.6, 0.6);
