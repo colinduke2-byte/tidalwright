@@ -62,6 +62,6 @@ put('damaged-truncated.json', JSON.stringify(mid).slice(0, 700));
 put('damaged-garbage.json', '{"money": 12, "bag": [oops');
 put('damaged-null.json', 'null');
 put('damaged-bag-null.json', { ...clone(base), money: 99, bag: [null, { id: 4 }] });   // valid JSON, but a fish entry is null
-const newer = clone(mid); newer.version = 2; newer.money = 4242; newer.brandNew = { x: 1 };
+const newer = clone(mid); newer.version = 3;   // one past SAVE_VERSION (2 since Phase 10 wave 1; it was 2 when the current version was 1) newer.money = 4242; newer.brandNew = { x: 1 };
 put('newer-version.json', newer);
 console.log('fixtures written to ' + DIR);

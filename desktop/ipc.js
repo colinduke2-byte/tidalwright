@@ -16,7 +16,7 @@ const CHANNELS = {
   savesWriteNow: 'saves:write-now',   // sendSync (key, text) -> { ok, error? }   the same, before returning: manual save, Quit, closing the window
   savesDelete: 'saves:delete', // invoke (key) -> { ok, error? }   the old file goes to the backups first
   savesDeleteNow: 'saves:delete-now',   // sendSync (key) -> { ok, error? }   the same, before returning (closing the window)
-  savesStash: 'saves:stash',   // sendSync (key, text) -> { ok }   first run: a browser-storage save kept beside a file that already exists
+  savesStash: 'saves:stash',   // sendSync (key, text, label?) -> { ok }   a copy kept only in saves/backups: first run ('from-browser-storage', default) or an older save before its migration ('before-update')
   // Co-op through Steam (steam.js; the page side is the 'steam' backend in net-transport.js)
   steamStatus: 'steam:status',            // invoke -> { available, self, name, connected } or { available: false, reason }
   steamOpen: 'steam:lobby:open',          // invoke (room, 'host' | 'guest') -> { ok, self, members } or { ok: false, code, message }
@@ -28,14 +28,17 @@ const CHANNELS = {
   steamMessage: 'steam:p2p:message',      // main -> page { from, text }
   steamMembers: 'steam:lobby:members',    // main -> page { joined, left, connected }
   steamInviteIn: 'steam:invite',          // main -> page { code } or { error }
+  // Achievements, stats and the friends-list status (steam.js; the page side is achievements-steam.js and steam-presence.js)
+  steamAchievement: 'steam:achievement',  // invoke (apiName) -> boolean   unlock one achievement (only TW_ names; Steam ignores a repeat)
+  steamStat: 'steam:stat',                // invoke (apiName, whole number) -> boolean   a counting stat; sent to Steam at most every 15 s
+  steamPresence: 'steam:presence',        // invoke (text) -> boolean   the friends-list line, e.g. "Sailing the brigantine off Gullhaven"
   // Feedback reports for the closed beta (reports.js; the game's side is beta.js "Send feedback")
   reportsSave: 'reports:save',            // invoke (text) -> { ok, file } or { ok: false, error }   <userData>/reports/tidewright-report-<time>.txt
   reportsLogTail: 'reports:log-tail',     // invoke -> [line]   the end of logs/tidewright.log, the user folder shown as ~
   reportsShow: 'reports:show',            // send   (file) -> the reports folder in Explorer with that report selected
 };
 
-// Reserved for the Steam achievements follow-on (steam.js): 'steam:achievement' (id). Not answered yet: nothing
-// registers it, and preload.js does not expose it.
-const RESERVED = ['steam:achievement'];
+// Channels held back for later work (none now: 'steam:achievement' is answered since Phase 10 wave 1).
+const RESERVED = [];
 
 module.exports = { CHANNELS, RESERVED };

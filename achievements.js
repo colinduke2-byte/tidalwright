@@ -288,6 +288,11 @@ const selfId = (tw) => tw.net?.selfPeer || 'self';
 const helmBy = (tw) => tw.crew?.seats?.helm || selfId(tw);
 const watchers = [
   sample((_, run, dt) => { run.t += Number.isFinite(dt) ? dt : 0; }),
+  sample(({ state, boat }, run, dt) => {   // the Steam stat "nautical miles sailed" (achievements-steam.js): metres made good under sail, kept in the save
+    if (!sailing(boat) || !(dt > 0) || dt > 1) return;
+    const P = prog(state);
+    P.sailedM = (Number.isFinite(P.sailedM) ? P.sailedM : 0) + Math.abs(boat.speed) * dt;
+  }),
   on('fishing-note', (_, run, note) => {   // #16
     const ev = String(note ?? '');
     if (ev.startsWith('hooked:')) run.lastRun = 'hooked';
@@ -433,7 +438,7 @@ const esc = (value) => String(value).replace(/[&<>]/g, (char) => ({ '&': '&amp;'
 const newRun = () => ({ t: 0, reach: 0, tack: 0, crossing: false, anchor: 0, coral: 0, startled: {} });
 
 // get: where the other modules are (window.__tw in the game; a node test passes its own).
-export function createAchievements({ state, journal, boat, docking, toast = createToast(), get = () => globalThis.__tw ?? {} }) {
+export function createAchievements({ state, journal, boat, docking, toast = createToast(), get = () => globalThis.__tw ?? {}, onUnlock = null }) {
   const context = { state, boat, docking, get tw() { try { return get() ?? {}; } catch { return {}; } } };
   const byEvent = new Map(), watchByEvent = new Map();
   const add = (map, key, item) => { if (!map.has(key)) map.set(key, []); map.get(key).push(item); };
@@ -458,6 +463,7 @@ export function createAchievements({ state, journal, boat, docking, toast = crea
       if (!record || typeof record !== 'object' || Array.isArray(record)) state.g.achievements = {};
       state.g.achievements[entry.id] = state.g.day;
       toast.show(entry);
+      if (onUnlock) { try { onUnlock(entry); } catch (e) { /* the Steam link never stops the game */ } }
       changed = true;
     }
     if (changed) state.save();

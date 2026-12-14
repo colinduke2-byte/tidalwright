@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "money": 310,
+ "time": 400,
+ "day": 4,
+ "upgrades": {
+  "rod": 1,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [
+  {
+   "id": 1,
+   "speciesId": "napoleonwrasse",
+   "name": "Humphead wrasse",
+   "length": 90,
+   "weight": 9,
+   "method": "rod",
+   "caughtDay": 3,
+   "caughtTime": 400
+  },
+  {
+   "id": 2,
+   "speciesId": "greysnapper",
+   "name": "Grey snapper",
+   "length": 41,
+   "weight": 2.1,
+   "method": "rod",
+   "caughtDay": 4,
+   "caughtTime": 400
+  }
+ ],
+ "hold": [],
+ "stats": {
+  "caught": 6,
+  "sold": 4,
+  "earned": 150,
+  "best": {
+   "napoleonwrasse": 9,
+   "greysnapper": 2.1
+  }
+ },
+ "world": {
+  "boat": {
+   "x": 40,
+   "z": 120,
+   "heading": 1.2
+  },
+  "player": {
+   "mode": "helm",
+   "x": 40,
+   "z": 120,
+   "facing": 0
+  }
+ }
+}

@@ -132,6 +132,8 @@ import { createEncounters } from './encounters.js';
 import { createIslandLife } from './island-life.js';
 import { createJournal } from './journal.js';
 import { createAchievements } from './achievements.js';
+import { createSteamAchievements, showNoSteamNotice } from './achievements-steam.js';
+import { createPresence } from './steam-presence.js';
 import { createFirstHour } from './firsthour.js';                         // the first hour: an optional guided start, offered on New game
 import * as shoreKit from './shore.js';
 import './flora.js';                                                    // Phase 8 plants: the Caribbean plant layers on every island (registers with shore.js)
@@ -452,7 +454,14 @@ const hudCol = createHud({ state, player, starNav: getStarNav, uiOpen: () => men
 const seafloor = createSeafloor({ scene, world, state, player, ocean, camera, danger });   // L
 const tavaren = createTavaren({ scene, world, state, player, camera, journal, story: ruins.story, discoveries, ruins, wrecks, lighthouse });   // story (Phase 7)
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
-const achievements = createAchievements({ state, journal, boat, docking });
+// Phase 10: Steam achievements, stats and the friends-list status in the desktop app (achievements-steam.js, steam-presence.js). On the web link there is no bridge and these do nothing.
+const desktopSteam = window.tidewrightDesktop?.steam ?? null;
+const steamAch = createSteamAchievements({ state, bridge: desktopSteam });
+const achievements = createAchievements({ state, journal, boat, docking, onUnlock: (entry) => steamAch.unlock(entry.id) });
+state.on('load', () => steamAch.onLoad()); state.on('saved', () => steamAch.syncStats());
+const steamPresence = createPresence({ bridge: desktopSteam, read: () => ({ onTitle: menu.onTitle, mode: player.mode, boatName: BOAT_TIERS[yard.shown?.tier | 0]?.name, moored: docking.moored,
+  x: (player.mode === 'helm' ? boat.position : player.position).x, z: (player.mode === 'helm' ? boat.position : player.position).z, photo: !!photoMode.on, coop: net.mode }) });
+steamAch.start(); steamPresence.start(); showNoSteamNotice({ bridge: desktopSteam });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
 const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, lensZoom: () => birding.active ? birding.zoom : wildlife.camera?.active ? wildlife.camera.zoom : 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
 setLatchGate(() => !panelOpen() && !photoMode.on);   // hold-or-toggle: a toggle key pressed inside a panel or photo mode does not latch
@@ -829,6 +838,7 @@ function step(dt) {
   landlife.update(dt, t);   // land animals (photos only)
   birding.update(dt, t);   // after wildlife: the glasses' lens and what they are on, calls heard, visitors, friends' rare birds
   achievements.update(dt);
+  steamPresence.update(dt);
   remote.update(dt);   // after the camera so name tags line up
 }
 

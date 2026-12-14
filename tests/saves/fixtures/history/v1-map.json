@@ -1,0 +1,51 @@
+{
+ "version": 1,
+ "money": 620,
+ "time": 350,
+ "day": 7,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [],
+ "hold": [
+  {
+   "id": 3,
+   "speciesId": "bluestripesnapper",
+   "name": "Bluestripe snapper",
+   "length": 28,
+   "weight": 0.7,
+   "method": "rod",
+   "caughtDay": 6,
+   "caughtTime": 400
+  }
+ ],
+ "stats": {
+  "caught": 14,
+  "sold": 0,
+  "earned": 0,
+  "best": {}
+ },
+ "explored": "e1:50:0:AAECAwQ=",
+ "waypoint": {
+  "x": 1200,
+  "z": -800
+ },
+ "world": {
+  "boat": {
+   "x": 900,
+   "z": -300,
+   "heading": 2.2
+  },
+  "player": {
+   "mode": "helm",
+   "x": 900,
+   "z": -300,
+   "facing": 0
+  }
+ }
+}

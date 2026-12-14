@@ -11,7 +11,7 @@
 //   files.read(key)          -> text | null
 //   files.write(key, text)   -> { ok: true } | { ok: false, error }     temp file, then rename, so a crash never leaves half a save
 //   files.remove(key)        -> { ok: true } | { ok: false, error }     the old file goes to the backups first
-//   files.stash(key, text)   -> { ok, file }                            a copy kept only in the backups folder (first-run move)
+//   files.stash(key, text, label) -> { ok, file }                       a copy kept only in the backups folder (first-run move: 'from-browser-storage'; an older save before its migration: 'before-update')
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +21,7 @@ const path = require('path');
 const GAME_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1', 'tidewright.photos.v1', 'tidewright.birdposes.v1'];
 const KEY_RE = /^tidewright(?:\.[a-z0-9-]+){1,6}$/;
 const validKey = (k) => typeof k === 'string' && k.length <= 80 && KEY_RE.test(k) && GAME_KEYS.includes(k);
+const STASH_LABELS = ['from-browser-storage', 'before-update'];   // the only names a kept copy can take in saves/backups
 const MAX_BYTES = 64 * 1024 * 1024;      // a save is a few hundred kB; this only stops a runaway write from filling the disk
 const KEEP = 3;                          // backups kept per key
 const BACKUP_EVERY_MS = 10 * 60 * 1000;  // the autosave runs every minute: one backup per key per 10 minutes is plenty
@@ -117,11 +118,11 @@ function createSaveFiles(dir, { keep = KEEP, backupEveryMs = BACKUP_EVERY_MS, no
         return { ok: true };
       } catch (e) { return { ok: false, error: reason(e) }; }
     },
-    stash(key, text) {
-      if (!validKey(key) || typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_BYTES) return { ok: false, error: 'not a save' };
+    stash(key, text, label = 'from-browser-storage') {
+      if (!validKey(key) || typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_BYTES || !STASH_LABELS.includes(label)) return { ok: false, error: 'not a save' };
       try {
         ensure();
-        const file = path.join(backups, `${key}.from-browser-storage.json`);
+        const file = path.join(backups, `${key}.${label}.json`);
         writeAtomic(file, text);
         return { ok: true, file };
       } catch (e) { return { ok: false, error: reason(e) }; }

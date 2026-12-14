@@ -918,3 +918,18 @@ Left, for Colin to decide:
 ## Dive light check measured the HUD (wip/p9-lightfix, 15 December 2026)
 - tests/dive/divelight.mjs "deep night, from behind" failed on main (p99 step 0.0338 against 0.03). The beam had not changed: the same view on d83a49c and on main gives mean 0.026 and, with the HUD hidden, a p99 step of 0.0164 / 0.0167. The measured region (x 240 to 1040, y 190 to 490) also holds the boat edge marker ("Boat · 85 m") and the season toast, whose letters are hard edges; they put the step at 0.028 on d83a49c and 0.029 to 0.034 on main, right at the threshold, so any HUD text tipped it.
 - The check now hides the HUD (body.tw-nohud) while it measures the beam. The threshold (0.03) and the "beam shows" mean (0.004) are unchanged. Sea colour passes (295546d, 1ee007c) did not change the beam.
+
+## Phase 10 wave 1: ready for Steam (wip/p10-steamready, 14 December 2026)
+Built and tested in node (no browser, no real Steam):
+- **Achievements and stats on Steam**: `achievements-steam.js` (50 API names `TW_<ID>`, 11 stats), the `steam:achievement`, `steam:stat` and
+  `steam:presence` channels, `desktop/steam.js` controller calls. Colin's list to enter: docs/STEAM-ACHIEVEMENTS.md.
+- **Rich presence**: `steam-presence.js`, at most every 5 s, only on change.
+- **Saves**: SAVE_VERSION 2 and `save-migrate.js` (0 -> 1 -> 2), a copy of an older save as it was before its migration, rolling
+  backups of the last three saves in browser storage (desktop already had them), fixtures of every older shape in
+  tests/saves/fixtures/history/. The newer-version fixture was changed from 2 to 3 (it must stay "newer than the game").
+- **Steam not running**: one line at the top of the page in the desktop app (shows only once an app ID is set).
+- Tests: tests/steam/achievements-steam.mjs, tests/steam/presence.mjs, tests/desktop/steam-achievements.mjs, tests/saves/migrate-node.mjs.
+Owed on Colin's PC: everything in "To check on your PC" in docs/STEAM-ACHIEVEMENTS.md. The pinned steamworks.js 0.4.0 call names
+(`achievement.activate`, `stats.setInt`/`store`, the rich-presence setter) are from memory of its API, not run: each is looked up
+defensively and logged once if missing.
+Left out of this brief (PHASE10.md wave 1, item 3): the graphics preset from a first-launch benchmark, and pausing when the window loses focus.

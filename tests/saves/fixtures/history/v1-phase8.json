@@ -1,0 +1,91 @@
+{
+ "version": 1,
+ "money": 5200,
+ "time": 350,
+ "day": 31,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [
+  {
+   "id": 7,
+   "speciesId": "napoleonwrasse",
+   "name": "Humphead wrasse",
+   "length": 110,
+   "weight": 14,
+   "method": "rod",
+   "caughtDay": 30,
+   "caughtTime": 400
+  }
+ ],
+ "hold": [
+  {
+   "id": 8,
+   "speciesId": "bluestripesnapper",
+   "name": "Bluestripe snapper",
+   "length": 30,
+   "weight": 0.9,
+   "method": "rod",
+   "caughtDay": 30,
+   "caughtTime": 400
+  }
+ ],
+ "stats": {
+  "caught": 120,
+  "sold": 95,
+  "earned": 8800,
+  "best": {
+   "napoleonwrasse": 14,
+   "greysnapper": 3
+  }
+ },
+ "explored": "",
+ "waypoint": {
+  "x": 10,
+  "z": 20
+ },
+ "found": {
+  "place:temple": 5,
+  "place:seacave": 12,
+  "place:bell": 20
+ },
+ "world": {
+  "boat": {
+   "x": 10,
+   "z": 20,
+   "heading": 0.1,
+   "anchor": 0,
+   "reef": 0
+  },
+  "player": {
+   "mode": "helm",
+   "x": 10,
+   "z": 20,
+   "facing": 0
+  }
+ },
+ "journal": {
+  "s": [
+   "napoleonwrasse",
+   "greysnapper"
+  ],
+  "e": {},
+  "r": [],
+  "p": {
+   "napoleonwrasse": [
+    3,
+    5,
+    4,
+    14000,
+    110,
+    30
+   ]
+  },
+  "h": null
+ }
+}
