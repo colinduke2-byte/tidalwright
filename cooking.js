@@ -679,7 +679,7 @@ export function createCooking({ state, player, world, market, town, danger, home
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return;
-    if (e.code === 'Space' && cookRun) {   // key-ok: the cooking panel's own key if (!e.repeat) takeOff(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.code === 'Space' && cookRun) { if (!e.repeat) takeOff(); e.preventDefault(); e.stopImmediatePropagation(); return; }   // key-ok: the cooking panel's own key
     if (e.code === 'Escape' || isAction(e, 'interact')) { if (!e.repeat) close(); e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);

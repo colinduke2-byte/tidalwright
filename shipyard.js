@@ -1011,7 +1011,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     if (e.code === 'Escape' || (isAction(e, 'interact') && !typing)) { if (!e.repeat) close(); e.preventDefault(); }
     else if (typing) { if (e.code === 'Enter') act('rename', {}); }
     else if (e.target && e.target.tagName === 'SELECT' && /^Arrow(Up|Down)$/.test(e.code)) { /* the list changes its own choice */ }
-    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') {   // key-ok: the panel's own tab keys tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }
+    else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') { tab = ['boats', 'upgrades', 'fitting', 'paint'][+e.code.slice(5) - 1]; note = ''; pendingSell = -1; render(); e.preventDefault(); }   // key-ok: the panel's own tab keys
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {   // arrows walk the buttons
       const all = [...panel.querySelectorAll('button:not([disabled])')], i = all.indexOf(document.activeElement), d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : -1;
       if (all.length) all[(i < 0 ? (d > 0 ? 0 : all.length - 1) : i + d + all.length) % all.length].focus();

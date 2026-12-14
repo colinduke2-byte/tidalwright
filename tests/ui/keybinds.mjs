@@ -110,6 +110,8 @@ ok('latch: second press lets it go (one key-up sent), its repeats and key-up are
 ok('latch: after that the next press holds again', seq([['keydown', 'ShiftLeft']]) === 'pass' && L.latched.join() === 'ShiftLeft');
 ok('latch: focus lost lets every held key go', JSON.stringify(L.clear()) === '["ShiftLeft"]' && L.latched.length === 0);
 ok('latch: other keys pass untouched', seq([['keydown', 'KeyW'], ['keyup', 'KeyW'], ['keydown', 'KeyE', 1]]) === 'pass pass pass');
+ok('latch: a toggle key pressed while a panel is open passes but does not latch', L.step('keydown', 'ShiftLeft', false, false) === 'pass' && L.latched.length === 0 && L.step('keyup', 'ShiftLeft') === 'pass');
+ok('latch: once latched, a press in a panel still lets it go', L.step('keydown', 'ShiftLeft') === 'pass' && L.step('keyup', 'ShiftLeft') === 'swallow' && L.step('keydown', 'ShiftLeft', false, false) === 'release' && L.step('keyup', 'ShiftLeft') === 'swallow' && L.latched.length === 0);
 
 // accessibility options
 ok('accessibility: missing entry gives the defaults', JSON.stringify(readAccess(mem())) === JSON.stringify({ text: 1, captions: false, markers: 'standard' }));

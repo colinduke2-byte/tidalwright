@@ -69,12 +69,12 @@ const curve = (v) => { const a = Math.abs(v); if (a <= PAD.dead) return 0; retur
  *    { t: 'menu', what }          'confirm', 'prev', 'next' (the focused button, or the focus)
  *    { t: 'look', yaw, pitch }    radians this step at sensitivity 1, mouse-like signs (pitch < 0 looks up)
  *    { t: 'wheel', dy }           one notch of the mouse wheel
- *  touched: true when the pad was used this step (a button, a trigger or a stick past the dead zone). */
+ *  touched: true when the pad was picked up this step (a new press, or a stick leaving the dead zone). */
 export function createPadMapper() {
   const down = new Map();          // button name -> what its press sent (so its release matches, even if LB was let go between)
   const moveOn = new Set();        // move actions held by the left stick
   const rep = new Map();           // menu direction -> seconds to its next repeat
-  let wasUi = null, wheelT = 0, stickWait = false;   // stickWait: the left stick waits to come back to the centre after a menu opened or closed
+  let wasUi = null, wheelT = 0, stickWait = false, stickOut = false;   // stickWait: the left stick waits to come back to the centre after a menu opened or closed
   const pressedOf = (pad, i) => {
     const b = pad.buttons && pad.buttons[i]; if (!b) return false;
     if (i === 6 || i === 7) { const v = typeof b === 'object' ? (b.value ?? (b.pressed ? 1 : 0)) : +b; return v; }
@@ -95,7 +95,7 @@ export function createPadMapper() {
   return {
     step(dt, pad, ui) {
       const out = []; let touched = false;
-      if (!pad) { releaseAll(out); wasUi = null; return { events: out, touched }; }
+      if (!pad) { releaseAll(out); wasUi = null; stickOut = false; return { events: out, touched }; }
       ui = !!ui;
       const ax = pad.axes || [];
       if (wasUi !== null && wasUi !== ui) {   // a menu opened or closed: let go of everything held for the other side, and what is
@@ -116,7 +116,7 @@ export function createPadMapper() {
       const layer = isDown(pad, BUTTONS.indexOf(LAYER_BUTTON));
       for (let i = 0; i < BUTTONS.length; i++) {
         const name = BUTTONS[i], now = isDown(pad, i), was = down.has(name);
-        if (now) touched = true;
+        if (now && !was) touched = true;   // a new press (a button resting down, as on some pedals, does not count)
         if (now === was) continue;
         if (!now) { const sent = down.get(name); down.delete(name); if (sent) { out.push({ ...sent, down: false }); rep.delete(name); } continue; }
         let sent = null;
@@ -137,7 +137,9 @@ export function createPadMapper() {
       }
       // sticks
       const lx = ax[0] || 0, ly = ax[1] || 0, rx = ax[2] || 0, ry = ax[3] || 0;
-      if (Math.hypot(lx, ly) > PAD.dead || Math.hypot(rx, ry) > PAD.dead) touched = true;
+      const out2 = Math.hypot(lx, ly) > PAD.dead || Math.hypot(rx, ry) > PAD.dead;
+      if (out2 && !stickOut) touched = true;   // a stick leaving the dead zone (one resting off centre counts once, not every step)
+      stickOut = out2;
       const L = [lx, ly];
       if (!ui) {
         if (!stickWait) for (const [id, axis, sign] of MOVES) {
@@ -173,7 +175,7 @@ export function createPadMapper() {
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 /** cam: camera.js; player: player.js (tool); photo: photocam.js (look while the camera is at the eye); photoZoom: its zoom. */
 export function createGamepad({ cam = null, player = null, state = null, uiOpen = () => false, canvas = null, photo = null, photoZoom = () => 1, controls = null } = {}) {
-  const has = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && typeof window !== 'undefined';
+  let has = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' && typeof window !== 'undefined';
   const mapper = createPadMapper();
   let index = -1, name = '', mouseBits = 0, shown = null;
   setPadLabels(padLabels());
@@ -244,15 +246,18 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
     } else if (ev.t === 'wheel') (canvas || document.body).dispatchEvent(new WheelEvent('wheel', { deltaY: ev.dy, bubbles: true, cancelable: true }));
   }
   function pick() {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
-    if (index >= 0 && pads[index] && pads[index].connected) return pads[index];
-    const p = pads.find((g) => g && g.connected && g.mapping === 'standard') || pads.find((g) => g && g.connected) || null;
+    let pads = [];
+    try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; }
+    catch { has = false; index = -1; return null; }   // a page embedded without gamepad permission throws here: no controller, keep playing
+    if (index >= 0 && pads[index] && pads[index].connected && pads[index].mapping === 'standard') return pads[index];
+    const p = pads.find((g) => g && g.connected && g.mapping === 'standard') || null;   // only pads the browser maps to the standard layout (not wheels or pedals)
     index = p ? p.index : -1; name = p ? p.id : '';
     return p;
   }
   // Settings, Controller: which pad is in use and the layout
   function showPad() {
-    const box = controls && controls.padBox; if (!box || shown === name) return;
+    if (shown === name) return;
+    const box = controls && controls.padBox; if (!box) return;
     shown = name;
     let st = box.querySelector('.twpad-st');
     if (!st) {

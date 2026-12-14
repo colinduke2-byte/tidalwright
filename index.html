@@ -81,7 +81,7 @@
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
-import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, getDevice, padLabel } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
+import { createControlsSettings, actionCodes, held, hintKey, onBindingsChange, getDevice, padLabel, setLatchGate } from './controls-settings.js';   // first: the rebind capture and the hold-or-toggle latch must see a key before every other listener
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
@@ -442,6 +442,7 @@ const quests = createQuests({ state, player, journal, get: () => window.__tw });
 const achievements = createAchievements({ state, journal, boat, docking });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
 const gamepad = createGamepad({ cam, player, state, uiOpen: () => panelOpen(), canvas: renderer.domElement, photo, photoZoom: () => wildlife.camera?.zoom || 1, controls: controlsSettings });   // controllers (gamepad.js): updated first thing in step()
+setLatchGate(() => !panelOpen());   // hold-or-toggle: a toggle key pressed inside a panel does not latch
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...trails.places);   // Phase 8 plants: the island trails (journal)

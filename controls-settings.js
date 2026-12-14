@@ -269,11 +269,11 @@ export const toggleOn = (id) => holdToggle.isToggle(id);
 export function createLatch(toggleFor) {
   const latched = new Set(), releasing = new Set();
   return {
-    step(type, code, repeat) {
+    step(type, code, repeat, open = true) {   // open: false while a panel is up (a press a panel takes does not latch)
       if (type === 'keydown') {
         if (releasing.has(code)) return 'swallow';
         if (latched.has(code)) { if (repeat) return 'swallow'; latched.delete(code); releasing.add(code); return 'release'; }
-        if (!repeat && toggleFor(code)) latched.add(code);
+        if (!repeat && open && toggleFor(code)) latched.add(code);
         return 'pass';
       }
       if (releasing.delete(code)) return 'swallow';
@@ -287,6 +287,9 @@ export function createLatch(toggleFor) {
 }
 const keyToggles = (code) => { for (const h of HOLD_TOGGLE) if (h.key && holdToggle.isToggle(h.id) && (bindings.get(h.id) === code || (BY_ID[h.id].fixed || []).includes(code))) return true; return false; };
 export const latch = createLatch(keyToggles);
+let latchGate = () => true;
+/** index.html: whether the game itself is taking keys (no panel open, not paused); a toggle key pressed in a panel does not latch. */
+export function setLatchGate(fn) { latchGate = typeof fn === 'function' ? fn : () => true; }
 
 // ---- the device in use and the labels hints show
 let device = 'keys';                 // 'keys' or 'pad': the last thing the player touched
@@ -341,7 +344,8 @@ function firstLook(e) {
   if (captureHook) { captureHook(e); return; }
   if (e.isTrusted) setDevice('keys');
   if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-  const r = latch.step(e.type, e.code, e.repeat);
+  let open = true; try { open = e.type !== 'keydown' || !!latchGate(); } catch { open = true; }
+  const r = latch.step(e.type, e.code, e.repeat, open);
   if (r === 'pass') return;
   e.stopImmediatePropagation(); e.preventDefault();
   if (r === 'release') sendUp(e.code, e.target);
