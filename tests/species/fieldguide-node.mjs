@@ -26,8 +26,8 @@ export function dataLine(sp) {
   if (I.depth) p.push(`${n3(I.depth[0])} to ${n3(I.depth[1])} m`);
   if (I.time !== 'any') p.push(I.time);
   p.push(I.rarity, `${n3(I.size[0])} to ${n3(I.size[1])} m long`);
-  const c = sp.catch || {};
-  const how = [F.rodCatchable(sp) && 'rod', c.spear && 'spear', c.hand && 'hand', c.trap && 'trap',
+  const c = sp.catch || {};   // the spear skips protected species (player.js isProtected), whatever catch.spear says
+  const how = [F.rodCatchable(sp) && 'rod', c.spear && !I.prot && 'spear', c.hand && 'hand', c.trap && 'trap',
     F.netCatchable(sp, 'c') && 'cast net', F.netCatchable(sp, 'd') && 'night dip net', F.netCatchable(sp, 'h') && 'aquarium hand net'].filter(Boolean);
   const list = (a) => (a.length === 1 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a.at(-1));
   const rule = F.ruleOf(sp);

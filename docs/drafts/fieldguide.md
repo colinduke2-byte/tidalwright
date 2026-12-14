@@ -1582,7 +1582,7 @@ Safety: Keep well clear, as the ray can deliver a strong electric shock. In the 
 Sources: montereybayaquarium.org pacific-electric-ray.
 
 ### Giant guitarfish
-In the game: flats, reefs; 2 to 30 m; uncommon; 1.5 to 2.6 m long; protected: rod and spear only, then measured, photographed and let go.
+In the game: flats, reefs; 2 to 30 m; uncommon; 1.5 to 2.6 m long; protected: rod only, then measured, photographed and let go.
 
 Field note: The head and front fins form a broad wedge that narrows into a thick, shark-like tail. Giant guitarfish live on shallow coastal bottoms in the Indo-West Pacific, often over sand or mud. One may rest flat against the bottom and then swim off with slow strokes of the tail.
 Photo tip: Photograph from well to the side when it lifts off, with enough room for the wedge and tail.
@@ -2497,14 +2497,14 @@ In the islands: On the reefs at night, 2 to 30 m. The real shark lives only arou
 Sources: none given.
 
 ### Thornback skate
-In the game: flats, kelp; 5 to 60 m; common; 0.5 to 0.9 m long; rod and spear, though the journal page calls it protected.
+In the game: flats, kelp; 5 to 60 m; common; 0.5 to 0.9 m long; rod, though the journal page calls it protected.
 
 Field note: Rows of sharp thorns run along the back and tail of the thornback skate, a flat cousin of the rays. It lives on sand, mud and gravel in the north-eastern Atlantic. It lays tough egg cases, called mermaid's purses, on the bottom.
 Photo tip: Frame the flat outline over sand and include an egg case if one is near.
 Remark: "The thorns stand out along the back. I would keep an egg case in the frame too."
 Safety: Wear gloves if you handle it, as the thorns scratch.
 In the islands: On the flats and kelp, 5 to 60 m. The real fish lives in the north-eastern Atlantic.
-Check: The game disagrees with itself here. journal.js calls every skate and ray protected, but fight.js gives this one the keep rule, so a rod or spear catch goes into the bag and sells. Which one is right still needs a decision, and this line should change with that fix.
+Check: The game disagrees with itself here. journal.js calls every skate and ray protected, but fight.js gives this one the keep rule, so a rod catch goes into the bag and sells. The spear turns away from it as from every ray. Which one is right still needs a decision, and this line should change with that fix.
 Sources: none given.
 
 ### Spotted ratfish
