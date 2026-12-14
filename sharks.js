@@ -23,7 +23,8 @@
 // (a shark may circle it and take it, leaving the head, unless it is landed quickly).
 //
 // Species: grey reef shark (nervous; Lantern Cays and Palm Ring, a rare timid visitor at home), tiger shark (bold, a
-// thief; the wreck field), scalloped hammerhead (a school wheeling over the trench: a spectacle, never bites), great
+// thief; the wreck field), scalloped hammerhead (a school wheeling over the trench; one leaves the column to circle a diver
+// and is as nervous as the reef shark: it warns, breaks off when watched, and bites if ignored), great
 // white (rare, offshore of Whalebone). Nurse sharks live in reef-life.js and are harmless. Sharks are local to each
 // player in co-op (not synced).
 // One InstancedMesh per species (built the first time one appears), one draw call each plus the shadow pass; nothing is
@@ -50,6 +51,12 @@ const JAB_REACH = 3.5, JAB_CONE = Math.cos(1.0), JAB_COOL = 0.6;
 const WATCH_CONE = Math.cos(0.68), WATCH_DIST = 20;   // "looking at it": within 39 degrees of the view centre
 const BITE_LULL = 90;            // after any bite every shark keeps away this long
 const DAY = 20 * 60;
+// The nervous way of warning and biting, shared by the grey reef shark and the scalloped hammerhead (Colin, 14 December 2026:
+// the hammerhead bites too, the same way as the other biting sharks). Long display, two bumps before a bite, breaks off when
+// watched, a light bite. Tune here and both change.
+const NERVOUS = { displayT: 3.4, needBumps: 2, nerve: 1.1, watchK: -1.1, backEsc: 0.15, afterBump: 0.5, biteDmg: 0.28 };
+// How many sharks of a school may leave the column to circle a diver while there is no blood in the water (with blood, any may).
+export const SCHOOL_PEEL = 1;
 
 // ---------------------------------------------------------------------------------------------
 // Species. Lengths in metres, speeds in m/s, times in seconds.
@@ -59,8 +66,8 @@ export const KINDS = {
     id: 'greyreef', sid: 'caribreef', name: 'Caribbean reef shark', a: 'a reef shark', the: 'the reef shark', L: 1.9, max: 3,
     facts: ['Patrols the reef edge at the Lantern Cays and Palm Ring.', 'Nervous: it arches its back and drops its fins before it charges, and breaks off if you look straight at it.'],
     cruise: 1.25, fast: 6.4, turn: 1.7, depth: [-2.2, -9], minWater: 1.6,
-    interestT: 24, escTime: 44, displayT: 3.4, needBumps: 2, nerve: 1.1, watchK: -1.1, backEsc: 0.15, afterBump: 0.5,
-    jabWary: 70, jabsToLeave: 1, biteDmg: 0.28, thief: 0.6, stealR: 10, bagThief: false, rodP: 0.4, huntT: 16,
+    interestT: 24, escTime: 44, ...NERVOUS,
+    jabWary: 70, jabsToLeave: 1, thief: 0.6, stealR: 10, bagThief: false, rodP: 0.4, huntT: 16,
     shape: { girth: 1, dorsalH: 0.105, pecL: 0.185, tailUp: 0.215, tailLow: 0.1, snout: 0.9 },
     color: { dorsal: '#6f7672', flank: '#8d948c', belly: '#f1efe8', line: [-0.3, 0.12], tip: ['#17181a', 0.62, 0.8], bars: 0 },
   },
@@ -74,11 +81,11 @@ export const KINDS = {
     color: { dorsal: '#5e6a66', flank: '#8b958c', belly: '#efece2', line: [-0.32, 0.2], tip: ['#2a2f30', 0.8, 0.25], bars: 13, barCol: '#39423f' },
   },
   hammerhead: {
-    id: 'hammerhead', sid: 'hammerhead', name: 'Scalloped hammerhead', a: 'a hammerhead', the: 'the hammerhead', L: 2.8, max: 8, school: true, harmless: true,
-    facts: ['Schools wheel slowly over the trench, 15 to 20 m down.', 'Shy and harmless: the column opens around a diver.'],
+    id: 'hammerhead', sid: 'hammerhead', name: 'Scalloped hammerhead', a: 'a hammerhead', the: 'the hammerhead', L: 2.8, max: 8, school: true,
+    facts: ['Schools wheel slowly over the trench, 15 to 20 m down.', 'Shy: the column opens around a diver, but one may leave it to circle you. It breaks off if you look at it, and bites if you ignore it.'],
     cruise: 1.15, fast: 5.5, turn: 1.3, depth: [-12, -24], minWater: 8,
-    interestT: 40, escTime: 60, displayT: 9, needBumps: 9, nerve: 1, watchK: -1, backEsc: 0, afterBump: 0,
-    jabWary: 60, jabsToLeave: 1, biteDmg: 0, thief: 0.25, stealR: 6, bagThief: false, rodP: 0.1, huntT: 20,
+    interestT: 40, escTime: 60, ...NERVOUS,
+    jabWary: 60, jabsToLeave: 1, thief: 0.25, stealR: 6, bagThief: false, rodP: 0.1, huntT: 20,
     shape: { girth: 0.9, dorsalH: 0.15, pecL: 0.16, tailUp: 0.24, tailLow: 0.1, snout: 0.5, hammer: true },
     color: { dorsal: '#7d7868', flank: '#9c9784', belly: '#f0ece0', line: [-0.3, 0.1], tip: ['#2b2a26', 0.75, 0.35], bars: 0 },
   },
@@ -512,6 +519,8 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
   }
   function release(s, cool) { if (G.aggr === s) { G.aggr = null; G.aggrCool = Math.max(G.aggrCool, cool); } }
   function setState(s, name) { s.state = name; s.st = 0; }
+  // how many of a school are away from the column (circling, warning, charging, fleeing ...)
+  function outOfSchool(K) { let n = 0; for (let i = 0; i < list.length; i++) if (list[i].K === K && list[i].state !== 'patrol') n++; return n; }
   function sendOff(s, wary) {
     s.wary = Math.max(s.wary, wary); s.esc = 0; s.interest = 0; s.bumps = Math.max(0, s.bumps - 1); s.nerveT = 0; s.dispT = 0;
     release(s, 5); setState(s, 'flee');
@@ -596,7 +605,7 @@ export function createSharks({ scene, world, ocean = null, camera, player, boat 
       if (P.wet && !truce && s.wary <= 0 && dist < 70) {
         s.interest += dt / K.interestT * P.mult * (dist < 35 ? 1 : 0.6);
         if (G.blood > 0.05 && Math.hypot(s.x - G.bx, s.z - G.bz) < 90) s.interest += dt * G.blood / 5;
-        if (s.interest >= 1 && (!K.school || G.blood > 0.2)) { setState(s, 'orbit'); s.rad = Math.max(12, hd); s.esc = 0; s.leaveT = 0; counts.curious++; if (!K.school) snd.notice(); }
+        if (s.interest >= 1 && (!K.school || G.blood > 0.2 || outOfSchool(K) < SCHOOL_PEEL)) { setState(s, 'orbit'); s.rad = Math.max(12, hd); s.esc = 0; s.leaveT = 0; counts.curious++; if (!K.school) snd.notice(); }
       } else s.interest = Math.max(0, s.interest - dt / 18);
     } else if (s.state === 'orbit') {
       const isA = G.aggr === s;

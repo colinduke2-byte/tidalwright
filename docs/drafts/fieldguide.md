@@ -2464,8 +2464,8 @@ In the game: deep water, open water, reefs; 10 to 100 m; day; uncommon; 2 to 3.4
 Field note: The head spreads into a broad bar with a notch at the centre and shallower curves to either side. Scalloped hammerheads live in warm seas, and adults often gather around offshore islands and seamounts. A diver may see a school pass in daylight, with the sharks spaced apart as they turn.
 Photo tip: Keep a wide frame from well back and wait for one shark to show the front edge of its head.
 Remark: "The middle notch shows in the first fish. The school can stay in behind it."
-Safety: Keep well clear and never bait or pursue the sharks. In the game: Matches in kind: the shark is harmless in the game.
-In the islands: Schools wheel over the trench (the deep water south of Whalebone) at 12 to 24 m (`sharks.js:95-96`); the species file also lists open water and reefs. Shy and harmless: it never bites. It cannot be caught.
+Safety: Keep well clear and never bait or pursue the sharks. In the game: Matches in kind: the shark is shy and breaks off when watched, but it bites a diver who ignores its warning.
+In the islands: Schools wheel over the trench (the deep water south of Whalebone) at 12 to 24 m (`sharks.js` KINDS.hammerhead); the species file also lists open water and reefs. Shy: one shark leaves the column to circle a diver, warns like the reef shark, breaks off if you look at it and bites if you ignore it (28 per cent of your health). It cannot be caught.
 Sources: fisheries.noaa.gov scalloped-hammerhead-shark.
 
 ### Sand tiger shark
