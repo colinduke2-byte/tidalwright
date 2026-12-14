@@ -1,5 +1,6 @@
 // Tidewright co-op screens: "Play with friends" in the title and pause menus, host and join screens, a small in-game
-// player list and connection status messages.
+// player list and connection status messages. In the desktop app with Steam, friends join through Steam invites instead of
+// typing the code: the host screen offers Steam's invite dialog, and an invite accepted in Steam joins straight away.
 // Usage: const lobby = createLobbyUI({ net, state, menu });  lobby.update(dt) once per frame.
 //   lobby.open() / lobby.close() / lobby.isOpen / lobby.view
 // Needs the menu.js hook: menu.extras, menu.act(name), menu.suspend, menu.refresh().
@@ -74,6 +75,7 @@ const palColour = (k) => (PALETTES[k] && PALETTES[k].shirt) || PALETTES.islander
 const palLabel = (k) => k.charAt(0).toUpperCase() + k.slice(1);
 const PREFS_KEY = 'tidewright.coop';
 const UNAVAILABLE = 'Co-op works in the published demo for people the demo is shared with.';
+const STEAM_JOIN = 'On Steam, friends join through invites. Ask your friend to invite you from their game, or choose Join Game on their name in your Steam friends list.';
 
 // Keyboard: inventory-ui.js and others listen on window in the capture phase (Tab, I, Esc...), so the lobby must be
 // first in line. Registering at import time puts this listener ahead of every module created later in index.html.
@@ -94,12 +96,14 @@ export function createLobbyUI({ net, state, menu }) {
   let codeDraft = '';
 
   const api = { update, open, close, get isOpen() { return isOpen; }, get view() { return view; }, toast };
+  const onSteam = () => !!net.invites;   // the desktop app on Steam: invites, not typed codes
+  const hostingLabel = () => (onSteam() ? 'Hosting on Steam' : `Hosting, code ${net.code}`);
 
   // ---------- menu hook ----------
   if (menu && Array.isArray(menu.extras)) {
     menu.extras.push({
       label: 'Play with friends',
-      get sub() { return net.mode === 'host' ? `Hosting, code ${net.code}` : net.mode === 'guest' ? `In a game, code ${net.code}` : ''; },
+      get sub() { return net.mode === 'host' ? hostingLabel() : net.mode === 'guest' ? (onSteam() ? 'In a game on Steam' : `In a game, code ${net.code}`) : ''; },
       run: (menuView) => open(menuView === 'title' ? 'title' : 'pause'),
     });
     if (menu.refresh) menu.refresh();
@@ -109,7 +113,9 @@ export function createLobbyUI({ net, state, menu }) {
   net.on('peerJoin', () => { listDirty = true; if (isOpen && (view === 'host' || view === 'guest')) render(); });
   net.on('peerLeave', () => { listDirty = true; if (isOpen && (view === 'host' || view === 'guest')) render(); });
   net.on('available', () => { if (isOpen && (view === 'checking' || view === 'unavailable')) { view = net.available ? sessionView() : 'unavailable'; render(); } });
-
+  net.on('invite', (inv) => takeInvite(inv));
+  // an invite accepted in Steam before the game had started (Steam started the game for it)
+  net.ready.then(() => { if (net.invites) net.invites.take().then((inv) => { if (inv) takeInvite(inv); }); });
   function loadPrefs() {
     let p = {};
     try { p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (e) { p = {}; }
@@ -147,13 +153,21 @@ export function createLobbyUI({ net, state, menu }) {
       <p class="twl-note">Here you can keep playing on your own.</p>${btn('back', back, 'primary')}</div>`;
     if (view === 'start') return `<h1 id="twlH">Play with friends</h1><p class="twl-lead">Up to 4 players on one boat.</p>
       <div class="twl-panel">${btn('to-host', 'Host a game', 'primary')}${btn('to-join', 'Join a game')}${btn('back', back)}</div>`;
-    if (view === 'host-setup') return `<h1 id="twlH">Host a game</h1><p class="twl-lead">You get a code to give your friends.</p>
+    if (view === 'host-setup') return `<h1 id="twlH">Host a game</h1><p class="twl-lead">${onSteam() ? 'Then invite your Steam friends.' : 'You get a code to give your friends.'}</p>
       <div class="twl-panel">${identityFields()}<p class="twl-msg" role="alert">${esc(msg)}</p>
       ${btn('host', busy ? 'Opening the game…' : 'Start hosting', 'primary', busy ? 'disabled' : '')}${btn('to-start', 'Back')}</div>`;
+    if (view === 'join' && onSteam()) return `<h1 id="twlH">Join a game</h1>
+      <div class="twl-panel"><p class="twl-text">${esc(busy ? "Joining your friend's game…" : STEAM_JOIN)}</p><p class="twl-msg" role="alert">${esc(msg)}</p>
+      ${btn('to-start', 'Back', '', busy ? 'disabled' : '')}</div>`;
     if (view === 'join') return `<h1 id="twlH">Join a game</h1><p class="twl-lead">Type the code your friend sees on their screen.</p>
       <div class="twl-panel"><label>Game code<input type="text" id="twlCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" value="${esc(codeDraft)}" placeholder="K7QF"></label>
       ${identityFields()}<p class="twl-msg" role="alert">${esc(msg)}</p>
       ${btn('join', busy ? `Looking for game ${codeDraft}…` : 'Join', 'primary', busy ? 'disabled' : '')}${btn('to-start', 'Back')}</div>`;
+    if (view === 'host' && onSteam()) return `<h1 id="twlH">You are hosting</h1>
+      <div class="twl-panel">${btn('invite', 'Invite Steam friends', 'primary')}
+      <p class="twl-note">Friends accept your invite in Steam, or choose Join Game on your name in their Steam friends list.</p>
+      ${playersHtml()}<p class="twl-msg" role="alert">${esc(msg)}</p>
+      ${btn('play', from === 'title' ? 'Start sailing' : 'Back to the game')}${btn('stop', 'Stop hosting', 'danger')}</div>`;
     if (view === 'host') return `<h1 id="twlH">You are hosting</h1>
       <div class="twl-panel"><p class="twl-note">Your game code</p><div class="twl-code" id="twlCodeShow">${esc(net.code || '')}</div>
       ${btn('copy', copied || 'Copy code')}
@@ -162,7 +176,7 @@ export function createLobbyUI({ net, state, menu }) {
       ${btn('play', from === 'title' ? 'Start sailing' : 'Back to the game', 'primary')}${btn('stop', 'Stop hosting', 'danger')}</div>`;
     if (view === 'guest') {
       const h = net.peers().find((p) => p.role === 'host');
-      return `<h1 id="twlH">${esc(h ? `You are in ${h.name}'s game` : 'You are in a game')}</h1><p class="twl-lead">Code ${esc(net.code || '')}</p>
+      return `<h1 id="twlH">${esc(h ? `You are in ${h.name}'s game` : 'You are in a game')}</h1><p class="twl-lead">${esc(onSteam() ? 'On Steam' : `Code ${net.code || ''}`)}</p>
       <div class="twl-panel">${playersHtml()}${btn('play', from === 'title' ? 'Start sailing' : 'Back to the game', 'primary')}${btn('leave', 'Leave the game', 'danger')}</div>`;
     }
     return '';
@@ -206,7 +220,7 @@ export function createLobbyUI({ net, state, menu }) {
     const n = col.querySelector('#twlName');
     if (n) prefs.name = cleanName(n.value);
     savePrefs();
-    return { name: prefs.name || 'Sailor', pal: prefs.pal };
+    return { name: prefs.name || (net.invites && net.invites.selfName) || 'Sailor', pal: prefs.pal };
   }
   async function doHost() {
     if (busy) return;
@@ -215,7 +229,7 @@ export function createLobbyUI({ net, state, menu }) {
     const r = await net.host(id);
     busy = false;
     if (!isOpen) return;
-    if (r.ok) go('host', '[data-act="copy"]'); else { msg = r.reason; render(); }
+    if (r.ok) go('host', onSteam() ? '[data-act="invite"]' : '[data-act="copy"]'); else { msg = r.reason; render(); }
   }
   async function doJoin() {
     if (busy) return;
@@ -228,6 +242,25 @@ export function createLobbyUI({ net, state, menu }) {
     if (!isOpen) return;
     if (r.ok) { const h = net.peers().find((p) => p.role === 'host'); toast(h ? `You joined ${h.name}'s game.` : 'You joined the game.'); close(true); }
     else { msg = r.reason; render('#twlCode'); }
+  }
+  // Steam: the player accepted a friend's invite in Steam (or Steam started the game for it). Join at once, with the name
+  // and colours they last used; an invite cannot be taken while already in a game.
+  function takeInvite(inv) {
+    if (!inv) return;
+    if (inv.error) { toast(inv.error, 6); return; }
+    if (!inv.code) return;
+    const c = normalizeCode(inv.code).slice(0, 4);
+    if ((busy && view === 'join' && codeDraft === c) || (net.mode === 'guest' && net.code === c)) return;   // already on it
+    if (net.mode !== 'solo' || busy) {
+      if (net.invites) net.invites.decline();
+      toast(net.mode === 'host' ? 'A Steam friend invited you. Stop hosting first, then accept the invite again.'
+        : 'A Steam friend invited you. Leave this game first, then accept the invite again.', 6);
+      return;
+    }
+    if (!isOpen) open(menu && menu.onTitle ? 'title' : 'pause');
+    codeDraft = c;
+    view = 'join'; msg = ''; render();
+    doJoin();
   }
   async function copyCode() {
     const text = net.code || '';
@@ -251,6 +284,7 @@ export function createLobbyUI({ net, state, menu }) {
       case 'host': doHost(); return;
       case 'join': doJoin(); return;
       case 'copy': copyCode(); return;
+      case 'invite': if (net.invites) net.invites.inviteFriends(); return;
       case 'play': close(true); return;
       case 'stop': case 'leave': net.leave(); toast(a === 'stop' ? 'You stopped hosting. Your friends sail on their own now.' : 'You left the game.'); go('start'); return;
     }
@@ -299,7 +333,7 @@ export function createLobbyUI({ net, state, menu }) {
     if (sig === listSig) return;
     listSig = sig;
     const row = (pal, name, role, c) => `<div><i class="twl-dot" style="background:${palColour(pal)}"></i><span>${esc(name)}</span><small class="${c ? 'bad' : ''}">${esc(c || role)}</small></div>`;
-    listEl.innerHTML = `<h2>${esc(net.mode === 'host' ? `Hosting, code ${net.code}` : `Code ${net.code || ''}`)}</h2>`
+    listEl.innerHTML = `<h2>${esc(net.mode === 'host' ? hostingLabel() : onSteam() ? 'On Steam' : `Code ${net.code || ''}`)}</h2>`
       + row(prefs.pal, (prefs.name || 'Sailor') + ' (you)', net.mode === 'host' ? 'host' : 'guest', net.connected ? '' : 'connection lost')
       + peers.map((p) => row(p.pal, p.name, p.role === 'host' ? 'host' : 'guest', connText(p.conn))).join('');
   }
