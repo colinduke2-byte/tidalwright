@@ -8,8 +8,8 @@
 //   node tests/species/fieldguide-node.mjs --lines      print the data line the game gives each species
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { pathToFileURL } from 'node:url';
-const ROOT = new URL('../../', import.meta.url).pathname;
+import { pathToFileURL, fileURLToPath } from 'node:url';
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MAIN = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { if (s === 'three') return { url: ${JSON.stringify(pathToFileURL(ROOT + 'vendor/three.module.js').href)}, shortCircuit: true }; return n(s, c); }`));
 globalThis.document ??= undefined; globalThis.window ??= undefined;
@@ -31,12 +31,17 @@ export function dataLine(sp) {
     F.netCatchable(sp, 'c') && 'cast net', F.netCatchable(sp, 'd') && 'night dip net', F.netCatchable(sp, 'h') && 'aquarium hand net'].filter(Boolean);
   const list = (a) => (a.length === 1 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a.at(-1));
   const rule = F.ruleOf(sp);
+  const price = I.typicalPrice ? `; about ${I.typicalPrice} coin${I.typicalPrice === 1 ? '' : 's'}` : '';
+  // wildlife.js never keeps a speared fish alive, so the aquarium wording says so where the spear is listed.
+  const tank = 'let go, or kept alive for the aquarium' + (how.includes('spear') ? ' unless speared' : '');
+  const RULE = { release: 'release only: measured, photographed and let go', aquarium: 'never sold: ' + tank };
   let tail;
-  if (I.prot) tail = 'protected, cannot be caught' + (F.rodCatchable(sp) ? ', though one hooked on a rod is measured, photographed and let go' : '');
-  else if (!how.length) tail = 'every catch method is off, so it is seen but cannot be caught';
-  else if (rule === 'release') tail = `${list(how)}; release only: measured, photographed and let go`;
-  else if (rule === 'aquarium') tail = `${list(how)}; never sold: let go, or kept alive for the aquarium`;
-  else tail = list(how) + (I.typicalPrice ? `; about ${I.typicalPrice} coin${I.typicalPrice === 1 ? '' : 's'}` : '');
+  if (!how.length) tail = I.prot ? 'protected, cannot be caught' : 'every catch method is off, so it is seen but cannot be caught';
+  // The journal page calls it protected (I.prot, also by family), but the catch code goes by fight.js ruleOf and the methods.
+  else if (I.prot && rule !== 'keep') tail = `protected: ${list(how)} only, then ${rule === 'aquarium' ? tank : 'measured, photographed and let go'}`;
+  else if (I.prot) tail = `${list(how)}${price}, though the journal page calls it protected`;
+  else if (RULE[rule]) tail = `${list(how)}; ${RULE[rule]}`;
+  else tail = list(how) + price;
   return { head: p, tail, I };
 }
 if (!MAIN) { /* imported as a library: export dataLine only */ }
@@ -44,10 +49,11 @@ const all = [...S.ALL_SPECIES.map((s) => ({ s, far: false })), ...FAR.map((s) =>
 if (MAIN && process.argv.includes('--lines')) { for (const { s, far } of all) { const d = dataLine(s); console.log(`${s.name} | ${s.id} | ${far ? 'FAR ' : ''}${s.lake ? 'LAKE ' : ''}In the game: ${d.head.join('; ')}; ${d.tail}.`); } process.exit(0); }
 if (MAIN) {
 const text = fs.readFileSync(ROOT + 'docs/drafts/fieldguide.md', 'utf8');
-const secs = {}; let cur = null; const order = [];
-for (const l of text.split('\n')) { const m = l.match(/^### (.+)$/); if (m) { cur = m[1]; if (secs[cur]) console.log('DUPLICATE', cur); secs[cur] = []; order.push(cur); } else if (cur) secs[cur].push(l); }
-const byName = Object.fromEntries(all.map((x) => [x.s.name, x]));
 let bad = 0, ok = 0;
+const secs = {}; let cur = null; const order = [];
+for (const l of text.split('\n')) { const m = l.match(/^### (.+)$/); if (m) { cur = m[1]; if (secs[cur]) { console.log('DUPLICATE', cur); bad++; } secs[cur] = []; order.push(cur); } else if (cur) secs[cur].push(l); }
+const byName = Object.fromEntries(all.map((x) => [x.s.name, x]));
+for (const n of only) if (!secs[n]) { bad++; console.log('NO SECTION for --names entry', n); }
 for (const { s } of all) if (!secs[s.name]) { bad++; console.log('MISSING', s.name); }
 for (const name of order) if (!byName[name]) { bad++; console.log('NOT A SPECIES', name); }
 for (const name of order) {
@@ -70,7 +76,7 @@ for (const name of order) {
     if (l.startsWith('Sources:')) continue;
     if (/!/.test(l)) probs.push('exclamation: ' + l.slice(0, 70));
     if (/[A-Za-z](n't|'re|'ll|'ve|'d|'m)\b|\b(it's|that's|there's|here's|what's|let's|he's|she's|who's|where's)\b|\b(the )?\w+'s (been|got|there|here|clear|still|not|in|on|out|up|gone|just|all|a|the)\b/i.test(l.replace(/^In the game: .*/, ''))) probs.push('contraction: ' + l.slice(0, 90));
-    if (/\b(color|colors|colored|coloration|center|behavior|favorite|gray)\b/.test(l.replace(/Gray whale/g, ''))) probs.push('US spelling: ' + l.slice(0, 90));
+    if (/\b(color|colors|colored|coloration|center|behavior|favorite|gray)\b/i.test(l.replace(/Gray whale/g, ''))) probs.push('US spelling: ' + l.slice(0, 90));
   }
   const rm = ls.find((l) => l.startsWith('Remark: '));
   if (rm && !/^Remark: "[^"]+"$/.test(rm)) probs.push('remark is not one quoted line: ' + rm.slice(0, 90));
