@@ -55,6 +55,15 @@ if (sb) {
       check(a.z < 6.2, `from the bow aft past it to ${s > 0 ? 'port' : 'starboard'} (${Math.round(1 / dt)} fps): reaches z ${a.z.toFixed(2)}`);
       const f = walk({ x: s * 1.2, z: 5.5 }, { x: 0, z: G.deck.zmax - 0.3 }, dt);
       check(f.z > G.deck.zmax - 0.5, `and forward again to the bow (reaches z ${f.z.toFixed(2)})`); }
+    // beside each step of the boxes, pushing aft and inboard at once: the walker stops at the corner, never through the tender
+    const through = (from, to, dt) => { const p = { ...from }; let worst = 9;
+      for (let i = 0; i < 4 / dt; i++) { const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
+        p.x += dx / d * 1.7 * dt; p.z += dz / d * 1.7 * dt; CREW.constrain(p);
+        if (p.z > 6.4 && p.z < 9.85) worst = Math.min(worst, Math.sign(from.x) * p.x - (p.z < 8.9 ? 0.75 : p.z < 9.5 ? 0.58 : 0.3)); }
+      return worst; };
+    for (const dt of [1 / 30, 1 / 60, 1 / 144]) for (const s of [1, -1]) for (const [x, z] of [[0.7, 9.3], [0.5, 9.85], [0.9, 8.5]]) {
+      const w = through({ x: s * x, z }, { x: -s * 1.2, z: 5.5 }, dt);
+      check(w >= 0, `from x ${(s * x).toFixed(1)} z ${z} pushing aft and inboard (${Math.round(1 / dt)} fps) it stays outside the tender (by ${(w * 100).toFixed(0)} cm)`); }
     CREW.setDeck(null); }
   // the gaps: every triangle of the tender against the parts round it, with the clip test's own geometry code
   const src = readFileSync(new URL('../ship/clip.mjs', import.meta.url), 'utf8');

@@ -59,10 +59,11 @@ export const KETCH = {
     cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 0.95, h: 0.95, dog: true },
       { z0: 2.3, z1: 4.9, w: 0.95, h: 0.62, ports: [2.8, 3.5, 4.2], roofDark: true, sky: 3.9, door: true, flueZ: 4.3 },
       { z0: 7.5, z1: 8.15, w: 0.5, h: 0.12, low: true }],
-    // Her tender on its chocks on the foredeck (crew.js keeps the crew off it), in three steps that narrow with its bow and
-    // the deck: each stays inside the walkable deck at its forward end, so a walker coming aft from the bow can always step
-    // round it (one full-width box to z 9.95 trapped the player forward of it). tests/fleet/ketch-tender.mjs walks it.
-    boxes: [{ x: 0.82, z0: 6.3, z1: 8.9 }, { x: 0.62, z0: 8.9, z1: 9.5 }, { x: 0.35, z0: 9.5, z1: 9.95 }],
+    // Her tender on its chocks on the foredeck (crew.js keeps the crew off it), in three nested boxes from its stern that
+    // narrow with its bow and the deck: each stays inside the walkable deck at its forward end, so a walker coming aft from the
+    // bow can always step round it (one full-width box to z 9.95 trapped the player forward of it), and they overlap so no
+    // seam between them runs through it. tests/fleet/ketch-tender.mjs walks round it and tries to walk through it.
+    boxes: [{ x: 0.82, z0: 6.3, z1: 8.9 }, { x: 0.62, z0: 6.3, z1: 9.5 }, { x: 0.35, z0: 6.3, z1: 9.95 }],
     smoker: { x: 1.22, z: -0.8 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
     fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)
     post: 0.8, plateY: 0.62,   // her rudder stock shows under the counter; her name sits high on her short transom

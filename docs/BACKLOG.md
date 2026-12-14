@@ -671,7 +671,8 @@ Left, for Colin to decide:
   model with her anchor light at night; back alongside and slow, E hoists it and the player is at her helm again. Saves keep
   it out; old saves and a new game have it aboard. Her lab counts from the tender within 300 m of her.
 - Numbers: in `ketch.js` (`rig.shipsBoat` z 8.1, chocks at 7.15 and 8.90; the crew's boxes over it step with its
-  bow and the deck: half breadth 0.82 to z 8.9, 0.62 to 9.5, 0.35 to 9.95, so a walker at the bow can always step round it aft). Measured gaps in node (`tests/fleet/ketch-tender.mjs`): mainmast 22 cm, its fife rail 11 cm, forehatch
+  bow and the deck, nested from its stern: half breadth 0.82 to z 8.9, 0.62 to 9.5, 0.35 to 9.95, so a walker at the bow
+  can always step round it aft and can never slip through it). Measured gaps in node (`tests/fleet/ketch-tender.mjs`): mainmast 22 cm, its fife rail 11 cm, forehatch
   25 cm, windlass 21 cm, stays and shrouds over a metre. Her cost (`tests/decks/decks-node.mjs`): draw calls 21 to 23, shadow casters
   11 to 13 (the tender's hull and fittings are meshes of their own so they can leave the chocks), triangles near 35,254 to
   40,204 and far 25,748 to 30,762 (cap 56,000 and 32,000).
