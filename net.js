@@ -1,5 +1,6 @@
 // Tidewright co-op session: host / join with a short code, presence publishing, requests to the host, peer liveness.
-// Contract: docs/PHASE2.md. Transport: net-transport.js (artifact room capability, or ?net=local for the fake).
+// Contract: docs/PHASE2.md. Transport: net-transport.js (artifact room capability, ?net=local for the fake, or Steam in the
+// desktop app, where friends join by Steam invite instead of typing the code).
 //
 // const net = await createNet({ state });   // resolves at once; never throws; solo when no transport
 // net.available / net.ready (Promise<bool>, settles once we know) / net.mode / net.selfPeer / net.code
@@ -14,6 +15,10 @@
 // net.onRequest(fn)         host: fn(peer, req) once per req id per peer. Return value ignored; net acks.
 // net.on(ev, fn)            'mode'(mode) 'peerJoin'(info) 'peerLeave'(info) 'hostLeft'() 'status'(text)
 //                           extras: 'available'(bool) 'presence'(info) when a peer's presence changes, 'connection'(bool)
+//                           Steam only: 'invite'({ code } | { error }) when the player accepts a friend's invite in Steam
+// Steam only (net.invites is null elsewhere): net.invites.inviteFriends() opens Steam's invite dialog while hosting;
+//   net.invites.take() -> Promise<{ code } | null> an invite accepted before the page was ready; net.invites.decline();
+//   net.invites.selfName, the player's Steam name
 // net.update(dt)            once per frame (an internal 20 Hz timer also runs, so background tabs and frozen tests keep going)
 // net.clockOffset           host clock minus local clock, ms;  net.rtt  round trip to the host, ms
 // net.stats                 { bytes, maxBytes, sends, sendRate } of our own published presence
@@ -109,6 +114,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
     clockOffset: 0, rtt: 0, stats, maxPlayers: MAX_PLAYERS,
     host, join, leave, setPresence, peers: () => list, hostPresence, request, onRequest, on, off, update,
     get transportKind() { return transport ? transport.kind : null; },
+    invites: null,
     get room() { return room; },
     get connected() { return mode === 'solo' ? true : conn; },
   };
@@ -130,6 +136,15 @@ export async function createNet({ state = null, palettes = null } = {}) {
       : { kind: 'room' });
     if (!palettes) { try { palettes = (await import('./character.js')).PALETTES; } catch (e) { palettes = null; } }   // known palette keys
     net.available = !!transport;
+    if (transport && typeof transport.onInvite === 'function') {   // Steam: friends join by invite
+      net.invites = {
+        selfName: cleanName(transport.selfName),
+        inviteFriends: () => { if (mode === 'host') transport.inviteFriends(); },
+        take: () => transport.takeInvite(),
+        decline: () => transport.declineInvite(),
+      };
+      transport.onInvite((inv) => emit('invite', inv));
+    }
     emit('available', net.available);
     return net.available;
   })();
@@ -407,8 +422,8 @@ export async function createNet({ state = null, palettes = null } = {}) {
   }
 
   // ---------- sessions ----------
-  async function openRoom(c) {
-    room = await transport.join('tw-' + c.toLowerCase());
+  async function openRoom(c, role) {
+    room = await transport.join('tw-' + c.toLowerCase(), { role });
     lastSnapshot = null; conn = room.connected(); connDownAt = now(); lostShown = false;
     unPeers = room.onPeers(() => pump());
     unConn = room.onConnection(() => pump());
@@ -440,7 +455,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const forced = attempt === 0 && typeof opts._code === 'string' ? normalizeCode(opts._code) : '';   // tests only
       const c = forced && validCode(forced) ? forced : makeCode();
-      try { await openRoom(c); } catch (e) {
+      try { await openRoom(c, 'host'); } catch (e) {
         teardown();
         return { ok: false, code: null, reason: `The game could not be opened (${(e && (e.code || e.message)) || 'unknown error'}). Try again in a moment.` };
       }
@@ -473,8 +488,9 @@ export async function createNet({ state = null, palettes = null } = {}) {
     if (!c) return { ok: false, reason: 'Type the 4-letter code your friend sees on their screen.' };
     if (!validCode(c)) return { ok: false, reason: `${c.slice(0, 8)} is not a game code. Codes have 4 letters and digits, like K7QF.` };
     identity(opts);
-    try { await openRoom(c); } catch (e) {
+    try { await openRoom(c, 'guest'); } catch (e) {
       teardown();
+      if (e && e.code === 'not_found' && e.message) return { ok: false, reason: e.message };   // Steam: join by invite
       return { ok: false, reason: `Could not reach the game (${(e && (e.code || e.message)) || 'unknown error'}). Try again in a moment.` };
     }
     code = c;

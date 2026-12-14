@@ -794,3 +794,42 @@ Left, for Colin to decide:
   - browser test suites that reload a page (tests/saves/saves-browser.mjs, demo-check): still pass with save on close.
 - Later, once the Steam app exists: set Auto-Cloud as DESKTOP.md says, then play on one PC, quit, start on a second PC (or
   after deleting the local saves folder): Steam brings the save back.
+
+## Steam co-op (wip/p9-steamcoop, 14 December 2026)
+- Colin's call of 14 December 2026 (TECH.md section 15): co-op on Steam through lobbies and friend invites only, no paid
+  server; the web link keeps the claude.ai room. Started on his "Start the desktop work". docs/DESKTOP.md "Co-op on Steam".
+- Landed: steamworks.js 0.4.0 (pinned, Windows native files unpacked from app.asar); desktop/steam.js co-op controller
+  (friends-only lobby for 4 tagged with the game, room and co-op version; invites and Join Game, also when Steam starts the
+  game with `+connect_lobby`; P2P messages only from lobby-mates); `steam:*` channels in ipc.js, main.js and preload.js; a
+  Steam backend in net-transport.js with the same presence rules as the claude.ai room; lobby-ui.js shows "Invite Steam
+  friends" instead of the code and explains invites on the Join screen. net.js's contract and the web co-op are unchanged.
+- Placeholder: the Steam app ID is still `null`, so the packaged game plays solo until Colin supplies Tidewright's real app
+  ID. Dev runs can use Valve's test app with `npm start -- --steam-test-app` (never shipped).
+- On Steam a game can only be joined by invite or Join Game: friends-only lobbies cannot be searched by a typed code.
+- Review notes for later (Fable, non-blocking): lobbies are friends-only, so friends of any member can also use Join Game
+  (Private would stop that but lose joining from the friends list); "Invite Steam friends" gives no hint when the overlay is
+  off; a Steam join slower than 6 seconds shows the web's "no game with that code" wording; Steam starts before the
+  single-instance check, so a second launch briefly starts Steam before quitting; desktop:quit and desktop:info (from the
+  desktop task) do not check which page sent them; a command-line invite joins the Steam lobby (not the game) before the
+  player answers the question, so only the game join waits for their yes.
+- Tests: tests/desktop/steam-coop.mjs (new, node only: the real controller, Steam backend and net.js against a fake Steam),
+  tests/desktop/check.mjs (two new checks); `npm run check` in desktop/ runs both. All pass.
+- Checks owed on Colin's PC (two Windows PCs, two Steam accounts that are friends, Steam running on both; from the repo
+  `cd desktop`, `npm install`, then `npm start -- --steam-test-app` on both until the real app ID is in):
+  - the log (%APPDATA%\Tidewright\logs\tidewright.log) has a `steam: running as app 480 (Valve test app)` line;
+  - Shift+Tab opens the Steam overlay over the game; frame rate against a run without `--steam-test-app` at the home
+    harbour helm (the overlay switches Chromium to an in-process GPU, so watch for a drop or stutter);
+  - PC 1: Co-op, Host: the screen shows "Hosting on Steam" and "Invite Steam friends"; the button opens Steam's invite
+    dialog; invite PC 2's account;
+  - PC 2, game running: accept the invite; it joins straight away with its saved name and colours; both see each other sail,
+    dive and crew a boat as on the web link; the player list and requests work;
+  - PC 2: also try Join Game on the host's name in the Steam friends list;
+  - PC 2, game closed: accept an invite (with the test app Steam starts Spacewar instead, so try this once the real app ID is
+    in): Tidewright starts and asks "Join your friend's game?"; Join joins, No thanks goes back to the co-op menu;
+  - PC 2 already hosting or in another game: a new invite is refused with a note, nothing breaks;
+  - Leave on PC 2 and Stop hosting on PC 1: the other side sees them go within a few seconds; quit PC 2's game mid-session:
+    PC 1 sees them go within about 6 seconds;
+  - the Join screen on Steam explains invites instead of asking for a code;
+  - after the real app ID is in: `npm run build:win`, run the exe directly (Steam restarts it through Steam) and repeat a
+    host and join with the packaged build, which loads steamworks.js from resources/app.asar.unpacked;
+  - the web link's co-op in Chrome is unchanged (tests/net/net-e2e.mjs and demo-check's co-op checks).

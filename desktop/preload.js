@@ -7,10 +7,22 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = { info: 'desktop:info', quit: 'desktop:quit',
+const CHANNELS = {
+  info: 'desktop:info', quit: 'desktop:quit',
   savesAll: 'saves:all', savesList: 'saves:list', savesRead: 'saves:read', savesWrite: 'saves:write', savesWriteNow: 'saves:write-now',
-  savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesStash: 'saves:stash' };
+  savesDelete: 'saves:delete', savesDeleteNow: 'saves:delete-now', savesStash: 'saves:stash',
+  steamStatus: 'steam:status', steamOpen: 'steam:lobby:open', steamLeave: 'steam:lobby:leave', steamInvite: 'steam:lobby:invite',
+  steamSend: 'steam:p2p:send', steamTakeInvite: 'steam:invite:take', steamDecline: 'steam:invite:decline',
+  steamMessage: 'steam:p2p:message', steamMembers: 'steam:lobby:members', steamInviteIn: 'steam:invite',
+};
 const str = (v) => String(v);
+// A listener for one of the main process's events; returns the function that removes it.
+const listen = (channel, fn) => {
+  if (typeof fn !== 'function') return () => {};
+  const h = (_e, payload) => fn(payload);
+  ipcRenderer.on(channel, h);
+  return () => ipcRenderer.removeListener(channel, h);
+};
 
 contextBridge.exposeInMainWorld('tidewrightDesktop', {
   isDesktop: true,
@@ -29,9 +41,20 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     deleteNow: (key) => ipcRenderer.sendSync(CHANNELS.savesDeleteNow, str(key)),        // { ok, error? } (blocks: closing)
     stash: (key, text) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text)),  // { ok } first-run move only
   },
-  // Seam for the Steam follow-on task (desktop/ipc.js lists the reserved channels):
-  //   steam: { ... }                         achievements and the Steam co-op transport (net-transport.js)
-  steam: { available: false },
+  // Co-op through Steam lobbies and invites: the 'steam' backend in net-transport.js. status() says whether Steam is
+  // running for this build ({ available: false } without an app ID or without Steam).
+  steam: {
+    status: () => ipcRenderer.invoke(CHANNELS.steamStatus),
+    openLobby: (room, role) => ipcRenderer.invoke(CHANNELS.steamOpen, String(room), role === 'host' ? 'host' : 'guest'),
+    leaveLobby: () => ipcRenderer.send(CHANNELS.steamLeave),
+    inviteFriends: () => ipcRenderer.send(CHANNELS.steamInvite),
+    send: (text, to) => ipcRenderer.send(CHANNELS.steamSend, String(text), typeof to === 'string' ? to : null),
+    takeInvite: () => ipcRenderer.invoke(CHANNELS.steamTakeInvite),
+    declineInvite: () => ipcRenderer.send(CHANNELS.steamDecline),
+    onMessage: (fn) => listen(CHANNELS.steamMessage, fn),
+    onMembers: (fn) => listen(CHANNELS.steamMembers, fn),
+    onInvite: (fn) => listen(CHANNELS.steamInviteIn, fn),
+  },
 });
 
 // If Chromium fell back to drawing WebGL in software, the game will crawl; say so once, plainly, at the top of the page.

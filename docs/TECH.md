@@ -191,6 +191,10 @@ tests run it over a local fake with simulated lag and loss.
 A plus C covers Steam and the demo link. With A, messages are no longer limited to presence, which gives later co-op
 features room (the own worlds note already names a version check at join as a Steam-time fix).
 
+Status (14 December 2026): option A is built in the desktop app (wip/p9-steamcoop): Steam lobbies, friend invites and
+Steam P2P messages through steamworks.js, as a third backend in net-transport.js. The web link keeps the claude.ai room.
+See docs/DESKTOP.md, "Co-op on Steam".
+
 ## 9. Desktop packaging for Steam
 
 Nothing exists yet: no shell, no Steamworks code, no build script.

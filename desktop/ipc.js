@@ -17,10 +17,21 @@ const CHANNELS = {
   savesDelete: 'saves:delete', // invoke (key) -> { ok, error? }   the old file goes to the backups first
   savesDeleteNow: 'saves:delete-now',   // sendSync (key) -> { ok, error? }   the same, before returning (closing the window)
   savesStash: 'saves:stash',   // sendSync (key, text) -> { ok }   first run: a browser-storage save kept beside a file that already exists
+  // Co-op through Steam (steam.js; the page side is the 'steam' backend in net-transport.js)
+  steamStatus: 'steam:status',            // invoke -> { available, self, name, connected } or { available: false, reason }
+  steamOpen: 'steam:lobby:open',          // invoke (room, 'host' | 'guest') -> { ok, self, members } or { ok: false, code, message }
+  steamLeave: 'steam:lobby:leave',        // send   -> leave the lobby
+  steamInvite: 'steam:lobby:invite',      // send   -> the Steam overlay's invite dialog for the lobby
+  steamSend: 'steam:p2p:send',            // send   (text, to | null) -> a message to one member or the whole lobby
+  steamTakeInvite: 'steam:invite:take',   // invoke -> { code } of an invite accepted in Steam before the page was ready, or null
+  steamDecline: 'steam:invite:decline',   // send   -> leave an accepted invite's lobby (the page could not take it)
+  steamMessage: 'steam:p2p:message',      // main -> page { from, text }
+  steamMembers: 'steam:lobby:members',    // main -> page { joined, left, connected }
+  steamInviteIn: 'steam:invite',          // main -> page { code } or { error }
 };
 
-// Reserved for the Steam follow-on task (steam.js): 'steam:status', 'steam:achievement' (id), and 'steam:lobby:*' and
-// 'steam:p2p:*' for the co-op transport.
-const RESERVED = ['steam:status', 'steam:achievement'];
+// Reserved for the Steam achievements follow-on (steam.js): 'steam:achievement' (id). Not answered yet: nothing
+// registers it, and preload.js does not expose it.
+const RESERVED = ['steam:achievement'];
 
 module.exports = { CHANNELS, RESERVED };
