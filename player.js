@@ -16,7 +16,7 @@ import { buildSpeciesMesh } from './sealife.js';
 
 import { buildCharacter, createAnimator, finRest } from './character.js';
 import { createBedSettle } from './seabed.js';
-import { held } from './controls-settings.js';   // the player's chosen keys
+import { held, toggleOn } from './controls-settings.js';   // the player's chosen keys, and hold or toggle for aiming
 import { helmLean, HELM as HELMSEAT } from './helmseats.js';   // the helmsman's seat: the lean of his back
 import { createSpearKit, SHAFT_TAIL } from './spear.js';   // agent Y: gear, shot placement, big-fish fights, hunting craft, sounds
 
@@ -203,19 +203,22 @@ export function createPlayer(scene, ocean, world, boat, life, log, camera, domEl
   const rel = { mesh: null, t: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), scale: 1 };   // a released fish swimming off
 
   // pointer
-  // aim: the right button is held (a speargun is raised to the eye while it is)
+  // aim: the right button is held (a speargun is raised to the eye while it is). With aiming set to toggle (Settings, Keys,
+  // Hold or toggle), one press raises it and the next lowers it. A controller presses the same buttons (gamepad.js: RT is the
+  // left button, LT the right; its events carry twPad, so a real mouse moving with no button down does not let them go).
   const mouse = { held: false, pressed: false, released: false, aim: false, ndc: new THREE.Vector2(), has: false };
-  let pPressed = false, pReleased = false;
-  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; } if (e.button === 2) mouse.aim = true; });
-  window.addEventListener('pointerup', (e) => { if (e.button === 0 && mouse.held) { mouse.held = false; pReleased = true; } if (e.button === 2) mouse.aim = false; });
-  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; });
+  let pPressed = false, pReleased = false, rDown = false, padL = false, padR = false;
+  function aimEdge(down) { if (down === rDown) return; rDown = down; if (toggleOn('aim')) { if (down) mouse.aim = !mouse.aim; } else mouse.aim = down; }
+  domElement.addEventListener('pointerdown', (e) => { if (e.button === 0) { mouse.held = true; pPressed = true; padL = !!e.twPad; } if (e.button === 2) { padR = !!e.twPad; aimEdge(true); } });
+  window.addEventListener('pointerup', (e) => { if (e.button === 0) { padL = false; if (mouse.held) { mouse.held = false; pReleased = true; } } if (e.button === 2) { padR = false; aimEdge(false); } });
+  window.addEventListener('blur', () => { if (mouse.held) { mouse.held = false; pReleased = true; } mouse.aim = false; rDown = false; padL = padR = false; });
   window.addEventListener('pointermove', (e) => {
     // a second button pressed or let go while another is down comes as a move (pointer events are chorded)
     if (e.pointerType === 'mouse') {
       const l = (e.buttons & 1) !== 0, r = (e.buttons & 2) !== 0;
-      if (mouse.aim !== r && (r ? e.target === domElement : true)) mouse.aim = r;
+      if (!e.twPad && !padR && rDown !== r && (r ? e.target === domElement : true)) aimEdge(r);
       if (l && !mouse.held && r && e.target === domElement) { mouse.held = true; pPressed = true; }
-      else if (!l && mouse.held) { mouse.held = false; pReleased = true; }
+      else if (!l && mouse.held && !padL) { mouse.held = false; pReleased = true; }
     }
     const r = domElement.getBoundingClientRect();
     mouse.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); mouse.has = true;

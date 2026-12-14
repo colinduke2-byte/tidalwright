@@ -343,7 +343,7 @@ if (hasWindow) {
   window.addEventListener('keydown', firstLook, true); window.addEventListener('keyup', firstLook, true);
   window.addEventListener('blur', letGo);
   bindings.subscribe(letGo); holdToggle.subscribe(letGo);
-  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || e.pointerType === 'pen') setDevice('keys'); }, true);
+  window.addEventListener('pointerdown', (e) => { if (e.isTrusted && (e.pointerType === 'mouse' || e.pointerType === 'pen')) setDevice('keys'); }, true);   // (a controller's trigger sends untrusted ones)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------

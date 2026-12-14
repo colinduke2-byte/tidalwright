@@ -1350,7 +1350,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     const mv = tokensFor(e.code, SCOPE_MOVE); if (mv.length) { for (const k of mv) scope.keys.add(k); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener('keyup', (e) => { for (const k of tokensFor(e.code, SCOPE_MOVE)) scope.keys.delete(k); });
-  scopeUI.addEventListener('mousemove', (e) => { if (!scope.on) return; const k = scope.fov / 38 * 0.004; scope.yaw -= e.movementX * k; scope.pitch = clamp(scope.pitch - e.movementY * k, -0.35, 0.25); });
+  scopeUI.addEventListener('mousemove', (e) => { if (!scope.on) return; const k = scope.fov / 38 * 0.004 * (cam && Number.isFinite(cam.sensitivity) ? cam.sensitivity : 1); scope.yaw -= e.movementX * k; scope.pitch = clamp(scope.pitch - e.movementY * k * (cam && cam.invertY ? -1 : 1), -0.35, 0.25); });   // the player's look sensitivity and invert Y (camera.js)
   scopeUI.addEventListener('wheel', (e) => { if (!scope.on) return; scope.fov = clamp(scope.fov * (e.deltaY > 0 ? 1.15 : 1 / 1.15), 2.5, 24); e.preventDefault(); }, { passive: false });
   for (const ev of ['pointerdown', 'mousedown', 'click', 'contextmenu']) scopeUI.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
   if (cam && typeof cam.update === 'function') {   // the telescope takes the camera after the normal camera has run
