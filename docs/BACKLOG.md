@@ -104,8 +104,8 @@ Unfinished work saved on GitHub, to review and merge:
 - Racing yacht: under full sail on a beam reach in 21 kn she broaches in a strong gust (a third reef stops it). No
   spinnaker (ship.js has no pole or sail type); a big jib rather than a genoa (a genoa fouls the shrouds).
 - Expedition ketch: the general skipper text still says 20 coins per km; her 25% discount shows only in the quote (fixed in
-  Phase 7: travel.js skipperRateText names her 15 coins a kilometre). Her tender is looks only (a design decision for the
-  player: a rowable tender would be a feature).
+  Phase 7: travel.js skipperRateText names her 15 coins a kilometre). Her tender rows now (wip/p9-tender,
+  14 December 2026: see "The ketch's tender" below).
 - Co-op: encodeYard wrote the tier as a decimal, so tier 10 and up reached the guest as tier 1. Fixed (one character,
   tests/yard/code-node.mjs). Watch for other one-character tier fields in net code as the fleet grows past 36.
 - Fitting pass still to do: parts2's six parts and the ownership items on the yacht, junk and ketch
@@ -661,3 +661,28 @@ Left, for Colin to decide:
   the ground); earn each milestone in Wayfinder mode (toast, fisher line, journal page); the Lantern Cays light line after
   dark once relit; tests/wayfinder/carvings-browser.mjs and tests/modes/modes-browser.mjs; tests/perf/views.mjs on the
   Gullhaven approach (two small meshes, about 320 triangles); demo-check and eloop (zero console errors).
+
+## The ketch's tender (wip/p9-tender, 14 December 2026)
+
+- Decided 14 December 2026: Colin chose a rowable tender (item 23 B). The drawn, upside-down tender on her deckhouse is gone;
+  her tender is now the ship's boat the brigantine and the barque carry (`shipsboat.js`, `rig.shipsBoat` in `ketch.js`): the
+  3.5 m dinghy right way up on two chocks on her foredeck, between the mainmast's fife rail and the windlass. At anchor, E
+  by it lowers it over her port side and the player rows it (W and S, or the keys they chose); she stays at anchor as a
+  model with her anchor light at night; back alongside and slow, E hoists it and the player is at her helm again. Saves keep
+  it out; old saves and a new game have it aboard. Her lab counts from the tender within 300 m of her.
+- Numbers: in `ketch.js` (`rig.shipsBoat` z 8.1, chocks at 7.15 and 8.90; the crew's boxes over it step with its
+  bow and the deck, nested from its stern: half breadth 0.82 to z 8.9, 0.62 to 9.5, 0.35 to 9.95, so a walker at the bow
+  can always step round it aft and can never slip through it). Measured gaps in node (`tests/fleet/ketch-tender.mjs`): mainmast 22 cm, its fife rail 11 cm, forehatch
+  25 cm, windlass 21 cm, stays and shrouds over a metre. Her cost (`tests/decks/decks-node.mjs`): draw calls 21 to 23, shadow casters
+  11 to 13 (the tender's hull and fittings are meshes of their own so they can leave the chocks), triangles near 35,254 to
+  40,204 and far 25,748 to 30,762 (cap 56,000 and 32,000).
+- New node checks: `tests/fleet/ketch-tender.mjs` (placing, gaps, lowering and hoisting, saves, rebound keys, her lab) and
+  `tests/ship/big-clip-node.mjs` (the clip test's geometry for any boat in node; tier 9 shows the same two clashes as main,
+  cockpit against smoker and the mainsail against the stays close-hauled, both from before).
+- Same as the brig and barque: the ship's boat is for solo games only ("The ship's boat is for solo games for now.").
+- Browser checks owed (Colin's PC): `tests/ship/clip.mjs` 9 (the ketch over every point of sail, with the tender aboard);
+  `tests/perf/views.mjs` with the ketch near and far (draw calls and triangles under the 400 and 1.7 M budget);
+  `tests/zone/eloop.mjs` (zero console errors); a play-through at anchor: walk round the tender on deck (the crew too),
+  lower it, row ashore and back, hoist it, save and load with it out; look at it under the staysail and its sheet when
+  sailing, and at the windlass when anchoring.
+

@@ -32,7 +32,7 @@ const trimKeys = () => { const w = hintKey('W'), s = hintKey('S'); return w === 
 import { TIER as YACHT_TIER } from './yacht.js';   // the racing yacht's tier entry (fleet wave 2)
 import { PARTS2, P2_KIND, p2Fits, p2Tune } from './parts2.js';   // the second set of parts (fleet wave 2): data, fit and handling
 import { JUNK_TIER, JUNK_SLOTS } from './junk.js';   // the junk-rigged trader (her numbers are in junk.js)
-import { KETCH, KETCH_NOW } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
+import { KETCH, KETCH_NOW, tenderNear } from './ketch.js';   // the expedition ketch's shipyard entry and slots (Phase 6, fleet wave 2)
 import { BRIG, squareDrive, squareSails } from './brig.js';   // the brigantine's shipyard entry, slots and square sails (boat 13)
 import { BARQUE } from './barque.js';   // the four-masted barque's shipyard entry and slots (boat 14)
 import { rareLevelsInto, levelOf, maxLv, drawUp, effUp, effLv, rareTune, rareFits, altOf } from './rareparts.js';   // Phase 7 gear: rare parts are levels after these parts' own (drawn and counted as a level for sale, plus their own difference)
@@ -501,8 +501,14 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
 
   /** On the flats skiff's poling platform (standing, aft of the helm, well above the deck). */
   const onPlatform = () => RIG[S.tier].small === 'skiff' && player.mode === 'crew' && player.position.y - boat.position.y > 1.0;
-  // The expedition ketch's lab (ketch.js labNow): the boat that is drawn is the ketch, and you are aboard or within m metres of her.
-  KETCH_NOW.near = (m) => TIERS[S.tier].id === KETCH.id && (aboard() || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < m);
+  // The expedition ketch's lab (ketch.js labNow): the boat that is drawn is the ketch, and you are aboard or within m metres of her;
+  // or you are out in her tender (shipsboat.js: state.g.shipsBoat holds where she lies at anchor) within m metres of her.
+  KETCH_NOW.near = (m) => {
+    if (TIERS[S.tier].id === KETCH.id) return aboard() || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < m;
+    if (mode() !== 'solo') return false;   // the ship's boat is for solo games (shipsboat.js): no saved tender counts in co-op
+    const sb = state.g && state.g.shipsBoat, t = sb && TIERS[sb.tier | 0];
+    return tenderNear(sb, t && t.id, player.position.x, player.position.z, m);
+  };
   boat.biteQuiet = (x, z) => {   // fishing.js multiplies the mean wait for a bite by this
     if (S !== Y || RIG[S.tier].small !== 'skiff' || !aboard()) return 1;
     const depth = world && world.groundAt ? -world.groundAt(x, z) : 99;

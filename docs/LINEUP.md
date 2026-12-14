@@ -284,8 +284,8 @@ What does not exist and a ship needs:
   fits only the longest quays, to be measured.
 - **Canals and caves.** The widest mangrove canal pinch is 12.1 m (Heron Run); a ship's beam of 8 to 10 m plus room to row
   rules out every canal. Sea caves check `mastH`; a 40 m mast fits none. That is fine: the dinghy goes there.
-- **Getting ashore.** The ketch's tender is drawn only (`ketch.js`: "looks only"). A ship that anchors off needs a working
-  ship's boat: launch the dinghy from davits, row in, come back and hoist it.
+- **Getting ashore.** Done: the brigantine, the barque and the ketch carry a working ship's boat (`shipsboat.js`): at anchor
+  lower the dinghy, row in, come back alongside and hoist it.
 - **Moving without wind in harbour.** Every boat rows with sweeps (`rowing.js`). A ship cannot. A harbour tow (a fee, a small
   tug from the candidate list in `BOATS.md` 1b, drawn as a service, not a boat to own) or warping on the capstan.
 - **Camera.** The helm camera and its zoom were set for 7 to 18 m boats and are locked by the Phase 8 rules. From the helm of a

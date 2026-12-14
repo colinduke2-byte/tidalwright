@@ -6,7 +6,7 @@
 // The lab: near her, the scientist's requests need one star fewer and research pays half as much again; away from her, as
 // before. The stores: the biggest survival cask, a cheaper hired skipper, half the weather delay, sleep through more.
 // The model: two gaff masts, the mizzen shorter and aft of the main, forward of the rudder post; staysail and jib; her own
-// gear (dorades, tender, casks, stem band); her saloon with the lab bench; every deck look built; saves and the co-op string.
+// gear (dorades, casks, stem band; her tender is the ship's boat); her saloon with the lab bench; every deck look built; saves and the co-op string.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
 const THREE = await import('three');
@@ -109,10 +109,12 @@ refitBoatModel(model, ocean.look, { tier: K, up: full, look: { figure: 1 } });
 const names = new Set(); model.root.traverse((o) => { if (o.isMesh && o.userData.parts) for (const [n] of o.userData.parts) names.add(n); });
 const finite = (m) => { const a = m.geometry.attributes.position.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
 let meshes = 0, bad = 0; model.root.traverse((o) => { if (o.isMesh) { meshes++; if (!finite(o)) bad++; } });
-check(['ketchdorades', 'ketchtender', 'ketchcasks', 'ketchstemband'].every((n) => names.has(n)), 'her own gear is built: dorades, the tender, water casks, the stem band');
+check(['ketchdorades', 'ketchcasks', 'ketchstemband'].every((n) => names.has(n)), 'her own gear is built: dorades, water casks, the stem band');
+check(!!model.root.getObjectByName('ship-boat') && !names.has('ketchtender'), 'her tender is the ship\'s boat on its chocks (tests/fleet/ketch-tender.mjs), not a drawn shape of her own');
 check(meshes > 10 && !bad, `built with every part (${meshes} meshes, none with a bad number)`);
 check(UP_KEYS.every((k) => partFits(K, k)), 'every part fits her');
-check(G.boxes.some((b) => b.z0 <= KETCH.tender.z0 && b.z1 >= KETCH.tender.z0 + KETCH.tender.len), 'the crew walk round her tender');
+{ const sb = new THREE.Box3().setFromObject(model.root.getObjectByName('ship-boat'));
+  check(G.boxes.some((b) => b.z0 <= sb.min.z) && G.boxes.some((b) => b.z1 >= sb.max.z), `the crew's boxes reach from end to end of her tender (z ${sb.min.z.toFixed(2)} to ${sb.max.z.toFixed(2)}; tests/fleet/ketch-tender.mjs walks round it)`); }
 
 // ── below ──
 { const plain = CAB.buildInterior(K, {}), bunk = CAB.buildInterior(K, { bunk: 1, livewell: 1, icebox: 1 });

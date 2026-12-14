@@ -1,6 +1,7 @@
 // Tidewright: the ship's boat. A ship anchors off and you go ashore in her boat (docs/LINEUP.md: a working ship's boat).
 //
-// Which boats carry one is data on the boat (ship.js RIG[tier].shipsBoat, today the brigantine's, brig.js): which small
+// Which boats carry one is data on the boat (ship.js RIG[tier].shipsBoat: the brigantine's, brig.js, the barque's, barque.js, and
+// the expedition ketch's tender, ketch.js): which small
 // boat it is (a SMALL boat of ship.js, the dinghy), where it sits on her deck and the side it goes over. ship.js draws it
 // on its chocks (buildShipsBoat, the mesh 'ship-boat'); a bigger ship (the barque) needs only that field.
 //
@@ -21,6 +22,7 @@
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { SHARED } from './shared.js';
+import { hintKey } from './controls-settings.js';   // the player's chosen keys (or the controller's buttons) in what the boat says
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -148,7 +150,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     if (!solo()) return { ok: false, text: 'The ship\'s boat is for solo games for now.' };
     if (yard.shown !== yard.record) return { ok: false, text: 'She carries no ship\'s boat.' };
     if (player.mode !== 'helm' && player.mode !== 'crew') return { ok: false, text: 'Go aboard her first.' };
-    if (boat.anchorState !== 'set') return { ok: false, text: 'Anchor first (X): the boat goes over the side at anchor.' };
+    if (boat.anchorState !== 'set') return { ok: false, text: `Anchor first (${hintKey('X')}): the boat goes over the side at anchor.` };
     return { ok: true, text: '' };
   }
   function canHoist() {
@@ -175,7 +177,8 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     if (boat.debug && boat.debug.st) { boat.debug.st.yawRate = 0; boat.debug.st.hoist = 0; }
     player.setMode('helm');
     if (rowing && !rowing.out) rowing.toggle(t);
-    const text = 'The ship\'s boat is in the water alongside, oars out. Row ashore with W and S; bring it back alongside her and press E to hoist it.';
+    const fw = hintKey('W'), bk = hintKey('S'), oars = fw === bk ? fw : `${fw} and ${bk}`;   // (one stick on a controller)
+    const text = `The ship's boat is in the water alongside, oars out. Row ashore with ${oars}; bring it back alongside her and press ${hintKey('E')} to hoist it.`;
     say(text, t);
     state.emit && state.emit('shipsboat', true);
     return { ok: true, text };
