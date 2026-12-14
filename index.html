@@ -82,6 +82,7 @@
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module">
 import { createControlsSettings } from './controls-settings.js';   // first: its key remap layer must run before every other key listener
+import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
@@ -304,7 +305,7 @@ player.spearKit.connect({ market });   // Y: the Spear gear tab
 const inv = createInventoryUI({ state, player, boat, log });
 let journal = null;
 let map = null;   // created below; the pause menu must not open on the Esc that closes the map
-const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.contests?.isOpen && !window.__tw?.regatta?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen && !window.__tw?.photo?.active });   // photocam.js: Esc lowers the camera first
+const menu = createMenu({ state, settings, renderer, canOpen: () => !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) && !(map && map.isOpen) && !(journal && journal.isOpen) && !(town && town.isOpen) && !(missions && missions.isOpen) && !window.__tw?.yard?.isOpen && !window.__tw?.home?.isOpen && !window.__tw?.crafting?.isOpen && !window.__tw?.coophome?.isWaiting && !window.__tw?.trade?.isOpen && !window.__tw?.traders?.isOpen && !window.__tw?.settlers?.isOpen && !window.__tw?.cooking?.isOpen && !window.__tw?.travel?.isOpen && !window.__tw?.skills?.isOpen && !window.__tw?.charLooks?.isOpen && !window.__tw?.coopTrade?.isOpen && !window.__tw?.contests?.isOpen && !window.__tw?.regatta?.isOpen && !window.__tw?.creative?.isOpen && !inv.isOpen && !market.isOpen && !window.__tw?.lobby?.isOpen && !window.__tw?.photo?.active && !window.__tw?.photoMode?.on });   // photocam.js: Esc lowers the camera first
 const boatMarker = createBoatMarker({ scene, camera, boat, player });
 map = createMap({ world, state, boat, player, market, camera, net: { peers: () => window.__tw?.net?.peers?.() ?? [] },
   canOpen: () => !menu.isOpen && !market.isOpen && !window.__tw?.yard?.isOpen && !(fishing && fishing.active) && !(player.charge > 0),
@@ -554,6 +555,10 @@ const _origin = new THREE.Vector3();
 
 // Input
 const keys = new Set(), pressed = new Set();
+const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, state, post, net, menu, renderer, keys, pressed, photo, birding,   // F2 or the pause menu: the paused free camera (photomode.js)
+  subjects: () => [{ x: boat.position.x, y: boat.position.y + 1.5, z: boat.position.z, r: ((BOAT_TIERS[yard.shown?.tier | 0] ?? BOAT_TIERS[0]).loa || 8) * 0.5 }, { x: player.position.x, y: player.position.y + 0.9, z: player.position.z, r: 0.9 }],
+  canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });
+menu.extras.push({ label: 'Photo mode', sub: 'Stop the game and fly the camera to make a picture.', show: (v) => v === 'pause', run: () => { menu.close(); photoMode.enter('menu'); } });
 const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyC', 'KeyL', 'KeyO', 'KeyG', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Escape'];
 const down = (k) => { if (k === 'Space' && player.mode === 'helm') cam.diveView = !cam.diveView; keys.add(k); pressed.add(k); };
 window.addEventListener('keydown', (e) => { if (GAME_KEYS.includes(e.code)) e.preventDefault(); if (!e.repeat) down(e.code); });
@@ -646,6 +651,7 @@ function stepWeather(dt, t) {
   weather.update(dt, t, focus);
 }
 function step(dt) {
+  if (photoMode.on) dt = photoMode.step(dt);   // photomode.js: the free camera moves on the real time; the world gets a sliver while the sea is still
   firstHour.update(dt);   // paused or not: the journal and the market pause the game, and their steps still count
   if (state.paused) {   // menus: keep the sea alive behind them, drift the camera on the title
     if (menu.onTitle) cam.orbit += dt * 0.08;
@@ -790,6 +796,7 @@ function step(dt) {
 function view(dt) {
   cam.update(dt);
   photo.update(dt);   // photocam.js: the camera in your hand, or at your eye (the view at the player's eyes)
+  photoMode.place(dt);   // photomode.js: while open, the view is the free camera's
 
   { const age = MOON_AGE_AT_START + (state.g.day - 1) + state.hour() / 24; sky.moonLit = (1 - Math.cos(2 * Math.PI * age / SYNODIC_MONTH)) / 2; }   // the moon's lit fraction dims the night glow round a thin moon
   sky.update(dt, focus);
@@ -878,7 +885,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, photoMode,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

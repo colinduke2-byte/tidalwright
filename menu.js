@@ -147,7 +147,8 @@ export const CONTROLS = [   // (exported: firsthour.js builds its prompts from i
     [kbd('Left mouse'), 'With the camera in hand: raise it to your eye. At the eye: take the picture. Animals are named and scored; anything else is kept as a picture of the place. There is no limit to the pictures'],
     [kbd('Mouse wheel'), 'At the eye: zoom'], ['Mouse', 'At the eye: look round (right mouse drag when the mouse is free)'],
     [kbd('Right mouse') + ' ' + kbd('Esc'), 'Lower the camera. The boat sails on and your breath runs down while it is at your eye'],
-    ['Binoculars', 'For spotting and naming birds, from the pause menu. Lower them and raise the camera to take the picture']]],
+    ['Binoculars', 'For spotting and naming birds, from the pause menu. Lower them and raise the camera to take the picture'],
+    [kbd('F2'), 'Photo mode (also in the pause menu): the game stops and you fly the camera. Set the time, the lens, depth of field and a filter, then Enter saves the picture. Esc leaves']]],
   ['Camera', [[kbd('Right mouse') + ' drag', 'Look around'], [kbd('Mouse wheel'), 'Zoom in and out'], ['Arrow keys', 'Work like W A S D']]],
 ];
 // The player's keys: each row keeps its default keys, gets the actions they belong to as a third entry ([keys, text, ids]),
