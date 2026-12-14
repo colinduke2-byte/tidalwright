@@ -259,3 +259,26 @@ Unfinished work saved on GitHub, to review and merge:
 - Found on the way, not fixed: on Gullhaven a few pebbles and limestone rocks by the arches and the Chalk Lip stand 2 to 8 m up
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
+
+## Caribbean coral kit (wip/p9-corals, wave 2 workstream E, 14 December 2026)
+- Landed: every coral now grows to its real Caribbean size (corals.js `KIT_SIZE`, tallest and widest in metres, with
+  `KIT_BIG` for the grand brain and giant star signatures). Each kind's `h` and `w` are its measured shape with the most
+  stretch, so the height caps hold; brain, plate, elkhorn, star, vase, sea fan and sun anemone no longer outgrow real
+  colonies, and only pillar coral, sea rods and plumes, black coral and barrel sponges stand taller than a diver. Reef
+  recipes now follow the habitat (`HABITAT_DOMINANT`, `HABITAT_SIGNATURE`): elkhorn, fire and star on the fringe and
+  crest, fans, rods, barrels and black coral on the pinnacles and deep reef, cup corals and sponges in the cave. Sea grass
+  is olive (turtle grass), not lime. reef.js (the home reef) uses the same sizes and no longer builds table, mushroom,
+  bubble, leather or tree soft corals or giant clams (they were always swapped for Caribbean kinds). Footprints grow a
+  little as corals shrink, so reefs hold about as many colonies as before; the home reef views draw fewer triangles
+  than on main in node (about 247k, 247k and 211k against 281k, 253k and 229k). New node test tests/coral/kit-node.mjs.
+- Browser checks owed on Colin's PC: `node tests/perf/views.mjs corals` against main (every view at most 1.7 M triangles
+  and 400 calls, the reef views no higher than before); `node tests/coral/shots.mjs` (lineup, every reef type under
+  water and from the boat, night with the dive light) and the showcase shots r05, r07 and r08 from docs/SHOWCASE-REVIEW.md,
+  looking for corals that now read too small or too sparse, and sea grass colour; zero console errors on index.html and
+  index-coral.html; demo-check.
+- For the reef layout work (workstream D): reef.js `place()` and the corals.js placer still stretch a coral up to 40
+  percent taller than its scale (`sy`); the kit's `h` now includes that stretch, so the caps hold, but width is held only
+  by the scale ranges (D's `place()` has no width cap). The old brain's collider (r 3.1 m) and head anchor assume scale
+  3.3 while `place()` caps it at about 1.77 (as on main). `colorFor()` still gives shallow fire-flagged kinds the mustard
+  fire palette 60 percent of the time. Once D switches the home reef to the shared kit, the rest of reef.js's coral
+  builders can go.
