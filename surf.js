@@ -7,7 +7,7 @@
 // WATER_FRAG shoreline block) and the shore's swash ribbons (shore.js); this module only adds the breakers on the reefs.
 //
 // const surf = createSurf({ scene, ocean, world, corals });   (index.html makes it once, after the reefs)
-//   surf.lines        the crest lines in use: [{ id, island, pts: [{ x, z, nx, nz, depth, k }] }] (k: 0..1 break strength)
+//   surf.lines        the crest lines in use: [{ id, island, mesh, along0, pts: [{ x, z, nx, nz, depth, k }] }] (k: 0..1 break strength)
 //   surf.meshes       one mesh per island group (at most SURF.maxMeshes draw calls, each culled on its own)
 //   surf.stats        { lines, stations, triangles, meshes }
 //   surf.strengthAt(l, i, t) tests: the break strength the shader gives station i of line l (CPU copy of the shader's rule)
@@ -267,6 +267,7 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
     if (tris + t > SURF.maxTris) { g.dispose(); continue; }   // over budget: leave the rest out (never happens with today's reefs)
     const m = new THREE.Mesh(g, mat ?? new THREE.MeshBasicMaterial()); m.name = 'tw-surf-' + island; m.renderOrder = 2;
     m.matrixAutoUpdate = false; m.updateMatrix();
+    for (const L of ls) L.mesh = m.name;
     root.add(m); meshes.push(m); stations += n; tris += t;
   }
   const stats = { lines: lines.length, stations, triangles: tris, meshes: meshes.length };
@@ -286,7 +287,7 @@ export function createSurf({ scene, ocean, world, corals } = {}) {
       const br = sstep(SURF.breakK[0], SURF.breakK[1], hs / Math.max(p.depth, SURF.depthMin));
       const expo = SURF.exposure + (1 - SURF.exposure) * sstep(-0.2, 0.6, -(A[0].x * p.nx + A[0].y * p.nz));
       const setK = SURF.setLow + (1 - SURF.setLow) * sstep(-0.35, 0.55, Math.sin(B[0].x * t / SURF.set + along * 0.004));
-      return { x, k: p.k * br * expo * setK, hs };
+      return { x, k: p.k * br * expo * setK, hs, along };
     },
     dispose() { for (const m of meshes) m.geometry.dispose(); mat?.dispose(); root.parent?.remove(root); },
   };

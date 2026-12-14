@@ -37,12 +37,11 @@ ok('material patch lands in both stages', sh.vertexShader.includes('twSurfCycle(
 // the CPU copy of the timing reads the same along-the-crest distance the ribbon carries, line by line and mesh by mesh
 let alongBad = 0;
 for (const [l, L] of surf.lines.entries()) {
-  const m = surf.meshes.find((mm) => mm.name === 'tw-surf-' + L.island); if (!m) { alongBad++; continue; }
+  const m = surf.meshes.find((mm) => mm.name === L.mesh); if (!m) { alongBad++; continue; }
   const P = m.geometry.getAttribute('position'), A = m.geometry.getAttribute('aSurf'), R = S.SURF.rows.length;
   for (const i of [0, L.pts.length >> 1, L.pts.length - 1]) {
     let v = -1; for (let q = 0; q < P.count; q += R) if (Math.abs(P.getX(q) - (L.pts[i].x + L.pts[i].nx * S.SURF.rows[0])) < 1e-3 && Math.abs(P.getZ(q) - (L.pts[i].z + L.pts[i].nz * S.SURF.rows[0])) < 1e-3) { v = q; break; }
-    let a = L.along0; for (let r = 1; r <= i; r++) a += Math.hypot(L.pts[r].x - L.pts[r - 1].x, L.pts[r].z - L.pts[r - 1].z);
-    if (v < 0 || Math.abs(A.getY(v) - a) > 1e-2) alongBad++;
+    if (v < 0 || Math.abs(A.getY(v) - surf.strengthAt(l, i, 0).along) > 1e-2) alongBad++;
   }
 }
 ok('CPU timing copy uses each mesh\'s own along-the-crest distance', alongBad === 0 && surf.lines.length > 1, alongBad);
