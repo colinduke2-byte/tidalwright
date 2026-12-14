@@ -224,7 +224,11 @@ Unfinished work saved on GitHub, to review and merge:
   field journal entries; each carries a Check line because the draft gave no sources.
 - Every "In the game" line now comes from the game's modules (journal.js speciesInfo, fight.js rodCatchable, netCatchable,
   ruleOf): sharks on the rod, release-only and aquarium catches, and the nets. The far coral six say they are out of the home sea.
-  The danger table now lists the fight.js landing hazards.
+  The danger table now lists the landing hazards (fight.js HAZARD in fishing.js: a lively rod catch, and 35% in the aquarium hand net).
+- Game questions the guide found, not fixed: Thornback skate is protected in journal.js (rays) but fight.js ruleOf keeps
+  it, so a rod catch is bagged and sold. The spear checks catch.spear only for critters.js bottom animals; sealife.js
+  fishNear does not, so hand-net-only aquarium fish (yellow boxfish, neon goby, mandarinfish ...) look spearable (not tried in play).
+- The checker covers the data lines and the section layout, not the danger table or the Check lines.
 - New check: `node tests/species/fieldguide-node.mjs` (node only). Rerun it after species or catch-rule changes; the
   gameplay leftovers task (tiger shark release, endangered-fish rules) will need a data-line refresh if it changes catch rules.
 - No browser checks apply to this change (documentation and a node check only).
