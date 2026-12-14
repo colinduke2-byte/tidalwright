@@ -13,11 +13,16 @@ files:                                # the shell itself, packed into resources/
   - ipc.js
   - steam.js
   - package.json
+  # the Steamworks binding (steamworks.js, a production dependency) ships for Windows only
+  - "!node_modules/steamworks.js/dist/linux64/**"
+  - "!node_modules/steamworks.js/dist/osx/**"
+asarUnpack:                           # its native .node and steam_api64.dll cannot load from inside app.asar
+  - node_modules/steamworks.js/dist/**
 extraResources:                       # the game, as plain files in resources/game (protocol.js serves them)
   - from: build/game
     to: game
 asar: true
-npmRebuild: false                     # no native modules yet; the Steamworks binding will need asarUnpack (steam.js)
+npmRebuild: false                     # steamworks.js ships prebuilt Node-API binaries: nothing to rebuild for Electron
 electronLanguages: [en-US]
 win:
   target:

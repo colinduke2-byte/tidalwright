@@ -36,6 +36,8 @@ ok('the staged game ships as resources/game', /from:\s*build\/game\s*\n\s*to:\s*
 ok('the window is sandboxed with context isolation and no Node', /contextIsolation: true, sandbox: true, nodeIntegration: false/.test(mainSrc));
 const pkg = JSON.parse(readFileSync(join(DESK, 'package.json'), 'utf8'));
 ok('Electron and electron-builder are pinned to exact versions', ['electron', 'electron-builder'].every((d) => /^\d+\.\d+\.\d+$/.test(pkg.devDependencies?.[d] || '')), JSON.stringify(pkg.devDependencies));
+ok('steamworks.js is pinned to an exact version', /^\d+\.\d+\.\d+$/.test(pkg.dependencies?.['steamworks.js'] || ''), JSON.stringify(pkg.dependencies));
+ok('steamworks.js native files are unpacked from app.asar', /asarUnpack:[^\n]*\n\s*-\s*node_modules\/steamworks\.js\/dist\/\*\*/.test(yml));
 ok('package.json main is main.js and productName is Tidewright', pkg.main === 'main.js' && pkg.productName === 'Tidewright');
 
 // ---- 2. the app:// protocol ---------------------------------------------------------------------------------------------

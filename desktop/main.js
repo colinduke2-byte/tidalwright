@@ -8,6 +8,8 @@
 //   --query=play=1&hour=21         pass a query string to the page, as on the web link
 //   --devtools                     open the developer tools (for the PC checks: console errors)
 //   --ignore-gpu-blocklist         Chromium's own switch: draw on a GPU that Chromium has blocklisted
+//   --steam-test-app               dev runs only: start Steam as Valve's test app (480) to try co-op invites before
+//                                  Tidewright has its own app ID (steam.js)
 'use strict';
 const { app, BrowserWindow, protocol, ipcMain, shell, session, dialog } = require('electron');
 const fs = require('fs');
@@ -31,13 +33,20 @@ protocol.registerSchemesAsPrivileged([{
 // Laptops with two GPUs: ask for the fast one (the game also asks WebGL for 'high-performance').
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
-const steamState = steam.initSteam();
-if (steamState.available) steam.enableOverlay(app);
+const steamState = steam.initSteam({ packaged: app.isPackaged, argv: process.argv });
+if (steamState.restarting) app.quit();             // started outside Steam: Steam starts the game again
+if (steamState.available) steam.enableOverlay(steamState);
+let steamCtl = null;                                // co-op through Steam lobbies and invites, once the app is ready
+let mainWin = null;
 
 // One copy at a time: a second launch (Steam's Play pressed twice) brings the open window forward.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
-app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+app.on('second-instance', (e, argv) => {
+  const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
+  const invited = steam.lobbyFromArgv(argv);        // a Steam invite accepted while the game was already open
+  if (invited != null && steamCtl) steamCtl.acceptInvite(invited, { confirm: true });
+});
 
 // ---- a small log in the profile folder, for the PC checks and for player bug reports --------------------------------
 let logFile = null;
@@ -77,6 +86,7 @@ function createWindow() {
     },
   });
   win.setMenu(null);
+  mainWin = win;
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
 
   const wc = win.webContents;
@@ -85,6 +95,8 @@ function createWindow() {
   wc.setWindowOpenHandler(({ url }) => { external(url); return { action: 'deny' }; });
   wc.on('will-navigate', (e, url) => { if (!url.startsWith(`${SCHEME}://${HOST}/`)) { e.preventDefault(); external(url); } });
   wc.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') log(`[page ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`); });
+  // A reload starts the page over: whatever co-op game it was in is gone, so leave its Steam lobby.
+  wc.on('did-start-loading', () => { if (steamCtl) steamCtl.leaveLobby(); });
   wc.on('render-process-gone', async (e, details) => {
     log(`[renderer gone] ${details.reason} exit ${details.exitCode}`);
     if (details.reason === 'clean-exit') return;
@@ -105,7 +117,7 @@ function createWindow() {
   return win;
 }
 
-if (gotLock) app.whenReady().then(() => {
+if (gotLock && !steamState.restarting) app.whenReady().then(() => {
   protocol.handle(SCHEME, (request) => respond(GAME_ROOT, request.url));
 
   // Permissions: the game needs full screen (Settings and F9), pointer lock (the camera) and clipboard writes (the co-op
@@ -121,6 +133,28 @@ if (gotLock) app.whenReady().then(() => {
     gpu: gpuInfo(), steam: { available: !!steamState.available, reason: steamState.reason || null },
   }));
   ipcMain.on(CHANNELS.quit, () => app.quit());
+
+  // ---- co-op through Steam (steam.js): lobbies, invites and P2P messages, answered only for the game's own page ----
+  const fromPage = (e) => { try { const u = new URL(e.senderFrame.url); return u.protocol === SCHEME + ':' && u.host === HOST; } catch (err) { return false; } };
+  const NO_STEAM = { available: false, reason: steamState.reason || 'Steam is not running' };
+  if (steamState.available) {
+    const toPage = { message: CHANNELS.steamMessage, members: CHANNELS.steamMembers, invite: CHANNELS.steamInviteIn };
+    steamCtl = steam.createSteamController({
+      client: steamState.client, log,
+      emit: (kind, payload) => { const w = mainWin; if (w && !w.isDestroyed() && toPage[kind]) w.webContents.send(toPage[kind], payload); },
+    });
+    const invited = steam.lobbyFromArgv(process.argv);   // Steam started the game from an invite
+    if (invited != null) steamCtl.acceptInvite(invited, { confirm: true });
+    app.on('will-quit', () => steamCtl.dispose());
+    log(`steam: running as app ${steamState.appId}${steamState.test ? ' (Valve test app)' : ''}`);
+  } else log(`steam: off (${NO_STEAM.reason})`);
+  ipcMain.handle(CHANNELS.steamStatus, (e) => (fromPage(e) && steamCtl ? steamCtl.status() : NO_STEAM));
+  ipcMain.handle(CHANNELS.steamOpen, (e, room, role) => (fromPage(e) && steamCtl ? steamCtl.openLobby(room, role) : { ok: false, code: 'unavailable', message: 'Steam is not running.' }));
+  ipcMain.handle(CHANNELS.steamTakeInvite, (e) => (fromPage(e) && steamCtl ? steamCtl.takeInvite() : null));
+  ipcMain.on(CHANNELS.steamLeave, (e) => { if (fromPage(e) && steamCtl) steamCtl.leaveLobby(); });
+  ipcMain.on(CHANNELS.steamInvite, (e) => { if (fromPage(e) && steamCtl) steamCtl.inviteFriends(); });
+  ipcMain.on(CHANNELS.steamSend, (e, text, to) => { if (fromPage(e) && steamCtl) steamCtl.send(text, to); });
+  ipcMain.on(CHANNELS.steamDecline, (e) => { if (fromPage(e) && steamCtl) steamCtl.declineInvite(); });
 
   log(`start: game ${GAME_ROOT}, dev ${DEV}, gpu ${JSON.stringify(gpuInfo())}`);
   app.on('gpu-info-update', () => log(`gpu: ${JSON.stringify(gpuInfo())}`));

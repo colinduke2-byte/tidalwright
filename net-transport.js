@@ -1,11 +1,17 @@
 // Tidewright network transport: one small interface over
-//   (a) the claude.ai artifact `room` capability (named rooms, presence only), and
+//   (a) the claude.ai artifact `room` capability (named rooms, presence only),
 //   (b) a local fake built on BroadcastChannel for tests and two-tab play (?net=local),
-//       with simulated latency, jitter and loss (&lag=120&jit=40&loss=0.05, ms and 0..1).
+//       with simulated latency, jitter and loss (&lag=120&jit=40&loss=0.05, ms and 0..1), and
+//   (c) Steam, in the desktop app only: a friends-only Steam lobby per game and Steam's peer-to-peer messages, through
+//       window.tidewrightDesktop.steam (desktop/preload.js, desktop/steam.js). Friends join by Steam invite.
 //
 // const t = await createTransport({ kind: 'room' | 'local', lag, jit, loss })   // null when unavailable
-// t.kind                       'room' | 'local'
-// const r = await t.join(name)  rejects with { code, message } like the room capability
+// t.kind                       'room' | 'local' | 'steam'
+// const r = await t.join(name, { role })  role 'host' | 'guest' (only Steam uses it: a host opens a lobby, a guest takes the
+//                              invite it was handed). Rejects with { code, message } like the room capability; Steam's
+//                              'not_found' message says to join through an invite.
+// Steam only: t.selfName (the Steam name), t.inviteFriends(), t.onInvite(fn({ code, confirm } | { error })), t.takeInvite()
+//             -> Promise<{ code } | null>, t.declineInvite()
 // r.name
 // r.presence(patch)            merge top-level fields into own presence (null removes); sent whole, coalesced ~30 Hz.
 //                              Resolves, or rejects { code: 'invalid_argument', message } (over 4 KiB, bad keys, ...).
@@ -254,10 +260,185 @@ function localTransport({ lag = 0, jit = 0, loss = 0, digitFirst = false } = {})
   };
 }
 
-/** The transport for this page: the local fake with ?net=local, else the room capability, else null. Never throws. */
+// ------------------------------------------------------------------------------------------------
+// (c) Steam, in the desktop app. The same room rules as the fake, over the lobby's members: every member sends its whole
+// presence to the others when it changes (coalesced ~30 Hz) and a heartbeat each second; a newcomer says hello and each
+// member answers it with its current presence; a member who leaves the Steam lobby, says bye or goes quiet for 6 s is gone.
+// The main process only passes on messages from members of the page's own lobby, and it names the sender.
+const STEAM_TYPES = new Set(['hello', 'state', 'pres', 'hb', 'bye']);
+async function steamTransport() {
+  const d = typeof window !== 'undefined' ? window.tidewrightDesktop : null;
+  const bridge = d && d.steam;
+  if (!bridge || typeof bridge.status !== 'function') return null;
+  let st = null;
+  try { st = await bridge.status(); } catch (e) { st = null; }
+  return st && st.available ? makeSteamTransport(bridge, st) : null;
+}
+
+/** The Steam backend over a bridge like window.tidewrightDesktop.steam (exported for tests/desktop/steam-coop.mjs). */
+export function makeSteamTransport(bridge, st, { HEARTBEAT = 1000, TIMEOUT = 6000, FLUSH = 33 } = {}) {
+  let current = null;   // one game at a time
+  return {
+    kind: 'steam',
+    selfName: typeof st.name === 'string' ? st.name : '',
+    inviteFriends: () => bridge.inviteFriends(),
+    onInvite: (fn) => bridge.onInvite((v) => { try { fn(v && typeof v === 'object' ? { code: typeof v.code === 'string' ? v.code : null, error: typeof v.error === 'string' ? v.error : null, confirm: v.confirm === true } : {}); } catch (e) { console.error(e); } }),
+    takeInvite: async () => { try { const v = await bridge.takeInvite(); return v && typeof v.code === 'string' ? { code: v.code, confirm: v.confirm === true } : null; } catch (e) { return null; } },
+    declineInvite: () => bridge.declineInvite(),
+    async join(name, { role = 'guest' } = {}) {
+      if (!NAME_RE.test(name)) throw err('invalid_argument', 'Room names are lower-case letters, digits, dot, dash or underscore.');
+      if (current) { await current.leave(); current = null; }
+      let res;
+      try { res = await bridge.openLobby(name, role === 'host' ? 'host' : 'guest'); } catch (e) { throw err('unavailable', 'Steam did not answer.'); }
+      if (!res || !res.ok) throw err((res && res.code) || 'unavailable', (res && res.message) || 'Steam could not open the game.');
+      const self = String(res.self);
+      const room = steamRoom(name, bridge, self, { HEARTBEAT, TIMEOUT, FLUSH });
+      current = room;
+      const leave = room.leave;
+      room.leave = async () => { if (current === room) current = null; await leave(); };
+      return room;
+    },
+  };
+}
+
+function steamRoom(name, bridge, self, { HEARTBEAT, TIMEOUT, FLUSH }) {
+  const others = new Map();            // peer -> { peer, presence, updatedAt, lastHeard, lastSeq }
+  let own = {}, ownSeq = 0, dirty = false, flushT = 0, lastSent = 0, left = false, online = true;
+  let snapshot = Object.freeze([]), selfObj = null;
+  const peerObjs = new Map();
+  const listeners = new Set(), connListeners = new Set();
+  let pending = { joined: new Map(), left: new Map(), updated: new Map() }, notifyQueued = false, firstDelivery = true;
+  const stats = { sent: 0, received: 0, dropped: 0 };
+
+  const frozenPeer = (peer, presence, updatedAt, mine) =>
+    Object.freeze({ peer, by: null, isMe: mine, sameTab: mine, kind: 'viewer', guest: false, presence, updatedAt });
+  function rebuild() {
+    const arr = [];
+    if (!selfObj) selfObj = frozenPeer(self, Object.freeze({ ...own }), Date.now(), true);
+    arr.push(selfObj);
+    for (const o of others.values()) {
+      let p = peerObjs.get(o.peer);
+      if (!p || p.presence !== o.presence) { p = frozenPeer(o.peer, o.presence, o.updatedAt, false); peerObjs.set(o.peer, p); }
+      arr.push(p);
+    }
+    snapshot = Object.freeze(arr);
+  }
+  function queueNotify() {
+    if (notifyQueued) return; notifyQueued = true;
+    later(() => {
+      notifyQueued = false; if (left) return;
+      rebuild();
+      const pick = (m) => Object.freeze([...m.keys()].map((id) => snapshot.find((p) => p.peer === id)).filter(Boolean));
+      const change = firstDelivery
+        ? { peers: snapshot, joined: snapshot, left: Object.freeze([]), updated: Object.freeze([]) }
+        : { peers: snapshot, joined: pick(pending.joined), left: Object.freeze([...pending.left.values()]), updated: pick(pending.updated) };
+      firstDelivery = false;
+      pending = { joined: new Map(), left: new Map(), updated: new Map() };
+      for (const fn of listeners) { try { fn(change); } catch (e) { console.error(e); } }
+    });
+  }
+  function send(msg, to = null) {
+    if (left) return;
+    stats.sent++;
+    try { bridge.send(JSON.stringify(msg), to); } catch (e) { /* the app is closing */ }
+  }
+  function flush() {
+    flushT = 0; if (!dirty || left) return;
+    dirty = false; lastSent = performance.now();
+    send({ t: 'pres', seq: ++ownSeq, p: own });
+  }
+  function scheduleFlush() {
+    dirty = true; if (flushT) return;
+    flushT = setTimeout(flush, Math.max(0, FLUSH - (performance.now() - lastSent)));
+  }
+  function drop(peer) {
+    const o = others.get(peer); if (!o) return;
+    others.delete(peer); peerObjs.delete(peer);
+    pending.joined.delete(peer); pending.updated.delete(peer);
+    pending.left.set(peer, frozenPeer(o.peer, o.presence, o.updatedAt, false)); queueNotify();
+  }
+  function apply(from, m) {
+    if (left || typeof from !== 'string' || from === self || !m || typeof m !== 'object' || !STEAM_TYPES.has(m.t)) return;
+    stats.received++;
+    if (m.t === 'bye') { drop(from); return; }
+    const now = Date.now();
+    let o = others.get(from);
+    if (!o) {
+      o = { peer: from, presence: Object.freeze({}), updatedAt: now, lastHeard: now, lastSeq: -1 };
+      others.set(from, o); pending.left.delete(from); pending.joined.set(from, true); queueNotify();
+      if (m.t !== 'hello') send({ t: 'state', seq: ownSeq, p: own }, from);   // a member we lost track of: re-assert
+    }
+    o.lastHeard = now;
+    if (m.t === 'hello') send({ t: 'state', seq: ownSeq, p: own }, from);   // newcomers get our current presence
+    const seq = typeof m.seq === 'number' && Number.isFinite(m.seq) ? m.seq : -1;
+    if (m.t !== 'hb' && m.p && typeof m.p === 'object' && !Array.isArray(m.p) && seq > o.lastSeq && !presenceProblem(m.p)) {
+      o.lastSeq = seq;
+      o.presence = Object.freeze(m.p);
+      o.updatedAt = now;
+      if (!pending.joined.has(from)) pending.updated.set(from, true);
+      queueNotify();
+    }
+  }
+  const unMsg = bridge.onMessage((v) => {
+    if (!v || typeof v.text !== 'string' || v.text.length > 16384) { stats.dropped++; return; }
+    let m; try { m = JSON.parse(v.text); } catch (e) { stats.dropped++; return; }
+    apply(v.from, m);
+  });
+  const unMembers = bridge.onMembers((v) => {
+    if (!v || left) return;
+    if (Array.isArray(v.left)) for (const p of v.left) if (typeof p === 'string') drop(p);
+    if (typeof v.connected === 'boolean' && v.connected !== online) {
+      online = v.connected;
+      for (const fn of connListeners) { try { fn(online); } catch (e) { console.error(e); } }
+      if (online) send({ t: 'hello', seq: ++ownSeq, p: own });   // back on Steam: re-assert
+    }
+  });
+  const beat = setInterval(() => {
+    if (left) return;
+    if (performance.now() - lastSent > HEARTBEAT * 0.9) { lastSent = performance.now(); send({ t: 'hb' }); }
+    const now = Date.now();
+    for (const o of [...others.values()]) if (now - o.lastHeard > TIMEOUT) drop(o.peer);
+  }, 250);
+  send({ t: 'hello', seq: ownSeq, p: own });
+  rebuild();
+
+  return {
+    name,
+    presence(patch) {
+      if (left) return Promise.reject(err('invalid_argument', 'This room was left.'));
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return Promise.reject(err('invalid_argument', 'presence() takes an object.'));
+      const next = { ...own };
+      for (const k of Object.keys(patch)) { if (patch[k] === null) delete next[k]; else next[k] = patch[k]; }
+      const problem = presenceProblem(next);
+      if (problem) return Promise.reject(err('invalid_argument', 'Presence refused: ' + problem + '.'));
+      own = JSON.parse(JSON.stringify(next));
+      selfObj = frozenPeer(self, Object.freeze({ ...own }), Date.now(), true); pending.updated.set(self, true); queueNotify();
+      scheduleFlush();
+      return Promise.resolve();
+    },
+    peers: () => snapshot,
+    onPeers(fn) { listeners.add(fn); queueNotify(); return () => listeners.delete(fn); },
+    connected: () => !left && online,
+    onConnection(fn) { connListeners.add(fn); later(() => { if (connListeners.has(fn)) fn(!left && online); }); return () => connListeners.delete(fn); },
+    async leave() {
+      if (left) return;
+      send({ t: 'bye' }); left = true;
+      clearInterval(beat); if (flushT) clearTimeout(flushT);
+      listeners.clear(); connListeners.clear();
+      try { unMsg(); unMembers(); } catch (e) { /* bridge gone */ }
+      try { bridge.leaveLobby(); } catch (e) { /* the app is closing */ }
+    },
+    sim: { stats, get peer() { return self; } },
+  };
+}
+
+/** The transport for this page: the local fake with ?net=local, else Steam in the desktop app, else the room capability,
+ *  else null. Never throws. */
 export async function createTransport(opts = {}) {
   try {
     if (opts.kind === 'local') return localTransport(opts);
+    const steam = await steamTransport();
+    if (steam) return steam;
     return await roomTransport();
   } catch (e) {
     console.info('Co-op transport unavailable:', e && e.message);
