@@ -1,0 +1,24 @@
+// SteamPipe build script for the Windows depot (docs/DESKTOP.md, "Uploading to Steam").
+// PLACEHOLDERS: APP_ID and DEPOT_ID come from Tidewright's Steamworks page once Colin has one. Nothing here is real yet.
+// Run from the Steamworks SDK's tools/ContentBuilder: steamcmd +login <account> +run_app_build <path to this file> +quit
+"AppBuild"
+{
+	"AppID" "APP_ID"
+	"Desc" "Tidewright desktop build"
+	"ContentRoot" "../../dist/win-unpacked/"
+	"BuildOutput" "../../dist/steam-output/"
+	"SetLive" ""
+	"Depots"
+	{
+		"DEPOT_ID"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+			"FileExclusion" "*.pdb"
+		}
+	}
+}

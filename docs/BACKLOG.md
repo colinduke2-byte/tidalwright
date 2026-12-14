@@ -709,3 +709,35 @@ Left, for Colin to decide:
   and press E (tests/cabin/walk.mjs, the barque and the brig); look at the barque's book on the settee cushion; in co-op watch a
   friend in each hat (straw, wide straw, bandana, cap) draw the spear and wind the rod up to full power and cast, from beside and
   behind: no shaft through the brim, the rod's lean looks like a side wind-up, no jump on the cast; demo-check.
+
+## Desktop app (wip/p9-desktop, 14 December 2026)
+- Colin's call of 14 December 2026 (TECH.md section 15): the web game in Electron, Windows first. Started on his "Start the
+  desktop work". docs/DESKTOP.md has how to run and build it, and the seams for the two follow-on tasks.
+- Landed: desktop/ (Electron 45.7.0, electron-builder 26.18.0, both pinned): one sandboxed window on app://tidewright/, the
+  game files served unchanged from resources/game, `npm run build:win` writes desktop/dist/win-unpacked (built here on Linux
+  without the exe's icon and details: about 321 MB, Tidewright.exe, 256 game files in resources/game). menu.js: "Quit to desktop"
+  on the title screen, only when window.tidewrightDesktop exists. The web link and build-publish.py are unchanged.
+- Placeholders: the Steam app ID (desktop/steam.js STEAM_APP_ID = null) and APP_ID / DEPOT_ID in desktop/steam/app_build.vdf
+  wait for Tidewright's Steamworks app; no icon.ico yet (desktop/build-resources/).
+- Not built (follow-on tasks): saves as files with Steam Cloud, co-op through Steam invites, Steam achievements. No
+  bundling or minifying: the modules load one by one from disk (TECH.md section 6 listed bundling as optional).
+- Found, not fixed: closing the window mid-game loses play since the last autosave (also true on the web link: no save on
+  close); belongs to the saves task.
+- Tests: tests/desktop/check.mjs (new, node only, all pass).
+- Checks owed on Colin's PC (Windows, from the repo): `cd desktop`, `npm install`, `npm run build:win`, then run
+  desktop/dist/win-unpacked/Tidewright.exe:
+  - it opens maximized on the title screen with the title music, no menu bar, Tidewright in the taskbar; the exe has the
+    Electron icon until an icon.ico is added;
+  - New game to Set sail and five minutes of play: no red error text at the bottom left, and
+    %APPDATA%\Tidewright\logs\tidewright.log has no `[page error]` lines (warnings are fine to note); its `start:` line shows
+    `"software":false` and the GPU status;
+  - frame rate against the browser on the same PC (TECH.md section 13 item 2): Medium and High at the home harbour helm with
+    the brig, Gullhaven harbour, the home reef dive and mid-sea; the desktop app should match Chrome or beat it;
+  - full screen: Settings button and F9 both enter and leave; the mouse camera (pointer lock) works in and out of full screen;
+    Alt+Tab away and back;
+  - a controller works as in Chrome (gamepad.js);
+  - save, Quit to title, "Quit to desktop", start again: Continue shows the same day and coins; launching a second copy
+    brings the open window forward instead;
+  - `Tidewright.exe --query=play=1` skips the title; `Tidewright.exe --devtools` opens the developer tools;
+  - the co-op code copy button (lobby) does not error (co-op itself plays solo until the Steam transport);
+  - on a laptop with two GPUs, if available: the log's GPU line and the frame rate show the fast GPU in use.
