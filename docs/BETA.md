@@ -72,7 +72,10 @@ Once reports arrive (issues on tidewright-beta, or files Colin forwards):
 4. A new beta build bumps `VERSION` (`0.9.4-beta.2`) in beta-rules.js, desktop/package.json and its lock file, and the
    page title, so reports say which build they came from.
 
-## Getting the build to testers (Colin's decision; nothing done yet)
+## Getting the build to testers
+
+Colin's call (14 December 2026): both the desktop zip and the web link, sent to testers only once he says the game is
+done. Nothing has gone out.
 
 - **Web link**: the claude.ai publish copy (build-publish.py) as before. Anyone with the link can play, so share it
   only with the testers.

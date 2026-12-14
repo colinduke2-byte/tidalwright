@@ -883,3 +883,7 @@ Left, for Colin to decide:
   - a long report from the desktop app (many errors) still opens, with the desktop log left out of the link;
   - a tester account invited as a collaborator can do the same; the labels stick;
   - New issue on GitHub offers "Something is wrong" and "An idea or a wish".
+- Getting the build to testers (14 December 2026, Colin: "Desktop zip and web link when the game is done"): testers get
+  both a zip of desktop/dist/win-unpacked and the web link, but only once Colin says the game is done. Until then nothing
+  goes to testers. Order: Colin makes the tidewright-beta repository and sets `BETA_REPO.ready` (docs/beta-repo/README.md),
+  then, on his word, a fresh build, the zip and the link go to the invited testers.
