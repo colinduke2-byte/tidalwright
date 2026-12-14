@@ -259,6 +259,26 @@ Unfinished work saved on GitHub, to review and merge:
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
 
+## Difficulty helpers (wip/p9-assist, 14 December 2026)
+- Landed: four helpers, all off by default, in a Helpers section of their own in Settings (assist.js, after the graphics and
+  sound rows, ahead of Accessibility and Keys) and behind a "Helpers for a new game" button on the title screen that opens that section. They are the
+  player's choice on this computer (localStorage tidewright.assist.v1), so they hold for every game and each co-op player
+  keeps their own. Aim assist: the spear locks on within 15 degrees or 1.6 m of the aim (7.5 degrees and 0.9 m without it)
+  and a locked fish is hit 15 cm wider (player.js reads player.aimAssist). Easier fish fights: fight.js EASE, the line acts
+  1.2 times as strong, a fish tires in 75% of the time, the hook works loose at 60% of the rate and a line over the limit
+  holds 1.3 times as long; in the node sim an angler who just holds the reel lands every 25 kg fish instead of 1 in 25, and
+  a 60 kg fish still gets away about half the time. Longer breath: player.breathSeconds times 1.5, so the free-dive depth
+  gauge agrees. Auto-trim: sailing alone the sheets trim themselves as with the best winch (shipyard.js reads
+  boat.assistTrim); hand trimming still works, and in co-op crew.js's rules apply as before. With every helper off nothing
+  changes (the fight model plays bit for bit as before; tests/assist/assist-node.mjs).
+- Browser checks owed on Colin's PC: the Helpers section in Settings (fits the panel, the switches save and apply at once,
+  "Turn all helpers off", keyboard focus goes back to the game); the title button opens Settings at Helpers and its line
+  says what is on; the spear lock ring reaching farther with aim assist, from the deck and diving; the breath bar and the
+  depth gauge with longer breath; a solo sail with auto-trim and no winch, and trimming by hand over it; hosting co-op with
+  auto-trim on; demo-check (zero console errors, perf budget unchanged).
+- Not covered: big fish fought on the spear line (spear.js kit.fight) are not eased (fly fishing shares the rod fight, so it
+  is); the Dive gear page's "Breath now" still shows the breath without the helper; the helpers do not change achievements.
+
 ## Ship fixes (wip/p9-shipfix, 14 December 2026)
 - Landed: the barque's saloon has a deckhead 2.55 m over the sole (cabin spec `head`; it was 3 m up to the chart house roof), the companionway and skylight in wells to the roof, the chart still on the step forward. The tug now plans by the same steps it tows (towStep), sounds her whole length along that track (every 2 m, 0.3 m deeper and 0.5 m wider than it sounds as she goes), picks an anchorage she can lie at on the heading she arrives at, swings her about her middle, and stops short at anchor if the water ahead shoals (fee back in the first 10 s). At the home dock (96 approaches on the real world, node) no tow stops short or crosses shallow ground; 6 tows in and 9 tows out are refused before any fee. The anchored ship's lantern has a halo and a pool of light on the water and deck (sky.js slot 5, only when free; shipsboat.js writes SHARED.anchorLamp).
 - Found: sky.js's lantern halos (hut, dock, fire, your boat) were never in the scene: `group.add` had slipped into a comment in the first commit. They stay off (HALOS = false in sky.js) until someone looks at them by night; the player's boat halo sits right by the helm camera.
@@ -268,7 +288,7 @@ Unfinished work saved on GitHub, to review and merge:
 ## Achievements and the first hour (wip/p9-achieve, 14 December 2026)
 - All 50 achievements can now be earned (#15 "Measured and released" was missing). The rules are in achievements.js;
   the hooks are one line each in travel, regatta, fishing, integrate, cooking, settlers, economy, rescues, cooptrade,
-  activities, birding and wildlife. Progress that has to last is kept in state.g.achProg.
+  activities and birding. Progress that has to last is kept in state.g.achProg.
 - 32 descriptions were reworded to match what the game has (the old and new wording are in
   docs/drafts/phase9-achievements.md, "What shipped"). Calls for Colin: the four fleet types for #6 (the 20,000-coin
   catamaran is the only multihull), and #45 and #46 count on the host's game only (a guest gets them when they host).
@@ -286,3 +306,114 @@ Unfinished work saved on GitHub, to review and merge:
 - Node checks that run in the cloud: `node tests/achievements/unlocks.mjs` (all 50, near misses stay locked) and
   `node --import ./tests/avoid/register.mjs tests/firsthour/steps-node.mjs` (every first-hour step through the real
   createFirstHour).
+
+## Caribbean coral kit (wip/p9-corals, wave 2 workstream E, 14 December 2026)
+- Landed: every coral now grows to its real Caribbean size (corals.js `KIT_SIZE`, tallest and widest in metres, with
+  `KIT_BIG` for the grand brain and giant star signatures). Each kind's `h` and `w` are its measured shape with the most
+  stretch, so the height caps hold; brain, plate, elkhorn, star, vase, sea fan and sun anemone no longer outgrow real
+  colonies, and only pillar coral, sea rods and plumes, black coral and barrel sponges stand taller than a diver. Reef
+  recipes now follow the habitat (`HABITAT_DOMINANT`, `HABITAT_SIGNATURE`): elkhorn, fire and star on the fringe and
+  crest, fans, rods, barrels and black coral on the pinnacles and deep reef, cup corals and sponges in the cave. Sea grass
+  is olive (turtle grass), not lime. reef.js (the home reef) uses the same sizes and no longer builds table, mushroom,
+  bubble, leather or tree soft corals or giant clams (they were always swapped for Caribbean kinds). Footprints grow a
+  little as corals shrink, so reefs hold about as many colonies as before; the home reef views draw fewer triangles
+  than on main in node (about 247k, 247k and 211k against 281k, 253k and 229k). New node test tests/coral/kit-node.mjs.
+- Browser checks owed on Colin's PC: `node tests/perf/views.mjs corals` against main (every view at most 1.7 M triangles
+  and 400 calls, the reef views no higher than before); `node tests/coral/shots.mjs` (lineup, every reef type under
+  water and from the boat, night with the dive light) and the showcase shots r05, r07 and r08 from docs/SHOWCASE-REVIEW.md,
+  looking for corals that now read too small or too sparse, and sea grass colour; zero console errors on index.html and
+  index-coral.html; demo-check.
+- For the reef layout work (workstream D): reef.js `place()` and the corals.js placer still stretch a coral up to 40
+  percent taller than its scale (`sy`); the kit's `h` now includes that stretch, so the caps hold, but width is held only
+  by the scale ranges (D's `place()` has no width cap). The old brain's collider (r 3.1 m) and head anchor assume scale
+  3.3 while `place()` caps it at about 1.77 (as on main). `colorFor()` still gives shallow fire-flagged kinds the mustard
+  fire palette 60 percent of the time. Once D switches the home reef to the shared kit, the rest of reef.js's coral
+  builders can go.
+- Also for D, from the review: the signature stands (elkhornStand, pillarField, barrelGrove, staghornMaze, fanGate, the
+  great plates) ask for scales above each kind's cap, so every colony in a stand now lands on the same scale; give them
+  scales inside the range, or `big: true` with a KIT_BIG entry. Under-ledge cup corals use `free: true` at scale 0.8 to
+  1.4 (about 0.30 m tall and 1.1 m wide, a little over the real 0.25 and 1.0). reef.js `put()` in buildSiteGen still drops
+  corals below scale 0.15 (some brains and anemones now); corals.js's placer now allows down to half a kind's smallest
+  scale. The grand brain signature (now 3.6 m across) can land on the home fringe near the bigger old brain (4.9 m).
+- Coral sites now hold about 8 percent fewer colonies than on main (the new recipes grow fewer sea rods and rope
+  sponges) and fewer host anemones on the ring crest (7, was 21). Corals smaller than about 0.75 m get no collider, as
+  before, so divers now pass through more of them. The clam material and palette entry in reef.js are unused leftovers.
+
+## Sea colour, second pass (wip/p9-seacolour, 14 December 2026)
+- The first pass (blue-led underwater palettes, red-first refraction, Snell's window) was already on main from 9 December;
+  the contact sheets in docs/SHOWCASE-REVIEW.md were taken before it. This pass tunes what was still off when the shader
+  numbers are worked through: under water, pale sand now turns aqua and then blue with depth instead of grey-green from 2 to
+  6 m, while grass and reef stay dark and bright coral and fish keep more of their own colour; from a boat, sand under 2 to 8 m
+  reads turquoise to aqua instead of sage; the water straight ahead at 25 m is a full blue (#01256d) instead of indigo-navy
+  (#001261); the daytime caustic light is a touch bluer. All the new numbers are in `SEA_LOOK` at the top of shared.js.
+- New node check: `node tests/water/seacolour-look.mjs` works the look out from the shader numbers (it fails if any of the
+  new numbers go back). No new triangles or draw calls; the shader cost is one length, one exp and a saturation per pixel
+  under water.
+- Browser checks owed on Colin's PC: the showcase shots before and after (`tests/showcase/shots.mjs --only=w07,w08,w10,w11`
+  and the reef shots r01 to r08; compare with sheet-water.jpg and sheet-reef.jpg), `tests/perf/views.mjs` (expect no change),
+  `tests/zone/eloop.mjs` (console errors: the shader edits have only been read and assembled here, never compiled),
+  `tests/dive/shots.mjs` and `tests/dive/under5-shots.mjs`, and a look at a reef at 10 to 15 m to judge whether coral and fish
+  still read colourful enough, and at a hull from below (things above the surface get the same wash with distance).
+- Not covered: the low-quality setting (no refraction copy) keeps main's look from above; zone tints and clarity other than 1
+  were not modelled.
+
+## Photo mode (wip/p9-photo, 14 December 2026)
+- Landed: photomode.js and photomode-rules.js. F2 (a new key in the controls list, rebindable) or Photo mode in the pause menu
+  stops the game, hides the display and gives a free camera kept within 80 m of where you were and out of the ground. The
+  panel: time of day (for the picture only, put back on leaving), still the sea (the world gets a sliver of time, so waves,
+  clouds and rain stand still), field of view, tilt, exposure, aperture and focus (depth of field), seven filters, vignette,
+  Save picture (a PNG download named by date and time). post.js has one hook (post.photo): while photo mode is open and
+  something needs it, the grade draws into photo mode's own picture and one last pass adds the blur and the filter; the
+  scene's depth is copied once a frame for the blur. Nothing changes when photo mode is closed. Saved: state.g.photoMode
+  (the panel's last look and the count of pictures saved). Photo mode turns the full graphics (post.js) on while open if the
+  graphics setting had them off, and puts the setting back on leaving.
+- Co-op: photo mode is like the pause menu. Your game pauses, the shared boat sails on, the sea, weather and the host's
+  clock keep going, so "still the sea" and the time of day are greyed out with a line saying why.
+- Checked without a browser: tests/photo/mode-rules.mjs (the rules, the module on a stand-in page, the hooks); photo/rules,
+  ui/keybinds, tests-lint; sailing trace IDENTICAL.
+- Browser checks owed on Colin's PC: open and leave photo mode from F2 and from the pause menu, at the helm, ashore and
+  diving (the game camera comes back where it was, the pause menu comes back when opened from it); fly under the water and
+  back (the underwater look switches with the camera); depth of field on a boat at 10 m with f/1.4 and f/8 (sharp boat, soft
+  sea behind, no halo round the hull), every filter, exposure and vignette; Save picture gives a PNG with no panel or display
+  in it; the time slider at dawn, noon, dusk and night; `tests/zone/eloop.mjs` with photo mode open (zero console errors:
+  the new shader has never been compiled here); `tests/perf/views.mjs` with photo mode open and f/1.4 (budget: one extra draw
+  call and triangle); co-op host and guest with one of them in photo mode (the other plays on, the shared boat keeps
+  sailing, nothing breaks on leaving); a rebound photo mode key.
+- Left for later: controller support in photo mode (for the controls task: the panel works with Tab and the arrows, the
+  camera does not yet move from a pad); 3D markers that are part of the scene (a spear's aim line, name tags drawn in 3D, if
+  any) are not hidden, only the page's display is; the free camera does not stop at walls or hulls, only at the ground and
+  the sea floor; no lens with a long reach (zoom stops at 15 degrees).
+
+## Reef zones (wip/p9-reefzones, 14 December 2026)
+Done: sand halos round the home lagoon heads and patch reefs (no turtle grass on them); no more straight step in the
+20 m floor south-west of the home reef (the fore-reef shaping box was too small); `reefApi.crestLine()` for the surf
+work; the west fringe ends raggedly instead of in a rectangle. Home kelp was already gone (Dec 9). Node tests:
+tests/reef/zones-node.mjs, tests/coral/fringe-node.mjs. Numbers: REEFZONE (reef.js), FRINGE (corals.js).
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls (home reef triangles went down, 1.31 M to 1.24 M).
+- Zero console errors on a normal start, and a co-op host plus join near the home reef.
+- Look from the boat and on a dive: halos read as soft pale rings, not stencilled circles; the west fringe outline from
+  the surface (its flat colour patches still show from the boat); re-shoot the home reef showcase shots.
+Left as it was, on purpose: the home crest stays about 1.3 m down (not "just awash"), because the reef box keeps boats
+off ground shallower than 1.15 m; the wall foot stays at 15 m because the cave is built on it. Zoning the atoll and the
+cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
+
+## Sea surface (wip/p9-seasurface, 14 December 2026)
+- Landed: seadetail.js makes a 256 px chop, lace and patch texture in code (seeded, tiles; numbers in `SEA_DETAIL`). The water
+  reads it in two drifting layers: chop scaled by the wind (`chopRms`) that fades out from 90 to 420 m; glint now comes from the
+  chop's facets (no more confetti dots), so the sun lays a glitter road at sunset and the moon a broader road at night; old foam
+  leaves lace on the back of a wave; in strong wind foam streaks run downwind; foam is lit by the sun and takes a little sky.
+  The player's boat has a long wake (ocean.js `createLongWake`, `LONG_WAKE`): a Kelvin wedge (19.47 degrees) with diverging
+  crests spaced by her speed (2 pi v^2 / g cos^2 35 degrees) and a slick down the middle with threads of lace, one more draw call.
+  Reflections off (Low quality) turns the detail off (`ocean.seaDetail.enabled`) and the water is as before. Waves, physics and
+  the sailing trace are unchanged (IDENTICAL).
+- Checked without a browser: tests/water/seasurface-node.mjs (texture tiles, unit rms, few clipped texels, Low quality switch,
+  Kelvin numbers, wake pooled and bounded, only the player's boat has one); both shaders compile and link on Mesa GLES 3;
+  pictures from an approximate software render (no browser).
+- Browser checks owed on Colin's PC: `tests/perf/views.mjs` before and after (the long wake adds one draw call and up to 516
+  triangles; frame time of the water pass, target under 0.3 ms more); the showcase shots w01 to w16; glitter road by day and at
+  sunset, moon road at night (no sparkle confetti, no flicker as the camera moves); the wake astern from the helm and the chase
+  camera at 3 and 6 m/s (the V of crests should show but stay quiet; tune `LONG_WAKE` and the alphas in createLongWake if not);
+  storm streaks and lace in a gale; Low quality looks as before; demo-check and `tests/zone/eloop.mjs` (zero console errors).
+- Left: the air view still shows the wave set's lattice a little (the chop breaks it up near the boat only); the long wake is
+  the player's only, not other boats'; the slope texture has a faint diagonal grain from its few long waves.

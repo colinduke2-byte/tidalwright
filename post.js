@@ -7,6 +7,7 @@
 // look by being drawn off screen. Half float keeps values above 1 (the sun's disc) for the bloom. The background and fog
 // colours, which three converts differently for an off-screen target, are handed over pre-encoded for the pass.
 // Cost: 4 extra draw calls (bright pass, blur x2, grade), 4 triangles; quarter-size bloom buffers. Nothing allocates per frame.
+// Photo mode adds one pass and one depth blit while it is open (post.photo, below).
 // If half float buffers are not available, or post.enabled is false, it draws straight to the canvas as before.
 // The water's view down into the sea (refraction): just before the first piece of the sea is drawn, the scene so far (the
 // seabed, the hulls under water, anything drawn before the water) is copied, colour and depth, into a buffer of the same
@@ -125,6 +126,20 @@ export function createPost(renderer) {
     post.grabs++;
   }
 
+  // photo mode (photomode.js): the whole frame's depth, the water included, for its depth of field. One depth blit after the
+  // scene pass, into the water's copy (the water has already read it this frame); the framebuffer bindings are put back.
+  function keepDepth() {
+    const src = renderer.properties.get(rtScene).__webglFramebuffer, dst = renderer.properties.get(rtGrab).__webglFramebuffer;
+    if (!src || !dst || Array.isArray(src)) return false;
+    const rd = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), dr = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rd);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dr);
+    return true;
+  }
+
   if (ok) GR.fn = grab;
   const post = {
     enabled: ok,     // quality hook (settings.js): false = draw straight to the canvas, the old look, no extra passes
@@ -132,13 +147,18 @@ export function createPost(renderer) {
     refract: true,   // quality hook: false = no copy of the scene for the water (it is drawn see-through, as before)
     bloom: true,     // quality hook: false skips the three bloom passes (the grade stays)
     available: ok,
+    // Photo mode's hook (photomode.js), null when it is closed: { on, depth, target, finish(renderer, depthOk) }. While on,
+    // the grade draws into `target` (when set) and `finish` makes the last pass to the canvas (depth of field, filter) and
+    // takes the picture; `depth` asks for keepDepth() above. Nothing changes when it is null or off.
+    photo: null,
     /** The grade's source: sky.js (its palette carries the grade keys). */
     use(sky) { src = sky; if (sky) sky.post = post; },
     /** Grade values for this frame from the sky palette (also handy for tests). */
     grade: G,
     render(scene, camera) {
       frame++; grabCam = camera; GR.info.value.x = 0;   // (the water reads the copy only once this frame's grab has been made)
-      if (!post.enabled) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+      const PH = post.photo && post.photo.on ? post.photo : null;
+      if (!post.enabled) { renderer.setRenderTarget(null); renderer.render(scene, camera); if (PH) PH.finish(renderer, false); return; }
       renderer.getDrawingBufferSize(size);
       if (size.x !== w || size.y !== h) {
         w = size.x; h = size.y;
@@ -166,6 +186,7 @@ export function createPost(renderer) {
       GR.on.value = post.refract && SHARED.uw.value.x < 0.5 ? 1 : 0;   // (the toon surfaces under the sea then leave the water's tint to the water)
       renderer.render(scene, camera);
       GR.info.value.x = 0; GR.on.value = 0;   // (any other pass that draws the water or the seabed this frame sees no copy)
+      const depthOk = !!(PH && PH.depth && keepDepth());
       if (fog) fog.color.copy(fogSave);
       if (bg) bg.copy(bgSave);
       if (!post.bloom) G.uBloom.value = 0;
@@ -175,7 +196,8 @@ export function createPost(renderer) {
         mBlur.uniforms.tSrc.value = rtA.texture; mBlur.uniforms.uDir.value.set(1.6 / rtA.width, 0); pass(mBlur, rtB);
         mBlur.uniforms.tSrc.value = rtB.texture; mBlur.uniforms.uDir.value.set(0, 1.6 / rtA.height); pass(mBlur, rtA);
       }
-      pass(mGrade, null);
+      pass(mGrade, PH && PH.target ? PH.target : null);
+      if (PH) PH.finish(renderer, depthOk);
     },
   };
   return post;

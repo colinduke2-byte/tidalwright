@@ -112,6 +112,13 @@ with the quay, the chandlery, the job board and the shipwright.
 - **Photography.** Buy the box camera at the Driftwood Key market (Camera tab, 300 coins). Open it from the pause menu (a Gullhaven townsperson
   mentions it). The wheel zooms, the left mouse takes the picture, Esc puts it away. The best picture of each animal is kept in the
   journal's Photos page.
+- **Photo mode.** F2, or Photo mode in the pause menu, stops the game and hides the display so you can make a picture of
+  anything near you. W A S D or the arrows fly the camera, Space and C go up and down, Shift goes faster, a drag looks round
+  and the wheel zooms. The panel sets the time of day, stills the sea, and has the field of view, tilt, exposure, an
+  aperture for depth of field (a click on the picture, or F, focuses there), a filter and a vignette. Enter saves the
+  picture to your downloads as a PNG, H hides the panel, Esc leaves. Playing with friends, the sea and the time of day keep
+  going, as they are shared; the shared boat sails on as it does in the pause menu. Photo mode pictures do not go in the
+  album and pay nothing: the camera you carry does that.
 - **Research.** Dr Quayle asks for particular pictures. Three requests are open at a time on the Photos page; a good
   enough picture pays at once.
 - **Animals in trouble.** Now and then you meet a turtle in a net or a seabird with a hook. E helps. Some are lifted
