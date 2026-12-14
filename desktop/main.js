@@ -15,6 +15,7 @@ const path = require('path');
 const { SCHEME, HOST, START_URL, respond } = require('./protocol.js');
 const { CHANNELS } = require('./ipc.js');
 const steam = require('./steam.js');
+const { createSaveFiles } = require('./saves.js');
 
 const DEV = !app.isPackaged || process.argv.includes('--dev');
 // Packaged: electron-builder puts the staged game in resources/game (extraResources). Dev: the repository root.
@@ -122,7 +123,20 @@ if (gotLock) app.whenReady().then(() => {
   }));
   ipcMain.on(CHANNELS.quit, () => app.quit());
 
-  log(`start: game ${GAME_ROOT}, dev ${DEV}, gpu ${JSON.stringify(gpuInfo())}`);
+  // Saves as files (desktop/saves.js): %APPDATA%\Tidewright\saves, synced by Steam Auto-Cloud (docs/DESKTOP.md).
+  // Only the game window may call these. The file work is synchronous here, so writes land in the order they were sent.
+  const saveFiles = createSaveFiles(path.join(app.getPath('userData'), 'saves'));
+  const fromGameFrame = (e) => { try { return fromGame(e.senderFrame ? e.senderFrame.url : ''); } catch (err) { return false; } };
+  const logged = (r, what, key) => { if (r && r.ok === false) log(`[saves] ${what} ${key} failed: ${r.error}`); return r; };
+  ipcMain.on(CHANNELS.savesAll, (e) => { e.returnValue = fromGameFrame(e) ? saveFiles.readAll() : {}; });
+  ipcMain.handle(CHANNELS.savesList, (e) => (fromGameFrame(e) ? saveFiles.list() : []));
+  ipcMain.handle(CHANNELS.savesRead, (e, key) => (fromGameFrame(e) ? saveFiles.read(key) : null));
+  ipcMain.handle(CHANNELS.savesWrite, (e, key, text) => (fromGameFrame(e) ? logged(saveFiles.write(key, text), 'write', key) : { ok: false, error: 'refused' }));
+  ipcMain.on(CHANNELS.savesWriteNow, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.write(key, text), 'write', key) : { ok: false, error: 'refused' }; });
+  ipcMain.handle(CHANNELS.savesDelete, (e, key) => (fromGameFrame(e) ? logged(saveFiles.remove(key), 'delete', key) : { ok: false, error: 'refused' }));
+  ipcMain.on(CHANNELS.savesStash, (e, key, text) => { e.returnValue = fromGameFrame(e) ? logged(saveFiles.stash(key, text), 'stash', key) : { ok: false, error: 'refused' }; });
+
+  log(`start: game ${GAME_ROOT}, dev ${DEV}, saves ${saveFiles.dir}, gpu ${JSON.stringify(gpuInfo())}`);
   app.on('gpu-info-update', () => log(`gpu: ${JSON.stringify(gpuInfo())}`));
   app.on('child-process-gone', (e, d) => log(`[child gone] ${d.type} ${d.reason} exit ${d.exitCode}`));
   createWindow();

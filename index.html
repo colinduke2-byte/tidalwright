@@ -530,6 +530,17 @@ const skills = createSkills({ state, player, boat, menu, activities });   // cha
 const charLooks = createCharLooks({ scene, state, player, renderer, menu, net, world, town, activities, wrecks, palette: () => net.myPal || 'islander' });   // char: after onNewGame (it wraps it)
 const firstHour = createFirstHour({ state, menu, boat, player, docking, journal, yard, get: () => window.__tw, busy: () => state.paused || panelOpen(), onTitle: () => menu.onTitle });   // after char-ui.js (it wraps onNewGame after it)
 setInterval(() => { if (!state.paused) state.save(); }, 60000);   // autosave every minute of play
+// Save on close (Phase 9): closing the tab or the desktop window mid-game keeps the play since the last autosave. Only once a
+// game is under way (not on the title screen), and once per close: browsers can send both events. In the desktop app the
+// write reaches the disk before the window goes (save-store.js writes it synchronously through the desktop bridge).
+let closeSavedAt = -1e9;
+function saveOnClose() {
+  const t = performance.now(); if (t - closeSavedAt < 1000) return; closeSavedAt = t;
+  if (!menu.onTitle) state.save({ now: true });
+  state.store.flush();   // photos or anything else still waiting for the disk
+}
+window.addEventListener('pagehide', saveOnClose);
+window.addEventListener('beforeunload', saveOnClose);
 
 // Rod fishing is optional: the demo runs without fishing.js.
 // Phase 6 people (rescues.js, villagers.js): boats in trouble, the rescued crew and villagers, the townsfolk's talk.

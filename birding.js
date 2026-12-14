@@ -32,6 +32,7 @@ import * as THREE from 'three';
 import { BIRDS, BIRD_BY_ID, BIRD_LIST, silhouette } from './birds.js';
 import { BIRD_NOTES, NOTE_RUMOURS } from './bird-notes.js';
 import { ISLANDS } from './atlas.js';
+import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -224,11 +225,11 @@ export function createBirding({ state, birds, wildlife = null, journal = null, m
   const day = () => state.g.day | 0;
 
   // ---------------------------------------------------------------------------------------------
-  // Thumbnails of the pose pictures (this browser only, like the camera's album)
+  // Thumbnails of the pose pictures (this browser, or the desktop app's save folder, like the camera's album)
   // ---------------------------------------------------------------------------------------------
   const thumbs = new Map();
-  try { const o = JSON.parse(localStorage.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ }
-  function saveThumbs() { try { localStorage.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries([...thumbs.entries()].slice(-BIRDING.thumb.keep)))); } catch (e) { /* full or blocked */ } }
+  try { const o = JSON.parse(saveStore.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ }
+  function saveThumbs() { try { saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries([...thumbs.entries()].slice(-BIRDING.thumb.keep)))); } catch (e) { /* full or blocked */ } }
   function grabThumb() {
     if (!renderer || !renderer.domElement) return null;
     try {

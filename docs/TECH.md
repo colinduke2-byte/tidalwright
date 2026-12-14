@@ -161,6 +161,12 @@ fails, and add a version ladder for future changes. Steam Auto-Cloud can then sy
 Rough cost: 2 tasks. "Own worlds and visits" (design note docs/drafts/phase9-own-worlds.md, waiting for Colin's yes)
 puts a visitor's own place aside during a visit; that record should live on the same layer.
 
+**Built (14 December 2026, wip/p9-saves).** save-store.js with the localStorage and file backends (the test fake is a
+fake bridge in tests/desktop/saves.mjs), files with 3 backups in the desktop app, disk writes batched to one per 1.5 s,
+a plain-words message when a save fails, save on close, and the Steam Auto-Cloud settings in DESKTOP.md. Not done yet:
+state.save() still stringifies the whole game on every call (the batching saves disk writes, not that work), and there
+is still no step-by-step version ladder.
+
 ## 8. Co-op networking
 
 **What holds up.** net.js is a clean contract (host, join by code, presence, acknowledged requests to the host, clock

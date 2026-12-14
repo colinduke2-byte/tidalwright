@@ -12,6 +12,7 @@ files:                                # the shell itself, packed into resources/
   - protocol.js
   - ipc.js
   - steam.js
+  - saves.js
   - package.json
 extraResources:                       # the game, as plain files in resources/game (protocol.js serves them)
   - from: build/game

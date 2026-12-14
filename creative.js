@@ -17,6 +17,7 @@ import { UPGRADES as PLAYER_UPGRADES } from './state.js';
 import { TIERS, UPGRADES as PARTS, UP_KEYS, LOOKS, cleanYard } from './shipyard.js';
 import { CHARTS as SEA_CHARTS } from './charts.js';
 import { CHARTS as STAR_CHARTS } from './starnav.js';
+import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 
 const DAY = 20 * 60;   // state.js DAY_SECONDS
 /** What the sandbox unlocks, from the game's own tables (a new boat or part added later is unlocked too). */
@@ -167,7 +168,7 @@ export function createCreative({ state, modes, menu = null, weather = null, net 
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (!isOpen) return; if (e.code === 'Escape') { if (!e.repeat) close(); e.preventDefault(); } e.stopImmediatePropagation(); }, true);
 
   // ---- the menus: the sandbox's own Continue on the title screen, and Sandbox in the pause menu
-  const peek = () => { try { const g = JSON.parse(localStorage.getItem(CREATIVE_SAVE_KEY) || 'null'); return g && Number.isFinite(g.day) ? `Day ${g.day}` : 'Saved sandbox found'; } catch (e) { return ''; } };
+  const peek = () => { try { const g = JSON.parse((state.store || saveStore).getItem(CREATIVE_SAVE_KEY) || 'null'); return g && Number.isFinite(g.day) ? `Day ${g.day}` : 'Saved sandbox found'; } catch (e) { return ''; } };
   if (menu && Array.isArray(menu.extras)) {
     menu.extras.push({ label: 'Continue the Creative sandbox', get sub() { return peek(); }, show: (v) => v === 'title' && state.hasSave(CREATIVE_SAVE_KEY),
       run: () => { state.saveKey = CREATIVE_SAVE_KEY; menu.act('continue-slot'); } });

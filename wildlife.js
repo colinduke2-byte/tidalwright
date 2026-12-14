@@ -56,6 +56,7 @@ import { zoneAt, ISLANDS } from './atlas.js';
 import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: the seal pen stands beside the Kelp steps landing
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
+import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
@@ -800,11 +801,11 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   // 1. The camera
   // ===========================================================================================
   const C = { active: false, zoom: 1, lensBase: null, lastFov: null, cool: 0, last: null, flash: 0, subject: null, frameT: 0 };
-  const thumbs = new Map();   // photo key -> data URL (this browser only)
+  const thumbs = new Map();   // photo key -> data URL (this browser, or the desktop app's save folder: save-store.js)
   const THUMB_KEY = 'tidewright.photos.v1';
-  function loadThumbs() { try { const o = JSON.parse(localStorage.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ } }
+  function loadThumbs() { try { const o = JSON.parse(saveStore.getItem(THUMB_KEY) || '{}'); if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v.startsWith('data:image/')) thumbs.set(k, v); } catch (e) { /* storage blocked */ } }
   function saveThumbs() {
-    try { const keep = [...thumbs.entries()].slice(-WILD.camera.keepThumbs); localStorage.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* storage full or blocked: the album still has them until you leave */ }
+    try { const keep = [...thumbs.entries()].slice(-WILD.camera.keepThumbs); saveStore.setItem(THUMB_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* storage full or blocked: the album still has them until you leave */ }
   }
   loadThumbs();
 

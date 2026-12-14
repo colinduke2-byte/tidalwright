@@ -7,16 +7,19 @@
 const CHANNELS = {
   info: 'desktop:info',        // invoke -> { version, platform, arch, electron, chrome, dev, gpu, steam }
   quit: 'desktop:quit',        // send   -> closes the app (the title screen's "Quit to desktop")
+  // Saves as files (desktop/saves.js; save-store.js is the game's side). Files in <userData>/saves, one per save key,
+  // synced by Steam Auto-Cloud. Keys must look like 'tidewright.save.v1'; anything else is refused.
+  savesAll: 'saves:all',       // sendSync -> { key: text }   every save, once, when the game starts (the game reads saves synchronously)
+  savesList: 'saves:list',     // invoke -> [{ key, size, mtime }]
+  savesRead: 'saves:read',     // invoke (key) -> text | null
+  savesWrite: 'saves:write',   // invoke (key, text) -> { ok, error? }   temp file then rename; the last 3 kept in saves/backups
+  savesWriteNow: 'saves:write-now',   // sendSync (key, text) -> { ok, error? }   the same, before returning: manual save, Quit, closing the window
+  savesDelete: 'saves:delete', // invoke (key) -> { ok, error? }   the old file goes to the backups first
+  savesStash: 'saves:stash',   // sendSync (key, text) -> { ok }   first run: a browser-storage save kept beside a file that already exists
 };
 
-// Reserved for the follow-on tasks. Not answered yet: nothing registers them, and preload.js does not expose them.
-//   Saves as files with Steam Cloud (TECH.md section 7: save-store.js under state.js, a file backend through the shell):
-//     'saves:list'   -> [{ key, size, mtime }]          one file per save key in <userData>/saves
-//     'saves:read'   (key) -> string | null
-//     'saves:write'  (key, text) -> { ok, error? }       write to a temp file, then rename; keep the last 3 as backups
-//     'saves:delete' (key) -> { ok }
-//   Steam (steam.js):
-//     'steam:status', 'steam:achievement' (id), 'steam:lobby:*' and 'steam:p2p:*' for the co-op transport
-const RESERVED = ['saves:list', 'saves:read', 'saves:write', 'saves:delete', 'steam:status', 'steam:achievement'];
+// Reserved for the Steam follow-on task (steam.js): 'steam:status', 'steam:achievement' (id), and 'steam:lobby:*' and
+// 'steam:p2p:*' for the co-op transport.
+const RESERVED = ['steam:status', 'steam:achievement'];
 
 module.exports = { CHANNELS, RESERVED };

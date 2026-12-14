@@ -27,7 +27,8 @@ Building the Windows app on Windows also sets the exe's icon and version details
 |---|---|
 | `main.js` | The main process: registers the `app://` scheme, opens one window on `app://tidewright/index.html`, sets permissions, keeps a log |
 | `protocol.js` | Serves the game's files to the window (module scripts do not load from `file://`), refuses any path outside the game folder |
-| `preload.js` | Hands the page one object, `window.tidewrightDesktop` (`isDesktop`, `info()`, `quit()`), and warns when WebGL is drawn in software |
+| `preload.js` | Hands the page one object, `window.tidewrightDesktop` (`isDesktop`, `info()`, `quit()`, `saves`), and warns when WebGL is drawn in software |
+| `saves.js` | Save games as files in `%APPDATA%\Tidewright\saves`, with backups (section "Saves as files with Steam Cloud") |
 | `ipc.js` | The channel names between the window and the main process, and the ones reserved for the follow-on tasks |
 | `steam.js` | The Steam seam: app ID placeholder, `initSteam()` (returns "not available" until the binding is added) |
 | `game-files.js`, `stage.js` | Which repository files ship (index.html, the top-level modules, islands/, islands-extra/, species/, vendor/, sounds/) and the copy into `build/game` |
@@ -36,13 +37,13 @@ Building the Windows app on Windows also sets the exe's icon and version details
 
 Behaviour in the desktop app:
 
-- **Saves** stay in localStorage, under the fixed `app://tidewright` origin, kept in `%APPDATA%\Tidewright`. They persist
-  between runs but do not move between the desktop app and the web link (a different origin). Saves as files with Steam
-  Cloud are the next task.
+- **Saves** are files in `%APPDATA%\Tidewright\saves`, one per save (see "Saves as files with Steam Cloud" below), synced
+  by Steam Auto-Cloud once it is set up. Settings, keys and volume stay in the window's own storage on each computer.
+  Desktop and web-link saves are still separate.
 - **The window** opens maximized at the desktop. Full screen is the game's own: Settings, or F9. There is no menu bar.
 - **Quit to desktop** appears on the title screen only in the desktop app (menu.js checks for `window.tidewrightDesktop`).
-  Alt+F4 and the window's close button also quit. As on the web link, play since the last autosave (every minute) or
-  manual save is lost when the window is closed mid-game; the saves task should save on close.
+  Alt+F4 and the window's close button also quit; mid-game, the game saves first (as it now does on the web link when the
+  tab closes). Quit to title without saving still discards.
 - **The GPU**: the app asks Chromium for the high-performance GPU on laptops with two. If Chromium falls back to drawing
   WebGL in software (a blocklisted or missing driver), a red note at the top of the page says so.
 - **Security**: the window is sandboxed with context isolation and no Node; it cannot leave `app://tidewright/`; an
@@ -64,17 +65,49 @@ Launch options (in a terminal after the exe, or as Steam launch options):
 
 ## Seams for the follow-on tasks
 
-**Saves as files with Steam Cloud** (TECH.md section 7). Add a `save-store.js` under state.js with a localStorage backend
-(web link) and a file backend that uses `window.tidewrightDesktop.saves`. In the shell: answer the reserved
-`saves:list`, `saves:read`, `saves:write` and `saves:delete` channels in main.js (files in `app.getPath('userData')/saves`,
-write to a temp file and rename, keep the last 3 as backups), expose them as `saves` in preload.js, and add them to
-ipc.js's CHANNELS (the check makes preload.js and ipc.js agree). On first desktop run, copy any localStorage saves into
-files. Steam Auto-Cloud then syncs `%APPDATA%\Tidewright\saves` by configuration on the Steamworks site.
+**Saves as files with Steam Cloud** (TECH.md section 7): built, see the section below.
 
 **Co-op through Steam invites** (TECH.md section 8, option A). Fill in `steam.js` (the comment there lists the steps: the
 binding, `asarUnpack` for its native file, the overlay switches before `ready`), answer `steam:*` channels in main.js,
 expose `steam` in preload.js, and add a Steam backend to net-transport.js beside the claude.ai room and the test fake.
 Check first that the chosen binding supports Electron 45 (TECH.md suggested steamworks.js).
+
+## Saves as files with Steam Cloud
+
+| Piece | Job |
+|---|---|
+| `save-store.js` (game) | The one place saves are read and written. Web link: localStorage, as before. Desktop: files through `window.tidewrightDesktop.saves`. Used by state.js (both save slots), menu.js and creative.js (the Continue lines), wildlife.js, birding.js and boatlooks.js (the photo albums). |
+| `desktop/saves.js` | The files: `<userData>\saves\<save name>.json`, written to a temp file then renamed, the last 3 copies of each in `saves\backups` |
+| `desktop/main.js`, `preload.js`, `ipc.js` | Seven `saves:*` channels, answered only for the game window |
+
+- **What is a file**: `tidewright.save.v1` (the game), `tidewright.save.creative.v1` (the Creative sandbox),
+  `tidewright.photos.v1` and `tidewright.birdposes.v1` (photo albums), each as `<name>.json`. Nothing else.
+- **Reading**: all of them once, when the page starts, so the game reads them as before (no waiting).
+- **Writing**: the autosave and the game's event saves go to the disk in the background, at most one write per save every
+  1.5 s. A manual save, Quit to title with save, and closing the window write before they return, so a failure shows
+  at once on the pause menu. A background write that fails shows a toast (at most every 30 s) and a line in the log.
+- **Backups**: `saves\backups\<name>.1.json` (newest) to `.3.json`. A new backup at the first save of each run, then at most
+  one per 10 minutes, and always before a save is deleted. To go back to one: quit the game, copy it over
+  `saves\<name>.json` without the `.1`.
+- **First run**: saves already in the app's window storage (from the wip/p9-desktop build) move into files once and stay
+  in window storage as a spare. If a file is already there, the file wins and the window-storage save is kept as
+  `saves\backups\<name>.from-browser-storage.json`.
+- **Save on close**: index.html saves on `pagehide` and `beforeunload` once a game is under way (web link too).
+
+**Steam Auto-Cloud** (Steamworks, App Admin, Cloud, once Tidewright has an app; nothing in code):
+
+| Setting | Value |
+|---|---|
+| Byte quota per user | 200 MB (a save is a few hundred kB; the photo albums can reach a few MB) |
+| Number of files allowed per user | 20 |
+| Root override / Root | `WinAppDataRoaming` |
+| Subdirectory | `Tidewright/saves` |
+| Pattern | `*.json` |
+| OS | Windows |
+| Recursive | off (the backups folder stays on each PC) |
+
+Steam downloads the files before the game starts and uploads them after it closes, so the game needs no Steam calls for
+this. If two PCs both changed a save offline, Steam asks the player which to keep.
 
 ## Steam
 
@@ -87,9 +120,10 @@ Check first that the chosen binding supports Electron 45 (TECH.md suggested stea
 
 ## Checks
 
-`node tests/desktop/check.mjs` (node only, about a second; it re-stages desktop/build/game): the shell parses, every required file is packed, the
+`node tests/desktop/check.mjs` (node only, a few seconds; it re-stages desktop/build/game): the shell parses, every required file is packed, the
 protocol serves the right types and nothing outside the game folder, preload and ipc agree, every import, fetch, island
 generator and recording the game loads is in the staged copy, nothing from tests/ or docs/ ships, and Quit to desktop
-shows only in the desktop app.
+shows only in the desktop app. It also runs `tests/desktop/saves.mjs`: the save files, backups and refused names, the game's
+save store over a fake desktop bridge (background and immediate writes, failures, the first-run move), and state.js over it.
 
 Launch, frame rate, look, sound and full screen need a real PC: see "Desktop app (wip/p9-desktop)" in docs/BACKLOG.md.
