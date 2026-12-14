@@ -76,4 +76,19 @@ if (earth < all * 0.8) fail('fewer than 80% of hard coral colours are earth tone
 const g = src.match(/seaGrass\(seed\) \{[^\n]*\n[^\n]*dark = C\('(#[0-9a-f]{6})'\), light = C\('(#[0-9a-f]{6})'\)/i);
 if (!g) fail('sea grass colours not found'); else { new THREE.Color(g[2]).getHSL(hsl, THREE.SRGBColorSpace); if (hsl.s > 0.45) fail('sea grass too bright ' + g[2]); }
 
+// 5. the home reef's own kit (reef.js) keeps the same real sizes, and grows no Indo-Pacific shapes
+const RB = (await import('../../reef.js')).reefKitBounds();
+const SZ = { ...C.KIT_SIZE, boulder: C.KIT_SIZE.star, duster: [0.35, 0.3] };
+for (const [key, k] of Object.entries(RB)) {
+  if (k.swap !== undefined) { if (k.shapes.length) fail(`reef.js still builds ${key} (an Indo-Pacific kind)`); continue; }
+  if (key === 'rock') continue;
+  const size = SZ[key]; if (!size) { fail('reef.js kind ' + key + ' has no real size'); continue; }
+  const gh = Math.max(...k.shapes.map((v) => v.h)), gw = Math.max(...k.shapes.map((v) => v.w));
+  if (k.h + 0.01 < gh * k.sy[1]) fail(`reef.js ${key} h ${k.h} is below its shape (${(gh * k.sy[1]).toFixed(2)} m)`);
+  const sTop = Math.min(k.s[1], k.hMax / k.h), tall = sTop * gh * k.sy[1], wide = sTop * gw * 1.1;
+  if (tall > size[0] + 0.01) fail(`reef.js ${key} grows ${tall.toFixed(2)} m tall, real tallest ${size[0]} m`);
+  if (wide > size[1] + 0.01) fail(`reef.js ${key} grows ${wide.toFixed(2)} m wide, real widest ${size[1]} m`);
+  console.log('reef.js', key.padEnd(9), 'tallest', tall.toFixed(2), 'of', size[0], '| widest', wide.toFixed(2), 'of', size[1]);
+}
+
 console.log(bad ? bad + ' coral kit checks failed' : 'all coral kit checks passed');

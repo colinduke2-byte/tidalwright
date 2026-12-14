@@ -12,7 +12,7 @@
 //   buildReefFor(zone, ctx) -> outer reef for an atlas zone ('reef-atoll', 'reef-cays'): seeded dive sites with their
 //                           own personality, built stepwise in a ms budget, streamed by distance, disposable.
 //
-// reef.update(dt, playerPos) animates the parts that react to the diver (feather dusters, giant clams).
+// reef.update(dt, playerPos) animates the parts that react to the diver (feather dusters).
 // reef.collide(p, radius) pushes a point out of the 3D rock (arch, cave, ledges, overhangs) that a height field
 // cannot describe; reef.solidAt(x, y, z) says whether a point is inside it (the camera boom).
 // reef.anchors lists places for reef life (see the schema at the end of buildReef).
@@ -292,24 +292,6 @@ function pillarCoral(seed, n = 7) {
   }
   return b;
 }
-function plate(b, y, rr, ox, oz, seed, tilt = 0, ry = 0) {
-  const g = new THREE.CylinderGeometry(rr, rr * 0.8, 0.1, lq(20, 8), 1), p = g.attributes.position, v = new V3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i); const a = Math.atan2(v.z, v.x), k = 1 + 0.07 * Math.sin(a * 3 + seed) + 0.06 * Math.sin(a * 7 + seed * 2) + 0.04 * Math.sin(a * 13 + seed);
-    v.x *= k; v.z *= k; const d = Math.hypot(v.x, v.z) / rr; v.y += 0.08 * rr * d * d + 0.04 * Math.sin(a * 4 + seed) * d; p.setXYZ(i, v.x, v.y, v.z);
-  }
-  b.add(g, mat(ox, y, oz, tilt, ry, 0), (q) => { const d = Math.hypot(q.x - ox, q.z - oz) / rr; return gray((0.62 + 0.42 * d * d + 0.1 * Math.sin(Math.atan2(q.z - oz, q.x - ox) * 20)) * (q.y > y + 0.02 ? 1 : 0.5)); }, { jitter: 0.18 });
-}
-function tableCoral(seed, style) {
-  const b = new GB(seed), r = b.rng, stalk = (h, rad) => b.add(tubeGeo([new V3(0, -0.1, 0), new V3(0.04, h * 0.5, 0.02), new V3(0, h, 0)], [rad, rad * 0.75, rad * 0.7], 6, false), null, gray(0.55));
-  if (style === 0) { stalk(0.55, 0.22); plate(b, 0.55, 1.05, 0, 0, seed); }
-  else if (style === 1) { stalk(1.0, 0.2); plate(b, 0.42, 0.95, 0, 0, seed); plate(b, 0.74, 0.68, 0.22, -0.1, seed + 3); plate(b, 1.02, 0.42, -0.12, 0.12, seed + 7); }
-  else { // foliose whorl: overlapping tilted plates in a rosette
-    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r() * 0.4, d = 0.25 + r() * 0.15; plate(b, 0.15 + r() * 0.35, 0.42 + r() * 0.18, Math.sin(a) * d, Math.cos(a) * d, seed + i, -(0.55 + r() * 0.4), a); }
-    plate(b, 0.5, 0.32, 0, 0, seed + 11, 0.1, 0);
-  }
-  return b;
-}
 const groove = (x, z, f, s) => Math.sin(f * N(x * 1.3 + s, z * 1.3 - s));
 function brainCoral(seed, detail, freq, sx = 1) {
   const b = new GB(seed), g = new THREE.IcosahedronGeometry(1, lq(detail, 1)), p = g.attributes.position, v = new V3();
@@ -322,33 +304,6 @@ function boulderCoral(seed, lobes, tall = 0.7) {
   for (let i = 0; i < lobes; i++) {
     const a = r() * TAU, d = i ? 0.3 + r() * 0.35 : 0, s = i ? 0.38 + r() * 0.3 : 0.6;
     b.add(blobGeo(1, 0.16, seed + i * 3.1, -0.35), mat(Math.sin(a) * d, s * 0.2, Math.cos(a) * d, 0, r() * 6, 0, s, s * tall * (0.9 + r() * 0.4), s), (q) => gray(0.7 + 0.35 * clamp01(q.y)), { jitter: 0.16 });
-  }
-  return b;
-}
-function mushroomCoral(seed) {
-  const b = new GB(seed);
-  b.add(discGeo(2, 18, (a) => 0.5 + 0.04 * Math.sin(a * 3 + seed), (t, a) => 0.09 * (1 - t * t) + 0.02 * Math.abs(Math.sin(a * 9)) * t), null, (q) => gray(0.75 + 0.3 * Math.abs(Math.sin(Math.atan2(q.x, q.z) * 9)) - 0.1 * Math.hypot(q.x, q.z)));
-  return b;
-}
-function bubbleCoral(seed, n = 11) {
-  const b = new GB(seed), r = b.rng;
-  for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.32, s = 0.11 + r() * 0.1; b.add(lq(unitIco1, unitIco0), mat(Math.sin(a) * d, s * 0.7 + r() * 0.18 * (1 - d * 2), Math.cos(a) * d, 0, 0, 0, s), (q) => gray(0.9 + 0.25 * q.y), { jitter: 0.12 }); }
-  return b;
-}
-function leatherCoral(seed) {
-  const b = new GB(seed);
-  b.add(tubeGeo([new V3(0, -0.05, 0), new V3(0.03, 0.18, 0), new V3(0, 0.34, 0)], [0.13, 0.11, 0.12], 6, false), null, gray(0.85), { tint: 0.5, sway: (v) => 0.015 * v.y });
-  b.add(discGeo(3, 16, (a) => 0.48 + 0.08 * Math.sin(a * 3 + seed), (t, a) => 0.36 + 0.12 * t - 0.1 * t * t * t + 0.07 * Math.sin(a * 7 + seed) * t * t), null, (q) => gray(0.8 + 0.35 * Math.hypot(q.x, q.z)), { double: true, sway: (v) => 0.02 + 0.07 * Math.hypot(v.x, v.z) });
-  return b;
-}
-function treeSoftCoral(seed) {
-  const b = new GB(seed), r = b.rng, H = 0.9;
-  const sw = (v) => 0.1 * Math.pow(clamp01(v.y / H), 1.5);
-  b.add(tubeGeo([new V3(0, -0.05, 0), new V3(0.03, 0.3, 0), new V3(0, 0.5, 0)], [0.12, 0.1, 0.08], 6, false), null, gray(1.05), { tint: 0.35, sway: sw });
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * TAU + r(), p0 = new V3(0, 0.3 + r() * 0.2, 0), l = 0.3 + r() * 0.2, p1 = p0.clone().add(new V3(Math.sin(a) * l, 0.25 + r() * 0.2, Math.cos(a) * l));
-    b.add(tubeGeo([p0, p1], [0.06, 0.04], 4, false), null, gray(1.0), { tint: 0.35, sway: sw });
-    for (let k = 0, nk = lq(3, 1); k < nk; k++) b.add(unitIco0, mat(p1.x + (r() - 0.5) * 0.18, p1.y + r() * 0.12, p1.z + (r() - 0.5) * 0.18, 0, r() * 6, 0, 0.07 + r() * 0.04), gray(0.95), { jitter: 0.15, sway: sw });
   }
   return b;
 }
@@ -407,23 +362,6 @@ function encrusting(seed, lobed) {
   const b = new GB(seed), k1 = 2 + (seed % 3), k2 = 5 + (seed % 4);
   const rad = (a) => 0.5 * (1 + (lobed ? 0.28 : 0.12) * Math.sin(a * k1 + seed) + 0.12 * Math.sin(a * k2 + seed * 2));
   b.add(discGeo(3, 18, rad, (t, a) => (lobed ? 0.09 : 0.05) * (1 - t * t) + (lobed ? 0.02 * Math.sin(a * 9) * t : 0.015 * Math.sin(a * 17 + t * 9))), null, (q) => gray(0.82 + 0.3 * Math.hypot(q.x, q.z) + (lobed ? 0 : 0.18 * Math.sin(q.x * 40) * Math.sin(q.z * 40))), { jitter: 0.12 });
-  return b;
-}
-function giantClam(seed) {   // two upright valves hinged at the base (aAnim +1 / -1), mantle between them (aAnim 2)
-  const b = new GB(seed);
-  for (const side of [1, -1]) {
-    const g = new THREE.SphereGeometry(1, lq(14, 7), lq(6, 3), 0, Math.PI), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      _v.fromBufferAttribute(p, i);   // half sphere with z >= 0
-      const a = Math.atan2(_v.y, _v.x), rim = 1 - clamp01(_v.z * 4);
-      let x = _v.x * 0.55, y = (_v.y * 0.5 + 0.5) * 0.62, z = _v.z * 0.24 * side;
-      y += rim * 0.05 * Math.abs(Math.sin(a * 5)) * (_v.y > -0.2 ? 1 : 0);
-      z += side * 0.03 * Math.sin(a * 10) * (1 - rim);
-      p.setXYZ(i, x, Math.max(y, 0), z);
-    }
-    b.add(g, null, (v) => gray(0.82 + 0.15 * Math.abs(Math.sin(Math.atan2(v.y - 0.3, v.x) * 5))), { tint: 0, anim: side, double: true });
-  }
-  b.add(discGeo(2, 18, (a) => 0.52 + 0.04 * Math.sin(a * 9), (t, a) => 0.03 * Math.sin(a * 14) * t), mat(0, 0.58, 0, 0, 0, 0, 1, 1, 0.42), (q) => gray(0.75 + 0.35 * Math.abs(Math.sin(q.x * 30)) * Math.abs(Math.sin(q.y * 30))), { tint: 1, anim: 2, double: true });
   return b;
 }
 function featherDuster(seed) {   // tube (anim 0) + crown (anim 1) that pulls into the tube
@@ -586,10 +524,13 @@ const PAL = {
   rock: ['#8a8578', '#958a76', '#7c7a70', '#9a8c78', '#76766c', '#8c8070'],
   grass: ['#ffffff', '#e8ffe0', '#f0f8d0'],
 };
-// Indo-Pacific kinds the Caribbean reefs no longer grow (null: nothing grows there), and the tallest colony of each kind
-// in metres (sea fans no taller than the diver; only sea rods, pillar coral and barrel sponges stand above 1.5 m)
+// Indo-Pacific kinds the Caribbean reefs no longer grow (null: nothing grows there; their shapes are gone, any old table
+// that asks for one gets the Caribbean kind instead), and the tallest colony of each kind in metres, from the real sizes
+// in corals.js KIT_SIZE (KIND_DEFS h is each shape's true top at scale 1 with the most stretch, so these hold). The
+// widest is kept by each kind's scale range. Brain coral is the exception: 1.49 lets the old brain on the home lagoon
+// sand stay the one-of-a-kind giant it is (about 4.9 m across); ordinary brains stay small through their scale range.
 const CARIB = { table: 'boulder', soft: 'whip', clam: null, bubble: 'brain', mushroom: 'rubble' };
-const HMAX = { fan: 1.4, whip: 2.0, pillar: 2.4, barrel: 1.8, brain: 1.1, boulder: 1.6, staghorn: 1.2, elkhorn: 1.4, finger: 0.7, fire: 0.8, anemone: 0.6, duster: 0.5 };
+const HMAX = { fan: 1.5, whip: 2.0, pillar: 2.8, barrel: 1.8, brain: 1.49, boulder: 1.6, staghorn: 1.5, elkhorn: 1.6, finger: 0.7, fire: 0.8, anemone: 0.5, duster: 0.35, tube: 1.5, encrust: 0.15, grass: 0.8, rubble: 0.2 };
 for (const k in PAL) PAL[k] = PAL[k].map(C);
 
 // =====================================================================================================
@@ -598,28 +539,28 @@ for (const k in PAL) PAL[k] = PAL[k].map(C);
 // =====================================================================================================
 // near / far: LOD distances in metres from the camera at instance size 1 (scaled by the instance size; see LodInstances)
 const KIND_DEFS = {
-  staghorn: { h: 1.5, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(12, { trunks: 3, depth: 3, len: 0.55, spread: 0.55, up: 0.9, H: 1.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', fire: true, n: [3, 9], spread: 1.7, foot: 0.55, s: [0.7, 1.5], align: 0.3 },
-  elkhorn: { h: 1.1, variants: [() => elkhorn(21, 5), () => elkhorn(22, 4), () => elkhorn(23, 6)], pal: 'elk', n: [2, 5], spread: 2.4, foot: 0.9, s: [0.8, 1.7], align: 0.35 },
-  pillar: { h: 1.7, variants: [() => pillarCoral(31, 7), () => pillarCoral(32, 11)], pal: 'pillar', n: [1, 3], spread: 1.4, foot: 0.45, s: [0.8, 1.6], sy: [0.9, 1.4], align: 0.1 },
-  table: { h: 1.1, variants: [() => tableCoral(41, 0), () => tableCoral(42, 1), () => tableCoral(43, 2)], pal: 'table', cast: true, n: [1, 3], spread: 2.4, foot: 1.0, s: [0.7, 1.5], align: 0.15 },
-  brain: { h: 0.62, variants: [() => brainCoral(51, 2, 10, 1), () => brainCoral(52, 3, 16, 1.35)], pal: 'brain', fire: true, n: [1, 3], spread: 1.6, foot: 0.9, s: [0.35, 1.6], align: 0.8, sink: 0.12, sy: [0.85, 1.3] },
-  boulder: { h: 0.8, variants: [() => boulderCoral(61, 1, 0.75), () => boulderCoral(62, 4, 0.7), () => boulderCoral(63, 6, 1.1)], pal: 'boulder', fire: true, n: [1, 4], spread: 1.9, foot: 0.9, s: [0.5, 2.2], align: 0.7, sink: 0.15 },
-  mushroom: { h: 0.1, variants: [() => mushroomCoral(71)], pal: 'mush', n: [2, 7], spread: 1.5, foot: 0.4, s: [0.3, 0.6], align: 0.9, sink: 0.01, occ: false, small: true },
-  bubble: { h: 0.5, variants: [() => bubbleCoral(81, 8)], pal: 'bubble', n: [1, 2], spread: 1, foot: 0.4, s: [0.6, 1.2], align: 0.6 },
-  soft: { h: 0.9, variants: [() => leatherCoral(91), () => treeSoftCoral(92)], mat: 'sway', pal: 'soft', fire: true, n: [2, 6], spread: 1.4, foot: 0.5, s: [0.7, 1.5], align: 0.4 },
-  whip: { h: 2.2, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', n: [2, 5], spread: 1.3, foot: 0.15, s: [0.7, 1.4], sy: [0.8, 1.4], align: 0.25, occ: false },
-  fan: { h: 1.4, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(112, 1.5, 1.45, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', n: [1, 4], spread: 1.6, foot: 0.25, s: [0.7, 1.9], align: 0.45, sink: 0.02 },
-  barrel: { h: 1.2, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', cast: true, n: [1, 2], spread: 2.2, foot: 0.55, s: [0.6, 1.6], align: 0.3 },
-  tube: { h: 1.3, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', n: [1, 3], spread: 1.0, foot: 0.3, s: [0.7, 1.4], align: 0.5 },
-  encrust: { h: 0.1, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', n: [1, 5], spread: 1.3, foot: 0.4, s: [0.6, 1.7], sy: [0.8, 1.2], align: 1.0, sink: 0.02, occ: false, small: true },
-  clam: { h: 0.65, variants: [() => giantClam(151)], mat: 'clam', pal: 'clam', n: [1, 2], spread: 1.6, foot: 0.5, s: [0.5, 1.1], align: 0.75, sink: 0.08, react: true, small: true },
-  grass: { h: 0.9, variants: [() => turtleGrass(161)], mat: 'sway', pal: 'grass', n: [5, 14], spread: 2.6, foot: 0.3, s: [0.8, 1.5], align: 0.3, occ: false, small: true },
-  rubble: { h: 0.1, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', n: [1, 4], spread: 1.8, foot: 0.6, s: [0.6, 1.4], align: 1.0, sink: 0.02, occ: false, small: true },
-  duster: { h: 0.65, variants: [() => featherDuster(181)], mat: 'duster', pal: 'duster', n: [3, 8], spread: 0.8, foot: 0.12, s: [0.6, 1.2], align: 0.6, occ: false, react: true, small: true },
+  staghorn: { h: 2.33, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(12, { trunks: 3, depth: 3, len: 0.55, spread: 0.55, up: 0.9, H: 1.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', fire: true, n: [3, 9], spread: 1.7, foot: 1.04, s: [0.3, 0.64], align: 0.3 },
+  elkhorn: { h: 1.47, variants: [() => elkhorn(21, 5), () => elkhorn(22, 4), () => elkhorn(23, 6)], pal: 'elk', n: [2, 5], spread: 2.4, foot: 1.4, s: [0.44, 0.94], align: 0.35 },
+  pillar: { h: 2.48, variants: [() => pillarCoral(31, 7), () => pillarCoral(32, 11)], pal: 'pillar', n: [1, 3], spread: 1.4, foot: 0.59, s: [0.56, 1.12], sy: [0.9, 1.4], align: 0.1 },
+  table: { h: 1.1, variants: [], pal: 'table', cast: true, n: [1, 3], spread: 2.4, foot: 1.0, s: [0.7, 1.5], align: 0.15 },
+  brain: { h: 0.84, variants: [() => brainCoral(51, 2, 10, 1), () => brainCoral(52, 3, 16, 1.35)], pal: 'brain', fire: true, n: [1, 3], spread: 1.6, foot: 1.54, s: [0.17, 0.78], align: 0.8, sink: 0.12, sy: [0.85, 1.3] },
+  boulder: { h: 0.9, variants: [() => boulderCoral(61, 1, 0.75), () => boulderCoral(62, 4, 0.7), () => boulderCoral(63, 6, 1.1)], pal: 'boulder', fire: true, n: [1, 4], spread: 1.9, foot: 1.31, s: [0.3, 1.34], align: 0.7, sink: 0.15 },
+  mushroom: { h: 0.1, variants: [], pal: 'mush', n: [2, 7], spread: 1.5, foot: 0.4, s: [0.3, 0.6], align: 0.9, sink: 0.01, occ: false, small: true },
+  bubble: { h: 0.5, variants: [], pal: 'bubble', n: [1, 2], spread: 1, foot: 0.4, s: [0.6, 1.2], align: 0.6 },
+  soft: { h: 0.9, variants: [], mat: 'sway', pal: 'soft', fire: true, n: [2, 6], spread: 1.4, foot: 0.5, s: [0.7, 1.5], align: 0.4 },
+  whip: { h: 2.41, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', n: [2, 5], spread: 1.3, foot: 0.15, s: [0.41, 0.82], sy: [0.8, 1.4], align: 0.25, occ: false },
+  fan: { h: 1.91, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(112, 1.5, 1.45, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', n: [1, 4], spread: 1.6, foot: 0.49, s: [0.29, 0.78], align: 0.45, sink: 0.02 },
+  barrel: { h: 1.27, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', cast: true, n: [1, 2], spread: 2.2, foot: 0.71, s: [0.42, 1.13], align: 0.3 },
+  tube: { h: 1.31, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', n: [1, 3], spread: 1.0, foot: 0.35, s: [0.56, 1.13], align: 0.5 },
+  encrust: { h: 0.11, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', n: [1, 5], spread: 1.3, foot: 0.4, s: [0.48, 1.36], sy: [0.8, 1.2], align: 1.0, sink: 0.02, occ: false, small: true },
+  clam: { h: 0.65, variants: [], mat: 'clam', pal: 'clam', n: [1, 2], spread: 1.6, foot: 0.5, s: [0.5, 1.1], align: 0.75, sink: 0.08, react: true, small: true },
+  grass: { h: 0.88, variants: [() => turtleGrass(161)], mat: 'sway', pal: 'grass', n: [5, 14], spread: 2.6, foot: 0.3, s: [0.48, 0.9], align: 0.3, occ: false, small: true },
+  rubble: { h: 0.14, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', n: [1, 4], spread: 1.8, foot: 0.6, s: [0.61, 1.42], align: 1.0, sink: 0.02, occ: false, small: true },
+  duster: { h: 0.75, variants: [() => featherDuster(181)], mat: 'duster', pal: 'duster', n: [3, 8], spread: 0.8, foot: 0.12, s: [0.23, 0.46], align: 0.6, occ: false, react: true, small: true },
   rock: { h: 0.8, variants: [() => rockShape(191, false), () => rockShape(192, true)], pal: 'rock', n: [1, 3], spread: 2.2, foot: 0.9, s: [0.4, 2.0], sy: [0.6, 1.0], align: 0.6, sink: 0.3 },
-  anemone: { h: 0.75, variants: [() => anemone(201, false), () => anemone(202, true)], mat: 'sway', pal: 'anem', n: [1, 3], spread: 1.2, foot: 0.4, s: [0.6, 1.4], align: 0.7 },
-  finger: { h: 1.2, variants: [() => fingerCoral(211)], pal: 'stag', fire: true, n: [2, 6], spread: 1.2, foot: 0.5, s: [0.7, 1.3], align: 0.4 },
-  fire: { h: 0.95, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', n: [3, 8], spread: 1.4, foot: 0.5, s: [0.6, 1.3], align: 0.3 },
+  anemone: { h: 0.94, variants: [() => anemone(201, false), () => anemone(202, true)], mat: 'sway', pal: 'anem', n: [1, 3], spread: 1.2, foot: 0.88, s: [0.21, 0.49], align: 0.7 },
+  finger: { h: 1.39, variants: [() => fingerCoral(211)], pal: 'stag', fire: true, n: [2, 6], spread: 1.2, foot: 1.02, s: [0.27, 0.5], align: 0.4 },
+  fire: { h: 0.89, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', n: [3, 8], spread: 1.4, foot: 0.66, s: [0.41, 0.89], align: 0.3 },
 };
 let LIB = null;
 /** Shared per-kind geometry ({ hi: [BufferGeometry], lo: [BufferGeometry], tris: [hi], loTris: [lo] }) and materials. */
@@ -635,6 +576,16 @@ function reefLib() {
   }
   LIB = { kinds, MAT };
   return LIB;
+}
+/** For tests: every kind's def numbers and its shapes' size at scale 1:
+ *  { key: { h, s, sy, hMax, swap, shapes: [{ h, w, tris, loTris }] } } (shape h: top above the base, w: widest span). */
+export function reefKitBounds() {
+  const out = {};
+  for (const [key, L] of Object.entries(reefLib().kinds)) {
+    const d = L.def, shapes = L.hi.map((g, i) => { g.computeBoundingBox(); const b = g.boundingBox; return { h: b.max.y, w: Math.max(b.max.x - b.min.x, b.max.z - b.min.z), tris: L.tris[i], loTris: L.loTris[i] }; });
+    out[key] = { h: d.h, s: d.s, sy: d.sy ?? [0.9, 1.1], hMax: HMAX[key] ?? 1.5, swap: key in CARIB ? CARIB[key] : undefined, shapes };
+  }
+  return out;
 }
 
 // =====================================================================================================
