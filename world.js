@@ -361,6 +361,7 @@ function buildProps(spots) {
       palmAt(x2, z2, h2, 0.45 + rng() * 0.4);
     }
   }
+  { const P = KEY.CAMP.palm; palmAt(P.x, P.z, groundAt(P.x, P.z), 0.3); }   // the hammock's palm (keyplan.js CAMP), before the groves fill in round it
   for (const G of KEY.GROVES) for (let i = 0, n = 0; i < 400 && n < Math.round(G.r * 0.75); i++) {   // the groves: palms close together
     const a = rng() * TAU, r = Math.sqrt(rng()) * G.r, x = G.x + Math.sin(a) * r, z = G.z + Math.cos(a) * r, h = groundAt(x, z);
     if (h < 0.9 || h > 9 || !free(x, z, 2.4) || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < (Math.hypot(t[0] - spots.hut.x, t[1] - spots.hut.z) < 20 ? 6.5 : 4.2))) continue;

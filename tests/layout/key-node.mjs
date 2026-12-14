@@ -79,6 +79,16 @@ for (const c of CV.CARVINGS) if (c.from === 'home') ok(G(c.site.x, c.site.z) > 1
   const beach = (th) => { const ux = Math.sin(th), uz = Math.cos(th); let d0 = null; for (let d = 90; d > 0; d -= 0.25) { const h = G(ux * d, uz * d); if (h > 0 && d0 == null) d0 = d; if (d0 != null && h > 2) return d0 - d; } return 0; };
   const avg = (a) => a.reduce((s, th) => s + beach(th), 0) / a.length;
   const wb = avg([-2.5, -2.3, -2.1, -1.5, -1.3, -1.1]), lb = avg([-0.3, 0.1, 0.5, 0.9, 1.3, 1.7]);
+  // no step at the waterline: walking out from the middle, the land never drops more than 0.4 m in 0.25 m into the sea
+  // (a terrace's fill used to run out over the beach and stop in a bank of bare sand: brown cut faces from the west), except by the
+  // pads marked quay (the landing by the jetty root and the camp keep their bank)
+  const quays = KP.PADS.filter((p) => p.quay), nearQuay = (x, z) => quays.some((p) => { const c = Math.cos(p.ry), sn = Math.sin(p.ry), dx = x - p.x, dz = z - p.z;
+    return Math.hypot(Math.max(0, Math.abs(dx * c - dz * sn) - p.w / 2 - p.pad), Math.max(0, Math.abs(dx * sn + dz * c) - p.d / 2 - p.pad)) < p.ease; });
+  const steps = [];
+  const M = (x, z) => W.field.meshHeight(x, z);   // the terrain itself (the reef's rock heads off the point are not the beach)
+  for (let k = 0; k < 240; k++) { const th = k / 240 * Math.PI * 2, ux = Math.sin(th), uz = Math.cos(th); let prev = M(ux * 10, uz * 10);
+    for (let d = 10.25; d < 90; d += 0.25) { const x = ux * d, z = uz * d, h = M(x, z); if (prev - h > 0.4 && h < 1.5 && prev > 0.1 && !nearQuay(x, z)) { steps.push(`(${f1(x)}, ${f1(z)}) ${f1(prev - h)} m`); break; } prev = h; } }
+  ok(steps.length === 0, `no step in the ground at the waterline outside the landing and the camp${steps.length ? ': ' + steps.slice(0, 6).join(', ') : ''}`);
   ok(lb > wb * 2, `a broad beach on the lee side (on average ${f1(lb)} m from the water to 2 m of height) and a narrow one on the weather side (${f1(wb)} m)`); }
 
 console.log(bad ? `${bad} FAILED` : 'ALL PASS');

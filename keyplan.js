@@ -111,8 +111,8 @@ export const PADS = [
   { id: 'p10', x: -27, z: 10, ry: -1.4, w: 7.0, d: 5.4 },
   { id: 'p11', x: 21, z: -4, ry: 3.0, w: 5.4, d: 4.4, y: 5.0 },
   // the camp and the market stall (world.js and market.js place them on the flattest ground near these)
-  { id: 'hut', x: -16, z: -27, ry: 0.9, w: 6, d: 6, y: 2.9, pad: 0.8, ease: 5 },
-  { id: 'market', x: 10, z: -20.5, ry: 0, w: 5, d: 4, y: 3.1 },
+  { id: 'hut', x: -16, z: -27, ry: 0.9, w: 6, d: 6, y: 2.9, pad: 0.8, ease: 5, quay: true },
+  { id: 'market', x: 10, z: -20.5, ry: 0, w: 5, d: 4, y: 3.1, quay: true },
 ].map((p) => ({ pad: 1.6, ease: 8, ...p }));
 const padLocal = (p, x, z) => { const c = Math.cos(p.ry), s = Math.sin(p.ry), dx = x - p.x, dz = z - p.z; return [dx * c - dz * s, dx * s + dz * c]; };
 // a terrace's height: the mean of the ground under its footprint, set once (the raw land, so terraces do not feed each other)
@@ -142,17 +142,24 @@ export function land(x, z, t, rawAt) {
   for (let i = 0; i < PADS.length; i++) {
     const p = PADS[i]; if (Math.abs(x - p.x) > 14 || Math.abs(z - p.z) > 14) continue;
     const d = padDist(p, x, z); if (d >= p.ease) continue;
-    const w = sm(p.ease, 0, d), k = w / ((d + 0.05) * (d + 0.05));
+    const w = sm(p.ease, 0, d) * (p.quay ? 1 : sm(0, COAST_EASE, t)), k = w / ((d + 0.05) * (d + 0.05));
     wmax = Math.max(wmax, w); sw += k; sy += k * PAD_Y[i];
   }
   return wmax > 0 ? mix(h, sy / sw, wmax) : h;
 }
+// A terrace's pull fades out over the last COAST_EASE m to the coast, so a terrace near the shore never leaves a step at the
+// waterline (the sea side of the coast is not the Key's land, so the fill used to run out over the beach and stop in a bank of bare
+// sand: the brown cut faces seen from the west under p4 and p5, and on the north shore under the care pen). Pads marked quay keep
+// their bank: the landing by the jetty root and the camp, whose jetty, water and hammock palm were laid out on it.
+const COAST_EASE = 5;
 export { landRaw };
 /** The terrace height of a pad by id (null before the ground is first asked for). */
 export const padY = (id) => { const i = PADS.findIndex((p) => p.id === id); return PAD_Y && i >= 0 ? PAD_Y[i] : null; };
 
-/** The camp (world.js): the hut on its terrace under the headland, the fire on the sand below it, the rowboat drawn up east of the jetty. */
-export const CAMP = { hut: { x: -16, z: -27 }, fire: { x: -7, z: -28 }, boat: { x: 19, z: -27 } };
+/** The camp (world.js): the hut on its terrace under the headland, the fire on the sand below it, the rowboat drawn up east of the jetty,
+ *  the palm the hammock hangs from. */
+export const CAMP = { hut: { x: -16, z: -27 }, fire: { x: -7, z: -28 }, boat: { x: 19, z: -27 },
+  palm: { x: -30.79, z: -31.23 } };   // the hammock's palm on the headland above the hut (planted, so the hammock never depends on where the strand's palms fall)
 
 // ───────────────────────── rock, paths and plant zones ─────────────────────────
 /** 0..1 bare rock on the land at (x, z) of height h (the outcrops, the headland, the weather shore just above the sand). */
