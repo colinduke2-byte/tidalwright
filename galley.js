@@ -96,12 +96,12 @@ export function deckPlan(tier, geo) {
   // the livewell and the ice chest are ship.js's (the work parts); their places, for the E reach
   const z = -1.7, ze = [z - 0.31, z + 0.31];
   const fit = (wd) => { if (!tier) return 0.38; const e = Math.min(...ze.map(edge)) - 0.06, ww = Math.min(wd, e - 0.775); return e - ww / 2; };
-  P.livewell = { x: fit(0.44), z: tier ? z : z + 0.46 };
-  P.icebox = { x: -fit(0.46), z: tier ? z : z + 0.46 };
+  P.livewell = { x: fit(0.44), z: tier ? z : z + 0.51 };
+  P.icebox = { x: -fit(0.46), z: tier ? z : z + 0.51 };
   return P;
 }
 const GRILL_X = (tier, bx) => (tier === 0 ? 0.2 : 0);   // clear of the rod holders, the sloop's stern rods and the backstay's feet
-const SMOKER_Z = { 2: -0.8, 3: -0.8 }, SMOKER_IN = { 2: 0.3, 3: 0.3 };   // on the port side deck (+x), between the house and the livewell
+const SMOKER_Z = { 2: -0.74, 3: -0.74 }, SMOKER_IN = { 2: 0.3, 3: 0.3 };   // on the port side deck (+x), between the house and the livewell
 // A boat whose smoker stands somewhere else (by her own tier): the catamaran's against the port side of her bridge-deck house
 // (ship.js RIG[8].houses[0]: 1.15 m its half width at the deck), between its first two ports, in its lee and off her open
 // side deck. x is its middle: the house's side, a hand's breadth, half its width (0.4).

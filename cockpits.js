@@ -26,7 +26,7 @@ import { HELM, seatBox } from './helmseats.js';
 // face (z), work a working boat's well (painted capping, no winches), dark a varnished well (the yacht), front a board
 // across the forward end (her house is further forward).
 // bench: the bigger boats' cockpit seats, the backrest's outer face at most this far out (m; it follows the hull in aft);
-// benchTo: where the seats end forward when not at the well's end (the galley's smoker stands on the side deck at z -0.8).
+// benchTo: where the seats end forward when not at the well's end (the galley's smoker stands on the side deck at z -0.74).
 export const COCKPIT = {
   sloop: { aft: -2.9, laz: -2.62 },   // (her bait box stands on deck aft of the well)
   cutter: { aft: -2.97, laz: -2.6, bench: 1.07 },
