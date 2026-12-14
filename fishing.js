@@ -34,7 +34,7 @@ import { FIGHT, TUNE, HAZARD, fightK, newFight, stepFight, startJump, profileOf,
   castSolve, lureLight } from './fight.js';
 import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
-import { isAction, held, kbd } from './controls-settings.js';   // the player's chosen keys
+import { isAction, held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
@@ -1411,8 +1411,8 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
   api.update = function update(dt, t, ctx) {
     dt = clamp(dt, 0, 0.05); clockT = t; lastCtx = ctx; st += dt;
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) { msg = ''; msgSub = ''; msgTone = ''; } }
-    const tKey = ctx.pressed ? held(ctx.pressed, 'bait') : keyQ.t, fKey = keyQ.f || !!held(ctx.pressed, 'gaff');
-    const yKey = keyQ.y || !!held(ctx.pressed, 'release');
+    const tKey = ctx.pressed ? heldKey(ctx.pressed, 'bait') : keyQ.t, fKey = keyQ.f || !!heldKey(ctx.pressed, 'gaff');
+    const yKey = keyQ.y || !!heldKey(ctx.pressed, 'release');
     keyQ.t = keyQ.f = keyQ.y = false;
     if (numb.t > 0) numb.t = Math.max(0, numb.t - dt);
     chum.update(dt, t); teaser.update(dt, t, !!ctx.enabled && tk().teaser && troll.on && state === 'wait', ctx.boat ?? boat);
