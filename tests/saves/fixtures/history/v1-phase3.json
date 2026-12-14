@@ -1,0 +1,62 @@
+{
+ "version": 1,
+ "money": 1500,
+ "time": 350,
+ "day": 11,
+ "upgrades": {
+  "rod": 2,
+  "spear": 1,
+  "fins": 1,
+  "sails": 1,
+  "hold": 1,
+  "bag": 1
+ },
+ "bag": [
+  {
+   "id": 4,
+   "speciesId": "emperorangel",
+   "name": "Emperor angelfish",
+   "length": 24,
+   "weight": 0.4,
+   "method": "rod",
+   "caughtDay": 10,
+   "caughtTime": 400
+  },
+  {
+   "id": 5,
+   "speciesId": "peacockgrouper",
+   "name": "Peacock hind",
+   "length": 33,
+   "weight": 1.1,
+   "method": "rod",
+   "caughtDay": 10,
+   "caughtTime": 400
+  }
+ ],
+ "hold": [],
+ "stats": {
+  "caught": 0,
+  "sold": 0,
+  "earned": 0,
+  "best": {}
+ },
+ "explored": "e1:50:0:AAECAwQFBgc=",
+ "waypoint": null,
+ "found": {
+  "place:temple": 5,
+  "place:bell": 9
+ },
+ "world": {
+  "boat": {
+   "x": -300,
+   "z": 700,
+   "heading": 0.4
+  },
+  "player": {
+   "mode": "walk",
+   "x": -290,
+   "z": 705,
+   "facing": 1
+  }
+ }
+}

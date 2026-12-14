@@ -1,0 +1,56 @@
+{
+ "version": 1,
+ "money": 2100,
+ "time": 350,
+ "day": 15,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [],
+ "hold": [
+  {
+   "id": 6,
+   "speciesId": "regalangel",
+   "name": "Regal angelfish",
+   "length": 50,
+   "weight": 3.2,
+   "method": "rod",
+   "caughtDay": 14,
+   "caughtTime": 400
+  }
+ ],
+ "stats": {
+  "caught": 33,
+  "sold": 20,
+  "earned": 1900,
+  "best": {
+   "regalangel": 3.2
+  }
+ },
+ "explored": "e1:50:0:AAECAwQFBgcICQ==",
+ "waypoint": null,
+ "found": {
+  "place:temple": 5,
+  "place:seacave": 12
+ },
+ "world": {
+  "boat": {
+   "x": 300,
+   "z": 220,
+   "heading": 3,
+   "anchor": 1,
+   "reef": 2
+  },
+  "player": {
+   "mode": "helm",
+   "x": 300,
+   "z": 220,
+   "facing": 0
+  }
+ }
+}

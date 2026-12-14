@@ -13,7 +13,7 @@ You need Node 20 or newer. On the PC, from the repository:
     npm install          # Electron 45.7.0, electron-builder 26.18.0 and steamworks.js 0.4.0, pinned in package.json and package-lock.json
     npm start            # opens the game from the repository's own files (dev mode)
     npm run build:win    # copies the game into desktop/build/game, then writes desktop/dist/win-unpacked
-    npm run check        # the node checks (tests/desktop/check.mjs and tests/desktop/steam-coop.mjs)
+    npm run check        # the node checks (tests/desktop/check.mjs, steam-coop.mjs and steam-achievements.mjs)
 
 `desktop/dist/win-unpacked/Tidewright.exe` is the game. That whole folder is what Steam installs.
 
@@ -151,6 +151,19 @@ the real net.js against a fake Steam in Node (host, invite, join, presence, requ
 
 Steam downloads the files before the game starts and uploads them after it closes, so the game needs no Steam calls for
 this. If two PCs both changed a save offline, Steam asks the player which to keep.
+
+## Steam achievements, stats, rich presence
+
+See docs/STEAM-ACHIEVEMENTS.md for the list to enter on the Steamworks site. The page calls `window.tidewrightDesktop.steam`
+(`unlockAchievement`, `setStat`, `setPresence`, plus the existing `status`); `desktop/steam.js` checks every name (`TW_` and capitals)
+and value before it reaches the binding, and does nothing without Steam. `status()` now carries `code`: `no-app-id` (every build
+today: silent), `not-running` (the game shows one plain line at the top of the page), `binding`, `restarting`.
+
+**Save versions and backups**: every save has `version` (now 2); `save-migrate.js` brings an older save up one step at a time and
+refuses a newer one. The text of an older save is kept as it was: `saves\backups\<name>.before-update.json` here, and
+`tidewright.backup.before-update.<name>` in browser storage. Besides the desktop's three rolling backups, the web link keeps the
+last three saves in `tidewright.backup.<name>.1` to `.3` (the first save of a page load, then one per 10 minutes; dropped first if
+space runs short).
 
 ## Steam
 

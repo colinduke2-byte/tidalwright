@@ -887,3 +887,18 @@ Left, for Colin to decide:
   both a zip of desktop/dist/win-unpacked and the web link, but only once Colin says the game is done. Until then nothing
   goes to testers. Order: Colin makes the tidewright-beta repository and sets `BETA_REPO.ready` (docs/beta-repo/README.md),
   then, on his word, a fresh build, the zip and the link go to the invited testers.
+
+## Phase 10 wave 1: ready for Steam (wip/p10-steamready, 14 December 2026)
+Built and tested in node (no browser, no real Steam):
+- **Achievements and stats on Steam**: `achievements-steam.js` (50 API names `TW_<ID>`, 11 stats), the `steam:achievement`, `steam:stat` and
+  `steam:presence` channels, `desktop/steam.js` controller calls. Colin's list to enter: docs/STEAM-ACHIEVEMENTS.md.
+- **Rich presence**: `steam-presence.js`, at most every 5 s, only on change.
+- **Saves**: SAVE_VERSION 2 and `save-migrate.js` (0 -> 1 -> 2), a copy of an older save as it was before its migration, rolling
+  backups of the last three saves in browser storage (desktop already had them), fixtures of every older shape in
+  tests/saves/fixtures/history/. The newer-version fixture was changed from 2 to 3 (it must stay "newer than the game").
+- **Steam not running**: one line at the top of the page in the desktop app (shows only once an app ID is set).
+- Tests: tests/steam/achievements-steam.mjs, tests/steam/presence.mjs, tests/desktop/steam-achievements.mjs, tests/saves/migrate-node.mjs.
+Owed on Colin's PC: everything in "To check on your PC" in docs/STEAM-ACHIEVEMENTS.md. The pinned steamworks.js 0.4.0 call names
+(`achievement.activate`, `stats.setInt`/`store`, the rich-presence setter) are from memory of its API, not run: each is looked up
+defensively and logged once if missing.
+Left out of this brief (PHASE10.md wave 1, item 3): the graphics preset from a first-launch benchmark, and pausing when the window loses focus.

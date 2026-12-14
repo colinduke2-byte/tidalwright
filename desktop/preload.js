@@ -14,6 +14,7 @@ const CHANNELS = {
   steamStatus: 'steam:status', steamOpen: 'steam:lobby:open', steamLeave: 'steam:lobby:leave', steamInvite: 'steam:lobby:invite',
   steamSend: 'steam:p2p:send', steamTakeInvite: 'steam:invite:take', steamDecline: 'steam:invite:decline',
   steamMessage: 'steam:p2p:message', steamMembers: 'steam:lobby:members', steamInviteIn: 'steam:invite',
+  steamAchievement: 'steam:achievement', steamStat: 'steam:stat', steamPresence: 'steam:presence',
   reportsSave: 'reports:save', reportsLogTail: 'reports:log-tail', reportsShow: 'reports:show',
 };
 const str = (v) => String(v);
@@ -40,7 +41,7 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     writeNow: (key, text) => ipcRenderer.sendSync(CHANNELS.savesWriteNow, str(key), str(text)),   // { ok, error? } (blocks: manual save, closing)
     delete: (key) => ipcRenderer.invoke(CHANNELS.savesDelete, str(key)),                 // Promise<{ ok, error? }>
     deleteNow: (key) => ipcRenderer.sendSync(CHANNELS.savesDeleteNow, str(key)),        // { ok, error? } (blocks: closing)
-    stash: (key, text) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text)),  // { ok } first-run move only
+    stash: (key, text, label) => ipcRenderer.sendSync(CHANNELS.savesStash, str(key), str(text), label == null ? undefined : str(label)),  // { ok } first-run move only
   },
   // Co-op through Steam lobbies and invites: the 'steam' backend in net-transport.js. status() says whether Steam is
   // running for this build ({ available: false } without an app ID or without Steam).
@@ -55,6 +56,11 @@ contextBridge.exposeInMainWorld('tidewrightDesktop', {
     onMessage: (fn) => listen(CHANNELS.steamMessage, fn),
     onMembers: (fn) => listen(CHANNELS.steamMembers, fn),
     onInvite: (fn) => listen(CHANNELS.steamInviteIn, fn),
+    // Achievements, stats and the friends-list status (achievements-steam.js, steam-presence.js). Each is ignored by the main
+    // process when Steam is not running, and the main process accepts only the game's own names.
+    unlockAchievement: (apiName) => ipcRenderer.invoke(CHANNELS.steamAchievement, str(apiName)),
+    setStat: (apiName, value) => ipcRenderer.invoke(CHANNELS.steamStat, str(apiName), Number(value)),
+    setPresence: (text) => ipcRenderer.invoke(CHANNELS.steamPresence, str(text)),
   },
   // Feedback reports for the closed beta (beta.js "Send feedback"; desktop/reports.js). Only text goes across.
   reports: {
