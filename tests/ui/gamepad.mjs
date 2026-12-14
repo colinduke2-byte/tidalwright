@@ -54,6 +54,8 @@ r = M.step(dt, pad([], [0, 0, 0.15, 0.1]), false);
 ok('right stick in the dead zone: no look, not counted as use', r.events.length === 0 && r.touched === false);
 { const R = createPadMapper(); const a = R.step(dt, pad([], [0, 0, 0.6, 0]), false), b = R.step(dt, pad([], [0, 0, 0.6, 0]), false), c = R.step(dt, pad(['A']), false), d = R.step(dt, pad(['A']), false);
   ok('a stick resting off centre, or a button held, counts as picking up the pad once (no flapping back from the keyboard)', a.touched && !b.touched && c.touched && !d.touched); }
+{ const R = createPadMapper(); const t = [0.24, 0.2, 0.24, 0.05, 0.24].map((v) => R.step(dt, pad([], [0, 0, v, 0]), false).touched);
+  ok('a stick drifting at the edge of the dead zone counts once until it comes back near the centre', t.join() === 'true,false,false,false,true'); }
 r = M.step(0.5, pad([], [0, 0, 1, 0]), false);
 const lk = r.events.find((e) => e.t === 'look');
 ok('right stick fully right for half a second: half the full yaw rate, no pitch', lk && Math.abs(lk.yaw - PAD.lookYaw * 0.5) < 1e-9 && Math.abs(lk.pitch) < 1e-12, JSON.stringify(lk));

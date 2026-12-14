@@ -305,7 +305,8 @@ Unfinished work saved on GitHub, to review and merge:
 - Controllers (gamepad.js, standard-layout pads only): layout in its LAYOUT table and in Settings, Controller; LB is a
   second layer; LB with the right stick zooms; menus by D-pad or left stick, A, B, LB/RB. The stick looks finer through
   binoculars and the wildlife camera; the mouse there is unchanged. Known limits: the town telescope and the whale-fall
-  camera turn with the left stick only; text fields can't be typed with a pad; no rebinding of pad buttons yet.
+  camera turn with the left stick only; text fields can't be typed with a pad; no rebinding of pad buttons yet; pads the
+  browser does not map to the standard layout (some Firefox on Linux, some Bluetooth pads) are not used.
 - Hints written with `kbd()` show the chosen key, or the pad button once a pad is in use, and update on screen.
 - Browser checks owed on Colin's PC:
   - `node --import ./tests/zone/on-index.mjs tests/ui/keybinds-play.mjs` (rebinding and accessibility in the page).

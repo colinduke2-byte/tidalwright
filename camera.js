@@ -563,7 +563,6 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     get invertY() { return opts.invertY; }, set invertY(v) { opts.invertY = !!v; saveOpts(); syncRows(); },
     /** A controller is in use (gamepad.js): the crosshair shows and aims, a trigger does not capture the mouse. */
     get padMode() { return padMode; }, set padMode(v) { padMode = !!v; },
-    /** Multiplies mouse and stick look (1 normally; smaller through a zoomed lens, so the view moves as far on screen). */
     get zoom() { return zoom; }, set zoom(v) { zoom = clamp(Number(v) || 1.5, 0.45, 2.4); },
     get boatScale() { return boatScaleTo; }, set boatScale(v) { boatScaleTo = clamp(Number(v) || 1, 0.62, 2); },
     /** A ship's helm view { back, up, look } (ship.js RIG[tier].shipCam), or null for the view every other boat has. */

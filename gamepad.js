@@ -6,13 +6,13 @@
 //   - the triggers press the mouse buttons on the game (RT the left button: throw, cast, shoot, take a picture; LT the right:
 //     aim the speargun, lower the camera);
 //   - the left stick holds the move keys; the right stick turns the view (camera.js turn, with the player's look sensitivity
-//     and invert Y; through the binoculars or a camera it turns finer, as the mouse does);
+//     and invert Y; through the binoculars or a camera the stick turns finer);
 //   - with a menu or panel open, the pad works the panel: the D-pad and the left stick are the arrow keys, A presses the
 //     focused button, B is Esc, LB and RB move between buttons.
 // Hold LB for the second set of buttons (the second column of LAYOUT). LB with the right stick up or down is the mouse wheel
 // (zoom, a fish's drag). Hints on screen show the buttons while the controller is in use (controls-settings.js hintKey).
 //
-//   const pad = createGamepad({ cam, player, state, uiOpen, canvas, photo, photoZoom });   index.html, once
+//   const pad = createGamepad({ cam, player, state, uiOpen, canvas, photo, photoZoom, lensZoom, controls });   index.html, once
 //   pad.update(dt)            every frame, paused or not (index.html step(), first thing)
 //   pad.connected / pad.name  the controller in use, if any
 //
@@ -24,6 +24,7 @@ import { keyFor, keyValue, setDevice, getDevice, setPadLabels, onDeviceChange } 
 // Tuning
 export const PAD = {
   dead: 0.22,                 // stick dead zone (radial, of 1)
+  rearm: 0.6,                 // a stick counts as picked up again only after coming back inside rearm x dead (a drifting stick does not flap)
   moveOn: 0.45, moveOff: 0.3, // left stick: a move key goes down past moveOn and up below moveOff on that axis
   lookYaw: 2.6,               // right stick fully over: radians a second of turn at look sensitivity 1
   lookPitch: 1.8,             // the same, up and down
@@ -137,9 +138,9 @@ export function createPadMapper() {
       }
       // sticks
       const lx = ax[0] || 0, ly = ax[1] || 0, rx = ax[2] || 0, ry = ax[3] || 0;
-      const out2 = Math.hypot(lx, ly) > PAD.dead || Math.hypot(rx, ry) > PAD.dead;
-      if (out2 && !stickOut) touched = true;   // a stick leaving the dead zone (one resting off centre counts once, not every step)
-      stickOut = out2;
+      const mag = Math.max(Math.hypot(lx, ly), Math.hypot(rx, ry));
+      if (mag > PAD.dead && !stickOut) { touched = true; stickOut = true; }   // a stick leaving the dead zone (one resting off centre counts once)
+      else if (mag < PAD.dead * PAD.rearm) stickOut = false;
       const L = [lx, ly];
       if (!ui) {
         if (!stickWait) for (const [id, axis, sign] of MOVES) {
@@ -249,7 +250,7 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
   function pick() {
     let pads = [];
     try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; }
-    catch { has = false; index = -1; return null; }   // a page embedded without gamepad permission throws here: no controller, keep playing
+    catch { has = false; index = -1; name = ''; return null; }   // a page embedded without gamepad permission throws here: no controller, keep playing
     if (index >= 0 && pads[index] && pads[index].connected && pads[index].mapping === 'standard') return pads[index];
     const p = pads.find((g) => g && g.connected && g.mapping === 'standard') || null;   // only pads the browser maps to the standard layout (not wheels or pedals)
     index = p ? p.index : -1; name = p ? p.id : '';
@@ -270,7 +271,7 @@ export function createGamepad({ cam = null, player = null, state = null, uiOpen 
         + '<p class="twg-note">In menus: the D-pad or left stick moves, A presses, B goes back, LB and RB move between buttons.</p>';
       box.appendChild(t);
     }
-    st.textContent = name ? 'Controller in use: ' + name.replace(/\s*\(.*$/, '') + '.' : 'No controller found yet.';
+    st.textContent = name ? 'Controller in use: ' + name.replace(/\s*\(.*$/, '') + '.' : 'No controller found yet (press a button on it; a pad the browser does not map to the standard layout is not used).';
   }
   function say(id) { return { tool: 'next tool', use: 'use (left mouse)', aim: 'aim (right mouse)' }[id] || id.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()); }
   if (has) {

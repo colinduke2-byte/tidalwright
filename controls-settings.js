@@ -288,7 +288,7 @@ export function createLatch(toggleFor) {
 const keyToggles = (code) => { for (const h of HOLD_TOGGLE) if (h.key && holdToggle.isToggle(h.id) && (bindings.get(h.id) === code || (BY_ID[h.id].fixed || []).includes(code))) return true; return false; };
 export const latch = createLatch(keyToggles);
 let latchGate = () => true;
-/** index.html: whether the game itself is taking keys (no panel open, not paused); a toggle key pressed in a panel does not latch. */
+/** index.html: whether the game itself is taking keys (no panel or menu open); a toggle key pressed in a panel does not latch. */
 export function setLatchGate(fn) { latchGate = typeof fn === 'function' ? fn : () => true; }
 
 // ---- the device in use and the labels hints show
