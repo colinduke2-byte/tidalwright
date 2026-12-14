@@ -44,6 +44,7 @@ Unfinished work saved on GitHub, to review and merge:
 - `wip/far` far islands and clouds, `wip/water3` water fixes, `wip/smack2` smack slot-check test fix: each ends in an
   unchecked snapshot of uncommitted files.
 - `wip/drafts` the ChatGPT field guide for all 260 species: batches 1 to 9 drafted, not all checked against the game.
+  (Done 14 December 2026: batches 1 to 8 are on main; batch 9's draft was never committed. See "Field guide batches 8 and 9" below. The branch can be deleted.)
 
 - Daytime rough sea (screenshot at 19 kn wind, broad reach, light rain): the reflection of the hull and sails is
   almost a mirror in a whitecapped chop. It should break up and fade within a hull length as wind rises. Whitecaps
@@ -61,7 +62,7 @@ Unfinished work saved on GitHub, to review and merge:
 - Old branches triaged (wip/merge). Left out on purpose: isles M2 (softer far mangrove crowns, put mangrove-300m
   over 1.5 M triangles), the far cloud edge feathering and lit rim (untested), water3's shelf-edge thickness blend
   (the snapshot left a debug colour in the water shader), drafts batch 8 (the remark rewrite corrupted 51 remarks;
-  redo it from fieldguide.md batches 1-7), water2's foam.mjs (water4's foamwind covers it).
+  redone 14 December 2026, see below), water2's foam.mjs (water4's foamwind covers it).
 - Horizon: the far-land haze fix leaves the noon step at 5.42 against a 5.5 limit. Little margin left for sky work.
 - Clipping (clip-node and small-clip-node now pass on every tier). Still open: full clip run; clip --lv=2 tier 0
   captain x livewell. Fixed on wip/clip2: the three-master's ensign rides above the gaff peak when the wind would stream
@@ -213,3 +214,17 @@ Unfinished work saved on GitHub, to review and merge:
 - Checked without a browser on the merged head: far-shore.mjs all pass; sailing trace IDENTICAL; the ground the player walks on (`meshHeight` around every island's shore, 52,800 samples) and every streamed tile's positions, normals, colours and index are byte for byte the same as main, so shore walking should be unchanged; tile build time the same within noise. The other node checks (lint, geo, layout, seacolour, wetwork, lod, coral and reef sites, grounding, mangroves, flags, refit, part tiers, hulls, decks, small boats, canals) match main. Fable review: no blocking bugs.
 - Still owed on Colin's PC (browser): `tests/shore/walk.mjs` and `survey.mjs` (shore walking), `tests/water/horizon.mjs` (noon step must stay under 5.5; was 5.08 before the last two haze commits), a full `tests/water/farland.mjs` run, the `tests/perf/views.mjs` table, `tests/perf/hitch.mjs` and hitch-path, eloop console errors (the new shader code has only been read, never compiled), and the before and after shots (`tests/shore/far-shots.mjs`).
 - To look at: the mirrored pass hazes reflected far land with a 0.3 m eye (`twFarHaze` uses `max(cameraPosition.y, 0.3)`; `abs()` would match the direct view); the isle mist also falls on the island you stand on when you look across it from over 300 m (about 0.18 extra haze at Whalebone from 900 m); every toon material gains 16 vec4 uniforms (check low-end limits); low islands 2.5 to 5 km off still melt away; the mirrored pass (landproxy.js) shows no shore band.
+
+## Field guide batches 8 and 9 (wip/p9-fieldguide, 14 December 2026)
+- docs/drafts/fieldguide.md now has a section for all 278 species (272 in the home sea, 6 kept for the far coral chain).
+- Batch 8: the 31 sections the draft on `wip/drafts` added (Sardine to Razorfish) now use the draft's own text and its
+  source links, which the 8 December rewrite had dropped. The draft's rewrite of 51 remarks in batches 1 to 7 was left out;
+  its doubled remarks were repaired. Batch 9's draft was never committed, so those 32 sections stay as written on 8 December.
+- Added the 14 Caribbean species from 9 December (blacktip shark to Spanish mackerel), written from the species facts and
+  field journal entries; each carries a Check line because the draft gave no sources.
+- Every "In the game" line now comes from the game's modules (journal.js speciesInfo, fight.js rodCatchable, netCatchable,
+  ruleOf): sharks on the rod, release-only and aquarium catches, and the nets. The far coral six say they are out of the home sea.
+  The danger table now lists the fight.js landing hazards.
+- New check: `node tests/species/fieldguide-node.mjs` (node only). Rerun it after species or catch-rule changes; the
+  gameplay leftovers task (tiger shark release, endangered-fish rules) will need a data-line refresh if it changes catch rules.
+- No browser checks apply to this change (documentation and a node check only).
