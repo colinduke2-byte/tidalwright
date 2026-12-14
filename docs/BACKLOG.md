@@ -376,3 +376,6 @@ cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
 - Left for later: the sea songs are in the draft but nobody sings them yet (mix rule 6 is ready for it); rain on the sail does
   not know which sail or how taut it is; palms follow ground height, not the nearest tree; the frog and cricket level fix in
   docs/AUDIO.md is still owed for animals with no recording.
+- No animal recordings shipped yet: Wikimedia Commons throttled every download (HTTP 429), most island bird recordings there
+  are CC BY-SA (left out), and xeno-canto now needs an account. The laughing gull (CC BY 3.0) is checked and waiting; see
+  docs/SOUND-CREDITS.md. Colin's call: whether CC BY-SA recordings may be used.
