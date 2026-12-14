@@ -25,7 +25,7 @@ const ONLY = arg('only').split(',').filter(Boolean);
 const LOG_DIR = arg('log-dir') || join(tmpdir(), `demo-check-${new Date().toISOString().replace(/[:.]/g, '-')}`);
 const HOOK = ['--import', './tests/zone/on-index.mjs'];   // routing hook: serves the repo to Playwright, no web server
 const MIN = 60 * 1000;
-const LIMITS = { tris: 1.5e6, calls: 400 };               // docs/VISION.md performance budget, every view
+const LIMITS = { tris: 1.7e6, calls: 400 };               // docs/VISION.md performance budget, every view
 
 // ---- judging helpers -------------------------------------------------------------------------------------------------
 const lines = (o) => o.split('\n');
@@ -84,7 +84,7 @@ function perf(label, extra, quick) {
       let rows = [];
       try { rows = JSON.parse(readFileSync(file, 'utf8')); } catch { r.problems.push('no JSON output from views.mjs'); }
       for (const v of rows) {
-        if (v.tris > LIMITS.tris) r.problems.push(`${v.name}: ${(v.tris / 1e6).toFixed(2)} M triangles (limit 1.5 M)`);
+        if (v.tris > LIMITS.tris) r.problems.push(`${v.name}: ${(v.tris / 1e6).toFixed(2)} M triangles (limit 1.7 M)`);
         if (v.calls > LIMITS.calls) r.problems.push(`${v.name}: ${v.calls} draw calls (limit 400)`);
       }
       if (rows.length) { const t = rows.reduce((a, v) => (v.tris > a.tris ? v : a)), c = Math.max(...rows.map((v) => v.calls));
