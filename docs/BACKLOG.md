@@ -260,6 +260,26 @@ Unfinished work saved on GitHub, to review and merge:
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
 
+## Difficulty helpers (wip/p9-assist, 14 December 2026)
+- Landed: four helpers, all off by default, in a Helpers section of their own in Settings (assist.js, after the graphics and
+  sound rows, ahead of Accessibility and Keys) and behind a "Helpers for a new game" button on the title screen that opens that section. They are the
+  player's choice on this computer (localStorage tidewright.assist.v1), so they hold for every game and each co-op player
+  keeps their own. Aim assist: the spear locks on within 15 degrees or 1.6 m of the aim (7.5 degrees and 0.9 m without it)
+  and a locked fish is hit 15 cm wider (player.js reads player.aimAssist). Easier fish fights: fight.js EASE, the line acts
+  1.2 times as strong, a fish tires in 75% of the time, the hook works loose at 60% of the rate and a line over the limit
+  holds 1.3 times as long; in the node sim an angler who just holds the reel lands every 25 kg fish instead of 1 in 25, and
+  a 60 kg fish still gets away about half the time. Longer breath: player.breathSeconds times 1.5, so the free-dive depth
+  gauge agrees. Auto-trim: sailing alone the sheets trim themselves as with the best winch (shipyard.js reads
+  boat.assistTrim); hand trimming still works, and in co-op crew.js's rules apply as before. With every helper off nothing
+  changes (the fight model plays bit for bit as before; tests/assist/assist-node.mjs).
+- Browser checks owed on Colin's PC: the Helpers section in Settings (fits the panel, the switches save and apply at once,
+  "Turn all helpers off", keyboard focus goes back to the game); the title button opens Settings at Helpers and its line
+  says what is on; the spear lock ring reaching farther with aim assist, from the deck and diving; the breath bar and the
+  depth gauge with longer breath; a solo sail with auto-trim and no winch, and trimming by hand over it; hosting co-op with
+  auto-trim on; demo-check (zero console errors, perf budget unchanged).
+- Not covered: big fish fought on the spear line (spear.js kit.fight) are not eased (fly fishing shares the rod fight, so it
+  is); the Dive gear page's "Breath now" still shows the breath without the helper; the helpers do not change achievements.
+
 ## Ship fixes (wip/p9-shipfix, 14 December 2026)
 - Landed: the barque's saloon has a deckhead 2.55 m over the sole (cabin spec `head`; it was 3 m up to the chart house roof), the companionway and skylight in wells to the roof, the chart still on the step forward. The tug now plans by the same steps it tows (towStep), sounds her whole length along that track (every 2 m, 0.3 m deeper and 0.5 m wider than it sounds as she goes), picks an anchorage she can lie at on the heading she arrives at, swings her about her middle, and stops short at anchor if the water ahead shoals (fee back in the first 10 s). At the home dock (96 approaches on the real world, node) no tow stops short or crosses shallow ground; 6 tows in and 9 tows out are refused before any fee. The anchored ship's lantern has a halo and a pool of light on the water and deck (sky.js slot 5, only when free; shipsboat.js writes SHARED.anchorLamp).
 - Found: sky.js's lantern halos (hut, dock, fire, your boat) were never in the scene: `group.add` had slipped into a comment in the first commit. They stay off (HALOS = false in sky.js) until someone looks at them by night; the player's boat halo sits right by the helm camera.
@@ -342,6 +362,20 @@ Unfinished work saved on GitHub, to review and merge:
   camera does not yet move from a pad); 3D markers that are part of the scene (a spear's aim line, name tags drawn in 3D, if
   any) are not hidden, only the page's display is; the free camera does not stop at walls or hulls, only at the ground and
   the sea floor; no lens with a long reach (zoom stops at 15 degrees).
+
+## Reef zones (wip/p9-reefzones, 14 December 2026)
+Done: sand halos round the home lagoon heads and patch reefs (no turtle grass on them); no more straight step in the
+20 m floor south-west of the home reef (the fore-reef shaping box was too small); `reefApi.crestLine()` for the surf
+work; the west fringe ends raggedly instead of in a rectangle. Home kelp was already gone (Dec 9). Node tests:
+tests/reef/zones-node.mjs, tests/coral/fringe-node.mjs. Numbers: REEFZONE (reef.js), FRINGE (corals.js).
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls (home reef triangles went down, 1.31 M to 1.24 M).
+- Zero console errors on a normal start, and a co-op host plus join near the home reef.
+- Look from the boat and on a dive: halos read as soft pale rings, not stencilled circles; the west fringe outline from
+  the surface (its flat colour patches still show from the boat); re-shoot the home reef showcase shots.
+Left as it was, on purpose: the home crest stays about 1.3 m down (not "just awash"), because the reef box keeps boats
+off ground shallower than 1.15 m; the wall foot stays at 15 m because the cave is built on it. Zoning the atoll and the
+cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
 
 ## Sea surface (wip/p9-seasurface, 14 December 2026)
 - Landed: seadetail.js makes a 256 px chop, lace and patch texture in code (seeded, tiles; numbers in `SEA_DETAIL`). The water
