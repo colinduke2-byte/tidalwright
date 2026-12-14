@@ -3,7 +3,7 @@
 import re, sys
 s = open('index.html').read()
 s = re.sub(r'<!doctype html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8">\s*<meta name="viewport"[^>]*>\s*', '', s, flags=re.I)
-s = s.replace('<title>Tidewright Sea Demo</title>', '<title>Tidewright Sea Demo</title>\n<meta name="claude:viewport-fit-sides" content="cover">', 1)
+s = re.sub(r'(<title>[^<]*</title>)', lambda m: m.group(1) + '\n<meta name="claude:viewport-fit-sides" content="cover">', s, count=1)
 s = s.replace('html, body { margin: 0; height: 100%; background', 'html, body { margin: 0; height: 100%; color-scheme: dark; background', 1)
 for sel in ('.hud', '.stats', '.hint', '.tool', '.touch'):
     def fix(m):
