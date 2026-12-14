@@ -29,6 +29,10 @@ const C = (h) => new THREE.Color(h);
 export const REEFZONE = {
   haloW: [2.2, 0.55],   // sand halo round a lagoon head or patch reef: width in m = base + this times the head's radius
   haloPaint: 0.85,      // how far the halo paints the floor toward clean sand (0..1)
+  crestS: -19,          // the crest top sits this many m landward of the fore-reef edge (see foreReef: hC peaks at s = -19)
+  crestPhi: [2.7, 4.3],     // the crest runs along this arc of the reef frame (radians; PI faces the open sea)
+  crestW: 0.6,          // crestLine() keeps only points where the fore-reef shaping is at least this strong
+  crestStep: 2,         // spacing of crestLine() points, m
 };
 
 // ---------- seeded random + gradient noise (own tables, independent of world.js) ----------
@@ -145,6 +149,18 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     },
     // solid rock heads on top of the terrain (set by buildReef); world.groundAt = max(terrain, heads)
     solidTop(x, z, h) { return solids ? solids(x, z, h) : h; },
+    // the crest line, for the surf (workstream C): points along the top of the crest, landward edge of the spurs,
+    // { x, z, y: crest top height, gap: 0..1 (1 = a surge channel, no breaking), nx, nz: unit normal toward open sea }
+    crestLine(step = REEFZONE.crestStep) {
+      const pts = [], p = {};
+      for (let phi = REEFZONE.crestPhi[0]; phi <= REEFZONE.crestPhi[1] + 1e-9; phi += step / RmAt(phi)) {
+        pointAt(phi, REEFZONE.crestS, p); frame(p.x, p.z); if (weightAt(p.x, p.z) < REEFZONE.crestW) continue;
+        const u = phi * 50, gap = sm(0.28, 0.5, N(u * 0.045 + 11, 3.3));
+        const ex = Math.sin(phi) / RX, ez = Math.cos(phi) / RZ, l = Math.hypot(ex, ez);
+        pts.push({ x: p.x, z: p.z, y: plan.relief(p.x, p.z, baseHeight(p.x, p.z)), gap, nx: ex / l, nz: ez / l });
+      }
+      return pts;
+    },
     // sand halo strength 0..1 at (x, z): 1 on the bare ring round a head, fading at its rim (set by buildReef)
     halo(x, z) { return halos ? halos(x, z) : 0; },
   };
@@ -1269,7 +1285,9 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   //   caves    [{x,y,z,r,nx?,nz?,overhang?}]  open water inside the cave (nx,nz = mouth direction) and under overhangs
   //   arches   [{x,y,z,r,ax,az,clearance}]    the swim-through: centre of the passage, axis (ax,az) along the span
   //   wall     [{x,y,z,nx,nz}]      points on the drop-off face at 9.5 m, with the outward direction
-  return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave };
+  return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave,
+    crestLine: (step) => plan.crestLine(step).map((p) => { p.y = terrainAt(p.x, p.z); return p; }),   // for the surf (workstream C)
+    halo: plan.halo };
 }
 
 // =====================================================================================================
