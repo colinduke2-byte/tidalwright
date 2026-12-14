@@ -259,3 +259,21 @@ Unfinished work saved on GitHub, to review and merge:
 - Found on the way, not fixed: on Gullhaven a few pebbles and limestone rocks by the arches and the Chalk Lip stand 2 to 8 m up
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
+
+## Sea colour, second pass (wip/p9-seacolour, 14 December 2026)
+- The first pass (blue-led underwater palettes, red-first refraction, Snell's window) was already on main from 9 December;
+  the contact sheets in docs/SHOWCASE-REVIEW.md were taken before it. This pass tunes what was still off when the shader
+  numbers are worked through: under water, pale sand now turns aqua and then blue with depth instead of grey-green from 2 to
+  6 m, while grass and reef stay dark and bright coral and fish keep more of their own colour; from a boat, sand under 2 to 8 m
+  reads turquoise to aqua instead of sage; the water straight ahead at 25 m is a full blue (#01256d) instead of indigo-navy
+  (#001261); the daytime caustic light is a touch bluer. All the new numbers are in `SEA_LOOK` at the top of shared.js.
+- New node check: `node tests/water/seacolour-look.mjs` works the look out from the shader numbers (it fails if any of the
+  new numbers go back). No new triangles or draw calls; the shader cost is one length, one exp and a saturation per pixel
+  under water.
+- Browser checks owed on Colin's PC: the showcase shots before and after (`tests/showcase/shots.mjs --only=w07,w08,w10,w11`
+  and the reef shots r01 to r08; compare with sheet-water.jpg and sheet-reef.jpg), `tests/perf/views.mjs` (expect no change),
+  `tests/zone/eloop.mjs` (console errors: the shader edits have only been read and assembled here, never compiled),
+  `tests/dive/shots.mjs` and `tests/dive/under5-shots.mjs`, and a look at a reef at 10 to 15 m to judge whether coral and fish
+  still read colourful enough, and at a hull from below (things above the surface get the same wash with distance).
+- Not covered: the low-quality setting (no refraction copy) keeps main's look from above; zone tints and clarity other than 1
+  were not modelled.
