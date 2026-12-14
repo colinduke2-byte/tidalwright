@@ -59,14 +59,17 @@ export const KETCH = {
     cabin: 1, houses: [{ z0: -0.45, z1: 1.0, w: 0.95, h: 0.95, dog: true },
       { z0: 2.3, z1: 4.9, w: 0.95, h: 0.62, ports: [2.8, 3.5, 4.2], roofDark: true, sky: 3.9, door: true, flueZ: 4.3 },
       { z0: 7.5, z1: 8.15, w: 0.5, h: 0.12, low: true }],
-    boxes: [{ x: 0.82, z0: 6.3, z1: 9.95 }],   // her tender on its chocks on the foredeck (crew.js keeps the crew off it)
+    // Her tender on its chocks on the foredeck (crew.js keeps the crew off it), in three steps that narrow with its bow and
+    // the deck: each stays inside the walkable deck at its forward end, so a walker coming aft from the bow can always step
+    // round it (one full-width box to z 9.95 trapped the player forward of it). tests/fleet/ketch-tender.mjs walks it.
+    boxes: [{ x: 0.82, z0: 6.3, z1: 8.9 }, { x: 0.62, z0: 8.9, z1: 9.5 }, { x: 0.35, z0: 9.5, z1: 9.95 }],
     smoker: { x: 1.22, z: -0.8 },   // her smoker (its middle) on the port side deck by the wheelhouse, a hand's breadth off its side (clear of the stowed sweeps)
     fenders: [0.5, 4.7, 8.8],   // (clear of her sweeps' looms: tests/row/clear.mjs)
     post: 0.8, plateY: 0.62,   // her rudder stock shows under the counter; her name sits high on her short transom
-    rudderK: 1.3,
+    rudderK: 1.3,   // her rudder hangs on the heel of her long keel (hulls.js OWN_KEELS) and stops at its foot (drawn only; ship.js reads keelK for the blade elsewhere)
     // her tender, the ship's boat (ship.js buildShipsBoat, shipsboat.js): the dinghy on chocks on her foredeck, its stern just
     // forward of the mainmast's fife rail and its bow over the windlass (tests/fleet/ketch-tender.mjs measures the gaps), lowered to port
-    shipsBoat: { small: 'dinghy', z: 8.1, clear: 0.42, side: 1, chocks: [-0.95, 0.8] },   // her rudder hangs on the heel of her long keel (hulls.js OWN_KEELS) and stops at its foot (drawn only; ship.js reads keelK for the blade elsewhere)
+    shipsBoat: { small: 'dinghy', z: 8.1, clear: 0.42, side: 1, chocks: [-0.95, 0.8] },
   },
   // her cabin below the deckhouse (cabins.js SPECS): standing headroom, the saloon aft, the lab bench on the forward bulkhead
   cabin: { sole: -0.6, za: 2.36, zf: 5.1, xs: 0.55, seat: -0.19, shelf: 0.26, berth: -0.15, ladder: 0.12, hatch: 0.58, walkZ1: 4.5 },

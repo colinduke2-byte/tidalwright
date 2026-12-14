@@ -114,7 +114,7 @@ check(!!model.root.getObjectByName('ship-boat') && !names.has('ketchtender'), 'h
 check(meshes > 10 && !bad, `built with every part (${meshes} meshes, none with a bad number)`);
 check(UP_KEYS.every((k) => partFits(K, k)), 'every part fits her');
 { const sb = new THREE.Box3().setFromObject(model.root.getObjectByName('ship-boat'));
-  check(G.boxes.some((b) => b.z0 <= sb.min.z && b.z1 >= sb.max.z && b.x >= sb.max.x), `the crew walk round her tender (z ${sb.min.z.toFixed(2)} to ${sb.max.z.toFixed(2)})`); }
+  check(G.boxes.some((b) => b.z0 <= sb.min.z) && G.boxes.some((b) => b.z1 >= sb.max.z), `the crew's boxes reach from end to end of her tender (z ${sb.min.z.toFixed(2)} to ${sb.max.z.toFixed(2)}; tests/fleet/ketch-tender.mjs walks round it)`); }
 
 // ── below ──
 { const plain = CAB.buildInterior(K, {}), bunk = CAB.buildInterior(K, { bunk: 1, livewell: 1, icebox: 1 });

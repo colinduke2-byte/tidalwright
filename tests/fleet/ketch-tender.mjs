@@ -40,7 +40,22 @@ if (sb) {
   const bb = new THREE.Box3().setFromObject(sb), main = G.masts[1];
   check(bb.min.z > main.z + 0.3 && bb.max.z < G.bow - 1.5, `on her foredeck, forward of the mainmast (z ${bb.min.z.toFixed(2)} to ${bb.max.z.toFixed(2)}, the mast at ${main.z})`);
   check(bb.max.x < 0.8 && bb.min.x > -0.8, `on her middle line, inside the crew's box (half breadth ${bb.max.x.toFixed(2)} m)`);
-  check(G.boxes.some((b) => b.x >= bb.max.x && b.z0 <= bb.min.z && b.z1 >= bb.max.z), 'the crew walk round it (crew.js boxes)');
+  // the crew's boxes cover every point of it (they step with its bow), and a walker gets round it both ways
+  { const inv = new THREE.Matrix4().copy(model0.root.matrixWorld).invert(), v = new THREE.Vector3(); let out = null;
+    sb.traverse((o) => { if (!o.isMesh || out) return; const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count && !out; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        if (!G.boxes.some((b) => v.z >= b.z0 && v.z <= b.z1 && Math.abs(v.x) <= b.x)) out = [+v.x.toFixed(2), +v.z.toFixed(2)]; } });
+    check(!out, 'the crew\'s boxes (crew.js) cover all of it', out); }
+  { const CREW = await import('../../crew.js'); CREW.setDeck(G.deck);
+    const walk = (from, to, dt) => { const p = { ...from }; for (let i = 0; i < 10 / dt; i++) {
+      const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz); if (d < 0.05) break;
+      p.x += dx / d * 1.7 * dt; p.z += dz / d * 1.7 * dt; CREW.constrain(p); } return p; };
+    for (const dt of [1 / 30, 1 / 60, 1 / 144]) for (const s of [1, -1]) {
+      const a = walk({ x: 0, z: G.deck.zmax - 0.3 }, { x: s * 1.2, z: 5.5 }, dt);
+      check(a.z < 6.2, `from the bow aft past it to ${s > 0 ? 'port' : 'starboard'} (${Math.round(1 / dt)} fps): reaches z ${a.z.toFixed(2)}`);
+      const f = walk({ x: s * 1.2, z: 5.5 }, { x: 0, z: G.deck.zmax - 0.3 }, dt);
+      check(f.z > G.deck.zmax - 0.5, `and forward again to the bow (reaches z ${f.z.toFixed(2)})`); }
+    CREW.setDeck(null); }
   // the gaps: every triangle of the tender against the parts round it, with the clip test's own geometry code
   const src = readFileSync(new URL('../ship/clip.mjs', import.meta.url), 'utf8');
   const block = src.slice(src.indexOf('  // Parts fixed to one another on purpose'), src.indexOf('  const out = [];'));

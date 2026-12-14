@@ -505,6 +505,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   // or you are out in her tender (shipsboat.js: state.g.shipsBoat holds where she lies at anchor) within m metres of her.
   KETCH_NOW.near = (m) => {
     if (TIERS[S.tier].id === KETCH.id) return aboard() || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) < m;
+    if (mode() !== 'solo') return false;   // the ship's boat is for solo games (shipsboat.js): no saved tender counts in co-op
     const sb = state.g && state.g.shipsBoat, t = sb && TIERS[sb.tier | 0];
     return tenderNear(sb, t && t.id, player.position.x, player.position.z, m);
   };
