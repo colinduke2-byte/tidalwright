@@ -125,7 +125,7 @@ Unfinished work saved on GitHub, to review and merge:
 - Paint tab has both "Deck and lights" (boatlooks.js) and "Deck lights" (ownership.js): merge into one group.
 - Black Step cliff dive is 10 m, the draft says 22 m; Emberpeak's lava coast only reaches about 9 m. Decide on a taller sea stack or keep 10 m.
 - Root Bridge dive deck: the bank under its front is dry at low tide.
-- Star-path stones have no collision (you can walk through them) (DONE in Phase 8, contests: each stone is a box in `world.boxes`); no Wayfinder milestones or old-fisher lines for them yet; Gullhaven "stack in the notch" line-up unchecked.
+- Star-path stones have no collision (you can walk through them) (DONE in Phase 8, contests: each stone is a box in `world.boxes`); no Wayfinder milestones or old-fisher lines for them yet; Gullhaven "stack in the notch" line-up unchecked (DONE in Phase 9, wip/p9-wayfinder: Gullhaven had no stack and no notch on the approach, so leadmarks.js adds both; see the Wayfinder milestones section below).
 - The racing yacht is kept out of the Grandmother spur by 0.07 m (spur narrowed from 4.9 to 4.86 m half width).
 - tests/spray/shots.mjs "rain-rings-light: the rings show in the frame (0 px)" fails, also before the fix round. DONE in Phase 8 (contests): the rain rings now favour the way the camera looks (`rainAngle` in spray-rules.js), so a light rain still shows rings in the frame; it passed again on a rerun before the change, so the 0 px was luck of the ring placement.
 - Creative/normal coin rule in co-op is tested only as a pure function; no two-peer browser test. (Still open: contests pay no coins in Creative, tested only as a pure rule.)
@@ -249,7 +249,7 @@ Unfinished work saved on GitHub, to review and merge:
 
 ## Gameplay leftovers (wip/p9-gameplay, 14 December 2026)
 - Landed: endangered fish are catch and release only (fight.js ENDANGERED; the prickly redfish was a keeper before), with "Endangered" and "Not for sale" lines in the journal; the tiger shark bites best on a fish head with chum out at dusk (tackle.js TARGETED); a trader's sale or purchase moves that island's market supply (economy.js traded); the plain economy sim now models the game's line waits and the applied tables (hour 20: 3,029, inside the 5% band; hour 50: 3,860); Wayfinder star paths (read a stone, sail its leg within 2 days, landfall at the island cut on it; the first by night is "A line through dark"); co-op: a garden pick that never reached the guest goes back in the garden, anyone may haul a friend's ready pot (the owner's game hauls it and keeps the catch), the bunk's prompt says you wait for the others.
-- Choices made where the design was open: hammerhead stays look-only (it never bites); star paths count only in Wayfinder mode, like landfalls; a friend's hauled catch goes to the owner's bag, then hold; the other draft Wayfinder milestones (Home by the sun, Swell under cloud, Stack in the notch, Two signs agree) are not stone paths and are still open.
+- Choices made where the design was open: hammerhead stays look-only (it never bites); star paths count only in Wayfinder mode, like landfalls; a friend's hauled catch goes to the owner's bag, then hold; the other draft Wayfinder milestones (Home by the sun, Swell under cloud, Stack in the notch, Two signs agree) are not stone paths and are still open (DONE in Phase 9, wip/p9-wayfinder).
 - Browser checks owed on Colin's PC: tests/coophome/coop.mjs (two players: garden pick, a friend's pot, the bunk card below deck), tests/wayfinder/carvings-browser.mjs plus one star path sailed by night, tests/traders/ (browser), tests/pet/pet.mjs (5 checks failing on main before this branch), the journal page view, demo-check, perf and eloop.
 
 ## Rogue waves and waterspouts (wip/p9-storms, from wip/p8-storms, merged 14 December 2026, for Demo 9.4)
@@ -629,3 +629,35 @@ Left, for Colin to decide:
   are CC BY-SA (left out), and xeno-canto now needs an account. The laughing gull (CC BY 3.0) is checked and waiting; see
   docs/SOUND-CREDITS.md. Decided 14 December 2026: Colin chose to keep the code-made sounds and use no share-alike
   (CC BY-SA) recordings.
+
+## Wayfinder milestones (wip/p9-wayfinder, 14 December 2026)
+- Landed: the four draft milestones that are not star paths (docs/drafts/phase7-wayfinder.md section 4), earned once each in
+  Wayfinder mode, saved as the game day in state.g.wayfind.miles (old saves load as before), each with its old fisher line, a
+  toast and a line on the Wayfinder journal page ("Milestones: n of 4"). Pure rules in wayfinder.js (noteReading after each U
+  reading, mileStep every half second); numbers in WAYFINDER.
+  - Home by the sun: get 2 km off Driftwood Key, read a sun with a direction with U, then in a later reading see the Key,
+    and sail her in to land (fast travel home does not count).
+  - Swell under cloud: read the swell with U while cloud hides the sun (or the stars at night), keep it within 30 degrees
+    of the same place on the hull for 1 km of way made under that cloud (20 s off it loses the line; reading again to check
+    keeps the way made), then read the signs
+    under an open sky and see land named.
+  - Stack in the notch: Gullhaven had nothing to line up (no stack on the approach, and the skyline over the combe is a
+    dome), so leadmarks.js adds a whitewashed daymark on the bay-head shingle and a white board with a black V on a 7 m post
+    on the hill above the school, both on the harbour's centre line (clear water 7 m and deeper from 70 m off the beach out
+    to 1.8 km). By day, come in on the line from up to 1.5 km, let the stack slide out from under the notch (one hint), bring
+    it back and keep it there to within 250 m. The angle between them is what counts, as on a real leading line.
+  - Two signs agree: at dusk, read birds flying home to the Lantern Cays while the cays are not in sight; within half a day
+    read the cays themselves, or, after dark, their light. readSigns now names the light (two white flashes every ten
+    seconds) once it is relit, from up to 9 km, less in fog.
+- By day the sun is hidden only at cloud 0.85 and over (readSigns as it was), which comes with storm weather; at night
+  cloud over the stars is enough. A co-op guest reads the host's lighthouse.
+- Choices made where the design was open: progress inside a try lives in memory only (a load starts the try again); 2 km
+  off the Key for "away"; 1 km for the swell; the light counts as the second sign; the leading marks are drawn within 4 km.
+- Checked without a browser: tests/wayfinder/milestones-node.mjs (each milestone and its failures, the marks' sites against
+  the real ground and Gullhaven's layout, the save), modes-node, paths-node, carvings-node, achievements unlocks,
+  econ modes-test, tests-lint; sailing trace IDENTICAL.
+- Browser checks owed on Colin's PC: sail into Gullhaven by day and look at the white stack and the notch board from 1.5 km,
+  500 m and the quay (do they read as a leading line, does anything clip the street, the lamp or the school, do they sit on
+  the ground); earn each milestone in Wayfinder mode (toast, fisher line, journal page); the Lantern Cays light line after
+  dark once relit; tests/wayfinder/carvings-browser.mjs and tests/modes/modes-browser.mjs; tests/perf/views.mjs on the
+  Gullhaven approach (two small meshes, about 320 triangles); demo-check and eloop (zero console errors).
