@@ -35,12 +35,13 @@ for (let t = 0; t < RIG.length; t++) {
 // the barque's saloon: her chart house roof stands 3 m over the sole, so a deckhead closes it lower, the chart still on the step forward
 {
   const t = tierOf('barque'), cab = CAB.buildInterior(t, { bunk: 1 }), P = cab.plan, head = P.yc - P.sole;
+  ok(RIG.every((G, k) => k === t || !CAB.cabinSpec(k) || !CAB.buildInterior(k, {}).plan.well), 'only the barque has a deckhead under her roof');
   ok(head > 2.3 && head < 2.7, `barque: headroom under the deckhead ${head.toFixed(2)} m (not the 3 m up to the roof)`);
   const deckZr = P.yStep;
   let chart = null; cab.group.traverse((o) => { if (o.name === 'cabin-chart') chart = o; }); const cy = chart ? chart.position.y : NaN;
   ok(chart && Math.abs(chart.position.z - P.zr) < 0.05 && cy - 0.18 >= deckZr + 0.05 && cy + 0.18 <= P.yc - 0.05, `barque: the chart fits on the step between the deck forward (${deckZr.toFixed(2)}) and the deckhead (${P.yc.toFixed(2)}) at ${cy.toFixed(2)}`);
   const parts = partsOf(cab);
-  ok(parts.has('cabin-skylight') && P.cuts.boxes.some((b) => b[2] > P.top), `barque: the companionway and the skylight come down through it in wells`);
+  ok(P.well && parts.has('cabin-skylight') && P.light.opens.filter((o) => o.z1 <= P.zr).every((o) => o.y > P.top), `barque: the companionway and the skylight come down through it in wells, the daylight in at the roof`);
 }
 // the key strip's wording, from the plan hook
 { const p = { rooms: [{ name: 'saloon' }, { name: "fo'c'sle" }], door: { kind: 'door' } }; FIT.planFit(p); ok(p.where === "saloon, the fo'c'sle through the door forward", `the key strip: "${p.where}"`); }

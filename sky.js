@@ -232,12 +232,15 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
     g.add(cap, base, gl); group.add(g);
     return new THREE.Vector3(x, y + 0.22, z);
   }
+  // The lantern halos below (hut, dock, fire, your boat) were never on screen: the line that added them to the scene had
+  // slipped into a comment. They stay off (HALOS) until they have been looked at by night; the anchored ship's has its own.
+  const HALOS = false;
   const sprites = [];
-  function makeGlow(size, color) {
+  function makeGlow(size, color, show = HALOS) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     s.scale.setScalar(size); s.renderOrder = 5;   // always visible (opacity 0 by day) so it never compiles mid-game
-    group.add(s); sprites.push(s);
+    if (show) { group.add(s); sprites.push(s); }
     return s;
   }
 
@@ -269,7 +272,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
   const boatPos = new THREE.Vector3();
   // the ship left at anchor while you row her boat (shipsboat.js writes SHARED.anchorLamp: where her lantern is, how lit):
   // her own halo and a pool of light on the water and her deck, in the shared slot 5 while nobody else has it
-  const shipGlow = makeGlow(2.2, WARM); sprites.pop();   // (its opacity follows her lantern, not the sky's lamp level)
+  const shipGlow = makeGlow(2.2, WARM, false); group.add(shipGlow);   // (not in sprites: its opacity follows her lantern, not the sky's lamp level)
   let shipMine = false;
 
   // ---- bioluminescent sparks around a swimmer or diver (a small fixed pool of points)
@@ -389,7 +392,7 @@ export function createSky({ scene, renderer, camera, sun, hemi, ocean, world, st
         const free = !(SHARED.lampHold && SHARED.lampHold[SLOT.ship]) && (shipMine || P5.w === 0);
         if (k && free) { setLamp(SLOT.ship, A.pos, 8, WARM, 1.6 * k * flick); shipMine = true; }
         else if (shipMine && !free) shipMine = false;   // (someone else took it)
-        else if (shipMine) { setLamp(SLOT.ship, A.pos || boatPos, 0, WARM, 0); shipMine = false; }
+        else if (shipMine) { setLamp(SLOT.ship, boatPos, 0, WARM, 0); shipMine = false; }
       }
 
       // Diver's lamp: underwater at night, a soft cool pool around the diver.

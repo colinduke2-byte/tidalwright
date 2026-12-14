@@ -493,7 +493,7 @@ export function buildInterior(tier, up = {}) {
   }
   // house walls with the portholes cut out (a planar shape in z, y, leaning with the wall)
   const ports = tier ? (h.ports || []) : [0.05, 0.9], py = tier ? top - 0.21 : 0.99, PR = 0.092;
-  const portsIn = ports.filter((z) => z > za + 0.12 && z < zr - 0.12);
+  const portsIn = ports.filter((z) => z > za + 0.12 && z < zr - 0.12 && py + PR < yc - 0.03);   // (not above a deckhead)
   for (const sx of [1, -1]) {
     const s = new THREE.Shape(); const n = 10;
     s.moveTo(za, yd(za) - 0.012); for (let i = 1; i <= n; i++) { const z = lerp(za, zr, i / n); s.lineTo(z, yd(z) - 0.012); }
@@ -902,8 +902,9 @@ export function buildInterior(tier, up = {}) {
   }
   // ── the second compartment's daylight: its deck hatch (a frosted light in the deckhead with its coaming) or deck prisms ──
   const opens = [];   // { cx, hx (negative: no sun patch), z0, z1, y, rz0, rz1, w, drop }
-  opens.push({ cx: 0, hx: xo, z0: h.z0, z1: hz1, y: yc + 0.2, rz0: za - 1, rz1: zf + 0.004, w: 0.75, drop: yc + 0.2 - sole });
-  if (sky) opens.push({ cx: 0, hx: skr, z0: skz - skr, z1: skz + skr, y: yc + 0.14, rz0: za - 1, rz1: zf + 0.004, w: 0.5, drop: yc + 0.14 - sole });
+  const yo = well ? top - yc : 0;   // (under a deckhead the openings are up at the roof)
+  opens.push({ cx: 0, hx: xo, z0: h.z0, z1: hz1, y: yc + yo + 0.2, rz0: za - 1, rz1: zf + 0.004, w: 0.75, drop: yc + yo + 0.2 - sole });
+  if (sky) opens.push({ cx: 0, hx: skr, z0: skz - skr, z1: skz + skr, y: yc + yo + 0.14, rz0: za - 1, rz1: zf + 0.004, w: 0.5, drop: yc + yo + 0.14 - sole });
   if (F) {
     B.tag('cabin-forehatch');
     const lights = [];
@@ -949,7 +950,7 @@ export function buildInterior(tier, up = {}) {
   let dLo = 9, dHi = -9; for (let z = za; z <= zr; z += 0.1) { dLo = Math.min(dLo, deckAt(z)); dHi = Math.max(dHi, deckAt(z)); }
   const deckCut = [wb - 0.035, dLo - 0.15, dHi + 0.012, za - 0.02, zr + 0.01];
   const plan = {
-    tier, sit: !!S.sit, sole, za, zf, zr, yc, top, bunk, sky, yStep: yd(zr),   // (yStep: the deck's underside at the step forward of the roof)
+    tier, sit: !!S.sit, sole, za, zf, zr, yc, top, well, bunk, sky, yStep: yd(zr),   // (well: a deckhead under the roof; yStep: the deck's underside at the step forward of it)
     walk: { x: Math.max(0.02, xs - BODY - 0.02), z0: zFoot, z1: S.sit ? zFoot : (S.walkZ1 ?? zf - 0.25) },
     blocks: [],
     camBox: { x: S.sit ? 0.35 : Math.max(0.3, xWall(yc - 0.1, (za + zr) / 2) - 0.1), y0: sole + (S.sit ? 0.6 : 0.95), y1: yc - 0.07, z0: za + 0.08, z1: (S.sit ? zf : zr) - 0.08 },
@@ -960,7 +961,7 @@ export function buildInterior(tier, up = {}) {
     room: S.room || 'cuddy',
     spots: [],
     lamps,
-    light: { hatch: V(0, yc + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
+    light: { hatch: V(0, yc + yo + 0.25, (h.z0 + hz1) / 2), sky: sky ? V(0, yc + yo + 0.1, skz) : null, opens: opens.slice(0, OPENS) },
     rooms: [{ name: S.room || (S.sit ? 'cuddy' : 'cabin'), z0: za, z1: zf }].concat(F ? (F.part ? [{ name: F.name, z0: zf, z1: F.part.z, seen: true }, { name: F.part.name, z0: F.part.z, z1: zx, seen: true }] : [{ name: F.name, z0: zf, z1: zx, seen: true }]) : []),
     door, zx,
     cuts: {

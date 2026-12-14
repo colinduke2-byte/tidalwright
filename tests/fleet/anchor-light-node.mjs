@@ -20,7 +20,7 @@ const P5 = SHARED.lampPos.value[5], C5 = SHARED.lampCol.value[5];
 const at = new THREE.Vector3(40, 4.2, 25);
 const run = (h, k, n = 2) => { hour = h; SHARED.anchorLamp = k == null ? null : { pos: at.clone(), k }; for (let i = 0; i < n; i++) sky.update(1 / 30, new THREE.Vector3()); };
 
-check(halos().length === 2, `the lantern halos are in the scene (${halos().length}: your boat's and the anchored ship's)`);
+check(halos().length === 1, `the anchored ship's halo is in the scene (${halos().length} halo: the others wait for a look by night)`);
 run(12, 0);
 check(halos().every((s) => s.material.opacity < 0.01) && P5.w === 0, 'at noon: no halo and slot 5 is free');
 run(0, 1);
