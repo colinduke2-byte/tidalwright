@@ -25,6 +25,16 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const C = (h) => new THREE.Color(h);
+// Reef zoning numbers (Phase 9, workstream D: zones from beach to wall, sand halos, the crest line for the surf)
+export const REEFZONE = {
+  haloW: [2.2, 0.55],   // sand halo round a lagoon head or patch reef: width in m = base + this times the head's radius
+  haloPaint: 0.85,      // how far the halo paints the floor toward clean sand (0..1)
+  haloGrass: 0.3,       // no turtle grass where the halo is at least this strong (reef.js and world.js scenery)
+  crestS: -19,          // the crest top sits this many m landward of the fore-reef edge (see foreReef: hC peaks at s = -19)
+  crestPhi: [2.7, 4.3],     // the crest runs along this arc of the reef frame (radians; PI faces the open sea)
+  crestW: 0.6,          // crestLine() keeps only points where the fore-reef shaping is at least this strong
+  crestStep: 2,         // spacing of crestLine() points, m
+};
 
 // ---------- seeded random + gradient noise (own tables, independent of world.js) ----------
 function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -44,10 +54,10 @@ function N(x, y) {
 // =====================================================================================================
 // Frame: elliptical polar coordinates around the reef centre. phi = 0 points +z (north), PI points south (open sea).
 // s = metres seaward of the reef edge, u = metres along it. The fore reef (crest, spurs, wall) faces south,
-// in the sector phi 2.6..4.3; the wreck lies outside it, to the south-east.
+// in the sector phi 2.6..4.3 (the crest line for the surf: REEFZONE.crestPhi); the wreck lies outside it, to the south-east.
 export function planReef({ REEF, wreck, baseHeight, reefMask }) {
   const cx = REEF.x, cz = REEF.z, RX = REEF.rx, RZ = REEF.rz;
-  const BB = { x0: cx - RX * 1.9, x1: cx + RX * 1.9, z0: cz - RZ * 2.7, z1: cz + RZ * 1.2 };
+  const BB = { x0: cx - RX * 2.4, x1: cx + RX * 1.9, z0: cz - RZ * 3.0, z1: cz + RZ * 1.2 };   // covers all of weightAt > 0, so no terrain step at the box edge
   const F = { s: 0, u: 0, phi: 0, w: 0, sw: 0, sp: 0 };
   const edgeAt = (phi) => 1.0 + 0.06 * N(phi * 2.1 + 5.3, 1.7) + 0.025 * N(phi * 7.3 + 1.1, 4.2);
   const RmAt = (phi) => Math.hypot(RX * Math.sin(phi), RZ * Math.cos(phi));
@@ -125,6 +135,7 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     },
     // terrain colour tweaks (called before world.js fades colour with depth)
     paint(x, z, h, ny, out) {
+      if (halos) { const hv = halos(x, z); if (hv > 0) out.lerp(SAND, hv * REEFZONE.haloPaint); }   // bare sand ring round each head (grazing halo)
       if (x < BB.x0 || x > BB.x1 || z < BB.z0 || z > BB.z1) return;
       const da = Math.hypot(x - arch.x, z - arch.z);
       if (da < arch.r) out.lerp(SAND, (1 - sm(4, arch.r, da)) * 0.7);
@@ -139,9 +150,24 @@ export function planReef({ REEF, wreck, baseHeight, reefMask }) {
     },
     // solid rock heads on top of the terrain (set by buildReef); world.groundAt = max(terrain, heads)
     solidTop(x, z, h) { return solids ? solids(x, z, h) : h; },
+    // the crest line, for the surf (workstream C): points along the top of the crest, landward edge of the spurs,
+    // { x, z, y: crest top height, gap: 0..1 (1 = a surge channel, no breaking), nx, nz: unit normal toward open sea }
+    crestLine(step = REEFZONE.crestStep) {
+      const pts = [], p = {}; step = Math.max(0.25, Number(step) || REEFZONE.crestStep);
+      for (let phi = REEFZONE.crestPhi[0]; phi <= REEFZONE.crestPhi[1] + 1e-9; phi += step / RmAt(phi)) {
+        pointAt(phi, REEFZONE.crestS, p); frame(p.x, p.z); if (weightAt(p.x, p.z) < REEFZONE.crestW) continue;
+        const u = phi * 50, gap = sm(0.28, 0.5, N(u * 0.045 + 11, 3.3));
+        const ex = Math.sin(phi) / RX, ez = Math.cos(phi) / RZ, l = Math.hypot(ex, ez);
+        pts.push({ x: p.x, z: p.z, y: plan.relief(p.x, p.z, baseHeight(p.x, p.z)), gap, nx: ex / l, nz: ez / l });
+      }
+      return pts;
+    },
+    // sand halo strength 0..1 at (x, z): 1 on the bare ring round a head, fading at its rim (set by buildReef)
+    halo(x, z) { return halos ? halos(x, z) : 0; },
   };
-  let solids = null;
+  let solids = null, halos = null;
   plan.setSolids = (fn) => { solids = fn; };
+  plan.setHalos = (fn) => { halos = fn; };
   return plan;
 }
 const SAND = C('#f3e2b8'), SAND_DEEP = C('#d8cfb4'), CORALLINE = C('#d99aa6'), CREST = C('#c9b48a');
@@ -774,6 +800,29 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
     return h;
   };
   plan.setSolids(solidTop);
+
+  // sand halos: a ring of bare sand round each lagoon head and patch reef, where grazers keep the grass down.
+  // Worked out from the domes alone (no rng calls), so the layout that follows stays as it was.
+  const halos = [];
+  for (const d of domes) {
+    if (!d.head) continue;
+    let rh = d.rMax;
+    for (const e of domes) { const dd = Math.hypot(e.x - d.x, e.z - d.z); if (e !== d && dd < d.r * 1.7) rh = Math.max(rh, dd + e.rMax); }
+    halos.push({ x: d.x, z: d.z, rh, w: REEFZONE.haloW[0] + REEFZONE.haloW[1] * d.r, sd: d.sd });
+  }
+  const HC = 8, hIdx = new Map();
+  halos.forEach((hl, i) => { const R2 = hl.rh + hl.w * 1.3; for (let gz = Math.floor((hl.z - R2) / HC); gz <= Math.floor((hl.z + R2) / HC); gz++) for (let gx = Math.floor((hl.x - R2) / HC); gx <= Math.floor((hl.x + R2) / HC); gx++) { const k = gx * 92821 + gz; if (!hIdx.has(k)) hIdx.set(k, []); hIdx.get(k).push(i); } });
+  const haloAt = (x, z) => {
+    const l = hIdx.get(Math.floor(x / HC) * 92821 + Math.floor(z / HC)); if (!l) return 0;
+    let v = 0;
+    for (const i of l) {
+      const hl = halos[i], dx = x - hl.x, dz = z - hl.z, d = Math.hypot(dx, dz); if (d > hl.rh + hl.w * 1.3) continue;
+      const a = Math.atan2(dx, dz), w = hl.w * (1 + 0.28 * N(Math.sin(a) * 1.4 + hl.sd, Math.cos(a) * 1.4 - hl.sd));
+      v = Math.max(v, 1 - sm(hl.rh + w * 0.6, hl.rh + w, d));
+    }
+    return v;
+  };
+  plan.setHalos(haloAt);
   mark('heads');
 
   // ---------------- structure mesh: heads, arch, cave, ledges, overhangs, crevices ----------------
@@ -1121,6 +1170,8 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   }
   { const keep = []; for (const s of anchors.sand) if (keep.every((k) => Math.hypot(k.x - s.x, k.z - s.z) > 5)) keep.push(s); anchors.sand = keep; }
 
+  // no turtle grass on the halos (filtered after placement so the rng stream, and so the layout, is unchanged)
+  KINDS.grass.items = KINDS.grass.items.map((l) => l.filter((it) => haloAt(it.x, it.z) < REEFZONE.haloGrass));
   mark('placement');
   // ---------------- instanced meshes (LOD: near full, far cheap, beyond culled; see LodInstances) ----------------
   const lod = new LodInstances(group, 'reef'), react = [];
@@ -1186,7 +1237,9 @@ export function buildReef(plan, { terrainAt, groundAt, nearDock, wreck, reefMask
   //   caves    [{x,y,z,r,nx?,nz?,overhang?}]  open water inside the cave (nx,nz = mouth direction) and under overhangs
   //   arches   [{x,y,z,r,ax,az,clearance}]    the swim-through: centre of the passage, axis (ax,az) along the span
   //   wall     [{x,y,z,nx,nz}]      points on the drop-off face at 9.5 m, with the outward direction
-  return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave };
+  return { group, update, setView, lod, collide, solidAt, anchors, colliders, stats, solidTop, arch, cave,
+    crestLine: (step) => plan.crestLine(step).map((p) => { p.y = terrainAt(p.x, p.z); return p; }),   // for the surf (workstream C)
+    halo: plan.halo };
 }
 
 // =====================================================================================================
