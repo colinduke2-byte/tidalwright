@@ -23,6 +23,40 @@ import * as THREE from 'three';
 import { sliceMs } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 
+// Real sizes for the coral kit (Phase 9, wave 2): the tallest and widest a colony grows on these reefs, in metres.
+// Every kind's scale is capped so its real shape (stretch included) stays inside these; KIT_BIG is for the one-off
+// signature colonies (a grand brain, a giant star buttress). Checked by tests/coral/kit-node.mjs.
+export const KIT_SIZE = {   // kind: [tallest, widest]
+  brain: [1.2, 2.4], staghorn: [1.5, 2.5], elkhorn: [1.6, 3.5], plate: [1.0, 2.0], pillar: [2.8, 1.5], finger: [0.7, 1.0],
+  lettuce: [0.8, 1.2], star: [1.6, 3.0], fire: [0.8, 1.0], fan: [1.5, 1.8], whip: [2.0, 1.2], anemone: [0.5, 0.6],
+  carpet: [0.1, 0.3], zoanthid: [0.15, 2.0], barrel: [1.8, 1.8], tube: [1.5, 1.0], vase: [0.5, 0.5], rope: [1.0, 2.0],
+  encrust: [0.15, 2.0], coralline: [0.15, 2.0], grass: [0.8, 0.8], pen: [0.5, 0.3], black: [2.0, 1.5], cup: [0.25, 1.0],
+  bleached: [1.5, 3.0], dead: [1.0, 2.0], rubble: [0.2, 2.4],
+};
+export const KIT_BIG = { brain: [1.8, 3.6], star: [3.0, 6.0], elkhorn: [2.0, 4.5], barrel: [2.4, 2.4] };
+// Which kinds lead each reef type (a site's three dominants come from its own list) and which signature feature
+// each type can carry. Missing kinds are only ever ones outside the type's list.
+export const HABITAT_DOMINANT = {
+  fringing: ['elkhorn', 'star', 'brain', 'fire', 'staghorn'],
+  barrier: ['elkhorn', 'fire', 'star', 'brain', 'fan'],
+  patch: ['star', 'brain', 'finger', 'staghorn', 'fan', 'whip'],
+  pinnacle: ['fan', 'whip', 'barrel', 'plate', 'black', 'tube', 'rope'],
+  lagoon: ['staghorn', 'finger', 'star', 'brain', 'lettuce'],
+  mesophotic: ['plate', 'black', 'barrel', 'fan', 'vase'],
+  spurgroove: ['star', 'brain', 'elkhorn', 'fan', 'whip', 'staghorn'],
+  cave: ['cup', 'rope', 'encrust', 'tube', 'vase', 'star'],
+};
+export const HABITAT_SIGNATURE = {
+  fringing: ['elkhornStand', 'staghornMaze', 'grandBrain', 'pillarField'],
+  barrier: ['elkhornStand', 'fanGate', 'grandBrain'],
+  patch: ['grandBrain', 'giantStar', 'pillarField', 'staghornMaze'],
+  pinnacle: ['fanGate', 'barrelGrove', 'gardenOfWhips'],
+  lagoon: ['staghornMaze', 'pillarField', 'grandBrain'],
+  mesophotic: ['barrelGrove', 'fanGate', 'gardenOfWhips'],
+  spurgroove: ['gardenOfWhips', 'fanGate', 'giantStar', 'elkhornStand'],
+  cave: ['barrelGrove', 'fanGate', 'giantStar'],
+};
+
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -357,7 +391,7 @@ function coralline(seed) {   // pink coralline algae: a thin crust with knobby r
   return b;
 }
 function seaGrass(seed) {
-  const b = new GB(seed), r = b.rng, dark = C('#3f8a4a'), light = C('#b9e07a'), tc = new THREE.Color();
+  const b = new GB(seed), r = b.rng, dark = C('#3e6b3a'), light = C('#8fa860'), tc = new THREE.Color();
   for (let i = 0, nb = lq(9, 5); i < nb; i++) {
     const a = r() * TAU, d = r() * 0.35, yaw = r() * TAU, h = 0.4 + r() * 0.55, lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5, c = [], sd = [], hw = [];
     for (let j = 0, ns = lq(3, 1); j <= ns; j++) { const s = j / ns; c.push(new V3(Math.sin(a) * d + lx * s * s, s * h, Math.cos(a) * d + lz * s * s)); sd.push(new V3(Math.cos(yaw), 0, -Math.sin(yaw))); hw.push(0.05 * (1 - s * 0.6)); }
@@ -410,39 +444,45 @@ function deadStag(seed) {   // a dead staghorn thicket: broken stubs furred with
 }
 
 // =====================================================================================================
-// 2. The kit: 27 Caribbean kinds. h = height at scale 1, foot = footprint radius at scale 1 (keeps big corals apart),
-//    s = scale range, col = collider for big ones ({ r, y } as fractions of the scale), small = fades in closer.
+// 2. The kit: 27 Caribbean kinds. h, w = tallest and widest at scale 1 with the most stretch (measured from the
+//    shapes), foot = footprint radius at scale 1 (keeps big corals apart), s = scale range (inside KIT_SIZE),
+//    col = collider for big ones ({ r, y } as fractions of the scale), small = fades in closer.
 // =====================================================================================================
 export const CORAL_KINDS = {
-  brain:     { name: 'Brain coral', h: 0.62, variants: [() => brain(51, 10, 1), () => brain(52, 16, 1.35, 0.5)], pal: 'brain', s: [0.4, 1.6], hMax: 1.1, sy: [0.85, 1.25], foot: 0.95, align: 0.8, sink: 0.12, col: { r: 0.9, y: 0.05 } },
-  staghorn:  { name: 'Staghorn coral', h: 1.5, hMax: 1.2, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', s: [0.7, 1.5], foot: 0.55, align: 0.3 },
-  elkhorn:   { name: 'Elkhorn coral', h: 1.1, hMax: 1.4, variants: [() => elkhorn(21, 5), () => elkhorn(23, 6)], pal: 'elk', s: [0.8, 1.7], foot: 0.95, align: 0.35, col: { r: 0.7, y: 0.45 } },
-  plate:     { name: 'Plate coral (Agaricia)', h: 0.7, variants: [() => plateCoral(44, true), () => plateCoral(45, false)], pal: 'plate', s: [0.8, 1.8], foot: 0.9, align: 0.55, sink: 0.04 },
-  pillar:    { name: 'Pillar coral', h: 1.7, variants: [() => pillar(31, 7), () => pillar(32, 11)], pal: 'pillar', s: [0.8, 1.5], hMax: 2.4, sy: [0.9, 1.4], foot: 0.45, align: 0.1, col: { r: 0.35, y: 0.5 } },
-  finger:    { name: 'Finger coral', h: 1.2, hMax: 0.7, variants: [() => finger(211)], pal: 'finger', s: [0.6, 1.2], foot: 0.5, align: 0.4 },
-  lettuce:   { name: 'Lettuce coral', h: 0.6, variants: [() => lettuce(231, 7), () => lettuce(232, 11)], pal: 'lettuce', s: [0.7, 1.5], foot: 0.5, align: 0.6 },
-  star:      { name: 'Star and boulder coral', h: 0.8, hMax: 1.6, variants: [() => starBoulder(61, 1, 0.8), () => starBoulder(63, 5, 1.0)], pal: 'star', s: [0.5, 2.2], foot: 0.9, align: 0.7, sink: 0.15, col: { r: 0.62, y: 0.15 } },
-  fire:      { name: 'Fire coral', h: 0.95, hMax: 0.8, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', s: [0.6, 1.3], foot: 0.5, align: 0.3 },
-  fan:       { name: 'Sea fan', h: 1.4, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', s: [0.45, 1.0], hMax: 1.4, foot: 0.25, align: 0.4, sink: 0.02 },
-  whip:      { name: 'Sea rods and plumes', h: 2.2, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', s: [0.5, 0.9], sy: [0.8, 1.2], hMax: 2.0, foot: 0.15, align: 0.25, occ: false },
-  anemone:   { name: 'Giant Caribbean anemone', h: 0.75, variants: [() => anemone(201)], mat: 'anem', pal: 'anem', s: [0.5, 0.9], foot: 0.45, align: 0.7, host: true },
-  carpet:    { name: 'Sun anemone', h: 0.15, variants: [() => carpetAnemone(202)], mat: 'anem', pal: 'carpet', s: [0.7, 1.3], foot: 0.5, align: 0.9, host: true, small: true },
-  zoanthid:  { name: 'Mat zoanthids', h: 0.1, variants: [() => zoanthids(241), () => zoanthids(242)], pal: 'zoan', s: [0.6, 1.4], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
-  barrel:    { name: 'Giant barrel sponge', h: 1.2, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', s: [0.7, 1.6], hMax: 1.8, foot: 0.6, align: 0.3, col: { r: 0.5, y: 0.45 }, cast: true },
-  tube:      { name: 'Tube sponge', h: 1.3, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', s: [0.7, 1.4], foot: 0.3, align: 0.5 },
-  vase:      { name: 'Azure vase sponge', h: 0.95, variants: [() => vaseSponge(251)], pal: 'vase', s: [0.6, 1.3], foot: 0.4, align: 0.4 },
-  rope:      { name: 'Rope sponge', h: 0.9, variants: [() => ropeSponge(311, 5)], pal: 'rope', s: [0.6, 1.2], foot: 0.35, align: 0.5, occ: false },
-  encrust:   { name: 'Encrusting sponge', h: 0.1, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', s: [0.6, 1.7], sy: [0.8, 1.2], foot: 0.4, align: 1.0, sink: 0.02, small: true, occ: false },
-  coralline: { name: 'Coralline algae', h: 0.08, variants: [() => coralline(261)], pal: 'coralline', s: [0.7, 1.8], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
-  grass:     { name: 'Sea grass', h: 0.9, variants: [() => seaGrass(161)], mat: 'sway', pal: 'grass', s: [0.8, 1.5], foot: 0.3, align: 0.3, small: true, occ: false },
-  pen:       { name: 'Sea pen', h: 0.7, variants: [() => seaPen(271)], mat: 'sway', pal: 'pen', s: [0.7, 1.3], foot: 0.15, align: 0.1, small: true, occ: false },
-  black:     { name: 'Black coral', h: 1.6, variants: [() => blackCoral(281), () => blackCoral(282)], mat: 'sway', pal: 'black', s: [0.8, 1.4], hMax: 2.0, foot: 0.4, align: 0.3 },
-  cup:       { name: 'Orange cup coral', h: 0.2, variants: [() => cupCoral(291)], pal: 'cup', s: [0.6, 1.4], foot: 0.3, align: 0.9, small: true, occ: false },
-  bleached:  { name: 'Bleached coral', h: 1.0, variants: [() => staghorn(14, { trunks: 4, depth: 3, len: 0.42, spread: 0.9 }), () => elkhorn(24, 5), () => brain(53, 12, 1)], pal: 'bleach', s: [0.7, 1.4], foot: 0.7, align: 0.3, glow: 0 },
-  dead:      { name: 'Dead coral', h: 0.8, variants: [() => deadStag(15)], pal: 'dead', s: [0.7, 1.4], foot: 0.6, align: 0.4, glow: 0 },
-  rubble:    { name: 'Coral rubble', h: 0.1, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', s: [0.6, 1.4], foot: 0.6, align: 1.0, sink: 0.02, small: true, occ: false },
+  brain:     { name: 'Brain coral', h: 0.79, w: 3.02, variants: [() => brain(51, 10, 1), () => brain(52, 16, 1.35, 0.5)], pal: 'brain', s: [0.2, 0.79], sy: [0.85, 1.25], foot: 0.95, align: 0.8, sink: 0.12, col: { r: 0.9, y: 0.04 } },
+  staghorn:  { name: 'Staghorn coral', h: 1.37, w: 2.47, variants: [() => staghorn(11, { trunks: 3, depth: 3, len: 0.4, spread: 0.8 }), () => staghorn(13, { trunks: 6, depth: 2, len: 0.45, spread: 1.2, up: 0.1, H: 1.0 })], pal: 'stag', s: [0.47, 1.01], foot: 0.55, align: 0.3 },
+  elkhorn:   { name: 'Elkhorn coral', h: 1.47, w: 3.71, variants: [() => elkhorn(21, 5), () => elkhorn(23, 6)], pal: 'elk', s: [0.44, 0.94], foot: 0.95, align: 0.35, col: { r: 0.7, y: 0.34 } },
+  plate:     { name: 'Plate coral (Agaricia)', h: 1.36, w: 2.58, variants: [() => plateCoral(44, true), () => plateCoral(45, false)], pal: 'plate', s: [0.32, 0.73], foot: 0.9, align: 0.55, sink: 0.04 },
+  pillar:    { name: 'Pillar coral', h: 2.48, w: 1.08, variants: [() => pillar(31, 7), () => pillar(32, 11)], pal: 'pillar', s: [0.6, 1.12], sy: [0.9, 1.4], foot: 0.45, align: 0.1, col: { r: 0.35, y: 0.34 } },
+  finger:    { name: 'Finger coral', h: 1.39, w: 1.43, variants: [() => finger(211)], pal: 'finger', s: [0.25, 0.5], foot: 0.5, align: 0.4 },
+  lettuce:   { name: 'Lettuce coral', h: 0.72, w: 1.11, variants: [() => lettuce(231, 7), () => lettuce(232, 11)], pal: 'lettuce', s: [0.5, 1.08], foot: 0.5, align: 0.6 },
+  star:      { name: 'Star and boulder coral', h: 0.95, w: 2.07, variants: [() => starBoulder(61, 1, 0.8), () => starBoulder(63, 5, 1.0)], pal: 'star', s: [0.33, 1.44], foot: 0.9, align: 0.7, sink: 0.15, col: { r: 0.62, y: 0.13 } },
+  fire:      { name: 'Fire coral', h: 0.89, w: 0.9, variants: [() => fireCoral(221), () => fireCoral(222)], pal: 'fire', s: [0.41, 0.89], foot: 0.5, align: 0.3 },
+  fan:       { name: 'Sea fan', h: 1.52, w: 2.26, variants: [() => seaFan(111, 2.4, 1.0, false), () => seaFan(113, 2.0, 1.1, true)], mat: 'sway', pal: 'fan', s: [0.36, 0.79], foot: 0.25, align: 0.4, sink: 0.02 },
+  whip:      { name: 'Sea rods and plumes', h: 2.07, w: 1.15, variants: [() => seaWhips(101, 6, false), () => seaWhips(102, 5, true)], mat: 'sway', pal: 'whip', s: [0.53, 0.96], sy: [0.8, 1.2], foot: 0.15, align: 0.25, occ: false },
+  anemone:   { name: 'Giant Caribbean anemone', h: 0.94, w: 0.99, variants: [() => anemone(201)], mat: 'anem', pal: 'anem', s: [0.29, 0.53], foot: 0.45, align: 0.7, host: true },
+  carpet:    { name: 'Sun anemone', h: 0.2, w: 1.21, variants: [() => carpetAnemone(202)], mat: 'anem', pal: 'carpet', s: [0.17, 0.24], foot: 0.5, align: 0.9, host: true, small: true },
+  zoanthid:  { name: 'Mat zoanthids', h: 0.11, w: 1.29, variants: [() => zoanthids(241), () => zoanthids(242)], pal: 'zoan', s: [0.58, 1.36], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
+  barrel:    { name: 'Giant barrel sponge', h: 1.27, w: 1.59, variants: [() => barrelSponge(121, false), () => barrelSponge(122, true)], pal: 'barrel', s: [0.49, 1.13], foot: 0.6, align: 0.3, col: { r: 0.5, y: 0.43 }, cast: true },
+  tube:      { name: 'Tube sponge', h: 1.31, w: 0.88, variants: [() => tubeSponge(131, 5), () => tubeSponge(132, 3)], pal: 'tube', s: [0.56, 1.13], foot: 0.3, align: 0.5 },
+  vase:      { name: 'Azure vase sponge', h: 1.07, w: 0.98, variants: [() => vaseSponge(251)], pal: 'vase', s: [0.21, 0.46], foot: 0.4, align: 0.4 },
+  rope:      { name: 'Rope sponge', h: 0.82, w: 1.75, variants: [() => ropeSponge(311, 5)], pal: 'rope', s: [0.57, 1.14], foot: 0.35, align: 0.5, occ: false },
+  encrust:   { name: 'Encrusting sponge', h: 0.11, w: 1.26, variants: [() => encrusting(141, true), () => encrusting(143, false)], pal: 'encrust', s: [0.48, 1.36], sy: [0.8, 1.2], foot: 0.4, align: 1.0, sink: 0.02, small: true, occ: false },
+  coralline: { name: 'Coralline algae', h: 0.12, w: 1.42, variants: [() => coralline(261)], pal: 'coralline', s: [0.49, 1.25], foot: 0.5, align: 1.0, sink: 0.01, small: true, occ: false },
+  grass:     { name: 'Sea grass', h: 0.88, w: 0.76, variants: [() => seaGrass(161)], mat: 'sway', pal: 'grass', s: [0.48, 0.9], foot: 0.3, align: 0.3, small: true, occ: false },
+  pen:       { name: 'Sea pen', h: 0.79, w: 0.33, variants: [() => seaPen(271)], mat: 'sway', pal: 'pen', s: [0.34, 0.63], foot: 0.15, align: 0.1, small: true, occ: false },
+  black:     { name: 'Black coral', h: 1.82, w: 1.05, variants: [() => blackCoral(281), () => blackCoral(282)], mat: 'sway', pal: 'black', s: [0.62, 1.09], foot: 0.4, align: 0.3 },
+  cup:       { name: 'Orange cup coral', h: 0.22, w: 0.79, variants: [() => cupCoral(291)], pal: 'cup', s: [0.48, 1.13], foot: 0.3, align: 0.9, small: true, occ: false },
+  bleached:  { name: 'Bleached coral', h: 1.61, w: 3.37, variants: [() => staghorn(14, { trunks: 4, depth: 3, len: 0.42, spread: 0.9 }), () => elkhorn(24, 5), () => brain(53, 12, 1)], pal: 'bleach', s: [0.45, 0.89], foot: 0.7, align: 0.3, glow: 0 },
+  dead:      { name: 'Dead coral', h: 0.72, w: 1.29, variants: [() => deadStag(15)], pal: 'dead', s: [0.69, 1.38], foot: 0.6, align: 0.4, glow: 0 },
+  rubble:    { name: 'Coral rubble', h: 0.14, w: 1.68, variants: [() => rubble(171), () => rubble(172)], pal: 'rubble', s: [0.61, 1.42], foot: 0.6, align: 1.0, sink: 0.02, small: true, occ: false },
 };
 const KIND_KEYS = Object.keys(CORAL_KINDS);
+// the largest scale that keeps each kind inside its real size (sCap) or its signature size (bigCap)
+for (const key of KIND_KEYS) {
+  const d = CORAL_KINDS[key], [H, W] = KIT_SIZE[key], [bH, bW] = KIT_BIG[key] ?? [H, W];
+  d.sCap = Math.min(H / d.h, W / d.w); d.bigCap = Math.min(bH / d.h, bW / d.w);
+}
 // Caribbean colours: about 80 percent earth tones (ochre, tan, golden and olive brown, mustard, muted purple) and the
 // rest accents (purple fans, yellow tube sponges, red rope sponges, an azure vase, orange cup corals). Water and the
 // dive light do the rest; recipeColour only nudges these a little and never brightens them.
@@ -807,15 +847,16 @@ const THEMES = {   // small shifts by habitat (light and water), never a new col
 };
 const HABITAT = { fringing: 'sunlit', spurgroove: 'sunlit', cave: 'sunlit', barrier: 'surge', patch: 'lagoon', lagoon: 'lagoon', pinnacle: 'deep', mesophotic: 'deep' };
 const SIGNATURE = ['giantStar', 'grandBrain', 'barrelGrove', 'fanGate', 'elkhornStand', 'pillarField', 'gardenOfWhips', 'staghornMaze'];
-/** A reef's recipe from its type and seed: deterministic, different for every seed. */
+/** A reef's recipe from its type and seed: deterministic, different for every seed; its dominant kinds and signature
+ *  come from what grows on that type of reef (HABITAT_DOMINANT, HABITAT_SIGNATURE). */
 export function reefRecipe(type, seed) {
   const r = mulberry(seed * 7919 + 17), pick = (a) => a[(r() * a.length) | 0];
   const themeKey = HABITAT[type] ?? 'sunlit';
   const th = THEMES[themeKey], w = {};
   const pool = KIND_KEYS.filter((k) => !['rubble', 'grass', 'bleached', 'dead', 'anemone', 'carpet'].includes(k));
-  const dominant = [], missing = [];
-  for (let i = 0; i < 3; i++) { const k = pick(pool); if (!dominant.includes(k)) { dominant.push(k); w[k] = 2.4 + r() * 1.6; } }
-  for (let i = 0; i < 2; i++) { const k = pick(pool); if (!dominant.includes(k) && !missing.includes(k)) { missing.push(k); w[k] = 0.05; } }
+  const dominant = [], missing = [], lead = HABITAT_DOMINANT[type] ?? pool, other = pool.filter((k) => !lead.includes(k));
+  for (let i = 0; i < 24 && dominant.length < 3; i++) { const k = pick(lead); if (!dominant.includes(k)) { dominant.push(k); w[k] = 2.4 + r() * 1.6; } }
+  for (let i = 0; i < 2; i++) { const k = pick(other); if (!missing.includes(k)) { missing.push(k); w[k] = 0.05; } }
   for (const k of pool) if (w[k] == null) w[k] = 0.65 + r() * 0.7;
   if (type === 'lagoon') { w.staghorn = (w.staghorn ?? 1) * 2.2; w.lettuce = (w.lettuce ?? 1) * 1.8; w.finger = (w.finger ?? 1) * 1.6; w.anemone = 0.6; w.fan = 0.6; w.whip = 0.8; }
   if (type === 'mesophotic') { w.plate = Math.max(w.plate, 2.5); w.black = Math.max(w.black, 2); }
@@ -823,7 +864,7 @@ export function reefRecipe(type, seed) {
     type, seed, theme: themeKey, dominant, missing, w,
     hue: th.hue + (r() - 0.5) * 0.02, sat: th.sat, light: th.light + (r() - 0.5) * 0.03, pastel: th.pastel,
     density: 0.85 + r() * 0.4, bleach: type === 'lagoon' || type === 'fringing' ? 1 : r() < 0.3 ? 1 : 0,
-    signature: pick(SIGNATURE), anemones: 3 + ((r() * 5) | 0),
+    signature: pick(HABITAT_SIGNATURE[type] ?? SIGNATURE), anemones: 3 + ((r() * 5) | 0),
   };
 }
 const _hsl = {}, WHITE = C('#ffffff');
@@ -921,7 +962,7 @@ function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
       else if (DEAD_SWAP[key] && r() < 0.7) { key = 'dead'; v = 0; }
     }
     const k = CORAL_KINDS[key], y = o.y ?? top(x, z), s0 = o.s ?? mix(k.s[0], k.s[1], r());
-    const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h, o.big ? Infinity : (k.hMax ?? 1.5) / k.h); if (s < 0.15 || !Number.isFinite(y)) return null;
+    const s = o.free ? s0 : Math.min(s0, (-0.5 - y) / k.h, o.big ? k.bigCap : k.sCap); if (s < 0.15 || !Number.isFinite(y)) return null;
     const foot = (k.foot ?? 0.5) * s;
     if (o.occ !== false && k.occ !== false) { if (!occFree(x, z, foot)) return null; occAdd(x, z, foot); }
     if (o.up) _u.copy(o.up); else { normalAt(x, z, y); _u.copy(UPV).lerp(_n, o.align ?? k.align ?? 0.4).normalize(); }
@@ -1540,4 +1581,14 @@ export function coralLineup({ x = 0, y = -4, z = 0, gap = 2.6, parent = null } =
   const items = [];
   KIND_KEYS.forEach((k, i) => { const d = CORAL_KINDS[k]; d.variants.forEach((_, v) => items.push({ kind: k, v, x: x + i * gap, y, z: z + v * 3, s: 1, ry: 0.5 })); });
   return createCoralPatch({ items, parent });
+}
+
+/** Size of every kind's shapes at scale 1, for tests: { key: [{ h, w, tris, loTris }] per variant } (h: top above the base, w: widest span). */
+export function kitBounds(keys = KIND_KEYS) {
+  const out = {};
+  for (const key of keys) {
+    const G = kindGeo(key);
+    out[key] = G.hi.map((g, i) => { g.computeBoundingBox(); const b = g.boundingBox; return { h: b.max.y, w: Math.max(b.max.x - b.min.x, b.max.z - b.min.z), tris: G.tris[i], loTris: G.loTris[i] }; });
+  }
+  return out;
 }
