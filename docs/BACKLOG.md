@@ -582,4 +582,5 @@ Left, for Colin to decide:
   docs/AUDIO.md is still owed for animals with no recording.
 - No animal recordings shipped yet: Wikimedia Commons throttled every download (HTTP 429), most island bird recordings there
   are CC BY-SA (left out), and xeno-canto now needs an account. The laughing gull (CC BY 3.0) is checked and waiting; see
-  docs/SOUND-CREDITS.md. Colin's call: whether CC BY-SA recordings may be used.
+  docs/SOUND-CREDITS.md. Decided 14 December 2026: Colin chose to keep the code-made sounds and use no share-alike
+  (CC BY-SA) recordings.

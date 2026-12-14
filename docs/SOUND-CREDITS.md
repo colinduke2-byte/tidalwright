@@ -17,7 +17,8 @@ No recordings yet, so every sound is still made in code. What happened on 14 Dec
   https://commons.wikimedia.org/wiki/File:Larus_atricilla.ogg (licence checked on that page). It would replace the
   code-made gull laugh (call kind "laugh"), with the credit noting it was trimmed.
 - Most bird recordings on Commons for the island species (great kiskadee, bananaquit and others) are CC BY-SA. Share-alike is
-  not in the allowed set above, so they were left out.
+  not in the allowed set above, so they were left out. Colin decided on 14 December 2026 to keep the code-made sounds
+  rather than allow share-alike recordings.
 - xeno-canto's open API has been retired; its new one needs an account and key, so it was skipped.
 
 To add one: put the file in its own folder sounds/<id>/, check its licence on its own page, and add a row here and an entry
