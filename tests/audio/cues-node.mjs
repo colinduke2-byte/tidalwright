@@ -55,7 +55,9 @@ ok('no cue plays an instrument that is not in its line of the draft (no guitar i
 function run(scene, secs, m = C.newCueMemo(), dt = 0.2) { for (let t = 0; t < secs; t += dt) C.cueFor(scene, m, dt); return m; }
 const S = (o) => Object.assign(C.newScene(), o);
 ok('nothing known: the day mood', run(S({}), 5).cue === 'day');
-ok('night with nothing else: night at sea', run(S({ hour: 23 }), 5).cue === 'nightsea');
+ok('night aboard with nothing else: night at sea', run(S({ hour: 23, aboard: true }), 5).cue === 'nightsea');
+ok('night ashore: the old night mood, not night at sea', run(S({ hour: 23 }), 5).cue === 'night');
+ok('a hard squall without a storm (rain and strong wind): the storm cue', run(S({ rain: 0.8, wind: 16 }), 2).cue === 'squall');
 { const m = run(S({ sailing: true, speed: 3 }), 4); ok('the sail draws: no cue in the first seconds', m.cue === 'day', m.cue);
   run(S({ sailing: true, speed: 3 }), 4, m); ok('fair wind once the sail has drawn steadily', m.cue === 'fair', m.cue);
   run(S({ sailing: true, speed: 0.5 }), 3, m); ok('she loses way: fair wind thins', m.cue === 'fair' && m.thin);
@@ -67,6 +69,7 @@ ok('night with nothing else: night at sea', run(S({ hour: 23 }), 5).cue === 'nig
 ok('the quay in view by day: Gullhaven by day', run(S({ quayDist: 300, hour: 11 }), 4).cue === 'quay');
 ok('by the tavern door after dusk: the Gull and Anchor', run(S({ quayDist: 100, tavernDist: 30, hour: 21 }), 4).cue === 'tavern');
 ok('a festival night on the quay: festival', run(S({ quayDist: 100, hour: 20, festival: true }), 4).cue === 'festival');
+ok('a Driftwood Key festival plays at the Key, not at Gullhaven', run(S({ homeDist: 60, hour: 20, festHome: true }), 4).cue === 'festival' && run(S({ quayDist: 100, hour: 20, festHome: true }), 4).cue !== 'festival');
 { const m = run(S({ under: true }), 1); ok('the splash: under at once', m.cue === 'under', m.cue);
   run(S({ under: true, onReef: true }), 3, m); ok('settled on living reef: diving on the reef', m.cue === 'reefdive', m.cue);
   run(S({ under: true, onReef: true, air: 0.2 }), 1, m); ok('air running low: the reef cue thins', m.thin); }
@@ -111,7 +114,9 @@ ok('ducking is quick, coming back is slow', X.glideFor(1, 0.3) < X.glideFor(0.3,
   const n = Object.values(c.count).reduce((a, b) => a + b, 0);
   const cap = A.AMB.HIT.max * 11;   // the hit cap a second over ten seconds (and the partial second at the edge)
   ok(`the ambience engine: no Web Audio errors, hits capped (${e.hits} hits in 10 s at full rates, at most ${cap})`, c.errors.length === 0 && e.hits > 50 && e.hits <= cap && n <= e.hits * 3 + 30, `nodes ${n}${c.errors.length ? ' ' + c.errors[0] : ''}`);
-  ok('every ambient number sits in the AMB table and every bed is listed', A.AMB_IDS.every((k) => A.AMB[k]) && Object.keys(e.beds).length === 4); }
+  ok('each ambient sound has its entry in the AMB table, and the four beds exist', A.AMB_IDS.every((k) => A.AMB[k]) && ['sailcloth', 'quay', 'surf', 'palms'].every((k) => e.beds[k]));
+  const rb = c.createBuffer(1, 22050, 22050), before = c.errors.length;
+  ok('a recording takes over a bed and keeps playing (no Web Audio errors); an id with no bed is refused', e.useRecording('surf', rb) && e.beds.surf.rec === rb && !e.useRecording('reef', rb) && c.errors.length === before); }
 
 // 7. the sound wire reads the game and feeds the rules
 { let cueSeen = null, duckSeen = null; const realCue = M.music.cue, realDuck = M.music.setDuck;
@@ -125,10 +130,20 @@ ok('ducking is quick, coming back is slow', X.glideFor(1, 0.3) < X.glideFor(0.3,
   ok('no rule active: the score at full level', duckSeen === 1);
   tw.birding.active = true; for (let i = 0; i < 3; i++) wire.update(0.1);
   ok('the glasses go up: the score ducks', duckSeen === X.MIX.glasses, duckSeen);
-  tw.birding.active = false; tw.seasons.now = () => ({ storm: { id: 'a', dt: -100 }, festival: null }); for (let i = 0; i < 8; i++) wire.update(0.1);
+  tw.birding.active = false; tw.seasons.now = () => ({ storm: { id: 'a', dt: -17 }, festival: null }); for (let i = 0; i < 8; i++) wire.update(0.1);
+  ok('the first storm sign alone (hours before the warning): no storm cue yet', cueSeen !== 'squall' && duckSeen === 1, cueSeen + ' ' + duckSeen);
+  tw.seasons.now = () => ({ storm: { id: 'a', dt: -2 }, festival: null }); for (let i = 0; i < 8; i++) wire.update(0.1);
   ok('a storm warning: the storm cue and the duck under the warning', cueSeen === 'squall' && duckSeen === X.MIX.warn, cueSeen + ' ' + duckSeen);
   for (let i = 0; i < 80; i++) wire.update(0.1);
   ok('the warning duck holds for its few seconds and then lets go', duckSeen === 1, duckSeen);
+  tw.seasons.now = () => ({ storm: null, festival: 'rainsupper' }); for (let i = 0; i < 3; i++) wire.update(0.1);
+  ok('the wire reads which festival is where (a Driftwood Key festival is not a quay festival)', wire.scene.festHome && !wire.scene.festival);
+  tw.story = { cardOpen: true }; for (let i = 0; i < 3; i++) wire.update(0.1);
+  ok('the wire reads an inscription page as reading', wire.scene.reading === true);
+  tw.dive.under = true; tw.zones.weights.reef = 0.35; for (let i = 0; i < 3; i++) wire.update(0.1);
+  const on1 = wire.scene.onReef; tw.zones.weights.reef = 0.25; for (let i = 0; i < 3; i++) wire.update(0.1);
+  const on2 = wire.scene.onReef; tw.zones.weights.reef = 0.15; for (let i = 0; i < 3; i++) wire.update(0.1);
+  ok('on the reef with hysteresis: in above 0.3, still in at 0.25, out below 0.2', on1 && on2 && !wire.scene.onReef);
   const broken = W.createSoundWire(() => ({ state: null })); let threw = false; try { for (let i = 0; i < 5; i++) broken.update(0.1); } catch (e) { threw = true; }
   ok('a game with modules missing: no throw', !threw);
   M.music.cue = realCue; M.music.setDuck = realDuck; }

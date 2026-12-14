@@ -27,6 +27,14 @@ ok('the licence check refuses a file outside its own folder', R.checkRecordings(
 ok('a good entry passes', R.checkRecordings([{ id: 'x', use: 'call:frog', file: 'sounds/x/a.ogg', title: 't', author: 'a', licence: 'CC-BY-4.0', source: 'https://example.org/x', bytes: 10 }]).length === 0);
 ok('credits lines name the author, licence and source', R.creditsLines([{ title: 'Frog', author: 'A. B.', licence: 'CC-BY-4.0', source: 'https://example.org/f' }])[0] === 'Frog: A. B., CC BY 4.0, https://example.org/f');
 
+// a recorded call goes into island-life's call table and plays through the call's own positional gain
+{ const { makeFakeCtx } = await import('./fakectx.mjs'); const c = makeFakeCtx(); const defs = {};
+  const sound = { jit: 1.03, define: (k, fn) => { defs[k] = fn; } }, buf = c.createBuffer(1, 11025, 22050);
+  ok('hookCall defines the call kind on island-life\'s sound', R.hookCall(sound, 'laugh', buf, () => c) && typeof defs.laugh === 'function');
+  const out = c.createGain(); c.currentTime = 1; defs.laugh(out, 1.02);
+  ok('the recorded call plays with no Web Audio errors', c.errors.length === 0, c.errors.join('; '));
+  ok('hookCall refuses without a call table', !R.hookCall(null, 'laugh', buf) && !R.hookCall({}, 'laugh', buf)); }
+
 // the credits show in the game: a fold under the Sound section of the settings panel
 const made = [];
 const el = (tag) => { const e = { tag, children: [], textContent: '', appendChild(c) { this.children.push(c); return c; } }; made.push(e); return e; };

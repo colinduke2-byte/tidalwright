@@ -107,7 +107,8 @@ export function createAmbience(ctx, out, rng = Math.random) {
         for (let i = 0; i < n; i++) play[k](t + 0.05 + rng() * dt);
       }
     },
-    /** Swap a bed's noise for a licensed recording that loops (recordings.js). The filters stay as a gentle shelf. */
+    /** Swap a bed's noise for a licensed recording that loops (recordings.js). The recording goes straight to the bed's level
+     *  (its filters were for shaping noise); the bed's hits stay. Only the four beds take one (false for any other id). */
     useRecording(id, buffer) {
       const B = beds[id]; if (!B || !buffer) return false;
       const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;

@@ -40,6 +40,7 @@ export const CUE_RULES = {
   homeR: 140, homeMax: 95, homeRearm: 220, // m around the Key; s the home cue plays before it ends on its own; m away that re-arms it
   festFrom: 19, festTo: 23, festR: 160,    // the dancing on a festival night, and how near the quay
   stormIn: 0.42, stormOut: 0.3,            // weather storm level that brings the storm cue in and lets it go (as music.js moodFor)
+  squallRain: 0.75, squallWind: 14,        // or a hard squall without a storm: rain and wind (m/s) above these (as music.js moodFor)
   fishPull: 0.7,                           // line tension (0..1) on a run that marks a big fish: the drag gives line (the cue starts then)
   dwell: 1.5, dwellUnder: 0.4,             // s a new cue must hold before it replaces the old (under water: sooner)
 };
@@ -47,10 +48,10 @@ export const CUE_RULES = {
 /** One scene object, filled in place by soundwire.js. Every field has a safe default (nothing known: the day mood). */
 export function newScene() {
   return {
-    hour: 12, under: false, depth: 0, air: 1, onReef: false,
+    hour: 12, aboard: false, under: false, depth: 0, air: 1, onReef: false,
     stormWarn: false, storm: 0, rain: 0, wind: 4,
     sailing: false, speed: 0,                 // at the helm, anchor up, not moored; speed over water (m/s)
-    quayDist: 1e9, tavernDist: 1e9, festival: false,
+    quayDist: 1e9, tavernDist: 1e9, festival: false, festHome: false,   // festival: on at Gullhaven quay today; festHome: on at Driftwood Key
     ruinsDist: 1e9, reading: false,
     fishFight: false, fishPull: 0, fishRun: false, fishTired: false,   // fishPull: line tension during the run
     homeDist: 1e9, mooredHome: false, homePath: false,
@@ -70,7 +71,7 @@ export function rawCue(s, m, dt) {
   m.inQuay = s.quayDist < (m.inQuay ? R.quayOut : R.quayR);
   m.inTavern = s.tavernDist < (m.inTavern ? R.tavernOut : R.tavernR);
   m.inRuins = s.ruinsDist < (m.inRuins ? R.ruinsOut : R.ruinsR);
-  m.storm = s.stormWarn || s.storm > (m.storm ? R.stormOut : R.stormIn);
+  m.storm = s.stormWarn || s.storm > (m.storm ? R.stormOut : R.stormIn) || (s.rain > R.squallRain && s.wind > R.squallWind);
   // the sail draws: steady counts up above sailOn; she keeps the cue (thinned) while she has lost way, until slackS have passed
   if (!s.sailing) { m.steady = 0; m.slack = 0; }
   else if (s.speed > R.sailOn) { m.steady = Math.min(60, m.steady + dt); m.slack = 0; }
@@ -94,12 +95,13 @@ export function rawCue(s, m, dt) {
   if (m.storm) return 'squall';
   if (m.fish) { m.thin = s.fishTired; return 'bigfish'; }
   if (m.inRuins) { m.silent = s.reading; return 'ruins'; }
-  if (s.festival && m.inQuay && s.quayDist < R.festR && s.hour >= R.festFrom && s.hour < R.festTo) return 'festival';
+  const festHour = s.hour >= R.festFrom && s.hour < R.festTo;
+  if (festHour && ((s.festival && m.inQuay && s.quayDist < R.festR) || (s.festHome && s.homeDist < R.festR))) return 'festival';
   if (m.inTavern && isEvening(s.hour)) return 'tavern';
   if (m.inQuay && s.hour >= R.day && s.hour < R.dusk) return 'quay';
   if (m.homeT > 0) return 'home';
   if (m.steady >= R.steadyS) { m.thin = s.speed < R.sailOff; return isNight(s.hour) && !m.inQuay ? 'nightsea' : 'fair'; }
-  if (isNight(s.hour)) return m.inQuay || s.town ? 'night' : 'nightsea';
+  if (isNight(s.hour)) return s.aboard && !m.inQuay && !s.town ? 'nightsea' : 'night';   // night at sea is a night aboard; ashore the old night mood
   return m.inQuay || s.town ? 'town' : 'day';
 }
 
