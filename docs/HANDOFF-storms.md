@@ -4,7 +4,9 @@
 - `rogue.js`: the old big wave ('sea') and the wall of water ('wall'), the bow-on rule (`meetShare`, `meetWave`), warnings held on screen, spume, co-op snapshot (8 numbers in `w.wx.r`).
 - `waterspouts.js`: spouts as a pure function of the weather clock (`spoutOf`), stages, funnel and spray, marks on the sea, push and throw (one throw per pass, 25 s before it can throw again), hand-made spout synced in `w.wx.p`.
 - Hooks: `weather.js` (makes and steps both, `glassNote`, snapshot/apply), `ocean.js` (`uRogueC`, `setRogue` shape fields, `uSpout`/`uSpoutB`, `setSpout`, `boat.shove`), `dive.js` (one uniform), `parts2.js` (barometer reads `weather.glassNote`). `ship.js` needed no edit.
-- Passing: `tests/ship/trace.mjs new --no-gust` IDENTICAL; `tests/wx/rogue-rules.mjs` (14 checks); `tests/wx/spout-rules.mjs` (13 checks); `tests/wx/storms-play.mjs` (browser, 7 checks, no console errors); `tests/lint/tests-lint.mjs tests/wx`.
+- Passing: `tests/ship/trace.mjs new --no-gust` IDENTICAL; `tests/wx/rogue-rules.mjs` (14 checks); `tests/wx/spout-rules.mjs` (14 checks); `tests/wx/storms-play.mjs` (browser, 7 checks, no console errors); `tests/lint/tests-lint.mjs tests/wx`.
+
+- 14 Dec (wip/p9-storms, review fixes): `setSpout(null)` clears the streaks and ring too; the weather's own spouts stay away while the weather is forced calm, breezy or fog (`quiet` from weather.js), and `spouts.auto = false` switches them off for tests (not shared in co-op); `SPOUT.draw` is the inward pull (2, what the tests are tuned to) and `SPOUT.drawn` the number of looks.
 
 ## Half done
 - `tests/wx/coop-storms.mjs` has never passed. On the shared machine (load 30 to 60 on 4 cores) one `advance` step kept a page busy for 4 to 6 s of real time, and `net.js` drops a session after 5 s of silence (`HOST_SILENT`), so the guest fell back to solo before the wall was thrown. The test now prints the link state and the longest step so this is visible. The last change (a warm-up second before hosting) was not seen to finish. The node tests do cover snapshot/apply for both dangers.

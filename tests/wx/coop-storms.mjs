@@ -34,7 +34,8 @@ try {
   // open water, a storm, the storm's own waves off
   await A.evaluate(async () => { const tw = __tw, { islandNear } = await import('./atlas.js'); let spot = null;
     for (let a = 0; a < 6.28 && !spot; a += 0.3) for (const r of [1500, 2500, 3500]) { const x = Math.sin(a) * r, z = Math.cos(a) * r; if (islandNear(x, z).dist > 1000 && tw.world.groundAt(x, z) < -30) { spot = [x, z]; break; } }
-    tw.boat.position.set(spot[0], 0, spot[1]); tw.weather.autoRogues = false; tw.weather.force('storm', { instant: true }); });
+    tw.boat.position.set(spot[0], 0, spot[1]); tw.weather.autoRogues = false; tw.weather.spouts.auto = false; tw.weather.force('storm', { instant: true }); });
+  await B.evaluate(() => { __tw.weather.spouts.auto = false; });   // only the host's hand-made spout (auto is a test switch, not shared)
   await adv(3);
   assert.ok(await linked('in the storm'), 'the session dropped: a page was busy too long (longest step ' + stall + ' ms; over 5000 ms is the machine, not the game)');
   const modes = async () => [await A.evaluate(() => __tw.player.mode), await B.evaluate(() => __tw.player.mode)];
