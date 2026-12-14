@@ -192,7 +192,8 @@ export function createGameState() {
         const raw = S.store.getItem(S.saveKey); if (!raw) return false;
         const g = migrate(JSON.parse(raw)); if (!g) return false;
         const id = 1 + Math.max(0, ...g.bag.map((f) => f.id), ...g.hold.map((f) => f.id), ...otherHolds(g).map((f) => f.id));   // before S.g changes: a bad save fails without leaving half of itself loaded
-        S.g = g; nextId = id; seen.set(S.saveKey, raw);
+        S.g = g; nextId = id;
+        for (const k of SAVE_SLOTS) { try { seen.set(k, S.store.getItem(k)); } catch (e) { /* storage blocked */ } }   // (creative.js may move a loaded game to its own slot)
         S.emit('load', g); S.emit('money', g.money); S.emit('change'); return true;
       } catch (e) { return false; }
     },

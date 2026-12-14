@@ -123,6 +123,13 @@ const runTimers = async () => { const fs = timers.splice(0); for (const f of fs)
   try { S2.setItem('tidewright.save.v1', '{"day":4}', { now: true }); } catch (e) { /* expected */ }
   await runTimers();
   ok('a failed "now" save leaves the earlier background write in place', F.read('tidewright.save.v1') === '{"day":3}');
+  let down = true; const b3 = bridgeOver(F, calls);
+  const S3 = createSaveStore({ desktop: { ...b3, write: (k, t) => (down ? Promise.resolve({ ok: false, error: 'busy' }) : b3.write(k, t)) }, local: fakeLocal({ [MOVED_FLAG]: '1' }), setTimer, clearTimer });
+  S3.setItem('tidewright.birdposes.v1', '{"b":1}'); await runTimers(); down = false;
+  ok('a background write that failed is kept and goes at close', S3._pending() === 1 && S3.flush() && F.read('tidewright.birdposes.v1') === '{"b":1}');
+  const L4 = fakeLocal({ [MOVED_FLAG]: '5', 'tidewright.save.v1': '{"m":1}' });
+  let started = true; try { createSaveStore({ desktop: bridgeOver(createSaveFiles(join(tmp, 'flag')), calls), local: L4, setTimer, clearTimer }); } catch (e) { started = false; }
+  ok('a damaged move flag does not stop the game from starting', started);
   S.setItem('tidewright.photos.v1', 'x'); S.removeItem('tidewright.photos.v1'); S.flush();
   ok('a delete waiting at close goes before the call returns', F.read('tidewright.photos.v1') === null && calls.includes('deleteNow tidewright.photos.v1'));
   timers.length = 0;

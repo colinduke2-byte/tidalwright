@@ -63,7 +63,7 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
   if (local) {
     // The flag records each save moved (or found already there), so one that failed is tried again next start without
     // bringing back the others, whose files may have been deleted since by a New game.
-    let done = {}; try { const f = local.getItem(MOVED_FLAG); done = f === '1' ? Object.fromEntries(FILE_KEYS.map((k) => [k, 1])) : (JSON.parse(f || '{}') || {}); } catch (e) { done = Object.fromEntries(FILE_KEYS.map((k) => [k, 1])); }
+    let done = {}; try { const f = local.getItem(MOVED_FLAG); if (f === '1') done = Object.fromEntries(FILE_KEYS.map((k) => [k, 1])); else { const p = JSON.parse(f || '{}'); done = p && typeof p === 'object' && !Array.isArray(p) ? p : {}; } } catch (e) { done = Object.fromEntries(FILE_KEYS.map((k) => [k, 1])); }
     if (FILE_KEYS.some((k) => !done[k])) {
       for (const key of FILE_KEYS) {
         if (done[key]) continue;
@@ -91,11 +91,15 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       try { return Promise.resolve(text === null ? desktop.delete(key) : desktop.write(key, text)); } catch (e) { return Promise.reject(e); }
     });
     const results = await Promise.allSettled(sent);
-    for (const res of results) {
+    let failed = false;
+    results.forEach((res, i) => {
       const r = res.status === 'fulfilled' ? res.value : { ok: false, error: `the desktop app did not answer (${res.reason && res.reason.message})` };
-      if (r && r.ok) { if (lastError) lastError = ''; }
-      else { lastError = (r && r.error) || 'the save file could not be written'; fail(lastError); }
-    }
+      if (r && r.ok) return;
+      failed = true; lastError = (r && r.error) || 'the save file could not be written'; fail(lastError);
+      const [key, text] = batch[i];
+      if (!pending.has(key)) { pending.set(key, text); }   // kept for the next try and for the close-time flush (unless newer text waits)
+    });
+    if (!failed) lastError = '';   // (a failed one waits for the next save or the close, not a timer of its own: no retry storm)
   }
   const schedule = () => { if (!timer) timer = setTimer(() => { writeOut(); }, WRITE_DELAY_MS); };
   const fallback = {   // keys that are not saves (none today) keep using the window's storage

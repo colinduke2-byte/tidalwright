@@ -767,7 +767,10 @@ Left, for Colin to decide:
 - Fable review: two blocking finds fixed (a background batch could overwrite a newer manual save; save on close wiped
   saves that browser tests edit before a reload), plus the rename retries on Windows (antivirus, Steam), the main process
   accepting only the four save names, a failed manual save keeping the queued autosave, a synchronous delete at close and
-  a per-save record of the first-run move. Left for later: backups cover only the last 3 runs or 30 minutes of play (a
+  a per-save record of the first-run move. Second Fable review: nothing blocking; a failed background write is now kept for
+  the next save or the close, a damaged move flag no longer stops the start, and Continue records both save slots for save
+  on close (Creative may move a loaded game to its own slot). Left for later: a ?play test link still overwrites the real
+  save at its first autosave (as before this work); backups cover only the last 3 runs or 30 minutes of play (a
   daily backup would reach further back).
 - Placeholder still: the Steam app ID. Steam Auto-Cloud is set on the Steamworks site, not in code (DESKTOP.md lists the
   values), once Colin has the app.
