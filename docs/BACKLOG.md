@@ -645,9 +645,11 @@ Left, for Colin to decide:
   cabins.js spotNear()'s rule sampled every 2 cm in tests/cabin/e-share.mjs; the barque's book; every untouched cabin the same
   as with the hooks out), tests/own/own-node.mjs (the brig and barque with every piece of furniture set out still give E the
   journal), tests/coop/hold-node.mjs (draw at three quarters, wind-up at 0.25, 0.75 and 0.9 added; all pass).
-- Found, not fixed: with the trophy shelf and the table set out, the classic, the smack and the junk never give E the journal
-  (ownership.js planCabin's trophies spot and its shortened walk take it); the smack with a bunk gives it on only 2% of the walk
-  after dark (the bunk's E). hold-node works out the rod's line itself, as remote-players.js does, rather than running it.
+- Found, not fixed: with the trophy shelf set out (the table is not needed), the classic, the smack and the junk never give E
+  the journal (ownership.js planCabin's trophies spot and its shortened walk take it); the smack with a bunk gives it on only 2%
+  of the walk after dark (the bunk's E); the smack without a bunk but with the table, 2.7%. hold-node works out the rod's line
+  itself, as remote-players.js does, rather than running updateTools, so the lean's ease in and out is unmeasured mid-way; a
+  rod put away mid wind-up keeps its lean and eases it out when next drawn. tests/cabin/e-share.mjs copies spotNear's rule.
 - Browser checks owed on Colin's PC: below on the barque with and without a bunk, and on the brig, walk to the journal's spot
   and press E (tests/cabin/walk.mjs, the barque and the brig); look at the barque's book on the settee cushion; in co-op watch a
   friend in each hat (straw, wide straw, bandana, cap) draw the spear and wind the rod up to full power and cast, from beside and
