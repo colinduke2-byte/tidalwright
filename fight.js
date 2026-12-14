@@ -73,6 +73,10 @@ export const TUNE = {
 };
 
 export const FIGHT = { slackT: 0.2, warnT: 0.85, snapT: 0.95, snapHold: 0.5, slackHold: 2.4, tell: 0.5, tired: 0.3, maxLine: 75 };
+/** Easier fish fights (assist.js, a difficulty helper). Every factor is 1 with the helper off, so nothing changes then.
+ *  line: the line acts this much stronger (lower tension from a pull, smaller surges, slower fraying); tire: a fish tires in this
+ *  share of the time; hook: the hook works loose this much as fast; snap: this many times longer over the limit before it parts. */
+export const EASE = { line: 1, tire: 1, hook: 1, snap: 1 };
 
 // One row per species. R(rule, methods, bite, [length of fight, run, jump, head shakes, sounding, cover], flags, landing, hazard, mouth, fight line)
 //   methods: r rod, h aquarium hand net, c cast net, d night dip net, s spear; after '+': i incidental (a rare bite on baits meant for
@@ -430,7 +434,7 @@ export function newFight(f, wt, x, z, ox, oz, rnd, profile = null, opts = null) 
   const k = fightK(wt), P = profile ?? NEUTRAL;
   f.P = P; f.k = k; f.stam = 1; f.phase = 'rest'; f.act = ''; f.pt = 0.7 + 0.6 * rnd(); f.x = x; f.z = z; f.T = 0.35; f.over = 0; f.slack = 0;
   f.rdx = 0; f.rdz = 1; f.runPow = 0; f.notYet = 0; f.spool = false; f.outV = 0; f.inV = 0;
-  f.tire = (TUNE.tireBase + TUNE.tireK * Math.pow(k, TUNE.tirePow)) * P.stam;   // seconds of steady pressure to tire it out
+  f.tire = (TUNE.tireBase + TUNE.tireK * Math.pow(k, TUNE.tirePow)) * P.stam * EASE.tire;   // seconds of steady pressure to tire it out
   f.d = Math.hypot(x - ox, z - oz);
   f.jump = -1; f.jumpDur = 0; f.jumpH = 0; f.jumpHeld = false; f.jumps = 0; f.shake = 1 + rnd(); f.slip = 0;
   f.acc = 0; f.t = 0; f.first = true; f.dep = opts?.dep ?? 0.6; f.cov = 0; f.inCover = false; f.covT = 0; f.covOut = 0; f.covWait = 0; f.fray = 0; f.turn = 0;
@@ -474,6 +478,7 @@ export function stepFight(f, held, dt, env) {
 }
 function tick(f, held, dt, env) {
   const P = f.P, k = f.k, rnd = env.rnd, maxLine = env.maxLine ?? FIGHT.maxLine, away = env.awayV > 0 ? env.awayV : 0;
+  const LS = env.lineStrength * EASE.line, HK = EASE.hook;   // (EASE: the easier-fights helper; both 1 with it off)
   let ev = '';
   let dx = f.x - env.ox, dz = f.z - env.oz, d = Math.hypot(dx, dz);
   const ux = d > 1e-4 ? dx / d : 0, uz = d > 1e-4 ? dz / d : 1;
@@ -482,8 +487,8 @@ function tick(f, held, dt, env) {
   if (f.inCover) {
     // holed up: steady pressure may drag it out, slack lets it swim out, a tight line saws on the rock
     f.covT += dt;
-    if (held) { f.covWait = 0; f.fray += dt * TUNE.frayRate * (P.twist ? TUNE.frayTwist : 1) / env.lineStrength; }
-    else { f.covWait += dt; f.fray += dt * TUNE.frayRate * TUNE.frayIdle / env.lineStrength; }
+    if (held) { f.covWait = 0; f.fray += dt * TUNE.frayRate * (P.twist ? TUNE.frayTwist : 1) / LS; }
+    else { f.covWait += dt; f.fray += dt * TUNE.frayRate * TUNE.frayIdle / LS; }
     if (f.fray >= 1) return 'cut';
     const pry = held && rnd() < (TUNE.pryChance[0] + TUNE.pryChance[1] * (1 - k)) * dt;
     if (pry || f.covWait > f.covOut || f.covT > f.covStay) {
@@ -506,7 +511,7 @@ function tick(f, held, dt, env) {
       const len = Math.min(1.6, Math.max(0.6, P.run)) * (f.first ? TUNE.firstRun : 1);
       f.phase = 'run'; f.pt = (0.8 + 0.6 * rnd()) * (0.7 + 1.5 * k) * (0.45 + 0.55 * f.stam) * len;
       f.runPow = (0.4 + 0.6 * f.stam) * (0.85 + 0.15 * rnd());
-      f.surge = TUNE.surge[f.first ? 1 : 0] * (0.35 + 0.65 * k) * f.runPow * P.run / env.lineStrength;
+      f.surge = TUNE.surge[f.first ? 1 : 0] * (0.35 + 0.65 * k) * f.runPow * P.run / LS;
       ev = f.act === 'run' || !f.act ? 'run' : f.act; f.rejump = TUNE.rejump;
       const pj = P.jump ?? (env.jumper ? 0.6 : 0);
       if (pj > 0 && f.act !== 'sound' && f.act !== 'cover' && f.stam > 0.2 && rnd() < pj * (TUNE.jumpChance[0] + TUNE.jumpChance[1] * f.stam)) { startJump(f, rnd); ev = 'jump'; }
@@ -526,8 +531,8 @@ function tick(f, held, dt, env) {
     f.jump += dt; if (held && f.jump > 0.12) f.jumpHeld = true;
     if (f.jump >= f.jumpDur) {
       f.jump = -1;
-      if (f.jumpHeld && rnd() < Math.min(0.9, TUNE.hookJump * (1.8 - f.hook))) return 'thrown';
-      f.hook -= 0.02 * (P.soft ? TUNE.hookSoft : 1);
+      if (f.jumpHeld && rnd() < Math.min(0.9, TUNE.hookJump * (1.8 - f.hook)) * HK) return 'thrown';
+      f.hook -= 0.02 * (P.soft ? TUNE.hookSoft : 1) * HK;
       if (!ev) ev = 'splash';
     }
   }
@@ -536,12 +541,12 @@ function tick(f, held, dt, env) {
     f.shake -= dt * (0.35 + 0.65 * Math.min(1.2, P.shake * 1.3));
     if (f.shake <= 0) {
       f.shake = TUNE.shakeGap[0] + TUNE.shakeGap[1] * rnd(); f.T += held ? 0.05 + 0.05 * P.shake : 0.03;
-      f.hook -= (f.T < 0.25 ? TUNE.hookSlackShake : f.T > 0.85 ? TUNE.hookTightShake : TUNE.hookShake) * (P.soft ? TUNE.hookSoft : 1) * (0.5 + P.shake);
-      if (f.hook < TUNE.hookLoose[0] && rnd() < (TUNE.hookLoose[0] - f.hook) * TUNE.hookLoose[1] * (f.T < 0.25 ? 2 : 1) * (0.5 + P.shake)) return 'pulled';
+      f.hook -= (f.T < 0.25 ? TUNE.hookSlackShake : f.T > 0.85 ? TUNE.hookTightShake : TUNE.hookShake) * (P.soft ? TUNE.hookSoft : 1) * (0.5 + P.shake) * HK;
+      if (f.hook < TUNE.hookLoose[0] && rnd() < (TUNE.hookLoose[0] - f.hook) * TUNE.hookLoose[1] * (f.T < 0.25 ? 2 : 1) * (0.5 + P.shake) * HK) return 'pulled';
       if (!ev) ev = 'shake';
     }
   }
-  if (f.T > 0.8 && f.jump < 0) f.hook -= TUNE.hookTear[P.soft ? 1 : 0] * dt;
+  if (f.T > 0.8 && f.jump < 0) f.hook -= TUNE.hookTear[P.soft ? 1 : 0] * dt * HK;
   if (f.hook <= 0) return 'pulled';
   // circling under the boat late in the fight: line comes only on the near side of each circle
   let circ = 0;
@@ -596,7 +601,7 @@ function tick(f, held, dt, env) {
   if (f.spool) { const dm = Math.sqrt(Math.max(1, maxLine * maxLine - f.dep * f.dep)); if (d > dm) { f.x = env.ox + dx / d * dm; f.z = env.oz + dz / d * dm; d = dm; } L = maxLine; }
   f.d = d; f.L = L;
   // tension
-  const pull = (0.35 + 0.65 * k) * f.runPow * (P.weight ? 1.12 : 1) / env.lineStrength;
+  const pull = (0.35 + 0.65 * k) * f.runPow * (P.weight ? 1.12 : 1) / LS;
   let tgt;
   if (f.inCover) tgt = held ? 0.72 : 0.12;
   else if (f.jump >= 0) tgt = held ? 0.8 : 0.3;
@@ -623,7 +628,7 @@ function tick(f, held, dt, env) {
   // snap and slack (no slack count while it is in the air or in cover)
   if (f.T > FIGHT.snapT * (1 - TUNE.fraySnap * f.fray)) f.over += dt; else f.over = Math.max(0, f.over - dt * 2);
   if (f.T < FIGHT.slackT && f.jump < 0 && !f.inCover) f.slack += dt; else f.slack = Math.max(0, f.slack - dt * 2);
-  if (f.over > FIGHT.snapHold * (1 - 0.4 * k)) return f.inCover || f.fray > 0.5 ? 'cut' : 'snap';   // big fish break a tight line sooner; a frayed one is cut
+  if (f.over > FIGHT.snapHold * (1 - 0.4 * k) * EASE.snap) return f.inCover || f.fray > 0.5 ? 'cut' : 'snap';   // big fish break a tight line sooner; a frayed one is cut
   if (f.slack > FIGHT.slackHold * (0.7 + 0.4 * f.hook)) return 'thrown';
   // one more drive when it sees the boat or the net
   if (P.boat && !f.surged && f.jump < 0 && !f.inCover && d < env.landR * TUNE.surgeAt && f.stam > 0.1 && f.stam < 0.6 && k >= 0.3 && f.phase === 'rest') {

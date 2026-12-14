@@ -59,6 +59,15 @@ export const HABITAT_SIGNATURE = {
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Fringing reef outline (Phase 9, workstream D): the home fringe ends raggedly along the shore and its fore reef
+// shortens toward the ends, instead of stopping in a rectangle. u is along the shore (|u| up to L = 52), s seaward.
+export const FRINGE = {
+  endK: [0.62, 0.38],   // the reef ends at |u| = L * (endK[0] + endK[1] * noise 0..1), different at each distance out
+  outS: 62,             // the fore reef reaches this far seaward in the middle...
+  outTaper: 22,         // ...this much less toward the ends...
+  outWob: 6,            // ...give or take this much, along the shore
+  grassK: 0.85,         // lagoon turtle grass stops a little short of the reef's ends (its u is scaled by this)
+};
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const C = (h) => new THREE.Color(h);
@@ -1052,10 +1061,13 @@ function* buildSiteGen(site, ctx) {
     // Cover is patchy (a noise mask), so open sand shows between the colonies.
     const L = 52, SPUR = 10.5, spurAt = (u) => Math.round(u / SPUR) * SPUR + 2.2 * N(Math.round(u / SPUR) * 0.7, 9.1);
     const patchy = (x, z, f, th) => N(x * f + 41.3, z * f - 17.7) + 0.35 * N(x * f * 3.1 - 5, z * f * 3.1 + 8) > th;
+    // the reef's outline: ragged ends along the shore and a fore reef that shortens toward them, so it never ends in a
+    // straight edge (deterministic noise only, so it costs no random draws)
+    const reach = (u, s) => { const e = Math.abs(u) / L; return e < FRINGE.endK[0] + FRINGE.endK[1] * sm(-0.45, 0.45, N(s * 0.05 + 7.7, 2.9)) && s < FRINGE.outS - FRINGE.outTaper * sm(0.35, 1, e) + FRINGE.outWob * N(u * 0.07, 4.4); };
     features.flat = { x: at(7, 0).x, z: at(7, 0).z, nx, nz };
     for (let i = 0, n = 0; i < 120 && n < 34; i++) {   // the crest: low broken rock scattered through a band, with surge gaps (never a row)
       const u = (r() - 0.5) * 2 * L, sC = 12.5 + 7.5 * r() + 2 * N(u * 0.05, 3);
-      if (N(u * 0.09, 5.5) > 0.3) continue;
+      if (N(u * 0.09, 5.5) > 0.3 || !reach(u, sC)) continue;
       const p = at(sC, u), g = ground(p.x, p.z);
       const d = rocks.add(p.x, p.z, 0.9 + r() * 1.0, 0.45 + r() * 0.6, { ax: 1 + r() * 0.6, az: 0.7 + r() * 0.3, rot: r() * TAU, pw: 1.8 + r(), ceil: Math.max(g + 0.5, -1.5 - r() * 0.7), rough: 0.35 });
       if (d) { d.crest = true; n++; }
@@ -1064,6 +1076,7 @@ function* buildSiteGen(site, ctx) {
     for (let k = -Math.floor(L / SPUR); k <= Math.floor(L / SPUR); k++) {   // spurs: low ridges of rock running out to sea
       const u0 = spurAt(k * SPUR), len = 18 + r() * 18; spurs.push(u0);
       for (let s = 22 + r() * 2; s < 21 + len; s += 7 + r() * 2.5) {
+        if (!reach(u0, s)) break;
         const p = at(s, u0 + 1.2 * Math.sin(s * 0.12 + k)), g = ground(p.x, p.z);
         const d = rocks.add(p.x, p.z, 1.7 + r() * 0.6, 0.8 + r() * 0.9, { ax: 0.75, az: 1.9, rot: seaward + (r() - 0.5) * 0.25, pw: 2.2, seat: 'mid', ceil: Math.min(-1.6, g + 1.9), rough: 0.25 });
         if (d) d.spur = true;
@@ -1078,15 +1091,15 @@ function* buildSiteGen(site, ctx) {
       const d = rocks.add(p.x, p.z, 0.9 + r() * 0.8, 0.6 + r() * 0.6, { ceil: -1.0, pw: 2.4 });
       if (!d) continue; n++; patchHeads.push(d); headAnchor(d); holesOn(d, 1);
     }
-    for (let i = 0; i < 3; i++) { const p = at(30 + r() * 26, (r() - 0.5) * 2 * L); const d = rocks.add(p.x, p.z, 1.4 + r() * 1.2, 1 + r() * 1.2); if (d) { headAnchor(d); holesOn(d, 2); } }
+    for (let i = 0; i < 3; i++) { const sH = 30 + r() * 26, uH = (r() - 0.5) * 2 * L, p = at(sH, uH); if (!reach(uH, sH)) continue; const d = rocks.add(p.x, p.z, 1.4 + r() * 1.2, 1 + r() * 1.2); if (d) { headAnchor(d); holesOn(d, 2); } }
     rocks.bounds(); yield 2;
     // a bleached patch on the flat: the shallowest, warmest water
     if (R.bleach) { const p = at(8, (r() - 0.5) * L); bleach.push({ x: p.x, z: p.z, r: 4 + r() * 2 }); features.bleached = [{ x: p.x, z: p.z, r: 5 }]; }
     // lagoon: turtle grass meadows in soft-edged patches; patch reefs keep a bare halo
     const halo = (x, z) => patchHeads.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * h.ax + 3.5);
     for (let i = 0, m = 0; i < 260 && m < 46; i++) {
-      const p = at(-16 + r() * 18, (r() - 0.5) * 2 * L), y = top(p.x, p.z);
-      if (y > -1.5 || !patchy(p.x, p.z, 0.05, 0.05) || halo(p.x, p.z)) continue;
+      const sG = -16 + r() * 18, uG = (r() - 0.5) * 2 * L, p = at(sG, uG), y = top(p.x, p.z);
+      if (y > -1.5 || !patchy(p.x, p.z, 0.05, 0.05) || halo(p.x, p.z) || !reach(uG * FRINGE.grassK, sG)) continue;
       m++; cluster('grass', p.x, p.z, { n: ri(4, 9), spread: 2.2 });
     }
     for (const d of patchHeads) {   // one massive colony, a few sea rods and a ring of rubble
@@ -1096,16 +1109,16 @@ function* buildSiteGen(site, ctx) {
       yield 3;
     }
     // reef flat: rubble, coralline and low corals in clumps
-    for (let i = 0; i < 150 * dens; i++) { const p = at(3 + r() * 9, (r() - 0.5) * 2 * L); if (!patchy(p.x, p.z, 0.08, -0.1)) continue; grow(p.x, p.z, 0.8, { n: ri(1, 2), weights: { rubble: 2.5, coralline: 1.6, zoanthid: 1, fire: 1.2, brain: 0.8, star: 0.6, finger: 0.8, carpet: 0.08 } }); if (i % 30 === 29) yield 3; }
+    for (let i = 0; i < 150 * dens; i++) { const sF = 3 + r() * 9, uF = (r() - 0.5) * 2 * L, p = at(sF, uF); if (!patchy(p.x, p.z, 0.08, -0.1) || !reach(uF, sF)) continue; grow(p.x, p.z, 0.8, { n: ri(1, 2), weights: { rubble: 2.5, coralline: 1.6, zoanthid: 1, fire: 1.2, brain: 0.8, star: 0.6, finger: 0.8, carpet: 0.08 } }); if (i % 30 === 29) yield 3; }
     // the crest: elkhorn stands and fire coral, thickest on the rock
-    for (let i = 0; i < 190 * dens; i++) { const s = 12 + r() * 8, u = (r() - 0.5) * 2 * L, p = at(s, u); if (!patchy(p.x, p.z, 0.07, -0.25)) continue; grow(p.x, p.z, 1.0, { n: ri(1, 3) }); if (i % 30 === 29) yield 4; }
+    for (let i = 0; i < 190 * dens; i++) { const s = 12 + r() * 8, u = (r() - 0.5) * 2 * L, p = at(s, u); if (!patchy(p.x, p.z, 0.07, -0.25) || !reach(u, s)) continue; grow(p.x, p.z, 1.0, { n: ri(1, 3) }); if (i % 30 === 29) yield 4; }
     // fore reef: on the spurs, with the grooves left as white sand and rubble
     for (let i = 0; i < 300 * dens; i++) {
       const s = 20 + r() * 42, k = Math.round(((r() - 0.5) * 2 * L) / SPUR), u0 = spurAt(k * SPUR), u = u0 + (r() - 0.5) * 6.5, p = at(s, u);
-      if (!patchy(p.x, p.z, 0.06, -0.3)) continue;
+      if (!patchy(p.x, p.z, 0.06, -0.3) || !reach(u, s)) continue;
       grow(p.x, p.z, mix(0.7, 0.35, (s - 20) / 42)); if (i % 30 === 29) yield 5;
     }
-    for (const u0 of spurs) for (let i = 0; i < 3; i++) { const p = at(24 + r() * 34, u0 + SPUR / 2 + (r() - 0.5) * 3); cluster(r() < 0.8 ? 'rubble' : 'pen', p.x, p.z, { n: 1 }); }
+    for (const u0 of spurs) for (let i = 0; i < 3; i++) { const sR = 24 + r() * 34, uR = u0 + SPUR / 2 + (r() - 0.5) * 3, p = at(sR, uR); if (!reach(uR, sR)) continue; cluster(r() < 0.8 ? 'rubble' : 'pen', p.x, p.z, { n: 1 }); }
     for (const d of rocks.domes) if (!d.crest && !patchHeads.includes(d)) { dressDome(d, d.spur ? 0.6 : 0.5, d.spur ? 0.55 : 0.8); yield 5; }
     for (let i = 0; i < Math.min(3, R.anemones); i++) { const p = at(6 + r() * 30, (r() - 0.5) * L); put(r() < 0.6 ? 'anemone' : 'carpet', p.x, p.z, { occ: false }); }
     for (let i = 0; i < 4; i++) { const p = at(18, (r() - 0.5) * 80); anchors.ledges.push({ x: p.x, y: top(p.x, p.z), z: p.z, r: 1.5 }); }
