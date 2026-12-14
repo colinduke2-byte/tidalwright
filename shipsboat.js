@@ -47,6 +47,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   const LOOK = ocean.look;
   let ship = null;          // the anchored ship while the boat is out: { root, model, hull, st, rec, prof, chain }
   const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+  const anchorLamp = SHARED.anchorLamp || (SHARED.anchorLamp = { pos: new THREE.Vector3(), k: 0 });   // her lantern, for sky.js's light pool and halo
 
   const rec = () => (state.g && state.g.shipsBoat && state.g.shipsBoat.out ? state.g.shipsBoat : null);
   const tenderRec = (q) => ({ tier: q.tier, up: {}, look: {}, name: '' });
@@ -78,6 +79,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   }
   function dropShip() {
     if (!ship) return;
+    anchorLamp.k = 0;
     if (ship.hull) ship.hull.remove();
     scene.remove(ship.root);
     ship.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
@@ -108,6 +110,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
     const g = boat.lantern && boat.lantern.glass, lampL = g ? clamp((g.color.r - GLASS_OFF.r) / (GLASS_ON.r - GLASS_OFF.r), 0, 1) : sstep(0.3, 0.6, SHARED.night.value);
     M.lanternMat.color.copy(GLASS_OFF).lerp(GLASS_ON, lampL); M.navMat.color.setScalar(0.22 + 0.78 * lampL);
     ship.lamp = lampL;
+    if (M.lantern) { M.lantern.getWorldPosition(anchorLamp.pos); anchorLamp.k = lampL; } else anchorLamp.k = 0;   // sky.js: her halo and light pool
     const wd = ocean.wind ? ocean.wind.dir : 0, yaw = wd + Math.PI - r.h;
     M.pennant.rotation.y = yaw; SHIP.shapeStreamer(M.pennant, t, 0.6);
     M.ensign.rotation.y = yaw; SHIP.shapeStreamer(M.ensign, t + 1.3, 0.6);
