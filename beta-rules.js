@@ -9,11 +9,21 @@ export const CHANNEL = 'beta';                         // 'beta' while testers p
 export const VERSION_LABEL = 'Closed beta 0.9.4 (beta 1)';
 export const SHORT_LABEL = 'Tidewright beta 0.9.4';
 
-// Where reports go (docs/BETA.md, "Where reports go"). Both are off until Colin picks one:
+// ===================================================================================================================
+// SETTING FOR COLIN: the private GitHub repository that beta reports go to (Colin's pick, 14 December 2026).
+// 1. On GitHub, make a PRIVATE repository with exactly this owner and name (docs/beta-repo/README.md has the steps).
+// 2. Copy docs/beta-repo/.github into it and invite each tester as a collaborator.
+// 3. Change ready to true here. Until then "Send report" stays hidden and testers copy or save the report instead.
+export const BETA_REPO = { owner: 'colinduke2-byte', repo: 'tidewright-beta', ready: false };
+// ===================================================================================================================
+
+// Where reports go (docs/BETA.md, "Where reports go"):
 //   github: { owner, repo }  "Send report" opens a new GitHub issue on that repository, filled in, in the player's browser
 //   link:   'https://...'    "Send report" copies the report and opens that page (a form) for the player to paste it in
 // With neither set, players copy the report or save it as a file and send it to Colin themselves.
-export const FEEDBACK = { github: null, link: null };
+export const FEEDBACK = { github: BETA_REPO.ready ? { owner: BETA_REPO.owner, repo: BETA_REPO.repo } : null, link: null };
+/** The issue template in the beta repository that the game's reports fill (docs/beta-repo/.github/ISSUE_TEMPLATE). */
+export const ISSUE_TEMPLATE = 'beta-report.md';
 
 export const KINDS = [
   { id: 'bug', label: 'Something is wrong', title: 'Bug' },
@@ -116,7 +126,7 @@ export function githubIssueUrl(report, gh = FEEDBACK.github) {
   const label = report.title.startsWith('[Bug]') ? 'bug' : report.title.startsWith('[Idea]') ? 'idea' : 'feedback';
   let body = report.body;
   // GitHub (and browsers) turn away very long addresses: drop the desktop log first, then cut the body.
-  const make = (b) => `${base}?title=${enc(report.title)}&labels=${enc(`beta,${label}`)}&body=${enc(b)}`;
+  const make = (b) => `${base}?template=${enc(ISSUE_TEMPLATE)}&title=${enc(report.title)}&labels=${enc(`beta,${label}`)}&body=${enc(b)}`;
   if (make(body).length > LIMITS.url) body = body.replace(/\n### Desktop log[\s\S]*?```\n[\s\S]*?```/, '\n(The desktop log is in the saved or copied report.)');
   while (make(body).length > LIMITS.url && body.length > 200) body = body.slice(0, Math.floor(body.length * 0.85)) + '\n…(cut to fit; the full report is in the saved or copied text)';
   return make(body);

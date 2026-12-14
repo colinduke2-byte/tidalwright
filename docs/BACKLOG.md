@@ -844,8 +844,8 @@ Left, for Colin to decide:
   and, once a destination is set, Send report); the page title "Tidewright · Closed beta 0.9.4"; desktop/reports.js and
   the `reports:*` channels (reports saved to %APPDATA%\Tidewright\reports, the last 60 log lines with the user folder
   hidden); the desktop version 0.9.4-beta.1; the crash dialog asks for feedback after the restart.
-- Placeholders for Colin: where reports go (`FEEDBACK` in beta-rules.js is empty, so testers copy or save the report;
-  BETA.md suggests a private GitHub repository for beta issues); the real Steam app ID; the game icon; the Steam page's
+- Placeholders for Colin: the beta reports repository (named, off until he makes it: see the last point below); the real
+  Steam app ID; the game icon; the Steam page's
   minimum system requirements (wait on the weak-machine run), Early Access length and price.
 - Not done (waits on Colin's yes): sending the build or the link to testers, publishing anything, anything on Steam.
 - Found, not fixed: build-publish.py adds the `claude:viewport-fit-sides` meta by replacing `<title>Tidewright Sea Demo</title>`,
@@ -875,3 +875,11 @@ Left, for Colin to decide:
   - the panel with a controller (stick or d-pad and A move through it; B closes it), if the controller code reaches it;
   - `npm run build:win`: Tidewright.exe, Properties, Details shows version 0.9.4-beta.1;
   - eloop and demo-check still show no console errors.
+- Reports destination (14 December 2026, Colin: "Private GitHub repo"): `BETA_REPO` in beta-rules.js names
+  colinduke2-byte/tidewright-beta with `ready: false`; docs/beta-repo/ holds the issue templates and the setup steps.
+  Checks owed once Colin has made the repository and set `ready: true`:
+  - Send report shows in the feedback panel; pressing it opens GitHub's new-issue page in the browser with the "Report
+    from the game" template, the title, the labels and the whole report filled in; Submit makes the issue;
+  - a long report from the desktop app (many errors) still opens, with the desktop log left out of the link;
+  - a tester account invited as a collaborator can do the same; the labels stick;
+  - New issue on GitHub offers "Something is wrong" and "An idea or a wish".

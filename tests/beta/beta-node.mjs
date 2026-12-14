@@ -30,7 +30,8 @@ ok('the page title names the beta and its version', new RegExp(`<title>Tidewrigh
 ok('the labels say the same version', B.VERSION_LABEL.includes(short) && B.SHORT_LABEL.includes(short));
 ok('index.html creates the beta and runs it each frame', /createBeta\(\{ state, menu, renderer, settings/.test(html) && /beta\.update\(dt\)/.test(html) && /from '\.\/beta\.js'/.test(html));
 ok('beta.js is imported before three.js and the game (its error log starts early)', html.indexOf("from './beta.js'") < html.indexOf("from 'three'"));
-ok('no feedback destination is set yet (Colin picks one: docs/BETA.md)', B.FEEDBACK.github === null && B.FEEDBACK.link === null);
+ok('the beta repository is named but off until Colin makes it', B.BETA_REPO.owner === 'colinduke2-byte' && B.BETA_REPO.repo === 'tidewright-beta' && B.BETA_REPO.ready === false && B.FEEDBACK.github === null && B.FEEDBACK.link === null);
+ok('the beta repository name is one GitHub accepts', B.githubIssueUrl({ title: 't', body: 'b' }, B.BETA_REPO) !== null);
 
 // ---- 2. the error log ---------------------------------------------------------------------------------------------
 {
@@ -78,7 +79,7 @@ ok('errorText takes strings and odd values', B.errorText('plain') === 'plain' &&
   ok('a malformed repository name: no link', B.githubIssueUrl(r, { owner: 'a b', repo: 'x' }) === null && B.githubIssueUrl(r, { owner: 'me', repo: '../x' }) === null);
   const url = B.githubIssueUrl(r, { owner: 'someone', repo: 'tidewright-beta' });
   const u = new URL(url);
-  ok('the link opens a new issue, filled in', u.origin === 'https://github.com' && u.pathname === '/someone/tidewright-beta/issues/new' && u.searchParams.get('title') === r.title && u.searchParams.get('labels') === 'beta,bug' && u.searchParams.get('body') === r.body);
+  ok('the link opens a new issue, filled in', u.origin === 'https://github.com' && u.pathname === '/someone/tidewright-beta/issues/new' && u.searchParams.get('title') === r.title && u.searchParams.get('labels') === 'beta,bug' && u.searchParams.get('body') === r.body && u.searchParams.get('template') === 'beta-report.md');
   const big = B.composeReport({ summary: 'big', text: 'w'.repeat(4000), details, errors: Array.from({ length: 30 }, (_, i) => ({ kind: 'console', msg: 'q'.repeat(380) + i, at: '', count: 1, first: i, last: i })), logTail: Array.from({ length: 60 }, () => 'l'.repeat(300)) });
   const bu = B.githubIssueUrl(big, { owner: 'someone', repo: 'tidewright-beta' });
   ok('a long report still fits the address limit, the log dropped first', bu.length <= B.LIMITS.url && !new URL(bu).searchParams.get('body').includes('lllll') && new URL(bu).searchParams.get('body').includes('saved or copied'), String(bu.length));
@@ -114,6 +115,12 @@ ok('errorText takes strings and odd values', B.errorText('plain') === 'plain' &&
 // ---- 6. beta.js without a window ----------------------------------------------------------------------------------------
 {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(join(ROOT, 'beta.js'))}).then((m) => console.log(typeof m.createBeta, m.errors.total))`], { encoding: 'utf8' });
+  {
+    const fs = await import('node:fs');
+    const t = (f) => { try { return fs.readFileSync(new URL('../../docs/beta-repo/' + f, import.meta.url), 'utf8'); } catch (e) { return ''; } };
+    ok('the beta repository kit has the template the game fills, and bug and idea templates', ['.github/ISSUE_TEMPLATE/' + B.ISSUE_TEMPLATE, '.github/ISSUE_TEMPLATE/bug.md', '.github/ISSUE_TEMPLATE/idea.md', '.github/ISSUE_TEMPLATE/config.yml', 'README.md'].every((f) => t(f).length > 20));
+    ok('each issue template has front matter with a name and the beta label', ['beta-report.md', 'bug.md', 'idea.md'].every((f) => /^---\nname: .+\n[\s\S]*labels: .*beta[\s\S]*?\n---\n/.test(t('.github/ISSUE_TEMPLATE/' + f))));
+  }
   ok('beta.js loads in node and its error log is empty', r.status === 0 && r.stdout.trim() === 'function 0', (r.stderr || r.stdout).split('\n')[0]);
 }
 

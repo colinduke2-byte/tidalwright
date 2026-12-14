@@ -45,30 +45,30 @@ Then the player can:
   newest 20 are kept) and opens that folder; the web link downloads the same text file.
 - **Send report** (only once a destination is set, below): opens the report in the player's own browser, ready to post.
 
-### Where reports go (Colin's decision)
+### Where reports go: a private GitHub repository (Colin's pick, 14 December 2026)
 
-`FEEDBACK` in beta-rules.js is empty, so today testers copy or save the report and send it to Colin. Three ways to
-make "Send report" work, in the order I suggest:
+Reports go to issues on a private repository, **`colinduke2-byte/tidewright-beta`**, which Colin makes (steps in
+docs/beta-repo/README.md, with the issue templates to copy in). The setting is `BETA_REPO` at the top of beta-rules.js,
+marked "SETTING FOR COLIN": its `ready` is `false` until the repository exists, so a build made before then shows only
+Copy and Save. With `ready: true`, "Send report" opens `github.com/colinduke2-byte/tidewright-beta/issues/new` in the
+tester's browser with the "Report from the game" template, the title, the labels (`beta` plus `bug`, `idea` or
+`feedback`) and the whole report filled in; the tester checks it and presses Submit. Testers who write a report on GitHub
+by hand get "Something is wrong" and "An idea or a wish" templates that ask for the same details.
 
-| Option | How it works for a tester | For the feedback loop | To set it up |
-|---|---|---|---|
-| **A. A private GitHub repository for beta issues** (suggested), for example `tidewright-beta` | "Send report" opens a new GitHub issue with the title, the text, the details and the labels `beta` and `bug`/`idea`/`feedback` filled in; they check it and press Submit | Claude can read the issues and open one Duet task per bug, and close the issue when its fix merges | Colin creates the repository (private, issues on, labels `beta`, `bug`, `idea`, `feedback`) and invites each tester as a collaborator; then set `FEEDBACK.github = { owner, repo }` |
-| B. A form (Google Forms, Tally or similar) | The report is copied, the form opens, they paste it in; no account needed | Colin exports or forwards the answers; Claude can read a shared sheet of answers if it is connected | Colin makes the form; set `FEEDBACK.link` to its https address |
-| C. Steam, later | A Steam Playtest or the game's Steam discussions | Needs the Steamworks app first | After the Steam app exists (TECH.md section 9) |
-
-Testers without a GitHub account can still Copy or Save in every case. The game repository itself stays private and
-is not the destination: testers would see the code.
+Testers need a GitHub account and an invitation to the repository; invited testers see each other's reports. Testers
+without an account copy or save the report and send it to Colin. The game repository itself is not the destination:
+testers would see the code.
 
 ### A task per reported bug
 
-Once reports arrive (issues, form answers or files Colin forwards):
+Once reports arrive (issues on tidewright-beta, or files Colin forwards):
 
 1. Colin asks in the Tidewright channel ("triage the beta reports"), or a routine does it on a schedule if he sets one up.
 2. Claude reads the new reports, merges duplicates, and gives each real bug one Duet task with the report's words, the
    version, the game details and the errors, plus a severity: crash or save loss first, then broken progress, then the
    rest. Ideas go to a list in docs/BACKLOG.md for Colin to pick from, not into tasks.
-3. Each fix goes on its own branch and merges as the other waves did; the issue (with option A) gets a comment naming
-   the fixed version.
+3. Each fix goes on its own branch and merges as the other waves did; the issue gets a comment naming the fixed version
+   (Claude reads the beta repository once Colin adds it to the project's repositories).
 4. A new beta build bumps `VERSION` (`0.9.4-beta.2`) in beta-rules.js, desktop/package.json and its lock file, and the
    page title, so reports say which build they came from.
 
