@@ -531,3 +531,26 @@ Left, for Colin to decide:
   - Larger text at 125 and 150 percent: journal pages and speech bubbles grow and still fit.
   - Town telescope with sensitivity at 50 and 200 percent and invert-Y on.
   - demo-check (no console errors, the loop and views) and the draw-call and triangle budget on the busiest views.
+
+## Music, the mix and ambient sound (wip/p9-sound, 14 December 2026)
+- Landed: the ten music cues of docs/drafts/phase9-music-sound.md (cues.js rules, music.js instruments), the six mix rules
+  (mix.js), five new ambient beds (ambience.js: rain on the sail, the Gullhaven quay, reef surf, reef snaps and grunts, palms),
+  the sound wire that feeds them from the game (soundwire.js, one hook line in index.html), and a recordings list with credits
+  (recordings.js, docs/SOUND-CREDITS.md, a "Sound credits" fold under Settings > Sound). See docs/AUDIO.md, Phase 9.
+- Checked without a browser: tests/audio/cues-node.mjs (every cue rule, the mix, each cue's instruments, the five old moods
+  note for note against main, the ambience engine, the wire on a stand-in game, the hooks), tests/audio/recordings-node.mjs
+  (every shipped recording has a credits entry with an allowed licence), tests-lint; sailing trace IDENTICAL.
+- Browser checks owed on Colin's PC: a listen-through of all ten cues where they start (sail a steady breeze by day and by
+  night, the storm warning, the quay by day, the tavern door after dusk, a festival night, a dive onto living reef and air
+  running low, a Tavari ruin and an inscription, a big fish taking line and tiring, mooring at Driftwood Key), with the
+  questions: does each cue sound like its tradition, are the new wind voices (fiddle, flute, clarinet, trombone, voices)
+  pleasant or buzzy, is any cue too loud against the sea; the mix (glasses up, a villager speaking, the reel running, the
+  storm warning); the five ambient beds (too loud or too constant? do the palms play where there are no palms?); every
+  recorded animal call against its code-made one; `tests/audio/music.mjs` in a browser; `tests/zone/eloop.mjs` (zero console
+  errors with the wire running); `tests/perf/views.mjs` (no draw calls or triangles change: audio only).
+- Left for later: the sea songs are in the draft but nobody sings them yet (mix rule 6 is ready for it); rain on the sail does
+  not know which sail or how taut it is; palms follow ground height, not the nearest tree; the frog and cricket level fix in
+  docs/AUDIO.md is still owed for animals with no recording.
+- No animal recordings shipped yet: Wikimedia Commons throttled every download (HTTP 429), most island bird recordings there
+  are CC BY-SA (left out), and xeno-canto now needs an account. The laughing gull (CC BY 3.0) is checked and waiting; see
+  docs/SOUND-CREDITS.md. Colin's call: whether CC BY-SA recordings may be used.
