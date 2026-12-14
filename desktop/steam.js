@@ -150,7 +150,7 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
       emit('invite', { error: 'A Steam friend invited you. Leave this game first, then accept the invite again.' });
       return;
     }
-    if (pending && lobbyId(pending.lobby) === want) { emit('invite', inviteOf(pending)); return; }
+    if (pending && lobbyId(pending.lobby) === want) { if (!confirm) pending.confirm = false; emit('invite', inviteOf(pending)); return; }   // accepted in Steam itself: no question
     dropPending();
     const seq = ++inviteSeq;
     let l;
@@ -227,7 +227,7 @@ function createSteamController({ client, emit = () => {}, log = () => {}, now = 
     }
     const t = now();
     if (lobby && t >= refreshAt) { refreshAt = t + 1000; refreshMembers(); }
-    if (pending && t - pending.at > PENDING_MS) { log('steam: an accepted invite was not taken; leaving its lobby'); dropPending(); }
+    if (pending && !pending.confirm && t - pending.at > PENDING_MS) { log('steam: an accepted invite was not taken; leaving its lobby'); dropPending(); }
   }
 
   function on(name, fn) {

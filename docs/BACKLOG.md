@@ -760,7 +760,8 @@ Left, for Colin to decide:
   (Private would stop that but lose joining from the friends list); "Invite Steam friends" gives no hint when the overlay is
   off; a Steam join slower than 6 seconds shows the web's "no game with that code" wording; Steam starts before the
   single-instance check, so a second launch briefly starts Steam before quitting; desktop:quit and desktop:info (from the
-  desktop task) do not check which page sent them.
+  desktop task) do not check which page sent them; a command-line invite joins the Steam lobby (not the game) before the
+  player answers the question, so only the game join waits for their yes.
 - Tests: tests/desktop/steam-coop.mjs (new, node only: the real controller, Steam backend and net.js against a fake Steam),
   tests/desktop/check.mjs (two new checks); `npm run check` in desktop/ runs both. All pass.
 - Checks owed on Colin's PC (two Windows PCs, two Steam accounts that are friends, Steam running on both; from the repo
