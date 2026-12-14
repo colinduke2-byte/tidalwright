@@ -382,6 +382,35 @@ Unfinished work saved on GitHub, to review and merge:
   any) are not hidden, only the page's display is; the free camera does not stop at walls or hulls, only at the ground and
   the sea floor; no lens with a long reach (zoom stops at 15 degrees).
 
+
+## Life at the sea surface (wip/p9-surfacelife, wave 2 workstream G, 14 December 2026)
+- Landed: surfacelife-rules.js (every number in one table, and the pure rules) and ripples.js (water rings: one instanced
+  mesh, 2 triangles a ring, drawn after the sea, riding the waves, hidden under water). pelagic.js: flying fish come up off
+  the bow wave and fan out away from the boat's line, a third of them touch down and beat the tail on the water for a second
+  glide, with rings where they leave and enter the water; turtles breathe with the shell awash and the head out, nose up,
+  with rings; a new layer of 90 m cells over the shallows (0.9 to 9 m) with grazing green turtles, southern stingrays lying
+  on and gliding over the sand, spotted eagle rays cruising in ones to threes (by day, near you, one now and then leaps
+  clear), and patches of inshore fry; little tunny leap out of the bait balls near you. birds.js: inshore fry are worked by
+  brown pelicans (dive from lower, sit after each dive) with laughing gulls and a royal tern; the frigatebird over a working
+  flock chases a booby climbing away with a fish until it gives it up; boobies at the bow dive where the real flying fish
+  will land; wading birds standing in water (flamingos, herons, stilts) leave rings round their legs.
+- Cold water: the cold-water birds (kittiwake, albatross, skua, northern gannet, great cormorant, puffin, guillemot) now only
+  turn up as storm visitors in the cool green water of the Stillwater Rock kelp forest (birding.js VAGRANTS), and their
+  field notes, rumours and bird-book lines say so. The cold-water sea animals are the reef fish task's (wip/p9-reeffish).
+- Budget: worst case 13 620 triangles and 4 draw calls added (stingray and little tunny use the low-detail bodies, 4 more
+  turtles, 5 eagle rays, 128 rings). In node the pelagic update costs about 0.012 ms more a frame.
+- Shared files: none. birds.js, birding.js, bird-notes.js and pelagic.js are this workstream's or the birds' own.
+- Checked without a browser: tests/surface/rules.mjs (47 checks, including the birds run on a made-up sea), tests/birding/rules.mjs, sailing trace IDENTICAL.
+- Browser checks owed on Colin's PC: `tests/zone/eloop.mjs` (zero console errors: the ring shader has never been compiled
+  here); `tests/perf/views.mjs` against main (every view at most 1.7 M triangles and 400 draw calls); `tests/anim/turtlebreath.mjs`
+  (the turtle now comes higher, head out, with a second lag on its pitch); `tests/mark/pelagic.mjs` sailing shots by day and
+  night (flying fish fanning off the bow, rings on the water); a look from the deck over the shallows by an island (stingrays,
+  eagle rays, a leap, fry with pelicans diving), from a flamingo lagoon (rings round the legs), and at a working flock
+  (frigatebird piracy, tuna leaping); the rings seen from under water must not show; co-op host and guest sailing together
+  (nothing here is shared, so each sees their own flying fish and rings).
+- Left for later: flamingo reflections in the lagoon (reflect.js belongs to the sea surface task); the rings do not yet bend
+  round a hull or show in reflections; tuna leap only at pelagic.js's bait balls (schools.js balls have their own tuna).
+
 ## Reef zones (wip/p9-reefzones, 14 December 2026)
 Done: sand halos round the home lagoon heads and patch reefs (no turtle grass on them); no more straight step in the
 20 m floor south-west of the home reef (the fore-reef shaping box was too small); `reefApi.crestLine()` for the surf
