@@ -92,8 +92,8 @@ export function createSettings({ renderer, scene, sun, camera }) {
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } // three re-creates it at the new size next frame
     }
   }
-  let fx = null;   // { mirror, farShadow } (index.html hands them over with attachFx once they exist)
-  function applyFx() { if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; }
+  let fx = null;   // { mirror, farShadow, seaDetail } (index.html hands them over with attachFx once they exist)
+  function applyFx() { if (!fx) return; if (fx.mirror) fx.mirror.enabled = !!st.reflections; if (fx.farShadow) fx.farShadow.enabled = !!st.farShadows && st.shadows; if (fx.seaDetail) fx.seaDetail.enabled = !!st.reflections; }
   applyScale(); applyShadows();
 
   // ---------- DOM ----------

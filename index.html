@@ -83,6 +83,7 @@
 <script type="module">
 import { createControlsSettings } from './controls-settings.js';   // first: its key remap layer must run before every other key listener
 import { createPhotoMode } from './photomode.js';   // second: photo mode's key layer holds the game's keys back while it is open
+import { createAssist } from './assist.js';   // difficulty helpers (Phase 9)
 import * as THREE from 'three';
 import { PALETTE, SHARED } from './shared.js';
 import { createOcean, createBoat } from './ocean.js';
@@ -116,7 +117,7 @@ import { createNet } from './net.js';
 import { createLobbyUI } from './lobby-ui.js';
 import { createCrew } from './crew.js';
 import { createRemotePlayers, localAvatarState } from './remote-players.js';
-import { createReefLife, createReefSites } from './reef-life.js';
+import { createReefLife, createReefSites, onReefSighting } from './reef-life.js';
 import { createZones } from './zones.js';
 import { createDive } from './dive.js';
 import { createWeather } from './weather.js';
@@ -276,6 +277,7 @@ const reefSites = createReefSites({ scene, world, ocean, camera, corals });   //
 const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
 { const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
 const state = createGameState();
+onReefSighting((id) => state.emit('sighting', id));   // a diver who looks at a named reef school logs the species (journal.js)
 installFreshness(state);   // cooking.js: the freshness curve, before shipyard.js wraps it (ice chest, livewell)
 let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
@@ -299,7 +301,7 @@ post.use(sky);   // the grade follows the sky's time of day and weather (sky.pos
 const land = createLandProxies({ world, sun, hemi, look: ocean.look });
 const farShadow = createFarShadow({ renderer, sun, land, ocean });
 const mirror = createReflection({ renderer, scene, camera, ocean, land, sun, hemi });
-const fx = { land, farShadow, mirror, prepass(force = false) { farShadow.update(focus, force); mirror.render(); } };
+const fx = { land, farShadow, mirror, seaDetail: ocean.seaDetail, prepass(force = false) { farShadow.update(focus, force); mirror.render(); } };
 settings.attachFx(fx);
 const stars = createStars({ scene, camera, sky, state });   // real night sky: catalogue stars, Milky Way, moon phases
 const market = createMarket({ scene, world, state, camera, boat });
@@ -443,6 +445,7 @@ const tavaren = createTavaren({ scene, world, state, player, camera, journal, st
 const quests = createQuests({ state, player, journal, get: () => window.__tw }); journal.addPage(quests.journalPage);   // story (Phase 7)
 const achievements = createAchievements({ state, journal, boat, docking });
 const controlsSettings = createControlsSettings({ cam, map, setHudTextScale, uiPx: UI_PX });   // keys and accessibility rows in Settings
+const assist = createAssist({ player, boat, menu, state });   // difficulty helpers: own section in Settings, a title button for a new game (after discoveries: wraps player.breathSeconds)
 const discs = createDiscs({ scene, world, state, player, journal, wrecks, ruins, town, solidAt: (x, y, z) => cam.solidAt(x, y, z) });   // after every other E hook, so a disc in reach is picked up first
 discoveries.places.push(...seafloor.places);
 discoveries.places.push(...trails.places);   // Phase 8 plants: the island trails (journal)
@@ -887,7 +890,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 };
 window.__tw = { surf, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
-  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, photoMode,
+  town, barks, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode,
   get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>

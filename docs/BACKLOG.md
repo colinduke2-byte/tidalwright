@@ -260,6 +260,26 @@ Unfinished work saved on GitHub, to review and merge:
   (around (-1213, -3655), (-2090, -3381), (-2060, -3133), (-1128, -3431), (-1566, -3713)); float-node leaves Gullhaven out
   until they are dropped. Under a counter the boot top runs up to 10 cm wider aft than amidships (as before).
 
+## Difficulty helpers (wip/p9-assist, 14 December 2026)
+- Landed: four helpers, all off by default, in a Helpers section of their own in Settings (assist.js, after the graphics and
+  sound rows, ahead of Accessibility and Keys) and behind a "Helpers for a new game" button on the title screen that opens that section. They are the
+  player's choice on this computer (localStorage tidewright.assist.v1), so they hold for every game and each co-op player
+  keeps their own. Aim assist: the spear locks on within 15 degrees or 1.6 m of the aim (7.5 degrees and 0.9 m without it)
+  and a locked fish is hit 15 cm wider (player.js reads player.aimAssist). Easier fish fights: fight.js EASE, the line acts
+  1.2 times as strong, a fish tires in 75% of the time, the hook works loose at 60% of the rate and a line over the limit
+  holds 1.3 times as long; in the node sim an angler who just holds the reel lands every 25 kg fish instead of 1 in 25, and
+  a 60 kg fish still gets away about half the time. Longer breath: player.breathSeconds times 1.5, so the free-dive depth
+  gauge agrees. Auto-trim: sailing alone the sheets trim themselves as with the best winch (shipyard.js reads
+  boat.assistTrim); hand trimming still works, and in co-op crew.js's rules apply as before. With every helper off nothing
+  changes (the fight model plays bit for bit as before; tests/assist/assist-node.mjs).
+- Browser checks owed on Colin's PC: the Helpers section in Settings (fits the panel, the switches save and apply at once,
+  "Turn all helpers off", keyboard focus goes back to the game); the title button opens Settings at Helpers and its line
+  says what is on; the spear lock ring reaching farther with aim assist, from the deck and diving; the breath bar and the
+  depth gauge with longer breath; a solo sail with auto-trim and no winch, and trimming by hand over it; hosting co-op with
+  auto-trim on; demo-check (zero console errors, perf budget unchanged).
+- Not covered: big fish fought on the spear line (spear.js kit.fight) are not eased (fly fishing shares the rod fight, so it
+  is); the Dive gear page's "Breath now" still shows the breath without the helper; the helpers do not change achievements.
+
 ## Ship fixes (wip/p9-shipfix, 14 December 2026)
 - Landed: the barque's saloon has a deckhead 2.55 m over the sole (cabin spec `head`; it was 3 m up to the chart house roof), the companionway and skylight in wells to the roof, the chart still on the step forward. The tug now plans by the same steps it tows (towStep), sounds her whole length along that track (every 2 m, 0.3 m deeper and 0.5 m wider than it sounds as she goes), picks an anchorage she can lie at on the heading she arrives at, swings her about her middle, and stops short at anchor if the water ahead shoals (fee back in the first 10 s). At the home dock (96 approaches on the real world, node) no tow stops short or crosses shallow ground; 6 tows in and 9 tows out are refused before any fee. The anchored ship's lantern has a halo and a pool of light on the water and deck (sky.js slot 5, only when free; shipsboat.js writes SHARED.anchorLamp).
 - Found: sky.js's lantern halos (hut, dock, fire, your boat) were never in the scene: `group.add` had slipped into a comment in the first commit. They stay off (HALOS = false in sky.js) until someone looks at them by night; the player's boat halo sits right by the helm camera.
@@ -356,6 +376,58 @@ Browser checks owed on Colin's PC:
 Left as it was, on purpose: the home crest stays about 1.3 m down (not "just awash"), because the reef box keeps boats
 off ground shallower than 1.15 m; the wall foot stays at 15 m because the cave is built on it. Zoning the atoll and the
 cays (R1 in docs/SHOWCASE-REVIEW.md) is not done.
+
+## Sea surface (wip/p9-seasurface, 14 December 2026)
+- Landed: seadetail.js makes a 256 px chop, lace and patch texture in code (seeded, tiles; numbers in `SEA_DETAIL`). The water
+  reads it in two drifting layers: chop scaled by the wind (`chopRms`) that fades out from 90 to 420 m; glint now comes from the
+  chop's facets (no more confetti dots), so the sun lays a glitter road at sunset and the moon a broader road at night; old foam
+  leaves lace on the back of a wave; in strong wind foam streaks run downwind; foam is lit by the sun and takes a little sky.
+  The player's boat has a long wake (ocean.js `createLongWake`, `LONG_WAKE`): a Kelvin wedge (19.47 degrees) with diverging
+  crests spaced by her speed (2 pi v^2 / g cos^2 35 degrees) and a slick down the middle with threads of lace, one more draw call.
+  Reflections off (Low quality) turns the detail off (`ocean.seaDetail.enabled`) and the water is as before. Waves, physics and
+  the sailing trace are unchanged (IDENTICAL).
+- Checked without a browser: tests/water/seasurface-node.mjs (texture tiles, unit rms, few clipped texels, Low quality switch,
+  Kelvin numbers, wake pooled and bounded, only the player's boat has one); both shaders compile and link on Mesa GLES 3;
+  pictures from an approximate software render (no browser).
+- Browser checks owed on Colin's PC: `tests/perf/views.mjs` before and after (the long wake adds one draw call and up to 516
+  triangles; frame time of the water pass, target under 0.3 ms more); the showcase shots w01 to w16; glitter road by day and at
+  sunset, moon road at night (no sparkle confetti, no flicker as the camera moves); the wake astern from the helm and the chase
+  camera at 3 and 6 m/s (the V of crests should show but stay quiet; tune `LONG_WAKE` and the alphas in createLongWake if not);
+  storm streaks and lace in a gale; Low quality looks as before; demo-check and `tests/zone/eloop.mjs` (zero console errors).
+- Left: the air view still shows the wave set's lattice a little (the chop breaks it up near the boat only); the long wake is
+  the player's only, not other boats'; the slope texture has a faint diagonal grain from its few long waves.
+
+## Reef fish (wip/p9-reeffish, wave 2 workstream F, 14 December 2026)
+Done: the generic tiny-fish clouds over the coral heads are now seven named Caribbean fish from the field guide, all in
+one mesh (one draw call), each with its own pattern: bluehead wrasse (a cloud close over each head, under the sand at
+night, a few big blue-headed males), sergeant majors (higher up, one dashes at a diver who hangs close), French and
+bluestriped grunts (a still school under a ledge or on the lee side by day, out over the sand at night), yellowtail
+snapper (mid-water, come to look at a slow diver), blue tang (herds that graze from head to head, yellow young) and
+squirrelfish (only out at night). A diver who looks at a school logs the species as seen in the journal (once per 90 s
+per species). No clownfish on any reef (they are Indo-Pacific); the young seal rescue only turns up near the cold kelp
+water at Stillwater Rock; sea lions live only in the kelp zone (they were also listed for reefs); the chart and the
+finding line call the kelp forest "cold water". Numbers: REEF_FISH (reef-life.js). Node tests: tests/reeffish/schools-node.mjs,
+tests/reeffish/cold-node.mjs (run with --import ./tests/reef/register.mjs). The shader compiles and links on Mesa.
+Triangles on the home reef: 1,899 school fish at 62 triangles (118k) in place of 1,820 swarm fish (109k) plus the
+clownfish (about 90 at 746 each, about 67k), so about 58k fewer.
+Browser checks owed on Colin's PC:
+- tests/perf/views.mjs: every view within 1.7 M triangles and 400 draw calls.
+- tests/anim/reeffish.mjs (clownfish taken out of its list), tests/life/reactions.mjs, tests/life/closeups.mjs.
+- Zero console errors on a normal start and a co-op host plus join near the home reef.
+- Look on a dive by day and at night: each species' pattern reads (bars, stripes, the yellowtail's stripe and forked
+  tail, the blue tang's colour), no fish inside the coral or the sand, the grunts move out over the sand at dusk, the
+  squirrelfish come out at night, nothing pops from the boat; re-shoot showcase r05, r07 and r11.
+Left, for Colin or a later species pass:
+- Cold-water species still listed outside the kelp zone, used by events, birds, wildlife requests and cooking, so not
+  moved here: Atlantic mackerel, herring, jack mackerel and lion's mane jelly (open sea); Dungeness crab, blue mussel,
+  Pacific oyster, bay scallop, cuttlefish and European bass (flats); American lobster and giant Pacific octopus (deep).
+- Indo-Pacific species still on the home reefs in the field guide: clownfish, regal, yellow and powder blue tang,
+  Banggai cardinalfish, blue-ringed octopus, ornate rock lobster, green chromis, Hawaiian monk seal; Mediterranean
+  slipper lobster. Moving them changes catch tables, requests and save mapping (species/legacy.js), so it needs its own pass.
+- Showcase L2 (resident mid-sized fish: hamlets, hogfish, a resident grouper, trumpetfish) is not done.
+- The young seal rescue still needs the carer fetched from Driftwood Key, a long sail from Stillwater Rock.
+- At dusk and dawn the wrasse and squirrelfish shrink and grow where they are rather than swimming down into the sand or
+  out of their holes; worth a look on the night check.
 
 ## Surf on the reef crests and beaches (wip/p9-surf, wave 2 workstream C, 14 December 2026)
 - Landed: new surf.js draws breakers on every reef crest it can find: the home reef's crest from the reef layout's

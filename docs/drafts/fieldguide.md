@@ -1684,13 +1684,13 @@ Safety: None.
 Sources: none given in the draft.
 
 ### California sea lion
-In the game: kelp, reefs; 1 to 12 m; common; 1.6 to 2.4 m long; protected, cannot be caught.
+In the game: kelp; 1 to 12 m; common; 1.6 to 2.4 m long; protected, cannot be caught.
 
 Field note: Small ear flaps stand out behind the eyes, and the long front flippers do much of the work in the water. California sea lions live along the eastern North Pacific coast and come ashore on rocks and beaches. They can turn their hind flippers forward and walk on all four limbs.
 Photo tip: Use a long lens from shore to catch a sea lion walking between rocks.
 Remark: "That back flipper is well under it. I will use this one for the shore page."
 Safety: Keep well back, as sea lions can move quickly on land and bite.
-In the islands: Only in the water, at the kelp forest and the reefs, 1 to 12 m. None come ashore, so there is nothing to walk on rocks.
+In the islands: Only in the water of the cold kelp forest round Stillwater Rock, 1 to 12 m. None come ashore, so there is nothing to walk on rocks.
 Check: The tip needs a sea lion walking on land. The game has none.
 Sources: none given in the draft.
 

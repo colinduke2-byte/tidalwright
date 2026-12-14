@@ -38,6 +38,10 @@ const ZONE_NAMES = { 'deep-north': 'The trench', 'deep-west': 'The western deep'
   'reef-atoll': 'Palm Ring reef', 'reef-cays': 'Lantern Cays reef', 'flats-mangrove': 'Seagrass flats' };
 const KIND_NAMES = { reef: 'Reef', kelp: 'Kelp forest', wreck: 'Wreck field', deep: 'Deep water', flats: 'Seagrass flats' };
 const zoneName = (Z) => ZONE_NAMES[Z.id] ?? KIND_NAMES[Z.kind] ?? 'Open sea';
+// The kelp forest is the one cold-water zone (the home sea is Caribbean; seals, sea lions and kelp live only there): its chart
+// label and the line on finding it say so.
+const COLD_KINDS = new Set(['kelp']);
+const zoneTitle = (Z) => (COLD_KINDS.has(Z.kind) ? `${zoneName(Z)}, cold water` : zoneName(Z));
 const ZSTYLE = {
   reef:  { fill: 'rgba(255,196,140,0.13)', line: 'rgba(255,214,160,0.62)', text: '#ffe2bd' },
   kelp:  { fill: 'rgba(80,190,100,0.20)',  line: 'rgba(150,230,150,0.62)', text: '#c8f2c0' },
@@ -382,7 +386,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
   function discoverZone(Z, silent) {
     if (seen.has(Z.id)) return;
     seen.add(Z.id); dirtySave = true;
-    if (!silent) say(zoneName(Z));
+    if (!silent) say(zoneTitle(Z));
     emitFound('zone', Z.id, silent);
   }
   /** Reveal a chart's area, and name its islands and zones (no toasts). */
@@ -622,7 +626,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
       const rr = (Z.r ?? Math.min(Z.rx, Z.rz)) * view.s; if (rr < 26) continue;
       const zr = Z.r ?? Z.rz; let ly = toY(Z.z - zr * 0.78);
       if (inShape(Z, fromX(W / 2), fromZ(H / 2))) ly = clamp(ly, 96 * k, H - 70 * k);       // a big zone you are looking into keeps its name on screen
-      label(Z.kind === 'flats' && wade.get(Z.id)?.n > 0 ? `${zoneName(Z)}, pale shallows to wade` : zoneName(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
+      label(Z.kind === 'flats' && wade.get(Z.id)?.n > 0 ? `${zoneName(Z)}, pale shallows to wade` : zoneTitle(Z), toX(Z.x), ly, (ZSTYLE[Z.kind] ?? ZSTYLE.reef).text, 'center', 0, 6, true);
     }
     for (const I of ISLANDS) {
       if (!found.has(I.id)) continue;
