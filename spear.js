@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh, speciesById } from './sealife.js';
+import { spearEase } from './fight.js';   // easier fights helper (assist.js)
 import { held } from './controls-settings.js';   // the player's chosen keys
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -414,7 +415,7 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
      * runs the float. Returns 'fight', 'land' (tired: haul it in), 'tear' or 'lost' (the spear went with it).
      */
     fight(dt, t, S, hand, velocity) {
-      const F = K.fight, shot = K.shot, g = K.gear;
+      const F = K.fight, shot = K.shot, g = K.gear, E = spearEase();   // E: the easier-fights helper (all 1 with it off)
       if (!F.on || !shot) return 'land';
       F.t += dt;
       const vr = clamp(1.4 + 0.95 * Math.cbrt(F.kg), 2.2, 6.5) * (0.35 + 0.65 * Math.sqrt(Math.max(0, F.stam)));
@@ -434,17 +435,17 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
         else taut = clamp((d - L) / 24, 0, 1) * 0.5;
       } else if (d > L) {
         taut = 1; S.pos.copy(hand).addScaledVector(_a, L / d);
-        const pull = Math.min(3.8, vr * 0.85) * (F.kg > 30 ? 1.2 : 1), k = Math.min(1, dt * 3.5);   // it tows you
+        const pull = Math.min(3.8, vr * 0.85) * (F.kg > 30 ? 1.2 : 1) * E.tow, k = Math.min(1, dt * 3.5);   // it tows you
         velocity.x += (_a.x / d * pull - velocity.x) * k; velocity.z += (_a.z / d * pull - velocity.z) * k;
       }
       F.taut += (taut - F.taut) * Math.min(1, dt * 6);
       if (taut >= 1) F.tautT += dt;
       F.zipT -= dt; if (taut > 0.3 && F.zipT <= 0) { F.zipT = 0.22 + 0.2 * rng(); snd.zip(taut); }
-      F.stam -= dt / F.T * (F.float ? 1.2 : 1) * (1 + 0.7 * taut);
+      F.stam -= dt / F.T * (F.float ? 1.2 : 1) * (1 + 0.7 * taut) * E.drain;
       S.dir.copy(_a).divideScalar(d);
       if (!F.float && taut >= 1 && F.said === 0 && F.tautT > 0.4) { F.said = 1; player.say(`The ${F.name} is towing you. Hold on until it tires.`, t); }
-      if (shot.monster && F.tautT > 2.2) { F.on = false; return 'lost'; }
-      if (shot.tearAt >= 0 && F.stam <= shot.tearAt) { F.on = false; return 'tear'; }
+      if (shot.monster && F.tautT > 2.2 * E.hold) { F.on = false; return 'lost'; }
+      if (shot.tearAt >= 0 && F.stam <= shot.tearAt * E.tear) { F.on = false; return 'tear'; }
       if (F.stam <= 0) { F.on = false; player.say(`The ${F.name} is spent. Hauling it in.`, t); return 'land'; }
       return 'fight';
     },

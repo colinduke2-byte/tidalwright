@@ -17,6 +17,7 @@
 //   pictureName(date)          the saved file's name: tidewright-2026-12-14-131502.png
 //   photoModeData(g)           a valid state.g.photoMode (the panel's last choices and pictures saved); an old save has none
 //   needsFinish(s)             true when the last pass (depth of field or filter) has anything to do
+//   PHOTO_PAD, padPhotoFrame(pad, prev)   the controller in photo mode: sticks, triggers and buttons -> one frame of input
 
 export const PHOTOMODE = {
   // the free camera
@@ -196,4 +197,44 @@ export function photoModeData(g) {
 /** True when the last pass has work: a blur, a filter other than Natural, exposure or a vignette. */
 export function needsFinish(s = {}) {
   return (s.fstop > 0) || (s.filter && s.filter !== 'natural') || Math.abs(num(s.exposure, 0)) > 1e-3 || num(s.vignette, 0) > 1e-3;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The controller in photo mode (Phase 10). The game is paused, so gamepad.js hands the pad to photo mode instead of the menus.
+//   left stick   fly (forward and back, left and right)       right stick  look round
+//   RT / LT      rise / sink (the more you pull, the faster)    LB           faster
+//   D-pad up/down   zoom in / out (the field of view)           A  save the picture    B or Menu  leave
+//   X  focus on the middle of the frame                         Y  hide or show the panel
+export const PHOTO_PAD = {
+  dead: 0.2, curve: 1.6,              // stick dead zone and response (travel past the dead zone) ^ curve
+  look: 2.0,                          // radians a second at full stick, at the default field of view (narrower lenses turn slower)
+  zoomRate: 0.9,                      // share of the field of view changed a second while a D-pad direction is held
+  trigger: 0.08,                      // a trigger under this reads as let go
+  // button name -> what pressing it does
+  press: { A: 'save', B: 'leave', Menu: 'leave', X: 'focus', Y: 'hide' },
+  index: { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, 'D-pad up': 12, 'D-pad down': 13 },
+};
+const stick = (v) => { const P = PHOTO_PAD, a = Math.abs(num(v, 0)); if (a <= P.dead) return 0; return Math.sign(v) * Math.pow(Math.min(1, (a - P.dead) / (1 - P.dead)), P.curve); };
+/** One frame of controller input for photo mode. pad: { buttons: [{ pressed, value }], axes: [lx, ly, rx, ry] } or null.
+ *  prev: an object kept between frames ({}), which remembers the buttons that were down so a press counts once.
+ *  Returns { fwd, side, up, fast, yaw, pitch, zoom, press: ['save', ...], active }: fwd, side and up are -1..1 like the keys
+ *  (side > 0 is to the camera's left), yaw and pitch are -1..1 stick travel (stick right is +yaw, down is +pitch, as for the
+ *  mouse: drag right, drag down), zoom is -1 (in) .. 1 (out), press the buttons newly down this frame. */
+export function padPhotoFrame(pad, prev = {}) {
+  const P = PHOTO_PAD, out = { fwd: 0, side: 0, up: 0, fast: false, yaw: 0, pitch: 0, zoom: 0, press: [], active: false };
+  const ax = (pad && pad.axes) || [];
+  const down = (name) => { const b = pad && pad.buttons && pad.buttons[P.index[name]]; return !!b && (typeof b === 'object' ? !!b.pressed || num(b.value, 0) > 0.5 : !!b); };
+  const trig = (name) => { const b = pad && pad.buttons && pad.buttons[P.index[name]]; if (!b) return 0; const v = typeof b === 'object' ? num(b.value, b.pressed ? 1 : 0) : +b; return v > P.trigger ? clamp(v, 0, 1) : 0; };
+  if (!pad) { for (const k of Object.keys(prev)) delete prev[k]; return out; }
+  out.fwd = -stick(ax[1]); out.side = -stick(ax[0]);
+  out.up = trig('RT') - trig('LT');
+  out.fast = down('LB');
+  out.yaw = stick(ax[2]); out.pitch = stick(ax[3]);
+  out.zoom = (down('D-pad down') ? 1 : 0) - (down('D-pad up') ? 1 : 0);
+  for (const [name, what] of Object.entries(P.press)) {
+    const d = down(name), was = !!prev[name]; prev[name] = d;
+    if (d && !was) out.press.push(what);
+  }
+  out.active = !!(out.fwd || out.side || out.up || out.yaw || out.pitch || out.zoom || out.press.length);
+  return out;
 }
