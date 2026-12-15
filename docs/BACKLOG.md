@@ -1646,3 +1646,19 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Tests: tests/coop/wire-frame.mjs, fleet-node.mjs, fleet-voyage.mjs.
 - Owed on Colin's two PCs: see the 4.1 report (a voyage out of home with a friend aboard, a watch, Join the fleet).
 
+## Phase 11 task 4.2: the voyage end to end (wip/p11-e2e, 15 December 2026)
+- tests/region/voyage-e2e.mjs: new game at home, a watch (30 x) to the proving ground across both rings and the open sea, a save
+  at sea and a load in a fresh page, Tern Cay, and a second watch home (tacked: upwind a watch has no polar). Stores, route log,
+  fronts, regions and home-same checks; frame times at each crossing printed. About 4 minutes.
+- Found and fixed (small): a watch saved in a save was never resumed in a fresh page. shipyard.js kept the drawn boat `S` on the
+  old record after a load (voyage.js resume() read the stale one), and the yard's first refit puts the vane off, which ended
+  the resumed watch as "the vane has let go". shipyard.js: `S` follows the loaded record; voyage.js: a resumed watch holds the
+  vane for its first four steps.
+- Found, not fixed (not in this task's files): writeWorld saves region 'home' and origin 0 whatever the region, and applyWorld
+  ignores them (save v3, task 1.3), so a save at sea loads at home with local metres. The test writes the global position into
+  the save itself and lists the two checks as `XGAP`. Nothing closes `g.voyage` at landfall (the stores keep draining at the
+  cay): the test sets it to null there. A load that earns an achievement (the `change` event on load) calls `state.save()`
+  before `applyWorld`, which saves the new game's spawn over the loaded position (the test earns it first).
+- The sea floor of the home sea moves with the game clock (a hash of groundAt on a grid changes with `g.day` and `g.time`), so
+  home-same checks in a long run must hash at the same clock.
+
