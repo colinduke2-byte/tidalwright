@@ -278,43 +278,43 @@ S is under half a day, M about one day and L two or more. Up to 5 agents run per
 has merged before wave 1 starts.
 
 **Wave 1: foundations (all five in parallel)**
-| # | Size | Task | Files | Tests |
-|---|---|---|---|---|
-| 1.1 ⚠ | L | origin.js, `w.ph`, global gust sampling, region-local weather cells, `boat.shift`, wave-texture noise | origin.js, ocean.js, dive.js, surf.js, gusts.js, weather.js | trace IDENTICAL; tests/region/origin-trace.mjs; tests/wx; before/after-shift screenshot of the sea |
-| 1.2 | M | region.js, `regions/home/`, the module table, the lint | region.js, regions/home/, this file | tests/region/home-same.mjs (same atlas objects; `field.groundAt` hash on a 64 × 64 grid unchanged); atlas-imports.mjs |
-| 1.3 | S | Save v3 as `STEPS[2]` of Phase 10's ladder | save-migrate.js, state.js, index.html (`writeWorld`, `applyWorld`), shipsboat.js, trails.js | tests/saves/migrate-node.mjs and saves-node.mjs with fixtures in tests/saves/fixtures/history/ |
-| 1.4 | L | One frame-build ledger | lod.js, index.html (`begin`), world.js, corals.js, kelpforest.js, landproxy.js, town.js, guides.js, island-life.js, reef.js, zones.js, reef-life.js, map.js, critters.js, terrain.js, shore.js | node check of the ledger (actual spend, priority, starvation); hitch-path on Colin's PC |
-| 1.5 | M | WebGPU spike page | tools/webgpu-spike/ | Colin's PC |
+| # | Size | Task | Files | Tests | Done |
+|---|---|---|---|---|---|
+| 1.1 ⚠ | L | origin.js, `w.ph`, global gust sampling, region-local weather cells, `boat.shift`, wave-texture noise | origin.js, ocean.js, dive.js, surf.js, gusts.js, weather.js | trace IDENTICAL; tests/region/origin-trace.mjs; tests/wx; before/after-shift screenshot of the sea | Done: 63a78ff, d0dfca9 |
+| 1.2 | M | region.js, `regions/home/`, the module table, the lint | region.js, regions/home/, this file | tests/region/home-same.mjs (same atlas objects; `field.groundAt` hash on a 64 × 64 grid unchanged); atlas-imports.mjs | Done: 0efb304 |
+| 1.3 | S | Save v3 as `STEPS[2]` of Phase 10's ladder | save-migrate.js, state.js, index.html (`writeWorld`, `applyWorld`), shipsboat.js, trails.js | tests/saves/migrate-node.mjs and saves-node.mjs with fixtures in tests/saves/fixtures/history/ | Done: e774736 |
+| 1.4 | L | One frame-build ledger | lod.js, index.html (`begin`), world.js, corals.js, kelpforest.js, landproxy.js, town.js, guides.js, island-life.js, reef.js, zones.js, reef-life.js, map.js, critters.js, terrain.js, shore.js | node check of the ledger (actual spend, priority, starvation); hitch-path on Colin's PC | Done: 850c3d5, 3d8bcc1, 078fc29 |
+| 1.5 | M | WebGPU spike page | tools/webgpu-spike/ | Colin's PC | Done: 54959ec, 978e315 (built and fixed against the real 0.171 build; the run on Colin's PC is still to do) |
 
 1.4 touches 15 files, so it is L. 1.3 and 1.4 both edit index.html, in different functions; merge 1.3 first.
 
 **Wave 2: the loader (2.1 first, then 2.2 and 2.3 and 2.4 in parallel, 2.5 after 2.1)**
-| # | Size | Task | Files | Tests |
-|---|---|---|---|---|
-| 2.1 ⚠ | L | `world.setRegion`, regions/loader.js, dispose queue, `regions/open/`, package `warm()` | world.js, terrain.js, prewarm.js, regions/ | tests/region/loader.mjs; one short browser crossing |
-| 2.2 ⚠ | L | Region gate: main loop, hidden-home test, `groundAt`, about 20 home interactables and 13 place/obstacle sites | index.html, world.js, those modules | tests/region/gate.mjs: no home-bound module answers away from home |
-| 2.3 | M | Shift subscribers (every row of the table) | player.js, camera.js, crew.js, shipsboat.js, tow.js, avoid.js, birds.js, schools.js, sealife.js, pelagic.js, sharks.js, critters.js, encounters.js, rogue.js, waterspouts.js, weather.js, ripples.js, fishing.js, sky.js, remote-players.js | tests/region/shift-scene.mjs: every stored position moves by exactly −4096, and it fails on any position-holding module not registered; camera velocity does not spike |
-| 2.4 | M | Proving-ground region | regions/test/ | tests/region/test-region.mjs builds both islands headless |
-| 2.5 ⚠ | L | Generic modules read region.js (24 import atlas.js, see the table; zones.js and terrain.js caches rebuilt per region) | zones.js, terrain.js, map.js, sealife.js, ocean.js tint, and the other generic modules | the 1.2 lint; `home-same.mjs` still passes |
+| # | Size | Task | Files | Tests | Done |
+|---|---|---|---|---|---|
+| 2.1 ⚠ | L | `world.setRegion`, regions/loader.js, dispose queue, `regions/open/`, package `warm()` | world.js, terrain.js, prewarm.js, regions/ | tests/region/loader.mjs; one short browser crossing | Done: db78dbf |
+| 2.2 ⚠ | L | Region gate: main loop, hidden-home test, `groundAt`, about 20 home interactables and 13 place/obstacle sites | index.html, world.js, those modules | tests/region/gate.mjs: no home-bound module answers away from home | Done: c00bfce |
+| 2.3 | M | Shift subscribers (every row of the table) | player.js, camera.js, crew.js, shipsboat.js, tow.js, avoid.js, birds.js, schools.js, sealife.js, pelagic.js, sharks.js, critters.js, encounters.js, rogue.js, waterspouts.js, weather.js, ripples.js, fishing.js, sky.js, remote-players.js | tests/region/shift-scene.mjs: every stored position moves by exactly −4096, and it fails on any position-holding module not registered; camera velocity does not spike | Done: 6fbf7a9 |
+| 2.4 | M | Proving-ground region | regions/test/ | tests/region/test-region.mjs builds both islands headless | Done: 646a11e |
+| 2.5 ⚠ | L | Generic modules read region.js (24 import atlas.js, see the table; zones.js and terrain.js caches rebuilt per region) | zones.js, terrain.js, map.js, sealife.js, ocean.js tint, and the other generic modules | the 1.2 lint; `home-same.mjs` still passes | Done: 31327bb |
 
 2.5 follows 2.1, which also edits terrain.js. 2.2 follows 2.1 for world.js.
 
 **Wave 3: the voyage (all five in parallel)**
-| # | Size | Task | Files | Tests |
-|---|---|---|---|---|
-| 3.1 ⚠ | L | Passage mode and polars (with `driveMult`, damage and sea-state scaling) | voyage.js, travel.js, voyage-polars.json | tests/voyage/polars.mjs (upgraded and damaged boat); interrupts; trace IDENTICAL |
-| 3.2 | M | Route fronts and ocean swell | weather.js | tests/wx: home calm unchanged; fronts deterministic |
-| 3.3 | M | Stores, sea anchor, log line, chronometer, hold | voyage.js, parts2.js, modes.js, travel.js, shipyard.js | tests/voyage/stores.mjs |
-| 3.4 | M | Open-sea encounters, voyage trader | encounters.js, trader-boat.js, rescues.js | tests/voyage/encounters.mjs |
-| 3.5 | M | World chart, route log, planner | worldchart.js, map.js, journal.js | tests/voyage/chart.mjs (log round trip, ETA) |
+| # | Size | Task | Files | Tests | Done |
+|---|---|---|---|---|---|
+| 3.1 ⚠ | L | Passage mode and polars (with `driveMult`, damage and sea-state scaling) | voyage.js, travel.js, voyage-polars.json | tests/voyage/polars.mjs (upgraded and damaged boat); interrupts; trace IDENTICAL | Done: 7c1b531, 9a16ff4 |
+| 3.2 | M | Route fronts and ocean swell | weather.js | tests/wx: home calm unchanged; fronts deterministic | Done: 8babe06 |
+| 3.3 | M | Stores, sea anchor, log line, chronometer, hold | voyage.js, parts2.js, modes.js, travel.js, shipyard.js | tests/voyage/stores.mjs | Done: a270604, 6343117, 9929579 |
+| 3.4 | M | Open-sea encounters, voyage trader | encounters.js, trader-boat.js, rescues.js | tests/voyage/encounters.mjs | Done: df19bed, 6a633cf |
+| 3.5 | M | World chart, route log, planner | worldchart.js, map.js, journal.js | tests/voyage/chart.mjs (log round trip, ETA) | Done: aa06619, 92de24a |
 
 **Wave 4: together and measured (all four in parallel)**
-| # | Size | Task | Files | Tests |
-|---|---|---|---|---|
-| 4.1 ⚠ | L | Co-op: one presence origin `rg/ox/oz` converted in net.js for every world-metre key, the fleet rule, Join the fleet | net.js, remote-players.js, crew.js, weather.js, shipyard.js, birding.js, coophome.js, rescues.js, index.html, voyage.js | tests/coop: exact conversion for every key; two-page BroadcastChannel voyage |
-| 4.2 | M | Headless voyage: home, test region, home, with a save at sea | tests/region/voyage-e2e.mjs | itself, no console errors |
-| 4.3 | S | Per-region budgets; memory after five crossings | tests/perf/views.mjs | itself |
-| 4.4 | S | TESTING.md map, player guide page, BACKLOG | docs/ | tests/lint |
+| # | Size | Task | Files | Tests | Done |
+|---|---|---|---|---|---|
+| 4.1 ⚠ | L | Co-op: one presence origin `rg/ox/oz` converted in net.js for every world-metre key, the fleet rule, Join the fleet | net.js, remote-players.js, crew.js, weather.js, shipyard.js, birding.js, coophome.js, rescues.js, index.html, voyage.js | tests/coop: exact conversion for every key; two-page BroadcastChannel voyage | Done: 5ed0996 |
+| 4.2 | M | Headless voyage: home, test region, home, with a save at sea | tests/region/voyage-e2e.mjs | itself, no console errors | Done: a8a58d5, 615f156 |
+| 4.3 | S | Per-region budgets; memory after five crossings | tests/perf/views.mjs | itself | Done: 9e16d52 |
+| 4.4 | S | TESTING.md map, player guide page, BACKLOG | docs/ | tests/lint | Done: wip/p11-docs (this change) |
 
 **Why the marked tasks are risky:**
 - **1.1 and 3.1** sit on the sailing path. They must be inert at ORIGIN 0 and outside passage. Merge 1.1 alone and
@@ -323,6 +323,31 @@ has merged before wave 1 starts.
 - **2.2** edits the shared index.html and about 20 modules; a missed home interactable answers from the wrong place.
 - **2.5** touches the 24 generic modules of the 1.2 table (about a third are split with home constants) and the zones.js and terrain.js caches.
 - **4.1** needs real two-machine co-op, and touches every module that sends world metres.
+
+## Deviations from this plan (as built, 15 December 2026)
+Every task above is done. Where the code differs from what the plan said, the code is right and this is the list:
+- **The 1× clock on a watch.** The plan had the game clock and the boat both run 30 times faster. A watch moves the boat 30 times
+  faster and the game clock stays at normal speed (1736dc0, a lead decision made in task 3.3). So 100 km at 6 kn is 18 real
+  minutes and about 0.9 of a game day, and stores, the planner's sea days, the forecast's days and weather.js `FRONTS.pace` all
+  count game days (the route fronts move at about 93 m a game second, not 100 km a day). `travel.js` `pace` still counts a route
+  stood on watch in boat seconds; that is left for the lead to confirm.
+- **The fleet rule.** The plan proposed one region or one voyage per session, the host's, with the host's crossings leading
+  alone. Built (5ed0996, voyage.js `fleetCross`): the host crosses with its guests; a guest crosses only toward the host's region
+  and one heading out alone is put back at the ring with "Your host is still in the home sea. Voyages start from the host's boat.";
+  only the host stands a watch, friends aboard or within 1 km agree with E (30 s to answer), and a guest left behind can use Join
+  the fleet. Until 4.1 the loader let only solo play cross. The rule is still one of the choices for Colin.
+- **Organ Pipes moved.** Not in the plan, and the home sea was meant to stay as it was: the sea-floor test found the Organ Pipes
+  under dry land since the volcano's flank collapse, so they moved along the Ember Drop's plateau from u = -70 to u = 118 and the
+  Drop's push-out now repeats until clear (dd2c40d). The other deliberate home changes are in docs/BACKLOG.md ("Home changes
+  beyond the plan").
+- **A passage is started from the pause menu.** The plan listed the autopilot, distance from land and weather as the conditions
+  and "a player pressing E" as one way a watch ends. Built (7c1b531): "Stand a watch" in the pause menu (or `voyage.start()`)
+  starts it, the same entry reads "End the watch" while it runs, and any key but the menu keys, steering or trimming ends it, not E
+  alone. It also needs deep water ahead and a boat that is not at anchor.
+- **Smaller ones.** The proving ground has Tern Cay and Grey Skerry, new generators of its own, not the plan's atoll and
+  kelprock (their outline comes from the bearing alone and kelprock imports a home-bound module). Landfall (a voyage ends at an
+  island of a content region) and the saves of a voyage at sea were not in sections 4 and 7; they were added in 4.2 (615f156).
+  Phase 10's `STEPS[2]` is save version 3 as planned.
 
 ## Needs Colin
 **Checks on your PC:**
