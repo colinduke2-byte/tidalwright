@@ -924,3 +924,8 @@ Left, for Colin to decide:
   a moving origin in 4096 m steps (sailing trace still IDENTICAL), the open-sea voyage with passage mode, the world chart,
   co-op in one region per session, save version 2, the WebGPU spike, and four waves of tasks.
 - Open for Colin: the fleet rule, fast travel between regions, the passage speed, and where Phase 12 sits on the chart.
+
+## Music key check and the tool bar height (wip/p9-musichud, 15 December 2026)
+- tests/audio/music.mjs counted every logged event as a note, including the hand percussion the Phase 9 cues log (drum, sticks, clap, triangle, rasp: no scale degree). That gave the "out of key" counts for fair, squall, quay, tavern, ruins, bigfish and festival. The check now holds only pitched voices (strings, pads, fiddle, flute, clarinet, trombone, voice, chorus, rumba) to the mood's key; the count of zero is unchanged. No cue changes key: each has one mode.
+- The tavern cue ran at -19.1 dBFS RMS; its bus trim went from 0.29 to 0.23 (measured -21.0 dBFS; a first try at 0.25 gave -20.3, too close to the ceiling).
+- The 296 px tool bar got a third slot (camera, 3716618) and "Not bought yet" wrapped, making the bar 75 px tall instead of 60, so it overlapped the gear row (-7 px). hud.js now fixes each slot at 48 px, one line, 10.5 px sub-text. Not checked: touch layout (the rule is in the min-width 981 block).
