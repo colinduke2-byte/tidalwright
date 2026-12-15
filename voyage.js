@@ -186,9 +186,13 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   onShift((dx, dz) => { run.p.x -= dx; run.p.z -= dz; }, 'voyage');
 
   // ---- per step: the checks, the log (the game clock runs at its normal speed on watch: index.html moves it) ----
+  // After a load the yard refits the boat's model on its first step, and a refit puts the vane off (shipyard.js apply): a resumed watch
+  // holds the vane up for those first steps, or it would end as 'the vane has let go' at once.
+  let reassert = 0;
   function update(dt, t) {
     clockT = t;
-    if (!run.on) return;
+    if (!run.on) { reassert = 0; return; }
+    if (reassert > 0) { reassert--; const P = pilot(), W = run.W; if (P && !P.on) { P.on = true; P.compass = W.compass; if (W.compass) P.hdg = W.hdg; else P.twa = W.twa; } }
     if (state.paused) return;
     if ((run.checkT -= dt) > 0) return;
     run.checkT = PASSAGE.check;
@@ -212,6 +216,7 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     P.on = true; P.compass = W.compass; if (W.compass) P.hdg = W.hdg; else P.twa = W.twa;
     boat.heading = W.hdg;
     begin(W, { resumed: true });
+    reassert = 4;
     return true;
   }
   if (state.on) state.on('load', () => { resume(); syncWeather(); });   // (a voyage under way between watches keeps its fronts)
