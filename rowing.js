@@ -52,9 +52,10 @@ export const ROW = {
 export const ROW_TIERS = [
   { name: 'oars',   pairs: 1, Lo: 3.3, inb: 0.68, blade: 1,    z: [-1.43],                   period: 2.3, reach: 0.42, eff: 6,   thrust: 2.9,  c1: 0.35, c2: 0.25, inertia: 1.6, yaw: 1.5,  yawDamp: 1.25, hull: 1,    acc: 1,    turn: 1, helm: 0.15 },
   // the cutter's and the schooner's forward stations put each loom forward of the cabin top (tests/row/clear.mjs): the cutter's
-  // ahead of her mast and shrouds (house -0.45..2.15, mast 2.6), the schooner's between her masts' shrouds (2.0 and 6.3)
+  // ahead of her mast and shrouds (house -0.45..2.15, mast 2.6), the schooner's between her masts' shrouds (2.0 and 6.3), aft of
+  // the foremast's shroud feet (on her raised cap rail they stand from about 5.6 aft; hulls.js SHAPES) and clear of her low house
   { name: 'oars',   pairs: 2, Lo: 4.6, inb: 0.86, blade: 1.25, z: [-1.43, 3.9],             period: 2.9, reach: 0.55, eff: 5,   thrust: 1.5,  c1: 0.22, c2: 0.16, inertia: 1.2, yaw: 0.3,  yawDamp: 0.45, hull: 1.16, acc: 0.78, turn: 0.84 },
-  { name: 'sweeps', pairs: 3, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 3.3, 5.9],        period: 3.5, reach: 0.7,  eff: 4,   thrust: 0.85,  c1: 0.16, c2: 0.12, inertia: 0.9, yaw: 0.174, yawDamp: 0.45,  hull: 1.36, acc: 0.6,  turn: 0.68 },
+  { name: 'sweeps', pairs: 3, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 3.3, 5.35],       period: 3.5, reach: 0.7,  eff: 4,   thrust: 0.85,  c1: 0.16, c2: 0.12, inertia: 0.9, yaw: 0.174, yawDamp: 0.45,  hull: 1.36, acc: 0.6,  turn: 0.68, helm: 0.15 },
   // the classic three-master's own stations (tests/row/clear.mjs): each loom swings in the clear between her houses, aft of
   // the mizzen and main shrouds and clear of the fore shrouds (doghouse -0.45..1.0, deckhouse 2.3..4.6, masts and their shrouds at 1.35, 5.0, 8.5);
   // the third pair just forward of the fender hung at bow * 0.28, so its loom runs out forward, away from it
@@ -69,8 +70,9 @@ export const ROW_TIERS = [
   // the pearl lugger: the cutter's two pairs of oars, the forward pair between her house and her mainmast (tests/row/clear.mjs)
   { name: 'oars',   pairs: 2, Lo: 4.6, inb: 0.86, blade: 1.25, z: [-1.43, 3.68],            period: 2.8, reach: 0.55, eff: 5,   thrust: 1.5,  c1: 0.22, c2: 0.16, inertia: 1.2, yaw: 0.3,  yawDamp: 0.45, hull: 0.93, acc: 0.74, turn: 0.86 },
   // the catamaran: two pairs of sweeps worked from her hulls' decks over her outer rails (tests/row/clear.mjs), abreast of the helm and
-  // of the house, aft of her shrouds; she is light to pull and slow to turn
-  { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, 2.57],            period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.75, acc: 0.62, turn: 0.5 },
+  // just aft of the cabin trunk on each hull's deck (fleet.js cat.trunk, z -0.2 to 4.4: the forward pair's looms would sweep over
+  // it and its cleats); she is light to pull and slow to turn
+  { name: 'sweeps', pairs: 2, Lo: 6.2, inb: 1.15, blade: 1.6,  z: [-1.43, -0.35],            period: 3.6, reach: 0.7,  eff: 4,   thrust: 1.0,  c1: 0.14, c2: 0.11, inertia: 0.85, yaw: 0.16, yawDamp: 0.45, hull: 1.75, acc: 0.62, turn: 0.5 },
   KETCH.row,   // the expedition ketch (ketch.js): three pairs of sweeps
   // the racing yacht (yacht.js): two pairs of sweeps over her low rail, abreast of the helm and of her skylight, aft of her shrouds
   // (tests/row/clear.mjs); a light, easy hull to pull, quick to answer
@@ -230,6 +232,18 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     let i = 0; while (i < n - 1 && Z[i + 1] < z) i++;
     return arr[i] + (arr[i + 1] - arr[i]) * (z - Z[i]) / Math.max(1e-6, Z[i + 1] - Z[i]);
   };
+  // ship.js deck.cap rows [z, y] (k 1) and deck.rail rows [z, x, y] (k 2): the height at z
+  const capAt = (rows, z, k = 1) => { let i = 1; while (i < rows.length - 1 && z > rows[i][0]) i++; const a = rows[i - 1], b = rows[i]; return a[k] + (b[k] - a[k]) * clamp((z - a[0]) / Math.max(1e-6, b[0] - a[0]), 0, 1); };
+  // How far a shipped oar is lifted out of its thole pins to lie along her side: 0.3 m, or more where the top of her rail (the
+  // cutter's lifelines, raised with her sheer: ship.js deck.rail) stands higher over the first 1.5 m forward of the lock, where
+  // the loom crosses the rail's line on its way outboard of it (further forward it is already outside the rail: alongX)
+  // `raised`: how far the lock stands up on a grown bulwark's cap; the shipped oar then lies where it lay before (0.3 m over the
+  // lock's old place), but at least 0.15 m over the lock, clear of its thole pins
+  const shipLift = (D, lz, ly, rise, rad, raised) => {
+    if (!D || !D.rail) return 0.3;
+    let m = 0; for (let q = 0; q <= 6; q++) { const dz = 1.5 * q / 6; m = Math.max(m, capAt(D.rail, lz + dz, 2) - (ly + rise * dz)); }
+    return Math.max(0.3 - raised, 0.15, m + rad + 0.07);
+  };
   const rootNear = () => boat.rootNear || null;   // (x, z, pad) -> true where the tip is among mangrove roots (mangroves.js)
   let guestPh = 0;
   // Where a small open boat's oars lie when shipped, in her frame: fore and aft along her seats, blades forward (ship.js
@@ -244,7 +258,7 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
     return m + 0.06;
   };
   function stowPose(s, Lo, rad, RG, out, outDir) {
-    const st = RG.stow; out.set(s * st.x, st.y + rad, st.z); outDir.set(0, 0, 1);
+    const st = RG.stow; out.set(s * st.x, st.y + rad, st.z); outDir.set(0, -(st.dip || 0), 1).normalize();   // dip: sloping down forward
   }
   const sH = new THREE.Vector3(), sD = new THREE.Vector3(), aD = new THREE.Vector3(), q4 = new THREE.Quaternion(), q0 = new THREE.Quaternion(), sc = new THREE.Vector3(), mI = new THREE.Matrix4(), mR = new THREE.Matrix4();
   let pinN = 0;
@@ -279,9 +293,14 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
       let lz = cz + 0.72 + (P.z[pr] - P.z[0]);              // this oarlock's station
       const sz = lz;                                         // the handles' station (the stroke path is laid out from it)
       if (pr === 0 && P.helm) lz -= P.helm;                  // the helm pair's lock sits aft of it (ROW_TIERS helm)
-      let lx = s * (hb - 0.02), ly = cy + 0.27;
+      let lx = s * (hb - 0.02), ly = cy + 0.27, raised = 0;
       if (RG) { lx = s * RG.x; ly = RG.y; lz = RG.z; }
-      if (tier && D) { lx = s * (interp(D, D.W, lz) - 0.02); ly = cy + 0.27 + interp(D, D.Y, lz) - interp(D, D.Y, cz + 0.72); }
+      if (tier && D) {
+        lx = s * (interp(D, D.W, lz) - 0.02); ly = cy + 0.27 + interp(D, D.Y, lz) - interp(D, D.Y, cz + 0.72);
+        // never below the cap rail: where a shaped hull's bulwark has grown up past that height (hulls.js SHAPES, ship.js
+        // deck.cap) the loom rests on the cap between its thole pins, clear of what stands inboard and hangs outboard of it
+        if (D.cap) { const up = capAt(D.cap, lz) + rad + 0.005 - ly; if (up > 0) { ly += up; raised = up; } }
+      }
       locks[i].set(lx, ly, lz);
       if (RG && RG.stow) stowPose(s, Lo, rad, RG, sH, sD);
       if (!o.out) {   // stowed
@@ -335,10 +354,10 @@ export function createRowing({ scene, boat, player, ocean = null, net = null, st
         aD.set(s * alongX(lz, Lo - locks[i].distanceTo(handles[i])), RG ? -0.03 : 0.02, 1).normalize();   // alongside, pivoted on the lock
         q4.setFromUnitVectors(dir, aD); q4.slerp(q0, 1 - a);
         handles[i].sub(locks[i]).applyQuaternion(q4).add(locks[i]); dir.applyQuaternion(q4);
-        if (!RG) handles[i].y += 0.3 * a;   // lifted out of the thole pins to lie over the rail and its stanchions
+        if (!RG) handles[i].y += shipLift(D, lz, ly, aD.y / Math.max(0.2, aD.z), rad, raised) * a;   // lifted out of the thole pins to lie over the rail and its stanchions
         if (b > 0) {   // drawn in: slid inboard along its own line, then down onto the seats
           const sl = sstep(Math.min(1, b * 2)) * Math.max(0, Lo * 0.25);
-          handles[i].addScaledVector(dir, -sl).lerp(sH, sstep(b)); handles[i].y += 0.12 * Math.sin(Math.PI * b); dir.lerp(sD, sstep(b)).normalize();
+          handles[i].addScaledVector(dir, -sl).lerp(sH, sstep(b)); handles[i].y += 0.16 * Math.sin(Math.PI * b); dir.lerp(sD, sstep(b)).normalize();   // (lifted 16 cm on the way: the blade passes over the gunwale)
         }
         o.feather *= 1 - a;
       }

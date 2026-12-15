@@ -1565,9 +1565,10 @@ const SMALL = {
     // (the boom is cocked up aft, so it and the reefed cloth pass over the helm's head)
     // a standing lug: the tack is made fast at the mast, the yard is slung a third of its length from its fore end and peaked up
     lug: { x: 0.068, tack: [0.03, 0.04], throat: [1.5, 0.42], peak: [3.0, -1.22], clew: [0.5, -2.2] },   // [y, z]
-    locks: { x: 0.72, y: 0.475, z: -1.3, len: 2.3, stow: { x: 0.3, y: 0.375, z: -2.95 } },   // z: the looms at the catch stay clear of the stern sheets (tests/row/clear.mjs);
-    // stow: shipped, the oars lie fore and aft on the stern sheets and the centre thwart, blades forward (handle end, the seat's top),
-    // outboard of the painter coil on the stern sheets
+    locks: { x: 0.72, y: 0.475, z: -1.3, len: 2.3, stow: { x: 0.3, y: 0.498, z: -2.95, dip: 0.081 } },   // z: the looms at the catch stay clear of the stern sheets (tests/row/clear.mjs);
+    // stow: shipped, the oars lie fore and aft over the stern sheets, blades forward, outboard of the painter coil there; they rest
+    // on the helm's cushion (helmseats.js, its top 0.418 m, forward edge z -2.09) and the centre thwart's forward edge (0.33 m at
+    // z -0.98), so they slope down forward by dip (m per m); y: the underside of the loom at the handle end
   },
   skiff: {
     lines: { Z: [-3.3, -2.6, -1.5, -0.3, 0.9, 1.8, 2.4, 2.7], B: [0.8, 0.9, 0.95, 0.93, 0.8, 0.55, 0.26, 0.02], S: [0.4, 0.39, 0.39, 0.41, 0.45, 0.5, 0.54, 0.57],
@@ -1592,6 +1593,7 @@ function smallDeck(G) {
 export const RIG = [
   { tier: 0, L: 7.0, beamK: 1, masts: [{ z: MAST_Z, y: BOOM_Y, s: 1, sy: 1, name: 'Mainsail' }], heads: ['Jib'], sprit: 0.5, houses: [{ z0: -0.45, z1: 1.5, w: 0.63, h: 0.57 }] },
   { tier: 1, L: 9.4, beamK: 1.25, bul: 0.14, rise: 0.2, keelK: 1.25, sprit: 1.9,
+    fenderAft: -0.85,   // (her raised sheer, hulls.js SHAPES, hangs the fenders higher: the one at -1.25 met the helm pair's looms, tests/row/clear.mjs)
     masts: [{ z: 2.6, y: 2.18, s: 1.28, sy: 1.28, name: 'Mainsail' }], craneDrop: 0.03, heads: ['Staysail', 'Jib'],   // (the boom was at 2.15: 3 cm higher clears the seated helmsman's head at reef 3; the crane stays where it was)
     houses: [{ z0: -0.45, z1: 2.15, w: 0.8, h: 0.6, door: true, ports: [0.1, 0.95, 1.7] }, { z0: 3.55, z1: 4.15, w: 0.34, h: 0.1, low: true }] },
   { tier: 2, L: 13.0, beamK: 1.5, bul: 0.28, rise: 0.38, keelK: 1.5, sprit: 2.6,
@@ -1707,6 +1709,14 @@ function railTable(G) {
   else { const dk = HL.dk, z0 = G.deck.zmin, z1 = G.deck.zmax; for (let i = 0; i <= 24; i++) { const z = lerp(z0, z1, i / 24); rows.push([z, Math.max(0, beamAt(z) - 0.02 * dk), sheerAt(z) + 0.015 * dk]); } }
   return rows.map((r) => r.map((v) => +v.toFixed(3)));
 }
+// The top of the cap rail (the drawn sheer) along her side, rows of [z, y] from the transom to the stem: rowing.js stands the
+// oarlocks on it, so the thole pins and the looms sit on the rail where a shaped hull's bulwark has grown (hulls.js SHAPES).
+// Needs HL = G.lines.
+function capTable(G) {
+  const z0 = HL.stern, z1 = HL.bow, rows = [];
+  for (let i = 0; i <= 32; i++) { const z = lerp(z0, z1, i / 32); rows.push([+z.toFixed(3), +(sheerAt(z) + 0.015 * HL.dk).toFixed(3)]); }
+  return rows;
+}
 for (const G of RIG) {
   G.lines = G.small ? smallLines(SMALL[G.small].lines) : G.cat ? FLEET.catLines(G) : G.yacht ? YACHT.lines(G) : G.tier ? makeLines(G) : LINES0; G.bow = G.lines.bow; G.cz = G.tier ? (G.bow + STERN_Z) / 2 : 0;
   for (const m of G.masts) {
@@ -1735,6 +1745,7 @@ for (const G of RIG) {
     zmin: -2.6, zmax: +(G.bow - 0.9).toFixed(2), boxes: G.houses.map((h) => ({ x: h.w + 0.1, z0: h.z0 - 0.05, z1: h.z1 + 0.25 })).concat(G.masts.slice(G.tier ? 0 : 1).map((m) => { const z = mastZAt(m, deckHeight(m.z)); return { x: 0.22, z0: z - 0.22, z1: z + 0.22 }; })).concat(G.boxes || []) };
   if (G.small) G.deck = smallDeck(G);
   G.deck.rail = railTable(G);
+  if (!G.small) G.deck.cap = capTable(G);   // (the open boats row from their own rowlocks: boat.rowGeom)
   HL = LINES0;
 }
 // What fleet.js builds with: this file's own helpers (the hull functions read the lines in use, HL).
@@ -2061,7 +2072,7 @@ function buildBigDetails(B, G) {
   const dy = deckHeight, WHITE = '#f4f1ea', BLUE = '#2f5d8a', bow = G.bow;
   buildSheetLeads(B, G);
   buildCockpitDetail(B, G, KIT);
-  B.tag('fenders'); for (const sx of [1, -1]) for (const z of G.fenders || [G.smack ? -0.45 : -1.25, bow * 0.28, bow * 0.6]) {   // fenders (the smack's first is moved forward, out of the helm sweep's reach)
+  B.tag('fenders'); for (const sx of [1, -1]) for (const z of G.fenders || [G.fenderAft ?? (G.smack ? -0.45 : -1.25), bow * 0.28, bow * 0.6]) {   // fenders (the smack's and the cutter's first are moved forward, out of the helm sweep's reach: fenderAft)
     const y = sheerAt(z) - 0.5, x = sx * (Math.max(halfBreadth(z, y), beamAt(z)) + 0.1);
     B.geo(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 8), WHITE, B.at(x, y, z));
     B.geo(new THREE.CylinderGeometry(0.06, 0.1, 0.07, 8), BLUE, B.at(x, y + 0.245, z)); B.geo(new THREE.CylinderGeometry(0.1, 0.06, 0.07, 8), BLUE, B.at(x, y - 0.245, z));
