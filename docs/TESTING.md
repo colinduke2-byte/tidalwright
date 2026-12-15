@@ -360,3 +360,10 @@ computer and for quick turns. The browser test stays the one that counts.
 `modules-lint.mjs` (about half a second, node) is the module check described below: it fails on a syntax error and on a name imported or
 declared twice at the top level. `tests-lint.mjs` (about a second, node) runs it on a full run, and its own rules are listed after it.
 Neither is in `demo-check.mjs`. Neither sees a duplicate key in an object literal.
+
+## Bright squares under water (`tests/coral/squares.mjs`)
+
+`node --import ./tests/zone/on-index.mjs tests/coral/squares.mjs [home|region]` (browser, about 5 minutes for both, one at a time):
+deep coral at two home reefs and at the far coral chain's wall, four frames each. It fails on any value in the scene buffer
+(`post.sceneTarget`, before bloom and grade) that is not finite or above 4, and on any saturated pure-colour pixel on screen.
+Prints `PASS` or `FAIL` per view, then `ALL PASS`; exits 1 on a failure. The cause it guards is in docs/BACKLOG.md. Not in `demo-check.mjs`.
