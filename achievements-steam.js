@@ -95,27 +95,37 @@ export function steamStatValues(state) {
 export const NO_STEAM_LINE = 'Steam is not running, so achievements and friend invites are off. Your game and saves are not affected. Start Steam and restart Tidewright to turn them on.';
 export const noSteamLine = (status) => (status && status.available === false && status.code === 'not-running' ? NO_STEAM_LINE : '');
 
-/** Sends unlocks and stats to Steam through `bridge`. Safe with no bridge, a bridge that throws, or Steam not running. */
-export function createSteamAchievements({ state, bridge }) {
+/** Sends unlocks and stats to Steam through `bridge`. Safe with no bridge, a bridge that throws, or Steam not running.
+ *  eligible(): false while the game is one whose progress does not count on Steam (the Creative sandbox, or any mode but normal):
+ *  the game still records the achievement, Steam is just not told. A call counts as sent only when the bridge answers true, so a
+ *  refused or failed one is tried again at the next unlock, save or load. */
+export function createSteamAchievements({ state, bridge, eligible = () => true }) {
   const has = !!bridge && typeof bridge.unlockAchievement === 'function';
   let active = false, started = false;
-  const sent = new Set();            // API names already sent this run
+  const sent = new Set();            // API names Steam took this run
+  const flying = new Set();          // API names (achievements and stats) with a call not yet answered
   const queued = new Set();          // ids unlocked before the first answer from status()
-  const lastStat = new Map();        // API name -> last value sent
+  const lastStat = new Map();        // stat API name -> the last value Steam took
+  const can = () => { try { return !!eligible(); } catch (e) { return false; } };
 
-  const call = (fn) => { try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e) { /* Steam trouble never stops the game */ } };
+  // Runs a bridge call; `done` hears true only when the bridge answered true.
+  function call(key, fn, done) {
+    if (flying.has(key)) return;
+    flying.add(key);
+    let r;
+    try { r = fn(); } catch (e) { flying.delete(key); return; }
+    Promise.resolve(r).then((v) => { if (v === true) done(); }, () => {}).finally(() => flying.delete(key));
+  }
   function send(id) {
     const api = STEAM_NAMES[id];
-    if (!api || sent.has(api)) return;
-    sent.add(api);
-    call(() => bridge.unlockAchievement(api));
+    if (!api || sent.has(api) || !can()) return;
+    call(api, () => bridge.unlockAchievement(api), () => sent.add(api));
   }
   function syncStats() {
-    if (!active || typeof bridge.setStat !== 'function') return;
+    if (!active || typeof bridge.setStat !== 'function' || !can()) return;
     for (const [api, v] of Object.entries(steamStatValues(state))) {
       if (lastStat.get(api) === v) continue;
-      lastStat.set(api, v);
-      call(() => bridge.setStat(api, v));
+      call(`${api}=${v}`, () => bridge.setStat(api, v), () => lastStat.set(api, v));
     }
   }
   const earned = () => Object.keys(STEAM_NAMES).filter((id) => Number.isSafeInteger(state?.g?.achievements?.[id]) && state.g.achievements[id] > 0);
@@ -141,7 +151,7 @@ export function createSteamAchievements({ state, bridge }) {
       if (active) { send(id); syncStats(); }
     },
     syncStats,
-    onLoad() { pushAll(); },   // (an achievement belongs to the Steam account, so one sent this run is never sent again)
+    onLoad() { pushAll(); },   // (an achievement belongs to the Steam account, so one Steam took is never sent again this run)
   };
 }
 

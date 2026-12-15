@@ -5,6 +5,7 @@ import { ISLANDS } from '../../atlas.js';
 
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
+const flush = () => new Promise((r) => setTimeout(r, 0));
 const isle = (id) => ISLANDS.find((i) => i.id === id);
 const gull = isle('cliffs'), atoll = isle('atoll'), home = isle('home');
 const offGull = { x: gull.x, z: gull.z + gull.r + 150 };
@@ -31,22 +32,30 @@ const p = createPresence({ bridge, read: () => { asked++; return snap; } });
 p.update(1); p.update(1);
 ok('nothing is sent before Steam has answered', sent.length === 0 && asked === 0);
 await p.start();
-p.update(0.016);
+p.update(0.016); await flush();
 ok('the first update after that sends at once', sent.length === 1 && sent[0] === 'Sailing the sloop off Gullhaven');
 snap = { mode: 'dive', x: atoll.x, z: atoll.z };
 for (let i = 0; i < 4; i++) p.update(1);
 ok('a change is not sent before 5 seconds have passed', sent.length === 1 && asked === 1);
-p.update(1.1);
+p.update(1.1); await flush();
 ok('after 5 seconds it is sent', sent.length === 2 && sent[1] === 'Diving at Palm Ring' && PRESENCE_EVERY_S === 5);
-for (let i = 0; i < 40; i++) p.update(1);
+for (let i = 0; i < 40; i++) { p.update(1); await flush(); }
 ok('the same text is never sent twice (8 more looks, no change)', sent.length === 2 && asked >= 9);
-for (let i = 0; i < 12; i++) { snap = { mode: 'dive', x: atoll.x, z: atoll.z + (i % 2) * 50 }; p.update(0.5); }
+for (let i = 0; i < 12; i++) { snap = { mode: 'dive', x: atoll.x, z: atoll.z + (i % 2) * 50 }; p.update(0.5); await flush(); }
 ok('sent at most once in any 5 seconds', sent.length === 2);
 p.update(NaN); p.update(-3); p.update(undefined);
 ok('a bad dt is ignored', sent.length === 2);
 {
+  // only a true answer counts as sent
+  let answer = false; const got = []; const r = createPresence({ bridge: { status: async () => ({ available: true }), setPresence: async (t) => { got.push(t); return answer; } }, read: () => ({ onTitle: true }) });
+  await r.start(); r.update(6); await new Promise((x) => setTimeout(x, 0)); r.update(6); await new Promise((x) => setTimeout(x, 0));
+  ok('a refused line (false) is tried again at the next look', got.length === 2 && r.last === null);
+  answer = true; r.update(6); await new Promise((x) => setTimeout(x, 0)); r.update(6); await new Promise((x) => setTimeout(x, 0));
+  ok('a line Steam took is not sent again', got.length === 3 && r.last === 'In the main menu');
+}
+{
   // Steam off, no bridge, a throwing bridge or a throwing reader
-  const off = []; const q = createPresence({ bridge: { status: async () => ({ available: false }), setPresence: async (t) => off.push(t) }, read: () => snap });
+  const off = []; const q = createPresence({ bridge: { status: async () => ({ available: false }), setPresence: async (t) => { off.push(t); return true; } }, read: () => snap });
   await q.start(); q.update(10);
   const web = createPresence({ bridge: null, read: () => snap }); const webOn = await web.start(); web.update(10);
   const bad = createPresence({ bridge: { status: async () => ({ available: true }), setPresence: () => { throw new Error('x'); } }, read: () => snap }); await bad.start();

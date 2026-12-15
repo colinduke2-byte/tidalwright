@@ -902,3 +902,4 @@ Owed on Colin's PC: everything in "To check on your PC" in docs/STEAM-ACHIEVEMEN
 (`achievement.activate`, `stats.setInt`/`store`, the rich-presence setter) are from memory of its API, not run: each is looked up
 defensively and logged once if missing.
 Left out of this brief (PHASE10.md wave 1, item 3): the graphics preset from a first-launch benchmark, and pausing when the window loses focus.
+- Review round (15 December 2026): stats never lowered, only the normal game counts, presence also while paused, name allowlist (`desktop/steam-names.js`, kept equal to `achievements-steam.js` by a test), backups freed oldest first, versions that are not whole numbers refused. **Not done:** a "Restore a backup" entry on the load menu (`saveStore.backups(key)` returns the three texts, newest first; the menu still needs a list and a confirm step).

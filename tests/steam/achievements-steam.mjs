@@ -7,7 +7,8 @@ import { STEAM_NAMES, STEAM_STATS, steamStatValues, steamAchievementName, create
 import { createGameState } from '../../state.js';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { STEAM_NAME_RE } = require('../../desktop/steam.js');
+const { ACHIEVEMENT_NAMES, STAT_NAMES } = require('../../desktop/steam-names.js');
+const NAME_RE = /^TW_[A-Z0-9_]{1,100}$/;
 
 let fails = 0;
 const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + info : '')); if (!cond) fails++; };
@@ -20,11 +21,13 @@ ok('every achievement has a Steam name', ids.every((id) => typeof STEAM_NAMES[id
 ok('the table has no extra entries', Object.keys(STEAM_NAMES).length === ids.length && Object.keys(STEAM_NAMES).every((id) => ids.includes(id)));
 const names = Object.values(STEAM_NAMES);
 ok('the 50 Steam names are unique', new Set(names).size === 50);
-ok('every name is one the desktop app accepts (TW_ and capitals, digits, underscores)', names.every((n) => STEAM_NAME_RE.test(n) && n.length <= 128));
+ok('every name is well formed (TW_ and capitals, digits, underscores)', names.every((n) => NAME_RE.test(n) && n.length <= 128));
 ok('the name comes from the game id, so it never depends on the display text', ids.every((id) => STEAM_NAMES[id] === 'TW_' + id.toUpperCase().replace(/-/g, '_')));
 ok('steamAchievementName looks up, and is null for an unknown id', steamAchievementName('first-fish-aboard') === 'TW_FIRST_FISH_ABOARD' && steamAchievementName('nope') === null);
 const statNames = STEAM_STATS.map((s) => s.api);
-ok('stat names are unique and valid', new Set(statNames).size === statNames.length && statNames.every((n) => STEAM_NAME_RE.test(n)));
+ok('the desktop app\'s allowlist (desktop/steam-names.js) is exactly the achievement table, in the same order', JSON.stringify(ACHIEVEMENT_NAMES) === JSON.stringify(Object.values(STEAM_NAMES)));
+ok('and exactly the stat table', JSON.stringify(STAT_NAMES) === JSON.stringify(STEAM_STATS.map((s) => s.api)));
+ok('stat names are unique and valid', new Set(statNames).size === statNames.length && statNames.every((n) => NAME_RE.test(n)));
 ok('every achievement a stat backs exists, and the goal matches the game', STEAM_STATS.every((s) => s.of.every((id) => ids.includes(id))));
 const doc = readFileSync(new URL('../../docs/STEAM-ACHIEVEMENTS.md', import.meta.url), 'utf8');
 ok('docs/STEAM-ACHIEVEMENTS.md lists every achievement with its name, display name and description', ACHIEVEMENTS.every((a) => doc.includes('`' + STEAM_NAMES[a.id] + '`') && doc.includes(a.name) && doc.includes(a.description)));
@@ -103,6 +106,35 @@ function rig({ status = { available: true }, bridge = true } = {}) {
   let threw = null; try { steam.unlock('back-to-water'); steam.syncStats(); } catch (e) { threw = e; }
   await tick();
   ok('a bridge that throws or rejects is ignored', !threw);
+}
+
+
+// ---- a call counts as sent only when Steam took it (true), and only the normal game counts ----
+{
+  const state = createGameState(); state.g.day = 2; state.g.achievements = { 'back-to-water': 2 };
+  let answer = false; const calls = [];
+  const steam = createSteamAchievements({ state, bridge: { status: async () => ({ available: true }), unlockAchievement: async (n) => { calls.push(n); return answer; }, setStat: async (n, v) => { calls.push(n + '=' + v); return answer; } } });
+  await steam.start(); await tick();
+  const first = calls.length;
+  steam.onLoad(); await tick();
+  ok('a refused unlock (false) is tried again at the next load', first >= 1 && calls.filter((c) => c === 'TW_BACK_TO_WATER').length === 2);
+  answer = true; steam.onLoad(); await tick();
+  const n = calls.length; steam.onLoad(); await tick();
+  ok('once Steam says true it is not sent again', calls.length === n && calls.filter((c) => c === 'TW_BACK_TO_WATER').length === 3);
+  state.g.stats.caught = 5; steam.syncStats(); await tick(); const m = calls.length;
+  state.g.stats.caught = 5; steam.syncStats(); await tick();
+  ok('a stat Steam took is not resent; a stat is resent after a refusal', calls.length === m);
+  answer = false; state.g.stats.caught = 6; steam.syncStats(); await tick(); answer = true; steam.syncStats(); await tick();
+  ok('a refused stat is retried', calls.filter((c) => c === 'TW_STAT_FISH_CAUGHT=6').length === 2);
+}
+{
+  const state = createGameState(); state.g.day = 2; state.g.achievements = { 'back-to-water': 2 }; state.g.stats.caught = 9;
+  let ok1 = true; const calls = [];
+  const steam = createSteamAchievements({ state, eligible: () => ok1, bridge: { status: async () => ({ available: true }), unlockAchievement: async (n) => { calls.push(n); return true; }, setStat: async (n, v) => { calls.push(n + '=' + v); return true; } } });
+  ok1 = false; await steam.start(); steam.unlock('first-fish-aboard'); steam.syncStats(); steam.onLoad(); await tick();
+  ok('Creative or a non-normal mode: no achievement and no stat is sent', calls.length === 0);
+  ok1 = true; steam.onLoad(); await tick();
+  ok('back in the normal game they go out', calls.includes('TW_BACK_TO_WATER') && calls.includes('TW_STAT_FISH_CAUGHT=9'));
 }
 
 // ---- stats ----

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { createGameState, SAVE_KEY, SAVE_VERSION } from '../../state.js';
-import { STEPS, migrateSave, versionOf } from '../../save-migrate.js';
+import { STEPS, migrateSave, versionOf, refusedVersion } from '../../save-migrate.js';
 import { createSaveStore, BACKUP_KEEP, backupKey, BEFORE_UPDATE_KEY, BACKUP_EVERY_MS } from '../../save-store.js';
 const require = createRequire(import.meta.url);
 
@@ -72,7 +72,10 @@ for (const sh of SHAPES) {
   const base = createGameState().g;
   const bad = migrateSave({ version: 1, money: 'a lot', time: null, day: NaN, upgrades: 5, stats: [1], bag: 'x', hold: null, explored: 12, waypoint: { x: 'n', z: 1 }, found: [1, 2], world: 'sea', achievements: [], achProg: 'x' }, base);
   ok('loose containers become the right shape', bad.money === base.money && bad.time === base.time && bad.day === base.day && bad.upgrades.rod === 0 && Array.isArray(bad.bag) && bad.hold.length === 0 && bad.explored === '' && bad.waypoint === null && !Array.isArray(bad.found) && Object.keys(bad.found).length === 0 && bad.world === null && !Array.isArray(bad.achievements) && !Array.isArray(bad.achProg) && typeof bad.stats.best === 'object' && !Array.isArray(bad.stats.best));
-  ok('a version that is not a whole number counts as none', versionOf({ version: '1' }) === 0 && versionOf({ version: 1.5 }) === 0 && versionOf({ version: -1 }) === 0 && versionOf({}) === 0 && versionOf(null) === 0 && versionOf({ version: 2 }) === 2);
+  ok('no version, or a zero or negative one, counts as the oldest', versionOf({}) === 0 && versionOf(null) === 0 && versionOf({ version: 0 }) === 0 && versionOf({ version: -1 }) === 0 && versionOf({ version: 2 }) === 2 && migrateSave({ money: 3 }, base)?.version === SAVE_VERSION && migrateSave({ version: null, money: 3 }, base)?.version === SAVE_VERSION);
+  ok('a version that is there but not a whole number is refused', ['1', '2', '3', 'x', 1.5, NaN, Infinity, true, [], {}, ' '].every((v) => migrateSave({ version: v, money: 5 }, base) === null && refusedVersion({ version: v })));
+  ok('a version above the game\'s is refused, however it is written', [SAVE_VERSION + 1, 99, 1e9].every((v) => migrateSave({ version: v }, base) === null) && migrateSave({ version: SAVE_VERSION }, base) !== null);
+  ok('state.load refuses them and leaves the stored text alone', ['"2"', '"3"', '1.5', 'true', '"x"'].every((v) => { const S = createGameState(); const text = `{"version":${v},"money":9}`; store.set(SAVE_KEY, text); S.store = { getItem: (k) => store.get(k) ?? null, setItem: (k, t) => store.set(k, t), removeItem: (k) => store.delete(k) }; return S.load() === false && store.get(SAVE_KEY) === text; }));
   ok('a save from a newer build is refused', migrateSave({ version: SAVE_VERSION + 1, money: 5 }, base) === null);
   ok('not a save at all is refused', migrateSave(null, base) === null && migrateSave([], base) === null && migrateSave('x', base) === null && migrateSave(7, base) === null);
   const mine = migrateSave({ version: 2, achievements: { 'back-to-water': 3 }, achProg: { sailedM: 90 }, yard: { tier: 4 }, brandNew: { x: 1 } }, base);
@@ -126,6 +129,43 @@ function web({ quota = Infinity, now = { t: 1000 } } = {}) {
   ok('a save that cannot fit even alone still fails, as before, so the game can say so', !!t2 && t2.name === 'QuotaExceededError');
   const orig = web({ quota: 400 }); orig.st.setItem(K, 'x'.repeat(100));
   ok('the spare copy of an older save is skipped when there is no room (no throw)', orig.st.keepOriginal(K, 'y'.repeat(900)) === false);
+}
+
+{
+  // quota on ANY key frees backups, oldest first, only as many as needed
+  const { m, now, st } = web({ quota: 500 }), K = 'tidewright.save.v1';
+  const f = (c, n = 100) => c.repeat(n);
+  st.setItem(K, f('a')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('b')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('c')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('d'));
+  const before = st.backups(K).filter(Boolean).length;
+  ok('setup: three rolling backups and the save fill the space', before === 3 && m.size === 4, String(m.size));
+  st.setItem('tidewright.photos.v1', f('p', 150));
+  const left = st.backups(K);
+  ok('a photo album that does not fit frees the OLDEST backup only, and is written', st.getItem('tidewright.photos.v1') === f('p', 150) && left[2] === null && left[0] !== null && left[1] !== null, JSON.stringify(left.map((x) => x && x[0])));
+  st.setItem('tidewright.birdposes.v1', f('q', 150));
+  ok('a second album frees the next oldest, not all of them', st.getItem('tidewright.birdposes.v1') !== null && st.backups(K)[0] !== null && st.backups(K)[1] === null);
+}
+{
+  // one failed backup write does not delete the others
+  const { m, now, st } = web({ quota: 450 }), K = 'tidewright.save.v1';
+  const f = (c) => c.repeat(100);
+  st.setItem(K, f('a')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('b')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('c'));
+  const had = st.backups(K).filter(Boolean).length;
+  now.t += BACKUP_EVERY_MS; st.setItem(K, f('d'));
+  const b = st.backups(K);
+  ok('a backup that does not fit never deletes the ones already kept', had >= 2 && b.filter(Boolean).length >= 2 && m.get(K) === f('d'), JSON.stringify(b.map((x) => x && x[0])));
+}
+{
+  // the before-update copy is the last thing to go, and keepOriginal says when it failed
+  const { m, now, st } = web({ quota: 800 }), K = 'tidewright.save.v1';
+  const f = (c) => c.repeat(100);
+  st.setItem(K, f('a')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('b')); now.t += BACKUP_EVERY_MS; st.setItem(K, f('c'));
+  ok('keepOriginal reports true when kept', st.keepOriginal(K, f('o')) === true && m.get(BEFORE_UPDATE_KEY(K)) === f('o'));
+  st.setItem('tidewright.photos.v1', f('p') + f('p') + f('p'));
+  ok('room is made from the rolling backups before the before-update copy', m.get(BEFORE_UPDATE_KEY(K)) === f('o') && st.getItem('tidewright.photos.v1') !== null);
+  st.setItem('tidewright.birdposes.v1', f('q').repeat(4));
+  ok('the before-update copy goes only when nothing else is left to give', st.backups(K).every((x) => x === null) && st.getItem('tidewright.birdposes.v1') !== null);
+  const tiny = web({ quota: 150 }); tiny.st.setItem(K, f('a'));
+  ok('keepOriginal returns false when the copy cannot be kept, and the save is untouched', tiny.st.keepOriginal(K, f('o')) === false && tiny.m.get(K) === f('a') && !tiny.m.has(BEFORE_UPDATE_KEY(K)));
 }
 {
   // no storage at all
