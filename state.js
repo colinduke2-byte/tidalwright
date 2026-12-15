@@ -173,7 +173,8 @@ export function createGameState() {
     store: saveStore,
     /** now: write to the disk before returning (manual save, Quit, closing the window), so a failure shows at once. */
     save({ now = false } = {}) {
-      try { if (S.writeWorld) S.g.world = S.writeWorld(); const text = JSON.stringify(S.g); S.store.setItem(S.saveKey, text, { now }); seen.set(S.saveKey, text); S.emit('saved'); return true; }
+      try { if (S.writeWorld) S.g.world = S.writeWorld(); S.g.savedAt = Date.now();   // (the wall-clock time of this save: Restore a backup shows it, backup-restore.js; no game rule reads it)
+      const text = JSON.stringify(S.g); S.store.setItem(S.saveKey, text, { now }); seen.set(S.saveKey, text); S.emit('saved'); return true; }
       catch (e) { return false; }
     },
     /** Closing the tab or window mid-game (index.html): save, but only over this page's own save. If the stored save is not

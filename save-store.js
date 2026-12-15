@@ -25,7 +25,6 @@ export const BACKUP_KEYS = ['tidewright.save.v1', 'tidewright.save.creative.v1']
 export const BACKUP_KEEP = 3;
 export const BACKUP_EVERY_MS = 10 * 60 * 1000;
 export const backupKey = (key, i) => `tidewright.backup.${key}.${i}`;
-export const backupAtKey = (key, i) => `tidewright.backup.at.${key}.${i}`;   // when slot i was taken (ms since 1970, as text)
 export const BEFORE_UPDATE_KEY = (key) => `tidewright.backup.before-update.${key}`;
 const isQuota = (e) => !!e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014 || /quota/i.test(String(e.message)));
 
@@ -80,12 +79,8 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
         const cur = local.getItem(key);
         if (!cur) return;   // (nothing stored yet: the ten-minute clock starts with the first save there is to keep)
         lastBackup.set(key, t);
-        for (let i = BACKUP_KEEP; i >= 2; i--) {
-          const older = local.getItem(backupKey(key, i - 1));
-          if (older != null) { local.setItem(backupKey(key, i), older); const at = local.getItem(backupAtKey(key, i - 1)); try { if (at != null) local.setItem(backupAtKey(key, i), at); else local.removeItem(backupAtKey(key, i)); } catch (e) { /* the date is a nicety */ } }
-        }
+        for (let i = BACKUP_KEEP; i >= 2; i--) { const older = local.getItem(backupKey(key, i - 1)); if (older != null) local.setItem(backupKey(key, i), older); }
         local.setItem(backupKey(key, 1), cur);
-        try { local.setItem(backupAtKey(key, 1), String(t)); } catch (e) { /* the date is a nicety */ }
       } catch (e) { /* no room (or storage blocked): the save matters more than its backups */ }
     }
     return {
@@ -102,8 +97,9 @@ export function createSaveStore({ desktop = desktopBridge(), local: localOpt, se
       keepOriginal: (key, text) => { const local = L(); if (!local || !BACKUP_KEYS.includes(key)) return false; try { writeMakingRoom(local, BEFORE_UPDATE_KEY(key), text, { sparesToo: false }); return true; } catch (e) { return false; } },
       /** The kept backups of a save, newest first (null where there is none). */
       backups: (key) => { const local = L(); const out = []; for (let i = 1; i <= BACKUP_KEEP; i++) { let v = null; try { v = local ? local.getItem(backupKey(key, i)) : null; } catch (e) { v = null; } out.push(v); } return out; },
-      /** The kept backups of a save as [{ slot, text, at }], newest first; `at` is null where the date was not kept. Empty slots are left out. */
-      backupList: (key) => { const local = L(); const out = []; if (!local) return out; for (let i = 1; i <= BACKUP_KEEP; i++) { try { const text = local.getItem(backupKey(key, i)); if (text == null) continue; const at = Number(local.getItem(backupAtKey(key, i))); out.push({ slot: i, text, at: Number.isFinite(at) && at > 0 ? at : null }); } catch (e) { /* blocked */ } } return out; },
+      /** The kept backups of a save as [{ slot, text, at }], newest first; Empty slots are left out. `at` is null here: the date of a
+       *  browser-storage backup is the `savedAt` inside its text (state.js save), which backup-restore.js reads. */
+      backupList: (key) => { const local = L(); const out = []; if (!local) return out; for (let i = 1; i <= BACKUP_KEEP; i++) { try { const text = local.getItem(backupKey(key, i)); if (text != null) out.push({ slot: i, text, at: null }); } catch (e) { /* blocked */ } } return out; },
       /** Make backup `slot` the save. The save as it is now becomes the newest backup first (so nothing is lost), then the
        *  chosen text is written over it. Returns { ok: true, text } or { ok: false, error } in plain words. */
       restoreBackup: (key, slot) => {
