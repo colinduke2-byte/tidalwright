@@ -5,8 +5,8 @@
 // window.__tw.advance with the drawing off, so a slow software renderer does not decide the timings; the drawing is turned on
 // for one picture at the start of every step.
 //   Two places are driven by aiming rather than by the keys alone: walking on land turns the camera toward where the player
-//   is going (as a player does with the mouse), and coming alongside the jetty steers with the keys toward a point off the
-//   berth (a simple helmsman, not a placement). If the helmsman cannot bring her in within DOCK_S game seconds, the run
+//   is going (as a player does with the mouse), and coming alongside the jetty steers with the keys by the jetty's face
+//   (a simple helmsman, not a placement: run in along the face, round up through the wind to stop beside it). If the helmsman cannot bring her in within DOCK_S game seconds, the run
 //   says so (FAIL) and places her as tests/firsthour/steps.mjs does, so the sale can still be checked.
 // Prints one line per step: what it asks for, game seconds and wall seconds it took, and writes record.json and a picture
 // of every step (deviceScaleFactor 1) to the shots directory (default p3shots/firsthour/). TW_NO_SHOTS=1 skips the pictures;
@@ -208,45 +208,82 @@ try {
   // 8 weigh
   await playStep('weigh', async (L) => { if (L.tool === 'rod') await press('Digit2'); if (L.anc === 'set' || L.anc === 'dropping') await press('KeyX'); return []; });
 
-  // 9 dock: sail to a point off the jetty's seaward end, then in along its face, slow, and E when the prompt shows
-  // The home jetty's face with the deepest water at its outer end; we aim 4 m in from that end, 3.5 m off the face.
+  // 9 dock, the way a small boat is brought alongside a jetty with the wind blowing onto it: run in along the face a few
+  // metres off it, the sail let out, then round up away from the face through the wind to lose way; E as soon as the prompt
+  // offers to throw the lines. If that misses, a last leg along the face heading out (the upwind way here), slowed by easing
+  // the sail, then round again. The face is the longest one of the home jetty. Known: in the new game's wind (off the sea,
+  // onto that face) a let-out sail still drives her at 4 to 7 knots before the wind, and only its outer 6 m lies in water
+  // deep enough to round up in, so she usually comes in too fast and bumps (the game says she hit the dock) before the
+  // lines go ashore. The record keeps what the game said. A gentler approach is left for later (docs/BACKLOG.md).
   const berth = await ev(() => { const W = window.__tw.world; let best = null;
     for (const b of window.__tw.docking.berths().filter((x) => x.id.startsWith('home:'))) {
       const at = (a, off) => -W.groundAt(b.ox + b.ax * a + b.nx * off, b.oz + b.az * a + b.nz * off);
-      const out = at(b.a1 + 25, 6) >= at(b.a0 - 25, 6) ? 1 : -1, end = out > 0 ? b.a1 : b.a0, d = at(end - out * 4, 3.5);
-      if (!best || d > best.d) best = { id: b.id, ox: b.ox, oz: b.oz, ax: b.ax, az: b.az, nx: b.nx, nz: b.nz, d, sea: end + out * 25, inner: end - out * 4 };
+      const out = at(b.a1 + 25, 6) >= at(b.a0 - 25, 6) ? 1 : -1, len = b.a1 - b.a0;   // out: the way along the face to open water
+      if (!best || len > best.len) best = { id: b.id, ox: b.ox, oz: b.oz, ax: b.ax, az: b.az, nx: b.nx, nz: b.nz, out, end: out > 0 ? b.a1 : b.a0, len };
     }
     return best; });
-  if (berth) console.log(`  dock: aiming for ${berth.id}, ${berth.d.toFixed(1)} m of water there`);
-  let docked = false, phase = 0, mark = null, away = null;
-  await playStep('dock', async (L) => {
-    if (!berth) return 'stop';
-    if (L.prompt && /throw the lines|moor/i.test(L.prompt)) { await press('KeyE'); return []; }
-    // Stuck (under 3 m in 30 s, as on the sand off the beach): head 40 m toward the deepest water round her for 40 s, then try again.
-    if (!mark || L.t - mark.t > 30) {
-      if (mark && !away && Math.hypot(L.x - mark.x, L.z - mark.z) < 3) {
-        const a = await ev(({ x, z }) => { const W = window.__tw.world; let best = 0, bd = -1e9;
-          for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, d = -W.groundAt(x + Math.sin(a) * 25, z + Math.cos(a) * 25); if (d > bd) { bd = d; best = a; } }
-          return best; }, { x: L.x, z: L.z });
-        away = { x: L.x + Math.sin(a) * 40, z: L.z + Math.cos(a) * 40, until: L.t + 40 };
-        note('stuck in the shallows: sailed off into deeper water');
+  if (berth) console.log(`  dock: aiming for ${berth.id}, a face of ${berth.len.toFixed(1)} m`);
+  let docked = false;
+  const dockPolicy = (() => {
+    const B = berth, out = B.out, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hOf = (vx, vz) => Math.atan2(vx, vz);
+    const P = (a, off) => ({ x: B.ox + B.ax * a + B.nx * off, z: B.oz + B.az * a + B.nz * off });   // a along the face, off out from it
+    const along = (L) => (L.x - B.ox) * B.ax + (L.z - B.oz) * B.az, offOf = (L) => (L.x - B.ox) * B.nx + (L.z - B.oz) * B.nz;
+    const hOut = hOf(B.ax * out, B.az * out);                     // the heading along the face toward open water
+    const windFrom = (L) => wrap(L.twa + L.heading);              // ocean.js: twa = wind.dir + PI - heading, wind.dir the way it blows
+    const toFace = Math.sign(Math.sin(hOf(-B.nx, -B.nz) - hOut)) || 1;   // the heading change, from hOut, that turns her toward the face
+    const steer = (L, want, dead = 0.08) => { const d = wrap(want - L.heading); return Math.abs(d) > dead ? [turnKey(Math.sign(d))] : []; };
+    const trim = (L) => (L.trim > 0 ? ['KeyW'] : L.trim < 0 ? ['KeyS'] : []);
+    let tack = 0;
+    const toward = (L, p) => {   // the heading for a point; too close to the wind, as close as she sails on the better tack
+      let want = hOf(p.x - L.x, p.z - L.z); const off = wrap(want - windFrom(L));
+      if (Math.abs(off) < 1.0) { if (!tack || Math.abs(off) > 0.6) tack = Math.sign(off) || 1; want = windFrom(L) + tack; } else tack = 0;
+      return want;
+    };
+    let ph = 'in', tPh = null, mark = null, away = null, turn = 0;
+    const go = (p, L) => { ph = p; tPh = L.t; };
+    return async (L) => {
+      if (/throw the lines/i.test(L.prompt)) { await press('KeyE'); return []; }
+      if (tPh === null) tPh = L.t;
+      const a = along(L), o = offOf(L);
+      // stuck (under 3 m in 30 s, on the sand): 40 s toward the deepest water round her, then start again
+      if (!mark || L.t - mark.t > 30) {
+        if (mark && !away && Math.hypot(L.x - mark.x, L.z - mark.z) < 3) {
+          const d = await ev(({ x, z }) => { const W = window.__tw.world; let best = 0, bd = -1e9;
+            for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, d = -W.groundAt(x + Math.sin(a) * 25, z + Math.cos(a) * 25); if (d > bd) { bd = d; best = a; } }
+            return best; }, { x: L.x, z: L.z });
+          away = { x: L.x + Math.sin(d) * 40, z: L.z + Math.cos(d) * 40, until: L.t + 40 };
+          note('stuck in the shallows: sailed off into deeper water'); go('in', L);
+        }
+        mark = { t: L.t, x: L.x, z: L.z };
       }
-      mark = { t: L.t, x: L.x, z: L.z };
-    }
-    if (away && L.t > away.until) away = null;
-    // First to a point 6 m off the face and 25 m past its seaward end, then in along the face.
-    const a = phase === 0 ? berth.sea : berth.inner, off = phase === 0 ? 6 : 3.5;
-    const tx = away ? away.x : berth.ox + berth.ax * a + berth.nx * off, tz = away ? away.z : berth.oz + berth.az * a + berth.nz * off;
-    const dist = Math.hypot(tx - L.x, tz - L.z);
-    if (!away && phase === 0 && dist < 10) phase = 1;
-    const want = Math.atan2(tx - L.x, tz - L.z), d = Math.atan2(Math.sin(want - L.heading), Math.cos(want - L.heading));
-    const out = Math.abs(d) > 0.12 ? [turnKey(Math.sign(d))] : [];
-    if (Math.abs(L.twa) < 0.7) { note('the jetty lay upwind: beat toward it'); }
-    const slow = !away && phase === 1 && dist < 25;
-    if (slow) out.push(L.kn > 1.8 ? 'KeyS' : L.trim > 0 ? 'KeyW' : '');
-    else if (L.trim > 0) out.push('KeyW'); else if (L.trim < 0) out.push('KeyS');
-    return out.filter(Boolean);
-  }, DOCK_S);
+      if (away) { if (L.t > away.until) away = null; else return [...steer(L, toward(L, away)), ...trim(L)]; }
+      if (ph === 'in') {   // to a point 10 m past the seaward end, 3.5 m off the face
+        const p = P(B.end + out * 10, 3.5);
+        if (Math.hypot(p.x - L.x, p.z - L.z) < 6) go('run', L);
+        return [...steer(L, toward(L, p)), ...trim(L)];
+      }
+      if (ph === 'run') {   // along the face, 3 m off it, the sail let right out (she still makes 4 or 5 knots before the wind),
+        // to 8 m short of the seaward end, where there is still water to round up in
+        const p = P(a - out * 8, 3);
+        if ((a - (B.end - out * 8)) * out <= 0) go('round', L);
+        return [...steer(L, hOf(p.x - L.x, p.z - L.z)), 'KeyS'];
+      }
+      if (ph === 'round') {   // turn away from the face, sail eased, through the wind, until she lies along the face heading out
+        const want = wrap(hOut + (wrap(windFrom(L) - hOut) > 0 ? 0.4 : -0.4));
+        // the way that swings the bow away from the face, chosen once (it would flip as she passes square to the face)
+        if (!turn) turn = -(Math.sign(Math.cos(L.heading) * -B.nx - Math.sin(L.heading) * -B.nz) || 1);
+        if (Math.abs(wrap(want - L.heading)) < 0.2 || L.t - tPh > 20) { turn = 0; go('last', L); }
+        return [turnKey(turn || 1), 'KeyS'];
+      }
+      // last: along the face heading out, 2.6 m off it, under 2 knots (the sail eased); past the end, round again
+      const lat = Math.max(-0.45, Math.min(0.45, 0.25 * (o - 2.6)));
+      const k = steer(L, hOut + toFace * lat, 0.05);
+      if (L.kn > 1.8) k.push('KeyS'); else if (L.kn < 1.0 && L.trim > 0) k.push('KeyW');
+      if ((a - B.end) * out > 5 || L.t - tPh > 120) { note('missed the berth: went round again'); go('in', L); }
+      return k;
+    };
+  })();
+  await playStep('dock', async (L) => (berth ? dockPolicy(L) : 'stop'), DOCK_S);
   docked = (await look()).step !== 'dock';
   if (!docked) {
     console.log('  the helmsman did not bring her in; placing her alongside as steps.mjs does, to go on to the sale');
@@ -264,11 +301,18 @@ try {
     ok('dock: E moors her once she is alongside', L.step !== 'dock', L.hint);
   }
 
-  // 10 sell: step ashore, walk to the stall (the camera turned toward it), E, then sell
+  // 10 sell: step ashore, walk to the stall (the camera turned toward where she is going, with the mouse's own camera.turn), E,
+  // then sell. Ashore she walks up the jetty, then round the crates and the red barrel at its root, which close the walkway
+  // (world.js addDock: a player steps off it into the shallows there), then up the beach to the stall. Stuck for 1.5 s, she
+  // sidesteps for a moment, as a player walks round a thing in the way.
   const stall = await ev(() => { const it = window.__tw.state.interactables.find((i) => i.id === 'market'); return it && { x: it.x, z: it.z }; });
-  let opened = false, seated = false;
+  const D = await ev(() => window.__tw.world.dock);
+  const path = [{ x: D.x, z: D.zroot - 5.5 }, { x: D.x - 1.9, z: D.zroot - 3.6 }, { x: D.x - 1.2, z: D.zroot + 2 }, stall];
+  let opened = false, seated = false, saw = null, wp = 0, mark = null, side = 0, sideT = 0;
+  const face = (y) => ev((y) => { const c = window.__tw.cam; c.turn(Math.atan2(Math.sin(c.yaw - y), Math.cos(c.yaw - y)), 0); }, y);
   await playStep('sell', async (L) => {
     const P = await ev(() => { const T = window.__tw; return { x: T.player.position.x, z: T.player.position.z, mode: T.player.mode, prompt: T.player.prompt || '', open: !!T.market.isOpen, yaw: T.cam.yaw }; });
+    if (P.mode + ' ' + P.prompt !== saw) { saw = P.mode + ' ' + P.prompt; console.log(`  sell: ${(L.t - cur.t0).toFixed(1)} s ${P.mode}, prompt "${P.prompt}" at (${P.x.toFixed(1)}, ${P.z.toFixed(1)})`); }
     if (P.open) {
       if (!opened) { opened = true; await picture(String(cur.n).padStart(2, '0') + '-sell-market'); }
       await keys([]);
@@ -279,8 +323,13 @@ try {
     // the helm of a moored boat casts her off (docking.js), so aboard we walk toward the stall until it reads "step ashore".
     if (P.mode === 'helm') { if (!seated) { seated = true; note(`at the helm after mooring, prompt "${P.prompt}"`); } return 'stop'; }
     if (/step ashore|market|stall|sell/i.test(P.prompt)) { await keys([]); await press('KeyE'); await tick(1.5); return []; }
-    const dx = stall.x - P.x, dz = stall.z - P.z;
-    await ev((y) => { window.__tw.cam.yaw = y; }, Math.atan2(dx, dz));   // player.js: forward is (sin yaw, cos yaw)
+    if (P.mode !== 'walk') { await face(Math.atan2(stall.x - P.x, stall.z - P.z)); return ['KeyW']; }   // aboard: toward the shore
+    while (wp < path.length - 1 && Math.hypot(path[wp].x - P.x, path[wp].z - P.z) < 0.9) wp++;
+    if (!mark || L.t - mark.t > 1.5) {
+      if (mark && Math.hypot(P.x - mark.x, P.z - mark.z) < 0.3) { side = side >= 0 ? -1 : 1; sideT = L.t + 1.2; note('walked round something in the way'); }
+      mark = { t: L.t, x: P.x, z: P.z };
+    }
+    await face(Math.atan2(path[wp].x - P.x, path[wp].z - P.z) + (L.t < sideT ? side * Math.PI / 2 : 0));   // camera.js: forward is (sin yaw, cos yaw)
     return ['KeyW'];
   });
   ok('sell: the first sale is recorded', await ev(() => (window.__tw.state.g.stats.sold | 0) > 0));

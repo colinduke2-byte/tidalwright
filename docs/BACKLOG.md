@@ -996,3 +996,35 @@ Left, for Colin to decide:
 - Tiers 12 and 13 (brigantine, barque) have no sweeps by design (pairs 0, "too big to row"). clear.mjs with no tiers now runs
   every ROW_TIERS entry that ships oars (0 to 11), so demo-check's "oars and sweeps clear (every boat)" covers them all.
   No tolerance changed.
+
+## First-hour play-through (wip/p10-firsthour)
+- What: `tests/firsthour/play.mjs` plays the guided first hour headless with real clicks, keys and the mouse, from New game
+  to the first sale, and now gets there end to end (ALL PASS, no console errors). Fixed along the way:
+  - firsthour.js (e0febfd): the tutorial line sits where it does not cover the character line, and the sell step reads
+    "Step ashore with {use}, then press {use} at the fish stall".
+  - The test's helmsman: it ran aground on the sand west of the jetty in runs 11 to 14. It now picks the longest home
+    face (home:l), runs in along it 3 m off with the sail let out, rounds up away from the face through the wind 8 m
+    short of the seaward end, and presses E only when the prompt reads "E throw the lines" (the old pattern also matched
+    "Slow down to moor"). The round-up keeps one turning direction (it used to flip when she lay square to the face).
+  - The test's walk ashore: `cam.yaw` is a getter, so setting it did nothing and the walker went where the camera pointed.
+    It now turns the view with `cam.turn` (what the mouse calls) and walks up the jetty, round the crates and the red
+    barrel at its root, up the beach to the stall, with a sidestep when stuck.
+- Step timings (picture run of 15 December, game seconds / wall seconds with a picture per step; the run without
+  pictures takes about 107 s in all): steer 2.3/25, trim 2.4/25, tack 3.7/29, anchor 2.2/26, rod 0.4/24, cast 1/24,
+  catch 22.3/38 (the bite wait shortened by fastBite), weigh 8.9/26, dock 102/78, sell 14.1/38.
+- Known, not fixed here:
+  - Game: at the helm of a moored boat E can only cast off, so a seated player cannot stand up without casting off.
+    (After E moors her the game stands you up itself, so the play-through does not meet it.)
+  - Docking at Driftwood Key in the new game's wind (off the sea, onto the west face): a let-out sail still drives her at
+    4 to 7 knots before the wind, and only the face's outer 6 m has water to round up in, so the helmsman bumps twice
+    (the game says "You hit the dock hard at 7 knots", the hull leaks) before the lines go ashore. Several gentler
+    approaches were tried in probes (a perpendicular run, a stop head to wind, a slow close-reach leg) and none stopped
+    her alongside without a bump or a miss. The guide's line "She carries on a little after you ease the sail" does not
+    hold on this approach; a new player is likely to bump too.
+  - Game: any touch within 28 m of the jetty is reported as hitting the dock (damage.js placeOf), also a touch of the
+    sand beside it, and sand's give is not applied there.
+  - Game: the crates and the red barrel at the jetty's root (world.js addDock) close the walkway; a player has to step
+    off into the shallows to get ashore.
+  - `tests/firsthour/steps.mjs` fails from the cast on (the guide stays on "cast", so every later step fails too). Stubbing
+    pointer lock as play.mjs does was tried and did not fix it; not investigated further.
+- Pictures: the scratchpad's p10first folder (00-character to 11-after-sale).
