@@ -92,7 +92,7 @@ const nGame = rows.length;   // (printed now, so a slow screenshot later does no
 // ── the panel at desktop width ──
 const panel = async (tag) => h.ev(async (tag) => {
   const { yard } = __tw, o = {}, q = (s) => [...document.querySelectorAll(s)], click = (s) => { const b = document.querySelector(s); if (b) b.click(); return !!b; };
-  __tw.freeze = false; __tw.noRender = true;   // (the panel is the subject: the 3D frame behind it stays as it was, so a slow software renderer cannot stall the screenshot)
+  __tw.freeze = true; __tw.noRender = true;   // (frozen: the boat still carries way from the sea trials above, and a live sim sails her more than 6 m from where the panel opened, which closes it (shipyard.js update); a slow screenshot let that happen. The panel is DOM only. The panel is the subject: the 3D frame behind it stays as it was, so a slow software renderer cannot stall the screenshot)
   yard.open(); click('[data-key="tab-upgrades"]');
   const fits = () => { const p = document.querySelector('.twy-panel'), pr = p.getBoundingClientRect(); const bad = q('.twy-panel button, .twy-panel .twy-card, .twy-panel .twy-tiers span').filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < pr.left - 1 || b.right > pr.right + 1); });
     const body = document.querySelector('.twy-body'); return { wide: bad.length, scrollX: body.scrollWidth - body.clientWidth, w: Math.round(pr.width), vw: innerWidth }; };
