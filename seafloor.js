@@ -72,6 +72,11 @@ function wallLocal(W, x, z) {
   return true;
 }
 function wallWorld(W, u, s, out) { const a = u / W.R0, th = W.th0 + a, r = W.R0 + wig(W, a) + s; out.x = W.cx + Math.sin(th) * r; out.z = W.cz + Math.cos(th) * r; out.th = th; return out; }
+// The Organ Pipes stand on the Ember Drop's plateau, 20 m back from the lip. They were at u = -70 until Emberpeak's flank
+// collapse (islands/volcano.js) pushed a lava delta out over that stretch of the plateau and buried them under dry land
+// (ground +7 m, over their -4.5 m tops); at u = 118 the plateau is still flat open water at about -19 m.
+const ORGAN = { u: 118, s: -20, top: -4.5 };
+wallWorld(WALLS[1], ORGAN.u, ORGAN.s, ORGAN);
 
 // The brine works on the Whalebone Wall's plateau: a spring, a channel, a bowl holding the lake, a notch in the sill.
 const riverU = (B, s) => B.u + 5 * Math.sin((s + 34) / 13);
@@ -205,7 +210,7 @@ export function withSeafloor() {
   addGroundMod(benchMod, { box: BENCH.box, paint: benchPaint });
   return true;
 }
-export const SEAFLOOR_LAYOUT = { WALLS, CAN, DUNE, BENCH, LOBE_SITES };
+export const SEAFLOOR_LAYOUT = { WALLS, CAN, DUNE, BENCH, LOBE_SITES, ORGAN };
 
 // Bag items found on the sea floor (prices: catch.js LOOT_PRICES 'loot-<key>').
 export const GEO_LOOT = {
@@ -267,14 +272,20 @@ function wallDist(W, x, y, z) {
  *  crevice and the lip) the sphere is moved straight out to sea, in front of the face on both sides of it. */
 function wallPush(W, p, r) {
   let hit = pushOut(W.sdf, p, r);
-  if (wallDist(W, p.x, p.y, p.z) >= r * 0.5) return hit;
-  if (!wallLocal(W, p.x, p.z) || _wl.s < 0) return hit;
-  const u = _wl.u, s = _wl.s, th = W.th0 + _wl.a; let F = 0, inside = false;
-  for (let k = -1; k <= 1; k++) {
-    lipAt(W, u + k * 0.4); const yT = _lip.t, yB = _lip.b; if (yT - yB < 1.5 || p.y > yT + r * 0.5 || p.y < yB - 4) continue;
-    inside = true; for (let j = -1; j <= 1; j++) { const f = faceS(W, u + k * 0.4, Math.min(p.y + j * 0.25, yT - 0.02), yT, yB); if (f > F) F = f; }
+  // Repeat the straight-out move until the sphere is clear: beside the steep side of a crevice one step out to the face's
+  // own s is not enough (the face slopes away sideways, so the rock is still nearer than s says).
+  for (let it = 0; it < 4; it++) {
+    const d = wallDist(W, p.x, p.y, p.z);
+    if (d >= r * 0.5) return hit;
+    if (!wallLocal(W, p.x, p.z) || _wl.s < 0) return hit;
+    const u = _wl.u, s = _wl.s, th = W.th0 + _wl.a; let F = 0, inside = false;
+    for (let k = -1; k <= 1; k++) {
+      lipAt(W, u + k * 0.4); const yT = _lip.t, yB = _lip.b; if (yT - yB < 1.5 || p.y > yT + r * 0.5 || p.y < yB - 4) continue;
+      inside = true; for (let j = -1; j <= 1; j++) { const f = faceS(W, u + k * 0.4, Math.min(p.y + j * 0.25, yT - 0.02), yT, yB); if (f > F) F = f; }
+    }
+    if (!inside) return hit;
+    const ds = Math.max(F + r * 0.75 - s, r * 0.75 - d); p.x += Math.sin(th) * ds; p.z += Math.cos(th) * ds; hit = true;
   }
-  if (inside && s < F + r * 0.75) { const ds = F + r * 0.75 - s; p.x += Math.sin(th) * ds; p.z += Math.cos(th) * ds; hit = true; }
   return hit;
 }
 function wallSolid(W, x, y, z, pad) {
@@ -503,8 +514,8 @@ function archDef({ id, name, ax, az, bx, bz, ay, by, rise, rad, style, seed = 1,
 function organDef({ id, name, x, z, top }, env) {
   const base = env.ground(x, z), rng = mulberry(404), cols = [];
   for (let k = 0; k < 13; k++) { const a = k * 2.4, r = 1.1 * Math.sqrt(k) * 1.55; cols.push({ x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, r: 1.25 + 0.5 * rng(), top: mix(top, base + 5, Math.pow(r / 6.2, 1.4)) + (rng() - 0.5) * 2.5 }); }
-  const R = 10;
-  const def = { id, name, kind: 'pinnacle', x, z, y: top, R, findR: 24, box: { x0: x - R, x1: x + R, y0: base - 1.5, y1: top + 2, z0: z - R, z1: z + R } };
+  const R = 10; let lo = base; for (const c of cols) lo = Math.min(lo, env.ground(c.x, c.z));   // the box reaches the lowest floor under any column
+  const def = { id, name, kind: 'pinnacle', x, z, y: top, R, findR: 24, box: { x0: x - R, x1: x + R, y0: lo - 1.5, y1: top + 2, z0: z - R, z1: z + R } };
   def.build = function* (ctx) {
     const solid = (px, py, pz) => {
       let d = 1e9;
@@ -810,7 +821,7 @@ export function createSeafloor({ scene, world, state, player = null, ocean = nul
   defs.push(boreDef({ id: 'bore', name: 'Ember Bore' }, env));
   { const th = BENCH.th0 + 0.27, r = 289, x = EMBER.x + Math.sin(th) * r, z = EMBER.z + Math.cos(th) * r, tx = Math.cos(th), tz = -Math.sin(th);
     defs.push(archDef({ id: 'cinder', name: 'Cinder Arch', ax: x - tx * 7, az: z - tz * 7, bx: x + tx * 7, bz: z + tz * 7, ay: ground(x - tx * 7, z - tz * 7) - 0.8, by: ground(x + tx * 7, z + tz * 7) - 0.8, rise: 7.5, rad: 1.7, style: 'basalt', seed: 8, findR: 18 }, env)); }
-  { const p = wallWorld(ember, -70, -20, {}); defs.push(organDef({ id: 'organ', name: 'The Organ Pipes', x: p.x, z: p.z, top: -4.5 }, env)); }
+  defs.push(organDef({ id: 'organ', name: 'The Organ Pipes', x: ORGAN.x, z: ORGAN.z, top: ORGAN.top }, env));
   const recs = defs.map((d) => ({ d, state: 'far', job: null, res: null, set: null, dist: 1e9 }));
   function finishPlace(r, res) {
     r.job = null; r.res = res; r.state = 'live'; root.add(res.group); stats.places++;

@@ -158,7 +158,8 @@ if (on('erupt')) {
     while (s.eruption.state !== 'idle' && t < 160) { tw.advance(0.5); t += 0.5; hold(); }
     out.totalS = t; out.saved = tw.state.g.found['geo:lobe:0']; out.g0 = g0; out.g1 = tw.world.groundAt(S.x, S.z); out.lobes = s.dyn.lobes.length; out.toast1 = s.ui.last.title;
     out.loot = s.volc.set.list.filter((p) => p.id.startsWith('geo:lobe-0-')).map((p) => p.loot);
-    const key = tw.state.saveKey;   // the real save, not a backup that also holds "found" out.inFile = JSON.parse(localStorage.getItem(key)).found['geo:lobe:0'];
+    const key = tw.state.saveKey;   // the real save, not a backup that also holds "found"
+    out.inFile = JSON.parse(localStorage.getItem(key) || '{}').found?.['geo:lobe:0'];
     for (let k = 0; k < 100; k++) { tw.advance(0.05); await new Promise((r) => setTimeout(r, 25)); }
     out.mesh1 = meshY(S.x, S.z); out.mesh2 = meshY(S.x + 4, S.z + 3); out.g2 = tw.world.groundAt(S.x + 4, S.z + 3);
     // the diver in the hot zone during a second eruption: held at the vent by force, how often is he burned?

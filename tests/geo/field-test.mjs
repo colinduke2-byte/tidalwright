@@ -51,6 +51,11 @@ for (const W of WALLS) {
   }
   ok(hMin > 60, `${W.id}: the step is ${hMin.toFixed(0)} to ${hMax.toFixed(0)} m tall along the middle 60 % of the wall`);
 }
+{ // the Organ Pipes stand in open water: the floor round them is well under their tops (an island's coast once buried them)
+  const O = S.SEAFLOOR_LAYOUT.ORGAN; let hi = -1e9, lo = 1e9;
+  for (let a = 0; a < 32; a++) for (const r of [0, 3, 6, 10]) { const h = g(O.x + Math.sin(a / 32 * 2 * Math.PI) * r, O.z + Math.cos(a / 32 * 2 * Math.PI) * r); hi = Math.max(hi, h); lo = Math.min(lo, h); }
+  ok(hi < O.top - 8, `organ: sea floor within 10 m of the Organ Pipes is ${lo.toFixed(1)} to ${hi.toFixed(1)} m, under their ${O.top} m tops`);
+}
 for (const [name, b] of Object.entries(boxes)) {
   const t0 = performance.now(); let acc = 0; const N = 150000;
   for (let i = 0; i < N; i++) acc += g(b[0] + (b[2] - b[0]) * ((i * 0.61803) % 1), b[1] + (b[3] - b[1]) * ((i * 0.41421) % 1));

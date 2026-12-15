@@ -1465,3 +1465,20 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 
 ## Yard tests picked the wrong save (wip/p11-yardsave, 15 December 2026)
 - tests/yard/ui.mjs ("old save loads into the sloop with its upgrades") and tests/yard/fleet.mjs (crash: reading 'up') found the save with `Object.keys(localStorage).find(k => JSON.parse(localStorage[k])?.upgrades)`. Since the rolling and before-update backups (save-store.js, `tidewright.backup.*`) also hold `upgrades`, the test sometimes edited a backup, and the real save loaded unchanged. The game is fine: save-migrate.js keeps `upgrades` through every step, and a save with no `yard` loads as the sloop. The tests now use `state.saveKey`. Same fix in tests/yard/holdwear.mjs. Other tests with a similar lookup (tests/geo/run.mjs) were left alone.
+
+## Sea floor: the Organ Pipes, the Ember Drop's push-out and the eruption save check (wip/p11-geo, 15 December 2026)
+- Regression found: 9600b37 (5 December, "Emberpeak: a broken cone") gave the volcano a flank collapse whose lava delta pushes
+  the coast about 60 m out at bearing -0.22, right over the Ember Drop's plateau from u = -170 to 0. The Organ Pipes (u = -70,
+  20 m back from the lip) ended up under dry land: ground +7.4 m over their -4.5 m tops, columns standing out of the land
+  beside the Black Step deck, and their box upside down (y0 5.9 > y1 -2.5), so `collide` never pushed anything out of them.
+  tests/geo/run.mjs: inside the rock 917 times, camera under the ground 8 steps. Moved them to u = 118 on the same plateau,
+  where the floor is open water at -19.5 to -17.5 m (`SEAFLOOR_LAYOUT.ORGAN`), and their box now reaches the lowest floor
+  under any column. tests/geo/field-test.mjs checks the floor round them stays under their tops.
+- Ember Drop: beside the steep side of a crevice, `wallPush`'s straight-out fallback moved the sphere once to the face's own
+  s and stopped, though the face sloping away sideways left the rock 0.13 m from the centre. It now repeats (up to 4 times)
+  until the distance field reads at least half the radius, as it was meant to (0.234 m there now; was 0.225 m in December).
+  The ground change at that spot from the collapse was under 1 m; it only exposed the single-step fallback.
+- The eruption's "in the save file: undefined" was the test: 5ba0363 put `out.inFile = ...` inside the comment at the end of
+  the `const key` line. The game saves the lobe; the read is back on its own line (in the save file: 3).
+- Left: the lava delta now runs to within 5 to 10 m of the Ember Drop's lip along u = -170 to 0 (the face works, it is just
+  a short drop from dry land); worth a look on Colin's PC, and whether the Organ Pipes read well at their new place.
