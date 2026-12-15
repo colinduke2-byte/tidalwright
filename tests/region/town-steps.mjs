@@ -1,0 +1,34 @@
+// Gullhaven's near build in steps the frame ledger can share: no single step of town.js buildGen over about 30 ms.
+//   node --import ./tests/zone/on-index.mjs tests/region/town-steps.mjs      Node only, about 20 s. Prints PASS / FAIL lines.
+// The town is built from nothing three times on the game's own ground (as on arrival), one town.update per frame with the
+// ledger's begin() between; town.stats.steps keeps the longest time of each named step. A step's cost is the least of its
+// three longest times (another process can stall any one run); each must be at most 30 ms. The split must not change what is
+// built: the triangle and vertex counts are the ones before the split (93788 triangles, 267738 vertices in the near mesh).
+import * as THREE from 'three';
+const { collect } = await import('../layout/collect-node.mjs');
+const C = await collect(), W = C.W;
+const { createTown } = await import('../../town.js');
+const { frameBudget } = await import('../../lod.js');
+let fails = 0;
+const ok = (c, msg, v = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${msg}${v !== '' ? ' : ' + (typeof v === 'string' ? v : JSON.stringify(v)) : ''}`); if (!c) fails++; };
+const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : stub()), apply: () => stub() });
+const state = new Proxy({ g: { found: {}, time: 400, day: 1 }, hour: () => 11, addInteractable: (o) => o }, { get: (t, k) => (k in t ? t[k] : stub()) });
+const player = { mode: 'walk', position: new THREE.Vector3() };
+const make = () => createTown({ scene: new THREE.Scene(), world: W, state, player, boat: { position: new THREE.Vector3(), heading: 0 }, camera: new THREE.PerspectiveCamera(), cam: null, net: null, get: () => null });
+const q = make().computeLayout().spots.quayRoot; player.position.set(q.x, 0, q.z);   // on the quay
+const least = {};
+let parts = null, frames = 0;
+for (let run = 0; run < 3; run++) {
+  const T = make(); let n = 0;
+  while (!T.built && n < 3000) { frameBudget.begin(6); T.update(1 / 60); n++; }
+  ok(T.built, `run ${run + 1}: the town is built from nothing`, `${n} updates`);
+  for (const [k, v] of Object.entries(T.stats.steps)) least[k] = Math.min(least[k] ?? Infinity, v);
+  parts = T.parts; frames = n;
+}
+const top = Object.entries(least).sort((a, b) => b[1] - a[1]);
+ok('street:quay' in least && 'mesh:solid' in least && 'done' in least, 'the build has its split steps (street:quay, mesh:solid) and finishes', top.length);
+ok(top[0][1] <= 30, 'no build step over 30 ms (least of three runs)', top.slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
+ok(parts.tris === 93788 && parts.mesh.geometry.attributes.position.count === 267738, 'the same town as before the split',
+  { tris: parts.tris, verts: parts.mesh.geometry.attributes.position.count });
+console.log(`${fails ? 'FAIL' : 'ALL PASS'} (${frames} updates in the last run)`);
+process.exit(fails ? 1 : 0);

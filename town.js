@@ -456,7 +456,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
       L.stallAt = Q.len > 20 ? { x: at(17.5, -berth, 0.4)[0], z: at(17.5, -berth, 0.4)[1] } : null;
     }
     yield 'quay';
+    // the quay street, then the rest, in two steps (no single step over about 30 ms: tests/region/town-steps.mjs); a step
+    // over the town's 3 ms grant ends its frame, so a step per street would cost the arrival a frame each
     Kit.buildStreet(Kt, L.street);
+    yield 'street:quay';
     for (const id in L.streets) if (id !== 'quay') { const St = L.streets[id]; Kit.buildStreet(Kt, St.pts, { hw: St.hw, steps: St.steps }); }
     Kit.buildSquare(Kt, L.square);
     yield 'street';
@@ -647,9 +650,10 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
     // ── the meshes
     // the detailed mesh does not cast shadows (they would cost every triangle twice): a coarse proxy of the houses and the quay does, and draws nothing
     const mesh = mkMesh(b, S.mats().solid2, 'town-buildings', false);
+    yield 'mesh:solid';
     const Ks = Kit.makeKit(H); Kit.buildFar(Ks, L, specs);
     const shadowProxy = new THREE.Mesh(Ks.solid.geometry(), proxyMat); shadowProxy.name = 'town-shadow'; shadowProxy.castShadow = true; shadowProxy.receiveShadow = false;
-    yield 'mesh';
+    // (no yield here: the shadow proxy and the layers below together are about 17 ms, one step and one frame)
     const plain = (B) => { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); return gg; };
     const layerOf = (B, ranges, name, mat, order) => {
       const geo = plain(B), m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = false; m.receiveShadow = false; m.renderOrder = order;
@@ -759,7 +763,8 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
   function stepBuild(ms = 5) {
     const t0 = performance.now();
     while (building && performance.now() - t0 < ms) {
-      const s = building.next();
+      const a = performance.now(), s = building.next(), k = s.done ? 'done' : s.value || 'step', d = performance.now() - a;
+      if (!(stats.steps[k] >= d)) stats.steps[k] = d;   // the longest build step by name (tests/region/town-steps.mjs)
       if (s.done) { building = null; built = s.value; prewarm(built.grp); group.add(built.grp); onBuilt(); lastGlow = -1; }
     }
   }
@@ -1425,7 +1430,7 @@ export function createTown({ scene, world, state, player, boat, camera, cam = nu
 
   // ───────────────────────── per frame ─────────────────────────
   let its = null, dist = Infinity, t0 = 0;
-  const stats = { tris: 0, built: false, folk: 0 };
+  const stats = { tris: 0, built: false, folk: 0, steps: {} };
   function update(dt, t = t0 + dt) {
     t0 = t;
     const f = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
