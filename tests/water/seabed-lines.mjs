@@ -4,20 +4,27 @@
 // For each view the frame is drawn twice, the same instant, with the anchor field shown and with it hidden; the summed
 // difference (grey levels, mean of r, g, b, over every pixel) is how much of the field can be seen. From the helm on the
 // approach (320 m out, the camera about 20 m above the sea, the field 60 to 150 m ahead) it must be faint; looking straight
-// down on it from 25 m it must still show (the fix fades it with the water it is seen through, it does not hide it).
+// down on it from 25 m it must still show (the fix fades it with the water it is seen through, it does not hide it): at
+// least 5 times what shows from the helm at the same hour, and more than the helm is ever allowed to show.
 // Before the fix (main at 2b80688): helm dusk 15020, helm noon 25808, above noon 207240, above dusk 118904.
+// After it (6fba58c): helm 5290 and 10691, above 88986 and 48997 (8.3 and 9.3 times the helm). The overhead limits were
+// 60000 and 30000 then; the sea colour pass (8bedfe1, 9 December: red lost fast, the sunbeam's way down counted too) has
+// the water take about half of the field everywhere (helm 3153 and 6654, above 47229 and 27768: 7.1 and 8.8 times),
+// so the overhead check follows the water's own absorption instead of a fixed number.
 // Prints one row per view and PASS / FAIL. --shots writes each pair to p4shots/seabed-lines/.
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync, writeFileSync } from 'fs';
 const SHOTS = process.argv.includes('--shots');
 const OUT = ROOT + 'p4shots/seabed-lines/'; if (SHOTS) mkdirSync(OUT, { recursive: true });
-// limits on the summed difference: at most (helm) / at least (overhead), 1280 x 720
+// limits on the summed difference: at most (helm) / at least (overhead: times the helm view at that hour, and above that
+// view's own limit), 1280 x 720
 const CASES = [
   { name: 'helm-dusk', view: 'helm', hour: 19.2, max: 8000 },
   { name: 'helm-noon', view: 'helm', hour: 12, max: 14000 },
-  { name: 'above-noon', view: 'above', hour: 12, min: 60000 },
-  { name: 'above-dusk', view: 'above', hour: 19.2, min: 30000 },
+  { name: 'above-noon', view: 'above', hour: 12, times: 5, of: 'helm-noon' },
+  { name: 'above-dusk', view: 'above', hour: 19.2, times: 5, of: 'helm-dusk' },
 ];
+const SUMS = {};
 const h = await open('index.html', 'play=1&mute=1&hour=11', { width: 1280, height: 720 });
 await h.page.addStyleTag({ content: 'body > :not(canvas) { visibility: hidden !important; }' });
 await h.ev(() => { window.__tw.freeze = true; localStorage.clear(); });
@@ -69,9 +76,11 @@ for (const c of CASES) {
     for (let i = 0; i < A.length; i += 4) { const d = Math.abs(A[i] + A[i + 1] + A[i + 2] - B[i] - B[i + 1] - B[i + 2]) / 3; sum += d; if (d > 2) any++; }
     return { sum: Math.round(sum), any };
   }, [a, b]);
-  const ok = c.max != null ? n.sum <= c.max : n.sum >= c.min;
+  SUMS[c.name] = n.sum;
+  const ref = c.of && CASES.find((q) => q.name === c.of), min = c.of && Math.max(c.times * SUMS[c.of], ref.max);
+  const ok = c.max != null ? n.sum <= c.max : n.sum >= min;
   if (!ok) fails++;
-  console.log(`${ok ? 'pass' : 'FAIL'} ${c.name.padEnd(11)} summed difference ${String(n.sum).padStart(7)} (${c.max != null ? 'at most ' + c.max : 'at least ' + c.min}), pixels that differ ${n.any}`);
+  console.log(`${ok ? 'pass' : 'FAIL'} ${c.name.padEnd(11)} summed difference ${String(n.sum).padStart(7)} (${c.max != null ? 'at most ' + c.max : `at least ${min}: ${c.times} times ${c.of} ${SUMS[c.of]}, and over its limit ${ref.max}`}), pixels that differ ${n.any}`);
 }
 console.log(h.errors.length ? h.errors.slice(0, 10).join('\n') : 'no console errors');
 console.log(fails ? `FAIL ${fails} view(s)` : 'ALL PASS');

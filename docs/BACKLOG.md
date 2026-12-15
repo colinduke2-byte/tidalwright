@@ -962,3 +962,24 @@ Left, for Colin to decide:
   the cutter's aft fender hangs at -0.85 (fenderAft); the schooner's helm pair sits 0.15 aft of its station (helm) and her
   forward pair at 5.35, aft of the foremast's shroud feet; the catamaran's forward pair at -0.35, aft of the trunks; the
   dinghy's stowed oars rest on the helm cushion and the centre thwart, sloping down forward (stow.dip). No tolerance changed.
+
+## Water seam and seabed lines checks (wip/p9-waterfix, 15 December 2026)
+- Why: `tests/water/seam.mjs` and `tests/water/seabed-lines.mjs` failed on main. Bisected with one browser at a time
+  (probes of the two checks; the home reef work of 14 December changed neither result):
+  - seam, "seabed alone": broke at 573e5d6 (5 December, the water refracts). Under refracting water the seabed is drawn
+    bare and the water tints it, but shared.js still laid the drop-off veil's deep tint on it: a navy wedge on bare sand
+    seen alone, and in the game a band along the home reef wall about a tenth darker than the water round it.
+  - seam, "with the sea surface": broke at 024c2f7 (8 December, merged in eec56d9, "no hard teal-to-blue line at a shelf
+    edge"). The refracting water follows the blurred depth at a step, so the game's look has no seam left for the veil.
+  - seabed lines, overhead views: broke at 8bedfe1 (9 December, sea colour pass: red lost fast, the sunbeam's way down
+    counted). The water takes about half of the Anchor field everywhere; from above it still shows 7 to 9 times as
+    strongly as from the helm, as before the pass (8 to 9 times).
+- Done: shared.js lays the veil on the seabed only while the water does not refract (the see-through fallback). The seam
+  test runs its veil checks on see-through water (`post.refract = false`), measured within 20 rows of the wall with foam
+  left out, and adds two checks for refracting water (the wall line under 75% of the see-through line without the veil;
+  the veil not laid on twice). The seabed lines overhead check is at least 5 times the helm view at the same hour (and
+  above the helm's own limit) instead of the fixed 60000 and 30000.
+- Shots: the scratchpad's p9water folder (before: main-*, after: after-*; the bisect probes by commit).
+- Check owed on Colin's PC: the home reef wall from the helm at noon and dusk (the darker band along the wall is gone).
+- Left: the overhead view from 25 m shows little of the 15 m seabed besides the surface's own bands; that is the sea
+  colour pass's look, not changed here.
