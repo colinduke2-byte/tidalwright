@@ -205,6 +205,10 @@ let current = null;
 let keyGate = null;
 if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => { if (keyGate) keyGate(e); }, true);
 export function openShipyard(where) { return current ? current.open(where) : false; }
+// Phase 12 (2.4): a region's own yard (the far coral chain's canoe shed: openShipyard({ ..., yard: 'coral' })) sells only the tiers
+// marked regionYard: '<that region>' (the reef outrigger, task 1.6), and every other yard (home, the towns) only the tiers without
+// one. A boat you own is listed everywhere, so you can sail, repair or sell her wherever you are.
+export const listedAt = (T, yard = null) => ((T && T.regionYard) || null) === (yard || null);
 // Paint and flags. Index 0 is always the boat as built (free). price: coins, paid once per colour.
 export const LOOKS = {
   hull:    { name: 'Hull paint', price: 200, opts: [['As built', null], ['Navy', '#2c4a6e'], ['Forest green', '#2f6b52'], ['Black', '#2b2a2e'], ['Sky blue', '#8cc4dd'], ['Barn red', '#a8443a'], ['Sunflower', '#e8c14e']] },
@@ -876,6 +880,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   function buyTier(i) {
     if (!Number.isInteger(i) || i < 0 || i >= TIERS.length) return { ok: false, reason: 'There is no such boat.' };
     if (Y.owned.includes(i)) { const b = blocked(); if (b) return { ok: false, reason: b }; setTier(i); done(); return { ok: true, text: `You are sailing the ${boatName(i)}. Her hold has ${Math.round(state.holdKgUsed())} kg of fish.` }; }
+    if (!listedAt(TIERS[i], place && place.yard)) return { ok: false, reason: TIERS[i].regionYard ? `The ${TIERS[i].name.toLowerCase()} is built and sold only in her own waters, at the yard there.` : `The ${TIERS[i].name.toLowerCase()} is not built here. The shipyards at home sell her.` };
     const r = pay(TIERS[i].price, `the ${TIERS[i].name.toLowerCase()}`); if (!r.ok) return r;
     Y.owned.push(i); Y.fleet[i] = emptyBoat(); setTier(i); done();
     return { ok: true, text: `She is yours: the ${TIERS[i].name.toLowerCase()}. She has no parts yet. Buy some, or move them from your other boats in the Fitting tab.` };
@@ -1028,7 +1033,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   };
   function open(where) {
     if (isOpen) return false;
-    place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name } : null;
+    place = where && Number.isFinite(where.x) && Number.isFinite(where.z) ? { x: where.x, z: where.z, r: where.r, name: where.name, yard: where.yard || null } : null;
     isOpen = true; tab = 'boats'; note = ''; openAt.x = player.position.x; openAt.z = player.position.z;
     document.body.appendChild(root); render();
     unsub = state.on('change', () => { if (isOpen) render(); });
@@ -1063,11 +1068,13 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
   function renderBoats() {
     const cur = TIERS[Y.tier], cs = cur.stats;
     let h = `<p class="twy-lead">You sail the <b>${esc(cur.name.toLowerCase())}</b>${Y.name ? ` <b>${esc(Y.name)}</b>` : ''}. A bigger boat is faster in a breeze, steadier in a storm and carries more, but she turns and gathers way more slowly. Buy any boat whenever you can afford her. Each boat keeps her own parts, paint and name; move parts between boats in the Fitting tab.</p><div class="twy-cards">`;
-    for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
+    const ry = place && place.yard;   // a region's own yard: its boats and yours only
+    if (!ry) for (const p of yardPanels) if (p.tab === 'boats') h += p.render(panelCtx);
     h += `<div class="twy-card twy-wide"><div class="twy-cardhead"><div><b>Repairs</b><small>Hull and sails wear a little from groundings, hard knocks and storms. Worn boats are slightly slower; none ever sinks.</small></div>
       <div class="twy-btns"><button data-act="kitbuy" data-key="kitbuy">Buy a repair kit <small>${KIT_PRICE}</small></button><button data-act="kituse" data-key="kituse"${Y.kits ? '' : ' disabled'}>Use a kit</button></div></div>
       <p>${Y.kits} ${Y.kits === 1 ? 'repair kit' : 'repair kits'} in the locker. A kit takes ${KIT_POINTS} points of wear off the worse of the hull and sails on the boat you sail, at sea or in port. The shipwright repairs any of your boats for coins, priced to the boat.</p></div>`;
-    TIERS.map((_, i) => i).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
+    if (ry && !TIERS.some((T, i) => listedAt(T, ry) && !Y.owned.includes(i))) h += `<div class="twy-card twy-wide"><p>No boat is for sale here yet. The shipwright here repairs your boats.</p></div>`;
+    TIERS.map((_, i) => i).filter((i) => Y.owned.includes(i) || listedAt(TIERS[i], ry)).sort((a, b) => TIERS[a].price - TIERS[b].price).forEach((i) => {   // smallest first (a boat's number is her place in TIERS, not here)
       const T = TIERS[i];
       const own = Y.owned.includes(i), here = i === Y.tier, can = !own && state.g.money >= T.price, s = T.stats, G = RIG[i];
       const nSails = G.masts.length + G.heads.length;
@@ -1176,7 +1183,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const scroll = panel.querySelector('.twy-body')?.scrollTop ?? 0;
     const tabs = [['boats', 'Boats'], ['upgrades', 'Upgrades'], ['fitting', 'Fitting'], ['paint', 'Paint<span class="wide"> and flags</span>']];
     const b = blocked();
-    panel.innerHTML = `<div class="twy-head"><div><b>Shipyard</b><span>${esc(TIERS[Y.tier].name)}${Y.name ? `, ${esc(Y.name)}` : ''}</span></div>
+    panel.innerHTML = `<div class="twy-head"><div><b>${place && place.yard && place.name ? esc(place.name.replace(/^the /, 'The ')) : 'Shipyard'}</b><span>${esc(TIERS[Y.tier].name)}${Y.name ? `, ${esc(Y.name)}` : ''}</span></div>
       <div class="twy-money">${state.g.money.toLocaleString('en-US')} coins</div><button class="twy-x" data-act="close" aria-label="Close" data-key="x">Esc</button></div>
       <div class="twy-tabs" role="tablist">${tabs.map(([k, n], i) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" data-key="tab-${k}"><kbd>${i + 1}</kbd>${n}</button>`).join('')}</div>
       ${b ? `<div class="twy-note bad" role="status">${esc(b)}</div>` : ''}

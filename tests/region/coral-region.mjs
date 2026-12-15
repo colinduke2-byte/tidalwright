@@ -93,7 +93,8 @@ walk('regions/coral');
 const direct = new Map(pkgFiles.map((f) => [f, importsOf(f).filter((t) => !t.startsWith('regions/coral/'))]));
 const homeBound = [...direct].flatMap(([f, ts]) => ts.filter((t) => MODULES[t]?.[0] === 'home-bound').map((t) => `${f} -> ${t}`));
 ok(`the package's ${pkgFiles.length} files import no home-bound module`, !homeBound.length, homeBound.join(', '));
-const unknown = [...new Set([...direct.values()].flat())].filter((t) => !MODULES[t]);
+const tabled = (t) => !!MODULES[t] || Object.keys(MODULES).some((k) => k.endsWith('/*') && t.startsWith(k.slice(0, -1)) && !t.slice(k.length - 1).includes('/'));   // a folder row ('species/*') covers its files
+const unknown = [...new Set([...direct.values()].flat())].filter((t) => !tabled(t));
 ok('every module the package imports is in the module table', !unknown.length, unknown.join(', '));
 const untabled = pkgFiles.filter((f) => !MODULES[f]);
 ok('every file of the package is in the module table', !untabled.length, untabled.join(', '));

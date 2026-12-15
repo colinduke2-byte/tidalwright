@@ -8,6 +8,7 @@ import { LIVE_BONUS } from './galley.js';
 import { visibleTabs, noteVisit, unlockAllTabs } from './market-tabs-rules.js';   // which tabs a new player sees
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
+import { FIND_PRICES as CORAL_FINDS } from './regions/coral/trade.js';   // Phase 12 (2.4): what the far coral chain's stall sells (data only)
 
 // ---------------------------------------------------------------------------------------------
 // PRICE TABLE (coins). A fish sells for (base + perKg * weight) * freshness * today's swing.
@@ -23,6 +24,7 @@ export const PRICES = {
   tuna:      { base: 30, perKg: 1.0 },
   ...ZONE_PRICES,   // Phase 3 zone species (catch.js)
   ...LOOT_PRICES,   // treasure found while diving (discoveries.js)
+  ...CORAL_FINDS,   // Phase 12 (2.4): pandanus mats and pearl shell bought at Brightwater sell here (new ids only; nothing else changes)
 };
 const FALLBACK_PRICE = { base: 5, perKg: 1 };   // any species not listed above
 const SWING = 0.15;                              // daily price swing: +/- 15% per species
@@ -44,14 +46,18 @@ const IMPROVES = {
 const fmtStat = (v, kind) => kind === 'pct' ? `${Math.round(v * 100)}%` : kind === 'fish' ? `${v} fish` : `${v} ${kind}`;
 
 // ---------------------------------------------------------------------------------------------
+// The daily swing of species (or line) id on a day: 1 +/- SWING, the same for every player. Pure: a region's stall (Phase 12,
+// regions/coral/trade.js daySwing) swings by this same rule, and tests/region/coral-trade.mjs checks the two agree.
+const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+export function todayMultOf(id, day) {
+  let s = (Math.imul(day + 17, 374761393) + Math.imul(hashStr(id), 668265263)) >>> 0;
+  s = Math.imul(s ^ (s >>> 13), 1274126177) >>> 0; s = (s ^ (s >>> 16)) >>> 0;
+  return 1 - SWING + 2 * SWING * (s / 4294967296);
+}
+
 export function createMarket({ scene, world, state, camera, boat }) {
   // ---- prices -------------------------------------------------------------------------------
-  const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-  function todayMult(id, day = state.g.day) {
-    let s = (Math.imul(day + 17, 374761393) + Math.imul(hashStr(id), 668265263)) >>> 0;
-    s = Math.imul(s ^ (s >>> 13), 1274126177) >>> 0; s = (s ^ (s >>> 16)) >>> 0;
-    return 1 - SWING + 2 * SWING * (s / 4294967296);
-  }
+  const todayMult = (id, day = state.g.day) => todayMultOf(id, day);
   function bestSpeciesToday() { let best = null, bm = -1; for (const sp of BONY) { const m = todayMult(sp.id); if (m > bm) { bm = m; best = sp.id; } } return best; }
   const priceOf = (item) => {
     const p = PRICES[item.speciesId] ?? FALLBACK_PRICE;

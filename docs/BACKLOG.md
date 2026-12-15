@@ -2143,3 +2143,35 @@ Recipes and music for the far coral chain.
 - Left: a look on Colin's PC (the village at noon and dusk, the people at work, the jetty from a boat); the 70 ms rig builds are
   twelve hitches while sailing in (each booked to the ledger, a third of a second apart): worth a cheaper rig for far people or a
   build during the crossing warm if 3.4 finds them.
+
+## Phase 12 task 2.4: trade in the far coral chain (wip/p12-trade)
+- The Brightwater stall (regions/coral/trade.js, data and pure rules; trade-ui.js draws it). It wants salt, rope, iron and dried fish:
+  economy.js trade goods carried as cargo (salt, coir rope, handled adzes as the iron, salt fish), unloaded only while the boat lies within
+  150 m of the stall (the jetty). It sells coconut, taro and pandanus into the cooking pantry (task 2.5's goods) and pandanus mats and
+  pearl shell into the bag as finds, which the Driftwood Key market buys (market.js PRICES gains `loot-pandanusmat` 30 and
+  `loot-pearlshell` 48; the stall asks about 12 and 20). It buys the far coral fish (species/farcoral.js with a catch.js price) at their own
+  price by weight and freshness, and no home fish.
+- Prices move as at home: market.js's daily swing (now exported as `todayMultOf(id, day)`, the same numbers; the stall's `daySwing` is
+  checked against it), and supply as the quay market's (3 % a unit, fading 45 % a day, 55 % to 135 %). A line it sells has a stock that what
+  you buy takes, and the village makes it again over the days.
+- Opening it: talking to the keeper (people.js KEEPER, village.js talk emits 'villagerTalk') opens the stall while her day puts her there
+  (6:30 to 18:30); otherwise she says her hours. The trade system is a part of the coral systems (systems.js: `trade`, installTrade with
+  village.js STALL and CANOE_SHED).
+- The canoe shed: E at its door opens the shipyard as a region yard (`openShipyard({ x, z, r, name, yard: 'coral' })`, at its slip). shipyard.js
+  `listedAt(T, yard)`: a region yard sells only the tiers with `regionYard` equal to its region, every other yard only the tiers without one;
+  a boat you own is listed everywhere (so you can sail, repair or sell her anywhere); buying a tier at the wrong yard is refused in words.
+  Until task 1.6's outrigger (`regionYard: 'coral'`) lands the shed says no boat is for sale and still repairs.
+- Co-op: the stall's record is the host's (state.g.regionTrade.coral in the host's save); the host publishes it (w['rstall.coral']), a guest
+  prices from it and its trades go to the host (net request 'rstall', checked); money, cargo, pantry and bag are each player's own.
+- Fixed outside this task's files: village.js tags its people's E with `region: 'coral'`, so E talks to them in the chain (the gate treated
+  them as home entries and skipped them); tests/region/coral-region.mjs reads the table's folder rows (`species/*`), since trade.js imports
+  species/index.js for the far coral list; regions/coral/systems.js installs the trade part.
+- Tests: `tests/region/coral-trade.mjs` (node, a few seconds): the lists, the prices and stock, the stall's buttons headless, co-op host and
+  guest, the keeper's hours and the shed, a stand-in regionYard tier, and home's prices and yard list as before.
+  `tests/region/coral-trade-walk.mjs` (one browser, about two minutes): ?region=coral, E to the keeper opens her stall, buy taro, sell a far
+  coral fish and two sacks of salt on the panel's buttons, E at the shed opens the shed's yard.
+- Home changes: market.js PRICES has the two finds' ids (nothing else in it changes); shipyard.js's Boats tab filters by `listedAt` (every
+  boat on main has no regionYard, so home lists exactly what it did). Nothing else runs at home.
+- Left: the save of the stall (task 3.2: state.g.regionTrade is saved with the game and cleaned on read, no version step needed); four
+  players at the stall (3.3); a look at the panel on Colin's PC. A player's own dried fish (preserved bag fish) is not bought, only salt fish
+  cargo; the livewell bonus is not paid here.

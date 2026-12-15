@@ -562,7 +562,7 @@ export function installVillage(ctx = {}) {
     V.fa = FA.add(rig, V.anim, { look, kind: 'village', id: V.P.id, seed: V.i, kit: false, S: V.S });
     V.pr = { rig, anim: V.anim, S: V.S, fa: V.fa };
     if (state && state.addInteractable) {
-      V.it = { id: 'brightwater-' + V.P.id, x: V.x, z: V.z, r: 2.2, label: `E talk to ${V.P.name}`, enabled: () => !hidden && V.visible && !V.inside, use: () => talk(V.P.id) };
+      V.it = { id: 'brightwater-' + V.P.id, region: 'coral', x: V.x, z: V.z, r: 2.2, label: `E talk to ${V.P.name}`, enabled: () => !hidden && V.visible && !V.inside, use: () => talk(V.P.id) };
       V.rm = state.addInteractable(V.it);
     }
     V.built = true;
