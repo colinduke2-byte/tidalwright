@@ -2525,3 +2525,27 @@ in tests. Nothing in it has been seen or heard on a real PC yet; everything belo
 - docs/PHASE13.md: the plan for the cold north, modelled on docs/PHASE12.md and its lessons (the region gate from wave 1, a warm list that
   covers every material, per-region budgets, memory trips, the world.reef home leak, region-aware underwater colour, story text to Colin
   first). 22 tasks in four waves. No code changed.
+
+## Phase 12 task 2.6: the wreck and the story thread of the far coral chain (wip/p12-story)
+- The wreck: the Helford, an inter-island steamer of about ninety years ago, on the Blue Edge's terrace at about 33 m
+  (regions/coral/wreck.js, merged over layout.js's `coral-steamer`; id, type and place unchanged). Task 1.7's contract: two loot
+  items of her own (`coral-pearlshell`, `coral-purserseal`), the home `telegraph`, a purser's cash box (180 coins), a stoker's tin
+  (40 coins) and three log pages, split between the bow and stern halves at places the steamer interior keeps clear.
+- The thread: six navigation stones on Ringwater's reef flat (regions/coral/story.js), set by eleven Tavari boats that drifted
+  here a generation after Seren and went home again. They run from beside the Gate round the north rim; each notch sights on
+  the next, and the last points 115 km north-east at the Long Gate of Tavaren (a fixed point on the trench lip south of
+  Whalebone, within about 1 km of where tavaren.js finds the gate). A closing note, "The line of stones", opens in the journal
+  once all six are read. The Helford's mate's notebook mentions the stones.
+- The system: regions/coral/stones.js (installed by systems.js) places each stone on a footing of coral blocks whose top is
+  1.55 m above mean sea (above the 1.15 m spring tide), one merged mesh in the shore kit's rock material (432 triangles, one
+  call), E through `state.addInteractable` with `region: 'coral'`, a "Reef stones" journal page through `journal.addPage`, and
+  a small page card. Saved as `state.g.found['coral-stones/<id>']`. It reads `world`, `pkg`, `scene`, `state`, `journal` and
+  `player` from task 1.3's systems ctx (regions/loader.js); with an empty ctx it places the stones and does nothing else.
+- New node test: tests/region/coral-story.mjs (the text lengths; the Helford streamed through the real zones.js and wrecks.js
+  in the coral region at the right depth, every point reachable, taken, saved and gone after a reload; the stones on the flat
+  above the tide, in order, sighting each other and home; the thread read in order in a real game state, saved and loaded;
+  the system with a scene, state and journal).
+- Home changes: none. tests/story/progress.mjs and tests/wreck/region-node.mjs pass unchanged; trace IDENTICAL.
+- Left: no browser run yet (`?region=coral` from task 1.3 now makes one possible; not run here); the stones' E needs the player on foot or swimming near
+  them (player.js skips interactables while diving or beside the boat); the closing note has no map mark; the card's look is
+  plain and could share the wreck page's style when one is shared.
