@@ -18,7 +18,11 @@
 // place (atlas CLIMATE): mild around home, fierce near Whalebone, which also brews its own storms. The local values are
 // then eased over tens of seconds, the sea building slowest, and handed to ocean.setWeather and sky.setWeather.
 // With no cell overhead every output is exactly the fair-weather default, so a calm day is untouched.
+// The moving origin (origin.js, Phase 11): the cells run in the region's own frame (region-local, as atlas CLIMATE is), so
+// this module reads a local place as local + ORIGIN - REGION_FRAME, and hands cells to waterspouts.js in local metres. At
+// home both are 0 and every + 0 is exact. Only the voyage's route fronts (task 3.2) will be global.
 import * as THREE from 'three';
+import { ORIGIN, REGION_FRAME, onShift } from './origin.js';
 import { audio as sharedAudio } from './audio.js';
 import { SHARED } from './shared.js';
 import { CLIMATE, WORLD_HALF, islandNear } from './atlas.js';
@@ -64,7 +68,13 @@ function cellAt(i, T) {
   return _cell;
 }
 
-/** Weather of a place at weather time T, before any easing: sigma (wet severity 0..1), fog 0..1, veer (rad). */
+// Local metres to the region's frame (origin.js): the offset to add.
+const regionDX = () => ORIGIN.x - REGION_FRAME.x, regionDZ = () => ORIGIN.z - REGION_FRAME.z;
+/** Weather of a (local) place: as sample() with the place moved into the region's frame. */
+function sampleLocal(x, z, T, out) { return sample(x + regionDX(), z + regionDZ(), T, out); }
+/** A cell (as cellAt) in local metres. */
+function cellLocal(i, T) { const c = cellAt(i, T), dx = regionDX(), dz = regionDZ(); c.x -= dx; c.z -= dz; return c; }
+/** Weather of a place at weather time T, before any easing: sigma (wet severity 0..1), fog 0..1, veer (rad). Region-local metres. */
 function sample(x, z, T, out) {
   const k = storminessAt(x, z), bite = lerp(0.42, 1.5, k);
   let sigma = 0, fog = 0, veer = 0;
@@ -215,6 +225,7 @@ function createSpindrift(look, ocean) {
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   return {
     points,
+    shift(dx, dz) { for (let i = 0; i < SPRAY_N; i++) if (life[i] > 0) { pos[i * 3] -= dx; pos[i * 3 + 2] -= dz; } geo.attributes.position.needsUpdate = true; },
     update(dt, t, focus, windDir, windSpeed, wave) {
       const k = sstep(10.5, 16, windSpeed);
       if (k > 0 && focus) {
@@ -284,6 +295,7 @@ function createBolt() {
       geo.attributes.position.needsUpdate = true;
     },
     show(k) { mat.opacity = k; mesh.visible = k > 0.01; },
+    shift(dx, dz) { for (let i = 0; i < pos.length; i += 3) { pos[i] -= dx; pos[i + 2] -= dz; } geo.attributes.position.needsUpdate = true; },
   };
 }
 
@@ -422,15 +434,20 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   // ---- rogue waves (rogue.js) and waterspouts (waterspouts.js): made here, stepped in update, shared in snapshot
   const rogue = createRogue({ scene, ocean, boat, player, net, rnd,
     sea: { sigma: () => cur.sigma, wave: () => cur.wave, shelter: () => shelter, windDir: () => W.wind.dir, time: () => T } });
-  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sample, cellAt, cells: WET_CELLS, drift: PREVAILING_TOWARD,
+  const spouts = createWaterspouts({ scene, camera, ocean, boat, player, net, time: () => T, weatherAt: sampleLocal, cellAt: cellLocal, cells: WET_CELLS, drift: PREVAILING_TOWARD,
     quiet: () => forced != null && forced !== 'storm' && forced !== 'squall' });   // forced fair weather (Creative, tests): no spouts of its own
   function rogues(dt, t) {
     if (!isGuest() && hostForced) { hostForced = false; forced = null; forcedVeer = 0; }   // the host left: back to the drifting fronts
     rogue.update(dt, t);
   }
 
+  // The origin moved (origin.js): the latest strike, the bolt drawn for it and the spindrift in the air move by (-dx, -dz).
+  // (rogue.js and waterspouts.js keep their own places: the shift subscribers of task 2.3.)
+  const offShift = onShift((dx, dz) => { L.x -= dx; L.z -= dz; bolt.shift(dx, dz); spindrift.shift(dx, dz); });
+  group.userData.twOrigin = true;
+
   const weather = {
-    state: W, group, audio, kinds: KINDS,
+    state: W, group, audio, kinds: KINDS, offShift,
     rogues: rogue, spouts,             // rogue.js and waterspouts.js: the storm's two dangers
     get autoRogues() { return rogue.auto; }, set autoRogues(v) { rogue.auto = v; },   // tests may switch the storm's own rogue waves off
     /** What a barometer adds to its forecast about the storm dangers near (x, z), or '' (parts2.js: the glass). */
@@ -439,7 +456,7 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
     get time() { return T; },
     get rogueActive() { return rogue.active; },
     get shelter() { return shelter; },
-    at(x, z, when = T) { const o = sample(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x, z); return o; },
+    at(x, z, when = T) { const o = sampleLocal(x, z, when, { sigma: 0, fog: 0, veer: 0 }); o.kind = kindOf(o.sigma, o.fog); o.storminess = storminessAt(x + regionDX(), z + regionDZ()); return o; },
     onWave(fn) { return rogue.onWave(fn); },
     force(kind, opts = {}) {
       forced = kind && FORCE[kind] ? kind : null;
@@ -459,7 +476,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
       else { guest = null; T = state && state.g ? weatherTime() : T + dt; }
 
       // Where the weather is read: the boat or the player, whichever the game is following.
-      const fx = focus ? focus.x : 0, fz = focus ? focus.z : 0;
+      // (region-local: origin.js; at home exactly the focus)
+      const fx = (focus ? focus.x : 0) + regionDX(), fz = (focus ? focus.z : 0) + regionDZ();
       if (forced) { tgt.sigma = FORCE[forced][0]; tgt.fog = FORCE[forced][1]; tgt.veer = forcedVeer; }
       else sample(fx, fz, T, tgt);
 

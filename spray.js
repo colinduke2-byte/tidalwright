@@ -205,8 +205,19 @@ export function createSprayFx(scene, sea, look) {
     drops.visible = n > 0 && !under; rings.visible = m > 0 && !under;
   }
 
+  // The origin moved (origin.js, Phase 11): every drop and ring, and what is drawn of them now, moves by (-dx, -dz).
+  function shift(dx, dz) {
+    for (let i = 0; i < ND * 3; i += 3) { dp[i] -= dx; dp[i + 2] -= dz; }
+    for (let i = 0; i < NR * 3; i += 3) { rp[i] -= dx; rp[i + 2] -= dz; }
+    for (const [attr, n] of [[dA, dg.instanceCount], [rA, rg.instanceCount]]) {
+      const a = attr.array; for (let k = 0; k < n; k++) { a[k * 4] -= dx; a[k * 4 + 2] -= dz; }
+      if (n) attr.needsUpdate = true;
+    }
+    cam.x -= dx; cam.z -= dz;
+  }
+  drops.userData.twOrigin = rings.userData.twOrigin = true;
   return {
-    drops, rings, update, boat, hull, bowDrops, wakeDrops, room,
+    drops, rings, update, boat, hull, bowDrops, wakeDrops, room, shift,
     /** A fresh emitter state for one boat (the player's, or a hull from ocean.hulls). */
     source: ({ bow = true } = {}) => ({ bow: 0, wake: 0, cd: 0, t: null, noBow: !bow }),   // bow: false for a boat whose bow drops come from elsewhere (only her wake from here)
     /** Counts for the tests. */
