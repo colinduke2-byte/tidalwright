@@ -2288,3 +2288,19 @@ overnight, sails back next day).
 - Aboard: the reef outrigger (task 1.6) landed on main while this task ran; the browser test makes her the player's own boat (the tier
   with `regionYard: 'coral'`, found by that, not by number) and the aboard save loads back in her.
 - Home changes: none. catch.js adds nothing on main (the coral wreck has no loot yet): the market's price table hashes the same as main.
+
+## Phase 12 task 2.7 (near boats): the village outriggers up close (wip/p12-boats-near)
+- A new region systems ctx key, `boatKit` (boatkit.js, `createBoatKit({ ocean })`, made once in index.html and listed in the
+  regions/loader.js header): `tierOf(id)` and `build(id, look)`, a full boat of any yard tier from the ship builder (buildBoatModel +
+  refitBoatModel, as traders.js builds its near ships, the bow roller put back after), with `set({ dt, t, awa, aws, hoist, d })` for her
+  sail each frame, `show(on)` (her wake through ocean.hulls) and `dispose()`. A region package uses it instead of importing ship.js.
+- regions/coral/boats.js: a boat within 300 m has her full reef outrigger built (one a frame, through the 'coral-boats' ledger taker,
+  after the far meshes); within 150 m she is shown full (dropped past 170 m), at most two at once (the nearest), the rest far. Her sail
+  is set on the tack her course gives with the page's wind (`windOn`: + from port, the boom to starboard), furled when she fishes or lies
+  at night. Full models stay built while the region is up and go with dispose. No kit in the ctx: the far models only, as before.
+- Brightwater's fishing boat now trolls off the village jetty (her circle 153 m inside the reef flat, phased to pass 137 m from the
+  jetty's end at 10 h) so a canoe comes up close from the village; the path tests are unchanged and pass.
+- Open: building a full outrigger is about 0.1 to 0.3 s in one frame (node: about 280 ms cold), the same hitch as a trader's near model;
+  3.4 should look at it in hitch-path. The helmsman is the builder's default sailor (the player's look), not a villager. The boats follow
+  fixed paths whatever the wind, so a sailing boat on a lane head to wind is drawn with her sail luffing.
+- Home changes: index.html imports boatkit.js and makes the kit (it builds nothing until a region system asks); nothing else at home.

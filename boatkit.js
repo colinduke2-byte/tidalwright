@@ -1,0 +1,89 @@
+// Tidewright: the boat kit for region packages (Phase 12, task 2.7 follow-up: the village outriggers up close). A region package
+// may not import ship.js and the yard (its files import no home-bound module, and the ship builder is the page's), so index.html
+// hands this kit to every region system as ctx.boatKit (regions/loader.js header). It builds a boat of any yard tier as the
+// player's is built (ship.js buildBoatModel + refitBoatModel, as traders.js does for its near ships) and sets her sail each frame.
+//
+//   const kit = createBoatKit({ ocean })        ocean: the page's (its look for the sails, its hulls for the wake); may be null
+//   kit.tierOf(id)                             the yard tier of boat id ('outrigger'), or -1
+//   const b = kit.build(id, look)              her full model, or null for an unknown id. look: { hull, stripe, canvas, name }
+//     b.root                                   a THREE.Group in boat space (+z bow, +x port, y up, the waterline at y = 0):
+//                                              put it in the scene, place and turn it (rotation 'YXZ', yaw = the bow's bearing)
+//     b.set({ dt, t, awa, aws, hoist, d })     each frame she is shown. awa: the apparent wind's angle off the bow (rad, + from
+//                                              port: the boom goes out to starboard), aws: its speed (m/s), hoist: 1 sail up,
+//                                              0 down (eased), d: m from the camera (ropes are drawn inside ROPES_M)
+//     b.show(on)                               shows or hides her (and her wake, ocean.hulls)
+//     b.st                                     the sail's state (tests): boom (rad, + to starboard), hoist, side
+//     b.triangles, b.tier, b.dispose()
+// Building one costs about as much as a trader's near model (a few tens of ms): the caller builds through the frame ledger.
+import * as THREE from 'three';
+import * as SHIP from './ship.js';
+import { tierOf as yardTier } from './shipyard.js';
+import { SHARED } from './shared.js';
+
+export const ROPES_M = 70;   // m: sheets and halyards are drawn inside this (traders.js LOD.ropes)
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export function createBoatKit({ ocean = null } = {}) {
+  const LOOK = ocean && ocean.look ? ocean.look : null;
+  const GLASS_OFF = new THREE.Color(SHIP.C.glassOff), GLASS_ON = new THREE.Color(SHIP.C.glassOn);
+  const tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3();
+  const tierOf = (id) => { const t = yardTier(id); return Number.isInteger(t) && t >= 0 && t < SHIP.RIG.length ? t : -1; };
+
+  function build(id, look = {}) {
+    const tier = tierOf(id); if (tier < 0) return null;
+    // the builder's bow roller is the player's anchor's: put back after (traders.js buildNear)
+    const roller = { x: SHIP.ROLLER.x, y: SHIP.ROLLER.y, z: SHIP.ROLLER.z }, wet = SHIP.makeHullWet();
+    const model = SHIP.buildBoatModel(LOOK, { wet });
+    try { SHIP.refitBoatModel(model, LOOK, { tier, up: {}, look: { hull: look.hull, stripe: look.stripe, sail: look.canvas, jib: look.canvas, band: look.stripe, name: look.name || '' } }); }
+    finally { Object.assign(SHIP.ROLLER, roller); }
+    model.root.name = `kit-${id}`;
+    model.root.traverse((o) => { if (o.isMesh) o.castShadow = o === model.hull; });
+    for (const k of ['burgee', 'tellMain', 'tellJibP', 'tellJibS']) if (model[k]) model[k].visible = false;
+    const root = new THREE.Group(); root.name = `kit-boat-${id}`; root.add(model.root); root.rotation.order = 'YXZ';
+    const hull = ocean && ocean.hulls ? ocean.hulls.add({ object: root, tier, wake: true, wet }) : null;
+    if (hull) hull.on = false;
+    const st = { hoist: 1, awa: 0, aws: 6, far: true, fine: false, ropeMin: 0, sheet: 0.5, luff: 0, quality: 1, reef: 0, reefF: 0, side: 0, boom: 0, fillM: 0, fillJ: 0, jib: 0 };
+    let first = true, gone = false;
+    const tris = model.triangles ? (Number.isFinite(model.triangles.near) ? model.triangles.near : model.triangles.far) || 0 : 0;
+
+    function set({ dt = 0, t = 0, awa = 0, aws = 6, hoist = 1, d = 0 } = {}) {
+      if (gone) return;
+      const X = model.extra, A = Math.abs(awa), windward = awa >= 0 ? 1 : -1;
+      dt = clamp(dt, 0, 0.05);
+      if (first) { first = false; st.hoist = hoist; st.side = windward; st.boom = windward * clamp(A * 0.5, 0.13, 1.4) * hoist; }   // shown at once on her tack, not swinging across
+      st.hoist += clamp(hoist - st.hoist, -dt * 0.3, dt * 0.3);
+      const hs = st.hoist, h = hs * hs * (3 - 2 * hs), kf = Math.min(1, dt * 5), wxl = -Math.sin(awa), wzl = -Math.cos(awa);
+      st.awa = awa; st.aws = aws; st.sheet = clamp(A * 0.5, 0.13, 1.4); st.far = d > ROPES_M;
+      st.side += (windward - st.side) * Math.min(1, dt * 4);
+      st.boom += (windward * Math.min(st.sheet, A) * h - st.boom) * kf;
+      if (model.bundles) model.bundles.begin(false, false);
+      if (X && !X.gaff) {   // a boomed sail on masts[0] (a lug or the outrigger's sprit sail: shapeSail draws model.main by its own four corners)
+        const pv = model.boomPivot, ease = Math.abs(st.boom) / 1.5, camber = (0.13 + 0.11 * ease) * clamp(aws / 5, 0.6, 1.2) * h;
+        pv.rotation.y = st.boom; pv.rotation.x = SHIP.TOPPED * (1 - h);
+        st.fillM += (clamp((wxl * Math.cos(st.boom) - wzl * Math.sin(st.boom)) * -6, -1, 1) - st.fillM) * kf;
+        SHIP.shapeSail(model.main, tA.set(0, 0.12, -0.08), tB.set(0, lerp(0.32, SHIP.MAST_TOP - SHIP.BOOM_Y - 0.3, h), -0.05), tC.set(0, 0.1, -SHIP.BOOM_LEN + 0.1),
+          st.fillM * camber, 0, t, 0.6, st.side * (0.07 + 0.16 * ease) * h, 0, 0.1 * h);
+        SHIP.sailNormals(model.main);
+        model.main.visible = SHIP.footBundle(model.bundles, model.main, model.root, 1 - h, h < 0.5, 0.4);
+        if (model.jib && !X.tier) model.jib.visible = false;   // (the sloop's jib: no village boat is a sloop)
+      }
+      SHIP.drawExtraRig(model, st, null, null, dt, t, LOOK && LOOK.sailGlow ? LOOK.sailGlow.value : 0.62, null);
+      const yaw = Math.atan2(wxl, wzl), k = clamp(aws / 7, 0.12, 1);
+      if (model.pennant) { model.pennant.rotation.y = yaw; SHIP.shapeStreamer(model.pennant, t, k); }
+      if (model.ensign) { model.ensign.rotation.y = yaw; SHIP.shapeStreamer(model.ensign, t + 1.3, k); }
+      const night = SHARED.night ? SHARED.night.value : 0, lamp = clamp((night - 0.3) / 0.3, 0, 1);
+      if (model.lanternMat) model.lanternMat.color.copy(GLASS_OFF).lerp(GLASS_ON, lamp);
+      if (model.navMat) model.navMat.color.setScalar(0.22 + 0.78 * lamp);
+    }
+    function show(on) { root.visible = !!on; if (hull) hull.on = !!on; }
+    function dispose() {
+      if (gone) return; gone = true;
+      if (hull && hull.remove) hull.remove();
+      root.removeFromParent();
+      root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    }
+    return { root, model, tier, triangles: tris, st, set, show, dispose, get hull() { return hull; } };
+  }
+  return { tierOf, build };
+}

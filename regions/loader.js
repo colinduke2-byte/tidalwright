@@ -11,7 +11,8 @@
 //                              arrival; index.html passes regionCtx (Phase 12, task 1.3) with these keys:
 //                                scene, renderer, camera (the THREE camera), cam (camera.js), state, player, boat, ocean,
 //                                life (sealife.js), weather, sky, net, crew, menu, journal, map, inv (the bag), photo (photocam.js),
-//                                dive (dive.js), sfx (sfx.js), clock ({ t }: the page's game clock, seconds)
+//                                dive (dive.js), sfx (sfx.js), clock ({ t }: the page's game clock, seconds),
+//                                boatKit (boatkit.js, Phase 12 task 2.7 near: tierOf and build of a full boat model and her sail)
 //                              tests/region/systems-ctx.mjs checks that this list, index.html's regionCtx and what a system
 //                              receives are the same keys.
 //   loader.update(dt, focus)   once a frame, at the top of the step (before the moving origin's maybeShift); focus is local

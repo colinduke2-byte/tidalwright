@@ -193,6 +193,7 @@ import { createLeadMarks } from './leadmarks.js';                               
 import { createRegionLoader, LEAVE_HYST } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
 import { REGION } from './region.js';   // Phase 11 (4.1): the region this page is in goes on the wire (net.js rg)
 import { sfx } from './sfx.js';   // Phase 12 (1.3): the small sound effects, handed to region systems (regionCtx)
+import { createBoatKit } from './boatkit.js';   // Phase 12 (2.7 near): full boat models for a region's own boats (regionCtx.boatKit)
 
 import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
@@ -679,7 +680,8 @@ function fleetTurnBack(R) {
 }
 // Phase 12 (1.3): what a region package's systems get (regions/loader.js installSystems passes { world, pkg, ...ctx }; the keys are
 // listed in the loader's header). clock is made further down, so it is a getter: a system installs on arrival, long after.
-const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx,
+const boatKit = createBoatKit({ ocean });   // (builds nothing until a region system asks)
+const regionCtx = { scene, renderer, camera, cam, state, player, boat, ocean, life, weather, sky, net, crew, menu, journal, map, inv, photo, dive, sfx, boatKit,
   get clock() { return clock; } };
 const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: (kind, R) => {
   const hf = net.mode === 'guest' ? net.hostFrame() : null, ok = fleetCross(kind, R, net.mode, hf ? hf.rg : 'home');

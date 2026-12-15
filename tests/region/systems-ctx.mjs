@@ -32,6 +32,7 @@ const WANT = ['scene', 'state', 'player', 'boat', 'camera', 'net', 'menu', 'jour
 ok(`index.html's regionCtx has keys (${pageKeys.length}: ${pageKeys.join(' ')})`, pageKeys.length >= WANT.length);
 ok('it has every key the plan names', WANT.every((k) => pageKeys.includes(k)), WANT.filter((k) => !pageKeys.includes(k)).join(' '));
 ok('the loader header lists the same keys', docKeys.length === pageKeys.length && pageKeys.every((k) => docKeys.includes(k)), `header: ${docKeys.join(' ')}`);
+ok('regionCtx and the loader header carry boatKit (task 2.7 near: the full boat models), made by createBoatKit({ ocean })', pageKeys.includes('boatKit') && docKeys.includes('boatKit') && /const boatKit = createBoatKit\(\{ ocean \}\)/.test(html));
 ok('index.html hands regionCtx to the loader', /createRegionLoader\(\{[\s\S]{0,700}ctx: regionCtx \}\)/.test(html));
 ok('every regionCtx value is a name the page defines (or the clock getter)', pageKeys.every((k) => k === 'clock' || new RegExp(`(?:const|let) ${k}\\b|import \\{[^}]*\\b${k}\\b[^}]*\\}`).test(html)));
 

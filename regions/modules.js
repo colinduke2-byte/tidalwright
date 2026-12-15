@@ -323,6 +323,8 @@ export const MODULES = {
   'outrigger.js': ['global', 'the reef outrigger: her numbers, hull, float, booms and sprit rig, drawn by ship.js; reads nothing of any region'],
   // Phase 12 task 2.7
   'regions/coral/boats.js': ['global', 'Ringwater\'s village outriggers: two fish the lagoon, two sail between the motu, placed by the game clock; a far model (systems.js)'],
+  // Phase 12 task 2.7 (near boats)
+  'boatkit.js': ['global', 'the boat kit handed to region systems as ctx.boatKit: a full boat model of any yard tier (ship.js) and her sail; reads nothing of any region'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

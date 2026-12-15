@@ -14,11 +14,14 @@
 //
 // The model: the cheap far one, in the style of trader-boat.js buildFarTrader: one vertex-coloured mesh (one draw call) of about
 // 350 triangles, her hull lofted through outrigger.js OUTRIGGER.lines with her float, booms, platform, mast, boom, sprit and a
-// sail drawn from the same table, and a sailor. It stands for her at any distance. The full model (outrigger.js buildOutrigger and
-// buildSprit) needs ship.js's KIT, which a region package cannot import (regions/coral imports no home-bound module), so the
-// near boat is not drawn here; the ctx has no key for it yet.
-// Building takes its slice of the frame-build ledger (lod.js frameBudget, taker 'coral-boats'): one boat's mesh at a time, only
-// once the camera is within BUILD_R of the lagoon.
+// sail drawn from the same table, and a sailor. It stands for her beyond TUNE.nearIn.
+// Up close (within TUNE.nearIn, 150 m, dropped again past nearOut) a boat is the full reef outrigger, built by the page's boat
+// kit (ctx.boatKit, boatkit.js: ship.js buildBoatModel and refitBoatModel through outrigger.js, which a region package cannot
+// import itself). Her sail is set on the tack her course gives with the page's wind (ocean.wind: the boom out to leeward), and
+// furled on her boom when she lies at night or fishes. At most TUNE.nearMax (2), the nearest, are full at once; the rest are far.
+// A full model is built when its boat comes within TUNE.prebuild (300 m), kept while the region is up, and never without a kit.
+// Building takes its slice of the frame-build ledger (lod.js frameBudget, taker 'coral-boats'): one boat's mesh at a time (a far
+// one, or one full model), only once the camera is within BUILD_R of the lagoon.
 import * as THREE from 'three';
 import * as S from '../../shore.js';
 import { frameBudget } from '../../lod.js';
@@ -31,6 +34,10 @@ export const TUNE = {
   from: 6 * 50, to: 19 * 50,                // s into the day the boats are under way between (6 and 19 h)
   safe: 200,                                // m off the reef flat's inner edge: the paths' margin
   troll: 75,                                // m: the fishing boats' circle
+  jettyTh: -0.03, jettyOff: 153,            // Brightwater's fishing boat trolls off the village jetty (its bearing from the lagoon's centre is
+                                            // Brightwater motu's less 0.03 rad, village.js plan.jetty): her circle's nearest point is
+                                            // jettyOff m inside the reef flat, so she passes within TUNE.nearIn of the jetty's end
+  jettyH: 10,                               // h: when she passes closest to the jetty (and again a lap, 6.5 h, later)
   lane: 45,                                 // m: half the gap between a sailing boat's lane out and her lane back
   bend: 45,                                 // m: the radius of her turn at each end
   sailV: 4.5,                               // m/s: about what a sailing boat makes by day (laps a day round it)
@@ -38,6 +45,10 @@ export const TUNE = {
   drawR: 6000,                              // m from the camera: drawn within this
   buildR: 5000,                             // m from the camera to the lagoon's centre: built (one a frame) within this
   bob: 0.05,                                // m: how far a boat rides up and down
+  nearIn: 150, nearOut: 170,                // m from the camera: the full model inside nearIn, the far one again past nearOut
+  nearMax: 2,                               // full models shown at once (the nearest boats)
+  prebuild: 300,                            // m: a boat's full model is built (once, through the ledger) when she comes this close
+  wind: { dir: 0, speed: 6 },               // the wind when the ctx has no ocean.wind (dir: blowing toward, rad; m/s)
 };
 
 // ---- the lagoon, from the island's own plan -------------------------------------------------------------------------------------
@@ -50,9 +61,9 @@ const pointAt = (th, r) => ({ x: RW.x + Math.sin(th) * r, z: RW.z + Math.cos(th)
 const stopOf = (k, along = 0) => { const m = P.motu[k], th = m.th + along / P.R0; return pointAt(th, innerAt(th, TUNE.safe)); };
 
 // ---- paths: { len, at(s, out) -> out { x, z } } with s metres along (periodic), and the berth where s = 0 --------------------------
-function circle(c, r) {
+function circle(c, r, a0 = 0) {   // a0: the bearing from the centre where s = 0
   const len = 2 * Math.PI * r;
-  return { len, at(s, o) { const a = (s / r) % (2 * Math.PI); o.x = c.x + Math.sin(a) * r; o.z = c.z + Math.cos(a) * r; return o; } };
+  return { len, at(s, o) { const a = (s / r + a0) % (2 * Math.PI); o.x = c.x + Math.sin(a) * r; o.z = c.z + Math.cos(a) * r; return o; } };
 }
 /** A closed polygon with its corners cut by a quadratic curve of reach `cut` (the path starts where the first corner's curve starts). */
 function rounded(pts, cut) {
@@ -80,12 +91,13 @@ function lanes(A, B) {
 
 // The four boats: hull paint, the cloth, the path, and the laps of it each day (whole, or half for a long lane: 4 to 5 m/s by day).
 const mid = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
-const dayLen = TUNE.to - TUNE.from;
+const dayLen = TUNE.to - TUNE.from, JTH = P.motu[0].th + TUNE.jettyTh;
 // laps a day: the lane round is half a lap out and half back, so a half lap (the boat lies at the far motu overnight) is allowed
 const lapsFor = (path) => Math.max(0.5, Math.round(2 * dayLen * TUNE.sailV / path.len) / 2);
 function spec(id, kind, path, look, laps) { return { id, kind, path, look, laps: laps ?? (kind === 'fishing' ? TUNE.trollLaps : lapsFor(path)) }; }
 export const BOATS = [
-  spec('fish-brightwater', 'fishing', circle(pointAt(P.motu[0].th + 0.12, innerAt(P.motu[0].th + 0.12, 330)), TUNE.troll),
+  spec('fish-brightwater', 'fishing', circle(pointAt(JTH, innerAt(JTH, TUNE.jettyOff + TUNE.troll)), TUNE.troll,
+    JTH - 2 * Math.PI * ((TUNE.jettyH * 50 - TUNE.from) / dayLen * TUNE.trollLaps % 1)),   // (at jettyH she is on the circle's outer side, toward the jetty)
     { hull: '#7a5434', stripe: '#d8c27e', canvas: '#d9c08a' }),
   spec('fish-middle', 'fishing', circle(mid({ x: RW.x, z: RW.z }, stopOf(1), 0.45), TUNE.troll),
     { hull: '#5d6b4a', stripe: '#e6d9a8', canvas: '#cdb27a' }),
@@ -179,51 +191,86 @@ export function buildFarOutrigger(look = {}, sail = true) {
   return mesh;
 }
 
+/**
+ * The wind on a boat heading `yaw` (the bow's bearing) at v m/s: { twa, awa, aws }. twa and awa are the true and apparent wind's
+ * angles off the bow (rad, + from port: the float's side, so the boom goes out to starboard), aws the apparent speed. wind: { dir
+ * (blowing toward, rad, as ocean.wind), speed }. Pure.
+ */
+export function windOn(yaw, v, wind = TUNE.wind, out = {}) {
+  const dir = Number.isFinite(wind && wind.dir) ? wind.dir : TUNE.wind.dir, ws = Number.isFinite(wind && wind.speed) ? wind.speed : TUNE.wind.speed;
+  let twa = (dir + Math.PI - yaw) % (2 * Math.PI); if (twa > Math.PI) twa -= 2 * Math.PI; if (twa < -Math.PI) twa += 2 * Math.PI;
+  const ax = ws * Math.sin(twa), az = ws * Math.cos(twa) + v;
+  out.twa = twa; out.awa = Math.atan2(ax, az); out.aws = Math.hypot(ax, az);
+  return out;
+}
+
 // ---- the system (systems.js installs it with the loader's ctx) ------------------------------------------------------------------
 /**
  * install(ctx) -> { update(dt), hide(on), dispose(), boats, at(i, t) }. ctx (all optional): scene, camera, state (the game clock:
- * state.g.day and time), clock ({ t }), ocean (heightAt). Without a scene it only answers where the boats are.
- *   boats   [{ id, kind, x, z, yaw, moving, built, visible }]   (tests)
+ * state.g.day and time), clock ({ t }), ocean (heightAt, wind), boatKit (boatkit.js: the full model up close; without it every
+ * boat is the far model). Without a scene it only answers where the boats are.
+ *   boats   [{ id, kind, x, z, yaw, moving, built, visible, near, nearBuilt }]   (tests)
+ *   nearOf(i)   boat i's full model from the kit (or null)                         (tests)
  */
 export function installBoats(ctx = {}) {
   const { scene = null, camera = null, state = null, ocean = null } = ctx;
+  const kit = ctx.boatKit && typeof ctx.boatKit.build === 'function' ? ctx.boatKit : null;
   let tNow = 0, hidden = false, disposed = false;
   const clockT = () => (state && state.g && Number.isFinite(state.g.day) && Number.isFinite(state.g.time) ? (state.g.day - 1) * DAY + state.g.time
     : ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : tNow);
-  const boats = BOATS.map((B, i) => ({ B, i, x: 0, z: 0, yaw: 0, moving: false, up: null, down: null, shown: null, visible: false, w: {} }));
+  const boats = BOATS.map((B, i) => ({ B, i, x: 0, z: 0, yaw: 0, moving: false, up: null, down: null, shown: null, visible: false, w: {}, d: 1e9, near: null, noNear: false, nearOn: false }));
+  const order = boats.slice(), wo = {};
   const group = scene ? new THREE.Group() : null;
   if (group) { group.name = 'coral-village-boats'; scene.add(group); }
   const need = (V) => (V.B.kind === 'sailing' ? [['up', true], ['down', false]] : [['down', false]]).find(([k]) => !V[k]);
   function build(V, key, sail) { const m = buildFarOutrigger(V.B.look, sail); m.name = `far-outrigger-${V.B.id}-${key}`; m.visible = false; group.add(m); V[key] = m; }
+  function buildNear(V) {
+    try { V.near = kit.build('outrigger', { ...V.B.look, name: '' }); } catch (e) { V.near = null; console.warn(`A village outrigger's full model could not be built (${e.message})`); }
+    if (!V.near) { V.noNear = true; return; }
+    V.near.root.name = `near-outrigger-${V.B.id}`; V.near.show(false); group.add(V.near.root);
+  }
   function update(dt = 0) {
     if (disposed) return;
     tNow += dt;
     const t = clockT(), cam = camera ? camera.position : null;
-    if (!hidden && group && cam && Math.hypot(cam.x - RW.x, cam.z - RW.z) < TUNE.buildR) {
-      for (const V of boats) { const k = need(V); if (!k) continue;
-        frameBudget.run('coral-boats', 0.5, () => build(V, k[0], k[1]), { d: Math.max(0, Math.hypot(cam.x - V.x, cam.z - V.z) - 150) }); break; }   // one mesh a frame
+    for (const V of boats) { const w = boatAt(V.i, t, V.w); V.x = w.x; V.z = w.z; V.yaw = w.yaw; V.moving = w.moving; V.d = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 1e9; }
+    if (!hidden && group && cam && Math.hypot(cam.x - RW.x, cam.z - RW.z) < TUNE.buildR) {   // one mesh a frame: the far ones first, then a full model near the camera
+      let job = null;
+      for (const V of boats) { const k = need(V); if (k) { job = { d: Math.max(0, V.d - 150), fn: () => build(V, k[0], k[1]) }; break; } }
+      if (!job && kit) for (const V of boats) if (!V.near && !V.noNear && V.d < TUNE.prebuild) { job = { d: V.d, fn: () => buildNear(V), own: 6 }; break; }
+      if (job) frameBudget.run('coral-boats', job.own || 0.5, job.fn, { d: job.d });
     }
-    const wt = ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : t;
+    // the nearest boats with a full model, at most nearMax of them, are shown full; the rest far
+    order.sort((a, b) => a.d - b.d);
+    let nNear = 0;
+    for (const V of order) {
+      const want = !hidden && !!V.near && nNear < TUNE.nearMax && V.d < (V.nearOn ? TUNE.nearOut : TUNE.nearIn);
+      if (want) nNear++;
+      V.nearOn = want;
+    }
+    const wt = ctx.clock && Number.isFinite(ctx.clock.t) ? ctx.clock.t : t, wind = ocean && ocean.wind ? ocean.wind : TUNE.wind;
     for (const V of boats) {
-      const w = boatAt(V.i, t, V.w); V.x = w.x; V.z = w.z; V.yaw = w.yaw; V.moving = w.moving;
-      const cd = cam ? Math.hypot(cam.x - V.x, cam.z - V.z) : 0;
-      V.visible = !hidden && cd < TUNE.drawR;
+      V.visible = !hidden && (cam ? V.d : 0) < TUNE.drawR;
       // the sailing boats sail by day with the cloth up and lie with it down at night; fishing boats lie as built
-      const want = V.B.kind === 'sailing' && w.moving ? V.up : V.down;
+      const sailUp = V.B.kind === 'sailing' && V.moving, want = V.nearOn ? null : sailUp ? V.up : V.down;
       for (const m of [V.up, V.down]) if (m) m.visible = V.visible && m === want;
-      if (!V.visible || !want) continue;
+      if (V.near) V.near.show(V.visible && V.nearOn);
+      const obj = V.nearOn ? V.near.root : want;
+      if (!V.visible || !obj) continue;
       const sea = ocean && ocean.heightAt ? ocean.heightAt(V.x, V.z, wt) : 0, ph = wt * 0.9 + V.i * 1.7;
-      want.position.set(V.x, sea + TUNE.bob * Math.sin(ph) - 0.05, V.z);
-      want.rotation.set(0.02 * Math.sin(ph * 0.8), V.yaw, 0.04 * Math.sin(ph * 0.6), 'YXZ');
+      obj.position.set(V.x, sea + TUNE.bob * Math.sin(ph) - 0.05, V.z);
+      obj.rotation.set(0.02 * Math.sin(ph * 0.8), V.yaw, 0.04 * Math.sin(ph * 0.6), 'YXZ');
+      if (V.nearOn) { const a = windOn(V.yaw, V.w.v, wind, wo); V.near.set({ dt, t: wt, awa: a.awa, aws: a.aws, hoist: sailUp ? 1 : 0, d: V.d }); }
     }
   }
-  function hide(on = true) { hidden = !!on; for (const V of boats) for (const m of [V.up, V.down]) if (m) m.visible = false; }
+  function hide(on = true) { hidden = !!on; for (const V of boats) { for (const m of [V.up, V.down]) if (m) m.visible = false; if (V.near) V.near.show(false); V.nearOn = false; } }
   function dispose() {
     if (disposed) return; disposed = true;
+    for (const V of boats) if (V.near) { V.near.dispose(); V.near = null; }
     if (group) { for (const V of boats) for (const m of [V.up, V.down]) if (m) m.geometry.dispose(); scene.remove(group); }   // (the material is shore.js's, shared)
   }
   return {
-    update, hide, dispose, at: (i, t, out) => boatAt(i, t, out),
-    get boats() { return boats.map((V) => ({ id: V.B.id, kind: V.B.kind, x: V.x, z: V.z, yaw: V.yaw, moving: V.moving, built: !!(V.up || V.down), visible: V.visible })); },
+    update, hide, dispose, at: (i, t, out) => boatAt(i, t, out), nearOf: (i) => (boats[i] && boats[i].near) || null,
+    get boats() { return boats.map((V) => ({ id: V.B.id, kind: V.B.kind, x: V.x, z: V.z, yaw: V.yaw, moving: V.moving, built: !!(V.up || V.down), visible: V.visible, near: V.nearOn, nearBuilt: !!V.near })); },
   };
 }
