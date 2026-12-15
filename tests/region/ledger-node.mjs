@@ -4,7 +4,8 @@
 //  - spend: the ledger books what a taker really spent (an overrun step), not its grant; later takers get that much less;
 //    a taker that runs inside another is not counted twice; a frame that is spent gives the next takers nothing;
 //  - priority by what the player will see: a near taker (the town beside the player, or one in view) keeps its whole ask
-//    from far ones still to come and is never refused, even after world.js over-spent the frame; among far takers the
+//    from far ones still to come and is not refused after world.js over-spent the frame (past the 6 ms
+//    over-spend cap only the nearest near taker starts); among far takers the
 //    nearer goes first; a far taker's reservation never holds back a near one; in view halves the distance;
 //  - starvation: a taker refused 30 frames in a row goes first: the others leave it the floor, which it gets even in a frame
 //    already over; while the busy run lasts it goes first every 4th frame;
@@ -21,7 +22,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 let T = 0;
 const now = () => T;
-const work = (L, name, own, ms) => { const g = L.take(name, own); if (g > 0) T += ms; L.spend(name); return g; };   // a taker that runs `ms` if granted
+const work = (L, name, own, ms, opt) => { const g = L.take(name, own, opt); if (g > 0) T += ms; L.spend(name); return g; };   // a taker that runs `ms` if granted
 
 // ── spend: actual, not the grant
 {
@@ -64,6 +65,24 @@ const work = (L, name, own, ms) => { const g = L.take(name, own); if (g > 0) T +
   const t2 = L.take('town', 3, close); L.spend('town', 1);
   ok(c2 === 0 && near(t2, 1), `over-spent frame: far corals 0, the near town its 1 ms floor (got ${c2}, ${t2})`);
   ok(L.stats.takers.town.refused === 0, 'the near town was never refused');
+  // over-spend cap: once the frame is capMs (6) past its budget, only the nearest near taker still starts
+  {
+    const C = createBuildLedger({ now }), quay = { d: 0, seen: true }, shore = { d: 200 };
+    C.begin(6); work(C, 'town', 3, 1, quay); work(C, 'island-life', 3, 1, shore);
+    C.begin(6); C.take('islands', 6, true); T += 13; C.spend('islands');   // world.js 13 ms: 7 over budget, past the cap
+    const il = C.take('island-life', 3, shore); C.spend('island-life', 0);
+    const tw = C.take('town', 3, quay); C.spend('town', 1);
+    ok(il === 0, `past the cap the further near taker waits a frame (island-life got ${il})`);
+    ok(near(tw, 1), `past the cap the nearest near taker still gets its floor, wherever it runs (town got ${tw})`);
+    ok(!C.stats.takers.islands.near || C.stats.takers.islands.free, 'a free taker (world.js) is not the nearest the cap keeps');
+    C.begin(6); C.take('islands', 6, true); T += 9; C.spend('islands');      // 3 over: under the cap, both near ones start
+    const il2 = C.take('island-life', 3, shore); C.spend('island-life', 0);
+    ok(near(il2, 1), `under the cap every near taker still gets its floor (island-life got ${il2})`);
+    // a near taker capped 30 frames in a row goes first like a starved far one
+    let g = 0;
+    for (let f = 0; f < 31; f++) { C.begin(6); C.take('islands', 6, true); T += 13; C.spend('islands'); C.take('town', 3, quay); C.spend('town', 0); g = C.take('island-life', 3, shore); C.spend('island-life', 0); }
+    ok(near(g, 1) && C.stats.takers['island-life'].firsts === 1, `a near taker capped 30 frames goes first (got ${g})`);
+  }
   // among far takers, the nearer one goes first
   const L2 = createBuildLedger({ now });
   L2.begin(6); work(L2, 'reef:atoll', 3, 1); L2.take('map', 3); T += 1; L2.spend('map');   // reef sites at 600 m, the map (5000 m)
