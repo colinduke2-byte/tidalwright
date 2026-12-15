@@ -891,3 +891,27 @@ Left, for Colin to decide:
 ## Small fixes (wip/p9-small2, 14 December 2026)
 - Done: thornback skate is release only in fight.js (as journal.js says); the spear ignores fish only the hand net takes (fight.js handNetOnly, player.js targetsNear); Gullhaven's pebbles and rocks are seated on the terrain (islands-extra/gullhaven.js seatProps, plus dropOverCuts), and float-node now checks Gullhaven (its sea arches are left out, their middle is open air); the trophies' band no longer covers the journal and the shortened walk still reaches it (ownership.js planCabin; own-node checks every standing cabin); a spout throw says "A waterspout knocked her down"; a guest who drops to solo loses the host's spout; two held warnings no longer take turns (rogue.js holdsScreen); the tug keeps its own place ahead of her bow while she swings; the tow says when the anchorage is too tight for her, not "Sail clear first". Node check: tests/wx/small-fixes-node.mjs.
 - Left: traders are not moved by a spout (needs traders.js and the weather's spouts wired together); season weighting (a design call); forcing calm still removes a live spout in one frame. The tug change is read, not run (tests/fleet/barque-tow.mjs is a browser test).
+
+## Store material and early access (wip/p10-store, Phase 10 waves 3 and 4 and two wave 1 leftovers, 15 December 2026)
+- Done:
+  - tests/store/shots.mjs: seven store shots (boats under sail, reef dive, night sky, Gullhaven at dusk, the barque at anchor, the
+    brigantine, photo mode), set through `__tw`, HUD hidden. Quick check at 640 x 360 in software; `FULL=1` for 1920 x 1080 on Colin's PC
+    (`SIZE=3840x2160` for 4K). How to run it on the PC is in docs/STEAM-ART.md.
+  - Trailer mode, hidden `?trailer=1` (trailer.js, trailer-rules.js): six eased camera moves in a data table, the display hidden, looping,
+    Esc stops, Enter restarts. Nothing runs without the option; the normal camera is untouched.
+  - "What's new" (whatsnew.js notes table, whatsnew-ui.js panel, keyed to VERSION in beta-rules.js): shown once per version after the
+    title screen, and from the title and pause menus. Stops the game while open, solo only. Automated browsers get it only with `?whatsnew=1`.
+  - docs/EARLY-ACCESS.md: the first three updates (settling in, the ship of the line, beyond the horizon).
+  - First launch: the graphics preset from a 3 second benchmark behind a card (bench.js, bench-rules.js; settings.js got `firstLaunch` and
+    `setPreset`). Pause on lost window focus, solo only (focuspause.js, focuspause-rules.js).
+- Tests: tests/store/store-node.mjs (node: the notes once per version, the preset from frame times, pause only when solo, the trailer table
+  and its smoothness, the shot list against the art doc) and tests/store/panel-browser.mjs (one short browser check).
+- Left, and checks for Colin's PC:
+  - the shots are framed from a software run at 640 x 360; look at the 1920 x 1080 pictures and adjust the camera numbers in `SHOTS`;
+  - the benchmark ladder (bench-rules.js `LADDER`) is a first guess from frame times, not measured on real cards: the frame time is
+    capped by the display's refresh (a 60 Hz screen never shows less than 16.7 ms), so Ultra is only picked on a high-refresh display;
+    check what a real PC picks, on a first launch (clear the `tidewright.graphics.v1` setting to repeat it);
+  - pause on blur: the Esc rule's busy states (fishing, fly rod, a charged throw) are left alone, so a window switch mid-cast does not
+    pause; in Electron check that clicking another window pauses and clicking back leaves the pause menu up;
+  - trailer mode has no underwater moves; OBS recording is untried here;
+  - the "What's new" text is a draft of what the beta holds; Colin to edit it before testers get it.

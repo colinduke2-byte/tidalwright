@@ -73,7 +73,11 @@ const CSS = `
 body:has(.twm-root, .twt-root, .twb-root, .twy-root, .inv-panel.open, .twj.on, .twmap.on, .twl.on, .twm.on:not([data-view="settings"])) .twg-panel.open { display: none; }
 `;
 
+/** True when no graphics choice has been saved yet: a first launch (bench.js then picks the preset from a short run). */
+function neverSaved() { try { return localStorage.getItem(KEY) === null; } catch (e) { return false; } }
+
 export function createSettings({ renderer, scene, sun, camera }) {
+  const firstLaunch = neverSaved();
   const st = load();
   const native = () => window.devicePixelRatio || 1;
 
@@ -276,7 +280,12 @@ el.panel.addEventListener('keydown', (e) => { if (e.code === 'Escape' && documen
     due = now - due > gap ? now + gap : due + gap;   // keep an even beat; after a long stall start again from now
     return false;
   }
-  return { toggleFullscreen, update, skipFrame, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
+  /** Set one of the presets from code (the first-launch benchmark): applied and saved like the panel's list. */
+  function setPreset(name) {
+    const p = PRESETS[name]; if (!p) return false;
+    Object.assign(st, p, { res: null }); applyScale(); applyShadows(); applyFx(); commit(); return true;
+  }
+  return { setPreset, firstLaunch, toggleFullscreen, update, skipFrame, get isOpen() { return st.open; }, setOpen(v) { st.open = !!v; save(st); sync(); }, get settings() { return { ...st }; }, get fps() { return lastEma; }, get fpsLow() { return lastLow; }, apply: () => { applyScale(); applyShadows(); applyFx(); sync(); },
     /** index.html: the water's mirrored pass and the far shadow layer, so the two switches can reach them. */
     attachFx(o) { fx = o; applyFx(); },
     /** Set the two switches from code (tests): setFx({ reflections, farShadows }). Not saved. */

@@ -81,6 +81,66 @@ about the interface. Mark at least four as suitable for all ages (all of these a
 Optional for the page: one short trailer (Steam plays it above the screenshots). A 60 to 90 second cut of the shots above,
 no voice, music from the game.
 
+## The screenshot script and trailer mode (Phase 10, wave 3)
+
+Two tools make the pictures above without hand-flying the camera. Neither is in any menu or shown to players, and neither
+touches the normal camera.
+
+### The screenshot script
+
+`tests/store/shots.mjs` takes a fixed list of seven store shots, set up through the game's own test hooks (`__tw`: the time
+of day, weather, the boat from the shipyard, the camera, and photo mode for the last one). The HUD and menus are hidden.
+
+| Shot | What it is |
+|---|---|
+| `01-boats-under-sail` | the schooner under sail in a fresh breeze, late afternoon |
+| `02-reef-dive` | a diver over the home reef, noon |
+| `03-night-sky` | the star sky over the deck at 23:00 with a full moon |
+| `04-gullhaven-dusk` | Gullhaven from above at dusk, lamps on |
+| `05-barque-at-anchor` | the four-masted barque at anchor, calm, morning |
+| `06-brigantine` | the brigantine under sail, late afternoon |
+| `07-photo-mode` | the cutter off the home island through photo mode: golden hour, a narrow lens, a wide aperture, a warm filter |
+
+Quick check here (software drawing, 640 x 360, a few minutes; the whole list is slow, so use `--only`):
+
+```
+node --import ./tests/zone/on-index.mjs tests/store/shots.mjs --only=01,05
+```
+
+On Colin's PC at full quality (1920 x 1080, his graphics card, High or Ultra preset):
+
+1. Install Node 22 and, once, in the repository's folder: `npm install playwright` then `npx playwright install chromium`.
+2. In a terminal in the repository's folder, Windows PowerShell: `$env:FULL = "1"; node --import ./tests/zone/on-index.mjs tests/store/shots.mjs`
+   (Command Prompt: `set FULL=1` first; macOS or Linux: `FULL=1 node ...`).
+3. The pictures are in `p10shots/store/<name>.png`, 1920 x 1080. For 4K shots add `SIZE=3840x2160` next to `FULL`
+   (PowerShell: `$env:SIZE = "3840x2160"`); the capsules want the key art at least that big.
+4. Run one shot again with `--only=05` (a name, or the start of one). The script exits non-zero if a shot fails or the page
+   logs an error, and prints the line for each shot.
+
+The list is a table at the top of the script (`SHOTS`). A shot is a place, a boat, an hour, a weather and a camera in the boat's
+own frame, so framing is a matter of changing six numbers. The beta label (`CHANNEL` in beta-rules.js) is hidden along
+with the rest of the display. Check each picture by eye: the script puts the camera where the table says, and cannot
+tell a good picture from a poor one.
+
+### Trailer mode
+
+Open the game with `?trailer=1` on the address (for the desktop app, start it from a shortcut that opens the page with
+that option, or use the web link). It skips the title screen, hides the whole display and, after 2.5 seconds, plays six
+smooth camera moves round the boat, one after another and looping: a sweep round the quarter, a low pass along the wake,
+a rise at the bow, a pass up the masts, a drift at the helm and a high look down. The camera eases to a stop at the end
+of each move, so the moves cut together cleanly in an editor.
+
+- Set the look with the page's other options: `&hour=18` (time of day), `&wx=breezy` (calm, breezy, squall, storm, fog),
+  `&x=900&z=900&h=1` (where the boat starts). Or sail there first; the moves follow the boat wherever it is.
+- You can still steer the boat with the keys while the moves play. Enter plays the list again from the start; Esc stops it
+  and brings the display back.
+- Record with OBS: Window Capture or Game Capture on the game, 1920 x 1080 at 60 frames per second, then cut the moves.
+- The moves are a table in `trailer-rules.js` (`MOVES`): a straight run or an arc round the boat, its length in seconds
+  and the lens. The offsets are in the boat's own frame and grow with the boat's size, so the same table frames a dinghy and the
+  barque. Add a line to add a move.
+- Not in trailer mode yet: underwater moves (the camera stays above the water) and moves along a sailing course. Both are
+  a new line type in the same table.
+
 ## What Colin owes before any of this can go up
 
 - The Steamworks account and its app fee, and the real Steam app ID (still a placeholder in desktop/steam.js).

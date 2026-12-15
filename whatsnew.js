@@ -1,0 +1,45 @@
+// Tidewright "What's new": the update notes as a data table, and the plain rule for when to show them (docs/PHASE10.md, wave 4).
+// No DOM and no game state here, so node can test it (tests/store/store-node.mjs). whatsnew-ui.js is the panel on screen.
+//
+// To add notes for a release: put a new entry at the TOP of NOTES whose `version` is the exact VERSION string in
+// beta-rules.js. The panel shows that version's entry once per player (and always from the pause menu).
+// Plain sentences, sentence case; say what the player will notice, not how it was built.
+import { VERSION } from './beta-rules.js';
+
+export const NOTES = [
+  {
+    version: '0.9.4-beta.1',
+    title: 'Closed beta 0.9.4',
+    lead: 'Thank you for sailing with us. Here is what is in this build.',
+    items: [
+      { head: 'Ships', text: 'The brigantine and the four-masted barque are in the shipyard, with square sails you can trim from the deck.' },
+      { head: 'Co-op', text: 'Up to four players can sail one boat. Start from the title screen, and invite friends through Steam on the desktop app.' },
+      { head: 'Photo mode', text: 'Press F2 or choose Photo mode in the pause menu to fly the camera, set the time of day and save a picture.' },
+      { head: 'Saves', text: 'The game keeps your last three saves, so an old one can be brought back if something goes wrong.' },
+      { head: 'Feedback', text: 'Choose Send feedback in the pause menu to report a bug or share an idea.' },
+    ],
+  },
+];
+
+/** The notes written for one version, or null. */
+export function notesFor(version = VERSION, notes = NOTES) {
+  return notes.find((n) => n.version === version) || null;
+}
+
+/**
+ * The notes to show on their own (after the title screen): the current version's, when this player has not seen that
+ * version yet. `lastSeen` is the version string saved the last time they closed the panel (null for a new install).
+ */
+export function notesToShow(lastSeen, version = VERSION, notes = NOTES) {
+  if (lastSeen === version) return null;
+  return notesFor(version, notes);
+}
+
+export const SEEN_KEY = 'tidewright.whatsnew.v1';
+/** Read the saved version (storage may be blocked: then nothing is remembered, and the panel shows each run). */
+export function readSeen(storage) {
+  try { const v = storage.getItem(SEEN_KEY); return typeof v === 'string' && v ? v : null; } catch (e) { return null; }
+}
+export function writeSeen(storage, version = VERSION) {
+  try { storage.setItem(SEEN_KEY, version); return true; } catch (e) { return false; }
+}
