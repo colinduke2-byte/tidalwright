@@ -1592,3 +1592,26 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - The sea floor of the home sea moves with the game clock (a hash of groundAt on a grid changes with `g.day` and `g.time`), so
   home-same checks in a long run must hash at the same clock.
 
+
+## Phase 11: a save at sea, landfall, the load order (wip/p11-seasave, 15 December 2026)
+- Save at sea: index.html writeWorld saves the real region (region.js `REGION.id`) and the origin in 4096 m steps, so origin + local
+  is her global place. On load, applyWorld asks regions/loader.js to `enter(region, origin)` before it places the boat: the open
+  sea at the saved origin, a content region on its own `at` (its package fetched first with `prefetch`; until then the game is
+  paused behind a plain cover, so no frame is drawn or run at home), home as before. A home save (region 'home', origin 0) takes
+  exactly the old road. A region this build does not know loads as the open sea at the saved place with a sentence (the plan
+  says "at its edge"; with no package the edge is not known). The first v3 saves' `open-sea` is read as the open sea. A new game
+  after a game away goes back to home first.
+- Landfall (voyage-rules.js `isLandfall`): a voyage that has been out on the open sea (`g.voyage.sea`, set there) is over once the
+  boat lies anchored, moored or beached within 2 km of an island edge of a content region (inside its ring). The watch ends, the
+  route log's leg is closed and named for the landfall, `g.voyage` goes to null (the stores and the voyage weather stop), the log
+  is kept, and the player is told. A voyage provisioned at home and anchored there is not closed.
+- The load order: a load holds the world until applyWorld is done (state.js `worldApplied()`). A save asked for by the load's own
+  events (an achievement earned on load) is written after the boat is placed, not with the new game's spawn; any other save
+  meanwhile writes the loaded world. A load with no Continue after it (some tests) lets go on the next game step.
+- The route log: the watches of one voyage carry on one leg (worldchart-rules.js `reopenLeg`; legs carry `vid`; hours and stores
+  add). The tacked return leg of voyage-e2e.mjs is one leg (it was 168).
+- Tests: tests/region/load-place.mjs, tests/voyage/landfall.mjs, tests/saves/load-hold-node.mjs (new); voyage-e2e.mjs's three
+  XGAP checks are real checks now, its workaround (the global position written into the save) is gone, and it no longer earns
+  the fitted-boat achievement before the save, so the load earns it and the load-order fix is exercised in the browser.
+- Left: shipsboat.js still saves the ship's boat with region 'home' whatever the region (task 1.3's file). Browser check owed on
+  Colin's PC: save at Tern Cay, quit, Continue; the cover shows briefly and the cay is there.

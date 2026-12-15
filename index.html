@@ -190,7 +190,8 @@ import { createModes } from './modes.js';
 import { createCarvings } from './carvings.js';                                                // Wayfinder: the six Tavari star-path stones
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
-import { AUTO_SHIFT, maybeShift } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
+import { AUTO_SHIFT, maybeShift, ORIGIN, SHIFT_STEP } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
+import { REGION } from './region.js';   // save v3: the region a save is made in (writeWorld)
 import { createRegionLoader } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
@@ -548,17 +549,40 @@ function resetWorld() {
   boat.restoreRig({ reef: 0, anchor: 0 });   // a new game (or a save from before these were saved): anchor up, full sail
   player.setMode('helm'); cam.reset(boat.heading);
 }
+// Save v3: the region she is in and the origin (in 4096 m steps), with the positions local to it, so origin + local is the global place.
 state.writeWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading, anchor: boat.anchored ? 1 : 0, reef: boat.reef },
   player: { mode: player.mode === 'helm' ? 'helm' : 'walk', x: player.position.x, z: player.position.z },
-  region: 'home', origin: { ix: 0, iz: 0 } });   // (save v3: positions are local to the region; only the home sea exists so far)
-function applyWorld() {
-  const w = state.g.world; resetWorld(); if (!w) return;
-  if (w.region && w.region !== 'home') { console.warn('This save was made in ' + w.region + ', which this build cannot load. The boat starts at the home sea.'); return; }   // (region packages: Phase 11 wave 1.2 and later)
-  if (w.boat) { boat.position.set(w.boat.x, 0, w.boat.z); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
-  // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
-  if (w.player && w.player.mode === 'walk' && world.groundAt(w.player.x, w.player.z) > -0.75) player.setMode('walk', { x: w.player.x, z: w.player.z });
+  region: REGION.id, origin: { ix: Math.round(ORIGIN.x / SHIFT_STEP), iz: Math.round(ORIGIN.z / SHIFT_STEP) } });
+// Loading: the region loader puts the world in the saved region, with the origin set, before the boat is placed. A region whose
+// package is not here yet is fetched first; until then the game waits behind a plain cover (nothing runs or is drawn at home).
+// A home save (region 'home', origin 0) takes the same road as before: nothing moves and the boat goes where it was saved.
+let worldWait = 0, worldCover = null;
+function coverWorld(on) {
+  if (on && !worldCover) { worldCover = document.createElement('div'); worldCover.setAttribute('role', 'status'); worldCover.style.cssText = 'position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:#0b1622;color:#cfe0ee;font:16px/1.4 system-ui,sans-serif'; document.body.appendChild(worldCover); }
+  if (worldCover) { worldCover.textContent = on ? 'Loading the sea where you saved.' : ''; worldCover.style.display = on ? 'flex' : 'none'; }
 }
-menu.onNewGame = () => resetWorld();
+function savedPlace(w) {
+  const id = w && typeof w.region === 'string' ? w.region : 'home', o = w && w.origin;
+  return { id, ox: o && Number.isInteger(o.ix) ? o.ix * SHIFT_STEP : 0, oz: o && Number.isInteger(o.iz) ? o.iz * SHIFT_STEP : 0 };
+}
+function applyWorld() {
+  const w = state.g.world, at = savedPlace(w), ticket = ++worldWait;
+  if (regionLoader.ready(at.id)) { placeWorld(w, at); return; }
+  state.paused = true; coverWorld(true);
+  regionLoader.prefetch(at.id).then(() => { if (ticket !== worldWait) return; coverWorld(false); state.paused = false; placeWorld(w, at); });
+}
+function placeWorld(w, at) {
+  try {
+    const text = regionLoader.enter(at.id, at.ox, at.oz);   // the origin first: the boat is placed in its frame
+    resetWorld(); if (!w) return;
+    if (text) player.say(text, clock.t);
+    const dx = at.ox - ORIGIN.x, dz = at.oz - ORIGIN.z;   // the saved frame to this one (0 at home, and wherever the origin is the saved one)
+    if (w.boat) { boat.position.set(w.boat.x + dx, 0, w.boat.z + dz); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
+    // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
+    if (w.player && w.player.mode === 'walk' && world.groundAt(w.player.x + dx, w.player.z + dz) > -0.75) player.setMode('walk', { x: w.player.x + dx, z: w.player.z + dz });
+  } finally { state.worldApplied(); }   // state.js: a save asked for while loading (a load handler's) is written now, with this place
+}
+menu.onNewGame = () => { worldWait++; coverWorld(false); regionLoader.enter('home'); resetWorld(); };   // (a new game after a game away from home starts at home)
 menu.onContinue = () => applyWorld();
 const skills = createSkills({ state, player, boat, menu, activities });   // char: the skills page in the pause menu
 const charLooks = createCharLooks({ scene, state, player, renderer, menu, net, world, town, activities, wrecks, palette: () => net.myPal || 'islander' });   // char: after onNewGame (it wraps it)
@@ -775,6 +799,7 @@ function step(dt) {
     remote.update(dt);
     return;
   }
+  if (state.worldHeld) state.worldApplied();   // (a load with no Continue after it, as some tests do: the world is the one in play)
   clock.t += dt;
   const t = clock.t;
   SHARED.time.value = t;

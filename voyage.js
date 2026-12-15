@@ -22,12 +22,16 @@
 // is then real: a watch ends when the stores fall from enough to low, or from low to out. A watch's own short-lived g.voyage (one
 // it made in the home sea, with no voyage under way) carries no stores, so home play is as before.
 //   stores.update()  once per step (createVoyage.update calls it)    stores.active / view() / level() / reckoned() / fix()
+// Landfall (voyage-rules.js isLandfall): a voyage between regions that has been out on the open sea (g.voyage.sea) is over once the boat
+// lies anchored, moored or beached near an island of a content region (inside its ring). The watch, if any, ends; the route log's leg
+// is closed and named for the landfall; the stores stop (g.voyage = null); the log is kept. The watches of one voyage are one leg in
+// the route log: a watch stood again on the same voyage (a tack, a squall) carries on the leg the last one closed.
 // Save: the watch lives in state.g.voyage.watch (voyage-rules.js cleanWatch). With no voyage between regions under way, a watch makes
 // g.voyage for its own time and puts it back to null when it ends. Off watch nothing here touches the boat: the trace is unchanged.
 import POLARS from './voyage-polars.json' with { type: 'json' };
-import { PASSAGE, polar, cruise, watchHeading, advance, landDistance, shoalAlong, interrupt, cleanWatch, wrapPi } from './voyage-rules.js';
+import { PASSAGE, polar, cruise, watchHeading, advance, landDistance, shoalAlong, interrupt, cleanWatch, wrapPi, isLandfall } from './voyage-rules.js';
 import { islands as regionIslands, REGION } from './region.js';
-import { ensureChart, openLeg, gameSecond } from './worldchart-rules.js';
+import { ensureChart, openLeg, reopenLeg, gameSecond } from './worldchart-rules.js';
 import { DAY_SECONDS } from './state.js';
 import { onShift, ORIGIN } from './origin.js';
 import { STORES, DAY, voyageStores, cleanStores, capacity, provision, consume, daysLeft, storesLevel, stowCatch, stepMorale, rationFrom,
@@ -94,6 +98,8 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   const run = { on: false, W: null, p: { x: 0, z: 0, v: 0 }, sigma0: 0, peers0: 0, hit0: null, enc0: new Set(), checkT: 0, key: false, made: false, why: null, stores0: 0 };
   const lowNow = storesLow || (() => run.on && S.level() > run.stores0);
   const V = () => state.g.voyage;
+  /** The voyage a leg of the route log belongs to (legs of one voyage are merged); null for a watch's own short-lived record. */
+  const voyageId = (v) => (v && typeof v === 'object' && !(v.watch && v.watch.made) ? `${v.seed >>> 0}/${v.day0 | 0}/${v.from}` : null);
   /** Everything interrupt() reads, gathered now. */
   function conditions(start) {
     const P = pilot(), x = boat.position.x, z = boat.position.z;
@@ -126,7 +132,11 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     state.g.voyage.watch = W;
     syncWeather();   // route fronts and the swell, when the voyage has a destination
     run.stores0 = S.level(); { const w = S.view(); run.st0 = w ? { food: w.food, water: w.water } : null; }   // the leg's log notes the stores used
-    if (!resumed && chart && chart.beginLeg && !openLeg(ensureChart(state.g))) { try { chart.beginLeg({ from: REGION.pkg ? REGION.pkg.name : REGION.id, to: 'the open sea' }); W.leg = true; } catch (e) { W.leg = false; } }
+    if (!resumed && chart && chart.beginLeg && !openLeg(ensureChart(state.g))) {
+      const C = ensureChart(state.g), last = C.log[C.log.length - 1], vid = voyageId(state.g.voyage);
+      if (vid && last && last.vid === vid && reopenLeg(C, last)) W.leg = true;   // the same voyage as the last leg: it carries on
+      else { try { chart.beginLeg({ from: REGION.pkg ? REGION.pkg.name : REGION.id, to: 'the open sea', vid }); W.leg = true; } catch (e) { W.leg = false; } }
+    }
     if (chart && chart.recordPoint) chart.recordPoint();
     if (travel) travel.pace = factor;   // travel.js counts a route sailed under a watch in game seconds
     syncMenu(); showBanner(true);
@@ -162,6 +172,32 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
     syncMenu(); showBanner(false);
     if (text !== null) say(text || 'You take the helm. The watch is over.');
     return { ok: true, why, text };
+  }
+
+  // ---- landfall: the end of a voyage between regions ----
+  let landT = 0;
+  function landfallCheck(dt) {
+    const v = V(); if (!v || typeof v !== 'object' || (v.watch && v.watch.made)) return;
+    if (REGION.id === 'open') { if (!v.sea) v.sea = 1; return; }   // out on the open sea: from now on a harbour ends the voyage
+    if (!v.sea || state.paused || (net && net.mode === 'guest') || (landT -= dt) > 0) return;
+    landT = 0.5;
+    const x = boat.position.x, z = boat.position.z;
+    if (isLandfall({ sea: v.sea, region: REGION.id, anchored: boat.anchored, moored: !!(boat.moor && boat.moor.on), depth: -groundAt(x, z), draught: draught(), speed: boat.speed, land: landDistance(islands(), x, z) })) landfall();
+  }
+  /** Close the voyage: the watch and the log's leg end, the stores stop, the log is kept. Returns the region's name. */
+  function landfall() {
+    const v = V(); if (!v) return null;
+    const name = (REGION.pkg && REGION.pkg.name) || REGION.id, vid = voyageId(v);
+    if (run.on) stop('land', null);
+    const C = ensureChart(state.g);
+    if (openLeg(C) && chart && chart.endLeg) { try { chart.endLeg({}); } catch (e) { /* the log is a record only */ } }
+    const L = C.log[C.log.length - 1]; if (L && vid && L.vid === vid && !L.open) L.to = name;
+    state.g.voyage = null; landT = 0;
+    syncWeather();   // no fronts, no swell
+    S.update();      // the stores' line goes
+    say(`Landfall at ${name}. The voyage is over, and it is in your route log.`);
+    if (state.emit) state.emit('change');
+    return name;
   }
 
   // ---- the passage step: in place of the physics while on watch ----
@@ -250,9 +286,9 @@ export function createVoyage({ state, boat, ocean, player = null, yard = null, w
   }
 
   return {
-    update(dt, t) { S.update(); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
+    update(dt, t) { S.update(); landfallCheck(dt); if (!run.on) { clockT = t; if (!state.paused) tip(dt, t); return; } update(dt, t); },
     start, stop, canStart, cruiseSpeed, polarNow, polar: polarFor, key, resume, stores: S,
-    syncWeather, destination,
+    syncWeather, destination, landfall,
     get on() { return run.on; }, get watch() { return run.on ? run.W : null; }, get lastWhy() { return run.why; },
     debug: { run, conditions },
   };
@@ -290,7 +326,7 @@ export function createStores({ state, boat, player = null, yard = null, modes = 
   }
   function update() {
     const v = V();
-    if (!v) { mem.v = null; return; }
+    if (!v) { if (mem.v) { mem.v = null; hud(); } return; }   // (the voyage is over: the stores' line goes)
     if (v !== mem.v) attach(v);
     const st = voyageStores(state.g), n = crew(), now = sec();
     let days = (now - mem.t) / DAY; mem.t = now;
