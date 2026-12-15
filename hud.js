@@ -152,6 +152,11 @@ body .twg-fps { box-sizing: border-box; height: 40px; padding: 0 12px; font-size
 @media (min-width: 981px) {
   body .inv-bar, body .fx-panel, body .fx-lure { box-sizing: border-box; width: ${S.width}px; }
   body .inv-bar .inv-slot { flex: 1; min-width: 0; }
+  /* three slots (spear, rod, camera) share the 296 px bar: one line each, so the bar stays 60 px tall and the gear row above it keeps its 8 px gap */
+  body .inv-bar .inv-slot { height: 48px; padding: 6px; }
+  body .inv-bar .inv-slot small { font-size: 10.5px; }
+  body .inv-bar .inv-slot small, body .inv-bar .inv-slot b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body .inv-bar .inv-slot b { display: inline-block; max-width: calc(100% - 1.4em); vertical-align: bottom; }
   body .hint { max-width: calc(var(--hud-w, 100vw) - 360px); }
 }
 body.tw-nohud > :not(canvas):not(script):not(style):not(#err):not(.tw-hudnote):not(.tw-touch2) { visibility: hidden !important; pointer-events: none !important; }

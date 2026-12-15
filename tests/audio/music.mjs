@@ -78,7 +78,9 @@ const result = await page.evaluate(async ({ SRATE, SECS, WAV }) => {
     const { ctx, eng } = await run(mood, SEED);
     const buf = await ctx.startRendering();
     const scale = eng.scaleOf(mood), pc = eng.key.pc;
-    const notes = eng.log.filter((n) => n.mood === mood), bad = notes.filter((n) => !scale.map((s) => (s + pc) % 12).includes(n.midi % 12));
+    // only the pitched voices are held to the key: the hand percussion (drum, sticks, clap, triangle, rasp) is logged too, but it has no scale degree
+    const UNPITCHED = ['drum', 'sticks', 'clap', 'triangle', 'rasp'];
+    const notes = eng.log.filter((n) => n.mood === mood && !UNPITCHED.includes(n.voice)), bad = notes.filter((n) => !scale.map((s) => (s + pc) % 12).includes(n.midi % 12));
     const strings = notes.filter((n) => n.voice === 'string').length, pads = notes.filter((n) => n.voice === 'pad').length;
     const midis = notes.filter((n) => n.voice === 'string').map((n) => n.midi);
     out.moods[mood] = { ...stats(buf), notes: notes.length, strings, pads, outOfKey: bad.length, lo: Math.min(...midis), hi: Math.max(...midis), inKey: inKeyShare(buf, pc, scale), pc, mode: eng.modeOf(mood), cache: eng.cacheSize };
@@ -156,7 +158,7 @@ for (const [m, r] of Object.entries(result.moods)) {
   if (r.clip || r.bad || r.peakDb >= -1) bad.push(m + ': clips or non-finite (peak ' + f1(r.peakDb) + ')');
   if (r.rmsDb > -20) bad.push(m + ': RMS ' + f1(r.rmsDb) + ' dBFS is above the -20 ceiling');
   if (r.rmsDb < -50) bad.push(m + ': nearly silent');
-  if (r.outOfKey) bad.push(m + ': ' + r.outOfKey + ' notes out of key');
+  if (r.outOfKey) bad.push(m + ': ' + r.outOfKey + ' pitched notes out of key (' + r.mode + ' on pitch class ' + r.pc + ')');
   if (r.inKey < 0.8) bad.push(m + ': only ' + (r.inKey * 100).toFixed(0) + '% of the spectrum is in key');
   if (r.hi >= 88) bad.push(m + ': a note at or above midi 88 (the clamp)');
 }
