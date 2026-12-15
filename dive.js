@@ -25,7 +25,7 @@
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial } from './shared.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
-import { HULL_GLSL, RAIN_GLSL, wf } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
+import { HULL_GLSL, RAIN_GLSL, nz, nzAt } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -52,15 +52,15 @@ const NOISE_GLSL = /* glsl */`
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(dvHash(i), dvHash(i + vec2(1, 0)), f.x), mix(dvHash(i + vec2(0, 1)), dvHash(i + vec2(1, 1)), f.x), f.y);
   }
-  // dvNoise on a lattice that wraps every P cells: read at p * k / 4096 with P = k (dvz below) it repeats every 4096 m, so a
-  // shift of the moving origin (origin.js) leaves the surface seen from below as it was.
-  float dvNoiseP(vec2 p, vec2 P) {
+  // dvNoise on a lattice that wraps every P cells, centred on 0 (dvNoise itself across the home sea): with the origin's offset
+  // (nz() in ocean.js, dvz below) a shift of the moving origin (origin.js) leaves the surface seen from below as it was.
+  float dvNoiseW(vec2 p, vec2 P) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    i -= P * floor((i + 0.5) / P);
-    vec2 j = i + 1.0; j -= P * step(P - 0.5, j);
+    i -= P * floor((i + 0.5 * P) / P);
+    vec2 j = i + 1.0; j -= P * step(0.5 * P, j);
     return mix(mix(dvHash(i), dvHash(vec2(j.x, i.y)), f.x), mix(dvHash(vec2(i.x, j.y)), dvHash(j), f.x), f.y);
   }`;
-const dvz = (p, s, off = '') => { const k = Math.max(1, Math.round(s * 4096)).toFixed(1); return `dvNoiseP((${p}) * (vec2(${k}) / 4096.0) ${off}, vec2(${k}))`; };
+const dvz = (p, s, off = '') => nz(p, s, off, 'xz', 'dvNoiseW');
 
 export function createDive({ scene, camera, renderer, player, ocean, world, state, cam = null, uiOpen = () => false }) {
   const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -94,7 +94,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
   if (ocean?.mesh?.material?.vertexShader && ocean.uniforms?.uWaveA) {
     const ou = ocean.uniforms, NW = ou.uWaveA.value.length;
     underside = new THREE.Mesh(ocean.mesh.geometry, new THREE.ShaderMaterial({
-      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
+      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uNzO: ou.uNzO, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
         uRain: ou.uRain,                                                                // rain rings from below
@@ -115,10 +115,11 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
             sx += a.x * a.z * a.w * c; sz += a.y * a.z * a.w * c;
           }
           // ripples: they are what makes the window's edge and the mirror shimmer
-          // (noise and ripples repeat a whole number of times in 4096 m: a shift of the origin moves none of them)
+          // (noise and ripples take the origin's offsets, 0 at home: a shift of the origin moves none of them; origin.js)
           float n1 = ${dvz('p', 0.21, '+ uT * 0.11')}, n2 = ${dvz('p', 0.55, '- uT * 0.17')};
-          vec2 rip = vec2(cos(p.x * ${wf(1.9)} + uT * 1.7 + n1 * 6.0) + cos(p.y * ${wf(3.1)} - uT * 2.3 + n2 * 5.0) * 0.6,
-                          cos(p.y * ${wf(2.3)} - uT * 1.5 + n1 * 5.0) + cos(p.x * ${wf(3.7)} + uT * 2.1 + n2 * 6.0) * 0.6) * 0.055;
+          vec2 rA = ${nzAt(1.9, 3.1, TAU, TAU)}, rB = ${nzAt(3.7, 2.3, TAU, TAU)};   // (the ripples' phases at local zero, origin.js: 0 at home)
+          vec2 rip = vec2(cos(p.x * 1.9 + uT * 1.7 + n1 * 6.0 + rA.x) + cos(p.y * 3.1 - uT * 2.3 + n2 * 5.0 + rA.y) * 0.6,
+                          cos(p.y * 2.3 - uT * 1.5 + n1 * 5.0 + rB.y) + cos(p.x * 3.7 + uT * 2.1 + n2 * 6.0 + rB.x) * 0.6) * 0.055;
           vec3 to = vWorld - cameraPosition; float dist = length(to); vec3 I = to / max(dist, 0.001);
           // rain: every drop dimples the surface and sends out its rings, which bend the window and the mirror
           vec4 rain = vec4(0.0); float rainFp = length(fwidth(vWorld.xz));

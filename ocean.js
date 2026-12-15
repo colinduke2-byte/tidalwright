@@ -8,9 +8,9 @@ import { buildBoatModel, flagGlow, shapeSail, sailNormals, rigLines, footBundle,
 import { createSprayFx } from './spray.js';   // Phase 7: spray off the bow and the wake of every boat, and rain rings near the camera
 import { heelTune, drawnHeel, bowLift, waveRollOf } from './heel.js';
 import { surfWaterGlsl } from './surf.js';   // Phase 9 surf: the numbers of the beach surf drawn in WATER_FRAG's shoreline block   // the heel pass: how much of the wind's pressure and the waves' motion each boat is drawn with
-import { createGusts, GUST_GLSL } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
+import { createGusts, GUST_GLSL, GUST_STREAK } from './gusts.js';   // seaway: the gust field (cat's-paws), shared by the sailing model and the water
 import { SEA_DETAIL, SEA_DETAIL_GLSL, makeSeaDetailTexture, seaDetailUniforms } from './seadetail.js';   // the sea surface pass: chop, lace, streaks (look only)
-import { ORIGIN, SHIFT_STEP, onShift, wrapPhase, wrapMod } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
+import { ORIGIN, onShift, wrapPhase, wrapMod, nzPeriod, nzWrap } from './origin.js';   // Phase 11: the moving origin (positions here stay local metres)
 
 const TAU = Math.PI * 2;
 const { clamp, lerp } = THREE.MathUtils;
@@ -313,23 +313,50 @@ const WATER_VERT = /* glsl */`
     gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   }`;
 
-// Texture noise that a shift of the origin cannot move (origin.js, Phase 11). Every look-only pattern read at a place on the
-// water repeats a whole number of times in SHIFT_STEP (4096 m): a noise frequency s becomes k / 4096 with k = round(s 4096)
-// (0.11 -> 451 / 4096, 0.1% off), and its lattice wraps every k cells (twNoiseP), so the pattern at local p after a shift
-// is exactly the one at p before it. Patterns read in the wind's frame (turned off the axes) take a small offset the CPU
-// works out in float64 instead (uOrgWq, uOrgRip, uSdOrg, gusts.js uGustQ).
-//   nz('p', 0.11, '+ uWindDir * uT * 0.35')   ->  twNoiseP((p) * (vec2(451.0, 451.0) / 4096.0) + uWindDir * uT * 0.35, vec2(451.0, 451.0))
-//   nz('wqn', [3.4, 0.9])                      ->  per-axis frequencies
-//   kf(0.071)                                  ->  '(291.0 / 4096.0)': a texture's scale (the textures repeat every 1 in uv)
-//   wf(1.9)                                    ->  a cos() frequency (rad/m) that turns a whole number of times in 4096 m
-const kq = (s) => Math.max(1, Math.round(s * SHIFT_STEP));
+// Look-only patterns that a shift of the origin cannot move, and that are exactly what they always were at home (origin.js,
+// Phase 11). Every noise, texture or ripple read at a place on the water keeps its frequency and is read at local p plus an
+// offset uNzO[i] the CPU works out from the origin in float64: the origin times the frequency, wrapped into one period of the
+// pattern (nzWrap; exactly 0 at home). A noise lattice has no period, so it is read on one that wraps every nzPeriod(s)
+// cells centred on 0 (twNoiseW): across the home sea (NZ_REACH m either way) the wrap does nothing and twNoiseW is twNoise.
+//   nz('p', 0.11, '+ uWindDir * uT * 0.35')  ->  twNoiseW((p) * 0.11 + uWindDir * uT * 0.35 + uNzO[0], vec2(3606.0, 3606.0))
+//   nz('wq', [3.4, 0.9], '', 'wind')          ->  per-axis frequencies, read in the wind's frame (across, along the wind)
+//   nzAt(a, b, Pa, Pb, frame)                 ->  'uNzO[i]': the offset of a pattern of period Pa, Pb at frequencies a, b
+//                                                 (a texture: P = 1; a cos(): P = 2 pi)
+// Sites are shared by every shader that reads the same pattern; NZ_DECL declares the array (once per program).
 const g1 = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
-export const kf = (s) => `(${g1(kq(s))} / ${g1(SHIFT_STEP)})`;
-export const wf = (f) => (TAU * Math.max(1, Math.round(f * SHIFT_STEP / TAU)) / SHIFT_STEP).toFixed(7);
-export function nz(p, s, off = '') {
-  const [a, b] = (Array.isArray(s) ? s : [s, s]).map(kq), K = `vec2(${g1(a)}, ${g1(b)})`;
-  return `twNoiseP((${p}) * (${K} / ${g1(SHIFT_STEP)})${off ? ' ' + off : ''}, ${K})`;
+const NZ_MAX = 64;
+const NZ_SITES = [], NZ_KEY = new Map();
+export const NZ_O = { value: new Float32Array(NZ_MAX * 2) };   // the uNzO uniform: every shader that reads a site shares it
+const NZ_WX = Math.fround(Math.sin(WIND_DIR)), NZ_WZ = Math.fround(Math.cos(WIND_DIR));   // uWindDir, as the GPU has it
+function nzSet(i) {
+  const s = NZ_SITES[i], OX = ORIGIN.x, OZ = ORIGIN.z;
+  const qx = s.frame === 'wind' ? OX * NZ_WZ - OZ * NZ_WX : OX, qz = s.frame === 'wind' ? OX * NZ_WX + OZ * NZ_WZ : OZ;
+  NZ_O.value[i * 2] = nzWrap(Math.fround(s.a) * qx, s.Pa); NZ_O.value[i * 2 + 1] = nzWrap(Math.fround(s.b) * qz, s.Pb);
 }
+/** The registered sites, read only (tests/region/origin-trace.mjs): { a, b, Pa, Pb, frame }, index i is uNzO[i]. */
+export const nzSites = () => NZ_SITES.map((x) => ({ ...x }));
+export function nzAt(a, b, Pa, Pb, frame = 'xz') {
+  const key = [a, b, Pa, Pb, frame].join();
+  let i = NZ_KEY.get(key);
+  if (i === undefined) {
+    i = NZ_SITES.length;
+    if (i >= NZ_MAX) throw new Error(`More than ${NZ_MAX} look-only patterns read on the water: raise NZ_MAX in ocean.js.`);
+    NZ_SITES.push({ a, b, Pa, Pb, frame }); NZ_KEY.set(key, i); nzSet(i);
+  }
+  return `uNzO[${i}]`;
+}
+export function nz(p, s, off = '', frame = 'xz', fn = 'twNoiseW') {
+  const arr = Array.isArray(s), [a, b] = arr ? s : [s, s], Pa = nzPeriod(a), Pb = nzPeriod(b);
+  return `${fn}((${p}) * ${arr ? `vec2(${g1(a)}, ${g1(b)})` : g1(a)}${off ? ' ' + off : ''} + ${nzAt(a, b, Pa, Pb, frame)}, vec2(${g1(Pa)}, ${g1(Pb)}))`;
+}
+const CAU2 = Math.fround(0.036) * Math.fround(1.31);   // the caustics' second texture scale, as the GPU forms it
+export const NZ_DECL = `
+#ifndef TW_NZO
+#define TW_NZO
+uniform vec2 uNzO[${NZ_MAX}];
+#endif
+`;
+onShift(() => { for (let i = 0; i < NZ_SITES.length; i++) nzSet(i); });
 const NOISE_GLSL = /* glsl */`
   // (scaled down before the fract, so it stays random far from the origin: the old form lost its low bits beyond a few km and the sparkles
   //  lined up in vertical streaks)
@@ -338,14 +365,15 @@ const NOISE_GLSL = /* glsl */`
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(twHash(i), twHash(i + vec2(1, 0)), f.x), mix(twHash(i + vec2(0, 1)), twHash(i + vec2(1, 1)), f.x), f.y);
   }
-  // twNoise on a lattice that wraps every P cells (P whole): read at p * k / 4096 with P = k, it repeats every 4096 m, so a
-  // shift of the origin leaves it unchanged (nz() in ocean.js writes these calls). (i + 0.5: a whole i never rounds the wrong way.)
-  float twNoiseP(vec2 p, vec2 P) {
+  // twNoise on a lattice that wraps every P cells (P whole and even), centred on 0: for cells in [-P/2, P/2) it is twNoise
+  // exactly, and with nz()'s offset a shift of the origin leaves it as it was (nz() above writes these calls).
+  float twNoiseW(vec2 p, vec2 P) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    i -= P * floor((i + 0.5) / P);
-    vec2 j = i + 1.0; j -= P * step(P - 0.5, j);
+    i -= P * floor((i + 0.5 * P) / P);
+    vec2 j = i + 1.0; j -= P * step(0.5 * P, j);
     return mix(mix(twHash(i), twHash(vec2(j.x, i.y)), f.x), mix(twHash(vec2(i.x, j.y)), twHash(j), f.x), f.y);
-  }`;
+  }
+  ${NZ_DECL}`;
 
 // Rain on the sea (the surface from above here, and from below in dive.js). A few jittered grids of cells; each cell takes
 // a drop now and then (more cells as the rain gets harder), at a new spot every time, and the drop throws up a splash and
@@ -354,19 +382,21 @@ const NOISE_GLSL = /* glsl */`
 //   twRain(q, t, k, fp): q world xz (m), t time, k 0..1 how hard it rains, fp the pixel's footprint on the water (m).
 //   Returns xy: the slope of the rings (add it to the surface slope), z: their crests 0..1, w: the splashes 0..1.
 //   Rings finer than a pixel are drawn a pixel wide and fainter, and fade out before they could shimmer.
-export const RAIN_GLSL = /* glsl */`
+export const RAIN_GLSL = /* glsl */`${NZ_DECL}
   vec3 twRainHash(vec2 c) { vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
   vec4 twRain(vec2 q, float t, float k, float fp) {
     vec4 acc = vec4(0.0);
     for (int i = 0; i < 3; i++) {
       // cells of 0.8, 1.25 and 0.45 m: the fine layer joins in as the rain gets heavy
-      // (each layer repeats a whole number of times in 4096 m and its cells wrap with it: a shift of the origin moves no drop)
-      float K = i == 0 ? ${g1(kq(1.25))} : (i == 1 ? ${g1(kq(0.8))} : ${g1(kq(2.2))}), sc = K / ${g1(SHIFT_STEP)};
+      float sc = i == 0 ? 1.25 : (i == 1 ? 0.8 : 2.2);
+      // (the origin's offset for this layer, and its cells wrap far out: a shift of the origin moves no drop; origin.js)
+      vec2 rO = i == 0 ? ${nzAt(1.25, 1.25, nzPeriod(1.25), nzPeriod(1.25))} : (i == 1 ? ${nzAt(0.8, 0.8, nzPeriod(0.8), nzPeriod(0.8))} : ${nzAt(2.2, 2.2, nzPeriod(2.2), nzPeriod(2.2))});
+      float RP = i == 0 ? ${g1(nzPeriod(1.25))} : (i == 1 ? ${g1(nzPeriod(0.8))} : ${g1(nzPeriod(2.2))});
       float dens = i == 2 ? smoothstep(0.35, 1.0, k) * 0.9 : 0.15 + 0.85 * k;
       float fine = fp * sc;                                       // the pixel in cell units
       if (dens <= 0.0 || fine > 0.3) continue;
-      vec2 rp = q * sc + float(i) * 17.3, rc = floor(rp);
-      rc -= K * floor((rc + 0.5) / K);
+      vec2 rp = q * sc + float(i) * 17.3 + rO, rc = floor(rp);
+      rc -= RP * floor((rc + 0.5 * RP) / RP);
       vec3 h0 = twRainHash(rc + float(i) * 5.1);
       float tt = t * (1.35 + 0.6 * h0.x) + h0.y * 9.0, n = floor(tt), ph = tt - n;
       vec3 h1 = twRainHash(rc + n * vec2(7.13, 3.71) + 11.0);   // this drop: where in the cell, and whether it falls at all
@@ -437,10 +467,10 @@ const WATER_FRAG = /* glsl */`
   uniform sampler2D uDepthSoft;   // the far map again, blurred about 150 m wide: what the water is coloured by
   float depthDecode(float v) { return v * v * 82.0 - 2.0; }   // matches DEPTH_RANGE in the baker
   uniform vec2 uWindDir;
-  // The origin (origin.js) as the patterns turned off the axes see it, from the CPU in float64 (all 0 at home): uOrgWq the
-  // origin in the wind's frame mod 4096 m, uOrgRip the three ripples' phases at local zero, uSdLace the offsets of the sea
-  // surface pass's lace (xy, mod its tile) and streaks (zw).
-  uniform vec2 uOrgWq; uniform vec3 uOrgRip; uniform vec4 uSdLace;
+  // The origin (origin.js) as the patterns turned off the axes see it, from the CPU in float64 (all 0 at home): uOrgRip the
+  // three ripples' phases at local zero, uSdLace the offsets of the sea surface pass's lace (xy, mod its tile) and streaks (zw).
+  // (The noises and textures read at a place take uNzO: nz() above.)
+  uniform vec3 uOrgRip; uniform vec4 uSdLace;
   uniform vec3 uGlint, uSkyCol, uFogCol, uBioCol;
   uniform float uSkyK, uFogNear, uFogFar, uStars, uBio;
   uniform vec4 uBioPts[2];
@@ -533,8 +563,8 @@ const WATER_FRAG = /* glsl */`
       float pg = twGust(gw);
       if (pg > 0.0) {
         float pe = ${nz('gq', 0.045)} * 0.65 + ${nz('vWorld.xz', 0.13, '- uGustDir.xy * uGustT * 0.7')} * 0.35;
-        vec2 ga = vec2(dot(gq, vec2(uGustDir.y, -uGustDir.x)), dot(gq, uGustDir.xy)) + uGustQ;   // across, along the wind (+ uGustQ: the origin in this frame, gusts.js)
-        float streak = ${nz('ga', [0.07, 0.012])};
+        vec2 ga = vec2(dot(gq, vec2(uGustDir.y, -uGustDir.x)), dot(gq, uGustDir.xy));   // across, along the wind
+        float streak = twNoiseW(ga * vec2(${g1(GUST_STREAK[0])}, ${g1(GUST_STREAK[1])}) + uGustQ, vec2(${g1(nzPeriod(GUST_STREAK[0]))}, ${g1(nzPeriod(GUST_STREAK[1]))}));   // (+ uGustQ: the origin's offset in this frame, gusts.js)
         paw = smoothstep(0.03, 0.32, pg + (pe - 0.5) * 0.36 * (1.0 - 0.5 * pg)) * (0.7 + 0.3 * smoothstep(0.2, 0.8, streak));
         paw *= min(uGustDir.z, 1.0) * (1.0 - uDive);
       }
@@ -578,7 +608,7 @@ const WATER_FRAG = /* glsl */`
     vec3 N = normalize(vec3(-(sx + rip.x), 1.0, -(sz + rip.y)));
     // Capillary detail (the scrolling noise texture's slope). Only the reflections and the glitter read it: the toon
     // bands stay clean.
-    vec4 d1 = texture2D(uNoiseTex, p * ${kf(0.071)} + uWindDir * (uT * 0.034));
+    vec4 d1 = texture2D(uNoiseTex, p * 0.071 + uWindDir * (uT * 0.034) + ${nzAt(0.071, 0.071, 1, 1)});   // (+ the origin: origin.js)
     vec2 det = (d1.ba - 0.5) * (0.24 * ruffle);
     vec3 Nd = normalize(vec3(-(sx + rip.x) - det.x, 1.0, -(sz + rip.y) - det.y));
     // The sea surface pass (seadetail.js): the wind's chop, a slope field from a texture made in code, read at two scales
@@ -693,8 +723,9 @@ const WATER_FRAG = /* glsl */`
     // Caustic sparkle over sand and reef in the shallows: drifting bright threads, broken where they cross (the mid-level lines of two noise fields).
     float cz = smoothstep(0.25, 1.2, thick) * (1.0 - smoothstep(2.5, 9.0, depth)) * nearK * (1.0 - uMurk);
     if (cz > 0.003) {
-      vec2 cp = p * ${kf(0.036)} + rip * 0.5, cp2 = p * ${kf(0.036 * 1.31)} + rip * 0.655;
-      float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, cp2 + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
+      vec2 cO = ${nzAt(0.036, 0.036, 1, 1)};   // (the origin's offset in each texture, origin.js: 0 at home)
+      vec2 cp = p * 0.036 + rip * 0.5 + cO;
+      float ca = texture2D(uNoiseTex, cp + vec2(uT * 0.011, uT * 0.007)).r, cb = texture2D(uNoiseTex, (cp - cO) * 1.31 + ${nzAt(CAU2, CAU2, 1, 1)} + vec2(0.5 - uT * 0.009, 0.2 + uT * 0.012)).g;
       float r1 = 1.0 - abs(2.0 * ca - 1.0), r2 = 1.0 - abs(2.0 * cb - 1.0);
       float thr = (smoothstep(0.80, 0.98, r1) * r2 + smoothstep(0.80, 0.98, r2) * r1) * cz;
       col += uCaustic * (thr * (0.14 + 0.10 * uDive) * lit);
@@ -754,8 +785,7 @@ const WATER_FRAG = /* glsl */`
     float crest = pinch + (fn - 0.5) * 0.34 + h * 0.1 + uCap + capW + (life - 0.5) * (0.12 + 0.2 * capK) + ((capG - 0.5) * 0.8 + (capB - 0.5) * 0.22) * smoothstep(0.1, 0.5, capK);
     // the lacy fringe: streaks stretched along the wind and loose bubbles, both strongest just outside the solid foam
     vec2 wq = vec2(dot(p, vec2(uWindDir.y, -uWindDir.x)), dot(p, uWindDir));            // across, along the wind
-    vec2 wqn = wq + uOrgWq;   // the same, for the patterns that repeat every 4096 m (uOrgWq: the origin in the wind's frame, mod 4096)
-    float streakN = ${nz('wqn', [3.4, 0.9], '- vec2(0.0, uT * 0.35)')} * 0.6 + ${nz('wqn', [7.3, 2.1], '+ vec2(4.0, -uT * 0.5)')} * 0.4;
+    float streakN = ${nz('wq', [3.4, 0.9], '- vec2(0.0, uT * 0.35)', 'wind')} * 0.6 + ${nz('wq', [7.3, 2.1], '+ vec2(4.0, -uT * 0.5)', 'wind')} * 0.4;
     float bubN = ${nz('p', 9.0, '+ vec2(uT * 0.4, -uT * 0.3)')} * 0.55 + ${nz('p', 17.0, '- uT * 0.5')} * 0.45;
     float crestL = crest + (streakN - 0.5) * 0.16 * fineK;                              // ragged edge: the solid foam breaks into streaks
     float foam = smoothstep(0.335 + 0.02 * capK, 0.395 + 0.02 * capK, crestL);            // soft ramp, not a hard step (higher in a blow: on the crest tops)
@@ -768,10 +798,12 @@ const WATER_FRAG = /* glsl */`
     // Wind streaks: in a strong wind the foam is blown into long thin lines down the wind, more of them as it rises to a gale.
     float sk = smoothstep(1.05, 2.1, uWind);   // (from about 15 kn: thin streaks between the caps)
     if (sk > 0.0) {
-      vec2 q = wqn;   // (lanes, their wander and their runs all repeat a whole number of times in 4096 m)
-      float qx = (q.x + 0.5 * sin(q.y * ${wf(0.07)} + n1 * 6.0) + (d1.r - 0.5) * 0.6) * ${kf(0.26)};  // lanes 4 m wide; the lines wander
-      float lh = twHash(vec2(floor(qx) - ${g1(kq(0.26))} * floor((floor(qx) + 0.5) / ${g1(kq(0.26))}), 7.3));
-      float run = texture2D(uNoiseTex, vec2(lh * 13.7, q.y * ${kf(0.0022)} - uT * 0.006 + lh)).g;   // some lanes carry foam, in stretches about 14 m long
+      vec2 q = wq;
+      // (+ uNzO: the origin's offsets for the wander, the lanes and their runs, origin.js; the lane number wraps far out)
+      float qx = (q.x + 0.5 * sin(q.y * 0.07 + n1 * 6.0 + ${nzAt(0, 0.07, 2, TAU, 'wind')}.y) + (d1.r - 0.5) * 0.6) * 0.26 + ${nzAt(0.26, 0, nzPeriod(0.26), 2, 'wind')}.x;  // lanes 4 m wide; the lines wander
+      float lq = floor(qx); lq -= ${g1(nzPeriod(0.26))} * floor((lq + ${g1(nzPeriod(0.26) / 2)}) / ${g1(nzPeriod(0.26))});
+      float lh = twHash(vec2(lq, 7.3));
+      float run = texture2D(uNoiseTex, vec2(lh * 13.7, q.y * 0.0022 - uT * 0.006 + lh + ${nzAt(0, 0.0022, 2, 1, 'wind')}.y)).g;   // some lanes carry foam, in stretches about 14 m long
       float lw = max(0.022, fwidth(qx));
       float line = (1.0 - smoothstep(lw, lw * 2.0, abs(fract(qx) - 0.2 - 0.6 * lh))) * min(1.0, 0.045 / lw);
       lace = max(lace, line * smoothstep(0.66 - 0.08 * sk, 0.72 - 0.08 * sk, run + (fn - 0.5) * 0.08) * step(fract(lh * 5.3), 0.3 + 0.4 * sk) * (0.15 + 0.3 * sk) * (1.0 - uDetailK));   // (the plain look's lanes)
@@ -789,7 +821,7 @@ const WATER_FRAG = /* glsl */`
       oldLace = resid * mix(0.15, 0.7, thread) * capK * 0.65 * fineK * uDetailK;
       if (sk > 0.0) {
         // (the lines wander a few metres across the wind, so they are never ruled; they fade out before perspective packs them)
-        vec2 ss = twSeaStreak(wq + uSdLace.zw + vec2((${nz('wqn', [0.035, 0.009])} - 0.5) * 5.0, 0.0), uT);
+        vec2 ss = twSeaStreak(wq + uSdLace.zw + vec2((${nz('wq', [0.035, 0.009], '', 'wind')} - 0.5) * 5.0, 0.0), uT);
         float sline = (1.0 - smoothstep(0.0, 0.10 + fwidth(ss.x) * 2.0, ss.x)) * smoothstep(0.32, 0.62, streakN);   // (soft, and torn into pieces)
         float sfar = 1.0 - smoothstep(60.0, 220.0, camDist);
         oldLace = max(oldLace, sline * smoothstep(0.58 - 0.18 * sk, 0.82 - 0.18 * sk, ss.y + (fn - 0.5) * 0.25 + (life - 0.5) * 0.3) * (0.12 + 0.4 * sk) * uDetailK * sfar);
@@ -1441,7 +1473,7 @@ export function createOcean(scene, world = null) {
   const uniforms = {
     uWaveA: { value: ALL_WAVES.map((w) => new THREE.Vector4(w.dx, w.dz, w.k, w.A)) },
     uWaveB: { value: ALL_WAVES.map((w) => new THREE.Vector2(w.w, w.Ah)) },
-    uWavePh: WAVE_PH, uOrgWq: { value: new THREE.Vector2() }, uOrgRip: { value: new THREE.Vector3() }, uSdLace: { value: new THREE.Vector4() },   // the moving origin (origin.js)
+    uWavePh: WAVE_PH, uNzO: NZ_O, uOrgRip: { value: new THREE.Vector3() }, uSdLace: { value: new THREE.Vector4() },   // the moving origin (origin.js)
     uT: { value: 0 }, uFocus: { value: new THREE.Vector3() },
     uRogueA: { value: new THREE.Vector4(0, 0, 0, 1) }, uRogueB: { value: new THREE.Vector4(0, 10, 0, 20) },
     uRogueC: { value: new THREE.Vector4(ROGUE_FRONT, ROGUE_BACK, ROGUE_WIDTH, 0) },
@@ -1491,7 +1523,6 @@ export function createOcean(scene, world = null) {
   function originUniforms() {
     const wd = uniforms.uWindDir.value, wx = Math.fround(wd.x), wz = Math.fround(wd.y), OX = ORIGIN.x, OZ = ORIGIN.z;
     const qx = OX * wz - OZ * wx, qz = OX * wx + OZ * wz;   // the origin across and down the wind (the shader's wq)
-    uniforms.uOrgWq.value.set(wrapMod(qx, SHIFT_STEP), wrapMod(qz, SHIFT_STEP));
     const d2 = (ax, az) => OX * ax + OZ * az;
     uniforms.uOrgRip.value.set(wrapMod(d2(wx, wz) * 2.1, TAU), wrapMod(d2(wx * 0.6 - wz * 0.8, wz * 0.6 + wx * 0.8) * 3.3, TAU),
       wrapMod(d2(wx * 0.75 + wz * 0.66, wz * 0.75 - wx * 0.66) * 1.25, TAU));
@@ -1603,7 +1634,7 @@ function createWake(scene, ocean, WAKE_MAX = 150) {   // (WAKE_MAX: samples kept
   g.setAttribute('aData', new THREE.BufferAttribute(dat, 4));   // across (-1..1), age (0..1), strength, distance from bow
   g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, ...HULL, ...HULLX },
+    uniforms: { uFoam: LOOK.foam, uDive: SHARED.diveMix, uT: SHARED.time, uBio: LOOK.bio, uBioCol: LOOK.bioCol, uWindK: LOOK.windK, uNzO: NZ_O, ...HULL, ...HULLX },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       attribute vec4 aData; varying vec4 vData; varying vec2 vW; varying vec3 vP;
@@ -1736,7 +1767,7 @@ export function createLongWake(scene, ocean) {
   const U = ocean.uniforms;
   const uniforms = {
     uFoam: LOOK.foam, uMid: U.uMid, uDeep: U.uDeep, uDive: SHARED.diveMix, uT: SHARED.time, uNight: SHARED.night, uWindK: LOOK.windK,
-    uSeaDetail: U.uSeaDetail, uDetailK: U.uDetailK, uSdOrg: U.uSdOrg, uWaveL: { value: 8 }, uWidthK: { value: 1 }, ...HULL, ...HULLX,
+    uSeaDetail: U.uSeaDetail, uDetailK: U.uDetailK, uSdOrg: U.uSdOrg, uNzO: NZ_O, uWaveL: { value: 8 }, uWidthK: { value: 1 }, ...HULL, ...HULLX,
   };
   const ca = Math.cos(W.crestAngle * Math.PI / 180), sa = Math.sin(W.crestAngle * Math.PI / 180);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -1767,7 +1798,7 @@ export function createLongWake(scene, ocean) {
         float slick = (1.0 - smoothstep(0.18, 0.45, u + (n - 0.5) * 0.15)) * smoothstep(6.0, 14.0, d) * s * (1.0 - smoothstep(0.5, 1.0, age));
         float lace = 0.0;
         if (uDetailK > 0.0) {
-          vec2 l = twSeaLace(vP.xz * ${g1(Math.round(0.8 * SHIFT_STEP / SEA_DETAIL.laceTile) * SEA_DETAIL.laceTile / SHIFT_STEP)}, 0.0);   // (the lace repeats a whole number of times in 4096 m: origin.js)
+          vec2 l = twSeaLace(vP.xz * 0.8 + ${nzAt(0.8, 0.8, SEA_DETAIL.laceTile, SEA_DETAIL.laceTile)}, 0.0);   // (+ the origin's offset, mod the lace's tile: origin.js)
           float th = 1.0 - smoothstep(0.03, 0.14 + fwidth(l.x) * 1.5, l.x);
           lace = th * smoothstep(0.35, 0.65, l.y) * slick * (1.0 - smoothstep(0.1, 0.55, age)) * uDetailK;
         }
