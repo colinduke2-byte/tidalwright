@@ -46,6 +46,18 @@ PASS or FAIL applies only to a MacBook run. NO WEBGPU means the browser has none
 `webgpu.error` or a red cell means that scene failed on WebGPU; copy the message back, it matters as much as a number.
 
 ## Status
-Only the no-WebGPU path has been run (headless Chromium, software GL): the page loads, runs the WebGL scenes, reports
-NO WEBGPU and logs no errors. The WebGPU path, the TSL sea and the compute steering have never executed anywhere, so
-expect that a first run may need API fixes against the pinned build.
+Checked here, against the real three 0.171.0 build (unpacked from npm and served in place of the CDN URL):
+- headless Chrome with no WebGPU: the page loads, runs the WebGL scenes, reports NO WEBGPU, no console errors;
+- headless Chrome with a software WebGPU adapter (SwiftShader, flags `--enable-unsafe-webgpu --enable-unsafe-swiftshader
+  --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=vulkan`, on a secure origin such as localhost): the
+  WebGPU renderer starts, the toon-mesh scenes, the TSL Gerstner sea, the CPU and compute fish steering, the region
+  crossing and the GPU timestamps all run without errors. The only console output is three.js's warning "Multiple
+  instances of Three.js being imported", expected because WebGL uses r160 and WebGPU uses 0.171.
+- Fixes this found: `three.tsl.js` needs an import map, so the page uses `TSL` from `three.webgpu.js`;
+  `instancedArray` takes a count, not data; two-argument `atan` is `atan2`; `renderAsync` is the only call that resolves
+  GPU timestamps (the page uses it on every 8th frame and leaves those frames out of the CPU time).
+
+Not checked: any number from a real GPU. The software adapter's timings mean nothing, so the PASS/FAIL it printed there
+is not a result. Not checked either: whether the sea looks right (the TSL version has no lighting and no normals), and
+timer-query GPU time for the WebGL side (the software renderer has no timer extension, so it reads n/a there).
+GPU time on WebGPU is sampled once per 8 frames and may cover only the main render pass, not the shadow pass.

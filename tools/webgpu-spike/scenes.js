@@ -144,8 +144,9 @@ function fishCPU(T, count) {
 }
 
 function fishCompute({ T, tsl, renderer }, count) {
-  const { Fn, float, vec3, sin, cos, atan, instanceIndex, instancedArray, uniform, positionLocal, MeshStandardNodeMaterial } = tsl;
-  const posBuf = instancedArray(fishInit(count), 'vec3'), velBuf = instancedArray(new Float32Array(count * 3), 'vec3');
+  const { Fn, float, vec3, sin, cos, atan2, instanceIndex, instancedArray, uniform, positionLocal, MeshStandardNodeMaterial } = tsl;
+  const posBuf = instancedArray(count, 'vec3'), velBuf = instancedArray(count, 'vec3');
+  posBuf.value.array.set(fishInit(count)); // instancedArray takes a count; the initial positions are written into its buffer
   const t = uniform(0), dt = uniform(0.016);
   const stepNode = Fn(() => {
     const p = posBuf.element(instanceIndex), v = velBuf.element(instanceIndex);
@@ -159,7 +160,7 @@ function fishCompute({ T, tsl, renderer }, count) {
     p.assign(p.add(nv.mul(dt)));
   })().compute(count);
   const geo = fishGeometry(T), mat = new MeshStandardNodeMaterial({ color: 0xf2b84b, roughness: 0.6 });
-  const v = velBuf.element(instanceIndex), yaw = atan(v.x, v.z), c = cos(yaw), sn = sin(yaw), l = positionLocal;
+  const v = velBuf.element(instanceIndex), yaw = atan2(v.x, v.z), c = cos(yaw), sn = sin(yaw), l = positionLocal;
   mat.positionNode = vec3(l.x.mul(c).add(l.z.mul(sn)), l.y, l.x.mul(sn).negate().add(l.z.mul(c))).add(posBuf.element(instanceIndex));
   const mesh = new T.InstancedMesh(geo, mat, count); mesh.frustumCulled = false;
   return {
