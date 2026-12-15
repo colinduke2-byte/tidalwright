@@ -1085,3 +1085,22 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
   not dip with the line's tension (the guest has no tension for it); tests/crew/coop.mjs and realnet.mjs need index-crew.html,
   which was never committed.
 
+
+## Trader ships drawn as one mesh (wip/p10-tradercalls, 15 December 2026)
+- Why: the town's two stand-in ketches (town.js, trader-boat.js buildTrader) were five meshes each (hull, two sails with their
+  booms, the jib, the lamps): 20 draw calls at home-helm in the main pass and the mirror. Their sails swing on pivots. The far
+  trading ships (buildFarTrader, traders.js) were three meshes: hull, sails (flipped with scale.x for the tack), lights.
+- Done: trader-boat.js swingBatch / swingSync. The hull, fittings, masts, sails and booms are one vertex-coloured mesh (same
+  material, isle solid2). Each pivot stays an empty Group that is swung, flipped and hidden as before; swingSync copies a part
+  into the batch only when its pivot changed, turning the winding on a mirrored pivot so the cloth is lit on the same side. It
+  runs from the update path (trimTrader; traders.js after the far sails' tack and hoist; rescues.js after hiding the sails) and
+  once after building, never from a render hook. The bounding sphere holds every swing; the batch has no raycast. The lamps
+  stay their own mesh (an unlit material whose colour follows the night).
+- Result: home-helm 356 calls (main 281, mirror 18) before, 344 (main 275, mirror 12) after; the town ketches 20 calls to 8.
+  tests/traders/perf.mjs, ships' own calls: mid-sea 64 to 52 (view 323 to 311), at night 70 to 58 (337 to 324), Gullhaven
+  harbour 64 to 52 (304 to 295). Triangles unchanged. Screenshots before and after (two ketches on opposite tacks and a far
+  ship) match.
+- Note: at home-helm the town ketches only show until traders.js has loaded (it puts them away); views.mjs measures before
+  that, so the in-game saving at home is mostly in the first seconds and in the far ships everywhere.
+- Tests: new tests/traders/swing-node.mjs. tests/traders/rules.mjs now expects two meshes per far model (was three): the
+  hull and sails are one mesh by design; the other conditions are unchanged.
