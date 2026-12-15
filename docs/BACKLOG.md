@@ -1071,3 +1071,17 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
     pause; in Electron check that clicking another window pauses and clicking back leaves the pause menu up;
   - trailer mode has no underwater moves; OBS recording is untried here;
   - the "What's new" text is a draft of what the beta holds; Colin to edit it before testers get it.
+
+## Co-op sail sync and a friend's spearfishing gear (wip/p10-coopsync, 15 December 2026)
+- Per-sail sync was already on main (crew.js, commit a251f01): the host sends every sail group's sheet and reef (`sp`) and the
+  apparent wind (`aw`, `as`), so a guest draws every boom, headsail and square yard as the host has them; hoist and anchor carry
+  the furl. It covers the brigantine and the barque too (up to 4 groups). The gap was the barque's fourth mast: its station `m3`
+  (the Fore) was listed and offered but missing from the seats, so taking it said "This boat has no place for that now". It is
+  a seat now (crew.js, achievements.js). tests/crew/ships.mjs checks both square-riggers.
+- A friend's spearfishing float and stringer show in co-op (remote-players.js): presence `a.fl` (the float's x, z and the
+  line's end, only while a big fish runs with the float) and `a.sf` (up to 4 fish: species id and drawn length in cm). About
+  35 and 55 bytes. tests/coop/float-stringer.mjs.
+- Still open: hired hands (roster.js MAST_STATIONS, crew.js MAST_JOBS) cannot be put at the barque's fore; a friend's float does
+  not dip with the line's tension (the guest has no tension for it); tests/crew/coop.mjs and realnet.mjs need index-crew.html,
+  which was never committed.
+

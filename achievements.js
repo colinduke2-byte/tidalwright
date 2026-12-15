@@ -41,7 +41,7 @@ const TUNING = {
   mullet: 'stripedmullet',    // #37
   stair: ['ru:f10', 'ru:f11', 'ru:f12', 't7:c10'],   // #49
   siteIslands: { seren: 'atoll', watcher: 'whalebone', stair: 'mangrove', halls: 'cliffs', landing: 'cays' },   // #50
-  trimSeats: ['sails', 'm1', 'm2', 'head'],   // #45
+  trimSeats: ['sails', 'm1', 'm2', 'm3', 'head'],   // #45
 };
 
 const reached = (name) => name === 'Beam reach' || name === 'Broad reach';
