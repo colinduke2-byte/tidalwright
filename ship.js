@@ -3233,7 +3233,7 @@ function buildPartTiers(B, D, G, up, glass) {
     const fit = (wd, dz) => { if (flush) return [0.38, dy(z), z + 0.51 + (dz - 0.5) / 2, 0.36, dz];   // (the aft face stays 0.26 m forward of z, clear of the helm's foot grating: the feet are just behind it)   // the sloop's cockpit: between the sounder, the winches and the cooler
       const za = Math.max(z - dz / 2, -2.03), zf = z + dz / 2, zc = (za + zf) / 2, d = zf - za;   // (a long chest keeps its aft end 0.12 m forward of the seated helmsman's group at z -2.15: his hip and elbow reach out over the bench; its forward end stays put)
       const bn = [cockpitBench(G, KIT, za), cockpitBench(G, KIT, zf)]; if (bn[0] && bn[1]) { const e = Math.min(bn[0].x1, bn[1].x1) - 0.01, ww = Math.min(wd, e - 0.775); return [e - ww / 2, bn[0].top, zc, ww, d]; }   // (on the cockpit seat)
-      const e = Math.min(deckEdge(za), deckEdge(zf)) - 0.06 - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(zc), zc, ww, d]; };
+      const e = Math.min(deckEdge(za), deckEdge(zf)) - (G.barque ? 0.1 : 0.06) - (G.tankIn || 0), ww = Math.min(wd, e - 0.775); return [e - ww / 2, dy(zc), zc, ww, d]; };   // (the barque: 4 cm more, her bulwark leans out and the lid and rim brushed its inner face)
     if (lv('livewell') > 1) { B.tag('livewell'); D.tag('livewell');   // large livewell: a longer tank with an aerator pipe; circulating livewell: teak-clad, bronze-bound, with a pump
       const best = lv('livewell') > 2, dz0 = flush ? (best ? 0.56 : 0.52) : best ? 0.95 : 0.8, h = best ? 0.42 : 0.38, [xo, y, zc, ww, dz] = fit(0.48, dz0);
       B.box(ww, h, dz, best ? C.trim : '#2a7fa6', xo, y + h / 2, zc);
@@ -3324,10 +3324,10 @@ function buildPartTiers(B, D, G, up, glass) {
     }
     if (best) { const u = Math.PI * 0.27, p = P(u, r, yr), q = p.clone().add(V(Math.sin(u) * 0.3, 0.04, Math.cos(u) * 0.3)), e = p.clone().add(V(-Math.sin(u) * 0.14, -0.02, -Math.cos(u) * 0.14));
       D.rod(e, q, 0.026, 0.034, C.brass, 6, true); D.geo(new THREE.SphereGeometry(0.024, 6, 4), C.dark, D.at(p.x, p.y + 0.012, p.z)); }   // the spyglass on its swivel
-    const y0 = houseTop(G, m.z) + 0.3, zl = m.z + mastR(m, y0) + 0.03;
-    if (!sq) for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, yf, m.z + mastR(m, y) + 0.03), 0.012, 0.012, C.rope, 3);
+    const lo = G.gaff ? 0.03 : 0.07, y0 = houseTop(G, m.z) + 0.3, zl = m.z + mastR(m, y0) + lo;   // (a bermudan mast's ladder stands 7 cm off it: the burgee, blown aft and inboard, brushed its rungs)
+    if (!sq) for (const sx of [1, -1]) D.rod(V(sx * 0.16, y0, zl), V(sx * 0.18, yf, m.z + mastR(m, y) + lo), 0.012, 0.012, C.rope, 3);
     for (let k = 1; k < 9 && !sq; k++) { const u = k / 9; if (Math.abs(lerp(y0, yf, u) - m.y) < 0.12) continue;   // (no rung where the boom's jaws swing: the deck rises, the boom does not)
-      D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, m.z + mastR(m, y) + 0.03, u)); }
+      D.box(0.34, 0.02, 0.03, C.rope, 0, lerp(y0, yf, u), lerp(zl, m.z + mastR(m, y) + lo, u)); }
   }
 }
 // The better rudders (in the tiller's own frame, added to the broad blade and end plate that refitBoatModel builds): the racing

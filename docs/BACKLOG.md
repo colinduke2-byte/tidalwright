@@ -1230,3 +1230,40 @@ that grows while E is held, naming the player's bound key or the controller butt
 Tests: tests/dock/helm.mjs (tap, 0.3 s hold, 0.4 s mid-hold with the fill, full hold), tests/dock/dock.mjs (casts off by holding E), tests/dock/coop.mjs, tests/firsthour/steps.mjs (holds E).
 Known, not fixed: the dock.mjs clearance checks (hull 0.01 m off the dock, docking.js clearance above 0) pass or fail by the swell's phase. Plain main fails Dinghy at home:l (0.008 m) when 4.4 s are added to the game clock before each cast-off, and this change failed Classic three-master (-0.012 m) until the hold's 0.6 s was given back to the clock (dock.mjs does that). The hard rule in stepMooring keeps minGap at 0.03 m, but the drawn hull can lie up to about 0.04 m nearer; raising DOCK.hull.clear to 0.05 fixes the margin but makes one more Brigantine berth check in physics.mjs fail (it already fails 3 on main), so it was left.
 Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6 s on a controller.
+
+## The moving origin (wip/p11-origin, Phase 11 task 1.1, 15 December 2026)
+- origin.js: `ORIGIN { x, z, seq }`, `onShift`, `shift`, `shiftTo`, `maybeShift(fx, fz, open)` (open sea only, past 6144 m
+  on an axis, the nearest multiple of 4096), `toGlobal`/`toLocal`, `REGION_FRAME`/`setRegionFrame`, `wrapPhase`, `wrapMod`.
+  Nothing calls `maybeShift` yet: "open sea" comes from region.js (task 1.2) and the top-of-frame call goes in with the
+  loader (task 2.1). At home the origin never moves.
+- Subscribers registered here: the waves' phases (module-wide `w.ph`, `uWavePh`), the ocean (mesh snap, focus, depth maps,
+  zone tint rect, rogue and spout marks, the other boats' wakes, spray.js drops and rings, the wind-frame offsets), the
+  cat's-paws (window, `uGustQ`), the weather (latest strike, bolt, spindrift) and the boat (`boat.shift`: position, anchor,
+  wakes, spray). The other subscribers of the plan's table (player, camera, sky, birds, fish, rogue.js, waterspouts.js ...)
+  are task 2.3; `userData.twOrigin` marks the scene objects that re-centre themselves.
+- `w.ph` is a separate last term, exactly +0 at home: `tests/ship/trace.mjs new --no-gust` is IDENTICAL.
+- Wave texture: every look-only pattern read at a place on the water now repeats a whole number of times in 4096 m (noise
+  frequencies k/4096 with a lattice that wraps every k cells, `twNoiseP`; the noise texture, caustics, lanes, rain cells,
+  dive.js's underside), and the patterns in the wind's frame take float64 offsets from the CPU (`uOrgWq`, `uOrgRip`,
+  `uSdOrg` in seadetail.js, `uSdLace`, `uGustQ`, `uOrgZone`). At home the noise frequencies move by at most 0.4% (0.018 ->
+  74/4096 is the largest) and the lattice wraps, so the home sea's texture is statistically the same but not pixel-identical
+  to before; the waves, the sailing and every wind-frame pattern are unchanged at home.
+- Weather cells are sampled region-local (local + ORIGIN - REGION_FRAME); waterspouts.js gets cells in local metres. Only
+  task 3.2's route fronts will be global.
+- Outside the brief's files (minimal): seadetail.js (`uSdOrg`), spray.js (`shift`), regions/modules.js (one line: origin.js is global).
+- Not done here: zone tint per region (2.5); the sea's look far from home at float32 (instance matrices, terrain) is 2.3/2.5.
+- Screenshot check (tests/region/origin-shot.mjs, SwiftShader, 960 x 540, sea = lower half, share of pixels off by > 8
+  levels): shift from home 0.364% (mean 0.19) against 0.299% for moving the camera 1 mm: passes. Shift from far out 0.396%
+  (mean 0.16) against 0.162% for 1 mm: FAILS the test's own "at most twice the 1 mm move" rule (limit 0.323%). The excess is
+  speckle on the deck under the helm camera and the water beside the hull (float32 rounding of the boat and camera, which
+  move from 6300 m to 1900 m out); at 3x zoom before and after cannot be told apart. A real pop (the phase or the wind-frame
+  offsets held back) is 55-78%. Left failing on purpose rather than loosening the rule after seeing the number.
+
+## Clip fixes: sloop burgee and barque tanks (p11-clip013)
+- Sloop (tier 0): with the crow's nest fitted, the burgee blown aft and inboard (stbd tack, twa 120, reef 3) touched a rung of the
+  nest ladder. The ladder of a bermudan mast now stands 7 cm off the mast (was 3); gaff boats keep 3 cm (their burgee flies from the
+  fore staff, and a deeper ladder put the staysail through it on tiers 6 and 9).
+- Barque (tier 13): the upgraded livewell and ice chest brushed the bulwark's inner face at z -1.97 (it leans outward, and the deck
+  edge is taken low on it). They stand 4 cm further in on the barque only; galley.js reach points are within their 0.6 m radius.
+- Drawn only; sailing physics untouched. big-clip-node.mjs 0-13: no clashes; trace IDENTICAL.
+- Not done: screenshots (no browser on this machine); look at the nest ladder and the barque's deck tanks on Colin's PC.
