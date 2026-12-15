@@ -1221,3 +1221,31 @@ exercised anywhere (no WebGPU in the build machine).
 - Vane x platform (tier 6, the smack): a 15 cm stub of the dive platform beyond the vane's servo oar was held by a strut that crossed the oar to reach her narrow counter. Stubs narrower than 20 cm beside a vane are no longer drawn (both platform builders).
 - Drawn only; her sailing is unchanged (trace IDENTICAL).
 - Still failing, not touched: `big-clip-node.mjs 0` "burgee x nest" (reef 3, twa 120), the same on main aa06619.
+
+## The moving origin (wip/p11-origin, Phase 11 task 1.1, 15 December 2026)
+- origin.js: `ORIGIN { x, z, seq }`, `onShift`, `shift`, `shiftTo`, `maybeShift(fx, fz, open)` (open sea only, past 6144 m
+  on an axis, the nearest multiple of 4096), `toGlobal`/`toLocal`, `REGION_FRAME`/`setRegionFrame`, `wrapPhase`, `wrapMod`.
+  Nothing calls `maybeShift` yet: "open sea" comes from region.js (task 1.2) and the top-of-frame call goes in with the
+  loader (task 2.1). At home the origin never moves.
+- Subscribers registered here: the waves' phases (module-wide `w.ph`, `uWavePh`), the ocean (mesh snap, focus, depth maps,
+  zone tint rect, rogue and spout marks, the other boats' wakes, spray.js drops and rings, the wind-frame offsets), the
+  cat's-paws (window, `uGustQ`), the weather (latest strike, bolt, spindrift) and the boat (`boat.shift`: position, anchor,
+  wakes, spray). The other subscribers of the plan's table (player, camera, sky, birds, fish, rogue.js, waterspouts.js ...)
+  are task 2.3; `userData.twOrigin` marks the scene objects that re-centre themselves.
+- `w.ph` is a separate last term, exactly +0 at home: `tests/ship/trace.mjs new --no-gust` is IDENTICAL.
+- Wave texture: every look-only pattern read at a place on the water now repeats a whole number of times in 4096 m (noise
+  frequencies k/4096 with a lattice that wraps every k cells, `twNoiseP`; the noise texture, caustics, lanes, rain cells,
+  dive.js's underside), and the patterns in the wind's frame take float64 offsets from the CPU (`uOrgWq`, `uOrgRip`,
+  `uSdOrg` in seadetail.js, `uSdLace`, `uGustQ`, `uOrgZone`). At home the noise frequencies move by at most 0.4% (0.018 ->
+  74/4096 is the largest) and the lattice wraps, so the home sea's texture is statistically the same but not pixel-identical
+  to before; the waves, the sailing and every wind-frame pattern are unchanged at home.
+- Weather cells are sampled region-local (local + ORIGIN - REGION_FRAME); waterspouts.js gets cells in local metres. Only
+  task 3.2's route fronts will be global.
+- Outside the brief's files (minimal): seadetail.js (`uSdOrg`), spray.js (`shift`), regions/modules.js (one line: origin.js is global).
+- Not done here: zone tint per region (2.5); the sea's look far from home at float32 (instance matrices, terrain) is 2.3/2.5.
+- Screenshot check (tests/region/origin-shot.mjs, SwiftShader, 960 x 540, sea = lower half, share of pixels off by > 8
+  levels): shift from home 0.364% (mean 0.19) against 0.299% for moving the camera 1 mm: passes. Shift from far out 0.396%
+  (mean 0.16) against 0.162% for 1 mm: FAILS the test's own "at most twice the 1 mm move" rule (limit 0.323%). The excess is
+  speckle on the deck under the helm camera and the water beside the hull (float32 rounding of the boat and camera, which
+  move from 6300 m to 1900 m out); at 3x zoom before and after cannot be told apart. A real pop (the phase or the wind-frame
+  offsets held back) is 55-78%. Left failing on purpose rather than loosening the rule after seeing the number.

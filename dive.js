@@ -25,7 +25,7 @@
 import * as THREE from 'three';
 import { SHARED, SEA_LOOK, makeToonMaterial } from './shared.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
-import { HULL_GLSL, RAIN_GLSL } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
+import { HULL_GLSL, RAIN_GLSL, wf } from './ocean.js';   // the boats' hull masks and their own waves, and the rain's rings, drawn on the surface from below as well
 import { audio as sharedAudio } from './audio.js';   // the one shared context and master bus: the player's volume, mute and ?mute=1 apply
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -51,7 +51,16 @@ const NOISE_GLSL = /* glsl */`
   float dvNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(dvHash(i), dvHash(i + vec2(1, 0)), f.x), mix(dvHash(i + vec2(0, 1)), dvHash(i + vec2(1, 1)), f.x), f.y);
+  }
+  // dvNoise on a lattice that wraps every P cells: read at p * k / 4096 with P = k (dvz below) it repeats every 4096 m, so a
+  // shift of the moving origin (origin.js) leaves the surface seen from below as it was.
+  float dvNoiseP(vec2 p, vec2 P) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    i -= P * floor((i + 0.5) / P);
+    vec2 j = i + 1.0; j -= P * step(P - 0.5, j);
+    return mix(mix(dvHash(i), dvHash(vec2(j.x, i.y)), f.x), mix(dvHash(vec2(i.x, j.y)), dvHash(j), f.x), f.y);
   }`;
+const dvz = (p, s, off = '') => { const k = Math.max(1, Math.round(s * 4096)).toFixed(1); return `dvNoiseP((${p}) * (vec2(${k}) / 4096.0) ${off}, vec2(${k}))`; };
 
 export function createDive({ scene, camera, renderer, player, ocean, world, state, cam = null, uiOpen = () => false }) {
   const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -85,7 +94,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
   if (ocean?.mesh?.material?.vertexShader && ocean.uniforms?.uWaveA) {
     const ou = ocean.uniforms, NW = ou.uWaveA.value.length;
     underside = new THREE.Mesh(ocean.mesh.geometry, new THREE.ShaderMaterial({
-      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
+      uniforms: { uWaveA: ou.uWaveA, uWaveB: ou.uWaveB, uWavePh: ou.uWavePh, uT: ou.uT, uFocus: ou.uFocus, uRogueA: ou.uRogueA, uRogueB: ou.uRogueB, uRogueC: ou.uRogueC,
         uHullInv: ou.uHullInv, uHull: ou.uHull, uHullZ: ou.uHullZ, uHullM: ou.uHullM,   // the boat's mask and waves (ocean.js HULL)
         uHullXN: ou.uHullXN, uHullXInv: ou.uHullXInv, uHullXZ: ou.uHullXZ, uHullXM: ou.uHullXM, uHullXC: ou.uHullXC, uHullXTex: ou.uHullXTex,   // and the other boats' (ocean.js HULLX)
         uRain: ou.uRain,                                                                // rain rings from below
@@ -93,7 +102,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
       vertexShader: ocean.mesh.material.vertexShader, side: THREE.BackSide, transparent: true, depthWrite: true, fog: false,
       fragmentShader: /* glsl */`
         #define NW ${NW}
-        uniform vec4 uWaveA[NW]; uniform vec2 uWaveB[NW]; uniform float uT;
+        uniform vec4 uWaveA[NW]; uniform vec2 uWaveB[NW]; uniform float uWavePh[NW]; uniform float uT;
         ${FOG_GLSL} ${WATER_GLSL} ${NOISE_GLSL} ${HULL_GLSL} ${RAIN_GLSL}
         uniform vec4 uUw; uniform vec3 uSky; uniform float uRain;
         varying vec2 vP0; varying vec3 vWorld; varying vec3 vRogue;
@@ -102,13 +111,14 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           if (twInHullX(vWorld)) discard;                       // nor inside another boat's
           vec2 p = vP0; float sx = vRogue.y, sz = vRogue.z;
           for (int i = 0; i < NW; i++) {
-            vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p) - uWaveB[i].x * uT, c = cos(f);
+            vec4 a = uWaveA[i]; float f = a.z * dot(a.xy, p) - uWaveB[i].x * uT + uWavePh[i], c = cos(f);   // (uWavePh: origin.js)
             sx += a.x * a.z * a.w * c; sz += a.y * a.z * a.w * c;
           }
           // ripples: they are what makes the window's edge and the mirror shimmer
-          float n1 = dvNoise(p * 0.21 + uT * 0.11), n2 = dvNoise(p * 0.55 - uT * 0.17);
-          vec2 rip = vec2(cos(p.x * 1.9 + uT * 1.7 + n1 * 6.0) + cos(p.y * 3.1 - uT * 2.3 + n2 * 5.0) * 0.6,
-                          cos(p.y * 2.3 - uT * 1.5 + n1 * 5.0) + cos(p.x * 3.7 + uT * 2.1 + n2 * 6.0) * 0.6) * 0.055;
+          // (noise and ripples repeat a whole number of times in 4096 m: a shift of the origin moves none of them)
+          float n1 = ${dvz('p', 0.21, '+ uT * 0.11')}, n2 = ${dvz('p', 0.55, '- uT * 0.17')};
+          vec2 rip = vec2(cos(p.x * ${wf(1.9)} + uT * 1.7 + n1 * 6.0) + cos(p.y * ${wf(3.1)} - uT * 2.3 + n2 * 5.0) * 0.6,
+                          cos(p.y * ${wf(2.3)} - uT * 1.5 + n1 * 5.0) + cos(p.x * ${wf(3.7)} + uT * 2.1 + n2 * 6.0) * 0.6) * 0.055;
           vec3 to = vWorld - cameraPosition; float dist = length(to); vec3 I = to / max(dist, 0.001);
           // rain: every drop dimples the surface and sends out its rings, which bend the window and the mirror
           vec4 rain = vec4(0.0); float rainFp = length(fwidth(vWorld.xz));
@@ -124,7 +134,7 @@ export function createDive({ scene, camera, renderer, player, ocean, world, stat
           vec3 T = refract(I, -N, 1.333); if (dot(T, T) < 0.01) T = reflect(I, -N);
           // through the window: the sky, deep blue overhead and paler toward the rim (where the horizon is squeezed in), and the sun
           vec3 sky = mix(uSky, vec3(1.0), 0.04 + 0.34 * (1.0 - smoothstep(0.08, 0.75, T.y))) * (0.35 + 0.65 * uDay);
-          sky *= 0.88 + 0.22 * dvNoise(p * 0.9 + rip * 9.0 + uT * 0.25);      // the sky breaks up a little in the ripples
+          sky *= 0.88 + 0.22 * ${dvz('p', 0.9, '+ rip * 9.0 + uT * 0.25')};      // the sky breaks up a little in the ripples
           float sd = max(dot(normalize(T), uSun), 0.0);
           sky += uGlare * (smoothstep(0.9955, 0.999, sd) * 1.2 + pow(sd, 160.0) * 0.5 + pow(sd, 12.0) * 0.12) * uDay;   // a small hot sun, not a blob
           // sunlight is lost on the way down to the lens

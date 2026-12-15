@@ -122,7 +122,7 @@ export function makeSeaDetailTexture(D = SEA_DETAIL) {
 
 /** Uniforms to spread into the water material. uDetailK: 1 on, 0 off (Low quality: the water falls back to its plain look). */
 export function seaDetailUniforms(tex = null) {
-  return { uSeaDetail: { value: tex }, uDetailK: { value: tex ? 1 : 0 } };
+  return { uSeaDetail: { value: tex }, uDetailK: { value: tex ? 1 : 0 }, uSdOrg: { value: new THREE.Vector4() } };
 }
 
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
@@ -131,15 +131,16 @@ const D = SEA_DETAIL;
 // rms (scale it by twChopRms), z: lace (0 on a thread), w: patch noise 0..1. twChopRms(k): the rms for wind k (as chopRms).
 export const SEA_DETAIL_GLSL = /* glsl */`
   uniform sampler2D uSeaDetail; uniform float uDetailK;
+  uniform vec4 uSdOrg;   // the moving origin (origin.js) in the two layers' frames, mod their tiles (m; ocean.js works it out; 0 at home)
   float twChopRms(float k) {
     return ${f(D.rmsCalm)} + ${f(D.rmsFair - D.rmsCalm)} * smoothstep(0.12, 1.0, k) + ${f(D.rmsGale - D.rmsFair)} * smoothstep(1.0, 2.4, k);
   }
   vec4 twSeaDetail(vec2 p, vec2 wd, float t) {
     vec2 pr = vec2(wd.y, -wd.x);
     vec2 q = vec2(dot(p, pr), dot(p, wd));                                   // across, down the wind
-    vec4 a = texture2D(uSeaDetail, (q - vec2(0.0, t * ${f(D.speedA)})) / ${f(D.tileA)});
+    vec4 a = texture2D(uSeaDetail, (q + uSdOrg.xy - vec2(0.0, t * ${f(D.speedA)})) / ${f(D.tileA)});
     const float cb = ${Math.cos(D.rotB).toFixed(5)}, sb = ${Math.sin(D.rotB).toFixed(5)};
-    vec2 qb = vec2(cb * q.x - sb * q.y, sb * q.x + cb * q.y);
+    vec2 qb = vec2(cb * q.x - sb * q.y, sb * q.x + cb * q.y) + uSdOrg.zw;
     vec4 b = texture2D(uSeaDetail, (qb - vec2(0.0, t * ${f(D.speedB)})) / ${f(D.tileB)} + vec2(0.37, 0.71));
     vec2 sa = (a.rg * 2.0 - 1.0) * ${f(D.slopeK)}, sbv = (b.rg * 2.0 - 1.0) * ${f(D.slopeK)};
     sbv = vec2(cb * sbv.x + sb * sbv.y, -sb * sbv.x + cb * sbv.y);           // back from the turned layer
