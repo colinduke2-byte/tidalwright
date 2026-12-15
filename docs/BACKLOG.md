@@ -1302,5 +1302,6 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Each open-sea encounter has `shift(dx, dz)` for the moving origin (wip/p11-shift ends those without one).
 - Left out: the squall changes no wind or rain (weather.js is 3.2's), the journal's toast and list know only the home encounters
   (journal.js still counts the new ids), co-op guests replay the host's sea encounters but buy and take aboard for themselves.
-- Found on main, not changed (home must stay as it is): makeWhale starts its depth check at `worst = 0`, so a humpback never
-  starts by chance, only when forced (encounters.js `let worst = 0` before `Math.max` over negative depths).
+- Fixed since (wip/p11-whale): makeWhale started its depth check at `worst = 0`, so a humpback never started by chance at home. It now
+  starts from `-Infinity`: the rule is that the water is deeper than 14 m at all five points along the 190 m path. This changes home
+  odds on purpose (the KINDS hash is unchanged). Seeded 5 x 30,000 s at home: whale starts 0 -> 70 (about 14 each), dolphins 135 -> 133.

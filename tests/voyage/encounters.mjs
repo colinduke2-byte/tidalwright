@@ -73,6 +73,16 @@ setRegion(HOME);
   R.state.g.voyage = null; ok('and without a voyage it is not', R.enc.isAway() === false);
 }
 
+// ---- a humpback now starts by chance at home (its depth check once started from 0 and could never pass) ----------------------
+{
+  const R = rig(); R.state.g.voyage = { seed: 7, stores: { water: 10, food: 10 } }; R.boat.speed = 3;
+  const real = Math.random; let s = 7919; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const n = {}, prev = new Set();
+  for (let i = 0; i < 7500; i++) { R.state.g.time = (DAY_SECONDS * 0.3 + i * 80) % DAY_SECONDS; R.step(4); for (const id of R.enc.active) if (!prev.has(id)) n[id] = (n[id] || 0) + 1; prev.clear(); for (const id of R.enc.active) prev.add(id); }
+  Math.random = real; R.enc.stop();
+  ok('at home a humpback starts by chance over 30,000 s, at a sensible rate and without crowding out dolphins', n.whale >= 5 && n.whale <= 40 && n.dolphins >= 15, JSON.stringify(n));
+}
+
 // ---- leaving home ends what was tied to the home sea ------------------------------------------------------------------------
 {
   const R = rig({ x: 800, z: 600 });
