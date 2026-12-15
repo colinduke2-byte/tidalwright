@@ -8,6 +8,7 @@ register('../ship/hooks.mjs', import.meta.url);
 const { DOCK, hullFor, dockBerths, fitBerth, makeFast, stepMooring, letGo, quaySpec, shoreDockSpec, homeDockSpec } = await import('../../docking.js');
 const { TIERS } = await import('../../shipyard.js');
 const { RIG } = await import('../../ship.js');
+const THREE = await import('three');
 // the boats that lie alongside: docking.js refuses the barque any berth (she anchors off, barque.js NO_MOOR), so she is not moored here
 const MOORS = TIERS.map((t, i) => i).filter((i) => !RIG[i].barque);
 const verbose = process.argv.includes('--verbose');
@@ -42,7 +43,7 @@ function run({ tier, B, H = 0, tide = false, wind = [0, 0], dtOf, secs = 120, of
   const pose = { x: cx - Math.sin(th0) * hull.zm, z: cz - Math.cos(th0) * hull.zm, heading: th0, vx: -B.nx * 0.4, vz: -B.nz * 0.4, w: 0 };
   const fit = { ...fitBerth(B, hull, pose.x, pose.z, pose.heading) };
   const M = makeFast(B, hull, fit, pose, { y: 0 });
-  const out = { M, fit, okFit: fit.ok, nan: false, lowGap: Infinity, maxStretch: 0, maxSpeed: 0, maxOff: 0, maxAlong: 0, maxYaw: 0, minPenStep: 0, penUp: false, surge: 0, n: 0, endSpeed: 0, slack: 0, taut: 0, castGap: 0, sq: 0, sqMax: 0 };
+  const out = { M, fit, okFit: fit.ok, nan: false, lowGap: Infinity, drawnGap: Infinity, maxStretch: 0, maxSpeed: 0, maxOff: 0, maxAlong: 0, maxYaw: 0, minPenStep: 0, penUp: false, surge: 0, n: 0, endSpeed: 0, slack: 0, taut: 0, castGap: 0, sq: 0, sqMax: 0 };
   let t = 0, heave = 0, roll = 0, pitch = 0, pen0 = M.pen, casted = false, gapAtCast = 0;
   for (let n = 0; t < secs; n++) {
     let dt = dtOf(n); if (n === hitchAt) dt = 0.25;
@@ -58,6 +59,7 @@ function run({ tier, B, H = 0, tide = false, wind = [0, 0], dtOf, secs = 120, of
     if (![M.x, M.z, M.th, M.vx, M.vz, M.w].every(Number.isFinite)) { out.nan = true; break; }
     if (M.pen > pen0 + 1e-12) out.penUp = true; pen0 = M.pen;
     out.lowGap = Math.min(out.lowGap, M.minGap + M.pen);               // clearance beyond what she began with
+    if (M.phase !== 'gone') out.drawnGap = Math.min(out.drawnGap, drawnGap(M, roll, pitch) + M.pen);
     out.maxSpeed = Math.max(out.maxSpeed, Math.hypot(M.vx, M.vz));
     if (casted) { out.castGap = M.minGap - gapAtCast; continue; }
     if (t > 12) {
@@ -72,6 +74,21 @@ function run({ tier, B, H = 0, tide = false, wind = [0, 0], dtOf, secs = 120, of
   out.endSpeed = Math.hypot(M.vx, M.vz) + Math.abs(M.w);
   out.end = { da: (M.x - M.xN) * B.ax + (M.z - M.zN) * B.az, dn: (M.x - M.xN) * B.nx + (M.z - M.zN) * B.nz, dth: M.th - M.thN };
   return out;
+}
+// Her side as ocean.js draws her, worked out here on its own with three.js: the group turned (-pitch, heading, roll) in the
+// order YXZ about her origin, every station at five heights, and the least distance from the face of the points that lie
+// where the face is. The hard rule must hold on this, not only on docking.js's own sums.
+const _m = new THREE.Matrix4(), _e = new THREE.Euler(), _v = new THREE.Vector3();
+function drawnGap(M, roll, pitch) {
+  const H = M.hull, B = M.berth;
+  _m.makeRotationFromEuler(_e.set(-pitch, M.th, roll, 'YXZ')).setPosition(M.x - Math.sin(M.th) * H.zm, 0, M.z - Math.cos(M.th) * H.zm);
+  let g = Infinity;
+  for (let j = 0; j < H.n; j++) for (let k = 1; k <= 5; k++) {
+    _v.set(M.side * H.b[j] * Math.pow(0.2 * k, H.p[j]), H.k[j] + (H.s[j] - H.k[j]) * 0.2 * k, H.z[j]).applyMatrix4(_m);
+    const a = (_v.x - B.ox) * B.ax + (_v.z - B.oz) * B.az; if (a < B.f0 || a > B.f1) continue;
+    const d = (_v.x - B.ox) * B.nx + (_v.z - B.oz) * B.nz; if (d < g) g = d;
+  }
+  return g;
 }
 const fixed = (fps) => () => 1 / fps;
 let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -90,6 +107,7 @@ for (const tier of MOORS) for (const [bn, B] of [['quay', quay[1]], ['jetty', je
     ok(`${tag}: could be thrown a line`, res.every((r) => r.okFit));
     ok(`${tag}: finite`, res.every((r) => !r.nan));
     ok(`${tag}: her side never passes the face`, least('lowGap') >= DOCK.hull.clear - 1e-9, `least clearance ${f3(least('lowGap'))} m`);
+    ok(`${tag}: her side as drawn (heel, pitch, skew) never passes the face`, least('drawnGap') >= DOCK.hull.clear - 1e-9, `least clearance ${f3(least('drawnGap'))} m`);
     ok(`${tag}: lines stretch under 10%`, worst('maxStretch') < 0.10, `${(worst('maxStretch') * 100).toFixed(1)}%`);
     ok(`${tag}: never fast`, worst('maxSpeed') < 2.0, `${f3(worst('maxSpeed'))} m/s`);
     ok(`${tag}: stays at her berth`, worst('maxAlong') < 0.9 + 0.35 * H && worst('maxOff') < 0.5 + 0.3 * H && worst('maxYaw') < 0.25, `along ${f3(worst('maxAlong'))} m, off ${f3(worst('maxOff'))} m, yaw ${f3(worst('maxYaw'))} rad`);

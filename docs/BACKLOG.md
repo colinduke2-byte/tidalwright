@@ -1228,7 +1228,7 @@ stands you up (she stays made fast) and holding E for 0.6 s casts off; the promp
 that grows while E is held, naming the player's bound key or the controller button (hintKey). E reaches docking.js as an edge press, so
 `docking.update(dt, t, keys)` now takes the held keys and times the hold; a guest does the same and the host does the cast-off.
 Tests: tests/dock/helm.mjs (tap, 0.3 s hold, 0.4 s mid-hold with the fill, full hold), tests/dock/dock.mjs (casts off by holding E), tests/dock/coop.mjs, tests/firsthour/steps.mjs (holds E).
-Known, not fixed: the dock.mjs clearance checks (hull 0.01 m off the dock, docking.js clearance above 0) pass or fail by the swell's phase. Plain main fails Dinghy at home:l (0.008 m) when 4.4 s are added to the game clock before each cast-off, and this change failed Classic three-master (-0.012 m) until the hold's 0.6 s was given back to the clock (dock.mjs does that). The hard rule in stepMooring keeps minGap at 0.03 m, but the drawn hull can lie up to about 0.04 m nearer; raising DOCK.hull.clear to 0.05 fixes the margin but makes one more Brigantine berth check in physics.mjs fail (it already fails 3 on main), so it was left.
+Known, not fixed: the dock.mjs clearance checks (hull 0.01 m off the dock, docking.js clearance above 0) pass or fail by the swell's phase. Plain main fails Dinghy at home:l (0.008 m) when 4.4 s are added to the game clock before each cast-off, and this change failed Classic three-master (-0.012 m) until the hold's 0.6 s was given back to the clock (dock.mjs does that). The hard rule in stepMooring keeps minGap at 0.03 m, but the drawn hull can lie up to about 0.04 m nearer; raising DOCK.hull.clear to 0.05 fixes the margin but makes one more Brigantine berth check in physics.mjs fail (it already fails 3 on main), so it was left. (Fixed in wip/p11-moorfix: see "Moored hull against the dock" below; dock.mjs no longer turns the clock back.)
 Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6 s on a controller.
 
 ## The moving origin (wip/p11-origin, Phase 11 task 1.1, 15 December 2026)
@@ -1323,3 +1323,27 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Fixed since (wip/p11-whale): makeWhale started its depth check at `worst = 0`, so a humpback never started by chance at home. It now
   starts from `-Infinity`: the rule is that the water is deeper than 14 m at all five points along the 190 m path. This changes home
   odds on purpose (the KINDS hash is unchanged). Seeded 5 x 30,000 s at home: whale starts 0 -> 70 (about 14 each), dolphins 135 -> 133.
+
+## Moored hull against the dock, and the brigantine at a short jetty head (wip/p11-moorfix, 15 December 2026)
+- Cause of the swell-phase clearance failures (dock.mjs "her hull never inside the dock", "clearance never negative"):
+  the boat drawn was not the boat the mooring held. (1) shipyard.js turns a long hull about her middle by moving her
+  origin whenever her heading changes (RIG cz); docking.js already turns her about her middle and places her, so while
+  she swung on her lines the drawn boat was shifted again, by up to about 0.02 m in a frame, toward the dock as often as away.
+  (2) stepMooring's hard rule measured only her widest line (each station's half beam at the sheer, leaned in by the
+  roll) as if she lay level, but the drawn boat is turned roll, then pitch, then heading about her origin (ocean.js, YXZ),
+  so a pitched bow or stern moves along her length, and lying a little skew that carries it across the face. (3) The rule
+  ran before ocean.js settled the frame's roll and pitch.
+- Fix: shipyard.js leaves the turn about her middle to docking.js while she is made fast (`boat.moor.on`). docking.js
+  `sideGap` measures the drawn hull itself (every station at the five heights the tests use, through the same rotations)
+  for the hard rule, `minGap` and `clearance()`, and `holdDrawn` applies the rule once more each frame on the pose ocean.js
+  actually drew (group position and rotation). DOCK.hull.clear stays 0.03.
+- The three Brigantine failures in physics.mjs (jetty head, 1.2 and 2.5 m swell): the face of a jetty head is 3.4 m long and
+  she is 24 m, but the rule treated the face as an endless line, so her quarter, lying beside the narrower walkway, was held
+  against a wall that is not there; each swell that pushed her in was stopped there and each that pushed her off kept its
+  way, and she walked off to a 0.25 rad yaw. Berths now carry `f0`, `f1` (where the face begins and ends) and the rule
+  applies only there, with her side interpolated across each corner. She now ranges 0.76 m along, 0.61 m off, 0.13 rad.
+- Tests: dock.mjs no longer turns the clock back after the cast-off hold. physics.mjs adds "her side as drawn (heel,
+  pitch, skew) never passes the face", worked out on its own with three.js; on the old code it fails 6 berths (down to
+  0.009 m for the ketch and the junk, -0.077 m for the brigantine).
+- Not modelled: the narrower walkway beside a jetty head is not a face of its own, so a long boat's quarter there is held
+  by her lines only (in these tests it stays well off it).
