@@ -18,7 +18,7 @@
 // global place (local + ORIGIN; 4096 is not a whole number of cells), so a shift of the origin moves no paw. At the home
 // origin every + ORIGIN is an exact + 0: the field is what it always was.
 import * as THREE from 'three';
-import { ORIGIN, SHIFT_STEP, wrapMod, onShift } from './origin.js';
+import { ORIGIN, onShift, nzPeriod, nzWrap } from './origin.js';
 
 export const GUST = {
   cell: 200,      // m: cell size
@@ -34,6 +34,7 @@ export const GUST = {
   smooth: 20,     // s: the wind speed the paws drift with is eased this much (weather.js puts fast gusts on the wind itself)
 };
 export const GUST_N = 16;
+export const GUST_STREAK = [0.07, 0.012];   // cells per metre across and down the paws' wind: the water's streaks inside a paw (ocean.js)
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Integer hash of a cell, a cycle and a channel: a number in [0, 1). */
@@ -54,7 +55,7 @@ export function createGusts() {
     uGustWin: { value: new THREE.Vector4(0, 0, S, GUST_N) },   // window origin x, z (m), cell size, cells across
     uGustDir: { value: new THREE.Vector3(W.dx, W.dz, 0) },     // the wind (blowing toward), how strongly the paws show
     uGustT: { value: 0 },                                      // the field's clock (the t of the last update)
-    uGustQ: { value: new THREE.Vector2() },                    // the origin across and down uGustDir, mod 4096 m (the water's streaks inside a paw)
+    uGustQ: { value: new THREE.Vector2() },                    // the origin's offset in the noise of the water's streaks inside a paw (0 at home)
   };
   // The paw of cell (i, j) at time t, into P (P.a = 0: none now).
   function paw(i, j, t) {
@@ -76,11 +77,13 @@ export function createGusts() {
     const q = 1 - (al * al + ac * ac);
     return q > 0 ? q * q : 0;
   }
-  // The origin across and down the paws' wind, mod 4096 m (uGustQ): the water's streaks inside a paw are read in that frame.
+  // The water's streaks inside a paw are a noise read across and down the paws' wind at GUST_STREAK cells per metre; uGustQ
+  // is the origin in that noise, wrapped into the lattice's period (origin.js nzWrap; exactly 0 at home).
   function originQ() {
     if (ORIGIN.x === 0 && ORIGIN.z === 0) { uniforms.uGustQ.value.set(0, 0); return; }
     const ux = Math.fround(uniforms.uGustDir.value.x), uz = Math.fround(uniforms.uGustDir.value.y);   // (as the shader has uGustDir)
-    uniforms.uGustQ.value.set(wrapMod(ORIGIN.x * uz - ORIGIN.z * ux, SHIFT_STEP), wrapMod(ORIGIN.x * ux + ORIGIN.z * uz, SHIFT_STEP));
+    const [a, b] = GUST_STREAK;
+    uniforms.uGustQ.value.set(nzWrap(Math.fround(a) * (ORIGIN.x * uz - ORIGIN.z * ux), nzPeriod(a)), nzWrap(Math.fround(b) * (ORIGIN.x * ux + ORIGIN.z * uz), nzPeriod(b)));
   }
   // The origin moved (origin.js): the paws stay where they are in the world; the window the water reads moves by (-dx, -dz).
   const offShift = onShift((dx, dz) => { uniforms.uGustWin.value.x -= dx; uniforms.uGustWin.value.y -= dz; originQ(); });

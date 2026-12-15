@@ -5,8 +5,8 @@
 // other object in the scene and the camera are moved here by hand, as the subscribers of task 2.3 will. The water's waves,
 // noise, ripples, chop, lace, rain cells and cat's-paws must not pop: the after shot must match the before shot as closely as
 // two frames of the frozen scene match each other. Two controls show what a pop looks like and that this measure sees it:
-// the same shift with the waves' phase term (uWavePh) held at 0, and with the wind-frame offsets (uOrgWq, uOrgRip, uSdOrg,
-// uSdLace, uGustQ) held at 0.
+// the same shift with the waves' phase term (uWavePh) held back, and with the look-only patterns' offsets (uNzO, uOrgRip,
+// uSdOrg, uSdLace, uGustQ) held back.
 // The before and after frames are not bit-identical even with no pop: after the shift every position is a smaller float32,
 // so the glints and the finest ripples round differently. The yardstick for "invisible" is measured, not guessed: the same
 // frame with only the camera moved 1 mm (a change no one can see, which re-rounds the same way). The shift must stay within
@@ -26,7 +26,7 @@ const frames = (n = 3) => h.page.evaluate((n) => new Promise((r) => { const f = 
 async function shiftWorld(dx, dz, hold = '') {
   return h.ev(async ([dx, dz, hold]) => {
     const tw = window.__tw, O = await import('/origin.js'), S = tw.scene, U = tw.ocean.uniforms;
-    const keep = hold ? { ph: U.uWavePh.value.slice(), q: [U.uOrgWq.value.clone(), U.uOrgRip.value.clone(), U.uSdOrg.value.clone(), U.uSdLace.value.clone(), U.uGustQ.value.clone()] } : null;
+    const keep = hold ? { ph: U.uWavePh.value.slice(), nz: U.uNzO.value.slice(), q: [U.uOrgRip.value.clone(), U.uSdOrg.value.clone(), U.uSdLace.value.clone(), U.uGustQ.value.clone()] } : null;
     O.shift(dx, dz);
     let moved = 0, own = 0;
     for (const o of S.children) {
@@ -36,7 +36,7 @@ async function shiftWorld(dx, dz, hold = '') {
     if (tw.camera.parent !== S) { tw.camera.position.x -= dx; tw.camera.position.z -= dz; }
     S.updateMatrixWorld(true); tw.camera.updateMatrixWorld(true);
     if (hold === 'phase') for (let i = 0; i < U.uWavePh.value.length; i++) U.uWavePh.value[i] = keep.ph[i];   // the old phases: a pop
-    if (hold === 'frame') [U.uOrgWq, U.uOrgRip, U.uSdOrg, U.uSdLace, U.uGustQ].forEach((u, i) => u.value.copy(keep.q[i]));
+    if (hold === 'frame') { U.uNzO.value.set(keep.nz); [U.uOrgRip, U.uSdOrg, U.uSdLace, U.uGustQ].forEach((u, i) => u.value.copy(keep.q[i])); }
     return { moved, own, origin: [O.ORIGIN.x, O.ORIGIN.z] };
   }, [dx, dz, hold]);
 }

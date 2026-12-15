@@ -72,3 +72,13 @@ export function wrapPhase(k, dx, dz) {
 
 /** v mod m in [0, m), float64 (the shaders get small offsets instead of huge global coordinates). */
 export const wrapMod = (v, m) => { const r = v % m; return r < 0 ? r + m : r || 0; };
+
+// Look-only patterns on the water (noise, textures, ripples) keep their home look bit for bit and still do not move when
+// the origin does: each one is read at local p plus an offset the CPU works out from the origin in float64 (exactly 0 at
+// home), wrapped into one period of the pattern. A noise lattice has no period of its own, so it is read on a lattice that
+// wraps every nzPeriod(s) cells, centred on 0 so that across the home sea (NZ_REACH m either way) the wrap does nothing.
+export const NZ_REACH = 16384;
+/** The lattice period (whole, even) for a noise read at frequency s cells per metre. */
+export const nzPeriod = (s) => (s ? 2 * Math.ceil(Math.abs(s) * NZ_REACH) : 2);
+/** v wrapped into [-P/2, P/2), float64; 0 stays +0. */
+export const nzWrap = (v, P) => { const r = v - P * Math.floor((v + P / 2) / P); return r || 0; };

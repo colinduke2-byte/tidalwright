@@ -1233,28 +1233,32 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 
 ## The moving origin (wip/p11-origin, Phase 11 task 1.1, 15 December 2026)
 - origin.js: `ORIGIN { x, z, seq }`, `onShift`, `shift`, `shiftTo`, `maybeShift(fx, fz, open)` (open sea only, past 6144 m
-  on an axis, the nearest multiple of 4096), `toGlobal`/`toLocal`, `REGION_FRAME`/`setRegionFrame`, `wrapPhase`, `wrapMod`.
+  on an axis, the nearest multiple of 4096), `toGlobal`/`toLocal`, `REGION_FRAME`/`setRegionFrame`, `wrapPhase`, `wrapMod`, `nzPeriod`, `nzWrap`.
   Nothing calls `maybeShift` yet: "open sea" comes from region.js (task 1.2) and the top-of-frame call goes in with the
   loader (task 2.1). At home the origin never moves.
 - Subscribers registered here: the waves' phases (module-wide `w.ph`, `uWavePh`), the ocean (mesh snap, focus, depth maps,
-  zone tint rect, rogue and spout marks, the other boats' wakes, spray.js drops and rings, the wind-frame offsets), the
+  zone tint rect, rogue and spout marks, the other boats' wakes, spray.js drops and rings, the patterns' offsets), the
   cat's-paws (window, `uGustQ`), the weather (latest strike, bolt, spindrift) and the boat (`boat.shift`: position, anchor,
   wakes, spray). The other subscribers of the plan's table (player, camera, sky, birds, fish, rogue.js, waterspouts.js ...)
   are task 2.3; `userData.twOrigin` marks the scene objects that re-centre themselves.
 - `w.ph` is a separate last term, exactly +0 at home: `tests/ship/trace.mjs new --no-gust` is IDENTICAL.
-- Wave texture: every look-only pattern read at a place on the water now repeats a whole number of times in 4096 m (noise
-  frequencies k/4096 with a lattice that wraps every k cells, `twNoiseP`; the noise texture, caustics, lanes, rain cells,
-  dive.js's underside), and the patterns in the wind's frame take float64 offsets from the CPU (`uOrgWq`, `uOrgRip`,
-  `uSdOrg` in seadetail.js, `uSdLace`, `uGustQ`, `uOrgZone`). At home the noise frequencies move by at most 0.4% (0.018 ->
-  74/4096 is the largest) and the lattice wraps, so the home sea's texture is statistically the same but not pixel-identical
-  to before; the waves, the sailing and every wind-frame pattern are unchanged at home.
+- Wave texture (reworked after the first version changed the home sea: tests/water/refract.mjs low-noon lost its reef foam
+  patches, detail 21.4 against 22.7 where main has 39.3 against 39.7): every look-only pattern keeps its frequency and
+  hash, and is read at local p plus an offset `uNzO[i]` the CPU works out from the origin in float64, wrapped into the
+  pattern's period (ocean.js `nz`, `nzAt`; 58 sites of 64). A noise lattice is read wrapped every `nzPeriod(s)` cells
+  centred on 0 (`twNoiseW`, dive.js `dvNoiseW`), which is plain twNoise across 16 km either way of home. At home every
+  offset is exactly +0, so the home sea is the same as before (refract.mjs: low-noon 39.3 / 39.7 as on main). Patterns
+  read in the wind's or the paws' frame take their offset in that frame (`uOrgRip`, `uSdOrg`, `uSdLace`, `uGustQ`,
+  `uOrgZone` as before). After a shift the offsets are float32 like any uniform: a pattern can differ by up to 0.02 of its
+  range (origin-trace measures 6.5e-4 on its points).
 - Weather cells are sampled region-local (local + ORIGIN - REGION_FRAME); waterspouts.js gets cells in local metres. Only
   task 3.2's route fronts will be global.
 - Outside the brief's files (minimal): seadetail.js (`uSdOrg`), spray.js (`shift`), regions/modules.js (one line: origin.js is global).
 - Not done here: zone tint per region (2.5); the sea's look far from home at float32 (instance matrices, terrain) is 2.3/2.5.
 - Screenshot check (tests/region/origin-shot.mjs, SwiftShader, 960 x 540, sea = lower half, share of pixels off by > 8
-  levels): shift from home 0.364% (mean 0.19) against 0.299% for moving the camera 1 mm: passes. Shift from far out 0.396%
-  (mean 0.16) against 0.162% for 1 mm: FAILS the test's own "at most twice the 1 mm move" rule (limit 0.323%). The excess is
+  levels; after the offset rework): shift from home 0.316% (mean 0.18) against 0.196% for moving the camera 1 mm: passes.
+  Shift from far out 0.371% (mean 0.15) against 0.156% for 1 mm: FAILS the test's own "at most twice the 1 mm move" rule
+  (limit 0.313%). The excess is
   speckle on the deck under the helm camera and the water beside the hull (float32 rounding of the boat and camera, which
   move from 6300 m to 1900 m out); at 3x zoom before and after cannot be told apart. A real pop (the phase or the wind-frame
   offsets held back) is 55-78%. Left failing on purpose rather than loosening the rule after seeing the number.

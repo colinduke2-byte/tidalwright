@@ -11,7 +11,7 @@
 // Prints `ALL PASS` or FAIL lines (exit 1).
 const THREE = await import('three');
 const { SHARED } = await import('../../shared.js');
-const { createOcean, createBoat } = await import('../../ocean.js');
+const { createOcean, createBoat, NZ_O, nzSites } = await import('../../ocean.js');
 const O = await import('../../origin.js');
 const { createGusts } = await import('../../gusts.js');
 const { weatherSample, createWeather } = await import('../../weather.js');
@@ -80,7 +80,8 @@ function run({ local, gust, autoTrim, driveMult }) {
   const ph = ocean.uniforms.uWavePh.value;
   ok('w.ph is exactly 0 at home', ph.length === 8 && ph.every((v) => v === 0 && !Object.is(v, -0)), JSON.stringify(ph));
   const u = ocean.uniforms;
-  ok('origin offsets are 0 at home', [u.uOrgWq.value, u.uOrgRip.value, u.uSdLace.value, u.uSdOrg.value].every((v) => v.toArray().every((x) => x === 0)));
+  ok('origin offsets are 0 at home', [u.uOrgRip.value, u.uSdLace.value, u.uSdOrg.value].every((v) => v.toArray().every((x) => x === 0)));
+  ok('the look-only patterns\' offsets (uNzO) are exactly +0 at home', u.uNzO === NZ_O && nzSites().length > 20 && Array.from(NZ_O.value).every((x) => x === 0 && !Object.is(x, -0)), `${nzSites().length} sites`);
   O.shiftTo(131072, -40960);
   ok('w.ph in [0, 2 pi) away from home', ph.every((v) => v >= 0 && v < Math.PI * 2) && ph.some((v) => v > 0));
   // heightAt at local (x, z) with the origin at O equals heightAt at global (x + O) with the origin at home (to float64 rounding)
@@ -91,6 +92,50 @@ function run({ local, gust, autoTrim, driveMult }) {
   pts.forEach(([x, z], i) => { worst = Math.max(worst, Math.abs(local[i] - ocean.heightAt(x + 131072, z - 40960, 37.5))); });
   ok('heightAt: local + w.ph = global, within 1e-9 m', worst < 1e-9, `worst ${worst.toExponential(2)} m`);
   ocean.offShift();
+}
+// 2b. The look-only patterns (ocean.js nz, nzAt): at home twNoiseW is twNoise exactly, and after any shift every pattern
+// reads the same at a global place (the offsets in uNzO make up for the origin, wrapped into each pattern's period).
+{
+  const fr = Math.fround;
+  const hash = (x, y) => { let a = (x * 0.1031) % 1, b = (y * 0.1031) % 1, c = a; a = a < 0 ? a + 1 : a; b = b < 0 ? b + 1 : b; c = a;
+    const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return (((a + b) * c) % 1 + 1) % 1; };
+  const sm = (f) => f * f * (3 - 2 * f);
+  const lat = (x, y, P) => {   // twNoiseW in float64; P = null: twNoise
+    let i = Math.floor(x), j = Math.floor(y); const fx = sm(x - i), fy = sm(y - j);
+    if (P) { i -= P[0] * Math.floor((i + 0.5 * P[0]) / P[0]); j -= P[1] * Math.floor((j + 0.5 * P[1]) / P[1]); }
+    let i1 = i + 1, j1 = j + 1; if (P) { if (i1 >= 0.5 * P[0]) i1 -= P[0]; if (j1 >= 0.5 * P[1]) j1 -= P[1]; }
+    const m = (u, v, t) => u + (v - u) * t;
+    return m(m(hash(i, j), hash(i1, j), fx), m(hash(i, j1), hash(i1, j1), fx), fy);
+  };
+  // (a boat, so that her wakes' patterns are registered too; the dive view's are added when it is built, in the browser)
+  const sc0 = new THREE.Scene(), oc = createOcean(sc0), bt = createBoat(sc0, oc, { groundAt: () => -30, spawn: { x: 0, z: 0, heading: 0 } });
+  bt.offShift(); oc.offShift();
+  const sites = nzSites();
+  // at home, inside the reach, the wrapped lattice is the plain one
+  let same = 0, n = 0;
+  for (const st of sites) {
+    if (!Number.isInteger(st.Pa) || st.Pa !== O.nzPeriod(st.a) || !st.a || !st.b) continue;
+    for (const [x, z] of [[0.3, -0.7], [5123.4, -7990.1], [-7999.5, 7999.25], [15000.2, -16000.9]]) {
+      n++; same += lat(x * st.a, z * st.b, [st.Pa, st.Pb]) === lat(x * st.a, z * st.b, null);
+    }
+  }
+  ok('twNoiseW is twNoise across the home sea (16 km either way)', n > 40 && same === n, `${same} of ${n}`);
+  // shifted: each pattern reads the same at a global place with the origin at home, at A and at B
+  const TAU = Math.PI * 2, wd = oc.uniforms.uWindDir.value, WX = fr(wd.x), WZ = fr(wd.y);
+  const isLat = (st) => Number.isInteger(st.Pa) && st.Pa === O.nzPeriod(st.a) && st.a > 0 && st.b > 0;
+  const val = (st, i, X, Z, ox, oz) => {   // site i at global (X, Z) with the origin at (ox, oz), as the shader reads it
+    let x = X - ox, z = Z - oz;
+    if (st.frame === 'wind') [x, z] = [x * WZ - z * WX, x * WX + z * WZ];   // the shader's wq: across, along the wind
+    const u = fr(st.a) * x + NZ_O.value[i * 2], v = fr(st.b) * z + NZ_O.value[i * 2 + 1];
+    return isLat(st) ? lat(u, v, [st.Pa, st.Pb]) : Math.cos(TAU * u / st.Pa) + Math.cos(TAU * v / st.Pb);   // a texture (1), a ripple (2 pi), the lace (its tile)
+  };
+  const pts = [[131082.25, -40980.5], [134072.75, -39460.125], [128571.5, -45000.25]];
+  const read = (ox, oz) => { O.shiftTo(ox, oz); return sites.map((st, i) => pts.map(([X, Z]) => val(st, i, X, Z, ox, oz))); };
+  const r0 = read(0, 0), r1 = read(131072, -40960), r2 = read(139264, -49152);
+  O.shiftTo(0, 0);
+  let worst = 0;
+  r0.forEach((row, i) => row.forEach((v, k) => { worst = Math.max(worst, Math.abs(v - r1[i][k]), Math.abs(v - r2[i][k])); }));
+  ok('every look-only pattern reads the same at a global place after a shift (offsets in float32, as the GPU has them)', worst < 2e-2, `worst ${worst.toExponential(2)} over ${sites.length} sites`);
 }
 // 3. The cat's-paws are hashed by global place: the same field before and after a shift.
 {
