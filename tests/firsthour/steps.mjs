@@ -47,13 +47,13 @@ const goTo = (id, near = null) => ev(({ id, near }) => {   // stand at an intera
 }, { id, near });
 
 try {
+  await page.evaluate(() => { window.__tw.noRender = true; });   // the menus work undrawn; drawn, a software frame takes seconds and the offer's 1.2 s of play took minutes
   ok('New game takes a real click', await realClick('[data-act="new"]'));
   ok('the character maker opens', await waitFor(() => !!window.__tw.charLooks?.isOpen, 20000));
   ok('Set sail takes a real click', await realClick('.twk-panel [data-act="done"]'));
   ok('the guide is offered', await waitFor(() => window.__tw.firstHour.offering, 30000));
   ok('"Show me the ropes" takes a real click', await realClick('.twfh-offer [data-fh="guided"]'));
   ok('step 1 is steer', await step() === 'steer');
-  await page.evaluate(() => { window.__tw.noRender = true; });
 
   // 1 steer, 2 trim: the steering and sheet keys
   const steerKey = await ev(() => (window.__tw.boat.twa > 0 ? 'KeyD' : 'KeyA'));
@@ -102,7 +102,7 @@ try {
   ok('sell: standing at the fish stall', await goTo('market'));
   await page.keyboard.press('KeyE');
   ok('sell: E opens the market', await waitFor(() => !!window.__tw.market?.isOpen, 10000));
-  ok('sell: "Sell everything" takes a real click', await realClick('[data-act="sell-all"]') || await realClick('[data-act="sell-one"]'));
+  ok('sell: "Sell everything" and its Confirm take real clicks', (await realClick('[data-act="sell-all"]') && await realClick('[data-act="confirm-all"]')) || await realClick('[data-act="sell-one"]'));   // (Sell everything asks first)
   ok('sell: the sale moves it on', await leaves('sell', 20000) && await step() === 'mark');
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.market?.isOpen, 5000);
 

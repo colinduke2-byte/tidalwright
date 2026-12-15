@@ -112,6 +112,17 @@ never deeper into anything than its own script put it. Browser tests run with th
 | `shots.mjs on whale-boat,dolphins,bow,whale-under,bow-under` | Screenshots into `p4shots/avoid/`; `whale-under` and `bow-under` are a diver's view of her hull with a whale or a bow-riding pod passing it |
 | `hits.mjs`, `spawn.mjs` | Spear, hook and sonar hits (sealife.fishNear and critters.spearNear) are where the animal is drawn; life-system whales are not spawned inside one another |
 
+## The guided first hour (`tests/firsthour/`)
+
+| File | Kind | What it shows |
+|---|---|---|
+| `rules.mjs` | node (`--import ./tests/zone/on-index.mjs`) | keys from the live Controls table, prompts under 12 words in sentence case, actions done early, skip and finish ending alike, the gifts once |
+| `steps-node.mjs` | node (`--import ./tests/avoid/register.mjs`) | every step through the real createFirstHour with plain objects: waits on a near miss, moves on, says its line once |
+| `guided.mjs` | browser | the offer card and the first step with real clicks and keys |
+| `skip.mjs` | browser | "I know my way around": the gifts, no coins, no hint |
+| `steps.mjs` | browser, long | all fifteen steps with the game's keys; long sails are placed as tests/dock/dock.mjs does |
+| `play.mjs` | browser, long | a play-through from New game to the first sale, played from what a player sees (the wind, the sail hint, the float, the prompt line); prints each step's prompt with game and wall seconds, writes `record.json` and one picture per step to the folder given (`TW_NO_SHOTS=1` for timings only). The bite wait is shortened with `fishing.debug.fastBite` unless `TW_REAL_BITE=1`; if its helmsman cannot bring her alongside the jetty it says FAIL and places her, so the sale is still checked. |
+
 ## Lint for the tests themselves (`tests/lint/tests-lint.mjs`)
 
 `node tests/lint/tests-lint.mjs` (node only, no browser, no hook, about a second) scans every `.mjs` and `.js` file under `tests/` for the patterns that hide a real failure, prints `file:line  rule  text` for each, and exits 1 if there is any. Run it before committing a test. It also checks itself against small samples on every run.
