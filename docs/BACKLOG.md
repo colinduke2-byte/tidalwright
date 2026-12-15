@@ -911,6 +911,21 @@ Left, for Colin to decide:
   home); their sails swing on pivots, so merging them needs the same kind of copy. Not done here.
 - Check owed on Colin's PC: the full `tests/perf/views.mjs demo-check-yard3full --query=yard=3full` run; sail damage
   (tears, wear) still shows on the sails of a bigger boat; the sails fading when the camera comes close.
+- Review fixes (wip/p9-sailbatch2, 15 December 2026):
+  - The sail emblem and number were not drawn on any boat with more than one sail: flags.js hooked the mainsail's own
+    material, which is on no layer. It now hooks the batch's material (its own program key) and paints the badge only where
+    aSailMain is 1, the mainsail's vertices (ship.js markSailBatchMain). A boat with one sail is as before.
+  - The copy ran in onBeforeRender and onBeforeShadow, but three r160 uploads a mesh's buffers before those hooks, so it
+    reached the screen a frame late (and a frame missing after a refit). syncSailBatch now runs once a frame at the end of
+    drawExtraRig (which every driver of a refitted model calls after shaping its sails: shipyard.js, traders.js
+    driveNear, shipsboat.js) and once at the end of refitBoatModel; the render hooks are gone. The batch is hidden when
+    every sail is, and nothing is uploaded when nothing moved.
+  - The headsails come last in the batch, then the topsails before them, the sails on the masts first: the order three
+    sorted them in from the camera aft of her, which is how the faded rig blends. The batch takes no raycasts.
+  - Interface: makeSailBatch(sails, LOOK) and syncSailBatch(mesh) keep their arguments. Changed: the batch no longer syncs
+    itself when drawn, so a model that is not driven through drawExtraRig must call syncSailBatch after shaping its sails;
+    syncSailBatch returns whether anything changed and sets the batch's visible; new markSailBatchMain(mesh, sail).
+  - home-helm yard=3full still 381 calls (main 311, shadow 51, mirror 17).
 
 ## Spear test picks a spearable fish (wip/p9-spearfix, 15 December 2026)
 - tests/dive/spear-main.mjs picked the first bony fish, which could be an aquarium fish that only the hand net takes. Since c66f55b the spear ignores those, so the crosshair never locked. The test now skips `handNetOnly` species. The game was right; nothing in the check was loosened.

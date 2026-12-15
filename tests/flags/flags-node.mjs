@@ -70,6 +70,17 @@ for (let tier = 0; tier < Y.TIERS.length; tier++) {
   const b = fl.debug.badge, m = fl.debug.measured;
   ok(`${id}: the sail badge is measured on her mainsail and fits inside it`, !!(b && m && b.w > 0.15 && b.h > 0.15 && b.y - b.h / 2 >= F.N.badgeLo * m.luff - 1e-6 && b.y + b.h / 2 <= F.N.badgeHi * m.luff + 1e-6
     && b.x + b.w / 2 <= m.foot + (m.top - m.foot) * ((b.y + b.h / 2) / m.luff) + 1e-6 && b.x - b.w / 2 >= 0 && fl.debug.emblemOn === 1), { b, m });
+  // the badge is drawn by what draws her mainsail: on a boat whose sails are one mesh (ship.js makeSailBatch) the batch's
+  // material, on the mainsail's vertices only (the sail's own material is on no layer there and never drawn)
+  { const B = model.sailBatch, main = fl.debug.mainSail(), part = B && B.userData.sailParts.find((p) => p.s === main), mat = fl.debug.emblemMaterial;
+    if (part) {
+      const a = B.geometry.attributes.aSailMain.array, ones = a.reduce((n, x) => n + (x === 1), 0), onMain = a.subarray(part.v0, part.v0 + part.n).every((x) => x === 1);
+      const sh = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' };
+      mat.onBeforeCompile(sh, null);
+      ok(`${id}: the badge is drawn through the sails' batch, on her mainsail only`, mat === B.material && main.layers.mask === 0 && B.layers.isEnabled(0) && ones === part.n && onMain
+        && sh.fragmentShader.includes('uEmbOn > 0.5 && vSailMain > 0.5') && sh.uniforms.uEmbOn && sh.uniforms.uEmbOn.value === 1 && B.material.customProgramCacheKey() !== main.material.customProgramCacheKey(), { ones, n: part.n, same: mat === B.material });
+    } else ok(`${id}: the badge is drawn by her one sail's own material`, !!main && mat === main.material && main.layers.isEnabled(0));
+  }
   // the burgee
   if (F.burgeeFlies(tier)) ok(`${id}: her burgee flies, over her rig`, model.burgee.scale.x > 0.5 && model.burgee.position.y > 4, model.burgee.position.toArray().map((q) => +q.toFixed(2)));
   // the signal flags at anchor with the sails down, struck under sail

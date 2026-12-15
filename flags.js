@@ -15,7 +15,7 @@
 // Data-driven: where each thing goes is measured on the boat as built (her rig's parts, rays at her hull, her gear), so a new
 // boat takes them without code. RIG[tier].flags = { carving: false, ... } turns a thing off for a boat.
 import * as THREE from 'three';
-import { RIG, makeBatch } from './ship.js';
+import { RIG, makeBatch, markSailBatchMain } from './ship.js';
 import { TIERS, lookPanels } from './shipyard.js';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { boatFactor, railAt, deckY } from './boatlooks.js';
@@ -429,7 +429,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
 
   // ───────── the sail emblem and number: the mainsail's own shader draws them ─────────
   const embU = { uEmbOn: { value: 0 }, uEmbTex: { value: null }, uEmbCol: { value: new THREE.Color('#22324d') }, uEmbDim: { value: new THREE.Vector3(1, 0, 1) }, uEmbBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
-  let embMesh = null, embKey = '', embTex = null, embMeasured = false;
+  let embMesh = null, embKey = '', embTex = null, embMeasured = false, embMat = null;
   function mainSail(tier) {
     const G = RIG[tier]; if (!G || !G.masts || !G.masts.length) return null;
     // the tallest mast that sets a fore-and-aft sail on a boom (a square-rigged mast has none: the brig's and the barque's
@@ -442,23 +442,31 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     }
     return null;
   }
+  // The emblem is painted by the cloth's shader. A boat whose sails are drawn as one mesh (ship.js makeSailBatch: every boat
+  // with more than one sail) draws it through the batch's material, on the vertices of this sail only (aSailMain); the
+  // sail's own material is on no layer there and never drawn. A boat with one sail draws it with that sail's material.
+  // Returns the material that draws it.
   function hookSail(mesh) {
-    const mat = mesh.material; if (mat.userData.flagsEmb) return;
-    const base = mat.onBeforeCompile;
+    const B = model.sailBatch, batched = !!(B && B.userData.sailParts.some((p) => p.s === mesh));
+    if (batched) markSailBatchMain(B, mesh);
+    const mat = batched ? B.material : mesh.material; if (mat.userData.flagsEmb) return mat;
+    const base = mat.onBeforeCompile, gate = batched ? 'uEmbOn > 0.5 && vSailMain > 0.5' : 'uEmbOn > 0.5';
     mat.onBeforeCompile = (sh, r) => {
       base.call(mat, sh, r);
       Object.assign(sh.uniforms, embU);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEmbOn;\nuniform sampler2D uEmbTex;\nuniform vec3 uEmbCol;\nuniform vec3 uEmbDim;\nuniform vec4 uEmbBox;')
         .replace('diffuseColor.rgb = mix(diffuseColor.rgb, uBand, twBand);', `diffuseColor.rgb = mix(diffuseColor.rgb, uBand, twBand);
-        if (uEmbOn > 0.5) {   // flags.js: the badge, in metres on the cloth (up the luff, out from it), read right way round from both sides
+        if (${gate}) {   // flags.js: the badge, in metres on the cloth (up the luff, out from it), read right way round from both sides
           float eh = vSail.x * uEmbDim.z, ec = mix(uEmbDim.x, uEmbDim.y, vSail.x), ex = vSail.y * ec;
           vec2 euv = vec2((ex - uEmbBox.x) / uEmbBox.z + 0.5, (eh - uEmbBox.y) / uEmbBox.w + 0.5);
           if (gl_FrontFacing) euv.x = 1.0 - euv.x;
           if (euv.x > 0.0 && euv.x < 1.0 && euv.y > 0.0 && euv.y < 1.0) diffuseColor.rgb = mix(diffuseColor.rgb, uEmbCol, texture2D(uEmbTex, euv).a);
         }`);
     };
-    mat.customProgramCacheKey = () => 'ship-sail-emblem';
+    // its own program: the key it had (damage.js may have added '|dmg') plus the emblem's
+    const ck = mat.customProgramCacheKey; mat.customProgramCacheKey = function () { return (ck ? ck.call(this) : this.type) + (batched ? '|sails-emblem' : '|sail-emblem'); };
     mat.userData.flagsEmb = true; mat.needsUpdate = true;
+    return mat;
   }
   /** Measures the main as shaped now (m): the foot, the head's chord, the luff; null while she is unshaped. */
   function measureSail(mesh) {   // (in the boat's frame: a sail's pivot may be scaled to her mast)
@@ -503,7 +511,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     if (mesh !== embMesh) { embMesh = mesh; embMeasured = false; embKey = ''; }
     embU.uEmbOn.value = 0;
     if (!on || !mesh) return;
-    hookSail(mesh);
+    embMat = hookSail(mesh);
     if (!embMeasured) {   // measured once she is under full sail, unreefed (a furled or reefed sail is not the whole cloth)
       if (!(st.hoist > 0.97 && !(st.reefF > 0.005))) return;
       const m = measureSail(mesh); if (!m) return;
@@ -617,7 +625,7 @@ export function createFlags({ state, boat, yard, net = null, w = null, tools }) 
     triangles: () => [solid, signal].reduce((n, q) => n + (q ? q.geometry.attributes.position.count / 3 : 0), 0),
     /** Tests and previews: choose and pay for everything at once on the boat being shown (free; no panel needed). */
     giveAll(look) { const tier = shownTier(), B = boatRec(tier); for (const k of FLAG_KEYS) { const i = clampI(look[k], FLAGS[k].opts.length); if (!i) { delete B.look[k]; continue; } (B.paid[k] || (B.paid[k] = [])).includes(i) || B.paid[k].push(i); B.look[k] = i; } },
-    debug: { why, lastLine, get carveMade() { return carveMade; }, get bowMade() { return bowMade; }, get badge() { return lastBadge; }, get emblemOn() { return embU.uEmbOn.value; }, get measured() { return embMeasured; }, badgeBox, signalNow: () => buildSignal(shownLook, drawnTier), get stowedFor() { return stowedFor; }, mainSail: () => mainSail(drawnTier) },
+    debug: { why, lastLine, get carveMade() { return carveMade; }, get bowMade() { return bowMade; }, get badge() { return lastBadge; }, get emblemOn() { return embU.uEmbOn.value; }, get emblemMaterial() { return embMat; }, get measured() { return embMeasured; }, badgeBox, signalNow: () => buildSignal(shownLook, drawnTier), get stowedFor() { return stowedFor; }, mainSail: () => mainSail(drawnTier) },
   };
   const baseUpdate = yard.update; yard.update = (dt, t) => { baseUpdate(dt, t); update(dt); };   // after the shipyard, the deck looks and ownership
   yard.flags = api;
