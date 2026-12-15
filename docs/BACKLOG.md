@@ -2343,3 +2343,27 @@ overnight, sails back next day).
   Join the fleet. A guest put on a deck by Join the fleet on a boat without a limit still holds no place in the host's book (as in
   Phase 11). A fleet watch on the outrigger with more than two players would leave the others in the water (voyage.js asks everyone
   near): the outrigger task or the lead should decide whether the watch should refuse first.
+
+## Phase 12 task 2.1 follow-up: is the Blue Edge visible? (wip/p12-reef-look)
+
+- Orientation: the Long Reef's seaward side is +x (east). A diver east of the face looking west (270 degrees) looks at it. The
+  face is only a wall below about 40 m (u 235 to 400 across the reef drops from -40 to -335 m); at 15 m and 28 m you are over the
+  front slope and the terrace, which are gentle.
+- Why the reef reads as dark blue at 25 to 60 m, most to least:
+  1. The shared underwater light (shared.js `uwAbs`, driven by dive.js): sunlight on surfaces falls by exp(-depth x (0.14, 0.05,
+     0.016)) per metre, so at 28 m red is about 2 %, green 25 %, blue 64 %, and at 40 m red is gone. Home coral at the same depth
+     (Twilight plates, the needles at 28 to 33 m) looks the same. With the absorption switched off in a test, the coral, fans and
+     rock show their colours. This is the game's look, not a region bug, and dive.js is unchanged. The dive light brings colour
+     back.
+  2. The region reef was sparse near the diver (fixed here): band cover is raised (front 3.6 to 9, terrace 2 to 6, edge 3 to 7,
+     crest, Ringwater and the Gate about doubled), and the far colour lumps keep more of the coral's own colour (they read as bare
+     rock up close). The busiest view stays at 161 k triangles and 31 calls, within the dressing's share.
+  3. bluewater.js is not a cause at these places: at 25 m on the terrace its blend is 0; at 40 m by the face it is 0.74 but the
+     camera is below the veil, so the veil is hidden. Shots with blue water forced off match. Over the drop at 15 m the veil
+     sits at -75 m and hides only the deep face, which is near black there anyway. No bluewater.js change.
+- The glowing squares (also at home: the home wall and the 28 to 33 m home sites show them): with bloom off they are solid
+  saturated squares, so they come from the scene and bloom only spreads them. Hiding the region reef's coral meshes removes all of
+  them (18126 saturated pixels to 0 over three frames); no single coral mesh is the source (hiding any one of them lowers the count
+  but does not clear it). A node scan of every drawn mesh finds no NaN or zero normal, NaN position, NaN matrix or colour, or flat
+  instance axis. The likely cause is a non-finite value in the coral material's shading on this software renderer, which bloom
+  blows up into a square, but that is not proven. Left open: it needs a check on a real GPU and a float readback of the scene.

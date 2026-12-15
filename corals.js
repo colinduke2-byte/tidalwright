@@ -1819,7 +1819,7 @@ export function createRegionReef(zone, ctx, plan) {
     const lumpAt = (x, z, g) => {
       bandWeights(P, B, -g, W); W.grass = 0; W.pen = 0;   // (sea grass and pens are no colour patch)
       const key = pickW(W, r()); if (!key) return;
-      const pal = P.pal[key] ?? P.pal.encrust; lumpC.copy(pal[(r() * pal.length) | 0]).lerp(rockC[0], 0.25 + 0.2 * r()).multiplyScalar(0.92);
+      const pal = P.pal[key] ?? P.pal.encrust; lumpC.copy(pal[(r() * pal.length) | 0]).lerp(rockC[0], 0.1 + 0.12 * r());   // (mostly the coral's own colour: up close a patch must not read as bare rock)
       const nn = normal(x, z, g), s = 0.9 + r() * 1.5;
       F.lump[0].push({ x, y: g - 0.05, z, ux: nn.x, uy: nn.y, uz: nn.z, ry: r() * TAU, s, sx: s, sy: s * (0.6 + r() * 0.5), sz: s * (0.7 + r() * 0.5), sink: 0, c: lumpC.clone() });
     };
