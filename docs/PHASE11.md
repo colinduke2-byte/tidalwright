@@ -2,8 +2,10 @@
 
 Written 15 December 2026 from docs/PHASES.md, docs/TECH.md (sections 5, 6, 11, 13) and the code on main. Two rules hold
 through every task:
+- Phase 10 (early access) merges before Phase 11 starts; this plan builds on its save-migrate.js ladder;
 - the home sea becomes region 0 without a change to atlas.js, islands/ or islands-extra/;
-- `tests/ship/trace.mjs new --no-gust` prints IDENTICAL after every merge.
+- `tests/ship/trace.mjs new --no-gust` prints the string IDENTICAL after every merge. The gate is that string, not the
+  exit code: the script exits 0 for any difference under 1e-9 (trace.mjs:80), which would let a small drift through.
 
 ## 0. The code today
 - **Layout:** atlas.js is one 16 km sea (`WORLD_HALF`, `ISLANDS`, `ZONES`, `CLIMATE`). 53 modules import it, and about
@@ -19,9 +21,12 @@ through every task:
 - **Sea:** ocean.js snaps the water mesh to the focus (`GRID_SNAP 8`). The Gerstner set (`WAVES`, `STORM_WAVES`) has
   phase `k·(d·p) − ωt` in absolute coordinates, both on the CPU (`solveSource`, `heightAt`) and in GLSL. gusts.js hashes
   200 m cells by place. weather.js `cellAt` runs fronts across `WORLD_HALF`.
-- **Saves:** `SAVE_VERSION = 1`. index.html `state.writeWorld` stores `g.world.boat/player` in world metres. map.js keeps
+- **Saves:** `SAVE_VERSION = 1` on main (state.js:8). Phase 10 raises it to 2 and adds save-migrate.js with a `STEPS` ladder.
+  index.html `state.writeWorld` stores `g.world.boat/player` in world metres. map.js keeps
   `g.explored` (a 50 m fog grid over ±8 km).
-- **Co-op:** remote-players.js `pl.x/y/z` are world metres; net.js clamps untrusted numbers to 1e6.
+- **Co-op:** remote-players.js `pl.x/y/z` are world metres; net.js clamps untrusted numbers to 1e6. Other world-metre
+  payloads ride the wire too: crew.js:803, weather.js:507-508 (rogue and spout snapshots), index.html:686 and 817
+  (`sharedW`), shipyard.js:649 (flares), birding.js:573, coophome.js:227 and rescues.js:502.
 
 JavaScript and three.js's model-view matrices are float64. Precision is lost only where world positions reach the GPU as
 float32: tile vertex buffers, instance matrices (birds.js, schools.js, lod.js) and shaders reading world position (the
@@ -36,6 +41,7 @@ regions/<id>/region.js  export default {
   kinds: { [kind]: () => import('./islands/<kind>.js') },    // the islands/ contract: build, buildFar, shape
   seabed(x, z) /* optional */, look: { tint, haze, sky, landfall },
   life: { species, birds, pelagicSpots, schools }, people, story, discs, recipes,
+  warm(),                                                    // the package's hidden materials, for prewarm.js
   approaches: [{ id, x, z, name }],                          // harbours a voyage aims for
   systems: () => import('./systems.js') }                    // install(ctx) -> { update, hide, dispose }
 ```
@@ -46,9 +52,11 @@ regions/<id>/region.js  export default {
   `zones()` and `zoneAt()`.
 - **Module classes:** every module is one of three kinds.
   - *Generic* modules read region.js: ocean, weather, birds, sealife, schools, pelagic, fishing, map, travel, encounters,
-    sharks, critters and terrain.
-  - *Home-bound* modules are gated: the main loop skips their `update` and calls `hide()` away from home. They keep
-    atlas.js. They include town, villagers, guides, quests, tavaren, lighthouse, kelpforest and glowbays.
+    sharks, critters, zones and terrain. Eleven generic modules import atlas.js today, and zones.js caches at load
+    (`ZG` zones.js:47, `WZ` zones.js:114).
+  - *Home-bound* modules are gated by region: the main loop skips their `update` and calls `hide()` away from home, but
+    `hide()` alone is not enough (see "The hidden home" below). They keep atlas.js. They include town, villagers, guides,
+    quests, tavaren, lighthouse, kelpforest and glowbays.
   - *Global* modules ignore regions: state, journal, achievements, settings and net.
   Task 1.2 writes the full table and adds the lint `tests/region/atlas-imports.mjs`.
 - **Proving ground (`regions/test/`):** a dev-only region (`?region=test`) at `at {98304, −40960}`, about 106 km out.
@@ -60,20 +68,35 @@ regions/<id>/region.js  export default {
 region's id.
 1. **Fetch (no frame cost):** the loader calls `import()` on the package, its `kinds` and its `systems` when a planned
    destination is within 40 km.
-2. **Warm:** prewarm.js dry-draws the package's hidden materials, one a frame, still at sea.
-   `tests/perf/hitch-path.mjs` gains a crossing leg in which no program may compile after warming.
-3. **Arrive:** at `half + 4000` m from the region centre (beyond the haze and the landproxy `REACH`), the loader calls
+2. **Warm:** prewarm.js is a one-shot `prewarmGame` today (prewarm.js:39), and island materials exist only after an island
+   builds (world.js:766). The package contract gains `warm()`, and prewarm.js gains a call that dry-draws it, one material
+   a frame, still at sea. `tests/perf/hitch-path.mjs` gains a crossing leg in which no program may compile after warming.
+3. **Arrive:** at the package's largest island edge plus 7500 m from the region centre, the loader calls
    `origin.shiftTo(pkg.at)` and then `world.setRegion(pkg)`. That rebuilds `Islands.list` and `createField` from the
-   package and sends the old tile roots to a dispose queue. The existing `tiles.update` and `islands.update` build the
-   new region in their usual slices. landproxy.js, map.js and weather.js hear `onRegionChange`.
+   package and sends the old tile roots to a dispose queue. The ring follows the island edge, not `half`: Whalebone's edge is
+   6203 m, landproxy `REACH` is 6500 (landproxy.js:17) and `buildFar` runs inside 7000 (world.js:750), so 7500 clears all
+   three. The existing `tiles.update` and `islands.update` build the new region in their usual slices. landproxy.js, map.js and weather.js hear `onRegionChange`.
 4. **Leave:** the loader calls `world.setRegion(OPEN)`. `regions/open/` has no islands, a deep floor and the `deep`
    tint. The dispose queue runs 1 ms a frame, one island `dispose()` a step. Driftwood Key stays built and hidden, as
    past `HOME_HIDE` today; task 4.3 measures its memory.
 
-**Fitting the time-sliced builders:** task 1.4 turns `FRAME_WORK` into one ledger. `frameBudget.begin(6)` runs at the top
-of the frame, then each builder calls `frameBudget.take(ownMs)`: world.js, corals.js, kelpforest.js, landproxy.js,
-town.js, guides.js and island-life.js. The loader is one more taker (1 ms) and waits while `islands.stats.loading` is
-set. This also closes BACKLOG's "one shared build budget".
+**The hidden home (task 2.2):** Driftwood Key stays built, so it must stop acting as the world while the boat is away.
+- world.js:649 hides the Key by distance from local zero, so after an arrival it would reappear at the region centre. The
+  test becomes "region is home and the focus is near the Key".
+- `groundAt` (world.js:105) keeps `REEF_PLAN` and still answers home heights. It switches with the region.
+- About 20 interactable modules and 13 map-place and obstacle sites hold home coordinates. 2.1 and 2.2 gate them by
+  region; `hide()` is only the visual half. The gate test fails on any home-bound module still answering away from home.
+
+**Fitting the time-sliced builders:** task 1.4 turns `FRAME_WORK` into one ledger.
+- **Shape:** `frameBudget.begin(6)` runs at the top of the frame (so it touches index.html), then each builder calls
+  `frameBudget.take(ownMs)`. The loader is one more taker (1 ms) and waits while `islands.stats.loading` is set. This also
+  closes BACKLOG's "one shared build budget".
+- **Limits:** slices are not pre-emptive: a step cannot be interrupted (world.js:775; corals.js:1492 runs 5 ms steps), and
+  `sliceMs` floors at 1 ms (lod.js:83). So the ledger records the actual spend per taker, not the grant. Takers run in a
+  fixed priority order, and one starved for 30 frames goes first (the starvation rule).
+- **Takers:** world.js, corals.js, kelpforest.js, landproxy.js, town.js, guides.js (closure clock `clockFor`, guides.js:443),
+  island-life.js (`newPace`, island-life.js:1648), and the slicers the first list missed: reef.js:1733, zones.js:274 and
+  :1095, reef-life.js:2131 and :2168, map.js:251, critters.js:1711, terrain.js:809 and shore.js:593.
 
 ## 3. Moving origin
 **origin.js (new):** `ORIGIN = { x, z, seq }` (float64), with `toGlobal()`, `shift(dx, dz)` and `onShift(fn)`.
@@ -84,6 +107,12 @@ set. This also closes BACKLOG's "one shared build budget".
   multiple of 4096. The shift runs at the top of the frame, before `weather.update` and `boat.update`.
 - Anything that stores a position subtracts the shift. Anything hashed by place (gusts, pelagic cells, weather fronts)
   reads global coordinates, because 4096 is not a multiple of their 200 m cells.
+- Weather cells run within ±11 km of global zero (weather.js:38, :57). Cells sample region-local; only voyage fronts are
+  global.
+- **Wave-texture noise:** `twNoise` (ocean.js:308-311, used to ocean.js:973) is an aperiodic hash of world `p`, and its
+  texture scale 538 is fractional at 4096. dive.js:105 and surf.js:166 and :202 duplicate the wave phase with no
+  `uWavePh`. Task 1.1 gives all of them `uWavePh`, scales texture frequencies as k/4096, wraps the `twNoise` lattice, and
+  checks a before/after-shift screenshot.
 
 **Spike (node, scratchpad):**
 - over 10⁶ positions within 200 km, `(abs − O) + O === abs` every time;
@@ -95,18 +124,26 @@ set. This also closes BACKLOG's "one shared build budget".
 | Physics (ocean.js `createBoat`) | `group.position`, `createWake` samples, `createLongWake`, spray, `HULLX` | `boat.shift(dx,dz)`. Heading, speed and seaway are relative |
 | Waves | phase from position | `w.ph = (w.k·(d·ORIGIN)) mod 2π` in float64, added in `solveSource`, `heightAt` and `normalAt`, and as uniform `uWavePh` in GLSL. Exactly +0 at ORIGIN 0 |
 | Sea surface | `ROGUE.x/z`, mesh snap, `createDepthMap` rect | subtract (4096 is a multiple of `GRID_SNAP`), depth maps re-bake |
+| Rogue waves | rogue.js `R.x/z` (:178), `way` (:183) | subtract |
+| Waterspouts | waterspouts.js pool, `hand`, `thr` (:316-319) | subtract |
+| Lightning | weather.js `L.x/z` (:391) | subtract |
+| Ripples | ripples.js `X/Z` Float32Arrays (:68) | subtract |
+| Fishing | fishing.js bob, tip, hand (:660) | subtract |
+| Sky | sky.js `lastFocus` (:418-420) | subtract, or the focus-speed term spikes |
+| Camera | camera.js pivot, camPos, lead, want (:96) | subtract, and zero the velocity term for the frame |
 | Wind | gusts.js, weather.js cells | sample at `x + ORIGIN.x`; voyage fronts stored global |
 | Player, camera, crew | positions, boom target | `player.shift`, `cam.shift`, shipsboat.js, tow.js; crew seats follow the boat |
 | AI | avoid.js threats, sharks.js, critters.js, encounters.js | subtract; threats rebuilt next frame |
 | Birds | birds.js agents and flock centres | subtract (instance matrices are rewritten each frame) |
 | Fish | schools.js, sealife.js, pelagic.js boids and bait balls | subtract; pelagic cells hash globally |
 | Traders | traders.js, trader-boat.js | home-bound (absent at sea); the voyage trader (3.4) subtracts |
-| Co-op | remote-players.js buffers | subtract; the wire carries the origin (section 6) |
+| Co-op | remote-players.js buffers, crew snaps, flares, birding, coophome, rescues | subtract; the wire carries one origin (section 6) |
+| Saved positions | shipsboat.js:20, trails.js:24 | saved with region and origin (section 7) |
 | Terrain | absolute float32 tiles | nothing above −200 m at sea: roots disposed and re-made |
 | Map | waypoint, fog | region map is local; world chart global; waypoint `{ region, x, z }` |
 | Saves | boat, player | region id, origin in 4096 steps, local position (section 7) |
 
-**The trace stays IDENTICAL** for four reasons:
+**The trace stays IDENTICAL** (the string, per the rule at the top) for four reasons:
 - it runs `createBoat` at ORIGIN 0 and never shifts;
 - every new term there is an exact `+0` (`w.ph`, `x + ORIGIN.x`);
 - physics keeps its own float64 local integration, unchanged;
@@ -144,6 +181,9 @@ set. This also closes BACKLOG's "one shared build budget".
     game clock runs 30×. An encounter, a front, land within 3 km, low stores or a player pressing E ends it.
   - **Polars:** `voyage-polars.json` is measured by `tests/voyage/polars.mjs`, which runs `createBoat` headless like
     trace.mjs. It fails if the table is more than 3% off the physics.
+    The physics also depends on `driveMult` (index.html:726, up to 1.22), the reef, damage and sea state, which a
+    tier/TWA/TWS table does not hold. Either the table gains those dimensions, or passage scales the speed at run time
+    by a drive, a damage and a sea-state factor; the test covers an upgraded and a damaged boat.
   - **Pace:** 100 km at 6 kn is about 16 real minutes and one game day.
   - **Sleep at sea:** a new sea anchor lets `travel.sleep` work at sea; today it needs the anchor down, a mooring or
     land.
@@ -169,8 +209,11 @@ worldchart.js (new) is a second tab of the M map, in global kilometres. map.js s
 - Four players in four regions would mean four loaders (TECH section 11).
 - Separate regions can come later if early access asks.
 
-**Wire:** `pl` gains `rg` (region id or `'sea'`) and integer `ox, oz` (ORIGIN ÷ 4096); `pl.x/z` stay local. Conversion is
-exact: `local = theirLocal + (theirO − myO) × 4096`. Peers in another region show only on the world chart.
+**Wire:** origins differ per client, so every world-metre value in a presence packet is wrong for a peer after a shift,
+not only `pl.x/z`. Presence gains one top-level `rg` (region id or `'sea'`) and integer `ox, oz` (ORIGIN ÷ 4096), and
+net.js converts every world-metre key in one place on receipt (`pl`, crew snaps, flares, birding, coophome and rescues
+payloads, and the weather and encounter shares listed in section 0). Conversion is exact:
+`local = theirLocal + (theirO − myO) × 4096`. Peers in another region show only on the world chart.
 
 **Fleet rule:**
 - Only the host starts a watch. Guests aboard or within 1 km confirm with E, and their boats move with the same vector.
@@ -180,17 +223,21 @@ exact: `local = theirLocal + (theirO − myO) × 4096`. Peers in another region 
   their stores for the days.
 
 ## 7. Saves
-- **Version:** `SAVE_VERSION = 2`, as a step in Phase 10's migration ladder.
+- **Version:** Phase 10 sets `SAVE_VERSION = 2` (save-migrate.js:19). Phase 11 is **v3**, added as `STEPS[2]` on that
+  ladder. Phase 10 merges first.
 - **World position:** `g.world` gains `region: 'home'` and `origin: { ix, iz }` in 4096 m steps. The boat and player
   stay local.
 - **New fields:** `g.voyage = null | { from, to, seed, day0, stores, legKm }` and `g.chart = { regions, log }`.
 - **Fog:** each region keeps its own fog in `g.chart.regions[id].explored`. `g.explored` stays region 0's.
 - **Waypoint:** `g.waypoint` gains `region`.
-- **Migration v1 → v2:** add `region 'home'`, origin 0 and `waypoint.region`; nothing else changes.
+- **Other saved positions:** `g.shipsBoat` (shipsboat.js:20) and `g.trails.pos` (trails.js:24) hold world metres with no
+  region. The step marks them `region: 'home'`; afterwards they save region and local position.
+- **Migration v2 → v3:** add `region 'home'`, origin 0, `waypoint.region` and the marks above; nothing else changes.
 - **Loading:** `applyWorld` loads the package before placing the boat. If the package is missing (an older build), the
   boat waits at that region's approach with: "This save was made in <region>, which this build cannot load. Your boat
   is at its edge."
-- **Fixtures:** `v1-home.json` and `v2-sea.json` (mid-voyage, 60 km out) in tests/saves.
+- **Fixtures and checks:** `v2-home.json` and `v3-sea.json` (mid-voyage, 60 km out) in `tests/saves/fixtures/history/`.
+  The checks go in `tests/saves/migrate-node.mjs`.
 
 ## 8. The WebGPU spike (TECH section 13, item 8)
 A separate page, `tools/webgpu-spike/`, on the current three.js. It runs in Electron and Chrome on Colin's Windows
@@ -208,30 +255,35 @@ port only if the heaviest scene's frame time falls by a third or more on the Mac
 fish steering to a Web Worker.
 
 ## 9. Waves of tasks
-S is under half a day, M about one day and L two or more. Up to 5 agents run per wave. ⚠ marks a risky task.
+S is under half a day, M about one day and L two or more. Up to 5 agents run per wave. ⚠ marks a risky task. Phase 10
+has merged before wave 1 starts.
 
 **Wave 1: foundations (all five in parallel)**
 | # | Size | Task | Files | Tests |
 |---|---|---|---|---|
-| 1.1 ⚠ | L | origin.js, `w.ph`, global gust and weather sampling, `boat.shift` | origin.js, ocean.js, gusts.js, weather.js | trace IDENTICAL; tests/region/origin-trace.mjs; tests/wx |
+| 1.1 ⚠ | L | origin.js, `w.ph`, global gust sampling, region-local weather cells, `boat.shift`, wave-texture noise | origin.js, ocean.js, dive.js, surf.js, gusts.js, weather.js | trace IDENTICAL; tests/region/origin-trace.mjs; tests/wx; before/after-shift screenshot of the sea |
 | 1.2 | M | region.js, `regions/home/`, the module table, the lint | region.js, regions/home/, this file | tests/region/home-same.mjs (same atlas objects; `field.groundAt` hash on a 64 × 64 grid unchanged); atlas-imports.mjs |
-| 1.3 | S | Save v2 and migration | state.js, index.html (`writeWorld`, `applyWorld`) | tests/saves/saves-node.mjs with both fixtures |
-| 1.4 | M | One frame-build ledger | lod.js, world.js, corals.js, kelpforest.js, landproxy.js, town.js, guides.js, island-life.js | node budget check; hitch-path on Colin's PC |
+| 1.3 | S | Save v3 as `STEPS[2]` of Phase 10's ladder | save-migrate.js, state.js, index.html (`writeWorld`, `applyWorld`), shipsboat.js, trails.js | tests/saves/migrate-node.mjs and saves-node.mjs with fixtures in tests/saves/fixtures/history/ |
+| 1.4 | L | One frame-build ledger | lod.js, index.html (`begin`), world.js, corals.js, kelpforest.js, landproxy.js, town.js, guides.js, island-life.js, reef.js, zones.js, reef-life.js, map.js, critters.js, terrain.js, shore.js | node check of the ledger (actual spend, priority, starvation); hitch-path on Colin's PC |
 | 1.5 | M | WebGPU spike page | tools/webgpu-spike/ | Colin's PC |
 
-**Wave 2: the loader (2.1 first, then the other four in parallel)**
+1.4 touches 15 files, so it is L. 1.3 and 1.4 both edit index.html, in different functions; merge 1.3 first.
+
+**Wave 2: the loader (2.1 first, then 2.2 and 2.3 and 2.4 in parallel, 2.5 after 2.1)**
 | # | Size | Task | Files | Tests |
 |---|---|---|---|---|
-| 2.1 ⚠ | L | `world.setRegion`, regions/loader.js, dispose queue, `regions/open/` | world.js, terrain.js, regions/ | tests/region/loader.mjs; one short browser crossing |
-| 2.2 ⚠ | M | Region gate in the main loop; `hide()` on home-bound modules | index.html, those modules | tests/region/gate.mjs |
-| 2.3 | M | Shift subscribers (the table's rows) | player.js, camera.js, crew.js, shipsboat.js, tow.js, avoid.js, birds.js, schools.js, sealife.js, pelagic.js, sharks.js, critters.js, remote-players.js | tests/region/shift-scene.mjs: every stored position moves by exactly −4096 |
+| 2.1 ⚠ | L | `world.setRegion`, regions/loader.js, dispose queue, `regions/open/`, package `warm()` | world.js, terrain.js, prewarm.js, regions/ | tests/region/loader.mjs; one short browser crossing |
+| 2.2 ⚠ | L | Region gate: main loop, hidden-home test, `groundAt`, about 20 home interactables and 13 place/obstacle sites | index.html, world.js, those modules | tests/region/gate.mjs: no home-bound module answers away from home |
+| 2.3 | M | Shift subscribers (every row of the table) | player.js, camera.js, crew.js, shipsboat.js, tow.js, avoid.js, birds.js, schools.js, sealife.js, pelagic.js, sharks.js, critters.js, encounters.js, rogue.js, waterspouts.js, weather.js, ripples.js, fishing.js, sky.js, remote-players.js | tests/region/shift-scene.mjs: every stored position moves by exactly −4096, and it fails on any position-holding module not registered; camera velocity does not spike |
 | 2.4 | M | Proving-ground region | regions/test/ | tests/region/test-region.mjs builds both islands headless |
-| 2.5 | S | Generic modules read region.js | zones.js, map.js, sealife.js, ocean.js tint | the 1.2 lint |
+| 2.5 ⚠ | L | Generic modules read region.js (eleven import atlas.js; zones.js and terrain.js caches rebuilt per region) | zones.js, terrain.js, map.js, sealife.js, ocean.js tint, and the other generic modules | the 1.2 lint; `home-same.mjs` still passes |
+
+2.5 follows 2.1, which also edits terrain.js. 2.2 follows 2.1 for world.js.
 
 **Wave 3: the voyage (all five in parallel)**
 | # | Size | Task | Files | Tests |
 |---|---|---|---|---|
-| 3.1 ⚠ | L | Passage mode and polars | voyage.js, travel.js, voyage-polars.json | tests/voyage/polars.mjs; interrupts; trace IDENTICAL |
+| 3.1 ⚠ | L | Passage mode and polars (with `driveMult`, damage and sea-state scaling) | voyage.js, travel.js, voyage-polars.json | tests/voyage/polars.mjs (upgraded and damaged boat); interrupts; trace IDENTICAL |
 | 3.2 | M | Route fronts and ocean swell | weather.js | tests/wx: home calm unchanged; fronts deterministic |
 | 3.3 | M | Stores, sea anchor, log line, chronometer, hold | voyage.js, parts2.js, modes.js, travel.js, shipyard.js | tests/voyage/stores.mjs |
 | 3.4 | M | Open-sea encounters, voyage trader | encounters.js, trader-boat.js, rescues.js | tests/voyage/encounters.mjs |
@@ -240,7 +292,7 @@ S is under half a day, M about one day and L two or more. Up to 5 agents run per
 **Wave 4: together and measured (all four in parallel)**
 | # | Size | Task | Files | Tests |
 |---|---|---|---|---|
-| 4.1 ⚠ | M | Co-op `rg/ox/oz`, the fleet rule, Join the fleet | remote-players.js, net.js, voyage.js | tests/coop: exact conversion; two-page BroadcastChannel voyage |
+| 4.1 ⚠ | L | Co-op: one presence origin `rg/ox/oz` converted in net.js for every world-metre key, the fleet rule, Join the fleet | net.js, remote-players.js, crew.js, weather.js, shipyard.js, birding.js, coophome.js, rescues.js, index.html, voyage.js | tests/coop: exact conversion for every key; two-page BroadcastChannel voyage |
 | 4.2 | M | Headless voyage: home, test region, home, with a save at sea | tests/region/voyage-e2e.mjs | itself, no console errors |
 | 4.3 | S | Per-region budgets; memory after five crossings | tests/perf/views.mjs | itself |
 | 4.4 | S | TESTING.md map, player guide page, BACKLOG | docs/ | tests/lint |
@@ -249,8 +301,9 @@ S is under half a day, M about one day and L two or more. Up to 5 agents run per
 - **1.1 and 3.1** sit on the sailing path. They must be inert at ORIGIN 0 and outside passage. Merge 1.1 alone and
   rerun the trace before anything builds on it.
 - **2.1** breaks world.js's one-region assumptions.
-- **2.2** edits the shared index.html.
-- **4.1** needs real two-machine co-op.
+- **2.2** edits the shared index.html and about 20 modules; a missed home interactable answers from the wrong place.
+- **2.5** touches eleven generic modules and the zones.js and terrain.js caches.
+- **4.1** needs real two-machine co-op, and touches every module that sends world metres.
 
 ## Needs Colin
 **Checks on your PC:**
@@ -263,3 +316,21 @@ S is under half a day, M about one day and L two or more. Up to 5 agents run per
 - fast travel between regions after a first crossing (proposed: no);
 - the passage speed (30×);
 - where Phase 12's coral chain sits on the world chart.
+
+## Review changes (fa4367a to this revision)
+Applied from a read-only review of the plan against the code:
+- **Saves:** v3 as `STEPS[2]` on Phase 10's ladder, fixtures in tests/saves/fixtures/history/, checks in migrate-node.mjs,
+  Phase 10 merges first; shipsboat.js and trails.js positions are migrated (1.3, section 7).
+- **Co-op:** one top-level presence origin converted in net.js for every world-metre key; the other senders are listed;
+  task 4.1 is L (sections 0 and 6).
+- **Hidden home:** gating by region, not `hide()`; the world.js:649 and `groundAt` problems; 2.2 is L (section 2).
+- **Shift table:** rows for rogue.js, waterspouts.js, lightning, ripples.js, fishing.js, sky.js and the camera velocity;
+  encounters.js added to 2.3; shift-scene.mjs fails on any unregistered module.
+- **Wave noise:** `twNoise`, texture scales and the dive.js and surf.js phase copies are in 1.1.
+- **Ledger:** actual spend, priority order, starvation rule, the unlisted slicers and index.html; 1.4 is L.
+- **Warm-up:** `warm()` in the package contract; prewarm.js in 2.1.
+- **Weather cells:** region-local; only voyage fronts are global.
+- **2.5:** L, after 2.1.
+- **Polars:** drive, damage and sea-state scaling.
+- **Arrival ring:** largest island edge plus 7500 m.
+- **Trace gate:** the string IDENTICAL, not the exit code.
