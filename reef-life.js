@@ -2121,6 +2121,8 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     const R = buildReefFor(zone, { groundAt: (x, z) => world.groundAt(x, z), parent: group, budgetMs });
     if (!R) return regionLifeFor(zone);   // Phase 12 (2.2): a region zone reef.js does not dress may hold the region's own sites
     const Z = { R, group, lives: new Map(), pending: [], dress: new Map() };
+    // Phase 12 (2.1): a region zone dressed by corals.js (R.regionReef) keeps the region's own life sites (2.2) beside the coral
+    const RL = R.regionReef ? regionLifeFor(zone) : null; if (RL) group.add(RL.object);
     R.onLoad((site) => {
       Z.pending.push({ site, gen: createReefLifeGen({ scene: group, world, ocean, camera, anchors: site.anchors, profile: site.theme, features: site.features, centre: site, seed: 1000 + (Math.abs(site.x * 13 + site.z * 7) | 0) % 9000 }) });
       if (corals) Z.dress.set(site, corals.dressSite(site));   // corals.js: extra coral kinds on this site (agent P)
@@ -2129,6 +2131,7 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
     const _f = { x: 0, z: 0 };
     Z.handle = {
       object: group, reef: R,
+      sites: RL ? RL.sites : [],   // Phase 12 (2.1): the joined region life sites, as regionLifeFor's own handle lists them
       update(dt, t, focus) {
         _f.x = focus.x; _f.z = focus.z;
         const t0 = performance.now();
@@ -2142,8 +2145,9 @@ export function createReefSites({ scene, world, ocean, camera, budgetMs = 3, cor
           }
         }, { d: Math.hypot(Z.pending[0].site.x - _f.x, Z.pending[0].site.z - _f.z) });
         for (const L of Z.lives.values()) L.update(dt, t, null, null);
+        if (RL) RL.update(dt, t, focus);
       },
-      dispose() { for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; for (const d of Z.dress.values()) d.dispose(); Z.dress.clear(); R.dispose(); zonesLive.delete(zone.id); },
+      dispose() { if (RL) RL.dispose(); for (const L of Z.lives.values()) L.dispose(); Z.lives.clear(); Z.pending.length = 0; for (const d of Z.dress.values()) d.dispose(); Z.dress.clear(); R.dispose(); zonesLive.delete(zone.id); },
     };
     zonesLive.set(zone.id, Z);
     return Z.handle;

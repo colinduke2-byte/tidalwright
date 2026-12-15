@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { makeToonMaterial, SHARED } from './shared.js';
 import { ISLANDS as ISLANDS_REF } from './atlas.js';
 import { frameBudget } from './lod.js';
+import { regionReefFor } from './corals.js';   // Phase 12 task 2.1: a content region's reef zones
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -1705,7 +1706,7 @@ const siteRockMat = () => ROCK_MAT ??= makeToonMaterial({ vertexColors: true, ke
 /** Streams the dive sites of one atlas reef zone near the focus. See the block comment above. */
 export function buildReefFor(zone, ctx) {
   const P = PERSONALITY[zone.id];
-  if (!P) return null;
+  if (!P) return regionReefFor(zone, ctx);   // a region's own reef zones: corals.js section 11 (null at home and for a region without a reef plan)
   const I = ISLANDS_REF.find((i) => i.id === P.island) ?? { x: zone.x, z: zone.z };
   const parent = ctx.parent, loadR = ctx.loadR ?? 360, dropR = ctx.dropR ?? 520, budget = ctx.budgetMs ?? 4;
   let sites = null;

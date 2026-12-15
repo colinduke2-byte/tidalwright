@@ -22,6 +22,7 @@
 import * as THREE from 'three';
 import { frameBudget } from './lod.js';
 import { makeToonMaterial, SHARED } from './shared.js';
+import { REGION as CUR_REGION, onRegionChange } from './region.js';   // Phase 12 task 2.1: a region's reef zones (section 11)
 
 // Real sizes for the coral kit (Phase 9, wave 2): the tallest and widest a colony grows on these reefs, in metres.
 // Every kind's scale is capped so its real shape (stretch included) stays inside these; KIT_BIG is for the one-off
@@ -611,11 +612,12 @@ function* kitGen(keys = KIND_KEYS) { for (const k of keys) yield* kindGeoGen(k);
 // =====================================================================================================
 const _lm = new THREE.Matrix4(), _lq1 = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lu = new V3(), _lp = new V3(), _ls = new V3(), LUP = new V3(0, 1, 0);
 class Pool {
-  constructor(root, key, v) {
-    const d = CORAL_KINDS[key], G = kindGeo(key);
+  // spec (region reefs, section 11): { def, geo } for a kind outside the kit (reef rock, colour lumps); def may set near and far
+  constructor(root, key, v, spec = null) {
+    const d = spec ? spec.def : CORAL_KINDS[key], G = spec ? spec.geo : kindGeo(key);
     this.root = root; this.key = key; this.v = v; this.def = d; this.hiGeo = G.hi[v]; this.loGeo = G.lo[v]; this.triHi = G.tris[v]; this.triLo = G.loTris[v];
     this.mat = lib().MAT[d.mat ?? 'static']; this.chunks = []; this.cap = 0; this.hi = null; this.lo = null; this.n = 0;
-    this.near = d.small ? 11 : 20; this.far = d.small ? 30 : 70;
+    this.near = d.near ?? (d.small ? 11 : 20); this.far = d.far ?? (d.small ? 30 : 70);
   }
   _alloc(cap) {
     const mk = (geo, tag) => {
@@ -636,9 +638,9 @@ class Pool {
       const it = items[i];
       _lu.set(it.ux ?? 0, it.uy ?? 1, it.uz ?? 0).normalize(); _lq1.setFromUnitVectors(LUP, _lu); _lq2.setFromAxisAngle(LUP, it.ry ?? 0); _lq1.multiply(_lq2);
       const sk = (it.sink ?? this.def.sink ?? 0.06) * it.s;
-      _lm.compose(_lp.set(it.x - _lu.x * sk, it.y - _lu.y * sk, it.z - _lu.z * sk), _lq1, _ls.set(it.sx ?? it.s, it.sy ?? it.s, it.sx ?? it.s));
+      _lm.compose(_lp.set(it.x - _lu.x * sk, it.y - _lu.y * sk, it.z - _lu.z * sk), _lq1, _ls.set(it.sx ?? it.s, it.sy ?? it.s, it.sz ?? it.sx ?? it.s));
       _lm.toArray(M, i * 16); Cc[i * 3] = it.c.r; Cc[i * 3 + 1] = it.c.g; Cc[i * 3 + 2] = it.c.b;
-      const size = Math.max(it.sx ?? it.s, it.sy ?? it.s) * h;
+      const size = Math.max(it.sx ?? it.s, it.sy ?? it.s, it.sz ?? 0) * h;
       P[i * 4] = it.x; P[i * 4 + 1] = it.y + size * 0.4; P[i * 4 + 2] = it.z; P[i * 4 + 3] = size;
     }
     this.chunks.push({ id, n, M, Cc, P });
@@ -678,12 +680,12 @@ class Pool {
 class PoolSet {
   // budget: coral triangles per view. Over it, the LOD distances shrink (lodK, down to 0.3) until the view fits; well
   // under it they grow back. Keeps the densest reefs inside the frame budget whatever else is on screen.
-  constructor(root, budget = Infinity) { this.root = root; this.pools = new Map(); this.cam = new V3(1e9, 0, 0); this.dir = new V3(0, 0, -1); this.t = 0; this.budget = budget; this.lodK = 1; this.stats = { near: 0, far: 0, tris: 0, refreshes: 0, pools: 0, lodK: 1 }; }
+  constructor(root, budget = Infinity, extra = null) { this.root = root; this.extra = extra; this.pools = new Map(); this.cam = new V3(1e9, 0, 0); this.dir = new V3(0, 0, -1); this.t = 0; this.budget = budget; this.lodK = 1; this.stats = { near: 0, far: 0, tris: 0, refreshes: 0, pools: 0, lodK: 1 }; }
   /** items: { key: [[items of variant 0], [variant 1], ...] } */
   add(id, items) {
     for (const key in items) items[key].forEach((list, v) => {
       if (!list.length) return;
-      const pk = key + ':' + v; let p = this.pools.get(pk); if (!p) { p = new Pool(this.root, key, v); this.pools.set(pk, p); }
+      const pk = key + ':' + v; let p = this.pools.get(pk); if (!p) { p = new Pool(this.root, key, v, this.extra?.[key] ?? null); this.pools.set(pk, p); }
       p.add(id, list);
     });
     this.force = true; this.stats.pools = this.pools.size;
@@ -954,7 +956,7 @@ const DEAD_SWAP = { finger: 1, pillar: 1, lettuce: 1, plate: 1 };
 // older table or another module is swapped in put(), so it can never fail on a missing kind)
 const CARIB_SWAP = { table: 'star', leather: 'whip', tree: 'whip', bubble: 'brain', mushroom: 'rubble' };
 /** Placement context shared by the reef builders, the dressing of other reefs and the wall kit. */
-function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
+function placer({ rng, R, top, items, anchors, big, patches, bleach = [], colour = null }) {   // colour(key, depth): a region's palette
   const r = () => rng(), ri = (a, b) => a + ((rng() * (b - a + 1)) | 0);
   const occ = new Map(), OC = 2;
   const occFree = (x, z, rad) => { const gx = Math.floor(x / OC), gz = Math.floor(z / OC); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const l = occ.get((gx + i) * 73856 + (gz + j)); if (l) for (let k = 0; k < l.length; k += 3) { const dx = l[k] - x, dz = l[k + 1] - z, rr = (l[k + 2] + rad) * 0.72; if (dx * dx + dz * dz < rr * rr) return false; } } return true; };
@@ -975,7 +977,7 @@ function placer({ rng, R, top, items, anchors, big, patches, bleach = [] }) {
     const foot = (k.foot ?? 0.5) * s;
     if (o.occ !== false && k.occ !== false) { if (!occFree(x, z, foot)) return null; occAdd(x, z, foot); }
     if (o.up) _u.copy(o.up); else { normalAt(x, z, y); _u.copy(UPV).lerp(_n, o.align ?? k.align ?? 0.4).normalize(); }
-    const c = o.c ?? recipeColour(key, R, rng, -y);
+    const c = o.c ?? (colour ? colour(key, -y) : recipeColour(key, R, rng, -y));
     if (v == null || v >= k.variants.length) v = (r() * k.variants.length) | 0;
     const sy = s * mix(k.sy?.[0] ?? 0.9, k.sy?.[1] ?? 1.1, r());
     const it = { x, y, z, ux: _u.x, uy: _u.y, uz: _u.z, ry: o.ry ?? r() * TAU, s, sx: s * (0.9 + r() * 0.2), sy, sink: k.sink ?? 0.06, c };
@@ -1528,6 +1530,7 @@ export function createCoralReefs({ scene, world, camera, spots = REEF_SPOTS, isl
     },
     /** coral for a reef site another module built: site { id, x, z, theme, anchors, reef?.solidTop }. -> handle { dispose() } */
     dressSite(site, seed) {
+      if (site.regionReef) return { id: 'dress:' + site.id, count: 0, anemones: [], bleached: [], ready: true, dispose() {} };   // a region reef is dressed by its own builder (section 11)
       const id = 'dress:' + site.id, st = site.reef?.solidTop ? (x, z) => site.reef.solidTop(x, z, groundAt(x, z)) : groundAt;
       const sd = seed ?? (Math.abs((site.x * 13 + site.z * 7) | 0) % 9973) + 11;
       return queueDress(id, () => dressGen({ anchors: site.anchors, top: st, seed: sd, theme: site.theme, id, x: site.x, z: site.z }));
@@ -1604,4 +1607,431 @@ export function kitBounds(keys = KIND_KEYS) {
     out[key] = G.hi.map((g, i) => { g.computeBoundingBox(); const b = g.boundingBox; return { h: b.max.y, w: Math.max(b.max.x - b.min.x, b.max.z - b.min.z), tris: G.tris[i], loTris: G.loTris[i] }; });
   }
   return out;
+}
+
+// =====================================================================================================
+// 11. Region reefs (Phase 12, task 2.1). A content region's reef zones are dressed through the zones.js outer-reef hook:
+//     zones.js -> reef-life.js createReefSites.buildReefFor -> reef.js buildReefFor, which hands every zone it has no
+//     personality for to regionReefFor here. At home that is none (and no region plan exists for 'home'), so nothing in this
+//     section runs there. A region's plan is its own data file (REGION_PLANS, e.g. regions/coral/reefs.js): reef zones cut into
+//     cells about 40 m along the reef, each in a band (depth window, kinds, cover, rock), and a few dive sites for reef life.
+//
+//   regionReefFor(zone, ctx) -> the reef.js buildReefFor shape: { zone, sites, update(dt, focus, camera, diver), collide(p, r),
+//                               solidTop(x, z, h), onLoad(fn), onUnload(fn), measure(), stats, dispose() }, or null
+//   createRegionReef(zone, ctx, plan)   the same with a given plan module (tests)
+//   loadRegionReefs(id)                 a promise of the region's plan module (null for a region without one)
+//
+// Each cell streams in two tiers, both seeded per cell (the same reef on every visit):
+//   far   (within farR of the focus): reef rock (outcrops and overhangs on the walls, heads on the flats) and colour lumps, the
+//         cheap patches of coral colour that make the reef read from the boat and from across the water; one step each
+//   near  (within nearR of the camera, in 3D): the coral itself from the kit (corals.js CORAL_KINDS in the region's palette),
+//         sea fans and black coral on the walls, sun corals under the overhangs; built a few dozen colonies a step
+// Everything is drawn instanced in three shared pool sets (coral with the kit's near and far LOD under a triangle budget, rock,
+// lumps), with the kit's own static material, so a region reef draws no shader the home reefs have not compiled. All building
+// takes its slice from the frame's build ledger (lod.js frameBudget); the kit's own kinds are built first if a region start
+// skipped home (they are built at home within the first seconds otherwise).
+// =====================================================================================================
+const REGION_PLANS = { coral: () => import('./regions/coral/reefs.js') };
+const regionPlans = new Map();   // region id -> { mod, wait }
+/** The region's reef plan module (a promise; null for a region without one). Started on a region change, so it is ready early. */
+export function loadRegionReefs(id) {
+  const f = REGION_PLANS[id]; if (!f) return Promise.resolve(null);
+  let e = regionPlans.get(id);
+  if (!e) {
+    e = { mod: null, wait: null };
+    e.wait = f().then((m) => (e.mod = m)).catch((err) => { console.warn(`The reef plan of the ${id} region could not be loaded (${err.message}), so its reefs have no coral.`); return null; });
+    regionPlans.set(id, e);
+  }
+  return e.wait;
+}
+onRegionChange((pkg) => { if (pkg && REGION_PLANS[pkg.id]) loadRegionReefs(pkg.id); });
+/** The reef.js hook for a zone of the current region; null at home and in a region without a reef plan or without this zone. */
+export function regionReefFor(zone, ctx) {
+  const id = CUR_REGION.id; if (!REGION_PLANS[id] || !zone || zone.kind !== 'reef') return null;
+  loadRegionReefs(id);
+  const e = regionPlans.get(id);
+  if (e.mod && !e.mod.ZONES?.[zone.id]) return null;   // the plan is here and has nothing for this zone: decline
+  return createRegionReef(zone, ctx, () => e.mod);      // (while the plan loads, the reef waits for it)
+}
+
+// ---- shared shapes: reef rock and colour lumps (unit size, vertex shade with the kit's aC tag; the instance colour tints) ----
+let REGION_GEO = null;
+function regionGeo() {
+  if (REGION_GEO) return REGION_GEO;
+  const rock = (detail, seed) => {
+    const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize();
+      const k = 1 + 0.22 * N(v.x * 1.7 + seed, v.y * 1.9 + v.z * 1.3) + 0.1 * N(v.x * 4.3 - v.z * 3.1, v.y * 4.1 + seed);
+      p.setXYZ(i, v.x * k, v.y * k, v.z * k);
+    }
+    return new GB(seed).add(g, null, (q) => gray(0.62 + 0.3 * sm(-0.9, 0.8, q.y) + 0.08 * N(q.x * 3 + q.z, q.y * 3)), { jitter: 0.12 }).geometry();
+  };
+  const lump = (detail, seed) => {
+    const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new V3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize();
+      const k = 1 + 0.25 * N(v.x * 2.3 + seed, v.z * 2.3 - seed);
+      p.setXYZ(i, v.x * k, Math.max(-0.15, v.y) * 0.55 * k, v.z * k);
+    }
+    return new GB(seed).add(g, null, (q) => gray(0.8 + 0.2 * sm(-0.1, 0.5, q.y) + 0.1 * N(q.x * 5, q.z * 5)), { jitter: 0.2 }).geometry();
+  };
+  const set = (hi, lo, def) => ({ def, geo: { hi: [hi], lo: [lo], tris: [hi.attributes.position.count / 3], loTris: [lo.attributes.position.count / 3] } });
+  REGION_GEO = {
+    rock: set(rock(2, 3.7), rock(1, 3.7), { name: 'Reef rock', h: 1, sink: 0, near: 45, far: 1e4 }),
+    lump: set(lump(1, 5.1), lump(0, 5.1), { name: 'Coral colour', h: 0.55, sink: 0, near: 22, far: 1e4 }),
+  };
+  return REGION_GEO;
+}
+
+// the plan's colours as THREE colours (once per plan module)
+const PREP = new WeakMap();
+function prepPlan(M) {
+  let P = PREP.get(M); if (P) return P;
+  const pal = {}, rock = {};
+  for (const k in M.PALETTE) pal[k] = M.PALETTE[k].map(C);
+  for (const k in M.ROCK) rock[k] = M.ROCK[k].map(C);
+  P = { pal, rock, one: new Set(M.ONE_VARIANT ?? []), kinds: (M.KINDS ?? []).filter((k) => CORAL_KINDS[k]), zon: M.ZONATION, bands: M.BANDS };
+  PREP.set(M, P); return P;
+}
+/** Kind weights at a depth for a band: the plan's zonation blended between stages, times the band's multipliers. */
+function bandWeights(P, B, depth, out) {
+  const Z = P.zon; let i = 0; while (i < Z.length - 1 && depth > Z[i + 1][0]) i++;
+  const a = Z[i], b = Z[Math.min(i + 1, Z.length - 1)], t = a === b ? 0 : clamp01((depth - a[0]) / (b[0] - a[0]));
+  for (const k in out) out[k] = 0;
+  for (const k in a[1]) out[k] = (out[k] ?? 0) + a[1][k] * (1 - t);
+  for (const k in b[1]) out[k] = (out[k] ?? 0) + b[1][k] * t;
+  for (const k in B.mul) out[k] = (out[k] || 0) * B.mul[k];
+  for (const k in B.add) out[k] = (out[k] || 0) + B.add[k];
+  for (const k in out) if (!CORAL_KINDS[k]) out[k] = 0;
+  return out;
+}
+function pickW(W, r) { let s = 0; for (const k in W) s += W[k]; let t = r * s; for (const k in W) { t -= W[k]; if (t <= 0 && W[k] > 0) return k; } return null; }
+
+const _rn = new V3();
+/**
+ * One region reef zone. ctx: { groundAt, parent, budgetMs = 3, nearR = 95, farR = 460, loadR = 110, dropR = 220,
+ * triBudget = 380000 }. plan: the plan module, or a function that returns it (null while it loads).
+ */
+export function createRegionReef(zone, ctx, plan) {
+  const getPlan = typeof plan === 'function' ? plan : () => plan;
+  const groundAt = ctx.groundAt, budget = ctx.budgetMs ?? 3;
+  const nearR = ctx.nearR ?? 95, farR = ctx.farR ?? 460, loadR = ctx.loadR ?? 110, dropR = ctx.dropR ?? 220;
+  const group = new THREE.Group(); group.name = 'region-reef-' + zone.id; ctx.parent?.add(group);
+  const G = regionGeo();
+  const coral = new PoolSet(group, ctx.triBudget ?? 380000), rocks = new PoolSet(group, Infinity, { rock: G.rock, lump: G.lump });
+  const stats = { cells: 0, far: 0, near: 0, pending: 0, building: null, steps: 0, stepMs: 0, buildMs: 0, sites: 0, kitReady: false, cpuMs: 0, cpuAvg: 0, lod: coral.stats, rock: rocks.stats };
+  const loadFns = [], unloadFns = [];
+  let M = null, P = null, Zp = null, cells = null, st = null, sites = [], live = new Set(), buckets = null, kitGenQ = null, job = null, pend = [], disposed = false;
+  const BK = 200, bkey = (i, j) => i * 100003 + j;
+  function init() {
+    M = getPlan(); if (!M) return false;
+    Zp = M.ZONES?.[zone.id] ?? null; P = prepPlan(M);
+    cells = Zp ? Zp.cells() : []; st = cells.map(() => null); stats.cells = cells.length;
+    buckets = new Map();
+    cells.forEach((c, i) => {
+      const r = Math.hypot(c.w, c.l) / 2;
+      for (let a = Math.floor((c.x - r) / BK); a <= Math.floor((c.x + r) / BK); a++) for (let b = Math.floor((c.z - r) / BK); b <= Math.floor((c.z + r) / BK); b++) {
+        const k = bkey(a, b); let l = buckets.get(k); if (!l) buckets.set(k, l = []); l.push(i);
+      }
+    });
+    sites = (Zp && M.REEF_LIFE ? Zp.sites() : []).map((s) => ({ ...s, regionReef: true, state: 'out', loaded: false, y: groundAt(s.x, s.z), nx: 0, nz: 1, group: null, anchors: null, features: null }));
+    const missing = P.kinds.filter((k) => !lib().geo[k]);
+    kitGenQ = missing.length ? kitGen(missing) : null; stats.kitReady = !kitGenQ;
+    return true;
+  }
+  const S = (i) => (st[i] ??= (() => {   // a cell's state, made on first sight: its depth range from three soundings across it
+    const c = cells[i]; let y0 = Infinity, y1 = -Infinity;
+    for (const s of [-0.5, 0, 0.5]) { const y = groundAt(c.x + c.nx * c.l * s, c.z + c.nz * c.l * s); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return { tier: 0, y0, y1, far: null, near: null, job: null, sph: [] };
+  })());
+  // distance from a point to a cell's footprint (plan) and, with y, to its depth range
+  function planDist(c, x, z) {
+    const dx = x - c.x, dz = z - c.z, a = dx * c.tx + dz * c.tz, s = dx * c.nx + dz * c.nz;
+    return Math.hypot(Math.max(0, Math.abs(a) - c.w / 2), Math.max(0, Math.abs(s) - c.l / 2));
+  }
+  function dist3(i, x, y, z) { const s = S(i); return Math.hypot(planDist(cells[i], x, z), Math.max(0, s.y0 - y, y - s.y1 - 2)); }
+
+  // ---- the far build: rock and colour lumps (one synchronous step) ----
+  function rockTop(F, x, z, h) {
+    for (const q of F.tops) { const dx = x - q.x, dz = z - q.z, d2 = (dx * dx + dz * dz) / (q.r * q.r); if (d2 < 1) { const y = q.y + q.h * Math.sqrt(1 - d2); if (y > h) h = y; } }
+    return h;
+  }
+  function* farGen(i) {
+    const c = cells[i], B = P.bands[c.band], rng = mulberry(c.seed * 13 + 1), r = () => rng();
+    const rockC = P.rock[B.rock] ?? P.rock.wall ?? [C('#888888')], W = {};
+    const F = { rock: [[]], lump: [[]], tops: [], sph: [], heads: [], ledges: [], caves: [], holes: [], face: [] };
+    const at = (a, s) => ({ x: c.x + c.tx * a + c.nx * s, z: c.z + c.tz * a + c.nz * s });
+    const dmin = B.depth[0], dmax = B.depth[1];
+    const normal = (x, z, y) => { const e = 1; return _rn.set(y - groundAt(x + e, z), e, y - groundAt(x, z + e)).normalize(); };
+    // steep points of the face (the walls): marched across the cell at a few places along it
+    if (B.wall || B.outcrops) {
+      for (let k = 0; k < 7; k++) {
+        const a = (k + 0.2 + r() * 0.6) / 7 * c.w - c.w / 2;
+        for (let s = -c.l / 2; s <= c.l / 2; s += 3) {
+          const p = at(a, s), y = groundAt(p.x, p.z); if (!(-y >= dmin - 4 && -y <= dmax + 10)) continue;
+          const n = normal(p.x, p.z, y); if (n.y < (B.wall ? 0.78 : 0.9)) F.face.push({ x: p.x, y, z: p.z, nx: n.x, ny: n.y, nz: n.z });
+        }
+        if (k & 1) yield;
+      }
+      yield;
+    }
+    const take = (list) => (list.length ? list.splice((r() * list.length) | 0, 1)[0] : null);
+    const faces = F.face.slice();
+    // outcrops: rock knuckles standing out of the face (or boulders on a slope)
+    for (let k = 0; k < (B.outcrops ?? 0); k++) {
+      const f = take(faces); if (!f) break;
+      const R = 1.6 + r() * 3.4, sx = R * (0.9 + r() * 0.45), sy = R * (0.6 + r() * 0.35), sz = R * (0.8 + r() * 0.3);
+      const x = f.x - f.nx * R * 0.3, y = f.y - f.ny * R * 0.3, z = f.z - f.nz * R * 0.3;
+      const ux = f.nx * 0.6, uy = f.ny * 0.6 + 0.4, uz = f.nz * 0.6, ul = Math.hypot(ux, uy, uz);
+      F.rock[0].push({ x, y, z, ux: ux / ul, uy: uy / ul, uz: uz / ul, ry: r() * TAU, s: 1, sx, sy, sz, sink: 0, c: rockC[(r() * rockC.length) | 0] });
+      F.sph.push({ x, y, z, r: Math.min(sx, sy, sz) * 0.95 }); F.nOut = (F.nOut ?? 0) + 1; (F.outc ??= []).push(F.sph[F.sph.length - 1]);
+      F.tops.push({ x, z, y, h: sy * 0.9, r: (sx + sz) * 0.5 });
+      F.heads.push({ x: x + f.nx * sz * 0.5, y: y + sy * 0.8, z: z + f.nz * sz * 0.5, r: Math.min(6, (sx + sz) * 0.5), out: f, R: { x, y, z, sx, sy, sz } });
+    }
+    // overhangs: slabs of reef rock jutting out of the wall, shade under them (sun corals, caves for reef life)
+    for (let k = 0; k < (B.overhangs ?? 0); k++) {
+      const f = take(faces); if (!f) break;
+      const hl = Math.hypot(f.nx, f.nz) || 1, hx = f.nx / hl, hz = f.nz / hl;
+      const sx = 3 + r() * 3.5, sy = 0.65 + r() * 0.5, sz = 2.2 + r() * 1.3;
+      const x = f.x + hx * 1.1, y = f.y + 0.4, z = f.z + hz * 1.1, ry = Math.atan2(hx, hz), ax = hz, az = -hx;   // a: along the wall
+      F.rock[0].push({ x, y, z, ux: 0, uy: 1, uz: 0, ry, s: 1, sx, sy, sz, sink: 0, c: rockC[(r() * rockC.length) | 0] });
+      for (const fa of [-0.55, 0, 0.55]) for (const fo of [0.1, 0.55]) F.sph.push({ x: x + ax * sx * fa + hx * sz * fo, y, z: z + az * sx * fa + hz * sz * fo, r: sy * 1.05 });
+      F.ledges.push({ x: x + hx * sz * 0.4, y: y + sy * 0.9, z: z + hz * sz * 0.4, r: Math.min(3, sx * 0.4), slab: { x, y, z, sx, sy, sz, hx, hz, ax, az } });
+      F.caves.push({ x: x + hx * sz * 0.45, y: y - sy - 0.9, z: z + hz * sz * 0.45, r: 1.6, overhang: true }); F.nOvh = (F.nOvh ?? 0) + 1;
+      F.holes.push({ x: f.x + hx * 0.4, y: y - sy - 0.6, z: f.z + hz * 0.4, nx: hx * 0.95, ny: -0.3, nz: hz * 0.95 });
+    }
+    // heads: rock domes on the flats and slopes (bommies), their tops kept under the surface
+    for (let k = 0; k < (B.heads ?? 0); k++) {
+      const p = at((r() - 0.5) * c.w * 0.9, (r() - 0.5) * c.l * 0.9), g = groundAt(p.x, p.z); if (-g < dmin + 0.8 || -g > dmax) continue;
+      const R = 1.4 + r() * 2.6, y = g - R * 0.25; let sy = R * (0.5 + r() * 0.35); sy = Math.min(sy, -0.7 - y); if (sy < 0.5) continue;
+      const n = normal(p.x, p.z, g), ux = n.x * 0.4, uy = n.y * 0.4 + 0.6, uz = n.z * 0.4, ul = Math.hypot(ux, uy, uz);
+      F.rock[0].push({ x: p.x, y, z: p.z, ux: ux / ul, uy: uy / ul, uz: uz / ul, ry: r() * TAU, s: 1, sx: R, sy, sz: R * (0.8 + r() * 0.4), sink: 0, c: rockC[(r() * rockC.length) | 0] });
+      F.sph.push({ x: p.x, y: y + sy * 0.25, z: p.z, r: Math.min(R, sy * 1.2) * 0.9 });
+      F.tops.push({ x: p.x, z: p.z, y, h: sy, r: R });
+      F.heads.push({ x: p.x, y: y + sy, z: p.z, r: Math.min(6, R) });
+    }
+    yield;
+    // colour lumps: where coral grows (the lagoon: only on the heads), coloured as what grows at that depth
+    const n = Math.round((B.lumps ?? 0) * c.w * c.l / 100), lumpC = new THREE.Color();
+    let lowest = Infinity; if (B.onHeads) for (let k = 0; k < 9; k++) { const p = at(((k % 3) - 1) * c.w * 0.4, (((k / 3) | 0) - 1) * c.l * 0.4); lowest = Math.min(lowest, groundAt(p.x, p.z)); }
+    F.lowest = lowest;
+    const lumpAt = (x, z, g) => {
+      bandWeights(P, B, -g, W); W.grass = 0; W.pen = 0;   // (sea grass and pens are no colour patch)
+      const key = pickW(W, r()); if (!key) return;
+      const pal = P.pal[key] ?? P.pal.encrust; lumpC.copy(pal[(r() * pal.length) | 0]).lerp(rockC[0], 0.25 + 0.2 * r()).multiplyScalar(0.92);
+      const nn = normal(x, z, g), s = 0.9 + r() * 1.5;
+      F.lump[0].push({ x, y: g - 0.05, z, ux: nn.x, uy: nn.y, uz: nn.z, ry: r() * TAU, s, sx: s, sy: s * (0.6 + r() * 0.5), sz: s * (0.7 + r() * 0.5), sink: 0, c: lumpC.clone() });
+    };
+    // on a wall the plan area is a fraction of the face's: colour the face points themselves too
+    if (B.faceLumps) for (let k = 0; k < F.face.length; k++) { const f = F.face[k]; if (r() < B.faceLumps && -f.y >= dmin && -f.y <= dmax + 20) lumpAt(f.x + (r() - 0.5) * 2, f.z + (r() - 0.5) * 2, f.y); if ((k & 31) === 31) yield; }
+    for (let k = 0; k < n; k++) {
+      if ((k & 31) === 31) yield;
+      const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = rockTop(F, p.x, p.z, groundAt(p.x, p.z)), d = -g;
+      if (d < dmin || d > dmax + 20) continue;
+      if (B.onHeads && g < lowest + B.onHeads && g < -13) continue;
+      lumpAt(p.x, p.z, g);
+    }
+    return F;
+  }
+
+  // ---- the near build: the coral (a generator; a few dozen colonies a step) ----
+  function* nearGen(i) {
+    const t0 = performance.now(), c = cells[i], B = P.bands[c.band], F = S(i).far, rng = mulberry(c.seed * 13 + 2), r = () => rng();
+    const top = (x, z) => rockTop(F, x, z, groundAt(x, z)), items = {}, big = [], A = { heads: F.heads.map(({ x, y, z, r: rr }) => ({ x, y, z, r: rr })), holes: F.holes.slice(), anemones: [], sand: [], ledges: F.ledges.map(({ x, y, z, r: rr }) => ({ x, y, z, r: rr })), caves: F.caves.slice() };
+    const colour = (key, depth) => { const pal = P.pal[key] ?? PAL[CORAL_KINDS[key].pal], col = pal[(r() * pal.length) | 0].clone(); col.getHSL(_hsl); col.setHSL((_hsl.h + (r() - 0.5) * 0.03 + 1) % 1, _hsl.s, clamp01(_hsl.l + (r() - 0.5) * 0.06 - (depth > 40 ? 0.03 : 0))); return col; };
+    const Pl = placer({ rng, R: reefRecipe('patch', c.seed), top, items, anchors: A, big, patches: null, colour });
+    const W = {}, dmin = B.depth[0], dmax = B.depth[1];
+    const at = (a, s) => ({ x: c.x + c.tx * a + c.nx * s, z: c.z + c.tz * a + c.nz * s });
+    const n = Math.round(B.cover * c.w * c.l / 100);
+    let k = 0;
+    for (; k < n; k++) {
+      if ((k & 15) === 15) yield;
+      const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = top(p.x, p.z), d = -g;
+      if (d < dmin || d > dmax) continue;
+      if (B.onHeads && g < F.lowest + B.onHeads && g < -13) { if (B.sand && A.sand.length < 12 && r() < 0.15) A.sand.push({ x: p.x, z: p.z, r: 3 + r() * 3 }); continue; }
+      Pl.grow(p.x, p.z, B.exposure ?? 0.5, { weights: bandWeights(P, B, d, W) });
+    }
+    // the sand between the lagoon's heads: rubble, sea grass and pens, now and then a small colony
+    if (B.sandCover) {
+      const m = Math.round(B.sandCover * c.w * c.l / 100);
+      for (let q = 0; q < m; q++) { if ((q & 15) === 15) yield; const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = top(p.x, p.z); if (-g < dmin || -g > dmax || g >= F.lowest + B.onHeads || g >= -13) continue; Pl.cluster(pickW(B.sandKinds, r()) ?? 'rubble', p.x, p.z); }
+      yield;
+    }
+    // sand patches between the coral (garden eels, rays)
+    for (let s = 0; s < (B.sand ?? 0) && A.sand.length < 12; s++) { const p = at((r() - 0.5) * c.w, (r() - 0.5) * c.l), g = groundAt(p.x, p.z); if (-g > dmin && -g < dmax && Pl.occFree(p.x, p.z, 3)) A.sand.push({ x: p.x, z: p.z, r: 3 + r() * 3 }); }
+    yield;
+    const stand = (f) => { const ux = f.nx * 0.45, uy = f.ny * 0.45 + 0.55, uz = f.nz * 0.45, l = Math.hypot(ux, uy, uz); return { x: ux / l, y: uy / l, z: uz / l }; };
+    // giant sea fans and black coral standing out of the wall face, across the current
+    const faces = F.face;
+    for (let q = 0; q < (B.fans ?? 0) && faces.length; q++) {
+      const f = faces[(r() * faces.length) | 0]; if (-f.y < dmin || -f.y > dmax) continue;
+      const deep = -f.y > 45, key = deep && r() < 0.35 ? 'black' : r() < 0.8 ? 'fan' : 'whip';
+      Pl.put(key, f.x, f.z, { y: f.y, up: stand(f), free: true, occ: false, s: key === 'fan' ? 0.85 + r() * 0.45 : 0.8 + r() * 0.3, ry: Math.atan2(-f.nz, f.nx) });
+    }
+    yield;
+    // the outcrops' flanks: crusts, sponges, whips; sun corals on their shaded undersides
+    for (const h of F.heads) {
+      if (!h.R) continue;
+      const Rr = h.R, o = h.out, m = 4 + ((r() * 5) | 0);
+      for (let q = 0; q < m; q++) {
+        let dx = o.nx + (r() - 0.5) * 1.4, dy = (r() - 0.35) * 1.4, dz = o.nz + (r() - 0.5) * 1.4; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+        const x = Rr.x + dx * Rr.sx * 0.95, y = Rr.y + dy * Rr.sy * 0.95, z = Rr.z + dz * Rr.sz * 0.95; if (-y < dmin) continue;
+        const key = dy < -0.3 ? 'cup' : pickW({ encrust: 3, coralline: 1, tube: 1, whip: -y > 20 ? 1.2 : 0.3, fan: 0.8, zoanthid: -y < 20 ? 1 : 0 }, r());
+        const upv = key === 'fan' || key === 'whip' || key === 'tube' ? stand({ nx: dx, ny: dy, nz: dz }) : { x: dx, y: dy, z: dz };
+        Pl.put(key, x, z, { y, up: upv, occ: false, free: key === 'fan', s: key === 'fan' ? 0.6 + r() * 0.4 : undefined, ry: key === 'fan' ? Math.atan2(-dz, dx) : undefined });
+      }
+      yield;
+    }
+    yield;
+    // the overhangs: sun corals and black coral hanging under them, fans on the lip, crust on top
+    for (const L of F.ledges) {
+      const s = L.slab; if (!s) continue;
+      const down = { x: s.hx * 0.25, y: -1, z: s.hz * 0.25 };
+      for (let q = 0; q < 9; q++) { const a = (r() - 0.5) * s.sx * 1.4, o = (0.1 + r() * 0.75) * s.sz; Pl.put('cup', s.x + s.ax * a + s.hx * o, s.z + s.az * a + s.hz * o, { y: s.y - s.sy * 0.8, up: down, occ: false, s: 0.6 + r() * 0.6 }); }
+      for (let q = 0; q < 2; q++) { const a = (r() - 0.5) * s.sx, o = 0.7 * s.sz; Pl.put('black', s.x + s.ax * a + s.hx * o, s.z + s.az * a + s.hz * o, { y: s.y - s.sy * 0.7, up: { x: s.hx * 0.4, y: -1, z: s.hz * 0.4 }, occ: false, free: true, s: 0.6 + r() * 0.3 }); }
+      for (let q = 0; q < 2; q++) { const a = (r() - 0.5) * s.sx * 1.2, o = 0.88 * s.sz; Pl.put('fan', s.x + s.ax * a + s.hx * o, s.z + s.az * a + s.hz * o, { y: s.y + s.sy * 0.3, up: { x: s.hx * 0.3, y: 1, z: s.hz * 0.3 }, occ: false, free: true, s: 0.7 + r() * 0.4, ry: Math.atan2(-s.hz, s.hx) }); }
+      for (let q = 0; q < 4; q++) { const a = (r() - 0.5) * s.sx * 1.2, o = (r() - 0.2) * s.sz * 0.8; Pl.put(r() < 0.5 ? 'encrust' : 'plate', s.x + s.ax * a + s.hx * o, s.z + s.az * a + s.hz * o, { y: s.y + s.sy * 0.85, up: { x: 0, y: 1, z: 0 }, occ: false }); }
+    }
+    // the region draws its small kinds in one variant (fewer pools, fewer calls)
+    for (const key in items) if (P.one.has(key) && items[key].length > 1) items[key] = [items[key].flat()];
+    const sph = big.map((b) => ({ x: b.x, y: b.y, z: b.z, r: b.r }));
+    return { items, sph, anchors: A, count: Pl.count, buildMs: performance.now() - t0 };
+  }
+
+  // ---- tiers ----
+  function setFar(i, F) { const s = S(i); s.far = F; s.tier = 1; s.sph = F.sph.slice(); rocks.add('f' + i, { rock: F.rock, lump: F.lump }); live.add(i); stats.far++; }
+  function setNear(i, Nr) { const s = S(i); s.near = Nr; s.tier = 2; coral.add('n' + i, Nr.items); s.sph = s.far.sph.concat(Nr.sph); stats.near++; stats.buildMs = Nr.buildMs; }
+  function downgrade(i) { const s = st[i]; if (s.job) { s.job.cancelled = true; s.job = null; } if (s.tier < 2) return; coral.remove('n' + i); s.near = null; s.tier = 1; s.sph = s.far.sph.slice(); stats.near--; }
+  function drop(i) { const s = st[i]; downgrade(i); if (s.tier >= 1) { rocks.remove('f' + i); s.far = null; s.tier = 0; s.sph = []; stats.far--; } live.delete(i); }
+
+  // ---- streaming ----
+  const _cam = new V3(); let lfx = 1e9, lfz = 1e9, lcy = 1e9, lcx = 1e9, lcz = 1e9, scanT = 0;
+  function scan(fx, fz, cx, cy, cz) {
+    lfx = fx; lfz = fz; lcx = cx; lcy = cy; lcz = cz; scanT = 0;
+    for (const i of [...live]) { const c = cells[i]; if (planDist(c, fx, fz) > farR + 60) drop(i); else if (st[i].tier === 2 && dist3(i, cx, cy, cz) > nearR + 30) downgrade(i); }
+    pend.length = 0; const seen = new Set();
+    const a0 = Math.floor((fx - farR - 150) / BK), a1 = Math.floor((fx + farR + 150) / BK), b0 = Math.floor((fz - farR - 150) / BK), b1 = Math.floor((fz + farR + 150) / BK);
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) {
+      const l = buckets.get(bkey(a, b)); if (!l) continue;
+      for (const i of l) {
+        if (seen.has(i)) continue; seen.add(i);
+        const c = cells[i], d = planDist(c, fx, fz); if (d > farR) continue;
+        const s = S(i), d3 = dist3(i, cx, cy, cz), want = d3 < nearR ? 2 : 1;
+        if (s.tier < want && !s.job) pend.push({ i, want, d: want === 2 ? d3 : d + nearR });
+      }
+    }
+    pend.sort((p, q) => p.d - q.d); stats.pending = pend.length;
+  }
+  function nextJob() {
+    while (pend.length) {
+      const p = pend.shift(), s = st[p.i];
+      if (s.tier >= p.want || s.job) continue;
+      if (s.tier === 0) {
+        const j = { i: p.i, d: p.d, kind: 'far', gen: farGen(p.i), done(F) { s.job = null; setFar(p.i, F); if (p.want === 2) pend.unshift(p); } };
+        s.job = j; return j;
+      }
+      if (kitGenQ) { pend.unshift(p); return { i: -1, d: p.d, gen: kitGenQ, done() { kitGenQ = null; stats.kitReady = true; } }; }
+      const j = { i: p.i, d: p.d, kind: 'near', gen: nearGen(p.i), done(Nr) { s.job = null; setNear(p.i, Nr); } };
+      s.job = j; return j;
+    }
+    return null;
+  }
+  function seekSite(s) {   // onto the highest ground near its place (the lagoon's sites: a coral head)
+    let bx = s.x, bz = s.z, by = -Infinity;
+    for (let x = -s.seek; x <= s.seek; x += 25) for (let z = -s.seek; z <= s.seek; z += 25) { if (x * x + z * z > s.seek * s.seek) continue; const g = groundAt(s.x + x, s.z + z); if (g > by && g < -4) { by = g; bx = s.x + x; bz = s.z + z; } }
+    s.x = bx; s.z = bz; s.y = by; s.sought = true;
+  }
+  function siteCells(site) { const out = []; for (const i of live) if (planDist(cells[i], site.x, site.z) < site.r) out.push(i); return out; }
+  function siteNeeds(site) {   // every cell the plan has round the site is built near
+    let n = 0; const a = Math.floor(site.x / BK), b = Math.floor(site.z / BK);
+    for (let p = a - 1; p <= a + 1; p++) for (let q = b - 1; q <= b + 1; q++) for (const i of buckets.get(bkey(p, q)) ?? []) if (planDist(cells[i], site.x, site.z) < site.r) { n++; if (!st[i] || st[i].tier < 2) return -1; }
+    return n;
+  }
+  function loadSite(site) {
+    const A = { heads: [], holes: [], anemones: [], sand: [], ledges: [], caves: [] };
+    for (const i of siteCells(site)) { const Nr = st[i].near; if (!Nr) continue; for (const k in A) for (const q of Nr.anchors[k]) if (Math.hypot(q.x - site.x, q.z - site.z) < site.r + 10) A[k].push(q); }
+    if (!A.heads.length) return false;   // bare ground (sand, the deep face): no reef life here
+    const thinL = (list, n) => (list.length <= n ? list : Array.from({ length: n }, (_, k) => list[Math.floor(k * list.length / n)]));
+    const near = (q) => Math.hypot(q.x - site.x, q.z - site.z);
+    A.heads.sort((p, q) => near(p) - near(q));
+    site.anchors = { ...A, heads: thinL(A.heads, LIFE_HEADS), anemones: thinL(A.anemones, LIFE_ANEM) };
+    site.features = {}; site.group = group; site.state = 'in'; site.loaded = true; stats.sites++;
+    for (const f of loadFns) f(site);
+    return true;
+  }
+  function unloadSite(site) { if (site.state === 'in') { for (const f of unloadFns) f(site); stats.sites--; } site.state = 'out'; site.loaded = false; site.anchors = null; site.features = null; site.group = null; }
+
+  const api = {
+    zone, group, stats, regionReef: true,
+    get sites() { return sites; },
+    get ready() { return !!M; },
+    onLoad(fn) { loadFns.push(fn); }, onUnload(fn) { unloadFns.push(fn); },
+    /** dt, focus {x, z} (the boat or the diver), camera (near tier and LOD; the focus at sea level without one), diver (unused) */
+    update(dt, focus, camera) {
+      if (disposed) return;
+      const t0 = performance.now();
+      if (!M && !init()) return;
+      if (!cells.length) return;
+      if (camera) camera.getWorldPosition(_cam); else _cam.set(focus.x, 0, focus.z);
+      scanT += dt || 0;
+      if (Math.hypot(focus.x - lfx, focus.z - lfz) > 5 || Math.hypot(_cam.x - lcx, _cam.y - lcy, _cam.z - lcz) > 4 || scanT > 0.6) scan(focus.x, focus.z, _cam.x, _cam.y, _cam.z);
+      if (job || pend.length) {
+        const d = job ? job.d : pend[0].d, ms = frameBudget.take('corals:' + zone.id, budget, { d }), tb = performance.now();   // lod.js: the frame's one build ledger
+        while (performance.now() - tb < ms) {
+          if (!job) { job = nextJob(); if (!job) break; }
+          const ts = performance.now(), res = job.gen.next(), dtS = performance.now() - ts; stats.steps++;
+          const what = job.i < 0 ? 'kit' : job.kind + ' ' + cells[job.i].band;
+          if (dtS > stats.stepMs) { stats.stepMs = dtS; stats.stepAt = what; }
+          if (dtS > 4) (stats.slow ??= []).push(what + ' ' + dtS.toFixed(1));
+          if (res.done) { const j = job; job = null; if (!j.cancelled) j.done(res.value); }
+          else if (job.cancelled) job = null;
+        }
+        frameBudget.spend('corals:' + zone.id);
+        stats.building = job ? (job.i < 0 ? 'kit' : cells[job.i].id) : null; stats.pending = pend.length;
+      }
+      // the dive sites: reef life once the coral round them is built, gone when the focus leaves
+      for (const s of sites) {
+        let d = Math.hypot(s.x - focus.x, s.z - focus.z);
+        if (s.seek && !s.sought && d < loadR + s.seek + 200) { seekSite(s); d = Math.hypot(s.x - focus.x, s.z - focus.z); }
+        if (s.state === 'in' && d > dropR) unloadSite(s);
+        else if (s.state === 'out' && d < loadR && siteNeeds(s) > 0) { if (!loadSite(s)) s.state = 'bare'; }
+        else if (s.state === 'bare' && d > dropR) s.state = 'out';
+      }
+      if (camera) { coral.refresh(camera, dt || 0); rocks.refresh(camera, dt || 0); }
+      const ms = performance.now() - t0; stats.cpuMs = ms; stats.cpuAvg += (ms - stats.cpuAvg) * 0.05;
+    },
+    /** build everything wanted round this focus now, synchronously (tests and loading screens) */
+    finish(focus, camera) { if (!M && !init()) return; if (camera) camera.getWorldPosition(_cam); else _cam.set(focus.x, 0, focus.z); scan(focus.x, focus.z, _cam.x, _cam.y, _cam.z); for (;;) { if (!job) job = nextJob(); if (!job) break; const res = job.gen.next(); if (res.done) { const j = job; job = null; if (!j.cancelled) j.done(res.value); } } },
+    collide(p, rad = 0.45) {
+      if (!cells) return false; let hit = false;
+      for (const i of live) {
+        const c = cells[i]; if (planDist(c, p.x, p.z) > 12) continue;
+        for (const q of st[i].sph) {
+          const dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z, rr = q.r + rad, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < rr * rr && d2 > 1e-8) { const k = rr / Math.sqrt(d2); p.x = q.x + dx * k; p.y = q.y + dy * k; p.z = q.z + dz * k; hit = true; }
+        }
+      }
+      return hit;
+    },
+    solidTop(x, z, h) {
+      if (!cells) return h;
+      for (const i of live) { if (planDist(cells[i], x, z) > 12) continue; for (const q of st[i].sph) { const d2 = (x - q.x) ** 2 + (z - q.z) ** 2; if (d2 < q.r * q.r) h = Math.max(h, q.y + Math.sqrt(q.r * q.r - d2)); } }
+      return h;
+    },
+    /** tests: the live cells ({ id, band, tier, outcrops, overhangs, kinds: colonies by kind }) and one outcrop's collider */
+    _cells() { const o = []; for (const i of live) { const s = st[i], k = {}; if (s.near) for (const key in s.near.items) k[key] = s.near.items[key].reduce((a, l) => a + l.length, 0); o.push({ id: cells[i].id, band: cells[i].band, tier: s.tier, outcrops: s.far?.nOut ?? 0, overhangs: s.far?.nOvh ?? 0, kinds: k }); } return o; },
+    _outcrop() { for (const i of live) { const q = st[i].far?.outc?.[0]; if (q) return q; } return null; },
+    measure() { return { tris: coral.stats.tris + rocks.stats.tris, full: coral.fullTris() + rocks.fullTris(), items: coral.count() + rocks.count() }; },
+    /** the instanced meshes this reef draws now (tests: calls and triangles of a view) */
+    drawn() { const out = []; group.traverse((o) => { if (o.isInstancedMesh && o.visible && o.count > 0) out.push(o); }); return out; },
+    dispose() {
+      disposed = true;
+      for (const s of sites) unloadSite(s);
+      if (job) job.cancelled = true; job = null; pend.length = 0;
+      coral.dispose(); rocks.dispose(); group.parent?.remove(group); live.clear();
+      if (st) st.fill(null);
+    },
+  };
+  return api;
 }

@@ -2038,3 +2038,36 @@ The systems ctx, a dev start, the water's visibility and the camera by region (w
 - Left: a look on Colin's PC (mantas over Manta Rock, the turtles, a whale shark at the Gate, the sharks on the wall, the colony
   from the sea). The reef-life sites and the sharks still react to each player's own diver, as at home, so in co-op a station's
   manta turns and a shark that comes to look can differ between players; the encounters and the patrol beats are shared.
+
+## Phase 12 task 2.1: the giant reef and the Blue Edge (wip/p12-reef)
+- What the hook did before: zones.js asks reef-life.js `createReefSites.buildReefFor(zone)` for every region reef zone, which asks
+  reef.js `buildReefFor`, which knew only the home sea's `PERSONALITY` ids. So all three coral reef zones (the Long Reef, the Blue
+  Edge, Ringwater) were declined and had no coral at all (checked headless on main 0bb0279).
+- Now reef.js hands a zone it has no personality for to corals.js `regionReefFor` (one line). corals.js section 11 builds it from
+  the region's plan, regions/coral/reefs.js (data: 3125 cells about 40 m along the reef in 12 bands, an Indo-Pacific zonation and
+  palette on the home kit, 28 dive sites). The plan is reached by a dynamic import on a region change, so nothing of it loads at
+  home, and home has no plan, so nothing answers there.
+- Each cell streams in two tiers through the frame's build ledger (`corals:<zone>` takers, 3 ms): far (within 460 m) reef rock
+  and colour lumps, the cheap LOD that reads from the boat and across the water; near (within 95 m of the camera in 3D) the coral
+  itself. On the Blue Edge: rock outcrops, overhangs with sun corals and black coral under them and fans on the lip, giant sea
+  fans and whips standing off the face, colour down to 135 m and rock below. The terrace, the crest, the spur-and-groove front,
+  the back reef, Ringwater's outer face and windward wall, its lagoon side, the lagoon's coral heads (sand, rubble, grass and
+  pens between them), the Gate and Manta Rock each have their own band. Drawn instanced in three pool sets with the kit's own
+  static and sway materials (no new shader); colliders on the rock and the big colonies (`collide`, `solidTop`).
+- Joined with task 2.2 (reef-life.js, a minimal edit): when reef.js returns a region reef, `forZone` also attaches the zone's own
+  region life sites (`regionLifeFor`, life.js stations and lagoons) to the same handle: they update and dispose with it. Before,
+  2.2's sites came only when reef.js declined the zone. At Manta Rock both the coral and the cleaning station build.
+- The plan's own dive sites are not handed to reef-life.js (`REEF_LIFE = false` in reefs.js): reef-life.js's site profiles are the
+  home sea's Caribbean schools, which 2.2 keeps out of the chain. The site code works (the test turns it on) for when there is an
+  Indo-Pacific profile.
+- Small changes inside corals.js that home code runs through, behaviour unchanged: `Pool` takes an optional spec and optional
+  near/far, `sz` scale; `PoolSet` an optional extra-kinds map; `placer` an optional colour function; `dressSite` returns an empty
+  handle for a region reef site. The home coral reefs hash as on main (18d96ba0, 13787 colonies).
+- Test: `tests/coral/region-node.mjs` (node, about 10 s; `--quick` skips the home hash and four views): home unchanged, the plan,
+  the hook, five views (the wall dive, the wall from the helm, the crest at the helm, a lagoon head, the Gate) within 0.45 M
+  triangles and 90 calls of the dressing (measured 32 to 128 k, 17 to 27 calls), the wall's face in view, collisions, the joined
+  life at Manta Rock, the same reef on a second visit.
+- Left: the browser views.mjs wall view and `REGION_BUDGET.coral` (task 3.4); a look on Colin's PC; reef fish of the chain's own
+  (an Indo-Pacific reef-life profile, then REEF_LIFE on). Build steps are mostly under 1 ms, but this machine was loaded and a few
+  steps a view measured 4 to 12 ms; the kit's own kinds (built at home in the first seconds) take up to 10 ms a step on a
+  `?region=` start that skips home.

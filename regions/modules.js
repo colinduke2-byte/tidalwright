@@ -315,6 +315,8 @@ export const MODULES = {
 // Phase 12 task 1.3
   'photocam.js': ['generic', 'split in 1.3: its landscape places are the current region\'s (placesFor: photo-home.js at home; a package\'s atlas islands, wrecks and sights elsewhere), refilled on a region change; the viewfinder works through wildlife.js (home-bound), whose camera.tick index.html runs away from home'],
   'photo-home.js': ['home-bound', 'the home sea\'s landscape places for photocam.js (split out in 1.3): the home islands, LANDMARKS, the Lantern Cays TOWER, the home WRECKS and the Key wreck'],
+  // Phase 12 task 2.1
+  'regions/coral/reefs.js': ['global', 'the far coral chain\'s reef dressing plan (data): cells and bands of the Long Reef, the Blue Edge and Ringwater, dive sites; corals.js section 11 builds it in the region only'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's
