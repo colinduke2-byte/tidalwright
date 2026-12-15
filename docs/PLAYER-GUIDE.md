@@ -161,3 +161,59 @@ with the quay, the chandlery, the job board and the shipwright.
   entries (Travel and crew, Skills, Camera), then the tips for your mode. Nothing shows while a menu is open.
 - Each one-time toast (outpost sites, the hired skipper) is remembered in the save, under `state.g.tips`; an older save
   simply shows them once.
+
+## 13. Voyages on the open sea
+
+- **The world chart.** M opens the map; the "World" button on its panel opens the world chart (Esc, M or "Back to the
+  map" closes it). Drag to pan, scroll to zoom, "Show all" fits everything. It shows the seas you have charted or heard
+  of, in kilometres from the home sea. The journal's Voyages page (J) keeps the route log.
+- **Planning a route.** Pick a harbour in the Destination list. The panel gives the distance, bearing, time at sea at
+  your boat's cruising speed, how long the watch takes to play, the stores needed, the stores aboard and a forecast of
+  the fronts on the way. "Set waypoint" puts the harbour on the compass and map; "Clear waypoint" takes it off. With no
+  waypoint set, a watch has no destination and no fronts are set along it.
+- **Standing a watch.** Pause menu, "Stand a watch" (it reads "End the watch" while one runs). You need the wind vane or the
+  course keeper set (V), the anchor up, and to be aboard your own boat. The vane holds her course and she sails 30 times
+  faster; the game clock runs at its normal speed, so a 100 km leg is about one game day.
+- **A watch will not start** within 3 km of land, with shallow water within 3 km ahead, in a storm, with a big sea
+  running or a waterspout near, with something happening around the boat, in more than 13 m/s of wind, with 40 or more
+  points of water in the bilge (pump with Q), or with too little wind to make way. The same things end a watch that is
+  running, as do new damage, the weather turning, a friend arriving, or the vane letting go.
+- **Ending a watch.** Any key, or steering or trimming, takes the helm back ("You take the helm. The watch is over.").
+  Escape, P, M, J, I, Tab, H, the F keys and Shift, Ctrl, Alt do not end it.
+- **Stores.** Water and food are counted in crew-days for everyone aboard and show on the HUD: "Water 4.0 and food 6.0
+  crew-days for 1 aboard." Normal mode begins with the cask full and ship's biscuit for two days. When food runs under a
+  day, the cook takes fish from the hold (fresh first, then salted, smoked and dried) until there is food for two days.
+  With low stores a watch ends. With water or food out, morale falls (Normal mode only); under 50 you swim slower and hold
+  less breath, and it comes back once the stores are made up. The boat is never slowed. In Survival the hands eat from the
+  stores and you eat a ration when your food meter is low.
+- **Not confirmed in play:** the stores, the cook and morale run on a voyage between regions. In the code, a watch stood
+  alone makes only a short record with no stores, and nothing else starts a voyage yet, so the HUD line, the planner's
+  "Stores aboard" row and landfall below may not appear from a watch alone.
+- **The four voyage parts.** Shipwright, Upgrades tab (key 2), each in three levels: **Sea anchor** (deck slot, 350,
+  1,050, 3,150 coins): Z after 18:00 more than 3 km from land with no anchor down puts you to sleep at sea, and it saves.
+  **Log line** (deck, 300, 900, 2,700): counts the distance run and makes the dead reckoning drift less.
+  **Chronometer** (cabin, 1,500, 4,500, 13,500): a star sight then fixes longitude as well as latitude.
+  **Long-voyage hold** (work, 1,200, 3,600, 10,800): water and food capacity times 1.5, 2.25 or 3.5. The hold does not fit
+  the yacht.
+- **Barometer.** The "Chart table and barometer" (cabin slot, 600, 1,800, 5,400 coins) reads the weather 3, 6 or 12
+  hours ahead on a line of the HUD. On a voyage with a destination it also warns of a front: "The glass is falling. A
+  front is due in about 4 hours: squalls and rain, and the wind will shift." It looks 6 game hours ahead.
+- **Fronts.** Each 100 km of the route has one to three fronts: a fresher breeze, squalls and rain, or a storm (about 3 in
+  10). They are fixed for the voyage, drift downwind, and back or veer the wind as they pass. The planner lists them by
+  distance and day. A front that worsens the weather ends your watch.
+- **Meetings at sea.** Away from home you may meet: **a becalmed trader** (come alongside, E buys 4 days of water for 60
+  coins, twice at most; only on a voyage with stores), **a dismasted boat** (E searches her strongbox for coins; with a lift
+  bag from the market, 150 coins, you can tow her cannon or swivel gun home to sell), **a castaway on a raft** (E takes
+  them aboard for a coin reward), and also whale pods, squall lines, birds pointing to land and a bottle with a note. Any of
+  them ends a watch. The journal's Encounters page lists them under "On the open sea".
+- **Landfall.** On a voyage between regions, anchor, moor or beach within 2 km of an island of a charted region and the
+  voyage closes: "Landfall at ...". The watch ends, the leg is written to the route log and the stores stop.
+- **The way home.** Home is always on the chart: pick one of its harbours in the planner and sail back the same way.
+- **Saving at sea.** Autosave runs every minute, "Save game" and "Save and quit" work as ever, and so does sleeping
+  aboard. A save at sea loads where it was made, and a watch resumes if the vane is still fitted. A region this build
+  cannot load puts you on the open sea at the saved place with a sentence saying so.
+- **Co-op voyages.** Only the host stands a watch. Friends aboard or within 1 km are asked first: each presses E ("E come
+  along on the watch") within 30 seconds, or there is no watch. A friend arriving later ends it. A guest can only cross
+  toward the host's region; one heading out alone is turned back with "Your host is still in the home sea. Voyages start
+  from the host's boat." A guest left behind once the host has made landfall gets "Join the fleet" in the pause menu: they
+  cross, come aboard the host's boat, and the stores pay for the days the passage would take.
