@@ -4,8 +4,8 @@
 // lagoon off Brightwater's jetty instead. Then you walk ashore on the green at mid morning: Ringwater's near build stands there
 // with the village in it, the region's systems have the village, its people are built and drawn round you, you can stand on the
 // jetty and a stilt house's veranda, and talking to the stall keeper says her line. A picture from the green toward the meeting
-// house (p3shots/dive/coral-village.png) and one of the shore from the jetty's end (coral-village-shore.png). No console errors throughout, but one: terrain.js's ground shader fails to link in the
-// coral chain on main before this task (vTwShoreK and twWetK defined twice); it is printed as KNOWN, not counted, until it is fixed.
+// house (p3shots/dive/coral-village.png) and one of the shore from the jetty's end (coral-village-shore.png). No console errors throughout
+// (the ground shader's link error here, vTwShoreK and twWetK defined twice, was fixed in terrain.js patchWetSand).
 import { open } from '../dive/harness.mjs';
 
 let fails = 0;
@@ -50,8 +50,7 @@ await h.adv(0.5);
 await h.shot('coral-village');
 { const e = plan.jetty.end, back = Math.atan2(g.x - e.x, g.z - e.z);   // and the shore from the jetty's end: stilt houses, the shed, the jetty
   await h.ev(([x, z, yaw]) => window.__twTeleport(x, z, 'walk', null, yaw, 0.05), [e.x, e.z, back]); await h.adv(1); await h.shot('coral-village-shore'); }
-const known = h.errors.filter((e) => /vTwShoreK|twWetK/.test(e)), errs = h.errors.filter((e) => !known.includes(e));
-if (known.length) console.log(`KNOWN  terrain.js's ground shader fails to link in the coral chain (on main before this task): ${known.length} error(s)`);
+const errs = h.errors;
 ok('no console errors', errs.length === 0, errs.slice(0, 5).join(' | '));
 await h.close();
 console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
