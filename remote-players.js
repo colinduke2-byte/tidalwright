@@ -36,7 +36,12 @@
 //     ar  1      in the air (a jump or a fall) while m is 'walk'
 //     kn  0..1   just knocked overboard: spluttering, falling to 0
 //   (tk, tu, ar, kn are additions for the new animation clips: an old client ignores them, a new one treats them as 0.)
-//   Typical size: 120 bytes standing, about 260 bytes with a rod out and a fish on.
+//     fl  [fx, fz, ex, ey, ez]   spearfishing float out (spear.js: a big fish runs with the float line): the float's x and z
+//                (its height is the sea's, worked out here) and the line's other end, the spear in the fish. Sent only then.
+//     sf  [id, cm, id, cm, ...]  the stringer at the hip: up to 4 speared fish, species id and drawn length in cm (spear.js
+//                draws them no longer than 50 cm). Sent only while fish hang there (walking, swimming or diving).
+//   (fl and sf are additions too: an old client ignores them; a missing field means no float and an empty stringer.)
+//   Typical size: 120 bytes standing, about 260 bytes with a rod out and a fish on; fl adds about 45 bytes, sf up to about 110.
 // ---------------------------------------------------------------------------------------------------------------
 import * as THREE from 'three';
 import { SHARED, makeToonMaterial } from './shared.js';
@@ -44,6 +49,7 @@ import { buildCharacter, createAnimator, PALETTES } from './character.js';
 import { createBedSettle } from './seabed.js';
 import { isLookCode, rigOptsFor, shirtOf } from './looks-char.js';   // char: a player's own look (lk in their presence)
 import { buildCameraModel } from './camera-model.js';   // photocam.js: a friend's camera
+import { buildSpeciesMesh, speciesById } from './sealife.js';   // a friend's stringer: the fish as spear.js hangs them
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -76,6 +82,7 @@ const KINDS = [null, 'hop', 'dive', 'climb', 'tumble'], KIND_IX = { hop: 1, dive
 const MODES = { walk: 0, swim: 1, dive: 2, helm: 3, crew: 4 };
 const TOOLS = { spear: 1, rod: 2, camera: 3, 'camera-up': 4 };   // camera: photocam.js, in the hand (3) or at the eye (4)
 const GEAR_IX = { sling: 1, gun: 2, pneu: 3 };
+const STRINGER_MAX = 4, STRINGER_POOL = 16;   // fish on one friend's stringer (as spear.js); instances per species for every friend
 const ROD_STATES = ['idle', 'charge', 'whip', 'flight', 'wait', 'bite', 'fight', 'landed', 'retract'];
 
 // ---- validation of untrusted numbers ----
@@ -109,6 +116,14 @@ export function localAvatarState(player, fishing, seat = null, out = null) {
   }
   if (tr.sn > 0) { a.sn = tr.sn; a.sx = r2(tr.dx); a.sy = r2(tr.dy); a.sz = r2(tr.dz); a.sv = r1(tr.v); a.sr = r1(tr.r); }
   { const gi = GEAR_IX[player.spearKit?.gear?.id]; if (gi) a.g = gi; if (player.lampState) a.hl = player.lampState; }
+  {   // the spearfishing float and the stringer (spear.js draws both for the local diver; these are what it drew this frame)
+    const kd = player.spearKit?.debug, fb = kd?.floatBuoy, S = player.debug?.spear, st = kd?.stringer;
+    if (fb && fb.visible && S && S.pos) a.fl = [r2(fb.position.x), r2(fb.position.z), r2(S.pos.x), r2(S.pos.y), r2(S.pos.z)];
+    if (st && st.n > 0) {
+      const sf = []; for (let i = 0; i < st.n && i < STRINGER_MAX; i++) { const it = st.items[i]; sf.push(it.sp.id, Math.round(it.sp.length * it.scale * 100)); }
+      a.sf = sf;
+    }
+  }
   if (pl.tool === 'spear') { const c = player.charge; if (c > 0.005) a.c = r2(c); }
   else if (fishing && fishing.debug) {
     const d = fishing.debug, rs = ROD_STATES.indexOf(d.state);
@@ -258,6 +273,16 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (id === 2) for (let i = 0; i < 9; i++) g.remove(g.children[g.children.length - 1]);
     const o = new THREE.Group(); o.add(g); o.visible = false; o.frustumCulled = false; o.userData.gear = id; scene.add(o); return o;
   }
+  // A friend's float (the same orange float and yellow line as spear.js) and the fish on their stringer: one instanced mesh per
+  // species for every friend, filled again each frame.
+  const floatGeo = new THREE.SphereGeometry(0.2, 10, 7).scale(1, 0.8, 1.7), floatMat = makeToonMaterial({ color: '#ff7a2f', key: 'player' });
+  const floatLineGeo = new THREE.CylinderGeometry(0.014, 0.014, 1, 4).translate(0, 0.5, 0).rotateX(Math.PI / 2), floatLineMat = makeToonMaterial({ color: '#ffd27a', key: 'player' });
+  const strMeshes = new Map();
+  function strMesh(sp) {
+    let m = strMeshes.get(sp.id);
+    if (!m) { m = buildSpeciesMesh(sp, STRINGER_POOL); m.castShadow = false; m.frustumCulled = false; m.name = 'rp-stringer-' + sp.id; m.count = 0; m.visible = false; scene.add(m); strMeshes.set(sp.id, m); }
+    return m;
+  }
   const loopMat = makeToonMaterial({ color: '#c23a28', key: 'player' });
   const lensMat = new THREE.MeshBasicMaterial({ color: '#fff1c8', fog: false, toneMapped: false });
   const lampDark = makeToonMaterial({ color: '#232c33', key: 'headlamp' });
@@ -287,6 +312,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
   const YAX = new THREE.Vector3(0, 1, 0);
   const _hand = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _proj = new THREE.Vector3(), _tip = new THREE.Vector3(), _bob = new THREE.Vector3();
+  const _e = new THREE.Euler(), _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3();
   const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), ZAX = new THREE.Vector3(0, 0, 1);
   const _col = new THREE.Color(), CALM = new THREE.Color(0xfff3cf), TIGHT = new THREE.Color(0xffb54d), DANGER = new THREE.Color(0xff4f3f);
 
@@ -307,6 +333,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       sp: { state: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), d: 0, range: 8, v0: 15, t: 0, stuck: false },
       rYaw: 0, rPitch: 0.95, rBend: 0, rLean: 0, rFilled: 0, bobDip: 0, lastA: -1, lastTransparent: false,
       seen: [], seenN: 0, firstView: true,
+      flOn: false, flHas: false, flT: new Float64Array(5), fl: new Float64Array(5), floatMesh: null, floatLine: null, sfSig: '', sfItems: [],
     };
     e.tag = document.createElement('div'); e.tag.className = 'rp-tag';
     e.tagDot = document.createElement('i'); e.tagText = document.createElement('span');
@@ -351,7 +378,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (e.sling && e.sling.isMesh) e.sling.geometry.dispose();   // the sling's rubber loop (its material is shared)
     e.lamp = e.lampGlow = e.lampLens = null; e.sling = false;
     if (e.camMesh) { scene.remove(e.camMesh); e.camMesh = null; }   // (its geometry and material are shared)
-    for (const k of ['spearMesh', 'rodMesh', 'bobMesh', 'lineMesh', 'gunMesh']) {
+    for (const k of ['spearMesh', 'rodMesh', 'bobMesh', 'lineMesh', 'gunMesh', 'floatMesh', 'floatLine']) {   // (the float's geometry and materials are shared)
       const m = e[k]; if (!m) continue;
       scene.remove(m);
       if (k === 'rodMesh' || k === 'lineMesh') m.geometry.dispose();
@@ -448,7 +475,27 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     if (e.n > 0) { const gap = t - e.lastT; if (gap > 0 && gap < 0.5) e.ivl += (gap - e.ivl) * 0.1; }
     e.lastT = t; e.lastSent = sent;
     writeSample(e, t, pl);
+    readGear(e, pl.a && typeof pl.a === 'object' ? pl.a : null);
     e.firstView = false;
+  }
+  // The float and the stringer: only the newest presence counts (neither moves fast enough to need the sample buffer).
+  function readGear(e, a) {
+    const fl = a && Array.isArray(a.fl) && a.fl.length >= 5 ? a.fl : null;
+    if (fl) {
+      e.flT[0] = num(fl[0], -20000, 20000); e.flT[1] = num(fl[1], -20000, 20000);
+      e.flT[2] = num(fl[2], -20000, 20000); e.flT[3] = num(fl[3], -300, 100); e.flT[4] = num(fl[4], -20000, 20000);
+      if (!e.flOn) { e.fl.set(e.flT); e.flHas = false; }
+      e.flOn = true;
+    } else e.flOn = false;
+    const sf = a && Array.isArray(a.sf) ? a.sf : null;
+    let sig = '';
+    if (sf) for (let i = 0; i + 1 < sf.length && i < 2 * STRINGER_MAX; i += 2) sig += (typeof sf[i] === 'string' ? sf[i].slice(0, 32) : '') + ':' + num(sf[i + 1], 0, 50) + ',';
+    if (sig === e.sfSig) return;
+    e.sfSig = sig; e.sfItems.length = 0;
+    if (sf) for (let i = 0; i + 1 < sf.length && i < 2 * STRINGER_MAX; i += 2) {
+      const sp = typeof sf[i] === 'string' ? speciesById(sf[i].slice(0, 32)) : null, cm = num(sf[i + 1], 1, 50, 0);
+      if (sp && cm > 0 && sp.length > 0) e.sfItems.push({ sp, scale: cm / 100 / sp.length });
+    }
   }
 
   // ---------------------------------------------------------------- sampling the buffer at render time
@@ -752,7 +799,7 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     e.alpha += clamp(want - e.alpha, -e.rate * dt, e.rate * dt);
     if (e.alpha < 0.002 && want === 0) e.alpha = 0;
     const rig = e.rig;
-    if (e.alpha <= 0) { rig.root.visible = false; updateTools(e, dt, t, m, tool, 0, 0, 0, 0, cur); updateTag(e); return; }
+    if (e.alpha <= 0) { rig.root.visible = false; updateTools(e, dt, t, m, tool, 0, 0, 0, 0, cur); updateGear(e, dt, t, m); updateTag(e); return; }
     setOpacity(e, e.alpha);
 
     // discrete and slow channels
@@ -777,12 +824,44 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
     rig.root.updateMatrixWorld(true);
     e.bed.settle(m === 2 || m === 1, dt);   // (seabed.js: out of the ground, and lying on it when still)
     updateTools(e, dt, t, m === 2 ? 2 : m === 1 ? 1 : 0, tool, rs, rf, rt, c, cur);
+    updateGear(e, dt, t, m);
     updateTag(e);
+  }
+
+  // A friend's float on the surface with its line down to the fish, and the fish at their hip (placed as spear.js places its own).
+  function updateGear(e, dt, t, m) {
+    const shown = e.alpha > 0.002 && !e.hidden;
+    if (e.flOn && shown) {
+      if (!e.floatMesh) {
+        e.floatMesh = new THREE.Mesh(floatGeo, floatMat); e.floatMesh.name = 'rp-float'; e.floatMesh.frustumCulled = false; scene.add(e.floatMesh);
+        e.floatLine = new THREE.Mesh(floatLineGeo, floatLineMat); e.floatLine.frustumCulled = false; scene.add(e.floatLine);
+      }
+      const k = e.flHas ? damp(10, dt) : 1; e.flHas = true;
+      for (let i = 0; i < 5; i++) e.fl[i] += (e.flT[i] - e.fl[i]) * k;
+      const fx = e.fl[0], fz = e.fl[1];
+      e.floatMesh.position.set(fx, ocean ? ocean.heightAt(fx, fz, SHARED.time.value) : 0, fz);
+      e.floatMesh.rotation.set(0, Math.atan2(e.fl[2] - fx, e.fl[4] - fz), 0);
+      _w.set(e.fl[2], e.fl[3], e.fl[4]).sub(e.floatMesh.position); const len = _w.length();
+      e.floatLine.position.copy(e.floatMesh.position); e.floatLine.scale.set(1, 1, Math.max(0.01, len));
+      if (len > 1e-3) e.floatLine.quaternion.setFromUnitVectors(ZAX, _w.divideScalar(len));
+      e.floatMesh.visible = e.floatLine.visible = true;
+    } else if (e.floatMesh) e.floatMesh.visible = e.floatLine.visible = false;
+    if (!shown || e.alpha < 0.5 || m > 2 || !e.sfItems.length) return;
+    const water = m !== 0, yaw = e.fAng, rx = Math.cos(yaw), rz = -Math.sin(yaw), bx = -Math.sin(yaw), bz = -Math.cos(yaw);
+    const trail = water ? clamp(e.speed / 2.5, 0, 1) : 0;
+    for (let i = 0; i < e.sfItems.length; i++) {
+      const it = e.sfItems[i], mesh = strMesh(it.sp); if (mesh.count >= STRINGER_POOL) continue;
+      const drop = 0.12 + i * 0.1 + it.sp.length * it.scale * 0.5, sway = Math.sin(t * 2.1 + i * 1.7) * 0.12;
+      _v.set(e.dx + rx * 0.24 + bx * (0.15 + trail * drop), e.dy + (water ? -0.05 : 0.95) - drop * (1 - trail * 0.8), e.dz + rz * 0.24 + bz * (0.15 + trail * drop));
+      _e.set(-Math.PI / 2 + trail * 1.25 + sway * 0.5, yaw + sway, i * 0.9, 'YXZ'); _q.setFromEuler(_e);
+      _m4.compose(_v, _q, _sc.setScalar(it.scale)); mesh.setMatrixAt(mesh.count++, _m4); mesh.instanceMatrix.needsUpdate = true; mesh.visible = true;
+    }
   }
 
   api.update = function update(dt) {
     dt = clamp(dt || 0, 0, 0.1);
     clock += dt; frame++;
+    for (const mesh of strMeshes.values()) { mesh.count = 0; mesh.visible = false; }   // the stringers are filled again below
     const list = (net && net.peers && net.peers()) || EMPTY;
     for (let i = 0; i < list.length; i++) {
       const pe = list[i];
@@ -814,7 +893,9 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
 
   api.dispose = function dispose() {
     for (let i = entries.length - 1; i >= 0; i--) disposeEntry(entries[i]);
-    spearGeo.dispose(); bobberGeo.dispose();
+    spearGeo.dispose(); bobberGeo.dispose(); floatGeo.dispose(); floatLineGeo.dispose();
+    for (const mesh of strMeshes.values()) scene.remove(mesh);   // (the species geometry and materials belong to sealife.js's builder; dropped with the meshes)
+    strMeshes.clear();
     tagLayer.remove(); toastBox.remove();
   };
 
@@ -824,8 +905,10 @@ export function createRemotePlayers({ scene, net, ocean, world, boat, camera } =
       const e = byId.get(peer); if (!e) return null;
       return { x: e.dx, y: e.dy, z: e.dz, f: e.fAng, rt: e.rt, delay: e.delay, extrap: e.extrap, gap: e.gap, snaps: e.snaps, alpha: e.alpha,
         speed: e.speed, hidden: e.hidden, mode: e.cur[M], samples: e.n, off: e.off, ivl: e.ivl, dev: e.dev, spear: e.sp.state, rig: e.rig, gun: e.gunMesh, lamp: e.lamp, lampGlow: e.lampGlow, gear: e.cur[GEAR], hl: e.cur[HL],
+        float: e.floatMesh, floatLine: e.floatLine, fl: e.flOn ? Array.from(e.fl) : null, stringer: e.sfItems.map((q) => ({ id: q.sp.id, cm: Math.round(q.sp.length * q.scale * 100) })),
         tagShown: e.tagShown, tag: e.tag, rod: e.rodMesh, bob: e.bobMesh, line: e.lineMesh, spearMesh: e.spearMesh, rodBend: e.rBend };
     },
+    stringerMeshes() { const out = {}; for (const [id, mesh] of strMeshes) if (mesh.visible && mesh.count) out[id] = mesh.count; return out; },
     toastText() { const out = []; for (const s of toasts) if (s.on) out.push(s.el.textContent); return out; },
   };
   return api;

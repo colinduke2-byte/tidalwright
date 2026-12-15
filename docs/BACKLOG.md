@@ -891,3 +891,17 @@ Left, for Colin to decide:
 ## Small fixes (wip/p9-small2, 14 December 2026)
 - Done: thornback skate is release only in fight.js (as journal.js says); the spear ignores fish only the hand net takes (fight.js handNetOnly, player.js targetsNear); Gullhaven's pebbles and rocks are seated on the terrain (islands-extra/gullhaven.js seatProps, plus dropOverCuts), and float-node now checks Gullhaven (its sea arches are left out, their middle is open air); the trophies' band no longer covers the journal and the shortened walk still reaches it (ownership.js planCabin; own-node checks every standing cabin); a spout throw says "A waterspout knocked her down"; a guest who drops to solo loses the host's spout; two held warnings no longer take turns (rogue.js holdsScreen); the tug keeps its own place ahead of her bow while she swings; the tow says when the anchorage is too tight for her, not "Sail clear first". Node check: tests/wx/small-fixes-node.mjs.
 - Left: traders are not moved by a spout (needs traders.js and the weather's spouts wired together); season weighting (a design call); forcing calm still removes a live spout in one frame. The tug change is read, not run (tests/fleet/barque-tow.mjs is a browser test).
+
+## Co-op sail sync and a friend's spearfishing gear (wip/p10-coopsync, 15 December 2026)
+- Per-sail sync was already on main (crew.js, commit a251f01): the host sends every sail group's sheet and reef (`sp`) and the
+  apparent wind (`aw`, `as`), so a guest draws every boom, headsail and square yard as the host has them; hoist and anchor carry
+  the furl. It covers the brigantine and the barque too (up to 4 groups). The gap was the barque's fourth mast: its station `m3`
+  (the Fore) was listed and offered but missing from the seats, so taking it said "This boat has no place for that now". It is
+  a seat now (crew.js, achievements.js). tests/crew/ships.mjs checks both square-riggers.
+- A friend's spearfishing float and stringer show in co-op (remote-players.js): presence `a.fl` (the float's x, z and the
+  line's end, only while a big fish runs with the float) and `a.sf` (up to 4 fish: species id and drawn length in cm). About
+  35 and 55 bytes. tests/coop/float-stringer.mjs.
+- Still open: hired hands (roster.js MAST_STATIONS, crew.js MAST_JOBS) cannot be put at the barque's fore; a friend's float does
+  not dip with the line's tension (the guest has no tension for it); tests/crew/coop.mjs and realnet.mjs need index-crew.html,
+  which was never committed.
+

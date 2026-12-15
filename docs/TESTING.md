@@ -27,6 +27,7 @@ process with its own timeout (the whole process group is killed on timeout), bec
 | Co-op | host and guest | `tests/water/coop-routed.mjs` | `no console errors` |
 | Co-op | shipyard boat | `tests/yard/coop.mjs` | no FAIL rows, `no console errors` |
 | Co-op | gear | `tests/coop/gear.mjs` | `ALL PASS` |
+| Co-op | a friend's float and stringer | `tests/coop/float-stringer.mjs` | `ALL PASS` |
 
 Feature suites (full mode): water horizon, water seam, water seabed lines (the Anchor field off Gullhaven is faint from the helm, still seen from above it), water refraction (the seabed seen through the sea keeps its detail; post.refract = false turns it off), stars, star navigation, dive gun, dive spear (main), dive light,
 anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:
@@ -50,7 +51,8 @@ Run each with the routing hook, one at a time: `node --import ./tests/zone/on-in
 | Test | What it checks |
 |---|---|
 | `stations.mjs [sync\|stations\|fish\|all]` | Real net.js over the local room. `sync`: every sail's sheet, boom, reef and swing on a guest follow the host (delay fitted again each second within 100 ms, then 15 mrad on sheets, 30 mrad on booms; every reef equal). `stations`: the guest takes the helm, the foresail, headsails, lookout (Q calls) and stern rod, G picks a sail at the helm, nobody doubles up, an old client (the game as on main before the crew work, `OLD_REV` overrides) joins and works the sails, presence under 3 KiB. `fish`: a fish really hooked through fishing.js at the stern rod is heard by the other player, both ways. |
-| `coop.mjs`, `realnet.mjs` | Sailing in co-op: guest position and heading error against the host, on the fake net and through net.js with lag. |
+| `ships.mjs` | Real net.js over the local room, on the brigantine and the four-masted barque: the guest is offered a station at every mast (the barque's fore is `m3`), every sail group's sheet and reef follow the host, the guest's W and R at the forward mast work the host's sail. `ALL PASS`. |
+| `coop.mjs`, `realnet.mjs` | Sailing in co-op: guest position and heading error against the host, on the fake net and through net.js with lag. They load `index-crew.html` (index.html with tests/crew/fakenet.js wired in), which is not in the repository, so they stop at the first page load. |
 | `deck.mjs`, `ashore.mjs` | Walking the deck, stepping ashore and boarding again (printed, no verdict: read the lines and `console errors: 0`). |
 | `solo-trace.mjs <page> <out.json>` | Solo sailing script: run on main and on the branch and `cmp` the two JSON files (identical on crew2). |
 | `shots5.mjs`, `shots.mjs`, `closeup.mjs` | Screenshots only. `TIER=1\|2\|3 [STN=helm,head,...] shots5.mjs` writes a guest at each station, as the guest sees it and as the host draws it, into `p4shots/crew5/`. |

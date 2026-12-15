@@ -7,9 +7,9 @@
 // crew.mySeat        'helm' | 'sails' | 'deck1'..'deck3' | 'deck' | a station (below) | null: where this player is aboard
 //                    (publish it as pl.seat)
 // crew.seatOf(peer)  the seat the host has that peer in, or null;  crew.seats = { helm, sails, deck1, deck2, deck3,
-//                    m1, m2, head, look, rod } -> peer | null
+//                    m1, m2, m3, head, look, rod } -> peer | null
 // crew.stations()    the stations of the boat that is drawn: ['helm', 'sails'] on the sloop (or under a host that predates
-//                    stations), plus one per sail group of the rig ('m1', 'm2', 'head') and 'look', 'rod' on bigger boats
+//                    stations), plus one per sail group of the rig ('m1', 'm2', 'm3', 'head') and 'look', 'rod' on bigger boats
 // crew.stationHint(K, act) -> '' or the HUD line for the station this player holds (index.html adds the common keys)
 // crew.prompt        what E does aboard right now (the same text is put in player.prompt)
 // crew.boatInput     { rudder, trim }: what this page steers and trims with this frame
@@ -17,7 +17,7 @@
 // crew.placeOf(peer, outVec3) -> bool   world position of a remote player this module draws (for a name tag)
 //
 // Stations (crew stations, the cutter and the schooners; agent CREW). The sail groups of shipyard.js's sail plan are seats:
-// 'm1', 'm2' the sheets of the second and third mast, 'head' the headsails. W/S at one trims that group's sheet, R reefs it.
+// 'm1', 'm2', 'm3' the sheets of the second, third and fourth mast (the barque's fore is 'm3'), 'head' the headsails. W/S at one trims that group's sheet, R reefs it.
 // 'sails' is then the sheet of masts[0] (the sail ocean.js sails: Mainsail, or the Mizzen of the three-master); R there
 // reefs it and every group nobody is working. 'look' stands at the bow: the lookout's report, Q calls it to everyone.
 // 'rod' stands at the stern rail with the rod out; when a fish takes it everyone hears. Seated stations (sheets) use
@@ -35,7 +35,7 @@
 // Presence written here:   in: { seat, rudder, trim, seq, sel? }     guest at the helm or a sheet -> host (sel: helm's group)
 //                          cr: { s: seat, x, z, f, st? }             everyone aboard: seat and place on deck in BOAT space
 //                          w.boat (host): { t, x, z, xr, zr, h, hq, spd, sheet, hoist, boom, heel, yr, rud, rf, an, kk,
-//                                           crew: { helm, sails, deck1..3, m1, m2, head, look, rod },
+//                                           crew: { helm, sails, deck1..3, m1, m2, m3, head, look, rod },
 //                                           cv, sq, aw, as, sp?, cl? }  (peer ids are values, never keys)
 //   t = host boat clock, ms modulo 600000. net.js rounds numbers to 2 decimals, so the precise parts ride as integers:
 //   xr/zr = the rest of x/z in 0.1 mm, hq = heading in 0.0001 rad, yr = yaw rate in 0.0001 rad/s.
@@ -67,10 +67,10 @@ const wrapPi = (a) => a - TAU * Math.round(a / TAU);
 const num = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d);
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export const SEATS = ['helm', 'sails', 'deck1', 'deck2', 'deck3', 'm1', 'm2', 'head', 'look', 'rod'];
+export const SEATS = ['helm', 'sails', 'deck1', 'deck2', 'deck3', 'm1', 'm2', 'm3', 'head', 'look', 'rod'];
 const DECKS = ['deck1', 'deck2', 'deck3'];
-const SHEETS = new Set(['sails', 'm1', 'm2', 'head']);           // seated at a sheet (player.mode 'helm')
-const SEATED = new Set(['helm', 'sails', 'm1', 'm2', 'head']);   // stations sat at in player.mode 'helm'
+const SHEETS = new Set(['sails', 'm1', 'm2', 'm3', 'head']);           // seated at a sheet (player.mode 'helm')
+const SEATED = new Set(['helm', 'sails', 'm1', 'm2', 'm3', 'head']);   // stations sat at in player.mode 'helm'
 const PINNED = new Set(['look', 'rod']);                         // stations stood at in player.mode 'crew', held in place
 const OLD_SEATS = new Set(['helm', 'sails', 'deck1', 'deck2', 'deck3']);   // what a client from before stations knows
 const CREW_V = 2, NG = 4;
@@ -119,7 +119,7 @@ function stationSpot(id, tier, out, hs = -1) {   // hs: -1..1, which side the he
   out.f = 0;
   if (id === 'helm') { out.x = HELM.x; out.z = HELM.z; return out; }
   if (id === 'sails') { out.x = SAILS_SPOT.x; out.z = SAILS_SPOT.z; return out; }   // beside the companionway, not in it (cabins.js: E there goes below)
-  if (id === 'm1' || id === 'm2') { const m = G.masts[Math.min(G.masts.length - 1, +id[1])]; out.x = 0.75; out.z = m.z - 0.55; out.f = Math.PI; }
+  if (id === 'm1' || id === 'm2' || id === 'm3') { const m = G.masts[Math.min(G.masts.length - 1, +id[1])]; out.x = 0.75; out.z = m.z - 0.55; out.f = Math.PI; }
   else if (id === 'head') {   // at the staysail's sheet lead on the leeward side (x follows the tack), so the sheet runs ahead of the hands
     const L = headSheetLead(tier, 0);
     if (L) { out.x = hs * (L.x - 0.15); out.z = L.z + 0.1; } else { const m = G.masts[G.masts.length - 1]; out.x = hs * 0.75; out.z = m.z + 0.7; }
@@ -142,7 +142,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   const transitTo = () => player.debug?.st?.transit?.toMode ?? null;
 
   let mode = 'solo', clock = 0, baseAuto = boat.autoTrim, inSeq = 0;
-  const seats = { helm: null, sails: null, deck1: null, deck2: null, deck3: null, m1: null, m2: null, head: null, look: null, rod: null };   // host: the truth; guest: the host's last word
+  const seats = { helm: null, sails: null, deck1: null, deck2: null, deck3: null, m1: null, m2: null, m3: null, head: null, look: null, rod: null };   // host: the truth; guest: the host's last word
   const my = { seat: null, want: null, lx: STAND.x, lz: STAND.z, vx: 0, vz: 0, hPrev: NaN, pend: null, boarding: false, retryAt: 0, reefAt: -99 };
   const boatInput = { rudder: 0, trim: 0, mainOnly: false }, applied = { rudder: 0, trim: 0, sel: -1 };
   const W = w || {};
