@@ -1,0 +1,145 @@
+{
+ "version": 3,
+ "money": 640,
+ "time": 500,
+ "day": 12,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [
+  {
+   "id": 3,
+   "speciesId": "blacktipreef",
+   "name": "Blacktip reef shark",
+   "length": 0.6,
+   "weight": 4.2,
+   "method": "rod",
+   "caughtDay": 12,
+   "caughtTime": 400
+  },
+  {
+   "id": 4,
+   "speciesId": "loot-pandanusmat",
+   "name": "Pandanus mat",
+   "length": 1.8,
+   "weight": 1.2,
+   "method": "found",
+   "loot": true,
+   "caughtDay": 12,
+   "caughtTime": 450
+  }
+ ],
+ "hold": [],
+ "stats": {
+  "caught": 0,
+  "sold": 0,
+  "earned": 0,
+  "best": {}
+ },
+ "explored": "",
+ "waypoint": null,
+ "found": {
+  "place:temple": 3,
+  "coral-steamer/pearlshell": 10,
+  "coral-steamer/cashbox": 10,
+  "coral-steamer/manifest": 10,
+  "coral-stones/pass": 11,
+  "coral-stones/count": 12
+ },
+ "world": {
+  "boat": {
+   "x": -464.06529903295814,
+   "z": -970.7856268138735,
+   "heading": 1.1,
+   "anchor": 1,
+   "reef": 0
+  },
+  "player": {
+   "mode": "walk",
+   "x": -461.4012475943753,
+   "z": -1066.2098688052893
+  },
+  "region": "coral",
+  "origin": {
+   "ix": -22,
+   "iz": 19
+  }
+ },
+ "voyage": null,
+ "chart": {
+  "regions": {},
+  "log": []
+ },
+ "regionTrade": {
+  "coral": {
+   "v": 1,
+   "mk": {
+    "taro": [
+     -7,
+     12.016666666666666
+    ],
+    "pearlshell": [
+     -2,
+     12.216666666666667
+    ],
+    "salt": [
+     4,
+     12.316666666666666
+    ]
+   }
+  }
+ },
+ "cook": {
+  "v": 1,
+  "pantry": {},
+  "dishes": [],
+  "known": [
+   "bluestripelime",
+   "goatfishsalt",
+   "muttonlime",
+   "fishbroth",
+   "snappercoconut",
+   "triggerpandanus",
+   "trevallytaro"
+  ],
+  "goods": {},
+  "buff": {
+   "main": null,
+   "side": null
+  },
+  "mk": {
+   "home": {},
+   "gull": {}
+  },
+  "rep": {
+   "home": 0,
+   "gull": 0
+  },
+  "sold": {
+   "home": 0,
+   "gull": 0
+  },
+  "orders": {
+   "act": [],
+   "done": []
+  },
+  "reg": {
+   "n": {},
+   "best": {},
+   "day": {},
+   "pend": [],
+   "paid": 0,
+   "res": 0,
+   "rn": 0
+  }
+ },
+ "discs": {
+  "brightwater": 9,
+  "blueedge": 11
+ }
+}

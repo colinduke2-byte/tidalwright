@@ -2262,3 +2262,29 @@ overnight, sails back next day).
   a boat close by is the same far model; the ctx has no key for the ship builder. They ride the swell by `ocean.heightAt` if the
   ctx has it but leave no wake (ocean.hulls) and do not use the sailing code. Not seen on a screen: the sail's side and the paint.
 - Needs Colin: a look at the boats from the Brightwater jetty and from the Gate, and whether four is enough.
+
+## Phase 12 task 3.2: save and load in the far coral chain (wip/p12-save)
+- What the chain adds to a save already rides in `state.g` and needed no save version step: every field defaults through its owner
+  (a save without them loads as an empty stall, the starting cookbook, no discs): the stall's record (`state.g.regionTrade.coral`,
+  stock and prices both follow from it), the dishes villagers teach (`state.g.cook.known`), discs (`state.g.discs`), the wreck's
+  finds and pages and the reef stones read (`state.g.found`, '<wreck id>/<point id>' and 'coral-stones/<id>'). Village goodwill:
+  none exists (village.js counts talks for the session only), so there is nothing to save. state.js and save-migrate.js are unchanged.
+- The four load places work through Phase 11's load road as it stands: at the village (on foot on the green), diving on the Blue
+  Edge (the boat anchored on the terrace behind the Edge, at about 26 m; she resumes at the helm, as a save made in the water does at
+  home), at anchor mid-lagoon and aboard at the helm by the jetty. The chain's `at` is whole 4096 m steps, so the saved origin is exact,
+  and Ringwater's ground answers at once after `enter`, so an on-foot save is judged on land before the island streams in.
+- Fixed: the coral wreck's own loot is priced in catch.js LOOT_PRICES from the start (a static import of regions/coral/wreck.js, data
+  only), so it sells at its own price after a reload and at home. Found while fixing it: market.js copies LOOT_PRICES into PRICES when it
+  loads, so a price wrecks.js adds later in the session (the proving schooner's compass) never reached the market's stall in the first
+  place; not changed here (market.js is not this task's file). A one-line fix there (`PRICES[id] ?? LOOT_PRICES[id]`) would also change
+  any home price added after market.js loads (nestclimb.js's feathers, if they load after it): check before doing it.
+- Tests: tests/region/coral-saves-node.mjs (node, a few seconds) and the fixture tests/saves/fixtures/history/v3-coral.json (a v3 save at
+  Brightwater; regenerate with TW_WRITE_CORAL_FIXTURE=1). tests/region/coral-saves.mjs (one browser, about 110 s): four saves made in the
+  page, the village one Continued in a fresh page with a real click (no frame at home), the other three loaded in turn.
+- Task 2.6 (wip/p12-story, not merged): the stones are checked as their saved keys; when regions/coral/stones.js is present the node test
+  also reads them back through its thread, and the loot-price check runs once wreck.js has loot. Both were run on a local merge of that
+  branch and pass. **When 2.6 merges after this**, its tests/region/coral-story.mjs check "at home ... her loot is not priced yet"
+  fails by design: the loot is now priced from the start. That check should read "is priced from the start".
+- Aboard: the reef outrigger (task 1.6) landed on main while this task ran; the browser test makes her the player's own boat (the tier
+  with `regionYard: 'coral'`, found by that, not by number) and the aboard save loads back in her.
+- Home changes: none. catch.js adds nothing on main (the coral wreck has no loot yet): the market's price table hashes the same as main.
