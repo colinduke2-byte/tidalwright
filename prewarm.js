@@ -105,3 +105,55 @@ export async function prewarmGame({ renderer, scene, camera, post = null, fx = n
   }
   return stats;
 }
+
+// ---------- a region's materials, warmed at sea (Phase 11, task 2.1; docs/PHASE11.md section 2, "Warm") ----------
+// A region package's warm() lists what the page has not drawn yet (three.js materials or meshes, or functions that make one).
+// The region loader hands them to a warmer while the boat is still on the open sea, and the warmer compiles ONE a frame, with
+// the scene's own lights and fog (so three links the very program variants the game will draw with), as a plain mesh and as an
+// instanced one (the island kits scatter with InstancedMesh), and uploads its textures. Arrival then compiles nothing new.
+//   const warmer = createWarmer({ renderer, scene, camera });
+//   warmer.add(pkg.warm());   warmer.step()  (one item; returns true while more wait)   warmer.pending, warmer.stats
+export function createWarmer({ renderer, scene, camera }) {
+  const queue = [], geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  const stats = { added: 0, warmed: 0, failed: 0, programs: 0, textures: 0, maxMs: 0 };
+  let lights = null, stage = null;
+  const programs = () => (renderer.info && renderer.info.programs ? renderer.info.programs.length : 0);
+  // the scene's lights, gathered once per batch: compile() then needs no walk over the whole scene for each item
+  function stageScene() {
+    lights = []; scene.traverse((o) => { if (o.isLight) lights.push(o); });
+    stage = Object.create(scene);
+    stage.traverseVisible = (fn) => { for (const l of lights) { let v = true; for (let p = l; p; p = p.parent) if (!p.visible) { v = false; break; } if (v) fn(l); } };
+  }
+  function warmOne(item) {
+    const it = typeof item === 'function' ? item() : item;
+    if (!it) return;
+    const objs = [];
+    if (it.isObject3D) objs.push(it);
+    else if (it.isMaterial) { const m = new THREE.Mesh(geo, it), im = new THREE.InstancedMesh(geo, it, 1); m.receiveShadow = im.receiveShadow = true; objs.push(m, im); }
+    for (const o of objs) {
+      renderer.compile(o, camera, stage);
+      o.traverse((q) => {
+        for (const m of q.material ? (Array.isArray(q.material) ? q.material : [q.material]) : []) for (const k in m) {
+          const v = m[k]; if (v && v.isTexture && v.image && !v.isRenderTargetTexture) { try { renderer.initTexture(v); stats.textures++; } catch (e) { /* not uploadable yet */ } }
+        }
+      });
+      if (o.isInstancedMesh && o.geometry === geo) o.dispose();   // (its instance buffer only: the shared triangle stays)
+    }
+  }
+  return {
+    stats,
+    get pending() { return queue.length; },
+    add(items) { if (!Array.isArray(items) || !items.length) return; if (!queue.length) stageScene(); queue.push(...items); stats.added += items.length; },
+    step() {
+      if (!queue.length) return false;
+      const t0 = performance.now(), p0 = programs();
+      try { warmOne(queue.shift()); stats.warmed++; } catch (e) { stats.failed++; console.warn(`Warming a region material failed (${e.message})`); }
+      stats.programs += programs() - p0;
+      const ms = performance.now() - t0; if (ms > stats.maxMs) stats.maxMs = ms;
+      if (!queue.length) { lights = null; stage = null; }
+      return queue.length > 0;
+    },
+  };
+}

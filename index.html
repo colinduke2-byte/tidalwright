@@ -117,7 +117,7 @@ import { createStars, SYNODIC_MONTH, MOON_AGE_AT_START } from './stars.js';
 import { createStarNav, getStarNav } from './starnav.js';
 import { createHud, setHudTextScale } from './hud.js';
 import { UI_PX } from './ui-style.js';
-import { prewarmGame, prewarmWanted } from './prewarm.js';             // the loading card: shaders, geometry and textures ready before the first frame
+import { prewarmGame, prewarmWanted, createWarmer } from './prewarm.js';   // the loading card: shaders, geometry and textures ready before the first frame
 import { speciesShaderStandIns } from './fishrig.js';   // one hidden fish per swim mode, so the sea life's shaders are linked behind the card (the Set sail hitch)
 import { createInventoryUI } from './inventory-ui.js';
 import { createMarket } from './market.js';
@@ -191,6 +191,7 @@ import { createCarvings } from './carvings.js';                                 
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
 import { AUTO_SHIFT, maybeShift } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
+import { createRegionLoader } from './regions/loader.js';   // Phase 11 (2.1): crossings between the home sea, the open sea and other regions
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
 import { createContests } from './contests.js';   // contests: friendly co-op contests
@@ -636,6 +637,7 @@ const photoMode = createPhotoMode({ camera, cam, player, boat, ocean, world, sta
   canEnter: () => !menu.isOpen && !panelOpen() && !(fishing && fishing.active) && !(fly && fly.active) && !(player.charge > 0) });
 menu.extras.push({ label: 'Photo mode', sub: 'Stop the game and fly the camera to make a picture.', show: (v) => v === 'pause', run: () => { menu.close(); photoMode.enter('menu'); } });
 gamepad.setPhotoMode(photoMode);   // a controller flies the free camera while photo mode is open (gamepad.js)
+const regionLoader = createRegionLoader({ world, warmer: createWarmer({ renderer, scene, camera }), canCross: () => net.mode === 'solo' });
 const beta = createBeta({ state, menu, renderer, settings, get: () => window.__tw });   // "Send feedback" on the title and pause menus, the beta label (beta.js)
 const whatsNew = createWhatsNew({ state, menu, net });   // after the beta: "What's new" in the title and pause menus, and once per version after the title (whatsnew.js)
 const trailer = createTrailer({ camera, boat, ocean, cam, menu, state, wanted: trailerWanted(location.search) });   // ?trailer=1 only
@@ -789,10 +791,9 @@ function step(dt) {
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
   // The moving origin (origin.js): on the open sea away from home, solo, not moored, the origin follows the boat (or the swimmer) in
   // 4096 m steps before anything moves this step. Off until the region loader (2.1) sets AUTO_SHIFT.on; co-op waits for task 4.1.
-  if (AUTO_SHIFT.on && !atHome() && net.mode === 'solo' && !docking.moored) {
-    const F = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
-    maybeShift(F.x, F.z, true);
-  }
+  { const F = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
+    regionLoader.update(dt, F);   // regions/loader.js: leave, fetch, warm, arrive; it turns AUTO_SHIFT on for the open sea
+    if (AUTO_SHIFT.on && !atHome() && net.mode === 'solo' && !docking.moored) maybeShift(F.x, F.z, true); }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
   if (held(pressed, 'oars') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step
@@ -994,7 +995,7 @@ window.__twTeleport = (x, z, mode = 'dive', y = null, yaw = 0, pitch = null) => 
 window.__tw = { surf, gamepad, trails, hud: hudCol, stars, scene, camera, renderer, boat, ocean, world, life, clock, player, log, keys, pressed, advance, state, market, menu, inv, sky, map, boatMarker, net, lobby, crew, remote, reefLife, cam, weather, compass, encounters, journal, discoveries, zones, reefSites, dive, islandLife,
   danger, modes, sharks, schools, avoid, rarity, wrecks, ruins, critters, guides, kelp, bluewater, corals, landmarks, pelagic, baitDig, birds, isle, rowing, mangroves, caves, lagoons,
   town, barks, frameBudget, home, damage, missions, cooking, events, lighthouse, yard, seafloor, hemi, sun, settings, cabins, pet, wildlife, birding, photo, landlife, nightfish, cliffdive, nests, shipsBoat, tow, fx, post, outposts, travel, economy, trade, tips, roster: travel.roster.roster, docking, integ, activities, skills, charLooks, coophome, parts2, rare, used, mastHands, deepGear, wayfinder, carvings, leadMarks, creative, coopTrade, contests, tavaren, quests, seasons, glow, achievements, firstHour, controlsSettings, assist, photoMode, beta, whatsNew, trailer, focusPause, bench,
-  get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
+  regionLoader, get fishing() { return fishing; }, get traders() { return traders; }, set fishing(f) { fishing = f; } };
 </script>
 </body>
 </html>

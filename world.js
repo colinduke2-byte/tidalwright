@@ -12,6 +12,12 @@ import { flameMesh, rackFish, campExtras } from './islands-extra/camp.js';
 import { CARVINGS } from './carvings.js';   // the star-path stones on the Key: the props keep clear of them
 import * as KEY from './keyplan.js';   // Driftwood Key's shape, terraces, paths and plant zones (layout wave W2)
 import { here, atHome, gateWorld } from './regiongate.js';   // Phase 11 (2.2): away from home the Key neither shows nor answers
+import { REGION, setRegion as switchRegion, onRegionChange } from './region.js';   // Phase 11 (2.1): world.setRegion
+import { ORIGIN, onShift } from './origin.js';
+import HOME_PKG from './regions/home/region.js';
+import { seabed as openSeabed } from './regions/open/region.js';
+import { createDisposeQueue, treeSteps } from './regions/dispose.js';
+import { watchSceneAdds } from './regions/home-hide.js';
 
 const V3 = THREE.Vector3, C = (h) => new THREE.Color(h), TAU = Math.PI * 2;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -537,6 +543,7 @@ const pick = (rng, arr) => arr[(rng() * arr.length) | 0];
 // createWorld(scene, { kinds, shore }): kinds = { [kind]: islands/<kind>.js module } (missing kinds use terrain.js
 // fallback shapes and no dressing), shore = shore.js helpers handed to island builders.
 export function createWorld(scene, opts = {}) {
+  watchSceneAdds(scene);   // Phase 11 (2.1): which module added what, so the home modules' meshes can be hidden away from home
   const rng = mulberry(2024), root = new THREE.Group(); root.name = 'world'; scene.add(root);
   const kinds = opts.kinds || {};
   REEF_PLAN = null;
@@ -549,7 +556,7 @@ export function createWorld(scene, opts = {}) {
   // The whole 16 km sea: home terrain exactly as before inside 480 m, atlas islands and zone floors beyond (terrain.js).
   const field = createField({ kinds, home: { mesh: terrainAt, solid: (x, z, h) => (REEF_PLAN ? REEF_PLAN.solidTop(x, z, h) : h), paint, r0: 480, r1: 760 } });
   const terrainMat = makeToonMaterial({ vertexColors: true, key: 'tw-terrain' });
-  const tiles = createTerrainTiles({ field, material: terrainMat, parent: root });
+  let tiles = createTerrainTiles({ field, material: terrainMat, parent: root }), curField = field;   // both swap with the region (setRegion)
 
   // island layout
   const dockX = 0.5; let zroot = -8; while (groundAt(dockX, zroot) > 0.7) zroot -= 0.5;
@@ -614,7 +621,8 @@ export function createWorld(scene, opts = {}) {
     homeRec.landmarks.push({ x: hut.x, y: groundAt(hut.x, hut.z) + 3, z: hut.z, name: 'Hut' }, { x: dock.x, y: deck.y, z: dock.zend, name: 'Dock' });
     homeRec.docks.push({ x: dock.x + 0.8, z: dock.zend + 1.5, y: deck.y, heading: Math.PI });
   }
-  const islands = new Islands({ root, records, kinds, field, shore: opts.shore || null });
+  const disposer = createDisposeQueue();   // Phase 11 (2.1): what a region leaves behind is freed a step at a time (the region loader runs it)
+  const islands = new Islands({ root, records, kinds, field, shore: opts.shore || null, queue: disposer });
   // The home island's new dressing (islands/home.js build, run once, synchronously).
   if (kinds.home && typeof kinds.home.build === 'function') {
     islands.homeObstacles = spots.obstacles;   // Phase 8 plants: the Key's own palms, boulders and hut, for the plant layers and the trail
@@ -698,20 +706,64 @@ export function createWorld(scene, opts = {}) {
     onIslandLoad(fn) { islands.loadFns.push(fn); for (const r of records) if (r.loaded) fn(r); return () => { const i = islands.loadFns.indexOf(fn); if (i >= 0) islands.loadFns.splice(i, 1); }; },
     /** fn(record) when an island's full detail is disposed (you sailed away). */
     onIslandUnload(fn) { islands.unloadFns.push(fn); return () => { const i = islands.unloadFns.indexOf(fn); if (i >= 0) islands.unloadFns.splice(i, 1); }; },
-    /** Sea floor or land height without islands' fine detail: terrain.js field (meshHeight, seabed, islandAt). */
-    field,
+    /** Sea floor or land height without islands' fine detail: terrain.js field (meshHeight, seabed, islandAt), the current region's. */
+    get field() { return curField; },
     /** Lengthen the haze above water so islands show a few km off; call every frame after sky.update. */
     extendView(scene, camera, look) { extendView(scene, camera, look, api.viewStretch); },
     viewStretch: VIEW_STRETCH,   // weather may lower it (1 = sky.js haze as is)
     tileBudgetMs: 4, islandBudgetMs: 6,
     get stats() { return { tiles: tiles.stats, islands: islands.stats }; },
-    _tiles: tiles, _islands: islands,
+    get _tiles() { return tiles; }, _islands: islands,
+    /** Phase 11 (2.1): the dispose queue (regions/dispose.js) the region loader runs, 1 ms a frame. */
+    disposer,
+    /** The region whose terrain and islands are built now (a region package; the home package at start). */
+    get region() { return cur.pkg; },
+    /** Switch the world to a region package (the region loader's call, after origin.shiftTo(pkg.at)): kinds are the package's
+     *  island generators, already imported. Also switches region.js (and so the gate). See adopt() below. */
+    setRegion(pkg, { kinds: k = {} } = {}) {
+      nextKinds = k;
+      try { if (REGION.pkg === pkg) adopt(pkg, k); else switchRegion(pkg); } finally { nextKinds = null; }
+    },
   };
+  // ---------- Phase 11 (2.1): regions ----------
+  // The home sea keeps its field, its Key and its island records; another region gets a field built from its package (its islands,
+  // its seabed, its zones' floor colours, no home ground mods), its own island entries (tagged with its id, so regiongate.js here()
+  // keeps them to it) and a fresh set of terrain tiles. The old region's tiles stop drawing at once and are freed through the dispose
+  // queue, one tile root a step; a region's islands (not home's: the Key stays built and hidden, PHASE11 section 2) the same, one
+  // island a step. A region package's places are its own atlas metres, which are local metres while the origin stands on its `at`
+  // (the loader shifts there first, and the origin does not move in a region with land). The open sea and a package with no seabed
+  // read the open floor at the global place, so the origin may move under them: a shift moves the built tiles with it and the new
+  // ones build in the new frame (terrain.js tiles.shift).
+  const homeRegion = { pkg: HOME_PKG, field };
+  let cur = homeRegion, nextKinds = null;
+  const openLocal = (x, z) => openSeabed(x + ORIGIN.x, z + ORIGIN.z);
+  function newTiles(f) {
+    disposer.push(tiles.retire(), 'terrain tiles');
+    tiles = createTerrainTiles({ field: f, material: terrainMat, parent: root });
+    if (sunSet) tiles.setSun(SHARED.sunDir.value, sunShadowHalf(root));
+  }
+  function adopt(pkg, k = {}) {
+    if (!pkg || pkg === cur.pkg) return;
+    const prev = cur;
+    if (prev !== homeRegion) islands.dropRegion(prev.pkg.id, records);
+    if (pkg.id === 'home') cur = homeRegion;
+    else {
+      const own = typeof pkg.seabed === 'function' ? pkg.seabed : null;
+      const f = createField({ kinds: k, islands: pkg.atlas.islands, seabed: own || openLocal, zones: own ? pkg.atlas.zones : [], mods: false });
+      cur = { pkg, field: f };
+      islands.addRegion(pkg, k, f, records);
+    }
+    curField = cur.field;
+    newTiles(curField);
+  }
+  onRegionChange((pkg) => adopt(pkg, nextKinds || {}));   // also a switch made straight through region.js (tests): fallback island shapes
+  onShift((dx, dz) => tiles.shift(dx, dz), 'world terrain');   // the open sea: the tiles keep their place in the sea (terrain.js shift)
   islands.budget = () => (tiles.stats.buildMs > 1 ? Math.min(api.islandBudgetMs, 4) : api.islandBudgetMs);
   // Phase 11 (2.2), regiongate.js: away from home the Key's anchors read null, its lists read empty, groundAt answers the
   // region's floor, and walking and colliders answer from the current region's loaded islands only (none of the home chain).
   const NONE = [];
   return gateWorld(api, {
+    groundAt: (x, z) => curField.groundAt(x, z),   // away: the current region's field (2.1)
     walkHeight: (x, z) => { const y = islands.walkAt(x, z); return y != null ? y : api.groundAt(x, z); },
     obstaclesNear: (x, z, r) => islands.near('obstacles', x, z, r, NONE),
     boxesNear: (x, z, r) => islands.near('boxes', x, z, r, NONE),
@@ -733,16 +785,16 @@ function extendView(scene, camera, look, k) {
 // ---------- island streaming ----------
 const LOAD_AT = 1200, UNLOAD_AT = 1500, CELL = 16;
 class Islands {
-  constructor({ root, records, kinds, field, shore }) {
-    this.root = root; this.kinds = kinds; this.field = field; this.shore = shore;
+  constructor({ root, records, kinds, field, shore, queue = null }) {
+    this.root = root; this.kinds = kinds; this.field = field; this.shore = shore; this.queue = queue;
     this.group = new THREE.Group(); this.group.name = 'islands'; root.add(this.group);
     this.loadFns = []; this.unloadFns = []; this.budget = () => 6;
     this.stats = { loaded: 0, loading: null, maxChunkMs: 0, lastLoadMs: 0, chunks: 0, stepMs: 0 };
     this.list = ISLANDS.filter((I) => I.kind !== 'home').map((I) => ({ I, rec: records.find((r) => r.id === I.id), mod: kinds[I.kind] || null, state: 'far', gen: null, res: null, far: null, grid: null, t0: 0 }));
     this.out = { obstacles: [], boxes: [] };
   }
-  ctx(I) {
-    return { groundAt: this.field.groundAt, makeToonMaterial, THREE, rng: mulberry((I.seed || 1) * 7919 + 13), shore: this.shore,
+  ctx(I, field = this.field) {
+    return { groundAt: field.groundAt, makeToonMaterial, THREE, rng: mulberry((I.seed || 1) * 7919 + 13), shore: this.shore,
       budget: { ms: 6, farTris: 4000, nearTris: 250000 }, obstacles: I.kind === 'home' ? this.homeObstacles || null : null };   // obstacles: world.js's own on the Key (flora.js, trails.js keep off them)
   }
   runNow(I) { // build synchronously (home); a generator is drained
@@ -757,10 +809,10 @@ class Islands {
     for (const E of this.list) {
       const de = here(E) ? Math.hypot(f.x - E.I.x, f.z - E.I.z) - E.I.r : Infinity;   // another region's island (2.2): unloads, never loads
       if (E.state === 'far' && de < LOAD_AT && E.mod && typeof E.mod.build === 'function' && !this.stats.loading) this.start(E);
-      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E);
+      else if ((E.state === 'loaded' || E.state === 'loading') && de > UNLOAD_AT) this.unload(E, !atHome());   // away (2.1): freed through the queue
       // far version: B's optional buildFar(I, ctx), made once when the island first comes within view
       if (!E.far && E.mod && typeof E.mod.buildFar === 'function' && de < 7000) {
-        try { E.far = E.mod.buildFar(E.I, this.ctx(E.I)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
+        try { E.far = E.mod.buildFar(E.I, this.ctx(E.I, E.field)) || null; if (E.far) { const o = E.far.group || E.far; this.group.add(o); hideFarLand(o); } } catch (e) { console.warn(`Island ${E.I.id}: buildFar failed (${e.message})`); E.far = false; }
       }
       const showNear = E.state === 'loaded' && de < LOAD_AT + 100, farObj = E.far ? (E.far.group || E.far) : null;
       if (farObj) farObj.visible = !showNear && de < Infinity;
@@ -777,7 +829,7 @@ class Islands {
   start(E) {
     E.state = 'loading'; E.t0 = performance.now(); this.stats.loading = E.I.id;
     try {
-      const r = E.mod.build(E.I, this.ctx(E.I));
+      const r = E.mod.build(E.I, this.ctx(E.I, E.field));
       if (r && typeof r.next === 'function') E.gen = r; else this.finish(E, r);
     } catch (e) { console.warn(`Island ${E.I.id}: build failed (${e.message})`); E.state = 'failed'; this.stats.loading = null; }
   }
@@ -803,17 +855,41 @@ class Islands {
     E.rec.loaded = true; E.rec.landmarks = res.landmarks || []; E.rec.docks = res.docks || [];
     for (const fn of this.loadFns) fn(E.rec);
   }
-  unload(E) {
+  unload(E, queued = false) {
     if (E.state === 'loading') { E.gen = null; this.stats.loading = null; }
     if (E.res) {
       if (E.res.group) this.group.remove(E.res.group);
       if (E.res.far && E.res.far.parent === this.group) this.group.remove(E.res.far);
-      try { E.res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); }
+      const res = E.res, free = () => { try { res.dispose?.(); } catch (e) { console.warn(`Island ${E.I.id}: dispose failed (${e.message})`); } };
+      if (queued && this.queue) this.queue.push(free, `island ${E.I.id}`); else free();   // away from home: one island a step (2.1)
       this.stats.loaded--;
     }
     const was = E.rec.loaded;
     E.res = null; E.grid = null; E.walk = null; E.state = 'far'; E.rec.loaded = false;
     if (was) for (const fn of this.unloadFns) fn(E.rec);
+  }
+  /** Phase 11 (2.1): a region's islands join the list (and its records the world's), tagged with its id. */
+  addRegion(pkg, kinds, field, records) {
+    for (const I of pkg.atlas.islands) {
+      if (I.kind === 'home') continue;
+      const rec = { id: I.id, name: I.name, kind: I.kind, x: I.x, z: I.z, r: I.r, loaded: false, landmarks: [], docks: [], region: pkg.id };
+      records.push(rec);
+      this.list.push({ I, rec, mod: kinds[I.kind] || null, state: 'far', gen: null, res: null, far: null, grid: null, t0: 0, region: pkg.id, field });
+    }
+  }
+  /** ... and leave it: each is unloaded (freed through the queue), its far version taken off now and freed later. */
+  dropRegion(id, records) {
+    for (const E of this.list.filter((q) => q.region === id)) {
+      if (E.state === 'loaded' || E.state === 'loading') this.unload(E, true);
+      const far = E.far ? (E.far.group || E.far) : null;
+      if (far) {
+        if (far.parent) far.parent.remove(far);
+        this.queue.push(this.shore && this.shore.disposeTree ? () => this.shore.disposeTree(far) : treeSteps(far), `island ${E.I.id} (far)`);
+      }
+      E.far = null;
+    }
+    this.list = this.list.filter((q) => q.region !== id);
+    for (let i = records.length - 1; i >= 0; i--) if (records[i].region === id) records.splice(i, 1);
   }
   walkAt(x, z) {
     for (const E of this.list) {

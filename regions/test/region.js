@@ -12,6 +12,7 @@
 // and kelprock.js imports streams.js, a home-bound module. The two here are small and read only global kits (shore.js,
 // islands/common.js, ground-paint.js).
 import { N, fbm, sm, mix } from '../../islands/common.js';
+import { mats } from '../../shore.js';
 
 // ---- layout ------------------------------------------------------------------------------------------------------------------
 // The atlas shapes: ISLANDS { id, name, kind, x, z, r, seed, note } and ZONES { id, name, kind, x, z, r | rx, rz, rot, note }, as in
@@ -102,7 +103,7 @@ export default {
     { id: 'skerry-lee', x: isle('test-skerry').x, z: isle('test-skerry').z + 260, name: 'Grey Skerry, the lee' },
   ],
   systems: () => import('./systems.js'),
-  // Nothing to warm yet: the two generators use only the shared shore kit's materials (shore.js mats(): solid, sway, surf),
-  // which the home islands already compile. 2.1's hitch-path crossing leg is the check.
-  warm: () => [],
+  // The two generators use only the shared shore kit's materials (shore.js mats()), which the home islands already compile, so
+  // warming them costs nothing; they are listed so the loader's warm step (prewarm.js createWarmer) has the real list to run.
+  warm: () => Object.values(mats()).filter((m) => m && m.isMaterial),
 };

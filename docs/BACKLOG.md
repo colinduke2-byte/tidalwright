@@ -1521,3 +1521,34 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   falls (its peak 43 ms to 27 ms), but those frames are mostly render and GC, so the worst frame does not move beyond the
   spread. In the browser the longest town step is 25 to 39 ms (node is faster).
 - Test: tests/region/town-steps.mjs.
+
+## Phase 11 task 2.1: the region loader (wip/p11-loader, 15 December 2026)
+- regions/loader.js (`createRegionLoader`, index.html runs `update(dt, focus)` each step before `maybeShift`): leaving a
+  content region's ring (furthest island edge + 7500 m, +500 m hysteresis) puts the world on the open sea, turns AUTO_SHIFT
+  on, hides and queues the region's systems; on the open sea a known region within 40 km is fetched (dynamic import) and its
+  `warm()` list compiled one item a frame (prewarm.js `createWarmer`, plain and instanced, on a ledger slice named `region`);
+  inside its ring AUTO_SHIFT goes off, the origin moves onto its `at`, `world.setRegion(pkg, { kinds })` and its systems
+  install. Co-op stays at home for now (`canCross` is solo only).
+- world.js `setRegion`: a package's own field (`createField` takes islands, seabed, zones and `mods: false`) and island
+  records (tagged by region, dropped through the queue on leaving); the old terrain tiles retire into the queue
+  (terrain.js `tiles.retire()`). Tiles now move in place on a shift (`tiles.shift`; roots leaving the 32 km square are
+  remade on the other side), so shift-scene.mjs no longer exempts them.
+- regions/dispose.js: the dispose queue, run in the loader's slice (at least one step a frame; longest step seen 0.8 ms).
+- regions/open/: the open sea between regions, a deep fbm floor (-1980 to -1070 m) read in global metres.
+- regions/home-hide.js: the home-bound modules' own top-level scene objects (tagged by the file that added them) are hidden
+  away from home and shown again on return: 15 modules in the page (corals, events, discoveries, ruins, landmarks, seacaves,
+  lagoons, town, home, seasons, cliffdive, nestclimb, seafloor, whalefall, traders). The other gated modules added no
+  visible top-level scene object in this run; anything they draw through a shared module is not caught (not checked one
+  by one).
+- regions/test/region.js `warm()` returns the shore kit's materials.
+- regiongate.js takes the world's ground (`groundAt`) when given (minimal edit outside the brief's files).
+- Results (SwiftShader, drawing off, frame = one 1/30 s sim + loader step): crossing.mjs home -> open at frame #44, 32.5 ms
+  (neighbours 14.9, 21.1, 13.8, 10.1); open -> test #122 33.8 ms and #123 38.3 ms; test -> open #172 10.7 ms; open -> home
+  #264 18.1 ms. Worst frame of the leave-home leg is #33, 175 ms, inside the home ring (home island streaming at 100 m a
+  frame, unchanged code). loader.mjs: 2 of 292 node frames over 20 ms (the first home frame, one at the cay 25 ms).
+- Left: generic modules (zones.js cells, landproxy, birds) still read the home atlas away (2.5); the home field to open
+  floor step at the ring (about -60 m to -1500 m: the open floor is far below sight, but a sounding would jump); content
+  regions assume ORIGIN equals their `at` (AUTO_SHIFT only on the open sea); a `?region=` dev start is not wired; co-op
+  crossing (4.1).
+- Browser checks owed on Colin's PC: a real sail out of home with AUTO_SHIFT on to the proving ground and back, watching
+  for hitches at the rings and for anything of the home sea drawn away.

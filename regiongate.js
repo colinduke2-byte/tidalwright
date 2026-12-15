@@ -89,7 +89,8 @@ const CHAINS = ['walkHeight', 'obstaclesNear', 'boxesNear'];
 const OPEN_FLOOR = -120;   // a region with no seabed of its own (and no field yet, task 2.1): deep open sea
 /**
  * world: the object createWorld returns. away: { walkHeight, obstaclesNear, boxesNear } answered away from home in place of
- * the home chain (the home modules wrap those three when they install; their wrappers keep being set and read at home).
+ * the home chain (the home modules wrap those three when they install; their wrappers keep being set and read at home);
+ * away.groundAt, when given, answers groundAt away from home (world.js: the current region's field, task 2.1).
  * groundAt stays one function, so the copies modules took at load follow the region too.
  */
 export function gateWorld(world, away) {
@@ -110,8 +111,9 @@ export function gateWorld(world, away) {
   const homeGround = world.groundAt;
   let awayGround = () => OPEN_FLOOR;
   const setAway = (pkg) => { const sb = pkg && typeof pkg.seabed === 'function' ? pkg.seabed : null; awayGround = sb ? (x, z) => sb(x, z) : () => OPEN_FLOOR; };
+  if (typeof away.groundAt === 'function') awayGround = away.groundAt;   // world.js (2.1): the current region's own field
   world.groundAt = (x, z) => (home ? homeGround(x, z) : awayGround(x, z));
-  onRegionChange((pkg) => { if (pkg.id !== 'home') setAway(pkg); });
+  if (typeof away.groundAt !== 'function') onRegionChange((pkg) => { if (pkg.id !== 'home') setAway(pkg); });
   return world;
 }
 

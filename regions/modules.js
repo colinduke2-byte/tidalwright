@@ -282,6 +282,15 @@ export const MODULES = {
   'regiongate.js': ['global', 'the region gate (task 2.2): here(), homeBound(), homeLayer(), gateWorld(); away from home the home-bound modules rest'],
   'regions/home/region.js': ['global', 'the home package: the same atlas arrays; region.js reads it'],
   'regions/home/systems.js': ['global', 'the home package systems entry (a stub: index.html still creates the home modules)'],
+  'regions/loader.js': ['global', 'the region loader (task 2.1): leave, fetch, warm, arrive; reads each package it loads, no atlas'],
+  'regions/dispose.js': ['global', 'the dispose queue (task 2.1): steps run 1 ms a frame'],
+  'regions/home-hide.js': ['global', 'hides the home-bound modules\' own scene objects away from home (task 2.1); reads regiongate.js homeBoundList'],
+  'regions/open/region.js': ['global', 'the open sea package (task 2.1): no islands, a deep floor at the global place'],
+  'regions/open/systems.js': ['global', 'the open sea systems entry (a stub)'],
+  'regions/test/region.js': ['global', 'the proving-ground package (task 2.4), loaded by the region loader (dev)'],
+  'regions/test/systems.js': ['global', 'the proving-ground systems entry (a stub that counts its calls)'],
+  'regions/test/islands/cay.js': ['global', 'the proving ground\'s Tern Cay generator (its own atlas island)'],
+  'regions/test/islands/skerry.js': ['global', 'the proving ground\'s Grey Skerry generator (its own atlas island)'],
 };
 
 // Modules that read the Key's anchors (world.dock, dockDeck, hut, fire, palms, boxes). Away from home those are the Key's

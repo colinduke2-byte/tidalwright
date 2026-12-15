@@ -39,10 +39,12 @@ const ZONE_FLOOR = {
   reef:  { inner: 0.6, outer: 1.0, depth: (x, z) => -13 + 4 * N(x * 0.006 + 1, z * 0.006 + 4) + 1.5 * N(x * 0.05, z * 0.05) },
   flats: { inner: 0.7, outer: 1.0, depth: (x, z) => -2.5 + 0.9 * N(x * 0.008 + 3, z * 0.008) + 0.35 * N(x * 0.06, z * 0.06 + 2) },
 };
-const ZONES_FLOOR = ZONES.filter((Z) => Z.id !== 'reef-home' && ZONE_FLOOR[Z.kind]).map((Z) => {
+// zoneFloor(zones): the floor-shaping list for an atlas's zones (the home one below; a region package's for its field, 2.1)
+export const zoneFloor = (zones) => zones.filter((Z) => Z.id !== 'reef-home' && ZONE_FLOOR[Z.kind]).map((Z) => {
   const c = Math.cos(Z.rot || 0), s = Math.sin(Z.rot || 0), F = ZONE_FLOOR[Z.kind];
   return { Z, kind: Z.kind, x: Z.x, z: Z.z, rx: Z.r ?? Z.rx, rz: Z.r ?? Z.rz, c, s, F, reach: Math.max(Z.r ?? 0, Z.rx ?? 0, Z.rz ?? 0) * F.outer };
 });
+const ZONES_FLOOR = zoneFloor(ZONES);
 function zoneQ(E, x, z) {
   const dx = x - E.x, dz = z - E.z, u = (dx * E.c + dz * E.s) / E.rx, v = (-dx * E.s + dz * E.c) / E.rz;
   return Math.sqrt(u * u + v * v);
@@ -81,10 +83,10 @@ function applyGroundMods(x, z, h) {
   for (let i = 0; i < GROUND_MODS.length; i++) { const m = GROUND_MODS[i]; if (x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1) h = m.fn(x, z, h); }
   return h;
 }
-function zoneWeights(x, z, out) { // out[kind] = weight 0..1 (later zones win, like atlas zoneAt)
+function zoneWeights(x, z, out, list = ZONES_FLOOR) { // out[kind] = weight 0..1 (later zones win, like atlas zoneAt)
   out.deep = out.kelp = out.wreck = out.reef = out.flats = 0;
-  for (let i = 0; i < ZONES_FLOOR.length; i++) {
-    const E = ZONES_FLOOR[i];
+  for (let i = 0; i < list.length; i++) {
+    const E = list[i];
     if (Math.abs(x - E.x) > E.reach || Math.abs(z - E.z) > E.reach) continue;
     const q = zoneQ(E, x, z); if (q >= E.F.outer) continue;
     const w = sm(E.F.outer, E.F.inner, q);
@@ -217,7 +219,7 @@ const SEA = { open: C('#9f977f'), reef: C('#e2c49a'), kelp: C('#7f8a62'), wreck:
 const _c = new THREE.Color(), _d = new THREE.Color(), ZW = { deep: 0, kelp: 0, wreck: 0, reef: 0, flats: 0 };
 
 /** Colour for a point: land palette by island kind, sea floor by zone, faded with depth like the home terrain. */
-function paintGlobal(x, z, h, ny, kind, out) {
+function paintGlobal(x, z, h, ny, kind, out, zl = ZONES_FLOOR) {
   const P = LAND[kind] || LAND.default, n1 = fbm(x * 0.045, z * 0.045, 2), n2 = N(x * 0.22 + 9, z * 0.22 + 2);
   if (h >= -0.05) {
     out.copy(P.wet).lerp(P.sand, sm(0.05, 0.8, h)).multiplyScalar(1 + 0.05 * n2);
@@ -227,7 +229,7 @@ function paintGlobal(x, z, h, ny, kind, out) {
     if (kind === 'volcano') out.lerp(_d.copy(P.rock).lerp(P.rock2, sm(-0.2, 0.5, n1)), sm(110, 150, h + 20 * n1));
     return out;
   }
-  const d = -h; zoneWeights(x, z, ZW);
+  const d = -h; zoneWeights(x, z, ZW, zl);
   out.copy(SEA.open);
   for (const k in ZW) if (ZW[k] > 0) out.lerp(SEA[k], ZW[k]);
   out.lerp(SEA.shallowSand, (1 - sm(1.5, 9, d)) * (1 - ZW.flats * 0.6) * (1 - ZW.kelp * 0.5));
@@ -240,8 +242,12 @@ function paintGlobal(x, z, h, ny, kind, out) {
 }
 
 // ---------- the field ----------
-export function createField({ home = null, kinds = {} } = {}) {
-  const shapes = ISLANDS.filter((I) => I.kind !== 'home').map((I) => {
+// Phase 11 (2.1): a region package's field. islands: its atlas islands; seabed: its floor (x, z) (default: the home one);
+// zones: its atlas zones for the floor colours (default: the home ones); mods: false leaves out the home sea's ground mods
+// (addGroundMod is module-wide and in home coordinates). With all defaults the field is the home one, exactly as before.
+export function createField({ home = null, kinds = {}, islands = ISLANDS, seabed: floor = seabed, zones = null, mods = true } = {}) {
+  const zl = zones ? zoneFloor(zones) : ZONES_FLOOR, MODS = mods ? GROUND_MODS : [];
+  const shapes = islands.filter((I) => I.kind !== 'home').map((I) => {
     const mod = kinds[I.kind];
     let sh = null;
     try { sh = mod && typeof mod.shape === 'function' ? mod.shape(I) : null; } catch (e) { console.warn(`Island ${I.id}: shape() failed, using the built-in shape (${e.message})`); }
@@ -258,10 +264,10 @@ export function createField({ home = null, kinds = {} } = {}) {
   let lastIsland = null, lastW = 0;
 
   // terrain height without the home reef's solid rock heads (what the tiles draw)
-  function meshHeight(x, z) { const h = baseHeight(x, z); return GROUND_MODS.length ? applyGroundMods(x, z, h) : h; }
+  function meshHeight(x, z) { const h = baseHeight(x, z); return MODS.length ? applyGroundMods(x, z, h) : h; }
   function baseHeight(x, z) {   // the ground before the ground mods
     if (home) { const d2 = x * x + z * z; if (d2 <= r0 * r0) { lastIsland = null; lastW = 0; return home.mesh(x, z); } }
-    let h = seabed(x, z);
+    let h = floor(x, z);
     lastIsland = null; lastW = 0;
     for (let i = 0; i < shapes.length; i++) {
       const S = shapes[i], dx = x - S.x, dz = z - S.z, d2 = dx * dx + dz * dz;
@@ -292,13 +298,13 @@ export function createField({ home = null, kinds = {} } = {}) {
     const hd = home ? Math.hypot(x, z) : 1e9;
     if (hd <= r0) return home.paint(x, z, h, ny, out);
     const S = islandAt(x, z), w = S ? sm(S.R1, S.R0, Math.hypot(x - S.x, z - S.z)) : 0;
-    paintGlobal(x, z, h, ny, w > 0.3 ? S.kind : null, out);
+    paintGlobal(x, z, h, ny, w > 0.3 ? S.kind : null, out, zl);
     if (w > 0 && S.paint) { S.paint(x, z, h, ny, _h); out.lerp(_h, w); }
     if (hd < r1) { home.paint(x, z, h, ny, _h); out.lerp(_h, 1 - sm(r0, r1, hd)); }
-    for (let i = 0; i < GROUND_MODS.length; i++) { const m = GROUND_MODS[i]; if (m.paint && x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1) m.paint(x, z, h, ny, out); }
+    for (let i = 0; i < MODS.length; i++) { const m = MODS[i]; if (m.paint && x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1) m.paint(x, z, h, ny, out); }
     return out;
   }
-  return { groundAt, meshHeight, baseHeight, seabed, paint, islandAt, shapes, get lastIsland() { return lastIsland; }, get lastWeight() { return lastW; } };
+  return { groundAt, meshHeight, baseHeight, seabed: floor, paint, islandAt, shapes, mods: !!mods, get lastIsland() { return lastIsland; }, get lastWeight() { return lastW; } };
 }
 
 // ---------- drop-off veil (the shallow/deep seam) ----------
@@ -405,6 +411,8 @@ export function createDropoffVeil(heightAt) {
     },
     /** Bake the whole map for this focus now (blocking: start-up, or after a teleport when a hitch is fine). */
     prime(focus) { const g = bake(snap(focus.x), snap(focus.z)); while (!g.next().done); gen = null; baked = true; stats.busy = false; },
+    /** The moving origin (2.1): the map stays where it is in the sea; a bake under way starts again in the new frame. */
+    shift(dx, dz) { if (SHARED.veilTex.value === tex) { SHARED.veilRect.value.x -= dx; SHARED.veilRect.value.y -= dz; } stats.cx -= dx; stats.cz -= dz; if (gen) { gen = null; baked = false; } },
     dispose() { if (SHARED.veilTex.value === tex) SHARED.veilRect.value.z = 0; tex.dispose(); } };
 }
 
@@ -625,7 +633,7 @@ export function createTerrainTiles({ field, material, parent }) {
     return n;
   }
   function touchesLand(n) { // near any island's land (keeps islands finer on the horizon)
-    if (Math.abs(n.x) < n.size / 2 + 120 && Math.abs(n.z) < n.size / 2 + 120) return true;
+    if (field.mods !== false && Math.abs(n.x) < n.size / 2 + 120 && Math.abs(n.z) < n.size / 2 + 120) return true;   // the Key (a region package's field has none)
     for (const S of field.shapes) if (Math.abs(n.x - S.x) < n.size / 2 + S.landR && Math.abs(n.z - S.z) < n.size / 2 + S.landR) return true;
     return false;
   }
@@ -718,7 +726,8 @@ export function createTerrainTiles({ field, material, parent }) {
     const on = n.cast && inShadowBox(n);
     if (on && !n.sh) {
       const m = shadowOnly(lowGeo(n), material); m.name = 'tile-shadow';
-      m.matrix.makeTranslation(0, -0.15 - n.size / TN * 0.12, 0);   // a little low, so the coarser grid never pokes through the ground it stands in for
+      const e = n.mesh.matrix.elements;   // (the tile's own offset: non-zero after a shift of the moving origin)
+      m.matrix.makeTranslation(e[12], -0.15 - n.size / TN * 0.12, e[14]);   // a little low, so the coarser grid never pokes through the ground it stands in for
       n.sh = m; group.add(m);
     }
     if (n.sh) n.sh.visible = on;
@@ -799,7 +808,7 @@ export function createTerrainTiles({ field, material, parent }) {
     if (n.children) for (const c of n.children) markStale(c, D);
   }
   function update(focus, budgetMs = 4, free = false) {
-    if (dirtySeen !== GROUND_SEQ) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }
+    if (dirtySeen !== GROUND_SEQ && field.mods !== false) { for (const D of GROUND_DIRTY) if (D.seq > dirtySeen) for (const r of roots) markStale(r, D); dirtySeen = GROUND_SEQ; }   // (a region package's field has no home ground mods)
     frame++; now = performance.now() / 1000;
     fx = focus.x; fy = focus.y ?? 0; fz = focus.z;
     want.length = 0; drawn.length = 0;
@@ -828,5 +837,34 @@ export function createTerrainTiles({ field, material, parent }) {
     set lowSea(v) { lowSea = !!v; }, get lowSea() { return lowSea; },
     /** true while the camera is under water: tiles further than 240 m (hidden by the water) are drawn at half resolution. */
     set underwater(v) { underwater = !!v; }, get underwater() { return underwater; },
-    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); } };
+    dispose() { for (const r of roots) disposeNode(r); parent.remove(group); veil.dispose(); },
+    /** The moving origin (Phase 11, 2.1). A tile's buffers hold the local metres of the frame it was built in; a shift moves
+     *  every node's place by (-dx, -dz) and every built tile (and shadow stand-in) by its own matrix, so what is drawn stays
+     *  where it is in the sea and new tiles build in the new frame. A build under way starts again. Shifts are whole multiples
+     *  of BASE (4096 m), so the roots stay on their grid: roots that leave the ROOT square are freed and the square refilled. */
+    shift(dx, dz) {
+      if (current) { current.gen = null; current.ms = 0; current = null; }
+      const move = (n) => {
+        n.x -= dx; n.z -= dz; if (n.x0 != null) { n.x0 -= dx; n.z0 -= dz; }
+        for (const m of [n.mesh, n.sh]) if (m) { m.matrix.elements[12] -= dx; m.matrix.elements[14] -= dz; m.matrixWorldNeedsUpdate = true; }
+        if (n.children) for (const c of n.children) move(c);
+      };
+      for (const r of roots) move(r);
+      const key = (x, z) => x + ',' + z, free = new Map();
+      for (let z = -ROOT / 2 + BASE / 2; z < ROOT / 2; z += BASE) for (let x = -ROOT / 2 + BASE / 2; x < ROOT / 2; x += BASE) free.set(key(x, z), [x, z]);
+      const gone = [];
+      for (let i = 0; i < roots.length; i++) { const k = key(roots[i].x, roots[i].z); if (free.has(k)) free.delete(k); else { disposeNode(roots[i]); gone.push(i); } }
+      const fill = [...free.values()];
+      for (let j = 0; j < gone.length; j++) roots[gone[j]] = makeNode(fill[j][0], fill[j][1], BASE, 0, null);
+      stats.shifted = (stats.shifted || 0) + 1; stats.rootsRemade = (stats.rootsRemade || 0) + gone.length;
+      veil.shift(dx, dz);
+    },
+    /** Stop drawing now and hand back the disposal in small steps (a root's subtree each, then the group and the veil) for the
+     *  region loader's dispose queue (regions/dispose.js). The set must not be updated afterwards. */
+    retire() {
+      group.visible = false; current = null;
+      const steps = roots.map((r) => () => disposeNode(r));
+      steps.push(() => { parent.remove(group); veil.dispose(); });
+      return steps;
+    } };
 }

@@ -13,8 +13,8 @@
 // A failure names the module (the window.__tw handle or the drawn object), so a position-holding module without a subscriber
 // fails here. Also: the subscriber list names every system of PHASE11.md's world-coordinate table, the camera's step in the
 // frame of the shift is the step before it (no velocity spike), and the page logs no error.
-// Left out, with the reason (each is another task's): the terrain tiles (world._tiles, world/terrain: the loader disposes and
-// re-makes them, 2.1) and the zones' streamed cells (zones.js sargassum rafts: a generic module, region-aware in 2.5).
+// Left out, with the reason (another task's): the zones' streamed cells (zones.js sargassum rafts: a generic module, region-aware
+// in 2.5). The terrain tiles are checked like everything else since task 2.1 (world.js moves them with a shift, then remakes them).
 // Prints `ALL PASS` or FAIL lines (exit 1).
 import { open } from '../zone/harness.mjs';
 
@@ -22,7 +22,6 @@ let fails = 0;
 const ok = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); if (!cond) fails++; };
 
 const EXEMPT = [
-  [/^world\._tiles\b|^world\/terrain\b/, 'terrain tiles: disposed and re-made by the region loader (2.1)'],
   [/^tw-zones\/zones-sargassum\b/, "zones.js streamed cells: region-aware in 2.5"],
 ];
 const REQUIRED = ['ocean', 'ocean waves', 'boat', 'gusts', 'weather', 'rogue', 'waterspouts', 'ripples', 'fishing', 'sky', 'camera', 'player',
