@@ -2343,3 +2343,23 @@ overnight, sails back next day).
   Join the fleet. A guest put on a deck by Join the fleet on a boat without a limit still holds no place in the host's book (as in
   Phase 11). A fleet watch on the outrigger with more than two players would leave the others in the water (voyage.js asks everyone
   near): the outrigger task or the lead should decide whether the watch should refuse first.
+
+## Phase 12 task 3.5
+The fleet's clip clean-up with the reef outrigger on main (tier 14, `tierOf('outrigger')`).
+- `big-clip-node.mjs <tier> --turns --fine` was run for every tier, 0 to 14, one at a time: no clashes on any of them, so no
+  boat's geometry was changed. `small-clip-node.mjs` (4, 5 and the outrigger, full mode) is clean too. demo-check's
+  "boat clipping (turns, fine)" now runs tiers 0 to 14. The browser `clip.mjs` in full mode, one tier at a time, for the
+  outrigger, the dinghy, the classic, the smack and the ketch (14, 4, 3, 6, 9; 30 min in all): no clashes, 0 errors.
+  The other tiers were not run in the browser (time).
+- The outrigger's own parts were also checked against each other with the blanket `outrig*` mounts lifted: the only contacts
+  are the meant ones (the lashings and the platform's stringers on the booms, the pegs and the ensign staff in the float, the
+  casks on the platform).
+- New: the sea check in `small-clip-node.mjs`. On a boat with an outrigger float, her booms, platform and stern light's post must
+  stay above the sea surface (ocean.js heightAt) through the last 2 s of every sailing case in the clip weather (7 m/s, wave 0.3),
+  and the float must lie in the water at rest. Both hold today (the booms' lowest point is about 0.12 m clear).
+- Found, not fixed (handling, not geometry): the float adds no righting moment (task 1.6's gap), so on starboard tack she heels
+  onto it like a monohull and the float goes under. In the clip weather its top is 0.11 m under at worst (twa 60, reef 1); the
+  test prints this as a note. In 12 m/s and 0.8 m waves a probe saw about 9 degrees of heel, the float 0.84 m under and the
+  booms' outer ends up to 0.21 m under (and on port tack the float flies clear). Raising the float cannot fix it without
+  leaving it out of the water at rest. The cure is a float term in ocean.js (heel toward the float resisted, drag when it is
+  pressed), which changes her handling and needs Colin's say.

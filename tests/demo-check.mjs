@@ -74,10 +74,10 @@ add({ name: 'core loop, muted (eloop)', group: 'standing', quick: true, timeout:
 // Standing rule: boat clipping
 add({ name: 'boat clipping (clip)', group: 'standing', quick: true, timeout: 40 * MIN, cmd: hooked('tests/ship/clip.mjs', '0,1,2,3,4,5', '--quick'),
   judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-5'; return r; } });
-// Every boat through a tack and a gybe, both ways, sampled every 2.5 % (node only; about 15 minutes for the 14 boats on the shared
+// Every boat through a tack and a gybe, both ways, sampled every 2.5 % (node only; about 16 minutes for the 15 boats on the shared
 // machine, so full mode only: big-clip-node's standard full run stays without --fine, about 18 minutes on its own)
-add({ name: 'boat clipping (turns, fine)', group: 'standing', quick: false, timeout: 40 * MIN, cmd: hooked('tests/ship/big-clip-node.mjs', '0,1,2,3,4,5,6,7,8,9,10,11,12,13', '--turns', '--fine'),
-  judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-13'; return r; } });
+add({ name: 'boat clipping (turns, fine)', group: 'standing', quick: false, timeout: 40 * MIN, cmd: hooked('tests/ship/big-clip-node.mjs', '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14', '--turns', '--fine'),
+  judge: (o) => { const r = generic(o, { need: [/no clashes/] }); const m = o.match(/(\d+) clashes/); r.key = m ? `${m[1]} clashes` : '0 clashes, tiers 0-14'; return r; } });
 // Standing rule: performance budget
 function perf(label, extra, quick, title = null) {
   const file = join(ROOT, 'tests/perf/out', `${label}.json`);
