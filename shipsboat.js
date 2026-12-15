@@ -22,7 +22,8 @@
 import * as THREE from 'three';
 import * as SHIP from './ship.js';
 import { SHARED } from './shared.js';
-import { hintKey } from './controls-settings.js';   // the player's chosen keys (or the controller's buttons) in what the boat says
+import { hintKey } from './controls-settings.js';
+import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)   // the player's chosen keys (or the controller's buttons) in what the boat says
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sstep = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -52,6 +53,12 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   const anchorLamp = SHARED.anchorLamp || (SHARED.anchorLamp = { pos: new THREE.Vector3(), k: 0 });   // her lantern, for sky.js's light pool and halo
 
   const rec = () => (state.g && state.g.shipsBoat && state.g.shipsBoat.out ? state.g.shipsBoat : null);
+  // The origin moved (origin.js, Phase 11): the ship at her anchor (her record is where she lies, in local metres like the
+  // player's boat; the save keeps the origin beside it), her model and her lantern's place.
+  const offShift = onShift((dx, dz) => {
+    const r = rec(); if (r) { r.x -= dx; r.z -= dz; }
+    if (ship) { shiftXZ(dx, dz, ship.root.position, anchorLamp.pos); ship.root.updateMatrixWorld(true); }
+  }, 'shipsboat');
   const tenderRec = (q) => ({ tier: q.tier, up: {}, look: {}, name: '' });
 
   // ── the ship at anchor (a model of her own, as traders.js draws a ship near by) ──
@@ -249,6 +256,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
   }
 
   return {
+    offShift,
     update, lower, hoist, canLower, canHoist, hint,
     get out() { return !!rec(); },
     get ship() { return ship ? ship.root : null; },

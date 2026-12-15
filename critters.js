@@ -40,6 +40,7 @@ import { zoneAt } from './atlas.js';
 import { resolveSpecies } from './fishrig.js';
 import { turnRef } from './swimbend.js';   // bodies curve into turns
 import CRITTER_DATA from './critters-species.js';
+import { onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { morayGeometry, MORAY_KINDS, MORAY_GLSL, MORAY_JAW_Z, addMorayColours, setMorayColours } from './moray-look.js';   // the moray's body and species colours
 
 // ---------------------------------------------------------------------------------------------
@@ -540,6 +541,7 @@ function createPuffs(root, cap = 220) {
       body.end();
     },
     get live() { return live; },
+    shift(dx, dz) { shiftArray(P, dx, dz); },   // the origin moved (origin.js): the puffs in the water
   };
   return api;
 }
@@ -1782,7 +1784,16 @@ export function createCritters({ scene, world, camera, state = null, player = nu
   });
 
   let lastX = 0, lastY = 0, lastZ = 0, started = false, wasActive = false, cpuAvg = 0;
+  // The origin moved (origin.js, Phase 11): the diver's last place (or the diver's speed would see a 4 km jump), this frame's
+  // places and the puffs in the water. The animals live at the region's sites (its atlas, and the extra sites other modules
+  // hand over), so they belong to the region: the region loader drops or hides them before the open sea shifts.
+  const offShift = onShift((dx, dz) => {
+    lastX -= dx; lastZ -= dz;
+    F.dx -= dx; F.dz -= dz; F.fx -= dx; F.fz -= dz; F.cx -= dx; F.cz -= dz; F.spx -= dx; F.spz -= dz;
+    puffs.shift(dx, dz);
+  }, 'critters');
   const api = {
+    offShift,
     root, stats, systems: { hermits, octopus, seahorses, morays, rays, cleaners, followers, puffs, generic }, frame: F, genSites, GEN_SPECIES,
     denLumps: DEN_LUMPS, denMouthY: DEN_MOUTH_Y,   // the moray den's rocks (den space) for tests/critter/dens.mjs
     spawner: {

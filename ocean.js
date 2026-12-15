@@ -84,7 +84,7 @@ const ALL_WAVES = [...WAVES, ...STORM_WAVES];
 const WAVE_PH = { value: ALL_WAVES.map(() => 0) };
 function setWavePhases() { ALL_WAVES.forEach((w, i) => { w.ph = wrapPhase(w.k, w.dx, w.dz); WAVE_PH.value[i] = w.ph; }); }
 setWavePhases();
-onShift(setWavePhases);
+onShift(setWavePhases, 'ocean waves');
 let SEA = WAVES;
 function applySea() {
   const s = WX.wave, u = clamp((s - 1.3) / 2.5, 0, 1), sharp = SHARPNESS * (1 - 0.4 * u), small = 1 + 0.25 * (WX.chop - 1);
@@ -356,7 +356,7 @@ export const NZ_DECL = `
 uniform vec2 uNzO[${NZ_MAX}];
 #endif
 `;
-onShift(() => { for (let i = 0; i < NZ_SITES.length; i++) nzSet(i); });
+onShift(() => { for (let i = 0; i < NZ_SITES.length; i++) nzSet(i); }, 'ocean noise');
 const NOISE_GLSL = /* glsl */`
   // (scaled down before the fract, so it stays random far from the origin: the old form lost its low bits beyond a few km and the sparkles
   //  lined up in vertical streaks)
@@ -1540,7 +1540,7 @@ export function createOcean(scene, world = null) {
     if (ROGUE.amp > 0) { ROGUE.x -= dx; ROGUE.z -= dz; uniforms.uRogueA.value.x = ROGUE.x; uniforms.uRogueA.value.y = ROGUE.z; }
     if (uniforms.uSpout.value.w > 0) { uniforms.uSpout.value.x -= dx; uniforms.uSpout.value.y -= dz; }
     hulls.shift(dx, dz); sprayFx.shift?.(dx, dz);
-  });
+  }, 'ocean');
   const offShift = () => { offOcean(); gusts.offShift(); };
   mesh.userData.twOrigin = true;   // re-centred by its own subscriber (tests/region: what is not marked, a test moves by hand)
   return {
@@ -2872,7 +2872,7 @@ export function createBoat(scene, ocean, world) {
     return y > 0.2 && y < ha + (hb - ha) * w;
   }
   if (world && world.spawn) { group.position.set(world.spawn.x, 0, world.spawn.z); boat.heading = world.spawn.heading || 0; }
-  boat.offShift = onShift((dx, dz) => boat.shift(dx, dz));
+  boat.offShift = onShift((dx, dz) => boat.shift(dx, dz), 'boat');
   group.userData.twOrigin = true;
   return boat;
 }

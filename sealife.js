@@ -10,6 +10,7 @@ import { bendAttr } from './swimbend.js';   // turn bend attribute for the far (
 import { POSE, poseGroup } from './swimpose.js';   // per-species drawn pitch rate cap (whales pitch slowly)
 import SPECIES_DATA from './species/index.js';
 import { spawnWeight, restsAtNight, risesAtNight, timeFit, tierOf, legendEntries, indexSpecies, dayness, setPlace } from './rarity.js';
+import { onShift, shiftArray, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 // ---------------------------------------------------------------------------------------------
 // 1-3. Species data, mesh generator and shaders. The species live in species/*.js (format: species/README.md) and
@@ -944,8 +945,21 @@ export function createSeaLife(scene, world, opts = {}) {
       for (const g of p.groups) g.offZone = !g.hidden && (p.offTime || !p.inZone(g.hx, g.hz));
     }
   }
+  // The origin moved (origin.js, Phase 11): every animal (place, hiding spot), every group (centre and head, also of the
+  // groups parked far off), the focus and its last place (or the focus speed would see a jump), the hull, and the drawn
+  // matrices of every built mesh (a hidden group's are not rewritten until it is placed again).
+  const offShift = onShift((dx, dz) => {
+    for (const p of pops) {
+      shiftArray(p.p, dx, dz); shiftArray(p.hd, dx, dz);
+      p.fx -= dx; p.fz -= dz;
+      for (const g of p.groups) { g.hx -= dx; g.hz -= dz; g.cx -= dx; g.cz -= dz; }
+      if (p.mesh) shiftInstances(p.mesh, dx, dz, p.mesh.instanceMatrix.count);
+      if (p.far) shiftInstances(p.far, dx, dz, p.far.instanceMatrix.count);
+    }
+    F.x -= dx; F.z -= dz; F.lx -= dx; F.lz -= dz; HULL.x -= dx; HULL.z -= dz;
+  }, 'sealife');
   return {
-    populations: pops,
+    populations: pops, offShift,
     /** Zone kinds near the focus (from the last check) and the species currently awake, for debugging and HUDs. */
     get zoneKinds() { return [...F.kinds]; },
     get awakeSpecies() { return pops.filter((p) => p.awake).map((p) => p.sp.id); },

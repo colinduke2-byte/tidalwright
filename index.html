@@ -188,6 +188,7 @@ import { createModes } from './modes.js';
 import { createCarvings } from './carvings.js';                                                // Wayfinder: the six Tavari star-path stones
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
+import { AUTO_SHIFT, maybeShift } from './origin.js';   // Phase 11 (2.3): the moving origin, off until the region loader turns it on
 import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
 import { createContests } from './contests.js';   // contests: friendly co-op contests
@@ -780,6 +781,12 @@ function step(dt) {
   if (net.mode === 'host') sharedW.clock = { day: state.g.day, time: Math.round(state.g.time), gt: Math.round((t + ocean.gustShift) * 100) / 100 };
   else if (net.mode === 'guest') { const hc = net.hostPresence()?.w?.clock; if (hc && Number.isFinite(hc.time) && Math.abs(hc.time - state.g.time) > 5) { state.g.time = hc.time; }
     if (hc && Number.isFinite(hc.gt)) { const d = hc.gt - t - ocean.gustShift; ocean.gustShift += Math.abs(d) > 3 ? d : d * Math.min(1, dt * 0.5); } }
+  // The moving origin (origin.js): on the open sea away from home, solo, not moored, the origin follows the boat (or the swimmer) in
+  // 4096 m steps before anything moves this step. Off until the region loader (2.1) sets AUTO_SHIFT.on; co-op waits for task 4.1.
+  if (AUTO_SHIFT.on && !atHome() && net.mode === 'solo' && !docking.moored) {
+    const F = player.mode === 'helm' || player.mode === 'crew' ? boat.position : player.position;
+    maybeShift(F.x, F.z, true);
+  }
   // Boat: crew.js runs boat.update (solo: the helm as in Demo 1; co-op: host sim with everyone's seats, guests draw the host's boat).
   stepWeather(dt, t);
   if (held(pressed, 'oars') && player.mode === 'helm' && !tow.toggle(t)) rowing.toggle(t);   // (a ship that takes a tow: O calls it)   // before crew.update: the boat rows this very step

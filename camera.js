@@ -21,6 +21,7 @@
 // The old top-down dive view is gone on foot; the Space "dive view" at the helm looks straight down on the boat (HELM_DIVE_*).
 // update(dt) allocates nothing.
 import * as THREE from 'three';
+import { onShift, shiftXZ } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 import { SHARED } from './shared.js';
 
 const KEY = 'tidewright.look.v1';
@@ -540,8 +541,17 @@ export function createCamera({ camera, renderer, player, boat, ocean, world, sta
     camera.getWorldDirection(aim.direction);
   }
 
+  // The origin moved (origin.js, Phase 11): every place the rig keeps (the eased boom end, the pivot, the dive rig's origin,
+  // camera and look point, the ray) moves by (-dx, -dz) with the camera itself, so the easing sees no jump and the next frame
+  // goes on as if nothing happened (no swoop, no velocity spike). Offsets (lead, want, swimLead) are relative and stay.
+  function shift(dx, dz) {
+    shiftXZ(dx, dz, base, pivot, pivotS, camPos, focus, dOrigin, dCam, dLook, aim.origin, camera.position);
+    camera.updateMatrixWorld();
+  }
+  const offShift = onShift(shift, 'camera');
+
   const cam = {
-    update,
+    update, shift, offShift,
     /** cabins.js: (dt, camYaw, pitchFoot, camera) => { dist, fov, near }, placing the camera itself; null on deck. */
     room: null,
     get yaw() { return camYaw; },                       // camera heading; pass to player.update as camYaw

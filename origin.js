@@ -17,20 +17,48 @@
 //                                reads region-local places as local + ORIGIN - REGION_FRAME.
 //   wrapPhase(k, dx, dz)         (k (d . ORIGIN)) mod 2 pi in float64: the phase a wave of number k running along (dx, dz)
 //                                has gained at local zero. Exactly 0 at ORIGIN (0, 0).
+//   onShift(fn, name)            name: the module, for shiftSubscribers() (tests/region/shift-scene.mjs checks the list)
+//   shiftXZ(dx, dz, ...v)        subscriber helpers: v.x -= dx, v.z -= dz on each { x, z } (Vector3 or plain; null skipped);
+//   shiftArray(a, dx, dz, stride, n, xOff, zOff)   the same on n items of a flat array (default xyz triples);
+//   shiftObjects(dx, dz, ...o)   on the positions of Object3Ds (an array of them is walked); shiftInstances(mesh, dx, dz, n)
+//                                on the first n instance matrices of an InstancedMesh (marked for upload).
 // Subscribers run in the order they registered. Things hashed by place (cat's-paws, fronts) read global coordinates.
 export const SHIFT_STEP = 4096, SHIFT_AT = 6144;
 const TAU = Math.PI * 2;
 
 export const ORIGIN = { x: 0, z: 0, seq: 0 };
+/** The main loop calls maybeShift only while this is on (index.html, task 2.3). Off by default: the region loader (2.1) turns it on. */
+export const AUTO_SHIFT = { on: false };
 export const REGION_FRAME = { x: 0, z: 0 };
-const subs = [];
+const subs = [], names = [];
 
 const whole = (v) => Number.isFinite(v) && Math.round(v / SHIFT_STEP) * SHIFT_STEP === v;
 
-export function onShift(fn) {
+export function onShift(fn, name = '') {
   if (typeof fn !== 'function') throw new Error('onShift needs a function.');
-  subs.push(fn);
-  return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); };
+  subs.push(fn); names.push(String(name));
+  return () => { const i = subs.indexOf(fn); if (i >= 0) { subs.splice(i, 1); names.splice(i, 1); } };
+}
+/** The names the subscribers gave (in order; '' for none). */
+export const shiftSubscribers = () => names.slice();
+
+export function shiftXZ(dx, dz, ...vs) { for (const v of vs) if (v) { v.x -= dx; v.z -= dz; } }
+export function shiftArray(a, dx, dz, stride = 3, n = Infinity, xOff = 0, zOff = 2) {
+  if (!a) return;
+  const m = Math.min(n, Math.floor(a.length / stride));
+  for (let i = 0, o = 0; i < m; i++, o += stride) { a[o + xOff] -= dx; a[o + zOff] -= dz; }
+}
+export function shiftObjects(dx, dz, ...os) {
+  for (const o of os) {
+    if (!o) continue;
+    if (Array.isArray(o)) shiftObjects(dx, dz, ...o);
+    else if (o.position) { o.position.x -= dx; o.position.z -= dz; }
+  }
+}
+export function shiftInstances(mesh, dx, dz, n = mesh.count) {
+  const a = mesh.instanceMatrix.array, m = Math.min(n, mesh.instanceMatrix.count);
+  for (let i = 0; i < m; i++) { a[i * 16 + 12] -= dx; a[i * 16 + 14] -= dz; }
+  if (m) mesh.instanceMatrix.needsUpdate = true;
 }
 
 export function shift(dx, dz) {

@@ -22,6 +22,7 @@ import { makeToonMaterial } from './shared.js';
 import { TIERS } from './shipyard.js';
 import { BARQUE } from './barque.js';
 import { RIG } from './ship.js';
+import { onShift, shiftXZ, shiftObjects } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TUG_SPEED = 4;   // m/s the tug itself can move to keep its place ahead of her bow
 export const TOW = { ...BARQUE.tow, rope: 28, turn: 0.06, keel: 1.5, step: 2, side: 1.0, look: 0.5, ahead: 12, swing: 1.4, grace: 10 };   // rope: m of towline; turn: rad/s she is turned at most; keel: m of water under her keel; step: m between the soundings along her way (a spit of land narrower than that could still be missed; 8 m let one through); side: m outside her beam the soundings go on either side; look: s between the soundings ahead while she is towed; ahead: m ahead of her stem they reach at full tow speed; swing: rad off her course beyond which the tug swings her round where she lies before it tows her on; grace: s after the start within which a tow that stops short gives the fee back
@@ -228,8 +229,15 @@ export function createTow({ scene, state, boat, player, world, yard, docking = n
   }
 
   if (state && state.on) state.on('load', () => stop(false));
+  // The origin moved (origin.js, Phase 11): a tow under way (where she is towed to, the tug, her puppet, which is ours while
+  // the tug has her) and the tug and its line as drawn.
+  const offShift = onShift((dx, dz) => {
+    if (!job) return;
+    job.tx -= dx; job.tz -= dz; shiftXZ(dx, dz, job.tug, boat.puppet);
+    if (tug) shiftObjects(dx, dz, tug.g, tug.line);
+  }, 'tow');
   return {
-    update, call, plan,
+    update, call, plan, offShift,
     toggle() { if (!aboardShip() || player.mode !== 'helm') return false; say(call()); return true; },
     get on() { return !!job; }, get kind() { return job ? job.kind : null; }, get tug() { return tug ? tug.g : null; },
     hint(K) { if (!aboardShip() || !solo()) return ''; if (job) return `${K('O')} cast off the tow`; return nearestHead() ? `${K('O')} harbour tow (${TOW.fee} coins)` : ''; },

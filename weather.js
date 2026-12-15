@@ -442,8 +442,8 @@ export function createWeather({ scene, camera, ocean, sky = null, state = null, 
   }
 
   // The origin moved (origin.js): the latest strike, the bolt drawn for it and the spindrift in the air move by (-dx, -dz).
-  // (rogue.js and waterspouts.js keep their own places: the shift subscribers of task 2.3.)
-  const offShift = onShift((dx, dz) => { L.x -= dx; L.z -= dz; bolt.shift(dx, dz); spindrift.shift(dx, dz); });
+  // (rogue.js and waterspouts.js move their own places: their own subscribers.)
+  const offShift = onShift((dx, dz) => { L.x -= dx; L.z -= dz; bolt.shift(dx, dz); spindrift.shift(dx, dz); }, 'weather');
   group.userData.twOrigin = true;
 
   const weather = {

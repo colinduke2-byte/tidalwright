@@ -24,6 +24,7 @@
 // and writes only matrices, so the host's and guests' simulations stay the same and each client steers round what it sees.
 // Cost: only animals within BIG_R / FISH_R of the camera are touched; spatial hashes, no allocation per frame.
 import { TIERS } from './shipyard.js';
+import { onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const hyp = (a, b, c) => (c === undefined ? Math.sqrt(a * a + b * b) : Math.sqrt(a * a + b * b + c * c));   // Math.hypot is slow in a hot loop
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -714,5 +715,16 @@ export function createAvoid({ scene, camera, world, ocean, boat, player, yard = 
   api.bigs = (re) => bigs.filter((b) => re.test(b.rec.m.name)).map((b) => ({ name: b.rec.m.name, i: b.i, grp: b.grp, lead: b.lead ? b.lead.i : -1, worst: +b.worst.toFixed(2), x: [b.xx, b.xy, b.xz].map((v) => +v.toFixed(2)), s: [b.sx, b.sy, b.sz].map((v) => +v.toFixed(2)), v: [b.vx, b.vy, b.vz].map((v) => +v.toFixed(2)), r: +b.r.toFixed(2), half: +b.half.toFixed(2), L: +b.L.toFixed(1) }));
   api.update = update;
   api.dispose = () => { recs.clear(); list = []; };
+  // The origin moved (origin.js, Phase 11): each mesh's raw and last matrices and previous centres (the animal systems move
+  // their own matrices by the same amount, so "rewritten this frame?" and the jump test still read true), the obstacles (the
+  // hull's last place feeds its speed) and the floor samples kept by place (dropped: they are taken again).
+  api.offShift = onShift((dx, dz) => {
+    for (const r of recs.values()) { shiftArray(r.raw, dx, dz, 16, r.cap, 12, 14); shiftArray(r.last, dx, dz, 16, r.cap, 12, 14); shiftArray(r.st, dx, dz, 12, r.cap, 8, 10); }
+    if (hull.px !== 0 || hull.pz !== 0) { hull.px -= dx; hull.pz -= dz; }   // (0, 0: not measured yet)
+    hull.x -= dx; hull.z -= dz;
+    chain.ax -= dx; chain.az -= dz; chain.bx -= dx; chain.bz -= dz; diver.x -= dx; diver.z -= dz;
+    for (const c of [gRaw, gOth, hRaw, hOth]) c.ax = NaN;
+    gMemo.clear();
+  }, 'avoid');
   return api;
 }

@@ -36,7 +36,8 @@ import { GEAR, NETS, NET_BY, gearOf } from './tackle.js';
 import { createNets, NET_TUNE } from './nets.js';
 import { isAction, held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FX as SKILL_FX } from './skills.js';   // agent char: the fishing skill widens the strike window
-import { atHome } from './regiongate.js';   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
+import { atHome } from './regiongate.js';
+import { onShift } from './origin.js';   // the moving origin (PHASE11.md)   // Phase 11 (2.2): the Key's dock deck is there only in the home sea
 export { FIGHT, fightK, newFight, stepFight };   // the fight model lives in fight.js (Phase 6); these names stay exported for older pages
 
 const ROD_L = 2.25, BUTT = 0.42, BLANK0 = 0.24, RAD = 7, FREE_N = 40, WATER_N = 8, GUIDE_N = 6, ARC_N = 16;
@@ -2174,5 +2175,25 @@ export function createFishing({ scene, ocean, world, life, log, camera, state: g
       if (name === 'landed') { beginBite(); landed.fx = bob.x; landed.fy = -0.5; landed.fz = bob.z; landed.where = 'bag'; landed.released = false; setState('landed'); hideLures(); st = 0.6; }
     },
   };
+  // The origin moved (origin.js): every place the rod, the float, the line, the fish and the nets keep moves by (-dx, -dz).
+  // Fields that are directions (shore, cast.dx/dz, cast.wx/wz, F.rdx/rdz) and the rod's own parts (blank, guides: in the rod's frame) do not move.
+  api.shift = (dx, dz) => {
+    for (const v of [_hold, bob, tip, handPos, butt, reelHandle, aimRes, gf]) { v.x -= dx; v.z -= dz; }
+    fl.sx -= dx; fl.sz -= dz; fl.tx -= dx; fl.tz -= dz; cast.ax -= dx; cast.az -= dz;
+    landed.fx -= dx; landed.fz -= dz; gf.sx -= dx; gf.sz -= dz; retract.sx -= dx; retract.sz -= dz;
+    if (F.P) { F.x -= dx; F.z -= dz; }
+    env.ox -= dx; env.oz -= dz;
+    for (const r of rings) { r.x -= dx; r.z -= dz; }
+    for (const [A, n, attr] of [[pts, LINE_N, null], [linePos, LINE_N * 2, lineGeo], [arcPos, ARC_N, arcGeo], [dropPos, DROPS, dropGeo]]) {
+      for (let i = 0; i < n; i++) { A[i * 3] -= dx; A[i * 3 + 2] -= dz; }
+      if (attr) attr.attributes.position.needsUpdate = true;
+    }
+    for (const o of [rod, bobber, gaff, landNet, marker, cross, ...rings.map((r) => r.m), ...Object.values(lureMeshes)]) {
+      if (o && o.parent === scene) { o.position.x -= dx; o.position.z -= dz; }
+    }
+    for (const f of fishMeshes.values()) if (f.mesh.parent === scene) { f.mesh.position.x -= dx; f.mesh.position.z -= dz; }
+    chum.shift(dx, dz); teaser.shift(dx, dz); nets.shift(dx, dz);
+  };
+  api.offShift = onShift(api.shift, 'fishing');
   return api;
 }

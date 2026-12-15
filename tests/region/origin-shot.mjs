@@ -1,8 +1,9 @@
 // Phase 11 task 1.1: the sea from the helm just before and just after a shift of the moving origin (origin.js), one frozen
 // moment (browser, one page):
 //   node --import ./tests/zone/on-index.mjs tests/region/origin-shot.mjs [outDir]   (default p3shots/region/)
-// The ocean, the boat, her wakes and spray, the gusts and the weather re-centre themselves (their onShift subscribers); every
-// other object in the scene and the camera are moved here by hand, as the subscribers of task 2.3 will. The water's waves,
+// Every system re-centres itself (its onShift subscriber; task 2.3 added the rest: camera, player, sky, life...), and then one
+// step of 0.1 ms runs, as in the game, where the shift comes at the top of a step: what is placed every frame (the sun's light
+// and its shadow box, the stars, the birds) is placed then. The before frames get the same tiny step. The water's waves,
 // noise, ripples, chop, lace, rain cells and cat's-paws must not pop: the after shot must match the before shot as closely as
 // two frames of the frozen scene match each other. Two controls show what a pop looks like and that this measure sees it:
 // the same shift with the waves' phase term (uWavePh) held back, and with the look-only patterns' offsets (uNzO, uOrgRip,
@@ -11,7 +12,11 @@
 // so the glints and the finest ripples round differently. The yardstick for "invisible" is measured, not guessed: the same
 // frame with only the camera moved 1 mm (a change no one can see, which re-rounds the same way). The shift must stay within
 // twice that, and within 0.2% / mean 0.5 if those are larger.
-// Scenes: a shift from the home origin, and one from far out (the origin first moved to 131072, -40960).
+// Scenes: a shift from the origin at 0, and one from far out (the origin first moved to 131072, -40960), both in a test region.
+// "Sea" is the lower half of the frame less the boat and the player (and their shadows): those pixels are found by drawing
+// the frame once with both hidden. The deck under the helm camera is a float32 surface that re-rounds where it lies after a
+// shift (shadow-map speckle at local 6300 against 1900), which is not the water popping; the whole-frame numbers still
+// count it.
 // Prints per scene: mean |difference| (0..255) and the share of pixels off by more than 8 and 24 levels; ALL PASS or FAIL.
 import { open, ROOT } from '../zone/harness.mjs';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -20,24 +25,28 @@ mkdirSync(out, { recursive: true });
 const W = 960, H = 540;
 const h = await open('index.html', 'play=1&hour=12', { width: W, height: H });
 await h.ev(() => { const s = document.createElement('style'); s.textContent = 'body > *:not(canvas) { visibility: hidden !important; }'; document.head.appendChild(s); window.__tw.freeze = true; });
+// A test region of open sea first (region.js setRegion, as the region loader does before the origin ever moves: the home sea
+// never shifts, and away from home its islands and modules step aside), so that what the shots compare is the sea itself.
+await h.ev(async () => {
+  const Rg = await import('/region.js'), HOME = Rg.current();
+  Rg.setRegion({ id: 'origin-shot', name: 'A test sea', version: 1, at: { x: 98304, z: -40960 }, half: 8000,
+    atlas: { islands: [], zones: [], climate: HOME.atlas.climate, wrecks: [] }, kinds: {}, seabed: null, look: null, life: null, people: null,
+    story: null, discs: null, recipes: null, approaches: [], systems: async () => ({ install: () => ({ update() {}, hide() {}, dispose() {} }) }), warm: () => [] });
+});
 const frames = (n = 3) => h.page.evaluate((n) => new Promise((r) => { const f = (k) => (k ? requestAnimationFrame(() => f(k - 1)) : r()); f(n); }), n);
 
-// Move the whole world by (-dx, -dz) through origin.js, doing by hand what the subscribers of task 2.3 will do.
+// Move the whole world by (-dx, -dz) through origin.js (its subscribers do the moving).
 async function shiftWorld(dx, dz, hold = '') {
   return h.ev(async ([dx, dz, hold]) => {
     const tw = window.__tw, O = await import('/origin.js'), S = tw.scene, U = tw.ocean.uniforms;
     const keep = hold ? { ph: U.uWavePh.value.slice(), nz: U.uNzO.value.slice(), q: [U.uOrgRip.value.clone(), U.uSdOrg.value.clone(), U.uSdLace.value.clone(), U.uGustQ.value.clone()] } : null;
     O.shift(dx, dz);
-    let moved = 0, own = 0;
-    for (const o of S.children) {
-      if (o.userData.twOrigin) { own++; continue; }
-      o.position.x -= dx; o.position.z -= dz; moved++;
-    }
-    if (tw.camera.parent !== S) { tw.camera.position.x -= dx; tw.camera.position.z -= dz; }
+    const own = O.shiftSubscribers().length;
+    tw.advance(1e-4, 1e-4);   // the rest of the step the shift came in (see the top)
     S.updateMatrixWorld(true); tw.camera.updateMatrixWorld(true);
     if (hold === 'phase') for (let i = 0; i < U.uWavePh.value.length; i++) U.uWavePh.value[i] = keep.ph[i];   // the old phases: a pop
     if (hold === 'frame') { U.uNzO.value.set(keep.nz); [U.uOrgRip, U.uSdOrg, U.uSdLace, U.uGustQ].forEach((u, i) => u.value.copy(keep.q[i])); }
-    return { moved, own, origin: [O.ORIGIN.x, O.ORIGIN.z] };
+    return { own, origin: [O.ORIGIN.x, O.ORIGIN.z] };
   }, [dx, dz, hold]);
 }
 // Restore what a control held back (the subscribers' values for the current origin).
@@ -51,18 +60,28 @@ async function shot(name) {
 }
 // Pixel difference of two PNGs (decoded in the page): mean |d| over RGB (0..255), share of pixels with max |d| > 8 and > 24,
 // over the whole frame and over the sea (the lower half).
-async function diff(a, b) {
-  return h.page.evaluate(async ([a, b]) => {
+async function diff(a, b, mask = null) {
+  return h.page.evaluate(async ([a, b, mask]) => {
     const load = async (s) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()); const c = new OffscreenCanvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height); };
     const A = await load(a), B = await load(b), n = A.width * A.height, half = A.width * Math.floor(A.height / 2);
+    // the mask: pixels where the frame with the boat and the player hidden differs from the before frame, grown by 3 px
+    let M = null, seaN = n - half;
+    if (mask) {
+      const K = await load(mask), w = A.width, hh = A.height, m0 = new Uint8Array(n); M = new Uint8Array(n);
+      for (let i = 0; i < n; i++) { const o = i * 4; m0[i] = Math.max(Math.abs(A.data[o] - K.data[o]), Math.abs(A.data[o + 1] - K.data[o + 1]), Math.abs(A.data[o + 2] - K.data[o + 2])) > 8; }
+      for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) if (m0[y * w + x]) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) { const X = x + u, Y = y + v; if (X >= 0 && Y >= 0 && X < w && Y < hh) M[Y * w + X] = 1; }
+      for (let i = half; i < n; i++) seaN -= M[i];
+    }
     const r = { all: { mean: 0, gt8: 0, gt24: 0 }, sea: { mean: 0, gt8: 0, gt24: 0 } };
     for (let i = 0; i < n; i++) {
+      if (M && i >= half && M[i]) continue;
       const o = i * 4, d0 = Math.abs(A.data[o] - B.data[o]), d1 = Math.abs(A.data[o + 1] - B.data[o + 1]), d2 = Math.abs(A.data[o + 2] - B.data[o + 2]), m = Math.max(d0, d1, d2);
       for (const k of i >= half ? ['all', 'sea'] : ['all']) { r[k].mean += (d0 + d1 + d2) / 3; r[k].gt8 += m > 8; r[k].gt24 += m > 24; }
     }
-    for (const [k, c] of [['all', n], ['sea', n - half]]) { r[k].mean /= c; r[k].gt8 = 100 * r[k].gt8 / c; r[k].gt24 = 100 * r[k].gt24 / c; }
+    r.seaPx = seaN;
+    for (const [k, c] of [['all', n], ['sea', seaN]]) { r[k].mean /= c; r[k].gt8 = 100 * r[k].gt8 / c; r[k].gt24 = 100 * r[k].gt24 / c; }
     return r;
-  }, [a, b]);
+  }, [a, b, mask]);
 }
 const fmt = (d) => `mean ${d.sea.mean.toFixed(3)}, >8: ${d.sea.gt8.toFixed(3)}%, >24: ${d.sea.gt24.toFixed(3)}% (whole frame: mean ${d.all.mean.toFixed(3)}, >8: ${d.all.gt8.toFixed(3)}%)`;
 
@@ -83,9 +102,12 @@ for (const sc of SCENES) {
     P.setMode('helm'); B.position.set(sc.x, 0, sc.z); B.heading = sc.heading; B.speed = 0;
     for (let k = 0; k < 12; k++) { tw.advance(0.5); B.position.x = sc.x; B.position.z = sc.z; B.heading = sc.heading; B.speed = 0; }
     tw.state.g.time = 0.5 * 1200; tw.cam.reset(sc.heading); tw.cam.settle(); tw.advance(0.1); tw.state.g.time = 0.5 * 1200; tw.advance(0.05);
+    tw.advance(1e-4, 1e-4);   // the same tiny step the after frames get
   }, sc);
   const O0 = await h.ev(async () => { const O = await import('/origin.js'); return [O.ORIGIN.x, O.ORIGIN.z]; });
   const a1 = await shot(`${sc.name}-before`), a2 = await shot(`${sc.name}-before-again`);
+  const hideBoat = (v) => h.ev((v) => { const tw = window.__tw; tw.boat.group.visible = v; tw.player.model.visible = v; }, v);
+  await hideBoat(false); const mk = await shot(`${sc.name}-mask`); await hideBoat(true);
   const local = await h.ev(() => [window.__tw.boat.position.x, window.__tw.boat.position.z]);
   const { dx, dz } = await h.ev(async ([x, z]) => (await import('/origin.js')).shiftFor(x, z), local);
   const s = await shiftWorld(dx, dz);
@@ -102,10 +124,10 @@ for (const sc of SCENES) {
   const n1 = await shot(`${sc.name}-nudge-1mm`);
   await h.ev(() => { const c = window.__tw.camera; c.position.x -= 0.001; c.updateMatrixWorld(true); });
   await shiftWorld(dx, dz);
-  const nudge = await diff(a1, n1);
-  const floor = await diff(a1, a2), d = await diff(a1, b1), d2 = await diff(a1, b2), cp = await diff(a1, c1), cf = await diff(a1, c2);
-  report[sc.name] = { origin: { before: O0, after: s.origin }, boatLocal: local, shift: [dx, dz], movedByHand: s.moved, ownSubscribers: s.own, floor, after: d, afterAgain: d2, controlPhase: cp, controlFrame: cf, nudge1mm: nudge };
-  console.log(`${sc.name}: origin ${O0.join(', ')} -> ${s.origin.join(', ')}, boat at local ${local.map((v) => v.toFixed(1)).join(', ')}, shift ${dx}, ${dz}; ${s.own} scene objects re-centred by their own subscribers, ${s.moved} by hand`);
+  const nudge = await diff(a1, n1, mk);
+  const floor = await diff(a1, a2, mk), d = await diff(a1, b1, mk), d2 = await diff(a1, b2, mk), cp = await diff(a1, c1, mk), cf = await diff(a1, c2, mk);
+  report[sc.name] = { origin: { before: O0, after: s.origin }, boatLocal: local, shift: [dx, dz], subscribers: s.own, floor, after: d, afterAgain: d2, controlPhase: cp, controlFrame: cf, nudge1mm: nudge };
+  console.log(`${sc.name}: origin ${O0.join(', ')} -> ${s.origin.join(', ')}, boat at local ${local.map((v) => v.toFixed(1)).join(', ')}, shift ${dx}, ${dz}; ${s.own} shift subscribers, sea pixels compared ${d.seaPx}`);
   console.log(`   frozen frame twice    ${fmt(floor)}`);
   console.log(`   before / after shift  ${fmt(d)}`);
   console.log(`   before / after (again, after the controls) ${fmt(d2)}`);

@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { SPECIES, SITES, buildSpeciesMesh, buildSpeciesGeometry } from './sealife.js';
 import { bendAttr, turnRef } from './swimbend.js';   // the body curving into a turn: ball and funnel fish bend along their orbit
 import { ZONES, zoneAt, inShape } from './atlas.js';
+import { ORIGIN, onShift, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -137,6 +138,7 @@ function createSpray(scene, cap = 160) {
       if (n) mesh.instanceMatrix.needsUpdate = true;
     },
     get count() { return n; },
+    shift(dx, dz) { shiftArray(P, dx, dz, 8, n); const A = mesh.instanceMatrix.array; shiftArray(A, dx, dz, 16, n, 12, 14); if (n) mesh.instanceMatrix.needsUpdate = true; },
     dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
 }
@@ -169,6 +171,7 @@ function createFoam(scene, ocean) {
       }
       pos.needsUpdate = true;
     },
+    shift(dx, dz) { shiftArray(pos.array, dx, dz); pos.needsUpdate = true; },
     dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); tex.dispose(); },
   };
 }
@@ -222,7 +225,8 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
     const key = cx * 73856093 ^ cz * 19349663 ^ s * 83492791;
     let b = balls.get(key);
     if (b) return b.dead ? null : b;
-    const x = (cx + 0.15 + 0.7 * hash(cx, cz, s * 3 + 1)) * CELL, z = (cz + 0.15 + 0.7 * hash(cx, cz, s * 3 + 2)) * CELL;
+    // (the cells are hashed by global place, origin.js: a shift of the origin moves no ball; at home every - ORIGIN is - 0)
+    const x = (cx + 0.15 + 0.7 * hash(cx, cz, s * 3 + 1)) * CELL - ORIGIN.x, z = (cz + 0.15 + 0.7 * hash(cx, cz, s * 3 + 2)) * CELL - ORIGIN.z;
     const kind = zoneAt(x, z).kind, h0 = hourAt(s * SLOT);
     const storm = weather?.state?.storm ?? 0;
     const p = (BALL_P[kind] ?? 0) * timeK(h0) * (storm > 0.55 ? 0.25 : storm > 0.27 ? 0.6 : 1) * (BALL_HOOKS.p ? BALL_HOOKS.p(x, z, s * SLOT) : 1) * (BALL_HOOKS.season ? BALL_HOOKS.season(s * SLOT) : 1);
@@ -239,7 +243,7 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
   }
   function schedule(fx, fz, G) {
     live.length = 0;
-    const s = Math.floor(G / SLOT), cx0 = Math.floor(fx / CELL), cz0 = Math.floor(fz / CELL);
+    const s = Math.floor(G / SLOT), cx0 = Math.floor((fx + ORIGIN.x) / CELL), cz0 = Math.floor((fz + ORIGIN.z) / CELL);   // (global cells)
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let k = -1; k <= 0; k++) {
       const b = candidate(cx0 + dx, cz0 + dz, s + k, G);
       if (!b || G < b.start || G > b.start + b.life) continue;
@@ -454,7 +458,19 @@ export function createSchools({ scene, world, ocean, camera, state = null, playe
 
   let schedT = 0;
   const _out = [];
+  // The origin moved (origin.js, Phase 11): every ball record (its start and where it is now; the records stay keyed by their
+  // global cell), the forced test ball, each ball's hunters and their targets, the spray in the air and its drawn matrices,
+  // the foam patch. The reef sites' funnels (tornados) come from the region's atlas: the region loader rebuilds them.
+  const offShift = onShift((dx, dz) => {
+    for (const b of balls.values()) {
+      b.x0 -= dx; b.z0 -= dz; b.x -= dx; b.z -= dz;
+      if (b.actors) for (const A of b.actors) { A.x -= dx; A.z -= dz; A.ex -= dx; A.ez -= dz; }
+    }
+    if (forced) { forced.x -= dx; forced.z -= dz; }
+    spray.shift(dx, dz); foam.shift(dx, dz);
+  }, 'schools');
   const api = {
+    offShift,
     stats, pools, tornados, live,
     /**
      * Live bait balls within r of (x, z), nearest first. Each: { id, x, y, z, r (m), boil (0..1 surface activity: birds

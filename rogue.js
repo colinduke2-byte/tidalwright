@@ -16,6 +16,7 @@
 // sea while no wave is running.
 import * as THREE from 'three';
 import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
+import { onShift, shiftXZ, shiftArray } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -142,6 +143,8 @@ function createSpume(scene, ocean) {
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   return {
     points,
+    /** The origin moved (origin.js): the spume in flight. */
+    shift(dx, dz) { shiftArray(pos, dx, dz); geo.attributes.position.needsUpdate = true; },
     /** R: the running wave (null: none); (vx, vz): where the viewer is; k: 0..1 how much spray. */
     update(dt, t, R, vx, vz, k) {
       if (R && k > 0) {
@@ -184,6 +187,9 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
   const way = { x: 0, z: 0, px: 0, pz: 0, ok: false };   // the boat's velocity over the ground, measured (leeway and drift included)
   const hold = { text: '', until: 0 };                    // a warning stays up for a few seconds, whatever else is said meanwhile
   let auto = true, simT = 0, risk = 0, roughSaid = false, last = null;
+  // The origin moved (origin.js, Phase 11): the running wave, the boat's last place (her measured way must not see a jump)
+  // and the spume. The sea's own copy of the wave (ocean.js ROGUE) moves with the ocean's subscriber.
+  const offShift = onShift((dx, dz) => { shiftXZ(dx, dz, R); way.px -= dx; way.pz -= dz; spume?.shift(dx, dz); }, 'rogue');
 
   const isGuest = () => !!net && net.mode === 'guest';
   const aboard = () => !!player && (player.mode === 'helm' || player.mode === 'crew');
@@ -293,7 +299,7 @@ export function createRogue({ scene = null, ocean, boat = null, player = null, n
     /** What the last wave did to whoever was here: { id, kind, height, strength, how, overboard, share } (tests). */
     get lastHit() { return last; },
     onWave(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
-    spawn, update,
+    spawn, update, offShift,
     glassNote() { return risk >= ROGUE.risk.glass ? ROGUE_TEXT.glass : ''; },
     /** Co-op, host: the running wave as numbers for the weather snapshot (a reused array), or 0. */
     snapshot() {

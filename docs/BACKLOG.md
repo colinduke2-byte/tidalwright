@@ -1289,3 +1289,30 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   their boat positions.
 - Unchecked: the islands in the browser (no loader yet), and whether trails.js and flora.js finishing hooks, which run on every
   island built in the page, leave a test island alone (2.2's gate).
+
+## Phase 11 task 2.3: the shift subscribers (wip/p11-shift, 15 December 2026)
+- Every system that keeps a world position now moves it when the origin shifts (origin.js `onShift(fn, name)`; helpers
+  `shiftXZ`, `shiftArray`, `shiftObjects`, `shiftInstances`; `shiftSubscribers()` lists the names). Added: player (and
+  spear.js through it), camera (no velocity term to zero: its lead and want are offsets), sky (focus, glows, sparks, lamps,
+  bio points), crew, shipsboat, tow, avoid, birds, schools, sealife, pelagic, sharks, critters, encounters (each maker has a
+  `shift`; one without ends), rogue, waterspouts, ripples, fishing (with nets.js and the chum and teaser of tackle-look.js),
+  fly, remote players, activities and travel. 1.1's subscribers gained names.
+- Hashed by global place now (exactly the same at ORIGIN 0): bait balls (schools.js), pelagic cells, floating debris
+  (activities.js). Content built from a region's atlas (islands, reef and wreck sites, island bird colonies, the Key's lamps,
+  critter sites, pots) is not shifted: the home sea never shifts, and the loader hides or disposes a region's content first.
+- index.html calls `maybeShift` at the top of each step only while `AUTO_SHIFT.on` (origin.js; off by default, the region
+  loader 2.1 turns it on), away from home, solo, and not moored.
+- Tests: tests/region/shift-scene.mjs (every reachable stored position within 3 km moves by exactly the shift, drawn things
+  rewritten each frame are in place one frame later, the subscriber list covers the plan's table, no camera spike) and
+  tests/region/shift-sail.mjs (30 s sail across a shift with the switch on). origin-shot.mjs now relies on the subscribers,
+  runs in a test region and leaves the boat and player out of the "sea" measure (the far-scene excess was deck speckle).
+- Left for others: terrain tiles (2.1); zones.js streamed cells (sargassum, kelp, flats: generic, 2.5); the wire (remote
+  samples, encounter start conditions, crew snaps arrive in the sender's frame; remote-players.js also clamps x/z to
+  +-20000): 4.1; saved positions with an origin (section 7). reef-life.js treats the diver's jump as a teleport for one frame.
+- Results on the fixed 1.1 (94a1bbb), SwiftShader: shift-scene ALL PASS (680 JS positions and 150k drawn ones read; 0 JS misses; 18 drawn ones, the sun
+  light, stars, sky dome, bird and debris instances, re-placed the next frame; 28 subscribers; camera step 0.041 m before, 0.040 m across).
+  shift-sail ALL PASS (shift of 8192 at x 6144.06; frame difference across the shift 6.88 against 6.80-6.91 for neighbours).
+  origin-shot ALL PASS: home 0.317% of sea pixels off by > 8 (limit 0.404%), far 0.345% (limit 0.499%); the far shot now
+  passes with the boat masked out of the sea.
+- Browser checks owed on Colin's PC: a real sail out past 6 km with AUTO_SHIFT on (after 2.1), trolling and a fly cast
+  across a shift, dolphins riding the bow across one.

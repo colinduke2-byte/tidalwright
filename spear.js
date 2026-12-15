@@ -29,6 +29,7 @@ import { makeToonMaterial } from './shared.js';
 import { buildSpeciesMesh, speciesById } from './sealife.js';
 import { spearEase } from './fight.js';   // easier fights helper (assist.js)
 import { held } from './controls-settings.js';   // the player's chosen keys
+import { shiftXZ, shiftArray, shiftObjects, shiftInstances } from './origin.js';   // Phase 11: the moving origin (player.shift calls kit.shift)
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -490,6 +491,16 @@ export function createSpearKit({ scene, state, life, world, ocean, camera, playe
       }
     },
     muzzle: new THREE.Vector3(), loadHand: new THREE.Vector3(), loadHandOn: false,
+    /** The origin moved (origin.js; player.shift calls it): the gun, the float and its line, the beacon, the sand, the last
+     *  hand place (the speed), the hiding fish's targets and the stringer, by (-dx, -dz). */
+    shift(dx, dz) {
+      shiftObjects(dx, dz, gun, floatBuoy, floatLine, beacon);
+      shiftArray(sand.p, dx, dz); sandGeo.attributes.position.needsUpdate = true;
+      K.lx -= dx; K.lz -= dz;
+      for (const R of K.hiders) { R.tx -= dx; R.tz -= dz; }
+      shiftXZ(dx, dz, kit.muzzle, kit.loadHand);
+      for (const m of stringer.meshes.values()) shiftInstances(m, dx, dz);
+    },
     /** Where a home shaft's grip point is for a gun held at `hand` along `dir` (world). */
     seatFor(hand, dir, out, slide = 0) {
       const G = K.gear.id === 'pneu' ? GUN_GEO.pneu : GUN_GEO.gun;

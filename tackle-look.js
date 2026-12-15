@@ -292,6 +292,11 @@ export function createChum({ scene, ocean }) {
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
   return {
     get active() { return C.age < CHUM_SECONDS; },
+    /** The origin moved (origin.js, called by fishing.js): the slick and its bits move by (-dx, -dz). */
+    shift(dx, dz) {
+      C.x -= dx; C.z -= dz; slick.position.x -= dx; slick.position.z -= dz;
+      const m = bits.instanceMatrix.array; for (let i = 0; i < N; i++) { m[i * 16 + 12] -= dx; m[i * 16 + 14] -= dz; } bits.instanceMatrix.needsUpdate = true;
+    },
     get pos() { return C; },
     set onScent(f) { C.onScent = f; },
     throw(x, z) {
@@ -343,6 +348,10 @@ export function createTeaser({ scene, ocean }) {
   const _e = new THREE.Euler();
   return {
     mesh, line, get out() { return T.out; },
+    shift(dx, dz) {   // the origin moved (origin.js, called by fishing.js)
+      T.x -= dx; T.z -= dz; mesh.position.x -= dx; mesh.position.z -= dz;
+      lp[0] -= dx; lp[2] -= dz; lp[3] -= dx; lp[5] -= dz; lineGeo.attributes.position.needsUpdate = true;
+    },
     update(dt, t, on, boat) {
       T.out = on ? Math.min(1, T.out + dt * 0.5) : Math.max(0, T.out - dt * 0.8);
       const vis = T.out > 0.01 && !!boat;

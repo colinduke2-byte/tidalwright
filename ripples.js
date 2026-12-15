@@ -7,8 +7,10 @@
 //   ripples.add(x, z, size = 1, mode = 'ring')   mode: 'ring' | 'splash' | 'wade' (life and size from SURFACE.ripples)
 //   ripples.update(dt, t)                        once a frame (t: the clock the sea's heightAt uses; without it, its own)
 //   ripples.stats                                { live, added, dropped }
+//   ripples.shift(dx, dz)                        the origin moved (origin.js; registered with onShift on creation)
 import * as THREE from 'three';
 import { SURFACE } from './surfacelife-rules.js';
+import { onShift, shiftInstances } from './origin.js';   // Phase 11: the moving origin (places here are local metres)
 
 const R = SURFACE.ripples;
 const MODES = { ring: 0, splash: 1, wade: 2 };
@@ -103,5 +105,11 @@ export function createRipples({ scene, ocean = null, camera = null } = {}) {
     stats.live = live;
   }
 
-  return { mesh, add, update, stats, get clock() { return clock; } };
+  // The origin moved (origin.js, Phase 11): every ring slot and where it is drawn (all slots: a free one is overwritten whole).
+  function shift(dx, dz) {
+    for (let i = 0; i < cap; i++) { X[i] -= dx; Z[i] -= dz; }
+    shiftInstances(mesh, dx, dz, cap);
+  }
+  const offShift = onShift(shift, 'ripples');
+  return { mesh, add, update, stats, shift, offShift, get clock() { return clock; } };
 }

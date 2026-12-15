@@ -22,6 +22,7 @@ import { held as heldKey, kbd } from './controls-settings.js';   // the player's
 import { FLY, FLIES, FLY_BY, FLY_SPECIES, normalizeFly, kitReady, nextFly, flyMatch, strokePhase, rodElevation, loopProgress,
   carriedAfter, castReach, presentCast, judgeCast, falseCastSpook, wadeSpook, interestOnStrip, interestSitting, strikeHold, flyRule,
   pickShow, standCheck } from './fly-rules.js';
+import { onShift } from './origin.js';   // the moving origin (PHASE11.md)
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -897,5 +898,13 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
     keep: () => decide(true), release: () => decide(false), meshes,
   }));
   api.debug = dbg;
+  // The origin moved (origin.js): the rod, the line, the fly, the rings, the fight and the sight fish move by (-dx, -dz).
+  api.offShift = onShift((dx, dz) => {
+    for (const v of [hand, tip, butt, look, fl, kitMesh.position, flyMesh.position, ...rings, ...fishes]) { v.x -= dx; v.z -= dz; }
+    cast.tx -= dx; cast.tz -= dz; cast.sx -= dx; cast.sz -= dz;
+    if (F.P) { F.x -= dx; F.z -= dz; }
+    for (const A of [P, layFrom]) for (let i = 0; i + 2 < A.length; i += 3) { A[i] -= dx; A[i + 2] -= dz; }
+    for (let i = 0; i + 5 < ribPos.length; i += 3) { ribPos[i] -= dx; ribPos[i + 2] -= dz; } ribGeo.attributes.position.needsUpdate = true;
+  }, 'fly');
   return api;
 }
