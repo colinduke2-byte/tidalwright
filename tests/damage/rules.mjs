@@ -44,4 +44,9 @@ const t1 = R.hitText(R.groundHit(2.06, 'reef'), 'reef'); ok('message names the c
 ok('message without a hole', R.hitText(R.groundHit(1.8), 'aground') === 'You ran aground at 3 knots. The hull is scuffed.' && /dock hard/.test(R.hitText(R.groundHit(1.8), 'dock')));
 ok('boat and storm messages', /scraped alongside the Marlin at/.test(R.hitText(R.boatHit(2.2), 'x', 'the Marlin')) && /breaking wave knocked her down/.test(R.hitText(R.stormHit(1))));
 ok('every message is sentence case and ends with a full stop', [R.hitText(g4, 'reef'), R.hitText(R.stormHit(0.6)), R.hitText(R.boatHit(3), '', 'the Wren')].every((m) => /^[A-Z]/.test(m) && m.endsWith('.')));
+// the jetty: only a hull against the walkway or its head counts; the sand beside it is the seabed (wip/p10-firsthour2)
+{ const D = { x: 0.5, zroot: -27, zend: -54 }, at = (x, z) => R.jettyTouch(D, [{ x, z }], 1.3);
+  ok('jetty: alongside the walkway and the wider head counts', at(2.6, -40) && at(-1.9, -40) && at(4.4, -52) && at(0.5, -55.5));
+  ok('jetty: the sand beside its root and open water off it do not', !at(-6, -28) && !at(6, -30) && !at(-4, -45) && !at(4.9, -40) && !at(0.5, -60) && !R.jettyTouch(null, [{ x: 0, z: 0 }]));
+}
 console.log(rows.join('\n')); const f = rows.filter((r) => r.startsWith('FAIL')).length; console.log(f ? `${f} FAILED` : 'all passed'); process.exit(f ? 1 : 0);

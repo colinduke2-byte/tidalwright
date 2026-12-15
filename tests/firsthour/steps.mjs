@@ -23,6 +23,9 @@ const realClick = async (sel) => {
 };
 const hold = async (key, id, ms) => { await page.keyboard.down(key); const moved = await leaves(id, ms); await page.keyboard.up(key); return moved; };
 const hint = () => ev(() => window.__tw.firstHour.hint);
+/** Left button down on the game. A click that only captures the mouse (camera.js: it is not passed on) leaves the game's
+ *  button up, so a player clicks again; here: up to three times. */
+const leftDown = async () => { for (let i = 0; i < 3; i++) { await page.mouse.down(); if (await ev(() => window.__tw.player.mouse.held)) return true; await page.mouse.up(); } return false; };
 // a berth: bring her alongside slowly (tests/dock/dock.mjs's way), then the real moor key
 const moorAt = (bid) => ev(async (bid) => {
   const T = window.__tw, D = T.docking, DK = await import('./docking.js');
@@ -48,6 +51,9 @@ const goTo = (id, near = null) => ev(({ id, near }) => {   // stand at an intera
 
 try {
   await page.evaluate(() => { window.__tw.noRender = true; });   // the menus work undrawn; drawn, a software frame takes seconds and the offer's 1.2 s of play took minutes
+  // No pointer lock (as tests/firsthour/play.mjs): locked, headless Chromium sends a move with no button down after every
+  // press, which player.js rightly reads as the button let go, so no hold (the cast's wind-up, the reel) reached the game.
+  await page.evaluate(() => { Element.prototype.requestPointerLock = function () { return Promise.reject(new Error('no pointer lock in this run')); }; });
   ok('New game takes a real click', await realClick('[data-act="new"]'));
   ok('the character maker opens', await waitFor(() => !!window.__tw.charLooks?.isOpen, 20000));
   ok('Set sail takes a real click', await realClick('.twk-panel [data-act="done"]'));
@@ -77,14 +83,14 @@ try {
   // 5 rod, 6 cast, 7 catch
   await page.keyboard.press('Digit2');
   ok('rod: 2 takes the rod and moves it on', await leaves('rod', 20000) && await step() === 'cast');
-  await page.mouse.move(640, 300); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up();
+  await page.mouse.move(640, 300); await leftDown(); await page.waitForTimeout(700); await page.mouse.up();
   ok('cast: holding and letting go of the mouse casts', await leaves('cast', 20000) && await step() === 'catch');
   const t0 = Date.now(); let caught = false;
   while (Date.now() - t0 < 240000 && !caught) {
     const s = await ev(() => window.__tw.fishing?.state);
-    if (s === 'bite') { await page.mouse.down(); await page.waitForTimeout(150); }
-    else if (s === 'fight') { await page.mouse.down(); await page.waitForTimeout(400); await page.mouse.up(); }
-    else if (s === 'idle') { await page.mouse.up(); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); }   // cast again
+    if (s === 'bite') { await leftDown(); await page.waitForTimeout(150); }
+    else if (s === 'fight') { await leftDown(); await page.waitForTimeout(400); await page.mouse.up(); }
+    else if (s === 'idle') { await page.mouse.up(); await leftDown(); await page.waitForTimeout(700); await page.mouse.up(); }   // cast again
     else await page.waitForTimeout(200);
     caught = (await step()) !== 'catch';
   }
@@ -109,6 +115,8 @@ try {
   // 11 mark Gullhaven: M, then two clicks tell where the map is looking, then a click on Gullhaven
   await page.keyboard.press('KeyM');
   ok('mark: M opens the map', await waitFor(() => !!window.__tw.map?.isOpen, 10000));
+  // 0 shows the whole world and stops the map gliding to centre on you (it did between the two clicks below, so they misread it)
+  await page.keyboard.press('Digit0'); await page.waitForTimeout(500);
   const box = await ev(() => { const c = [...document.querySelectorAll('canvas')].find((e) => e !== window.__tw.renderer.domElement && e.offsetParent && e.width > 200); if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
   let marked = false;
   if (box) {
@@ -139,9 +147,13 @@ try {
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.yard?.isOpen, 5000);
 
   // 14 dive: in the water beside the quay, the real dive key
-  await ev(() => { const T = window.__tw, b = T.docking.berths().find((x) => x.id === 'gull:r'); T.player.setMode('swim'); if (b) T.player.position.set(b.ox + b.nx * 4, 0, b.oz + b.nz * 4); });
+  // (the first spot with 3 m of water off the middle of the quay's face: 4 m off its root is dry land)
+  await ev(() => { const T = window.__tw, W = T.world, b = T.docking.berths().find((x) => x.id === 'gull:r'); T.player.setMode('swim'); if (!b) return;
+    const am = (b.a0 + b.a1) / 2;
+    for (let d = 4; d <= 40; d += 2) for (const sg of [1, -1]) { const x = b.ox + b.ax * am + b.nx * d * sg, z = b.oz + b.az * am + b.nz * d * sg;
+      if (-W.groundAt(x, z) > 3) { T.player.position.set(x, 0, z); return; } } });
   await page.keyboard.down('KeyC'); const dived = await leaves('dive', 20000); await page.keyboard.up('KeyC');
-  ok('dive: C dives and moves it on', dived && await step() === 'journal');
+  ok('dive: C dives and moves it on', dived && await step() === 'journal', JSON.stringify(await ev(() => { const T = window.__tw, p = T.player.position; return { mode: T.player.mode, x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1), depth: +(-T.world.groundAt(p.x, p.z)).toFixed(1), paused: T.state.paused, open: !!T.yard?.isOpen }; })));
 
   // 15 journal
   await page.keyboard.press('KeyJ');

@@ -115,6 +115,18 @@ export function shallowWarning(clearance, speed) {
   if (clearance < 1.2) return { level: 1, text: `The water is shallow: ${c} m under the keel.` };
   return null;
 }
+/** The home jetty's plan (world.js addDock: a 2.3 m walkway from zroot out to zend, its last 3.6 m a head 3.9 m wide reaching
+ *  east). True when any of `pts` ([{ x, z }], points on her centreline) lies within `pad` m of it: her side is against the
+ *  jetty or its piles. A touch anywhere else near it is the seabed there (the sand of the landing beside the root). */
+export function jettyTouch(dock, pts, pad = 1) {
+  if (!dock || !Number.isFinite(dock.x)) return false;
+  for (const p of pts) {
+    if (p.z > dock.zroot + pad || p.z < dock.zend - 0.4 - pad) continue;
+    const east = p.z < dock.zend + 3.6 + pad ? 2.75 : 1.15;
+    if (p.x >= dock.x - 1.15 - pad && p.x <= dock.x + east + pad) return true;
+  }
+  return false;
+}
 /** Plain sentence for a hit, naming the real cause. `place`: 'reef' | 'rocks' | 'dock' | 'aground'; `other`: the other boat's name. */
 export function hitText(hit, place = 'aground', other = 'another boat') {
   const kt = `${hit.knots} ${hit.knots === 1 ? 'knot' : 'knots'}`;

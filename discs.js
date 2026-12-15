@@ -235,10 +235,10 @@ export function createDiscs({ scene, world, state, player = null, journal = null
     return -Infinity;
   }
   const resolvers = {
-    dock() {   // world.js addDock: the larger crate, 0.7 x 0.5 x 0.6 m, centred 0.3 m above the 1.15 m deck line and turned 0.3 rad
+    dock() {   // world.js addDock: the larger crate, 0.7 x 0.5 x 0.6 m, centred 0.3 m above the 1.15 m deck line and turned 0.08 rad
       const D = world.dock; if (!D || !Number.isFinite(D.x) || !Number.isFinite(D.zroot)) return null;
-      const x = D.x - 0.6, z = D.zroot - 3; if (!within(x, z, 220)) return null;
-      return { key: 'dock', frame: null, x, y: 1.15 + 0.3 + 0.25, z, ry: 0.3 + 0.35, tilt: 0, light: 1, how: 'the top of the dock crate' };
+      const x = D.x - 0.72, z = D.zroot - 3; if (!within(x, z, 220)) return null;
+      return { key: 'dock', frame: null, x, y: 1.15 + 0.3 + 0.25, z, ry: 0.08 + 0.35, tilt: 0, light: 1, how: 'the top of the dock crate' };
     },
     tavern() {   // town.js: the first terrace table (1.3 x 0.9 m, its top 0.82 m above the ground), beside the candle jar
       const L = town && town.built ? town.layout : null, f = L && L.B && L.B.tavern; if (!f || !f.front) return null;

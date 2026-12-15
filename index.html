@@ -648,7 +648,7 @@ const K = (k) => `<kbd>${hintKey(k)}</kbd>`;
 const pad = () => getDevice() === 'pad';
 const TOOLS = () => pad() ? `<kbd>${padLabel('tool')}</kbd>` : `${K('1')} ${K('2')} ${K('3')}`;   // the tool keys (one button cycles them on a controller)
 const MOVE = () => pad() ? K('W') : `${K('W')}${K('A')}${K('S')}${K('D')}`;          // the move keys (the left stick)
-const LOOK = () => pad() ? `right stick look around · ${K('Esc')} pause` : cam.captured ? K('Esc') + ' free the mouse' : 'click to look around · ' + K('Esc') + ' menu';
+const LOOK = (esc = true) => pad() ? `right stick look around · ${K('Esc')} pause` : cam.captured ? (esc ? K('Esc') + ' free the mouse' : 'mouse to look around') : 'click to look around' + (esc ? ' · ' + K('Esc') + ' menu' : '');   // esc false: the fishing line already names Esc
 const STEER = () => pad() ? `${K('A')} steer and trim` : `${K('A')} ${K('D')} steer · ${K('W')} ${K('S')} trim`;
 const sbHint = () => { const s = shipsBoat.hint(K); return s ? ' · ' + s : ''; };   // at anchor aboard a ship with a boat: where E lowers it
 function hintFor() {
@@ -663,8 +663,9 @@ function hintFor() {
   if (m === 'helm') {
     const e = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + sbHint();   // E leaves the helm and stands you up on deck
     const fish = rod ? (fishing ? ` · ${fishing.hint(K)}` : ` · ${act}`) : camTool ? ` · ${act}` : '';
-    if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
-    return `${STEER()} · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${LOOK()}`;
+    const look = LOOK(!fish.includes(K('Esc')));
+    if (rowing.out) return `${rowing.hint(K)}${e}${fish} · ${K('Tab')} bag · ${K('M')} map · ${look}`;
+    return `${STEER()} · ${tow.hint(K) || rowing.hint(K)} · ${K('X')} ${boat.anchorState === 'up' || boat.anchorState === 'raising' ? 'anchor' : 'raise the anchor'} · ${K('R')} reef${yard.shown?.up?.vane && net.mode !== 'guest' ? ` · ${K('V')} wind vane` : ''}${e}${fish} · ${TOOLS()} tool · ${K('Space')} dive view · ${K('Tab')} bag · ${K('M')} map · ${look}`;
   }
   const board = '';
   const use = (player.prompt ? ` · ${player.prompt.replace(/^E /, K('E') + ' ')}` : '') + (m === 'crew' ? sbHint() : '');

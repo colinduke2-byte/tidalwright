@@ -39,6 +39,13 @@ export function nextCardTip(modeId, seen) {
   return cardTips(modeId).find((t) => !s[t.id]) || null;
 }
 
+/** True while the guided first hour (firsthour.js, state.g.firstHour) is running: its one line at a time is the only
+ *  teaching on screen, so the toasts and the morning card wait until it is over, skipped or turned off. */
+export function guiding(state) {
+  const f = state && state.g && state.g.firstHour;
+  return !!(f && typeof f === 'object' && f.choice === 'guided' && !f.done && !f.off);
+}
+
 /** state.g.tips, created or repaired in place (a save without it loads with the defaults). */
 export function tipsOf(state) {
   const g = state.g; if (!g) return { seen: {}, outposts: {}, card: {}, cardDay: 0 };
@@ -79,7 +86,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
     if (toastT > 0) { toastT -= dt; if (toastT <= 0 && toastEl) { toastEl.classList.remove('show'); gapT = TIPS.gap; } }
     if (cardT > 0) { cardT -= dt; if (cardT <= 0 && cardEl) cardEl.classList.remove('show'); }
     if (gapT > 0) gapT -= dt;
-    if (toastT <= 0 && gapT <= 0 && queue.length && !busy()) {
+    if (toastT <= 0 && gapT <= 0 && queue.length && !busy() && !guiding(state)) {
       const q = queue.shift(); seeIt(q.flag);
       if (toastEl) { toastEl.innerHTML = `<b>${esc(q.title)}</b>${esc(q.line)}`; toastEl.classList.add('show'); }
       toastT = TIPS.toastS;
@@ -88,7 +95,7 @@ export function createTips({ state, player, boat, travel = null, outposts = null
 
   function morning() {
     const T = tipsOf(state);
-    if (T.cardDay === state.g.day || state.hour() < TIPS.cardFrom || state.hour() > 12 || busy() || toastT > 0 || queue.length) return;
+    if (T.cardDay === state.g.day || state.hour() < TIPS.cardFrom || state.hour() > 12 || busy() || guiding(state) || toastT > 0 || queue.length) return;
     const mode = state.g.mode && state.g.mode.id || 'normal', tip = nextCardTip(mode, T.card);
     T.cardDay = state.g.day;                      // one look per morning, found or not
     if (!tip) return;
