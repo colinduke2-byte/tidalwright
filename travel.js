@@ -40,6 +40,7 @@ import { OUTPOST_STEPS, MATERIALS, OUTPOST, stepsFor } from './outposts.js';
 import { getRoster, MAST_STATIONS } from './roster.js';
 import { isAction } from './controls-settings.js';   // the player's chosen keys
 import { storesOf } from './ketch.js';   // the expedition ketch's big stores: a cheaper skipper, less weather delay, sleep through more
+import { atHome } from './regiongate.js';   // Phase 11 (2.2): sleeping at a dock is a home place
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -371,6 +372,7 @@ export function createTravel({ state, boat, player, yard, ocean, world, weather,
   function docked() {
     if (boat.docked || (typeof window !== 'undefined' && window.__tw && window.__tw.docking && window.__tw.docking.moored)) return true;   // made fast with docking.js
     if (Math.abs(boat.speed) > TRAVEL.sleep.dockSpeed) return false;
+    if (!atHome()) return false;   // the Key's dock, Gullhaven's quay and the outposts are home places (Phase 11, regiongate.js)
     const p = boat.position, R = TRAVEL.sleep.dockR, D = world.dock;
     if (D && Number.isFinite(D.zend)) { const z = clamp(p.z, Math.min(D.zend, D.zroot), Math.max(D.zend, D.zroot)); if (Math.hypot(p.x - D.x, p.z - z) < R) return true; }
     const q = town && town.layout && town.layout.quay;

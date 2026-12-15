@@ -16,6 +16,7 @@ import { sfx } from './sfx.js';
 import { makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh, weightOf } from './sealife.js';
 import { zoneAt } from './atlas.js';
+import { here } from './regiongate.js';   // Phase 11 (2.2): only this region's interactables count as "something else near"
 import { newFight, stepFight, startJump, profileOf, FIGHT, TUNE, castSolve, ruleOf, hazardOf, HAZARD } from './fight.js';
 import { held as heldKey, kbd } from './controls-settings.js';   // the player's chosen keys
 import { FLY, FLIES, FLY_BY, FLY_SPECIES, normalizeFly, kitReady, nextFly, flyMatch, strokePhase, rodElevation, loopProgress,
@@ -218,7 +219,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
 
   // E: take up the fly rod (when nothing else is near), tie on the next fly while the line is in, let a landed fish go
   const inter = {
-    id: 'fly-rod', r: 1.2,
+    id: 'fly-rod', r: 1.2, region: '*',   // it follows you: it answers in every region (regiongate.js)
     get x() { return player ? player.position.x : 0; }, get z() { return player ? player.position.z : 0; },
     get label() {
       if (!api.on) return 'E take up the fly rod';
@@ -248,7 +249,7 @@ export function createFly({ scene, ocean, world, camera, state, log = null, play
   function othersNear() {
     if (!state.interactables) return false;
     const x = inter.x, z = inter.z;
-    for (const it of state.interactables) { if (it === inter) continue; if (it.enabled && !it.enabled()) continue; if (Math.hypot(x - it.x, z - it.z) <= it.r) return true; }
+    for (const it of state.interactables) { if (it === inter || !here(it)) continue; if (it.enabled && !it.enabled()) continue; if (Math.hypot(x - it.x, z - it.z) <= it.r) return true; }
     return false;
   }
   if (state.addInteractable) state.addInteractable(inter);

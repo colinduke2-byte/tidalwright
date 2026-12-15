@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import { ISLANDS } from './atlas.js';
 import { GOOD as ECON_GOOD } from './economy.js';
 import { isAction, held } from './controls-settings.js';   // the player's chosen keys
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ═════════════════════════════ numbers (tune here) ═════════════════════════════
 export const SAIL = {
@@ -558,8 +559,9 @@ export async function createTraders({ scene, world, state, player, boat, ocean =
       cand = nearest();
       if (cand >= 0 && (!player.prompt || player.prompt === 'E leave the helm' || player.prompt === 'E jump overboard')) player.prompt = promptOf(cand); else if (cand >= 0 && player.prompt !== promptOf(cand)) cand = -1;
     };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
   if (net && net.onRequest) net.onRequest((peer, req) => { if (req && req.k === 'trh' && mode() === 'host' && Number.isInteger(req.s) && V[req.s]) guestHail = req.s; });
   let guestHail = -1;

@@ -28,6 +28,7 @@ import { folkActs, lookOf as personaOf } from './folk-acts.js';   // Phase 9 (ch
 import { PLOTS as HOME_PLOTS, WIND_TOWARD, MATERIALS } from './home.js';
 import { practise } from './skills.js';
 import { coopHub } from './coophome.js';
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ═════════════════════════════ THE TABLE (every number in one place, for the economy agent) ═════════════════════════════
 export const TUNE = {
@@ -534,8 +535,9 @@ export function createSettlers({ scene, world, state, player, camera = null, net
     const free = () => player.mode === 'walk' && !(player.near && (player.near.use || player.near.boat || player.near.dock));
     const mineI = (t) => { const S = free() && pendingFetch(); if (S) return fetchNow(S); const f = innerI(); return f ? f(t) : false; };
     const mineN = () => { const f = innerN(); if (f) f(); const S = free() && pendingFetch(); if (S) player.prompt = S.fetch.cost ? `E buy ${S.fetch.what} for ${first(S)} (${S.fetch.cost} coins)` : `E collect ${S.fetch.what} for ${first(S)}`; };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { if (prevI && prevI.set) prevI.set(f); else otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { if (prevN && prevN.set) prevN.set(f); else otherN = f; } });
+    const homeI = homeLayer(mineI, innerI), homeN = homeLayer(mineN, innerN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { if (prevI && prevI.set) prevI.set(f); else otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { if (prevN && prevN.set) prevN.set(f); else otherN = f; } });
   }
 
   // ───────── the morning ─────────

@@ -31,6 +31,7 @@ import { ISLANDS } from './atlas.js';
 import { STARS, NAMED } from './stars-data.js';
 import { nightAt, keyDirAt } from './sky.js';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
+import { atHome } from './regiongate.js';   // Phase 11 (2.2)
 
 const DAY = 20 * 60, D2R = Math.PI / 180;
 const MAX_FIXES = 3, FIX_COOLDOWN = 60;      // sextant fixes per voyage, and seconds between them
@@ -282,7 +283,7 @@ export function createStarVoyage({ state, stars, weather = null, boat, player = 
 
   state.on('load', () => { lastT = T(); sync(); });
   let timer = null;
-  if (typeof window !== 'undefined') { window.addEventListener('keydown', onKey); timer = setInterval(update, 500); }
+  if (typeof window !== 'undefined') { window.addEventListener('keydown', onKey); timer = setInterval(() => { if (atHome()) update(); }, 500); }   // (a voyage between home islands: it waits while you are in another region, regiongate.js)
   sync();
   const api = { conditions, clueAt, offer, check, job, giveUp, update, relPhrase, get blind() { return blind; }, get clue() { const j = job(); return j ? j.cl : null; }, takeFix, get panel() { return el; },
     status: () => { const j = job(); return j ? { to: j.to, left: j.dl - T(), blind, clue: j.cl, fixes: j.fx, fixesLeft: MAX_FIXES - (j.fx | 0) } : null; },

@@ -57,6 +57,7 @@ import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: 
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { labNow, labStars, labFee } from './ketch.js';   // the expedition ketch's lab bench: easier requests, better fees near her
 import { saveStore } from './save-store.js';   // Phase 9: files with Steam Cloud in the desktop app, localStorage on the web link
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these; docs/PROGRESSION.md has the income they are measured against)
@@ -1385,8 +1386,9 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
     if (p && p !== 'E jump overboard' && p !== 'E step ashore' && p !== 'E board the boat' && p !== 'E leave the helm') return;   // a seat, the hatch or a fitting comes first (the animal beats leaving the helm)
     myPrompt = promptFor(A); player.prompt = myPrompt;
   };
-  Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-  Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+  const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+  Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+  Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
 
   // ===========================================================================================
   // Panels: the care pen and the aquarium (pause the game while open; Esc or E closes)

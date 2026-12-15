@@ -20,6 +20,7 @@ import { makeToonMaterial } from './shared.js';
 import { ISLAND_HOOKS } from './birds.js';
 import { LOOT_PRICES } from './catch.js';
 import { hookInteract } from './nightfish.js';
+import { homeHooks } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // =============================================================================================
 // Every number in one table (the economy agent tunes these)
@@ -192,7 +193,7 @@ export function createNestClimb({ scene, state, player, world = null, birding = 
     climb(S, what === 'up');
     return true;
   }
-  if (player) hookInteract(player, { interact, near });
+  if (player) hookInteract(player, homeHooks({ interact, near }));
   function climb(S, up) {
     if (up) {
       player.setMode('walk', { x: S.view.x, z: S.view.z, facing: Math.atan2(S.nest.x - S.view.x, S.nest.z - S.view.z) });

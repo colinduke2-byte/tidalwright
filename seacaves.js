@@ -35,6 +35,7 @@ import { speciesById, buildSpeciesMesh, ALL_SPECIES } from './sealife.js';
 import { sfx } from './sfx.js';
 import { audio } from './audio.js';
 import { hookInteract } from './nightfish.js';
+import { homeHooks } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -596,7 +597,7 @@ export function createSeaCaves({ scene, world, state, player = null, boat = null
     if (r) toast(r.title, r.first && r.coins ? `${r.text} Noted in your journal, and ${r.coins} coins for the find.` : r.text);
     return true;
   }
-  if (player) hookInteract(player, { interact, near });
+  if (player) hookInteract(player, homeHooks({ interact, near }));
   // ---- the journal: one page for the caves and the hidden lagoons (lagoons.js adds its rows to api.pageRows)
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   api.pageRows = [() => CAVES.map((C) => {

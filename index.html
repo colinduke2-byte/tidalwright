@@ -186,6 +186,7 @@ import { createModes } from './modes.js';
 import { createCarvings } from './carvings.js';                                                // Wayfinder: the six Tavari star-path stones
 import { createWayfinder } from './wayfinder.js';                                                // modes: Wayfinder (no compass, read the signs)
 import { createLeadMarks } from './leadmarks.js';                                              // Wayfinder: Gullhaven's leading marks (the white stack and the notch)
+import { here, homeBound, atHome } from './regiongate.js';   // Phase 11 (2.2): away from home no home-bound module acts and nothing at home answers
 import { createCreative } from './creative.js';                                                  // modes: the Creative sandbox
 import { createContests } from './contests.js';   // contests: friendly co-op contests
 import { createCoopTrade } from './cooptrade.js';                                                // modes: co-op trading, gifts and the shared stall                                                      // econ: Normal and Survival
@@ -269,6 +270,7 @@ const ocean = createOcean(scene);
 const dock = world.dock;
 const boatWorld = Object.assign(Object.create(world), {
   groundAt(x, z) {
+    if (!atHome()) return world.groundAt(x, z);   // Phase 11 (2.2): the home sea's docks and rocks below are all home content
     if (dock && Math.abs(x - 0.5) < 2.2 && z < -23 && z > -52) return 1;
     const bg = discoveries && discoveries.boatGround(x, z); if (bg != null) return bg;
     const rg = ruins && ruins.boatGround(x, z); if (rg != null) return rg;
@@ -290,7 +292,7 @@ const corals = createCoralReefs({ scene, world, camera });   // coral kit and re
 const surf = createSurf({ scene, ocean, world, corals });   // surf.js: breakers on the reef crests (look only)
 const reefSites = createReefSites({ scene, world, ocean, camera, corals });   // the atoll and cays reefs (streamed by zones.js)
 const zones = createZones({ scene, world, ocean, camera, buildReefFor: reefSites.buildReefFor });
-{ const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const a = reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
+{ const reefCollide = world.reefCollide; world.reefCollide = (p, r) => { const h = atHome(), a = h && reefCollide ? reefCollide(p, r) : false; const b = zones.collide(p, r); const c = reefSites.collide(p, r); const d = h && corals.collide(p, r); const e = mangroves ? mangroves.collide(p, r) : false; return a || b || c || d || e; }; }
 const state = createGameState();
 onReefSighting((id) => state.emit('sighting', id));   // a diver who looks at a named reef school logs the species (journal.js)
 installFreshness(state);   // cooking.js: the freshness curve, before shipyard.js wraps it (ice chest, livewell)
@@ -298,7 +300,7 @@ let player = null;
 const nearBoat = () => player.mode === 'helm' || Math.hypot(player.position.x - boat.position.x, player.position.z - boat.position.z) <= 6;
 // any panel that takes the keyboard (the same list hud.js gets for H): Y, K, U and N do nothing while one is open
 const panelOpen = () => menu.isOpen || market.isOpen || yard.isOpen || inv.isOpen || !!(map && map.isOpen) || !!(journal && journal.isOpen) || !!lobby?.isOpen || !!(town && town.isOpen) || !!(missions && missions.isOpen) || !!(home && home.isOpen) || !!window.__tw?.charLooks?.isOpen || !!window.__tw?.skills?.isOpen || !!window.__tw?.trade?.isOpen || !!window.__tw?.coopTrade?.isOpen || !!window.__tw?.contests?.isOpen || !!window.__tw?.creative?.isOpen || !!window.__tw?.traders?.isOpen || !!window.__tw?.settlers?.isOpen || !!window.__tw?.cooking?.isOpen || !!window.__tw?.crafting?.isOpen || !!window.__tw?.travel?.isOpen || !!window.__tw?.regatta?.isOpen;
-{ const nearest = state.nearestInteractable.bind(state); state.nearestInteractable = (x, z) => (panelOpen() ? null : nearest(x, z)); }   // E never opens a second panel while one is up (co-op trade does not pause)
+{ const nearest = state.nearestInteractable.bind(state); state.nearestInteractable = (x, z) => (panelOpen() ? null : nearest(x, z, here)); }   // E never opens a second panel while one is up (co-op trade does not pause)
 const log = createCatchLog(state, { nearBoat, uiOpen: panelOpen });
 // The look chosen in the co-op lobby (lobby-ui.js saves it) is the local player's look too, also in solo play.
 let myPalette = 'islander';
@@ -489,19 +491,21 @@ function foundMapPlaces() {
 foundMapPlaces(); seafloor.onFind(foundMapPlaces); isle.onFind(foundMapPlaces); caves.onFind(foundMapPlaces); lagoons.onFind(foundMapPlaces); state.on('load', foundMapPlaces);
 // One chain each for swimmer collision, walker collision, air pockets and camera solids.
 { const rc = world.reefCollide;
-  world.reefCollide = (p, r) => { let hit = rc ? rc(p, r) : false;
+  world.reefCollide = (p, r) => { let hit = rc ? rc(p, r) : false; if (!atHome()) return hit;   // Phase 11 (2.2): the rest are home
     // world.reefCollide moves the diver AND the dive camera, so every underwater solid is in it
     if (wrecks.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; if (guides.collide(p, r)) hit = true; if (kelp.collide(p, r)) hit = true;
     if (seafloor.collide(p, r)) hit = true; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (caves.collide(p, r)) hit = true;
     return hit; };
   const pc = player.collide;
   // player.collide also runs while swimming at the surface: the things that reach up to it (the ruins' walls too, which dive-only collision let a swimmer pass through)
-  player.collide = (p, r) => { let hit = pc ? pc(p, r) : false; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; if (caves.collide(p, r)) hit = true; return hit; };
+  player.collide = (p, r) => { if (!atHome()) return false; let hit = pc ? pc(p, r) : false; if (landmarks.collide(p, r)) hit = true; if (isle.collide(p, r)) hit = true; if (ruins.collide(p, r)) hit = true; if (caves.collide(p, r)) hit = true; return hit; };
   // wrecks.js made player.airAt a property that adds its own air pockets to whatever is assigned: assign the rest of the chain
   // (never the old value, which would call itself).
   player.airAt = (p) => discoveries.airAt(p) || isle.airAt(p) || seafloor.airAt(p);
+  { const A = Object.getOwnPropertyDescriptor(player, 'airAt'), inner = A.get ? A.get : () => A.value, air = (p) => (atHome() ? inner()(p) : false);   // Phase 11 (2.2): every air pocket is in the home sea
+    Object.defineProperty(player, 'airAt', { configurable: true, get: () => air, set: (f) => { if (A.set) A.set(f); else A.value = f; } }); }
   const solids = [discoveries, corals, wrecks, ruins, guides, kelp, landmarks, isle, lighthouse, tavaren, seafloor, caves, world.reefApi].filter((o) => o && o.solidAt);   // world.reefApi: the home reef's arch and cave
-  cam.solidAt = (x, y, z) => { for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
+  cam.solidAt = (x, y, z) => { if (!atHome()) return false; for (let i = 0; i < solids.length; i++) if (solids[i].solidAt(x, y, z)) return true; return false; }; }
 journal.addPage(ruins.story.journalPage);   // the Lost people section
 // D: the wreck stories, a page at a time as they are found in the wrecks. (The lighthouse and the job boards add their own pages; birds above.)
 { const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -518,7 +522,7 @@ journal.addPage(ruins.story.journalPage);   // the Lost people section
 // A reef that streams in swaps its one centre spot for its real heads, so the list is refreshed when that changes.
 let bommieSig = '', bommieT = 0;
 function refreshBommies(dt) {
-  if ((bommieT -= dt) > 0) return; bommieT = 2;
+  if ((bommieT -= dt) > 0 || !atHome()) return; bommieT = 2;   // (away from home: the coral heads are home reefs; Phase 11 2.2)
   const spots = corals.spearSpots(); let sig = '' + spots.length; for (const s of spots) if (s.built) sig += s.site[0];
   if (sig === bommieSig) return; bommieSig = sig;
   LIFE_SITES.bommie.length = 0; for (const s of spots) LIFE_SITES.bommie.push({ x: s.x, z: s.z, r: Math.max(4, s.r) });
@@ -566,19 +570,19 @@ window.addEventListener('beforeunload', saveOnClose);
 // Rod fishing is optional: the demo runs without fishing.js.
 // Phase 6 people (rescues.js, villagers.js): boats in trouble, the rescued crew and villagers, the townsfolk's talk.
 let people = null;
-import('./villagers.js').then((m) => { people = m.createPeople({ scene, world, state, player, boat, ocean, weather, camera, net, journal, town, isle }); window.__tw.people = people; })
+import('./villagers.js').then((m) => { people = homeBound('villagers.js', m.createPeople({ scene, world, state, player, boat, ocean, weather, camera, net, journal, town, isle })); window.__tw.people = people; })
   .catch((e) => console.error('villagers.js: ' + e.message));
 // Phase 7 living (whalefall.js, settlers.js): the whale fall off Whalebone, and settlers who move in to Driftwood Key.
 let living = null;
-Promise.all([import('./whalefall.js'), import('./settlers.js')]).then(([W, S]) => { living = { fall: W.createWhaleFall({ scene, world, state, player, boat, ocean, camera, cam, net, journal }), settlers: S.createSettlers({ scene, world, state, player, camera, net, journal, weather }) }; window.__tw.whalefall = living.fall; window.__tw.settlers = living.settlers; })
+Promise.all([import('./whalefall.js'), import('./settlers.js')]).then(([W, S]) => { living = { fall: homeBound('whalefall.js', W.createWhaleFall({ scene, world, state, player, boat, ocean, camera, cam, net, journal })), settlers: homeBound('settlers.js', S.createSettlers({ scene, world, state, player, camera, net, journal, weather })) }; window.__tw.whalefall = living.fall; window.__tw.settlers = living.settlers; })
   .catch((e) => console.error('living: ' + e.message));
 // Phase 7 traders (traders.js): the trading ships at sea, hailed with E. town.js stops drawing its own sails once this is there.
 let traders = null;
-import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = T; })
+import('./traders.js').then((m) => m.createTraders({ scene, world, state, player, boat, ocean, camera, net })).then((T) => { traders = homeBound('traders.js', T); })
   .catch((e) => console.error('traders.js: ' + e.message));
 // Phase 8 regatta (regatta.js): buoy courses at Gullhaven, ghost boats, best times, prizes, co-op races (E at the race board by the harbour office).
 let regatta = null;
-import('./regatta.js').then((m) => { regatta = m.createRegatta({ scene, state, boat, player, ocean, world, net, crew, town, yard, compass, sharedW }); window.__tw.regatta = regatta; })
+import('./regatta.js').then((m) => { regatta = homeBound('regatta.js', m.createRegatta({ scene, state, boat, player, ocean, world, net, crew, town, yard, compass, sharedW })); window.__tw.regatta = regatta; })
   .catch((e) => console.error('regatta.js: ' + e.message));
 let fishing = null;
 import('./fishing.js').then((m) => {
@@ -598,6 +602,21 @@ Promise.all([import('./divelights.js'), import('./crafting.js')]).then(([dl, cr]
 // At the helm the rod is held at the stern, beside the sailor.
 const sternHand = new THREE.Object3D(); sternHand.position.set(0.45, 1.45, -2.45); boat.group.add(sternHand);
 const _origin = new THREE.Vector3();
+
+// ---- Phase 11 (2.2), the region gate (regiongate.js). The home-bound modules (regions/modules.js) that the loop calls: away from
+// home every call below does nothing and their groups hide, so step(), view() and frame() read the same at home and away. The
+// ones that load later (villagers, whalefall, settlers, traders, regatta) are gated where they load. tests/region/gate.mjs
+// fails if the loop calls a home-bound module that is not in this list.
+homeBound('market.js', market); homeBound('firsthour.js', firstHour); homeBound('discoveries.js', discoveries); homeBound('ruins.js', ruins);
+homeBound('landmarks.js', landmarks); homeBound('islands-extra/places.js', isle, ['update', 'afterSky', 'warmCloudyAt'], { warmCloudyAt: 0 });
+homeBound('trails.js', trails); homeBound('seacaves.js', caves); homeBound('lagoons.js', lagoons); homeBound('seafloor.js', seafloor);
+homeBound('lighthouse.js', lighthouse); homeBound('tavaren.js', tavaren); homeBound('quests.js', quests); homeBound('town.js', town);
+homeBound('outposts.js', outposts); homeBound('trade-ui.js', trade); homeBound('integrate.js', integ); homeBound('home.js', home);
+homeBound('missions.js', missions); homeBound('wrecks.js', wrecks); homeBound('kelpforest.js', kelp); homeBound('corals.js', reefSites, ['updateCorals']);
+homeBound('guides.js', guides); homeBound('island-life.js', islandLife); homeBound('coophome.js', coophome); homeBound('wildlife.js', wildlife);
+homeBound('landlife.js', landlife); homeBound('birding.js', birding); homeBound('events.js', events); homeBound('seasons.js', seasons);
+homeBound('carvings.js', carvings); homeBound('leadmarks.js', leadMarks); homeBound('discs.js', discs); homeBound('glowbays.js', glow);
+homeBound('cliffdive.js', cliffdive); homeBound('nestclimb.js', nests); homeBound('photocam.js', photo);
 
 // Input
 // keys and pressed hold action tokens (the action's default code, controls-settings.js actionCodes), so a moved key reads as its
@@ -923,7 +942,7 @@ function frame(now) {
   updateUI(dt);
   settings.update(dt);
   boatsound.update(dt, boat, { aboard: nearBoat(), camera, wave: weather.state.wave });
-  { const tl = town && town.layout; music.update(dt, state.hour(), weather.state.storm, weather.state.rain, weather.state.wind.speed, dive.under, !!tl && Math.hypot(focus.x - tl.centre.x, focus.z - tl.centre.z) < 380); }   // music.js: mood from time, weather, underwater, town
+  { const tl = town && town.layout; music.update(dt, state.hour(), weather.state.storm, weather.state.rain, weather.state.wind.speed, dive.under, !!tl && atHome() && Math.hypot(focus.x - tl.centre.x, focus.z - tl.centre.z) < 380); }   // music.js: mood from time, weather, underwater, town
   soundWire.update(dt);   // soundwire.js: the Phase 9 cues, mix and ambient beds (reads only)
   carvings.update(dt);   // star-path stones: shown near you
   leadMarks.update(dt);   // Gullhaven's leading marks: shown within 4 km

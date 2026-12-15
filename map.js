@@ -25,6 +25,7 @@ import { FLY } from './fly-rules.js';   // the wading limit of the fly rod (the 
 import * as THREE from 'three';
 import { isAction, kbd } from './controls-settings.js';   // the player's chosen keys
 import { UI_SCALE_CSS, scalePx } from './ui-style.js';   // the panels' shared size rule
+import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): the home pins and places show only in the home sea
 
 const HALF = WORLD_HALF, CELL = 50, NC = (HALF * 2) / CELL;      // 320 x 320 fog cells
 const REVEAL_SEA = 300, REVEAL_FOOT = 130;                       // metres revealed around the boat and around you on foot
@@ -116,12 +117,16 @@ function createGrid() {
 // ---------- map places from the home island (dock, hut, market ...) ----------
 function derivePlaces(world, market) {
   const places = [];
+  if (!atHome()) {   // Phase 11 (2.2): away from home only the places marked for this region (regiongate.js here)
+    for (const m of world.mapPlaces || []) if (here(m)) places.push({ kind: m.kind || 'landmark', name: m.name, x: m.x, z: m.z, always: !!m.always });
+    return places.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.z));
+  }
   if (world.dock) places.push({ kind: 'dock', name: 'Dock', x: world.dock.x, z: world.dock.zroot, x2: world.dock.x, z2: world.dock.zend });
   if (world.hut) places.push({ kind: 'hut', name: 'Hut bed', x: world.hut.x, z: world.hut.z });
   if (world.fire) places.push({ kind: 'fire', name: 'Campfire', x: world.fire.x, z: world.fire.z });
   if (world.wreck) places.push({ kind: 'wreck', name: 'Wreck', x: world.wreck.x, z: world.wreck.z });
   if (market && market.stall) places.push({ kind: 'market', name: 'Market', x: market.stall.x, z: market.stall.z });
-  for (const m of world.mapPlaces || []) places.push({ kind: m.kind || 'landmark', name: m.name, x: m.x, z: m.z, always: !!m.always });   // places other modules mark (guides.js, ruins.js); always: shown in unexplored sea too (a rumour)
+  for (const m of world.mapPlaces || []) if (here(m)) places.push({ kind: m.kind || 'landmark', name: m.name, x: m.x, z: m.z, always: !!m.always });   // places other modules mark (guides.js, ruins.js); always: shown in unexplored sea too (a rumour)
   return places.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.z));
 }
 const sigOf = (f) => JSON.stringify(f, (k, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
@@ -429,6 +434,7 @@ export function createMap({ world, state, boat, player, market, net, camera, can
     return false;
   }
   function homeReveal() {
+    if (!atHome()) return;   // the fog grid is the home sea's (one per region is task 2.5)
     const H0 = ISLANDS[0]; grid.reveal(H0.x, H0.z, H0.r * 1.6);
     for (const p of places()) {
       if (p.kind === 'wreck' || p.kind === 'fire') continue;

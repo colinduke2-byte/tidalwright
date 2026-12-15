@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import * as P from './poi-props.js';
 import { makeToonMaterial } from './shared.js';
 import { ISLANDS } from './atlas.js';
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const ISL = Object.fromEntries(ISLANDS.map((I) => [I.id, I]));
 
@@ -182,7 +183,7 @@ export function createCarvings({ scene, world, state, player = null, journal = n
       const prev = Object.getOwnPropertyDescriptor(player, key);
       let other = prev && !prev.get ? prev.value : null;
       const inner = () => (prev && prev.get ? prev.get() : other);
-      const fn = key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); };
+      const fn = homeLayer(key === 'onInteract' ? (t) => mine(t) || (inner() ? inner()(t) : false) : () => { const f = inner(); if (f) f(); mine(); }, inner);   // Phase 11 (2.2): away from home the layers under ours answer
       Object.defineProperty(player, key, { configurable: true, get: () => fn, set: (f) => { if (prev && prev.set) prev.set(f); else other = f; } });
     }
   }

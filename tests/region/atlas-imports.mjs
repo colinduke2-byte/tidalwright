@@ -7,9 +7,11 @@ import { join } from 'node:path';
 import { MODULES } from '../../regions/modules.js';
 import { ROOT, runtimeModules } from './graph.mjs';
 
-// Globals that read atlas.js on purpose: ids and names for tallies and choices, saved by id (see the table notes).
-const GLOBAL_EXCEPTIONS = new Set(['journal.js', 'achievements.js', 'ownership.js']);
-const ATLAS = /import\s*\{[^}]*\}\s*from\s*['"](?:\.\/|\.\.\/)atlas\.js['"]|import\s[^;]*['"](?:\.\/|\.\.\/)atlas\.js['"]/;
+// Globals that read atlas.js on purpose: ids and names for tallies and choices, saved by id (see the table notes). The region
+// files themselves joined the page with the region gate (task 2.2): region.js (inShape for zoneAt) and the home package, which
+// wraps the atlas arrays by design.
+const GLOBAL_EXCEPTIONS = new Set(['journal.js', 'achievements.js', 'ownership.js', 'region.js', 'regions/home/region.js']);
+const ATLAS = /import\s*\{[^}]*\}\s*from\s*['"](?:\.\/|(?:\.\.\/)+)atlas\.js['"]|import\s[^;]*['"](?:\.\/|(?:\.\.\/)+)atlas\.js['"]/;
 
 let fails = 0;
 const ok = (name, cond, why = '') => { if (!cond) fails++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${cond ? '' : ' ' + why}`); };
@@ -29,7 +31,7 @@ const stray = by.global.filter((f) => !GLOBAL_EXCEPTIONS.has(f));
 ok('a global module imports atlas.js only as a named exception', !stray.length, stray.join(', '));
 const idle = [...GLOBAL_EXCEPTIONS].filter((f) => !importers.includes(f));
 ok('every named exception still imports atlas.js', !idle.length, idle.join(', '));
-ok('the importer count is the audited one (56)', importers.length === 56, `now ${importers.length}: audit the new importer and update regions/modules.js and this number`);
+ok('the importer count is the audited one (58: 56 in task 1.2, plus region.js and regions/home/region.js in 2.2)', importers.length === 58, `now ${importers.length}: audit the new importer and update regions/modules.js and this number`);
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

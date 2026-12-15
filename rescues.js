@@ -32,6 +32,7 @@ import { buildCharacter, createAnimator } from './character.js';
 import { buildTrader, swingSync } from './trader-boat.js';
 import { coopHub } from './coophome.js';
 import { encodeRescue, decodeRescue, rescueJoiners } from './coophome-rules.js';
+import { homeLayer } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 // ───────────────────────── numbers (one table, for the economy agent) ─────────────────────────
 export const TUNE = {
@@ -445,8 +446,9 @@ export function createRescues({ scene, world, state, player, boat, ocean = null,
       if (action && (player.prompt === 'E jump overboard' || player.prompt === 'E leave the helm' || !player.prompt || (isGuest() && !/^E /.test(player.prompt)))) player.prompt = ACT[action];   // a guest on deck: over crew.js's "Ana has the helm"
       else if (action && player.prompt !== ACT[action]) action = null;
     };
-    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => mineI, set: (f) => { otherI = f; } });
-    Object.defineProperty(player, 'onNear', { configurable: true, get: () => mineN, set: (f) => { otherN = f; } });
+    const homeI = homeLayer(mineI, () => otherI), homeN = homeLayer(mineN, () => otherN);   // Phase 11 (2.2): away from home the layers under ours answer
+    Object.defineProperty(player, 'onInteract', { configurable: true, get: () => homeI, set: (f) => { otherI = f; } });
+    Object.defineProperty(player, 'onNear', { configurable: true, get: () => homeN, set: (f) => { otherN = f; } });
   }
 
   // ───────── co-op (coophome.js) ─────────

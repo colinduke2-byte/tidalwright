@@ -31,6 +31,7 @@ import { meshSDF, pushOut, fbm3, sdEllipsoid, sdCapsule, sdBox, smin, ssub, rock
 import * as P from './poi-props.js';
 import { followPose, POSE, poseGroup } from './swimpose.js';   // drawn pose under per-species turn and pitch rate caps
 import { Body, FishBody, GeoBuilder, critMat, matrixOf as M, colourOf as C, mulberry, specById, hookInteract } from './critters.js';
+import { homeHooks } from './regiongate.js';   // Phase 11 (2.2): away from home this module's E and prompt layer steps aside
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -470,7 +471,7 @@ export function createGuides({ scene, world, state = null, player = null, boat =
     }
     return null;
   }
-  hookInteract(player, {
+  hookInteract(player, homeHooks({
     near: () => { near = player ? nearestPickup(player.position, player.mode) : null; if (near) player.prompt = near.label; },
     interact: () => {
       if (!player) return false;
@@ -482,7 +483,7 @@ export function createGuides({ scene, world, state = null, player = null, boat =
       toast(k.money ? `The chest held ${k.money} coins and a ${k.name.toLowerCase()}` : `Found: ${k.name}`, k.money ? 'The coins are in your purse; the rest is in your bag.' : 'It is in your bag. The market buys treasure.');
       return true;
     },
-  });
+  }));
 
   // ---- discovery
   function discover(p) {

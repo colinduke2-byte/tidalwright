@@ -158,12 +158,14 @@ export function createGameState() {
     },
 
     // ---- interactables: anything the player can use with E (market stall, hut bed, ...)
-    // { id, x, z, r (reach, m), label (e.g. 'E open the market'), enabled?: () => bool, use: () => void }
+    // { id, x, z, r (reach, m), label (e.g. 'E open the market'), enabled?: () => bool, use: () => void, region?: id or '*' }
+    // region (Phase 11): unset means the home sea; index.html passes regiongate.js here() as `keep`, so away from home they rest.
     interactables,
     addInteractable(it) { interactables.push(it); return () => { const i = interactables.indexOf(it); if (i >= 0) interactables.splice(i, 1); }; },
-    nearestInteractable(x, z) {
+    nearestInteractable(x, z, keep = null) {
       let best = null, bd = Infinity;
       for (const it of interactables) {
+        if (keep && !keep(it)) continue;
         if (it.enabled && !it.enabled()) continue;
         const d = Math.hypot(x - it.x, z - it.z); if (d <= it.r && d < bd) { bd = d; best = it; }
       }
