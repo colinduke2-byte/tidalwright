@@ -14,7 +14,8 @@
 //    their walking pace allows, reaches each place before the next part of their day starts, sleeps indoors at night, and is out
 //    and about at mid morning; the keeper is at the stall then. The same hour gives the same place for any player (pure).
 // 5. The system: installed through systems.js with an empty ctx (no throw) and with a scene: the people are built one at a time near
-//    the camera, each with an "E talk to <name>" interactable; talking says their first line; a bark is one of their own lines;
+//    the camera, each with an "E talk to <name>" interactable; talking says their first line (and a teacher calls cooking.teach with
+//    their id: task 2.5); a bark is one of their own lines;
 //    hide and dispose take everything away.
 import { register } from 'node:module';
 register('../ship/hooks.mjs', import.meta.url);
@@ -69,6 +70,12 @@ const allBarks = new Set(Object.values(BARKS).flatMap((r) => Object.values(r).fl
 ok('the barks are their own (none copied from the Gullhaven barks)', PEOPLE.every((Q) => Object.values(Q.barks).flat().every((l) => !allBarks.has(l))));
 const TAVARI = ['ama', 'nimi', 'teru', 'seren', 'tavaren'];
 ok('no villager is named like the Tavari (WRITING.md 3.2)', PEOPLE.every((Q) => !TAVARI.includes(Q.name.replace(/^Old /, '').toLowerCase())));
+// task 2.5's teachers: each person with a `teach` gives a dish of regions/coral/recipes.js, and that file names the same person
+const RC = await import('../../regions/coral/recipes.js');
+const teachers = PEOPLE.filter((Q) => Q.teach);
+ok(`five people teach a dish, each a dish of recipes.js taught by them (${teachers.map((Q) => Q.id + ':' + Q.teach).join(' ')})`, teachers.length === 5 &&
+  teachers.every((Q) => RC.DISHES.some((d) => d.id === Q.teach) && RC.RECIPES.some((t) => t.id === Q.teach && t.teach === Q.id)));
+ok('every dish recipes.js lists is taught by one of these people', RC.RECIPES.every((t) => PEOPLE.some((Q) => Q.id === t.teach && Q.teach === t.id)));
 for (const f of ['regions/coral/village.js', 'regions/coral/people.js']) {
   const bad = importsOf(f).filter((t) => !t.startsWith('regions/coral/') && MODULES[t]?.[0] === 'home-bound');
   ok(`${f} imports no home-bound module`, !bad.length, bad.join(', '));
@@ -166,7 +173,9 @@ const state = { g: { day: 1 }, hour: () => hourNow, addInteractable(o) { its.pus
 const camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 5000); camera.position.set(plan.centre.x + 4, 6, plan.centre.z + 4);
 const player = { position: new THREE.Vector3(plan.centre.x, 2, plan.centre.z) };
 const world = { groundAt: (x, z) => F.groundAt(x, z), walkHeight: (x, z) => standAt(x, z) };
-const sys = sysMod.install({ scene, state, player, camera, world, journal: { toast: (h) => toasts.push(h) }, weather: { state: { kind: 'calm', rain: 0, storm: 0 } }, clock: { t: 0 } });
+const taught = [];
+const cooking = { teach: (id) => { taught.push(id); return []; } };
+const sys = sysMod.install({ scene, state, player, camera, world, cooking, journal: { toast: (h) => toasts.push(h) }, weather: { state: { kind: 'calm', rain: 0, storm: 0 } }, clock: { t: 0 } });
 const vil = sys.parts.village;
 const t0 = performance.now(); let frames = 0;
 while (vil.people.some((q) => !q.built) && frames < 400) { sys.update(0.1); frames++; }
@@ -179,6 +188,10 @@ ok('each person has an "E talk to <name>" interactable', PEOPLE.every((Q) => its
 const keeperIt = its.find((o) => o.id === 'brightwater-' + KEEPER);
 keeperIt.use();
 ok('talking to the keeper says her first line (what she buys and sells)', toasts.length === 1 && toasts[0].includes(PEOPLE[kIdx].talk[0].slice(0, 30)) && toasts[0].includes(PEOPLE[kIdx].name));
+ok('the keeper teaches no dish, so talking to her calls no teach', taught.length === 0);
+const teacher = PEOPLE.find((Q) => Q.teach);
+its.find((o) => o.id === 'brightwater-' + teacher.id).use();
+ok(`talking to a teacher (${teacher.id}) calls cooking.teach with their id`, taught.length === 1 && taught[0] === teacher.id && toasts.length === 2);
 const r = vil.bark(PEOPLE[0].id);
 ok('a bark is one of the person\'s own lines', !!r && Object.values(PEOPLE[0].barks).flat().includes(r.line));
 hourNow = 2; for (let k = 0; k < 50; k++) sys.update(0.1);   // (the keeper stops to talk for a few seconds first)
