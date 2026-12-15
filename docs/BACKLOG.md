@@ -1417,3 +1417,13 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
 - Fixed on the way: reef.js and critters.js started their slice clock before taking, so a tiny budget (sites-node's
   0.001 ms) could build nothing; the clock now starts after the take.
 - Test: tests/region/ledger-node.mjs (spend, near before far, starvation, lazy, free, and the source of every slicer).
+- Town build split (third commit): town.js `buildGen` yields after the quay street (the other streets and the square are
+  one step) and after the near solid mesh (the old mesh step moves one yield later), so no step is over about 30 ms in
+  node (before: streets 35 to 46 ms, meshes 34 ms; after: at most 27 ms, least of three builds). The same town (93788
+  triangles, 267738 vertices, same vertex hash). `town.stats.steps` keeps each step's longest time. A step per street
+  was tried first: the town then took 32 frames on arrival (each step over the 3 ms grant ends a frame).
+- Quay probe, 3 pairs alternating, ledger before / after the split, load 3.3 to 5.3: town 26 / 28 frames, island 99 / 93,
+  p50 40.1 / 39.4 ms, p95 89.2 / 99.3 ms, worst 294 / 311 ms (medians). The town's share of the slowest 2% of frames
+  falls (its peak 43 ms to 27 ms), but those frames are mostly render and GC, so the worst frame does not move beyond the
+  spread. In the browser the longest town step is 25 to 39 ms (node is faster).
+- Test: tests/region/town-steps.mjs.
