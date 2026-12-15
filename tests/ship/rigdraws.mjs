@@ -14,7 +14,7 @@ const out = await h.page.evaluate(async ([T, full]) => {
   tw.cam.reset(boat.heading); tw.cam.settle(); advance(2);
   const d = camera.position.distanceTo(boat.position);
   const rows = []; let calls = 0, shadow = 0, tris = 0;
-  boat.group.traverseVisible((o) => { if (!o.isMesh) return; const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count;
+  boat.group.traverseVisible((o) => { if (!o.isMesh || !o.layers.mask) return; const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count;
     const dc = g.drawRange && g.drawRange.count !== Infinity ? Math.min(n, g.drawRange.count) : n, t = Math.floor(dc / 3) * (o.isInstancedMesh ? o.count : 1);
     calls++; if (o.castShadow) shadow++; tris += t;
     rows.push(`${(o.name || '-') + ' < ' + (o.parent?.name || o.parent?.type)}  ${t}  ${o.castShadow ? 'shadow' : ''}`); });

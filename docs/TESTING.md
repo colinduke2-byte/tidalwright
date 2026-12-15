@@ -88,6 +88,10 @@ brings everything back; screenshots in `p4shots/panel/`), `tests/yard/shots-cust
 `p4shots/custom/`), `tests/yard/custom-node.mjs` and `tests/ship/refit-node.mjs` (node only). `tests/ship/clip.mjs 0,1,2,3 --quick --look=finish:1,cloth:2,rope:3,boot:2`
 checks the clash rules with the looks on.
 
+Sails drawn as one mesh (ship.js makeSailBatch): `node --import ./tests/zone/on-index.mjs tests/ship/sailbatch-node.mjs` (node only, about
+10 seconds): on every boat with more than one sail, one batch holds them all, no sail is drawn itself, and each sail's cloth is copied
+into the batch where the sail would be drawn, with its sails up, reefed (with and without the reef points) and lowered.
+
 ## Animal avoidance tests (`tests/avoid/`)
 
 avoid.js moves drawn animals off one another, the boats, the anchor chain and the sea floor. Its rule is that a drawn animal is

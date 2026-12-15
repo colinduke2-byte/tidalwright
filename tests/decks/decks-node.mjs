@@ -19,8 +19,11 @@ const Y = await import('../../shipyard.js');
 const { cockpitPlan } = await import('../../cockpits.js');
 
 // Before this work (tests/review/boat-cost-node.mjs on 159aca6): draw calls and shadow casters, as built and with every part.
-const DRAWS = { sloop: [17, 10], cutter: [16, 11], schooner: [18, 13], classic: [29, 16], dinghy: [15, 10], skiff: [14, 9], smack: [18, 11],
-  lugger: [22, 10], catamaran: [16, 10], ketch: [23, 13], yacht: [16, 10], junk: [24, 10] };
+// Since wip/p9-calls every sail of a boat is drawn by one batch (ship.js makeSailBatch): a boat with n sails has n - 1 fewer
+// draw calls and shadow casters than the numbers of 159aca6 (the classic three-master's nine sails: 29 (+16) became 21 (+8)).
+// The sails themselves are still meshes, on no layer: the count skips what no camera draws.
+const DRAWS = { sloop: [16, 9], cutter: [14, 9], schooner: [15, 10], classic: [21, 8], dinghy: [15, 10], skiff: [14, 9], smack: [15, 8],
+  lugger: [20, 8], catamaran: [15, 9], ketch: [20, 10], yacht: [15, 9], junk: [22, 8] };
 // The ketch was [21, 11]: her rowable tender (wip/p9-tender, Colin's choice 14 December 2026) is the ship's boat of ship.js,
 // two meshes of its own (hull and fittings) so it can leave its chocks when lowered: 2 draw calls and 2 shadow casters.
 const CAPS = { dinghy: [14000, 9000], skiff: [14000, 9000], sloop: [28000, 16000], cutter: [36000, 20000], yacht: [36000, 20000], lugger: [40000, 24000],
@@ -30,7 +33,7 @@ const TILLER = { y: 0.9 + 0.02 - 0.04, gap: 0.03 };   // the tiller's underside 
 const scene = new THREE.Scene(), ocean = createOcean(scene);
 const boat = createBoat(scene, ocean, { groundAt: () => -30, spawn: { x: 0, z: 0, heading: 0 } });
 const model = boat.debug.model;
-const count = (root) => { let calls = 0, shadow = 0; root.traverseVisible((o) => { if (!o.isMesh && !o.isLine && !o.isPoints) return; calls++; if (o.castShadow) shadow++; }); return { calls, shadow }; };
+const count = (root) => { let calls = 0, shadow = 0; root.traverseVisible((o) => { if (!o.isMesh && !o.isLine && !o.isPoints || !o.layers.mask) return; calls++; if (o.castShadow) shadow++; }); return { calls, shadow }; };
 // The bounding box of every part named `name` (or starting with it, for 'house'), from the batch meshes' part lists.
 function partBox(name) {
   const b = new THREE.Box3(), v = new THREE.Vector3();

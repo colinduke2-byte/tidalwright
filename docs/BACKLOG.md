@@ -891,3 +891,23 @@ Left, for Colin to decide:
 ## Small fixes (wip/p9-small2, 14 December 2026)
 - Done: thornback skate is release only in fight.js (as journal.js says); the spear ignores fish only the hand net takes (fight.js handNetOnly, player.js targetsNear); Gullhaven's pebbles and rocks are seated on the terrain (islands-extra/gullhaven.js seatProps, plus dropOverCuts), and float-node now checks Gullhaven (its sea arches are left out, their middle is open air); the trophies' band no longer covers the journal and the shortened walk still reaches it (ownership.js planCabin; own-node checks every standing cabin); a spout throw says "A waterspout knocked her down"; a guest who drops to solo loses the host's spout; two held warnings no longer take turns (rogue.js holdsScreen); the tug keeps its own place ahead of her bow while she swings; the tow says when the anchorage is too tight for her, not "Sail clear first". Node check: tests/wx/small-fixes-node.mjs.
 - Left: traders are not moved by a spout (needs traders.js and the weather's spouts wired together); season weighting (a design call); forcing calm still removes a live spout in one frame. The tug change is read, not run (tests/fleet/barque-tow.mjs is a browser test).
+
+## Sails drawn as one mesh (wip/p9-calls, 15 December 2026)
+- Why: `tests/perf/views.mjs demo-check-yard3full --query=yard=3full` had home-helm over the 400 draw call budget (402 and 404).
+  The fully rigged three-master's nine sails (three gaff mains, three topsails, three headsails) were a draw call each in the
+  main pass, the shadow map and the water's mirror: 27 calls.
+- Done: ship.js makeSailBatch / syncSailBatch. refitBoatModel gives every boat with more than one sail one batch mesh
+  (`ship-sails`, `model.sailBatch`) that draws all of them. Each sail stays its own mesh, shaped, reefed, furled and hidden as
+  before, but on no layer; just before the batch is drawn in a pass (onBeforeRender, onBeforeShadow) it copies each sail's
+  cloth into its buffers in the boat's frame (a hidden sail becomes one point, its reef points' ribbons only while drawn).
+  The per-sail uniforms ride along as vertex attributes; the cloth shader is the same text (SAIL_FRAG_GLSL), so damage.js
+  still patches it. The square sails of the brigantine and the barque are already one mesh and stay as they were.
+- Result, home-helm with yard=3full: 404 calls (main 318, shadow 59, mirror 25) before, 381 (main 311, shadow 51, mirror 17)
+  after; 1.414 M triangles before and 1.418 M after. Every boat with n sails has n - 1 fewer calls in each pass
+  (tests/decks/decks-node.mjs DRAWS updated down, its count skips meshes on no layer). Same-frame screenshots with the sails
+  drawn one by one and by the batch differ in 8 pixels, by at most 10 levels of 255.
+- Tests: new `tests/ship/sailbatch-node.mjs`; rigdraws.mjs and auditcost.mjs count only meshes on a layer.
+- Left: the town's two stand-in traders (town.js, trader-boat.js) cost 5 calls each in the main pass and the mirror (20 at
+  home); their sails swing on pivots, so merging them needs the same kind of copy. Not done here.
+- Check owed on Colin's PC: the full `tests/perf/views.mjs demo-check-yard3full --query=yard=3full` run; sail damage
+  (tears, wear) still shows on the sails of a bigger boat; the sails fading when the camera comes close.
