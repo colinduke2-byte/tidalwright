@@ -258,6 +258,7 @@ export const MODULES = {
   'tackle.js': ['global'],
   'tide-pools.js': ['global'],
   'tide-wet.js': ['global'],
+  'hour-flag.js': ['global'],
   'tips.js': ['global'],
   'tow.js': ['global'],
   'trader-boat.js': ['global', 'a boat model only'],

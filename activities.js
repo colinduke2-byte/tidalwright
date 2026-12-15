@@ -17,6 +17,7 @@ import SPECIES_DATA from './species/index.js';
 import { ISLANDS, zoneAt, islandNear } from './atlas.js';
 import { DAY_SECONDS } from './state.js';
 import { FX as SKILL_FX } from './skills.js';   // agent char: the spotting skill sees debris and frenzies from further off
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';           // coophome: the sleep vote
 
 const TAU = Math.PI * 2;
@@ -402,7 +403,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   // Announcements that arrive on their own (a frenzy, floating debris, a bird, a storm gone by) queue, so one never hides another.
   // Nor does one overwrite a message someone else just put up (a lookout's call, a fish landed): it waits until that has been read.
   const heldBack = () => noticeT > 0 || (!!player && !!player.message && (player._t ?? 0) - (player.messageAt ?? -1e9) < 3.3);
-  const notice = (text) => { if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
+  const notice = (text) => { if (guided() && noteHeld('notice')) return; if (!heldBack() && !noticeQ.length) { say(text); } else if (noticeQ.length < 4) noticeQ.push(text); };
   updaters.push((dt) => { if (noticeT > 0) noticeT -= dt; if (!heldBack() && noticeQ.length) { say(noticeQ.shift()); } });
   api.onReload = (f) => loaders.push(f);
   let T = 0;                                  // seconds since the module started (animation only; never game logic)
@@ -641,7 +642,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
   api.addUpdater((dt, t, focus) => {
     const abs = absNow();
     // debris
-    if ((debrisT -= dt) <= 0) {
+    if (!(guided() && noteHeld('debris')) && (debrisT -= dt) <= 0) {
       debrisT = 0.5; debris = debrisNear(gnd, focus.x, focus.z, 320, abs).slice();
       view && view.setDebris && view.setDebris(debris);
       for (const d of debris) if (!seenNow.has(d.id) && hyp(d.x - focus.x, d.z - focus.z) < TUNE.debrisSee * SKILL_FX.spot && d.fade > 0.9) {
@@ -651,7 +652,7 @@ export function createActivities({ state, world, weather = null, boat = null, pl
       if (seenNow.size > 200) seenNow = new Set([...seenNow].slice(-60));
     }
     // frenzies
-    if (schools && (frenzyT -= dt) <= 0) {
+    if (schools && !(guided() && noteHeld('frenzy')) && (frenzyT -= dt) <= 0) {
       frenzyT = 1;
       let best = null; for (const b of schools.baitBalls(focus.x, focus.z, TUNE.frenzySee * SKILL_FX.spot)) if (b.formed && b.boil >= TUNE.frenzyBoil) { best = b; break; }
       frenzy = best ? { id: best.id, x: best.x, z: best.z, boil: best.boil } : null;

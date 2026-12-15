@@ -1201,3 +1201,9 @@ exercised anywhere (no WebGPU in the build machine).
 - Home behaviour: nothing records or draws until the chart is opened or a voyage calls `beginLeg`/`recordPoint`/`endLeg`. map.js and compass.js ignore a waypoint with a region other than home (one condition each).
 - Hooks: `cruiseSpeed(boat)` (3.1: passage polars; today the plan's 6 kn), `storesAboard()` (3.3: today null, shown as not tracked), `noteRegion(pkg, 'heard'|'charted')` for rumours and charts, and the three leg calls for the voyage.
 - Plan versus code: the plan says 100 km at 6 kn is about 16 real minutes; at 30x it is 9 h / 30 = 18 min. The chart shows 18.
+
+## Quiet guided first hour (wip/p11-tutquiet)
+- One shared flag, `hour-flag.js` (`guided()`, written only by firsthour.js every frame: chosen, not done, not switched off). While it is up these wait; nothing is deleted and they resume when the hour is finished, skipped or switched off: new rescues (rescues.js, the hourly check is made as soon as it is over), encounters (encounters.js), fishing-spot, sky and contest announcements and their queued toasts (events.js), a contest starting (contests.js), the storm's rogue waves and their "rough water" line (rogue.js), the weather's own waterspouts (waterspouts.js, through the same gate as forced fair weather; a hand-made one still comes). Tips were already held (tips.js).
+- Shallow water (damage.js): the warning is said at most once per guided step per level (`oncePerStep`); outside the hour nothing changes.
+- Not held: ordinary weather fronts and squalls (they are the sea the player sails, not an event), job boards (jobs only appear when you open a board; no job is offered unasked), the player's own contest calls.
+- Test: `tests/firsthour/quiet-node.mjs` (node). `play.mjs` now prints each toast and the held counts and fails if a boat in trouble, a fishing spot or a contest showed during the hour or the shallow warning came twice in a step.

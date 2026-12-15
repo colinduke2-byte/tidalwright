@@ -51,6 +51,7 @@ import { makeToonMaterial } from './shared.js';
 import { speciesById, buildSpeciesMesh } from './sealife.js';
 import { EXTRA_SPECIES } from './encounters.js';
 import { BIRD_BY_ID } from './birds.js';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { coopHub } from './coophome.js';
 import { zoneAt, ISLANDS } from './atlas.js';
 import { findSite, SITES as OUTPOST_SITES } from './outposts.js';   // Phase 9: the seal pen stands beside the Kelp steps landing
@@ -1166,7 +1167,7 @@ export function createWildlife({ scene, renderer = null, post = null, camera, ca
   function updateRescue(dt, t) {
     const R = D().res;
     if (!timerSet) restartTimer();
-    if (mode() !== 'guest' && !R.active && Number.isFinite(R.next) && nowDay() >= R.next) {
+    if (mode() !== 'guest' && !R.active && Number.isFinite(R.next) && nowDay() >= R.next && !(guided() && noteHeld('animal'))) {   // (an animal in trouble waits for the end of the guided first hour)
       if (!spawnRescue()) R.next = nowDay() + 1 / 24;   // nowhere good here: try again in an hour
     }
     const A = R.active;

@@ -33,6 +33,7 @@ import * as THREE from 'three';
 import { ISLANDS, islandNear, zoneAt } from './atlas.js';
 import { moonPhase, MOON_DAYS, SPAWN_HOOKS } from './rarity.js';
 import { keyDirAt } from './sky.js';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
 
 const TAU = Math.PI * 2;
@@ -1104,8 +1105,8 @@ export function createEvents({ scene, camera, state, sky = null, ocean = null, w
       updateSky(dt, G, under);
       updateFishFx(dt, SHARED.time.value || simT, G, under);
       tintWater(G);
-      if (!state.paused) { announce(G); updateSpots(dt, G); }
-      stepToast(dt);
+      if (!state.paused && !(guided() && noteHeld('event'))) { announce(G); updateSpots(dt, G); }   // the guided first hour holds the announcements (hour-flag.js)
+      if (!guided()) stepToast(dt);   // (queued toasts wait and show after the hour)
     },
     /** Co-op host: compact snapshot for presence w.ev (well under 120 bytes as JSON). */
     snapshot() {

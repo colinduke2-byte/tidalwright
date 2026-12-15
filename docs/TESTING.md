@@ -118,6 +118,7 @@ never deeper into anything than its own script put it. Browser tests run with th
 |---|---|---|
 | `rules.mjs` | node (`--import ./tests/zone/on-index.mjs`) | keys from the live Controls table, prompts under 12 words in sentence case, actions done early, skip and finish ending alike, the gifts once |
 | `steps-node.mjs` | node (`--import ./tests/avoid/register.mjs`) | every step through the real createFirstHour with plain objects: waits on a near miss, moves on, says its line once |
+| `quiet-node.mjs` | node (`--import ./tests/zone/on-index.mjs`) | the shared guided flag (hour-flag.js): while it is up no rescue, rogue wave or waterspout starts and the shallow warning comes once per step; they start again after; encounters, events and contests are checked at their gate |
 | `guided.mjs` | browser | the offer card and the first step with real clicks and keys |
 | `skip.mjs` | browser | "I know my way around": the gifts, no coins, no hint |
 | `steps.mjs` | browser, long | all fifteen steps with the game's keys; long sails are placed as tests/dock/dock.mjs does |

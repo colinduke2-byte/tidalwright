@@ -23,6 +23,7 @@
 //  - A contest ends when its time is up, or the host stops it. The result is told to everyone once. Prizes, per rank, are in
 //    PRIZE: a player is paid only for a score above zero, only by their own game, and only once per contest.
 import { SPOTS } from './events.js';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 
 // ───────────────────────────── the numbers (one table, for tuning) ─────────────────────────────
 export const CONTESTS = {
@@ -224,6 +225,7 @@ export function createContests({ state, net = null, coop = null, boat = null, pl
   // ───── every player: see the contest, count, race, take the prize ─────
   function resetLocal() { mine = emptyScore(); kinds = new Set(); seenId = null; raceT = 0; raceDone = false; over = false; prizeDone = null; publishScore(); }
   function observe() {
+    if (guided() && noteHeld('contest')) return;   // no contest starts during the guided first hour (hour-flag.js); it shows after
     if (mode() === 'guest') cur = decodeContest(coop && coop.hostW ? coop.hostW('cn') : null);
     if (!cur) { if (seenId) { seenId = null; mine = emptyScore(); kinds = new Set(); raceT = 0; raceDone = false; publishScore(); } return; }
     if (cur.id !== seenId) {   // a new contest: start counting from now

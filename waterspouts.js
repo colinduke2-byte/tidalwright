@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { CLIMATE, islandNear } from './atlas.js';
 import { audio as sharedAudio } from './audio.js';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { holdsScreen } from './rogue.js';   // the newest held warning owns the screen
 
 const TAU = Math.PI * 2;
@@ -312,7 +313,7 @@ export function createWaterspouts({ scene = null, camera = null, ocean, boat = n
   const P = { cells, cellAt, weatherAt, drift }, NP = spoutParents(cells), MAX = 6;
   // The weather's own spouts form only while auto is on and the weather is not forced fair (quiet(), weather.js); hand-made ones always.
   let auto = true;
-  const own = () => auto && !(quiet && quiet());
+  const own = () => auto && !(quiet && quiet()) && !(guided() && noteHeld('spout'));   // (not while the guided first hour runs: hour-flag.js)
   const blank = () => ({ id: 0, x: 0, z: 0, vx: 0, vz: 0, age: 0, k: 0, life: SPOUT.life, spin: 1, phase: 0, dark: 0, streaks: 0, ring: 0, grow: 0, power: 0, cloud: 0, dist: 1e9 });
   const pool = Array.from({ length: MAX }, blank), list = [], tmp = blank();
   const hand = { on: false, remote: false, id: 0, x: 0, z: 0, T0: 0, dir: drift, speed: SPOUT.hand.speed, life: SPOUT.hand.life }, snap = [0, 0, 0, 0, 0, 0, 0];

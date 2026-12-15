@@ -19,6 +19,7 @@
 // Conventions: y up, sea level 0, metres, forward = (sin a, 0, cos a). Model nose toward +z.
 import * as THREE from 'three';
 import { audio } from './audio.js';
+import { guided, noteHeld } from './hour-flag.js';   // the guided first hour holds random events (firsthour.js)
 import { SHARED, makeToonMaterial } from './shared.js';
 import { SPECIES, SITES, buildSpeciesMesh } from './sealife.js';
 import { ISLANDS, zoneAt } from './atlas.js';
@@ -481,6 +482,7 @@ export function createEncounters({ scene, world, ocean, camera, player, boat, st
       if (fx.parts) { fx.parts.update(dt); fx.rings.update(dt, ocean, t); }
       if ((checkT -= dt) > 0) return;
       checkT = CHECK;
+      if (guided() && noteHeld('encounter')) return;   // none starts during the guided first hour (hour-flag.js)
       const c = snapshot();
       // A co-op guest sees the host's encounters; its own only when it is far from the host (the host does not see those).
       if (simT - followAt < 3 && (!hostAt || Math.hypot(c.x - hostAt[0], c.z - hostAt[1]) < FAR_FROM_HOST)) return;

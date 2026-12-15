@@ -21,6 +21,7 @@
 // the guide and gets no gifts. The pure parts (firstHourOf, sampleFlags, record, advance, grantGifts, skipFirstHour, keyOf, promptOf)
 // run in node: tests/firsthour/rules.mjs.
 import { ISLANDS } from './atlas.js';
+import { setGuided } from './hour-flag.js';   // the shared flag the random world events consult
 import { CONTROLS } from './menu.js';
 import { UPGRADES, partFits, KIND_OF, slotCap } from './shipyard.js';
 
@@ -296,7 +297,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
       f.choice = 'guided';
       const was = f.at; advance(state.g); if (f.done) finish(); else { enterStep(f.at); if (was !== f.at) stepT = 0; }
     } else { skipFirstHour(state.g); say('Piran', `Fair winds, then. ${giftLine(state.g.yard ? state.g.yard.tier | 0 : 0)}`); }
-    state.emit('change'); sync(true);
+    state.emit('change'); raiseFlag(); sync(true);
   }
   function finish() { const f = fh(); grantGifts(state.g); if (!f.said.__end) { f.said.__end = 1; say(FINISH_LINE.who, FINISH_LINE.say); } }
   /** The Settings switch: off gives the gifts (the same end as skipping or finishing); on picks the guide up where it was. */
@@ -305,7 +306,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     if (f.done) { sync(true); return; }
     if (!on) { if (f.choice === null) { skipFirstHour(state.g); } else { f.off = true; grantGifts(state.g); } }
     else { f.off = false; if (f.choice === null) choose('guided'); else enterStep(f.at); }
-    state.emit('change'); sync(true);
+    state.emit('change'); raiseFlag(); sync(true);
   }
   function sync(force = false) {
     if (!setEl) return;
@@ -361,9 +362,15 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
   }
   function showOffer(on) { if (offerEl && on !== offerOn) { if (on) place(); offerOn = on; offerEl.classList.toggle('on', on); } }
 
+  /** The shared flag (hour-flag.js): up while the guide is running (chosen, not done, not off), so random events wait. */
+  function raiseFlag() {
+    const f = state.g && fh(), on = !!(f && f.choice === 'guided' && !f.done && !f.off);
+    setGuided(on, on ? f.at : '');
+  }
   function update(dt) {
-    if (onTitle() || !state.g) { show(''); showOffer(false); return; }
+    if (onTitle() || !state.g) { setGuided(false); show(''); showOffer(false); return; }
     const f = fh();
+    raiseFlag();
     if ((syncT -= dt) <= 0) { syncT = TUNING.syncS; sync(); if (offerOn || shown) place(); }   // (the key strip changes with what you hold)
     if ((f.done || f.off) && !f.gifts && (f.choice === 'guided' || f.choice === 'skipped')) grantGifts(state.g);   // (owed when the yard record was not there yet)
     if (f.done) { show(''); showOffer(false); return; }
@@ -376,6 +383,7 @@ export function createFirstHour({ state, menu = null, boat = null, player = null
     showOffer(false);
     if (f.choice !== 'guided') return;
     const was = f.at, doneNow = advance(state.g);
+    raiseFlag();
     if (f.done) { finish(); show(''); return; }
     if (doneNow.length || was !== f.at) enterStep(f.at);
     if (f.off || hold) { show(''); return; }
