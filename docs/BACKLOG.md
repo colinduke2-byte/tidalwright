@@ -934,3 +934,16 @@ Owed on Colin's PC: everything in "To check on your PC" in docs/STEAM-ACHIEVEMEN
 defensively and logged once if missing.
 Left out of this brief (PHASE10.md wave 1, item 3): the graphics preset from a first-launch benchmark, and pausing when the window loses focus.
 - Review round (15 December 2026): stats never lowered, only the normal game counts, presence also while paused, name allowlist (`desktop/steam-names.js`, kept equal to `achievements-steam.js` by a test), backups freed oldest first, versions that are not whole numbers refused. **Not done:** a "Restore a backup" entry on the load menu (`saveStore.backups(key)` returns the three texts, newest first; the menu still needs a list and a confirm step).
+
+## Phase 10 loose ends (wip/p10-looseends, 15 December 2026)
+Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto main), then:
+- **Restore a backup** (title screen, shown when there is a backup): lists each kept backup with its date and in-game day, asks to confirm, then
+  loads it; the current save becomes the newest backup first. `backup-restore.js`, `menu.js` (views `restore`, `confirm-restore`),
+  `save-store.js` (`backupList`, `restoreBackup`; browser storage now keeps a date per backup in `tidewright.backup.at.<key>.<n>`; backups made
+  before this change show "date not kept"), desktop bridge `saves.backups` / `saves.restoreBackup` (ipc `saves:backups`, `saves:restore`).
+  Test: tests/saves/restore-node.mjs. The menu view itself is not driven by a test (no browser run).
+- **Hired hands at the barque's Fore** (`m3`): `MAST_JOBS` (crew.js) and `MAST_STATIONS` (roster.js). Hired hands only: the co-op seats (`SEATS`)
+  still stop at `m2`, so a co-op crewmate cannot take `m3` (that needs a wire change). Check: tests/gear/rules-node.mjs.
+- **Co-op test page**: `index-crew.html` is now made from `index.html` at test time (tests/crew/lib.mjs `crewPage()`), so it cannot go stale.
+- **Traders and waterspouts**: traders.js `spoutAvoid` / `liveSpouts`, `SAIL.spout*`; a ship bears away from a live spout's predicted track
+  (120 s ahead, 320 m clearance). Ships lying off a port do not move for one. Check: tests/traders/spouts.mjs.
