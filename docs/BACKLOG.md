@@ -1213,5 +1213,6 @@ At the helm of a moored boat E used to cast off, so a seated player could not st
 stands you up (she stays made fast) and holding E for 0.6 s casts off; the prompt reads "E stand up · hold E cast off" with a small fill
 that grows while E is held, naming the player's bound key or the controller button (hintKey). E reaches docking.js as an edge press, so
 `docking.update(dt, t, keys)` now takes the held keys and times the hold; a guest does the same and the host does the cast-off.
-Tests: tests/dock/dock.mjs (tap, short hold, 0.4 s mid-hold, full hold), tests/dock/coop.mjs, tests/firsthour/steps.mjs (holds E).
+Tests: tests/dock/helm.mjs (tap, 0.3 s hold, 0.4 s mid-hold with the fill, full hold), tests/dock/dock.mjs (casts off by holding E), tests/dock/coop.mjs, tests/firsthour/steps.mjs (holds E).
+Known, not fixed: the dock.mjs clearance checks (hull 0.01 m off the dock, docking.js clearance above 0) pass or fail by the swell's phase. Plain main fails Dinghy at home:l (0.008 m) when 4.4 s are added to the game clock before each cast-off, and this change failed Classic three-master (-0.012 m) until the hold's 0.6 s was given back to the clock (dock.mjs does that). The hard rule in stepMooring keeps minGap at 0.03 m, but the drawn hull can lie up to about 0.04 m nearer; raising DOCK.hull.clear to 0.05 fixes the margin but makes one more Brigantine berth check in physics.mjs fail (it already fails 3 on main), so it was left.
 Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6 s on a controller.
