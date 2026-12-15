@@ -2,7 +2,7 @@
 //
 // const docking = createDocking({ scene, world, boat, player, ocean, state, net, sharedW, town: () => town, yard, crew, camera });
 //   create it after crew.js, cabins.js and the other modules that wrap player.onInteract / onNear (it wraps them last)
-// docking.update(dt, t)        once per frame, after crew.update (which runs boat.update); also while paused in co-op
+// docking.update(dt, t, keys)        once per frame, after crew.update (which runs boat.update); also while paused in co-op
 // docking.moored               true while she is made fast (the host's boat for a co-op guest)
 // docking.tryMoor() / castOff()   -> { ok, text }: what E does at the helm (the host does it; a guest asks the host)
 // docking.berths()             every berth of the docks that exist right now (see "Berths" below)
@@ -34,6 +34,7 @@
 import * as THREE from 'three';
 import { makeToonMaterial } from './shared.js';
 import { makeRopes, hullMaskProfile, HULL_MASK_N, RIG } from './ship.js';
+import { held } from './controls-settings.js';   // the player's bound key for E
 import { NO_MOOR } from './barque.js';   // a ship too big for any quay (the barque): what E says
 import { here, atHome } from './regiongate.js';   // Phase 11 (2.2): berths answer only in their own region
 
@@ -546,9 +547,14 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
   // ── E at the helm: throw the lines, or cast off ──
   let otherI = player.onInteract || null, otherN = player.onNear || null;
   const TOO_FAST = 'Slow down to moor';
+  // Moored at the helm: a tap of E stands you up, holding it HOLD_T seconds casts off. E is an edge press here, so a press
+  // starts `hold`; update() (which is given the held keys) times it: key let go early = tap, held long enough = cast off.
+  const HOLD_T = 0.6;
+  let hold = null;
+  const castOffNow = () => { if (mode() === 'guest') net.request('dock', { a: 0 }); else say(castOff()); };
   const mineI = (t) => {
     if (player.mode === 'helm') {
-      if (M && M.phase === 'fast') { if (mode() === 'guest') net.request('dock', { a: 0 }); else say(castOff()); return true; }
+      if (M && M.phase === 'fast') { if (!hold) hold = { t: 0, at: t }; return true; }
       if (M) return true;   // drifting clear: nothing to do for a moment
       if (cand) {
         if (mode() === 'guest') { net.request('dock', { a: 1 }); return true; }
@@ -563,7 +569,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     if (otherN) otherN();
     cand = null;
     if (player.mode !== 'helm') return;
-    if (M) player.prompt = M.phase === 'fast' ? 'E cast off' : '';
+    if (M) player.prompt = M.phase === 'fast' ? 'E stand up · hold E cast off' : '';
     else {
       cand = candidate();
       if (cand) player.prompt = Math.hypot(boat.speed, st().lee) > DOCK.speed ? TOO_FAST : 'E throw the lines';
@@ -607,7 +613,12 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     return '';
   }
 
-  function update(dt, t) {
+  function update(dt, t, keys) {
+    if (hold) {
+      if (!M || M.phase !== 'fast' || player.mode !== 'helm' || !keys) hold = null;   // moved on, or a menu has the keys
+      else if (held(keys, 'interact')) { hold.t += dt; if (hold.t >= HOLD_T) { hold = null; castOffNow(); } }
+      else { hold = null; if (otherI) otherI(t); }   // a tap: stand up (crew.js, solo or co-op)
+    }
     clock = t;
     hintT -= dt; if (hintT <= 0) { hintT = 0.3; slowHint = slowCheck(); }
     scanT -= dt; if (scanT <= 0) { scanT = 1; scan(); }
@@ -662,6 +673,7 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
     get mooring() { return M; },
     get candidate() { return cand; },
     get slowHint() { return slowHint; },
+    get holdFrac() { return hold ? Math.min(1, hold.t / HOLD_T) : 0; },   // the cast-off fill on the prompt
     berths() { scan(); return list; },
     addDock(spec) { extra.push(spec); sig = ''; return () => { const i = extra.indexOf(spec); if (i >= 0) { extra.splice(i, 1); sig = ''; } }; },
     info() {

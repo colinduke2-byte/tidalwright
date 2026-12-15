@@ -134,7 +134,7 @@ export const CONTROLS = [   // (exported: firsthour.js builds its prompts from i
     [kbd('E'), 'Beside the ship\'s pet: pet it or feed it. Buy one at the market, in its own tab'],
     [kbd('E'), 'At the sea chest by the hut: change your sailor\'s look. Gullhaven has clothes stalls too'],
     [kbd('J'), 'The journal has pages for photos, the rescue log and the people on the Key']]],
-  ['Boats and crew', [[kbd('E'), 'Alongside a dock, slow and nearly parallel: throw the lines and moor. At the helm of a moored boat: cast off'],
+  ['Boats and crew', [[kbd('E'), 'Alongside a dock, slow and nearly parallel: throw the lines and moor. At the helm of a moored boat: tap to stand up, hold to cast off'],
     [kbd('E'), 'On deck: take the helm, take a station, fish from the stern, cook at the grill, stove or smoker, or set a pot over the side and haul it again'],
     [kbd('E'), 'Beside the tiller: take the helm. Elsewhere: step ashore when you are close to land, or jump overboard'],
     [kbd('E'), 'At the shipwright\'s bench on the dock: boats, upgrades, fittings and paint. 1 to 4 switch tabs'],

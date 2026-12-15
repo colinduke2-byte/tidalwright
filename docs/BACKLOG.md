@@ -1221,3 +1221,11 @@ exercised anywhere (no WebGPU in the build machine).
 - Vane x platform (tier 6, the smack): a 15 cm stub of the dive platform beyond the vane's servo oar was held by a strut that crossed the oar to reach her narrow counter. Stubs narrower than 20 cm beside a vane are no longer drawn (both platform builders).
 - Drawn only; her sailing is unchanged (trace IDENTICAL).
 - Still failing, not touched: `big-clip-node.mjs 0` "burgee x nest" (reef 3, twa 120), the same on main aa06619.
+
+## Moored helm: tap E to stand up, hold E to cast off (p10-helmE)
+At the helm of a moored boat E used to cast off, so a seated player could not stand up without letting go of the lines. Now a tap of E
+stands you up (she stays made fast) and holding E for 0.6 s casts off; the prompt reads "E stand up · hold E cast off" with a small fill
+that grows while E is held, naming the player's bound key or the controller button (hintKey). E reaches docking.js as an edge press, so
+`docking.update(dt, t, keys)` now takes the held keys and times the hold; a guest does the same and the host does the cast-off.
+Tests: tests/dock/dock.mjs (tap, short hold, 0.4 s mid-hold, full hold), tests/dock/coop.mjs, tests/firsthour/steps.mjs (holds E).
+Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6 s on a controller.

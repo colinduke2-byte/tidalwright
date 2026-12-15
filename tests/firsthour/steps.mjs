@@ -132,9 +132,9 @@ try {
   ok('mark: a click on Gullhaven marks it and moves it on', marked && await step() === 'gull', JSON.stringify(await ev(() => window.__tw.state.g.waypoint)));
   await page.keyboard.press('Escape'); await waitFor(() => !window.__tw.map?.isOpen, 5000);
 
-  // 12 gull: cast off, then alongside the Gullhaven quay and E
+  // 12 gull: cast off (hold E), then alongside the Gullhaven quay and E
   await ev(() => { const T = window.__tw; T.player.setMode('helm'); });
-  await page.keyboard.press('KeyE'); await page.waitForTimeout(1500);
+  await page.keyboard.down('KeyE'); await page.waitForTimeout(1000); await page.keyboard.up('KeyE'); await page.waitForTimeout(1500);   // at a moored helm a tap stands you up; holding E casts off
   ok('gull: alongside the Gullhaven quay with the moor prompt', (await moorAt('gull:r')) === 'ready');
   await page.keyboard.press('KeyE');
   ok('gull: E moors her at the quay and moves it on', await leaves('gull', 20000) && await step() === 'yard');
