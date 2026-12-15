@@ -208,10 +208,16 @@ try {
   // 8 weigh
   await playStep('weigh', async (L) => { if (L.tool === 'rod') await press('Digit2'); if (L.anc === 'set' || L.anc === 'dropping') await press('KeyX'); return []; });
 
-  // 9 dock: sail to a point off the jetty's west face, then in along it, slow, and E when the prompt shows
-  const berth = await ev(() => { const b = window.__tw.docking.berths().find((x) => x.id === 'home:l'); if (!b) return null;
-    const W = window.__tw.world, at = (a) => -W.groundAt(b.ox + b.ax * a + b.nx * 6, b.oz + b.az * a + b.nz * 6);
-    return { ox: b.ox, oz: b.oz, ax: b.ax, az: b.az, nx: b.nx, nz: b.nz, a0: b.a0, a1: b.a1, sea: at(b.a1 + 25) >= at(b.a0 - 25) ? b.a1 + 25 : b.a0 - 25 }; });
+  // 9 dock: sail to a point off the jetty's seaward end, then in along its face, slow, and E when the prompt shows
+  // The home jetty's face with the deepest water at its outer end; we aim 4 m in from that end, 3.5 m off the face.
+  const berth = await ev(() => { const W = window.__tw.world; let best = null;
+    for (const b of window.__tw.docking.berths().filter((x) => x.id.startsWith('home:'))) {
+      const at = (a, off) => -W.groundAt(b.ox + b.ax * a + b.nx * off, b.oz + b.az * a + b.nz * off);
+      const out = at(b.a1 + 25, 6) >= at(b.a0 - 25, 6) ? 1 : -1, end = out > 0 ? b.a1 : b.a0, d = at(end - out * 4, 3.5);
+      if (!best || d > best.d) best = { id: b.id, ox: b.ox, oz: b.oz, ax: b.ax, az: b.az, nx: b.nx, nz: b.nz, d, sea: end + out * 25, inner: end - out * 4 };
+    }
+    return best; });
+  if (berth) console.log(`  dock: aiming for ${berth.id}, ${berth.d.toFixed(1)} m of water there`);
   let docked = false, phase = 0, mark = null, away = null;
   await playStep('dock', async (L) => {
     if (!berth) return 'stop';
@@ -228,9 +234,9 @@ try {
       mark = { t: L.t, x: L.x, z: L.z };
     }
     if (away && L.t > away.until) away = null;
-    // First to a point 6 m off the face and 25 m past its seaward end, then in along the face to its middle.
-    const a = phase === 0 ? berth.sea : (berth.a0 + berth.a1) / 2;
-    const tx = away ? away.x : berth.ox + berth.ax * a + berth.nx * 6, tz = away ? away.z : berth.oz + berth.az * a + berth.nz * 6;
+    // First to a point 6 m off the face and 25 m past its seaward end, then in along the face.
+    const a = phase === 0 ? berth.sea : berth.inner, off = phase === 0 ? 6 : 3.5;
+    const tx = away ? away.x : berth.ox + berth.ax * a + berth.nx * off, tz = away ? away.z : berth.oz + berth.az * a + berth.nz * off;
     const dist = Math.hypot(tx - L.x, tz - L.z);
     if (!away && phase === 0 && dist < 10) phase = 1;
     const want = Math.atan2(tx - L.x, tz - L.z), d = Math.atan2(Math.sin(want - L.heading), Math.cos(want - L.heading));
