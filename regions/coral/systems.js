@@ -2,20 +2,24 @@
 // The generic and global modules (regions/modules.js) serve most of the chain; the chain's own systems install here, each in its
 // own function, reading what task 1.3's ctx gives them (regions/loader.js header). It counts its calls so the tests can see it run.
 //   village  Brightwater's people (task 2.3, village.js installVillage): drawn near the camera, talk (E), barks
+//   boats    Ringwater's village outriggers (task 2.7, boats.js installBoats): two fish the lagoon, two sail between the motu; far models
 //   trade    Brightwater's stall and canoe shed (task 2.4, trade.js installTrade): the keeper's talk opens the stall, E at the shed
 import { installVillage, STALL, CANOE_SHED } from './village.js';
 import { installTrade } from './trade.js';
+import { installBoats } from './boats.js';
 import './islands/ringatoll.js';   // Ringwater's shape: village.js works out Brightwater's plan from it
 
 /** Brightwater's people (task 2.3). */
 function village(ctx) { return installVillage(ctx); }
+/** Ringwater's village outriggers (task 2.7): fishing and sailing in the lagoon, placed by the game clock alone. */
+function boats(ctx) { return installBoats(ctx); }
 /** Brightwater's stall and canoe shed (task 2.4). */
 function trade(ctx) { return installTrade(ctx, { stall: STALL, shed: CANOE_SHED }); }
 
 export function install(ctx = {}) {
   const stats = { updates: 0, hidden: false, disposed: false };
   const parts = {};
-  for (const [name, fn] of [['village', village], ['trade', trade]]) {
+  for (const [name, fn] of [['village', village], ['trade', trade], ['boats', boats]]) {
     try { parts[name] = fn(ctx); } catch (e) { console.warn(`The far coral chain's ${name} failed to start (${e.message})`); }
   }
   const each = (f) => { for (const p of Object.values(parts)) if (p) f(p); };

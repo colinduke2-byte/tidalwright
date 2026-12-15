@@ -2242,3 +2242,23 @@ rows are in voyage-polars.json and regatta.js POLARS. Handling uses existing tun
   nearly empty blue: the floor and terrace take the water's own blue, low-poly coral heads show only as dark shapes, and bluewater.js
   (sea depth 48 m under the diver, k about 0.55) lays its veil 4 m over the highest nearby seabed. The wall-dive look is not
   explained by the shader error; it needs a look at the deep-water tint and the veil over a wall.
+
+## Phase 12 task 2.7
+Village boats in Ringwater (regions/coral/boats.js, installed by one entry in regions/coral/systems.js): two reef outriggers fish
+the lagoon (a slow trolling circle each, 75 m across, one off Brightwater and one mid lagoon) and two sail between the motu (a
+lane out and a lane back, 45 m either side of the line, rounded turns; Brightwater and the little motu, and the windward motu and
+Brightwater). By day (6 to 19 h) all four are under way; at night the sailing boats lie at a berth with the sail down and the
+fishing boats drift where they were. Where each is comes from the game clock alone (`boatAt(i, t)`, t = (day - 1) * 1200 + time as
+traders.js `clockNow`), so every player sees them in the same place; the long lane makes half a lap a day (she lies at the far motu
+overnight, sails back next day).
+- Water: every path stays 200 m inside the reef flat's inner edge (least measured 172 m) over 5.7 m or more of water (the coral heads
+  are 4.5 m or more under; the test samples a 9 m ring round every point of three days).
+- Far model (`buildFarOutrigger`, in the style of trader-boat.js `buildFarTrader`): one vertex-coloured mesh from outrigger.js
+  `OUTRIGGER` (hull lines, float, booms, platform, mast, boom, sprit, sail, a sailor), 374 triangles with the sail up and 408 with it
+  furled, one draw call a boat, four drawn at most. Built one mesh a frame, from the frame-build ledger ('coral-boats', 0.5 ms, only
+  with the camera within 5 km of the lagoon).
+- Test: tests/region/coral-boats.mjs (node only, ALL PASS).
+- Left: the near model. outrigger.js `buildOutrigger` and `buildSprit` need ship.js's KIT, which a region package cannot import, so
+  a boat close by is the same far model; the ctx has no key for the ship builder. They ride the swell by `ocean.heightAt` if the
+  ctx has it but leave no wake (ocean.hulls) and do not use the sailing code. Not seen on a screen: the sail's side and the paint.
+- Needs Colin: a look at the boats from the Brightwater jetty and from the Gate, and whether four is enough.
