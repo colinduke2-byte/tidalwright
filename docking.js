@@ -17,8 +17,8 @@
 //   still heaves, pitches and rolls on the sea exactly as ocean.js moves her; only her place on the water (x, z, heading)
 //   is held, by stepMooring below: springy lines that pull only when taut, fenders that push only when squeezed, wind and
 //   the slope of the swell pushing her about, and one hard rule on top: no part of her side comes nearer the face than
-//   DOCK.hull.clear. E at the helm casts off: the lines come aboard, she is shoved off and drifts clear for
-//   DOCK.cast.time seconds (poled off with the boat hook if the wind pins her), then sails as ever.
+//   DOCK.hull.clear (her side as drawn, heeled, pitched and skew, and only where the face is: sideGap). E at the helm
+//   casts off: the lines come aboard, she is shoved off and drifts clear for DOCK.cast.time seconds (poled off with the boat hook if the wind pins her), then sails as ever.
 //   The anchor: ocean.js holds an anchored boat in its own branch of update(); a moored boat takes this module's branch
 //   instead (boat.moor, the same kind of hook as rowing.js's boat.oars), so only one of them ever moves her. She cannot
 //   moor with the anchor down, and cannot anchor while made fast; both say why.
@@ -124,7 +124,8 @@ export function hullFor(tier) {
 // ───────────────────────────── Berths ─────────────────────────────
 // A berth is one straight face a boat can lie against:
 //   { id, name, ox, oz (a point on the face), ax, az (unit vector along it), nx, nz (unit vector out over the water),
-//     a0, a1 (the stretch of the face that stands in water, metres along from the point), y (the top of the dock),
+//     a0, a1 (the stretch of the face that stands in water, metres along from the point), f0, f1 (where the face itself
+//     begins and ends, shallow or not: beyond them there is no face for her side to meet), y (the top of the dock),
 //     cleats: [{ a, inb, y }]  bollards, cleats and piles a line can go to: metres along, metres in from the face, height
 //     fenders: [a, ...]        where the dock itself gives a fender something to bear on: its fender timbers or piles }
 /**
@@ -151,7 +152,7 @@ export function dockBerths(spec, groundAt) {
     }
     for (const a of spec.timbers || []) if (a >= a0 && a <= to) fenders.push(a);
     if (!cleats.length) continue;
-    out.push({ id: `${spec.id}:${s < 0 ? 'l' : 'r'}`, name: spec.name, ox, oz, ax: spec.dx, az: spec.dz, nx: px * s, nz: pz * s, a0, a1: to, y: spec.y, cleats, fenders });
+    out.push({ id: `${spec.id}:${s < 0 ? 'l' : 'r'}`, name: spec.name, ox, oz, ax: spec.dx, az: spec.dz, nx: px * s, nz: pz * s, a0, a1: to, f0: from, f1: to, y: spec.y, cleats, fenders });
   }
   return out;
 }
@@ -308,11 +309,48 @@ function measure(M) {
   }
   const d0 = (M.x - B.ox) * B.nx + (M.z - B.oz) * B.nz, fn = fx * B.nx + fz * B.nz, ln = (lx * B.nx + lz * B.nz) * M.side, lean = Math.max(0, -M.side * sr);
   for (const f of M.fend) { f.g = d0 + f.zr * fn + (f.b * cr + f.s * lean) * ln; f.c = Math.max(0, H.D - f.g); }
-  let g = Infinity;
-  for (let j = 0; j < H.n; j++) { const gj = d0 + (H.z[j] - H.zm) * fn + (H.b[j] * cr + H.s[j] * lean) * ln; if (gj < g) g = gj; }
+  const g = sideGap(M, M.x, M.z, M.th, cr, sr, Math.cos(E.pitch), sp);
   M.minGap = g;
   return g;
 }
+// Her side as ocean.js draws it: the boat's group turns her by roll, then pitch, then heading (rotation order YXZ, about
+// her origin, hull.zm astern of her middle), so a station's side lies out by its half breadth and swings with the roll,
+// and a pitched bow or stern moves along her length, which counts across the face when she lies a little skew. Every
+// station at five heights from near the keel to the sheer (the same points tests/dock/dock.mjs and clearance() look at):
+// the least distance of any of them from the face, with her middle at (x, z) and heading th. Exact for the drawn hull.
+// Only where the face is (B.f0 to B.f1): a long boat at a short jetty head has her ends out past it, over open water or
+// beside a narrower walkway, and a rule there would pin her quarter to a wall that is not there.
+export const SIDE_U = [0.2, 0.4, 0.6, 0.8, 1];
+function sidePoints(H) {
+  if (!H.pts) {
+    const P = new Float64Array(H.n * SIDE_U.length * 3); let i = 0;
+    for (let j = 0; j < H.n; j++) for (const u of SIDE_U) { P[i++] = H.b[j] * Math.pow(u, H.p[j]); P[i++] = H.k[j] + (H.s[j] - H.k[j]) * u; P[i++] = H.z[j]; }
+    H.pts = P;
+  }
+  return H.pts;
+}
+export function sideGap(M, x, z, th, cr, sr, cp, sp, top = Infinity, y0 = 0) {
+  const H = M.hull, B = M.berth, P = sidePoints(H), nu = SIDE_U.length, fx = Math.sin(th), fz = Math.cos(th), sd = M.side;
+  const fn = fx * B.nx + fz * B.nz, lnR = fz * B.nx - fx * B.nz, fa = fx * B.ax + fz * B.az, laR = fz * B.ax - fx * B.az;
+  const ox = x - fx * H.zm, oz = z - fz * H.zm, o = (ox - B.ox) * B.nx + (oz - B.oz) * B.nz, oa = (ox - B.ox) * B.ax + (oz - B.oz) * B.az;
+  const f0 = B.f0 ?? -Infinity, f1 = B.f1 ?? Infinity, pa = _pa, pd = _pd;
+  let g = Infinity;
+  for (let j = 0, i = 0; j < H.n; j++) for (let u = 0; u < nu; u++, i += 3) {
+    const hb = sd * P[i], y = P[i + 1], x1 = hb * cr - y * sr, y1 = hb * sr + y * cr, z2 = P[i + 2] * cp - y1 * sp;
+    let a = oa + x1 * laR + z2 * fa, d = o + x1 * lnR + z2 * fn;
+    if (top < Infinity && y0 + y1 * cp + P[i + 2] * sp > top) { a = NaN; d = Infinity; }   // above the dock: she may lean over it (clearance() only)
+    if (a >= f0 && a <= f1 && d < g) g = d;
+    // the face ends: where her side runs past an end of it, her side there (between this station and the last) is what meets its corner
+    if (j > 0 && pd[u] !== Infinity && d !== Infinity) {
+      const a0 = pa[u], d0 = pd[u];
+      if ((a0 - f0) * (a - f0) < 0) { const q = d0 + (d - d0) * (f0 - a0) / (a - a0); if (q < g) g = q; }
+      if ((a0 - f1) * (a - f1) < 0) { const q = d0 + (d - d0) * (f1 - a0) / (a - a0); if (q < g) g = q; }
+    }
+    pa[u] = a; pd[u] = d;
+  }
+  return g;
+}
+const _pa = new Float64Array(8), _pd = new Float64Array(8);
 // How far she is inside what is allowed: her bare side nearer than hull.clear, or a fender flatter than it goes.
 function deficit(M) {
   let d = DOCK.hull.clear - M.minGap;
@@ -330,7 +368,7 @@ export function stepMooring(M, dtIn, env) {
   if (env) { M.env.ax = env.ax || 0; M.env.az = env.az || 0; M.env.y = env.y || 0; M.env.roll = env.roll || 0; M.env.pitch = env.pitch || 0; }
   if (dt <= 0) return M;
   const E = M.env, fast = M.phase === 'fast', n = Math.max(1, Math.ceil(dt / P.substep - 1e-9)), h = dt / n, kz2 = H.kz * H.kz;
-  const cr = Math.cos(E.roll), sr = Math.sin(E.roll), lean = Math.max(0, -M.side * sr), cMax = H.D * (1 - P.fender.min);
+  const cr = Math.cos(E.roll), sr = Math.sin(E.roll), cp = Math.cos(E.pitch), sp = Math.sin(E.pitch), lean = Math.max(0, -M.side * sr), cMax = H.D * (1 - P.fender.min);
   // the lines are hauled in by hand to the length that holds her at her berth
   if (fast) for (const L of M.lines) L.paid += clamp(L.rest - L.paid, -P.line.haul * dt, P.line.haul * dt);
   const ks = Math.exp(-P.water.surge * h), kw = Math.exp(-(fast ? P.water.sway : P.cast.sway) * h), ky = Math.exp(-P.water.yaw * h);
@@ -367,9 +405,7 @@ export function stepMooring(M, dtIn, env) {
     // the hard rule: her side never comes nearer the face than allowed (nearer than it began, if she began inside)
     {
       const fx2 = Math.sin(M.th), fz2 = Math.cos(M.th), d0 = (M.x - B.ox) * B.nx + (M.z - B.oz) * B.nz, fn = fx2 * B.nx + fz2 * B.nz, ln = (fz2 * B.nx - fx2 * B.nz) * M.side;
-      let g = Infinity, df = -Infinity;
-      for (let j = 0; j < H.n; j++) { const gj = d0 + (H.z[j] - H.zm) * fn + (H.b[j] * cr + H.s[j] * lean) * ln; if (gj < g) g = gj; }
-      let d = P.hull.clear - g;
+      let df = -Infinity, d = P.hull.clear - sideGap(M, M.x, M.z, M.th, cr, sr, cp, sp);   // her side as drawn, not only its widest line
       if (M.phase !== 'gone') { const fmin = P.fender.min * H.D; for (const f of M.fend) { const gf = d0 + f.zr * fn + (f.b * cr + f.s * lean) * ln; if (fmin - gf > df) df = fmin - gf; } if (df > d) d = df; }
       if (d > M.pen) {
         const push = d - M.pen; M.x += B.nx * push; M.z += B.nz * push;
@@ -381,7 +417,7 @@ export function stepMooring(M, dtIn, env) {
   measure(M);
   if (M.minGap < M.lowGap) M.lowGap = M.minGap;
   for (const L of M.lines) { L.tension = fast ? Math.max(0, L.hlen - L.paid) : 0; if (fast && M.t > 8 && L.tension / L.paid > M.maxStretch) M.maxStretch = L.tension / L.paid; }
-  const sp = Math.hypot(M.vx, M.vz); if (sp > M.maxSpeed) M.maxSpeed = sp;
+  const spd = Math.hypot(M.vx, M.vz); if (spd > M.maxSpeed) M.maxSpeed = spd;
   return M;
 }
 /** Let go: the lines come aboard, she is shoved off the face and drifts on her fenders. */
@@ -647,23 +683,31 @@ export function createDocking({ scene, world, boat, player, ocean, state, net = 
         else if (sharedW.dock) { delete sharedW.dock; pubM = null; }
       }
     }
+    holdDrawn();
     draw(dt);
   }
 
-  /** Her least clearance from the berth's face right now, measured on the drawn boat (the model's own matrix): every
-   *  station of her side at five heights, for the parts of her below the top of the dock. Metres; negative = through it. */
-  const _v = new THREE.Vector3();
+  /** Her least clearance from the berth's face right now, measured on the drawn boat (the pose ocean.js gave her group:
+   *  her place, heading, roll and pitch): every station of her side at five heights, for the parts of her below the top
+   *  of the dock and where the face is (sideGap). Metres; negative = through it. */
+  const drawnGap = (top) => {
+    const r = boat.group.rotation, p = boat.group.position, zm = M.hull.zm;
+    return sideGap(M, p.x + Math.sin(r.y) * zm, p.z + Math.cos(r.y) * zm, r.y, Math.cos(r.z), Math.sin(r.z), Math.cos(r.x), -Math.sin(r.x), top, p.y);
+  };
   function clearance() {
     if (!M) return Infinity;
-    const H = M.hull, B = M.berth; let g = Infinity;
-    boat.group.updateMatrixWorld(true);
-    for (let j = 0; j < H.n; j++) for (let k = 0; k <= 4; k++) {
-      const y = H.k[j] + (H.s[j] - H.k[j]) * (0.2 + 0.2 * k), hb = H.b[j] * Math.pow(0.2 + 0.2 * k, H.p[j]);
-      _v.set(M.side * hb, y, H.z[j]).applyMatrix4(boat.group.matrixWorld);
-      if (_v.y > B.y) continue;
-      const d = (_v.x - B.ox) * B.nx + (_v.z - B.oz) * B.nz; if (d < g) g = d;
-    }
-    return g;
+    return drawnGap(M.berth.y);
+  }
+  // The hard rule once more, on her as drawn this frame: stepMooring ran before ocean.js settled her roll and pitch for
+  // the frame, so the drawn side can lie a few millimetres nearer than the rule allowed. Here it is held off again.
+  function holdDrawn() {
+    if (!M || !hook.on || M.phase === 'gone' || boat.puppet) return;
+    const B = M.berth, push = DOCK.hull.clear - drawnGap(Infinity) - M.pen;
+    if (!(push > 0)) return;
+    M.x += B.nx * push; M.z += B.nz * push; hook.x += B.nx * push; hook.z += B.nz * push;
+    boat.position.x += B.nx * push; boat.position.z += B.nz * push; lastX = boat.position.x; lastZ = boat.position.z;
+    const vn = M.vx * B.nx + M.vz * B.nz; if (vn < 0) { M.vx -= B.nx * vn; M.vz -= B.nz * vn; }
+    measure(M);
   }
 
   return {

@@ -82,7 +82,6 @@ for (const bid of BERTHS) for (const tier of TIERS) {
     T.advance(0.2); out.deckPrompt = T.player.prompt; T.pressed.add('KeyE'); T.advance(1 / 30); T.advance(0.6);
     out.helm = T.player.mode; T.advance(0.2); out.helmPrompt = T.player.prompt;
     const g0 = M.minGap; T.pressed.add('KeyE'); T.keys.add('KeyE'); T.advance(0.7); T.keys.delete('KeyE');
-    T.clock.t -= 0.7 - 1 / 30;   // the hold takes 0.6 s of game time where a tap took one frame: give the sea its old clock back, so each tier meets the swell it always did (the clearance checks sit within 0.02 m of the swell's worst, see docs/BACKLOG.md)
     out.castSay = T.player.message; out.phase = D.mooring && D.mooring.phase; out.savedAfter = JSON.stringify(T.state.g.dock);
     let low = Infinity; for (let i = 0; i < Math.round((DK.DOCK.cast.time + 0.5) * 30); i++) { T.advance(1 / 30); low = Math.min(low, D.clearance()); if (D.mooring) out.drift = D.mooring.minGap - g0; }
     out.free = !D.mooring; out.castLow = low; out.linesGone = !D.debug.R.mesh.visible && !D.debug.fMesh.visible;

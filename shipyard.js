@@ -578,7 +578,7 @@ export function createShipyard({ scene, world, state, boat, player, ocean, camer
     const cz = S.tier ? RIG[S.tier].cz : 0;
     if (cz) {   // a long hull turns and pitches about her middle, not about the helm
       const p = boat.position, h1 = boat.heading;
-      if (!boat.puppet && h1 !== h0) { p.x -= cz * (Math.sin(h1) - Math.sin(h0)); p.z -= cz * (Math.cos(h1) - Math.cos(h0)); }
+      if (!boat.puppet && h1 !== h0 && !(boat.moor && boat.moor.on)) { p.x -= cz * (Math.sin(h1) - Math.sin(h0)); p.z -= cz * (Math.cos(h1) - Math.cos(h0)); }   // (made fast: docking.js already turns her about her middle and places her itself)
       p.y -= cz * Math.sin(st.pitch);
     }
     if (boat.puppet && plan && !synced) plan.followReef(boat.reef);   // a host that does not send its groups: follow the main reef
