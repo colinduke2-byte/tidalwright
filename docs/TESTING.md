@@ -28,6 +28,9 @@ process with its own timeout (the whole process group is killed on timeout), bec
 | Co-op | shipyard boat | `tests/yard/coop.mjs` | no FAIL rows, `no console errors` |
 | Co-op | gear | `tests/coop/gear.mjs` | `ALL PASS` |
 | Co-op | a friend's float and stringer | `tests/coop/float-stringer.mjs` | `ALL PASS` |
+| Co-op | one presence origin (node, two worker threads) | `tests/coop/wire-frame.mjs` | `ALL PASS`: every world-metre key converted exactly, every presence key classified |
+| Co-op | the fleet rule, the watch with friends, Join the fleet (node) | `tests/coop/fleet-node.mjs` | `ALL PASS` |
+| Co-op | across regions: host and guest sail out of home, both shifting | `tests/coop/fleet-voyage.mjs` | `ALL PASS` (positions agree within 0.05 m), `no console errors` |
 
 Feature suites (full mode): water horizon, water seam, water seabed lines (the Anchor field off Gullhaven is faint from the helm, still seen from above it), water refraction (the seabed seen through the sea keeps its detail; post.refract = false turns it off), stars, star navigation, dive gun, dive spear (main), dive light,
 anim bend, anim game, shark rules, HUD, audio music, audio settings, audio render in six parts (`--part=` because of memory:

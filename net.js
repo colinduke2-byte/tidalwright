@@ -27,7 +27,93 @@
 //   host w.ack = [[peer, lastReqId], ...]   w.ros = [peer, ...] admitted guests   w.no = [peer, ...] refused (game full)
 //   host w.tp  = [[peer, peerSent, hostRecvClock], ...] for the clock estimate
 //   Fields the host's game code puts in `w` are kept; net adds its own four when it publishes.
+//
+// One presence origin (Phase 11 task 4.1, docs/PHASE11.md section 6). Every client keeps its own moving origin (origin.js), so a
+// place in world metres means something only with the frame it was written in. Every presence carries that frame at the top:
+//   rg   the region the sender is in: a region id ('home', 'test', ...) or 'sea' for the open sea between them
+//   ox, oz   the sender's ORIGIN in whole steps of 4096 m (integers; home is 0, 0)
+// and net.js converts every world-metre value listed in WIRE_METRES, in one place, on receipt:
+//   local = theirLocal + (theirO - myO) x 4096      (exact: whole multiples of 4096 added in float64; home to home adds nothing)
+// The stored copy (info.p) follows this page's own origin shifts (onShift moves it in place), and so do our own queued requests;
+// values our own modules put in presence before an origin shift are moved to the new frame when they are published (each top-level
+// key remembers the origin it was set in). A peer whose rg is not ours is `away` (info.away): remote-players.js and crew.js do not
+// draw them, the world chart may. Old clients send no frame: they read as home, ORIGIN 0, as they are.
+//   net.frame()        our own { rg, ox, oz }       net.hostFrame()   the host's { rg, ox, oz } (a guest), or our own (the host)
+//   info.rg / ox / oz / away   each peer's frame
 import { createTransport, jsonBytes } from './net-transport.js';
+import { ORIGIN, SHIFT_STEP, onShift } from './origin.js';
+
+/** Every world-metre place a presence carries (task 4.1). path: keys from the top of a presence ('[]': each item of an array);
+ *  pairs: the [x, z] keys (or indices) of each place found there; host: only in the host's world block; from: who writes it;
+ *  fresh: how the writer keeps it in the current frame ('set': net.js re-frames it from the origin it was set in; 'frame': rewritten
+ *  every frame; 'home': written only in the home sea, whose origin never moves). tests/coop/wire-frame.mjs checks every one. */
+export const WIRE_METRES = [
+  { path: 'pl', pairs: [['x', 'z']], from: 'remote-players.js localAvatarState (index.html every frame)', fresh: 'set' },
+  { path: 'pl.a', pairs: [['bx', 'bz']], from: 'remote-players.js: the bobber', fresh: 'set' },
+  { path: 'pl.a.fl', pairs: [[0, 1], [2, 4]], from: 'remote-players.js: the spearfishing float and the spear in the fish', fresh: 'set' },
+  { path: 'fl', pairs: [['x', 'z']], from: 'shipyard.js fireSignal: a signal flare', fresh: 'set' },
+  { path: 'bd', pairs: [[1, 2]], from: 'birding.js shareRare: a rare bird', fresh: 'set' },
+  { path: 'ac.p.[]', pairs: [[0, 1]], from: 'coophome.js: lobster pots', fresh: 'set' },
+  { path: 'ac.f', pairs: [[0, 1]], from: 'coophome.js: the camp fire', fresh: 'set' },
+  { path: 'w.boat', pairs: [['x', 'z']], host: true, from: 'crew.js: the host boat snapshot', fresh: 'frame' },
+  { path: 'w.boat.cl', pairs: [['x', 'z']], host: true, from: 'crew.js doCall: the lookout call', fresh: 'frame' },
+  { path: 'w.wx.r', pairs: [[1, 2]], host: true, from: 'weather.js snapshot: rogue.js wave', fresh: 'frame' },
+  { path: 'w.wx.p', pairs: [[1, 2]], host: true, from: 'weather.js snapshot: waterspouts.js hand-made spout', fresh: 'frame' },
+  { path: 'w.wx.l', pairs: [[1, 2]], host: true, from: 'weather.js snapshot: the lightning strike', fresh: 'frame' },
+  { path: 'w.enc', pairs: [['x', 'z']], host: true, from: 'encounters.js share: where the host is', fresh: 'frame' },
+  { path: 'w.enc.e.[].c', pairs: [['x', 'z'], ['px', 'pz']], host: true, from: 'encounters.js share: start conditions', fresh: 'frame' },
+  { path: 'w.ev.f', pairs: [[1, 2]], host: true, from: 'events.js snapshot: a forced fish event', fresh: 'frame' },
+  { path: 'w.rs', pairs: [[2, 3]], host: true, from: 'rescues.js (coophome publish rs): the boat in trouble', fresh: 'home' },
+  { path: 'w.tr.[]', pairs: [[0, 1]], host: true, from: 'traders.js encode: the trading ships', fresh: 'home' },
+  { path: 'w.town.v', pairs: [['x', 'z']], host: true, from: 'town.js: the co-op voyage mark', fresh: 'home' },
+];
+/** Places that ride in global metres already and are never converted: weather.js snapshot v (the voyage route: fronts are global). */
+export const WIRE_GLOBAL = [{ path: 'w.wx.v', pairs: [[1, 2], [3, 4]], from: 'weather.js snapshot: the voyage route, global metres' }];
+/** Requests (net.request) that carry places: kind -> [x, z] key pairs. */
+export const REQ_METRES = { call: [['x', 'z']] };
+const PATHS = WIRE_METRES.map((E) => ({ ...E, segs: E.path.split('.') }));
+
+function walkPath(o, segs, i, pairs, dx, dz) {
+  if (o === null || typeof o !== 'object') return;
+  if (i === segs.length) { movePairs(o, pairs, dx, dz); return; }
+  const k = segs[i];
+  if (k === '[]') { if (Array.isArray(o)) for (let j = 0; j < o.length; j++) walkPath(o[j], segs, i + 1, pairs, dx, dz); return; }
+  if (Object.prototype.hasOwnProperty.call(o, k)) walkPath(o[k], segs, i + 1, pairs, dx, dz);
+}
+function movePairs(o, pairs, dx, dz) {
+  for (let j = 0; j < pairs.length; j++) {
+    const [kx, kz] = pairs[j];
+    if (typeof o[kx] === 'number') o[kx] += dx;
+    if (typeof o[kz] === 'number') o[kz] += dz;
+  }
+}
+/** Add (dx, dz) in place to every world-metre place of a presence p (WIRE_METRES). root: only the paths under that top-level key.
+ *  host false: leave the host's world block alone. Nothing at all happens for (0, 0). */
+export function moveWire(p, dx, dz, { root = null, host = true } = {}) {
+  if (!p || typeof p !== 'object' || (dx === 0 && dz === 0)) return p;
+  for (const E of PATHS) {
+    if ((root && E.segs[0] !== root) || (E.host && !host)) continue;
+    walkPath(p, E.segs, 0, E.pairs, dx, dz);
+  }
+  return p;
+}
+/** The same for a request of kind k (REQ_METRES). */
+export function moveReq(r, dx, dz) {
+  const pairs = r && REQ_METRES[r.k];
+  if (pairs && (dx !== 0 || dz !== 0)) movePairs(r, pairs, dx, dz);
+  return r;
+}
+/** What to add to a place written in a frame whose origin is (ox, oz) steps, to read it in ours: (theirO - myO) x 4096. */
+export const frameOffset = (ox, oz, myX = ORIGIN.x, myZ = ORIGIN.z) => [ox * SHIFT_STEP - myX, oz * SHIFT_STEP - myZ];
+const FRAME_STEPS = 256;   // origins within 1 048 576 m of home (sanitize clamps every number to 1e6 m)
+/** A peer's frame from its sanitized presence: { rg, ox, oz }. No frame (an old client): home, 0, 0. */
+export function frameOf(p) {
+  const st = (v) => (Number.isInteger(v) && Math.abs(v) <= FRAME_STEPS ? v : 0);
+  const rg = p && typeof p.rg === 'string' && /^[a-z0-9_-]{1,32}$/.test(p.rg) ? p.rg : 'home';
+  return { rg, ox: st(p && p.ox), oz: st(p && p.oz) };
+}
+/** Our region for the wire: the open sea is 'sea'. */
+export const wireRegion = (id) => (id === 'open' || !id ? (id ? 'sea' : 'home') : String(id));
 
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I
 const MAX_PLAYERS = 4;
@@ -72,7 +158,7 @@ function rounded(v, depth = 0) {
   return out;
 }
 
-export async function createNet({ state = null, palettes = null } = {}) {
+export async function createNet({ state = null, palettes = null, region = () => 'home' } = {}) {
   const q = new URLSearchParams(location.search);
   const localKind = q.get('net') === 'local';
   const palOk = (p) => typeof p === 'string' && /^[a-z]{1,16}$/.test(p) && (!palettes || Object.prototype.hasOwnProperty.call(palettes, p));
@@ -86,6 +172,8 @@ export async function createNet({ state = null, palettes = null } = {}) {
   let transport = null, room = null, unPeers = null, unConn = null;
   let mode = 'solo', selfPeer = null, code = null, hostPeer = null;
   let own = {}, dirty = false, lastPub = -1e9, nextPub = 0, pubTimes = [];
+  const ownAt = new Map();        // top-level presence key -> [ORIGIN.x, ORIGIN.z] when it was set (task 4.1)
+  const myRg = () => { try { return wireRegion(region()); } catch (e) { return 'home'; } };
   let lastSnapshot = null, myName = '', myPal = 'islander';
   const infos = new Map();        // peer -> info for everyone we track in the room (admitted or not)
   const all = [];                 // the same infos as an array, so per-frame loops allocate nothing
@@ -113,6 +201,8 @@ export async function createNet({ state = null, palettes = null } = {}) {
     get mode() { return mode; }, get selfPeer() { return selfPeer; }, get myPal() { return myPal; }, get myName() { return myName; }, get code() { return code; },
     clockOffset: 0, rtt: 0, stats, maxPlayers: MAX_PLAYERS,
     host, join, leave, setPresence, peers: () => list, hostPresence, request, onRequest, on, off, update,
+    frame: () => ({ rg: myRg(), ox: ORIGIN.x / SHIFT_STEP, oz: ORIGIN.z / SHIFT_STEP }),
+    hostFrame() { if (mode === 'host') return net.frame(); return hostInfo && mode === 'guest' && hostInfo.rg ? { rg: hostInfo.rg, ox: hostInfo.ox, oz: hostInfo.oz } : null; },
     get transportKind() { return transport ? transport.kind : null; },
     invites: null,
     get room() { return room; },
@@ -152,12 +242,16 @@ export async function createNet({ state = null, palettes = null } = {}) {
   // ---------- presence ----------
   function setPresence(patch) {
     if (!patch || typeof patch !== 'object') return;
-    for (const k in patch) { if (patch[k] === null || patch[k] === undefined) delete own[k]; else own[k] = patch[k]; }
+    for (const k in patch) { if (patch[k] === null || patch[k] === undefined) { delete own[k]; ownAt.delete(k); } else { own[k] = patch[k]; ownAt.set(k, [ORIGIN.x, ORIGIN.z]); } }
     dirty = true;
   }
   function buildOut() {
     own.v = 1; own.sent = clockNow();
     const out = rounded(own);
+    // our own frame, and anything set before an origin shift moved into it (task 4.1). The host's world block is not: its writers
+    // keep it in the current frame themselves (WIRE_METRES fresh 'frame' or 'home').
+    for (const [k, at] of ownAt) if (k !== 'w' && (at[0] !== ORIGIN.x || at[1] !== ORIGIN.z) && out[k] !== undefined) moveWire(out, at[0] - ORIGIN.x, at[1] - ORIGIN.z, { root: k });
+    out.rg = myRg(); out.ox = ORIGIN.x / SHIFT_STEP; out.oz = ORIGIN.z / SHIFT_STEP;
     out.req = myReqs.length && mode === 'guest' ? myReqs.slice() : undefined;
     if (out.req === undefined) delete out.req;
     if (mode === 'host') {
@@ -192,7 +286,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
   // ---------- peers ----------
   function infoFor(peer) {
     let i = infos.get(peer);
-    if (!i) { i = { peer, isMe: false, role: null, name: 'Sailor', pal: 'islander', p: null, raw: null, recvAt: now(), firstAt: now(), conn: 'ok', inSession: false, sent: 0 }; infos.set(peer, i); all.push(i); }
+    if (!i) { i = { peer, isMe: false, role: null, name: 'Sailor', pal: 'islander', p: null, raw: null, recvAt: now(), firstAt: now(), conn: 'ok', inSession: false, sent: 0, rg: 'home', ox: 0, oz: 0, away: false }; infos.set(peer, i); all.push(i); }
     return i;
   }
   function readPresence(i, raw) {
@@ -204,8 +298,17 @@ export async function createNet({ state = null, palettes = null } = {}) {
     i.sent = clampNum(raw.sent, 0, 1e15, 0);
     const p = sanitize(raw, 0);
     if (role !== 'host') delete p.w;   // only the host speaks for the world
+    // their frame, and every place in it read in ours (task 4.1)
+    const f = frameOf(p), [dx, dz] = frameOffset(f.ox, f.oz);
+    i.rg = f.rg; i.ox = f.ox; i.oz = f.oz; i.away = f.rg !== myRg();
+    moveWire(p, dx, dz);
     i.p = p;
   }
+  // Our origin moved (origin.js): what we hold of everyone else's presence, and our own queued requests, move with it.
+  onShift((dx, dz) => {
+    for (let k = 0; k < all.length; k++) if (all[k].p) moveWire(all[k].p, -dx, -dz);
+    for (let k = 0; k < myReqs.length; k++) moveReq(myReqs[k], -dx, -dz);
+  }, 'net');
   function processPeers(t) {
     const snap = room.peers();
     if (snap === lastSnapshot) return;
@@ -271,6 +374,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
             if (typeof r.k !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(r.k)) { last = r.id; continue; }
             last = r.id; handled.set(peer, last); dirty = true;
             const req = cleanReq(r);
+            { const [dx, dz] = frameOffset(i.ox, i.oz); moveReq(req, dx, dz); }   // its places in our frame (task 4.1)
             for (const fn of reqHandlers) { try { fn(peer, req); } catch (e) { console.error(e); } }
           }
         }
@@ -382,6 +486,7 @@ export async function createNet({ state = null, palettes = null } = {}) {
       else if (t - connDownAt > GIVE_UP_AFTER && mode === 'host') { teardown(); setMode('solo'); status("Connection lost. You're sailing on your own now."); }
       return;
     }
+    { const rg = myRg(); for (let k = 0; k < all.length; k++) all[k].away = all[k].rg !== rg; }   // we may have crossed
     if (mode === 'host') hostTick(t);
     else if (mode === 'guest') guestTick(t);
     if (!room) return;   // a tick can end the session

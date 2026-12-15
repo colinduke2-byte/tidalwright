@@ -487,7 +487,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
       // a station rides in cr.st (cr.s is then 'deck', for clients from before stations); the seat itself otherwise
       const s = c && typeof c.st === 'string' && c.st ? c.st : c && typeof c.s === 'string' ? c.s : null;
       const seat = s === 'helm' || s === 'sails' ? s : SHEETS.has(s) ? 'haul' : s === 'look' || s === 'rod' ? s : s && s.startsWith('deck') ? 'deck' : null;
-      if (!seat) continue;
+      if (!seat || info.away) continue;   // a friend in another region (net.js) is not drawn aboard (PHASE11.md section 6)
       const e = rigFor(info.peer, palOf(typeof info.p.lk === 'string' ? info.p.lk : info.pal));
       if (seat === 'sails' || seat === 'haul') {
         const pin = info.p.in; _trim.trim = pin && pin.seat === s ? pin.trim : 0; _trim.x = c.x; _trim.z = c.z; _trim.f = c.f; _trim.st = s;
@@ -530,7 +530,7 @@ export function createCrew({ net = null, boat, player, ocean = null, world = nul
   let lastCall = -1, sawReef = '';
   // The origin moved (origin.js, Phase 11): the host's boat as a guest has buffered and draws her (every snapshot and the
   // puppet), and the far ends of remote fishers' lines. Seats and stations are in the boat's own frame and stay. (The wire
-  // itself carries one origin for everyone: task 4.1 converts it in net.js.)
+  // carries one origin for everyone: net.js converts w.boat, its lookout call cl and the 'call' request into our frame, task 4.1.)
   const offShift = onShift((dx, dz) => {
     shiftXZ(dx, dz, P, ...buf);
     for (const e of rigs.values()) if (e.line) { shiftArray(e.line.geometry.attributes.position.array, dx, dz); e.line.geometry.attributes.position.needsUpdate = true; }
