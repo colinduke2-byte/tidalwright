@@ -1319,3 +1319,7 @@ Still owed on Colin's PC: the look of the fill on a real screen, and feel of 0.6
   `unlockAll()` first (spear/shots, world/activities, damage/shop, pet/pet, pet/shots, wildlife/play, econ/trade-browser,
   gear/browser, ui/panels-fit). Not run here: those browser tests.
 - The Gullhaven quay market (`cooking.js`, 7 tabs) is a separate panel and was left alone.
+
+- Fixed since (wip/p11-whale): makeWhale started its depth check at `worst = 0`, so a humpback never started by chance at home. It now
+  starts from `-Infinity`: the rule is that the water is deeper than 14 m at all five points along the 190 m path. This changes home
+  odds on purpose (the KINDS hash is unchanged). Seeded 5 x 30,000 s at home: whale starts 0 -> 70 (about 14 each), dolphins 135 -> 133.

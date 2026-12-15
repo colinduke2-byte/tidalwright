@@ -685,7 +685,7 @@ function makeWhale(K, c, forced) {
   let best = null;
   for (const side of rand() < 0.5 ? [1, -1] : [-1, 1]) for (const lat of [42, 60, 80]) {
     const px = F.x + dz * side * lat, pz = F.z - dx * side * lat;
-    let worst = 0; for (const u of [-90, -45, 0, 45, 100]) worst = Math.max(worst, K.ground(px + dx * u, pz + dz * u));
+    let worst = -Infinity; for (const u of [-90, -45, 0, 45, 100]) worst = Math.max(worst, K.ground(px + dx * u, pz + dz * u));
     if (worst < -14) { best = { px, pz }; break; }
     if (!best && forced) best = { px, pz };
   }
