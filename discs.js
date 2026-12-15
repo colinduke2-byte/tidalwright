@@ -21,6 +21,7 @@
 // In co-op every player finds their own: nothing here is sent over the net.
 import * as THREE from 'three';
 import * as P from './poi-props.js';
+import { groundFrame } from './town-kit.js';   // the terrace table stands on the slope as this puts it
 import { audio } from './audio.js';
 import { music, createMusicEngine } from './music.js';
 import { ISLANDS } from './atlas.js';
@@ -257,11 +258,15 @@ export function createDiscs({ scene, world, state, player = null, journal = null
       const x = D.x - 0.72, z = D.zroot - 3; if (!within(x, z, 220)) return null;
       return { key: 'dock', frame: null, x, y: 1.15 + 0.3 + 0.25, z, ry: 0.08 + 0.35, tilt: 0, light: 1, how: 'the top of the dock crate' };
     },
-    tavern() {   // town.js: the first terrace table (1.3 x 0.9 m, its top 0.82 m above the ground), beside the candle jar
+    tavern() {   // town.js: the first terrace table (1.3 x 0.9 m, its top 0.795 m above its frame), beside the candle jar
       const L = town && town.built ? town.layout : null, f = L && L.B && L.B.tavern; if (!f || !f.front) return null;
       const cs = Math.cos(f.ry), sn = Math.sin(f.ry), lx = -2.6, lz = 1.6;
-      const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs, ty = G(tx, tz);
-      return { key: 'tavern', frame: null, x: tx + 0.36 * cs, y: ty + 0.82, z: tz - 0.36 * sn, ry: f.ry + 0.4, tilt: 0, light: 1, how: 'the terrace table top' };
+      const tx = f.front.x + lx * cs + (lz - 1.8) * sn, tz = f.front.z - lx * sn + (lz - 1.8) * cs;
+      // the table stands as Kit.onGround(Kt, tx, tz, f.ry, 0.9, 0.7) puts it: sunk and tilted to the slope. Put the disc in that frame.
+      const g = groundFrame(G, tx, tz, 0.9), n = g.n.clone().lerp(UP, 0.3).normalize();
+      const qn = new THREE.Quaternion().setFromUnitVectors(UP, n), qy = new THREE.Quaternion().setFromAxisAngle(UP, f.ry);
+      const p = new THREE.Vector3(0.36, 0.795 + 0.012, 0).applyQuaternion(qy).applyQuaternion(qn).add(new THREE.Vector3(tx, g.y, tz));
+      return { key: 'tavern', frame: null, x: p.x, y: p.y, z: p.z, ry: f.ry + 0.4, tilt: 0, normal: n, light: 1, how: 'the terrace table top' };
     },
     wreck(S) {   // on the furniture beside a pickup of that wreck, in the wreck's own (tilted) frame
       const s = wrecks && wrecks.sections ? wrecks.sections.find((q) => q.type === S.type && q.state === 'live') : null; if (!s || !s.sdf || !s.pickups) return null;

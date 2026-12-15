@@ -2093,3 +2093,6 @@ Recipes and music for the far coral chain.
 - **Home changes:** none intended: RECIPES, the starting cookbook and the Discs page's ten are as before; two PANTRY rows at 'coral' and two
   prices are the only additions that exist at home. Not verified: the three tunes by ear (headless Chromium has no speakers), the village
   disc against the finished village, and tests/audio/discs.mjs (browser, not run on this machine).
+
+## Harbour disc on the terrace table (fix)
+- The harbour disc was put at ground + 0.82 m, but the table is placed by groundFrame/onGround (sunk by the lower ground sample, tilted to the slope), so on the sloped terrace it floated about 7 cm. discs.js now uses the same frame (groundFrame from town-kit.js) and the real top height (0.795 m), tilted with the table. Town look unchanged; tests/audio/discs.mjs passes (gap 0.012 m).
