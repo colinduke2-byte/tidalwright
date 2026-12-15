@@ -1167,3 +1167,16 @@ Branch holds the two saves commits of wip/p10-steamready (cherry-picked onto mai
   - The first market visit shows 18 tabs; a simpler first view (Sell only until the first sale) is left for market.js.
   - The oars stay out after mooring; casting off then rows rather than sails until O.
 - Pictures: the scratchpad's p10first folder (00-character to 11-after-sale); before and after the fixes in p10first3/before and p10first3/after.
+
+## Phase 11 wave 1, task 1.3: save version 3 (STEPS[2])
+- `SAVE_VERSION = 3`. `STEPS[2]` (save-migrate.js) marks the home sea as region 0: `world.region 'home'` and `world.origin { ix: 0, iz: 0 }`
+  (positions stay as they were), `voyage: null`, `chart: { regions: {}, log: [] }`, and `region: 'home'` on `waypoint`, `shipsBoat`
+  and `trails` (the region of every position in `trails.pos`; the `[x, z]` pairs themselves are unchanged). Parts a save does not have
+  are not made up. `writeWorld` writes region and origin; `applyWorld` leaves a save from another region at the home spawn with a
+  console warning until the region packages (1.2) exist. shipsboat.js `lower` and trails.js `G()` write their region mark.
+- Fixtures: `tests/saves/fixtures/history/v2-home.json` (a Phase 10 save with a ship's boat out, trails and a waypoint) and
+  `v3-sea.json` (60 km out on a voyage). `newer-version.json` is now version 4 (it must stay newer than the game).
+- Checks: tests/saves/migrate-node.mjs (the 2 -> 3 block) and saves-node.mjs. Two older checks changed on purpose: both compared
+  `g.world` whole with the old save's, which now also carries region and origin; they compare boat and player and check the marks.
+- Left for later: map.js `setWaypoint` still writes `{ x, z }` (a waypoint with no region reads as home); the "this build cannot load
+  that region" line on screen (1.2 / wave 2).

@@ -45,6 +45,9 @@ function emptyGame() {
     found: {},                                 // discoveries.js: id -> day found (places 'place:<id>', pickups, tablets, notes)
     world: null,                               // { boat:{x,z,heading,anchor?,reef?}, player:{mode,x,y,z,facing} } written by the lead on save
                                                // (anchor 1 = down, reef 0..3; saves from before Phase 4 have neither: anchor up, full sail)
+                                               // v3 adds world.region ('home' = region 0) and world.origin { ix, iz }; positions are local to the region
+    voyage: null,                              // v3: null, or { from, to, seed, day0, stores, legKm } while at sea between regions (Phase 11 wave 3)
+    chart: { regions: {}, log: [] },           // v3: per-region fog (regions[id].explored) and the voyage log; g.explored stays region 0's
   };
 }
 

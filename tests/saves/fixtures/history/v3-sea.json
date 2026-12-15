@@ -1,0 +1,137 @@
+{
+ "version": 3,
+ "money": 5200,
+ "time": 350,
+ "day": 31,
+ "upgrades": {
+  "rod": 0,
+  "spear": 0,
+  "fins": 0,
+  "sails": 0,
+  "hold": 0,
+  "bag": 0
+ },
+ "bag": [
+  {
+   "id": 7,
+   "speciesId": "blueparrot",
+   "name": "Blue parrotfish",
+   "length": 110,
+   "weight": 14,
+   "method": "rod",
+   "caughtDay": 30,
+   "caughtTime": 400
+  }
+ ],
+ "hold": [
+  {
+   "id": 8,
+   "speciesId": "bluestripedgrunt",
+   "name": "Bluestriped grunt",
+   "length": 30,
+   "weight": 0.9,
+   "method": "rod",
+   "caughtDay": 30,
+   "caughtTime": 400
+  }
+ ],
+ "stats": {
+  "caught": 120,
+  "sold": 95,
+  "earned": 8800,
+  "best": {
+   "greysnapper": 3,
+   "blueparrot": 14
+  }
+ },
+ "explored": "",
+ "waypoint": {
+  "x": 400,
+  "z": 100,
+  "region": "open-sea"
+ },
+ "found": {
+  "place:temple": 5,
+  "place:seacave": 12,
+  "place:bell": 20
+ },
+ "world": {
+  "boat": {
+   "x": 1500,
+   "z": -900,
+   "heading": 0.8,
+   "anchor": 0,
+   "reef": 1
+  },
+  "player": {
+   "mode": "helm",
+   "x": 1500,
+   "z": -900
+  },
+  "region": "open-sea",
+  "origin": {
+   "ix": 14,
+   "iz": 3
+  }
+ },
+ "journal": {
+  "s": [
+   "blueparrot",
+   "greysnapper"
+  ],
+  "e": {},
+  "r": [],
+  "p": {
+   "blueparrot": [
+    3,
+    5,
+    4,
+    14000,
+    110,
+    30
+   ]
+  },
+  "h": null
+ },
+ "shipsBoat": {
+  "out": 0
+ },
+ "trails": {
+  "found": {
+   "key-loop": 9
+  },
+  "finds": {},
+  "photos": {},
+  "pos": {
+   "key-loop": [
+    120,
+    -45
+   ]
+  },
+  "region": "home"
+ },
+ "voyage": {
+  "from": "home",
+  "to": "far-reef",
+  "seed": 1734,
+  "day0": 31,
+  "stores": {
+   "water": 18,
+   "food": 22
+  },
+  "legKm": 60
+ },
+ "chart": {
+  "regions": {
+   "open-sea": {
+    "explored": "e1:50:0:AAEC"
+   }
+  },
+  "log": [
+   {
+    "day": 31,
+    "text": "Left Driftwood Key."
+   }
+  ]
+ }
+}

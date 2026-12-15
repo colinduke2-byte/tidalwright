@@ -164,7 +164,7 @@ export function createShipsBoat({ scene, state, boat, player, ocean, yard, rowin
 
   function lower(t = 0) {
     const c = canLower(); if (!c.ok) { say(c.text, t); return c; }
-    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier };
+    const q = shipsBoatOf(yard.record.tier), r = { out: 1, x: boat.position.x, z: boat.position.z, h: boat.heading, tier: yard.record.tier, region: 'home' };
     state.g.shipsBoat = r;
     buildShip(r);
     boat.restoreRig({ anchor: 0 });   // (the anchor stays down under the ship: her model carries the cable; the boat has its own)

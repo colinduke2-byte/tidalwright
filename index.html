@@ -533,9 +533,11 @@ function resetWorld() {
   player.setMode('helm'); cam.reset(boat.heading);
 }
 state.writeWorld = () => ({ boat: { x: boat.position.x, z: boat.position.z, heading: boat.heading, anchor: boat.anchored ? 1 : 0, reef: boat.reef },
-  player: { mode: player.mode === 'helm' ? 'helm' : 'walk', x: player.position.x, z: player.position.z } });
+  player: { mode: player.mode === 'helm' ? 'helm' : 'walk', x: player.position.x, z: player.position.z },
+  region: 'home', origin: { ix: 0, iz: 0 } });   // (save v3: positions are local to the region; only the home sea exists so far)
 function applyWorld() {
   const w = state.g.world; resetWorld(); if (!w) return;
+  if (w.region && w.region !== 'home') { console.warn('This save was made in ' + w.region + ', which this build cannot load. The boat starts at the home sea.'); return; }   // (region packages: Phase 11 wave 1.2 and later)
   if (w.boat) { boat.position.set(w.boat.x, 0, w.boat.z); boat.heading = w.boat.heading; cam.reset(boat.heading); boat.restoreRig({ reef: w.boat.reef, anchor: w.boat.anchor }); }
   // On-foot saves resume on land where it was saved; a save made in the water resumes at the helm.
   if (w.player && w.player.mode === 'walk' && world.groundAt(w.player.x, w.player.z) > -0.75) player.setMode('walk', { x: w.player.x, z: w.player.z });

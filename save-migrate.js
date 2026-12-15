@@ -10,12 +10,15 @@
 //   1   Demo 1 to Phase 9: money, bag, hold, stats, world. The map (explored, waypoint), found places and the boat's
 //       anchor and reef state in `world` were added over time WITHOUT a new number, and Phase 8 moved species ids.
 //   2   Phase 10: every container the game reads is checked once, here, so the modules can trust their shape.
+//   3   Phase 11: regions (docs/PHASE11.md section 7). `world` gains `region` ('home' = region 0) and `origin` ({ ix, iz } in
+//       4096 m steps; positions stay local, so for the home sea they are unchanged), `voyage` (null: not at sea) and `chart`
+//       ({ regions, log }) are new, and the other saved world metres (waypoint, shipsBoat, trails.pos) are marked `region`.
 //
 // To change the save format: add a step at the end of STEPS (and bump SAVE_VERSION by the same one), add a fixture of the old
 // shape under tests/saves/fixtures/history/, and a check in tests/saves/migrate-node.mjs.
 import { migrateSpeciesIds } from './species/legacy.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const num = (v, fallback) => (Number.isFinite(v) ? v : fallback);
@@ -42,6 +45,18 @@ export const STEPS = [
     out.world = isObj(g.world) ? g.world : null;
     if ('achievements' in g && !isObj(g.achievements)) out.achievements = {};
     if ('achProg' in g && !isObj(g.achProg)) out.achProg = {};
+    return out;
+  },
+  // 2 -> 3: the home sea becomes region 0. Nothing moves: the marks say which region a saved position is in ('home'), and a
+  // save with no mark is read as home by every module, so a hand-edited or half-written save still works.
+  (g, base) => {
+    const out = { ...g };
+    if (isObj(g.world)) out.world = { ...g.world, region: typeof g.world.region === 'string' ? g.world.region : 'home', origin: isObj(g.world.origin) && Number.isInteger(g.world.origin.ix) && Number.isInteger(g.world.origin.iz) ? { ix: g.world.origin.ix, iz: g.world.origin.iz } : { ix: 0, iz: 0 } };
+    out.voyage = isObj(g.voyage) ? g.voyage : null;
+    out.chart = isObj(g.chart) ? { regions: isObj(g.chart.regions) ? g.chart.regions : {}, log: Array.isArray(g.chart.log) ? g.chart.log : [] } : { regions: {}, log: [] };
+    if (isObj(g.waypoint)) out.waypoint = { ...g.waypoint, region: typeof g.waypoint.region === 'string' ? g.waypoint.region : 'home' };
+    if (isObj(g.shipsBoat)) out.shipsBoat = { ...g.shipsBoat, region: typeof g.shipsBoat.region === 'string' ? g.shipsBoat.region : 'home' };
+    if (isObj(g.trails)) out.trails = { ...g.trails, region: typeof g.trails.region === 'string' ? g.trails.region : 'home' };   // (the region of every position in trails.pos)
     return out;
   },
 ];

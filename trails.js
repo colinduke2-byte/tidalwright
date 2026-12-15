@@ -21,7 +21,7 @@
 // end, the carved stone (E), the hazards when they apply (rain in the ravine, high water on Palm Ring, strong gusts on Whalebone),
 // the manchineel (a do-not-touch prompt, a short sting if you touch it or stand under it in rain), and the wind in the leaves.
 // Times on foot follow the real path length and climb (Naismith: 5 km an hour plus a minute for every 10 m of climb), as the draft asks.
-// Save: state.g.trails = { found: { id: day }, finds: { id: day }, photos: { id: day }, pos: { id: [x, z] } }.
+// Save: state.g.trails = { found: { id: day }, finds: { id: day }, photos: { id: day }, pos: { id: [x, z] }, region: 'home' }  (region: which region pos is in; save v3).
 import * as THREE from 'three';
 import * as S from './shore.js';
 import { makeToonMaterial } from './shared.js';
@@ -524,7 +524,7 @@ const CSS = `.twt-sting { position: fixed; inset: 0; pointer-events: none; z-ind
  */
 export function createTrails({ world = null, state, player = null, ocean = null, weather = null, ui = null, tides = null } = {}) {
   const say = (title, sub, warn = false) => { if (ui && ui.toast) ui.toast(title, sub, warn); };
-  const G = () => { const g = state.g; if (!g.trails || typeof g.trails !== 'object') g.trails = {}; const T = g.trails; T.found ??= {}; T.finds ??= {}; T.photos ??= {}; T.pos ??= {}; return T; };
+  const G = () => { const g = state.g; if (!g.trails || typeof g.trails !== 'object') g.trails = {}; const T = g.trails; T.found ??= {}; T.finds ??= {}; T.photos ??= {}; T.pos ??= {}; T.region ??= 'home'; return T; };
   const day = () => state.g.day || 1;
   const findFns = [], onFoot = () => player && player.mode === 'walk';
   const all = () => { const out = []; for (const l of LIVE.values()) out.push(...l); return out; };

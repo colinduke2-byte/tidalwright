@@ -59,7 +59,7 @@ currentFixture = 'midgame.json';
 { const src = JSON.parse(raw('midgame.json')), { S } = loadFixture('midgame.json');
   ok('the bag and hold weights are kept exactly', S.g.bag.reduce((a, f) => a + f.weight, 0) === src.bag.reduce((a, f) => a + f.weight, 0) && S.holdKgUsed() === src.hold.reduce((a, f) => a + f.weight, 0));
   ok('the second boat and its hold are kept', Object.keys(S.g.yard.fleet).length === 2 && S.g.yard.fleet['1'].hold.length === 1);
-  ok('world position is kept as saved', JSON.stringify(S.g.world) === JSON.stringify(src.world));
+  ok('world position is kept as saved (and marked as the home sea, region 0)', JSON.stringify(S.g.world.boat) === JSON.stringify(src.world.boat) && JSON.stringify(S.g.world.player) === JSON.stringify(src.world.player) && S.g.world.region === 'home' && S.g.world.origin.ix === 0 && S.g.world.origin.iz === 0);
   ok('a save, read back, is the same game', (() => { S.save(); const back = JSON.parse(store.get(SAVE_KEY)); return JSON.stringify({ ...back, world: 0 }) === JSON.stringify({ ...S.g, world: 0 }); })()); }
 
 currentFixture = 'old-version.json';
